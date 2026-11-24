@@ -425,9 +425,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   }
 
   // The warning against leaving a typed reply goes once the reply is sent or cleared.
-  el('panel-text').addEventListener('input', () => {
+  function replyGone() {
     if (!el('panel-text').value.trim() && el('panel-tabs-note').textContent.startsWith('Send or clear')) tabsNote('', '');
-  });
+  }
+  el('panel-text').addEventListener('input', replyGone);
 
   function tabsNote(kind, message) {
     el('panel-tabs-note').dataset.kind = kind;
@@ -1088,6 +1089,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       note('error', `${out.error} It may still have arrived: check ${nameOf(found.agent)}'s screen before sending it again.`);
     } else if (out.ok) {
       el('panel-text').value = '';
+      replyGone();
       confirmFocused = false;
       sent.set(found.agent.key, { what: 'a reply', at: Date.now() });
       note('ok', `Sent to ${nameOf(found.agent)} on ${found.machine.name}.`);
