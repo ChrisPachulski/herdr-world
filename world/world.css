@@ -420,7 +420,7 @@ body[data-titles] #compass, body[data-titles] #link, body[data-titles] #corner {
 #cockpit .launchers button { text-transform: none; letter-spacing: 0.03em; font: 600 1rem var(--read); }
 #cockpit .launchers .engine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
 #cockpit .launchers .engine em { width: 4.5rem; font: 700 0.75rem/1 var(--face); font-style: normal; letter-spacing: 0.16em; text-transform: uppercase; color: var(--sub); }
-#cockpit .launchers button[data-risk="true"] { box-shadow: inset 0 -2px 0 var(--alert); }
+#cockpit .launchers button small { margin-left: 8px; font: 500 0.78rem var(--read); letter-spacing: 0; color: var(--alert); }
 #cockpit .launchers input.folder { flex: 1 1 14rem; width: auto; }
 #cockpit .launchers input { width: 9rem; padding: 5px 8px; font: 1rem var(--read); color: var(--ink); background: #04070b; border: 1px solid var(--rule); border-radius: 3px; }
 #cockpit-note { color: var(--amber); font-size: 0.95rem; }
@@ -527,12 +527,14 @@ body[data-founder] > :not(#view, #founder) { visibility: hidden; }
 #founder #founder-edit { margin-left: auto; padding: 2px 0; font: 600 0.8rem/1.2 var(--read); color: var(--holo); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--holo) 40%, transparent); border-radius: 0; cursor: pointer; }
 #founder #founder-edit:hover { border-bottom-color: var(--holo); }
 #founder #founder-edit:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }
-#founder #founder-launcher-list { display: flex; flex-wrap: wrap; gap: 8px 22px; }
-#founder #founder-launcher-list .engine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-#founder #founder-launcher-list .engine > span { margin-right: 4px; font: 700 0.74rem/1 var(--face); letter-spacing: 0.16em; text-transform: uppercase; color: var(--sub); }
-#founder #founder-launchers .pick { padding: 8px 12px; justify-content: center; }
-#founder #founder-launchers .pick[data-risk="true"]::after { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--alert); }
-#founder #founder-other { width: 100%; }
+#founder #founder-launcher-list { display: grid; gap: 8px; }
+#founder #founder-launchers .engine { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); column-gap: 14px; align-items: start; }
+#founder #founder-launchers .engine[hidden], #founder #founder-launcher-list[hidden] { display: none; }
+#founder #founder-launchers .engine > span { padding-top: 11px; font: 600 0.8rem/1.25 var(--read); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#founder #founder-launchers .pick { padding: 8px 12px; }
+#founder #founder-launchers .pick i { font-size: 0.78rem; }
+#founder #founder-launchers .pick[data-risk="true"] i { color: var(--alert); }
+#founder #founder-other { width: min(100%, 20rem); }
 
 /* The launcher editor, in place of the picks: one row a launcher, a sentence and the command
    under its name; one that skips checks is edged in the alert colour. */

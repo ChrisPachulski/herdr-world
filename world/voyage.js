@@ -400,7 +400,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   function chooser(pick) {
     const box = words('div', '', 'launchers');
     box.append(words('span', 'Start it with'));
-    // A group for each engine: its name, then its launchers, one that skips checks marked.
+    // A group for each engine: its name, then its launchers, one that skips checks saying so.
     for (const { engine, names } of byEngine(state, state.launchers ?? [], ship.machine)) {
       const group = words('div', '', 'engine');
       group.append(words('em', engine));
@@ -409,7 +409,10 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         const button = words('button', name);
         button.type = 'button';
         button.title = [info.says, info.runs !== name ? info.runs : ''].filter(Boolean).join('\n');
-        if (info.checks === 'none') button.dataset.risk = 'true';
+        if (info.checks === 'none') {
+          button.dataset.risk = 'true';
+          button.append(words('small', 'skips checks'));
+        }
         button.addEventListener('click', () => pick(name));
         group.append(button);
       }

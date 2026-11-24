@@ -103,24 +103,29 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
     // Folders the machine's sessions already work in, offered as the field is typed in.
     const folders = machine ? [...new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.folder)).filter(Boolean))].sort() : [];
     el('founder-folders').replaceChildren(...folders.map((folder) => Object.assign(document.createElement('option'), { value: folder })));
-    // The launchers in a row for each engine, each one's command and sentence on hover; one
-    // that skips the agent's own checks is marked in the alert colour, as in the drawer.
+    // A row for each engine, its name in the label column and its launchers beside it, each
+    // one's command and sentence on hover; one that skips the agent's own checks says so.
     el('founder-launcher-list').replaceChildren(...byEngine(state(), state()?.launchers ?? [], machine?.id).map(({ engine, names }) => {
       const row = document.createElement('div');
       row.className = 'engine';
       const label = document.createElement('span');
       label.textContent = engine;
-      row.append(label, ...names.map((name) => {
+      label.title = engine;
+      const picks = document.createElement('div');
+      picks.className = 'picks';
+      picks.append(...names.map((name) => {
         const info = infoOf(state(), name, machine?.id);
-        const tile = choice('founder-launcher', `founder-l-${name}`, name, name === pick.launcher, starting, name);
+        const risky = info.checks === 'none';
+        const tile = choice('founder-launcher', `founder-l-${name}`, name, name === pick.launcher, starting, name, risky ? 'skips checks' : '');
         tile.title = [info.says, info.runs && info.runs !== name ? info.runs : ''].filter(Boolean).join('\n');
-        if (info.checks === 'none') tile.dataset.risk = 'true';
+        if (risky) tile.dataset.risk = 'true';
         return tile;
       }));
+      row.append(label, picks);
       return row;
     }));
     el('founder-launcher-list').hidden = editing;
-    el('founder-other').hidden = editing;
+    el('founder-other-row').hidden = editing;
     el('founder-launcher-edit').hidden = !editing;
     el('founder-edit').hidden = editing;
     el('founder-edit').disabled = starting;
