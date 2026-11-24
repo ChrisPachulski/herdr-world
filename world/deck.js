@@ -273,11 +273,17 @@ export function buildDeck(scene, renderer = null) {
   scene.add(new THREE.HemisphereLight('#C4D0E6', '#2A2F38', 1.45));
   const key = sun(scene, '#BFD6FF', 1.5, [SUN.x * 447, SUN.y * 447, CZ + SUN.z * 447], [0, 0, CZ], HALL + 6);   // from the sun seen outside
   key.shadow.camera.far = 800;
+  // The hall's own light, high overhead and without shadows: it comes up while the sun is
+  // down behind the hangar's floor or hidden by the giant, so the hall is never dark.
+  const hall = new THREE.DirectionalLight('#C8D6EE', 0);
+  hall.position.set(0, 400, CZ + 60);
+  hall.target.position.set(0, 0, CZ);
+  scene.add(hall, hall.target);
   const mouthZ = CZ - HALL;
-  // Space beyond the glass (space.js): the galaxy, the stars, a far sun off to the left of the
-  // mouth, and the ringed giant it lights from the side, high off to the right, so the podium's
-  // projection still stands against dark space.
-  const space = buildSpace(scene, renderer, { sun: SUN, planetAt: new THREE.Vector3(780, 520, CZ - 1520), from: new THREE.Vector3(0, 0, CZ) });
+  // Space beyond the glass (space.js): the galaxy, the stars, the sun, and the ringed giant the
+  // hangar goes round, high off to the right so the podium's projection still stands against
+  // dark space. The key light is the sun's: space.js keeps it on the sun as the hangar turns.
+  const space = buildSpace(scene, renderer, { sun: SUN, planetAt: new THREE.Vector3(780, 520, CZ - 1520), from: new THREE.Vector3(0, 0, CZ), light: key, hall });
   const streaks = streakSet(scene);
   const shell = new THREE.Group();
   scene.add(shell);

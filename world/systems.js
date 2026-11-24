@@ -147,7 +147,7 @@ export function systemOf(seed, custom = null) {
     radius: Math.round(430 * world.size * (0.9 + rand() * 0.25)),
     tilt: (rand() - 0.5) * 0.7,
     spin: 0.006 + rand() * 0.012,                   // radians a second
-    ring: rand() < world.ring ? { near: 1.5 + rand() * 0.12, far: 1.95 + rand() * 0.35, hue: Math.floor(rand() * 360), lean: (rand() - 0.5) * 0.5 } : null,
+    ring: rand() < world.ring ? { near: 1.85 + rand() * 0.12, far: 2.4 + rand() * 0.35, hue: Math.floor(rand() * 360), lean: (rand() - 0.5) * 0.5 } : null,
   };
 
   const features = [];
@@ -190,18 +190,23 @@ function tailor(system, custom) {
 }
 
 // The moon a system gives its nth extra session, counting from 0. Moons lie further out
-// one after another, each on a path of its own, and go round more slowly the further out.
+// one after another, each on a path of its own, and go round more slowly the further out:
+// as Kepler has it, the time round grows as the distance to the power 1.5.
 export function moonOf(system, n) {
   const rand = dice(seedOf(`moon ${n}/${system.seed}`));
   const sort = draw(rand, MOONS);
   const r = system.planet.radius;
+  const kind = sort.kind;
+  const hue = within(rand, sort.hues);
+  const radius = Math.round(r * (0.13 + rand() * 0.1));
+  const far = Math.round(r * (3.2 + n * 0.72 + rand() * 0.2));
   return {
-    kind: sort.kind,
-    hue: within(rand, sort.hues),
+    kind,
+    hue,
     seed: `moon ${n}/${system.seed}`,
-    radius: Math.round(r * (0.13 + rand() * 0.1)),
-    far: Math.round(r * (3.2 + n * 0.72 + rand() * 0.2)),
-    rate: 0.011 / (1 + n * 0.45),                   // radians a second round the planet
+    radius,
+    far,
+    rate: 0.011 * ((r * 3.3) / far) ** 1.5,          // radians a second round the planet
     lean: (rand() - 0.5) * 0.4,
     turn: rand() * Math.PI * 2,
     phase: rand() * Math.PI * 2,

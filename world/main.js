@@ -189,7 +189,7 @@ function frame(now) {
   }
   voyage.tick(dt, now / 1000);
   deck.streaks.aim(camera);
-  deck.space.tick(now / 1000, renderer.getPixelRatio());
+  if (deck.space.tick(now / 1000, renderer.getPixelRatio())) renderer.shadowMap.needsUpdate = true;   // the sun has moved on round the hangar
   if (!voyage.scene()) wall.fit(camera.getWorldPosition(eyeAt), dt);
   hud.frame();
   readyFaced(now);

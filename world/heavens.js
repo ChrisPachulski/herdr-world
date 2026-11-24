@@ -1,0 +1,584 @@
+// The heavens, as the hangar's window and every ship's voyage show them: a sky baked once
+// from a galaxy's band, its core and its nebulae; steady stars; suns with their glow; and
+// worlds lit the way light really falls: a soft terminator, the limb darker than the middle,
+// air glowing at the rim and brightest with the sun behind; rings round their world's
+// equator, shadowed by it and throwing their own shadow across its clouds; moons that go dark
+// in their world's shadow and lay a spot of shadow on it when they cross the sun; and rocks,
+// each going round at the speed its distance gives it. space.js lays out the hangar's
+// system from these, cosmos.js each voyage's.
+import { THREE } from '../storyboard/rig.js';
+
+export const TAU = Math.PI * 2;
+
+// Numbers that look like chance and are the same every time for one seed.
+export function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const NOISE = `
+float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) { float a = 0.5; float s = 0.0; for (int i = 0; i < 7; i++) { s += a * noise(p); p = p * 2.03 + 3.1; a *= 0.5; } return s; }
+`;
+
+// ---- the sky ----
+
+// The sky along a direction: the galaxy's band round the plane whose normal is `band`, its
+// core glowing toward `core`, dark dust down the band's middle, and up to four nebulae.
+const SKY_SHADER = `
+uniform vec3 band; uniform vec3 core; uniform vec3 cool; uniform vec3 warm; uniform vec3 deep; uniform float glow;
+uniform vec4 nebula[4]; uniform vec3 nebulaColor[4];
+varying vec3 vDir;
+${NOISE}
+void main() {
+  vec3 d = normalize(vDir);
+  float h = dot(d, band);
+  float warp = fbm(d * 2.2) - 0.5;
+  float width = 0.15 + 0.05 * warp;
+  float along = exp(-pow((h + 0.05 * warp) / width, 2.0));
+  float c = max(dot(d, core), 0.0);
+  float bulge = pow(c, 6.0) * exp(-pow(h / 0.32, 2.0));
+  float clouds = fbm(d * 5.0 + 11.0);
+  float dust = smoothstep(0.42, 0.66, fbm(d * 9.0 + vec3(4.0, 1.0, 7.0))) * exp(-pow((h - 0.02 * warp) / 0.06, 2.0));
+  float light = (along * (0.35 + 0.9 * clouds) * (0.55 + 0.9 * pow(c, 2.0)) + bulge * 1.6) * glow;
+  light *= 1.0 - 0.85 * dust;
+  vec3 col = deep + light * mix(cool, warm, pow(c, 1.5));
+  for (int i = 0; i < 4; i++) {
+    float m = smoothstep(1.0 - nebula[i].w, 1.0, dot(d, normalize(nebula[i].xyz))) * fbm(d * (3.6 + 0.8 * float(i)) + 2.0 + 7.0 * float(i));
+    col += pow(m, 1.65) * nebulaColor[i];
+  }
+  col += (hash(d * 1700.0) - 0.5) / 255.0;                    // a grain of dither, so the dark never bands
+  gl_FragColor = vec4(max(col, 0.0), 1.0);
+}`;
+
+// Draw the sky once into a cube and return it, for a scene's background. `look` gives band and
+// core (directions), cool, warm and deep (colours), glow, and nebulae: [{ dir, size, color }].
+export function bakeSky(renderer, look, size = 1024) {
+  const nebulae = [...(look.nebulae ?? [])].slice(0, 4);
+  while (nebulae.length < 4) nebulae.push({ dir: [0, 1, 0], size: 0.01, color: [0, 0, 0] });
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      band: { value: new THREE.Vector3(...look.band).normalize() },
+      core: { value: new THREE.Vector3(...look.core).normalize() },
+      cool: { value: new THREE.Vector3(...(look.cool ?? [0.04, 0.052, 0.078])) },
+      warm: { value: new THREE.Vector3(...(look.warm ?? [0.11, 0.085, 0.058])) },
+      deep: { value: new THREE.Vector3(...(look.deep ?? [0.0035, 0.005, 0.011])) },
+      glow: { value: look.glow ?? 1 },
+      nebula: { value: nebulae.map((item) => new THREE.Vector4(...item.dir, item.size)) },
+      nebulaColor: { value: nebulae.map((item) => new THREE.Vector3(...item.color)) },
+    },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: SKY_SHADER,
+    side: THREE.BackSide,
+    depthWrite: false,
+  });
+  const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false });
+  const room = new THREE.Scene();
+  room.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), material));
+  const eye = new THREE.CubeCamera(0.1, 100, target);
+  const tone = renderer.toneMapping;
+  renderer.toneMapping = THREE.NoToneMapping;
+  eye.update(renderer, room);
+  renderer.toneMapping = tone;
+  room.traverse((object) => {
+    object.geometry?.dispose();
+    object.material?.dispose();
+  });
+  return target.texture;
+}
+
+// ---- stars and suns ----
+
+// Steady stars (nothing out here makes them twinkle), each its own size, brightness and
+// warmth: most faint, a few bright, many more along the band than away from it. `lean` tints
+// them toward a colour by that much.
+export function steadyStars({ count, radius, band, seed, lean = null, leanBy = 0 }) {
+  const rand = seeded(seed);
+  const axis = new THREE.Vector3(...band).normalize();
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const size = new Float32Array(count);
+  const d = new THREE.Vector3();
+  const warm = [new THREE.Color('#9DB8FF'), new THREE.Color('#DDE8FF'), new THREE.Color('#FFF4E2'), new THREE.Color('#FFD7A8')];
+  const toward = lean ? new THREE.Color(lean) : null;
+  const tint = new THREE.Color();
+  for (let i = 0; i < count; i += 1) {
+    for (;;) {
+      d.set(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1);
+      const l = d.length();
+      if (l < 0.05 || l > 1) continue;
+      d.divideScalar(l);
+      if (i % 2 === 0 || rand() < Math.exp(-((d.dot(axis) / 0.22) ** 2))) break;
+    }
+    d.multiplyScalar(radius);
+    pos.set([d.x, d.y, d.z], i * 3);
+    const bright = rand() ** 7;
+    tint.copy(warm[Math.min(3, Math.floor(rand() ** 1.6 * 4))]);
+    if (toward) tint.lerp(toward, leanBy * rand());
+    const light = 0.22 + 1.3 * bright;
+    col.set([tint.r * light, tint.g * light, tint.b * light], i * 3);
+    size[i] = 1.1 + 4.6 * bright;
+    rand();
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geometry.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
+    uniforms: { scale: { value: 1 } },
+    vertexShader: `
+uniform float scale;
+attribute vec3 color; attribute float size;
+varying vec3 vColor;
+void main() {
+  vColor = color;
+  gl_PointSize = size * scale;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+    fragmentShader: `
+varying vec3 vColor;
+void main() {
+  vec2 p = gl_PointCoord - 0.5;
+  float r = length(p) * 2.0;
+  float a = exp(-r * r * 4.5) + 0.35 * exp(-r * r * 40.0);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vColor * a, a);
+}`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  }));
+  points.frustumCulled = false;
+  points.renderOrder = -10;
+  return points;
+}
+
+const glows = new Map();
+function glowTexture(key, stops) {
+  if (glows.has(key)) return glows.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const g = canvas.getContext('2d');
+  const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (const [at, color] of stops) grad.addColorStop(at, color);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  glows.set(key, texture);
+  return texture;
+}
+
+// A sun: a white-hot disc in a glow of its own colour, `size` across. Returns the group, to be
+// placed where it hangs.
+export function sunGlow(color = '#FFE6CC', size = 150) {
+  const group = new THREE.Group();
+  const halo = glowTexture('halo', [[0, 'rgba(255,255,255,0.55)'], [0.25, 'rgba(255,255,255,0.12)'], [1, 'rgba(255,255,255,0)']]);
+  const disc = glowTexture('disc', [[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,255,255,0.9)'], [1, 'rgba(255,255,255,0)']]);
+  for (const [map, scale, tint] of [[halo, size * 6, color], [disc, size, '#FFFFFF']]) {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: tint, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
+    sprite.scale.setScalar(scale);
+    sprite.renderOrder = -9;
+    group.add(sprite);
+  }
+  return group;
+}
+
+// ---- light and shadow between bodies ----
+
+// What every lit body knows: where the sun is and its colour (and a second's, dark when there
+// is none), its world's middle, axis and size, the ring's edges and make-up, and the moons,
+// each as its middle and radius (radius 0 for none).
+export function lightOf({ sun, sunColor = '#FFFFFF', sun2 = null, sun2Color = '#000000', centre, axis, planet, ringIn = 0, ringOut = 0, ringMap = null, moons = 2 }) {
+  return {
+    sun: { value: sun.clone().normalize() },
+    sunColor: { value: new THREE.Color(sunColor) },
+    sun2: { value: (sun2 ?? sun).clone().normalize() },
+    sun2Color: { value: new THREE.Color(sun2 ? sun2Color : '#000000') },
+    centre: { value: centre.clone() },
+    axis: { value: axis.clone().normalize() },
+    planet: { value: planet },
+    ringIn: { value: ringIn },
+    ringOut: { value: ringOut },
+    ringMap: { value: ringMap ?? blank() },
+    moons: { value: Array.from({ length: moons }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  };
+}
+
+let none = null;
+function blank() {
+  none ??= new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+  none.needsUpdate = true;
+  return none;
+}
+
+const SHADE = (moons) => `
+#define MOONS ${moons}
+uniform vec3 sun; uniform vec3 sunColor; uniform vec3 sun2; uniform vec3 sun2Color;
+uniform vec3 centre; uniform vec3 axis; uniform float planet;
+uniform float ringIn; uniform float ringOut; uniform sampler2D ringMap; uniform vec4 moons[MOONS];
+// How much of the sun a sphere at c, radius r, leaves to p: a soft-edged disc of shadow.
+float sphereShade(vec3 p, vec3 c, float r) {
+  if (r <= 0.0) return 1.0;
+  vec3 m = c - p;
+  float along = dot(m, sun);
+  if (along <= 0.0) return 1.0;
+  return smoothstep(r * 0.9, r * 1.08, length(m - along * sun));
+}
+float moonsShade(vec3 p) {
+  float s = 1.0;
+  for (int i = 0; i < MOONS; i++) s *= sphereShade(p, moons[i].xyz, moons[i].w);
+  return s;
+}
+// How much the ring lets through toward the sun from p.
+float ringShade(vec3 p) {
+  if (ringOut <= 0.0) return 1.0;
+  float den = dot(sun, axis);
+  if (abs(den) < 1e-4) return 1.0;
+  float t = -dot(p - centre, axis) / den;
+  if (t <= 0.0) return 1.0;
+  float u = (length(p + t * sun - centre) - ringIn) / (ringOut - ringIn);
+  if (u < 0.0 || u > 1.0) return 1.0;
+  return 1.0 - 0.82 * texture2D(ringMap, vec2(u, 0.5)).a;
+}
+`;
+
+const BODY_VERTEX = `
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+void main() {
+  vObj = normalize(position);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+// The light on a body at a point: the sun's (soft at the terminator, darker toward the limb,
+// shaded by the ring and the moons, and by the world itself for a moon) and the second sun's.
+const DAYLIGHT = `
+vec3 daylight(vec3 n, vec3 v, vec3 p, float soft, float limb, bool moon) {
+  float day = smoothstep(-soft * 0.3, soft, dot(n, sun)) * pow(max(dot(n, v), 0.0), limb);
+  day *= ringShade(p) * moonsShade(p);
+  if (moon) day *= sphereShade(p, centre, planet);
+  float day2 = max(dot(n, sun2), 0.0) * pow(max(dot(n, v), 0.0), limb);
+  return sunColor * day + sun2Color * day2;
+}
+`;
+
+// ---- worlds ----
+
+// A gas world's clouds drawn on the sphere: belts and zones by latitude, broad and narrow,
+// bent by turbulence long along them and short across, streaked, with one great storm and
+// darker poles. `deep`, `mid` and `pale` are its colours; `storm` the storm's; `tilt` where on
+// it the storm sits; `turb` how wild the belts are; `air` its rim glow.
+export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed = 0, moons = 2 }) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...light,
+      deep: { value: new THREE.Color(deep) },
+      mid: { value: new THREE.Color(mid) },
+      pale: { value: new THREE.Color(pale) },
+      stormColor: { value: new THREE.Color(storm) },
+      air: { value: new THREE.Color(air) },
+      turb: { value: turb },
+      seed: { value: seed },
+    },
+    vertexShader: BODY_VERTEX,
+    fragmentShader: `
+uniform vec3 deep; uniform vec3 mid; uniform vec3 pale; uniform vec3 stormColor; uniform vec3 air; uniform float turb; uniform float seed;
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+${NOISE}
+${SHADE(moons)}
+${DAYLIGHT}
+void main() {
+  vec3 o = vObj;
+  float lat = o.y;
+  vec3 s = o + seed;
+  float f = lat + turb * 0.035 * (fbm(s * vec3(1.4, 8.0, 1.4) + 3.0) - 0.5) + turb * 0.012 * (fbm(s * vec3(6.0, 48.0, 6.0)) - 0.5);
+  float broad = 0.5 + 0.5 * sin(f * 13.0 + 0.8 * sin(f * 5.0) + seed);
+  float fine = 0.5 + 0.5 * sin(f * 47.0 + 1.7 * sin(f * 11.0) + seed * 2.0);
+  float belts = 0.65 * broad + 0.35 * fine;
+  float hue = 0.5 + 0.5 * sin(f * 7.0 + 1.3 + seed);
+  vec3 cloud = mix(mix(deep, mid, hue), pale, smoothstep(0.25, 1.0, belts));
+  cloud *= 0.9 + 0.2 * fbm(s * vec3(4.0, 30.0, 4.0) + 7.0);
+  cloud *= 0.94 + 0.12 * fbm(s * vec3(16.0, 120.0, 16.0));                       // finer still, for a ship close over it
+  vec3 at = normalize(vec3(0.8, -0.34, 0.5));
+  vec3 q = o - at * dot(o, at);
+  float eddy = fbm(o * 30.0 + seed) * 0.4;
+  float storm = exp(-(pow(q.y / 0.05, 2.0) + pow(length(q - vec3(0.0, q.y, 0.0)) / 0.12, 2.0)) * (1.0 - eddy)) * step(0.0, dot(o, at));
+  cloud = mix(cloud, stormColor, storm * 0.8);
+  cloud = mix(cloud, deep * 0.6, smoothstep(0.78, 0.97, abs(lat)));
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(cameraPosition - vWorld);
+  vec3 lit = daylight(n, v, vWorld, 0.3, 0.18, false);
+  float ndl = dot(n, sun);
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  float behind = pow(max(dot(-v, sun), 0.0), 3.0);
+  vec3 col = cloud * (0.012 + 1.05 * lit) + air * sunColor * rim * (0.06 + 1.3 * smoothstep(-0.25, 0.6, ndl) + 1.6 * behind);
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`,
+    fog: false,
+  });
+}
+
+// A solid world drawn from its painted map, its shapes roughened into coasts and its ground
+// worked over with relief so it holds up close: seas that catch the sun, weather over them as
+// heavy as `clouds` says, lava that glows on the night side, air at the rim as thick as
+// `thick` says. `moon` marks a moon, which the world it goes round can shadow.
+export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet = 0, molten = 0, clouds = 0, seed = 0, moon = false, moons = 2 }) {
+  map.wrapS = THREE.RepeatWrapping;                  // the coasts are pushed across the map's seam too
+  map.needsUpdate = true;
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...light,
+      map: { value: map },
+      air: { value: new THREE.Color(air) },
+      thick: { value: thick },
+      wet: { value: wet },
+      molten: { value: molten },
+      clouds: { value: clouds },
+      seed: { value: seed },
+    },
+    vertexShader: `
+varying vec2 vUv;
+${BODY_VERTEX.replace('void main() {', 'void main() {\n  vUv = uv;')}`,
+    fragmentShader: `
+uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
+varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+${NOISE}
+${SHADE(moons)}
+${DAYLIGHT}
+void main() {
+  vec3 o = vObj + seed;
+  // The painted shapes pushed about by noise, coarse and fine, so every edge is a coast.
+  vec2 warp = vec2(fbm(o * 5.0), fbm(o * 5.0 + 7.3)) - 0.5;
+  vec2 ripple = vec2(fbm(o * 26.0 + 2.0), fbm(o * 26.0 + 9.1)) - 0.5;
+  float squeeze = max(0.25, sqrt(max(0.0, 1.0 - vObj.y * vObj.y)));
+  vec2 uv = vUv + vec2((warp.x * 0.05 + ripple.x * 0.012) / squeeze, warp.y * 0.05 + ripple.y * 0.012);
+  uv.y = clamp(uv.y, 0.002, 0.998);
+  vec3 ground = texture2D(map, uv).rgb;
+  float relief = fbm(o * 14.0);
+  float fine = fbm(o * 90.0) - 0.5;
+  float sea0 = wet * smoothstep(0.02, 0.12, ground.b - max(ground.r, ground.g * 0.9));
+  ground *= mix(0.62 + 0.75 * relief + 0.22 * fine, 0.88 + 0.24 * relief, sea0);
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(cameraPosition - vWorld);
+  vec3 lit = daylight(n, v, vWorld, 0.22, 0.12, ${moon ? 'true' : 'false'});
+  float sea = sea0;
+  // Weather: long bands of cloud drawn out by the turning, with knots of storm.
+  vec3 c = vec3(o.x, o.y * 2.6, o.z);
+  float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
+  float cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
+  float glint = pow(max(dot(reflect(-sun, n), v), 0.0), 70.0) * sea * (1.0 - cover);
+  ground = mix(ground, vec3(0.92, 0.94, 0.97), clamp(cover, 0.0, 0.92));
+  float ndl = dot(n, sun);
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 2.6);
+  float behind = pow(max(dot(-v, sun), 0.0), 3.0);
+  float hot = molten * smoothstep(0.35, 0.75, max(ground.r, ground.g));
+  vec3 col = ground * (0.01 + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
+    + air * sunColor * rim * thick * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
+    + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`,
+    fog: false,
+  });
+}
+
+// A bare moon drawn on the sphere: grey rock, dark plains and bright crater speckle.
+export function rockMaterial(light, { tint, seed, moons = 2 }) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...light, tint: { value: new THREE.Color(tint) }, seed: { value: seed } },
+    vertexShader: BODY_VERTEX,
+    fragmentShader: `
+uniform vec3 tint; uniform float seed;
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+${NOISE}
+${SHADE(moons)}
+${DAYLIGHT}
+void main() {
+  vec3 o = vObj * 3.0 + seed;
+  float plains = smoothstep(0.46, 0.6, fbm(o));
+  float speckle = smoothstep(0.62, 0.8, noise(o * 9.0)) * 0.5 + smoothstep(0.7, 0.9, noise(o * 23.0)) * 0.35;
+  vec3 rock = tint * (0.92 - 0.38 * plains + 0.3 * speckle);
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(cameraPosition - vWorld);
+  vec3 lit = daylight(n, v, vWorld, 0.2, 0.05, true);
+  gl_FragColor = vec4(rock * (0.01 + 1.1 * lit), 1.0);
+  #include <colorspace_fragment>
+}`,
+    fog: false,
+  });
+}
+
+// ---- rings ----
+
+// A ring's make-up from its inner edge out, from `rand`: a faint inner ring, a dense broad one,
+// a dark gap, an outer ring thinning outward with a narrow gap of its own, and a thin strand
+// beyond, each edge and density a little different from ring to ring. Alpha is how much of
+// the light it stops; the colour leans toward `tint`.
+export function ringTexture(rand, tint = '#E6E0D2') {
+  const w = 2048;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = 2;
+  const g = canvas.getContext('2d');
+  const inner = 0.12 + rand() * 0.1;
+  const gapAt = 0.5 + rand() * 0.12;
+  const gapWide = 0.03 + rand() * 0.04;
+  const notch = gapAt + gapWide + 0.18 + rand() * 0.1;
+  const strand = 0.95 + rand() * 0.03;
+  const dense = 0.65 + rand() * 0.25;
+  const base = new THREE.Color(tint);
+  let ripple = 0;
+  for (let x = 0; x < w; x += 1) {
+    const u = x / w;
+    ripple = ripple * 0.82 + (rand() - 0.5) * 0.18;
+    let a = u < inner ? 0.08 + 0.18 * (u / inner)
+      : u < gapAt ? dense + 0.1 * Math.sin(u * 61)
+        : u < gapAt + gapWide ? 0.04
+          : u < 0.9 ? 0.5 - 0.12 * ((u - gapAt - gapWide) / (0.9 - gapAt - gapWide))
+            : 0;
+    if (Math.abs(u - notch) < 0.0035) a = 0.02;
+    if (Math.abs(u - strand) < 0.003) a = 0.55;
+    a = Math.max(0, Math.min(1, a + (a > 0.03 ? ripple : 0)));
+    const k = u < gapAt ? 1 : 0.86;
+    g.fillStyle = `rgba(${Math.round(base.r * 255 * k)},${Math.round(base.g * 255 * k)},${Math.round(base.b * 255 * k)},${a.toFixed(3)})`;
+    g.fillRect(x, 0, 1, 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// A flat ring from `inner` to `outer` in its own XY plane, its texture laid across it.
+export function ringGeometry(inner, outer, segments = 384) {
+  const geometry = new THREE.RingGeometry(inner, outer, segments, 1);
+  const pos = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < pos.count; i += 1) uv.setXY(i, (Math.hypot(pos.getX(i), pos.getY(i)) - inner) / (outer - inner), 0.5);
+  return geometry;
+}
+
+// The ring: lit from the side the sun is on; from the other side only what the thin parts let
+// through. Its world's shadow and its moons' fall across it.
+export function ringMaterial(light, moons = 2) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...light },
+    vertexShader: 'varying vec2 vUv; varying vec3 vWorld; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `
+varying vec2 vUv; varying vec3 vWorld;
+${SHADE(moons)}
+void main() {
+  vec4 t = texture2D(ringMap, vUv);
+  float shade = sphereShade(vWorld, centre, planet) * moonsShade(vWorld);
+  float sunSide = dot(sun, axis);
+  float eyeSide = dot(cameraPosition - centre, axis);
+  float light = sunSide * eyeSide > 0.0 ? 1.0 : 0.08 + 0.5 * (1.0 - t.a);
+  gl_FragColor = vec4(t.rgb * sunColor * light * (0.05 + 0.95 * shade), t.a * 0.92);
+  #include <colorspace_fragment>
+}`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+}
+
+// ---- rocks ----
+
+// A rock: a ball pushed in and out by noise until it is lumpy and angular, never round.
+export function rockGeometry(rand, detail = 2) {
+  const geometry = new THREE.IcosahedronGeometry(1, detail);
+  const pos = geometry.attributes.position;
+  const lumps = Array.from({ length: 7 }, () => [new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1).normalize(), 0.1 + rand() * 0.3, 1.5 + rand() * 3]);
+  const stretch = new THREE.Vector3(0.7 + rand() * 0.6, 0.55 + rand() * 0.4, 0.75 + rand() * 0.5);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 1) {
+    p.fromBufferAttribute(pos, i).normalize();
+    let r = 1;
+    for (const [dir, depth, sharp] of lumps) r -= depth * Math.max(0, p.dot(dir)) ** sharp;
+    r += (Math.sin(p.x * 9.1 + p.y * 3.7) * Math.cos(p.z * 7.3 - p.x * 2.1)) * 0.06;
+    p.multiplyScalar(r).multiply(stretch);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// A swarm of rocks round a world's middle, each on its own circle: `ring(rand)` says where a
+// rock goes round ({ far, lift, tilt }) and `size(rand)` how big it is; each goes round at the
+// speed its distance gives it (Kepler: the period as the distance to the power 1.5, so `rate`
+// radians a second at distance `at`), and tumbles slowly. Returns the group and its tick.
+export function rockSwarm({ count, seed, ring, size, rate, at, colors, variants = 4 }) {
+  const rand = seeded(seed);
+  const group = new THREE.Group();
+  const shapes = Array.from({ length: variants }, () => rockGeometry(rand, 3));
+  const material = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.96, metalness: 0, fog: false });
+  const per = Math.ceil(count / variants);
+  const meshes = shapes.map((shape) => {
+    const mesh = new THREE.InstancedMesh(shape, material, per);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return mesh;
+  });
+  const color = new THREE.Color();
+  const rocks = [];
+  for (let i = 0; i < count; i += 1) {
+    const where = ring(rand);
+    const mesh = meshes[i % variants];
+    const slot = Math.floor(i / variants);
+    const big = size(rand);
+    color.set(colors[Math.floor(rand() * colors.length)]).multiplyScalar(0.75 + rand() * 0.45);
+    mesh.setColorAt(slot, color);
+    rocks.push({
+      mesh, slot, far: where.far, lift: where.lift, tilt: where.tilt ?? 0,
+      phase: rand() * TAU, rate: rate * (at / where.far) ** 1.5,
+      spin: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(), turn: (0.05 + rand() * 0.3) * (rand() < 0.5 ? -1 : 1),
+      start: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6)),
+      scale: new THREE.Vector3(big, big * (0.7 + rand() * 0.5), big * (0.75 + rand() * 0.5)),
+    });
+  }
+  for (const mesh of meshes) {
+    mesh.count = Math.ceil((rocks.filter((rock) => rock.mesh === mesh).length));
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+  const spot = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const twist = new THREE.Quaternion();
+  const p = new THREE.Vector3();
+  function tick(seconds) {
+    for (const rock of rocks) {
+      const a = rock.phase + rock.rate * seconds;
+      p.set(Math.cos(a) * rock.far, rock.lift + Math.sin(a + rock.phase) * rock.tilt * rock.far, -Math.sin(a) * rock.far);
+      twist.setFromAxisAngle(rock.spin, rock.turn * seconds);
+      q.copy(rock.start).premultiply(twist);
+      spot.compose(p, q, rock.scale);
+      rock.mesh.setMatrixAt(rock.slot, spot);
+    }
+    for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+  }
+  tick(0);
+  return {
+    group,
+    tick,
+    dispose() {
+      for (const shape of shapes) shape.dispose();
+      material.dispose();
+      for (const mesh of meshes) mesh.dispose();
+    },
+  };
+}

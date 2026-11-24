@@ -1310,6 +1310,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     },
     // Draw what is seen through a room's open doors. Called just before each frame is drawn.
     prerender(renderer) {
+      cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn
       if (!vortex && !watch && view === 'inside') cabin.prerender(renderer);
     },
     update(next) {
