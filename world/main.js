@@ -6,7 +6,7 @@
 //   ?drop=<ship>:<area>  board the first docked ship of that kind straight into that area of its
 //                        rooms (the TARDIS: ?drop=tardis:library), once the fleet has arrived
 import { THREE } from '../storyboard/rig.js';
-import { buildDeck, EYE, WALL } from './deck.js';
+import { buildDeck, EYE, BOARD } from './deck.js';
 import { START, CZ } from './bowl.js';
 import { createFleet } from './fleet.js';
 import { createTow } from './tow.js';
@@ -14,7 +14,7 @@ import { createPodium } from './podium.js';
 import { createCrew } from './crew.js';
 import { createSorties } from './sorties.js';
 import { createVoyage } from './voyage.js';
-import { createWall } from './wall.js';
+import { createRing } from './wall.js';
 import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
@@ -33,7 +33,7 @@ renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is reb
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
 const deck = buildDeck(scene, renderer);
-const wall = createWall(scene, 0, WALL.y, WALL.z, WALL.w, WALL.h, Math.PI);
+const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
 const tow = createTow(scene, deck.door);
 let crew = null;
 const fleet = createFleet(deck, () => {
@@ -188,6 +188,7 @@ function frame(now) {
   }
   voyage.tick(dt, now / 1000);
   deck.streaks.aim(camera);
+  deck.space.tick(now / 1000, renderer.getPixelRatio());
   hud.frame();
   readyFaced(now);
   readyHangar(now);

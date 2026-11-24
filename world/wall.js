@@ -1,13 +1,15 @@
-// The fleet wall, high on the hall's wall over the stores door and facing the podium: a diagram
-// of the machines on the left and the most urgent agents on the right. One canvas, redrawn when
-// the fleet changes.
-import { THREE, std, box, cyl, text, fitFont } from '../storyboard/rig.js';
+// The fleet board: a ring hung high over the ship podium, the same board on each of its three
+// faces so a whole one faces the owner from anywhere in the hall: a diagram of the machines on
+// the left and the most urgent agents on the right. One canvas, redrawn when the fleet changes,
+// laid three times round the ring.
+import { THREE, std, basic, box, cyl, text, fitFont } from '../storyboard/rig.js';
 import { glyphRow } from '../storyboard/looks/kit.js';
 import { T, FACE, HIGH } from './deck.js';
+
+const TAU = Math.PI * 2;
 import { STATE_LABEL, known, nameOf, sinceShort, clock, roster } from './words.js';
 
-const PPM = 56;
-const ROWS = 10;
+const ROWS = 8;
 const SPOTS = { hub: [0, 0], 'near-left': [-0.82, 0.34], 'near-right': [0.82, 0.34], 'far-left': [-0.62, -0.6], 'far-right': [0.62, -0.6] };
 
 function drawSystem(g, state, cx, cy, R) {
@@ -61,7 +63,21 @@ function drawSystem(g, state, cx, cy, R) {
       g.arc(x + Math.cos(a) * (r + 20), y + Math.sin(a) * (r + 20), 5.5, 0, 7);
       g.fill();
     });
-    text(g, machine.short, x, y + r + (shown.length > 7 ? 46 : 26), { font: `700 ${Math.round(R * 0.085)}px ${FACE}`, color: machine.online ? T.wallInk : T.lineDim, align: 'center', track: '2px' });
+    // Its name, large on a dark plate under its circle, so it reads from across the hall.
+    const size = Math.round(R * (hub ? 0.2 : 0.17));
+    const label = machine.short;
+    g.font = `700 ${size}px ${FACE}`;
+    g.letterSpacing = '3px';
+    const lw = g.measureText(label).width;
+    g.letterSpacing = '0px';
+    const ly = y + r + (shown.length > 7 ? 30 : 14) + size * 0.5;
+    g.fillStyle = 'rgba(7,10,15,0.92)';
+    g.fillRect(x - lw / 2 - 10, ly - size * 0.62, lw + 20, size * 1.18);
+    if (machine.online) {
+      g.fillStyle = waiting ? T.alert : T.line;
+      g.fillRect(x - lw / 2 - 10, ly + size * 0.56, lw + 20, 3);
+    }
+    text(g, label, x, ly + size * 0.36, { font: `700 ${size}px ${FACE}`, color: machine.online ? '#F2F8FF' : T.lineDim, align: 'center', track: '3px' });
   }
   g.restore();
 }
@@ -115,54 +131,94 @@ function drawList(g, state, now, x, y, w, rowH) {
   if (!all.length && !dark.length) text(g, 'NO AGENTS ARE RUNNING', x + 30, y, { font: main, color: T.wallSub, track: '3px' });
 }
 
-// Hung at (x, y, z), `w` by `h` metres, its face turned `turn` about y from facing +z; rods
-// carry it from the roof.
-export function createWall(scene, x, y, z, w, h, turn = 0) {
+// One face of the board, drawn into `g` at the canvas's size.
+function drawBoard(g, cw, ch, state, now, live) {
+  g.fillStyle = T.wallBg;
+  g.fillRect(0, 0, cw, ch);
+  g.fillStyle = T.wallScan;
+  for (let sy = 0; sy < ch; sy += 5) g.fillRect(0, sy, cw, 2);
+  const waiting = roster(state).filter((row) => row.status === 'blocked').length;
+  const title = waiting ? 'WHO NEEDS YOU' : 'ALL CAUGHT UP';
+  text(g, title, 44, 66, { font: `700 50px ${FACE}`, color: waiting ? T.alert : T.wallInk, track: '6px' });
+  g.font = `700 50px ${FACE}`;
+  g.letterSpacing = '6px';
+  const tw = g.measureText(title).width;
+  g.letterSpacing = '0px';
+  if (waiting) {
+    g.fillStyle = T.alert;
+    g.fillRect(44 + tw + 16, 22, waiting > 9 ? 80 : 58, 58);
+    text(g, String(waiting), 44 + tw + 16 + (waiting > 9 ? 40 : 29), 68, { font: `700 48px ${FACE}`, color: T.alertInk, align: 'center' });
+  }
+  const stamp = live ? `LIVE  \u00b7  ${clock(now)}` : `BRIDGE LOST  \u00b7  LAST HEARD ${clock(now)}`;
+  text(g, stamp, cw - 44, 64, { font: `700 32px ${FACE}`, color: live ? T.wallSub : T.alert, align: 'right', track: '4px' });
+  glyphRow(g, cw - 640, 36, 12, 13, T.lineDim, 11);
+  g.fillStyle = T.lineDim;
+  g.fillRect(44, 96, cw - 88, 2);
+  const R = Math.min((ch - 110) * 0.37, cw * 0.15);
+  drawSystem(g, state, 44 + R * 1.3, 104 + (ch - 104) * 0.47, R);
+  const lx = 44 + R * 2.85;
+  drawList(g, state, now, lx, 158, cw - lx - 50, (ch - 140) / ROWS);
+}
+
+// The ring, centred at (x, y, z): `faces` faces round a band `h` metres high, each face as wide
+// round as the canvas is to its height, so the board is never stretched. The band leans out at
+// the top by `lean` radians, its faces turned a little down to the floor; a dark lining inside,
+// a lit rim round the top and the foot, a rib at each seam, and three rods to the roof.
+export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, width = 2304, height = 720 } = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = w * PPM;
-  canvas.height = h * PPM;
+  canvas.width = width;
+  canvas.height = height;
   const g = canvas.getContext('2d');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
+  texture.wrapS = THREE.RepeatWrapping;
+  const r = (faces * h * (width / height)) / TAU;   // the band's radius at its middle
   const holder = new THREE.Group();
   holder.position.set(x, y, z);
-  holder.rotation.y = turn;
+  holder.rotation.y = -Math.PI / faces;            // a whole face, not a seam, toward the plaza's way in (+z)
   scene.add(holder);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
+  const steps = faces * 48;
+  const band = (inset) => {
+    const rTop = r + Math.sin(lean) * h / 2 - inset;
+    const rFoot = r - Math.sin(lean) * h / 2 - inset;
+    const tall = Math.cos(lean) * h;
+    const geometry = new THREE.CylinderGeometry(rTop, rFoot, tall, steps, 1, true);
+    // A cylinder's u grows with the bearing (sin a, cos a), so an eye outside reads it left to
+    // right; the board repeated once a face.
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * faces);
+    return { geometry, rTop, rFoot, tall };
+  };
+  const outer = band(0);
+  const face = new THREE.Mesh(outer.geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false, side: THREE.FrontSide }));
   holder.add(face);
-  box(holder, w + 0.5, h + 0.5, 0.3, std(T.dark, { rough: 0.5 }), 0, 0, -0.2);
-  for (const side of [-0.4, 0.4]) cyl(holder, 0.07, 0.07, HIGH - y - h / 2, std(T.dark), side * w, (HIGH - y + h / 2) / 2, -0.2, 6, false);
+  const lining = new THREE.Mesh(band(0.08).geometry, basic('#06080C', { fog: false }));  // the screen's back, near black so it recedes
+  lining.material.side = THREE.BackSide;
+  holder.add(lining);
+  const rim = basic(T.trim, { fog: false });
+  for (const [radius, at] of [[outer.rTop, outer.tall / 2], [outer.rFoot, -outer.tall / 2]]) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.02, 0.07, 6, steps), rim);
+    hoop.rotation.x = Math.PI / 2;
+    hoop.position.y = at;
+    holder.add(hoop);
+  }
+  const frame = std(T.dark, { rough: 0.5, metal: 0.4 });
+  for (let k = 0; k < faces; k += 1) {
+    const a = (k / faces) * TAU;
+    const rib = new THREE.Group();
+    rib.rotation.y = a;
+    holder.add(rib);
+    const bar = box(rib, 0.34, outer.tall + 0.3, 0.3, frame, 0, 0, r + 0.12);
+    bar.rotation.x = -lean;
+    const rodAt = a + Math.PI / faces;
+    cyl(holder, 0.06, 0.06, HIGH - y - outer.tall / 2, frame, Math.sin(rodAt) * outer.rTop * 0.92, (HIGH - y + outer.tall / 2) / 2, Math.cos(rodAt) * outer.rTop * 0.92, 6, false);
+  }
 
   return {
+    radius: r,
     draw(state, now, live) {
-      const cw = canvas.width;
-      const ch = canvas.height;
-      g.fillStyle = T.wallBg;
-      g.fillRect(0, 0, cw, ch);
-      g.fillStyle = T.wallScan;
-      for (let sy = 0; sy < ch; sy += 5) g.fillRect(0, sy, cw, 2);
-      const waiting = roster(state).filter((row) => row.status === 'blocked').length;
-      const title = waiting ? 'WHO NEEDS YOU' : 'ALL CAUGHT UP';
-      text(g, title, 34, 62, { font: `700 46px ${FACE}`, color: T.wallInk, track: '6px' });
-      g.font = `700 46px ${FACE}`;
-      g.letterSpacing = '6px';
-      const tw = g.measureText(title).width;
-      g.letterSpacing = '0px';
-      if (waiting) {
-        g.fillStyle = T.alert;
-        g.fillRect(34 + tw + 16, 20, waiting > 9 ? 76 : 54, 54);
-        text(g, String(waiting), 34 + tw + 16 + (waiting > 9 ? 38 : 27), 63, { font: `700 44px ${FACE}`, color: T.alertInk, align: 'center' });
-      }
-      const stamp = live ? `LIVE  ·  ${clock(now)}` : `BRIDGE LOST  ·  LAST HEARD ${clock(now)}`;
-      text(g, stamp, cw - 34, 60, { font: `700 30px ${FACE}`, color: live ? T.wallSub : T.alert, align: 'right', track: '4px' });
-      glyphRow(g, cw - 600, 34, 12, 13, T.lineDim, 11);
-      g.fillStyle = T.lineDim;
-      g.fillRect(34, 90, cw - 68, 2);
-      const R = Math.min(ch * 0.33, cw * 0.15);
-      drawSystem(g, state, 34 + R * 1.25, 100 + (ch - 100) * 0.5, R);
-      const lx = 34 + R * 2.75;
-      drawList(g, state, now, lx, 148, cw - lx - 40, (ch - 130) / ROWS);
+      drawBoard(g, canvas.width, canvas.height, state, now, live);
       texture.needsUpdate = true;
     },
   };

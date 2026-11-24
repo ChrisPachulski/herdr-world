@@ -6,7 +6,8 @@
 // fleet out again. Nothing in this file depends on live data. fleet.js stands the ships;
 // wall.js draws the fleet wall; tow.js opens the doors and brings ships out through them.
 import { THREE, std, basic, box, cyl, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
-import { stars, streakSet } from '../storyboard/looks/kit.js';
+import { streakSet } from '../storyboard/looks/kit.js';
+import { buildSpace } from './space.js';
 import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, at } from './bowl.js';
 
 const GLASS = { dome: 0.2, eye: 15, bay: 6.5, ribs: 40 };  // the dome's rise as a share of its span, its open eye's radius, metres between mullions, ribs over the dome
@@ -38,6 +39,8 @@ export const T = {
 export const EMIT = 1.95;                           // the top of the podium's emitter column
 // The fleet wall hangs over the stores door, facing the plaza: its middle, width and height.
 export const WALL = { y: DOOR.h + 9.5, z: NEAR - 2, w: 34, h: 12 };  // its face's middle: the hall's wall curves away behind its ends
+// The fleet board's ring over the podium (wall.js): the band's middle, its height and its lean.
+export const BOARD = { y: 26.5, h: 10.6, lean: 0.24 };  // its foot clear over the tallest projection and its name board
 
 const TAU = Math.PI * 2;
 const HAZARD = '#E0B22A';
@@ -263,49 +266,17 @@ function floorWords(parent, words, w, h, color, x, y, z, turn) {
   return mesh;
 }
 
-function planetTexture(g, w, h) {
-  const cx = w / 2;
-  const cy = h / 2;
-  const r = w * 0.47;
-  g.save();
-  g.beginPath();
-  g.arc(cx, cy, r, 0, 7);
-  g.clip();
-  g.fillStyle = '#2C5C9A';
-  g.fillRect(0, 0, w, h);
-  const bands = ['#3F78B8', '#DCE8F4', '#2A5590', '#8FB4DA', '#1F4478', '#C9DAEC', '#35669F', '#17365F'];
-  bands.forEach((color, i) => {
-    g.fillStyle = color;
-    g.globalAlpha = 0.75;
-    g.beginPath();
-    g.ellipse(cx + ((i * 97) % 200) - 100, cy - r + (i + 0.5) * ((2 * r) / bands.length), r * 1.2, r * 0.07 + (i % 3) * 6, -0.12, 0, 7);
-    g.fill();
-  });
-  g.globalAlpha = 1;
-  const shade = g.createLinearGradient(cx - r * 0.7, cy - r * 0.7, cx + r, cy + r);
-  shade.addColorStop(0.2, 'rgba(2,4,10,0)');
-  shade.addColorStop(0.85, 'rgba(2,4,10,0.95)');
-  g.fillStyle = shade;
-  g.fillRect(0, 0, w, h);
-  g.restore();
-  g.strokeStyle = 'rgba(150,205,255,0.55)';
-  g.lineWidth = w * 0.008;
-  g.beginPath();
-  g.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 1.85);
-  g.stroke();
-}
-
 export function buildDeck(scene, renderer = null) {
   if (renderer && !SHINE) SHINE = makeShine(renderer);
-  scene.background = new THREE.Color('#02040A');
   scene.fog = new THREE.FogExp2('#0C1018', 0.0019);
   scene.add(new THREE.HemisphereLight('#C4D0E6', '#2A2F38', 1.45));
   const key = sun(scene, '#BFD6FF', 1.5, [60, 140, CZ - 420], [0, 0, CZ], HALL + 6);
   key.shadow.camera.far = 800;
-  stars(scene, 1500, 2500);
   const mouthZ = CZ - HALL;
-  // The planet beyond, off to one side of the mouth, so the podium's projection stands against dark space.
-  sign(scene, 520, 520, planetTexture, { x: 420, y: 190, z: mouthZ - 1250, ppm: 1.4, transparent: true, fog: false });
+  // Space beyond the glass (space.js): the galaxy, the stars, a far sun off to the left of the
+  // mouth, and the ringed giant it lights from the side, high off to the right, so the podium's
+  // projection still stands against dark space.
+  const space = buildSpace(scene, renderer, { sun: new THREE.Vector3(-0.86, 0.35, -0.2), planetAt: new THREE.Vector3(780, 520, CZ - 1520) });
   const streaks = streakSet(scene);
   const shell = new THREE.Group();
   scene.add(shell);
@@ -371,7 +342,7 @@ export function buildDeck(scene, renderer = null) {
     for (let i = wedges.length; i < lamps.length; i += 1) lamps[i].intensity = 0;
   }
 
-  return { streaks, door: stores, podium, dress, lamps, key };
+  return { streaks, door: stores, podium, dress, lamps, key, space };
 }
 
 // The hall's skin for a fleet that reaches to `wall`: the floor; a skirt under the terrace's
@@ -508,7 +479,7 @@ function buildSkin(wall) {
 }
 
 // The stores' own block out beyond the glass: the door's face, as wide as the doorway and its
-// jambs and as high as the fleet wall over it (wall.js draws on the frame there), and the
+// jambs and as high as the fleet wall once stood over it, and the
 // block's sides and roof round the stores room.
 function buildStoresBlock(parent) {
   const face = WALL.y + WALL.h / 2 + 5;
@@ -524,7 +495,6 @@ function buildStoresBlock(parent) {
   box(parent, wide, 1.2, back, shell, 0, face, NEAR + back / 2, false);
   box(parent, wide, face, 1.2, shell, 0, face / 2, NEAR + back, false);
   box(parent, wide + 0.4, 0.3, 0.3, basic('#BFE0FF', { fog: false }), 0, face + 0.75, NEAR - 0.45, false);
-  box(parent, WALL.w + 1.4, WALL.h + 1.4, 0.4, std(T.dark, { rough: 0.5 }), 0, WALL.y, WALL.z + 0.5, false);
 }
 
 // The stores lane: from the plaza's rim to the doorway, edged in hazard stripes, its name on the
