@@ -1,0 +1,454 @@
+// Checks on the parts of the bridge that read Herdr's answers.
+//
+//   node --test bridge/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, parseDialog } from './server.mjs';
+import { digest, meterOf } from '../world/screen.js';
+
+// A workspace with four tabs, as Herdr reports it. The tab the owner worked in last is the
+// first one, and the tab bar is not in the order the tabs were made.
+const SNAPSHOT = {
+  tabs: [
+    { tab_id: 'w1:t9', workspace_id: 'w1', number: 9, label: '1' },
+    { tab_id: 'w1:t2', workspace_id: 'w1', number: 2, label: 'Kenny' },
+    { tab_id: 'w1:t5', workspace_id: 'w1', number: 5, label: '3' },
+    { tab_id: 'w1:t7', workspace_id: 'w1', number: 7, label: '4' },
+    { tab_id: 'w2:t1', workspace_id: 'w2', number: 1, label: '1' },
+  ],
+  agents: [
+    { pane_id: 'w1:p7', tab_id: 'w1:t7', workspace_id: 'w1', state_change_seq: 14 },
+    { pane_id: 'w1:p5', tab_id: 'w1:t5', workspace_id: 'w1', state_change_seq: 25 },
+    { pane_id: 'w2:p1', tab_id: 'w2:t1', workspace_id: 'w2', state_change_seq: 500 },
+    { pane_id: 'w1:p9', tab_id: 'w1:t9', workspace_id: 'w1', state_change_seq: 409 },
+    { pane_id: 'w1:p2', tab_id: 'w1:t2', workspace_id: 'w1', state_change_seq: 160 },
+  ],
+};
+
+test('a workspace with several tabs gives every session, in the order of the tab bar', () => {
+  const { list } = sessions(SNAPSHOT, 'w1');
+  assert.deepEqual(list.map((item) => item.agent.pane_id), ['w1:p9', 'w1:p2', 'w1:p5', 'w1:p7']);
+  assert.deepEqual(list.map((item) => item.tab.place), [1, 2, 3, 4]);
+});
+
+test('a tab the owner named is told apart from one that only has its place', () => {
+  const { list } = sessions(SNAPSHOT, 'w1');
+  assert.deepEqual(list.map((item) => [item.tab.label, item.tab.named]), [['1', false], ['Kenny', true], ['3', false], ['4', false]]);
+});
+
+test('the latest session is the one whose state changed last, whatever tab it is in', () => {
+  assert.equal(sessions(SNAPSHOT, 'w1').latest, 'w1:p9');
+  assert.equal(sessions(SNAPSHOT, 'w2').latest, 'w2:p1');
+});
+
+test('a workspace with no agent has no sessions and no latest one', () => {
+  assert.deepEqual(sessions(SNAPSHOT, 'w3'), { list: [], latest: null });
+});
+
+test('a snapshot from a Herdr that lists no tabs still gives the sessions', () => {
+  const { list, latest } = sessions({ agents: SNAPSHOT.agents }, 'w1');
+  assert.equal(list.length, 4);
+  assert.equal(list[0].tab, null);
+  assert.equal(latest, 'w1:p9');
+});
+
+const SCREEN = [
+  '⏺ Done.',
+  '',
+  '─'.repeat(120),
+  '❯ ',
+  '─'.repeat(120),
+  '  [UNMETERED] Fable 5.2 xhigh │ reading-list │ ctx 19% 186K/1M █░░░░░░░░░ │ acc 98% █████████░ │ wk 73%? │ Fable 72%                 ✔ Update installed · /restart to apply',
+  '  ⏵⏵ bypass permissions on (shift+tab to cycle) · 1 shell · 1 feedback draft                            new task? /clear to save 176.9k tokens',
+].join('\n');
+
+test('the status line under the input box is read into its parts', () => {
+  assert.deepEqual(meterOf(SCREEN), {
+    tag: 'UNMETERED',
+    model: 'Fable 5.2 xhigh',
+    project: 'reading-list',
+    gauges: [
+      { name: 'ctx', pct: 19, unsure: false, detail: '186K/1M' },
+      { name: 'acc', pct: 98, unsure: false, detail: '' },
+      { name: 'wk', pct: 73, unsure: true, detail: '' },
+      { name: 'Fable', pct: 72, unsure: false, detail: '' },
+    ],
+    mode: 'bypass permissions on',
+    extras: ['1 shell', '1 feedback draft'],
+  });
+});
+
+test('a screen with no status line gives no meter', () => {
+  assert.equal(meterOf('$ ls\nREADME.md\n$ '), null);
+});
+
+test('a notice in a box is kept as its words, without the box round it', () => {
+  const screen = [
+    '❯ fix the login',
+    '',
+    '⏺ Done. The login works on the test server.',
+    '',
+    `╭${'─'.repeat(60)}╮`,
+    '│ ✻ Bug report drafted: stop hook loops                       │',
+    '│ │ - What happened: it fired again and again                 │',
+    `╰${'─'.repeat(60)}╯`,
+    '',
+    '─'.repeat(62),
+    '❯ ',
+    '─'.repeat(62),
+    '  [UNMETERED] Opus 5.5 high │ one-build │ ctx 10% 101K/1M █░░░░░░░░░',
+  ].join('\n');
+  const view = digest(screen, '');
+  assert.equal(view.plain, false);
+  assert.deepEqual(view.items.map((item) => [item.kind, item.text]), [
+    ['you', 'fix the login'],
+    ['said', 'Done. The login works on the test server.'],
+    ['other', '✻ Bug report drafted: stop hook loops'],
+    ['other', '- What happened: it fired again and again'],
+  ]);
+});
+
+test('a session nobody has spoken to yet has a status line without gauges', () => {
+  const fresh = ['─'.repeat(80), '❯ Try "fix lint errors"', '─'.repeat(80), '  [UNMETERED] Fable 5.2 high │ herdr-world', '  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent'].join('\n');
+  assert.deepEqual(meterOf(fresh), { tag: 'UNMETERED', model: 'Fable 5.2 high', project: 'herdr-world', gauges: [], mode: 'auto mode on', extras: ['1 agent'] });
+});
+
+test('a quoted command under a dialog rule is not taken for a status line', () => {
+  assert.equal(meterOf(['━'.repeat(80), '│ rm -rf build │ tee log', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No'].join('\n')), null);
+});
+
+// Four ships, as a fleet file lists a machine's: the first is nearest the front of the bay.
+const BERTHS = ['spindle', 'halo', 'trident', 'ranger'];
+const space = (id, label, agents = 1) => ({ id, label, agents: Array.from({ length: agents }, () => ({})) });
+
+test('every workspace is berthed with a ship of its own, and those with a session choose first', () => {
+  const ships = pair(BERTHS, [space('w1', 'notes', 0), space('w2', 'dotfiles'), space('w3', 'reading-list')], {});
+  assert.deepEqual(ships, ['trident', 'spindle', 'halo']);
+});
+
+test('a workspace keeps its ship when the others come and go', () => {
+  const kept = {};
+  pair(BERTHS, [space('w1', 'dotfiles'), space('w2', 'reading-list')], kept);
+  const ships = pair(BERTHS, [space('w3', 'herdr-world'), space('w2', 'reading-list')], kept);
+  assert.deepEqual(ships, ['spindle', 'halo']);
+  assert.equal(kept.w1, undefined);
+});
+
+test('two workspaces of the same name get a ship each, and the second keeps its own when the first closes', () => {
+  const kept = {};
+  assert.deepEqual(pair(BERTHS, [space('w1', 'reading-list'), space('w2', 'reading-list')], kept), ['spindle', 'halo']);
+  assert.deepEqual(pair(BERTHS, [space('w2', 'reading-list')], kept), ['halo']);
+});
+
+test('a workspace named like another with a number after it is still a space of its own', () => {
+  const ships = pair(BERTHS, [space('w1', 'same'), space('w2', 'same'), space('w3', 'same #2')], {});
+  assert.deepEqual(ships, ['spindle', 'halo', 'trident']);
+});
+
+test('a workspace keeps its ship when it is renamed', () => {
+  const kept = {};
+  pair(BERTHS, [space('w1', 'notes'), space('w2', 'reading-list')], kept);
+  assert.deepEqual(pair(BERTHS, [space('w2', 'bookmarks'), space('w1', 'notes')], kept), ['halo', 'spindle']);
+  assert.equal(kept.w2.label, 'bookmarks');
+});
+
+test('a workspace made again under the name of one that has gone is found at the same ship', () => {
+  const kept = {};
+  pair(BERTHS, [space('w1', 'notes'), space('w2', 'reading-list')], kept);
+  pair(BERTHS, [space('w1', 'notes')], kept);
+  assert.deepEqual(pair(BERTHS, [space('w1', 'notes'), space('w9', 'Reading-List ')], kept), ['spindle', 'halo']);
+  assert.equal(kept.w2, undefined);
+});
+
+test('more workspaces than ships share the ships that hold the fewest', () => {
+  const ships = pair(['spindle', 'halo'], ['a', 'b', 'c', 'd', 'e'].map((name) => space(`w-${name}`, name)), {});
+  assert.deepEqual(ships, ['spindle', 'halo', 'spindle', 'halo', 'spindle']);
+});
+
+test('a pairing with a ship that has left the fleet is dropped', () => {
+  const kept = { w1: { ship: 'bluebox', label: 'reading-list' } };
+  assert.deepEqual(pair(BERTHS, [space('w1', 'reading-list')], kept), ['spindle']);
+});
+
+test('a machine with no ships berths nothing', () => {
+  assert.deepEqual(pair([], [space('w1', 'reading-list')], {}), [null]);
+});
+
+test('a workspace whose id is a name every object has still gets a ship', () => {
+  const kept = Object.create(null);
+  assert.deepEqual(pair(BERTHS, [space('constructor', 'a'), space('__proto__', 'b'), space('toString', 'c')], kept), BERTHS.slice(0, 3));
+  assert.deepEqual(pair(BERTHS, [space('toString', 'c'), space('__proto__', 'b'), space('constructor', 'a')], kept), BERTHS.slice(0, 3).reverse());
+});
+
+test('a space keeps the seed of its system through a rename, and one made again gets the old one back', () => {
+  const kept = {};
+  pair(BERTHS, [space('w1', 'notes'), space('w2', 'Reading-List')], kept);
+  assert.equal(kept.w2.system, 'reading-list');
+  pair(BERTHS, [space('w1', 'notes'), space('w2', 'bookmarks')], kept);
+  assert.equal(kept.w2.system, 'reading-list');
+  pair(BERTHS, [space('w1', 'notes')], kept);
+  pair(BERTHS, [space('w1', 'notes'), space('w9', 'bookmarks')], kept);
+  assert.equal(kept.w9.system, 'reading-list');
+});
+
+test('two spaces of one name get a system each, and a pairing kept without a seed is given one', () => {
+  const kept = { w0: { ship: 'ranger', label: 'reading-list' } };
+  pair(BERTHS, [space('w0', 'reading-list'), space('w1', 'reading-list'), space('w2', 'reading-list')], kept);
+  assert.deepEqual([kept.w0.system, kept.w1.system, kept.w2.system], ['reading-list', 'reading-list #2', 'reading-list #3']);
+});
+
+test('a space whose ship leaves the fleet keeps its system on the ship it is given next', () => {
+  const kept = {};
+  pair(['ranger', 'falcon'], [space('w1', 'notes')], kept);
+  assert.equal(kept.w1.system, 'notes');
+  pair(['ranger', 'falcon'], [space('w1', 'bookmarks')], kept);
+  assert.deepEqual(pair(['falcon'], [space('w1', 'bookmarks')], kept), ['falcon']);
+  assert.equal(kept.w1.system, 'notes');
+});
+
+test('a ship that a space on another machine holds is never handed out here', () => {
+  const ships = pair(BERTHS, [space('w1', 'notes'), space('w2', 'reading-list')], {}, new Set(), { taken: new Set(['spindle']) });
+  assert.deepEqual(ships, ['halo', 'trident']);
+});
+
+test('a space here whose ship another machine has taken is given another and keeps its sky', () => {
+  const kept = {};
+  pair(BERTHS, [space('w1', 'notes')], kept);
+  assert.equal(kept.w1.ship, 'spindle');
+  assert.deepEqual(pair(BERTHS, [space('w1', 'notes')], kept, new Set(), { taken: new Set(['spindle']) }), ['halo']);
+  assert.equal(kept.w1.system, 'notes');
+});
+
+test('ships take the lowest free berth, and keep theirs when the spaces before them close', () => {
+  const kept = {};
+  pair(BERTHS, [space('w1', 'a'), space('w2', 'b'), space('w3', 'c')], kept);
+  assert.deepEqual([kept.w1.slot, kept.w2.slot, kept.w3.slot], [0, 1, 2]);
+  pair(BERTHS, [space('w2', 'b'), space('w3', 'c')], kept);
+  assert.deepEqual([kept.w2.slot, kept.w3.slot], [1, 2]);
+  pair(BERTHS, [space('w2', 'b'), space('w3', 'c'), space('w4', 'd')], kept);
+  assert.equal(kept.w4.slot, 0);
+});
+
+test('a bay that is full shares its ships rather than taking more from the pool', () => {
+  const ships = pair(BERTHS, ['a', 'b', 'c'].map((name) => space(`w-${name}`, name)), {}, new Set(), { slots: 2 });
+  assert.deepEqual(ships, ['spindle', 'halo', 'spindle']);
+});
+
+test('two spaces that share a ship share its berth', () => {
+  const kept = {};
+  pair(['spindle'], [space('w1', 'a'), space('w2', 'b')], kept);
+  assert.deepEqual([kept.w1.ship, kept.w2.ship, kept.w1.slot, kept.w2.slot], ['spindle', 'spindle', 0, 0]);
+});
+
+test('a new space goes to its folder through the shell, with the home folder left for the shell to expand', () => {
+  assert.equal(cdLine('~'), 'cd ~');
+  assert.equal(cdLine('~/projects/my thing'), "cd ~/'projects/my thing'");
+  assert.equal(cdLine('/Users/me/reading-list'), "cd '/Users/me/reading-list'");
+});
+
+test('a new space is named for the last folder in its path', () => {
+  assert.equal(spaceName('~/projects/herdr-world/'), 'herdr-world');
+  assert.equal(spaceName('/Users/me/reading-list'), 'reading-list');
+  assert.equal(spaceName('~'), 'home');
+});
+
+test('every session carries the id of the tab it is in, so the tab can be renamed', () => {
+  const { list } = sessions(SNAPSHOT, 'w1');
+  assert.ok(list.every((item) => typeof item.tab.id === 'string' && item.tab.id.startsWith('w1:')));
+});
+
+test('a name the owner types is kept to one trimmed line of up to 60 characters', () => {
+  assert.equal(cleanName('  Release   notes  '), 'Release notes');
+  assert.equal(cleanName('-starts with a dash'), '-starts with a dash');
+  assert.equal(cleanName('two\nlines'), 'two lines');
+  for (const bad of ['', '   ', 'x'.repeat(61), 'bell\u0007', null, 42]) assert.equal(cleanName(bad), '', String(bad));
+});
+
+test('a folder with anything the shell would read as more than a name is refused', () => {
+  for (const good of ['~', '~/reading-list', '~/a b/c.d_e-f/', '/Users/me/thing']) assert.ok(FOLDER.test(good), good);
+  for (const bad of ['', 'reading-list', "~/it's", '~/a;rm', '~/$(x)', '~/a`b`', '~/a\nb', '~user/x', '~/a|b', '~/a&&b']) assert.ok(!FOLDER.test(bad), bad);
+});
+
+test('a known ship stays with its space and a new space gets a free known ship first', () => {
+  const kept = { w1: { ship: 'tardis', slot: 2, label: 'old' } };
+  const ships = ['spindle', 'falcon', 'tardis'];
+  const known = new Set(['falcon', 'tardis']);
+  assert.deepEqual(pair(ships, [space('w1', 'old'), space('w2', 'new'), space('w3', 'newer')], kept, known), ['tardis', 'falcon', 'spindle']);
+  assert.equal(kept.w1.slot, 2);
+});
+
+test('a generic ship moves to a free known ship and takes a berth where it fits', () => {
+  const kept = { w1: { ship: 'spindle', slot: 0, label: 'a' }, w2: { ship: 'falcon', slot: 4, label: 'b' } };
+  const ships = ['spindle', 'falcon', 'hailmary'];
+  const sizes = { falcon: { fore: 20, aft: 20, below: 0, tall: 1 }, hailmary: { fore: 20, aft: 20, below: 0, tall: 1 } };
+  assert.deepEqual(pair(ships, [space('w1', 'a'), space('w2', 'b')], kept, new Set(['falcon', 'hailmary']), { slots: 8, sizes }), ['hailmary', 'falcon']);
+  assert.equal(kept.w1.slot, 1);
+});
+
+test('a generic ship stays when each known ship in the pool is held here or elsewhere', () => {
+  const kept = { w1: { ship: 'spindle', slot: 2, label: 'a' }, w2: { ship: 'falcon', label: 'b' } };
+  const known = new Set(['falcon', 'tardis', 'ranger']);
+  const ships = pair(['spindle', 'falcon', 'tardis'], [space('w1', 'a'), space('w2', 'b')], kept, known, { taken: new Set(['tardis']) });
+  assert.deepEqual(ships, ['spindle', 'falcon']);
+  assert.equal(kept.w1.slot, 2);
+});
+
+test('spaces sharing a generic ship move together even in a full bay', () => {
+  const kept = { w1: { ship: 'halo', label: 'a' }, w2: { ship: 'halo', label: 'b' } };
+  const workspaces = [space('w1', 'a', 0), space('w2', 'b')];
+  assert.deepEqual(pair(['halo', 'falcon', 'tardis'], workspaces, kept, new Set(['falcon', 'tardis']), { slots: 1 }), ['falcon', 'falcon']);
+  assert.deepEqual([kept.w1.ship, kept.w2.ship, kept.w1.slot, kept.w2.slot], ['falcon', 'falcon', 0, 0]);
+});
+
+test('a space keeps its label and original system seed when its generic ship is replaced', () => {
+  const kept = { w1: { ship: 'halo', slot: 0, label: 'notes', system: 'archive #2' } };
+  pair(['halo', 'falcon'], [space('w1', 'notes')], kept, new Set(['falcon']));
+  assert.deepEqual(kept.w1, { ship: 'falcon', slot: 0, label: 'notes', system: 'archive #2' });
+});
+
+test('a returning space takes a known ship over its former generic and keeps its sky', () => {
+  const kept = { old: { ship: 'halo', slot: 2, label: 'notes', system: 'archive', gone: true } };
+  assert.deepEqual(pair(['halo', 'falcon'], [space('new', 'notes')], kept, new Set(['falcon'])), ['falcon']);
+  assert.deepEqual(kept.new, { ship: 'falcon', slot: 0, label: 'notes', system: 'archive' });
+  assert.equal(kept.old, undefined);
+});
+
+test('a known ship held on another machine is skipped for replacements and new spaces', () => {
+  const kept = { w1: { ship: 'spindle', label: 'a' } };
+  const ships = ['halo', 'spindle', 'falcon', 'tardis'];
+  const known = new Set(['falcon', 'tardis']);
+  assert.deepEqual(pair(ships, [space('w1', 'a'), space('w2', 'b')], kept, known, { taken: new Set(['falcon']) }), ['tardis', 'halo']);
+});
+
+test('a space with a session gets the last free known ship before an idle space', () => {
+  const kept = { w1: { ship: 'spindle', label: 'a' }, w2: { ship: 'halo', label: 'b' } };
+  const workspaces = [space('w1', 'a', 0), space('w2', 'b')];
+  assert.deepEqual(pair(['spindle', 'halo', 'falcon'], workspaces, kept, new Set(['falcon'])), ['spindle', 'falcon']);
+});
+
+test('the bridge knows the real ships from their files', () => {
+  assert.ok(['falcon', 'tardis', 'ranger', 'dodgers', 'invisiblejet'].every((id) => KNOWN.has(id)));
+  assert.ok(!KNOWN.has('spindle') && !KNOWN.has('halo'));
+});
+
+test('a long answer and its description come through whole, the description apart from the label', () => {
+  const screen = [
+    ' Where should the hangar bay doors the droids bring ships out of be?',
+    '',
+    ' ❯ 1. One big door, back wall (Recommended)',
+    '      One set of doors in the wall behind the entrance, wide enough for the largest ship in the',
+    '      fleet, so every ship leaves the same way.',
+    '   2. A door in each bay',
+    "      Each bay's back wall gets its own doors. The ship comes straight out of its own bay.",
+    '   3. Type something.',
+    '',
+    ' Enter to select · ↑/↓ to navigate · Esc to cancel',
+  ].join('\n');
+  const dialog = parseDialog(screen);
+  assert.deepEqual(dialog.options.map((option) => option.label), ['One big door, back wall (Recommended)', 'A door in each bay', 'Type something.']);
+  assert.equal(dialog.options[0].detail, 'One set of doors in the wall behind the entrance, wide enough for the largest ship in the fleet, so every ship leaves the same way.');
+  assert.equal(dialog.options[1].detail, "Each bay's back wall gets its own doors. The ship comes straight out of its own bay.");
+  assert.equal(dialog.options[2].detail, '');
+});
+
+test('a question with a preview beside its answers keeps the preview out of the answers', () => {
+  const screen = [
+    ' Starting a new space: should you pick the machine first?',
+    '',
+    ' ❯ 1. Machine first (Recommended)    ┌──────────────────────────┐',
+    '   2. Ships stay tied                │ + New space (N)          │',
+    '   3. Any ship, any machine          │ 1  Machine               │',
+    '                                     └──────────────────────────┘',
+    '',
+    ' Notes: press n to add notes',
+    ' Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel',
+  ].join('\n');
+  const dialog = parseDialog(screen);
+  assert.deepEqual(dialog.options.map((option) => option.label), ['Machine first (Recommended)', 'Ships stay tied', 'Any ship, any machine']);
+  assert.equal(dialog.question, 'Starting a new space: should you pick the machine first?');
+});
+
+test('a space is shown at the ship its own machine\'s bridge gave it, and keeps that bridge\'s sky', () => {
+  const kept = { w1: { ship: 'endurance', label: 'x', system: 'x' }, w2: { ship: 'tardis', label: 'y', system: 'y' } };
+  adopt(kept, { w1: { ship: 'tardis', label: 'x', system: 'x #2' } }, ['w1', 'w2'], ['tardis', 'endurance', 'halo']);
+  assert.deepEqual(kept.w1, { ship: 'tardis', slot: null, label: 'x', system: 'x #2' });
+  assert.equal(kept.w2.ship, null, 'a space the other bridge has not berthed gives up a ship that bridge gave out');
+  assert.deepEqual(pair(['tardis', 'endurance', 'halo'], [{ id: 'w1', label: 'x', agents: [] }, { id: 'w2', label: 'y', agents: [] }], kept), ['tardis', 'endurance']);
+});
+
+test('a ship this bridge has just claimed stands until the other bridge has taken the claim', () => {
+  const kept = { w5: { ship: 'tardis', label: 'new', system: 'new' } };
+  adopt(kept, { w5: { ship: 'endurance', label: 'new', system: 'new' } }, ['w5'], ['tardis', 'endurance'], { w5: 'tardis' });
+  assert.equal(kept.w5.ship, 'tardis');
+});
+
+test('a ship from another machine\'s bridge that is not docked here is not taken', () => {
+  const kept = { w1: { ship: 'halo', label: 'x', system: 'x' } };
+  adopt(kept, { w1: { ship: 'gone-ship', label: 'x', system: 'x' } }, ['w1'], ['halo']);
+  assert.equal(kept.w1.ship, 'halo');
+});
+
+test('a claim is taken for its space when the ship is free, and refused when another space holds it', () => {
+  const now = 1000000;
+  const kept = { w1: { ship: 'halo', label: 'a', system: 'a' }, w2: { ship: 'endurance', label: 'b', system: 'b' } };
+  const out = applyClaims(kept, [
+    { workspace: 'w2', ship: 'tardis', at: now },
+    { workspace: 'w2', ship: 'halo', at: now },
+    { workspace: 'w9', ship: 'ranger', at: now },
+    { workspace: 'w8', ship: 'ranger', at: now - 700000 },
+  ], ['w1', 'w2'], ['tardis', 'halo', 'endurance', 'ranger'], now);
+  assert.deepEqual(out.map((item) => item.done), ['taken', 'refused', 'waiting', 'expired']);
+  assert.equal(kept.w2.ship, 'tardis');
+  assert.equal(kept.w2.system, 'b');
+});
+
+test('a ship is never berthed where it and the ship in front or behind cannot both stand', () => {
+  // Under the 32 m ceiling the Hail Mary cannot be towed over the Halo; nose to tail the
+  // Spindle and the Falcon would reach into each other across the 26 m between the rows.
+  assert.equal(fitsBehind('halo', 'hailmary', SIZES), false);
+  assert.equal(fitsBehind('hailmary', 'halo', SIZES), false);
+  assert.equal(fitsBehind('falcon', 'spindle', SIZES), false);
+  assert.equal(fitsBehind('arwing', 'hailmary', SIZES), true);
+  assert.equal(fitsBehind('halo', 'nosuchship', SIZES), true);
+  // Berth 6 is behind berth 2. With the Halo on 2, the Hail Mary skips 6 for 7.
+  const held = new Map([[0, 'arwing'], [1, 'tie'], [2, 'halo'], [3, 'wasp'], [4, 'tug'], [5, 'mule']]);
+  assert.equal(berthFor('hailmary', held, 8, SIZES), 7);
+  assert.equal(berthFor('tie', new Map([[0, 'arwing'], [1, 'tie'], [2, 'halo'], [3, 'wasp'], [4, 'tug'], [5, 'mule']]), 8, SIZES), 6);
+  // The berth it had before, if it still fits there; the lowest that fits if not.
+  assert.equal(berthFor('hailmary', held, 8, SIZES, 6), 7);
+  assert.equal(berthFor('tie', new Map([[0, 'arwing']]), 8, SIZES, 5), 5);
+  // When nothing free fits, the lowest free berth; one row has no partners.
+  assert.equal(berthFor('hailmary', new Map([[0, 'arwing'], [1, 'tie'], [2, 'halo'], [3, 'wasp'], [4, 'tug'], [5, 'mule'], [7, 'kestrel']]), 8, SIZES), 6);
+  assert.equal(berthFor('hailmary', new Map([[0, 'halo']]), 4, SIZES), 1);
+  // pair() berths by the same rule.
+  const kept = {};
+  const space = (id, label) => ({ id, label, agents: [] });
+  pair(['arwing', 'tie', 'halo', 'wasp', 'tug', 'mule', 'hailmary'], ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => space(`w-${name}`, name)), kept, new Set(), { slots: 8, sizes: SIZES });
+  assert.deepEqual(Object.values(kept).map((entry) => [entry.ship, entry.slot]), [['arwing', 0], ['tie', 1], ['halo', 2], ['wasp', 3], ['tug', 4], ['mule', 5], ['hailmary', 7]]);
+});
+
+test('a space gives up a ship another machine holds only to a machine that outranks it', () => {
+  // Two bridges berthed a space each with the Halo at once. The one that keeps it is the one
+  // heldElsewhere() puts in `yieldTo` for the other; `taken` alone only keeps new picks off it.
+  const space = [{ id: 'w1', label: 'x', agents: [] }];
+  const keep = { w1: { ship: 'halo', slot: 2, label: 'x', system: 'x' } };
+  assert.deepEqual(pair(['halo', 'tardis'], space, keep, new Set(), { taken: new Set(['halo']), yieldTo: new Set() }), ['halo']);
+  assert.equal(keep.w1.slot, 2);
+  const give = { w1: { ship: 'halo', slot: 2, label: 'x', system: 'x' } };
+  assert.deepEqual(pair(['halo', 'tardis'], space, give, new Set(), { taken: new Set(['halo']), yieldTo: new Set(['halo']) }), ['tardis']);
+  assert.equal(give.w1.system, 'x', 'a space keeps its sky when it is given another ship');
+});
+
+test('a claim and another bridge\'s pairings keep the berth they were made with', () => {
+  const now = 1000000;
+  const kept = { w1: { ship: 'halo', slot: 0, label: 'a', system: 'a' }, w2: { ship: null, slot: null, label: 'b', system: 'b' }, w3: { ship: null, label: 'c', system: 'c' } };
+  const out = applyClaims(kept, [{ workspace: 'w2', ship: 'tardis', slot: 5, at: now }, { workspace: 'w3', ship: 'ranger', slot: 0, at: now }], ['w1', 'w2', 'w3'], ['tardis', 'halo', 'ranger'], now);
+  assert.deepEqual(out.map((item) => item.done), ['taken', 'taken']);
+  assert.equal(kept.w2.slot, 5);
+  assert.equal(kept.w3.slot, null, 'a berth another ship here stands on is not taken; pair() gives it one');
+  pair(['tardis', 'halo', 'ranger'], ['w1', 'w2', 'w3'].map((id) => ({ id, label: kept[id].label, agents: [] })), kept, new Set(), { slots: 8 });
+  assert.deepEqual([kept.w1.slot, kept.w2.slot, kept.w3.slot], [0, 5, 1]);
+  const told = {};
+  adopt(told, { w7: { ship: 'halo', slot: 6, label: 'd', system: 'd' } }, ['w7'], ['halo']);
+  assert.equal(told.w7.slot, 6);
+});

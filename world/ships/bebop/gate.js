@@ -1,0 +1,557 @@
+// The gate jump, as seen through the Bebop's bridge glass: what lies outside the ship from the moment
+// she makes for the hyperspace gate until she drops out at the far end (interior.flight, contract.md,
+// "Flight"). As the series draws it (design.md, "The flight"; frames 41, 42, 43): a still field of
+// stars, the gate lane marked out by long dotted lines of orange beacons, and far ahead the gate, an
+// upright ring with a knobbly yellow rim held in a frame of long yellow girders, a white-violet swirl
+// turning inside it. She closes on it, the beacons chasing in toward it faster and faster, and the
+// swirl floods the glass in a white flash; then she is in the lane: black, the stars still faint
+// behind, dense yellow streaks of light streaming past. At the far end the exit gate opens dead ahead
+// as a white disc with the yellow streaks bursting out round it, the glass flashes once more, and she
+// is out among the stars. Home plays the same order.
+//
+// It is drawn in its own coordinates: the ship at the origin, her nose toward -z. Everything is
+// carried along with the eye that looks at it. What it looks like depends on p alone: the stars and
+// streaks are placed by a hash of their number, and each picture only sets a few numbers the shaders
+// read.
+import { THREE } from '../../../storyboard/rig.js';
+
+export const SECONDS = 10;
+const RING = { far: 1800, near: 80, outer: 58, inner: 53, segments: 32, deep: 4 };              // the gate: how far ahead at first and at the brink, its ring
+const TUBE = { r: 40, rings: 40, gap: 120, band: 4, sides: 24, panels: 8 };                    // gate space's tunnel, its faint banded rings and the panels round each
+const LONG = TUBE.rings * TUBE.gap;                                                           // how far the tunnel's rings reach ahead
+const BEHIND = 30;                                                                            // how far behind the eye a ring goes before it comes round again
+const SLEEVE = { back: 300, long: LONG + 300 };                                               // the tunnel's wall: how far it reaches behind the eye, and its length
+const RUN = 3840;                                                                             // how far the rings come over the passage
+const STREAKS = 2600;                                                                         // the dense yellow streaks of the gate lane
+const STARS = 1600;                                                                           // the still field of stars
+const SKY = 5000;                                                                             // and how far off they are
+const EXIT = { y: 0, from: 420, to: -180 };                                                   // the exit gate, dead ahead, flown through
+const LANE = { lines: 6, from: 40, to: 1750, every: 14, r: 150, dot: 1.6 };                    // the beacons' dotted lines: how many, from and to how far before the gate, a dot every `every`, how far out, a dot's size
+
+// The gate's yellow girders; its rim's olive-yellow modules and their dark collars; the dark wires
+// strung between the girders; the dark between the stars; and the lane's black, a touch warmer.
+const COLOURS = { frame: '#D8C43A', rim: '#A89A38', plate: '#5E5628', wire: '#3A3A36', space: '#000306', gold: '#030200', pale: '#0A0803' };
+
+// A fixed scatter: the same number every time for the same i.
+const hash = (i) => {
+  const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+const clamp = (v) => Math.min(1, Math.max(0, v));
+const ease = (a, b, x) => {
+  const k = clamp((x - a) / (b - a));
+  return k * k * (3 - 2 * k);
+};
+const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
+
+// How far ahead the gate is at q, metres. Over the approach the ship closes on it so that it grows
+// in the view at a steady rate (its size goes as one over the distance): from RING.far to RING.near
+// by 0.30, where its ring stands at the edges of the view. Then she goes on at the pace she had
+// reached, faster still, through it at about 0.314, the peak of the flash.
+const BRINK = Math.log(RING.near / RING.far);
+const PACE = -RING.near * BRINK * 1.6 / 0.22;
+const PUSH = (RING.near - PACE * 0.014) / (0.014 * 0.014);
+function closing(q) {
+  if (q <= 0.3) return RING.far * Math.exp(BRINK * clamp((q - 0.08) / 0.22) ** 1.6);
+  const s = q - 0.3;
+  return RING.near - PACE * s - PUSH * s * s;
+}
+
+// Where the jump is at p (0 to 1). `approach`, how near the gate has grown (gone once it is passed);
+// `entry`, how far ahead the gate is, metres; `chase`, how far round its lamps have run; `membrane`,
+// how bright its swirl is; `flash`, how white the view is washed; `tunnel`, how much of gate space
+// shows; `travel`, how far its rings and streaks have come; `roll`, how far it has rolled; `tint`, how
+// far its gold has run toward pale yellow; `exit` and `out`, how far ahead the exit gate is and
+// how much of it shows; `stars`, how much of the still field shows. Outbound and home are the same.
+export function stage(p, outbound = true) {
+  const q = clamp(p);
+  const k = clamp((q - 0.08) / 0.22);
+  const approach = ease(0.08, 0.3, q) * (1 - ease(0.32, 0.36, q));
+  const entry = closing(q);
+  const chase = SECONDS * (0.05 * q + 0.3 * k * k * k);
+  const membrane = ease(0.08, 0.28, q) * (1 - ease(0.315, 0.34, q));
+  const flash = 0.9 * bump(0.3, 0.316, 0.345, q) + 0.45 * bump(0.82, 0.845, 0.86, q);
+  const tunnel = ease(0.31, 0.35, q) * (1 - ease(0.8, 0.845, q));
+  const travel = RUN * clamp((q - 0.31) / 0.54);
+  const roll = 0.2 * SECONDS * q;
+  const tint = clamp((q - 0.34) / 0.48);
+  const exit = EXIT.from + (EXIT.to - EXIT.from) * clamp((q - 0.8) / 0.07);
+  const out = ease(0.78, 0.81, q) * (1 - ease(0.86, 0.88, q));
+  const stars = clamp(1 - 0.7 * ease(0.3, 0.34, q) + 0.7 * ease(0.84, 0.88, q));
+  return { approach, entry, chase, membrane, flash, tunnel, travel, roll, tint, exit, out, stars, outbound };
+}
+
+// How the jump lights a room that looks out on it: how bright, and in what colour.
+export function shine(p) {
+  const { approach, tunnel, flash } = stage(p);
+  return { amount: Math.min(1, 0.1 * approach + 0.6 * tunnel + flash), color: '#F2D36B' };
+}
+
+///////////////
+// Shaders
+///////////////
+
+// The lane's beacons: orange, four runs of light chasing in along each line toward the gate, each
+// lamp brightest as a run comes to it. Every lamp keeps a low glow so the lines stay dotted with
+// orange points even far off.
+const lampVertex = `
+attribute float seat;
+uniform float chase;
+varying float vLit;
+void main() {
+  float d = fract(chase - seat * 4.0);
+  vLit = 0.72 + 0.6 * pow(1.0 - d, 5.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const lampFragment = `
+uniform float bright;
+varying float vLit;
+void main() {
+  gl_FragColor = vec4(min(vec3(1.0), vec3(1.0, 0.42, 0.08) * vLit * bright), 1.0);
+}`;
+
+// The pocket inside the ring: a white-violet swirl turning in toward the middle, grey-violet lanes
+// wound through it, opening to white at the heart (frame 42); `white` washes it all to the plain white
+// disc of the exit (frame 43).
+const membraneVertex = `
+varying vec2 vAt;
+void main() {
+  vAt = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const membraneFragment = `
+uniform float glow;
+uniform float phase;
+uniform float radius;
+uniform float white;
+varying vec2 vAt;
+void main() {
+  float r = length(vAt) / radius;
+  float a = atan(vAt.y, vAt.x);
+  float swirl = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - phase * 2.4);
+  float lanes = 0.5 + 0.5 * sin(a * 7.0 - r * 16.0 + phase * 1.7);
+  float heart = 1.0 - smoothstep(0.0, 0.45, r);
+  float lip = smoothstep(0.9, 1.0, r);
+  vec3 colour = mix(vec3(0.36, 0.32, 0.62), vec3(0.97, 0.95, 1.0), clamp(swirl * 0.7 + heart * 0.8, 0.0, 1.0));
+  float lit = 0.3 + 0.6 * swirl * (0.4 + 0.6 * lanes) + 0.6 * heart + 0.3 * lip;
+  colour = mix(colour * lit, vec3(1.6), white);
+  gl_FragColor = vec4(colour * glow, 1.0);
+}`;
+
+// Gate space's banded rings, streaming toward the eye: each ring is one band of the one geometry,
+// set along the line ahead by its slot and how far the passage has come, rolled, and faded in far
+// off and out as it goes by behind the eye. Panels round each band show the roll.
+const bandVertex = `
+attribute float slot;
+attribute float round_;
+uniform float travel;
+uniform float roll;
+varying float vFade;
+varying float vEdge;
+varying float vRound;
+void main() {
+  float ahead = mod(slot * ${TUBE.gap.toFixed(1)} - travel, ${LONG.toFixed(1)});
+  float c = cos(roll);
+  float s = sin(roll);
+  vec3 at = vec3(c * position.x - s * position.y, s * position.x + c * position.y, position.z - ahead + ${BEHIND.toFixed(1)});
+  vFade = smoothstep(0.0, ${(BEHIND * 1.5).toFixed(1)}, ahead) * (1.0 - smoothstep(${(LONG * 0.65).toFixed(1)}, ${LONG.toFixed(1)}, ahead));
+  vEdge = position.z / ${(TUBE.band / 2).toFixed(2)};
+  vRound = round_;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+}`;
+const bandFragment = `
+uniform float tunnel;
+uniform float tint;
+varying float vFade;
+varying float vEdge;
+varying float vRound;
+void main() {
+  vec3 gold = vec3(0.55, 0.42, 0.06);
+  vec3 pale = vec3(0.9, 0.82, 0.4);
+  vec3 colour = mix(gold, pale, tint);
+  float edge = abs(vEdge);
+  float band = 1.0 - smoothstep(0.35, 1.0, edge);
+  float seam = 1.0 - smoothstep(0.0, 0.08, abs(fract(vRound * ${TUBE.panels.toFixed(1)}) - 0.5) * 2.0 - 0.84);
+  float panel = 0.55 + 0.45 * seam + 0.9 * (1.0 - smoothstep(0.0, 0.25, abs(edge - 0.55)));
+  gl_FragColor = vec4(colour * band * panel * vFade * tunnel * 0.02, 1.0);
+}`;
+
+// The dense yellow streaks of the gate lane (frames 41, 43), streaming past at every distance from the
+// line ahead, faster than the bands; seen down the line they burst out from the far end.
+const streakVertex = `
+attribute vec3 streak;
+uniform float travel;
+uniform float roll;
+varying float vFade;
+void main() {
+  float ahead = mod(streak.z * ${LONG.toFixed(1)} - travel * 2.2, ${LONG.toFixed(1)});
+  float a = streak.x + roll;
+  vec2 round_ = vec2(cos(a), sin(a)) * (8.0 + streak.y * ${(TUBE.r - 8.6).toFixed(1)});
+  vec2 side = vec2(-sin(a), cos(a));
+  vec3 at = vec3(round_ + side * position.x, position.z - ahead + ${BEHIND.toFixed(1)});
+  vFade = (0.35 + 0.65 * fract(streak.z * 7.31)) * smoothstep(0.0, 80.0, ahead) * (1.0 - smoothstep(${(LONG * 0.6).toFixed(1)}, ${LONG.toFixed(1)}, ahead));
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+}`;
+const streakFragment = `
+uniform float tunnel;
+uniform float tint;
+varying float vFade;
+void main() {
+  vec3 colour = mix(vec3(0.98, 0.86, 0.3), vec3(1.0, 0.96, 0.62), tint);
+  gl_FragColor = vec4(colour * vFade * tunnel * 1.1, 1.0);
+}`;
+
+// The lane's wall itself: barely there, so the lane reads black between its streaks (frame 41), a fine grain of long lines running along it that rolls with the
+// rings, its glow pulsing toward the eye, brightest near the eye and fading into the glow at the far
+// end, and the same way back behind her. uv.x runs round it, uv.y from the end behind (0) to the far
+// one ahead (1).
+const wallVertex = `
+varying vec2 vAt;
+void main() {
+  vAt = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const wallFragment = `
+uniform float tunnel;
+uniform float tint;
+uniform float roll;
+uniform float travel;
+varying vec2 vAt;
+void main() {
+  float round_ = fract(vAt.x - roll / 6.2831853);
+  float grain = 0.5 + 0.5 * sin(round_ * 6.2831853 * 36.0) * sin(round_ * 6.2831853 * 11.0 + 1.3);
+  float ahead = vAt.y * ${SLEEVE.long.toFixed(1)} - ${SLEEVE.back.toFixed(1)};
+  float pulse = 0.6 + 0.4 * sin((ahead + travel) / 25.0);
+  float near = 1.0 - smoothstep(${(LONG * 0.1).toFixed(1)}, ${(LONG * 0.9).toFixed(1)}, abs(ahead));
+  vec3 colour = mix(vec3(0.45, 0.34, 0.04), vec3(0.8, 0.7, 0.3), tint);
+  gl_FragColor = vec4(colour * (0.004 + 0.01 * grain * pulse) * near * tunnel, 1.0);
+}`;
+
+// The pale glow at the lane's far end: soft, brightest in the middle, opening as the exit nears.
+const glowVertex = `
+varying vec2 vAt;
+void main() {
+  vAt = uv * 2.0 - 1.0;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const glowFragment = `
+uniform float glow;
+uniform float tint;
+varying vec2 vAt;
+void main() {
+  float r = length(vAt);
+  float lit = pow(max(0.0, 1.0 - r), 2.2);
+  vec3 colour = mix(vec3(0.95, 0.85, 0.3), vec3(1.0, 0.97, 0.75), tint);
+  gl_FragColor = vec4(colour * lit * glow, 1.0);
+}`;
+
+///////////////
+// Making it
+///////////////
+
+// One geometry of many boxes, each [w, h, d, at, turn about z, colour], its faces shaded by a
+// light from ahead and above (the scene has no lamps of its own); `seats` gives each box a number
+// its shader reads.
+function boxes(list, seats = null) {
+  const position = [];
+  const tint = [];
+  const seat = [];
+  const light = new THREE.Vector3(0.35, 0.6, 1).normalize();
+  const n = new THREE.Vector3();
+  const base = new THREE.Color();
+  list.forEach(([w, h, d, at, turn, colour], i) => {
+    base.set(colour);
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    g.rotateZ(turn);
+    g.translate(...at);
+    const p = g.attributes.position;
+    const normal = g.attributes.normal;
+    for (let k = 0; k < p.count; k += 1) {
+      position.push(p.getX(k), p.getY(k), p.getZ(k));
+      n.set(normal.getX(k), normal.getY(k), normal.getZ(k));
+      const shade = 0.35 + 0.65 * Math.max(0, n.dot(light));
+      tint.push(base.r * shade, base.g * shade, base.b * shade);
+      if (seats) seat.push(seats[i]);
+    }
+    g.dispose();
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+  if (seats) geometry.setAttribute('seat', new THREE.Float32BufferAttribute(seat, 1));
+  return geometry;
+}
+
+// A straight girder from [ax, ay] to [bx, by] in the ring's plane, `z` before it, `thick` across, as a
+// box turned about z.
+function girder(parts, [ax, ay], [bx, by], z, thick, colour) {
+  const long = Math.hypot(bx - ax, by - ay);
+  parts.push([long, thick, thick, [(ax + bx) / 2, (ay + by) / 2, z], Math.atan2(by - ay, bx - ax), colour]);
+}
+
+// The gate (frame 42): its ring of 32 olive-yellow rim modules between the inner and outer radius,
+// two knobs on the face of each and a dark collar where each meets the next; and the long yellow
+// girders that hold it: a heavy twin beam in from the left to its top, a pair of long tubes in from
+// the left to its foot, and on the right a lighter diamond of twin rails from its top out to a point
+// and back to its foot, dark wires strung between the left-hand girders.
+function frameParts() {
+  const mid = (RING.outer + RING.inner) / 2;
+  const across = RING.outer - RING.inner;
+  const step = (Math.PI * 2) / RING.segments;
+  const parts = [];
+  for (let i = 0; i < RING.segments; i += 1) {
+    const a = i * step;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const wide = 2 * mid * Math.tan(step / 2) - 1.0;
+    parts.push([wide, across, RING.deep, [c * mid, s * mid, 0], a + Math.PI / 2, COLOURS.rim]);
+    for (const k of [-0.25, 0.25]) parts.push([wide * 0.32, across * 0.5, 1.4, [c * mid - s * k * wide, s * mid + c * k * wide, RING.deep / 2 + 0.7], a + Math.PI / 2, COLOURS.frame]);
+    const j = a + step / 2;
+    parts.push([1.2, across + 0.4, RING.deep + 1.0, [Math.cos(j) * mid, Math.sin(j) * mid, 0], j + Math.PI / 2, COLOURS.plate]);
+  }
+  const top = [0, RING.outer + 2];
+  const foot = [0, -RING.outer - 2];
+  const point = [RING.outer * 1.55, -RING.outer * 0.1];
+  for (const dz of [-2.5, 2.5]) girder(parts, [-320, RING.outer + 18], [top[0] - 4, top[1] + 3], dz, 4.5, COLOURS.frame);
+  girder(parts, [-90, RING.outer + 13], [-60, RING.outer + 10], 0, 9, COLOURS.rim);
+  for (const [dy, dz] of [[0, -3], [-6, 3]]) girder(parts, [-320, -8 + dy], [foot[0] - 2, foot[1] + dy / 2], dz, 3.6, COLOURS.frame);
+  for (const off of [-1.6, 1.6]) {
+    girder(parts, [top[0] + 2, top[1] + off], [point[0], point[1] + off], 0, 1.4, COLOURS.frame);
+    girder(parts, [point[0], point[1] + off], [foot[0] + 2, foot[1] + off], 0, 1.4, COLOURS.frame);
+  }
+  girder(parts, [point[0] - 20, point[1] + 30], [point[0] + 18, point[1] + 52], 0, 0.8, COLOURS.frame);
+  for (let i = 0; i < 6; i += 1) {
+    const x = -300 + i * 48;
+    const y0 = RING.outer + 18 - ((x + 320) / 316) * 13;
+    const y1 = -8 - ((x + 320) / 318) * (RING.outer - 6);
+    girder(parts, [x, y0], [x + 30, y1], 0, 0.35, COLOURS.wire);
+  }
+  return parts;
+}
+
+// The beacons of the gate lane (frame 42): LANE.lines dotted lines of small orange lamps, each running
+// from far back along the approach in toward the gate, bowing gently out and round as it comes, a lamp
+// every LANE.every; each lamp's number along its line for the chase.
+function beaconParts() {
+  const spots = [];
+  const seats = [];
+  const count = Math.floor((LANE.to - LANE.from) / LANE.every);
+  for (let line = 0; line < LANE.lines; line += 1) {
+    const a0 = (line / LANE.lines) * Math.PI * 2 + 0.35;
+    const r0 = LANE.r * (0.8 + 0.4 * hash(line + 77));
+    for (let i = 0; i <= count; i += 1) {
+      const u = i / count;
+      const z = LANE.from + (LANE.to - LANE.from) * u;
+      const a = a0 + 0.5 * u * u;
+      const r = r0 * (0.75 + 0.6 * u);
+      spots.push([LANE.dot, LANE.dot, LANE.dot * 1.6, [Math.cos(a) * r, Math.sin(a) * r, z], a, '#FFFFFF']);
+      seats.push(1 - u);
+    }
+  }
+  return { spots, seats };
+}
+
+// A gate: its ring and girders, the beacons of its lane, the swirling pocket inside.
+function gateRing(frame, lamps, membrane) {
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(frame.geometry, frame.material));
+  if (lamps) group.add(new THREE.Mesh(lamps.geometry, lamps.material));
+  const skin = new THREE.Mesh(membrane.geometry, membrane.material);
+  skin.renderOrder = 1;
+  group.add(skin);
+  for (const mesh of group.children) mesh.frustumCulled = false;
+  return group;
+}
+
+// Gate space: 40 faint banded rings in one geometry, each band an open tube round the line ahead; each
+// vertex knows its ring's slot and how far round it lies.
+function bandGeometry() {
+  const position = [];
+  const slot = [];
+  const round = [];
+  const h = TUBE.band / 2;
+  for (let s = 0; s < TUBE.rings; s += 1) {
+    for (let k = 0; k < TUBE.sides; k += 1) {
+      const [a0, a1] = [k, k + 1].map((i) => (i / TUBE.sides) * Math.PI * 2);
+      const [x0, y0, x1, y1] = [Math.cos(a0) * TUBE.r, Math.sin(a0) * TUBE.r, Math.cos(a1) * TUBE.r, Math.sin(a1) * TUBE.r];
+      position.push(x0, y0, -h, x1, y1, -h, x1, y1, h, x0, y0, -h, x1, y1, h, x0, y0, h);
+      const [u0, u1] = [k / TUBE.sides, (k + 1) / TUBE.sides];
+      round.push(u0, u1, u1, u0, u1, u0);
+      for (let i = 0; i < 6; i += 1) slot.push(s);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('slot', new THREE.Float32BufferAttribute(slot, 1));
+  geometry.setAttribute('round_', new THREE.Float32BufferAttribute(round, 1));
+  return geometry;
+}
+
+// The streaks: a long thin quad each, placed round the wall by a hash of its number.
+function streakGeometry() {
+  const lines = [];
+  const seeds = [];
+  for (let i = 0; i < STREAKS; i += 1) {
+    const seed = [hash(i * 3 + 1) * Math.PI * 2, Math.sqrt(hash(i * 3 + 2)), hash(i * 3 + 3)];
+    const long = 60 + 260 * hash(i * 3 + 4);
+    const w = 0.15 + 0.5 * hash(i * 3 + 5);
+    lines.push(-w, 0, 0, w, 0, 0, w, 0, -long, -w, 0, 0, w, 0, -long, -w, 0, -long);
+    for (let k = 0; k < 6; k += 1) seeds.push(...seed);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+  geometry.setAttribute('streak', new THREE.Float32BufferAttribute(seeds, 3));
+  return geometry;
+}
+
+// The still field of stars all round, each a point a pixel or two across.
+function starField() {
+  const spread = new Float32Array(STARS * 3);
+  const shades = new Float32Array(STARS * 3);
+  for (let i = 0; i < STARS; i += 1) {
+    const u = 2 * hash(i * 3 + 9001) - 1;
+    const a = hash(i * 3 + 9002) * Math.PI * 2;
+    const r = Math.sqrt(1 - u * u);
+    spread.set([r * Math.cos(a) * SKY, r * Math.sin(a) * SKY, u * SKY], i * 3);
+    const k = 0.3 + 0.7 * hash(i * 3 + 9003) ** 2;
+    shades.set([k * 0.92, k * 0.96, k], i * 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(spread, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(shades, 3));
+  return geometry;
+}
+
+// A shader drawn additively on top of what is behind it, its depth not kept.
+const glowing = (uniforms, vertexShader, fragmentShader) => new THREE.ShaderMaterial({
+  uniforms,
+  vertexShader,
+  fragmentShader,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide,
+  toneMapped: false,
+});
+
+export function create({ outbound = true } = {}) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(COLOURS.space);
+  const carried = new THREE.Group();
+  scene.add(carried);
+
+  // The gate, and the exit gate made of the same pieces; each has its own membrane.
+  const frame = { geometry: boxes(frameParts()), material: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
+  const { spots, seats } = beaconParts();
+  const lamps = {
+    geometry: boxes(spots, seats),
+    material: new THREE.ShaderMaterial({ uniforms: { chase: { value: 0 }, bright: { value: 1 } }, vertexShader: lampVertex, fragmentShader: lampFragment, toneMapped: false }),
+  };
+  const disc = new THREE.CircleGeometry(RING.inner + 0.5, 64);
+  const sheen = () => glowing({ glow: { value: 0 }, phase: { value: 0 }, radius: { value: RING.inner }, white: { value: 0 } }, membraneVertex, membraneFragment);
+  const entrySheen = sheen();
+  const exitSheen = sheen();
+  const entry = gateRing(frame, lamps, { geometry: disc, material: entrySheen });
+  const exit = gateRing(frame, null, { geometry: disc, material: exitSheen });
+  carried.add(entry, exit);
+
+  // Gate space: its rings, the streaks on its wall and the glow at its far end.
+  const tube = { travel: { value: 0 }, roll: { value: 0 }, tunnel: { value: 0 }, tint: { value: 0 } };
+  const ringGeometry = bandGeometry();
+  const bandMaterial = glowing(tube, bandVertex, bandFragment);
+  const bands = new THREE.Mesh(ringGeometry, bandMaterial);
+  const lineGeometry = streakGeometry();
+  const streakMaterial = glowing(tube, streakVertex, streakFragment);
+  const streaks = new THREE.Mesh(lineGeometry, streakMaterial);
+  const sleeve = new THREE.CylinderGeometry(TUBE.r + 1.5, TUBE.r + 1.5, SLEEVE.long, TUBE.sides, 1, true);
+  sleeve.rotateX(-Math.PI / 2);
+  sleeve.translate(0, 0, SLEEVE.back - SLEEVE.long / 2);
+  const wallMaterial = glowing(tube, wallVertex, wallFragment);
+  wallMaterial.side = THREE.BackSide;
+  const wall = new THREE.Mesh(sleeve, wallMaterial);
+  const glowMaterial = glowing({ glow: { value: 0 }, tint: { value: 0 } }, glowVertex, glowFragment);
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMaterial);
+  end.position.z = -LONG * 0.62;
+  for (const mesh of [wall, bands, streaks, end]) {
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    carried.add(mesh);
+  }
+
+  // The still stars, behind everything else.
+  const field = starField();
+  const still = new THREE.Points(field, new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 1, depthWrite: false, toneMapped: false }));
+  still.frustumCulled = false;
+  still.renderOrder = -1;
+  carried.add(still);
+
+  // The flash: a shell round the eye, washed warm white.
+  const wash = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({ color: '#FFF6D2', transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, depthWrite: false, toneMapped: false }));
+  wash.renderOrder = 10;
+  wash.frustumCulled = false;
+  carried.add(wash);
+
+  const at = new THREE.Vector3();
+  const space = new THREE.Color(COLOURS.space);
+  const gold = new THREE.Color(COLOURS.gold);
+  const pale = new THREE.Color(COLOURS.pale);
+  const gateSpace = new THREE.Color();
+  return {
+    scene,
+    seconds: SECONDS,
+    depth: { near: 0.1, far: SKY * 1.2 },
+    // p runs 0 to 1 through the jump. Only numbers are set here; the shaders draw the rest.
+    frame(p, camera, way = outbound) {
+      const now = stage(p, way);
+      const q = clamp(p);
+      if (camera) carried.position.copy(at.setFromMatrixPosition(camera.matrixWorld));
+      entry.position.set(0, 0, -now.entry);
+      entry.visible = now.entry > -200;
+      exit.position.set(0, EXIT.y, -now.exit);
+      exit.visible = now.out > 0.001;
+      lamps.material.uniforms.chase.value = now.chase;
+      entrySheen.uniforms.glow.value = now.membrane;
+      entrySheen.uniforms.phase.value = q * SECONDS;
+      exitSheen.uniforms.glow.value = 1.2 * now.out;
+      exitSheen.uniforms.white.value = 1;
+      exitSheen.uniforms.phase.value = q * SECONDS;
+      tube.travel.value = now.travel;
+      tube.roll.value = now.roll;
+      tube.tunnel.value = now.tunnel;
+      tube.tint.value = now.tint;
+      bands.visible = now.tunnel > 0.001;
+      streaks.visible = bands.visible;
+      wall.visible = bands.visible;
+      scene.background.copy(space).lerp(gateSpace.copy(gold).lerp(pale, now.tint), now.tunnel);
+      const open = 260 + 420 * now.tint * now.tint;
+      end.scale.set(open, open, 1);
+      glowMaterial.uniforms.glow.value = (0.25 + 0.35 * now.tint) * now.tunnel;
+      glowMaterial.uniforms.tint.value = now.tint;
+      end.visible = bands.visible;
+      still.material.opacity = now.stars;
+      still.visible = now.stars > 0.001;
+      wash.material.opacity = Math.min(1, now.flash);
+      wash.visible = now.flash > 0.001;
+    },
+    dispose() {
+      frame.geometry.dispose();
+      frame.material.dispose();
+      lamps.geometry.dispose();
+      lamps.material.dispose();
+      disc.dispose();
+      entrySheen.dispose();
+      exitSheen.dispose();
+      ringGeometry.dispose();
+      bandMaterial.dispose();
+      lineGeometry.dispose();
+      sleeve.dispose();
+      wallMaterial.dispose();
+      streakMaterial.dispose();
+      end.geometry.dispose();
+      glowMaterial.dispose();
+      field.dispose();
+      still.material.dispose();
+      wash.geometry.dispose();
+      wash.material.dispose();
+    },
+  };
+}

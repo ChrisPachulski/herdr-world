@@ -1,0 +1,547 @@
+# The ship contract
+
+Every ship in the stable is one file in this folder. `index.js` lists them, `cabin.js`
+(one folder up) takes the owner aboard, and `check.mjs` tests that a file keeps
+this contract:
+
+    node world/ships/check.mjs <id>
+
+Two finished ships show the two common shapes. Read both before writing one. Neither plays
+a boarding scene: F on either is a 0.2 s dip to dark and the owner stands just inside (see
+"Walking in").
+
+- `wasp.js`: a small ship boarded in the open. A ladder, a canopy on a hinge that is its
+  doors, and the hull left on show from the cockpit.
+- `mule.js`: a big ship boarded through a hatch. A stair swings down from the cab's belly as
+  its doors, the owner on foot climbs it through the hatch, and the cab is built from scratch
+  inside as a room.
+
+## Coordinates
+
+One set of coordinates is used for everything in a ship's file: the hull, the boarding
+scene, the seat and the cockpit. A ship with a room is the exception: the room, and the seat in
+it, have the room's own coordinates (see `interior` below).
+
+- Metres. `+z` is the nose, `+y` is up, the ship is centred on `x = 0`.
+- The hangar deck is `y = 0`. The landing gear stands on it.
+- A ship that stands on its tail has its nose toward `+y` instead.
+- The hull must fit its berth: no wider than 11 m either side of the middle, between
+  `z = -12.5` and `z = 14`, no taller than 20 m. Other ships stand beside it, each placed by its
+  own width with 3 m to the next (world/bowl.js).
+- The owner's eye is 2.3 m above the deck when they walk.
+
+## What a ship's file exports
+
+```js
+export default {
+  id: 'falcon',                        // the file's name
+  name: 'Millennium Falcon',           // shown on the berth sign and on screen
+  role: 'YT-1300 light freighter',     // a few words
+  after: 'the Millennium Falcon (Star Wars)',   // what it is modelled on; '' for an original
+  accent: '#A6452E',                   // trim colour
+  paint: { hull: '#C9C6BC', plate: '#A29F96', dark: '#3C3E42', rough: 0.6 },  // optional: hull, plate, dark, rough, metal
+  build,                               // the hull
+  seat,                                // where the owner ends up
+  interior,                            // the room inside and the way in; a ship with none gives `boarding`
+  cockpit,                             // what they see from there
+  idle,                                // optional: small motion while aboard
+  gear: 'none',                        // only for a ship with no landing gear to fold away
+};
+```
+
+### build(g, m)
+
+Fill the group `g` with the hull. `m` holds the ship's materials: `m.hull`, `m.plate`,
+`m.dark`, `m.accent`, `m.glass`. Make more with `std(color, { rough, metal })` for lit
+surfaces and `basic(color, { fog: false })` for things that glow.
+
+Return the parts that move, by name: `return { ramp, canopy };`; `doors` and `idle` are
+handed them. Anything that moves must be at rest when `interior.doors(0, parts)` has run
+(for a ship with no `interior`, `boarding.frame(0, parts)`), because that call is also how
+the ship is put back after the owner leaves.
+
+A model of a real ship is to be as faithful as these simple shapes allow: the right
+silhouette from the front, the side and above, the right proportions, the parts that make
+it that ship and no other, its true colours and its markings (a registry number, a name
+on the hull, a painted stripe). Spend triangles where the eye goes. The hull may have up
+to 12,000 triangles; most ships are right at 2,000 to 6,000.
+
+### What it stands on
+
+When a ship flies, its landing gear folds away, and whatever it stood on that is not part
+of it stays behind on the berth. The file marks both; the engine does the rest.
+
+- Landing gear (legs, skids, wheels, foot pads, gear doors): build each leg in a group of
+  its own, made with `leg(g)` from `./stock.js`. `gear(...)` from the ship kit does this
+  already. As the ship lifts, a leg shrinks up into the middle of its own top;
+  `leg(g, [x, y, z])` names the point in the hull it folds into instead.
+- Ground equipment (a cradle, a stand, a gantry, chocks, a pad on the deck, a ladder left
+  leaning on the hull): build it in a group made with `ground(g)`. It stays on the berth
+  while the ship is away. The boarding scene may still move parts that live inside it.
+- A ship that stands on its own hull and has nothing to fold (a rocket on its fins, a
+  robot on its feet, a box) says so in what it exports: `gear: 'none'`. It may still have
+  ground equipment.
+- Nothing about the ship at rest changes: the same shapes in the same places, now inside
+  those groups. With the gear up and the ground equipment left behind, nothing should
+  hang down to the deck; the check warns when something does.
+
+### seat
+
+```js
+const SEAT = { eye: [x, y, z], look: [x, y, z], keepHull: false, light: { color: '#FFE9C8', intensity: 1 } };
+```
+
+`eye` is where the owner's eye rests once seated; `look` is a point well ahead that they
+face. Put the seat where this ship is really flown from. `light` tints and scales the one
+lamp that lights the cockpit.
+
+`keepHull: true` leaves the hull on show while the owner is aboard, for a ship whose own
+nose, wings or engines belong in the view from the seat (see `wasp.js`). A surface is
+only drawn from its outer side, so from inside a closed hull shape the owner sees straight
+through it; the hull's outer parts further off are what show. Without `keepHull` the hull
+is hidden while aboard, and the cockpit has to build everything seen from the seat.
+
+### boarding
+
+Only a ship that is not walked or beamed into gives `boarding`: one with no `interior`, or an
+older room with `walk.radius`. A ship walked or beamed into must not (the
+check fails it), and every ship in the stable is walked or beamed into. Nor is the scene
+played on boarding: F is a 0.2 s dip to dark and the owner is in the seat.
+`herdrWorld.voyage.hold(seconds)` stands still at one moment of it, for looking at it. The
+check still measures a scene by the rules below.
+
+```js
+const boarding = {
+  seconds: 8,
+  frame(t, parts) {
+    return { at: [x, y, z], look: [x, y, z], fov: 62, fade: 0, inside: false };
+  },
+};
+```
+
+`frame` is called for every picture of the scene with `t` running from 0 to `seconds`,
+and may be called for any `t` in any order. It moves the ship's own parts (lower the
+ramp, lift the canopy) and returns where the eye is and what it looks at.
+
+- The scene opens outside the hull at standing height, 1.2 to 3.6 m, within 34 m of the
+  ship, looking at it.
+- It ends exactly at `seat.eye`, looking at `seat.look`, with `inside: true`.
+- `inside` turns true at the moment the eye passes into the ship and stays true. It is
+  what hides the hull (unless `keepHull`) and lights the cockpit.
+- `fade` is how dark the screen is, 0 to 1. The eye must not jump more than 0.9 m in one
+  thirtieth of a second unless `fade` is above 0.9. Going through a hatch is done as a
+  dip to black: flip `inside` at the darkest moment.
+- 5 to 20 seconds.
+
+The scene is this ship's own: how this ship is really boarded. A ramp under the hull, a
+ladder and a canopy, a lift, a hatch in the side, a door. Show the ship first, then the
+way in, then the way to the seat, then sitting down: the eye lowers, the head comes level,
+the view settles on the windscreen.
+
+A ship modelled on a real one (its `after` is not '') is boarded the way its film, show or
+book boards it, as far as one person's walk can show it: the Falcon's ramp and its curved
+corridor, the Enterprise's transporter, Serenity's cargo ramp and the stairs up to the
+bridge, the Iron Giant's hand. Someone who knows the ship should recognise the way in, the
+way through and the seat. What is seen inside on the way to the seat (a corridor, a hold,
+a ladder well) is built in `cockpit`, which is shown from the moment `inside` turns true.
+
+### How it feels
+
+The owner is a person walking aboard, not a camera flying round the ship. The check
+measures each scene's pace, change of pace, turn rate and time in the dark, and warns when
+one is outside these. How much of it is at a walk, and whether anything solid passes
+through the eye, it does not test.
+
+- The eye moves at no more than 3 m/s, and mostly at a walk, 1.2 to 1.8 m/s. A lift or a
+  transporter may carry it, at the same pace.
+- Its speed changes by no more than 4 m/s each second. `shot` already starts and ends at
+  rest and never jumps in speed; stops spaced evenly along the path at even times keep
+  the pace even.
+- The view swings at no more than 70 degrees a second. Turn the head before or after a
+  move, not in a snap, and keep `look` points well ahead of the eye: a point close to the
+  eye swings the view as the eye passes it.
+- The screen goes dark at most once, for at most 1 s. Better not at all: walk through the
+  opening into the interior built in `cockpit`. A transporter or a dissolve may stand in
+  for the dark.
+- Nothing solid passes through the eye: open the door before walking through it.
+
+### cockpit(g, m, parts)
+
+Fill the group `g` with what is seen from the seat, in the ship's coordinates, around
+`seat.eye`. It is built when the owner boards and thrown away when they leave. `parts`
+is what `build` returned. Return what `idle` moves.
+
+- The view ahead must be open. The hangar is seen through the windscreen now, and space
+  later. Leave an opening, not a painted picture. A pane of glass has to be clear:
+  `basic(color, { opacity: 0.12 })`.
+- The owner looks out through a window, not over the edge of an open box. From the seat,
+  the frame of the windscreen or canopy is in view all round: its pillars and bars, the
+  edge of the roof or the canopy above, the sill below. Model the ship's real window
+  shape (the Falcon's ribbed cone, the TIE fighter's octagon, Serenity's wide band).
+- Model the real cockpit, bridge or flight deck: the shape of its windows and their
+  frames, the panel, the controls, the seats, what hangs overhead.
+- From the seat, the bottom third of the view should be the panel: dials and screens the
+  owner can make out, drawn with `sign(...)`, and lit switches made with `basic`.
+  Avoid large blank surfaces in view.
+- Keep the lower left of the view calm. The list of sessions is drawn over it.
+- Nothing solid within 18 cm of the eye. Up to 10,000 triangles.
+
+### idle(t, parts, fittings)
+
+Optional. Called for every picture while the owner is aboard, with the time in seconds,
+what `build` returned and what `cockpit` returned. Blink a lamp, rock a yoke, turn a
+radar sweep. Keep it small. A ship with a room is also handed the room's parts and what
+the cabin is doing; see below.
+
+## Helpers
+
+From `../../storyboard/rig.js`:
+
+- `THREE`: three.js itself, for any shape the helpers below do not cover.
+- `std(color, { rough, metal })`, `basic(color, { opacity, additive, fog, side })`.
+- `box(parent, w, h, d, material, x, y, z, shadow)`.
+- `cyl(parent, rTop, rBottom, h, material, x, y, z, segments, shadow)`: stands along `y`;
+  turn the mesh it returns to lay it down (`.rotation.x = Math.PI / 2` points it along `z`).
+- `ball(parent, r, material, x, y, z, widthSegments, heightSegments, shadow)`.
+- `glow(parent, color, size, x, y, z, opacity)`: a soft halo for a lamp or an engine.
+- `sign(parent, w, h, draw, { x, y, z, rx, ry, rz, ppm, transparent, fog, double })`: a
+  flat panel `w` by `h` metres drawn on a canvas by `draw(pen, width, height)`. It faces
+  `+z`; `ry: Math.PI` turns it to face the pilot. `ppm` is pixels a metre: 300 to 400 for
+  a panel read from a seat.
+- `text(pen, string, x, y, { font, color, align, base, track })`, `fitFont(pen, string,
+  maxWidth, size, family, weight, track)`.
+
+Every helper above that makes a mesh returns it, so it can be turned or kept. Pass `false` as
+`shadow` for small parts and for everything in a cockpit.
+
+From `../../storyboard/shipkit.js`: `taper`, `slab`, `wings`, `fin`, `strut`, `engine`,
+`gear`, `nav`, `mark`, `vent`, `dish`, `barrel`, `outline`, `BURN`. Most have a line above
+them in that file saying what they draw; `wings`, `strut`, `gear` and `nav` do not, and
+`BURN` is the colour of an engine's burn. `wings`, `engine`, `gear`, `nav`, `vent` and
+`dish` return nothing; the rest return what they make.
+
+From `./stock.js`:
+
+- `shot(stops)`: a camera move through timed stops, `[{ t, at, look, fov? }, ...]`. It
+  gives back `frame(t)`. The eye follows a smooth curve, sets off and arrives gently.
+- `between(t, start, end)`: 0 to 1, eased, as `t` goes from `start` to `end`.
+- `fade(t, start, peak, end)`: 0, up to 1 at `peak`, back to 0.
+- `hinge(parent, x, y, z)`: a group to hang a door, ramp or canopy on; build the part in
+  coordinates measured from the hinge, then turn the group.
+- `leg(parent, into)`, `ground(parent)`: groups for landing gear and for ground equipment;
+  see "What it stands on".
+- `turn(part, axis, from, to, t, start, end)`, `slide(...)`: move one part over a span of
+  the scene.
+
+A file imports only from those three places, `../../storyboard/looks/kit.js`,
+`../floorplan.js` and its own folder, with one exception: a ship that jumps to
+hyperspace may borrow the Falcon's jump, `create`, `shine`, `stage` and `SECONDS` from
+`./falcon/lightspeed.js`, so ships in one universe jump the same way. It borrows the file as
+it is and never edits it.
+
+## Rules
+
+- No chance and no clock: the check refuses `Math.random`, `Date.now` and `new Date(`. A
+  ship looks the same every time.
+- No emoji. Comments say what a thing is, not how it was arrived at.
+- Comments at the ends of lines in one block start in the same column.
+- Touch only the ship's own file, and the folder of the same name beside it when it has one.
+- A ship's own tests go in `<id>/<id>.test.mjs` in that folder, not in `ships.test.mjs`, so
+  two ships built at once never edit the same test file. Floor joins are checked there with
+  `missedJoins(joins)` from `testkit.mjs` (rows as in the joins test of `ships.test.mjs`;
+  it returns the joins a stride failed to cross, empty when all pass).
+
+## A ship with a room inside
+
+A ship may be bigger on the inside. Instead of a seat it has a room the owner walks about
+in, drawn in place of the hangar. Every ship in the stable has one now, laid out on a floor
+plan (the next section). It adds two things to its file.
+
+```js
+interior: {
+  build(scene, m) { ...; return { rotor }; },   // fill a scene of its own; return what idle moves
+  walk: { radius: 9, centre: [0, 0], blocks: [{ at: [0, 0], r: 2.4 }], floor: (x, z) => 0 },
+  helm: { at: [x, y, z] },                      // where the ship is flown from
+  door: { at: [x, y, z] },                      // the way back out
+},
+depart: { style: 'vanish', seconds: 4, frame(p, parts) {} },
+```
+
+- The room has its own coordinates, with its floor at `y = 0` wherever `floor` does not
+  say otherwise, and its own lights: add them to `scene` in `build`. It may have up to
+  90,000 triangles, or the sum of its plan's piece budgets when the plan sets them.
+- A boarding frame that returns `room: true` is in the room's coordinates, not the
+  ship's. The change from hangar to room happens under a `fade` above 0.9.
+- `seat.eye` and `seat.look` are in the room's coordinates: standing at the helm, eye
+  1.7 m above the floor there. Once the scene ends the owner walks freely: inside
+  `walk.radius` of `walk.centre`, outside every circle in `walk.blocks`, with their eye
+  1.7 m above `walk.floor(x, z)`.
+- `cockpit` still has to exist; for this ship it builds whatever of the inside is seen
+  through the open door from the hangar during the boarding scene.
+- `idle(t, parts, fittings, room, drive)` gets what `interior.build` returned as its fourth
+  argument, and what the cabin is doing as its fifth (see "Flying from inside" below).
+- `depart` replaces flying out of the hangar. `frame(p, parts)` is called with `p` going
+  from 0 (standing on its berth) to 1 (gone) as it leaves, and from 1 back to 0 as it
+  returns. It changes the hull's own materials and lamps to make it fade from sight.
+
+## A room with a floor plan, walked or beamed into
+
+Every ship in the stable goes further: its room is laid out on a
+floor plan, the owner walks in through a doorway or is beamed in from a pad with no scene and
+no cut, works the room by pointing and clicking, and flies the ship without leaving the room.
+A ship does this by giving `interior` these, in place of `walk` and of `boarding`:
+
+```js
+interior: {
+  build(scene, m) { ...; return parts; },  // one group per zone: name 'zone:<id>', userData.zone = id
+  entry: 'walk',                           // 'walk': through a doorway; 'beam': from a pad. No boarding scene
+  plan: PLAN,                              // the floor plan, below
+  controls: [ ... ],                       // what can be worked, below
+  doors(ajar, parts, room) {},             // walked into: open the doors or lower the ramp, 0 shut to 1 open
+  beam: { seconds, cut, frame(p, state) }, // beamed into: the look of the beam, below
+  helm: { at: [x, y, z] },
+  door: { at: [x, y, z] },                 // the doorway in the room, or the pad in the room
+  keepHull: false,                         // true: the hull stays on show in what the doorway shows
+  hullInView: false,                       // true: from inside, the hull is drawn in what the doorway and windows show
+  glass: false,                            // true: a hull that is all glass; from outside, the doorway shows the room's windows live
+  reveal: true,                            // false: no light sweeps the room as the owner first comes in
+  flight: { view, create, screen, hull },  // how it flies, below; leave out for the TARDIS's way
+  monitor: { at: [x, y, z], reach: 6 },    // walking further than reach from here puts away the list it shows
+},
+cockpit(g, m, parts) {},                   // only what is seen round the hull from outside while boarding
+```
+
+A ship with many parts to its inside builds it with `rooms(pieces, base)` from stock.js, which
+puts together the plan and the scene from files that each build one part (each gives `AREAS`,
+`DOORWAYS`, `build`, `controls`, `idle` and `cockpit`). Each piece's `build` is handed the
+parts of the pieces built before it, and pieces may import one another and share the ship's
+own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built this way.
+
+### The plan
+
+```js
+{
+  climb: 0.45,                             // the highest step the feet take, metres
+  eye: 1.7,                                // eye height above the floor
+  areas: [{
+    id, name, zone,                        // zone: the group it is drawn in, usually its own id
+    budget, lights,                        // the most triangles and point lights its zone may hold
+    spawn: { at: [x, y, z], facing },      // y the floor; facing 0 looks toward -z
+    shapes: [ ... ],                       // where the floor is
+    blocks: [ ... ],                       // where the feet may not go
+    anchors: { name: { at: [x, y, z], facing } },
+  }],
+  doorways: [{ id, between: [a, b], at: [x, y, z], span: [wide, tall], facing }],
+  threshold: { ship, room, half, high, out, turn, scale, hollow, storey, far },   // walked into
+  hull: { ship, room, turn, scale },                                              // beamed into
+  pads: { hangar: { at, r, facing }, room: { at, r, facing } },                   // beamed into
+  porch: { stand, look, floor(x, z, open), body: { half }, blocks, via, away, hint },
+  budget: { <piece>: triangles, ..., seen },
+}
+```
+
+- A shape is `{ kind: 'circle', at, r }`, `{ kind: 'ring', at, r0, r1, a0, a1 }`,
+  `{ kind: 'rect', at, half, turn }`, `{ kind: 'path', points, half }` (a corridor along a
+  line) or `{ kind: 'poly', points }`. Each has a floor height `y`, or `floor(x, z)` for a
+  slope or a stair, and may have `holes` (shapes cut out of it) and `door: true` (walkable
+  only while the doors are open). Floors may lie over one another: the feet keep to the
+  one nearest their height, so a gallery runs over a room and a stair climbs between them.
+- A stair or a ramp with a flat floor running on under it can be walked down but never up:
+  cut the flat floor away under it down to where the stair is 0.2 m above it.
+- A block is a circle (`r`) or a rect (`half`), with `low` and `high` when it stops the
+  feet only on some floors.
+- Only the zone the owner is in, and the zones seen through its doorways in view (two
+  deep), are drawn. The point lights of the zones drawn share a pool of 10: every lamp of
+  the zone the owner is in first, then the nearest of the rest. So a zone's lights are kept
+  few and placed where they count.
+- The hull and the room line up by `threshold` (walked into) or `hull` (beamed into): a
+  point `p` of the hull is the point `room + scale * Ry(turn) * (p - ship)` of the room
+  (`hullMap` in world/floorplan.js). `scale` is 1 and `turn` 0 when left out. With both so
+  (the Mule's), the room is the hull moved by `room - ship`. The Falcon's hull is built at three
+  quarters of true size and its rooms at true size, so its `scale` is 4 / 3.
+- `threshold.ship` is the middle of the doorway's sill outside, in the hull, and
+  `threshold.room` the same point in the room. `out` is the bearing the doorway faces out
+  of the hull (atan2(x, z): 0 toward +z, the TARDIS's doors; the Falcon's faces down its
+  ramp). `half` and `high` are the opening's half width and height in the hull's metres.
+  `hollow: { wide, high, deep }` is the space behind the doorway that shows the room from
+  outside, when the hull is not a box the doorway is cut in the front of. `storey: true`
+  says a floor of the plan runs on over or under the doorway (the Planet Express ship's
+  main deck over its hold's doors): only feet within `high`, grown by `scale`, of the
+  doorway's own floor go out through it or open its doors by walking up. Where a floor over
+  it lies nearer than that (the Naboo starship's main deck, 2.7 m over the sill of a 3.45 m
+  opening at the foot of its ramp), `storey` is instead that reach in room metres, under the
+  floor over it, and the owner standing on that floor never opens the doors by walking up.
+  `onStorey` in world/floorplan.js is the test. `far` is how far from the doorway in plan
+  the owner walks before the doors swing shut behind them, 7 m when left out; a ship whose
+  door control stands further off than that (the Naboo starship's, at the head of its ramp)
+  sets it past the control, or the doors the control opens shut again at once. A doorway whose room
+  must never be seen from outside (the Arwing's open-air cockpit) may set its frame down inside
+  the hull or a stand, below the floor the feet cross it on; they still cross it there, and the
+  check walks in from the porch's floor at its sill.
+- Crossing a doorway of a hull built smaller than its rooms is seamless: just inside, the
+  eye is as high and the pace as quick as just outside, both grown by `scale`, and over the
+  first 2.5 m in they ease to the room's own.
+- `porch` is the hull from outside: where getting out sets the owner down (`stand`, eye
+  height included, about 3 m before the doors, or on the pad); what they look at; the
+  floor round the hull, told how far open the doors are (`open`, 0 to 1), which returns
+  null where the feet may not go (the Falcon's ramp while it moves, its tread once down);
+  and how far away walking gets them out. `body` is the box's footprint for a hull the
+  feet go round as a box; a hull they walk under gives `blocks` instead (circles and rects,
+  such as the landing legs). `via` is no longer used (it led the walk up), as points
+  in the hull. `exit` is where Esc sets the owner down on the deck,
+  if not `stand`. `hint` is no longer shown: boarding says nothing.
+- `pads` (beamed into): the pad on the hangar deck, in the hull's coordinates, with `at`
+  on the porch's floor; and the pad in the room, on a floor of the plan. `r` is how near
+  its middle the feet must be to stand on it; `facing` is which way the owner looks when
+  the beam sets them down there.
+- `budget` holds each piece of the room (as `scene.userData.spent` counts them) to its
+  triangles; every zone is held to its areas' budgets, and every zone together with the
+  zones through its doorways to `seen`. `entry` holds what `cockpit` adds outside.
+  `check.mjs` checks all of it, that every area can be walked to from just inside the doors
+  or from the pad in the room, and that the doors or the pad can be walked back to from
+  every area.
+
+### Controls
+
+```js
+{ id, part, kind, act, label, tip(parts), seconds, move(p, parts, state), seat, to }
+```
+
+- `part` names an object in the room (its `name`); pointing at it within about 3.4 m shows
+  `label` and a click, or F, works it. `move` is called with `p` from 0 to 1 over
+  `seconds` (0.9 if not given), with what `build` returned and `{ on, count }`, which a
+  click flips and counts.
+- `tip(parts)`, when given, is shown in place of `label` and says what the control holds now
+  (the TV's programme, how many sprigs are left); `parts` is what `build` returned.
+- `act` is what it does besides moving: `'depart'` takes off (asking which space when
+  several are berthed), `'home'` flies home, `'sessions'` shows the list of sessions,
+  `'reply'` opens the reply box of the open or latest session (nothing is sent until the
+  owner sends it), `'scanner'` looks outside in orbit, `'doors'` opens or shuts them,
+  `'beam'` beams the owner from the pad in the room back to the hangar, `'sit'` sits them
+  in `seat`, `'go'` carries them to `to`, or nothing. A ship walked or beamed into has a
+  control that departs and one that goes home; one beamed into has one that beams.
+- `seat: { eye, look, helm, stand, open }` (act `'sit'`): the eye and what it looks at, in the
+  room; the owner looks round from there as from any seat, and Esc or working the seat
+  again stands them up, at `stand` if given or where they stood. `open: true` is a seat under
+  a canopy: standing up opens the doors on the berth, and is refused in flight and in orbit.
+  `helm: true` makes it the seat the ship is flown from: sitting there shows the seat's card (the spaces and their
+  sessions, Take off, New session here, or New space for a ship with none), and a ship with
+  such a seat takes off with T only from it.
+- `to: { at: [x, y, z], facing, seconds, how }` (act `'go'`): a lift or a ladder. `'dip'`
+  (the default) goes dark for a moment and moves the owner at the darkest, a turbolift;
+  `'climb'` carries them along a straight line at an even pace, a ladder; with `from: [x, y, z]`
+  it goes by way of that point first (the ladder's head), so a climb through a hatch keeps to
+  the hatch from wherever it was worked; with `pitch` the head comes round to that pitch over
+  the last of a climb (0 is level), so it arrives looking where it should; with `turn: true`
+  the body comes round to `facing` over the middle of a climb instead of on arrival. With
+  `sit: seat` (a seat as for act `'sit'`) it ends sitting in that seat, for a cockpit too low to
+  stand in; that seat's `up: to` makes getting up from it on the berth that climb out. `at` is on a floor
+  of the plan; the check counts the floor near the control as joined to it.
+
+### Walking in
+
+Boarding never stops outside: F on the ship is a 0.2 s dip to dark and the owner stands just
+inside, at the first area's `spawn` when that is within 4 m of the doors, else a step in from
+the sill, else at the spawn nearest the doors, each only where there is floor with the doors
+shut; failing all of those, at the first area's spawn (`boardingSpot` in floorplan.js). So
+put that spawn just inside, facing in, on a floor.
+Nothing may wait, prompt or ask on the way in, and one Esc gets out. From the porch (reached
+by walking out, or `?drop=<ship>:porch`), F, a click or walking up to the doors opens
+them, and the room is drawn live through the doorway (world/portal.js); the owner walks
+through and is inside, and back out the same way. In orbit the doors show the system and
+cannot be walked through. `doors(ajar)` swings the leaves outside and in, or lowers the
+ramp, every frame they move.
+
+### Beaming in
+
+Boarding never stops on the hangar's pad: F on the ship is the same 0.2 s dip to dark, then
+only the beam's arrival, in a second at most, onto the pad in the room. After that, standing still on
+a pad for a moment, F, or a click on the room's control with act `'beam'` beams them to the
+other pad. The ship's own look plays: `interior.beam.frame(p, state)` is called every frame of
+the beam, with `p` from 0 to 1 over `seconds` (4 if not given). Before `cut` (0.5 if not
+given) the owner stands on the pad they are leaving; at `cut` they are moved to the other.
+`state` is `{ leaving, arrived, parts, room, where, done }`: whether they are going back to
+the hangar, whether they have been moved yet, the hull's parts and the room's, which side
+they are on now (`'porch'` or `'room'`), and `done` on the last call. It returns `{ fade,
+tint }`: how far the view is washed toward `tint`, a CSS colour, from 0 to 1. A pad works
+only once the owner has stepped onto it, so arriving on one does not send them back. In
+orbit there is nothing to beam down to.
+
+### Flying from inside
+
+`interior.flight` says how:
+
+```js
+flight: {
+  view: 'windows',                         // 'outside': the TARDIS's way; 'windows': seen from the room
+  create({ credits, title, outbound }),    // the ship's own flight effect, below
+  screen: { at, look, fov, orbit },        // what its screens show: a camera on the hull, in its coordinates;
+                                           // orbit, optional: { at, look, fov } used instead while in orbit
+  hull: false,                             // true: the hull shows in what the windows see
+  dip: 0.08,                               // optional: in orbit, fly top away from the planet, nose down
+                                           // until its edge stands this many radians over the line ahead
+}
+```
+
+The flight effect is a module of the ship's own (falcon/lightspeed.js, enterprise/warp.js):
+`create()` returns `{ scene, seconds, depth: { near, far }, frame(p, camera, outbound),
+dispose() }`. `scene` is drawn in its own coordinates, the ship at the origin with its nose
+toward -z; `frame` is called with `p` from 0 to 1 over `seconds`, before each picture taken of
+it, with the camera it is taken from.
+
+With `'outside'` (the TARDIS, and any ship that gives no `flight`) the room stays on screen:
+it heaves for 2 s (`drive.phase` `'lift'`), the view goes out to the time vortex
+(world/vortex.js, `'vortex'`), and comes back to the room as it settles (`'land'`), in orbit
+(`'orbit'`). Home is the same the other way, back to `'docked'`.
+
+With `'windows'` the owner stays in the room the whole way, free to walk or sit, and sees
+the flight through the room's windows and on its screens:
+
+- Going out: the ship flies out of the hangar as any ship does (`'lift'`), the hangar seen
+  through the windows; its effect is what lies outside (`'jump'`); it comes out of the
+  effect into its path round the planet (`'drop'`), and is in orbit (`'orbit'`).
+- Going home: it spools up (`'lift'`), the effect the other way (`'jump'`), the hangar as
+  it flies in (`'drop'`), and settles on its berth (`'land'`), back to `'docked'`.
+- In orbit its way in (the ramp, the pad) cannot be used.
+
+A room names its windows and screens on the meshes it builds (world/outside.js):
+
+```js
+mesh.userData.outside = 'window';          // a real opening: the canopy, a porthole, a viewport
+mesh.userData.outside = 'screen';          // a picture of what lies ahead, from flight.screen
+```
+
+A window shows, at each pixel it covers, what the eye would see there if the hull were glass;
+a screen is mapped with the picture, its uv from (0, 0) at the lower left to (1, 1) at the
+upper right. Their materials are replaced. V or the scanner shows the ship from outside, as
+any other ship is shown.
+
+`drive`, handed to `idle`:
+
+```js
+{
+  t,                                       // seconds
+  phase,                                   // 'docked', 'lift', 'vortex' or 'jump', 'drop', 'land' or 'orbit'
+  flight,                                  // 0 at rest to 1 in flight, rising in lift and falling in land
+  shake,                                   // how hard the room shakes, 0 to 1
+  kick,                                    // seconds since a control was last worked
+  ajar,                                    // how open the doors are, 0 to 1
+  zone,                                    // the zone the owner is in
+  feet,                                    // { x, y, z, yaw, pitch }: where the owner stands, y the floor
+  seated,                                  // true while the owner sits in a seat of the room (act 'sit')
+  outside,                                 // 'hangar', 'orbit', or 'flight' during a windowed jump
+  screen,                                  // 'idle', 'sessions' or 'flight': what the monitor shows
+  sessions,                                // [{ key, name, status, ctx }] of the spaces berthed, or the one visited; ctx: context used, percent, or null
+  empty,                                   // true when no space is berthed with the ship: "No space yet: press Shift N"
+  cloister,                                // true while any of them is blocked
+  sky,                                     // in orbit, the colour of the system's sun
+}
+```
+
+### Looking at a room
+
+- `?drop=tardis:library` boards the first docked TARDIS straight into the library;
+  `?drop=falcon:corridor` and `?drop=enterprise:transporter` do the same for the others.
+- `herdrWorld.voyage.drop('tardis', 'pool')` does the same from the console, and
+  `herdrWorld.voyage.goTo('wardrobe')` or `goTo([x, y, z], facing)` moves the owner once
+  inside. `herdrWorld.voyage.press('flight')` works a control by its id.

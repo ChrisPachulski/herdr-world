@@ -1,0 +1,152 @@
+<h1 align="center">herdr-world</h1>
+
+<p align="center"><em>Every agent on every machine in one hangar, and the one waiting on you in plain sight.</em></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/runtime-Node-111111?style=flat-square" alt="Node">
+  <img src="https://img.shields.io/badge/3D-three.js-111111?style=flat-square" alt="three.js">
+  <img src="https://img.shields.io/badge/build%20step-none-111111?style=flat-square" alt="No build step">
+  <img src="https://img.shields.io/badge/served%20on-localhost%20only-111111?style=flat-square" alt="Served on localhost only">
+</p>
+
+<p align="center"><img src="docs/media/hero.avif" alt="A glide over the round hangar, where three ships carry a waiting session's question, then N opens the session window on the one that has waited longest" width="100%"></p>
+
+You have agents running on five machines. One of them stopped twenty minutes ago to ask you something, in a pane you have not looked at since. Herdr knows. You do not, until you go hunting through tabs.
+
+herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for coding agents, that shows every coding agent across a fleet of machines and lets you answer the one waiting on you without opening its terminal.
+
+## What you get
+
+- **One hangar for the whole fleet.** Each machine is a wedge of a round hangar, each Herdr workspace a ship berthed there, each agent a session aboard it.
+- **Who needs you, at a glance.** A waiting session raises its question over its ship, a compass points to it, and N takes you there.
+- **Answer in place.** The session window reads the agent's screen as a conversation, shows a question's answers as buttons, and names the machine and agent before anything is sent. No single key ever approves anything.
+- **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
+- **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
+- **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
+- **Plain JavaScript.** A Node bridge with no dependencies and a page of ES modules with three.js kept in `vendor/`. No build step.
+
+## Quick start
+
+You need Node and Herdr on the machine. From the repository root:
+
+```sh
+node bridge/server.mjs
+```
+
+Then open http://127.0.0.1:4180. The bridge serves the page on localhost only.
+
+Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`. Copy `fleet.example.json` to `fleet.json` and put your own machines in it; until you do, the bridge uses the example. `fleet.json` stays out of git.
+
+## The session window
+
+Everything else is a way to get here. The session window reads the agent's terminal and lays it out as a conversation: what you asked, what it said, which tools it ran. A waiting agent's question comes up with its answers as buttons, and the box at the bottom talks to an agent while it works.
+
+<p align="center"><img src="docs/media/session-permission.webp" alt="The session window on a waiting Claude Code session: the shell command it wants to run, why, and its three answers as buttons" width="100%"><br><sub>A permission prompt: the command, what it is for, and Claude Code's three answers as buttons.</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/session-choices.webp" alt="A question with four answers, each with its explanation"><br><sub>A question with several answers keeps each one's explanation.</sub></td>
+    <td width="50%"><img src="docs/media/session-working.webp" alt="A working session read as a conversation, with a reply box at the bottom"><br><sub>A working session: the request, the agent's words, the tools it ran, and a box to talk to it while it works.</sub></td>
+  </tr>
+</table>
+
+## Flying
+
+Sit at a ship's helm and press T. Each ship leaves the hangar its own way and comes out in its space's system, where the first session is the planet and the others are its moons.
+
+<p align="center"><img src="docs/media/falcon-lightspeed.avif" alt="The Millennium Falcon's cockpit: lifting off out of the hangar, the jump to lightspeed and the drop out into a system" width="100%"><br><sub>The Millennium Falcon: lift-off, lightspeed, and out into the system.</sub></p>
+
+<p align="center"><img src="docs/media/endurance-wormhole.avif" alt="The Endurance from the pilot's seat: out of the hangar, past a ringed planet and through the wormhole" width="100%"><br><sub>The Endurance: out past a ringed planet and through the wormhole.</sub></p>
+
+<p align="center"><img src="docs/media/tardis.avif" alt="Walking into the TARDIS, pulling the lever, the box fading from its berth and tumbling through the time vortex" width="100%"><br><sub>The TARDIS: through the doors, the lever, the box fading from its berth, the time vortex, and orbit.</sub></p>
+
+## A look around
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/hangar.webp" alt="The round hangar from above, five machines' bays round the podium"><br><sub>The hangar: each machine's bay, its spaces' ships on their berths, the podium in the middle. The compass at the top points to the longest wait.</sub></td>
+    <td width="50%"><img src="docs/media/needs-you.webp" alt="A waiting session's question projected over the Millennium Falcon"><br><sub>A waiting session raises its question over its ship. N walks you to it and opens it.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/falcon-cockpit.webp" alt="The Millennium Falcon's cockpit lifting off, its console listing the space's sessions"><br><sub>The Falcon's cockpit: the console lists the space's sessions and which one needs you.</sub></td>
+    <td><img src="docs/media/tardis-console.webp" alt="The TARDIS console room"><br><sub>The TARDIS console room. Its monitor shows the space's session.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/falcon-orbit.webp" alt="The Millennium Falcon in orbit, with a card listing the planet and its moons"><br><sub>In orbit: the card lists the planet and its moons, one per session.</sub></td>
+    <td><img src="docs/media/endurance-orbit.webp" alt="The Endurance in orbit beside a black hole"><br><sub>The Endurance in orbit after the wormhole.</sub></td>
+  </tr>
+</table>
+
+<sub>Shown with a demo fleet: the machines, spaces and sessions are made up.</sub>
+
+## How it works
+
+```mermaid
+%%{init: {"flowchart": {"defaultRenderer": "elk"}} }%%
+flowchart TD
+    H1[("Herdr on this machine")] --> B{{"Bridge: bridge/server.mjs"}}
+    H2[("Herdr on the other machines")] -->|"saved machine profiles"| B
+    B -->|"fleet state, as server-sent events"| P["Page: world/, ES modules and three.js"]
+    P -->|"replies, keys, new and closed sessions"| B
+    B --> K[("berths.json: each space's ship, berth and sky seed")]
+    O["Other machines' bridges"] -->|"their berths.json, read over ssh"| B
+    B -->|"claims for ships picked here"| O
+    classDef source fill:#2a4858,stroke:#00f0ff,color:#e0e0e0
+    classDef staging fill:#1a1a2a,stroke:#8888cc,color:#c0c0c0
+    classDef output fill:#1a3a2a,stroke:#00ff88,color:#e0e0e0
+    classDef region fill:#3a2a4a,stroke:#ff00aa,color:#e0e0e0
+    class H1,H2 source
+    class B staging
+    class P output
+    class K,O region
+```
+
+The bridge asks Herdr on this machine and on every other machine in `fleet.json` that has a saved Herdr profile what their agents are doing, keeps one picture of the fleet and streams it to the page. It types the owner's replies and keys into the pane they name, and refuses a typed reply to an agent waiting at a dialog.
+
+Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over ssh, so once they have read each other (every 20 seconds while a page is open) and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
+
+## Running it on each machine
+
+`bridge/service.mjs` runs the bridge as a login service: a launchd agent on a Mac, a systemd user service on Linux. Where there is neither, start the bridge by hand.
+
+```sh
+node bridge/service.mjs install    # start it now and at every login
+node bridge/service.mjs status     # installed, loaded, and answering on the port
+node bridge/service.mjs restart    # stop and start it again
+node bridge/service.mjs remove     # stop it and forget it
+node bridge/service.mjs update     # fetch this copy's code again from where it came from
+```
+
+`update` reads `~/.config/herdr-world/origin`, an rsync source such as `someone@host:herdr-world/`, and copies over ssh, leaving out `.git` and `.impeccable`. The copy holding the original has no such file.
+
+`node bridge/check.mjs [seconds]` listens to the running bridge (8 seconds by default) and prints one line per machine: whether it answers, how many agents it has in each state, and whose bridge gives its ships.
+
+What the bridge keeps, in `~/.config/herdr-world/`:
+
+- `berths.json`: each workspace's ship, berth and the seed its solar system is worked out from.
+- `claims/`: ships other bridges have picked for new spaces on this machine.
+- `origin`: where this copy came from, for `update`.
+
+Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+
+## Tests
+
+```sh
+node --test $(git ls-files --cached --others --exclude-standard | grep -E '\.test\.mjs$')
+node world/ships/check.mjs
+```
+
+The first runs every `*.test.mjs` file that git tracks or would add. The second checks every ship against the ship contract without a browser; give it ship ids to check only those. It prints each ship's id, then its WARNING and FAIL lines and a PASS when nothing failed, and exits with status 1 on any FAIL.
+
+## Ships
+
+- `world/ships/contract.md` says what a ship's file must give: hull, seat, boarding, cockpit, and the rooms of a ship walked or beamed into.
+- `node world/ships/sizes.mjs --write` rewrites `world/ships/sizes.json`, each ship's size as the tow measures it, which the bridge berths ships by. Without `--write` it checks the file is up to date.
+- `.claude/walks/` holds the walk and shot scripts kept from ship reworks. The runner they name, `run.mjs`, is not in the repository.
+- `.claude/workflows/` holds the ship workflows: `ship-treatment.js` and `ship-reference.js`.
+- `python3 .claude/ship-timings.py <workflow record>` prints the minutes per stage of a finished ship-treatment run, from its saved workflow record or a task output file.
+
+## Docs
+
+- [PRODUCT.md](PRODUCT.md): what the product is and does today.
+- [world/ships/contract.md](world/ships/contract.md): the ship contract.

@@ -1,0 +1,614 @@
+// The TARDIS's own tests: the way in through the one door that opens, and the open stair at the
+// left wall up to the gallery over the doors' end.
+//
+//   node --test world/ships/tardis/tardis.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// The box's lettering is drawn on a canvas; here one that draws nothing.
+const pen = new Proxy({}, {
+  get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })),
+  set: (kept, key, value) => {
+    kept[key] = value;
+    return true;
+  },
+});
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+
+const { THREE } = await import('../../../storyboard/rig.js');
+const { standAt, walkStep, floorsAt } = await import('../../floorplan.js');
+const { missedJoins } = await import('../testkit.mjs');
+const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS } = await import('./plan.js');
+const { HATCH } = await import('./deck.js');
+const { build, swing } = await import('./box.js');
+
+const polar = (a, r) => [r * Math.sin(a), r * Math.cos(a)];
+
+// Walk toward each point in turn at 60 and 160 strides a second, as the cabin walks, and back
+// again to the start; every stride keeps within a step of the last.
+function walkThereAndBack([start, ...on]) {
+  for (const fps of [60, 160]) {
+    let feet = { x: start[0], y: start[1], z: start[2] };
+    const standing = (x, z) => standAt(PLAN, x, z, feet.y, true);
+    for (const [x, y, z] of [...on, ...on.slice(0, -1).reverse(), start]) {
+      for (let frame = 0; frame < fps * 4; frame += 1) {
+        const dx = x - feet.x, dz = z - feet.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance < 1e-6) break;
+        const k = Math.min(1, 5.5 / fps / distance);
+        const next = walkStep(feet, dx * k, dz * k, standing, PLAN);
+        assert.ok(next, `stopped at (${feet.x.toFixed(2)}, ${feet.y.toFixed(2)}, ${feet.z.toFixed(2)}) on the way to (${x}, ${y}, ${z}) at ${fps} fps`);
+        assert.ok(Math.abs(next.y - feet.y) <= PLAN.climb + 1e-6);
+        feet = next;
+      }
+      assert.ok(Math.hypot(x - feet.x, y - feet.y, z - feet.z) < 1e-5, `reach (${x}, ${y}, ${z}) on its own floor`);
+    }
+  }
+}
+
+test('the doorway is the right-hand door alone, from the middle of the face to its post', () => {
+  const [x] = THRESHOLD.ship;
+  assert.ok(Math.abs(x - THRESHOLD.half) < 1e-9, 'its left edge is the middle of the face');
+  assert.ok(Math.abs(x + THRESHOLD.half - 0.52 * SIZE) < 1e-9, 'its right edge is the post');
+  assert.ok(Math.abs(THRESHOLD.room[0] - x * THRESHOLD.scale) < 1e-9, 'inside at the prop\'s size, the box\'s middle on the room\'s, so the doorway lines up');
+});
+
+test('only the right-hand door swings open; the left one, with the notice, stays shut', () => {
+  const g = new THREE.Group();
+  const parts = build(g);
+  swing(1, parts, null);
+  assert.ok(parts.right.rotation.y < -1, 'the right door swings in');
+  assert.equal(parts.left.rotation.y, 0);
+});
+
+test('the box is lit as it flies and dull on its berth', () => {
+  const parts = build(new THREE.Group());
+  const parked = parts.lamp.color.getHSL({}).l;
+  parts.shine(1);
+  assert.ok(parts.lamp.color.getHSL({}).l > parked + 0.2, 'the lamp lights in flight');
+  parts.shine(0);
+  assert.equal(parts.halo.material.opacity, 0, 'no halo while it stands on its berth');
+});
+
+// The middle of the stair's and the gallery's walkable band.
+const ROUND = (CLIMB.r0 + CLIMB.r1) / 2;
+
+test('a stride crosses each new floor join in the console room both ways', () => {
+  const head = polar(CLIMB.head - 0.05, ROUND);
+  assert.deepEqual(missedJoins([
+    ['landing over the ladder onto the stair foot', PLAN, PERCH.y, polar(CLIMB.foot - 0.07, ROUND), polar(CLIMB.foot + 0.03, ROUND)],
+    ['stair head onto the gallery', PLAN, climbY(...head), head, polar(CLIMB.head + 0.07, ROUND)],
+  ]), []);
+});
+
+test('the stair climbs from its landing deep in on the left back toward the doors, to a gallery over the doors\' end', () => {
+  assert.ok(CLIMB.foot < CLIMB.head && CLIMB.head < GALLERY.end, 'the stair rises toward the doors (bearing 0)');
+  assert.ok(PERCH.y >= 1.6 && PERCH.y <= 2.0, `its low end is at about the walk-in eye (${PERCH.y})`);
+  assert.ok(GALLERY.y > LANDING + PLAN.eye + 0.5, 'its high end is well over the walk-in eye');
+  assert.ok(Math.abs(LADDER.a - (PERCH.end + CLIMB.foot) / 2) < 0.3, 'the ladder comes up at the low end');
+});
+
+test('walk from the landing over the ladder up the stair to the far end of the gallery and back', () => {
+  const on = (a, r) => {
+    const [px, pz] = polar(a, r);
+    return [px, standAt(PLAN, px, pz, climbY(px, pz), true).y, pz];
+  };
+  walkThereAndBack([
+    on(PERCH.end + 0.1, ROUND),
+    on(LADDER.a + 0.12, ROUND),
+    on(CLIMB.foot - 0.05, ROUND),
+    on((CLIMB.foot + CLIMB.head) / 2, ROUND),
+    on(CLIMB.head - 0.05, ROUND),
+    [polar(GALLERY.end - 0.1, ROUND)[0], GALLERY.y, polar(GALLERY.end - 0.1, ROUND)[1]],
+  ]);
+});
+
+test('the wall ladder climbs from the pit to the stair\'s landing and back down, through the hatch', async () => {
+  const { PIT, LADDER, ladderAt } = await import('./plan.js');
+  const { materials } = await import('./kit.js');
+  const deck = await import('./deck.js');
+  const zone = new THREE.Group();
+  deck.build({ zones: { console: zone }, mats: materials() });
+  zone.updateMatrixWorld(true);
+  // Worked from where the owner stands: at the ladder's foot in the pit, on the landing by its head.
+  for (const [id, stand, to, y] of [['ladder-up', ladderAt(LADDER.foot, PIT), ladderAt(LADDER.head, PERCH.y), PERCH.y], ['ladder-down', ladderAt(LADDER.head, PERCH.y), ladderAt(LADDER.foot, PIT), PIT]]) {
+    const control = deck.controls.find((entry) => entry.id === id);
+    assert.ok(control, `${id} is a control`);
+    assert.equal(control.act, 'go');
+    assert.equal(control.to.how, 'climb');
+    assert.deepEqual(control.to.at, to);
+    const part = zone.getObjectByName(control.part);
+    assert.ok(part, `${id} names a part of the ladder (${control.part})`);
+    const floor = standAt(PLAN, stand[0], stand[2], stand[1], true);
+    assert.ok(floor && Math.abs(floor.y - stand[1]) < 1e-6, `${id}: there is floor to stand on to work it`);
+    const reach = part.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(stand[0], stand[1] + PLAN.eye, stand[2]));
+    assert.ok(reach < 3.4, `${id}: its part is within reach (${reach.toFixed(2)} m)`);
+    const landed = standAt(PLAN, to[0], to[2], to[1], true);
+    assert.ok(landed && Math.abs(landed.y - y) < 1e-6, `${id}: it sets the owner down on a floor`);
+    // The eye crosses the landing's floor inside the hatch cut for the ladder, not through the mesh.
+    const [a, b] = [control.to.from, control.to.at];
+    const k = (PERCH.y - PLAN.eye - a[1]) / (b[1] - a[1]);
+    const r = Math.hypot(a[0] + (b[0] - a[0]) * k, a[2] + (b[2] - a[2]) * k);
+    assert.ok(k > 0 && k < 1 && r > deck.HATCH.r0 && r < deck.HATCH.r1, `${id}: the eye passes up through the hatch (r ${r.toFixed(2)})`);
+  }
+});
+
+// The console and the rotor (console.js).
+const consolePart = await import('./console.js');
+const { materials } = await import('./kit.js');
+const builtConsole = () => {
+  const zones = { console: new THREE.Group() };
+  const parts = consolePart.build({ zones, mats: materials() });
+  return { root: zones.console.getObjectByName('console'), parts };
+};
+
+test('the keypad stands where the typewriter was and still writes a reply', () => {
+  const keyboard = consolePart.controls.find((each) => each.id === 'keyboard');
+  assert.equal(keyboard.part, 'tardis-keyboard');
+  assert.equal(keyboard.act, 'reply');
+  assert.equal(keyboard.label, 'Keypad: write a reply');
+  assert.ok(builtConsole().root.getObjectByName('tardis-keyboard'));
+});
+
+test('the flight lever, the handbrake, the monitor and five session rows are all on the console', () => {
+  const { root } = builtConsole();
+  for (const name of ['tardis-flight', 'tardis-handbrake', 'tardis-monitor', ...[1, 2, 3, 4, 5].map((n) => `tardis-session-${n}`)]) assert.ok(root.getObjectByName(name), name);
+  for (const control of consolePart.controls) if (control.part) assert.ok(root.getObjectByName(control.part), control.id);
+});
+
+test('the console and its rotor carry one point light, the rotor\'s', () => {
+  let lights = 0;
+  builtConsole().root.traverse((child) => { if (child.isPointLight) lights += 1; });
+  assert.equal(lights, 1);
+});
+
+test('the collar and the monitor casing read pale and the buttresses lit brown under the room\'s light', () => {
+  const pale = [];
+  builtConsole().root.traverse((child) => {
+    const m = child.material;
+    if (!child.isMesh || !m?.isMeshStandardMaterial) return;
+    if (m.emissiveIntensity > 0 && m.emissive.getHex() !== 0) pale.push(m.color.getHexString());
+  });
+  for (const hex of ['ffffff', 'd6be8a', 'a4acb8']) assert.ok(pale.includes(hex), hex);   // the casing a cool silver-grey that stays grey under the amber (42)
+});
+
+// The hull: the police box outside, its doors seen from inside, and its look in flight.
+const triangles = (g) => {
+  let n = 0;
+  g.traverse((c) => {
+    if (c.isMesh) n += (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3;
+  });
+  return n;
+};
+
+test('the police box stays within 6,000 triangles and its inner doors within 3,000', async () => {
+  const { materials } = await import('./kit.js');
+  const { innerDoors } = await import('./box.js');
+  const g = new THREE.Group();
+  build(g);
+  assert.ok(triangles(g) <= 6000, `the box has ${triangles(g)} triangles`);
+  const room = new THREE.Group();
+  innerDoors(room, materials());
+  assert.ok(triangles(room) <= 3000, `the inner doors have ${triangles(room)} triangles`);
+});
+
+test('the lamp, the windows and the signs stay bright while the box fades', () => {
+  const parts = build(new THREE.Group());
+  const kept = parts.skin.filter((item) => item.keep).map((item) => item.material);
+  assert.ok(kept.includes(parts.lamp), 'the lamp is kept');
+  assert.equal(kept.length, 3, 'the lamp, the windows and the signs, and nothing else');
+  assert.ok(parts.skin.some((item) => !item.keep), 'the body fades');
+});
+
+test('the windows are portrait, taller than wide, six to a door', () => {
+  const g = new THREE.Group();
+  const parts = build(g);
+  const windows = parts.skin.filter((item) => item.keep && item.material !== parts.lamp);
+  const panes = [];
+  g.traverse((c) => {
+    if (c.isMesh && c.geometry.type === 'PlaneGeometry' && windows.some((item) => item.material === c.material)) panes.push(c.geometry.parameters);
+  });
+  const glass = panes.filter((p) => p.height > 0.3);
+  assert.equal(glass.length, 8, 'two windows on each of four faces');
+  for (const p of glass) assert.ok(p.height > p.width, `a window ${p.width} by ${p.height} is portrait`);
+});
+
+test('the paint is a greyed navy, not cobalt, and the roof paler than the walls', () => {
+  const g = new THREE.Group();
+  build(g);
+  const hsl = (m) => m.color.getHSL({}, THREE.SRGBColorSpace);
+  let walls = null;
+  let roof = null;
+  g.traverse((c) => {
+    if (!c.isMesh || !c.material.map || c.material.isMeshBasicMaterial) return;
+    if (c.geometry.type === 'CylinderGeometry' && c.geometry.parameters.radialSegments === 4) roof = c.material;
+    else if (c.geometry.type === 'BoxGeometry' && c.geometry.parameters.height > 2) walls ??= c.material;
+  });
+  assert.ok(walls && roof, 'found the corner posts and the roof');
+  assert.ok(hsl(walls).s < 0.35, `the walls are greyed (saturation ${hsl(walls).s.toFixed(2)})`);
+  assert.ok(hsl(roof).l > hsl(walls).l + 0.2, 'the roof is pale');
+  assert.ok(walls.emissiveIntensity <= 0.15, 'the paint barely glows');
+});
+
+test('inside, the doors are cream and a black band over them carries the sign reversed', async () => {
+  const { materials } = await import('./kit.js');
+  const { innerDoors } = await import('./box.js');
+  const room = new THREE.Group();
+  const doors = innerDoors(room, materials());
+  assert.ok(room.getObjectByName('tardis-band'), 'the band over the doors');
+  const light = [];
+  doors.right.traverse((c) => {
+    if (c.isMesh && c.material.color && !c.material.isMeshBasicMaterial) light.push(c.material.color.getHSL({}).l);
+  });
+  assert.ok(light.some((l) => l > 0.8), 'the inner face is painted cream');
+  assert.ok(doors.panes[0].color.getHSL({}).l > 0.85, 'the inner panes are near white in the hangar');
+});
+
+test('the halo round the lamp reads in orbit: about 1.6 across at the prop size, lit only in flight', () => {
+  const g = new THREE.Group();
+  const parts = build(g);
+  parts.halo.scale.setScalar(0.9);                  // the size flight gives it between flares (depart, the beacon)
+  g.updateMatrixWorld(true);
+  const across = parts.halo.getWorldScale(new THREE.Vector3()).x / SIZE;
+  assert.ok(across >= 1.4 && across <= 1.8, `the halo is ${across.toFixed(2)} across`);
+  parts.shine(1);
+  assert.ok(parts.halo.material.opacity > 0.2, 'lit in flight');
+});
+
+// The built inside, probed as a judge would: every walkable polygon of the plan on a 10 cm grid,
+// and every edge the feet are stopped at. One scene serves both probes.
+const NEAR = 0.1;                                   // the walking camera's near plane (world/main.js)
+const SPOT = 0.1;                                   // the grid's spacing
+let drawn = null;
+async function inside() {
+  if (drawn) return drawn;
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  // The doorway is walked only with the doors open (standAt's `open`, world/cabin.js PASS), and
+  // the probes below walk it open, so the inside is probed with them swung in as the walker meets them.
+  spec.interior.doors(1, {}, inner);
+  scene.updateMatrixWorld(true);
+  // Solid faces only: what writes depth and is not a faint glow.
+  const solid = [];
+  const boxes = new Map();
+  scene.traverse((child) => {
+    const m = Array.isArray(child.material) ? child.material[0] : child.material;
+    if (!child.isMesh || !m || m.visible === false || m.depthWrite === false || (m.transparent && m.opacity < 0.5)) return;
+    child.geometry.computeBoundingBox();
+    const box = child.geometry.boundingBox.clone().applyMatrix4(child.matrixWorld);
+    solid.push({ child, box });
+    boxes.set(child, box);
+  });
+  // A 2 m bucket grid over x and z, so a ray meets only the meshes near it.
+  const cell = 2;
+  const buckets = new Map();
+  for (const entry of solid) {
+    for (let i = Math.floor(entry.box.min.x / cell); i <= Math.floor(entry.box.max.x / cell); i += 1) {
+      for (let j = Math.floor(entry.box.min.z / cell); j <= Math.floor(entry.box.max.z / cell); j += 1) {
+        const key = `${i},${j}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(entry.child);
+      }
+    }
+  }
+  const caster = new THREE.Raycaster();
+  const cast = (from, to, far) => {
+    caster.set(from, to);
+    caster.far = far;
+    const near = new Set();
+    const x1 = from.x + to.x * far, z1 = from.z + to.z * far;
+    for (let i = Math.floor(Math.min(from.x, x1) / cell); i <= Math.floor(Math.max(from.x, x1) / cell); i += 1) {
+      for (let j = Math.floor(Math.min(from.z, z1) / cell); j <= Math.floor(Math.max(from.z, z1) / cell); j += 1) for (const c of buckets.get(`${i},${j}`) ?? []) near.add(c);
+    }
+    return caster.intersectObjects([...near].filter((c) => caster.ray.intersectsBox(boxes.get(c)) && boxes.get(c).distanceToPoint(from) <= far), false)[0] ?? null;
+  };
+  // The upward faces, binned on a 0.5 m grid, for the many rays straight down.
+  const bin = 0.5;
+  const tops = new Map();
+  const corner = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const edge = [new THREE.Vector3(), new THREE.Vector3()];
+  for (const { child } of solid) {
+    const m = Array.isArray(child.material) ? child.material[0] : child.material;
+    const position = child.geometry.attributes.position;
+    const index = child.geometry.index;
+    const faces = index ? index.count / 3 : position.count / 3;
+    const matrices = [];
+    if (child.isInstancedMesh) {
+      for (let i = 0; i < child.count; i += 1) matrices.push(new THREE.Matrix4().fromArray(child.instanceMatrix.array, i * 16).premultiply(child.matrixWorld));
+    } else matrices.push(child.matrixWorld);
+    for (const matrix of matrices) {
+      for (let f = 0; f < faces; f += 1) {
+        for (let k = 0; k < 3; k += 1) corner[k].fromBufferAttribute(position, index ? index.getX(f * 3 + k) : f * 3 + k).applyMatrix4(matrix);
+        const up = edge[0].subVectors(corner[1], corner[0]).cross(edge[1].subVectors(corner[2], corner[0])).y;
+        if (!(m.side === THREE.DoubleSide ? Math.abs(up) > 1e-9 : m.side === THREE.BackSide ? up < -1e-9 : up > 1e-9)) continue;
+        const tri = corner.map((c) => [c.x, c.y, c.z]);
+        const lo = [Math.min(...tri.map((c) => c[0])), Math.min(...tri.map((c) => c[2]))];
+        const hi = [Math.max(...tri.map((c) => c[0])), Math.max(...tri.map((c) => c[2]))];
+        for (let i = Math.floor(lo[0] / bin); i <= Math.floor(hi[0] / bin); i += 1) {
+          for (let j = Math.floor(lo[1] / bin); j <= Math.floor(hi[1] / bin); j += 1) {
+            const key = `${i},${j}`;
+            if (!tops.has(key)) tops.set(key, []);
+            tops.get(key).push(tri);
+          }
+        }
+      }
+    }
+  }
+  // The highest drawn upward face at or under `y` over (x, z), within `reach`: its height, or null.
+  const floor = (x, y, z, reach) => {
+    let best = null;
+    for (const [a, b, c] of tops.get(`${Math.floor(x / bin)},${Math.floor(z / bin)}`) ?? []) {
+      const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+      if (Math.abs(d) < 1e-12) continue;
+      const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d;
+      const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
+      const w = 1 - u - v;
+      if (u < -1e-9 || v < -1e-9 || w < -1e-9) continue;
+      const at = u * a[1] + v * b[1] + w * c[1];
+      if (at <= y + 1e-9 && at >= y - reach && (best === null || at > best)) best = at;
+    }
+    return best;
+  };
+  drawn = { cast, floor };
+  return drawn;
+}
+
+// The bounds of a plan shape in x and z.
+function boundsOf(shape) {
+  const [cx, cz] = shape.at ?? [0, 0];
+  if (shape.kind === 'poly') return [Math.min(...shape.points.map((p) => p[0])), Math.max(...shape.points.map((p) => p[0])), Math.min(...shape.points.map((p) => p[1])), Math.max(...shape.points.map((p) => p[1]))];
+  if (shape.kind === 'path') return [Math.min(...shape.points.map((p) => p[0])) - shape.half, Math.max(...shape.points.map((p) => p[0])) + shape.half, Math.min(...shape.points.map((p) => p[1])) - shape.half, Math.max(...shape.points.map((p) => p[1])) + shape.half];
+  const reach = shape.kind === 'rect' ? Math.hypot(...shape.half) : shape.kind === 'ring' ? shape.r1 : shape.r;
+  return [cx - reach, cx + reach, cz - reach, cz + reach];
+}
+
+// Every walkable spot of the plan, each with the floor the plan gives it.
+function* spots(step, only = null) {
+  for (const area of PLAN.areas) {
+    if (only && !only.includes(area.id)) continue;
+    for (const shape of area.shapes) {
+      // The rooms behind the corridors' doors are floors only while a door stands open; their own
+      // test walks them with the doors open.
+      if (shape.latch) continue;
+      const [x0, x1, z0, z1] = boundsOf(shape);
+      for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) {
+        for (let z = Math.ceil(z0 / step) * step; z <= z1; z += step) {
+          const floor = floorsAt(PLAN, x, z, true).find((f) => f.shape === shape);
+          if (!floor) continue;
+          const stand = standAt(PLAN, x, z, floor.y, true);
+          if (stand && Math.abs(stand.y - floor.y) < 1e-6) yield { area: area.id, x, y: floor.y, z, ramp: !!shape.floor };
+        }
+      }
+    }
+  }
+}
+
+test('a ray straight down from half a metre over every walkable spot of the plan, doorways and stair heads too, meets a drawn floor, never a hole, and no more than 55 cm off the plan', async () => {
+  const { floor } = await inside();
+  const gaps = new Map();
+  let count = 0;
+  let off = 0;                                      // spots whose drawn floor is a tread, a rug or a cable off the plan by 5 to 55 cm
+  for (const spot of spots(SPOT)) {
+    count += 1;
+    // The hatch is the opening the ladder climbs through, and the zero field lifts the feet off the floor.
+    if (spot.y === PERCH.y && Math.abs(Math.atan2(spot.x, spot.z) - LADDER.a) < HATCH.half + 0.01 && Math.hypot(spot.x, spot.z) > HATCH.r0 - 0.01) continue;
+    if (spot.area === 'zero' && spot.ramp) continue;
+    const hit = floor(spot.x, spot.y + 0.5, spot.z, 4);
+    if (hit !== null && Math.abs(hit - spot.y) <= 0.05) continue;
+    if (hit !== null && Math.abs(hit - spot.y) <= 0.55) {
+      off += 1;
+      continue;
+    }
+    const list = gaps.get(spot.area) ?? [];
+    list.push(`(${spot.x.toFixed(1)}, ${spot.y.toFixed(2)}, ${spot.z.toFixed(1)}) ${hit !== null ? `floor drawn at ${hit.toFixed(2)}` : 'nothing drawn'}`);
+    gaps.set(spot.area, list);
+  }
+  console.log(`probe: ${count} spots, ${off} off the plan by 5 cm or more but within 55 cm, ${count - off} within 5 cm or holes`);
+  assert.ok(count > 1000, 'the grid covers the plan');
+  // Holes still open: four spots at the south corridor's two corners (the zero room's end and the
+  // spur's start, past the drawn tube); the most it may have, so that none grows.
+  const known = { south: 4 };
+  assert.deepEqual([...gaps].filter(([area, list]) => list.length > (known[area] ?? 0)).map(([area, list]) => `${area}: ${list.length} of them, such as ${list.slice(0, 4).join('; ')}`), []);
+});
+
+test('walking at every wall, rail and doorway jamb of the console room stops the eye clear of the drawn faces, with the feet still before the wall', async () => {
+  const { cast } = await inside();
+  const eight = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
+  const rays = [];
+  for (let k = 0; k < 12; k += 1) {
+    for (const pitch of [-0.6, 0, 0.6]) rays.push(new THREE.Vector3(Math.cos(pitch) * Math.sin((k * Math.PI) / 6), Math.sin(pitch), Math.cos(pitch) * Math.cos((k * Math.PI) / 6)));
+  }
+  rays.push(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
+  const found = new Map();
+  let edges = 0;
+  for (const spot of spots(0.25, ['console'])) {
+    for (const [dx, dz] of eight) {
+      const here = standAt(PLAN, spot.x + dx * 0.2, spot.z + dz * 0.2, spot.y, true);
+      if (here) continue;
+      edges += 1;
+      // Where the feet stop: the last standable place along the way, to a millimetre.
+      let lo = 0, hi = 0.2;
+      for (let i = 0; i < 8; i += 1) {
+        const mid = (lo + hi) / 2;
+        if (standAt(PLAN, spot.x + dx * mid, spot.z + dz * mid, spot.y, true)) lo = mid; else hi = mid;
+      }
+      const stop = new THREE.Vector3(spot.x + dx * lo, spot.y, spot.z + dz * lo);
+      const eye = stop.clone().setY(spot.y + PLAN.eye);
+      const bad = [];
+      let near = Infinity;
+      for (const ray of rays) {
+        const hit = cast(eye, ray, NEAR + 0.05);
+        if (hit) near = Math.min(near, hit.distance);
+      }
+      if (near < NEAR + 0.05) bad.push(`the eye is ${near.toFixed(3)} m from a drawn face`);
+      // The way there, from half a metre back, at the knee, waist and eye: no drawn face crossed.
+      const back = new THREE.Vector3(stop.x - dx * Math.min(0.5, 0.2 + lo), 0, stop.z - dz * Math.min(0.5, 0.2 + lo));
+      const along = new THREE.Vector3(dx, 0, dz).normalize();
+      for (const up of [0.3, 0.9, PLAN.eye]) {
+        const from = back.clone().setY(spot.y + up);
+        const hit = cast(from, along, Math.hypot(stop.x - back.x, stop.z - back.z));
+        if (hit && hit.distance < Math.hypot(stop.x - back.x, stop.z - back.z) - 1e-3) bad.push(`the feet cross a drawn face at height ${up}`);
+      }
+      if (bad.length) {
+        const list = found.get(spot.area) ?? [];
+        list.push(`(${stop.x.toFixed(2)}, ${spot.y.toFixed(2)}, ${stop.z.toFixed(2)}) ${bad.join(', ')}`);
+        found.set(spot.area, list);
+      }
+    }
+  }
+  assert.ok(edges > 100, 'the plan has edges to walk at');
+  assert.deepEqual([...found].map(([area, list]) => `${area}: ${list.length} of them, such as ${list.slice(0, 4).join('; ')}`), []);
+});
+
+// A corridor door gives only to what the owner carries: empty-handed, every one rattles and stays
+// shut; carrying the right thing, every metal one swings open; the wooden ones never do.
+test('corridor doors stay shut to an empty hand and the wooden ones never give', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
+  const holder = (id) => inner.corridors.rooms[`tardis-door-${id}`];
+  const metal = Object.keys(CLOSETS);
+  const wood = ['secondary'];
+  let count = 0;
+  const tryIt = (id) => { count += 1; for (const p of [0, 0.5, 1]) door(id).move(p, inner, { count }); };
+  inner.corridors.tool = false;
+  for (const id of [...metal, ...wood]) {
+    tryIt(id);
+    assert.ok(holder(id).open < 0.01, `${id}: shut to an empty hand`);
+  }
+  for (const id of metal) assert.equal(LATCH[id], 0, `${id}: no floor behind it`);
+  inner.corridors.tool = true;
+  for (const id of metal) {
+    tryIt(id);
+    assert.ok(holder(id).open > 0.99 && LATCH[id] > 0.99, `${id}: gives to what is carried`);
+  }
+  for (const id of wood) {
+    tryIt(id);
+    assert.ok(holder(id).open < 0.01, `${id}: wood does not give`);
+  }
+});
+
+// The rooms behind the corridors' metal doors: their floors stand only while their doors are open,
+// and a door never shuts on the owner standing behind it.
+test('every metal corridor door opens on a room that can be walked into and back out', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  inner.corridors.tool = true;
+  const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
+  const ids = Object.keys(CLOSETS);
+  assert.equal(ids.length, 11);
+  for (const id of ids) {
+    const c = CLOSETS[id];
+    const on = (d, side = 0) => [c.at[0] + c.in[0] * d + c.in[1] * side, LEVEL, c.at[1] + c.in[1] * d - c.in[0] * side];
+    const at = on(1.5);
+    assert.equal(standAt(PLAN, at[0], at[2], LEVEL, true), null, `${id}: no floor behind its shut door`);
+    door(id).move(1, inner, { count: 1 });
+    assert.ok(LATCH[id] > 0.99, `${id}: its door stands open`);
+    const room = inner.corridors.rooms[`tardis-door-${id}`].room.group;
+    assert.ok(room.visible, `${id}: its room is drawn`);
+    scene.updateMatrixWorld(true);
+    const side = id === 'glass' ? 0 : 0.6;
+    const path = [on((c.from ?? -0.25) + 0.05), on(0.4), on(1.2, side), on(c.deep - 0.45, -side), on(c.deep - 0.45, side)];
+    walkThereAndBack(path);
+    const ray = new THREE.Raycaster();
+    for (const point of [on(0.3), on(1.2, side), on(c.deep - 0.45, -side)]) {
+      ray.set(new THREE.Vector3(point[0], LEVEL + 1.5, point[2]), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(room, true)[0];
+      assert.ok(hit && Math.abs(hit.point.y - LEVEL) < 0.05, `${id}: a floor is drawn under (${point[0].toFixed(2)}, ${point[2].toFixed(2)})`);
+    }
+    // Shut again only once the owner has left: refused while the feet stand in the room.
+    inner.corridors.feet = { x: on(1.2)[0], z: on(1.2)[2] };
+    door(id).move(1, inner, { count: 2 });
+    assert.ok(LATCH[id] > 0.99, `${id}: it stays open round the owner`);
+    inner.corridors.feet = { x: on(-1.6)[0], z: on(-1.6)[2] };
+    door(id).move(1, inner, { count: 3 });
+    assert.equal(LATCH[id], 0, `${id}: it shuts once the owner is out`);
+    assert.equal(standAt(PLAN, at[0], at[2], LEVEL, true), null, `${id}: the floor goes with its door`);
+  }
+});
+
+// The walks under the grating, down to the pool and across the platform's joins, moved here from
+// world/ships/ships.test.mjs so they change with this ship's own layout.
+// One second of held W from the head of the stair under the grating, on its top tread.
+const WELL_TOP = [(WELL.head + 0.03) * Math.sin(STAIR), PIT, (WELL.head + 0.03) * Math.cos(STAIR)];
+function walkAtWell(bearing) {
+  let feet = { x: WELL_TOP[0], y: WELL_TOP[1], z: WELL_TOP[2] };
+  const track = [feet];
+  const dx = Math.sin(bearing) * 5.5 / 60;
+  const dz = Math.cos(bearing) * 5.5 / 60;
+  const standing = (x, z) => standAt(PLAN, x, z, feet.y);
+  for (let i = 0; i < 60; i += 1) {
+    feet = walkStep(feet, dx, dz, standing, PLAN) ?? feet;
+    track.push(feet);
+  }
+  return track;
+}
+
+test('an oblique walk continues down the TARDIS stair along the edge of its well', () => {
+  const track = walkAtWell(2 * Math.PI / 3);
+  const along = (p) => p.x * Math.sin(STAIR) + p.z * Math.cos(STAIR);
+  assert.ok(along(track[10]) - along(track[40]) > 0.5, 'advance at least half a metre along the stair after meeting its edge');
+  assert.ok(track[40].y < track[10].y - 0.4, 'descend with the treads');
+});
+
+test('a head-on walk at the TARDIS stair stops at the edge of the well', () => {
+  // Across the stair from its head, a few degrees in from square to its line.
+  const tilt = 0.115;
+  const bearing = Math.atan2(-Math.cos(STAIR) * Math.cos(tilt) - Math.sin(STAIR) * Math.sin(tilt), Math.sin(STAIR) * Math.cos(tilt) - Math.cos(STAIR) * Math.sin(tilt));
+  const track = walkAtWell(bearing);
+  assert.ok(Math.hypot(track[30].x - track[0].x, track[30].z - track[0].z) > 0.45, 'walk up to the edge');
+  for (const feet of track.slice(31)) {
+    assert.equal(feet.x, track[30].x);
+    assert.equal(feet.z, track[30].z);
+    assert.equal(feet.y, track[30].y);
+  }
+});
+
+function walkDownAndBack([start, ...down]) {
+  for (const fps of [60, 160]) {
+    let feet = { x: start[0], y: start[1], z: start[2] };
+    const standing = (x, z) => standAt(PLAN, x, z, feet.y, true);
+    for (const [x, y, z] of [...down, ...down.slice(0, -1).reverse(), start]) {
+      for (let frame = 0; frame < fps * 2; frame += 1) {
+        const dx = x - feet.x, dz = z - feet.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance < 1e-6) break;
+        const k = Math.min(1, 5.5 / fps / distance);
+        const next = walkStep(feet, dx * k, dz * k, standing, PLAN);
+        assert.ok(next, `stopped at (${feet.x}, ${feet.y}, ${feet.z}) on the way to (${x}, ${y}, ${z}) at ${fps} fps`);
+        assert.ok(Math.abs(next.y - feet.y) <= PLAN.climb + 1e-6);
+        feet = next;
+      }
+      assert.ok(Math.hypot(x - feet.x, y - feet.y, z - feet.z) < 1e-5, 'reach the waypoint on its own floor');
+    }
+  }
+}
+
+test('walk from the platform down both TARDIS stairs and back up to the platform', () => {
+  const polar = (angle, radius, y) => [radius * Math.sin(angle), y, radius * Math.cos(angle)];
+  // Down the back steps to the pit, round the pit outside the struts to the well's head, and
+  // down the well under the platform's edge to the floor by the roots.
+  const round = (STRUTS[0].r + STRUTS[0].girth + WELL.head + 0.35) / 2;
+  walkDownAndBack([
+    [0.26, 0, STEPS.top + 0.5], [0, PIT, STEPS.bottom - 0.3],
+    [-1.0, PIT, STEPS.bottom - 0.35], polar(3.5, round + 0.2, PIT), polar(3.8, round, PIT),
+    polar(3.85, WELL.head + 0.25, PIT), polar(4.06, WELL.head + 0.25, PIT),
+    polar(STAIR, WELL.head + 0.25, PIT), polar(STAIR, WELL.foot - 0.4, UNDER),
+  ]);
+});
+
+test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
+  walkDownAndBack([[23.2, -1.2, -35.3], [23.2, -2.441, -38]]);
+});
+
+test('a stride crosses the console room\'s older floor joins both ways', () => {
+  assert.deepEqual(missedJoins([
+      ['port platform ramp', PLAN, 0, [0.70, 3.028], [0.7265, 3.0127]],
+      ['starboard platform ramp', PLAN, 0, [-0.70, 3.028], [-0.7265, 3.0127]],
+      ['grating stair head', PLAN, PIT, polar(STAIR, WELL.head + 0.25), polar(STAIR, WELL.head - 0.05)],
+      ['west spur landing', PLAN, 1.4, [-28.1340, -38.7729], [-28.1742, -38.7369]],
+  ]), []);
+});

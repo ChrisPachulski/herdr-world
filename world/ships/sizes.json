@@ -1,0 +1,226 @@
+{
+  "anvil": {
+    "fore": 10.18,
+    "aft": 12.4,
+    "half": 10.17,
+    "tall": 7.18,
+    "below": 0
+  },
+  "arwing": {
+    "fore": 11.01,
+    "aft": 7.74,
+    "half": 9.5,
+    "tall": 4.06,
+    "below": 0.28
+  },
+  "bebop": {
+    "fore": 13.95,
+    "aft": 12.4,
+    "half": 7.7,
+    "tall": 7.1,
+    "below": 0.17
+  },
+  "dodgers": {
+    "fore": 13.84,
+    "aft": 12.4,
+    "half": 7.19,
+    "tall": 8.26,
+    "below": 0.02
+  },
+  "ebonhawk": {
+    "fore": 11.8,
+    "aft": 12.16,
+    "half": 10.9,
+    "tall": 6,
+    "below": 0
+  },
+  "endurance": {
+    "fore": 7.26,
+    "aft": 12.07,
+    "half": 9.7,
+    "tall": 19.7,
+    "below": 0
+  },
+  "enterprise": {
+    "fore": 13.67,
+    "aft": 12.36,
+    "half": 10.45,
+    "tall": 9.56,
+    "below": 0.75
+  },
+  "falcon": {
+    "fore": 13.93,
+    "aft": 12.68,
+    "half": 9.89,
+    "tall": 8.06,
+    "below": 0
+  },
+  "hailmary": {
+    "fore": 5.3,
+    "aft": 3.09,
+    "half": 10.22,
+    "tall": 19.82,
+    "below": 0
+  },
+  "halo": {
+    "fore": 10.85,
+    "aft": 7.6,
+    "half": 5.9,
+    "tall": 11.54,
+    "below": 0
+  },
+  "heron": {
+    "fore": 5.88,
+    "aft": 5.88,
+    "half": 7.28,
+    "tall": 19.35,
+    "below": 0
+  },
+  "invisiblejet": {
+    "fore": 9.75,
+    "aft": 8.25,
+    "half": 6.95,
+    "tall": 5.95,
+    "below": 0
+  },
+  "irongiant": {
+    "fore": 4.2,
+    "aft": 4.8,
+    "half": 10.8,
+    "tall": 15.24,
+    "below": 0
+  },
+  "kestrel": {
+    "fore": 7.95,
+    "aft": 7.35,
+    "half": 7.55,
+    "tall": 5.17,
+    "below": 0
+  },
+  "lancer": {
+    "fore": 9.55,
+    "aft": 10.15,
+    "half": 6.46,
+    "tall": 5.64,
+    "below": 0
+  },
+  "manta": {
+    "fore": 8.2,
+    "aft": 9.5,
+    "half": 10.48,
+    "tall": 4.82,
+    "below": 0
+  },
+  "milano": {
+    "fore": 12,
+    "aft": 6.05,
+    "half": 9.04,
+    "tall": 9.86,
+    "below": 0
+  },
+  "mule": {
+    "fore": 13.9,
+    "aft": 12.35,
+    "half": 7.57,
+    "tall": 8.8,
+    "below": 0
+  },
+  "naboo": {
+    "fore": 13.9,
+    "aft": 12.2,
+    "half": 5.71,
+    "tall": 4.18,
+    "below": 0
+  },
+  "planetexpress": {
+    "fore": 11.29,
+    "aft": 12.32,
+    "half": 2.84,
+    "tall": 8.67,
+    "below": 0
+  },
+  "ranger": {
+    "fore": 13.4,
+    "aft": 12,
+    "half": 7.85,
+    "tall": 4.76,
+    "below": 0
+  },
+  "razorcrest": {
+    "fore": 12.91,
+    "aft": 11.9,
+    "half": 9,
+    "tall": 8.5,
+    "below": 0
+  },
+  "rocinante": {
+    "fore": 6.29,
+    "aft": 3.05,
+    "half": 5.33,
+    "tall": 19.99,
+    "below": 0
+  },
+  "serenity": {
+    "fore": 14,
+    "aft": 16.1,
+    "half": 8.83,
+    "tall": 10.08,
+    "below": 0
+  },
+  "slave1": {
+    "fore": 13.1,
+    "aft": 11,
+    "half": 10.5,
+    "tall": 8.62,
+    "below": 4.65
+  },
+  "spindle": {
+    "fore": 13.9,
+    "aft": 11.5,
+    "half": 4.62,
+    "tall": 8.9,
+    "below": 0.02
+  },
+  "tardis": {
+    "fore": 1.5,
+    "aft": 1.5,
+    "half": 1.5,
+    "tall": 6.48,
+    "below": 0
+  },
+  "tie": {
+    "fore": 3.6,
+    "aft": 5.7,
+    "half": 8.89,
+    "tall": 8.92,
+    "below": 0
+  },
+  "trident": {
+    "fore": 10.71,
+    "aft": 12.45,
+    "half": 5.77,
+    "tall": 8,
+    "below": 0
+  },
+  "tug": {
+    "fore": 13.85,
+    "aft": 11.92,
+    "half": 7.47,
+    "tall": 10.73,
+    "below": 0.55
+  },
+  "twinhull": {
+    "fore": 9.25,
+    "aft": 10.3,
+    "half": 5.77,
+    "tall": 9.25,
+    "below": 0
+  },
+  "wasp": {
+    "fore": 4.07,
+    "aft": 5.3,
+    "half": 3.96,
+    "tall": 3.08,
+    "below": 0.01
+  }
+}

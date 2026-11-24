@@ -1,0 +1,166 @@
+// The Wasp boarded and walked with held keys, as the owner does: berthed in this page when no
+// bridge berths one, boarded straight into the seat with no stop (plan.porch.aboard), stood up and
+// climbed down to the deck, then back up the hook-on ladder on the port side, onto the sill, down
+// aft onto the wing walk by the avionics hatch, out along the beam to the port engine and back,
+// onto the seat pan and into the seat; T to take off, the burn, orbit, home with the home switch,
+// stand up and climb back down the ladder to the deck. Pictures for the contact set at each place.
+//
+//   PORT=<port> UNCAP=1 node run.mjs "" w-wasp.mjs <outdir>
+//
+// It reads the plan from the lane (LANE, the worktree) so it walks to where the plan's areas are.
+// docked() is also what the matched-shot script (p-wasp.mjs) berths the Wasp with.
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { rep, walkTo, route, until, key, legs, fps, closePanel, face, aim } from './common.mjs';
+import { berth } from './walk-with-berth.mjs';
+
+const SHIP = 'wasp';
+const plan = await import(pathToFileURL(path.join(process.env.LANE, 'world/ships/wasp/plan.js')).href);
+const { THRESHOLD, LADDER, SILL, WALK_Y, SEAT_PAN, HELM } = plan;
+const mid = THRESHOLD.ship[2];                                     // the ladder's middle, fore and aft
+
+// A Wasp berthed in this page, unless some bridge berths one already (walk-with-berth.mjs). Gives
+// the berthed ship's key.
+export async function docked(page) {
+  const there = () => page.evaluate((id) => window.herdrWorld?.sorties?.list().find((s) => s.id === id && s.state === 'docked')?.key ?? null, SHIP);
+  await page.waitForFunction(() => window.herdrWorld?.sorties?.list().length > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  if (!(await there())) {
+    await berth(page, SHIP);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
+  }
+  return there();
+}
+
+// Board, which ends in the seat and never on the porch. Gives { seated, porch }.
+export async function seat(page) {
+  await page.click('#enter-go').catch(() => {});
+  await page.evaluate((id) => window.herdrWorld.voyage.drop(id), SHIP);
+  let porch = false;
+  const end = await until(page, (r) => {
+    porch ||= r.where === 'porch';
+    return !!r.sitting;
+  }, 150000);
+  return { seated: !!end.sitting, porch };
+}
+
+// From the seat on the berth down to the deck off the port bow, for a shot or a walk from there.
+export async function ashore(page) {
+  await closePanel(page);
+  await key(page, 'Escape');
+  await until(page, (r) => !r.sitting && r.ajar === 1, 20000);
+  await walkTo(page, [0.42, SILL, mid], { label: 'sill 0', tol: 0.12 });
+  await walkTo(page, [LADDER.foot + 0.4, 0, mid], { label: 'down 0', where: 'porch' });
+  return walkTo(page, [plan.PORCH.stand[0], 0, plan.PORCH.stand[2]], { label: 'porch' });
+}
+
+export default async ({ page, wait, shot, press, point }) => {
+  const { leg, sum } = legs(page, SHIP);
+  console.log('docked', await docked(page));
+  const on = await seat(page);
+  await leg('boarded straight into the seat, no stop', { ok: on.seated && !on.porch }, 'cockpit');
+  await closePanel(page);
+  await leg('the canopy shuts over the seat', { ok: (await until(page, (r) => r.ajar === 0, 20000)).ajar === 0 });
+  await press('wasp-canopy-lever');
+  await leg('the canopy lever opens the canopy', { ok: (await until(page, (r) => r.ajar === 1, 20000)).ajar === 1 });
+  await wait(700);
+  await press('wasp-canopy-lever');
+  await leg('the canopy lever shuts the canopy', { ok: (await until(page, (r) => r.ajar === 0, 20000)).ajar === 0 });
+  // Every cockpit control from the seat: pointed at where the owner's eye can reach it, then worked.
+  const seatCtl = ['wasp-seat', 'wasp-throttles', 'wasp-home', 'wasp-canopy-lever', 'wasp-master', 'wasp-screen', 'wasp-gear', 'wasp-canopy-lock', 'wasp-trim', 'wasp-panel-lights', 'wasp-radio', 'wasp-emergency'];
+  const lost = [];
+  for (const id of seatCtl) {
+    await page.evaluate((n) => {                                   // turn the head to it from the camera, as the owner would
+      const { voyage, camera } = window.herdrWorld;
+      const o = voyage.scene().getObjectByName(n);
+      if (!o) return;
+      o.updateWorldMatrix(true, true);
+      const v = o.getWorldPosition(o.position.clone());
+      const c = camera.getWorldPosition(camera.position.clone());
+      const f = voyage.drive().feet;
+      f.yaw = Math.atan2(-(v.x - c.x), -(v.z - c.z));
+      f.pitch = Math.atan2(v.y - c.y, Math.hypot(v.x - c.x, v.z - c.z));
+    }, id);
+    await wait(150);
+    const p = await point(id);
+    if (!p || p.pointing !== id) lost.push(`${id}:${p ? p.pointing : 'no part'}`);
+  }
+  await leg(`every cockpit control pointed at from the seat (${lost.join(' ') || 'all'})`, { ok: lost.length === 0 });
+  const worked = [];
+  for (const id of seatCtl.filter((c) => !['wasp-seat', 'wasp-throttles', 'wasp-home', 'wasp-canopy-lever'].includes(c))) {
+    if (await press(id)) worked.push(id);
+    await wait(250);
+    await closePanel(page);
+  }
+  await leg(`every other cockpit control worked (${worked.length})`, { ok: worked.length === 8 });
+  await leg('out of the seat and down to the porch', await ashore(page), 'porch');
+  await face(page, [0.2, 2.0, mid]);
+  await wait(900);
+  await shot('wasp-1-porch');
+  await leg('to the foot of the ladder', await walkTo(page, [LADDER.foot + 0.3, 0, mid], { label: 'foot' }), 'porch');
+  await face(page, [0.3, SILL + 1.2, mid]);
+  await wait(600);
+  await shot('wasp-2-ladder-foot');
+  await leg('up the ladder over the sill', await walkTo(page, [0.42, SILL, mid], { label: 'up', where: 'room' }), 'cockpit');
+  await leg('onto the sill', await walkTo(page, [0.42, SILL, mid], { label: 'sill' }), 'cockpit');
+  await face(page, [0, SEAT_PAN, 0.9]);
+  await wait(900);
+  await shot('wasp-3-sill-into-tub');
+  await fps(page, 'Wasp: on the sill, looking into the tub');
+  await leg('down aft onto the wing walk', await route(page, [[0.5, SILL, 0.22], [0.88, SILL, 0.22], [0.88, WALK_Y, 0.05], [1.05, WALK_Y, -0.45]], { label: 'walk', tol: 0.12 }), 'wingwalk');
+  await aim(page, 'wasp-hatch');
+  await wait(200);
+  const hp = await point('wasp-hatch');
+  await aim(page, 'wasp-cowl');
+  await wait(200);
+  const cp = await point('wasp-cowl');
+  await leg(`hatch and cowl pointed at from the wing walk (${hp?.pointing} ${cp?.pointing})`, { ok: hp?.pointing === 'wasp-hatch' && cp?.pointing === 'wasp-cowl' });
+  await leg('out along the beam to the port engine', await route(page, [[1.6, WALK_Y, -0.48], [2.3, WALK_Y, -0.23], [2.78, WALK_Y, 0.0]], { label: 'beam', tol: 0.2 }), 'nacelle');
+  await face(page, [0, 1.9, 0.4]);
+  await wait(900);
+  await shot('wasp-4-beam-looking-back');
+  await leg('back along the beam and up onto the sill', await route(page, [[2.3, WALK_Y, -0.23], [1.6, WALK_Y, -0.48], [1.05, WALK_Y, -0.45], [0.88, WALK_Y, 0.05], [0.88, SILL, 0.22], [0.5, SILL, 0.22], [0.42, SILL, mid]], { label: 'back', tol: 0.12 }), 'cockpit');
+  await leg('onto the seat pan', await walkTo(page, [0, SEAT_PAN, 0.48], { label: 'pan', tol: 0.15 }), 'cockpit');
+  await press('wasp-seat');
+  await wait(1800);
+  const seated = await rep(page);
+  await leg(`sat in the seat (${seated.sitting})`, { ok: !!seated.sitting });
+  await closePanel(page);
+  await wait(900);
+  await shot('wasp-5-seat');
+  await fps(page, 'Wasp: seated');
+  // Seated, the head turns with Q and E (cabin.js), not with the body's facing: hold Q.
+  await key(page, 'KeyQ', 1500);
+  await wait(300);
+  await shot('wasp-6-seat-look-left');
+  await key(page, 'KeyE', 1500);
+  await key(page, 'KeyT');
+  const lift = await until(page, (r) => r.phase === 'lift', 20000);
+  console.log('take off', lift.phase);
+  await wait(2500);
+  await shot('wasp-7-take-off');
+  await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
+  await wait(3000);
+  await shot('wasp-8-burn');
+  const orbit = await until(page, (r) => r.phase === 'orbit', 120000);
+  await leg('take off with T, the burn, orbit', { ok: orbit.phase === 'orbit' });
+  await wait(2500);
+  await closePanel(page);
+  await shot('wasp-9-orbit');
+  await press('wasp-home');
+  const docks = await until(page, (r) => r.phase === 'docked', 150000);
+  await leg('home with the home switch, docked', { ok: docks.phase === 'docked' });
+  await wait(2000);
+  await closePanel(page);
+  await key(page, 'Escape');
+  await wait(1000);
+  const stood = await rep(page);
+  await leg('stood up', { ok: !stood.sitting });
+  await until(page, (r) => r.ajar === 1, 20000);    // getting up opens the canopy itself
+  await leg('back onto the sill', await walkTo(page, [0.42, SILL, mid], { label: 'sill 2' }), 'cockpit');
+  await leg('down the ladder to the deck', await walkTo(page, [LADDER.foot + 0.4, 0, mid], { label: 'down', where: 'porch' }), 'porch');
+  await leg('off the ladder', await walkTo(page, [LADDER.foot + 0.6, 0, mid + 0.6], { label: 'off' }), 'porch');
+  console.log('final', JSON.stringify(await rep(page)));
+  sum(['cockpit', 'wingwalk', 'nacelle']);
+};

@@ -1,0 +1,1206 @@
+// herdr-world bridge.
+//
+//   node bridge/server.mjs          then open http://127.0.0.1:4180
+//   node bridge/service.mjs install start it at every login instead
+//
+// It asks Herdr on this machine and on every saved machine what their agents are doing,
+// keeps one picture of the fleet, serves the world page on localhost only, and types the
+// owner's replies into the pane they name. When the owner says so on the page it also
+// starts a new session in a workspace, and closes one. It gives every workspace a ship from
+// the fleet's one pool (never one that a space on another machine holds), a berth in its
+// machine's bay, and the seed its solar system is worked out from, and keeps them in
+// ~/.config/herdr-world/berths.json. It has no dependencies.
+//
+// Every machine's spaces are berthed by the bridge on that machine, where one runs (`bridge`
+// in fleet.json). The other bridges read its pairings over ssh, the link Herdr itself uses,
+// and a ship picked for a new space on another machine's page is sent to it as a claim.
+// Where no such bridge answers, a bridge berths that machine's spaces by its own rule.
+//
+// Environment: PORT (default 4180), HERDR_BIN (default "herdr"), HERDR_WORLD_FLEET (another
+// fleet file to read in place of fleet.json, for looking at ships that are not docked),
+// HERDR_WORLD_KEEP (another folder to keep the pairings in, so a trial leaves the real ones alone).
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { digest, topicOf, meterOf } from '../world/screen.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The ships modelled on real ones: each ship file says what it is modelled on in `after`,
+// and an original says ''. Read from the files' text, so the bridge loads no 3D code.
+export const KNOWN = knownShips(path.join(root, 'world', 'ships'));
+// Each ship's size, from world/ships/sizes.json (world/ships/sizes.mjs keeps it), so a ship
+// is never berthed where it and the one in front of it or behind it cannot both be.
+export const SIZES = shipSizes(path.join(root, 'world', 'ships', 'sizes.json'));
+const ROOF = 32 - 0.5;                              // metres a towed ship's top may reach: HEIGHT in world/deck.js, less the tow's margin
+const OVER = 0.4;                                   // metres a towed ship is held over the one it is lifted over (CLEAR in world/tow.js)
+const ROWS = 26;                                    // metres from a front-row berth to the back-row one behind it (slotAt in world/fleet.js)
+const PORT = Number(process.env.PORT || 4180);
+const HERDR = process.env.HERDR_BIN || 'herdr';
+// How often each machine is asked, in ms. With no page open the bridge only looks often
+// enough to keep its count of how long each agent has waited.
+const PACE = {
+  watched: { local: 2000, remote: 4000, retry: 30000 },
+  idle: { local: 20000, remote: 60000, retry: 180000 },
+};
+const SOURCES_EVERY = 60000;                        // ms between re-reads of the saved machine list
+const METER_EVERY = 45000;                          // ms before an agent's status line is read again
+const METER_GAP = 2500;                             // ms between two such reads on one machine
+const CALL_TIMEOUT = 10000;
+const TOKEN = crypto.randomBytes(24).toString('hex');
+const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const ORIGINS = new Set([...HOSTS].map((host) => `http://${host}`));
+const STATIC = ['world', 'storyboard', 'vendor'];
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+};
+const KEY = /^(?:[0-9a-z]|enter|esc|tab|space|up|down|left|right|backspace)$/;
+const PANE = /^[A-Za-z0-9]+:p[0-9A-Za-z]+$/;
+const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
+export const FOLDER = /^(~|~?(\/[A-Za-z0-9._ -]+)+\/?)$/;  // a folder from home or from the root, plain names only, nothing to quote
+export const NAME = /^[^\u0000-\u001f\u007f]{1,60}$/;  // a name the owner gives a space or a session: one line, up to 60 characters
+const START_WAIT = 45000;                           // ms to wait for an agent to come up in a new tab
+const TOLD_EVERY = { watched: 20000, idle: 120000 };  // ms between reads of another machine's own pairings
+const TOLD_FRESH = 300000;                          // ms a reading of them is trusted for
+const CLAIM_LIFE = 600000;                          // ms a claim for a ship is kept waiting for its space
+const ID = /^[A-Za-z0-9]{1,24}$/;                   // a Herdr workspace id, or a ship's
+
+// This machine's fleet.json (not in git), else the example fleet that ships with the code.
+const fleetFile = process.env.HERDR_WORLD_FLEET || [path.join(root, 'fleet.json'), path.join(root, 'fleet.example.json')].find((f) => existsSync(f));
+const config = JSON.parse(await readFile(fleetFile, 'utf8'));
+// The owner's own words for starting an agent. Each is typed into a new tab's shell as it
+// stands; what it does is that machine's shell's business, described for the page only.
+const launchers = (config.launchers ?? ['claude', 'codex']).filter((name) => typeof name === 'string' && LAUNCHER.test(name));
+// What each launcher does, as the owner's shell profile on one machine says, for the page's
+// New session drawer to explain on hover: { engine, checks: 'reviewed' | 'none', says, runs }.
+const launcherInfo = Object.fromEntries(Object.entries(config.launcherInfo ?? {}).filter(([name, info]) => launchers.includes(name) && info && typeof info === 'object'));
+const fleet = config.machines.map((machine) => ({
+  ...machine,
+  source: { kind: 'none' },
+  online: false,
+  polled: false,
+  lastSeen: null,
+  error: 'not polled yet',
+  nextPoll: 0,
+  busy: false,
+  workspaces: [],
+}));
+const keepDir = process.env.HERDR_WORLD_KEEP || path.join(os.homedir(), '.config', 'herdr-world');
+const berthFile = path.join(keepDir, 'berths.json');
+const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone } }
+// The fleet's ships, one pool for every machine. A fleet file written before the pool held a
+// list of ships under each machine; those lists together are the pool.
+const POOL = [...new Set(Array.isArray(config.ships) ? config.ships : config.machines.flatMap((machine) => machine.ships ?? []))];
+const claims = new Map();                           // ship -> machine id, while a new space is being set up with it
+const told = new Map();                             // machine id -> { at, kept }: that machine's own bridge's pairings
+const claimed = new Map();                          // 'machine/workspace' -> { ship, at }: ships this bridge asked another for
+const claimDir = path.join(keepDir, 'claims');
+const held = new Map();                             // agent key -> { status, seq, since, approx }
+const dialogs = new Map();                          // agent key -> { seq, dialog }
+const meters = new Map();                           // agent key -> { at, seq, meter }: its status line, and when it was read
+const origins = new Map();                          // agent key -> { workspace, cwd }: where a new session beside it goes
+const clients = new Set();
+let lastSent = '';
+
+function pace() {
+  return clients.size ? PACE.watched : PACE.idle;
+}
+
+function run(args, label, timeout = CALL_TIMEOUT) {
+  return new Promise((resolve, reject) => {
+    const argv = [...(label ? ['--machine', label] : []), ...args];
+    execFile(HERDR, argv, { timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (!error) {
+        resolve(stdout);
+        return;
+      }
+      const said = (stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer');
+      reject(Object.assign(new Error(said.slice(0, 300)), { stderr, stdout }));
+    });
+  });
+}
+
+// Herdr reports a failure as JSON on stderr; give back its message when it parses.
+function reason(error) {
+  try {
+    const parsed = JSON.parse(error.stderr.trim().split('\n').pop());
+    return parsed.error?.message || parsed.error?.code || error.message;
+  } catch {
+    return error.message;
+  }
+}
+
+function label(machine) {
+  return machine.source.kind === 'remote' ? machine.source.label : null;
+}
+
+function home(folder) {
+  return (folder || '').replace(/^\/(?:Users|home)\/[^/]+/, '~');
+}
+
+// Match each deck machine to this host or to one of Herdr's saved machines.
+async function resolveSources() {
+  const host = os.hostname().split('.')[0].toLowerCase();
+  let saved = [];
+  try {
+    saved = JSON.parse(await run(['machine', 'list', '--json']));
+  } catch (error) {
+    console.error(`WARNING: could not list saved machines: ${reason(error)}`);
+  }
+  for (const machine of fleet) {
+    const hit = saved.find((entry) => entry.enabled && machine.match.includes(entry.label.toLowerCase()));
+    const before = JSON.stringify(machine.source);
+    if (machine.match.includes(host)) machine.source = { kind: 'local' };
+    else if (hit) machine.source = { kind: 'remote', label: hit.label, target: hit.target };
+    else machine.source = { kind: 'none' };
+    if (machine.source.kind === 'none') {
+      machine.online = false;
+      machine.error = 'no saved Herdr machine with this name';
+      machine.workspaces = [];
+    } else if (JSON.stringify(machine.source) !== before) {
+      machine.nextPoll = 0;
+    }
+  }
+}
+
+// Clean one screen line: drop a side panel to the right, box-drawing rules and the gutter.
+// What is kept for a machine is workspace id -> { ship, slot, label, system, gone }. A file written before the
+// spaces were told apart by id held workspace name -> ship; those are read as spaces that
+// have gone, so a space of the same name is found at the same ship. A workspace id may be
+// any string, so the pairings are kept in objects that have no names of their own.
+function loadBerths() {
+  try {
+    const read = JSON.parse(readFileSync(berthFile, 'utf8'));
+    return Object.fromEntries(Object.entries(read).map(([machine, kept]) => [
+      machine,
+      Object.assign(Object.create(null), Object.fromEntries(Object.entries(kept).map(([id, entry]) => [id, typeof entry === 'string' ? { ship: entry, label: id } : entry]))),
+    ]));
+  } catch {
+    return {};                                      // nothing kept yet: every workspace is berthed afresh
+  }
+}
+
+// Pair each workspace with a ship from the fleet's one pool, and give back the ship for
+// each, in the order the workspaces came. Any ship can serve any machine, but only one
+// space holds a ship at a time: `taken` is every ship that a space on another machine
+// holds, and those are never handed out here. `kept` is what was paired before,
+// workspace id to its ship, its berth and its name, and is brought up to date. A space
+// on a known ship keeps it. Spaces sharing an original move together to a free known ship
+// when one is usable. A space made again under the same name takes its former ship if it
+// is free and either it is known or no known ship is usable. Otherwise free ships are
+// handed out in fleet order, ships in `known` first. Spaces with a session choose first. A
+// machine's bay has `slots` berths. When its spaces outnumber them, or the pool has run
+// dry, the extra spaces share the ships here that hold the fewest.
+//
+// Each ship held here is given a berth, `slot`, numbered from the front row: it keeps the
+// berth it had, and a ship that is new to the bay takes the lowest berth that is free and
+// fits beside the ship in front of it or behind it (see `berthFor`).
+//
+// Each pairing also holds `system`: the seed the page works the space's solar system out
+// from. It is the space's name when it was first seen, with a number after it if another
+// space here already had that name, and it stays the same through a rename, so a space's
+// sky never changes; a space made again under an old name gets the old one's sky back.
+export function pair(ships, workspaces, kept, known = new Set(), { taken = new Set(), yieldTo = taken, slots = Infinity, sizes = {} } = {}) {
+  const here = new Set(workspaces.map((workspace) => workspace.id));
+  const nameOf = (workspace) => workspace.label.trim().toLowerCase();
+  // A ship gone from the fleet frees its space but not the space's sky: a space still here
+  // keeps its seed and is given another ship below. One that has gone as well is forgotten.
+  // A space here whose ship another machine's space holds now, and keeps over this one
+  // (`yieldTo`, see heldElsewhere), gives it up the same way.
+  for (const [id, entry] of Object.entries(kept)) {
+    if (ships.includes(entry?.ship) && !(here.has(id) && yieldTo.has(entry.ship))) continue;
+    if (here.has(id) && entry) {
+      entry.ship = null;
+      entry.slot = null;
+    } else {
+      delete kept[id];
+    }
+  }
+  const present = () => Object.entries(kept).filter(([id, entry]) => here.has(id) && entry.ship);
+  const holding = () => new Set(present().map(([, entry]) => entry.ship));
+  const usable = (ship, mine) => ships.includes(ship) && !taken.has(ship) && !mine.has(ship);
+  const order = workspaces.map((workspace, i) => i).sort((a, b) => (workspaces[b].agents.length > 0) - (workspaces[a].agents.length > 0));
+  const seedFor = (name) => {
+    const taken = new Set(Object.values(kept).map((entry) => entry.system));
+    let seed = name;
+    for (let n = 2; taken.has(seed); n += 1) seed = `${name} #${n}`;
+    return seed;
+  };
+  for (const i of order) {
+    const workspace = workspaces[i];
+    const name = nameOf(workspace);
+    const current = kept[workspace.id]?.ship;
+    if (current && !known.has(current)) {
+      const mine = holding();
+      const next = ships.find((ship) => known.has(ship) && usable(ship, mine));
+      if (next) {
+        for (const [, entry] of present()) {
+          if (entry.ship !== current) continue;
+          entry.ship = next;
+          entry.slot = null;
+        }
+      }
+    } else if (!current) {
+      const gone = Object.entries(kept).find(([id, entry]) => !here.has(id) && entry.label === name);
+      const mine = holding();
+      let ship = null;
+      if (mine.size < slots) {
+        const open = ships.filter((item) => usable(item, mine));
+        const former = gone && open.includes(gone[1].ship) ? gone[1].ship : null;
+        ship = known.has(former) ? former : (open.find((item) => known.has(item)) ?? former ?? open[0] ?? null);
+      }
+      if (!ship && mine.size) {
+        // No berth or no ship to spare: share the ship here that holds the fewest.
+        const load = (item) => present().filter(([, entry]) => entry.ship === item).length;
+        const held = ships.filter((item) => mine.has(item));
+        ship = held.find((item) => load(item) === Math.min(...held.map(load))) ?? null;
+      }
+      if (ship) {
+        const system = kept[workspace.id]?.system ?? gone?.[1].system;
+        const slot = gone?.[1].ship === ship ? gone[1].slot : null;
+        // A ship whose space has gone is free again: forget the space that left it.
+        for (const [id, entry] of Object.entries(kept)) if (entry.ship === ship && !here.has(id)) delete kept[id];
+        if (gone && Object.hasOwn(kept, gone[0])) delete kept[gone[0]];
+        kept[workspace.id] = { ship, slot, label: name, system: system ?? seedFor(name) };
+      }
+    }
+    if (Object.hasOwn(kept, workspace.id)) {
+      const mine = kept[workspace.id];
+      if (mine.label !== name) mine.label = name;
+      mine.system ??= seedFor(mine.label);
+    }
+  }
+  // Berths: a ship keeps the one it had, and a ship new to the bay takes the lowest that is free.
+  const berthOf = new Map();
+  for (const [, entry] of present()) {
+    if (berthOf.has(entry.ship)) continue;
+    const at = entry.slot;
+    if (Number.isInteger(at) && at >= 0 && at < slots && ![...berthOf.values()].includes(at)) berthOf.set(entry.ship, at);
+  }
+  for (const [, entry] of present()) {
+    if (berthOf.has(entry.ship)) continue;
+    berthOf.set(entry.ship, berthFor(entry.ship, new Map([...berthOf].map(([ship, at]) => [at, ship])), slots, sizes));
+  }
+  for (const [, entry] of present()) entry.slot = berthOf.get(entry.ship);
+  return workspaces.map(({ id }) => kept[id]?.ship ?? null);
+}
+
+// Whether two ships can stand one behind the other in a bay: the back one is towed in and
+// out over the front one, under the ceiling, and neither may reach into the other at rest.
+// A ship whose size is not known fits anywhere.
+export function fitsBehind(front, back, sizes) {
+  const a = sizes[front];
+  const b = sizes[back];
+  if (!a || !b) return true;
+  return a.tall + OVER + b.below + b.tall <= ROOF && b.fore + a.aft <= ROWS;
+}
+
+// The berth for a ship new to a bay, given `held`, berth -> the ship on it: the lowest free
+// one whose partner (the berth in front of it or behind it, in a bay of two rows) is empty
+// or holds a ship it fits with; `want` first, if it is free and fits. With none that fits,
+// the lowest free berth.
+export function berthFor(ship, held, slots, sizes, want = null) {
+  const rows = Number.isFinite(slots) && slots > 4;
+  const fits = (at) => {
+    if (!rows) return true;
+    const other = held.get(at < 4 ? at + 4 : at - 4);
+    return !other || (at < 4 ? fitsBehind(ship, other, sizes) : fitsBehind(other, ship, sizes));
+  };
+  const free = [];
+  const end = Number.isFinite(slots) ? slots : held.size + 1;
+  for (let at = 0; at < end; at += 1) if (!held.has(at)) free.push(at);
+  if (Number.isInteger(want) && free.includes(want) && fits(want)) return want;
+  return free.find(fits) ?? free[0] ?? Math.max(-1, ...held.keys()) + 1;
+}
+
+// What `except`'s spaces must leave alone. `taken` is every ship a space holds on any other
+// machine, and those being set up for a new space: a ship new to a space here is never one of
+// them. A machine that is not answering still holds the ships its spaces had when it was
+// last seen, so no ship is given out twice when it comes back. `yieldTo` is those of them a
+// space here gives up if it holds one too, which happens when two bridges berth spaces from
+// the pool at once: a machine whose pairings are its own bridge's (this one's, or another's
+// read lately) outranks one berthed here by rule, and between equals the one listed first in
+// the fleet file keeps the ship. Every bridge applies the same rule, so all of them settle on
+// the same ships. With `except` null, `taken` is every ship any space holds.
+function heldElsewhere(except) {
+  const taken = new Set();
+  const yieldTo = new Set();
+  const me = fleet.find((machine) => machine.id === except);
+  const rank = (machine) => (machine && (machine.source.kind === 'local' || (ownBridge(machine) && isFresh(told.get(machine.id)))) ? 1 : 0);
+  const order = (machine) => (machine ? fleet.indexOf(machine) : fleet.length);
+  const outranks = (machine) => !me || rank(machine) > rank(me) || (rank(machine) === rank(me) && order(machine) < order(me));
+  for (const [id, kept] of Object.entries(berths)) {
+    if (id === except) continue;
+    const machine = fleet.find((item) => item.id === id);
+    for (const entry of Object.values(kept)) {
+      if (!entry?.ship || entry.gone) continue;
+      taken.add(entry.ship);
+      if (outranks(machine)) yieldTo.add(entry.ship);
+    }
+  }
+  for (const [ship, machine] of claims) {
+    if (machine === except) continue;
+    taken.add(ship);
+    yieldTo.add(ship);
+  }
+  return { taken, yieldTo };
+}
+
+const isFresh = (theirs) => Boolean(theirs) && Date.now() - theirs.at < TOLD_FRESH;
+
+const bayOf = (machine) => (Number.isInteger(machine.berths) && machine.berths > 0 ? machine.berths : machine.slot === 'hub' ? 4 : 8);
+
+// Take another machine's own bridge's pairings (`told`, workspace id to { ship, slot, label,
+// system }) for the workspaces it has berthed, so every bridge shows a space at the same
+// ship on the same berth. `held` is workspace id to a ship this bridge has just claimed for it, which stands
+// until the other bridge has taken the claim. A space here that the other bridge has not
+// berthed yet keeps its ship unless the other gave that ship to one it has berthed; then
+// it is left without one, for pair() to berth again.
+export function adopt(kept, told, ids, ships, held = {}) {
+  const here = new Set(ids);
+  const taken = new Set();
+  for (const id of ids) {
+    const theirs = told[id];
+    if (!theirs || !ships.includes(theirs.ship)) continue;
+    if (held[id] && held[id] !== theirs.ship) {
+      taken.add(held[id]);
+      continue;
+    }
+    kept[id] = { ship: theirs.ship, slot: Number.isInteger(theirs.slot) ? theirs.slot : null, label: theirs.label ?? kept[id]?.label ?? '', system: theirs.system ?? kept[id]?.system };
+    taken.add(theirs.ship);
+  }
+  for (const [id, entry] of Object.entries(kept)) {
+    if (!here.has(id) || (told[id] && ships.includes(told[id].ship)) || held[id]) continue;
+    if (entry?.ship && taken.has(entry.ship)) entry.ship = null;
+  }
+}
+
+// Give the ships other bridges have claimed for new spaces on this machine. A claim is
+// { workspace, ship, slot, at }, `slot` the berth the other bridge chose. One is taken
+// when its space is here, the ship is in the fleet and no other space here holds it; it
+// keeps the berth it was claimed with if no other ship here stands there, and is given one
+// by pair() if not. One is dropped when it is taken, refused, or has waited longer than
+// CLAIM_LIFE for its space. Gives back what was done with each.
+export function applyClaims(kept, claims, ids, ships, now = Date.now()) {
+  const here = new Set(ids);
+  return claims.map((claim) => {
+    if (!here.has(claim.workspace)) return { claim, done: now - claim.at > CLAIM_LIFE ? 'expired' : 'waiting' };
+    const holder = Object.entries(kept).find(([id, entry]) => entry?.ship === claim.ship && id !== claim.workspace && here.has(id));
+    if (!ships.includes(claim.ship) || holder) return { claim, done: 'refused' };
+    const berth = Number.isInteger(claim.slot) && !Object.entries(kept).some(([id, entry]) => id !== claim.workspace && here.has(id) && entry?.ship && entry.slot === claim.slot) ? claim.slot : null;
+    kept[claim.workspace] = { ...(kept[claim.workspace] ?? {}), ship: claim.ship, slot: berth };
+    return { claim, done: 'taken' };
+  });
+}
+
+// The claims other bridges have left here, each in a file of its own.
+function readClaims() {
+  try {
+    return readdirSync(claimDir).filter((name) => name.endsWith('.json')).flatMap((name) => {
+      try {
+        const claim = JSON.parse(readFileSync(path.join(claimDir, name), 'utf8'));
+        return ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
+      } catch {
+        return [];
+      }
+    });
+  } catch {
+    return [];                                      // no claims folder: nobody has claimed anything
+  }
+}
+
+function ssh(target, command, timeout = 15000) {
+  return new Promise((resolve, reject) => {
+    execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) reject(new Error((stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer')));
+      else resolve(stdout);
+    });
+  });
+}
+
+// Whether a machine's spaces are berthed by a bridge of its own that this one can reach.
+function ownBridge(machine) {
+  return machine.bridge === true && machine.source.kind === 'remote' && Boolean(machine.source.target);
+}
+
+// The bridge whose pairings this one shows for a machine that runs no bridge of its own: the
+// first machine in the fleet file that runs one and answers, so every bridge shows that
+// machine's spaces at the same ships. Null when that is this bridge, which then berths them
+// by its own rule, or when it is not a machine without a bridge.
+function deputyFor(machine) {
+  if (machine.bridge === true) return null;
+  const first = fleet.find((item) => item.bridge === true && (item.source.kind === 'local' || (ownBridge(item) && isFresh(told.get(item.id)))));
+  return first && first.source.kind !== 'local' ? first : null;
+}
+
+// Read another machine's own pairings from its bridge's file.
+async function readTold(machine) {
+  machine.telling = true;
+  try {
+    const read = JSON.parse(await ssh(machine.source.target, 'cat ~/.config/herdr-world/berths.json'));
+    const was = told.get(machine.id);
+    told.set(machine.id, { at: Date.now(), kept: read[machine.id] ?? {}, all: read });
+    if (!was) console.log(`reading ${machine.id}'s pairings from its own bridge`);
+    machine.toldError = null;
+  } catch (error) {
+    if (machine.toldError !== error.message) console.error(`WARNING: could not read ${machine.id}'s pairings, so its spaces are berthed here by this bridge's rule: ${error.message}`);
+    machine.toldError = error.message;
+  }
+  machine.nextTold = Date.now() + (clients.size ? TOLD_EVERY.watched : TOLD_EVERY.idle);
+  machine.telling = false;
+  if (machine.online) berth(machine);
+  publish();
+}
+
+// Ask another machine's bridge to berth a new space there with the ship the owner picked,
+// on the berth this bridge chose for it.
+async function sendClaim(machine, workspace, ship, slot) {
+  if (!ownBridge(machine) || !ID.test(workspace) || !ID.test(ship)) return;
+  claimed.set(`${machine.id}/${workspace}`, { ship, at: Date.now() });
+  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now() });
+  try {
+    await ssh(machine.source.target, `mkdir -p ~/.config/herdr-world/claims && printf '%s\n' '${body}' > ~/.config/herdr-world/claims/${workspace}.json`);
+    console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${machine.id}'s own bridge`);
+  } catch (error) {
+    console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with its own bridge, so it may berth that space elsewhere: ${error.message}`);
+  }
+  machine.nextTold = Date.now() + 5000;
+}
+
+// Berth a machine's workspaces, and keep the pairings on disk when they change.
+function berth(machine) {
+  const kept = (berths[machine.id] ??= Object.create(null));
+  const before = JSON.stringify(kept);
+  const ids = machine.workspaces.map((workspace) => workspace.id);
+  if (machine.source.kind === 'local') {
+    for (const { claim, done } of applyClaims(kept, readClaims(), ids, POOL)) {
+      if (done === 'waiting') continue;
+      if (done !== 'expired') console.log(`${done === 'taken' ? 'took' : 'refused'} a claim of ${claim.ship} for ${machine.id}/${claim.workspace}`);
+      try {
+        unlinkSync(path.join(claimDir, claim.file));
+      } catch {
+        // Gone already. Nothing else reads it.
+      }
+    }
+  }
+  const theirs = told.get(machine.id);
+  if (ownBridge(machine) && isFresh(theirs)) {
+    const held = {};
+    for (const [key, claim] of claimed) {
+      const [owner, id] = key.split('/');
+      if (owner !== machine.id) continue;
+      if (Date.now() - claim.at > CLAIM_LIFE || theirs.kept[id]?.ship === claim.ship) claimed.delete(key);
+      else held[id] = claim.ship;
+    }
+    adopt(kept, theirs.kept, ids, POOL, held);
+  } else if (deputyFor(machine)) {
+    adopt(kept, told.get(deputyFor(machine).id).all?.[machine.id] ?? {}, ids, POOL);
+  }
+  const { taken, yieldTo } = heldElsewhere(machine.id);
+  pair(POOL, machine.workspaces, kept, KNOWN, { taken, yieldTo, slots: bayOf(machine), sizes: SIZES }).forEach((ship, i) => {
+    const workspace = machine.workspaces[i];
+    workspace.ship = ship;
+    workspace.slot = Object.hasOwn(kept, workspace.id) ? kept[workspace.id].slot ?? null : null;
+    workspace.system = Object.hasOwn(kept, workspace.id) ? kept[workspace.id].system : workspace.label.trim().toLowerCase();
+    // Hand-made choices for this space's system, if the fleet file holds any (world/systems.js says which).
+    workspace.custom = config.systems?.[`${machine.id}/${workspace.system}`] ?? null;
+  });
+  // What has gone is kept for a space made again under its name, but holds no ship.
+  const here = new Set(machine.workspaces.map((workspace) => workspace.id));
+  for (const [id, entry] of Object.entries(kept)) {
+    if (here.has(id)) delete entry.gone;
+    else entry.gone = true;
+  }
+  if (JSON.stringify(kept) === before) return;
+  save();
+}
+
+function save() {
+  try {
+    mkdirSync(path.dirname(berthFile), { recursive: true });
+    writeFileSync(berthFile, `${JSON.stringify(berths, null, 2)}\n`);
+  } catch (error) {
+    console.error(`could not save ${berthFile}: ${error.message}`);
+  }
+}
+
+function clean(line) {
+  return line
+    .replace(/\s{2,}[│┃┌┐└┘├┤╭╮╰╯].*$/, '')       // a box beside the text, as a preview stands beside a question's answers
+    .replace(/^\s*[│┃] ?/, '')
+    .replace(/[╭╮╰╯┌┐└┘├┤─╌━│┃]+/g, ' ')
+    .replace(/\s+$/, '');
+}
+
+// A list answered with the arrow keys: the row holding the pointer and the rows lined up
+// with it. `on` marks the row Enter would accept. One row alone is not a list.
+function pickList(lines) {
+  const pointer = /^(\s*)[❯›>]\s(\S.*)$/;
+  const from = Math.max(0, lines.length - 14);
+  let at = lines.length - 1;
+  while (at >= from && !pointer.test(lines[at])) at -= 1;
+  if (at < from) return [];
+  const row = new RegExp(`^\\s{${lines[at].match(pointer)[1].length + 2}}(\\S.*)$`);
+  let first = at;
+  while (first > from && row.test(lines[first - 1])) first -= 1;
+  let end = at;
+  while (end < lines.length - 1 && row.test(lines[end + 1])) end += 1;
+  if (end === first) return [];
+  return lines.slice(first, end + 1).map((line, i) => ({ label: (first + i === at ? line.match(pointer)[2] : line.match(row)[1]).trim().slice(0, 80), on: first + i === at }));
+}
+
+// Pull the question and its answers out of a waiting agent's screen. Numbered answers come
+// back as `options`, each pressed by its number, with its first line as `label` and the
+// lines under it (an answer's description, or the rest of a long one) as `detail`, whole;
+// an arrow-key list comes back as `choices`.
+export function parseDialog(screen) {
+  const lines = screen.split('\n').map(clean).filter((line) => line.trim());
+  const option = /^(\s*(?:[❯›>]\s*)?)(\d)\.\s+(.+)$/;
+  let last = -1;
+  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 14); i -= 1) {
+    if (option.test(lines[i])) {
+      last = i;
+      break;
+    }
+  }
+  const tail = lines.slice(-16).map((line) => line.slice(0, 220));
+  if (last < 0) {
+    const asked = [...lines].reverse().slice(0, 10).find((line) => line.includes('?'));
+    return { question: (asked || lines[lines.length - 1] || '').trim().slice(0, 200), options: [], choices: pickList(lines), context: [], tail };
+  }
+  // Walk up from the last answer. A long answer wraps onto lines of its own, indented to
+  // where its text began, so those lines belong to the answer above them.
+  const found = [];
+  let first = last;
+  let carried = [];
+  for (let i = last; i >= Math.max(0, last - 24); i -= 1) {
+    const hit = lines[i].match(option);
+    if (hit) {
+      found.unshift({ key: hit[2], label: hit[3].replace(/\s+/g, ' ').trim().slice(0, 200), detail: carried.join(' ').replace(/\s+/g, ' ').trim().slice(0, 600) });
+      carried = [];
+      first = i;
+      if (hit[2] === '1') break;
+    } else if (/^\s{4,}\S/.test(lines[i]) && i > 0) {
+      carried.unshift(lines[i].trim());
+    } else {
+      break;
+    }
+  }
+  // Text after the last answer that is indented like a wrapped line belongs to it too.
+  for (let i = last + 1; i < lines.length && /^\s{4,}\S/.test(lines[i]) && !option.test(lines[i]); i += 1) {
+    const end = found[found.length - 1];
+    end.detail = `${end.detail} ${lines[i].trim()}`.trim().slice(0, 600);
+  }
+  const question = (lines[first - 1] || '').trim().slice(0, 200);
+  const context = lines.slice(Math.max(0, first - 5), Math.max(0, first - 1)).map((line) => line.trim().slice(0, 220));
+  return { question, options: found, choices: [], context, tail };
+}
+
+// One workspace's agents in the order of Herdr's tab bar, each with the tab it is in, and
+// the pane of the one whose state changed last. Herdr numbers every state change on a
+// machine, so the highest number belongs to the session that was worked in last. A tab's
+// place in Herdr's list is its place in the tab bar, and a tab nobody has named is
+// labelled with that place.
+export function sessions(snapshot, workspaceId) {
+  const tabs = (snapshot.tabs ?? []).filter((tab) => tab.workspace_id === workspaceId);
+  const list = snapshot.agents
+    .filter((agent) => agent.workspace_id === workspaceId)
+    .map((agent, i) => ({ agent, i, at: tabs.findIndex((tab) => tab.tab_id === agent.tab_id) }))
+    .sort((a, b) => (a.at < 0 ? tabs.length : a.at) - (b.at < 0 ? tabs.length : b.at) || a.i - b.i)
+    .map(({ agent, at }) => ({ agent, tab: at < 0 ? null : { id: tabs[at].tab_id, place: at + 1, label: tabs[at].label || String(at + 1), named: !!tabs[at].label && tabs[at].label !== String(at + 1) } }));
+  const last = list.reduce((best, item) => (!best || (item.agent.state_change_seq ?? 0) > (best.agent.state_change_seq ?? 0) ? item : best), null);
+  return { list, latest: last ? last.agent.pane_id : null };
+}
+
+// Keep what an agent's status line said. A screen that shows no status line, as a dialog
+// can, leaves the last reading standing.
+function keepMeter(agent, screen) {
+  const meter = meterOf(screen) ?? meters.get(agent.key)?.meter ?? null;
+  meters.set(agent.key, { at: Date.now(), seq: agent.seq, meter });
+}
+
+// Read one agent's status line: the one on this machine whose reading is oldest, or whose
+// state has changed since it was read.
+async function readMeter(machine) {
+  const now = Date.now();
+  const due = machine.workspaces
+    .flatMap((workspace) => workspace.agents)
+    .map((agent) => ({ agent, known: meters.get(agent.key) }))
+    .filter(({ agent, known }) => !known || now - known.at > METER_EVERY || (known.seq !== agent.seq && now - known.at > METER_GAP * 2))
+    .sort((a, b) => (a.known?.at ?? 0) - (b.known?.at ?? 0))[0];
+  machine.nextMeter = now + METER_GAP;
+  if (!due) return;
+  machine.metering = true;
+  try {
+    keepMeter(due.agent, await run(['agent', 'read', due.agent.pane, '--source', 'visible', '--lines', '10'], label(machine)));
+  } catch {
+    keepMeter(due.agent, '');
+  }
+  machine.metering = false;
+  publish();
+}
+
+async function readDialog(machine, agent, seq) {
+  try {
+    const screen = await run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine));
+    keepMeter(agent, screen);
+    const dialog = parseDialog(screen);
+    // What the session is on now, for the projection: its name only says how it began.
+    let topic = null;
+    try {
+      topic = topicOf(digest(screen, dialog.question));
+    } catch {
+      topic = null;
+    }
+    dialogs.set(agent.key, { seq, dialog: { ...dialog, topic } });
+  } catch (error) {
+    dialogs.set(agent.key, { seq, dialog: { question: '', options: [], choices: [], context: [], tail: [], error: reason(error) } });
+  }
+  publish();
+}
+
+// One agent as the page is told about it. `fresh` is true on the first look at a machine,
+// when how long an agent has been in its state can only be a floor.
+function entryOf(machine, snapshot, agent, tab, now, fresh) {
+  const key = `${machine.id}/${agent.pane_id}`;
+  const was = held.get(key);
+  if (!was) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: fresh });
+  else if (was.status !== agent.agent_status || was.seq !== agent.state_change_seq) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: false });
+  const mark = held.get(key);
+  const entry = {
+    key,
+    pane: agent.pane_id,
+    name: agent.name || null,
+    kind: agent.agent || 'agent',
+    title: agent.terminal_title_stripped || '',
+    status: agent.agent_status,
+    folder: home(agent.cwd),
+    focused: !!agent.focused,
+    since: mark.since,
+    approx: mark.approx,
+    tab,
+    seq: agent.state_change_seq ?? 0,
+    meter: meters.get(key)?.meter ?? null,
+    dialog: null,
+  };
+  origins.set(key, { workspace: agent.workspace_id, cwd: agent.cwd || '' });
+  if (entry.status === 'blocked') {
+    const known = dialogs.get(key);
+    if (known && known.seq === agent.state_change_seq) entry.dialog = known.dialog;
+    else if (!known || known.seq !== `reading:${agent.state_change_seq}`) {
+      dialogs.set(key, { seq: `reading:${agent.state_change_seq}`, dialog: null });
+      readDialog(machine, entry, agent.state_change_seq);
+    }
+  } else {
+    dialogs.delete(key);
+  }
+  return entry;
+}
+
+async function poll(machine) {
+  machine.busy = true;
+  const now = Date.now();
+  try {
+    const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine))).result.snapshot;
+    const fresh = !machine.polled;
+    machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
+      const { list, latest } = sessions(snapshot, workspace.workspace_id);
+      return {
+        id: workspace.workspace_id,
+        label: workspace.label || workspace.workspace_id,
+        shells: snapshot.panes.filter((pane) => pane.workspace_id === workspace.workspace_id && !pane.agent).length,
+        folder: snapshot.panes.find((pane) => pane.workspace_id === workspace.workspace_id && pane.cwd)?.cwd ?? '',
+        latest: latest ? `${machine.id}/${latest}` : null,
+        agents: list.map(({ agent, tab }) => entryOf(machine, snapshot, agent, tab, now, fresh)),
+      };
+    });
+    berth(machine);
+    const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
+    for (const known of [held, meters, origins]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) known.delete(key);
+    machine.panes = snapshot.panes.length;
+    machine.online = true;
+    machine.polled = true;
+    machine.lastSeen = now;
+    machine.error = null;
+    machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
+  } catch (error) {
+    machine.online = false;
+    machine.error = reason(error);
+    machine.workspaces = [];
+    machine.nextPoll = now + pace().retry;
+  }
+  machine.busy = false;
+  publish();
+}
+
+// Wait for Herdr to recognise an agent in a pane a launcher was just typed into. Gives
+// the agent's state once it is up, or what the shell last said when it never came up.
+async function agentUp(machine, pane) {
+  const until = Date.now() + START_WAIT;
+  let said = '';
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    try {
+      const found = JSON.parse(await run(['pane', 'get', pane], label(machine))).result.pane;
+      if (found.agent) return { up: true, status: found.agent_status };
+      said = (await run(['pane', 'read', pane, '--source', 'visible', '--lines', '8'], label(machine))).split('\n').map((line) => line.trim()).filter(Boolean).slice(-2).join(' / ').slice(0, 240);
+      if (/command not found|not recognized|No such file/i.test(said)) break;
+    } catch {
+      // The machine did not answer this once. Ask again until the time is up.
+    }
+  }
+  return { up: false, said };
+}
+
+// Where a new space's shell goes first, written for the shell on the far side: the home
+// folder is left to that shell to expand, and the rest is quoted. FOLDER keeps quotes out.
+export function cdLine(folder) {
+  if (folder === '~') return 'cd ~';
+  return folder.startsWith('~/') ? `cd ~/'${folder.slice(2)}'` : `cd '${folder}'`;
+}
+
+// A new space's name: the last folder in its path.
+export function spaceName(folder) {
+  return folder === '~' ? 'home' : folder.replace(/\/+$/, '').split('/').pop();
+}
+
+// A name the owner typed, tidied: one line, its ends trimmed. '' when it is not one Herdr
+// should be given.
+export function cleanName(text) {
+  const name = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
+  return NAME.test(name) ? name : '';
+}
+
+// A new space, started from the seat of a ship that has none: a workspace of its own,
+// berthed with that ship, whose shell goes to the folder and then runs the owner's
+// launcher by name. Herdr does not expand `~` and opens a folder that is not there as the
+// home folder without a word, so the shell does the `cd` and a wrong folder stops it
+// there. A workspace this makes that never gets an agent is closed again.
+async function startSpace(res, body) {
+  const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
+  const folder = typeof body.folder === 'string' ? body.folder.trim() : '';
+  const launcher = typeof body.launcher === 'string' ? body.launcher : '';
+  if (!machine || !POOL.includes(body.ship)) {
+    send(res, 404, { error: machine ? 'That ship is not in the fleet.' : 'That machine is not answering.' });
+    return;
+  }
+  const kept = (berths[machine.id] ??= Object.create(null));
+  const mine = Object.values(kept).filter((entry) => entry?.ship && !entry.gone);
+  if (heldElsewhere(null).taken.has(body.ship)) {
+    send(res, 409, { error: 'Another space has that ship now. Pick another.' });
+    return;
+  }
+  const bay = new Map(mine.filter((entry) => Number.isInteger(entry.slot)).map((entry) => [entry.slot, entry.ship]));
+  if (new Set(mine.map((entry) => entry.ship)).size >= bayOf(machine)) {
+    send(res, 409, { error: `Every berth in ${machine.name}'s bay is taken. Close a space there first, or pick another machine.` });
+    return;
+  }
+  if (folder.length > 200 || !FOLDER.test(folder)) {
+    send(res, 400, { error: 'Write the folder as ~/projects/thing or /Users/me/thing, with plain names (letters, numbers, . _ - and spaces).' });
+    return;
+  }
+  if (!LAUNCHER.test(launcher)) {
+    send(res, 400, { error: 'A launcher is one word: the alias or command that starts the agent.' });
+    return;
+  }
+  const named = cleanName(body.name);
+  if (typeof body.name === 'string' && body.name.trim() && !named) {
+    send(res, 400, { error: 'A name is one line of up to 60 characters.' });
+    return;
+  }
+  const name = named || spaceName(folder);
+  // The berth: the one this ship last stood in here, if it is free and it still fits there,
+  // or else the lowest free one it fits in (see berthFor).
+  const before = Object.values(kept).find((entry) => entry?.gone && entry.ship === body.ship)?.slot;
+  const slot = berthFor(body.ship, bay, bayOf(machine), SIZES, before);
+  let made = null;
+  const undo = async () => {
+    if (!made) return;
+    delete kept[made.workspace.workspace_id];
+    save();
+    await run(['workspace', 'close', made.workspace.workspace_id], label(machine)).catch(() => {});
+  };
+  claims.set(body.ship, machine.id);
+  try {
+    made = JSON.parse(await run(['workspace', 'create', '--label', name, '--no-focus'], label(machine), 20000)).result;
+    for (const [id, entry] of Object.entries(kept)) if (entry?.gone && entry.ship === body.ship) delete kept[id];
+    kept[made.workspace.workspace_id] = { ship: body.ship, slot, label: name.trim().toLowerCase() };
+    save();
+    await sendClaim(machine, made.workspace.workspace_id, body.ship, slot);
+    await run(['pane', 'run', made.root_pane.pane_id, `${cdLine(folder)} && ${launcher}`], label(machine), 20000);
+  } catch (error) {
+    await undo();
+    claims.delete(body.ship);
+    send(res, 502, { error: `The new space could not be set up: ${reason(error)}` });
+    return;
+  }
+  const pane = made.root_pane.pane_id;
+  const came = await agentUp(machine, pane);
+  claims.delete(body.ship);
+  if (!came.up) {
+    await undo();
+    send(res, 502, { error: `No agent came up in ${folder} on ${machine.name}, so the space was closed again.${came.said ? ` Its shell said: ${came.said}` : ''}` });
+    return;
+  }
+  console.log(`started a space at ${machine.id}/${made.workspace.workspace_id} with ${launcher} in ${folder}, berthed with ${body.ship}`);
+  if (machine.busy) machine.nextPoll = 0;
+  else await poll(machine);
+  send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked' });
+}
+
+// Rename a space (its Herdr workspace) or a session (the Herdr tab it is in). A space keeps
+// its ship and its sky through a rename, since both are kept by the workspace's id. A tab
+// keeps its name for as long as it is there, whatever the agent in it calls itself.
+async function rename(res, body) {
+  const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
+  const name = cleanName(body.name);
+  if (!name) {
+    send(res, 400, { error: 'A name is one line of up to 60 characters.' });
+    return;
+  }
+  const space = machine && typeof body.workspace === 'string' ? machine.workspaces.find((workspace) => workspace.id === body.workspace) : null;
+  const agent = machine && !space && typeof body.pane === 'string' ? find(machine.id, body.pane).agent : null;
+  if (!space && !agent) {
+    send(res, 404, { error: 'That is no longer there.' });
+    return;
+  }
+  if (!space && !agent.tab?.id) {
+    send(res, 409, { error: 'Herdr did not say which tab that session is in, so it cannot be renamed from here.' });
+    return;
+  }
+  const args = space ? ['workspace', 'rename', space.id, name] : ['tab', 'rename', agent.tab.id, name];
+  try {
+    await run(args, label(machine), 20000);
+  } catch (error) {
+    send(res, 502, { error: reason(error) });
+    return;
+  }
+  console.log(`renamed ${space ? `the space ${machine.id}/${space.id}` : `the session at ${machine.id}/${agent.pane}`} (${name.length} characters)`);
+  if (machine.busy) machine.nextPoll = 0;
+  else await poll(machine);
+  send(res, 200, { ok: true, name });
+}
+
+function shipSizes(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    console.error(`WARNING: could not read ${path.basename(file)}, so ships are berthed without regard to their size`);
+    return {};
+  }
+}
+
+function knownShips(folder) {
+  try {
+    return new Set(readdirSync(folder).filter((name) => name.endsWith('.js')).filter((name) => /\bafter:\s*(?:'[^']+'|"[^"]+")/.test(readFileSync(path.join(folder, name), 'utf8'))).map((name) => name.slice(0, -3)));
+  } catch {
+    return new Set();                               // no ship files here: every ship counts the same
+  }
+}
+
+function picture() {
+  return {
+    host: os.hostname().split('.')[0],
+    launchers,
+    launcherInfo,
+    ships: POOL,
+    // The ships no space holds, on any machine: the ones the podium offers for a new space.
+    free: (() => {
+      const { taken } = heldElsewhere(null);
+      return POOL.filter((ship) => !taken.has(ship));
+    })(),
+    machines: fleet.map((machine) => ({
+      id: machine.id,
+      name: machine.name,
+      short: machine.short,
+      slot: machine.slot,
+      accent: machine.accent,
+      berths: bayOf(machine),
+      source: machine.source.kind,
+      online: machine.online,
+      lastSeen: machine.lastSeen,
+      error: machine.error,
+      berthedBy: machine.source.kind === 'local' ? 'this bridge' : ownBridge(machine) && isFresh(told.get(machine.id)) ? 'its own bridge' : deputyFor(machine) ? `${deputyFor(machine).id}'s bridge, by rule` : 'this bridge, by rule',
+      workspaces: machine.workspaces.map(({ folder, ...workspace }) => ({
+        ...workspace,
+        agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: agent.status === 'blocked' ? dialogs.get(agent.key)?.dialog ?? agent.dialog : null })),
+      })),
+    })),
+  };
+}
+
+function publish() {
+  const body = JSON.stringify(picture());
+  if (body === lastSent) return;
+  lastSent = body;
+  for (const client of clients) client.write(`data: ${body}\n\n`);
+}
+
+function find(machineId, pane) {
+  const machine = fleet.find((entry) => entry.id === machineId);
+  if (!machine || !machine.online || !PANE.test(pane || '')) return {};
+  const agent = machine.workspaces.flatMap((workspace) => workspace.agents).find((entry) => entry.pane === pane);
+  return { machine, agent };
+}
+
+async function json(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 64 * 1024) throw new Error('request too large');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+}
+
+function send(res, status, payload) {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(payload));
+}
+
+async function api(req, res, url) {
+  if (req.headers['x-herdr-world'] !== TOKEN) {
+    send(res, 403, { error: 'This page is out of date. Reload it.' });
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/read') {
+    const { machine, agent } = find(url.searchParams.get('machine'), url.searchParams.get('pane'));
+    if (!agent) {
+      send(res, 404, { error: 'That agent is no longer there.' });
+      return;
+    }
+    const lines = Math.min(200, Math.max(20, Number(url.searchParams.get('lines')) || 60));
+    // Herdr cannot scroll back through a waiting agent's history, so read what is on its screen.
+    const read = (source) => run(['agent', 'read', agent.pane, '--source', source, '--lines', String(lines)], label(machine));
+    try {
+      const text = agent.status === 'blocked' ? await read('visible') : await read('recent-unwrapped').catch(() => read('visible'));
+      keepMeter(agent, text);
+      send(res, 200, { text });
+    } catch (error) {
+      send(res, 502, { error: reason(error) });
+    }
+    return;
+  }
+  if (req.method !== 'POST' || !ORIGINS.has(req.headers.origin) || !(req.headers['content-type'] || '').startsWith('application/json')) {
+    send(res, 403, { error: 'Not allowed.' });
+    return;
+  }
+  const body = await json(req);
+  if (url.pathname === '/api/rename') {
+    await rename(res, body);
+    return;
+  }
+  if (url.pathname === '/api/open' && typeof body.ship === 'string') {
+    await startSpace(res, body);
+    return;
+  }
+  if (url.pathname === '/api/open') {
+    // A new session: a tab in a workspace, in its folder, with the owner's launcher typed
+    // into its shell by name. The workspace is named outright, or is the one an existing
+    // session is in. The tab is not given the focus, so nobody's typing is interrupted.
+    const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
+    const beside = machine && typeof body.pane === 'string' ? origins.get(`${machine.id}/${body.pane}`) : null;
+    const space = machine && typeof body.workspace === 'string' ? machine.workspaces.find((workspace) => workspace.id === body.workspace) : null;
+    const from = beside ?? (space ? { workspace: space.id, cwd: space.folder } : null);
+    const launcher = typeof body.launcher === 'string' ? body.launcher : '';
+    if (!from) {
+      send(res, 404, { error: 'That workspace is no longer there.' });
+      return;
+    }
+    if (!LAUNCHER.test(launcher)) {
+      send(res, 400, { error: 'A launcher is one word: the alias or command that starts the agent.' });
+      return;
+    }
+    let made = null;
+    try {
+      made = JSON.parse(await run(['tab', 'create', '--workspace', from.workspace, ...(from.cwd ? ['--cwd', from.cwd] : []), '--no-focus'], label(machine), 20000)).result;
+      await run(['pane', 'run', made.root_pane.pane_id, launcher], label(machine), 20000);
+    } catch (error) {
+      if (made) await run(['tab', 'close', made.tab.tab_id], label(machine)).catch(() => {});
+      send(res, 502, { error: `The new tab could not be set up: ${reason(error)}` });
+      return;
+    }
+    const pane = made.root_pane.pane_id;
+    const came = await agentUp(machine, pane);
+    if (!came.up) {
+      // The tab is one this page just made, so it is closed again rather than left as a stray shell.
+      await run(['tab', 'close', made.tab.tab_id], label(machine)).catch(() => {});
+      send(res, 502, { error: `No agent came up after \u201c${launcher}\u201d was typed on ${machine.name}, so the tab was closed again.${came.said ? ` Its shell said: ${came.said}` : ''}` });
+      return;
+    }
+    console.log(`started a session with ${launcher} at ${machine.id}/${pane}`);
+    if (machine.busy) machine.nextPoll = 0;
+    else await poll(machine);
+    send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked' });
+    return;
+  }
+  const { machine, agent } = find(body.machine, body.pane);
+  if (!agent) {
+    send(res, 404, { error: 'That agent is no longer there.' });
+    return;
+  }
+  if (url.pathname === '/api/close') {
+    // Closing a session ends its agent and its terminal. The page asks before it sends this.
+    if (body.sure !== true) {
+      send(res, 400, { error: 'Closing a session has to be confirmed.' });
+      return;
+    }
+    if (machine.panes <= 1) {
+      send(res, 409, { error: `This is the last terminal on ${machine.name}. Close it from Herdr itself.` });
+      return;
+    }
+    if (agent.focused && !body.confirmFocused) {
+      send(res, 409, { code: 'pane_focused', error: `That pane has the focus on ${machine.name}. Someone may be typing in it.` });
+      return;
+    }
+    try {
+      await run(['pane', 'close', agent.pane], label(machine), 20000);
+      console.log(`closed the session at ${machine.id}/${agent.pane}`);
+      if (machine.busy) machine.nextPoll = 0;
+      else await poll(machine);
+      send(res, 200, { ok: true });
+    } catch (error) {
+      send(res, 502, { error: reason(error) });
+    }
+    return;
+  }
+  if (url.pathname === '/api/prompt') {
+    const text = typeof body.text === 'string' ? body.text.replace(/\r/g, '') : '';
+    if (!text.trim() || text.length > 4000 || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)) {
+      send(res, 400, { error: 'The reply is empty, too long, or holds control characters.' });
+      return;
+    }
+    if (agent.status === 'blocked') {
+      send(res, 409, { code: 'agent_blocked', error: 'This agent is waiting at a dialog. Answer it with a key instead.' });
+      return;
+    }
+    if (agent.focused && !body.confirmFocused) {
+      send(res, 409, { code: 'pane_focused', error: `That pane has the focus on ${machine.name}. Someone may be typing in it.` });
+      return;
+    }
+    try {
+      // A leading space keeps a reply that starts with a dash from being read as an option.
+      const out = await run(['agent', 'prompt', agent.pane, text.startsWith('-') ? ` ${text}` : text], label(machine), 20000);
+      console.log(`sent a reply to ${machine.id}/${agent.pane} (${text.length} characters)`);
+      machine.nextPoll = 0;
+      send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
+    } catch (error) {
+      console.log(`FAILED: a reply to ${machine.id}/${agent.pane} did not go through: ${reason(error)}`);
+      send(res, 502, { error: reason(error) });
+    }
+    return;
+  }
+  if (url.pathname === '/api/keys') {
+    const keys = Array.isArray(body.keys) ? body.keys : [];
+    if (!keys.length || keys.length > 8 || !keys.every((key) => typeof key === 'string' && KEY.test(key))) {
+      send(res, 400, { error: 'Those keys are not ones this page may send.' });
+      return;
+    }
+    try {
+      const out = await run(['agent', 'send-keys', agent.pane, ...keys], label(machine), 20000);
+      console.log(`sent keys [${keys.join(' ')}] to ${machine.id}/${agent.pane}`);
+      // Look again before the page hears back. If the key answered the dialog, the agent
+      // is no longer waiting and its answers must go. If it only moved the pointer, the
+      // agent's state is unchanged, so the dialog is read again to show what Enter accepts.
+      if (agent.status === 'blocked') {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        if (!machine.busy) await poll(machine);
+        const now = find(machine.id, agent.pane).agent;
+        const mark = held.get(agent.key);
+        if (now && now.status === 'blocked' && mark && dialogs.get(agent.key)?.seq === mark.seq) await readDialog(machine, now, mark.seq);
+      }
+      machine.nextPoll = 0;
+      send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
+    } catch (error) {
+      send(res, 502, { error: reason(error) });
+    }
+    return;
+  }
+  send(res, 404, { error: 'No such action.' });
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    if (!HOSTS.has(req.headers.host)) {
+      res.writeHead(403).end('forbidden');
+      return;
+    }
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    if (url.pathname === '/events') {
+      if (url.searchParams.get('t') !== TOKEN) {
+        res.writeHead(403).end('forbidden');
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.write(`data: ${JSON.stringify(picture())}\n\n`);
+      // The first page to open wakes every machine's polling at once.
+      if (!clients.size) for (const machine of fleet) if (machine.online || !machine.polled) machine.nextPoll = 0;
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+      return;
+    }
+    if (url.pathname.startsWith('/api/')) {
+      await api(req, res, url);
+      return;
+    }
+    if (req.method !== 'GET') {
+      res.writeHead(405).end();
+      return;
+    }
+    if (url.pathname === '/') {
+      const page = (await readFile(path.join(root, 'world', 'index.html'), 'utf8')).replace('__HERDR_WORLD_TOKEN__', TOKEN);
+      res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
+      res.end(page);
+      return;
+    }
+    const rel = decodeURIComponent(url.pathname).split('/').filter(Boolean);
+    const file = path.join(root, ...rel);
+    if (!STATIC.includes(rel[0]) || !file.startsWith(path.join(root, rel[0]) + path.sep)) {
+      res.writeHead(404).end('not found');
+      return;
+    }
+    const data = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(data);
+  } catch (error) {
+    if (!res.headersSent) res.writeHead(error.code === 'ENOENT' ? 404 : 500);
+    res.end(error.code === 'ENOENT' ? 'not found' : 'error');
+  }
+});
+
+async function tick() {
+  const now = Date.now();
+  for (const machine of fleet) {
+    if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll) poll(machine);
+    if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
+    // Status lines are only read while somebody has the world open.
+    if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await resolveSources();
+  setInterval(resolveSources, SOURCES_EVERY);
+  setInterval(tick, 500);
+  setInterval(() => {
+    for (const client of clients) client.write(': still here\n\n');
+  }, 20000);
+  tick();
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`herdr-world is at http://127.0.0.1:${PORT} (this machine only)`);
+    for (const machine of fleet) console.log(`  ${machine.name}: ${machine.source.kind === 'remote' ? `saved machine ${machine.source.label}` : machine.source.kind === 'local' ? 'this machine' : 'no source'}`);
+  });
+}

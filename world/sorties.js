@@ -1,0 +1,357 @@
+// Sorties: flies a docked ship out of the hangar and back in. voyage.js decides when; this
+// file only knows how a ship winds up, lifts, flies round the plaza over the floor tier's ships
+// and out through the mouth in the far wall (bowl.js lays the way), jumps, and later comes home
+// and settles on its berth. A ship whose own file
+// says it departs by vanishing fades from its berth instead, and fades back onto it. As a
+// ship lifts its landing gear folds away, and whatever it stood on that is not its own (a
+// cradle, a gantry) stays on the berth until it is home.
+//
+// A ship never leaves its berth's group, so the fleet still owns it: it is moved in the berth's
+// own coordinates and hidden while it is away.
+import { THREE, basic, glow, sign, text, fitFont } from '../storyboard/rig.js';
+import { SHIPS, stanceOf, setGear, leaveGround, takeGround } from './ships/index.js';
+import { T, FACE } from './deck.js';
+import { PLAZA, flightWay, flightSize, at as onRing, bearing } from './bowl.js';
+
+const WIND = 1.5;                                   // seconds a ship spools up on its berth
+const LIFT = 1.4;                                   // seconds to rise off a berth, or settle onto it
+const CHARGE = 0.45;                                // seconds it steadies itself before the jump
+const JUMP = 0.32;                                  // seconds the jump itself takes
+const REACH = 2600;                                 // metres covered in the jump
+const SPEED = 120;                                  // metres a second along the way out
+const TIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+const UP = new THREE.Vector3(0, 1, 0);
+
+const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+const step = (from, to, p) => {
+  const k = Math.min(1, Math.max(0, (p - from) / (to - from)));
+  return k * k * (3 - 2 * k);
+};
+const turnTo = (ship, state) => {
+  ship.state = state;
+  ship.t = 0;
+};
+
+// The rotation that points a hull's nose along `dir`. An upright ship's nose is its top.
+export function facing(dir, upright) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.asin(Math.min(1, Math.max(-1, dir.y))), Math.atan2(dir.x, dir.z), 0, 'YXZ'));
+  return upright ? q.multiply(TIP) : q;
+}
+
+export function createSorties(scene, fleet, { shadow }) {
+  const ships = new Map();                          // berth key -> ship
+  const effects = [];
+  let sinceEnrol = 1;
+
+  function drop(object) {
+    object.traverse((child) => {
+      if (child.isSprite) {
+        child.material.dispose();
+      } else if (child.isMesh) {
+        child.geometry.dispose();
+        child.material.map?.dispose();
+        child.material.dispose();
+      }
+    });
+    object.removeFromParent();
+  }
+
+  // The way out (bowl.js flightWay): straight up off the berth, round the plaza over the floor
+  // tier's ships, out over the far side and through the mouth to the jump point.
+  function route(ship) {
+    const way = flightWay(fleet.plan(), ship.home, ship.berth, flightSize(ship.reach, ship.upright));
+    const points = way.points.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    return { up: points[0], curve: new THREE.CatmullRomCurve3(points, false, 'centripetal') };
+  }
+
+  // Where the launch is watched from: the plaza in front of the berth, a little above the ship's
+  // own floor.
+  function watchOf(home) {
+    const phi = bearing(home.x, home.z);
+    const [x, z] = onRing(phi, PLAZA - 6);
+    return new THREE.Vector3(x, Math.max(4, home.y + 4), z);
+  }
+
+  function pose(ship, at, turn, stretch = 1) {
+    ship.at.copy(at);
+    ship.craft.position.copy(ship.anchor.worldToLocal(at.clone()));
+    ship.craft.quaternion.copy(ship.inverse).multiply(turn);
+    if (ship.upright) ship.craft.scale.set(1, stretch, 1);
+    else ship.craft.scale.set(1, 1, stretch);
+  }
+
+  function berthMark(ship, place) {
+    if (ship.mark) drop(ship.mark);
+    const mark = new THREE.Group();
+    mark.position.copy(ship.home);
+    mark.position.y += 0.04;
+    mark.quaternion.copy(ship.dock);
+    const line = `${ship.name.toUpperCase()}  ·  IN ORBIT  ·  ${place.toUpperCase()}`;
+    sign(mark, 15, 1.5, (g, w, h) => {
+      g.strokeStyle = T.holo;
+      g.lineWidth = 6;
+      g.strokeRect(3, 3, w - 6, h - 6);
+      text(g, line, w / 2, h * 0.7, { font: fitFont(g, line, w * 0.92, Math.round(h * 0.56), FACE, 700, 4), color: T.holo, align: 'center', track: '4px' });
+    }, { rx: -Math.PI / 2, ppm: 40, transparent: true, fog: false });
+    scene.add(mark);
+    ship.mark = mark;
+  }
+
+  function burst(at, dir, color) {
+    const flash = glow(scene, color, 10, at.x, at.y, at.z, 1);
+    effects.push({ object: flash, born: performance.now(), life: 520, run: (k) => {
+      flash.scale.setScalar(10 + 110 * k);
+      flash.material.opacity = 1 - k;
+    } });
+    const streak = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1, 6, 1, true), basic('#CFE9FF', { additive: true, opacity: 0.9, fog: false, side: THREE.DoubleSide }));
+    streak.scale.y = 1400;
+    streak.quaternion.setFromUnitVectors(UP, dir);
+    streak.position.copy(at).addScaledVector(dir, 700);
+    scene.add(streak);
+    effects.push({ object: streak, born: performance.now(), life: 700, run: (k) => {
+      streak.material.opacity = 0.9 * (1 - k);
+    } });
+  }
+
+  function setAway(ship) {
+    ship.state = 'away';
+    ship.craft.visible = false;
+    ship.craft.scale.set(1, 1, 1);
+    ship.flare.material.opacity = 0;
+  }
+
+  function dock(ship) {
+    ship.state = 'docked';
+    ship.craft.position.copy(ship.local);
+    ship.craft.quaternion.identity();
+    ship.craft.scale.set(1, 1, 1);
+    ship.craft.visible = true;
+    ship.flare.material.opacity = 0;
+    ship.at.copy(ship.home);
+    setGear(ship.craft, 0);
+    takeGround(ship.craft);
+    if (ship.mark) drop(ship.mark);
+    ship.mark = null;
+    shadow();
+  }
+
+  function forget(ship) {
+    // A bay that was rebuilt while its ship was out: what the ship left on the berth goes with it.
+    for (const item of ship.craft.userData.stance?.ground ?? []) if (item.object.parent !== item.parent) drop(item.object);
+    if (ship.mark) drop(ship.mark);
+    ships.delete(ship.key);
+  }
+
+  // Where a ship's berth has it in the world: its home, the turn of its berth, and the way
+  // its nose faces. Taken again whenever the fleet may have moved it to another berth.
+  function settle(ship, berth) {
+    const { craft, anchor } = ship;
+    anchor.updateWorldMatrix(true, true);
+    ship.berth = berth.berth;
+    ship.dock = anchor.getWorldQuaternion(new THREE.Quaternion());
+    ship.inverse = ship.dock.clone().invert();
+    ship.home = anchor.getWorldPosition(new THREE.Vector3());
+    ship.forward = new THREE.Vector3(0, 0, 1).applyQuaternion(ship.dock);
+    ship.watch = watchOf(ship.home);
+    if (ship.state === 'docked') {
+      ship.at.copy(ship.home);
+      ship.dir.copy(ship.forward);
+      ship.box = new THREE.Box3().setFromObject(craft);
+    }
+    if (ship.mark) {
+      ship.mark.position.copy(ship.home);
+      ship.mark.position.y += 0.04;
+      ship.mark.quaternion.copy(ship.dock);
+    }
+  }
+
+  // Follow the fleet's docked ships. The fleet builds a ship afresh when it comes out of the
+  // stores, and may move one to another berth when the layout changes.
+  function enrol() {
+    const live = new Set();
+    for (const berth of fleet.berths()) {
+      const key = `${berth.machine}:${berth.id}`;
+      live.add(key);
+      const known = ships.get(key);
+      if (known && known.craft === berth.craft) {
+        // At rest on a berth, or away with its berth empty: the berth may have moved.
+        const moved = known.berth !== berth.berth;
+        if (moved && berth.still && (known.state === 'docked' || known.state === 'away')) settle(known, berth);
+        continue;
+      }
+      if (known) forget(known);
+      const { craft, anchor } = berth;
+      // Its size in its own coordinates, at rest (the fleet measured it: bowl.js's footprint).
+      const f = berth.berth.foot;
+      const size = new THREE.Vector3(f.maxX - f.minX, f.top + f.below, f.maxZ - f.minZ);
+      const reach = { fore: f.maxZ, aft: -f.minZ, half: Math.max(-f.minX, f.maxX), tall: f.top, below: f.below };
+      const centre = new THREE.Vector3((f.minX + f.maxX) / 2, (f.top - f.below) / 2, (f.minZ + f.maxZ) / 2);
+      const upright = size.y > 10 && size.y > size.z * 1.2;
+      const spec = SHIPS.find((ship) => ship.id === berth.id);
+      const flare = glow(craft, '#BFE4FF', 5 + Math.min(size.x, 12) * 0.6, centre.x, upright ? -f.below - 0.4 : centre.y, upright ? centre.z : f.minZ - 0.4, 0);
+      const ship = {
+        key, machine: berth.machine, id: berth.id, name: spec?.name ?? berth.id, role: spec?.role ?? 'Ship', accent: spec?.accent ?? T.holo,
+        vanish: spec?.depart?.style === 'vanish' ? spec.depart : null,
+        craft, anchor, local: new THREE.Vector3(), at: new THREE.Vector3(), dir: new THREE.Vector3(),
+        size, reach, upright, flare, flareSize: flare.scale.x,
+        state: 'docked', path: null, toward: null, t: 0, mark: null, spin: (key.length * 37) % 6,
+      };
+      settle(ship, berth);
+      ships.set(key, ship);
+    }
+    for (const ship of [...ships.values()]) if (!live.has(ship.key)) forget(ship);
+  }
+
+  function fly(ship, dt, seconds) {
+    const { curve, up } = ship.path;
+    const end = curve.getPointAt(1);
+    const cruise = Math.min(3.4, Math.max(1.8, curve.getLength() / SPEED));
+    ship.t += dt;
+    ship.flare.material.opacity = 0.75 + 0.25 * Math.sin(seconds * 40 + ship.spin);
+    ship.flare.scale.setScalar(ship.flareSize);
+    if (ship.vanish) {
+      // It never leaves its berth: it fades from it, and later fades back.
+      const p = Math.min(1, ship.t / ship.vanish.seconds);
+      const gone = ship.state === 'winding' ? p : 1 - p;
+      ship.flare.material.opacity = 0;
+      pose(ship, ship.home, ship.dock);
+      ship.vanish.frame(gone, ship.craft.userData.parts);
+      // A hull that is more gone than there throws no shadow.
+      if (ship.faint !== gone > 0.5) {
+        ship.faint = gone > 0.5;
+        ship.craft.traverse((child) => {
+          if (!child.isMesh) return;
+          child.userData.cast ??= child.castShadow;
+          child.castShadow = child.userData.cast && !ship.faint;
+        });
+      }
+      if (p < 1) return;
+      if (ship.state === 'winding') setAway(ship);
+      else dock(ship);
+      return;
+    }
+    if (ship.state === 'winding') {
+      // Spooling up: the engines brighten and the hull shivers and hops on its gear.
+      const p = Math.min(1, ship.t / WIND);
+      const hop = Math.abs(Math.sin(p * Math.PI * 3)) * 0.35 * (1 - p * 0.4);
+      pose(ship, ship.home.clone().addScaledVector(UP, hop + Math.sin(seconds * 46) * 0.05 * p), ship.dock);
+      ship.flare.material.opacity = p * (0.7 + 0.3 * Math.sin(seconds * 30));
+      ship.flare.scale.setScalar(ship.flareSize * (0.5 + 1.1 * p));
+      if (p === 1) turnTo(ship, 'lifting');
+    } else if (ship.state === 'lifting') {
+      const p = Math.min(1, ship.t / LIFT);
+      pose(ship, ship.home.clone().lerp(up, ease(p)), ship.dock);
+      setGear(ship.craft, step(0.15, 1, p));
+      if (p === 1) turnTo(ship, 'outbound');
+    } else if (ship.state === 'outbound') {
+      const s = Math.min(1, ship.t / cruise);
+      const p = 0.3 * s + 0.7 * s * s;
+      pose(ship, curve.getPointAt(p), ship.dock.clone().slerp(facing(curve.getTangentAt(p), ship.upright), step(0, 0.22, s)));
+      ship.dir.copy(curve.getTangentAt(p));
+      if (s === 1) turnTo(ship, 'charging');
+    } else if (ship.state === 'charging') {
+      const p = Math.min(1, ship.t / CHARGE);
+      pose(ship, end, facing(curve.getTangentAt(1), ship.upright).slerp(facing(ship.toward, ship.upright), ease(p)));
+      ship.dir.copy(ship.toward);
+      ship.flare.scale.setScalar(ship.flareSize * (1 + 1.6 * p));
+      if (p === 1) turnTo(ship, 'jumping');
+    } else if (ship.state === 'jumping') {
+      const p = Math.min(1, ship.t / JUMP);
+      pose(ship, end.clone().addScaledVector(ship.toward, REACH * p ** 3), facing(ship.toward, ship.upright), 1 + 18 * p);
+      ship.flare.scale.setScalar(ship.flareSize * 2.6);
+      if (p === 1) {
+        burst(end, ship.toward, ship.accent);
+        setAway(ship);
+      }
+    } else if (ship.state === 'arriving') {
+      const p = Math.min(1, ship.t / JUMP);
+      pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), 1 + 18 * (1 - p));
+      if (p === 1) turnTo(ship, 'inbound');
+    } else if (ship.state === 'inbound') {
+      const s = Math.min(1, ship.t / cruise);
+      const left = 1 - s;
+      const p = 0.3 * left + 0.7 * left * left;
+      const along = facing(curve.getTangentAt(p).negate(), ship.upright);
+      pose(ship, curve.getPointAt(p), facing(ship.toward.clone().negate(), ship.upright).slerp(along, step(0, 0.12, s)).slerp(ship.dock, step(0.78, 1, s)));
+      if (s === 1) turnTo(ship, 'landing');
+    } else if (ship.state === 'landing') {
+      const p = Math.min(1, ship.t / LIFT);
+      pose(ship, up.clone().lerp(ship.home, ease(p)), ship.dock);
+      setGear(ship.craft, 1 - step(0, 0.75, p));
+      ship.flare.material.opacity *= 1 - p;
+      if (p === 1) dock(ship);
+    }
+  }
+
+  return {
+    // Every ship that can be boarded: its name, where its berth is, and what it is doing.
+    list() {
+      return [...ships.values()].map((ship) => ({ key: ship.key, id: ship.id, name: ship.name, role: ship.role, machine: ship.machine, state: ship.state, home: ship.home, tall: ship.size.y, box: ship.box }));
+    },
+    // A docked ship's own model, for the cabin to board. Nothing while it is flying or away.
+    craft(key) {
+      const ship = ships.get(key);
+      return ship && ship.state === 'docked' ? { craft: ship.craft } : null;
+    },
+    // Where a ship is right now, for a camera that follows it.
+    track(key) {
+      const ship = ships.get(key);
+      return ship ? { state: ship.state, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch } : null;
+    },
+    // Send a docked ship out. `place` is the space it has gone out for, painted on its empty berth.
+    launch(key, place) {
+      enrol();
+      const ship = ships.get(key);
+      if (!ship || ship.state !== 'docked') return false;
+      ship.path = route(ship);
+      // Away beyond the mouth, a little to the side it left from and a little up.
+      ship.toward = new THREE.Vector3(Math.sign(ship.home.x || 1) * 0.12, 0.1, -1).normalize();
+      ship.dir.copy(ship.forward);
+      stanceOf(ship.craft);                           // found now, while the ship is still at rest
+      leaveGround(ship.craft, ship.anchor);
+      turnTo(ship, 'winding');
+      berthMark(ship, place);
+      return true;
+    },
+    // Cut the flight out short: the ship is simply gone.
+    skip(key) {
+      const ship = ships.get(key);
+      if (ship && ['winding', 'lifting', 'outbound', 'charging', 'jumping'].includes(ship.state)) setAway(ship);
+    },
+    // Bring a ship that is away back to its berth.
+    recall(key) {
+      const ship = ships.get(key);
+      if (!ship || ship.state !== 'away') return false;
+      ship.path = route(ship);                        // its berth may have moved while it was away
+      turnTo(ship, 'arriving');
+      setGear(ship.craft, 1);
+      ship.craft.visible = true;
+      if (!ship.vanish) burst(ship.path.curve.getPointAt(1), ship.toward, ship.accent);
+      return true;
+    },
+    tick(dt, seconds) {
+      sinceEnrol += dt;
+      if (sinceEnrol > 0.5) {
+        sinceEnrol = 0;
+        enrol();
+      }
+      let moving = false;
+      for (const ship of ships.values()) {
+        if (ship.state === 'docked' || ship.state === 'away') continue;
+        fly(ship, dt, seconds);
+        moving = true;
+      }
+      if (moving) shadow();
+      const stamp = performance.now();
+      for (let i = effects.length - 1; i >= 0; i -= 1) {
+        const effect = effects[i];
+        const k = Math.min(1, (stamp - effect.born) / effect.life);
+        effect.run(k);
+        if (k === 1) {
+          drop(effect.object);
+          effects.splice(i, 1);
+        }
+      }
+    },
+  };
+}

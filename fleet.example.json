@@ -1,0 +1,120 @@
+{
+  "note": "Which machine sits where on the deck. 'match' is compared, ignoring case, with this machine's own host name and with the labels of Herdr's saved machines. 'berths' is how many ships its bay can hold: eight in a bay, the first four in the front row, and four at the hub.",
+  "bridgeNote": "'bridge': true marks a machine that runs a bridge of its own. That bridge berths the machine's spaces, from the one pool, and every other bridge reads its pairings over ssh, so a space is at the same ship on every machine's page.",
+  "ships": [
+    "heron",
+    "invisiblejet",
+    "dodgers",
+    "wasp",
+    "spindle",
+    "enterprise",
+    "halo",
+    "trident",
+    "endurance",
+    "hailmary",
+    "tardis",
+    "ranger",
+    "mule",
+    "bebop",
+    "tug",
+    "anvil",
+    "irongiant",
+    "rocinante",
+    "razorcrest",
+    "serenity",
+    "manta",
+    "falcon",
+    "kestrel",
+    "twinhull",
+    "ebonhawk",
+    "naboo",
+    "planetexpress",
+    "milano",
+    "lancer",
+    "arwing",
+    "tie",
+    "slave1"
+  ],
+  "shipsNote": "The fleet's ships, one pool for every machine. A ship serves one space at a time, on whichever machine that space runs; the rest wait behind the hangar doors. When the bridge has to pick a ship by itself (for a workspace made in the terminal) it goes down this list, a ship modelled on a real one first.",
+  "launchers": [
+    "claude",
+    "codex"
+  ],
+  "launchersNote": "What 'New session' on the page offers: your own aliases and commands for starting an agent. The one picked is typed, as it stands, into the new tab's shell on that machine, so its meaning stays in that machine's shell profile. Add your own aliases here; any other single word can be typed on the page.",
+  "launcherInfo": {
+    "claude": {
+      "engine": "Claude",
+      "checks": "reviewed",
+      "says": "Plain claude, in whatever mode that machine's ~/.claude/settings.json sets.",
+      "runs": "claude"
+    },
+    "codex": {
+      "engine": "Codex",
+      "checks": "reviewed",
+      "says": "Plain codex, on that machine's ~/.codex/config.toml approval and sandbox settings.",
+      "runs": "codex"
+    }
+  },
+  "launcherInfoNote": "What each launcher does, for the New session drawer: it places each by engine and checks, and shows 'says' and 'runs' on hover. 'machines' can override 'checks' and 'says' by machine id where a command behaves differently there. A launcher not listed here sits in a row of its own.",
+  "machines": [
+    {
+      "id": "tower",
+      "bridge": true,
+      "match": [
+        "tower"
+      ],
+      "name": "TOWER",
+      "short": "TOWER",
+      "slot": "hub",
+      "accent": "#9FD8FF",
+      "berths": 4
+    },
+    {
+      "id": "studio",
+      "bridge": true,
+      "match": [
+        "studio"
+      ],
+      "name": "STUDIO",
+      "short": "STUDIO",
+      "slot": "near-left",
+      "accent": "#7CCBFF",
+      "berths": 8
+    },
+    {
+      "id": "laptop",
+      "bridge": true,
+      "match": [
+        "laptop"
+      ],
+      "name": "LAPTOP",
+      "short": "LAPTOP",
+      "slot": "near-right",
+      "accent": "#FF8A3A",
+      "berths": 8
+    },
+    {
+      "id": "homelab",
+      "match": [
+        "homelab"
+      ],
+      "name": "HOMELAB",
+      "short": "HOMELAB",
+      "slot": "far-left",
+      "accent": "#3DDC97",
+      "berths": 8
+    },
+    {
+      "id": "buildbox",
+      "bridge": true,
+      "match": [
+        "buildbox"
+      ],
+      "name": "BUILDBOX",
+      "short": "BUILDBOX",
+      "slot": "far-right",
+      "accent": "#C7CED8",
+      "berths": 8
+    }
+  ]
+}

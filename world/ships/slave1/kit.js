@@ -1,0 +1,596 @@
+// Slave I's own materials and the fittings its parts are built from, as the frames show them
+// (refs/slave1/board.md): the outside's paint by part and its wear (large chipped patches, ochre
+// stains, soot), the inside's dark gunmetal machinery with its orange lamp rows and small red
+// lights, the cockpit's near-black pod and its round red instruments, the engines' white-orange
+// burn, and the helpers every part gathers its small pieces with. The measurements are plan.js's.
+import { THREE, std, text, canvasTex } from '../../../storyboard/rig.js';
+
+const TAU = Math.PI * 2;
+export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
+export const UP = new THREE.Vector3(0, 1, 0);
+
+///////////////
+// The palette
+///////////////
+
+// The outside, the green-and-red livery of Empire and The Book of Boba Fett, darker and duller
+// than a fresh coat: the frames' reds and greens are weathered, never bright.
+export const PAINT = {
+  sage: '#5F6B52',                                  // the fuselage, sage to olive (01, 11, 12, 13)
+  olive: '#4A5640',                                 // its darker green panels
+  band: '#566A4A',                                  // the green band round the canopy (16)
+  chip: '#8C8E86',                                  // large grey chipped patches, on both colours
+  bone: '#B4B1A1',                                  // off-white chips
+  maroon: '#5A2219',                                // the body: skirt and broad end, deep rust-maroon (01, 11, 15)
+  oxblood: '#42170F',                               // its darkest panels and the rim
+  ochre: '#7C6131',                                 // the ochre staining on it
+  back: '#2E2924',                                  // the back face, near-black grey-brown (17, 18)
+  soot: '#1E1B18',                                  // its soot round the exhausts
+  wing: '#676962',                                  // the wings, grey (11, 12)
+  rust: '#6A3F25',                                  // rust on them
+  grille: '#2A2B28',                                // their darker grilles and slots
+  gun: '#343735',                                   // the blasters and their ball mounts
+  glass: '#11121A',                                 // the canopy's dark tint (11, 12, 14)
+  sheen: '#4A4E7E',                                 // its purple-blue sheen
+  tread: '#3C403D',                                 // the ramp's tread
+  strut: '#BDBBB2',                                 // the white piston in the arch (01)
+};
+
+// The inside: dark blue-grey machinery and gunmetal through the doorway (07), and the cockpit's
+// near-black pod (27-30).
+export const INSIDE = {
+  gunmetal: '#2B3137',                              // walls and frames
+  machinery: '#343D47',                             // the machinery panels, dark blue-grey
+  panel: '#22272D',                                 // console faces
+  pod: '#141619',                                   // the cockpit's shell, near black
+  rib: '#1F2225',                                   // its ribs and the arch's frame
+  deck: '#353A3F',                                  // deck plate
+  steel: '#3A3E42',                                 // ladder, rails, cage bars
+  carbonite: '#5E666C',                             // the slab, gunmetal grey
+  seat: '#252321',                                  // the seats' dark padding
+  sleeve: '#76675A',                                // the tan sleeves on the seat posts (28, 29)
+  harness: '#3A352F',                               // harness straps (30)
+  bezel: '#2E3134',                                 // the round instruments' heavy bezels
+};
+
+// Lamps and lit faces: each shows its own colour, whatever lights the room.
+export const LAMP = {
+  orange: '#FF8A2E',                                // the lamp rows inside the doorway (07)
+  red: '#FF2B1C',                                   // small red lights; the red instruments
+  white: '#EEF1F4',                                 // the roof's lamp strips (27)
+  key: '#F2F4EE',                                   // the white-lit key strip (33)
+  display: '#FF3A22',                               // the tall red wall display (26, 31)
+  yellow: '#FFD23A',                                // a gauge's crosshair (32)
+  amber: '#FFA040',                                 // a gauge's target symbol (32)
+  doorway: '#FFD9A6',                               // the lit doorway and the ramp's side strips (04-06)
+};
+
+// The engines' burn (17, 19, 20, 24, 25): white-hot at the core, orange in the bloom, large
+// enough at full burn to hide the back face from afar. Cold, the throats are soot-dark.
+export const ENGINE = {
+  cold: '#2A2622',
+  core: '#FFF3DC',
+  hot: '#FFD08A',
+  bloom: '#FF9A3C',
+  wash: '#FFB76A',                                  // the glow thrown on the deck below as it lifts (03, 06)
+};
+
+// A lamp's lens, a lit key or a glowing exhaust: its own colour, whatever lights it.
+export const lit = (colour) => new THREE.MeshBasicMaterial({ color: colour, fog: false });
+
+///////////////
+// Chance that is the same every time
+///////////////
+
+// A fixed scatter: the same number every time for the same a and b.
+export const hash = (a, b = 0) => {
+  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+// Smooth value noise; `period` makes it wrap.
+export function noise(a, b, period = 1e6) {
+  const ia = Math.floor(a);
+  const ib = Math.floor(b);
+  const sa = (a - ia) * (a - ia) * (3 - 2 * (a - ia));
+  const sb = (b - ib) * (b - ib) * (3 - 2 * (b - ib));
+  const wrap = (k) => ((k % period) + period) % period;
+  const row = (j) => hash(wrap(ia), j) * (1 - sa) + hash(wrap(ia + 1), j) * sa;
+  return row(ib) * (1 - sb) + row(ib + 1) * sb;
+}
+
+// A tired lamp's level at time t: steady, then now and then a short stutter, once in each 30 s
+// slot at a time the hash picks. The same t and seed always give the same level.
+export function flicker(t, seed) {
+  const slot = Math.floor(t / 30);
+  const age = t - (slot * 30 + 4 + 22 * hash(seed, slot));
+  if (age < 0 || age > 0.45) return 1;
+  return hash(seed + 7, Math.floor(age * 24)) < 0.5 ? 0.35 : 1;
+}
+
+///////////////
+// Wear, drawn on canvas
+///////////////
+
+// An irregular chip: a jagged blob about (x, y), `r` across at most, its edge broken in `n` steps.
+function chip(pen, x, y, r, seed, n = 16) {
+  pen.beginPath();
+  for (let k = 0; k < n; k += 1) {
+    const a = (k / n) * TAU;
+    const reach = r * (0.45 + 0.55 * hash(seed, k)) * (k % 2 ? 1 : 0.8);
+    const [px, py] = [x + Math.cos(a) * reach * (1 + 0.5 * hash(seed, 40)), y + Math.sin(a) * reach];
+    if (k === 0) pen.moveTo(px, py);
+    else pen.lineTo(px, py);
+  }
+  pen.closePath();
+  pen.fill();
+}
+
+// A soft worn patch: a few overlapping ellipses about (x, y), `r` across, blurred at the edge, with
+// a scatter of small hard chips round its rim where the paint has flaked.
+function patch(pen, x, y, r, seed, soft) {
+  pen.filter = `blur(${Math.max(1, soft)}px)`;
+  for (let k = 0; k < 5; k += 1) {
+    const a = TAU * hash(seed, k);
+    const off = r * 0.45 * hash(seed, k + 10);
+    pen.beginPath();
+    pen.ellipse(x + Math.cos(a) * off, y + Math.sin(a) * off * 0.7, r * (0.35 + 0.4 * hash(seed, k + 20)), r * (0.2 + 0.3 * hash(seed, k + 30)), TAU * hash(seed, k + 40), 0, TAU);
+    pen.fill();
+  }
+  pen.filter = 'none';
+  for (let k = 0; k < 9; k += 1) {
+    const a = TAU * hash(seed, k + 50);
+    const d = r * (0.55 + 0.35 * hash(seed, k + 60));
+    chip(pen, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, r * (0.03 + 0.05 * hash(seed, k + 70)), seed * 7 + k, 7);
+  }
+}
+
+// A painted skin worn as the frames show it, as a tile to be mapped in metres: a mostly plain base
+// coat, a few faint panel seams, a handful of large soft-edged worn areas showing the grey primer
+// and the off-white under it (`patches` of them), grime run one way down the tile (top to bottom)
+// and soot from the bottom edge. `o` gives { base, panel, chips: [colours], stain, soot (0 to 1),
+// patches, seed, px, size }: `size` is how many metres the tile covers, `px` its pixels. Everything
+// drawn near an edge is drawn again across it, so the tile has no seams.
+const worn = new Map();
+export function wornPaint(o) {
+  const key = JSON.stringify(o);
+  if (worn.has(key)) return worn.get(key);
+  const { base, panel = base, chips = [PAINT.chip, PAINT.bone], stain = null, streaks = 5, soot = 0, patches = 4, seed = 1, px = 1024, size = 8 } = o;
+  const map = canvasTex(px, px, (pen, w, h) => {
+    const m = w / size;                             // pixels a metre
+    const wrap = (draw) => {
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+        pen.save();
+        pen.translate(dx, dy);
+        draw();
+        pen.restore();
+      }
+    };
+    pen.fillStyle = base;
+    pen.fillRect(0, 0, w, h);
+    // A few broad panels a shade off the base, soft, and faint seams.
+    for (let i = 0; i < size * 0.5; i += 1) {
+      const pw = m * (1.2 + 2.4 * hash(seed + i, 1));
+      const ph = m * (0.8 + 1.6 * hash(seed + i, 2));
+      const x = w * hash(seed + i, 3);
+      const y = h * hash(seed + i, 4);
+      wrap(() => {
+        if (hash(seed + i, 5) < 0.5) {
+          pen.fillStyle = panel;
+          pen.globalAlpha = 0.1 + 0.1 * hash(seed + i, 6);
+          pen.fillRect(x, y, pw, ph);
+        }
+        pen.globalAlpha = 0.16;
+        pen.strokeStyle = 'rgba(20, 18, 15, 0.9)';
+        pen.lineWidth = Math.max(1, m * 0.015);
+        pen.strokeRect(x, y, pw, ph);
+      });
+    }
+    // Grime: soft streaks run down from the seams.
+    if (stain) {
+      for (let i = 0; i < size * streaks; i += 1) {
+        const x = w * hash(seed + i, 21);
+        const y = h * hash(seed + i, 22);
+        const long = m * (0.5 + 2.0 * hash(seed + i, 23) ** 2);
+        const wide = m * (0.08 + 0.4 * hash(seed + i, 25));
+        wrap(() => {
+          const g = pen.createLinearGradient(0, y, 0, y + long);
+          g.addColorStop(0, stain);
+          g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          pen.fillStyle = g;
+          pen.globalAlpha = 0.12 + 0.2 * hash(seed + i, 24);
+          pen.fillRect(x, y, wide, long);
+        });
+      }
+    }
+    // The worn areas: a few, large, soft-edged, the primer and the off-white under it.
+    for (let i = 0; i < patches; i += 1) {
+      const r = m * (0.6 + 1.1 * hash(seed + i, 12));
+      const x = w * hash(seed + i, 13);
+      const y = h * hash(seed + i, 14);
+      wrap(() => {
+        pen.fillStyle = chips[0];
+        pen.globalAlpha = 0.55 + 0.2 * hash(seed + i, 16);
+        patch(pen, x, y, r, seed * 31 + i, m * 0.08);
+        if (chips[1] && hash(seed + i, 15) < 0.5) {
+          pen.fillStyle = chips[1];
+          pen.globalAlpha = 0.45;
+          patch(pen, x + r * 0.12, y - r * 0.08, r * 0.4, seed * 37 + i, m * 0.05);
+        }
+      });
+    }
+    pen.globalAlpha = 1;
+    // Soot from the bottom edge up.
+    if (soot > 0) {
+      const g = pen.createLinearGradient(0, h, 0, h * (1 - 0.7 * soot));
+      g.addColorStop(0, PAINT.soot);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      pen.fillStyle = g;
+      pen.globalAlpha = 0.6;
+      pen.fillRect(0, 0, w, h);
+      pen.globalAlpha = 1;
+    }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  worn.set(key, map);
+  return map;
+}
+
+
+// The paint of each part of the outside, as a material whose map is its worn tile, mapped in
+// metres (mesh() below, or the uvs a part gives in metres). Made once and shared.
+let skins = null;
+export function hullSkins() {
+  if (skins) return skins;
+  const painted = (o, rough = 0.85, metal = 0.05) => {
+    const material = std('#FFFFFF', { rough, metal, flat: false });
+    material.map = wornPaint(o);
+    material.userData.metres = o.size;
+    return material;
+  };
+  skins = {
+    fuselage: painted({ base: PAINT.sage, panel: PAINT.olive, chips: [PAINT.chip, PAINT.bone], stain: 'rgba(60, 52, 36, 0.9)', patches: 4, seed: 3, size: 8 }),
+    band: painted({ base: PAINT.band, panel: PAINT.olive, chips: [PAINT.chip], patches: 2, seed: 5, size: 4 }),
+    housing: painted({ base: '#5C6656', panel: '#4E5848', chips: [PAINT.chip, PAINT.bone], stain: 'rgba(40, 36, 30, 0.9)', patches: 3, seed: 6, size: 4 }),
+    body: painted({ base: PAINT.maroon, panel: PAINT.oxblood, chips: ['#6E5A4C', PAINT.bone], stain: 'rgba(124, 97, 49, 0.9)', patches: 3, seed: 7, size: 8 }),
+    rim: painted({ base: PAINT.oxblood, panel: PAINT.maroon, chips: ['#5E4A40'], patches: 2, seed: 9, size: 4 }, 0.8, 0.15),
+    back: painted({ base: PAINT.back, panel: '#3A352E', chips: ['#5E584E'], stain: 'rgba(20, 18, 15, 0.9)', soot: 0.5, patches: 1, seed: 11, size: 4 }, 0.9, 0.1),
+    wing: painted({ base: PAINT.wing, panel: '#5A5C56', chips: ['#7E7A6E', PAINT.rust], stain: 'rgba(106, 63, 37, 0.9)', patches: 2, seed: 13, size: 4 }, 0.8, 0.2),
+    tread: painted({ base: PAINT.tread, panel: '#353836', chips: ['#5A5C58'], seed: 15, size: 2 }, 0.85, 0.3),
+    dark: std('#2A2C29', { rough: 0.6, metal: 0.4 }),
+    gun: std(PAINT.gun, { rough: 0.45, metal: 0.6 }),
+    grille: std(PAINT.grille, { rough: 0.7, metal: 0.3 }),
+    strut: std(PAINT.strut, { rough: 0.5, metal: 0.3 }),
+    glass: std(PAINT.glass, { rough: 0.12, metal: 0.85, flat: false, emissive: PAINT.sheen, ei: 0.12 }),
+  };
+  return skins;
+}
+
+///////////////
+// The inside, drawn on canvas
+///////////////
+
+// A wall of machinery as the doorway shows it (07): dark blue-grey boxes of every size proud of a
+// darker back, louvres and pipes, a row of orange lamps and a few small red lights. One tile, a
+// metre and a half square; `seed` varies it.
+export function machinery(pen, w, h, seed = 1) {
+  pen.fillStyle = '#1E242A';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i += 1) {
+    const bw = w * (0.12 + 0.34 * hash(seed + i, 1));
+    const bh = h * (0.08 + 0.3 * hash(seed + i, 2));
+    const x = (w - bw) * hash(seed + i, 3);
+    const y = (h - bh) * hash(seed + i, 4);
+    const tone = 0.8 + 0.4 * hash(seed + i, 5);
+    pen.fillStyle = `rgb(${Math.round(52 * tone)}, ${Math.round(61 * tone)}, ${Math.round(71 * tone)})`;
+    pen.fillRect(x, y, bw, bh);
+    pen.fillStyle = 'rgba(150, 165, 180, 0.18)';
+    pen.fillRect(x, y, bw, 2);
+    pen.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    pen.fillRect(x, y + bh - 2, bw, 2);
+    if (hash(seed + i, 6) < 0.35) {
+      pen.fillStyle = 'rgba(10, 12, 14, 0.8)';
+      for (let k = 0; k < 6; k += 1) pen.fillRect(x + bw * 0.1, y + bh * (0.15 + k * 0.13), bw * 0.8, bh * 0.05);
+    }
+  }
+  pen.strokeStyle = 'rgba(90, 98, 106, 0.7)';
+  pen.lineWidth = h * 0.012;
+  for (const y of [0.18, 0.82]) {
+    pen.beginPath();
+    pen.moveTo(0, h * y);
+    pen.lineTo(w, h * y);
+    pen.stroke();
+  }
+  // The orange lamp row, and the small red lights.
+  pen.fillStyle = '#20150C';
+  pen.fillRect(w * 0.1, h * 0.36, w * 0.5, h * 0.06);
+  for (let k = 0; k < 10; k += 1) {
+    pen.fillStyle = LAMP.orange;
+    pen.fillRect(w * (0.115 + k * 0.048), h * 0.372, w * 0.03, h * 0.036);
+  }
+  for (let k = 0; k < 5; k += 1) {
+    pen.fillStyle = LAMP.red;
+    pen.beginPath();
+    pen.arc(w * (0.68 + 0.05 * (k % 3)), h * (0.3 + 0.12 * k), w * 0.009, 0, TAU);
+    pen.fill();
+  }
+}
+
+// A round red instrument (32, 34): a heavy dark bezel, red glass darker toward its rim, ticks,
+// and a symbol: 'cross' (a yellow crosshair), 'target' (an orange target), 'sweep', or none.
+export function redGauge(pen, cx, cy, r, symbol = '', level = 0.6) {
+  pen.fillStyle = INSIDE.bezel;
+  pen.beginPath();
+  pen.arc(cx, cy, r * 1.22, 0, TAU);
+  pen.fill();
+  pen.strokeStyle = '#4A4E52';
+  pen.lineWidth = r * 0.06;
+  pen.beginPath();
+  pen.arc(cx, cy, r * 1.16, 0, TAU);
+  pen.stroke();
+  const glass = pen.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+  glass.addColorStop(0, '#FF5A3A');
+  glass.addColorStop(0.55, '#D21E10');
+  glass.addColorStop(1, '#5A0805');
+  pen.fillStyle = glass;
+  pen.beginPath();
+  pen.arc(cx, cy, r, 0, TAU);
+  pen.fill();
+  pen.strokeStyle = 'rgba(40, 0, 0, 0.75)';
+  pen.lineWidth = r * 0.035;
+  for (let k = 0; k < 24; k += 1) {
+    const a = (k / 24) * TAU;
+    pen.beginPath();
+    pen.moveTo(cx + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86);
+    pen.lineTo(cx + Math.cos(a) * r * (k % 6 ? 0.94 : 0.78), cy + Math.sin(a) * r * (k % 6 ? 0.94 : 0.78));
+    pen.stroke();
+  }
+  if (symbol === 'cross') {
+    pen.strokeStyle = LAMP.yellow;
+    pen.lineWidth = r * 0.07;
+    pen.beginPath();
+    pen.moveTo(cx - r * 0.5, cy);
+    pen.lineTo(cx + r * 0.5, cy);
+    pen.moveTo(cx, cy - r * 0.5);
+    pen.lineTo(cx, cy + r * 0.5);
+    pen.stroke();
+    pen.beginPath();
+    pen.arc(cx, cy, r * 0.22, 0, TAU);
+    pen.stroke();
+  } else if (symbol === 'target') {
+    pen.strokeStyle = LAMP.amber;
+    pen.lineWidth = r * 0.08;
+    for (const k of [0.25, 0.5]) {
+      pen.beginPath();
+      pen.arc(cx, cy, r * k, 0, TAU);
+      pen.stroke();
+    }
+    pen.fillStyle = LAMP.amber;
+    pen.fillRect(cx - r * 0.06, cy - r * 0.06, r * 0.12, r * 0.12);
+  } else if (symbol === 'sweep') {
+    pen.strokeStyle = '#FFD0C0';
+    pen.lineWidth = r * 0.05;
+    const a = -Math.PI / 2 + level * TAU;
+    pen.beginPath();
+    pen.moveTo(cx, cy);
+    pen.lineTo(cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r * 0.85);
+    pen.stroke();
+  }
+}
+
+// A red bar readout (32, 34): a dark slot with a row of red segments lit to `level`.
+export function barReadout(pen, x, y, w, h, level = 0.7, segments = 16) {
+  pen.fillStyle = '#0B0505';
+  pen.fillRect(x, y, w, h);
+  const gap = w * 0.01;
+  const each = (w - gap * (segments + 1)) / segments;
+  for (let k = 0; k < segments; k += 1) {
+    pen.fillStyle = k / segments < level ? LAMP.red : '#3A0B07';
+    pen.fillRect(x + gap + k * (each + gap), y + h * 0.18, each, h * 0.64);
+  }
+}
+
+// The large round red targeting scope (34): range rings, a grid, a centre mark, and contacts at
+// [x, y] (each -1 to 1) drawn as bright red blots; `label` in small red type under it.
+export function redScope(pen, cx, cy, r, contacts = [], label = '') {
+  redGauge(pen, cx, cy, r);
+  pen.strokeStyle = 'rgba(255, 150, 130, 0.55)';
+  pen.lineWidth = r * 0.012;
+  for (const k of [0.33, 0.66]) {
+    pen.beginPath();
+    pen.arc(cx, cy, r * k, 0, TAU);
+    pen.stroke();
+  }
+  for (let k = -3; k <= 3; k += 1) {
+    pen.beginPath();
+    pen.moveTo(cx + (k * r) / 4, cy - r * 0.9);
+    pen.lineTo(cx + (k * r) / 4, cy + r * 0.9);
+    pen.stroke();
+  }
+  for (const [x, y] of contacts) {
+    pen.fillStyle = '#FFB09A';
+    pen.beginPath();
+    pen.arc(cx + x * r * 0.85, cy + y * r * 0.85, r * 0.05, 0, TAU);
+    pen.fill();
+  }
+  if (label) text(pen, label, cx, cy + r * 1.42, { font: `600 ${Math.round(r * 0.16)}px ${FACE}`, color: LAMP.red, align: 'center', track: '2px' });
+}
+
+// A map laid in room metres: a canvas `px` square drawn by `draw`, one tile every `tile` metres.
+function metres(draw, px, tile) {
+  const map = canvasTex(px, px, draw);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.setScalar(1 / tile);
+  return map;
+}
+
+// Deck plate: worn diamond tread in dark gunmetal.
+function tread(pen, w, h) {
+  pen.fillStyle = '#3C4247';
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = 'rgba(120, 130, 140, 0.25)';
+  for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < w; x += 16) pen.fillRect(x, y, 8, 3);
+  pen.strokeStyle = 'rgba(10, 12, 14, 0.8)';
+  pen.lineWidth = 3;
+  pen.strokeRect(1, 1, w - 2, h - 2);
+  for (let i = 0; i < 300; i += 1) {
+    pen.fillStyle = i % 4 ? 'rgba(15, 17, 19, 0.3)' : 'rgba(150, 158, 166, 0.2)';
+    pen.fillRect(w * hash(i, 71), h * hash(i, 72), 2 + 10 * hash(i, 73), 2);
+  }
+}
+
+// The faint frost of carbonite: a fine grain, brighter in drifts.
+function frost(pen, w, h) {
+  pen.fillStyle = '#B9C2CA';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(70, 80, 92, 0.25)' : 'rgba(235, 242, 250, 0.3)';
+    pen.fillRect(w * hash(i, 51), h * hash(i, 52), 1 + 3 * hash(i, 53), 1 + 3 * hash(i, 54));
+  }
+}
+
+// Every surface inside, made once and shared by the hold and the cockpit. Those flagged `metres`
+// are mapped in room metres by mesh(), whatever their uvs.
+let inside = null;
+export function surfaces() {
+  if (inside) return inside;
+  const deck = std('#FFFFFF', { rough: 0.85, metal: 0.35 });
+  deck.map = metres(tread, 256, 0.8);
+  deck.userData.metres = true;
+  const machine = std('#FFFFFF', { rough: 0.7, metal: 0.35 });
+  machine.map = metres((pen, w, h) => machinery(pen, w, h, 3), 512, 1.5);
+  machine.userData.metres = true;
+  const carbonite = std(INSIDE.carbonite, { rough: 0.55, metal: 0.15, flat: false });
+  carbonite.map = metres(frost, 128, 0.5);
+  carbonite.userData.metres = true;
+  inside = {
+    deck,                                                         // deck plate, worn tread
+    machinery: machine,                                           // the machinery walls, drawn (07)
+    gunmetal: std(INSIDE.gunmetal, { rough: 0.6, metal: 0.45 }),  // frames, ribs, bulkheads
+    pod: std(INSIDE.pod, { rough: 0.75, metal: 0.2 }),            // the cockpit's shell, near black
+    rib: std(INSIDE.rib, { rough: 0.6, metal: 0.35 }),            // its ribs and the arch's frame
+    panel: std(INSIDE.panel, { rough: 0.7, metal: 0.25 }),        // console faces
+    bezel: std(INSIDE.bezel, { rough: 0.4, metal: 0.6 }),         // round instruments' bezels
+    steel: std(INSIDE.steel, { rough: 0.5, metal: 0.55 }),        // ladder, rails, cage bars
+    carbonite,                                                    // the slab: gunmetal, frosted
+    seat: std(INSIDE.seat, { rough: 0.9, flat: false }),          // the seats' padding
+    sleeve: std(INSIDE.sleeve, { rough: 0.7 }),                   // tan sleeves on the seat posts
+    harness: std(INSIDE.harness, { rough: 0.95 }),                // harness straps
+    red: std('#6E1E14', { rough: 0.6 }),                          // warning paint
+  };
+  return inside;
+}
+
+///////////////
+// Many small parts made into one mesh for each material
+///////////////
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const unit = (a) => {
+  const l = Math.hypot(...a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+export function bin() {
+  return { position: [], normal: [], uv: [] };
+}
+
+// One flat piece through four corners, turned to face `facing`; normals per corner if given, for
+// a surface that curves on.
+export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]], normals = null) {
+  const n = unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])));
+  const order = dot(n, facing) >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+  for (const k of order) {
+    into.position.push(...corners[k]);
+    into.normal.push(...(normals ? normals[k] : dot(n, facing) >= 0 ? n : [-n[0], -n[1], -n[2]]));
+    into.uv.push(...uvs[k]);
+  }
+}
+
+// A box about `c` with its three axes, half sizes along them, and which faces to leave off
+// ('+u', '-u', '+v', '-v', '+w', '-w').
+export function block(into, c, axes, half, skip = []) {
+  const [u, v, w] = axes.map(unit);
+  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
+  const faces = [
+    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
+    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
+    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
+    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
+    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
+    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
+  ];
+  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+}
+
+// An upright box, the commonest part: its middle [x, y, z] and its full size [w, h, d].
+export const cube = (into, [x, y, z], [w, h, d], skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
+
+// A round bar from a to b, with `sides` faces.
+export function bar(into, a, b, radius, sides = 6) {
+  const axis = unit(sub(b, a));
+  const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
+  const up = cross(side, axis);
+  for (let k = 0; k < sides; k += 1) {
+    const ring = [k, k + 1].map((i) => {
+      const t = (i / sides) * TAU;
+      return [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+    });
+    const corners = [
+      [0, 1, 2].map((d) => a[d] + ring[0][d] * radius),
+      [0, 1, 2].map((d) => b[d] + ring[0][d] * radius),
+      [0, 1, 2].map((d) => b[d] + ring[1][d] * radius),
+      [0, 1, 2].map((d) => a[d] + ring[1][d] * radius),
+    ];
+    quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])), undefined, [ring[0], ring[0], ring[1], ring[1]]);
+  }
+}
+
+// A row of `n` small lamps from a to b, each `size` across and `deep` proud, facing `facing`:
+// the orange rows inside the doorway (07), the ramp's side strips (04, 05), the key strip (33).
+export function lampRow(into, a, b, n, size, facing, deep = 0.02) {
+  const along = unit(sub(b, a));
+  const out = unit(facing);
+  const across = unit(cross(out, along));
+  for (let k = 0; k < n; k += 1) {
+    const t = n === 1 ? 0.5 : k / (n - 1);
+    const c = [0, 1, 2].map((d) => a[d] + (b[d] - a[d]) * t + out[d] * deep / 2);
+    block(into, c, [along, across, out], [size / 2, size / 2, deep / 2], ['-w']);
+  }
+}
+
+// What was gathered into `into`, as one mesh of `material` added to `parent`, named `name`. A
+// material flagged `metres` is mapped in metres, each face on the plane it most nearly lies in,
+// so a tile is the same size on a long plate and a short one.
+export function mesh(parent, into, material, name = '') {
+  if (!into.position.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(into.position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
+  let uv = into.uv;
+  if (material.userData?.metres) {
+    const tile = material.userData.metres === true ? 1 : material.userData.metres;
+    uv = [];
+    // One projection for each triangle, chosen by its own facing, so a tile never stretches across
+    // a triangle whose corners lean different ways.
+    const P = into.position;
+    for (let i = 0; i < P.length; i += 9) {
+      const a = [P[i], P[i + 1], P[i + 2]];
+      const n = cross(sub([P[i + 3], P[i + 4], P[i + 5]], a), sub([P[i + 6], P[i + 7], P[i + 8]], a)).map(Math.abs);
+      for (let v = i; v < i + 9 && v < P.length; v += 3) {
+        const [x, y, z] = [P[v], P[v + 1], P[v + 2]];
+        if (n[1] >= n[0] && n[1] >= n[2]) uv.push(x / tile, z / tile);
+        else if (n[0] >= n[2]) uv.push(z / tile, y / tile);
+        else uv.push(x / tile, y / tile);
+      }
+    }
+  }
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.computeBoundingSphere();
+  const made = new THREE.Mesh(geometry, material);
+  made.name = name;
+  parent.add(made);
+  return made;
+}

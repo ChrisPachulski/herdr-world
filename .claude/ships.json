@@ -1,0 +1,290 @@
+[
+ {
+  "id": "falcon",
+  "name": "Millennium Falcon",
+  "after": "the Millennium Falcon (Star Wars)",
+  "sources": "Films: a-new-hope, empire, jedi, force-awakens (sheets ready). The original trilogy is the primary source for every room; The Force Awakens adds well-lit views.",
+  "web": false,
+  "direction": "The Falcon was the first reference ship; its rooms (ramp, ring corridor, cockpit tube, cockpit, hold with the dejarik table, bunks, engine room, hyperdrive bay, smuggling compartments, gun wells and turrets) stay, each made to match the frames. Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nThe ship as built.",
+  "original": false
+ },
+ {
+  "id": "tie",
+  "name": "TIE Fighter",
+  "after": "the TIE fighter (Star Wars)",
+  "sources": "Films: a-new-hope, empire, jedi, rogue-one (sheets ready). TV: Andor if it shows the cockpit better.",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nThe ship as built.",
+  "original": false
+ },
+ {
+  "id": "enterprise",
+  "name": "USS Enterprise",
+  "after": "the USS Enterprise NCC-1701 of Star Trek (2009), the Kelvin timeline",
+  "sources": "Films: star-trek-2009 (sheets ready). Use nothing from the TV series.",
+  "web": false,
+  "direction": "Owner decided 2026-11-20: REBUILD as the Kelvin-timeline Enterprise of Star Trek (2009), replacing the original-series ship, because that film is the footage the owner has. Hull, bridge, transporter room, corridors and engineering all as that film shows them. Keep beaming aboard (the transporter is how one boards it) and the captain's chair as the seat. Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nThe ship as built.",
+  "original": false
+ },
+ {
+  "id": "razorcrest",
+  "name": "Razor Crest",
+  "after": "the Razor Crest (The Mandalorian)",
+  "sources": "TV: The Mandalorian, seasons 1 and 2 (it is destroyed in season 2).",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nThe ship as built.",
+  "original": false
+ },
+ {
+  "id": "slave1",
+  "name": "Slave I",
+  "after": "Slave I, the Firespray-31 (Star Wars)",
+  "sources": "Films: empire, clones (sheets ready). TV: The Book of Boba Fett.",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in. Entry: the boarding ramp/hatch at the rear lower hull; the ship stands upright on its tail as\non the landing pad, and its signature move is the rotation: the cockpit and the whole ship swing from\nstanding upright to level flight on take-off, and the cockpit seat stays upright as it does. Areas: (1) the\nlower hold with the carbonite slab of Han Solo in its rack and the prisoner cages, (2) the ladder up,\n(3) the cockpit with Boba Fett's seat and the curved forward viewport. Interactions: the prisoner cage door,\nthe carbonite slab's control panel lights. Flight: the upright-to-level rotation, then a jump to hyperspace.\nHull: faithful ellipse with the green, rust and grey paint and the weathering. Part files: hold.js, cockpit.js.",
+  "original": false
+ },
+ {
+  "id": "serenity",
+  "name": "Serenity",
+  "after": "Serenity (Firefly)",
+  "sources": "TV: Firefly. Films: serenity (sheets ready).",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in. Entry: the front cargo bay ramp. Areas: (1) the cargo bay with its catwalks, the mule, crates,\nthe basketball hoop; (2) the galley and dining table with the flowers painted on the wall; (3) the crew\ncorridor with the ladder hatches down to the bunks, one bunk furnished; (4) the infirmary; (5) the engine\nroom with the spinning core; (6) the bridge with Wash's console and his plastic dinosaurs. Interactions: the\ndinosaurs (click to pose them), the engine core spins up, a bunk hatch opens, the cargo bay doors. Flight:\ntake-off and a \"full burn\", the engine's ring flaring. Hull: faithful firefly shape, the glowing rear engine\nring, the two side engine pods that rotate. Part files: cargo.js, galley.js (galley, corridor, bunk), infirmary.js\n(infirmary and engine room), bridge.js.",
+  "original": false
+ },
+ {
+  "id": "planetexpress",
+  "name": "Planet Express Ship",
+  "after": "the Planet Express ship (Futurama)",
+  "sources": "TV: Futurama.",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in. Entry: the side door with its little stair. Areas: (1) the bridge with Leela's captain's chair, the\nbig round forward window, the crew seats and consoles; (2) the lounge with the couch and TV;\n(3) Bender's closet (tiny, with his belongings); (4) the cargo hold with packages; (5) the corridor joining\nthem. Interactions: the TV turns on, Bender's closet door, a delivery package that opens. Flight: take-off\nfrom the hangar and the dark matter engine's flash to the planet (the ship stays still and the universe\nmoves, a Futurama joke: show the stars rushing past while the engine glows). Hull: faithful green and\nred-orange cartoon ship, the round windows, the fins, the Planet Express logo. Part files: bridge.js,\nlounge.js (lounge and Bender's closet), hold.js (cargo and corridor).",
+  "original": false
+ },
+ {
+  "id": "milano",
+  "name": "Milano",
+  "after": "the Milano (Guardians of the Galaxy)",
+  "sources": "Films: gotg1, gotg2 (sheets ready).",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in. Entry: the rear ramp. Areas: (1) the main deck/lounge with the couch, the galley counter,\nQuill's cassette player and the Awesome Mix tape, the wall decor; (2) the crew bunks; (3) the cockpit with\nthe pilot and co-pilot seats and the wraparound canopy. Interactions: the cassette player plays (visual only:\nthe reels turn and a track title shows, no sound), a bunk curtain, a cockpit switch bank. Flight: take-off and a\njump through a jump point. Hull: faithful orange and blue-grey, swept wings. Part files: deck.js, bunks.js,\ncockpit.js.",
+  "original": false
+ },
+ {
+  "id": "naboo",
+  "name": "Naboo Royal Starship",
+  "after": "the Naboo royal starship (Star Wars)",
+  "sources": "Films: phantom-menace (sheets ready).",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in. Entry: the ventral boarding ramp. Areas: (1) the main hold/corridor, (2) the throne room with\nthe Queen's seat and the holoprojector, (3) the cockpit with the pilot seats and the long forward view.\nInteractions: the holoprojector shows a figure, the throne room doors. No droids in front of the ship; the\nastromech bay is an empty slot. Flight: take-off and a jump to hyperspace. Hull: faithful long chromed\nsilver shape with the mirror finish and the bridge dome. Part files: hold.js, throne.js, cockpit.js.",
+  "original": false
+ },
+ {
+  "id": "tardis",
+  "name": "TARDIS",
+  "after": "the TARDIS of the tenth Doctor (Doctor Who)",
+  "sources": "TV: Doctor Who (2005), the tenth Doctor's series (2005 series 2 to 4 and the 2008-2010 specials). Films: day-of-the-doctor (sheets ready).",
+  "web": false,
+  "direction": "The TARDIS is the one ship the owner rates well; this pass improves it with the references and must not lose what makes it good. The police box outside, the coral console room inside, as the tenth Doctor's series shows them. Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nThe ship as built.",
+  "original": false
+ },
+ {
+  "id": "arwing",
+  "name": "Arwing",
+  "after": "the Arwing (Star Fox)",
+  "sources": "No footage in the library: it comes from the games. Use official art and game screenshots from the web (Star Fox 64 and Star Fox Zero), and pick one consistent design.",
+  "web": true,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nCockpit only. Boarding: the canopy lifts, the owner climbs in, the canopy closes. Cockpit: the HUD (shield\ngauge, boost meter, the reticle), the yoke. Interaction: boost (the meter drains and the view surges) and a\nbarrel-roll button that rolls the view once. Flight: G-diffusers glow, take-off with a boost, then a sublight\nrun to the planet. Hull: faithful white and blue, the angled wings with their blue tips, the G-diffuser\nunits. Part files: cockpit.js.",
+  "original": false
+ },
+ {
+  "id": "ebonhawk",
+  "name": "Ebon Hawk",
+  "after": "the Ebon Hawk (Knights of the Old Republic)",
+  "sources": "No footage in the library: it comes from the games. Use game screenshots and official art from the web (Knights of the Old Republic I and II), which show every room of the ship.",
+  "web": true,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in. Entry: the boarding ramp. Areas: (1) the main hold with the holo table/galaxy map, (2) the\ncockpit, (3) the crew quarters, (4) the med bay, (5) the garage/cargo hold with the swoop bike.\nInteractions: the galaxy map shows the planets, the med bay kolto tank lights, a footlocker opens.\nFlight: take-off and a jump to hyperspace. Hull: faithful flat wedge, the rust-red and grey paint.\nPart files: hold.js, cockpit.js, quarters.js (quarters, med bay), garage.js.",
+  "original": false
+ },
+ {
+  "id": "invisiblejet",
+  "name": "Invisible Jet",
+  "after": "Wonder Woman's invisible jet as Wonder Woman 1984 (2020) shows it",
+  "sources": "Films: ww84 (sheets ready).",
+  "web": false,
+  "direction": "The footage the owner has is Wonder Woman 1984, so the jet follows that film (the owner chose the film's design for the Enterprise on the same grounds). Keep its invisibility treatment. Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nCockpit only. The joke is the point: the jet is invisible, so the hangar shows only a faint outline shimmer,\nand once seated the owner sits in mid-air with the controls floating in front of them. Boarding: the outline\nflickers into view, a step appears, the owner sits; the outline fades again. Cockpit: a faint transparent\ncockpit with glowing edges, the stick, a few instruments. Interaction: a \"visibility\" switch that makes the\njet's outline flare briefly. Flight: take-off and flight to the planet with the hangar and the stars seen\nstraight through the floor. Hull: transparent glass outline of a Super Friends jet. Part files: cockpit.js.",
+  "original": false
+ },
+ {
+  "id": "irongiant",
+  "name": "The Iron Giant",
+  "after": "the Iron Giant (The Iron Giant, 1999)",
+  "sources": "Films: iron-giant (sheets ready).",
+  "web": false,
+  "direction": "The owner does not want to go inside the Iron Giant; it keeps its own treatment, made to match the film. Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nNot a ship and not boarded inside. Recommendation (owner trusts it): the Giant is a companion who carries\nthe owner. Approach: the Giant, standing in its berth, turns its head toward the owner, its eyes glowing,\nkneels and offers its open hand; the owner steps into the palm and is lifted up to sit on its shoulder,\nholding on beside its head. The seat is the shoulder; the view looks forward past the Giant's jaw. On screen\nit says what a pilot's seat would (take off, the space's sessions). Idle: the Giant breathes, its eyes blink,\nit glances at the owner. Interaction: point at a stack of scrap and click, and the Giant picks up a piece\nand eats it (as in the film); click the Giant's chest and it says nothing but places a hand over the \"S\" it\ndraws there (a Superman nod, without the logo). Flight: the Giant's feet fire their jets and it flies the\nowner out of the hangar to the planet, arms forward. No interior. Hull: faithful riveted dark gunmetal body,\nthe round head, the jaw, the antenna. Part files: giant.js (the carry and the flight), scrap.js.",
+  "original": false
+ },
+ {
+  "id": "endurance",
+  "name": "Endurance",
+  "after": "the Endurance (Interstellar)",
+  "sources": "Films: interstellar (sheets ready).",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in, docked by the Ranger. Entry: through the docking port into the central module. Areas: the ring\nof twelve modules seen from inside, walkable: (1) the command module/cockpit, (2) the crew habitat with\nthe cryo beds, (3) the lab module, (4) a connecting module. TARS stands folded at its station (a robot\ninside the ship is allowed; none in front of it). Interactions: TARS unfolds (honesty setting display),\na cryo bed lid, the ring spin-up control. Flight: the ring spins for gravity; the run to the planet goes\nthrough the wormhole as a lensed sphere. Hull: faithful ring of modules. Part files: command.js,\nhabitat.js, lab.js.",
+  "original": false
+ },
+ {
+  "id": "ranger",
+  "name": "Ranger",
+  "after": "the Ranger (Interstellar)",
+  "sources": "Films: interstellar (sheets ready).",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nSmall walked-in craft. Entry: the side hatch. Areas: (1) the crew cabin with its seats, (2) the cockpit.\nInteraction: the docking control, the cockpit's analog switches. Flight: lift-off and the run up to the\nplanet. Hull: faithful white wedge with the black heat tiles. Part files: cabin.js, cockpit.js.",
+  "original": false
+ },
+ {
+  "id": "rocinante",
+  "name": "Rocinante",
+  "after": "the Rocinante (The Expanse)",
+  "sources": "TV: The Expanse, season 2 onward.",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in, through the airlock. Areas on stacked decks joined by ladders: (1) the airlock, (2) ops deck with\nthe crash couches and the ops station, (3) the galley with the coffee machine, (4) the crew cabins, (5) the\nmedbay with the autodoc, (6) the cockpit at the top with Alex's seat. Interactions: the coffee machine, the\nautodoc's display, the crash couch, the PDC status panel. Flight: the Epstein drive burn, the crew couches\ntaking the g, then the flip-and-burn. Hull: faithful corvette shape with the \"Tachi\" lines and the\nMartian Congressional Republic Navy markings. Part files: lower.js (airlock, ops), mid.js (galley, cabins,\nmedbay), cockpit.js.",
+  "original": false
+ },
+ {
+  "id": "bebop",
+  "name": "Bebop",
+  "after": "the Bebop (Cowboy Bebop, the 1998 anime)",
+  "sources": "TV: Cowboy Bebop, the anime, is the source; Cowboy Bebop (2021) only where the anime shows a room poorly.",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in through the hangar where the Swordfish II sits. Areas: (1) the hangar with the Swordfish II and\nJet's Hammerhead, (2) the living room with the yellow couch, Jet's bonsai, the TV, the table, (3) the\nkitchen, (4) the bridge. Interactions: Jet's bonsai (clicking trims it), the TV (shows a bounty program\ncard), Ein's corner (a dog is allowed: lying down, no droids). Flight: take-off and a gate jump.\nHull: faithful fishing-trawler shape, the rusted paint, the rotating arms. Part files: hangar.js,\nliving.js (living room and kitchen), bridge.js.",
+  "original": false
+ },
+ {
+  "id": "dodgers",
+  "name": "Duck Dodgers",
+  "after": "Duck Dodgers' rocket (Duck Dodgers, 2003)",
+  "sources": "TV: Duck Dodgers.",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nCockpit only, cartoon. Boarding: the porthole hatch swings open, a little ladder, the owner drops into a\n1950s pulp rocket cockpit. Cockpit: chrome, dials, a big lever marked in Looney Tunes style. Interaction:\nthe lever (pull it and every dial spins), a button that pops out a flag (\"in the name of the Earth\").\nFlight: take-off on a cartoon flame and a run to the planet. Hull: faithful red and chrome rocket with fins.\nPart files: cockpit.js.",
+  "original": false
+ },
+ {
+  "id": "hailmary",
+  "name": "Hail Mary",
+  "after": "the Hail Mary (Project Hail Mary, 2026 film)",
+  "sources": "Films: hail-mary (sheets ready).",
+  "web": false,
+  "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nWalked in. Entry: the airlock. Areas stacked and joined by a ladder, under spin gravity: (1) the control\nroom, (2) the lab with its equipment and the xenonite tunnel where Rocky's side would join (Rocky is\nallowed inside as crew, not in front), (3) the dormitory with the three beds. Interactions: the lab\nmicroscope display, the beetle probe controls, the xenonite wall that lights to show Rocky beyond.\nFlight: the astrophage spin drive burn, the ship's long spine. Hull: faithful. Part files: control.js,\nlab.js, dorm.js.",
+  "original": false
+ },
+ {
+  "id": "anvil",
+  "name": "Anvil",
+  "after": "an original design: a dropship",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a dropship). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a dropship, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/anvil.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "halo",
+  "name": "Halo",
+  "after": "an original design: a ring scout",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a ring scout). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a ring scout, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/halo.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "heron",
+  "name": "Heron",
+  "after": "an original design: a tail-sitter lander",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a tail-sitter lander). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a tail-sitter lander, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/heron.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "kestrel",
+  "name": "Kestrel",
+  "after": "an original design: a light courier",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a light courier). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a light courier, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/kestrel.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "lancer",
+  "name": "Lancer",
+  "after": "an original design: a interceptor",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a interceptor). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a interceptor, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/lancer.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "manta",
+  "name": "Manta",
+  "after": "an original design: a flying-wing trader",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a flying-wing trader). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a flying-wing trader, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/manta.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "mule",
+  "name": "Mule",
+  "after": "an original design: a cargo hauler",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a cargo hauler). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a cargo hauler, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/mule.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "spindle",
+  "name": "Spindle",
+  "after": "an original design: a archive ship",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a archive ship). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a archive ship, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/spindle.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "trident",
+  "name": "Trident",
+  "after": "an original design: a survey ship",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a survey ship). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a survey ship, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/trident.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "tug",
+  "name": "Tug",
+  "after": "an original design: a forge tug",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a forge tug). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a forge tug, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/tug.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "twinhull",
+  "name": "Twinhull",
+  "after": "an original design: a catamaran shuttle",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a catamaran shuttle). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a catamaran shuttle, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/twinhull.js describes them; the references make it believable, not a copy."
+ },
+ {
+  "id": "wasp",
+  "name": "Wasp",
+  "after": "an original design: a one-seat runabout",
+  "original": true,
+  "web": true,
+  "sources": "No source to copy: it is an original design (a one-seat runabout). Reference photographs of real craft of its kind (aircraft, spacecraft, ground and sea vehicles; NASA, ESA and museum photo archives, manufacturer images) for proportions, materials, cockpits, hatches, ladders and believable detail. Never a film's or game's craft.",
+  "direction": "An original design; it must stay one (PRODUCT.md: no ship copies a film's craft or logo). Give it the TARDIS level of care: today it is one file with little more than a seat; it gets the folder shape (plan.js, kit.js, part files), an interior worth walking that fits a one-seat runabout, a way aboard that plays, a seat, and its flight. Keep its name, its silhouette idea and its way aboard as the header of world/ships/wasp.js describes them; the references make it believable, not a copy."
+ }
+]

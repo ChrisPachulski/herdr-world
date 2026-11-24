@@ -1,0 +1,221 @@
+// Start-up: build the deck, listen to the bridge, and draw.
+//
+// For checking a view without the mouse, the page takes:
+//   ?at=x,z&look=x,y,z   stand here and face there
+//   ?open=<agent key>    open that agent's panel once the fleet has arrived
+//   ?drop=<ship>:<area>  board the first docked ship of that kind straight into that area of its
+//                        rooms (the TARDIS: ?drop=tardis:library), once the fleet has arrived
+import { THREE } from '../storyboard/rig.js';
+import { buildDeck, EYE, WALL } from './deck.js';
+import { START, CZ } from './bowl.js';
+import { createFleet } from './fleet.js';
+import { createTow } from './tow.js';
+import { createPodium } from './podium.js';
+import { createCrew } from './crew.js';
+import { createSorties } from './sorties.js';
+import { createVoyage } from './voyage.js';
+import { createWall } from './wall.js';
+import { createGlow } from './glow.js';
+import { createWalker } from './walker.js';
+import { createHud } from './hud.js';
+
+const token = document.querySelector('meta[name="herdr-world-token"]').content;
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is rebuilt and while a ship is flying
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
+const deck = buildDeck(scene, renderer);
+const wall = createWall(scene, 0, WALL.y, WALL.z, WALL.w, WALL.h, Math.PI);
+const tow = createTow(scene, deck.door);
+let crew = null;
+const fleet = createFleet(deck, () => {
+  renderer.shadowMap.needsUpdate = true;
+  crew?.refresh();
+}, { tow, scene });
+crew = createCrew(scene, fleet, camera);
+let hud = null;
+let voyage = null;
+const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk());
+const podium = createPodium({ deck, renderer, camera, walker, seen: () => !voyage?.scene() });
+// The hangar is drawn with its glow; `?glow=0` draws it plain, to compare.
+const glowing = new URLSearchParams(window.location.search).get('glow') !== '0';
+const glow = createGlow(renderer);
+const sorties = createSorties(scene, fleet, {
+  shadow: () => {
+    renderer.shadowMap.needsUpdate = true;
+  },
+});
+hud = createHud({ token, canvas, camera, walker, fleet, ships: () => sorties.list(), board: (key) => voyage.board(key), away: () => voyage.busy(), here: () => voyage.here(), stale: reloadSoon, podium, screen: () => voyage?.screen() ?? null });
+voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked) });
+
+// A ship whose space has closed is not taken back to the stores while it is out flying or
+// the owner is aboard it; it goes once it is home and empty.
+fleet.holdWith((key) => {
+  const flight = sorties.track(key);
+  return (flight && flight.state !== 'docked') || voyage.holding() === key;
+});
+// Nor is any ship moved to another berth while one is flying under its own power or the owner
+// is aboard one: the layout waits for it to settle. A ship away beyond the mouth does not hold
+// it up; it comes home to wherever its berth has gone.
+fleet.pinWith((key) => {
+  const flight = sorties.track(key);
+  return (flight && flight.state !== 'docked' && flight.state !== 'away') || voyage.holding() === key;
+});
+
+const query = new URLSearchParams(window.location.search);
+const numbers = (name) => (query.get(name) || '').split(',').map(Number);
+let state = null;
+let live = false;
+let toOpen = query.get('open');
+let toDrop = query.get('drop')?.split(':') ?? null;   // [ship, area]: tried each frame until the ship is in its bay
+
+// When the bridge restarts it stops recognising this page, and every button would be
+// refused. So the page loads itself again, once, and comes back standing where it was.
+// It holds off while a reply is half written; the notice in the corner says to reload.
+function reloadSoon() {
+  if (document.getElementById('panel-text').value.trim()) return;
+  if (Date.now() - Number(sessionStorage.getItem('herdr-world-reloaded') || 0) < 15000) return;
+  sessionStorage.setItem('herdr-world-reloaded', String(Date.now()));
+  sessionStorage.setItem('herdr-world-spot', JSON.stringify({ x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, yaw: walker.yaw(), at: Date.now() }));
+  window.location.reload();
+}
+
+function redraw() {
+  if (state) wall.draw(state, Date.now(), live);
+}
+
+function listen() {
+  const source = new EventSource(`/events?t=${token}`);
+  source.onmessage = (event) => {
+    state = JSON.parse(event.data);
+    live = true;
+    fleet.update(state);
+    podium.idle((state.free ?? []).filter((id) => !fleet.moving().has(id)));
+    voyage.update(state);
+    hud.update(state);
+    hud.setLive(true);
+    redraw();
+    if (toOpen) {
+      hud.start(false);
+      hud.openPanel(toOpen);
+      toOpen = null;
+    }
+  };
+  source.onerror = () => {
+    live = false;
+    const refused = source.readyState === EventSource.CLOSED;
+    hud.setLive(false, refused);
+    redraw();
+    if (refused) reloadSoon();
+  };
+}
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+}
+
+// The ship the owner stands looking at is made ready to board: its room built and its shaders
+// compiled before F, which otherwise held the first picture aboard up by as much as three
+// seconds. Only with the view at rest, where the moment the build takes is not seen.
+const REST = 250;                                   // milliseconds the view rests on a ship first
+const rested = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), key: null, since: 0 };
+function readyFaced(now) {
+  const key = voyage.flying() || hud.busy() ? null : hud.faced();
+  const moved = rested.at.distanceToSquared(camera.position) > 1e-5 || Math.abs(rested.turn.dot(camera.quaternion)) < 0.99999;
+  rested.at.copy(camera.position);
+  rested.turn.copy(camera.quaternion);
+  if (key !== rested.key || moved) {
+    rested.key = key;
+    rested.since = now;
+    return;
+  }
+  if (!key || now - rested.since < REST) return;
+  rested.since = Infinity;
+  const within = voyage.ready(key);
+  if (within) renderer.compileAsync(within, camera).catch((error) => console.error('FAILED: the room ahead did not compile.', error));
+}
+
+// Every ship in the hangar is compiled once it is in place, not on first sight: a part first
+// seen while turning round, or on stepping out of a ship, held the picture up by as much as two
+// seconds. Again whenever the ships change, once they have stood still a second.
+const SETTLE = 1000;                                // milliseconds the ships stand unchanged first
+const hangar = { ships: '', since: 0, done: '' };
+function readyHangar(now) {
+  const ships = sorties.list().filter((ship) => ship.state === 'docked').map((ship) => ship.key).join();
+  if (ships !== hangar.ships) {
+    hangar.ships = ships;
+    hangar.since = now;
+  }
+  if (!ships || ships === hangar.done || now - hangar.since < SETTLE || voyage.scene()) return;
+  hangar.done = ships;
+  renderer.compileAsync(scene, camera).catch((error) => console.error('FAILED: the hangar did not compile.', error));
+}
+
+renderer.info.autoReset = false;                    // counted over the whole frame: the world, then the podium's projection and its glow
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);                     // asked for first, so a frame that fails cannot stop the next one
+  renderer.info.reset();
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!voyage.flying()) walker.update(dt);
+  fleet.tick(now / 1000);
+  if (crew && !voyage.scene()) {
+    // The crew is scenery. If it ever fails it is stood down where it is, and says so once.
+    try {
+      crew.tick(dt, now / 1000);
+    } catch (error) {
+      console.error('FAILED: the roaming crew stopped and has been stood down.', error);
+      crew = null;
+    }
+  }
+  sorties.tick(dt, now / 1000);
+  if (tow.tick(dt, now / 1000)) renderer.shadowMap.needsUpdate = true;
+  podium.tick(now / 1000, dt);
+  if (toDrop && live && voyage.drop(toDrop[0], toDrop[1] || null)) {
+    hud.start(false);
+    toDrop = null;
+  }
+  voyage.tick(dt, now / 1000);
+  deck.streaks.aim(camera);
+  hud.frame();
+  readyFaced(now);
+  readyHangar(now);
+  voyage.prerender(renderer);
+  renderer.render(voyage.scene() ?? scene, camera);
+  podium.render();
+  if (glowing && !voyage.scene() && !podium.mode()) glow.render();
+}
+
+// The owner arrives in the plaza, facing the podium with the fleet round it. `?at=x,z` (or
+// x,y,z: a terrace is y 7) stands them elsewhere, on the floor there nearest that height.
+const arrive = query.has('at') ? numbers('at') : [START.x, START.z];
+const [ax, ay, az] = arrive.length === 3 ? arrive : [arrive[0], 0, arrive[1]];
+const [lx, ly, lz] = query.has('look') ? numbers('look') : [0, 6, CZ];
+walker.go(new THREE.Vector3(ax, ay, az), new THREE.Vector3(lx, ly, lz), 0);
+if (query.has('at')) hud.start(false);
+const spot = JSON.parse(sessionStorage.getItem('herdr-world-spot') || 'null');
+sessionStorage.removeItem('herdr-world-spot');
+if (spot && Date.now() - spot.at < 30000 && !query.has('at')) {
+  walker.go(new THREE.Vector3(spot.x, spot.y ?? 0, spot.z), new THREE.Vector3(spot.x - Math.sin(spot.yaw) * 10, (spot.y ?? 0) + EYE, spot.z - Math.cos(spot.yaw) * 10), 0);
+  hud.start(false);
+}
+window.addEventListener('resize', resize);
+setInterval(() => {
+  fleet.recheck();
+  redraw();
+}, 5000);
+resize();
+listen();
+requestAnimationFrame(frame);
+window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium };

@@ -1,0 +1,141 @@
+// What the rooms of the Enterprise share: the colours and words of a session's state as the rest
+// of the world shows them, the ship's lettering, the finds the owner has made aboard (remembered
+// in this browser where it can), and red alert as the rooms below the bridge show it: alert
+// panels that flash and the room's lamps turned toward red while a session of the space is waiting
+// on the owner (drive.cloister).
+import { THREE, basic } from '../../../storyboard/rig.js';
+
+export const STATE = { blocked: '#FF6B5A', done: '#8BE39A', unknown: '#FFD45A', working: '#86CBFF', idle: '#EFE3A6' };
+export const WORD = { blocked: 'NEEDS YOU', done: 'FINISHED', unknown: 'UNSURE', working: 'WORKING', idle: 'STANDING BY' };
+export const RANK = { blocked: 0, done: 1, unknown: 2, working: 3, idle: 4 };
+export const FACE = '"Eurostile", "Microgramma", "Futura", "Avenir Next Condensed", "Arial Narrow", sans-serif';
+export const EMPTY = ['No space yet:', 'press Shift N'];
+
+// The sessions, whoever needs the owner first.
+export const ranked = (sessions) => [...(sessions ?? [])].sort((a, b) => (RANK[a.status] ?? 2) - (RANK[b.status] ?? 2));
+
+// A key string for what a display of sessions shows, so it is redrawn only when that changes.
+export const sessionKey = (drive) => JSON.stringify([!!drive.empty, (drive.sessions ?? []).map((entry) => [entry.key, entry.name, entry.status, entry.ctx ?? null])]);
+
+///////////////
+// Finds
+///////////////
+
+// The finds made aboard, by id, kept in this browser where it can keep anything. A browser that
+// keeps nothing still counts them for as long as the page is open.
+const KEEP = 'herdr-world:enterprise:found';
+let made = null;
+
+export function finds() {
+  if (made) return made;
+  made = new Set();
+  try {
+    const kept = JSON.parse(globalThis.window?.localStorage?.getItem(KEEP) ?? '[]');
+    if (Array.isArray(kept)) for (const id of kept) made.add(id);
+  } catch {
+    // nothing kept, or nothing can be
+  }
+  return made;
+}
+
+// Mark a find made; true the first time.
+export function found(id) {
+  const all = finds();
+  if (all.has(id)) return false;
+  all.add(id);
+  try {
+    globalThis.window?.localStorage?.setItem(KEEP, JSON.stringify([...all]));
+  } catch {
+    // kept for this visit only
+  }
+  return true;
+}
+
+// A number kept in this browser by name (where a find has got to), or `fallback`.
+export function recall(name, fallback = 0) {
+  try {
+    const v = Number(globalThis.window?.localStorage?.getItem(`herdr-world:enterprise:${name}`));
+    return Number.isFinite(v) && globalThis.window?.localStorage?.getItem(`herdr-world:enterprise:${name}`) !== null ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function keep(name, value) {
+  try {
+    globalThis.window?.localStorage?.setItem(`herdr-world:enterprise:${name}`, String(value));
+  } catch {
+    // kept for this visit only
+  }
+}
+
+// A small thing to find: a group named for picking, with a box no one sees round it that makes
+// it easier to point at.
+const REACH = new THREE.BoxGeometry(1, 1, 1);
+const unseen = new THREE.MeshBasicMaterial({ visible: false });
+export function findable(parent, name, at, reach = [0.2, 0.12, 0.2], turn = 0) {
+  const group = new THREE.Group();
+  group.name = name;
+  group.position.set(...at);
+  group.rotation.y = turn;
+  parent.add(group);
+  const proxy = new THREE.Mesh(REACH, unseen);
+  proxy.scale.set(...reach);
+  proxy.position.y = reach[1] / 2;
+  group.add(proxy);
+  return group;
+}
+
+// An unseen box round a small control, so it is easier to point at.
+export function hitBox(parent, name, w, h, d, x, y, z, turn = 0) {
+  const mesh = new THREE.Mesh(REACH, unseen);
+  mesh.scale.set(w, h, d);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = turn;
+  mesh.name = name;
+  parent.add(mesh);
+  return mesh;
+}
+
+///////////////
+// Red alert
+///////////////
+
+const ALERT = new THREE.Color('#FF2A1E');
+const DIM = new THREE.Color('#7A1A12');
+const LIT = new THREE.Color('#FF3A24');
+const REST = '#3A0D0A';
+
+// A room's red alert: the lamps it turns toward red, and one material for its alert panels.
+export function alarm(lamps) {
+  return {
+    lamps: lamps.map((light) => ({ light, white: light.color.clone(), power: light.intensity })),
+    material: basic(REST),
+    level: -1,
+  };
+}
+
+// An alert panel: a dark red lamp box, lit while the alert is on.
+export function alertPanel(parent, alert, w, h, x, y, z, turn = 0) {
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), alert.material);
+  panel.position.set(x, y, z);
+  panel.rotation.y = turn;
+  parent.add(panel);
+  return panel;
+}
+
+// Every frame: the panels flash and the lamps pulse red while `on`, and are put back when it is not.
+// Only a change of level touches the lamps.
+const mixed = new THREE.Color();
+export function flash(alert, t, on) {
+  if (!alert) return;
+  const pulse = on ? 0.5 + 0.5 * Math.max(0, Math.sin(t * Math.PI * 1.6)) : 0;
+  const level = on ? Math.round(pulse * 16) : -1;
+  if (level === alert.level) return;
+  alert.level = level;
+  for (const { light, white, power } of alert.lamps) {
+    light.color.copy(on ? mixed.copy(white).lerp(ALERT, 0.75) : white);
+    light.intensity = power * (on ? 0.3 + 0.45 * pulse : 1);
+  }
+  alert.material.color.copy(on ? mixed.copy(DIM).lerp(LIT, pulse) : mixed.set(REST));
+}

@@ -1,0 +1,327 @@
+// The scrap heap beside him, as a thing to point at from his shoulder. He eats metal, as he eats
+// his way through Dean's scrapyard in the film: click the heap and his left arm reaches out and
+// down to the next piece on top of it, without bending at the waist, so the shoulder under the
+// owner stays put. He picks it up, lifts it to his mouth, chews it three times and narrows his
+// eyes, pleased. The six pieces go in a fixed order, the bent rooftop TV aerial first (the
+// antenna he bites off Hogarth's house); once all six are gone the next click finds them back on
+// the heap and the order starts again.
+//
+// The heap is a wide, low mound of dark tangled rust, rising to plan.js HEAP.high against his left
+// hip, with oil drums, tyres, whole car bodies and the scrap-art mobile on its pole (heap, below).
+//
+// The heap is far below the shoulder, too far to point at by hand, so its pick target is an
+// undrawn disc on the line from the owner's eye, sitting or standing, to the heap's top (kit.js,
+// aimAt). He is posed by pose.js alone: this file only works out which piece and how far into
+// eating it he is, and adds that to the state the carry (giant.js) hands to pose.
+import { THREE, box, cyl } from '../../../storyboard/rig.js';
+import { ground } from '../stock.js';
+import { SEAT, PIECES, TIMING, HEAP, PALM_TOP, EAT } from './plan.js';
+import { aimAt, aim, hash, merge } from './kit.js';
+import { weld } from './skeleton.js';
+
+export const AREAS = [];
+export const DOORWAYS = [];
+
+// The heap's top: the middle of the six pieces lying on it, where his hand goes.
+export const TOP = [0, 1, 2].map((i) => PIECES.reduce((sum, piece) => sum + piece.at[i], 0) / PIECES.length);
+const ACROSS = 1.4;                                 // how wide the disc for the heap's top is, metres there: the pieces on top, not the whole heap, so it stays clear of his ear
+const NEAR = 0.6;                                   // how far from the eye its disc is: nearer than his head and ear, which stand between the seat and the heap
+const GRAB = 2.2;                                   // seconds in: the heap's copy hides and his hand's shows
+
+// Which piece he eats for the `fed`th click since he was boarded, counted from 1. They go in
+// order, so the pieces before it are the ones gone from the heap; the seventh finds all six back.
+export function meal(fed) {
+  return (((fed - 1) % PIECES.length) + PIECES.length) % PIECES.length;
+}
+
+// How many pieces are gone from the heap `p` seconds into eating piece n: the piece leaves the
+// heap the moment his hand closes on it.
+export function goneAt(n, p) {
+  return p >= GRAB ? n + 1 : n;
+}
+
+export function build({ zones }) {
+  const target = aimAt(zones.shoulder, SEAT.eye, TOP, ACROSS, 'ig-heap', NEAR);
+  return { target, fed: 0, seen: 0, asked: false, eat: null, eaten: 0, last: null, visit: null };
+}
+
+export const controls = [
+  {
+    id: 'ig-scrap',
+    part: 'ig-heap',
+    kind: 'heap',
+    label: 'Scrap heap: point him to a piece, and he eats it',
+    seconds: TIMING.eat,
+    // A click asks; idle starts him eating on the next frame, on its own clock.
+    move(p, own, state) {
+      if (!own || state?.count === undefined || state.count === own.seen) return;
+      own.seen = state.count;
+      own.asked = true;
+    },
+  },
+];
+
+// Finish whatever he was eating: a piece he has picked up is gone, one he has not stays.
+function stop(own) {
+  if (own.eat) own.eaten = goneAt(own.eat.n, own.eat.p);
+  own.eat = null;
+  own.asked = false;
+}
+
+export function idle(t, own, drive = {}, inner = {}) {
+  if (!own) return;
+  // A new visit, as the carry tells it (giant.js notes the fittings each visit is built with); a
+  // gap in the calls is only the page stalling, and he goes on eating.
+  const visit = inner.giant?.visit ?? null;
+  const fresh = own.last === null || t < own.last || visit !== own.visit;
+  own.visit = visit;
+  own.last = t;
+  if (fresh) {
+    // Boarded again: he stood up and was put back as he stands, the heap full.
+    own.eat = null;
+    own.asked = false;
+    own.eaten = 0;
+    own.fed = 0;
+  }
+  const docked = (drive.phase ?? 'docked') === 'docked';
+  if (!docked) stop(own);
+  if (own.asked && !own.eat && docked) {
+    own.fed += 1;
+    const n = meal(own.fed);
+    own.eat = { n, from: t, p: 0 };
+    own.eaten = n;
+  }
+  own.asked = false;
+  if (own.eat) {
+    own.eat.p = t - own.eat.from;
+    if (own.eat.p >= TIMING.eat) stop(own);
+  }
+  // Nothing to point at in flight, or while he is still eating the last.
+  own.target.visible = docked && !own.eat;
+
+  const state = inner.giant?.state;
+  if (!state) return;
+  if (state.eye) aim(own.target, state.eye);
+  state.eaten = own.eat ? goneAt(own.eat.n, own.eat.p) : own.eaten;
+  if (own.eat) state.eat = { n: own.eat.n, p: own.eat.p };
+}
+
+export function cockpit() {
+  return {};
+}
+
+// One piece of scrap he can eat, made in metres round its own middle, as one mesh.
+function piece(id, own) {
+  const shapes = [];
+  const put = (shape, x, y, z, rx = 0, ry = 0, rz = 0) => shapes.push([shape, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))]);
+  let material = own.rust;
+  if (id === 'aerial') {
+    // The rooftop TV aerial: the mast, and the bent crossbars of the array along it.
+    material = own.alu;
+    put(new THREE.CylinderGeometry(0.07, 0.07, 2.1, 6), 0, 0, 0, 0, 0, 0.12);
+    for (const [y, long, bent] of [[0.65, 1.4, 0.15], [0.28, 1.15, -0.1], [-0.1, 0.95, 0.3], [-0.45, 0.75, 0.05]]) put(new THREE.CylinderGeometry(0.045, 0.045, long, 5, 1, true), 0.04, y, 0, Math.PI / 2, bent, 0);
+    put(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 5), 0.3, 0.25, 0, 0, 0, 1.0);
+  } else if (id === 'hubcap') {
+    material = own.chrome;
+    put(new THREE.CylinderGeometry(0.31, 0.34, 0.05, 10), 0, 0, 0);
+    put(new THREE.SphereGeometry(0.16, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0.02, 0);
+  } else if (id === 'rail') {
+    material = own.steel;
+    put(new THREE.BoxGeometry(1.6, 0.05, 0.16), 0, -0.07, 0);
+    put(new THREE.BoxGeometry(1.6, 0.1, 0.03), 0, 0, 0);
+    put(new THREE.BoxGeometry(1.6, 0.05, 0.08), 0, 0.07, 0);
+  } else if (id === 'door') {
+    material = own.turq;
+    put(new THREE.BoxGeometry(1.05, 0.55, 0.07), 0, -0.15, 0);
+    put(new THREE.BoxGeometry(0.08, 0.42, 0.05), -0.45, 0.33, 0);
+    put(new THREE.BoxGeometry(0.85, 0.06, 0.05), 0.0, 0.52, 0, 0, 0, -0.06);
+    put(new THREE.BoxGeometry(0.06, 0.4, 0.05), 0.42, 0.3, 0, 0, 0, 0.12);
+  } else if (id === 'elbow') {
+    put(new THREE.TorusGeometry(0.3, 0.11, 5, 6, Math.PI / 2), 0, 0, 0);
+    put(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 8, 1, true), 0.3, -0.15, 0);
+    material = own.rust2;
+  } else {
+    material = own.drum;
+    put(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 8), 0, 0, 0);
+    for (const y of [-0.2, 0.2]) put(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 8, 1, true), 0, y, 0);
+  }
+  const mesh = new THREE.Mesh(merge(shapes), material);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+// The lowest points of a mesh as it is placed in its parent, each at least `apart` metres across
+// the deck from the others, lowest first.
+function lowPoints(mesh, apart = 0.5) {
+  mesh.updateMatrix();
+  const at = mesh.geometry.attributes.position;
+  const points = [];
+  for (let i = 0; i < at.count; i += 1) points.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(mesh.matrix));
+  points.sort((one, two) => one.y - two.y);
+  const picked = [];
+  for (const point of points) if (picked.every((kept) => Math.hypot(kept.x - point.x, kept.z - point.z) > apart)) picked.push(point);
+  return picked;
+}
+
+// The heap's ground plan: a grid of heights over his left side, wider than it is high. It rises
+// from the deck at x 4.0, 0.2 m off his hanging left hand (x 3.8), up a ragged slope to its crest
+// at 5.6 beside his hip, and beyond falls away low and long, to the scrapyard's flat ground.
+const GRID_X = [4.0, 4.5, 5.0, 5.6, 6.3, 7.0, 7.7, 8.4, 9.2, 10.0, 10.8];
+const GRID_Z = [-4.8, -3.9, -3.0, -2.1, -1.2, -0.3, 0.6, 1.5, 2.4, 3.3, 4.2];
+
+// How high the mound stands at (x, z) in the hull, before the ragged edge is added to it.
+function mound(x, z) {
+  if (x < GRID_X[0] + 1e-6) return 0;
+  const rise = Math.min(1, (x - GRID_X[0]) / (HEAP.crest[0] - GRID_X[0]));
+  const along = Math.min(1, Math.max(0, x - HEAP.crest[0]) / 5.6);
+  const across = Math.max(0, 1 - (((z - HEAP.crest[1]) / 5.2) ** 2));
+  const round = Math.hypot(x - HEAP.at[0], z - HEAP.at[1]);
+  const edge = Math.min(1, Math.max(0, (4.7 - round) / 1.3));
+  return HEAP.high * 0.97 * Math.sqrt(rise) * (1 - along) ** 1.6 * across ** 0.45 * edge * edge * (3 - 2 * edge);
+}
+
+// The tangled junk, as [shape, where, how big, how it lies]: the cars, drums, tyres and beams
+// thrown on the mound, each at [x, z] in the hull and sunk to a hold in the ground under it.
+const CARS = [[5.6, -1.9, 0.5, 0.2, 0.1, 'faded'], [7.6, 1.6, 2.2, -0.35, 0.3, 'rust2'], [8.6, -2.6, 4.0, 0.5, -0.4, 'red']];
+const DRUMS = [[5.0, 2.4, 0.4, 0.3], [6.4, -3.3, 1.3, 1.45], [8.8, 0.1, 2.5, 1.2], [9.8, 2.7, 0.2, 0.1]];
+const TYRES = [[5.9, 0.6, 0.9], [7.9, -1.7, 2.0]];
+const BEAMS = [[5.2, -3.0, 3.6, 2.8, 0.5], [6.4, -0.3, 2.9, 0.9, 0.6], [8.0, 0.2, 3.3, 2.1, 0.4], [9.2, 1.9, 2.6, 0.6, 0.5], [9.9, -1.6, 2.2, 2.4, 0.4]];
+
+// The heap: a corner of Dean's scrapyard on his left, ground equipment that stays on the berth
+// when he flies. A wide, low mound of dark tangled rust, ragged and faceted, rising to 8.0 m at
+// the crest beside his left hip; whole car bodies, oil drums, tyres and bent beams thrown into
+// it; and, beside it, the scrap-art mobile on its tall pole (frame 22). On top lie the six
+// pieces he eats, each on a lump of junk cut to its lowest point.
+export function heap(g, b, own) {
+  const yard = ground(g);
+  yard.name = 'ig-heap';
+  yard.position.set(HEAP.at[0], 0, HEAP.at[1]);
+  const set = (mesh, [x, y, z], rx = 0, ry = 0, rz = 0, shadow = true) => {
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(rx, ry, rz);
+    mesh.castShadow = shadow;
+    yard.add(mesh);
+    return mesh;
+  };
+  // Hull to yard coordinates, and the mound's height under a spot (the grid's own, so it is the
+  // height of the surface that is drawn).
+  const nodes = GRID_X.map((x, i) => GRID_Z.map((z, j) => {
+    const rag = i === 0 ? 0 : (hash(i * 17 + j * 5) - 0.5) * 1.9;
+    const low = mound(x, z);
+    return low > 0.4 ? low + rag * Math.min(1, low / 1.5) : 0;
+  }));
+  const skin = (x, z) => {
+    const fx = (Math.min(Math.max(x, GRID_X[0]), GRID_X.at(-1)));
+    const fz = (Math.min(Math.max(z, GRID_Z[0]), GRID_Z.at(-1)));
+    const i = Math.min(GRID_X.length - 2, GRID_X.findIndex((v) => v > fx) - 1);
+    const j = Math.min(GRID_Z.length - 2, GRID_Z.findIndex((v) => v > fz) - 1);
+    const u = (fx - GRID_X[Math.max(0, i)]) / (GRID_X[i + 1] - GRID_X[Math.max(0, i)]);
+    const w = (fz - GRID_Z[Math.max(0, j)]) / (GRID_Z[j + 1] - GRID_Z[Math.max(0, j)]);
+    const lo = nodes[i][j] * (1 - u) + nodes[i + 1][j] * u;
+    const hi = nodes[i][j + 1] * (1 - u) + nodes[i + 1][j + 1] * u;
+    return lo * (1 - w) + hi * w;
+  };
+
+  // The mound itself: one mesh, flat shaded so every ragged facet shows in the light.
+  const positions = [];
+  for (let i = 0; i < GRID_X.length - 1; i += 1) {
+    for (let j = 0; j < GRID_Z.length - 1; j += 1) {
+      const at = (a, c) => [GRID_X[i + a] - HEAP.at[0], nodes[i + a][j + c], GRID_Z[j + c] - HEAP.at[1]];
+      const flip = (i + j) % 2;
+      const [a, c, d, e] = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+      positions.push(...(flip ? [...a, ...e, ...c, ...c, ...e, ...d] : [...a, ...e, ...d, ...a, ...d, ...c]));
+    }
+  }
+  const ground3 = new THREE.BufferGeometry();
+  ground3.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  ground3.computeVertexNormals();
+  const lump = new THREE.Mesh(ground3, own.rust2);
+  lump.name = 'ig-mound';
+  set(lump, [0, 0, 0]);
+
+  // Whatever is placed on the mound sits at a spot, sunk into it, and never under the deck.
+  const lay = (mesh, x, z, sink, lift, rx, ry, rz) => {
+    mesh.rotation.set(rx, ry, rz);
+    mesh.position.set(x - HEAP.at[0], Math.max(skin(x, z) - sink, 0) + lift, z - HEAP.at[1]);
+    mesh.castShadow = true;
+    yard.add(mesh);
+    mesh.updateMatrixWorld(true);
+    const low = new THREE.Box3().setFromObject(mesh).min.y;
+    if (low < 0) mesh.position.y -= low;
+    return mesh;
+  };
+
+  // The six he eats, where plan.js puts them, and where each sits in his left hand once he has
+  // picked it up: the same piece, moved (pose).
+  const p = b.arms[EAT].p;
+  const hold = PALM_TOP(p);
+  const rests = {};
+  for (const { id, at: spot, turn } of PIECES) {
+    const top = piece(id, own);
+    set(top, [spot[0] - HEAP.at[0], spot[1], spot[2] - HEAP.at[1]], ...turn);
+    top.name = `ig-piece-${id}`;
+    top.userData = { yard, at: top.position.clone(), turn: top.rotation.clone(), grip: new THREE.Vector3(hold[0] + p * 0.2, hold[1] - 0.05, hold[2]), tilt: new THREE.Euler(turn[0] * 0.5, 0, p * Math.PI / 2) };
+    b.pieces.heap.push(top);
+    rests[id] = lowPoints(top);
+  }
+
+  // What each piece lies on: a lump of bent junk under its lowest point, its top at that point and
+  // its foot down in the mound.
+  const SUPPORTS = { aerial: 'cream', rail: 'rust', door: 'rust', hubcap: 'drum', elbow: 'rust2', drum: 'red' };
+  for (const [id, metal] of Object.entries(SUPPORTS)) {
+    const low = rests[id][0];
+    const foot = Math.max(skin(low.x + HEAP.at[0], low.z + HEAP.at[1]) - 0.6, 0);
+    const high = Math.max(low.y - foot, 0.2);
+    box(yard, 0.95, high, 0.8, own[metal], low.x, foot + high / 2, low.z, true).rotation.y = 0.3 + hash(id.length) * 2;
+  }
+
+  // Whole car bodies, half in the mound: a body, its cabin and the dark line of its windows.
+  for (const [x, z, turn, rx, rz, paint] of CARS) {
+    const car = new THREE.Group();
+    box(car, 1.8, 0.55, 3.6, own[paint], 0, 0, 0, true);
+    box(car, 1.5, 0.45, 1.6, own[paint], 0, 0.48, -0.2, true);
+    box(car, 1.54, 0.18, 1.2, own.nozzle, 0, 0.5, -0.2, false);
+    lay(car, x, z, 0.45, 0.35, rx, turn, rz);
+  }
+
+  // Oil drums, standing and lying, and tyres.
+  for (const [x, z, turn, lie] of DRUMS) {
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 6), own.drum);
+    lay(drum, x, z, 0.25, 0.35, lie, turn, lie > 1 ? 0.3 : 0.1);
+  }
+  for (const [x, z, turn] of TYRES) {
+    const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.2, 5, 6), own.tyre);
+    lay(tyre, x, z, 0.1, 0.5, 0.9 + turn * 0.3, turn, 0.4);
+  }
+
+  // Bent beams, girders and sheets of steel thrown across it.
+  for (const [x, z, long, turn, lean] of BEAMS) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, long), own.rust);
+    lay(beam, x, z, 0.1, 0.3, lean, turn, 0.3);
+  }
+
+  // The scrap-art mobile on its pole (frame 22): a tall brown pole standing in the yard, a
+  // crossbar at its head with the arm and its hanging pieces: a blue car on a wire, a wooden
+  // drum, a plank and a weight, all dark against the sky.
+  const [mx, mz] = HEAP.mobile.at;
+  const top = HEAP.mobile.high;
+  const mobile = new THREE.Group();
+  cyl(mobile, 0.1, 0.13, top, own.rust, 0, top / 2, 0, 6, true);
+  box(mobile, 3.4, 0.09, 0.09, own.nozzle, -1.1, top - 0.15, 0, true).rotation.z = 0.05;
+  box(mobile, 0.09, 0.45, 0.09, own.nozzle, 0.55, top + 0.1, 0, false);
+  box(mobile, 2.2, 0.07, 0.07, own.nozzle, -2.4, top - 0.95, 0, true).rotation.z = -0.08;
+  box(mobile, 0.04, 1.1, 0.04, own.nozzle, -0.9, top - 0.8, 0, false);
+  box(mobile, 0.04, 0.85, 0.04, own.nozzle, -3.3, top - 1.4, 0, false);
+  const wagon = new THREE.Group();
+  wagon.position.set(-3.3, top - 2.2, 0);
+  wagon.rotation.set(0.2, 0.4, 2.9);
+  mobile.add(wagon);
+  box(wagon, 0.8, 0.4, 1.7, own.faded, 0, 0, 0, true);
+  box(wagon, 0.7, 0.3, 0.8, own.faded, 0, 0.3, 0, true);
+  cyl(mobile, 0.17, 0.17, 0.7, own.rust2, -2.0, top - 1.7, 0, 8, true).rotation.z = Math.PI / 2;
+  box(mobile, 0.22, 0.9, 0.07, own.rust2, -1.9, top - 0.45, 0, true);
+  box(mobile, 0.7, 0.07, 0.07, own.rust, -0.6, top - 0.55, 0, false);
+  lay(mobile, mx, mz, 0.2, 0, 0, 0, 0);
+  weld(yard, new Set([...b.pieces.heap, lump]), true);
+  return yard;
+}

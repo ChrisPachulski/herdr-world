@@ -1,0 +1,422 @@
+// The hangar as a bowl (layout F of storyboard/hangar-plans.js, "Bowl, two tiers"): a round
+// hall with the ship podium in the middle of a clear plaza, and the fleet round it, nose in.
+// Each machine has a wedge of the ring; its shorter ships stand on the floor tier and its taller
+// ones on a terrace 7 m up behind them, so from the plaza nothing stands behind anything. A
+// lane is kept clear from the ship stores' door, in the wall behind the plaza, to the plaza,
+// and ships fly out through a mouth in the far wall.
+//
+// Nothing here touches the page: the layout, the floor the owner walks, and the ways a towed
+// ship and a ship taking off go, as plain numbers. deck.js builds the hall, fleet.js stands the
+// ships on their berths, walker.js walks the floor, tow.js and sorties.js move ships, and
+// bowl.test.mjs checks the layout for every docked set.
+//
+// Angles round the bowl are bearings from its middle, atan2(x, z - CZ): 0 toward the stores
+// door (+z), growing toward +x.
+
+export const NEAR = 40;                             // z of the stores door, in the hall's wall behind the plaza
+export const HALL = 128;                            // the radius the whole pool of 32 ships fits in: the stores door and the flight paths are set by it
+export const SKIN = 7;                              // metres from the back of the fleet to the glass wall, which stands only as far out as the fleet needs
+export const CZ = NEAR - HALL;                      // z of the hall's middle, where the podium stands
+export const HIGH = 52;                             // the hall's height: a grand room, and room for the tallest ship to fly out over the tallest on the terrace
+export const EYE = 2.3;                             // the walker's eye over the floor
+export const TIERS = 2;
+export const RISE = 7;                              // metres between the floor tier and the terrace
+export const GAP = 3;                               // metres between ships in a wedge
+export const MACHINE_GAP = 9;                       // metres of floor between machines' wedges, at the floor tier's noses
+export const TIER_GAP = 3;                          // metres from the floor tier's longest ship to the terrace tier's noses
+export const PLAZA = 26;                            // metres from the podium's middle to the nearest ship, at the least
+export const LANE = 20;                             // metres of the ring left to the stores lane, at the floor tier's noses
+export const EMPTY = 12;                            // metres of the ring a machine with no ship docked keeps, for its board
+export const MIN_DEPTH = 20;                        // the least a tier is deep, so a near-empty hall keeps its terrace back
+export const LIP = 1.5;                             // metres of terrace in front of the terrace tier's noses
+export const DAIS = 10.6;                           // the podium's radius at the floor
+export const KEEP = 11.3;                           // metres from the middle the feet keep off the dais
+export const START = { x: 3, z: CZ + 20 };          // where the owner arrives, in the plaza facing the podium
+export const DOOR = { w: 26, h: 23, deep: 34 };     // the stores' doorway and how far the stores go back
+export const STREET = DOOR.w / 2;                   // half the stores lane's width, as wide as the doorway
+// The order of the wedges round the bowl from the right of the lane, seen from the plaza
+// looking at the door: the slots fleet.json gives the machines, as the storyboard has them.
+export const ORDER = ['near-left', 'far-left', 'hub', 'far-right', 'near-right'];
+// The hangar mouth in the far wall (bearing pi), that ships fly out through: half its width, and
+// how high its sill and its lintel are.
+export const MOUTH = { half: 30, low: 18, high: 50 };
+export const RAMP = { half: 2.4, run: 24 };         // a ramp up to the terrace: half its width and its longest run
+export const CLIMB = 0.7;                           // the highest step the feet take on the hangar floor
+export const HALO = { y: HIGH - 12, r: 13, tube: 0.55 };  // the truss hung over the podium
+export const CLEAR = 1.5;                           // metres a flying hull keeps over anything it passes
+
+const TAU = Math.PI * 2;
+export const bearing = (x, z) => {
+  const a = Math.atan2(x, z - CZ);
+  return a < 0 ? a + TAU : a;
+};
+export const at = (phi, r) => [Math.sin(phi) * r, CZ + Math.cos(phi) * r];
+export const radius = (x, z) => Math.hypot(x, z - CZ);
+
+// A ship's footprint at rest, nose toward +z, from its built hull: { minX, maxX, minZ, maxZ, top }.
+export const widthOf = (f) => f.maxX - f.minX;
+export const lengthOf = (f) => f.maxZ - f.minZ;
+
+// Where every docked ship stands. `machines` lists each machine with its slot and the ships it
+// holds: [{ id, slot, ships: [shipId, ...] }]. Every machine of ORDER that is listed keeps a
+// wedge; an empty one only wide enough for its board. `footprint(shipId)` gives the hull's
+// footprint at rest.
+//
+// For the ships the storyboard places this is its bowl({ tiers: 2 }): the ships of a wedge
+// sorted by height, the shorter half on the floor tier; each tier as deep as its longest ship;
+// the ring's inner radius the least, from PLAZA up in quarter metres, that seats every wedge,
+// the gaps between them and the lane; the wedges running round from the right of the lane.
+// One change: the slack is shared so that the gap between machines nearest the far wall is
+// centred on the mouth, as far as the slack allows, so a ship taking off climbs out over a gap.
+export function planBowl(machines, footprint) {
+  const slots = new Map(machines.map((m) => [m.slot, m]));
+  const groups = ORDER.filter((slot) => slots.has(slot)).map((slot) => {
+    const machine = slots.get(slot);
+    const sorted = [...machine.ships].sort((a, b) => footprint(a).top - footprint(b).top || a.localeCompare(b));
+    const n = sorted.length;
+    const per = Array.from({ length: TIERS }, (_, t) => Math.floor(n / TIERS) + (t < n % TIERS ? 1 : 0));
+    const rows = [];
+    let k = 0;
+    for (const c of per) {
+      rows.push(sorted.slice(k, k + c));
+      k += c;
+    }
+    return { machine: machine.id, slot, rows, empty: n === 0 };
+  });
+  const depth = Array.from({ length: TIERS }, (_, t) => Math.max(MIN_DEPTH, ...groups.flatMap((g) => g.rows[t].map((id) => lengthOf(footprint(id))))));
+  const radii = (r0) => {
+    const r = [r0];
+    for (let t = 1; t < TIERS; t += 1) r.push(r[t - 1] + depth[t - 1] + TIER_GAP);
+    return r;
+  };
+  const rowSpan = (row, r) => row.reduce((a, id) => a + widthOf(footprint(id)) + GAP, 0) / r;
+  const wedge = (g, r) => (g.empty ? EMPTY / r[0] : Math.max(...g.rows.map((row, t) => rowSpan(row, r[t]))));
+  const need = (r0) => {
+    const r = radii(r0);
+    return groups.reduce((a, g) => a + wedge(g, r), 0) + (groups.length - 1) * MACHINE_GAP / r0 + LANE / r0;
+  };
+  let r0 = PLAZA;
+  while (need(r0) > TAU) r0 += 0.25;
+  const r = radii(r0);
+  const fleet = r[TIERS - 1] + depth[TIERS - 1];
+  const lane = LANE / r0 / 2;
+  const gap = MACHINE_GAP / r0;
+  const spans = groups.map((g) => wedge(g, r));
+  // The slack, shared out: evenly, but with the gap nearest the far wall moved onto it as far
+  // as the slack allows.
+  const total = TAU - need(r0);
+  const shares = groups.map(() => total / Math.max(1, groups.length));
+  if (groups.length > 1) {
+    let best = null;
+    for (let k = 0; k < groups.length - 1; k += 1) {
+      const before = spans.slice(0, k + 1).reduce((a, s) => a + s, 0) + k * gap;
+      const even = lane + before + ((k + 1) * total) / groups.length + gap / 2;
+      if (!best || Math.abs(even - Math.PI) < Math.abs(best.even - Math.PI)) best = { k, before, even };
+    }
+    const want = Math.min(total, Math.max(0, Math.PI - lane - best.before - gap / 2));
+    for (let i = 0; i < groups.length; i += 1) shares[i] = i <= best.k ? want / (best.k + 1) : (total - want) / (groups.length - best.k - 1);
+  }
+  const berths = [];
+  const wedges = [];
+  let phi = lane;
+  for (const [i, g] of groups.entries()) {
+    const span = spans[i] + shares[i];
+    for (const [t, row] of g.rows.entries()) {
+      let a = phi + (span - rowSpan(row, r[t])) / 2;
+      for (const id of row) {
+        const f = footprint(id);
+        const w = (widthOf(f) + GAP) / r[t];
+        const mid = a + w / 2;
+        // The hull's middle on the bearing, so one that is wider on one side than the other
+        // keeps the gap to both its neighbours (the storyboard puts its origin there instead).
+        const [px, pz] = at(mid, r[t] + f.maxZ);
+        const off = (f.minX + f.maxX) / 2;
+        const yaw = mid + Math.PI;
+        const x = px - off * Math.cos(yaw);
+        const z = pz + off * Math.sin(yaw);
+        berths.push({ machine: g.machine, slot: g.slot, id, x, z, y: t * RISE, yaw, tier: t, phi: mid, nose: r[t], foot: f });
+        a += w;
+      }
+    }
+    const tallest = Math.max(0, ...g.rows.flatMap((row, t) => row.map((id) => t * RISE + footprint(id).top)));
+    wedges.push({ machine: g.machine, slot: g.slot, arc: [phi, phi + span], top: tallest, empty: g.empty });
+    phi += span + gap;
+  }
+  // The glass wall, just behind the fleet, and one terrace round the hall from just in front of
+  // the terrace tier to it, broken only by the stores lane.
+  const wall = Math.min(HALL - 2, fleet + SKIN);
+  const terrace = { r0: r[1] - LIP, r1: wall - 0.5, y: RISE };
+  // A ramp up to the terrace in the middle of each gap between machines, but for a gap beside a
+  // machine with no ship docked, so an empty bay is not framed by two ramps leading nowhere;
+  // each side of the stores lane keeps one ramp at the least.
+  const run = Math.min(RAMP.run, terrace.r0 - (r0 + 2));
+  // Where every gap on a side borders an empty bay, the one by the wider bay is kept.
+  const gaps = wedges.slice(1).map((w, i) => {
+    const pair = [wedges[i], w];
+    const width = Math.max(...pair.filter((p) => !p.empty).map((p) => p.arc[1] - p.arc[0]), 0);
+    return { phi: (wedges[i].arc[1] + w.arc[0]) / 2, from: terrace.r0 - run, to: terrace.r0, half: RAMP.half, beside: pair.some((p) => p.empty), width };
+  });
+  const side = (g) => g.phi < Math.PI;
+  const best = (g) => gaps.filter((o) => side(o) === side(g)).reduce((a, o) => (o.width > a.width ? o : a));
+  const ramps = gaps
+    .filter((g) => !g.beside || (!gaps.some((o) => !o.beside && side(o) === side(g)) && best(g) === g))
+    .map(({ beside, width, ...ramp }) => ramp);
+  return { r0, r, depth, fleet, wall, berths, wedges, terrace, ramps, lane };
+}
+
+// Where a berth's sign stands: in front of a floor-tier nose, leaning back on a low plinth like
+// a placard, so the eye looks over it at the ship; for a terrace-tier one, hung upright on the
+// terrace's face below its edge, so the walk along the edge stays open. Its width suits the ship.
+// In the world: the middle of its lower edge (x, z), the floor of its berth (y), its lower edge's
+// height (low), how far it leans back (tilt), the bearing its face looks along (toward the
+// middle), whether it is hung, and the floor it takes (foot: middle and half sizes).
+export const SIGN_H = 1.25;                         // a sign's height, along its face
+export const SIGN_FOOT = 0.25;                      // how high a floor sign's lower edge stands off its floor
+export const SIGN_TILT = 0.85;                      // radians a floor sign leans back from upright
+export const SIGN_HANG = 0.3;                       // how far a hung sign's top is under the terrace's edge
+export function signOf(berth) {
+  const w = Math.min(8.4, Math.max(4.6, widthOf(berth.foot) * 0.72));
+  const hung = berth.tier > 0;
+  const tilt = hung ? 0 : SIGN_TILT;
+  const r = hung ? berth.nose - LIP - 0.3 : berth.nose - 2.4;
+  const [x, z] = at(berth.phi, r);
+  const low = hung ? berth.y - SIGN_HANG - SIGN_H : berth.y + SIGN_FOOT;
+  const deep = SIGN_H * Math.sin(tilt);
+  const foot = { at: at(berth.phi, r + deep / 2), half: [w / 2 + 0.2, deep / 2 + 0.45] };
+  return { x, z, y: berth.y, low, tilt, w, h: SIGN_H, face: berth.phi + Math.PI, r, hung, foot };
+}
+
+// Where a waiting session's projection hangs over a berth: just in front of the nose, over its
+// sign, facing the middle; its emitter stands on the floor below.
+export const HOLO = { y: 5.9, w: 6.4, h: 3.7 };
+export function holoOf(berth) {
+  const r = berth.tier ? berth.nose - 0.3 : berth.nose - 0.8;
+  const [x, z] = at(berth.phi, r);
+  return { x, z, y: berth.y + HOLO.y, r, face: berth.phi + Math.PI, floor: berth.y };
+}
+
+// A berth's footprint as a rectangle in the world: its middle, its half sizes along its own
+// x and z, and its turn (a floorplan.js rect).
+export function rectOf(berth, grow = 0) {
+  const f = berth.foot;
+  const cx = (f.minX + f.maxX) / 2;
+  const cz = (f.minZ + f.maxZ) / 2;
+  const c = Math.cos(berth.yaw);
+  const s = Math.sin(berth.yaw);
+  return { kind: 'rect', at: [berth.x + cx * c + cz * s, berth.z - cx * s + cz * c], half: [widthOf(f) / 2 + grow, lengthOf(f) / 2 + grow], turn: berth.yaw };
+}
+
+// The corners of a rect, in the world.
+export function cornersOf(rect) {
+  const c = Math.cos(rect.turn ?? 0);
+  const s = Math.sin(rect.turn ?? 0);
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
+    const lx = u * rect.half[0];
+    const lz = v * rect.half[1];
+    return [rect.at[0] + lx * c + lz * s, rect.at[1] - lx * s + lz * c];
+  });
+}
+
+// Whether two rects overlap, by separating axes; less than `margin` metres apart counts.
+export function overlaps(a, b, margin = 0) {
+  const pa = cornersOf(a);
+  const pb = cornersOf(b);
+  for (const rect of [a, b]) {
+    const c = Math.cos(rect.turn ?? 0);
+    const s = Math.sin(rect.turn ?? 0);
+    for (const [ax, az] of [[c, -s], [s, c]]) {
+      const ra = pa.map(([x, z]) => x * ax + z * az);
+      const rb = pb.map(([x, z]) => x * ax + z * az);
+      if (Math.max(...ra) + margin <= Math.min(...rb) || Math.max(...rb) + margin <= Math.min(...ra)) return false;
+    }
+  }
+  return true;
+}
+
+// A ramp as a rect, and the height of its tread at a point.
+export function rampRect(ramp, extra = 0) {
+  const mid = (ramp.from + ramp.to + extra) / 2;
+  const [x, z] = at(ramp.phi, mid);
+  return { kind: 'rect', at: [x, z], half: [ramp.half, (ramp.to + extra - ramp.from) / 2], turn: ramp.phi };
+}
+export function rampHeight(ramp, x, z) {
+  const along = (x * Math.sin(ramp.phi) + (z - CZ) * Math.cos(ramp.phi) - ramp.from) / (ramp.to - ramp.from);
+  return RISE * Math.min(1, Math.max(0, along));
+}
+
+// The stores lane as a rect, from z `from` to the doorway.
+export const laneRect = (from, to = NEAR - 0.5, half = STREET) => ({ kind: 'rect', at: [0, (from + to) / 2], half: [half, (to - from) / 2], turn: 0 });
+
+// The floor the owner walks, as a floorplan.js plan: the floor tier, the stores lane through
+// the terrace, the terrace, the ramps between them, and what the feet keep off (the dais, every
+// docked hull on its own tier, the berths' signs). `extra` adds blocks.
+export function walkPlan(plan, extra = []) {
+  const { terrace, ramps } = plan;
+  const centre = [0, CZ];
+  // Under a ramp the floor is cut away where the tread is more than 0.2 m over it, so the feet
+  // go up it and not under it.
+  const under = ramps.map((ramp) => rampRect({ ...ramp, from: ramp.from + (ramp.to - ramp.from) * (0.2 / RISE) }));
+  const floor = { kind: 'circle', at: centre, r: terrace.r0, y: 0, holes: under };
+  const street = { ...laneRect(CZ + terrace.r0 - 4), y: 0 };
+  const top = { kind: 'ring', at: centre, r0: terrace.r0, r1: terrace.r1, y: RISE, holes: [laneRect(CZ, NEAR + 2, STREET + 0.3)] };
+  const treads = ramps.map((ramp) => ({ ...rampRect(ramp, 0.6), floor: (x, z) => rampHeight(ramp, x, z) }));
+  const blocks = [
+    { kind: 'circle', at: centre, r: KEEP, low: -1, high: 3 },
+    ...plan.berths.map((berth) => ({ ...rectOf(berth, 0.6), low: berth.y - 1, high: berth.y + 3 })),
+    ...plan.berths.filter((berth) => !berth.tier).map((berth) => {
+      const sign = signOf(berth);
+      return { kind: 'rect', at: sign.foot.at, half: sign.foot.half, turn: sign.face, low: berth.y - 1, high: berth.y + 3 };
+    }),
+    ...extra,
+  ];
+  return { climb: CLIMB, eye: EYE, areas: [{ id: 'hangar', zone: 'hangar', shapes: [floor, street, top, ...treads], blocks }], doorways: [] };
+}
+
+// Where to stand to look at a berth on foot: in front of its nose, on its own tier.
+export function frontOf(berth, out = 2.5) {
+  const [x, z] = at(berth.phi, berth.nose - (berth.tier ? Math.min(out, LIP - 0.4) : out));
+  return { x, z, y: berth.y };
+}
+
+// Where to stand to visit a session at a berth, looking at its projection: in the plaza in
+// front of it, nearer for one that is asking. A terrace berth is looked up at from the
+// plaza's edge.
+export function visitOf(plan, berth, asking) {
+  const r = berth.tier ? plan.r0 - (asking ? 5 : 9) : Math.max(KEEP + 2.5, plan.r0 - (asking ? 11 : 15));
+  const [x, z] = at(berth.phi, r);
+  return { x, z, y: 0 };
+}
+
+// Where to look at a machine's ships from: in the plaza toward its wedge, a little raised.
+// `wide` is the tangent of half the view's width: the view stands back far enough that the
+// wedge's floor tier fills the screen's width, at least 12 m before its noses and no further
+// back than the plaza's edge round the dais.
+export function lookout(plan, wedge, wide = 1) {
+  const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
+  const half = plan.r0 * Math.sin(Math.min(Math.PI / 2, (wedge.arc[1] - wedge.arc[0]) / 2));
+  const back = Math.max(12, half / (wide * 0.9));
+  const [sx, sz] = at(mid, Math.max(KEEP + 3, plan.r0 - back));
+  const [lx, lz] = at(mid, plan.r[1]);
+  return { stand: [sx, sz], look: [lx, 8, lz], lift: 3 };
+}
+
+// What the ships of each tier reach up to, at the most, over the floor.
+export function topsOf(plan) {
+  const tops = [0, RISE];
+  for (const berth of plan.berths) tops[berth.tier] = Math.max(tops[berth.tier], berth.y + berth.foot.top);
+  return tops;
+}
+
+///////////////
+// A towed ship's way between the stores and its berth
+///////////////
+
+// The way a towed ship goes between the stores and its berth, from the stores outward, as
+// stops: { x, z, y (its keel), yaw, leg }. Out of the stores it comes nose first down the lane
+// on its hover, nose in as it will stand; at the plaza's edge the lifters raise it over the
+// floor tier, carry it round the ring with its nose on the floor tier's noses (or further in, so
+// a hull longer than the floor tier is deep keeps its tail off the terrace tier) and always
+// toward the middle, out over the floor tier for a terrace berth, and let it down onto the berth.
+// `size` is { fore, aft, half, tall, below }; `berth` a berth of the plan.
+export const HOVER = 0.35;                          // metres a towed ship rides off the deck
+export function carryOf(plan, size) {
+  return Math.max(topsOf(plan)[0], RISE) + 1.2 + (size?.below ?? 0);
+}
+export function ringOf(plan, size) {
+  return Math.max(DAIS + 3 + size.fore, Math.min(plan.r0 + size.fore, plan.r0 + plan.depth[0] + 1 - size.aft));
+}
+export function towWay(plan, berth, size) {
+  const carry = carryOf(plan, size);
+  const ring = ringOf(plan, size);
+  const stops = [];
+  // Its origin, put so the middle of its hull's width runs along the bearing (`off` is how far
+  // that middle is from the origin, along the hull's own x).
+  const off = size.off ?? 0;
+  const add = (phi, r, y, leg) => {
+    const [x, z] = at(phi, r);
+    const yaw = phi + Math.PI;
+    stops.push({ x: x - off * Math.cos(yaw), z: z + off * Math.sin(yaw), y, yaw, leg });
+  };
+  stops.push({ x: off, z: NEAR + size.fore + 1.5, y: HOVER, yaw: Math.PI, leg: 'stores' });
+  add(0, ring, HOVER, 'lane');
+  add(0, ring, carry, 'lift');
+  // Round the ring the short way.
+  const to = berth.phi > Math.PI ? berth.phi - TAU : berth.phi;
+  const n = Math.max(1, Math.ceil(Math.abs(to) / 0.1));
+  for (let i = 1; i <= n; i += 1) add((to * i) / n, ring, carry, 'round');
+  // Out over its berth, the yaw kept as it came round (so a yaw is never a whole turn off the last).
+  const last = stops[stops.length - 1];
+  if (Math.hypot(berth.x - last.x, berth.z - last.z) > 0.05) stops.push({ x: berth.x, z: berth.z, y: carry, yaw: to + Math.PI, leg: 'out' });
+  stops.push({ x: berth.x, z: berth.z, y: berth.y, yaw: to + Math.PI, leg: 'down' });
+  return stops;
+}
+
+///////////////
+// A ship's way out of the hangar
+///////////////
+
+// How a hull takes up the air as it flies: how far it reaches along the way and to either side,
+// and below and above its origin. A ship that stands upright flies tipped onto its back, nose
+// first, so its height runs along the way.
+export function flightSize(size, upright) {
+  return upright
+    ? { along: size.tall, side: size.half, below: Math.max(size.fore, size.aft), above: Math.max(size.fore, size.aft) }
+    : { along: Math.max(size.fore, size.aft), side: size.half, below: size.below ?? 0, above: size.tall };
+}
+
+// The least height for a hull's origin at (x, z), flying along `heading`, to keep CLEAR over
+// every docked ship but its own (`own`) and over the terrace.
+function needAt(plan, own, fly, x, z, heading) {
+  const body = { kind: 'rect', at: [x, z], half: [fly.side + 0.5, fly.along + 0.5], turn: heading };
+  let need = 0;
+  for (const berth of plan.berths) {
+    if (berth === own) continue;
+    if (overlaps(body, rectOf(berth))) need = Math.max(need, berth.y + berth.foot.top);
+  }
+  const reach = Math.hypot(fly.side, fly.along) + 0.5;
+  if (radius(x, z) + reach > plan.terrace.r0 && Math.abs(x) + reach > STREET) need = Math.max(need, RISE);
+  return need + CLEAR + fly.below;
+}
+
+// The way a ship takes off: straight up off its berth, in toward the plaza and round it above
+// the floor tier's ships and outside the truss over the podium, then out over the far side and
+// through the mouth, climbing to keep clear of whatever is under it, and away. Gives
+// { points: [[x, y, z]] for its origin, the first straight over its berth; lift, how high it
+// rises off its berth before it moves off }. `home` is { x, y, z }, `own` its berth in the plan
+// and `fly` flightSize().
+export function flightWay(plan, home, own, fly) {
+  const phi = bearing(home.x, home.z);
+  const far = Math.PI;
+  const reach = Math.hypot(fly.side, fly.along);
+  const ring = Math.max(HALO.r + HALO.tube + reach + 1, plan.r0 - 4);
+  const flat = [[home.x, home.z]];
+  const r = radius(home.x, home.z);
+  if (r - ring > 2) flat.push(at(phi, ring));
+  const turn = far - phi;
+  const n = Math.ceil(Math.abs(turn) / 0.22);
+  for (let i = 1; i <= n; i += 1) flat.push(at(phi + (turn * i) / n, ring));
+  for (let rr = ring + 12; rr < HALL - 4; rr += 12) flat.push(at(far, rr));
+  flat.push(at(far, HALL - 2), at(far, HALL + 12), at(far, HALL + 150));
+  // The height over each point: what it must clear on the legs either side of it, never lower
+  // than the point before (it climbs as it goes), and over the mouth's sill once it is near it.
+  const heights = [];
+  let alt = home.y + 3;
+  for (let i = 0; i < flat.length; i += 1) {
+    const [x, z] = flat[i];
+    const prev = flat[Math.max(0, i - 1)];
+    const next = flat[Math.min(flat.length - 1, i + 1)];
+    let need = 0;
+    for (const [ax, az, bx, bz] of [[prev[0], prev[1], x, z], [x, z, next[0], next[1]]]) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
+      const heading = Math.atan2(bx - ax, bz - az) || 0;
+      for (let k = 0; k <= steps; k += 1) need = Math.max(need, needAt(plan, own, fly, ax + ((bx - ax) * k) / steps, az + ((bz - az) * k) / steps, heading));
+    }
+    if (radius(x, z) > HALL - reach - 4) need = Math.max(need, MOUTH.low + CLEAR + fly.below);
+    alt = Math.max(alt, need);
+    heights.push(alt);
+  }
+  // It rises straight off its berth to the height it first flies at.
+  if (heights.length > 1) heights[0] = heights[1];
+  const points = flat.map(([x, z], i) => [x, heights[i], z]);
+  return { points, lift: heights[0] - home.y };
+}

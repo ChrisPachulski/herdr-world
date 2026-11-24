@@ -1,0 +1,208 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Stack
+
+delegated: JavaScript end to end. A small Node bridge with no dependencies talks to
+Herdr; the page is plain ES modules with three.js stored in the repo (`vendor/three`); no build
+step. The owner left the choice open on 2026-11-14 with one constraint: keep the number
+of languages low.
+
+## Users
+
+One person: the owner of a small fleet of machines (five here) who runs many coding
+agents at once in Herdr, a terminal multiplexer. They sit at one of those machines, usually with several agents
+mid-task on the others, and need to know which agent is waiting on them and answer it
+without hunting through terminal panes.
+
+## Product Purpose
+
+herdr-world turns the fleet's live agent state into one first-person 3D place: a hangar
+deck. Each machine has a wedge of the hangar, each Herdr workspace (a space) is a ship
+berthed there, and each agent (a session) is one of that space's tabs. A session that is
+waiting on the owner is visible from across the hangar and can be answered on the spot.
+Success: the owner sees who needs them within a few seconds of looking, reaches that
+session in one move, and answers it without opening the terminal.
+
+## Positioning
+
+It is a view over the terminal Herdr the owner already runs, not a separate agent
+runner: every session in the world is a real pane on a real machine, and every reply
+typed in the world goes to that pane or is refused with the reason.
+
+## Operating Context
+
+- Herdr 0.9.5 on each machine; the other machines are reached through Herdr's saved
+  machine profiles.
+- Herdr reports each agent as `idle`, `working`, `blocked`, `done` or `unknown`, with
+  no timestamps, so time-in-state is tracked by the bridge.
+- The bridge refuses a typed reply to a blocked agent; a dialog is answered with keys.
+- The always-on machine holds the hub of the hangar.
+- A machine that is often unreachable is shown dark, not hidden.
+- Each machine that runs a bridge has its own copy of the code and its own `fleet.json`
+  (not in git; `fleet.example.json` is the template). Setting one up is in the
+  [README](README.md).
+
+## Capabilities and Constraints
+
+### The hangar
+
+- A round hall: the ship podium in the middle of a plaza, the fleet round it nose in on
+  two tiers, each machine a wedge under its own name board. Only ships that hold a space
+  are out; the rest wait in the stores, under the fleet wall of machines and urgent sessions.
+- A sign before each ship names its space and ship, with a lamp for each session in its
+  state's colour: needs you, finished, unsure, working, standing by. A waiting session
+  raises a projection over the sign with its question and answers; after ten minutes it
+  says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
+  seen.
+- A compass points to whoever needs the owner, and shows only while someone does.
+- Getting about: walking builds to a jog, Shift runs, G glides up to 90 m, and 1 to 5
+  glide to a lookout over a machine's ships. N answers the waiting session faced, or goes
+  to the next one that needs the owner and opens its window.
+- Twelve service droids roam the floor as scenery, with no state colour.
+
+### Boarding and the rooms aboard
+
+- F or a click on a ship or its sign boards it; B boards the ship nearest the middle of
+  the view. A dip to dark of under half a second and the owner stands inside. Nothing is
+  asked or announced (owner's decision, 2026-11-22).
+- Every one of the 32 ships has rooms of its own, walked into or (Duck Dodgers' Ship,
+  the USS Enterprise, The Iron Giant) beamed into. F works the control under the dot. One
+  Esc steps outside.
+- Sitting at the helm shows the seat's card (Take off, the sessions, "New session here")
+  and opens the latest session's window. A ship with no space offers to start one.
+
+### The session window
+
+Its layout is a binding commitment (see Brand Commitments). Beyond that:
+
+- Sessions are tabs in Herdr's tab order; [ and ] move between them.
+- The open session gets one plain sentence on what it is doing, a note of the last thing
+  this page sent it, and what it is for ("Goal: ..." or "You last asked: ..."). The
+  conversation follows as prose, the terminal's furniture left out. There is no raw
+  screen view.
+- The reply box names where the reply goes. Ctrl C stops a working agent (the page sends
+  it Esc). The agent's status line heads the window's Systems page.
+- The Razor Crest, the Millennium Falcon, the Enterprise and the TARDIS skin the window
+  in their own look; every other ship shows the deck's colours.
+
+### Answering
+
+- A waiting session's question is shown large, with the reason it asks and the command
+  it wants to run. One the page cannot read shows the foot of the screen instead.
+- The answers are one row of buttons: each numbered answer with its description (the
+  bridge keeps 200 characters of an answer, 600 of a description), or Up, Down and a named
+  Enter for an arrow-key list. The last, Cancel, sends Esc.
+- A click on an answer sends it. From the keyboard an answer takes two keys: a number
+  picks it and a line says what Enter would send and to whom; Enter sends it, any other
+  key drops it. Esc closes the window and never answers. Binding rule (2026-11-14, after
+  one stray key approved a pull request): one key must never approve anything.
+- A reply or close to a pane that has the focus on its machine is refused once, since
+  someone may be typing there; sending again goes through.
+
+### Sessions and spaces
+
+- New session (+ or A in the window, or "New session here" at the seat): a launcher from
+  the drawer, or any other one word (a letter first, up to 32 characters), is typed as it stands into a new tab in the same
+  workspace and folder, so its meaning stays in that machine's shell profile. If no agent
+  comes up the tab is closed and the shell's words are shown.
+- Closing a session closes its pane. X or the window's red power button only asks; the
+  closing takes a second press, on a button the keyboard does not start on. The bridge will not close a
+  machine's last terminal.
+- F2 renames the session (its Herdr tab), Shift F2 the space (its workspace), in place.
+- New space (F at the podium, Shift N, or the New space button): a ship from the stores,
+  shown turning over the podium, then the machine it will serve, a folder, a name and a
+  launcher. The bridge makes the workspace, `cd`s to the folder and types the launcher;
+  if no agent comes up it closes the workspace again.
+- Droids then tow the ship out of the stores to its berth, one tow at a time. When a
+  space closes its ship is towed back in, once it is home and empty.
+
+### Flights and systems
+
+- Take off (T) flies to one place: the system of the space berthed with the ship. The
+  owner stays in the room and watches the ship leave through its windows.
+- Every space has its own solar system, worked out by rule from its name as first seen
+  (`world/systems.js`), so every machine shows the same sky and a rename keeps it.
+- The space's first session is the planet; every other session is a moon. A waiting body
+  pulses red. The ship circles whichever session is open; 1 to 9 fly to one and open its
+  window, which works there as on the deck. V looks out and back in. B is home.
+- The TARDIS is flown from its console (a lever out, the handbrake home). The box fades
+  from its berth into the time vortex, the space's sessions rising through it as credits.
+
+### The bridge, berths and machines
+
+- The bridge serves the page on 127.0.0.1 only.
+- One pool of 32 ships serves every machine, one space to a ship. A bay has eight berths
+  (four at the hub); a ship keeps its berth, and one new to a bay takes the lowest free
+  berth that fits by `world/ships/sizes.json`. Guest ships go first: a space on a default ship
+  moves to a guest as soon as one is free. Only when a bay or the pool runs out do spaces
+  share a ship.
+- A machine's spaces are berthed by its own bridge; the others read those pairings over
+  ssh (every 20 s with a page open, two minutes without), so every page agrees. A machine that runs no bridge has its spaces berthed by the
+  first answering bridge in `fleet.json`.
+- When the bridge restarts, an open page reloads itself and comes back where the owner
+  stood, unless a reply is half written.
+
+### Not built yet
+
+- The page cannot move a space to another ship.
+- Two bridges that give out one free ship at once settle only once each has read the
+  other's pairings.
+- Time in a state counts from when the bridge first saw it ("over" when it began earlier).
+- A finished session stays marked finished until it is looked at in Herdr itself.
+- Work of over thirty minutes is not flagged, and an arriving session has no animation.
+
+## Brand Commitments
+
+- Original look. It must not copy Steve Edson's Herdr world.
+- Look chosen by the owner on 2026-11-14: the Station Deck take of Outpost, a hangar deck with a
+  heavy Star Wars theme. The theme comes from the setting; the
+  droids, the twelve default ships, the station and the lettering are original designs;
+  none copies a film's character, craft or logo.
+- Guest ships: twenty ships the owner named. Since 2026-11-15 (the owner's call) each is a
+  likeness of the ship it was named for, as close as simple shapes allow, under that
+  ship's own name: Rocinante, Slave I, Ebon Hawk, Millennium Falcon, USS Enterprise,
+  Arwing, Milano, Naboo Royal Starship, Duck Dodgers' Ship, Hail Mary, Ranger, Endurance,
+  Invisible Jet, The Iron Giant, Serenity, TIE Fighter, Planet Express Ship, Razor Crest,
+  Bebop and TARDIS.
+- The TARDIS is the owner's easter egg (2026-11-15): the tenth Doctor's, bigger on the
+  inside: a police box at twice the size of the show's prop, opening on the console room,
+  corridors, a wardrobe, a library, a pool and the zero room.
+- Private use. herdr-world is served on localhost only, from a private repository.
+  Likenesses and names of other people's ships are a private matter there; showing the
+  world, or pictures of it, to anyone else would need that looked at again first.
+- **The corner** (binding, 2026-11-22). Every screen's buttons sit together in one row at
+  the top right, all one size, as icons, ordered by importance with the most important
+  outermost: a screen's red power button is always outermost, Systems sits just inside
+  it, and the rest run inward in falling order. A button's name and key show only on
+  hover or keyboard focus. Y opens Systems over the whole screen and lists every option
+  and every key of that screen, a button's key taken from the button itself. Nothing else
+  on a screen explains keys: no key strip, legend or worded button, and no explanation of
+  keys everyone knows (Enter, Esc, the arrows, Ctrl C). `world/corner.js` is the one element
+  that does this, on every screen.
+- **The full-screen window** (binding, 2026-11-22). The session window fills the screen:
+  a plate in the top bar naming the space, its machine and its ship, with renaming (Shift
+  F2); the sessions as tabs under it, a waiting one red with how long it has waited, the
+  corner ending their row; then what the open one is doing, the conversation and the
+  reply. + or A opens the New session drawer (approved 2026-11-21): launchers in a grid by
+  engine and by checks, the risky column marked in red, each one's command on hover
+  (`launcherInfo` in `fleet.json`), the one used last picked first.
+
+## Evidence on Hand
+
+- Live Herdr state is the only content about agents; the world is drawn in code. There
+  are no logos.
+- Agent names, folders and questions shown in any mock-up are synthetic and must be
+  labelled as such.
+
+## Product Principles
+
+1. Whoever is waiting on the owner outranks everything else on screen.
+2. The world never lies about state: unknown and unreachable are shown as such.
+3. Nothing is sent to an agent without the owner seeing exactly where it goes.
+4. A glance must be enough; walking is for pleasure, not a toll.

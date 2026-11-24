@@ -1,0 +1,304 @@
+// The tow: droids bring a ship out of the stores behind the plaza to the berth its new space
+// has been given, and take a ship whose space has closed back in. Two lifter droids clamp onto
+// the hull's flanks and carry it a little off the deck; a marshal droid walks ahead with lit
+// wands. The way (bowl.js, towWay) runs from the stores down the lane, nose first and nose in
+// as the ship will stand; at the plaza's edge the lifters raise it over the floor tier, carry it
+// round the ring, out over its berth, and let it down onto it. Taking a ship in is the same, the
+// other way round.
+//
+// Nothing is passed through: the way is laid out over everything that stands, and
+// bowl.test.mjs checks it for every docked set. One tow at a time has the lane and the doorway,
+// from the stores to its berth or back, so two ships never meet; the others wait, in the stores
+// out of sight or on their berths.
+//
+// The ship stays in its berth's group throughout, as sorties.js keeps it, and is moved in the
+// berth's own coordinates.
+import { THREE, std, basic, box, cyl, ball, glow } from '../storyboard/rig.js';
+import { NEAR, CZ, KEEP, STREET } from './bowl.js';
+
+const PACE = { lane: 11, round: 9, out: 6, lift: 3.2, down: 2.6 };  // metres a second on each kind of leg, up or down for lift and down
+const SETTLE = 0.6;                                 // seconds a ship takes to settle onto its berth, or to lift off it
+const UP = new THREE.Vector3(0, 1, 0);
+
+const smooth = (k) => k * k * (3 - 2 * k);
+const easeIn = (p) => p * p * (2 - p);              // from rest, leaving at full pace
+const easeOut = (p) => 1 - (1 - p) * (1 - p) * (1 + p);  // arriving at full pace, coming to rest
+const spin = (from, to) => {
+  let d = to - from;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+};
+
+// A lifter: a squat drum with a hazard band, a repulsor disc under it and a clamp arm
+// reaching for the hull. Built facing +x; the one on the left is turned round.
+function lifter() {
+  const g = new THREE.Group();
+  const dark = std('#2C3139', { rough: 0.5, metal: 0.3 });
+  cyl(g, 0.75, 0.85, 0.7, dark, 0, 0, 0, 16);
+  cyl(g, 0.87, 0.87, 0.18, std('#C9A21B', { rough: 0.6 }), 0, 0.05, 0, 16, false);
+  ball(g, 0.42, std('#3A4049', { rough: 0.4, metal: 0.4 }), 0, 0.42, 0, 12, 8);
+  box(g, 0.3, 0.12, 0.5, basic('#7CCBFF', { fog: false }), 0.18, 0.55, 0, false);
+  cyl(g, 0.62, 0.62, 0.05, basic('#7CCBFF', { additive: true, opacity: 0.9, fog: false }), 0, -0.38, 0, 16, false);
+  box(g, 1.1, 0.22, 0.3, dark, -0.9, 0.05, 0, false);
+  box(g, 0.18, 0.7, 0.7, std('#C9A21B', { rough: 0.6 }), -1.45, 0.05, 0, false);
+  ball(g, 0.12, basic('#FF5A36', { fog: false }), 0, 0.88, 0, 8, 6, false);
+  const wash = glow(g, '#7CCBFF', 3.2, 0, -0.6, 0, 0.7);
+  return { group: g, wash };
+}
+
+// The marshal: a slim droid on two legs, a visor bar for a face, a lit wand in each hand.
+function marshal() {
+  const g = new THREE.Group();
+  const body = std('#B9C0CA', { rough: 0.5, metal: 0.2 });
+  const dark = std('#2A2E35', { rough: 0.6 });
+  const legs = [-1, 1].map((side) => {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.18, 1.0, 0);
+    box(leg, 0.16, 1.0, 0.18, dark, 0, -0.5, 0);
+    g.add(leg);
+    return leg;
+  });
+  box(g, 0.62, 0.9, 0.36, body, 0, 1.45, 0);
+  box(g, 0.64, 0.14, 0.38, std('#C9A21B', { rough: 0.6 }), 0, 1.2, 0, false);
+  box(g, 0.34, 0.3, 0.32, body, 0, 2.08, 0);
+  box(g, 0.3, 0.07, 0.04, basic('#7CCBFF', { fog: false }), 0, 2.1, 0.17, false);
+  const arms = [-1, 1].map((side) => {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.4, 1.82, 0);
+    box(arm, 0.12, 0.7, 0.12, dark, 0, -0.35, 0, false);
+    cyl(arm, 0.05, 0.05, 0.75, basic('#FF8A3A', { fog: false }), 0, -0.95, 0.12, 6, false);
+    glow(arm, '#FF8A3A', 1.1, 0, -1.1, 0.14, 0.8);
+    g.add(arm);
+    return arm;
+  });
+  return { group: g, legs, arms };
+}
+
+function release(object) {
+  object.traverse((child) => {
+    if (child.isSprite) child.material.dispose();
+    else if (child.isMesh) {
+      child.geometry.dispose();
+      child.material.dispose();
+    }
+  });
+  object.removeFromParent();
+}
+
+// `door` is the stores' doors (deck.js).
+export function createTow(scene, door) {
+  const tows = new Set();
+  let lane = null;                                  // the tow that has the lane and the doorway
+
+  // The hull's size in its own coordinates, at rest: how far its nose and tail reach, its
+  // half width and its height.
+  function sizeOf(craft) {
+    const keep = [craft.position.clone(), craft.quaternion.clone()];
+    const parent = craft.parent;
+    craft.removeFromParent();
+    craft.position.set(0, 0, 0);
+    craft.quaternion.identity();
+    craft.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(craft);
+    craft.position.copy(keep[0]);
+    craft.quaternion.copy(keep[1]);
+    parent?.add(craft);
+    return { fore: Math.max(1, bounds.max.z), aft: Math.max(1, -bounds.min.z), half: Math.max(1, -bounds.min.x, bounds.max.x), tall: Math.max(1, bounds.max.y) };
+  }
+
+  // The way as legs between its stops, each with how long it takes.
+  function legsOf(stops) {
+    const legs = [];
+    for (let i = 1; i < stops.length; i += 1) {
+      const a = stops[i - 1];
+      const b = stops[i];
+      // A leg is of the kind of the stop it runs to going out; coming in it is the same leg.
+      const kind = (b.leg === 'stores' ? a.leg : b.leg) ?? 'round';
+      const pace = PACE[kind] ?? PACE.round;
+      const seconds = kind === 'lift' || kind === 'down' ? Math.max(1.2, Math.abs(b.y - a.y) / pace) : Math.max(0.12, Math.hypot(b.x - a.x, b.z - a.z) / pace);
+      legs.push({ a, b, seconds, kind });
+    }
+    return legs;
+  }
+
+  function dock(tow) {
+    tow.lifters.forEach((item) => release(item.group));
+    release(tow.marshal.group);
+    tows.delete(tow);
+    if (lane === tow) lane = null;
+  }
+
+  // Start a tow along `way` (bowl.js towWay, from the stores outward). `inward` brings the ship
+  // out of the stores to its berth; otherwise it is taken from its berth into the stores.
+  // `done` runs once it is there.
+  function start(craft, anchor, { inward, way, done }) {
+    anchor.updateWorldMatrix(true, false);
+    const size = sizeOf(craft);
+    const stops = (inward ? way : [...way].reverse()).map((stop) => ({ ...stop }));
+    // Yaws kept within half a turn of the stop before, so a turn is never the long way round.
+    for (let i = 1; i < stops.length; i += 1) stops[i].yaw = stops[i - 1].yaw + spin(stops[i - 1].yaw, stops[i].yaw);
+    const lift = way.find((stop) => stop.leg === 'lift') ?? way[1];
+    const tow = {
+      craft, anchor, inward, size, done, stops,
+      legs: legsOf(stops),
+      ring: Math.hypot(lift.x, lift.z - CZ),
+      inverse: anchor.getWorldQuaternion(new THREE.Quaternion()).invert(), at: new THREE.Vector3(), yaw: stops[0].yaw,
+      leg: -1, t: 0, settle: inward ? 0 : 1, door: false,
+      marshal: marshal(),
+      lifters: [-1, 1].map((sx) => {
+        const item = lifter();
+        item.group.position.set(sx * (size.half + 1.5), Math.min(3.2, size.tall * 0.42), (size.fore - size.aft) / 2);
+        if (sx < 0) item.group.rotation.y = Math.PI;
+        craft.add(item.group);
+        return item;
+      }),
+    };
+    scene.add(tow.marshal.group);
+    craft.visible = true;
+    tows.add(tow);
+    place(tow, 0, 0, poseAt(tow), 0);
+    return tow;
+  }
+
+  // Where the hull is: on a leg `t` seconds in, or waiting at the start (leg -1: in the stores
+  // for the doors, or settled on its berth) or at the end of the way.
+  function poseAt(tow) {
+    if (tow.leg < 0) return { ...tow.stops[0], kind: 'wait' };
+    if (tow.leg >= tow.legs.length) return { ...tow.stops[tow.stops.length - 1], kind: 'wait' };
+    const { a, b, seconds, kind } = tow.legs[tow.leg];
+    const p = Math.min(1, tow.t / seconds);
+    // A run of legs of one kind starts from rest and comes to rest; between them it runs on.
+    const first = tow.leg === 0 || tow.legs[tow.leg - 1].kind !== kind;
+    const last = tow.leg === tow.legs.length - 1 || tow.legs[tow.leg + 1].kind !== kind;
+    const q = first && last ? smooth(p) : first ? easeIn(p) : last ? easeOut(p) : p;
+    return { x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q, z: a.z + (b.z - a.z) * q, yaw: a.yaw + (b.yaw - a.yaw) * q, kind };
+  }
+
+  // Put the hull and the marshal where the tow has them.
+  function place(tow, dt, seconds, pose, wobble) {
+    const at = new THREE.Vector3(pose.x, pose.y + wobble, pose.z);
+    // On its berth the hull sits on the berth itself; lifting off or settling, it eases between.
+    if (tow.settle > 0) {
+      const home = tow.inward ? tow.stops[tow.stops.length - 1] : tow.stops[0];
+      at.lerp(new THREE.Vector3(home.x, home.y, home.z), smooth(tow.settle));
+    }
+    tow.at.copy(at);
+    tow.craft.position.copy(tow.anchor.worldToLocal(at.clone()));
+    tow.craft.quaternion.copy(tow.inverse).multiply(new THREE.Quaternion().setFromAxisAngle(UP, pose.yaw));
+    tow.yaw = pose.yaw;
+    const walking = !['wait', 'lift', 'down'].includes(pose.kind);
+    // The marshal walks the floor ahead of the nose, facing the way the ship is going, kept in the
+    // lane or the plaza: it never walks in among the ships or onto the dais.
+    const nose = new THREE.Vector3(Math.sin(pose.yaw), 0, Math.cos(pose.yaw));
+    const spot = new THREE.Vector3(at.x, 0, at.z).addScaledVector(nose, tow.size.fore + 4.5);
+    const r = Math.hypot(spot.x, spot.z - CZ);
+    const inLane = Math.abs(spot.x) < STREET - 2 && spot.z > CZ + tow.ring - tow.size.fore;
+    const most = Math.max(KEEP + 2, tow.ring - tow.size.fore - 3);
+    const keep = !inLane && r > most ? most : r < KEEP + 1.5 ? KEEP + 1.5 : r;
+    if (keep !== r) spot.set(spot.x * (keep / Math.max(r, 0.1)), 0, CZ + (spot.z - CZ) * (keep / Math.max(r, 0.1)));
+    const m = tow.marshal;
+    if (!m.placed) {
+      m.group.position.copy(spot);
+      m.placed = true;
+    } else {
+      m.group.position.lerp(spot, Math.min(1, dt * 4));
+    }
+    m.group.rotation.y = pose.yaw;
+    m.legs.forEach((item, i) => {
+      item.rotation.x = Math.sin(seconds * 8 + i * Math.PI) * 0.5 * (walking ? 1 : 0);
+    });
+    m.arms.forEach((item, i) => {
+      item.rotation.x = -1.2 + Math.sin(seconds * 3 + i * Math.PI) * 0.6;
+      item.rotation.z = (i ? -1 : 1) * (0.2 + 0.25 * Math.sin(seconds * 3));
+    });
+    for (const item of tow.lifters) item.wash.material.opacity = 0.55 + 0.25 * Math.sin(seconds * 13 + item.group.position.x);
+  }
+
+  function finish(tow) {
+    if (tow.inward) {
+      // Square on its berth, exactly where the berth has it.
+      tow.craft.position.set(0, 0, 0);
+      tow.craft.quaternion.identity();
+    }
+    dock(tow);
+    tow.done?.();
+  }
+
+  return {
+    // Bring a ship out of the stores onto its berth along `way`: `craft` stands on its berth in
+    // `anchor` when called, and is moved to the stores before the doors open.
+    bring(craft, anchor, opts) {
+      return start(craft, anchor, { ...opts, inward: true });
+    },
+    // Take a ship off its berth into the stores along `way`. `done` runs once the doors are shut on it.
+    take(craft, anchor, opts) {
+      return start(craft, anchor, { ...opts, inward: false });
+    },
+    // The ships being towed, so nothing else moves them.
+    holds(craft) {
+      return [...tows].some((tow) => tow.craft === craft);
+    },
+    // Stop towing a ship whose machine has gone dark: its droids go, and nothing is called.
+    drop(craft) {
+      for (const tow of [...tows]) if (tow.craft === craft) dock(tow);
+    },
+    busy: () => tows.size > 0,
+    // What each tow is doing, for checking from the console: its leg, how far into it, where
+    // the hull is, whether it has the lane, and the doors.
+    peek: () => [...tows].map((tow) => ({ hull: tow.craft.uuid, inward: tow.inward, leg: tow.leg < 0 ? 'wait' : tow.legs[tow.leg]?.kind ?? 'end', t: +tow.t.toFixed(2), at: tow.at.toArray().map((v) => +v.toFixed(1)), lane: lane === tow, door: +door.open.toFixed(2) })),
+    tick(dt, seconds) {
+      if (lane && !tows.has(lane)) lane = null;
+      for (const tow of [...tows]) {
+        // One tow at a time has the lane, the whole way.
+        if (!lane) lane = tow;
+        if (lane !== tow) {
+          // Not its turn: one in the stores stays out of sight, one on its berth stays put.
+          tow.craft.visible = !tow.inward;
+          tow.marshal.group.visible = !tow.inward;
+          continue;
+        }
+        tow.craft.visible = true;
+        tow.marshal.group.visible = true;
+        if (tow.leg < 0) {
+          // Coming in: waiting in the stores for the doors. Going out: lifting off its berth.
+          if (tow.inward) {
+            if (door.open >= 0.999) tow.leg = 0;
+          } else {
+            tow.settle = Math.max(0, tow.settle - dt / SETTLE);
+            if (tow.settle === 0) tow.leg = 0;
+          }
+          tow.t = 0;
+        } else if (tow.leg < tow.legs.length) {
+          tow.t += dt;
+          const leg = tow.legs[tow.leg];
+          // Going in, it waits short of the doorway until the doors are open.
+          if (!tow.inward && tow.leg === tow.legs.length - 1 && door.open < 0.999) tow.t = Math.min(tow.t, leg.seconds * 0.5);
+          if (tow.t >= leg.seconds) {
+            tow.leg += 1;
+            tow.t = 0;
+          }
+        } else if (tow.inward) {
+          tow.settle = Math.min(1, tow.settle + dt / SETTLE);
+          if (tow.settle === 1) {
+            finish(tow);
+            continue;
+          }
+        } else {
+          tow.t += dt;
+          if (door.open <= 0.001 && tow.t > 0.6) {
+            finish(tow);
+            continue;
+          }
+        }
+        // The doors are wanted open while the hull is in the doorway or near it.
+        const end = tow.leg >= tow.legs.length;
+        tow.door = !(end && !tow.inward) && (tow.at.z + tow.size.aft > NEAR - 30 || (tow.inward && tow.leg < 0));
+        const moving = tow.leg >= 0 && !end;
+        place(tow, dt, seconds, poseAt(tow), moving ? Math.sin(seconds * 2.1) * 0.05 : 0);
+      }
+      const wanted = !!lane && tows.has(lane) && lane.door;
+      return door.drive(wanted ? 1 : 0, dt, seconds) || tows.size > 0;
+    },
+  };
+}

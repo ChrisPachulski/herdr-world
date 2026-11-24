@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="herdr-world-token" content="__HERDR_WORLD_TOKEN__">
+<title>herdr-world</title>
+<link rel="stylesheet" href="/world/fonts/fonts.css">
+<link rel="stylesheet" href="/world/world.css">
+</head>
+<body>
+<canvas id="view" aria-label="The station deck"></canvas>
+
+<header id="compass" hidden>
+  <svg id="needle" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 32 35 20 28 8 35Z"/></svg>
+  <div>
+    <p id="compass-count"></p>
+    <p id="compass-who"></p>
+  </div>
+</header>
+
+<p id="link" role="status">Reading the fleet</p>
+<div id="crosshair" aria-hidden="true"></div>
+<p id="target" hidden></p>
+<p id="control-tip" hidden></p>
+<p id="toast" role="status" hidden></p>
+
+<section id="enter">
+  <h1>herdr-world</h1>
+  <p id="enter-line">Reading the fleet.</p>
+  <button id="enter-go" type="button">Walk the deck</button>
+</section>
+
+<aside id="panel" hidden aria-labelledby="panel-tabs-title">
+  <header id="panel-top">
+    <div id="panel-plate">
+      <span id="panel-lamps" aria-hidden="true"><u></u><u></u><u></u><u></u><u></u></span>
+      <h2 id="panel-tabs-title"></h2>
+      <p id="panel-tabs-sub"></p>
+      <button id="panel-space-rename" class="pen" type="button" aria-label="Rename this space" aria-keyshortcuts="Shift+F2"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.6-3.1L10.4 3.1l2.5 2.5-6.8 6.8z M9 4.5l2.5 2.5"/></svg><span class="tip">Rename space <kbd>Shift F2</kbd></span></button>
+    </div>
+    <form id="panel-space-edit" class="rename" hidden>
+      <input id="panel-space-input" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-label="The space's new name">
+    </form>
+  </header>
+  <nav id="panel-tabs" aria-label="Sessions in this space">
+    <ol id="panel-tabs-list"></ol>
+    <button id="panel-new" type="button" aria-label="New session" aria-keyshortcuts="A"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span class="tip">New session <kbd>A</kbd></span></button>
+  </nav>
+  <div id="panel-drawer" hidden>
+    <form id="panel-new-other">
+      <input id="panel-new-name" type="text" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="The launcher to start it with: pick one below or type another">
+      <p id="panel-new-where"></p>
+    </form>
+    <div id="panel-new-grid" role="group" aria-label="Launchers"></div>
+  </div>
+  <section id="panel-main">
+    <div id="panel-now">
+      <span id="panel-fob" aria-hidden="true"><i></i><b></b><b></b><b></b></span>
+      <p id="panel-now-line"></p>
+      <p id="panel-state"></p>
+      <p id="panel-sent" hidden></p>
+    </div>
+    <form id="panel-name-edit" class="rename" hidden>
+      <input id="panel-name-input" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-label="The session's new name">
+    </form>
+    <p id="panel-topic" hidden></p>
+    <div id="panel-end-ask" role="group" aria-labelledby="panel-end-line" hidden>
+      <p id="panel-end-line"></p>
+      <button id="panel-end-no" type="button">Keep it</button>
+      <button id="panel-end-yes" type="button">Close it</button>
+    </div>
+    <p id="panel-tabs-note" role="status"></p>
+    <div id="panel-talk" tabindex="0" aria-label="The conversation so far"></div>
+    <div id="panel-dialog" hidden>
+      <p id="panel-question"></p>
+      <p id="panel-why" hidden></p>
+      <pre id="panel-wants" tabindex="0" aria-label="What it wants to do" hidden></pre>
+      <pre id="panel-screen" tabindex="0" aria-label="The foot of its screen, for a question this page could not read" hidden></pre>
+      <div id="panel-keys"></div>
+      <p id="panel-confirm" role="status" hidden></p>
+    </div>
+    <form id="panel-form">
+      <label for="panel-text" id="panel-label" class="unseen"></label>
+      <textarea id="panel-text" rows="1" spellcheck="true" placeholder="Reply"></textarea>
+      <p id="panel-note" role="status"></p>
+    </form>
+  </section>
+  <footer id="panel-meter" class="meter" hidden aria-hidden="true"></footer>
+</aside>
+
+<section id="cockpit" hidden aria-labelledby="cockpit-ship">
+  <div id="cockpit-head">
+    <h2 id="cockpit-ship"></h2>
+    <p id="cockpit-role"></p>
+  </div>
+  <div id="cockpit-spaces"></div>
+  <p id="cockpit-note" role="status"></p>
+</section>
+
+<section id="orbit" hidden aria-labelledby="orbit-space">
+  <h2 id="orbit-space"></h2>
+  <p id="orbit-line"></p>
+  <p id="orbit-at" role="status"></p>
+  <ol id="orbit-agents"></ol>
+</section>
+<div id="tags" hidden></div>
+
+<dialog id="founder" aria-labelledby="founder-title">
+  <div id="founder-stage" data-empty="true">
+    <svg id="holo-leads" aria-hidden="true">
+      <path id="holo-measure" class="measure"/>
+      <path id="holo-lead-size" class="lead"/>
+      <circle id="holo-dot-size" class="dot" r="3.5"/>
+      <path id="holo-lead-inside" class="lead"/>
+      <circle id="holo-dot-inside" class="dot" r="3.5"/>
+      <circle id="holo-ring" class="ring" r="9"/>
+    </svg>
+    <header id="holo-title">
+      <p id="holo-kicker">Ship podium  ·  projection</p>
+      <h3 id="holo-name"></h3>
+      <p id="holo-kind"></p>
+      <p id="holo-source"></p>
+    </header>
+    <div id="holo-calls">
+      <section id="holo-size" class="holo-call">
+        <h4>True size</h4>
+        <p><b id="holo-size-value"></b> <span id="holo-size-word"></span></p>
+      </section>
+      <section id="holo-inside" class="holo-call">
+        <h4>Inside</h4>
+        <p><b id="holo-inside-head"></b> <span id="holo-inside-line"></span></p>
+        <p id="holo-inside-names"></p>
+      </section>
+    </div>
+    <p id="holo-hint" aria-hidden="true">Drag to turn  ·  scroll to zoom</p>
+  </div>
+  <form id="founder-form" novalidate>
+    <header id="founder-head">
+      <div>
+        <h2 id="founder-title">New space</h2>
+        <p id="founder-line">Pick a ship from the stores and the machine it serves. Droids bring it out to that machine's bay, and an agent starts in a new Herdr workspace there.</p>
+      </div>
+    </header>
+    <fieldset id="founder-ships">
+      <legend>Ship <span id="founder-ship-line"></span></legend>
+      <div id="founder-ship-list" class="picks"></div>
+    </fieldset>
+    <fieldset id="founder-machines">
+      <legend>Machine it serves <span>its spaces, and its berths free</span></legend>
+      <div id="founder-machine-list" class="picks"></div>
+    </fieldset>
+    <div id="founder-where">
+      <div>
+        <label id="founder-folder-label" for="founder-folder">Folder</label>
+        <input id="founder-folder" type="text" list="founder-folders" placeholder="~/projects/thing" maxlength="200" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="founder-folder-hint">
+        <datalist id="founder-folders"></datalist>
+        <p id="founder-folder-hint">A folder already there; the agent starts in it.</p>
+      </div>
+      <div>
+        <label id="founder-name-label" for="founder-name">Name</label>
+        <input id="founder-name" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-describedby="founder-name-hint">
+        <p id="founder-name-hint">Left empty, it takes the folder's name.</p>
+      </div>
+    </div>
+    <fieldset id="founder-launchers">
+      <legend>Start it with</legend>
+      <div id="founder-launcher-list" class="picks"></div>
+      <input id="founder-other" type="text" placeholder="other alias" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Another alias or command to start the agent with">
+    </fieldset>
+    <footer id="founder-foot">
+      <p id="founder-note" role="status"></p>
+      <button id="founder-cancel" type="button">Cancel</button>
+      <button id="founder-go" type="submit">Start</button>
+    </footer>
+  </form>
+</dialog>
+
+<div id="shade" hidden aria-hidden="true"></div>
+<canvas id="warp" hidden aria-hidden="true"></canvas>
+
+
+<script type="module" src="/world/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Planning material stays on disk and out of git.
+.planning/
+plans/
+docs/plans/
+PLAN.md
+*-PLAN.md
+*-GOAL*.md
+*RESEARCH*.md
+*DISCUSSION-LOG*.md
+*CONTEXT*.md
+implementation-notes.md
+SPEC.md
+REVIEW.md
+VERIFICATION.md
+
+# Impeccable direction-round comps: the spent hand, no approval implied (kept on disk, out of git).
+.impeccable/mocks/decision/*
+
+# Each machine's own fleet: copy fleet.example.json to fleet.json and name your machines.
+fleet.json

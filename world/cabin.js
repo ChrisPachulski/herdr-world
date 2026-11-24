@@ -1,0 +1,1306 @@
+// The cabin: what happens between pressing F on a docked ship and taking off in it. F is
+// aboard: a short dip to dark and the owner is inside, with no walk up, no scene and nothing
+// to answer. In a ship with no room that is its seat, where the owner can look around until
+// they take off or get out.
+// A ship with a room inside it that is bigger than its hull is walked about in instead.
+//
+// A ship whose room has a floor plan (interior.plan) and is entered on foot (interior.entry
+// 'walk') sets the owner down just inside its doors (boardingSpot in floorplan.js). The room
+// is seen live through the open doors, and the hangar through them from inside; crossing the
+// doorway changes which of the two is drawn, with the eye where it was. Inside, only the parts
+// of the room the owner can see into are drawn, and the console's controls can be worked.
+//
+// A ship whose doorway faces some other way, or whose hull is built under true size, is walked
+// into the same way: the plan's threshold turns and grows the room to meet the hull (see
+// hullMap in floorplan.js). Across a doorway into a room grown from its hull, the eye comes
+// down from the hull's measure to the room's over the first few metres, and the pace with it,
+// so the step across is never felt.
+//
+// A ship entered by beaming (interior.entry 'beam') has no doorway: boarding plays the last
+// of the ship's own beam look as the owner arrives on the pad in its room, and the pads
+// carry them out and back in the same way.
+//
+// In a room the owner can also sit (a control whose act is 'sit'), be carried by a lift or a
+// ladder (act 'go'), and see out through windows and on screens (world/outside.js).
+//
+// A ship says how it is boarded in its own file under ships/; contract.md there has the
+// rules. A ship that says nothing gets the plain scene and cockpit from ships/stock.js.
+import { THREE, glow } from '../storyboard/rig.js';
+import { stockSeat, stockBoarding, stockCockpit } from './ships/stock.js';
+import { createEdgeLook } from './edgelook.js';
+import { standAt, walkStep, placeAt, seenFrom, hullMap, doorwayOf, within, onStorey, boardingSpot } from './floorplan.js';
+import { createPortal } from './portal.js';
+import { createWindows } from './outside.js';
+
+const BOARD = 0.2;                                  // seconds of darkening on boarding, and again of clearing once aboard
+const ARRIVE = 1;                                   // seconds at most that a beam takes to set down an owner who boards
+const ALOFT = 0.5;                                  // metres off the deck above which a porch is not somewhere to be set down
+const LEAVE = 0.5;                                  // seconds of dark on the way out
+const FOV = 62;
+const LAMP = 1.2;                                   // the cockpit lamp's strength when a ship asks for 1
+const FLOOD = 0.9;                                  // the berth floods' strength while a ship is being boarded
+const DOOR = 1.3;                                   // metres from a room's door at which the owner walks out through it
+const REACH = { yaw: 1.9, pitch: 0.95 };            // how far the head turns in a seat, in radians
+const WALK = 5.5;                                   // metres a second on foot inside a room
+const STROLL = 5.5;                                 // metres a second on foot before a ship's doors: the room's own pace, so the step aboard keeps it
+const TALL = 1.7;                                   // eye height on foot inside a room
+const TURN = 1.8;                                   // radians a second for Q and E
+const SWING = 1.6;                                  // seconds for a pair of doors to swing fully open or shut
+const NEAR_DOORS = 2.8;                             // metres from the doorway at which walking up to it opens the doors
+const NEAR_PORCH = 4.2;                             // the same from outside: the first step toward them from where the owner is set down
+const PASS = 0.6;                                   // how far open the doors must be for the feet to go through
+const FAR_DOORS = 7;                                // metres from it at which they swing shut again behind the owner
+const HAND = 3.4;                                   // metres the owner can reach a control from
+const POOL = 10;                                    // lamps that light a room at once; the nearest of those in view get them
+const SHELL = 0.4;                                  // how far in from the footprint of a hull walked into its inside begins
+const LINTEL = 0.3;                                 // how far over the top of its doorway that inside reaches
+// Stepping into a room bigger than its hull: degrees the view opens out, seconds to open and to
+// settle back; the pitch the gaze lifts to for the first `up` seconds, up the rotor to the dome,
+// the pitch it then comes back to, and how fast it eases.
+const REVEAL = { wider: 10, rise: 0.9, settle: 2.6, lift: 0.12, up: 1.0, level: 0, ease: 2.2 };
+// How a room flown from inside throws the owner about at full shake: metres of judder sideways
+// and up, radians of fast roll, and a slow roll that swings at `hz` under it. A lurch is one
+// throw as the lever goes (and a smaller one as the room comes to rest), dying away over `lasts`.
+const SHAKE = { side: 0.08, up: 0.08, roll: 0.012, sway: 0.05, hz: 0.4 };
+const LURCH = { side: 0.16, drop: 0.07, roll: 0.07, lasts: 1.6, land: 0.6 };
+const BLEND = 2.5;                                  // metres in from a doorway over which a room grown from its hull comes to its own measure
+const STILL = 1.4;                                  // seconds of standing still on a pad that work it
+const GO = 1.2;                                     // seconds a lift or a ladder takes, when its control does not say
+const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'];
+const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+const smooth = (p) => p * p * (3 - 2 * p);
+
+function release(group) {
+  group.traverse((child) => {
+    if (child.isSprite) {
+      child.material.dispose();
+    } else if (child.isMesh || child.isLineSegments || child.isPoints) {
+      child.geometry.dispose();
+      for (const material of [].concat(child.material)) {
+        material.map?.dispose();
+        material.dispose();
+      }
+    }
+  });
+  group.removeFromParent();
+}
+
+// A hull's bounding box in the ship's own coordinates, whichever way its bay is turned.
+function sizeOf(craft, hull) {
+  craft.updateWorldMatrix(true, true);
+  const inverse = craft.matrixWorld.clone().invert();
+  const bounds = new THREE.Box3();
+  const one = new THREE.Box3();
+  hull.traverse((child) => {
+    if (!child.isMesh) return;
+    child.geometry.computeBoundingBox();
+    bounds.union(one.copy(child.geometry.boundingBox).applyMatrix4(inverse.clone().multiply(child.matrixWorld)));
+  });
+  return { min: bounds.min.toArray(), max: bounds.max.toArray() };
+}
+
+// Whether every group above an object is on show.
+function shown(object) {
+  for (let at = object; at; at = at.parent) if (!at.visible) return false;
+  return true;
+}
+
+// `busy` is true while a panel has the keyboard; `typing` says whether a key was typed into a box.
+// `onControl(control)` is told whenever a control in a room is worked. `tip` shows a control's name.
+// `onSit(seat)` is told when the owner sits down in a room, and `onSit(null)` when they get up.
+export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeated, onLeft, onControl, onSit, typing, busy }) {
+  // Lights are made once and left dark, so boarding never changes how many lights the hangar has.
+  const lamp = new THREE.PointLight('#FFE9C8', 0, 14, 0);  // lights the cockpit; dark until someone is aboard
+  const floods = [-1, 1].map(() => new THREE.PointLight('#EEF3FF', 0, 90, 0));  // one over each side of the berth
+  scene.add(lamp, ...floods);
+  const rooms = new Map();                          // ship id -> the room: built once and kept
+  const keys = new Set();
+  const eye = new THREE.Vector3();
+  const aim = new THREE.Vector3();
+  const head = { yaw: 0, pitch: 0 };
+  const edge = createEdgeLook(canvas);              // the cursor at an edge of the view turns the head
+  const feet = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };  // on foot: y is the floor; in the room's coordinates, or the ship's outside it
+  const cursor = { x: 0, y: 0, in: false };         // where the pointer is on the canvas
+  const ray = new THREE.Raycaster();
+  const point = new THREE.Vector2();
+  const look = new THREE.Euler(0, 0, 0, 'YXZ');
+  const turn = new THREE.Quaternion();
+  // What the cabin is doing, for the room to show: written by this file and by voyage.js.
+  // `sky` is the colour of the light outside the doors when it is not the hangar's, or null.
+  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, feet };
+  // What lies outside the doors: the hangar, or wherever the ship is now. `craft` places the
+  // box there; `step` is whether the owner may walk out into it; `depth` is how near and far a
+  // camera there must see.
+  let outside = null;
+  let mode = 'none';                                // none, approach, scene, seated, leaving
+  let t = 0;
+  let ship = null;                                  // the ship boarded: its craft, its file's spec and what was built for this visit
+  let held = null;                                  // a moment of the scene to stand still at, for looking at it
+  let dragging = false;
+  let steering = true;                              // false while voyage.js has the camera
+  let hover = null;                                 // the control the owner is pointing at
+  let landing = null;                               // where a quick visit puts the owner down: { area }
+  const working = [];                               // controls moving after a click: { control, start }
+  let retip = false;                                // a control was worked: its tip may now read otherwise
+
+  function put(pose, inRoom) {
+    eye.set(...pose.at);
+    aim.set(...pose.look);
+    if (!inRoom) {
+      ship.craft.localToWorld(eye);
+      ship.craft.localToWorld(aim);
+    }
+    camera.position.copy(eye);
+    camera.lookAt(aim);
+  }
+
+  function setFov(fov) {
+    if (Math.abs(camera.fov - fov) < 0.01) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+
+  function dark(amount) {
+    shade.style.opacity = String(amount);
+    shade.hidden = amount <= 0;
+  }
+
+  function show(pose) {
+    ship.inRoom = !!pose.room && !!ship.room;
+    ship.hull.visible = !(pose.inside && !ship.seat.keepHull) && !ship.inRoom;
+    ship.cabin.visible = !ship.inRoom;
+    put(pose, ship.inRoom);
+    setFov(pose.fov ?? FOV);
+    dark(pose.fade ?? 0);
+    // The cockpit lamp comes on as the owner goes in, and hangs just above and behind the seat.
+    // The berth's floods stay up for as long as the hull is on show.
+    const light = ship.seat.light ?? {};
+    lamp.color.set(light.color ?? '#FFE9C8');
+    lamp.intensity = pose.inside && !ship.inRoom ? LAMP * (light.intensity ?? 1) : 0;
+    flood(ship.hull.visible ? 1 : 0);
+  }
+
+  function flood(amount) {
+    for (const light of floods) light.intensity = FLOOD * amount;
+  }
+
+  // ---- a room ----
+
+  // Build a ship's room once: its scene, its zones, its lamps gathered into a pool of a few
+  // that light whatever is in view, and its controls found by name.
+  function roomOf(spec, paint) {
+    if (rooms.has(spec.id)) return rooms.get(spec.id);
+    const within = new THREE.Scene();
+    const parts = spec.interior.build(within, paint) ?? {};
+    const zones = new Map();
+    for (const child of within.children) if (child.userData.zone) zones.set(child.userData.zone, child);
+    const lamps = [];
+    const pool = [];
+    if (zones.size) {
+      for (const [zone, group] of zones) {
+        group.traverse((child) => {
+          if (!child.isPointLight) return;
+          child.visible = false;
+          lamps.push({ light: child, zone, at: new THREE.Vector3() });
+        });
+      }
+      for (let i = 0; i < POOL; i += 1) {
+        const light = new THREE.PointLight('#FFFFFF', 0, 10, 1);
+        within.add(light);
+        pool.push(light);
+      }
+    }
+    const controls = (spec.interior.controls ?? []).map((control) => ({ control, object: within.getObjectByName(control.part) ?? null, state: { on: false, count: 0 } }));
+    const marker = glow(within, '#FFE6B0', 0.5, 0, -100, 0, 0.55);
+    marker.visible = false;
+    const windows = createWindows(within);
+    const room = { scene: within, parts, zones, lamps, pool, controls, marker, windows, plan: spec.interior.plan ?? null, inner: null, zone: null };
+    rooms.set(spec.id, room);
+    return room;
+  }
+
+  // Which zones to draw from a camera standing in `zone`: that one and those seen through its
+  // doorways. Then light them from the pool: every lamp of the zone the eye is in first, then
+  // the nearest of the rest.
+  const sight = new THREE.Frustum();
+  const sightBox = new THREE.Sphere();
+  const viewing = new THREE.Matrix4();
+  const lampAt = new THREE.Vector3();
+  function frame(room, zone, view) {
+    if (!room.zones.size) return;
+    viewing.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
+    sight.setFromProjectionMatrix(viewing);
+    const sees = (doorway) => sight.intersectsSphere(sightBox.set(lampAt.set(doorway.at[0], doorway.at[1] + doorway.span[1] / 2, doorway.at[2]), Math.hypot(...doorway.span) / 2));
+    const drawn = room.plan ? seenFrom(room.plan, zone, sees) : new Set(room.zones.keys());
+    for (const [id, group] of room.zones) group.visible = drawn.has(id);
+    const eyeAt = new THREE.Vector3().setFromMatrixPosition(view.matrixWorld);
+    const lit = room.lamps.filter((entry) => drawn.has(entry.zone));
+    for (const entry of lit) entry.at.setFromMatrixPosition(entry.light.matrixWorld);
+    lit.sort((a, b) => (b.zone === zone) - (a.zone === zone) || a.at.distanceToSquared(eyeAt) - b.at.distanceToSquared(eyeAt));
+    room.pool.forEach((light, i) => {
+      const entry = lit[i];
+      if (!entry) {
+        light.intensity = 0;
+        return;
+      }
+      light.position.copy(entry.at);
+      light.color.copy(entry.light.color);
+      light.intensity = entry.light.intensity;
+      light.distance = entry.light.distance;
+      light.decay = entry.light.decay;
+    });
+    room.zone = zone;
+  }
+
+  // ---- on foot: the porch outside the doors, and the room ----
+
+  const walkIn = () => ship?.spec.interior?.entry === 'walk';
+  const beamIn = () => ship?.spec.interior?.entry === 'beam';
+  // A ship with a porch outside and a planned room inside, walked or beamed into.
+  const onFoot = () => walkIn() || beamIn();
+  // The way out through the doorway: its bearing in the hull's coordinates and in the room's.
+  const outShip = () => ship.spec.interior.plan.threshold.out ?? 0;
+  const outRoom = () => outShip() + ship.map.turn;
+  // Whether a height in the room is on the doorway's own storey (onStorey in floorplan.js).
+  const atDoorway = (y) => onStorey(ship.spec.interior.plan.threshold, y, ship.map?.scale ?? 1);
+  // A ship flown with the owner kept in the room, the world outside seen through its windows.
+  const windowed = () => ship?.spec.interior?.flight?.view === 'windows';
+
+  // How far the room is from its own measure at the feet: 1 for a room the size of its hull, and
+  // for one grown from it the hull's measure at the doorway, coming to 1 over BLEND metres in.
+  function stature() {
+    const map = ship.map;
+    if (!map || map.scale === 1 || ship.where !== 'room' || !walkIn()) return 1;
+    const { threshold } = ship.spec.interior.plan;
+    const d = doorwayOf(threshold.room, outRoom(), feet.x, feet.z);
+    if (Math.abs(d.across) > threshold.half * map.scale + 1 || d.out < -BLEND || d.out > 0.1 || !atDoorway(feet.y)) return 1;
+    return map.scale + (1 - map.scale) * smooth(Math.min(1, Math.max(0, -d.out) / BLEND));
+  }
+
+  // Whether (x, z) on the porch is inside a block standing on a floor at height y.
+  const fenced = (blocks, x, z, y) => (blocks ?? []).some((block) => y >= (block.low ?? -Infinity) && y <= (block.high ?? Infinity) && within(block, x, z));
+
+  // Where the feet may go, and the floor there: { y, zone } or null.
+  function standing(x, z) {
+    const interior = ship.spec.interior;
+    const plan = interior.plan;
+    if (ship.where === 'porch') {
+      const porch = plan.porch;
+      if (porch.body) {
+        const { half } = plan.threshold;
+        const plane = plan.threshold.ship[2];
+        const body = porch.body.half;
+        const inBox = Math.abs(x) < body[0] + 0.3 && Math.abs(z) < body[1] + 0.3;
+        if (inBox && !(drive.ajar > PASS && Math.abs(x - plan.threshold.ship[0]) < half - 0.25 && z > plane - 0.6)) return null;
+        return { y: porch.floor(x, z), zone: null };
+      }
+      // A porch with no box to go round: its floor (null where the feet may not go, told how far
+      // open the doors are), a step at a time, clear of every block.
+      const y = porch.floor(x, z, ease(drive.ajar));
+      if (y === null || y === undefined || Math.abs(y - feet.y) > plan.climb + 1e-6 || fenced(porch.blocks, x, z, y)) return null;
+      return { y, zone: null };
+    }
+    if (plan) {
+      const at = standAt(plan, x, z, feet.y, drive.ajar > PASS);
+      if (!at) return null;
+      // Seen from the doors, the way out ends at the doorway unless there is somewhere to step out to.
+      const threshold = plan.threshold;
+      if (threshold && walkIn() && !outside?.step) {
+        const d = doorwayOf(threshold.room, outRoom(), x, z);
+        if (Math.abs(d.across) < threshold.half * ship.map.scale && d.out > -0.3 && atDoorway(at.y)) return null;
+      }
+      return at;
+    }
+    const walk = interior.walk;
+    const [cx, cz] = walk.centre ?? [0, 0];
+    if (Math.hypot(x - cx, z - cz) > walk.radius) return null;
+    if ((walk.blocks ?? []).some((block) => Math.hypot(x - block.at[0], z - block.at[1]) < block.r)) return null;
+    return { y: walk.floor ? walk.floor(x, z) : 0, zone: null };
+  }
+
+  // Put the camera where the feet are: in the room, or outside in the hangar about the box.
+  function place(seconds) {
+    look.set(feet.pitch, feet.yaw, 0, 'YXZ');
+    turn.setFromEuler(look);
+    // Taking off throws the room once, and landing once more, gentler.
+    if (drive.phase !== ship.phaseWas) {
+      if (drive.phase === 'lift') ship.lurch = { at: seconds, size: 1 };
+      else if (drive.phase === 'land') ship.lurch = { at: seconds, size: LURCH.land };
+      ship.phaseWas = drive.phase;
+    }
+    const since = ship.lurch ? seconds - ship.lurch.at : Infinity;
+    const thrown = since >= 0 && since < LURCH.lasts ? Math.exp(-since * 3) * Math.sin(since * 10) * ship.lurch.size : 0;
+    const shake = drive.shake;
+    const jolt = shake ? [Math.sin(seconds * 37) * 0.6 + Math.sin(seconds * 23) * 0.4, Math.sin(seconds * 41) * 0.5 + Math.sin(seconds * 17) * 0.5, Math.sin(seconds * 29)] : [0, 0, 0];
+    const roll = jolt[2] * SHAKE.roll * shake + Math.sin(seconds * Math.PI * 2 * SHAKE.hz) * SHAKE.sway * shake + thrown * LURCH.roll;
+    if (ship.sitting) {
+      // Seated: the eye at the seat, the head turned from the way the seat faces.
+      const { eye: at, look: ahead } = ship.sitting.seat;
+      eye.set(at[0] + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, at[1] + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop + Math.sin(seconds * 1.1) * 0.006, at[2]);
+      camera.position.copy(eye);
+      camera.lookAt(aim.set(ahead[0] + eye.x - at[0], ahead[1] + eye.y - at[1], ahead[2] + eye.z - at[2]));
+      camera.rotateY(head.yaw);
+      camera.rotateX(head.pitch);
+      if (roll) camera.rotateZ(roll);
+      return;
+    }
+    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + TALL * stature() + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
+    if (ship.where === 'porch') {
+      ship.craft.updateWorldMatrix(true, false);
+      camera.position.copy(ship.craft.localToWorld(eye));
+      camera.quaternion.copy(ship.craft.getWorldQuaternion(new THREE.Quaternion()).multiply(turn));
+    } else {
+      camera.position.copy(eye);
+      camera.quaternion.copy(turn);
+      if (roll) camera.rotateZ(roll);
+    }
+  }
+
+  // The doors: open when F or a click asks, or when the owner walks up to them facing them;
+  // shut again once they are well away. Both pairs, outside and in, move together. Walking up
+  // opens them once, as the owner comes near; F then has the last word until they walk off.
+  function doorsFollow(dt) {
+    const plan = ship.spec.interior.plan;
+    const [dx, , dz] = ship.where === 'porch' ? plan.threshold.ship : plan.threshold.room;
+    const far = Math.hypot(feet.x - dx, feet.z - dz);
+    const toward = ship.where === 'porch' ? Math.cos(feet.yaw - outShip()) : -Math.cos(feet.yaw - outRoom());  // 1 when facing the doors square on
+    // The doors stay shut in flight, and in orbit for a ship that keeps its way in shut out there.
+    const still = drive.phase === 'docked' || (drive.phase === 'orbit' && !windowed());
+    const near = far < (ship.where === 'porch' ? NEAR_PORCH : NEAR_DOORS) && toward > 0.45 && still && (ship.where === 'porch' || atDoorway(feet.y));
+    if (near && !ship.nearDoors) ship.doorsWanted = 1;
+    ship.nearDoors = near;
+    if (!still) ship.doorsWanted = 0;
+    if (far > (plan.threshold.far ?? FAR_DOORS)) ship.doorsWanted = 0;
+    const was = drive.ajar;
+    drive.ajar = Math.min(1, Math.max(0, drive.ajar + (ship.doorsWanted ? 1 : -1) * (dt / SWING)));
+    if (drive.ajar !== was || ship.doorsShown !== drive.ajar) swing();
+  }
+
+  function swing() {
+    ship.doorsShown = drive.ajar;
+    const p = ease(drive.ajar);
+    ship.spec.interior.doors?.(p, ship.parts, ship.room.parts);
+    ship.porchPortal.mesh.visible = drive.ajar > 0;
+    ship.room.portal.mesh.visible = drive.ajar > 0;
+  }
+
+  // Just over the sill of a room bigger than its hull the view opens out, as if the room drew
+  // back from the eye, and then settles to its usual width while the owner takes it in. The
+  // gaze comes level meanwhile, from the doors to the room.
+  function reveal(dt) {
+    if (ship.reveal === undefined || ship.reveal === null || ship.spec.interior.reveal === false) return;
+    const since = drive.t - ship.reveal;
+    const looked = ship.looked !== undefined && ship.looked > ship.reveal;  // the owner has turned the head themselves
+    if (since < REVEAL.rise + REVEAL.settle * 0.5 && !looked) feet.pitch += ((since < REVEAL.up ? REVEAL.lift : REVEAL.level) - feet.pitch) * Math.min(1, dt * REVEAL.ease);
+    const open = since < REVEAL.rise ? smooth(Math.max(0, since) / REVEAL.rise) : 1 - smooth(Math.min(1, (since - REVEAL.rise) / REVEAL.settle));
+    setFov(FOV + REVEAL.wider * open);
+    if (since >= REVEAL.rise + REVEAL.settle) settle();
+  }
+
+  function settle() {
+    if (!ship || ship.reveal === undefined || ship.reveal === null) return;
+    ship.reveal = null;
+    setFov(FOV);
+  }
+
+  // Walk. Returns 'out' when the owner has walked out of the ship.
+  function stroll(dt, seconds) {
+    const lean = edge.turn(dt);
+    const turning = ((keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0)) * TURN * dt;
+    if (ship.sitting || ship.going || ship.beaming) {
+      // Seated, carried or beamed: the head turns and the feet stay where they are.
+      if (ship.sitting) {
+        head.yaw = Math.min(REACH.yaw, Math.max(-REACH.yaw, head.yaw + lean.yaw + turning));
+        head.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, head.pitch + lean.pitch));
+      } else {
+        feet.yaw += lean.yaw + turning;
+        feet.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, feet.pitch + lean.pitch));
+      }
+      if (ship.going) carry(seconds);
+      if (ship.beaming) beaming();
+      // The way in still shuts for flight while the owner sits.
+      if (ship.sitting && walkIn()) doorsFollow(dt);
+      place(seconds);
+      camera.updateMatrixWorld();
+      if (ship.room.plan && ship.where === 'room') frame(ship.room, ship.zone, camera);
+      return null;
+    }
+    feet.yaw += lean.yaw + turning;
+    feet.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, feet.pitch + lean.pitch));
+    const ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const across = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const was = { x: feet.x, y: feet.y, z: feet.z };
+    if (ahead || across) {
+      // In a room grown from its hull the pace comes up from the porch's, in the hull's measure,
+      // to the room's own over the first metres in from the doorway.
+      const grown = ship.where === 'room' && ship.map && ship.map.scale !== 1 ? stature() : 1;
+      const k = grown === 1 ? 1 : (grown - ship.map.scale) / (1 - ship.map.scale);
+      const walking = grown === 1 ? WALK : STROLL * ship.map.scale + (WALK - STROLL * ship.map.scale) * k;
+      const pace = ((ship.where === 'porch' ? STROLL : walking) * dt) / Math.hypot(ahead, across);
+      const dx = (-Math.sin(feet.yaw) * ahead + Math.cos(feet.yaw) * across) * pace;
+      const dz = (-Math.cos(feet.yaw) * ahead - Math.sin(feet.yaw) * across) * pace;
+      const step = walkStep(feet, dx, dz, standing, ship.where === 'room' ? ship.spec.interior.plan : null);
+      if (step) {
+        feet.x = step.x;
+        feet.z = step.z;
+        feet.y = step.y;
+        if (step.zone) ship.zone = step.zone;
+      }
+    }
+    if (walkIn()) {
+      doorsFollow(dt);
+      const crossed = cross(was);
+      if (crossed) return crossed;
+    }
+    if (beamIn()) pads(dt, was);
+    if (ship.where === 'room') reveal(dt);
+    place(seconds);
+    camera.updateMatrixWorld();
+    if (ship.room.plan && ship.where === 'room') frame(ship.room, ship.zone, camera);
+    if (onFoot()) {
+      if (ship.where === 'porch' && Math.hypot(feet.x, feet.z) > ship.spec.interior.plan.porch.away) return 'away';
+      return null;
+    }
+    // Walking up to the door is walking out. The owner must first have come away from it.
+    const door = ship.spec.interior.door.at;
+    const far = Math.hypot(feet.x - door[0], feet.z - door[2]);
+    if (far > DOOR * 2) ship.cameAway = true;
+    return ship.cameAway && far < DOOR ? 'out' : null;
+  }
+
+  // Stepping across the doorway changes which world the feet are in, and nothing else.
+  function cross(was) {
+    const { threshold } = ship.spec.interior.plan;
+    const map = ship.map;
+    const put = (at) => {
+      [feet.x, feet.y, feet.z] = at;
+    };
+    if (ship.where === 'porch') {
+      const before = doorwayOf(threshold.ship, outShip(), was.x, was.z);
+      const after = doorwayOf(threshold.ship, outShip(), feet.x, feet.z);
+      if (before.out >= 0 && after.out < 0 && Math.abs(after.across) < threshold.half) {
+        // Through the doorway only onto a floor of the room within a step: under a shut ramp the
+        // feet are below the room's floor, and there the doorway is a wall.
+        const inside = map.toRoom([feet.x, feet.y, feet.z]);
+        if (!standAt(ship.spec.interior.plan, inside[0], inside[2], inside[1], drive.ajar > PASS)) {
+          put([was.x, was.y, was.z]);
+          return null;
+        }
+        put(inside);
+        feet.yaw += map.turn;
+        goInside();
+        ship.reveal = drive.t;
+      }
+    } else if (ship.where === 'room' && outside?.step) {
+      const before = doorwayOf(threshold.room, outRoom(), was.x, was.z);
+      const after = doorwayOf(threshold.room, outRoom(), feet.x, feet.z);
+      if (before.out <= 0 && after.out > 0 && Math.abs(after.across) < threshold.half * map.scale && atDoorway(feet.y)) {
+        put(map.toShip([feet.x, feet.y, feet.z]));
+        feet.yaw -= map.turn;
+        goOutside();
+        settle();
+      }
+    }
+    return null;
+  }
+
+  // ---- pads, seats, lifts ----
+
+  // Whether the feet stand on a pad: { at, r } in the coordinates of where they are.
+  const onPad = (pad) => !!pad && Math.hypot(feet.x - pad.at[0], feet.z - pad.at[2]) < pad.r;
+  const padHere = () => ship.spec.interior.plan.pads?.[ship.where === 'porch' ? 'hangar' : 'room'] ?? null;
+
+  // The pads of a ship beamed into: standing still on one works it, once the owner has stepped
+  // onto it (arriving on it by the beam does not count until they have stepped off again).
+  function pads(dt, was) {
+    const pad = padHere();
+    if (!onPad(pad)) {
+      ship.padArmed = true;
+      ship.still = 0;
+      return;
+    }
+    const moved = Math.hypot(feet.x - was.x, feet.z - was.z) > 1e-4;
+    ship.still = moved ? 0 : (ship.still ?? 0) + dt;
+    if (ship.padArmed && drive.phase === 'docked' && ship.still >= STILL) beam();
+  }
+
+  // Beam from the pad the owner stands on to the other: the ship's own look plays over both, and
+  // the owner is carried across when it says. False when there is nothing to beam to from here.
+  function beam() {
+    const plan = ship.spec.interior.plan;
+    if (!beamIn() || ship.beaming || ship.sitting || !onPad(padHere())) return false;
+    // Only docked: in flight or in orbit there is no hangar pad under the ship to beam to.
+    if (drive.phase !== 'docked') return false;
+    ship.beaming = { start: drive.t, leaving: ship.where === 'room', moved: false };
+    ship.still = 0;
+    keys.clear();
+    hover = null;
+    showTip(null);
+    mark(null);
+    return !!plan;
+  }
+
+  // One moment of a beam: the ship's look, the owner carried across at its cut, and done.
+  function beaming() {
+    const look = ship.spec.interior.beam;
+    const seconds = ship.beaming.seconds ?? look.seconds ?? 4;
+    const cut = look.cut ?? 0.5;
+    const p = Math.min(1, (drive.t - ship.beaming.start) / seconds);
+    if (p >= cut && !ship.beaming.moved) {
+      ship.beaming.moved = true;
+      const { pads: both, porch } = ship.spec.interior.plan;
+      const to = ship.beaming.leaving ? both.hangar : both.room;
+      feet.x = to.at[0];
+      feet.z = to.at[2];
+      feet.yaw = to.facing ?? feet.yaw;
+      feet.pitch = to.pitch ?? 0;                                       // a pad may set the head's tilt on arrival
+      if (ship.beaming.leaving) {
+        feet.y = porch.floor(feet.x, feet.z, 0) ?? to.at[1];
+        goOutside();
+      } else {
+        feet.y = placeAt(ship.spec.interior.plan, feet.x, feet.z, to.at[1])?.y ?? to.at[1];
+        goInside();
+      }
+      ship.padArmed = false;
+    }
+    const shown = look.frame?.(p, { leaving: ship.beaming.leaving, arrived: ship.beaming.moved, parts: ship.parts, room: ship.room.parts, where: ship.where }) ?? {};
+    shade.style.background = shown.tint ?? '';
+    dark(shown.fade ?? 0);
+    if (p === 1) {
+      const leaving = ship.beaming.leaving;
+      ship.beaming = null;
+      look.frame?.(1, { leaving: false, arrived: true, done: true, parts: ship.parts, room: ship.room.parts, where: ship.where });
+      shade.style.background = '';
+      dark(0);
+      // A room pad may carry the owner on at once (pads.room.then: a goBy, often ending in a seat).
+      const then = ship.spec.interior.plan.pads?.room?.then;
+      if (!leaving && then) goBy(then);
+    }
+  }
+
+  // Sit in a seat of the room: { eye, look, helm }. Esc, or working the seat again, gets up.
+  function sitDown(seat) {
+    ship.sitting = { seat, from: { x: feet.x, y: feet.y, z: feet.z, yaw: feet.yaw } };
+    head.yaw = 0;
+    head.pitch = 0;
+    keys.clear();
+    onSit?.(seat);
+  }
+
+  function rise(force = false) {
+    if (!ship?.sitting) return false;
+    // A seat under a canopy (seat.open): getting up opens it on the berth, and is not done in
+    // flight or in orbit, where the doors stay shut.
+    if (ship.sitting.seat.open && walkIn() && !force) {
+      if (drive.phase !== 'docked') return false;
+      ship.doorsWanted = 1;
+    }
+    const { from } = ship.sitting;
+    const { stand, up } = ship.sitting.seat;
+    ship.sitting = null;
+    if (stand) {
+      feet.x = stand[0];
+      feet.z = stand[2];
+      feet.y = placeAt(ship.spec.interior.plan, stand[0], stand[2], stand[1])?.y ?? from.y;
+    }
+    feet.yaw = from.yaw;
+    feet.pitch = 0;
+    keys.clear();
+    onSit?.(null);
+    // A seat with `up` (a ladder's foot): getting up on the berth is the climb out.
+    if (up && !force && drive.phase === 'docked') goBy(up);
+    return true;
+  }
+
+  // Be carried somewhere in the room by a lift or a ladder: { at: [x, y, z], facing, seconds,
+  // how }. 'dip' goes dark for a moment and moves the owner at the darkest; 'climb' carries them
+  // along a straight line at an even pace, the view held.
+  function goBy(to) {
+    if (ship.going || ship.sitting || ship.beaming) return false;   // a carry never starts mid-beam, which would move the owner under it
+    const plan = ship.spec.interior.plan;
+    const at = placeAt(plan, to.at[0], to.at[2], to.at[1], true);
+    if (!at) return false;
+    ship.going = { sit: to.sit ?? null, from: [feet.x, feet.y, feet.z], via: to.from ?? null, lift: feet.pitch, pitch: to.pitch ?? null, tilt: to.tilt ?? 0.6, yaw: feet.yaw, to: [to.at[0], at.y, to.at[2]], facing: to.facing ?? feet.yaw, start: drive.t, seconds: to.seconds ?? GO, how: to.how ?? 'dip', zone: at.zone, moved: false };
+    // A climb with `turn` brings the body round to `facing` the shorter way as it goes.
+    if (to.turn && to.facing !== undefined) Object.assign(ship.going, { turn: Math.atan2(Math.sin(to.facing - feet.yaw), Math.cos(to.facing - feet.yaw)), turned: 0 });
+    keys.clear();
+    return true;
+  }
+
+  function carry() {
+    const go = ship.going;
+    const p = Math.min(1, (drive.t - go.start) / go.seconds);
+    if (go.how === 'climb') {
+      // Straight to `to.at`, or by way of `to.from` (a ladder's head), the time split by length.
+      let k = smooth(p);
+      let [a, b] = [go.from, go.to];
+      if (go.via) {
+        const first = Math.hypot(...go.via.map((v, i) => v - go.from[i]));
+        const split = first / (first + Math.hypot(...go.to.map((v, i) => v - go.via[i])) || 1);
+        [a, b, k] = k < split ? [go.from, go.via, k / split] : [go.via, go.to, (k - split) / (1 - split || 1)];
+      }
+      feet.x = a[0] + (b[0] - a[0]) * k;
+      feet.y = a[1] + (b[1] - a[1]) * k;
+      feet.z = a[2] + (b[2] - a[2]) * k;
+      // With `to.pitch`, the head comes round to it from `to.tilt` of the way on (the last 40% unless said).
+      if (go.pitch !== null) feet.pitch = go.lift + (go.pitch - go.lift) * smooth(Math.max(0, (p - go.tilt) / (1 - go.tilt)));
+      // With `to.turn`, the body over the middle of it, a share each frame, so turning meanwhile is kept.
+      if (go.turn !== undefined) {
+        const turned = smooth(Math.min(1, Math.max(0, (p - 0.2) / 0.6)));
+        feet.yaw += go.turn * (turned - go.turned);
+        go.turned = turned;
+      }
+      if (p === 1) {
+        if (go.turn === undefined) feet.yaw = go.facing;
+        ship.zone = go.zone;
+      }
+    } else {
+      dark(p < 0.5 ? smooth(p * 2) : smooth(2 - p * 2));
+      if (p >= 0.5 && !go.moved) {
+        go.moved = true;
+        [feet.x, feet.y, feet.z] = go.to;
+        feet.yaw = go.facing;
+        feet.pitch = 0;
+        ship.zone = go.zone;
+      }
+    }
+    if (p === 1) {
+      ship.going = null;
+      dark(0);
+      // A climb with `sit` ends in that seat: a cockpit too low to stand in.
+      if (go.sit) sitDown(go.sit);
+    }
+  }
+
+  function goInside() {
+    ship.where = 'room';
+    ship.inRoom = true;
+    ship.hull.visible = false;
+    ship.cabin.visible = false;
+    const at = placeAt(ship.spec.interior.plan, feet.x, feet.z, feet.y, true);
+    ship.zone = at?.zone ?? ship.zone;
+    flood(0);
+  }
+
+  function goOutside() {
+    ship.where = 'porch';
+    ship.inRoom = false;
+    ship.hull.visible = true;
+    ship.cabin.visible = true;
+    hover = null;
+    showTip(null);
+  }
+
+  // ---- the controls ----
+
+  function showTip(control) {
+    if (!tip) return;
+    tip.hidden = !control;
+    if (control) tip.textContent = control.tip?.(ship.room?.parts) || control.label;  // tip(parts), when given, says what the control holds now
+  }
+
+  // The control under the cursor, or under the middle of the view while the mouse is captured.
+  const markAt = new THREE.Vector3();
+  const sphere = new THREE.Sphere();
+  const bounds = new THREE.Box3();
+  function aimAt() {
+    const room = ship.room;
+    if (!room.controls.length || ship.where !== 'room' || !steering) return null;
+    const locked = document.pointerLockElement === canvas;
+    if (!locked && !cursor.in) return null;
+    const rect = canvas.getBoundingClientRect();
+    point.set(locked ? 0 : ((cursor.x - rect.left) / rect.width) * 2 - 1, locked ? 0 : -((cursor.y - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(point, camera);
+    ray.far = HAND;
+    const live = room.controls.filter((entry) => entry.object && shown(entry.object));
+    let best = null;
+    for (const entry of live) {
+      const hit = ray.intersectObject(entry.object, true)[0];
+      if (hit && (!best || hit.distance < best.distance)) best = { entry, distance: hit.distance };
+    }
+    if (best) return best.entry;
+    // Nothing struck square on: the control whose surrounds the line passes nearest, as small
+    // controls are hard to point at exactly. Not one whose surrounds hold the eye, such as the seat
+    // being sat in: every line from the eye passes near it, so every blank look would point at it.
+    let near = Infinity;
+    for (const entry of live) {
+      bounds.setFromObject(entry.object).getBoundingSphere(sphere);
+      const off = sphere.center.distanceTo(ray.ray.origin);
+      if (off > HAND || off < Math.max(0.06, sphere.radius * 1.25)) continue;
+      const miss = ray.ray.distanceToPoint(sphere.center) / Math.max(0.06, sphere.radius * 1.25);
+      if (miss < 1 && miss < near) {
+        near = miss;
+        best = { entry };
+      }
+    }
+    return best?.entry ?? null;
+  }
+
+  function mark(entry) {
+    const { marker } = ship.room;
+    if (!entry) {
+      marker.visible = false;
+      return;
+    }
+    bounds.setFromObject(entry.object).getBoundingSphere(sphere);
+    marker.position.copy(markAt.copy(sphere.center));
+    marker.scale.setScalar(Math.max(0.25, sphere.radius * 2.6));
+    marker.visible = true;
+  }
+
+  // Work a control: it moves, the rotor answers, and whatever it does is done.
+  function work(entry) {
+    const { control } = entry;
+    if (control.act === 'sit') {
+      if (ship.sitting) rise();
+      else sitDown(control.seat);
+    } else if (control.act === 'go' && !goBy(control.to)) {
+      return;
+    }
+    entry.state.on = !entry.state.on;
+    entry.state.count += 1;
+    retip = true;
+    working.push({ entry, start: drive.t });
+    drive.kick = 0;
+    onControl?.(control, entry.state);
+  }
+
+  function animate() {
+    for (let i = working.length - 1; i >= 0; i -= 1) {
+      const { entry, start } = working[i];
+      const p = Math.min(1, (drive.t - start) / (entry.control.seconds ?? 0.9));
+      entry.control.move?.(p, ship.room.parts, entry.state);
+      if (p === 1) working.splice(i, 1);
+    }
+    // Once the control has moved, the tip under the cursor says what it holds now.
+    if (retip) {
+      retip = false;
+      if (hover?.control) showTip(hover.control);
+    }
+  }
+
+  // ---- starting and stopping ----
+
+  // Sit down: the scene is over, or was skipped.
+  function sit() {
+    mode = 'seated';
+    const last = ship.boarding.frame(ship.boarding.seconds, ship.parts);
+    show({ ...last, at: ship.seat.eye, look: ship.seat.look, fade: 0, inside: true });
+    head.yaw = 0;
+    head.pitch = 0;
+    if (ship.room) {
+      ship.where = 'room';
+      feet.pitch = 0;
+      feet.x = ship.seat.eye[0];
+      feet.z = ship.seat.eye[2];
+      feet.y = ship.seat.eye[1] - TALL;
+      feet.yaw = Math.atan2(-(ship.seat.look[0] - ship.seat.eye[0]), -(ship.seat.look[2] - ship.seat.eye[2]));
+      ship.zone = ship.room.plan ? placeAt(ship.room.plan, feet.x, feet.z, feet.y)?.zone ?? null : null;
+    }
+    onSeated();
+  }
+
+  // On foot before the doors: the glide is over. Or, for a quick visit, straight into an area.
+  function stand() {
+    mode = 'seated';
+    const plan = ship.spec.interior.plan;
+    ship.cabin.visible = true;
+    ship.hull.visible = true;
+    setFov(FOV);
+    dark(0);
+    flood(1);
+    if (landing?.area === 'porch') {
+      landing = null;
+      toPorch();
+    } else if (landing) {
+      const area = plan.areas.find((entry) => entry.id === landing.area) ?? plan.areas[0];
+      const [x, y, z] = landing.at ?? area.spawn.at;
+      feet.x = x;
+      feet.z = z;
+      feet.y = placeAt(plan, x, z, y, true)?.y ?? y;
+      feet.yaw = landing.facing ?? area.spawn.facing;
+      feet.pitch = 0;
+      landing = null;
+      goInside();
+    } else {
+      stepAboard();
+    }
+    place(0);
+    camera.updateMatrixWorld();
+    if (ship.where === 'room') frame(ship.room, ship.zone, camera);
+    onSeated();
+  }
+
+  // Boarded: inside, with the doors shut behind. A beam shows only its arrival, over in a moment.
+  function stepAboard() {
+    const plan = ship.spec.interior.plan;
+    const { at, facing } = boardingSpot(plan, ship.map);
+    const [x, y, z] = at;
+    feet.x = x;
+    feet.z = z;
+    feet.y = placeAt(plan, x, z, y, true)?.y ?? y;
+    feet.yaw = facing;
+    feet.pitch = plan.pads?.room?.pitch ?? 0;          // a pad may set the head's tilt on arrival
+    goInside();
+    ship.padArmed = false;
+    if (beamIn()) {
+      const look = ship.spec.interior.beam;
+      const cut = look.cut ?? 0.5;
+      const seconds = Math.min(look.seconds ?? 4, ARRIVE / (1 - cut));
+      ship.beaming = { start: drive.t - seconds * cut, seconds, leaving: false, moved: true };
+    } else {
+      ship.reveal = drive.t;
+    }
+  }
+
+  // On foot outside the doors, for looking at them (`?drop=<ship>:porch`).
+  function toPorch() {
+    const { porch } = ship.spec.interior.plan;
+    ship.where = 'porch';
+    const [x, , z] = porch.stand;
+    feet.x = x;
+    feet.z = z;
+    feet.y = porch.floor(x, z, 0) ?? 0;
+    ship.padArmed = true;
+    feet.yaw = Math.atan2(-(porch.look[0] - x), -(porch.look[2] - z));
+    feet.pitch = Math.atan2(porch.look[1] - (feet.y + TALL), Math.hypot(porch.look[0] - x, porch.look[2] - z));
+  }
+
+  // Where the owner stands on the deck on getting out of a room or a seat: on the porch's spot
+  // before the doors, looking out from them, or at the porch's `exit` if it gives one. Null, to
+  // be back where they boarded, for a ship with no porch and for a porch up a stand or a ramp:
+  // the deck under that is inside the stand or the hull.
+  function exitPose() {
+    const porch = onFoot() ? ship.spec.interior.plan?.porch : null;
+    if (!porch) return null;
+    const stand = porch.exit ?? porch.stand;
+    if (!porch.exit && (porch.floor(stand[0], stand[2], 0) ?? 0) > ALOFT) return null;
+    ship.craft.updateWorldMatrix(true, false);
+    const at = ship.craft.localToWorld(new THREE.Vector3(...stand));
+    const out = ship.spec.interior.plan.threshold?.out ?? 0;  // a ship beamed into has no doorway
+    const way = new THREE.Vector3(Math.sin(out), 0, Math.cos(out)).transformDirection(ship.craft.matrixWorld);
+    return { stand: at, look: at.clone().addScaledVector(way, 12).setY(at.y + TALL) };
+  }
+
+  // Put the ship back as it stood: hull on show, moving parts at rest, cockpit gone.
+  function restore() {
+    if (!ship) return;
+    if (onFoot()) {
+      if (ship.sitting) rise(true);
+      if (ship.beaming) ship.spec.interior.beam?.frame?.(1, { leaving: false, arrived: true, done: true, parts: ship.parts, room: ship.room.parts, where: ship.where });
+      ship.beaming = null;
+      ship.going = null;
+      shade.style.background = '';
+      drive.ajar = 0;
+      if (walkIn()) {
+        swing();
+        ship.porchPortal.dispose();
+      }
+      ship.room.marker.visible = false;
+      showTip(null);
+      working.length = 0;
+    } else {
+      ship.boarding.frame(0, ship.parts);
+    }
+    ship.hull.visible = true;
+    release(ship.cabin);
+    lamp.intensity = 0;
+    flood(0);
+    setFov(FOV);
+    dark(0);
+    keys.clear();
+    ship = null;
+    hover = null;
+    mode = 'none';
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (mode !== 'seated' || busy() || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    const afoot = (ship.where === 'room' || ship.where === 'porch') && !ship.sitting;
+    if (MOVES.includes(event.code) && (afoot || event.code === 'KeyQ' || event.code === 'KeyE')) keys.add(event.code);
+    // F works the control pointed at, and otherwise opens or shuts the doors when near them, or
+    // works the pad the owner stands on.
+    if (event.code === 'KeyF' && (afoot || ship.sitting) && onFoot() && steering && !event.repeat) {
+      if (hover) work(hover);
+      else if (beamIn()) beam();
+      else if (walkIn()) ship.doorsWanted = ship.doorsWanted ? 0 : 1;
+    }
+  });
+  window.addEventListener('keyup', (event) => keys.delete(event.code));
+  window.addEventListener('blur', () => keys.clear());
+  canvas.addEventListener('mousedown', () => {
+    dragging = mode === 'seated';
+  });
+  window.addEventListener('mouseup', () => {
+    dragging = false;
+  });
+  canvas.addEventListener('mousemove', (event) => {
+    cursor.x = event.clientX;
+    cursor.y = event.clientY;
+    cursor.in = true;
+  });
+  canvas.addEventListener('mouseleave', () => {
+    cursor.in = false;
+  });
+  document.addEventListener('mousemove', (event) => {
+    if (mode !== 'seated' || !steering || (document.pointerLockElement !== canvas && !dragging)) return;
+    const afoot = (ship.inRoom || ship.where === 'porch') && !ship.sitting;
+    if (afoot) ship.looked = drive.t;
+    const view = afoot ? feet : head;
+    view.yaw -= event.movementX * 0.0022;
+    view.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, view.pitch - event.movementY * 0.0022));
+    if (!afoot) head.yaw = Math.min(REACH.yaw, Math.max(-REACH.yaw, head.yaw));
+  });
+
+  return {
+    drive,
+    // Build a ship's room ahead of boarding it. Its scene the first time, else null.
+    ready(key) {
+      const craft = sorties.craft(key)?.craft;
+      const spec = craft?.userData.spec;
+      if (!spec?.interior || rooms.has(spec.id)) return null;
+      return roomOf(spec, craft.userData.paint).scene;
+    },
+    // Board a docked ship. False when it cannot be boarded just now. `area` drops the owner
+    // straight into that area of a ship with a floor plan, at its spawn or at `at` facing `facing`.
+    enter(key, area = null, at = null, facing = null) {
+      const found = sorties.craft(key);
+      if ((mode !== 'none' && !(mode === 'leaving' && !ship)) || !found) return false;
+      const { craft } = found;
+      const { spec, hull, parts, paint } = craft.userData;
+      const size = sizeOf(craft, hull);
+      const seat = spec.seat ?? stockSeat(size);
+      const cabin = new THREE.Group();
+      craft.add(cabin);
+      const build = spec.cockpit ?? ((g, m) => stockCockpit(g, m, seat));
+      const fittings = build(cabin, paint, parts) ?? {};
+      const room = spec.interior ? roomOf(spec, paint) : null;
+      const plan = spec.interior?.plan ?? null;
+      const map = plan && (plan.threshold || plan.hull) ? hullMap(plan) : null;
+      ship = { key, craft, spec, hull, parts, paint, seat, cabin, fittings, room, map, boarding: spec.boarding ?? stockBoarding(size, seat), inRoom: false, where: 'seat', zone: null, doorsWanted: 0, nearDoors: false, doorsShown: -1, sitting: null, going: null, beaming: null, padArmed: true, still: 0 };
+      if (map) {
+        // The room's coordinates from the hull's, and back.
+        ship.roomFromShip = new THREE.Matrix4().makeTranslation(...map.room).multiply(new THREE.Matrix4().makeScale(map.scale, map.scale, map.scale)).multiply(new THREE.Matrix4().makeRotationY(map.turn)).multiply(new THREE.Matrix4().makeTranslation(-map.ship[0], -map.ship[1], -map.ship[2]));
+        ship.shipFromRoom = ship.roomFromShip.clone().invert();
+      }
+      outside = { scene, craft, step: true, depth: null, kind: 'hangar' };
+      drive.outside = 'hangar';
+      drive.phase = 'docked';
+      lamp.position.copy(craft.localToWorld(new THREE.Vector3(...seat.eye).add(new THREE.Vector3(0, 0.55, -0.35))));
+      floods.forEach((light, i) => {
+        light.position.copy(craft.localToWorld(new THREE.Vector3((i ? 1 : -1) * (Math.max(-size.min[0], size.max[0]) + 9), size.max[1] + 8, size.max[2] + 7)));
+      });
+      if (onFoot()) {
+        if (walkIn()) {
+          // The doorway, both sides: outside it shows the room, inside it shows outside. It faces
+          // the way out, `out`, in the hull's coordinates, and that turned by `turn` in the room's.
+          const { threshold } = plan;
+          const { porch: shell } = plan;
+          const out = outShip();
+          const hollow = threshold.hollow ?? { wide: 2 * (shell.body.half[0] - SHELL), high: threshold.high + LINTEL, deep: threshold.ship[2] + shell.body.half[1] - SHELL - 0.04 };
+          ship.porchPortal = createPortal(threshold.half * 2, threshold.high, hollow);
+          ship.porchPortal.mesh.position.set(threshold.ship[0] - 0.04 * Math.sin(out), threshold.ship[1], threshold.ship[2] - 0.04 * Math.cos(out));
+          ship.porchPortal.mesh.rotation.y = out;
+          cabin.add(ship.porchPortal.mesh);
+          if (!room.portal) {
+            const into = outRoom();
+            room.portal = createPortal(threshold.half * 2 * map.scale, threshold.high * map.scale);
+            room.portal.mesh.position.set(threshold.room[0] + 0.04 * Math.sin(into), threshold.room[1], threshold.room[2] + 0.04 * Math.cos(into));
+            room.portal.mesh.rotation.y = into + Math.PI;
+            room.scene.add(room.portal.mesh);
+          }
+          drive.ajar = 0;
+          swing();
+        } else {
+          drive.ajar = 0;
+        }
+        landing = area ? { area, at, facing } : null;
+      } else {
+        ship.boarding.frame(0, parts);
+      }
+      // No walk up and no scene: a short dip to dark and the owner is aboard.
+      ship.approach = area ? 0 : BOARD;
+      ship.fade = area ? 0 : BOARD;
+      mode = 'approach';
+      t = 0;
+      held = null;
+      steering = true;
+      return true;
+    },
+    // Stand still at one moment of the boarding scene, in seconds, so it can be looked at.
+    // Nothing moves on until skip() or leave(). A ship walked into has no scene.
+    hold(seconds) {
+      if (mode === 'none' || !ship || onFoot()) return;
+      mode = 'scene';
+      held = Math.min(ship.boarding.seconds, Math.max(0, seconds));
+    },
+    // Cut the scene short and sit down.
+    skip() {
+      held = null;
+      if (onFoot()) {
+        if (mode === 'approach') stand();
+      } else if (mode === 'approach' || mode === 'scene') {
+        sit();
+      }
+    },
+    // Get out. On the porch the owner is already out on the deck: the view is handed straight
+    // back, where it is and facing as it does. From a room or a seat, a moment's dark and they
+    // stand outside the doors, facing out (exitPose); a ship with no porch puts them back where
+    // they stood before boarding.
+    leave() {
+      if (mode !== 'seated' && held === null) return;
+      held = null;
+      if (mode === 'seated' && onFoot() && ship.where === 'porch' && !ship.sitting && !ship.beaming) {
+        restore();
+        onLeft('walked');
+        return;
+      }
+      mode = 'leaving';
+      t = 0;
+    },
+    // The ship is about to fly: put it back as it stood. The owner stays aboard in name only.
+    // From a room, the view is first brought back out to the berth, where the ship is.
+    stow() {
+      if (ship?.inRoom && !onFoot()) put(ship.boarding.frame(0, ship.parts), false);
+      restore();
+    },
+    // Not once the owner has been handed back to the deck, while the dark of leaving clears.
+    active: () => mode !== 'none' && !!ship,
+    seated: () => mode === 'seated',
+    // True while the owner is on foot inside a ship's room rather than in a seat.
+    afoot: () => mode === 'seated' && !!ship?.inRoom,
+    // Where the owner is: 'seat', 'porch' (on foot before the doors), 'room', or null.
+    where: () => (mode === 'seated' ? ship.where : null),
+    // The room being walked in, to be drawn in place of the hangar, or nothing.
+    scene: () => (ship?.inRoom ? ship.room.scene : null),
+    // What lies outside the doors now: { scene, craft, step, depth, kind }.
+    // Nothing puts it back to the hangar the ship stands in.
+    setOutside(next) {
+      outside = next ? { step: false, depth: null, ...next } : { scene, craft: ship.craft, step: true, depth: null, kind: 'hangar' };
+      drive.outside = outside.kind ?? 'hangar';
+    },
+    // While the view is out at the berth watching the box come or go, the box and its berth
+    // lights are on show, though the owner is still in the room.
+    peek(on) {
+      if (!ship || !onFoot()) return;
+      ship.hull.visible = on || !ship.inRoom;
+      flood(ship.hull.visible ? 1 : 0);
+    },
+    // Whether this file places the camera. voyage.js takes it while it shows the flight.
+    steer(on) {
+      steering = on;
+      if (!on) {
+        settle();
+        keys.clear();
+        hover = null;
+        showTip(null);
+        if (ship?.room) ship.room.marker.visible = false;
+      }
+    },
+    // Put the owner on foot in a room with a floor plan: at an area's spawn, by its id, or at a
+    // point [x, y, z] with y the floor, facing `facing` (0 looks toward -z). For looking at a room.
+    goTo(where, facing = null) {
+      if (mode !== 'seated' || !ship?.room?.plan) return false;
+      const plan = ship.room.plan;
+      const area = typeof where === 'string' ? plan.areas.find((entry) => entry.id === where) : null;
+      const [x, y, z] = area ? area.spawn.at : where;
+      const at = placeAt(plan, x, z, y, true);
+      if (!at) return false;
+      if (ship.where !== 'room') goInside();
+      feet.x = x;
+      feet.z = z;
+      feet.y = at.y;
+      feet.yaw = facing ?? area?.spawn.facing ?? feet.yaw;
+      feet.pitch = 0;
+      ship.zone = at.zone;
+      hover = null;
+      showTip(null);
+      return true;
+    },
+    // Work a control by its id, as a click on it would.
+    press(id) {
+      const entry = ship?.room?.controls.find((item) => item.control.id === id);
+      if (!entry || mode !== 'seated') return false;
+      work(entry);
+      return true;
+    },
+    // A click on the view: works the control pointed at. True when it did.
+    click() {
+      if (mode !== 'seated' || !steering || !ship) return false;
+      if (ship.where === 'room' && hover) {
+        work(hover);
+        return true;
+      }
+      if (ship.where === 'porch' && walkIn()) {
+        ship.doorsWanted = 1;
+        return true;
+      }
+      if (ship.where === 'porch' && beamIn()) return beam();
+      return false;
+    },
+    // Seated in a room: { eye, look, helm, stand } of the seat, or null.
+    sitting: () => (mode === 'seated' && ship?.sitting ? ship.sitting.seat : null),
+    // Get up from a seat in a room. False when the owner is not sitting.
+    rise: () => (mode === 'seated' ? rise() : false),
+    // Beam from the pad the owner stands on. False when they are not on a pad, a beam is under
+    // way, or there is nothing to beam to (in orbit).
+    beam: () => (mode === 'seated' && steering ? beam() : false),
+    // Open or shut the doors.
+    doors(open) {
+      if (ship && walkIn()) ship.doorsWanted = open ? 1 : 0;
+    },
+    // Whether this ship keeps the owner in the room while it flies, the world outside seen
+    // through its windows and on its screens.
+    windowed: () => !!ship && windowed(),
+    // Draw what is seen through the open doors, before the frame itself is drawn.
+    prerender(renderer) {
+      if (!ship || !onFoot() || mode !== 'seated' || !steering) return;
+      const room = ship.room;
+      // What the windows and screens of the room show, wherever the ship is.
+      if (ship.where === 'room' && room.windows && outside) {
+        const screen = ship.spec.interior.flight?.screen ?? null;
+        // A ship that asks for it (interior.hullInView) has its own hull drawn in what its windows show.
+        const hull = ship.spec.interior.hullInView ? outside.craft?.userData?.hull : null;
+        const hullShown = hull?.visible;
+        if (hull) hull.visible = true;
+        room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull);
+        if (hull) hull.visible = hullShown;
+      }
+      if (!walkIn() || drive.ajar <= 0) return;
+      const { threshold } = ship.spec.interior.plan;
+      const into = outRoom();
+      if (ship.where === 'porch') {
+        if (!ship.porchPortal.seen(camera)) return;
+        ship.craft.updateWorldMatrix(true, false);
+        const toRoom = ship.roomFromShip.clone().multiply(ship.craft.matrixWorld.clone().invert());
+        const view = new THREE.PerspectiveCamera(camera.fov, camera.aspect);
+        view.matrixWorld.multiplyMatrices(toRoom, camera.matrixWorld);
+        view.matrixWorldInverse.copy(view.matrixWorld).invert();
+        view.projectionMatrix.copy(camera.projectionMatrix);
+        const doorZone = placeAt(room.plan, threshold.room[0] - 0.5 * Math.sin(into), threshold.room[2] - 0.5 * Math.cos(into), threshold.room[1], true)?.zone ?? null;
+        // A hull that is all glass (interior.glass) shows the room's windows live through the
+        // doorway too, so the doorway does not stand out against what lies round it.
+        if (ship.spec.interior.glass && room.windows && outside) {
+          ship.porchPortal.mesh.visible = false;
+          room.windows.render(renderer, view, outside, ship.shipFromRoom ?? new THREE.Matrix4(), null, true);
+          ship.porchPortal.mesh.visible = true;
+        }
+        frame(room, doorZone, view);
+        room.portal.mesh.visible = false;
+        const drawn = ship.porchPortal.render(renderer, room.scene, camera, toRoom, { at: new THREE.Vector3(...threshold.room), into: new THREE.Vector3(-Math.sin(into), 0, -Math.cos(into)) });
+        room.portal.mesh.visible = true;
+        // From behind the doorway there is no picture for its box, which a closed hull hides
+        // and an open cockpit does not; it is left out there, except with the eye inside it.
+        const eyeAt = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+        ship.porchPortal.mesh.visible = drawn || new THREE.Box3().setFromObject(ship.porchPortal.mesh).containsPoint(eyeAt);
+      } else if (ship.where === 'room' && outside) {
+        if (!room.portal.seen(camera)) return;
+        outside.craft.updateWorldMatrix(true, false);
+        const toOut = outside.craft.matrixWorld.clone().multiply(ship.shipFromRoom);
+        const sill = outside.craft.localToWorld(new THREE.Vector3(...threshold.ship));
+        const out = outShip();
+        const way = new THREE.Vector3(Math.sin(out), 0, Math.cos(out)).transformDirection(outside.craft.matrixWorld);
+        const portalShown = ship.porchPortal.mesh.visible;
+        ship.porchPortal.mesh.visible = false;
+        // The hull itself is not seen from inside its own doorway, unless the ship keeps it on
+        // show: the eye stands within it.
+        const hullShown = outside.craft.userData.hull?.visible;
+        if (outside.craft.userData.hull && !ship.spec.interior.keepHull) outside.craft.userData.hull.visible = false;
+        if (outside.craft.userData.hull && ship.spec.interior.hullInView) outside.craft.userData.hull.visible = true;
+        room.portal.render(renderer, outside.scene, camera, toOut, { at: sill, into: way }, outside.depth?.near ?? 0.1, outside.depth?.far ?? 4000);
+        ship.porchPortal.mesh.visible = portalShown;
+        if (outside.craft.userData.hull) outside.craft.userData.hull.visible = hullShown;
+        camera.updateMatrixWorld();
+        frame(room, ship.zone, camera);
+      }
+    },
+    tick(dt, seconds) {
+      if (mode === 'none') return;
+      t += dt;
+      drive.t = seconds;
+      drive.kick += dt;
+      if (mode === 'approach') {
+        dark(Math.min(1, t / Math.max(1e-6, ship.approach)));
+        if (t >= ship.approach) {
+          t = 0;
+          if (onFoot()) stand();
+          else sit();
+          if (ship?.fade > 0 && !ship.beaming) dark(1);
+        }
+      } else if (mode === 'scene') {
+        if (held !== null) t = held;
+        show(ship.boarding.frame(Math.min(t, ship.boarding.seconds), ship.parts));
+        if (held === null && t >= ship.boarding.seconds) sit();
+      } else if (mode === 'seated') {
+        if (ship.fade > 0 && !ship.beaming) {
+          ship.fade = Math.max(0, ship.fade - dt);
+          dark(ship.fade / BOARD);
+        }
+        if (ship.inRoom || ship.where === 'porch') {
+          if (!steering) {
+            camera.updateMatrixWorld();
+            if (ship.room.plan && ship.where === 'room') frame(ship.room, ship.zone, camera);
+          } else {
+            const gone = stroll(dt, seconds);
+            if (gone === 'out') {
+              mode = 'leaving';
+              t = 0;
+            } else if (gone === 'away') {
+              restore();
+              onLeft('walked');
+              return;
+            }
+            if (ship.where === 'room') {
+              const next = aimAt();
+              if (next !== hover) {
+                hover = next;
+                showTip(hover?.control ?? null);
+              }
+              mark(hover);
+            }
+          }
+          if (ship.room.controls.length) animate();
+          drive.zone = ship.zone;
+        } else {
+          const lean = edge.turn(dt);
+          head.yaw = Math.min(REACH.yaw, Math.max(-REACH.yaw, head.yaw + lean.yaw + ((keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0)) * TURN * dt));
+          head.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, head.pitch + lean.pitch));
+          put({ at: ship.seat.eye, look: ship.seat.look }, false);
+          camera.rotateY(head.yaw);
+          camera.rotateX(head.pitch);
+          camera.position.y += Math.sin(seconds * 1.1) * 0.006;
+        }
+      } else if (mode === 'leaving') {
+        const p = Math.min(1, t / LEAVE);
+        dark(p < 0.5 ? p * 2 : 2 - p * 2);
+        if (p >= 0.5 && ship) {
+          const out = exitPose();
+          restore();
+          dark(2 - p * 2);                          // restore() clears the dark: not for this frame
+          mode = 'leaving';
+          onLeft('left', out);
+        }
+        if (p === 1) {
+          dark(0);
+          mode = 'none';
+        }
+      }
+      drive.seated = !!ship?.sitting;
+      if (ship) ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive);
+    },
+    // What the cabin is doing, for a check from outside.
+    report: () => ({
+      mode, ship: ship?.spec.id ?? null, t: Number(t.toFixed(2)), inRoom: !!ship?.inRoom,
+      where: mode === 'seated' ? ship?.where ?? null : null,
+      zone: ship?.zone ?? null,
+      sitting: ship?.sitting ? (ship.room?.controls.find((entry) => entry.control.seat === ship.sitting.seat)?.control.id ?? true) : null,
+      beaming: ship?.beaming ? (ship.beaming.leaving ? 'out' : 'in') : null,
+      going: !!ship?.going,
+      feet: ship ? [feet.x, feet.y, feet.z].map((v) => Number(v.toFixed(2))) : null,
+      ajar: Number(drive.ajar.toFixed(2)),
+      drawn: ship?.room?.zones.size ? [...ship.room.zones].filter(([, group]) => group.visible).map(([id]) => id) : null,
+      pointing: hover?.control.id ?? null,
+      outside: drive.outside,
+    }),
+  };
+}

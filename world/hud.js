@@ -1,0 +1,1331 @@
+// The heads-up display: the compass to whoever needs the owner, the label for the ship or
+// the waiting session being faced, fast travel, and the panel where an agent's screen is
+// read and answered. The panel lists every session in the open one's workspace, starts a
+// new one beside it and closes it, and carries the agent's own status line along its foot.
+// Facing a docked ship, or the sign over its berth, and pressing F boards it; voyage.js
+// and cabin.js take it from there.
+// Agent names and screen text come from terminals, so they are only ever set as text.
+import { THREE } from '../storyboard/rig.js';
+import { CZ as HUB_Z, DAIS } from './deck.js';
+import { STATE_LABEL, known, nameOf, tabOf, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand } from './words.js';
+import { digest, topicOf, meterOf } from './screen.js';
+import { createFounder } from './founder.js';
+import { createCorner } from './corner.js';
+import { SHIPS } from './ships/index.js';
+
+const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
+const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
+const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
+const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
+const LAST = 'herdr-world-launcher';                // where this browser keeps the launcher used last
+const typing = (target) => target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
+const say = (label) => label.charAt(0) + label.slice(1).toLowerCase();  // NEEDS YOU -> Needs you, for the window's sentence case
+// How long a session has waited, as short as a tab's badge can carry it: 3m, 2h.
+const waited = (agent, now) => {
+  const minutes = Math.floor(Math.max(0, now - agent.since) / 60000);
+  return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`;
+};
+const SKINS = new Set(['razorcrest', 'falcon', 'enterprise', 'tardis']);  // ships whose cockpit has a window skin of its own (world.css)
+const ago = (agent, now) => {
+  const since = sinceShort(agent, now);
+  return since === 'NOW' ? 'just now' : since.toLowerCase();
+};
+
+export function createHud({ token, canvas, camera, walker, fleet, ships, board, away, here, stale, podium, screen }) {
+  const el = (id) => document.getElementById(id);
+  const forward = new THREE.Vector3();
+  const toward = new THREE.Vector3();
+  const hit = new THREE.Vector3();
+  const ray = new THREE.Ray();
+  let state = null;
+  let live = false;
+  let started = false;
+  let facing = null;
+  let facingShip = null;
+  let facingPodium = false;                         // the dot is on the ship podium: F opens the New space sheet
+  // The podium as a box in the world, for the line of sight to strike.
+  const podiumBox = new THREE.Box3(new THREE.Vector3(-DAIS, 0, HUB_Z - DAIS), new THREE.Vector3(DAIS, 7.5, HUB_Z + DAIS));
+  let openKey = null;
+  let lastNeed = null;                              // the agent N last went to
+  let visited = null;                               // the agent the view is turned aside for while its panel is open
+  let confirmFocused = false;
+  let keysShown = '';
+  let armedAt = 0;                                  // keyboard answers are ignored until this time
+  let chosen = null;                                // the answer button picked from the keyboard, not yet sent
+  let view = null;                                  // the open agent's screen, digested
+  let gauge = null;                                 // the open agent's status line, as last read off its screen
+  let talkShown = '';
+  let talkAtEnd = true;                             // the conversation is scrolled to its last line
+  let pinnedAt = -1;                                // where this page last scrolled it to, not the owner
+  let tabsShown = '';
+  let meterShown = '';
+  let choosing = false;                             // the owner is picking what to start a new session with
+  let starting = false;                             // a new session has been asked for and has not arrived
+  let pending = null;                               // the new session's key, to open once the fleet shows it
+  let wanted = false;                               // that session is to open the panel even if none is open
+  let ending = null;                                // the session the owner has been asked about closing
+  let endFocused = false;                           // the bridge said that session's pane has the focus
+  let renaming = null;                              // { kind: 'space' | 'session', key }: what is being renamed
+  let naming = false;                               // a new name has been sent and the bridge has not answered
+  let sending = false;                              // a reply has been sent and the bridge has not answered
+  let stopping = false;                             // a stop has been sent and the bridge has not answered
+  let pick = '';                                    // the launcher picked in the New session drawer
+  const sent = new Map();                           // agent key -> the last thing this page sent it, and when
+  let reader = null;
+  let toastTimer = null;
+  let lastFrame = 0;
+
+  // Every call gives up in the end. A fetch has no deadline of its own, so a request the browser
+  // never got onto the wire, or one whose bridge went away under it, would otherwise wait forever.
+  // The bridge gives Herdr 20 seconds a step, hence a minute. A new session is two steps and up
+  // to 45 seconds waiting for its agent (START_WAIT), so its calls wait for START.
+  const START = 120000;                             // ms a new session or space may take: two steps and START_WAIT
+  async function call(path, body, wait = 60000) {
+    try {
+      const signal = AbortSignal.timeout(wait);
+      const response = await fetch(path, body
+        ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-herdr-world': token }, body: JSON.stringify(body), signal }
+        : { headers: { 'x-herdr-world': token }, signal });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 403) stale();           // the bridge restarted and no longer knows this page
+      return { ...data, ok: response.ok };
+    } catch (error) {
+      if (error?.name === 'TimeoutError') return { ok: false, timedOut: true, error: `The bridge gave no answer in ${Math.round(wait / 1000)} seconds.` };
+      return { ok: false, error: 'The bridge did not answer.' };
+    }
+  }
+
+  function lookup(key) {
+    if (!state) return null;
+    for (const machine of state.machines) {
+      for (const workspace of machine.workspaces) {
+        const agent = workspace.agents.find((entry) => entry.key === key);
+        if (agent) return { machine, workspace, agent };
+      }
+    }
+    return null;
+  }
+
+  // Waiting agents first, longest wait first; then the finished ones nobody has seen.
+  function needing() {
+    const entries = fleet.entries();
+    const by = (status) => entries.filter((entry) => entry.status === status).sort((a, b) => a.agent.since - b.agent.since);
+    return [...by('blocked'), ...by('done')];
+  }
+
+  function toast(message) {
+    el('toast').textContent = message;
+    el('toast').hidden = !message;                  // an empty message takes down the one on show
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el('toast').hidden = true;
+    }, 2200);
+  }
+
+  function note(kind, message) {
+    el('panel-note').dataset.kind = kind;
+    el('panel-note').textContent = message;
+  }
+
+  // The compass shows only while someone needs the owner (PRODUCT.md: "a compass that points to
+  // whoever needs the owner"). Finished sessions are N's to tour, not the compass's. Aboard a
+  // ship the deck's bearing and distance mean nothing, so it says who and how long, no needle.
+  function paintCompass(now) {
+    const compass = el('compass');
+    if (!state) return;
+    const waiting = needing().filter((entry) => entry.status === 'blocked');
+    compass.hidden = !waiting.length;
+    if (!waiting.length) return;
+    const first = waiting[0];
+    const aboard = away();
+    compass.dataset.state = 'blocked';
+    compass.dataset.aboard = aboard ? 'yes' : 'no';
+    el('compass-count').textContent = `${waiting.length} NEED${waiting.length === 1 ? 'S' : ''} YOU`;
+    const parts = [nameOf(first.agent), first.machine.short];
+    if (!aboard) {
+      const dx = first.at.x - walker.position.x;
+      const dz = first.at.z - walker.position.z;
+      const yaw = walker.yaw();
+      const ahead = -Math.sin(yaw) * dx - Math.cos(yaw) * dz;
+      const across = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
+      el('needle').style.rotate = `${Math.atan2(across, ahead)}rad`;
+      parts.push(`${Math.round(Math.hypot(dx, dz))} M`);
+    }
+    parts.push(waitedLine(first.agent, now));
+    // Only the name gives way when the line is too long: where, how far and how long stay whole.
+    const who = el('compass-who');
+    const line = parts.join('  ·  ');
+    if (who.dataset.line === line) return;
+    who.dataset.line = line;
+    const name = document.createElement('span');
+    name.textContent = parts[0];
+    who.replaceChildren(name, `\u00a0\u00b7 ${parts.slice(1).join(' \u00b7 ')}`);  // a leading space would be dropped
+  }
+
+  // What the dot in the middle of the view is on: the hull of a docked ship, the sign over
+  // its berth, or the ship podium, whichever the line of sight strikes first. A sign and its
+  // ship are the same thing to face: F boards the ship. A waiting session's projection hangs
+  // before its ship and never stops that: N answers it, and so does F with no ship behind it.
+  // Only when the line strikes nothing does the ship nearest to it count.
+  function paintFacing(now) {
+    camera.getWorldDirection(forward);
+    ray.set(camera.position, forward);
+    const docked = away() ? [] : ships().filter((ship) => ship.state === 'docked');
+    let best = null;
+    let bestAt = Infinity;
+    let craft = null;
+    let nearest = Infinity;
+    const strike = (reach, ship) => {
+      if (reach >= nearest) return;
+      nearest = reach;
+      craft = ship;
+    };
+    for (const entry of fleet.entries()) {
+      if (!entry.sign) continue;
+      const closing = forward.dot(entry.sign.face);
+      const reach = closing ? toward.subVectors(entry.sign.at, camera.position).dot(entry.sign.face) / closing : -1;
+      if (reach <= 0 || reach >= 60) continue;
+      hit.copy(camera.position).addScaledVector(forward, reach).sub(entry.sign.at);
+      if (Math.abs(hit.dot(entry.sign.right)) < entry.sign.w / 2 + 0.3 && Math.abs(hit.y) < entry.sign.h / 2 + 0.3 && reach < bestAt) {
+        best = entry;
+        bestAt = reach;
+      }
+    }
+    for (const ship of docked) {
+      // Standing within a ship's box, just got out of it, the line leaves the box whichever way
+      // it points: that is not facing the ship.
+      if (ship.box.containsPoint(camera.position) || !ray.intersectBox(ship.box, hit)) continue;
+      const reach = hit.distanceTo(camera.position);
+      if (reach < 110) strike(reach, ship);
+    }
+    for (const space of fleet.spaces()) {
+      if (!ray.intersectBox(space.box, hit)) continue;
+      const ship = docked.find((item) => item.key === space.berth);
+      const reach = hit.distanceTo(camera.position);
+      if (ship && reach < 110) strike(reach, ship);
+    }
+    let podiumHit = false;
+    if (!away() && ray.intersectBox(podiumBox, hit)) {
+      const reach = hit.distanceTo(camera.position);
+      if (reach < 48 && reach < nearest && reach < bestAt) {
+        nearest = reach;
+        best = null;
+        craft = null;
+        podiumHit = true;
+      }
+    }
+    if (!best && !craft && !podiumHit) {
+      // Nothing is under the dot. Take the ship nearest to it.
+      let closest = 0.9;
+      for (const ship of docked) {
+        toward.set(ship.home.x - camera.position.x, ship.home.y + Math.min(6, ship.tall * 0.45) - camera.position.y, ship.home.z - camera.position.z);
+        const far = toward.length();
+        const dot = toward.dot(forward) / far;
+        if (far < 110 && dot > closest) {
+          closest = dot;
+          craft = ship;
+        }
+      }
+    }
+    facing = best;
+    facingShip = craft;
+    facingPodium = podiumHit;
+    const label = el('target');
+    label.hidden = (!best && !craft && !podiumHit) || openKey !== null || !started || away() || founder.isOpen();
+    if (!best && !craft && !podiumHit) return;
+    label.replaceChildren();
+    if (podiumHit) {
+      const spare = (state?.free ?? []).filter((id) => !fleet.moving().has(id)).length;
+      label.dataset.status = 'ship';
+      label.append('Ship podium');
+      const rest = document.createElement('span');
+      rest.textContent = spare ? `  \u00b7  ${spare} ship${spare === 1 ? '' : 's'} in the stores  \u00b7  pick one for a new space  ` : '  \u00b7  every ship holds a space  ';
+      const key = document.createElement('kbd');
+      key.textContent = 'F';
+      label.append(rest, key);
+      return;
+    }
+    const rest = document.createElement('span');
+    if (best && !craft) {
+      label.dataset.status = best.status;
+      label.append(nameOf(best.agent));
+      rest.textContent = `  ·  ${STATE_LABEL[best.status]} ${sinceShort(best.agent, now)}  ·  ${best.machine.short} / ${best.workspace.label}  ·  answer  `;
+    } else {
+      // A ship is known by the space berthed with it, and says how many of its sessions need the owner.
+      const space = fleet.spaces().find((item) => item.berth === craft.key);
+      const sessions = space?.entries ?? [];
+      const asking = sessions.filter((entry) => entry.status === 'blocked').length;
+      label.dataset.status = asking ? 'blocked' : 'ship';
+      label.append(craft.name);
+      const berthed = space?.workspaces.length ? space.workspaces.map((workspace) => workspace.label).join(' + ') : craft.role;
+      const count = sessions.length ? `  ·  ${sessions.length} session${sessions.length === 1 ? '' : 's'}${asking ? `, ${asking} need${asking === 1 ? 's' : ''} you` : ''}` : '';
+      rest.textContent = `  ·  ${berthed}${count}  ·  board  `;
+    }
+    const key = document.createElement('kbd');
+    key.textContent = 'F';
+    label.append(rest, key);
+    if (best && craft) {
+      const also = document.createElement('span');
+      also.textContent = '  \u00b7  answer  ';
+      const other = document.createElement('kbd');
+      other.textContent = 'N';
+      label.append(also, other);
+    }
+  }
+
+  function line(kind, words) {
+    const p = document.createElement('p');
+    p.className = kind;
+    p.textContent = words;
+    return p;
+  }
+
+  // The conversation, in reading order: what the owner said, what the agent said, and a
+  // dim line for each thing it did. The untouched screen stays one click away below it.
+  function paintTalk(first) {
+    const box = el('panel-talk');
+    const shown = view.plain ? `plain:${view.clean}` : view.items.map((item) => `${item.kind}:${item.text}:${item.more}`).join('|');
+    if (shown === talkShown) return;
+    talkShown = shown;
+    const pinned = first || talkAtEnd;
+    if (view.plain) {
+      box.replaceChildren(line('plain', view.clean || 'Its screen is empty.'));
+    } else {
+      box.replaceChildren(...view.items.map((item) => {
+        const p = line(item.kind, item.kind === 'did' && item.more ? `${item.text}  (and ${item.more} more line${item.more === 1 ? '' : 's'})` : item.text);
+        if (item.kind === 'you' || item.kind === 'recap') {
+          const who = document.createElement('b');
+          who.textContent = item.kind === 'you' ? 'You' : 'Its recap';
+          p.prepend(who, ' ');
+        }
+        return p;
+      }));
+    }
+    if (pinned) pinTalk();
+    talkAtEnd = pinned;
+  }
+
+  function pinTalk() {
+    const box = el('panel-talk');
+    box.scrollTop = box.scrollHeight;
+    pinnedAt = box.scrollTop;
+  }
+
+  async function readScreen(first) {
+    const found = lookup(openKey);
+    if (!found) return;
+    if (first) {
+      view = null;
+      gauge = null;
+      talkShown = '';
+      el('panel-talk').replaceChildren(line('note', 'Reading its screen.'));
+      el('panel-screen').textContent = '';
+    }
+    const asked = openKey;
+    const out = await call(`/api/read?machine=${encodeURIComponent(found.machine.id)}&pane=${encodeURIComponent(found.agent.pane)}&lines=160`);
+    if (asked !== openKey) return;
+    if (!out.ok) {
+      talkShown = '';
+      el('panel-talk').replaceChildren(line('note', `Its screen could not be read: ${out.error || 'no answer'}`));
+      return;
+    }
+    el('panel-screen').textContent = out.text.replace(/\s+$/, '').split('\n').slice(-24).join('\n') || 'Its screen is empty.';
+    const now = lookup(openKey);
+    view = digest(out.text, now && now.agent.status === 'blocked' ? now.agent.dialog?.question ?? '' : '');
+    gauge = meterOf(out.text) ?? gauge;
+    paintTalk(first);
+    paintPanel();
+  }
+
+  async function press(key, say) {
+    const found = lookup(openKey);
+    if (!found) return;
+    for (const button of el('panel-keys').children) button.disabled = true;
+    const out = await call('/api/keys', { machine: found.machine.id, pane: found.agent.pane, keys: [key] });
+    if (out.ok) sent.set(found.agent.key, { what: `\u201c${say}\u201d`, at: Date.now() });
+    toast(out.ok ? `Sent ${say} to ${found.machine.name}` : out.error || 'The bridge did not answer.');
+    setTimeout(() => {
+      for (const button of el('panel-keys').children) button.disabled = false;
+      readScreen(false);
+    }, 1400);
+  }
+
+  // Stop a working agent (Ctrl C in the window). Esc is what interrupts it in its own terminal.
+  async function stop() {
+    const found = lookup(openKey);
+    if (!found) return;
+    if (found.agent.status !== 'working' || stopping) return;
+    stopping = true;
+    const out = await call('/api/keys', { machine: found.machine.id, pane: found.agent.pane, keys: ['esc'] });
+    if (out.ok) sent.set(found.agent.key, { what: 'a stop', at: Date.now() });
+    toast(out.ok ? `Stop sent to ${nameOf(found.agent)}` : out.error || 'The bridge did not answer.');
+    setTimeout(() => {
+      stopping = false;
+      readScreen(false);
+    }, 1400);
+  }
+
+  // From the keyboard an answer takes two keys: one to pick it, then Enter to send it.
+  // One stray key must never approve something on an agent.
+  function choose(button, found) {
+    if (chosen) delete chosen.dataset.chosen;
+    chosen = button;
+    const line = el('panel-confirm');
+    line.hidden = !button;
+    if (!button) return;
+    button.dataset.chosen = 'yes';
+    line.textContent = `Enter sends “${button.dataset.say}” to ${nameOf(found.agent)} on ${found.machine.name}. Any other key drops it.`;
+  }
+
+  function paintKeys(found) {
+    const options = found.agent.dialog?.options ?? [];
+    const choices = found.agent.dialog?.choices ?? [];
+    const shown = `${found.agent.key}|${options.map((option) => `${option.key}:${option.label}:${option.detail ?? ''}`).join('|')}|${choices.map((choice) => `${choice.on ? '>' : ''}${choice.label}`).join('|')}`;
+    if (shown === keysShown) return;
+    keysShown = shown;
+    // The answers just changed under the owner's eyes; give them a moment before a key counts.
+    armedAt = performance.now() + 600;
+    choose(null);
+    const who = `${found.machine.name}, ${nameOf(found.agent)}`;
+    // Numbered answers are pressed by number. An arrow-key list gets Up, Down and an Enter
+    // that names the answer it would accept. Anything else gets the spare keys.
+    const on = choices.find((choice) => choice.on);
+    const list = options.length ? options.map((option) => [option.key, option.key, option.label, option.detail ?? ''])
+      : on ? [...ARROWS, ['enter', 'Enter', `Accept “${on.label}”`]]
+        : SPARE_KEYS;
+    el('panel-keys').replaceChildren(...[...list, ['esc', 'Esc', 'Cancel']].map(([key, cap, label, detail = '']) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.key = key;
+      button.dataset.say = key === 'esc' ? 'Esc' : `${cap} ${label}`;
+      if (cap) {
+        const face = document.createElement('kbd');
+        face.textContent = cap;
+        button.append(face);
+      }
+      // The answer whole: its label, and under it what the agent says it means.
+      const words = document.createElement('span');
+      words.append(part('b', label));
+      if (detail) {
+        words.append(part('i', detail));
+        button.dataset.long = 'yes';
+      }
+      button.append(words);
+      button.setAttribute('aria-label', `Press ${cap || 'Esc'} on ${who}: ${label}${detail ? `. ${detail}` : ''}`);
+      button.addEventListener('click', () => press(key, button.dataset.say));
+      return button;
+    }));
+  }
+
+  function part(tag, words, kind) {
+    const item = document.createElement(tag);
+    if (kind) item.className = kind;
+    item.textContent = words;
+    return item;
+  }
+
+  function tabsNote(kind, message) {
+    el('panel-tabs-note').dataset.kind = kind;
+    el('panel-tabs-note').textContent = message;
+  }
+
+  // Every session in the open one's workspace as a tab, in the order of Herdr's tab bar, under
+  // the plate that names the space, its machine and its ship. What else is known of a session
+  // shows on hover; how long a waiting one has waited rides on its tab.
+  function paintTabs({ machine, workspace, agent }) {
+    const now = Date.now();
+    const shown = `${agent.key}|${workspace.label}|${workspace.ship}|${workspace.latest}|${ending}|${endFocused}|${choosing}|${starting}|${pick}|${workspace.shells}|${workspace.agents.map((item) => [item.key, item.status, nameOf(item), item.tab?.label, ctxOf(item), sinceShort(item, now)].join(':')).join('|')}`;
+    if (shown === tabsShown) return;
+    tabsShown = shown;
+    const count = workspace.agents.length;
+    const ship = SHIPS.find((entry) => entry.id === workspace.ship);
+    el('panel-tabs-title').textContent = workspace.label;
+    strand(el('panel-tabs-sub'), [machine.name, ship?.name ?? '']);
+    if (SKINS.has(workspace.ship)) document.body.dataset.skin = workspace.ship;  // world.css: the window and its corner in that ship's skin
+    else delete document.body.dataset.skin;
+    el('panel-tabs-list').replaceChildren(...workspace.agents.map((item) => {
+      const status = known(item.status);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.session = item.key;
+      button.dataset.status = status;
+      if (item.key === agent.key) button.setAttribute('aria-current', 'true');
+      button.append(document.createElement('i'), part('span', nameOf(item)));
+      if (status === 'blocked') button.append(part('small', waited(item, now)));
+      const about = [`${say(STATE_LABEL[status])} ${ago(item, now)}`, tabOf(item), ctxOf(item), item.key === workspace.latest && count > 1 ? 'latest' : ''].filter(Boolean);
+      button.append(part('span', about.join('  ·  '), 'tip'));
+      button.addEventListener('click', () => switchTo(item.key));
+      const row = document.createElement('li');
+      row.append(button);
+      return row;
+    }));
+    el('panel-tabs-list').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    el('panel-new').disabled = starting;
+    el('panel-new').setAttribute('aria-expanded', String(choosing));
+    el('panel-drawer').hidden = !choosing;
+    el('panel').dataset.drawer = choosing ? 'open' : '';
+    if (choosing) paintDrawer(machine, workspace);
+    const asked = ending === agent.key;
+    el('panel-end-ask').hidden = !asked;
+    if (!asked) return;
+    const alone = count === 1 && !workspace.shells;
+    el('panel-end-line').textContent = [
+      `Close “${nameOf(agent)}” on ${machine.name}? Its terminal closes and anything it is running stops.`,
+      agent.status === 'working' ? 'It is working right now.' : agent.status === 'blocked' ? 'It is waiting on an answer from you.' : '',
+      alone ? `It is the last terminal in ${workspace.label}, so that workspace closes with it.` : '',
+      endFocused ? `Its pane has the focus on ${machine.name}: someone may be typing in it.` : '',
+    ].filter(Boolean).join(' ');
+    el('panel-end-yes').textContent = endFocused ? 'Close it anyway' : 'Close it';
+  }
+
+  // The New session drawer: the owner's launchers in a grid by engine and by how much each one
+  // checks, so where a launcher sits says what it does; the sentence and the exact command show
+  // on hover or focus. The one used last is picked to start with. Any other word can be typed.
+  function paintDrawer(machine, workspace) {
+    // A launcher's entry, with what differs on this machine's own profile laid over it.
+    const base = state?.launcherInfo ?? {};
+    const info = Object.fromEntries(Object.entries(base).map(([name, entry]) => [name, { ...entry, ...(entry.machines?.[machine.id] ?? {}) }]));
+    const names = state?.launchers ?? [];
+    const folder = workspace.folder || lookup(openKey)?.agent.folder || '';
+    el('panel-new-where').textContent = `on ${machine.name}${folder ? `  ·  ${folder}` : ''}`;
+    const engines = [...new Set(names.map((name) => info[name]?.engine ?? 'Other'))].sort((a, b) => (a === 'Other') - (b === 'Other'));
+    const grid = el('panel-new-grid');
+    const head = [part('span', ''), part('b', 'Reviewed', 'col'), part('b', 'No checks', 'col risk')];
+    const rows = engines.flatMap((engine) => {
+      const cell = (checks) => {
+        const box = part('div', '', `cell${checks === 'none' ? ' risk' : ''}`);
+        for (const name of names.filter((item) => (info[item]?.engine ?? 'Other') === engine && (info[item]?.checks === 'none') === (checks === 'none'))) {
+          const button = part('button', '', 'al');
+          button.type = 'button';
+          button.dataset.launcher = name;
+          if (name === pick) button.setAttribute('aria-pressed', 'true');
+          button.append(part('b', name));
+          const tip = part('span', '', 'tip');
+          tip.append(part('span', info[name]?.says ?? 'Not described for this machine: it is typed into the new tab’s shell as it stands.'));
+          tip.append(part('code', info[name]?.runs ?? name));
+          if (name === recall()) tip.append(part('em', 'Last used'));
+          button.append(tip);
+          button.addEventListener('click', () => {
+            if (pick === name) openNew(name);
+            else choosePick(name);
+          });
+          button.addEventListener('dblclick', () => openNew(name));
+          box.append(button);
+        }
+        return box;
+      };
+      return [part('span', engine, 'row'), cell('reviewed'), cell('none')];
+    });
+    grid.replaceChildren(...head, ...rows);
+    if (document.activeElement !== el('panel-new-name')) el('panel-new-name').value = pick;
+  }
+
+  function choosePick(name) {
+    pick = name;
+    tabsShown = '';
+    paintPanel();
+    el('panel-new-grid').querySelector(`[data-launcher="${CSS.escape(name)}"]`)?.focus();
+  }
+
+  // Arrow keys walk the drawer's grid: across a row, then on to the next or the one before.
+  function movePick(by) {
+    const all = [...el('panel-new-grid').querySelectorAll('button.al')].map((button) => button.dataset.launcher);
+    if (!all.length) return;
+    const at = all.indexOf(pick);
+    choosePick(all[(at < 0 ? 0 : at + by + all.length) % all.length]);
+  }
+
+  // The agent's own status line, along the foot of the panel: model, gauges and mode.
+  function paintMeter(agent) {
+    const meter = gauge ?? agent.meter ?? null;
+    const shown = JSON.stringify(meter);
+    if (shown === meterShown) return;
+    meterShown = shown;
+    el('panel-meter').hidden = !meter;
+    if (!meter) return;
+    // The model, its tag and the project share the first line, the project in the dim face.
+    const items = [strand(part('span', '', 'model'), [meter.model, meter.tag, meter.project ? part('span', meter.project, 'project') : ''])];
+    // The gauges share one set of columns, so their bars start and end together; a figure's
+    // detail (ctx's tokens) goes under its bar rather than shortening it.
+    for (const item of meter.gauges) {
+      const cell = part('span', '', 'gauge');
+      const fill = document.createElement('i');
+      fill.style.setProperty('--fill', `${item.pct}%`);
+      cell.append(part('b', item.name), fill, part('span', `${item.pct}%${item.unsure ? '?' : ''}`));
+      if (item.detail) cell.append(part('small', item.detail));
+      if (item.name.toLowerCase() === 'ctx') cell.classList.add('wide');
+      if (item.name.toLowerCase() === 'ctx' && item.pct >= 75) cell.dataset.level = item.pct >= 90 ? 'full' : 'high';
+      items.push(cell);
+    }
+    // The mode and whatever the agent lists after it share a line.
+    if (meter.mode || meter.extras.length) {
+      const flags = part('span', '', 'flags');
+      if (meter.mode) flags.append(part('span', meter.mode.replace(/ /g, '\u00a0'), 'mode'));
+      if (meter.extras.length) flags.append(`${meter.mode ? '\u00a0\u00b7  ' : ''}${strung(meter.extras)}`);
+      items.push(flags);
+    }
+    el('panel-meter').replaceChildren(...items);
+  }
+
+  function paintPanel() {
+    if (!openKey) return;
+    const found = lookup(openKey);
+    const panel = el('panel');
+    if (!found) {
+      panel.dataset.status = 'gone';
+      el('panel-tabs').hidden = true;
+      el('panel-meter').hidden = true;
+      el('panel-drawer').hidden = true;
+      tabsShown = '';
+      meterShown = '';
+      el('panel-state').textContent = '';
+      el('panel-now-line').textContent = 'This session is no longer there.';
+      el('panel-dialog').hidden = true;
+      el('panel-form').hidden = false;
+      el('panel-text').disabled = true;
+      note('error', 'This agent is no longer there.');
+      return;
+    }
+    const { machine, workspace, agent } = found;
+    const status = agent.status in STATE_LABEL ? agent.status : 'unknown';
+    const waiting = status === 'blocked';
+    panel.dataset.status = status;
+    if (renaming && renaming.key !== agent.key) renaming = null;
+    el('panel-name-edit').hidden = renaming?.kind !== 'session';
+    el('panel-now').hidden = renaming?.kind === 'session';
+    el('panel-plate').hidden = renaming?.kind === 'space';
+    el('panel-space-edit').hidden = renaming?.kind !== 'space';
+    el('panel-tabs').hidden = false;
+    paintTabs(found);
+    paintMeter(agent);
+    // The sentence below already says what state it is in; this only says for how long.
+    const held = ago(agent, Date.now());
+    el('panel-state').textContent = held === 'just now' ? held : `for ${held}`;
+    el('panel-state').hidden = status === 'working' && Boolean(view?.working);  // the sentence gives its own, truer time
+    // The name only says how the session began. Under it, what the session is on now.
+    const about = topicLine(view ? topicOf(view) : agent.dialog?.topic ?? null);
+    el('panel-topic').hidden = !about;
+    el('panel-topic').textContent = about;
+    // One plain sentence on what is happening, and the way to stop it while it is working.
+    const doing = (view?.doing ?? '').replace(/[.…;:,\s]+$/, '');
+    const now = status === 'working' ? `${view?.working ? `Working for ${view.working}` : 'Working'}${doing ? `: ${doing}` : ''}`
+      : waiting ? 'It has stopped and is waiting for your answer'
+        : status === 'done' ? 'It has finished. Nothing is running'
+          : status === 'idle' ? 'Standing by. Nothing is running'
+            : 'Herdr cannot tell what it is doing';
+    el('panel-now-line').textContent = `${now}.`;
+    el('panel-now-line').title = `${now}.`;
+    const mine = sent.get(agent.key);
+    const age = mine ? Math.max(0, Math.round((Date.now() - mine.at) / 1000)) : 0;
+    el('panel-sent').hidden = !mine || age > 900;
+    if (mine) el('panel-sent').textContent = `You sent it ${mine.what} ${age < 90 ? `${age} seconds` : `${Math.round(age / 60)} minutes`} ago.`;
+    el('panel-dialog').hidden = !waiting;
+    el('panel-form').hidden = waiting;
+    if (waiting) {
+      el('panel-question').textContent = agent.dialog ? agent.dialog.question || 'It is waiting at a question this page could not read. The foot of its screen is below: read it before you answer.' : 'Reading its question.';
+      el('panel-screen').hidden = !agent.dialog || Boolean(agent.dialog.question);
+      el('panel-why').hidden = !view?.why;
+      el('panel-why').textContent = view?.why ?? '';
+      el('panel-wants').hidden = !view?.wants;
+      el('panel-wants').textContent = view?.wants ?? '';
+      paintKeys(found);
+      return;
+    }
+    keysShown = '';
+    choose(null);
+    el('panel-text').disabled = false;
+    el('panel-label').textContent = status === 'working' ? `Tell ${nameOf(agent)} something while it works` : `Reply to ${nameOf(agent)} on ${machine.name}`;
+    el('panel-text').placeholder = status === 'working' ? `Tell ${nameOf(agent)} something while it works` : 'Reply';
+  }
+
+  // `touring` is true when N brought the owner here. The reply box then does not take the
+  // keyboard, so the next N goes on to the next agent and is not typed into a reply.
+  function openPanel(key, touring = false) {
+    if (!lookup(key)) return;
+    openKey = key;
+    confirmFocused = false;
+    renaming = null;
+    ending = null;
+    choosing = false;
+    pick = '';
+    keysShown = '';
+    tabsShown = '';
+    meterShown = '';
+    tabsNote('', '');
+    walker.release();
+    el('panel-text').value = '';
+    note('', '');
+    el('panel').hidden = false;
+    document.body.dataset.panel = 'open';
+    document.dispatchEvent(new Event('herdr-panel'));
+    el('target').hidden = true;
+    paintPanel();
+    readScreen(true);
+    clearInterval(reader);
+    reader = setInterval(() => readScreen(false), 4000);
+    (touring || lookup(key).agent.status === 'blocked' ? el('panel-talk') : el('panel-text')).focus();
+    paintPanel();
+  }
+
+  function closePanel() {
+    choose(null);
+    renaming = null;
+    openKey = null;
+    ending = null;
+    choosing = false;
+    clearInterval(reader);
+    el('panel').hidden = true;
+    delete document.body.dataset.panel;
+    delete document.body.dataset.skin;
+    document.dispatchEvent(new Event('herdr-panel'));  // tells anything that follows the window it has closed
+    // The view was turned aside to clear the panel. Turn it back onto the agent, so the
+    // crosshair is on the one just looked at and not on its neighbour.
+    if (visited && !away()) walker.go(walker.position, sightOf(visited), 450, lift());
+    visited = null;
+  }
+
+  // How far above the floor the owner stands: more than nothing only on a lookout.
+  function lift() {
+    return walker.lift();
+  }
+
+  // The window covers the whole view and lets the deck show faintly through it, so an agent is
+  // simply looked at, centred behind the window. (`from` is kept for the callers' sake.)
+  function aside(from, entry) {
+    return sightOf(entry);
+  }
+
+  // Walk to an agent and open its panel in the same move.
+  function visit(entry, touring = false) {
+    walker.go(entry.stand, aside(entry.stand, entry));
+    openPanel(entry.key, touring);
+    visited = entry;
+  }
+
+  // Turn, without walking, to the berth of the session whose panel is open.
+  function turnTo(entry) {
+    if (away()) return;
+    walker.go(walker.position, aside(walker.position, entry), 400, lift());
+    visited = entry;
+  }
+
+  // Open another session of the same workspace in the panel, and turn to its berth.
+  function switchTo(key) {
+    if (key === openKey || !lookup(key)) return;
+    if (el('panel-text').value.trim()) {
+      tabsNote('warn', 'Send or clear the reply you have typed before you open another session.');
+      return;
+    }
+    openPanel(key, true);
+    const entry = fleet.entries().find((item) => item.key === key);
+    if (entry) turnTo(entry);
+  }
+
+  // The session one place along Herdr's tab bar, round the ends.
+  function step(by) {
+    const list = lookup(openKey)?.workspace.agents ?? [];
+    if (list.length < 2) return;
+    switchTo(list[(list.findIndex((item) => item.key === openKey) + by + list.length) % list.length].key);
+  }
+
+  function recall() {
+    try {
+      return localStorage.getItem(LAST) || '';
+    } catch {
+      return '';                                    // storage is shut in this browser; nothing is remembered
+    }
+  }
+
+  // Starting a session asks first what to start it with: one of the owner's launchers.
+  function askNew() {
+    if (!lookup(openKey) || starting) return;
+    choosing = true;
+    ending = null;
+    pick = recall() || (state?.launchers ?? [])[0] || '';
+    tabsNote('', '');
+    tabsShown = '';
+    paintPanel();
+    (el('panel-new-grid').querySelector('[aria-pressed="true"]') ?? el('panel-new-name')).focus();
+  }
+
+  function dropNew() {
+    choosing = false;
+    tabsShown = '';
+    paintPanel();
+    el('panel-talk').focus();
+  }
+
+  // Start a new session beside the open one: a tab in its workspace and folder, with
+  // `launcher` typed into its shell. The panel moves to it once the fleet shows it.
+  async function openNew(launcher) {
+    const found = lookup(openKey);
+    if (!found || starting) return;
+    if (!LAUNCHER.test(launcher)) {
+      tabsNote('warn', 'A launcher is one word, such as claude: the alias or command that starts the agent.');
+      return;
+    }
+    try {
+      localStorage.setItem(LAST, launcher);
+    } catch {
+      // Storage is shut in this browser. The launcher is just not remembered.
+    }
+    choosing = false;
+    starting = true;
+    pick = '';
+    el('panel-new-name').value = '';
+    tabsNote('', `Starting ${launcher} in ${found.workspace.label} on ${found.machine.name}. This can take half a minute.`);
+    paintPanel();
+    const out = await call('/api/open', { machine: found.machine.id, pane: found.agent.pane, launcher }, START);
+    starting = false;
+    tabsNote(out.ok ? '' : 'error', out.ok ? '' : out.error || 'The bridge did not answer.');
+    if (out.ok) {
+      toast(out.waiting ? 'The new session opened on a question of its own' : `New session started on ${found.machine.name}`);
+      pending = out.key;
+      arrive();
+    }
+    paintPanel();
+  }
+
+  // Start a session in a space from a ship's seat. The panel opens on it once the fleet shows it.
+  // `body` names a space ({ machine, workspace, launcher }) or, for a new space, a ship and a
+  // folder ({ machine, ship, folder, launcher }).
+  async function launch(body) {
+    const out = await call('/api/open', body, START);
+    if (out.ok && body.ship) {
+      // A new space: its ship is brought out of the stores, and the view is left free to
+      // watch it come. Its session is there to open from the ship, or with N if it asks.
+      const ship = SHIPS.find((entry) => entry.id === body.ship);
+      const machine = state?.machines.find((entry) => entry.id === body.machine);
+      toast(`${out.waiting ? 'The new space opened on a question. ' : ''}Droids are bringing the ${ship?.name ?? 'ship'} out to ${machine ? `${machine.name}'s` : 'its'} bay`);
+    } else if (out.ok) {
+      toast(out.waiting ? 'The new session opened on a question of its own' : 'New session started');
+      pending = out.key;
+      wanted = true;
+      arrive();
+    }
+    return out;
+  }
+
+  // The new session has shown up in the fleet: move the panel to it, unless the owner has
+  // closed the panel since or is in the middle of typing a reply. One started from a
+  // ship's seat opens the panel itself.
+  function arrive() {
+    if (!pending || !lookup(pending)) return;
+    const key = pending;
+    const open = wanted;
+    pending = null;
+    wanted = false;
+    if ((!openKey && !open) || el('panel-text').value.trim()) return;
+    openPanel(key);
+    const entry = fleet.entries().find((item) => item.key === key);
+    if (entry) turnTo(entry);
+  }
+
+  // Closing takes two presses: this one only asks, with the safe answer under the keyboard.
+  function askEnd() {
+    if (!lookup(openKey)) return;
+    ending = openKey;
+    endFocused = false;
+    choosing = false;
+    tabsNote('', '');
+    tabsShown = '';
+    paintPanel();
+    el('panel-end-no').focus();
+  }
+
+  function keepIt() {
+    ending = null;
+    tabsShown = '';
+    paintPanel();
+    el('panel-talk').focus();
+  }
+
+  async function end() {
+    const found = lookup(openKey);
+    if (!found || ending !== openKey) return;
+    el('panel-end-yes').disabled = true;
+    const out = await call('/api/close', { machine: found.machine.id, pane: found.agent.pane, sure: true, confirmFocused: endFocused });
+    el('panel-end-yes').disabled = false;
+    if (out.ok) {
+      toast(`Closed ${nameOf(found.agent)} on ${found.machine.name}`);
+      // Move to what is left of the workspace, or shut the panel when that was all of it.
+      const next = leadOf(found.workspace, found.workspace.agents.filter((item) => item.key !== found.agent.key));
+      el('panel-text').value = '';
+      if (next && lookup(next.key)) switchTo(next.key);
+      else closePanel();
+      return;
+    }
+    if (out.code === 'pane_focused') endFocused = true;
+    else {
+      ending = null;
+      tabsNote('error', out.error || 'The bridge did not answer.');
+    }
+    paintPanel();
+  }
+
+  // What to look at when standing in front of a session's berth: a little under the middle of
+  // its projection when it has one (so the projection sits high in the view, over the sign),
+  // and otherwise the ship itself.
+  function sightOf(entry) {
+    return entry.sign ? new THREE.Vector3(entry.sign.at.x, entry.sign.at.y - 1.5, entry.sign.at.z) : entry.aim.clone();
+  }
+
+  // F or a click on whatever is faced: a ship or the sign over its berth is boarded, whatever
+  // hangs in front of it; a waiting session's projection with no ship behind it is walked up to
+  // and answered; and the podium opens the New space sheet with its ships.
+  function act() {
+    // The dot may have moved since the prompt was last painted, up to a tenth of a second ago.
+    paintFacing(Date.now());
+    if (facingShip) {
+      el('target').hidden = true;
+      board(facingShip.key);
+    } else if (facing) visit(facing);
+    else if (facingPodium) newSpace();
+  }
+
+  // B boards a ship without any aiming: the docked ship nearest the middle of the view, or
+  // failing that the nearest one. Droids standing in front of the ships cannot get in its way.
+  function boardNearest() {
+    camera.getWorldDirection(forward);
+    let pick = null;
+    let most = -Infinity;
+    for (const ship of ships()) {
+      if (ship.state !== 'docked') continue;
+      toward.set(ship.home.x - camera.position.x, 0, ship.home.z - camera.position.z);
+      const far = toward.length() || 1;
+      const score = toward.dot(forward) / far - far / 300;
+      if (score > most) {
+        most = score;
+        pick = ship;
+      }
+    }
+    if (pick) board(pick.key);
+    else toast('No ship is docked');
+  }
+
+  // The next agent that needs the owner, after the one that is open or was last gone to.
+  function nextNeed() {
+    const list = needing();
+    if (!list.some((entry) => entry.key !== openKey)) {
+      toast(list.length ? 'That is everyone' : 'All caught up');
+      return;
+    }
+    const at = (list.findIndex((item) => item.key === (openKey ?? lastNeed)) + 1) % list.length;
+    const entry = list[at];
+    lastNeed = entry.key;
+    if (openKey) closePanel();
+    visit(entry, true);
+    if (list.length > 1) toast(`${at + 1} of ${list.length} that need you`);
+  }
+
+  function travel(index) {
+    const slot = TRAVEL[index];
+    const spot = fleet.spot(slot);
+    if (!spot) return;
+    walker.go(spot.stand, spot.look, 700, spot.lift);
+    const machine = state?.machines.find((entry) => entry.slot === slot);
+    toast(machine ? `${machine.name}'s ships` : 'No machine there');
+  }
+
+  function start(capture) {
+    started = true;
+    el('enter').hidden = true;
+    if (capture) canvas.requestPointerLock?.()?.catch?.(() => {});
+  }
+
+  // Rename the open session (its Herdr tab) or its space (its Herdr workspace). The name is
+  // edited where it stands; Enter saves it and Esc puts the old one back.
+  function startRename(kind) {
+    const found = lookup(openKey);
+    if (!found || naming) return;
+    if (kind === 'session' && !found.agent.tab?.id) {
+      tabsNote('warn', 'Herdr did not say which tab this session is in, so it cannot be renamed from here.');
+      return;
+    }
+    renaming = { kind, key: found.agent.key };
+    const input = el(kind === 'space' ? 'panel-space-input' : 'panel-name-input');
+    input.value = kind === 'space' ? found.workspace.label : nameOf(found.agent);
+    paintPanel();
+    input.focus();
+    input.select();
+  }
+
+  function dropRename() {
+    renaming = null;
+    paintPanel();
+    el('panel-talk').focus();
+  }
+
+  async function saveRename(kind) {
+    const found = lookup(openKey);
+    const name = el(kind === 'space' ? 'panel-space-input' : 'panel-name-input').value.replace(/\s+/g, ' ').trim();
+    if (!found || naming) return;
+    const was = kind === 'space' ? found.workspace.label : nameOf(found.agent);
+    if (!name || name === was) {
+      dropRename();
+      return;
+    }
+    naming = true;
+    const body = kind === 'space' ? { machine: found.machine.id, workspace: found.workspace.id, name } : { machine: found.machine.id, pane: found.agent.pane, name };
+    const out = await call('/api/rename', body);
+    naming = false;
+    if (out.ok) {
+      toast(`Renamed to \u201c${out.name}\u201d on ${found.machine.name}`);
+      tabsShown = '';
+      dropRename();
+    } else {
+      tabsNote('error', out.error || 'The bridge did not answer.');
+    }
+  }
+
+  for (const kind of ['space', 'session']) {
+    const form = el(kind === 'space' ? 'panel-space-edit' : 'panel-name-edit');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      saveRename(kind);
+    });
+    // Leaving the box without Enter keeps the old name.
+    form.addEventListener('focusout', () => {
+      if (renaming?.kind === kind && !naming) dropRename();
+    });
+    // Keys typed into the name stay there: Esc puts the old name back and leaves the window open.
+    form.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dropRename();
+      }
+    });
+  }
+
+  function paintEnter() {
+    const line = el('enter-line');
+    if (!state) {
+      line.textContent = live ? 'Reading the fleet.' : 'The bridge is not answering. Start it with: node bridge/server.mjs';
+      return;
+    }
+    const agents = state.machines.flatMap((machine) => machine.workspaces.flatMap((workspace) => workspace.agents));
+    const up = state.machines.filter((machine) => machine.online).length;
+    const waiting = agents.filter((agent) => agent.status === 'blocked').length;
+    line.dataset.state = waiting ? 'blocked' : 'clear';
+    line.textContent = `${agents.length} agent${agents.length === 1 ? '' : 's'} on ${up} of ${state.machines.length} machines. ${waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you.` : 'All caught up.'}`;
+  }
+
+  el('enter-go').addEventListener('click', () => start(true));
+  el('panel-space-rename').addEventListener('click', () => startRename('space'));
+  // The conversation opens on its last line and stays there while the window around it settles:
+  // the topic line, a waiting question or the reply box arriving after the first paint all take
+  // height from it, and each time it is pinned to its end again unless the owner scrolled up.
+  // A scroll that lands where the page put it is the page's own, even when the box has shrunk
+  // under it since; only the owner's scrolling decides whether it stays at the end.
+  el('panel-talk').addEventListener('scroll', () => {
+    const box = el('panel-talk');
+    if (box.scrollTop === pinnedAt) return;
+    talkAtEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
+  });
+  new ResizeObserver(() => {
+    if (talkAtEnd) pinTalk();
+  }).observe(el('panel-talk'));
+  el('panel-new').addEventListener('click', () => (choosing ? dropNew() : askNew()));
+  el('panel-new-other').addEventListener('submit', (event) => {
+    event.preventDefault();
+    openNew(el('panel-new-name').value.trim() || pick);
+  });
+  // Typing picks the launcher of that name when there is one; any other word is started as typed.
+  el('panel-new-name').addEventListener('input', () => {
+    const typed = el('panel-new-name').value.trim();
+    pick = (state?.launchers ?? []).includes(typed) ? typed : '';
+    tabsShown = '';
+    paintPanel();
+  });
+  // In the drawer the arrows walk the grid and Enter starts the one picked, wherever the keyboard is in it.
+  el('panel-drawer').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      dropNew();
+    } else if (['ArrowRight', 'ArrowDown'].includes(event.key) && event.target !== el('panel-new-name')) {
+      event.preventDefault();
+      event.stopPropagation();
+      movePick(1);
+    } else if (['ArrowLeft', 'ArrowUp'].includes(event.key) && event.target !== el('panel-new-name')) {
+      event.preventDefault();
+      event.stopPropagation();
+      movePick(-1);
+    } else if (event.key === 'Enter' && event.target !== el('panel-new-name')) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (pick) openNew(pick);
+    } else if (event.target !== el('panel-new-name') && event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.stopPropagation();                         // a letter here is the start of a name, not one of the window's keys
+      el('panel-new-name').focus();                    // typing goes into the box, letter one included
+    }
+  });
+  el('panel-end-no').addEventListener('click', keepIt);
+  el('panel-end-yes').addEventListener('click', end);
+  el('panel-text').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      el('panel-form').requestSubmit();
+    }
+  });
+  el('panel-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const found = lookup(openKey);
+    const reply = el('panel-text').value;
+    if (!found || !reply.trim() || sending) return;
+    sending = true;
+    note('', 'Sending.');
+    const out = await call('/api/prompt', { machine: found.machine.id, pane: found.agent.pane, text: reply, confirmFocused }, 30000);
+    sending = false;
+    if (out.timedOut) {
+      // Herdr may still have typed it in, so the owner looks before sending it a second time.
+      note('error', `${out.error} It may still have arrived: check ${nameOf(found.agent)}'s screen before sending it again.`);
+    } else if (out.ok) {
+      el('panel-text').value = '';
+      confirmFocused = false;
+      sent.set(found.agent.key, { what: 'a reply', at: Date.now() });
+      note('ok', `Sent to ${nameOf(found.agent)} on ${found.machine.name}.`);
+      setTimeout(() => readScreen(false), 1500);
+    } else if (out.code === 'pane_focused') {
+      confirmFocused = true;
+      note('warn', `${out.error} Send again to go ahead.`);
+    } else {
+      note('error', out.error || 'The bridge did not answer.');
+    }
+    paintPanel();
+  });
+  const founder = createFounder({
+    state: () => state,
+    moving: () => fleet.moving(),
+    onPick: (id) => podium?.show(id),
+    // The projection on the left: the podium's own when the owner is on the deck near it.
+    onOpen: () => podium?.open({ onDeck: !away() && !here(), ships: state?.free ?? [] }),
+    onClose: () => podium?.close(),
+    launch,
+    recall,
+    remember(launcher) {
+      try {
+        localStorage.setItem(LAST, launcher);
+      } catch {
+        // Storage is shut in this browser. The launcher is just not remembered.
+      }
+    },
+    toast,
+  });
+
+  // The New space sheet. Aboard a ship that has no space, that ship is the one chosen; aboard
+  // one that has, its machine is.
+  function newSpace(asked = null) {
+    if (!started || openKey || founder.isOpen()) return;
+    const aboard = asked ?? here();
+    founder.open(aboard ? (aboard.empty === false ? { machine: aboard.machine } : aboard) : {});
+  }
+  // T from the window: the seat's take-off, when the owner sits aboard a ship that can fly.
+  const takeOffReady = () => !el('cockpit').hidden && Boolean(el('cockpit-spaces').querySelector('button.go:not(:disabled)'));
+  function takeOff() {
+    const go = el('cockpit-spaces').querySelector('button.go:not(:disabled)');
+    if (!go) return;
+    closePanel();
+    go.click();
+  }
+
+  // Every screen's buttons and keys go through the corner (corner.js, PRODUCT.md principle 5).
+  // The deck's and the session window's are here; the seat's, orbit's and a flight's come from
+  // voyage.js through `screen`.
+  const corner = createCorner({ typing });
+  const fleetLine = () => el('enter-line').textContent;
+  const bridgeLine = () => el('link').textContent;
+  const deckScreen = {
+    title: 'On the deck',
+    tools: [{ id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live }],
+    keys: [
+      { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
+      { title: 'Going places', rows: [['N / Tab', 'Answer the waiting agent you face, or go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship']] },
+    ],
+    meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
+  };
+  const sessionScreen = {
+    title: 'This window',
+    tools: [
+      { id: 'take-off', name: 'Take off', key: 'T', icon: 'takeOff', act: takeOff, when: takeOffReady },
+      { id: 'close-session', name: 'Close session', key: 'X', icon: 'power', act: askEnd, power: true, when: () => Boolean(lookup(openKey)) },
+    ],
+    keys: [
+      { title: 'The session', rows: [['Enter', 'Send the reply'], ['Shift Enter', 'New line'], ['R', 'Start a reply'], ['Ctrl C', 'Stop it while it works'], ['[ / ]', 'The session beside it'], ['↑ ↓ / Page Up, Down', 'Scroll the conversation'], ['N', 'The next one that needs you'], ['A', 'New session in this space'], ['F2', 'Rename the session'], ['Shift F2', 'Rename the space'], ['Esc', 'Close the window']] },
+      { title: 'Answering a question', rows: [['1 – 9', 'Pick an answer'], ['Enter', 'Then send it'], ['↑ / ↓', 'Move its own pointer'], ['Esc', 'Close the window without answering']] },
+      { title: 'New session', rows: [['← → ↑ ↓', 'Pick a launcher'], ['Enter', 'Start it'], ['Any letter', 'Type another launcher'], ['Esc', 'Put the drawer away']] },
+      { title: 'Renaming', rows: [['Enter', 'Save the new name'], ['Esc', 'Keep the old name']] },
+    ],
+    head: () => {
+      const meter = el('panel-meter').cloneNode(true);
+      meter.removeAttribute('id');
+      meter.hidden = !meter.childElementCount;
+      return meter;
+    },
+    meta: () => {
+      const found = lookup(openKey);
+      if (!found) return [['Bridge', bridgeLine()]];
+      const { machine, workspace, agent } = found;
+      const folder = workspace.folder || agent.folder || '';
+      return [['Where', [machine.name, workspace.label, tabOf(agent), agent.kind, agent.pane].filter(Boolean).join('  ·  ')], ...(folder ? [['Folder', folder]] : []), ['Bridge', bridgeLine()]];
+    },
+  };
+
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape' && openKey) {
+      // The key is used up here, so the same press does not also get the owner out of a ship.
+      // It backs out one step: the drawer or the close question first, then the window.
+      event.stopImmediatePropagation();
+      if (choosing) dropNew();
+      else if (ending) keepIt();
+      else closePanel();
+      return;
+    }
+    // The window's own keys (Systems lists them all). None of them fires while a box has the
+    // keyboard, except Ctrl C, which stops a working agent unless text is selected to copy.
+    if (openKey && event.code === 'KeyC' && event.ctrlKey && !event.metaKey && !event.altKey) {
+      const box = event.target;
+      const marked = typing(box) ? box.selectionStart !== box.selectionEnd : String(window.getSelection?.() ?? '') !== '';
+      if (!marked && lookup(openKey)?.agent.status === 'working') {
+        event.preventDefault();
+        stop();
+        return;
+      }
+    }
+    if (openKey && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat) {
+      const shift = event.shiftKey;
+      const act = event.code === 'KeyA' && !shift ? askNew
+        : event.code === 'F2' && !shift ? () => startRename('session')
+          : event.code === 'F2' && shift ? () => startRename('space')
+            : event.code === 'KeyX' && !shift ? askEnd
+              : event.code === 'KeyT' && !shift && takeOffReady() ? takeOff
+                : null;
+      if (act) {
+        event.preventDefault();
+        act();
+        return;
+      }
+    }
+    // R starts a reply when the reply box is on show and does not have the keyboard.
+    if (event.code === 'KeyR' && openKey && !el('panel-form').hidden && !typing(event.target) && !el('panel-text').disabled && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      el('panel-text').focus();
+      return;
+    }
+    // N moves on to the next agent that needs the owner, an open panel or not, unless a reply is being typed.
+    if (event.code === 'KeyN' && openKey && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      if (!event.repeat) nextNeed();
+      return;
+    }
+    // [ and ] move through the workspace's sessions, unless something is being typed. The arrows
+    // never do: they read the conversation (below), as they would in any page.
+    if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && openKey && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      if (!event.repeat) step(event.code === 'BracketRight' ? 1 : -1);
+      return;
+    }
+    // With a waiting agent's question open, a number (or Enter, for a list) picks the
+    // matching answer and a second key, Enter, sends it. Up and Down only move the
+    // agent's own pointer, so they go straight through. Esc always closes the panel.
+    // None of that applies while the keyboard is on the list of sessions, the window's own
+    // buttons or the raw screen: Enter there presses what it is on and must never reach the agent.
+    if (openKey && !el('panel-dialog').hidden && !typing(event.target) && !event.target.closest?.('#panel-tabs, #panel-top, #panel-drawer, #panel-end-ask') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (event.repeat) return;
+      const found = lookup(openKey);
+      const cap = /^(?:Digit|Numpad)\d$/.test(event.code) ? event.code.slice(-1) : { Enter: 'enter', NumpadEnter: 'enter', ArrowUp: 'up', ArrowDown: 'down' }[event.code];
+      const button = cap && [...el('panel-keys').children].find((entry) => entry.dataset.key === cap && !entry.disabled);
+      const enter = cap === 'enter';
+      if (chosen && enter) {
+        event.preventDefault();
+        const send = chosen;
+        choose(null);
+        if (!send.disabled && send.isConnected) send.click();
+      } else if (button && found && performance.now() > armedAt && (cap === 'up' || cap === 'down')) {
+        event.preventDefault();
+        choose(null);
+        button.click();
+      } else if (button && found && performance.now() > armedAt) {
+        event.preventDefault();
+        choose(button, found);
+      } else {
+        choose(null);
+      }
+      return;
+    }
+    // Up, Down and the Page keys scroll the conversation wherever the keyboard is (but in a box),
+    // so nothing behind the window takes them: not the ship, not the deck, not the list of sessions.
+    const scroll = { ArrowUp: -48, ArrowDown: 48, PageUp: -0.85, PageDown: 0.85 }[event.code];
+    if (scroll && openKey && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      const talk = el('panel-talk');
+      talk.scrollBy({ top: Math.abs(scroll) < 1 ? scroll * talk.clientHeight : scroll, behavior: event.repeat ? 'auto' : 'smooth' });
+      return;
+    }
+    // Shift N starts a new space, on the deck and aboard a ship in its bay.
+    if (event.code === 'KeyN' && event.shiftKey && !openKey && started && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey && (!away() || here())) {
+      event.preventDefault();
+      if (!event.repeat) newSpace();
+      return;
+    }
+    if (openKey || !started || away() || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.code === 'KeyF') {
+      act();
+    } else if (event.code === 'KeyB') {
+      boardNearest();
+    } else if (event.code === 'KeyN' || event.code === 'Tab') {
+      event.preventDefault();
+      if (facing) visit(facing);                    // the question under the dot before any other
+      else nextNeed();
+    } else if (/^Digit[1-5]$/.test(event.code)) {
+      travel(Number(event.code.slice(5)) - 1);
+    }
+  });
+  // With the mouse captured, a click does what F does: open the agent or board the ship.
+  canvas.addEventListener('mousedown', () => {
+    if (!walker.captured() || openKey || !started || away()) return;
+    act();
+  });
+
+  return {
+    busy: () => openKey !== null || !started || founder.isOpen(),
+    // The key of the ship F would board, or null.
+    faced: () => facingShip?.key ?? null,
+    panelOpen: () => openKey !== null,
+    panelKey: () => openKey,
+    toast,
+    start,
+    openPanel,
+    // Open a session's window with the keyboard on its reply box, ready to type into. Nothing is
+    // sent until the owner sends it.
+    reply(key) {
+      if (openKey !== key) openPanel(key);
+      if (!el('panel-form').hidden && !el('panel-text').disabled) el('panel-text').focus();
+    },
+    launch,
+    newSpace,
+    update(next) {
+      state = next;
+      paintEnter();
+      paintPanel();
+      founder.update();
+      arrive();
+    },
+    setLive(isLive, closed) {
+      live = isLive;
+      const link = el('link');
+      link.dataset.live = String(isLive);
+      link.textContent = isLive ? `Live  ·  on ${state?.host ?? 'this machine'}` : closed ? 'The bridge restarted. Reload this page.' : 'Bridge lost. Retrying.';
+      paintEnter();
+    },
+    frame() {
+      const now = performance.now();
+      if (now - lastFrame < 110) return;
+      lastFrame = now;
+      paintCompass(Date.now());
+      paintFacing(Date.now());
+      corner.show(openKey ? sessionScreen : away() ? screen?.() ?? null : deckScreen);
+    },
+  };
+}
