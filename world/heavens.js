@@ -363,7 +363,7 @@ void main() {
 // worked over with relief so it holds up close: seas that catch the sun, weather over them as
 // heavy as `clouds` says, lava that glows on the night side, air at the rim as thick as
 // `thick` says. `moon` marks a moon, which the world it goes round can shadow.
-export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet = 0, molten = 0, clouds = 0, seed = 0, rough = 0.6, pits = 0.4, moon = false, moons = 2 }) {
+export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet = 0, molten = 0, clouds = 0, seed = 0, rough = 0.6, pits = 0.4, cities = 0, moon = false, moons = 2 }) {
   map.wrapS = THREE.RepeatWrapping;                  // the coasts are pushed across the map's seam too
   map.needsUpdate = true;
   return new THREE.ShaderMaterial({
@@ -378,6 +378,7 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       seed: { value: seed },
       rough: { value: rough },
       pits: { value: pits },
+      cities: { value: cities },
     },
     vertexShader: `
 varying vec2 vUv; varying vec3 vT1; varying vec3 vT2;
@@ -388,7 +389,7 @@ ${BODY_VERTEX.replace('void main() {', `void main() {
   vT2 = normalize(mat3(modelMatrix) * cross(normalize(position), o1));`)}`,
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
-uniform float rough; uniform float pits;
+uniform float rough; uniform float pits; uniform float cities;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
 ${NOISE}
 ${SHADE(moons)}
@@ -431,10 +432,18 @@ void main() {
   float rim = pow(1.0 - max(dot(n, v), 0.0), 2.6);
   float behind = pow(max(dot(-v, sun), 0.0), 3.0);
   float hot = molten * smoothstep(0.35, 0.75, max(ground.r, ground.g));
-  float starlight = 0.035 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
+  // Lights on the land once the sun is down: towns gathered in the lowlands and along coasts,
+  // strung together, brightest at their hearts, dimmed by cloud over them.
+  float dark = 1.0 - smoothstep(-0.15, 0.05, dot(n, sun));
+  float coast = smoothstep(0.0, 0.5, land) * (1.0 - smoothstep(0.55, 1.0, h0));
+  float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
+  float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
+  vec3 night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
+  float starlight = 0.018 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
     + air * sunColor * rim * thick * 0.35 * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
-    + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0));
+    + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0))
+    + night;
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,

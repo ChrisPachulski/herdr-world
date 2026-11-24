@@ -87,6 +87,7 @@ const GAS = new Set(['banded', 'storm', 'haze']);
 const THIN = { rocky: 0.06, ice: 0.25, desert: 0.3, lava: 0.35 };
 const CLOUDS = { ocean: 0.85, garden: 0.7, ice: 0.35, desert: 0.12 };   // how much weather a solid world has
 // How tall a solid world's mountains stand, and how cratered it is; a moon is always cratered.
+const CITIES = { garden: 1, ocean: 0.8, desert: 0.18 };   // how lit a living world's night side is
 const RELIEF = { rocky: [0.8, 0.7], desert: [0.9, 0.3], ice: [0.45, 0.5], lava: [0.8, 0.25], ocean: [1, 0.05], garden: [1, 0.05] };
 
 // A body's surface, drawn to the hangar's standard: gas worlds on the sphere itself, solid ones
@@ -103,6 +104,7 @@ function surfaceOf(body, light, { moon = false, wide = 2048 } = {}) {
     clouds: moon ? 0 : CLOUDS[body.kind] ?? 0,
     rough: (RELIEF[body.kind] ?? [0.6, 0.4])[0] * (moon ? 0.6 : 1),
     pits: moon ? 1 : (RELIEF[body.kind] ?? [0.6, 0.4])[1],
+    cities: moon ? 0 : CITIES[body.kind] ?? 0,
     seed: (seedOf(body.seed) % 1000) / 61,
     moon,
     moons: SHADOWS,
