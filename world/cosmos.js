@@ -10,7 +10,7 @@
 import { THREE, canvasTex } from '../storyboard/rig.js';
 import { dice, seedOf, moonOf, paintWorld } from './systems.js';
 import { T } from './deck.js';
-import { bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
+import { bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
 
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
@@ -52,17 +52,6 @@ function globe(body, wide, segments) {
 const AIR = { banded: 0.7, storm: 0.7, ocean: 0.9, garden: 0.9, desert: 0.45, rocky: 0.12, ice: 0.5, lava: 0.4, haze: 1 };
 const AIR_HUE = { ocean: 205, garden: 200, lava: 20 };
 
-// A world's air: a shell just outside it that is clear face on and glows toward the edge,
-// brightest on the side the first sun lights.
-function air(radius, thick, color, sun) {
-  return new THREE.Mesh(new THREE.SphereGeometry(radius * 1.035, 64, 40), new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color(color) }, thick: { value: thick }, sun: { value: new THREE.Vector3(...sun) } },
-    vertexShader: 'varying vec3 across; varying vec3 toEye; varying vec3 outward; void main() { vec4 seen = modelViewMatrix * vec4(position, 1.0); across = normalize(normalMatrix * normal); toEye = normalize(-seen.xyz); outward = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * seen; }',
-    fragmentShader: 'uniform vec3 tint; uniform float thick; uniform vec3 sun; varying vec3 across; varying vec3 toEye; varying vec3 outward; void main() { float edge = 1.0 - max(dot(normalize(across), normalize(toEye)), 0.0); float day = 0.2 + 0.8 * smoothstep(-0.3, 0.5, dot(normalize(outward), sun)); gl_FragColor = vec4(tint, pow(edge, 2.2) * thick * day); }',
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false,
-  }));
-}
-
 // Flat bands round a far world, as seen in a ring: `near` and `far` are its edges in radii.
 function ringOf(radius, ring, seed) {
   const rand = dice(seedOf(`ring/${seed}`));
@@ -97,6 +86,8 @@ function cloudsOf(kind, hue) {
 const GAS = new Set(['banded', 'storm', 'haze']);
 const THIN = { rocky: 0.06, ice: 0.25, desert: 0.3, lava: 0.35 };
 const CLOUDS = { ocean: 0.85, garden: 0.7, ice: 0.35, desert: 0.12 };   // how much weather a solid world has
+// How tall a solid world's mountains stand, and how cratered it is; a moon is always cratered.
+const RELIEF = { rocky: [0.8, 0.7], desert: [0.9, 0.3], ice: [0.45, 0.5], lava: [0.8, 0.25], ocean: [1, 0.05], garden: [1, 0.05] };
 
 // A body's surface, drawn to the hangar's standard: gas worlds on the sphere itself, solid ones
 // from their painted map with finer ground worked in.
@@ -110,6 +101,8 @@ function surfaceOf(body, light, { moon = false, wide = 2048 } = {}) {
     wet: body.kind === 'ocean' || body.kind === 'garden' ? 1 : 0,
     molten: body.kind === 'lava' ? 1 : 0,
     clouds: moon ? 0 : CLOUDS[body.kind] ?? 0,
+    rough: (RELIEF[body.kind] ?? [0.6, 0.4])[0] * (moon ? 0.6 : 1),
+    pits: moon ? 1 : (RELIEF[body.kind] ?? [0.6, 0.4])[1],
     seed: (seedOf(body.seed) % 1000) / 61,
     moon,
     moons: SHADOWS,
@@ -247,8 +240,9 @@ export function createCosmos(system) {
   });
   const face = new THREE.Mesh(new THREE.SphereGeometry(planet.radius, 160, 96), surfaceOf(planet, light));
   axis.add(face);
-  haze(scene, `hsl(${planet.hue}, 70%, 70%)`, planet.radius * 3, new THREE.Vector3(), 0.2);
-  scene.add(air(planet.radius, AIR[planet.kind] ?? 0.5, `hsl(${AIR_HUE[planet.kind] ?? planet.hue}, 80%, 68%)`, system.suns[0].dir));
+  // Its air, as thick as its kind has, glowing round its edge and burning at dusk.
+  const thick = AIR[planet.kind] ?? 0.5;
+  scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.02 + 0.05 * thick), color: hsl(AIR_HUE[planet.kind] ?? planet.hue, 0.75, 0.6), power: (0.12 + 0.7 * thick) * (GAS.has(planet.kind) ? 0.5 : 1) }));   // a gas world's clouds glow at the rim already
   if (ring) {
     const band = new THREE.Mesh(ringGeometry(ring.inner, ring.outer), ringMaterial(light, SHADOWS));
     band.rotation.x = -Math.PI / 2;

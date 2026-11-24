@@ -616,7 +616,10 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const n = new THREE.Vector3(Math.sin(lean) * Math.cos(turn), Math.cos(lean), Math.sin(lean) * Math.sin(turn));
     const u = new THREE.Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize();
     path = { n, u, v: new THREE.Vector3().crossVectors(n, u), at: new THREE.Vector3(), out: new THREE.Vector3(), heading: new THREE.Vector3(), gaze: new THREE.Vector3(), centre: new THREE.Vector3(), far: 0, rate: 0, radius: 0 };
-    angle = (seedOf(dest.seed) % 628) / 100;
+    // Arrive over the day side, about 50 degrees short of sunset and heading for it, so the first
+    // view is of lit ground with the night coming over the edge ahead; a little different each system.
+    const sunward = new THREE.Vector3(...cosmos.system.suns[0].dir);
+    angle = Math.atan2(sunward.dot(path.v), sunward.dot(path.u)) + 0.9 + ((seedOf(dest.seed) % 100) / 100 - 0.5) * 0.3;
     focus = 0;
     shift = null;
     look = { yaw: 0, pitch: 0 };

@@ -277,6 +277,31 @@ vec3 daylight(vec3 n, vec3 v, vec3 p, float soft, float limb, bool moon) {
 }
 `;
 
+// The height of the ground at p on a unit sphere (0 low, about 1 high): ridged mountains as
+// tall as `rough` says, and craters, bowls with a raised rim, as many as `pits` says.
+const RELIEF = `
+float ridged(vec3 p) {
+  float a = 0.5; float s = 0.0;
+  for (int i = 0; i < 5; i++) { float k = 1.0 - abs(2.0 * noise(p) - 1.0); s += a * k * k; p = p * 2.07 + 1.7; a *= 0.5; }
+  return s;
+}
+float craters(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); float h = 0.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 g = vec3(float(x), float(y), float(z));
+    vec3 c = g + vec3(hash(i + g), hash(i + g + 7.1), hash(i + g + 3.3)) - f;
+    float r = 0.18 + 0.22 * hash(i + g + 1.9);
+    float d = length(c) / r;
+    if (hash(i + g + 5.7) < 0.3) h += d < 1.0 ? (d * d - 1.0) * 0.7 + 0.35 * d * d * d * d : 0.35 * exp(-pow((d - 1.0) / 0.25, 2.0));
+  }
+  return h;
+}
+float height(vec3 p, float rough, float pits) {
+  float m = smoothstep(0.35, 0.65, fbm(p * 2.2));
+  return rough * ridged(p * 7.0) * (0.35 + 0.65 * m) + pits * (0.7 * craters(p * 6.0) + 0.3 * craters(p * 17.0)) + 0.25 * fbm(p * 30.0);
+}
+`;
+
 // ---- worlds ----
 
 // A gas world's clouds drawn on the sphere: belts and zones by latitude, broad and narrow,
@@ -338,7 +363,7 @@ void main() {
 // worked over with relief so it holds up close: seas that catch the sun, weather over them as
 // heavy as `clouds` says, lava that glows on the night side, air at the rim as thick as
 // `thick` says. `moon` marks a moon, which the world it goes round can shadow.
-export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet = 0, molten = 0, clouds = 0, seed = 0, moon = false, moons = 2 }) {
+export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet = 0, molten = 0, clouds = 0, seed = 0, rough = 0.6, pits = 0.4, moon = false, moons = 2 }) {
   map.wrapS = THREE.RepeatWrapping;                  // the coasts are pushed across the map's seam too
   map.needsUpdate = true;
   return new THREE.ShaderMaterial({
@@ -351,16 +376,24 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       molten: { value: molten },
       clouds: { value: clouds },
       seed: { value: seed },
+      rough: { value: rough },
+      pits: { value: pits },
     },
     vertexShader: `
-varying vec2 vUv;
-${BODY_VERTEX.replace('void main() {', 'void main() {\n  vUv = uv;')}`,
+varying vec2 vUv; varying vec3 vT1; varying vec3 vT2;
+${BODY_VERTEX.replace('void main() {', `void main() {
+  vUv = uv;
+  vec3 o1 = normalize(cross(normalize(position), vec3(0.0, 1.0, 0.0) + 0.0001));
+  vT1 = normalize(mat3(modelMatrix) * o1);
+  vT2 = normalize(mat3(modelMatrix) * cross(normalize(position), o1));`)}`,
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
-varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+uniform float rough; uniform float pits;
+varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
 ${NOISE}
 ${SHADE(moons)}
 ${DAYLIGHT}
+${RELIEF}
 void main() {
   vec3 o = vObj + seed;
   // The painted shapes pushed about by noise, coarse and fine, so every edge is a coast.
@@ -370,26 +403,37 @@ void main() {
   vec2 uv = vUv + vec2((warp.x * 0.05 + ripple.x * 0.012) / squeeze, warp.y * 0.05 + ripple.y * 0.012);
   uv.y = clamp(uv.y, 0.002, 0.998);
   vec3 ground = texture2D(map, uv).rgb;
-  float relief = fbm(o * 14.0);
   float fine = fbm(o * 90.0) - 0.5;
   float sea0 = wet * smoothstep(0.02, 0.12, ground.b - max(ground.r, ground.g * 0.9));
-  ground *= mix(0.62 + 0.75 * relief + 0.22 * fine, 0.88 + 0.24 * relief, sea0);
+  // The ground's height: mountains and craters, flat under the sea. Its slope tips the light.
+  float land = 1.0 - sea0;
+  float e = 0.0016;
+  float h0 = height(o, rough, pits) * land;
+  float h1 = height(o + e * vT1, rough, pits) * land;
+  float h2 = height(o + e * vT2, rough, pits) * land;
+  vec3 slope = ((h1 - h0) * vT1 + (h2 - h0) * vT2) / e;
+  ground *= mix(0.72 + 0.6 * h0 + 0.2 * fine, 0.9 + 0.1 * fine, sea0);
   vec3 n = normalize(vNormal);
+  vec3 nb = normalize(n - 0.05 * slope);
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 lit = daylight(n, v, vWorld, 0.22, 0.12, ${moon ? 'true' : 'false'});
+  // The slope's own light against the smooth sphere's: low sun draws long relief.
+  lit *= clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2);
   float sea = sea0;
   // Weather: long bands of cloud drawn out by the turning, with knots of storm.
   vec3 c = vec3(o.x, o.y * 2.6, o.z);
   float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
   float cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
   float glint = pow(max(dot(reflect(-sun, n), v), 0.0), 70.0) * sea * (1.0 - cover);
+  lit = mix(lit, lit / max(0.001, clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2)), cover);   // cloud tops are smooth
   ground = mix(ground, vec3(0.92, 0.94, 0.97), clamp(cover, 0.0, 0.92));
   float ndl = dot(n, sun);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 2.6);
   float behind = pow(max(dot(-v, sun), 0.0), 3.0);
   float hot = molten * smoothstep(0.35, 0.75, max(ground.r, ground.g));
-  vec3 col = ground * (0.01 + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
-    + air * sunColor * rim * thick * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
+  float starlight = 0.035 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
+  vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
+    + air * sunColor * rim * thick * 0.35 * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
     + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -422,6 +466,65 @@ void main() {
 }`,
     fog: false,
   });
+}
+
+// ---- air ----
+
+// A world's air: a shell from `inner` (the ground) to `outer`, lit where the sun reaches it and
+// thicker toward the ground, so the limb glows thin and blue above the day side, burns warm at
+// the terminator and blazes when the sun is behind the world. The glow is worked out along each
+// line of sight through the shell, so it fades smoothly outward with no edge of its own.
+export function airShell(light, { inner, outer, color, power = 1 }) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      sun: light.sun,
+      sunColor: light.sunColor,
+      tint: { value: new THREE.Color(color) },
+      inner: { value: inner },
+      outer: { value: outer },
+      power: { value: power },
+    },
+    vertexShader: 'varying vec3 vWorld; varying vec3 vCentre; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vCentre = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `
+uniform vec3 sun; uniform vec3 sunColor; uniform vec3 tint; uniform float inner; uniform float outer; uniform float power;
+varying vec3 vWorld; varying vec3 vCentre;
+void main() {
+  vec3 ro = cameraPosition - vCentre;
+  vec3 rd = normalize(vWorld - cameraPosition);
+  float b = dot(ro, rd);
+  float d = b * b - (dot(ro, ro) - outer * outer);
+  if (d <= 0.0) discard;
+  float s = sqrt(d);
+  float t0 = max(-b - s, 0.0);
+  float t1 = -b + s;
+  float di = b * b - (dot(ro, ro) - inner * inner);
+  if (di > 0.0) { float hit = -b - sqrt(di); if (hit > 0.0) t1 = min(t1, hit); }
+  if (t1 <= t0) discard;
+  float scale = (outer - inner) * 0.24;
+  float ds = (t1 - t0) / 12.0;
+  float day = 0.0; float dusk = 0.0;
+  for (int i = 0; i < 12; i++) {
+    vec3 p = ro + rd * (t0 + ds * (float(i) + 0.5));
+    float dens = exp(-max(length(p) - inner, 0.0) / scale);
+    float l = dot(normalize(p), sun);
+    day += dens * smoothstep(-0.22, 0.35, l);
+    dusk += dens * exp(-pow(l / 0.16, 2.0));
+  }
+  day *= ds / (outer - inner);
+  dusk *= ds / (outer - inner);
+  float mu = dot(rd, sun);
+  float phase = 0.7 * (1.0 + mu * mu) + 2.2 * pow(max(mu, 0.0), 10.0);
+  vec3 col = (tint * day + vec3(1.0, 0.42, 0.16) * dusk * 0.35) * sunColor * phase * power;
+  col = 1.0 - exp(-col);                            // bright where the path is long, never past white
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(outer, 128, 64), material);
 }
 
 // ---- rings ----
