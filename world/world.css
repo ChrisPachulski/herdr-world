@@ -418,6 +418,9 @@ body[data-titles] #compass, body[data-titles] #link, body[data-titles] #corner {
 #cockpit .launchers { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px; border: 1px solid var(--holo); border-radius: 4px; }
 #cockpit .launchers span { font: 700 0.9rem/1.2 var(--face); letter-spacing: 0.1em; text-transform: uppercase; color: var(--sub); }
 #cockpit .launchers button { text-transform: none; letter-spacing: 0.03em; font: 600 1rem var(--read); }
+#cockpit .launchers .engine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
+#cockpit .launchers .engine em { width: 4.5rem; font: 700 0.75rem/1 var(--face); font-style: normal; letter-spacing: 0.16em; text-transform: uppercase; color: var(--sub); }
+#cockpit .launchers button[data-risk="true"] { box-shadow: inset 0 -2px 0 var(--alert); }
 #cockpit .launchers input.folder { flex: 1 1 14rem; width: auto; }
 #cockpit .launchers input { width: 9rem; padding: 5px 8px; font: 1rem var(--read); color: var(--ink); background: #04070b; border: 1px solid var(--rule); border-radius: 3px; }
 #cockpit-note { color: var(--amber); font-size: 0.95rem; }
@@ -516,10 +519,55 @@ body[data-founder] > :not(#view, #founder) { visibility: hidden; }
 #founder .pick:has(input:focus-visible) { outline: 2px solid var(--holo); outline-offset: 2px; }
 #founder .pick:has(input:disabled) { cursor: default; opacity: 0.55; }
 #founder .pick:has(input:disabled):hover { background: none; border-color: var(--rule); }
-#founder #founder-launchers { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
-#founder #founder-launcher-list { display: contents; }
-#founder #founder-launchers .pick { padding: 8px 11px; }
-#founder #founder-other { flex: 1 1 7rem; width: auto; min-width: 7rem; }
+/* The launchers in a cluster for each engine, its name then its launchers, the clusters wrapping
+   together so the grouping costs no height. One that skips the agent's own checks carries a
+   small alert mark, as in the New session drawer. */
+#founder #founder-launchers { display: grid; gap: 8px; }
+#founder #founder-launchers legend { display: flex; align-items: baseline; gap: 12px; width: 100%; }
+#founder #founder-edit { margin-left: auto; padding: 2px 0; font: 600 0.8rem/1.2 var(--read); color: var(--holo); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--holo) 40%, transparent); border-radius: 0; cursor: pointer; }
+#founder #founder-edit:hover { border-bottom-color: var(--holo); }
+#founder #founder-edit:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }
+#founder #founder-launcher-list { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+#founder #founder-launcher-list .engine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#founder #founder-launcher-list .engine > span { margin-right: 4px; font: 700 0.74rem/1 var(--face); letter-spacing: 0.16em; text-transform: uppercase; color: var(--sub); }
+#founder #founder-launchers .pick { padding: 8px 12px; justify-content: center; }
+#founder #founder-launchers .pick[data-risk="true"]::after { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--alert); }
+#founder #founder-other { width: 100%; }
+
+/* The launcher editor, in place of the picks: one row a launcher, a sentence and the command
+   under its name; one that skips checks is edged in the alert colour. */
+.le { display: grid; gap: 10px; }
+.le-head { display: none; }
+.le-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 21rem; overflow-y: auto; scrollbar-color: var(--rule) transparent; }
+.le-row { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(6rem, 0.8fr) max-content max-content; grid-template-areas: "name engine risk moves" "runs runs says says"; gap: 6px 8px; align-items: center; padding: 10px; border: 1px solid var(--rule); border-radius: 6px; background: color-mix(in srgb, var(--plate) 80%, #0d1520); }
+.le-row[data-risk="true"] { border-color: color-mix(in srgb, var(--alert) 55%, var(--rule)); }
+.le-name { grid-area: name; }
+.le-engine { grid-area: engine; }
+.le-risk { grid-area: risk; display: inline-flex; align-items: center; gap: 6px; font: 600 0.82rem/1 var(--read); color: var(--sub); cursor: pointer; white-space: nowrap; }
+.le-row[data-risk="true"] .le-risk { color: var(--alert); }
+.le-risk input { width: 16px; height: 16px; margin: 0; accent-color: var(--alert); }
+.le-moves { grid-area: moves; display: inline-flex; gap: 2px; }
+.le-runs { grid-area: runs; }
+.le-says { grid-area: says; }
+#founder .le input[type="text"] { padding: 7px 9px; font-size: 0.9rem; }
+#founder .le .le-name { font-weight: 600; }
+#founder .le .le-runs { font: 0.85rem var(--screen, ui-monospace, monospace); }
+.le-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; color: var(--sub); background: none; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+.le-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.le-icon:hover:not(:disabled) { color: var(--ink); border-color: var(--rule); }
+.le-icon:last-child:hover:not(:disabled) { color: var(--alert); }
+.le-icon:focus-visible { outline: 2px solid var(--holo); outline-offset: 1px; }
+.le-icon:disabled { opacity: 0.3; cursor: default; }
+.le-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.le-note { flex: 1 1 12rem; margin: 0; font-size: 0.85rem; color: var(--sub); }
+.le-note[data-tone="warn"] { color: var(--alert); }
+.le-foot button { padding: 7px 14px; font: 600 0.88rem var(--read); color: var(--ink); background: none; border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
+.le-foot button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--holo) 55%, var(--rule)); background: #141c27; }
+.le-foot button:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
+.le-foot .le-add { color: var(--holo); }
+.le-foot .le-save { color: #04070b; background: var(--holo); border-color: var(--holo); }
+.le-foot .le-save:hover:not(:disabled) { background: color-mix(in srgb, var(--holo) 85%, white); }
+.le-foot .le-save:disabled { opacity: 0.6; cursor: default; }
 
 /* The projection's stage. The ship is drawn on the canvas under it; these are its callouts
    in the projection's own light, and the lines from them to the hull (podium.js). */

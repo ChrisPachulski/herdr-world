@@ -37,6 +37,7 @@ import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand } from './
 import { facing } from './sorties.js';
 import { createEdgeLook } from './edgelook.js';
 import { createVortex, tumble, beacon } from './vortex.js';
+import { byEngine, infoOf } from './launchers.js';
 
 const WARP = 1.6;                                   // seconds of lightspeed on the way out
 const SWITCH = 0.7;                                 // how far through it the view changes
@@ -399,11 +400,20 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   function chooser(pick) {
     const box = words('div', '', 'launchers');
     box.append(words('span', 'Start it with'));
-    for (const name of state.launchers ?? []) {
-      const button = words('button', name);
-      button.type = 'button';
-      button.addEventListener('click', () => pick(name));
-      box.append(button);
+    // A group for each engine: its name, then its launchers, one that skips checks marked.
+    for (const { engine, names } of byEngine(state, state.launchers ?? [], ship.machine)) {
+      const group = words('div', '', 'engine');
+      group.append(words('em', engine));
+      for (const name of names) {
+        const info = infoOf(state, name, ship.machine);
+        const button = words('button', name);
+        button.type = 'button';
+        button.title = [info.says, info.runs !== name ? info.runs : ''].filter(Boolean).join('\n');
+        if (info.checks === 'none') button.dataset.risk = 'true';
+        button.addEventListener('click', () => pick(name));
+        group.append(button);
+      }
+      box.append(group);
     }
     const other = document.createElement('input');
     other.dataset.keep = 'alias';

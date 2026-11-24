@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, parseDialog } from './server.mjs';
+import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, parseDialog } from './server.mjs';
 import { digest, meterOf } from '../world/screen.js';
 
 // A workspace with four tabs, as Herdr reports it. The tab the owner worked in last is the
@@ -451,4 +451,36 @@ test('a claim and another bridge\'s pairings keep the berth they were made with'
   const told = {};
   adopt(told, { w7: { ship: 'halo', slot: 6, label: 'd', system: 'd' } }, ['w7'], ['halo']);
   assert.equal(told.w7.slot, 6);
+});
+
+test('a launcher list with none given offers plain claude and codex', () => {
+  const { launchers, launcherInfo } = cleanLaunchers({});
+  assert.deepEqual(launchers, ['claude', 'codex']);
+  assert.equal(launcherInfo.claude.engine, 'Claude');
+  assert.equal(launcherInfo.codex.engine, 'Codex');
+});
+
+test('a launcher list drops names that cannot be typed as one word, and repeats', () => {
+  const { launchers } = cleanLaunchers({ launchers: ['nightly', 'rm -rf ~', 'nightly', '9lives', 'yolo'] });
+  assert.deepEqual(launchers, ['nightly', 'yolo']);
+});
+
+test('a launcher keeps the engine it was given and the per-machine notes the page does not edit', () => {
+  const { launcherInfo } = cleanLaunchers({
+    launchers: ['nightly', 'codex'],
+    launcherInfo: { nightly: { engine: 'Gemini', checks: 'none', says: 'Neon.', runs: 'agy --model x' }, codex: { engine: 'Codex', machines: { tower: { checks: 'reviewed' } } } },
+  });
+  assert.equal(launcherInfo.nightly.engine, 'Gemini');
+  assert.equal(launcherInfo.nightly.checks, 'none');
+  assert.deepEqual(launcherInfo.codex.machines, { tower: { checks: 'reviewed' } });
+});
+
+test('a launcher with no engine given or a malformed one is placed by its name, else under Other', () => {
+  const { launcherInfo } = cleanLaunchers({ launchers: ['claude2', 'mytool'], launcherInfo: { mytool: { engine: '<b>' } } });
+  assert.equal(launcherInfo.claude2.engine, 'Claude');
+  assert.equal(launcherInfo.mytool.engine, 'Other');
+});
+
+test('a launcher whose checks are not said is counted as reviewed, never as skipping them', () => {
+  assert.equal(cleanLaunchers({ launchers: ['x'], launcherInfo: { x: { checks: 'sometimes' } } }).launcherInfo.x.checks, 'reviewed');
 });

@@ -9,14 +9,14 @@
 // comes up.
 import { SHIPS } from './ships/index.js';
 import { evenColumns } from './holofacts.js';
+import { LAUNCHER, byEngine, infoOf, editLaunchers } from './launchers.js';
 
-const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // as the bridge and hud.js have it
-
-export function createFounder({ state, moving, launch, recall, remember, toast, onPick, onOpen, onClose }) {
+export function createFounder({ state, moving, launch, saveLaunchers, recall, remember, toast, onPick, onOpen, onClose }) {
   const el = (id) => document.getElementById(id);
   const sheet = el('founder');
   let pick = { machine: null, ship: null, launcher: null };
   let starting = false;
+  let editing = false;                              // the launcher list is open for editing in place of the picks
   let shown = '';
 
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -79,7 +79,7 @@ export function createFounder({ state, moving, launch, recall, remember, toast, 
     const launchers = [...(state()?.launchers ?? [])].sort((a, b) => (b === recall()) - (a === recall()));
     if (!pick.launcher || (!launchers.includes(pick.launcher) && pick.launcher !== 'other')) pick.launcher = launchers[0] ?? 'other';
     onPick?.(sheet.open ? pick.ship : null);
-    const key = JSON.stringify([pick, starting, stores.map((ship) => ship.id), list.map((entry) => [entry.id, entry.online, entry.workspaces.length, berthsOf(entry)]), launchers]);
+    const key = JSON.stringify([pick, starting, editing, stores.map((ship) => ship.id), list.map((entry) => [entry.id, entry.online, entry.workspaces.length, berthsOf(entry)]), launchers, state()?.launcherInfo]);
     if (key === shown) return;
     shown = key;
     const focused = sheet.contains(document.activeElement) ? document.activeElement.id : null;
@@ -103,9 +103,29 @@ export function createFounder({ state, moving, launch, recall, remember, toast, 
     // Folders the machine's sessions already work in, offered as the field is typed in.
     const folders = machine ? [...new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.folder)).filter(Boolean))].sort() : [];
     el('founder-folders').replaceChildren(...folders.map((folder) => Object.assign(document.createElement('option'), { value: folder })));
-    el('founder-launcher-list').replaceChildren(...launchers.map((name) => choice('founder-launcher', `founder-l-${name}`, name, name === pick.launcher, starting, name)));
+    // The launchers in a row for each engine, each one's command and sentence on hover; one
+    // that skips the agent's own checks is marked in the alert colour, as in the drawer.
+    el('founder-launcher-list').replaceChildren(...byEngine(state(), state()?.launchers ?? [], machine?.id).map(({ engine, names }) => {
+      const row = document.createElement('div');
+      row.className = 'engine';
+      const label = document.createElement('span');
+      label.textContent = engine;
+      row.append(label, ...names.map((name) => {
+        const info = infoOf(state(), name, machine?.id);
+        const tile = choice('founder-launcher', `founder-l-${name}`, name, name === pick.launcher, starting, name);
+        tile.title = [info.says, info.runs && info.runs !== name ? info.runs : ''].filter(Boolean).join('\n');
+        if (info.checks === 'none') tile.dataset.risk = 'true';
+        return tile;
+      }));
+      return row;
+    }));
+    el('founder-launcher-list').hidden = editing;
+    el('founder-other').hidden = editing;
+    el('founder-launcher-edit').hidden = !editing;
+    el('founder-edit').hidden = editing;
+    el('founder-edit').disabled = starting;
     el('founder-other').disabled = starting;
-    el('founder-go').disabled = starting || !machine || !pick.ship;
+    el('founder-go').disabled = starting || editing || !machine || !pick.ship;
     el('founder-go').textContent = starting ? 'Starting' : machine && pick.ship ? `Bring it out to ${machine.name}` : 'Start';
     if (focused && el(focused) && !el(focused).disabled) el(focused).focus();
   }
@@ -154,6 +174,26 @@ export function createFounder({ state, moving, launch, recall, remember, toast, 
 
   function close() {
     if (sheet.open) sheet.close();
+  }
+
+  // The launcher list opens for editing in the sheet itself; a save reaches every open page
+  // through the fleet, so the picks are drawn again from what the bridge now holds.
+  function edit(on) {
+    editing = on;
+    el('founder-edit').setAttribute('aria-expanded', String(on));
+    if (on) {
+      editLaunchers(el('founder-launcher-edit'), state(), {
+        save: async (list) => {
+          const out = await saveLaunchers(list);
+          if (out.ok) note('', `Launchers saved: ${out.launchers.join(', ')}.`);
+          return out;
+        },
+        done: () => edit(false),
+      });
+    }
+    shown = '';
+    paint();
+    if (!on) el('founder-edit').focus();
   }
 
   async function submit() {
@@ -227,14 +267,16 @@ export function createFounder({ state, moving, launch, recall, remember, toast, 
   });
   el('founder-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    submit();
+    if (!editing) submit();                         // Enter in the launcher editor never starts a space
   });
   el('founder-cancel').addEventListener('click', close);
+  el('founder-edit').addEventListener('click', () => edit(true));
   // A click on the shade round the sheet closes it, as Esc does.
   sheet.addEventListener('click', (event) => {
     if (event.target === sheet) close();
   });
   sheet.addEventListener('close', () => {
+    if (editing) edit(false);
     onPick?.(null);
     onClose?.();
   });

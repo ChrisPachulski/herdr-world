@@ -1103,6 +1103,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     onOpen: () => podium?.open({ onDeck: !away() && !here(), ships: state?.free ?? [] }),
     onClose: () => podium?.close(),
     launch,
+    saveLaunchers: (list) => call('/api/launchers', { launchers: list }, 15000),
     recall,
     remember(launcher) {
       try {

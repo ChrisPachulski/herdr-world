@@ -71,6 +71,38 @@ const PANE = /^[A-Za-z0-9]+:p[0-9A-Za-z]+$/;
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 export const FOLDER = /^(~|~?(\/[A-Za-z0-9._ -]+)+\/?)$/;  // a folder from home or from the root, plain names only, nothing to quote
 export const NAME = /^[^\u0000-\u001f\u007f]{1,60}$/;  // a name the owner gives a space or a session: one line, up to 60 characters
+export const ENGINE = /^[A-Za-z][A-Za-z0-9 .+-]{0,23}$/;  // a launcher's engine: Claude, Codex, Gemini, or the owner's own word
+
+// A launcher list as fleet.json or the page gives it, kept to what the bridge will type and the
+// page can show: names that are one word, each once, at most 40; for each, an engine, whether
+// it checks before acting, and up to 300 characters saying what it does and 200 of what it runs.
+// Fields it does not know, such as a launcher's per-machine notes, are kept as they came.
+export function cleanLaunchers(source) {
+  const names = [...new Set((Array.isArray(source?.launchers) ? source.launchers : ['claude', 'codex']).filter((name) => typeof name === 'string' && LAUNCHER.test(name)))].slice(0, 40);
+  const given = source?.launcherInfo && typeof source.launcherInfo === 'object' ? source.launcherInfo : {};
+  const line = (value, most) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, most) : '');
+  const info = {};
+  for (const name of names) {
+    const entry = given[name] && typeof given[name] === 'object' ? given[name] : {};
+    const engine = line(entry.engine, 24);
+    info[name] = {
+      ...entry,
+      engine: ENGINE.test(engine) ? engine : /^claude/i.test(name) ? 'Claude' : /^codex/i.test(name) ? 'Codex' : /^gemini/i.test(name) ? 'Gemini' : 'Other',
+      checks: entry.checks === 'none' ? 'none' : 'reviewed',
+      says: line(entry.says, 300),
+      runs: line(entry.runs, 200) || name,
+    };
+  }
+  return { launchers: names, launcherInfo: info };
+}
+
+function readJsonOr(file, fallback) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;                                // unreadable: the fleet file's list stands
+  }
+}
 const START_WAIT = 45000;                           // ms to wait for an agent to come up in a new tab
 const TOLD_EVERY = { watched: 20000, idle: 120000 };  // ms between reads of another machine's own pairings
 const TOLD_FRESH = 300000;                          // ms a reading of them is trusted for
@@ -82,10 +114,12 @@ const fleetFile = process.env.HERDR_WORLD_FLEET || [path.join(root, 'fleet.json'
 const config = JSON.parse(await readFile(fleetFile, 'utf8'));
 // The owner's own words for starting an agent. Each is typed into a new tab's shell as it
 // stands; what it does is that machine's shell's business, described for the page only.
-const launchers = (config.launchers ?? ['claude', 'codex']).filter((name) => typeof name === 'string' && LAUNCHER.test(name));
-// What each launcher does, as the owner's shell profile on one machine says, for the page's
-// New session drawer to explain on hover: { engine, checks: 'reviewed' | 'none', says, runs }.
-const launcherInfo = Object.fromEntries(Object.entries(config.launcherInfo ?? {}).filter(([name, info]) => launchers.includes(name) && info && typeof info === 'object'));
+// What each launcher does, for the page to group by engine and explain on hover:
+// { engine, checks: 'reviewed' | 'none', says, runs }. The list edited on the page is kept in
+// launchers.json in the keep folder and wins over fleet.json's; with neither, plain claude and
+// codex are offered.
+const launcherFile = path.join(process.env.HERDR_WORLD_KEEP || path.join(os.homedir(), '.config', 'herdr-world'), 'launchers.json');
+let { launchers, launcherInfo } = cleanLaunchers(existsSync(launcherFile) ? readJsonOr(launcherFile, config) : config);
 const fleet = config.machines.map((machine) => ({
   ...machine,
   source: { kind: 'none' },
@@ -941,6 +975,48 @@ function picture() {
   };
 }
 
+// The launcher list as edited on the page: kept for this machine in the keep folder, then
+// offered to every open page at once.
+function saveLaunchers(res, body) {
+  const list = Array.isArray(body.launchers) ? body.launchers : null;
+  if (!list || !list.length) {
+    send(res, 400, { error: 'Keep at least one launcher.' });
+    return;
+  }
+  const bad = list.find((entry) => !entry || typeof entry.name !== 'string' || !LAUNCHER.test(entry.name));
+  if (bad) {
+    send(res, 400, { error: `\u201c${String(bad?.name ?? '').slice(0, 32)}\u201d cannot be typed as a launcher: one word, a letter first, letters, digits, - and _, up to 32.` });
+    return;
+  }
+  const names = list.map((entry) => entry.name);
+  const twice = names.find((name, i) => names.indexOf(name) !== i);
+  if (twice) {
+    send(res, 400, { error: `${twice} is in the list twice.` });
+    return;
+  }
+  const engine = list.find((entry) => entry.engine && !ENGINE.test(String(entry.engine).trim()));
+  if (engine) {
+    send(res, 400, { error: `\u201c${String(engine.engine).slice(0, 24)}\u201d is not an engine name: a word or two, a letter first, up to 24.` });
+    return;
+  }
+  // Each kept with what the old list knew of it that the page does not edit (per-machine notes).
+  const cleaned = cleanLaunchers({
+    launchers: names,
+    launcherInfo: Object.fromEntries(list.map(({ name, engine: kind, checks, says, runs }) => [name, { ...(launcherInfo[name] ?? {}), engine: kind, checks, says, runs }])),
+  });
+  try {
+    mkdirSync(path.dirname(launcherFile), { recursive: true });
+    writeFileSync(launcherFile, `${JSON.stringify(cleaned, null, 2)}\n`);
+  } catch (error) {
+    send(res, 500, { error: `The list could not be kept: ${reason(error)}` });
+    return;
+  }
+  ({ launchers, launcherInfo } = cleaned);
+  console.log(`launchers kept: ${launchers.join(', ')}`);
+  send(res, 200, { ok: true, ...cleaned });
+  publish();
+}
+
 function publish() {
   const body = JSON.stringify(picture());
   if (body === lastSent) return;
@@ -1001,6 +1077,10 @@ async function api(req, res, url) {
   const body = await json(req);
   if (url.pathname === '/api/rename') {
     await rename(res, body);
+    return;
+  }
+  if (url.pathname === '/api/launchers') {
+    saveLaunchers(res, body);
     return;
   }
   if (url.pathname === '/api/open' && typeof body.ship === 'string') {

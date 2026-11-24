@@ -40,7 +40,7 @@
     "claude",
     "codex"
   ],
-  "launchersNote": "What 'New session' on the page offers: your own aliases and commands for starting an agent. The one picked is typed, as it stands, into the new tab's shell on that machine, so its meaning stays in that machine's shell profile. Add your own aliases here; any other single word can be typed on the page.",
+  "launchersNote": "What 'New session' and 'New space' on the page offer: your own aliases and commands for starting an agent. The one picked is typed, as it stands, into the new tab's shell on that machine, so its meaning stays in that machine's shell profile. Change the list on the page (New space, Edit launchers): it is then kept for that machine in ~/.config/herdr-world/launchers.json, which wins over this list. Any other single word can be typed on the page.",
   "launcherInfo": {
     "claude": {
       "engine": "Claude",
@@ -55,7 +55,7 @@
       "runs": "codex"
     }
   },
-  "launcherInfoNote": "What each launcher does, for the New session drawer: it places each by engine and checks, and shows 'says' and 'runs' on hover. 'machines' can override 'checks' and 'says' by machine id where a command behaves differently there. A launcher not listed here sits in a row of its own.",
+  "launcherInfoNote": "What each launcher does: the page groups them by 'engine' (Claude, Codex, Gemini, or your own word), marks those whose 'checks' is 'none' as skipping the agent's own checks, and shows 'says' and 'runs' on hover. 'machines' can override 'checks' and 'says' by machine id where a command behaves differently there.",
   "machines": [
     {
       "id": "tower",

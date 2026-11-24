@@ -164,9 +164,10 @@
       </div>
     </div>
     <fieldset id="founder-launchers">
-      <legend>Start it with</legend>
-      <div id="founder-launcher-list" class="picks"></div>
-      <input id="founder-other" type="text" placeholder="other alias" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Another alias or command to start the agent with">
+      <legend>Start it with <button id="founder-edit" type="button" aria-expanded="false">Edit launchers</button></legend>
+      <div id="founder-launcher-list"></div>
+      <input id="founder-other" type="text" placeholder="another alias" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Another alias or command to start the agent with">
+      <div id="founder-launcher-edit" hidden></div>
     </fieldset>
     <footer id="founder-foot">
       <p id="founder-note" role="status"></p>
