@@ -81,7 +81,7 @@ typed in the world goes to that pane or is refused with the reason.
 
 Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
-- Sessions are tabs in Herdr's tab order; [ and ] move between them.
+- Sessions are tabs in Herdr's tab order; Left and Right (or [ and ]) move between them, from the reply box too while it is empty.
 - The open session gets one plain sentence on what it is doing, a note of the last thing
   this page sent it, and what it is for ("Goal: ..." or "You last asked: ..."). The
   conversation follows as prose, the terminal's furniture left out. There is no raw

@@ -424,6 +424,11 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     return item;
   }
 
+  // The warning against leaving a typed reply goes once the reply is sent or cleared.
+  el('panel-text').addEventListener('input', () => {
+    if (!el('panel-text').value.trim() && el('panel-tabs-note').textContent.startsWith('Send or clear')) tabsNote('', '');
+  });
+
   function tabsNote(kind, message) {
     el('panel-tabs-note').dataset.kind = kind;
     el('panel-tabs-note').textContent = message;
@@ -1153,7 +1158,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       { id: 'close-session', name: 'Close session', key: 'X', icon: 'power', act: askEnd, power: true, when: () => Boolean(lookup(openKey)) },
     ],
     keys: [
-      { title: 'The session', rows: [['Enter', 'Send the reply'], ['Shift Enter', 'New line'], ['R', 'Start a reply'], ['Ctrl C', 'Stop it while it works'], ['[ / ]', 'The session beside it'], ['↑ ↓ / Page Up, Down', 'Scroll the conversation'], ['N', 'The next one that needs you'], ['A', 'New session in this space'], ['F2', 'Rename the session'], ['Shift F2', 'Rename the space'], ['Esc', 'Close the window']] },
+      { title: 'The session', rows: [['Enter', 'Send the reply'], ['Shift Enter', 'New line'], ['R', 'Start a reply'], ['Ctrl C', 'Stop it while it works'], ['\u2190 / \u2192  or  [ / ]', 'The session beside it'], ['↑ ↓ / Page Up, Down', 'Scroll the conversation'], ['N', 'The next one that needs you'], ['A', 'New session in this space'], ['F2', 'Rename the session'], ['Shift F2', 'Rename the space'], ['Esc', 'Close the window']] },
       { title: 'Answering a question', rows: [['1 – 9', 'Pick an answer'], ['Enter', 'Then send it'], ['↑ / ↓', 'Move its own pointer'], ['Esc', 'Close the window without answering']] },
       { title: 'New session', rows: [['← → ↑ ↓', 'Pick a launcher'], ['Enter', 'Start it'], ['Any letter', 'Type another launcher'], ['Esc', 'Put the drawer away']] },
       { title: 'Renaming', rows: [['Enter', 'Save the new name'], ['Esc', 'Keep the old name']] },
@@ -1220,11 +1225,14 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       if (!event.repeat) nextNeed();
       return;
     }
-    // [ and ] move through the workspace's sessions, unless something is being typed. The arrows
-    // never do: they read the conversation (below), as they would in any page.
-    if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && openKey && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    // Left and Right, or [ and ], move through the workspace's sessions, unless something is being
+    // typed: in the reply box only while it is empty, when the caret has nowhere to go. Up and
+    // Down read the conversation (below), as they would in any page.
+    const across = { BracketLeft: -1, BracketRight: 1, ArrowLeft: -1, ArrowRight: 1 }[event.code];
+    const emptyReply = event.target === el('panel-text') && !el('panel-text').value;
+    if (across && openKey && (!typing(event.target) || (emptyReply && event.code.startsWith('Arrow'))) && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
-      if (!event.repeat) step(event.code === 'BracketRight' ? 1 : -1);
+      if (!event.repeat) step(across);
       return;
     }
     // With a waiting agent's question open, a number (or Enter, for a list) picks the
