@@ -40,7 +40,7 @@ export const EMIT = 1.95;                           // the top of the podium's e
 // The fleet wall hangs over the stores door, facing the plaza: its middle, width and height.
 export const WALL = { y: DOOR.h + 9.5, z: NEAR - 2, w: 34, h: 12 };  // its face's middle: the hall's wall curves away behind its ends
 // The fleet board's ring over the podium (wall.js): the band's middle, its height and its lean.
-export const BOARD = { y: 25, h: 7, lean: 0.24 };     // its foot clear over the tallest projection and its name board
+export const BOARD = { y: 25, h: 7, lean: 0.4, faces: 4, width: 1728 };     // its foot clear over the tallest projection and its name board
 
 const TAU = Math.PI * 2;
 const HAZARD = '#E0B22A';
