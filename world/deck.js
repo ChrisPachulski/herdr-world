@@ -40,6 +40,7 @@ export const EMIT = 1.95;                           // the top of the podium's e
 // The fleet wall hangs over the stores door, facing the plaza: its middle, width and height.
 export const WALL = { y: DOOR.h + 9.5, z: NEAR - 2, w: 34, h: 12 };  // its face's middle: the hall's wall curves away behind its ends
 // The fleet board's ring over the podium (wall.js): the band's middle, its height and its lean.
+export const SUN = new THREE.Vector3(-0.86, 0.35, -0.2).normalize();   // the far sun's direction: it lights the giant outside and the hangar within
 export const BOARD = { y: 25, h: 7, lean: 0.4, faces: 4, width: 1728 };     // its foot clear over the tallest projection and its name board
 
 const TAU = Math.PI * 2;
@@ -270,13 +271,13 @@ export function buildDeck(scene, renderer = null) {
   if (renderer && !SHINE) SHINE = makeShine(renderer);
   scene.fog = new THREE.FogExp2('#0C1018', 0.0019);
   scene.add(new THREE.HemisphereLight('#C4D0E6', '#2A2F38', 1.45));
-  const key = sun(scene, '#BFD6FF', 1.5, [60, 140, CZ - 420], [0, 0, CZ], HALL + 6);
+  const key = sun(scene, '#BFD6FF', 1.5, [SUN.x * 447, SUN.y * 447, CZ + SUN.z * 447], [0, 0, CZ], HALL + 6);   // from the sun seen outside
   key.shadow.camera.far = 800;
   const mouthZ = CZ - HALL;
   // Space beyond the glass (space.js): the galaxy, the stars, a far sun off to the left of the
   // mouth, and the ringed giant it lights from the side, high off to the right, so the podium's
   // projection still stands against dark space.
-  const space = buildSpace(scene, renderer, { sun: new THREE.Vector3(-0.86, 0.35, -0.2), planetAt: new THREE.Vector3(780, 520, CZ - 1520) });
+  const space = buildSpace(scene, renderer, { sun: SUN, planetAt: new THREE.Vector3(780, 520, CZ - 1520), from: new THREE.Vector3(0, 0, CZ) });
   const streaks = streakSet(scene);
   const shell = new THREE.Group();
   scene.add(shell);

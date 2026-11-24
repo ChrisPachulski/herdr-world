@@ -1,15 +1,20 @@
 // The space outside the hangar's glass: the scale of it, not clutter. A sky drawn once at start
 // into the background (the galaxy's band with its dust lanes and glowing core, two faint
-// nebulae far apart, the rest near black); stars of every brightness and warmth, thickest
-// along the band; a far sun where the hangar's key light comes from; and a gas giant lit by it,
-// with its air glowing at the rim, a faint ring and a small moon. Nothing moves but the stars'
-// slow shimmer, so the hall's own lights and signs stay what the eye goes to.
+// nebulae far apart, the rest near black); steady stars of every brightness and warmth,
+// thickest along the band; one far sun, the light the hangar is lit by; and a ringed gas giant
+// it lights, as a real one would be: tilted on its axis, its ring round its equator, turning
+// once in a quarter hour, with two moons going round in its equator's plane, the farther the
+// slower as orbits go, each with one face to it. The ring throws its shadow across the giant's
+// clouds, the giant shadows the ring and swallows a moon that passes behind it, and a moon
+// that crosses the sun puts a dark spot on the cloud tops. All of it set by the clock, so
+// every machine shows the same sky at the same moment.
 import { THREE } from '../storyboard/rig.js';
 
 const TAU = Math.PI * 2;
 const BAND = new THREE.Vector3(0.42, 0.62, 0.66).normalize();   // the galaxy's plane, by its normal: the band arcs over the dome and down past the mouth
 const CORE = new THREE.Vector3(-0.78, 0.18, -0.6).normalize();  // where along the band its core glows
-const SKY_SIZE = 1024;                                          // pixels a side of each of the sky's six faces
+const SKY_SIZE = 1024;
+                                          // pixels a side of each of the sky's six faces
 
 // Seeded, so every page and every machine shows the same sky.
 function seeded(seed) {
@@ -90,7 +95,6 @@ function starField(scene, count, radius) {
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
   const size = new Float32Array(count);
-  const phase = new Float32Array(count);
   const d = new THREE.Vector3();
   const warm = [new THREE.Color('#9DB8FF'), new THREE.Color('#DDE8FF'), new THREE.Color('#FFF4E2'), new THREE.Color('#FFD7A8')];
   for (let i = 0; i < count; i += 1) {
@@ -109,21 +113,20 @@ function starField(scene, count, radius) {
     const light = 0.22 + 1.3 * bright;
     col.set([tint.r * light, tint.g * light, tint.b * light], i * 3);
     size[i] = 1.1 + 4.6 * bright;
-    phase[i] = rand() * TAU;
+    rand();                                         // the draw a twinkle's phase took, so every star keeps its place
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geometry.setAttribute('size', new THREE.BufferAttribute(size, 1));
-  geometry.setAttribute('phase', new THREE.BufferAttribute(phase, 1));
   const material = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, scale: { value: 1 } },
+    uniforms: { scale: { value: 1 } },
     vertexShader: `
-uniform float time; uniform float scale;
-attribute vec3 color; attribute float size; attribute float phase;
+uniform float scale;
+attribute vec3 color; attribute float size;
 varying vec3 vColor;
 void main() {
-  vColor = color * (0.86 + 0.14 * sin(time * (0.6 + 0.5 * fract(phase)) + phase));
+  vColor = color;                                             // steady: with no air between, nothing makes a star twinkle
   gl_PointSize = size * scale;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
@@ -175,119 +178,132 @@ function sunAt(scene, dir, distance) {
   sprite(150, [[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,246,228,0.9)'], [1, 'rgba(255,230,200,0)']], 1);
 }
 
-// The gas giant's face: bands of blue and pale cloud, combed by eddies, drawn once.
-function bandsTexture() {
-  const w = 1024;
-  const h = 512;
+// Shared by the giant, its ring and its moons: what lies between a point and the sun.
+const SHADE = `
+uniform vec3 sun; uniform vec3 centre; uniform vec3 axis; uniform float planet;
+uniform float ringIn; uniform float ringOut; uniform sampler2D ringMap; uniform vec4 moons[2];
+// How much of the sun a sphere at c, radius r, leaves to p: a soft-edged disc of shadow.
+float sphereShade(vec3 p, vec3 c, float r) {
+  vec3 m = c - p;
+  float along = dot(m, sun);
+  if (along <= 0.0) return 1.0;
+  return smoothstep(r * 0.9, r * 1.08, length(m - along * sun));
+}
+// How much the ring lets through toward the sun from p.
+float ringShade(vec3 p) {
+  float den = dot(sun, axis);
+  if (abs(den) < 1e-4) return 1.0;
+  float t = -dot(p - centre, axis) / den;
+  if (t <= 0.0) return 1.0;
+  float u = (length(p + t * sun - centre) - ringIn) / (ringOut - ringIn);
+  if (u < 0.0 || u > 1.0) return 1.0;
+  return 1.0 - 0.82 * texture2D(ringMap, vec2(u, 0.5)).a;
+}
+`;
+
+// The ring's make-up from its inner edge out: a faint inner ring, a dense broad one, a dark
+// gap, an outer ring with a narrow gap of its own, and a thin bright strand beyond. Its alpha
+// is how much of the light it stops.
+function ringTexture() {
+  const w = 2048;
   const canvas = document.createElement('canvas');
   canvas.width = w;
-  canvas.height = h;
+  canvas.height = 2;
   const g = canvas.getContext('2d');
-  const rand = seeded(31);
-  const colors = ['#36577F', '#456A94', '#5A7FA6', '#7E9DBD', '#A9BED3', '#4C6F98', '#93ADC8', '#3F628B', '#6488AE', '#B7C9DA'];
-  let y = 0;
-  while (y < h) {
-    const tall = 6 + rand() * 34;
-    g.fillStyle = colors[Math.floor(rand() * colors.length)];
-    g.globalAlpha = 0.45 + rand() * 0.35;
-    g.fillRect(0, y, w, tall + 2);
-    y += tall;
+  const rand = seeded(53);
+  let ripple = 0;
+  for (let x = 0; x < w; x += 1) {
+    const u = x / w;
+    ripple = ripple * 0.82 + (rand() - 0.5) * 0.18;              // ringlets: fine, correlated changes of density
+    let dense = u < 0.17 ? 0.08 + 0.18 * (u / 0.17)              // the faint inner ring
+      : u < 0.55 ? 0.72 + 0.2 * Math.sin(u * 61) * 0.5           // the dense broad ring
+        : u < 0.6 ? 0.04                                         // the dark gap
+          : u < 0.9 ? 0.5 - 0.12 * ((u - 0.6) / 0.3)             // the outer ring, thinning outward
+            : 0;
+    if (u > 0.845 && u < 0.852) dense = 0.02;                    // the outer ring's own narrow gap
+    if (u > 0.958 && u < 0.964) dense = 0.55;                    // the thin strand beyond
+    dense = Math.max(0, Math.min(1, dense + (dense > 0.03 ? ripple : 0)));
+    const warm = 200 + Math.round(30 * (u < 0.6 ? 1 : 0.6));
+    g.fillStyle = `rgba(${warm},${warm - 6},${warm - 18},${dense.toFixed(3)})`;
+    g.fillRect(x, 0, 1, 2);
   }
-  // Eddies: thin streaks dragged along the bands, and a few pale storm ovals.
-  for (let i = 0; i < 900; i += 1) {
-    g.globalAlpha = 0.08 + rand() * 0.14;
-    g.fillStyle = rand() < 0.5 ? '#E8F1FA' : '#12305A';
-    const sy = rand() * h;
-    g.beginPath();
-    g.ellipse(rand() * w, sy, 20 + rand() * 120, 0.6 + rand() * 2.5, 0, 0, TAU);
-    g.fill();
-  }
-  for (let i = 0; i < 5; i += 1) {
-    g.globalAlpha = 0.5;
-    g.fillStyle = '#E4EEF8';
-    g.beginPath();
-    g.ellipse(rand() * w, h * (0.25 + rand() * 0.5), 14 + rand() * 22, 6 + rand() * 6, 0, 0, TAU);
-    g.fill();
-  }
-  g.globalAlpha = 1;
-  // Softened, so the bands read as cloud seen from far off, not paint.
-  const soft = document.createElement('canvas');
-  soft.width = w;
-  soft.height = h;
-  const sg = soft.getContext('2d');
-  sg.filter = 'blur(3px)';
-  sg.drawImage(canvas, 0, 0);
-  const texture = new THREE.CanvasTexture(soft);
+  const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
   return texture;
 }
 
-// A world lit by the sun from `sun`: the dark side truly dark, a soft terminator, and its air
-// glowing at the rim, brightest on the lit side.
-function world(map, sun, air, radius, segments = 96) {
-  const material = new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, sun: { value: sun }, air: { value: new THREE.Color(air) } },
+// The giant: its clouds drawn on the sphere itself, in bands by latitude that the turning
+// combs into eddies, with one great pale storm; lit by the sun with a soft terminator and
+// darkened at the limb, its air glowing at the rim (brightest where the sun is behind it),
+// and shaded by its ring and by any moon between it and the sun.
+function giantMaterial(shared) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, air: { value: new THREE.Color('#7FC2FF') } },
     vertexShader: `
-varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
 void main() {
-  vUv = uv;
+  vObj = normalize(position);
   vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
-  vView = normalize(cameraPosition - w.xyz);
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
     fragmentShader: `
-uniform sampler2D map; uniform vec3 sun; uniform vec3 air;
-varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
+uniform vec3 air;
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+${NOISE}
+${SHADE}
 void main() {
+  vec3 o = vObj;
+  float lat = o.y;
+  // Bands by latitude, bent by turbulence that is long along them and short across.
+  float f = lat + 0.035 * (fbm(o * vec3(1.4, 8.0, 1.4) + 3.0) - 0.5) + 0.012 * (fbm(o * vec3(6.0, 48.0, 6.0)) - 0.5);
+  float broad = 0.5 + 0.5 * sin(f * 13.0 + 0.8 * sin(f * 5.0));                  // a few wide belts and zones
+  float fine = 0.5 + 0.5 * sin(f * 47.0 + 1.7 * sin(f * 11.0));                  // and many narrow ones within them
+  float belts = 0.65 * broad + 0.35 * fine;
+  float hue = 0.5 + 0.5 * sin(f * 7.0 + 1.3);
+  vec3 deep = vec3(0.21, 0.33, 0.50);
+  vec3 mid = vec3(0.33, 0.47, 0.63);
+  vec3 pale = vec3(0.62, 0.72, 0.82);
+  vec3 cloud = mix(mix(deep, mid, hue), pale, smoothstep(0.25, 1.0, belts));
+  cloud *= 0.9 + 0.2 * fbm(o * vec3(4.0, 30.0, 4.0) + 7.0);                      // streaks drawn out along the bands
+  // The great storm: a pale oval long in longitude, in the southern belts.
+  vec3 at = normalize(vec3(0.8, -0.34, 0.5));
+  vec3 q = o - at * dot(o, at);
+  float storm = exp(-(pow(dot(q, vec3(0.0, 1.0, 0.0)) / 0.05, 2.0) + pow(length(q - vec3(0.0, q.y, 0.0)) / 0.12, 2.0))) * step(0.0, dot(o, at));
+  cloud = mix(cloud, vec3(0.86, 0.90, 0.94), storm * 0.8);
+  cloud = mix(cloud, vec3(0.10, 0.18, 0.32), smoothstep(0.78, 0.97, abs(lat)));   // the darker poles
   vec3 n = normalize(vNormal);
-  float lit = dot(n, sun);
-  float day = smoothstep(-0.12, 0.35, lit);
-  day = max(day, 0.025);                                     // the night side faintly there, so the globe reads against space
-  vec3 surface = texture2D(map, vUv).rgb;
-  float rim = pow(1.0 - max(dot(n, normalize(vView)), 0.0), 3.0);
-  vec3 col = surface * (0.012 + 1.05 * day) + air * rim * (0.08 + 1.4 * smoothstep(-0.3, 0.6, lit));
+  vec3 v = normalize(cameraPosition - vWorld);
+  float ndl = dot(n, sun);
+  float day = smoothstep(-0.06, 0.3, ndl) * pow(max(dot(n, v), 0.0), 0.18);      // a soft terminator, darker at the limb
+  day *= ringShade(vWorld) * sphereShade(vWorld, moons[0].xyz, moons[0].w) * sphereShade(vWorld, moons[1].xyz, moons[1].w);
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  float behind = pow(max(dot(-v, sun), 0.0), 3.0);                               // the sun behind the giant lights its air from within
+  vec3 col = cloud * (0.012 + 1.05 * day) + air * rim * (0.06 + 1.3 * smoothstep(-0.25, 0.6, ndl) + 1.6 * behind);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
     fog: false,
   });
-  return new THREE.Mesh(new THREE.SphereGeometry(radius, segments, segments / 2), material);
 }
 
-// The ring round the giant: fine bands, see-through, shaded where the planet hides the sun.
-function ringOf(inner, outer, sun, centre, planet) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 4;
-  const g = canvas.getContext('2d');
-  const rand = seeded(53);
-  for (let x = 0; x < 1024; x += 1) {
-    const a = (0.25 + 0.75 * rand()) * (x > 620 && x < 690 ? 0.08 : 1) * Math.min(1, x / 60, (1024 - x) / 90);
-    g.fillStyle = `rgba(214,226,240,${(a * 0.55).toFixed(3)})`;
-    g.fillRect(x, 0, 1, 4);
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const geometry = new THREE.RingGeometry(inner, outer, 256, 1);
-  const pos = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  for (let i = 0; i < pos.count; i += 1) uv.setXY(i, (Math.hypot(pos.getX(i), pos.getY(i)) - inner) / (outer - inner), 0.5);
-  const material = new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, sun: { value: sun }, centre: { value: centre }, planet: { value: planet } },
+// The ring: lit from the side the sun is on; from the other side only what the thin parts
+// let through. The giant's shadow falls across it.
+function ringMaterial(shared) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared },
     vertexShader: 'varying vec2 vUv; varying vec3 vWorld; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
-uniform sampler2D map; uniform vec3 sun; uniform vec3 centre; uniform float planet;
 varying vec2 vUv; varying vec3 vWorld;
+${SHADE}
 void main() {
-  vec4 t = texture2D(map, vUv);
-  vec3 p = vWorld - centre;
-  float along = dot(p, sun);
-  float off = length(p - along * sun);
-  float shade = along < 0.0 ? smoothstep(planet * 0.96, planet * 1.04, off) : 1.0;
-  gl_FragColor = vec4(t.rgb * (0.06 + 0.94 * shade), t.a);
+  vec4 t = texture2D(ringMap, vUv);
+  float shade = sphereShade(vWorld, centre, planet);
+  float sunSide = dot(sun, axis);
+  float eyeSide = dot(cameraPosition - centre, axis);
+  float light = sunSide * eyeSide > 0.0 ? 1.0 : 0.08 + 0.5 * (1.0 - t.a);
+  gl_FragColor = vec4(t.rgb * light * (0.05 + 0.95 * shade), t.a * 0.92);
   #include <colorspace_fragment>
 }`,
     transparent: true,
@@ -295,52 +311,123 @@ void main() {
     side: THREE.DoubleSide,
     fog: false,
   });
-  return new THREE.Mesh(geometry, material);
+}
+
+// A moon: grey rock with dark plains and bright crater speckle, drawn on the sphere; dark
+// when it passes into the giant's shadow.
+function moonMaterial(shared, tint, seed) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, tint: { value: new THREE.Color(tint) }, seed: { value: seed } },
+    vertexShader: `
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+void main() {
+  vObj = normalize(position);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`,
+    fragmentShader: `
+uniform vec3 tint; uniform float seed;
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+${NOISE}
+${SHADE}
+void main() {
+  vec3 o = vObj * 3.0 + seed;
+  float plains = smoothstep(0.46, 0.6, fbm(o));
+  float speckle = smoothstep(0.62, 0.8, noise(o * 9.0)) * 0.5 + smoothstep(0.7, 0.9, noise(o * 23.0)) * 0.35;
+  vec3 rock = tint * (0.92 - 0.38 * plains + 0.3 * speckle);
+  vec3 n = normalize(vNormal);
+  float day = smoothstep(-0.03, 0.2, dot(n, sun)) * sphereShade(vWorld, centre, planet);
+  gl_FragColor = vec4(rock * (0.01 + 1.1 * day), 1.0);
+  #include <colorspace_fragment>
+}`,
+    fog: false,
+  });
 }
 
 // Everything beyond the glass. `sun` is the direction the far sun lies in, which lights the
-// giant and its moon; `planetAt` where the giant hangs. Returns what moves with time.
-export function buildSpace(scene, renderer, { sun, planetAt }) {
+// giant, its ring and its moons, and the hangar too; `planetAt` where the giant hangs, seen from
+// `from`. Returns what moves with time.
+export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Vector3() }) {
   const toSun = sun.clone().normalize();
   if (renderer) bakeSky(scene, renderer);
   else scene.background = new THREE.Color('#02040A');
   const stars = starField(scene, 9000, 3200);
   sunAt(scene, toSun, 3100);
+
   const R = 400;
-  const giant = world(bandsTexture(), toSun, '#7FC2FF', R);
-  giant.position.copy(planetAt);
-  giant.rotation.set(0.32, 0.9, -0.42);
+  // The giant's axis: tipped toward the hangar so its ring opens about 17 degrees to
+  // the eye, its north side (the side the sun is on) the one seen, and leaned off the vertical.
+  const sight = planetAt.clone().sub(from).normalize();
+  const up = new THREE.Vector3(0, 1, 0).addScaledVector(sight, -sight.y).normalize();
+  const axis = up.clone().applyAxisAngle(new THREE.Vector3().crossVectors(up, sight).normalize(), -0.3).applyAxisAngle(sight, 0.36).normalize();
+  const system = new THREE.Group();
+  system.position.copy(planetAt);
+  system.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+  scene.add(system);
+
+  const ringIn = R * 1.24;
+  const ringOut = R * 2.28;
+  const shared = {
+    sun: { value: toSun },
+    centre: { value: planetAt.clone() },
+    axis: { value: axis },
+    planet: { value: R },
+    ringIn: { value: ringIn },
+    ringOut: { value: ringOut },
+    ringMap: { value: ringTexture() },
+    moons: { value: [new THREE.Vector4(0, 0, 0, 1), new THREE.Vector4(0, 0, 0, 1)] },
+  };
+
+  const spin = new THREE.Group();                    // the giant turns within its tilt
+  system.add(spin);
+  const giant = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), giantMaterial(shared));
   giant.renderOrder = -8;
-  scene.add(giant);
-  const ring = ringOf(R * 1.32, R * 2.2, toSun, planetAt, R);
-  ring.position.copy(planetAt);
-  ring.rotation.set(-Math.PI / 2 + 0.38, 0, -0.42);
+  spin.add(giant);
+
+  const ringGeometry = new THREE.RingGeometry(ringIn, ringOut, 384, 1);
+  const pos = ringGeometry.attributes.position;
+  const uv = ringGeometry.attributes.uv;
+  for (let i = 0; i < pos.count; i += 1) uv.setXY(i, (Math.hypot(pos.getX(i), pos.getY(i)) - ringIn) / (ringOut - ringIn), 0.5);
+  const ring = new THREE.Mesh(ringGeometry, ringMaterial(shared));
+  ring.rotation.x = -Math.PI / 2;                    // in the equator's plane
   ring.renderOrder = -7;
-  scene.add(ring);
-  // A small grey moon, off the giant's dark limb.
-  const moonFace = document.createElement('canvas');
-  moonFace.width = 256;
-  moonFace.height = 128;
-  const mg = moonFace.getContext('2d');
-  const rand = seeded(91);
-  mg.fillStyle = '#8A8F98';
-  mg.fillRect(0, 0, 256, 128);
-  for (let i = 0; i < 160; i += 1) {
-    mg.fillStyle = rand() < 0.5 ? 'rgba(40,44,52,0.35)' : 'rgba(200,205,214,0.25)';
-    mg.beginPath();
-    mg.arc(rand() * 256, rand() * 128, 1 + rand() * 9, 0, TAU);
-    mg.fill();
+  system.add(ring);
+
+  // Two moons in the equator's plane, outside the ring. Their periods follow Kepler's third
+  // law, the square of the period as the cube of the distance; both go round the way the
+  // giant turns.
+  const SPIN = 900;                                  // seconds the giant takes to turn once
+  const INNER = 300;                                 // seconds the inner moon takes to go round
+  const moons = [
+    { a: R * 2.7, r: 62, tint: '#9A9EA6', seed: 4.1, start: 0.6, tilt: 0 },
+    { a: R * 3.45, r: 34, tint: '#B5A894', seed: 9.7, start: 3.4, tilt: 0.035 },
+  ].map((moon) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(moon.r, 64, 32), moonMaterial(shared, moon.tint, moon.seed));
+    mesh.renderOrder = -8;
+    scene.add(mesh);
+    return { ...moon, mesh, period: INNER * (moon.a / (R * 2.7)) ** 1.5 };
+  });
+  const local = new THREE.Vector3();
+  const tipped = new THREE.Vector3(1, 0, 0);
+
+  // Where everything is at `when` seconds of the clock.
+  function place(when) {
+    spin.rotation.y = (TAU * when) / SPIN;
+    moons.forEach((moon, i) => {
+      const angle = moon.start + (TAU * when) / moon.period;
+      local.set(Math.cos(angle) * moon.a, 0, -Math.sin(angle) * moon.a).applyAxisAngle(tipped, moon.tilt);
+      moon.mesh.position.copy(local).applyQuaternion(system.quaternion).add(planetAt);
+      moon.mesh.lookAt(planetAt);                    // one face always to the giant
+      shared.moons.value[i].set(moon.mesh.position.x, moon.mesh.position.y, moon.mesh.position.z, moon.r);
+    });
   }
-  const moonMap = new THREE.CanvasTexture(moonFace);
-  moonMap.colorSpace = THREE.SRGBColorSpace;
-  const moon = world(moonMap, toSun, '#9AA6B8', 46, 48);
-  moon.position.copy(planetAt).add(new THREE.Vector3(-760, -230, 420));
-  moon.renderOrder = -8;
-  scene.add(moon);
+  place((Date.now() / 1000) % 86400);
   return {
     tick(seconds, pixelRatio) {
-      stars.uniforms.time.value = seconds;
       stars.uniforms.scale.value = pixelRatio;
+      place((Date.now() / 1000) % 86400);
     },
   };
 }
