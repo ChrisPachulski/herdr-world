@@ -1,7 +1,8 @@
 // The fleet board: a ring hung high over the ship podium, the same board on each of its three
 // faces so a whole one faces the owner from anywhere in the hall: a diagram of the machines on
 // the left and the most urgent agents on the right. One canvas, redrawn when the fleet changes,
-// laid three times round the ring.
+// laid three times round the ring. It grows with the owner's distance from the podium, so it
+// reads about as large from the far terrace as from the plaza, its foot held where it hangs.
 import { THREE, std, basic, box, cyl, text, fitFont } from '../storyboard/rig.js';
 import { glyphRow } from '../storyboard/looks/kit.js';
 import { T, FACE, HIGH } from './deck.js';
@@ -164,7 +165,7 @@ function drawBoard(g, cw, ch, state, now, live) {
 // round as the canvas is to its height, so the board is never stretched. The band leans out at
 // the top by `lean` radians, its faces turned a little down to the floor; a dark lining inside,
 // a lit rim round the top and the foot, a rib at each seam, and three rods to the roof.
-export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, width = 2304, height = 720 } = {}) {
+export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, width = 2304, height = 720, least = 0.6, most = 1.8, seen = 42 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -178,6 +179,8 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
   holder.position.set(x, y, z);
   holder.rotation.y = -Math.PI / faces;            // a whole face, not a seam, toward the plaza's way in (+z)
   scene.add(holder);
+  const ring = new THREE.Group();                  // the band, hoops and ribs, scaled from the band's foot
+  holder.add(ring);
   const steps = faces * 48;
   const band = (inset) => {
     const rTop = r + Math.sin(lean) * h / 2 - inset;
@@ -192,31 +195,60 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
   };
   const outer = band(0);
   const face = new THREE.Mesh(outer.geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false, side: THREE.FrontSide }));
-  holder.add(face);
+  ring.add(face);
   const lining = new THREE.Mesh(band(0.08).geometry, basic('#06080C', { fog: false }));  // the screen's back, near black so it recedes
   lining.material.side = THREE.BackSide;
-  holder.add(lining);
+  ring.add(lining);
   const rim = basic(T.trim, { fog: false });
   for (const [radius, at] of [[outer.rTop, outer.tall / 2], [outer.rFoot, -outer.tall / 2]]) {
     const hoop = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.02, 0.07, 6, steps), rim);
     hoop.rotation.x = Math.PI / 2;
     hoop.position.y = at;
-    holder.add(hoop);
+    ring.add(hoop);
   }
   const frame = std(T.dark, { rough: 0.5, metal: 0.4 });
+  const rods = [];
   for (let k = 0; k < faces; k += 1) {
     const a = (k / faces) * TAU;
     const rib = new THREE.Group();
     rib.rotation.y = a;
-    holder.add(rib);
+    ring.add(rib);
     const bar = box(rib, 0.34, outer.tall + 0.3, 0.3, frame, 0, 0, r + 0.12);
     bar.rotation.x = -lean;
     const rodAt = a + Math.PI / faces;
-    cyl(holder, 0.06, 0.06, HIGH - y - outer.tall / 2, frame, Math.sin(rodAt) * outer.rTop * 0.92, (HIGH - y + outer.tall / 2) / 2, Math.cos(rodAt) * outer.rTop * 0.92, 6, false);
+    rods.push({ rod: cyl(holder, 0.06, 0.06, 1, frame, 0, 0, 0, 6, false), sin: Math.sin(rodAt), cos: Math.cos(rodAt) });
   }
+  ring.traverse((part) => { part.castShadow = false; });   // it changes size, so it keeps out of the baked shadows
+
+  const foot = -outer.tall / 2;
+  let size = 0;
+  let fitted = false;                              // sized for an eye yet
+  // Set the ring to `scale` of its built size, its foot where it was built, the rods meeting its top.
+  function grow(scale) {
+    size = scale;
+    ring.scale.setScalar(scale);
+    ring.position.y = foot - foot * scale;
+    const top = foot + outer.tall * scale;
+    for (const { rod, sin, cos } of rods) {
+      rod.scale.y = Math.max(0.01, HIGH - y - top);
+      rod.position.set(sin * outer.rTop * 0.92 * scale, (HIGH - y + top) / 2, cos * outer.rTop * 0.92 * scale);
+    }
+  }
+  const centre = new THREE.Vector3(x, y, z);
+  // The size the eye at `eye` wants: in step with its distance from the ring's middle, so the
+  // board keeps one size to the eye, held between `least` and `most` of its built size.
+  const wanted = (eye) => Math.min(most, Math.max(least, eye.distanceTo(centre) / seen));
+  grow(1);
 
   return {
     radius: r,
+    // Ease the ring toward the size `eye` wants, `dt` seconds after the last frame; at once when first called.
+    fit(eye, dt) {
+      const want = wanted(eye);
+      const next = fitted ? size + (want - size) * (1 - Math.exp(-dt * 3)) : want;
+      fitted = true;
+      if (Math.abs(next - size) > 1e-4) grow(next);
+    },
     draw(state, now, live) {
       drawBoard(g, canvas.width, canvas.height, state, now, live);
       texture.needsUpdate = true;

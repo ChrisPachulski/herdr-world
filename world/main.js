@@ -34,6 +34,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
 const deck = buildDeck(scene, renderer);
 const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
+const eyeAt = new THREE.Vector3();                // the eye's place in the world, for the ring's size
 const tow = createTow(scene, deck.door);
 let crew = null;
 const fleet = createFleet(deck, () => {
@@ -189,6 +190,7 @@ function frame(now) {
   voyage.tick(dt, now / 1000);
   deck.streaks.aim(camera);
   deck.space.tick(now / 1000, renderer.getPixelRatio());
+  if (!voyage.scene()) wall.fit(camera.getWorldPosition(eyeAt), dt);
   hud.frame();
   readyFaced(now);
   readyHangar(now);
