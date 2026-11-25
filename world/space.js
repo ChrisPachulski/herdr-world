@@ -3,22 +3,25 @@
 // keeps its world below it, the hangar turns once each time round, so the giant stays where it
 // hangs in the window while everything else wheels past: the galaxy and the stars, the sun
 // rising and setting over the hall, the ring opening and closing as the orbit carries the
-// hangar above its plane and below it. When the sun passes behind the giant the hangar is in
-// its shadow and the giant's air lights up round its edge. The giant's year turns the sun
-// slowly against the stars as well. The giant itself turns on its axis with two moons going
-// round in its equator's plane, the farther the slower as Kepler has it, each with one face
-// to it; the ring and the moons throw their shadows, and take the giant's. All of it is set
-// by the clock, so every machine shows the same sky at the same moment.
+// hangar above its plane and below it. The hangar goes round as Kepler has it, the same law as
+// its moons: about eleven minutes, so the sky is seen to move. The sun keeps close to the
+// orbit's plane, so each time round it climbs over the dome, comes down to the giant and sets
+// behind it for most of a minute, the giant going from full to a lit ring of air on a dark
+// disc and back, and then sets below the hall's floor for the short night. The giant's year
+// slips the sun slowly against the stars. The giant turns on its axis with two moons going
+// round in its equator's plane, each with one face to it; the ring and the moons throw their
+// shadows, and take the giant's. All of it is set by the clock, so every machine shows the same
+// sky at the same moment.
 import { THREE } from '../storyboard/rig.js';
 import { TAU, bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, rockMaterial, ringTexture, ringGeometry, ringMaterial, seeded } from './heavens.js';
 
 const BAND = [0.42, 0.62, 0.66];                     // the galaxy's plane, by its normal: the band arcs over the dome and down past the mouth
 const CORE = [-0.78, 0.18, -0.6];                    // where along the band its core glows
-const ORBIT = 7200;                                  // seconds the hangar takes to go round the giant
 const YEAR = 43200;                                  // seconds the giant takes to go round its sun
 const SPIN = 900;                                    // seconds the giant takes to turn once
 const INNER = 300;                                   // seconds the inner moon takes to go round
 const R = 400;                                       // the giant's radius
+const BETA = (9 * Math.PI) / 180;                    // how far the sun's path lies off the orbit's plane, upward: under the giant's 12.9 degrees, so it still sets behind it
 
 const SKY = {
   band: BAND,
@@ -40,7 +43,7 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
   scene.background = renderer ? bakeSky(renderer, SKY) : new THREE.Color('#02040A');
   const stars = steadyStars({ count: 9000, radius: 3200, band: BAND, seed: 7 });
   scene.add(stars);
-  const glow = sunGlow('#FFE6CC', 150);
+  const glow = sunGlow('#FFE6CC', 260);
   scene.add(glow);
 
   // The giant's axis at the start: tipped toward the hangar so its ring opens about 17 degrees
@@ -51,18 +54,19 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
   const axis0 = up.clone().applyAxisAngle(side, -0.3).applyAxisAngle(sight, 0.36).normalize();
   const tilt0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis0);
 
-  // The hangar's orbit: inclined 25 degrees to the giant's equator, so the ring opens up to 25
-  // degrees and closes to a line twice each time round. Its normal is square to the line of
-  // sight, the giant staying put in the window; of the two such orbits, the one whose sun rises
-  // and sets over the hall each time round, never leaving it in the dark for hours on end.
-  const square = axis0.clone().addScaledVector(sight, -axis0.dot(sight));
-  const k = Math.min(1, Math.cos((25 * Math.PI) / 180) / square.length());
-  square.normalize();
-  const orbitNormal = square.clone().multiplyScalar(k).addScaledVector(new THREE.Vector3().crossVectors(sight, square).normalize(), Math.sqrt(1 - k * k)).normalize();
-  // The giant's year: the sun goes round in the plane of the giant's orbit, which the giant's
-  // equator is tilted 27 degrees to.
-  const flat = axis0.clone().addScaledVector(sun0, -axis0.dot(sun0)).normalize();
-  const ecliptic = flat.multiplyScalar(Math.cos(0.47)).addScaledVector(new THREE.Vector3().crossVectors(sun0, flat).normalize(), Math.sin(0.47)).normalize();
+  // The hangar's orbit: its normal square to the line of sight, so the giant stays put in the
+  // window, and as upright as that allows, so the sun's path runs low round the hall: it crosses
+  // the glass ahead of the podium, sets behind the giant and skims the horizon behind. That orbit
+  // lies about 27 degrees off the giant's equator, so the ring opens up to that and closes to a
+  // line twice each time round.
+  const orbitNormal = up.clone();
+  // The hangar's time round, by Kepler from the inner moon's: about 640 seconds at 4.5 radii.
+  const ORBIT = INNER * (planetAt.distanceTo(from) / (R * 2.7)) ** 1.5;
+  // The sun's path round the hangar's sky: the orbit's plane, lifted BETA toward the roof so the
+  // day is longer than the night. It starts where `sun` lies along that path.
+  const across = new THREE.Vector3().crossVectors(orbitNormal, sight).normalize();
+  const lift = orbitNormal.clone().multiplyScalar(Math.sign(orbitNormal.y || 1) * Math.sin(BETA));
+  const start = Math.atan2(sun0.dot(across), sun0.dot(sight));
 
   const system = new THREE.Group();
   system.position.copy(planetAt);
@@ -106,7 +110,9 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
     turn.setFromAxisAngle(orbitNormal, (-TAU * when) / ORBIT);
     scene.backgroundRotation.setFromQuaternion(turn);
     stars.quaternion.copy(turn);
-    toSun.copy(sun0).applyAxisAngle(ecliptic, (TAU * when) / YEAR).applyQuaternion(turn);
+    // The sun turns past with everything else, less the little its year has carried it on.
+    const along = start + TAU * when * (1 / YEAR - 1 / ORBIT);
+    toSun.copy(sight).multiplyScalar(Math.cos(along) * Math.cos(BETA)).addScaledVector(across, Math.sin(along) * Math.cos(BETA)).add(lift);
     shared.sun.value.copy(toSun);
     glow.position.copy(toSun).multiplyScalar(3100);
     system.quaternion.copy(turn).multiply(tilt0);

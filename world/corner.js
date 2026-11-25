@@ -29,6 +29,7 @@ export const ICONS = {
   home: ['M2.5 8 8 3l5.5 5M4.5 6.5V13h7V6.5'],
   skip: ['M2.5 4v8l5-4zM8.5 4v8l5-4z'],
   eye: ['M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z', { circle: [[8, 8, 2]] }],
+  helm: ['M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.4 3.4l2.1 2.1M10.5 10.5l2.1 2.1M12.6 3.4l-2.1 2.1M5.5 10.5l-2.1 2.1', { circle: [[8, 8, 3.5], [8, 8, 1]] }],
 };
 
 const SYSTEMS = { id: 'systems', name: 'Systems', key: 'Y', icon: 'systems' };

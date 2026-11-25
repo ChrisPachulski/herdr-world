@@ -31,7 +31,7 @@ const ago = (agent, now) => {
   return since === 'NOW' ? 'just now' : since.toLowerCase();
 };
 
-export function createHud({ token, canvas, camera, walker, fleet, ships, board, away, here, stale, podium, screen }) {
+export function createHud({ token, canvas, camera, walker, fleet, ships, board, helm, away, here, stale, podium, screen }) {
   const el = (id) => document.getElementById(id);
   const forward = new THREE.Vector3();
   const toward = new THREE.Vector3();
@@ -889,9 +889,25 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     else if (facingPodium) newSpace();
   }
 
+  // H: straight to the helm of the ship faced, or else of the docked ship B would board.
+  function helmAboard() {
+    paintFacing(Date.now());
+    const key = facingShip?.key ?? nearestDocked()?.key;
+    if (!key) toast('No ship is docked');
+    else {
+      el('target').hidden = true;
+      helm(key);
+    }
+  }
+
   // B boards a ship without any aiming: the docked ship nearest the middle of the view, or
   // failing that the nearest one. Droids standing in front of the ships cannot get in its way.
   function boardNearest() {
+    const pick = nearestDocked();
+    if (pick) board(pick.key);
+    else toast('No ship is docked');
+  }
+  function nearestDocked() {
     camera.getWorldDirection(forward);
     let pick = null;
     let most = -Infinity;
@@ -905,8 +921,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
         pick = ship;
       }
     }
-    if (pick) board(pick.key);
-    else toast('No ship is docked');
+    return pick;
   }
 
   // The next agent that needs the owner, after the one that is open or was last gone to.
@@ -1146,7 +1161,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   const bridgeLine = () => el('link').textContent;
   const deckScreen = {
     title: 'On the deck',
-    tools: [{ id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live }],
+    tools: [
+      { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
+      { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
+    ],
     keys: [
       { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
       { title: 'Going places', rows: [['N / Tab', 'Answer the waiting agent you face, or go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship']] },
@@ -1285,6 +1303,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       act();
     } else if (event.code === 'KeyB') {
       boardNearest();
+    } else if (event.code === 'KeyH') {
+      helmAboard();
     } else if (event.code === 'KeyN' || event.code === 'Tab') {
       event.preventDefault();
       if (facing) visit(facing);                    // the question under the dot before any other

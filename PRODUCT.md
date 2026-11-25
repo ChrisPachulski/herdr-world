@@ -60,6 +60,12 @@ typed in the world goes to that pane or is refused with the reason.
   raises a projection over the sign with its question and answers; after ten minutes it
   says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
   seen.
+- The hangar is in orbit round a ringed gas giant (since 2026-11-24): the giant holds
+  its place in the window while the stars, the ring and the sun wheel past, about eleven
+  minutes a time round. Each time the sun rises on the left, crosses the glass ahead of
+  the podium, sets behind the giant for most of a minute, and is down for about three
+  and a half minutes, when the hall's own light comes up. The giant's face goes full to
+  crescent and back, and the moons' with it; the hall's shadows follow the sun.
 - A compass points to whoever needs the owner, and shows only while someone does.
 - Getting about: walking builds to a jog, Shift runs, G glides up to 90 m, and 1 to 5
   glide to a lookout over a machine's ships. N answers the waiting session faced, or goes
@@ -76,6 +82,11 @@ typed in the world goes to that pane or is refused with the reason.
   Esc steps outside.
 - Sitting at the helm shows the seat's card (Take off, the sessions, "New session here")
   and opens the latest session's window. A ship with no space offers to start one.
+- H, or the wheel button in the corner, goes straight to the helm (since 2026-11-24): from
+  the deck it boards the ship faced, or the one B would board, and sits the owner at its
+  helm; aboard, from any room, a dip to dark and they are sitting there. The card and the
+  latest session's window come up as on sitting down. The TARDIS, flown from anywhere in
+  its console room, puts the owner by the console with its monitor listing the sessions.
 
 ### The session window
 

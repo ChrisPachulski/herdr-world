@@ -620,7 +620,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const plan = ship.spec.interior.plan;
     const at = placeAt(plan, to.at[0], to.at[2], to.at[1], true);
     if (!at) return false;
-    ship.going = { sit: to.sit ?? null, from: [feet.x, feet.y, feet.z], via: to.from ?? null, lift: feet.pitch, pitch: to.pitch ?? null, tilt: to.tilt ?? 0.6, yaw: feet.yaw, to: [to.at[0], at.y, to.at[2]], facing: to.facing ?? feet.yaw, start: drive.t, seconds: to.seconds ?? GO, how: to.how ?? 'dip', zone: at.zone, moved: false };
+    ship.going = { sit: to.sit ?? null, done: to.done ?? null, inside: !!to.inside, from: [feet.x, feet.y, feet.z], via: to.from ?? null, lift: feet.pitch, pitch: to.pitch ?? null, tilt: to.tilt ?? 0.6, yaw: feet.yaw, to: [to.at[0], at.y, to.at[2]], facing: to.facing ?? feet.yaw, start: drive.t, seconds: to.seconds ?? GO, how: to.how ?? 'dip', zone: at.zone, moved: false };
     // A climb with `turn` brings the body round to `facing` the shorter way as it goes.
     if (to.turn && to.facing !== undefined) Object.assign(ship.going, { turn: Math.atan2(Math.sin(to.facing - feet.yaw), Math.cos(to.facing - feet.yaw)), turned: 0 });
     keys.clear();
@@ -658,6 +658,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       dark(p < 0.5 ? smooth(p * 2) : smooth(2 - p * 2));
       if (p >= 0.5 && !go.moved) {
         go.moved = true;
+        if (go.inside && ship.where !== 'room') goInside();   // from the porch: in, while it is dark
         [feet.x, feet.y, feet.z] = go.to;
         feet.yaw = go.facing;
         feet.pitch = 0;
@@ -669,7 +670,26 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       dark(0);
       // A climb with `sit` ends in that seat: a cockpit too low to stand in.
       if (go.sit) sitDown(go.sit);
+      go.done?.();
     }
+  }
+
+  // The helm's seat, the one the ship is flown from: { eye, look, helm, stand }, or null for a
+  // ship flown from anywhere in its room (the TARDIS).
+  function helmSeat() {
+    return (ship?.spec.interior?.controls ?? []).find((control) => control.act === 'sit' && control.seat?.helm)?.seat ?? null;
+  }
+
+  // Where the owner stands to work the ship: beside the helm, facing it, or where its first room
+  // starts for a ship with none.
+  function workSpot() {
+    const seat = helmSeat();
+    if (!seat?.stand) {
+      const { spawn } = ship.spec.interior.plan.areas[0];
+      return { at: spawn.at, facing: spawn.facing };
+    }
+    const [x, , z] = seat.stand;
+    return { at: seat.stand, facing: Math.atan2(-(seat.look[0] - x), -(seat.look[2] - z)) };
   }
 
   function goInside() {
@@ -809,7 +829,18 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     setFov(FOV);
     dark(0);
     flood(1);
-    if (landing?.area === 'porch') {
+    let helm = null;
+    if (landing?.helm) {
+      landing = null;
+      helm = helmSeat();
+      const { at, facing } = workSpot();
+      feet.x = at[0];
+      feet.z = at[2];
+      feet.y = placeAt(plan, at[0], at[2], at[1], true)?.y ?? at[1];
+      feet.yaw = facing;
+      feet.pitch = 0;
+      goInside();
+    } else if (landing?.area === 'porch') {
       landing = null;
       toPorch();
     } else if (landing) {
@@ -829,6 +860,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     camera.updateMatrixWorld();
     if (ship.where === 'room') frame(ship.room, ship.zone, camera);
     onSeated();
+    if (helm) sitDown(helm);                        // after onSeated, which clears the screen the seat brings up
   }
 
   // Boarded: inside, with the doors shut behind. A beam shows only its arrival, over in a moment.
@@ -1014,7 +1046,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         } else {
           drive.ajar = 0;
         }
-        landing = area ? { area, at, facing } : null;
+        landing = area === 'helm' ? { helm: true } : area ? { area, at, facing } : null;
       } else {
         ship.boarding.frame(0, parts);
       }
@@ -1117,6 +1149,19 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       showTip(null);
       return true;
     },
+    // Go to the helm from wherever aboard the owner is, and sit at it: a dip to dark and they
+    // are there. A ship with no helm is gone to where its room starts. `done` is called on
+    // arrival. True when the owner is on the way.
+    toHelm(done = null) {
+      if (mode !== 'seated' || !steering || !ship?.spec.interior?.plan || ship.going || ship.beaming) return false;
+      const seat = helmSeat();
+      if (seat && ship.sitting?.seat === seat) return false;
+      if (ship.sitting) rise(true);                 // up from another seat, without its ladder or canopy
+      const { at, facing } = workSpot();
+      return goBy({ at, facing, sit: seat, how: 'dip', inside: true, done });
+    },
+    // Whether the owner is on the way somewhere in the room, carried by a lift, a ladder or toHelm.
+    carried: () => !!ship?.going,
     // Work a control by its id, as a click on it would.
     press(id) {
       const entry = ship?.room?.controls.find((item) => item.control.id === id);
