@@ -282,6 +282,18 @@ function along(keys, s) {
   return [Math.max(4, pick(1)), Math.max(0, pick(2))];
 }
 
+// How far the farthest corner of the box's body stands from its upright middle line, measured
+// where it stands once centred, before the flight has moved it: the lamp's halo is a sprite, not
+// body, and is left out.
+export function reachOf(craft) {
+  craft.updateMatrixWorld(true);
+  const solid = new THREE.Box3();
+  craft.traverse((child) => {
+    if (child.isMesh) solid.expandByObject(child, true);
+  });
+  return Math.hypot(Math.max(Math.abs(solid.min.x), Math.abs(solid.max.x)), Math.max(Math.abs(solid.min.z), Math.abs(solid.max.z)));
+}
+
 // A number from 0 to 1 that is the same for the same n every time.
 const scatter = (n) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -327,18 +339,27 @@ function turning(into, s, { spin, wheel, from = 0, tip, tipping }) {
 ///////////////
 
 // The curl of blue-violet light the box draws after it (frame 38): a ribbon round its side,
-// `tall` the box's height, brightest where it leaves the box and fading out along its length.
-function trail(tall) {
+// brightest where it leaves the box and fading out along its length. `tall` is the box's height
+// and `reach` how far its farthest corner stands from its upright middle line. The ribbon turns
+// about that line in flight, so every point of it keeps clear of the corners at any turn: it
+// winds round the box, never into it.
+const CLEAR = 0.3;                                  // metres between the box's corners and the ribbon's skin
+const THICK = 0.012;                                // the ribbon's radius, in box heights
+export function curl(tall, reach) {
+  const inner = reach + CLEAR + tall * THICK;
   const points = [];
   for (let i = 0; i <= 24; i += 1) {
     const u = i / 24;
     const a = -0.5 + u * Math.PI * 1.4;
-    const r = tall * 0.36 * (1 + 0.6 * u);
-    points.push(new THREE.Vector3(Math.cos(a) * r, tall * (0.08 - 0.42 * u), Math.sin(a) * r - u * tall * 0.5));
+    const r = inner * (1 + 0.6 * u);
+    points.push(new THREE.Vector3(Math.cos(a) * r, tall * (0.08 - 0.42 * u), Math.sin(a) * r));
   }
+  return points;
+}
+function trail(tall, reach) {
   const segs = 64;
   const sides = 6;
-  const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segs, tall * 0.012, sides, false);
+  const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl(tall, reach)), segs, tall * THICK, sides, false);
   const colours = [];
   const head = new THREE.Color(0.42, 0.5, 1.0);
   const tail = new THREE.Color(0.36, 0.12, 0.8);
@@ -494,7 +515,7 @@ export function createVortex({ craft, credits = [], title = '' }) {
   scene.add(pivot);
   // Lit as it is in flight: the lamp, the windows and the signs; and its trail.
   craft.userData.parts?.shine?.(1);
-  const ribbon = trail(bounds.max.y - bounds.min.y);
+  const ribbon = trail(bounds.max.y - bounds.min.y, reachOf(craft));
   pivot.add(ribbon);
 
   // Lit by the tunnel: warm from in front and above, gold from the throat behind it, blue
