@@ -1412,7 +1412,7 @@ async function nameNext() {
       job.machine.nextPoll = 0;
     }
   } catch (error) {
-    looked(entry?.name ?? null);
+    // A failure is no look: the session or space is tried again once the pause is over.
     nextNaming = Date.now() + NAME_BACKOFF;
     console.error(`WARNING: could not name ${where}: ${reason(error)}`);
   }
