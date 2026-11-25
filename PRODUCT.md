@@ -139,8 +139,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   machine's last terminal.
 - F2 renames the session (its Herdr tab), Shift F2 the space (its workspace), in place.
   A blank name hands it back to the namer.
-- Sessions and spaces name themselves (since 2026-11-25). Each bridge names those of the
-  machines it berths: a session once it has done something, from its screen and its
+- Sessions and spaces name themselves (since 2026-11-25). A machine with a bridge has its
+  own named by that bridge alone; one without, by the first bridge that answers: a session once it has done something, from its screen and its
   agent's own title; a space from its sessions. Names are two or three words in Title Case,
   written into Herdr as tab and workspace labels, so the Herdr window shows them too. A
   named session is looked at again only after it has moved on and half an hour has passed,
