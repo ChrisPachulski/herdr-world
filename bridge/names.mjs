@@ -15,7 +15,7 @@
 // left out (no hooks, plugins or MCP servers) and no tools: it only reads and answers.
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { digest } from '../world/screen.js';
 
@@ -130,11 +130,28 @@ export function asker(bin) {
       return;
     }
     calls.push(now);
-    const args = ['-p', '--model', 'haiku', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--tools', '', '--system-prompt', SYSTEM, prompt];
-    execFile(bin, args, { cwd: os.tmpdir(), env: quietEnv(), timeout: 60000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) reject(new Error((stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer')));
-      else resolve(stdout);
+    // The prompt goes in on stdin: `--tools` takes a list, and some versions read a prompt
+    // argument after it as one more tool.
+    const args = ['-p', '--model', 'haiku', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--system-prompt', SYSTEM, '--tools', ''];
+    const child = spawn(bin, args, { cwd: os.tmpdir(), env: quietEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => child.kill(), 60000);
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
     });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      // The reason is the last line that is not the warning about Code Mode.
+      const said = stderr.split('\n').map((line) => line.trim()).filter((line) => line && !/^Warning: Code Mode/.test(line)).pop();
+      if (code === 0) resolve(stdout);
+      else reject(new Error(said || stdout.trim().split('\n').pop() || (signal ? 'no answer in time' : 'no answer')));
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(prompt);
   });
   ask.spare = () => {
     const now = Date.now();

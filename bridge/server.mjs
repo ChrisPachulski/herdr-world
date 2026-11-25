@@ -1300,11 +1300,15 @@ function saveNames() {
   }
 }
 
-// Whether this bridge names a machine's sessions and spaces: the same bridge that berths them.
+// Whether this bridge names a machine's sessions and spaces. A machine that runs a bridge is
+// named by that bridge alone, even when this one cannot reach it, so its sessions are only ever
+// read by the Claude account on that machine. One without a bridge is named by the first
+// bridge in the fleet file that answers, as berthing has it.
 function namesHere(machine) {
-  if (machine.source.kind === 'local') return true;
-  if (ownBridge(machine) && isFresh(told.get(machine.id))) return false;
-  return machine.source.kind === 'remote' && !deputyFor(machine);
+  if (machine.bridge === true) return machine.source.kind === 'local';
+  if (machine.source.kind !== 'remote') return false;
+  const first = fleet.find((item) => item.bridge === true && (item.source.kind === 'local' || (ownBridge(item) && isFresh(told.get(item.id)))));
+  return first?.source.kind === 'local';
 }
 
 // What a session goes by on the page: its tab's name, else the agent's own title.
