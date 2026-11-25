@@ -40,7 +40,7 @@
       <button id="panel-space-rename" class="pen" type="button" aria-label="Rename this space" aria-keyshortcuts="Shift+F2"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.6-3.1L10.4 3.1l2.5 2.5-6.8 6.8z M9 4.5l2.5 2.5"/></svg><span class="tip">Rename space <kbd>Shift F2</kbd></span></button>
     </div>
     <form id="panel-space-edit" class="rename" hidden>
-      <input id="panel-space-input" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-label="The space's new name">
+      <input id="panel-space-input" type="text" maxlength="60" placeholder="Leave blank for a name from what it holds" autocomplete="off" spellcheck="false" aria-label="The space's new name">
     </form>
   </header>
   <nav id="panel-tabs" aria-label="Sessions in this space">
@@ -62,7 +62,7 @@
       <p id="panel-sent" hidden></p>
     </div>
     <form id="panel-name-edit" class="rename" hidden>
-      <input id="panel-name-input" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-label="The session's new name">
+      <input id="panel-name-input" type="text" maxlength="60" placeholder="Leave blank for a name from what it does" autocomplete="off" spellcheck="false" aria-label="The session's new name">
     </form>
     <p id="panel-topic" hidden></p>
     <div id="panel-end-ask" role="group" aria-labelledby="panel-end-line" hidden>

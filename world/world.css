@@ -163,6 +163,7 @@ body[data-skin="tardis"] {
 #panel .rename { display: flex; flex: 1; }
 #panel .rename input { flex: 1; min-width: 0; max-width: 40rem; padding: 5px 10px; font: 600 1rem var(--w-label); color: var(--w-bone); background: var(--w-field); border: 1px solid var(--w-accent); border-radius: var(--w-radius); caret-color: var(--w-accent); }
 #panel-name-edit { padding: 10px 0 6px; }
+#panel #panel-name-edit { flex: none; }                 /* in the window's column a growing form fills its height */
 #panel-name-edit input { font-size: 1.2rem; }
 
 /* The tabs: one per session, the open one large with the ship's accent under it; a waiting one

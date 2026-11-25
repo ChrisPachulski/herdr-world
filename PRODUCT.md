@@ -138,6 +138,16 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   closing takes a second press, on a button the keyboard does not start on. The bridge will not close a
   machine's last terminal.
 - F2 renames the session (its Herdr tab), Shift F2 the space (its workspace), in place.
+  A blank name hands it back to the namer.
+- Sessions and spaces name themselves (since 2026-11-25). Each bridge names those of the
+  machines it berths: a session once it has done something, from its screen and its
+  agent's own title; a space from its sessions. Names are two or three words in Title Case,
+  written into Herdr as tab and workspace labels, so the Herdr window shows them too. A
+  named session is looked at again only after it has moved on and half an hour has passed,
+  and renamed only when its topic has changed. A name the owner gave is never touched.
+  Claude Haiku names them, run on the bridge's own machine with no tools, hooks or plugins,
+  at most 40 times an hour; `"names": false` in fleet.json, or HERDR_WORLD_NAMES=off, turns
+  it off.
 - New space (F at the podium, Shift N, or the New space button): a ship from the stores,
   shown turning over the podium, then the machine it will serve, a folder, a name and a
   launcher. The bridge makes the workspace, `cd`s to the folder and types the launcher;
