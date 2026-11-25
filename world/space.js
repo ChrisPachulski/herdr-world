@@ -13,7 +13,10 @@
 // shadows, and take the giant's. All of it is set by the clock, so every machine shows the same
 // sky at the same moment.
 import { THREE } from '../storyboard/rig.js';
-import { TAU, bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, rockMaterial, ringTexture, ringGeometry, ringMaterial, seeded } from './heavens.js';
+import { TAU, bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, rockMaterial, ringTexture, ringGeometry, ringMaterial, seeded } from './heavens.js';
+import { canvasTex } from '../storyboard/rig.js';
+import { paintWorld } from './systems.js';
+import { buildNeighbours } from './sky.js';
 
 const BAND = [0.42, 0.62, 0.66];                     // the galaxy's plane, by its normal: the band arcs over the dome and down past the mouth
 const CORE = [-0.78, 0.18, -0.6];                    // where along the band its core glows
@@ -21,6 +24,7 @@ const YEAR = 43200;                                  // seconds the giant takes 
 const SPIN = 900;                                    // seconds the giant takes to turn once
 const INNER = 300;                                   // seconds the inner moon takes to go round
 const R = 400;                                       // the giant's radius
+const MOONS = 4;                                    // the giant's moons, each casting and taking shadow
 const BETA = (9 * Math.PI) / 180;                    // how far the sun's path lies off the orbit's plane, upward: under the giant's 12.9 degrees, so it still sets behind it
 
 const SKY = {
@@ -68,26 +72,46 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
   const lift = orbitNormal.clone().multiplyScalar(Math.sign(orbitNormal.y || 1) * Math.sin(BETA));
   const start = Math.atan2(sun0.dot(across), sun0.dot(sight));
 
+  // The sky's frame for the rest of the system (sky.js): a place among the stars, reckoned as the
+  // sun's longitude is, seen in the hangar's frame at the moment last placed.
+  const tipUp = Math.sign(orbitNormal.y || 1);
+  let now = 0;
+  const frame = (lambda, beta, into, absolute = false) => {
+    const b = absolute ? beta : tipUp * BETA + beta;
+    const l = lambda - (TAU * now) / ORBIT;
+    return into.copy(sight).multiplyScalar(Math.cos(l) * Math.cos(b)).addScaledVector(across, Math.sin(l) * Math.cos(b)).addScaledVector(orbitNormal, Math.sin(b)).normalize();
+  };
+  frame.sunAt = (seconds) => start + (TAU * seconds) / YEAR;
+  const neighbours = buildNeighbours(scene, { frame, year: YEAR });
+
   const system = new THREE.Group();
   system.position.copy(planetAt);
   scene.add(system);
-  const shared = lightOf({ sun: sun0, sunColor: '#FFFFFF', centre: planetAt, axis: axis0, planet: R, ringIn: R * 1.24, ringOut: R * 2.28, ringMap: ringTexture(seeded(53)), moons: 2 });
+  const shared = lightOf({ sun: sun0, sunColor: '#FFFFFF', centre: planetAt, axis: axis0, planet: R, ringIn: R * 1.24, ringOut: R * 2.28, ringMap: ringTexture(seeded(53)), moons: MOONS });
 
   const spin = new THREE.Group();                    // the giant turns within its tilt
   system.add(spin);
-  const giant = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), gasMaterial(shared, { deep: '#2A4466', mid: '#47648A', pale: '#9EB6CF', storm: '#DCE5EF', air: '#7FC2FF' }));
+  const giant = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 64), gasMaterial(shared, { deep: '#2A4466', mid: '#47648A', pale: '#9EB6CF', storm: '#DCE5EF', air: '#7FC2FF', moons: MOONS }));
   giant.renderOrder = -8;
   spin.add(giant);
-  const ring = new THREE.Mesh(ringGeometry(R * 1.24, R * 2.28), ringMaterial(shared));
+  const ring = new THREE.Mesh(ringGeometry(R * 1.24, R * 2.28), ringMaterial(shared, MOONS));
   ring.rotation.x = -Math.PI / 2;                    // in the equator's plane
   ring.renderOrder = -7;
   system.add(ring);
 
+  // Four moons, each what its place round the giant has made it: a sulphur-yellow one kneaded
+  // hot by the giant's pull, closest in; the grey cratered one; a small tan one; and, outside the
+  // hangar's own orbit, a moon of cracked ice.
   const moons = [
     { a: R * 2.7, r: 62, tint: '#9A9EA6', seed: 4.1, start: 0.6, tilt: 0 },
     { a: R * 3.45, r: 34, tint: '#B5A894', seed: 9.7, start: 3.4, tilt: 0.035 },
+    { a: R * 2.05, r: 44, kind: 'lava', hue: 48, seed: 'sulphur', start: 2.1, tilt: 0.01 },
+    { a: R * 6.3, r: 56, kind: 'ice', hue: 205, seed: 'rime moon', start: 5.0, tilt: 0.02 },
   ].map((moon) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(moon.r, 64, 32), rockMaterial(shared, moon));
+    const material = moon.kind
+      ? groundMaterial(shared, { map: canvasTex(1024, 512, (g, w, h) => paintWorld(g, w, h, moon)), air: moon.kind === 'lava' ? '#FFC870' : '#BFE0FF', thick: 0.08, molten: moon.kind === 'lava' ? 0.7 : 0, rough: 0.5, pits: moon.kind === 'ice' ? 0.25 : 0.4, seed: moon.r, moon: true, moons: MOONS })
+      : rockMaterial(shared, { ...moon, moons: MOONS });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(moon.r, 64, 32), material);
     mesh.renderOrder = -8;
     scene.add(mesh);
     return { ...moon, mesh, period: INNER * (moon.a / (R * 2.7)) ** 1.5 };
@@ -114,6 +138,8 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
     const along = start + TAU * when * (1 / YEAR - 1 / ORBIT);
     toSun.copy(sight).multiplyScalar(Math.cos(along) * Math.cos(BETA)).addScaledVector(across, Math.sin(along) * Math.cos(BETA)).add(lift);
     shared.sun.value.copy(toSun);
+    now = when;
+    neighbours.place(when, turn);
     glow.position.copy(toSun).multiplyScalar(3100);
     system.quaternion.copy(turn).multiply(tilt0);
     shared.axis.value.set(0, 1, 0).applyQuaternion(system.quaternion);
@@ -143,6 +169,8 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
   const clock = () => Date.now() / 1000;
   place(clock());
   return {
+    sunAt: frame.sunAt,                              // the sun's longitude among the stars, for the system chart
+    year: YEAR,
     tick(seconds, pixelRatio) {
       stars.material.uniforms.scale.value = pixelRatio;
       return place(clock());

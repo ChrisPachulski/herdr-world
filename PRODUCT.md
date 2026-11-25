@@ -60,6 +60,18 @@ typed in the world goes to that pane or is refused with the reason.
   raises a projection over the sign with its question and answers; after ten minutes it
   says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
   seen.
+- The terrace tier stands on ops rooms whose lit windows face the plaza. Every machine
+  with ships has a grand ramp up to its terrace, splitting its floor ships either side,
+  with lit parapets in the machine's colour and its name on the floor at the foot
+  (since 2026-11-24). A catwalk runs round the glass at mid-height between the columns.
+- The hangar is one end of a station: behind the stores rise its tower and the spine to a
+  turning habitat ring with solar wings, and docking arms climb away from both flanks,
+  with nav lights and shuttles on their rounds (since 2026-11-24).
+- The giant is the fifth world of eight round its sun, Lantern (since 2026-11-24). The
+  near worlds show as small discs in their phases, the far ones as steady coloured points
+  that keep to the sun's path and creep against the stars; there is a belt, a red
+  companion star, a comet, and now and then a meteor. The giant has four moons. A live
+  chart of the whole system hangs over the stores' doorway, marking where the hangar is.
 - The hangar is in orbit round a ringed gas giant (since 2026-11-24): the giant holds
   its place in the window while the stars, the ring and the sun wheel past, about eleven
   minutes a time round. Each time the sun rises on the left, crosses the glass ahead of

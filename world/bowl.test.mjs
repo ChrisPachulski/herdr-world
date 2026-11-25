@@ -82,10 +82,19 @@ function sets() {
 }
 const SETS = sets();
 
-test('the storyboard fleet stands where the storyboard has it: plaza 31.25 m, terrace tier at 60.6 m', () => {
+// The storyboard had the plaza at 31.25 m and the terrace tier at 60.6 m; since each bay keeps
+// its middle clear for a grand ramp, the ring needs a little more room for the same fleet.
+test('the storyboard fleet stands round a plaza of 32.25 m, terrace tier at 62.6 m, each bay split by its ramp', () => {
   const plan = B.planBowl(machinesOf(STORYBOARD), footprint);
-  assert.equal(plan.r0, 31.25);
-  assert.ok(Math.abs(plan.r[1] - 60.605) < 0.01, `${plan.r[1]}`);
+  assert.equal(plan.r0, 32.25);
+  assert.ok(Math.abs(plan.r[1] - 62.609) < 0.01, `${plan.r[1]}`);
+  // A ramp up the middle of every bay with a ship, landing on the terrace's edge.
+  assert.equal(plan.ramps.length, plan.wedges.filter((wedge) => !wedge.empty).length);
+  for (const ramp of plan.ramps) {
+    const wedge = plan.wedges.find((item) => item.machine === ramp.machine);
+    assert.ok(ramp.phi > wedge.arc[0] && ramp.phi < wedge.arc[1], `${ramp.machine}'s ramp outside its bay`);
+    assert.equal(ramp.to, plan.terrace.r0);
+  }
   assert.equal(plan.berths.length, 14);
   assert.deepEqual(plan.berths.filter((berth) => berth.tier === 1).map((berth) => berth.id).sort(), ['dodgers', 'endurance', 'falcon', 'hailmary', 'rocinante', 'enterprise'].sort());
 });

@@ -8,9 +8,12 @@
 import { THREE, std, basic, box, cyl, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
 import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
-import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, at } from './bowl.js';
+import { buildStation } from './station.js';
+import { buildChart } from './chart.js';
+import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, at, rectOf } from './bowl.js';
 
-const GLASS = { dome: 0.2, eye: 15, bay: 6.5, ribs: 40 };  // the dome's rise as a share of its span, its open eye's radius, metres between mullions, ribs over the dome
+const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 40 };
+const CATWALK = 21;                                 // the height of the catwalk round the hall's wall  // the dome's rise as a share of its span, its open eye's radius, metres between mullions, ribs over the dome
 
 export { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH };
 export const FACE = "'DIN Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif";
@@ -283,7 +286,19 @@ export function buildDeck(scene, renderer = null) {
   // Space beyond the glass (space.js): the galaxy, the stars, the sun, and the ringed giant the
   // hangar goes round, high off to the right so the podium's projection still stands against
   // dark space. The key light is the sun's: space.js keeps it on the sun as the hangar turns.
-  const space = buildSpace(scene, renderer, { sun: SUN, planetAt: new THREE.Vector3(780, 520, CZ - 1520), from: new THREE.Vector3(0, 0, CZ), light: key, hall });
+  const sky = buildSpace(scene, renderer, { sun: SUN, planetAt: new THREE.Vector3(780, 520, CZ - 1520), from: new THREE.Vector3(0, 0, CZ), light: key, hall });
+  // The station the hangar is part of (station.js), out behind the stores and off both flanks,
+  // and the system chart over the stores' doorway (chart.js), both kept moving with the sky.
+  const station = buildStation(scene);
+  const chart = buildChart(scene, { x: 0, y: WALL.y + 1.5, z: NEAR - 0.5, sunAt: sky.sunAt, year: sky.year });
+  const space = {
+    tick(seconds, pixelRatio) {
+      const clock = Date.now() / 1000;
+      station.tick(clock);
+      chart.tick(clock);
+      return sky.tick(seconds, pixelRatio);
+    },
+  };
   const streaks = streakSet(scene);
   const shell = new THREE.Group();
   scene.add(shell);
@@ -401,6 +416,39 @@ function buildSkin(wall) {
     return [x, RISE + tall / 2, z, a];
   });
   many(g, new THREE.BoxGeometry(0.07, tall - 3, 0.05), basic('#9FD8FF', { fog: false }), strips);
+  // The hall's frame: a heavy column up the glass under each of the dome's ribs, and a catwalk
+  // round the wall at mid-height, slung on brackets from the columns, lit from beneath.
+  const inRuns = (a) => runs.some(([lo, hi]) => a > lo + 0.01 && a < hi - 0.01);
+  const columns = [];
+  const braces = [];
+  for (let i = 0; i < GLASS.ribs; i += 1) {
+    const a = ((i + 0.5) / GLASS.ribs) * TAU;
+    if (!inRuns(a)) continue;
+    const [x, z] = at(a, wall - 0.45);
+    columns.push([x, RISE + tall / 2, z, a]);
+    const [bx, bz] = at(a, wall - 1.1);
+    braces.push([bx, CATWALK - 1.2, bz, a]);
+  }
+  many(g, new THREE.BoxGeometry(1.1, tall, 1.3), steel, columns, true);
+  many(g, new THREE.BoxGeometry(0.5, 2.2, 1.6), steel, braces);
+  const walkMat = std('#2E3641', { rough: 0.55, metal: 0.55, side: THREE.DoubleSide });
+  const under = [];
+  for (const [a0, a1] of runs) {
+    const deck = new THREE.Mesh(new THREE.RingGeometry(wall - 1.9, wall - 0.3, Math.max(8, Math.round(160 * (a1 - a0) / TAU)), 1, Math.PI / 2 - a1, a1 - a0), walkMat);
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.set(0, CATWALK, CZ);
+    g.add(deck);
+    ring(g, wall - 1.9, CATWALK + 1.1, '#7CCBFF', 0.035, 0.6, a0, a1 - a0).position.z = CZ;
+    ring(g, wall - 1.9, CATWALK + 0.05, '#3A4553', 0.09, 1, a0, a1 - a0).position.z = CZ;
+    const n = Math.round(((a1 - a0) * wall) / 5);
+    for (let k = 0; k <= n; k += 1) {
+      const a = a0 + ((a1 - a0) * k) / n;
+      const [x, z] = at(a, wall - 1.1);
+      under.push([x, CATWALK - 0.08, z, a]);
+    }
+  }
+  many(g, new THREE.BoxGeometry(1.2, 0.06, 0.3), basic('#FFE6C2', { fog: false }), under);
+
   // The openings' frames: lit edges up both sides of the mouth and of the bridge.
   for (const a of [Math.PI - mouth, Math.PI + mouth]) {
     const [x, z] = at(a, wall - 0.3);
@@ -582,7 +630,7 @@ function buildPodium(scene) {
   many(g, new THREE.BoxGeometry(0.12, 0.01, 0.7), basic(T.holo, { opacity: 0.4, fog: false }), ticks[1]);
 
   // The dais: three steps, each lipped with light, the emitter column on the top one.
-  const step = new THREE.MeshStandardMaterial({ color: '#2A3039', roughness: 0.4, metalness: 0.6, envMap: SHINE, envMapIntensity: 1 });
+  const step = new THREE.MeshStandardMaterial({ color: '#3A4350', roughness: 0.35, metalness: 0.55, envMap: SHINE, envMapIntensity: 1.2 });
   for (const [r, top] of [[DAIS, 0.3], [8.2, 0.6], [5.6, 0.9]]) {
     const tier = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.15, top, 128), [riser(r, top), step, step]);
     tier.position.y = top / 2;
@@ -624,36 +672,45 @@ function buildPodium(scene) {
   many(g, new THREE.BoxGeometry(0.035, 0.005, 9), basic('#5C7EA6', { opacity: 0.45, fog: false }), rays);
   ring(g, 11.4, 0.04, T.holo, 0.035, 0.7);
 
-  // The projector: eight emitter heads round the top step, each aimed up at where the ship
-  // floats, with a faint beam from its lens to the ship's underside.
-  const housing = std('#20262E', { rough: 0.35, metal: 0.7 });
-  const lensLit = basic('#CFEFFF', { fog: false });
-  const beamMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // The projector: an emitter ring let into the top step, lit from within, and eight lenses set
+  // flush in it, each throwing a beam up to the ship's underside, so the projection rises out of
+  // light and nothing dark stands between the eye and it. A glass band either side of the ring
+  // glows with it, and a low light from the ring washes the dais's steps.
+  const EMITTER_R = 4.5;                            // the ring's radius, on the top step
+  const glass = new THREE.Mesh(new THREE.RingGeometry(EMITTER_R - 0.85, EMITTER_R + 0.85, 128), new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  glass.rotation.x = -Math.PI / 2;
+  glass.position.y = 0.912;
+  g.add(glass);
+  const core = new THREE.Mesh(new THREE.TorusGeometry(EMITTER_R, 0.11, 12, 160), basic('#DDF4FF', { fog: false }));
+  core.rotation.x = Math.PI / 2;
+  core.position.y = 0.93;
+  g.add(core);
+  for (const [r, opacity] of [[EMITTER_R - 0.55, 0.75], [EMITTER_R + 0.55, 0.75]]) ring(g, r, 0.92, T.holo, 0.03, opacity);
+  const lensLit = basic('#F4FCFF', { fog: false });
+  const bezel = basic('#8FD6FF', { fog: false });
+  const beamMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   for (let i = 0; i < 8; i += 1) {
     const a = ((i + 0.5) / 8) * TAU;
-    const base = new THREE.Vector3(Math.sin(a) * 4.5, 0.9, Math.cos(a) * 4.5);
-    const head = base.clone().setY(1.55);
+    const head = new THREE.Vector3(Math.sin(a) * EMITTER_R, 0.95, Math.cos(a) * EMITTER_R);
     const aim = new THREE.Vector3(Math.sin(a) * 1.4, EMIT + 2.6, Math.cos(a) * 1.4);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 10), housing);
-    post.position.copy(base).setY(1.2);
-    g.add(post);
-    const pod = new THREE.Group();
-    pod.position.copy(head);
-    g.add(pod);
-    pod.lookAt(aim.clone().add(g.position));      // in the world: the group stands at the hall's middle
-    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.7, 12), housing);
-    shell.rotation.x = Math.PI / 2;
-    pod.add(shell);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), lensLit);
-    lens.position.z = 0.36;
-    pod.add(lens);
+    const rim = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), bezel);
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.copy(head).setY(0.94);
+    g.add(rim);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24), lensLit);
+    lens.rotation.x = -Math.PI / 2;
+    lens.position.copy(head).setY(0.946);
+    g.add(lens);
     const length = head.distanceTo(aim);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.18, length, 12, 1, true), beamMat);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.22, length, 16, 1, true), beamMat);
     beam.position.copy(head).lerp(aim, 0.5);
     beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim.clone().sub(head).normalize());
     beam.renderOrder = 3;
     g.add(beam);
   }
+  const wash = new THREE.PointLight(T.holo, 14, 12, 1.8);
+  wash.position.set(0, 1.5, 0);
+  g.add(wash);
   // Its name lit into the plaza floor at the dais's foot, toward the stores door and the
   // arrival point, where nothing stands between the eye and the projection.
   floorWords(g, 'SHIP PODIUM  ·  NEW SPACE', 9, 0.9, T.holo, 0, 0.05, 12.9, 0);
@@ -673,6 +730,88 @@ function buildPodium(scene) {
 // machines, a tint in each machine's colour on the floor of its wedge, and a tow path from the
 // podium's ring out to each wedge with the machine's name. `wedges` are the plan's wedges with
 // each machine's `accent`, `name` and whether it is `lit`.
+// The terrace's face toward the plaza, one span of it about 14 m long: a dark plinth, steel
+// panels between pilasters, the lit windows of the ops rooms under the terrace (some warm, some
+// cool, a few dark), a hazard-framed door, conduit along the top and small lamps. `lit` draws
+// only what glows, for the emissive map.
+function facade(lit, seed) {
+  const W = 1024;
+  const H = 512;
+  const rand = seeded(seed);
+  return canvasTex(W, H, (g) => {
+    g.fillStyle = lit ? '#000000' : '#232A33';
+    g.fillRect(0, 0, W, H);
+    const bays = 4;
+    const bw = W / bays;
+    for (let i = 0; i < bays; i += 1) {
+      const x0 = i * bw;
+      if (!lit) {
+        g.fillStyle = '#2B333E';
+        g.fillRect(x0 + 18, 40, bw - 36, H - 120);
+        g.fillStyle = 'rgba(170,200,235,0.08)';
+        g.fillRect(x0 + 18, 40, bw - 36, 3);
+        g.fillStyle = '#151A21';                    // the pilaster between bays
+        g.fillRect(x0, 0, 18, H);
+        g.fillStyle = '#323B47';
+        g.fillRect(x0 + 4, 0, 10, H);
+      }
+      const kind = i === 1 && rand() < 0.7 ? 'door' : 'windows';
+      if (kind === 'door') {
+        if (!lit) {
+          g.fillStyle = '#1A1F26';
+          g.fillRect(x0 + bw * 0.28, H * 0.34, bw * 0.44, H * 0.5);
+          for (let k = 0; k < 10; k += 1) {          // hazard frame
+            g.fillStyle = k % 2 ? '#E0B22A' : '#141414';
+            g.fillRect(x0 + bw * 0.24 + k * bw * 0.052, H * 0.3, bw * 0.052, H * 0.035);
+          }
+          g.fillStyle = '#3A424D';
+          g.fillRect(x0 + bw * 0.495, H * 0.34, 4, H * 0.5);
+        }
+        g.fillStyle = lit ? '#FFB84D' : '#7A5A2A';   // the lamp over it
+        g.fillRect(x0 + bw * 0.44, H * 0.24, bw * 0.12, H * 0.025);
+        g.fillStyle = lit ? '#5CFF9C' : '#2C6A44';   // its open light
+        g.fillRect(x0 + bw * 0.74, H * 0.55, 10, 10);
+      } else {
+        const warm = rand() < 0.55;
+        const panes = 3;
+        for (let k = 0; k < panes; k += 1) {
+          const on = rand() < 0.8;
+          const px = x0 + 34 + k * ((bw - 68) / panes);
+          const pw = (bw - 68) / panes - 10;
+          g.fillStyle = lit ? (on ? (warm ? '#FFD9A0' : '#A8DCFF') : '#000000') : on ? (warm ? '#6B5A40' : '#3E5A70') : '#10141A';
+          g.fillRect(px, H * 0.3, pw, H * 0.22);
+          if (on && !lit) {                         // a figure or a screen inside, now and then
+            g.fillStyle = 'rgba(10,14,20,0.55)';
+            if (rand() < 0.4) g.fillRect(px + pw * 0.3, H * 0.4, pw * 0.12, H * 0.12);
+          }
+          if (lit && on) {
+            g.fillStyle = warm ? 'rgba(255,217,160,0.25)' : 'rgba(168,220,255,0.25)';
+            g.fillRect(px - 6, H * 0.3 - 6, pw + 12, H * 0.22 + 12);
+          }
+        }
+        if (!lit) {                                 // mullions and a sill
+          g.fillStyle = '#1A2028';
+          g.fillRect(x0 + 30, H * 0.52, bw - 60, 8);
+        }
+        // a status strip under the windows
+        g.fillStyle = lit ? (warm ? '#FFB84D' : '#7CCBFF') : '#2E4458';
+        g.fillRect(x0 + 40, H * 0.6, bw * 0.3, 5);
+      }
+    }
+    if (!lit) {
+      g.fillStyle = '#12161C';                      // the plinth
+      g.fillRect(0, H - 70, W, 70);
+      g.fillStyle = '#0B0E12';
+      g.fillRect(0, H - 74, W, 4);
+      g.fillStyle = '#39424E';                      // conduit along the top
+      g.fillRect(0, 10, W, 9);
+      g.fillRect(0, 24, W, 5);
+    }
+    g.fillStyle = lit ? '#7CCBFF' : '#2E4458';      // a lit line along the plinth
+    g.fillRect(0, H - 66, W, 3);
+  });
+}
+
 function buildTerrace(plan, wedges) {
   const g = new THREE.Group();
   const r0 = plan.terrace.r0;
@@ -702,23 +841,34 @@ function buildTerrace(plan, wedges) {
   deck.receiveShadow = true;
   g.add(deck);
   const faceMat = new THREE.MeshStandardMaterial({ color: '#1E242D', roughness: 0.8, metalness: 0.3, side: THREE.DoubleSide });
-  const face = new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, RISE, 160, 1, true, a0, TAU - 2 * a0), faceMat);
+  const spans = Math.max(4, Math.round(((TAU - 2 * a0) * r0) / 14));
+  const faceMap = facade(false, 31);
+  const faceGlow = facade(true, 31);
+  for (const m of [faceMap, faceGlow]) {
+    m.wrapS = THREE.RepeatWrapping;
+    m.repeat.set(spans, 1);
+  }
+  const frontMat = new THREE.MeshStandardMaterial({ map: faceMap, emissiveMap: faceGlow, emissive: '#FFFFFF', emissiveIntensity: 1.25, roughness: 0.6, metalness: 0.4, envMap: SHINE, envMapIntensity: 0.5, side: THREE.DoubleSide });
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, RISE, 160, 1, true, a0, TAU - 2 * a0), frontMat);
   face.position.set(0, RISE / 2, CZ);
   face.receiveShadow = true;
   g.add(face);
-  // Panel seams down the face, a darker skirt at its foot and a light line along it.
-  const seams = [];
-  for (let a = a0 + 0.06; a < TAU - a0; a += 0.12) {
-    const [x, z] = at(a, r0 - 0.06);
-    seams.push([x, RISE / 2, z, a]);
-  }
-  many(g, new THREE.BoxGeometry(0.12, RISE, 0.1), std('#151A21'), seams);
+  // A light line along the face's top edge.
   ring(g, r0 - 0.05, 0.25, '#4A5A70', 0.08, 1, a0, TAU - 2 * a0).position.z = CZ;
-  // The lane's sides, where the terrace is cut through.
+  // The lane's sides, where the terrace is cut through: the same ops rooms looking onto the lane.
   const lengthOut = Math.sqrt(r1 * r1 - STREET * STREET) - Math.sqrt(r0 * r0 - STREET * STREET);
+  const sideMap = facade(false, 47);
+  const sideGlow = facade(true, 47);
+  for (const m of [sideMap, sideGlow]) {
+    m.wrapS = THREE.RepeatWrapping;
+    m.repeat.set(Math.max(1, Math.round(lengthOut / 14)), 1);
+  }
+  const sideMat = new THREE.MeshStandardMaterial({ map: sideMap, emissiveMap: sideGlow, emissive: '#FFFFFF', emissiveIntensity: 1.25, roughness: 0.6, metalness: 0.4, envMap: SHINE, envMapIntensity: 0.5 });
   for (const side of [-1, 1]) {
     const mid = CZ + (Math.sqrt(r0 * r0 - STREET * STREET) + Math.sqrt(r1 * r1 - STREET * STREET)) / 2;
-    box(g, 0.6, RISE, lengthOut, faceMat, side * (STREET + 0.3), RISE / 2, mid, false).receiveShadow = true;
+    const wall = box(g, 0.6, RISE, lengthOut, [faceMat, faceMat, faceMat, faceMat, faceMat, faceMat], side * (STREET + 0.3), RISE / 2, mid, false);
+    wall.material[side < 0 ? 0 : 1] = sideMat;        // the face toward the lane
+    wall.receiveShadow = true;
     box(g, 0.14, 0.14, lengthOut, basic(HAZARD, { fog: false }), side * (STREET + 0.1), RISE + 0.07, mid, false);
   }
   // A pool of light on the floor under each ship, in its machine's colour: every berth reads as
@@ -748,6 +898,27 @@ function buildTerrace(plan, wedges) {
     disc.renderOrder = 1;
     g.add(disc);
   }
+  // Each berth's box painted on its floor: a yellow line round the hull's footprint with a
+  // margin, heavier at the corners, so every ship reads as parked in its own marked bay.
+  const paint = basic('#C9A227', { opacity: 0.55, fog: false });
+  const corner = basic('#E0B22A', { opacity: 0.9, fog: false });
+  for (const berth of plan.berths ?? []) {
+    const rect = rectOf(berth, 1.2);
+    const mark = new THREE.Group();
+    mark.position.set(rect.at[0], berth.y + 0.032, rect.at[1]);
+    mark.rotation.y = rect.turn;
+    const [hx, hz] = rect.half;
+    for (const s of [-1, 1]) {
+      box(mark, 0.14, 0.01, hz * 2, paint, s * hx, 0, 0, false);
+      box(mark, hx * 2, 0.01, 0.14, paint, 0, 0, s * hz, false);
+      for (const t of [-1, 1]) {
+        box(mark, 0.3, 0.012, 2.2, corner, s * hx, 0.002, t * (hz - 1.1), false);
+        box(mark, 2.2, 0.012, 0.3, corner, s * (hx - 1.1), 0.002, t * hz, false);
+      }
+    }
+    mark.renderOrder = 1;
+    g.add(mark);
+  }
   // The lip: lit in each machine's colour along its wedge, neutral between, and a rail behind it.
   ring(g, r0 + 0.08, RISE + 0.06, '#5C6C80', 0.09, 1, a0, TAU - 2 * a0).position.z = CZ;
   for (const wedge of wedges) ring(g, r0 + 0.08, RISE + 0.07, wedge.lit ? wedge.accent : '#4A4F5A', 0.12, 1, wedge.arc[0], wedge.arc[1] - wedge.arc[0]).position.z = CZ;
@@ -772,39 +943,74 @@ function buildTerrace(plan, wedges) {
   last.rotation.set(-Math.PI / 2, 0, start - Math.PI / 2);
   last.position.set(0, RISE + 1.1, CZ);
   g.add(last);
-  // The ramps: a solid wedge up each, plated, with a rail and a lit edge either side.
-  const rampMat = new THREE.MeshStandardMaterial({ color: '#2A313B', roughness: 0.65, metalness: 0.35 });
+  // The grand ramps: one up the middle of each bay, from the plaza to the terrace's edge. A
+  // plated deck between two parapets, each capped with a rail lit in the bay's colour, hazard
+  // chevrons pointing up it, a lit threshold where it meets the terrace, and a pylon either side
+  // of its foot with a lamp and the bay's name.
+  const rampMat = new THREE.MeshStandardMaterial({ color: '#2E3641', roughness: 0.6, metalness: 0.45, envMap: SHINE, envMapIntensity: 0.6 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#3A4350', roughness: 0.5, metalness: 0.55, envMap: SHINE, envMapIntensity: 0.9 });
+  const pylonMat = std('#4A5361', { rough: 0.45, metal: 0.6 });
+  const chevron = basic(HAZARD, { opacity: 0.9, fog: false });
   for (const ramp of plan.ramps) {
+    const wedge = wedges.find((item) => item.machine === ramp.machine);
+    const accent = wedge?.lit ? wedge.accent : '#8FB8E0';
     const run = ramp.to - ramp.from;
+    const half = ramp.half;
+    const slope = Math.atan2(RISE, run);
+    const long = Math.hypot(run, RISE);
+    const holder = new THREE.Group();
+    const [fx, fz] = at(ramp.phi, ramp.from);
+    holder.position.set(fx, 0, fz);
+    holder.rotation.y = ramp.phi - Math.PI / 2;      // x runs out along the bearing, up the ramp
+    // The body: a solid wedge as wide as the parapets' outsides.
     const profile = new THREE.Shape();
     profile.moveTo(0, 0);
     profile.lineTo(run, 0);
     profile.lineTo(run, RISE);
     profile.closePath();
-    const solid = new THREE.Mesh(new THREE.ExtrudeGeometry(profile, { depth: ramp.half * 2, bevelEnabled: false }), rampMat);
-    // The profile runs along x from the ramp's foot; turn it so x points out along the bearing.
-    const holder = new THREE.Group();
-    const [fx, fz] = at(ramp.phi, ramp.from);
-    holder.position.set(fx, 0, fz);
-    holder.rotation.y = ramp.phi - Math.PI / 2;
-    solid.position.z = -ramp.half;
+    const wide = half + 0.45;
+    const solid = new THREE.Mesh(new THREE.ExtrudeGeometry(profile, { depth: wide * 2, bevelEnabled: false }), rampMat);
+    solid.position.z = -wide;
     solid.castShadow = true;
     solid.receiveShadow = true;
     holder.add(solid);
-    const slope = Math.atan2(RISE, run);
-    const long = Math.hypot(run, RISE);
+    // The deck: plated, laid along the slope just over the body.
+    const deck = new THREE.Mesh(new THREE.PlaneGeometry(long, half * 2), platedFloor(long, half * 2, 0.9));
+    deck.rotation.set(-Math.PI / 2, 0, 0);
+    const tilt = new THREE.Group();
+    tilt.position.set(run / 2, RISE / 2 + 0.015, 0);
+    tilt.rotation.z = slope;
+    tilt.add(deck);
+    deck.receiveShadow = true;
+    holder.add(tilt);
+    // The parapets: a low wall either side along the slope, capped with a lit rail.
     for (const side of [-1, 1]) {
-      const edge = box(holder, long, 0.08, 0.1, basic(T.holo, { opacity: 0.8, fog: false }), run / 2, RISE / 2 + 0.05, side * (ramp.half - 0.05), false);
-      edge.rotation.z = slope;
-      const bar = box(holder, long, 0.06, 0.06, std('#59616C', { rough: 0.5, metal: 0.4 }), run / 2, RISE / 2 + 1.1, side * (ramp.half + 0.05), false);
-      bar.rotation.z = slope;
+      const wall = box(tilt, long, 1.1, 0.4, wallMat, 0, 0.55, side * (half + 0.2), false);
+      wall.castShadow = true;
+      box(tilt, long, 0.07, 0.46, basic(accent, { opacity: 0.95, fog: false }), 0, 1.14, side * (half + 0.2), false);
+      box(tilt, long, 0.05, 0.05, basic(T.holo, { opacity: 0.7, fog: false }), 0, 0.06, side * (half - 0.03), false);
     }
-    for (let k = 1; k < 8; k += 1) box(holder, 0.25, 0.03, ramp.half * 2 - 0.4, basic('#3A4656', { fog: false }), (run * k) / 8, (RISE * k) / 8 + 0.02, 0, false).rotation.z = slope;
+    // Chevrons up the deck, pointing the way up.
+    for (let s = 2.2; s < long - 1.5; s += 3.2) {
+      for (const side of [-1, 1]) {
+        const bar = box(tilt, 0.32, 0.012, 1.7, chevron, s, 0.02, side * 0.72, false);
+        bar.rotation.y = side * 0.6;
+      }
+    }
+    // The threshold at the top, lit, and the landing plate it meets.
+    box(holder, 0.25, 0.03, half * 2, basic(accent, { fog: false }), run - 0.15, RISE + 0.03, 0, false);
+    // Pylons either side of the foot, each with a lamp in the bay's colour.
+    for (const side of [-1, 1]) {
+      const z = side * (wide + 0.55);
+      box(holder, 0.7, 3.6, 0.7, pylonMat, 0.2, 1.8, z, false).castShadow = true;
+      box(holder, 0.74, 0.18, 0.74, basic(accent, { fog: false }), 0.2, 3.65, z, false);
+      box(holder, 0.06, 2.4, 0.72, basic(accent, { opacity: 0.8, fog: false }), -0.16, 1.9, z, false);
+    }
     g.add(holder);
-    // The floor in front of its foot, marked.
-    const [mx, mz] = at(ramp.phi, ramp.from - 1.6);
-    const mark = floorWords(g, '↑  TERRACE', 4.4, 0.9, '#8FB8E0', mx, 0.04, mz, ramp.phi + Math.PI);
-    mark.material.opacity = 0.85;
+    // The floor before its foot: the bay's name and the way up.
+    const [mx, mz] = at(ramp.phi, ramp.from - 2);
+    const mark = floorWords(g, `↑  ${(wedge?.name ?? 'TERRACE').toUpperCase()}  TERRACE`, 6.2, 0.85, accent, mx, 0.04, mz, ramp.phi + Math.PI);
+    mark.material.opacity = 0.9;
   }
   // Each machine's wedge: a tint on the floor, and a tow path from the podium's ring to it.
   for (const wedge of wedges) {
@@ -812,9 +1018,10 @@ function buildTerrace(plan, wedges) {
     band(g, plan.r0 - 2, r0 - 0.2, wedge.arc[0], wedge.arc[1], tint, 0.06).position.z = CZ;
     band(g, plan.r0 - 1.2, plan.r0 - 0.7, wedge.arc[0], wedge.arc[1], wedge.hot ? T.alert : tint, wedge.lit ? 0.75 : 0.4, 0.035).position.z = CZ;
     const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
+    const nameR = Math.max(19.6, (17.5 + plan.r0 - 2.4) / 2);   // between the ring of stores ships' names and the berths' signs
     const dashes = [];
     for (const off of [-1.4, 1.4]) {
-      for (let r = 15; r < PLAZA - 3.4; r += 1.4) {
+      for (let r = 15; r < nameR - 1.2; r += 1.4) {
         const [x, z] = at(mid, r);
         dashes.push([x + Math.cos(mid) * off, 0.04, z - Math.sin(mid) * off, mid]);
       }
@@ -822,7 +1029,7 @@ function buildTerrace(plan, wedges) {
     const dash = many(g, new THREE.BoxGeometry(0.16, 0.01, 0.7), basic(tint, { opacity: 0.8, fog: false }), dashes);
     dash.renderOrder = 1;
     const name = `›  ${wedge.name.toUpperCase()}  ›`;
-    const [cx, cz] = at(mid, (15 + PLAZA - 3) / 2);
+    const [cx, cz] = at(mid, nameR);
     floorWords(g, name, 7.2, 1.0, tint, cx, 0.05, cz, mid + Math.PI / 2 + (Math.cos(mid) > 0 ? Math.PI : 0));
   }
   return g;
