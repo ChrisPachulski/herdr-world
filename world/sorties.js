@@ -293,10 +293,11 @@ export function createSorties(scene, fleet, { shadow }) {
       const ship = ships.get(key);
       return ship && ship.state === 'docked' ? { craft: ship.craft } : null;
     },
-    // Where a ship is right now, for a camera that follows it.
+    // Where a ship is right now, for a camera that follows it. `end` is the jump point past the
+    // mouth while it is flying, or null.
     track(key) {
       const ship = ships.get(key);
-      return ship ? { state: ship.state, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch } : null;
+      return ship ? { state: ship.state, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, end: ship.path?.curve.getPointAt(1) ?? null } : null;
     },
     // Send a docked ship out. `place` is the space it has gone out for, painted on its empty berth.
     launch(key, place) {

@@ -157,8 +157,14 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 ### Flights and systems
 
-- Take off (T) flies to one place: the system of the space berthed with the ship. The
-  owner stays in the room and watches the ship leave through its windows.
+- Take off (T) flies to one place: the system of the space berthed with the ship.
+- Every flight is a short film (owner's request, 2026-11-25). The owner is taken outside
+  to watch the ship wind up, lift, fly round the plaza, out of the mouth and jump; back
+  in the room for the ship's own jump through its windows; outside again to watch it drop
+  into its path round the planet; then back in, in orbit. Home is the same the other way,
+  ending with the ship settling on its berth, watched from the plaza, before the owner is
+  back in the seat. Each cut comes up out of black. The TARDIS keeps its own: fading from
+  its berth and into orbit, and the time vortex between.
 - Every space has its own solar system, worked out by rule from its name as first seen
   (`world/systems.js`), so every machine shows the same sky and a rename keeps it.
 - The space's first session is the planet; every other session is a moon. A waiting body
