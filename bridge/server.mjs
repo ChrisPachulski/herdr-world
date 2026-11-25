@@ -28,6 +28,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFile
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { digest, topicOf, meterOf } from '../world/screen.js';
+import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The ships modelled on real ones: each ship file says what it is modelled on in `after`,
@@ -133,6 +134,10 @@ const fleet = config.machines.map((machine) => ({
 }));
 const keepDir = process.env.HERDR_WORLD_KEEP || path.join(os.homedir(), '.config', 'herdr-world');
 const berthFile = path.join(keepDir, 'berths.json');
+// The names this bridge gave, by `<machine>/tab/<tab>` and `<machine>/space/<workspace>`:
+// { name, seq, at, sig }. A label that is not the one kept here, nor Herdr's default, is the
+// owner's and is left alone (bridge/names.mjs).
+const nameFile = path.join(keepDir, 'names.json');
 const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone } }
 // The fleet's ships, one pool for every machine. A fleet file written before the pool held a
 // list of ships under each machine; those lists together are the pool.
@@ -899,8 +904,10 @@ async function startSpace(res, body) {
 // keeps its name for as long as it is there, whatever the agent in it calls itself.
 async function rename(res, body) {
   const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
-  const name = cleanName(body.name);
-  if (!name) {
+  // A blank name hands the name back: Herdr's default goes back on, and the namer names it again.
+  const blank = typeof body.name === 'string' && !body.name.trim();
+  const name = blank ? '' : cleanName(body.name);
+  if (!name && !blank) {
     send(res, 400, { error: 'A name is one line of up to 60 characters.' });
     return;
   }
@@ -914,17 +921,22 @@ async function rename(res, body) {
     send(res, 409, { error: 'Herdr did not say which tab that session is in, so it cannot be renamed from here.' });
     return;
   }
-  const args = space ? ['workspace', 'rename', space.id, name] : ['tab', 'rename', agent.tab.id, name];
+  const fallback = space ? spaceName(space.folder) || space.id : '';
+  const args = space ? ['workspace', 'rename', space.id, name || fallback] : ['tab', 'rename', agent.tab.id, name];
   try {
     await run(args, label(machine), 20000);
   } catch (error) {
     send(res, 502, { error: reason(error) });
     return;
   }
-  console.log(`renamed ${space ? `the space ${machine.id}/${space.id}` : `the session at ${machine.id}/${agent.pane}`} (${name.length} characters)`);
+  if (blank) {
+    given.delete(space ? `${machine.id}/space/${space.id}` : `${machine.id}/tab/${agent.tab.id}`);
+    saveNames();
+  }
+  console.log(`${blank ? 'handed back the name of' : 'renamed'} ${space ? `the space ${machine.id}/${space.id}` : `the session at ${machine.id}/${agent.pane}`}${blank ? '' : ` (${name.length} characters)`}`);
   if (machine.busy) machine.nextPoll = 0;
   else await poll(machine);
-  send(res, 200, { ok: true, name });
+  send(res, 200, { ok: true, name: name || (space ? fallback : ''), handed: blank });
 }
 
 function shipSizes(file) {
@@ -1261,6 +1273,149 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Naming: one model call at a time, a pass every few seconds. `"names": false` in the fleet
+// file, or HERDR_WORLD_NAMES=off, turns it off.
+const NAME_GAP = 5000;                              // ms between naming passes
+const NAME_BACKOFF = 5 * 60 * 1000;                 // ms to wait after the model could not be asked
+const given = new Map(Object.entries((() => {
+  try {
+    return JSON.parse(readFileSync(nameFile, 'utf8'));
+  } catch {
+    return {};
+  }
+})()));
+const claudeBin = config.names === false || process.env.HERDR_WORLD_NAMES === 'off' ? null : findClaude();
+const askModel = claudeBin ? asker(claudeBin) : null;
+let naming = false;
+let nextNaming = 0;
+// For a trial: name only these spaces (comma-separated `<machine>/<workspace>`), and their sessions.
+const nameOnly = process.env.HERDR_WORLD_NAMES_ONLY ? new Set(process.env.HERDR_WORLD_NAMES_ONLY.split(',').map((item) => item.trim())) : null;
+
+function saveNames() {
+  try {
+    mkdirSync(path.dirname(nameFile), { recursive: true });
+    writeFileSync(nameFile, `${JSON.stringify(Object.fromEntries(given), null, 2)}\n`);
+  } catch (error) {
+    console.error(`could not save ${nameFile}: ${error.message}`);
+  }
+}
+
+// Whether this bridge names a machine's sessions and spaces: the same bridge that berths them.
+function namesHere(machine) {
+  if (machine.source.kind === 'local') return true;
+  if (ownBridge(machine) && isFresh(told.get(machine.id))) return false;
+  return machine.source.kind === 'remote' && !deputyFor(machine);
+}
+
+// What a session goes by on the page: its tab's name, else the agent's own title.
+function shownName(agent) {
+  return (agent.tab && !defaultTab(agent.tab.label) && agent.tab.label) || agent.title || '';
+}
+
+// The next thing to name: a session that is due, else a space. Null when nothing is.
+function nextToName(now) {
+  for (const machine of fleet) {
+    if (!machine.online || !machine.polled || !namesHere(machine)) continue;
+    for (const workspace of machine.workspaces) {
+      if (nameOnly && !nameOnly.has(`${machine.id}/${workspace.id}`)) continue;
+      const seen = new Set();
+      for (const agent of workspace.agents) {
+        if (!agent.tab?.id || seen.has(agent.tab.id)) continue;
+        seen.add(agent.tab.id);
+        const key = `${machine.id}/tab/${agent.tab.id}`;
+        const entry = given.get(key);
+        if (mayName(agent.tab.label, entry?.name, defaultTab(agent.tab.label)) && due(entry, agent, now)) return { kind: 'session', machine, workspace, agent, key };
+      }
+    }
+  }
+  for (const machine of fleet) {
+    // A session just named here shows under its new name only once the machine is read again.
+    if (!machine.online || !machine.polled || !namesHere(machine) || (machine.namedAt ?? 0) >= (machine.lastSeen ?? 0)) continue;
+    for (const workspace of machine.workspaces) {
+      if (nameOnly && !nameOnly.has(`${machine.id}/${workspace.id}`)) continue;
+      const key = `${machine.id}/space/${workspace.id}`;
+      const entry = given.get(key);
+      if (!mayName(workspace.label, entry?.name, defaultSpace(workspace.label, workspace.folder))) continue;
+      const names = workspace.agents.map(shownName).filter(Boolean);
+      if (!names.length) continue;
+      const sig = [...names].sort().join('|');
+      if (!entry || (entry.sig !== sig && (!entry.name || now - entry.at >= RECHECK))) return { kind: 'space', machine, workspace, key, names, sig };
+    }
+  }
+  return null;
+}
+
+// Forget names for tabs and spaces a machine no longer has.
+function pruneNames(machine) {
+  const here = new Set(machine.workspaces.flatMap((workspace) => [`${machine.id}/space/${workspace.id}`, ...workspace.agents.filter((agent) => agent.tab?.id).map((agent) => `${machine.id}/tab/${agent.tab.id}`)]));
+  let changed = false;
+  for (const key of given.keys()) {
+    if (key.startsWith(`${machine.id}/`) && !here.has(key)) {
+      given.delete(key);
+      changed = true;
+    }
+  }
+  if (changed) saveNames();
+}
+
+// The label a session's tab or a space carries now, as the last poll saw it.
+function labelNow(job) {
+  const workspace = job.machine.workspaces.find((item) => item.id === job.workspace.id);
+  if (!workspace) return null;
+  if (job.kind === 'space') return { label: workspace.label, isDefault: defaultSpace(workspace.label, workspace.folder), workspace };
+  const agent = workspace.agents.find((item) => item.tab?.id === job.agent.tab.id);
+  return agent ? { label: agent.tab.label, isDefault: defaultTab(agent.tab.label), workspace } : null;
+}
+
+async function nameNext() {
+  const now = Date.now();
+  nextNaming = now + NAME_GAP;
+  if (!askModel || askModel.spare() <= 0) return;
+  for (const machine of fleet) if (machine.online && machine.polled && namesHere(machine)) pruneNames(machine);
+  const job = nextToName(now);
+  if (!job) return;
+  naming = true;
+  const entry = given.get(job.key);
+  const where = job.kind === 'space' ? `the space ${job.machine.id}/${job.workspace.id}` : `the session at ${job.machine.id}/${job.agent.pane}`;
+  // Whatever happens, this is a look: it is not looked at again until it moves on.
+  const looked = (name) => given.set(job.key, { name, seq: job.agent?.seq ?? null, at: Date.now(), sig: job.sig ?? null });
+  try {
+    let prompt;
+    if (job.kind === 'session') {
+      const screen = await run(['agent', 'read', job.agent.pane, '--source', 'recent', '--lines', '200'], label(job.machine));
+      const others = job.workspace.agents.filter((agent) => agent.tab?.id !== job.agent.tab.id).map(shownName).filter(Boolean);
+      prompt = sessionPrompt({ folder: job.agent.folder, title: job.agent.title, others, current: entry?.name ?? '', screen: screenText(screen) });
+    } else {
+      const others = job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label);
+      prompt = spacePrompt({ folder: home(job.workspace.folder), sessions: job.names, others, current: entry?.name ?? '' });
+    }
+    const said = await askModel(prompt);
+    let reply = tidyName(said);
+    // An answer that is no name (four words, say) is asked for once more, with the reason.
+    if (!reply && said.trim()) reply = tidyName(await askModel(`${prompt}\n\nYour answer "${said.trim().split('\n').pop().slice(0, 60)}" is not two or three words of letters and digits. Answer again.`));
+    const now2 = labelNow(job);
+    const others = job.kind === 'space' ? job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label) : (now2?.workspace.agents ?? []).filter((agent) => agent.tab?.id !== job.agent.tab.id).map(shownName);
+    const clash = others.some((other) => other.toLowerCase() === reply.toLowerCase());
+    if (!now2 || !mayName(now2.label, entry?.name, now2.isDefault)) {
+      // Renamed by the owner, or gone, while the model thought: leave it.
+    } else if (!reply || reply === 'NONE' || reply === 'KEEP' || clash || reply === now2.label) {
+      looked(entry?.name ?? null);
+    } else {
+      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, reply] : ['tab', 'rename', job.agent.tab.id, reply], label(job.machine), 20000);
+      looked(reply);
+      console.log(`named ${where} (${reply.split(' ').length} words)`);
+      job.machine.namedAt = Date.now();
+      job.machine.nextPoll = 0;
+    }
+  } catch (error) {
+    looked(entry?.name ?? null);
+    nextNaming = Date.now() + NAME_BACKOFF;
+    console.error(`WARNING: could not name ${where}: ${reason(error)}`);
+  }
+  saveNames();
+  naming = false;
+}
+
 async function tick() {
   const now = Date.now();
   for (const machine of fleet) {
@@ -1269,6 +1424,7 @@ async function tick() {
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
   }
+  if (askModel && !naming && now >= nextNaming) nameNext();
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -1282,5 +1438,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`herdr-world is at http://127.0.0.1:${PORT} (this machine only)`);
     for (const machine of fleet) console.log(`  ${machine.name}: ${machine.source.kind === 'remote' ? `saved machine ${machine.source.label}` : machine.source.kind === 'local' ? 'this machine' : 'no source'}`);
+    if (askModel) console.log(`  names sessions and spaces with ${claudeBin}`);
+    else if (config.names !== false && process.env.HERDR_WORLD_NAMES !== 'off') console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so sessions and spaces are not named');
   });
 }

@@ -982,7 +982,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     const name = el(kind === 'space' ? 'panel-space-input' : 'panel-name-input').value.replace(/\s+/g, ' ').trim();
     if (!found || naming) return;
     const was = kind === 'space' ? found.workspace.label : nameOf(found.agent);
-    if (!name || name === was) {
+    // A blank name hands it back to the bridge's namer.
+    if (name === was) {
       dropRename();
       return;
     }
@@ -991,7 +992,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     const out = await call('/api/rename', body);
     naming = false;
     if (out.ok) {
-      toast(`Renamed to \u201c${out.name}\u201d on ${found.machine.name}`);
+      toast(out.handed ? `Handed the name back on ${found.machine.name}: a new one follows shortly` : `Renamed to \u201c${out.name}\u201d on ${found.machine.name}`);
       tabsShown = '';
       dropRename();
     } else {
