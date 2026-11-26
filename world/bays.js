@@ -1,52 +1,58 @@
-// The crew bays: a room under the terrace for each machine, where the station's droids keep
-// the ships. The owner walks in from the plaza through a sliding door in the glass, with no cut
-// and no load: the bay is part of the hall. From inside the glass is clear and the hangar is
-// seen through it; from the plaza the same glass is a dark mirror, as one-way glass is, so the
-// hall's face stays sleek. That is done with two panes back to back, each drawn from one side
-// only: the outer one reflects the hall, the inner one is all but clear.
+// The crew gallery: one walk under the terrace all the way round behind its face, where the
+// station's droids keep the ships, and each machine's stretch of it, its crew bay. The owner
+// walks in from the plaza through a sliding door beside a machine's ramp, or from the stores
+// lane through a door at either end, with no cut and no load: the gallery is part of the hall.
+// From inside the glass is clear and the hangar is seen through it; from the plaza the same glass
+// is a dark mirror, as one-way glass is, so the hall's face stays sleek. That is done with two
+// panes back to back, each drawn from one side only: the outer one reflects the hall, the inner
+// one is all but clear.
 //
-// Inside: a console by the glass that shows the machine's sessions and opens the most urgent
-// of them (F, as a ship is boarded), a bench down each side wall, racks of parts along the back,
-// and a thruster in a cradle under a hoist, being worked on. Where each thing stands is in
-// bowl.js (BAY_PARTS), so the walker and the droids keep off it too.
+// In each bay: a console by the glass beside its door that shows the machine's sessions and
+// opens the most urgent of them (F, as a ship is boarded), a bench at each end of the back wall
+// with racks of parts between them, and a thruster in a cradle under a hoist, being worked on.
+// Where each thing stands is in bowl.js (baysOf, BAY_PARTS), so the walker and the droids keep
+// off it too.
 //
-// bowl.js says where the bays are (baysOf); deck.js builds them with the terrace whenever the
-// fleet is laid out again, so the module keeps the bays last built, for the doors, the consoles
-// and the mirror.
+// deck.js builds the gallery with the terrace whenever the fleet is laid out again, so the
+// module keeps what it built last, for the doors, the consoles and the mirrors.
 import { THREE, std, basic, box, cyl, canvasTex, text, fitFont } from '../storyboard/rig.js';
-import { BAY, BAY_PARTS, CZ, inBay } from './bowl.js';
+import { BAY, CZ, STREET, at, baysOf, galleryOf, laneDoorOf, inBay } from './bowl.js';
 import { T, FACE } from './deck.js';
-import { STATE_LABEL, known, nameOf, roster, sinceShort } from './words.js';
+import { STATE_LABEL, nameOf, roster, sinceShort } from './words.js';
 
-const GLASS_TOP = 5.6;                              // metres: the glass's head; a dark band runs over it to the ceiling
-const DOOR_H = 2.9;                                 // the doorway's height
+const TAU = Math.PI * 2;
+export const GLASS_TOP = 5.6;                       // metres: the glass's head; the terrace's face runs over it
+const DOOR_H = 2.9;                                 // a doorway's height
 const LEAF = BAY.door / 2;                          // each leaf's width
-const OPEN_NEAR = 3.2;                              // metres from the doorway at which it opens for the owner or a droid
+const MULLION = 6.5;                                // metres, at most, between the glass's slim posts
+const OPEN_NEAR = 3.2;                              // metres from a doorway at which it opens for the owner or a droid
 const OPEN_TIME = 0.55;                             // seconds for the leaves to slide all the way
 const SCREEN = { w: 2.5, h: 1.25, tilt: 0.28 };     // the console's screen: metres, and its lean back from upright
+const MIRROR_OUT = 9;                               // metres out on the plaza from a bay's door where its reflection is taken
 
-let built = [];                                     // the bays last built: { bay, group, leaves, open, screen }
+let built = [];                                     // the bays last built: { bay, name, accent, screen, ... }
+let doors = [];                                     // every door last built: { at: [x, z], leaves, open }
+let gallery = null;                                 // the gallery last built (bowl.js galleryOf)
 let drawnFor = null;
-let lamp = null;                                    // the one real light, in whichever bay the owner is nearest
-const MIRROR_OUT = 9;                               // metres out on the plaza from each bay's glass where its reflection is taken
-const mirrors = new Map();                          // per machine: { target, camera, at, dirty }, kept across rebuilds
-let job = null;                                     // the reflection being taken: { item, mirror, face }
+let lamp = null;                                    // the one real light in the gallery, kept by the owner
+const mirrors = new Map();                          // per machine: { target, camera, at, dirty, from }, kept across rebuilds
+let job = null;                                     // the reflection being taken: { mirror, face }
 
-// The hall as a bay's outer panes reflect it: a cube taken from the plaza in front of the bay
-// (see tickBays for when). Black until first taken, which reads as dark glass.
+// The hall as the outer panes of a machine's stretch of glass reflect it: a cube taken from the
+// plaza before its door (see tickBays for when). Black until first taken, which reads as dark glass.
 function mirrorOf(machine) {
   if (!mirrors.has(machine)) {
-    const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
-    mirrors.set(machine, { target, camera: new THREE.CubeCamera(0.5, 900, target), at: -Infinity, dirty: true });
+    const target = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType });
+    mirrors.set(machine, { target, camera: new THREE.CubeCamera(0.5, 900, target), at: -Infinity, dirty: true, from: [0, CZ] });
   }
   return mirrors.get(machine);
 }
 
-// One pane of the glass, `w` x `h`, its middle at (x, y) in the bay's frame: the outer face a
-// smoky mirror toward the plaza, the inner face clear glass toward the room.
+// One flat pane, `w` x `h`, its middle at (x, y, z) in its parent's frame, facing -z outward: the
+// outer face a smoky mirror, the inner face clear glass.
 function pane(parent, w, h, x, y, z, mats) {
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mats.mirror);
-  outer.rotation.y = Math.PI;                       // faces the plaza (-z)
+  outer.rotation.y = Math.PI;
   outer.position.set(x, y, z - 0.01);
   outer.userData.mirror = true;
   parent.add(outer);
@@ -54,14 +60,82 @@ function pane(parent, w, h, x, y, z, mats) {
   inner.position.set(x, y, z + 0.01);
   inner.renderOrder = 2;
   parent.add(inner);
-  return [outer, inner];
 }
 
-// A rack of shelves with crates on them, along the back wall.
-function rack(parent, part, mats, seed) {
-  const g = new THREE.Group();
-  g.position.set(part.u, 0, part.v);
-  parent.add(g);
+// A stretch of the curved glass in the terrace's face, from bearing `a` to `b`: the plaza sees
+// the inside of the cylinder (its back faces), the gallery its front.
+function curvedPane(parent, r, a, b, mats) {
+  const geometry = new THREE.CylinderGeometry(r, r, GLASS_TOP, Math.max(2, Math.ceil(((b - a) * r) / 2)), 1, true, a, b - a);
+  const outer = new THREE.Mesh(geometry, mats.mirrorIn);
+  outer.position.set(0, GLASS_TOP / 2, CZ);
+  outer.userData.mirror = true;
+  parent.add(outer);
+  const inner = new THREE.Mesh(geometry, mats.clearFront);
+  inner.position.copy(outer.position);
+  inner.renderOrder = 2;
+  parent.add(inner);
+}
+
+// A flat piece of the gallery's floor or ceiling: between radii `r0` and `r1`, cut straight at
+// x = +-`edge` where it meets the lane.
+function sector(r0, r1, edge, y, material) {
+  const shape = new THREE.Shape();
+  const pt = (x, z) => [x, -(z - CZ)];
+  const steps = 200;
+  const a0 = Math.asin(edge / r0);
+  const a1 = Math.asin(edge / r1);
+  for (let i = 0; i <= steps; i += 1) {
+    const [x, z] = at(a0 + ((TAU - 2 * a0) * i) / steps, r0);
+    if (i === 0) shape.moveTo(...pt(x, z));
+    else shape.lineTo(...pt(x, z));
+  }
+  for (let i = 0; i <= steps; i += 1) {
+    const [x, z] = at(TAU - a1 - ((TAU - 2 * a1) * i) / steps, r1);
+    shape.lineTo(...pt(x, z));
+  }
+  shape.closePath();
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(0, y, CZ);
+  return mesh;
+}
+
+// A sliding double door in a flat frame, the frame's middle at the origin of `g`, facing -z out:
+// the leaves, a pane over them, a dark frame and a line of the machine's colour over the doorway.
+// Returns the leaves.
+function door(g, mats) {
+  pane(g, BAY.door, GLASS_TOP - DOOR_H - 0.1, 0, (GLASS_TOP + DOOR_H) / 2, 0, mats);
+  const leaves = [-1, 1].map((s) => {
+    const leaf = new THREE.Group();
+    leaf.position.set((s * LEAF) / 2, 0, 0.17);
+    g.add(leaf);
+    pane(leaf, LEAF - 0.04, DOOR_H - 0.04, 0, DOOR_H / 2, 0, mats);
+    box(leaf, 0.04, DOOR_H - 0.1, 0.05, mats.accent, -s * (LEAF / 2 - 0.03), DOOR_H / 2, -0.03, false);
+    return leaf;
+  });
+  for (const u of [-LEAF - 0.05, LEAF + 0.05]) box(g, 0.14, GLASS_TOP, 0.22, mats.frame, u, GLASS_TOP / 2, 0, false);
+  box(g, BAY.door + 0.3, 0.1, 0.24, mats.frame, 0, DOOR_H, 0, false);
+  box(g, BAY.door, 0.05, 0.05, mats.accent, 0, DOOR_H + 0.1, -0.13, false);
+  return leaves;
+}
+
+// A sign over a door, on the plaza side.
+function doorSign(g, words, accent) {
+  const map = canvasTex(1024, 128, (c, w, h) => {
+    c.fillStyle = '#0B0E13';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = accent;
+    c.fillRect(0, h - 6, w, 6);
+    text(c, words, w / 2, 86, { font: fitFont(c, words, w - 80, 64, FACE, 700, 4), color: T.wallInk, align: 'center', track: '4px' });
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 0.6), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  sign.rotation.y = Math.PI;
+  sign.position.set(0, GLASS_TOP - 0.4, -0.2);
+  g.add(sign);
+}
+
+// A rack of shelves with crates on them, against the back wall.
+function rack(g, part, mats, seed) {
   const w = part.hu * 2;
   const d = part.hv * 2;
   for (const s of [-1, 1]) box(g, 0.08, part.h, d, mats.frame, s * (w / 2 - 0.04), part.h / 2, 0, false);
@@ -83,35 +157,34 @@ function rack(parent, part, mats, seed) {
   box(g, w, 0.04, 0.04, mats.strip, 0, part.h + 0.05, -d / 2, false);
 }
 
-// A bench along a side wall, with tools on it and a board of tools on the wall over it.
-function bench(parent, part, mats, side) {
-  const g = new THREE.Group();
-  g.position.set(part.u, 0, part.v);
-  parent.add(g);
-  const len = part.hv * 2;
-  box(g, part.hu * 2, 0.08, len, mats.top, 0, part.h, 0, false);
-  box(g, part.hu * 2 - 0.1, part.h - 0.1, len - 0.2, mats.body, 0, (part.h - 0.1) / 2, 0, false);
-  box(g, 0.04, 1.3, len, mats.board, side * (part.hu - 0.02), part.h + 1.1, 0, false);
+// A bench along the back wall, with tools on it and a board of tools on the wall over it. Built
+// along its own z and turned to lie along the wall, the board to the wall.
+function bench(g, part, mats) {
+  const b = new THREE.Group();
+  b.rotation.y = -Math.PI / 2;
+  g.add(b);
+  const hu = part.hv;
+  const len = part.hu * 2;
+  box(b, hu * 2, 0.08, len, mats.top, 0, part.h, 0, false);
+  box(b, hu * 2 - 0.1, part.h - 0.1, len - 0.2, mats.body, 0, (part.h - 0.1) / 2, 0, false);
+  box(b, 0.04, 1.3, len, mats.board, hu + 0.2, part.h + 1.1, 0, false);
   for (let k = 0; k < 7; k += 1) {
     const z = -len / 2 + 0.3 + (k * (len - 0.6)) / 6;
-    box(g, 0.05, 0.5 - (k % 3) * 0.1, 0.08, k % 2 ? mats.tool : mats.toolWarm, side * (part.hu - 0.07), part.h + 1.05, z, false);
+    box(b, 0.05, 0.5 - (k % 3) * 0.1, 0.08, k % 2 ? mats.tool : mats.toolWarm, hu + 0.15, part.h + 1.05, z, false);
   }
-  box(g, 0.35, 0.22, 0.5, mats.case, -side * 0.05, part.h + 0.15, -len / 4, false);
-  cyl(g, 0.05, 0.05, 0.4, mats.toolWarm, -side * 0.1, part.h + 0.06, len / 5, 8, false).rotation.x = Math.PI / 2;
-  box(g, 0.02, 0.02, len, mats.strip, -side * part.hu, part.h + 0.05, 0, false);
+  box(b, 0.35, 0.22, 0.5, mats.case, -0.05, part.h + 0.15, -len / 4, false);
+  cyl(b, 0.05, 0.05, 0.4, mats.toolWarm, -0.1, part.h + 0.06, len / 5, 8, false).rotation.x = Math.PI / 2;
+  box(b, 0.02, 0.02, len, mats.strip, -hu, part.h + 0.05, 0, false);
 }
 
-// The cradle in the middle: a thruster lying in two saddles on a low plinth, its service panel
-// off, under a hoist that runs on a beam across the ceiling.
-function cradle(parent, part, mats, h) {
-  const g = new THREE.Group();
-  g.position.set(part.u, 0, part.v);
-  parent.add(g);
+// The cradle: a thruster lying in two saddles on a low plinth, its service panel off, under a
+// hoist that runs on a beam across the ceiling, from the glass to the back wall.
+function cradle(g, part, mats, h) {
   box(g, part.hu * 2, 0.25, part.hv * 2, mats.body, 0, 0.125, 0, false);
   for (const s of [-1, 1]) box(g, 0.2, 0.75, part.hv * 1.6, mats.frame, s * 0.8, 0.6, 0, false);
   const body = new THREE.Group();
   body.position.set(0, 1.15, 0);
-  body.rotation.z = Math.PI / 2;                    // lying across the bay
+  body.rotation.z = Math.PI / 2;                    // lying along the gallery
   g.add(body);
   cyl(body, 0.62, 0.62, 2.2, mats.hull, 0, 0, 0, 24, false);
   cyl(body, 0.68, 0.62, 0.18, mats.frame, 0, 1.0, 0, 24, false);
@@ -120,19 +193,15 @@ function cradle(parent, part, mats, h) {
   for (const y of [-0.5, 0.2, 0.7]) cyl(body, 0.64, 0.64, 0.05, mats.frame, 0, y, 0, 24, false);
   box(g, 0.9, 0.04, 0.6, mats.hull, 0.2, 0.35, part.hv + 0.25, false).rotation.x = -0.2;   // the panel taken off, leant on the plinth
   box(g, 0.5, 0.36, 0.02, mats.glow, 0.15, 1.2, 0.6, false);                               // the open service bay, lit inside
-  // The hoist over it.
-  box(parent, 0.18, 0.22, BAY.d - 0.6, mats.frame, part.u, h - 0.4, BAY.d / 2, false);
+  box(g, 0.18, 0.22, BAY.d - 0.6, mats.frame, 0, h - 0.4, BAY.d / 2 - part.v, false);
   box(g, 0.5, 0.35, 0.5, mats.case, 0, h - 0.75, 0, false);
   box(g, 0.02, h - 3.1, 0.02, mats.frame, 0, (h - 0.95 + 2.15) / 2, 0, false);
   box(g, 0.3, 0.12, 0.3, mats.toolWarm, 0, 2.1, 0, false);
 }
 
 // The console by the glass: a desk with a sloped top, and the screen standing on its glass-side
-// edge, facing into the room, so the owner reads it with the hangar beyond it.
-function desk(parent, part, mats, screenTex) {
-  const g = new THREE.Group();
-  g.position.set(part.u, 0, part.v);
-  parent.add(g);
+// edge, facing into the gallery, so the owner reads it with the hangar beyond it.
+function desk(g, part, mats, screenTex) {
   box(g, part.hu * 2, part.h - 0.1, part.hv * 2 - 0.2, mats.body, 0, (part.h - 0.1) / 2, -0.1, false);
   const top = box(g, part.hu * 2 + 0.1, 0.06, part.hv * 2 + 0.1, mats.top, 0, part.h, 0, false);
   top.rotation.x = 0.12;
@@ -178,31 +247,22 @@ function paintScreen(g, w, h, name, rows, accent) {
   text(g, 'F  OPENS THE FIRST', w - 28, h - 26, { font: `700 24px ${FACE}`, color: T.wallSub, align: 'right', track: '3px' });
 }
 
-// The sign over the door, on the plaza side: the machine's name and what the room is.
-function doorSign(name, accent) {
-  return canvasTex(1024, 128, (g, w, h) => {
-    g.fillStyle = '#0B0E13';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = accent;
-    g.fillRect(0, h - 6, w, 6);
-    const words = `${name.toUpperCase()}  ·  CREW BAY`;
-    text(g, words, w / 2, 86, { font: fitFont(g, words, w - 80, 64, FACE, 700, 4), color: T.wallInk, align: 'center', track: '4px' });
-  });
-}
-
-function materials(shine, accent, machine) {
-  const steel = (color, rough = 0.5, metal = 0.55) => {
-    const m = std(color, { rough, metal });
+// What the whole gallery is made of; `glassOf` adds the panes and colour of one machine's stretch.
+function materials(shine) {
+  const steel = (color, rough = 0.5, metal = 0.55, side = THREE.FrontSide) => {
+    const m = std(color, { rough, metal, side });
     m.envMap = shine;
     m.envMapIntensity = 0.7;
     return m;
   };
+  const clear = { color: '#A8C8E8', roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.07, depthWrite: false, envMap: shine, envMapIntensity: 0.4 };
   return {
-    mirror: new THREE.MeshBasicMaterial({ color: '#8C99A8', envMap: mirrorOf(machine).target.texture, reflectivity: 1 }),
-    clear: new THREE.MeshStandardMaterial({ color: '#A8C8E8', roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.07, depthWrite: false, envMap: shine, envMapIntensity: 0.4 }),
-    wall: steel('#1F252E', 0.6, 0.45),
-    floor: steel('#262D36', 0.45, 0.4),
-    ceiling: std('#161A20', { rough: 0.8, metal: 0.3 }),
+    clear: new THREE.MeshStandardMaterial(clear),
+    clearFront: new THREE.MeshStandardMaterial({ ...clear, side: THREE.FrontSide }),
+    wall: steel('#1F252E', 0.6, 0.45, THREE.DoubleSide),
+    wallIn: steel('#1F252E', 0.6, 0.45, THREE.BackSide),
+    floor: steel('#262D36', 0.45, 0.4, THREE.DoubleSide),
+    ceiling: std('#161A20', { rough: 0.8, metal: 0.3, side: THREE.DoubleSide }),
     frame: steel('#2E3640', 0.4, 0.7),
     body: steel('#2A313B', 0.55, 0.5),
     top: steel('#3A434F', 0.35, 0.6),
@@ -217,76 +277,123 @@ function materials(shine, accent, machine) {
     glow: basic('#9FD8FF', { fog: false }),
     strip: basic('#BFE0FF', { opacity: 0.9, fog: false }),
     lamp: basic('#EAF4FF', { fog: false }),
+  };
+}
+function glassOf(base, machine, accent) {
+  const mirror = { color: '#8C99A8', envMap: mirrorOf(machine).target.texture, reflectivity: 1 };
+  return {
+    ...base,
+    mirror: new THREE.MeshBasicMaterial(mirror),
+    mirrorIn: new THREE.MeshBasicMaterial({ ...mirror, side: THREE.BackSide }),
     accent: basic(accent, { fog: false }),
   };
 }
 
-// Builds every bay in `bays` (bowl.js baysOf), each in its machine's colour from `wedges`, and
-// keeps them for the doors, consoles and mirror. Returns one group to add to the scene.
-export function buildBays(bays, wedges, { shine = null } = {}) {
+// An arc of thin tube at radius `r` and height `y`, from bearing `a` to `b`.
+function arc(parent, r, y, a, b, material, tube = 0.03) {
+  const points = [];
+  const n = Math.max(2, Math.ceil(((b - a) * r) / 2));
+  for (let i = 0; i <= n; i += 1) {
+    const [x, z] = at(a + ((b - a) * i) / n, r);
+    points.push(new THREE.Vector3(x, y, z));
+  }
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), n * 2, tube, 5), material);
+  parent.add(mesh);
+  return mesh;
+}
+
+const turnOf = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const norm = (a) => ((a % TAU) + TAU) % TAU;
+
+// Builds the gallery for `plan`: its shell, the glass of the terrace's face with a door into each
+// bay and one at each end, and what stands in each bay, in its machine's colour from `wedges`.
+// Keeps the bays and doors for the consoles, the doors and the mirrors. Returns one group.
+export function buildBays(plan, wedges, { shine = null } = {}) {
   const all = new THREE.Group();
-  built = bays.map((bay) => {
-    const wedge = wedges.find((item) => item.machine === bay.machine);
-    const accent = wedge?.lit ? wedge.accent : '#8FB8E0';
-    const name = wedge?.name ?? bay.machine;
-    const mats = materials(shine, accent, bay.machine);
-    const g = new THREE.Group();
-    const [x, z] = inBay(bay, 0, 0);
-    g.position.set(x, 0, z);
-    g.rotation.y = bay.phi;                          // +z runs in from the glass, +x across it
-    all.add(g);
-    const { w, d, h } = bay;
+  gallery = galleryOf(plan);
+  const { r0, r1, ends } = gallery;
+  const bays = baysOf(plan);
+  const base = materials(shine);
+  const look = (machine) => {
+    const wedge = wedges.find((item) => item.machine === machine);
+    return { accent: wedge?.lit ? wedge.accent : '#8FB8E0', name: wedge?.name ?? machine };
+  };
+  // Whose glass a bearing is: the machine whose door is nearest round the gallery.
+  const glassFor = new Map();
+  const glassAt = (a) => {
+    const bay = bays.reduce((best, item) => (!best || Math.abs(turnOf(a, item.phi)) < Math.abs(turnOf(a, best.phi)) ? item : best), null);
+    const machine = bay?.machine ?? 'hall';
+    if (!bay) mirrorOf('hall').from = at(0, r0 - MIRROR_OUT);
+    if (!glassFor.has(machine)) glassFor.set(machine, glassOf(base, machine, bay ? look(machine).accent : '#8FB8E0'));
+    return glassFor.get(machine);
+  };
 
-    // The shell: floor, walls and ceiling, with a lit line along each wall at the foot and at
-    // shoulder height, and lamps let into the ceiling.
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mats.floor);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0.012, d / 2);
-    floor.receiveShadow = true;
-    g.add(floor);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mats.wall);
-    back.rotation.y = Math.PI;
-    back.position.set(0, h / 2, d);
-    g.add(back);
-    for (const s of [-1, 1]) {
-      const side = new THREE.Mesh(new THREE.PlaneGeometry(d, h), mats.wall);
-      side.rotation.y = -s * Math.PI / 2;
-      side.position.set(s * w / 2, h / 2, d / 2);
-      g.add(side);
-      for (const y of [0.08, 2.6]) box(g, 0.03, 0.04, d - 0.2, mats.strip, s * (w / 2 - 0.02), y, d / 2, false);
+  // The shell: floor, the back wall, the ceiling, a lit line along the back wall at the foot and
+  // at shoulder height, and one long lamp down the ceiling.
+  const edge = STREET + 0.6;
+  const floor = sector(r0, r1, edge, 0.012, base.floor);
+  floor.receiveShadow = true;
+  all.add(floor);
+  all.add(sector(r0, r1, edge, BAY.h, base.ceiling));
+  const back = Math.asin(edge / r1);
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(r1, r1, BAY.h, 240, 1, true, back, TAU - 2 * back), base.wallIn);
+  wall.position.set(0, BAY.h / 2, CZ);
+  all.add(wall);
+  for (const y of [0.08, 2.6]) arc(all, r1 - 0.03, y, back, TAU - back, base.strip, 0.025);
+  const mid = r0 + BAY.d * 0.55;
+  const lampEnd = Math.asin(edge / mid);
+  arc(all, mid, BAY.h - 0.03, lampEnd + 0.004, TAU - lampEnd - 0.004, base.lamp, 0.09);
+
+  // The face: glass from the lane's wall round to the lane's wall again, solid where a ramp leans
+  // on it, open where a door stands; a slim post at each joint and every MULLION metres between.
+  const cuts = [
+    ...plan.ramps.map((ramp) => ({ kind: 'ramp', mid: norm(ramp.phi), half: (ramp.half + 0.7) / r0 })),
+    ...bays.map((bay) => ({ kind: 'door', mid: norm(bay.phi), half: (LEAF + 0.12) / r0 })),
+  ].map((cut) => ({ ...cut, lo: cut.mid - cut.half, hi: cut.mid + cut.half })).sort((a, b) => a.lo - b.lo);
+  const runs = [];
+  let from = ends;
+  for (const cut of cuts) {
+    if (cut.lo > from) runs.push([from, Math.min(cut.lo, TAU - ends)]);
+    from = Math.max(from, cut.hi);
+    if (cut.kind === 'ramp') {
+      const solid = new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, GLASS_TOP, 8, 1, true, cut.lo, cut.hi - cut.lo), base.wall);
+      solid.position.set(0, GLASS_TOP / 2, CZ);
+      all.add(solid);
     }
-    for (const y of [0.08, 2.6]) box(g, w - 0.2, 0.04, 0.03, mats.strip, 0, y, d - 0.02, false);
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mats.ceiling);
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.set(0, h, d / 2);
-    g.add(ceiling);
-    for (const u of [-3.6, 0, 3.6]) for (const v of [2.2, 5.6]) box(g, 2.4, 0.03, 0.35, mats.lamp, u, h - 0.02, v, false);
+  }
+  if (TAU - ends > from) runs.push([from, TAU - ends]);
+  // Where one machine's stretch meets the next: halfway round from one door to the next.
+  const order = [...bays].sort((a, b) => norm(a.phi) - norm(b.phi));
+  const meets = order.length > 1 ? order.map((bay, i) => norm(norm(bay.phi) + norm(norm(order[(i + 1) % order.length].phi) - norm(bay.phi)) / 2)) : [];
+  const posts = [];
+  for (const [a, b] of runs) {
+    const splits = [a, ...meets.filter((m) => m > a && m < b), b].sort((p, q) => p - q);
+    for (let i = 0; i < splits.length - 1; i += 1) curvedPane(all, r0, splits[i], splits[i + 1], glassAt((splits[i] + splits[i + 1]) / 2));
+    const n = Math.max(1, Math.ceil(((b - a) * r0) / MULLION));
+    for (let i = 0; i <= n; i += 1) posts.push(a + ((b - a) * i) / n);
+    for (const y of [0.05, GLASS_TOP - 0.05]) arc(all, r0, y, a, b, base.frame, 0.07);
+  }
+  for (const a of posts) {
+    const [x, z] = at(a, r0);
+    box(all, 0.1, GLASS_TOP, 0.16, base.frame, x, GLASS_TOP / 2, z, false).rotation.y = a;
+  }
 
-    // The glass: a fixed pane either side of the doorway, a pane over it, the leaves in it, and a
-    // dark frame round them; the sign over it on the plaza side.
-    for (const s of [-1, 1]) pane(g, w / 2 - LEAF - 0.1, GLASS_TOP - 0.1, s * (w / 4 + (LEAF + 0.1) / 2), GLASS_TOP / 2 + 0.05, 0, mats);
-    pane(g, BAY.door, GLASS_TOP - DOOR_H - 0.1, 0, (GLASS_TOP + DOOR_H) / 2, 0, mats);
-    const leaves = [-1, 1].map((s) => {
-      const leaf = new THREE.Group();
-      leaf.position.set(s * LEAF / 2, 0, 0.17);
-      g.add(leaf);
-      pane(leaf, LEAF - 0.04, DOOR_H - 0.04, 0, DOOR_H / 2, 0, mats);
-      box(leaf, 0.04, DOOR_H - 0.1, 0.05, mats.accent, -s * (LEAF / 2 - 0.03), DOOR_H / 2, -0.03, false);
-      return leaf;
-    });
-    for (const u of [-w / 2, -LEAF - 0.05, LEAF + 0.05, w / 2]) box(g, 0.14, GLASS_TOP, 0.22, mats.frame, u, GLASS_TOP / 2, 0, false);
-    box(g, w + 0.3, 0.14, 0.22, mats.frame, 0, 0.05, 0, false);
-    box(g, BAY.door + 0.3, 0.1, 0.24, mats.frame, 0, DOOR_H, 0, false);
-    box(g, w + 0.3, h - GLASS_TOP + 0.4, 0.3, mats.frame, 0, (h + GLASS_TOP + 0.4) / 2, 0, false);
-    // The jambs where the terrace's curved face meets the flat glass.
-    for (const s of [-1, 1]) box(g, 0.9, h + 0.35, 1.1, mats.frame, s * (w / 2 + 0.45), (h + 0.35) / 2, -0.25, false);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 0.6), new THREE.MeshBasicMaterial({ map: doorSign(name, accent), toneMapped: false }));
-    sign.rotation.y = Math.PI;
-    sign.position.set(0, GLASS_TOP + 0.45, -0.17);
-    g.add(sign);
-    box(g, BAY.door, 0.05, 0.05, mats.accent, 0, DOOR_H + 0.1, -0.13, false);
+  // The doors: one into each bay from the plaza, with its machine's name over it outside, and
+  // one at each end from the lane.
+  doors = [];
+  built = bays.map((bay) => {
+    const { accent, name } = look(bay.machine);
+    const mats = glassAt(bay.phi);
+    const g = new THREE.Group();
+    const [x, z] = at(bay.phi, r0);
+    g.position.set(x, 0, z);
+    g.rotation.y = bay.phi;                          // +z runs in from the glass, +x along it
+    all.add(g);
+    doors.push({ at: [x, z], leaves: door(g, mats), open: 0 });
+    doorSign(g, `${name.toUpperCase()}  ·  CREW BAY`, accent);
+    mirrorOf(bay.machine).from = inBay(bay, 0, -MIRROR_OUT);
 
-    // What stands in it.
+    // What stands in it, each turned with the gallery's curve where it stands.
     const screenCanvas = document.createElement('canvas');
     screenCanvas.width = 1024;
     screenCanvas.height = 512;
@@ -294,19 +401,46 @@ export function buildBays(bays, wedges, { shine = null } = {}) {
     screenTex.colorSpace = THREE.SRGBColorSpace;
     screenTex.anisotropy = 8;
     let screen = null;
-    BAY_PARTS.forEach((part, i) => {
-      if (part.name === 'console') screen = desk(g, part, mats, screenTex);
-      else if (part.name.startsWith('bench')) bench(g, part, mats, part.u < 0 ? -1 : 1);
-      else if (part.name.startsWith('rack')) rack(g, part, mats, 4049 + i * 97 + Math.round(bay.phi * 1000));
-      else if (part.name === 'cradle') cradle(g, part, mats, h);
+    bay.parts.forEach((part, i) => {
+      const holder = new THREE.Group();
+      const [px, pz] = inBay(bay, part.u, part.v);
+      holder.position.set(px, 0, pz);
+      holder.rotation.y = bay.phi + part.u / (r0 + part.v);
+      all.add(holder);
+      if (part.name === 'console') screen = desk(holder, part, mats, screenTex);
+      else if (part.name.startsWith('bench')) bench(holder, part, mats);
+      else if (part.name.startsWith('rack')) rack(holder, part, mats, 4049 + i * 97 + Math.round(bay.phi * 1000));
+      else if (part.name === 'cradle') cradle(holder, part, mats, BAY.h);
     });
-    return { bay, name, accent, group: g, leaves, open: 0, screen, screenCanvas, screenTex };
+    return { bay, name, accent, screen, screenCanvas, screenTex };
   });
-  drawnFor = null;
-  for (const item of built) mirrorOf(item.bay.machine).dirty = true;
-  if (!lamp) {
-    lamp = new THREE.PointLight('#E4F0FF', 0, 16, 1.2);
+
+  // The ends: the lane's wall where the gallery meets it, glass with a door in its middle.
+  for (const side of [-1, 1]) {
+    const end = laneDoorOf(plan, side);
+    const mats = glassAt(side < 0 ? TAU - ends : ends);
+    const g = new THREE.Group();
+    g.position.set(end.x, 0, end.z);
+    g.rotation.y = end.turn;
+    all.add(g);
+    doors.push({ at: [end.x, end.z], leaves: door(g, mats), open: 0 });
+    doorSign(g, 'CREW GALLERY', '#8FB8E0');
+    // From the door to the face and to the back wall, in the door's own x, which runs against z
+    // on the right and with it on the left.
+    const k = side > 0 ? -1 : 1;
+    for (const r of [r0, r1]) {
+      const u = (CZ + Math.sqrt(r * r - end.x * end.x) - end.z) * k;
+      const s = Math.sign(u);
+      const w = Math.abs(u) - LEAF - 0.12;
+      const x = s * (LEAF + 0.12 + w / 2);
+      pane(g, w, GLASS_TOP - 0.1, x, GLASS_TOP / 2 + 0.05, 0, mats);
+      box(g, 0.14, GLASS_TOP, 0.22, base.frame, u, GLASS_TOP / 2, 0, false);
+      for (const y of [0.05, GLASS_TOP - 0.05]) box(g, w, 0.1, 0.22, base.frame, x, y, 0, false);
+    }
   }
+  drawnFor = null;
+  for (const mirror of mirrors.values()) mirror.dirty = true;
+  if (!lamp) lamp = new THREE.PointLight('#E4F0FF', 0, 18, 1.2);
   all.add(lamp);
   return all;
 }
@@ -316,6 +450,7 @@ export function drawBays(state, now = Date.now()) {
   if (!state) return;
   const list = roster(state);
   for (const item of built) {
+    if (!item.screen) continue;
     const rows = list.filter((entry) => entry.machine.id === item.bay.machine).map((entry) => ({ name: nameOf(entry.agent), status: entry.status, label: STATE_LABEL[entry.status] ?? '', since: sinceShort(entry.agent, now) }));
     const key = rows.map((row) => `${row.name}:${row.status}:${row.since}`).join('|');
     if (item.drawn === key) continue;
@@ -337,19 +472,19 @@ export function bayLead(state, machine) {
 export function bayConsoles() {
   return built.filter((item) => item.screen).map((item) => {
     item.screen.updateWorldMatrix(true, false);
-    const at = item.screen.getWorldPosition(new THREE.Vector3());
+    const where = item.screen.getWorldPosition(new THREE.Vector3());
     const face = new THREE.Vector3(0, 0, 1).transformDirection(item.screen.matrixWorld);
     const right = new THREE.Vector3(1, 0, 0).transformDirection(item.screen.matrixWorld);
     const up = new THREE.Vector3(0, 1, 0).transformDirection(item.screen.matrixWorld);
-    return { machine: item.bay.machine, name: item.name, at, face, right, up, w: SCREEN.w, h: SCREEN.h };
+    return { machine: item.bay.machine, name: item.name, at: where, face, right, up, w: SCREEN.w, h: SCREEN.h };
   });
 }
 
-// Each frame: the doors open for the owner or a droid near them and close behind, the light goes
-// to the bay the owner is nearest, and the bays' reflections are taken a face at a time.
+// Each frame: the doors open for the owner or a droid near them and close behind, the gallery's
+// light keeps by the owner, and the reflections are taken a face at a time.
 export function tickBays(dt, { owner, crew = [], renderer = null, scene = null, seconds = 0, state = null }) {
-  for (const item of built) {
-    const [dx, dz] = inBay(item.bay, 0, 0);
+  for (const item of doors) {
+    const [dx, dz] = item.at;
     const near = (x, z, y = 0) => y < 4.5 && Math.hypot(x - dx, z - dz) < OPEN_NEAR;
     const want = near(owner.x, owner.z, owner.y - 1.7) || crew.some((member) => near(member.x, member.z)) ? 1 : 0;
     item.open += Math.sign(want - item.open) * Math.min(Math.abs(want - item.open), dt / OPEN_TIME);
@@ -360,45 +495,44 @@ export function tickBays(dt, { owner, crew = [], renderer = null, scene = null, 
     });
   }
   if (state && state !== drawnFor) drawBays(state);
-  // The light goes to the bay whose doorway is nearest the owner, while the owner is near it.
-  let nearest = null;
-  let far = Infinity;
-  for (const item of built) {
-    const [x, z] = inBay(item.bay, 0, item.bay.d / 2);
-    const d = Math.hypot(owner.x - x, owner.z - z);
-    if (d < far) {
-      far = d;
-      nearest = item;
-    }
+  if (!gallery) return;
+  // The light: over the owner's place along the gallery, kept out of the lane, while the owner
+  // is in the gallery or just outside its glass.
+  const r = Math.hypot(owner.x, owner.z - CZ);
+  const mid = gallery.r0 + BAY.d * 0.55;
+  const keep = Math.asin(Math.min(1, (STREET + 2) / mid));
+  const held = Math.min(TAU - keep, Math.max(keep, norm(Math.atan2(owner.x, owner.z - CZ))));
+  if (lamp) {
+    const [lx, lz] = at(held, mid);
+    lamp.position.set(lx, BAY.h - 0.7, lz);
+    lamp.intensity = r > gallery.r0 - 6 && r < gallery.r1 + 1 && owner.y < 5 ? 7 : 0;
   }
-  if (lamp && nearest) {
-    const [x, z] = inBay(nearest.bay, 0, nearest.bay.d / 2);
-    lamp.position.set(x, nearest.bay.h - 0.6, z);
-    lamp.intensity = far < 22 ? 9 : 0;
-  }
-  if (!renderer || !scene || !built.length) return;
-  // A reflection is taken one face of its cube a frame, so taking it never holds a frame up:
-  // a bay's straight after it is rebuilt, and the nearest bay's every 20 s while the owner is
-  // near it. The others keep the last one taken.
+  if (!renderer || !scene || !mirrors.size) return;
+  // A reflection is taken one face of its cube a frame, so taking it never holds a frame up: a
+  // machine's straight after the gallery is rebuilt, and the nearest every 20 s while the owner
+  // is near it. The others keep the last one taken.
   if (!job) {
-    for (const item of built) {
-      const mirror = mirrorOf(item.bay.machine);
-      const due = mirror.dirty ? seconds - mirror.at > 3 : item === nearest && far < 40 && seconds - mirror.at > 20;
+    let nearest = null;
+    let far = Infinity;
+    for (const mirror of mirrors.values()) {
+      const d = Math.hypot(owner.x - mirror.from[0], owner.z - mirror.from[1]);
+      if (d < far) {
+        far = d;
+        nearest = mirror;
+      }
+    }
+    for (const mirror of mirrors.values()) {
+      const due = mirror.dirty ? seconds - mirror.at > 3 : mirror === nearest && far < 40 && seconds - mirror.at > 20;
       if (due) {
-        job = { item, mirror, face: 0 };
+        job = { mirror, face: 0 };
         break;
       }
     }
   }
   if (!job) return;
-  if (!built.includes(job.item)) {
-    job = null;
-    return;
-  }
   const { mirror } = job;
   if (job.face === 0) {
-    const [mx, mz] = inBay(job.item.bay, 0, -MIRROR_OUT);
-    mirror.camera.position.set(mx, 2.4, mz);
+    mirror.camera.position.set(mirror.from[0], 2.4, mirror.from[1]);
     mirror.camera.updateMatrixWorld();
     if (mirror.camera.coordinateSystem !== renderer.coordinateSystem) {
       mirror.camera.coordinateSystem = renderer.coordinateSystem;
@@ -406,7 +540,7 @@ export function tickBays(dt, { owner, crew = [], renderer = null, scene = null, 
     }
   }
   const hidden = [];
-  for (const item of built) item.group.traverse((child) => {
+  scene.traverse((child) => {
     if (child.userData.mirror && child.visible) {
       child.visible = false;
       hidden.push(child);
@@ -430,7 +564,7 @@ export function tickBays(dt, { owner, crew = [], renderer = null, scene = null, 
   }
 }
 
-// Where the doorway of each bay is, and which way its room lies, for checks from outside.
+// Every door and how far open it is, for checks from outside.
 export function bayReport() {
-  return built.map((item) => ({ machine: item.bay.machine, phi: Number(item.bay.phi.toFixed(3)), door: inBay(item.bay, 0, 0).map((v) => Number(v.toFixed(2))), open: Number(item.open.toFixed(2)) }));
+  return doors.map((item) => ({ door: item.at.map((v) => Number(v.toFixed(2))), open: Number(item.open.toFixed(2)) }));
 }

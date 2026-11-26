@@ -10,10 +10,10 @@ import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
 import { buildStation } from './station.js';
 import { buildChart } from './chart.js';
-import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, at, rectOf, baysOf } from './bowl.js';
-import { buildBays } from './bays.js';
+import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, rectOf } from './bowl.js';
+import { buildBays, GLASS_TOP } from './bays.js';
 
-const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 40 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
+const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 20 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
 
 export { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH };
 export const FACE = "'DIN Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif";
@@ -443,35 +443,16 @@ function buildSkin(wall) {
     }
     return new THREE.CatmullRomCurve3(points);
   };
-  // The heavy ribs carry lamps along their undersides, the hall's working light from above.
-  const lampAt = [];
-  const along = new THREE.Vector3(0, 0, 1);
+  // Slim ribs, all alike and nothing hung from them: the dome reads as one sheet of glass. The
+  // lit rim round the open eye is the only line across it; the lit line at the glass's head
+  // (above) is where the wall meets the dome.
   for (let i = 0; i < GLASS.ribs; i += 1) {
-    const path = curve(((i + 0.5) / GLASS.ribs) * TAU);
-    const rib = new THREE.Mesh(new THREE.TubeGeometry(path, 24, i % 2 ? 0.22 : 0.42, 6), steel);
+    const rib = new THREE.Mesh(new THREE.TubeGeometry(curve(((i + 0.5) / GLASS.ribs) * TAU), 24, 0.2, 6), steel);
     rib.castShadow = true;
     g.add(rib);
-    if (i % 2) continue;
-    for (const k of [0.3, 0.5, 0.7, 0.88]) {
-      const at3 = path.getPointAt(k);
-      const lamp = new THREE.Object3D();
-      lamp.position.copy(at3).add(new THREE.Vector3(0, -0.46, 0));
-      lamp.quaternion.setFromUnitVectors(along, path.getTangentAt(k));
-      lampAt.push(lamp);
-    }
   }
-  const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.08, 1.8), basic('#E8F4FF', { fog: false }), lampAt.length);
-  lampAt.forEach((lamp, i) => {
-    lamp.updateMatrix();
-    lamps.setMatrixAt(i, lamp.matrix);
-  });
-  g.add(lamps);
-  for (const k of [0, 0.35, 0.7]) {
-    const th = top + (edge - top) * k;
-    const hoop = ring(g, sphere * Math.sin(th), base + sphere * Math.cos(th), k ? '#3A4553' : '#BFE0FF', k ? 0.18 : 0.3);
-    hoop.position.z = CZ;
-    hoop.castShadow = !!k;
-  }
+  const rim = ring(g, sphere * Math.sin(top), base + sphere * Math.cos(top), '#BFE0FF', 0.3);
+  rim.position.z = CZ;
 
   // The bridge to the stores: from the gap in the glass out to the doors, glazed both sides.
   const from = CZ + Math.sqrt(wall * wall - (STREET + 1.6) ** 2) - 1;
@@ -757,49 +738,36 @@ function buildTerrace(plan, wedges) {
   deck.receiveShadow = true;
   g.add(deck);
   const faceMat = new THREE.MeshStandardMaterial({ color: '#1E242D', roughness: 0.8, metalness: 0.3, side: THREE.DoubleSide });
-  const spans = Math.max(4, Math.round(((TAU - 2 * a0) * r0) / 14));
-  const faceMap = facade(false);
-  const faceGlow = facade(true);
-  for (const m of [faceMap, faceGlow]) {
-    m.wrapS = THREE.RepeatWrapping;
-    m.repeat.set(spans, 1);
-  }
-  const frontMat = new THREE.MeshStandardMaterial({ map: faceMap, emissiveMap: faceGlow, emissive: '#FFFFFF', emissiveIntensity: 1.25, roughness: 0.6, metalness: 0.4, envMap: SHINE, envMapIntensity: 0.5, side: THREE.DoubleSide });
-  // The face is open where each crew bay's glass stands in it (bays.js builds the bay).
-  const bays = baysOf(plan);
-  const cuts = bays.map((bay) => [bay.phi - (bay.w / 2 + 0.6) / r0, bay.phi + (bay.w / 2 + 0.6) / r0]).sort((a, b) => a[0] - b[0]);
-  const pieces = [];
-  let left = a0;
-  for (const [lo, hi] of cuts) {
-    if (lo > left) pieces.push([left, lo]);
-    left = Math.max(left, hi);
-  }
-  if (TAU - a0 > left) pieces.push([left, TAU - a0]);
-  for (const [lo, hi] of pieces) {
-    const shell = new THREE.CylinderGeometry(r0, r0, RISE, Math.max(2, Math.round((160 * (hi - lo)) / TAU)), 1, true, lo, hi - lo);
-    const uv = shell.attributes.uv;                 // the panels keep their size on a shorter piece
-    for (let i = 0; i < uv.count; i += 1) uv.setX(i, (uv.getX(i) * (hi - lo)) / (TAU - 2 * a0));
-    const part = new THREE.Mesh(shell, frontMat);
-    part.position.set(0, RISE / 2, CZ);
-    part.receiveShadow = true;
-    g.add(part);
-  }
-  g.add(buildBays(bays, wedges, { shine: SHINE }));
+  // The face over the crew gallery's glass (bays.js builds the glass, its doors and the gallery
+  // behind it): a plain dark band from the glass's head to the terrace's edge, with one lit line
+  // along its foot.
+  const over = RISE - GLASS_TOP;
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, over, 240, 1, true, a0, TAU - 2 * a0), faceMat);
+  face.position.set(0, GLASS_TOP + over / 2, CZ);
+  face.receiveShadow = true;
+  g.add(face);
+  ring(g, r0 - 0.06, GLASS_TOP + 0.12, '#9FD8FF', 0.03, 0.9, a0, TAU - 2 * a0).position.z = CZ;
+  g.add(buildBays(plan, wedges, { shine: SHINE }));
   // The lane's sides, where the terrace is cut through: the same ops rooms looking onto the lane.
   const lengthOut = Math.sqrt(r1 * r1 - STREET * STREET) - Math.sqrt(r0 * r0 - STREET * STREET);
   const sideMap = facade(false);
   const sideGlow = facade(true);
   for (const m of [sideMap, sideGlow]) {
     m.wrapS = THREE.RepeatWrapping;
-    m.repeat.set(Math.max(1, Math.round(lengthOut / 14)), 1);
+    m.repeat.set(Math.max(1, Math.round((lengthOut - BAY.d) / 14)), 1);
   }
   const sideMat = new THREE.MeshStandardMaterial({ map: sideMap, emissiveMap: sideGlow, emissive: '#FFFFFF', emissiveIntensity: 1.25, roughness: 0.6, metalness: 0.4, envMap: SHINE, envMapIntensity: 0.5 });
+  // Beyond the crew gallery the wall is solid to the terrace; over the gallery's end door it is a
+  // band over the glass (bays.js).
+  const z0 = Math.sqrt(r0 * r0 - STREET * STREET);
+  const zg = Math.sqrt((r0 + BAY.d) ** 2 - STREET * STREET);
+  const z1 = Math.sqrt(r1 * r1 - STREET * STREET);
   for (const side of [-1, 1]) {
-    const mid = CZ + (Math.sqrt(r0 * r0 - STREET * STREET) + Math.sqrt(r1 * r1 - STREET * STREET)) / 2;
-    const wall = box(g, 0.6, RISE, lengthOut, [faceMat, faceMat, faceMat, faceMat, faceMat, faceMat], side * (STREET + 0.3), RISE / 2, mid, false);
+    const wall = box(g, 0.6, RISE, z1 - zg, [faceMat, faceMat, faceMat, faceMat, faceMat, faceMat], side * (STREET + 0.3), RISE / 2, CZ + (zg + z1) / 2, false);
     wall.material[side < 0 ? 0 : 1] = sideMat;        // the face toward the lane
     wall.receiveShadow = true;
-    box(g, 0.14, 0.14, lengthOut, basic(HAZARD, { fog: false }), side * (STREET + 0.1), RISE + 0.07, mid, false);
+    box(g, 0.6, RISE - GLASS_TOP, zg - z0, faceMat, side * (STREET + 0.3), (RISE + GLASS_TOP) / 2, CZ + (z0 + zg) / 2, false).receiveShadow = true;
+    box(g, 0.14, 0.14, lengthOut, basic(HAZARD, { fog: false }), side * (STREET + 0.1), RISE + 0.07, CZ + (z0 + z1) / 2, false);
   }
   // A pool of light on the floor under each ship, in its machine's colour: every berth reads as
   // lit, as a hangar's would under its own lamps.

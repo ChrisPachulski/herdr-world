@@ -38,20 +38,22 @@ import { systemOf, seedOf } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand } from './words.js';
 import { facing } from './sorties.js';
+import { CZ } from './bowl.js';
 import { createEdgeLook } from './edgelook.js';
 import { createVortex, tumble, beacon } from './vortex.js';
 import { byEngine, infoOf } from './launchers.js';
 
-const WARP = 1.6;                                   // seconds of lightspeed on the way out
+const WARP = 2.6;                                   // seconds of lightspeed on the way out
 const SWITCH = 0.7;                                 // how far through it the view changes
-const ARRIVE = 2.6;                                 // seconds to drop out into the path round the planet
-const BACK = 1.3;                                   // seconds of lightspeed on the way home
+const ARRIVE = 6.5;                                 // seconds to drop out into the path round the planet, the ship running in from far behind
+const BACK = 2.4;                                   // seconds of lightspeed on the way home
 const LIFT = 2.0;                                   // seconds the room heaves before the view goes out to watch the box go
 const LAND = 1.6;                                   // seconds it takes to settle once the view is back in the room
 const LATE = 0.15;                                  // seconds the view is out before the box starts to fade in
 const BLOOM = { into: 0.4, out: 0.45 };             // seconds the view takes to go white-gold before a cut, and to come out of it after one
-const SPOOL = 2.6;                                  // seconds a ship flown through its windows spools up and pulls away in orbit before it jumps home, watched from outside
-const DROP = 4.4;                                   // seconds it is watched from outside coming out of its jump into its path round the planet, and going round
+const SPOOL = 6;                                    // seconds a ship flown through its windows spools up and pulls away in orbit before it jumps home, watched from outside
+const DROP = 11;                                    // seconds it is watched from outside coming out of its jump into its path round the planet, and going round
+const SWING = 2.2;                                  // radians the camera swings round a ship arriving in orbit, from ahead of it to behind
 const CUT = 0.45;                                   // seconds a cut between the room and outside takes to come up out of black
 const GOLD = '255,242,214';                         // the light the vortex opens and closes in (vortex.js's veil)
 const UP = new THREE.Vector3(0, 1, 0);
@@ -72,6 +74,10 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   const held = new Set();
   const aim = new THREE.Vector3();
   const tags = el('tags');
+  const skipButton = el('skip-scene');
+  const veil = el('rush-veil');
+  let rushing = false;                              // a skipped flight running on to its end behind the veil
+  let shot = null;                                  // which shot a ship in the hangar is being watched in
   let mode = 'base';
   let t = 0;
   let state = null;
@@ -260,7 +266,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
 
   // Put the ship and the camera on the path. `late` is how much of the arrival is still to
   // come, from 1 to 0: the ship runs in from behind, drawn out long, and the camera closes up.
-  function ride(seconds, late = 0) {
+  const offset = new THREE.Vector3();
+  const gazeAt = new THREE.Vector3();
+  function ride(seconds, late = 0, swing = 0) {
     const craft = ship.craft;
     craft.position.copy(path.at).addScaledVector(path.heading, -900 * late ** 2);
     craft.quaternion.copy(facing(path.heading, ship.upright));
@@ -271,9 +279,16 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     else if (ship.spins) craft.rotateY(seconds * 1.3);
     const stretch = 1 + 14 * late ** 3;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
-    camera.position.copy(path.at).addScaledVector(path.gaze, -(6 + ship.span * 1.3) - 70 * late).addScaledVector(path.n, 1.2 + ship.span * 0.28);
+    // `swing` turns the camera round the ship about the path's axis, the view turning with it.
+    offset.copy(path.gaze).multiplyScalar(-(6 + ship.span * 1.3) - 70 * late).addScaledVector(path.n, 1.2 + ship.span * 0.28);
+    gazeAt.copy(path.gaze);
+    if (swing) {
+      offset.applyAxisAngle(path.n, swing);
+      gazeAt.applyAxisAngle(path.n, swing);
+    }
+    camera.position.copy(path.at).add(offset);
     clear(camera.position, 2);
-    face(path.gaze);
+    face(gazeAt);
   }
 
   // Push a point out of every body it has strayed into, to just above the surface plus
@@ -605,6 +620,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     mode = 'launch';
     t = 0;
     switched = false;
+    shot = null;
     aim.copy(sorties.track(shipKey).at);
     show('skip');
     toast(`${ship.name} is taking off`);
@@ -665,16 +681,6 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     camera.near = depth.near;
     camera.far = depth.far;
     camera.updateProjectionMatrix();
-  }
-
-  function skip() {
-    if (mode === 'launch' || mode === 'warp') {
-      sorties.skip(shipKey);
-      mode = 'warp';
-      t = Math.max(t, WARP * (SWITCH - 0.08));
-    } else if (mode === 'arrive') {
-      t = ARRIVE;
-    }
   }
 
   function home() {
@@ -892,7 +898,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         drive.flight = 1 - p;
         drive.shake = 0.4 * (1 - p) ** 2;
         circle(dt);
-        ride(seconds, 1 - out(Math.min(1, t / ARRIVE)));
+        ride(seconds, 1 - out(Math.min(1, t / ARRIVE)), SWING * (1 - ease(p)));
         if (p === 1) {
           watchIn();
           cruise();
@@ -942,6 +948,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     camera.far = where === 'orbit' ? DEPTH.far : base.far;
     camera.updateProjectionMatrix();
     cabin.peek(where === 'hangar');
+    shot = null;
     if (where === 'hangar') watchHangar(0, true);
     cutAt = performance.now();
   }
@@ -958,31 +965,68 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     cutAt = performance.now();
   }
 
-  // A windowed ship in the hangar, watched from outside. Leaving: from the plaza before its
-  // berth as it winds up and lifts, then chased from behind as it flies round, out through the
-  // mouth and into its jump. Coming home: from just inside the mouth as it drops out of its jump,
-  // then from just ahead of it, between it and its berth, so it flies at the eye and settles in
-  // front of it. `snap` puts the camera there at once, as at a cut.
+  // A ship in the hangar, watched from outside. Leaving, in four shots with a cut between each:
+  // from the plaza before its berth as it winds up and lifts; from beside its way out, turning to
+  // follow it as it comes past; close behind it out through the mouth; and from out in space ahead
+  // of it, looking back at it and the station as it steadies and jumps. Coming home: from just
+  // inside the mouth as it drops out of its jump, then from just ahead of it, between it and its
+  // berth, so it flies at the eye and settles in front of it. `snap` puts the camera there at
+  // once, as at a cut.
   const wantAt = new THREE.Vector3();
   const lookAt = new THREE.Vector3();
   const across = new THREE.Vector3();
+  const wayOut = new THREE.Vector3();
+  const sideAt = new THREE.Vector3();
+  function shotOf(craft, span) {
+    if (craft.state === 'winding' || craft.state === 'lifting') return 'berth';
+    if (craft.state === 'charging' || craft.state === 'jumping') return craft.end && craft.toward ? 'ahead' : 'chase';
+    if (craft.state !== 'outbound') return 'home';
+    if (!craft.mid || shot === 'chase') return 'chase';
+    wayOut.copy(craft.end).sub(craft.home).setY(0).normalize();
+    if (shot !== 'side') {
+      // The side camera: beside the way out, on the hall's side of it, at about the ship's height.
+      across.crossVectors(wayOut, UP).normalize();
+      if (across.x * -craft.mid.x + across.z * (CZ - craft.mid.z) < 0) across.negate();
+      sideAt.copy(craft.mid).setY(Math.max(1.7, craft.mid.y * 0.7 + 1.5)).addScaledVector(across, span * 1.2 + 13).addScaledVector(wayOut, -(span * 0.4 + 5));
+    }
+    // Past the side camera: chased the rest of the way out.
+    if (lookAt.copy(craft.at).sub(sideAt).setY(0).dot(wayOut) > span * 0.6 + 5) return 'chase';
+    // Watched from before its berth until it comes near the side camera, so the podium is never between.
+    // Or sooner, if it comes at the plaza camera close enough to fill it.
+    return shot === 'side' || craft.at.distanceTo(sideAt) < span * 1.5 + 34 || craft.at.distanceTo(camera.position) < span * 0.9 + 10 ? 'side' : 'berth';
+  }
   function watchHangar(dt, snap = false) {
     const craft = sorties.track(shipKey);
     if (!craft) return;
     const span = Math.max(craft.size.x, craft.size.y, craft.size.z);
+    const now = shotOf(craft, span);
+    if (now !== shot) {
+      if (shot !== null && !snap) cutAt = performance.now();
+      shot = now;
+      snap = true;
+    }
     across.crossVectors(craft.forward, UP).normalize();
     const stand = craft.watch ? craft.watch.clone().addScaledVector(across, 4 + span * 0.3).addScaledVector(UP, span * 0.15) : craft.home.clone().addScaledVector(craft.forward, 27 + span).addScaledVector(across, 13).addScaledVector(UP, 4);
     let rate = 3;
-    if (craft.state === 'winding' || craft.state === 'lifting') {
+    if (shot === 'berth') {
       wantAt.copy(stand).addScaledVector(UP, (craft.at.y - craft.home.y) * 0.6);
       lookAt.copy(craft.at).addScaledVector(UP, Math.min(6, craft.size.y * 0.45));
-    } else if (craft.state === 'outbound' || craft.state === 'charging' || craft.state === 'jumping') {
-      // Close behind and a little to one side, near enough to stay inside the hall's walls; the
-      // jump itself pulls away from it.
-      rate = 6;
+    } else if (shot === 'side') {
+      // A camera standing on the plaza, turning to keep the ship in view as it goes by.
+      wantAt.copy(sideAt);
+      lookAt.copy(craft.at).addScaledVector(UP, craft.size.y * 0.2);
+    } else if (shot === 'chase') {
+      // Close behind and a little to one side, near enough to stay inside the hall's walls.
+      rate = 4;
       across.crossVectors(craft.dir, UP).normalize();
-      wantAt.copy(craft.at).addScaledVector(craft.dir, -(span * 0.9 + 9)).addScaledVector(across, span * 0.45 + 3).addScaledVector(UP, span * 0.18 + 3);
+      wantAt.copy(craft.at).addScaledVector(craft.dir, -(span * 1.1 + 11)).addScaledVector(across, span * 0.5 + 3.5).addScaledVector(UP, span * 0.2 + 3);
       lookAt.copy(craft.at).addScaledVector(craft.dir, span * 0.5 + 6);
+    } else if (shot === 'ahead') {
+      // Out in space ahead of it and to one side, looking back at it, the station behind; the
+      // jump flashes it past.
+      across.crossVectors(craft.toward, UP).normalize();
+      wantAt.copy(craft.end).addScaledVector(craft.toward, span * 1.3 + 12).addScaledVector(across, span * 0.8 + 6).addScaledVector(UP, span * 0.25 + 3);
+      lookAt.copy(craft.state === 'jumping' ? craft.end : craft.at);
     } else if (craft.state === 'arriving' && craft.end) {
       wantAt.copy(craft.end).addScaledVector(lookAt.copy(stand).sub(craft.end).normalize(), span * 2.5 + 25).addScaledVector(UP, span * 0.4 + 3);
       lookAt.copy(craft.at);
@@ -1233,16 +1277,38 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   sizeWarp();
 
   // What Space, Enter (and outside the room Esc) do during a flight: cut the scene short.
-  const skippable = () => ['launch', 'warp', 'arrive', 'vanishing', 'vortex', 'appearing', 'lift'].includes(mode) || (mode === 'jump' && windowed());
+  // Every scene of a flight, from the first spool-up to settling in orbit or on the berth.
+  const SCENES = ['launch', 'warp', 'arrive', 'back', 'lift', 'jump', 'drop', 'land', 'vanishing', 'vortex', 'appearing'];
+  const skippable = () => SCENES.includes(mode) && !rushing;
+  // Skip to the end of the flight: in orbit going out, on the berth coming home. Behind black,
+  // every stage runs out at once, a frame each, and the black lifts when it is there.
   function skipAhead() {
-    if (mode === 'launch' || mode === 'warp' || mode === 'arrive') skip();
-    else if (mode === 'lift' && windowed() && outbound) sorties.skip(shipKey);
-    else if (mode === 'lift' && windowed()) t = SPOOL;
-    else if (mode === 'jump' && windowed()) t = effect.seconds;
-    else if (mode === 'lift') t = LIFT;
-    else if (mode === 'vanishing' || mode === 'appearing') t = fading() + LATE + BLOOM.into;
-    else if (mode === 'vortex') t = vortex.seconds;
+    if (!skippable()) return;
+    rushing = true;
+    skipButton.hidden = true;
+    veil.style.transition = 'none';
+    veil.style.opacity = '1';
+    veil.hidden = false;
   }
+  function rushed() {
+    if (!rushing) {
+      skipButton.hidden = !skippable();
+      return;
+    }
+    if (SCENES.includes(mode)) return;
+    rushing = false;
+    void veil.offsetWidth;
+    veil.style.transition = '';
+    veil.style.opacity = '0';
+    setTimeout(() => {
+      if (!rushing) veil.hidden = true;
+    }, 450);
+  }
+  skipButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    skipAhead();
+    skipButton.blur();
+  });
 
   // Esc in a seat: stand up where there is a room to stand in, or else get out of the ship.
   function getOut() {
@@ -1263,7 +1329,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
 
   // What the corner (corner.js) shows for where the owner is: the seat or the room, orbit, or a
   // flight. hud.js asks for it each frame while the owner is not simply walking the deck.
-  const SKIP = { id: 'skip', name: 'Skip ahead', key: 'Space', icon: 'skip', act: () => skipAhead() };
+  const SKIP = { id: 'skip', name: 'Skip to the end', key: 'Space', icon: 'skip', act: () => skipAhead() };
   const LOOK = ['Q E / ← →', 'Look around'];
   const MOUSE = ['Drag / Edge', 'Look around with the mouse: drag, or rest the cursor at an edge'];
   const screens = {
@@ -1304,7 +1370,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       ],
       keys: [{ title: 'In orbit', rows: [['1 – 9', 'Fly to that session: the planet is the first, the moons the rest'], LOOK, MOUSE, ['Backspace / Home', 'Back to base, as B does'], ['Esc', 'Get up from the seat, in a ship with a room']] }],
     },
-    flight: { title: 'In flight', tools: [{ ...SKIP, when: skippable }], keys: [{ title: 'In flight', rows: [['Space / Enter', 'Skip ahead'], ['Esc', 'Skip ahead, or get up from a seat in a ship with a room']] }] },
+    flight: { title: 'In flight', tools: [{ ...SKIP, when: skippable }], keys: [{ title: 'In flight', rows: [['Space / Enter', 'Skip to the end: in orbit, or home on the berth'], ['Esc', 'Skip to the end, or get up from a seat in a ship with a room']] }] },
   };
   function screen() {
     if (mode === 'base') return null;
@@ -1336,11 +1402,11 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       } else {
         return;
       }
-    } else if (mode === 'launch' || mode === 'warp' || mode === 'arrive') {
+    } else if (mode === 'launch' || mode === 'warp' || mode === 'arrive' || mode === 'back') {
       if (['Space', 'Enter', 'Escape'].includes(event.code)) skipAhead();
     } else if (windowed() && ['lift', 'jump', 'drop', 'land'].includes(mode)) {
-      // Flying with the owner in the room: Esc gets up from a seat; Space or Enter cuts the
-      // take-off or the jump short. They can walk about meanwhile.
+      // Flying with the owner in the room: Esc gets up from a seat; Space or Enter skips to
+      // the end of the flight. They can walk about meanwhile.
       if (typing(event.target)) return;
       if (event.code === 'Escape') cabin.rise();
       else if (['Space', 'Enter'].includes(event.code) && skippable()) skipAhead();
@@ -1378,8 +1444,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       spent = false;
       return;
     }
-    if (mode === 'launch' || mode === 'warp' || mode === 'arrive') skip();
-    else if (mode === 'aboard' && !cabin.seated()) cabin.skip();
+    if (mode === 'aboard' && !cabin.seated()) cabin.skip();
     else if (inside() && view === 'inside' && cabin.seated() && !panelOpen()) {
       // In a room walked into, a click works whatever is pointed at, or opens the doors. A click
       // in the room that worked nothing, or any click on the porch, takes the mouse to look round.
@@ -1480,8 +1545,14 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // The list shown by a room's monitor goes when the owner walks away from it.
       const monitor = specOf()?.interior?.monitor ?? { at: [0, 0, 0], reach: 6 };
       if (mode === 'aboard' && listing && inside() && Math.hypot((drive.feet?.x ?? 0) - monitor.at[0], (drive.feet?.z ?? 0) - monitor.at[2]) > monitor.reach && cabin.where() === 'room') list(false);
+      rushed();
       if (mode === 'base' || mode === 'aboard') return;
       t += dt;
+      if (rushing) {
+        t += 1e4;
+        if (mode === 'back' || (inside() && !outbound)) sorties.land(shipKey);
+        else sorties.skip(shipKey);
+      }
       if (windowed() && ['lift', 'jump', 'drop', 'land'].includes(mode)) {
         windowFlight(dt, seconds);
       } else if (mode === 'lift') {
@@ -1550,20 +1621,16 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
           mode = 'warp';
           t = WARP * (SWITCH - 0.08);
         } else {
-          const side = new THREE.Vector3().crossVectors(craft.forward, UP).normalize();
-          const riding = !['winding', 'lifting'].includes(craft.state);
-          // A ship that fades from its berth is watched from close by, at a distance that suits its size.
-          const span = Math.max(craft.size.x, craft.size.y, craft.size.z);
-          const want = riding
-            ? craft.at.clone().addScaledVector(craft.dir, -30).addScaledVector(UP, 8)
-            : craft.vanish
-              ? craft.home.clone().addScaledVector(craft.forward, span * 1.5 + 5).addScaledVector(side, span * 0.6 + 2).addScaledVector(UP, Math.max(1.9, craft.size.y * 0.55))
-              : craft.watch
-                ? craft.watch.clone().addScaledVector(side, 4).addScaledVector(UP, (craft.at.y - craft.home.y) * 0.6)
-                : craft.home.clone().addScaledVector(craft.forward, 27).addScaledVector(side, 13).addScaledVector(UP, 4 + craft.at.y * 0.6);
-          camera.position.lerp(want, 1 - Math.exp(-dt * (riding ? 5 : 3)));
-          aim.lerp(riding ? craft.at.clone().addScaledVector(craft.dir, 14) : craft.at.clone().addScaledVector(UP, Math.min(6, craft.size.y * 0.45)), 1 - Math.exp(-dt * 7));
-          camera.lookAt(aim);
+          if (craft.vanish) {
+            // A ship that fades from its berth is watched from close by, at a distance that suits its size.
+            const side = new THREE.Vector3().crossVectors(craft.forward, UP).normalize();
+            const span = Math.max(craft.size.x, craft.size.y, craft.size.z);
+            camera.position.lerp(craft.home.clone().addScaledVector(craft.forward, span * 1.5 + 5).addScaledVector(side, span * 0.6 + 2).addScaledVector(UP, Math.max(1.9, craft.size.y * 0.55)), 1 - Math.exp(-dt * 3));
+            aim.lerp(craft.at.clone().addScaledVector(UP, Math.min(6, craft.size.y * 0.45)), 1 - Math.exp(-dt * 7));
+            camera.lookAt(aim);
+          } else {
+            watchHangar(dt);
+          }
           if (craft.state === 'jumping' || craft.state === 'away') {
             mode = 'warp';
             t = 0;
@@ -1585,9 +1652,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
           t = 0;
         }
       } else if (mode === 'arrive') {
-        const p = Math.min(1, t / ARRIVE);
+        const p = Math.min(1, t / DROP);
         circle(dt);
-        ride(seconds, 1 - out(p));
+        ride(seconds, 1 - out(Math.min(1, t / ARRIVE)), SWING * (1 - ease(p)));
         if (p === 1) {
           mode = 'orbit';
           paintOrbit();

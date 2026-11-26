@@ -61,17 +61,20 @@ typed in the world goes to that pane or is refused with the reason.
   says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
   seen.
 - The hall is sleek and open (owner's request, 2026-11-25): the glass wall has one slim
-  post under each of the dome's ribs and nothing across it, with no catwalk; the terrace's
-  face is plain dark panels. Every machine with ships has a grand ramp up to its terrace,
+  post under each of the dome's ribs and nothing across it, with no catwalk. The dome has
+  20 slim ribs and nothing hung from them, with one lit rim round its open eye (since
+  2026-11-26). Every machine with ships has a grand ramp up to its terrace,
   splitting its floor ships either side, between low glass rails lit in the machine's
   colour, with a few lit chevrons flat on it pointing up and its name on the floor at the
   foot. Berths are marked with a fine line; no corner brackets and no wedge tints.
-- Each machine has a crew bay under its terrace (since 2026-11-25), beside its ramp where
-  the floor before it is clear. The owner walks in through a sliding door with no cut. The
-  glass is one-way: a dark mirror of the hall from the plaza, clear from inside, where the
-  hangar is seen through it. Inside are benches, racks of parts, and a thruster in a
-  cradle under a hoist. A console by the glass lists the machine's sessions, most urgent
-  first; F on it opens the first.
+- A crew gallery runs all the way round under the terrace, behind its whole face (owner's
+  request, 2026-11-26), so the owner can walk the full loop, crossing the stores lane
+  through a door at each end. Its glass is one-way: a dark mirror of the hall from the
+  plaza, clear from inside, where the hangar is seen through it; it is solid only where a
+  ramp leans on it. Each machine has its own stretch, its crew bay, with a sliding door in
+  from the plaza beside its ramp (no cut), its name over the door, benches and racks of
+  parts along the back wall, and a thruster in a cradle under a hoist. A console by the
+  glass lists the machine's sessions, most urgent first; F on it opens the first.
 - The hangar is one end of a station: behind the stores rise its tower and the spine to a
   turning habitat ring with solar wings, and docking arms climb away from both flanks,
   with nav lights and shuttles on their rounds (since 2026-11-24).
@@ -168,8 +171,13 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 ### Flights and systems
 
 - Take off (T) flies to one place: the system of the space berthed with the ship.
-- Every flight is a short film (owner's request, 2026-11-25). The owner is taken outside
-  to watch the ship wind up, lift, fly round the plaza, out of the mouth and jump; back
+- Every flight is a short film (owner's request, 2026-11-25), paced to be enjoyed, not
+  rushed (2026-11-26): about half a minute from spool-up to the jump, and about eleven
+  seconds dropping into orbit with the camera swinging round from ahead of the ship to
+  behind it. A Skip button (or Space) during any of it goes straight to the end: the helm
+  in orbit going out, the ship on its berth coming home. The owner is taken outside
+  to watch the ship wind up and lift from the plaza, pass a camera beside its way out,
+  be chased out of the mouth, and hang in space with the station behind before it jumps; back
   in the room for the ship's own jump through its windows; outside again to watch it drop
   into its path round the planet; then back in, in orbit. Home is the same the other way,
   ending with the ship settling on its berth, watched from the plaza, before the owner is
