@@ -17,15 +17,23 @@ import path from 'node:path';
 import { mkdir, copyFile } from 'node:fs/promises';
 import { rep, walkTo, route, until, key, polar, board, closePanel } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
+import { pair, frame } from './pairkit.mjs';
+
+const lane = process.env.LANE || path.resolve(import.meta.dirname, '../..');
+const { AREAS, HINGE, HOLD, HOLD_JOINS, OUT: OUTW, PLATES, RAMP, RING, TURRETS, plateSpot, rampSpot } =
+  await import(path.join(lane, 'world/ships/falcon/plan.js'));
 
 const OUT = process.env.OUT || path.join(process.env.HOME, 'herdr-ships', 'falcon', 'ours');
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',').map((s) => s.padStart(2, '0'))) : null;
 const want = (nn) => !ONLY || ONLY.has(nn);
-const W = 1280, H = 545;                                // the frames' 2.35:1
-const HINGE = [-4.924, 1.57, -3.467];                   // hull.js: the ramp's hinge
-const OUTW = [-0.98476, 0.17391];                       // and the way down it, seen from above
+const W = 1280, H = 545;                                // the frames' 2.35:1 to start; each shot is then set to its own frame's shape
+const REFS = path.join(process.env.HOME, 'herdr-ships', 'refs', 'falcon');
+const PAIRS = process.env.PAIRS || path.join(process.env.HOME, 'herdr-ships', 'falcon', 'pairs');
+const MISSING = {};                                     // frames with nothing of ours to match: the words under our half
 const onRamp = (h) => [HINGE[0] + h * OUTW[0], 0, HINGE[2] + h * OUTW[1]];
+const inRamp = (h) => { const [x, z] = rampSpot(h, 0); return [x, 0, z]; };
 const UP_RAMP = [[-7.88, 0, -0.92], [-6.83, 0, -1.11], [-6.6, 0, -1.15]];
+const DOWN_RAMP = [[-6.6, 0, -1.15], [-7.88, 0, -0.92], inRamp(RAMP.door - 1.45), inRamp(RAMP.door - 0.55), inRamp(RAMP.door + 0.42)];
 
 // The shots outside, in the hull's metres: +z the nose, port +x, the saucer's middle at
 // [0, 2.9, -2.6], its rim 9.6 out; the pod on the starboard edge at x -8.06. `up` turns the
@@ -36,13 +44,13 @@ const HULL = [
   ['03', { at: [-17.5, 3.9, 6.5], look: [-5.0, 3.8, 5.5], fov: 28 }],      // the pod and tube close, starboard, nose right
   ['04', { at: [-15.5, 1.8, -9], look: [-4, 3.0, 3.5], fov: 34 }],         // landed, starboard rear three-quarter
   ['05', { at: [-23, 1.7, 0.5], look: [0, 3.0, 0.5], fov: 30 }],           // near-true starboard side, nose right
-  ['06', { at: [-15, 1.6, 27], look: [-1, 2.6, -1], fov: 24 }],            // far, landed, pod left of centre
-  ['07', { at: [-11, 12.5, -17], look: [2.5, 3.5, 1.5], fov: 42 }],        // the top from astern, dish on the far side
-  ['08', { at: [27, 8, -1.5], look: [0, 3.2, -1.5], fov: 28 }],            // near profile from slightly above, nose left
-  ['09', { at: [0, 0.4, -7.5], look: [0, 8.0, -2.2], fov: 78, lift: 6 }],  // the belly from straight under the middle, the hull raised over the deck
-  ['10', { at: [-15, 0.8, 10], look: [-4, 2.4, -1], fov: 30 }],            // low along the starboard side, the tube's lamps
-  ['11', { at: [-6.0, 0.7, 6.5], look: [-2.6, 2.8, 10.5], fov: 62 }],      // under a mandible looking up and forward
-  ['12', { at: [-5.5, 0.8, 1.0], look: [0, 1.9, -3.5], fov: 62 }],         // under the belly
+  ['06', { at: [-23, 2.6, 45], look: [0, 3.1, 0.5], fov: 30 }],            // far, landed, the whole silhouette
+  ['07', { at: [-4, 9.5, -13], look: [1, 3.5, 1], fov: 46 }],        // the top from astern, dish on the far side
+  ['08', { at: [-4.2, 2.0, 34], look: [-0.6, 3.4, 1], fov: 25 }],        // nearly edge-on from the bow, cockpit to the left
+  ['09', { at: [2.6, -19, 4.5], look: [0, 2.1, 0.5], up: [-0.56, 0, -0.83], fov: 57, lift: 26, stowed: true }],  // below the ship, inside its footprint
+  ['10', { at: [-21, 0.7, 11], look: [-4, 2.5, -1], fov: 30 }],            // low along the starboard side, the tube's lamps
+  ['11', { at: [-0.35, 0.66, 6.2], look: [-0.82, 2.7, 10.1], fov: 63 }],  // between the jaws, looking up along the inner service wells
+  ['12', { at: [-5.2, 0.74, -1.65], look: [-3.9, 1.91, -5.9], fov: 64 }],  // under the belly, service grille and aft gear in frame
   ['13', { at: [-15.5, 1.1, -13], look: [-7, 2.0, -2.5], fov: 40 }],       // landed stance, the ramp down
   ['14', { at: [-8.5, 1.1, 13.5], look: [-2.5, 1.2, 7.5], fov: 40 }],      // the landing legs close
   ['15', { at: [-9.2, 1.25, -7.2], look: [-5.6, 1.6, -2.6], fov: 60 }],    // the ramp down from under the belly, the rams beside it
@@ -53,15 +61,17 @@ const HULL = [
 export default async ({ page, wait, shot, press, stand, evalIn }) => {
   await mkdir(OUT, { recursive: true });
   const taken = [];
-  const snap = async (nn) => {
-    await wait(900);
+  const snap = async (nn, settle = 900) => {
+    const ref = frame(REFS, nn);                         // the page set to the frame's own width over height
+    if (ref) await page.setViewportSize({ width: W, height: Math.round(W / ref.aspect) });
+    await wait(settle);
     const file = await shot(`p${nn}`);
     await copyFile(file, path.join(OUT, `${nn}.png`));
     taken.push(nn);
   };
 
   // A Falcon to board: the bridge's, or one berthed in this page only.
-  await page.waitForFunction(() => window.herdrWorld?.sorties?.list().length > 0, null, { timeout: 60000 });
+  await page.waitForFunction(() => !!window.herdrWorld?.sorties, null, { timeout: 60000 });
   await wait(1500);
   const berthed = await evalIn(() => window.herdrWorld.sorties.list().some((s) => s.id === 'falcon' && s.state === 'docked'));
   if (!berthed) {
@@ -140,15 +150,29 @@ export default async ({ page, wait, shot, press, stand, evalIn }) => {
 
   // Outside: board to the porch, lower the ramp, and orbit the hull.
   console.log('board', JSON.stringify(await board(page, wait, 'falcon')));
-  await walkTo(page, onRamp(3.6), { label: 'foot' });
+  // Boarding drops the owner in the room at the foot of the ramp: up to its head (it opens as the
+  // owner nears it), then back down to the porch outside, the hull in view and the ramp down.
+  await route(page, UP_RAMP, { label: 'head', tol: 0.3 });
   const open = await until(page, (r) => r.ajar >= 1, 15000);
   console.log('ramp', open.ajar);
+  await route(page, DOWN_RAMP, { label: 'down', where: 'porch', tol: 0.3 });
+  await walkTo(page, onRamp(RAMP.foot + 0.8), { label: 'off' });
+  console.log('outside', JSON.stringify(await rep(page)));
+  const foldGear = (up) => evalIn(async (fold) => {
+    const { setGear } = await import('/world/ships/index.js');
+    setGear(window.__craft, fold);
+  }, up);
   for (const [nn, s] of HULL) {
     if (!want(nn)) continue;
     if (s.lift) await evalIn((h) => { window.__craft.position.y += h; window.__craft.updateMatrixWorld(true); }, s.lift);
-    await aim({ ...s, space: 'ship' });
-    await snap(nn);
-    if (s.lift) await evalIn((h) => { window.__craft.position.y -= h; window.__craft.updateMatrixWorld(true); }, s.lift);
+    if (s.stowed) await foldGear(1);
+    try {
+      await aim({ ...s, space: 'ship' });
+      await snap(nn);
+    } finally {
+      if (s.stowed) await foldGear(0);
+      if (s.lift) await evalIn((h) => { window.__craft.position.y -= h; window.__craft.updateMatrixWorld(true); }, s.lift);
+    }
   }
   await free();
 
@@ -175,51 +199,59 @@ export default async ({ page, wait, shot, press, stand, evalIn }) => {
     await free();
   };
 
-  // Ring corridor.
-  await inRoom('17', { feet: polar(-0.95, 7.45), at: polar(-0.95, 7.4, 1.75), look: polar(-1.4, 8.6, 1.35), fov: 36 });
-  await inRoom('18', { feet: polar(-0.15, 7.45), at: polar(-0.15, 7.6, 1.7), look: polar(0.45, 7.2, 1.45), fov: 36 });
-  await inRoom('19', { feet: polar(-0.35, 8.1), at: polar(-0.35, 8.2, 1.65), look: polar(-0.35, 1.5, 1.5), fov: 36 });
-  await inRoom('20', { feet: polar(0.3, 7.5), at: polar(0.3, 7.7, 1.4), look: polar(0.55, 6.6, 2.4), fov: 40 });
+  // Ring corridor: the ramp approach, the curve past the hatches, the well arch, and its ceiling.
+  await inRoom('17', { feet: polar(-1.32, RING.mid), at: polar(-1.27, RING.mid + 0.05, 1.63), look: polar(-1.67, RING.mid + 0.27, 1.18), fov: 48 });
+  await inRoom('18', { feet: polar(-1.18, RING.mid), at: polar(-1.15, RING.mid + 0.15, 1.65), look: polar(-0.76, RING.mid, 1.32), fov: 48 });
+  await inRoom('19', { feet: polar(-0.35, 8.02), at: polar(-0.35, 8.15, 1.55), look: polar(-0.35, 4.0, 1.16), fov: 42 });
+  await inRoom('20', { feet: polar(-0.84, 7.65), at: polar(-0.84, 7.74, 1.32), look: polar(-0.64, 6.98, 2.26), fov: 44 });
 
-  // Smuggling holds: the aft plate lifted, seen low from the corridor and from over it.
+  // Both hatches are raised by the same mechanism. Show the flush deck beside the openings,
+  // the edge of each lid, the cargo inside and the low light from under the rim.
+  const atPlate = (plate, u, v, y) => {
+    const [x, z] = plateSpot(plate, u, v);
+    return [x, y, z];
+  };
+  const [aft, fore] = PLATES;
   if (['21', '22', '23', '24'].some(want)) {
-    await stand(polar(-0.55, 7.45), 0);
+    await stand(AREAS.smuggling[0].anchors.aft.at, 0);
     await wait(400);
     console.log('plate', await press('smuggling-aft'));
     await wait(1800);
   }
-  await inRoom('21', { feet: polar(-0.45, 7.3), at: polar(-0.45, 7.3, 0.75), look: [-5.86, 0.35, 4.29], fov: 40 });
-  await inRoom('22', { feet: polar(-0.45, 7.3), at: polar(-0.45, 7.3, 1.25), look: [-5.86, 0.0, 4.29], fov: 40 });
-  await inRoom('23', { feet: polar(-1.2, 7.45), at: polar(-1.2, 7.45, 1.2), look: [-5.86, 0.2, 4.29], fov: 42 });
-  await inRoom('24', { feet: polar(-0.8, 7.45), at: polar(-0.8, 7.35, 1.75), look: [-5.86, -1.8, 4.29], fov: 46 });
+  await inRoom('21', { feet: polar(-0.53, RING.mid), at: polar(-0.54, RING.mid, 0.69), look: atPlate(fore, 0.08, 0.04, 0.31), fov: 42 });
+  await inRoom('22', { feet: polar(-1.10, RING.mid), at: polar(-1.08, RING.mid + 0.03, 1.70), look: atPlate(fore, -0.35, -0.1, 0.18), fov: 55 });
+  await inRoom('23', { feet: AREAS.smuggling[0].anchors.aft.at, at: atPlate(aft, -0.5, 0.88, 1.65), look: atPlate(aft, 0.12, 0.08, -0.58), fov: 48 });
+  await inRoom('24', { feet: AREAS.smuggling[0].anchors.fore.at, at: atPlate(fore, 0.6, 0.81, 1.52), look: atPlate(fore, -0.09, 0.02, -0.36), fov: 48 });
 
-  // Main hold (hold.js): the table at bearing 1.62, 4.75 out, its couch wrapped round it on the
-  // side away from the middle; the doorway at bearing 0.55; the station on the aft wall; the cargo
-  // in the forward corner by the inner wall; the remote over the middle of the floor.
-  const TABLE = [4.75 * Math.sin(1.62), 0.8, 4.75 * Math.cos(1.62)];
-  const DOOR = polar(0.55, 6.5, 1.3);
-  const off = (p, b, d, y) => [p[0] + d * Math.sin(b), y, p[2] + d * Math.cos(b)];  // d metres from p toward bearing b
-  await inRoom('25', { feet: polar(2.05, 3.6), at: polar(2.05, 3.6, 1.8), look: [3.6, 0.9, 2.5], fov: 55 });
-  await inRoom('26', { feet: off(TABLE, 1.62 + Math.PI, 2.0, 0), at: off(TABLE, 1.62 + Math.PI, 2.0, 1.5), look: [TABLE[0] + 0.6, 0.85, TABLE[2]], fov: 40 });
-  await inRoom('27', { feet: off(TABLE, 1.62 + Math.PI, 1.3, 0), at: off(TABLE, 1.62 + Math.PI, 1.0, 1.05), look: [TABLE[0] + 0.2, 0.8, TABLE[2]], fov: 40 });
-  await inRoom('28', { feet: off(TABLE, 2.6, 1.6, 0), at: off(TABLE, 2.6, 1.6, 1.55), look: DOOR, fov: 44 });
-  await inRoom('29', { feet: [4.0, 0, 0.6], at: [4.0, 1.6, 0.6], look: polar(0.4, 3.0, 1.0), fov: 44 });
-  await inRoom('30', { feet: polar(0.95, 2.9), at: polar(0.95, 2.9, 1.5), look: DOOR, fov: 44 });
-  await inRoom('31', { feet: [3.2, 0, -0.9], at: [3.2, 1.6, -0.9], look: 'falcon-hold-station', fov: 38 });
+  // Main cargo hold. Build the table and doorway shots from the plan's positions.
+  const [tx, tz] = HOLD.table.at;
+  const [west, east] = HOLD_JOINS;
+  const fromTable = (bearing, d, y) => [tx + d * Math.sin(bearing), y, tz + d * Math.cos(bearing)];
+  const front = HOLD.table.face + Math.PI;
+  const tableFeet = fromTable(front, 1.75, 0);
+  const tableLook = [tx, 0.86, tz];
+  const holdFeet = AREAS.hold[0].spawn.at;
+  await inRoom('25', { feet: holdFeet, at: [2.64, 1.66, 2.89], look: [2.44, 1.21, 5.62], fov: 57 });
+  await inRoom('26', { feet: tableFeet, at: fromTable(front + 0.26, 2.03, 1.41), look: tableLook, fov: 42 });
+  await inRoom('27', { feet: tableFeet, at: fromTable(front + 0.45, 0.82, 0.98), look: [tx + 0.1, 0.86, tz + 0.06], fov: 42 });
+  await inRoom('28', { feet: holdFeet, at: [3.14, 1.46, 4.66], look: [(west.at[0] + tx) / 2, 1.04, (west.at[2] + tz) / 2], fov: 56 });
+  await inRoom('29', { feet: holdFeet, at: [2.53, 1.49, 4.6], look: [HOLD.shelves.at[0], 1.19, HOLD.shelves.at[1]], fov: 46 });
+  await inRoom('30', { feet: holdFeet, at: [2.75, 1.05, 5.51], look: [east.at[0] + 0.25, 0.79, east.at[2]], fov: 55 });
+  await inRoom('31', { feet: [2.37, 0, 3.48], at: [1.98, 1.47, 3.65], look: 'falcon-hold-station', fov: 43 });
 
   // Engine room and bunks (quarters.js): each room in a frame of its own, its origin on the
   // corridor's outer wall at its bearing, +z out from the middle, +x toward a higher bearing.
   const R1 = 8.4667;
   const frameAt = (b, x, z, y = 0) => [x * Math.cos(b) + (R1 + z) * Math.sin(b), y, -x * Math.sin(b) + (R1 + z) * Math.cos(b)];
-  await inRoom('32', { feet: 'hyperdrive', at: [2.45, 1.55, -10.17], look: [4.1, 1.05, -10.3], fov: 50 });
-  await inRoom('33', { feet: 'bunks', at: frameAt(2.35, 0.3, 0.9, 1.15), look: frameAt(2.35, -0.6, 2.0, 0.65), fov: 50 });
+  await inRoom('32', { feet: 'hyperdrive', at: [2.45, 1.55, -10.17], look: [4.1, 1.12, -10.27], fov: 54, before: async () => { await press('quarters-hatch'); await wait(1300); } });
+  await inRoom('33', { feet: 'bunks', at: frameAt(2.35, 0.24, 0.96, 1.06), look: frameAt(2.35, -0.68, 2.32, 0.53), fov: 49 });
 
   // The turrets, up and down the ladder well; the well looking up.
   if (['40', '41', '42'].some(want)) {
     await stand('well', null);
     await wait(500);
     await inRoom('42', { feet: null, at: [0.1, 1.3, 0.15], look: [0.25, 6, -0.1], fov: 60 });
-    const F = -0.35 + Math.PI;
+    const F = TURRETS.face;
     const D = [Math.sin(F), Math.cos(F)];
     const seatShot = async (nn, id, zone, seatPart) => {
       if (!want(nn)) return;
@@ -228,8 +260,10 @@ export default async ({ page, wait, shot, press, stand, evalIn }) => {
       console.log(`  ${nn} climbed to`, r.zone);
       const seat = await partAt(seatPart);
       if (!seat) return console.log(`  ${nn}: no ${seatPart}`);
-      const s = nn === '40' ? -0.45 : 0.45;                // the frame's camera stands low ahead of the gunner, to the side away from the breech
-      await aim({ space: 'room', at: [seat[0] + 0.7 * D[0] + s * D[1], seat[1] + 0.5, seat[2] + 0.7 * D[1] - s * D[0]], look: [seat[0] - 0.1 * D[0] - 0.4 * s * D[1], seat[1] + 0.8, seat[2] - 0.1 * D[1] + 0.4 * s * D[0]], fov: 72 });
+      const upper = nn === '40';
+      const s = upper ? -0.64 : 0.64;
+      const station = (out, across, up) => [seat[0] + out * D[0] + across * D[1], seat[1] + up, seat[2] + out * D[1] - across * D[0]];
+      await aim({ space: 'room', at: station(0.54, s, 1.22), look: station(-0.13, 0, 0.37), fov: 73 });
       await snap(nn);
       await free();
     };
@@ -254,7 +288,7 @@ export default async ({ page, wait, shot, press, stand, evalIn }) => {
   await inRoom('35', { feet: [CX, 0, 11.6], at: [CX, 1.75, 11.35], look: [CX, 1.25, 17], fov: 50 });
   await inRoom('36', { feet: [CX, 0, 13.3], at: [CX - 0.25, 1.2, 14.35], look: [CX + 0.1, 1.05, 11.5], fov: 50 });
   await inRoom('37', { feet: [CX, 0, 12.2], at: [CX + 0.35, 1.5, 12.45], look: [CX - 1.0, 1.35, 11.25], fov: 46 });
-  await inRoom('38', { feet: [CX, 0, 13.3], at: [CX + 0.05, 1.3, 14.45], look: [CX, 1.0, 12.3], fov: 44 });
+  await inRoom('38', { feet: [CX, 0, 13.3], at: [CX + 0.20, 1.20, 14.75], look: [CX - 0.05, 0.87, 12.3], fov: 51 });
 
   // Flight: sit at the helm, T to take off, and shoot the hull from outside in the hangar as it
   // lifts and flies out (the hangar drawn in place of the room), then the jump through the canopy
@@ -275,27 +309,36 @@ export default async ({ page, wait, shot, press, stand, evalIn }) => {
       const t = await at();
       const phase = (await rep(page)).phase;
       if (phase === 'jump') break;
-      if (!shot43 && t && (t.state === 'outbound' || t.y > 12)) {
-        console.log('  43 at', JSON.stringify(t));
-        await aim({ space: 'ship', hangar: true, at: [-26, 1.5, -30], look: [0, 2.9, -2.6], fov: 22 });
-        await snap('43');
+      if (t && (t.state === 'outbound' || t.y > 12)) {
+        // The hull shrinks as it leaves for the system, so both pictures are taken at once.
+        if (!shot43) {
+          console.log('  43 at', JSON.stringify(t));
+          await aim({ space: 'ship', hangar: true, at: [-26, 1.5, -30], look: [0, 2.9, -2.6], fov: 22 });
+          await snap('43', 250);
+          shot43 = true;
+        }
+        if (!shot44) {
+          console.log('  44 at', JSON.stringify(await at()));
+          await aim({ space: 'ship', hangar: true, at: [-5, -4.5, -24], look: [0, 2.9, -2.6], fov: 34 });
+          await snap('44', 250);
+          shot44 = true;
+        }
         await free();
-        shot43 = true;
-      } else if (shot43 && !shot44 && t && (t.y > 7 || t.state === 'outbound')) {
-        console.log('  44 at', JSON.stringify(t));
-        await aim({ space: 'ship', hangar: true, at: [-5, -4.5, -24], look: [0, 2.9, -2.6], fov: 34 });
-        await snap('44');
-        await free();
-        shot44 = true;
       }
       await wait(150);
     }
     if (want('45')) {
       await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
+      await wait(1400);                                     // the tunnel needs a moment to open
       await aim({ space: 'room', at: [CX, 1.75, 11.35], look: [CX, 1.25, 17], fov: 50 });
       await snap('45');
       await free();
     }
   }
   console.log('taken', taken.join(','));
+  // The pairs: the board's frame left, ours right, both 600 px high, each half labelled.
+  for (const nn of taken.sort()) {
+    const file = pair(nn, path.join(OUT, `${nn}.png`), { refs: REFS, out: PAIRS, right: `ours ${nn}${MISSING[nn] ? ` -- missing: ${MISSING[nn]}` : ''}` });
+    console.log('pair', file);
+  }
 };

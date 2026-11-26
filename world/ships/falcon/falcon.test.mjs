@@ -9,7 +9,8 @@ import { missedJoins } from '../testkit.mjs';
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
 
 const { default: falcon } = await import('../falcon.js');
-const { LAYOUT } = await import('./plan.js');
+const { DOWN, HOLD_JOINS, LAYOUT, LIFT, PLATES, RAMP, RAMP_LONG, SIDE, THRESHOLD, overRamp, toRoom, rampPoint } = await import('./plan.js');
+const { idle: updateSmuggling } = await import('./smuggling.js');
 
 const PLAN = falcon.interior.plan;
 const BOTTOM = LAYOUT.turrets.bottom;
@@ -67,17 +68,33 @@ test('the walk round the lower turret gets through that lane from anywhere on th
   }
 });
 
+test('the forward hold joins both ends of the ring corridor at deck level', () => {
+  const doors = PLAN.doorways.filter(({ between }) => between.includes('hold'));
+  assert.equal(doors.length, 2);
+  assert.deepEqual(missedJoins(doors.map(({ id, at: [x, y, z], facing }) => {
+    const dx = 0.08 * Math.sin(facing);
+    const dz = 0.08 * Math.cos(facing);
+    return [id, PLAN, y, [x + dx, z + dz], [x - dx, z - dz]];
+  })), []);
+  for (const { landing } of HOLD_JOINS) {
+    const [start, , , end] = landing;
+    assert.equal(standAt(PLAN, start[0], start[2], 0)?.area, 'corridor');
+    assert.equal(standAt(PLAN, end[0], end[2], 0)?.area, 'hold');
+  }
+});
+
 ///////////////////////////////////////////////////////////////////////////////
 // The probe the judges run: the room as built, walked and looked at the way the camera does.
 
 const { THREE } = await import('../../../storyboard/rig.js');
-const { buildShip } = await import('../index.js');
+const { buildShip, setGear } = await import('../index.js');
 const { within, reachable } = await import('../../floorplan.js');
+const { createPortal } = await import('../../portal.js');
 
 const NEAR = 0.1;                                   // the camera's near plane (world/main.js)
 const EYE = PLAN.eye;
 const room = new THREE.Scene();
-falcon.interior.build(room, buildShip('falcon').userData.paint);
+const roomParts = falcon.interior.build(room, buildShip('falcon').userData.paint);
 room.updateMatrixWorld(true);
 // Every mesh the camera draws: visible all the way up, and not a clear pane.
 const drawn = [];
@@ -86,14 +103,36 @@ room.traverse((o) => {
   for (let p = o; p; p = p.parent) if (p.visible === false) return;
   if (o.material?.transparent && o.material.opacity < 0.6) return;
   o.geometry.computeBoundingSphere();
+  o.geometry.computeBoundingBox();
   drawn.push(o);
 });
 const caster = new THREE.Raycaster();
-const shoot = (from, to, far) => {
+const shoot = (from, to, far, meshes = drawn) => {
   caster.set(new THREE.Vector3(...from), new THREE.Vector3(...to).normalize());
   caster.far = far;
-  return caster.intersectObjects(drawn, false)[0] ?? null;
+  return caster.intersectObjects(meshes, false)[0] ?? null;
 };
+
+test('all five green ramp lamps are visible from the room side of the landing', () => {
+  const lamps = room.getObjectByName('falcon-ramp-doorLamp');
+  const positions = lamps.geometry.getAttribute('position');
+  const verticesPerLens = 8 * 6;
+  assert.equal(positions.count, 5 * verticesPerLens);
+  const bearing = -1.41;
+  const eye = new THREE.Vector3(7.34 * Math.sin(bearing), EYE, 7.34 * Math.cos(bearing));
+  const ring = drawn.filter((mesh) => mesh.parent === lamps.parent && mesh.material.visible);
+  for (let i = 0; i < 5; i += 1) {
+    const lens = new THREE.Box3();
+    for (let j = 0; j < verticesPerLens; j += 1) {
+      lens.expandByPoint(new THREE.Vector3().fromBufferAttribute(positions, i * verticesPerLens + j));
+    }
+    const centre = lens.getCenter(new THREE.Vector3());
+    centre.y = lens.max.y - 0.01;
+    const direction = centre.sub(eye);
+    const hit = shoot(eye.toArray(), direction.toArray(), direction.length() + 0.03, ring);
+    assert.equal(hit?.object, lamps, `green lens ${i + 1} is in front of the header and hoop`);
+  }
+});
 
 // Where the owner can walk to, from just inside the doors with every door and hatch open, ladders
 // and lifts taken (the same walk check.mjs makes).
@@ -132,11 +171,6 @@ function cells(step = 0.1) {
 
 // Something the owner sits in or lies on: its cushion stands where the plan lets the feet go, and
 // the seated eye is carried to it by its control, never walked to.
-// Not yet made right, handed on: the turrets' pod floors and gear (the floor lip stands 6 cm up
-// and the breech and yokes reach the walkable floor), the bunks' berth rims, two cells at the
-// ramp's head that the shared floor-join test holds the plan to, and the station chair's desk.
-const OPEN_AREAS = new Set(['turret-top', 'turret-bottom', 'bunks']);
-const OPEN_CELLS = new Set(['ramp,-8.7,0.1', 'ramp,-8.5,0']);
 const AT_STATION = (id, x, z) => id === 'hold' && x >= 2.8 && x <= 4.4 && z >= -2.9 && z <= -0.8;   // the engineering station's chair and desk, where the walk goes to point at them
 const SITS = new Set(falcon.interior.controls.filter((c) => c.act === 'sit').map((c) => c.part));
 const sat = (object) => {
@@ -148,10 +182,33 @@ test('a ray straight down from half a metre over every 10 cm cell the feet can r
   const bad = [];
   for (const [id, x, z, y] of cells()) {
     const hit = shoot([x, y + 0.5, z], [0, -1, 0], 2);
-    if (OPEN_AREAS.has(id) || OPEN_CELLS.has(`${id},${x},${z}`) || AT_STATION(id, x, z) || (hit && sat(hit.object))) continue;
+    if (AT_STATION(id, x, z) || (hit && sat(hit.object))) continue;
     if (!hit || Math.abs(hit.point.y - y) > 0.05) bad.push([id, x, z, y, hit ? +hit.point.y.toFixed(3) : null]);
   }
   assert.deepEqual(bad, []);
+});
+
+test('both deck plates start flush and ask the owner to step off before lifting', () => {
+  const { smuggling } = roomParts;
+  const surfaces = drawn.filter((mesh) => mesh.material?.visible !== false);
+  for (const plate of PLATES) {
+    const [x, z] = plate.at;
+    const hit = shoot([x, 0.5, z], [0, -1, 0], 1, surfaces);
+    assert.ok(hit, `the ${plate.id} plate covers its opening`);
+    assert.ok(Math.abs(hit.point.y) < 0.001, `the ${plate.id} plate is flush with the deck`);
+  }
+  const [aft] = PLATES;
+  const control = falcon.interior.controls.find(({ id }) => id === 'smuggling-aft');
+  updateSmuggling(0, smuggling, { feet: { x: aft.at[0], y: 0, z: aft.at[1] } });
+  assert.equal(control.tip(roomParts), 'Step off the deck plate to lift it');
+  control.move(1, roomParts, { count: 1 });
+  assert.equal(smuggling.target, false);
+  const [x, y, z] = PLAN.areas.find(({ id }) => id === 'smuggling').anchors.aft.at;
+  updateSmuggling(0, smuggling, { feet: { x, y, z } });
+  assert.equal(control.tip(roomParts), 'Loose deck plates: lift');
+  control.move(1, roomParts, { count: 2 });
+  assert.equal(smuggling.target, true);
+  smuggling.target = false;
 });
 
 // Walks from each cell of a 2 m grid toward 8 bearings until the feet stop (or 3 m), as the
@@ -207,4 +264,114 @@ test('walking at a wall or a jamb never lets the feet past a drawn wall into und
     }
   }
   assert.deepEqual(through.slice(0, 20), []);
+});
+
+test('the stern burn and ramp follow landing gear before any render callback', () => {
+  const craft = buildShip('falcon');
+  const { parts } = craft.userData;
+  const { band, halo, puffs } = parts.burn;
+  falcon.interior.doors(1, parts);
+  const down = parts.ramp.rotation.z;
+  const height = parts.ramp.position.y;
+  setGear(craft, 0.5);
+  craft.updateMatrixWorld(true);
+  assert.ok(puffs.some((puff) => puff.visible));
+  setGear(craft, 1);
+  craft.updateMatrixWorld(true);
+  assert.ok(band.material.opacity > 0.9);
+  assert.ok(halo.visible);
+  assert.ok(puffs.every((puff) => !puff.visible));
+  assert.notEqual(parts.ramp.rotation.z, down);
+  assert.equal(parts.ramp.position.y, 0);
+  setGear(craft, 0);
+  craft.updateMatrixWorld(true);
+  assert.equal(band.material.opacity, 0);
+  assert.equal(halo.visible, false);
+  assert.equal(parts.ramp.rotation.z, down);
+  assert.equal(parts.ramp.position.y, height);
+  setGear(craft, 1);
+  craft.updateMatrixWorld(true);
+  const closed = parts.ramp.rotation.z;
+  falcon.interior.doors(0, parts);
+  setGear(craft, 0);
+  craft.updateMatrixWorld(true);
+  assert.equal(parts.ramp.rotation.z, closed);
+});
+
+test('the Falcon can light the stern arc as it spools up with the gear down', () => {
+  const craft = buildShip('falcon');
+  const { parts } = craft.userData;
+  falcon.interior.flight.burn(parts, 0.4);
+  assert.ok(parts.burn.band.material.opacity > 0);
+  assert.ok(parts.burn.halo.visible);
+  assert.ok(parts.burn.puffs.every((puff) => !puff.visible));
+  falcon.interior.flight.burn(parts, 0);
+  assert.equal(parts.burn.band.visible, false);
+});
+
+test('the ramp portal leaves the space below the rising tread open from the side', () => {
+  const { half, high, hollow, ship, out } = THRESHOLD;
+  const portal = createPortal(half * 2, high, hollow);
+  const ray = new THREE.Raycaster(new THREE.Vector3(-2, hollow.rise * 0.25, -hollow.deep / 2), new THREE.Vector3(1, 0, 0), 0, 2);
+  assert.equal(ray.intersectObject(portal.mesh).length, 0);
+  ray.ray.origin.y = 2.5;
+  assert.ok(ray.intersectObject(portal.mesh).length > 0);
+  portal.mesh.position.set(...ship);
+  portal.mesh.rotation.y = out;
+  portal.mesh.updateMatrixWorld();
+  const cross = new THREE.Vector3(SIDE[0], 0, SIDE[1]);
+  const point = new THREE.Vector3(...rampPoint(RAMP_LONG / 2, 0, DOWN, LIFT));
+  point.y += 0.27;
+  ray.set(point.clone().addScaledVector(cross, -1), cross);
+  assert.equal(ray.intersectObject(portal.mesh).length, 0, 'the portal only lines the opening at the sill');
+  const front = new THREE.Vector3(Math.sin(out), 0, Math.cos(out));
+  ray.set(new THREE.Vector3(...ship).addScaledVector(front, 1).add(new THREE.Vector3(0, 0.8, 0)), front.negate());
+  assert.ok(ray.intersectObject(portal.mesh).length > 0);
+  portal.dispose();
+});
+
+test('the middle of the deployed ramp is open above the tread from either flank', () => {
+  const craft = buildShip('falcon');
+  const { parts, paint } = craft.userData;
+  const entry = new THREE.Group();
+  craft.add(entry);
+  falcon.cockpit(entry, paint, parts);
+  falcon.interior.doors(1, parts);
+  craft.updateMatrixWorld(true);
+  const solids = [];
+  for (const group of [entry, parts.ramp]) {
+    group.traverseVisible((object) => {
+      if (object.isMesh && object.material.visible) solids.push(object);
+    });
+  }
+  const point = new THREE.Vector3(...rampPoint(RAMP_LONG / 2, 0, DOWN, LIFT));
+  point.y += 0.22;
+  const cross = new THREE.Vector3(SIDE[0], 0, SIDE[1]);
+  for (const side of [-1, 1]) {
+    const ray = new THREE.Raycaster(point.clone().addScaledVector(cross, side), cross.clone().multiplyScalar(-side), 0, 2);
+    assert.equal(ray.intersectObjects(solids, false).length, 0);
+  }
+});
+
+test('the boarding ramp has a shallow approach and its walking surface lands on the deck', () => {
+  const craft = buildShip('falcon');
+  const { parts } = craft.userData;
+  falcon.interior.doors(1, parts);
+  assert.ok(Math.abs(parts.ramp.rotation.z) <= Math.PI / 7);
+  const [x, y, z] = rampPoint(RAMP_LONG, 0, DOWN, LIFT);
+  assert.ok(Math.abs(y) < 0.01);
+  assert.equal(falcon.interior.plan.porch.floor(x, z, 1), 0);
+  assert.ok(RAMP.foot > RAMP.door);
+});
+
+test('the boarding passage lining stays above the exposed toe from either flank', () => {
+  const h = RAMP.door - 0.15;
+  const inRoom = new THREE.Vector3(...toRoom(overRamp(h, 0, 0.55)));
+  const across = new THREE.Vector3(SIDE[0], 0, SIDE[1]);
+  const lining = drawn.filter((mesh) => mesh.name === 'falcon-ramp-lining' || mesh.name === 'falcon-ramp-passage');
+  assert.ok(lining.length > 0);
+  for (const side of [-1, 1]) {
+    const ray = new THREE.Raycaster(inRoom.clone().addScaledVector(across, side * 1.3), across.clone().multiplyScalar(-side), 0, 2.6);
+    assert.equal(ray.intersectObjects(lining).length, 0);
+  }
 });

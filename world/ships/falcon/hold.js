@@ -1,17 +1,7 @@
-// The main hold, inside the ring corridor to port (plan.js, HOLD), as the films' set has it
-// (frames 25 to 31): a dim wedge of a room walled in moulded pads over a machinery dado, its way
-// in a round arch of padded cushions with five green lamps under its crown and ribbed hoses
-// looping over it; the round dejarik table on its drum pedestal, its chequered ring board lit
-// from below, and the curved couch with its sculpted grey back wrapped round it in an alcove,
-// a control strip and two white tube lamps over the couch's back and a soffit of downlights over
-// that; a padded bench on the inner wall with the practice helmet on it; shelves of white sacks,
-// barrels, crates and coils of hose on the inner wall aft under three strip lamps; the green
-// screened console by the outer wall aft of the doorway; the engineering station's black lamp
-// panel with its round scope set into a bay on the aft bulkhead, with a desk and a high-backed
-// chair; raised grating plates over a dark sub-floor at the aft end; crates and dull drums
-// stowed in the forward corner by the inner wall, the silver ribbed crate by the outer wall; and
-// the training remote darting about the middle of the floor.
-//
+// The forward cargo hold. Its two padded doors close the open ends of the ring corridor.
+// Grating, the dejarik alcove, the engineering station, bunks and stowage are arranged around
+// a clear central aisle (frames 25 to 31).
+
 // What works: the dejarik table plays a game against the ship by pointing and clicking, its
 // pieces small holographic monsters; the remote fires a harmless bolt at the owner when clicked
 // or come near; the helmet is put on to train blind against the remote with its blast shield
@@ -27,36 +17,20 @@
 //   build({ zones, mats, parts })   builds into zones.hold and returns what idle moves
 //   controls                        the controls in it
 //   idle(t, own, drive, all)        every frame aboard
-import { bin, block, fiveLamps, hash, lampFlicker, padHoop, ribbedHose, soilAtFloor, surfaces } from './kit.js';
+import { bin, block, cushion, fiveLamps, hash, lampFlicker, padHoop, quad, ribbedHose, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
-import { HOLD, STATION_CHAIR, COUCH_SEAT, RING } from './plan.js';
+import { HOLD, STATION_CHAIR, COUCH_SEAT, HOLD_FOOTPRINT } from './plan.js';
 
 const TAU = Math.PI * 2;
-const { a0: A0, a1: A1, rIn: R_IN, rOut: R_OUT, high: HIGH, door: DOOR, doorHalf: DOOR_HALF, doorHigh: DOOR_HIGH } = HOLD;
-const TABLE_AT = HOLD.table.at;                     // the dejarik table's middle
-const TABLE_FACE = HOLD.table.face;                 // the couch is wrapped round the table on this side, as a bearing about it
-const COUCH = HOLD.couch;                           // the couch's sweep and radii from the table's middle
-const BENCH = HOLD.bench;
-const SHELVES = HOLD.shelves;
-const DADO = 1.05;                                  // the machinery dado's top
-const HOOP = { thick: 0.2, deep: 0.3, count: 15 };  // the padded arch's cushions round the doorway
-const BAND = DOOR_HALF + HOOP.thick + 0.04;         // the middle of the dark frame round the arch
-const HOOP_OUT = BAND + 0.05;                       // half the arch's width over its frame
-const DOOR_SPAN = HOOP_OUT / R_OUT;                 // the outer wall's gap for it, as an angle
-const SPRING = DOOR_HIGH - DOOR_HALF;               // where the opening's sides give way to its round top
-const GRATE_FROM = 1.86;                            // the grating deck runs from this bearing to the aft wall
+const { high: HIGH } = HOLD;
+const TABLE_AT = HOLD.table.at;
+const TABLE_FACE = HOLD.table.face;
+const COUCH = HOLD.couch;
+const DADO = 1.05;
 
-// A point at a bearing round the saucer and a radius from its middle: [x, z].
 const pt = (b, r) => [r * Math.sin(b), r * Math.cos(b)];
-// The couch's ends, as bearings about the table, and the alcove's ends: where its curved wall
-// meets the short bulkheads out to the outer wall, as bearings round the saucer and radii.
 const C0 = TABLE_FACE - COUCH.half;
 const C1 = TABLE_FACE + COUCH.half;
-const ALCOVE = [C0 - 0.06, C1 + 0.06].map((a) => {
-  const [x, z] = pt(a, COUCH.alcove);
-  const at = [TABLE_AT[0] + x, TABLE_AT[1] + z];
-  return { a, b: Math.atan2(at[0], at[1]), r: Math.hypot(at[0], at[1]) };
-});
 
 // The dejarik board: 25 cells, the middle (cell 0), a ring of twelve round it (cells 1 to 12) and
 // a ring of twelve outside that (13 to 24), each ring counted round from bearing 0 about the
@@ -98,8 +72,7 @@ const KINDS = [
   { reach: 1, bite: 2, hide: 3, worth: 4, words: 'one step, hard to take' },
   { reach: 2, bite: 2, hide: 1, worth: 2, words: 'two steps, cannot take the heavy' },
 ];
-// The eight pieces, the game's monsters as the board projects them (27): the owner's four (blue
-// bases) start on the outer ring by the couch, the ship's four (amber bases) across the board.
+// The owner starts with the four pieces nearest the couch, the ship across the board.
 const PIECES = [
   { name: 'Kintan strider', kind: 0, side: 0, cell: 15, ink: '#8E9A3C' },
   { name: 'Ghhhk', kind: 1, side: 0, cell: 14, ink: '#6E8A3E' },
@@ -110,7 +83,7 @@ const PIECES = [
   { name: "Ng'ok", kind: 2, side: 1, cell: 20, ink: '#9A8A42' },
   { name: 'Monnok', kind: 3, side: 1, cell: 23, ink: '#58703E' },
 ];
-const SIDE_INK = ['#2C8FA8', '#B87428'];            // the lit base under each side's pieces
+const SIDE_INK = ['#2C8FA8', '#B87428'];            // the colours of moves on the board
 const ON_BOARD = TOP + 0.004;                       // the height a piece stands at on the board
 const LONGEST = 80;                                 // moves in a game before it is settled on what is left
 // How long a move takes, a plain one and a take, in seconds; and how long the ship thinks.
@@ -253,16 +226,6 @@ function arc(cx, cz, r0, r1, a0, a1, y0, y1, n, faces = 'top inner outer ends') 
 
 // A flat wall standing along a bearing from radius r0 to r1, heights y0 to y1, u along it and v
 // up it a metre to one.
-function radial(b, r0, r1, y0, y1) {
-  const g = new THREE.PlaneGeometry(r1 - r0, y1 - y0);
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, r0 + uv.getX(i) * (r1 - r0), y0 + uv.getY(i) * (y1 - y0));
-  const [x, z] = pt(b, (r0 + r1) / 2);
-  g.rotateY(b + Math.PI / 2);
-  g.translate(x, (y0 + y1) / 2, z);
-  return g;
-}
-
 // A shape turned about a middle [cx, cz] from bearing a0 to a1: `profile` is [radius, height]
 // points, u runs round it from 0 to 1 and v along the profile from 0 to 1.
 function turned(cx, cz, profile, a0, a1, n) {
@@ -293,25 +256,26 @@ function panel(map, glowing = 0.9, o = {}) {
 ///////////////
 
 // The deck: dark grey plates with bolted seams, scuffed where feet go.
-function deckPlates(pen, w, h) {
-  pen.fillStyle = '#3E4144';
+function deckPlate(pen, w, h) {
+  pen.fillStyle = '#535450';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4; i += 1) {
-    for (let j = 0; j < 4; j += 1) {
-      const shade = 70 + Math.round(hash(i * 7 + j * 3) * 12);
-      pen.fillStyle = `rgb(${shade},${shade + 3},${shade + 5})`;
-      pen.fillRect((i * w) / 4 + 3, (j * h) / 4 + 3, w / 4 - 6, h / 4 - 6);
-      pen.fillStyle = '#25272A';
-      for (const [u, v] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) pen.fillRect((i + u) * (w / 4) - 2, (j + v) * (h / 4) - 2, 4, 4);
-    }
+  pen.fillStyle = '#343633';
+  pen.fillRect(0, 0, w, 2);
+  pen.fillRect(0, 0, 2, h);
+  for (let i = 0; i < 140; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(32,34,31,0.19)' : 'rgba(164,163,150,0.18)';
+    pen.fillRect(w * hash(i + 8), h * hash(i + 101), 1 + 8 * hash(i + 71), 1);
   }
-  for (let i = 0; i < 400; i += 1) {
-    pen.fillStyle = i % 4 ? 'rgba(28,29,31,0.25)' : 'rgba(150,154,158,0.18)';
-    pen.fillRect(w * hash(i + 11), h * hash(i + 610), 1 + 7 * hash(i + 41), 1.5);
+  for (const x of [9, w - 9]) {
+    for (const y of [9, h - 9]) {
+      pen.fillStyle = '#30322F';
+      pen.fillRect(x - 2, y - 2, 4, 4);
+      pen.fillStyle = '#79796D';
+      pen.fillRect(x - 1, y - 2, 3, 1);
+    }
   }
 }
 
-// A grating plate (30): rows of slots punched through dark steel, staggered row by row.
 function grating(pen, w, h) {
   pen.fillStyle = '#585B5F';
   pen.fillRect(0, 0, w, h);
@@ -390,46 +354,6 @@ function ceilingPanels(pen, w, h) {
 // The couch's sculpted back (26): grey moulding in panels a little under half a metre wide, each
 // a pointed oval standing in the middle between two half-lenses, a teardrop over it, all raised
 // with a dark groove round them.
-function sculpt(pen, w, h) {
-  pen.fillStyle = '#5E5C57';
-  pen.fillRect(0, 0, w, h);
-  // A raised form: lit from above, a deep groove round it and a pale edge just inside that.
-  const raise = (path, light = '#A9A69F', low = '#77756F') => {
-    pen.beginPath();
-    path();
-    const g = pen.createLinearGradient(0, 0, w * 0.25, h);
-    g.addColorStop(0, light);
-    g.addColorStop(1, low);
-    pen.fillStyle = g;
-    pen.fill();
-    pen.lineWidth = 12;
-    pen.strokeStyle = 'rgba(26,25,23,0.9)';
-    pen.stroke();
-    pen.lineWidth = 3;
-    pen.strokeStyle = 'rgba(214,210,200,0.6)';
-    pen.stroke();
-  };
-  // A tall pointed arch standing in the middle, a lozenge in it, and half a rounded lobe at each
-  // side, which meets the next panel's to make a whole one.
-  raise(() => {
-    pen.moveTo(w * 0.5, h * 0.06);
-    pen.bezierCurveTo(w * 0.84, h * 0.28, w * 0.82, h * 0.72, w * 0.66, h * 0.95);
-    pen.lineTo(w * 0.34, h * 0.95);
-    pen.bezierCurveTo(w * 0.18, h * 0.72, w * 0.16, h * 0.28, w * 0.5, h * 0.06);
-  });
-  raise(() => {
-    pen.moveTo(w * 0.5, h * 0.36);
-    pen.quadraticCurveTo(w * 0.66, h * 0.58, w * 0.5, h * 0.82);
-    pen.quadraticCurveTo(w * 0.34, h * 0.58, w * 0.5, h * 0.36);
-  }, '#8E8B84', '#66645F');
-  for (const x of [0, w]) raise(() => pen.ellipse(x, h * 0.52, w * 0.12, h * 0.34, 0, 0, TAU), '#9C9992', '#6E6C66');
-  for (let i = 0; i < 300; i += 1) {
-    pen.fillStyle = i % 3 ? 'rgba(40,38,34,0.12)' : 'rgba(230,226,216,0.1)';
-    pen.fillRect(w * hash(i + 21), h * hash(i + 300), 2 + 4 * hash(i + 5), 2);
-  }
-}
-
-// The couch's seat: grey cushions half a metre wide, rolled at their seams.
 function seatCushions(pen, w, h) {
   const g = pen.createLinearGradient(0, 0, w, 0);
   g.addColorStop(0, '#55534E');
@@ -684,6 +608,16 @@ function paintBoard(pen, w, h, game) {
     cellPath(cell);
     pen.stroke();
   }
+  for (const piece of game.pieces) {
+    if (piece.taken) continue;
+    const [x, y] = cellAt(piece.cell).map((v) => c + v * scale);
+    const light = pen.createRadialGradient(x, y, 0, x, y, scale * 0.104);
+    light.addColorStop(0, piece.side ? 'rgba(245,171,84,0.57)' : 'rgba(123,214,236,0.57)');
+    light.addColorStop(0.48, piece.side ? 'rgba(220,122,49,0.25)' : 'rgba(68,172,223,0.25)');
+    light.addColorStop(1, 'rgba(100,145,175,0)');
+    pen.fillStyle = light;
+    pen.fillRect(x - 0.11 * scale, y - 0.11 * scale, 0.22 * scale, 0.22 * scale);
+  }
   // The rim and its keys.
   pen.beginPath();
   pen.arc(c, c, FACE * scale, 0, TAU);
@@ -819,9 +753,8 @@ function dimples(pen, w, h) {
 // The hologram pieces
 ///////////////
 
-// The game's monsters (27), each built of a few rounded shapes in a colour of its own and stood
-// on a lit base in its side's colour. Sizes are in metres: each is about a tenth of a metre
-// across and up to fifteen centimetres tall, to stand inside one cell, and faces along -z.
+// The table projects eight organic silhouettes (27). Their bodies catch light from the alcove,
+// and the tint of the projection distinguishes the two sides.
 function creature(index) {
   const shapes = [];
   const part = (geometry, x, y, z, sx, sy, sz, rx = 0, rz = 0, ry = 0) => {
@@ -829,28 +762,67 @@ function creature(index) {
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
     shapes.push(g);
   };
-  const blob = new THREE.SphereGeometry(1, 7, 5);
-  const limb = new THREE.CylinderGeometry(0.6, 1, 1, 5);
-  const horn = new THREE.ConeGeometry(1, 1, 5);
-  const slab = new THREE.BoxGeometry(1, 1, 1);
+  const blob = new THREE.SphereGeometry(1, 9, 7);
+  const hide = blob.clone();
+  const skin = hide.attributes.position;
+  for (let i = 0; i < skin.count; i += 1) {
+    const [x, y, z] = [skin.getX(i), skin.getY(i), skin.getZ(i)];
+    const grain = Math.sin(13 * x + 9 * z) * Math.cos(12 * y - 4 * z);
+    const rib = Math.cos(21 * y + 4 * x * x);
+    const relief = 1 + grain * 0.11 + rib * 0.06;
+    skin.setXYZ(i, x * relief, y, z * relief);
+  }
+  hide.computeVertexNormals();
+  const taper = (knots, sides = 6) => {
+    const curve = new THREE.CatmullRomCurve3(knots.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    const segments = (knots.length - 1) * 3;
+    const tube = new THREE.TubeGeometry(curve, segments, 1, sides, false);
+    const points = tube.attributes.position;
+    for (let i = 0; i <= segments; i += 1) {
+      const t = i / segments;
+      const k = Math.min(knots.length - 2, Math.floor(t * (knots.length - 1)));
+      const r = THREE.MathUtils.lerp(knots[k][3], knots[k + 1][3], t * (knots.length - 1) - k);
+      const centre = curve.getPointAt(t);
+      for (let j = 0; j <= sides; j += 1) {
+        const index = i * (sides + 1) + j;
+        points.setXYZ(index, centre.x + r * (points.getX(index) - centre.x),
+          centre.y + r * (points.getY(index) - centre.y), centre.z + r * (points.getZ(index) - centre.z));
+      }
+    }
+    tube.computeVertexNormals();
+    part(tube, 0, 0, 0, 1, 1, 1);
+    tube.dispose();
+  };
+  // Muscles taper through the elbow or knee, with a bend in the resting shape.
+  const limb = new THREE.LatheGeometry([
+    [0, -0.53], [0.56, -0.49], [0.83, -0.32], [0.71, -0.04], [0.9, 0.19], [0.94, 0.37], [0.60, 0.50], [0, 0.53],
+  ].map(([r, y]) => new THREE.Vector2(r, y)), 7);
+  const vertices = limb.attributes.position;
+  for (let i = 0; i < vertices.count; i += 1) vertices.setZ(i, vertices.getZ(i) + 0.7 * Math.cos(vertices.getY(i) * Math.PI));
+  limb.computeVertexNormals();
+  const horn = new THREE.ConeGeometry(1, 1, 7);
   if (index === 0) {
     // Kintan strider: a hulking biped, a great hunched back and shoulders, a small head carried
     // low in front, long heavy arms ending in fists, thick bent legs and a short tail.
-    part(blob, 0, 0.088, 0.004, 0.036, 0.04, 0.03, 0.35);
-    part(blob, 0, 0.118, 0.008, 0.046, 0.022, 0.032);
-    part(blob, 0, 0.104, -0.036, 0.012, 0.012, 0.014);
-    for (const s of [-1, 1]) {
-      part(limb, s * 0.046, 0.082, -0.012, 0.013, 0.055, 0.013, 0.2, s * 0.15);
-      part(blob, s * 0.052, 0.048, -0.022, 0.016, 0.016, 0.016);
-      part(limb, s * 0.018, 0.03, 0.01, 0.013, 0.06, 0.013, -0.25);
-      part(blob, s * 0.02, 0.006, -0.002, 0.014, 0.006, 0.018);
-    }
-    part(horn, 0, 0.05, 0.04, 0.01, 0.045, 0.01, 1.9);
+    part(hide, 0, 0.099, 0.018, 0.036, 0.061, 0.047, 0.61, -0.16);
+    part(hide, -0.011, 0.144, 0.005, 0.059, 0.032, 0.044, -0.12, -0.07);
+    for (let i = 0; i < 3; i += 1) part(horn, -0.003 + i * 0.004, 0.171 - i * 0.01,
+      0.013 + i * 0.016, 0.013, 0.026 - i * 0.004, 0.011, 0.27);
+    part(blob, 0, 0.125, -0.047, 0.018, 0.019, 0.019);
+    taper([[-0.041, 0.153, 0.017, 0.027], [-0.068, 0.094, 0.029, 0.019],
+      [-0.085, 0.051, -0.015, 0.021], [-0.079, 0.035, -0.039, 0.012], [-0.072, 0.035, -0.048, 0.001]]);
+    taper([[0.046, 0.153, 0.009, 0.027], [0.076, 0.115, -0.019, 0.018],
+      [0.080, 0.136, -0.058, 0.020], [0.072, 0.148, -0.069, 0.001]]);
+    taper([[-0.022, 0.076, 0.022, 0.023], [-0.04, 0.048, -0.013, 0.019],
+      [-0.038, 0.017, 0.008, 0.013], [-0.045, 0.008, -0.02, 0.007]]);
+    taper([[0.018, 0.076, 0.026, 0.021], [0.036, 0.053, 0.042, 0.017],
+      [0.04, 0.018, 0.032, 0.011], [0.048, 0.008, 0.009, 0.006]]);
+    part(horn, 0, 0.051, 0.055, 0.011, 0.046, 0.012, 1.25);
   } else if (index === 1) {
     // Ghhhk: a low beast under a humped, ribbed shell, its head thrust forward and down, splayed
     // legs along its sides.
     part(blob, 0, 0.05, 0.006, 0.042, 0.03, 0.044);
-    for (let k = 0; k < 4; k += 1) part(slab, 0, 0.074 + 0.004 * Math.sin(k), -0.02 + k * 0.016, 0.07, 0.006, 0.006);
+    for (let k = 0; k < 4; k += 1) part(blob, 0, 0.074 + 0.004 * Math.sin(k), -0.02 + k * 0.016, 0.07, 0.006, 0.006);
     part(blob, 0, 0.038, -0.046, 0.017, 0.013, 0.018);
     part(horn, 0, 0.03, -0.066, 0.006, 0.02, 0.006, -Math.PI / 2);
     for (const s of [-1, 1]) {
@@ -858,21 +830,25 @@ function creature(index) {
     }
   } else if (index === 2) {
     // Houjix: squat and broad, a wide jawed head on a short neck, short thick limbs.
-    part(blob, 0, 0.05, 0.004, 0.04, 0.042, 0.036);
+    part(blob, 0, 0.044, 0.014, 0.034, 0.033, 0.054, 0.31);
+    part(blob, 0, 0.076, 0.027, 0.026, 0.020, 0.034, 0.64);
+    taper([[0, 0.043, 0.052, 0.017], [0.013, 0.028, 0.089, 0.009], [0.038, 0.015, 0.104, 0.001]]);
     part(blob, 0, 0.082, -0.03, 0.03, 0.018, 0.022);
-    part(slab, 0, 0.066, -0.044, 0.044, 0.008, 0.024, 0.25);
+    part(blob, 0, 0.066, -0.044, 0.044, 0.008, 0.024, 0.25);
     for (const s of [-1, 1]) {
       part(limb, s * 0.028, 0.016, 0.01, 0.012, 0.032, 0.012);
-      part(limb, s * 0.044, 0.05, -0.02, 0.01, 0.04, 0.01, 0.5, s * 0.5);
-      part(horn, s * 0.022, 0.1, -0.03, 0.005, 0.022, 0.005, 0, s * -0.4);
+      taper([[s * 0.025, 0.057, -0.014, 0.012], [s * 0.048, 0.037, -0.022, 0.01],
+        [s * 0.046, 0.015, -0.062, 0.009], [s * 0.033, 0.008, -0.067, 0.001]]);
+      part(horn, s * 0.024, 0.078, -0.045, 0.007, 0.032, 0.007, -0.95, s * 0.61);
     }
   } else if (index === 3) {
     // K'lor'slug: a segmented slug reared up and curling back, two small arms, a head with two
     // mandibles, its tail curled on the board.
-    const curl = [[0, 0.014, 0.03, 0.02], [0, 0.03, 0.012, 0.019], [0, 0.052, 0, 0.017], [0, 0.076, -0.006, 0.016], [0, 0.1, -0.004, 0.015], [0, 0.12, 0.008, 0.014]];
-    for (const [x, y, z, r] of curl) part(blob, x, y, z, r, r * 0.8, r);
-    part(blob, 0, 0.136, 0.0, 0.016, 0.014, 0.018);
-    part(blob, 0, 0.01, 0.052, 0.014, 0.009, 0.014);
+    const curl = [[0.042, 0.009, 0.027, 0.001], [0.022, 0.011, 0.05, 0.01],
+      [-0.012, 0.016, 0.036, 0.021], [-0.021, 0.054, 0.009, 0.017],
+      [-0.016, 0.099, -0.006, 0.014], [0, 0.128, 0.004, 0.017], [0.005, 0.137, -0.012, 0.013]];
+    taper(curl, 8);
+    part(blob, 0.005, 0.137, -0.01, 0.023, 0.018, 0.025, -0.2);
     for (const s of [-1, 1]) {
       part(horn, s * 0.008, 0.132, -0.018, 0.004, 0.018, 0.004, -1.3, s * 0.3);
       part(limb, s * 0.018, 0.084, -0.016, 0.003, 0.028, 0.003, -0.8, s * 0.5);
@@ -880,19 +856,24 @@ function creature(index) {
   } else if (index === 4) {
     // Mantellian savrip: hunched forward, long arms reaching down to its knuckles, a long snouted
     // head low on its shoulders, short bent legs.
-    part(blob, 0, 0.088, 0.006, 0.03, 0.034, 0.036, 0.7);
-    part(blob, 0, 0.11, -0.03, 0.014, 0.014, 0.03);
-    part(blob, 0, 0.12, 0.012, 0.024, 0.016, 0.02);
+    part(hide, -0.007, 0.078, 0.013, 0.034, 0.033, 0.053, 0.96, 0.17);
+    part(hide, 0.015, 0.078, -0.046, 0.018, 0.014, 0.034, -0.25);
+    part(blob, 0.015, 0.063, -0.062, 0.016, 0.005, 0.021, 0.38);
+    taper([[0.002, 0.071, 0.047, 0.014], [0.011, 0.066, 0.084, 0.011],
+      [0.035, 0.085, 0.10, 0.006], [0.044, 0.10, 0.094, 0.001]]);
     for (const s of [-1, 1]) {
-      part(limb, s * 0.036, 0.06, -0.03, 0.007, 0.09, 0.007, 0.35, s * 0.1);
-      part(blob, s * 0.038, 0.012, -0.046, 0.01, 0.008, 0.012);
-      part(limb, s * 0.016, 0.03, 0.024, 0.009, 0.06, 0.009, -0.4);
+      const z = s > 0 ? -0.072 : -0.036;
+      taper([[s * 0.025, 0.1, -0.015, 0.02], [s * 0.053, 0.058, z, 0.012],
+        [s * 0.051, 0.009, z - 0.021, 0.011], [s * 0.043, 0.008, z - 0.035, 0.002]]);
+      part(limb, s * 0.022, 0.024, 0.038 - s * 0.014, 0.016, 0.054, 0.017, -0.4, -s * 0.28);
+      for (let j = 0; j < 3; j += 1) part(horn, s * (0.019 + j * 0.005), 0.107 - j * 0.009,
+        0.038 + j * 0.008, 0.006, 0.025 - j * 0.004, 0.009, 0.35, -s * 0.59);
     }
   } else if (index === 5) {
     // Grimtaash: a bony creature, a thin spine and ribcage, a spiked skull, long thin limbs, one
     // arm raised.
     part(limb, 0, 0.085, 0, 0.006, 0.07, 0.006);
-    part(blob, 0, 0.1, 0, 0.018, 0.022, 0.012);
+    for (let k = 0; k < 4; k += 1) part(blob, 0, 0.085 + k * 0.011, 0.003, 0.018 + k * 0.002, 0.0036, 0.011);
     part(blob, 0, 0.142, -0.004, 0.012, 0.012, 0.012);
     for (const [x, z] of [[0, 0], [-0.01, 0.006], [0.01, 0.006]]) part(horn, x, 0.16, z, 0.003, 0.02, 0.003);
     for (const s of [-1, 1]) {
@@ -904,46 +885,84 @@ function creature(index) {
     // its back.
     part(blob, 0, 0.06, 0.008, 0.028, 0.026, 0.046);
     part(blob, 0, 0.066, -0.046, 0.018, 0.017, 0.02);
-    part(slab, 0, 0.088, 0.008, 0.006, 0.01, 0.06);
+    part(blob, 0, 0.088, 0.008, 0.006, 0.01, 0.06);
     for (const s of [-1, 1]) {
       part(horn, s * 0.014, 0.08, -0.064, 0.005, 0.034, 0.005, -1.1, s * -0.4);
       for (const z of [-0.02, 0.036]) part(limb, s * 0.02, 0.02, z, 0.008, 0.04, 0.008);
     }
   } else {
     // Monnok: a bulky upright brute, a great head with a crest, thick arms hanging, thick legs.
-    part(blob, 0, 0.08, 0, 0.038, 0.044, 0.03);
-    part(blob, 0, 0.13, -0.008, 0.022, 0.02, 0.022);
-    part(slab, 0, 0.15, 0.002, 0.006, 0.02, 0.03, 0.3);
+    part(hide, -0.008, 0.089, 0.007, 0.031, 0.038, 0.024, 0.12, -0.19);
+    part(hide, 0.009, 0.125, 0.005, 0.037, 0.019, 0.022, 0.32, -0.11);
+    for (let k = 0; k < 4; k += 1) part(blob, 0.014 + k * 0.007, 0.129 - k * 0.013,
+      -0.015, 0.015, 0.008, 0.012, 0, 0.45);
+    part(blob, 0.01, 0.145, -0.012, 0.017, 0.022, 0.018, 0, -0.2);
+    for (const side of [-1, 1]) {
+      taper([[0.01 + side * 0.012, 0.149, -0.003, 0.006], [0.015 + side * 0.019, 0.179, 0.007, 0.005],
+        [0.018 + side * 0.023, 0.189, 0.021, 0.001]]);
+    }
     for (const s of [-1, 1]) {
-      part(limb, s * 0.044, 0.072, -0.004, 0.012, 0.06, 0.012, 0, s * 0.12);
-      part(limb, s * 0.018, 0.024, 0.004, 0.012, 0.05, 0.012);
+      const wrist = s > 0 ? [0.046, 0.116, -0.061, 0.01] : [-0.073, 0.071, -0.048, 0.01];
+      taper([[s * 0.021, 0.122, 0.002, 0.014], [s * 0.058, 0.084, -0.012, 0.012], wrist,
+        [wrist[0] + s * 0.006, wrist[1] + 0.008, wrist[2] - 0.006, 0.002]]);
+      const stride = s * 0.028;
+      taper([[s * 0.016, 0.072, 0.002, 0.014], [s * 0.034, 0.039, stride, 0.01],
+        [s * 0.052, 0.012, stride + 0.012, 0.008], [s * 0.058, 0.006, stride - 0.007, 0.003]]);
     }
   }
+  hide.dispose();
+  blob.dispose();
+  limb.dispose();
+  horn.dispose();
+  const scale = [1.17, 1.14, 1.23, 1.17, 1.22, 1.27, 1.25, 1.18][index];
+  const normals = [];
   const count = shapes.reduce((sum, g) => sum + g.attributes.position.count, 0);
   const position = new Float32Array(count * 3);
   let k = 0;
   for (const g of shapes) {
+    g.scale(scale, scale, scale);
     position.set(g.attributes.position.array, k * 3);
+    normals.push(...g.attributes.normal.array);
     k += g.attributes.position.count;
     g.dispose();
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.computeVertexNormals();
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   const { ink, side } = PIECES[index];
-  const muted = new THREE.Color(ink).lerp(new THREE.Color('#3E4A2C'), 0.5);
-  const hologram = new THREE.MeshStandardMaterial({ color: muted, emissive: muted, emissiveIntensity: 0.12, roughness: 0.9, flatShading: true, transparent: true, opacity: 0.86 });
+  const trace = new THREE.Color(side === 0 ? '#52B8DE' : '#EF9A4C');
+  const body = new THREE.Color(ink).lerp(trace, 0.20);
+  const glint = body.clone().lerp(trace, 0.24);
+  const colours = new Float32Array(position.length);
+  const tint = new THREE.Color();
+  for (let i = 0; i < position.length; i += 3) {
+    const [x, y, z] = [position[i], position[i + 1], position[i + 2]];
+    const grain = index % 3;
+    const coarse = Math.sin((120 + 39 * grain) * x + (35 + 25 * index) * y);
+    const fine = Math.sin((171 + 38 * grain) * z - (117 + 21 * index) * y);
+    const mottling = grain === 0 ? coarse * fine : grain === 1 ? Math.abs(coarse) * fine : 0.6 * coarse + 0.4 * fine;
+    const bands = Math.sin(410 * y);
+    tint.copy(body).lerp(trace, 0.12 + 0.055 * bands).multiplyScalar(0.81 + 0.34 * mottling + 0.045 * bands);
+    tint.toArray(colours, i);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  const hologram = new THREE.MeshStandardMaterial({
+    vertexColors: true, emissive: glint, emissiveIntensity: 0.36, roughness: 0.86, transparent: true, opacity: 0.76,
+  });
+  hologram.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec3 projectionPoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nprojectionPoint = position;');
+    shader.fragmentShader = 'varying vec3 projectionPoint;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float band = sin(projectionPoint.y * 960.0 + projectionPoint.z * 18.0);
+      diffuseColor.a *= mix(0.84, 1.0, smoothstep(-0.32, 0.4, band));
+      outgoingLight *= 0.92 + 0.09 * smoothstep(0.34, 0.9, band);
+      #include <opaque_fragment>
+    `);
+  };
   const piece = new THREE.Group();
   piece.add(new THREE.Mesh(geometry, hologram));
-  const tint = basic(SIDE_INK[side], { fog: false });
-  tint.transparent = true;
-  tint.opacity = 0.16;
-  const base = new THREE.Mesh(BASE, tint);
-  base.position.y = 0.002;
-  piece.add(base);
   return { piece, hologram };
 }
-const BASE = new THREE.CylinderGeometry(0.036, 0.036, 0.002, 14);
 
 ///////////////
 // The room
@@ -984,23 +1003,14 @@ export function build({ zones }) {
   const { add, frame } = kit;
   const both = THREE.DoubleSide;
   const shared = surfaces();
-  const two = (material) => {
-    const copy = material.clone();
-    copy.side = both;
-    return copy;
-  };
   const bumped = (map, bump, o = {}) => new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: bump, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0.15, side: o.side ?? both });
   // The deck, ceiling and machinery runs fill most of the view and their painted shading reads
   // without relief, so they go without the bump map's cost (the hold's frame rate, 0.73 of the
   // corridor's with it).
   const mapped = (map, o = {}) => new THREE.MeshStandardMaterial({ map, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0.15, side: o.side ?? both });
-  const pads = two(shared.quilt);
-  pads.color.set('#CFCCC4');                        // the pads a shade greyer under the hold's dim lamps (25, 28)
   const mat = {
-    pads,
-    deck: mapped(tile(512, 512, deckPlates, 1.6), { rough: 0.8 }),
+    deck: mapped(tile(256, 256, deckPlate, 1.15, 0.82), { rough: 0.73, metal: 0.27 }),
     grating: bumped(tile(256, 256, grating, 0.55), 1.2, { metal: 0.35, rough: 0.6 }),
-    sub: std('#070809', { rough: 1, side: both }),
     dado: mapped(tile(512, 448, machinery, 1.2, DADO), { rough: 0.75, metal: 0.2 }),
     // Over the dado the walls are pipes, hose bundles and black panels to the ceiling, darker than
     // the dado; the pads are only round the doorway's arch (25, 29, 30).
@@ -1010,15 +1020,13 @@ export function build({ zones }) {
       return made;
     })(),
     ceiling: mapped(tile(256, 256, ceilingPanels, 1.0), { rough: 0.9 }),
-    alcove: mapped(tile(512, 448, machinery, 1.2, 0.62, 1.4), { rough: 0.75, metal: 0.2 }),
+    alcove: std('#292D33', { rough: 0.82, metal: 0.12, side: both }),
     strip: panel(tile(512, 160, controlStrip, 0.9, 0.28, DADO + 0.03), 0.6, { side: both }),
-    back: bumped(tile(256, 320, sculpt, 1 / 11, 1), 2.2, { rough: 0.88, metal: 0 }),
     seat: bumped(tile(128, 32, seatCushions, 1 / 9, 1), 0.4, { rough: 0.9, metal: 0 }),
-    wing: bumped(tile(256, 320, sculpt, 0.42, 0.6), 2.2, { rough: 0.88, metal: 0 }),
-    couch: std('#86837C', { rough: 0.9, flat: false, side: both }),
+    couch: std('#65676B', { rough: 0.9, flat: false, side: both }),
     hoop: shared.cushion,
     lampPanel: shared.lampPanel,
-    doorLamp: shared.doorLamp,
+    doorLamp: basic('#DFE8ED'),
     rail: shared.frame,
     pipe: shared.pipe,
     conduit: shared.conduit,
@@ -1035,7 +1043,7 @@ export function build({ zones }) {
     crateEdge: std('#3E423C', { rough: 0.8, metal: 0.2 }),
     drum: std('#6A6153', { rough: 0.7, metal: 0.3, flat: false }),
     barrel: bumped(canvasTex(256, 128, staves), 0.8, { rough: 0.9, metal: 0 }),
-    sack: std('#B9B7B0', { rough: 1 }),
+    sack: std('#B0AEA1', { rough: 1, flat: false }),
     bin: std('#3C7A44', { rough: 0.6, flat: false }),
     white: std('#D8D8D2', { rough: 0.6, flat: false }),
     bronze: std('#6A5634', { rough: 0.45, metal: 0.6 }),
@@ -1044,7 +1052,6 @@ export function build({ zones }) {
     warm: basic('#FFE2B8'),
     red: basic('#FF4A2E'),
     amber: basic('#FFA640'),
-    blue: basic('#6A86FF'),
   };
   mat.couchKeys = panel(canvasTex(64, 64, (pen, w, h) => {
     pen.fillStyle = '#0A0A0B';
@@ -1057,203 +1064,120 @@ export function build({ zones }) {
   // The lens the lamp by the doorway lights, flickering now and then.
   const doorLens = std('#3B3D42', { emissive: '#E8F0FF', ei: 1, rough: 0.85 });
 
-  // The deck: plates from the forward wall to the grating, the grating's dark sub-floor beyond,
-  // the throat out through the doorway, and the ceiling over the whole wedge.
-  const outline = (a, b, n) => [
-    ...Array.from({ length: n + 1 }, (_, i) => pt(a + ((b - a) * i) / n, R_OUT)),
-    ...Array.from({ length: Math.ceil(n / 2) + 1 }, (_, i) => pt(b - ((b - a) * i) / Math.ceil(n / 2), R_IN)),
-  ];
-  const flat = (points, y, material) => {
-    const g = new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z))));
-    g.rotateX(-Math.PI / 2);
-    add(g, material, 0, y, 0);
+  // Steel deck between the framed, removable grates and the two flush door sills.
+  const { outline, ringDoors } = HOLD_FOOTPRINT;
+  const flat = (y, material) => {
+    const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
+    add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), material, 0, y, 0);
   };
-  flat(outline(A0, GRATE_FROM, 20), 0, mat.grating);  // grating panels underfoot (25, 30)
-  flat(outline(GRATE_FROM, A1, 8), -0.07, mat.sub);
-  const throat = DOOR_HALF / R_OUT;
-  flat([pt(DOOR - throat, R_OUT - 0.01), pt(DOOR - throat, RING.r0 + 0.02), pt(DOOR + throat, RING.r0 + 0.02), pt(DOOR + throat, R_OUT - 0.01)], 0, mat.deck);
-  flat(outline(A0, A1, 24), HIGH, mat.ceiling);
-  // The grating (30): plates in rows across the aft end, each standing a little proud of the dark
-  // sub-floor with a gap round it.
-  {
-    const rows = [R_IN, 2.95, 3.6, 4.25, 4.9, 5.6, R_OUT];
-    for (let i = 0; i < rows.length - 1; i += 1) {
-      const [r0, r1] = [rows[i], rows[i + 1]];
-      const cols = Math.max(2, Math.round(((A1 - GRATE_FROM) * (r0 + r1)) / 2 / 0.7));
-      for (let j = 0; j < cols; j += 1) {
-        const b0 = GRATE_FROM + ((A1 - GRATE_FROM) * j) / cols;
-        const b1 = GRATE_FROM + ((A1 - GRATE_FROM) * (j + 1)) / cols;
-        const gap = 0.022;
-        add(arc(0, 0, r0 + gap, r1 - gap, b0 + gap / r0, b1 - gap / r1, -0.045, 0, 3, 'top inner outer ends'), mat.grating);
-      }
-    }
+  flat(0, mat.deck);
+  flat(HIGH, mat.ceiling);
+  for (const [x, z, w, d] of [[2.66, 3.19, 1.32, 0.69], [2.99, 4.27, 1.18, 0.84],
+    [2.79, 5.41, 1.3, 0.76], [3.04, 6.18, 1.15, 0.42], [0.07, 6.36, 1.30, 0.58]]) {
+    add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat.iron, x, 0.003, z);
+    const face = new THREE.PlaneGeometry(w - 0.085, d - 0.085).rotateX(-Math.PI / 2);
+    const uv = face.attributes.uv;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * d);
+    add(face, mat.grating, x, 0.006, z);
   }
 
-  // The walls: the machinery dado to DADO with a steel rail along its top, the moulded pads above
-  // it to the ceiling. The outer wall is broken by the doorway and by the couch's alcove; the
-  // inner wall by the shelves' bay, which is dark behind them.
-  const wallArc = (r, a, b, inward) => {
-    const n = Math.max(2, Math.round((b - a) * r * 1.2));
-    const face = inward ? 'inner' : 'outer';
-    const lip = inward ? -0.07 : 0.07;
-    add(arc(0, 0, r, r, a, b, 0, DADO, n, face), mat.dado);
-    add(arc(0, 0, Math.min(r, r + lip), Math.max(r, r + lip), a, b, DADO, DADO + 0.05, n, `${face} top bottom`), mat.rail);
-    add(arc(0, 0, r, r, a, b, DADO + 0.05, HIGH, n, face), mat.upper);
-    // Two pipes run along it in the dado.
-    for (const [y, size] of [[0.2, 0.05], [0.88, 0.04]]) {
-      const [r0, r1] = inward ? [r - 0.1, r - 0.1 + size] : [r + 0.1 - size, r + 0.1];
-      add(arc(0, 0, r0, r1, a, b, y, y + size, n, `${face} top bottom`), mat.pipe);
+  // Painted machinery behind boxed junctions, a horizontal rail, and exposed service lines.
+  const bulkhead = (a, b, seed) => {
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const long = Math.hypot(dx, dz);
+    if (long < 0.03) return;
+    const yaw = Math.atan2(-dz, dx);
+    const at = (s) => [a[0] + s * dx / long, a[1] + s * dz / long];
+    const [x, z] = at(long / 2);
+    const wall = (low, high, material) => {
+      const face = new THREE.PlaneGeometry(long, high - low);
+      const uv = face.attributes.uv;
+      for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * long, low + uv.getY(i) * (high - low));
+      add(face, material, x, (low + high) / 2, z, yaw);
+    };
+    wall(0, DADO, mat.dado);
+    wall(DADO, HIGH, mat.upper);
+    const front = frame(x, 0, z, yaw);
+    add(new THREE.BoxGeometry(long, 0.055, 0.07), mat.rail, 0, DADO, 0.032, 0, 0, front);
+    for (const [y, radius] of [[0.22, 0.025], [HIGH - 0.16, 0.038]]) {
+      add(new THREE.CylinderGeometry(radius, radius, long, 7, 1, true), mat.pipe, 0, y, 0.085, 0, 0, front, Math.PI / 2);
     }
-    const yaw = inward ? (s) => a + s / r + Math.PI : (s) => a + s / r;
-    dadoRun(add, [mat.grey, mat.dark, mat.steel, mat.iron], (s) => pt(a + s / r, r), yaw, (b - a) * r, Math.round(a * 100 + r));
+    dadoRun(add, [mat.grey, mat.dark, mat.steel, mat.iron], at, () => yaw, long, seed);
   };
-  const wallFlat = (b, r0, r1, into, seed) => {
-    add(radial(b, r0, r1, 0, DADO), mat.dado);
-    add(radial(b, r0, r1, DADO + 0.05, HIGH), mat.upper);
-    const [tx, tz] = [Math.cos(b) * into, -Math.sin(b) * into];
-    const [mx, mz] = pt(b, (r0 + r1) / 2);
-    add(new THREE.BoxGeometry(r1 - r0, 0.05, 0.07), mat.rail, mx + tx * 0.035, DADO + 0.025, mz + tz * 0.035, b + Math.PI / 2);
-    const ry = b + (into > 0 ? Math.PI / 2 : -Math.PI / 2);
-    dadoRun(add, [mat.grey, mat.dark, mat.steel, mat.iron], (s) => pt(b, r0 + s), () => ry, r1 - r0, seed);
-  };
-  const [fore, aft] = ALCOVE;
-  wallArc(R_OUT, A0, DOOR - DOOR_SPAN, true);
-  wallArc(R_OUT, DOOR + DOOR_SPAN, fore.b, true);
-  wallArc(R_OUT, aft.b, A1, true);
-  wallArc(R_IN, A0, SHELVES.a0, false);
-  wallArc(R_IN, SHELVES.a1, A1, false);
-  wallFlat(A0, R_IN, R_OUT, 1, 5);
-  wallFlat(A1, R_IN, R_OUT, -1, 7);
-  wallFlat(fore.b, fore.r, R_OUT, -1, 11);
-  wallFlat(aft.b, aft.r, R_OUT, 1, 13);
-  // Heavy posts where the straight bulkheads meet the curved walls.
-  for (const [a, r] of [[A0, R_IN], [A0, R_OUT], [A1, R_IN], [A1, R_OUT], [fore.b, R_OUT], [aft.b, R_OUT], [fore.b, fore.r], [aft.b, aft.r]]) {
-    const [x, z] = pt(a, r + (r === R_IN ? 0.1 : -0.1));
-    add(new THREE.BoxGeometry(0.22, HIGH, 0.22), mat.beam, x, HIGH / 2, z, a);
+  for (let i = 0; i < outline.length; i += 1) {
+    const a = outline[i];
+    const b = outline[(i + 1) % outline.length];
+    const door = ringDoors.find(({ at }) => a[0] === at[0] && b[0] === at[0]);
+    if (door) {
+      const half = door.span[0] / 2;
+      const dir = Math.sign(b[1] - a[1]);
+      bulkhead(a, [a[0], door.at[2] - dir * half], i);
+      bulkhead([a[0], door.at[2] + dir * half], b, i + 8);
+    } else bulkhead(a, b, i);
   }
 
-  // The doorway (25, 28): a round arch of padded cushions on the hold's side, a dark steel band
-  // round it, the wall's pads filling over its round top, a dark liner through the wall, five
-  // green lamps on a bar under its crown, and a ribbed hose looping over it.
-  {
-    const along = [Math.cos(DOOR), 0, -Math.sin(DOOR)];
-    const into = [-Math.sin(DOOR), 0, -Math.cos(DOOR)];
-    // A point on the wall's face, s along it from the doorway's middle, y up and d into the room.
-    const on = (s, y, d) => {
-      const [x, z] = pt(DOOR + s / R_OUT, R_OUT - d);
-      return [x, y, z];
-    };
-    const flatOn = (s, y, d) => {
-      const [x, z] = pt(DOOR, R_OUT);
-      return [x + s * along[0] + d * into[0], y, z + s * along[2] + d * into[2]];
-    };
+  // The two hold openings share the corridor's jambs and sill. The cheek above each opening
+  // follows the round lining, with a padded hoop and a ribbed hose on the hold side.
+  for (const door of ringDoors) {
+    const [x, , z] = door.at;
+    const [half, tall] = [door.span[0] / 2, door.span[1]];
+    const out = [-Math.sin(door.facing), 0, -Math.cos(door.facing)];
+    const across = [0, 0, 1];
+    const on = (s, y, d = 0) => [x + d * out[0], y, z + s];
+    const rise = tall - half;
+    const curve = (r, n) => Array.from({ length: n + 1 }, (_, i) => {
+      const a = -Math.PI / 2 + Math.PI * i / n;
+      return [r * Math.sin(a), rise + r * Math.cos(a)];
+    });
+    const profile = (r) => [[-r, 0], ...curve(r, 14), [r, 0]];
+    const rim = profile(half);
+    const seat = profile(half + 0.195);
+    const metal = bin();
+    const back = bin();
+    for (let i = 1; i < rim.length; i += 1) {
+      const [[a, ya], [b, yb]] = [rim[i - 1], rim[i]];
+      const normal = [0, a === b ? 0 : -1, a === b ? -Math.sign(a) : 0];
+      quad(metal, [on(a, ya, -0.12), on(b, yb, -0.12), on(b, yb, 0.14), on(a, ya, 0.14)], normal);
+      if (a !== b) quad(metal, [on(a, ya), on(b, yb), on(b, HIGH), on(a, HIGH)], out);
+      const [[u, yu], [v, yv]] = seat.slice(i - 1, i + 1);
+      quad(back, [on(a, ya, 0.068), on(b, yb, 0.068), on(v, yv, 0.068), on(u, yu, 0.068)], out);
+    }
+    add(fromBin(metal), mat.beam);
+    add(fromBin(back), mat.iron);
     const hoop = bin();
-    padHoop(hoop, flatOn(0, 0, HOOP.deep / 2 + 0.04), along, into, { half: DOOR_HALF, high: DOOR_HIGH, deep: HOOP.deep, count: HOOP.count, thick: HOOP.thick });
+    padHoop(hoop, on(0, 0, 0.09), across, out, { half, high: tall, deep: 0.25, thick: 0.16, count: 19 });
     add(fromBin(hoop), mat.hoop);
-    // The outline of the arch at a radius from the round top's middle: up one side, over, down.
-    const outlineAt = (radius, n) => [
-      [-radius, 0], [-radius, SPRING],
-      ...Array.from({ length: n - 1 }, (_, i) => {
-        const a = -Math.PI / 2 + (Math.PI * (i + 1)) / n;
-        return [radius * Math.sin(a), SPRING + radius * Math.cos(a)];
-      }),
-      [radius, SPRING], [radius, 0],
-    ];
-    const band = bin();
-    const edge = outlineAt(BAND, 14);
-    for (let i = 0; i < edge.length - 1; i += 1) {
-      const [p, q] = [edge[i], edge[i + 1]];
-      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const t = [(q[0] - p[0]) / long, (q[1] - p[1]) / long];
-      const tangent = [0, 1, 2].map((d) => t[0] * along[d] + (d === 1 ? t[1] : 0));
-      const normal = [0, 1, 2].map((d) => -t[1] * along[d] + (d === 1 ? t[0] : 0));
-      block(band, flatOn((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0.2), [tangent, normal, into], [long / 2 + 0.02, 0.05, 0.2]);
-    }
-    add(fromBin(band), mat.beam);
-    // The pads over the round top, from the band up to the ceiling.
-    const fill = [];
-    const fillUv = [];
-    const over = outlineAt(HOOP_OUT, 16).slice(1, -1);
-    for (let i = 0; i < over.length - 1; i += 1) {
-      const [p, q] = [over[i], over[i + 1]];
-      const corners = [on(p[0], p[1], 0), on(q[0], q[1], 0), on(q[0], HIGH, 0), on(p[0], HIGH, 0)];
-      fill.push(...corners[0], ...corners[1], ...corners[2], ...corners[0], ...corners[2], ...corners[3]);
-      fillUv.push(p[0], p[1], q[0], q[1], q[0], HIGH, p[0], p[1], q[0], HIGH, p[0], HIGH);
-    }
-    const spandrel = new THREE.BufferGeometry();
-    spandrel.setAttribute('position', new THREE.Float32BufferAttribute(fill, 3));
-    spandrel.setAttribute('uv', new THREE.Float32BufferAttribute(fillUv, 2));
-    spandrel.computeVertexNormals();
-    add(spandrel, mat.pads);
-    // The liner through the wall to the corridor, and the dark sides of the band beside the
-    // opening down to the deck.
-    const liner = [];
-    const rim = outlineAt(DOOR_HALF, 14);
-    for (let i = 0; i < rim.length - 1; i += 1) {
-      const [p, q] = [rim[i], rim[i + 1]];
-      liner.push(...flatOn(p[0], p[1], -0.12), ...flatOn(q[0], q[1], -0.12), ...flatOn(q[0], q[1], 0.06));
-      liner.push(...flatOn(p[0], p[1], -0.12), ...flatOn(q[0], q[1], 0.06), ...flatOn(p[0], p[1], 0.06));
-    }
-    const lining = new THREE.BufferGeometry();
-    lining.setAttribute('position', new THREE.Float32BufferAttribute(liner, 3));
-    lining.computeVertexNormals();
-    add(lining, mat.dark);
-    // Five green lamps on a bar under the arch's crown, hung from it on two short rods.
+    const hose = bin();
+    const edge = [[-1.02, 0.19], ...curve(1.02, 14), [1.02, 0.19]];
+    ribbedHose(hose, edge.map(([s, y]) => on(s, Math.min(y, HIGH - 0.08), 0.12)), 0.039, 0.17, 5);
+    add(fromBin(hose), mat.hose);
     const lamps = { panel: bin(), lens: bin() };
-    const bar = flatOn(0, DOOR_HIGH - 0.2, HOOP.deep + 0.06);
-    fiveLamps(lamps, bar, along, into);
+    fiveLamps(lamps, on(0, tall + 0.22, 0.12), across, out);
     add(fromBin(lamps.panel), mat.lampPanel);
     add(fromBin(lamps.lens), mat.doorLamp);
-    for (const s of [-0.3, 0.3]) add(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 5), mat.iron, bar[0] + s * along[0], DOOR_HIGH - 0.06, bar[2] + s * along[2]);
-    // The hose over it, from the dado on one side to the dado on the other.
-    const hose = bin();
-    const loop = outlineAt(HOOP_OUT + 0.06, 12).map(([s, y]) => flatOn(s, Math.max(0.55, Math.min(HIGH - 0.06, y)), 0.1));
-    ribbedHose(hose, loop, 0.05, 0.12, 6);
-    add(fromBin(hose), mat.hose);
   }
 
-  // The red lamp on the ceiling inside the doorway (25), dark until a session waits on the owner.
-  const warning = (() => {
-    const [x, z] = pt(DOOR + 0.2, R_OUT - 1.0);
-    add(new THREE.CylinderGeometry(0.1, 0.12, 0.05, 12), mat.dark, x, HIGH - 0.025, z);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 6, 0, TAU, Math.PI / 2, Math.PI / 2), basic('#3A0E0A'));
-    lamp.position.set(x, HIGH - 0.05, z);
-    zone.add(lamp);
-    return lamp;
-  })();
-
-  // The ceiling: radial beams, a beam round the room, conduits along its edges and ribbed hoses
-  // along the outer wall's top; lamp strips between the beams.
-  for (let a = A0 + 0.16; a < A1 - 0.05; a += 0.26) {
-    const [x, z] = pt(a, (R_IN + R_OUT) / 2);
-    add(new THREE.BoxGeometry(0.14, 0.16, R_OUT - R_IN), mat.beam, x, HIGH - 0.08, z, a);
+  // Ceiling beams and lines across the bay, and the strip fixtures above the stowage racks.
+  for (const z of [2.46, 3.4, 4.38, 5.37, 6.41]) {
+    const start = Math.max(-1.0, 0.41 - (z - 2) * 0.4);
+    add(new THREE.BoxGeometry(4.6 - start, 0.12, 0.12), mat.beam, (4.6 + start) / 2, HIGH - 0.06, z);
   }
-  add(arc(0, 0, 4.05, 4.2, A0, A1, HIGH - 0.18, HIGH, 20, 'inner outer bottom'), mat.beam);
-  for (const [r, y, size, m] of [[R_IN + 0.08, HIGH - 0.14, 0.07, mat.conduit], [R_IN + 0.2, HIGH - 0.1, 0.05, mat.pipe], [R_OUT - 0.14, HIGH - 0.22, 0.06, mat.conduit]]) {
-    add(arc(0, 0, r, r + size, A0, A1, y, y + size, 24, 'inner outer bottom'), m);
+  for (const [x, radius, material] of [[2.4, 0.04, mat.pipe], [2.51, 0.025, mat.iron], [3.02, 0.053, mat.hose]]) {
+    add(new THREE.CylinderGeometry(radius, radius, 5.14, 8, 1, true), material, x, HIGH - 0.15, 4.6, 0, Math.PI / 2);
   }
-  {
-    const hose = bin();
-    for (const [a, b] of [[A0 + 0.05, DOOR - DOOR_SPAN - 0.05], [DOOR + DOOR_SPAN + 0.05, fore.b - 0.02], [aft.b + 0.02, A1 - 0.05]]) {
-      const n = Math.max(2, Math.round((b - a) * 8));
-      ribbedHose(hose, Array.from({ length: n + 1 }, (_, i) => {
-        const [x, z] = pt(a + ((b - a) * i) / n, R_OUT - 0.32);
-        return [x, HIGH - 0.12 - 0.05 * Math.sin((Math.PI * i) / n), z];
-      }), 0.045, 0.12, 6);
-    }
-    add(fromBin(hose), mat.hose);
-  }
-  // Lamp strips in the ceiling, cool white: three over the shelves (29), one by the doorway (its
-  // lens flickers), one over the middle of the floor, one before the station.
-  const strip = (a, r, long, wide, lens = mat.lamp) => {
-    const [x, z] = pt(a, r);
-    add(new THREE.BoxGeometry(long + 0.08, 0.05, wide + 0.08), mat.dark, x, HIGH - 0.03, z, a + Math.PI / 2);
-    add(new THREE.BoxGeometry(long, 0.02, wide), lens, x, HIGH - 0.065, z, a + Math.PI / 2);
+  const strip = (x, z, long, wide, lens = mat.lamp) => {
+    add(new THREE.BoxGeometry(long + 0.08, 0.07, wide + 0.06), mat.dark, x, HIGH - 0.045, z);
+    add(new THREE.BoxGeometry(long, 0.019, wide), lens, x, HIGH - 0.082, z);
   };
-  for (const a of [1.58, 1.81, 2.04]) strip(a, R_IN + 0.75, 0.2, 0.75);
-  strip(DOOR + 0.28, R_OUT - 1.05, 0.7, 0.16, doorLens);
-  strip(1.0, 4.6, 0.7, 0.16);
-  strip(2.13, 3.6, 0.16, 0.7);
+  for (const z of [3.19, 3.86, 4.48]) strip(4.0, z, 0.72, 0.16);
+  strip(-0.23, 5.64, 0.7, 0.16, doorLens);
+  strip(2.8, 4.84, 0.8, 0.15);
+  strip(1.73, 2.88, 0.78, 0.14);
+
+  const warning = new THREE.Mesh(new THREE.SphereGeometry(0.067, 10, 5, 0, TAU, Math.PI / 2, Math.PI / 2), basic('#3A0E0A'));
+  warning.position.set(-0.4, HIGH - 0.05, 5.52);
+  zone.add(warning);
 
   // The dejarik table (26, 27, 28): a drum pedestal on a low plinth, a round top with a rolled
   // silver rim and a row of blue lamps round its side, a little panel of keys on its front, and
@@ -1271,7 +1195,7 @@ export function build({ zones }) {
   for (let i = 0; i < 28; i += 1) {
     const a = ((i + 0.5) / 28) * TAU;
     const [x, z] = pt(a, 0.806);
-    add(new THREE.BoxGeometry(0.022, 0.016, 0.01), mat.blue, tx + x, 0.722, tz + z, a);
+    add(new THREE.BoxGeometry(0.022, 0.016, 0.01), mat.amber, tx + x, 0.722, tz + z, a);
   }
   {
     const a = TABLE_FACE + Math.PI;
@@ -1316,7 +1240,7 @@ export function build({ zones }) {
   const seat = new THREE.Mesh(turned(tx, tz, [[COUCH.front + 0.02, 0.24], [COUCH.front, 0.33], [COUCH.front + 0.02, 0.41], [COUCH.front + 0.07, 0.45], [COUCH.front + 0.14, 0.465], [COUCH.seat + 0.02, 0.47]], C0, C1, 40), mat.seat);
   seat.name = 'falcon-couch';
   zone.add(seat);
-  add(turned(tx, tz, [[COUCH.seat, 0.46], [COUCH.seat + 0.1, 1.0]], C0, C1, 40), mat.back);
+  add(turned(tx, tz, [[COUCH.seat, 0.46], [COUCH.seat + 0.1, 1.0]], C0, C1, 32), mat.dark);
   add(turned(tx, tz, [[COUCH.seat + 0.1, 1.0], [COUCH.seat + 0.1, 1.04], [COUCH.seat + 0.14, 1.075], [COUCH.back, 1.08], [COUCH.alcove, 1.08]], C0, C1, 40), mat.couch);
   // The wings at the couch's ends: a dark base, a padded slab rising to the back's height with a
   // rolled top and a padded face toward the seat, sweeping up from the front to the back.
@@ -1330,32 +1254,62 @@ export function build({ zones }) {
     const long = COUCH.back - COUCH.front + 0.06;
     const [mx, mz] = at((COUCH.front + COUCH.back) / 2 + 0.03, 0.07);
     add(new THREE.BoxGeometry(0.14, 0.26, long), mat.dark, mx, 0.13, mz, a);
-    const wing = new THREE.Shape([[0, 0], [long, 0], [long, 0.78], [long * 0.55, 0.74], [0.12, 0.58], [0, 0.5]].map(([u, v]) => new THREE.Vector2(u, v)));
-    const slab = new THREE.ExtrudeGeometry(wing, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 4 });
-    slab.translate(-long / 2, 0, -0.06);
+    const wing = new THREE.Shape();
+    wing.moveTo(0, 0);
+    wing.lineTo(long, 0);
+    wing.quadraticCurveTo(long + 0.018, 0.31, long * 0.94, 0.41);
+    wing.quadraticCurveTo(long * 0.8, 0.43, long * 0.43, 0.23);
+    wing.quadraticCurveTo(0.065, 0.225, 0.025, 0.13);
+    wing.quadraticCurveTo(0, 0.06, 0, 0);
+    const slab = new THREE.ExtrudeGeometry(wing, { depth: 0.09, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.032, bevelSegments: 2, curveSegments: 4 });
+    slab.translate(-long / 2, 0, -0.045);
     slab.rotateY(-Math.PI / 2);
-    add(slab, mat.wing, mx, 0.26, mz, a);
+    add(slab, mat.couch, mx, 0.26, mz, a);
     const [fx, fz] = at((COUCH.front + COUCH.back) / 2 + 0.03, 0.0);
-    add(new THREE.BoxGeometry(0.02, 0.3, long - 0.18), mat.dark, fx, 0.66, fz, a);
+    add(new THREE.BoxGeometry(0.02, 0.077, long - 0.22), mat.dark, fx, 0.412, fz, a);
   }
-  for (let k = 0; k < 7; k += 1) {
-    const a = C0 + 0.25 + ((C1 - C0 - 0.5) * k) / 6;
-    const [x, z] = pt(a, COUCH.seat + 0.095);
-    const box = new THREE.BoxGeometry(0.08, 0.11, 0.035);
-    add(box, mat.dark, tx + x, 0.9, tz + z, a + Math.PI);
-    const [fx, fz] = pt(a, COUCH.seat + 0.075);
-    add(new THREE.PlaneGeometry(0.06, 0.085), mat.couchKeys, tx + fx, 0.9, tz + fz, a + Math.PI);
+  const upholstery = bin();
+  const panels = 11;
+  for (let i = 0; i < panels; i += 1) {
+    const a = C0 + (C1 - C0) * (i + 0.5) / panels;
+    const across = [Math.cos(a), 0, -Math.sin(a)];
+    const away = [Math.sin(a), 0, Math.cos(a)];
+    const at = (r, y) => [tx + r * away[0], y, tz + r * away[2]];
+    const lean = 0.021 * Math.sin(i * 1.7);
+    for (const [y, r, h] of [[0.59, 1.287, 0.11], [0.856, 1.344, 0.143]]) {
+      const normal = [-away[0] * 0.973, 0.23, -away[2] * 0.973];
+      const back = [away[0] * 0.23, 0.973, away[2] * 0.23];
+      cushion(upholstery, at(r + lean, y + lean * 0.75), [across, back, normal],
+        [0.171 + 0.009 * Math.sin(i * 2.1 + y), h + lean * 0.45, 0.076], true);
+    }
+    if (i % 2 === 1) {
+      const [x, y, z] = at(1.287, 0.86);
+      add(new THREE.BoxGeometry(0.074, 0.107, 0.024), mat.dark, x, y, z, a + Math.PI);
+      const [fx, fy, fz] = at(1.273, 0.86);
+      add(new THREE.PlaneGeometry(0.054, 0.082), mat.couchKeys, fx, fy, fz, a + Math.PI);
+    }
   }
+  add(fromBin(upholstery), mat.couch);
+
   // The alcove the couch is built into: its curved wall over the couch's back with the control
   // strip along it, two white tube lamps over that, the moulded pads up to a soffit of
   // downlights, and dark machinery over the soffit to the ceiling.
   const [w0, w1] = [C0 - 0.06, C1 + 0.06];
-  add(arc(tx, tz, COUCH.alcove, COUCH.alcove, w0, w1, 1.08, 1.36, 32, 'inner'), mat.strip);
-  add(arc(tx, tz, COUCH.alcove - 0.06, COUCH.alcove, w0, w1, 1.36, 1.4, 32, 'inner top'), mat.rail);
-  add(arc(tx, tz, COUCH.alcove, COUCH.alcove, w0, w1, 1.4, 2.02, 32, 'inner'), mat.alcove);
-  add(arc(tx, tz, COUCH.alcove - 0.08, COUCH.alcove, w0, w1, 1.42, 1.5, 32, 'inner top bottom'), mat.beam);
-  add(arc(tx, tz, COUCH.alcove - 0.5, COUCH.alcove, w0, w1, 2.02, 2.12, 32, 'inner bottom'), mat.grey);
-  add(arc(tx, tz, COUCH.alcove - 0.5, COUCH.alcove, w0, w1, 2.12, HIGH, 16, 'inner'), mat.dado);
+  const [back0, back1] = [TABLE_FACE - 0.60, TABLE_FACE + 0.62];
+  for (const [a0, a1, top] of [[w0, back0, 1.155], [back0, back1, 1.29], [back1, w1, 1.155]]) {
+    add(arc(tx, tz, COUCH.alcove, COUCH.alcove, a0, a1, 1.075, top, 10, 'inner'), mat.strip);
+    add(arc(tx, tz, COUCH.alcove - 0.02, COUCH.alcove, a0, a1, top, top + 0.017, 10, 'inner top'), mat.rail);
+  }
+  add(arc(tx, tz, COUCH.alcove + 0.03, COUCH.alcove + 0.03, back0, back1, 1.39, 2.02, 16, 'inner'), mat.alcove);
+  add(arc(tx, tz, COUCH.alcove - 0.12, COUCH.alcove + 0.03, back0, back1, 2.02, 2.12, 16, 'inner bottom'), mat.beam);
+  for (let i = 0; i < 5; i += 1) {
+    const a = back0 + (back1 - back0) * (i + 0.5) / 5;
+    const [x, z] = pt(a, 1.542);
+    const bay = frame(tx + x, 1.58, tz + z, a + Math.PI);
+    add(new THREE.BoxGeometry(0.38, 0.23, 0.067), mat.beam, 0, 0, 0, 0, 0, bay);
+    for (let j = 0; j < 4; j += 1) add(new THREE.BoxGeometry(0.29, 0.016, 0.012), mat.dark, 0, (j - 1.5) * 0.042, 0.036, 0, 0, bay);
+    if (i % 3 === 1) add(new THREE.BoxGeometry(0.027, 0.016, 0.014), mat.amber, 0.15, 0.09, 0.035, 0, 0, bay);
+  }
   // The two tube lamps (26), along the alcove's wall over the middle of the couch, each in dark
   // end caps on a shared bracket.
   for (const s of [-1, 1]) {
@@ -1375,114 +1329,90 @@ export function build({ zones }) {
     add(new THREE.BoxGeometry(0.9, 0.05, 0.06), mat.dark, tx + x, 1.68, tz + z, TABLE_FACE);
   }
   for (const k of [-1, 0, 1]) {
-    const a = TABLE_FACE + k * 0.9;
-    const [x, z] = pt(a, COUCH.alcove - 0.25);
+    const a = TABLE_FACE + k * 0.44;
+    const [x, z] = pt(a, COUCH.alcove - 0.09);
     add(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 12), mat.warm, tx + x, 2.014, tz + z);
   }
 
-  // The bench on the inner wall (25): three grey cushions on a dark base, padded backs against
-  // the wall, and a grab rail over them.
-  const bench = (b0, b1) => {
-    add(arc(0, 0, R_IN + 0.04, R_IN + BENCH.deep - 0.06, b0 + 0.01, b1 - 0.01, 0, 0.34, 4, 'outer ends'), mat.dark);
-    const cut = (b1 - b0) / 3;
-    for (let k = 0; k < 3; k += 1) {
-      const [c0, c1] = [b0 + k * cut + 0.008, b0 + (k + 1) * cut - 0.008];
-      add(arc(0, 0, R_IN + 0.12, R_IN + BENCH.deep, c0, c1, 0.34, 0.46, 4, 'outer top ends'), mat.couch);
-      add(arc(0, 0, R_IN, R_IN + 0.12, c0, c1, 0.5, 1.0, 4, 'outer top ends'), mat.couch);
-    }
-    add(arc(0, 0, R_IN + 0.08, R_IN + 0.12, b0, b1, 1.38, 1.42, 6, 'outer top bottom'), mat.grip);
-  };
-  bench(BENCH.a0, BENCH.a1);
-  // A practice helmet left on the bench: a pale dome with a dark visor band across its front and
-  // its blast shield tipped up over the crown. Worked, it is put on and the shield comes down.
+  // The bench and practice helmet sit by the storage wall.
+  const bench = frame(HOLD.bench.at[0], 0, HOLD.bench.at[1], HOLD.bench.turn);
+  add(new THREE.BoxGeometry(0.68, 0.32, 0.52), mat.beam, 0, 0.16, 0, 0, 0, bench);
+  add(new THREE.BoxGeometry(0.7, 0.13, 0.54), mat.couch, 0, 0.385, 0, 0, 0, bench);
+  add(new THREE.BoxGeometry(0.68, 0.38, 0.19), mat.couch, 0, 0.64, -0.2, 0, 0, bench);
   const helmet = new THREE.Group();
   helmet.name = 'falcon-helmet';
-  {
-    const a = BENCH.a0 + (BENCH.a1 - BENCH.a0) * 0.3;
-    const [x, z] = pt(a, R_IN + BENCH.deep * 0.6);
-    helmet.position.set(x, 0.47, z);
-    helmet.rotation.y = a + 0.6;
-    helmet.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8, 0, TAU, 0, Math.PI * 0.55), mat.helmet));
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.133, 0.05, 12, 1, true, -0.9, 1.8), mat.dark);
-    band.position.y = 0.04;
-    helmet.add(band);
-    const raised = new THREE.Mesh(new THREE.SphereGeometry(0.138, 10, 3, -0.85, 1.7, Math.PI * 0.12, Math.PI * 0.2), mat.dark);
-    raised.rotation.x = -0.35;
-    helmet.add(raised);
-    zone.add(helmet);
-  }
+  helmet.applyMatrix4(frame(0.14, 0.45, 0.07, 0.6, 0, bench));
+  helmet.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8, 0, TAU, 0, Math.PI * 0.55), mat.helmet));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.133, 0.05, 12, 1, true, -0.9, 1.8), mat.dark);
+  band.position.y = 0.04;
+  helmet.add(band);
+  const raised = new THREE.Mesh(new THREE.SphereGeometry(0.138, 10, 3, -0.85, 1.7, Math.PI * 0.12, Math.PI * 0.2), mat.dark);
+  raised.rotation.x = -0.35;
+  helmet.add(raised);
+  zone.add(helmet);
 
-  // The shelves on the inner wall aft (29): a dark bay with steel uprights, a shelf of white sacks
-  // high up, a shelf of crates, a green bin and coiled hose at waist height, barrels and drums on
-  // the deck under it, and hoses hung on the wall beside it.
-  {
-    const { a0, a1, deep } = SHELVES;
-    add(arc(0, 0, R_IN, R_IN, a0, a1, 0, HIGH, 10, 'outer'), mat.dark);
-    for (let k = 0; k <= 3; k += 1) {
-      const a = a0 + 0.02 + ((a1 - a0 - 0.04) * k) / 3;
-      const [x, z] = pt(a, R_IN + deep / 2);
-      add(new THREE.BoxGeometry(0.06, HIGH - 0.2, deep), mat.beam, x, (HIGH - 0.2) / 2, z, a);
+  // The cargo rack, with slumped white sacks, tins, hose and barrels under three strip lights.
+  const shelves = frame(HOLD.shelves.at[0], 0, HOLD.shelves.at[1], HOLD.shelves.turn);
+  const rack = (geometry, material, x, y, z, yaw = 0, pitch = 0) => add(geometry, material, x, y, z, yaw, pitch, shelves);
+  rack(new THREE.BoxGeometry(1.69, 2.34, 0.05), mat.dark, 0, 1.17, 0.02);
+  for (const x of [-0.83, -0.28, 0.28, 0.83]) rack(new THREE.BoxGeometry(0.055, 2.34, 0.48), mat.steel, x, 1.17, 0.23);
+  for (const y of [0.87, 1.69, 2.28]) rack(new THREE.BoxGeometry(1.69, 0.06, 0.51), mat.beam, 0, y, 0.25);
+  for (let i = 0; i < 6; i += 1) {
+    const sack = new THREE.SphereGeometry(1, 17, 10);
+    const points = sack.attributes.position;
+    for (let k = 0; k < points.count; k += 1) {
+      const [x, y, z] = [points.getX(k), points.getY(k), points.getZ(k)];
+      const fold = (0.2 * z * Math.sin(11 * x + 2 * y + i) + 0.1 * Math.sin(9 * z + 7 * x)) * (1 - y * y);
+      const pinch = Math.exp(-((x + 0.53 * z - 0.18 * Math.sin(i)) ** 2) * 22) * Math.max(y, 0);
+      points.setXYZ(k, x * (1.06 - 0.18 * y), Math.max(-0.69, y + fold - 0.2 * x * x - 0.34 * pinch), z + fold);
     }
-    for (const y of [0.92, 1.72]) {
-      add(arc(0, 0, R_IN, R_IN + deep, a0, a1, y, y + 0.04, 10, 'outer top bottom'), mat.dark);
-      add(arc(0, 0, R_IN + deep - 0.02, R_IN + deep, a0, a1, y - 0.06, y, 10, 'outer'), mat.beam);
-    }
-    const on = (a, r) => pt(a, R_IN + r);
-    // White sacks, slumped, on the top shelf.
-    for (let k = 0; k < 6; k += 1) {
-      const a = a0 + 0.07 + ((a1 - a0 - 0.14) * k) / 5;
-      const [x, z] = on(a, 0.24);
-      const sack = new THREE.SphereGeometry(1, 10, 7);
-      sack.scale(0.2 + 0.04 * hash(k), 0.12 + 0.03 * hash(k + 3), 0.17);
-      add(sack, mat.sack, x, 1.76 + 0.1, z, a + 0.3 * hash(k + 7));
-    }
-    // Crates, a green bin and coils of hose at waist height.
-    for (const [a, w, h, d, m] of [[a0 + 0.1, 0.34, 0.3, 0.34, mat.crate], [a0 + 0.3, 0.3, 0.22, 0.3, mat.white], [a1 - 0.12, 0.36, 0.34, 0.34, mat.crate]]) {
-      const [x, z] = on(a, 0.22);
-      add(new THREE.BoxGeometry(w, h, d), m, x, 0.96 + h / 2, z, a);
-      add(new THREE.BoxGeometry(w + 0.02, 0.025, d + 0.02), mat.crateEdge, x, 0.96 + h - 0.02, z, a);
-    }
-    {
-      const [x, z] = on((a0 + a1) / 2 + 0.06, 0.22);
-      add(new THREE.BoxGeometry(0.4, 0.26, 0.32), mat.grey, x, 1.09, z, (a0 + a1) / 2);
-      add(new THREE.BoxGeometry(0.42, 0.05, 0.34), mat.bin, x, 1.24, z, (a0 + a1) / 2);
-    }
-    for (let k = 0; k < 3; k += 1) {
-      const [x, z] = on(a1 - 0.36, 0.22);
-      const coil = new THREE.TorusGeometry(0.13, 0.025, 6, 16);
-      coil.rotateX(Math.PI / 2);
-      add(coil, mat.hose, x, 0.985 + k * 0.05, z);
-    }
-    // Barrels on the deck: pale staves, dark hoops; and a dull drum.
-    const barrel = (a, r, tall) => {
-      const [x, z] = on(a, r);
-      add(turned(x, z, [[0.18, 0], [0.205, tall * 0.25], [0.212, tall * 0.5], [0.205, tall * 0.75], [0.18, tall]], 0, TAU, 14), mat.barrel);
-      add(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 14), mat.grey, x, tall - 0.012, z);
-      for (const f of [0.15, 0.85]) add(new THREE.CylinderGeometry(0.207, 0.207, 0.03, 14, 1, true), mat.iron, x, tall * f, z);
-    };
-    barrel(a0 + 0.12, 0.23, 0.62);
-    barrel(a0 + 0.38, 0.23, 0.62);
-    barrel(a1 - 0.14, 0.23, 0.62);
-    {
-      const [x, z] = on(a0 + 0.62, 0.22);
-      add(new THREE.CylinderGeometry(0.2, 0.2, 0.58, 14), mat.drum, x, 0.29, z);
-      for (const y of [0.12, 0.46]) add(new THREE.CylinderGeometry(0.206, 0.206, 0.03, 14), mat.dark, x, y, z);
-    }
-    // Coils of hose hung on hooks on the wall forward of the bay (29).
-    for (const [a, y, size] of [[a0 - 0.06, 1.78, 0.2], [a0 - 0.06, 1.74, 0.17], [a0 - 0.17, 1.7, 0.18]]) {
-      const [x, z] = pt(a, R_IN + 0.06);
-      const coil = new THREE.TorusGeometry(size, 0.022, 6, 18);
-      add(coil, mat.hose, x, y - size, z, a);
-      add(new THREE.BoxGeometry(0.05, 0.04, 0.1), mat.iron, x, y + 0.01, z, a);
+    const height = 0.10 + 0.04 * hash(i);
+    sack.scale(0.21, height, 0.16);
+    sack.computeVertexNormals();
+    const pose = frame((i % 3 - 1) * 0.55 + (i % 2 ? 0.07 : -0.07), i < 3 ? 1.81 : 1.94, 0.24, 0.2 * hash(i + 1), 0, shelves);
+    add(sack, mat.sack, 0, 0, 0, 0, 0, pose);
+    for (let k = 0; k < 8; k += 1) {
+      const x = -0.112 + k * 0.032;
+      const y = -0.029 + 0.012 * Math.cos(k * 0.72 + i);
+      const z = 0.153 * Math.sqrt(1 - (x / 0.21) ** 2) + 0.009 * Math.sin(k * 1.55 + i);
+      add(new THREE.BoxGeometry(0.016, 0.0035, 0.006), mat.drum, x, y, z, 0, 0, pose, 0.13 * Math.cos(k));
     }
   }
+  for (const [x, m] of [[-0.6, mat.crate], [-0.18, mat.white], [0.58, mat.bin]]) {
+    rack(new THREE.BoxGeometry(0.33, 0.28, 0.34), m, x, 1.04, 0.25);
+    rack(new THREE.BoxGeometry(0.35, 0.038, 0.36), mat.crateEdge, x, 1.17, 0.25);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    rack(new THREE.TorusGeometry(0.12, 0.022, 6, 16), mat.hose, 0.22, 0.93 + 0.045 * i, 0.25, 0, Math.PI / 2);
+    const x = (i - 1) * 0.48;
+    rack(turned(0, 0, [[0.16, 0], [0.19, 0.13], [0.2, 0.31], [0.19, 0.48], [0.16, 0.61]], 0, TAU, 16), mat.barrel, x, 0, 0.24);
+    rack(new THREE.CylinderGeometry(0.162, 0.162, 0.025, 16), mat.drum, x, 0.61, 0.24);
+    for (const y of [0.16, 0.47]) rack(new THREE.CylinderGeometry(0.198, 0.198, 0.035, 16, 1, true), mat.iron, x, y, 0.24);
+    rack(new THREE.CylinderGeometry(0.039, 0.049, 0.027, 8), mat.iron, x + 0.05, 0.634, 0.28);
+    rack(new THREE.BoxGeometry(0.084, 0.065, 0.017), mat.steel, x, 0.44, 0.436);
+    rack(new THREE.CylinderGeometry(0.038, 0.042, 0.018, 8), mat.steel, x - 0.044, 0.628, 0.28);
+    rack(new THREE.BoxGeometry(0.030, 0.072, 0.024), mat.iron, x + 0.055, 0.54, 0.416);
+    rack(new THREE.TorusGeometry(0.039, 0.009, 5, 12, Math.PI * 1.55), mat.steel, x + 0.05, 0.633, 0.28, 0.31 * i, Math.PI / 2);
+    for (const y of [0.16, 0.47]) rack(new THREE.BoxGeometry(0.041, 0.047, 0.022), mat.iron, x - 0.1, y, 0.419);
+  }
+  for (const [x, radius] of [[-1.02, 0.16], [-1.05, 0.19]]) rack(new THREE.TorusGeometry(radius, 0.024, 6, 18), mat.hose, x, 1.43, 0.10);
+
+  // The forward sleeping recess is framed over the couch and stowage.
+  const bunk = frame(HOLD.bunk.at[0], 0, HOLD.bunk.at[1], HOLD.bunk.turn);
+  const berth = (geometry, material, x, y, z) => add(geometry, material, x, y, z, 0, 0, bunk);
+  berth(new THREE.BoxGeometry(2.02, 0.83, 0.04), mat.dark, 0, 1.02, 0.034);
+  berth(new THREE.BoxGeometry(2.06, 0.12, 0.45), mat.beam, 0, 0.61, 0.24);
+  berth(new THREE.BoxGeometry(1.87, 0.12, 0.41), mat.couch, 0, 0.72, 0.235);
+  berth(new THREE.SphereGeometry(1, 12, 7).scale(0.24, 0.082, 0.16), mat.sack, 0.65, 0.82, 0.225);
+  berth(new THREE.BoxGeometry(2.06, 0.13, 0.38), mat.grey, 0, 1.48, 0.20);
+  berth(new THREE.BoxGeometry(0.52, 0.026, 0.028), mat.warm, 0.46, 1.407, 0.16);
+  for (const x of [-0.97, 0.97]) berth(new THREE.BoxGeometry(0.12, 0.94, 0.42), mat.beam, x, 1.02, 0.22);
 
   // The green-screened console by the outer wall (25): a dark grey body, its sloping face of keys
   // and green screens, a hood along its back and a filler back to the wall.
   {
-    const { a, r } = HOLD.console;
-    const [cx, cz] = pt(a, r);
-    const cf = frame(cx, 0, cz, a + Math.PI);
+    const { at: [cx, cz], turn } = HOLD.console;
+    const cf = frame(cx, 0, cz, turn);
     add(new THREE.BoxGeometry(1.36, 0.72, 0.5), mat.grey, 0, 0.4, 0, 0, 0, cf);
     add(new THREE.BoxGeometry(1.3, 0.08, 0.44), mat.dark, 0, 0.04, -0.02, 0, 0, cf);
     add(new THREE.BoxGeometry(1.4, 0.04, 0.06), mat.steel, 0, 0.75, 0.24, 0, 0, cf);
@@ -1497,9 +1427,8 @@ export function build({ zones }) {
   // The silver ribbed crate by the outer wall forward (30): bright metal with raised ribs at its
   // edges and corners, a seam under its lid and a handle on its side.
   {
-    const { a, r } = HOLD.crate;
-    const [x, z] = pt(a, r);
-    const cf = frame(x, 0, z, a + 0.15);
+    const { at: [x, z], turn } = HOLD.crate;
+    const cf = frame(x, 0, z, turn);
     const [w, h, d] = [0.72, 0.44, 0.46];
     add(new THREE.BoxGeometry(w, h, d), mat.silver, 0, h / 2, 0, 0, 0, cf);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.035, h + 0.01, 0.035), mat.steel, sx * w / 2, h / 2, sz * d / 2, 0, 0, cf);
@@ -1509,36 +1438,29 @@ export function build({ zones }) {
     add(new THREE.BoxGeometry(0.14, 0.02, 0.03), mat.grip, 0, h * 0.5, d / 2 + 0.03, 0, 0, cf);
   }
 
-  // The cargo stowed in the forward corner by the inner wall (25, 26): two crates and a smaller
-  // one on top, strapped, and two dull drums beside them.
+  // The cargo against the forward-port bulkhead: strapped cases and worn drums.
   {
-    const { a, r } = HOLD.cargo;
-    const place = (along, out, y, w, h, d, turn, m) => {
-      const [x, z] = pt(a + along / r, r + out);
-      add(new THREE.BoxGeometry(w, h, d), m, x, y + h / 2, z, a + turn);
-      for (const e of [0.02, h - 0.02]) add(new THREE.BoxGeometry(w + 0.015, 0.03, d + 0.015), mat.crateEdge, x, y + e, z, a + turn);
+    const { at: [x, z], turn } = HOLD.cargo;
+    const cf = frame(x, 0, z, turn);
+    const place = (px, pz, y, w, h, d, yaw, material) => {
+      add(new THREE.BoxGeometry(w, h, d), material, px, y + h / 2, pz, yaw, 0, cf);
+      for (const edge of [0.02, h - 0.02]) add(new THREE.BoxGeometry(w + 0.015, 0.03, d + 0.015), mat.crateEdge, px, y + edge, pz, yaw, 0, cf);
+      add(new THREE.BoxGeometry(w * 0.35, 0.05, 0.02), mat.steel, px, y + h * 0.64, pz + d / 2, yaw, 0, cf);
     };
-    place(-0.25, -0.1, 0, 0.62, 0.55, 0.58, 0.05, mat.crate);
-    place(0.38, 0.0, 0, 0.56, 0.48, 0.56, -0.08, mat.crate);
-    place(-0.22, -0.08, 0.55, 0.44, 0.34, 0.42, 0.25, mat.grey);
-    {
-      const [x, z] = pt(a - 0.25 / r, r - 0.1);
-      add(new THREE.BoxGeometry(0.05, 0.56, 0.6), mat.grip, x, 0.28, z, a + 0.05);
-    }
-    for (const [along, out] of [[0.05, 0.58], [0.52, 0.5]]) {
-      const [x, z] = pt(a + along / r, r + out);
-      add(new THREE.CylinderGeometry(0.2, 0.2, 0.62, 14), mat.drum, x, 0.31, z);
-      for (const y of [0.12, 0.5]) add(new THREE.CylinderGeometry(0.206, 0.206, 0.03, 14), mat.dark, x, y, z);
-      add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 8), mat.iron, x + 0.08, 0.63, z);
+    place(-0.31, -0.18, 0, 0.64, 0.53, 0.52, 0.03, mat.crate);
+    place(-0.31, -0.18, 0.53, 0.44, 0.31, 0.38, -0.06, mat.grey);
+    place(0.38, -0.19, 0, 0.54, 0.40, 0.47, -0.04, mat.crate);
+    for (const along of [-0.32, 0.29]) {
+      add(new THREE.CylinderGeometry(0.18, 0.18, 0.59, 14), mat.drum, along, 0.295, 0.34, 0, 0, cf);
+      for (const y of [0.1, 0.47]) add(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14, 1, true), mat.steel, along, y, 0.34, 0, 0, cf);
+      add(new THREE.CylinderGeometry(0.034, 0.034, 0.016, 8), mat.iron, along + 0.08, 0.599, 0.34, 0, 0, cf);
     }
   }
 
   // The engineering station (31), set into a bay in the aft bulkhead: the black panel of lamps
   // with its round scope and the screen of sessions, a desk of switches before it, the bay's
   // posts and header, a dark upper bay with a hose looped across it, and a high-backed chair.
-  const sb = A1 - 0.02 / HOLD.station;
-  const [sx, sz] = pt(sb, HOLD.station);
-  const sry = Math.atan2(-Math.cos(sb), Math.sin(sb));
+  const { at: [sx, sz], turn: sry } = HOLD.station;
   const st = frame(sx, 0, sz, sry);
   const PANEL_TOP = 1.92;
   const panelAt = ([px, py]) => [(px / 512) - STATION.w / 2, PANEL_TOP - py / 512];  // a point of the panel's canvas, on the panel
@@ -1546,10 +1468,12 @@ export function build({ zones }) {
   add(new THREE.PlaneGeometry(STATION.w, STATION.h), panel(canvasTex(1024, 482, stationPanel), 0.85), 0, PANEL_TOP - STATION.h / 2, 0.062, 0, 0, st);
   {
     const [x, y] = panelAt(STATION.scope);
-    add(new THREE.BoxGeometry(0.2, 0.22, 0.07), mat.bronze, x, y, 0.095, 0, 0, st);
-    const glass = new THREE.CylinderGeometry(0.078, 0.078, 0.02, 24);
+    add(new THREE.BoxGeometry(0.24, 0.24, 0.019), mat.bronze, x, y, 0.075, 0, 0, st);
+    const shroud = new THREE.LatheGeometry([[0.09, 0], [0.115, 0.023], [0.111, 0.076], [0.090, 0.072], [0.079, 0.019]].map(([r, d]) => new THREE.Vector2(r, d)), 20);
+    add(shroud.rotateX(Math.PI / 2), mat.iron, x, y, 0.08, 0, 0, st);
+    const glass = new THREE.CylinderGeometry(0.076, 0.076, 0.014, 20);
     glass.rotateX(Math.PI / 2);
-    add(glass, std('#A9BCC4', { rough: 0.12, metal: 0.25, emissive: '#3E4E56', ei: 0.6, flat: false }), x, y, 0.13, 0, 0, st);
+    add(glass, std('#52666D', { rough: 0.17, metal: 0.27, emissive: '#253B43', ei: 0.54, flat: false }), x, y, 0.091, 0, 0, st);
     for (const [dx, dy] of [[-0.085, 0.095], [0.085, 0.095], [-0.085, -0.095], [0.085, -0.095]]) add(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 6).rotateX(Math.PI / 2), mat.steel, x + dx, y + dy, 0.13, 0, 0, st);
     const knob = new THREE.CylinderGeometry(0.035, 0.035, 0.06, 12);
     knob.rotateX(Math.PI / 2);
@@ -1593,6 +1517,10 @@ export function build({ zones }) {
   {
     const [x, y] = panelAt(STATION.screen);
     display.applyMatrix4(frame(x, y, 0.075, 0, 0, st));
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(dw + 0.08, 0.038, 0.076), mat.dark, x, y + side * (dh / 2 + 0.017), 0.101, 0, 0, st);
+      add(new THREE.BoxGeometry(0.037, dh, 0.076), mat.dark, x + side * (dw / 2 + 0.017), y, 0.101, 0, 0, st);
+    }
   }
   display.name = 'falcon-hold-station';
   zone.add(display);
@@ -1630,7 +1558,7 @@ export function build({ zones }) {
   kit.done(zone);
 
   // The hologram pieces, their faint glow over the board, and the banner shown when a game ends.
-  const haze = glow(zone, '#7FD8FF', 1.3, tx, TOP + 0.05, tz, 0.16);
+  const haze = glow(zone, '#7FD8FF', 1.1, tx, TOP + 0.07, tz, 0.04);
   const pieces = PIECES.map((entry, i) => {
     const { piece, hologram } = creature(i);
     piece.name = `falcon-dejarik-piece-${i}`;
@@ -1691,10 +1619,10 @@ export function build({ zones }) {
   // cool by the doorway (it flickers with its strip) and cool white over the shelves.
   let flicker;
   const lamps = [
-    ['#FFE8CC', 4.6, 4.2, [tx + 0.5 * Math.sin(TABLE_FACE), 1.85, tz + 0.5 * Math.cos(TABLE_FACE)]],
+    ['#E2E8F6', 3.4, 4.2, [tx + 0.5 * Math.sin(TABLE_FACE), 1.85, tz + 0.5 * Math.cos(TABLE_FACE)]],
     ['#D2DCEA', 2.4, 3.8, new THREE.Vector3(0, 2.1, 1.1).applyMatrix4(st).toArray()],
-    ['#E2EAF6', 3.0, 4.6, (() => { const [x, z] = pt(DOOR + 0.28, R_OUT - 1.25); return [x, 2.25, z]; })(), doorLens],
-    ['#DCE6F4', 3.0, 4.2, (() => { const [x, z] = pt(1.81, R_IN + 0.9); return [x, 2.25, z]; })()],
+    ['#E2EAF6', 3.2, 4.8, [-0.28, 2.25, 5.67], doorLens],
+    ['#DCE6F4', 3.6, 4.2, [3.76, 2.24, 4.03]],
   ];
   for (const [colour, power, reach, [x, y, z], lens] of lamps) {
     const lamp = new THREE.PointLight(colour, power, reach, 1.4);
@@ -1800,7 +1728,7 @@ function tipFor(cell, piece = -1) {
   const there = game.pieces.findIndex((entry) => !entry.taken && entry.cell === at);
   if (move) return move.take >= 0 ? `Dejarik: take the ${PIECES[move.take].name} here` : 'Dejarik: move here';
   if (there >= 0) return `${PIECES[there].name}, ${KINDS[PIECES[there].kind].words}${PIECES[there].side ? ' (the ship\'s)' : ': pick it'}`;
-  return 'Dejarik: your move, pick one of your blue-based pieces';
+  return 'Dejarik: your move, pick one of your blue-tinted pieces';
 }
 
 export const controls = [
@@ -2026,12 +1954,12 @@ function playTable(t, table) {
   // The banner bobs a little over the board.
   if (table.banner.visible) table.banner.position.y = 1.12 + 0.015 * Math.sin(t * 2);
   // The holograms flicker a little, as projected light does; the chosen piece glows brighter.
-  const flick = 0.8 + 0.06 * Math.sin(t * 23) + (Math.sin(t * 3.1) > 0.97 ? -0.25 : 0);
+  const flick = 0.77 + 0.045 * Math.sin(t * 23) + (Math.sin(t * 3.1) > 0.97 ? -0.12 : 0);
   table.pieces.forEach((entry, i) => {
     entry.hologram.opacity = flick;
-    entry.hologram.emissiveIntensity = i === table.selected ? 0.95 + 0.25 * Math.sin(t * 8) : 0.55;
+    entry.hologram.emissiveIntensity = i === table.selected ? 0.69 + 0.17 * Math.sin(t * 8) : 0.36;
   });
-  table.haze.material.opacity = 0.12 + 0.04 * Math.sin(t * 5.3);
+  table.haze.material.opacity = 0.046 + 0.014 * Math.sin(t * 5.3);
 }
 
 // The remote drifts in slow loops and turns; worked, it fires a little red bolt at the owner's
@@ -2060,7 +1988,7 @@ function playRemote(t, remote, drive, helmet) {
     const [dx, dz] = [g.position.x - feet.x, g.position.z - feet.z];
     const off = Math.hypot(dx, dz);
     if (off < BLIND.keep) {
-      const [ux, uz] = off > 0.01 ? [dx / off, dz / off] : [Math.sin(DOOR), Math.cos(DOOR)];
+      const [ux, uz] = off > 0.01 ? [dx / off, dz / off] : [Math.sin(TABLE_FACE), Math.cos(TABLE_FACE)];
       g.position.x = feet.x + ux * BLIND.keep;
       g.position.z = feet.z + uz * BLIND.keep;
     }

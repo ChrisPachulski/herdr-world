@@ -64,7 +64,9 @@ export const POD_R = 1.45;                              // the pod's and the tub
 export const POD_BACK = 5.6;                            // where the pod's cylinder starts
 export const CONE = 8.3;                                // where the window cone starts
 export const TIP = 9.45;                                // the round pane at the cone's tip: the cone a third shorter than it was (03)
-export const NOSE = 0.62;                               // the round pane's radius
+export const NOSE = 0.57;                               // the round pane's radius
+export const coneTaper = (t) => t * t * (1.87 - 0.87 * t);
+export const CANOPY_CHIN = [Math.PI, 2 * Math.PI];      // the opaque sector below the cone's windows
 export const YAW = -0.34;                               // the tube's heading, in radians off +z
 export const DIR = [Math.sin(YAW), Math.cos(YAW)];      // the tube's direction, toward the pod, in x and z
 export const ACROSS = [Math.cos(YAW), -Math.sin(YAW)];  // square to it, toward the saucer's middle
@@ -102,7 +104,7 @@ export const ARC = [-2.18, -0.7];                       // the stretch of the ri
 export const RAMP_AT = -1.745;                                          // the hinge: its angle round the saucer
 export const RAMP_R = 5.0;                                              // and its radius
 export const RAMP_HEADING = -1.396;                                     // it points out to starboard and a little forward
-export const DOWN = -0.584;                                             // its tilt when down, its foot on the deck
+export const DOWN = -0.438;                                             // its tilt when down, its foot on the deck
 export const LIFT = 0.3;                                                // how far its top end rises as it comes down
 export const OUT = [Math.sin(RAMP_HEADING), Math.cos(RAMP_HEADING)];    // down the ramp, seen from above
 export const SIDE = [-Math.cos(RAMP_HEADING), Math.sin(RAMP_HEADING)];  // across it, toward the stern
@@ -200,7 +202,7 @@ const DOOR = (() => {
   let h = Math.floor(FOOT * 100) / 100;
   for (;;) {
     const [x, , z] = onRamp(h - 0.01, 0);
-    if (h < 1 || bellyAt(x, z) - rampY(h - 0.01) < CLEAR) return h;
+    if (h < 1 || bellyAt(x, z) - rampY(h - 0.01) < CLEAR + 0.04) return h;
     h = Math.round((h - 0.01) * 100) / 100;
   }
 })();
@@ -216,6 +218,7 @@ export const RAMP = {
 // height in hull metres. `hollow` is the space behind it, up through the hole in the belly, that
 // shows the room from outside: it stays inside the hull and under its upper face.
 const SILL = onRamp(RAMP.door, rampY(RAMP.door));
+const HOLLOW_DEPTH = 0.63;
 export const THRESHOLD = {
   ship: SILL,
   room: [0, 0, 0],
@@ -224,7 +227,7 @@ export const THRESHOLD = {
   scale: GROW,
   half: 0.66,
   high: 3.5,
-  hollow: { wide: 1.4, high: 3.5, deep: RAMP.door + 0.15 },
+  hollow: { wide: 1.4, high: 3.5, deep: HOLLOW_DEPTH, open: true, rise: rampY(RAMP.door - HOLLOW_DEPTH) - SILL[1] },
 };
 THRESHOLD.room = hullMap({ hull: { ship: ORIGIN, room: [0, 0, 0], scale: GROW } }).toRoom(SILL);
 export const MAP = hullMap({ threshold: THRESHOLD });
@@ -269,24 +272,12 @@ export const PORCH = {
   hint: 'Walk up the ramp, or press F to lower it',
 };
 
-// The seat at the helm, in the room: the pilot's seat in the cockpit (SEATS below), looking out
-// through the canopy. `bearing` and `r` say where the seat stands; `eye` and `look` are what the
-// cabin sits the owner at.
-const HELM_EYE = [AX * GROW + 0.66, 1.22, 13.22];
-export const HELM = {
-  bearing: Math.atan2(HELM_EYE[0], HELM_EYE[2]),
-  r: Math.hypot(HELM_EYE[0], HELM_EYE[2]),
-  eye: HELM_EYE,
-  look: [HELM_EYE[0], 0.2, HELM_EYE[2] + 20],
-};
-
 // Where each part of the inside goes, round the saucer. These are the joints between the files:
 // each doorway off the ring corridor is at a bearing on its outer wall (r = RING.r1) or its inner
 // wall (r = RING.r0), and the file on the far side builds that doorway and everything beyond it.
 export const LAYOUT = {
-  ramp: { bearing: RAMP_HEADING, wall: 'outer' },     // ramp.js: the ramp, the way in, the ring corridor
-  cockpit: { bearing: -1.4, wall: 'outer' },          // cockpit.js: the access tube and the cockpit
-  hold: { bearing: 0.55, wall: 'inner', span: [0.25, 2.3] },  // hold.js: the main hold, inside the ring to port
+  ramp: { bearing: RAMP_AT, wall: 'outer' },                  // ramp hinge at the starboard beam
+  cockpit: { bearing: -1.18, wall: 'outer' },                  // Haynes: the tube leaves the ring forward of the ramp
   well: { bearing: -0.35, wall: 'inner' },            // turrets.js: the passage in to the ladder well at the middle
   turrets: { well: [0, 0], r: 0.9, top: 3.4, bottom: -2.3 },  // the ladder well, which is the top hatch's padded shaft, and the decks of the two turrets
   smuggling: { from: -1.03, to: -0.57 },              // smuggling.js: the floor panels, a stretch of the corridor's floor
@@ -305,6 +296,41 @@ export const headroom = (r) => {
 // The doorways off the ring corridor: every one a round arch of padded blocks with five lamps over
 // it, in one colour throughout (kit.js DOOR_LAMP; 17, 19, 25). The opening's width and height.
 export const ARCH = { open: 1.6, high: 2.0, lamps: 5 };
+
+// The forward hold closes the annulus. The starboard aft corner clears the gun-well throat.
+export const HOLD_FOOTPRINT = {
+  x: [-1.1, 4.6],
+  z: [2.0, 7.2],
+  high: 2.55,
+  outline: [[0.34, 2], [4.6, 2], [4.6, 7.2], [-1.1, 7.2], [-1.1, 5.38]],
+  ringDoors: [
+    { id: 'hold-door', at: [-1.1, 0, 6.34], span: [ARCH.open, 2.2], facing: -Math.PI / 2, bearing: -0.224 },
+    { id: 'hold-port-door', at: [4.6, 0, 5.2], span: [ARCH.open, 2.2], facing: Math.PI / 2, bearing: 0.82 },
+  ],
+};
+
+// The round corridor stops at these sections. Short tapered passages meet the hold's flat jambs.
+export const HOLD_JOINS = HOLD_FOOTPRINT.ringDoors.map((door, i) => {
+  const side = i === 0 ? -1 : 1;
+  const [x, , z] = door.at;
+  const half = door.span[0] / 2;
+  const inner = ring(door.bearing, RING.r0);
+  const outer = ring(door.bearing, RING.r1);
+  const xy = ([px, , pz]) => [px, pz];
+  const edge = door.bearing + side * 0.018;
+  const floor = [
+    xy(ring(edge, RING.r0 + 0.52)), xy(ring(edge, RING.r1 - (i === 0 ? 0.46 : 0.35))),
+    [x - side * 0.1, z + 0.28], [x - side * 0.1, z - 0.28],
+  ];
+  return {
+    ...door,
+    inner: [inner, [x, 0, z - half]],
+    outer: [outer, [x, 0, z + half]],
+    floor,
+    landing: [ring(door.bearing + side * 0.055, RING.mid), ring(door.bearing, RING.mid), [x, 0, z], [x - side * 0.49, 0, z]],
+  };
+});
+export const RING_LIMITS = [HOLD_JOINS[1].bearing, HOLD_JOINS[0].bearing + TAU];
 
 ///////////////
 // The ramp and the ring corridor (ramp.js)
@@ -367,16 +393,24 @@ export const rampLane = (h0, h1, half) => {
   return { kind: 'rect', at: [x, z], half: [half * GROW, ((h1 - h0) * GROW) / 2], turn: RAMP_HEADING };
 };
 export const PIT = rampLane(Math.min(RAMP_HEAD.fore, RAMP_HEAD.aft) - 0.15, Math.max(RAMP_WALL.fore, RAMP_WALL.aft) + 0.08, EDGE);
-export const PASSAGE = rampLane(Math.min(RAMP_WALL.fore, RAMP_WALL.aft) - 0.1, RAMP.door, EDGE);
+const PASSAGE_START = Math.min(RAMP_WALL.fore, RAMP_WALL.aft) - 0.1;
+const PASSAGE_WIDE = Math.max(RAMP_WALL.fore, RAMP_WALL.aft) + 0.10;
+const PASSAGE_NARROW = EDGE - 0.135;
+export const PASSAGE = {
+  kind: 'poly',
+  points: [[PASSAGE_START, -EDGE], [PASSAGE_WIDE, -EDGE], [PASSAGE_WIDE + 0.18, -PASSAGE_NARROW], [RAMP.door, -PASSAGE_NARROW],
+    [RAMP.door, PASSAGE_NARROW], [PASSAGE_WIDE + 0.18, PASSAGE_NARROW], [PASSAGE_WIDE, EDGE], [PASSAGE_START, EDGE]]
+    .map(([h, a]) => rampSpot(h, a)),
+};
 
 // The stretch of the ring the ramp comes up through, between two of the bearings ribs stand at.
-export const B0 = LAYOUT.cockpit.bearing - BAY / 2;    // where the first bay starts: the cockpit's opening is in the middle of one
+export const B0 = -1.4 - BAY / 2;                     // the existing rib clocking, independent of the cockpit opening
 export const PITB = [bearingOf(rampSpot(RAMP_HEAD.aft, EDGE)) - 0.05, bearingOf(rampSpot(RAMP_WALL.fore, -EDGE)) + 0.04];
 // A bearing brought round to lie at or after B0.
 export const roundRing = (b) => B0 + ((((b - B0) % TAU) + TAU) % TAU);
 
 // The openings off the corridor, each where LAYOUT puts the file that builds the room beyond it.
-export const OPENINGS = ['cockpit', 'hold', 'well', 'bunks', 'engine'].map((id) => {
+export const OPENINGS = ['cockpit', 'well', 'bunks', 'engine'].map((id) => {
   const r = LAYOUT[id].wall === 'outer' ? RING.r1 : RING.r0;
   // The sill's half width: the eye kept 15 cm inside the hoop's cushions where the arch comes down
   // to its height, or inside the jambs of the bunks' narrower door (QUARTERS.bunks.door).
@@ -418,11 +452,16 @@ const RAMP_AREAS = [
       // The deck all the way round, with the ramp's way up and the smuggling holds' stretch cut out
       // of it (that stretch's floor is SMUGGLING_FLOOR, less a plate's hole while it is up); and at
       // each opening a sill out to the wall line and a little past it, to meet the floor beyond.
-      { kind: 'ring', at: [0, 0], r0: RING.r0 + CORRIDOR.clear, r1: RING.r1 - CORRIDOR.outset, y: 0, holes: [PIT, { kind: 'ring', at: [0, 0], r0: 0, r1: RING.r1 + 1, a0: LAYOUT.smuggling.from, a1: LAYOUT.smuggling.to }] },
+      { kind: 'ring', at: [0, 0], r0: RING.r0 + CORRIDOR.clear, r1: RING.r1 - CORRIDOR.outset, a0: RING_LIMITS[0], a1: RING_LIMITS[1], y: 0, holes: [PIT, { kind: 'ring', at: [0, 0], r0: 0, r1: RING.r1 + 1, a0: LAYOUT.smuggling.from, a1: LAYOUT.smuggling.to }] },
       ...OPENINGS.map((o) => ({ kind: 'rect', at: [o.r * Math.sin(o.b), o.r * Math.cos(o.b)], half: [o.sill, 0.6], turn: o.b, y: 0 })),
+      ...HOLD_JOINS.map(({ floor }) => ({ kind: 'poly', points: floor, y: 0 })),
       // Round the ramp's head the feet come as near the inner wall as the ramp's floor does (NEAR),
       // to reach the ramp control and to cross from the ramp onto the deck.
       { kind: 'ring', at: [0, 0], r0: RING.r0 + CORRIDOR.inset, r1: RING.r0 + CORRIDOR.clear + 0.05, a0: -2.2, a1: -1.15, y: 0, holes: [PIT] },
+    ],
+    blocks: [
+      { at: [-1.48, 6.48], r: 0.19 },                    // the well jamb beside the starboard hold approach
+      { kind: 'ring', at: [0, 0], r0: RING.r1 - 0.44, r1: RING.r1, a0: HOLD_JOINS[0].bearing - 0.075, a1: HOLD_JOINS[0].bearing },
     ],
     anchors: {
       head: { at: ring(PITB[1] + 0.12, RING.r0 + 0.5), facing: PITB[1] + 0.12 - Math.PI / 2 },
@@ -495,6 +534,14 @@ export const SEATS = [
   { id: 'cockpit-aft-starboard', name: 'falcon-seat-starboard', u: -0.8, z: 11.95, label: 'Seat behind the co-pilot: sit' },
 ];
 export const SEATED_EYE = 1.22;                         // a seated eye over the floor
+const PILOT = SEATS.find((seat) => seat.helm);
+const HELM_EYE = [CX + PILOT.u, SEATED_EYE, PILOT.z - 0.08];
+export const HELM = {
+  bearing: Math.atan2(HELM_EYE[0], HELM_EYE[2]),
+  r: Math.hypot(HELM_EYE[0], HELM_EYE[2]),
+  eye: HELM_EYE,
+  look: [HELM_EYE[0], 0.2, HELM_EYE[2] + 20],
+};
 // A seat's blocks: its back, its cushion and its arms round a gap where the seated eye is, so the
 // eye is over the floor though the feet cannot walk into the seat. Each is thicker than the longest
 // step a slow frame takes (the frame's time is held to 0.05 s, at 5.5 m/s), so no step jumps one.
@@ -560,97 +607,74 @@ const COCKPIT_DOORWAYS = [
 // The main hold (hold.js)
 ///////////////
 
-// A wedge of the saucer between the ring corridor's inner wall and the ladder well, from bearing
-// a0 forward to a1 aft; its doorway a round padded arch in the corridor's inner wall (25, 28).
-const [HA0, HA1] = LAYOUT.hold.span;
-const pt = (b, r) => [r * Math.sin(b), r * Math.cos(b)];
 export const HOLD = {
-  a0: HA0,                                              // the forward wall, a bearing
-  a1: HA1,                                              // the aft wall
-  door: LAYOUT.hold.bearing,                            // the doorway in the corridor's inner wall
-  rIn: 2.3,                                             // the inner wall, toward the ladder well
-  rOut: RING.r0 - 0.07,                                 // the outer wall, just inside the corridor's
-  high: 2.55,                                           // the ceiling
-  gap: 0.3,                                             // how far the feet keep from a wall
-  gapOut: 0.56,                                         // and from the outer wall, whose pipes and hoses stand 30 cm proud of it
-  doorHalf: ARCH.open / 2,
-  doorHigh: 2.2,
-  table: { at: pt(1.62, 4.75), face: 1.62, r: 0.62 },   // the dejarik table: its middle, the bearing about it the couch wraps round on, its rim (26)
-  couch: { half: 1.62, front: 0.94, seat: 1.32, back: 1.5, alcove: 1.6 },  // half its sweep round the table, radians, and its radii from the table's middle
-  bench: { a0: 0.78, a1: 1.32, deep: 0.5 },             // the padded bench on the inner wall (25)
-  shelves: { a0: 1.45, a1: 2.15, deep: 0.45 },          // shelves of sacks, barrels and coils on the inner wall, under three strip lamps (29)
-  console: { a: 0.92, r: 5.95, half: [0.7, 0.28] },     // the console with green screens and lit keys by the outer wall, aft of the door (25)
-  cargo: { a: 0.4, r: 3.0, size: 0.75 },                // crates and dull grey-brown drums stowed in the forward corner by the inner wall (25, 26)
-  crate: { a: 0.36, r: 5.3, size: 0.45 },               // the silver ribbed crate in the forward corner by the outer wall (30)
-  remote: pt(0.98, 3.85),                               // where the training remote drifts about (29)
-  station: 3.75,                                        // the engineering station's middle on the aft wall, in its bay (31)
+  high: HOLD_FOOTPRINT.high,
+  table: { at: [1.05, 5.35], face: 0.68, r: 0.62 },
+  couch: { half: 1.48, front: 0.94, seat: 1.32, back: 1.5, alcove: 1.6 },
+  bench: { at: [4.27, 2.73], turn: -Math.PI / 2 },
+  shelves: { at: [4.6, 3.9], turn: -Math.PI / 2 },
+  console: { at: [3.56, 2.38], turn: 0 },
+  cargo: { at: [3.82, 6.59], turn: Math.PI },
+  crate: { at: [4.02, 4.31], turn: -0.25 },
+  remote: [3.15, 4.52],
+  station: { at: [1.51, 2.025], turn: 0 },
+  bunk: { at: [2.75, 7.2], turn: Math.PI },
 };
-// Sitting at the engineering station: in its chair, out from the aft bulkhead, facing the panel.
+
+// The seated and standing positions follow the physical furniture.
+const seatAt = (x, z, turn, d, y) => [x + d * Math.sin(turn), y, z + d * Math.cos(turn)];
 export const STATION_CHAIR = (() => {
-  const b = HOLD.a1 - 0.02 / HOLD.station;
-  const [sx, sz] = pt(b, HOLD.station);
-  const out = [-Math.cos(b), Math.sin(b)];              // from the aft bulkhead into the room
-  const at = (d, y) => [sx + out[0] * d, y, sz + out[1] * d];
-  const ground = (d) => {
-    const [x, , z] = at(d, 0);
-    return [x, z];
-  };
-  return { eye: at(1.0, 1.28), look: at(-2, 2.55), stand: at(1.75, 0), desk: ground(0.4), back: ground(1.42), turn: Math.atan2(out[0], out[1]) };
+  const { at: [x, z], turn } = HOLD.station;
+  const at = (d, y) => seatAt(x, z, turn, d, y);
+  return { eye: at(1.0, 1.28), look: at(-2, 2.55), stand: at(1.76, 0) };
 })();
-// Sitting on the couch: the eye over the front of the seat at its middle, leaning over the board.
 export const COUCH_SEAT = {
-  eye: [HOLD.table.at[0] + 0.89 * Math.sin(HOLD.table.face), 1.17, HOLD.table.at[1] + 0.89 * Math.cos(HOLD.table.face)],
-  look: [HOLD.table.at[0] - 3 * Math.sin(HOLD.table.face), 0.55, HOLD.table.at[1] - 3 * Math.cos(HOLD.table.face)],
+  eye: seatAt(...HOLD.table.at, HOLD.table.face, 0.89, 1.17),
+  look: seatAt(...HOLD.table.at, HOLD.table.face, -3, 0.55),
 };
-const wallBlock = ({ a0, a1, deep }) => ({ kind: 'ring', at: [0, 0], r0: 0, r1: HOLD.rIn + deep + HOLD.gap, a0: a0 - 0.12, a1: a1 + 0.12 });
 const HOLD_AREAS = [
   {
     id: 'hold',
     name: 'Main hold',
     zone: 'hold',
-    origin: [0, 0, 0],
+    origin: [1.9, 0, 4.6],
     budget: 32000,
     lights: 4,
-    spawn: { at: ring(HOLD.door, HOLD.rOut - 1.4), facing: HOLD.door },
+    spawn: { at: [2.78, 0, 4.1], facing: 1.1 },
     shapes: [
-      // The floor of the wedge, kept off its walls, and the throat out through the doorway onto
-      // the corridor's floor.
-      {
-        kind: 'poly',
-        y: 0,
-        points: [
-          ...Array.from({ length: 13 }, (_, i) => pt(HA0 + HOLD.gap / (HOLD.rOut - HOLD.gapOut) + ((HA1 - HA0 - (2 * HOLD.gap) / (HOLD.rOut - HOLD.gapOut)) * i) / 12, HOLD.rOut - HOLD.gapOut)),
-          ...Array.from({ length: 7 }, (_, i) => pt(HA1 - HOLD.gap / (HOLD.rIn + HOLD.gap) - ((HA1 - HA0 - (2 * HOLD.gap) / (HOLD.rIn + HOLD.gap)) * i) / 6, HOLD.rIn + HOLD.gap)),
-        ],
-      },
-      { kind: 'rect', at: pt(HOLD.door, RING.r0), half: [HOLD.doorHalf - 0.41, 0.8], turn: HOLD.door, y: 0 },
+      { kind: 'poly', y: 0, points: [[0.54, 2.29], [4.27, 2.29], [4.27, 6.91], [-0.83, 6.91], [-0.83, 5.48]] },
+      ...HOLD_FOOTPRINT.ringDoors.map(({ at: [x, , z], facing }) => ({
+        kind: 'rect', at: [x - 0.28 * Math.sin(facing), z], half: [0.27, 0.3], turn: facing, y: 0,
+      })),
     ],
     blocks: [
-      { at: HOLD.table.at, r: 0.85 },                   // the table on its drum pedestal
-      { kind: 'ring', at: HOLD.table.at, r0: HOLD.couch.front, r1: 3.2, a0: HOLD.table.face - HOLD.couch.half - 0.12, a1: HOLD.table.face + HOLD.couch.half + 0.12 },  // the couch in its alcove
-      ...[-1, 1].map((side) => {
-        const [x, z] = pt(HOLD.table.face + side * HOLD.couch.half, HOLD.couch.front);
-        return { at: [HOLD.table.at[0] + x, HOLD.table.at[1] + z], r: 0.3 };  // the couch's ends
-      }),
-      wallBlock(HOLD.bench),                            // the bench
-      wallBlock(HOLD.shelves),                          // the shelves
-      { at: pt(HOLD.console.a, HOLD.console.r), half: [HOLD.console.half[0] + 0.16, HOLD.console.half[1] + 0.12], turn: HOLD.console.a },  // its keys and pipes overhang it  // the green-screen console
-      { at: STATION_CHAIR.desk, half: [1.1, 0.45], turn: STATION_CHAIR.turn },  // the engineering station's desk
-      { at: STATION_CHAIR.back, r: 0.22 },              // the back of its chair
-      { at: pt(HOLD.cargo.a, HOLD.cargo.r), r: HOLD.cargo.size },  // the cargo
-      { at: pt(HOLD.crate.a, HOLD.crate.r), r: HOLD.crate.size },  // the silver crate
+      { at: HOLD.table.at, r: 0.85 },
+      { kind: 'ring', at: HOLD.table.at, r0: HOLD.couch.front - 0.035, r1: HOLD.couch.alcove + 0.2, a0: HOLD.table.face - HOLD.couch.half - 0.13, a1: HOLD.table.face + HOLD.couch.half + 0.13 },
+      ...[-1, 1].map((side) => ({
+        at: seatAt(...HOLD.table.at, HOLD.table.face + side * HOLD.couch.half, HOLD.couch.front, 0).filter((_, i) => i !== 1),
+        r: 0.21,
+      })),
+      { at: HOLD.bench.at, half: [0.37, 0.63], turn: HOLD.bench.turn },
+      { at: [4.29, 3.89], half: [0.43, 0.91] },
+      { at: HOLD.console.at, half: [0.76, 0.34], turn: HOLD.console.turn },
+      { at: [1.51, 2.43], half: [1.17, 0.36] },
+      { at: [1.51, 3.39], half: [0.32, 0.15] },
+      { at: HOLD.cargo.at, half: [0.7, 0.63], turn: HOLD.cargo.turn },
+      { at: HOLD.crate.at, half: [0.44, 0.34], turn: HOLD.crate.turn },
+      { at: [2.75, 6.95], half: [1.05, 0.32] },
     ],
     anchors: {
-      door: { at: ring(HOLD.door, HOLD.rOut - 0.8), facing: HOLD.door },
-      table: { at: [HOLD.table.at[0] - 1.6 * Math.sin(HOLD.table.face), 0, HOLD.table.at[1] - 1.6 * Math.cos(HOLD.table.face)], facing: HOLD.table.face + Math.PI },
-      shelves: { at: ring((HOLD.shelves.a0 + HOLD.shelves.a1) / 2, HOLD.rIn + 1.6), facing: (HOLD.shelves.a0 + HOLD.shelves.a1) / 2 },
-      console: { at: ring(HOLD.console.a, HOLD.console.r - 1.2), facing: HOLD.console.a + Math.PI },
+      door: { at: [-0.73, 0, 6.34], facing: Math.PI / 2 },
+      portDoor: { at: [4.2, 0, 5.2], facing: -Math.PI / 2 },
+      table: { at: seatAt(...HOLD.table.at, HOLD.table.face, -1.6, 0), facing: HOLD.table.face + Math.PI },
+      shelves: { at: [3.15, 0, 3.84], facing: -Math.PI / 2 },
+      console: { at: [3.55, 0, 3.47], facing: 0 },
     },
   },
 ];
-const HOLD_DOORWAYS = [
-  { id: 'hold-door', between: ['corridor', 'hold'], at: ring(HOLD.door, RING.r0), span: [HOLD.doorHalf * 2, HOLD.doorHigh], facing: HOLD.door + Math.PI },
-];
+const HOLD_DOORWAYS = HOLD_FOOTPRINT.ringDoors.map(({ id, at, span, facing }) => ({
+  id, at, span, facing, between: ['hold', 'corridor'],
+}));
 
 ///////////////
 // The gun well and the two turrets (turrets.js)
@@ -678,6 +702,7 @@ export const TURRETS = {
   pod: { at: 0.6, r: 1.25 },                            // a pod: its middle out along the turrets' bearing, and its wall's radius: cramped (40)
   seat: 0.9,                                            // the gunner's seat post, out from the ladder
   eye: 1.06,                                            // the seated eye, out from the ladder
+  grips: { top: 0.58, bottom: 0.54 },                   // the control column's handgrips, forward of the seat post
   breech: 1.68,                                         // the white curved breech housing beside the gunner, out from the ladder (40, 41)
 };
 const lookOut = Math.atan2(-WD[0], -WD[1]);
@@ -705,7 +730,12 @@ const TURRET_AREAS = [
       lights: 1,
       spawn: { at: STEP_OFF(deck), facing: lookOut },
       shapes: [{ kind: 'circle', at: wellAt(TURRETS.pod.at), r: TURRETS.pod.r - TURRETS.gap, y: deck, holes: which === 'top' ? [{ kind: 'circle', at: [OX, OZ], r: TURRETS.hatch }] : [] }],
-      blocks: [{ at: wellAt(TURRETS.seat), r: 0.14 }, { at: wellAt(TURRETS.breech), r: 0.3 }, ...(which === 'bottom' ? [{ at: wellAt(0.3), half: [0.3, 0.2], turn: Math.atan2(wellAt(1)[0] - wellAt(0)[0], wellAt(1)[1] - wellAt(0)[1]) }] : [])],  // the seat, the breech, the ladder's foot
+      blocks: [
+        { at: wellAt(TURRETS.seat), r: 0.14 },
+        { at: wellAt(TURRETS.breech), r: 0.3 },
+        { at: wellAt(TURRETS.seat + TURRETS.grips[which] - 0.05), half: [0.30, 0.20], turn: WFACE },
+        ...(which === 'bottom' ? [{ at: wellAt(0.3), half: [0.3, 0.2], turn: WFACE }] : []),
+      ],
     };
   }),
 ];
@@ -737,7 +767,7 @@ export const SMUGGLING = {
   rc: RING.r0 + 0.28 + 0.5,                             // the plates' middle line: nearer the inner wall, leaving a way past by the outer
   gap: 0.12,                                            // deck between the two plates
   keep: 0.12,                                           // how far round an open plate's hole the feet keep off
-  swing: 0.62,                                          // how far a plate tilts up, radians: a shallow angle (21, 22)
+  swing: 1.04,                                          // how far a plate tilts up to clear the opening
   hide: 0.85,                                           // a crouching eye over the compartment's floor
   below: -0.6,                                          // feet lower than this are down in a compartment
 };
@@ -798,6 +828,10 @@ const SMUGGLING_AREAS = [
     lights: 0,
     spawn: { at: downAt(plate), facing: plate.bearing - Math.PI / 2 },
     shapes: [compartmentFloor(plate)],
+    blocks: [
+      { at: plateSpot(plate, 0.48, 0), half: [0.25, 0.46], turn: plate.bearing },
+      ...(plate.holds === 'spice' ? [{ at: plateSpot(plate, -0.59, 0.26), half: [0.15, 0.19], turn: plate.bearing }] : []),
+    ],
   })),
 ];
 
@@ -882,6 +916,7 @@ const QUARTERS_AREAS = [
 const QUARTERS_DOORWAYS = [
   { id: 'quarters-bunks-door', between: ['corridor', 'bunks'], at: ring(QB, R1), span: [QUARTERS.bunks.door * 2, QUARTERS.bunks.lintel], facing: QB + Math.PI },
   { id: 'quarters-engine-door', between: ['corridor', 'engine'], at: ring(QE, R1), span: [QUARTERS.engine.door * 2, QUARTERS.engine.lintel], facing: QE + Math.PI },
+  { id: 'hyperdrive-access', between: ['engine', 'hyperdrive'], at: roomPoint(QE, BAYQ.x0, 0, (BAYQ.z0 + BAYQ.z1) / 2), span: [BAYQ.z1 - BAYQ.z0, BAYQ.high], facing: QE - Math.PI / 2 },
 ];
 
 ///////////////
@@ -917,13 +952,6 @@ const PROPS = {
     { at: [-8.05, 0.05], half: [0.11, 0.11] },
     { at: [-6.45, 1.97], r: 0.2 },                      // a hose low on the inner wall by the ramp's head
     { at: [-8.4, 1.1], half: [0.06, 0.06] },
-    { at: [3.2, 5.6], half: [0.06, 0.06] },
-  ],
-  'hold': [
-    { at: [4.36, -1.84], half: [0.18, 0.18] },
-    { at: [1.6, 3.4], half: [0.06, 0.06] },
-    { at: [1.95, 3.05], half: [0.11, 0.11] },
-    { at: [2, 2.85], half: [0.06, 0.11] },
   ],
   'well': [
     { at: [-0.2, 0.45], half: [0.16, 0.11] },
@@ -936,24 +964,8 @@ const PROPS = {
     { at: [-5.05, 4.9], half: [0.11, 0.06] },
     { at: [-4.9, 6], half: [0.06, 0.06] },
   ],
-  'smuggling-aft': [
-    { at: [-6.2, 4.1], half: [0.16, 0.06] },
-    { at: [-6.2, 4.25], half: [0.16, 0.11] },
-    { at: [-6, 4.2], half: [0.06, 0.06] },
-    { at: [-5.8, 4.9], half: [0.06, 0.06] },
-    { at: [-5.55, 4.9], half: [0.21, 0.16] },
-    { at: [-5.5, 4.65], half: [0.16, 0.11] },
-    { at: [-5.6, 5.1], half: [0.06, 0.06] },
-    { at: [-5.25, 4.6], half: [0.11, 0.16] },
-    { at: [-5.25, 4.85], half: [0.11, 0.11] },
-    { at: [-5.1, 4.7], half: [0.06, 0.06] },
-    { at: [-5.4, 4.5], half: [0.08, 0.08] },
-  ],
   'turret-bottom': [
     { at: [1.12, -0.28], r: 0.2 },                      // a hose hanging from the pod's roof
-  ],
-  'smuggling-fore': [
-    { at: [-4.7, 5.8], half: [0.06, 0.06] },
   ],
   'engine': [
     { at: [0, -11.2], half: [2.3, 0.7] },               // the drum's cradles and the pipes round them
@@ -978,11 +990,17 @@ export const AREAS = {
   quarters: QUARTERS_AREAS,
 };
 export const DOORWAYS = {
-  ramp: [],
+  ramp: [{ id: 'ramp-head', between: ['ramp', 'corridor'], at: [TOP[0], rampFloor(...TOP), TOP[1]], span: [2 * HALF * GROW, ARCH.high], facing: RAMP_HEADING + Math.PI }],
   cockpit: COCKPIT_DOORWAYS,
   hold: HOLD_DOORWAYS,
   turrets: TURRET_DOORWAYS,
-  smuggling: [],
+  smuggling: PLATES.map((plate) => ({
+    id: `smuggling-${plate.id}-hatch`,
+    between: ['smuggling', `smuggling-${plate.id}`],
+    at: [plate.at[0], 0, plate.at[1]],
+    span: [SMUGGLING.along, SMUGGLING.across],
+    facing: plate.bearing,
+  })),
   quarters: QUARTERS_DOORWAYS,
 };
 
