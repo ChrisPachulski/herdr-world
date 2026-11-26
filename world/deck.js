@@ -922,11 +922,13 @@ function buildTerrace(plan, wedges) {
       pane.renderOrder = 2;
       box(tilt, long, 0.045, 0.07, capMat, 0, 1.11, side * (half + 0.2), false);
     }
-    // Chevrons up the deck, pointing the way up: a few, lit, flush with it.
+    // Chevrons up the deck, pointing the way up: a few, lit, flush with it. The tilted frame's
+    // origin is the deck's middle, so they are laid from its foot (-long / 2) to short of its top.
     const lit = basic(accent, { opacity: 0.75, fog: false });
     for (let s = 3.4; s < long - 2; s += 6.4) {
       const mark = new THREE.Mesh(arrowShape, lit);
-      mark.position.set(s, 0.02, 0);
+      mark.name = 'ramp-chevron';
+      mark.position.set(s - long / 2, 0.02, 0);
       mark.renderOrder = 1;
       tilt.add(mark);
     }
