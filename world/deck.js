@@ -10,10 +10,10 @@ import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
 import { buildStation } from './station.js';
 import { buildChart } from './chart.js';
-import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, at, rectOf } from './bowl.js';
+import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, at, rectOf, baysOf } from './bowl.js';
+import { buildBays } from './bays.js';
 
-const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 40 };
-const CATWALK = 21;                                 // the height of the catwalk round the hall's wall  // the dome's rise as a share of its span, its open eye's radius, metres between mullions, ribs over the dome
+const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 40 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
 
 export { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH };
 export const FACE = "'DIN Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif";
@@ -386,68 +386,37 @@ function buildSkin(wall) {
   skirt.position.set(0, -4.5, CZ);
   g.add(skirt);
 
-  // The wall: glass from the terrace to the dome, in bays between mullions.
+  // The wall: glass from the terrace to the dome in wide bays, one slim post under each of the
+  // dome's ribs and nothing across the glass, so space reads as all but open. A dark rail at
+  // the glass's foot and head, a thin lit line round its top, and a strip of light up every
+  // other post.
   const lane = Math.asin((STREET + 1.6) / wall);
   const mouth = Math.asin(Math.min(0.95, (MOUTH.half + 1) / wall));
   const runs = [[lane, Math.PI - mouth], [Math.PI + mouth, TAU - lane]];
-  const glass = new THREE.MeshStandardMaterial({ color: '#8FB4E0', roughness: 0.08, metalness: 0.9, transparent: true, opacity: 0.075, depthWrite: false, side: THREE.DoubleSide, envMap: SHINE, envMapIntensity: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#8FB4E0', roughness: 0.08, metalness: 0.9, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide, envMap: SHINE, envMapIntensity: 0.5 });
   const tall = HIGH - RISE;
   for (const [a0, a1] of runs) {
     const pane = new THREE.Mesh(new THREE.CylinderGeometry(wall, wall, tall, Math.max(8, Math.round(200 * (a1 - a0) / TAU)), 1, true, a0, a1 - a0), glass);
     pane.position.set(0, RISE + tall / 2, CZ);
     pane.renderOrder = 2;
     g.add(pane);
-    for (const y of [RISE + 0.15, RISE + 1.1, RISE + tall * 0.55, HIGH - 0.2]) ring(g, wall, y, '#3A4553', y === RISE + 1.1 ? 0.05 : 0.16, 1, a0, a1 - a0).position.z = CZ;
-    ring(g, wall - 0.35, HIGH - 1.2, '#BFE0FF', 0.09, 1, a0, a1 - a0).position.z = CZ;
+    for (const y of [RISE + 0.1, HIGH - 0.2]) ring(g, wall, y, '#2A323D', 0.12, 1, a0, a1 - a0).position.z = CZ;
+    ring(g, wall - 0.25, HIGH - 0.9, '#BFE0FF', 0.05, 1, a0, a1 - a0).position.z = CZ;
   }
-  const mullions = [];
-  for (const [a0, a1] of runs) {
-    const n = Math.max(1, Math.round(((a1 - a0) * wall) / GLASS.bay));
-    for (let i = 0; i <= n; i += 1) {
-      const a = a0 + ((a1 - a0) * i) / n;
-      const [x, z] = at(a, wall);
-      mullions.push([x, RISE + tall / 2, z, a]);
-    }
-  }
-  many(g, new THREE.BoxGeometry(0.32, tall, 0.55), steel, mullions, true);
-  // Every third mullion carries a strip of light up its inner face: columns of light round the hall.
-  const strips = mullions.filter((_, i) => i % 3 === 0).map(([, , , a]) => {
-    const [x, z] = at(a, wall - 0.3);
-    return [x, RISE + tall / 2, z, a];
-  });
-  many(g, new THREE.BoxGeometry(0.07, tall - 3, 0.05), basic('#9FD8FF', { fog: false }), strips);
-  // The hall's frame: a heavy column up the glass under each of the dome's ribs, and a catwalk
-  // round the wall at mid-height, slung on brackets from the columns, lit from beneath.
   const inRuns = (a) => runs.some(([lo, hi]) => a > lo + 0.01 && a < hi - 0.01);
-  const columns = [];
-  const braces = [];
+  const posts = [];
+  const strips = [];
   for (let i = 0; i < GLASS.ribs; i += 1) {
     const a = ((i + 0.5) / GLASS.ribs) * TAU;
     if (!inRuns(a)) continue;
-    const [x, z] = at(a, wall - 0.45);
-    columns.push([x, RISE + tall / 2, z, a]);
-    const [bx, bz] = at(a, wall - 1.1);
-    braces.push([bx, CATWALK - 1.2, bz, a]);
+    const [x, z] = at(a, wall - 0.12);
+    posts.push([x, RISE + tall / 2, z, a]);
+    if (i % 2) continue;
+    const [sx, sz] = at(a, wall - 0.3);
+    strips.push([sx, RISE + tall / 2, sz, a]);
   }
-  many(g, new THREE.BoxGeometry(1.1, tall, 1.3), steel, columns, true);
-  many(g, new THREE.BoxGeometry(0.5, 2.2, 1.6), steel, braces);
-  const walkMat = std('#2E3641', { rough: 0.55, metal: 0.55, side: THREE.DoubleSide });
-  const under = [];
-  for (const [a0, a1] of runs) {
-    const deck = new THREE.Mesh(new THREE.RingGeometry(wall - 1.9, wall - 0.3, Math.max(8, Math.round(160 * (a1 - a0) / TAU)), 1, Math.PI / 2 - a1, a1 - a0), walkMat);
-    deck.rotation.x = -Math.PI / 2;
-    deck.position.set(0, CATWALK, CZ);
-    g.add(deck);
-    ring(g, wall - 1.9, CATWALK + 1.1, '#7CCBFF', 0.035, 0.6, a0, a1 - a0).position.z = CZ;
-    ring(g, wall - 1.9, CATWALK + 0.05, '#3A4553', 0.09, 1, a0, a1 - a0).position.z = CZ;
-    const n = Math.round(((a1 - a0) * wall) / 5);
-    for (let k = 0; k <= n; k += 1) {
-      const a = a0 + ((a1 - a0) * k) / n;
-      const [x, z] = at(a, wall - 1.1);
-      under.push([x, CATWALK - 0.08, z, a]);
-    }
-  }
-  many(g, new THREE.BoxGeometry(1.2, 0.06, 0.3), basic('#FFE6C2', { fog: false }), under);
+  many(g, new THREE.BoxGeometry(0.22, tall, 0.34), steel, posts, true);
+  many(g, new THREE.BoxGeometry(0.05, tall - 4, 0.04), basic('#9FD8FF', { opacity: 0.85, fog: false }), strips);
 
   // The openings' frames: lit edges up both sides of the mouth and of the bridge.
   for (const a of [Math.PI - mouth, Math.PI + mouth]) {
@@ -730,85 +699,32 @@ function buildPodium(scene) {
 // machines, a tint in each machine's colour on the floor of its wedge, and a tow path from the
 // podium's ring out to each wedge with the machine's name. `wedges` are the plan's wedges with
 // each machine's `accent`, `name` and whether it is `lit`.
-// The terrace's face toward the plaza, one span of it about 14 m long: a dark plinth, steel
-// panels between pilasters, the lit windows of the ops rooms under the terrace (some warm, some
-// cool, a few dark), a hazard-framed door, conduit along the top and small lamps. `lit` draws
-// only what glows, for the emissive map.
-function facade(lit, seed) {
+// The terrace's face toward the plaza, one span of it about 14 m long: smooth dark panels with
+// fine seams between them and one thin lit line low along its foot. The rooms under the terrace
+// are the crew bays (bays.js), seen as real rooms behind their own glass, so the face itself
+// carries nothing painted on. `lit` draws only what glows, for the emissive map.
+function facade(lit) {
   const W = 1024;
   const H = 512;
-  const rand = seeded(seed);
   return canvasTex(W, H, (g) => {
-    g.fillStyle = lit ? '#000000' : '#232A33';
+    g.fillStyle = lit ? '#000000' : '#1C222A';
     g.fillRect(0, 0, W, H);
-    const bays = 4;
-    const bw = W / bays;
-    for (let i = 0; i < bays; i += 1) {
-      const x0 = i * bw;
-      if (!lit) {
-        g.fillStyle = '#2B333E';
-        g.fillRect(x0 + 18, 40, bw - 36, H - 120);
-        g.fillStyle = 'rgba(170,200,235,0.08)';
-        g.fillRect(x0 + 18, 40, bw - 36, 3);
-        g.fillStyle = '#151A21';                    // the pilaster between bays
-        g.fillRect(x0, 0, 18, H);
-        g.fillStyle = '#323B47';
-        g.fillRect(x0 + 4, 0, 10, H);
-      }
-      const kind = i === 1 && rand() < 0.7 ? 'door' : 'windows';
-      if (kind === 'door') {
-        if (!lit) {
-          g.fillStyle = '#1A1F26';
-          g.fillRect(x0 + bw * 0.28, H * 0.34, bw * 0.44, H * 0.5);
-          for (let k = 0; k < 10; k += 1) {          // hazard frame
-            g.fillStyle = k % 2 ? '#E0B22A' : '#141414';
-            g.fillRect(x0 + bw * 0.24 + k * bw * 0.052, H * 0.3, bw * 0.052, H * 0.035);
-          }
-          g.fillStyle = '#3A424D';
-          g.fillRect(x0 + bw * 0.495, H * 0.34, 4, H * 0.5);
-        }
-        g.fillStyle = lit ? '#FFB84D' : '#7A5A2A';   // the lamp over it
-        g.fillRect(x0 + bw * 0.44, H * 0.24, bw * 0.12, H * 0.025);
-        g.fillStyle = lit ? '#5CFF9C' : '#2C6A44';   // its open light
-        g.fillRect(x0 + bw * 0.74, H * 0.55, 10, 10);
-      } else {
-        const warm = rand() < 0.55;
-        const panes = 3;
-        for (let k = 0; k < panes; k += 1) {
-          const on = rand() < 0.8;
-          const px = x0 + 34 + k * ((bw - 68) / panes);
-          const pw = (bw - 68) / panes - 10;
-          g.fillStyle = lit ? (on ? (warm ? '#FFD9A0' : '#A8DCFF') : '#000000') : on ? (warm ? '#6B5A40' : '#3E5A70') : '#10141A';
-          g.fillRect(px, H * 0.3, pw, H * 0.22);
-          if (on && !lit) {                         // a figure or a screen inside, now and then
-            g.fillStyle = 'rgba(10,14,20,0.55)';
-            if (rand() < 0.4) g.fillRect(px + pw * 0.3, H * 0.4, pw * 0.12, H * 0.12);
-          }
-          if (lit && on) {
-            g.fillStyle = warm ? 'rgba(255,217,160,0.25)' : 'rgba(168,220,255,0.25)';
-            g.fillRect(px - 6, H * 0.3 - 6, pw + 12, H * 0.22 + 12);
-          }
-        }
-        if (!lit) {                                 // mullions and a sill
-          g.fillStyle = '#1A2028';
-          g.fillRect(x0 + 30, H * 0.52, bw - 60, 8);
-        }
-        // a status strip under the windows
-        g.fillStyle = lit ? (warm ? '#FFB84D' : '#7CCBFF') : '#2E4458';
-        g.fillRect(x0 + 40, H * 0.6, bw * 0.3, 5);
-      }
-    }
     if (!lit) {
-      g.fillStyle = '#12161C';                      // the plinth
-      g.fillRect(0, H - 70, W, 70);
-      g.fillStyle = '#0B0E12';
-      g.fillRect(0, H - 74, W, 4);
-      g.fillStyle = '#39424E';                      // conduit along the top
-      g.fillRect(0, 10, W, 9);
-      g.fillRect(0, 24, W, 5);
+      for (let i = 0; i < 4; i += 1) {
+        const x0 = (i * W) / 4;
+        const fade = g.createLinearGradient(0, 0, 0, H);
+        fade.addColorStop(0, '#242B35');
+        fade.addColorStop(1, '#1A2028');
+        g.fillStyle = fade;
+        g.fillRect(x0 + 3, 0, W / 4 - 6, H);
+        g.fillStyle = '#12161C';                    // the seam between panels
+        g.fillRect(x0, 0, 3, H);
+      }
+      g.fillStyle = '#12161C';
+      g.fillRect(0, H * 0.5, W, 2);
     }
-    g.fillStyle = lit ? '#7CCBFF' : '#2E4458';      // a lit line along the plinth
-    g.fillRect(0, H - 66, W, 3);
+    g.fillStyle = lit ? '#5E8FB8' : '#2E4458';      // one lit line along the foot
+    g.fillRect(0, H - 30, W, 3);
   });
 }
 
@@ -842,23 +758,37 @@ function buildTerrace(plan, wedges) {
   g.add(deck);
   const faceMat = new THREE.MeshStandardMaterial({ color: '#1E242D', roughness: 0.8, metalness: 0.3, side: THREE.DoubleSide });
   const spans = Math.max(4, Math.round(((TAU - 2 * a0) * r0) / 14));
-  const faceMap = facade(false, 31);
-  const faceGlow = facade(true, 31);
+  const faceMap = facade(false);
+  const faceGlow = facade(true);
   for (const m of [faceMap, faceGlow]) {
     m.wrapS = THREE.RepeatWrapping;
     m.repeat.set(spans, 1);
   }
   const frontMat = new THREE.MeshStandardMaterial({ map: faceMap, emissiveMap: faceGlow, emissive: '#FFFFFF', emissiveIntensity: 1.25, roughness: 0.6, metalness: 0.4, envMap: SHINE, envMapIntensity: 0.5, side: THREE.DoubleSide });
-  const face = new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, RISE, 160, 1, true, a0, TAU - 2 * a0), frontMat);
-  face.position.set(0, RISE / 2, CZ);
-  face.receiveShadow = true;
-  g.add(face);
-  // A light line along the face's top edge.
-  ring(g, r0 - 0.05, 0.25, '#4A5A70', 0.08, 1, a0, TAU - 2 * a0).position.z = CZ;
+  // The face is open where each crew bay's glass stands in it (bays.js builds the bay).
+  const bays = baysOf(plan);
+  const cuts = bays.map((bay) => [bay.phi - (bay.w / 2 + 0.6) / r0, bay.phi + (bay.w / 2 + 0.6) / r0]).sort((a, b) => a[0] - b[0]);
+  const pieces = [];
+  let left = a0;
+  for (const [lo, hi] of cuts) {
+    if (lo > left) pieces.push([left, lo]);
+    left = Math.max(left, hi);
+  }
+  if (TAU - a0 > left) pieces.push([left, TAU - a0]);
+  for (const [lo, hi] of pieces) {
+    const shell = new THREE.CylinderGeometry(r0, r0, RISE, Math.max(2, Math.round((160 * (hi - lo)) / TAU)), 1, true, lo, hi - lo);
+    const uv = shell.attributes.uv;                 // the panels keep their size on a shorter piece
+    for (let i = 0; i < uv.count; i += 1) uv.setX(i, (uv.getX(i) * (hi - lo)) / (TAU - 2 * a0));
+    const part = new THREE.Mesh(shell, frontMat);
+    part.position.set(0, RISE / 2, CZ);
+    part.receiveShadow = true;
+    g.add(part);
+  }
+  g.add(buildBays(bays, wedges, { shine: SHINE }));
   // The lane's sides, where the terrace is cut through: the same ops rooms looking onto the lane.
   const lengthOut = Math.sqrt(r1 * r1 - STREET * STREET) - Math.sqrt(r0 * r0 - STREET * STREET);
-  const sideMap = facade(false, 47);
-  const sideGlow = facade(true, 47);
+  const sideMap = facade(false);
+  const sideGlow = facade(true);
   for (const m of [sideMap, sideGlow]) {
     m.wrapS = THREE.RepeatWrapping;
     m.repeat.set(Math.max(1, Math.round(lengthOut / 14)), 1);
@@ -898,10 +828,9 @@ function buildTerrace(plan, wedges) {
     disc.renderOrder = 1;
     g.add(disc);
   }
-  // Each berth's box painted on its floor: a yellow line round the hull's footprint with a
-  // margin, heavier at the corners, so every ship reads as parked in its own marked bay.
-  const paint = basic('#C9A227', { opacity: 0.55, fog: false });
-  const corner = basic('#E0B22A', { opacity: 0.9, fog: false });
+  // Each berth's box painted on its floor: a fine line round the hull's footprint with a margin,
+  // so every ship reads as parked in its own marked bay.
+  const paint = basic('#C9A227', { opacity: 0.32, fog: false });
   for (const berth of plan.berths ?? []) {
     const rect = rectOf(berth, 1.2);
     const mark = new THREE.Group();
@@ -909,12 +838,8 @@ function buildTerrace(plan, wedges) {
     mark.rotation.y = rect.turn;
     const [hx, hz] = rect.half;
     for (const s of [-1, 1]) {
-      box(mark, 0.14, 0.01, hz * 2, paint, s * hx, 0, 0, false);
-      box(mark, hx * 2, 0.01, 0.14, paint, 0, 0, s * hz, false);
-      for (const t of [-1, 1]) {
-        box(mark, 0.3, 0.012, 2.2, corner, s * hx, 0.002, t * (hz - 1.1), false);
-        box(mark, 2.2, 0.012, 0.3, corner, s * (hx - 1.1), 0.002, t * hz, false);
-      }
+      box(mark, 0.07, 0.01, hz * 2, paint, s * hx, 0, 0, false);
+      box(mark, hx * 2, 0.01, 0.07, paint, 0, 0, s * hz, false);
     }
     mark.renderOrder = 1;
     g.add(mark);
@@ -944,13 +869,18 @@ function buildTerrace(plan, wedges) {
   last.position.set(0, RISE + 1.1, CZ);
   g.add(last);
   // The grand ramps: one up the middle of each bay, from the plaza to the terrace's edge. A
-  // plated deck between two parapets, each capped with a rail lit in the bay's colour, hazard
-  // chevrons pointing up it, a lit threshold where it meets the terrace, and a pylon either side
-  // of its foot with a lamp and the bay's name.
+  // plated deck between two low glass rails, each capped with a line lit in the bay's colour,
+  // a few lit chevrons laid flat on it pointing up, and a lit threshold where it meets the
+  // terrace.
   const rampMat = new THREE.MeshStandardMaterial({ color: '#2E3641', roughness: 0.6, metalness: 0.45, envMap: SHINE, envMapIntensity: 0.6 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: '#3A4350', roughness: 0.5, metalness: 0.55, envMap: SHINE, envMapIntensity: 0.9 });
-  const pylonMat = std('#4A5361', { rough: 0.45, metal: 0.6 });
-  const chevron = basic(HAZARD, { opacity: 0.9, fog: false });
+  const railGlass = new THREE.MeshStandardMaterial({ color: '#9FC4EA', roughness: 0.06, metalness: 0.8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMap: SHINE, envMapIntensity: 0.8 });
+  const kick = std('#1E242D', { rough: 0.5, metal: 0.6 });
+  // A chevron lying flat, its point up the ramp (+x): one joined piece, not two bars.
+  const arrow = new THREE.Shape();
+  [[-0.35, -1.2], [0.45, 0], [-0.35, 1.2], [-0.7, 1.2], [0.1, 0], [-0.7, -1.2]].forEach(([x, y], i) => (i ? arrow.lineTo(x, y) : arrow.moveTo(x, y)));
+  arrow.closePath();
+  const arrowShape = new THREE.ShapeGeometry(arrow);
+  arrowShape.rotateX(-Math.PI / 2);
   for (const ramp of plan.ramps) {
     const wedge = wedges.find((item) => item.machine === ramp.machine);
     const accent = wedge?.lit ? wedge.accent : '#8FB8E0';
@@ -983,39 +913,36 @@ function buildTerrace(plan, wedges) {
     tilt.add(deck);
     deck.receiveShadow = true;
     holder.add(tilt);
-    // The parapets: a low wall either side along the slope, capped with a lit rail.
+    // The rails: a low pane of glass either side along the slope, on a dark kick strip, its top
+    // edge lit in the bay's colour.
+    const capMat = basic(accent, { opacity: 0.95, fog: false });
     for (const side of [-1, 1]) {
-      const wall = box(tilt, long, 1.1, 0.4, wallMat, 0, 0.55, side * (half + 0.2), false);
-      wall.castShadow = true;
-      box(tilt, long, 0.07, 0.46, basic(accent, { opacity: 0.95, fog: false }), 0, 1.14, side * (half + 0.2), false);
-      box(tilt, long, 0.05, 0.05, basic(T.holo, { opacity: 0.7, fog: false }), 0, 0.06, side * (half - 0.03), false);
+      box(tilt, long, 0.14, 0.2, kick, 0, 0.07, side * (half + 0.2), false);
+      const pane = box(tilt, long, 0.95, 0.03, railGlass, 0, 0.62, side * (half + 0.2), false);
+      pane.renderOrder = 2;
+      box(tilt, long, 0.045, 0.07, capMat, 0, 1.11, side * (half + 0.2), false);
     }
-    // Chevrons up the deck, pointing the way up.
-    for (let s = 2.2; s < long - 1.5; s += 3.2) {
-      for (const side of [-1, 1]) {
-        const bar = box(tilt, 0.32, 0.012, 1.7, chevron, s, 0.02, side * 0.72, false);
-        bar.rotation.y = side * 0.6;
-      }
+    // Chevrons up the deck, pointing the way up: a few, lit, flush with it. The tilted frame's
+    // origin is the deck's middle, so they are laid from its foot (-long / 2) to short of its top.
+    const lit = basic(accent, { opacity: 0.75, fog: false });
+    for (let s = 3.4; s < long - 2; s += 6.4) {
+      const mark = new THREE.Mesh(arrowShape, lit);
+      mark.name = 'ramp-chevron';
+      mark.position.set(s - long / 2, 0.02, 0);
+      mark.renderOrder = 1;
+      tilt.add(mark);
     }
     // The threshold at the top, lit, and the landing plate it meets.
     box(holder, 0.25, 0.03, half * 2, basic(accent, { fog: false }), run - 0.15, RISE + 0.03, 0, false);
-    // Pylons either side of the foot, each with a lamp in the bay's colour.
-    for (const side of [-1, 1]) {
-      const z = side * (wide + 0.55);
-      box(holder, 0.7, 3.6, 0.7, pylonMat, 0.2, 1.8, z, false).castShadow = true;
-      box(holder, 0.74, 0.18, 0.74, basic(accent, { fog: false }), 0.2, 3.65, z, false);
-      box(holder, 0.06, 2.4, 0.72, basic(accent, { opacity: 0.8, fog: false }), -0.16, 1.9, z, false);
-    }
     g.add(holder);
     // The floor before its foot: the bay's name and the way up.
     const [mx, mz] = at(ramp.phi, ramp.from - 2);
     const mark = floorWords(g, `↑  ${(wedge?.name ?? 'TERRACE').toUpperCase()}  TERRACE`, 6.2, 0.85, accent, mx, 0.04, mz, ramp.phi + Math.PI);
     mark.material.opacity = 0.9;
   }
-  // Each machine's wedge: a tint on the floor, and a tow path from the podium's ring to it.
+  // Each machine's wedge: a lit line at the plaza's edge, and a tow path from the podium's ring to it.
   for (const wedge of wedges) {
     const tint = wedge.lit ? wedge.accent : '#6A6230';
-    band(g, plan.r0 - 2, r0 - 0.2, wedge.arc[0], wedge.arc[1], tint, 0.06).position.z = CZ;
     band(g, plan.r0 - 1.2, plan.r0 - 0.7, wedge.arc[0], wedge.arc[1], wedge.hot ? T.alert : tint, wedge.lit ? 0.75 : 0.4, 0.035).position.z = CZ;
     const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
     const nameR = Math.max(19.6, (17.5 + plan.r0 - 2.4) / 2);   // between the ring of stores ships' names and the berths' signs

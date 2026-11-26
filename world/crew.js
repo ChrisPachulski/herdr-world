@@ -9,11 +9,13 @@
 // blue-and-white livery, no gold plating, no face.
 //
 // They find their way on a grid laid over the hall. They keep to the floor tier: the plaza
-// round the podium, the floor between the floor tier's ships, and the lane to the stores; never
-// the ramps or the terrace. fleet.js says which floor is taken (ships, their signs) and where
+// round the podium, the floor between the floor tier's ships, the lane to the stores and the
+// crew bays under the terrace, in and out through their doors; never the ramps or the terrace.
+// Stopped beside a ship or at a bay's bench or thruster, they work on it: a roller puts out an
+// arm with a spark at its tip, an attendant reaches up with a spark in its hand. fleet.js says which floor is taken (ships, their signs) and where
 // it is worth stopping.
 import { THREE, std, basic, box, cyl, ball } from '../storyboard/rig.js';
-import { NEAR, HALL, CZ as HUB_Z, STREET, START, KEEP, at as onRing, rampRect } from './bowl.js';
+import { NEAR, HALL, CZ as HUB_Z, STREET, START, KEEP, at as onRing, rampRect, baysOf, bayRect, inBay, BAY_PARTS, BAY_WORK } from './bowl.js';
 import { within } from './floorplan.js';
 
 const CELL = 1.5;                                   // metres to a grid square
@@ -24,7 +26,12 @@ const ROWS = Math.floor((NEAR - 6 - Z0) / CELL);
 const SIZE = COLS * ROWS;
 const MARGIN = 0.9;                                 // room kept from anything standing on the floor
 const STEPS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+const WORK = [15, 35];                              // seconds spent at a job, a ship or a bay's bench
 const LAMP = '#EAF4FF';                             // the one light they carry: plain white, never a state colour
+const SPARK = new THREE.SphereGeometry(0.07, 8, 6);  // a working spark: cold white, like a welder's, never a state colour
+const HALO = new THREE.SphereGeometry(0.3, 12, 8);   // the glare round it
+const SPARK_LIT = new THREE.MeshBasicMaterial({ color: '#F2FAFF', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+const HALO_LIT = new THREE.MeshBasicMaterial({ color: '#7FC4FF', blending: THREE.AdditiveBlending, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
 const KINDS = {
   roller: { scale: 1.3, pace: 2.5, turn: 2.6, stay: [3, 9], shade: 0.62 },
   attendant: { scale: 1.2, pace: 1.25, turn: 1.9, stay: [6, 14], shade: 0.5 },
@@ -337,6 +344,17 @@ export function createCrew(scene, fleet, camera) {
       const lane = Math.abs(x) < STREET - 1 - MARGIN && z > HUB_Z;
       if (r < KEEP + 0.3 + MARGIN || (r > edge && !lane) || ramps.some((ramp) => within(ramp, x, z))) blocked[cell] = 1;
     }
+    // The crew bays: their floor and doorway are open to them, less what stands in each.
+    const bays = baysOf(layout);
+    for (const bay of bays) {
+      const room = [bayRect(bay, 0, bay.d / 2, bay.w / 2 - 0.9, bay.d / 2 - 0.9), bayRect(bay, 0, -0.6, 1.2, 2.6)];
+      const parts = BAY_PARTS.map((part) => bayRect(bay, part.u, part.v, part.hu + 0.5, part.hv + 0.5));
+      for (let cell = 0; cell < SIZE; cell += 1) {
+        const { x, z } = centreOf(cell);
+        if (parts.some((part) => within(part, x, z))) blocked[cell] = 1;
+        else if (room.some((part) => within(part, x, z))) blocked[cell] = 0;
+      }
+    }
     const found = [];
     const add = (x, z, lx, lz, tag) => {
       if (open(x, z)) found.push({ x, z, look: { x: lx, z: lz }, tag });
@@ -354,6 +372,13 @@ export function createCrew(scene, fleet, camera) {
     const ships = found.splice(0);
     for (const ship of ships) for (const [x, z] of ship.pending) add(x, z, ship.look.x, ship.look.z, 'ship');
     for (const haunt of fleet.haunts()) add(haunt.at.x, haunt.at.z, haunt.look.x, haunt.look.z, 'console');
+    for (const bay of bays) {
+      for (const work of BAY_WORK) {
+        const [x, z] = inBay(bay, work.u, work.v);
+        const [lx, lz] = inBay(bay, work.lu, work.lv);
+        add(x, z, lx, lz, 'bench');
+      }
+    }
     for (let i = 0; i < 8; i += 1) {
       const a = (i / 8) * Math.PI * 2 + 0.4;
       add(Math.sin(a) * 14.2, HUB_Z + Math.cos(a) * 14.2, 0, HUB_Z, 'dais');
@@ -398,8 +423,11 @@ export function createCrew(scene, fleet, camera) {
     const free = spots.filter((spot) => !taken.has(spot) && spot !== member.spot);
     const near = free.filter((spot) => Math.hypot(spot.x - member.x, spot.z - member.z) < 80);
     const pool = near.length > 2 ? near : free;
-    for (let tries = 0; tries < 4 && pool.length; tries += 1) {
-      const spot = pool[Math.floor(chance() * pool.length)];
+    // Most often to a job: a ship to work on or a bay's bench.
+    const jobs = pool.filter((spot) => spot.tag === 'ship' || spot.tag === 'bench');
+    const from = jobs.length && chance() < 0.6 ? jobs : pool;
+    for (let tries = 0; tries < 4 && from.length; tries += 1) {
+      const spot = from[Math.floor(chance() * from.length)];
       const legs = route(member, spot);
       if (!legs) continue;
       member.path = legs;
@@ -419,6 +447,20 @@ export function createCrew(scene, fleet, camera) {
     CAST.forEach(([kind, hull, accent], i) => {
       const parts = kind === 'roller' ? buildRoller(hull, accent) : buildAttendant(hull, accent);
       parts.root.scale.setScalar(KINDS[kind].scale);
+      // What it works with: a spark, at the tip of a roller's arm or in an attendant's free hand.
+      parts.spark = new THREE.Mesh(SPARK, SPARK_LIT);
+      parts.spark.add(new THREE.Mesh(HALO, HALO_LIT));
+      parts.spark.visible = false;
+      if (kind === 'roller') {
+        parts.tool = box(parts.frame, 0.06, 0.06, 0.95, paint('#3B4048', 0.5), 0.3, 0.66, 0.66, false);
+        parts.tool.rotation.x = -0.12;
+        parts.tool.visible = false;
+        parts.spark.position.set(0.3, 0.72, 1.14);
+        parts.frame.add(parts.spark);
+      } else {
+        parts.spark.position.set(0, -0.42, 0.03);
+        parts.arms[1].elbow.add(parts.spark);
+      }
       scene.add(parts.root);
       // The first few start near the entrance, where the owner comes in.
       const close = start.filter((spot) => Math.abs(Math.hypot(spot.x - START.x, spot.z - START.z) - 22) < 12 && !crew.some((other) => other.spot === spot));
@@ -438,6 +480,11 @@ export function createCrew(scene, fleet, camera) {
   // How the droid carries itself this instant: the walk, the turn of the head, the little
   // things it does while it waits, and what it does when the owner comes close.
   function pose(member, dt, seconds, moving, owner) {
+    const working = !moving && member.state === 'stay' && (member.spot?.tag === 'ship' || member.spot?.tag === 'bench');
+    const flash = Math.sin(seconds * 31 + member.whim * 7) + Math.sin(seconds * 53 + member.id) > -0.7;
+    member.spark.visible = working && flash;
+    if (member.spark.visible) member.spark.scale.setScalar(0.6 + Math.random() * 0.9);
+    if (member.tool) member.tool.visible = working;
     const toOwner = Math.atan2(owner.x - member.x, owner.z - member.z);
     const near = owner.y > 5 ? Infinity : Math.hypot(owner.x - member.x, owner.z - member.z);  // an owner up on a lookout is out of their way
     const noticed = near < 6;
@@ -471,7 +518,8 @@ export function createCrew(scene, fleet, camera) {
     member.legs[0].knee.rotation.x = Math.max(0, lift) * 0.55;
     member.legs[1].knee.rotation.x = Math.max(0, -lift) * 0.55;
     member.arms[0].shoulder.rotation.x = step * 0.2;
-    member.arms[1].shoulder.rotation.x = -step * 0.2 - greeting * 0.5;
+    member.reach = (member.reach ?? 0) + ((working ? 1 : 0) - (member.reach ?? 0)) * Math.min(1, dt * 3);
+    member.arms[1].shoulder.rotation.x = -step * 0.2 - greeting * 0.5 - member.reach * 1.35;
     // Standing still, it now and then lifts the slate to read it.
     const reading = !moving && !noticed && Math.sin(seconds * 0.23 + member.whim) > 0.55 ? 1 : 0;
     member.arms[0].elbow.rotation.x += (-1.15 - reading * 0.45 - member.arms[0].elbow.rotation.x) * Math.min(1, dt * 3);
@@ -501,7 +549,8 @@ export function createCrew(scene, fleet, camera) {
     // that whatever way was just worked out is checked before a leg is taken from it.
     if (!member.path || member.leg >= member.path.length) {
       member.state = 'stay';
-      member.until = seconds + (member.leader ? 1 : between(member.stay));
+      const job = member.spot?.tag === 'ship' || member.spot?.tag === 'bench';
+      member.until = seconds + (member.leader ? 1 : between(job ? WORK : member.stay));
       if (member.leader) member.look = { x: member.leader.x, z: member.leader.z };
       return false;
     }
@@ -592,6 +641,8 @@ export function createCrew(scene, fleet, camera) {
         pose(member, dt, seconds, moving, owner);
       }
     },
+    // Where each of them stands, for the crew bays' doors.
+    where: () => crew,
     // What each of them is doing, for a check from outside.
     report() {
       return crew.map((member) => ({ id: member.id, kind: member.kind, state: member.state, x: Number(member.x.toFixed(1)), z: Number(member.z.toFixed(1)), speed: Number(member.speed.toFixed(2)), heading: Number(member.heading.toFixed(2)), on: open(member.x, member.z), held: Number(member.held.toFixed(1)), stuck: Number(member.stuck.toFixed(1)), legs: member.path ? member.path.length - member.leg : 0 }));

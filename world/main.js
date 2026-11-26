@@ -18,6 +18,7 @@ import { createRing } from './wall.js';
 import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
+import { tickBays } from './bays.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -180,6 +181,7 @@ function frame(now) {
       crew = null;
     }
   }
+  if (!voyage.scene()) tickBays(dt, { owner: camera.position, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state });
   sorties.tick(dt, now / 1000);
   if (tow.tick(dt, now / 1000)) renderer.shadowMap.needsUpdate = true;
   podium.tick(now / 1000, dt);
