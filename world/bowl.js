@@ -177,16 +177,33 @@ export function planBowl(machines, footprint) {
   return { r0, r, depth, fleet, wall, berths, wedges, terrace, ramps, lane };
 }
 
-// The crew bays: a room under the terrace for each machine, behind glass in the terrace's face,
-// as wide as BAY.w and BAY.d deep, entered by a door in the middle of the glass. The glass is
-// clear from inside and a dark mirror from the plaza. Each stands as near its machine's ramp
-// as it can, where the floor before its door is clear of ships, away from the stores lane.
-export const BAY = { w: 12, d: 9, door: 2.4, h: RISE - 0.35 };
+// The crew gallery: one walk under the terrace all the way round behind its face, from one side
+// of the stores lane to the other, so its loop is closed through the lane. Its face to the plaza
+// is one-way glass, clear from inside and a dark mirror from the plaza, solid only where a ramp
+// leans on it. Each machine has its own stretch of it, its crew bay: a door in from the plaza
+// beside its ramp (where the floor before the door is clear of ships), and its console, benches,
+// racks and a thruster in a cradle either side of the door. A door at each end opens onto the lane.
+export const BAY = { door: 2.4, d: 9, h: RISE - 0.35 };   // a door's width; the gallery's depth and height
 const turnOf = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+// Its radii, the bearing at which its glass meets the lane's wall, and that wall's x.
+export function galleryOf(plan) {
+  const r0 = plan.terrace.r0;
+  return { r0, r1: r0 + BAY.d, ends: Math.asin(Math.min(1, (STREET + 0.6) / r0)), wall: STREET + 0.3 };
+}
+// The door at one end, in the lane's wall (`side` -1 the left, 1 the right): its middle, halfway
+// through the gallery's depth, and the turn that faces it into the gallery.
+export function laneDoorOf(plan, side) {
+  const x = side * (STREET + 0.3);
+  const r = plan.terrace.r0 + BAY.d / 2;
+  return { x, z: CZ + Math.sqrt(r * r - x * x), turn: (side * Math.PI) / 2 };
+}
+// Each machine's bay: where its door stands, as near its ramp as it can, and what stands in it
+// (`parts`, from BAY_PARTS), less anything that would reach into the lane, onto a neighbour's
+// things or into the way in from another bay's door.
 export function baysOf(plan) {
   const { terrace, ramps, wedges, berths } = plan;
   const r0 = terrace.r0;
-  const half = (BAY.w / 2 + 0.9) / r0;              // the room and its jambs, as a bearing
+  const half = (BAY.door / 2 + 0.6) / r0;          // the doorway and its jambs, as a bearing
   const lane = Math.asin(Math.min(1, (STREET + 1.5) / r0));
   const ships = berths.filter((berth) => !berth.tier).map((berth) => rectOf(berth, 0.6));
   const bays = [];
@@ -212,33 +229,47 @@ export function baysOf(plan) {
         }
       }
     }
-    if (phi !== null) bays.push({ machine: wedge.machine, phi, front: r0 + 0.2, w: BAY.w, d: BAY.d, h: BAY.h });
+    if (phi !== null) bays.push({ machine: wedge.machine, phi, front: r0, d: BAY.d, h: BAY.h, parts: [] });
+  }
+  const kept = [];
+  for (const bay of bays) {
+    for (const part of BAY_PARTS) {
+      const rect = bayRect(bay, part.u, part.v, part.hu, part.hv);
+      if (cornersOf(rect).some(([x, z]) => Math.abs(x) < STREET + 1 && z > CZ)) continue;
+      if (kept.some((other) => other.bay !== bay && overlaps(other.rect, rect, 0.6))) continue;
+      if (bays.some((other) => other !== bay && overlaps(bayRect(other, 0, 1.5, BAY.door / 2 + 0.6, 1.5), rect))) continue;
+      kept.push({ bay, rect });
+      bay.parts.push(part);
+    }
   }
   return bays;
 }
-// A point in a bay, `u` across its glass (from its door) and `v` in from the glass, in the world.
+// A point in a bay, `u` along the gallery from its door (round its curve, toward a greater
+// bearing) and `v` in from the glass, in the world.
 export function inBay(bay, u, v) {
   const r = bay.front + v;
-  return [Math.sin(bay.phi) * r + Math.cos(bay.phi) * u, CZ + Math.cos(bay.phi) * r - Math.sin(bay.phi) * u];
+  return at(bay.phi + u / r, r);
 }
-// A rectangle in a bay's own frame as a floorplan.js rect in the world.
-export const bayRect = (bay, u, v, hu, hv) => ({ kind: 'rect', at: inBay(bay, u, v), half: [hu, hv], turn: bay.phi });
-// What stands in a bay, in its own frame: the console by the glass that shows the machine's
-// sessions, a bench down each side wall, racks of parts along the back, and a cradle in the
-// middle holding a thruster that is being worked on. `h` is each one's height.
+// A rectangle in a bay's own frame, turned with the gallery's curve where it stands, as a
+// floorplan.js rect in the world.
+export const bayRect = (bay, u, v, hu, hv) => ({ kind: 'rect', at: inBay(bay, u, v), half: [hu, hv], turn: bay.phi + u / (bay.front + v) });
+// What stands in a bay, in its own frame: the console by the glass beside the door, which shows
+// the machine's sessions; a bench at each end of the back wall with the racks of parts between
+// them; and a cradle in the middle holding a thruster that is being worked on. `h` is each one's
+// height; `along` marks a bench that runs along the back wall.
 export const BAY_PARTS = [
   { name: 'console', u: -3.4, v: 1.9, hu: 1.4, hv: 0.5, h: 1.05 },
-  { name: 'bench-left', u: -5.35, v: 5.6, hu: 0.5, hv: 1.9, h: 0.95 },
-  { name: 'bench-right', u: 5.35, v: 4.4, hu: 0.5, hv: 2.2, h: 0.95 },
-  { name: 'rack-left', u: -2.8, v: 8.55, hu: 2.3, hv: 0.35, h: 3.4 },
-  { name: 'rack-right', u: 3.4, v: 8.55, hu: 2.0, hv: 0.35, h: 3.4 },
-  { name: 'cradle', u: 1.6, v: 5.3, hu: 1.5, hv: 1.0, h: 1.9 },
+  { name: 'bench-left', u: -5.2, v: 8.0, hu: 1.3, hv: 0.5, h: 0.95, along: true },
+  { name: 'rack-left', u: -1.9, v: 8.45, hu: 1.6, hv: 0.35, h: 3.4 },
+  { name: 'rack-right', u: 1.7, v: 8.45, hu: 1.6, hv: 0.35, h: 3.4 },
+  { name: 'bench-right', u: 5.0, v: 8.0, hu: 1.3, hv: 0.5, h: 0.95, along: true },
+  { name: 'cradle', u: 2.2, v: 5.0, hu: 1.5, hv: 1.0, h: 1.9 },
 ];
 // Where a droid stands to work in a bay, and what it faces, in the bay's own frame.
 export const BAY_WORK = [
-  { u: -0.6, v: 5.3, lu: 1.6, lv: 5.3 },
-  { u: 3.9, v: 3.4, lu: 5.35, lv: 4.0 },
-  { u: -4.0, v: 6.6, lu: -5.35, lv: 6.6 },
+  { u: 0.1, v: 5.0, lu: 2.2, lv: 5.0 },
+  { u: -5.2, v: 6.6, lu: -5.2, lv: 8.0 },
+  { u: 5.0, v: 6.6, lu: 5.0, lv: 8.0 },
 ];
 
 // Where a berth's sign stands: in front of a floor-tier nose, leaning back on a low plinth like
@@ -353,13 +384,19 @@ export function walkPlan(plan, extra = []) {
     }),
     ...extra,
   ];
-  // Each crew bay: its floor inside the walls, the doorway through the glass, and what stands in it.
+  // The crew gallery: its floor all the way round under the terrace, the doorways into it from
+  // the plaza and from the lane (marked `door`), and what stands in each bay.
+  const gallery = galleryOf(plan);
   const bays = baysOf(plan);
-  const rooms = bays.flatMap((bay) => [
-    { ...bayRect(bay, 0, bay.d / 2, bay.w / 2 - 0.4, bay.d / 2 - 0.4), y: 0 },
-    { ...bayRect(bay, 0, 0, BAY.door / 2 - 0.4, 0.9), y: 0 },
-  ]);
-  blocks.push(...bays.flatMap((bay) => BAY_PARTS.map((part) => ({ ...bayRect(bay, part.u, part.v, part.hu + 0.25, part.hv + 0.25), low: -1, high: 3 }))));
+  const rooms = [
+    { kind: 'ring', at: centre, r0: gallery.r0 + 0.7, r1: gallery.r1 - 0.4, y: 0, holes: [laneRect(CZ, NEAR + 2, STREET + 0.9)] },
+    ...bays.map((bay) => ({ ...bayRect(bay, 0, 0, BAY.door / 2 - 0.4, 0.9), y: 0, door: true })),
+    ...[-1, 1].map((side) => {
+      const door = laneDoorOf(plan, side);
+      return { kind: 'rect', at: [door.x, door.z], half: [1.3, BAY.door / 2 - 0.4], turn: 0, y: 0, door: true };
+    }),
+  ];
+  blocks.push(...bays.flatMap((bay) => bay.parts.map((part) => ({ ...bayRect(bay, part.u, part.v, part.hu + 0.25, part.hv + 0.25), low: -1, high: 3 }))));
   return { climb: CLIMB, eye: EYE, areas: [{ id: 'hangar', zone: 'hangar', shapes: [floor, street, top, ...treads, ...rooms], blocks }], doorways: [] };
 }
 

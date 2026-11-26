@@ -13,12 +13,13 @@ import { SHIPS, stanceOf, setGear, leaveGround, takeGround } from './ships/index
 import { T, FACE } from './deck.js';
 import { PLAZA, flightWay, flightSize, at as onRing, bearing } from './bowl.js';
 
-const WIND = 1.5;                                   // seconds a ship spools up on its berth
-const LIFT = 1.4;                                   // seconds to rise off a berth, or settle onto it
-const CHARGE = 0.45;                                // seconds it steadies itself before the jump
-const JUMP = 0.32;                                  // seconds the jump itself takes
+const WIND = 4;                                     // seconds a ship spools up on its berth, engines coming up
+const LIFT = 3.2;                                   // seconds to rise off a berth, or settle onto it
+const CHARGE = 2.4;                                 // seconds it hangs out past the mouth, steadying, before the jump
+const JUMP = 0.6;                                   // seconds the jump itself takes
 const REACH = 2600;                                 // metres covered in the jump
-const SPEED = 120;                                  // metres a second along the way out
+const SPEED = 18;                                   // metres a second along the way out: unhurried, to be watched
+const CRUISE = [6, 12];                             // the least and most seconds the way out or in may take
 const TIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -205,7 +206,7 @@ export function createSorties(scene, fleet, { shadow }) {
   function fly(ship, dt, seconds) {
     const { curve, up } = ship.path;
     const end = curve.getPointAt(1);
-    const cruise = Math.min(3.4, Math.max(1.8, curve.getLength() / SPEED));
+    const cruise = Math.min(CRUISE[1], Math.max(CRUISE[0], curve.getLength() / SPEED));
     ship.t += dt;
     ship.flare.material.opacity = 0.75 + 0.25 * Math.sin(seconds * 40 + ship.spin);
     ship.flare.scale.setScalar(ship.flareSize);
@@ -297,7 +298,7 @@ export function createSorties(scene, fleet, { shadow }) {
     // mouth while it is flying, or null.
     track(key) {
       const ship = ships.get(key);
-      return ship ? { state: ship.state, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, end: ship.path?.curve.getPointAt(1) ?? null } : null;
+      return ship ? { state: ship.state, t: ship.t, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, end: ship.path?.curve.getPointAt(1) ?? null, mid: ship.path?.curve.getPointAt(0.3) ?? null, toward: ship.toward ?? null } : null;
     },
     // Send a docked ship out. `place` is the space it has gone out for, painted on its empty berth.
     launch(key, place) {
@@ -318,6 +319,13 @@ export function createSorties(scene, fleet, { shadow }) {
     skip(key) {
       const ship = ships.get(key);
       if (ship && ['winding', 'lifting', 'outbound', 'charging', 'jumping'].includes(ship.state)) setAway(ship);
+    },
+    // Cut the flight home short: a ship on its way in is on its berth at once.
+    land(key) {
+      const ship = ships.get(key);
+      if (!ship || !['arriving', 'inbound', 'landing'].includes(ship.state)) return;
+      if (ship.vanish) ship.vanish.frame(0, ship.craft.userData.parts);
+      dock(ship);
     },
     // Bring a ship that is away back to its berth.
     recall(key) {

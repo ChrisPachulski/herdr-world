@@ -10,12 +10,13 @@
 //
 // They find their way on a grid laid over the hall. They keep to the floor tier: the plaza
 // round the podium, the floor between the floor tier's ships, the lane to the stores and the
-// crew bays under the terrace, in and out through their doors; never the ramps or the terrace.
+// crew gallery under the terrace, in and out through its doors from the plaza and the lane;
+// never the ramps or the terrace.
 // Stopped beside a ship or at a bay's bench or thruster, they work on it: a roller puts out an
 // arm with a spark at its tip, an attendant reaches up with a spark in its hand. fleet.js says which floor is taken (ships, their signs) and where
 // it is worth stopping.
 import { THREE, std, basic, box, cyl, ball } from '../storyboard/rig.js';
-import { NEAR, HALL, CZ as HUB_Z, STREET, START, KEEP, at as onRing, rampRect, baysOf, bayRect, inBay, BAY_PARTS, BAY_WORK } from './bowl.js';
+import { NEAR, HALL, CZ as HUB_Z, STREET, START, KEEP, at as onRing, rampRect, baysOf, bayRect, inBay, galleryOf, laneDoorOf, BAY_WORK } from './bowl.js';
 import { within } from './floorplan.js';
 
 const CELL = 1.5;                                   // metres to a grid square
@@ -344,16 +345,24 @@ export function createCrew(scene, fleet, camera) {
       const lane = Math.abs(x) < STREET - 1 - MARGIN && z > HUB_Z;
       if (r < KEEP + 0.3 + MARGIN || (r > edge && !lane) || ramps.some((ramp) => within(ramp, x, z))) blocked[cell] = 1;
     }
-    // The crew bays: their floor and doorway are open to them, less what stands in each.
+    // The crew gallery under the terrace and its doors, from the plaza and from the lane, are open
+    // to them, less what stands in each bay.
     const bays = baysOf(layout);
-    for (const bay of bays) {
-      const room = [bayRect(bay, 0, bay.d / 2, bay.w / 2 - 0.9, bay.d / 2 - 0.9), bayRect(bay, 0, -0.6, 1.2, 2.6)];
-      const parts = BAY_PARTS.map((part) => bayRect(bay, part.u, part.v, part.hu + 0.5, part.hv + 0.5));
-      for (let cell = 0; cell < SIZE; cell += 1) {
-        const { x, z } = centreOf(cell);
-        if (parts.some((part) => within(part, x, z))) blocked[cell] = 1;
-        else if (room.some((part) => within(part, x, z))) blocked[cell] = 0;
-      }
+    const gallery = galleryOf(layout);
+    const doors = [
+      ...bays.map((bay) => bayRect(bay, 0, -0.6, 1.2, 2.6)),
+      ...[-1, 1].map((side) => {
+        const door = laneDoorOf(layout, side);
+        return { kind: 'rect', at: [door.x, door.z], half: [2.6, 1.2], turn: 0 };
+      }),
+    ];
+    const parts = bays.flatMap((bay) => bay.parts.map((part) => bayRect(bay, part.u, part.v, part.hu + 0.5, part.hv + 0.5)));
+    for (let cell = 0; cell < SIZE; cell += 1) {
+      const { x, z } = centreOf(cell);
+      const r = Math.hypot(x, z - HUB_Z);
+      const under = r > gallery.r0 + 0.9 && r < gallery.r1 - 0.9 && !(Math.abs(x) < gallery.wall + 0.9 && z > HUB_Z);
+      if (parts.some((part) => within(part, x, z))) blocked[cell] = 1;
+      else if (under || doors.some((door) => within(door, x, z))) blocked[cell] = 0;
     }
     const found = [];
     const add = (x, z, lx, lz, tag) => {

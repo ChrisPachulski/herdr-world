@@ -230,43 +230,60 @@ test('every berth can be walked to from the arrival point, the terrace ones up t
   }
 });
 
-test('a crew bay stands in its own machine\'s wedge, clear of every ramp, the stores lane and the floor ships before its door', () => {
+test('a crew bay\'s door stands in its own machine\'s wedge, clear of every ramp, the stores lane and the floor ships before it, and no bay\'s things reach into the lane or onto another\'s', () => {
   for (const docked of SETS) {
     const plan = B.planBowl(machinesOf(docked), footprint);
     const bays = B.baysOf(plan);
     const ships = plan.berths.filter((berth) => !berth.tier).map((berth) => B.rectOf(berth));
     const r0 = plan.terrace.r0;
+    const things = bays.flatMap((bay) => bay.parts.map((part) => ({ bay, rect: B.bayRect(bay, part.u, part.v, part.hu, part.hv) })));
     for (const bay of bays) {
       const wedge = plan.wedges.find((item) => item.machine === bay.machine);
-      const half = bay.w / 2 / r0;
-      assert.ok(bay.phi - half >= wedge.arc[0] && bay.phi + half <= wedge.arc[1], `${bay.machine}'s bay leaves its wedge`);
+      const half = B.BAY.door / 2 / r0;
+      assert.ok(bay.phi - half >= wedge.arc[0] && bay.phi + half <= wedge.arc[1], `${bay.machine}'s door leaves its wedge`);
       for (const ramp of plan.ramps) {
         const apart = Math.abs(Math.atan2(Math.sin(bay.phi - ramp.phi), Math.cos(bay.phi - ramp.phi))) * r0;
-        assert.ok(apart > bay.w / 2 + ramp.half + 1, `${bay.machine}'s bay is on a ramp`);
+        assert.ok(apart > B.BAY.door / 2 + ramp.half + 1, `${bay.machine}'s door is on a ramp`);
       }
-      for (const u of [-bay.w / 2 - 0.9, bay.w / 2 + 0.9]) {
-        const [x, z] = B.inBay(bay, u, 0);
-        assert.ok(Math.abs(x) > B.STREET || z < B.CZ, `${bay.machine}'s bay is in the stores lane`);
-      }
+      const [x, z] = B.inBay(bay, 0, 0);
+      assert.ok(Math.abs(x) > B.STREET + 1 || z < B.CZ, `${bay.machine}'s door is in the stores lane`);
       const before = B.bayRect(bay, 0, -2.5, B.BAY.door / 2, 2.5);
-      assert.ok(!ships.some((ship) => B.overlaps(ship, before)), `a ship stands before ${bay.machine}'s bay door`);
+      assert.ok(!ships.some((ship) => B.overlaps(ship, before)), `a ship stands before ${bay.machine}'s door`);
+      assert.ok(bay.parts.some((part) => part.name === 'console') || bays.length > 4, `${bay.machine}'s bay has no console`);
+    }
+    for (const a of things) {
+      assert.ok(B.cornersOf(a.rect).every(([x, z]) => Math.abs(x) > B.STREET + 0.6 || z < B.CZ), `${a.bay.machine}'s things reach into the lane`);
+      for (const b of things) if (a.bay !== b.bay) assert.ok(!B.overlaps(a.rect, b.rect), `${a.bay.machine}'s things stand on ${b.bay.machine}'s`);
     }
   }
-  // In the fleet as it stood on 2026-11-21, every machine has its bay.
+  // In the fleet as it stood on 2026-11-21, every machine has its bay and its console.
   const plan = B.planBowl(machinesOf(STORYBOARD), footprint);
-  assert.equal(B.baysOf(plan).length, plan.wedges.length);
+  const bays = B.baysOf(plan);
+  assert.equal(bays.length, plan.wedges.length);
+  for (const bay of bays) assert.ok(bay.parts.some((part) => part.name === 'console'), `${bay.machine}'s console was left out`);
 });
 
-test('a crew bay is walked into through its door and nowhere else in its glass', () => {
+test('the crew gallery is walked into only through its doors, and all the way round it through the lane', () => {
   const plan = B.planBowl(machinesOf(STORYBOARD), footprint);
   const walk = B.walkPlan(plan);
-  const doorless = { ...walk, areas: walk.areas.map((area) => ({ ...area, shapes: area.shapes.filter((shape) => shape.half?.[0] !== B.BAY.door / 2 - 0.4) })) };
+  const doorless = { ...walk, areas: walk.areas.map((area) => ({ ...area, shapes: area.shapes.filter((shape) => !shape.door) })) };
   const through = reachable(walk, [B.START.x, 0, B.START.z], 0.3).reached;
   const sealed = reachable(doorless, [B.START.x, 0, B.START.z], 0.3).reached;
-  for (const bay of B.baysOf(plan)) {
-    const [ix, iz] = B.inBay(bay, -1.5, 3.5);
-    assert.ok(through(ix, 0, iz), `inside ${bay.machine}'s bay cannot be walked to`);
-    assert.ok(!sealed(ix, 0, iz), `${bay.machine}'s bay can be walked into with its door shut out`);
+  const { r0, ends } = B.galleryOf(plan);
+  // Round the gallery's walk, between the consoles at the glass and the cradles behind them.
+  const r = r0 + 3.2;
+  const n = 120;
+  let walked = 0;
+  for (let i = 0; i <= n; i += 1) {
+    const a = ends + 0.05 + ((Math.PI * 2 - 2 * ends - 0.1) * i) / n;
+    const [x, z] = B.at(a, r);
+    assert.ok(!sealed(x, 0, z), `the gallery at bearing ${a.toFixed(2)} is walked to with its doors shut out`);
+    if (through(x, 0, z)) walked += 1;
+  }
+  assert.equal(walked, n + 1, 'the gallery is not walked all the way round');
+  for (const side of [-1, 1]) {
+    const door = B.laneDoorOf(plan, side);
+    assert.ok(through(door.x + side * 2, 0, door.z), 'the gallery is not reached from the lane');
   }
 });
 
