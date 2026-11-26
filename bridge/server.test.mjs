@@ -3,7 +3,10 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, parseDialog } from './server.mjs';
+import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { digest, meterOf } from '../world/screen.js';
 
 // A workspace with four tabs, as Herdr reports it. The tab the owner worked in last is the
@@ -483,4 +486,63 @@ test('a launcher with no engine given or a malformed one is placed by its name, 
 
 test('a launcher whose checks are not said is counted as reviewed, never as skipping them', () => {
   assert.equal(cleanLaunchers({ launchers: ['x'], launcherInfo: { x: { checks: 'sometimes' } } }).launcherInfo.x.checks, 'reviewed');
+});
+
+// ---- images in a reply ----
+
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+const JPEG = Buffer.from('ffd8ffe000104a464946', 'hex');
+const GIF = Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1');
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 ')]);
+
+test('an image is known by its first bytes, whatever it was called', () => {
+  assert.equal(sniff(PNG), 'image/png');
+  assert.equal(sniff(JPEG), 'image/jpeg');
+  assert.equal(sniff(GIF), 'image/gif');
+  assert.equal(sniff(WEBP), 'image/webp');
+});
+
+test('a file that is not one of the four images is refused, a script dressed as one included', () => {
+  assert.equal(sniff(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), null);
+  assert.equal(sniff(Buffer.from('#!/bin/sh\nrm -rf ~\n')), null);
+  assert.equal(sniff(Buffer.alloc(0)), null);
+  assert.equal(sniff(PNG.subarray(0, 5)), null);
+});
+
+test('a pasted image is named for when it came, with a random tail, and nothing the shell would read', () => {
+  const name = pasteName('image/png', new Date(2026, 10, 25, 9, 4, 7), 'a1b2c3');
+  assert.equal(name, 'paste-20261125-090407-a1b2c3.png');
+  for (const type of Object.keys(IMAGE)) assert.match(pasteName(type), PASTE_NAME);
+  assert.doesNotMatch('paste-20261125-090407-a1b2c3.png; rm -rf ~', PASTE_NAME);
+});
+
+test('a pasted image is kept in its folder, and pastes older than a week are cleared out', () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'herdr-pastes-'));
+  try {
+    const now = Date.now();
+    const old = path.join(folder, 'paste-20261101-120000-aaaaaa.png');
+    const recent = path.join(folder, 'paste-20261124-120000-bbbbbb.png');
+    const other = path.join(folder, 'notes.txt');
+    for (const file of [old, recent, other]) writeFileSync(file, 'x');
+    const ago = (days) => (now - days * 86400000) / 1000;
+    utimesSync(old, ago(PASTE_DAYS + 1), ago(PASTE_DAYS + 1));
+    utimesSync(recent, ago(2), ago(2));
+    utimesSync(other, ago(30), ago(30));
+    const kept = keepPaste(PNG, 'paste-20261125-090407-a1b2c3.png', folder, now);
+    assert.equal(kept, path.join(folder, 'paste-20261125-090407-a1b2c3.png'));
+    assert.deepEqual(readFileSync(kept), PNG);
+    assert.deepEqual(readdirSync(folder).sort(), ['notes.txt', 'paste-20261124-120000-bbbbbb.png', 'paste-20261125-090407-a1b2c3.png']);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('the paste folder is made when it is not there yet', () => {
+  const base = mkdtempSync(path.join(tmpdir(), 'herdr-pastes-'));
+  try {
+    const kept = keepPaste(GIF, 'paste-20261125-090407-cccccc.gif', path.join(base, 'a', 'b'));
+    assert.deepEqual(readFileSync(kept), GIF);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
