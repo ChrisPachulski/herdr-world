@@ -30,10 +30,10 @@ let drawnFor = null;
 let lamp = null;                                    // the one real light, in whichever bay the owner is nearest
 const MIRROR_OUT = 9;                               // metres out on the plaza from each bay's glass where its reflection is taken
 const mirrors = new Map();                          // per machine: { target, camera, at, dirty }, kept across rebuilds
+let job = null;                                     // the reflection being taken: { item, mirror, face }
 
-// The hall as a bay's outer panes reflect it: a cube taken from the plaza in front of the bay,
-// taken again a little after the bays are rebuilt and every half minute, one bay a frame.
-// Black until first taken, which reads as dark glass.
+// The hall as a bay's outer panes reflect it: a cube taken from the plaza in front of the bay
+// (see tickBays for when). Black until first taken, which reads as dark glass.
 function mirrorOf(machine) {
   if (!mirrors.has(machine)) {
     const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
@@ -345,8 +345,8 @@ export function bayConsoles() {
   });
 }
 
-// Each frame: the doors open for the owner or a droid near them and close behind; the mirror is
-// taken again a little after the bays are rebuilt, and once every half minute.
+// Each frame: the doors open for the owner or a droid near them and close behind, the light goes
+// to the bay the owner is nearest, and the bays' reflections are taken a face at a time.
 export function tickBays(dt, { owner, crew = [], renderer = null, scene = null, seconds = 0, state = null }) {
   for (const item of built) {
     const [dx, dz] = inBay(item.bay, 0, 0);
@@ -377,16 +377,34 @@ export function tickBays(dt, { owner, crew = [], renderer = null, scene = null, 
     lamp.intensity = far < 22 ? 9 : 0;
   }
   if (!renderer || !scene || !built.length) return;
-  // One bay's reflection a frame at most: the one most overdue.
-  let due = null;
-  for (const item of built) {
-    const mirror = mirrorOf(item.bay.machine);
-    const late = mirror.dirty ? seconds - mirror.at - 3 : seconds - mirror.at - 30;
-    if (late > 0 && (!due || late > due.late)) due = { item, mirror, late };
+  // A reflection is taken one face of its cube a frame, so taking it never holds a frame up:
+  // a bay's straight after it is rebuilt, and the nearest bay's every 20 s while the owner is
+  // near it. The others keep the last one taken.
+  if (!job) {
+    for (const item of built) {
+      const mirror = mirrorOf(item.bay.machine);
+      const due = mirror.dirty ? seconds - mirror.at > 3 : item === nearest && far < 40 && seconds - mirror.at > 20;
+      if (due) {
+        job = { item, mirror, face: 0 };
+        break;
+      }
+    }
   }
-  if (!due) return;
-  due.mirror.at = seconds;
-  due.mirror.dirty = false;
+  if (!job) return;
+  if (!built.includes(job.item)) {
+    job = null;
+    return;
+  }
+  const { mirror } = job;
+  if (job.face === 0) {
+    const [mx, mz] = inBay(job.item.bay, 0, -MIRROR_OUT);
+    mirror.camera.position.set(mx, 2.4, mz);
+    mirror.camera.updateMatrixWorld();
+    if (mirror.camera.coordinateSystem !== renderer.coordinateSystem) {
+      mirror.camera.coordinateSystem = renderer.coordinateSystem;
+      mirror.camera.updateCoordinateSystem();
+    }
+  }
   const hidden = [];
   for (const item of built) item.group.traverse((child) => {
     if (child.userData.mirror && child.visible) {
@@ -394,10 +412,22 @@ export function tickBays(dt, { owner, crew = [], renderer = null, scene = null, 
       hidden.push(child);
     }
   });
-  const [mx, mz] = inBay(due.item.bay, 0, -MIRROR_OUT);
-  due.mirror.camera.position.set(mx, 2.4, mz);
-  due.mirror.camera.update(renderer, scene);
+  const before = renderer.getRenderTarget();
+  const beforeFace = renderer.getActiveCubeFace();
+  const beforeLevel = renderer.getActiveMipmapLevel();
+  const xr = renderer.xr.enabled;
+  renderer.xr.enabled = false;
+  renderer.setRenderTarget(mirror.target, job.face);
+  renderer.render(scene, mirror.camera.children[job.face]);
+  renderer.setRenderTarget(before, beforeFace, beforeLevel);
+  renderer.xr.enabled = xr;
   for (const child of hidden) child.visible = true;
+  job.face += 1;
+  if (job.face === 6) {
+    mirror.at = seconds;
+    mirror.dirty = false;
+    job = null;
+  }
 }
 
 // Where the doorway of each bay is, and which way its room lies, for checks from outside.

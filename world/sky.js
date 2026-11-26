@@ -18,6 +18,7 @@ import { paintWorld } from './systems.js';
 import { TAU, lightOf, gasMaterial, groundMaterial, rockMaterial, ringGeometry, ringMaterial, ringTexture, seeded, sunGlow } from './heavens.js';
 
 export const HOME = 3.6;                            // the giant's distance from the sun, in AU
+const SUN_HIDES = Math.cos((2.5 * Math.PI) / 180);  // a world farther than the sun and this close to it is lost in its glare
 const FAR = 3050;                                   // how far off the worlds are drawn: inside the sun's glow and the stars, beyond the giant's moons
 const DISC = 0.0022;                                // the angle (radians) under which a world shows as a disc rather than a point
 export const BELT = { from: 2.05, to: 3.0, rocks: 1400 };
@@ -177,6 +178,7 @@ export function buildNeighbours(scene, { frame, year }) {
     return frame(lambda, Math.atan2(vec[1], flat), into);
   };
   let beltDrawn = -1;
+  const beltTurn = new THREE.Quaternion();          // the hangar's turn undone, as it was when the belt was last placed
   function place(seconds, stars) {
     const sunAt = frame.sunAt(seconds);
     const home = homeAt(sunAt);
@@ -203,11 +205,14 @@ export function buildNeighbours(scene, { frame, year }) {
       // A disc once it is big enough to be one; a point of light before, as bright as its size,
       // its distance from the sun and from the giant, and how much of its lit face is turned this way.
       const disc = THREE.MathUtils.smoothstep(angle, DISC * 0.6, DISC * 1.4);
-      item.holder.visible = disc > 0.02;
+      // Every world is drawn nearer than the sun's glow, so one beyond the sun is hidden by hand
+      // while it passes behind it; one between the sun and the hangar crosses its face, dark.
+      const behind = d > HOME && -(v[0] * home[0] + v[1] * home[1] + v[2] * home[2]) / (d * HOME) > SUN_HIDES;
+      item.holder.visible = disc > 0.02 && !behind;
       const phase = 0.5 * (1 + sunFrom.dot(dir.clone().negate()));
       const glowBy = item.world.bright * Math.min(1.6, (item.world.seen * 60) / (d * Math.sqrt(item.world.a))) * (0.35 + 0.65 * phase);
       item.dot.position.copy(here);
-      item.dot.material.opacity = Math.min(1, glowBy) * (1 - disc * 0.85);
+      item.dot.material.opacity = behind ? 0 : Math.min(1, glowBy) * (1 - disc * 0.85);
       if (item.moon) {
         const m = (TAU * seconds) / 2400;
         rel.set(Math.cos(m) * 3.2, Math.sin(m) * 0.4, Math.sin(m) * 3.2).multiplyScalar(radius).applyQuaternion(item.holder.quaternion);
@@ -217,9 +222,11 @@ export function buildNeighbours(scene, { frame, year }) {
         item.light.moons.value[0].set(item.moon.position.x, item.moon.position.y, item.moon.position.z, radius * 0.27);
       }
     }
-    // The belt moves slowly: placed again only every few seconds.
+    // The belt moves slowly round the sun: placed again only every few seconds. In between it
+    // turns with the rest of the sky as the hangar goes round, so it never stands and jumps.
     if (Math.abs(seconds - beltDrawn) > 2) {
       beltDrawn = seconds;
+      beltTurn.copy(stars).invert();
       rocks.forEach((rock, i) => {
         const p = helio(rock, seconds, year);
         look([p[0] - home[0], p[1] - home[1], p[2] - home[2]], dir);
@@ -227,6 +234,7 @@ export function buildNeighbours(scene, { frame, year }) {
       });
       beltGeometry.attributes.position.needsUpdate = true;
     }
+    belt.quaternion.copy(stars).multiply(beltTurn);
     frame(frame.sunAt(0) + COMPANION.lambda, COMPANION.beta, dir, true);
     twin.position.copy(dir).multiplyScalar(FAR + 20);
     halo.position.copy(twin.position);
