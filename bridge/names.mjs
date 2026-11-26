@@ -44,8 +44,9 @@ export function defaultTab(label) {
   return !label || /^\d+$/.test(String(label).trim());
 }
 
-// Herdr's own label for a workspace is its folder's name.
+// Herdr's own label for a workspace is its folder's name, or ~ for the home folder.
 export function defaultSpace(label, folder) {
+  if (String(label ?? '').trim() === '~') return true;
   const leaf = folder === '~' || !folder ? '' : String(folder).replace(/\/+$/, '').split('/').pop();
   return !label || (leaf !== '' && String(label).trim().toLowerCase() === leaf.toLowerCase());
 }

@@ -25,6 +25,7 @@ test("Herdr's own labels count as no name", () => {
   assert.ok(defaultSpace('herdr-world', '/Users/someone/herdr-world'));
   assert.ok(defaultSpace('Herdr-World', '/Users/someone/herdr-world/'));
   assert.ok(defaultSpace('', '/x'));
+  assert.ok(defaultSpace('~', '/Users/someone'));
   assert.ok(!defaultSpace('Ship Bay', '/Users/someone/herdr-world'));
 });
 
