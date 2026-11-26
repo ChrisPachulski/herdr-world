@@ -158,19 +158,42 @@ void main() {
   vec3 blue = vec3(0.08, 0.26, 0.85);
   vec3 bright = vec3(0.5, 0.72, 1.0);
   vec3 white = vec3(0.95, 0.97, 1.0);
+  #ifdef FALCON_TUNNEL
+  float clouds = 0.7 * noise(vec2(x * 14.0, along * 22.0 + shift * 0.44), 14.0)
+               + 0.3 * noise(vec2(x * 31.0, along * 56.0 + shift * 0.78), 31.0);
+  float fold = noise(vec2(x * 7.0, along * 13.0 + shift * 0.20), 7.0);
+  float curl = fract(x + 0.14 * fold + 0.09 * mottle + 0.15 * along);
+  float billow = noise(vec2(curl * 16.0, along * 34.0 + shift * 0.36), 16.0);
+  float wave = sin(along * 61.0 - shift * 1.9 + fold * 10.5 + billow * 7.0);
+  float ribbon = smoothstep(-0.19, 0.76, wave) * smoothstep(0.29, 0.67, fold + 0.32 * clouds);
+  float banks = noise(vec2(curl * 6.0, along * 45.0 + shift * 0.66), 6.0);
+  float breaks = smoothstep(0.27, 0.76, banks * 0.56 + clouds * 0.44);
+  n = 0.09 * n + 0.24 * clouds + 0.23 * billow + 0.15 * fold + 0.42 * ribbon * breaks;
+  deep = vec3(0.017, 0.032, 0.16);
+  blue = mix(vec3(0.085, 0.23, 0.65), vec3(0.23, 0.19, 0.59), fold);
+  bright = mix(vec3(0.36, 0.65, 0.98), vec3(0.56, 0.58, 0.86), billow);
+  #endif
   float late = smoothstep(0.3, 0.84, p);
   vec3 colour = mix(deep, blue, smoothstep(0.25 - 0.08 * late, 0.6 - 0.1 * late, n));
   colour = mix(colour, bright, smoothstep(0.6 - 0.1 * late, 0.82 - 0.1 * late, n));
   colour = mix(colour, white, smoothstep(0.86 - 0.16 * late, 0.97 - 0.12 * late, n));
   colour *= 1.0 + 0.35 * late;
   colour = mix(colour * vec3(0.55, 0.7, 1.0), colour, smoothstep(0.24, 0.45, p));
-  colour += vec3(0.75, 0.88, 1.0) * smoothstep(heart * 0.06, heart, vAt.y * ${LONG.toFixed(1)}) * 1.1;
+  #ifdef FALCON_TUNNEL
+  float mist = ribbon * breaks * smoothstep(0.26, 0.65, billow + 0.18 * fold);
+  colour = mix(colour, vec3(0.80, 0.91, 1.0), mist * 0.85);
+  const float throat = 0.34;
+  #else
+  const float throat = 1.1;
+  #endif
+  colour += vec3(0.75, 0.88, 1.0) * smoothstep(heart * 0.06, heart, vAt.y * ${LONG.toFixed(1)}) * throat;
   gl_FragColor = vec4(colour * tunnel + vec3(0.92, 0.96, 1.0) * flash, 1.0);
 }`;
 
 // options.look picks the look (LOOKS above); the engine's own options are not read.
 export function create(options = {}) {
   const look = options.look ?? 'plain';
+  const falcon = look === 'falcon';
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#000004');
   const carried = new THREE.Group();
@@ -213,6 +236,7 @@ export function create(options = {}) {
   wall.rotateX(-Math.PI / 2);
   wall.translate(0, 0, -LONG / 2 + 2);
   const tube = new THREE.Mesh(wall, new THREE.ShaderMaterial({
+    defines: falcon ? { FALCON_TUNNEL: 1 } : {},
     uniforms: { shift: { value: 0 }, tunnel: { value: 0 }, flash: { value: 0 }, p: { value: 0 }, heart: { value: 320 } },
     vertexShader: tunnelVertex,
     fragmentShader: tunnelFragment,
@@ -264,7 +288,7 @@ export function create(options = {}) {
       u.travel.value = now.travel;
       u.stretch.value = now.stretch;
       u.pull.value = now.pull;
-      u.bright.value = 1 - 0.7 * now.tunnel;
+      u.bright.value = 1 - (falcon ? 0.98 : 0.7) * now.tunnel;
       const w = tube.material.uniforms;
       w.shift.value = now.travel / 160;
       w.tunnel.value = now.tunnel;
@@ -274,7 +298,7 @@ export function create(options = {}) {
       still.material.opacity = 1 - Math.min(1, now.stretch / 0.3);
       still.visible = still.material.opacity > 0.001;
       tube.visible = now.tunnel > 0.001;
-      core.material.opacity = now.tunnel;
+      core.material.opacity = now.tunnel * (falcon ? 0.65 : 1);
       core.visible = tube.visible;
     },
     dispose() {

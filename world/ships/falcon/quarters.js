@@ -25,9 +25,9 @@
 // origin on the corridor's outer wall at the room's bearing, +z straight out from the saucer's
 // middle, +x along the wall toward a higher bearing, the deck at y = 0. The areas and doorways are
 // plan.js's (AREAS.quarters, DOORWAYS.quarters).
-import { bin, blinkStatus, junction, mesh, ribbedHose, soilAtFloor, surfaces } from './kit.js';
+import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, painted, ribbedHose, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
-import { RING, QUARTERS, ring, roomPoint, roomYaw } from './plan.js';
+import { RING, QUARTERS, ring, roomPoint } from './plan.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -45,8 +45,8 @@ const HATCH = { z0: 1.3, z1: 2.1, y0: 0.82, y1: 1.58, deep: 0.36 };
 const SPARKS = 110;                                 // sparks in one burst
 const BURST = 1.8;                                  // seconds a burst lasts
 const CORE_LIGHT = 2.8;                             // the core's light, at rest
-const WORK = 3.2;                                   // the work lamp's light, at rest
-const READING = 1.2;                                // combined output of the four berth lamps
+const WORK = 2.35;                                  // the work lamp's light, at rest
+const READING = 2.55;                               // combined output of the four berth lamps
 const ALARM = new THREE.Color('#FF2A1A');
 const DARK = new THREE.Color('#3A0E0A');
 
@@ -59,10 +59,6 @@ function alarmLamp(frame, room) {
   return lamp;
 }
 
-const hash = (n) => {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
 const ease = (p) => p * p * (3 - 2 * p);
 const point = roomPoint;
 const B = BUNKS.bearing;
@@ -194,33 +190,84 @@ function lockerDoor() {
   });
 }
 
-// The access panel: plate steel with a band of warning stripes, bolts and a stencilled tag.
-function accessPlate() {
-  return canvasTex(160, 152, (pen, w, h) => {
-    pen.fillStyle = '#7E8287';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#C9A227';
-    pen.fillRect(0, 0, w, 18);
-    pen.fillStyle = '#1B1B1B';
-    for (let i = 0; i < 12; i += 1) pen.fillRect(i * 16, 0, 8, 18);
-    pen.fillStyle = '#5A5E63';
-    pen.fillRect(20, 40, w - 40, h - 64);
-    pen.fillStyle = '#ABAEB2';
-    for (const [x, y] of [[10, 30], [w - 10, 30], [10, h - 10], [w - 10, h - 10]]) {
-      pen.beginPath();
-      pen.arc(x, y, 4, 0, TAU);
-      pen.fill();
+// The dark cast steel of the repairs alcove takes highlights on the rubbed edges and holds
+// streaks of oil around its seams.
+function grease(pen, w, h, base, seed) {
+  const light = pen.createLinearGradient(0, 0, w * 0.86, h);
+  light.addColorStop(0, base[0]);
+  light.addColorStop(0.56, base[1]);
+  light.addColorStop(1, base[2]);
+  pen.fillStyle = light;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 410; i += 1) {
+    pen.fillStyle = i % 5 ? 'rgba(13,14,17,0.14)' : 'rgba(157,168,179,0.14)';
+    pen.fillRect(hash(i + seed) * w, hash(i * 3 + seed) * h, 1 + hash(i + 17) * 5, 0.8 + hash(i + 21) * 7);
+  }
+  for (let i = 0; i < 17; i += 1) {
+    const x = w * hash(i * 3.2 + seed);
+    const y = h * hash(i * 5.1 + seed);
+    const run = pen.createLinearGradient(0, y, 0, y + h * 0.23);
+    run.addColorStop(0, 'rgba(13,10,8,0.40)');
+    run.addColorStop(1, 'rgba(13,10,8,0)');
+    pen.fillStyle = run;
+    pen.fillRect(x, y, 1 + hash(i + 23) * 4, h * 0.23);
+  }
+}
+
+function metalFace(style) {
+  return painted((pen, w, h) => {
+    grease(pen, w, h, ['#59606A', '#444B52', '#343A40'], 72 + style);
+    pen.fillStyle = '#272D32';
+    pen.fillRect(5, 5, w - 10, h - 10);
+    pen.fillStyle = '#5F6770';
+    pen.fillRect(6, h - 7, w - 12, 2);
+    pen.fillRect(w - 7, 6, 2, h - 12);
+    pen.fillStyle = '#899099';
+    bolts(pen, [[9, 9], [w - 9, 9], [9, h - 9], [w - 9, h - 9]], 3);
+    pen.fillStyle = '#181D23';
+    if (style === 0) {
+      pen.fillRect(w * 0.17, h * 0.37, w * 0.58, h * 0.27);
+      pen.fillStyle = '#988E7F';
+      pen.fillRect(w * 0.41, h * 0.72, w * 0.17, 3);
+    } else if (style === 1) {
+      for (let i = 0; i < 6; i += 1) {
+        const y = h * (0.22 + i * 0.10);
+        pen.fillStyle = '#161B20';
+        pen.fillRect(w * 0.17, y, w * 0.66, h * 0.055);
+        pen.fillStyle = '#575F67';
+        pen.fillRect(w * 0.17, y + h * 0.055, w * 0.66, 1);
+      }
+    } else {
+      pen.fillRect(w * 0.08, h * 0.3, w * 0.86, h * 0.41);
+      for (let i = 0; i < 5; i += 1) {
+        pen.fillStyle = i === 2 ? '#814338' : '#69727A';
+        pen.fillRect(w * 0.13, h * (0.34 + i * 0.064), w * 0.25, 2);
+      }
     }
-    pen.fillStyle = '#E4DFCF';
-    for (let i = 0; i < 6; i += 1) pen.fillRect(34 + i * 16, 60, 9, 4);
-    pen.fillRect(34, 72, 90, 4);
-    pen.fillStyle = '#B5552F';
-    pen.fillRect(34, 92, 40, 30);
-  });
+  }, [136, 96], { rough: 0.78, metal: 0.18, bump: 0.002 });
+}
+
+function accessPlate() {
+  return painted((pen, w, h) => {
+    grease(pen, w, h, ['#515963', '#3C434B', '#333A40'], 14);
+    pen.fillStyle = '#22282D';
+    pen.fillRect(w * 0.045, h * 0.07, w * 0.9, h * 0.86);
+    pen.fillStyle = '#5A636C';
+    pen.fillRect(w * 0.06, h * 0.87, w * 0.88, 3);
+    pen.fillRect(w * 0.86, h * 0.08, 3, h * 0.8);
+    pen.fillStyle = '#818387';
+    bolts(pen, [[10, 10], [w - 10, 10], [10, h - 10], [w - 10, h - 10]], 4);
+    pen.fillStyle = '#797871';
+    pen.font = 'bold 12px monospace';
+    pen.fillText('MOTIVATOR', w * 0.10, h * 0.95, w * 0.48);
+  }, [192, 176], { rough: 0.8, metal: 0.2, bump: 0.003 });
 }
 
 // The engineering panel's face: gauges with their needles, rows of lamps and a strip readout.
 function gauges(pen, w, h) {
+  pen.scale(w / 500, h / 286);
+  w = 500;
+  h = 286;
   pen.fillStyle = '#26282B';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#4A4D52';
@@ -335,14 +382,13 @@ const ROUND = new THREE.CylinderGeometry(1, 1, 1, 12);
 const FINE = new THREE.CylinderGeometry(1, 1, 1, 6);
 const PIPE = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
 const DOME = new THREE.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2);
-const SOFT = new THREE.SphereGeometry(1, 10, 6);
 const along = (axis) => (axis === 'x' ? [0, 0, Math.PI / 2] : axis === 'z' ? [Math.PI / 2, 0, 0] : [0, 0, 0]);
 
 // A quilt's edge thrown over a bunk's front: a sheet `wide` across that runs off the mattress, over
 // the lip and hangs down the front, its folds deepening toward a hem that does not hang level.
 // Made in the bunk's frame from the front's top edge: x across, y up, z out over the bunk (into
 // the room is -z). `seed` makes each one hang its own way.
-const DRAPE = [[0.32, 0.035], [0.16, 0.05], [0.06, 0.085], [-0.005, 0.088], [-0.04, 0.045], [-0.055, -0.07], [-0.06, -0.19]];
+const DRAPE = [[0.74, 0.013], [0.63, 0.028], [0.42, 0.053], [0.27, 0.035], [0.14, 0.05], [0.06, 0.062], [-0.005, 0.058], [-0.04, 0.026], [-0.055, -0.08], [-0.06, -0.2]];
 function drape(wide, seed) {
   const across = 14;
   const rows = DRAPE.length - 1;
@@ -350,12 +396,13 @@ function drape(wide, seed) {
   const uv = [];
   for (let j = 0; j <= rows; j += 1) {
     const [dz, dy] = DRAPE[j];
-    const hang = Math.max(0, (j - 2) / (rows - 2));  // 0 on the mattress to 1 at the hem
+    const hang = Math.max(0, (j - 6) / (rows - 6));  // 0 on the mattress to 1 at the hem
     for (let i = 0; i <= across; i += 1) {
       const u = i / across;
       const fold = Math.sin(u * Math.PI * (3 + hash(seed) * 2) + hash(seed + 1) * 6) * 0.5 + Math.sin(u * Math.PI * 7.3 + seed) * 0.22;
       const hem = hang === 1 ? (hash(seed * 3 + i) - 0.5) * 0.05 - 0.04 * Math.sin(u * Math.PI) : 0;
-      position.push((u - 0.5) * wide * (1 + 0.06 * hang), dy + hem - 0.02 * hang * Math.abs(fold), dz - 0.05 * hang * fold);
+      const crease = (0.071 * fold + 0.023 * Math.sin(u * 26 + j * 0.54)) * Math.sin(Math.PI * j / rows);
+      position.push((u - 0.5) * wide * (1 + 0.06 * hang), dy + hem + crease - 0.02 * hang * Math.abs(fold), dz - 0.05 * hang * fold);
       uv.push(u, 1 - j / rows);
     }
   }
@@ -426,6 +473,13 @@ function frontWall(pile, material, room) {
   pile.put(material, face(2 * room.door, room.high - room.lintel), [0, (room.high + room.lintel) / 2, FRONT], [0, 0, 0]);
 }
 
+function roomLamp(parent, color, intensity, distance, at) {
+  const light = new THREE.PointLight(color, intensity, distance, 1.5);
+  light.position.set(...at);
+  parent.add(light);
+  return light;
+}
+
 ///////////////
 // The bunks
 ///////////////
@@ -433,22 +487,38 @@ function frontWall(pile, material, room) {
 // The berths' mouths in the back wall: two columns, each `half` either side of its middle `x`,
 // the lower tier from y0 to y1 and the upper from y2 to y3, the corners rounded by `round`.
 const BERTH = { bed: 0.85, x: 1.0, half: 0.86, tiers: [[0.3, 1.02], [1.12, 1.74]], round: 0.12 };
-// The two red digits on each berth's readout.
 const READOUTS = ['14', '07', '32', '21'];
+const SEGMENTS = ['012345', '12', '01643', '01236', '5612', '05623', '056234', '012', '0123456', '012356'];
 
 // A berth's readout (33): two red digits, segmented, on black behind a smoked glass.
 function readout(digits) {
   return (pen, w, h) => {
-    pen.fillStyle = '#0A0707';
+    pen.fillStyle = '#141315';
     pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#1C1212';
-    pen.fillRect(2, 2, w - 4, h - 4);
-    pen.fillStyle = '#FF3324';
-    pen.font = `bold ${Math.round(h * 0.72)}px monospace`;
-    pen.textAlign = 'center';
-    pen.textBaseline = 'middle';
-    pen.fillText(digits, w / 2, h / 2 + 1, w - 8);
+    const spans = [[1, 0, 3, 1], [4, 1, 1, 3], [4, 5, 1, 3], [1, 8, 3, 1], [0, 5, 1, 3], [0, 1, 1, 3], [1, 4, 3, 1]];
+    const unit = h * 0.066;
+    [...digits].forEach((digit, i) => {
+      const x = (i ? 0.55 : 0.23) * w;
+      const y = h * 0.20;
+      spans.forEach(([sx, sy, sw, sh], j) => {
+        pen.fillStyle = SEGMENTS[Number(digit)].includes(String(j)) ? '#BC3F34' : '#271A1C';
+        pen.fillRect(x + sx * unit, y + sy * unit, sw * unit, sh * unit);
+      });
+    });
   };
+}
+
+function roundedMouth(path, x0, y0, x1, y1, k) {
+  path.moveTo(x0 + k, y0);
+  path.lineTo(x1 - k, y0);
+  path.quadraticCurveTo(x1, y0, x1, y0 + k);
+  path.lineTo(x1, y1 - k);
+  path.quadraticCurveTo(x1, y1, x1 - k, y1);
+  path.lineTo(x0 + k, y1);
+  path.quadraticCurveTo(x0, y1, x0, y1 - k);
+  path.lineTo(x0, y0 + k);
+  path.quadraticCurveTo(x0, y0, x0 + k, y0);
+  return path;
 }
 
 // The back wall the berths are let into, seen from the room: a flat outline across the room, up
@@ -458,17 +528,7 @@ function berthFace(W, top) {
   for (const s of [-1, 1]) {
     for (const [y0, y1] of BERTH.tiers) {
       const [x0, x1, k] = [s * BERTH.x - BERTH.half, s * BERTH.x + BERTH.half, BERTH.round];
-      const mouth = new THREE.Path();
-      mouth.moveTo(x0 + k, y0);
-      mouth.lineTo(x1 - k, y0);
-      mouth.quadraticCurveTo(x1, y0, x1, y0 + k);
-      mouth.lineTo(x1, y1 - k);
-      mouth.quadraticCurveTo(x1, y1, x1 - k, y1);
-      mouth.lineTo(x0 + k, y1);
-      mouth.quadraticCurveTo(x0, y1, x0, y1 - k);
-      mouth.lineTo(x0, y0 + k);
-      mouth.quadraticCurveTo(x0, y0, x0 + k, y0);
-      shape.holes.push(mouth);
+      shape.holes.push(roundedMouth(new THREE.Path(), x0, y0, x1, y1, k));
     }
   }
   return new THREE.ShapeGeometry(shape, 4);
@@ -476,6 +536,7 @@ function berthFace(W, top) {
 
 function buildBunks(zone, m) {
   const frame = new THREE.Group();
+  frame.name = 'falcon-bunks';
   frame.position.set(...ring(B, R1));
   frame.rotation.y = B;
   zone.add(frame);
@@ -491,7 +552,12 @@ function buildBunks(zone, m) {
   pile.put(m.ceiling, face(2 * W, Math.hypot(H - L, D - SLOPE)), [0, (H + L) / 2, (SLOPE + D) / 2], [Math.PI / 2 + tilt, 0, 0]);
   frontWall(pile, m.pad, BUNKS);
   const side = sideWall([[FRONT, 0], [D, 0], [D, L], [SLOPE, H], [FRONT, H]]);
-  for (const s of [-1, 1]) pile.put(m.pad, side, [s * W, 0, 0], [0, -Math.PI / 2, 0]);
+  for (const s of [-1, 1]) {
+    pile.put(m.pad, side, [s * W, 0, 0], [0, -Math.PI / 2, 0]);
+    for (const z of [0.64, 1.25, 1.85]) {
+      pile.put(m.berthRim, CUBE, [s * (W - 0.035), 1.25, z], [0, 0, 0], [0.06, 1.46, 0.026]);
+    }
+  }
   doorway(pile, m, BUNKS.door, BUNKS.lintel);
   // A dim strip lamp down the middle of the ceiling, and the trim where the ceiling meets the walls.
   pile.put(m.stripDim, CUBE, [0, H - 0.015, 1.0], [0, 0, 0], [0.14, 0.02, 0.9]);
@@ -505,58 +571,75 @@ function buildBunks(zone, m) {
   const quilts = [m.quiltRed, m.quiltOlive, m.quiltOlive, m.quiltRed];
   const lamps = [];
   const length = 2 * BERTH.half + 0.08;
+  const soft = bin();
+  const axes = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
+  const lampCollar = new THREE.TorusGeometry(1, 0.14, 7, 20);
   [-1, 1].forEach((s, k) => {
     const cx = s * BERTH.x;
     BERTH.tiers.forEach(([y0, y1], i) => {
       const n = k * 2 + i;
       // The alcove, lined dark, and the rim round its mouth.
       pile.put(m.alcove, CUBE, [cx, (y0 + y1) / 2, (front + D) / 2], [0, 0, 0], [length, y1 - y0 + 0.04, D - front + 0.02]);
-      for (const y of [y0 - 0.02, y1 + 0.02]) pile.put(m.frame, CUBE, [cx, y, front - 0.02], [0, 0, 0], [2 * BERTH.half - 0.16, 0.04, 0.05]);
-      for (const dx of [-1, 1]) pile.put(m.frame, CUBE, [cx + dx * (BERTH.half + 0.02), (y0 + y1) / 2, front - 0.02], [0, 0, 0], [0.04, y1 - y0 - 0.16, 0.05]);
+      const w = BERTH.half;
+      const lip = 0.025;
+      const rim = roundedMouth(new THREE.Shape(), -w - lip, y0 - lip, w + lip, y1 + lip, BERTH.round + lip);
+      rim.holes.push(roundedMouth(new THREE.Path(), -w + lip, y0 + lip, w - lip, y1 - lip, BERTH.round - lip));
+      pile.put(m.berthRim, new THREE.ExtrudeGeometry(rim, { depth: 0.034, bevelThickness: 0.009, bevelSize: 0.008, bevelSegments: 1, curveSegments: 4 }), [cx, 0, front + 0.012], [0, Math.PI, 0]);
       // The mattress, the pillow at the head (by the middle of the room), and the blanket thrown
       // back, its edge draped over the lip and hanging down the wall below the mouth.
       const level = y0 + 0.02;
       const topOf = level + 0.14;
-      pile.put(m.mattress, CUBE, [cx, level + 0.07, z], [0, 0, 0], [length - 0.1, 0.14, BERTH.bed - 0.06]);
+      cushion(soft, [cx, level + 0.0675, z], axes, [(length - 0.12) / 2, (BERTH.bed - 0.06) / 2, 0.0675]);
       const head = cx - s * (BERTH.half - 0.28);
-      pile.put(m.pillow, SOFT, [head, topOf + 0.04, z + 0.05], [0, 0.12 * s, 0], [0.22, 0.065, 0.25]);
-      const quilt = quilts[n];
-      const fold = cx + s * 0.25;
-      for (let j = 0; j < 4; j += 1) {
-        const along = fold + s * (j - 1.5) * length * 0.15;
-        const lift = 0.02 + 0.03 * hash(n * 7 + j);
-        pile.put(quilt, SOFT, [along, topOf + lift, z + 0.04 + (hash(n * 5 + j) - 0.5) * 0.12], [0.1 * (hash(n + j) - 0.5), 0.5 * (hash(n * 3 + j) - 0.5), 0.15 * (hash(n * 2 + j) - 0.5)], [length * 0.13, 0.05 + 0.03 * hash(n + j * 2), (BERTH.bed - 0.16) / 2]);
+      const pillow = new THREE.SphereGeometry(1, 18, 10);
+      const points = pillow.attributes.position;
+      for (let k = 0; k < points.count; k += 1) {
+        const [x, y, z] = [points.getX(k), points.getY(k), points.getZ(k)];
+        const crease = (z + x * 0.24) / 0.17;
+        const sag = Math.max(0, y) * (0.47 * Math.exp(-crease * crease) + 0.09 * x + 0.053 * Math.sin(x * 9 + z * 5));
+        points.setY(k, Math.max(-0.61, y - sag));
       }
-      pile.put(quilt, CUBE, [fold, topOf + 0.01, z + 0.04], [0, 0, 0], [length * 0.6, 0.03, BERTH.bed - 0.12]);
-      pile.put(quilt, drape(length * 0.45, n + 1), [fold - s * 0.1, topOf, front], [0, 0.04 * s, 0]);
-      pile.put(m.frame, CUBE, [cx, level + 0.15, front - 0.02], [0, 0, 0], [2 * BERTH.half - 0.1, 0.1, 0.05]);
+      pillow.computeVertexNormals();
+      pile.put(m.pillow, pillow, [head, topOf + 0.03, z + 0.055], [0, 0.16 * s, 0], [0.24, 0.072, 0.26]);
+      pile.put(quilts[n], drape(length * 0.64, n + 1), [cx + s * 0.256, topOf, front], [0, 0.025 * s, 0]);
+      pipe(pile, m.berthRim, m.bunkSteel, [cx - w + 0.075, level + 0.115, front - 0.04], [cx + w - 0.075, level + 0.115, front - 0.04], 0.025);
       // The round lamp fitting in the alcove's back wall over the pillow (33): a ring, a lens.
-      const lampY = Math.min(y1 - 0.13, topOf + 0.4);
-      pile.put(m.steel, new THREE.TorusGeometry(1, 0.2, 6, 16), [head, lampY, D - 0.01], [0, 0, 0], [0.085, 0.085, 0.085]);
-      pile.put(m.dark, ROUND, [head, lampY, D - 0.005], [Math.PI / 2, 0, 0], [0.09, 0.01, 0.09]);
-      const bulb = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), basic('#FFD9A6'));
-      bulb.position.set(head, lampY, D - 0.016);
-      bulb.rotation.y = Math.PI;
+      const lampY = Math.min(y1 - 0.125, topOf + 0.36);
+      const lampX = cx - s * 0.25;
+      const lampZ = D - 0.065;
+      pile.put(m.berthRim, ROUND, [lampX, lampY, lampZ + 0.014], along('z'), [0.108, 0.035, 0.108]);
+      pile.put(m.bunkSteel, lampCollar, [lampX, lampY, lampZ - 0.008], [0, 0, 0], [0.105, 0.105, 0.105]);
+      for (const dx of [-1, 1]) {
+        pile.put(m.bunkSteel, FINE, [lampX + dx * 0.111, lampY + 0.058, lampZ + 0.004], along('z'), [0.014, 0.019, 0.014]);
+      }
+      const bulb = new THREE.Mesh(DOME, std('#77746E', { emissive: '#B9A68A', ei: 0.24, rough: 0.5, flat: false }));
+      bulb.scale.set(0.091, 0.033, 0.091);
+      bulb.position.set(lampX, lampY, lampZ - 0.012);
+      bulb.rotation.x = -Math.PI / 2;
       frame.add(bulb);
       const hit = new THREE.Mesh(CUBE, m.hidden);
-      hit.scale.set(0.24, 0.24, 0.12);
-      hit.position.set(head, lampY, D - 0.06);
+      hit.scale.set(0.23, 0.23, 0.09);
+      hit.position.set(lampX, lampY, lampZ - 0.04);
       hit.name = `quarters-lamp-${n + 1}`;
       frame.add(hit);
       lamps.push(bulb);
-      // The readout by the mouth, on the wall between the columns at the head's end.
-      sign(frame, 0.1, 0.05, readout(READOUTS[n]), { x: s * 0.07, y: (y0 + y1) / 2 + 0.12, z: front - 0.006, ry: Math.PI, ppm: 600 });
+      // The display by the head end of the opening, sunk into a small stamped bezel.
+      const readX = s * 0.074;
+      const readY = lampY - 0.09;
+      pile.put(m.bunkSteel, CUBE, [readX, readY, front - 0.016], [0, 0, 0], [0.14, 0.08, 0.029]);
+      sign(frame, 0.111, 0.052, readout(READOUTS[n]), { x: readX, y: readY, z: front - 0.032, ry: Math.PI, ppm: 750 });
     });
   });
+  mesh(frame, soft, m.mattress, 'quarters-mattresses');
   // A ladder up to the upper port berth, a towel over its lip, and a bag and boots on the deck.
   for (const x of [-0.3, -0.62]) pile.put(m.steel, FINE, [x, 0.87, front - 0.1], [-0.06, 0, 0], [0.016, 1.74, 0.016]);
   for (const y of [0.3, 0.62, 0.94, 1.26]) pile.put(m.steel, FINE, [-0.46, y, front - 0.1 + 0.06 * (0.87 - y) / 0.87], [0, 0, Math.PI / 2], [0.013, 0.32, 0.013]);
   pile.put(m.towel, CUBE, [-1.4, 1.2, front - 0.04], [0, 0, 0.04], [0.32, 0.2, 0.05]);
-  pile.put(m.duffel, ROUND, [1.35, 0.15, front - 0.25], [0, 0.15, Math.PI / 2], [0.15, 0.6, 0.15]);
-  pile.put(m.dark, new THREE.TorusGeometry(1, 0.15, 4, 10, Math.PI), [1.35, 0.27, front - 0.25], [0, 0.15, 0], [0.09, 0.12, 0.09]);
+  pile.put(m.duffel, ROUND, [1.67, 0.15, front - 0.25], [0, 0.15, Math.PI / 2], [0.15, 0.6, 0.15]);
+  pile.put(m.dark, new THREE.TorusGeometry(1, 0.15, 4, 10, Math.PI), [1.67, 0.27, front - 0.25], [0, 0.15, 0], [0.09, 0.12, 0.09]);
   for (const dx of [0, 0.15]) {
-    pile.put(m.boot, CUBE, [-1.05 + dx, 0.1, front - 0.2], [0, 0.2, 0], [0.11, 0.2, 0.13]);
-    pile.put(m.boot, CUBE, [-1.05 + dx, 0.045, front - 0.27], [0, 0.2, 0], [0.11, 0.09, 0.26]);
+    pile.put(m.boot, CUBE, [-1.53 + dx, 0.1, front - 0.2], [0, 0.2, 0], [0.11, 0.2, 0.13]);
+    pile.put(m.boot, CUBE, [-1.53 + dx, 0.045, front - 0.27], [0, 0.2, 0], [0.11, 0.09, 0.26]);
   }
   // A hose and a conduit along the ceiling's sides, as the corridor has them.
   const hose = bin();
@@ -621,12 +704,8 @@ function buildBunks(zone, m) {
 
   // A dim warm lamp in the ceiling, and the glow of the berths' lamps before their mouths, as
   // bright as how many of them are on.
-  const glows = [['#F0D9BC', 0.7, 4.2, [0.3, 1.95, 1.0]], ['#FFD3A0', READING, 2.6, [0, 1.25, front - 0.4]]].map(([color, intensity, distance, at]) => {
-    const light = new THREE.PointLight(color, intensity, distance, 1.5);
-    light.position.set(...at);
-    frame.add(light);
-    return light;
-  });
+  roomLamp(frame, '#C9D3E6', 0.68, 4.2, [0.45, 1.87, 0.8]);
+  const reading = roomLamp(frame, '#FFE4BF', READING, 2.25, [-0.72, 1.18, front - 0.24]);
   // What the lower port berth's seat is pointed at: its mattress.
   {
     const bunk = new THREE.Mesh(CUBE, m.hidden);
@@ -655,8 +734,7 @@ function buildBunks(zone, m) {
   curtain.name = 'quarters-curtain';
   curtain.position.set(RAIL.to, RAIL.y - 0.35, RAIL.z);
   frame.add(curtain);
-  const own = { curtain, rail: RAIL, locker: doorOf, alarm: alarmLamp(frame, BUNKS), lamps, reading: glows[1], lit: [true, true, true, true], clicks: [0, 0, 0, 0] };
-  return own;
+  return { curtain, rail: RAIL, locker: doorOf, alarm: alarmLamp(frame, BUNKS), lamps, reading, lit: [true, true, true, true], clicks: [0, 0, 0, 0] };
 }
 
 ///////////////
@@ -665,6 +743,7 @@ function buildBunks(zone, m) {
 
 function buildEngine(zone, m) {
   const frame = new THREE.Group();
+  frame.name = 'falcon-engine';
   frame.position.set(...ring(E, R1));
   frame.rotation.y = E;
   zone.add(frame);
@@ -674,7 +753,14 @@ function buildEngine(zone, m) {
   pile.put(m.deckDark, face(2 * W, D), [0, 0, D / 2], [-Math.PI / 2, 0, 0]);
   pile.put(m.ceilingDark, face(2 * W, D - FRONT), [0, H, (D + FRONT) / 2], [Math.PI / 2, 0, 0]);
   frontWall(pile, m.machine, ENGINE);
-  pile.put(m.grille, face(2 * W, H), [0, H / 2, D], [0, Math.PI, 0]);
+  pile.put(m.machine, face(2 * W, H), [0, H / 2, D], [0, Math.PI, 0]);
+  for (const x of [-1.55, 0, 1.55]) {
+    pile.put(m.duct, CUBE, [x, 1.05, D - 0.048], [0, 0, 0], [1.26, 1.86, 0.09]);
+    pile.put(m.grille, face(1.15, 1.73), [x, 1.05, D - 0.095], [0, Math.PI, 0]);
+    for (const dx of [-0.63, 0.63]) {
+      pile.put(m.flange, CUBE, [x + dx, 1.05, D - 0.115], [0, 0, 0], [0.045, 1.88, 0.10]);
+    }
+  }
   pile.put(m.machine, face(D - FRONT, H), [W, H / 2, (D + FRONT) / 2], [0, -Math.PI / 2, 0]);
   pile.put(m.machine, face(BAY.z0 - FRONT, H), [-W, H / 2, (BAY.z0 + FRONT) / 2], [0, Math.PI / 2, 0]);
   pile.put(m.machine, face(D - BAY.z1, H), [-W, H / 2, (D + BAY.z1) / 2], [0, Math.PI / 2, 0]);
@@ -696,12 +782,22 @@ function buildEngine(zone, m) {
   for (const s of [-1, 1]) {
     pile.put(m.dark, CUBE, [cx + s * 0.5, 0.2, cz], [0, 0, 0], [0.16, 0.4, 0.86]);
     pile.put(m.steel, CUBE, [cx + s * 0.5, 0.42, cz], [0, 0, 0], [0.2, 0.06, 0.9]);
+    for (const dz of [-1, 1]) {
+      pile.put(m.duct, CUBE, [cx + s * 0.5, 0.18, cz + dz * 0.31], [-dz * 0.23, 0, 0], [0.25, 0.29, 0.15]);
+    }
   }
   pile.put(m.drum, new THREE.CylinderGeometry(1, 1, 1, 24, 1, true), [cx, DRUM.y, cz], along('x'), [DRUM.r, DRUM.long, DRUM.r]);
   for (const s of [-1, 1]) {
     pile.put(m.flange, ROUND, [cx + s * (DRUM.long / 2 + 0.03), DRUM.y, cz], along('x'), [DRUM.r + 0.03, 0.06, DRUM.r + 0.03]);
     pile.put(m.steel, ROUND, [cx + s * (DRUM.long / 2 + 0.08), DRUM.y, cz], along('x'), [0.2, 0.06, 0.2]);
     for (const k of [0.36, 0.62]) pile.put(m.band, new THREE.CylinderGeometry(1, 1, 1, 24, 1, true), [cx + s * DRUM.long * (k - 0.5) * -1, DRUM.y, cz], along('x'), [DRUM.r + 0.012, 0.07, DRUM.r + 0.012]);
+    for (let n = 0; n < 8; n += 1) {
+      const a = n * TAU / 8;
+      pile.put(m.duct, FINE, [cx + s * 0.79, DRUM.y + 0.455 * Math.cos(a), cz + 0.455 * Math.sin(a)], along('x'), [0.029, 0.035, 0.029]);
+    }
+    const neck = [cx + s * 0.48, DRUM.y + 0.29, cz - 0.37];
+    pile.put(m.flange, CUBE, [neck[0], neck[1], neck[2] + 0.014], [-0.5, 0, 0], [0.19, 0.17, 0.07]);
+    pipe(pile, m.pipeRed, m.flange, neck, [cx + s * 0.93, DRUM.y + 0.46, cz - 0.41], 0.044);
   }
   pipe(pile, m.pipe, m.flange, [cx, DRUM.y + DRUM.r - 0.02, cz], [cx, H - 0.26, cz], 0.09);
   // The vent slots: a band of light, lying just proud of the drum, its glow worked by idle.
@@ -796,8 +892,15 @@ function buildEngine(zone, m) {
     blinks.push(lit);
   }
   // The engineering station on the starboard wall: the gauge panel and the desk under it.
-  sign(frame, 1.5, 0.8, gauges, { x: W - 0.03, y: 1.5, z: 1.8, ry: -Math.PI / 2, ppm: 320 });
+  pile.put(m.duct, CUBE, [W - 0.065, 1.5, 1.8], [0, 0, 0], [0.13, 0.86, 1.57]);
+  sign(frame, 1.5, 0.8, gauges, { x: W - 0.132, y: 1.5, z: 1.8, ry: -Math.PI / 2, ppm: 320 });
   pile.put(m.dark, CUBE, [W - 0.22, 0.42, 1.8], [0, 0, 0], [0.4, 0.84, 1.5]);
+  for (const z of [1.24, 1.80, 2.36]) {
+    pile.put(m.duct, CUBE, [W - 0.425, 0.48, z], [0, 0, 0], [0.035, 0.27, 0.29]);
+    for (const y of [0.41, 0.46, 0.51, 0.56]) {
+      pile.put(m.flange, CUBE, [W - 0.447, y, z], [0, 0, 0], [0.026, 0.012, 0.24]);
+    }
+  }
   pile.put(m.desk, CUBE, [W - 0.27, 0.92, 1.8], [0, 0, 0.32], [0.5, 0.06, 1.5]);
   for (let i = 0; i < 12; i += 1) {
     pile.put(i % 3 ? m.key : m.blinkB, CUBE, [W - 0.27 - 0.12 + (i % 2) * 0.16, 0.97 - (i % 2) * 0.05, 1.25 + Math.floor(i / 2) * 0.2], [0, 0, 0.32], [0.06, 0.02, 0.07]);
@@ -808,9 +911,18 @@ function buildEngine(zone, m) {
     pile.put(m.steel, new THREE.TorusGeometry(1, 0.08, 4, 12), [x, H - 0.06, z], [Math.PI / 2, 0, 0], [0.14, 0.14, 0.14]);
   }
 
-  // The access bay: its own floor, ceiling and walls, the hatch in its back wall with the
-  // motivator in the hollow behind, a work lamp over it, and tools.
   pile.done();
+  const coreLight = roomLamp(frame, '#FFAE6E', CORE_LIGHT, 2.7, [cx, 1.14, cz - 0.76]);
+  roomLamp(frame, '#DAE4F2', 2.1, 5, [0.7, 2.05, 1.0]);
+  roomLamp(frame, '#E57562', 0.65, 2.5, [W - 0.6, 0.6, 2.4]);
+  return {
+    ...buildBay(frame, m), indicators, column, sleeve, hoops, halos, blinks, coreLight, alarm: alarmLamp(frame, ENGINE),
+    spin: 0, now: 0, last: null,
+  };
+}
+
+// The access bay shares the engine zone and its local coordinates.
+function buildBay(frame, m) {
   const bay = new THREE.Group();
   bay.name = 'falcon-bay';
   frame.add(bay);
@@ -819,149 +931,165 @@ function buildEngine(zone, m) {
   const bz = (BAY.z0 + BAY.z1) / 2;
   const bw = BAY.x0 - BAY.x1;
   const bd = BAY.z1 - BAY.z0;
-  // The bay's walls in the machinery's paint gone dark with grease and soot (32).
-  const grease = m.machine.clone();
-  grease.color.multiplyScalar(0.42);
-  bayPile.put(m.deckDark, face(bw, bd), [bx, 0, bz], [-Math.PI / 2, 0, 0]);
-  bayPile.put(m.ceilingDark, face(bw, bd), [bx, BAY.high, bz], [Math.PI / 2, 0, 0]);
-  bayPile.put(grease, face(bw, BAY.high), [bx, BAY.high / 2, BAY.z0], [0, 0, 0]);
-  bayPile.put(grease, face(bw, BAY.high), [bx, BAY.high / 2, BAY.z1], [0, Math.PI, 0]);
+  const cold = m.baySteel;
+  const iron = m.bayIron;
+  const black = m.bayRecess;
+  const edge = m.bayEdge;
   const back = BAY.x1;
   const hz = (HATCH.z0 + HATCH.z1) / 2;
   const hy = (HATCH.y0 + HATCH.y1) / 2;
-  bayPile.put(grease, face(bd, HATCH.y0), [back, HATCH.y0 / 2, bz], [0, Math.PI / 2, 0]);
-  bayPile.put(grease, face(bd, BAY.high - HATCH.y1), [back, (BAY.high + HATCH.y1) / 2, bz], [0, Math.PI / 2, 0]);
-  bayPile.put(grease, face(HATCH.z0 - BAY.z0, HATCH.y1 - HATCH.y0), [back, hy, (HATCH.z0 + BAY.z0) / 2], [0, Math.PI / 2, 0]);
-  bayPile.put(grease, face(BAY.z1 - HATCH.z1, HATCH.y1 - HATCH.y0), [back, hy, (HATCH.z1 + BAY.z1) / 2], [0, Math.PI / 2, 0]);
-  bayPile.put(m.hollow, CUBE, [back - HATCH.deep / 2, hy, hz], [0, 0, 0], [HATCH.deep, HATCH.y1 - HATCH.y0, HATCH.z1 - HATCH.z0]);
-  for (const z of [HATCH.z0 - 0.03, HATCH.z1 + 0.03]) bayPile.put(m.frame, CUBE, [back + 0.02, hy, z], [0, 0, 0], [0.05, HATCH.y1 - HATCH.y0 + 0.1, 0.06]);
-  for (const y of [HATCH.y0 - 0.03, HATCH.y1 + 0.03]) bayPile.put(m.frame, CUBE, [back + 0.02, y, hz], [0, 0, 0], [0.05, 0.06, HATCH.z1 - HATCH.z0 + 0.12]);
-  // Cables from the motivator into the sides of the hollow.
-  const mx = back - 0.2;
-  for (const [dz, dy, material] of [[-1, 0.12, m.pipeRed], [1, -0.1, m.cable], [1, 0.14, m.cable]]) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(mx, hy + dy * 0.3, hz + dz * 0.3),
-      new THREE.Vector3(mx - 0.06, hy + dy, hz + dz * 0.36),
-      new THREE.Vector3(back - HATCH.deep + 0.01, hy + dy * 1.4, hz + dz * 0.38),
-    ]);
-    bayPile.put(material, new THREE.TubeGeometry(curve, 8, 0.018, 5, false), [0, 0, 0]);
+  const width = HATCH.z1 - HATCH.z0;
+  const height = HATCH.y1 - HATCH.y0;
+  const at = (x, y, z) => [back + x, y, z];
+  const shell = (w, h, x, y, z, yaw) => bayPile.put(m.bayWall, face(w, h), [x, y, z], [0, yaw, 0]);
+  bayPile.put(m.deckDark, face(bw, bd), [bx, 0, bz], [-Math.PI / 2, 0, 0]);
+  bayPile.put(m.bayWall, face(bw, bd), [bx, BAY.high, bz], [Math.PI / 2, 0, 0]);
+  shell(bw, BAY.high, bx, BAY.high / 2, BAY.z0, 0);
+  shell(bw, BAY.high, bx, BAY.high / 2, BAY.z1, Math.PI);
+  shell(bd, HATCH.y0, back, HATCH.y0 / 2, bz, Math.PI / 2);
+  shell(bd, BAY.high - HATCH.y1, back, (BAY.high + HATCH.y1) / 2, bz, Math.PI / 2);
+  shell(HATCH.z0 - BAY.z0, height, back, hy, (HATCH.z0 + BAY.z0) / 2, Math.PI / 2);
+  shell(BAY.z1 - HATCH.z1, height, back, hy, (HATCH.z1 + BAY.z1) / 2, Math.PI / 2);
+  bayPile.put(m.hollow, CUBE, at(-HATCH.deep / 2, hy, hz), [0, 0, 0], [HATCH.deep, height, width]);
+  for (const z of [HATCH.z0 - 0.025, HATCH.z1 + 0.025]) {
+    bayPile.put(iron, CUBE, at(0.02, hy, z), [0, 0, 0], [0.055, height + 0.1, 0.05]);
   }
-  // Pipes overhead in the bay, and the tools.
-  for (const z of [BAY.z0 + 0.15, BAY.z1 - 0.15]) pipe(bayPile, m.pipe, m.flange, [BAY.x0 + 0.05, BAY.high - 0.12, z], [BAY.x1 + 0.02, BAY.high - 0.12, z], 0.05);
-  // The ceiling crowded too: conduit at three heights across it, a red pipe, and boxes hung
-  // between them, so no stretch of it is bare (32).
-  for (const [k, material] of [[0.3, m.cable], [0.45, m.pipeRed], [0.6, m.pipe], [0.75, m.cable]]) {
-    const z = BAY.z0 + bd * k;
-    const y = BAY.high - 0.08 - (k * 7 % 1) * 0.16;
-    pipe(bayPile, material, m.flange, [BAY.x0 + 0.05, y, z], [BAY.x1 + 0.02, y, z], 0.03 + (k * 5 % 1) * 0.02);
+  for (const y of [HATCH.y0 - 0.025, HATCH.y1 + 0.025]) {
+    bayPile.put(cold, CUBE, at(0.02, y, hz), [0, 0, 0], [0.055, 0.05, width + 0.1]);
   }
-  for (let i = 0; i < 6; i += 1) {
-    const x = BAY.x1 + 0.15 + (bw - 0.3) * (i / 5);
-    const deep = 0.08 + Math.abs(Math.sin(i * 4.1)) * 0.14;
-    bayPile.put(i % 2 ? grease : m.frame, CUBE, [x, BAY.high - deep / 2 - 0.01, BAY.z0 + bd * (0.2 + 0.6 * Math.abs(Math.sin(i * 2.7)))], [0, 0, 0], [0.16 + Math.abs(Math.cos(i * 1.3)) * 0.14, deep, 0.12 + Math.abs(Math.sin(i * 3.1)) * 0.12]);
-  }
-  // The wall where a tool board hung, crowded with machinery instead (32): boxes stacked and
-  // bolted on, cans, and pipes and cable running up through them, no two alike.
-  const middle = bx - 0.05;
-  for (let i = 0; i < 14; i += 1) {
-    const x = middle - 0.55 + (i % 7) * 0.17 + Math.sin(i * 7.1) * 0.03;
-    const y = 0.95 + Math.floor(i / 7) * 0.42 + Math.sin(i * 3.3) * 0.08;
-    const deep = 0.06 + Math.abs(Math.sin(i * 5.7)) * 0.12;
-    if (i % 3 === 1) bayPile.put(m.pipe, ROUND, [x, y, BAY.z1 - 0.06], [Math.PI / 2, 0, 0], [0.05, 0.12, 0.05]);
-    else bayPile.put(i % 2 ? grease : m.frame, CUBE, [x, y, BAY.z1 - deep / 2 - 0.01], [0, 0, 0], [0.1 + Math.abs(Math.sin(i * 2.3)) * 0.12, 0.1 + Math.abs(Math.cos(i * 1.9)) * 0.2, deep]);
-  }
-  for (const [dx, material] of [[-0.42, m.pipeRed], [-0.1, m.cable], [0.22, m.pipe], [0.36, m.cable]]) bayPile.put(material, ROUND, [middle + dx, 1.35, BAY.z1 - 0.16], [0, 0, 0], [0.025, 1.1, 0.025]);
-  // A toolbox in the corner with a spanner across it, and a coil of cable on the deck.
-  bayPile.put(m.toolbox, CUBE, [back + 0.3, 0.12, BAY.z1 - 0.17], [0, 0.12, 0], [0.46, 0.24, 0.24]);
-  bayPile.put(m.dark, CUBE, [back + 0.3, 0.255, BAY.z1 - 0.17], [0, 0.12, 0], [0.3, 0.03, 0.03]);
-  bayPile.put(m.steel, CUBE, [back + 0.32, 0.25, BAY.z1 - 0.26], [0, 0.5, 0], [0.24, 0.012, 0.03]);
-  bayPile.put(m.cable, new THREE.TorusGeometry(1, 0.1, 4, 16), [BAY.x0 - 0.35, 0.025, BAY.z0 + 0.18], [Math.PI / 2, 0, 0], [0.16, 0.16, 0.16]);
-  bayPile.put(m.cable, new THREE.TorusGeometry(1, 0.1, 4, 16), [BAY.x0 - 0.33, 0.05, BAY.z0 + 0.19], [Math.PI / 2, 0, 0.3], [0.14, 0.14, 0.16]);
-  // The work lamp, hung from the bay's ceiling and aimed at the hatch.
-  const lampAt = new THREE.Vector3(back + 0.32, BAY.high - 0.16, BAY.z0 + 0.22);
-  const aim = new THREE.Vector3(back, hy, hz).sub(lampAt).normalize();
-  const tilt = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), aim));
-  const mouth = lampAt.clone().addScaledVector(aim, 0.05);
-  bayPile.put(m.dark, FINE, [lampAt.x, BAY.high - 0.06, lampAt.z], [0, 0, 0], [0.01, 0.12, 0.01]);
-  bayPile.put(m.dark, new THREE.CylinderGeometry(0.022, 0.06, 0.1, 10, 1, true), lampAt.toArray(), [tilt.x, tilt.y, tilt.z]);
-  bayPile.put(m.bulb, ROUND, mouth.toArray(), [tilt.x, tilt.y, tilt.z], [0.05, 0.006, 0.05]);
-  const workGlow = glow(bay, '#FFE2B8', 0.3, ...lampAt.clone().addScaledVector(aim, 0.08).toArray(), 0.8);
-  // The machinery the bay is crowded with (32): a wall of boxed modules on its forward wall, each
-  // with its connectors, packed round a panel hanging open on its wiring; modules above and below
-  // the access panel; a red pipe and a ribbed grey hose running up beside it, and cables looping
-  // down from the overhead pipes.
-  const mods = [];
-  for (let row = 0; row < 7; row += 1) {
-    let x = BAY.x0 - 0.06;
-    for (let k = 0; x > BAY.x1 + 0.12; k += 1) {
-      const n = row * 11 + k;
-      const wide = 0.12 + 0.16 * hash(n + 3);
-      const y = 0.16 + row * 0.25;
-      const open = row >= 2 && row <= 3 && x < BAY.x0 - 0.35 && x > BAY.x0 - 0.85;
-      if (!open) mods.push({ x: x - wide / 2, y, wide, high: 0.18 + 0.05 * hash(n + 5), out: 0.06 + 0.1 * hash(n + 7), n });
-      x -= wide + 0.025;
+
+  // The racks in 32 have stacked castings, dark sockets on proud faceplates, and small metal fasteners.
+  const rack = (pile, centre, yaw, w, h, d, style) => {
+    const [x, y, z] = centre;
+    const place = (u, v, out) => [x + u * Math.cos(yaw) + out * Math.sin(yaw), y + v, z - u * Math.sin(yaw) + out * Math.cos(yaw)];
+    const faceAt = (material, u, v, out, sx, sy, sz) => {
+      pile.put(material, CUBE, place(u, v, out), [0, yaw, 0], [sx, sy, sz]);
+    };
+    faceAt(iron, 0, 0, d / 2, w, h, d);
+    faceAt(cold, 0, 0, d + 0.008, w * 0.93, h * 0.85, 0.016);
+    faceAt(m.bayFace[style], 0, 0, d + 0.017, w * 0.87, h * 0.72, 0.003);
+    if (style === 0) {
+      for (const u of [-0.25, 0.19]) {
+        pile.put(edge, FINE, place(u * w, 0, d + 0.033), [Math.PI / 2, yaw, 0, 'YXZ'], [0.025, 0.031, 0.025]);
+        pile.put(black, FINE, place(u * w, 0, d + 0.051), [Math.PI / 2, yaw, 0, 'YXZ'], [0.013, 0.006, 0.013]);
+      }
+    } else if (style === 2) {
+      faceAt(black, w * 0.14, 0, d + 0.026, w * 0.54, h * 0.60, 0.021);
+      faceAt(edge, w * 0.14, h * 0.27, d + 0.035, w * 0.54, 0.013, 0.031);
+      for (const u of [-0.01, 0.24]) {
+        const collared = [Math.PI / 2, yaw, 0, 'YXZ'];
+        const radius = Math.min(h * 0.11, w * 0.11);
+        pile.put(m.copper, FINE, place(u * w, h * 0.06, d + 0.05), collared, [radius, 0.045, radius]);
+        pile.put(black, FINE, place(u * w, h * 0.06, d + 0.074), collared, [radius * 0.61, 0.006, radius * 0.61]);
+      }
     }
-  }
-  for (const mod of mods) {
-    const tone = [m.dark, m.plate, m.desk, m.tank][Math.floor(hash(mod.n + 9) * 4)];
-    bayPile.put(tone, CUBE, [mod.x, mod.y, BAY.z0 + mod.out / 2], [0, 0, 0], [mod.wide, mod.high, mod.out]);
-    if (hash(mod.n + 11) > 0.45) bayPile.put(m.steel, FINE, [mod.x - mod.wide * 0.25, mod.y + mod.high * 0.2, BAY.z0 + mod.out + 0.012], along('z'), [0.022, 0.025, 0.022]);
-    if (hash(mod.n + 13) > 0.6) bayPile.put(m.key, CUBE, [mod.x + mod.wide * 0.2, mod.y - mod.high * 0.25, BAY.z0 + mod.out + 0.004], [0, 0, 0], [mod.wide * 0.35, 0.02, 0.008]);
-    if (hash(mod.n + 17) > 0.8) bayPile.put(m.blinkA, CUBE, [mod.x + mod.wide * 0.3, mod.y + mod.high * 0.3, BAY.z0 + mod.out + 0.004], [0, 0, 0], [0.015, 0.015, 0.008]);
-  }
-  for (const [y0, y1] of [[0.05, HATCH.y0 - 0.08], [HATCH.y1 + 0.08, BAY.high - 0.2]]) {
-    for (let k = 0; k < 4; k += 1) {
-      const n = 200 + k + (y0 > 1 ? 10 : 0);
-      const z = HATCH.z0 + 0.1 + k * 0.2;
-      const out = 0.05 + 0.1 * hash(n);
-      bayPile.put(k % 2 ? m.plate : m.dark, CUBE, [back + out / 2, (y0 + y1) / 2, z], [0, 0, 0], [out, (y1 - y0) * (0.7 + 0.3 * hash(n + 1)), 0.17]);
-      bayPile.put(m.steel, FINE, [back + out + 0.01, (y0 + y1) / 2 + 0.05, z], along('x'), [0.02, 0.02, 0.02]);
-    }
-  }
-  pipe(bayPile, m.pipeBright, m.flange, [back + 0.08, 0, BAY.z0 + 0.12], [back + 0.08, BAY.high, BAY.z0 + 0.12], 0.04);
+  };
+
+  for (const [y, z, w, h, d, style] of [
+    [0.23, 1.55, 0.34, 0.3, 0.08, 1], [0.3, 1.97, 0.36, 0.45, 0.11, 2],
+    [0.64, 1.56, 0.44, 0.19, 0.13, 0], [0.64, 2.03, 0.3, 0.2, 0.10, 1],
+    [1.72, 1.52, 0.39, 0.19, 0.14, 2], [1.78, 1.96, 0.44, 0.25, 0.11, 1],
+    [1.1, 2.22, 0.19, 0.6, 0.10, 1],
+  ]) rack(bayPile, at(0.006, y, z), Math.PI / 2, w, h, d, style);
+  for (const [x, y, w, h, d, style] of [
+    [0.23, 0.24, 0.37, 0.32, 0.11, 1], [0.36, 1.2, 0.49, 0.19, 0.14, 0],
+    [0.24, 1.46, 0.3, 0.26, 0.11, 2], [0.53, 1.51, 0.25, 0.24, 0.09, 1],
+    [0.32, 1.77, 0.52, 0.16, 0.14, 2], [0.88, 1.05, 0.32, 0.36, 0.15, 1],
+    [0.99, 1.51, 0.23, 0.45, 0.09, 1],
+  ]) rack(bayPile, at(x, y, BAY.z0 + 0.008), 0, w, h, d, style);
+  for (const [x, y, w, h, d, style] of [
+    [0.27, 1.41, 0.44, 0.37, 0.14, 1], [0.89, 1.57, 0.42, 0.31, 0.1, 2],
+    [0.47, 0.93, 0.61, 0.36, 0.09, 1], [0.88, 0.48, 0.4, 0.3, 0.13, 2],
+  ]) rack(bayPile, at(x, y, BAY.z1 - 0.008), Math.PI, w, h, d, style);
+
+  // At the side of the access panel, the red hardline stands between the cable bundle and the
+  // large flexible conduit. The little branch turns into the machinery below the panel.
+  pipe(bayPile, m.bayRed, edge, at(0.117, 0.07, 1.17), at(0.117, BAY.high - 0.02, 1.17), 0.044);
+  pipe(bayPile, iron, null, at(0.043, 0.01, 1.19), at(0.043, BAY.high, 1.19), 0.02);
   const coil = bin();
-  ribbedHose(coil, [[back + 0.1, 0.05, BAY.z0 + 0.24], [back + 0.1, BAY.high - 0.05, BAY.z0 + 0.24]], 0.045, 0.09, 6);
-  ribbedHose(coil, [[BAY.x0 - 0.2, BAY.high - 0.12, BAY.z1 - 0.1], [BAY.x0 - 0.25, 1.75, BAY.z1 - 0.12], [BAY.x0 - 0.22, 0.05, BAY.z1 - 0.14]], 0.035, 0.11, 6);
-  mesh(bay, coil, m.hose, 'falcon-bay-hoses');
-  for (const [z, drop, material] of [[BAY.z0 + 0.15, 0.55, m.cable], [BAY.z0 + 0.4, 0.75, m.cableRed], [BAY.z1 - 0.15, 0.45, m.cable], [BAY.z1 - 0.3, 0.6, m.cable]]) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(back + 0.4, BAY.high - 0.12, z),
-      new THREE.Vector3(back + 0.6, BAY.high - 0.12 - drop, z + 0.03),
-      new THREE.Vector3(back + 0.85, BAY.high - 0.12 - drop * 0.8, z - 0.02),
-      new THREE.Vector3(BAY.x0 - 0.05, BAY.high - 0.12, z),
-    ]);
-    bayPile.put(material, new THREE.TubeGeometry(curve, 8, 0.014, 4, false), [0, 0, 0]);
+  ribbedHose(coil, [at(0.135, 0.02, 1.073), at(0.135, BAY.high - 0.02, 1.073)], 0.04, 0.065, 8);
+  ribbedHose(coil, [at(0.115, 0.52, 1.7), at(0.23, 0.59, 1.59), at(0.22, 0.67, 1.42), at(0.124, 0.87, 1.25)], 0.024, 0.058, 6);
+  mesh(bay, coil, m.bayHose, 'falcon-bay-hoses');
+  for (const [y, z, r, material] of [
+    [1.96, 1.15, 0.029, cold], [1.91, 1.47, 0.034, iron], [1.93, 1.67, 0.025, m.bayRed], [1.92, 2.25, 0.035, cold],
+  ]) pipe(bayPile, material, null, at(0.035, y, z), at(bw + 0.01, y, z), r);
+  for (const [x, z, w] of [[0.26, 1.48, 0.28], [0.67, 1.88, 0.36], [1.00, 2.08, 0.2]]) {
+    bayPile.put(iron, CUBE, at(x, 1.938, z), [0, 0, 0], [w, 0.122, 0.25]);
+    bayPile.put(m.bayFace[1], CUBE, at(x, 1.875, z), [Math.PI / 2, 0, 0], [w * 0.9, 0.21, 0.008]);
   }
-  // The panel hanging open on its wiring: the bundle behind it lit by the work lamp, and its cover
-  // swung out on a hinge at its edge.
-  const wires = { x: BAY.x0 - 0.6, y: 0.79, w: 0.46, h: 0.46 };
-  bayPile.put(m.hollow, CUBE, [wires.x, wires.y, BAY.z0 + 0.02], [0, 0, 0], [wires.w, wires.h, 0.04]);
-  sign(bay, wires.w - 0.04, wires.h - 0.04, wiring, { x: wires.x, y: wires.y, z: BAY.z0 + 0.045, ppm: 320 });
-  for (const s of [-1, 1]) bayPile.put(m.frame, CUBE, [wires.x + s * (wires.w / 2 + 0.015), wires.y, BAY.z0 + 0.05], [0, 0, 0], [0.03, wires.h + 0.06, 0.06]);
-  const coverAt = [wires.x + wires.w / 2 + 0.02, wires.y, BAY.z0 + 0.08];
-  bayPile.put(m.access, CUBE, [coverAt[0] + Math.cos(1.2) * wires.w / 2 - 0.01, wires.y, coverAt[2] + Math.sin(1.2) * wires.w / 2], [0, -1.2, 0], [wires.w, wires.h, 0.02]);
+
+  const cable = (material, points, radius, segments = 9) => {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+    bayPile.put(material, new THREE.TubeGeometry(curve, segments, radius, 5, false), [0, 0, 0]);
+  };
+  const mx = back - 0.2;
+  for (const [side, dy, material] of [[-1, 0.12, m.bayRed], [1, -0.1, cold], [1, 0.14, m.cable]]) {
+    cable(material, [[mx, hy + dy * 0.3, hz + side * 0.28], at(-0.25, hy + dy, hz + side * 0.35), at(-0.34, hy + dy * 1.4, hz + side * 0.38)], 0.016, 6);
+  }
+  for (const [y, z, d, material] of [[1.1, 2.23, 0.14, m.cable], [0.72, 2.29, 0.17, m.bayRed], [0.32, 2.32, 0.19, cold]]) {
+    cable(material, [at(0.095, 1.88, z), at(d, 1.47, z), at(d + 0.035, y + 0.13, z - 0.045), at(0.09, y, z - 0.025)], 0.013);
+  }
+
+  // A second face hangs away from its loom. The cover and loose wires stay against the side wall.
+  const loom = { x: back + 0.34, y: 0.79, w: 0.45, h: 0.45, z: BAY.z0 + 0.055 };
+  bayPile.put(cold, CUBE, [loom.x, loom.y, loom.z - 0.02], [0, 0, 0], [loom.w, loom.h, 0.046]);
+  const wiringFace = new THREE.Mesh(new THREE.PlaneGeometry(loom.w - 0.035, loom.h - 0.035), std('#949BA3', { rough: 0.84 }));
+  wiringFace.material.map = canvasTex(144, 144, wiring);
+  wiringFace.position.set(loom.x, loom.y, loom.z + 0.004);
+  bay.add(wiringFace);
+  rack(bayPile, [loom.x + 0.25, loom.y - 0.04, loom.z + 0.10], -0.89, 0.23, 0.36, 0.036, 1);
+  cable(m.bayRed, [[loom.x, 0.7, loom.z], [loom.x + 0.1, 0.48, loom.z + 0.17], [loom.x + 0.22, 0.54, loom.z + 0.22], [loom.x + 0.26, 0.68, loom.z + 0.15]], 0.012);
+  cable(edge, [[loom.x - 0.08, 0.73, loom.z], [loom.x + 0.06, 0.44, loom.z + 0.13], [loom.x + 0.24, 0.54, loom.z + 0.19], [loom.x + 0.29, 0.63, loom.z + 0.13]], 0.009);
+
+  // Tools along the wall and at its foot, clear of the walking lane.
+  const tool = at(0.46, 0.12, BAY.z1 - 0.14);
+  bayPile.put(m.toolbox, CUBE, tool, [0, 0, 0], [0.43, 0.24, 0.21]);
+  bayPile.put(cold, CUBE, [tool[0], 0.242, tool[2]], [0, 0, 0], [0.43, 0.026, 0.22]);
+  bayPile.put(edge, CUBE, [tool[0] + 0.06, 0.268, tool[2] - 0.03], [0, 0.27, 0], [0.19, 0.018, 0.025]);
+  bayPile.put(edge, new THREE.TorusGeometry(0.027, 0.007, 4, 8, Math.PI * 1.45), [tool[0] - 0.039, 0.27, tool[2] - 0.003], [Math.PI / 2, 0, 0.32]);
+  bayPile.put(m.cable, new THREE.TorusGeometry(0.11, 0.01, 5, 14), at(0.9, 0.021, 1.15), [Math.PI / 2, 0, 0]);
+  bayPile.put(cold, CUBE, at(0.59, 0.68, 2.32), [0, 0, 0], [0.25, 0.05, 0.08]);
+  for (const [x, len] of [[0.51, 0.19], [0.61, 0.25], [0.69, 0.15]]) {
+    pipe(bayPile, edge, null, at(x, 0.68, 2.30), at(x + 0.015, 0.68 - len, 2.30), 0.009);
+    bayPile.put(x === 0.61 ? m.bayRed : cold, FINE, at(x + 0.015, 0.69 - len, 2.3), [0, 0, 0], [0.019, 0.056, 0.019]);
+  }
+
+  // A shaded lamp high and to the side rakes the faces of the boxes.
+  const lampAt = new THREE.Vector3(...at(0.60, BAY.high - 0.14, 2.18));
+  const aim = new THREE.Vector3(back + 0.20, hy + 0.11, hz - 0.08).sub(lampAt).normalize();
+  const tilt = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), aim));
+  const mouth = lampAt.clone().addScaledVector(aim, 0.052);
+  bayPile.put(iron, FINE, [lampAt.x, BAY.high - 0.06, lampAt.z], [0, 0, 0], [0.013, 0.12, 0.013]);
+  bayPile.put(cold, new THREE.CylinderGeometry(0.03, 0.065, 0.1, 10, 1, true), lampAt.toArray(), [tilt.x, tilt.y, tilt.z]);
+  bayPile.put(m.workLens, ROUND, mouth.toArray(), [tilt.x, tilt.y, tilt.z], [0.052, 0.008, 0.052]);
+  const workGlow = glow(bay, '#FFC589', 0.23, ...mouth.clone().addScaledVector(aim, 0.035).toArray(), 0.19);
   bayPile.done();
 
-  // The hatch: hinged on its aft edge, it swings open into the bay.
+  // The hinged access cover is part of the rack. The handle and inserts travel with it.
   const hatch = new THREE.Group();
   hatch.name = 'quarters-hatch';
   hatch.position.set(back + 0.015, hy, HATCH.z0);
   bay.add(hatch);
-  const plate = new THREE.Mesh(CUBE, [m.plate, m.plate, m.plate, m.plate, m.plate, m.plate]);
-  plate.material = [m.access, m.dark, m.dark, m.dark, m.dark, m.dark];
-  plate.scale.set(0.03, HATCH.y1 - HATCH.y0 - 0.01, HATCH.z1 - HATCH.z0 - 0.01);
-  plate.position.set(0, 0, (HATCH.z1 - HATCH.z0) / 2);
-  hatch.add(plate);
-  const handle = new THREE.Mesh(CUBE, m.steel);
-  handle.scale.set(0.03, 0.14, 0.025);
-  handle.position.set(0.03, 0, HATCH.z1 - HATCH.z0 - 0.08);
-  hatch.add(handle);
+  const cover = heap(hatch);
+  cover.put(iron, CUBE, [0, 0, width / 2], [0, 0, 0], [0.035, height - 0.016, width - 0.016]);
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.04, height - 0.04), m.access);
+  panel.position.set(0.019, 0, width / 2);
+  panel.rotation.y = Math.PI / 2;
+  hatch.add(panel);
+  rack(cover, [0.018, 0.189, 0.38], Math.PI / 2, 0.64, 0.18, 0.047, 2);
+  rack(cover, [0.018, -0.095, 0.255], Math.PI / 2, 0.25, 0.25, 0.082, 0);
+  rack(cover, [0.018, -0.075, 0.527], Math.PI / 2, 0.22, 0.3, 0.053, 1);
+  for (const y of [-0.066, 0.069]) cover.put(cold, CUBE, [0.045, y, width - 0.083], [0, 0, 0], [0.052, 0.028, 0.052]);
+  cover.put(edge, CUBE, [0.078, 0, width - 0.083], [0, 0, 0], [0.026, 0.16, 0.028]);
+  cover.put(m.blinkA, CUBE, [0.071, 0.188, 0.61], [0, 0, 0], [0.008, 0.009, 0.011]);
+  cover.done();
 
   // The motivator, in the hollow: a drum wound with copper coils, capped, with a glowing core
   // that brightens while it is worked on.
   const motivator = new THREE.Group();
   motivator.name = 'quarters-motivator';
   motivator.position.set(mx, hy, hz);
+  motivator.visible = false;
   bay.add(motivator);
   const drum = heap(motivator);
   drum.put(m.tank, ROUND, [0, 0, 0], along('z'), [0.12, 0.6, 0.12]);
@@ -1002,25 +1130,12 @@ function buildEngine(zone, m) {
   bay.add(streaks);
   const flash = glow(bay, '#FFD9A0', 0.9, back + 0.08, hy, hz, 0);
 
-  // The lights: the core's glow, a warm lamp overhead, a low red one by the station, and the work
-  // lamp in the bay.
-  const lamp = (color, intensity, distance, at) => {
-    const light = new THREE.PointLight(color, intensity, distance, 1.5);
-    light.position.set(...at);
-    frame.add(light);
-    return light;
-  };
-  const coreLight = lamp('#FFAE6E', CORE_LIGHT, 2.7, [cx, 1.14, cz - 0.76]);
-  lamp('#E1E8ED', 2.8, 5, [0.7, 2.05, 1.0]);
-  lamp('#FF6546', 0.85, 2.5, [W - 0.6, 0.6, 2.4]);
-  const workLight = lamp('#FFE0B4', WORK, 3.4, [back + 0.5, 1.65, hz - 0.15]);
-  frame.remove(workLight);
-  bay.add(workLight);
+  const workLight = roomLamp(bay, '#FFD6A0', WORK, 2.65, mouth.clone().addScaledVector(aim, 0.39).toArray());
 
   return {
-    indicators, column, sleeve, hoops, halos, blinks, hatch, motivator, heart, ember, sparks, streaks, flash, coreLight, workLight, workGlow, alarm: alarmLamp(frame, ENGINE),
+    hatch, motivator, ember, sparks, streaks, flash, workLight, workGlow,
     origin: [back + 0.06, hy + 0.02, hz],
-    open: 0, target: false, click: 0, fixed: 0, burst: null, spin: 0, now: 0, last: null,
+    open: 0, target: false, click: 0, fixed: 0, burst: null,
   };
 }
 
@@ -1035,7 +1150,7 @@ export function build({ zones }) {
     deckDark: std('#B4B4B4', { rough: 0.8, metal: 0.25, side: THREE.DoubleSide }),
     ceiling: std('#7A7C80', { rough: 0.9, side: THREE.DoubleSide }),
     ceilingDark: std('#4C4F54', { rough: 0.9, side: THREE.DoubleSide }),
-    pad: shared.quilt.clone(),
+    pad: std('#5A5755', { rough: 0.92, side: THREE.DoubleSide, emissive: '#272931', ei: 0.21 }),
     machine: std('#C4C4C4', { rough: 0.75, metal: 0.3, side: THREE.DoubleSide }),
     grille: std('#FFFFFF', { rough: 0.7, metal: 0.3, emissive: '#FFFFFF', ei: 0.3 }),
     underGlow: std('#FFFFFF', { rough: 0.7, metal: 0.3, emissive: '#FFFFFF', ei: 0.45 }),
@@ -1045,25 +1160,26 @@ export function build({ zones }) {
     sill: std('#3A3C40', { rough: 0.6, metal: 0.5 }),
     dark: std('#2E3034', { rough: 0.7, metal: 0.4 }),
     steel: std('#8C9096', { rough: 0.4, metal: 0.7 }),
-    strip: basic('#FFE6C2'),
-    bulb: basic('#FFE2B0'),
     bulbCool: basic('#DDEBFF'),
-    mattress: std('#B5A486', { rough: 1 }),
-    pillow: std('#D8D1BF', { rough: 1 }),
-    quiltRed: std('#6E3A2E', { rough: 1, side: THREE.DoubleSide }),
-    quiltOlive: std('#5A5F42', { rough: 1, side: THREE.DoubleSide }),
-    towel: std('#A8A08A', { rough: 1 }),
-    duffel: std('#4E4A36', { rough: 1 }),
-    boot: std('#2B2420', { rough: 0.8 }),
+    berthRim: std('#35383D', { rough: 0.6, metal: 0.22, emissive: '#333940', ei: 0.18, flat: false }),
+    bunkSteel: std('#70747C', { rough: 0.54, metal: 0.24, flat: false }),
+    mattress: std('#938B7D', { rough: 0.96, flat: false }),
+    pillow: std('#ACA79B', { rough: 0.96, flat: false }),
+    quiltRed: std('#766B63', { rough: 1, flat: false, side: THREE.DoubleSide }),
+    quiltOlive: std('#686B61', { rough: 1, flat: false, side: THREE.DoubleSide }),
+    towel: std('#807A6C', { rough: 1 }),
+    duffel: std('#5B584C', { rough: 0.95 }),
+    boot: std('#454142', { rough: 0.88 }),
     jacket: std('#4F5338', { rough: 0.95 }),
     helmet: std('#C9C6BC', { rough: 0.5, metal: 0.1 }),
     lockerIn: std('#3C423D', { rough: 0.85, side: THREE.BackSide }),
     lockerEdge: std('#59625A', { rough: 0.7, metal: 0.3 }),
     lockers: [0, 1, 2].map(() => std('#FFFFFF', { rough: 0.7, metal: 0.3 })),
-    curtain: std('#6B4A35', { rough: 1, side: THREE.DoubleSide }),
+    curtain: std('#665953', { rough: 1, flat: false, side: THREE.DoubleSide }),
     mug: std('#8C4A33', { rough: 0.6 }),
     card: std('#D6CCB0', { rough: 0.9 }),
     tank: std('#626669', { rough: 0.78, metal: 0.3 }),
+    duct: std('#586068', { rough: 0.75, metal: 0.27 }),
     band: std('#7A4A30', { rough: 0.8 }),
     drum: std('#FFFFFF', { rough: 0.7, metal: 0.3 }),
     pipe: shared.pipe,
@@ -1076,40 +1192,41 @@ export function build({ zones }) {
     blinkB: basic('#F2B33D'),
     core: new THREE.MeshBasicMaterial({ map: slots(), transparent: true, toneMapped: false, depthWrite: false }),
     sleeve: basic('#FF9A40', { opacity: 0.22, additive: true, side: THREE.DoubleSide }),
-    hoop: basic('#E6F4FF'),
     hollow: std('#2A2C30', { rough: 0.8, side: THREE.BackSide }),
-    plate: std('#7E8287', { rough: 0.6, metal: 0.4 }),
-    access: std('#FFFFFF', { rough: 0.6, metal: 0.4 }),
-    copper: std('#B87333', { rough: 0.35, metal: 0.8 }),
+    access: accessPlate(),
+    bayWall: std('#646971', { rough: 0.89, metal: 0.16, side: THREE.DoubleSide }),
+    baySteel: std('#565F69', { rough: 0.66, metal: 0.19, flat: false }),
+    bayIron: std('#3E464E', { rough: 0.73, metal: 0.19 }),
+    bayRecess: std('#20252A', { rough: 0.88 }),
+    bayEdge: std('#737983', { rough: 0.52, metal: 0.23, flat: false }),
+    bayFace: [0, 1, 2].map(metalFace),
+    bayRed: std('#6D292B', { rough: 0.58, metal: 0.22, flat: false }),
+    bayHose: std('#515762', { rough: 0.63, metal: 0.21, flat: false }),
+    workLens: basic('#B8BDCC'),
+    copper: std('#90684C', { rough: 0.62, metal: 0.23 }),
     ember: basic('#FF8A3A'),
-    tool: std('#C9A227', { rough: 0.6, metal: 0.3 }),
-    grip: std('#1E1F22', { rough: 0.8 }),
-    toolbox: std('#8E2B22', { rough: 0.6, metal: 0.3 }),
-    cable: std('#1A1A1C', { rough: 0.7 }),
-    cableRed: std('#7E2A22', { rough: 0.7 }),
-    pipeBright: std('#9E2C22', { rough: 0.5, metal: 0.3 }),
-    hose: std('#8E9096', { rough: 0.5, metal: 0.5, flat: false }),
-    alcove: std('#3E3A33', { rough: 1, side: THREE.BackSide }),
-    stripDim: basic('#C9B89A'),
+    toolbox: std('#603537', { rough: 0.74, metal: 0.18 }),
+    cable: std('#323236', { rough: 0.72, flat: false }),
+    hose: std('#59606B', { rough: 0.62, metal: 0.26, flat: false }),
+    alcove: std('#49494D', { rough: 0.92, side: THREE.BackSide }),
+    stripDim: basic('#B2AEA7'),
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
   };
   m.deck.map = deckTile('#6C6F74');
   m.deckDark.map = deckTile('#5E6166');
-  m.pad.side = THREE.DoubleSide;
-  m.pad.color.set('#948E84');
   m.machine.map = machinery();
+  m.bayWall.map = tiled(canvasTex(192, 192, (pen, w, h) => grease(pen, w, h, ['#595B60', '#44494F', '#30343B'], 28)));
   m.grille.map = grille(false);
   m.grille.emissiveMap = grille(true);
   m.underGlow.map = grille(false);
   m.underGlow.emissiveMap = grille(true);
   m.drum.map = drumSkin();
-  m.access.map = accessPlate();
-  m.lockers.forEach((material, i) => {
+  m.lockers.forEach((material) => {
     material.map = lockerDoor();
   });
   const bunks = buildBunks(zones.bunks, m);
   const engine = buildEngine(zones.engine, m);
-  const own = { bunks, engine, m, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
+  const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
   return own;
 }
@@ -1161,7 +1278,7 @@ export const controls = [
       if (!bunks || state.count === bunks.clicks[n - 1]) return;
       bunks.clicks[n - 1] = state.count;
       bunks.lit[n - 1] = !bunks.lit[n - 1];
-      bunks.lamps[n - 1].material.color.set(bunks.lit[n - 1] ? '#FFE2B0' : '#3A332A');
+      bunks.lamps[n - 1].material.emissiveIntensity = bunks.lit[n - 1] ? 0.42 : 0;
       bunks.reading.intensity = READING * (bunks.lit.filter(Boolean).length / 4);
     },
   })),
@@ -1172,6 +1289,7 @@ export const controls = [
       if (!engine) return;
       toggle(state, engine, p);
       engine.hatch.rotation.y = 1.85 * ease(engine.open);
+      engine.motivator.visible = engine.open > 0.8;
     },
   },
   {
@@ -1257,7 +1375,7 @@ export function idle(t, own, drive = {}) {
   }
   engine.flash.material.opacity = 0.8 * flare;
   engine.ember.material.opacity = 0.3 + 0.6 * flare + 0.1 * Math.sin(t * 3);
-  engine.workLight.intensity = WORK * (1 + 1.6 * flare);
-  engine.workLight.color.set(flare > 0.5 ? '#FFD8A0' : '#FFE0B4');
-  engine.workGlow.material.opacity = 0.8 + 0.2 * flare;
+  engine.workLight.intensity = WORK * (1 + 0.32 * engine.open + 1.6 * flare);
+  engine.workLight.color.set(engine.open > 0.15 || flare > 0.5 ? '#FFD6A0' : '#E6DBCB');
+  engine.workGlow.material.opacity = 0.19 + 0.34 * flare;
 }

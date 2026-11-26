@@ -7,10 +7,10 @@
 // the hull, built at three quarters. It is flown from inside: the owner stays in the room, and the
 // hangar, the jump to lightspeed and the system are seen through the canopy (interior.flight).
 // flight.js lights the sublight drive and vents the steam as the ship lifts and lands.
-import { build as hull, SEAT } from './falcon/hull.js';
+import { build as hull } from './falcon/hull.js';
 import * as flight from './falcon/flight.js';
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, HELM, BUDGET, AREAS, DOORWAYS } from './falcon/plan.js';
+import { THRESHOLD, PORCH, HELM, SEAT, BUDGET, AREAS, DOORWAYS } from './falcon/plan.js';
 import * as ramp from './falcon/ramp.js';
 import * as cockpit from './falcon/cockpit.js';
 import * as hold from './falcon/hold.js';
@@ -34,7 +34,8 @@ const inside = rooms([
 // The hull, and the drive's burn and the steam built onto it.
 function build(g, m) {
   const parts = hull(g, m);
-  return { ...parts, ...flight.build(g, m, parts) };
+  Object.assign(parts, flight.build(g, parts, ramp.doors));
+  return parts;
 }
 
 export default {
@@ -48,18 +49,18 @@ export default {
   // Where the pilot sits in the hull, for the view from the cockpit pod before anyone is inside.
   hullSeat: SEAT,
   seat: { eye: HELM.eye, look: HELM.look, light: SEAT.light },
-  cockpit: ramp.cockpit,
+  cockpit: inside.cockpit,
   interior: {
     build: inside.inside,
     entry: 'walk',
     plan: inside.plan,
     controls: inside.controls,
-    doors: (ajar, parts) => ramp.doors(ajar, parts),
+    doors: flight.requestRamp,
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },
     keepHull: true,
     reveal: false,
-    flight: { view: 'windows', create: (options) => lightspeed({ ...options, look: 'falcon' }) },
+    flight: { view: 'windows', create: (options) => lightspeed({ ...options, look: 'falcon' }), burn: flight.burn },
   },
   idle(t, parts, fittings, inner, drive = {}) {
     flight.idle(t, parts, drive);

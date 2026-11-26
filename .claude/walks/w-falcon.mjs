@@ -13,21 +13,22 @@ import { rep, walkTo, route, until, polar, legs, fps, board, closePanel, face } 
 import { berth } from './walk-with-berth.mjs';
 import path from 'node:path';
 
-const { AREAS, HOLD } = await import(path.join(process.env.LANE, 'world/ships/falcon/plan.js'));
+const { AREAS, HINGE, HOLD, HOLD_JOINS, LAYOUT, OUT, RAMP, RING, rampSpot } =
+  await import(path.join(process.env.LANE, 'world/ships/falcon/plan.js'));
 const tube = AREAS.cockpit[0].shapes[0].points.map(([x, z]) => [x, 0, z]);
-const HINGE = [-4.924, 1.57, -3.467];                   // the ramp's hinge in the hull (plan.js HINGE)
-const OUT = [-0.98476, 0.17391];                        // down the ramp, seen from above
 const onRamp = (h) => [HINGE[0] + h * OUT[0], 0, HINGE[2] + h * OUT[1]];
+const inRamp = (h) => { const [x, z] = rampSpot(h, 0); return [x, 0, z]; };
 const CX = -10.746666666666666;                         // the cockpit's middle line (plan.js COCKPIT.cx)
 const BUNKS = 2.35, ENGINE = Math.PI, R1 = 8.4667;
 const frameAt = (b, x, z, y = 0) => [x * Math.cos(b) + (R1 + z) * Math.sin(b), y, -x * Math.sin(b) + (R1 + z) * Math.cos(b)];
-const IN = -0.35, F = IN + Math.PI;
+const F = LAYOUT.well.bearing + Math.PI;                // the way the turrets look out (plan.js TURRETS.face)
 const D = [Math.sin(F), Math.cos(F)], E = [Math.cos(F), -Math.sin(F)];
-const well = (o, a = 0, y = 0) => [o * D[0] + a * E[0], y, o * D[1] + a * E[1]];
+const [WX, WZ] = LAYOUT.turrets.well;
+const well = (o, a = 0, y = 0) => [WX + o * D[0] + a * E[0], y, WZ + o * D[1] + a * E[1]];
 const arc = (a0, a1, r, step = 0.25) => { const out = []; const n = Math.ceil(Math.abs(a1 - a0) / step); for (let i = 1; i <= n; i++) out.push(polar(a0 + ((a1 - a0) * i) / n, r)); return out; };
 const HEAD = [-6.6, 0, -1.15];
 const UP_RAMP = [[-7.88, 0, -0.92], [-6.83, 0, -1.11], HEAD];
-const DOWN_RAMP = [HEAD, [-7.88, 0, -0.92], [-9.19, 0, -0.69], [-10.5, 0, -0.45]];
+const DOWN_RAMP = [HEAD, [-7.88, 0, -0.92], inRamp(RAMP.door - 1.45), inRamp(RAMP.door - 0.55), inRamp(RAMP.door + 0.42)];
 const TO_COCKPIT = [polar(-1.5, 6.8), polar(-1.4, 7.6), ...tube.slice(1), [CX, 0, 11.8], [CX + 0.25, 0, 12.7]];
 const FROM_COCKPIT = [[CX, 0, 11.6], ...tube.slice().reverse().slice(1, -1), polar(-1.4, 7.4), polar(-1.5, 6.8)];
 const TABLE = [HOLD.table.at[0], 0, HOLD.table.at[1]];
@@ -35,10 +36,11 @@ const round = (b, r, y = 0) => [TABLE[0] + r * Math.sin(b), y, TABLE[2] + r * Ma
 const SMUGGLING = { aft: [-6.38, 0, 4.94], fore: [-5.12, 0, 6.23] };  // each plate's anchor by the outer wall (plan.js)
 const AREAS_ALL = ['ramp', 'corridor', 'smuggling', 'smuggling-aft', 'smuggling-fore', 'tube', 'cockpit', 'well', 'turret-top', 'turret-bottom', 'hold', 'bunks', 'engine', 'hyperdrive'];
 const feetY = (r) => (Array.isArray(r.feet) ? r.feet[1] : r.feet?.y);
+const POINTER = new Set(['ramp-control', 'smuggling-aft', 'smuggling-fore', 'turret-top-seat', 'turret-bottom-seat', 'cockpit-helm', 'cockpit-hyperspace', 'cockpit-home']);
 
 export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   // A Falcon to board: the bridge's, or one berthed in this page only.
-  await page.waitForFunction(() => window.herdrWorld?.sorties?.list().length > 0, null, { timeout: 60000 });
+  await page.waitForFunction(() => !!window.herdrWorld?.sorties, null, { timeout: 60000 });
   await wait(1500);
   if (!(await evalIn(() => window.herdrWorld.sorties.list().some((s) => s.id === 'falcon')))) {
     await berth(page, 'falcon');
@@ -112,7 +114,13 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
       got = again ? (await aimAt(again)) ?? (await point(part)) : await point(part);
     }
     const pointed = got?.pointing ?? null;
-    const done = await press(id);
+    let done;
+    if (POINTER.has(id)) {
+      done = pointed === id && !!got?.screen;
+      if (done) await page.mouse.click(...got.screen);
+    } else {
+      done = await press(id);
+    }
     worked.add(id);
     await wait(settle);
     await leg(`${label} (pointing ${pointed})`, { ok: pointed === id && done !== false });
@@ -125,6 +133,7 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
     await leg(`${label}: seated (${s})`, { ok: s === id });
   };
   const standUp = async (label) => {
+    await closePanel(page);
     await page.keyboard.press('Escape');
     await wait(1200);
     await closePanel(page);
@@ -138,24 +147,35 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   };
 
   console.log('board', JSON.stringify(await board(page, wait, 'falcon')));
-  await leg('porch (the way in)', { ok: true }, 'porch');
-  await leg('to the foot of the ramp', await walkTo(page, onRamp(3.6), { label: 'foot' }));
-  await until(page, (r) => r.ajar >= 1, 15000);
+  // Boarding drops the owner in the room, at the foot of the ramp (the porch is outside it).
+  await leg('boarded, at the foot of the ramp', { ok: true }, 'ramp');
   await face(page, [-6.6, 2.4, -1.15], 0.12);
   await wait(900);
   await shot('falcon-1-ramp-foot');
-  await leg('up the ramp', await walkTo(page, onRamp(1.2), { label: 'up', where: 'room' }), 'ramp');
   await leg('up the ramp to its head', await route(page, UP_RAMP, { label: 'head', tol: 0.3 }), 'ramp');
-  await face(page, [-6.6, 1.0, -1.15], 0);
+  const [toeX, toeZ] = rampSpot(RAMP.door - 0.19, 0);
+  await face(page, [toeX, -1.06, toeZ], -0.38);
   await wait(500);
   await shot('wide-ramp');
 
   // The ramp's control on the aft side of its head: raise it, then lower it again.
   await leg('to the ramp control', await route(page, [polar(-2.05, 6.85), polar(-2.0, 7.4)], { label: 'ramp control', tol: 0.3 }), 'corridor');
-  await work('ramp control: raise', 'falcon-ramp-control', 'ramp-control', { settle: 300 });
-  await leg('the ramp rose', { ok: (await until(page, (r) => r.ajar <= 0.001, 15000)).timedOut !== true });
-  await work('ramp control: lower', 'falcon-ramp-control', 'ramp-control', { settle: 300 });
-  await leg('the ramp came down', { ok: (await until(page, (r) => r.ajar >= 1, 15000)).timedOut !== true });
+  // The control toggles the ramp; the doors may stand shut or open when the owner reaches it (they follow the owner
+  // by where they face), so work it from whatever it is and require the opposite each time, ending open.
+  const a0 = (await where()).ajar;
+  console.log('ramp before the control', a0);
+  let open = a0 > 0.5;
+  for (const [n, label] of [[0, 'first'], [1, 'second']]) {
+    await work(`ramp control: ${label} press`, 'falcon-ramp-control', 'ramp-control', { settle: 300 });
+    const got = await until(page, (r) => (open ? r.ajar <= 0.001 : r.ajar >= 0.999), 15000);
+    console.log('ramp after press', n, got.ajar, got.timedOut);
+    await leg(open ? 'the ramp rose' : 'the ramp came down', { ok: got.timedOut !== true });
+    open = !open;
+  }
+  if (!open) {
+    await work('ramp control: lower', 'falcon-ramp-control', 'ramp-control', { settle: 300 });
+    await leg('the ramp came down', { ok: (await until(page, (r) => r.ajar >= 0.999, 15000)).timedOut !== true });
+  }
 
   // The smuggling holds: lift each plate, step down in, hide, stand, climb out, put it back.
   await leg('back over the ramp head and forward into the corridor', await route(page, [polar(-2.05, 6.85), HEAD, polar(-1.5, 6.8), polar(-1.3, 7.45)], { label: 'fore', tol: 0.3 }), 'corridor');
@@ -219,8 +239,8 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   await leg('back out through the passage to the corridor', await route(page, [[CX, 0, 11.6], ...tube.slice().reverse().slice(1, -1), polar(-1.4, 7.4)], { label: 'tube back' }), 'corridor');
 
   // The gun well and both turrets.
-  await leg('round to the well passage', await route(page, [...arc(-1.4, -0.35, 7.45), polar(-0.35, 6.4)], { label: 'to well' }), 'corridor');
-  await face(page, polar(-1.6, 7.45, 1.4), 0);
+  await leg('round to the well passage', await route(page, arc(-1.4, -0.35, RING.mid), { label: 'to well' }), 'corridor');
+  await face(page, polar(-0.79, RING.mid, 1.42), 0);
   await wait(700);
   await shot('falcon-3-ring-corridor');
   await fps(page, 'Falcon: ring corridor by the well passage');
@@ -229,7 +249,7 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   await wait(500);
   await shot('wide-well');
   await climb('ladder up', 'falcon-ladder-up', 'turret-up', 'turretTop', 'turret-top');
-  await leg('walk round the upper turret', await route(page, [well(0.68, 0.45, 3.4), well(0.68, -0.45, 3.4), well(0.25, -0.65, 3.4), well(1.2, -0.75, 3.4), well(0.68, -0.45, 3.4), well(0.68, 0.45, 3.4), well(0.2, 0.62, 3.4)], { label: 'top', tol: 0.15 }), 'turret-top');
+  await leg('walk round the upper turret', await route(page, [well(0.68, 0.45, 3.4), well(1.1, 0.3, 3.4), well(1.1, -0.3, 3.4), well(0.68, -0.45, 3.4), well(0.25, -0.65, 3.4), well(0.68, -0.45, 3.4), well(1.1, -0.3, 3.4), well(1.1, 0.3, 3.4), well(0.68, 0.45, 3.4), well(0.2, 0.62, 3.4)], { label: 'top', tol: 0.15 }), 'turret-top');
   await sit('upper gunner\'s seat', 'falcon-turret-top-seat', 'turret-top-seat');
   await work('upper quad lasers: fire', 'falcon-turret-top-target', 'turret-top-fire', { settle: 600 });
   await shot('falcon-4-upper-turret');
@@ -247,17 +267,19 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   await climb('ladder up to the well', 'falcon-ladder-bottom', 'turret-bottom-ladder', 'well', 'well');
   await leg('back up the passage to the corridor', await route(page, [polar(-0.35, 3.0), polar(-0.35, 6.6), polar(-0.35, 7.45)], { label: 'well out' }), 'corridor');
 
-  // The main hold.
-  await leg('round to the hold and in', await route(page, [...arc(-0.35, 0.55, 7.45), polar(0.55, 6.6), polar(0.55, 5.4)], { label: 'to hold' }), 'hold');
-  await leg('round the hold', await route(page, [polar(1.1, 3.4), polar(1.62, 3.2), polar(1.9, 3.1), polar(1.5, 3.7), polar(1.05, 3.45), polar(0.8, 4.6)], { label: 'hold round' }), 'hold');
-  await walkTo(page, polar(0.7, 5.6), { label: 'hold view' });
-  await face(page, polar(1.6, 2.2, 0.9), -0.05);
+  // Enter by the starboard end of the ring, then leave by the port end.
+  const [starboard, port] = HOLD_JOINS;
+  const inHold = [-0.61, 0, 5.23];
+  const walkway = [[0.12, 0, 4.34], [1.88, 0, 3.89], [2.85, 0, 3.5]];
+  await leg('through the starboard arch into the hold', await route(page, [...starboard.landing, inHold], { label: 'to hold', tol: 0.09 }), 'hold');
+  await leg('across the hold', await route(page, walkway, { label: 'hold aisle' }), 'hold');
+  await face(page, [0.9, 1.0, 5.75], -0.05);
   await wait(800);
   await shot('falcon-5-main-hold');
   await fps(page, 'Falcon: main hold, wide (largest room)');
-  await walkTo(page, round(HOLD.table.face - 1.95, 1.55), { label: 'couch end' });
+  await route(page, [...walkway.toReversed(), [-0.47, 0, 4.92], round(HOLD.table.face - 1.95, 1.55)], { label: 'couch end' });
   await sit('couch', 'falcon-couch', 'hold-couch', { at: round(HOLD.table.face - 1.3, 1.12, 0.47) });
-  await work('dejarik table: new game', 'falcon-dejarik', 'hold-dejarik', { at: round(HOLD.table.face + Math.PI + 0.35, 0.72, 0.79), settle: 600 });
+  await work('dejarik table: new game', 'falcon-dejarik', 'hold-dejarik', { at: round(HOLD.table.face + Math.PI + 0.2, 0.72, 0.79), settle: 600 });
   const game = () => evalIn(() => {
     const g = window.herdrWorld.voyage.scene().getObjectByName('falcon-dejarik').userData.game;
     return { phase: g.phase, selected: g.selected, legal: g.legal.map((m) => m.to), plies: g.plies };
@@ -274,9 +296,9 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   for (let i = 0; i < 8; i += 1) if (!worked.has(`hold-dejarik-piece-${i}`)) { await press(`hold-dejarik-piece-${i}`); worked.add(`hold-dejarik-piece-${i}`); }
   await wait(3000);
   await standUp('couch');
-  await walkTo(page, polar(0.98, 4.6), { label: 'remote' });
+  await route(page, [[-0.47, 0, 4.92], ...walkway, [2.1, 0, 4.42]], { label: 'remote' });
   await work('training remote', 'falcon-remote', 'hold-remote', { settle: 300 });
-  await walkTo(page, polar(1.05, 3.45), { label: 'bench' });
+  await route(page, [[3.05, 0, 3.43], [3.42, 0, 3.15]], { label: 'bench' });
   await work('practice helmet: on', 'falcon-helmet', 'hold-helmet', { settle: 1400 });
   const wearing = () => evalIn(() => window.herdrWorld.voyage.scene().getObjectByName('falcon-helmet-visor').userData.worn.on);
   await leg('the helmet is on', { ok: await wearing() });
@@ -286,15 +308,15 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
     await wait(700);
   }
   await leg('the helmet is off', { ok: !(await wearing()) });
-  await walkTo(page, polar(2.05, 3.3), { label: 'station' });
+  await route(page, [[3.0, 0, 3.44], [2.35, 0, 3.53]], { label: 'station' });
   await work('engineering station: the sessions', 'falcon-hold-station', 'hold-station', { settle: 1200 });
   await closePanel(page);
-  await sit('station chair', 'falcon-hold-chair', 'hold-chair');
+  await sit('station chair', 'falcon-hold-chair', 'hold-chair', { at: [HOLD.station.at[0], 1.16, HOLD.station.at[1] + 1.30] });
   await standUp('station chair');
-  await leg('out of the hold', await route(page, [polar(1.2, 4.6), polar(0.55, 5.4), polar(0.55, 6.6), polar(0.55, 7.45)], { label: 'hold out' }), 'corridor');
+  await leg('out of the hold', await route(page, [[2.87, 0, 4.35], [3.43, 0, 5.15], ...port.landing.toReversed()], { label: 'hold out', tol: 0.09 }), 'corridor');
 
   // The bunks.
-  await leg('round to the bunks and in', await route(page, [...arc(0.55, BUNKS, 7.45), polar(BUNKS, 7.7), frameAt(BUNKS, 0, -0.2), frameAt(BUNKS, 0, 1.2), frameAt(BUNKS, -0.9, 1.5)], { label: 'bunks' }), 'bunks');
+  await leg('round to the bunks and in', await route(page, [...arc(port.bearing + 0.055, BUNKS, 7.45), polar(BUNKS, 7.7), frameAt(BUNKS, 0, -0.2), frameAt(BUNKS, 0, 1.2), frameAt(BUNKS, -0.9, 1.5)], { label: 'bunks' }), 'bunks');
   for (const [label, part, id] of [
     ['locker', 'quarters-locker', 'quarters-locker'],
     ['bunk curtain', 'quarters-curtain', 'quarters-curtain'],
@@ -304,8 +326,10 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
     ['reading lamp 4', 'quarters-lamp-4', 'quarters-lamp-4'],
   ]) await work(label, part, id);
   await sit('lower bunk', 'quarters-bunk', 'quarters-bunk');
-  await shot('falcon-7-bunks');
   await standUp('lower bunk');
+  await face(page, frameAt(BUNKS, -0.68, 2.31, 0.56), -0.4);
+  await wait(400);
+  await shot('falcon-7-bunks');
   await leg('out of the bunks', await route(page, [frameAt(BUNKS, 0, 1.0), frameAt(BUNKS, 0, -0.2), polar(BUNKS, 7.4)], { label: 'bunks out' }), 'corridor');
 
   // The engine room and the hyperdrive bay.
@@ -323,7 +347,7 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   // Out down the ramp, and up again.
   await leg('on round to the aft side of the ramp head', await route(page, [...arc(-ENGINE, -2.25, 7.3), polar(-2.05, 6.85)], { label: 'aft', tol: 0.3 }), 'corridor');
   await leg('down the ramp to the porch', await route(page, DOWN_RAMP, { label: 'down', where: 'porch', tol: 0.3 }), 'porch');
-  await leg('off the ramp', await walkTo(page, onRamp(4.6), { label: 'off' }), 'porch');
+  await leg('off the ramp', await walkTo(page, onRamp(RAMP.foot + 0.8), { label: 'off' }), 'porch');
   await leg('up the ramp again', await walkTo(page, onRamp(1.2), { label: 'up 2', where: 'room' }), 'ramp');
   await leg('to the cockpit', await route(page, [...UP_RAMP, ...TO_COCKPIT], { label: 'to cockpit', tol: 0.3 }), 'cockpit');
 

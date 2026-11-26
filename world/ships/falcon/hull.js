@@ -18,13 +18,12 @@
 // docking ring in each beam (05, 13); the mandibles with the trench along their outer sides (01,
 // 11); the turrets sunk in the humps; the vents on the rear deck; a dark grille along the stern
 // that flight.js lights (44). The small parts are gathered into a few meshes, one a material.
-import { THREE, std, basic, glow, sign, canvasTex } from '../../../storyboard/rig.js';
+import { THREE, std, basic, sign, canvasTex } from '../../../storyboard/rig.js';
 import { hinge, leg } from '../stock.js';
 import { hash, bin, quad, block, rod, mesh, unit, weathering } from './kit.js';
 import {
-  MID, ZC, RIM, SECTION, NOTCH, SLOT, AX, AY, POD_R, POD_BACK, CONE, TIP, NOSE, YAW, DIR, ACROSS, TUBE, DISH, DRIVE, LEGS, SIDEWALL,
-  RING_IN, RING_OUT, RING_MID, FLOOR, ROOF, DECK, ARC, RAMP_AT, RAMP_R, RAMP_LONG, RAMP_HEADING, STOW, DOWN, LIFT, OUT, SIDE, HALF,
-  SEAT, HINGE, HOLE, JAW, LOW, halfAt, pol, along, rampPoint, overRamp, rampCross, bellyAt, inHole,
+  MID, ZC, RIM, NOTCH, SLOT, AX, AY, POD_R, POD_BACK, CONE, TIP, NOSE, CANOPY_CHIN, coneTaper, YAW, DIR, ACROSS, TUBE, DISH, DRIVE, LEGS, SIDEWALL,
+  RAMP_LONG, RAMP_HEADING, STOW, HINGE, HOLE, JAW, LOW, halfAt, pol, along, bellyAt, inHole,
 } from './plan.js';
 
 // The hull's measurements are plan.js's; they are given here as well for the files that read
@@ -36,14 +35,18 @@ export {
 } from './plan.js';
 
 const TAU = Math.PI * 2;
-const LIP = RIM - SIDEWALL.recess;                      // the machinery band's face, set in behind the plate lips
-const BAND = halfAt(RIM) - SIDEWALL.plate;              // the band's half height, between the lips
-const CLEAR = 1.82;                                     // what hangs under the belly keeps this over the deck outside LOW (plan.js PORCH)
-const EDGE = { root: 6.0, tip: 3.4 };                   // a mandible's outer edge across the ship, where it leaves the saucer and at its tip
-const WARM = '#FFE4B6';                                 // the lamps under the rim
-const VENTS = [-0.86, -0.52, -0.18, 0.18, 0.52, 0.86];  // the vents on the rear deck, bearings off dead astern
-const RINGS = [Math.PI / 2, -Math.PI / 2];              // the docking rings, one in each beam
-const BOXES = [-1.2, 0.86];                             // the box fairings: aft of the tube's root, and to port by the mandible
+const LIP = RIM - SIDEWALL.recess;                     // the machinery band's face, set in behind the plate lips
+const BAND = halfAt(RIM) - SIDEWALL.plate;             // the band's half height, between the lips
+const CLEAR = 1.82;                                    // what hangs under the belly keeps this over the deck outside LOW (plan.js PORCH)
+const EDGE = { root: 6.0, tip: 3.4 };                  // a mandible's outer edge across the ship, where it leaves the saucer and at its tip
+const WARM = '#FFF5E3';                                // the lamps under the rim
+const VENTS = [-0.86, -0.52, -0.18, 0.18, 0.52, 0.86]; // the vents on the rear deck, bearings off dead astern
+const RINGS = [Math.PI / 2, -Math.PI / 2];             // the docking rings, one in each beam
+const BOXES = [-1.2, 0.86];                            // the box fairings: aft of the tube's root, and to port by the mandible
+const DOCK_CUT = 0.125;                                // half the sector occupied by each docking fairing
+const DOCK_FLOOR = RIM - 0.27;                         // bottom of the docking recess, along its axis
+const DOCK_MOUTH = RIM + 0.29;                         // outer edge of the docking collar
+const DECK_RUNS = [0.65, 1.98, 3.86, 4.42, TAU - 0.65];            // bearings of the recessed radial service runs
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -71,14 +74,23 @@ function tri(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1]]) {
 // A solid lofted from a convex outline of [u, v] points at w0 along W (`rear`) to another at w1
 // (`front`), in the frame [U, V, W] about c: the front cap and the sides between; the back is
 // left off, buried in the hull. uv in metres over `tile`.
-function loft(into, c, axes, front, rear, w0, w1, tile = 2) {
+function loft(into, c, axes, front, rear, w0, w1, { tile = 2, opening = [] } = {}) {
   const [U, V, W] = axes;
   const at = (u, v, w) => [0, 1, 2].map((d) => c[d] + u * U[d] + v * V[d] + w * W[d]);
   const mid = front.reduce((s, [u, v]) => [s[0] + u / front.length, s[1] + v / front.length], [0, 0]);
   const pf = front.map(([u, v]) => at(u, v, w1));
   const pr = rear.map(([u, v]) => at(u, v, w0));
   const planar = ([u, v]) => [u / tile, v / tile];
-  for (let i = 1; i < front.length - 1; i += 1) tri(into, [pf[0], pf[i], pf[i + 1]], W, [front[0], front[i], front[i + 1]].map(planar));
+  if (opening.length) {
+    const [outline, hole] = [front, opening].map((ring) => ring.map(([x, y]) => new THREE.Vector2(x, y)));
+    const points = [...front, ...opening];
+    for (const keys of THREE.ShapeUtils.triangulateShape(outline, [hole])) {
+      const face = keys.map((i) => points[i]);
+      tri(into, face.map(([u, v]) => at(u, v, w1)), W, face.map(planar));
+    }
+  } else {
+    for (let i = 1; i < front.length - 1; i += 1) tri(into, [pf[0], pf[i], pf[i + 1]], W, [front[0], front[i], front[i + 1]].map(planar));
+  }
   for (let i = 0; i < front.length; i += 1) {
     const j = (i + 1) % front.length;
     const out = [front[i][0] + front[j][0] - 2 * mid[0], front[i][1] + front[j][1] - 2 * mid[1]];
@@ -88,16 +100,22 @@ function loft(into, c, axes, front, rear, w0, w1, tile = 2) {
   }
 }
 
-// A slab over a convex outline of [x, z] points, from y0 up to y1. uv in metres over `tile`.
-function prism(into, outline, y0, y1, { tile = 4, bottom = true } = {}) {
+// A slab over a convex outline of [x, z] points, with optional bores in its exposed face.
+function prism(into, outline, y0, y1, { tile = 4, top = true, bottom = true, holes = [], drill = 0, openEdge = false } = {}) {
   const mid = outline.reduce((s, [x, z]) => [s[0] + x / outline.length, s[1] + z / outline.length], [0, 0]);
   const flat = ([x, z]) => [x / tile, z / tile];
-  for (let i = 1; i < outline.length - 1; i += 1) {
-    const three = [outline[0], outline[i], outline[i + 1]];
-    tri(into, three.map(([x, z]) => [x, y1, z]), [0, 1, 0], three.map(flat));
-    if (bottom) tri(into, three.map(([x, z]) => [x, y0, z]), [0, -1, 0], three.map(flat));
+  for (const [surface, y, side] of [[top, y1, 1], [bottom, y0, -1]]) {
+    if (!surface) continue;
+    const face = (three) => tri(into, three.map(([x, z]) => [x, y, z]), [0, side, 0], three.map(flat));
+    if (side === drill) {
+      const vector = (loop) => loop.map(([x, z]) => new THREE.Vector2(x, z));
+      const points = outline.concat(...holes);
+      for (const keys of THREE.ShapeUtils.triangulateShape(vector(outline), holes.map(vector))) face(keys.map((key) => points[key]));
+    } else {
+      for (let i = 1; i < outline.length - 1; i += 1) face([outline[0], outline[i], outline[i + 1]]);
+    }
   }
-  for (let i = 0; i < outline.length; i += 1) {
+  for (let i = 0; i < outline.length - Number(openEdge); i += 1) {
     const [a, b] = [outline[i], outline[(i + 1) % outline.length]];
     const out = [a[0] + b[0] - 2 * mid[0], 0, a[1] + b[1] - 2 * mid[1]];
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]) / tile;
@@ -128,7 +146,13 @@ function turned(into, c, axis, profile, cols, face, { th0 = 0, th1 = TAU, smooth
       const vs = v ? [v(i), v(i + 1)] : [i / (profile.length - 1), (i + 1) / (profile.length - 1)];
       const uvs = [[j / cols, vs[0]], [(j + 1) / cols, vs[0]], [(j + 1) / cols, vs[1]], [j / cols, vs[1]]];
       const normals = smooth ? [ra, rb, rb, ra].map((rad) => unit(face(rad, A))) : null;
-      quad(into, corners, face(mul(add(ra, rb), 0.5), A), uvs, normals);
+      const facing = face(mul(add(ra, rb), 0.5), A);
+      if (p[0] === 0 || q[0] === 0) {
+        const keys = p[0] === 0 ? [0, 2, 3] : [0, 1, 2];
+        tri(into, keys.map((k) => corners[k]), facing, keys.map((k) => uvs[k]));
+      } else {
+        quad(into, corners, facing, uvs, normals);
+      }
     }
   }
 }
@@ -159,27 +183,63 @@ function toHoleEdge(x, z) {
   return best;
 }
 
-// A surface of revolution round the saucer's middle between bearings a0 and a1, through the
-// profile [[r, y], ...] (y over MID), `cols` columns round, as one indexed mesh with smooth
-// normals. Each piece faces `facing(point)`. With `cut`, the cells whose middle lies in HOLE are
-// left out and the points inside it moved onto its edge, so the edge runs clean. uv: the bearing
-// over TAU, and `v(r, y)`.
-function sweep(parent, material, profile, a0, a1, cols, facing, { v = (r) => 1 - r / RIM, cut = false, shadow = true } = {}) {
+// Split the skin along the edges of each gear aperture, retaining its interpolated height.
+function cutAperture(polygon, { p, t, d, wide, long }) {
+  const cuts = [[t, wide], [mul(t, -1), wide], [d, long], [mul(d, -1), long]];
+  const offsets = cuts.map(([axis, limit]) => (v) => (v[0] - p[0]) * axis[0] + (v[2] - p[2]) * axis[2] - limit);
+  if (offsets.some((offset) => polygon.every((v) => offset(v) >= 0))) return [polygon];
+  const kept = [];
+  let inside = polygon;
+  for (const offset of offsets) {
+    if (inside.length === 0) break;
+    const outside = [];
+    const next = [];
+    for (let i = 0; i < inside.length; i += 1) {
+      const a = inside[i];
+      const b = inside[(i + 1) % inside.length];
+      const da = offset(a);
+      const db = offset(b);
+      (da > 0 ? outside : next).push(a);
+      if ((da > 0) === (db > 0)) continue;
+      const at = add(a, mul(sub(b, a), da / (da - db)));
+      outside.push(at);
+      next.push(at);
+    }
+    if (outside.length >= 3) kept.push(outside);
+    inside = next;
+  }
+  return kept;
+}
+
+const diskUV = ([x, , z]) => [0.5 + x / (2 * RIM), 0.5 - (z - ZC) / (2 * RIM)];
+
+// An indexed sweep round the saucer. Trim its outer edge at the docking ports and cut the ramp
+// hole where requested. The upper paint follows bearing and radius, and the belly maps in plan.
+function sweep(parent, material, profile, a0, a1, cols, facing, { cut = false, disk = false, docks = false, shadow = true, grooves = [], apertures = [] } = {}) {
   const n = profile.length;
   const points = [];
   const uvs = [];
-  for (let j = 0; j <= cols; j += 1) {
-    const a = a0 + ((a1 - a0) * j) / cols;
-    const u = j === cols && Math.abs(a1 - TAU) < 1e-9 ? 1 : (((a % TAU) + TAU) % TAU) / TAU;
+  const angles = Array.from({ length: cols + 1 }, (_, j) => ({ a: a0 + ((a1 - a0) * j) / cols, floor: false }))
+    .filter(({ a }) => grooves.every((centre) => Math.abs(a - centre) > 0.04));
+  for (const centre of grooves) {
+    angles.push({ a: centre - 0.038, floor: false }, { a: centre - 0.025, floor: true },
+      { a: centre + 0.025, floor: true }, { a: centre + 0.038, floor: false });
+  }
+  angles.sort((first, second) => first.a - second.a);
+  for (const [j, { a, floor }] of angles.entries()) {
+    const u = j === angles.length - 1 && Math.abs(a1 - TAU) < 1e-9 ? 1 : (((a % TAU) + TAU) % TAU) / TAU;
     for (const [r, y] of profile) {
       const [x, z] = pol(a, r);
-      points.push([x, MID + y, z]);
-      uvs.push([u, v(r, y)]);
+      const limit = docks && Math.abs(z - ZC) < 1.18 ? DOCK_FLOOR - 0.035 : RIM;
+      const depth = floor && r > 3.2 ? (r < RIM ? 0.43 : 0.23) : 0;
+      const point = [Math.max(-limit, Math.min(x, limit)), MID + y - depth, z];
+      points.push(point);
+      uvs.push(disk ? diskUV(point) : [u, 1 - r / RIM]);
     }
   }
   const index = (i, j) => j * n + i;
   const kept = [];
-  for (let j = 0; j < cols; j += 1) {
+  for (let j = 0; j < angles.length - 1; j += 1) {
     for (let i = 0; i < n - 1; i += 1) {
       const corners = [index(i, j), index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)];
       const cx = corners.reduce((s, k) => s + points[k][0], 0) / 4;
@@ -193,6 +253,7 @@ function sweep(parent, material, profile, a0, a1, cols, facing, { v = (r) => 1 -
       if (!inHole(x, z)) continue;
       const [ex, ez] = toHoleEdge(x, z);
       points[k] = [ex, bellyAt(ex, ez), ez];
+      if (disk) uvs[k] = diskUV(points[k]);
     }
   }
   const order = [];
@@ -201,6 +262,20 @@ function sweep(parent, material, profile, a0, a1, cols, facing, { v = (r) => 1 -
     const normal = cross(sub(c, a), sub(d, b));
     const middle = mul(add(add(a, b), add(c, d)), 0.25);
     order.push(...(dot(normal, facing(middle)) >= 0 ? [p0, p1, p2, p0, p2, p3] : [p0, p2, p1, p0, p3, p2]));
+  }
+  if (apertures.length) {
+    const into = bin();
+    for (let i = 0; i < order.length; i += 3) {
+      const face = order.slice(i, i + 3).map((j) => points[j]);
+      const pieces = apertures.reduce((polygons, aperture) => polygons.flatMap((p) => cutAperture(p, aperture)), [face]);
+      for (const piece of pieces) {
+        for (let j = 1; j < piece.length - 1; j += 1) {
+          const corners = [piece[0], piece[j], piece[j + 1]];
+          tri(into, corners, facing(corners[0]), corners.map(diskUV));
+        }
+      }
+    }
+    return put(parent, into, material, shadow);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
@@ -247,15 +322,13 @@ function rimPoint(a, r, y) {
 // The canvases the hull is painted with, made once and shared by every Falcon built.
 const PAINT = {};
 
-// A saucer face, as uv maps it: across the canvas the bearing round from the nose, down it the
-// radius out to the rim. Plates in rings and radial strips, each weathered (kit.js weathering),
-// dark radial seams, the rust-red patches faded and chipped, and scorch astern and round the vents.
-function paintFace(pen, w, h, top) {
+// The upper face unrolled by bearing and radius, with chipped paint and scorch around the vents.
+function paintDeck(pen, w, h) {
   const X = (a) => ((((a % TAU) + TAU) % TAU) / TAU) * w;
   const Y = (r) => (r / RIM) * h;
-  pen.fillStyle = top ? '#F2F0EA' : '#DAD7CF';
+  pen.fillStyle = '#E6E4DE';
   pen.fillRect(0, 0, w, h);
-  const rings = top ? [0, 2.2, 3.2, 4.5, 5.8, 7.1, 8.4, 9.6] : [0, 2.5, 3.6, 4.8, 6.0, 7.2, 8.4, 9.6];
+  const rings = [0, 2.2, 3.2, 4.5, 5.8, 7.1, 8.4, 9.6];
   for (let i = 1; i < rings.length - 1; i += 1) {
     const [r0, r1] = [rings[i], rings[i + 1]];
     const count = Math.round((TAU * (r0 + r1)) / 2 / 1.9);
@@ -265,60 +338,128 @@ function paintFace(pen, w, h, top) {
       const aft = Math.abs(wrap(a - Math.PI)) < DRIVE.half + 0.15 && r0 >= 7.1;
       pen.save();
       pen.translate(X(a), Y(r0));
-      weathering(pen, w / count, Y(r1) - Y(r0), { cols: 2 + (k % 2), rows: 2, seed: i * 59 + k + (top ? 0 : 900), scorch: aft ? 0.55 : 0 });
+      weathering(pen, w / count, Y(r1) - Y(r0), { cols: 2 + (k % 2), rows: 2, seed: i * 59 + k, scorch: aft ? 0.42 : 0 });
       pen.restore();
-      pen.fillStyle = 'rgba(48,45,40,0.6)';
-      pen.fillRect(X(a) - 1, Y(r0), 2, Y(r1) - Y(r0));
+      pen.fillStyle = 'rgba(48,45,40,0.32)';
+      pen.fillRect(X(a) - 0.5, Y(r0), 1, Y(r1) - Y(r0));
     }
-    pen.fillRect(0, Y(r0) - 1, w, 2);
+    pen.fillRect(0, Y(r0) - 0.5, w, 1);
   }
   // Dark seams running out from the middle: the trenches the films show across the top (01).
-  pen.fillStyle = top ? 'rgba(40,38,34,0.7)' : 'rgba(30,29,27,0.6)';
-  for (let k = 0; k < 24; k += 1) pen.fillRect(X((k / 24) * TAU + 0.07) - 2, Y(3.2), 4, Y(9.45) - Y(3.2));
+  for (const [i, a] of DECK_RUNS.entries()) {
+    pen.fillStyle = 'rgba(52,46,38,0.25)';
+    pen.fillRect(X(a - 0.048), Y(3.8), X(a + 0.048) - X(a - 0.048), Y(5));
+    pen.fillStyle = '#46423C';
+    pen.fillRect(X(a - 0.025), Y(3.8), X(a + 0.025) - X(a - 0.025), Y(5));
+    for (let j = 0; j < 12; j += 1) {
+      const r = 4.1 + j * 0.37 + hash(i * 25 + j) * 0.14;
+      pen.fillStyle = j % 3 ? '#7C7970' : '#4A4640';
+      pen.fillRect(X(a - 0.021), Y(r), X(a + 0.021) - X(a - 0.021), Y(0.065));
+    }
+  }
   // A few plates a shade off.
   for (let i = 0; i < 70; i += 1) {
-    const a = hash(i * 3.1 + (top ? 0 : 50)) * TAU;
+    const a = hash(i * 3.1) * TAU;
     const r = 3.4 + hash(i * 5.7) * 5.8;
     const span = (0.4 + hash(i * 2.3) * 0.9) / r;
     pen.fillStyle = hash(i * 4.9) < 0.5 ? 'rgba(255,253,245,0.16)' : 'rgba(60,56,50,0.13)';
     pen.fillRect(X(a), Y(r), (span / TAU) * w, Y(0.4 + hash(i * 6.1) * 0.8));
   }
-  if (top) {
-    // The faded red: a faint purple-red stripe by the turret and two small patches, greyed and
-    // chipped back to the grey (07; the board marks the rest unverified).
-    for (const [a, r, wide, long, seed] of [[0.95, 3.7, 0.28, 1.7, 2], [-0.48, 5.6, 0.8, 1.2, 1], [-2.25, 4.8, 0.55, 0.7, 4]]) {
-      const [x0, x1] = [X(a - wide / 2 / r), X(a + wide / 2 / r)];
-      const [y0, y1] = [Y(r - long / 2), Y(r + long / 2)];
-      pen.fillStyle = 'rgba(132,86,92,0.5)';
-      pen.fillRect(x0, y0, x1 - x0, y1 - y0);
-      pen.fillStyle = 'rgba(96,64,70,0.18)';
-      pen.fillRect(x0, y0 + (y1 - y0) * 0.55, x1 - x0, (y1 - y0) * 0.45);
-      for (let i = 0; i < 46; i += 1) {
-        const k = seed * 97 + i;
-        const edge = hash(k) < 0.7;
-        const across = hash(k + 3) < 0.5;
-        const cx = edge && across ? (hash(k + 5) < 0.5 ? x0 : x1) : x0 + hash(k + 7) * (x1 - x0);
-        const cy = edge && !across ? (hash(k + 5) < 0.5 ? y0 : y1) : y0 + hash(k + 9) * (y1 - y0);
-        pen.fillStyle = hash(k + 11) < 0.7 ? '#E6E3DB' : '#B9B5AC';
-        pen.fillRect(cx - 2, cy - 2, 2 + hash(k + 13) * 7, 2 + hash(k + 17) * 7);
-      }
+  // The purple-red stripe by the turret and the two smaller patches (07).
+  for (const [a, r, wide, long, seed] of [[0.95, 3.7, 0.32, 1.7, 2], [-0.48, 5.6, 0.8, 1.2, 1], [-2.25, 4.8, 0.55, 0.7, 4]]) {
+    const [x0, x1] = [X(a - wide / 2 / r), X(a + wide / 2 / r)];
+    const [y0, y1] = [Y(r - long / 2), Y(r + long / 2)];
+    pen.fillStyle = 'rgba(132,86,92,0.5)';
+    pen.fillRect(x0, y0, x1 - x0, y1 - y0);
+    pen.fillStyle = 'rgba(96,64,70,0.18)';
+    pen.fillRect(x0, y0 + (y1 - y0) * 0.55, x1 - x0, (y1 - y0) * 0.45);
+    for (let i = 0; i < 46; i += 1) {
+      const k = seed * 97 + i;
+      const edge = hash(k) < 0.7;
+      const across = hash(k + 3) < 0.5;
+      const cx = edge && across ? (hash(k + 5) < 0.5 ? x0 : x1) : x0 + hash(k + 7) * (x1 - x0);
+      const cy = edge && !across ? (hash(k + 5) < 0.5 ? y0 : y1) : y0 + hash(k + 9) * (y1 - y0);
+      pen.fillStyle = hash(k + 11) < 0.7 ? '#E6E3DB' : '#B9B5AC';
+      pen.fillRect(cx - 2, cy - 2, 2 + hash(k + 13) * 7, 2 + hash(k + 17) * 7);
     }
-    // Scorch round the vents on the rear deck.
-    for (const k of VENTS) scorch(pen, X(Math.PI + k), Y(6.3), (1.6 / (6.3 * TAU)) * w, Y(1.6), 0.5);
-  } else {
-    // The recessed bays: the gear wells round each leg and a ring of service bays (09, 12).
-    for (const [x, z] of LEGS) {
-      const a = Math.atan2(x, z - ZC);
-      const r = Math.hypot(x, z - ZC);
-      bay(pen, X(a - 1.0 / r), Y(r - 0.85), (2.0 / r / TAU) * w, Y(1.7));
-    }
-    for (const [a, r, wide, long] of [[0.35, 4.3, 1.4, 1.0], [-0.35, 4.3, 1.4, 1.0], [1.3, 4.6, 1.6, 1.1], [-1.25, 3.9, 1.2, 0.9], [2.7, 4.2, 1.5, 1.0], [-2.7, 4.2, 1.5, 1.0], [1.95, 8.7, 1.3, 0.7], [-2.6, 8.7, 1.3, 0.7]]) {
-      bay(pen, X(a - wide / 2 / r), Y(r - long / 2), (wide / r / TAU) * w, Y(long));
-    }
-    pen.fillStyle = 'rgba(40,38,35,0.8)';
-    pen.fillRect(0, Y(2.35) - 2, w, 4);
-    for (let k = 0; k < 8; k += 1) scorch(pen, X(Math.PI + (k - 3.5) * 0.26), Y(9.2), (1.4 / (9.2 * TAU)) * w, Y(0.9), 0.35);
   }
+  for (const k of VENTS) scorch(pen, X(Math.PI + k), Y(6.3), (1.9 / (6.3 * TAU)) * w, Y(1.8), 0.68);
+  for (const [i, a] of DECK_RUNS.entries()) {
+    for (let j = 0; j < 7; j += 1) {
+      const seed = i * 19 + j;
+      const r = 4.0 + j * 0.67;
+      const sign = j % 2 ? -1 : 1;
+      scorch(pen, X(a + sign * (0.03 + hash(seed) * 0.019)), Y(r), w * 0.012, Y(0.57 + 0.27 * hash(seed + 6)), 0.35);
+    }
+  }
+}
+
+const GEAR_WELLS = LEGS.map(([x, z]) => {
+  const a = Math.atan2(x, z - ZC);
+  const r = Math.hypot(x, z - ZC);
+  return { ...faceFrame(a, r, -1), wide: 0.61, long: 0.52 };
+});
+
+const BELLY_BAYS = [
+  ...LEGS.map(([x, z]) => [Math.atan2(x, z - ZC), Math.hypot(x, z - ZC), 1.75, 1.5]),
+  [0.35, 4.3, 1.22, 0.82], [-0.35, 4.3, 1.16, 0.83], [1.3, 4.6, 1.6, 0.84],
+  [-1.25, 3.9, 1.2, 0.7], [2.7, 4.2, 1.38, 0.8], [-2.7, 4.2, 1.3, 0.88],
+  [1.95, 8.2, 1.14, 0.67], [-2.25, 7.25, 1.45, 0.84],
+];
+
+// Planar paint keeps the seams, fasteners and soot the same size all the way to the turret.
+function paintBelly(pen, w, h) {
+  pen.fillStyle = '#C5C2B8';
+  pen.fillRect(0, 0, w, h);
+  weathering(pen, w, h, { cols: 13, rows: 15, seed: 79 });
+  pen.save();
+  pen.translate(w / 2, h / 2);
+  pen.scale(w / (2 * RIM), h / (2 * RIM));
+  const radii = [1.46, 2.2, 2.85, 3.85, 4.9, 6.0, 7.3, 8.45, 9.3, RIM + 0.1];
+  for (let row = 0; row < radii.length - 1; row += 1) {
+    const [r0, r1] = radii.slice(row, row + 2);
+    const count = 9 + row * 2;
+    for (let i = 0; i < count; i += 1) {
+      const seed = row * 29 + i;
+      const a = (i + (row % 3) * 0.18) * TAU / count;
+      const b = a + TAU / count - 0.006;
+      pen.beginPath();
+      pen.arc(0, 0, r1 - 0.019, a, b);
+      pen.arc(0, 0, r0 + 0.019, b, a, true);
+      pen.closePath();
+      pen.fillStyle = seed % 7 === 0 ? 'rgba(79,74,68,0.18)' : 'rgba(236,233,222,0.18)';
+      pen.fill();
+      pen.strokeStyle = 'rgba(59,56,50,0.16)';
+      pen.lineWidth = 0.016;
+      pen.stroke();
+      const angle = (a + b) / 2;
+      pen.save();
+      pen.rotate(angle);
+      const stain = hash(seed + 42);
+      if (seed % 4 === 0) scorch(pen, r0 + 0.18, (stain - 0.5) * 0.45, 0.32 + stain * 0.26, 0.20, 0.25);
+      pen.fillStyle = '#77736A';
+      for (const offset of [-0.16, 0.16]) pen.fillRect(r0 + 0.13, offset - 0.016, 0.045, 0.032);
+      pen.restore();
+    }
+  }
+  for (const [a, r, wide, long] of BELLY_BAYS) {
+    pen.save();
+    pen.rotate(-a);
+    pen.translate(0, r);
+    pen.scale(wide / 96, long / 76);
+    bay(pen, -48, -38, 96, 76);
+    pen.restore();
+  }
+  for (const a of [0.05, 1.09, 2.3, 3.2, 4.0, 5.5]) {
+    pen.save();
+    pen.rotate(-a);
+    pen.fillStyle = 'rgba(80,73,63,0.15)';
+    pen.fillRect(-0.16, 2.2, 0.32, 6.7);
+    pen.fillStyle = 'rgba(217,209,194,0.42)';
+    pen.fillRect(-0.12, 2.2, 0.04, 6.7);
+    pen.restore();
+  }
+  pen.restore();
 }
 
 // A soft dark ring of scorch about (x, y), rx by ry pixels.
@@ -338,45 +479,91 @@ function scorch(pen, x, y, rx, ry, strength) {
 
 // A recessed bay: a lighter frame, the dark well inside it and the ribs across its floor.
 function bay(pen, x, y, w, h) {
-  pen.fillStyle = '#A9A59D';
+  pen.fillStyle = '#8C8880';
   pen.fillRect(x - 3, y - 3, w + 6, h + 6);
-  pen.fillStyle = '#4A4844';
+  pen.fillStyle = '#56524C';
   pen.fillRect(x, y, w, h);
-  pen.fillStyle = '#5F5C57';
-  for (let k = 1; k < 5; k += 1) pen.fillRect(x + (w * k) / 5 - 1, y + 2, 3, h - 4);
-  pen.fillStyle = 'rgba(20,19,18,0.5)';
-  pen.fillRect(x, y, w, h * 0.18);
+  pen.fillStyle = '#77736B';
+  for (let k = 1; k < 7; k += 1) pen.fillRect(x + (w * k) / 7 - 1, y + 4, 3, h - 8);
+  pen.fillStyle = '#4A4640';
+  pen.fillRect(x, y, w, h * 0.13);
+  pen.fillStyle = '#AAA49A';
+  pen.fillRect(x + w * 0.08, y + h * 0.73, w * 0.84, 2);
 }
 
 // The back of the rim's trench, as uv maps it: across, round the saucer from the nose; up, the
 // band between the lips. Machinery in grey: boxes, ribs, pipes and conduits, grimy, and scorched
 // astern by the drive.
-function paintTrench(pen, w, h) {
-  pen.fillStyle = '#6A6965';
+function paintTrench(pen, w, h, bays = 30, seed = 41) {
+  pen.fillStyle = '#615D56';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 520; i += 1) {
-    const tone = hash(i * 4.3);
-    pen.fillStyle = tone < 0.35 ? '#45443F' : tone < 0.7 ? '#7E7C76' : '#94918A';
-    pen.fillRect(hash(i * 1.7) * w, hash(i * 2.9) * h, 4 + hash(i * 5.1) * 26, 3 + hash(i * 6.7) * 30);
+  const edge = (i) => w * (i + (i === 0 || i === bays ? 0 : (hash(i * 7.3 + seed) - 0.5) * 0.88)) / bays;
+  for (let i = 0; i < bays; i += 1) {
+    const x = edge(i);
+    const panel = edge(i + 1) - x;
+    const n = i * 43 + seed;
+    const rail = h * (0.21 + hash(n) * 0.24);
+    pen.fillStyle = ['#47453F', '#5A5751', '#666057', '#514D48'][i % 4];
+    const inset = 0.022 + hash(n + 61) * 0.10;
+    const top = h * (0.045 + hash(n + 89) * 0.16);
+    pen.fillRect(x + panel * inset, top, panel * (0.97 - inset), h * 0.89 - top);
+    for (let j = 0; j < 2 + (i % 4); j += 1) {
+      const y = rail + j * h * 0.037;
+      const bent = x + panel * (0.46 + j * 0.025);
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.lineTo(bent, y);
+      pen.lineTo(bent + panel * 0.14, y + h * 0.16);
+      pen.lineTo(x + panel * (0.77 + hash(n + j) * 0.19), y + h * 0.16);
+      pen.lineWidth = h * 0.035;
+      pen.strokeStyle = '#3D3933';
+      pen.stroke();
+      pen.lineWidth = h * 0.012;
+      pen.strokeStyle = j % 2 ? '#B5AC9D' : '#91887A';
+      pen.stroke();
+    }
+    for (const [dx, dy, size] of [[0.22 + hash(n + 7) * 0.31, 0.17 + hash(n + 9) * 0.13, 0.087],
+      [0.60 + hash(n + 2) * 0.23, 0.63 + hash(n + 4) * 0.18, 0.05 + hash(n + 5) * 0.05]].slice(0, i % 3 ? 1 : 2)) {
+      const radius = size * Math.min(h, panel * 1.6);
+      const cx = x + dx * panel;
+      const cy = dy * h;
+      pen.beginPath();
+      pen.arc(cx, cy, radius, 0, TAU);
+      pen.fillStyle = '#494541';
+      pen.fill();
+      pen.strokeStyle = '#A19A8B';
+      pen.lineWidth = Math.max(1, h * 0.016);
+      pen.stroke();
+      pen.fillStyle = '#B2AB9F';
+      pen.fillRect(cx - radius * 0.27, cy - radius * 0.2, radius * 0.54, radius * 0.4);
+    }
+    pen.fillStyle = '#B0AB9E';
+    pen.fillRect(x + panel * 0.43, h * 0.08, panel * 0.29, h * 0.072);
+    pen.fillStyle = '#7A6D58';
+    pen.fillRect(x + panel * 0.49, h * 0.83, panel * 0.36, h * 0.08);
   }
-  for (const y of [0.18, 0.4, 0.66, 0.84]) {
-    pen.fillStyle = '#3B3A37';
-    pen.fillRect(0, h * y, w, 3);
-    pen.fillStyle = '#A3A097';
-    pen.fillRect(0, h * y - 1, w, 1);
+  scorch(pen, w * 0.51, h * 0.5, w * 0.2, h, 0.3);
+}
+
+// Radial hardware on the flat back of the docking recess, behind the structural arms.
+function paintDock(pen, w, h) {
+  pen.fillStyle = '#777068';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 8; i += 1) {
+    pen.save();
+    pen.translate(w / 2, h / 2);
+    pen.rotate(i * TAU / 8);
+    const across = w * 0.17;
+    const tall = h * (0.23 + hash(i + 53) * 0.08);
+    pen.translate(-across / 2, -h * 0.46);
+    bay(pen, 0, 0, across, tall);
+    pen.fillStyle = '#B5ADA0';
+    pen.fillRect(across * 0.11, tall * 0.78, across * 0.72, tall * 0.08);
+    pen.fillStyle = '#786257';
+    pen.fillRect(across * 0.36, tall * 0.24, across * 0.23, tall * 0.25);
+    pen.restore();
   }
-  pen.fillStyle = '#4C4B47';
-  for (let x = 0; x < w; x += 14 + (x % 9)) pen.fillRect(x, 0, 2, h);
-  weathering(pen, w, h, { cols: 64, rows: 2, seed: 41 });
-  const aft = (Math.PI / TAU) * w;
-  const half = ((DRIVE.half + 0.25) / TAU) * w;
-  const burn = pen.createLinearGradient(aft - half, 0, aft + half, 0);
-  burn.addColorStop(0, 'rgba(22,20,18,0)');
-  burn.addColorStop(0.2, 'rgba(22,20,18,0.55)');
-  burn.addColorStop(0.8, 'rgba(22,20,18,0.55)');
-  burn.addColorStop(1, 'rgba(22,20,18,0)');
-  pen.fillStyle = burn;
-  pen.fillRect(aft - half, 0, half * 2, h);
+  scorch(pen, w / 2, h / 2, w * 0.53, h * 0.53, 0.38);
 }
 
 // Plates for the flat tops of the mandibles and the fairings: 4 m of plating to the canvas.
@@ -395,9 +582,12 @@ function paintPlates(pen, w, h) {
 
 // The pod's and the tube's skin: panels round and along, weathered.
 function paintSkin(pen, w, h) {
-  pen.fillStyle = '#EFEDE6';
+  pen.fillStyle = '#D7D7D0';
   pen.fillRect(0, 0, w, h);
-  weathering(pen, w, h, { cols: 10, rows: 3, seed: 23 });
+  weathering(pen, w, h, { cols: 8, rows: 3, seed: 23 });
+  for (const [x, y, rx, ry] of [[0.22, 0.47, 0.17, 0.31], [0.57, 0.18, 0.11, 0.32], [0.83, 0.76, 0.17, 0.26]]) {
+    scorch(pen, w * x, h * y, w * rx, h * ry, 0.25);
+  }
   pen.fillStyle = 'rgba(46,44,40,0.5)';
   pen.fillRect(0, 0, w, 2);
 }
@@ -418,17 +608,22 @@ function paintCollar(pen, w, h) {
 // The lit cockpit seen through the canopy from outside: dark consoles crowded with small red and
 // white lamps and a few amber, a dim warm wash over them (39).
 function paintLit(pen, w, h) {
-  pen.fillStyle = '#120F10';
+  pen.fillStyle = '#16191D';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 40; i += 1) {
-    pen.fillStyle = hash(i * 2.9) < 0.5 ? '#2A2526' : '#1C1A1C';
-    pen.fillRect(hash(i * 1.3) * w, hash(i * 3.7) * h, 20 + hash(i * 5.1) * 70, 12 + hash(i * 6.7) * 40);
-  }
-  for (let i = 0; i < 260; i += 1) {
-    const pick = hash(i * 7.3);
-    pen.fillStyle = pick < 0.55 ? '#FF3B30' : pick < 0.85 ? '#FFF2E0' : '#FFB347';
-    const size = 2 + hash(i * 8.9) * 4;
-    pen.fillRect(hash(i * 9.1) * w, h * 0.3 + hash(i * 4.3) * h * 0.65, size, size);
+  for (let i = 0; i < 10; i += 1) {
+    const x = w * i / 10 + 2;
+    const y = h * (0.19 + 0.13 * hash(i + 55));
+    pen.fillStyle = i % 3 ? '#2F2C2C' : '#33373B';
+    pen.fillRect(x, y, w * 0.095, h * 0.55);
+    pen.fillStyle = '#444247';
+    pen.fillRect(x, y + 2, w * 0.095, 2);
+    for (let row = 0; row < 4; row += 1) {
+      for (let key = 0; key < 6; key += 1) {
+        const pick = hash(i * 47 + row * 13 + key);
+        pen.fillStyle = pick < 0.33 ? '#B84336' : pick < 0.46 ? '#E8DBCB' : pick < 0.52 ? '#53679D' : '#555052';
+        pen.fillRect(x + 4 + key * w * 0.013, y + 12 + row * h * 0.13, 2 + 1.7 * pick, 2.4);
+      }
+    }
   }
 }
 
@@ -450,6 +645,29 @@ function paintRed(pen, w, h) {
     pen.fillRect(x - 3, y - 3, 3 + hash(i * 6.1) * 10, 3 + hash(i * 7.7) * 10);
   }
   weathering(pen, w, h, { cols: 2, rows: 2, seed: 31 });
+}
+
+function paintDish(pen, w, h) {
+  pen.fillStyle = '#B5B2A9';
+  pen.fillRect(0, 0, w, h);
+  pen.save();
+  pen.translate(w / 2, h / 2);
+  for (let i = 0; i < 22; i += 1) {
+    pen.rotate(TAU / 22);
+    const tone = i % 3;
+    pen.fillStyle = ['#98948B', '#A7A39A', '#AFAAA0'][tone];
+    pen.fillRect(w * 0.09, -w * 0.009, w * 0.39, w * 0.018);
+    pen.fillStyle = '#CBC6B9';
+    pen.fillRect(w * 0.15, -w * 0.012, w * 0.31, w * 0.005);
+  }
+  for (const [r, tone, width] of [[0.103, '#817B70', 2], [0.455, '#8A867C', 2], [0.479, '#C8C2B5', 3]]) {
+    pen.beginPath();
+    pen.arc(0, 0, w * r, 0, TAU);
+    pen.strokeStyle = tone;
+    pen.lineWidth = width;
+    pen.stroke();
+  }
+  pen.restore();
 }
 
 function texture(key, w, h, draw, repeat = false) {
@@ -475,12 +693,14 @@ function materials(m) {
   };
   const round = m.hull.clone();
   round.flatShading = false;
-  const bowl = round.clone();
+  const bowl = painted(round, texture('dish', 512, 512, paintDish));
   bowl.side = THREE.DoubleSide;
   return {
-    deck: painted(m.hull, texture('deck', 2048, 1024, (pen, w, h) => paintFace(pen, w, h, true))),
-    belly: painted(m.plate, texture('belly', 2048, 1024, (pen, w, h) => paintFace(pen, w, h, false)), '#4A4844'),
-    trench: painted(std('#FFFFFF', { rough: 0.85 }), texture('trench', 2048, 128, paintTrench)),
+    deck: painted(m.hull, texture('deck', 2048, 1024, paintDeck)),
+    belly: painted(m.hull, texture('belly', 2048, 2048, paintBelly), '#62605B'),
+    trench: painted(std('#FFFFFF', { rough: 0.85 }), texture('trench', 2048, 128, paintTrench), '#56524B'),
+    services: painted(std('#C4C0B7', { rough: 0.84 }), texture('services', 384, 192, (pen, w, h) => paintTrench(pen, w, h, 3, 107), true), '#635D54'),
+    dock: painted(std('#C2BBAE', { rough: 0.88 }), texture('dock', 384, 384, paintDock), '#655D53'),
     plates: painted(m.hull, texture('plates', 512, 512, paintPlates, true)),
     skin: painted(m.hull, texture('skin', 1024, 256, paintSkin, true), '#76746E'),
     under: painted(m.plate, texture('plates', 512, 512, paintPlates, true), '#5A5853'),
@@ -488,13 +708,16 @@ function materials(m) {
     red: painted(m.hull, texture('red', 256, 256, paintRed)),
     round,
     bowl,
-    machine: std('#77756F', { rough: 0.75, metal: 0.15 }),
-    grime: std('#55544F', { rough: 0.8, metal: 0.1 }),
-    grille: std('#17181A', { rough: 0.7, metal: 0.3 }),
+    machine: std('#888479', { rough: 0.75, metal: 0.14, emissive: '#2D2B26' }),
+    grime: std('#59554F', { rough: 0.83, emissive: '#302D29' }),
+    grille: std('#383632', { rough: 0.83, emissive: '#282723' }),
+    steel: std('#A29E90', { rough: 0.47, metal: 0.32, flat: false, emissive: '#3B3730' }),
+    brass: std('#8D7454', { rough: 0.52, metal: 0.26, flat: false, emissive: '#31291E' }),
     glass: std('#1C2834', { rough: 0.08, metal: 0.55, flat: false }),
-    canopy: Object.assign(std('#2A3440', { rough: 0.05, metal: 0.3, flat: false }), { transparent: true, opacity: 0.22, depthWrite: false }),
+    canopy: Object.assign(std('#456074', { rough: 0.16, metal: 0.14, opacity: 0.19, flat: false }), { depthWrite: false }),
     lit: Object.assign(basic('#FFFFFF', { fog: false }), { map: texture('lit', 512, 256, paintLit, true) }),
     lamp: basic(WARM, { fog: false }),
+    serviceLamp: std('#8D3B29', { rough: 0.66, emissive: '#A82211', ei: 0.83 }),
     redLamp: basic('#FF3A2E', { fog: false }),
   };
 }
@@ -517,19 +740,19 @@ function saucer(g, m, k) {
   // The middle of each face, raised a step into the hump the turret sits in.
   for (const side of [1, -1]) {
     const hump = side * (halfAt(0) + 0.08);
-    sweep(g, side > 0 ? k.deck : k.belly, [[0, hump], [2.2, side * (halfAt(2.2) + 0.08)]], 0, TAU, 28, side > 0 ? up : down);
-    sweep(g, m.plate, [[2.2, side * (halfAt(2.2) + 0.08)], [2.2, side * halfAt(2.2)]], 0, TAU, 28, outOf, { shadow: false });
+    sweep(g, side > 0 ? k.deck : k.belly, [[0, hump], [2.2, side * (halfAt(2.2) + 0.08)]], 0, TAU, 20, side > 0 ? up : down, { disk: side < 0 });
+    sweep(g, m.plate, [[2.2, side * (halfAt(2.2) + 0.08)], [2.2, side * halfAt(2.2)]], 0, TAU, 20, outOf, { shadow: false });
   }
   // The upper face out to the rim.
-  const upper = [2.2, 3.2, 4.5, 5.8, 7.1, 8.4, RIM].map((r) => [r, halfAt(r)]);
-  sweep(g, k.deck, upper, SLOT, TAU - SLOT, 34, up);
+  const upper = [2.2, 3.2, 5.8, 8.4, RIM].map((r) => [r, halfAt(r)]);
+  sweep(g, k.deck, upper, SLOT, TAU - SLOT, 30, up, { docks: true, grooves: DECK_RUNS });
   // The lower face, in three: round to the ramp, over it (finer, cut open), and on round.
   const lower = upper.map(([r, y]) => [r, -y]);
   const hole = HOLE.map(([x, z]) => Math.atan2(x, z - ZC) + TAU);
   const [h0, h1] = [Math.min(...hole) - 0.07, Math.max(...hole) + 0.07];
-  sweep(g, k.belly, lower, SLOT, h0, 28, down);
-  sweep(g, k.belly, face(-1, 2.2, 4.0, 1.8).concat(face(-1, 4.3, 9.25, 0.33), [[RIM, -halfAt(RIM)]]), h0, h1, 10, down, { cut: true });
-  sweep(g, k.belly, lower, h1, TAU - SLOT, 12, down);
+  sweep(g, k.belly, lower, SLOT, h0, 26, down, { disk: true, docks: true, apertures: GEAR_WELLS });
+  sweep(g, k.belly, face(-1, 2.2, 4.0, 1.8).concat(face(-1, 4.3, 9.25, 0.33), [[RIM, -halfAt(RIM)]]), h0, h1, 9, down, { cut: true, disk: true, docks: true, apertures: GEAR_WELLS });
+  sweep(g, k.belly, lower, h1, TAU - SLOT, 10, down, { disk: true, docks: true, apertures: GEAR_WELLS });
   // Between the mandibles: the faces run to the back of the notch, square across, in two halves
   // so the uv does not wrap; and the sliver between the notch's back and each mandible's face.
   const back = ZC + NOTCH * Math.cos(SLOT);
@@ -541,10 +764,10 @@ function saucer(g, m, k) {
       const row = [ZC + 2.0, ZC + 4.5, back - 2.0, back];
       for (let i = 0; i < row.length - 1; i += 1) {
         const corners = [at(0, row[i]), at(s * JAW.inner, row[i]), at(s * JAW.inner, row[i + 1]), at(0, row[i + 1])];
-        quad(into, corners, [0, side, 0], corners.map(([x, , z]) => [x === 0 ? (s < 0 ? 1 : 0) : u(x, z, s), 1 - Math.hypot(x, z - ZC) / RIM]));
+        quad(into, corners, [0, side, 0], side < 0 ? corners.map(diskUV) : corners.map(([x, , z]) => [x === 0 ? (s < 0 ? 1 : 0) : u(x, z, s), 1 - Math.hypot(x, z - ZC) / RIM]));
       }
       const sliver = [at(s * NOTCH * Math.sin(SLOT), back), at(s * JAW.inner, back), at(s * JAW.inner, ZC + Math.sqrt(RIM * RIM - JAW.inner ** 2))];
-      tri(into, sliver, [0, side, 0], sliver.map(([x, , z]) => [u(x, z, s), 1 - Math.hypot(x, z - ZC) / RIM]));
+      tri(into, sliver, [0, side, 0], side < 0 ? sliver.map(diskUV) : sliver.map(([x, , z]) => [u(x, z, s), 1 - Math.hypot(x, z - ZC) / RIM]));
     }
     put(g, into, side > 0 ? k.deck : k.belly, true);
   }
@@ -558,12 +781,35 @@ function saucer(g, m, k) {
   put(g, fittings, k.machine);
   // The rim: the upper lip's edge, its underside, the trench's back, the lower lip; the front of
   // it is inside the mandibles.
-  const [r0, r1] = [0.68, TAU - 0.68];
-  sweep(g, m.hull, [[RIM, halfAt(RIM)], [RIM, BAND]], r0, r1, 48, outOf, { shadow: false });
-  sweep(g, m.plate, [[RIM, BAND], [LIP, BAND]], r0, r1, 48, down, { shadow: false });
-  sweep(g, k.trench, [[LIP, BAND], [LIP, -BAND]], r0, r1, 48, outOf, { v: (r, y) => (y + BAND) / (2 * BAND), shadow: false });
-  sweep(g, m.plate, [[LIP, -BAND], [RIM, -BAND]], r0, r1, 48, up, { shadow: false });
-  sweep(g, m.hull, [[RIM, -BAND], [RIM, -halfAt(RIM)]], r0, r1, 48, outOf, { shadow: false });
+  const edges = bin();
+  const ledges = bin();
+  const trench = bin();
+  const ends = [0.68, Math.PI / 2 - DOCK_CUT, Math.PI / 2 + DOCK_CUT, TAU - Math.PI / 2 - DOCK_CUT, TAU - Math.PI / 2 + DOCK_CUT, TAU - 0.68];
+  for (let i = 0; i < ends.length; i += 2) {
+    const [from, to] = ends.slice(i, i + 2);
+    const cols = Math.ceil((to - from) * 8);
+    for (let j = 0; j < cols; j += 1) {
+      const a = from + (to - from) * j / cols;
+      const b = from + (to - from) * (j + 1) / cols;
+      const face = ({ into, inner, outer, y0, y1, toward }) => {
+        const uv = [[a / TAU, 1], [b / TAU, 1], [b / TAU, 0], [a / TAU, 0]];
+        quad(into, [rimPoint(a, inner, y0), rimPoint(b, inner, y0), rimPoint(b, outer, y1), rimPoint(a, outer, y1)], toward, uv);
+      };
+      const { o } = rimFrame((a + b) / 2);
+      for (const side of [1, -1]) {
+        face({ into: edges, inner: RIM, outer: RIM, y0: side * halfAt(RIM), y1: side * BAND, toward: o });
+        face({ into: ledges, inner: RIM, outer: LIP, y0: side * BAND, y1: side * BAND, toward: [0, -side, 0] });
+      }
+      face({ into: trench, inner: LIP, outer: LIP, y0: BAND, y1: -BAND, toward: o });
+    }
+  }
+  for (let i = 0; i < edges.uv.length; i += 2) {
+    edges.uv[i] *= TAU * RIM / 4;
+    edges.uv[i + 1] = 0.35 + edges.uv[i + 1] * 0.045;
+  }
+  put(g, edges, k.plates);
+  put(g, ledges, m.plate);
+  put(g, trench, k.trench);
 }
 
 // Where a plate or greeble on a face of the saucer would sit on something more important.
@@ -592,38 +838,86 @@ function plating(g, m, k) {
     const a = (s / 18) * TAU + 0.05 + hash(s * 1.9) * 0.06;
     for (const [i, r] of steps.entries()) {
       const n = s * 13 + i;
-      if (hash(n * 2.7) > 0.16 + i * 0.045 || crowded(a, r, 1)) continue;
+      if (hash(n * 2.7) > 0.045 + i * 0.009 || crowded(a, r, 1) || DECK_RUNS.some((run) => Math.abs(wrap(a - run)) < 0.065)) continue;
       const pick = hash(n * 3.1);
       if (pick < 0.5) onFace(light, a + (hash(n * 4.3) - 0.5) * 0.03, r, 1, 0.35 + hash(n * 5.3) * 0.6, 0.06, 0.4 + hash(n * 7.7) * 0.5);
       else if (pick < 0.8) onFace(dark, a, r, 1, 0.16 + hash(n * 2.9) * 0.3, 0.1 + hash(n * 4.1) * 0.14, 0.22 + hash(n * 6.3) * 0.36);
       else onFace(light, a, r, 1, 0.1, 0.07, 0.9 + hash(n * 8.1) * 0.9);
     }
   }
-  for (let i = 0; i < 16; i += 1) {
-    const a = (i / 16) * TAU + 0.1;
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * TAU + 0.1;
     if (Math.abs(wrap(a - DISH.a)) < 0.3) continue;
     onFace(i % 3 ? light : dark, a, 2.85, 1, 0.5, 0.12 + (i % 2) * 0.06, 0.3);
   }
-  // Underneath: strips of plates, kept thin toward the rim so nothing hangs low there.
-  for (let s = 0; s < 12; s += 1) {
-    const a = (s / 12) * TAU + 0.11;
-    for (const [i, r] of steps.entries()) {
-      const n = 500 + s * 13 + i;
-      if (hash(n * 2.7) > 0.3 || crowded(a, r, -1)) continue;
-      const h = r < LOW ? 0.12 : Math.min(0.12, MID - halfAt(r) - CLEAR - 0.01);
-      if (h < 0.03) continue;
-      onFace(hash(n * 3.1) < 0.5 ? light : dark, a, r, -1, 0.4 + hash(n * 5.3) * 0.6, h, 0.4 + hash(n * 7.7) * 0.6);
+  for (const a of DECK_RUNS) {
+    onFace(light, a + 0.075, 5.35, 1, 0.33, 0.095, 1.8);
+    onFace(light, a + 0.075, 7.6, 1, 0.38, 0.084, 1.95);
+  }
+  // Broad, chamfered ventral ribs radiate from the turret between the gear bays.
+  const ribs = bin();
+  const grille = bin();
+  const red = bin();
+  for (const [a, r, w, long] of [[0, 4.02, 1.12, 2.9], [0.94, 4.6, 1.42, 2.65], [1.8, 4.35, 1.05, 2.8], [2.8, 4.95, 1.49, 3.2], [-2.8, 4.95, 1.46, 3.1], [-0.93, 4.45, 0.98, 2.2]]) {
+    const { p, t, d, n } = faceFrame(a, r, -1);
+    const shell = bevel(w * 0.5, long * 0.5, 0.16);
+    const step = shell.map(([x, z]) => [x * 0.87, z * 0.88]);
+    loft(ribs, p, [t, d, n], step, shell, -0.045, 0.14 + 0.055 * hash(a), { tile: 2.4 });
+  }
+  for (const [i, [a, r, w, long]] of BELLY_BAYS.entries()) {
+    const { p, t, d, n } = faceFrame(a, r, -1);
+    if (r > LOW && p[1] < CLEAR + 0.08) continue;
+    const axes = [t, d, n];
+    const boxRim = bevel(w * 0.51, long * 0.5, 0.13);
+    if (i < LEGS.length) {
+      const { wide, long: length } = GEAR_WELLS[i];
+      const opening = bevel(wide + 0.02, length + 0.02, 0.11);
+      const pocket = bevel(wide - 0.052, length - 0.055, 0.09);
+      const cap = bevel(wide + 0.16, length + 0.14, 0.15);
+      loft(ribs, p, axes, cap, boxRim, -0.06, 0.095, { opening, tile: 2 });
+      const at = ([u, v], h) => add(p, add(mul(t, u), add(mul(d, v), mul(n, h))));
+      for (let j = 0; j < opening.length; j += 1) {
+        const k = (j + 1) % opening.length;
+        const [a, b] = [opening[j], opening[k]];
+        quad(grille, [at(pocket[j], -0.29), at(pocket[k], -0.29), at(b, 0.095), at(a, 0.095)],
+          add(mul(t, -a[0] - b[0]), mul(d, -a[1] - b[1])));
+      }
+      block(grille, add(p, mul(n, -0.294)), [t, n, d], [wide - 0.042, 0.013, length - 0.042], ['-v', '+u', '-u', '+w', '-w']);
+      rod(grille, add(p, mul(n, -0.28)), add(p, mul(n, 0.24)), 0.16, 6);
+    }
+    if (i >= LEGS.length) {
+      const service = i === 8 || i === 10 || i === 12;
+      const inset = add(p, mul(n, service ? 0.081 : 0.048));
+      block(grille, inset, [t, n, d], [w * 0.44, 0.042, long * 0.4], ['-v']);
+      if (service) {
+        const opening = bevel(w * 0.42, long * 0.33, 0.09);
+        loft(ribs, p, axes, bevel(w * 0.47, long * 0.46, 0.13), boxRim, -0.035, 0.142, { opening, tile: 1.6 });
+        for (let j = -2; j <= 2; j += 1) {
+          block(red, add(inset, add(mul(n, 0.057), mul(d, j * long * 0.128))), [t, n, d],
+            [w * 0.38, 0.011, 0.023], ['-v', '+u', '-u']);
+          block(grille, add(inset, add(mul(n, 0.077), mul(d, (j + 0.5) * long * 0.128))), [t, n, d],
+            [w * 0.42, 0.018, 0.020], ['-v']);
+        }
+      }
     }
   }
-  // The frames round the gear wells.
-  for (const [x, z] of LEGS) {
-    const a = Math.atan2(x, z - ZC);
-    const r = Math.hypot(x, z - ZC);
-    for (const dr of [-0.92, 0.92]) if (r + dr < LOW) onFace(dark, a, r + dr, -1, 2.1, 0.05, 0.1);
-    for (const da of [-1.05, 1.05]) onFace(dark, a + da / r, r - 0.2, -1, 0.1, 0.05, 1.5);
+  // The short service loops hang between the ventral ribs, inside the low part of the belly.
+  for (const [a, r, span, sag] of [[0.42, 3.4, 0.42, 0.22], [-1.35, 3.2, 0.32, 0.17]]) {
+    const { p, t, d, n } = faceFrame(a, r, -1);
+    const points = [[-1, 0.01], [-0.60, sag * 0.86], [0.52, sag], [1, 0.016]];
+    const at = ([u, drop]) => add(add(add(p, mul(t, u * span)), mul(n, drop)), mul(d, u * 0.12));
+    for (let i = 1; i < points.length; i += 1) rod(grille, at(points[i - 1]), at(points[i]), 0.029, 3);
   }
   put(g, light, m.plate, true);
-  put(g, dark, k.grime, true);
+  put(g, dark, k.grime);
+  put(g, ribs, k.under);
+  put(g, grille, k.services);
+  put(g, red, k.serviceLamp);
+}
+
+function bevel(half, end, cut) {
+  return [[-half + cut, -end], [half - cut, -end], [half, -end + cut], [half, end - cut],
+    [half - cut, end], [-half + cut, end], [-half, end - cut], [-half, -end + cut]];
 }
 
 ///////////////
@@ -632,64 +926,43 @@ function plating(g, m, k) {
 
 // One fairing standing out of the rim at bearing a: a faceted box, its face square to the rim and
 // its top sloping up into the deck (02, 04, 05).
-function fairing(into, a, wide) {
+function fairing(into, a, wide, opening = []) {
   const { t, up, o } = rimFrame(a);
-  const lo = -halfAt(RIM);
-  const front = [[-wide + 0.18, lo], [wide - 0.18, lo], [wide, lo + 0.35], [wide, 0.42], [wide - 0.35, halfAt(RIM) + 0.06], [-wide + 0.35, halfAt(RIM) + 0.06], [-wide, 0.42], [-wide, lo + 0.35]];
-  const rear = front.map(([u, v]) => [u * 1.15, v > 0.5 ? halfAt(8.3) + 0.12 : v]);
-  loft(into, [0, MID, ZC], [t, up, o], front, rear, 8.3, RIM + 0.06);
+  const front = bevel(wide, opening.length ? 1.02 : halfAt(RIM) + 0.05, 0.22);
+  const rear = front.map(([u, v]) => [u * 1.24, Math.sign(v) * Math.max(Math.abs(v), halfAt(8.3) + 0.02)]);
+  loft(into, [0, MID, ZC], [t, up, o], front, rear, 8.3, RIM + 0.06, { opening });
 }
 
-// Everything in the rim: the trench's machinery, about seventy pieces a side (05, 08, 10, 13);
-// the fairings and the docking rings; the drive's grille astern (44); the lamps under the lip.
+// The rim trench, angular fairings, dark drive grille and shielded floodlights.
 function rim(g, m, k) {
   const light = bin();
   const mid = bin();
   const dark = bin();
   const pipes = bin();
-  const skip = (a) => RINGS.some((b) => Math.abs(wrap(a - b)) < 0.15) || BOXES.some((b) => Math.abs(wrap(a - b)) < 0.12) || (a < -0.6 && a > -1.12);
+  const skip = (a) => RINGS.some((b) => Math.abs(wrap(a - b)) < DOCK_CUT + 0.02) || BOXES.some((b) => Math.abs(wrap(a - b)) < 0.12) || (a < -0.6 && a > -1.12);
   for (const side of [1, -1]) {
-    // Ribs from lip to lip, every half metre or so.
-    for (let a = 0.72; a < Math.PI - DRIVE.half - 0.05; a += 0.075) {
-      const at = side * a;
+    let a = 0.76;
+    for (let n = 0; a < Math.PI - DRIVE.half - 0.10; n += 1) {
+      const seed = n * 7 + (side > 0 ? 1 : 2);
+      const span = 0.083 + 0.16 * hash(seed * 4.7);
+      const at = side * (a + span * (0.24 + 0.25 * hash(seed + 5)));
+      a += span;
       if (skip(at)) continue;
       const { t, up, o } = rimFrame(at);
-      block(mid, rimPoint(at, LIP + 0.07, 0), [t, up, o], [0.03, BAND, 0.07], ['-w']);
-    }
-    // Boxes, tanks and cans crowded between the ribs.
-    let n = 0;
-    for (let a = 0.74; a < Math.PI - DRIVE.half - 0.06; a += 0.024) {
-      n += 1;
-      const at = side * a;
-      const seed = n * 7 + (side > 0 ? 1 : 2);
-      if (skip(at) || hash(seed) < 0.18) continue;
-      const { t, up, o } = rimFrame(at);
-      const kind = hash(seed * 1.3);
-      const tall = 0.1 + hash(seed * 2.1) * 0.4;
-      const y = (hash(seed * 3.7) - 0.5) * (2 * BAND - tall);
-      if (kind < 0.62) {
-        const deep = 0.08 + hash(seed * 4.9) * 0.16;
-        block(kind < 0.25 ? light : kind < 0.45 ? mid : dark, rimPoint(at, LIP + deep / 2, y), [t, up, o], [0.05 + hash(seed * 5.3) * 0.16, tall / 2, deep / 2], ['-w']);
-      } else if (kind < 0.82) {
-        const r = 0.06 + hash(seed * 6.1) * 0.07;
-        const half = 0.12 + hash(seed * 6.9) * 0.22;
-        const c = rimPoint(at, LIP + r + 0.02, y);
-        rod(hash(seed * 8.3) < 0.5 ? light : mid, add(c, mul(t, -half)), add(c, mul(t, half)), r, 6);
-      } else {
-        const r = 0.05 + hash(seed * 7.1) * 0.05;
-        const c = rimPoint(at, LIP + r + 0.03, y);
-        rod(dark, add(c, [0, -tall / 2, 0]), add(c, [0, tall / 2, 0]), r, 5);
+      const axes = [t, up, o];
+      const loc = (u, y, depth) => add(rimPoint(at, LIP + depth, y), mul(t, u));
+      const wide = span * LIP * 0.44;
+      const high = 0.12 + 0.23 * hash(seed * 2.1);
+      const low = -0.12 - 0.21 * hash(seed * 3.7);
+      const depth = 0.09 + 0.27 * hash(seed * 6.1);
+      block(dark, loc(0, low * 0.22, 0.015 + depth * 0.24), axes, [wide * 0.94, BAND * (0.35 + 0.4 * hash(seed)), 0.038], ['-w', '+v', '-v']);
+      block(n % 3 ? mid : light, loc(-wide * 0.22, high, depth * 0.63), axes, [wide * (0.50 + hash(seed + 4) * 0.27), 0.06 + depth * 0.25, depth * 0.57], ['-w']);
+      if (n % 4 !== 1) block(mid, loc(wide * 0.27, low, depth * 0.75), axes, [wide * 0.39, 0.105, depth * 0.66], ['-w']);
+      if (n % 3 !== 2) {
+        rod(pipes, loc(-wide, low, depth * 0.71), loc(-wide * 0.18, low, depth * 0.71), 0.052, 4);
+        rod(pipes, loc(-wide * 0.18, low, depth * 0.71), loc(wide * 0.74, high * 0.44, depth + 0.09), 0.052, 4);
       }
-    }
-    // Pipes running along the trench.
-    for (const [y, r, from, step] of [[0.46, 0.04, 0.75, 0.16], [-0.38, 0.05, 0.8, 0.18], [0.05, 0.03, 1.7, 0.14]]) {
-      let prev = null;
-      for (let a = from; a < Math.PI - DRIVE.half - 0.02; a += step) {
-        const at = side * a;
-        const p = rimPoint(at, LIP + r + 0.12, y);
-        if (prev && !skip(at) && !skip(at - side * step)) rod(pipes, prev, p, r, 5);
-        prev = p;
-      }
+      if (n % 4 === 1) rod(light, loc(wide * 0.48, -0.35, 0.15), loc(wide * 0.48, 0.22, depth), 0.11, 6);
     }
   }
   // Astern, above and below the drive's grille: pipes and a few boxes.
@@ -697,61 +970,30 @@ function rim(g, m, k) {
     let prev = null;
     for (let a = Math.PI - DRIVE.half - 0.04; a <= Math.PI + DRIVE.half + 0.05; a += 0.2) {
       const p = rimPoint(a, LIP + 0.08, y);
-      if (prev && y > 0) rod(pipes, prev, p, 0.045, 5);
+      if (prev && y > 0) rod(pipes, prev, p, 0.045, 4);
       prev = p;
     }
-    for (let i = 0; i < 9; i += 1) {
-      const a = Math.PI - DRIVE.half + 0.1 + i * 0.21;
+    for (let i = 0; i < 5; i += 1) {
+      const a = Math.PI - DRIVE.half + 0.15 + i * 0.31;
       const { t, up, o } = rimFrame(a);
       block(i % 2 ? dark : mid, rimPoint(a, LIP + 0.07, y * 1.02), [t, up, o], [0.12 + hash(i * 3.3) * 0.1, 0.07, 0.07], ['-w']);
     }
   }
-  put(g, light, m.plate);
+  put(g, light, k.steel);
   put(g, mid, k.machine);
-  put(g, dark, k.grime);
+  put(g, dark, k.services);
   put(g, pipes, k.machine);
   // The fairings, plated, with louvres and boxes on the faces of those without a ring.
   const shells = bin();
   const fronts = bin();
-  for (const a of RINGS) fairing(shells, a, 1.25);
   for (const a of BOXES) {
     fairing(shells, a, 0.9);
     const { t, up, o } = rimFrame(a);
-    for (let i = 0; i < 5; i += 1) block(fronts, rimPoint(a, RIM + 0.1, -0.5 + i * 0.22), [t, up, o], [0.6, 0.035, 0.04], ['-w']);
+    for (let i = 0; i < 4; i += 1) block(fronts, rimPoint(a, RIM + 0.1, -0.5 + i * 0.22), [t, up, o], [0.6, 0.035, 0.04], ['-w', '-v']);
     block(fronts, add(rimPoint(a, RIM + 0.1, 0.48), mul(t, 0.35)), [t, up, o], [0.2, 0.12, 0.05], ['-w']);
   }
   put(g, shells, k.plates, true);
-  put(g, fronts, k.grime);
-  // The docking rings: a big round port the rim's full height, its frame ribbed in rings, and a
-  // deep recess behind it packed with machinery in no set rhythm: cans, boxes, pipes and pits
-  // round a dark hatch (05, 13).
-  const collar = bin();
-  const hatch = bin();
-  const works = bin();
-  for (const [n, a] of RINGS.entries()) {
-    const { t, up, o } = rimFrame(a);
-    const frame = { A: o, E1: t, E2: up };
-    const c = [0, MID, ZC];
-    turned(collar, c, o, [[0.8, RIM + 0.06], [0.8, RIM + 0.24]], 16, outward, { frame });
-    turned(collar, c, o, [[0.8, RIM + 0.24], [0.56, RIM + 0.24]], 16, forward, { frame, smooth: false });
-    for (const [r, h] of [[0.68, 0.29]]) turned(collar, c, o, [[r + 0.03, RIM + 0.24], [r, RIM + h], [r - 0.03, RIM + 0.24]], 16, forward, { frame, smooth: false });
-    turned(collar, c, o, [[0.56, RIM + 0.24], [0.56, RIM - 0.12]], 16, (rad) => mul(rad, -1), { frame });
-    turned(hatch, c, o, [[0.56, RIM - 0.12], [0, RIM - 0.12]], 16, forward, { frame, smooth: false });
-    const at = (r, th, out) => add(rimPoint(a, RIM - 0.12 + out, 0), add(mul(t, r * Math.cos(th)), mul(up, r * Math.sin(th))));
-    for (let i = 0; i < 8; i += 1) {
-      const seed = 700 + n * 40 + i;
-      const r = 0.12 + hash(seed) * 0.38;
-      const th = hash(seed * 1.7) * TAU;
-      const deep = 0.06 + hash(seed * 2.3) * 0.2;
-      const pick = hash(seed * 3.1);
-      if (pick < 0.45) block(works, at(r, th, deep / 2), [t, up, o], [0.04 + hash(seed * 4.3) * 0.08, 0.03 + hash(seed * 5.7) * 0.07, deep / 2], ['-w']);
-      else if (pick < 0.75) turned(works, at(r, th, 0), o, [[0.05 + hash(seed * 6.1) * 0.05, 0], [0.05 + hash(seed * 6.1) * 0.05, deep], [0, deep]], 6, outAndOn, { smooth: false });
-      else rod(works, at(r, th, deep), at(Math.min(0.5, r + 0.2), th + 0.6, deep), 0.025, 5);
-    }
-  }
-  put(g, collar, m.plate);
-  put(g, hatch, k.grille);
-  put(g, works, k.machine);
+  put(g, fronts, k.services);
   // The sublight drive, landed: a dark grille all along the stern between the DRIVE bearings, its
   // upright mullions and its louvres. flight.js lights it in flight (44).
   const [d0, d1] = [Math.PI - DRIVE.half, Math.PI + DRIVE.half];
@@ -759,33 +1001,100 @@ function rim(g, m, k) {
   sweep(g, k.grille, [[LIP + 0.04, half + 0.04], [LIP + 0.04, -half - 0.04]], d0, d1, 24, outOfRim, { shadow: false });
   const slats = bin();
   const round = { A: [0, 1, 0], E1: [0, 0, 1], E2: [1, 0, 0] };
-  for (const y of [half * 0.55, 0, -half * 0.55]) turned(slats, [0, MID + y, ZC], [0, 1, 0], [[LIP + 0.06, 0.035], [RIM - 0.06, -0.035]], 16, outAndOn, { th0: d0, th1: d1, smooth: false, frame: round });
+  for (const y of [half * 0.55, 0, -half * 0.55]) turned(slats, [0, MID + y, ZC], [0, 1, 0], [[LIP + 0.06, 0.035], [RIM - 0.06, -0.035]], 9, outAndOn, { th0: d0, th1: d1, smooth: false, frame: round });
   put(g, slats, k.grille);
   const mullions = bin();
-  for (let i = 0; i <= 18; i += 1) {
-    const a = d0 + (i / 18) * (d1 - d0);
+  for (let i = 0; i <= 7; i += 1) {
+    const a = d0 + (i / 7) * (d1 - d0);
     const { t, up, o } = rimFrame(a);
-    block(mullions, rimPoint(a, (LIP + RIM) / 2, 0), [t, up, o], [0.025, half + 0.04, (RIM - LIP) / 2 - 0.02], ['-w']);
+    block(mullions, rimPoint(a, (LIP + RIM) / 2, 0), [t, up, o], [0.022, half + 0.04, (RIM - LIP) / 2 - 0.065], ['-w']);
   }
   for (const a of [d0, d1]) {
     const { t, up, o } = rimFrame(a);
     block(mullions, rimPoint(a, RIM - 0.08, 0), [t, up, o], [0.09, half + 0.1, 0.1], ['-w']);
   }
-  put(g, mullions, m.dark);
-  // Warm lamps under the lower lip, a row down each side (10).
+  put(g, mullions, k.grille);
+  // Round floodlamps along the lower lip (04, 10).
   const lamps = bin();
+  const bezels = bin();
   for (const side of [1, -1]) {
-    for (let a = 0.8; a < Math.PI - DRIVE.half; a += 0.15) {
+    for (let a = 0.84; a < Math.PI - DRIVE.half + 0.10; a += 0.27) {
       const at = side * a;
-      if (skip(at)) continue;
-      const { t, up, o } = rimFrame(at);
-      const c = rimPoint(at, RIM - 0.2, -halfAt(RIM) - 0.03);
-      quad(lamps, [add(c, add(mul(t, -0.1), mul(o, -0.06))), add(c, add(mul(t, 0.1), mul(o, -0.06))), add(c, add(mul(t, 0.1), mul(o, 0.06))), add(c, add(mul(t, -0.1), mul(o, 0.06)))], [0, -1, 0]);
+      if (RINGS.some((b) => Math.abs(wrap(at - b)) < DOCK_CUT * 1.05)) continue;
+      const { o, t } = rimFrame(at);
+      const c = rimPoint(at, RIM - 0.03, -halfAt(RIM) - 0.05);
+      const down = [o[0] * 0.75, -0.66, o[2] * 0.75];
+      const frame = { A: down, E1: t, E2: unit(cross(down, t)) };
+      turned(bezels, c, down, [[0.148, -0.025], [0.106, 0.052]], 6, outAndOn, { frame });
+      turned(lamps, c, down, [[0.106, 0.052], [0, 0.052]], 6, forward, { frame });
     }
   }
+  put(g, bezels, k.machine);
   put(g, lamps, k.lamp);
 }
 const outOfRim = (p) => [p[0], 0, p[2] - ZC];
+
+// Each docking port opens through its fairing into a ribbed throat around a closed coupling plate.
+function dockingRings(g, m, k) {
+  const shells = bin();
+  const collar = bin();
+  const inset = bin();
+  const back = bin();
+  const works = bin();
+  const pipes = bin();
+  const detail = bin();
+  const segs = 16;
+  const angle = (i) => i * TAU / segs;
+  const circle = Array.from({ length: segs }, (_, i) => [Math.cos(angle(i)) * 0.885, Math.sin(angle(i)) * 0.885]);
+  for (const a of RINGS) {
+    fairing(shells, a, 1.25, circle);
+    const { t, up, o } = rimFrame(a);
+    const frame = { A: o, E1: t, E2: up };
+    const c = rimPoint(a, DOCK_FLOOR, 0);
+    const reach = DOCK_MOUTH - DOCK_FLOOR;
+    const at = (u, v, depth) => add(c, add(mul(t, u), add(mul(up, v), mul(o, depth))));
+    turned(collar, c, o, [[0.966, 0.23], [0.924, reach - 0.11], [0.905, reach], [0.874, reach]], segs, outAndOn, { frame });
+    turned(inset, c, o, [[0.874, reach], [0.842, 0.44], [0.804, 0.14]], segs, (rad, A) => add(mul(rad, -1), mul(A, 0.25)), { frame });
+    const uv = (u, v) => [0.5 + u / 1.48, 0.5 + v / 1.48];
+    for (let i = 0; i < segs; i += 1) {
+      const [a0, a1] = [angle(i), angle(i + 1)];
+      const pts = [[0, 0], [0.74 * Math.cos(a0), 0.74 * Math.sin(a0)], [0.74 * Math.cos(a1), 0.74 * Math.sin(a1)]];
+      tri(back, pts.map(([u, v]) => at(u * 1.10, v * 1.10, 0.225)), o, pts.map(([u, v]) => uv(u, v)));
+      const radial = add(mul(t, Math.cos(a0)), mul(up, Math.sin(a0)));
+      const tangent = add(mul(t, -Math.sin(a0)), mul(up, Math.cos(a0)));
+      const on = (r, side, depth) => add(c, add(mul(radial, r), add(mul(tangent, side), mul(o, depth))));
+      if (i % 2) continue;
+      const corners = [on(0.75, -0.014, 0.11), on(0.808, -0.014, 0.51), on(0.808, 0.014, 0.51), on(0.75, 0.014, 0.11)];
+      quad(works, corners, mul(radial, -1));
+      quad(works, [corners[0], corners[1], on(0.83, -0.014, 0.51), on(0.78, -0.014, 0.11)], mul(tangent, -1));
+    }
+    // A hexagonal frame, ribbed lock plate, crossover rail and feed pipes.
+    const hex = [[-0.34, -0.57], [0.28, -0.59], [0.46, -0.18], [0.31, 0.50], [-0.29, 0.59], [-0.49, 0.18]];
+    for (const [i, [u, v]] of hex.entries()) {
+      const [u1, v1] = hex[(i + 1) % hex.length];
+      rod(works, at(u, v, 0.28), at(u1, v1, 0.28), 0.022, 4);
+    }
+    loft(detail, c, [t, up, o], bevel(0.24, 0.41, 0.10), bevel(0.28, 0.45, 0.11), 0.224, 0.35, { tile: 0.7 });
+    block(detail, at(0, -0.04, 0.335), [t, up, o], [0.26, 0.09, 0.06], ['-w']);
+    rod(pipes, at(-0.67, -0.23, 0.31), at(-0.44, 0.22, 0.39), 0.038, 5);
+    for (const sign of [-1, 1]) {
+      const y = sign * 0.24;
+      block(detail, at(sign * 0.49, y, 0.33), [t, up, o], [0.067, 0.17, 0.082], ['-w']);
+      rod(pipes, at(sign * 0.18, y * 2.5, 0.14), at(sign * 0.5, y * 1.55, 0.14), 0.035, 5);
+      rod(pipes, at(sign * 0.5, y * 1.55, 0.14), at(sign * 0.56, y * 0.55, 0.14), 0.035, 5);
+      block(works, at(0, y * 2.52, 0.213), [t, up, o], [0.24, 0.034, 0.04], ['-w']);
+      turned(works, at(sign * 0.34, -y * 1.5, 0.30), o, [[0.105, 0], [0.10, 0.11], [0.068, 0.11]], 7, outAndOn, { frame });
+      block(pipes, at(-sign * 0.48, -y * 0.64, 0.13), [t, up, o], [0.083, 0.105, 0.068], ['-w']);
+    }
+  }
+  put(g, shells, k.plates, true);
+  put(g, collar, k.grime);
+  put(g, inset, k.machine);
+  put(g, back, k.dock);
+  put(g, works, k.steel);
+  put(g, pipes, k.brass);
+  put(g, detail, k.services);
+}
 
 ///////////////
 // The mandibles
@@ -807,6 +1116,8 @@ function mandibles(g, m, k) {
   const mid = bin();
   const dark = bin();
   const lamps = bin();
+  const bezels = bin();
+  const cups = bin();
   const top = JAW.half + 0.02;
   const lip = top - SIDEWALL.plate;
   const start = 4.0;
@@ -814,62 +1125,139 @@ function mandibles(g, m, k) {
   const turnZ = JAW.root + ((SIDEWALL.recess - inset) * (JAW.tip - JAW.root)) / (EDGE.root - EDGE.tip);
   for (const side of [1, -1]) {
     const X = (x) => side * x;
-    const outline = [[JAW.inner, start], [EDGE.root, start], [EDGE.root, JAW.root], [EDGE.tip, JAW.tip], [JAW.inner, JAW.tip]].map(([x, z]) => [X(x), z]);
-    const inner = [[JAW.inner, start], [EDGE.root - SIDEWALL.recess, start], [EDGE.root - SIDEWALL.recess, turnZ], [EDGE.tip - inset, JAW.tip], [JAW.inner, JAW.tip]].map(([x, z]) => [X(x), z]);
-    prism(slabs, outline, MID + lip, MID + top);
-    prism(under, outline, MID - top, MID - lip);
-    prism(core, inner, MID - lip, MID + lip, { bottom: false });
+    const end = JAW.tip - 0.53;
+    const outline = [[JAW.inner, start], [EDGE.root, start], [EDGE.root, JAW.root],
+      [jawEdge(end - 1.22), end - 1.22], [2.94, end - 0.66], [2.68, end - 0.15], [2.42, end],
+      [1.73, end], [1.43, end - 0.28], [JAW.inner, end - 1.02]].map(([x, z]) => [X(x), z]);
+    const inner = [[JAW.inner, start], [EDGE.root - SIDEWALL.recess, start], [EDGE.root - SIDEWALL.recess, turnZ],
+      [2.83, end - 0.66], [2.51, end - 0.05], [1.65, end - 0.05], [JAW.inner, end - 1.02]].map(([x, z]) => [X(x), z]);
+    const upper = [[2.32, 8.4, 0.47, 10], [2.15, 12.24, 0.34, 10]];
+    const lower = Array.from({ length: 4 }, (_, i) => {
+      const z = JAW.root + 0.95 + i * 1.37;
+      return [jawEdge(z) - 0.48 - (i % 2) * 0.025, z, 0.14 + (i % 3) * 0.022, 6];
+    });
+    lower.push([jawEdge(11) - 0.94, 11, 0.12, 6]);
+    const drill = (features, dir) => features.map(([x, z, radius, cols]) => {
+      const facing = [0, dir, 0];
+      const frame = { A: facing, E1: AXES[0], E2: AXES[2] };
+      const at = [X(x), MID + dir * top, z];
+      turned(bezels, at, facing, [[radius + 0.024, 0.008], [radius * 0.79, -0.072]], cols, (rad, A) => add(A, mul(rad, -0.38)), { frame });
+      turned(cups, at, facing, [[radius * 0.79, -0.072], [0, -0.072]], cols, forward, { frame, smooth: false });
+      if (dir > 0) {
+        const axes = [AXES[0], AXES[2], facing];
+        block(mid, add(at, [0, -0.063, 0]), axes, [radius * 0.65, radius * 0.12, 0.015], ['-w']);
+        block(bezels, add(at, [0, -0.064, 0]), axes, [radius * 0.12, radius * 0.6, 0.016], ['-w']);
+      }
+      return Array.from({ length: cols }, (_, i) => [X(x) + radius * Math.cos(i * TAU / cols), z + radius * Math.sin(i * TAU / cols)]);
+    });
+    prism(slabs, outline, MID + lip, MID + top, { bottom: false, holes: drill(upper, 1), drill: 1 });
+    prism(under, outline, MID - top, MID - lip, { top: false, holes: drill(lower, -1), drill: -1 });
+    // The inboard face is punched through to paired round service wells.
+    prism(core, inner, MID - lip, MID + lip, { tile: 2, top: false, bottom: false, openEdge: true });
+    const z0 = inner[0][1], z1 = inner.at(-1)[1];
+    const ports = [[8.22, -0.04, 0.31], [9.14, 0, 0.29]];
+    const bore = ports.map(([z, y, r]) => Array.from({ length: 8 }, (_, i) => {
+      const a = TAU * i / 8;
+      return [z + r * Math.cos(a), y + r * Math.sin(a)];
+    }));
+    const face = [[z0, -lip], [z1, -lip], [z1, lip], [z0, lip]];
+    const vector = (loop) => loop.map(([z, y]) => new THREE.Vector2(z, y));
+    const points = face.concat(...bore);
+    const intoSlot = [-side, 0, 0];
+    const portX = X(JAW.inner);
+    for (const keys of THREE.ShapeUtils.triangulateShape(vector(face), bore.map(vector))) {
+      const corners = keys.map((key) => points[key]);
+      tri(core, corners.map(([z, y]) => [portX, MID + y, z]), intoSlot, corners.map(([z, y]) => [z / 2, y + 0.5]));
+    }
+    const portFrame = { A: intoSlot, E1: AXES[2], E2: AXES[1] };
+    for (const [z, y, r] of ports) {
+      const c = [portX, MID + y, z];
+      turned(bezels, c, intoSlot, [[r + 0.036, 0.008], [r * 0.86, -0.038]], 8, forward, { frame: portFrame });
+      turned(cups, c, intoSlot, [[r * 0.86, -0.038], [r * 0.71, -0.105], [0, -0.105]], 8,
+        (rad, axis) => add(axis, mul(rad, -0.5)), { frame: portFrame, smooth: false });
+    }
     // The trench along the outer side: ribs, boxes and cans.
     const run = [-Math.sin(SKEW) * side, 0, Math.cos(SKEW)];
     const out = [Math.cos(SKEW) * side, 0, Math.sin(SKEW)];
-    for (let i = 0; i < 22; i += 1) {
-      const z = JAW.root + 0.15 + i * 0.39;
+    for (let i = 0; i < 9; i += 1) {
+      const z = JAW.root + 0.29 + i * 0.76 + (hash(i * 2.3) - 0.5) * 0.26;
       const base = [X(jawEdge(z) - inset), MID, z];
       const seed = i * 5 + (side > 0 ? 3 : 4);
-      if (i % 4 === 0) {
-        block(mid, add(base, mul(out, 0.07)), [run, [0, 1, 0], out], [0.03, lip, 0.07], ['-w']);
-        continue;
-      }
       const tall = 0.12 + hash(seed) * 0.4;
       const y = (hash(seed * 2.3) - 0.5) * (2 * lip - tall);
-      const deep = 0.08 + hash(seed * 3.1) * 0.15;
+      const deep = 0.075 + hash(seed * 3.1) * 0.24;
+      if (i % 3 === 0) block(dark, add(base, mul(out, 0.045)), [run, [0, 1, 0], out], [0.31, 0.48, 0.05], ['-w']);
       const pick = hash(seed * 5.9);
-      if (hash(seed * 4.7) < 0.75) block(pick < 0.4 ? light : pick < 0.7 ? mid : dark, add(base, add(mul(out, deep / 2), [0, y, 0])), [run, [0, 1, 0], out], [0.06 + hash(seed * 6.1) * 0.06, tall / 2, deep / 2], ['-w']);
-      else rod(light, add(base, add(mul(out, 0.1), [0, y, 0])), add(base, add(mul(out, 0.1), add([0, y, 0], mul(run, 0.22)))), 0.07, 6);
+      if (hash(seed * 4.7) < 0.75) block(pick < 0.4 ? light : pick < 0.7 ? mid : dark, add(base, add(mul(out, deep / 2), [0, y, 0])), [run, [0, 1, 0], out], [0.12 + hash(seed * 6.1) * 0.09, tall / 2, deep / 2], ['-w']);
+      else rod(light, add(base, add(mul(out, 0.14), [0, y, 0])), add(base, add(mul(out, 0.14), add([0, y, 0], mul(run, 0.34)))), 0.093, 6);
     }
-    // Two pipes down the trench.
-    for (const [y, r] of [[-0.3, 0.04], [0.38, 0.035]]) rod(mid, [X(jawEdge(5.0) - inset + 0.12), MID + y, 5.0], [X(jawEdge(13.6) - inset + 0.12), MID + y, 13.6], r, 5);
+    // The lines leave the rim together and end at separate housings.
+    for (const [y, r, start, end] of [[-0.32, 0.052, 5.1, 9.4], [0.38, 0.048, 6.9, 10.68], [-0.12, 0.048, 10.2, 12.7]]) {
+      const at = (z, dy = 0) => [X(jawEdge(z) - inset + 0.16), MID + y + dy, z];
+      rod(mid, at(start), at(end - 0.6), r, 5);
+      rod(mid, at(end - 0.6), at(end, 0.15), r, 5);
+    }
     // The slot's walls: greebles along the inner face, toward the tip.
-    for (let i = 0; i < 8; i += 1) {
+    for (const i of [2, 4, 6]) {
       const seed = 300 + i * 3 + side;
       block(i % 3 ? mid : dark, [X(JAW.inner - 0.05), MID + (hash(seed) - 0.5) * 0.8, 7.0 + i * 0.8], [[0, 0, 1], [0, 1, 0], [-side, 0, 0]], [0.18 + hash(seed * 2) * 0.12, 0.08 + hash(seed * 3) * 0.12, 0.06], ['-w']);
     }
-    // The front: the open end of the mandible with plates across it.
-    block(dark, [X((JAW.inner + EDGE.tip - inset) / 2), MID, JAW.tip + 0.01], AXES, [(EDGE.tip - inset - JAW.inner) / 2 - 0.05, lip - 0.06, 0.02], ['-w']);
-    for (const x of [1.5, 2.2, 2.9]) block(light, [X(x), MID, JAW.tip + 0.04], AXES, [0.22, 0.18, 0.04], ['-w']);
-    // On top: long raised plates and a few greebles.
-    for (const [x, z, w, l] of [[3.4, 7.4, 1.2, 3.4], [1.8, 8.6, 0.6, 1.6], [2.3, 11.2, 1.2, 2.2], [4.6, 5.6, 0.9, 1.2], [1.6, 12.8, 0.6, 1.4]]) block(light, [X(x), MID + top + 0.03, z], AXES, [w / 2, 0.03, l / 2], ['-v']);
-    for (let i = 0; i < 4; i += 1) block(dark, [X(1.5 + hash(i * 2 + side) * 2.2), MID + top + 0.06, 5.6 + i * 1.9], AXES, [0.15 + hash(i * 3) * 0.15, 0.06, 0.18 + hash(i * 5) * 0.2], ['-v']);
-    // Underneath: rows of round recesses along the outer edge, plates, a pipe run and two
-    // floodlamps (11).
-    for (let i = 0; i < 9; i += 1) {
-      const z = JAW.root + 0.6 + i * 0.95;
-      for (const [inset, r] of [[0.45, 0.17], [0.95, 0.12]]) {
-        const p = [X(jawEdge(z) - inset), MID - top - 0.01, z];
-        turned(dark, add(p, [0, 0.005, 0]), [0, -1, 0], [[r, 0], [0, 0]], 5, forward, { smooth: false });
-      }
+    // A narrow end cap steps out between the receding armor skins.
+    const head = [X(2.08), MID, JAW.tip];
+    loft(dark, head, AXES, bevel(0.63, 0.41, 0.17), bevel(0.91, lip * 0.85, 0.18), -0.84, -0.35);
+    loft(mid, head, AXES, bevel(0.48, 0.26, 0.11), bevel(0.63, 0.41, 0.17), -0.35, -0.065,
+      { opening: bevel(0.42, 0.14, 0.065) });
+    block(dark, [X(2.13), MID, JAW.tip - 0.11], AXES, [0.44, 0.149, 0.008], ['-w']);
+    for (const [x, y, w] of [[1.76, 0.07, 0.086], [2.29, -0.05, 0.18]]) {
+      block(mid, [X(x), MID + y, JAW.tip - 0.07], AXES, [w, 0.065, 0.07], ['-w']);
     }
-    for (const [x, z, w, l] of [[1.9, 6.4, 0.7, 1.6], [2.6, 9.6, 0.9, 2.0], [1.7, 12.2, 0.5, 1.2], [4.3, 5.4, 0.8, 0.9]]) block(rims, [X(x), MID - top - 0.03, z], AXES, [w / 2, 0.03, l / 2], ['+v']);
+    // Two raised armor steps flank the channel where the jaw breaks away from the crown.
+    const axis = [AXES[0], AXES[2], AXES[1]];
+    for (const [x, z, wide, long, rise] of [[4.04, 6.15, 0.49, 1.55, 0.46], [5.51, 6.13, 0.58, 1.11, 0.63]]) {
+      const shoulder = [X(x), MID, z];
+      const cover = bevel(wide, long, 0.19);
+      loft(dark, shoulder, axis, cover, cover, top - 0.13, top + 0.15, { tile: 1.2 });
+      loft(slabs, shoulder, axis, bevel(wide - 0.12, long - 0.21, 0.14), cover, top + 0.14, top + rise, { tile: 2.4 });
+    }
+    for (const [z, w] of [[5.86, 0.23], [6.71, 0.27], [7.27, 0.22]]) {
+      block(mid, [X(4.75), MID + top + 0.017, z], AXES, [w, 0.035, 0.087], ['-v']);
+    }
+    // On top: long raised plates and a few greebles.
+    for (const [x, z, w, l] of [[3.55, 8.1, 0.77, 2.4], [1.42, 8.6, 0.45, 1.6], [2.3, 10.55, 0.9, 2.0], [1.62, 12.65, 0.34, 0.96]]) block(light, [X(x), MID + top + 0.03, z], AXES, [w / 2, 0.03, l / 2], ['-v']);
+    // Layered covers, conduit and the flush floodlights below each jaw.
+    for (const [x, z, w, l] of [[1.96, 6.15, 0.7, 1.5], [2.35, 9.3, 0.9, 2.0], [1.7, 12.2, 0.5, 1.2], [3.72, 5.75, 0.8, 0.9]]) block(rims, [X(x), MID - top - 0.026, z], AXES, [w / 2, 0.03, l / 2], ['+v']);
     rod(mid, [X(1.35), MID - top - 0.06, 5.2], [X(1.35), MID - top - 0.06, 12.9], 0.05, 6);
-    for (const z of [9.0, 12.4]) turned(lamps, [X(3.2), MID - top - 0.012, z], [0, -1, 0], [[0.2, 0], [0, 0]], 10, forward, { smooth: false });
+    for (const [x, z] of [[3.05, 8.75], [2.54, 11.86]]) {
+      const down = [0, -1, 0];
+      const c = [X(x), MID - top - 0.012, z];
+      turned(bezels, c, down, [[0.22, -0.015], [0.16, 0.048]], 10, outAndOn);
+      turned(lamps, c, down, [[0.16, 0.048], [0, 0.048]], 10, forward, { smooth: false });
+    }
+  }
+  // The fork narrows in section from the shoulders to the tips. The skins, the drilled recesses
+  // and all their hardware share the same taper so the lamps stay seated in their bezels.
+  const slope = -0.62 / (JAW.tip - JAW.root);
+  for (const into of [slabs, under, rims, core, light, mid, dark, lamps, bezels, cups]) {
+    for (let i = 0; i < into.position.length; i += 3) {
+      const z = into.position[i + 2];
+      const y = into.position[i + 1] - MID;
+      const scale = 1 + Math.max(0, Math.min(JAW.tip, z) - JAW.root) * slope;
+      into.position[i + 1] = MID + y * scale;
+      const ny = into.normal[i + 1] / scale;
+      const dz = z > JAW.root && z < JAW.tip ? y * slope : 0;
+      const normal = unit([into.normal[i], ny, into.normal[i + 2] - ny * dz]);
+      for (let axis = 0; axis < 3; axis += 1) into.normal[i + axis] = normal[axis];
+    }
   }
   put(g, slabs, k.plates, true);
   put(g, under, k.under, true);
   put(g, rims, k.under);
-  put(g, core, k.grime, true);
+  put(g, core, k.services);
   put(g, light, m.plate);
   put(g, mid, k.machine);
   put(g, dark, k.grime);
+  put(g, bezels, k.steel);
+  put(g, cups, k.services);
   put(g, lamps, k.lamp);
 }
 
@@ -888,14 +1276,32 @@ function cockpitPod(g, m, k) {
   const glass = bin();
   const red = bin();
   const lamps = bin();
-  // The tube, from inside the saucer to just behind the pod; its inner end capped.
-  const from = along(TUBE.from);
-  const axis = sub(along(TUBE.to), from);
-  const long = Math.hypot(...axis);
-  const tube = axisFrame(axis);
-  turned(skin, from, axis, [[POD_R, 0], [POD_R, long]], 28, outward, { frame: tube, v: (i) => (i * long) / 3.5 });
-  turned(skin, from, axis, [[POD_R, 0], [0, 0]], 20, backward, { frame: tube, smooth: false });
-  for (let s = TUBE.to + 0.9; s < TUBE.from - 0.4; s += 1.25) turned(plate, along(s), axis, [[POD_R, -0.07], [POD_R + 0.045, 0], [POD_R, 0.07]], 16, outward, { frame: tube, smooth: false });
+  const frames = bin();
+  // The access tube swings onto the nose axis before it reaches the pod's curved shoulder.
+  const back = POD_BACK - 0.83;
+  const bend = [
+    { at: along(TUBE.from), r: POD_R, yaw: YAW },
+    { at: along(2.96), r: POD_R, yaw: YAW },
+    { at: along(1.96), r: POD_R - 0.016, yaw: -0.32 },
+    { at: [AX + 0.32, AY, back - 0.91], r: POD_R - 0.078, yaw: -0.34 },
+    { at: [AX + 0.09, AY, back - 0.42], r: POD_R - 0.16, yaw: -0.21 },
+    { at: [AX, AY, back], r: POD_R - 0.19, yaw: 0 },
+  ];
+  const radial = (a, yaw) => [Math.cos(a) * Math.cos(yaw), Math.sin(a), -Math.cos(a) * Math.sin(yaw)];
+  const point = (ring, a) => add(ring.at, mul(radial(a, ring.yaw), ring.r));
+  const angles = [0.37, 0.71, 1.23, Math.PI / 2, Math.PI - 1.23, Math.PI - 0.71,
+    ...Array.from({ length: 19 }, (_, i) => Math.PI - 0.37 + i * (Math.PI + 0.74) / 18)];
+  for (let i = 0; i < bend.length - 1; i += 1) {
+    const [a, b] = bend.slice(i, i + 2);
+    for (let k = 1; k < angles.length; k += 1) {
+      const [lo, hi] = angles.slice(k - 1, k + 1);
+      const corners = [point(a, lo), point(a, hi), point(b, hi), point(b, lo)];
+      const normals = [radial(lo, a.yaw), radial(hi, a.yaw), radial(hi, b.yaw), radial(lo, b.yaw)];
+      quad(skin, corners, radial((lo + hi) / 2, b.yaw),
+        [[lo / TAU, (a.at[2] - back) / 4.5], [hi / TAU, (a.at[2] - back) / 4.5],
+          [hi / TAU, (b.at[2] - back) / 4.5], [lo / TAU, (b.at[2] - back) / 4.5]], normals);
+    }
+  }
   // Conduits along its back, and their brackets.
   for (const [off, lift, r] of [[-0.42, 1.38, 0.07], [0.0, 1.47, 0.09], [0.45, 1.36, 0.06]]) rod(dark, along(TUBE.to + 0.4, AY + lift, off), along(TUBE.from - 0.6, AY + lift, off), r, 6);
   for (let s = TUBE.to + 0.9; s < TUBE.from - 0.6; s += 1.9) block(plate, along(s, AY + 1.47), [[DIR[0], 0, DIR[1]], [0, 1, 0], [ACROSS[0], 0, ACROSS[1]]], [0.06, 0.08, 0.6]);
@@ -903,74 +1309,134 @@ function cockpitPod(g, m, k) {
   const away = [-ACROSS[0], 0, -ACROSS[1]];
   for (const th of [-0.12, -0.45]) {
     const dir = add(mul(away, Math.cos(th)), [0, Math.sin(th), 0]);
-    turned(lamps, add(along(2.0), mul(dir, POD_R + 0.01)), dir, [[0.09, 0], [0.09, 0.05], [0, 0.05]], 8, outAndOn, { smooth: false });
+    const base = add(along(2.0), mul(dir, POD_R - 0.01));
+    turned(plate, base, dir, [[0.132, 0], [0.102, 0.049]], 8, outAndOn);
+    turned(lamps, base, dir, [[0.087, 0.053], [0, 0.057]], 8, forward);
   }
-  // The pod: its cylinder from inside the collar to the cone, skinned and panelled.
+  // A solid lower shell and crown, with separate rows of cut-in glass on each upper flank.
   const pod = { A: [0, 0, 1], E1: [1, 0, 0], E2: [0, 1, 0] };
   const POD = [AX, AY, 0];
-  const back = POD_BACK - 0.95;
-  turned(skin, [AX, AY, back], pod.A, [[POD_R, 0], [POD_R, CONE - back]], 32, outward, { frame: pod, v: (i) => (i * (CONE - back)) / 3.5 });
-  // The banded collar over the join, its rings at each end.
-  turned(collar, [AX, AY, back], pod.A, [[POD_R + 0.07, -0.1], [POD_R + 0.07, POD_BACK - back]], 32, outward, { frame: pod, v: (i) => i * 4 });
-  for (const z of [back - 0.1, POD_BACK]) {
-    turned(plate, [AX, AY, z], pod.A, [[POD_R, -0.06], [POD_R + 0.1, 0], [POD_R, 0.06]], 20, outward, { frame: pod, smooth: false });
+  const shoulder = POD_BACK + 0.75;
+  const collarFrom = POD_BACK - 0.073;
+  const podRadius = (z) => POD_R + (z <= shoulder
+    ? 0.14 - 0.33 * ((shoulder - z) / (shoulder - back)) ** 2
+    : 0.14 - 0.125 * ((z - shoulder) / (CONE - shoulder)) ** 2);
+  const podNormal = (a, z) => {
+    const slope = z <= shoulder ? 0.66 * (shoulder - z) / (shoulder - back) ** 2 : -0.25 * (z - shoulder) / (CONE - shoulder) ** 2;
+    return unit([Math.cos(a), Math.sin(a), -slope]);
+  };
+  const onPod = (a, z, r = podRadius(z)) => [AX + r * Math.cos(a), AY + r * Math.sin(a), z];
+  const podUV = (a, z) => [a / TAU, (z - back) / 4.5];
+  const skinPatch = (corners, facing) => quad(skin, corners.map(([a, z]) => onPod(a, z)),
+    facing, corners.map(([a, z]) => podUV(a, z)), corners.map(([a, z]) => podNormal(a, z)));
+  const shell = (a0, a1, z0, z1) => {
+    const facing = [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), 0];
+    const corners = [[a0, z0(a0)], [a1, z0(a1)], [a1, z1], [a0, z1]];
+    skinPatch(corners, facing);
+  };
+  const strip = (a0, a1, cols) => {
+    for (let i = 0; i < cols; i += 1) {
+      const lo = a0 + i * (a1 - a0) / cols;
+      const hi = a0 + (i + 1) * (a1 - a0) / cols;
+      shell(lo, hi, () => back, POD_BACK - 0.2);
+      shell(lo, hi, () => POD_BACK - 0.2, shoulder);
+      shell(lo, hi, () => shoulder, CONE);
+    }
+  };
+  const bank = [0.37, 0.71, 1.23];
+  strip(bank.at(-1), Math.PI - bank.at(-1), 2);
+  strip(Math.PI - bank[0], TAU + bank[0], 18);
+  const aft = [CONE - 1.23, CONE - 1.54, CONE - 1.89];
+  for (const side of [1, -1]) {
+    const angle = (a) => side > 0 ? a : Math.PI - a;
+    for (let row = 0; row < bank.length - 1; row += 1) {
+      const lo = angle(bank[row]);
+      const hi = angle(bank[row + 1]);
+      const from = [aft[row], aft[row + 1]];
+      const to = [CONE - 0.09 - 0.09 * row, CONE - 0.18 - 0.09 * row];
+      const face = [Math.cos((lo + hi) / 2), Math.sin((lo + hi) / 2), 0];
+      const at = (u, v, radius) => {
+        const blend = (a, b, t) => a + (b - a) * t;
+        const za = blend(from[0], to[0], u);
+        const zb = blend(from[1], to[1], u);
+        const a = onPod(lo, za, podRadius(za) + radius);
+        const b = onPod(hi, zb, podRadius(zb) + radius);
+        return add(mul(a, 1 - v), mul(b, v));
+      };
+      shell(lo, hi, () => back, POD_BACK - 0.2);
+      shell(lo, hi, () => POD_BACK - 0.2, shoulder);
+      const rear = [[lo, shoulder], [hi, shoulder], [hi, from[1]], [lo, from[0]]];
+      skinPatch(rear, face);
+      shell(lo, hi, (a) => a === lo ? to[0] : to[1], CONE);
+      const surface = (into, x0, x1, y0, y1, r) => quad(into, [at(x0, y0, r), at(x1, y0, r), at(x1, y1, r), at(x0, y1, r)], face);
+      for (const v of [[0, 0.066], [0.92, 1]]) {
+        for (const [a, b] of [[0, 0.35], [0.35, 0.69], [0.69, 1]]) surface(frames, a, b, v[0], v[1], 0.022);
+      }
+      for (const u of [[0, 0.035], [0.34, 0.371], [0.67, 0.701], [0.964, 1]]) surface(frames, u[0], u[1], 0.066, 0.92, 0.022);
+      for (const u of [[0.025, 0.352], [0.36, 0.682], [0.69, 0.972]]) surface(glass, u[0], u[1], 0.049, 0.945, -0.019);
+      // Reveal at the back and top of each aperture, from the painted shell to the recessed glass.
+      quad(plate, [at(0, 0, 0.022), at(0, 1, 0.022), at(0, 1, -0.065), at(0, 0, -0.065)], pod.A);
+      quad(plate, [at(0, 1, 0.022), at(1, 1, 0.022), at(1, 1, -0.065), at(0, 1, -0.065)], [0, -1, 0]);
+    }
   }
-  // Panel boxes on the pod's flanks.
-  for (const [f, z, l] of [[1.95, 7.0, 1.2], [2.7, 6.5, 0.8], [-1.0, 6.9, 1.3], [-2.1, 7.3, 0.8], [-0.4, 6.3, 0.6]]) {
+  // The banded collar over the join, its rings at each end.
+  turned(collar, [AX, AY, collarFrom], pod.A, [[podRadius(collarFrom) + 0.018, 0], [podRadius(POD_BACK) + 0.018, POD_BACK - collarFrom]], 24, outward, { frame: pod, v: (i) => i * 0.65 });
+  const seam = (collarFrom + POD_BACK) / 2;
+  turned(plate, [AX, AY, seam], pod.A, [[podRadius(seam - 0.03), -0.03], [podRadius(seam) + 0.023, 0],
+    [podRadius(seam + 0.03), 0.03]], 20, outward, { frame: pod });
+  // Service panels on the opaque lower flanks.
+  for (const [f, z, l] of [[-1.0, 6.9, 1.18], [-2.1, 7.3, 0.8], [-0.37, 6.35, 0.6]]) {
     const dir = [Math.cos(f), Math.sin(f), 0];
     block(dark, add(POD, add(mul(dir, POD_R + 0.04), [0, 0, z])), [cross([0, 0, 1], dir), dir, [0, 0, 1]], [0.15, 0.06, l / 2], ['-v']);
   }
-  // The rust-red patch on the pod's back (design.md).
-  turned(red, [AX, AY, POD_BACK + 0.15], pod.A, [[POD_R + 0.012, 0], [POD_R + 0.012, 1.15]], 6, outward, { frame: pod, th0: 1.05, th1: 1.95 });
-  // The band of side windows running back along the upper cylinder from the cone to the collar,
-  // over the top and down the outboard flank: heavy frames, three rows of panes along it (03, 04).
-  const [w0, w1] = [1.0, 3.2];
-  const [z0, z1] = [POD_BACK + 0.25, CONE - 0.05];
-  turned(glass, [AX, AY, z0], pod.A, [[POD_R + 0.008, 0], [POD_R + 0.008, z1 - z0]], 10, outward, { frame: pod, th0: w0, th1: w1, smooth: false });
-  for (let i = 0; i <= 3; i += 1) {
-    const th = w0 + ((w1 - w0) * i) / 3;
-    const dir = [Math.cos(th), Math.sin(th), 0];
-    block(plate, add(POD, add(mul(dir, POD_R + 0.03), [0, 0, (z0 + z1) / 2])), [cross([0, 0, 1], dir), dir, [0, 0, 1]], [i % 3 ? 0.05 : 0.08, 0.035, (z1 - z0) / 2 + 0.05], ['-v']);
-  }
-  for (let z = z0; z <= z1 + 0.01; z += (z1 - z0) / 4) turned(plate, [AX, AY, z - 0.04], pod.A, [[POD_R + 0.04, 0], [POD_R + 0.04, 0.08]], 10, outward, { frame: pod, th0: w0 - 0.05, th1: w1 + 0.05, smooth: false });
+  turned(red, [AX, AY, POD_BACK + 0.16], pod.A, [[POD_R + 0.019, 0], [POD_R + 0.019, 0.74]], 3, outward, { frame: pod, th0: 1.43, th1: 1.70 });
   // The lit cockpit behind the panes: a lining of consoles and lamps inside the cylinder and the
   // cone, and a back wall, all facing in, seen through the glass from outside (39).
   const inner = bin();
-  const fin = POD_R - 0.1;
-  turned(inner, [AX, AY, POD_BACK + 0.1], pod.A, [[fin, 0], [fin, CONE - POD_BACK - 0.1]], 16, (rad) => mul(rad, -1), { frame: pod, v: (i) => i * 0.5 });
-  turned(inner, [AX, AY, CONE], pod.A, [[fin, 0], [NOSE - 0.08, TIP - CONE - 0.08]], 16, (rad) => mul(rad, -1), { frame: pod, v: (i) => i * 0.5 });
+  const fin = POD_R - 0.16;
+  turned(inner, [AX, AY, POD_BACK + 0.1], pod.A, [[fin, 0], [fin, CONE - POD_BACK - 0.1]], 16, (rad) => mul(rad, -1), { frame: pod });
+  turned(inner, [AX, AY, CONE], pod.A, [[fin, 0], [NOSE - 0.11, TIP - CONE - 0.11]], 16, (rad, A) => add(mul(rad, -1), mul(A, -0.4)), { frame: pod });
   turned(inner, [AX, AY, POD_BACK + 0.1], pod.A, [[0, 0], [fin, 0]], 16, forward, { frame: pod, smooth: false });
   // The cone of panes: glass from CONE to the round pane at the tip; a thick frame ring at CONE, a
-  // ring near the tip with smaller panes inside it, the tip's ring, 8 mullions the whole way and 8
-  // more inside the inner ring (02, 03, 39). Mullions 0.1 wide.
-  const rAt = (z) => POD_R + ((NOSE - POD_R) * (z - CONE)) / (TIP - CONE);
-  turned(glass, [AX, AY, CONE], pod.A, [[POD_R, 0], [NOSE, TIP - CONE]], 32, (rad, A) => add(rad, mul(A, (POD_R - NOSE) / (TIP - CONE))), { frame: pod });
+  // ring near the tip with smaller panes inside it, and eight staggered mullions per course.
+  const coneRoot = podRadius(CONE);
+  const rAt = (z) => coneRoot + (NOSE - coneRoot) * coneTaper((z - CONE) / (TIP - CONE));
+  const INNER = CONE + (TIP - CONE) * 0.62;
+  const [chinFrom, chinTo] = CANOPY_CHIN;
+  for (const [z0, z1] of [[CONE, INNER], [INNER, TIP]]) {
+    const profile = [[rAt(z0), z0 - CONE], [rAt(z1), z1 - CONE]];
+    const face = (rad, A) => add(rad, mul(A, (rAt(z0) - rAt(z1)) / (z1 - z0)));
+    turned(glass, [AX, AY, CONE], pod.A, profile, 16, face, { frame: pod, th0: chinTo - TAU, th1: chinFrom });
+  }
+  const chin = [CONE, CONE + 0.25, INNER, TIP - 0.18, TIP];
+  const chinProfile = chin.map((z) => [rAt(z), z - CONE]);
+  turned(skin, [AX, AY, CONE], pod.A, chinProfile, 12, outAndOn, { frame: pod, th0: chinFrom, th1: chinTo });
   turned(glass, [AX, AY, TIP], pod.A, [[NOSE, 0], [0, 0]], 24, forward, { frame: pod, smooth: false });
   const frameRing = (z, thick, width, cols) => {
     const r = rAt(z);
     turned(plate, [AX, AY, z], pod.A, [[r + thick, -width], [r + thick, width]], cols, outward, { frame: pod });
     turned(plate, [AX, AY, z], pod.A, [[r + thick, width], [rAt(z + width) - 0.01, width]], cols, forward, { frame: pod, smooth: false });
-    turned(plate, [AX, AY, z], pod.A, [[Math.min(POD_R, rAt(z - width)) - 0.01, -width], [r + thick, -width]], cols, backward, { frame: pod, smooth: false });
+    turned(plate, [AX, AY, z], pod.A, [[rAt(z - width) - 0.014, -width], [r + thick, -width]], cols, backward, { frame: pod, smooth: false });
   };
-  const INNER = CONE + (TIP - CONE) * 0.62;
-  frameRing(CONE + 0.06, 0.1, 0.12, 24);
-  frameRing(INNER, 0.05, 0.05, 16);
-  frameRing(TIP - 0.03, 0.06, 0.04, 12);
+  frameRing(CONE + 0.032, 0.024, 0.031, 24);
+  frameRing(INNER, 0.031, 0.032, 16);
+  frameRing(TIP - 0.03, 0.039, 0.038, 20);
   const mullion = (th, za, zb) => {
     const dir = [Math.cos(th), Math.sin(th), 0];
     const a = add(POD, add(mul(dir, rAt(za) + 0.03), [0, 0, za]));
     const b = add(POD, add(mul(dir, rAt(zb) + 0.03), [0, 0, zb]));
     const ahead = unit(sub(b, a));
     const across = unit(cross(ahead, dir));
-    block(plate, mul(add(a, b), 0.5), [across, cross(across, ahead), ahead], [0.05, 0.035, Math.hypot(...sub(b, a)) / 2], ['-v']);
+    block(frames, mul(add(a, b), 0.5), [across, cross(across, ahead), ahead], [0.05, 0.035, Math.hypot(...sub(b, a)) / 2], ['-v', '+w', '-w']);
   };
-  for (let i = 0; i < 8; i += 1) {
-    mullion(Math.PI / 8 + (i * Math.PI) / 4, CONE + 0.12, TIP - 0.04);
+  for (let i = 0; i < 5; i += 1) {
+    mullion(-Math.PI / 8 + (i * Math.PI) / 4, CONE + 0.08, INNER);
     mullion((i * Math.PI) / 4, INNER, TIP - 0.04);
   }
   put(g, skin, k.skin, true);
   put(g, plate, m.plate);
-  put(g, dark, k.grime);
+  put(g, frames, k.under);
+  put(g, dark, k.services);
   put(g, collar, k.collar);
   put(g, inner, k.lit);
   put(g, glass, k.canopy);
@@ -995,16 +1461,16 @@ function turret(g, m, k, side) {
   const lift = side > 0 ? 0.18 : 0.12;
   const dome = 0.95;
   const flat = side > 0 ? 0.5 : 0.42;
-  turned(shell, c, s, [[1.45, -0.02], [1.45, lift]], 24, outward);
-  turned(shell, c, s, [[1.45, lift], [1.0, lift]], 24, forward, { smooth: false });
-  turned(shell, c, s, [0, 0.4, 0.75, 1.1, Math.PI / 2].map((f) => [dome * Math.cos(f), lift + dome * flat * Math.sin(f)]), 16, (rad, A) => add(rad, mul(A, 0.6)));
-  turned(glass, add(c, mul(s, lift + dome * flat + 0.005)), s, [[0.3, 0], [0, 0]], 14, forward, { smooth: false });
+  turned(shell, c, s, [[1.45, -0.02], [1.45, lift]], 18, outward);
+  turned(shell, c, s, [[1.45, lift], [1.0, lift]], 18, forward, { smooth: false });
+  turned(shell, c, s, [0, 0.48, 0.95, Math.PI / 2].map((f) => [dome * Math.cos(f), lift + dome * flat * Math.sin(f)]), 12, (rad, A) => add(rad, mul(A, 0.6)));
+  turned(glass, add(c, mul(s, lift + dome * flat + 0.005)), s, [[0.3, 0], [0, 0]], 12, forward, { smooth: false });
   const gun = y + side * (lift + 0.22);
   for (const x of [-0.82, 0.82]) {
     block(shell, [x, gun, ZC + 0.15], AXES, [0.15, 0.16, 0.48]);
     for (const dy of [-0.08, 0.08]) {
       rod(dark, [x, gun + dy, ZC + 0.6], [x, gun + dy, ZC + 2.0], 0.045, 6);
-      block(dark, [x, gun + dy, ZC + 2.0], AXES, [0.07, 0.05, 0.1]);
+      block(dark, [x, gun + dy, ZC + 2.0], AXES, [0.07, 0.05, 0.1], ['-w', '-v']);
     }
   }
   block(dark, [0, gun, ZC + 0.15], AXES, [0.7, 0.06, 0.2]);
@@ -1020,41 +1486,52 @@ function sensorDish(g, m, k) {
   const deck = MID + halfAt(DISH.r);
   const R = DISH.radius;
   const centre = deck + R * Math.cos(DISH.tilt) + 0.3;
+  const yaw = -1.34;
+  const base = [x, centre, z - 0.25];
+  const stand = hinge(g, ...base);
+  stand.rotation.y = yaw;
   const yoke = bin();
   const post = bin();
   // The yoke: a pedestal on the deck, a post, a cross bar and the fork up to the pivots.
-  block(yoke, [x, deck + 0.12, z], AXES, [0.45, 0.14, 0.45], ['-v']);
-  rod(post, [x, deck + 0.2, z], [x, centre - 1.05, z - 0.25], 0.14, 8);
-  block(yoke, [x, centre - 1.05, z - 0.25], AXES, [R + 0.12, 0.08, 0.12]);
+  block(yoke, [0, deck - centre + 0.12, 0.25], AXES, [0.45, 0.14, 0.45], ['-v']);
+  rod(post, [0, deck - centre + 0.2, 0.25], [0, -1.05, 0], 0.14, 8);
+  block(yoke, [0, -1.05, 0], AXES, [R + 0.12, 0.08, 0.12]);
   for (const sx of [-1, 1]) {
-    block(yoke, [x + sx * (R + 0.08), centre - 0.52, z - 0.25], AXES, [0.06, 0.55, 0.1]);
-    rod(post, [x + sx * (R + 0.15), centre, z - 0.25], [x + sx * (R - 0.05), centre, z - 0.25], 0.1, 8);
+    block(yoke, [sx * (R + 0.08), -0.52, 0], AXES, [0.06, 0.55, 0.1]);
+    rod(post, [sx * (R + 0.15), 0, 0], [sx * (R - 0.05), 0, 0], 0.1, 8);
   }
-  put(g, yoke, m.plate, true);
-  put(g, post, m.dark);
-  // The dish, on its pivots: a group turned back by DISH.tilt. The bowl opens toward +z.
-  const mount = hinge(g, x, centre, z - 0.25);
+  put(stand, yoke, k.plates, true);
+  put(stand, post, k.machine);
+  // The yoke faces forward-starboard and the bowl tilts back on its pivots.
+  const mount = hinge(stand, 0, 0, 0);
   mount.rotation.x = -DISH.tilt;
   const bowl = bin();
   const ribs = bin();
   const horn = bin();
-  const deep = 0.42;
+  const deep = 0.48;
   const surface = (f) => deep * f * f - 0.2;
-  turned(bowl, [0, 0, 0], [0, 0, 1], [0, 0.3, 0.6, 0.85, 1].map((f) => [R * f, surface(f)]), 20, (rad, A) => add(A, mul(rad, -0.4)), { frame: { A: [0, 0, 1], E1: [1, 0, 0], E2: [0, 1, 0] } });
-  turned(bowl, [0, 0, 0], [0, 0, 1], [[R, surface(1)], [R + 0.03, surface(1) - 0.05], [R + 0.03, surface(1) - 0.13]], 20, outward, { frame: { A: [0, 0, 1], E1: [1, 0, 0], E2: [0, 1, 0] } });
-  // The face: ten radial spokes and three concentric rings standing off the bowl (02, 03).
-  for (let i = 0; i < 10; i += 1) {
-    const th = (i / 10) * TAU;
+  turned(bowl, [0, 0, 0], [0, 0, 1], [0, 0.37, 0.71, 1].map((f) => [R * f, surface(f)]), 20, (rad, A) => add(A, mul(rad, -0.4)), { frame: { A: [0, 0, 1], E1: [1, 0, 0], E2: [0, 1, 0] } });
+  turned(bowl, [0, 0, 0], [0, 0, 1], [[R, surface(1)], [R + 0.03, surface(1) - 0.13]], 20, outward, { frame: { A: [0, 0, 1], E1: [1, 0, 0], E2: [0, 1, 0] } });
+  for (let i = 0, j = 0; i < bowl.position.length; i += 3, j += 2) {
+    bowl.uv[j] = 0.5 + bowl.position[i] / (2.11 * R);
+    bowl.uv[j + 1] = 0.5 + bowl.position[i + 1] / (2.11 * R);
+  }
+  // Ten ribs and two concentric rings stand off the bowl (02, 03).
+  for (let i = 0; i < 8; i += 1) {
+    const th = (i / 8) * TAU;
     const dir = [Math.cos(th), Math.sin(th), 0];
     const point = (f) => add(mul(dir, R * f), [0, 0, surface(f) + 0.03]);
     rod(ribs, point(0.12), point(0.55), 0.028, 3);
     rod(ribs, point(0.55), point(0.97), 0.028, 3);
   }
-  for (const f of [0.32, 0.62, 0.9]) turned(ribs, [0, 0, surface(f) + 0.03], [0, 0, 1], [[R * f - 0.035, 0], [R * f, 0.04], [R * f + 0.035, 0]], 12, forward, { frame: { A: [0, 0, 1], E1: [1, 0, 0], E2: [0, 1, 0] }, smooth: false });
+  const rimRib = R * 0.86;
+  turned(ribs, [0, 0, surface(0.86) + 0.03], [0, 0, 1], [[rimRib - 0.035, 0], [rimRib, 0.04], [rimRib + 0.035, 0]],
+    10, forward, { frame: { A: [0, 0, 1], E1: [1, 0, 0], E2: [0, 1, 0] }, smooth: false });
   turned(ribs, [0, 0, -0.32], [0, 0, 1], [[0, 0], [0.24, 0], [0.24, 0.12]], 10, (rad, A) => add(rad, mul(A, -1)), { smooth: false });
   // The feed horn on the axis and its three struts from the rim.
+  turned(ribs, [0, 0, -0.20], [0, 0, 1], [[0.43, 0.01], [0.36, 0.095], [0.33, 0.19], [0.24, 0.205]], 10, outAndOn);
   const tip = [0, 0, deep + 0.75];
-  turned(horn, [0, 0, -0.2], [0, 0, 1], [[0.06, 0], [0.06, deep + 0.6], [0.13, deep + 0.75], [0, deep + 0.78]], 8, (rad, A) => add(rad, mul(A, 0.3)), { smooth: false });
+  turned(horn, [0, 0, -0.2], [0, 0, 1], [[0.23, 0], [0.22, 0.08], [0.13, 0.15], [0.06, 0.15], [0.06, deep + 0.6], [0.13, deep + 0.75], [0, deep + 0.78]], 8, (rad, A) => add(rad, mul(A, 0.3)), { smooth: false });
   for (let i = 0; i < 3; i += 1) {
     const th = Math.PI / 2 + (i / 3) * TAU;
     rod(horn, [R * 0.92 * Math.cos(th), R * 0.92 * Math.sin(th), surface(0.92)], tip, 0.025, 4);
@@ -1074,14 +1551,18 @@ function vents(g, m, k) {
   for (const off of VENTS) {
     const { p, t, n, d } = faceFrame(Math.PI + off, 6.3, 1);
     const frame = { A: n, E1: t, E2: d };
-    turned(rims, p, n, [[0.92, -0.02], [0.92, 0.1], [0.76, 0.1]], 12, outAndOn, { frame, smooth: false });
-    turned(wells, add(p, mul(n, 0.04)), n, [[0.76, 0], [0, 0]], 12, forward, { frame, smooth: false });
-    for (let i = 0; i < 4; i += 1) {
-      const th = (i / 4) * TAU + 0.2;
+    turned(rims, p, n, [[0.92, -0.02], [0.88, 0.24], [0.75, 0.23]], 8, outAndOn, { frame, smooth: false });
+    turned(wells, p, n, [[0.75, 0.23], [0.71, 0.043], [0, 0.043]], 8, (rad, axis) => add(axis, mul(rad, -0.7)), { frame, smooth: false });
+    for (let i = 0; i < 8; i += 1) {
+      const th = (i / 8) * TAU + off * 0.24;
       const dir = add(mul(t, Math.cos(th)), mul(d, Math.sin(th)));
-      block(louvres, add(add(p, mul(n, 0.07)), mul(dir, 0.42)), [dir, n, cross(dir, n)], [0.34, 0.03, 0.035], ['-v']);
+      const across = mul(cross(dir, n), 0.058);
+      const near = add(add(p, mul(n, 0.092)), mul(dir, 0.14));
+      const far = add(add(p, mul(n, 0.058)), mul(dir, 0.747));
+      const leading = add(across, mul(n, 0.085));
+      quad(louvres, [sub(near, across), add(near, leading), add(far, leading), sub(far, across)], n);
     }
-    block(louvres, add(p, mul(n, 0.09)), [t, n, d], [0.12, 0.05, 0.12], ['-v']);
+    turned(louvres, p, n, [[0.19, 0.055], [0.14, 0.19], [0, 0.19]], 5, outAndOn, { frame });
   }
   put(g, rims, m.plate, true);
   put(g, wells, k.grille);
@@ -1092,38 +1573,42 @@ function vents(g, m, k) {
 // The landing gear
 ///////////////
 
-// One landing leg in its own group (leg from stock.js): a broad, square-ish foot of stacked blocks,
-// a stout boxy strut with its hydraulic sleeves, and the mount in the belly. The strut is the
-// belly's height there, so the ship crouches low on it (09, 12, 14). The foot is 0.9 across.
-function landingLeg(gear, m, k, x, z) {
+// An articulated shoe and twin hydraulic cylinders, kept together while the leg folds away.
+function landingLeg(gear, k, x, z) {
   const top = bellyAt(x, z);
   const a = Math.atan2(x, z - ZC);
   const t = [Math.cos(a), 0, -Math.sin(a)];
   const o = [Math.sin(a), 0, Math.cos(a)];
-  const axes = [t, [0, 1, 0], o];
+  const up = [0, 1, 0];
+  const axes = [t, up, o];
+  const face = [t, o, up];
+  const at = (u, y, w = 0) => add([x, y, z], add(mul(t, u), mul(o, w)));
   const plate = bin();
   const dark = bin();
   const metal = bin();
-  block(dark, [x, 0.05, z], axes, [0.45, 0.05, 0.45], ['-v']);
-  block(plate, [x, 0.16, z], axes, [0.38, 0.06, 0.4], ['-v']);
-  block(dark, [x, 0.27, z], axes, [0.26, 0.05, 0.3], ['-v']);
-  turned(plate, [x, 0.34, z], [0, 1, 0], [[0.34, 0], [0.34, 0.05], [0.12, 0.05]], 10, outAndOn, { smooth: false });
-  block(plate, [x, (0.4 + top - 0.3) / 2, z], axes, [0.14, (top - 0.3 - 0.4) / 2, 0.14]);
+  const rings = bin();
+  loft(dark, at(0, 0), face, bevel(0.57, 0.43, 0.095), bevel(0.63, 0.46, 0.1), 0, 0.10, { tile: 1.6 });
+  loft(plate, at(0, 0), face, bevel(0.36, 0.28, 0.075), bevel(0.51, 0.36, 0.09), 0.085, 0.23, { tile: 1.4 });
+  block(plate, at(0, 0.42), axes, [0.41, 0.13, 0.24], ['-v']);
+  block(dark, at(0, top - 0.36, -0.10), axes, [0.15, 0.22, 0.17], ['+v']);
+  // Independent polish and dull collars keep both pistons readable beneath the belly.
   for (const s of [-1, 1]) {
-    rod(metal, add([x, 0.36, z], mul(t, s * 0.22)), add([x, top - 0.25, z], mul(t, s * 0.22)), 0.045, 5);
-    rod(dark, add([x, top * 0.55, z], mul(t, s * 0.22)), add([x, top - 0.3, z], mul(t, s * 0.22)), 0.075, 5);
+    const u = s * 0.28;
+    rod(metal, at(u, 0.40, 0.065), at(u, top - 0.18, 0.065), 0.113, 6);
+    rod(dark, at(u, 0.73, 0.065), at(u, top - 0.22, 0.065), 0.147, 6);
+    turned(metal, at(u, top - 0.33, 0.065), up, [[0.15, -0.12], [0.19, -0.07], [0.19, 0.05], [0.14, 0.11]], 5, outAndOn);
+    rod(rings, at(u, 0.48, -0.07), at(u, 0.48, 0.24), 0.106, 6);
+    turned(rings, at(u, 0.66, 0.065), up, [[0.113, -0.025], [0.185, 0.0], [0.185, 0.09]], 6, (rad, w) => add(rad, mul(w, -0.3)));
+    rod(plate, at(s * 0.51, 0.13, -0.17), at(s * 0.27, 0.5, -0.17), 0.076, 3);
+    const hose = [at(s * 0.33, top - 0.12, -0.18), at(s * 0.60, top - 0.36, -0.22),
+      at(s * 0.63, 0.67, -0.18), at(s * 0.49, 0.52, -0.09), at(s * 0.37, 0.60, 0)];
+    for (let i = 1; i < hose.length; i += 1) rod(dark, hose[i - 1], hose[i], 0.041, 3);
   }
-  rod(dark, add([x, 0.5, z], mul(o, -0.2)), add([x, top - 0.4, z], mul(o, -0.2)), 0.09, 6);
-  // Two more toe pads either side of the foot, on short braces (14).
-  for (const s of [-1, 1]) {
-    const toe = add([x, 0, z], mul(t, s * 0.68));
-    block(dark, add(toe, [0, 0.05, 0]), axes, [0.2, 0.05, 0.26], ['-v']);
-    rod(metal, add(toe, [0, 0.1, 0]), add([x, 0.62, z], mul(t, s * 0.14)), 0.04, 4);
-  }
-  block(plate, [x, top - 0.15, z], axes, [0.42, 0.17, 0.42], ['+v']);  // the leg's head in the belly's plate (15)
-  put(gear, plate, m.plate, true);
-  put(gear, dark, k.grime, true);
-  put(gear, metal, k.machine);
+  rod(rings, at(-0.48, top - 0.18, 0.065), at(0.48, top - 0.18, 0.065), 0.12, 6);
+  put(gear, plate, k.under, true);
+  put(gear, dark, k.grime);
+  put(gear, metal, k.steel);
+  put(gear, rings, k.brass);
 }
 
 ///////////////
@@ -1155,14 +1640,17 @@ function rampBoard(board, m, k) {
   const plate = bin();
   const dark = bin();
   const lamps = bin();
-  block(plate, [RAMP_LONG / 2, -0.165, 0], AXES, [RAMP_LONG / 2, 0.075, 0.65]);
+  const toe = RAMP_LONG - 0.48;
+  block(plate, [toe / 2, -0.134, 0], AXES, [toe / 2, 0.044, 0.65]);
+  loft(plate, [0, -0.088, 0], [AXES[2], AXES[1], AXES[0]],
+    [[-0.64, -0.013], [0.64, -0.013], [0.64, 0], [-0.64, 0]],
+    [[-0.65, -0.088], [0.65, -0.088], [0.65, 0], [-0.65, 0]], toe, RAMP_LONG);
   for (const side of [-1, 1]) {
-    block(plate, [RAMP_LONG / 2 - 0.05, -0.17, side * 0.67], AXES, [RAMP_LONG / 2 - 0.05, 0.1, 0.025]);  // the skirts in the belly's plate, lit, not a black wall (15, 16)
-    block(dark, [RAMP_LONG - 0.42, -0.14, side * 0.72], AXES, [0.14, 0.06, 0.03]);
+    block(plate, [toe / 2, -0.105, side * 0.66], AXES, [toe / 2 - 0.05, 0.032, 0.027]);
+    block(dark, [RAMP_LONG - 0.42, -0.14, side * 0.72], AXES, [0.19, 0.06, 0.048]);
     block(lamps, [RAMP_LONG - 0.42, -0.14, side * 0.755], AXES, [0.09, 0.035, 0.006], [side > 0 ? '-w' : '+w']);
   }
-  for (let i = 0; i < 7; i += 1) block(dark, [0.42 + i * 0.4, -0.078, 0], AXES, [0.03, 0.012, 0.58], ['-v']);
-  block(dark, [RAMP_LONG - 0.035, -0.13, 0], AXES, [0.035, 0.05, 0.64]);
+  for (let i = 1; i <= 8; i += 1) block(dark, [i * toe / 9, -0.078, 0], AXES, [0.025, 0.012, 0.58], ['-v']);
   block(plate, [0.05, -0.15, 0], AXES, [0.05, 0.06, 0.64]);
   put(board, plate, m.plate);
   put(board, dark, m.dark);
@@ -1200,6 +1688,7 @@ export function build(g, m) {
   saucer(g, m, k);
   plating(g, m, k);
   rim(g, m, k);
+  dockingRings(g, m, k);
   mandibles(g, m, k);
   cockpitPod(g, m, k);
   turret(g, m, k, 1);
@@ -1207,6 +1696,6 @@ export function build(g, m) {
   sensorDish(g, m, k);
   vents(g, m, k);
   // Five landing legs in a ring round the middle of the belly (plan.js LEGS).
-  for (const [x, z] of LEGS) landingLeg(leg(g), m, k, x, z);
+  for (const [x, z] of LEGS) landingLeg(leg(g, [x, bellyAt(x, z), z]), k, x, z);
   return ramp(g, m, k);
 }

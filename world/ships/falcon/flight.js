@@ -1,23 +1,39 @@
 // The Millennium Falcon's sublight drive lit, and the steam it vents as it lifts and sets down.
 // Landed, the drive is a dark grille along the stern edge (hull.js builds it). As the gear starts
 // to fold the ramp swings shut; once the gear is nearly away the drive lights through the grille,
-// a continuous pale blue band across the whole stern with a soft halo (frame 44) and hot white
-// flares that grow with the thrust (43); while the gear is half folded steam bursts out under the
+// a continuous pale blue band across the whole stern with a soft cyan halo (frames 43, 44).
+// While the gear is half folded steam bursts out under the
 // belly round the legs (13, 14). Both follow the gear, which the hangar's flight folds and unfolds as the
 // ship lifts and lands (world/sorties.js), so they show to anyone watching the ship fly, owner
 // aboard or not; aboard, idle below also brings the drive up with the flight's own measure.
 //
 // In the hull's coordinates (plan.js).
 import { THREE, basic, glow } from '../../../storyboard/rig.js';
-import { MID, ZC, RIM, DRIVE, LEGS, STOW, bellyAt } from './plan.js';
+import { MID, ZC, RIM, DRIVE, LEGS, bellyAt } from './plan.js';
 
-const LIT = '#D8F0FF';                                  // the burn's colour, a pale blue white
-const HOT = '#F4FAFF';                                  // the flares at full thrust, nearly white
-const HALO = '#7FC4FF';
+const LIT = '#C5F2FF';
+const HALO = '#63DFF0';
 const STEAM = '#DADDE0';
-const FLARES = [-0.82, -0.48, -0.16, 0.16, 0.48, 0.82]; // halo sprites along the band, as offsets from dead astern, in DRIVE.half
 const ease = (p) => p * p * (3 - 2 * p);
 const between = (x, a, b) => ease(Math.min(1, Math.max(0, (x - a) / (b - a))));
+
+// Fade the bloom across its height and around the two ends of the stern arc.
+function feather(softness = 1) {
+  const size = 32;
+  const mask = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    const across = 1 - Math.abs(2 * y / (size - 1) - 1);
+    for (let x = 0; x < size; x += 1) {
+      const end = Math.min(x, size - 1 - x);
+      const alpha = Math.round(255 * between(across, 0, softness) * between(end, 0, 7));
+      mask.set([255, 255, 255, alpha], (y * size + x) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(mask, size, size);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 // How far the gear is folded, from the first landing leg's group: 0 down, 1 put away.
 function folded(gear) {
@@ -27,8 +43,8 @@ function folded(gear) {
 }
 
 // The band, its halo and the steam, all off; `parts` are the hull's, whose ramp is shut before the
-// burn. Returns the parts idle and the band's own check use.
-export function build(g, m, parts = {}) {
+// burn. Returns the parts that idle uses.
+export function build(g, parts, doors) {
   let gear = null;
   g.traverse((child) => {
     if (!gear && child.userData.gear) gear = { group: child, scale: child.scale.x || 1 };
@@ -44,15 +60,11 @@ export function build(g, m, parts = {}) {
     g.add(mesh);
     return mesh;
   };
-  const band = arc(RIM + 0.04, DRIVE.high, 1);
-  const halo = arc(RIM + 0.2, DRIVE.high * 1.9, 0.35);
+  const band = arc(RIM + 0.044, DRIVE.high * 1.18, 0.93);
+  band.material.map = feather(0.80);
+  const halo = arc(RIM + 0.19, DRIVE.high * 2.43, 0.56);
   halo.material.color.set(HALO);
-  const flares = FLARES.map((k) => {
-    const a = Math.PI + k * DRIVE.half;
-    const sprite = glow(g, HOT, 4.2, (RIM + 0.6) * Math.sin(a), MID, ZC + (RIM + 0.6) * Math.cos(a), 0);
-    sprite.visible = false;
-    return sprite;
-  });
+  halo.material.map = feather();
   // A puff of steam beside each leg, under the belly, and a wider one under the middle.
   const puffs = [...LEGS, [0, ZC]].map(([x, z], i) => {
     const sprite = glow(g, STEAM, i === LEGS.length ? 7 : 4.5, x * 0.9, Math.min(1.0, bellyAt(x, z) * 0.45), z * 0.9 + ZC * 0.1, 0);
@@ -60,52 +72,45 @@ export function build(g, m, parts = {}) {
     sprite.visible = false;
     return sprite;
   });
-  const state = { band, halo, flares, puffs, gear, ramp: parts.ramp ?? null, kept: null, wrote: null, aboard: 0, frame: 0 };
-  // The band is never culled, so it is drawn every frame wherever the eye looks: it reads the
-  // gear there and sets everything else for the next frame, so the steam and the ramp follow the
-  // gear even with the stern out of sight.
-  band.frustumCulled = false;
-  band.onBeforeRender = () => light(state);
+  const state = {
+    band, halo, puffs, gear, parts, doors,
+    requested: 0,
+    shown: 0,
+    aboard: 0,
+    exterior: 0,
+    lastFold: -1,
+    lastLevel: -1,
+  };
+  // Match the gear before the craft's child transforms and draw lists are updated.
+  const updateMatrixWorld = g.updateMatrixWorld.bind(g);
+  g.updateMatrixWorld = (force) => {
+    light(state);
+    updateMatrixWorld(force);
+  };
   light(state);
   return { burn: state };
 }
 
-// The ramp swings shut as the gear starts to fold, and goes back where the doors left it once the
-// ship is down. A turn the doors make while away is kept as theirs.
+// The ramp swings shut as the gear folds and follows the latest door request once the gear is down.
 function stowRamp(state, fold) {
-  const ramp = state.ramp;
-  if (!ramp) return;
-  if (fold <= 0.001) {
-    if (state.kept) {
-      ramp.rotation.z = state.kept.z;
-      ramp.position.y = state.kept.y;
-    }
-    state.kept = null;
-    return;
-  }
-  if (!state.kept || ramp.rotation.z !== state.wrote) state.kept = { z: ramp.rotation.z, y: ramp.position.y };
-  const shut = between(fold, 0, 0.3);
-  ramp.rotation.z = state.kept.z + (STOW - state.kept.z) * shut;
-  ramp.position.y = state.kept.y * (1 - shut);
-  state.wrote = ramp.rotation.z;
+  const shown = state.requested * (1 - between(fold, 0, 0.3));
+  if (shown === state.shown) return;
+  state.doors(shown, state.parts);
+  state.shown = shown;
 }
 
 // Bring the drive, the steam and the ramp to what the gear and the flight say.
 function light(state) {
   const fold = folded(state.gear);
   stowRamp(state, fold);
-  const level = Math.max(between(fold, 0.5, 0.95), state.aboard);
-  state.frame += 1;
-  const flicker = 0.9 + 0.1 * Math.sin(state.frame * 0.9) * Math.sin(state.frame * 0.37);
-  state.band.material.opacity = level * state.band.userData.full * flicker;
+  const level = Math.max(between(fold, 0.5, 0.95), state.exterior, state.aboard);
+  if (fold === state.lastFold && level === state.lastLevel) return;
+  state.lastFold = fold;
+  state.lastLevel = level;
+  state.band.material.opacity = level * state.band.userData.full;
+  state.band.visible = level > 0.01;
   state.halo.material.opacity = level * state.halo.userData.full;
-  state.halo.visible = level > 0.01;
-  // A sprite that is off is also shrunk to nothing, so it adds nothing to the ship's size.
-  for (const sprite of state.flares) {
-    sprite.visible = level > 0.01;
-    sprite.material.opacity = 0.8 * level * flicker;
-    sprite.scale.setScalar(sprite.visible ? 4.2 * (0.5 + 0.9 * level) : 0.001);
-  }
+  state.halo.visible = state.band.visible;
   // Steam while the gear is between down and half away, either way: lifting or setting down.
   const steam = fold > 0.01 && fold < 0.75 ? Math.sin((Math.PI * (fold - 0.01)) / 0.74) : 0;
   for (const [i, sprite] of state.puffs.entries()) {
@@ -113,6 +118,17 @@ function light(state) {
     sprite.material.opacity = 0.42 * steam;
     sprite.scale.setScalar(sprite.visible ? (i === state.puffs.length - 1 ? 7 : 4.5) * (0.8 + 0.5 * fold) : 0.001);
   }
+}
+
+// The hangar flight spools the stern drive before the landing gear moves.
+export function burn(parts, strength) {
+  parts.burn.exterior = Math.min(1, Math.max(0, strength));
+  light(parts.burn);
+}
+
+export function requestRamp(ajar, parts) {
+  parts.burn.requested = ajar;
+  light(parts.burn);
 }
 
 // Aboard: the drive comes up as the flight does, and goes dark once the ship is home.

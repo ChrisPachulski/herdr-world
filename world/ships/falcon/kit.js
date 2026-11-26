@@ -361,14 +361,53 @@ export function blinkStatus(t, indicators, phase) {
 // Shared fittings
 ///////////////
 
-// Five lamps in a row on a black panel over a doorway (17, 19, 25): `centre` the panel's middle,
-// `along` across the doorway, `out` into the corridor. The panel goes in into.panel, the lenses in
-// into.lens (surfaces().doorLamp), so a room batches all its rows into two meshes.
+const octagon = [
+  [-0.42, -1], [0.42, -1], [1, -0.42], [1, 0.42],
+  [0.42, 1], [-0.42, 1], [-1, 0.42], [-1, -0.42],
+];
+const cap = [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]];
+const offset = (centre, axes, [x, y, z]) => centre.map((p, d) => p + x * axes[0][d] + y * axes[1][d] + z * axes[2][d]);
+
+// A moulded cushion with a rounded profile, batched with the rest of its arch or wall.
+export function cushion(into, centre, axes, [wide, high, deep], soft = false, place = null) {
+  const round = Math.min(wide, high, deep) * (soft ? 0.73 : 0.5);
+  const outline = [
+    [-deep, round], [-deep + round, 0], [deep - round, 0], [deep, round],
+  ].map(([z, inset]) => octagon.map(([u, v]) => {
+    const x = Math.sign(u) * (wide - inset - (Math.abs(u) < 1 ? round : 0));
+    const y = Math.sign(v) * (high - inset - (Math.abs(v) < 1 ? round : 0));
+    return place ? place(x, y, z) : offset(centre, axes, [x, y, z]);
+  }));
+  for (let ring = 1; ring < outline.length; ring += 1) {
+    const back = outline[ring - 1];
+    const front = outline[ring];
+    for (let i = 0; i < octagon.length; i += 1) {
+      const j = (i + 1) % octagon.length;
+      const face = [back[i], back[j], front[j], front[i]];
+      const facing = centre.map((p, d) => face.reduce((sum, corner) => sum + corner[d] / 4, -p));
+      const normal = (point, side) => unit(axes[2].map((z, d) =>
+        (point[d] - centre[d]) * 2 + z * deep * side * 2.3));
+      const normals = soft ? [normal(back[i], ring - 2), normal(back[j], ring - 2),
+        normal(front[j], ring - 1), normal(front[i], ring - 1)] : null;
+      quad(into, face, facing, undefined, normals);
+    }
+  }
+  for (const [loop, side] of [[outline[0], -1], [outline[3], 1]]) {
+    for (const face of cap) quad(into, face.map((i) => loop[i]), axes[2].map((v) => v * side));
+  }
+}
+
+// Five oval lenses, each set into its own dark mounting cup, in one batched row.
 export function fiveLamps(into, centre, along, out) {
   const axes = [along, [0, 1, 0], out];
-  const at = (x, z) => centre.map((p, i) => p + x * along[i] + z * out[i]);
-  block(into.panel, at(0, 0.02), axes, [0.36, 0.05, 0.02], ['-w']);
-  for (let k = -2; k <= 2; k += 1) block(into.lens, at(k * 0.13, 0.045), axes, [0.042, 0.022, 0.008], ['-w']);
+  const disk = (bin, x, w, h, z) => {
+    const points = octagon.map(([u, v]) => offset(centre, axes, [x + u * w, v * h, z]));
+    for (const face of cap) quad(bin, face.map((i) => points[i]), out);
+  };
+  for (let k = -2; k <= 2; k += 1) {
+    disk(into.panel, k * 0.19, 0.083, 0.067, 0.041);
+    disk(into.lens, k * 0.19, 0.064, 0.048, 0.047);
+  }
 }
 
 // The padded hoop round a doorway off the ring corridor (17, 19): a round-topped arch of separate
@@ -390,19 +429,21 @@ export function padHoop(into, centre, along, out, { half, high, deep = 0.3, coun
     return [(half + r) * Math.cos(a), spring + (half + r) * Math.sin(a), [Math.cos(a), Math.sin(a)], [Math.sin(a), -Math.cos(a)]];
   };
   for (let row = 0; row < rows; row += 1) {
-    const r = thick / 2 + row * (thick + 0.02);
+    const r = thick / 2 + row * (thick + 0.012);
     const n = count + row * 4;
     const step = total / n;
     for (let k = 0; k < n; k += 1) {
-      const [x, y, normal, tangent] = point((k + 0.5) * step, r);
+      const s = (k + 0.5) * step;
+      const [x, y, normal, tangent] = point(s, r);
       const c = [0, 1, 2].map((d) => centre[d] + x * along[d] + y * up[d]);
       const t = [0, 1, 2].map((d) => tangent[0] * along[d] + tangent[1] * up[d]);
       const nn = [0, 1, 2].map((d) => normal[0] * along[d] + normal[1] * up[d]);
-      block(into, c, [t, nn, out], [step / 2 - 0.018, thick / 2, deep / 2]);
-      for (const face of [-1, 1]) {
-        const f = c.map((p, d) => p + face * (deep / 2 + 0.015) * out[d]);
-        block(into, f, [t, nn, out], [step / 2 - 0.045, thick / 2 - 0.03, 0.015], [face > 0 ? '-w' : '+w']);
-      }
+      const scale = s >= side && s <= side + top ? half / (half + r) : 1;
+      const place = (u, v, w) => {
+        const [x, y] = point(s + u * scale, r + v);
+        return offset(centre, [along, up, out], [x, y, w]);
+      };
+      cushion(into, c, [t, nn, out], [step / 2 - 0.012, thick / 2, deep * 0.38], true, place);
     }
   }
 }
