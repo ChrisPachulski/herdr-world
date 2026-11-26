@@ -22,7 +22,11 @@ const fragmentShader = `
 uniform sampler2D map;
 uniform vec2 size;
 void main() {
-  gl_FragColor = vec4(texture2D(map, gl_FragCoord.xy / size).rgb, 1.0);
+  vec4 picture = texture2D(map, gl_FragCoord.xy / size);
+  #ifdef OPEN_PORTAL
+  if (picture.a < 0.5) discard;
+  #endif
+  gl_FragColor = vec4(picture.rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -36,6 +40,7 @@ export function createPortal(width, height, hollow = null) {
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: true, samples: SAMPLES });
   const material = new THREE.ShaderMaterial({
     uniforms: { map: { value: target.texture }, size: { value: new THREE.Vector2(1, 1) } },
+    defines: hollow?.open ? { OPEN_PORTAL: 1 } : {},
     vertexShader,
     fragmentShader,
     side: THREE.DoubleSide,
@@ -43,13 +48,22 @@ export function createPortal(width, height, hollow = null) {
   const wide = Math.max(width, hollow?.wide ?? width);
   const high = Math.max(height, hollow?.high ?? height);
   const deep = Math.max(DEEP, hollow?.deep ?? DEEP);
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(wide, high, deep).translate(0, high / 2, -deep / 2), material);
+  const geometry = new THREE.BoxGeometry(wide, high, deep).translate(0, high / 2, -deep / 2);
+  const rise = Math.min(high, Math.max(0, hollow?.rise ?? 0));
+  if (rise > 0) {
+    const positions = geometry.attributes.position;
+    for (let i = 0; i < positions.count; i += 1) {
+      if (positions.getY(i) === 0) positions.setY(i, -positions.getZ(i) * rise / deep);
+    }
+  }
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = -1;
   const eye = new THREE.PerspectiveCamera();
   eye.matrixAutoUpdate = false;
   eye.matrixWorldAutoUpdate = false;
   const pixels = new THREE.Vector2();
+  const clear = new THREE.Color();
   const plane = new THREE.Plane();
   const clip = new THREE.Vector4();
   const q = new THREE.Vector4();
@@ -138,9 +152,17 @@ export function createPortal(width, height, hollow = null) {
       if (rect) target.scissor.set(...rect);
       const was = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
-      renderer.clear();
-      renderer.render(scene, eye);
-      renderer.setRenderTarget(was);
+      // An open passage can show the surrounding scene through gaps in its lining.
+      const open = hollow?.open;
+      const clearAlpha = open ? renderer.getClearAlpha() : 1;
+      if (open) renderer.setClearColor(renderer.getClearColor(clear), 0);
+      try {
+        renderer.clear();
+        renderer.render(scene, eye);
+      } finally {
+        if (open) renderer.setClearColor(clear, clearAlpha);
+        renderer.setRenderTarget(was);
+      }
       return true;
     },
     dispose() {

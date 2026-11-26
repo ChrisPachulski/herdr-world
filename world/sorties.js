@@ -118,6 +118,7 @@ export function createSorties(scene, fleet, { shadow }) {
     ship.craft.visible = false;
     ship.craft.scale.set(1, 1, 1);
     ship.flare.material.opacity = 0;
+    ship.burn?.(ship.craft.userData.parts, 0);
   }
 
   function dock(ship) {
@@ -129,6 +130,7 @@ export function createSorties(scene, fleet, { shadow }) {
     ship.flare.material.opacity = 0;
     ship.at.copy(ship.home);
     setGear(ship.craft, 0);
+    ship.burn?.(ship.craft.userData.parts, 0);
     takeGround(ship.craft);
     if (ship.mark) drop(ship.mark);
     ship.mark = null;
@@ -189,11 +191,13 @@ export function createSorties(scene, fleet, { shadow }) {
       const upright = size.y > 10 && size.y > size.z * 1.2;
       const spec = SHIPS.find((ship) => ship.id === berth.id);
       const flare = glow(craft, '#BFE4FF', 5 + Math.min(size.x, 12) * 0.6, centre.x, upright ? -f.below - 0.4 : centre.y, upright ? centre.z : f.minZ - 0.4, 0);
+      const burn = spec?.interior?.flight?.burn;
+      flare.visible = !burn;                         // a ship can paint its own burn at the same intensity
       const ship = {
         key, machine: berth.machine, id: berth.id, name: spec?.name ?? berth.id, role: spec?.role ?? 'Ship', accent: spec?.accent ?? T.holo,
         vanish: spec?.depart?.style === 'vanish' ? spec.depart : null,
         craft, anchor, local: new THREE.Vector3(), at: new THREE.Vector3(), dir: new THREE.Vector3(),
-        size, reach, upright, flare, flareSize: flare.scale.x,
+        size, reach, upright, flare, flareSize: flare.scale.x, burn,
         state: 'docked', path: null, toward: null, t: 0, mark: null, spin: (key.length * 37) % 6,
       };
       settle(ship, berth);
@@ -281,6 +285,7 @@ export function createSorties(scene, fleet, { shadow }) {
       ship.flare.material.opacity *= 1 - p;
       if (p === 1) dock(ship);
     }
+    ship.burn?.(ship.craft.userData.parts, ship.flare.material.opacity);
   }
 
   return {

@@ -363,8 +363,9 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   `threshold.room` the same point in the room. `out` is the bearing the doorway faces out
   of the hull (atan2(x, z): 0 toward +z, the TARDIS's doors; the Falcon's faces down its
   ramp). `half` and `high` are the opening's half width and height in the hull's metres.
-  `hollow: { wide, high, deep }` is the space behind the doorway that shows the room from
-  outside, when the hull is not a box the doorway is cut in the front of. `storey: true`
+  `hollow: { wide, high, deep, rise }` is the space behind the doorway that shows the room from
+  outside, when the hull is not a box the doorway is cut in the front of. An optional
+  `rise` lifts the back of the hollow's floor to follow a ramp. `storey: true`
   says a floor of the plan runs on over or under the doorway (the Planet Express ship's
   main deck over its hold's doors): only feet within `high`, grown by `scale`, of the
   doorway's own floor go out through it or open its doors by walking up. Where a floor over
