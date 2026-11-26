@@ -230,6 +230,46 @@ test('every berth can be walked to from the arrival point, the terrace ones up t
   }
 });
 
+test('a crew bay stands in its own machine\'s wedge, clear of every ramp, the stores lane and the floor ships before its door', () => {
+  for (const docked of SETS) {
+    const plan = B.planBowl(machinesOf(docked), footprint);
+    const bays = B.baysOf(plan);
+    const ships = plan.berths.filter((berth) => !berth.tier).map((berth) => B.rectOf(berth));
+    const r0 = plan.terrace.r0;
+    for (const bay of bays) {
+      const wedge = plan.wedges.find((item) => item.machine === bay.machine);
+      const half = bay.w / 2 / r0;
+      assert.ok(bay.phi - half >= wedge.arc[0] && bay.phi + half <= wedge.arc[1], `${bay.machine}'s bay leaves its wedge`);
+      for (const ramp of plan.ramps) {
+        const apart = Math.abs(Math.atan2(Math.sin(bay.phi - ramp.phi), Math.cos(bay.phi - ramp.phi))) * r0;
+        assert.ok(apart > bay.w / 2 + ramp.half + 1, `${bay.machine}'s bay is on a ramp`);
+      }
+      for (const u of [-bay.w / 2 - 0.9, bay.w / 2 + 0.9]) {
+        const [x, z] = B.inBay(bay, u, 0);
+        assert.ok(Math.abs(x) > B.STREET || z < B.CZ, `${bay.machine}'s bay is in the stores lane`);
+      }
+      const before = B.bayRect(bay, 0, -2.5, B.BAY.door / 2, 2.5);
+      assert.ok(!ships.some((ship) => B.overlaps(ship, before)), `a ship stands before ${bay.machine}'s bay door`);
+    }
+  }
+  // In the fleet as it stood on 2026-11-21, every machine has its bay.
+  const plan = B.planBowl(machinesOf(STORYBOARD), footprint);
+  assert.equal(B.baysOf(plan).length, plan.wedges.length);
+});
+
+test('a crew bay is walked into through its door and nowhere else in its glass', () => {
+  const plan = B.planBowl(machinesOf(STORYBOARD), footprint);
+  const walk = B.walkPlan(plan);
+  const doorless = { ...walk, areas: walk.areas.map((area) => ({ ...area, shapes: area.shapes.filter((shape) => shape.half?.[0] !== B.BAY.door / 2 - 0.4) })) };
+  const through = reachable(walk, [B.START.x, 0, B.START.z], 0.3).reached;
+  const sealed = reachable(doorless, [B.START.x, 0, B.START.z], 0.3).reached;
+  for (const bay of B.baysOf(plan)) {
+    const [ix, iz] = B.inBay(bay, -1.5, 3.5);
+    assert.ok(through(ix, 0, iz), `inside ${bay.machine}'s bay cannot be walked to`);
+    assert.ok(!sealed(ix, 0, iz), `${bay.machine}'s bay can be walked into with its door shut out`);
+  }
+});
+
 // The hull's floor at a stop, as a rect, and how high its keel is.
 function towed(stop, id) {
   return B.rectOf({ x: stop.x, z: stop.z, yaw: stop.yaw, foot: footprint(id) });

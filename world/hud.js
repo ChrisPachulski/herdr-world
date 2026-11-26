@@ -12,6 +12,7 @@ import { digest, topicOf, meterOf } from './screen.js';
 import { createFounder } from './founder.js';
 import { createCorner } from './corner.js';
 import { SHIPS } from './ships/index.js';
+import { bayConsoles, bayLead } from './bays.js';
 
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
@@ -43,6 +44,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   let facing = null;
   let facingShip = null;
   let facingPodium = false;                         // the dot is on the ship podium: F opens the New space sheet
+  let facingBay = null;                             // the dot is on a crew bay's console: F opens that machine's most urgent session
   // The podium as a box in the world, for the line of sight to strike.
   const podiumBox = new THREE.Box3(new THREE.Vector3(-DAIS, 0, HUB_Z - DAIS), new THREE.Vector3(DAIS, 7.5, HUB_Z + DAIS));
   let openKey = null;
@@ -214,7 +216,24 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
         podiumHit = true;
       }
     }
-    if (!best && !craft && !podiumHit) {
+    // A crew bay's console, read from close by, comes before anything seen through the glass.
+    let bayHit = null;
+    if (!away()) {
+      for (const desk of bayConsoles()) {
+        const closing = forward.dot(desk.face);
+        if (closing >= 0 || toward.subVectors(camera.position, desk.at).dot(desk.face) <= 0) continue;
+        const reach = toward.subVectors(desk.at, camera.position).dot(desk.face) / closing;
+        if (reach <= 0 || reach > 6) continue;
+        hit.copy(camera.position).addScaledVector(forward, reach).sub(desk.at);
+        if (Math.abs(hit.dot(desk.right)) < desk.w / 2 + 0.2 && Math.abs(hit.dot(desk.up)) < desk.h / 2 + 0.2) bayHit = desk;
+      }
+    }
+    if (bayHit) {
+      best = null;
+      craft = null;
+      podiumHit = false;
+    }
+    if (!best && !craft && !podiumHit && !bayHit) {
       // Nothing is under the dot. Take the ship nearest to it.
       let closest = 0.9;
       for (const ship of docked) {
@@ -230,10 +249,25 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     facing = best;
     facingShip = craft;
     facingPodium = podiumHit;
+    facingBay = bayHit;
     const label = el('target');
-    label.hidden = (!best && !craft && !podiumHit) || openKey !== null || !started || away() || founder.isOpen();
-    if (!best && !craft && !podiumHit) return;
+    label.hidden = (!best && !craft && !podiumHit && !bayHit) || openKey !== null || !started || away() || founder.isOpen();
+    if (!best && !craft && !podiumHit && !bayHit) return;
     label.replaceChildren();
+    if (bayHit) {
+      const count = (state?.machines.find((machine) => machine.id === bayHit.machine)?.workspaces ?? []).reduce((n, workspace) => n + workspace.agents.length, 0);
+      label.dataset.status = 'ship';
+      label.append(`${bayHit.name} crew bay`);
+      const rest = document.createElement('span');
+      rest.textContent = count ? `  \u00b7  ${count} session${count === 1 ? '' : 's'}  \u00b7  open the first  ` : '  \u00b7  no sessions open  ';
+      label.append(rest);
+      if (count) {
+        const key = document.createElement('kbd');
+        key.textContent = 'F';
+        label.append(key);
+      }
+      return;
+    }
     if (podiumHit) {
       const spare = (state?.free ?? []).filter((id) => !fleet.moving().has(id)).length;
       label.dataset.status = 'ship';
@@ -882,7 +916,13 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   function act() {
     // The dot may have moved since the prompt was last painted, up to a tenth of a second ago.
     paintFacing(Date.now());
-    if (facingShip) {
+    if (facingBay) {
+      const key = bayLead(state, facingBay.machine);
+      if (key) {
+        el('target').hidden = true;
+        openPanel(key);
+      } else toast(`No sessions are open on ${facingBay.name}`);
+    } else if (facingShip) {
       el('target').hidden = true;
       board(facingShip.key);
     } else if (facing) visit(facing);

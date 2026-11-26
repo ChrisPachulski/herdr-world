@@ -60,10 +60,18 @@ typed in the world goes to that pane or is refused with the reason.
   raises a projection over the sign with its question and answers; after ten minutes it
   says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
   seen.
-- The terrace tier stands on ops rooms whose lit windows face the plaza. Every machine
-  with ships has a grand ramp up to its terrace, splitting its floor ships either side,
-  with lit parapets in the machine's colour and its name on the floor at the foot
-  (since 2026-11-24). A catwalk runs round the glass at mid-height between the columns.
+- The hall is sleek and open (owner's request, 2026-11-25): the glass wall has one slim
+  post under each of the dome's ribs and nothing across it, with no catwalk; the terrace's
+  face is plain dark panels. Every machine with ships has a grand ramp up to its terrace,
+  splitting its floor ships either side, between low glass rails lit in the machine's
+  colour, with a few lit chevrons flat on it pointing up and its name on the floor at the
+  foot. Berths are marked with a fine line; no corner brackets and no wedge tints.
+- Each machine has a crew bay under its terrace (since 2026-11-25), beside its ramp where
+  the floor before it is clear. The owner walks in through a sliding door with no cut. The
+  glass is one-way: a dark mirror of the hall from the plaza, clear from inside, where the
+  hangar is seen through it. Inside are benches, racks of parts, and a thruster in a
+  cradle under a hoist. A console by the glass lists the machine's sessions, most urgent
+  first; F on it opens the first.
 - The hangar is one end of a station: behind the stores rise its tower and the spine to a
   turning habitat ring with solar wings, and docking arms climb away from both flanks,
   with nav lights and shuttles on their rounds (since 2026-11-24).
@@ -82,7 +90,9 @@ typed in the world goes to that pane or is refused with the reason.
 - Getting about: walking builds to a jog, Shift runs, G glides up to 90 m, and 1 to 5
   glide to a lookout over a machine's ships. N answers the waiting session faced, or goes
   to the next one that needs the owner and opens its window.
-- Twelve service droids roam the floor as scenery, with no state colour.
+- Twelve service droids roam the floor as scenery, with no state colour. Most often they
+  go to a job, beside a docked ship or at a bay's bench or thruster, and work there for
+  a while with an arm out and a spark at its tip; they go in and out of the bays' doors.
 
 ### Boarding and the rooms aboard
 
