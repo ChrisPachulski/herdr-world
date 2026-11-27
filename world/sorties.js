@@ -192,13 +192,14 @@ export function createSorties(scene, fleet, { shadow }) {
       const upright = size.y > 10 && size.y > size.z * 1.2;
       const spec = SHIPS.find((ship) => ship.id === berth.id);
       const flare = glow(craft, '#BFE4FF', 5 + Math.min(size.x, 12) * 0.6, centre.x, upright ? -f.below - 0.4 : centre.y, upright ? centre.z : f.minZ - 0.4, 0);
-      const burn = spec?.interior?.flight?.burn;
+      const flight = spec?.interior?.flight;
+      const burn = flight?.burn;
       flare.visible = !burn;                         // a ship can paint its own burn at the same intensity
       const ship = {
         key, machine: berth.machine, id: berth.id, name: spec?.name ?? berth.id, role: spec?.role ?? 'Ship', accent: spec?.accent ?? T.holo,
         vanish: spec?.depart?.style === 'vanish' ? spec.depart : null,
         craft, anchor, local: new THREE.Vector3(), at: new THREE.Vector3(), dir: new THREE.Vector3(),
-        size, reach, upright, flare, flareSize: flare.scale.x, burn,
+        size, reach, upright, flare, flareSize: flare.scale.x, burn, gearTiming: flight?.gearTiming,
         state: 'docked', path: null, toward: null, t: 0, mark: null, spin: (key.length * 37) % 6,
       };
       settle(ship, berth);
@@ -246,7 +247,7 @@ export function createSorties(scene, fleet, { shadow }) {
     } else if (ship.state === 'lifting') {
       const p = Math.min(1, ship.t / LIFT);
       pose(ship, ship.home.clone().lerp(up, ease(p)), ship.dock);
-      setGear(ship.craft, step(0.15, 1, p));
+      setGear(ship.craft, step(...(ship.gearTiming?.retract ?? [0.15, 1]), p));
       if (p === 1) turnTo(ship, 'outbound');
     } else if (ship.state === 'outbound') {
       const s = Math.min(1, ship.t / cruise);
@@ -282,7 +283,7 @@ export function createSorties(scene, fleet, { shadow }) {
     } else if (ship.state === 'landing') {
       const p = Math.min(1, ship.t / LIFT);
       pose(ship, up.clone().lerp(ship.home, ease(p)), ship.dock);
-      setGear(ship.craft, 1 - step(0, 0.75, p));
+      setGear(ship.craft, 1 - step(...(ship.gearTiming?.deploy ?? [0, 0.75]), p));
       ship.flare.material.opacity *= 1 - p;
       if (p === 1) dock(ship);
     }

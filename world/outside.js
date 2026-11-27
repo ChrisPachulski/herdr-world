@@ -46,7 +46,7 @@ function shown(object) {
 }
 
 // The windows and screens of a room's scene, or null when it has none.
-export function createWindows(scene) {
+export function createWindows(scene, { reuseBerthShadows = false } = {}) {
   const panes = [];
   const screens = [];
   scene.traverse((child) => {
@@ -103,6 +103,7 @@ export function createWindows(scene) {
   const toOut = new THREE.Matrix4();
   const aim = new THREE.Matrix4();
   const UP = new THREE.Vector3(0, 1, 0);
+  let berthScene;
 
   // Which of `list` are on show and in view from `camera`.
   function inView(list, camera) {
@@ -152,9 +153,25 @@ export function createWindows(scene) {
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.clear();
-    renderer.render(outside.scene, from);
-    renderer.setRenderTarget(before);
-    if (hull) hull.visible = was;
+    const shadows = renderer.shadowMap;
+    const reuse = shadows && reuseBerthShadows && outside.kind === 'hangar' && berthScene === outside.scene;
+    const refresh = shadows?.autoUpdate;
+    const dirty = shadows?.needsUpdate;
+    if (reuse) {
+      shadows.autoUpdate = false;
+      shadows.needsUpdate = false;
+    }
+    try {
+      renderer.render(outside.scene, from);
+      berthScene = outside.kind === 'hangar' ? outside.scene : null;
+    } finally {
+      if (reuse) {
+        shadows.autoUpdate = refresh;
+        shadows.needsUpdate = dirty;
+      }
+      renderer.setRenderTarget(before);
+      if (hull) hull.visible = was;
+    }
   }
 
   return {
