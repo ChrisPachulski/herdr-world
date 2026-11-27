@@ -1,7 +1,7 @@
-// The lab, under the control room, as the film has it (28 to 36, 42): a long box-section module,
+// The lab, under the control room, as the film has it (28 to 36, 42 and 43): a long box-section module,
 // grey racks down both sides and two rails along its floor, ceiling light panels and a handrail
 // overhead. The ladder comes down through a round hatch into a dark bay at its +z end (the
-// whiteboard on its -x wall, a red fire extinguisher on its +x), and through a rectangular
+// whiteboard on its -x wall, a red fire extinguisher on the rear panel), and through a rectangular
 // rounded-corner hatchway, its frame studded, into the lab proper (34). Built into the +x rack, the
 // large glovebox with its two round arm ports, the switch panels over it and a small screen on an
 // arm (29), and beside it a lit bay of sample bottles and clear boxes; on the -x side the breeder
@@ -9,8 +9,8 @@
 // each, a control strip beside each and a red extinguisher at its foot (33), and by it the
 // incubators' windowed doors and blue pipes (32). The work table with its large white microscope,
 // pipettes and a screen of what the microscope sees; the round white stool (36). Rocky in his
-// faceted pod on the floor (31). Across the far end the xenonite wall, clear faceted panes with dark
-// edges (34, 35), Rocky's side beyond it white and lit warm when switched; in the +x wall the large
+// faceted pod on the floor (31). The later xenonite partition closes the previously open service bay
+// with clear faceted panes (34, 35), its far side lit warm when switched; in the +x wall the large
 // round hatch rim (35), and in the far wall the ribbed round tube (28, 36).
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
@@ -23,19 +23,57 @@
 //   cockpit(g, m, parts)   nothing: the room is not seen from outside
 //
 // Everything is in the room's coordinates (plan.js).
-import { std, basic, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { surfaces, bin, mesh, merge, quad, block, cube, rod, pipe, plate, room, wall, roundedHole, roundHole, band, annulus, hatchTube, ladder, floorRing, pod, hitBox, lamp, circle, unit, hash, LAMPS, SCREEN, FACE, MONO } from './kit.js';
-import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, CEILING, BOXES, HATCH, LADDER } from './plan.js';
-
-export const AREAS = PLAN_AREAS.lab;
-export const DOORWAYS = PLAN_DOORWAYS.lab;
+import { THREE, std, basic, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { standAt } from '../../floorplan.js';
+import { surfaces, bin, mesh, merge, quad, block, cube, rod, pipe, plate, room, wall, roundedHole, roundHole, band, annulus, hatchTube, ladder, floorRing, pod, hitBox, lamp, corners, tiled, unit, hash, LAMPS, SCREEN, MONO } from './kit.js';
+import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, CLIMB, LAYOUT, DECKS, CEILING, BOXES, HATCH, SLAB, LADDER, REFERENCE_OPENINGS } from './plan.js';
 
 const PI = Math.PI;
 const TAU = PI * 2;
 const Y = DECKS.lab;
 const TOP = CEILING.lab;
-const B = BOXES.lab;
+const B = { ...BOXES.lab, z: [BOXES.lab.z[0], 2.2] };
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
+const BENCH = { ...LAYOUT.table, at: [0.7, LAYOUT.table.at[1] + 0.1], half: [0.33, 0.55] };
+const SCOPE = [BENCH.at[0], Y + BENCH.top, LAYOUT.microscope[2]];
+const POD = { ...LAYOUT.rockyPod, at: [0.22, -2.50] };
+const THROAT = REFERENCE_OPENINGS.labTube;
+const FWD = REFERENCE_OPENINGS.labFwd;
+const SERVICE = -2.6;
+const XZ = LAYOUT.xenonite.z - 0.36;
+const SCENES = ['open', 'pod', 'partition'];
+const SILL = THROAT.axis[1] - THROAT.radius + 0.065;
+const SILL_EDGE = THROAT.axis[2] + 0.13;
+const STOOL_X = 0.33;
+const STOOL_Z = THROAT.axis[2] - 0.46;
+const [labArea] = PLAN_AREAS.lab;
+const [labFloor] = labArea.shapes;
+const [, , , rungs] = labArea.blocks;
+const floor = (half, back, front, y) => ({ kind: 'rect', at: [0, (back + front) / 2], half: [half, (front - back) / 2], y });
+const labDeck = {
+  ...floor(labFloor.half[0], THROAT.axis[2] + 0.24, labFloor.at[1] + labFloor.half[1], Y),
+  holes: labFloor.holes,
+};
+const fixtures = [
+  { kind: 'rect', at: BENCH.at, half: BENCH.half.map((half) => half + 0.06) },
+  { at: [STOOL_X, STOOL_Z], r: 0.22, low: SILL },
+  rungs,
+];
+const blocks = {
+  open: fixtures,
+  pod: [...fixtures, { at: POD.at, r: POD.r + 0.08, low: Y, high: SILL }],
+  partition: [...fixtures, { kind: 'rect', at: [0, XZ + 0.28], half: [1.5, 0.62], low: Y, high: SILL }],
+};
+export const AREAS = [{
+  ...labArea,
+  shapes: [
+    labDeck,
+    floor(0.32, SILL_EDGE, THROAT.axis[2] + 0.25, Y),
+    floor(0.32, THROAT.axis[2] - THROAT.reach + 0.1, SILL_EDGE, SILL),
+  ],
+  blocks: blocks.open,
+}];
+export const DOORWAYS = PLAN_DOORWAYS.lab;
 
 // The racks' fronts either side, |x| (the walked floor stops 0.17 short of them, so the eye stays
 // clear), the shelves in a plain bay, the header over every rack, the hatchway's two faces and the
@@ -45,7 +83,6 @@ const SHELVES = [16.97, 17.6, 18.25];
 const HEADER = 18.62;
 const HW = LAYOUT.hatchway;
 const FACES = { bay: HW.z + 0.12, lab: HW.z - 0.12 };
-const XZ = LAYOUT.xenonite.z;
 
 ///////////////
 // Small geometry
@@ -297,6 +334,10 @@ function atlas(pen, w, h) {
   pen.fillRect(0, 0, w, h);
   const draws = { switches, strip, tray, door, drawers };
   for (const [name, [u0, v0, u1, v1]] of Object.entries(REG)) draws[name](pen, u0 * w, (1 - v1) * h, (u1 - u0) * w, (v1 - v0) * h);
+  for (let i = 0; i < 1400; i += 1) {
+    pen.fillStyle = i % 2 ? 'rgba(35,36,31,0.09)' : 'rgba(255,246,224,0.15)';
+    pen.fillRect(w * hash(3 * i), h * hash(3 * i + 1), 1 + 8 * hash(3 * i + 2), i % 13 ? 1 : 3);
+  }
 }
 
 // The whiteboard in the ladder bay (42): notes in red, green and blue marker, a sketch of a cell.
@@ -321,7 +362,11 @@ function whiteboard(pen, w, h) {
   NOTES.forEach(([ink, words], i) => {
     const indent = words.startsWith('-') ? w * 0.12 : w * 0.05;
     const space = (i === 0 ? w * 0.68 : w * 0.94) - indent;
-    text(pen, words, indent, line * (i + 1), { font: fitFont(pen, words, space, Math.round(line * 0.62), FACE, 600), color: ink, base: 'middle' });
+    pen.save();
+    pen.translate(indent, line * (i + 1));
+    pen.rotate(0.045 * (hash(i + 5) - 0.5));
+    text(pen, words, 0, 0, { font: fitFont(pen, words, space, Math.round(line * 0.64), '"Segoe Print", cursive', 600), color: ink, base: 'middle' });
+    pen.restore();
   });
   pen.strokeStyle = '#C0302A';
   pen.lineWidth = Math.max(2, w * 0.006);
@@ -406,25 +451,69 @@ function view(step) {
 // sample bay, the ceiling panels, the small amber lamps on Rocky's side, the black of the arm ports,
 // the blue-grey of the large hatch, copper, the bags hung on the racks and grey boxes.
 let own = null;
+const glass = (colour, opacity, side = THREE.DoubleSide) => basic(colour, { opacity, side, depthWrite: false });
+
 function ownMaterials() {
   if (own) return own;
   own = {
-    panel: Object.assign(std('#FFFFFF', { rough: 0.6, metal: 0.15 }), { map: canvasTex(1024, 1024, atlas) }),
+    panel: Object.assign(std('#DBDAD1', { rough: 0.73, metal: 0.1, emissive: '#716F64', ei: 0.42 }), { map: canvasTex(1024, 1024, atlas) }),
     glow: basic('#CFE8E1', { fog: false }),
     light: basic('#F4F3EC', { fog: false }),
     amber: basic('#FFC777', { fog: false }),
-    black: std('#3A3F44', { rough: 0.7, metal: 0.2 }),
-    frame: std('#A3A8AD', { rough: 0.5, metal: 0.3, emissive: '#3E4246', ei: 1 }),
-    frameSteel: std('#C2C6CA', { rough: 0.45, metal: 0.35, emissive: '#4A4E52', ei: 1 }),
+    black: std('#353D40', { rough: 0.8, emissive: '#151A1B', ei: 0.5 }),
+    frame: std('#818C8C', { rough: 0.54, metal: 0.24, emissive: '#333A3A', ei: 0.8 }),
+    frameSteel: std('#B0B4AD', { rough: 0.44, metal: 0.28, emissive: '#4A4E52', ei: 0.8 }),
+    gasket: std('#242829', { rough: 0.85, emissive: '#262423', ei: 0.65 }),
+    brushed: std('#ABB2AF', { rough: 0.38, metal: 0.29, emissive: '#323B3A', ei: 0.33 }),
     blueGrey: std('#405769', { rough: 0.55, metal: 0.3 }),
-    copper: std('#8A5B35', { rough: 0.45, metal: 0.55 }),
+    copper: std('#AE8C65', { rough: 0.45, metal: 0.28, emissive: '#5C432C', ei: 0.42 }),
     bagYellow: std('#C9A35C', { rough: 0.95 }),
     bagBlue: std('#8DB1C7', { rough: 0.95 }),
     bagOrange: std('#C5743C', { rough: 0.95 }),
     bagWhite: std('#D8D6CE', { rough: 0.95 }),
     boxGrey: std('#A8ACAF', { rough: 0.6, metal: 0.2 }),
+    window: glass('#B5D7D7', 0.09),
+    vessel: glass('#CAEAF0', 0.12, THREE.FrontSide),
+    optic: basic('#50777F', { fog: false }),
+    glintGlass: glass('#DFF4F4', 0.34, THREE.FrontSide),
+    gloveLiner: Object.assign(std('#9AABA5', { rough: 0.68, emissive: '#677A72', ei: 0.45 }), { map: canvasTex(384, 256, gloveLiner) }),
+    warmSteel: std('#AD9068', { rough: 0.5, metal: 0.25, emissive: '#54321C', ei: 0.42 }),
+    warmPanel: Object.assign(std('#C9A575', { rough: 0.7, metal: 0.13, emissive: '#583618', ei: 0.35 }), { map: tiled(256, 256, tubePanels) }),
+    fwdPaint: std('#365E70', { rough: 0.62, metal: 0.1, emissive: '#203944', ei: 0.66 }),
+    fwdStripe: std('#A7523E', { rough: 0.63, emissive: '#6E342A', ei: 0.35 }),
   };
   return own;
+}
+
+function gloveLiner(pen, w, h) {
+  const tint = pen.createLinearGradient(0, 0, 0, h);
+  tint.addColorStop(0, '#B6CECB');
+  tint.addColorStop(0.26, '#81938C');
+  tint.addColorStop(1, '#626C65');
+  pen.fillStyle = tint;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 8; i += 1) {
+    pen.fillStyle = '#657470';
+    pen.fillRect(w * (0.04 + i * 0.12), h * 0.74, w * 0.008, h * 0.11);
+  }
+}
+
+function tubePanels(pen, w, h) {
+  pen.fillStyle = '#A08C71';
+  pen.fillRect(0, 0, w, h);
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 5; col += 1) {
+      const [x, y] = [col * w / 5, row * h / 3];
+      pen.fillStyle = col % 2 ? '#B9A687' : '#958066';
+      pen.fillRect(x + 2, y + 3, w / 5 - 4, h / 3 - 6);
+      pen.fillStyle = '#D7B991';
+      pen.fillRect(x + 3, y + 4, w / 5 - 6, 2);
+      for (let i = 0; i < 6; i += 1) {
+        pen.fillStyle = '#776957';
+        pen.fillRect(x + 9 + i * 5, y + h / 3 - 14, 2, 7);
+      }
+    }
+  }
 }
 
 ///////////////
@@ -434,6 +523,28 @@ function ownMaterials() {
 // A plain rack bay on side s (+1 the +x side) from z0 to z1: posts either end, three shelves,
 // drawers at its foot, and on each shelf a box or two, a panel or a bag hung from the shelf over it.
 const BAGS = ['bagYellow', 'bagBlue', 'bagOrange', 'bagWhite'];
+function pouch(into, colour, [x, y, z], [w, h, d], angle = 0) {
+  const [u, v] = [[Math.cos(angle), 0, Math.sin(angle)], [0, 1, 0]];
+  const across = [-u[2], 0, u[0]];
+  const point = (a, b, c) => add(add(add([x, y, z], u, a * w / 2), v, b * h / 2), across, c * d / 2);
+  const seam = [[-0.79, -1], [0.79, -1], [1, -0.74], [1, 0.72], [0.67, 1], [-0.72, 0.94], [-1, 0.68], [-1, -0.76]];
+  for (const face of [-1, 1]) {
+    const outer = (a, c) => point(a, face * 0.42, c);
+    const inner = (a, c) => point(a * 0.76, face, c * 0.7);
+    seam.forEach(([a, c], i) => {
+      const [b, e] = seam[(i + 1) % seam.length];
+      const n = [0, face, 0];
+      quad(into[colour], [outer(a, c), outer(b, e), inner(b, e), inner(a, c)], n);
+      tri(into[colour], point(0, face, 0), inner(a, c), inner(b, e), n);
+      if (face === 1) quad(into[colour], [point(a, -0.42, c), point(b, -0.42, e), outer(b, e), outer(a, c)], add(u.map((k) => k * (a + b)), across, c + e));
+    });
+  }
+  for (const f of [-0.48, 0.48]) {
+    block(into.gasket, point(f, 1, 0), [u, v, across], [w * 0.041, 0.007, d * 0.37]);
+    block(into.brushed, point(f, 1.08, 0.12), [u, v, across], [w * 0.045, 0.008, 0.019]);
+  }
+}
+
 function bay(into, s, z0, z1, seed) {
   const [lo, hi] = [Math.min(z0, z1), Math.max(z0, z1)];
   const [zc, len] = [(lo + hi) / 2, hi - lo];
@@ -452,6 +563,8 @@ function bay(into, s, z0, z1, seed) {
       for (const [a, b, c] of [[lo + 0.04, lo + len * split, 0], [lo + len * split + 0.02, hi - 0.04, 1]]) {
         const bh = h * (0.55 + 0.4 * hash(seed * 3 + i + c));
         cube(into[hash(seed + i + c * 5) > 0.5 ? 'white' : 'boxGrey'], 0.34, bh, b - a, X(1.29), y0 + 0.0125 + bh / 2, (a + b) / 2);
+        const label = [X(1.118), y0 + 0.0125 + bh * 0.65, (a + b) / 2];
+        plaque(into.panel, label, n, (b - a) * 0.64, bh * 0.44, slice(REG.drawers, c, 2));
       }
     } else if (k < 0.75) {
       const colour = BAGS[Math.floor(hash(seed * 11 + i) * BAGS.length) % BAGS.length];
@@ -467,7 +580,10 @@ function bay(into, s, z0, z1, seed) {
 
 // A red fire extinguisher standing at [x, y, z]: the bottle, its black head and hose, a bracket.
 function extinguisher(into, [x, y, z], high = 0.42) {
-  can(into.red, [x, y, z], [x, y + high, z], 0.065, 10);
+  can(into.red, [x, y, z], [x, y + high, z], 0.065, 16);
+  can(into.white, [x, y + high, z], [x, y + high + 0.045, z], 0.049, 12);
+  sleeve(into.gasket, [x, y, z], [0, 1, 0], 0.068, high * 0.30, high * 0.37, 16, false);
+  sleeve(into.white, [x, y, z], [0, 1, 0], 0.067, high * 0.61, high * 0.72, 16, false);
   can(into.dark, [x, y + high, z], [x, y + high + 0.06, z], 0.03, 8);
   cube(into.dark, 0.03, 0.02, 0.1, x, y + high + 0.07, z + 0.03);
   pipe(into.dark, [[x, y + high + 0.04, z - 0.03], [x, y + high * 0.6, z - 0.08], [x, y + high * 0.35, z - 0.075]], 0.012, 4);
@@ -479,21 +595,37 @@ function extinguisher(into, [x, y, z], high = 0.42) {
 function ladderBay(into, zone) {
   const [z0, z1] = [FACES.bay, B.z[1]];
   const W = LAYOUT.whiteboard;
-  const [wz, wy, ww] = [(W.z[0] + W.z[1]) / 2, (W.y[0] + W.y[1]) / 2, W.z[1] - W.z[0]];
-  sign(zone, ww, W.y[1] - W.y[0], whiteboard, { x: B.x[0] + 0.035, y: wy, z: wz, ry: PI / 2, ppm: 420 });
-  for (const y of [W.y[0] - 0.02, W.y[1] + 0.02]) cube(into.rib, 0.04, 0.04, ww + 0.08, B.x[0] + 0.03, y, wz);
-  for (const z of [W.z[0] - 0.02, W.z[1] + 0.02]) cube(into.rib, 0.04, W.y[1] - W.y[0] + 0.08, 0.04, B.x[0] + 0.03, wy, z);
-  cube(into.rib, 0.08, 0.03, ww, B.x[0] + 0.06, W.y[0] - 0.05, wz);
+  const [wz, wy, ww, wh] = [1.22, (W.y[0] + W.y[1]) / 2 - 0.25, 0.85, 1.12];
+  const tilt = 0.40;
+  const n = [Math.cos(tilt), -Math.sin(tilt), 0];
+  const up = [Math.sin(tilt), Math.cos(tilt), 0];
+  const edge = [0, 0, 1];
+  const c = [-1.21, wy, wz];
+  const board = sign(zone, ww, wh, whiteboard, { x: c[0], y: wy, z: wz, ry: PI / 2, ppm: 420, fog: false });
+  board.name = 'hm-lab-whiteboard';
+  board.rotateX(tilt);
+  block(into.white, add(c, n, -0.023), [n, up, edge], [0.018, wh / 2 + 0.029, ww / 2 + 0.03]);
+  for (const side of [-1, 1]) {
+    block(into.frameSteel, add(c, up, side * (wh / 2 + 0.02)), [n, up, edge], [0.024, 0.021, ww / 2 + 0.04]);
+    block(into.frame, add(c, edge, side * (ww / 2 + 0.02)), [n, up, edge], [0.024, wh / 2 + 0.035, 0.018]);
+    block(into.light, add(add(c, edge, side * (ww / 2 + 0.053)), n, 0.003), [n, up, edge], [0.012, wh * 0.28, 0.012]);
+  }
   cube(into.white, 0.3, W.y[0] - Y - 0.08, ww, B.x[0] + 0.15, (Y + W.y[0] - 0.08) / 2, wz);
   plaque(into.panel, [B.x[0] + 0.301, (Y + W.y[0] - 0.08) / 2, wz], [1, 0, 0], ww - 0.04, W.y[0] - Y - 0.12, REG.drawers);
   bay(into, 1, z0, z0 + 0.42, 3);
   bay(into, 1, z0 + 0.42, z0 + 0.84, 4);
   cube(into.white, 0.04, HEADER - Y, z1 - z0 - 0.86, B.x[1] - 0.04, (Y + HEADER) / 2, (z0 + 0.86 + z1) / 2);
-  extinguisher(into, [B.x[1] - 0.14, Y + 0.55, z1 - 0.3]);
-  rod(into.orange, [B.x[1] - 0.12, Y, z0 + 0.95], [B.x[1] - 0.12, TOP, z0 + 0.95], 0.035, 8);
+  cube(into.frame, 0.85, 1.65, 0.045, -0.48, Y + 0.87, z1 - 0.045);
+  sign(zone, 0.53, 0.56, whiteboard, { x: -0.62, y: 17.95, z: z1 - 0.077, ry: PI, ppm: 380, fog: false });
+  extinguisher(into, [-0.27, Y + 0.96, z1 - 0.20]);
+  pipe(into.orange, [[-0.12, Y + 0.06, z1 - 0.13], [-0.12, Y + 0.92, z1 - 0.13], [0.01, Y + 1.13, z1 - 0.13], [0.01, TOP - 0.1, z1 - 0.13]], 0.035, 8);
+  pouch(into, 'bagBlue', [-1.3, 18.37, 0.86], [0.19, 0.39, 0.25], 0.15);
   for (const s of [-1, 1]) cube(into.rackFrame, 0.45, TOP - HEADER, z1 - z0, s * (B.x[1] - 0.225), (HEADER + TOP) / 2, (z0 + z1) / 2, [s > 0 ? '+u' : '-u']);
   // The bay's ceiling: dark panels.
-  for (let z = z0 + 0.15; z < z1 - 0.1; z += 0.48) cube(into.dark, 0.5, 0.03, 0.36, 0.75, TOP - 0.03, z);
+  for (let z = z0 + 0.15; z < z1 - 0.1; z += 0.48) {
+    cube(into.dark, 0.61, 0.03, 0.36, 0.75, TOP - 0.03, z);
+    plaque(into.panel, [0.75, TOP - 0.046, z], [0, -1, 0], 0.54, 0.28, REG.drawers, [0, 0, -1]);
+  }
 }
 
 // The hatchway into the lab proper (34): a wall across at HW.z, a rectangular opening with rounded
@@ -511,21 +643,19 @@ function hatchway(into) {
     const inward = unit([centre[0] - mid[0], centre[1] - mid[1], 0]);
     quad(into.rackFrame, [[a[0], a[1], FACES.lab], [b[0], b[1], FACES.lab], [b[0], b[1], FACES.bay], [a[0], a[1], FACES.bay]], inward);
   }
-  // The studded frame round it on the bay side, and a plain one on the lab side.
-  const outer = roundedHole(B.x[1] - HW.half - 0.11, B.x[1] + HW.half + 0.11, Y, HW.high + 0.11, HW.corner + 0.11).map(([u, y]) => [B.x[1] - u, y]);
-  for (const [z, f, heap] of [[FACES.bay + 0.004, 1, into.black], [FACES.lab - 0.004, -1, into.rib]]) {
-    for (let i = 1; i < line.length; i += 1) {
-      const j = (i + 1) % line.length;
-      quad(heap, [[line[i][0], line[i][1], z], [line[j][0], line[j][1], z], [outer[j][0], outer[j][1], z], [outer[i][0], outer[i][1], z]], [0, 0, f]);
-    }
-  }
-  const mid = line.map((p, i) => [(p[0] + outer[i][0]) / 2, (p[1] + outer[i][1]) / 2]);
+  const trim = (width) => roundedHole(B.x[1] - HW.half - width, B.x[1] + HW.half + width, Y, HW.high + width, HW.corner + width).map(([u, y]) => [B.x[1] - u, y]);
+  const [mid, outer] = [trim(0.039), trim(0.114)];
+  const at = ([x, y], z) => [x, y, z];
+  joinFace(into.gasket, at, line, mid, FACES.bay + 0.021, FACES.bay + 0.023, [0, 0, 1]);
+  joinFace(into.brushed, at, mid, outer, FACES.bay + 0.023, FACES.bay + 0.006, [0, 0, 1]);
+  joinFace(into.frame, at, line, outer, FACES.lab - 0.02, FACES.lab - 0.004, [0, 0, -1]);
+  const bolt = trim(0.071);
   for (let i = 1; i < mid.length; i += 1) {
-    const [a, b] = [mid[i], mid[(i + 1) % mid.length]];
+    const [a, b] = [bolt[i], bolt[(i + 1) % mid.length]];
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    for (let d = 0; d < long; d += 0.075) {
+    for (let d = 0.023; d < long; d += 0.065) {
       const k = d / long;
-      cube(into.rib, 0.035, 0.035, 0.025, a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, FACES.bay + 0.016, ['-w']);
+      ringAt(into.frameSteel, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, FACES.bay + 0.023], [0, 0, 1], 0.003, 0.008, 6);
     }
   }
 }
@@ -545,7 +675,9 @@ function glovebox(into) {
   cube(into.white, 0.48, G.y[0] - Y, len, 1.26, (Y + G.y[0]) / 2, zc);
   plaque(into.panel, [1.019, (Y + G.y[0]) / 2, zc], [-1, 0, 0], len - 0.04, G.y[0] - Y - 0.05, REG.drawers);
   cube(into.white, 0.55, sill - G.y[0], len + 0.04, 1.225, (G.y[0] + sill) / 2, zc);
-  quad(into.glass, [[fx, sill, z0], [fx, sill, z1], [cx, head, z1], [cx, head, z0]], out);
+  const glassEdge = (z, t) => [fx + t * (cx - fx), sill + t * (head - sill), z];
+  quad(into.window, [glassEdge(z0, 0), glassEdge(z1, 0), glassEdge(z1, 1), glassEdge(z0, 1)], out);
+  quad(into.glintGlass, [glassEdge(z0 + 0.04, 0.89), glassEdge(z1 - 0.04, 0.89), glassEdge(z1 - 0.04, 0.92), glassEdge(z0 + 0.04, 0.92)].map((p) => add(p, out, 0.001)), out);
   // The window's frame, the sides of the box, its lit back, its floor and roof.
   cube(into.white, 0.06, 0.04, len, fx + 0.02, sill + 0.01, zc);
   cube(into.white, 0.08, 0.05, len, cx + 0.03, head + 0.01, zc);
@@ -555,19 +687,37 @@ function glovebox(into) {
     quad(into.white, side, [0, 0, f]);
     quad(into.white, side, [0, 0, -f]);
   }
-  quad(into.glow, [[1.47, sill, z0], [1.47, sill, z1], [1.47, head, z1], [1.47, head, z0]], [-1, 0, 0]);
+  plaque(into.gloveLiner, [1.46, (head + sill) / 2, zc], [-1, 0, 0], len, head - sill, [0, 0, 1, 1]);
+  cube(into.glow, 0.14, 0.012, len - 0.12, 1.37, head - 0.012, zc);
+  for (const y of [sill + 0.22, sill + 0.55]) {
+    cube(into.brushed, 0.15, 0.023, len - 0.09, 1.385, y, zc);
+    cube(into.frameSteel, 0.016, 0.032, len - 0.09, 1.307, y, zc);
+    for (const dz of [-0.44, -0.31, 0.22, 0.39]) {
+      const at = [1.4, y, zc + dz];
+      can(into.vessel, at, [at[0], y + 0.11, at[2]], 0.027, 8);
+      can(into.white, [at[0], y + 0.11, at[2]], [at[0], y + 0.13, at[2]], 0.025, 8);
+    }
+  }
   quad(into.white, [[fx, sill + 0.002, z0], [1.47, sill + 0.002, z0], [1.47, sill + 0.002, z1], [fx, sill + 0.002, z1]], [0, 1, 0]);
   quad(into.white, [[cx, head, z0], [1.47, head, z0], [1.47, head, z1], [cx, head, z1]], [0, -1, 0]);
   // The two arm ports, their black rings standing proud of the glass, the gloves hanging in.
   for (const z of [zc - 0.27, zc + 0.27]) {
     const c = [fx + (cx - fx) * 0.47, sill + (head - sill) * 0.47, z];
-    ringAt(into.black, add(c, out, 0.014), out, 0.1, 0.155, 20);
-    sleeve(into.black, c, out, 0.155, -0.12, 0.014, 20, false);
-    sleeve(into.black, c, out, 0.1, -0.14, 0.014, 20, true);
-    ringAt(into.rib, add(c, out, 0.016), out, 0.145, 0.152, 20);
+    ringAt(into.black, add(c, out, 0.014), out, 0.12, 0.164, 28);
+    sleeve(into.black, c, out, 0.164, -0.065, 0.014, 28, false);
+    sleeve(into.gasket, c, out, 0.12, -0.08, 0.014, 28, true);
+    ringAt(into.brushed, add(c, out, 0.017), out, 0.152, 0.16, 28);
     const wrist = add(add(c, out, -0.3), [0, -1, 0], 0.13);
-    rod(into.black, add(c, out, -0.1), wrist, 0.07, 8);
-    block(into.black, add(wrist, [0, -0.04, 0]), [unit(sub(wrist, c)), [0, 1, 0], [0, 0, 1]], [0.06, 0.03, 0.06]);
+    const fold = add(add(c, out, -0.13), [0, -1, 0], 0.022);
+    sleeve(into.gasket, c, out, 0.111, -0.14, -0.078, 24, true);
+    ringAt(into.black, add(c, out, -0.144), out, 0.078, 0.109, 24);
+    rod(into.black, fold, wrist, 0.073, 12);
+    for (const d of [0.21, 0.42, 0.66]) {
+      const crease = add(fold, sub(wrist, fold), d);
+      sleeve(into.gasket, crease, unit(sub(fold, wrist)), 0.078, -0.008, 0.008, 12, false);
+    }
+    block(into.black, add(wrist, [0, -0.052, 0]), [unit(sub(wrist, c)), [0, 1, 0], [0, 0, 1]], [0.07, 0.04, 0.07]);
+    for (const dz of [-0.034, -0.004, 0.024]) rod(into.black, add(wrist, [0, -0.045, dz]), add(wrist, [0.036, -0.104, dz * 1.16]), 0.012, 5);
   }
   // A wash bottle and a flask inside.
   can(into.white, [1.32, sill, zc + 0.02], [1.32, sill + 0.17, zc + 0.02], 0.04, 10);
@@ -575,7 +725,19 @@ function glovebox(into) {
   can(into.glass, [1.35, sill, zc - 0.15], [1.35, sill + 0.12, zc - 0.15], 0.05, 10);
   // The switch panels over it, in two, and a tray under the header.
   cube(into.white, 0.38, G.y[1] - head - 0.02, len + 0.04, 1.31, (head + 0.02 + G.y[1]) / 2, zc);
-  for (let k = 0; k < 2; k += 1) plaque(into.panel, [1.119, (head + 0.02 + G.y[1]) / 2, z0 + (len * (2 * k + 1)) / 4], [-1, 0, 0], len / 2 - 0.03, G.y[1] - head - 0.06, slice(REG.switches, k, 2));
+  const panelY = (head + 0.02 + G.y[1]) / 2;
+  for (let k = 0; k < 2; k += 1) {
+    const z = z0 + (len * (2 * k + 1)) / 4;
+    plaque(into.panel, [1.119, panelY, z], [-1, 0, 0], len / 2 - 0.03, G.y[1] - head - 0.06, slice(REG.switches, k, 2));
+    for (const i of [-2, 0, 2]) {
+      const pz = z + i * 0.074;
+      const y = panelY + 0.115;
+      const knob = i === 2 ? into.orange : into.frameSteel;
+      rod(knob, [1.120, y, pz], [1.088, y, pz], 0.022, 6);
+      ringAt(knob, [1.088, y, pz], [-1, 0, 0], 0, 0.022, 6);
+      rod(into.brushed, [1.109, panelY - 0.045, pz], [1.081, panelY - 0.031, pz], 0.006, 4);
+    }
+  }
   cube(into.rackFrame, 0.42, HEADER - G.y[1], len + 0.04, 1.29, (G.y[1] + HEADER) / 2, zc);
   plaque(into.panel, [1.079, (G.y[1] + HEADER) / 2, zc], [-1, 0, 0], len * 0.6, HEADER - G.y[1] - 0.06, REG.tray);
 }
@@ -589,7 +751,8 @@ function sampleBay(into, zone) {
   cube(into.rackFrame, 0.14, HEADER - Y, 0.04, RF + 0.07, (Y + HEADER) / 2, z1 - 0.02);
   cube(into.white, 0.42, lo - Y - 0.01, len - 0.06, 1.29, (Y + lo) / 2, zc);
   plaque(into.panel, [1.079, (Y + lo) / 2, zc], [-1, 0, 0], len - 0.1, lo - Y - 0.06, REG.drawers);
-  quad(into.glow, [[1.47, lo, z0], [1.47, lo, z1], [1.47, hi, z1], [1.47, hi, z0]], [-1, 0, 0]);
+  cube(into.brushed, 0.022, hi - lo, len, 1.48, (lo + hi) / 2, zc);
+  cube(into.glow, 0.16, 0.012, len - 0.10, 1.37, hi - 0.013, zc);
   for (const y of [lo, 17.44, hi]) cube(into.white, 0.4, 0.02, len - 0.06, 1.28, y, zc);
   for (let i = 0; i < 3; i += 1) {
     const z = z0 + 0.12 + i * 0.2;
@@ -597,7 +760,12 @@ function sampleBay(into, zone) {
     can(into.white, [1.27, lo + 0.22, z], [1.27, lo + 0.26, z], 0.03, 8);
     can(into.bagYellow, [1.27, lo + 0.01, z], [1.27, lo + 0.08, z], 0.051, 10);
   }
-  for (let i = 0; i < 2; i += 1) cube(into.glass, 0.24, 0.16, 0.24, 1.3, 17.53, z0 + 0.16 + i * 0.3);
+  for (let i = 0; i < 2; i += 1) {
+    const z = z0 + 0.16 + i * 0.3;
+    cube(into.window, 0.24, 0.16, 0.24, 1.3, 17.53, z);
+    for (const y of [17.452, 17.61]) cube(into.frameSteel, 0.261, 0.015, 0.256, 1.3, y, z);
+    for (const dz of [-0.12, 0.12]) cube(into.brushed, 0.022, 0.16, 0.015, 1.18, 17.53, z + dz);
+  }
   pipe(into.white, [[1.2, 17.0, z0 + 0.05], [1.14, 17.3, z0 + 0.25], [1.18, 17.5, z0 + 0.5], [1.3, 17.82, z0 + 0.6]], 0.008, 4);
   for (let i = 0; i < 2; i += 1) {
     const z = z0 + len * (0.27 + i * 0.47);
@@ -628,12 +796,12 @@ function breeder(into) {
   // The quilting in pieces round the six chambers' openings, so each dark inside shows through its glass.
   const holes = [17.315, 18.105].flatMap((y) => [0, 1, 2].map((k) => [z1 - 0.3 - 0.72 * k, y]));
   const cuts = (ends, d, of) => [...new Set([...ends, ...holes.flatMap((c) => [c[of] - d, c[of] + d])])].sort((a, b) => a - b);
-  const [zs, ys] = [cuts([z0, z1], 0.24, 0), cuts([Y, HEADER], 0.26, 1)];
+  const [zs, ys] = [cuts([z0, z1], 0.232, 0), cuts([Y, HEADER], 0.211, 1)];
   for (let i = 0; i < zs.length - 1; i += 1) {
     for (let j = 0; j < ys.length - 1; j += 1) {
       const [za, zb, ya, yb] = [zs[i], zs[i + 1], ys[j], ys[j + 1]];
       const [mz, my] = [(za + zb) / 2, (ya + yb) / 2];
-      if (holes.some(([hz, hy]) => Math.abs(mz - hz) < 0.24 && Math.abs(my - hy) < 0.26)) continue;
+      if (holes.some(([hz, hy]) => Math.abs(mz - hz) < 0.232 && Math.abs(my - hy) < 0.211)) continue;
       quad(into.quilt, [[face, ya, zb], [face, ya, za], [face, yb, za], [face, yb, zb]], n, [[z1 - zb, ya - Y], [z1 - za, ya - Y], [z1 - za, yb - Y], [z1 - zb, yb - Y]]);
     }
   }
@@ -641,49 +809,71 @@ function breeder(into) {
     cube(into.rib, 0.02, 0.1, z1 - z0 - 0.04, face + 0.01, y, zc);
     plaque(into.panel, [face + 0.021, y, zc], n, z1 - z0 - 0.06, 0.09, REG.tray);
   }
-  const outer = rounded(0.56, 0.6, 0.1);
-  const step = rounded(0.5, 0.54, 0.075);
-  const inner = rounded(0.42, 0.46, 0.05);
-  const fill = [[2, 2, 2], [1, 1, 2]];
+  const outer = rounded(0.59, 0.54, 0.087, 5);
+  const step = rounded(0.56, 0.51, 0.076, 5);
+  const groove = rounded(0.535, 0.485, 0.065, 5);
+  const inner = rounded(0.473, 0.432, 0.04, 5);
+  const fill = [[1, 1, 2], [2, 2, 2]];
   [17.315, 18.105].forEach((y, row) => {
     for (let k = 0; k < 3; k += 1) {
       const z = z1 - 0.02 - 0.28 - 0.72 * k;
       const at = (p, d) => [face + d, y + p[1], z - p[0]];
-      joinFace(into.frame, at, outer, step, 0.075, 0.075, n);
-      joinFace(into.frameSteel, at, step, inner, 0.1, 0.1, n);
+      joinFace(into.frameSteel, at, outer, step, 0.066, 0.085, n);
+      joinFace(into.brushed, at, step, groove, 0.085, 0.076, n);
+      joinFace(into.frameSteel, at, groove, inner, 0.076, 0.10, n);
       sweep(into.frame, at, outer, 0, 0.075, false);
-      sweep(into.frameSteel, at, step, 0.075, 0.1, false);
-      sweep(into.frameSteel, at, inner, 0.1, 0.06, true);
-      quad(into.glow, [at([-0.2, 0.226], -0.02), at([0.2, 0.226], -0.02), at([0.2, 0.226], -0.16), at([-0.2, 0.226], -0.16)], [0, -1, 0]);
-      sweep(into.dark, at, inner, 0.06, -0.2, true);
-      quad(into.dark, [at([-0.22, -0.24], -0.2), at([0.22, -0.24], -0.2), at([0.22, 0.24], -0.2), at([-0.22, 0.24], -0.2)], n);
-      for (const v of [-0.12, 0.12]) ringAt(into.black, at([v > 0 ? 0.13 : -0.13, v], -0.199), n, 0, 0.045, 8);
-      quad(into.glass, [at([-0.21, -0.23], 0.086), at([0.21, -0.23], 0.086), at([0.21, 0.23], 0.086), at([-0.21, 0.23], 0.086)], n);
-      for (const v of [-0.15, 0.15]) cube(into.rib, 0.04, 0.07, 0.04, face + 0.1, y + v, z + 0.3);
+      sweep(into.gasket, at, inner, 0.1, 0.058, true);
+      quad(into.glow, [at([-0.19, 0.212], -0.09), at([0.19, 0.212], -0.09), at([0.19, 0.212], -0.14), at([-0.19, 0.212], -0.14)], [0, -1, 0]);
+      sweep(into.brushed, at, inner, 0.058, -0.22, true);
+      quad(into.black, [at([-0.24, -0.23], -0.22), at([0.24, -0.23], -0.22), at([0.24, 0.23], -0.22), at([-0.24, 0.23], -0.22)], n);
+      for (const v of [-0.12, 0.12]) ringAt(into.gasket, at([v > 0 ? 0.13 : -0.13, v], -0.219), n, 0, 0.033, 10);
+      quad(into.window, [at([-0.237, -0.217], 0.08), at([0.237, -0.217], 0.08), at([0.237, 0.217], 0.08), at([-0.237, 0.217], 0.08)], n);
+      for (const v of [-0.123, 0.123]) {
+        cube(into.frameSteel, 0.032, 0.047, 0.089, face + 0.095, y + v, z + 0.23);
+        cube(into.brushed, 0.034, 0.039, 0.065, face + 0.111, y + v, z + 0.227);
+      }
+      cube(into.frameSteel, 0.026, 0.055, 0.032, face + 0.097, y, z - 0.253);
       // The cylinders inside, one or two.
       const count = fill[row][k];
       for (let c = 0; c < count; c += 1) {
-        const u = count === 1 ? 0 : c === 0 ? -0.1 : 0.1;
-        const [px, pz] = [face - 0.08, z - u];
-        const [b0, b1] = [y - 0.2, y + 0.08];
-        rod(into.glass, [px, b0 + 0.02, pz], [px, b1, pz], 0.055, 10);
-        can(into.rib, [px, b0, pz], [px, b0 + 0.02, pz], 0.062, 10);
-        can(into.rib, [px, b1, pz], [px, b1 + 0.015, pz], 0.06, 10);
+        const u = count === 1 ? 0.052 : (2 * c - 1) * 0.103;
+        const [px, pz] = [face - 0.062, z - u];
+        const [b0, b1] = [y - 0.197, y + 0.119];
+        rod(into.vessel, [px, b0 + 0.02, pz], [px, b1, pz], 0.066, 16);
+        quad(into.glintGlass, [[px + 0.058, b0 + 0.038, pz + 0.021], [px + 0.062, b0 + 0.038, pz + 0.014],
+          [px + 0.062, b1 - 0.016, pz + 0.014], [px + 0.058, b1 - 0.016, pz + 0.021]], n);
+        can(into.frameSteel, [px, b0, pz], [px, b0 + 0.02, pz], 0.072, 12);
+        can(into.frame, [px, b1, pz], [px, b1 + 0.015, pz], 0.072, 12);
         for (let r = 0; r < 3; r += 1) {
           const a = (r / 3) * TAU + 0.5;
-          rod(into.steel, [px + 0.062 * Math.cos(a), b0, pz + 0.062 * Math.sin(a)], [px + 0.062 * Math.cos(a), b1, pz + 0.062 * Math.sin(a)], 0.004, 3);
+          rod(into.frameSteel, [px + 0.071 * Math.cos(a), b0, pz + 0.071 * Math.sin(a)], [px + 0.071 * Math.cos(a), b1, pz + 0.071 * Math.sin(a)], 0.003, 3);
         }
-        const coil = Array.from({ length: 7 }, (_, i) => [px + 0.035 * Math.cos(i * 2.2), b0 + 0.03 + i * 0.022, pz + 0.035 * Math.sin(i * 2.2)]);
-        pipe(into.copper, coil, 0.008, 3);
-        rod(into.steel, [px, b1 + 0.015, pz], [px, b1 + 0.11, pz], 0.008, 4);
-        ringAt(into.white, [px + 0.012, b1 + 0.09, pz], n, 0, 0.018, 8);
+        const coil = Array.from({ length: 31 }, (_, i) => {
+          const r = 0.023 + 0.026 * i / 30;
+          return [px + r * Math.cos(i * TAU / 5), b0 + 0.024 + i * 0.0042, pz + r * Math.sin(i * TAU / 5)];
+        });
+        for (let i = 1; i < coil.length; i += 1) {
+          const [a, b] = [coil[i - 1], coil[i]];
+          quad(into.copper, [a, b, add(b, [0, 0.009, 0]), add(a, [0, 0.009, 0])], [a[0] + b[0] - 2 * px, 0, a[2] + b[2] - 2 * pz]);
+        }
+        pipe(into.frameSteel, [[px, b1 + 0.015, pz], [px - 0.005, b1 + 0.049, pz - 0.061], [px - 0.005, b1 + 0.092, pz - 0.061]], 0.007, 5);
+        can(into.brushed, [px + 0.012, b1 + 0.058, pz - 0.061], [px + 0.029, b1 + 0.058, pz - 0.061], 0.018, 10);
+        ringAt(into.white, [px + 0.03, b1 + 0.058, pz - 0.061], n, 0, 0.014, 10);
+        rod(into.gasket, [px + 0.031, b1 + 0.057, pz - 0.061], [px + 0.031, b1 + 0.066, pz - 0.056], 0.0016, 3);
       }
-      plaque(into.panel, [face + 0.012, y, z - 0.38], n, 0.11, 0.52, REG.strip);
+      cube(into.frame, 0.025, 0.43, 0.09, face + 0.015, y, z - 0.35);
+      plaque(into.panel, [face + 0.029, y, z - 0.35], n, 0.084, 0.406, REG.strip);
+      for (const dy of [-0.069, 0.022]) ringAt(into.glow, [face + 0.03, y + dy, z - 0.331], n, 0, 0.0034, 6);
     }
   });
-  extinguisher(into, [face + 0.09, Y, z1 - 0.1], 0.3);
+  extinguisher(into, [face + 0.12, Y + 0.08, z1 + 0.065], 0.37);
   // A ribbed duct coming down at its +z end.
-  pipe(into.rib, [[face + 0.08, HEADER, z1 - 0.14], [face + 0.09, 18.45, z1 - 0.13], [face + 0.1, 18.3, z1 - 0.08]], 0.05, 8);
+  const duct = [[face + 0.085, HEADER, z1 + 0.11], [face + 0.085, 18.0, z1 + 0.11], [face + 0.085, 17.89, z1 + 0.08], [face + 0.085, 17.86, z1 + 0.01]];
+  pipe(into.brushed, duct, 0.044, 10);
+  for (let i = 0; i < 24; i += 1) {
+    const y = HEADER - 0.026 - 0.0245 * i;
+    sleeve(into.frameSteel, [duct[0][0], y, duct[0][2]], [0, 1, 0], 0.056, 0, 0.008, 6, false);
+  }
 }
 
 // The incubators by the hatchway on the -x side (32): drawers, two windowed doors one over the
@@ -709,116 +899,200 @@ function incubators(into) {
 // lip, the hatch shut behind it in rings; and an aluminium cart of white boxes standing by it.
 function sideHatch(into) {
   const S = LAYOUT.sideHatch;
-  const c = [S.at[0], S.at[1], S.at[2]];
+  const c = [S.at[0], S.at[1] + 0.06, S.at[2] - 0.08];
   const n = [-1, 0, 0];
-  const r = S.r;
-  const inner = r - 0.22;
-  sleeve(into.blueGrey, c, n, r, 0, 0.22, 32, false);
-  ringAt(into.blueGrey, add(c, n, 0.22), n, inner, r, 32);
-  ringAt(into.rib, add(c, n, 0.221), n, r - 0.05, r - 0.035, 32);
-  sleeve(into.rib, c, n, inner, 0.08, 0.22, 32, true);
-  for (let d = 0.1; d < 0.21; d += 0.03) ringAt(into.dark, add(c, n, d), n, inner - 0.02, inner, 32);
-  for (let k = 0; k < 6; k += 1) ringAt(into[k % 2 ? 'dark' : 'steel'], add(c, n, 0.06 + 0.004 * k), n, (inner * k) / 6, (inner * (k + 1)) / 6, k ? 28 : 12);
-  for (let i = 0; i < 18; i += 1) {
-    const a = (i / 18) * TAU;
-    cube(into.steel, 0.02, 0.035, 0.035, c[0] - 0.23, c[1] + (r - 0.11) * Math.sin(a), c[2] + (r - 0.11) * Math.cos(a));
+  const r = S.r + 0.078;
+  const inner = r - 0.13;
+  const sides = 40;
+  sleeve(into.blueGrey, c, n, r, 0, 0.16, sides, false);
+  ringAt(into.blueGrey, add(c, n, 0.16), n, inner, r, sides);
+  ringAt(into.frameSteel, add(c, n, 0.162), n, r - 0.046, r - 0.035, sides);
+  ringAt(into.fwdStripe, add(c, n, 0.162), n, r - 0.074, r - 0.066, sides);
+  sleeve(into.gasket, c, n, inner, 0.023, 0.16, sides, true);
+  for (let i = 0; i < 6; i += 1) ringAt(into.brushed, add(c, n, 0.033 + 0.019 * i), n, inner - 0.011, inner, 32);
+  for (let i = 0; i < 54; i += 1) {
+    const a = i * TAU / 54;
+    const y = c[1] + (inner - 0.010) * Math.sin(a);
+    const z = c[2] + (inner - 0.010) * Math.cos(a);
+    const d = 0.005;
+    const at = (x, side) => [x, y + side * d * Math.cos(a), z - side * d * Math.sin(a)];
+    quad(into.frameSteel, [at(c[0] - 0.15, -1), at(c[0] - 0.15, 1), at(c[0] - 0.069, 1), at(c[0] - 0.069, -1)], [0, -Math.sin(a), -Math.cos(a)]);
   }
-  // The cart by it, aluminium posts and shelves of white boxes.
-  const [x0, x1, z0, z1] = [1.07, 1.3, XZ + 0.07, XZ + 0.4];
-  for (const x of [x0, x1]) for (const z of [z0, z1]) cube(into.steel, 0.03, 0.95, 0.03, x, Y + 0.475, z);
-  for (const y of [Y + 0.12, Y + 0.52, Y + 0.93]) cube(into.steel, x1 - x0 + 0.03, 0.025, z1 - z0 + 0.03, (x0 + x1) / 2, y, (z0 + z1) / 2);
-  cube(into.white, 0.2, 0.36, 0.3, (x0 + x1) / 2, Y + 0.31, (z0 + z1) / 2);
-  cube(into.boxGrey, 0.2, 0.3, 0.28, (x0 + x1) / 2, Y + 0.69, (z0 + z1) / 2);
-  plaque(into.panel, [(x0 + x1) / 2 - 0.101, Y + 0.31, (z0 + z1) / 2], n, 0.26, 0.3, slice(REG.drawers, 0, 2));
+  ringAt(into.black, add(c, n, 0.019), n, 0, inner, sides);
+  for (let i = 0; i < 14; i += 1) {
+    const a = i * TAU / 14;
+    ringAt(into.gasket, [c[0] - 0.165, c[1] + (r - 0.021) * Math.sin(a), c[2] + (r - 0.021) * Math.cos(a)], n, 0, 0.01, 6);
+  }
+  cube(into.brushed, 0.022, 0.13, 0.71, c[0] - 0.049, c[1], c[2]);
+  plaque(into.panel, [c[0] - 0.061, c[1], c[2]], n, 0.62, 0.084, REG.tray);
+  const [x0, x1, z0, z1] = [1.061, 1.44, -3.63, -3.085];
+  const [xc, zc] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  for (const x of [x0, x1]) {
+    for (const z of [z0, z1]) {
+      cube(into.frameSteel, 0.026, 2.05, 0.028, x, Y + 1.04, z);
+      cube(into.gasket, 0.007, 2.01, 0.012, x - 0.013, Y + 1.04, z);
+    }
+  }
+  for (const y of [Y + 0.12, Y + 0.58, Y + 1.24, Y + 1.71, Y + 2.07]) {
+    cube(into.frameSteel, x1 - x0 + 0.03, 0.029, z1 - z0 + 0.03, xc, y, zc);
+    for (const z of [z0, z1]) cube(into.brushed, 0.34, 0.052, 0.022, xc, y + 0.012, z);
+  }
+  for (const [y, z, h, w] of [[Y + 0.26, zc, 0.24, 0.44], [Y + 0.79, zc - 0.04, 0.36, 0.36], [Y + 1.41, zc + 0.11, 0.28, 0.19], [Y + 1.84, zc - 0.11, 0.22, 0.21]]) {
+    cube(into.boxGrey, 0.27, h, w, xc + 0.028, y, z);
+    plaque(into.panel, [xc - 0.108, y, z], n, w - 0.025, h - 0.024, slice(REG.drawers, 1, 2));
+  }
 }
 
-// The xenonite wall across the lab (34, 35): clear glassy panes, faceted, bulging well out of plane
-// (most into the lab, as in 35) between thin grey edges, a few edges catching the light and every
-// other pane given a brighter sheen, a heavier edge round them. Returns the panes' mesh.
-function xenoniteWall(zone, into, mats) {
-  const xs = [-1.5, -1.0, -0.5, 0, 0.5, 1.0, 1.5];
-  const ys = [Y, 17.1, 17.7, 18.3, TOP];
+// The irregular facets make up a single transparent shell. Reflected lamp strips sit on only
+// selected faces so the aisle, racks and service opening stay legible through the shell.
+function xenoniteWall(zone, mats) {
+  const parts = { glass: bin(), edges: bin(), seam: bin(), reflections: bin() };
+  const xs = [-1.5, -0.99, -0.46, 0.1, 0.66, 1.13, 1.5];
+  const ys = [Y, Y + 0.43, Y + 1.05, Y + 1.66, TOP];
   const point = (i, j) => {
     const edge = i === 0 || i === xs.length - 1 || j === 0 || j === ys.length - 1;
-    const k = i * 11 + j * 5;
-    return edge ? [xs[i], ys[j], XZ] : [xs[i] + 0.36 * (hash(k) - 0.5), ys[j] + 0.3 * (hash(k + 1) - 0.5), XZ + 0.46 * (hash(k + 2) - 0.5)];
+    const seed = i * 11 + j * 5;
+    if (edge) return [xs[i], ys[j], XZ + (j === 0 ? 0.08 * Math.sin(i) : 0)];
+    const reach = [0, 0.23, 0.42, 0.69, 0.55, 0.28][i];
+    return [xs[i] + 0.31 * (hash(seed) - 0.5), ys[j] + 0.42 * (hash(seed + 1) - 0.5), XZ + reach * (0.61 + 0.64 * hash(seed + 2))];
   };
-  const pane = bin();
-  const sheen = bin();
+  const grid = xs.map((_, i) => ys.map((_, j) => point(i, j)));
   const edges = new Map();
-  const edge = (a, b) => {
-    const key = [a, b].map((p) => p.map((v) => v.toFixed(3)).join(',')).sort().join('|');
+  const keyOf = (v) => v.map((k) => k.toFixed(3)).join(',');
+  const addEdge = (a, b) => {
+    const key = [keyOf(a), keyOf(b)].sort().join('|');
     if (!edges.has(key)) edges.set(key, [a, b]);
   };
+  const cut = (a, b, k) => add(a, sub(b, a), k);
   for (let i = 0; i < xs.length - 1; i += 1) {
     for (let j = 0; j < ys.length - 1; j += 1) {
-      const [a, b, c, d] = [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)];
-      const cut = hash(i * 13 + j * 3 + 40) > 0.5;
-      for (const [p, q, r] of cut ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) {
-        tri(pane, p, q, r, [0, 0, 1]);
-        if (hash(i * 7 + j * 17 + (p === a ? 3 : 5)) > 0.55) tri(sheen, ...[p, q, r].map((v) => [v[0], v[1], v[2] + 0.004]), [0, 0, 1]);
-        edge(p, q);
-        edge(q, r);
-        edge(r, p);
-      }
+      const [a, b, c, d] = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]];
+      const faces = (i + j) % 3 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]];
+      faces.forEach(([p, q, r], k) => {
+        tri(parts.glass, p, q, r, [0, 0, 1]);
+        addEdge(p, q);
+        addEdge(q, r);
+        addEdge(r, p);
+        if (hash(i * 7 + j * 17 + k * 3) < 0.38) return;
+        const lamp = (u, v) => add(add(add(p, sub(q, p), u), sub(r, p), v), [0, 0, 1], 0.0015);
+        const a = 0.12 + hash(i * 4 + j + k) * 0.2;
+        quad(parts.reflections, [lamp(0.05, a), lamp(0.89 - a, a + 0.04), lamp(0.79 - a, a + 0.17), lamp(0.07, a + 0.12)], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+        if (j > 1) quad(parts.reflections, [lamp(0.08, a + 0.16), lamp(0.62 - a, a + 0.21), lamp(0.62 - a, a + 0.23), lamp(0.08, a + 0.18)], [0, 0, 1]);
+      });
     }
   }
-  let k = 0;
+  let i = 0;
   for (const [a, b] of edges.values()) {
-    const rim = a[2] === XZ && b[2] === XZ && (a[0] === b[0] || a[1] === b[1]);
-    rod(rim ? into.rib : into.xedge, a, b, rim ? 0.022 : 0.006, 4);
-    k += 1;
-    if (!rim && hash(k * 5 + 1) > 0.7) rod(into.glint, [a[0], a[1], a[2] + 0.008], [b[0], b[1], b[2] + 0.008], 0.0025, 3);
+    rod(parts.edges, a, b, 0.006 + hash(i + 10) * 0.004, 4);
+    if (hash(i + 80) > 0.47) rod(parts.seam, cut(a, b, 0.15), cut(a, b, 0.85), 0.0035, 3);
+    i += 1;
   }
-  mesh(zone, sheen, mats.sheen, 'hm-xenonite-wall');
-  return mesh(zone, pane, mats.xenonite, 'hm-xenonite-wall');
+  const group = new THREE.Group();
+  group.name = 'hm-lab-partition';
+  zone.add(group);
+  mesh(group, parts.glass, glass('#BDD7DB', 0.10), 'hm-lab-xenonite-glazing');
+  mesh(group, parts.edges, mats.xedge, 'hm-lab-xenonite-seams');
+  mesh(group, parts.seam, mats.frameSteel, 'hm-lab-xenonite-edge-light');
+  const reflection = glass('#EDF6EF', 0.62);
+  reflection.map = canvasTex(64, 32, (pen, w, h) => {
+    const falloff = pen.createLinearGradient(0, 0, 0, h);
+    falloff.addColorStop(0, 'rgba(255,255,255,0.04)');
+    falloff.addColorStop(0.44, 'rgba(255,255,255,0.9)');
+    falloff.addColorStop(1, 'rgba(209,230,232,0.12)');
+    pen.fillStyle = falloff;
+    pen.fillRect(0, 0, w, h);
+  });
+  mesh(group, parts.reflections, reflection, 'hm-lab-xenonite-reflections');
+  return group;
 }
 
-// Rocky's side, past the xenonite (30, 31): white panels down its walls and round the tube's mouth,
-// small round amber lamps on them; `into.rocky` is lit warm with the lamp on that side.
-function rockySide(into) {
-  const rows = [[Y + 0.04, 17.3], [17.34, 18.1], [18.14, TOP - 0.04]];
+// The early aisle looks past a structural frame into open serviced racks and the orange throat.
+function serviceAisle(into) {
   for (const s of [-1, 1]) {
-    for (const [z0, z1] of [[XZ - 0.06, XZ - 0.8], [XZ - 0.84, B.z[0] + 0.04]]) {
-      for (const [y0, y1] of rows) {
-        const [zc, yc] = [(z0 + z1) / 2, (y0 + y1) / 2];
-        cube(into.rocky, 0.05, y1 - y0, Math.abs(z1 - z0), s * (B.x[1] - 0.03), yc, zc);
-        for (const dz of [-0.18, 0.18]) ringAt(into.amber, [s * (B.x[1] - 0.056), yc + 0.2, zc + dz], [-s, 0, 0], 0, 0.035, 10);
-      }
+    cube(into.frame, 0.16, TOP - Y, 0.17, s * 1.16, (Y + TOP) / 2, SERVICE);
+    cube(into.brushed, 0.031, TOP - Y - 0.09, 0.045, s * 1.067, (Y + TOP) / 2, SERVICE + 0.039);
+    for (let y = Y + 0.2; y < TOP - 0.15; y += 0.16) cube(into.gasket, 0.025, 0.021, 0.037, s * 1.11, y, SERVICE + 0.092);
+    pipe(into.orange, [[s * 1.13, Y + 0.16, SERVICE + 0.105], [s * 1.13, TOP - 0.26, SERVICE + 0.105], [s * 0.98, TOP - 0.15, SERVICE + 0.105]], 0.009, 4);
+    bay(into, s, -4.43, -3.67, s + 14);
+    if (s < 0) bay(into, s, -3.58, -2.78, s + 19);
+    for (const y of [17.21, 17.84]) {
+      const z = s > 0 ? -4.06 : -3.85;
+      cube(into.gasket, 0.04, 0.26, 0.23, s * 1.128, y, z);
+      for (const dz of [-0.068, 0.053]) can(into.amber, [s * 1.106, y, z + dz], [s * 1.098, y, z + dz], 0.018, 10);
     }
   }
-  const T = LAYOUT.tube;
-  const z = B.z[0] + 0.03;
-  for (const s of [-1, 1]) for (const [y0, y1] of rows) cube(into.rocky, 0.5, y1 - y0, 0.05, s * 1.22, (y0 + y1) / 2, z);
-  cube(into.rocky, 0.9, TOP - (T.at[1] + T.r + 0.18), 0.05, 0, (TOP + T.at[1] + T.r + 0.18) / 2, z);
+  cube(into.frame, 2.55, 0.13, 0.18, 0, TOP - 0.065, SERVICE);
+  cube(into.gasket, 1.96, 0.043, 0.042, 0, TOP - 0.119, SERVICE + 0.091);
+  for (const z of [-3.28, -4.07]) {
+    cube(into.rocky, 0.46, 0.07, 0.53, 0, TOP - 0.047, z);
+    cube(into.light, 0.29, 0.013, 0.43, 0, TOP - 0.087, z);
+    for (const x of [-0.42, 0.42]) {
+      cube(into.brushed, 0.22, 0.055, 0.42, x, TOP - 0.04, z);
+      plaque(into.panel, [x, TOP - 0.069, z], [0, -1, 0], 0.17, 0.35, REG.tray, [0, 0, -1]);
+    }
+  }
+  for (const s of [-1, 1]) {
+    cube(into.rocky, 0.41, TOP - Y - 0.13, 0.055, s * 1.23, (Y + TOP) / 2, B.z[0] + 0.042);
+    for (const y of [Y + 0.4, Y + 1.28, Y + 1.88]) plaque(into.panel, [s * 1.23, y, B.z[0] + 0.073], [0, 0, 1], 0.32, 0.25, REG.door);
+  }
 }
 
-// The ribbed round tube out of the far wall (28, 36): its quilted lining, ribs every 0.3 m and
-// stringers along it, a white rim at its mouth, shut by a dark round hatch at its far end.
+// The curved transition shows the lab through an open two-sided collar from the warm bore.
 function tube(into) {
-  const T = LAYOUT.tube;
-  const [x, y, z] = T.at;
-  const far = z - T.deep;
-  band(into.quilt, [x, y], T.r, far, z, { inward: true, sides: 20 });
-  for (let d = z - 0.15; d > far + 0.05; d -= 0.3) {
-    annulus(into.rib, [x, y], T.r - 0.07, T.r, d, 1, 20);
-    band(into.rib, [x, y], T.r - 0.07, d - 0.04, d, { inward: true, sides: 20 });
+  const [x, y, z] = THROAT.axis;
+  const r = THROAT.radius;
+  const far = z - THROAT.reach;
+  const c = [x, y];
+  const sides = 36;
+  band(into.warmPanel, c, r + 0.036, far, z, { sides });
+  for (const d of [z - 0.12, z - 0.49, z - 0.92, z - 1.35, z - 1.82, far + 0.025]) {
+    for (const s of [-1, 1]) annulus(into.warmSteel, c, r - 0.014, r + 0.038, d + s * 0.018, s, 24);
+    band(into.warmSteel, c, r - 0.014, d - 0.018, d + 0.018, { sides: 24 });
   }
-  for (let i = 0; i < 8; i += 1) {
-    const a = (i / 8) * TAU + PI / 8;
-    const [px, py] = [x + (T.r - 0.03) * Math.cos(a), y + (T.r - 0.03) * Math.sin(a)];
-    rod(into.rib, [px, py, z], [px, py, far], 0.015, 4);
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * TAU + PI / 12;
+    const [px, py] = [x + (r + 0.013) * Math.cos(a), y + (r + 0.013) * Math.sin(a)];
+    rod(into.warmSteel, [px, py, z], [px, py, far], 0.013, 4);
+    for (const d of [z - 0.23, z - 0.72, z - 1.23, z - 1.71]) cube(into.brushed, 0.027, 0.027, 0.031, px, py, d, [px > 0 ? '+u' : '-u', py > y ? '+v' : '-v']);
   }
-  annulus(into.white, [x, y], T.r, T.r + 0.16, z + 0.05, 1, 28);
-  band(into.white, [x, y], T.r + 0.16, z, z + 0.05, { inward: false, sides: 28 });
-  band(into.white, [x, y], T.r, z, z + 0.05, { inward: true, sides: 28 });
-  annulus(into.dark, [x, y], 0, T.r, far + 0.01, 1, 20);
-  annulus(into.steel, [x, y], T.r * 0.55, T.r * 0.62, far + 0.02, 1, 20);
+  for (const s of [-1, 1]) {
+    const d = z + s * 0.06;
+    annulus(into.frameSteel, c, r - 0.007, r + 0.106, d, s, sides);
+    annulus(into.gasket, c, r + 0.033, r + 0.051, d + s * 0.002, s, sides);
+    annulus(into.warmSteel, c, r + 0.006, r + 0.022, d + s * 0.007, s, sides);
+  }
+  band(into.warmSteel, c, r - 0.007, z - 0.06, z + 0.06, { sides });
+  band(into.brushed, c, r + 0.106, z - 0.06, z + 0.06, { sides, inward: false });
+  const sill = SILL;
+  cube(into.frame, 0.97, 0.04, THROAT.reach, x, sill - 0.02, (z + far) / 2);
+  cube(into.brushed, 0.97, 0.035, 0.28, x, sill - 0.035, z - 0.01);
+  for (const s of [-1, 1]) {
+    cube(into.warmSteel, 0.024, 0.015, THROAT.reach - 0.04, x + s * 0.28, sill, (z + far) / 2);
+    cube(into.gasket, 0.057, 0.012, THROAT.reach - 0.05, x + s * 0.31, sill, (z + far) / 2);
+  }
+  for (const d of [z - 0.43, z - 1.52]) {
+    cube(into.warmSteel, 0.15, 0.045, 0.38, x + 0.13, y + r - 0.054, d);
+    cube(into.amber, 0.116, 0.015, 0.32, x + 0.13, y + r - 0.082, d);
+  }
+  band(into.brushed, c, r + 0.06, far - 0.43, far, { sides: 24 });
+  ringAt(into.black, [x, y, far - 0.43], [0, 0, 1], 0, r + 0.06, 32);
+  annulus(into.warmSteel, c, r * 0.74, r * 0.83, far - 0.42, 1, 32);
+  for (const s of [-1, 1]) {
+    const px = x + s * 0.39;
+    const panel = [px, y + 0.06, far - 0.375];
+    cube(into.frame, 0.32, 0.72, 0.085, ...panel);
+    plaque(into.panel, [px, panel[1], panel[2] + 0.043], [0, 0, 1], 0.28, 0.63, REG.door);
+    pipe(into.warmSteel, [[px - 0.08, y - 0.34, far - 0.29], [px - 0.08, y + 0.34, far - 0.29],
+      [px + 0.06, y + 0.40, far - 0.28]], 0.018, 5);
+    cube(into.glow, 0.018, 0.23, 0.025, x + s * 0.17, y + 0.14, far - 0.40);
+  }
+  cube(into.brushed, 0.61, 0.12, 0.09, x, y + 0.59, far - 0.31);
+  cube(into.light, 0.48, 0.027, 0.08, x, y + 0.52, far - 0.30);
 }
 
 // Rocky in his pod (23, 31): his stony carapace, five legs out round it to the pod's floor at `floor`,
 // all `s` times his first size so he fills the pod as in the film. The control room's pod has him too.
-export function rocky(into, [px, pz], y, { s = 1, floor = Y } = {}) {
+export function rocky(into, [px, pz], y, { s = 1, floor = Y, labDetail = false } = {}) {
   const ring = (r, h, a0 = 0) => Array.from({ length: 5 }, (_, i) => [px + s * r * Math.cos(a0 + (i / 5) * TAU), y + s * h, pz + s * r * Math.sin(a0 + (i / 5) * TAU)]);
   const [top, mid, low] = [ring(0.1, 0.1, 0.3), ring(0.19, 0.0), ring(0.13, -0.08, 0.3)];
   for (let i = 0; i < 5; i += 1) {
@@ -829,10 +1103,56 @@ export function rocky(into, [px, pz], y, { s = 1, floor = Y } = {}) {
     tri(into.shell, [px, y - 0.1 * s, pz], low[i], low[j], [0, -1, 0]);
     const a = (i / 5) * TAU + PI / 5;
     const at = (r, h) => [px + s * r * Math.cos(a), h, pz + s * r * Math.sin(a)];
-    const [hip, knee, foot] = [at(0.15, y + 0.02 * s), at(0.31, y + 0.16 * s), at(0.27, floor + 0.02)];
-    rod(into.shell, hip, knee, 0.045 * s, 5);
-    rod(into.shell, knee, foot, 0.04 * s, 5);
-    block(into.shell, foot, [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], [0.04 * s, 0.02, 0.035 * s]);
+    const [hip, knee, foot] = [at(0.15, y + 0.02 * s), at(0.31, y + 0.13 * s), at(0.27, floor + 0.02)];
+    if (labDetail) {
+      const tangent = [-Math.sin(a), 0, Math.cos(a)];
+      const bent = add(knee, tangent, (i % 2 ? 0.04 : -0.04) * s);
+      const ankle = add(at(0.25, (bent[1] + foot[1]) * 0.5 - 0.02), tangent, 0.035 * s);
+      const pad = add(foot, tangent, 0.071 * s);
+      rockyLink(into.shell, hip, bent, 0.064 * s, 0.052 * s, i);
+      rockyLink(into.shell, bent, ankle, 0.058 * s, 0.038 * s, i + 8);
+      rockyLink(into.shell, ankle, pad, 0.043 * s, 0.030 * s, i + 13);
+    } else {
+      rod(into.shell, hip, knee, 0.045 * s, 5);
+      rod(into.shell, knee, foot, 0.04 * s, 5);
+      block(into.shell, foot, [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], [0.04 * s, 0.02, 0.035 * s]);
+    }
+  }
+}
+
+function rockyLink(into, a, b, r0, r1, seed) {
+  const n = unit(sub(b, a));
+  const [u, v] = across(n);
+  const ring = (p, r, off) => Array.from({ length: 7 }, (_, i) => {
+    const angle = TAU * (i + off) / 7;
+    const reach = r * (0.76 + 0.46 * hash(seed * 13 + i + off));
+    return add(add(p, u, Math.cos(angle) * reach), v, Math.sin(angle) * reach);
+  });
+  const rows = [ring(a, r0, 0), ring(add(a, sub(b, a), 0.45), (r0 + r1) * 0.57, 0.29), ring(b, r1, 0.1)];
+  for (let j = 0; j < 2; j += 1) {
+    for (let i = 0; i < 7; i += 1) {
+      const k = (i + 1) % 7;
+      const normal = sub(rows[j][i], j ? b : a);
+      tri(into, rows[j][i], rows[j][k], rows[j + 1][i], normal);
+      tri(into, rows[j][k], rows[j + 1][k], rows[j + 1][i], normal);
+    }
+  }
+  for (let i = 0; i < 7; i += 1) tri(into, b, rows[2][i], rows[2][(i + 1) % 7], n);
+}
+
+function stone(pen, w, h) {
+  pen.fillStyle = '#9C8062';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 620; i += 1) {
+    const [x, y] = [w * hash(5 * i), h * hash(5 * i + 1)];
+    const reach = 2 + hash(5 * i + 2) * 14;
+    pen.fillStyle = hash(5 * i + 3) < 0.48 ? 'rgba(49,35,25,0.34)' : 'rgba(222,189,142,0.33)';
+    pen.beginPath();
+    pen.moveTo(x - reach, y + 2);
+    pen.lineTo(x + reach * 0.3, y - reach * 0.6);
+    pen.lineTo(x + reach, y - 1);
+    pen.lineTo(x - reach * 0.25, y + reach * 0.18);
+    pen.fill();
   }
 }
 
@@ -840,10 +1160,14 @@ export function rocky(into, [px, pz], y, { s = 1, floor = Y } = {}) {
 // microscope on it, its eyepieces toward the stool; a pipette stand, a tube rack and a beaker; the
 // screen of what the microscope sees. Returns that screen.
 function bench(into, zone) {
-  const T = LAYOUT.table;
+  const T = BENCH;
   const [tx, tz] = T.at;
   const top = Y + T.top;
   cube(into.desk, 2 * T.half[0], 0.03, 2 * T.half[1], tx, top - 0.015, tz);
+  for (const s of [-1, 1]) {
+    cube(into.frame, 0.015, 0.045, 2 * T.half[1], tx + s * T.half[0], top - 0.016, tz);
+    cube(into.brushed, 0.017, 0.009, 2 * T.half[1], tx + s * T.half[0], top - 0.01, tz);
+  }
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) cube(into.steel, 0.04, T.top - 0.03, 0.04, tx + sx * (T.half[0] - 0.03), Y + (T.top - 0.03) / 2, tz + sz * (T.half[1] - 0.03));
     cube(into.steel, 0.035, 0.05, 2 * T.half[1] - 0.06, tx + sx * (T.half[0] - 0.03), top - 0.055, tz);
@@ -853,17 +1177,29 @@ function bench(into, zone) {
   cube(into.white, 0.3, 0.2, 0.36, tx + 0.05, Y + 0.36, tz + 0.15);
   // The microscope: a broad base, the tall column at its back, the arm over the stage, the turret, the
   // black binocular head and its eyepieces toward -x, the focus knobs either side.
-  const [mx, , mz] = LAYOUT.microscope;
+  const [mx, , mz] = SCOPE;
   cube(into.white, 0.36, 0.07, 0.36, mx, top + 0.035, mz);
   cube(into.white, 0.14, 0.44, 0.24, mx + 0.13, top + 0.07 + 0.22, mz);
   cube(into.white, 0.34, 0.11, 0.2, mx + 0.02, top + 0.46, mz);
   cube(into.white, 0.12, 0.06, 0.14, mx + 0.16, top + 0.55, mz);
+  cube(into.frame, 0.145, 0.028, 0.154, mx + 0.155, top + 0.53, mz);
+  for (let i = 0; i < 5; i += 1) cube(into.gasket, 0.002, 0.006, 0.061, mx + 0.201, top + 0.165 + i * 0.012, mz + 0.009);
+  plaque(into.panel, [mx + 0.059, top + 0.35, mz], [-1, 0, 0], 0.095, 0.07, REG.strip);
   cube(into.dark, 0.24, 0.02, 0.26, mx - 0.02, top + 0.22, mz);
   cube(into.white, 0.1, 0.12, 0.12, mx + 0.06, top + 0.15, mz);
   can(into.dark, [mx - 0.06, top + 0.4, mz], [mx - 0.06, top + 0.33, mz], 0.04, 10);
   for (const dz of [-0.03, 0, 0.03]) can(into.steel, [mx - 0.06 + dz * 0.5, top + 0.33, mz + dz], [mx - 0.06 + dz * 0.5, top + 0.27, mz + dz], 0.012, 6);
   cube(into.dark, 0.12, 0.07, 0.16, mx - 0.12, top + 0.5, mz);
   for (const dz of [-0.035, 0.035]) can(into.dark, [mx - 0.15, top + 0.52, mz + dz], [mx - 0.23, top + 0.58, mz + dz], 0.02, 8);
+  for (const dz of [-0.035, 0.035]) {
+    const face = [mx - 0.231, top + 0.581, mz + dz];
+    const normal = [-0.8, 0.6, 0];
+    sleeve(into.brushed, face, normal, 0.021, -0.015, 0.013, 16, false);
+    ringAt(into.frameSteel, add(face, normal, 0.013), normal, 0.014, 0.021, 16);
+    sleeve(into.black, face, normal, 0.014, 0.002, 0.013, 16, true);
+    ringAt(into.optic, add(face, normal, 0.002), normal, 0, 0.014, 16);
+    ringAt(into.glintGlass, add(face, normal, 0.003), normal, 0.009, 0.013, 16);
+  }
   for (const dz of [-0.14, 0.14]) can(into.dark, [mx + 0.13, top + 0.12, mz + dz], [mx + 0.13, top + 0.12, mz + dz * 1.4], 0.045, 10);
   // The pipettes in their stand, a rack of tubes, a beaker.
   const [px, pz] = [tx + 0.2, tz + 0.43];
@@ -882,6 +1218,7 @@ function bench(into, zone) {
     can(into.glass, [x, top + 0.04, z], [x, top + 0.11, z], 0.012, 6);
   }
   can(into.glass, [tx - 0.12, top, tz + 0.08], [tx - 0.12, top + 0.12, tz + 0.08], 0.045, 10);
+  pouch(into, 'bagWhite', [tx + 0.21, top + 0.031, tz + 0.01], [0.19, 0.062, 0.25], -0.24);
   // The screen of what the microscope sees, on a stand at the table's far end, turned to the stool.
   const at = [tx - 0.18, top + 0.3, tz - T.half[1] + 0.06];
   cube(into.dark, 0.12, 0.015, 0.1, at[0], top + 0.008, at[2]);
@@ -892,12 +1229,14 @@ function bench(into, zone) {
 
 // The round white stool (36): a padded seat on a post, four feet splayed.
 function stool(into) {
-  const [sx, sz] = LAYOUT.stool;
-  can(into.white, [sx, Y + 0.47, sz], [sx, Y + 0.52, sz], 0.17, 16);
-  rod(into.steel, [sx, Y + 0.08, sz], [sx, Y + 0.47, sz], 0.02, 6);
+  const [sx, sz] = [STOOL_X, STOOL_Z];
+  const base = SILL;
+  can(into.white, [sx, base + 0.42, sz], [sx, base + 0.46, sz], 0.157, 28);
+  sleeve(into.brushed, [sx, base + 0.43, sz], [0, 1, 0], 0.159, 0, 0.009, 28, false);
+  rod(into.warmSteel, [sx, base + 0.08, sz], [sx, base + 0.42, sz], 0.02, 8);
   for (let i = 0; i < 4; i += 1) {
     const a = (i / 4) * TAU + PI / 4;
-    rod(into.steel, [sx, Y + 0.1, sz], [sx + 0.18 * Math.cos(a), Y + 0.01, sz + 0.18 * Math.sin(a)], 0.012, 4);
+    rod(into.warmSteel, [sx, base + 0.1, sz], [sx + 0.14 * Math.cos(a), base + 0.01, sz + 0.14 * Math.sin(a)], 0.012, 5);
   }
 }
 
@@ -916,120 +1255,245 @@ function ceiling(into) {
   }
   const [r0] = LAYOUT.racks.z;
   for (const s of [-1, 1]) cube(into.rackFrame, 0.45, TOP - HEADER, FACES.lab - r0, s * (B.x[1] - 0.225), (HEADER + TOP) / 2, (r0 + FACES.lab) / 2, [s > 0 ? '+u' : '-u']);
+  for (const s of [-1, 1]) {
+    for (let z = 0; z > -4.45; z -= 0.61) {
+      cube(into.brushed, 0.32, 0.035, 0.54, s * 0.87, TOP - 0.044, z);
+      plaque(into.panel, [s * 0.87, TOP - 0.063, z], [0, -1, 0], 0.28, 0.42, REG.tray, [0, 0, -1]);
+    }
+    const bundle = [[s * 1.23, TOP - 0.28, FACES.lab], [s * 1.18, TOP - 0.15, -0.15], [s * 1.18, TOP - 0.15, -2.28], [s * 1.27, TOP - 0.18, -2.7], [s * 1.27, TOP - 0.18, -4.5]];
+    pipe(into.gasket, bundle, 0.016, 5);
+    pipe(into.blue, bundle.map(([x, y, z]) => [x, y - 0.044, z]), 0.009, 5);
+    for (const z of [-0.2, -0.92, -1.62, -2.31, -3.17, -3.95]) cube(into.frame, 0.1, 0.09, 0.017, s * 1.21, TOP - 0.18, z);
+  }
 }
 
-// The floor's two rails along the lab (30, 31): a channel between two raised lips.
+// The rails sit inside narrow slots in the deck plating.
 function rails(into) {
-  const [z0, z1] = [B.z[0], FACES.lab];
+  const [z0, z1] = [B.z[0] + 0.07, FACES.lab];
+  const slots = [];
   for (const x of LAYOUT.floorRails) {
-    for (const dx of [-0.028, 0.028]) cube(into.steel, 0.014, 0.018, z1 - z0, x + dx, Y + 0.009, (z0 + z1) / 2, ['-v']);
-    cube(into.black, 0.042, 0.004, z1 - z0, x, Y + 0.002, (z0 + z1) / 2, ['-v']);
+    slots.push(corners({ kind: 'rect', at: [x, (z0 + z1) / 2], half: [0.038, (z1 - z0) / 2] }));
+    for (const dx of [-0.033, 0.033]) cube(into.frameSteel, 0.013, 0.020, z1 - z0, x + dx, Y - 0.005, (z0 + z1) / 2, ['-v']);
+    cube(into.gasket, 0.081, 0.004, z1 - z0, x, Y - 0.014, (z0 + z1) / 2, ['-v']);
+    for (let z = z0 + 0.12; z < z1 - 0.03; z += 0.18) cube(into.brushed, 0.046, 0.005, 0.022, x, Y - 0.01, z, ['-v']);
   }
+  return slots;
+}
+
+function fwdCollar(into, zone) {
+  const [x, , z] = FWD.at;
+  const at = [x, z];
+  const { inner, outer } = FWD;
+  const ring = (name, lo, hi, h) => floorRing(into[name], at, Y + h, lo, hi, 1, { sides: 48 });
+  ring('brushed', HATCH.r, inner - 0.056, 0.005);
+  ring('gasket', inner - 0.056, inner - 0.028, 0.009);
+  ring('warmSteel', inner - 0.028, inner, 0.013);
+  ring('fwdPaint', inner, outer - 0.025, 0.010);
+  ring('fwdStripe', inner + 0.043, inner + 0.053, 0.012);
+  ring('frame', outer - 0.025, outer, 0.009);
+  for (let i = 0; i < 48; i += 1) {
+    const a = i * TAU / 48;
+    const u = [Math.sin(a), 0, Math.cos(a)];
+    const v = [Math.cos(a), 0, -Math.sin(a)];
+    block(into[i % 4 ? 'frame' : 'frameSteel'], [x + u[0] * 0.542, Y + 0.013, z + u[2] * 0.542], [u, [0, 1, 0], v], [0.010, 0.006, 0.008], ['-v']);
+    if (!(i % 4)) block(into.gasket, [x + u[0] * 0.819, Y + 0.013, z + u[2] * 0.819], [u, [0, 1, 0], v], [0.006, 0.005, 0.008]);
+  }
+  for (const a of [0.49, 3.63]) {
+    const mark = sign(zone, 0.18, 0.085, (pen, w, h) => {
+      text(pen, 'FWD', w / 2, h / 2, { font: fitFont(pen, 'FWD', w * 0.90, h * 0.83, MONO, 700), color: '#B9AE91', align: 'center', base: 'middle' });
+    }, { x: x + 0.72 * Math.sin(a), y: Y + 0.014, z: z + 0.72 * Math.cos(a), rx: -PI / 2, rz: -a, ppm: 760, transparent: true });
+    mark.name = 'hm-lab-fwd-stencil';
+  }
+  const d = Y - SLAB;
+  floorRing(into.frameSteel, at, d - 0.006, HATCH.r - 0.006, HATCH.r + 0.077, -1, { sides: 48 });
+  for (let y = d + 0.16; y < Y - 0.08; y += 0.15) floorRing(into.warmSteel, at, y, HATCH.r - 0.04, HATCH.r - 0.018, -1, { sides: 36 });
+  for (const side of [-1, 1]) {
+    const px = x + side * 0.427;
+    const w = 0.32;
+    const n = [-side, 0, 0];
+    for (let j = 0; j <= 12; j += 1) {
+      const p = z - w / 2 + w * j / 12;
+      quad(into.brushed, [[px, d + 0.10, p - 0.003], [px, d + 0.10, p + 0.003], [px, Y - 0.10, p + 0.003], [px, Y - 0.10, p - 0.003]], n);
+    }
+    for (let j = 0; j <= 16; j += 1) {
+      const h = d + 0.10 + 0.60 * j / 16;
+      quad(into.brushed, [[px + n[0] * 0.001, h - 0.003, z - w / 2], [px + n[0] * 0.001, h - 0.003, z + w / 2], [px + n[0] * 0.001, h + 0.003, z + w / 2], [px + n[0] * 0.001, h + 0.003, z - w / 2]], n);
+    }
+    for (const sz of [-1, 1]) cube(into.gasket, 0.026, 0.67, 0.025, px, Y - SLAB / 2, z + sz * (w / 2 + 0.013));
+  }
+}
+
+function stowage(into) {
+  pouch(into, 'bagBlue', [-1.00, Y + 0.041, -1.53], [0.19, 0.082, 0.26], -0.12);
+  pouch(into, 'bagWhite', [1.04, Y + 0.035, -0.32], [0.24, 0.07, 0.21], 0.28);
+  pouch(into, 'bagWhite', [-1.02, Y + 0.044, -2.09], [0.19, 0.088, 0.24], -0.34);
+  pouch(into, 'bagOrange', [1.275, 17.88, 0.06], [0.19, 0.30, 0.31], -0.12);
+  pouch(into, 'bagBlue', [-1.24, 17.2, -2.81], [0.30, 0.34, 0.22], 0.07);
+  pipe(into.blue, [[-1.15, TOP - 0.17, -0.12], [-0.49, TOP - 0.22, -0.78], [0.49, TOP - 0.39, -1.62], [1.11, TOP - 0.55, -2.06]], 0.008, 5);
 }
 
 ///////////////
 // The lab
 ///////////////
 
-// The lab last built, for the tips that say what a control will do next.
-let current = null;
-
-export function build({ zones }) {
+export function build({ scene, zones }) {
   const zone = zones.lab;
   const mats = surfaces();
   const mine = ownMaterials();
-  const rockyLit = std('#E7E4DB', { rough: 0.7, emissive: LAMPS.far, ei: 0 });
-  const signal = basic('#4A3418', { fog: false });
+  const rockyLit = std('#BDB6A6', { rough: 0.73, emissive: LAMPS.far, ei: 0.06 });
+  const signal = basic('#76593B', { fog: false });
   const materials = { ...mats, ...mine, rocky: rockyLit, signal };
   const into = Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
-  const hole = circle(HATCH.r, 28, [HATCH.x, HATCH.z]);
-  const box = [[B.x[0], B.z[0]], [B.x[1], B.z[0]], [B.x[1], B.z[1]], [B.x[0], B.z[1]]];
+  const deck = floor(B.x[1], B.z[0], B.z[1], Y);
+  const hole = corners(labDeck.holes[0], 64);
+  const upperHole = corners({ ...labDeck.holes[0], r: HATCH.r }, 44);
 
-  // The floor and its rails, the ceiling, each with the ladder's hatch cut from it and its ring round.
-  plate(into.floor, box, Y, 1, [hole]);
-  plate(into.ceiling, box, TOP, -1, [hole]);
-  floorRing(into.rib, [HATCH.x, HATCH.z], Y + 0.004, HATCH.r, HATCH.r + 0.1, 1, { bolts: 12, boltInto: into.steel });
-  floorRing(into.rib, [HATCH.x, HATCH.z], TOP - 0.004, HATCH.r, HATCH.r + 0.1, -1);
-  rails(into);
-
-  // The walls, the far one with the tube's mouth cut in it.
-  const T = LAYOUT.tube;
+  // The deck facing uses the walk plan's hole. Set dressing extends under the racks to the shell.
+  plate(into.floor, corners(deck), Y, 1, [hole, ...rails(into)]);
+  plate(into.ceiling, corners(deck), TOP, -1, [upperHole]);
+  fwdCollar(into, zone);
+  floorRing(into.frame, [HATCH.x, HATCH.z], TOP - 0.004, HATCH.r, HATCH.r + 0.103, -1, { sides: 44 });
+  const [tx, ty] = THROAT.axis;
   const lining = bin();
-  room(lining, B, Y, TOP, { '-z': [roundHole(T.at[0], T.at[1], T.r, 24)] });
+  room(lining, B, Y, TOP, { '-z': [roundHole(tx, ty, THROAT.radius, 48)] });
   mesh(zone, lining, mats.rack, 'hm-lab-lining');
 
-  // The ladder bay, the hatchway, and down the lab proper the racks and what is built into them.
   ladderBay(into, zone);
   hatchway(into);
   glovebox(into);
   sampleBay(into, zone);
   breeder(into);
   incubators(into);
-  bay(into, -1, XZ + 0.05, LAYOUT.breeder.z[0] - 0.04, 9);
   sideHatch(into);
+  serviceAisle(into);
   ceiling(into);
+  stowage(into);
 
-  // The bench and the stool; Rocky in his pod on the floor this side of the wall, the pod's foot
-  // sunk in the floor so it stands on a flat.
   const scope = bench(into, zone);
   stool(into);
-  const P = LAYOUT.rockyPod;
-  const podY = Y + P.r * 0.8;
-  pod(zone, [P.at[0], podY, P.at[1]], P.r, mats, { name: 'hm-lab-pod' });
-  rocky(into, P.at, podY - 0.05, { s: 1.55 });
-
-  // The xenonite across the far end; Rocky's side beyond it and the tube out of its far wall.
-  const xenonite = xenoniteWall(zone, into, mats);
-  rockySide(into);
   tube(into);
 
-  // The switch for the light on Rocky's side, on the end of the -x rack by the wall, its lamp over it.
-  const sw = [-RF - 0.02, 17.7, XZ + 0.12];
-  cube(into.dark, 0.04, 0.22, 0.12, sw[0], sw[1], sw[2]);
-  plaque(into.panel, [sw[0] + 0.021, sw[1] - 0.03, sw[2]], [1, 0, 0], 0.09, 0.13, REG.strip);
-  cube(into.signal, 0.02, 0.03, 0.05, sw[0] + 0.025, sw[1] + 0.075, sw[2]);
+  // The glazing and existing crew prop use the same parent so they always change state together.
+  const podY = Y + POD.r * 0.88;
+  const shell = pod(zone, [POD.at[0], podY, POD.at[1]], POD.r, {
+    ...mats,
+    podGlass: glass('#D3DDE0', 0.11),
+    xedge: mine.frameSteel,
+  }, { name: 'hm-lab-pod' });
+  shell.rotation.y = -0.22;
+  const stoneBins = { shell: bin() };
+  const stoneMat = Object.assign(std('#B5A68E', { rough: 0.92, emissive: '#4C4538', ei: 0.42 }), { map: tiled(256, 256, stone, [0.31, 0.31]) });
+  rocky(stoneBins, [0, 0], 0.11, { s: 1.47, floor: Y - podY + 0.075, labDetail: true });
+  mesh(shell, stoneBins.shell, stoneMat, 'hm-lab-pod-rocky');
+  shell.visible = false;
+  const xenonite = xenoniteWall(zone, materials);
 
-  // The ladder up through the tube to the control room's floor.
-  ladder(into.rail, into.steel, Y, DECKS.control);
+  const sw = [-RF - 0.02, 17.67, SERVICE + 0.22];
+  cube(into.gasket, 0.045, 0.28, 0.14, ...sw);
+  plaque(into.panel, [sw[0] + 0.024, sw[1] - 0.03, sw[2]], [1, 0, 0], 0.107, 0.17, REG.strip);
+  cube(into.signal, 0.024, 0.03, 0.05, sw[0] + 0.025, sw[1] + 0.089, sw[2]);
+  const layout = [1.079, 17.57, SERVICE + 0.16];
+  cube(into.gasket, 0.065, 0.21, 0.17, ...layout);
+  plaque(into.panel, [layout[0] - 0.033, layout[1], layout[2]], [-1, 0, 0], 0.13, 0.16, REG.switches);
+  const wallPanel = [0.98, 17.68, B.z[0] + 0.02];
+  cube(into.frame, 0.14, 0.27, 0.04, ...wallPanel);
+  plaque(into.panel, [wallPanel[0], wallPanel[1], wallPanel[2] + 0.021], [0, 0, 1], 0.11, 0.24, REG.strip);
+
+  ladder(into.blue, into.steel, Y, DECKS.control, { wall: B.z[1] });
   hatchTube(into.lining, into.rib, DECKS.control);
 
   for (const [name, heap] of Object.entries(into)) mesh(zone, heap, materials[name], `hm-lab-${name}`);
   merge(zone, new Set([...Object.values(mats), ...Object.values(mine)]));
 
-  // What the controls are worked by.
-  const [mx, my, mz] = LAYOUT.microscope;
-  hitBox(zone, 'hm-microscope', 0.45, 0.6, 0.45, mx, my + 0.25, mz);
-  hitBox(zone, 'hm-xenonite', 0.2, 0.3, 0.2, sw[0] + 0.05, sw[1], sw[2]);
+  const [mx, my, mz] = SCOPE;
+  hitBox(zone, 'hm-microscope', 0.56, 0.64, 0.57, mx - 0.13, my + 0.29, mz + 0.05);
+  hitBox(zone, 'hm-xenonite', 0.18, 0.30, 0.18, sw[0] + 0.05, sw[1], sw[2]);
+  hitBox(zone, 'hm-lab-layout', 0.15, 0.25, 0.21, layout[0] - 0.046, layout[1], layout[2]);
+  const wallControl = hitBox(zone, 'hm-xenonite-wall', 0.28, 0.32, 0.085, ...wallPanel);
   hitBox(zone, 'hm-ladder-lab-up', 0.8, 1.2, 0.4, HATCH.x, Y + 1.4, LAYOUT.ladder.rungs);
   hitBox(zone, 'hm-well-lab', 1.0, 0.6, 1.0, HATCH.x, Y + 0.3, HATCH.z);
 
-  // The lamps: one dim over the ladder bay, one over each light panel, and Rocky's beyond the wall.
-  const L = LAYOUT.lamps.lab;
-  lamp(zone, [L[0][0], TOP - 0.1, L[0][1]], LAMPS.white, { power: 1.6, distance: 3.5, lens: false });
-  for (const [x, z] of L.slice(1, 3)) lamp(zone, [x, TOP - 0.1, z], LAMPS.white, { power: 3.0, distance: 4, decay: 2, lens: false });
-  const far = lamp(zone, [0, TOP - 0.3, (XZ + B.z[0]) / 2], LAMPS.far, { power: 0, distance: 4.5, lens: false });
+  lamp(zone, [-0.57, TOP - 0.23, 1.38], '#DCE5E4', { power: 3.1, distance: 3.2, lens: false });
+  const near = lamp(zone, [-0.36, TOP - 0.17, -0.58], LAMPS.white, { power: 2.3, distance: 3.2, decay: 2, lens: false });
+  const work = lamp(zone, [0.04, 18.48, -2.31], '#E5EEDE', { power: 3.8, distance: 4.2, lens: false });
+  const far = lamp(zone, [0.12, 18.55, -4.05], '#F1E4C5', { power: 5.2, distance: 4.15, lens: false });
 
   const pictures = VIEWS.map((_, i) => canvasTex(Math.round(0.33 * 900), Math.round(0.22 * 900), view(i)));
   scope.material.map = pictures[0];
-  current = { xenonite, far, rockyLit, signal, lit: false, seen: {}, k: 0, last: null, scope: { step: 0, screen: scope, pictures, shown: 0 } };
-  return current;
+  const own = {
+    room: scene, shell, xenonite, wallControl, wallPanel, near, work, far, rockyLit, signal,
+    lit: false, seen: {}, k: 0, last: null, scene: 'open', shown: null, warm: false,
+    scope: { step: 0, screen: scope, pictures, shown: 0 },
+  };
+  own.setScene = (layout) => {
+    if (!SCENES.includes(layout)) return;
+    own.scene = layout;
+    showScene(own);
+  };
+  zone.userData.setLabScene = own.setScene;
+  showScene(own);
+  return own;
 }
 
-// The light on the far side, worked from its switch or from the wall itself: either flips it.
+export function roomPlan(plan, own) {
+  own.area = { ...AREAS[0], blocks: blocks[own.shown] };
+  return { ...plan, areas: plan.areas.map((area) => (area.id === own.area.id ? own.area : area)) };
+}
+
+const LAB_STORIES = { 'lab-open': 'open', 'lab-pod': 'pod', 'lab-partition': 'partition', 'lab-tube': 'partition' };
+
+function showScene(own) {
+  const story = own.room?.userData.hailmaryStory;
+  const layout = story ? LAB_STORIES[story] ?? 'open' : own.scene;
+  const warm = story === 'lab-tube';
+  if (own.shown === layout && own.warm === warm) return;
+  own.shown = layout;
+  own.warm = warm;
+  if (own.area) own.area.blocks = blocks[layout];
+  own.near.intensity = warm ? 0.8 : layout === 'open' ? 1.7 : 2.3;
+  own.work.intensity = warm ? 1.1 : 3.8;
+  own.far.position.z = warm ? -4.96 : -4.05;
+  own.far.color.set(warm ? '#FFB65F' : '#F1E4C5');
+  const { xenonite, wallControl, wallPanel } = own;
+  xenonite.visible = layout === 'partition';
+  if (xenonite.visible) {
+    wallControl.position.set(0.41, 17.66, XZ + 0.16);
+    wallControl.scale.set(1.28, 1.54, 0.45);
+  } else {
+    wallControl.position.set(...wallPanel);
+    wallControl.scale.set(0.28, 0.32, 0.085);
+  }
+}
+
+// The light on the far side, worked from its switch or from the wall itself.
 function flip(own, id, state) {
   if (!own?.far || own.seen[id] === state.count) return;
   own.seen[id] = state.count;
   own.lit = !own.lit;
 }
 
-const lightTip = () => (current?.lit ? "Rocky's side: put the light down" : "Rocky's side: light it");
+const lightTip = (own) => (own?.lit ? "Rocky's side: put the light down" : "Rocky's side: light it");
+const nextScene = (own) => SCENES[(SCENES.indexOf(own?.scene) + 1) % SCENES.length];
+const sceneNames = { open: 'open aisle', pod: 'xenonite pod', partition: 'xenonite partition' };
 
 export const controls = [
   {
     id: 'microscope', part: 'hm-microscope', kind: 'button', label: 'Microscope: zoom in', seconds: 0.9,
-    tip: () => ['Microscope: zoom in to one cell', 'Microscope: a Taumoeba feeding', 'Microscope: back to the smear'][current?.scope.step ?? 0],
+    tip: (own) => ['Microscope: zoom in to one cell', 'Microscope: a Taumoeba feeding', 'Microscope: back to the smear'][own?.scope.step ?? 0],
     move: (p, own, state) => {
       if (own?.scope) own.scope.step = state.count % 3;
+    },
+  },
+  {
+    id: 'lab-layout', part: 'hm-lab-layout', kind: 'switch', label: 'Lab layout', seconds: 0.3,
+    tip: (own) => `Lab layout: ${sceneNames[nextScene(own)]}`,
+    move: (p, own, state) => {
+      if (!own?.far || own.seen.layout === state.count) return;
+      own.seen.layout = state.count;
+      const next = nextScene(own);
+      const feet = own.feet;
+      if (own.area && feet && !standAt({ areas: [{ ...own.area, blocks: blocks[next] }], climb: CLIMB }, feet.x, feet.z, feet.y)) return;
+      own.setScene(next);
     },
   },
   { id: 'xenonite', part: 'hm-xenonite', kind: 'switch', label: "Rocky's side: light it", seconds: 0.3, tip: lightTip, move: (p, own, state) => flip(own, 'switch', state) },
@@ -1038,16 +1502,16 @@ export const controls = [
   { id: 'ladder-down-dorm', part: 'hm-well-lab', kind: 'ladder', act: 'go', label: 'Ladder: down to the Medical Bay', to: LADDER(DECKS.dorm, DECKS.lab).down },
 ];
 
-// Every frame: the light on Rocky's side comes up over a second and goes down the same, its panels
-// and the switch's lamp with it; the microscope's screen shows what it was last turned to.
-export function idle(t, own) {
+export function idle(t, own, drive = {}) {
   if (!own?.far) return;
+  own.feet = drive.zone === 'lab' ? drive.feet : null;
+  showScene(own);
   const dt = own.last === null ? 0 : Math.min(0.1, Math.max(0, t - own.last));
   own.last = t;
   own.k = clamp(own.k + (own.lit ? dt : -dt));
-  own.far.intensity = 6 * own.k;
-  own.rockyLit.emissiveIntensity = 0.32 * own.k;
-  own.signal.color.setRGB(0.29 + 0.71 * own.k, 0.2 + 0.58 * own.k, 0.09 + 0.3 * own.k);
+  own.far.intensity = (own.warm ? 5.3 : 5.2) + 5.4 * own.k;
+  own.rockyLit.emissiveIntensity = 0.06 + 0.28 * own.k;
+  own.signal.color.setRGB(0.23 + 0.77 * own.k, 0.12 + 0.55 * own.k, 0.045 + 0.25 * own.k);
   const { scope } = own;
   if (scope.shown !== scope.step) {
     scope.shown = scope.step;

@@ -214,7 +214,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const marker = glow(within, '#FFE6B0', 0.5, 0, -100, 0, 0.55);
     marker.visible = false;
     const windows = createWindows(within, { reuseBerthShadows: spec.interior.reuseBerthShadows });
-    const room = { scene: within, parts, zones, lamps, pool, controls, marker, windows, plan: spec.interior.plan ?? null, inner: null, zone: null };
+    const plan = within.userData.floorplan ?? spec.interior.plan ?? null;
+    const room = { scene: within, parts, zones, lamps, pool, controls, marker, windows, plan, inner: null, zone: null };
     rooms.set(spec.id, room);
     return room;
   }
@@ -286,7 +287,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // Where the feet may go, and the floor there: { y, zone } or null.
   function standing(x, z) {
     const interior = ship.spec.interior;
-    const plan = interior.plan;
+    const plan = ship.room?.plan ?? interior.plan;
     if (ship.where === 'porch') {
       const porch = plan.porch;
       if (porch.body) {
@@ -455,7 +456,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const pace = ((ship.where === 'porch' ? STROLL : walking) * dt) / Math.hypot(ahead, across);
       const dx = (-Math.sin(feet.yaw) * ahead + Math.cos(feet.yaw) * across) * pace;
       const dz = (-Math.cos(feet.yaw) * ahead - Math.sin(feet.yaw) * across) * pace;
-      const step = walkStep(feet, dx, dz, standing, ship.where === 'room' ? ship.spec.interior.plan : null);
+      const step = walkStep(feet, dx, dz, standing, ship.where === 'room' ? ship.room.plan : null);
       if (step) {
         feet.x = step.x;
         feet.z = step.z;
@@ -1440,7 +1441,10 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       }
       drive.seated = !!ship?.sitting;
       drive.where = ship?.where ?? null;
-      if (ship) ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive);
+      if (ship) {
+        const outsideParts = outside?.kind === 'orbit' ? outside.craft?.userData.parts : undefined;
+        ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive, outsideParts);
+      }
     },
     // What the cabin is doing, for a check from outside.
     report: () => ({
