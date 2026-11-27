@@ -8,11 +8,12 @@
 // aboard or not; aboard, idle below also brings the drive up with the flight's own measure.
 //
 // In the hull's coordinates (plan.js).
-import { THREE, basic, glow } from '../../../storyboard/rig.js';
+import { THREE, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { MID, ZC, RIM, DRIVE, LEGS, bellyAt } from './plan.js';
 
-const LIT = '#C5F2FF';
-const HALO = '#63DFF0';
+const LIT = new THREE.Color('#BFEAFF');
+const WHITE = new THREE.Color('#FFFCF4');
+const HALO = '#71EBDF';
 const STEAM = '#DADDE0';
 const ease = (p) => p * p * (3 - 2 * p);
 const between = (x, a, b) => ease(Math.min(1, Math.max(0, (x - a) / (b - a))));
@@ -42,6 +43,37 @@ function folded(gear) {
   return gear.group.visible ? Math.min(1, Math.max(0, 1 - left)) : 1;
 }
 
+// Soft contact under the saucer and the five pads, drawn once in the berth's local measure.
+function contactShadow(g) {
+  const wide = 17.6;
+  const deep = 17.2;
+  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+  material.map = canvasTex(256, 256, (pen, w, h) => {
+    const shade = (x, z, rx, rz, opacity) => {
+      pen.save();
+      pen.translate(w * (0.5 + x / wide), h * (0.5 + (z - ZC) / deep));
+      pen.scale(w * rx / wide, h * rz / deep);
+      const falloff = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+      falloff.addColorStop(0, `rgba(8, 11, 15, ${opacity})`);
+      falloff.addColorStop(0.68, `rgba(8, 11, 15, ${opacity * 0.62})`);
+      falloff.addColorStop(1, 'rgba(8, 11, 15, 0)');
+      pen.fillStyle = falloff;
+      pen.fillRect(-1, -1, 2, 2);
+      pen.restore();
+    };
+    shade(0, ZC, 8.7, 8.5, 0.38);
+    for (const [x, z] of LEGS) {
+      shade(x, z, 1.07, 1.10, 0.57);
+      shade(x, z, 0.79, 0.81, 0.97);
+    }
+  });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(wide, deep).rotateX(-Math.PI / 2), material);
+  shadow.name = 'falcon-landing-contact';
+  shadow.position.set(0, 0.014, ZC);
+  g.add(shadow);
+  return shadow;
+}
+
 // The band, its halo and the steam, all off; `parts` are the hull's, whose ramp is shut before the
 // burn. Returns the parts that idle uses.
 export function build(g, parts, doors) {
@@ -60,11 +92,14 @@ export function build(g, parts, doors) {
     g.add(mesh);
     return mesh;
   };
-  const band = arc(RIM + 0.044, DRIVE.high * 1.18, 0.93);
-  band.material.map = feather(0.80);
-  const halo = arc(RIM + 0.19, DRIVE.high * 2.43, 0.56);
+  const band = arc(RIM + 0.062, DRIVE.high * 1.49, 0.96);
+  band.material.map = feather(0.67);
+  const halo = arc(RIM + 0.22, DRIVE.high * 2.72, 0.58);
+  halo.position.y -= 0.13;
   halo.material.color.set(HALO);
   halo.material.map = feather();
+  const flare = glow(g, WHITE, 2.8, 0, MID - 0.04, ZC - RIM - 0.12, 0);
+  flare.scale.set(2.8, 1.85, 1);
   // A puff of steam beside each leg, under the belly, and a wider one under the middle.
   const puffs = [...LEGS, [0, ZC]].map(([x, z], i) => {
     const sprite = glow(g, STEAM, i === LEGS.length ? 7 : 4.5, x * 0.9, Math.min(1.0, bellyAt(x, z) * 0.45), z * 0.9 + ZC * 0.1, 0);
@@ -73,7 +108,7 @@ export function build(g, parts, doors) {
     return sprite;
   });
   const state = {
-    band, halo, puffs, gear, parts, doors,
+    band, halo, flare, puffs, gear, parts, doors, contact: contactShadow(g),
     requested: 0,
     shown: 0,
     aboard: 0,
@@ -103,14 +138,21 @@ function stowRamp(state, fold) {
 function light(state) {
   const fold = folded(state.gear);
   stowRamp(state, fold);
+  const contact = 1 - between(Math.max(fold, state.exterior, state.aboard), 0.02, 0.14);
+  state.contact.visible = contact > 0.01;
+  state.contact.material.opacity = contact;
   const level = Math.max(between(fold, 0.5, 0.95), state.exterior, state.aboard);
   if (fold === state.lastFold && level === state.lastLevel) return;
   state.lastFold = fold;
   state.lastLevel = level;
+  state.band.material.color.copy(LIT).lerp(WHITE, between(level, 0.45, 1));
   state.band.material.opacity = level * state.band.userData.full;
   state.band.visible = level > 0.01;
   state.halo.material.opacity = level * state.halo.userData.full;
   state.halo.visible = state.band.visible;
+  const thrust = between(level, 0.62, 0.99);
+  state.flare.visible = thrust > 0.01;
+  state.flare.material.opacity = 0.94 * thrust;
   // Steam while the gear is between down and half away, either way: lifting or setting down.
   const steam = fold > 0.01 && fold < 0.75 ? Math.sin((Math.PI * (fold - 0.01)) / 0.74) : 0;
   for (const [i, sprite] of state.puffs.entries()) {
