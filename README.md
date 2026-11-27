@@ -119,7 +119,7 @@ node bridge/service.mjs remove     # stop it and forget it
 node bridge/service.mjs update     # fetch this copy's code again from where it came from
 ```
 
-`update` reads `~/.config/herdr-world/origin`, an rsync source such as `someone@host:herdr-world/`, and copies over ssh, leaving out `.git` and `.impeccable`. The copy holding the original has no such file.
+`update` reads `~/.config/herdr-world/origin`, an rsync source such as `someone@host:herdr-world/`, and copies the original's last commit over ssh (`git archive`), so edits still in progress there are not copied and each machine keeps its own `fleet.json`. An original that is not a git checkout is copied as it stands, with a warning. The copy holding the original has no such file.
 
 `node bridge/check.mjs [seconds]` listens to the running bridge (8 seconds by default) and prints one line per machine: whether it answers, how many agents it has in each state, and whose bridge gives its ships.
 
