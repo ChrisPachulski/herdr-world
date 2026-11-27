@@ -1,450 +1,596 @@
-// Matched shots of the Arwing as it is: for each frame of the reference board
-// (refs/arwing/board.md), the camera put where it best matches that frame's view of our ship, and a
-// pair made of the frame (left) and our shot (right), the same height. Outside, the camera orbits
-// the berthed hull at the frame's angle; a frame taken on a flat render, in flight or in space hides
-// the hangar, the other ships and the boarding stand (ground equipment, which stays on the berth in
-// flight) against the frame's background; a frame taken in a hangar hides only what of the hangar
-// stands in the line of sight. Inside, the owner boards up the stand and over the rim, stands on the
-// seat pad, and the camera is held where the frame's camera stands, looking where it looks; the
-// views from the seat are taken seated, docked, on the run out to the planet and in orbit. Frames
-// of what our ship lacks (the Walker legs, a second ship, the game's own HUD over the hull) get the
-// nearest view of ours, labelled missing.
-//
-//   PORT=<port> UNCAP=1 node run.mjs "" p-arwing.mjs <ours dir>
-//
-// ONLY=<n,n,...> shoots only those frames.
-//
-// The ship's own code is untouched; the camera is held by wrapping the page's render, in this page
-// only. The berth is this page's own (w-arwing.mjs). Pairs go to PAIRS (default ../pairs beside this
-// rig), the frames are read from REFS (default ../../refs/arwing).
+// Paired views of the live Arwing. Run from its private rig with ONLY=01,07 to select frames.
+// Neutral views use the production hull and gear path. Range shots use the current room's
+// targets and ordnance after working its controls.
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { rep, walkTo, route, until, board, closePanel } from './common.mjs';
-import { docked, ROUND, UP, TREAD, LIP } from './w-arwing.mjs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { docked, closePanel } from './w-arwing.mjs';
 
-const SHIP = 'arwing';
+const { until } = await import(pathToFileURL(path.resolve('common.mjs')).href);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REFS = process.env.REFS || path.join(HERE, '..', '..', 'refs', SHIP);
-const PAIRS = process.env.PAIRS || path.join(HERE, '..', 'pairs');
-const { HELM, LANDING } = await import(path.join(process.env.LANE, 'world/ships/arwing/plan.js'));
-const H = 600;                                                      // every shot's height; its width follows its frame
-const GREY = '#7F7F7F';                                             // the flat grey behind the official renders
-const SPACE = '#020306';                                            // the sky of a frame taken in space
-const SKY = '#5E86BE';                                              // a day sky, behind a frame flown over a planet
-const BLACK = '#000000';
-const M = [0, 2.4, 1.0];                                            // the hull's middle, near enough, in its own coordinates
+const REFS = process.env.REFS || path.resolve(process.env.LANE, '..', '..', 'refs', 'arwing');
+const PAIRS = process.env.PAIRS || path.resolve(process.env.LANE, '..', 'pairs');
+const { HELM, FLIGHT_HELM, atBerth } = await import(pathToFileURL(path.resolve(process.env.LANE, 'world/ships/arwing/plan.js')).href);
+const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',').map((n) => n.trim().padStart(2, '0'))) : null;
+const H = 600;
+const GREY = '#7F7F7F';
+const BLACK = '#080B13';
+const SKY = '#576E94';
+const FILM = [0, 1.8, 0.9];
+const WALKER = [0, 2.7, -0.8];
+const fighter = (eye, options = {}) => ({ eye, look: FILM, sky: GREY, fold: 1, fit: 0.88, ...options });
+const walker = (eye, options = {}) => ({ eye, look: WALKER, sky: BLACK, fold: 0, fit: 0.82, ...options });
+const seat = (fov, look = FLIGHT_HELM.look) => ({ eye: HELM.eye, look: atBerth(look), fov });
 
-// Outside, in the hull's coordinates (+z the nose, +x the pilot's left, the deck y = 0). `sky` hides
-// the hangar and the stand and sets the background; `up` is the camera's up, for a frame where the
-// ship is rolled; `note` is added to our half's label, `missing` replaces it.
-const OUTSIDE = [
-  { n: '01', eye: [0, 2.7, 46], look: [0, 2.35, 0], fov: 13, sky: GREY },
-  { n: '02', eye: [26, 9, -9], look: [0, 2.4, 0.8], fov: 26, sky: GREY },
-  { n: '03', eye: [0, 50, 1.0], look: [0, 2.4, 1.0], fov: 20, up: [0, 0, -1], sky: GREY },
-  { n: '04', eye: [17, 25, 15], look: [0, 2.4, 0.5], fov: 24, sky: GREY },
-  { n: '05', eye: [5, 15, 31], look: [0, 2.3, 0.5], fov: 19, up: [-0.6, 0.8, 0], sky: GREY },
-  { n: '06', eye: [-20, 7, 26], look: [0, 2.4, 0.5], fov: 21, sky: GREY },
-  { n: '07', eye: [9, 13, 32], look: [0, 2.4, 0.5], fov: 34, sky: GREY, missing: 'the other three ships of the squad (one Arwing, the same paint)' },
-  { n: '08', eye: [4.6, 4.4, 11.5], look: [0.2, 2.4, 1.5], fov: 44, stand: false, note: 'lying on its blades on its berth, the hangar behind; the work platform left out of this view' },
-  { n: '09', eye: [-2, 7.5, -15], look: [0.8, 3.4, 8], fov: 60, sky: SPACE, note: 'the ring station and the bolt not ours' },
-  { n: '10', eye: [7, 1.4, -15], look: [-2.5, 2.8, 4], fov: 48, up: [0.35, 0.94, 0], sky: SKY, note: 'the city road and the boost glow not ours' },
-  { n: '11', eye: [6, 5.5, -34], look: [2.5, 2.2, 0], fov: 40, up: [0.25, 0.97, 0], sky: SKY, note: 'over water in the frame; our HUD is in the cockpit (23)' },
-  { n: '12', eye: [0.5, 6, -38], look: [0, 2.2, 0], fov: 40, sky: SKY, note: 'over water in the frame; our HUD is in the cockpit (23)' },
-  { n: '13', eye: [-2, 3.5, -46], look: [-3, 2.4, 0], fov: 40, sky: SPACE, note: 'the explosion not ours; our HUD is in the cockpit (23)' },
-  { n: '14', eye: [-3, 5.5, -15], look: [0.5, 2.6, 3], fov: 44, up: [0.75, 0.66, 0], sky: SKY, note: 'the tower and the city not ours' },
-  { n: '15', eye: [-9, 1.6, 16], look: [0, 2.6, 0], fov: 50, sky: SKY, missing: 'the Walker legs (ours is the fighter only); the city not ours' },
-  { n: '16', eye: [-12, 4, 14], look: [0, 2.4, 0], fov: 40, sky: BLACK, missing: 'the Walker legs and the nose-up stance (ours: the fighter)' },
-  { n: '17', eye: [-26, 2.4, 1], look: [0, 2.4, 1], fov: 30, sky: '#0E1C3A', missing: 'the Walker legs, side on (ours: the fighter, side on)' },
-  { n: '18', eye: [-22, 3.2, 2], look: [0, 2.4, 1], fov: 32, missing: 'the Walker legs (ours: the fighter on its berth, side on)' },
-  { n: '19', eye: [-3, 2.6, 20], look: [0, 2.4, 0], fov: 46, missing: 'the Walker in a corridor (ours: the fighter on its berth)' },
-  { n: '20', eye: [-30, 2.4, 1], look: [0, 2.4, 1], fov: 28, sky: BLACK, missing: 'the change from Walker to fighter (ours: the fighter only)' },
-  { n: '21', eye: [9, 6.5, 15], look: [0, 2.4, 0], fov: 56, missing: 'the Walker stance; ours: lying on its blades beside the work platform and the berth dressing' },
-  { n: '22', eye: [12, 7.5, 18], look: [0, 2.2, 0], fov: 60, missing: 'the Walker stance; ours: lying on its blades beside the work platform and the berth dressing' },
-  { n: '27', eye: [9, 6, 25], look: [0, 2.4, 0.5], fov: 27, sky: BLACK, note: 'the frame is the 64 3D model (lineage)' },
-  { n: '28', eye: [0.5, 3.0, -17], look: [0, 2.4, 0], fov: 32, sky: '#3A3A3A', note: 'the frame is the 64 3D concept (lineage); ours from behind' },
-  { n: '31', eye: [-10, 9, 22], look: [0, 2.4, 0.5], fov: 29, sky: GREY, note: 'the frame is the 1997 model (lineage)' },
-];
+const STATIC = {
+  '01': fighter([0, 1.8, 60], { fit: 0.94 }),
+  '02': fighter([56, 5.6, 28.9]),
+  '03': fighter([0, 60, 0.9], { up: [0, 0, -1], fit: 0.87 }),
+  '04': fighter([21, 39, 24]),
+  '05': fighter([13, 14.1, 45], { roll: 0.56 }),
+  '06': fighter([-21, 9, 44], { fit: 0.93 }),
+  '07': fighter([2.7, 7.0, 17.5], { formation: 'flight', fit: 0, fov: 53, look: [0, 3.7, -3] }),
+  '08': fighter([-4.7, 4.45, 11.8], { fit: 0, fov: 52, hangar: true, cabin: true, look: [-0.26, 2.06, 3.28] }),
+  '09': fighter([-7, 8.9, -29], { up: [0.38, 0.925, 0], fit: 0.73, sky: BLACK, power: 0.75 }),
+  '14': fighter([-12, 7.2, -23], { roll: -0.22, bank: -0.48, fit: 0, fov: 44, look: [3, 4.3, 8], relay: true, sky: SKY, power: 0.72 }),
+  '15': walker([-7.4, 4.25, 12.7], { sky: SKY, formation: 'walker', fit: 0, fov: 55, look: [-0.9, 3.05, -2.6], relay: true }),
+  '16': walker([-11, 5, 23], { fit: 0.89 }),
+  '17': walker([-18, 4.5, 16], { sky: '#102035' }),
+  '18': walker([-14, 4.3, 14], { hangar: true, fit: 0, fov: 38 }),
+  '20': walker([-30, 5.6, 17], { look: [0, 3.6, -0.4], halfHeight: 5.5 }),
+  '21': walker([-12, 7.5, 19], { hangar: true, open: true, park: true, fit: 0, fov: 53, look: [-0.9, 2.4, 2.2] }),
+  '22': walker([-16, 9.5, 22], { hangar: true, open: true, park: true, fit: 0, fov: 48, look: [-0.6, 2.1, 1.4] }),
+  '25': fighter([0.18, 3.90, 4.08], { cabin: true, fit: 0, fov: 45, look: [0, 2.82, 0.20], sky: '#253548' }),
+  '27': fighter([11, 14, 35], { sky: BLACK, up: [-0.34, 0.94, 0] }),
+  '28': fighter([1.4, 3.5, -25], { fit: 0.76, sky: '#364151' }),
+  '31': fighter([-11, 13, 30]),
+  '36': fighter([13, 14.1, 45], { sky: BLACK, roll: 0.56 }),
+  '37': walker([-7, 3.7, 25]),
+  '38': walker([-28, 5.6, 16.7], { fold: 0.50, fit: 0.89 }),
+  '39': fighter([12, 25, 30], { sky: BLACK, up: [-0.32, 0.94, 0] }),
+  '40': walker([12, 6.4, 26], { sky: GREY, fold: 0.39, fit: 0.89 }),
+  '41': walker([-20, 7.5, -11], { sky: GREY }),
+  '42': fighter([35, 2.6, 0.9], { sky: '#E2E5E6' }),
+  '43': walker([-22, 15, 14], { fold: 0.69, sky: '#E2E5E6' }),
+  '44': walker([-21, 4, 13], { sky: '#E2E5E6' }),
+  '45': walker([-7, 2.7, 5], { fit: 0, fov: 36, look: [-2, 1.5, -0.55], sky: '#CBD0D2' }),
+};
 
-// Inside, in the room's coordinates, which are the hull's (plan.js: scale 1, turn 0), standing on
-// the seat pad; the eye over the panel looking aft at the seat, as the promo's camera looks in
-// through the windscreen.
-const INSIDE = [
-  { n: '25', eye: [0, 3.06, 1.0], look: [0, 2.82, -1.0], fov: 74, note: 'no pilot modelled' },
-  { n: '26', eye: [0, 2.92, 0.92], look: [0, 2.72, -1.0], fov: 84, note: 'no pilot modelled' },
-];
-
-// From the seat, docked: the panel and the stick under the windscreen (29), the screens (30, 33).
-const SEATED = [
-  { n: '29', eye: HELM.eye, look: [0, 2.35, 2.8], fov: 72, note: 'docked; the frame is the 64 3D concept (lineage)' },
-  { n: '30', eye: HELM.eye, look: [0, 2.55, 1.6], fov: 46, note: 'docked; the frame is the 64 3D concept (lineage)' },
-  { n: '33', eye: HELM.eye, look: [-0.3, 2.78, 1.1], fov: 30, missing: 'the game\'s stat card (ours: the status screen)' },
-];
-
-// On the run out to the planet, from the seat: the run itself (34), the barrel roll (35).
-const RUN = [
-  { n: '34', eye: HELM.eye, look: HELM.look, fov: 62, note: 'the run out to the planet; the frame is 64 (lineage)' },
-  { n: '35', eye: HELM.eye, look: HELM.look, fov: 62, roll: true, note: 'the barrel roll, from the seat; the frame is 64 3D from outside (lineage)' },
-];
-
-// From the seat in orbit: the view through the canopy (23, 24), and the HUD (32).
-const ORBIT = [
-  { n: '23', eye: HELM.eye, look: [0, 1.2, 20.35], fov: 50, aspect: 16 / 9, note: 'in orbit; the frame is the GamePad view over mountains' },
-  { n: '24', eye: HELM.eye, look: HELM.look, fov: 50, aspect: 16 / 9, fire: true, note: 'in orbit, the lasers fired' },
-  { n: '32', eye: HELM.eye, look: HELM.look, fov: 62, note: 'in orbit; the frame is the 64 HUD (lineage)' },
-];
-
-// Every view by its frame's number, with its label.
-export const VIEWS = Object.fromEntries([...OUTSIDE, ...INSIDE, ...SEATED, ...RUN, ...ORBIT].map((v) => [v.n, { missing: v.missing ?? null, note: v.note ?? null }]));
-
-// Hide every HTML overlay: only the world's canvas is in the picture.
-const bare = (page) => page.evaluate(() => {
-  const view = document.getElementById('view');
-  for (const el of document.body.querySelectorAll('*')) if (el !== view && !el.contains(view)) el.style.visibility = 'hidden';
+export const VIEWS = Object.fromEntries([
+  ...Object.keys(STATIC), '10', '11', '12', '13', '19', '29', '30', '33', '34', '46', '47', '48', '49', '50',
+].map((n) => [n, {}]));
+Object.assign(VIEWS, {
+  '07': { note: 'four Herdr airframes in formation' },
+  '10': { note: 'banked boost and twin blue fire in the Herdr orbital range' },
+  '11': { note: 'blue twin tracks in the Herdr orbital range' },
+  '12': { note: 'green twin tracks in the Herdr orbital range' },
+  '13': { note: 'Nova detonation in the Herdr orbital range' },
+  '19': { note: 'a planted stride in the Walker course' },
+  '20': { note: 'three intermediate poses on departure and return' },
+  '21': { note: 'open service pose and folded fighter' },
+  '22': { note: 'open service pose and folded fighter' },
+  '25': { note: 'closed glass, empty seat' },
+  '33': { note: 'Herdr systems panel and Nova inventory' },
+  '46': { note: 'wingmate health and radio cue in the orbital range' },
+  '47': { note: 'target acquisition in the orbital range' },
+  '48': { note: 'twin blue tracks seen through the canopy' },
+  '49': { note: 'single green shot from the moving Walker' },
+  '50': { note: 'nested brackets on the live Walker course target' },
 });
 
-// Hold the camera at a view from now on: put in place before every picture taken with it, after
-// everything else in the frame has moved it. `view` is in the drawn scene's coordinates.
-const pin = (page, view) => page.evaluate((v) => {
-  const w = window.herdrWorld;
-  const { camera, renderer, voyage } = w;
-  w.pinned = v;
-  if (w.camMask === undefined) w.camMask = camera.layers.mask;
-  camera.layers.mask = w.camMask;
-  if (w.pinWrapped) return;
-  w.pinWrapped = true;
-  const place = () => {
-    const p = w.pinned;
-    if (!p) return;
-    const V = camera.position.constructor;
-    camera.position.set(...p.eye);
-    camera.up.set(...(p.up ?? [0, 1, 0])).normalize();
-    camera.lookAt(new V(...p.look));
-    camera.up.set(0, 1, 0);
-    if (camera.fov !== p.fov) {
-      camera.fov = p.fov;
-      camera.updateProjectionMatrix();
-    }
-    if (p.only) camera.layers.set(31);                // a frame on a flat background: only what is on the ship's own layer
-    camera.updateMatrixWorld(true);
-  };
-  const pre = voyage.prerender;
-  voyage.prerender = (r) => {
-    place();
-    return pre(r);
-  };
-  const render = renderer.render.bind(renderer);
-  renderer.render = (scene, cam) => {
-    if (cam === camera) place();
-    const done = render(scene, cam);
-    // A picture asked for is read off the canvas straight after the world is drawn into it.
-    if (cam === camera && w.grab) {
-      const take = w.grab;
-      w.grab = null;
-      take(renderer.domElement.toDataURL('image/png'));
-    }
-    return done;
-  };
-}, view);
-
-// A view in the hull's coordinates, in the hangar's.
-const toWorld = (page, view) => page.evaluate(([id, v]) => {
-  const { sorties } = window.herdrWorld;
-  const s = sorties.list().find((entry) => entry.id === id && entry.state === 'docked');
-  const t = sorties.track(s.key);
-  const [hx, hy, hz] = [t.home.x, t.home.y, t.home.z];
-  const [fx, fz] = [t.forward.x, t.forward.z];
-  const at = ([x, y, z]) => [hx + fz * x + fx * z, hy + y, hz - fx * x + fz * z];
-  const dir = ([x, y, z]) => [fz * x + fx * z, y, -fx * x + fz * z];
-  return { eye: at(v.eye), look: at(v.look), up: v.up ? dir(v.up) : null, fov: v.fov, key: s.key };
-}, [SHIP, view]);
-
-// Outside: the other ships hidden, and whatever of the hangar stands between the eye and the hull;
-// or, for a frame on a flat background, everything but the hull itself (the stand too), against it.
-const clear = (page, view) => page.evaluate((v) => {
-  const { sorties, scene } = window.herdrWorld;
-  for (const o of window.arwingHidden ?? []) o.visible = true;
-  window.arwingHidden = [];
-  if (window.arwingSky === undefined) window.arwingSky = { background: scene.background, fog: scene.fog };
-  scene.background = window.arwingSky.background;
-  scene.fog = window.arwingSky.fog;
-  const craft = sorties.craft(v.key)?.craft;
-  if (!craft) return 0;
-  craft.updateMatrixWorld(true);
-  const own = new Set();
-  craft.traverse((o) => own.add(o));
-  for (const s of sorties.list()) {
-    const made = s.key === v.key ? null : sorties.craft(s.key)?.craft;
-    if (made && made.visible) {
-      made.visible = false;
-      window.arwingHidden.push(made);
-    }
-  }
-  const solid = [];
-  scene.traverse((o) => {
-    if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible && !own.has(o)) solid.push(o);
-  });
-  if (v.sky) {
-    for (const o of solid) {
-      o.visible = false;
-      window.arwingHidden.push(o);
-    }
-    // The hull and the hangar's lights on a layer of their own, so whatever of the hangar shows
-    // itself again each frame (lamps, lanes) is still left out of the picture. The landing gear
-    // is folded away, as it is in flight and in every frame.
-    const mark = (o) => {
-      if (o.userData?.ground || o.userData?.gear) {
-        if (o.visible) {
-          o.visible = false;
-          window.arwingHidden.push(o);
-        }
-        return;
-      }
-      o.layers.enable(31);
-      o.children.forEach(mark);
-    };
-    mark(craft);
-    scene.traverse((o) => {
-      if (o.isLight) o.layers.enable(31);
-    });
-    const tone = craft.children.find((o) => o.material?.color)?.material.color.clone();
-    if (tone) scene.background = tone.set(v.sky);
-    scene.fog = null;
-    return window.arwingHidden.length;
-  }
-  // The stand left out of the picture, for a frame that has none in front of the ship.
-  if (v.stand === false) craft.traverse((o) => {
-    if (o.userData?.ground && o.visible) {
-      o.visible = false;
-      window.arwingHidden.push(o);
-    }
-  });
-  // Lines of sight from the eye to points over the hull: any hangar box they cross is hidden.
-  const V = craft.position.constructor;
-  const eye = new V(...v.eye);
-  const pts = [];
-  for (let x = -7; x <= 7; x += 1.75) for (let z = -6; z <= 8.4; z += 1.6) for (const y of [0.6, 2.4, 4.0]) pts.push(craft.localToWorld(new V(x, y, z)));
-  for (const o of solid) {
-    if (!o.geometry) continue;
-    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-    const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
-    if (b.max.y <= 0.3 && v.eye[1] > 0.2) continue;
-    for (const to of pts) {
-      const d = to.clone().sub(eye);
-      const far = d.length();
-      d.normalize();
-      let lo = 0;
-      let hi = far - 0.5;
-      let hit = true;
-      for (const k of ['x', 'y', 'z']) {
-        if (Math.abs(d[k]) < 1e-9) {
-          if (eye[k] < b.min[k] || eye[k] > b.max[k]) hit = false;
-          continue;
-        }
-        let a = (b.min[k] - eye[k]) / d[k];
-        let c = (b.max[k] - eye[k]) / d[k];
-        if (a > c) [a, c] = [c, a];
-        lo = Math.max(lo, a);
-        hi = Math.min(hi, c);
-        if (lo > hi) hit = false;
-      }
-      if (hit) {
-        o.visible = false;
-        window.arwingHidden.push(o);
-        break;
-      }
-    }
-  }
-  return window.arwingHidden.length;
-}, view);
-
-// Everything hidden for the outside shots shown again, the sky and the camera given back.
-const restore = (page) => page.evaluate(() => {
-  const { scene } = window.herdrWorld;
-  for (const o of window.arwingHidden ?? []) o.visible = true;
-  window.arwingHidden = [];
-  if (window.arwingSky) {
-    scene.background = window.arwingSky.background;
-    scene.fog = window.arwingSky.fog;
-  }
-  window.herdrWorld.pinned = null;
-});
-
-// The font for the pairs' labels: FONT, or the first of a few common ones found on this machine.
-function font() {
-  if (process.env.FONT) return process.env.FONT;
-  const roots = ['/System/Library/Fonts/Supplemental', '/usr/share/fonts', path.join(process.env.SystemRoot || 'C:\\Windows', 'Fonts')];
-  for (const root of roots) {
-    if (!existsSync(root)) continue;
-    const found = readdirSync(root, { recursive: true }).map(String).find((f) => /^(Arial Bold|DejaVuSans-Bold|arialbd)\.ttf$/i.test(path.basename(f)));
-    if (found) return path.join(root, found);
-  }
-  return null;
+const frameOf = (n) => readdirSync(path.join(REFS, 'frames')).find((f) => f.startsWith(`${n}-`));
+function widthOf(n) {
+  const file = path.join(REFS, 'frames', frameOf(n));
+  const out = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', file], { encoding: 'utf8' });
+  return Math.round(H * Number(/pixelWidth: (\d+)/.exec(out)[1]) / Number(/pixelHeight: (\d+)/.exec(out)[1]));
 }
 
-// The frame for `n`, and its width over its height.
-const frameOf = (n) => readdirSync(path.join(REFS, 'frames')).find((f) => f.startsWith(`${n}-`)) ?? null;
-function aspect(n) {
-  const ref = frameOf(n);
-  if (!ref) return 16 / 9;
-  const [w, h] = execFileSync('magick', ['identify', '-format', '%w %h', path.join(REFS, 'frames', ref)], { encoding: 'utf8' }).trim().split(' ').map(Number);
-  return w / h;
-}
-
-// The pair for frame `n`: the frame and our shot, both 600 px high, side by side, each labelled
-// over its top.
-export function pair(n, ours, { missing = null, note = null } = {}) {
+export function pair(n, ours, { note } = {}) {
   const ref = frameOf(n);
   if (!ref || !existsSync(ours)) return null;
   mkdirSync(PAIRS, { recursive: true });
   const out = path.join(PAIRS, `${n}.jpg`);
-  const face = font();
-  const name = ref.replace(/\.jpg$/, '');
-  const ourText = missing ? `ours ${n}: missing ${missing}` : note ? `ours ${n} (${note})` : `ours ${n}`;
-  // A half: the picture 600 px high, under its label set as a caption that wraps to its width.
-  const half = (file, text) => {
-    const [w, h] = execFileSync('magick', ['identify', '-format', '%w %h', file], { encoding: 'utf8' }).trim().split(' ').map(Number);
-    const width = Math.round((H * w) / h);
-    return ['(', ...(face ? ['-font', face] : []), '-background', '#111111', '-fill', '#F2F2F2', '-size', `${width - 16}x52`, '-gravity', 'center', `caption:${text}`, '-bordercolor', '#111111', '-border', '8x0', '(', file, '-resize', `x${H}`, ')', '-append', ')'];
-  };
-  execFileSync('magick', [
-    ...half(path.join(REFS, 'frames', ref), `reference ${name}`),
-    ...half(ours, ourText),
-    '-background', '#111111', '-gravity', 'north', '+append', '-quality', '88', out,
-  ]);
+  const helper = [path.join(HERE, 'pair.py'), path.resolve('pair.py')].find(existsSync);
+  if (!helper) throw new Error('The pair.py compositor is missing from the walk and rig directories');
+  execFileSync('python3', ['-I', helper, path.join(REFS, 'frames', ref), ours, out, `reference ${path.parse(ref).name}`, note ? `ours ${n} (${note})` : `ours ${n}`]);
   return out;
 }
 
-// A picture of the world as drawn, read off the canvas in the frame it is drawn, so a busy page's
-// compositor cannot hold it up; written to <dir>/<n>.png.
-async function snap(page, dir, n) {
-  const data = await page.evaluate(() => new Promise((done) => {
-    window.herdrWorld.grab = done;
-    setTimeout(() => done(null), 20000);
-  }));
-  if (!data) throw new Error(`FAILED: no frame drawn for ${n} in 20 s`);
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${n}.png`);
-  writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
-  console.log(`shot ${file}`);
-  return file;
+async function install(page) {
+  await page.evaluate(async () => {
+    const w = window.herdrWorld;
+    const { THREE, basic, box, cyl, std } = await import('/storyboard/rig.js');
+    const { buildShip, setGear } = await import('/world/ships/index.js');
+    const { airframe, burnExterior } = await import('/world/ships/arwing/hull.js');
+    const { trainingState } = await import('/world/ships/arwing/combat.js');
+    const { motion } = await import('/world/ships/arwing/kit.js');
+    const { OPEN, WALKER_RISE } = await import('/world/ships/arwing/plan.js');
+    const { renderer, camera, voyage } = w;
+    const lab = new THREE.Scene();
+    const fill = new THREE.HemisphereLight('#EDF5FF', '#77859E', 1.85);
+    const key = new THREE.DirectionalLight('#FFF1E1', 2.25);
+    key.position.set(-7, 12, 7);
+    const rim = new THREE.DirectionalLight('#B6D7FF', 1.15);
+    rim.position.set(6, 3, -9);
+    lab.add(fill, key, rim);
+
+    const craft = buildShip('arwing');
+    const { paint, parts, spec } = craft.userData;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ color: '#343F50', roughness: 0.86 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, -0.024, 22);
+    lab.add(craft, floor);
+    const fittings = new THREE.Group();
+    spec.cockpit(fittings, paint, parts);
+    lab.add(fittings);
+    const relay = new THREE.Group();
+    const deck = std('#344957', { rough: 0.72 });
+    const alloy = std('#9DAEBC', { rough: 0.61, metal: 0.18 });
+    const dark = std('#384C65', { rough: 0.70 });
+    const signal = basic('#67DAFF');
+    box(relay, 58, 0.7, 78, deck, 0, -0.37, 0, false);
+    for (const x of [-9.8, 9.8]) {
+      box(relay, 0.43, 0.018, 59, signal, x, -0.01, -2, false);
+      for (let z = -33; z <= 28; z += 12) box(relay, 0.40, 0.85, 0.4, alloy, x * 1.27, 0.46, z, false);
+    }
+    const tower = new THREE.Group();
+    relay.add(tower);
+    cyl(tower, 2.2, 3.6, 1.2, alloy, 0, 0.6, 0, 6, false);
+    for (const x of [-1.15, 1.15]) {
+      const mast = box(tower, 1.55, 15, 2.2, x < 0 ? dark : alloy, x, 7.6, 0, false);
+      mast.rotation.z = -x * 0.075;
+      box(tower, 0.17, 9.7, 0.04, signal, x * 0.98, 7.0, 1.13, false).rotation.z = mast.rotation.z;
+    }
+    box(tower, 9.6, 0.72, 3.2, dark, 0, 15.1, 0, false);
+    for (const side of [-1, 1]) {
+      box(tower, 2.75, 2.75, 0.57, alloy, side * 2.9, 16.6, 0, false).rotation.z = -side * 0.19;
+      box(tower, 2.05, 0.12, 0.05, signal, side * 2.9, 16.75, 0.3, false).rotation.z = -side * 0.19;
+    }
+    lab.add(relay);
+    const formation = {
+      flight: [[-13.5, 7, -22, -0.28, -0.34], [12.4, 9.2, -32, 0.20, 0.24], [10, 1.2, -54, -0.12, 0.29]],
+      walker: [[-14.4, 9.6, -30, 0.34, -0.38], [16, 11.8, -24, -0.29, 0.26]],
+    };
+    const wingmates = formation.flight.map(() => {
+      const set = new THREE.Group();
+      const air = airframe(set, paint, { detail: false });
+      set.userData.airframe = air;
+      lab.add(set);
+      return set;
+    });
+
+    // Fit orthographically in camera coordinates so the same pose has a predictable margin.
+    const vector = (at) => new THREE.Vector3(...at);
+    function lens(view) {
+      const { x, y } = renderer.getSize(new THREE.Vector2());
+      const aspect = x / y;
+      const halfHeight = view.halfHeight ?? 1;
+      const cam = (view.fit || view.halfHeight) ? new THREE.OrthographicCamera(-aspect * halfHeight, aspect * halfHeight, halfHeight, -halfHeight, 0.1, 300)
+        : new THREE.PerspectiveCamera(view.fov, aspect, 0.1, 300);
+      cam.position.copy(vector(view.eye));
+      if (view.up) cam.up.copy(vector(view.up));
+      cam.lookAt(vector(view.look));
+      if (view.roll) cam.rotateZ(view.roll);
+      cam.updateMatrixWorld(true);
+      if (view.fit) {
+        const bounds = new THREE.Box2();
+        const point = new THREE.Vector3();
+        const p = new THREE.Vector2();
+        const transform = new THREE.Matrix4();
+        lab.updateMatrixWorld(true);
+        const subjects = view.formation ? [craft, ...wingmates] : [craft];
+        for (const subject of subjects) subject.traverseVisible((obj) => {
+          if (!obj.isMesh) return;
+          transform.multiplyMatrices(cam.matrixWorldInverse, obj.matrixWorld);
+          const positions = obj.geometry.getAttribute('position');
+          for (let i = 0; i < positions.count; i += 1) {
+            point.fromBufferAttribute(positions, i).applyMatrix4(transform);
+            bounds.expandByPoint(p.set(point.x, point.y));
+          }
+        });
+        const span = bounds.getSize(new THREE.Vector2());
+        const mid = bounds.getCenter(new THREE.Vector2());
+        const half = Math.max(span.x / aspect, span.y) / (2 * view.fit);
+        Object.assign(cam, { left: mid.x - half * aspect, right: mid.x + half * aspect, top: mid.y + half, bottom: mid.y - half });
+        cam.updateProjectionMatrix();
+      }
+      return cam;
+    }
+
+    const render = renderer.render.bind(renderer);
+    let pinned = null;
+    let foldRun = null;
+    const thresholds = [[0.20, 0.48, 0.74], [0.74, 0.48, 0.20]];
+    const sampleFold = () => {
+      if (!foldRun) return;
+      const { ship, view, rows } = foldRun;
+      const fold = ship.userData.parts.fold;
+      for (const [i, row] of rows.entries()) {
+        if (i && rows[0].length !== thresholds[0].length) break;
+        const at = thresholds[i][row.length];
+        if (i ? fold > at || at === undefined : fold < at || at === undefined) continue;
+        row.push({ fold, png: w.arwingShot.render({ ...view, fold, fit: 0 }) });
+        break;
+      }
+    };
+    const place = () => {
+      if (!pinned) return;
+      camera.position.copy(vector(pinned.eye));
+      camera.up.set(0, 1, 0);
+      camera.lookAt(vector(pinned.look));
+      camera.fov = pinned.fov;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+    };
+    const pre = voyage.prerender;
+    voyage.prerender = (r) => { place(); return pre(r); };
+    renderer.render = (scene, cam) => {
+      if (cam === camera) place();
+      const drawn = render(scene, cam);
+      if (cam === camera) w.arwingGrab?.();
+      if (cam === camera) sampleFold();
+      return drawn;
+    };
+    const readRange = () => trainingState(voyage.scene());
+    w.arwingShot = {
+      pin(view) { pinned = view; },
+      range: readRange,
+      motion,
+      render(view) {
+        setGear(craft, view.fold ?? 1);
+        craft.rotation.z = view.bank ?? 0;
+        if (view.open) parts.canopy.rotation.x = -OPEN;
+        else parts.canopy.rotation.x = 0;
+        parts.stand.visible = !!view.hangar;
+        floor.visible = !!view.hangar;
+        relay.visible = !!view.relay;
+        relay.position.z = view.formation === 'walker' ? -17 : 21;
+        tower.position.set(view.formation === 'walker' ? 14 : 17, 0, view.formation === 'walker' ? -28 : 7);
+        fittings.visible = !!view.open || !!view.cabin;
+        fittings.position.y = (view.fold === 0 ? 0 : -WALKER_RISE);
+        if (view.cabin && !view.hangar) {
+          craft.userData.parts.sides.forEach(({ upper, lower, pivot }) => { upper.visible = lower.visible = pivot.visible = false; });
+        }
+        burnExterior(parts, view.power ?? 0);
+        lab.background = new THREE.Color(view.hangar ? '#27374B' : view.sky ?? '#080B13');
+        fill.intensity = view.hangar ? 1.18 : 1.85;
+        key.intensity = view.hangar ? 2.7 : 2.25;
+        rim.intensity = view.hangar ? 1.65 : 1.15;
+        const positions = formation[view.formation] ?? [];
+        wingmates.forEach((ship, i) => {
+          const spot = positions[i];
+          ship.visible = !!spot;
+          if (!spot) return;
+          const [x, y, z, bank, heading] = spot;
+          ship.position.set(x, y, z);
+          ship.rotation.set(0, heading, bank);
+          burnExterior(ship.userData.airframe, 0.76);
+        });
+        if (view.park) {
+          const second = wingmates[0];
+          second.position.set(-7.6, -0.22, 7.4);
+          second.rotation.set(0, 0.82, 0);
+          second.scale.setScalar(0.70);
+          second.visible = true;
+          burnExterior(second.userData.airframe, 0);
+        }
+        const range = view.range ? readRange() : null;
+        const course = range?.range === 'walker';
+        const rover = course ? range.walker.set : null;
+        const previous = [];
+        const mount = (object) => {
+          previous.push([object, object.parent, object.visible]);
+          lab.add(object);
+          object.visible = true;
+        };
+        if (range) {
+          mount(range.arena);
+          if (rover) mount(rover);
+          craft.visible = !course;
+          range.course.set.visible = course;
+          range.station.set.visible = !course;
+        }
+        const effectsRoll = range?.effects.rotation.z;
+        if (range && view.bank && view.tracks) range.effects.rotation.z = view.bank;
+        const follow = course && view.follow ? range.walk.distance : 0;
+        const track = ([x, y, z]) => [x, y, z + follow];
+        const cam = lens({ ...view, eye: track(view.eye), look: track(view.look) });
+        const turned = [];
+        if (range) range.effects.traverseVisible((item) => {
+          if (!item.isMesh || item.parent !== range.effects) return;
+          turned.push([item, item.quaternion.clone()]);
+          item.quaternion.copy(cam.quaternion);
+        });
+        let data;
+        try {
+          render(lab, cam);
+          data = renderer.domElement.toDataURL('image/png');
+        } finally {
+          for (const [item, q] of turned) item.quaternion.copy(q);
+          for (const [object, parent, visible] of previous) {
+            parent.add(object);
+            object.visible = visible;
+          }
+          if (range) range.effects.rotation.z = effectsRoll;
+          craft.visible = true;
+          if (view.cabin && !view.hangar) craft.userData.parts.sides.forEach(({ upper, lower, pivot }) => { upper.visible = lower.visible = pivot.visible = true; });
+          if (view.park) {
+            const second = wingmates[0];
+            second.rotation.set(0, -0.27, -0.18);
+            second.scale.setScalar(1);
+          }
+        }
+        return data;
+      },
+      watchFold(view) {
+        const entry = w.sorties.list().find((ship) => ship.id === 'arwing' && ship.state === 'docked');
+        const ship = entry && w.sorties.craft(entry.key)?.craft;
+        if (!ship) throw new Error('No docked hull for the fold recording');
+        foldRun = { ship, view, rows: [[], []] };
+      },
+      async foldSheet() {
+        const { rows } = foldRun;
+        foldRun = null;
+        if (rows.some((row, i) => row.length !== thresholds[i].length)) throw new Error('The sortie missed one or more fold samples');
+        const canvas = document.createElement('canvas');
+        canvas.width = renderer.domElement.width;
+        canvas.height = renderer.domElement.height;
+        const g = canvas.getContext('2d');
+        const bw = canvas.width / thresholds[0].length;
+        const bh = canvas.height / 2;
+        g.fillStyle = '#080B13';
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        for (const [row, pictures] of rows.entries()) {
+          for (const [col, { fold, png }] of pictures.entries()) {
+            const image = new Image();
+            image.src = png;
+            await image.decode();
+            const scale = Math.min(bw * 0.98 / image.width, bh * 0.82 / image.height);
+            const width = image.width * scale;
+            const height = image.height * scale;
+            g.drawImage(image, col * bw + (bw - width) / 2, row * bh + (bh - height) / 2, width, height);
+            g.fillStyle = '#BDCEDD';
+            g.font = '20px sans-serif';
+            g.textAlign = 'center';
+            g.fillText(`${Math.round(fold * 100)}%`, (col + 0.5) * bw, (row + 1) * bh - 18);
+          }
+        }
+        return { sheet: canvas.toDataURL('image/png'), rows };
+      },
+    };
+  });
 }
 
-// The page sized to the frame's shape, 600 px high.
-const size = async (page, view) => {
-  const want = { width: Math.round(H * (view.aspect ?? aspect(view.n))), height: H };
-  const now = page.viewportSize();
-  if (now.width !== want.width || now.height !== want.height) {
-    await page.setViewportSize(want);
-    await page.waitForTimeout(500);
-  }
-};
+const wanted = (n) => !ONLY || ONLY.has(n);
+const any = (frames) => frames.some(wanted);
+const size = (page, n) => page.setViewportSize({ width: widthOf(n), height: H });
+const pin = (page, view) => page.evaluate((v) => window.herdrWorld.arwingShot.pin(v), view);
 
-// Only the frames named in ONLY (a comma list of numbers), when it is set.
-const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',').map((s) => s.padStart(2, '0'))) : null;
-const wanted = (list) => list.filter((view) => !ONLY || ONLY.has(view.n));
+export default async ({ page, wait, press }) => {
+  const dir = path.resolve(process.argv[4]);
+  mkdirSync(dir, { recursive: true });
+  const save = (n, data) => {
+    const file = path.join(dir, `${n}.png`);
+    writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
+    if (VIEWS[n]) console.log('pair', pair(n, file, VIEWS[n]));
+    else console.log('shot', file);
+  };
+  const live = async (n, { tracks = 0, maxTrackLength = Infinity, stride = null, blast = null, view = null, trigger = null, companion = null } = {}) => {
+    const [primary, cockpit] = await page.evaluate((shot) => new Promise((resolve, reject) => {
+      const w = window.herdrWorld;
+      const stage = w.arwingShot;
+      const timer = setTimeout(() => { w.arwingGrab = null; reject(new Error('No matching game frame drawn')); }, 12000);
+      w.arwingGrab = () => {
+        const range = stage.range();
+        if (shot.tracks && !range?.volleys.some((volley) => volley.tracks.filter(({ set }) =>
+          set.visible && set.scale.z >= 8 && set.scale.z <= shot.maxTrackLength).length === shot.tracks)) return;
+        if (shot.stride !== null && Math.abs(range.walk.stride % 1 - shot.stride) > 0.10) return;
+        if (shot.blast !== null && (range.t - range.hitAt < shot.blast || !range.ring.visible ||
+            !range.ordnance.some((bomb) => bomb.lit && bomb.flare.visible) ||
+            !range.targets.some((target) => target.set.visible && range.t < target.backAt))) return;
+        w.arwingGrab = null;
+        clearTimeout(timer);
+        const cockpit = !shot.view || shot.companion ? w.renderer.domElement.toDataURL('image/png') : null;
+        resolve([shot.view ? stage.render(shot.view) : cockpit, cockpit]);
+      };
+      if (shot.trigger) w.voyage.press(shot.trigger);
+    }), { tracks, maxTrackLength, stride, blast, view, trigger, companion });
+    save(n, primary);
+    if (companion) save(companion, cockpit);
+  };
+  const lab = async (n, view) => save(n, await page.evaluate((v) => {
+    return window.herdrWorld.arwingShot.render(v);
+  }, view));
+  const rangeWhen = (what, value = null) => page.waitForFunction(([name, argument]) => {
+    const w = window.herdrWorld;
+    const range = w.arwingShot.range();
+    if (!range) return false;
+    if (name === 'hits') return range.hits >= argument;
+    if (name === 'lock') return range.lock.status === argument && range.hud.combat.lock === argument;
+    if (name === 'wing') return range.radio?.wing?.hp < 1 && range.t < range.radio.until;
+    if (name === 'ship') return range.shield < 1;
+    return range.range === name;
+  }, [what, value], { timeout: 13000, polling: 20 });
 
-export default async ({ page, wait, press, evalIn }) => {
-  const made = [];
-  const dir = path.resolve(process.argv[4] || path.join(HERE, '..', 'ours'));    // run.mjs's <outdir>
-  const keep = (view, file) => made.push([view.n, file, { missing: view.missing ?? null, note: view.note ?? null }]);
-  console.log('berthed in this page', JSON.stringify(await docked(page)));
-  await wait(2500);
+  await docked(page);
   await page.click('#enter-go').catch(() => {});
-  await wait(1500);
-
-  // Outside, the canopy down and the stand on the berth.
-  for (const view of wanted(OUTSIDE)) {
-    await size(page, view);
-    const v = await toWorld(page, view);
-    const hidden = await clear(page, { ...v, sky: view.sky ?? null, stand: view.stand ?? true });
-    await pin(page, { ...v, only: !!view.sky });
-    await bare(page);
-    await wait(1400);
-    console.log(view.n, 'hid', hidden);
-    keep(view, await snap(page, dir, view.n));
-  }
-  await restore(page);
-
-  // Aboard: up the stand, the canopy lifted, through the gate onto the lip, then the seat pad.
-  const inside = wanted(INSIDE);
-  const seated = wanted(SEATED);
-  const run = wanted(RUN);
-  const orbit = wanted(ORBIT);
-  if (inside.length || seated.length || run.length || orbit.length) {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const boarded = await board(page, wait, SHIP);
-    console.log('board', JSON.stringify(boarded));
-    await route(page, [...ROUND, ...UP], { label: 'stair', tol: 0.3 });
-    await walkTo(page, TREAD, { label: 'tread', tol: 0.2 });
-    const open = await until(page, (r) => r.ajar >= 0.99, 12000);
-    console.log('canopy', open.ajar);
-    await walkTo(page, LIP, { label: 'lip', tol: 0.2 });
-    await evalIn(([at]) => window.herdrWorld.voyage.goTo(at, Math.PI), [LANDING.seat]);
-    await wait(1200);
-    console.log('aboard', JSON.stringify(await rep(page)));
-  }
-  for (const view of inside) {
-    await size(page, view);
-    await pin(page, { eye: view.eye, look: view.look, fov: view.fov });
-    await closePanel(page);
-    await bare(page);
-    await wait(1400);
-    keep(view, await snap(page, dir, view.n));
+  await install(page);
+  for (const [n, view] of Object.entries(STATIC)) {
+    if (n === '20' || !wanted(n)) continue;
+    await size(page, n);
+    await wait(120);
+    await lab(n, view);
   }
 
-  // The seat: docked, on the run, in orbit.
-  if (seated.length || run.length || orbit.length) {
-    await pin(page, null);
-    await press('arwing-seat');
-    await wait(2200);
-    await closePanel(page);
-    console.log('seated', (await rep(page)).sitting);
-    for (const view of seated) {
-      await size(page, view);
-      await pin(page, view);
-      await bare(page);
-      await wait(1400);
-      keep(view, await snap(page, dir, view.n));
+  const walkerViews = ['19', '49', '50'];
+  const orbitViews = ['10', '11', '12', '13', '46', '47', '48'];
+  if (!any([...walkerViews, ...orbitViews, '20', '29', '30', '33', '34'])) return;
+  const sat = await page.evaluate(() => {
+    const w = window.herdrWorld;
+    const ship = w.sorties.list().find((entry) => entry.id === 'arwing' && entry.state === 'docked');
+    return ship && w.voyage.helm(ship.key);
+  });
+  if (!sat) throw new Error('Arwing helm unavailable');
+  const seated = await until(page, (r) => r.sitting && r.ship === 'arwing', 12000);
+  if (seated.timedOut) throw new Error('Arwing seat not reached');
+  await closePanel(page);
+  await page.evaluate(() => {
+    const canvas = document.getElementById('view');
+    for (const el of document.body.querySelectorAll('*')) {
+      if (el !== canvas && !el.contains(canvas)) el.style.visibility = 'hidden';
     }
-    await pin(page, null);
+  });
+  await wait(2350);
+  for (const [n, look, fov] of [['29', [0, 2.35, 2.8], 72], ['30', [0, 2.55, 1.6], 46], ['33', [-0.3, 2.78, 1.1], 34]]) {
+    if (!wanted(n)) continue;
+    await size(page, n);
+    await pin(page, seat(fov, look));
+    await live(n);
   }
-  if (run.length || orbit.length) {
-    await press('arwing-throttle');
-    await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
-    await wait(1500);
-    for (const view of run) {
-      await size(page, view);
-      await pin(page, view);
-      await bare(page);
-      if (view.roll) {
-        await press('arwing-roll');
-        await wait(450);
-      } else await wait(400);
-      keep(view, await snap(page, dir, view.n));
+  if (any(walkerViews)) {
+    await pin(page, seat(59));
+    await press('arwing-range');
+    await rangeWhen('walker');
+    if (wanted('50')) {
+      await size(page, '50');
+      await rangeWhen('lock', 'locked');
+      await live('50');
     }
-    await pin(page, null);
-    const up = await until(page, (r) => r.phase === 'orbit', 150000);
-    console.log('orbit', up.phase);
-    await wait(3000);
-    for (const view of orbit) {
-      await size(page, view);
-      await pin(page, view);
-      await bare(page);
-      await wait(1200);
-      if (view.fire) {
-        await press('arwing-fire');
-        await wait(Number(process.env.FIRE_MS || 220));
+    if (any(['19', '49'])) {
+      const course = { eye: [-7.9, 4.4, -15.5], look: [1, 2.9, 9.2], fov: 51, range: true, follow: true };
+      await size(page, wanted('49') ? '49' : '19');
+      await press('arwing-advance');
+      if (wanted('19')) {
+        await live('19', { view: course, stride: 0.25 });
+        await live('19-alternate', { view: course, stride: 0.75 });
       }
-      keep(view, await snap(page, dir, view.n));
+      if (wanted('49')) {
+        await rangeWhen('lock', 'locked');
+        await live('49', { tracks: 1, view: course, trigger: 'arwing-fire' });
+        await rangeWhen('hits', 1);
+        await live('49-impact');
+      }
     }
-    await pin(page, null);
-    await press('arwing-nav');
-    const home = await until(page, (r) => r.phase === 'docked', 150000);
-    console.log('home', home.phase);
+    await press('arwing-range');
   }
 
-  // The pairs.
-  for (const [n, file, label] of made.sort((a, b) => a[0].localeCompare(b[0]))) console.log('pair', pair(n, file, label));
+  if (!any([...orbitViews, '20', '34'])) return;
+  if (wanted('34')) await size(page, '34');
+  else if (wanted('20')) await size(page, '20');
+  await pin(page, seat(62));
+  if (wanted('20')) await page.evaluate((view) => window.herdrWorld.arwingShot.watchFold(view), STATIC['20']);
+  await press('arwing-throttle');
+  if (wanted('34')) {
+    await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
+    await wait(240);
+    await live('34');
+  }
+  const orbit = await until(page, (r) => r.phase === 'orbit', 150000);
+  if (orbit.timedOut) throw new Error('Arwing did not reach orbit');
+  if (any(orbitViews)) {
+    await pin(page, seat(58));
+    await press('arwing-range');
+    await rangeWhen('fighter');
+    if (wanted('46')) {
+      await size(page, '46');
+      await live('46-before');
+      await rangeWhen('wing');
+      await live('46');
+      await rangeWhen('ship');
+      await live('46-shield');
+      await rangeWhen('lock', 'locked');
+      await press('arwing-fire');
+      await rangeWhen('hits', 1);
+      await live('46-score');
+    }
+    if (wanted('47')) {
+      await size(page, '47');
+      await pin(page, null);
+      if (wanted('46')) {
+        await press('arwing-range');
+        await rangeWhen(null);
+        await press('arwing-range');
+        await rangeWhen('fighter');
+      }
+      await rangeWhen('lock', 'locked');
+      await wait(100);
+      await live('47');
+      const aim = await page.evaluate(() => window.herdrWorld.arwingShot.range().aim.toArray());
+      await page.keyboard.down('KeyQ');
+      try {
+        await page.waitForFunction((before) => {
+          const range = window.herdrWorld.arwingShot.range();
+          const dot = before.reduce((sum, v, i) => sum + v * range.aim.getComponent(i), 0);
+          return dot < Math.cos(0.14) && range.lock.status === 'idle' && range.hud.combat.lock === 'idle';
+        }, aim, { timeout: 5000 });
+      } finally {
+        await page.keyboard.up('KeyQ');
+      }
+      await wait(100);
+      await rangeWhen('lock', 'idle');
+      await live('47-released');
+      await page.keyboard.down('KeyE');                                  // turn the head back to where 47 found it
+      try {
+        await page.waitForFunction((before) => {
+          const range = window.herdrWorld.arwingShot.range();
+          return before.reduce((sum, v, i) => sum + v * range.aim.getComponent(i), 0) > Math.cos(0.02);
+        }, aim, { timeout: 5000, polling: 'raf' });
+      } finally {
+        await page.keyboard.up('KeyE');
+      }
+      await pin(page, seat(58));
+    }
+    const rear = { eye: [-10.5, 7.6, -27], look: [0, 2.6, 10], up: [0.38, 0.92, 0], fov: 39, range: true, power: 1 };
+    const pass = { ...rear, eye: [1.1, 11.7, -21], look: [0, 1.5, 8.8], up: [0, 1, 0], fov: 50, bank: -0.40, tracks: true };
+    if (wanted('10')) {
+      await size(page, '10');
+      await press('arwing-boost');
+      await page.waitForFunction(() => window.herdrWorld.arwingShot.motion.boost > 0.3, null, { timeout: 6000, polling: 20 });
+      await live('10', { tracks: 2, maxTrackLength: 17, view: pass, trigger: 'arwing-fire' });
+      await wait(850);
+    }
+    if (any(['11', '12', '48'])) {
+      for (const n of ['11', '48', '12']) {
+        if (!wanted(n)) continue;
+        await size(page, n);
+        if (n === '12') await press('arwing-laser-mode');
+        await live(n, { tracks: 2, view: n === '48' ? null : pass, trigger: 'arwing-fire' });
+        await wait(850);
+      }
+      if (wanted('12')) await press('arwing-laser-mode');
+    }
+    if (wanted('13')) {
+      await size(page, '13');
+      await pin(page, seat(58));
+      await press('arwing-range');
+      await rangeWhen(null);
+      await press('arwing-range');
+      await rangeWhen('fighter');
+      await wait(1500);
+      await rangeWhen('lock', 'locked');
+      await live('13-three');
+      await press('arwing-bomb');
+      await page.waitForFunction(() => window.herdrWorld.arwingShot.range().armed);
+      await wait(650);
+      await press('arwing-bomb');
+      const detonation = { ...rear, look: [-0.2, 2.8, 18], fov: 38 };
+      await live('13-front-early', { view: detonation, blast: 0.04 });
+      await live('13', { view: detonation, blast: 0.30, companion: '13-two' });
+    }
+    await press('arwing-range');
+  }
+  await pin(page, null);
+  await press('arwing-nav');
+  const home = await until(page, (r) => r.phase === 'docked', 150000);
+  if (home.timedOut) throw new Error('Arwing did not return to the berth');
+  if (wanted('20')) {
+    await size(page, '20');
+    const { sheet, rows } = await page.evaluate(() => window.herdrWorld.arwingShot.foldSheet());
+    save('20', sheet);
+    for (const [i, row] of rows.entries()) for (const { fold, png } of row) {
+      const direction = i === 0 ? 'fold' : 'extend';
+      save(`20-${direction}-${Math.round(fold * 100)}`, png);
+    }
+  }
 };

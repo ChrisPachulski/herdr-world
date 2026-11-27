@@ -1,9 +1,9 @@
-// The Arwing's HUD and panel screens, imported only by cockpit.js: the frameless combiner glass
+// The Arwing's HUD and panel screens: the frameless combiner glass
 // over the glare shield (the shield bar and the hit count at its top left, the boost bar and the
 // nova bombs at its bottom centre, two reticles of open corner brackets round the nose line, a
 // horizon tick either side that turns with a roll) and the four panel screens (systems, with the
 // ship's plan in wireframe; radar, comm, status), each repainted only when its numbers change.
-// Following the source (frames 11, 12, 13, 30) only in colour and placement, everything is drawn
+// Following frames 11–13, 19 and 46–50 in colour and placement, everything is drawn
 // from generic shapes and this world's own wording with kit.js's hudFrame, barGauge, brackets and
 // stencil; no emblem, logo, lettering or character.
 //
@@ -22,7 +22,7 @@
 // pilot's left, so a canvas's left edge is toward +x.
 import { THREE, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { PAL, FACE, hash, lit, surfaces, batch, motion, hudFrame, barGauge, brackets, stencil, LASERS } from './kit.js';
-import { HELM, STATUS, SKIN, BUBBLE, BLADE, WINGS, TAILFIN, NOSE, TAIL, GUN, OUTLET } from './plan.js';
+import { HELM, STATUS, SKIN, BUBBLE, BLADE, WINGS, TAILFIN, NOSE, TAIL, GUN, OUTLET, atBerth } from './plan.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
@@ -34,11 +34,11 @@ const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
 // and height in metres; `ppm`, the canvas's pixels a metre, fine enough that a session's name
 // reads sharp from the seat.
 export const LAYOUT = {
-  glass: { at: [0, 3.035, 1.09], size: [0.36, 0.25], ppm: 1100, lean: 0.2, opacity: 0.7 },
-  systems: { at: [0.265, 2.74, 1.10], size: [0.19, 0.14], ppm: 1300 },
-  radar: { at: [0.06, 2.74, 1.11], size: [0.16, 0.16], ppm: 1200 },
-  comm: { at: [-0.115, 2.745, 1.11], size: [0.15, 0.12], ppm: 1300 },
-  status: { at: [STATUS[0], 2.75, STATUS[2]], size: [0.20, 0.15], ppm: 1300 },
+  glass: { at: atBerth([0, 3.035, 1.09]), size: [0.36, 0.25], ppm: 1100, lean: 0.2, opacity: 0.7 },
+  systems: { at: atBerth([0.265, 2.74, 1.10]), size: [0.19, 0.14], ppm: 1300 },
+  radar: { at: atBerth([0.06, 2.74, 1.11]), size: [0.16, 0.16], ppm: 1200 },
+  comm: { at: atBerth([-0.115, 2.745, 1.11]), size: [0.15, 0.12], ppm: 1300 },
+  status: { at: atBerth([STATUS[0], 2.75, STATUS[2]]), size: [0.20, 0.15], ppm: 1300 },
 };
 // The nova bombs carried, shown on the glass and the systems screen.
 export const NOVA = 3;
@@ -63,18 +63,18 @@ const hud = (a) => `rgba(124,255,158,${a})`;
 
 // The yaw and pitch (Euler YXZ) that turn a face toward the seated eye from `at`, leaning back by
 // `lean` more.
-function facing(at, lean = 0) {
-  const [dx, dy, dz] = HELM.eye.map((v, i) => v - at[i]);
+function facing(at, eye, lean) {
+  const [dx, dy, dz] = eye.map((v, i) => v - at[i]);
   return new THREE.Euler(-(Math.atan2(dy, Math.hypot(dx, dz)) + lean), Math.atan2(dx, dz), 0, 'YXZ');
 }
 
 // A group at `at` turned to face the eye: its children are placed in the face's own coordinates,
 // x to the right and y up as the pilot sees it, z toward the pilot.
-function mount(parent, name, at, lean = 0) {
+function mount(parent, name, at, eye, lean = 0) {
   const group = new THREE.Group();
   group.name = name;
   group.position.set(...at);
-  group.rotation.copy(facing(at, lean));
+  group.rotation.copy(facing(at, eye, lean));
   parent.add(group);
   return group;
 }
@@ -123,15 +123,38 @@ export function repaint(item, key, draw, data = {}) {
 
 // Where the ship's nose line, from the seated eye straight ahead, crosses the glass: in the
 // canvas's own fractions, 0 to 1 from its left and its top.
-function boresight(group, [w, h]) {
+function boresight(group, [w, h], eyeAt) {
   group.updateMatrix();
-  const eye = new THREE.Vector3(...HELM.eye);
+  const eye = new THREE.Vector3(...eyeAt);
   const ahead = new THREE.Vector3(0, 0, 1);
   const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(group.quaternion);
   const reach = group.position.clone().sub(eye).dot(normal) / ahead.dot(normal);
   const hit = eye.addScaledVector(ahead, reach);
   const local = hit.applyMatrix4(group.matrix.clone().invert());
   return [clamp(local.x / w + 0.5), clamp(0.5 - local.y / h)];
+}
+
+const sightPoint = new THREE.Vector3();
+const sightNormal = new THREE.Vector3();
+const sightTurn = new THREE.Quaternion();
+const sightBearing = new THREE.Vector3();
+
+// Where the eye's line through a world-space point passes through the actual combiner.
+export function sightAt(screens, eye, target) {
+  const mount = screens?.mounts.glass;
+  if (!mount) return null;
+  mount.getWorldPosition(sightPoint);
+  sightNormal.set(0, 0, 1).applyQuaternion(mount.getWorldQuaternion(sightTurn));
+  sightBearing.subVectors(target, eye);
+  const along = sightBearing.dot(sightNormal);
+  if (along >= -1e-6) return null;
+  const reach = sightPoint.sub(eye).dot(sightNormal) / along;
+  if (reach <= 0) return null;
+  mount.worldToLocal(sightPoint.copy(eye).addScaledVector(sightBearing, reach));
+  const x = 0.5 + sightPoint.x / screens.glass.w;
+  const y = 0.5 - sightPoint.y / screens.glass.h;
+  if (x < 0.06 || x > 0.94 || y < 0.08 || y > 0.88) return null;
+  return [Math.round(200 * x) / 200, Math.round(140 * y) / 140];
 }
 
 ///////////////
@@ -163,22 +186,82 @@ function hexagon(pen, x, y, r) {
 // The boost bar's colour as it empties: pale blue, then amber, then red.
 const boostHue = (meter) => (meter > 0.5 ? PAL.boostBar : meter > 0.2 ? PAL.amber : PAL.red);
 
-// The combiner glass, frameless: nothing but the symbols over the view (frames 11, 12, 13; colours
-// and places only), each with a soft dark halo so it reads against the bright hangar, the teal
-// struts and the white nose as well as against space. At the top left the shield, an orange-yellow
-// bar in a thin frame, and under it the hit count in large cyan numerals with three small gold
-// rings, one lit for each barrel roll flown; at the bottom centre the boost, a pale blue bar in a
-// thin frame that drains amber and then red, with a small dark hexagon in a gold edge for each
-// nova bomb just over it; round the nose line two reticles of open green corner brackets, the near
-// one small and the far one larger with an arrow point in at the middle of each side, both well
-// inside the glass. A short tick either side of the far reticle is the horizon, turned against the
-// roll. A boost draws the near reticle out; a shot brightens both for a moment.
+function targetCues(pen, w, h, u, v) {
+  for (const [x, y] of v.enemy ?? []) brackets(pen, x * w, y * h, 9 * u, 4 * u, '#FF6057', 1.8 * u);
+  if (v.target) {
+    const [x, y] = [v.target[0] * w, v.target[1] * h];
+    const locked = v.lock === 'locked';
+    brackets(pen, x, y, (locked ? 29 : 25) * u, 9 * u, locked ? PAL.reticle : '#FF6057', 2.7 * u);
+    if (locked) {
+      brackets(pen, x, y, 18 * u, 6 * u, v.walker ? '#A0EE76' : '#FF6057', 2.2 * u);
+    }
+    if (locked && !v.walker) {
+      pen.strokeStyle = '#FFE37D';
+      pen.lineWidth = 1.7 * u;
+      pen.beginPath();
+      pen.arc(x, y, 10.8 * u, 0, TAU);
+      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        pen.moveTo(x + 8 * u * dx, y + 8 * u * dy);
+        pen.lineTo(x + 14 * u * dx, y + 14 * u * dy);
+      }
+      pen.stroke();
+    }
+  }
+  for (const wing of v.wings ?? []) {
+    if (!wing.at) continue;
+    const x = clamp(wing.at[0], 0.08, 0.92) * w;
+    const y = Math.max(40 * u, wing.at[1] * h - 13 * u);
+    pen.fillStyle = '#2051AA';
+    pen.beginPath();
+    pen.moveTo(x - 8 * u, y - 8 * u);
+    pen.lineTo(x + 8 * u, y - 8 * u);
+    pen.lineTo(x, y + 5 * u);
+    pen.closePath();
+    pen.fill();
+    stencil(pen, wing.id, x, y, 9 * u, '#DFF6FF', 'center');
+    barGauge(pen, x - 12 * u, y - 14 * u, 24 * u, 3 * u, wing.hp, { color: '#BD8AFF', back: '#21172E' });
+  }
+}
+
+function radioCue(pen, w, h, u, v) {
+  if (!v.radio) return;
+  const at = [12 * u, h - 63 * u];
+  pen.fillStyle = 'rgba(5,16,29,0.82)';
+  pen.fillRect(...at, w * 0.57, 22 * u);
+  pen.fillStyle = v.radio.id ? '#413364' : '#19475C';
+  pen.fillRect(...at, 21 * u, 22 * u);
+  if (v.radio.id) {
+    pen.save();
+    pen.translate(at[0] + 10.5 * u, at[1] + 11.5 * u);
+    pen.scale(u, u);
+    pen.fillStyle = '#A7B9D9';
+    pen.beginPath();
+    pen.moveTo(-7, 9);
+    pen.lineTo(-6, 4);
+    pen.lineTo(-4, 2);
+    pen.arc(0, -3, 6, Math.PI * 0.83, Math.PI * 2.17);
+    pen.lineTo(4, 2);
+    pen.lineTo(6, 4);
+    pen.lineTo(7, 9);
+    pen.fill();
+    pen.fillStyle = '#1F4267';
+    pen.fillRect(-4.5, -5, 9, 3.5);
+    pen.fillStyle = '#8DF6EB';
+    pen.fillRect(v.radio.id === 'A' ? -3.5 : 0, -4.5, 3.5, 1.1);
+    pen.restore();
+  } else stencil(pen, 'R', at[0] + 10.5 * u, at[1] + 15 * u, 13 * u, '#D9EEFF', 'center');
+  const line = fitted(pen, v.radio.message.toUpperCase(), w * 0.57 - 32 * u, 11 * u);
+  text(pen, line.words, at[0] + 28 * u, at[1] + 15 * u, { font: line.font, color: '#D9EEFF' });
+}
+
+// At a glance from the seat: shield and score above, boost and inventory below, and only the
+// symbols that concern the current aim or a tracked object over the view itself.
 function drawGlass(pen, w, h, v) {
   pen.clearRect(0, 0, w, h);
   const u = w / 400;
   const [cx, cy] = [v.sight[0] * w, v.sight[1] * h];
   const hot = v.firing;
-  const green = hot ? '#C8FFB4' : PAL.reticle;
+  const green = hot ? '#DAFFC7' : PAL.reticle;
   pen.shadowColor = 'rgba(0,0,0,0.85)';
   pen.shadowBlur = 3 * u;
 
@@ -198,32 +281,25 @@ function drawGlass(pen, w, h, v) {
   pen.restore();
 
   // The reticles. The far one: four corner brackets and an arrow point in at each side's middle.
-  const far = (44 - 4 * v.boost) * u;
-  brackets(pen, cx, cy, far, 14 * u, green, (hot ? 4 : 3.4) * u);
-  pen.fillStyle = green;
-  for (const [sx, sy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-    const [tx, ty] = [cx + sx * (far - 9 * u), cy + sy * (far - 9 * u)];
-    const [bx, by] = [cx + sx * (far + 2 * u), cy + sy * (far + 2 * u)];
-    pen.beginPath();
-    pen.moveTo(tx, ty);
-    pen.lineTo(bx + sy * 6 * u, by + sx * 6 * u);
-    pen.lineTo(bx - sy * 6 * u, by - sx * 6 * u);
-    pen.closePath();
-    pen.fill();
+  const far = (36 - 4 * v.boost) * u;
+  if (v.lock !== 'locked') {
+    brackets(pen, cx, cy, far, 12 * u, green, (hot ? 3.6 : 3.1) * u);
+    brackets(pen, cx, cy, (16 + 6 * v.boost) * u, 6 * u, green, 1.8 * u);
   }
-  // The near one, small, on the nose line, drawn out by a boost; a dot at its middle.
-  const near = (20 + 6 * v.boost) * u;
-  brackets(pen, cx, cy, near, 10 * u, green, (hot ? 4 : 3.4) * u);
-  const dot = (hot ? 3 : 2) * u;
-  pen.fillRect(cx - dot, cy - dot, 2 * dot, 2 * dot);
+  targetCues(pen, w, h, u, v);
 
-  // The shield, top left: an orange-yellow bar in a thin frame, held full; it flashes red and
-  // amber while a session waits on the owner.
-  const warn = v.flash === 1 ? PAL.red : v.flash === 2 ? PAL.amber : null;
+  // The shield's orange fill empties on impact. The small session warning keeps its own line.
+  const warn = v.hurt ? PAL.red : null;
   const [sx, sy, sw, sh] = [12 * u, 10 * u, 132 * u, 14 * u];
+  pen.fillStyle = 'rgba(5,15,25,0.68)';
+  pen.fillRect(sx - 7 * u, sy - 4 * u, sw + 13 * u, 63 * u);
   pen.fillStyle = 'rgba(60,40,10,0.5)';
   pen.fillRect(sx, sy, sw, sh);
-  pen.fillStyle = warn ?? PAL.shield;
+  const shield = pen.createLinearGradient(0, sy, 0, sy + sh);
+  shield.addColorStop(0, '#FFF0A1');
+  shield.addColorStop(0.42, '#FFD351');
+  shield.addColorStop(1, '#F78B27');
+  pen.fillStyle = warn ?? shield;
   pen.fillRect(sx + 2 * u, sy + 2 * u, (sw - 4 * u) * clamp(v.shield), sh - 4 * u);
   pen.strokeStyle = warn ?? '#F4EEDC';
   pen.lineWidth = 1.5 * u;
@@ -247,6 +323,7 @@ function drawGlass(pen, w, h, v) {
     }
   }
   stencil(pen, 'HITS', 89 * u, 62 * u, 13 * u, PAL.hits);
+  if (v.hit) stencil(pen, 'HIT CONFIRMED', 151 * u, 34 * u, 10 * u, '#B9F7FF');
   if (v.cloister) stencil(pen, 'NEEDS YOU', sx, 80 * u, 11 * u, v.flash ? PAL.red : PAL.amber);
 
   // The boost, bottom centre: a pale blue bar in a thin frame, draining amber and then red; its
@@ -265,18 +342,18 @@ function drawGlass(pen, w, h, v) {
 
   // The nova bombs just over it: a small dark red hexagon in a gold edge for each one carried, a
   // gold hexagon at its heart.
-  for (let k = 0; k < v.nova; k += 1) {
-    const x = w / 2 + (k - (v.nova - 1) / 2) * 22 * u;
+  for (let k = 0; k < NOVA; k += 1) {
+    const x = w / 2 + (k - (NOVA - 1) / 2) * 22 * u;
+    const carried = k < v.nova;
     hexagon(pen, x, by - 13 * u, 8.5 * u);
-    pen.fillStyle = '#5E1216';
+    pen.fillStyle = carried ? '#5E1216' : '#181922';
     pen.fill();
-    pen.strokeStyle = PAL.ring;
+    pen.strokeStyle = carried ? (v.armed ? '#FFEAAF' : PAL.ring) : '#666B78';
     pen.lineWidth = 2 * u;
     pen.stroke();
-    hexagon(pen, x, by - 13 * u, 3.5 * u);
-    pen.fillStyle = PAL.ring;
-    pen.fill();
+    if (carried) stencil(pen, 'N', x, by - 9 * u, 10 * u, '#FFE4AC', 'center');
   }
+  radioCue(pen, w, h, u, v);
   pen.shadowColor = 'rgba(0,0,0,0)';
   pen.shadowBlur = 0;
 }
@@ -309,8 +386,9 @@ const PLAN = planLines();
 function drawSystems(pen, w, h, v) {
   hudFrame(pen, w, h, { title: 'SYSTEMS', color: PAL.screenGreen, back: '#03110A', edge: '#1E4A2A' });
   const u = w / 100;
-  stencil(pen, 'PLAN', w - 6 * u, h * 0.13, h * 0.09, 'rgba(108,255,106,0.6)', 'right');
-  const [top, bottom] = [17 * u, h - 17 * u];
+  const short = v.walker ? 'WALKER' : v.green ? 'GREEN TWIN' : 'TWIN LASER';
+  stencil(pen, short, w - 6 * u, h * 0.13, 7 * u, 'rgba(108,255,106,0.78)', 'right');
+  const [top, bottom] = [17 * u, h - 28 * u];
   const k = Math.min((w - 12 * u) / (2 * WINGS.tip[0]), (bottom - top) / (NOSE - TAIL));
   const [cx, cy] = [w / 2, (top + bottom) / 2 + ((NOSE + TAIL) / 2) * k];
   const at = ([x, z]) => [cx - x * k, cy - z * k];
@@ -334,6 +412,9 @@ function drawSystems(pen, w, h, v) {
   pen.beginPath();
   pen.arc(ox, oy, (1.5 + 2.5 * v.boost) * u, 0, TAU);
   pen.fill();
+
+  stencil(pen, v.lock === 'locked' ? 'LOCK 1' : 'LOCK 0', 6 * u, h - 16 * u, 6.4 * u, PAL.screenGreen);
+  stencil(pen, `NOVA ${v.nova}`, w - 6 * u, h - 16 * u, 6.4 * u, PAL.ring, 'right');
 
   // The shield's readout along the foot: its word, a segmented bar and its share, each in its
   // own room.
@@ -464,6 +545,7 @@ function drawStatus(pen, w, h, v) {
 // `layout` (any of LAYOUT's entries to move) and gets the screens as own.hud.
 export function build(zone, own = null) {
   const at = { ...LAYOUT, ...(own?.layout ?? {}) };
+  const eye = own?.panelEye ?? HELM.eye;
   const s = surfaces();
   const parts = batch();
 
@@ -472,7 +554,7 @@ export function build(zone, own = null) {
   // faint green lens on its top. The glass is clear wherever no symbol is drawn, and each symbol
   // with its dark halo is laid over the view, so it reads against bright things behind it too.
   const g = at.glass;
-  const mountGlass = mount(zone, 'arwing-hud', g.at, g.lean);
+  const mountGlass = mount(zone, 'arwing-hud', g.at, eye, g.lean);
   const glass = display(mountGlass, 'arwing-hud-glass', g.size, g.ppm, { every: HUD_EVERY, opacity: g.opacity });
   glass.screen.renderOrder = 2;
   const gh = g.size[1];
@@ -482,12 +564,12 @@ export function build(zone, own = null) {
   lens.rotation.x = -Math.PI / 2;
   lens.position.set(0, -gh / 2 + 0.0005, -0.045);
   mountGlass.add(lens);
-  const sight = boresight(mountGlass, g.size);
+  const sight = boresight(mountGlass, g.size, eye);
 
   // The panel screens, each a group named for its control.
-  const systemsMount = mount(zone, 'arwing-systems', at.systems.at);
+  const systemsMount = mount(zone, 'arwing-systems', at.systems.at, eye);
   const systems = display(systemsMount, 'arwing-systems-screen', at.systems.size, at.systems.ppm);
-  const radarMount = mount(zone, 'arwing-radar', at.radar.at);
+  const radarMount = mount(zone, 'arwing-radar', at.radar.at, eye);
   const radar = display(radarMount, 'arwing-radar-screen', at.radar.size, at.radar.ppm, { round: true });
   radar.screen.position.z = RADAR_PROUD;
   const rim = new THREE.Mesh(new THREE.RingGeometry(at.radar.size[0] / 2, at.radar.size[0] / 2 + 0.008, 32), s.frame);
@@ -500,14 +582,14 @@ export function build(zone, own = null) {
   sweep.name = 'arwing-radar-sweep';
   sweep.position.z = RADAR_PROUD + 0.0015;
   radarMount.add(sweep);
-  const commMount = mount(zone, 'arwing-comm', at.comm.at);
+  const commMount = mount(zone, 'arwing-comm', at.comm.at, eye);
   const comm = display(commMount, 'arwing-comm-screen', at.comm.size, at.comm.ppm);
   const button = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.016, 0.012), lit(PAL.blue));
   button.name = 'arwing-comm-button';
   button.position.set(at.comm.size[0] / 2 - 0.022, -at.comm.size[1] / 2 - 0.016, 0.004);
   button.userData.rest = button.position.z;
   commMount.add(button);
-  const statusMount = mount(zone, 'arwing-status', at.status.at);
+  const statusMount = mount(zone, 'arwing-status', at.status.at, eye);
   const status = display(statusMount, 'arwing-status-screen', at.status.size, at.status.ppm);
 
   const screens = { glass, sight, systems, radar, sweep, comm, button, status, mounts: { glass: mountGlass, systems: systemsMount, radar: radarMount, comm: commMount, status: statusMount } };
@@ -537,36 +619,43 @@ function onComm(sessions) {
 }
 
 // Repaint what has changed and turn the radar's sweep, quicker out of the hangar.
+export function paintCombat(t, screens, drive = {}) {
+  const cloister = !!drive.cloister;
+  const combat = screens.combat ?? {};
+  const flash = cloister ? 1 + (Math.floor(t * 4) % 2) : 0;
+  const denied = t - motion.denied >= 0 && t - motion.denied < 0.45;
+  const view = {
+    ...combat,
+    t,
+    sight: combat.aim ?? screens.sight,
+    roll: Math.round(motion.roll * 40) / 40,
+    boost: Math.round(motion.boost * 20) / 20,
+    meter: Math.round(motion.meter * 40) / 40,
+    shield: combat.shield ?? 1,
+    flash,
+    cloister,
+    hits: combat.hits ?? 0,
+    rings: Math.min(3, Math.floor((combat.hits ?? 0) / 3)),
+    nova: combat.nova ?? NOVA,
+    denied,
+    firing: combat.firing ?? (t - motion.firedAt >= 0 && t - motion.firedAt < LASERS.flight),
+  };
+  const key = JSON.stringify([
+    view.sight, view.roll, view.boost, view.meter, view.flash, view.cloister, view.shield, view.hits,
+    view.nova, view.denied, view.firing, view.lock, view.target, view.enemy, view.wings, view.radio,
+    view.armed, view.hit, view.hurt,
+  ]);
+  repaint(screens.glass, key, drawGlass, view);
+  const systems = [view.boost, view.firing, view.hurt, view.shield, view.nova, view.walker, view.lock, view.green];
+  repaint(screens.systems, systems.join('|'), drawSystems, { ...view, flash: view.hurt ? 1 : 0 });
+}
+
 export function idle(t, screens, drive = {}) {
   if (!screens?.glass) return;
   const phase = drive.phase ?? motion.phase ?? 'docked';
   const sessions = drive.sessions ?? [];
-  const cloister = !!drive.cloister;
   const away = phase !== 'docked' || drive.outside === 'orbit';
-
-  // The HUD, at most 20 times a second.
-  const flash = cloister ? 1 + (Math.floor(t * 4) % 2) : 0;
-  const denied = t - motion.denied >= 0 && t - motion.denied < 0.45;
-  const firing = t - motion.firedAt >= 0 && t - motion.firedAt < LASERS.flight;
-  const view = {
-    t,
-    sight: screens.sight,
-    roll: Math.round(motion.roll * 40) / 40,
-    boost: Math.round(motion.boost * 20) / 20,
-    meter: Math.round(motion.meter * 40) / 40,
-    shield: 1,
-    flash,
-    cloister,
-    hits: motion.boosts + motion.rolls + motion.shots,
-    rings: Math.min(3, motion.rolls),
-    nova: NOVA,
-    denied,
-    firing,
-  };
-  repaint(screens.glass, [view.roll, view.boost, view.meter, flash, cloister, view.hits, view.rings, denied, firing].join('|'), drawGlass, view);
-
-  // The systems screen: the plan, its guns lit as they fire, its outlet as it boosts, the shield.
-  repaint(screens.systems, [view.boost, firing, flash, view.shield].join('|'), drawSystems, { boost: view.boost, firing, flash, shield: view.shield });
+  if (!screens.combat) paintCombat(t, screens, drive);
 
   // The radar: a blip for each session, and the wingmen in flight.
   const wingmen = phase === 'jump' || phase === 'vortex';

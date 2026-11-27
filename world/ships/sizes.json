@@ -7,11 +7,11 @@
     "below": 0
   },
   "arwing": {
-    "fore": 11.01,
-    "aft": 7.74,
+    "fore": 11,
+    "aft": 7.55,
     "half": 9.5,
-    "tall": 4.06,
-    "below": 0.28
+    "tall": 7.82,
+    "below": 0
   },
   "bebop": {
     "fore": 13.95,
