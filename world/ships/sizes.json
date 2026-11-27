@@ -21,11 +21,11 @@
     "below": 0.17
   },
   "dodgers": {
-    "fore": 13.84,
-    "aft": 12.4,
+    "fore": 13.8,
+    "aft": 12.36,
     "half": 7.19,
-    "tall": 8.26,
-    "below": 0.02
+    "tall": 8.18,
+    "below": 0
   },
   "ebonhawk": {
     "fore": 11.8,
