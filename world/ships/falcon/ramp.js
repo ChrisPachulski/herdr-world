@@ -2,9 +2,9 @@
 // The ramp, hatch and hydraulics share the hull coordinates from plan.js. Inside, the corridor
 // wraps around the well and meets the forward hold at its two ends. Static fittings are batched.
 
-import { bin, blinkStatus, block, bolts, hash, lampFlicker, lampLens, mesh, painted, quad, ribbedHose, rod, soilAtFloor, surfaces, unit } from './kit.js';
-import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
-import { STOW, DOWN, LIFT, OUT, HINGE, RAMP_LONG, rampPoint, bellyAt, RAMP, RING, ORIGIN, GROW, CORRIDOR, ARCH, OPENINGS, RAMP_HEAD, RAMP_WALL, PITB, B0, roundRing, rampSpot, rampMeasure, rampFloor, toRoom, overRamp, HOLD_JOINS, RING_LIMITS, THRESHOLD } from './plan.js';
+import { bin, blinkStatus, block, bolts, hash, lampFlicker, lampLens, mesh, painted, quad, ramMaterials, ribbedHose, rod, soilAtFloor, surfaces, unit } from './kit.js';
+import { THREE, std, basic, box, canvasTex, glow } from '../../../storyboard/rig.js';
+import { STOW, DOWN, LIFT, OUT, HINGE, RAMP_LONG, rampPoint, bellyAt, RAMP, RAMP_RAMS, RING, ORIGIN, GROW, CORRIDOR, ARCH, OPENINGS, RAMP_HEAD, RAMP_WALL, PITB, B0, roundRing, rampSpot, rampMeasure, rampFloor, toRoom, overRamp, HOLD_JOINS, RING_LIMITS, THRESHOLD, SMUGGLING } from './plan.js';
 
 const TAU = Math.PI * 2;
 const trimmed = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -160,7 +160,7 @@ const PIT = [roundRing(PITB[0]), roundRing(PITB[1])];
 const HOLD_CUT = RING_LIMITS.map(roundRing).sort((a, b) => a - b);
 const RUNS = apart(B0, B0 + TAU, [HOLD_CUT]);
 const inRing = (b) => b < HOLD_CUT[0] || b > HOLD_CUT[1];
-const HATCHES = [roundRing(-1.03), roundRing(-0.57)];   // the smuggling holds' stretch of deck (plan.js LAYOUT.smuggling), which smuggling.js lays
+const HATCHES = [SMUGGLING.from, SMUGGLING.to].map(roundRing);
 // The bearings at the outer wall between which the ramp's passage comes in under it.
 const GATE = [bearingOf(edgeAt(EDGE, RING.r1)), bearingOf(edgeAt(-EDGE, RING.r1))].map(roundRing).sort((a, b) => a - b);
 const rowsOf = (o) => ROWS[o.id] ?? 1;
@@ -182,7 +182,7 @@ function open(wall, k) {
     ...(wall.id === 'outer' ? [[GATE[0] - 0.05, GATE[1] + 0.05]] : [[CONTROL_AT - 0.06, CONTROL_AT + 0.06]]),
   ];
   if (busy.some(([c0, c1]) => c1 > a && c0 < b)) return false;
-  return (k * 5 + (wall.k > 0 ? 2 : 5)) % 7 === 0 || (wall.k > 0 ? [0, 2, 4, 30].includes(k) : [5, 27].includes(k));
+  return (wall.k > 0 ? [0, 2, 4, 30].includes(k) : [5, 13, 27].includes(k));
 }
 
 ///////////////
@@ -213,6 +213,30 @@ function gutter(pen, w, h) {
     pen.fillStyle = `rgba(28, 24, 20, ${0.15 + 0.2 * hash(i * 3.3)})`;
     pen.fillRect(w * hash(i * 1.9), h * hash(i * 2.7), 3 + 12 * hash(i * 4.1), 2);
   }
+}
+
+let ringSteel;
+export function ringDeckMaterial() {
+  ringSteel ??= painted((pen, w, h) => {
+    const shade = pen.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, '#383A3C');
+    shade.addColorStop(0.28, '#56585A');
+    shade.addColorStop(0.72, '#57595A');
+    shade.addColorStop(1, '#3B3D40');
+    pen.fillStyle = shade;
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#353638';
+    pen.fillRect(0, 0, 3, h);
+    for (const y of [h * 0.14, h * 0.86]) {
+      pen.fillRect(0, y, w, 2);
+      bolts(pen, [[w * 0.09, y + 7], [w * 0.91, y + 7]], 2);
+    }
+    for (let i = 0; i < 370; i += 1) {
+      pen.fillStyle = i % 3 ? 'rgba(29,28,26,0.17)' : 'rgba(204,202,193,0.16)';
+      pen.fillRect(w * hash(i + 85), h * hash(i + 903), 1 + 11 * hash(i + 31), 1);
+    }
+  }, [384, 256], { metal: 0.30, rough: 0.48 });
+  return ringSteel;
 }
 
 // The back of an open bay of the wall: bundles of cables run across it, grey, black and red, tied
@@ -349,7 +373,7 @@ function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053 
   }
 }
 
-function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, rows = 1, thick }) {
+export function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, rows = 1, thick }) {
   const spring = high - half;
   const arc = Math.PI * half;
   const long = 2 * spring + arc;
@@ -377,9 +401,9 @@ function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, ro
     const r = thick * (0.5 + row) + row * 0.012;
     const rail = r - thick * 0.5 + 0.012;
     const railAt = (p, offset) => point(p, axis(p[2] * (rail + offset), p[3] * (rail + offset)), deep * 0.14);
-    for (let i = 1; i < hoop.length; i += 1) {
-      const [a, b] = hoop.slice(i - 1, i + 1);
-      quad(bins.hose, [railAt(a, 0), railAt(b, 0), railAt(b, 0.018), railAt(a, 0.018)], out);
+    if (row === 0) {
+      const path = hoop.map((p) => railAt(p, 0.02));
+      ribbedHose(bins.hose, path, 0.032, 0.14, 5);
     }
     const n = count + 3 * row;
     const step = long / n;
@@ -393,7 +417,7 @@ function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, ro
       const scale = (s > spring && s < spring + arc) ? half / (half + r) : 1;
       liner(bins.cushion, c, [axis(y, -x), axis(x, y), out], [step / 2 - 0.008, thick / 2, deep * 0.46], {
         place: (u, v, w) => section(s + u * scale, r + v, deep * 0.27 - w),
-        corner: 0.031,
+        corner: 0.046,
       });
     }
   }
@@ -412,7 +436,7 @@ function upholstery(pen, w, h) {
   }
 }
 
-function bank(bins, centre, along, up, into, lens, scale = 1) {
+export function lensBank(bins, centre, along, up, into, lens, scale = 1) {
   const at = (u, v, n) => centre.map((p, i) => p + scale * (u * along[i] + v * up[i] + n * into[i]));
   for (let lamp = -2; lamp <= 2; lamp += 1) {
     const u = lamp * 0.185;
@@ -503,7 +527,7 @@ function niche(bins, wall, a, b) {
   }
   // Across it: a ribbed hose, and three cables, one of them red.
   const across = (d, y) => [onWall(wall, a1, d, y), onWall(wall, (a1 + b1) / 2, d - 0.01, y - 0.02), onWall(wall, b1, d, y)];
-  ribbedHose(bins.hose, across(back + 0.07, 1.08), 0.04, 0.18, 5);
+  ribbedHose(bins.hose, across(back + 0.07, 1.08), 0.04, 0.23, 4);
   for (const [y, into] of [[0.55, bins.cable], [0.68, bins.red], [1.32, bins.cable]]) {
     const run = across(back + 0.05, y);
     for (let i = 1; i < run.length; i += 1) rod(into, run[i - 1], run[i], 0.022, 5);
@@ -515,14 +539,14 @@ function niche(bins, wall, a, b) {
     onWall(wall, x1 - 0.25 / wall.r, HOSE.d, HOSE.y), onWall(wall, x1, 0.028, 2.14), onWall(wall, x1, 0.028, 1.72), onWall(wall, x1, back + 0.07, 1.6),
     onWall(wall, (x1 + x2) / 2, back + 0.06, 1.55), onWall(wall, x2, back + 0.07, 1.6), onWall(wall, x2, 0.028, 1.72), onWall(wall, x2, 0.028, 2.14),
     onWall(wall, x2 + 0.25 / wall.r, HOSE.d, HOSE.y),
-  ], 0.042, 0.2, 5);
+  ], 0.042, 0.24, 4);
   // Framed, as the films' wall bays are, by a hoop of cushions that stands in for the ribs either
   // side, with five green lamps over it (17, 21, 22).
   const mid = (a + b) / 2;
   const half = ((b1 - a1) * wall.r) / 2;
   const along = onward(mid);
   const into = inward(wall, mid);
-  paddedArch(bins, onWall(wall, mid, -0.008, 0), along, into, { half, high: NICHE.high, deep: 0.2, count: 13, thick: 0.15 });
+  paddedArch(bins, onWall(wall, mid, -0.008, 0), along, into, { half, high: NICHE.high, deep: 0.2, count: 11, thick: 0.15 });
   doorLamps(bins, wall, mid, NICHE.high + 0.15);
 }
 
@@ -534,43 +558,39 @@ function doorLamps(bins, wall, b, top) {
   const along = onward(b);
   const into = inward(wall, b);
   block(bins.trim, onWall(wall, b, d / 2, y), [along, [0, 1, 0], into], [0.4, 0.055, d / 2], ['-w', '+v']);
-  bank(bins, onWall(wall, b, d, y), along, [0, 1, 0], into, bins.doorLamp);
+  lensBank(bins, onWall(wall, b, d, y), along, [0, 1, 0], into, bins.doorLamp);
 }
 
-// A rib at bearing b: a dark open-webbed band up the inner wall, over the arch and down the outer
-// wall, standing a hand's breadth into the corridor, a broad foot over the gutter at each wall, and
-// dark windows through its web up each wall (18, 20).
-function ribAt(bins, b, legs) {
+// A rib runs from its foot above the gutter, over the arch and down the opposite wall (18, 20).
+function ribAt(bins, b, legs, upholstered) {
   for (const wall of [WALLS.inner, WALLS.outer]) {
     const into = inward(wall, b);
     const axes = (dir) => [onward(b), dir, into];
     // A wall bay's hoop stands in for the rib's leg either side of it.
-    if (legs[wall.id]) ribLeg(bins, wall, b, into, axes);
+    if (legs[wall.id]) ribLeg(bins, wall, b, axes, upholstered);
     // Over the arch, a piece for each step of it, each standing off the ceiling along its normal.
+    const interval = RIB.wide / (wall.r * 2);
+    const rim = CURVE.map((p) => P(p.d + p.n[0] * RIB.deep, p.y + p.n[1] * RIB.deep, p.n, p.v));
     for (let i = 0; i < STEPS; i += 1) {
-      const [p, q] = [CURVE[i], CURVE[i + 1]];
-      const n = flat([p.n[0] + q.n[0], p.n[1] + q.n[1]]);
-      const normal = [into[0] * n[0], n[1], into[2] * n[0]];
-      const [pa, qa] = [onWall(wall, b, p.d, p.y), onWall(wall, b, q.d, q.y)];
-      const dir = unit([0, 1, 2].map((d) => qa[d] - pa[d]));
-      const length = Math.hypot(...[0, 1, 2].map((d) => qa[d] - pa[d]));
-      const c = [0, 1, 2].map((d) => (pa[d] + qa[d]) / 2 + normal[d] * RIB.deep / 2);
-      block(bins.rib, c, [onward(b), dir, normal], [RIB.wide / 2, length / 2 + 0.012, RIB.deep / 2], ['-w', '-v', '+v']);
+      strip(bins.rib, wall, b - interval, b + interval, rim[i], rim[i + 1], metres(wall));
+      for (const side of [-1, 1]) {
+        const k = b + side * interval;
+        quad(bins.rib, [onWall(wall, k, CURVE[i].d, CURVE[i].y), onWall(wall, k, CURVE[i + 1].d, CURVE[i + 1].y),
+          onWall(wall, k, rim[i + 1].d, rim[i + 1].y), onWall(wall, k, rim[i].d, rim[i].y)], onward(k).map((n) => n * side));
+      }
     }
   }
 }
 
-// A rib's leg up one wall, its foot over the gutter, and the dark windows through its web.
-function ribLeg(bins, wall, b, into, axes) {
+// A rib's leg, broad foot and optional stack of padded inserts.
+function ribLeg(bins, wall, b, axes, upholstered) {
   {
     const leg = [onWall(wall, b, RIB.deep / 2, GUTTER.high), onWall(wall, b, RIB.deep / 2, WALL)];
     block(bins.rib, [0, 1, 2].map((d) => (leg[0][d] + leg[1][d]) / 2), axes([0, 1, 0]), [RIB.wide / 2, (WALL - GUTTER.high) / 2 + 0.01, RIB.deep / 2], ['-w']);
     block(bins.rib, onWall(wall, b, 0.09, (GUTTER.high + 0.04) / 2), axes([0, 1, 0]), [RIB.wide / 2 + 0.02, (GUTTER.high + 0.04) / 2, 0.09], ['-w', '-v']);
-    for (const y of [0.62, 1.05, 1.48]) {
-      const c = onWall(wall, b, RIB.deep + 0.003, y);
-      const [u, w] = [onward(b), [0, 1, 0]];
-      const corner = (i, j) => [0, 1, 2].map((d) => c[d] + i * 0.035 * u[d] + j * 0.15 * w[d]);
-      quad(bins.web, [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], into);
+    const rib = axes([0, 1, 0]);
+    for (const y of upholstered ? [0.46, 0.89, 1.32, 1.75] : []) {
+      liner(bins.upholstery, onWall(wall, b, RIB.deep - 0.014, y), rib, [0.077, 0.192, 0.047], { corner: 0.027 });
     }
   }
 }
@@ -592,14 +612,33 @@ function holdPassage(bins, { inner, outer, span, facing, at: door }) {
     const [u, v] = [Math.min(HOLD_ROOF, y + 0.10 * y / ROOF), Math.min(HOLD_ROOF, z + 0.10 * z / ROOF)];
     const normal = [0, a === b ? 0 : -1, a === b ? 1 - 2 * a : 0];
     const corners = [point(0, a, y), point(0, b, z), point(1, b, v), point(1, a, u)];
-    quad(bins.padded, corners, normal);
-    quad(bins.padded, corners, normal.map((n) => -n));
+    quad(bins.passage, corners, normal);
+    quad(bins.passage, corners, normal.map((n) => -n));
   }
   quad(bins.deck, [point(0, 0, 0), point(0, 1, 0), point(1, 1, 0), point(1, 0, 0)], [0, 1, 0]);
-  const origin = door.map((p, d) => p + into[d] * 0.04);
+  const origin = door.map((p, d) => p + into[d] * 0.024);
   const [half, high] = [span[0] / 2, span[1]];
-  paddedArch(bins, origin, across, into, { half, high, deep: 0.22, count: 19, thick: 0.15 });
+  paddedArch(bins, origin, across, into, { half, high, deep: 0.14, count: 19, thick: 0.15 });
   fillArch(bins.padded, origin, across, into, half, high - half, HOLD_ROOF, (x) => x);
+  for (const side of [0, 1]) {
+    const [start, end] = side ? outer : inner;
+    const d = Math.hypot(end[0] - start[0], end[2] - start[2]);
+    if (d < 0.6) continue;
+    const line = unit([end[0] - start[0], 0, end[2] - start[2]]);
+    const acrossPassage = point(0, side ? 0 : 1, 0).map((v, i) => v - start[i]);
+    const sign = Math.sign(line[2] * acrossPassage[0] - line[0] * acrossPassage[2]);
+    const inWall = [line[2] * sign, 0, -line[0] * sign];
+    const local = (y, depth) => [lerp(start[0], end[0], 0.56) + inWall[0] * depth, y, lerp(start[2], end[2], 0.56) + inWall[2] * depth];
+    const axes = [line, [0, 1, 0], inWall];
+    for (const y of [0.36, 0.76, 1.16]) {
+      liner(bins.upholstery, local(y, -0.020), axes, [d * 0.28, 0.171, 0.035], { corner: 0.069 });
+    }
+    const hoseAt = (f, y) => start.map((p, i) => i === 1 ? y : lerp(p, end[i], f) + inWall[i] * 0.05);
+    ribbedHose(bins.hose, [hoseAt(0.16, 0.12), hoseAt(0.12, 0.31), hoseAt(0.12, 1.49),
+      hoseAt(0.16, 1.65), hoseAt(0.29, 1.70)], 0.022, 0.14, 5);
+    lensBank(bins, local(1.95, 0.03), line, [0, 1, 0], inWall, bins.whiteLamp, Math.min(0.84, d * 0.78));
+    lensBank(bins, local(2.12, 0.05), line, [0, 1, 0], inWall, bins.whiteLamp, Math.min(0.78, d * 0.78));
+  }
 }
 const HOLD_ROOF = 2.51;
 
@@ -640,8 +679,8 @@ function corridor(bins) {
         if (width < 0.18) continue;
         const mid = (a + b) / 2;
         const lo = GUTTER.high;
-        const offset = (hash(k * 4 + wall.k) - 0.5) * 0.19;
-        const heights = k % 5 === 2 ? [lo, 0.77, 1.35, WALL] : [lo, 0.56 + offset, 1.04 + offset, 1.51 - offset, WALL];
+      const offset = (hash(k * 4 + wall.k) - 0.5) * 0.19;
+      const heights = k % 5 === 2 ? [lo, 0.75 + offset, 1.37 - offset, WALL] : [lo, 0.66 + offset, 1.32 - offset, WALL];
         for (let row = 0; row < heights.length - 1; row += 1) {
           const [bottom, top] = heights.slice(row, row + 2);
           const y = (bottom + top) / 2;
@@ -661,7 +700,7 @@ function corridor(bins) {
     for (const [a, b] of RUNS) {
       for (let i = 0; i < STEPS; i += 1) strip(bins.padded, wall, a, b, CURVE[i], CURVE[i + 1], metres(wall));
       const path = bearings(a, b, BAY).map((b) => onWall(wall, b, HOSE.d, HOSE.y));
-      ribbedHose(bins.hose, path, HOSE.r, 0.55, 5);
+      ribbedHose(bins.hose, path, HOSE.r, 1.24, 4);
     }
     for (let k = 0; k < BAYS; k += 1) {
       const mid = B0 + (k + 0.5) * BAY;
@@ -708,14 +747,24 @@ function corridor(bins) {
     const normal = [out[0] * 0.5, -0.866, out[2] * 0.5];
     const up = [out[0] * 0.866, 0.5, out[2] * 0.866];
     const lens = b === LAMPS[FLICKERING] ? bins.flickerLens : bins.whiteLamp;
-    bank(bins, onWall(wall, b, 0.23, archY(0.23) - 0.091), onward(b), up, normal, lens, 0.95);
+    const centre = onWall(wall, b, 0.23, archY(0.23) - 0.091);
+    if (LAMPS.includes(b)) {
+      lensBank(bins, centre, onward(b), up, normal, lens, 0.95);
+    } else {
+      const along = onward(b);
+      const wide = k % 2 ? 0.31 : 0.16;
+      const axes = [along, up, normal];
+      block(bins.rib, centre, axes, [wide / 2 + 0.028, 0.067, 0.022], ['-w']);
+      const at = (d) => centre.map((p, i) => p + normal[i] * d);
+      block(lens, at(0.025), axes, [wide / 2, 0.042, 0.007], ['-w']);
+    }
   }
   // The ribs, one at the start of every bay but where an opening's hoop or the ramp's passage is.
   const clear = (b) => inRing(b - 0.02) && inRing(b + 0.02) && OPENINGS.every((o) => Math.abs(b - o.b) > reach(o) + 0.02) && (b < GATE[0] - 0.08 || b > GATE[1] + 0.08);
   for (let k = 0; k < BAYS; k += 1) {
     const b = B0 + k * BAY;
     const legs = Object.fromEntries([WALLS.inner, WALLS.outer].map((wall) => [wall.id, !open(wall, k) && !open(wall, (k + BAYS - 1) % BAYS)]));
-    if (clear(b)) ribAt(bins, b, legs);
+    if (clear(b)) ribAt(bins, b, legs, k % 3 === 0 || k < 7);
   }
   // Tell-tales low on the inner wall, every third one blinking; running lights low on the outer.
   for (let k = 0; k < BAYS; k += 1) {
@@ -826,9 +875,23 @@ function ramp(bins) {
   }
   const axes = [[OUT[0], 0, OUT[1]], [0, 1, 0], [ACROSS[0], 0, ACROSS[1]]];
   const wallAt = Math.max(RAMP_WALL.fore, RAMP_WALL.aft);
+  // The crown's service lines turn down into the jamb before the exposed sill.
+  for (const side of [-1, 1]) {
+    const edge = side * (EDGE - 0.042);
+    const z = DOOR - 0.27;
+    const conduit = [overTread(wallAt + 0.075, edge, PASS - 0.064),
+      overTread(z - 0.18, edge, PASS - 0.064), overTread(z, edge, PASS - 0.19),
+      overTread(z, edge, PASS - 0.49)];
+    for (let i = 1; i < conduit.length; i += 1) rod(bins.hose, conduit[i - 1], conduit[i], 0.027, 6);
+    for (const h of [wallAt + 0.17, (wallAt + z) / 2, z - 0.22]) {
+      block(bins.trim, overTread(h, edge, PASS - 0.064), axes, [0.023, 0.041, 0.038]);
+    }
+    block(bins.trim, overTread(z, edge, PASS - 0.49), axes, [0.068, 0.102, 0.047]);
+    block(bins.telltale, overTread(z, side * (EDGE - 0.086), PASS - 0.44), axes, [0.027, 0.015, 0.018]);
+  }
   for (let i = 0; i < 3; i += 1) {
     const h = lerp(wallAt + 0.2, DOOR - 0.25, i / 2);
-    bank(bins, overTread(h, 0, PASS - 0.032), axes[2], axes[0], [0, -1, 0], bins.whiteLamp, 0.76);
+    lensBank(bins, overTread(h, 0, PASS - 0.032), axes[2], axes[0], [0, -1, 0], bins.whiteLamp, 0.76);
   }
   const face = DOOR - 0.03;
   const wider = EDGE + 0.05;
@@ -863,7 +926,7 @@ function ramp(bins) {
   const header = bezel.map((p, d) => p - (d === 1 ? 0.12 : 0));
   block(bins.rib, header, [onward(bearing), [0, 1, 0], inwardAtHead], [0.64, 0.053, 0.049]);
   block(bins.rib, bezel, [onward(bearing), [0, 1, 0], inwardAtHead], [0.49, 0.084, 0.042]);
-  bank(bins, bezel.map((p, d) => p + 0.044 * inwardAtHead[d]), onward(bearing), [0, 1, 0], inwardAtHead, bins.doorLamp, 1.07);
+  lensBank(bins, bezel.map((p, d) => p + 0.044 * inwardAtHead[d]), onward(bearing), [0, 1, 0], inwardAtHead, bins.doorLamp, 1.07);
   const h0 = Math.min(RAMP_HEAD.fore, RAMP_HEAD.aft);
   quad(bins.trim, [onTread(h0, -EDGE, 0.008), onTread(h0 + 0.14, -EDGE, 0.008), onTread(h0 + 0.14, EDGE, 0.008), onTread(h0, EDGE, 0.008)], [0, 1, 0]);
 }
@@ -876,7 +939,7 @@ export function build({ zones }) {
   const zone = zones.ring;
   const shared = surfaces();
   const materials = {
-    deck: shared.grating,
+    deck: ringDeckMaterial(),
     padded: std('#454341', { rough: 0.95, flat: false, vertexColors: true }),
     upholstery: painted(upholstery, [144, 112], { rough: 0.95 }),
     passage: painted(lining, [192, 192], { rough: 0.83, metal: 0.23 }),
@@ -885,7 +948,6 @@ export function build({ zones }) {
     cables: painted(cables, [256, 256], { rough: 0.9, metal: 0.1 }),
     reveal: std('#2C2D2F', { rough: 0.8, metal: 0.3, flat: false }),
     rib: std('#3B3D40', { rough: 0.62, metal: 0.38, flat: false }),
-    web: basic('#141516'),
     hose: std('#686661', { rough: 0.7, metal: 0.05, flat: false }),
     cable: std('#2A2928', { rough: 0.6, flat: false }),
     red: std('#8E2A20', { rough: 0.6, flat: false }),
@@ -982,12 +1044,12 @@ export function build({ zones }) {
   passage.position.set(...overTread(DOOR - 0.75, 0, PASS - 0.25));
   zone.add(passage);
   own.passage = passage;
-  zone.add(new THREE.HemisphereLight('#D2D3D0', '#6A6862', 0.4));
+  zone.add(new THREE.HemisphereLight('#D9E3EA', '#7E7B73', 0.70));
   LAMPS.forEach((b, i) => {
     const rampHead = i === 0;
-    const lamp = new THREE.PointLight(rampHead ? '#B4D867' : '#F2EDE5', rampHead ? 0.91 : 1.6, rampHead ? 2.7 : 4.8, 1.65);
+    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : '#F2EDE5', rampHead ? 2.65 : 2.28, rampHead ? 4.8 : 5.1, 1.65);
     lamp.position.set(...(rampHead
-      ? onWall(WALLS.outer, bearingOf(rampSpot(hAt(0, RING.r1), 0)), 0.53, PASS + 0.31)
+      ? onWall(WALLS.outer, bearingOf(rampSpot(hAt(0, RING.r1), 0)), 0.69, PASS + 0.16)
       : onWall(WALLS.inner, b, 0.46, archY(0.23) - 0.27)));
     zone.add(lamp);
     if (i === FLICKERING) own.lampFlicker = lampFlicker(lamp, materials.flickerLens, 17);
@@ -1050,21 +1112,37 @@ export function idle(t, own, drive = {}) {
 // What cockpit() hangs in the hole, kept by the hull's parts they move with.
 const fitted = new WeakMap();
 
-// The rams, two each side (15, 16): each from a collar in the ceiling of the hole to a clevis on
-// the board's side, `u` along the board from the hinge, `mount` the collar's distance out from the
-// hinge seen from above, both as shares of the board's length so they follow RAMP_LONG.
-const RAM = { u: [0.86, 0.96].map((k) => k * RAMP_LONG), mount: [0.845, 0.955].map((k) => k * RAMP_LONG), v: 0.72, top: 0.79, body: 1.18 };
+// The flanged truss stops behind the toe so the tread can meet the deck unobstructed (16).
+export function buildBoardSides(board, m) {
+  const rails = bin();
+  const webs = bin();
+  const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const start = 0.12;
+  const end = RAMP_LONG - 0.55;
+  const run = end - start;
+  for (const side of [-1, 1]) {
+    const hidden = side > 0 ? '-w' : '+w';
+    const z = side * 0.662;
+    block(rails, [start + run / 2, -0.261, z], axes, [run / 2, 0.036, 0.048], [hidden]);
+    for (let i = 0; i < 6; i += 1) {
+      const x = start + 0.08 + (run - 0.16) * i / 5;
+      block(webs, [x, -0.193, z], axes, [0.084, 0.082, 0.035], [hidden, '+v', '-v']);
+    }
+  }
+  mesh(board, rails, m.plate, 'falcon-ramp-side-flanges');
+  mesh(board, webs, m.dark, 'falcon-ramp-side-webs');
+}
 
 function fitRams(set, ajar) {
   const tilt = STOW + (DOWN - STOW) * ajar;
   for (const ram of set) {
-    const foot = new THREE.Vector3(...rampPoint(ram.u, ram.side * RAM.v, tilt, LIFT * ajar));
+    const foot = new THREE.Vector3(...rampPoint(ram.u, ram.side * RAMP_RAMS.across, tilt, LIFT * ajar));
     foot.y -= 0.07;
     const way = foot.clone().sub(ram.top);
     const length = Math.max(0.05, way.length());
     way.normalize();
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
-    const body = Math.min(RAM.body, length * 0.67);
+    const body = Math.min(RAMP_RAMS.sleeve, length * 0.67);
     ram.rod.position.copy(ram.top).addScaledVector(way, length / 2);
     ram.rod.scale.set(1, length, 1);
     ram.body.position.copy(ram.top).addScaledVector(way, body / 2 - 0.05);
@@ -1076,14 +1154,18 @@ function fitRams(set, ajar) {
   }
 }
 
-// The steam: soft grey puffs from the edges of the hole, sinking and spreading toward the deck while
-// the ramp is between 0.05 and 0.8 of the way down or up (16). Off, they are hidden and shrunk to
-// nothing, so they add nothing to the ship's size.
-const PUFFS = Array.from({ length: 10 }, (_, i) => ({ u: 0.15 + 0.7 * hash(i * 3.1 + 0.4), side: i % 2 ? 1 : -1, phase: hash(i * 5.3 + 0.9), size: 1.0 + 0.8 * hash(i * 7.7) }));
+// The exhaust follows the moving toe and drifts out along the deck (16).
+const PUFFS = Array.from({ length: 10 }, (_, i) => ({
+  u: (0.87 + 0.12 * hash(i * 3.1 + 0.4)) * RAMP_LONG,
+  side: i % 2 ? 1 : -1,
+  phase: hash(i * 5.3 + 0.9),
+  size: 0.65 + 0.42 * hash(i * 7.7),
+}));
 function vent(set, ajar) {
-  const on = ajar > 0.05 && ajar < 0.8;
-  const q = on ? (ajar - 0.05) / 0.75 : 0;
+  const on = ajar > 0.2 && ajar < 1;
+  const q = on ? (ajar - 0.2) / 0.8 : 0;
   const swell = Math.sin(Math.PI * q);
+  const tilt = STOW + (DOWN - STOW) * ajar;
   for (const puff of set) {
     puff.sprite.visible = on;
     if (!on) {
@@ -1091,10 +1173,11 @@ function vent(set, ajar) {
       continue;
     }
     const s = (q * 1.7 + puff.phase) % 1;
-    const [x, y, z] = puff.from;
-    puff.sprite.position.set(x + puff.drift[0] * s, y - (y - 0.45) * s, z + puff.drift[1] * s);
-    puff.sprite.scale.setScalar(puff.size * (0.5 + 1.6 * s));
-    puff.sprite.material.opacity = 0.5 * swell * Math.sin(Math.PI * s);
+    const [x, y, z] = rampPoint(puff.u, puff.side * RAMP_RAMS.across, tilt, LIFT * ajar);
+    puff.sprite.position.set(x + puff.drift[0] * s, lerp(Math.max(0.14, y), 0.13, s), z + puff.drift[1] * s);
+    const size = puff.size * (0.4 + 1.35 * s);
+    puff.sprite.scale.set(size, size * (1 - 0.55 * s), 1);
+    puff.sprite.material.opacity = 0.81 * swell * Math.sin(Math.PI * s);
   }
 }
 
@@ -1124,9 +1207,7 @@ export function cockpit(g, m, parts = {}) {
   lit.emissiveMap = lit.map;
   lit.emissiveIntensity = 0.53;
   const dark = std('#505660', { rough: 0.67, metal: 0.28, flat: false });
-  const grey = std('#9A9FA5', { rough: 0.55, metal: 0.3, emissive: '#25292F', ei: 0.32, flat: false });
-  const steel = std('#B8BEC4', { rough: 0.36, metal: 0.43, emissive: '#25292C', ei: 0.3, flat: false });
-  const gold = std('#B08A3A', { rough: 0.4, metal: 0.65, flat: false });
+  const { piston, sleeve, flange, bushing } = ramMaterials();
   const glowing = basic('#FFD7A2');
   const into = { lit: bin(), dark: bin(), glow: bin() };
   const from = RAMP.door - 0.05;
@@ -1182,44 +1263,42 @@ export function cockpit(g, m, parts = {}) {
   const rams = [];
   const mounts = bin();
   for (const side of [-1, 1]) {
-    const middle = (RAM.mount[0] + RAM.mount[1]) / 2;
-    const slot = RAM.mount[1] - RAM.mount[0];
-    const cheek = side * RAM.top;
+    const middle = (RAMP_RAMS.mount[0] + RAMP_RAMS.mount[1]) / 2;
+    const slot = RAMP_RAMS.mount[1] - RAMP_RAMS.mount[0];
+    const cheek = side * RAMP_RAMS.shoulder;
     const [mx, , mz] = over(middle, cheek, 0);
     const mountY = bellyAt(mx, mz) - 0.045;
-    block(mounts, over(middle, cheek, mountY), axes, [slot / 2 + 0.19, 0.072, 0.20], ['+v']);
+    block(mounts, over(middle, cheek, mountY), axes, [slot / 2 + 0.29, 0.178, 0.22], ['+v']);
     for (const k of [0, 1]) {
-      block(mounts, over(RAM.mount[k], cheek + side * 0.133, mountY - 0.04), axes, [0.09, 0.064, 0.061], ['+v']);
-      const top = new THREE.Vector3(...over(RAM.mount[k], cheek, mountY - 0.087));
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 8, 1, true), steel);
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.119, 0.104, 1, 10), grey);
-      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.08, 10), gold);
+      for (const ear of [-1, 1]) {
+        block(mounts, over(RAMP_RAMS.mount[k], cheek + ear * 0.165, mountY - 0.13),
+          axes, [0.128, 0.112, 0.048], ['+v']);
+      }
+      const top = new THREE.Vector3(...over(RAMP_RAMS.mount[k], cheek, mountY - 0.087));
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.049, 1, 8, 1, true), piston);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.129, 0.115, 1, 10), sleeve);
+      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.131, 0.095, 10), flange);
       const clevis = new THREE.Group();
-      clevis.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.1), gold));
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.057, 0.16, 8), steel);
+      for (const ear of [-0.078, 0.078]) box(clevis, 0.062, 0.196, 0.175, flange, ear, 0, 0, false);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.069, 0.069, 0.26, 8), bushing);
       pin.rotation.z = Math.PI / 2;
       clevis.add(pin);
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 10), dark);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.06, 10), gold);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.163, 0.07, 10), flange);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.145, 0.065, 10), bushing);
       collar.position.copy(top);
       cap.position.copy(top).add(new THREE.Vector3(0, -0.05, 0));
       g.add(rod, body, gland, clevis, collar, cap);
-      rams.push({ side, u: RAM.u[k], top, rod, body, gland, clevis, collar, cap });
+      rams.push({ side, u: RAMP_RAMS.board[k], top, rod, body, gland, clevis, collar, cap });
     }
   }
-  mesh(wellSides, mounts, grey);
-  // The steam's puffs, each starting at a point along the hole's sides at the belly and drifting
-  // out and down from there.
-  const [h0, h1] = [RAMP.door, RAMP_LONG];
+  mesh(wellSides, mounts, sleeve);
   const puffs = PUFFS.map((p) => {
-    const h = lerp(h0, h1, p.u);
-    const [x, , z] = over(h, p.side * 0.8, 0);
-    const y = bellyAt(x, z) - 0.15;
-    const sprite = glow(g, '#C9CCCF', 1, x, y, z, 0);
+    const sprite = glow(g, '#C9CCCF', 1, 0, 0, 0, 0);
     sprite.material.blending = THREE.NormalBlending;
     sprite.visible = false;
     sprite.scale.setScalar(0.001);
-    return { ...p, sprite, from: [x, y, z], drift: [p.side * ACROSS[0] * 0.9 + OUT[0] * 0.4, p.side * ACROSS[1] * 0.9 + OUT[1] * 0.4] };
+    const drift = ACROSS.map((across, i) => p.side * across * 0.68 + OUT[i] * 0.64);
+    return { ...p, sprite, drift };
   });
   const set = { rams, puffs, wellSides };
   const ajar = parts.ramp ? (parts.ramp.rotation.z - STOW) / (DOWN - STOW) : 0;

@@ -41,7 +41,7 @@ const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b,
 // lines that fold into the tunnel sooner, with the flash at the fold coming earlier to match.
 const LOOKS = {
   plain: { pull: [0.2, 0.36], tunnel: [0.22, 0.34], flash: [0.23, 0.265, 0.31], tint: [0.86, 0.91, 1.0], shine: '#B8D2FF' },
-  falcon: { pull: [0.14, 0.29], tunnel: [0.15, 0.27], flash: [0.16, 0.2, 0.25], tint: [0.74, 0.85, 1.0], shine: '#A9C8FF' },
+  falcon: { pull: [0.14, 0.29], tunnel: [0.15, 0.27], flash: [0.16, 0.2, 0.25], tint: [0.74, 0.85, 1.0], shine: '#B9BDFF' },
 };
 const lookOf = (look) => LOOKS[look] ?? LOOKS.plain;
 
@@ -150,6 +150,7 @@ float noise(vec2 p, float round_) {
 }
 void main() {
   float along = 1.0 - vAt.y;
+  vec3 white = vec3(0.95, 0.97, 1.0);
   float x = fract(vAt.x + along * (0.6 + 1.2 * p) + p * 0.45);
   float n = 0.55 * noise(vec2(x * 36.0, along * 9.0 + shift), 36.0) + 0.3 * noise(vec2(x * 96.0, along * 40.0 + shift * 2.3), 96.0) + 0.15 * noise(vec2(x * 160.0, along * 120.0 + shift * 4.0), 160.0);
   float mottle = noise(vec2(fract(x + p * 0.2) * 8.0, along * 2.5 + shift * 0.18), 8.0);
@@ -157,36 +158,57 @@ void main() {
   vec3 deep = vec3(0.01, 0.035, 0.2);
   vec3 blue = vec3(0.08, 0.26, 0.85);
   vec3 bright = vec3(0.5, 0.72, 1.0);
-  vec3 white = vec3(0.95, 0.97, 1.0);
-  #ifdef FALCON_TUNNEL
-  float clouds = 0.7 * noise(vec2(x * 14.0, along * 22.0 + shift * 0.44), 14.0)
-               + 0.3 * noise(vec2(x * 31.0, along * 56.0 + shift * 0.78), 31.0);
-  float fold = noise(vec2(x * 7.0, along * 13.0 + shift * 0.20), 7.0);
-  float curl = fract(x + 0.14 * fold + 0.09 * mottle + 0.15 * along);
-  float billow = noise(vec2(curl * 16.0, along * 34.0 + shift * 0.36), 16.0);
-  float wave = sin(along * 61.0 - shift * 1.9 + fold * 10.5 + billow * 7.0);
-  float ribbon = smoothstep(-0.19, 0.76, wave) * smoothstep(0.29, 0.67, fold + 0.32 * clouds);
-  float banks = noise(vec2(curl * 6.0, along * 45.0 + shift * 0.66), 6.0);
-  float breaks = smoothstep(0.27, 0.76, banks * 0.56 + clouds * 0.44);
-  n = 0.09 * n + 0.24 * clouds + 0.23 * billow + 0.15 * fold + 0.42 * ribbon * breaks;
-  deep = vec3(0.017, 0.032, 0.16);
-  blue = mix(vec3(0.085, 0.23, 0.65), vec3(0.23, 0.19, 0.59), fold);
-  bright = mix(vec3(0.36, 0.65, 0.98), vec3(0.56, 0.58, 0.86), billow);
-  #endif
   float late = smoothstep(0.3, 0.84, p);
   vec3 colour = mix(deep, blue, smoothstep(0.25 - 0.08 * late, 0.6 - 0.1 * late, n));
   colour = mix(colour, bright, smoothstep(0.6 - 0.1 * late, 0.82 - 0.1 * late, n));
   colour = mix(colour, white, smoothstep(0.86 - 0.16 * late, 0.97 - 0.12 * late, n));
   colour *= 1.0 + 0.35 * late;
   colour = mix(colour * vec3(0.55, 0.7, 1.0), colour, smoothstep(0.24, 0.45, p));
-  #ifdef FALCON_TUNNEL
-  float mist = ribbon * breaks * smoothstep(0.26, 0.65, billow + 0.18 * fold);
-  colour = mix(colour, vec3(0.80, 0.91, 1.0), mist * 0.85);
-  const float throat = 0.34;
-  #else
-  const float throat = 1.1;
-  #endif
-  colour += vec3(0.75, 0.88, 1.0) * smoothstep(heart * 0.06, heart, vAt.y * ${LONG.toFixed(1)}) * throat;
+  colour += vec3(0.75, 0.88, 1.0) * smoothstep(heart * 0.06, heart, vAt.y * ${LONG.toFixed(1)}) * 1.1;
+  gl_FragColor = vec4(colour * tunnel + vec3(0.68, 0.75, 1.0) * flash, 1.0);
+}`;
+
+// The Falcon's cloud continues across the axis so fine folds remain visible in the centre pane.
+const cloudVertex = `
+varying vec3 vRay;
+void main() {
+  vRay = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const cloudFragment = `
+uniform float shift;
+uniform float tunnel;
+uniform float flash;
+varying vec3 vRay;
+float lattice(vec2 p) {
+  vec3 k = fract(vec3(p.xyx) * 0.1031);
+  k += dot(k, k.yzx + 33.33);
+  return fract((k.x + k.y) * k.z);
+}
+float cloud(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(lattice(i), lattice(i + vec2(1.0, 0.0)), u.x),
+             mix(lattice(i + vec2(0.0, 1.0)), lattice(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+void main() {
+  vec3 ray = normalize(vRay);
+  float travel = shift * 0.21;
+  vec2 q = ray.xy / (0.69 + 0.31 * abs(ray.z));
+  vec2 drift = vec2(travel * 0.12, -travel * 0.18);
+  vec2 twist = vec2(cloud(q * 3.9 + drift), cloud(q.yx * 4.7 - drift + 13.3));
+  vec2 warped = q * (5.8 + dot(q, q) * 3.6) + twist * 1.65 + drift;
+  float mass = cloud(warped);
+  float grain = cloud(warped * 2.43 + vec2(travel * 0.35, -travel * 0.23));
+  float thread = cloud(warped * vec2(4.8, 3.6) + 1.5 * grain + vec2(0.0, travel));
+  float density = 0.37 * mass + 0.36 * grain + 0.27 * thread;
+  vec3 violet = mix(vec3(0.16, 0.18, 0.39), vec3(0.27, 0.19, 0.48), twist.y);
+  vec3 colour = mix(vec3(0.075, 0.083, 0.24), violet, smoothstep(0.18, 0.53, density));
+  colour = mix(colour, vec3(0.34, 0.41, 0.66), 0.64 * smoothstep(0.46, 0.82, density));
+  float fold = smoothstep(0.63, 0.79, density + 0.09 * thread) * smoothstep(0.46, 0.71, grain);
+  colour += vec3(0.086, 0.11, 0.20) * fold;
   gl_FragColor = vec4(colour * tunnel + vec3(0.92, 0.96, 1.0) * flash, 1.0);
 }`;
 
@@ -232,14 +254,12 @@ export function create(options = {}) {
 
   // The tunnel: an open tube round the line ahead, seen from inside, from just behind the eye to
   // far ahead. Its uv runs 1 at the far end to 0 at the near one.
-  const wall = new THREE.CylinderGeometry(TUBE, TUBE, LONG, 48, 1, true);
-  wall.rotateX(-Math.PI / 2);
-  wall.translate(0, 0, -LONG / 2 + 2);
+  const wall = falcon ? new THREE.SphereGeometry(80, 24, 12) : new THREE.CylinderGeometry(TUBE, TUBE, LONG, 48, 1, true);
+  if (!falcon) wall.rotateX(-Math.PI / 2).translate(0, 0, -LONG / 2 + 2);
   const tube = new THREE.Mesh(wall, new THREE.ShaderMaterial({
-    defines: falcon ? { FALCON_TUNNEL: 1 } : {},
     uniforms: { shift: { value: 0 }, tunnel: { value: 0 }, flash: { value: 0 }, p: { value: 0 }, heart: { value: 320 } },
-    vertexShader: tunnelVertex,
-    fragmentShader: tunnelFragment,
+    vertexShader: falcon ? cloudVertex : tunnelVertex,
+    fragmentShader: falcon ? cloudFragment : tunnelFragment,
     transparent: true,
     depthWrite: false,
     depthTest: false,
@@ -288,7 +308,7 @@ export function create(options = {}) {
       u.travel.value = now.travel;
       u.stretch.value = now.stretch;
       u.pull.value = now.pull;
-      u.bright.value = 1 - (falcon ? 0.98 : 0.7) * now.tunnel;
+      u.bright.value = falcon ? (1 - now.tunnel) ** 2 : 1 - 0.7 * now.tunnel;
       const w = tube.material.uniforms;
       w.shift.value = now.travel / 160;
       w.tunnel.value = now.tunnel;
@@ -298,8 +318,8 @@ export function create(options = {}) {
       still.material.opacity = 1 - Math.min(1, now.stretch / 0.3);
       still.visible = still.material.opacity > 0.001;
       tube.visible = now.tunnel > 0.001;
-      core.material.opacity = now.tunnel * (falcon ? 0.65 : 1);
-      core.visible = tube.visible;
+      core.material.opacity = now.tunnel;
+      core.visible = !falcon && tube.visible;
     },
     dispose() {
       lines.dispose();
