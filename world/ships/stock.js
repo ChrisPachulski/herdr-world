@@ -210,7 +210,7 @@ export function rooms(pieces, base) {
   const controls = pieces.flatMap(([name, piece]) => (piece.controls ?? []).map((control) => ({
     ...control,
     move: control.move ? (p, all, state) => control.move(p, all[name], state) : undefined,
-    tip: control.tip ? (all) => control.tip(all?.[name]) : undefined,
+    tip: control.tip ? (all, drive) => control.tip(all?.[name], drive) : undefined,
   })));
   function idle(t, inner, drive) {
     if (!inner) return;

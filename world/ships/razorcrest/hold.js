@@ -1,41 +1,21 @@
-// The main hold, as The Mandalorian shows it (frames 35 to 41, 44): a narrow, low, dim bay from the
-// stern doorway to the forward bulkhead, heavy portal frames standing across it every 1.5 m, their
-// faces bevelled back to the walls with a long rounded slot down each upright, a long inset panel
-// on each chamfer and a round lamp at each upper corner; dark louvred panels recessed between the
-// frames, olive-black plate overhead with raised panels, a dark deck with the octagonal hatch in it
-// glowing white round its rim. Lit in pools under the frames, dark between.
-//
-// To port, aft to forward: two bounties in carbonite hung high on low racks, the third rack empty
-// for the next (frames 37, 41); the carbon-freezing chamber, a tall dark recess with a green strip
-// on its frame (frame 40); shelves and hanging kit (frame 36), and the red case on the deck. To
-// starboard: crates under sagging rope nets aft and more nets slung overhead (frames 37, 39); the
-// weapons locker opposite the chamber, its door swinging open on racked blasters lit inside (frame
-// 38); crates and a tall cabinet forward. The forward bulkhead's frame opens into the alcove
-// (bunk.js), the refresher seen through it (frame 35).
-//
-// Working: the locker's door swings open and its inside lights; the chamber fills with vapour, a
-// block of carbonite rises in it, comes out, is carried aft and hung on the empty rack, whose lamp
-// turns green, and worked again it is taken back. While a session waits on the owner the slabs'
-// red tell-tales blink; the nets sway as the ship shakes, and the pools dip once as it lifts.
-//
-// Small parts are gathered into one heap for each material, so the hold draws in a few calls.
-// Everything is in the room's coordinates (plan.js): the hold's deck at y = 0, +x port.
+// Razor Crest cargo hold. The aft freight nets and carbonite racks flank the stern approach.
+// Forward of them the locker and freezer stand across the aisle, with service stores nearer
+// the bulkhead. All dimensions are in room coordinates, +x port and +z forward.
+
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
-import { HOLD, FRAME, FIT, ALCOVE, STERN, alcoveWall } from './plan.js';
-import { LAMPS, bin, block, cube, rod, quad, mesh, hitBox, portal, roundLamp, painted, grime, surfaces, stencil, blink, hash, unit } from './kit.js';
+import { HOLD, FRAME, FIT, ALCOVE, STERN, AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, alcoveWall } from './plan.js';
+import { LAMPS, bin, block, cube, rod, quad, mesh, hitBox, portal, painted, surfaces, stencil, blink, hash, unit } from './kit.js';
 
 const X = [1, 0, 0];
 const Y = [0, 1, 0];
 const Z = [0, 0, 1];
-const AFT = STERN.z;                                // the aft bulkhead, ramp.js's
-const FORE = HOLD.fore;                             // the forward bulkhead's face
-const SHOULDER = 1.9;                               // where the walls between the frames turn in
-const TOP = 1.05;                                   // and where they meet the ceiling, either side
-const D0 = HOLD.depth / 2;                          // a frame's faces, either side of its middle
-const D1 = 0.33;                                    // where its bevel meets the walls
-const WALK = HOLD.half - HOLD.clear;                // the floor either side of the middle
-const CLEAR = HOLD.clear;                           // how far every block stands out from what it fences
+const AFT = STERN.z;        // the aft bulkhead, ramp.js's
+const FORE = HOLD.fore;     // the forward bulkhead's face
+const SHOULDER = 1.9;       // where the walls between the frames turn in
+const TOP = 1.05;           // and where they meet the ceiling, either side
+const D0 = HOLD.depth / 2;  // a frame's faces, either side of its middle
+const D1 = 0.33;            // where its bevel meets the walls
 
 // The frame's opening and the walls' section, port half, as [x, y]: the bevel runs between them.
 const INNER = [[HOLD.half, 0], [HOLD.half, HOLD.shoulder], [HOLD.chamfer, HOLD.head]];
@@ -53,58 +33,33 @@ const HOUSED = HOLD.frames.findIndex((z) => z > CH.from);                // the 
 const HOUSE = [HOLD.frames[HOUSED - 1] + D0, HOLD.frames[HOUSED] - D0];  // the housings' run, z
 const HOUSE_TOP = 2.32;                                                  // where the housings' faces turn in to the ceiling
 const CH_MID = (CH.from + CH.to) / 2;
-const CH_OPEN = [CH.from + 0.1, CH.to - 0.1];       // the chamber's opening, z
+const CH_OPEN = [CH.from + 0.1, CH.to - 0.1];
 const CH_BACK = CH.x + CH.deep;
-const LK_OPEN = [LK.from + 0.15, LK.to - 0.15];     // the locker's opening, z
+const LK_OPEN = [LK.from + 0.15, LK.to - 0.15];
 const LK_BACK = LK.x - LK.deep;
-const LK_LOW = 0.1;                                 // its sill
-const LK_HIGH = LK.high - 0.1;                      // and its head
+const LK_LOW = 0.1;             // its sill
+const LK_HIGH = LK.high - 0.1;  // and its head
 
 // The bounties: slabs hung high on low racks, faces toward the hold.
 const SLAB = FIT.slabs;
-const SLAB_Y = SLAB.low + SLAB.tall / 2;            // a hung slab's middle
-const EMPTY = SLAB.bays[SLAB.empty];                // the rack waiting for the next
-const OUT_X = 1.2;                                  // the fresh slab's middle as it is carried aft, clear of the frames
-const LOW_Y = 0.98;                                 // and its height then, under the frames' chamfers
+const SLAB_Y = SLAB.low + SLAB.tall / 2;  // a hung slab's middle
+const EMPTY = SLAB.bays[SLAB.empty];      // the rack waiting for the next
+const OUT_X = 1.2;                        // the fresh slab's middle as it is carried aft, clear of the frames
+const LOW_Y = 0.98;                       // and its height then, under the frames' chamfers
 
-// The lamps: each pool's power, and how far it reaches.
-const POOL = { power: 5.0, reach: 6.5, decay: 1.7 };
+// Place the three pools where they graze the cargo, locker and forward portal.
+const POOLS = [
+  { at: [0.99, 2.18, -8.96], color: '#EEE2CB', power: 6.8, reach: 4.6 },
+  { at: [0.7, 2.14, -4.18], color: '#D2DDE2', power: 5.3, reach: 3.8 },
+  { at: [-0.58, 2.19, 0.73], color: '#FAE3BA', power: 5.6, reach: 4.6 },
+];
 
 ///////////////
 // The plan
 ///////////////
 
-export const AREAS = [
-  {
-    id: 'hold',
-    name: 'Main hold',
-    zone: 'hold',
-    budget: 30000,
-    lights: 3,
-    spawn: { at: [0, 0, -8.6], facing: Math.PI },
-    // The floor runs on a little under the ramp's sill and through the forward bulkhead's opening
-    // into the alcove, so both join it at the deck.
-    shapes: [
-      { kind: 'rect', at: [0, (-10.25 + FORE + 0.15) / 2], half: [WALK, (FORE + 0.15 + 10.25) / 2], y: 0 },
-    ],
-    blocks: [
-      { kind: 'rect', at: [1.46, (SLAB.bays[0] + SLAB.bays[2]) / 2], half: [0.45 + 0.01, (SLAB.bays[2] - SLAB.bays[0]) / 2 + SLAB.wide / 2 + CLEAR - 0.1] },  // the slabs and their racks
-      { kind: 'rect', at: [1.46, (FIT.shelves.from + FIT.shelves.to) / 2], half: [0.5, (FIT.shelves.to - FIT.shelves.from) / 2 + CLEAR] },                    // the shelves
-      { kind: 'rect', at: [FIT.redCase[0], FIT.redCase[2]], half: [0.25 + CLEAR, 0.18 + CLEAR] },                                                             // the red case
-      { kind: 'rect', at: [-1.5, (FIT.nets.from + FIT.nets.to) / 2], half: [0.45 + CLEAR, (FIT.nets.to - FIT.nets.from) / 2 + CLEAR] },                       // crates under the nets
-      { kind: 'rect', at: [-1.45, -1.65], half: [0.3 + CLEAR, 0.42 + CLEAR] },                                                                                // crates forward
-      { kind: 'rect', at: [-1.45, -0.15], half: [0.2 + CLEAR, 0.42 + CLEAR] },                                                                                // the tall cabinet
-      { kind: 'rect', at: [1.31, (BAYS[1][0] + BAYS[1][1] - 0.05) / 2], half: [0.19 + CLEAR, (BAYS[1][1] - BAYS[1][0] - 0.15) / 2 + CLEAR] },                // the hard case by the doorway
-      ...[-1, 1].map((side) => ({ kind: 'rect', at: [side * ALCOVE.opening.half, FORE - 0.085], half: [0.16, 0.235] })),                                    // the forward bulkhead's jambs
-    ],
-    anchors: {
-      locker: { at: [-0.7, 0, CH_MID], facing: Math.PI / 2 },
-      carbonite: { at: [0.7, 0, CH_MID], facing: -Math.PI / 2 },
-      hatch: { at: [0, 0, FIT.deckHatch.at[1] - 1.0], facing: Math.PI },
-    },
-  },
-];
-export const DOORWAYS = [];
+export const AREAS = PLAN_AREAS.hold;
+export const DOORWAYS = PLAN_DOORWAYS.hold;
 
 ///////////////
 // Pieces
@@ -193,7 +148,6 @@ function put(into, geometry, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1])
 
 // A rounded lump about c, stretched `size` along the three axes given: a sphere, or a capsule.
 const BALL = new THREE.SphereGeometry(1, 9, 6);
-const POD = new THREE.CapsuleGeometry(1, 2, 1, 6);
 function lump(into, c, axes, size, shape = BALL) {
   const [u, v, w] = axes.map((a) => new THREE.Vector3(...unit(a)));
   const matrix = new THREE.Matrix4().makeBasis(u, v, w).scale(new THREE.Vector3(...size)).setPosition(...c);
@@ -207,12 +161,61 @@ function lump(into, c, axes, size, shape = BALL) {
   flat.dispose();
 }
 
-// A rounded limb from a to b, flattened `proud` along x.
-function limb(into, a, b, r, proud = 0.5) {
-  const along = sub(b, a);
-  const long = Math.hypot(...along);
-  const side = unit(cross(X, along));
-  lump(into, mid(a, b), [X, along, side], [r * proud, long / 4, r], POD);
+// A chamfered sheet in the y-z plane, with its own visible bevel and capped edges.
+function bevel(of, center, [depth, high, wide], corner, body, edge, face = body) {
+  const [x, y, z] = center;
+  const outline = (xx, h, w, c) => [
+    [-h + c, -w], [h - c, -w], [h, -w + c], [h, w - c],
+    [h - c, w], [-h + c, w], [-h, w - c], [-h, -w + c],
+  ].map(([v, u]) => [x + xx, y + v, z + u]);
+  const h = high / 2;
+  const w = wide / 2;
+  const inset = Math.min(depth / 3, corner * 0.55);
+  const back = outline(-depth / 2, h, w, corner);
+  const lip = outline(depth / 2 - inset, h, w, corner);
+  const front = outline(depth / 2, h - inset, w - inset, corner);
+  const side = (p) => [0, Math.sign(p[1] - y), Math.sign(p[2] - z)];
+  band(of(body), back, lip, side);
+  band(of(edge), lip, front, (p) => [1, ...side(p).slice(1)]);
+  fan(of(face), front, X);
+  fan(of(body), back, [-1, 0, 0]);
+}
+
+function cable(into, points, radius, segments = 10, sides = 5) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  put(into, new THREE.TubeGeometry(curve, segments, radius, sides, false));
+}
+
+function bezel(of, at, facing, r, cage = true) {
+  const n = unit(facing);
+  const u = unit(cross(n, Math.abs(n[1]) > 0.9 ? X : Y));
+  const v = cross(n, u);
+  const circle = (radius, depth) => Array.from({ length: 12 }, (_, i) => {
+    const angle = i * Math.PI / 6;
+    return add(add(add(at, n, depth), u, radius * Math.cos(angle)), v, radius * Math.sin(angle));
+  });
+  const gasket = circle(r * 1.13, 0);
+  const hip = circle(r * 1.04, 0.026);
+  const opening = circle(r * 0.87, 0.042);
+  band(of('recess'), gasket, hip, n);
+  band(of('edge'), hip, opening, n);
+  fan(of('lens'), circle(r * 0.87, 0.035), n);
+  if (!cage) return;
+  const guard = circle(r * 0.87, 0.046);
+  const ring = circle(r * 0.34, 0.051);
+  for (let i = 0; i < 12; i += 1) rod(of('cage'), ring[i], ring[(i + 1) % 12], 0.003, 3);
+  for (const i of [1, 5, 9]) rod(of('cage'), ring[i], guard[i], 0.003, 3);
+}
+
+function bolt(into, from, direction, radius = 0.012) {
+  const to = add(from, direction, 0.009);
+  const side = unit(cross(direction, Math.abs(direction[1]) > 0.9 ? X : Y));
+  const up = cross(direction, side);
+  const cap = Array.from({ length: 6 }, (_, i) => {
+    const angle = i * Math.PI / 3;
+    return add(add(to, side, radius * Math.cos(angle)), up, radius * Math.sin(angle));
+  });
+  fan(into, cap, direction);
 }
 
 // Flat rectangles square to the room: across x at z, along z at x, level at y.
@@ -235,9 +238,12 @@ function heaps() {
 // long inset panel, a round lamp at each upper corner, and the frame's foot across the deck.
 // `skip` names the sides (1 port, -1 starboard) of each face (-1 aft, 1 forward) left to a
 // housing that stands against it.
-function frame(of, z, skip = []) {
-  portal(of('frame'), z, FRAME, 0.14, HOLD.depth);
-  cube(of('rim'), 2 * HOLD.half, 0.012, HOLD.depth + 0.06, 0, 0.006, z, ['-v']);
+function frame(of, z, row, skip = []) {
+  const primary = row === 0 || row === 1 || row === 4 || row === 7;
+  const casing = primary ? of('ribFace') : of('wallSteel');
+  portal(casing, z, FRAME, primary ? 0.14 : 0.047, HOLD.depth);
+  const tread = row % 3 === 0 ? 'rubRail' : 'deckSteel';
+  atY(of(tread), 0.001, -HOLD.half, HOLD.half, z - D0, z + D0, 1);
   for (const s of [-1, 1]) {
     const zi = z + s * D0;
     const zo = z + s * D1;
@@ -245,24 +251,31 @@ function frame(of, z, skip = []) {
       if (skip.some(([face, side]) => face === s && side === sx)) continue;
       const I = INNER.map(([x, y]) => [sx * x, y, zi]);
       const O = OUTER.map(([x, y]) => [sx * x, y, zo]);
-      quad(of('frame'), [I[0], I[1], O[1], O[0]], [-sx, 0, s * 0.5]);
-      quad(of('frame'), [I[1], I[2], O[2], O[1]], [-sx, -1, s]);
-      // The slot down the upright's bevel, the inset panel along the chamfer's, and the lamp.
       const across = unit(sub(O[0], I[0]));
-      const n = unit([-sx * 0.24, 0, s * 0.12]);
+      const n = unit([-sx * (D1 - D0), 0, s * (HOLD.panel - HOLD.half)]);
       const m = mid(I[0], O[0]);
-      inset(of, (g) => stadium([m[0], 0.98, m[2]], across, Y, 1.16 + g, 0.08 + g), n);
+      quad(casing, [I[0], I[1], O[1], O[0]], n);
+      quad(casing, [I[1], I[2], O[2], O[1]], [-sx, -1, s]);
+      if ((s < 0 && primary) || row === 6) {
+        inset(of, (g) => stadium([m[0], 0.99, m[2]], across, Y, 1.18 + g, 0.071 + g, 3), n, 'recess', 'rubRail');
+      } else {
+        block(of('rubRail'), add([m[0], 0.99, m[2]], n, 0.009), [across, Y, n], [0.033, 0.59, 0.009]);
+      }
       const along = unit(sub(I[2], I[1]));
       const toward = unit(sub(mid(O[1], O[2]), mid(I[1], I[2])));
       const chamfer = mid(I[1], I[2], O[1], O[2]);
       const nc = unit(cross(along, toward));
       const face = dot(nc, [-sx, -1, s]) >= 0 ? nc : nc.map((v) => -v);
-      const c = add(chamfer, along, 0.08);
-      inset(of, (g) => hexagon(c, along, toward, 0.42 + g, 0.09 + g), face);
-      roundLamp(of('rim'), of('lens'), add([m[0], 1.74, m[2]], n, 0.005), add(n, [0, -0.35, 0]), 0.068);
+      if (s < 0 && primary) inset(of, (g) => hexagon(add(chamfer, along, 0.045), along, toward, 0.37 + g, 0.071 + g), face, 'rubRail', 'edge');
+      const fitting = row === 1 || row === 4 || row === 7 || (row === 2 && sx > 0);
+      if (fitting && (s < 0 || row === 1)) {
+        bezel(of, add([m[0], 1.73, m[2]], n, 0.01), add(n, [0, -0.25, 0]), 0.069);
+      } else {
+        for (const y of [0.19, 1.67]) bolt(of('edge'), [m[0], y, m[2]], n);
+      }
+      block(of('rubRail'), add([m[0], 0.1, m[2]], n, 0.02), [across, Y, n], [0.09, 0.1, 0.018]);
     }
-    // The head's bevel up to the ceiling.
-    quad(of('frame'), [[-HOLD.chamfer, HOLD.head, zi], [HOLD.chamfer, HOLD.head, zi], [TOP, HOLD.roof, zo], [-TOP, HOLD.roof, zo]], [0, -1, s]);
+    quad(casing, [[-HOLD.chamfer, HOLD.head, zi], [HOLD.chamfer, HOLD.head, zi], [TOP, HOLD.roof, zo], [-TOP, HOLD.roof, zo]], [0, -1, s]);
   }
 }
 
@@ -273,53 +286,94 @@ function frame(of, z, skip = []) {
 // One side of a bay between the frames: a kick plate, the louvred panel recessed in a lipped
 // surround, the plate over it, the wall turning in to the ceiling, and, by its forward edge, a
 // conduit clamped up the wall.
-function wall(of, sx, z0, z1, seed) {
-  const x = sx * HOLD.panel;
-  const [a, b] = [z0 + 0.06, z1 - 0.06];
-  atX(of('olive'), x, z0, z1, 0, 0.24, -sx);
-  cube(of('frame'), 0.03, 0.04, z1 - z0, x - sx * 0.015, 0.24, (z0 + z1) / 2);
-  atX(of('olive'), x, z0, z1, 1.74, SHOULDER, -sx);
-  for (const [p, q] of [[z0, a], [b, z1]]) atX(of('olive'), x, p, q, 0.24, 1.74, -sx);
-  const tall = 1.74 - 0.26;
-  atX(of('louvre'), x + sx * 0.02, a, b, 0.26, 1.74, -sx, sx > 0 ? [[0, 0], [1, 0], [1, tall / 1.05], [0, tall / 1.05]] : [[1, 0], [0, 0], [0, tall / 1.05], [1, tall / 1.05]]);
-  for (const [p, q] of [[a, a + 0.03], [b - 0.03, b]]) cube(of('frame'), 0.03, tall + 0.03, q - p, x - sx * 0.005, 0.26 + tall / 2, (p + q) / 2);
-  for (const y of [0.25, 1.75]) cube(of('frame'), 0.03, 0.03, b - a, x - sx * 0.005, y, (a + b) / 2);
-  quad(of('olive'), [[x, SHOULDER, z0], [x, SHOULDER, z1], [sx * TOP, HOLD.roof, z1], [sx * TOP, HOLD.roof, z0]], [-sx, -1, 0]);
-  const cz = z1 - 0.12;
-  rod(of('pipe'), [sx * 1.585, 0.3, cz], [sx * 1.585, 1.86, cz], 0.016, 6);
-  for (const y of [0.55, 1.15, 1.7]) cube(of('rim'), 0.05, 0.035, 0.05, sx * 1.6, y, cz);
-  if (hash(seed) < 0.5) {
-    cube(of('slabBox'), 0.08, 0.2, 0.16, sx * 1.57, 1.92, (z0 + z1) / 2 + 0.1, [sx > 0 ? '+u' : '-u']);
-    cube(of('amberLamp'), 0.008, 0.02, 0.02, sx * 1.527, 1.96, (z0 + z1) / 2 + 0.06);
+function wall(of, side, z0, z1, row) {
+  const inside = [-side, 0, 0];
+  const x = side * HOLD.panel;
+  const span = z1 - z0;
+  const center = (z0 + z1) / 2;
+  const a = z0 + Math.min(0.1, span * 0.18);
+  const b = z1 - Math.min(0.1, span * 0.18);
+  const rearNet = side < 0 && row < 3;
+  const isAft = row < 2;
+  const low = 0.34;
+  const high = rearNet ? 1.65 : 1.7;
+  atX(of('wallSteel'), x, z0, z1, 0, SHOULDER, -side);
+  cube(of('rubRail'), 0.035, 0.14, span, x - side * 0.014, 0.075, center, ['-v']);
+  cube(of('edge'), 0.023, 0.027, span, x - side * 0.018, 0.23, center);
+  atX(of('recess'), x - side * 0.009, a, b, low, high, -side);
+  for (const z of [a, b]) cube(of('rubRail'), 0.035, high - low + 0.045, 0.034, x - side * 0.024, (low + high) / 2, z);
+  for (const y of [low, high]) cube(of('edge'), 0.04, 0.023, b - a, x - side * 0.025, y, center);
+  const service = (side < 0 && (row === 4 || row === 6)) || (side > 0 && row === 8);
+  const rows = service ? 3 : isAft ? 8 : 10;
+  const step = (high - low - 0.055) / rows;
+  for (let i = 0; i < rows; i += 1) {
+    const y = low + 0.05 + i * step;
+    const tail = x - side * 0.012;
+    const lip = x - side * (i % 3 === 0 ? 0.062 : 0.051);
+    quad(of('slat'), [[tail, y + step * (service ? 0.72 : 0.55), a], [tail, y + step * (service ? 0.72 : 0.55), b], [lip, y, b], [lip, y, a]], [-side, 0.75, 0]);
+    quad(of('edge'), [[lip, y, a], [lip, y, b], [lip, y - 0.011, b], [lip, y - 0.011, a]], inside);
+    quad(of('rubRail'), [[lip, y - 0.011, a], [lip, y - 0.011, b], [tail, y - 0.031, b], [tail, y - 0.031, a]], [-side, -1, 0]);
+    if ((row === 7 || row === 8) && (i === 2 || i === 6)) atX(of('warmSlot'), tail - side * 0.002, a + 0.07, b - 0.07, y + 0.022, y + 0.033, -side);
+  }
+  if (service) {
+    for (const [u, y, w] of [[0.42, 0.83, 0.46], [0.66, 1.37, 0.31]]) {
+      const z = a + (b - a) * u;
+      cube(of('rubRail'), 0.068, 0.25, Math.min(w, (b - a) * 0.55), x - side * 0.06, y, z);
+      cube(of('edge'), 0.02, 0.018, Math.min(w - 0.03, (b - a) * 0.5), x - side * 0.104, y + 0.076, z);
+    }
+  }
+  quad(of('wallSteel'), [[x, SHOULDER, z0], [x, SHOULDER, z1], [side * TOP, HOLD.roof, z1], [side * TOP, HOLD.roof, z0]], [-side, -1, 0]);
+  const cz = z1 - 0.066;
+  const px = side * 1.568;
+  rod(of('pipe'), [px, 0.2, cz], [px, 1.83, cz], row % 3 === 0 ? 0.023 : 0.015, 7);
+  for (const y of [0.34, 1.08, 1.75]) {
+    cube(of('edge'), 0.043, 0.032, 0.058, side * 1.567, y, cz, [side > 0 ? '+u' : '-u']);
+  }
+  if (rearNet) {
+    const n = unit([1, -0.72, 0]);
+    const at = [-1.37, 2.12, center];
+    const u = unit([0.72, 1, 0]);
+    block(of('frame'), at, [n, u, Z], [0.04, 0.057, Math.min(0.36, span * 0.4)]);
+    for (const k of [-1, 0, 1]) block(of('warmLens'), add(add(at, n, 0.043), Z, k * span * 0.22), [n, u, Z], [0.008, 0.036, span * 0.101]);
   }
 }
 
-// The ceiling of a bay: olive plate, and a raised long hexagonal panel across it (frame 44).
-function ceiling(of, z0, z1) {
-  atY(of('olive'), HOLD.roof, -TOP, TOP, z0, z1, -1);
-  const c = [0, HOLD.roof - 0.025, (z0 + z1) / 2];
-  const loop = hexagon(c, X, Z, 1.7, z1 - z0 - 0.26);
-  fan(of('frame'), loop, [0, -1, 0]);
-  const over = loop.map((p) => [p[0], HOLD.roof, p[2]]);
-  band(of('frame'), loop, over, (p) => unit([p[0] - c[0], 0, p[2] - c[2]]));
-  for (const x of [-0.45, 0.45]) cube(of('rim'), 0.025, 0.012, z1 - z0 - 0.5, x, HOLD.roof - 0.031, c[2]);
+function ceiling(of, z0, z1, row) {
+  atY(of('ceilingSteel'), HOLD.roof, -TOP, TOP, z0, z1, -1);
+  const span = z1 - z0;
+  const c = [0, HOLD.roof - 0.035, (z0 + z1) / 2];
+  const loop = hexagon(c, X, Z, 1.65, span * 0.58);
+  fan(of('ribFace'), loop, [0, -1, 0]);
+  band(of('rubRail'), loop, loop.map((p) => [p[0], HOLD.roof, p[2]]), (p) => unit([p[0] - c[0], -0.1, p[2] - c[2]]));
+  for (const x of [-0.59, 0.59]) cube(of('rubRail'), 0.023, 0.017, span * 0.52, x, c[1] - 0.009, c[2]);
+  if (row === 1 || row === 4 || row === 8) bezel(of, [0.19, c[1], c[2]], [0, -1, 0], 0.087);
+  const top = HOLD.roof - 0.075;
+  if (row >= 3) {
+    rod(of('pipe'), [-0.41, top, z0 - 0.33], [-0.41, top, z1 + 0.33], 0.031, 7);
+    rod(of('rubRail'), [-0.41, top, c[2] - 0.027], [-0.41, top, c[2] + 0.027], 0.04, 7);
+  }
 }
 
-// The deck: dark plate with a hole for the hatch, and a dim lamp strip along each side in each bay
-// (frame 39).
+// The worn deck and its recessed octagonal service fitting.
 function deck(of) {
   const [hx, hz] = FIT.deckHatch.at;
   const A = FIT.deckHatch.r + 0.07;
   const W = HOLD.panel;
-  atY(of('deck'), 0, -W, W, AFT, hz - A, 1);
-  atY(of('deck'), 0, -W, W, hz + A, FORE, 1);
-  atY(of('deck'), 0, -W, hx - A, hz - A, hz + A, 1);
-  atY(of('deck'), 0, hx + A, W, hz - A, hz + A, 1);
+  atY(of('deckSteel'), 0, -W, W, AFT, hz - A, 1);
+  atY(of('deckSteel'), 0, -W, W, hz + A, FORE, 1);
+  atY(of('deckSteel'), 0, -W, hx - A, hz - A, hz + A, 1);
+  atY(of('deckSteel'), 0, hx + A, W, hz - A, hz + A, 1);
   const s = A * Math.tan(Math.PI / 8);
-  for (const [u, v] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) tri(of('deck'), [hx + u * A, 0, hz + v * s], [hx + u * A, 0, hz + v * A], [hx + u * s, 0, hz + v * A], Y);
-  for (const [z0, z1] of BAYS) {
-    if (z1 - z0 < 0.5) continue;
-    for (const sx of [-1, 1]) cube(of('dimStrip'), 0.03, 0.008, z1 - z0 - 0.3, sx * 1.38, 0.004, (z0 + z1) / 2, ['-v']);
+  for (const [u, v] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) tri(of('deckSteel'), [hx + u * A, 0, hz + v * s], [hx + u * A, 0, hz + v * A], [hx + u * s, 0, hz + v * A], Y);
+  for (const side of [-1, 1]) {
+    atY(of('rubRail'), 0.001, side * 1.22 - 0.008, side * 1.22 + 0.008, AFT, FORE, 1);
+    cube(of('warmSlot'), 0.018, 0.005, 0.92, side * 1.13, 0.004, AFT + 0.54, ['-v']);
+    for (let i = 0; i < 5; i += 1) {
+      const z = AFT + 2.12 + i * 2.06;
+      const x = side * 1.16;
+      cube(of('rubRail'), 0.116, 0.006, 0.14, x, 0.004, z, ['-v']);
+      rod(of('pipe'), [x - 0.038, 0.014, z], [x + 0.038, 0.014, z], 0.01, 5);
+    }
   }
 }
 
@@ -331,7 +385,7 @@ const octagon = (r, y) => Array.from({ length: 8 }, (_, k) => {
 });
 
 // The hatch in the deck: a bevelled octagonal rim, its inner walls and a ring at their foot glowing
-// white, and the dark cover sunk inside with its bars and grips (frame 39), SUNK under the deck:
+// dimly, and the dark cover sunk inside with its bars and grips, SUNK under the deck:
 // shallow enough to be stood on as deck.
 const SUNK = 0.04;
 function deckHatch(of) {
@@ -341,10 +395,11 @@ function deckHatch(of) {
   const inward = (p) => unit([hx - p[0], 0.2, hz - p[2]]);
   band(of('frame'), octagon(A, 0), octagon(A - 0.06, 0.035), out);
   band(of('frame'), octagon(A - 0.06, 0.035), octagon(A - 0.13, 0.035), [0, 1, 0]);
-  band(of('hatchGlow'), octagon(A - 0.13, 0.035), octagon(A - 0.17, -SUNK), inward);
-  band(of('hatchGlow'), octagon(A - 0.17, -SUNK), octagon(A - 0.23, -SUNK), [0, 1, 0]);
-  fan(of('rim'), octagon(A - 0.23, -SUNK), [0, 1, 0]);
-  // Breaks in the glow where the rim's lugs stand, as frame 39 shows it in segments.
+  band(of('rubRail'), octagon(A - 0.13, 0.035), octagon(A - 0.17, -SUNK), inward);
+  band(of('frame'), octagon(A - 0.17, -SUNK), octagon(A - 0.23, -SUNK), Y);
+  fan(of('deckSteel'), octagon(A - 0.23, -SUNK), Y);
+  for (const s of [-1, 1]) cube(of('hatchGlow'), 0.16, 0.009, 0.012, hx, -0.015, hz + s * (A - 0.155));
+  // Recessed lugs break up the rim.
   for (let k = 0; k < 8; k += 2) {
     const t = (k * Math.PI) / 4;
     block(of('frame'), [hx + (A - 0.16) * Math.cos(t), -0.01, hz + (A - 0.16) * Math.sin(t)], [[Math.cos(t), 0, Math.sin(t)], Y, [-Math.sin(t), 0, Math.cos(t)]], [0.04, 0.045, 0.05], ['-v']);
@@ -364,18 +419,23 @@ function deckHatch(of) {
 // alcove sees it, out to the alcove's walls and up to its roof.
 const OPEN = ALCOVE.opening;
 const OPENING = [[-OPEN.half, 0], [OPEN.half, 0], [OPEN.half, OPEN.high - 0.3], [OPEN.half - 0.3, OPEN.high], [-(OPEN.half - 0.3), OPEN.high], [-OPEN.half, OPEN.high - 0.3]];
-const BULK = 0.12;                                  // its thickness
+const BULK = 0.12;
 
 function bulkhead(of) {
   const z = FORE;
   const outer = [[HOLD.panel, 0], [HOLD.panel, SHOULDER], [TOP, HOLD.roof], [-TOP, HOLD.roof], [-HOLD.panel, SHOULDER], [-HOLD.panel, 0]];
   const inner = [OPENING[1], OPENING[2], OPENING[3], OPENING[4], OPENING[5], OPENING[0]];
   for (let i = 0; i < 5; i += 1) quad(of('olive'), [outer[i], outer[i + 1], inner[i + 1], inner[i]].map(([x, y]) => [x, y, z]), [0, 0, -1]);
-  portal(of('frame'), z - 0.1, OPENING, 0.16, 0.2);
-  // Two rounded slots and a lamp either side, as on the frames.
+  portal(of('ribFace'), z - 0.1, OPENING, 0.18, 0.2);
+  portal(of('rubRail'), z + 0.045, OPENING, 0.078, 0.09);
   for (const sx of [-1, 1]) {
-    inset(of, (g) => stadium([sx * (OPEN.half + 0.16 + 0.08), 0.95, z - 0.2], X, Y, 1.1 + g, 0.07 + g), [0, 0, -1]);
-    roundLamp(of('rim'), of('lens'), [sx * 1.0, HOLD.roof - 0.17, z - 0.004], [0, -0.3, -1], 0.06);
+    const midX = sx * (OPEN.half + 0.095);
+    const aft = [0, 0, -1];
+    inset(of, (g) => stadium([midX, 0.91, z - 0.201], X, Y, 1.17 + g, 0.082 + g), aft, 'recess', 'edge');
+    inset(of, (g) => hexagon([sx * 1.277, 1.925, z - 0.201], unit([-sx, 0.85, 0]), unit([sx * 0.85, 1, 0]), 0.23 + g, 0.075 + g), aft, 'rubRail', 'edge');
+    bezel(of, [sx * 1.46, 1.77, z - 0.219], [0, -0.21, -1], 0.073);
+    for (const y of [0.2, 1.57]) bolt(of('edge'), [midX, y, z - 0.202], aft, 0.013);
+    cube(of('rubRail'), 0.22, 0.11, 0.26, sx * 1.42, 0.056, z - 0.19, ['-v']);
   }
   // The cheeks, through to its forward face.
   const n = OPENING.length;
@@ -407,41 +467,44 @@ function bulkhead(of) {
 // The bounties in carbonite
 ///////////////
 
-// A slab of carbonite about c, its face toward -x (the hold): a block of dark bronze, cast rough,
-// with a raised rim and a control box at each side with its lamps; and cast shallow in its face only
-// what frame 41 shows of the one inside: a face turned aside, eyes screwed shut and mouth open,
-// and two hands pressed forward beside it with their fingers spread, their wrists sinking back into
-// the metal. The relief is one smooth surface over the face, in the slab's own cast plate, so it
-// rises out of the metal with no seam. `seed` varies the pose.
+// The metal is continuous from the brushed edge to the relief in the casting.
 function slab(of, c, seed) {
   const { tall, wide, thick } = SLAB;
   const at = (dx, dy, dz) => [c[0] + dx, c[1] + dy, c[2] + dz];
   const f = -thick / 2;
-  cube(of('cast'), thick, tall, wide, ...c);
-  for (const v of [-1, 1]) cube(of('bronze'), 0.035, 0.08, wide, ...at(f - 0.0175, v * (tall / 2 - 0.04), 0), ['+u']);
-  for (const u of [-1, 1]) cube(of('bronze'), 0.035, tall - 0.16, 0.08, ...at(f - 0.0175, 0, u * (wide / 2 - 0.04)), ['+u']);
+  cube(of('bronze'), thick, tall, wide, ...c, ['-u']);
+  for (const v of [-1, 1]) {
+    const y = v * (tall / 2 - 0.032);
+    cube(of('castRim'), 0.03, 0.065, wide, ...at(f - 0.012, y, 0), ['+u']);
+    cube(of('bronze'), 0.017, 0.012, wide - 0.056, ...at(f - 0.031, y + v * 0.012, 0));
+  }
   for (const u of [-1, 1]) {
-    cube(of('slabBox'), 0.05, 0.28, 0.09, ...at(f - 0.06, -0.05, u * (wide / 2 - 0.045)), ['+u']);
-    cube(of('lampGreen'), 0.008, 0.024, 0.03, ...at(f - 0.086, 0.04, u * (wide / 2 - 0.045)));
-    cube(of('red'), 0.008, 0.024, 0.03, ...at(f - 0.086, -0.02, u * (wide / 2 - 0.045)));
-    for (let k = 0; k < 3; k += 1) cube(of('rim'), 0.006, 0.012, 0.06, ...at(f - 0.086, -0.08 - k * 0.04, u * (wide / 2 - 0.045)));
+    const z = u * (wide / 2 - 0.027);
+    cube(of('castRim'), 0.03, tall - 0.13, 0.055, ...at(f - 0.012, 0, z), ['+u']);
+    for (let i = 0; i < 11; i += 1) {
+      const y = (i - 5) * 0.151;
+      cube(of('bronze'), 0.17, 0.026, 0.025, ...at(0.005, y, z + u * 0.022), [u > 0 ? '-w' : '+w']);
+    }
+    if (u > 0) continue;
+    cube(of('edge'), 0.026, 0.28, 0.088, ...at(f - 0.033, -0.15, z + 0.011), ['+u']);
+    cube(of('slabBox'), 0.017, 0.245, 0.072, ...at(f - 0.047, -0.15, z + 0.011), ['+u']);
+    cube(of('lampGreen'), 0.008, 0.018, 0.027, ...at(f - 0.057, -0.072, z + 0.011));
+    cube(of('red'), 0.008, 0.012, 0.021, ...at(f - 0.057, -0.11, z + 0.012));
+    for (let i = 0; i < 3; i += 1) cube(of('castRim'), 0.008, 0.009, 0.045, ...at(f - 0.057, -0.16 - i * 0.026, z + 0.011));
   }
-  const jig = (k, size = 1) => (hash(seed * 13 + k) - 0.5) * size;
+  const jig = (k, size) => (hash(seed * 13 + k) - 0.5) * size;
   const pose = {
-    turn: 0.25 + jig(1, 0.2),
-    fy: 0.5 + jig(2, 0.05),
-    fz: jig(3, 0.04),
-    hands: [[-1, 0.08 + jig(5, 0.05)], [1, -0.1 + jig(6, 0.05)]].map(([u, dy]) => ({ u, y: 0.5 + dy, z: u * (0.215 + jig(7 + u, 0.02)), lean: u * (0.12 + jig(9 + u, 0.1)) })),
+    turn: 0.2 + jig(1, 0.18),
+    y: 0.32 + jig(2, 0.04),
+    z: jig(3, 0.05),
+    hands: [
+      { side: -1, y: 0.31 + jig(5, 0.04), z: -0.213, lean: -0.19 },
+      { side: 1, y: 0.12 + jig(6, 0.045), z: 0.21, lean: 0.24 },
+    ],
   };
-  const height = (y, z) => frozen(pose, y, z);
-  const face = [c[0] + f, c[1], c[2]];
-  const [y0, y1] = [pose.fy - 0.21, pose.fy + 0.16];
-  carve(of('cast'), face, [y0, y1], [-0.135, 0.135], [0.013, 0.0115], height);
-  for (const hand of pose.hands) {
-    const z0 = hand.u > 0 ? 0.135 : hand.z - 0.09;
-    const z1 = hand.u > 0 ? hand.z + 0.09 : -0.135;
-    carve(of('cast'), face, [hand.y - 0.2, hand.y + 0.15], [z0, z1], [0.0155, 0.0095], height);
-  }
+  const height = (y, z) => frozen(pose, y, z) *
+    Math.min(1, (wide / 2 - Math.abs(z)) / 0.055, (tall / 2 - Math.abs(y)) / 0.075);
+  carve(of('cast'), at(f, 0, 0), tall, wide, height);
 }
 
 // How far the relief stands out of a slab's face at (y, z), up and across its face from its middle.
@@ -455,72 +518,81 @@ const ridge = (p, a, b, r, h) => h * gauss(along(p, a, b).d2 / (r * r));
 const blob = (p, [y, z], [sy, sz], h) => h * gauss(((p[0] - y) / sy) ** 2 + ((p[1] - z) / sz) ** 2);
 
 function frozen(pose, y, z) {
-  // The face, in its own frame turned `turn` in the slab's face.
-  const [dy, dz] = [y - pose.fy, z - pose.fz];
-  const [cs, sn] = [Math.cos(pose.turn), Math.sin(pose.turn)];
-  const q = [dy * cs + dz * sn, -dy * sn + dz * cs];
-  let h = blob(q, [0, 0], [0.105, 0.075], 0.03);                          // the head
-  h += blob(q, [-0.075, 0], [0.05, 0.06], 0.008);                         // the jaw
-  for (const u of [-1, 1]) {
-    h += ridge(q, [0.03, u * 0.012], [0.024, u * 0.055], 0.011, 0.009);   // the brows, knotted
-    h -= blob(q, [0.008, u * 0.033], [0.011, 0.018], 0.009);              // the sockets
-    h += ridge(q, [0.006, u * 0.021], [0.004, u * 0.047], 0.0045, 0.004); // the lids, screwed shut
-    h += blob(q, [-0.018, u * 0.05], [0.024, 0.02], 0.006);               // the cheeks
-    h += blob(q, [-0.04, u * 0.014], [0.008, 0.008], 0.004);              // the nostrils
-    h += ridge(q, [-0.06, u * 0.045], [-0.03, u * 0.06], 0.008, -0.004);  // the folds from nose to mouth
+  const [dy, dz] = [y - pose.y, z - pose.z];
+  const cs = Math.cos(pose.turn);
+  const sn = Math.sin(pose.turn);
+  const q = [dy * cs + dz * sn, -dy * sn + dz * cs + 0.085 * dy];
+  let h = blob(q, [0.026, 0], [0.119, 0.078], 0.071);
+  h += blob(q, [-0.09, -0.012], [0.049, 0.067], 0.033);
+  h += blob(q, [0.056, -0.024], [0.077, 0.06], 0.018);
+  for (const side of [-1, 1]) {
+    h += ridge(q, [0.038, side * 0.013], [0.025, side * 0.061], 0.011, 0.019);
+    h -= blob(q, [0.009, side * 0.039], [0.012, 0.023], 0.026);
+    h += ridge(q, [0.008, side * 0.021], [0.003, side * 0.054], 0.005, 0.012);
+    h -= ridge(q, [-0.002, side * 0.025], [-0.008, side * 0.052], 0.005, 0.006);
+    h += blob(q, [-0.031, side * 0.051], [0.023, 0.02], 0.018);
+    h += blob(q, [-0.048, side * 0.013], [0.008, 0.008], 0.006);
+    h += ridge(q, [-0.073, side * 0.037], [-0.033, side * 0.062], 0.01, -0.009);
   }
-  h += ridge(q, [0.02, 0], [-0.036, 0], 0.011, 0.016);                    // the nose
-  h += blob(q, [-0.036, 0], [0.012, 0.013], 0.006);
-  h += ridge(q, [-0.053, -0.024], [-0.053, 0.024], 0.006, 0.005);         // the upper lip
-  h -= blob(q, [-0.069, 0], [0.013, 0.025], 0.024);                       // the open mouth
-  h += ridge(q, [-0.087, -0.02], [-0.087, 0.02], 0.007, 0.005);           // the lower lip
-  h += blob(q, [-0.112, 0], [0.019, 0.024], 0.008);                       // the chin
-  h += ridge(q, [-0.16, 0], [-0.24, 0], 0.04, 0.012);                     // the neck
-  // The hands: palms pressed forward, the fingers spread up from them, the wrists sinking back.
+  h += ridge(q, [0.026, -0.009], [-0.039, -0.03], 0.012, 0.045);
+  h += blob(q, [-0.041, -0.026], [0.011, 0.014], 0.022);
+  h += ridge(q, [-0.063, -0.032], [-0.06, 0.019], 0.006, 0.014);
+  h -= blob(q, [-0.08, -0.008], [0.017, 0.031], 0.036);
+  h += ridge(q, [-0.098, -0.028], [-0.099, 0.019], 0.008, 0.013);
+  h += blob(q, [-0.126, -0.01], [0.021, 0.034], 0.013);
+  h += ridge(q, [-0.14, -0.008], [-0.245, 0.003], 0.053, 0.023);
+  const body = [dy, dz];
+  h += blob(body, [-0.34, 0], [0.17, 0.18], 0.022);
+  for (const side of [-1, 1]) {
+    h += ridge(body, [-0.17, side * 0.051], [-0.24, side * 0.164], 0.021, 0.033);
+    h += ridge(body, [-0.27, side * 0.17], [-0.61, side * 0.22], 0.048, 0.014);
+    for (let i = 0; i < 4; i += 1) {
+      const v = -0.258 - i * 0.075;
+      h += ridge(body, [v + 0.045, side * (0.115 + i * 0.007)], [v, side * 0.22], 0.015, 0.026);
+      h -= ridge(body, [v + 0.026, side * 0.14], [v - 0.018, side * 0.22], 0.009, 0.009);
+    }
+  }
+  h += ridge(body, [-0.22, -0.008], [-0.49, 0.029], 0.01, 0.009);
   for (const hand of pose.hands) {
-    const [cs2, sn2] = [Math.cos(hand.lean), Math.sin(hand.lean)];
-    const [hy, hz] = [y - hand.y, z - hand.z];
-    const p = [hy * cs2 + hz * sn2, -hy * sn2 + hz * cs2];
-    h += blob(p, [0, 0], [0.045, 0.04], 0.016);
-    h += ridge(p, [-0.18, 0.01 * hand.u], [-0.04, 0], 0.028, 0.011) * Math.min(1, (p[0] + 0.2) / 0.1);
-    [0.044, 0.05, 0.047, 0.038].forEach((long, k) => {
-      const spread = (k - 1.5) * 0.24;
-      const root = [0.038, (k - 1.5) * 0.019];
-      const tip = [root[0] + long * 2 * Math.cos(spread), root[1] + long * 2 * Math.sin(spread)];
-      h += ridge(p, root, tip, 0.0095, 0.013);
+    const ch = Math.cos(hand.lean);
+    const sh = Math.sin(hand.lean);
+    const p = [(y - hand.y) * ch + (z - hand.z) * sh, -(y - hand.y) * sh + (z - hand.z) * ch];
+    h += blob(p, [0, 0], [0.046, 0.042], 0.033);
+    h += ridge(p, [-0.16, hand.side * 0.015], [-0.035, 0], 0.029, 0.024);
+    [0.068, 0.103, 0.091, 0.065].forEach((length, i) => {
+      const spread = (i - 1.5) * 0.22;
+      const root = [0.029, (i - 1.5) * 0.019];
+      const knuckle = [root[0] + length * 0.52, root[1] + length * spread * 0.58];
+      const tip = [root[0] + length, root[1] + length * spread];
+      h += ridge(p, root, knuckle, 0.009, 0.039);
+      h += ridge(p, knuckle, tip, 0.0075, 0.028);
+      h += blob(p, knuckle, [0.011, 0.009], 0.018);
     });
-    const thumb = [-0.01, -hand.u * 0.04];
-    h += ridge(p, thumb, [thumb[0] + 0.045, thumb[1] - hand.u * 0.035], 0.011, 0.012);
+    h += ridge(p, [-0.019, -hand.side * 0.024], [0.041, -hand.side * 0.076], 0.013, 0.023);
   }
-  return Math.max(0, h);
+  const flow = 0.00024 * Math.sin(y * 83 + z * 97 + 1.8 * Math.sin(z * 28 - y * 15));
+  return Math.max(0, h) + flow;
 }
 
-// A smooth patch of relief on a face at `origin` whose outside is -x, over [y0, y1] by [z0, z1]
-// from it, in steps of about [dy, dz]: each point stood out `height(y, z)` and shaded by its slope.
-function carve(into, origin, [y0, y1], [z0, z1], [sy, sz], height) {
-  const ny = Math.max(2, Math.round((y1 - y0) / sy));
-  const nz = Math.max(2, Math.round(Math.abs(z1 - z0) / sz));
-  const e = 0.002;
-  const point = (i, k) => {
-    const [y, z] = [y0 + ((y1 - y0) * i) / ny, z0 + ((z1 - z0) * k) / nz];
+function carve(into, origin, tall, wide, height) {
+  const step = 0.0025;
+  const nz = 34;
+  const ys = [-tall / 2, -0.55, -0.39, -0.24, -0.16, -0.09, -0.035, 0.01, 0.045, 0.077, 0.106, 0.135,
+    ...Array.from({ length: 21 }, (_, i) => 0.162 + i * 0.014), 0.484, 0.535, 0.63, 0.75, tall / 2];
+  const grid = ys.map((y) => Array.from({ length: nz + 1 }, (_, i) => {
+    const z = wide * (i / nz - 0.5);
     const h = height(y, z);
-    const n = unit([-1, -(height(y + e, z) - height(y - e, z)) / (2 * e), -(height(y, z + e) - height(y, z - e)) / (2 * e)]);
-    return { p: [origin[0] - 0.0008 - h, origin[1] + y, origin[2] + z], n };
-  };
-  const grid = Array.from({ length: ny + 1 }, (_, i) => Array.from({ length: nz + 1 }, (_, k) => point(i, k)));
-  const flip = z1 < z0;
-  const push = (...corners) => {
-    for (const { p, n } of flip ? corners.reverse() : corners) {
-      into.position.push(...p);
-      into.normal.push(...n);
-      into.uv.push(0, 0);
-    }
-  };
-  for (let i = 0; i < ny; i += 1) {
+    return {
+      p: [origin[0] - h, origin[1] + y, origin[2] + z],
+      n: unit([-1, (height(y - step, z) - height(y + step, z)) / (2 * step),
+        (height(y, z - step) - height(y, z + step)) / (2 * step)]),
+      uv: [i / nz, 0.5 + y / tall],
+    };
+  }));
+  for (let i = 0; i < grid.length - 1; i += 1) {
     for (let k = 0; k < nz; k += 1) {
-      const [a, b, c, d] = [grid[i][k], grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k]];
-      push(a, b, c);
-      push(a, c, d);
+      const corners = [grid[i][k], grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k]];
+      quad(into, corners.map(({ p }) => p), [-1, 0, 0], corners.map(({ uv }) => uv), corners.map(({ n }) => n));
     }
   }
 }
@@ -535,6 +607,11 @@ function rack(of, z, lamp) {
     cube(of('rim'), 0.06, 0.07, 0.07, x - 0.04, SLAB.low + SLAB.tall - 0.05, z + u * (SLAB.wide / 2 - 0.02));
   }
   cube(of('frame'), 0.28, 0.05, SLAB.wide + 0.08, x + 0.03, SLAB.low - 0.025, z);
+  cube(of('rubRail'), 0.13, 0.15, SLAB.wide - 0.13, x - 0.075, 0.105, z);
+  for (const side of [-1, 1]) {
+    block(of('edge'), [x - 0.103, 0.21, z + side * 0.25], [X, unit([0, 1, side * 0.28]), unit([0, -side * 0.28, 1])], [0.037, 0.17, 0.027]);
+    bolt(of('castRim'), [x - 0.145, 0.3, z + side * 0.274], [-1, 0, 0], 0.015);
+  }
   cube(of('frame'), 0.05, 0.04, 0.6, x - 0.08, 0.12, z);
   rod(of('pipe'), [x - 0.08, 0.14, z - 0.28], [x - 0.08, SLAB.low - 0.05, z + 0.28], 0.012, 5);
   cube(of('slabBox'), 0.03, 0.1, 0.16, x - 0.1, 0.28, z, ['+u']);
@@ -551,17 +628,20 @@ function rack(of, z, lamp) {
 function housing(of, sx, [z0, z1], y0, y1) {
   const x = sx * HOLD.half;
   const [a, b] = HOUSE;
-  atX(of('olive'), x, a, z0, 0, HOUSE_TOP, -sx);
-  atX(of('olive'), x, z1, b, 0, HOUSE_TOP, -sx);
-  atX(of('olive'), x, z0, z1, y1, HOUSE_TOP, -sx);
+  atX(of('wallSteel'), x, a, z0, 0, HOUSE_TOP, -sx);
+  atX(of('wallSteel'), x, z1, b, 0, HOUSE_TOP, -sx);
+  atX(of('ribFace'), x, z0, z1, y1, HOUSE_TOP, -sx);
   if (y0 > 0) atX(of('olive'), x, z0, z1, 0, y0, -sx);
   quad(of('olive'), [[x, HOUSE_TOP, a], [x, HOUSE_TOP, b], [sx * TOP, HOLD.roof, b], [sx * TOP, HOLD.roof, a]], [-sx, -1, 0]);
   const t = 0.07;
   for (const z of [z0 - t / 2, z1 + t / 2]) cube(of('frame'), 0.05, y1 - y0 + 2 * t, t, x - sx * 0.025, (y0 + y1) / 2, z);
   cube(of('frame'), 0.05, t, z1 - z0, x - sx * 0.025, y1 + t / 2, (z0 + z1) / 2);
   if (y0 > 0) cube(of('frame'), 0.05, t, z1 - z0, x - sx * 0.025, y0 - t / 2 + 0.01, (z0 + z1) / 2);
-  // A band across the face over the opening, and a stencil on it.
-  cube(of('frame'), 0.03, 0.05, b - a, x - sx * 0.015, HOUSE_TOP - 0.03, (a + b) / 2);
+  for (const z of [z0 - 0.053, z1 + 0.053]) {
+    cube(of('edge'), 0.017, y1 - y0 + t, 0.015, x - sx * 0.052, (y0 + y1) / 2, z);
+    for (const y of [y0 + 0.19, y1 - 0.115]) bolt(of('rubRail'), [x - sx * 0.064, y, z], [-sx, 0, 0], 0.01);
+  }
+  cube(of('rubRail'), 0.032, 0.05, b - a, x - sx * 0.015, HOUSE_TOP - 0.03, (a + b) / 2);
 }
 
 // The chamber: a tall dark recess in the port wall behind its frame; inside, ribbed walls, a
@@ -580,11 +660,26 @@ function chamber(of) {
   for (const y of [0.5, 1.1, 1.7]) {
     for (const z of [z0 + 0.015, z1 - 0.015]) cube(of('frame'), CH.deep - 0.06, 0.05, 0.03, x + CH.deep / 2, y, z);
   }
-  for (let k = 0; k < 10; k += 1) cube(of('frame'), 0.03, 0.04, z1 - z0 - 0.12, CH_BACK - 0.05, 0.22 + k * 0.2, (z0 + z1) / 2);
+  for (let k = 0; k < 10; k += 1) cube(of('rubRail'), 0.04, 0.054, z1 - z0 - 0.14, CH_BACK - 0.05, 0.22 + k * 0.2, CH_MID);
+  for (const z of [z0 + 0.1, z1 - 0.1]) {
+    rod(of('pipe'), [CH_BACK - 0.12, 0.16, z], [CH_BACK - 0.12, 2.04, z], 0.018, 6);
+    for (const y of [0.23, 0.89, 1.63, 2.02]) cube(of('edge'), 0.05, 0.033, 0.055, CH_BACK - 0.12, y, z);
+  }
+  for (const side of [-1, 1]) {
+    const z = CH_MID + side * 0.445;
+    cube(of('rubRail'), 0.44, 0.072, 0.066, x + 0.28, 0.035, z);
+    cube(of('edge'), 0.39, 0.014, 0.028, x + 0.29, 0.076, z);
+  }
   cube(of('frame'), 0.05, 0.08, z1 - z0, x + 0.06, CH.high - 0.06, (z0 + z1) / 2);
+  for (const z of [z0 + 0.11, z1 - 0.11]) {
+    cube(of('rubRail'), 0.21, 0.045, 0.076, x + 0.19, CH.high - 0.085, z);
+    cube(of('warmSlot'), 0.158, 0.01, 0.047, x + 0.19, CH.high - 0.11, z);
+  }
   // The green strip, and the amber and red lamps over it, on the aft jamb.
   const jamb = z0 - 0.035;
-  cube(of('greenStrip'), 0.012, 0.5, 0.026, x - 0.056, 1.05, jamb);
+  cube(of('slabBox'), 0.026, 0.49, 0.043, x - 0.053, 1.04, jamb);
+  cube(of('greenStrip'), 0.011, 0.43, 0.02, x - 0.07, 1.04, jamb);
+  for (const y of [0.79, 1.28]) cube(of('edge'), 0.02, 0.02, 0.046, x - 0.062, y, jamb);
   for (let k = 0; k < 4; k += 1) cube(of('amberLamp'), 0.01, 0.018, 0.018, x - 0.056, 1.45 + k * 0.07, jamb);
   cube(of('red'), 0.01, 0.022, 0.022, x - 0.056, 1.78, jamb);
   // The control box on the forward side of the face.
@@ -594,27 +689,51 @@ function chamber(of) {
   for (let k = 0; k < 3; k += 1) cube(of('rim'), 0.006, 0.014, 0.08, x - 0.064, 1.06 + k * 0.035, zc);
 }
 
-// What is racked in the locker (frame 38), against its lit back: pistols on white plates up top,
-// two rifles across the middle, a pistol and thermal detonators on the shelf, ammunition below.
-function pistol(of, x, y, z) {
-  cube(of('pipe'), 0.035, 0.075, 0.17, x, y, z);
-  cube(of('rifle'), 0.038, 0.02, 0.12, x, y - 0.02, z);
-  rod(of('amban'), [x, y + 0.01, z + 0.08], [x, y + 0.01, z + 0.25], 0.014, 7);
-  rod(of('amban'), [x, y + 0.01, z + 0.24], [x, y + 0.01, z + 0.27], 0.02, 7);
-  rod(of('pipe'), [x, y + 0.055, z - 0.06], [x, y + 0.055, z + 0.1], 0.012, 6);
-  block(of('stock'), [x, y - 0.08, z - 0.08], [X, unit([0, 1, 0.35]), unit([0, -0.35, 1])], [0.016, 0.07, 0.026]);
-  cube(of('amban'), 0.03, 0.02, 0.03, x, y - 0.035, z - 0.02);
+// Static fittings shaped for their silhouettes in the weapons locker.
+function blaster(of, x, y, z, style) {
+  const axis = (a, b, r, material = 'gunSteel') => rod(of(material), [x, y, z + a], [x, y, z + b], r, 9);
+  const [rear, muzzle, girth, grip] = [
+    [-0.087, 0.217, 0.025, 'stock'],
+    [-0.063, 0.114, 0.036, 'gunGrip'],
+    [-0.086, 0.156, 0.022, 'gunGrip'],
+  ][style];
+  axis(rear, 0.035, girth);
+  axis(0.035, muzzle, style === 1 ? 0.021 : 0.011);
+  axis(muzzle - 0.028, muzzle, style === 1 ? 0.041 : 0.017, 'gunEdge');
+  axis(rear - 0.009, rear + 0.012, girth * 1.01, 'gunEdge');
+  bolt(of('recess'), [x, y, z + muzzle - 0.008], Z, style === 1 ? 0.026 : 0.01);
+  bevel(of, [x + 0.018, y - 0.018, z - 0.023], [0.031, 0.059, 0.11], 0.013, 'gunSteel', 'gunEdge');
+  const g = [x + 0.006, y - 0.066, z - 0.062];
+  block(of(grip), g, [X, unit([0, 1, 0.45]), unit([0, -0.45, 1])], [0.022, 0.049, 0.025]);
+  for (let i = 0; i < 3; i += 1) {
+    cube(of('gunEdge'), 0.009, 0.006, 0.037, g[0] + 0.021, g[1] - i * 0.015, g[2] - i * 0.007);
+  }
+  cable(of('gunEdge'), [[x, y - 0.02, z + 0.03], [x, y - 0.068, z + 0.014], [x, y - 0.077, z - 0.027], [x, y - 0.062, z - 0.056]], 0.006, 6, 4);
+  if (style === 1) {
+    rod(of('gunEdge'), [x + 0.021, y + 0.018, z - 0.048], [x + 0.021, y + 0.018, z + 0.063], 0.01, 6);
+    cube(of('gunGrip'), 0.015, 0.019, 0.047, x + 0.031, y + 0.01, z + 0.022);
+  }
 }
 
-function rifle(of, x, y, z0, z1, wood) {
-  const long = z1 - z0;
-  cube(of(wood ? 'stock' : 'rifle'), 0.04, 0.1, long * 0.24, x, y - 0.015, z0 + long * 0.12);
-  cube(of('rifle'), 0.045, 0.09, long * 0.3, x, y, z0 + long * 0.38);
-  cube(of('rifle'), 0.03, 0.12, 0.04, x, y - 0.09, z0 + long * 0.42);
-  rod(of('pipe'), [x, y + 0.01, z0 + long * 0.5], [x, y + 0.01, z1], 0.013, 7);
-  rod(of('rifle'), [x, y + 0.01, z0 + long * 0.52], [x, y + 0.01, z0 + long * 0.72], 0.022, 7);
-  rod(of('amban'), [x, y + 0.075, z0 + long * 0.3], [x, y + 0.075, z0 + long * 0.55], 0.018, 7);
-  for (const k of [0.3, 0.55]) cube(of('rifle'), 0.02, 0.03, 0.02, x, y + 0.05, z0 + long * k);
+function longProp(of, x, y, a, b, wood) {
+  const d = b - a;
+  const stock = wood ? 'stock' : 'gunGrip';
+  bevel(of, [x, y - 0.019, a + d * 0.137], [0.048, wood ? 0.089 : 0.071, d * 0.27], 0.026, stock, 'gunEdge');
+  bevel(of, [x + 0.01, y, a + d * 0.42], [0.064, 0.073, d * 0.32], 0.019, 'gunSteel', 'gunEdge');
+  block(of(stock), [x, y - 0.077, a + d * 0.374], [X, unit([0, 1, 0.39]), unit([0, -0.39, 1])], [0.02, 0.058, 0.023]);
+  rod(of('gunSteel'), [x, y + 0.005, a + d * 0.51], [x, y + 0.005, b], 0.015, 8);
+  rod(of('gunEdge'), [x, y + 0.005, b - 0.045], [x, y + 0.005, b], 0.02, 8);
+  rod(of('gunGrip'), [x, y + 0.005, a + d * 0.53], [x, y + 0.005, a + d * 0.76], 0.025, 8);
+  for (let i = 0; i < 5; i += 1) {
+    const z = a + d * (0.56 + 0.041 * i);
+    rod(of('gunEdge'), [x, y + 0.005, z], [x, y + 0.005, z + 0.007], 0.026, 7);
+  }
+  const scopeY = y + (wood ? 0.061 : 0.084);
+  for (const k of [0.34, 0.54]) cube(of('gunEdge'), 0.029, 0.035, 0.027, x, scopeY - 0.017, a + d * k);
+  rod(of('gunSteel'), [x, scopeY, a + d * 0.26], [x, scopeY, a + d * 0.62], 0.018, 8);
+  rod(of('gunEdge'), [x, scopeY, a + d * 0.57], [x, scopeY, a + d * 0.62], 0.026, 9);
+  cube(of('gunEdge'), 0.008, 0.021, 0.067, x + 0.046, y + 0.003, a + d * 0.44);
+  for (const k of [0.32, 0.47]) bolt(of('gunGrip'), [x + 0.044, y + 0.012, a + d * k], X, 0.009);
 }
 
 function locker(of) {
@@ -629,26 +748,34 @@ function locker(of) {
   // The lamp along the top inside, its hood, and the shelves.
   cube(of('rim'), LK.deep - 0.06, 0.04, z1 - z0, (x + LK_BACK) / 2, LK_HIGH - 0.02, (z0 + z1) / 2);
   cube(of('inside'), 0.03, 0.012, z1 - z0 - 0.1, x - 0.08, LK_HIGH - 0.046, (z0 + z1) / 2);
-  for (const y of [0.42, 1.48]) cube(of('lit'), LK.deep - 0.02, 0.025, z1 - z0, (x + LK_BACK) / 2, y, (z0 + z1) / 2);
-  // The mounting plates, then what hangs on them.
-  const face = LK_BACK + 0.012;
-  for (const [y, z, h, w] of [[1.72, z0 + 0.22, 0.2, 0.2], [1.72, z1 - 0.26, 0.2, 0.2], [1.24, (z0 + z1) / 2, 0.14, 0.62], [0.96, (z0 + z1) / 2, 0.14, 0.6], [0.66, z0 + 0.26, 0.16, 0.18]]) {
-    cube(of('whiteKey'), 0.018, h, w, face, y, z);
-    cube(of('frame'), 0.01, h + 0.03, w + 0.03, face - 0.008, y, z);
-    for (const k of [-1, 1]) cube(of('pipe'), 0.05, 0.02, 0.02, face + 0.03, y - h * 0.3, z + k * w * 0.3);
+  for (const y of [0.42, 1.48]) {
+    cube(of('lit'), LK.deep - 0.02, 0.025, z1 - z0, (x + LK_BACK) / 2, y, (z0 + z1) / 2);
+    cube(of('edge'), 0.02, 0.019, z1 - z0 - 0.012, x - 0.015, y, (z0 + z1) / 2);
   }
-  const at = LK_BACK + 0.06;
-  pistol(of, at, 1.74, z0 + 0.14);
-  pistol(of, at, 1.74, z1 - 0.34);
-  rifle(of, at, 1.26, z0 + 0.06, z1 - 0.04, false);
-  rifle(of, at, 0.98, z0 + 0.08, z1 - 0.1, true);
-  pistol(of, at, 0.68, z0 + 0.18);
+  const face = LK_BACK + 0.014;
+  for (const [y, z, h, w] of [[1.72, z0 + 0.24, 0.21, 0.195], [1.72, z1 - 0.23, 0.19, 0.23],
+    [1.24, (z0 + z1) / 2, 0.13, 0.66], [0.96, (z0 + z1) / 2, 0.11, 0.65], [0.66, z0 + 0.25, 0.16, 0.21]]) {
+    bevel(of, [face + 0.041, y, z], [0.111, h, w], 0.038, 'rubRail', 'edge', 'lockerMount');
+    for (const side of [-1, 1]) {
+      block(of('edge'), [face + 0.089, y - h * 0.34, z + side * w * 0.31], [X, Y, Z], [0.043, 0.016, 0.019]);
+      cube(of('gunGrip'), 0.018, 0.029, 0.052, face + 0.129, y - h * 0.34, z + side * w * 0.31);
+    }
+  }
+  const at = LK_BACK + 0.174;
+  blaster(of, at, 1.74, z0 + 0.16, 0);
+  blaster(of, at, 1.74, z1 - 0.225, 1);
+  longProp(of, at, 1.26, z0 + 0.06, z1 - 0.045, false);
+  longProp(of, at, 0.98, z0 + 0.08, z1 - 0.095, true);
+  blaster(of, at, 0.68, z0 + 0.23, 2);
   for (let k = 0; k < 3; k += 1) {
-    const z = z1 - 0.12 - k * 0.12;
-    put(of('amban'), new THREE.SphereGeometry(0.042, 10, 7), [at, 0.48, z]);
-    put(of('rifle'), new THREE.CylinderGeometry(0.044, 0.044, 0.016, 10), [at, 0.48, z]);
-    cube(of('red'), 0.01, 0.012, 0.012, at + 0.044, 0.5, z);
+    const z = z1 - 0.13 - k * 0.102;
+    const x = at + 0.056;
+    put(of('gunSteel'), new THREE.SphereGeometry(0.037, 8, 5), [x, 0.467, z]);
+    put(of('gunEdge'), new THREE.CylinderGeometry(0.039, 0.039, 0.009, 9), [x, 0.469, z]);
+    cube(of('gunGrip'), 0.014, 0.014, 0.025, x + 0.033, 0.472, z);
+    cube(of('statusAmber'), 0.008, 0.005, 0.009, x + 0.043, 0.474, z);
   }
+
   for (const [z, w, h, light] of [[0.18, 0.26, 0.2, false], [0.46, 0.22, 0.24, true], [0.72, 0.2, 0.16, false]]) {
     cube(of(light ? 'crateLight' : 'crate'), 0.26, h, w, (x + LK_BACK) / 2, LK_LOW + h / 2, z0 + z);
     cube(of('rim'), 0.27, 0.02, w + 0.01, (x + LK_BACK) / 2, LK_LOW + h - 0.01, z0 + z);
@@ -658,18 +785,28 @@ function locker(of) {
 // The locker's door, about its hinge on the opening's aft jamb, shut along +z: a plate with raised
 // panels, a vent and a grip on its outer face (toward +x, the hold, when shut), and stiffeners and
 // a small rack on its inner face.
-function door(into, rim, pipe) {
+function door({ plate, rim, pipe, detail, stencil: markings }) {
   const wide = LK_OPEN[1] - LK_OPEN[0];
   const high = LK_HIGH - LK_LOW;
-  cube(into, 0.035, high - 0.01, wide - 0.01, 0.0175, high / 2, wide / 2);
+  cube(plate, 0.035, high - 0.01, wide - 0.01, 0.0175, high / 2, wide / 2);
   for (const [y, h] of [[0.18, 0.62], [0.9, 0.78]]) {
-    cube(into, 0.016, h, wide - 0.18, 0.043, y + h / 2, wide / 2);
-    cube(rim, 0.004, h - 0.08, wide - 0.26, 0.052, y + h / 2, wide / 2);
+    cube(plate, 0.016, h, wide - 0.18, 0.043, y + h / 2, wide / 2);
+    cube(rim, 0.006, h - 0.08, wide - 0.26, 0.052, y + h / 2, wide / 2);
+    for (const z of [0.131, wide - 0.131]) {
+      cube(detail, 0.006, h - 0.08, 0.012, 0.056, y + h / 2, z);
+      for (const at of [y + 0.068, y + h - 0.068]) bolt(pipe, [0.054, at, z], X, 0.007);
+    }
   }
+  cube(detail, 0.009, 0.065, 0.154, 0.058, 1.539, wide * 0.38);
+  atX(markings, 0.063, wide * 0.38 - 0.065, wide * 0.38 + 0.065, 1.514, 1.561, 1,
+    [[0, 0.25], [1, 0.25], [1, 0.5], [0, 0.5]]);
+  for (let i = 0; i < 4; i += 1) cube(detail, 0.006, 0.013, 0.27, 0.056, 0.27 + i * 0.034, wide / 2);
   for (let k = 0; k < 5; k += 1) cube(rim, 0.012, 0.018, wide * 0.4, 0.04, 1.72 + k * 0.035, wide * 0.42);
   rod(pipe, [0.075, 0.92, wide - 0.08], [0.075, 1.22, wide - 0.08], 0.016, 6);
   for (const y of [0.92, 1.22]) rod(pipe, [0.035, y, wide - 0.08], [0.075, y, wide - 0.08], 0.012, 5);
   for (const y of [0.4, 1.0, 1.55]) cube(rim, 0.02, 0.05, wide - 0.1, -0.01, y, wide / 2);
+  for (const z of [0.07, wide - 0.07]) cube(pipe, 0.013, high - 0.13, 0.024, -0.026, high / 2, z);
+  for (const y of [0.16, high - 0.16]) cube(pipe, 0.013, 0.022, wide - 0.14, -0.025, y, wide / 2);
   // On its inside, a rack of two bars and a holster box.
   for (const y of [1.18, 1.38]) rod(pipe, [-0.04, y, 0.12], [-0.04, y, wide - 0.12], 0.01, 5);
   cube(rim, 0.05, 0.2, 0.12, -0.035, 0.75, wide / 2);
@@ -684,7 +821,7 @@ function door(into, rim, pipe) {
 function crate(of, [x0, x1, z0, z1, top, light], base, seed) {
   const [w, d, h] = [x1 - x0, z1 - z0, top - base];
   const [cx, cy, cz] = [(x0 + x1) / 2, (base + top) / 2, (z0 + z1) / 2];
-  cube(of(light ? 'crateLight' : 'crate'), w, h, d, cx, cy, cz, ['-v']);
+  cube(of(light ? 'cargoLight' : 'cargoDark'), w, h, d, cx, cy, cz, ['-v']);
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cube(of('rib'), 0.05, h, 0.05, cx + sx * (w / 2 - 0.02), cy, cz + sz * (d / 2 - 0.02), ['-v']);
   for (const sz of [-1, 1]) cube(of('rib'), w, 0.045, 0.05, cx, top - 0.02, cz + sz * (d / 2 - 0.02), ['-v']);
   const face = cx < 0 ? x1 + 0.003 : x0 - 0.003;
@@ -693,7 +830,13 @@ function crate(of, [x0, x1, z0, z1, top, light], base, seed) {
   const uv = [[0, 1 - (row + 1) / 4], [1, 1 - (row + 1) / 4], [1, 1 - row / 4], [0, 1 - row / 4]];
   const [sh, sw] = [Math.min(0.14, h * 0.3), Math.min(0.5, d * 0.6)];
   quad(of('stencil'), [[face, cy - sh / 2, cz + toward * sw / 2], [face, cy - sh / 2, cz - toward * sw / 2], [face, cy + sh / 2, cz - toward * sw / 2], [face, cy + sh / 2, cz + toward * sw / 2]], [toward, 0, 0], uv);
-  cube(of('pipe'), 0.02, 0.025, Math.min(0.2, d * 0.4), face + toward * 0.01, cy + h * 0.25, cz);
+  const handle = Math.min(0.2, d * 0.4);
+  cube(of('rubRail'), 0.016, 0.06, handle + 0.025, face + toward * 0.008, cy + h * 0.25, cz);
+  cube(of('edge'), 0.021, 0.015, handle, face + toward * 0.023, cy + h * 0.26, cz);
+  for (const side of [-1, 1]) {
+    cube(of('rubRail'), 0.024, 0.053, 0.041, face + toward * 0.012, cy + h * 0.29, cz + side * d * 0.37);
+    cube(of('edge'), 0.018, 0.012, 0.034, face + toward * 0.024, cy + h * 0.29, cz + side * d * 0.37);
+  }
 }
 
 // The crates under the nets on the starboard wall aft, as stacks of [x0, x1, z0, z1, top, light],
@@ -703,13 +846,35 @@ const NETTED = [
   [[-1.47, -1.1, -8.95, -8.12, 0.5, true], [-1.45, -1.14, -8.85, -8.25, 0.9, false], [-1.4, -1.18, -8.7, -8.4, 1.18, true]],
   [[-1.48, -1.08, -8.02, -7.05, 0.72, false], [-1.44, -1.12, -7.85, -7.28, 1.12, true]],
 ];
-const topAt = (z) => NETTED.flat().reduce((most, [, , z0, z1, top]) => (z >= z0 - 0.04 && z <= z1 + 0.04 ? Math.max(most, top) : most), 0.15);
+const freights = [[0, 1.09], [0.22, 1.105], [0.36, 1.21], [0.53, 1.23],
+  [0.63, 0.92], [0.73, 1.15], [0.9, 1.15], [1, 0.73]];
 
-// A net of rope over a surface: the grid of cords along both of its directions, `at(u, v)` the
-// point at u, v in 0..1, `nu` by `nv` cells.
-function net(into, at, nu, nv, r = 0.011) {
-  for (let i = 0; i <= nu; i += 1) for (let k = 0; k < nv; k += 1) rod(into, at(i / nu, k / nv), at(i / nu, (k + 1) / nv), r, 3);
-  for (let k = 0; k <= nv; k += 1) for (let i = 0; i < nu; i += 1) rod(into, at(i / nu, k / nv), at((i + 1) / nu, k / nv), r, 3);
+function ribbon(into, a, b, across, width, toward) {
+  const d = add(a, across, width / 2);
+  const e = add(b, across, width / 2);
+  const f = add(b, across, -width / 2);
+  const g = add(a, across, -width / 2);
+  quad(into, [d, e, f, g], toward);
+}
+
+function net(into, knots, at, nu, nv, toward, wide) {
+  const point = (i, k) => at(i / nu, k / nv);
+  for (let i = 0; i <= nu; i += 1) {
+    for (let k = 0; k < nv; k += 1) {
+      const a = point(i, k);
+      const b = point(i, k + 1);
+      ribbon(into, a, b, Z, wide, toward);
+    }
+  }
+  for (let k = 0; k <= nv; k += 1) {
+    for (let i = 0; i < nu; i += 1) {
+      const a = add(point(i, k), toward, 0.002);
+      const b = add(point(i + 1, k), toward, 0.002);
+      const v = unit(sub(point(i, Math.min(nv, k + 1)), point(i, Math.max(0, k - 1))));
+      ribbon(into, a, b, v, wide * (k % 3 === 0 ? 1.2 : 0.89), toward);
+      if (k % 2 === 0 && i % 2 === 0) ribbon(knots, a, add(a, v, wide), Z, wide * 0.65, toward);
+    }
+  }
 }
 
 // The crates and the net thrown over them, tied high on the wall and sagging between its ties, its
@@ -722,6 +887,7 @@ function cargo(of) {
   }
   const [z0, z1] = [FIT.nets.from - 0.05, FIT.nets.to + 0.05];
   const ties = [z0, HOLD.frames[1], z1];
+  const crates = NETTED.flatMap((stack) => stack.map((box, i) => ({ box, bottom: i ? stack[i - 1][4] : 0 })));
   const sagAt = (z) => {
     const k = ties.findIndex((t, i) => z >= t && z <= ties[i + 1]);
     const [a, b] = [ties[Math.max(0, k)], ties[Math.max(0, k) + 1]];
@@ -730,32 +896,54 @@ function cargo(of) {
   const at = (u, v) => {
     const z = z0 + (z1 - z0) * u;
     const sag = sagAt(z);
-    const top = topAt(z) + 0.04;
-    const P0 = [-1.53, 1.62 - 0.18 * sag];
-    const P1 = [FIT.nets.x - 0.02 + 0.03 * sag, top];
-    const P2 = [FIT.nets.x + 0.02 + 0.06 * sag, 0.1];
+    const j = freights.findIndex(([k]) => k >= u);
+    const [u0, y0] = freights[Math.max(0, j - 1)];
+    const [u1, y1] = freights[Math.max(1, j)];
+    const top = THREE.MathUtils.lerp(y0, y1, (u - u0) / (u1 - u0));
+    const P0 = [-1.53, 1.8 - 0.31 * sag];
+    const P1 = [FIT.nets.x + 0.01 + 0.039 * sag, top + 0.065];
+    const P2 = [FIT.nets.x - 0.022 + 0.046 * sag, 0.08];
     const first = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
     const second = P1[1] - P2[1];
     const s = v * (first + second);
     const [x, y] = s <= first ? [P0[0] + (P1[0] - P0[0]) * s / first, P0[1] + (P1[1] - P0[1]) * s / first] : [P1[0] + (P2[0] - P1[0]) * (s - first) / second, P1[1] - (s - first)];
-    return [x, y, z];
+    const wave = Math.sin((u * 4 + v * 2) * Math.PI) * Math.sin(v * Math.PI);
+    const jitter = z + 0.065 * wave;
+    const drape = y - 0.15 * sag * Math.sin(v * Math.PI);
+    let front = -1.56;
+    for (const { box: [, edge, from, to, top], bottom } of crates) {
+      const clearance = Math.max(from - jitter, jitter - to, bottom - drape, drape - top, 0);
+      if (clearance < 0.13) front = Math.max(front, edge + 0.022 - 1.8 * clearance);
+    }
+    return [Math.max(front, x - 0.12 * Math.sin(v * Math.PI) * sag + 0.025 * wave), drape, jitter];
   };
-  net(of('rope'), at, 13, 8, 0.012);
-  for (const z of ties) cube(of('rim'), 0.05, 0.08, 0.05, -1.53, 1.64, z);
+  net(of('rope'), of('webStitch'), at, 14, 8, X, 0.028);
+  for (const z of ties) {
+    cube(of('rubRail'), 0.056, 0.085, 0.057, -1.53, 1.82, z);
+    rod(of('edge'), [-1.491, 1.788, z - 0.024], [-1.491, 1.788, z + 0.024], 0.011, 6);
+  }
+  for (const u of [0.12, 0.48, 0.87]) {
+    const a = at(u, 0.55);
+    cable(of('strapping'), [a, add(a, Y, -0.12), add(add(a, Y, -0.24), Z, 0.07)], 0.012, 5, 4);
+    cube(of('edge'), 0.018, 0.041, 0.038, a[0] + 0.015, a[1] - 0.02, a[2]);
+  }
   // Overhead, between the frames, from the head's corner across toward the middle.
   const spans = [[HOLD.frames[1] + D0, HOLD.frames[2] - D0], [HOLD.frames[2] + D0, HOLD.frames[3] - D0], [HOLD.frames[3] + D0, FIT.nets.overhead[1]]];
   spans.forEach(([a, b], n) => {
     const over = (u, v) => [-HOLD.chamfer + 0.82 * v, HOLD.roof - 0.08 - 0.2 * Math.sin(Math.PI * u) * (0.3 + 0.7 * Math.sin(Math.PI * v)), a + (b - a) * u];
-    net(of('rope'), over, 7, 5, 0.01);
+    net(of('rope'), of('webStitch'), over, 6, 4, [0, -1, 0], 0.017);
     for (const [u, v, size] of [[0.4, 0.45, 0.16], [0.62, 0.6, 0.12]]) {
       const p = over(u, v);
-      lump(of('cloth'), [p[0], p[1] + size * 0.45, p[2]], [X, Y, Z], [size * 1.4, size * 0.55, size], BALL);
+      lump(of(n % 2 ? 'cloth' : 'wad'), [p[0], p[1] + size * 0.45, p[2]], [X, Y, Z], [size * 1.34, size * 0.56, size * 1.34], BALL);
     }
     for (let k = 0; k < 3; k += 1) {
       const p = over(0.2 + 0.3 * k + 0.05 * n, 0.15 + 0.3 * hash(n * 5 + k));
       rod(of('strapping'), p, [p[0] + 0.02, Math.max(1.98, p[1] - 0.16 - 0.14 * hash(n * 7 + k)), p[2] + 0.03], 0.012, 4);
     }
-    if (n === spans.length - 1) for (const v of [0, 1]) rod(of('rim'), over(1, v), [over(1, v)[0], HOLD.roof, b], 0.012, 4);
+    for (const u of [0, 1]) for (const v of [0, 1]) {
+      const anchor = over(u, v);
+      rod(of('edge'), anchor, add(anchor, Y, 0.073), 0.01, 5);
+    }
   });
 }
 
@@ -773,19 +961,44 @@ function shelves(of) {
   const x1 = HOLD.half;
   // The low cabinet, aft.
   const [c0, c1] = [a, split - 0.15];
-  cube(of('lockerOut'), x1 - x0, 0.7, c1 - c0, (x0 + x1) / 2, 0.35, (c0 + c1) / 2, ['-v']);
-  quad(of('lockerOut'), [[x0, 0.7, c0], [x0, 0.7, c1], [x0 + 0.18, 0.92, c1], [x0 + 0.18, 0.92, c0]], [-1, 1, 0]);
-  atY(of('lockerOut'), 0.92, x0 + 0.18, x1, c0, c1, 1);
-  for (const z of [c0, c1]) quad(of('lockerOut'), [[x0, 0.7, z], [x0 + 0.18, 0.92, z], [x1, 0.92, z], [x1, 0.7, z]], [0, 0, z === c0 ? -1 : 1]);
+  cube(of('cabinetSteel'), x1 - x0, 0.7, c1 - c0, (x0 + x1) / 2, 0.35, (c0 + c1) / 2, ['-v']);
+  quad(of('cabinetSteel'), [[x0, 0.7, c0], [x0, 0.7, c1], [x0 + 0.18, 0.92, c1], [x0 + 0.18, 0.92, c0]], [-1, 1, 0]);
+  atY(of('cabinetSteel'), 0.92, x0 + 0.18, x1, c0, c1, 1);
+  for (const z of [c0, c1]) quad(of('cabinetSteel'), [[x0, 0.7, z], [x0 + 0.18, 0.92, z], [x1, 0.92, z], [x1, 0.7, z]], [0, 0, z === c0 ? -1 : 1]);
   // Its slanted face: a panel of keys and lamps, and a seam along it.
   const slant = (d, h, z) => [x0 + 0.18 * d, 0.7 + 0.22 * d, z + h];
   quad(of('grille'), [slant(0.2, 0, c0 + 0.12), slant(0.2, 0, c0 + 0.46), slant(0.8, 0, c0 + 0.46), slant(0.8, 0, c0 + 0.12)], [-1, 1, 0]);
   for (let k = 0; k < 4; k += 1) block(of(k % 3 ? 'amberLamp' : 'red'), add(slant(0.5, 0, c0 + 0.17 + k * 0.08), [-0.6, 0.6, 0], 0.006), [[0, 0, 1], unit([0.18, 0.22, 0]), unit([-0.22, 0.18, 0])], [0.018, 0.012, 0.004]);
-  for (const z of [c0 + 0.6, c1 - 0.2]) block(of('rim'), add(slant(0.5, 0, z), [-0.6, 0.6, 0], 0.004), [[0, 0, 1], unit([0.18, 0.22, 0]), unit([-0.22, 0.18, 0])], [0.06, 0.1, 0.004]);
+  const rampUp = unit([0.18, 0.22, 0]);
+  const normal = unit([-0.22, 0.18, 0]);
+  const axes = [Z, rampUp, normal];
+  const panel = (d, z, lift = 0.006) => add(slant(d, 0, z), normal, lift);
+  const selector = c1 - 0.28;
+  block(of('rubRail'), panel(0.51, selector), axes, [0.156, 0.103, 0.007]);
+  block(of('gunSteel'), panel(0.67, selector, 0.016), axes, [0.123, 0.05, 0.01]);
+  for (let k = 0; k < 5; k += 1) {
+    const z = selector - 0.09 + k * 0.046;
+    block(of(k === 2 ? 'softWhite' : 'edge'), panel(0.71, z, 0.029), axes, [0.011, 0.012, 0.008]);
+    block(of('rim'), panel(0.36, z, 0.018), axes, [0.014, 0.027, 0.009]);
+  }
+  for (const z of [c0 + 0.04, c1 - 0.04]) rod(of('edge'), panel(0.02, z, 0.016), panel(0.98, z, 0.016), 0.013, 5);
   cube(of('frame'), 0.012, 0.6, 0.02, x0 - 0.006, 0.36, (c0 + c1) / 2 + 0.12);
   for (let k = 0; k < 7; k += 1) cube(of('rim'), 0.012, 0.02, c1 - c0 - 0.16, x0 - 0.006, 0.12 + k * 0.045, (c0 + c1) / 2);
   cube(of('frame'), 0.014, 0.012, c1 - c0, x0 - 0.007, 0.7, (c0 + c1) / 2);
   cube(of('slabBox'), 0.012, 0.12, 0.3, x0 + 0.09, 0.82, (c0 + c1) / 2 - 0.1);
+  const station = (c0 + c1) / 2;
+  for (const z of [c0 + 0.025, c1 - 0.025]) {
+    cube(of('edge'), 0.024, 0.69, 0.025, x0 - 0.006, 0.355, z);
+    bolt(of('rubRail'), [x0 - 0.024, 0.61, z], [-1, 0, 0], 0.011);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    cable(of(i === 1 ? 'copper' : 'pipe'), [
+      [x1 + 0.048, 2.19, station - 0.35 + i * 0.072],
+      [x1 - 0.02, 1.89, station - 0.27 + i * 0.084],
+      [x1 - 0.028, 1.8 - i * 0.044, station + 0.04 + i * 0.075],
+      [x1 - 0.08, 1.61, station + 0.12 + i * 0.01],
+    ], 0.016 - i * 0.002, 10, 5);
+  }
   // The amber lamp box over it, and the kit hung either side.
   cube(of('slabBox'), 0.12, 0.34, 0.32, x1 - 0.06, 1.52, (c0 + c1) / 2 + 0.12, ['+u']);
   for (let i = 0; i < 3; i += 1) for (let j = 0; j < 2; j += 1) cube(of('amberLamp'), 0.008, 0.02, 0.02, x1 - 0.124, 1.58 - i * 0.06, (c0 + c1) / 2 + 0.06 + j * 0.06);
@@ -793,69 +1006,128 @@ function shelves(of) {
   const hang = (at, size, cloth) => {
     rod(of('pipe'), [x1 - 0.02, at[1] + size[1] + 0.12, at[2]], [x1 - 0.16, at[1] + size[1] + 0.12, at[2]], 0.01, 4);
     rod(of('strapping'), [x1 - 0.15, at[1] + size[1] + 0.12, at[2]], [at[0], at[1] + size[1] * 0.8, at[2]], 0.008, 4);
-    lump(of(cloth), at, [X, Y, Z], size);
+    const [x, y, z] = at;
+    lump(of(cloth), at, [X, unit([0, 1, 0.19]), unit([0, -0.19, 1])], size);
+    lump(of('wad'), [x - size[0] * 0.73, y + size[1] * 0.2, z], [X, Y, Z], [size[0] * 0.35, size[1] * 0.48, size[2] * 0.75]);
+    for (const side of [-1, 1]) {
+      const a = [x - size[0] * 0.24, y + size[1] * 0.83, z + side * size[2] * 0.58];
+      const b = [x - size[0] * 0.94, y, z + side * size[2] * 0.59];
+      const c = [x - size[0] * 0.4, y - size[1] * 0.77, z + side * size[2] * 0.48];
+      ribbon(of('webStitch'), a, b, Z, 0.017, [-1, 0, 0]);
+      ribbon(of('webStitch'), b, c, Z, 0.017, [-1, 0, 0]);
+    }
   };
   hang([x1 - 0.12, 1.62, c0 + 0.12], [0.08, 0.2, 0.12], 'cloth');
   hang([x1 - 0.1, 1.5, c1 - 0.08], [0.07, 0.15, 0.1], 'wad');
   put(of('pipe'), new THREE.CylinderGeometry(0.15, 0.15, 0.025, 14), [x1 - 0.05, 1.95, (c0 + c1) / 2 - 0.15], [0, 0, Math.PI / 2]);
-  put(of('rim'), new THREE.CylinderGeometry(0.11, 0.11, 0.028, 14), [x1 - 0.055, 1.95, (c0 + c1) / 2 - 0.15], [0, 0, Math.PI / 2]);
+  put(of('gunSteel'), new THREE.CylinderGeometry(0.117, 0.13, 0.033, 14), [x1 - 0.068, 1.95, station - 0.15], [0, 0, Math.PI / 2]);
+  put(of('edge'), new THREE.TorusGeometry(0.135, 0.008, 4, 14), [x1 - 0.071, 1.95, station - 0.15], [0, Math.PI / 2, 0]);
+  rod(of('pipe'), [x1 - 0.08, 1.82, station - 0.15], [x1 - 0.08, 1.62, station - 0.17], 0.017, 6);
   // The open shelves, forward.
   const [s0, s1] = [split + 0.15, b];
   for (const z of [s0, s1]) cube(of('frame'), x1 - x0, 1.75, 0.04, (x0 + x1) / 2, 0.875, z);
   for (const y of [0.42, 1.02, 1.58]) {
-    cube(of('crate'), x1 - x0, 0.03, s1 - s0, (x0 + x1) / 2, y, (s0 + s1) / 2);
-    cube(of('rim'), 0.02, 0.05, s1 - s0, x0 + 0.01, y + 0.005, (s0 + s1) / 2);
+    cube(of('cargoDark'), x1 - x0, 0.032, s1 - s0, (x0 + x1) / 2, y, (s0 + s1) / 2);
+    cube(of('edge'), 0.02, 0.024, s1 - s0, x0 + 0.01, y + 0.005, (s0 + s1) / 2);
+    cube(of('rubRail'), 0.025, 0.078, s1 - s0, x0 + 0.014, y - 0.039, (s0 + s1) / 2);
   }
   const boxes = [[0.435, 0.04, 0.34, 0.25, 'crate'], [0.435, 0.42, 0.2, 0.18, 'crateLight'], [1.035, 0.12, 0.24, 0.28, 'redCase'], [1.035, 0.7, 0.14, 0.3, 'crateLight'], [1.595, 0.5, 0.18, 0.4, 'crate']];
   for (const [y, z, h, w, look] of boxes) {
-    cube(of(look), 0.24, h, w, x0 + 0.15, y + 0.015 + h / 2, s0 + z + w / 2, ['-v']);
-    cube(of('rim'), 0.245, 0.02, w + 0.005, x0 + 0.15, y + 0.015 + h * 0.75, s0 + z + w / 2);
+    const center = s0 + z + w / 2;
+    const top = y + h;
+    cube(of(look), 0.24, h, w, x0 + 0.15, y + h / 2, center, ['-v']);
+    cube(of('edge'), 0.246, 0.012, w + 0.005, x0 + 0.15, top - 0.015, center);
+    cube(of('rubRail'), 0.024, 0.027, w * 0.51, x0 + 0.023, y + h * 0.64, center);
+    cube(of('edge'), 0.011, 0.013, w * 0.34, x0 + 0.008, y + h * 0.65, center);
   }
   for (let k = 0; k < 3; k += 1) {
-    put(of(k === 1 ? 'copper' : 'pipe'), new THREE.CylinderGeometry(0.05, 0.05, 0.18, 10), [x0 + 0.12, 0.435 + 0.105, s0 + 0.7 + k * 0.12]);
+    const x = x0 + 0.12;
+    const z = s0 + 0.70 + k * 0.12;
+    const height = 0.16 + k * 0.028;
+    const radii = [0.048, 0.035, 0.043];
+    const r = radii[k];
+    put(of(k === 1 ? 'copper' : 'pipe'), new THREE.CylinderGeometry(r * 0.87, r, height, 9), [x, 0.437 + height / 2, z]);
+    put(of('edge'), new THREE.CylinderGeometry(r * 0.84, r * 0.79, 0.017, 9), [x, 0.44 + height, z]);
+    rod(of('rubRail'), [x, 0.47, z], [x, 0.492, z], r + 0.001, 7);
   }
   put(of('rope'), new THREE.TorusGeometry(0.11, 0.035, 6, 14), [x0 + 0.16, 1.07, s0 + 0.24], [Math.PI / 2, 0, 0], [1, 1, 0.7]);
   put(of('rope'), new THREE.TorusGeometry(0.08, 0.03, 6, 14), [x0 + 0.16, 1.13, s0 + 0.24], [Math.PI / 2, 0, 0], [1, 1, 0.7]);
   lump(of('cloth'), [x0 + 0.15, 1.66, s0 + 0.25], [X, Y, Z], [0.12, 0.06, 0.16]);
   lump(of('wad'), [x0 + 0.15, 1.71, s0 + 0.28], [X, Y, Z], [0.1, 0.05, 0.13]);
-  hang([x1 - 0.12, 1.82, s1 - 0.25], [0.1, 0.16, 0.13], 'cloth');
+  hang([x1 - 0.12, 1.89, s1 - 0.25], [0.092, 0.124, 0.13], 'cloth');
+  for (const [i, z] of [s0 + 0.05, s1 - 0.07].entries()) {
+    cable(of('strapping'), [[x1, 2.08, z], [x0 + 0.025, 1.84, z + 0.028], [x0 + 0.01, 1.58, z - 0.045], [x0 + 0.035, 1.37 - i * 0.08, z + 0.046]], 0.012, 7, 4);
+  }
 }
 
-// The red case on the deck (frame 36): a red box, a grille of red slats on its aft face, a small
-// window of amber lamps, a white label, a handle over it and corner caps.
+// A portable power case with the pressed red front, slanted side readout and cast carry rails.
 function redCase(of) {
   const [x, , z] = FIT.redCase;
   const [w, h, d] = [0.5, 0.34, 0.36];
-  cube(of('redCase'), w, h, d, x, h / 2, z, ['-v']);
   const face = z - d / 2;
-  atZ(of('grille'), face - 0.004, x - w / 2 + 0.04, x + w * 0.12, 0.04, h - 0.05, -1);
-  for (let k = 0; k < 6; k += 1) cube(of('redCase'), w * 0.62 - 0.06, 0.016, 0.012, x - w / 2 + 0.04 + (w * 0.62 - 0.04) / 2, 0.07 + k * 0.042, face - 0.008);
-  for (let k = 0; k < 3; k += 1) cube(of('rib'), 0.012, h - 0.1, 0.012, x - w / 2 + 0.1 + k * 0.08, h / 2 - 0.005, face - 0.012);
-  atZ(of('grille'), face - 0.004, x + w * 0.18, x + w / 2 - 0.03, h - 0.14, h - 0.05, -1);
-  for (let k = 0; k < 3; k += 1) cube(of('amberLamp'), 0.022, 0.018, 0.006, x + w * 0.22 + k * 0.035, h - 0.095, face - 0.008);
-  atZ(of('whiteKey'), face - 0.005, x + w * 0.2, x + w / 2 - 0.05, 0.08, 0.13, -1);
-  rod(of('pipe'), [x - 0.12, h + 0.05, z], [x + 0.12, h + 0.05, z], 0.014, 6);
-  for (const u of [-1, 1]) rod(of('pipe'), [x + u * 0.12, h, z], [x + u * 0.12, h + 0.05, z], 0.012, 5);
-  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cube(of('rib'), 0.05, h + 0.01, 0.05, x + u * (w / 2 - 0.02), h / 2, z + v * (d / 2 - 0.02), ['-v']);
+  const shoulder = 0.275;
+  const base = [[x - w / 2, 0.02], [x + w / 2, 0.02], [x + w / 2, shoulder],
+    [x + w * 0.4, h], [x - w * 0.4, h], [x - w / 2, shoulder]];
+  const loop = (zz) => base.map(([u, v]) => [u, v, zz]);
+  const front = loop(face);
+  const rear = loop(z + d / 2);
+  fan(of('caseRed'), front, [0, 0, -1]);
+  fan(of('cargoDark'), rear, Z);
+  for (let i = 0; i < base.length; i += 1) {
+    const k = (i + 1) % base.length;
+    const n = unit([front[k][1] - front[i][1], front[i][0] - front[k][0], 0]);
+    quad(of(i === 3 ? 'cabinetSteel' : 'cargoDark'), [front[i], front[k], rear[k], rear[i]], n);
+  }
+  atZ(of('recess'), face - 0.002, x - 0.203, x + 0.203, 0.052, 0.263, -1);
+  for (let i = 0; i < 10; i += 1) cube(of('caseRed'), 0.41, 0.009, 0.012, x, 0.059 + i * 0.022, face - 0.007, ['+w']);
+  for (const off of [-0.139, -0.053, 0.048, 0.137]) cube(of('caseRed'), 0.012, 0.21, 0.015, x + off, 0.158, face - 0.011);
+  cube(of('edge'), 0.102, 0.047, 0.01, x + 0.048, 0.198, face - 0.016);
+  atZ(of('stencil'), face - 0.022, x + 0.004, x + 0.093, 0.178, 0.219, -1, [[1, 0], [0, 0], [0, 0.25], [1, 0.25]]);
+  bevel(of, [x + w / 2 + 0.006, 0.155, z - 0.085], [0.025, 0.196, 0.117], 0.022, 'rubRail', 'edge', 'slabBox');
+  for (let i = 0; i < 5; i += 1) cube(of(i < 2 ? 'statusAmber' : 'softWhite'), 0.008, 0.011, 0.018, x + w / 2 + 0.021, 0.08 + i * 0.033, z - 0.086);
+  for (const side of [-1, 1]) {
+    rod(of('edge'), [x + side * w * 0.315, h + 0.011, z - 0.141], [x + side * w * 0.315, h + 0.011, z + 0.141], 0.01, 6);
+    cube(of('rubRail'), 0.24, 0.027, 0.055, x, 0.025, z + side * 0.125, ['-v']);
+  }
+  cable(of('pipe'), [[x - 0.109, h, z], [x - 0.088, h + 0.048, z], [x + 0.088, h + 0.048, z], [x + 0.109, h, z]], 0.012, 8, 6);
 }
 
-// The starboard wall forward: crates strapped down aft of the frame, a tall cabinet forward of it.
-function starboardFore(of) {
+function forwardCrates(of) {
   crate(of, [-1.48, -1.1, -2.07, -1.25, 0.58, false], 0, 11);
   crate(of, [-1.45, -1.15, -1.95, -1.4, 0.98, true], 0.58, 12);
   for (const z of [-1.86, -1.46]) rod(of('strapping'), [-1.1, 0.02, z], [-1.14, 0.99, z], 0.014, 4);
-  const [x0, x1, z0, z1, high] = [-1.5, -1.24, -0.57, 0.27, 1.95];
-  cube(of('lockerOut'), x1 - x0, high, z1 - z0, (x0 + x1) / 2, high / 2, (z0 + z1) / 2, ['-v']);
-  cube(of('rib'), x1 - x0 + 0.02, 0.05, z1 - z0 + 0.02, (x0 + x1) / 2, high + 0.025, (z0 + z1) / 2);
-  const half = (z1 - z0) / 2;
-  for (let k = 0; k < 2; k += 1) {
-    const m = z0 + half * (k + 0.5);
-    cube(of('rim'), 0.012, high - 0.1, 0.014, x1 + 0.006, high / 2, z0 + half * k + 0.01);
-    for (let v = 0; v < 6; v += 1) cube(of('rim'), 0.012, 0.018, half - 0.14, x1 + 0.007, high - 0.22 - v * 0.045, m);
-    cube(of('pipe'), 0.025, 0.18, 0.03, x1 + 0.015, 1.0, k ? z0 + half + 0.06 : z0 + half - 0.06);
-    const row = (k * 3 + 1) % 4;
-    quad(of('stencil'), [[x1 + 0.004, 1.3, m - 0.14], [x1 + 0.004, 1.3, m + 0.14], [x1 + 0.004, 1.4, m + 0.14], [x1 + 0.004, 1.4, m - 0.14]], [1, 0, 0], [[0, 1 - (row + 1) / 4], [1, 1 - (row + 1) / 4], [1, 1 - row / 4], [0, 1 - row / 4]]);
+}
+
+// The separate service cabinet, forward on the starboard wall (frame 39).
+function closedCabinet(of) {
+  const [x0, x1, z0, z1, high] = [-1.59, -1.27, -0.57, 0.27, 2.07];
+  const center = (z0 + z1) / 2;
+  const x = (x0 + x1) / 2;
+  const width = z1 - z0;
+  bevel(of, [x, high / 2, center], [x1 - x0, high - 0.01, width], 0.047, 'rubRail', 'edge', 'cabinetSteel');
+  bevel(of, [x1 + 0.015, 1.018, center - 0.056], [0.045, 1.88, 0.642], 0.038, 'frame', 'edge', 'cabinetSteel');
+  for (const z of [z0 + 0.088, z1 - 0.223]) {
+    for (const y of [0.24, 1.8]) bolt(of('edge'), [x1 + 0.04, y, z], X, 0.009);
   }
+  const control = z1 - 0.058;
+  inset(of, (g) => stadium([x1 + 0.016, 0.9, control], Z, Y, 0.83 + g, 0.081 + g, 4), X, 'rubRail', 'edge');
+  bevel(of, [x1 + 0.043, 1.014, control], [0.052, 0.248, 0.104], 0.014, 'slabBox', 'rubRail');
+  for (let i = 0; i < 4; i += 1) {
+    cube(of(i === 3 ? 'statusAmber' : 'softWhite'), 0.009, 0.022, 0.028, x1 + 0.073, 1.074 - i * 0.039, control - 0.021);
+    cube(of('edge'), 0.006, 0.01, 0.014, x1 + 0.073, 1.074 - i * 0.039, control + 0.019);
+  }
+  cube(of('recess'), 0.021, 0.34, 0.55, x1 + 0.028, 1.82, center - 0.048);
+  for (let i = 0; i < 7; i += 1) {
+    const y = 1.692 + i * 0.039;
+    cube(of('warmLens'), 0.011, 0.021, 0.494, x1 + 0.047, y, center - 0.048, ['-u']);
+    cube(of('rubRail'), 0.026, 0.012, 0.52, x1 + 0.052, y + 0.012, center - 0.048);
+  }
+  for (const dz of [-0.048, 0, 0.048]) cube(of('rubRail'), 0.013, 0.363, 0.008, x1 + 0.048, 1.78, control + dz);
+  rod(of('pipe'), [x1 + 0.056, 0.88, z0 + 0.14], [x1 + 0.056, 1.13, z0 + 0.14], 0.013, 7);
+  for (const y of [0.88, 1.13]) rod(of('edge'), [x1 + 0.019, y, z0 + 0.14], [x1 + 0.055, y, z0 + 0.14], 0.011, 6);
+  cable(of('strapping'), [[-1.48, 2.34, z0 - 0.03], [-1.32, 2.12, z0 + 0.08], [-1.31, 2.19, z1 - 0.11], [-1.44, 2.38, z1 + 0.16]], 0.013, 12, 5);
+  cable(of('pipe'), [[-1.49, 2.3, z1 + 0.11], [-1.37, 2.03, z1 + 0.16], [-1.37, 1.35, z1 + 0.22], [-1.53, 1.12, z1 + 0.27]], 0.025, 10, 6);
+  cable(of('strapping'), [[-1.46, 2.23, z0 - 0.1], [-1.31, 1.95, z0 - 0.13], [-1.34, 1.56, z0 - 0.14], [-1.46, 1.69, z0 - 0.26]], 0.02, 10, 5);
 }
 
 // The port wall aft of the slabs, by the doorway: a rope coiled on a bracket and a hard case.
@@ -866,35 +1138,79 @@ function portAft(of) {
   put(of('rope'), new THREE.TorusGeometry(0.17, 0.028, 6, 16), [1.47, 1.35, mz], [0, Math.PI / 2, 0]);
   put(of('rope'), new THREE.TorusGeometry(0.15, 0.028, 6, 16), [1.43, 1.33, mz + 0.02], [0, Math.PI / 2, 0]);
   crate(of, [1.12, 1.5, z0 + 0.05, z1 - 0.1, 0.45, false], 0, 21);
+  for (const dz of [-0.218, 0.22]) {
+    const z = mz + dz;
+    put(of('cargoDark'), new THREE.CylinderGeometry(0.051, 0.06, 0.36, 8), [1.457, 0.66, z]);
+    rod(of('pipe'), [1.457, 0.835, z], [1.457, 0.875, z], 0.034, 7);
+    cube(of('rubRail'), 0.105, 0.038, 0.115, 1.45, 0.55, z);
+  }
 }
 
 ///////////////
 // Build
 ///////////////
 
-// One metre of carbonite's cast face: dark bronze, mottled where it set, rippled where it ran, and
-// dulled low.
-function castPlate(pen, w, h) {
-  pen.fillStyle = '#4A4238';
+function scratchedPlate(pen, w, h, base, seed, scale = 1) {
+  pen.fillStyle = base;
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 70; i += 1) {
-    const [x, y, r] = [w * hash(i * 3.1 + 1), h * hash(i * 5.7 + 2), w * (0.03 + 0.09 * hash(i * 2.3 + 3))];
-    const blot = pen.createRadialGradient(x, y, 0, x, y, r);
-    blot.addColorStop(0, i % 2 ? 'rgba(112, 98, 78, 0.45)' : 'rgba(34, 29, 24, 0.5)');
-    blot.addColorStop(1, 'rgba(74, 66, 56, 0)');
-    pen.fillStyle = blot;
+  for (let i = 0; i < 680; i += 1) {
+    const x = w * hash(seed + i * 3.73);
+    const y = h * hash(seed + i * 7.29);
+    pen.fillStyle = i % 3 ? 'rgba(21, 19, 16, 0.12)' : 'rgba(210, 196, 165, 0.14)';
+    pen.fillRect(x, y, scale * (0.9 + 13 * hash(seed + i * 4.9)), 0.7 + hash(i + seed) * 1.4);
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const x = w * hash(seed + i * 2.61);
+    const y = h * hash(seed + i * 11.31);
+    const r = w * (0.05 + 0.15 * hash(i * 3.66));
+    const stain = pen.createRadialGradient(x, y, 0, x, y, r);
+    stain.addColorStop(0, i % 3 ? 'rgba(34, 27, 17, 0.18)' : 'rgba(180, 156, 113, 0.14)');
+    stain.addColorStop(1, 'rgba(64, 51, 36, 0)');
+    pen.fillStyle = stain;
     pen.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  pen.lineWidth = 1.5;
-  for (let i = 0; i < 40; i += 1) {
-    const [x, y] = [w * hash(i * 7.3 + 5), h * hash(i * 4.9 + 6)];
-    pen.strokeStyle = i % 3 ? 'rgba(130, 116, 94, 0.35)' : 'rgba(24, 20, 16, 0.45)';
+}
+
+function castPlate(pen, w, h) {
+  pen.fillStyle = '#3B3A33';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 1100; k += 1) {
+    const x = w * hash(k * 7.3 + 59);
+    const y = h * hash(k * 4.9 + 32);
+    const r = 0.6 + 1.25 * hash(k + 40);
+    pen.fillStyle = k % 3 ? 'rgba(22, 24, 23, 0.36)' : 'rgba(121, 116, 100, 0.23)';
+    pen.beginPath();
+    pen.ellipse(x, y, r, 0.68 * r, 0.37, 0, Math.PI * 2);
+    pen.fill();
+  }
+  for (let i = 0; i < 100; i += 1) {
+    const x = w * hash(i * 7.3 + 5);
+    const y = h * hash(i * 4.9 + 6);
+    const dx = w * (0.015 - 0.03 * hash(i + 81));
+    const dy = h * (0.011 + 0.03 * hash(i + 44));
+    pen.lineWidth = 0.35 + 1.1 * hash(i + 23);
+    pen.strokeStyle = i % 3 ? 'rgba(141, 143, 133, 0.13)' : 'rgba(22, 23, 23, 0.21)';
     pen.beginPath();
     pen.moveTo(x, y);
-    pen.quadraticCurveTo(x + w * 0.05, y + h * (0.04 + 0.06 * hash(i)), x + w * (0.02 - 0.06 * hash(i + 9)), y + h * (0.1 + 0.08 * hash(i + 4)));
+    pen.quadraticCurveTo(x + dx * 1.8, y + dy * 0.24, x + dx, y + dy);
     pen.stroke();
   }
-  grime(pen, w, h, 0.5, 10, 211);
+}
+
+function deckSteel(pen, w, h) {
+  scratchedPlate(pen, w, h, '#494D4C', 477, 1.3);
+  pen.fillStyle = '#272B29';
+  pen.fillRect(0, 0, 2, h);
+  pen.fillRect(0, 0, w, 2);
+  pen.fillStyle = 'rgba(162, 152, 132, 0.24)';
+  pen.fillRect(2, 2, w - 2, 1);
+  pen.fillRect(2, 2, 1, h - 2);
+  for (const x of [7, w - 7]) for (const y of [7, h - 7]) {
+    pen.fillStyle = '#2B302E';
+    pen.fillRect(x - 1.5, y - 1.5, 3, 3);
+    pen.fillStyle = 'rgba(181, 176, 161, 0.35)';
+    pen.fillRect(x - 1, y - 1, 2, 1);
+  }
 }
 
 // The stencils on the crates and cabinets: rows of the galaxy's script, pale on nothing.
@@ -914,64 +1230,89 @@ function stencils() {
 // A puff of vapour: soft grey-white, see-through, fading to nothing at its edge.
 let cloud = null;
 function vapourTexture() {
-  cloud ??= canvasTex(64, 64, (pen, w, h) => {
-    const puff = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    puff.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-    puff.addColorStop(0.5, 'rgba(255, 255, 255, 0.3)');
-    puff.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    pen.fillStyle = puff;
-    pen.fillRect(0, 0, w, h);
+  cloud ??= canvasTex(128, 128, (pen, w, h) => {
+    for (let i = 0; i < 26; i += 1) {
+      const a = hash(i * 4.7 + 2) * Math.PI * 2;
+      const d = 0.31 * w * Math.sqrt(hash(i * 3.1 + 15));
+      const x = w * 0.5 + Math.cos(a) * d;
+      const y = h * 0.5 + Math.sin(a) * d * 0.8;
+      const r = w * (0.13 + 0.11 * hash(i * 4.5 + 22));
+      const puff = pen.createRadialGradient(x, y, 0, x, y, r);
+      puff.addColorStop(0, 'rgba(255,255,255,0.25)');
+      puff.addColorStop(0.38, 'rgba(255,255,255,0.14)');
+      puff.addColorStop(1, 'rgba(255,255,255,0)');
+      pen.fillStyle = puff;
+      pen.fillRect(x - r, y - r, r * 2, r * 2);
+    }
   });
   return cloud;
 }
 
-// Which hold is built now, so a control's words can follow what it holds.
-let live = null;
-
 export function build({ zones }) {
   const zone = zones.hold;
   const s = surfaces();
-  // The hold's own copies of the materials that change: the lamps that dip, the tell-tales that
-  // blink, the chamber's green strip and the glow at its back, the locker's lit inside and its
-  // lamp, and the empty rack's lamp. The louvres are mapped to each panel, not in room metres.
-  const louvre = s.louvre.clone();
-  delete louvre.userData.metrePlate;
-  const lit = s.lockerLit.clone();
-  lit.emissive = new THREE.Color('#FFF2DA');
+  const lit = painted((pen, w, h) => scratchedPlate(pen, w, h, '#5B5D56', 801), [192, 192], { rough: 0.74, metal: 0.35, bump: 0.008, metre: true });
+  lit.emissive.set('#817D6D');
   lit.emissiveIntensity = 0;
   const own = {
     lens: s.lens.clone(),
     red: s.lampRed.clone(),
     greenStrip: s.greenStrip.clone(),
-    hatchGlow: s.hatchRim.clone(),
     inside: s.lockerGlow.clone(),
     rackLamp: s.lampRed.clone(),
-    glow: basic('#101413'),
+    glow: basic('#272B26'),
     lit,
-    louvre,
   };
-  const relief = s.bronzeRelief.clone();
-  relief.flatShading = false;
-  // Cloth, smooth-shaded so a bag or a bundle reads soft, not faceted.
+  const steel = (shade, seed, metal = 0.43) =>
+    painted((pen, w, h) => scratchedPlate(pen, w, h, shade, seed), [192, 192], { rough: 0.76, metal, bump: 0.009, metre: true });
   const cloth = s.cover.clone();
+  cloth.color.set('#82725A');
   cloth.flatShading = false;
   const wad = s.quilt.clone();
+  wad.color.set('#625A4A');
   wad.flatShading = false;
+  const rope = s.rope.clone();
+  rope.color.set('#918060');
+  rope.side = THREE.DoubleSide;
+  const webStitch = rope.clone();
+  webStitch.color.set('#A69272');
   const materials = {
-    ...s, ...own, relief, cloth, wad,
-    cast: painted(castPlate, [128, 128], { color: '#FFFFFF', rough: 0.5, metal: 0.55, bump: 0.03, metre: true }),
-    dimStrip: basic('#7F8682'),
+    ...s, ...own, cloth, wad, rope, webStitch,
+    wallSteel: steel('#484743', 673),
+    ribFace: steel('#686357', 487, 0.36),
+    ceilingSteel: steel('#474642', 227, 0.28),
+    deckSteel: painted(deckSteel, [192, 192], { rough: 0.76, metal: 0.43, bump: 0.007, metre: true }),
+    slat: steel('#4F4D43', 88, 0.33),
+    cargoDark: steel('#4D4B41', 221, 0.24),
+    cargoLight: steel('#6F6B59', 332, 0.2),
+    cabinetSteel: steel('#646965', 313, 0.32),
+    caseRed: steel('#822E23', 181, 0.31),
+    softWhite: basic('#C8D1C8'),
+    rubRail: std('#42423A', { rough: 0.74, metal: 0.32 }),
+    edge: std('#878173', { rough: 0.61, metal: 0.4 }),
+    cage: std('#554E40', { rough: 0.75, metal: 0.16, emissive: '#2F281A', flat: false }),
+    hatchGlow: basic('#6C7B73'),
+    warmSlot: basic('#827255'),
+    warmLens: basic('#E1CAA2'),
+    cast: painted(castPlate, [256, 384], { rough: 0.79, metal: 0.36, bump: 0.003 }),
+    castRim: std('#53524E', { rough: 0.58, metal: 0.57 }),
+    lockerMount: std('#53544D', { rough: 0.7, metal: 0.43, emissive: '#1A1B18' }),
+    gunSteel: std('#525554', { rough: 0.51, metal: 0.45, flat: false }),
+    gunEdge: std('#888477', { rough: 0.59, metal: 0.44, flat: false }),
+    gunGrip: std('#373632', { rough: 0.77, metal: 0.18 }),
+    statusAmber: basic('#D59441'),
     stencil: stencils(),
   };
+
   const { all, of } = heaps();
   // The frames, the walls, ceiling and deck between them, and the forward bulkhead.
   HOLD.frames.forEach((z, i) => {
     const skip = i === HOUSED - 1 ? [[1, 1], [1, -1]] : i === HOUSED ? [[-1, 1], [-1, -1]] : [];
-    frame(of, z, skip);
+    frame(of, z, i, skip);
   });
   BAYS.forEach(([z0, z1], i) => {
-    for (const sx of [-1, 1]) if (i !== HOUSED) wall(of, sx, z0, z1, i * 7 + sx);
-    ceiling(of, z0, z1);
+    for (const sx of [-1, 1]) if (i !== HOUSED) wall(of, sx, z0, z1, i);
+    ceiling(of, z0, z1, i);
   });
   deck(of);
   deckHatch(of);
@@ -988,8 +1329,9 @@ export function build({ zones }) {
   // Starboard: the netted crates and the nets overhead, the locker, and the crates and cabinet
   // forward.
   cargo(of);
+  forwardCrates(of);
   locker(of);
-  starboardFore(of);
+  closedCabinet(of);
   const made = {};
   for (const [name, into] of Object.entries(all)) made[name] = mesh(zone, into, materials[name], `razorcrest-hold-${name}`);
 
@@ -1000,11 +1342,10 @@ export function build({ zones }) {
   const hinge = new THREE.Group();
   hinge.position.set(LK.x, LK_LOW, LK_OPEN[0]);
   lockerPart.add(hinge);
-  const leaf = { plate: bin(), rim: bin(), pipe: bin() };
-  door(leaf.plate, leaf.rim, leaf.pipe);
-  mesh(hinge, leaf.plate, std('#5A5F63', { rough: 0.55, metal: 0.4 }), 'razorcrest-locker-door');
-  mesh(hinge, leaf.rim, s.rim, 'razorcrest-locker-door-trim');
-  mesh(hinge, leaf.pipe, s.pipe, 'razorcrest-locker-door-grip');
+  const leaf = { plate: bin(), rim: bin(), pipe: bin(), detail: bin(), stencil: bin() };
+  door(leaf);
+  const leafMats = { plate: materials.cabinetSteel, rim: materials.rubRail, pipe: s.pipe, detail: materials.edge, stencil: materials.stencil };
+  for (const [name, into] of Object.entries(leaf)) mesh(hinge, into, leafMats[name], `razorcrest-locker-door-${name}`);
   hitBox(lockerPart, 'razorcrest-locker-reach', 0.12, LK.high, LK.to - LK.from, LK.x + 0.06, LK.high / 2, (LK.from + LK.to) / 2);
 
   // The chamber: the panel glowing at its back, the lever on its control box, the vapour, an
@@ -1033,21 +1374,23 @@ export function build({ zones }) {
   const slabHeaps = heaps();
   slab(slabHeaps.of, [0, 0, 0], 41);
   for (const [name, into] of Object.entries(slabHeaps.all)) mesh(fresh, into, materials[name], `razorcrest-fresh-${name}`);
-  const puffs = Array.from({ length: 12 }, (_, i) => {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: vapourTexture(), color: '#C9D0CB', transparent: true, depthWrite: false, opacity: 0 }));
+  const puffs = Array.from({ length: 20 }, (_, i) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: vapourTexture(), color: '#BEBBA9', transparent: true, depthWrite: false, opacity: 0 }));
     sprite.visible = false;
     zone.add(sprite);
-    return { sprite, z: CH_OPEN[0] + 0.12 + (CH_OPEN[1] - CH_OPEN[0] - 0.24) * hash(i * 3 + 1), phase: i / 12, rise: 0.75 + 0.5 * hash(i + 3), out: hash(i * 7 + 2) };
+    return {
+      sprite, z: CH_OPEN[0] + 0.12 + (CH_OPEN[1] - CH_OPEN[0] - 0.24) * hash(i * 3 + 1),
+      phase: i / 20, rise: 0.79 + 0.37 * hash(i + 3), out: i % 3 === 0, side: hash(i + 91) - 0.5,
+    };
   });
 
-  // The pools of light under the frames, and a dim fill from the dark plate all round.
-  const lamps = FIT.holdLamps.map((at) => {
-    const lamp = new THREE.PointLight(LAMPS.pool, POOL.power, POOL.reach, POOL.decay);
+  const lamps = POOLS.map(({ at, color, power, reach }) => {
+    const lamp = new THREE.PointLight(color, power, reach, 1.75);
     lamp.position.set(...at);
     zone.add(lamp);
     return lamp;
   });
-  zone.add(new THREE.HemisphereLight('#8E9A94', '#262824', 0.3));
+  zone.add(new THREE.HemisphereLight('#A9A69D', '#343029', 0.44));
 
   const parts = {
     made, own, hinge, back, lever, fresh, puffs, lamps, power: lamps.map((lamp) => lamp.intensity),
@@ -1057,8 +1400,7 @@ export function build({ zones }) {
   };
   chamberPart.userData.freeze = parts.freeze;         // for a test to read and set how far the freeze stands
   lockerPart.userData.open = parts.locker;
-  pose(parts, 0);
-  live = parts;
+  pose(parts);
   return parts;
 }
 
@@ -1066,15 +1408,15 @@ export function build({ zones }) {
 // Moving
 ///////////////
 
-const GLOW_DARK = new THREE.Color('#101413');
-const GLOW_ICE = new THREE.Color('#BFE6FF');
+const GLOW_DARK = new THREE.Color('#272B26');
+const GLOW_ICE = new THREE.Color('#414A46');
 const GREEN = new THREE.Color(LAMPS.chamberStrip);
 const GREEN_DIM = new THREE.Color('#1F6A3A');
 const RED = new THREE.Color('#FF5A36');
 const RED_DARK = new THREE.Color('#3A0E0A');
 const RACK_GREEN = new THREE.Color('#6DFFA8');
 const INSIDE_OFF = new THREE.Color('#3A3428');
-const INSIDE_ON = new THREE.Color('#FFF2DA');
+const INSIDE_ON = new THREE.Color('#A39276');
 const LENS = new THREE.Color(LAMPS.ceiling);
 const LENS_OFF = new THREE.Color('#2A2620');
 
@@ -1082,31 +1424,37 @@ const LENS_OFF = new THREE.Color('#2A2620');
 function poseLocker(own, p) {
   own.hinge.rotation.y = 1.75 * between(p, 0, 1);
   const on = between(p, 0.05, 0.6);
-  own.own.lit.emissiveIntensity = 0.1 * on;
+  own.own.lit.emissiveIntensity = 0.06 * on;
   own.own.inside.color.copy(INSIDE_OFF).lerp(INSIDE_ON, on);
 }
 
-// The freeze, `s` through it: the lever pulls down; the back of the chamber glows ice-white and
+// The freeze, `s` through it: the lever pulls down; the back of the chamber catches light and
 // vapour pours up and out of it; a block of carbonite rises through it from the grating; the
 // vapour clears; the block comes out, is carried aft under the frames, lifted onto the empty rack
 // and pushed home, and the rack's lamp turns green.
-function poseFreeze(own, s, t) {
+function poseFreeze(own, s) {
   own.lever.rotation.z = -1.1 * between(s, 0, 0.08);
   const ice = between(s, 0.05, 0.25) - between(s, 0.45, 0.62);
   own.own.glow.color.copy(GLOW_DARK).lerp(GLOW_ICE, ice);
   const working = s > 0.001 && s < 0.999;
-  own.own.greenStrip.color.copy(working && Math.floor(t * 3) % 2 ? GREEN_DIM : GREEN);
-  // The vapour: puffs welling up from the grating, rolling up the recess and spilling out over the
-  // sill, each on its own loop, thickest while the block rises.
-  const fog = between(s, 0.03, 0.12) - between(s, 0.5, 0.64);
+  own.own.greenStrip.color.copy(working ? GREEN : GREEN_DIM);
+  // Two streams roll through the recess and over the sill as the cast rises.
+  const fog = between(s, 0.025, 0.15) - between(s, 0.37, 0.61);
   for (const puff of own.puffs) {
-    const q = (t * 0.45 + puff.phase) % 1;
+    const q = (s * 3.6 + puff.phase) % 1;
+    const fade = Math.sin(Math.PI * q);
     puff.sprite.visible = fog > 0.01;
     if (!puff.sprite.visible) continue;
-    puff.sprite.material.opacity = 0.5 * fog * Math.sin(Math.PI * q);
-    puff.sprite.scale.setScalar(0.45 + 0.9 * q);
-    const spill = puff.out > 0.5 ? q : q * 0.3;
-    puff.sprite.position.set(CH.x + 0.12 - 0.45 * spill, 0.2 + 1.6 * q * puff.rise * (puff.out > 0.5 ? 0.45 : 1), puff.z);
+    const drift = puff.out ? 1.25 * q : 0.36 * q;
+    const width = 0.42 + (puff.out ? 1.5 : 1.04) * q;
+    puff.sprite.material.opacity = (puff.out ? 0.19 : 0.34) * fog * fade;
+    puff.sprite.material.rotation = 0.35 * Math.sin(q * 5 + puff.phase * 6);
+    puff.sprite.scale.set(width, width * (puff.out ? 0.69 : 1.08), 1);
+    puff.sprite.position.set(
+      CH.x + 0.21 - drift,
+      (puff.out ? 0.32 : 0.73) + (puff.out ? 1.12 : 1.44) * q * puff.rise,
+      puff.z + puff.side * q * (puff.out ? 0.66 : 0.29) + 0.09 * Math.sin(q * 6 + puff.phase * 12),
+    );
   }
   const slab = own.fresh;
   slab.visible = s > 0.1;
@@ -1115,7 +1463,7 @@ function poseFreeze(own, s, t) {
   const along = between(s, 0.68, 0.86);
   const lift = between(s, 0.86, 0.93);
   const home = between(s, 0.93, 1);
-  const inX = CH.x + CH.deep / 2;
+  const inX = CH_BACK - 0.148;
   const standY = 0.04 + SLAB.tall / 2;
   const x = inX + (OUT_X - inX) * out + (SLAB.x - OUT_X) * home;
   const y = (standY - SLAB.tall - 0.1) * (1 - rise) + standY * rise + (LOW_Y - standY) * out + (SLAB_Y - LOW_Y) * lift;
@@ -1123,9 +1471,9 @@ function poseFreeze(own, s, t) {
   own.own.rackLamp.color.copy(s >= 0.999 ? RACK_GREEN : RED);
 }
 
-function pose(own, t) {
+function pose(own) {
   poseLocker(own, own.locker.at);
-  poseFreeze(own, own.freeze.at, t);
+  poseFreeze(own, own.freeze.at);
 }
 
 // A click says which way a control is to go; idle carries it there at its own pace, so a second
@@ -1145,12 +1493,12 @@ const go = (entry, dt) => {
 export const controls = [
   {
     id: 'hold-locker', part: 'razorcrest-locker', kind: 'locker', label: 'Weapons locker: open it', seconds: 1.1,
-    tip: () => (live?.locker.want ? 'Weapons locker: shut it' : 'Weapons locker: open it'),
+    tip: (own) => (own?.locker.want ? 'Weapons locker: shut it' : 'Weapons locker: open it'),
     move: (p, own, state) => aim(state, own, 'locker'),
   },
   {
     id: 'hold-carbonite', part: 'razorcrest-carbonite', kind: 'lever', label: 'Carbon-freezing chamber: freeze a bounty', seconds: 6.0,
-    tip: () => (live?.freeze.want ? 'Carbon-freezing chamber: take the last one back' : 'Carbon-freezing chamber: freeze a bounty'),
+    tip: (own) => (own?.freeze.want ? 'Carbon-freezing chamber: take the last one back' : 'Carbon-freezing chamber: freeze a bounty'),
     move: (p, own, state) => aim(state, own, 'freeze'),
   },
 ];
@@ -1160,13 +1508,12 @@ export function idle(t, own, drive = {}) {
   const dt = own.last === null ? 0 : Math.min(0.1, Math.max(0, t - own.last));
   own.last = t;
   for (const which of ['locker', 'freeze']) go(own[which], dt);
-  pose(own, t);
+  pose(own);
   // The nets sway as the ship shakes.
   const shake = drive.shake ?? 0;
-  const ropes = own.made.rope;
-  if (ropes) {
-    ropes.position.y = 0.01 * shake * Math.sin(t * 14);
-    ropes.position.x = 0.008 * shake * Math.sin(t * 10 + 1);
+  for (const netting of [own.made.rope, own.made.webStitch]) {
+    netting.position.y = 0.01 * shake * Math.sin(t * 14);
+    netting.position.x = 0.008 * shake * Math.sin(t * 10 + 1);
   }
   // The pools dip once as the ship lifts.
   if (drive.phase !== own.phase) {
