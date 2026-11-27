@@ -26,6 +26,7 @@ const COLS = Math.floor((HALL * 2 - 16) / CELL);
 const ROWS = Math.floor((NEAR - 6 - Z0) / CELL);
 const SIZE = COLS * ROWS;
 const MARGIN = 0.9;                                 // room kept from anything standing on the floor
+const BODY = 0.3;                                   // the owner's half width, kept from a droid's shadow by the walker
 const STEPS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
 const WORK = [15, 35];                              // seconds spent at a job, a ship or a bay's bench
 const LAMP = '#EAF4FF';                             // the one light they carry: plain white, never a state colour
@@ -652,6 +653,9 @@ export function createCrew(scene, fleet, camera) {
     },
     // Where each of them stands, for the crew bays' doors.
     where: () => crew,
+    // The floor each of them takes, for the walker (walker.js `bodies`): a disc as wide as its
+    // shadow and the owner's half width more, so the owner walks round a droid and never through it.
+    bodies: () => crew.map((member) => ({ kind: 'circle', at: [member.x, member.z], r: KINDS[member.kind].shade + BODY, low: -1, high: 3 })),
     // What each of them is doing, for a check from outside.
     report() {
       return crew.map((member) => ({ id: member.id, kind: member.kind, state: member.state, x: Number(member.x.toFixed(1)), z: Number(member.z.toFixed(1)), speed: Number(member.speed.toFixed(2)), heading: Number(member.heading.toFixed(2)), on: open(member.x, member.z), held: Number(member.held.toFixed(1)), stuck: Number(member.stuck.toFixed(1)), legs: member.path ? member.path.length - member.leg : 0 }));
