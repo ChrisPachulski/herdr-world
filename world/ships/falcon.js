@@ -10,7 +10,8 @@
 import { build as hull } from './falcon/hull.js';
 import * as flight from './falcon/flight.js';
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, HELM, SEAT, BUDGET, AREAS, DOORWAYS } from './falcon/plan.js';
+import { ROOM_PLAN, HELM, SEAT, AREAS, DOORWAYS } from './falcon/plan.js';
+import { HULL_PAINT } from './falcon/kit.js';
 import * as ramp from './falcon/ramp.js';
 import * as cockpit from './falcon/cockpit.js';
 import * as hold from './falcon/hold.js';
@@ -29,11 +30,12 @@ const inside = rooms([
   part('turrets', turrets),
   part('smuggling', smuggling),
   part('quarters', quarters),
-], { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+], ROOM_PLAN);
 
 // The hull, and the drive's burn and the steam built onto it.
 function build(g, m) {
   const parts = hull(g, m);
+  ramp.buildBoardSides(parts.ramp, m);
   Object.assign(parts, flight.build(g, parts, ramp.doors));
   return parts;
 }
@@ -44,7 +46,7 @@ export default {
   role: 'YT-1300 light freighter',
   after: 'the Millennium Falcon (Star Wars)',
   accent: '#A6452E',
-  paint: { hull: '#C9C6BC', plate: '#A29F96', dark: '#3C3E42', rough: 0.6 },
+  paint: HULL_PAINT,
   build,
   // Where the pilot sits in the hull, for the view from the cockpit pod before anyone is inside.
   hullSeat: SEAT,
@@ -57,7 +59,7 @@ export default {
     controls: inside.controls,
     doors: flight.requestRamp,
     helm: { at: HELM.eye },
-    door: { at: THRESHOLD.room },
+    door: { at: ROOM_PLAN.threshold.room },
     keepHull: true,
     reveal: false,
     flight: { view: 'windows', create: (options) => lightspeed({ ...options, look: 'falcon' }), burn: flight.burn },

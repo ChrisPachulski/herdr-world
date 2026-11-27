@@ -634,13 +634,18 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   // Change the view from the station to the space's system, with the ship still far out.
   function cross() {
     switched = true;
-    cosmos = createCosmos(systemOf(dest.seed, dest.custom));
+    const system = systemOf(dest.seed, dest.custom);
+    // A ship can dress its destination and use the resulting planet in its flight idle.
+    const prepare = inside() && flightOf()?.prepareSystem;
+    cosmos = createCosmos(prepare ? prepare(system, dest) : system);
+    if (prepare) drive.planet = cosmos.system.planet;
     depth = { near: camera.near, far: camera.far };
     camera.near = DEPTH.near;
     camera.far = DEPTH.far;
     camera.updateProjectionMatrix();
     ship.craft = buildShip(ship.id);
     setGear(ship.craft, 1);
+    flightOf()?.orbitBurn?.(ship.craft.userData.parts);
     hideGround(ship.craft);
     cosmos.scene.add(ship.craft);
     if (inside() && vanishes()) {
@@ -673,6 +678,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     fill?.dispose();
     fill = null;
     drive.sky = null;
+    delete drive.planet;
     ship.craft.removeFromParent();
     ship.craft = null;
     cosmos.dispose();

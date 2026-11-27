@@ -27,9 +27,9 @@
 // of their number; each picture sets only a few numbers.
 import { THREE, std, glow, canvasTex } from '../../../storyboard/rig.js';
 import { kit as paintKit, BURN } from '../../../storyboard/shipkit.js';
-import { airframe } from './hull.js';
+import { airframe, burnExterior } from './hull.js';
 import { PAL, PAINT, hash, motion, smooth, batch } from './kit.js';
-import { OUTLET } from './plan.js';
+import { OUTLET, WALKER_RISE } from './plan.js';
 
 export const SECONDS = { out: 12, home: 8 };
 const SKY = 1500;                                   // the far stars' shell
@@ -41,6 +41,8 @@ const FADE = [450, 800];                            // a near star fades in from
 const TUBE = [24, 220];                             // the near stars' distance off the line ahead
 const SPEED = 300;                                  // the run's cruising speed, m/s
 const STREAK = 0.011;                               // seconds of travel each near star's line is long
+const SURGE_LINES = 360;                            // a single batch for the short, bright launch streaks
+const BERTH_DETAIL = 44;                            // keep live fleet hulls within this many metres of the seat's berth
 const BURST = { peak: 1.8, rise: 0.02, hold: 0.06, ease: 0.15, stop: 0.85 };  // the boost out: the pace it snaps to, when it gets there, holds till, and is back at cruise by; when the run starts slowing
 const BANK = { roll: 0.2, yaw: 0.08 };              // the ship rolls into its turn and out again, and comes round this far
 const BOOST = { pace: 1.2, stretch: 2, back: 6 };   // a boost: the pace it adds, the stretch it adds to a near star's line, how far the wingmen fall back
@@ -56,14 +58,68 @@ const STATION = { from: 0.4, close: 125, mouth: [128, 25], frame: [170, 32], bel
 const TILE = 64;                                    // metres of the flank's plating in one tile of its picture
 // The wingmen, about the eye: where each holds formation, its bob's phase, and which way it peels.
 const SLOTS = [
-  { at: [-35, -2, -48], phase: 0.3, peel: [-1, 0.5] },
-  { at: [35, -3, -55], phase: 1.7, peel: [1, 0.5] },
-  { at: [0, 12, -70], phase: 2.9, peel: [0.2, 1.2] },
+  { at: [-24, -2, -51], phase: 0.3, peel: [-1, 0.5] },
+  { at: [26, -3, -58], phase: 1.7, peel: [1, 0.5] },
+  { at: [1, 13, -72], phase: 2.9, peel: [0.2, 1.2] },
 ];
 
 const TAU = Math.PI * 2;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const ease = (a, b, x) => smooth((x - a) / (b - a));
+const flightEye = new THREE.Object3D();
+flightEye.matrixWorldAutoUpdate = false;
+const roomOffset = new THREE.Matrix4().makeTranslation(0, -WALKER_RISE, 0);
+
+// The room supplies its own canopy frame. From the seated berth view, keep the nearby fleet
+// and the actual hangar but leave distant ships' detailed hull groups out of the window pass.
+export function prepareWindows(outside, drive) {
+  if (!drive.seated) return;
+  const { scene, craft, kind } = outside;
+  const parts = craft.userData.parts;
+  if (kind === 'orbit') burnExterior(craft.userData.parts, 0.55);
+  const hidden = [];
+  const hide = (object) => {
+    if (!object?.visible) return;
+    hidden.push(object);
+    object.visible = false;
+  };
+  hide(kind === 'flight' ? scene.userData.arwingCanopy : craft.userData.parts?.canopy);
+  if (kind === 'hangar' && drive.phase === 'docked') {
+    const fleet = craft.parent?.parent;
+    if (fleet && !fleet.isScene) {
+      const origin = craft.getWorldPosition(new THREE.Vector3());
+      const at = new THREE.Vector3();
+      for (const anchor of fleet.children) {
+        if (anchor === craft.parent) continue;
+        for (const other of anchor.children) {
+          if (other.userData.hull && other.getWorldPosition(at).distanceToSquared(origin) > BERTH_DETAIL ** 2) hide(other.userData.hull);
+        }
+      }
+    }
+  }
+  // The room maps to the raised boarding sill. After lift-off the window camera follows
+  // the moving pod, with the berth-only offset removed from that mapping.
+  const followPod = kind === 'flight' || parts?.fold > 0;
+  if (followPod) {
+    const pod = parts?.frame?.body ?? craft;
+    pod.updateWorldMatrix(true, false);
+    flightEye.matrixWorld.multiplyMatrices(pod.matrixWorld, roomOffset);
+    flightEye.userData = craft.userData;
+    outside.craft = flightEye;
+  }
+  if (!hidden.length && !followPod) return;
+  return () => {
+    if (followPod) {
+      outside.craft = craft;
+      flightEye.userData = {};
+    }
+    for (const object of hidden) object.visible = true;
+  };
+}
+
+export function sizeFlare(parts, surge) {
+  parts?.burner?.flame.scale.setScalar(3.2 + 2.0 * surge);
+}
 
 // The pace at p, as a share of cruising speed: from rest it snaps up past cruise as the ship boosts
 // out, holds, eases back to cruise, and slows to a stop over the end of the run.
@@ -306,8 +362,7 @@ function arwing(m, glass) {
   ship.add(body);
   const parts = airframe(body, m, { glass });
   parts.canopy.rotation.x = 0;
-  parts.burner.disc.material.color.set(BURN);
-  parts.burner.flame.material.opacity = 0.75;
+  burnExterior(parts, 1);
   ship.traverse((child) => {
     if (child.isMesh) child.castShadow = child.receiveShadow = false;
   });
@@ -351,6 +406,31 @@ function fly(ship, slot, p, seconds, back) {
   );
   ship.rotation.set(0.2 * off * py, -Math.sign(px) * 0.25 * off, -Math.sign(px || 1) * (0.06 * Math.sin(t * 0.9 + slot.phase) + 1.3 * off));
   ship.visible = off < 0.999;
+}
+
+function launchStreaks(sky) {
+  const positions = new Float32Array(SURGE_LINES * 6);
+  const colors = new Float32Array(positions.length);
+  for (let i = 0; i < SURGE_LINES; i += 1) {
+    const angle = TAU * hash(i + 700);
+    const radius = 6 + 160 * hash(i + 1100) ** 1.5;
+    const length = 2 + radius * (0.09 + 0.31 * hash(i + 1500));
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const offset = i * 6;
+    positions.set([radius * cos, radius * sin, -88, (radius + length) * cos, (radius + length) * sin, -88], offset);
+    const tint = hash(i + 1900);
+    colors.set([0.35 + 0.14 * tint, 0.44 + 0.21 * tint, 0.95, 0.06, 0.09, 0.28], offset);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const material = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const rays = new THREE.LineSegments(geometry, material);
+  rays.name = 'arwing-surge-lines';
+  rays.visible = false;
+  sky.add(rays);
+  return rays;
 }
 
 export function create({ outbound = true } = {}) {
@@ -420,6 +500,10 @@ export function create({ outbound = true } = {}) {
   motes.frustumCulled = false;
   motes.renderOrder = 6;                            // over the station, which is further off
   sky.add(motes);
+  const rays = launchStreaks(sky);
+  const surgeHalo = glow(sky, '#7D92FF', 32, 0, 0, -90, 0);
+  const surgeCore = glow(sky, '#FFFFFF', 13, 0, 0, -89, 0);
+  surgeHalo.name = 'arwing-surge-halo';
 
   // Ahead, outbound: the system's star, and the planet: a world lit from its star's side, drawn
   // with its own light (planetVertex), so the run's lights on the ships do not touch it.
@@ -532,6 +616,7 @@ export function create({ outbound = true } = {}) {
   const own = arwing(paint, null);
   own.ship.name = 'arwing-standin';
   scene.add(own.ship);
+  scene.userData.arwingCanopy = own.parts.canopy;
   const lead = wingman(paint);
   const formation = SLOTS.map((slot, i) => {
     const ship = i ? lead.clone(true) : lead;
@@ -574,7 +659,16 @@ export function create({ outbound = true } = {}) {
       motes.material.uniforms.reach.value = Math.max(0.3, SPEED * now * (1 + BOOST.pace * boost) * STREAK) * (1 + 2 * burst(q)) * (1 + BOOST.stretch * boost);
       motes.material.uniforms.pace.value = Math.min(1, now + boost);
       stars.material.size = 1.6 + 0.8 * boost;
+      const surge = Math.max(burst(q), boost * 0.8);
+      rays.visible = surge > 0.01;
+      rays.material.opacity = surge * 0.87;
+      rays.scale.set(1 + surge * 0.22, 1 + surge * 0.22, 1);
+      surgeHalo.visible = surgeCore.visible = rays.visible;
+      surgeHalo.material.opacity = surge * 0.83;
+      surgeCore.material.opacity = surge;
       bloom.material.opacity = 0.6 * burst(q) + 0.35 * boost;
+      sizeFlare(own.parts, surge);
+      own.parts.burner.flame.material.opacity = 0.75 + 0.25 * surge;
       formation.forEach((ship, i) => fly(ship, SLOTS[i], q, seconds, BOOST.back * boost));
       ahead.visible = out;
       if (out) {

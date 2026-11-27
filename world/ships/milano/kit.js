@@ -18,8 +18,8 @@ export const ALONG = new THREE.Vector3(0, 0, 1);
 // The hull's tones as the films paint it (frames 01, 02, 03, 04, 05, 08), and the inside's (20 to 39).
 export const PALETTE = {
   // The hull.
-  gold: '#B98A4E',                                  // the muted orange-gold down the middle of the body, over the nose and round the canopy
-  slate: '#5E6E80',                                 // the desaturated slate blue-grey of the flanks and the wings
+  gold: '#B4844D',                                  // the muted orange-gold down the middle of the body, over the nose and round the canopy
+  slate: '#596B7E',                                 // the desaturated slate blue-grey of the flanks and the wings
   frame: '#4E5B6A',                                 // the canopy's surround, its hoop and bar, a darker blue-grey
   white: '#DCDAD2',                                 // the stripes across the wings, the rings, the stencils
   edge: '#B8673A',                                  // the orange of the wings' leading edges and tips
@@ -34,8 +34,8 @@ export const PALETTE = {
   pale: '#A6AAAD',                                  // the cockpit's walls, ceiling shell and seat frames
   plate: '#8E9296',                                 // its floor plates
   quilt: '#4B4F55',                                 // the quilted padding on its side walls
-  leather: '#A8622E',                               // the roll cushions, cockpit and lounge
-  harness: '#2E4A8C',                               // the seat harness straps
+  leather: '#9B633D',                               // the tan-orange roll cushions
+  harness: '#364865',                               // the blue fabric seat harness straps
   chrome: '#C9CED3',                                // hand grips, posts, the stereo's knobs and handles
   // The lounge: dark grey-brown metal, warm lamps.
   metal: '#555C63',                                 // its walls, ribs and beams, cold grey steel (32)
@@ -82,15 +82,15 @@ export function materials() {
     pale: m(PALETTE.pale, 0.55, 0.35),
     plate: m(PALETTE.plate, 0.6, 0.4),
     quilt: m(PALETTE.quilt, 0.9),
-    leather: m(PALETTE.leather, 0.5),
+    leather: std(PALETTE.leather, { rough: 0.64, flat: false }),
     harness: m(PALETTE.harness, 0.75),
-    chrome: std(PALETTE.chrome, { rough: 0.28, metal: 0.3, emissive: '#8A9096', ei: 0.45 }),   // bright with nothing to reflect: a full metal would go black
+    chrome: std(PALETTE.chrome, { rough: 0.29, metal: 0.4, flat: false, emissive: '#8A9096', ei: 0.24 }),
     metal: m(PALETTE.metal, 0.65, 0.35),
     drum: m(PALETTE.drum, 0.55, 0.45),
     deck: m(PALETTE.deck, 0.7, 0.4),
     hex: m(PALETTE.hex, 0.5, 0.3),
     wood: m(PALETTE.wood, 0.6),
-    roll: m(PALETTE.roll, 0.55),
+    roll: std(PALETTE.roll, { rough: 0.62, flat: false }),
     pad: m(PALETTE.pad, 0.8),
   };
 }
@@ -223,12 +223,14 @@ export function bin() {
 }
 
 // One flat piece through four corners, turned to face `facing`.
-export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]], normals = null) {
   const n = unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])));
-  const order = dotOf(n, facing) >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+  const outward = dotOf(n, facing) >= 0;
+  const order = outward ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+  const normal = outward ? n : [-n[0], -n[1], -n[2]];
   for (const k of order) {
     into.position.push(...corners[k]);
-    into.normal.push(...(dotOf(n, facing) >= 0 ? n : [-n[0], -n[1], -n[2]]));
+    into.normal.push(...(normals?.[k] ?? normal));
     into.uv.push(...uvs[k]);
   }
 }
@@ -356,14 +358,21 @@ export function ringFrame(into, [x, y, z], r, outer, deep, floor = -Infinity, { 
 export function rolls(into, origin, right, up, wide, high, count, out, bulge = 0.05) {
   const pitch = high / count;
   const at = (u, v, w) => [0, 1, 2].map((d) => origin[d] + right[d] * u + up[d] * v + out[d] * w);
+  const steps = [0, 0.18, 0.5, 0.82, 1];
+  const lift = [0.004, 0.7, 1, 0.7, 0.004];
+  const normals = steps.map((_, i) => {
+    const lo = Math.max(0, i - 1);
+    const hi = Math.min(steps.length - 1, i + 1);
+    const slope = bulge * (lift[hi] - lift[lo]) / (pitch * (steps[hi] - steps[lo]));
+    return unit(out.map((v, d) => v - up[d] * slope));
+  });
   for (let i = 0; i < count; i += 1) {
     const v0 = i * pitch;
-    const steps = [0, 0.18, 0.5, 0.82, 1];
-    const lift = [0.004, 0.7, 1, 0.7, 0.004];
     for (let k = 0; k < steps.length - 1; k += 1) {
       const [a, b] = [v0 + pitch * steps[k], v0 + pitch * steps[k + 1]];
       const [wa, wb] = [bulge * lift[k], bulge * lift[k + 1]];
-      quad(into, [at(0, a, wa), at(wide, a, wa), at(wide, b, wb), at(0, b, wb)], out);
+      const [na, nb] = [normals[k], normals[k + 1]];
+      quad(into, [at(0, a, wa), at(wide, a, wa), at(wide, b, wb), at(0, b, wb)], out, undefined, [na, na, nb, nb]);
     }
   }
 }

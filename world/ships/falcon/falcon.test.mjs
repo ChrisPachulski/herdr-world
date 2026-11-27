@@ -9,7 +9,7 @@ import { missedJoins } from '../testkit.mjs';
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
 
 const { default: falcon } = await import('../falcon.js');
-const { DOWN, HOLD_JOINS, LAYOUT, LIFT, PLATES, RAMP, RAMP_LONG, SIDE, THRESHOLD, overRamp, toRoom, rampPoint } = await import('./plan.js');
+const { DOWN, HOLD_FOOTPRINT, HOLD_JOINS, LAYOUT, LIFT, PLATES, RAMP, RAMP_LONG, SIDE, SMUGGLING, THRESHOLD, overRamp, plateSpot, toRoom, rampPoint } = await import('./plan.js');
 const { idle: updateSmuggling } = await import('./smuggling.js');
 
 const PLAN = falcon.interior.plan;
@@ -202,13 +202,17 @@ test('both deck plates start flush and ask the owner to step off before lifting'
   updateSmuggling(0, smuggling, { feet: { x: aft.at[0], y: 0, z: aft.at[1] } });
   assert.equal(control.tip(roomParts), 'Step off the deck plate to lift it');
   control.move(1, roomParts, { count: 1 });
-  assert.equal(smuggling.target, false);
+  assert.equal(smuggling.plates[0].target, false);
   const [x, y, z] = PLAN.areas.find(({ id }) => id === 'smuggling').anchors.aft.at;
   updateSmuggling(0, smuggling, { feet: { x, y, z } });
-  assert.equal(control.tip(roomParts), 'Loose deck plates: lift');
+  assert.equal(control.tip(roomParts), 'Loose deck plate: lift');
   control.move(1, roomParts, { count: 2 });
-  assert.equal(smuggling.target, true);
-  smuggling.target = false;
+  for (let i = 1; i <= 15; i += 1) updateSmuggling(i / 10, smuggling);
+  assert.ok(smuggling.plates[0].hinge.rotation.x < -0.5);
+  assert.ok(Math.abs(smuggling.plates[1].hinge.rotation.x) < 1e-6, 'the neighbouring plate stays flush');
+  control.move(1, roomParts, { count: 3 });
+  for (let i = 16; i <= 30; i += 1) updateSmuggling(i / 10, smuggling);
+  assert.equal(PLAN.areas.find(({ id }) => id === 'smuggling').shapes[0].holes.length, 0);
 });
 
 // Walks from each cell of a 2 m grid toward 8 bearings until the feet stop (or 3 m), as the
@@ -364,6 +368,22 @@ test('the boarding ramp has a shallow approach and its walking surface lands on 
   assert.ok(RAMP.foot > RAMP.door);
 });
 
+test('boarding steam reaches the deck beside the moving toe and clears at rest', () => {
+  const craft = buildShip('falcon');
+  const { parts, paint } = craft.userData;
+  const entry = new THREE.Group();
+  falcon.cockpit(entry, paint, parts);
+  const steam = entry.children.filter((object) => object.isSprite);
+  falcon.interior.doors(0.76, parts);
+  const toe = rampPoint(RAMP_LONG, 0, parts.ramp.rotation.z, parts.ramp.position.y);
+  assert.ok(steam.some((puff) => puff.visible && puff.material.opacity > 0.1
+    && puff.position.y < 0.35 && Math.hypot(puff.position.x - toe[0], puff.position.z - toe[2]) < 1.8));
+  for (const rest of [1, 0]) {
+    falcon.interior.doors(rest, parts);
+    assert.ok(steam.every((puff) => !puff.visible));
+  }
+});
+
 test('the boarding passage lining stays above the exposed toe from either flank', () => {
   const h = RAMP.door - 0.15;
   const inRoom = new THREE.Vector3(...toRoom(overRamp(h, 0, 0.55)));
@@ -374,4 +394,64 @@ test('the boarding passage lining stays above the exposed toe from either flank'
     const ray = new THREE.Raycaster(inRoom.clone().addScaledVector(across, side * 1.3), across.clone().multiplyScalar(-side), 0, 2.6);
     assert.equal(ray.intersectObjects(lining).length, 0);
   }
+});
+
+test('the hold bench landing is a walkable step with grating beside it at the main deck level', () => {
+  const low = [2.68, 3.15];
+  const high = [2.86, 3.15];
+  const rise = HOLD_FOOTPRINT.platform.rise;
+  assert.equal(standAt(PLAN, ...low, 0)?.y, 0);
+  assert.equal(standAt(PLAN, ...high, 0)?.y, rise);
+  assert.deepEqual(missedJoins([['bench landing', PLAN, 0, low, high]]), []);
+  const deck = drawn.filter((mesh) => mesh.parent === room.getObjectByName('zone:hold'));
+  for (const [[x, z], y] of [[low, 0], [high, rise]]) {
+    const top = shoot([x, 0.55, z], [0, -1, 0], 1, deck)?.point.y;
+    assert.ok(Math.abs(top - y) < 0.01, `floor at [${x}, ${z}] expected ${y} m, drawn at ${top} m`);
+  }
+});
+
+test('the aft compartment has a clear place to stand outside the projection of the deck opening', () => {
+  const [aft] = PLATES;
+  const clear = plateSpot(aft, 0, 0.62);
+  const deck = -SMUGGLING.deep;
+  assert.deepEqual(standAt(PLAN, ...clear, deck), { area: 'smuggling-aft', zone: 'ring', y: deck });
+  assert.deepEqual(missedJoins([['aft compartment', PLAN, deck, aft.at, clear]]), []);
+  const bay = room.getObjectByName('falcon-smuggling-bay-aft');
+  const hit = shoot([clear[0], deck + 0.5, clear[1]], [0, -1, 0], 1, [bay]);
+  assert.ok(Math.abs(hit?.point.y - deck) < 0.001);
+  const feet = { x: clear[0], y: deck, z: clear[1] };
+  const eye = (at) => at.y + (PLAN.eyeAt?.(at, EYE) ?? EYE);
+  assert.ok(eye(feet) + NEAR < -0.14, 'the walking eye stays below the solid shoulder of the deck');
+  assert.equal(eye({ ...feet, y: 0 }), EYE);
+});
+
+test('the upper climb eye clears the side-entry vault and hatch lip', () => {
+  const climb = falcon.interior.controls.find(({ id }) => id === 'turret-up').to;
+  const landing = PLAN.areas.find(({ id }) => id === 'well').spawn.at;
+  const zones = ['zone:well', 'zone:turretTop'];
+  const solids = drawn.filter((o) => zones.includes(o.parent.name) && o.material.visible !== false);
+  const eye = ([x, y, z]) => [x, y + EYE, z];
+  for (const floor of [landing, [-2.8 * D[0], 0, -2.8 * D[1]]]) {
+    const points = [floor, climb.from, climb.at].map(eye);
+    for (let i = 1; i < points.length; i += 1) {
+      const start = points[i - 1];
+      const change = points[i].map((value, j) => value - start[j]);
+      const reverse = change.map((value) => -value);
+      const span = Math.hypot(...change);
+      for (const [from, direction] of [[start, change], [points[i], reverse]]) {
+        const hit = shoot(from, direction, span - 0.002, solids);
+        assert.ok(!hit, `the eye crosses ${hit?.object.name || hit?.object.type} at ${hit?.point.toArray()}`);
+      }
+    }
+  }
+});
+
+test('the hold leaves a standing sightline between the two padded entrances', () => {
+  const [near, far] = HOLD_JOINS;
+  const eye = [near.at[0] - 0.21, 1.58, near.at[2] + 0.36];
+  const aim = [far.at[0], 1.33, far.at[2]];
+  const ray = aim.map((value, i) => value - eye[i]);
+  const surfaces = drawn.filter((o) => o.material.visible !== false);
+  const hit = shoot(eye, ray, Math.hypot(...ray) - 0.1, surfaces);
+  assert.ok(!hit, `the opening is hidden by ${hit?.object.name || hit?.object.material.name || hit?.object.type} at ${hit?.point.toArray()}`);
 });

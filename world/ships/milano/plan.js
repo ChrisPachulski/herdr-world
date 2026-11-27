@@ -1,4 +1,4 @@
-// The Milano's floor plan, as the films show it (design.md beside this file says which frame each
+// The Milano's floor plan (the lane's design.md says which frame each
 // measure is read from): the hull's envelope round the rooms, the canopy, the wings and the four
 // engine pods, where the owner stands outside, the belly hatch and its ladder, every area and
 // doorway of the inside, the seats, how the wings move in flight, and the tape in Quill's deck.
@@ -28,6 +28,7 @@ const smooth = (a, b, x) => {
 ///////////////
 
 export const EYE = 1.7;                             // the owner's eye over the floor, standing
+export const MAX_STEP = 0.5;                        // the highest step the owner can walk
 export const BELLY = 1.85;                          // the underside of the body under the rooms
 export const DECK = 2.2;                            // the main deck's floor
 export const ROOF = 4.7;                            // the main deck's ceiling
@@ -81,7 +82,7 @@ export function wallAt(z, y) {
 // These are the measures the frames give it (design.md, "The hull").
 export const SKIN = 0.2;
 export const HULL = {
-  nose: [0, 3.9, 12.0],                             // the tip of the pointed nose
+  nose: [0, 1.06, 12.0],                            // the tip of the pointed nose
   stern: -5.4,                                      // the after end of the body, just behind the wings
   top: 4.95,                                        // the spine over the lounge, as low as the ceiling under it allows
   shoulder: 3.55,                                   // the body's half-width at its broadest, at WAIST
@@ -93,19 +94,20 @@ export const HULL = {
 // from the crown down to the console, one heavy hoop across its front outside, and a long side pane
 // each side.
 export const CANOPY = [
-  [3.8, 0.9, 6.2, 6.45],
-  [4.4, 1.35, 5.9, 6.7],
-  [5.4, 1.6, 5.6, 6.95],
-  [6.6, 1.7, 5.45, 7.05],
-  [7.8, 1.7, 5.35, 7.05],
-  [8.8, 1.6, 5.3, 6.95],
-  [9.6, 1.35, 5.3, 6.65],
-  [10.2, 0.95, 5.35, 6.25],
-  [10.55, 0.35, 5.5, 5.75],
+  [3.8, 0.9, 6.06, 6.45],
+  [4.4, 1.35, 5.78, 6.7],
+  [5.4, 1.65, 5.59, 6.95],
+  [6.6, 1.74, 5.47, 7.05],
+  [7.8, 1.75, 5.38, 7.05],
+  [8.8, 1.73, 5.28, 6.94],
+  [9.6, 1.58, 5.19, 6.67],
+  [10.2, 1.18, 5.12, 6.30],
+  [10.55, 0.77, 5.03, 5.82],
+  [10.75, 0.31, 4.92, 5.23],
 ];
 export const ARCH = 11;                                   // points round each canopy arch, sill to sill
 export const BAR = { half: 0.07, from: 6.2, to: 9.85 };   // the centre bar, along the crown and down the front to the console
-export const HOOP = { z: 9.35, half: 0.18, deep: 0.14 };  // the heavy blue-grey hoop across the front, outside
+export const HOOP = { z: 9.80, half: 0.15, deep: 0.12 };  // the heavy blue-grey hoop across the front, outside
 
 // One canopy arch as points from the starboard sill over the crown to the port one. `grow` pushes
 // it out (or, below zero, in).
@@ -121,6 +123,17 @@ export function arch([z, w, yb, ya], grow = 0) {
 // The canopy's arch at any z.
 export const canopyAt = (z) => rowAt(CANOPY, z);
 
+export const CANOPY_FRAME = { cross: HOOP.z, junction: 7.8, rail: 0.49 };
+
+// The front hoop sweeps aft toward the crown, keeping its shoulders on the forward sill.
+export const frontFrameAt = (angle) => CANOPY_FRAME.cross - 0.12 - 0.34 * Math.sin(angle) ** 2;
+
+// Angle measured across the glazing from the starboard sill to the port sill.
+export function canopyPoint(z, angle, grow = 0) {
+  const [, w, sill, crown] = canopyAt(z);
+  return [-(w + grow) * Math.cos(angle), sill + (crown - sill + grow) * Math.sin(angle), z];
+}
+
 // The main wings: one each side, a deep-chord slab swept back from beside the canopy, hinged along
 // the body's shoulder (`root`, [x, y]; the hinge runs along z). `outline` is its top-view outline in
 // the wing's own frame, [out from the hinge, z], leading edge out to the tip then the trailing edge
@@ -133,7 +146,7 @@ export const WING = {
   thick: [0.85, 0.32],
   ring: { at: [5.95, -4.2], r: 0.95, band: 0.2 },
   rest: 0.78,                                       // raised high in a V on the berth, radians (01, 12)
-  lift: 1.0,                                        // the high V while it lifts off and climbs away
+  lift: 0.60,                                       // the open V while it lifts off and climbs away
   cruise: 0.0,                                      // flat and wide in cruise
 };
 
@@ -141,17 +154,19 @@ export const WING = {
 // ([out, z] in the wing's frame), stowed at rest along the wing's trailing edge pointing inboard,
 // and fanned out past the tip in flight, where they make the silhouette head-on and from astern
 // (frames 06, 07, 11, 14). `long` is each one's length, `wide` its chord at the root. Each one's
-// line is a turn about the wing's normal from +out toward -z: `stow` at rest and while the wings
-// come down flat in the hangar; `lift` fanned up in the high V, as far out as the berth's 11 m
-// allows (contract.md); `spread` fanned straight out past the tip once clear of the hangar.
+// line is a turn about the wing's normal from +out toward -z. The transit fan sweeps aft within
+// the berth's width until the wing tips can spread outside the hangar.
 export const BLADES = {
   pivot: [7.3, -5.6],
   long: [5.8, 6.3, 6.8],
   wide: 0.78,
   thick: 0.12,
   stow: [3.26, 3.2, 3.14],
-  lift: [0.8, 0.9, 1.0],
-  spread: [-0.22, 0.1, 0.42],
+  lift: [1.09, 1.31, 1.52],
+  transit: [1.41, 1.57, 1.76],
+  spread: [-0.33, 0.10, 0.55],
+  rise: [0.25, 0, -0.25],
+  liftRise: [0.045, -0.065, -0.19],
 };
 
 // The four engine pods, two each side under and behind the wings, the rear pair lower and further
@@ -159,8 +174,8 @@ export const BLADES = {
 // about its middle to point its nozzle down to lift (SWIVEL); its intake glows blue-white from ahead
 // (frames 06, 07) and its nozzle white from astern (14).
 export const PODS = [
-  { at: [3.95, 2.9, 0.6], r: 0.85, long: 2.9 },
-  { at: [5.7, 2.0, -4.2], r: 0.88, long: 2.9 },
+  { at: [4.27, 3.16, 0.16], r: 0.85, long: 2.9 },
+  { at: [5.98, 2.30, -5.31], r: 0.92, long: 3.04 },
 ];
 
 // The landing gear: short stout legs under the body, folding into it (design.md, "Landed").
@@ -200,6 +215,13 @@ export const tread = (z) => STEP.pitch * clamp(STEP.from - z, 0, STEP.from - STE
 // which is under the hatch. It faces down the ladder (`out`, a bearing: 0 is toward +z). `hollow`
 // is the tube over it.
 export const SILL = STEP.from - (BELLY - EYE) / STEP.pitch;
+export const BOARDING_LANE = {
+  x: HATCH.at[0],
+  half: 0.45,
+  z: [SILL, 10.25],
+  ceiling: (z) => tread(z) + EYE + 0.02,
+};
+export const FORE_KEEL = { at: [0.23, 10], half: [0.79, 2.0] };
 export const THRESHOLD = {
   ship: [HATCH.at[0], tread(SILL), SILL],
   room: [HATCH.at[0], tread(SILL), SILL],
@@ -207,8 +229,9 @@ export const THRESHOLD = {
   turn: 0,
   scale: 1,
   half: 0.42,                                       // the opening across the tube, wider than the rungs the feet keep to
-  high: 2.4,
-  hollow: { wide: 2 * HATCH.r, high: 2.4, deep: SILL - STEP.to + 0.1 },
+  high: 2.03,
+  storey: 0.55,                                     // feet on the bay floor are above the exterior portal
+  hollow: { wide: 2 * HATCH.r, high: 2.03, deep: SILL - STEP.to + 0.1 },
 };
 
 // Outside, in the hull's coordinates. The deck, and the ladder's bottom rungs while it is down
@@ -218,7 +241,7 @@ export const THRESHOLD = {
 // stand, under the nose 3 m forward of the ladder's foot, looking up at the lit tube; the way round
 // to there from the aisle; and how far away walking gets them out.
 export const PORCH = {
-  stand: [HATCH.at[0], EYE, 10.25],
+  stand: [BOARDING_LANE.x, EYE, BOARDING_LANE.z[1]],
   look: [HATCH.at[0], 1.9, HATCH.at[1]],
   floor(x, z, open = 0) {
     if (Math.abs(x - HATCH.at[0]) <= LADDER.rail && z >= LADDER.head - 0.1 && z <= STEP.from) {
@@ -232,6 +255,7 @@ export const PORCH = {
     return 0;
   },
   blocks: [
+    FORE_KEEL,                                                  // the deep prow beside the approach
     ...PADS.map((at) => ({ at, r: 0.55 })),                        // the landing legs
     { at: [0, -1.6], half: [3.4, 4.4] },                           // the machinery under the after body, z -6.0 to 2.8
     { at: [4.65, -4.2], half: [2.0, 1.6] },                        // the port rear pod and its pylon
@@ -259,8 +283,8 @@ export const SEATS = {
 };
 export const HELM = {
   seat: SEATS.pilot,
-  eye: [SEATS.pilot[0], COCKPIT + 1.2, SEATS.pilot[2] + 0.05],
-  look: [SEATS.pilot[0], COCKPIT + 0.95, SEATS.pilot[2] + 20.05],
+  eye: [SEATS.pilot[0], COCKPIT + 1.2, SEATS.pilot[2] - 0.04],
+  look: [SEATS.pilot[0] - 1.75, COCKPIT + 1.86, SEATS.pilot[2] + 20.05],
   stand: [0, COCKPIT, 8.05],
   part: 'milano-pilot-seat',                        // the name the cockpit gives the pilot's seat
 };
@@ -301,12 +325,26 @@ export const LAYOUT = {
   rolls: { y: [DECK + 0.5, ROOF - 0.15] },                                 // the padded rolls round it
   rollChair: [1.2, 7.3],                                                   // the orange roll-cushion chair before it
   redWall: { x: 0.12, z: [5.8, 7.0] },                                     // the red padded wall inboard, with its ladder
+  berth: { at: [2.17, 6.15], half: [0.35, 0.925], turn: -0.15 },           // the berth under the port shoulder
   // The cockpit, frames 20 to 28.
   console: { z: [9.05, 9.95], half: 0.36, top: COCKPIT + 1.05 },           // the pedestal under the centre bar
   sides: { x: [1.05, 1.35], z: [8.0, 9.6], top: COCKPIT + 0.75 },          // the side consoles by each front seat
   // The hatch bay, frame 18.
   hatchDoor: { z: LADDER.foot, thick: 0.12 },                              // the inner door, standing open on its hinge
   hatchSwitch: [-2.25, DECK + 1.25, 5.3],                                  // the box on the bay's wall that works it
+};
+
+// The stepped outline and the triangulated leadwork in the lounge's aft window (frame 33).
+export const AFT_WINDOW = {
+  points: [
+    [-0.92, 4.4], [-0.12, 4.26], [0.92, 4.4],
+    [-1.3, 3.65], [-0.47, 3.55], [0.50, 3.70], [1.3, 3.65],
+    [-0.38, 2.6], [0, 2.6], [0.38, 2.6],
+  ],
+  rim: [0, 1, 2, 6, 9, 8, 7, 3],
+  panes: [[0, 3, 4], [0, 4, 1], [1, 4, 5], [1, 5, 2], [2, 5, 6],
+    [3, 7, 4], [7, 8, 4], [4, 8, 5], [8, 9, 5], [5, 9, 6]],
+  insert: 7,
 };
 
 ///////////////
@@ -337,28 +375,12 @@ const tongue = ({ x, half }, inset = 0.2) => ({ kind: 'rect', at: [x, FORE], hal
 // and the hatch bay it climbs into.
 const WAYS_AREAS = [
   {
-    id: 'tube',
-    name: 'The belly hatch',
-    zone: 'hatch',
-    budget: 1500,
-    lights: 1,
-    spawn: { at: [HATCH.at[0], tread(6.4), 6.4], facing: 0 },
-    // The ladder's bottom rungs, only while the hatch is open: shut, its door closes the tube.
-    shapes: [
-      { kind: 'rect', at: [HATCH.at[0], ladderMid], half: [LADDER.half - 0.1, ladderHalf], floor: (x, z) => tread(z), door: true },
-      { kind: 'rect', at: [HATCH.at[0], outMid], half: [LADDER.half - 0.1, outHalf], floor: (x, z) => tread(z), door: true },   // narrower under the tube's lip
-    ],
-    anchors: {
-      door: { at: THRESHOLD.room, facing: 0 },
-    },
-  },
-  {
     id: 'bay',
     name: 'The hatch bay',
     zone: 'hatch',
     budget: 5000,
     lights: 1,
-    spawn: { at: [HATCH.at[0], DECK, 5.4], facing: 0 },
+    spawn: { at: [-0.45, DECK, 5.17], facing: 2.01 },
     shapes: [{
       kind: 'poly',
       points: between([FAR + 0.25, 6.0, BAY_END - WALL / 2 - 0.05], -1, 0.35),
@@ -373,6 +395,22 @@ const WAYS_AREAS = [
     ],
     anchors: {
       hatch: { at: [HATCH.at[0], DECK, 5.6], facing: 0 },
+    },
+  },
+  {
+    id: 'tube',
+    name: 'The belly hatch',
+    zone: 'hatch',
+    budget: 1500,
+    lights: 1,
+    spawn: { at: [HATCH.at[0], tread(6.4), 6.4], facing: 0 },
+    // The ladder's bottom rungs, only while the hatch is open: shut, its door closes the tube.
+    shapes: [
+      { kind: 'rect', at: [HATCH.at[0], ladderMid], half: [LADDER.half - 0.1, ladderHalf], floor: (x, z) => tread(z), door: true },
+      { kind: 'rect', at: [HATCH.at[0], outMid], half: [LADDER.half - 0.1, outHalf], floor: (x, z) => tread(z), door: true },   // narrower under the tube's lip
+    ],
+    anchors: {
+      door: { at: THRESHOLD.room, facing: 0 },
     },
   },
 ];
@@ -432,6 +470,7 @@ const QUARTERS_AREAS = [
       { at: [0.9, 7.5], half: [0.06, 0.06] },                                                                  // the stereo cabinet's feet, under its overhang
       { at: [1.5, 7.5], half: [0.06, 0.06] },
       { at: LAYOUT.rollChair, r: 0.35 },                                                                       // the roll chair
+      { ...LAYOUT.berth, half: LAYOUT.berth.half.map((side) => side + 0.19) },                                  // the berth and camera clearance around its curtain
       { at: [LAYOUT.redWall.x + 0.25, (LAYOUT.redWall.z[0] + LAYOUT.redWall.z[1]) / 2], half: [0.12, 0.35] },  // the ladder on the red wall
     ],
     anchors: {
@@ -465,7 +504,7 @@ const COCKPIT_AREAS = [
       ...seatBlocks(SEATS.centre).map((b) => ({ ...b, half: [b.half[0] + 0.1, b.half[1] + 0.1] })),                                                                              // the raised centre seat, walled round like the others so its eye is over a floor
       { at: [0, (LAYOUT.console.z[0] + LAYOUT.console.z[1]) / 2], half: [LAYOUT.console.half, (LAYOUT.console.z[1] - LAYOUT.console.z[0]) / 2] },
       ...[1, -1].map((side) => ({ at: [side * 1.2, 8.75], half: [0.17, 0.92] })),                               // the side consoles
-      { at: [0, SEATS.centre[2] - 0.55], half: [0.52, 0.16] },                                                   // the raised centre seat's back
+      { at: [0, SEATS.centre[2] - 0.49], half: [0.36, 0.12] },                                                   // the raised centre seat's back
     ],
     anchors: {
       seat: { at: HELM.stand, facing: Math.PI },
@@ -493,11 +532,13 @@ export const DOORWAYS = {
 // the cockpit's floor, and down again, facing the ladder.
 const HEAD = [HATCH.at[0], DECK, STEP.to - 0.05];   // the belly ladder's head, over the hatch
 export const CLIMB = {
-  board: { at: [HATCH.at[0], DECK, 5.7], facing: 0, how: 'climb', from: HEAD, pitch: 0, seconds: 2.6 },
-  leave: { at: [HATCH.at[0], tread(6.45), 6.45], facing: Math.PI, how: 'climb', from: HEAD, pitch: -0.15, turn: true, seconds: 2.6 },
+  board: { at: [HATCH.at[0], DECK, 5.7], facing: 0, how: 'climb', from: HEAD, pitch: 0, seconds: 2.6, openDoors: true },
+  leave: { at: [HATCH.at[0], tread(6.45), 6.45], facing: Math.PI, how: 'climb', from: HEAD, pitch: -0.15, turn: true, seconds: 2.6, openDoors: true },
   up: { at: [0, COCKPIT, 4.8], facing: Math.PI, how: 'climb', from: [0, DECK, 4.1], pitch: 0, seconds: 3.2 },
   down: { at: [0, DECK, 4.05], facing: Math.PI, how: 'climb', from: [0, COCKPIT, 4.3], pitch: 0, seconds: 3.2 },
 };
+
+export const ROOM_PLAN = { climb: MAX_STEP, eye: EYE, threshold: THRESHOLD, porch: PORCH };
 
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
@@ -516,6 +557,7 @@ export const BUDGET = {
 
 export const LIFT_K = 0.4;                          // where in the pose the high V is
 export const OPEN = 1.3;                            // flat, the blades fanned wide: only clear of the hangar
+export const HANGAR_BOUNDS = { half: 11, fore: 12.1, aft: 12.5, tall: 13.25, below: 0.3 };
 
 // How the hull is posed `k` of the way from on its berth (0) through the high V of lifting off
 // (LIFT_K) to flat in the hangar (1), and on, once out of it, to the blades fanned wide (OPEN): each
@@ -528,9 +570,9 @@ export function pose(k) {
     : WING.lift + (WING.cruise - WING.lift) * smooth(LIFT_K, 1, s);
   const mix = (from, to, f) => (f >= 1 ? to.slice() : from.map((v, i) => v + (to[i] - v) * f));
   const blades = s <= LIFT_K ? mix(BLADES.stow, BLADES.lift, smooth(0, LIFT_K, s))
-    : s <= 1 ? mix(BLADES.lift, BLADES.stow, smooth(LIFT_K, 1, s))
-      : mix(BLADES.stow, BLADES.spread, smooth(1, OPEN, s));
-  return { raise, fan: smooth(1, OPEN, s), blades };
+    : s <= 1 ? mix(BLADES.lift, BLADES.transit, smooth(LIFT_K, 1, s))
+      : mix(BLADES.transit, BLADES.spread, smooth(1, OPEN, s));
+  return { raise, fan: smooth(0, LIFT_K, s), blades };
 }
 
 export const RATE = 0.3;                            // the most of the pose made in a second

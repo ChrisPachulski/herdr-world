@@ -4,8 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { THREE } from '../../../storyboard/rig.js';
-import { BLADE, SKIN, NOSE, TAIL, WINGS, wingAt, STAND, LIFT, PORCH, THRESHOLD, BUBBLE, HINGE, OPEN, HELM, TAILFIN } from './plan.js';
-import { walkStep, standAt, floorsAt } from '../../floorplan.js';
+import { BLADE, SKIN, NOSE, TAIL, WINGS, wingAt, STAND, LIFT, PORCH, THRESHOLD, BUBBLE, HINGE, OPEN, HELM, FLIGHT_HELM, DECK, LANDING, OUTLET, TAILFIN, atBerth } from './plan.js';
+import { walkStep, standAt, floorsAt, hullMap } from '../../floorplan.js';
+import { missedJoins } from '../testkit.mjs';
 import { skinRings, bladeRings, wingPanel, finShape, loftShape, WELL_RINGS } from './kit.js';
 
 ///////////////
@@ -97,7 +98,7 @@ test("the canopy's hinge is its aft top, and it opens clear of the cockpit's flo
   const [y, z] = [front[2] - HINGE[1], front[0] - HINGE[2]];
   const lift = y * Math.cos(-OPEN) - z * Math.sin(-OPEN) - y;
   assert.ok(lift > 1.6, `the front lifts ${lift.toFixed(2)} m`);
-  assert.ok(HELM.eye[1] < Math.min(...BUBBLE.slice(1, 4).map(([, , yb, h]) => yb + h)) - 0.2, 'headroom over the seated eye');
+  assert.ok(FLIGHT_HELM.eye[1] < Math.min(...BUBBLE.slice(1, 4).map(([, , yb, h]) => yb + h)) - 0.2, 'headroom over the seated eye');
 });
 
 test('the shared solids of the airframe are closed and face outward', () => {
@@ -144,6 +145,372 @@ async function berthBuilt() {
   return { ...made, meshes };
 }
 const trianglesOf = (mesh) => (mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count) / 3;
+
+test('the assembled craft plants both feet at the berth and returns to the same pose after flight', async () => {
+  await berthBuilt();
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('arwing');
+  const { parts } = craft.userData;
+  const at = (object) => object.getWorldPosition(new THREE.Vector3()).toArray();
+  assert.equal(parts.fold, 0);
+  const parked = parts.walker.legs.map(({ foot }) => at(foot));
+  for (const { foot, root } of parts.walker.legs) {
+    assert.equal(root.visible, true);
+    assert.ok(Math.abs(new THREE.Box3().setFromObject(foot, true).min.y) < 0.015, 'foot meets the deck');
+  }
+  assert.notEqual(parked[0][2], parked[1][2], 'parked feet are staggered');
+  assert.ok(DECK > 3.5 && LANDING.sill[1] === DECK, 'the service sill follows the raised cabin');
+  assert.deepEqual(at(parts.canopy), atBerth(HINGE), 'the docked cockpit stays aligned with the boarding route');
+  for (const { shin, thigh } of parts.walker.legs) {
+    assert.ok(at(thigh)[1] > 2.8, 'the hips stand over the knees');
+    assert.ok(shin.scale.z > 2.2, 'the long lower link exposes the ankle');
+    assert.ok(at(parts.canopy)[1] - at(thigh)[1] > 1.5, 'the raised cabin clears the hips');
+    assert.ok(shin.getWorldDirection(new THREE.Vector3()).z > 0.30, 'the shin angles forward from the knee');
+    assert.ok(thigh.getWorldDirection(new THREE.Vector3()).z < -0.55, 'the upper link angles back to the knee');
+  }
+  setGear(craft, 0.45);
+  const halfway = parts.walker.legs.map(({ foot }) => at(foot));
+  assert.notDeepEqual(halfway, parked);
+  assert.ok(parts.frame.nose.rotation.x > 0);
+  assert.ok(parts.frame.pivot.rotation.x < -0.35, 'the cabin pitches through the handoff');
+  assert.ok(parts.walker.centre.rotation.x - parts.frame.pivot.rotation.x > 0.85, 'the cockpit turns independently of the centre body');
+  assert.ok(halfway[0][1] + 0.45 < halfway[1][1], 'the two legs tuck at separate beats');
+  for (const fold of [0.55, 0.575, 0.775]) {
+    setGear(craft, fold);
+    craft.updateMatrixWorld(true);
+    for (const { slide } of parts.sides) {
+      assert.ok(new THREE.Box3().setFromObject(slide, true).min.y >= 0, 'the sliding shin clears the deck while folding');
+    }
+  }
+  setGear(craft, 1);
+  assert.equal(parts.fold, 1);
+  assert.equal(parts.frame.nose.rotation.x, 0);
+  assert.ok(parts.walker.legs.every(({ root }) => !root.visible));
+  const exhaust = new THREE.Raycaster(new THREE.Vector3(0, OUTLET.at[1], -9), new THREE.Vector3(0, 0, 1));
+  const aftSkin = [];
+  craft.updateMatrixWorld(true);
+  parts.frame.body.traverseVisible((part) => { if (part.isMesh) aftSkin.push(part); });
+  assert.ok(exhaust.intersectObjects(aftSkin, false)[0]?.object === parts.burner.disc, 'the tapered tail leaves the exhaust throat open');
+  setGear(craft, 0.45);
+  assert.deepEqual(parts.walker.legs.map(({ foot }) => at(foot)), halfway);
+  setGear(craft, 0);
+  assert.deepEqual(parts.walker.legs.map(({ foot }) => at(foot)), parked);
+  parts.stand.visible = false;
+  craft.updateMatrixWorld(true);
+  craft.traverseVisible((item) => {
+    if (!item.isMesh) return;
+    const { min } = new THREE.Box3().setFromObject(item, true);
+    assert.ok(min.y > -0.015, `${item.parent.name} reaches below the deck`);
+  });
+});
+
+test('one trigger press tracks hits in both lanes at different ranges', async () => {
+  await berthBuilt();
+  const { default: arwing } = await import('../arwing.js');
+  const { kit } = await import('../../../storyboard/shipkit.js');
+  const { rest } = await import('./kit.js');
+  rest();
+  const room = arwing.interior.build(new THREE.Scene(), kit(arwing.accent, arwing.paint));
+  const { combat } = room;
+  const control = (id) => arwing.interior.controls.find((item) => item.id === id);
+  const tick = (t) => arwing.idle(t, {}, {}, room, { phase: 'orbit', seated: true });
+  try {
+    tick(1);
+    control('arwing-range').move(0, room, { count: 1 });
+    const lane = BLADE.x * 0.83;
+    combat.targets[0].home.splice(0, 3, -lane, 2.1, 17);
+    combat.targets[1].home.splice(0, 3, lane, 2.5, 30);
+    combat.targets[2].home.splice(0, 3, -8, 3, 20);
+    tick(1.01);
+    control('arwing-fire').move(0, room, { count: 1 });
+    tick(1.13);
+    assert.equal(combat.hits, 1);
+    const live = combat.volleys.find((volley) => Number.isFinite(volley.at));
+    assert.ok(live?.tracks[1].set.visible, 'the far lane is still traveling');
+    assert.ok(live.tracks[1].from.x - live.tracks[0].from.x >= 4, 'the tracks start on opposite blue flanks');
+    tick(1.26);
+    assert.equal(combat.hits, 2);
+    assert.equal(combat.effects.children.filter((item) => item.name === 'arwing-impact' && item.visible).length, 2);
+  } finally {
+    rest();
+  }
+});
+
+test('fresh cockpit controls can each fire their first trigger and boost', async () => {
+  const { controls } = await import('./cockpit.js');
+  const { motion, rest, track } = await import('./kit.js');
+  rest();
+  const use = (own, t) => {
+    track(t);
+    for (const id of ['arwing-fire', 'arwing-boost']) {
+      const { move } = controls.find((control) => control.id === id);
+      move(0, own, { count: 1 });
+      move(0.5, own, { count: 1 });
+    }
+  };
+  try {
+    use({}, 1);
+    use({}, 11);
+    assert.equal(motion.shots, 2);
+    assert.equal(motion.boosts, 2);
+  } finally {
+    rest();
+  }
+});
+
+test('the Walker advances, acquires and loses a moving target, and scores only on impact', async () => {
+  await berthBuilt();
+  const { default: arwing } = await import('../arwing.js');
+  const { kit } = await import('../../../storyboard/shipkit.js');
+  const { rest } = await import('./kit.js');
+  const { HELM, WALKER_MUZZLE } = await import('./plan.js');
+  rest();
+  const room = arwing.interior.build(new THREE.Scene(), kit(arwing.accent, arwing.paint));
+  const { combat } = room;
+  const counts = new Map();
+  const press = (id) => {
+    const count = (counts.get(id) ?? 0) + 1;
+    counts.set(id, count);
+    arwing.interior.controls.find((item) => item.id === id).move(0, room, { count });
+  };
+  const tick = (t) => arwing.idle(t, {}, {}, room, { phase: 'docked', seated: true });
+  const aim = (x, y, z) => {
+    combat.camera.lookAt(x, y, z);
+    combat.camera.updateMatrixWorld(true);
+  };
+  combat.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 90);
+  combat.camera.position.set(...HELM.eye);
+  try {
+    aim(...HELM.look);
+    tick(1);
+    press('arwing-range');
+    tick(1.01);
+    assert.equal(combat.lock.status, 'acquiring');
+    tick(1.26);
+    const before = combat.lock.target.at.clone();
+    assert.equal(combat.lock.status, 'locked');
+    press('arwing-advance');
+    tick(1.36);
+    assert.ok(combat.walk.distance > 0 && combat.eye.z > HELM.eye[2]);
+    assert.notDeepEqual(combat.lock.target.at.toArray(), before.toArray());
+    aim(10, 4.8, 13);
+    tick(1.46);
+    assert.equal(combat.lock.status, 'idle');
+    press('arwing-fire');
+    tick(1.47);
+    const fired = combat.volleys.find((volley) => Number.isFinite(volley.at));
+    assert.equal(fired.tracks[1].done, true);
+    assert.equal(fired.tracks[0].material.map, combat.greenTrail);
+    assert.ok(fired.tracks[0].from.z > WALKER_MUZZLE[2]);
+    tick(2.5);
+    assert.equal(combat.hits, 0, 'wall impacts leave score unchanged');
+    aim(...HELM.look);
+    tick(2.6);
+    tick(2.9);
+    assert.equal(combat.lock.status, 'locked');
+    press('arwing-fire');
+    tick(3.3);
+    assert.equal(combat.hits, 1);
+    tick(5.6);
+    tick(6.6);
+    assert.ok(combat.shield < 1, 'sentry damage drains the shield');
+  } finally {
+    rest();
+  }
+});
+
+test('course advance alternates swing feet and holds the other foot on the deck', async () => {
+  await berthBuilt();
+  const { default: arwing } = await import('../arwing.js');
+  const { kit } = await import('../../../storyboard/shipkit.js');
+  const scene = new THREE.Scene();
+  const room = arwing.interior.build(scene, kit(arwing.accent, arwing.paint));
+  const tick = (t) => arwing.idle(t, {}, {}, room, { phase: 'docked', seated: true });
+  const press = (id) => arwing.interior.controls.find((item) => item.id === id).move(0, room, { count: 1 });
+
+  tick(1);
+  press('arwing-range');
+  tick(1.01);
+  const walker = room.combat.walker;
+  assert.ok(walker, 'the live course has an articulated Walker');
+  const feet = () => walker.parts.walker.legs.map(({ foot }) => foot.getWorldPosition(new THREE.Vector3()));
+  const initial = feet();
+  press('arwing-advance');
+  tick(1.11);
+  const first = feet();
+  tick(1.21);
+  tick(1.31);
+  const second = feet();
+  assert.ok(first[1].y > initial[1].y + 0.2 && first[0].distanceTo(initial[0]) < 1e-8);
+  assert.ok(second[0].y > initial[0].y + 0.1 && Math.abs(second[1].y - initial[1].y) < 1e-8);
+  for (let i = 1; i <= 15; i += 1) tick(1.31 + i * 0.1);
+  const stopped = feet();
+  stopped.forEach((foot, index) => {
+    assert.ok(Math.abs(foot.y - initial[index].y) < 1e-8);
+    assert.ok(Math.abs(foot.z - initial[index].z - room.combat.walk.distance) < 1e-8);
+  });
+});
+
+test('green fighter fire keeps both lanes and the Nova consumes one charge and damages nearby ships', async () => {
+  await berthBuilt();
+  const { default: arwing } = await import('../arwing.js');
+  const { kit } = await import('../../../storyboard/shipkit.js');
+  const { rest } = await import('./kit.js');
+  rest();
+  const room = arwing.interior.build(new THREE.Scene(), kit(arwing.accent, arwing.paint));
+  const { combat } = room;
+  const press = (id, count = 1) => arwing.interior.controls.find((item) => item.id === id).move(0, room, { count });
+  const tick = (t) => arwing.idle(t, {}, {}, room, { phase: 'orbit', seated: true });
+  try {
+    tick(1);
+    press('arwing-laser-mode');
+    press('arwing-fire');
+    tick(1.10);
+    const live = combat.volleys.find((volley) => Number.isFinite(volley.at));
+    assert.ok(live.tracks.every((track) => track.set.visible && track.material.map === combat.greenTrail));
+    press('arwing-range');
+    combat.targets[1].home[2] = 36;
+    combat.targets[2].home[0] = -18;
+    tick(1.2);
+    tick(1.45);
+    press('arwing-bomb');
+    assert.equal(combat.nova, 3);
+    press('arwing-bomb', 2);
+    assert.equal(combat.nova, 2);
+    tick(1.87);
+    assert.ok(combat.ordnance[0].flare.visible && combat.ring.visible);
+    assert.ok(combat.hits >= 2);
+    const hits = combat.hits;
+    const front = combat.ring.scale.x;
+    const [relay] = combat.targets;
+    const struckAt = relay.at.clone();
+    assert.ok(relay.set.visible, 'the scored craft remains visible for its reaction');
+    assert.ok(relay.set.children[0].material.emissiveIntensity > 0, 'the same blast lights the target hull');
+    tick(2.15);
+    assert.ok(combat.ring.scale.x > front, 'the blast front expands');
+    assert.ok(relay.at.y < struckAt.y - 0.15 && Math.abs(relay.set.rotation.z) > 0.25, 'the craft falls away and rolls');
+    assert.equal(combat.hits, hits, 'the visible reaction does not score twice');
+    assert.equal(combat.lock.status, 'idle', 'disabled craft cannot hold a lock');
+    tick(2.64);
+    assert.equal(relay.set.visible, false);
+    press('arwing-range', 2);
+    assert.ok(!combat.ordnance[0].flare.visible && !combat.ring.visible, 'closing the range clears the blast');
+    assert.equal(relay.set.children[0].material.emissiveIntensity, 0);
+  } finally {
+    rest();
+  }
+});
+
+test('the open gate strip meets the sill in both directions', async () => {
+  const { default: arwing } = await import('../arwing.js');
+  const { plan } = arwing.interior;
+  const open = { ...plan, areas: plan.areas.map((area) => ({
+    ...area,
+    shapes: area.shapes.map((shape) => ({ ...shape, door: false })),
+  })) };
+  const [x, , z] = THRESHOLD.room;
+  const floor = plan.areas.find((area) => area.id === 'sill').spawn.at[1];
+  assert.deepEqual(missedJoins([['sill to gate', open, floor, [x - 0.1, z], [x + 0.1, z]]]), []);
+});
+
+test('the canopy closes when the helm is occupied and opens again at the sill', async () => {
+  const { rest, track, opened } = await import('./kit.js');
+  rest();
+  try {
+    const [x, y, z] = LANDING.sill;
+    const sill = { x, y, z };
+    for (let i = 1; i <= 90; i += 1) track(i / 30, { phase: 'docked', seated: true, feet: sill });
+    assert.equal(opened(), 0);
+    for (let i = 91; i <= 120; i += 1) track(i / 30, { phase: 'docked', seated: false, feet: sill });
+    assert.equal(opened(), 1);
+  } finally {
+    rest();
+  }
+});
+
+test('the seated window pass hides the duplicate canopy and distant hulls only for that render', async () => {
+  const { default: arwing } = await import('../arwing.js');
+  const scene = new THREE.Scene();
+  const fleet = new THREE.Group();
+  scene.add(fleet);
+  function parked(x, id) {
+    const anchor = new THREE.Group();
+    const craft = new THREE.Group();
+    const hull = new THREE.Group();
+    anchor.position.x = x;
+    fleet.add(anchor);
+    anchor.add(craft);
+    craft.add(hull);
+    craft.userData = { spec: { id }, hull, parts: {} };
+    return craft;
+  }
+  const craft = parked(0, 'arwing');
+  const canopy = new THREE.Group();
+  craft.userData.hull.add(canopy);
+  craft.userData.parts.canopy = canopy;
+  const neighbour = parked(15, 'wasp').userData.hull;
+  const distant = parked(55, 'falcon').userData.hull;
+  const hidden = parked(56, 'mule').userData.hull;
+  hidden.visible = false;
+  const outside = { scene, craft, kind: 'hangar' };
+  assert.equal(arwing.interior.prepareWindows(outside, { seated: false, phase: 'docked' }), undefined);
+  const restore = arwing.interior.prepareWindows(outside, { seated: true, phase: 'docked' });
+  assert.equal(craft.userData.hull.visible, true);
+  assert.equal(canopy.visible, false);
+  assert.equal(neighbour.visible, true);
+  assert.equal(distant.visible, false);
+  restore();
+  assert.equal(canopy.visible, true);
+  assert.equal(distant.visible, true);
+  assert.equal(hidden.visible, false);
+});
+
+test('the seated window follows the moving pod through lift-off and flight', async () => {
+  await berthBuilt();
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('arwing');
+  const { spec, parts } = craft.userData;
+  const eye = new THREE.Vector3(...hullMap(spec.interior.plan).toShip(HELM.eye));
+  const roomEye = new THREE.Vector3(...FLIGHT_HELM.eye);
+  const scene = new THREE.Scene();
+  craft.position.set(11, 3, -8);
+  craft.rotation.y = 0.72;
+  scene.add(craft);
+  for (const fold of [0, 0.38, 1, 0.38, 0]) {
+    setGear(craft, fold);
+    const outside = { scene, craft, kind: 'hangar' };
+    const restore = spec.interior.prepareWindows(outside, { seated: true, phase: 'lift' });
+    outside.craft.updateWorldMatrix(true, false);
+    const seen = eye.clone().applyMatrix4(outside.craft.matrixWorld);
+    assert.ok(seen.distanceTo(parts.frame.body.localToWorld(roomEye.clone())) < 1e-8);
+    restore();
+    assert.equal(outside.craft, craft);
+    assert.ok(parts.canopy.visible);
+  }
+});
+
+test('the sublight run shows a short launch streak and a renewed manual boost streak', async () => {
+  const { base } = await berthBuilt();              // supplies the canvas stand-in for the flight
+  const { create } = await import('./burn.js');
+  const { rest, motion } = await import('./kit.js');
+  const flight = create();
+  base.clear();
+  rest();
+  try {
+    const rays = flight.scene.getObjectByName('arwing-surge-lines');
+    assert.ok(rays?.isLineSegments);
+    flight.frame(0.02);
+    assert.ok(rays.visible && rays.material.opacity > 0);
+    flight.frame(0.5);
+    assert.equal(rays.visible, false);
+    motion.boost = 1;
+    flight.frame(0.5);
+    assert.ok(rays.visible && rays.material.opacity > 0);
+  } finally {
+    flight.dispose();
+    rest();
+  }
+});
 
 test("the Arwing's berth keeps to its budget: at most 3,500 triangles, no point lights, merged into few meshes", async () => {
   const { base, meshes } = await berthBuilt();
@@ -247,9 +614,11 @@ async function drawn() {
   const m = kit(arwing.accent, arwing.paint);
   const scene = new THREE.Scene();
   arwing.interior.build(scene, m);
-  const hull = new THREE.Group();
-  const parts = arwing.build(hull, m);
+  const { buildShip } = await import('../index.js');
+  const hull = buildShip('arwing');
+  const { parts } = hull.userData;
   arwing.interior.doors(1, parts);
+  hull.position.set(...hullMap(arwing.interior.plan).toRoom([0, 0, 0]));
   scene.add(hull);
   scene.updateMatrixWorld(true);
   const shown = (o) => { for (let at = o; at; at = at.parent) if (!at.visible) return false; return true; };

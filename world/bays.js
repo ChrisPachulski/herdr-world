@@ -16,7 +16,7 @@
 // deck.js builds the gallery with the terrace whenever the fleet is laid out again, so the
 // module keeps what it built last, for the doors, the consoles and the mirrors.
 import { THREE, std, basic, box, cyl, canvasTex, text, fitFont } from '../storyboard/rig.js';
-import { BAY, CZ, STREET, at, baysOf, galleryOf, laneDoorOf, inBay } from './bowl.js';
+import { BAY, CZ, STREET, at, baysOf, galleryOf, laneDoorOf, inBay, doorId } from './bowl.js';
 import { T, FACE } from './deck.js';
 import { STATE_LABEL, nameOf, roster, sinceShort } from './words.js';
 
@@ -27,11 +27,12 @@ const LEAF = BAY.door / 2;                          // each leaf's width
 const MULLION = 6.5;                                // metres, at most, between the glass's slim posts
 const OPEN_NEAR = 3.2;                              // metres from a doorway at which it opens for the owner or a droid
 const OPEN_TIME = 0.55;                             // seconds for the leaves to slide all the way
+const PASS = 0.6;                                   // how far open the doors must be for the feet to go through, as in cabin.js
 const SCREEN = { w: 2.5, h: 1.25, tilt: 0.28 };     // the console's screen: metres, and its lean back from upright
 const MIRROR_OUT = 9;                               // metres out on the plaza from a bay's door where its reflection is taken
 
 let built = [];                                     // the bays last built: { bay, name, accent, screen, ... }
-let doors = [];                                     // every door last built: { at: [x, z], leaves, open }
+let doors = [];                                     // every door last built: { id (bowl.js doorId), at: [x, z], leaves, open }
 let gallery = null;                                 // the gallery last built (bowl.js galleryOf)
 let drawnFor = null;
 let lamp = null;                                    // the one real light in the gallery, kept by the owner
@@ -389,7 +390,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     g.position.set(x, 0, z);
     g.rotation.y = bay.phi;                          // +z runs in from the glass, +x along it
     all.add(g);
-    doors.push({ at: [x, z], leaves: door(g, mats), open: 0 });
+    doors.push({ id: doorId(bay.machine), at: [x, z], leaves: door(g, mats), open: 0 });
     doorSign(g, `${name.toUpperCase()}  ·  CREW BAY`, accent);
     mirrorOf(bay.machine).from = inBay(bay, 0, -MIRROR_OUT);
 
@@ -423,7 +424,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     g.position.set(end.x, 0, end.z);
     g.rotation.y = end.turn;
     all.add(g);
-    doors.push({ at: [end.x, end.z], leaves: door(g, mats), open: 0 });
+    doors.push({ id: doorId(null, side), at: [end.x, end.z], leaves: door(g, mats), open: 0 });
     doorSign(g, 'CREW GALLERY', '#8FB8E0');
     // From the door to the face and to the back wall, in the door's own x, which runs against z
     // on the right and with it on the left.
@@ -478,6 +479,13 @@ export function bayConsoles() {
     const up = new THREE.Vector3(0, 1, 0).transformDirection(item.screen.matrixWorld);
     return { machine: item.bay.machine, name: item.name, at: where, face, right, up, w: SCREEN.w, h: SCREEN.h };
   });
+}
+
+// Whether the doorway named `id` (bowl.js doorId, as the walk plan marks its floor) has its doors
+// open far enough for the feet to go through: the walker steps onto its floor only then.
+export function doorOpen(id) {
+  const item = doors.find((entry) => entry.id === id);
+  return !!item && item.open >= PASS;
 }
 
 // Each frame: the doors open for the owner or a droid near them and close behind, the gallery's

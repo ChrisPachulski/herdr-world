@@ -1,8 +1,6 @@
-// The gun well and the two turrets, as the films' set has them (frames 40, 41, 42): the passage in
-// from the ring corridor's inner wall (plan.js TURRETS.in) to the round ladder well at the saucer's
-// middle, lined as the top hatch's tube is with large beige pads, light showing through the seams
-// between their rows, and the ladder up and down through it; at its ends the two quad-laser
-// turrets. Each is a cramped, dark round pod: the gunner's seat on its post, the big curved white
+// The passage from the ring leads to a ribbed metal ladder bore (46) between the two quad-laser
+// stations. The upper pod has its own padded hatch shaft with lit seams (42). Each station is a
+// tapered octagon (40, 41): the gunner's seat on its post, the curved white
 // breech housing at the gunner's side, the control box on its column with a handgrip either side
 // of it, red-painted panels and round red and amber lamps overhead, and ahead the round spoked
 // gunport with the four barrels running out either side of it. Each pod has a red lamp that
@@ -21,7 +19,7 @@
 //
 // The ladder is worked like a lift (act 'go', how 'climb'): from the well's deck, point at it to
 // climb up or at the hatch to climb down; in each turret, point at the ladder's top or its foot to
-// climb back. The ladder runs up the middle of the well; the passage comes in to it along
+// climb back. The ladder runs through both deck openings; the passage comes in to it along
 // TURRETS.in, and both turrets look out the other way, along TURRETS.face.
 //
 // The areas and doorways are plan.js's (AREAS.turrets, DOORWAYS.turrets). What this file gives,
@@ -39,8 +37,12 @@ const [OX, OZ] = wellAt(0);                         // the ladder's middle
 const TOP = TURRETS.top;                            // the upper turret's deck
 const BOTTOM = TURRETS.bottom;                      // the lower turret's deck: someone standing there has the well's deck over their head
 const HATCH = TURRETS.hatch;                        // the hatches' radius, round the ladder
-const WELL = TURRETS.well;                          // the well's padded tube round the ladder
+const WELL = TURRETS.well;                          // the metal bore round the ladder
 const PASS = TURRETS.pass;                          // the passage's half width and its ceiling
+const LOWER_ROOF = -0.08;
+const TAU = Math.PI * 2;
+const RUNG = 0.285;
+const HATCH_SHAFT = { r: 0.70, height: 1.57 };
 // A pod: its middle out along the face, its wall's radius, and the half sweep of the wall left
 // open for the bulkhead.
 const POD = { at: TURRETS.pod.at, r: TURRETS.pod.r, cut: 0.72 };
@@ -91,7 +93,7 @@ const pod = (deck, up, roof, tilt) => {
     port: eye.map((v, i) => v + ahead[i] * PORT.at),  // the middle of the port's frame
   };
 };
-const PODS = { top: pod(TOP, 1, TOP + 2.25, 0.16), bottom: pod(BOTTOM, -1, -0.08, -0.5) };
+const PODS = { top: pod(TOP, 1, TOP + 2.25, 0.16), bottom: pod(BOTTOM, -1, LOWER_ROOF, -0.5) };
 
 ///////////////
 // Building blocks
@@ -188,7 +190,7 @@ const hash = (n) => {
 // a dull red with a white stencil bar, a louvred vent, a junction box with small lamps, and a run
 // of conduit low across it.
 function works(pen, w, h) {
-  pen.fillStyle = '#2B2D30';
+  pen.fillStyle = '#303034';
   pen.fillRect(0, 0, w, h);
   const panel = (x, y, pw, ph, tone) => {
     pen.fillStyle = tone;
@@ -228,6 +230,10 @@ function works(pen, w, h) {
   }
   pen.fillStyle = '#141517';
   for (const x of [0.02, 0.5]) pen.fillRect(w * x, h * 0.56, w * 0.03, h * 0.16);
+  for (let i = 0; i < 145; i += 1) {
+    pen.fillStyle = i % 4 ? 'rgba(205,192,173,.07)' : 'rgba(12,13,14,.16)';
+    pen.fillRect(hash(i + 182) * w, hash(i + 773) * h, 1 + hash(i + 89) * 5, 1);
+  }
 }
 
 // The deck of the passage: a grating over a dark trough, between plain plates.
@@ -281,6 +287,33 @@ function stencilPlate(pen, w, h, color) {
   pen.fillStyle = '#ADB1B4';
   pen.fillRect(w * 0.17, h * 0.19, w * 0.19, h * 0.021);
   pen.fillRect(w * 0.17, h * 0.23, w * 0.10, h * 0.021);
+  pen.fillStyle = '#292A2C';
+  pen.fillRect(w * 0.54, h * 0.19, w * 0.24, h * 0.18);
+  for (let k = 0; k < 5; k += 1) {
+    pen.fillStyle = k === 3 ? '#A38459' : '#7B7B77';
+    pen.fillRect(w * (0.565 + k * 0.039), h * 0.224, w * 0.019, h * 0.07);
+  }
+  for (let i = 0; i < 92; i += 1) {
+    pen.fillStyle = i % 4 ? 'rgba(193,184,164,.10)' : 'rgba(14,14,16,.20)';
+    pen.fillRect(hash(i + 423) * w, hash(i + 211) * h, 1 + hash(i + 7) * 4, 1);
+  }
+}
+
+function instrumentPlate(pen, w, h) {
+  pen.fillStyle = '#27282B';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#858481';
+  pen.lineWidth = 3;
+  pen.strokeRect(w * 0.06, h * 0.09, w * 0.88, h * 0.82);
+  for (let i = 0; i < 8; i += 1) {
+    const x = (i + 1) * w / 9;
+    pen.fillStyle = '#494A4E';
+    pen.fillRect(x - w * 0.041, h * 0.25, w * 0.082, h * 0.45);
+    pen.fillStyle = ['#B34337', '#E1BA79', '#9CA3AF', '#70737B'][i % 4];
+    pen.fillRect(x - w * 0.019, h * 0.29, w * 0.038, h * 0.15);
+    pen.fillStyle = '#92908B';
+    pen.fillRect(x - w * 0.014, h * 0.56, w * 0.028, h * 0.04);
+  }
 }
 
 function hatchPlate(pen, w, h) {
@@ -306,21 +339,66 @@ function hatchPlate(pen, w, h) {
 ///////////////
 
 // A cushion's rounded face follows the shaft instead of bridging it as a flat tile.
-function shaftPad(into, bearing, y, width, height) {
+function shaftPad(into, radius, bearing, y, width, height) {
   const pad = bin();
-  cushion(pad, [0, y, 0], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [width / 2, height / 2, 0.053], true);
+  cushion(pad, [0, y, 0], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [width / 2, height / 2, 0.071], true);
   for (let i = 0; i < pad.position.length; i += 9) {
     // The curvature reverses the winding, and the shaft wall covers the backs of the pads.
     if ([2, 5, 8].every((k) => pad.position[i + k] <= 0)) continue;
     for (const k of [i, i + 6, i + 3]) {
       const [x, h, z] = pad.position.slice(k, k + 3);
       const [nx, ny, nz] = pad.normal.slice(k, k + 3);
-      const a = bearing + x / WELL;
+      const a = bearing + x / radius;
       const [s, c] = [Math.sin(a), Math.cos(a)];
-      into.position.push(OX + (WELL - z) * s, h, OZ + (WELL - z) * c);
+      into.position.push(OX + (radius - z) * s, h, OZ + (radius - z) * c);
       into.normal.push(nx * c - nz * s, ny, -nx * s - nz * c);
-      into.uv.push((x + 0.7 * y) * 1.8, h * 1.35);
+      into.uv.push((x + 0.7 * y + bearing * radius) * 1.8, h * 1.35);
     }
+  }
+}
+
+// A rolled section of the ladder well. The lathe gives the ridges a continuous highlight.
+function sleeve(profile, start = IN, span = TAU, sides = 24) {
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides, start, span);
+}
+
+function rolledRib(add, mat, y, r, start = IN, span = TAU, sides = 24) {
+  const profile = [[r + 0.008, y - 0.09], [r - 0.029, y - 0.073], [r - 0.062, y - 0.029],
+    [r - 0.062, y + 0.029], [r - 0.029, y + 0.073], [r + 0.008, y + 0.09]];
+  add(sleeve(profile, start, span, sides), mat.boreRib, OX, 0, OZ);
+}
+
+// The main deck ends at a landing crescent. The remaining bore stays visible past it.
+function wellLanding(add, mat) {
+  const shape = new THREE.Shape();
+  const width = PASS.half - TURRETS.gap;
+  const join = Math.asin(width / WELL);
+  const edge = (a, r = WELL + 0.003) => [r * Math.sin(IN + a), -r * Math.cos(IN + a)];
+  shape.moveTo(...edge(-join));
+  for (let i = 1; i <= 8; i += 1) shape.lineTo(...edge(-join + 2 * join * i / 8));
+  shape.lineTo(...edge(Math.PI / 2, HATCH));
+  for (let i = 1; i <= 12; i += 1) shape.lineTo(...edge(Math.PI / 2 - Math.PI * i / 12, HATCH));
+  shape.closePath();
+  const floor = new THREE.ShapeGeometry(shape);
+  floor.rotateX(-Math.PI / 2);
+  add(floor, mat.deck, OX, 0.007, OZ);
+  add(arc(OX, OZ, HATCH - 0.002, HATCH + 0.024, IN, IN + TAU,
+    -0.023, 0.019, 18, 'top inner'), mat.boreRib);
+}
+
+function ladder(add, mat, low, high) {
+  const [lx, lz] = at(0.29);
+  for (const s of [-1, 1]) {
+    const [x, z] = at(0.29, s * 0.235);
+    add(new THREE.BoxGeometry(0.047, high - low, 0.053), mat.rail, x, (high + low) / 2, z, FACE);
+    for (const y of [BOTTOM + 0.38, 0.23, 1.45, 2.62, TOP + 0.37]) {
+      if (y <= low || y >= high) continue;
+      add(new THREE.BoxGeometry(0.074, 0.079, 0.078), mat.rib, x, y, z, FACE);
+    }
+  }
+  for (let y = BOTTOM + RUNG; y < TOP + 0.92; y += RUNG) {
+    if (y <= low || y >= high) continue;
+    add(new THREE.CylinderGeometry(0.023, 0.023, 0.456, 8, 1, true).rotateZ(Math.PI / 2), mat.rung, lx, y, lz, FACE);
   }
 }
 
@@ -347,12 +425,12 @@ function buildWell(zone, mat) {
     const a = Math.PI * (1 - i / 6);
     return [PASS.half * Math.cos(a), spring + PASS.half * Math.sin(a)];
   }), [PASS.half, 0]];
-  const bays = Math.ceil(length / 1.8);
+  const bays = Math.ceil(length / 2.15);
   const pitch = length / bays;
   for (let i = 1; i < profile.length; i += 1) {
     const [[a, b], [c, d]] = [profile[i - 1], profile[i]];
     add(quad(passage(mouth, a * 1.07, b + 0.05), passage(r0, a * 1.07, b + 0.05),
-      passage(r0, c * 1.07, d + 0.05), passage(mouth, c * 1.07, d + 0.05)), mat.frame);
+      passage(r0, c * 1.07, d + 0.05), passage(mouth, c * 1.07, d + 0.05)), mat.bore);
     const span = Math.hypot(c - a, d - b);
     const tangent = across.map((v, j) => (v * (c - a) + up[j] * (d - b)) / span);
     const normal = across.map((v, j) => (v * (d - b) - up[j] * (c - a)) / span);
@@ -360,13 +438,14 @@ function buildWell(zone, mat) {
     for (let row = 0; row < rows; row += 1) {
       const t = (row + 0.5) / rows;
       for (let k = 0; k < bays; k += 1) {
-        const centre = passage(r0 + (k + 0.5) * pitch, a + (c - a) * t, b + (d - b) * t);
-        cushion(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034, span / (2 * rows) - 0.018, 0.037]);
+        const taper = k === 0 ? 0.30 : 0.04;
+        const centre = passage(r0 + (k + 0.5) * pitch + taper / 2, a + (c - a) * t, b + (d - b) * t);
+        cushion(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034 - taper / 2, span / (2 * rows) - 0.018, 0.037]);
       }
     }
   }
-  const throat = r0 + 0.44;
-  padHoop(arch, passage(throat, 0, 0), across, out, { ...PASS, half: PASS.half - 0.052, thick: 0.085, deep: 0.21, count: 15 });
+  const throat = r0 + 0.72;
+  padHoop(arch, passage(throat, 0, 0), across, out, { ...PASS, half: PASS.half - 0.052, thick: 0.085, deep: 0.21, count: 13 });
   const hosePath = profile.map(([x, y]) => passage(throat + 0.12, x * 0.965, y - 0.012));
   ribbedHose(hose, hosePath, 0.027, 0.11, 4);
   for (const s of [-1, 1]) {
@@ -378,64 +457,53 @@ function buildWell(zone, mat) {
     add(new THREE.CylinderGeometry(0.051, 0.053, 0.012, 8).scale(1, 1, 0.76), mat.lamp, x, y - 0.017, z, IN);
   }
 
-  // The vault's curved opening is carried through the shaft shell. Visible light is recessed
-  // behind the horizontal gaps and interrupted by the steel uprights.
+  // The side entry interrupts the bore at the main deck. Keep the liner and ribs running
+  // through the space above the arch and below the landing.
   const sweep = Math.asin(PASS.half / WELL);
   const backing = bin();
-  const column = Math.PI / 3;
+  const shoulder = TOP - 0.32;
+  const on = (a, y) => [OX + WELL * Math.sin(IN + a), y, OZ + WELL * Math.cos(IN + a)];
   const openingY = (a) => {
-    if (Math.abs(a) > sweep) return 0;
     return spring + Math.sqrt(Math.max(0, PASS.half ** 2 - (WELL * Math.sin(a)) ** 2));
   };
-  for (let i = 0; i < 40; i += 1) {
-    const a0 = -Math.PI + i * Math.PI / 20;
-    const a1 = a0 + Math.PI / 20;
-    const on = (a, y) => [OX + (WELL + 0.015) * Math.sin(IN + a), y, OZ + (WELL + 0.015) * Math.cos(IN + a)];
-    const mid = IN + (a0 + a1) / 2;
-    wallQuad(backing, [on(a0, openingY(a0)), on(a1, openingY(a1)), on(a1, TOP), on(a0, TOP)], [-Math.sin(mid), 0, -Math.cos(mid)]);
-  }
-  const shaft = bin();
-  for (let k = 0; k < 6; k += 1) {
-    const mid = -Math.PI + (k + 0.5) * column;
-    const min = Math.max(0.12, openingY(Math.max(mid - column / 2, Math.min(0, mid + column / 2))));
-    const a = IN + mid;
-    for (let j = 0; j < 6; j += 1) {
-      const low = Math.max(0.12 + j * 0.55 + 0.016, min + 0.025);
-      const high = Math.min(TOP - 0.05, 0.12 + (j + 1) * 0.55 - 0.016);
-      if (high - low < 0.14) continue;
-      shaftPad(shaft, a, (low + high) / 2, column * WELL - 0.034, high - low + 0.006);
-      if (low - min > 0.09) {
-        add(arc(OX, OZ, WELL - 0.007, WELL - 0.007, a - column / 2 + 0.023, a + column / 2 - 0.023, low - 0.031, low - 0.010, 5, 'inner'), mat.seam);
-      }
+  for (const [start, span, count, cut] of [[-sweep, 2 * sweep, 10, true], [sweep, TAU - 2 * sweep, 22, false]]) {
+    for (let i = 0; i < count; i += 1) {
+      const a = start + i * span / count;
+      const b = start + (i + 1) * span / count;
+      const normal = (angle) => [-Math.sin(IN + angle), 0, -Math.cos(IN + angle)];
+      const face = (lo, hi, aTop, bTop) => wallQuad(backing, [on(a, lo), on(b, hi), on(b, bTop), on(a, aTop)],
+        normal((a + b) / 2), [[a / TAU, lo / 3.4], [b / TAU, hi / 3.4], [b / TAU, bTop / 3.4], [a / TAU, aTop / 3.4]],
+        [normal(a), normal(b), normal(b), normal(a)]);
+      face(cut ? openingY(a) : LOWER_ROOF - 0.05, cut ? openingY(b) : LOWER_ROOF - 0.05, shoulder + 0.02, shoulder + 0.02);
+      if (cut) face(LOWER_ROOF - 0.05, LOWER_ROOF - 0.05, 0.006, 0.006);
     }
-    const edge = mid + column / 2;
-    const start = openingY(edge);
-    const angle = IN + edge;
-    const [x, z] = [OX + (WELL + 0.027) * Math.sin(angle), OZ + (WELL + 0.027) * Math.cos(angle)];
-    add(new THREE.BoxGeometry(0.029, TOP - start, 0.028), mat.rib, x, (TOP + start) / 2, z, angle);
   }
-  mesh(zone, backing, mat.frame);
+  for (let y = 0.16; y < shoulder - 0.04; y += 0.40) {
+    const low = y - 0.09;
+    const cut = low < spring ? sweep
+      : Math.asin(Math.sqrt(Math.max(0, PASS.half ** 2 - (low - spring) ** 2)) / WELL);
+    rolledRib(add, mat, y, WELL, IN + cut, TAU - 2 * cut);
+  }
+  add(sleeve([[WELL, shoulder], [WELL - 0.03, shoulder + 0.08], [HATCH + 0.062, TOP - 0.12], [HATCH, TOP - 0.06], [HATCH, TOP]], IN, TAU, 32),
+    mat.boreRib, OX, 0, OZ);
+  for (const side of [-1, 1]) {
+    const a = side * sweep;
+    add(strut(on(a, 0), on(a, spring), 0.055), mat.rail);
+    const [x, z] = at(0.29, side * 0.235);
+    const [anchorX, anchorZ] = at(0.82, side * 0.235);
+    for (const y of [0.23, 1.45, 2.62]) {
+      add(strut([x, y, z], [anchorX, y - 0.12, anchorZ], 0.034), mat.rib);
+    }
+  }
+  mesh(zone, backing, mat.bore, 'falcon-gun-well-liner');
   mesh(zone, pad, mat.padding);
   mesh(zone, arch, shared.cushion);
   mesh(zone, hose, shared.conduit);
-  mesh(zone, shaft, mat.padding, 'falcon-well-shaft-pads');
 
-  // The two deck openings share the same ladder. The upper rim is the underside of the pod deck.
-  add(arc(OX, OZ, HATCH, WELL, 0, Math.PI * 2, -0.06, 0.001, 20, 'top'), mat.grating);
-  add(arc(OX, OZ, HATCH + 0.06, WELL, 0, Math.PI * 2, TOP - 0.025, TOP, 20, 'bottom'), mat.ceiling);
-  add(arc(OX, OZ, HATCH, HATCH + 0.065, 0, Math.PI * 2, TOP - 0.14, TOP, 20, 'inner outer bottom'), mat.rib);
+  wellLanding(add, mat);
+  lowerWell(add, mat);
+  ladder(add, mat, LOWER_ROOF, TOP);
   const [lx, lz] = at(0.29);
-  const head = TOP + 0.95;
-  for (const s of [-1, 1]) {
-    const [x, z] = at(0.29, s * 0.22);
-    add(new THREE.BoxGeometry(0.052, head - BOTTOM, 0.049), mat.rib, x, (head + BOTTOM) / 2, z, FACE);
-    for (const y of [BOTTOM + 0.38, -0.25, 0.23, 1.45, 2.62, TOP + 0.37]) {
-      add(new THREE.BoxGeometry(0.074, 0.09, 0.078), mat.rail, x, y, z, FACE);
-    }
-  }
-  for (let y = BOTTOM + 0.28; y < head - 0.03; y += 0.28) {
-    add(new THREE.CylinderGeometry(0.022, 0.022, 0.45, 6).rotateZ(Math.PI / 2), shared.grip, lx, y, lz, FACE);
-  }
   kit.done(zone);
 
   const climb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.4, 0.12), mat.hidden);
@@ -444,15 +512,14 @@ function buildWell(zone, mat) {
   climb.name = 'falcon-ladder-up';
   zone.add(climb);
   const down = new THREE.Group();
-  const rim = new THREE.Mesh(arc(0, 0, HATCH - 0.02, HATCH + 0.1, 0, Math.PI * 2, 0, 0.047, 22, 'top inner outer'), mat.rib);
   const opening = new THREE.Mesh(new THREE.CircleGeometry(HATCH, 16).rotateX(-Math.PI / 2), mat.hidden);
-  down.add(rim, opening);
+  down.add(opening);
   down.position.set(OX, 0.003, OZ);
   down.name = 'falcon-ladder-down';
   zone.add(down);
 
-  const shaftLamp = new THREE.PointLight('#E8D9C3', 3.1, 4.4, 1.5);
-  shaftLamp.position.fromArray(passage(0.13, -0.28, 2.32));
+  const shaftLamp = new THREE.PointLight('#DFE5EE', 2.7, 6.1, 1.45);
+  shaftLamp.position.fromArray(passage(-0.08, -0.39, 0.88));
   const passageLamp = new THREE.PointLight('#FFF4E2', 3.45, 5.1, 1.5);
   passageLamp.position.fromArray(passage((r0 + mouth) / 2 + 0.5, 0, 2.02));
   zone.add(shaftLamp, passageLamp);
@@ -637,56 +704,70 @@ function leaves(off) {
 // recessed hub. The black mounting ring sits behind it, where the pale edge can catch the light.
 const BREECH = [
   [0.58, 0], [0.66, 0.035], [0.715, 0.10], [0.725, 0.19],
-  [0.70, 0.28], [0.64, 0.39], [0.57, 0.45], [0.52, 0.465],
-  [0.48, 0.44], [0.473, 0.35], [0.419, 0.34], [0.41, 0.275],
-  [0.33, 0.26], [0.318, 0.21], [0.246, 0.19], [0.235, 0.17], [0.12, 0.17],
+  [0.718, 0.275], [0.674, 0.37], [0.614, 0.435], [0.555, 0.465],
+  [0.522, 0.46], [0.496, 0.437], [0.464, 0.395], [0.409, 0.367],
+  [0.327, 0.353], [0.26, 0.329], [0.20, 0.302], [0.12, 0.288],
 ];
 
 function breech(add, mat, deck, side) {
-  const [x, z] = at(0.77, side * 1.34);
+  const [x, z] = at(0.77, side * 1.47);
   const h = deck + 0.91;
   const axis = new THREE.Vector3(-side * E[0], 0.06, -side * E[1]).normalize();
   const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-  const depth = 0.56;
+  const depth = 0.94;
   const cast = (profile, material, sides = 18) => {
     const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y * depth)), sides);
     add(g.applyQuaternion(turn), material, x, h, z);
   };
-  cast([[0.68, -0.021], [0.738, -0.01], [0.752, 0.014], [0.735, 0.064], [0.705, 0.085]], mat.rib);
-  cast(BREECH.slice(0, 8), mat.enamel);
-  cast(BREECH.slice(7), mat.casting);
-  cast([[0.40, 0.27], [0.386, 0.31], [0.365, 0.31], [0.351, 0.247]], mat.rib, 14);
-  cast([[0.24, 0.168], [0.228, 0.21], [0.183, 0.21], [0.16, 0.164]], mat.rib, 14);
-  cast([[0.16, 0.15], [0.166, 0.22], [0.115, 0.29], [0.001, 0.29]], mat.rail, 14);
-  // The diagonal stiffener follows the opening and leaves the recess visibly deep on both sides.
+  cast([[0.68, -0.021], [0.754, 0.008], [0.735, 0.066], [0.705, 0.085]], mat.rib);
+  cast(BREECH.slice(0, 11), mat.enamel, 22);
+  cast(BREECH.slice(10), mat.casting, 18);
+  cast([[0.28, 0.328], [0.245, 0.353], [0.204, 0.353], [0.188, 0.315]], mat.enamel, 12);
+  cast([[0.165, 0.288], [0.164, 0.319], [0.119, 0.335], [0, 0.337]], mat.casting, 12);
+  // The service hub and short gussets stay inside the rolled edge of the casting.
   const u = new THREE.Vector3(D[0], 0, D[1]).projectOnPlane(axis).normalize();
   const v = new THREE.Vector3().crossVectors(axis, u).normalize();
   const on = (a, b, c) => new THREE.Vector3(x, h, z).addScaledVector(u, a).addScaledVector(v, b).addScaledVector(axis, c * depth).toArray();
   for (let i = 0; i < 6; i += 1) {
     const a = (i + 0.3) * (Math.PI * 2) / 6;
     const point = (r, dep) => on(r * Math.cos(a), r * Math.sin(a), dep);
-    add(strut(point(0.265, 0.229), point(0.46, 0.384), 0.032), i % 2 ? mat.casting : mat.rail);
     const bolt = new THREE.CylinderGeometry(0.021, 0.026, 0.024, 5).applyQuaternion(turn);
     add(bolt, mat.rail, ...point(0.503, 0.455));
   }
-  const brace = [[-0.56, -0.29, 0.325], [-0.29, -0.15, 0.39], [0.30, 0.15, 0.39], [0.56, 0.29, 0.325]];
-  for (let i = 1; i < brace.length; i += 1) add(strut(on(...brace[i - 1]), on(...brace[i]), 0.058), mat.casting);
-  for (const a of [-0.32, -0.08, 0.16, 0.40]) {
-    add(strut(on(a, a * 0.54 - 0.039, 0.397), on(a, a * 0.54 + 0.04, 0.397), 0.021), mat.grey);
+  for (const s of [-1, 1]) {
+    add(strut(on(s * 0.51, -0.18, 0.45), on(s * 0.37, -0.14, 0.37), 0.075), mat.enamel);
+    add(strut(on(s * 0.43, -0.16, 0.39), on(s * 0.42, -0.23, 0.40), 0.021), mat.grey);
   }
 }
 
-// The cap is set into the roof over the upper turret. The climb leaves the ladder below it.
+// The padded upper hatch rises from the station's ceiling, past the head of the gun ladder.
 function topHatch(zone, mat, roof) {
   const hatch = new THREE.Group();
   hatch.name = 'falcon-top-hatch';
   const kit = batch();
   const { add } = kit;
-  const y = roof - 0.13;
-  const surround = arc(OX, OZ, 0.54, 0.75, 0, Math.PI * 2, y, roof, 24, 'inner bottom');
-  add(surround, mat.frame);
-  add(arc(OX, OZ, 0.51, 0.558, 0, Math.PI * 2, y - 0.017, y + 0.027, 24, 'inner bottom'), mat.rail);
-  add(new THREE.CylinderGeometry(0.504, 0.504, 0.055, 24), mat.hatchSkin, OX, y + 0.047, OZ);
+  const { r, height } = HATCH_SHAFT;
+  const y = roof + height;
+  add(arc(OX, OZ, r - 0.027, r + 0.075, 0, TAU, roof - 0.055, roof + 0.082, 20, 'inner bottom'), mat.rail);
+  add(arc(OX, OZ, r + 0.012, r + 0.012, 0, TAU, roof, y, 24, 'inner'), mat.frame);
+  add(sleeve([[r, y - 0.13], [0.58, y - 0.055], [0.51, y - 0.022], [0.50, y + 0.025]]), mat.rail, OX, 0, OZ);
+  add(new THREE.CylinderGeometry(0.504, 0.504, 0.055, 20), mat.hatchSkin, OX, y + 0.045, OZ);
+  const pads = bin();
+  const span = TAU / 6;
+  for (let col = 0; col < 6; col += 1) {
+    const edge = FACE + col * span;
+    const [x, z] = [OX + r * Math.sin(edge), OZ + r * Math.cos(edge)];
+    add(new THREE.BoxGeometry(0.033, height - 0.13, 0.038), mat.rib, x, roof + height / 2 - 0.01, z, edge);
+    const a = edge + span / 2;
+    for (let row = 0; row < 3; row += 1) {
+      const h = roof + 0.293 + row * 0.456;
+      shaftPad(pads, r, a, h, span * r - 0.042, 0.415);
+      if (row === 0) continue;
+      add(arc(OX, OZ, r - 0.042, r - 0.042, edge + 0.049, edge + span - 0.049,
+        h - 0.248, h - 0.225, 7, 'inner'), mat.seam);
+    }
+  }
+  mesh(hatch, pads, mat.hatchPadding, 'falcon-hatch-shaft-pads');
   for (const s of [-1, 1]) {
     const [x, z] = at(-0.26, s * 0.20);
     add(new THREE.BoxGeometry(0.09, 0.07, 0.11), mat.rib, x, y + 0.008, z, FACE);
@@ -702,6 +783,22 @@ function topHatch(zone, mat, roof) {
   add(new THREE.BoxGeometry(0.074, 0.014, 0.021), mat.amber, ix, y + 0.016, iz, FACE);
   kit.done(hatch);
   zone.add(hatch);
+}
+
+// The bottom lining follows the back of the ladder down into the pod. It opens toward the
+// seat and the step-off on the near side.
+function lowerWell(add, mat) {
+  const y = BOTTOM + 0.35;
+  const cut = 2.12;
+  const start = FACE + cut;
+  const span = TAU - 2 * cut;
+  add(sleeve([[0.72, y], [0.75, y + 0.43], [0.81, y + 0.83], [0.88, LOWER_ROOF - 0.26], [WELL, LOWER_ROOF]],
+    start, span, 14), mat.bore, OX, 0, OZ);
+  for (const [h, radius] of [[-1.49, 0.75], [-1.05, 0.82], [-0.60, 0.86]]) {
+    rolledRib(add, mat, h, radius, start, span, 14);
+  }
+  add(sleeve([[WELL + 0.035, LOWER_ROOF + 0.095], [WELL - 0.037, LOWER_ROOF + 0.065], [WELL - 0.055, LOWER_ROOF],
+    [WELL - 0.025, LOWER_ROOF - 0.12], [WELL + 0.064, LOWER_ROOF - 0.21]], IN, TAU, 28), mat.boreRib, OX, 0, OZ);
 }
 
 // One turret pod: its round wall, the bulkhead ahead with the gunport in it, the glass tube and
@@ -791,69 +888,69 @@ function buildPod(zone, mat, which) {
   // The port's frame: a heavy ring at the bulkhead, a lighter one where the tube meets the dome,
   // a hub ring at the dome's crown, and eight spokes from the frame along the tube and over the
   // dome to the hub, all just inside the glass.
-  const ringAt = (radius, thick, w, segs) => add(new THREE.TorusGeometry(radius, thick, 5, segs).translate(0, 0, -w).applyMatrix4(toPort), mat.frame);
+  const ringAt = (radius, thick, w, segs) => add(new THREE.TorusGeometry(radius, thick, 4, segs).translate(0, 0, -w).applyMatrix4(toPort), mat.rib);
   ringAt(PORT.r + 0.01, 0.055, 0, 24);
-  ringAt(PORT.r - 0.03, 0.025, PORT.tube, 24);
+  ringAt(PORT.r - 0.03, 0.025, PORT.tube, 20);
   const crown = PORT.dome * Math.sqrt(1 - (0.1 / PORT.r) ** 2);
   ringAt(0.1, 0.028, PORT.tube + crown - 0.03, 14);
   for (let k = 0; k < 8; k += 1) {
     const a = (k / 8) * Math.PI * 2;
     const point = (radius, w) => on(radius * Math.cos(a), radius * Math.sin(a), w);
     const inset = PORT.r - 0.035;
-    add(strut(point(inset, 0), point(inset, PORT.tube), 0.03), mat.frame);
+    add(strut(point(inset, 0), point(inset, PORT.tube), 0.03), k % 2 ? mat.rib : mat.rail);
     let last = point(inset, PORT.tube);
     for (let j = 1; j <= 3; j += 1) {
       const angle = (j / 3) * Math.acos(0.1 / PORT.r);
       const radius = Math.max(0.1, inset * Math.cos(angle));
       const next = point(radius, PORT.tube + (PORT.dome - 0.03) * Math.sin(angle) * (j === 3 ? crown / PORT.dome : 1));
-      add(strut(last, next, 0.028), mat.frame);
+      add(strut(last, next, 0.028), mat.rib);
       last = next;
     }
   }
-  // Deck and ceiling: a round floor with the hatch in it (only the upper turret is climbed up
-  // into through its floor; the lower one has its hatch overhead), the ceiling over the pod.
-  const disc = (y, holed) => {
+  // The ceiling is opened either for the lower ladder or for the separate upper hatch.
+  const disc = (y, radius, bore) => {
     const shape = new THREE.Shape();
-    shape.absarc(cx, -cz, POD.r + 0.18, 0, Math.PI * 2, false);
-    if (holed) {
+    shape.absarc(cx, -cz, radius, 0, TAU, false);
+    if (bore) {
       const gap = new THREE.Path();
-      gap.absarc(OX, -OZ, HATCH, 0, Math.PI * 2, true);
+      gap.absarc(OX, -OZ, bore, 0, TAU, true);
       shape.holes.push(gap);
     }
-    const g = new THREE.ShapeGeometry(shape, 24);
+    const g = new THREE.ShapeGeometry(shape, 20);
     g.rotateX(-Math.PI / 2);
     g.translate(0, y, 0);
     return g;
   };
-  add(disc(deck, up > 0), mat.deck);
-  add(disc(roof, up < 0), mat.ceiling);
+  add(disc(deck, POD.r + 0.18, up > 0 ? HATCH : 0), mat.deck);
+  add(disc(roof, POD.r + (up > 0 ? 0.18 : 0.32), up > 0 ? HATCH_SHAFT.r : WELL), mat.ceiling);
   if (up > 0) {
-    add(arc(OX, OZ, HATCH, HATCH + 0.08, 0, Math.PI * 2, deck - 0.04, deck + 0.008, 24, 'inner outer top'), mat.rib);
+    add(arc(OX, OZ, HATCH, HATCH + 0.08, 0, TAU, deck - 0.04, deck + 0.019, 20, 'inner outer top'), mat.rib);
+    ladder(add, mat, TOP, TOP + 0.95);
     topHatch(zone, mat, roof);
   } else {
-    add(arc(OX, OZ, HATCH, HATCH + 0.11, 0, Math.PI * 2, roof - 0.065, roof, 16, 'inner outer bottom'), mat.rib);
+    ladder(add, mat, BOTTOM + 0.06, LOWER_ROOF);
   }
 
   // Instrument plates are pitched toward the seat, with round jewel lamps and small levers.
-  const instrument = (s, out, colours) => {
-    const [x, z] = at(out, s * 0.78);
+  const instrument = (s, out, height, tilt, colours) => {
+    const [x, z] = at(out, s * 0.79);
     const panel = new THREE.Group();
-    panel.position.set(x, roof - 0.20, z);
-    panel.rotation.set(0, FACE, -s * 0.67, 'YXZ');
+    panel.position.set(x, roof - height, z);
+    panel.rotation.set(0, FACE, -s * tilt, 'YXZ');
     panel.updateMatrix();
     const fit = (g, m, x, y, z) => add(g.translate(x, y, z).applyMatrix4(panel.matrix), m);
     fit(new THREE.BoxGeometry(0.56, 0.034, 0.72), mat.grey, 0, 0, 0);
-    fit(new THREE.BoxGeometry(0.45, 0.015, 0.245), mat.panel, 0, -0.024, 0.195);
+    fit(new THREE.BoxGeometry(0.45, 0.015, 0.245), mat.instruments, 0, -0.024, 0.195);
     for (let k = 0; k < colours.length; k += 1) {
       const x = ((k % 2) - 0.5) * 0.25;
       const z = -0.25 + Math.floor(k / 2) * 0.18;
-      fit(new THREE.CylinderGeometry(0.060, 0.058, 0.024, 10), mat.frame, x, -0.027, z);
-      fit(new THREE.SphereGeometry(0.047, 10, 4, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), colours[k], x, -0.041, z);
+      fit(new THREE.CylinderGeometry(0.060, 0.058, 0.024, 8), mat.rib, x, -0.027, z);
+      fit(new THREE.SphereGeometry(0.047, 10, 3, 0, TAU, Math.PI * 0.5, Math.PI * 0.5), colours[k], x, -0.041, z);
     }
     for (const x of [-0.17, -0.06, 0.05, 0.16]) fit(new THREE.BoxGeometry(0.023, 0.034, 0.024), mat.grip, x, -0.044, -0.335);
   };
-  instrument(-side, 0.58, [mat.red, mat.cream, mat.amber, mat.red]);
-  instrument(side, 0.10, [mat.red, mat.amber, mat.cream, mat.red]);
+  instrument(-side, 0.58, 0.20, 0.67, [mat.red, mat.cream, mat.amber, mat.red]);
+  instrument(side, -0.19, 0.93, 1.3, [mat.red, mat.amber, mat.cream, mat.red]);
 
   // The side opposite the shroud has tall red access plates beside ladder-like runners.
   const ladderSide = FACE - side * 1.65;
@@ -965,11 +1062,19 @@ function buildPod(zone, mat, which) {
   const { add: fit } = yokeKit;
   const footZ = grips.z + 0.11;
   fit(new THREE.CylinderGeometry(0.095, 0.12, 0.081, 10), mat.frame, 0, 0.045, footZ);
-  fit(new THREE.CylinderGeometry(0.039, 0.055, grips.y, 9), mat.rib, 0, grips.y / 2, footZ, 0, 0.18);
+  fit(new THREE.BoxGeometry(0.116, grips.y * 0.88, 0.091), mat.dark, 0, grips.y / 2, footZ, 0, 0.14);
+  fit(new THREE.BoxGeometry(0.148, 0.15, 0.128), mat.control, 0, grips.y - 0.15, footZ - 0.039);
   fit(new THREE.BoxGeometry(0.20, 0.038, 0.105), mat.rail, 0, grips.y - 0.12, grips.z);
   fit(new THREE.BoxGeometry(0.186, 0.164, 0.104), mat.control, 0, grips.y + 0.014, grips.z - 0.019);
   fit(new THREE.BoxGeometry(0.198, 0.024, 0.119), mat.rail, 0, grips.y + 0.105, grips.z - 0.019);
   fit(new THREE.BoxGeometry(0.186, 0.026, 0.109), mat.rib, 0, grips.y - 0.074, grips.z - 0.019);
+  fit(new THREE.BoxGeometry(0.14, 0.014, 0.042), mat.bus, 0, grips.y + 0.123, grips.z - 0.015);
+  for (const x of [-0.047, 0, 0.047]) {
+    fit(new THREE.CylinderGeometry(0.014, 0.015, 0.027, 6, 1, true), mat.rail, x, grips.y + 0.137, grips.z - 0.015);
+  }
+  for (const x of [-0.094, 0.094]) {
+    fit(new THREE.BoxGeometry(0.0025, 0.06, 0.068), mat.instruments, x, grips.y + 0.021, grips.z - 0.018);
+  }
   for (const face of [-1, 1]) {
     for (let k = 0; k < 4; k += 1) {
       fit(new THREE.BoxGeometry(0.013, 0.010, 0.008), [mat.red, mat.cream, mat.red, mat.amber][k],
@@ -1001,8 +1106,11 @@ function buildPod(zone, mat, which) {
   const offset = Math.asin(p.ahead[1]) - (up > 0 ? 0.48 : -0.47);
   const shown = { y: eyeIn[1] + 0.49 * Math.sin(offset), z: eyeIn[2] - 0.49 * Math.cos(offset) };
   const tiltBack = -Math.atan2(eyeIn[1] - shown.y, eyeIn[2] - shown.z);
-  const join = [0, grips.y + 0.107, grips.z - 0.041];
-  fit(strut(join, [0, shown.y + 0.013, shown.z - 0.03], 0.038), mat.rib);
+  const join = [0, grips.y + 0.084, grips.z - 0.028];
+  fit(strut(join, [0, shown.y - 0.007, shown.z - 0.046], 0.156), mat.control);
+  for (const x of [-0.062, 0.062]) {
+    fit(strut([x, grips.y + 0.043, grips.z - 0.015], [x, shown.y + 0.004, shown.z - 0.038], 0.018), mat.rail);
+  }
   fit(new THREE.BoxGeometry(SCOPE.w + 0.044, SCOPE.h + 0.033, 0.071), mat.control, 0, shown.y, shown.z, 0, tiltBack);
   fit(new THREE.BoxGeometry(SCOPE.w + 0.056, 0.016, 0.076), mat.rib, 0, shown.y + 0.084, shown.z, 0, tiltBack);
   for (let k = 0; k < 4; k += 1) {
@@ -1041,6 +1149,7 @@ function buildPod(zone, mat, which) {
   const score = canvasTex(256, 32, (pen, w, h) => tally(pen, w, h));
   const board = layer(new THREE.Mesh(new THREE.PlaneGeometry(SCOPE.w - 0.02, (SCOPE.w - 0.02) / 8), new THREE.MeshBasicMaterial({ map: score, transparent: true, toneMapped: false })), 0.003);
   board.position.y = SCOPE.h / 2 - 0.02;
+  board.name = `falcon-turret-${which}-tally`;
 
   // What a click fires: the grips, and while seated the whole of the port, so that a click
   // wherever the gunner points out of it fires there.
@@ -1089,8 +1198,8 @@ function buildPod(zone, mat, which) {
   reticle.visible = false;
   zone.add(reticle);
 
-  const lamp = new THREE.PointLight('#DCD9D0', 3.85, 3.6, 1.6);
-  const [fx, fz] = at(1.12, -side * 0.39);
+  const lamp = new THREE.PointLight('#E2E1DB', 4.65, 4.5, 1.55);
+  const [fx, fz] = at(1.06, -side * 0.32);
   lamp.position.set(fx, deck + 1.60, fz);
   zone.add(lamp);
   // What the ladder's controls are pointed at in this pod: the ladder's top, or its foot.
@@ -1123,11 +1232,18 @@ function buildPod(zone, mat, which) {
 
 export function build({ zones }) {
   const both = THREE.DoubleSide;
+  const enamelMap = canvasTex(256, 128, enamel);
+  const padMap = tile(192, padding, 1);
   const mat = {
     works: new THREE.MeshStandardMaterial({ map: tile(256, works, 1.1), roughness: 0.8, side: both }),
     grating: new THREE.MeshStandardMaterial({ map: tile(256, grating, 1.5), roughness: 0.8, side: both }),
-    padding: new THREE.MeshStandardMaterial({ map: tile(192, padding, 1), roughness: 0.86, metalness: 0.02, side: both }),
-    seam: basic('#D2CEC0'),
+    padding: new THREE.MeshStandardMaterial({ map: padMap, roughness: 0.86, metalness: 0.02, side: both }),
+    hatchPadding: new THREE.MeshStandardMaterial({ map: padMap, roughness: 0.86, emissiveMap: padMap,
+      emissive: '#B6A38C', emissiveIntensity: 0.26, side: both }),
+    seam: basic('#F1EEE2', { side: both }),
+    bore: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#A2ABB0', roughness: 0.5, metalness: 0.20, emissive: '#565C61', emissiveIntensity: 0.16, side: both }),
+    boreRib: std('#9EA6AD', { rough: 0.44, metal: 0.24, flat: false, emissive: '#5E656A', ei: 0.13, side: both }),
+    rung: std('#626671', { rough: 0.48, metal: 0.34, flat: false, emissive: '#42454A', ei: 0.18 }),
     deck: std('#3E4145', { rough: 0.85, side: both }),
     ceiling: std('#2C2E32', { rough: 0.9, side: both }),
     bulkhead: new THREE.MeshStandardMaterial({ map: tile(256, works, 1.1), color: '#9EA0A4', roughness: 0.75, metalness: 0.15, side: both }),
@@ -1135,17 +1251,19 @@ export function build({ zones }) {
     rib: std('#55585C', { rough: 0.7, metal: 0.2, side: both }),
     dark: std('#26282B', { rough: 0.7, metal: 0.25, side: both }),
     control: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#46505C')), roughness: 0.56, metalness: 0.12, emissive: '#38404A', emissiveIntensity: 0.14 }),
+    instruments: new THREE.MeshStandardMaterial({ map: canvasTex(192, 96, instrumentPlate), roughness: 0.58, emissive: '#45484E', emissiveIntensity: 0.22 }),
+    bus: std('#506487', { rough: 0.54, metal: 0.23 }),
     grey: std('#77797D', { rough: 0.7, metal: 0.2, side: both }),
     gun: std('#4A4C50', { rough: 0.5, metal: 0.5, flat: false }),
-    rail: std('#9A9C9E', { rough: 0.45, metal: 0.6, side: both }),
+    rail: std('#9A9C9E', { rough: 0.48, metal: 0.37, emissive: '#575B60', ei: 0.12, side: both }),
     pipe: std('#9C9B94', { rough: 0.55, metal: 0.4, side: both }),
     rust: std('#7C4430', { rough: 0.8, side: both }),
-    enamel: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, enamel), roughness: 0.43, metalness: 0.25, emissive: '#707778', emissiveIntensity: 0.06, side: both }),
-    casting: std('#8B8982', { rough: 0.44, metal: 0.44, side: both, flat: false }),
-    redSkin: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#70312F')), roughness: 0.69, metalness: 0.10, side: both }),
+    enamel: new THREE.MeshStandardMaterial({ map: enamelMap, roughness: 0.39, metalness: 0.19, emissive: '#707778', emissiveIntensity: 0.13, side: both }),
+    casting: std('#A7ABA9', { rough: 0.48, metal: 0.32, emissive: '#5E6469', ei: 0.19, side: both, flat: false }),
+    redSkin: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#853937')), roughness: 0.69, metalness: 0.10, emissive: '#391922', emissiveIntensity: 0.24, side: both }),
     panel: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#41474E')), roughness: 0.69, side: both }),
     hatchSkin: new THREE.MeshStandardMaterial({ map: canvasTex(192, 192, hatchPlate), roughness: 0.74, metalness: 0.12, emissive: '#1E232B', emissiveIntensity: 0.4 }),
-    brass: std('#C5A76B', { rough: 0.43, metal: 0.38, flat: false }),
+    brass: std('#C5A76B', { rough: 0.43, metal: 0.38, flat: false, emissive: '#69533D', ei: 0.20 }),
     cushion: std('#67666B', { rough: 0.91, flat: false }),
     grip: std('#1E1F21', { rough: 0.6 }),
     lamp: basic('#FFE6BE'),
@@ -1185,7 +1303,7 @@ const swingSeat = (pod, state) => {
 
 export const controls = [
   { id: 'turret-up', part: 'falcon-ladder-up', kind: 'ladder', act: 'go', label: 'Ladder: climb up to the upper gun turret',
-    to: { at: STEP_OFF(TOP), from: ON_LADDER(TOP - 1.2), facing: lookOut, seconds: 3.2, how: 'climb' } },
+    to: { at: STEP_OFF(TOP), from: ON_LADDER(0.2), facing: lookOut, seconds: 3.2, how: 'climb' } },
   { id: 'turret-down', part: 'falcon-ladder-down', kind: 'ladder', act: 'go', label: 'Hatch: climb down to the lower gun turret',
     to: { at: STEP_OFF(BOTTOM), from: ON_LADDER(-0.86), facing: lookOut, seconds: 2.6, how: 'climb' } },
   { id: 'turret-top-ladder', part: 'falcon-ladder-top', kind: 'ladder', act: 'go', label: 'Ladder: climb down to the gun well',

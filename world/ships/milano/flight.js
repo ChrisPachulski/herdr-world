@@ -9,7 +9,8 @@
 // lights the pods, 0 dark to 1 full. Every hull of the Milano built while it is out flying (the one
 // the world shows in orbit) follows the one being flown; one built on its berth stands as on the
 // berth. The jump is the Milano's own (jump.js).
-import { RATE, OPEN, poseTarget, swivel } from './plan.js';
+import { RATE, OPEN, LIFT_K, poseTarget, swivel } from './plan.js';
+import { between } from '../stock.js';
 
 export { create, shine, stage, SECONDS } from './jump.js';
 
@@ -36,7 +37,7 @@ export function burn(body, level) {
 // The pose itself is kept by the room the owner is in (pose); a hull built in the meantime follows
 // it only while its own landing gear is up, which is the one the world builds to show the ship in
 // orbit. A Milano built on a berth, its gear down, stands as on the berth.
-export const POSED = { k: 0, level: 0, built: new Set() };
+export const POSED = { body: null, k: 0, built: new Set() };
 
 // Whether a hull's landing gear is folded away.
 export const gearUp = (body) => body.children.some((child) => child.userData.gear && !child.visible);
@@ -45,7 +46,7 @@ export const gearUp = (body) => body.children.some((child) => child.userData.gea
 export function adopt(body) {
   posed(body, 0, 0);
   burn(body, 0);
-  if (POSED.k > 0) POSED.built.add(body);
+  if (POSED.body) POSED.built.add(body);
 }
 
 // Put a hull back as on its berth and forget its pose.
@@ -54,6 +55,41 @@ export function settle(parts = {}, room = null) {
   burn(parts.body, 0);
   parts.pose = null;
   if (room) room.pose = null;
+  if (POSED.body === parts.body) {
+    POSED.body = null;
+    POSED.k = 0;
+    POSED.built.clear();
+  }
+}
+
+// The hangar poses its own craft through the real sortie, including the exterior camera cuts.
+export function hangar(parts, level, { state, progress = 0, clearance = 0 }) {
+  const body = parts?.body;
+  const kit = body?.userData?.milano;
+  if (!kit) return;
+  kit.hangar = state;
+  if (state === 'docked') {
+    settle(parts);
+    return;
+  }
+  let k = 1;
+  let s = 0;
+  if (state === 'winding') {
+    k = LIFT_K * between(progress, 0.08, 0.96);
+  } else if (state === 'lifting') {
+    k = LIFT_K + (1 - LIFT_K) * between(progress, 0.48, 1);
+    s = between(progress, 0.2, 0.37) * (1 - between(progress, 0.44, 0.88));
+  } else if (state === 'outbound' || state === 'inbound') {
+    k = 1 + (OPEN - 1) * between(clearance, 0, 26);
+  } else if (['charging', 'arriving', 'jumping', 'away'].includes(state)) {
+    k = OPEN;
+  } else if (state === 'landing') {
+    k = 1 + (LIFT_K - 1) * between(progress, 0, 0.55) - LIFT_K * between(progress, 0.68, 1);
+    s = between(progress, 0, 0.3) * (1 - between(progress, 0.58, 0.72));
+  }
+  if (kit.k !== k || kit.s !== s) posed(body, k, s);
+  const power = clamp(level);
+  if (kit.level !== power) burn(body, power);
 }
 
 const GAIN = 4;                                     // how hard the pose closes on where it is going, a second
@@ -68,7 +104,16 @@ const NEAR = 0.002;                                 // close enough to where it 
 // berth, and returns how far through the pose it is.
 export function pose(t, parts, drive = {}, keep = parts) {
   if (!parts?.body) return 0;
-  const was = keep.pose ?? { k: parts.body.userData.milano?.k ?? 0, v: 0, t };
+  const body = parts.body;
+  const kit = body.userData.milano;
+  const phase = drive.phase ?? 'docked';
+  if (phase !== 'docked') POSED.body = body;
+  if (kit?.hangar && (drive.outside ?? 'hangar') === 'hangar') {
+    keep.pose = { k: kit.k, v: 0, t };
+    POSED.k = kit.k;
+    return kit.k;
+  }
+  const was = keep.pose ?? { k: kit?.k ?? 0, v: 0, t };
   const dt = clamp(t - was.t, 0, LONGEST);
   const step = RATE * dt;
   const target = poseTarget(drive);
@@ -79,29 +124,34 @@ export function pose(t, parts, drive = {}, keep = parts) {
     k = target;
     v = 0;
   }
-  if (k <= 0 || k >= OPEN) {
+  if (phase === 'orbit' && kit?.hangar) {
+    k = OPEN;
+    v = 0;
+  } else if (k <= 0 || k >= OPEN) {
     k = clamp(k, 0, OPEN);
     v = 0;
   }
   keep.pose = { k, v, t };
   const s = swivel(drive);
-  const kit = parts.body.userData.milano;
-  if (kit && (kit.k !== k || kit.s !== s)) posed(parts.body, k, s);
-  const phase = drive.phase ?? 'docked';
   const level = phase === 'docked' ? 0 : phase === 'lift' || phase === 'land' ? clamp(drive.flight ?? 0) : 1;
-  if (kit && kit.level !== level) burn(parts.body, level);
+  if (kit && !kit.hangar) {
+    if (kit.k !== k || kit.s !== s) posed(body, k, s);
+    if (kit.level !== level) burn(body, level);
+  }
   // The hulls built while it is out: the one showing it in orbit follows it, any other stands as on
   // its berth.
-  for (const body of POSED.built) {
-    if (body === parts.body) continue;
-    const up = gearUp(body);
+  for (const copy of POSED.built) {
+    if (copy === body || copy.userData.milano?.hangar) continue;
+    const up = gearUp(copy);
     const kk = up ? k : 0;
-    if (body.userData.milano?.k !== kk) posed(body, kk, 0);
+    if (copy.userData.milano?.k !== kk) posed(copy, kk, 0);
     const lit = up ? level : 0;
-    if (body.userData.milano?.level !== lit) burn(body, lit);
+    if (copy.userData.milano?.level !== lit) burn(copy, lit);
   }
   POSED.k = k;
-  POSED.level = level;
-  if (k === 0 && target === 0) POSED.built.clear();
+  if (k === 0 && target === 0 && POSED.body === body) {
+    POSED.body = null;
+    POSED.built.clear();
+  }
   return k;
 }
