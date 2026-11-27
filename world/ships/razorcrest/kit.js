@@ -26,12 +26,12 @@ export function hash(i) {
 // gone dark, gunmetal to tan-grey, that stays dark in a hangar and in space (frames 01, 05, 10,
 // 11, 13); the season-one hull, before the Nevarro repair's coloured patchwork.
 export const HULL = {
-  hull: '#6F6D68',
-  plate: '#5C5B57',
+  hull: '#767672',
+  plate: '#666660',
   dark: '#2A2B2D',
   accent: '#B8962E',
-  yellow: '#9C8A55',                                // the yellow-ochre paint, dull, thin and flaking
-  patches: ['#716F69', '#66686A', '#6B6861', '#77756F', '#5E5F5C'],  // the quilt of mismatched plates
+  yellow: '#A78A43',                                // the yellow-ochre paint, dull, thin and flaking
+  patches: ['#777A79', '#727778', '#75746E', '#7D7A74', '#6E7270'],  // weathered alloy plates
   tarnish: '#4A4845',
   engine: '#3C3A37',                                // the sooted engine drums
   scorch: '#1E1C1A',
@@ -65,6 +65,66 @@ export const LAMPS = {
 ///////////////
 // Batching
 ///////////////
+
+// Every file builds its room in the shared materials of kit.js, each into heaps of plain triangles
+// that sit straight in a zone. Those of the materials that never change are joined, zone by zone,
+// into one mesh for each kind of surface (bare metal, matte paint, cloth, chrome, lamps), the
+// colour of each material carried on its triangles' corners, so each room is drawn in a few calls.
+const KINDS = new Map();
+function kindOf(material) {
+  if (material.isMeshBasicMaterial) return { key: `lamp|${material.side}`, make: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: material.side }) };
+  const { roughness: rough, metalness: metal } = material;
+  let [name, r, k] = ['matte', 0.7, 0.3];
+  if (rough < 0.3 && metal >= 0.7) [name, r, k] = ['chrome', 0.2, 0.9];
+  else if (metal >= 0.5) [name, r, k] = ['metal', 0.45, 0.6];
+  else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.95, 0];
+  else if (metal < 0.15) [name, r, k] = ['soft', 0.75, 0.05];
+  const key = `${name}|${material.flatShading}|${material.side}`;
+  return { key, make: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }) };
+}
+function mergeZone(zone, statics) {
+  const groups = new Map();
+  for (const heap of [...zone.children]) {
+    const g = heap.geometry;
+    const m = heap.material;
+    if (!heap.isMesh || !statics.has(m) || g.index || heap.position.lengthSq() !== 0 || heap.quaternion.w !== 1 || heap.scale.x !== 1 || heap.scale.y !== 1 || heap.scale.z !== 1) continue;
+    if (Object.keys(g.attributes).sort().join() !== 'normal,position,uv') continue;
+    if (m.map || m.transparent || m.alphaTest || (m.isMeshStandardMaterial && m.emissive.getHex() !== 0) || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) continue;
+    const { key, make } = kindOf(m);
+    if (!groups.has(key)) groups.set(key, { make, heaps: [] });
+    groups.get(key).heaps.push(heap);
+  }
+  for (const [key, { make, heaps }] of groups) {
+    if (heaps.length < 2) continue;
+    const count = heaps.reduce((sum, heap) => sum + heap.geometry.attributes.position.count, 0);
+    const joined = { position: new Float32Array(count * 3), normal: new Float32Array(count * 3), uv: new Float32Array(count * 2), color: new Float32Array(count * 3) };
+    let at = 0;
+    for (const heap of heaps) {
+      const g = heap.geometry;
+      const n = g.attributes.position.count;
+      joined.position.set(g.attributes.position.array, at * 3);
+      joined.normal.set(g.attributes.normal.array, at * 3);
+      joined.uv.set(g.attributes.uv.array, at * 2);
+      const { r, g: green, b } = heap.material.color;
+      for (let i = 0; i < n; i += 1) joined.color.set([r, green, b], (at + i) * 3);
+      at += n;
+      g.dispose();
+      zone.remove(heap);
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, array] of Object.entries(joined)) geometry.setAttribute(name, new THREE.BufferAttribute(array, name === 'uv' ? 2 : 3));
+    geometry.computeBoundingSphere();
+    if (!KINDS.has(key)) KINDS.set(key, make());
+    const made = new THREE.Mesh(geometry, KINDS.get(key));
+    made.name = `razorcrest-${zone.userData.zone}-${key.split('|')[0]}`;
+    zone.add(made);
+  }
+}
+
+export function mergeRooms(scene) {
+  const statics = new Set(Object.values(surfaces()));
+  for (const zone of scene.children) if (zone.userData.zone) mergeZone(zone, statics);
+}
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -537,7 +597,7 @@ export function surfaces() {
     raised: std('#303337', { rough: 0.6, metal: 0.4 }),
     maroon: std('#5C2226', { rough: 0.85, flat: false }),
     greyPad: std('#6A6C6E', { rough: 0.9, flat: false }),
-    pramMetal: std('#A9ACAE', { rough: 0.5, metal: 0.55, flat: false }),
+    pramMetal: painted((pen, w, h) => wallPlate(pen, w, h, '#62645E'), [128, 128], { rough: 0.96, metal: 0.17, bump: 0.002 }),
     leverMetal: std('#3A3C3F', { rough: 0.35, metal: 0.75, flat: false }),
     pramLining: std('#2B2522', { rough: 0.95, flat: false }),
     screenMaroon: basic('#3A0E14'),

@@ -106,12 +106,12 @@ export function within(shape, x, z) {
 const floorOf = (shape, x, z) => (shape.floor ? shape.floor(x, z) : shape.y ?? 0);
 
 // Every floor under (x, z): [{ area, shape, y }], holes left out. Door shapes count only
-// while `open` is true.
+// while `open` is true, or when its doorway is enabled by the caller's predicate.
 export function floorsAt(plan, x, z, open = false) {
   const found = [];
   for (const area of plan.areas) {
     for (const shape of area.shapes) {
-      if (shape.door && !open) continue;
+      if (shape.door && !(typeof open === 'function' ? open(shape.door) : open)) continue;
       if (!within(shape, x, z) || (shape.holes ?? []).some((hole) => within(hole, x, z))) continue;
       found.push({ area, shape, y: floorOf(shape, x, z) });
     }

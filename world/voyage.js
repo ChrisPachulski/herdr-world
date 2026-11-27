@@ -641,6 +641,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     camera.updateProjectionMatrix();
     ship.craft = buildShip(ship.id);
     setGear(ship.craft, 1);
+    flightOf()?.orbitBurn?.(ship.craft.userData.parts);
     hideGround(ship.craft);
     cosmos.scene.add(ship.craft);
     if (inside() && vanishes()) {
