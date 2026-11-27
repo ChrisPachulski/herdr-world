@@ -70,6 +70,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   let renaming = null;                              // { kind: 'space' | 'session', key }: what is being renamed
   let naming = false;                               // a new name has been sent and the bridge has not answered
   let sending = false;                              // a reply has been sent and the bridge has not answered
+  let shots = [];                                   // images going with the reply: { url, path, state: 'up' | 'ready' }
   let stopping = false;                             // a stop has been sent and the bridge has not answered
   let pick = '';                                    // the launcher picked in the New session drawer
   const sent = new Map();                           // agent key -> the last thing this page sent it, and when
@@ -127,6 +128,86 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   function note(kind, message) {
     el('panel-note').dataset.kind = kind;
     el('panel-note').textContent = message;
+  }
+
+  // Images in a reply (PRODUCT.md): pasted into the reply box or dropped on the window. Each goes
+  // to the bridge at once, which leaves it on the agent's machine and gives back its path; on
+  // sending, the paths go into the reply under the text, one a line.
+  const SHOTS = { max: 4, bytes: 10 * 1024 * 1024, types: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] };
+  function paintShots() {
+    const strip = el('panel-shots');
+    strip.replaceChildren(...shots.map((shot, i) => {
+      const item = document.createElement('figure');
+      item.className = 'shot';
+      item.dataset.state = shot.state;
+      const image = document.createElement('img');
+      image.src = shot.url;
+      image.alt = shot.state === 'up' ? `Image ${i + 1}, still sending` : `Image ${i + 1}`;
+      const drop = document.createElement('button');
+      drop.type = 'button';
+      drop.className = 'shot-drop';
+      drop.setAttribute('aria-label', `Take image ${i + 1} out of the reply`);
+      drop.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+      drop.addEventListener('click', () => {
+        dropShot(shot);
+        el('panel-text').focus();
+      });
+      item.append(image, drop);
+      return item;
+    }));
+    strip.hidden = !shots.length;
+  }
+  function dropShot(shot) {
+    URL.revokeObjectURL(shot.url);
+    shots = shots.filter((item) => item !== shot);
+    paintShots();
+  }
+  function clearShots() {
+    for (const shot of shots) URL.revokeObjectURL(shot.url);
+    shots = [];
+    paintShots();
+  }
+  function addShots(files) {
+    const found = lookup(openKey);
+    if (!found || el('panel-form').hidden || el('panel-text').disabled) return;
+    for (const file of files) {
+      if (!SHOTS.types.includes(file.type)) {
+        note('error', 'Only PNG, JPEG, GIF and WebP images can be sent.');
+        continue;
+      }
+      if (file.size > SHOTS.bytes) {
+        note('error', `That image is over ${SHOTS.bytes / 1024 / 1024} MB.`);
+        continue;
+      }
+      if (shots.length >= SHOTS.max) {
+        note('warn', `A reply takes up to ${SHOTS.max} images.`);
+        break;
+      }
+      const shot = { url: URL.createObjectURL(file), path: null, state: 'up' };
+      shots.push(shot);
+      upload(shot, file, found);
+    }
+    paintShots();
+  }
+  async function upload(shot, file, found) {
+    let out;
+    try {
+      const query = `machine=${encodeURIComponent(found.machine.id)}&pane=${encodeURIComponent(found.agent.pane)}`;
+      const response = await fetch(`/api/attach?${query}`, { method: 'POST', headers: { 'content-type': file.type, 'x-herdr-world': token }, body: file, signal: AbortSignal.timeout(60000) });
+      if (response.status === 403) stale();
+      out = { ...(await response.json().catch(() => ({}))), ok: response.ok };
+    } catch (error) {
+      out = { ok: false, error: error?.name === 'TimeoutError' ? 'The image took more than a minute to send.' : 'The bridge did not answer.' };
+    }
+    if (!shots.includes(shot)) return;              // taken out, or the window moved on, while it went
+    if (out.ok) {
+      shot.path = out.path;
+      shot.state = 'ready';
+      paintShots();
+    } else {
+      dropShot(shot);
+      note('error', out.error || 'The image did not get through.');
+    }
   }
 
   // The compass shows only while someone needs the owner (PRODUCT.md: "a compass that points to
@@ -675,7 +756,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     choose(null);
     el('panel-text').disabled = false;
     el('panel-label').textContent = status === 'working' ? `Tell ${nameOf(agent)} something while it works` : `Reply to ${nameOf(agent)} on ${machine.name}`;
-    el('panel-text').placeholder = status === 'working' ? `Tell ${nameOf(agent)} something while it works` : 'Reply';
+    el('panel-text').placeholder = status === 'working' ? `Tell ${nameOf(agent)} something while it works` : 'Reply, or paste an image';
   }
 
   // `touring` is true when N brought the owner here. The reply box then does not take the
@@ -694,6 +775,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tabsNote('', '');
     walker.release();
     el('panel-text').value = '';
+    clearShots();
     note('', '');
     el('panel').hidden = false;
     document.body.dataset.panel = 'open';
@@ -708,6 +790,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   }
 
   function closePanel() {
+    clearShots();
     choose(null);
     renaming = null;
     openKey = null;
@@ -752,7 +835,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // Open another session of the same workspace in the panel, and turn to its berth.
   function switchTo(key) {
     if (key === openKey || !lookup(key)) return;
-    if (el('panel-text').value.trim()) {
+    if (el('panel-text').value.trim() || shots.length) {
       tabsNote('warn', 'Send or clear the reply you have typed before you open another session.');
       return;
     }
@@ -855,7 +938,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     const open = wanted;
     pending = null;
     wanted = false;
-    if ((!openKey && !open) || el('panel-text').value.trim()) return;
+    if ((!openKey && !open) || el('panel-text').value.trim() || shots.length) return;
     openPanel(key);
     const entry = fleet.entries().find((item) => item.key === key);
     if (entry) turnTo(entry);
@@ -1125,6 +1208,35 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   });
   el('panel-end-no').addEventListener('click', keepIt);
   el('panel-end-yes').addEventListener('click', end);
+  // An image on the clipboard goes with the reply; text pastes as it always has.
+  el('panel-text').addEventListener('paste', (event) => {
+    const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+    if (!files.length) return;
+    event.preventDefault();
+    addShots(files);
+  });
+  // A file dropped anywhere on the page would otherwise replace the whole world with it.
+  const carriesFiles = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files');
+  for (const kind of ['dragover', 'drop']) {
+    document.addEventListener(kind, (event) => {
+      if (carriesFiles(event)) event.preventDefault();
+    });
+  }
+  el('panel').addEventListener('dragover', (event) => {
+    if (!carriesFiles(event) || el('panel-form').hidden || el('panel-text').disabled) return;
+    event.dataTransfer.dropEffect = 'copy';
+    el('panel').dataset.drop = 'on';
+  });
+  el('panel').addEventListener('dragleave', (event) => {
+    if (!el('panel').contains(event.relatedTarget)) delete el('panel').dataset.drop;
+  });
+  el('panel').addEventListener('drop', (event) => {
+    delete el('panel').dataset.drop;
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    addShots(files);                                 // anything that is not an image is refused there, with a note
+    if (!el('panel-text').disabled) el('panel-text').focus();
+  });
   el('panel-text').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -1135,16 +1247,23 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     event.preventDefault();
     const found = lookup(openKey);
     const reply = el('panel-text').value;
-    if (!found || !reply.trim() || sending) return;
+    if (shots.some((shot) => shot.state === 'up')) {
+      note('', 'An image is still on its way. Send again when it shows in full.');
+      return;
+    }
+    const paths = shots.map((shot) => shot.path);
+    if (!found || (!reply.trim() && !paths.length) || sending) return;
     sending = true;
     note('', 'Sending.');
-    const out = await call('/api/prompt', { machine: found.machine.id, pane: found.agent.pane, text: reply, confirmFocused }, 30000);
+    const text = [reply.trimEnd(), ...paths].filter(Boolean).join('\n');
+    const out = await call('/api/prompt', { machine: found.machine.id, pane: found.agent.pane, text, confirmFocused }, 30000);
     sending = false;
     if (out.timedOut) {
       // Herdr may still have typed it in, so the owner looks before sending it a second time.
       note('error', `${out.error} It may still have arrived: check ${nameOf(found.agent)}'s screen before sending it again.`);
     } else if (out.ok) {
       el('panel-text').value = '';
+      clearShots();
       replyGone();
       confirmFocused = false;
       sent.set(found.agent.key, { what: 'a reply', at: Date.now() });

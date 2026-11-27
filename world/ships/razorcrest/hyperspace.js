@@ -12,7 +12,7 @@
 // carried along with the eye that looks at it, so the lines always run out from straight ahead.
 // What it looks like depends on p alone: the stars are placed by a hash of their number, and each
 // picture only sets a few numbers the shaders read.
-import { THREE } from '../../../storyboard/rig.js';
+import { THREE, canvasTex } from '../../../storyboard/rig.js';
 import { JUMP } from './plan.js';
 import { LAMPS, hash } from './kit.js';
 
@@ -25,6 +25,8 @@ const DEEP = 800;                                   // and how far beyond that t
 const WIDE = 130;                                   // the furthest a star lies off the line ahead
 const TUBE = 24;                                    // the tunnel's radius
 const LONG = 2400;                                  // and its length
+const AFT = 95;                                     // the wall stays behind the side panes
+const FRONT = LONG - AFT;
 const REACH = 380;                                  // the longest a line grows: short, a lurch
 const RUN = 5600;                                   // how far the stars come at full speed, over the jump
 
@@ -82,6 +84,7 @@ uniform float stretch;
 uniform float pull;
 varying float vLight;
 varying float vEnd;
+varying float vEdge;
 void main() {
   float ahead = mod(star.z * ${DEEP.toFixed(1)} - travel, ${DEEP.toFixed(1)});
   float far = -(${NEAR.toFixed(1)} + ahead);
@@ -94,6 +97,7 @@ void main() {
   vec3 at = vec3(out_ * r + side * corner.x * wide, z);
   vLight = (0.55 + 0.45 * star.w) * (1.0 - smoothstep(0.55, 1.0, ahead / ${DEEP.toFixed(1)}));
   vEnd = corner.y;
+  vEdge = corner.x;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
 }`;
 
@@ -102,9 +106,11 @@ uniform float stretch;
 uniform float bright;
 varying float vLight;
 varying float vEnd;
+varying float vEdge;
 void main() {
-  float tail = mix(1.0, 0.45, vEnd * stretch) * smoothstep(0.0, 0.08, stretch);
-  gl_FragColor = vec4(vec3(0.72, 0.84, 1.0) * vLight * tail * bright, 1.0);
+  float tail = sin(vEnd * 3.14159) * smoothstep(0.0, 0.08, stretch);
+  float edge = 1.0 - smoothstep(0.2, 1.0, abs(vEdge));
+  gl_FragColor = vec4(vec3(0.38, 0.56, 0.82) * vLight * tail * edge * bright, 1.0);
 }`;
 
 const tunnelVertex = `
@@ -139,19 +145,19 @@ float noise(vec2 q, float round_) {
 }
 void main() {
   float along = 1.0 - vAt.y;
-  float turn = p * 0.3;
-  float x = fract(vAt.x + turn + along * 0.75);
-  float base = 0.6 * noise(vec2(x * 20.0, along * 5.0 + shift), 20.0) + 0.4 * noise(vec2(x * 48.0, along * 14.0 + shift * 1.7), 48.0);
-  float cloud = noise(vec2(fract(x - turn * 0.6) * 6.0, along * 1.8 + shift * 0.22), 6.0);
-  float thread = noise(vec2(fract(x + along * 0.4) * 40.0, along * 1.6 + shift * 1.3), 40.0);
-  vec3 deep = vec3(0.15, 0.21, 0.33);
-  vec3 pale = vec3(0.48, 0.56, 0.68);
+  float turn = p * 0.16;
+  float x = fract(vAt.x + turn + along * 0.10);
+  float base = 0.72 * noise(vec2(x * 12.0, along * 4.6 + shift), 12.0) + 0.28 * noise(vec2(x * 26.0, along * 11.0 + shift * 1.4), 26.0);
+  float cloud = noise(vec2(fract(x - turn * 0.6) * 6.0, along * 2.9 + shift * 0.18), 6.0);
+  float thread = noise(vec2(fract(x + along * 0.12) * 34.0, along * 2.6 + shift), 34.0);
+  vec3 deep = vec3(0.054, 0.086, 0.145);
+  vec3 pale = vec3(0.24, 0.32, 0.44);
   vec3 colour = mix(deep * 0.75, deep, smoothstep(0.1, 0.5, base));
   colour = mix(colour, pale, smoothstep(0.35, 0.9, 0.55 * base + 0.45 * cloud));
   colour *= mix(0.62, 1.0, smoothstep(0.15, 0.75, cloud));
-  colour += vec3(0.9, 0.94, 1.0) * smoothstep(0.85, 0.99, thread) * 0.08 * (0.5 + 0.5 * cloud);
-  float heart = 300.0 - 240.0 * close;
-  colour += vec3(0.75, 0.84, 1.0) * smoothstep(heart * 0.3, heart, vAt.y * ${LONG.toFixed(1)}) * (0.12 + 1.3 * close);
+  colour += vec3(0.76, 0.86, 1.0) * smoothstep(0.54, 0.96, thread) * 0.035 * cloud;
+  float heart = 680.0 - 515.0 * close;
+  colour += vec3(0.75, 0.84, 1.0) * smoothstep(heart * 0.12, heart, vAt.y * ${LONG.toFixed(1)}) * (0.13 + 0.95 * close);
   colour *= 1.0 - 0.6 * dim;
   gl_FragColor = vec4(colour * tunnel + vec3(0.66, 0.8, 1.0) * flash, 1.0);
 }`;
@@ -197,7 +203,7 @@ export function create() {
   // far ahead.
   const wall = new THREE.CylinderGeometry(TUBE, TUBE, LONG, 48, 1, true);
   wall.rotateX(-Math.PI / 2);
-  wall.translate(0, 0, -LONG / 2 + 2);
+  wall.translate(0, 0, -LONG / 2 + AFT);
   const tube = new THREE.Mesh(wall, new THREE.ShaderMaterial({
     uniforms: { shift: { value: 0 }, tunnel: { value: 0 }, flash: { value: 0 }, p: { value: 0 }, close: { value: 0 }, dim: { value: 0 } },
     vertexShader: tunnelVertex,
@@ -211,18 +217,32 @@ export function create() {
   tube.frustumCulled = false;
   tube.renderOrder = 0;
   carried.add(tube);
-  // Its far end: a point of blue-white straight ahead, which swells as the tunnel collapses.
-  const core = new THREE.Mesh(new THREE.CircleGeometry(TUBE, 48), new THREE.MeshBasicMaterial({ color: '#BFD6FF', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
-  core.position.z = -LONG + 2;
+  // A broad, feathered glow fills the far end before the final flash.
+  const endGlow = canvasTex(64, 64, (pen, w, h) => {
+    const halo = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    halo.addColorStop(0, 'rgba(255,255,255,0.95)');
+    halo.addColorStop(0.64, 'rgba(255,255,255,0.72)');
+    halo.addColorStop(1, 'rgba(255,255,255,0.36)');
+    pen.fillStyle = halo;
+    pen.fillRect(0, 0, w, h);
+  });
+  const core = new THREE.Mesh(new THREE.CircleGeometry(TUBE, 48), new THREE.MeshBasicMaterial({ map: endGlow, color: '#BFD6FF', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
+  core.position.z = -FRONT;
   core.frustumCulled = false;
   carried.add(core);
+  const wake = new THREE.Mesh(core.geometry, core.material.clone());
+  wake.position.z = AFT;
+  wake.rotation.y = Math.PI;
+  wake.frustumCulled = false;
+  wake.material.color.set('#284868');
+  carried.add(wake);
 
   // The still sky: stars spread over the half of the sky ahead, each a point a pixel or two
   // across. They show before the lurch and after the drop, and as ghosts while the drive falters.
   const spread = new Float32Array(FIELD * 3);
   const shades = new Float32Array(FIELD * 3);
   for (let i = 0; i < FIELD; i += 1) {
-    const ahead = 0.04 + 0.96 * hash(i * 3 + 9001);
+    const ahead = 2 * hash(i * 3 + 9001) - 1;
     const round = hash(i * 3 + 9002) * Math.PI * 2;
     const off = Math.sqrt(1 - ahead * ahead);
     spread.set([off * Math.cos(round) * SKY, off * Math.sin(round) * SKY, -ahead * SKY], i * 3);
@@ -251,7 +271,7 @@ export function create() {
       u.travel.value = now.travel;
       u.stretch.value = now.stretch;
       u.pull.value = now.pull;
-      u.bright.value = 1 - 0.85 * now.tunnel;
+      u.bright.value = 1 - 0.985 * now.tunnel;
       const w = tube.material.uniforms;
       w.shift.value = now.travel / 150;
       w.tunnel.value = now.tunnel;
@@ -262,17 +282,21 @@ export function create() {
       still.material.opacity = Math.max(1 - Math.min(1, now.stretch / 0.25), 0.55 * now.stall);
       still.visible = still.material.opacity > 0.001;
       tube.visible = now.tunnel > 0.001;
-      core.material.opacity = Math.min(1, now.tunnel * (0.5 + 1.5 * now.close));
+      core.material.opacity = Math.min(1, now.tunnel * (0.31 + 1.3 * now.close));
       core.visible = tube.visible;
+      wake.visible = tube.visible;
+      wake.material.opacity = 0.15 * now.tunnel + 0.35 * now.flash;
     },
     dispose() {
       lines.dispose();
       field.dispose();
       wall.dispose();
       core.geometry.dispose();
+      endGlow.dispose();
       streaks.material.dispose();
       tube.material.dispose();
       core.material.dispose();
+      wake.material.dispose();
       still.material.dispose();
     },
   };
