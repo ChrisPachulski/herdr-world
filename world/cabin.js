@@ -628,9 +628,23 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     }
   }
 
+  function sizeSeatCard(compact) {
+    const card = document.getElementById?.('cockpit');
+    if (!card) return;
+    if (compact) {
+      card.style.setProperty('--card', 'min(310px, calc(100vw - 48px))');
+      card.style.setProperty('max-height', 'min(23vh, 190px)');
+    } else {
+      card.style.removeProperty('--card');
+      card.style.removeProperty('max-height');
+    }
+  }
+
   // Sit in a seat of the room: { eye, look, helm }. Esc, or working the seat again, gets up.
   function sitDown(seat) {
     ship.sitting = { seat, from: { x: feet.x, y: feet.y, z: feet.z, yaw: feet.yaw } };
+    if (seat.fov) setFov(seat.fov);
+    if (seat.compactCard) sizeSeatCard(true);
     head.yaw = 0;
     head.pitch = 0;
     keys.clear();
@@ -646,8 +660,10 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       ship.doorsWanted = 1;
     }
     const { from } = ship.sitting;
-    const { stand, up } = ship.sitting.seat;
+    const { stand, up, fov, compactCard } = ship.sitting.seat;
     ship.sitting = null;
+    if (fov) setFov(FOV);
+    if (compactCard) sizeSeatCard(false);
     if (stand) {
       feet.x = stand[0];
       feet.z = stand[2];
@@ -667,6 +683,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // along a straight line at an even pace, the view held.
   function goBy(to) {
     if (ship.going || ship.sitting || ship.beaming) return false;   // a carry never starts mid-beam, which would move the owner under it
+    if (to.openDoors && (!outside?.step || drive.phase !== 'docked' || drive.ajar < 1 || !ship.doorsWanted)) return false;
     const plan = ship.spec.interior.plan;
     const at = placeAt(plan, to.at[0], to.at[2], to.at[1], true);
     if (!at) return false;
@@ -924,7 +941,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     feet.z = z;
     feet.y = placeAt(plan, x, z, y, true)?.y ?? y;
     feet.yaw = facing;
-    feet.pitch = plan.pads?.room?.pitch ?? 0;          // a pad may set the head's tilt on arrival
+    feet.pitch = plan.pads?.room?.pitch ?? ship.spec.interior.entryPitch ?? 0;
     goInside();
     ship.padArmed = false;
     if (beamIn()) {
@@ -1270,9 +1287,16 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         // A ship that asks for it (interior.hullInView) has its own hull drawn in what its windows show.
         const hull = ship.spec.interior.hullInView ? outside.craft?.userData?.hull : null;
         const hullShown = hull?.visible;
-        if (hull) hull.visible = true;
-        room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull);
-        if (hull) hull.visible = hullShown;
+        const cover = hull && outside.craft.userData.parts?.windowCover;
+        const coverShown = cover?.visible;
+        try {
+          if (hull) hull.visible = true;
+          if (cover) cover.visible = false;
+          room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull);
+        } finally {
+          if (cover) cover.visible = coverShown;
+          if (hull) hull.visible = hullShown;
+        }
       }
       if (!walkIn()) return;
       const { threshold } = ship.spec.interior.plan;
