@@ -344,7 +344,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (roll) camera.rotateZ(roll);
       return;
     }
-    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + TALL * stature() + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
+    const standingEye = TALL * stature();
+    const height = ship.where === 'room' ? ship.room.plan?.eyeAt?.(feet, standingEye) ?? standingEye : standingEye;
+    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + height + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
     if (ship.where === 'porch') {
       ship.craft.updateWorldMatrix(true, false);
       camera.position.copy(ship.craft.localToWorld(eye));
