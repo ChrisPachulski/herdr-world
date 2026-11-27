@@ -5,14 +5,17 @@
 //   node --test world/ships/milano/milano.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { walkStep, standAt, floorsAt, within } from '../../floorplan.js';
+import { walkStep, standAt, floorsAt, within, onStorey } from '../../floorplan.js';
 import { missedJoins } from '../testkit.mjs';
 import { THREE } from '../../../storyboard/rig.js';
 import { kit } from '../../../storyboard/shipkit.js';
+import { createCabin } from '../../cabin.js';
+import { buildShip } from '../index.js';
 import milano from '../milano.js';
 import { POSED, settle, stage, shine, pose as track } from './flight.js';
 import {
-  EYE, BELLY, DECK, COCKPIT, FORE, STEP, LADDER, SILL, THRESHOLD, PORCH, CLIMB, HELM, LIFT_K, OPEN, RATE, WING, BLADES, tread, pose, poseTarget,
+  EYE, BELLY, DECK, COCKPIT, FORE, STEP, LADDER, SILL, THRESHOLD, PORCH, CLIMB, HELM, HATCH, LAYOUT,
+  BOARDING_LANE, LIFT_K, OPEN, RATE, WING, BLADES, tread, pose, poseTarget,
 } from './plan.js';
 
 // The hull's lettering is drawn on a canvas; a canvas that draws nothing stands in, as in check.mjs.
@@ -93,6 +96,109 @@ test('the ladders set the owner down on a floor at each end', () => {
   assert.equal(standAt(plan, ...[CLIMB.down.at[0], CLIMB.down.at[2]], DECK, true).area, 'lounge');
 });
 
+test('the exterior portal only responds to feet on the lower hatch ladder', () => {
+  assert.ok(onStorey(THRESHOLD, tread(STEP.to)));
+  assert.ok(!onStorey(THRESHOLD, DECK));
+  assert.ok(!onStorey(THRESHOLD, COCKPIT));
+});
+
+test('the hatch rim only starts a descent onto a fully deployed ladder at berth', (t) => {
+  quiet();
+  const sky = new THREE.Scene();
+  const craft = buildShip('milano');
+  sky.add(craft);
+  const listeners = new Map();
+  const documentEvents = new Map();
+  const eventTarget = () => ({ addEventListener() {} });
+  const doc = globalThis.document;
+  const oldWindow = globalThis.window;
+  t.after(() => {
+    globalThis.document = doc;
+    globalThis.window = oldWindow;
+  });
+  globalThis.document = {
+    ...doc, documentElement: eventTarget(),
+    addEventListener(name, fn) { documentEvents.set(name, fn); },
+  };
+  globalThis.window = eventTarget();
+  const canvas = {
+    addEventListener(name, fn) { listeners.set(name, fn); },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+  };
+  const camera = new THREE.PerspectiveCamera(62, 4 / 3, 0.05, 1000);
+  const cabin = createCabin({
+    canvas, camera, scene: sky, sorties: { craft: () => ({ craft }) },
+    shade: { style: {} }, onSeated() {}, onControl() {}, busy: () => false, typing: () => false,
+  });
+  let now = 0;
+  const tick = (dt) => cabin.tick(dt, now += dt);
+  assert.ok(cabin.enter('milano'));
+  tick(0.2);
+  assert.deepEqual(cabin.report().feet, plan.areas.find(({ id }) => id === 'bay').spawn.at);
+  camera.aspect = 1.6;
+  camera.updateProjectionMatrix();
+  for (const at of [[HATCH.at[0], DECK + 0.11, HATCH.at[1]], LAYOUT.hatchSwitch, [LAYOUT.hex.x, DECK + 1, FORE + 0.08]]) {
+    const p = new THREE.Vector3(...at).project(camera);
+    assert.ok(p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1, `boarding shows ${at}`);
+  }
+  camera.aspect = 4 / 3;
+  camera.updateProjectionMatrix();
+  assert.ok(cabin.goTo([CLIMB.board.at[0], DECK, 5.41], Math.PI));
+  cabin.scene().updateMatrixWorld(true);
+  listeners.get('mousedown')();
+  documentEvents.get('mousemove')({ movementX: 0, movementY: 425 });
+  const pointAtRim = () => {
+    const p = new THREE.Vector3(CLIMB.board.at[0], DECK + 0.102, 5.9).project(camera);
+    assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, 'the collar is on screen');
+    listeners.get('mousemove')({ clientX: (p.x + 1) * 400, clientY: (1 - p.y) * 300 });
+    tick(0.01);
+    assert.equal(cabin.report().pointing, 'ways-leave');
+  };
+
+  tick(0.01);
+  pointAtRim();
+  cabin.click();
+  assert.equal(cabin.carried(), false, 'the closed hatch blocks the descent');
+  cabin.doors(true);
+  tick(1.28);
+  cabin.click();
+  assert.equal(cabin.carried(), false, 'the moving ladder blocks the descent');
+  tick(0.5);
+  cabin.drive.phase = 'orbit';
+  cabin.setOutside({ scene: sky, craft, kind: 'orbit' });
+  cabin.click();
+  assert.equal(cabin.carried(), false, 'an open hatch needs a docked exterior');
+  cabin.drive.phase = 'docked';
+  cabin.setOutside(null);
+  cabin.click();
+  assert.equal(cabin.carried(), true, 'the deployed ladder at berth allows the descent');
+  tick(3);
+  assert.equal(cabin.report().feet[1], +CLIMB.leave.at[1].toFixed(2), 'the climb reaches the rungs');
+
+  assert.ok(cabin.goTo('cockpit', Math.PI));
+  cabin.doors(false);
+  tick(1.6);
+  const { hull: exterior, parts } = craft.userData;
+  const portPane = cabin.scene().getObjectByName('milano-canopy-port-front');
+  assert.equal(portPane.material.defines.WINDOW_OPTICS, 1);
+  let draws = 0;
+  cabin.prerender({
+    getDrawingBufferSize: (v) => v.set(800, 600),
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+    clear() {},
+    render(scene) {
+      draws += 1;
+      assert.equal(scene, sky);
+      assert.equal(exterior.visible, true, 'the live view includes the Milano’s own hull');
+      assert.equal(parts.windowCover.visible, false, 'the exterior cockpit is absent in the live view');
+    },
+  });
+  assert.equal(draws, 1, 'the tinted panes share one outside pass');
+  assert.equal(exterior.visible, false);
+  assert.equal(parts.windowCover.visible, true);
+});
+
 test('opening the hatch swings the belly door down, then lets the ladder down; shut, the ladder is stowed', () => {
   const parts = hull();
   milano.interior.doors(0, parts, {});
@@ -104,6 +210,36 @@ test('opening the hatch swings the belly door down, then lets the ladder down; s
   assert.ok(parts.hatch.rotation.x > Math.PI / 2 - 1e-9);
   assert.ok(parts.ladder.visible && parts.ladder.position.length() < 1e-9, 'the ladder all the way down');
   milano.interior.doors(0, parts, {});
+});
+
+test('the open collar shows several rungs from a standing eye in the bay', () => {
+  const parts = hull();
+  const scene = new THREE.Scene();
+  const room = milano.interior.build(scene, kit(milano.accent, milano.paint));
+  const [x, z] = HATCH.at;
+  const stand = [x - 0.28, z - 0.87];
+  assert.equal(standAt(plan, ...stand, DECK, true)?.area, 'bay');
+  const eye = new THREE.Vector3(stand[0], DECK + EYE, stand[1]);
+  const bay = scene.getObjectByName('zone:hatch');
+  const ladder = scene.getObjectByName('milano-hatch-ladder');
+  const surfaces = [];
+  bay.traverse((o) => { if (o.isMesh && o.material.visible) surfaces.push(o); });
+  const seen = () => {
+    scene.updateMatrixWorld(true);
+    const depths = new Set();
+    const ray = new THREE.Raycaster();
+    for (let i = -50; i <= 38; i += 1) {
+      const target = new THREE.Vector3(x, DECK, z + i * 0.01);
+      ray.set(eye, target.sub(eye).normalize());
+      const hit = ray.intersectObjects(surfaces, false)[0];
+      if (hit?.object.parent === ladder && hit.point.y > 1) depths.add(Math.round(hit.point.y * 6));
+    }
+    return depths.size;
+  };
+  milano.interior.doors(0, parts, room);
+  assert.equal(seen(), 0);
+  milano.interior.doors(1, parts, room);
+  assert.ok(seen() >= 3, 'three distinct upper treads are visible');
 });
 
 test('opening the hatch puts the hull back as on its berth and forgets the pose', () => {
@@ -171,7 +307,7 @@ test('the wings rest raised on the berth, rise to the high V lifting off, and li
   assert.equal(pose(1).raise, WING.cruise);
   assert.deepEqual(pose(0).blades, BLADES.stow);
   assert.deepEqual(pose(LIFT_K).blades, BLADES.lift);
-  assert.deepEqual(pose(1).blades, BLADES.stow);
+  assert.deepEqual(pose(1).blades, BLADES.transit);
   assert.deepEqual(pose(OPEN).blades, BLADES.spread);
   assert.equal(pose(OPEN).raise, WING.cruise);
 });
@@ -215,6 +351,118 @@ test('the pose never moves faster than its rate, and is as on the berth once hom
   run(4, { phase: 'docked', outside: 'hangar' });
   assert.equal(k, 0);
   assert.equal(POSED.k, 0);
+});
+
+test('the live hangar sortie keeps the fanned lift pose and swivels through the actual rise', () => {
+  const parts = hull();
+  const room = {};
+  const apply = milano.interior.flight.hangar;
+  const wind = { state: 'winding', progress: 1 };
+  const lift = { state: 'lifting', progress: 0.4 };
+  const transit = { state: 'lifting', progress: 1 };
+  apply(parts, 0.65, wind);
+  assert.equal(parts.body.userData.milano.k, LIFT_K);
+  milano.interior.doors(0.35, parts, room);
+  assert.equal(parts.body.userData.milano.k, LIFT_K);
+  apply(parts, 0.8, lift);
+  assert.equal(parts.body.userData.milano.k, LIFT_K);
+  assert.ok(parts.body.userData.milano.s > 0.8);
+  track(5, parts, { phase: 'lift', outside: 'hangar', flight: 1 }, room);
+  assert.equal(parts.body.userData.milano.k, LIFT_K);
+  assert.equal(parts.body.userData.milano.level, 0.8);
+  apply(parts, 1, transit);
+  assert.equal(parts.body.userData.milano.k, 1);
+  assert.equal(parts.body.userData.milano.s, 0);
+  apply(parts, 1, { state: 'outbound', clearance: -1 });
+  assert.equal(parts.body.userData.milano.k, 1);
+  apply(parts, 1, { state: 'outbound', clearance: 13 });
+  assert.ok(parts.body.userData.milano.k > 1 && parts.body.userData.milano.k < OPEN);
+  apply(parts, 1, { state: 'outbound', clearance: 26 });
+  assert.equal(parts.body.userData.milano.k, OPEN);
+  apply(parts, 1, { state: 'charging', progress: 0 });
+  assert.equal(parts.body.userData.milano.k, OPEN);
+  apply(parts, 1, { state: 'charging', progress: 1 });
+  assert.equal(parts.body.userData.milano.k, OPEN);
+  apply(parts, 1, { state: 'arriving', progress: 0.65 });
+  assert.equal(parts.body.userData.milano.k, OPEN);
+  apply(parts, 1, { state: 'inbound', clearance: -1 });
+  assert.equal(parts.body.userData.milano.k, 1);
+  apply(parts, 0.6, { state: 'landing', progress: 0.55 });
+  assert.equal(parts.body.userData.milano.k, LIFT_K);
+  assert.ok(parts.body.userData.milano.s > 0.8);
+  apply(parts, 0, { state: 'docked', progress: 0 });
+  assert.equal(parts.body.userData.milano.k, 0);
+  assert.equal(parts.body.userData.milano.level, 0);
+});
+
+test('skipping out before the wings move still sets the new orbit hull and leaves the berth dark', () => {
+  const parts = hull();
+  const room = {};
+  track(0, parts, { phase: 'lift', outside: 'hangar', flight: 0 }, room);
+  const copy = hull();
+  for (const gear of copy.body.children.filter((child) => child.userData.gear)) gear.visible = false;
+  milano.interior.flight.hangar(parts, 0, { state: 'away', progress: 0 });
+  track(0, parts, { phase: 'orbit', outside: 'orbit' }, room);
+  assert.equal(copy.body.userData.milano.k, OPEN);
+  assert.equal(copy.body.userData.milano.level, 1);
+  assert.equal(parts.body.userData.milano.level, 0);
+  settle(parts, room);
+});
+
+test('the sortie reserves space for the entire wing and nozzle sweep', () => {
+  const parts = hull();
+  const { hangar, hangarBounds: bounds } = milano.interior.flight;
+  const box = new THREE.Box3();
+  const check = ({ max, min }) => {
+    assert.ok(max.x <= bounds.half && -min.x <= bounds.half);
+    assert.ok(max.y <= bounds.tall && -min.y <= bounds.below);
+    assert.ok(max.z <= bounds.fore && -min.z <= bounds.aft);
+  };
+  for (const state of ['winding', 'lifting', 'landing']) {
+    for (let i = 0; i <= 40; i += 1) {
+      const progress = i / 40;
+      hangar(parts, 1, { state, progress });
+      box.setFromObject(parts.body, true);
+      check(box);
+      if (state === 'winding') assert.ok(box.min.y >= 0, 'a nozzle must clear the berth during spool-up');
+    }
+  }
+});
+
+test('all three lift feathers sweep outward from their roots', () => {
+  const parts = hull();
+  milano.interior.flight.hangar(parts, 1, { state: 'lifting', progress: 0.4 });
+  parts.body.updateMatrixWorld(true);
+  const tips = [[], []];
+  for (const [i, feather] of parts.blades.entries()) {
+    const side = i < BLADES.long.length ? -1 : 1;
+    const tip = feather.localToWorld(new THREE.Vector3(side * BLADES.long[i % BLADES.long.length], 0, 0));
+    const root = feather.getWorldPosition(new THREE.Vector3());
+    assert.ok(side * (tip.x - root.x) > 0.95, `feather ${i} must spread outward`);
+    assert.ok(Math.abs(tip.y - root.y) < 1.35 * Math.abs(tip.x - root.x), `feather ${i} stands too steeply`);
+    tips[side < 0 ? 0 : 1].push(tip);
+  }
+  for (const side of tips) {
+    for (let i = 1; i < side.length; i += 1) {
+      assert.ok(side[i - 1].y - side[i].y > 0.80, 'the lift feathers separate in silhouette from ahead and astern');
+    }
+  }
+});
+
+test('the swept prow leaves standing clearance on the approach to the belly ladder', () => {
+  const { body } = hull();
+  body.updateMatrixWorld(true);
+  const shell = body.getObjectByName('milano-exterior');
+  const caster = new THREE.Raycaster();
+  caster.ray.direction.set(0, 1, 0);
+  const { x, half, z: [, forward], ceiling } = BOARDING_LANE;
+  for (let z = 8.4; z <= forward; z += 0.05) {
+    for (const across of [x - half, x, x + half]) {
+      caster.ray.origin.set(across, 0.2, z);
+      caster.far = ceiling(z) - 0.2;
+      assert.equal(caster.intersectObject(shell, true).length, 0, `clearance at x=${across}, z=${z.toFixed(2)}`);
+    }
+  }
 });
 
 test("the jump depends on how far through it is alone, and lights the room within bounds", () => {

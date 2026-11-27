@@ -1,5 +1,5 @@
 // The lounge, the Milano's main deck amidships (frames 29 to 36): a wide, dark, industrial room of
-// grey-brown plate, ribs and beams under warm square lamps. Aft, two great drum housings stand one
+// cold blue-grey plate, ribs and beams under practical lamps. Aft, two great drum housings stand one
 // each side of the aisle, their ribbed casings running back to the stern and a round white grille
 // window in each forward face; the aisle between them runs to the window of triangles in the aft
 // wall, lit gold from outside. Forward of the drums the great round ring frame, grey, with its small
@@ -20,11 +20,11 @@
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS     the lounge (plan.js); its doorways are ways.js's and quarters.js's
 //   build({ zones })       builds into zones.lounge and returns what idle moves
-//   controls               Groot, the puzzle cube
+//   controls               Groot, the puzzle cube and the holo display
 //   idle(t, own, drive)    Groot's dance, the cube's twists, the jump's light in the window
-import { THREE, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, DECK, ROOF, WAIST, WALL, STERN, RING, FORE, LAYOUT, LINING, wallAt } from './plan.js';
-import { PALETTE, LAMP, FACE, lit, materials, hash, dot, bin, quad, block, cube, rod, pipe, mesh, ringFrame, rolls, squareLamp, grilleFace } from './kit.js';
+import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, AFT_WINDOW, DECK, ROOF, WAIST, WALL, STERN, RING, FORE, LAYOUT, LINING, wallAt } from './plan.js';
+import { LAMP, FACE, lit, materials, hash, dot, bin, quad, block, cube, rod, pipe, mesh, squareLamp } from './kit.js';
 import { SECONDS as JUMP, shine } from './jump.js';
 
 export const AREAS = ALL_AREAS.deck;
@@ -36,43 +36,25 @@ export const DOORWAYS = ALL_DOORWAYS.deck;
 
 const TAU = Math.PI * 2;
 const NEAR = FORE - WALL / 2;                       // the lounge's face of the forward wall
-const AFT = STERN + WALL / 2;                       // and of the aft wall
+const AFT = STERN;                                 // the interior face of the window bulkhead
 // The frames down each side, 0.8 m apart, clear of the ring frame.
 const RIBS = [-4.2, -3.4, -2.6, -1.8, -0.6, 0.2, 1.0, 1.8, 2.6, 3.4, 4.2];
 // Where the lining is cut across: its own rows and every rib, so each panel of it lies flat.
 const STATIONS = [...new Set([STERN, ...RIBS, RING, ...LINING.map(([z]) => z).filter((z) => z > STERN && z < FORE), FORE])].sort((a, b) => a - b);
 const DRUM = LAYOUT.drums;
-const RINGS = LAYOUT.ring;
-const TABLE = { ...LAYOUT.table, z: [LAYOUT.table.at[1] - LAYOUT.table.half[1], LAYOUT.table.at[1] + LAYOUT.table.half[1]] };
+const TABLE = {
+  ...LAYOUT.table,
+  at: [LAYOUT.table.at[0], LAYOUT.table.at[1] - 0.035],
+};
 const SCREEN = LAYOUT.screen;
 const BENCH = LAYOUT.bench;
 const WORK = LAYOUT.workbench;
 const CONSOLE = LAYOUT.groot;
-const SEAT = 0.47;                                  // a chair's seat over the floor
-// The window of triangles: its outline [x, y] round from the top left, its shoulders where the
-// sides turn in toward the flat at its foot, and the bar across it.
-const WIN = LAYOUT.window;
-const [WY0, WY1] = WIN.y;
-const SHOULDER = WY1 - 0.65;
-const FOOT = 0.45;
-const MID = 3.5;
-const midX = WIN.half - ((WIN.half - FOOT) * (SHOULDER - MID)) / (SHOULDER - WY0);
-const OUTLINE = [[-WIN.half, WY1], [WIN.half, WY1], [WIN.half, SHOULDER], [FOOT, WY0], [-FOOT, WY0], [-WIN.half, SHOULDER]];
-// Its bars, [x, y] to [x, y], over the outline: the zigzag of the upper row between the top and the
-// bar across, and the lower row's two bars down to the solid plate at the foot (frame 33).
-const S3 = WIN.half / 3;
-const BARS = [
-  [[-midX, MID], [midX, MID]],
-  [[-WIN.half, WY1], [-2 * S3, MID]],
-  [[-S3, WY1], [-2 * S3, MID]],
-  [[-S3, WY1], [0, MID]],
-  [[S3, WY1], [0, MID]],
-  [[S3, WY1], [2 * S3, MID]],
-  [[WIN.half, WY1], [2 * S3, MID]],
-  [[-S3, MID], [0, WY0]],
-  [[S3, MID], [0, WY0]],
-];
-const PLATE = [[-S3, MID], [S3, MID], [0, WY0]];    // the solid plate, pointing down
+const SEAT = 0.46;
+const [WY0, WY1] = LAYOUT.window.y;
+const OUTLINE = AFT_WINDOW.rim.map((i) => AFT_WINDOW.points[i]);
+const WINDOW_JOINTS = AFT_WINDOW.points.map(([x, y], i) => [x, y, [0, 0.056, 0, 0.022, 0.154, 0.116, 0.034, 0, 0.024, 0][i]]);
+const blend = (a, b, p) => a.map((v, i) => v + (b[i] - v) * p);
 // Groot's pot on the console top, toward the aisle.
 const GROOT = { pot: [CONSOLE.at[0] - 0.12, CONSOLE.top, CONSOLE.at[1] - 0.12], high: 0.13 };
 export const GROOT_HEAD = [GROOT.pot[0], GROOT.pot[1] + GROOT.high + 0.2, GROOT.pot[2]];
@@ -176,19 +158,27 @@ function tiled(draw, size, o = {}) {
 // A rib bay of the lining, 0.8 m along by a metre up: three plates, their seams and rivets, a strip
 // of louvres, and the grime of years.
 function wallPlate(pen, w, h) {
-  pen.fillStyle = '#3F3A35';
+  pen.fillStyle = '#343C43';
   pen.fillRect(0, 0, w, h);
-  const plates = [[0.04, 0.05, 0.92, 0.42], [0.04, 0.53, 0.44, 0.42], [0.52, 0.53, 0.44, 0.42]];
+  const plates = [[0.02, 0.035, 0.96, 0.45], [0.02, 0.515, 0.57, 0.46], [0.61, 0.515, 0.37, 0.46]];
   plates.forEach(([x, y, pw, ph], i) => {
-    pen.fillStyle = ['#575049', '#524B44', '#5A534B'][i];
+    pen.fillStyle = ['#59616A', '#4B555E', '#56616C'][i];
     pen.fillRect(x * w, y * h, pw * w, ph * h);
-    pen.fillStyle = '#6A635A';
+    pen.fillStyle = '#737F89';
     pen.fillRect(x * w, y * h, pw * w, 2);
-    pen.fillStyle = '#2A2622';
+    pen.fillStyle = '#242A30';
     for (const [u, v] of [[0.03, 0.05], [0.97, 0.05], [0.03, 0.95], [0.97, 0.95]]) dot(pen, (x + pw * u) * w, (y + ph * v) * h, 2.2);
   });
-  pen.fillStyle = '#26221E';
-  for (let i = 0; i < 7; i += 1) pen.fillRect((0.1 + i * 0.115) * w, 0.62 * h, 0.07 * w, 0.26 * h);
+  pen.fillStyle = '#262D36';
+  pen.fillRect(w * 0.08, h * 0.61, w * 0.44, h * 0.25);
+  for (let i = 0; i < 5; i += 1) {
+    pen.fillStyle = i % 2 ? '#414A53' : '#68737D';
+    pen.fillRect(w * 0.10, (0.635 + i * 0.043) * h, w * 0.4, h * 0.016);
+  }
+  for (let i = 0; i < 115; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(183, 194, 189, 0.09)' : 'rgba(18, 27, 29, 0.17)';
+    pen.fillRect(hash(i, 61) * w, hash(i, 33) * h, 1 + 8 * hash(i, 19), 1);
+  }
   for (let i = 0; i < 14; i += 1) {
     pen.fillStyle = `rgba(20, 16, 12, ${0.12 + 0.12 * hash(i, 5)})`;
     pen.fillRect(hash(i, 3) * w, hash(i, 7) * h * 0.5, 2 + 4 * hash(i, 9), h * (0.2 + 0.4 * hash(i, 11)));
@@ -198,22 +188,22 @@ function wallPlate(pen, w, h) {
 // A metre of the lounge's deck: plates a third of a metre across, worn pale at their edges, with a
 // tread of raised bars on every other one.
 function deckPlate(pen, w, h) {
-  pen.fillStyle = '#1C1B19';
+  pen.fillStyle = '#252A31';
   pen.fillRect(0, 0, w, h);
-  const n = 3;
+  const n = 2;
   for (let i = 0; i < n; i += 1) {
     for (let j = 0; j < n; j += 1) {
       const [x, y, s] = [(i * w) / n + 2, (j * h) / n + 2, w / n - 4];
-      pen.fillStyle = (i + j) % 2 ? '#3C3935' : '#35322E';
+      pen.fillStyle = (i + j) % 2 ? '#505A63' : '#434A53';
       pen.fillRect(x, y, s, s);
-      pen.fillStyle = '#4C4842';
+      pen.fillStyle = '#5C646E';
       pen.fillRect(x, y, s, 2);
       pen.fillRect(x, y, 2, s);
       if ((i + j) % 2) {
-        pen.fillStyle = '#2A2825';
+        pen.fillStyle = '#343B44';
         for (let k = 1; k < 6; k += 1) pen.fillRect(x + 6, y + (k * s) / 6, s - 12, 2);
       }
-      pen.fillStyle = '#1A1917';
+      pen.fillStyle = '#222830';
       for (const [u, v] of [[0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]]) dot(pen, x + u * s, y + v * s, 1.8);
     }
   }
@@ -221,14 +211,14 @@ function deckPlate(pen, w, h) {
 
 // A metre of the ceiling: a dark grating in a pale frame (frames 31, 36).
 function ceilingPlate(pen, w, h) {
-  pen.fillStyle = '#5C5954';
+  pen.fillStyle = '#5F6771';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#1D1C1A';
+  pen.fillStyle = '#282C34';
   pen.fillRect(w * 0.06, h * 0.06, w * 0.88, h * 0.88);
-  pen.fillStyle = '#46433F';
+  pen.fillStyle = '#3E4853';
   for (let i = 1; i < 14; i += 1) pen.fillRect(w * 0.06 + (i * w * 0.88) / 14, h * 0.06, 2, h * 0.88);
   for (let j = 1; j < 14; j += 1) pen.fillRect(w * 0.06, h * 0.06 + (j * h * 0.88) / 14, w * 0.88, 2);
-  pen.fillStyle = '#2E2C29';
+  pen.fillStyle = '#242B31';
   for (const [u, v] of [[0.03, 0.03], [0.97, 0.03], [0.03, 0.97], [0.97, 0.97]]) dot(pen, u * w, v * h, 2.5);
 }
 
@@ -247,136 +237,161 @@ function floorGrille(pen, w, h) {
   pen.strokeRect(2, 2, w - 4, h - 4);
 }
 
-// The forward end face of a drum: a pale rim, a band of slots, a dished face of rings and spokes,
-// bolts, and the seat of the grille window in the middle (frame 32). With `glowing`, only the slots,
-// white, for the drum whose slots are lit.
-function drumFace(pen, w, h, glowing = false) {
-  const [cx, cy, r] = [w / 2, h / 2, w / 2];
-  pen.fillStyle = '#000000';
-  pen.fillRect(0, 0, w, h);
-  if (!glowing) {
-    pen.fillStyle = '#8A8D92';
-    dot(pen, cx, cy, r);
-    pen.fillStyle = '#5C5F64';
-    dot(pen, cx, cy, r * 0.9);
-    pen.fillStyle = '#2E3034';
-    dot(pen, cx, cy, r * 0.86);
+// The platter has real steps. This face adds recessed slots and concentric machining marks.
+function drumFace(pen, w, h) {
+  const r = w / 2;
+  const bands = [[1, '#434E58'], [0.965, '#6A7681'], [0.93, '#29343F'], [0.824, '#46535F'],
+    [0.795, '#56636E'], [0.762, '#333D48'], [0.66, '#5B6773'], [0.565, '#4A5865'], [0.415, '#3A4855']];
+  for (const [radius, colour] of bands) {
+    pen.fillStyle = colour;
+    dot(pen, r, r, r * radius);
   }
-  // The slots, radial, in a band round the rim.
-  pen.fillStyle = glowing ? '#FFFFFF' : '#6E7278';
-  for (let i = 0; i < 48; i += 1) {
-    const a = (i / 48) * TAU;
-    for (const k of [0, 1]) {
-      pen.save();
-      pen.translate(cx + Math.cos(a) * r * (0.71 + k * 0.08), cy + Math.sin(a) * r * (0.71 + k * 0.08));
-      pen.rotate(a);
-      pen.fillRect(-r * 0.03, -r * 0.022, r * 0.06, r * 0.044);
-      pen.restore();
+  for (let i = 0; i < 64; i += 1) {
+    const a = i * TAU / 64;
+    pen.save();
+    pen.translate(r, r);
+    pen.rotate(a);
+    pen.fillStyle = '#202830';
+    pen.fillRect(r * 0.838, -r * 0.022, r * 0.074, r * 0.044);
+    pen.fillStyle = i % 12 < 4 ? '#738492' : '#485764';
+    pen.fillRect(r * 0.85, -r * 0.013, r * 0.052, r * 0.018);
+    if (i % 4 === 0) {
+      pen.fillStyle = '#6F7B86';
+      pen.fillRect(r * 0.40, -r * 0.009, r * 0.38, r * 0.024);
+      pen.fillStyle = '#303B45';
+      pen.fillRect(r * 0.40, r * 0.014, r * 0.38, r * 0.012);
+      dot(pen, r * 0.947, 0, r * 0.018);
+      pen.fillStyle = '#88939F';
+      dot(pen, r * 0.950, -r * 0.005, r * 0.008);
     }
+    pen.restore();
   }
-  if (glowing) return;
-  pen.fillStyle = '#5A5D62';
-  dot(pen, cx, cy, r * 0.64);
-  pen.fillStyle = '#4A4D52';
-  dot(pen, cx, cy, r * 0.58);
-  pen.strokeStyle = '#2A2C30';
-  pen.lineWidth = r * 0.025;
-  for (const k of [0.58, 0.48]) {
+}
+
+function drumGrille(pen, w, h) {
+  const r = w / 2;
+  const glow = pen.createRadialGradient(r, r, 0, r, r, r);
+  glow.addColorStop(0, '#E6F2FC');
+  glow.addColorStop(0.68, '#CCDFEB');
+  glow.addColorStop(1, '#7F9AAD');
+  pen.fillStyle = glow;
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#46545D';
+  pen.lineWidth = r * 0.043;
+  for (const size of [0.28, 0.52, 0.76, 0.98]) {
     pen.beginPath();
-    pen.arc(cx, cy, r * k, 0, TAU);
+    pen.arc(r, r, r * size, 0, TAU);
     pen.stroke();
   }
-  pen.strokeStyle = '#6C7075';
-  pen.lineWidth = r * 0.035;
   for (let i = 0; i < 12; i += 1) {
-    const a = (i / 12) * TAU + 0.13;
+    const a = i * TAU / 12;
     pen.beginPath();
-    pen.moveTo(cx + Math.cos(a) * r * 0.42, cy + Math.sin(a) * r * 0.42);
-    pen.lineTo(cx + Math.cos(a) * r * 0.62, cy + Math.sin(a) * r * 0.62);
+    pen.moveTo(r + Math.cos(a) * r * 0.25, r + Math.sin(a) * r * 0.25);
+    pen.lineTo(r + Math.cos(a) * r, r + Math.sin(a) * r);
     pen.stroke();
   }
-  pen.fillStyle = '#1E2023';
-  for (let i = 0; i < 16; i += 1) dot(pen, cx + Math.cos((i / 16) * TAU) * r * 0.94, cy + Math.sin((i / 16) * TAU) * r * 0.94, r * 0.018);
-  pen.fillStyle = '#222428';
-  dot(pen, cx, cy, r * 0.42);
 }
 
 // A segment of the ring frame: grey plate, a seam at its start with a bolt either side.
 function ringPlate(pen, w, h) {
-  pen.fillStyle = '#7E8287';
+  pen.fillStyle = '#6C7782';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#8D9196';
+  pen.fillStyle = '#838D99';
   pen.fillRect(0, h * 0.15, w, h * 0.12);
-  pen.fillStyle = '#3A3C40';
+  pen.fillStyle = '#303940';
   pen.fillRect(0, 0, 3, h);
-  pen.fillStyle = '#4C4F54';
+  pen.fillStyle = '#495660';
   dot(pen, 8, h * 0.25, 2.5);
   dot(pen, 8, h * 0.75, 2.5);
   pen.fillStyle = 'rgba(40, 34, 28, 0.25)';
   pen.fillRect(w * 0.3, h * 0.55, w * 0.5, h * 0.3);
 }
 
-// The table's lit glass: pale panes lit from below, split by dark lines into triangles (frame 30).
+// Edge-lit opal inserts broken up by the dark centre rail. The glass layer above this
+// image carries the shallow reflection, while the ribs below show through the edges.
 function tableGlass(pen, w, h) {
-  const g = pen.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#CFE4E8');
-  g.addColorStop(0.5, '#EAF6F7');
-  g.addColorStop(1, '#CFE4E8');
-  pen.fillStyle = g;
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#5E7176';
-  pen.lineWidth = Math.max(2, w * 0.02);
-  pen.strokeRect(0, 0, w, h);
-  const rows = 5;
-  for (let j = 0; j <= rows; j += 1) {
+  pen.strokeStyle = 'rgba(203, 214, 199, 0.46)';
+  pen.lineWidth = 1.4;
+  for (const [x, z] of [[0.05, 0.12], [0.59, 0.12], [0.05, 0.43], [0.59, 0.43], [0.05, 0.74], [0.59, 0.74]]) {
     pen.beginPath();
-    pen.moveTo(0, (j * h) / rows);
-    pen.lineTo(w, (j * h) / rows);
+    pen.moveTo(w * x, h * z);
+    pen.lineTo(w * (x + 0.35), h * (z + 0.12));
+    pen.lineTo(w * (x + 0.35), h * z);
+    pen.closePath();
     pen.stroke();
   }
-  for (let j = 0; j < rows; j += 1) {
-    pen.beginPath();
-    pen.moveTo(j % 2 ? 0 : w, (j * h) / rows);
-    pen.lineTo(w / 2, ((j + 1) * h) / rows);
-    pen.lineTo(j % 2 ? w : 0, (j * h) / rows);
-    pen.stroke();
+  pen.fillStyle = 'rgba(216, 237, 230, 0.21)';
+  for (let i = 0; i < 56; i += 1) {
+    const x = w * hash(i, 240);
+    const y = h * hash(i, 241);
+    pen.fillRect(x, y, 1 + 6 * hash(i, 242), 1);
   }
 }
 
-// What the window of triangles looks out on: a city in a gold haze, towers fading into it, a round
-// platform, the sun's glare high to one side (frame 33).
-function goldView(pen, w, h) {
-  const sky = pen.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#F6E2AE');
-  sky.addColorStop(0.55, '#E0B66A');
-  sky.addColorStop(1, '#A87C3C');
-  pen.fillStyle = sky;
-  pen.fillRect(0, 0, w, h);
-  const sun = pen.createRadialGradient(w * 0.78, h * 0.18, 0, w * 0.78, h * 0.18, w * 0.35);
-  sun.addColorStop(0, 'rgba(255, 250, 230, 0.95)');
-  sun.addColorStop(1, 'rgba(255, 240, 200, 0)');
-  pen.fillStyle = sun;
-  pen.fillRect(0, 0, w, h);
-  for (let layer = 0; layer < 3; layer += 1) {
-    pen.fillStyle = ['rgba(150, 110, 55, 0.45)', 'rgba(110, 78, 38, 0.6)', 'rgba(70, 50, 26, 0.8)'][layer];
-    for (let i = 0; i < 16; i += 1) {
-      const x = hash(i, layer + 1) * w;
-      const tw = w * (0.015 + 0.03 * hash(i, layer + 4));
-      const th = h * (0.25 + 0.45 * hash(i, layer + 7)) * (0.6 + 0.25 * layer);
-      pen.fillRect(x, h - th, tw, th);
-      pen.fillRect(x - tw * 0.4, h - th * 0.55, tw * 1.8, h * 0.02);
+// The skyline is laid out on three planes, so the near platforms shift against the distant
+// towers as the owner moves past the window. Window lights and bridges are painted at that depth.
+function skyline(layer) {
+  return (pen, w, h) => {
+    if (layer === 0) {
+      const sky = pen.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#514B49');
+      sky.addColorStop(0.48, '#887754');
+      sky.addColorStop(1, '#4E4945');
+      pen.fillStyle = sky;
+      pen.fillRect(0, 0, w, h);
+      const sun = pen.createRadialGradient(w * 0.57, h * 0.34, 0, w * 0.57, h * 0.34, h * 0.57);
+      sun.addColorStop(0, 'rgba(242, 213, 157, 0.86)');
+      sun.addColorStop(0.19, 'rgba(225, 183, 119, 0.37)');
+      sun.addColorStop(1, 'rgba(255, 239, 195, 0)');
+      pen.fillStyle = sun;
+      pen.fillRect(0, 0, w, h);
     }
-  }
-  pen.fillStyle = 'rgba(60, 70, 80, 0.55)';
-  pen.beginPath();
-  pen.ellipse(w * 0.66, h * 0.72, w * 0.12, h * 0.035, 0, 0, TAU);
-  pen.fill();
-  pen.fillStyle = 'rgba(255, 236, 190, 0.5)';
-  for (let i = 0; i < 40; i += 1) dot(pen, hash(i, 21) * w, h * (0.45 + 0.5 * hash(i, 23)), 1.5);
+    const colours = ['#796B55', '#565348', '#2F373D'];
+    const count = [54, 36, 14][layer];
+    for (let i = 0; i < count; i += 1) {
+      const x = (i + 0.75 * hash(i, layer + 41)) * w / count;
+      const tw = w * (0.007 + hash(i, layer + 7) * 0.013) * (1 + 0.30 * layer);
+      const ridge = Math.sin(i * (layer + 1) * 0.29) ** 2;
+      const th = h * (0.09 + 0.30 * ridge + hash(i, layer + 12) * (0.40 - layer * 0.061));
+      const y = h - th;
+      pen.fillStyle = colours[layer];
+      pen.fillRect(x, y + th * 0.08, tw, th);
+      pen.fillRect(x + tw * 0.29, y, tw * 0.48, th);
+      pen.fillRect(x + tw * 0.44, y - th * 0.065, 2, th * 0.1);
+      pen.fillStyle = layer === 2 ? '#292F34' : 'rgba(38,40,42,0.26)';
+      pen.fillRect(x + tw * 0.68, y + th * 0.08, tw * 0.32, th);
+      pen.fillStyle = `rgba(230,207,156,${(0.06 + 0.38 * (1 - Math.min(1, 2.9 * Math.abs(x / w - 0.58)))).toFixed(2)})`;
+      pen.fillRect(x + tw * 0.03, y + th * 0.085, tw * 0.13, th * (0.65 + 0.35 * hash(i, layer + 9)));
+      pen.fillStyle = layer === 2 ? '#7D796A' : 'rgba(224, 207, 166, 0.28)';
+      pen.fillRect(x - tw * 0.12, y + th * 0.19, tw * 1.24, 3);
+      for (let row = 0; row < th / 12; row += 1) {
+        for (let col = 0; col < 4; col += 1) {
+          if (hash(i + row * 59, col + 43) < 0.42) continue;
+          pen.fillStyle = col === 1 ? 'rgba(149, 186, 207, 0.33)' : `rgba(235,206,152,${0.18 + hash(i + row, 13) * 0.42})`;
+          pen.fillRect(x + tw * (0.13 + col * 0.2), y + th * 0.25 + row * 8, 2, 1.4);
+        }
+      }
+    }
+    if (layer === 0) return;
+    for (const [u, v, r] of [[0.64, 0.63, 0.11], [0.33, 0.69, 0.065]]) {
+      const x = w * (layer === 2 ? u : 1 - u);
+      const y = h * (v + (2 - layer) * 0.13);
+      pen.fillStyle = colours[layer];
+      pen.fillRect(x - w * r * 0.18, y, w * r * 0.36, h * 0.44);
+      pen.beginPath();
+      pen.ellipse(x, y, w * r, h * r * 0.49, 0, 0, TAU);
+      pen.fill();
+      pen.strokeStyle = 'rgba(199, 178, 137, 0.47)';
+      pen.lineWidth = 2;
+      pen.beginPath();
+      pen.ellipse(x, y - 1.5, w * r * 0.86, h * r * 0.37, 0, 0, TAU);
+      pen.stroke();
+    }
+  };
 }
 
 // The holo screen: a star map in red and orange on dark glass, orbits round a blue glow, a column of
-// orange ring readouts down its left side and blocks of figures at its right (frames 31, 34, 35).
+// orange ring readouts down its left side and blocks of figures at its right (frames 31, 35).
 function holoFace(pen, w, h) {
   pen.clearRect(0, 0, w, h);
   pen.fillStyle = 'rgba(70, 14, 10, 0.55)';
@@ -424,7 +439,7 @@ function holoFace(pen, w, h) {
   text(pen, 'M-SHIP 89P13', w * 0.14, h * 0.95, { font: fitFont(pen, 'M-SHIP 89P13', w * 0.3, h * 0.06, FACE, 600), color: 'rgba(255, 180, 140, 0.85)' });
 }
 
-// A switch panel: a dark plate, rows of toggles, and lamps lit red, orange and green (frames 29, 34,
+// A switch panel: a dark plate, rows of toggles, and lamps lit red, orange and green (frames 29,
 // 35). `lamps` are [u, v, colour] over the plate's width and height.
 function switchPanel(lamps, rows = 3) {
   return (pen, w, h) => {
@@ -517,23 +532,33 @@ function consoleFace(pen, w, h) {
 ///////////////
 
 // The bins every fitting gathers into, by the material each is drawn in.
-const PAINTS = ['metal', 'dark', 'machinery', 'pale', 'drum', 'roll', 'chrome', 'white', 'black', 'cushion', 'red', 'lamp', 'warm', 'amber', 'grille', 'redLamp', 'orangeLamp', 'greenLamp'];
+const PAINTS = ['glaze', 'trace', 'ice', 'copper', 'cream', 'metal', 'dark', 'machinery', 'pale', 'drum', 'roll', 'chrome', 'white', 'black', 'cushion', 'red', 'lamp', 'warm', 'amber', 'grille', 'redLamp', 'orangeLamp', 'greenLamp'];
 const fresh = () => Object.fromEntries(PAINTS.map((key) => [key, bin()]));
 
 export function build({ zones }) {
   const g = zones.lounge;
   const M = {
     ...materials(),
-    drum: std(PALETTE.drum, { rough: 0.5, metal: 0.45, flat: false }),
-    chrome: std(PALETTE.chrome, { rough: 0.25, metal: 0.85, flat: false }),
+    metal: std('#596674', { rough: 0.68, metal: 0.18, emissive: '#333D48', ei: 0.20 }),
+    pale: std('#85929D', { rough: 0.53, metal: 0.24 }),
+    machinery: std('#78828D', { rough: 0.56, metal: 0.25, emissive: '#434C56', ei: 0.19 }),
+    dark: std('#333D47', { rough: 0.69, metal: 0.2, emissive: '#303A46', ei: 0.18 }),
+    drum: std('#65717D', { rough: 0.47, metal: 0.29, flat: false, emissive: '#354352', ei: 0.21 }),
+    chrome: std('#B7C6D2', { rough: 0.29, metal: 0.38, flat: false, emissive: '#687D91', ei: 0.29 }),
     white: std('#E4E1D8', { rough: 0.6, flat: false }),
-    black: std('#17181A', { rough: 0.6 }),
-    cushion: std('#B5652C', { rough: 0.55 }),
-    wall: tiled(wallPlate, 256, { rough: 0.75, metal: 0.3 }),
-    floor: tiled(deckPlate, 256, { rough: 0.7, metal: 0.35 }),
-    ceiling: tiled(ceilingPlate, 256, { rough: 0.8, metal: 0.3 }),
-    ring: tiled(ringPlate, 128, { rough: 0.5, metal: 0.45 }),
+    black: std('#262D35', { rough: 0.64, emissive: '#293340', ei: 0.19 }),
+    cushion: std('#986743', { rough: 0.57, flat: false }),
+    roll: std('#835538', { rough: 0.59, flat: false }),
+    wall: tiled(wallPlate, 256, { rough: 0.75, metal: 0.14 }),
+    floor: tiled(deckPlate, 256, { rough: 0.7, metal: 0.22 }),
+    ceiling: tiled(ceilingPlate, 256, { rough: 0.8, metal: 0.16 }),
+    ring: tiled(ringPlate, 128, { rough: 0.54, metal: 0.18 }),
     lamp: lit(LAMP.square),
+    trace: lit('#A95B50'),
+    ice: lit('#AAC8CF'),
+    copper: std('#95603C', { rough: 0.39, metal: 0.29, flat: false }),
+    cream: std('#B9B4A6', { rough: 0.54, flat: false }),
+    glaze: std('#4C6271', { rough: 0.22, metal: 0.26 }),
     warm: lit(LAMP.warm),
     amber: lit(LAMP.amber),
     redLamp: lit(LAMP.red),
@@ -551,7 +576,7 @@ export function build({ zones }) {
   windowAft(g, own, into);
   table(g, own, into);
   chairs(into);
-  screen(g, into);
+  screen(g, own, into);
   bench(into);
   sideRun(g, into);
   portWall(g, into);
@@ -681,66 +706,71 @@ function shell(g, into, M) {
 // The drums
 ///////////////
 
-// The two drum housings either side of the aisle (frames 31, 32): ribbed casings of bands between
-// heavy bolted flanges, running back from the forward end face to the stern; the face's rim of
-// slots and its dished face of rings and spokes; the round white grille window in its middle, in a
-// bezel. Cradles under each, a saddle clamped over its top and the slanted girders from the saddles
-// up into the ceiling. The starboard drum's slots are lit, the port drum's dark, as 32 shows them.
+// Revolve the housing in one skin. The recessed ribs have chamfered shoulders, and the
+// fitted platter steps inward toward the white grille instead of sitting flat on the rim.
+function barrel(profile, sides = 21) {
+  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), sides);
+}
+
 function drums(g, into, M) {
   const [z0, z1] = DRUM.z;
-  const r = DRUM.r;
-  const y = DRUM.y;
-  const bands = [[z1 - 0.18, z1, r + 0.03], [z1 - 0.62, z1 - 0.18, r - 0.04], [z1 - 1.1, z1 - 0.62, r], [z1 - 1.6, z1 - 1.1, r - 0.04], [z1 - 2.1, z1 - 1.6, r], [z0, z1 - 2.1, r - 0.04]];
-  const flanges = [z1 - 0.18, z1 - 0.62, z1 - 1.1, z1 - 1.6, z1 - 2.1];
-  const faceMaterial = (glowing) => {
-    const m = std('#FFFFFF', { rough: 0.55, metal: 0.4 });
-    m.map = canvasTex(512, 512, (pen, w, h) => drumFace(pen, w, h));
-    if (glowing) {
-      m.emissive = new THREE.Color('#FFFFFF');
-      m.emissiveMap = canvasTex(256, 256, (pen, w, h) => drumFace(pen, w, h, true));
-    }
-    return m;
-  };
-  const grilleMaterial = lit('#FFFFFF');
-  grilleMaterial.map = canvasTex(256, 256, grilleFace);
-  grilleMaterial.alphaTest = 0.5;
+  const { r, y, grille } = DRUM;
+  const rings = [z0 + 0.12, z0 + 0.58, z0 + 1.09, z0 + 1.62, z0 + 2.14];
+  const housing = [[r * 0.91, z0]];
+  for (const z of rings) housing.push([r - 0.052, z - 0.062], [r + 0.02, z - 0.027], [r + 0.02, z + 0.025], [r - 0.052, z + 0.075]);
+  housing.push([r - 0.052, z1 - 0.22], [r + 0.078, z1 - 0.15], [r + 0.078, z1 - 0.035], [r, z1]);
+  const facing = [Math.PI / 2, 0, 0];
+  const platter = std('#FFFFFF', { rough: 0.58, metal: 0.19, flat: false, emissive: '#3E4B5A', ei: 0.2 });
+  platter.map = canvasTex(512, 512, drumFace);
+  const litCore = lit('#FFFFFF');
+  litCore.map = canvasTex(256, 256, drumGrille);
+  const faces = bin();
+  const cores = bin();
   for (const side of [1, -1]) {
     const x = side * DRUM.x;
-    for (const [a, b, radius] of bands) put(into.drum, new THREE.CylinderGeometry(radius, radius, b - a, 30, 1, true), [x, y, (a + b) / 2], [Math.PI / 2, 0, 0]);
-    for (const z of flanges) put(into.machinery, new THREE.CylinderGeometry(r + 0.07, r + 0.07, 0.07, 30, 1, false), [x, y, z], [Math.PI / 2, 0, 0]);
-    // The bolted clamps round each flange.
-    for (const z of flanges) {
-      for (let k = 0; k < 6; k += 1) {
-        const a = (k / 6) * TAU + 0.2;
-        cube(into.dark, [x + Math.cos(a) * (r + 0.08), y + Math.sin(a) * (r + 0.08), z], [0.07, 0.07, 0.13]);
+    put(into.drum, barrel(housing), [x, y, 0], facing);
+    const dish = barrel([
+      [r, z1], [r * 0.93, z1 + 0.028], [r * 0.82, z1 + 0.015], [r * 0.79, z1 - 0.014],
+      [r * 0.69, z1 - 0.035], [r * 0.56, z1 - 0.060], [grille + 0.033, z1 - 0.091],
+    ], 32);
+    const uv = dish.attributes.uv;
+    const p = dish.attributes.position;
+    for (let i = 0; i < p.count; i += 1) uv.setXY(i, 0.5 + p.getX(i) / (2 * r), 0.5 - p.getZ(i) / (2 * r));
+    put(faces, dish, [x, y, 0], facing);
+    put(into.dark, barrel([[grille + 0.033, z1 - 0.091], [grille - 0.014, z1 - 0.122],
+      [grille - 0.014, z1 - 0.162]], 32), [x, y, 0], facing);
+    put(cores, new THREE.CircleGeometry(grille - 0.013, 32), [x, y, z1 - 0.160]);
+    put(into.chrome, new THREE.TorusGeometry(grille + 0.016, 0.011, 4, 30), [x, y, z1 - 0.093]);
+
+    for (const z of [rings[0], rings[2], rings[4]]) {
+      for (let i = 0; i < 4; i += 1) {
+        const a = 0.40 + i * TAU / 6;
+        const clamp = [x + Math.cos(a) * (r + 0.025), y + Math.sin(a) * (r + 0.025), z];
+        put(into.machinery, new THREE.BoxGeometry(0.094, 0.035, 0.13), clamp, [0, 0, a - Math.PI / 2]);
       }
     }
-    // The end face, its grille and the bezel round it.
-    const face = new THREE.Mesh(new THREE.CircleGeometry(r + 0.03, 40), faceMaterial(side < 0));
-    face.position.set(x, y, z1 + 0.002);
-    face.name = side > 0 ? 'milano-drum-port' : 'milano-drum-starboard';
-    g.add(face);
-    const grille = new THREE.Mesh(new THREE.CircleGeometry(DRUM.grille, 32), grilleMaterial);
-    grille.position.set(x, y, z1 + 0.045);
-    g.add(grille);
-    put(into.chrome, new THREE.TorusGeometry(DRUM.grille + 0.03, 0.03, 5, 28), [x, y, z1 + 0.045]);
-    put(into.dark, new THREE.CylinderGeometry(DRUM.grille + 0.06, DRUM.grille + 0.06, 0.04, 28, 1, true), [x, y, z1 + 0.02], [Math.PI / 2, 0, 0]);
-    put(into.machinery, new THREE.TorusGeometry(r + 0.02, 0.035, 5, 36), [x, y, z1 + 0.01]);
-    // The cradles under it and the saddles over its top, and the slanted girders up to the ceiling.
-    for (const z of [z1 - 0.5, z0 + 0.45]) {
-      cube(into.dark, [x, DECK + 0.08, z], [1.1, 0.16, 0.3]);
-      cube(into.machinery, [x + side * 0.55, DECK + 0.35, z], [0.12, 0.5, 0.26]);
+    if (side < 0) {
+      for (const angle of [0.65, 0.84, 1.03, 2.15, 2.34]) {
+        const at = [x + (r + 0.029) * Math.cos(angle), y + (r + 0.029) * Math.sin(angle), z1 - 0.08];
+        const tangent = [-Math.sin(angle), Math.cos(angle), 0];
+        block(into.pale, at, [tangent, [Math.cos(angle), Math.sin(angle), 0], [0, 0, 1]], [0.043, 0.006, 0.029]);
+      }
     }
-    for (const z of [z1 - 0.4, z1 - 1.85]) {
-      cube(into.machinery, [x, y + r + 0.08, z], [0.5, 0.16, 0.36]);
-      cube(into.dark, [x, y + r + 0.02, z], [0.62, 0.05, 0.4]);
-      girder(into, [x - side * 0.1, y + r + 0.14, z], [side * 0.55, ROOF - 0.05, z + 0.35], 0.16, 0.24);
-      pipe(into.chrome, [x + side * 0.2, y + r + 0.16, z - 0.12], [side * 0.9, ROOF - 0.12, z + 0.2], 0.025, 6);
+    for (const z of [z1 - 0.43, z0 + 0.43]) {
+      cube(into.dark, [x, DECK + 0.09, z], [1.15, 0.18, 0.33]);
+      cube(into.metal, [x, y + r + 0.024, z], [0.64, 0.11, 0.38]);
+      put(into.machinery, new THREE.CylinderGeometry(0.11, 0.15, 0.09, 10), [x, y + r + 0.106, z]);
+      cube(into.dark, [x + side * 0.22, y + r + 0.082, z], [0.13, 0.10, 0.28]);
+      pipe(into.chrome, [x + side * 0.28, y + r + 0.15, z - 0.11], [x + side * 0.51, ROOF - 0.22, z - 0.05], 0.027, 7);
+      girder(into, [x + side * 0.25, y + r + 0.076, z], onLining(side, z - 0.38, ROOF - 0.22, 0.02), 0.13, 0.14);
     }
-    // A box of plant on the floor in the drum's lee, and its hose up into the casing.
-    cube(into.machinery, [side * 0.92, DECK + 0.22, z1 - 0.3], [0.22, 0.44, 0.3]);
-    pipe(into.black, [side * 0.92, DECK + 0.44, z1 - 0.3], [x - side * 0.6, y - 0.2, z1 - 0.55], 0.03, 6);
+    const manifold = [x + side * 0.72, DECK + 0.34, z1 - 0.3];
+    put(into.metal, new THREE.CylinderGeometry(0.155, 0.18, 0.33, 12), manifold);
+    put(into.machinery, new THREE.CylinderGeometry(0.174, 0.174, 0.032, 12), [manifold[0], manifold[1] + 0.14, manifold[2]]);
+    pipe(into.chrome, manifold, [x + side * 0.39, y - 0.28, z1 - 0.56], 0.038, 8);
   }
+  mesh(g, faces, platter, 'milano-drum-platters');
+  mesh(g, cores, litCore, 'milano-drum-grilles');
 }
 
 // A heavy slanted girder from `a` to `b`, `wide` across and `deep` down, with a row of lightening
@@ -753,10 +783,11 @@ function girder(into, a, b, wide, deep) {
   const up = new THREE.Vector3().crossVectors(side, new THREE.Vector3(...u)).normalize();
   const mid = [0, 1, 2].map((d) => (a[d] + b[d]) / 2);
   block(into.pale, mid, [u, side.toArray(), up.toArray()], [l / 2, wide / 2, deep / 2]);
-  for (let i = 1; i < 6; i += 1) {
+  const slots = Math.min(4, Math.floor(l / 0.19));
+  for (let i = 1; i <= slots; i += 1) {
     for (const s of [1, -1]) {
-      const at = [0, 1, 2].map((d) => a[d] + (along[d] * i) / 6 + side.getComponent(d) * s * (wide / 2 + 0.004));
-      block(into.black, at, [u, side.toArray(), up.toArray()], [0.05, 0.004, deep * 0.25]);
+      const at = [0, 1, 2].map((d) => a[d] + (along[d] * i) / (slots + 1) + side.getComponent(d) * s * (wide / 2 + 0.002));
+      block(into.dark, at, [u, side.toArray(), up.toArray()], [0.041, 0.002, deep * 0.24]);
     }
   }
 }
@@ -765,111 +796,240 @@ function girder(into, a, b, wide, deep) {
 // The ring frame
 ///////////////
 
-// The great round ring frame between the drums and the table (frames 30, 35, 39): grey, segmented
-// and bolted, lipped at both edges of its opening, its small lamps round the inside, a switch panel
-// on its port side, standing on a sill each side; above the drums, the bulkhead between it and the
-// lining.
+// Successive circular crowns bend aft into the drum saddles. Lower legs flare around
+// the machinery. From the table either grille has a direct sightline between the supports.
 function ringFrameAt(g, into, M) {
   const ring = bin();
-  ringFrame(ring, [0, RINGS.y, RING], RINGS.r, RINGS.outer, 0.3, DECK, { sides: 40, bulbs: into.warm, lamps: [-1.2, -0.75, -0.3, 0.3, 0.75, 1.2] });
-  for (const dz of [-1, 1]) ringFrame(ring, [0, RINGS.y, RING + dz * 0.17], RINGS.r - 0.04, RINGS.r + 0.08, 0.05, DECK, { sides: 40 });
-  mesh(g, ring, M.ring, 'milano-ring');
-  for (const side of [1, -1]) {
-    cube(into.dark, [side * 2.15, DECK + 0.1, RING], [1.3, 0.2, 0.36]);
-    cube(into.machinery, [side * 1.75, DECK + 0.45, RING], [0.2, 0.5, 0.34]);
-  }
-  // The switch panel on the ring's port side, upright on its forward face.
-  const a = 1.32;
-  const mid = (RINGS.r + RINGS.outer) / 2;
-  const [px, py] = [mid * Math.sin(a), RINGS.y + mid * Math.cos(a)];
-  cube(into.dark, [px, py, RING + 0.16], [0.2, 0.36, 0.03]);
-  sign(g, 0.17, 0.32, switchPanel([[0.3, 0.16, LAMP.green], [0.55, 0.16, LAMP.red], [0.75, 0.3, LAMP.amber]]), { x: px, y: py, z: RING + 0.18, ppm: 400 });
-  // The bulkhead above the drums, between the ring's outer edge and the lining, seen from both
-  // sides, and the beam along its foot.
-  const bulkhead = std(PALETTE.metal, { rough: 0.65, metal: 0.35, side: THREE.DoubleSide });
-  const cut = DRUM.y + DRUM.r + 0.25;
-  const roofX = Math.sqrt(Math.max(0, RINGS.outer ** 2 - (ROOF - RINGS.y) ** 2));
-  const cutX = Math.sqrt(Math.max(0, RINGS.outer ** 2 - (cut - RINGS.y) ** 2));
-  const a0 = Math.atan2(roofX, ROOF - RINGS.y);
-  const a1 = Math.atan2(cutX, cut - RINGS.y);
-  for (const side of [1, -1]) {
-    const points = [[wallAt(RING, cut), cut], [wallAt(RING, ROOF), ROOF], [roofX, ROOF]];
-    for (let k = 1; k < 8; k += 1) {
-      const t = a0 + ((a1 - a0) * k) / 8;
-      points.push([RINGS.outer * Math.sin(t), RINGS.y + RINGS.outer * Math.cos(t)]);
+  for (const [z, radius, band, saddle] of [[RING + 0.08, 1.92, 0.24, -0.93], [RING - 0.80, 1.74, 0.15, -0.51]]) {
+    const y = ROOF - radius - 0.14;
+    const steps = 24;
+    const point = (r, a, dz) => {
+      const flare = 0.42 * Math.sin(a) ** 5;
+      const sweep = saddle * Math.sin(a) ** 2;
+      return [r * Math.sin(a) + flare, y + r * Math.cos(a), z + sweep + dz];
+    };
+    for (let i = 0; i < steps; i += 1) {
+      const a = -1.05 + 2.10 * i / steps;
+      const b = -1.05 + 2.10 * (i + 1) / steps;
+      const ia = point(radius, a, 0.064);
+      const ib = point(radius, b, 0.064);
+      const oa = point(radius + band, a, 0.015);
+      const ob = point(radius + band, b, 0.015);
+      const back = (p) => [p[0], p[1], p[2] - 0.14];
+      quad(ring, [ia, ib, ob, oa], [0, 0, 1]);
+      quad(into.dark, [back(ia), back(ib), ib, ia], [-(ia[0] + ib[0]) / 2, -0.8, 0]);
+      quad(into.metal, [back(oa), back(ob), ob, oa], [oa[0] + ob[0], 1, 0]);
+      quad(ring, [back(ia), back(ib), back(ob), back(oa)], [0, 0, -1]);
+      if (i % 4 === 1) {
+        const p = point(radius + band * 0.38, (a + b) / 2, 0.05);
+        cube(into.machinery, p, [0.075, 0.048, 0.035]);
+        cube(into.lamp, [p[0], p[1], p[2] + 0.019], [0.046, 0.022, 0.006]);
+      }
     }
-    points.push([cutX, cut]);
-    const wall = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(side * x, y)))), bulkhead);
-    wall.position.z = RING;
-    g.add(wall);
-    rod(into.dark, [side * cutX, cut, RING], [side * wallAt(RING, cut), cut, RING], 0.1);
+    for (const side of [-1, 1]) {
+      const a = point(radius + band * 0.46, side * 1.05, -0.07);
+      const b = [side * (DRUM.x + 0.69), DECK + 0.15, a[2] - 0.42];
+      girder(into, a, b, 0.17, 0.22);
+      cube(into.dark, b, [0.34, 0.30, 0.37]);
+    }
   }
+  mesh(g, ring, M.ring, 'milano-ring');
+  const x = 2.34;
+  const y = 3.91;
+  const z = RING - 0.66;
+  cube(into.dark, [x, y, z], [0.16, 0.28, 0.065]);
+  sign(g, 0.14, 0.22, switchPanel([[0.3, 0.16, LAMP.green], [0.55, 0.16, LAMP.red], [0.75, 0.3, LAMP.amber]]), { x, y, z: z + 0.034, ppm: 400 });
 }
 
 ///////////////
 // The window of triangles
 ///////////////
 
-// The wide faceted window in the aft wall (frames 32, 33): triangular panes in heavy frames, the
-// solid plate at its foot, bolts round it, the gold view beyond. Its glass is kept so the jump can
-// tint it.
-function windowAft(g, own, into) {
-  const z = AFT + 0.04;
-  const view = lit('#FFFFFF');
-  view.map = canvasTex(520, 360, goldView);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2 * WIN.half + 0.1, WY1 - WY0 + 0.1), view);
-  glass.position.set(0, (WY0 + WY1) / 2, AFT - 0.03);
-  glass.name = 'milano-window';
-  g.add(glass);
-  own.window = { material: view, colour: new THREE.Color('#FFFFFF') };
-  const along = (x, y, nx, ny) => [[nx - x, ny - y, 0], [-(ny - y), nx - x, 0], [0, 0, 1]];
-  OUTLINE.forEach(([x, y], i) => {
-    const [nx, ny] = OUTLINE[(i + 1) % OUTLINE.length];
-    block(into.dark, [(x + nx) / 2, (y + ny) / 2, z - 0.02], along(x, y, nx, ny), [Math.hypot(nx - x, ny - y) / 2 + 0.07, 0.1, 0.06]);
-    for (let k = 1; k < 4; k += 1) {
-      const l = Math.hypot(nx - x, ny - y);
-      const [ox, oy] = [-(ny - y) / l, (nx - x) / l];
-      cube(into.chrome, [x + ((nx - x) * k) / 4 - ox * 0.06, y + ((ny - y) * k) / 4 - oy * 0.06, z + 0.045], [0.025, 0.025, 0.02]);
-    }
+// Each pane has its own stepped metal reveal. The inner gasket follows the pane across
+// the folded surface so the bars narrow into joints rather than crossing like flat straps.
+function reveal(points, inset, lift) {
+  const centre = points[0].map((_, dim) => points.reduce((sum, p) => sum + p[dim], 0) / points.length);
+  return points.map((p) => {
+    const run = Math.hypot(p[0] - centre[0], p[1] - centre[1]);
+    const inner = blend(p, centre, inset / run);
+    return [inner[0], inner[1], AFT + inner[2] + lift];
   });
-  for (const [[x, y], [nx, ny]] of BARS) block(into.machinery, [(x + nx) / 2, (y + ny) / 2, z - 0.03], along(x, y, nx, ny), [Math.hypot(nx - x, ny - y) / 2, 0.035, 0.04]);
-  tri(into.metal, ...PLATE.map(([x, y]) => [x, y, z - 0.04]), [0, 0, 1]);
-  for (const [x, y] of [[-S3 + 0.12, MID - 0.08], [S3 - 0.12, MID - 0.08], [0, WY0 + 0.2]]) cube(into.dark, [x, y, z - 0.03], [0.025, 0.025, 0.02]);
+}
+
+function rims(into, outer, inner) {
+  for (let i = 0; i < outer.length; i += 1) {
+    const next = (i + 1) % outer.length;
+    quad(into, [outer[i], outer[next], inner[next], inner[i]], [0, 0, 1]);
+  }
+}
+
+function windowAft(g, own, into) {
+  const mark = part(g, 'milano-window', [0, (WY0 + WY1) / 2, AFT]);
+  own.window = [];
+  const views = [[25, 12, -11.2, -0.42], [9.3, 4.6, -4.2, 0.46], [4.8, 2.28, -1.12, -0.26]];
+  for (const [layer, [width, high, depth, offset]] of views.entries()) {
+    const view = lit('#FFFFFF');
+    view.map = canvasTex(1024, 512, skyline(layer));
+    view.transparent = layer > 0;
+    view.alphaTest = layer > 0 ? 0.12 : 0;
+    const vista = new THREE.Mesh(new THREE.PlaneGeometry(width, high), view);
+    vista.position.set(offset, -0.24 - layer * 0.13, depth);
+    mark.add(vista);
+    own.window.push(view);
+  }
+
+  const clear = bin();
+  const glazing = [];
+  for (const [i, pane] of AFT_WINDOW.panes.entries()) {
+    const points = pane.map((j) => WINDOW_JOINTS[j]);
+    const seams = reveal(points, 0, 0.073);
+    const width = [0.042, 0.057, 0.055, 0.068, 0.046, 0.044, 0.054, 0.061, 0.047, 0.054][i];
+    const bevel = reveal(points, width, 0.073);
+    const edge = reveal(points, width + 0.019, 0.017);
+    const seat = reveal(points, width + 0.031, 0.012);
+    rims(into.machinery, seams, bevel);
+    rims(into[i === 1 || i === 3 || i === 7 ? 'metal' : 'pale'], bevel, edge);
+    rims(into.dark, edge, seat);
+    if (i === AFT_WINDOW.insert) {
+      const inset = reveal(points, 0.113, 0.008);
+      rims(into.machinery, seat, inset);
+      tri(into.metal, ...inset, [0, 0, 1]);
+      for (const [x, y, z] of reveal(points, 0.136, 0.017)) {
+        put(into.chrome, new THREE.CylinderGeometry(0.011, 0.012, 0.005, 6), [x, y, z], [Math.PI / 2, 0, 0]);
+      }
+    } else {
+      tri(clear, ...seat, [0, 0, 1]);
+      const tint = new THREE.Color(['#E0D0B3', '#B2C5CF', '#DED8C9', '#CAD6DD', '#A7BAC8'][i % 5]);
+      for (let j = 0; j < 3; j += 1) glazing.push(tint.r, tint.g, tint.b);
+    }
+  }
+
+  const glass = std('#8B9DAA', { opacity: 0.17, rough: 0.26, metal: 0.08, flat: false });
+  glass.vertexColors = true;
+  glass.depthWrite = false;
+  glass.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 sight = normalize(vViewPosition);
+      float reflectance = pow(1.0 - max(dot(sight, normal), 0.0), 2.6);
+      vec3 reflected = reflect(-sight, normal);
+      float strip = smoothstep(0.57, 0.83, dot(reflected, normalize(vec3(-0.43, 0.79, 0.45))));
+      outgoingLight += diffuseColor.rgb * (0.09 + 0.28 * strip);
+      diffuseColor.a += reflectance * 0.35 + strip * 0.12;
+      #include <opaque_fragment>`);
+  };
+  const panes = mesh(g, clear, glass, 'milano-window-panes');
+  panes.geometry.setAttribute('color', new THREE.Float32BufferAttribute(glazing, 3));
+  for (const [i, radius] of [[1, 0.070], [4, 0.093], [5, 0.080]]) {
+    const [x, y, depth] = WINDOW_JOINTS[i];
+    put(into.metal, new THREE.CylinderGeometry(radius, radius * 0.82, 0.040, 6),
+      [x, y, AFT + depth + 0.071], [Math.PI / 2, 0, Math.PI / 6]);
+    for (const offset of [-0.30, 0.30]) {
+      put(into.chrome, new THREE.CylinderGeometry(0.012, 0.014, 0.009, 6),
+        [x + radius * offset, y + 0.012, AFT + depth + 0.092], [Math.PI / 2, 0, 0]);
+    }
+  }
+
+  const perimeter = OUTLINE.map(([x, y]) => [x, y, AFT + 0.092]);
+  const flange = OUTLINE.map(([x, y]) => [x * 1.076, 3.5 + (y - 3.5) * 1.105, AFT + 0.025]);
+  const crown = OUTLINE.map(([x, y]) => [x * 1.033, 3.5 + (y - 3.5) * 1.047, AFT + 0.105]);
+  rims(into.dark, flange, crown);
+  rims(into.metal, crown, perimeter);
+  for (let i = 0; i < perimeter.length; i += 1) {
+    const next = (i + 1) % perimeter.length;
+    for (const t of [0.22, 0.73]) {
+      const at = blend(crown[i], crown[next], t);
+      put(into.chrome, new THREE.CylinderGeometry(0.012, 0.014, 0.008, 6), at, [Math.PI / 2, 0, 0]);
+    }
+  }
 }
 
 ///////////////
 // The table and its clutter
 ///////////////
 
-// The long table on its pedestal (frames 30, 31, 32, 35): the lit glass top in a dark rim over a
-// thick sloping apron, one finned pedestal on a foot plate; on it cups, plates of food, a tablet, a
-// sheet or two, tools, a gadget, the lamp on its post and the puzzle cube.
+// Rounded table section, starting at the forward edge and running clockwise.
+function tabletop(inset, y) {
+  const a = TABLE.half[0] - inset;
+  const b = TABLE.half[1] - inset;
+  const c = 0.11;
+  return [[-a + c, b], [a - c, b], [a, b - c], [a, -b + c], [a - c, -b], [-a + c, -b],
+    [-a, -b + c], [-a, b - c]].map(([x, z]) => [x, y, TABLE.at[1] + z]);
+}
+
+function tableEdging(into, outer, inner) {
+  outer.forEach((p, i) => {
+    const j = (i + 1) % outer.length;
+    const q = outer[j];
+    const facing = [(p[0] + q[0]) / 2, p[1] - inner[i][1], (p[2] + q[2]) / 2 - TABLE.at[1]];
+    quad(into, [p, q, inner[j], inner[i]], facing);
+  });
+}
+
+// The glass and its rounded metal trim sit over a shallow sloped apron and a single
+// braced pedestal. Offset the switches, cups and lamp from the clear traffic on both sides.
 function table(g, own, into) {
-  const [x0, z0] = [-TABLE.half[0], TABLE.z[0]];
-  const [x1, z1] = [TABLE.half[0], TABLE.z[1]];
+  const [hw, hz] = TABLE.half;
+  const [, z] = TABLE.at;
   const top = TABLE.top;
-  const glass = lit('#FFFFFF');
-  glass.map = canvasTex(120, 280, tableGlass);
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.08, z1 - z0 - 0.08).rotateX(-Math.PI / 2), glass);
-  sheet.position.set(0, top + 0.001, TABLE.at[1]);
-  sheet.name = 'milano-table-glass';
-  g.add(sheet);
-  for (const [a, b] of [[[x0, z0], [x1, z0]], [[x1, z0], [x1, z1]], [[x1, z1], [x0, z1]], [[x0, z1], [x0, z0]]]) rod(into.dark, [a[0], top - 0.005, a[1]], [b[0], top - 0.005, b[1]], 0.05);
-  cube(into.machinery, [0, top - 0.08, TABLE.at[1]], [x1 - x0, 0.1, z1 - z0], ['+v']);
-  block(into.machinery, [0, top - 0.2, TABLE.at[1]], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [x1 - 0.12, 0.07, (z1 - z0) / 2 - 0.15], ['+v']);
-  for (const s of [1, -1]) quad(into.machinery, [[s * x1, top - 0.13, z0], [s * x1, top - 0.13, z1], [s * (x1 - 0.12), top - 0.27, z1 - 0.15], [s * (x1 - 0.12), top - 0.27, z0 + 0.15]], [s, -1, 0]);
-  // The pedestal and its fins, on a foot plate.
-  cube(into.dark, [0, (DECK + top - 0.27) / 2, TABLE.at[1]], [0.18, top - 0.27 - DECK, 0.24]);
-  for (const dz of [-1, 1]) block(into.machinery, [0, (DECK + top - 0.27) / 2, TABLE.at[1] + dz * 0.3], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.025, (top - 0.27 - DECK) / 2, 0.22]);
-  cube(into.dark, [0, DECK + 0.025, TABLE.at[1]], [0.5, 0.05, 1.1]);
+  const panelTop = tabletop(0.054, top);
+  const sheet = new THREE.ShapeGeometry(new THREE.Shape(panelTop.map(([x, , at]) => new THREE.Vector2(x, -at + z))));
+  const uv = sheet.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, 0.5 + uv.getX(i) / (2 * (hw - 0.054)), 0.5 + uv.getY(i) / (2 * (hz - 0.054)));
+  sheet.rotateX(-Math.PI / 2);
+  const enamel = basic('#FFFFFF', { opacity: 0.53, depthWrite: false });
+  enamel.map = canvasTex(384, 896, tableGlass);
+  const light = new THREE.Mesh(sheet, enamel);
+  light.position.set(0, top - 0.042, z);
+  light.name = 'milano-table-inlay';
+  g.add(light);
+  const polished = std('#619E96', { rough: 0.14, metal: 0.09, opacity: 0.26, flat: false });
+  polished.depthWrite = false;
+  const glass = new THREE.Mesh(sheet, polished);
+  glass.position.set(0, top, z);
+  glass.name = 'milano-table-glass';
+  g.add(glass);
+  light.renderOrder = 1;
+  glass.renderOrder = 2;
+  const bevel = tabletop(0.037, top - 0.016);
+  const edge = tabletop(0.035, top - 0.066);
+  tableEdging(into.ice, panelTop, bevel);
+  tableEdging(into.glaze, bevel, edge);
+  tableEdging(into.ice, edge, tabletop(0.061, top - 0.075));
+
+  const topRim = tabletop(0.010, top - 0.070);
+  const lip = tabletop(0, top - 0.088);
+  const bottom = tabletop(0.008, top - 0.119);
+  const inner = tabletop(0.059, top - 0.076);
+  tableEdging(into.chrome, topRim, inner);
+  tableEdging(into.machinery, topRim, lip);
+  tableEdging(into.metal, lip, bottom);
+  tableEdging(into.dark, bottom, tabletop(0.092, top - 0.153));
+  for (const side of [-1, 1]) {
+    for (const at of [-0.69, -0.24, 0.40, 0.74]) {
+      cube(into.warm, [side * (hw + 0.001), top - 0.101, z + at], [0.004, 0.011, 0.21]);
+    }
+    cube(into.warm, [0, top - 0.101, z + side * (hz + 0.001)], [0.45, 0.011, 0.004]);
+  }
+  cube(into.machinery, [0, top - 0.11, z], [0.72, 0.05, 0.28]);
+  put(into.metal, new THREE.CylinderGeometry(0.23, 0.28, 0.05, 12), [0, DECK + 0.026, z]);
+  put(into.machinery, new THREE.CylinderGeometry(0.090, 0.115, top - DECK - 0.16, 12), [0, (DECK + top - 0.16) / 2 + 0.035, z]);
+  put(into.dark, new THREE.CylinderGeometry(0.14, 0.135, 0.09, 12), [0, top - 0.19, z]);
+  for (const side of [-1, 1]) {
+    quad(into.metal, [[0, DECK + 0.07, z + side * 0.24], [0, top - 0.151, z + side * 0.79],
+      [0, top - 0.145, z + side * 0.15], [0, DECK + 0.07, z + side * 0.08]], [side, 0, 0]);
+    rod(into.machinery, [0, DECK + 0.07, z + side * 0.24], [0, top - 0.151, z + side * 0.79], 0.038);
+  }
 
   // The clutter: cups, plates with food, the tablet, papers, tools, a gadget.
   const on = top + 0.005;
   for (const [x, z, r, hh] of [[0.22, 1.25, 0.036, 0.11], [-0.28, 1.7, 0.036, 0.11], [0.12, 2.75, 0.04, 0.1], [-0.18, 2.95, 0.03, 0.09]]) {
     put(into.white, new THREE.CylinderGeometry(r, r * 0.78, hh, 12, 1, true), [x, on + hh / 2, z]);
-    put(into.black, new THREE.CircleGeometry(r * 0.92, 12), [x, on + hh * 0.8, z], [-Math.PI / 2, 0, 0]);
+    put(into.chrome, new THREE.TorusGeometry(r - 0.002, 0.0032, 4, 12), [x, on + hh, z], [Math.PI / 2, 0, 0]);
+    put(into.black, new THREE.CircleGeometry(r * 0.91, 12), [x, on + hh * 0.8, z], [-Math.PI / 2, 0, 0]);
   }
-  put(into.chrome, new THREE.CylinderGeometry(0.04, 0.04, 0.13, 10, 1, false), [0.3, on + 0.065, 2.35]);
+  put(into.chrome, new THREE.CylinderGeometry(0.04, 0.036, 0.13, 12, 1, true), [0.3, on + 0.065, 2.35]);
+  put(into.chrome, new THREE.TorusGeometry(0.031, 0.008, 5, 12, Math.PI * 1.35), [0.34, on + 0.078, 2.35], [0, 0, -2.1]);
+  put(into.dark, new THREE.CircleGeometry(0.035, 12), [0.3, on + 0.095, 2.35], [-Math.PI / 2, 0, 0]);
   for (const [x, z] of [[-0.15, 1.15], [0.2, 2.05]]) {
     put(into.white, new THREE.CylinderGeometry(0.11, 0.08, 0.018, 16), [x, on + 0.009, z]);
     for (let k = 0; k < 3; k += 1) put(into.amber, new THREE.SphereGeometry(0.03, 6, 4), [x + 0.04 * Math.cos(k * 2.1), on + 0.022, z + 0.04 * Math.sin(k * 2.1)], [0, 0, 0], [1, 0.4, 0.8]);
@@ -884,8 +1044,8 @@ function table(g, own, into) {
   cube(into.amber, [0.05, on + 0.06, 1.889], [0.12, 0.02, 0.003]);
   // The tablet, its screen lit.
   cube(into.black, [-0.2, on + 0.008, 2.55], [0.2, 0.014, 0.27]);
-  const tablet = sign(g, 0.17, 0.24, tabletFace, { x: -0.2, y: on + 0.016, z: 2.55, rx: -Math.PI / 2, ppm: 300 });
-  tablet.rotation.z = 0.2;
+  const tablet = sign(g, 0.17, 0.24, tabletFace, { x: -0.2, y: on + 0.016, z: 2.55, rx: -Math.PI / 2, ppm: 400 });
+  tablet.rotation.z = 0.05;
   // Papers.
   for (const [x, z, turn] of [[0.15, 1.6, 0.3], [-0.22, 2.15, -0.5]]) panel(g, 0.21, 0.29, paper, [x, on + 0.003, z], 0, { ppm: 200 }).rotation.set(-Math.PI / 2, 0, turn);
   // The lamp on a post at the table's far end (frame 35): a foot, an upright with a bend and a lamp
@@ -895,8 +1055,9 @@ function table(g, own, into) {
   pipe(into.chrome, [lx, on + 0.03, lz], [lx, on + 0.36, lz], 0.012, 6);
   pipe(into.chrome, [lx, on + 0.36, lz], [lx - 0.06, on + 0.44, lz - 0.02], 0.012, 6);
   pipe(into.chrome, [lx - 0.06, on + 0.44, lz - 0.02], [lx - 0.06, on + 0.5, lz - 0.02], 0.012, 6);
-  cube(into.dark, [lx - 0.06, on + 0.52, lz - 0.02], [0.08, 0.04, 0.06]);
-  cube(into.warm, [lx - 0.06, on + 0.499, lz - 0.02], [0.06, 0.004, 0.045]);
+  put(into.machinery, new THREE.CylinderGeometry(0.026, 0.054, 0.038, 12), [lx - 0.06, on + 0.51, lz - 0.02]);
+  put(into.warm, new THREE.CylinderGeometry(0.043, 0.043, 0.012, 12), [lx - 0.06, on + 0.49, lz - 0.02]);
+  put(into.chrome, new THREE.TorusGeometry(0.047, 0.005, 4, 12), [lx - 0.06, on + 0.488, lz - 0.02], [Math.PI / 2, 0, 0]);
   for (const k of [0.12, 0.22]) cube(into.machinery, [lx, on + k, lz], [0.035, 0.025, 0.035]);
 
   // The puzzle cube, toward the near end.
@@ -907,48 +1068,178 @@ function table(g, own, into) {
 // The chairs
 ///////////////
 
-// A swivel chair, its front toward +z: a foot and a chrome post, a seat of orange rolls on its pan,
-// a back of orange-brown roll cushions in an open frame, `tall` over the seat (frames 30, 36).
-function chair(tall = 0.62) {
+// A padded leather roll with a hollow seam at each end and the sheen running along
+// the crown. The same profile is turned upright under the seat and along the bench.
+function bolster(into, at, length, radius, thickness, turn = [0, 0, Math.PI / 2]) {
+  const end = length / 2;
+  const shape = barrel([[0, -end], [radius * 0.76, -end], [radius, -end + 0.023],
+    [radius, end - 0.023], [radius * 0.76, end], [0, end]], 8);
+  put(into, shape, at, turn, [thickness, 1, 1]);
+}
+
+function chair(tall = 0.66) {
   const c = fresh();
-  put(c.dark, new THREE.CylinderGeometry(0.2, 0.25, 0.04, 10), [0, 0.02, 0]);
-  pipe(c.chrome, [0, 0.04, 0], [0, SEAT - 0.08, 0], 0.035, 8);
-  cube(c.dark, [0, SEAT - 0.06, 0], [0.44, 0.05, 0.42]);
-  cube(c.cushion, [0, SEAT - 0.01, 0.01], [0.46, 0.06, 0.44]);
-  rolls(c.cushion, [-0.22, SEAT + 0.02, 0.23], [1, 0, 0], [0, 0, -1], 0.44, 0.44, 3, [0, 1, 0], 0.04);
-  for (const s of [1, -1]) rod(c.machinery, [s * 0.23, SEAT - 0.04, -0.2], [s * 0.23, SEAT + tall, -0.24], 0.04);
-  rod(c.machinery, [-0.23, SEAT + tall, -0.24], [0.23, SEAT + tall, -0.24], 0.04);
-  cube(c.dark, [0, SEAT + 0.08 + tall / 2, -0.25], [0.42, tall - 0.08, 0.03]);
-  rolls(c.cushion, [-0.21, SEAT + 0.08, -0.232], [1, 0, 0], [0, 1, -0.06], 0.42, tall - 0.1, Math.round((tall - 0.1) / 0.11), [0, 0, 1], 0.06);
+  put(c.machinery, new THREE.CylinderGeometry(0.165, 0.205, 0.053, 12), [0, 0.028, 0]);
+  put(c.dark, new THREE.CylinderGeometry(0.075, 0.106, 0.053, 10), [0, 0.080, 0]);
+  pipe(c.chrome, [0, 0.09, 0], [0, SEAT - 0.068, 0], 0.036, 9);
+  cube(c.machinery, [0, SEAT - 0.066, 0], [0.45, 0.045, 0.40]);
+  cube(c.roll, [0, SEAT - 0.021, 0.01], [0.43, 0.065, 0.40]);
+  for (const z of [-0.112, 0.018, 0.148]) bolster(c.cushion, [0, SEAT + 0.003, z], 0.44, 0.071, 0.53);
+  for (const s of [-1, 1]) {
+    rod(c.machinery, [s * 0.225, SEAT - 0.068, 0.13], [s * 0.225, SEAT + 0.10, -0.228], 0.031);
+    pipe(c.chrome, [s * 0.223, SEAT - 0.04, -0.175], [s * 0.205, SEAT + tall * 0.82, -0.255], 0.018, 6);
+    pipe(c.machinery, [s * 0.225, SEAT + 0.51, -0.245], [s * 0.124, SEAT + tall, -0.283], 0.013, 6);
+  }
+  const back = tall - 0.11;
+  for (let i = 0; i < 5; i += 1) {
+    const p = (i + 0.5) / 5;
+    bolster(i % 2 ? c.roll : c.cushion, [0, SEAT + back * p, -0.185 - p * 0.070], 0.42 - 0.043 * p, back * 0.107, 0.93);
+  }
+  rod(c.dark, [-0.20, SEAT + 0.31, -0.255], [0.20, SEAT + 0.31, -0.255], 0.041);
+  bolster(c.roll, [0, SEAT + tall, -0.27], 0.25, 0.061, 0.80);
   return c;
 }
 
 function chairs(into) {
-  for (const [x, z] of LAYOUT.chairs) setDown(into, chair(), [x, DECK, z], Math.atan2(-x, 0));
+  for (const [x, z] of LAYOUT.chairs) {
+    const yaw = Math.atan2(-x, (TABLE.at[1] - z) * 0.70);
+    setDown(into, chair(), [x - 0.030 * Math.sign(x), DECK, z], yaw);
+  }
 }
 
 ///////////////
 // The holo screen
 ///////////////
 
-// The holo screen hanging over the table's forward end (frames 31, 34, 35): a pane of dark glass in
-// a thin red frame, a star map glowing on it, hung on two rods from the ceiling; and the switch panel
-// of red and orange lamps on the bulkhead under it.
-function screen(g, into) {
+// The caller is a transmission on the glass. The background and scan lines show through it.
+function caller(pen, w, h) {
+  pen.save();
+  pen.translate(w * 0.49, h * 0.48);
+  pen.scale(h, h);
+  const signal = pen.createLinearGradient(-0.36, -0.4, 0.27, 0.43);
+  signal.addColorStop(0, 'rgba(169, 211, 245, 0.83)');
+  signal.addColorStop(0.62, 'rgba(92, 144, 198, 0.62)');
+  signal.addColorStop(1, 'rgba(57, 85, 134, 0.13)');
+  pen.beginPath();
+  pen.moveTo(-0.33, 0.43);
+  pen.quadraticCurveTo(-0.29, 0.29, -0.16, 0.24);
+  pen.lineTo(-0.086, 0.189);
+  pen.lineTo(-0.09, 0.115);
+  pen.quadraticCurveTo(-0.174, 0.046, -0.165, -0.118);
+  pen.quadraticCurveTo(-0.173, -0.324, -0.015, -0.34);
+  pen.quadraticCurveTo(0.139, -0.348, 0.15, -0.158);
+  pen.quadraticCurveTo(0.174, 0.016, 0.091, 0.126);
+  pen.lineTo(0.09, 0.222);
+  pen.quadraticCurveTo(0.298, 0.268, 0.337, 0.43);
+  pen.closePath();
+  pen.fillStyle = signal;
+  pen.fill();
+  pen.strokeStyle = 'rgba(166, 216, 253, 0.56)';
+  pen.lineWidth = 0.004;
+  pen.stroke();
+  pen.clip();
+  pen.fillStyle = 'rgba(24, 41, 76, 0.55)';
+  pen.beginPath();
+  pen.moveTo(-0.132, -0.095);
+  pen.quadraticCurveTo(-0.084, -0.116, -0.028, -0.077);
+  pen.lineTo(-0.055, -0.047);
+  pen.lineTo(-0.121, -0.064);
+  pen.closePath();
+  pen.moveTo(0.022, -0.082);
+  pen.quadraticCurveTo(0.078, -0.119, 0.13, -0.094);
+  pen.lineTo(0.115, -0.064);
+  pen.lineTo(0.037, -0.052);
+  pen.closePath();
+  pen.fill();
+  pen.beginPath();
+  pen.moveTo(-0.012, -0.057);
+  pen.lineTo(-0.034, 0.024);
+  pen.lineTo(0.026, 0.039);
+  pen.moveTo(-0.056, 0.087);
+  pen.quadraticCurveTo(-0.006, 0.068, 0.060, 0.091);
+  pen.moveTo(-0.155, 0.244);
+  pen.lineTo(-0.074, 0.325);
+  pen.lineTo(0.086, 0.239);
+  pen.stroke();
+  for (let y = -0.34; y < 0.43; y += 0.017) {
+    pen.fillStyle = 'rgba(28, 49, 88, 0.25)';
+    pen.fillRect(-0.34, y, 0.68, 0.004);
+  }
+  pen.restore();
+}
+
+function communications(pen, w, h) {
+  pen.fillStyle = 'rgba(47, 24, 34, 0.75)';
+  pen.fillRect(0, 0, w, h);
+  caller(pen, w, h);
+  for (let i = 0; i < 5; i += 1) {
+    const y = h * (0.15 + 0.176 * i);
+    pen.strokeStyle = i === 0 ? '#A2C3D6' : '#AD6C56';
+    pen.lineWidth = 2.25;
+    pen.beginPath();
+    pen.arc(w * 0.065, y, h * 0.045, 0, TAU * (i === 0 ? 1.0 : 0.84));
+    pen.stroke();
+    pen.fillStyle = i === 0 ? '#C3DEE7' : '#8B5F51';
+    dot(pen, w * 0.065, y, h * 0.014);
+  }
+  pen.strokeStyle = '#B4D9EB';
+  pen.lineWidth = 2.3;
+  pen.beginPath();
+  for (let i = 0; i <= 130; i += 1) {
+    const t = i / 130;
+    const carrier = Math.sin(i * 1.59) * 0.7 + Math.sin(i * 0.53) * 0.3;
+    const amplitude = 0.009 + 0.035 * Math.sin(t * TAU * 2.2) ** 4;
+    const x = w * (0.15 + 0.18 * t);
+    const y = h * (0.72 + amplitude * carrier);
+    if (i === 0) pen.moveTo(x, y);
+    else pen.lineTo(x, y);
+  }
+  pen.stroke();
+  for (let i = 0; i < 9; i += 1) {
+    for (let j = 0; j < 3; j += 1) {
+      pen.fillStyle = i > j + 4 ? 'rgba(198, 132, 96, 0.25)' : '#B78468';
+      pen.fillRect(w * (0.86 + j * 0.029), h * (0.76 - i * 0.065), w * 0.018, h * 0.045);
+    }
+  }
+  for (const [word, x, y, size] of [['COMMS  /  03', 0.14, 0.13, 0.4], ['CARRIER LOCKED', 0.14, 0.91, 0.42], ['RX', 0.87, 0.13, 0.1]]) {
+    text(pen, word, w * x, h * y, { font: fitFont(pen, word, w * size, h * 0.059, FACE, 600), color: '#D9B6A7' });
+  }
+}
+
+function screen(g, own, into) {
   const [x, y, z] = SCREEN.at;
   const [hw, hh] = [SCREEN.w / 2, SCREEN.h / 2];
-  const face = sign(g, SCREEN.w, SCREEN.h, holoFace, { x, y, z, ry: Math.PI, ppm: 300, transparent: true, double: true, fog: false });
-  face.name = 'milano-holo-screen';
-  const frame = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
-  frame.forEach(([a, b], i) => {
-    const [c, d] = frame[(i + 1) % 4];
-    rod(into.redLamp, [x + a, y + b, z], [x + c, y + d, z], 0.012);
-  });
-  for (const s of [1, -1]) {
-    rod(into.chrome, [x + s * (hw - 0.12), y + hh, z], [x + s * (hw - 0.12), ROOF, z], 0.018);
-    cube(into.dark, [x + s * (hw - 0.12), ROOF - 0.03, z], [0.08, 0.06, 0.08]);
-    cube(into.dark, [x + s * (hw - 0.12), y + hh + 0.02, z], [0.05, 0.04, 0.03]);
+  const root = part(g, 'milano-holo-screen', [x, y, z]);
+  root.rotation.y = Math.PI - 0.21;
+  const options = { ppm: 420, transparent: true, double: true, fog: false };
+  const map = sign(root, SCREEN.w, SCREEN.h, holoFace, options);
+  const comms = sign(root, SCREEN.w, SCREEN.h, communications, options);
+  comms.visible = false;
+  own.holo = { faces: [map, comms] };
+
+  const local = fresh();
+  const radius = 0.046;
+  const frame = [];
+  for (const [a, b, start] of [[hw, hh, 0], [-hw, hh, Math.PI / 2], [-hw, -hh, Math.PI], [hw, -hh, Math.PI * 1.5]]) {
+    for (let i = 0; i <= 3; i += 1) {
+      const angle = start + i * Math.PI / 6;
+      frame.push([a - Math.sign(a) * radius + radius * Math.cos(angle),
+        b - Math.sign(b) * radius + radius * Math.sin(angle)]);
+    }
   }
+  frame.forEach(([a, b], i) => {
+    const [c, d] = frame[(i + 1) % frame.length];
+    rod(local.red, [a, b, 0], [c, d, 0], 0.021);
+    rod(local.trace, [a, b, 0.011], [c, d, 0.011], 0.0055);
+  });
+  for (const s of [-1, 1]) {
+    const edge = s * (hw - 0.08);
+    pipe(local.chrome, [edge, hh, 0], [edge, ROOF - y, -0.035], 0.014, 7);
+    cube(local.metal, [edge, ROOF - y - 0.034, -0.035], [0.11, 0.068, 0.11]);
+    cube(local.machinery, [edge, hh + 0.020, 0], [0.065, 0.04, 0.045]);
+    cube(local.ice, [edge, hh + 0.020, 0.023], [0.040, 0.010, 0.003]);
+  }
+  setDown(into, local, [x, y, z], root.rotation.y);
   // The switch panel on the forward wall's lounge face, under the screen.
   const [px, py] = [-0.78, DECK + 1.05];
   cube(into.dark, [px, py, NEAR - 0.02], [0.26, 0.56, 0.04]);
@@ -960,21 +1251,34 @@ function screen(g, into) {
 // The bench and its stair
 ///////////////
 
-// The padded bench to starboard (frame 31): a base, an orange-brown padded seat and a back of rolls
-// against the lining, a grab rail along the wall; and behind it the steep stair with its stringers,
-// open treads and rails, rising aft up the wall into the ceiling.
+// The starboard bench has separate seat sections and stitched back rolls, held between
+// curved end brackets. The toe recess breaks up the large case below the upholstery.
 function bench(into) {
   const [x, z] = BENCH.at;
   const [hx, hz] = BENCH.half;
   const seat = DECK + 0.45;
-  cube(into.dark, [x, DECK + 0.18, z], [2 * hx - 0.1, 0.36, 2 * hz - 0.06]);
-  cube(into.machinery, [x, DECK + 0.38, z], [2 * hx, 0.04, 2 * hz]);
-  rolls(into.roll, [x - hx + 0.12, seat - 0.05, z - hz], [0, 0, 1], [1, 0, 0], 2 * hz, 2 * hx - 0.12, 3, [0, 1, 0], 0.06);
-  const backX = -wallAt(z, DECK + 0.8) + 0.12;
-  cube(into.dark, [backX - 0.03, seat + 0.33, z], [0.04, 0.6, 2 * hz]);
-  rolls(into.roll, [backX, seat + 0.05, z + hz], [0, 0, -1], [0, 1, 0], 2 * hz, 0.58, 4, [1, 0, 0], 0.06);
-  for (const dz of [-hz + 0.1, hz - 0.1]) cube(into.chrome, [backX + 0.02, seat + 0.78, z + dz], [0.06, 0.03, 0.03]);
-  pipe(into.chrome, [backX + 0.05, seat + 0.78, z - hz + 0.05], [backX + 0.05, seat + 0.78, z + hz - 0.05], 0.018, 6);
+  cube(into.dark, [x - 0.046, DECK + 0.19, z], [2 * hx - 0.13, 0.38, 2 * hz - 0.085]);
+  cube(into.metal, [x - 0.034, DECK + 0.24, z], [2 * hx - 0.09, 0.22, 2 * hz]);
+  cube(into.machinery, [x - 0.013, seat - 0.070, z], [2 * hx, 0.062, 2 * hz]);
+  const backX = x - hx + 0.105;
+  cube(into.dark, [backX - 0.055, seat + 0.245, z], [0.075, 0.53, 2 * hz - 0.08]);
+  for (const offset of [-0.49, 0, 0.49]) {
+    cube(into.roll, [x - 0.022, seat - 0.028, z + offset], [0.55, 0.09, 0.485]);
+    for (const shift of [-0.17, 0, 0.17]) {
+      bolster(into.cushion, [x + shift - 0.025, seat - 0.036, z + offset], 0.484, 0.092, 0.71, [Math.PI / 2, 0, 0]);
+    }
+  }
+  for (let i = 0; i < 4; i += 1) {
+    bolster(i === 1 ? into.cushion : into.roll, [backX, seat + 0.065 + i * 0.128, z],
+      2 * hz - 0.06, 0.069, 0.65, [Math.PI / 2, 0, 0]);
+  }
+  for (const dz of [-hz + 0.05, hz - 0.05]) {
+    const end = z + dz;
+    const rail = [[x - 0.31, seat + 0.26, end], [x + 0.10, seat + 0.24, end],
+      [x + 0.24, seat + 0.153, end], [x + 0.27, seat - 0.013, end]];
+    for (let i = 1; i < rail.length; i += 1) pipe(into.chrome, rail[i - 1], rail[i], 0.019, 8);
+    cube(into.machinery, [x + 0.117, DECK + 0.22, end], [0.255, 0.32, 0.055]);
+  }
   // The stair: from the bench's forward end at the seat, up aft to the ceiling.
   const foot = [x + 0.1, seat - 0.05, z + hz - 0.05];
   const head = [-1.95, ROOF - 0.05, z - hz + 0.15];
@@ -989,7 +1293,14 @@ function bench(into) {
     for (const t of [0.1, 0.36, 0.62]) pipe(into.chrome, at(t, s), at(t, s, 0.75), 0.014, 5);
   }
   const steps = 7;
-  for (let i = 1; i < steps; i += 1) block(into.machinery, at(i / steps), [across, [0, 1, 0], [along[0], 0, along[2]]], [width, 0.018, 0.09]);
+  for (let i = 1; i < steps; i += 1) {
+    const direction = [along[0], 0, along[2]];
+    const tread = at(i / steps);
+    block(into.machinery, tread, [across, [0, 1, 0], direction], [width, 0.018, 0.085]);
+    const end = new THREE.Vector3(...direction).normalize().multiplyScalar(-0.06);
+    const strip = [tread[0] + end.x, tread[1] + 0.019, tread[2] + end.z];
+    block(into.dark, strip, [across, [0, 1, 0], direction], [width - 0.025, 0.002, 0.014]);
+  }
   // The dark opening it climbs into.
   const [ox, oz] = [head[0] + 0.05, head[2] - 0.1];
   quad(into.black, [[ox - 0.3, ROOF - 0.004, oz - 0.35], [ox + 0.3, ROOF - 0.004, oz - 0.35], [ox + 0.3, ROOF - 0.004, oz + 0.35], [ox - 0.3, ROOF - 0.004, oz + 0.35]], [0, -1, 0]);
@@ -999,30 +1310,57 @@ function bench(into) {
 // The side run to the hex door
 ///////////////
 
-// Along the starboard side forward to the hex door (frame 36): the workbench with its drawers, its
-// instruments, a vice and the tall orange canister; its padded chair; the hydraulic struts on the
-// ribbed wall.
+// The workbench and galley share a counter. The aft end is the maintenance station;
+// the forward half contains a recessed basin and a rail for cups and galley supplies.
 function sideRun(g, into) {
   const [x, z] = WORK.at;
   const [hx, hz] = WORK.half;
   const top = DECK + 0.82;
-  cube(into.dark, [x, (DECK + top) / 2, z], [2 * hx, top - DECK, 2 * hz]);
+  const cabinet = DECK + 0.71;
+  cube(into.dark, [x, (cabinet + DECK) / 2, z], [2 * hx - 0.04, cabinet - DECK, 2 * hz - 0.04]);
   for (let i = 0; i < 3; i += 1) {
-    cube(into.machinery, [x + hx + 0.005, DECK + 0.2 + i * 0.22, z], [0.01, 0.18, 2 * hz - 0.1]);
-    cube(into.chrome, [x + hx + 0.02, DECK + 0.25 + i * 0.22, z], [0.02, 0.02, 0.2]);
+    cube(into.metal, [x + hx - 0.001, DECK + 0.19 + i * 0.19, z - 0.22], [0.026, 0.168, 0.39]);
+    const y = DECK + 0.216 + i * 0.19;
+    pipe(into.chrome, [x + hx + 0.020, y, z - 0.34], [x + hx + 0.020, y, z - 0.10], 0.011, 6);
   }
-  cube(into.machinery, [x, top + 0.02, z], [2 * hx + 0.04, 0.04, 2 * hz + 0.04]);
-  // The instruments on its aft end, toward the chair, and the box on its top.
-  panel(g, 2 * hx - 0.06, 0.42, benchFace, [x, DECK + 0.55, z - hz - 0.002], Math.PI, { ppm: 300 });
-  cube(into.machinery, [x - 0.05, top + 0.2, z + 0.15], [0.36, 0.32, 0.5]);
-  panel(g, 0.3, 0.26, benchFace, [x + 0.131, top + 0.2, z + 0.15], Math.PI / 2, { ppm: 300 });
-  cube(into.dark, [x, top + 0.05, z - 0.25], [0.12, 0.06, 0.16]);
-  cube(into.chrome, [x, top + 0.11, z - 0.25], [0.04, 0.06, 0.1]);
-  // The tall orange canister on its stand, lit.
-  put(into.dark, new THREE.CylinderGeometry(0.07, 0.07, 0.04, 12), [x + 0.1, top + 0.06, z - 0.32]);
-  put(into.orangeLamp, new THREE.CylinderGeometry(0.055, 0.055, 0.3, 12, 1, true), [x + 0.1, top + 0.23, z - 0.32]);
-  for (const dy of [0.08, 0.23, 0.38]) put(into.chrome, new THREE.CylinderGeometry(0.062, 0.062, 0.025, 12, 1, true), [x + 0.1, top + dy, z - 0.32]);
-  put(into.dark, new THREE.CylinderGeometry(0.04, 0.06, 0.04, 12), [x + 0.1, top + 0.41, z - 0.32]);
+  cube(into.machinery, [x + hx - 0.001, DECK + 0.39, z + 0.24], [0.03, 0.58, 0.43]);
+  panel(g, 0.32, 0.28, consoleFace, [x + hx + 0.0155, DECK + 0.44, z + 0.24], Math.PI / 2);
+  panel(g, 2 * hx - 0.075, 0.42, benchFace, [x, DECK + 0.52, z - hz + 0.013], Math.PI);
+  cube(into.machinery, [x, top - 0.021, z - 0.26], [2 * hx + 0.024, 0.042, 0.51]);
+  cube(into.machinery, [x, top - 0.021, z + 0.45], [2 * hx + 0.024, 0.042, 0.12]);
+  for (const s of [-1, 1]) {
+    cube(into.machinery, [x + s * 0.222, top - 0.021, z + 0.19], [0.14, 0.042, 0.42]);
+    cube(into.chrome, [x + s * 0.152, top - 0.049, z + 0.19], [0.028, 0.102, 0.43]);
+    cube(into.chrome, [x, top - 0.049, z + 0.19 + s * 0.196], [0.32, 0.102, 0.019]);
+  }
+  cube(into.dark, [x, top - 0.109, z + 0.19], [0.315, 0.024, 0.38]);
+  put(into.chrome, new THREE.CylinderGeometry(0.03, 0.024, 0.007, 12), [x, top - 0.094, z + 0.19]);
+  const tap = [[x - 0.205, top, z + 0.19], [x - 0.205, top + 0.154, z + 0.19],
+    [x - 0.165, top + 0.196, z + 0.19], [x - 0.075, top + 0.196, z + 0.19], [x - 0.035, top + 0.154, z + 0.19]];
+  for (let i = 1; i < tap.length; i += 1) pipe(into.chrome, tap[i - 1], tap[i], 0.013, 8);
+  cube(into.metal, [x - 0.05, top + 0.113, z - 0.16], [0.37, 0.21, 0.22]);
+  panel(g, 0.18, 0.16, benchFace, [x + 0.136, top + 0.11, z - 0.16], Math.PI / 2);
+  panel(g, 0.30, 0.16, consoleFace, [x - 0.05, top + 0.11, z - 0.271], Math.PI);
+  cube(into.dark, [x + 0.079, top + 0.023, z - 0.37], [0.20, 0.046, 0.15]);
+  cube(into.chrome, [x + 0.04, top + 0.072, z - 0.37], [0.046, 0.055, 0.13]);
+  cube(into.machinery, [x + 0.128, top + 0.072, z - 0.37], [0.043, 0.055, 0.13]);
+  pipe(into.chrome, [x + 0.07, top + 0.071, z - 0.37], [x + 0.184, top + 0.071, z - 0.37], 0.010, 6);
+  put(into.copper, new THREE.CylinderGeometry(0.043, 0.049, 0.255, 14), [x - 0.13, top + 0.146, z - 0.39]);
+  for (const dy of [0.024, 0.206, 0.271]) {
+    put(into.chrome, new THREE.CylinderGeometry(0.05, 0.05, 0.019, 14, 1, true), [x - 0.13, top + dy, z - 0.39]);
+  }
+  put(into.chrome, new THREE.CylinderGeometry(0.021, 0.031, 0.029, 10), [x - 0.13, top + 0.287, z - 0.39]);
+
+  const shelf = onLining(-1, z + 0.04, top + 0.53, 0.12);
+  cube(into.machinery, shelf, [0.23, 0.055, 0.89]);
+  pipe(into.chrome, [shelf[0] + 0.095, shelf[1] + 0.11, shelf[2] - 0.43],
+    [shelf[0] + 0.095, shelf[1] + 0.11, shelf[2] + 0.43], 0.009, 6);
+  for (const at of [-0.29, -0.05, 0.19, 0.33]) {
+    put(into.cream, new THREE.CylinderGeometry(0.048, 0.040, 0.096, 10, 1, true),
+      [shelf[0], shelf[1] + 0.076, shelf[2] + at]);
+    put(into.dark, new THREE.CircleGeometry(0.043, 10), [shelf[0], shelf[1] + 0.093, shelf[2] + at], [-Math.PI / 2, 0, 0]);
+  }
+  cube(into.ice, [shelf[0] + 0.043, shelf[1] - 0.031, shelf[2]], [0.021, 0.004, 0.58]);
 
   // Its chair, facing forward to the bench.
   setDown(into, chair(0.78), [LAYOUT.sideChair[0], DECK, LAYOUT.sideChair[1]], 0);
@@ -1033,10 +1371,14 @@ function sideRun(g, into) {
     const low = onLining(-1, zs, DECK + 0.55, 0.12);
     const high = onLining(-1, zs + 0.35, ROOF - 0.35, 0.12);
     const point = (t) => low.map((v, d) => v + (high[d] - v) * t);
-    pipe(into.black, low, point(0.55), 0.05, 8);
-    pipe(into.red, point(0.35), point(0.45), 0.056, 8);
+    pipe(into.metal, low, point(0.55), 0.05, 10);
+    pipe(into.copper, point(0.35), point(0.45), 0.056, 10);
+    for (const start of [0.13, 0.24, 0.50, 0.64]) pipe(into.machinery, point(start), point(start + 0.024), 0.064, 10);
     pipe(into.chrome, point(0.55), high, 0.025, 6);
-    for (const p of [low, high]) cube(into.machinery, p, [0.1, 0.1, 0.1]);
+    for (const p of [low, high]) {
+      cube(into.machinery, p, [0.11, 0.125, 0.13]);
+      put(into.chrome, new THREE.CylinderGeometry(0.045, 0.047, 0.043, 10), [p[0] + 0.061, p[1], p[2]], [0, 0, Math.PI / 2]);
+    }
   }
 }
 
@@ -1070,7 +1412,13 @@ function grootConsole(g, own, into) {
   const [hx, hz] = CONSOLE.half;
   const top = CONSOLE.top;
   cube(into.machinery, [x, (DECK + top) / 2, z], [2 * hx, top - DECK, 2 * hz], ['+v']);
-  cube(into.pale, [x, top - 0.02, z], [2 * hx + 0.04, 0.04, 2 * hz + 0.04]);
+  cube(into.machinery, [x, top - 0.023, z], [2 * hx + 0.028, 0.046, 2 * hz + 0.028]);
+  cube(into.glaze, [x, top - 0.004, z], [2 * hx - 0.037, 0.009, 2 * hz - 0.03]);
+  pipe(into.chrome, [x - hx, top - 0.01, z - hz], [x - hx, top - 0.01, z + hz], 0.012, 8);
+  const task = [x + 0.13, top + 0.18, z + 0.21];
+  rod(into.dark, [task[0], top, task[2]], [task[0], task[1], task[2]], 0.038);
+  rod(into.chrome, task, [task[0] - 0.19, task[1] + 0.045, task[2]], 0.038);
+  cube(into.ice, [task[0] - 0.14, task[1] + 0.011, task[2]], [0.12, 0.01, 0.036]);
   panel(g, 2 * hz - 0.1, top - DECK - 0.25, consoleFace, [x - hx - 0.003, (DECK + top) / 2 + 0.05, z], -Math.PI / 2, { ppm: 300 });
   cube(into.dark, [x - hx + 0.03, DECK + 0.06, z], [0.06, 0.12, 2 * hz]);
   // The pot and its soil.
@@ -1079,7 +1427,7 @@ function grootConsole(g, own, into) {
   put(vessel, new THREE.CylinderGeometry(0.075, 0.056, GROOT.high, 18, 1, true), [px, py + GROOT.high / 2, pz]);
   put(vessel, new THREE.CircleGeometry(0.056, 18), [px, py + 0.002, pz], [Math.PI / 2, 0, 0]);
   put(vessel, new THREE.TorusGeometry(0.073, 0.005, 4, 18), [px, py + GROOT.high, pz], [Math.PI / 2, 0, 0]);
-  mesh(g, vessel, std('#E7E4DC', { rough: 0.8, flat: false }), 'milano-groot-pot');
+  mesh(g, vessel, std('#D4DFE3', { rough: 0.53, metal: 0.06, flat: false }), 'milano-groot-pot');
   put(into.black, new THREE.CircleGeometry(0.071, 18), [px, py + GROOT.high - 0.012, pz], [-Math.PI / 2, 0, 0]);
   own.groot = groot(g, [px, py + GROOT.high - 0.012, pz]);
 }
@@ -1088,8 +1436,8 @@ function grootConsole(g, own, into) {
 // strands, thin arms, a head crowned with twigs. Each part that moves is a mesh of each material
 // in it.
 function groot(g, at) {
-  const bark = std('#6E4E33', { rough: 0.95 });
-  const twig = std('#8A6A4A', { rough: 0.95 });
+  const bark = std('#6C543F', { rough: 0.87, flat: false, emissive: '#594330', ei: 0.26 });
+  const twig = std('#655C42', { rough: 0.86, flat: false });
   const ink = std('#141210', { rough: 0.5 });
   const root = part(g, 'milano-groot', at);
   root.rotation.y = -Math.PI / 2;
@@ -1101,20 +1449,28 @@ function groot(g, at) {
   const body = part(root, '');
   made(body, bark, (b) => {
     for (const s of [-1, 1]) put(b, new THREE.CylinderGeometry(0.008, 0.012, 0.07, 5), [s * 0.012, 0.035, 0], [0, 0, s * 0.14]);
-    for (let k = 0; k < 3; k += 1) {
-      const a = (k / 3) * TAU;
-      put(b, new THREE.CylinderGeometry(0.008, 0.01, 0.09, 5), [0.007 * Math.cos(a), 0.11, 0.007 * Math.sin(a)], [0, a, 0.18]);
+    for (let k = 0; k < 4; k += 1) {
+      const a = (k / 4) * TAU;
+      const points = [0, 0.30, 0.72, 1].map((u) => {
+        const turn = a + u * 1.85;
+        const r = 0.0083 + 0.0046 * hash(k, 73) + 0.003 * Math.sin(u * Math.PI);
+        return [r * Math.cos(turn), 0.045 + 0.116 * u, r * Math.sin(turn)];
+      });
+      for (let i = 1; i < points.length; i += 1) pipe(b, points[i - 1], points[i], 0.0048 + hash(k, 67) * 0.0032, 5);
     }
-    put(b, new THREE.CylinderGeometry(0.014, 0.017, 0.08, 6), [0, 0.11, 0]);
+    put(b, new THREE.CylinderGeometry(0.010, 0.013, 0.105, 6), [-0.002, 0.105, 0]);
   });
   const head = part(body, '', [0, 0.152, 0]);
   made(head, bark, (b) => put(b, new THREE.SphereGeometry(0.036, 10, 8), [0, 0.04, 0], [0, 0, 0], [0.9, 1.15, 0.85]));
   made(head, twig, (b) => {
     for (let k = 0; k < 9; k += 1) {
       const a = (k / 9) * TAU;
-      const lean = 0.35 + 0.35 * hash(k, 71);
-      const long = 0.035 + 0.03 * hash(k, 73);
-      put(b, new THREE.CylinderGeometry(0.002, 0.004, long, 4), [0.018 * Math.cos(a), 0.075 + long * 0.4, 0.016 * Math.sin(a)], [lean * Math.sin(a), 0, -lean * Math.cos(a)]);
+      const long = 0.025 + 0.039 * hash(k, 73);
+      const foot = [0.025 * Math.cos(a), 0.067 + 0.016 * hash(k, 71), 0.023 * Math.sin(a)];
+      const knee = [foot[0] * 1.27, foot[1] + long * 0.59, foot[2] * 1.19];
+      const tip = [foot[0] * 1.52 - 0.008 * Math.sin(a), foot[1] + long, foot[2] * 1.53];
+      pipe(b, foot, knee, 0.0043, 4);
+      pipe(b, knee, tip, 0.0024, 4);
     }
   });
   const mouth = made(head, ink, (b) => cube(b, [0, 0.022, 0.031], [0.012, 0.003, 0.004]));
@@ -1154,9 +1510,10 @@ function overhead(into) {
   }
   // The conduit: three pipes along each side where the upper wall meets the ceiling, and their
   // brackets at each rib.
+  const stations = LINING.map(([z]) => z).filter((z) => z >= STERN && z <= FORE);
   for (const s of [1, -1]) {
     for (let k = 0; k < 3; k += 1) {
-      const run = STATIONS.map((z) => onLining(s, z, ROOF - 0.1 - k * 0.12, 0.08 + 0.02 * k));
+      const run = stations.map((z) => onLining(s, z, ROOF - 0.1 - k * 0.12, 0.08 + 0.02 * k));
       for (let i = 0; i < run.length - 1; i += 1) pipe(k === 1 ? into.machinery : into.black, run[i], run[i + 1], 0.028 - k * 0.004, 6);
     }
     for (const z of RIBS) cube(into.dark, onLining(s, z, ROOF - 0.22, 0.09), [0.06, 0.36, 0.05]);
@@ -1176,10 +1533,10 @@ function lights(g, own) {
     g.add(light);
     own.lights.push({ light, colour: new THREE.Color(colour), power });
   };
-  add(LAMP.warm, 4.2, 7, [0.1, ROOF - 0.45, 1.6]);
-  add('#FFC878', 3.4, 6.5, [0, 3.7, -3.6]);
-  add('#FFE2B8', 2.4, 5, [-1.8, ROOF - 0.4, 2.8]);
-  g.add(new THREE.HemisphereLight('#AEB6C0', '#3A332C', 0.55));
+  add('#FFCC90', 4.65, 3.0, [0.21, 3.61, 2.9]);
+  add('#EEC594', 3.7, 3.9, [0.42, 3.78, -3.96]);
+  add('#FFD3A5', 5.2, 3.3, [-2.20, ROOF - 0.52, 2.84]);
+  g.add(new THREE.HemisphereLight('#B8C1C5', '#61554A', 0.40));
 }
 
 ///////////////
@@ -1369,6 +1726,19 @@ function counted(own, id, state) {
 
 export const controls = [
   {
+    id: 'deck-holo',
+    part: 'milano-holo-screen',
+    kind: 'switch',
+    label: 'Switch holo display',
+    tip: (own) => own?.holo?.faces[1].visible ? 'Holo display · show map' : 'Holo display · show communications',
+    move: (p, own, state) => {
+      if (!own?.holo) return;
+      const [map, communications] = own.holo.faces;
+      map.visible = !state.on;
+      communications.visible = state.on;
+    },
+  },
+  {
     id: 'deck-groot',
     part: 'milano-groot',
     kind: 'figure',
@@ -1427,7 +1797,7 @@ export function idle(t, own, drive = {}, all = {}) {
   const sky = phase === 'jump' ? shine(p, own.outbound) : { amount: 0, color: '#FFFFFF' };
   const wash = sky.amount * 0.7;
   const tint = new THREE.Color(sky.color);
-  if (own.window) own.window.material.color.copy(own.window.colour).lerp(tint, wash);
+  for (const view of own.window) view.color.set('#FFFFFF').lerp(tint, wash);
   const aft = own.lights[1];
   if (aft) {
     aft.light.color.copy(aft.colour).lerp(tint, wash);
