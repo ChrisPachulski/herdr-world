@@ -1289,6 +1289,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const hullShown = hull?.visible;
         const cover = hull && outside.craft.userData.parts?.windowCover;
         const coverShown = cover?.visible;
+        const restore = ship.spec.interior.prepareWindows?.(outside, drive);
         try {
           if (hull) hull.visible = true;
           if (cover) cover.visible = false;
@@ -1296,6 +1297,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         } finally {
           if (cover) cover.visible = coverShown;
           if (hull) hull.visible = hullShown;
+          restore?.();
         }
       }
       if (!walkIn()) return;
