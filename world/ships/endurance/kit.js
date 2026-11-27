@@ -35,7 +35,7 @@ export function hash(i) {
 // The inside, as the frames show it.
 export const COLOURS = {
   tile: '#E4E6E3',     // the cryo module's small white square tiles (24)
-  grout: '#B4B8B6',    // between them
+  grout: '#CED2D0',    // shallow scored joints between the tiles
   teal: '#4D7778',     // teal tile and teal quilting round the windows and in the lab's seating side (27, 34)
   brown: '#6A5948',    // the comms module's quilted padding (30)
   quilt: '#7D8385',    // the lab's grey quilted squares (32)
@@ -454,15 +454,75 @@ export function hatchFace(wide, tall) {
   });
 }
 
+// Frame 17: the outboard pressure face, with three latch tracks in the circular docking fitting.
+export function dockingFace(wide, tall, port) {
+  const ppm = 270;
+  return canvasTex(Math.round(wide * ppm), Math.round(tall * ppm), (pen, w, h) => {
+    const [x, y, r] = [w / 2, h * (1 - port.y / tall), (port.radius - port.lip) * w / wide];
+    pen.fillStyle = '#5F656A';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#C9CDCB';
+    pen.fillRect(w * 0.07, h * 0.09, w * 0.86, h * 0.79);
+    pen.strokeStyle = '#72787A';
+    pen.lineWidth = 2;
+    pen.strokeRect(w * 0.09, h * 0.12, w * 0.82, h * 0.73);
+    pen.fillStyle = '#A7ACAC';
+    pen.beginPath();
+    pen.arc(x, y, r, 0, TAU);
+    pen.fill();
+    for (let i = 0; i < 3; i += 1) {
+      pen.save();
+      pen.translate(x, y);
+      pen.rotate((i * TAU) / 3);
+      pen.fillStyle = '#535B5E';
+      pen.fillRect(-r * 0.12, -r * 0.84, r * 0.24, r * 0.63);
+      pen.fillStyle = '#D8DBD8';
+      pen.fillRect(-r * 0.06, -r * 0.77, r * 0.12, r * 0.52);
+      pen.restore();
+    }
+    pen.fillStyle = '#697276';
+    pen.beginPath();
+    pen.arc(x, y, r * 0.14, 0, TAU);
+    pen.fill();
+  });
+}
+
 // A soft cargo bag strapped to a wall, as the film stows its kit (21, 32): a padded block of cloth
 // `size` [w, h, d] about c, its back to the wall it faces away from (`facing`, along x or z), two
 // beige straps round it and a pull tab.
 export function bag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1]) {
   const n = unit(facing);
   const side = unit(cross([0, 1, 0], n));
-  block(cloth, c, [side, [0, 1, 0], n], [w / 2, h / 2, d / 2]);
-  for (const s of [-0.28, 0.28]) block(webbing, [0, 1, 2].map((k) => c[k] + side[k] * s * w), [side, [0, 1, 0], n], [0.02, h / 2 + 0.004, d / 2 + 0.004]);
-  block(webbing, [0, 1, 2].map((k) => c[k] + n[k] * (d / 2 + 0.006) + (k === 1 ? h * 0.3 : 0)), [side, [0, 1, 0], n], [0.03, 0.012, 0.006]);
+  const up = [0, 1, 0];
+  const at = (a, y, f) => c.map((v, i) => v + side[i] * a + up[i] * y + n[i] * f);
+  const section = (width, height, corner, depth) => rounded(0, 0, width, height, corner, 1).map(([a, y]) => at(a, y, depth));
+  const back = section(w * 0.94, h * 0.94, 0.06, -d / 2);
+  const shoulder = section(w, h, 0.08, d * 0.1);
+  const front = section(w * 0.84, h * 0.80, 0.065, d / 2);
+  for (const [low, high] of [[back, shoulder], [shoulder, front]]) {
+    for (let i = 0; i < low.length; i += 1) {
+      const j = (i + 1) % low.length;
+      quad(cloth, [low[i], low[j], high[j], high[i]], sub(high[i], c));
+    }
+  }
+  for (let i = 1; i < front.length - 1; i += 1) {
+    for (const p of [front[0], front[i], front[i + 1]]) {
+      cloth.position.push(...p);
+      cloth.normal.push(...n);
+      const local = sub(p, c);
+      cloth.uv.push(dot(local, side), local[1]);
+    }
+  }
+  for (const s of [-0.28, 0.28]) {
+    const x = s * w;
+    const route = [[-h * 0.50, d * 0.10 + 0.005], [-h * 0.40, d / 2 + 0.005],
+      [h * 0.40, d / 2 + 0.005], [h * 0.50, d * 0.10 + 0.005]];
+    for (let i = 1; i < route.length; i += 1) {
+      const [[a, f], [b, g]] = [route[i - 1], route[i]];
+      quad(webbing, [at(x - 0.02, a, f), at(x + 0.02, a, f), at(x + 0.02, b, g), at(x - 0.02, b, g)], n);
+    }
+  }
+  block(webbing, at(0, h * 0.3, d / 2 + 0.006), [side, up, n], [0.03, 0.012, 0.006]);
 }
 
 // A round tube from a to b ([x, y, z], its axis), `r` inside, its skin facing in: the docking tube's
@@ -626,12 +686,12 @@ const smoothstep = (a, b, x) => {
 };
 
 // The relief of a metre of tile: twenty tiles a metre each way (24: about 5 cm tiles), each standing
-// 1.5 mm proud of its grout.
+// 0.45 mm proud of its scored joint, with a soft shoulder on either side.
 export function tileRise(x, y) {
   const n = 20;
   const u = (x * n) % 1;
   const v = (y * n) % 1;
-  return 0.0015 * smoothstep(0.03, 0.1, Math.min(u, 1 - u, v, 1 - v));
+  return 0.00045 * smoothstep(0.015, 0.11, Math.min(u, 1 - u, v, 1 - v));
 }
 
 // The relief of a metre of quilted padding: each stitched square puffed up 2 cm in the middle and
@@ -659,8 +719,8 @@ export const tiles = (ground, grout) => (pen, w, h) => {
   for (let i = 0; i < n; i += 1) {
     for (let j = 0; j < n; j += 1) {
       pen.fillStyle = ground;
-      pen.globalAlpha = 0.9 + 0.1 * hash(i * 31 + j);
-      pen.fillRect(i * s + s * 0.06, j * s + s * 0.06, s * 0.88, s * 0.88);
+      pen.globalAlpha = 0.95 + 0.05 * hash(i * 31 + j);
+      pen.fillRect(i * s + s * 0.035, j * s + s * 0.035, s * 0.93, s * 0.93);
     }
   }
   pen.globalAlpha = 1;

@@ -1,29 +1,11 @@
-// The command module (module 6, opposite the spoke): its flight deck, the grey quilted room with
-// its wall of monitors over the pale-blue desk, the rack of white drawers, white bags netted to the walls, the blue seats under
-// the windows and the flat screen on its arm that shows the outside camera (32, 33, 34, 35); and
-// beyond it the comms room, brown quilted padding round the console bay, its CRT, and the seat
-// where the messages from home are watched and a reply recorded (30, 31).
-//
-// The flight deck: on its aft wall the monitor wall, about eight green-cyan screens in grey bezels in two
-// rows among switch panels and white modules, over the long pale-blue desk with its white top
-// folded out on a leg; the flat screen on its arm; the rack of eight white labelled drawers. Its fore
-// wall is the teal quilted seating side: rounded-square panels in two rows, windows over hatch covers
-// with a blue diagonal bar, the two blue seats with white bags strapped over them, the small grey
-// panel with its meter over a grille, the blue-framed panel of round gauges over the white table,
-// and three small lit square windows in a column. Its end walls carry white bags under a net, and
-// oval lamps light it from the ceiling.
-//
-// The comms room: brown quilted padding set with rounded-square windows in white frames; on its
-// aft wall the tall white console bay, a panel of warm yellow lamps over the camera and the CRT that
-// shows the sessions, the rack of knobs, the rack with its two analogue meters and red lamps, the
-// keyboards and the RECORD key; before it the grey seat with a white bag strapped to its back.
-//
-// Everything is in the room's coordinates (plan.js).
+// The ring's command module. On the flight deck the blue equipment run and stowage
+// face a quilted window wall with ribbed seats (32–35). The brown comms booth puts
+// an amber annunciator, camera, CRT and analogue racks in a single bay (30, 31).
 import { THREE, basic, canvasTex } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, COMMS, ROOMS, OPENINGS, RZ, AFT_SEAT } from './plan.js';
 import {
-  COLOURS, LAMPS, FACE, hash, bin, quad, cube, rod, meshes, plate, wall, rounded, openingHole, hatchRim, band, reveal,
-  onWall, roundWindow, bag, lamp, fill, gate, twinScreen, holdScreen, surfaces, hitBox, STATE, WORD, EMPTY, ranked, sessionKey, blink,
+  COLOURS, LAMPS, FACE, hash, bin, quad, cube, rod, pipe, meshes, plate, wall, rounded, openingHole, hatchRim, band, reveal,
+  onWall, roundWindow, lamp, fill, gate, twinScreen, holdScreen, surfaces, hitBox, STATE, WORD, EMPTY, ranked, sessionKey, blink,
 } from './kit.js';
 
 export const AREAS = ALL.lab;
@@ -44,34 +26,33 @@ const H = (h) => Y0 + h;         // a height over the floor
 
 // The flight deck's aft wall: the monitor wall over the desk, inside the plan's block by the clearance the
 // eye keeps at its height; the rack of drawers in its block; the flat screen on its arm.
-const MON = { x: [-29.25, -26.15], low: 0.86, high: 2.34, rows: [[0.86, 1.4], [1.42, 1.96], [1.98, 2.34]] };
-const DESK = { x: [-29.38, -26.02], top: 0.8, front: 0.98, fold: { x: [-27.25, -26.25], top: 0.73, out: 1.12 } };
-const RACK = { x: [-23.5, -22.7], z: [AFT + 0.05, AFT + 0.5], top: 1.3 };
-const SCREEN = { at: [LAYOUT.screen[0], LAYOUT.screen[1], AFT + 0.11], w: 0.8, h: 0.5 };
+const DESK = { x: [-29.39, -26.01], top: 0.9, front: 1.04, fold: { x: [-27.43, -26.12], top: 0.78, out: 1.23 } };
+const RACK = { x: [DESK.x[0] + 0.04, -28.57], z: [AFT + 0.04, DESK.front - 0.05], top: 0.87 };
+const MON = { x: [RACK.x[1] + 0.05, DESK.x[1]], low: 0.94, high: 2.22, rows: [[0.94, 1.38], [1.39, 1.88], [1.89, 2.22]] };
+const SCREEN = { at: [(RACK.x[0] + RACK.x[1]) / 2, LAYOUT.screen[1], AFT + 0.46], w: 0.7, h: 0.46 };
 
 // The flight deck's fore wall, the teal quilted seating side, along x: the columns of panels (a window over
 // a hatch cover), the column of three small lit windows, the gauge panel over the white table.
-const PANEL = { w: 0.62, h: 0.52, r: 0.12, frame: 0.1, upper: 1.98, lower: 1.18 };
-const COLUMNS = [-28.75, -26.85, -26, -24.35];
-const SMALL = { x: -29.55, ys: [1.1, 1.45, 1.8], side: 0.24 };
-const GAUGES = { x: -23.1, low: 1.05, high: 1.85, wide: 0.86, deep: 0.1 };
-const METER = COLUMNS[1];       // the small grey meter panel and the grille under this column
-const DUFFEL = COLUMNS[2];      // the duffel strapped on the floor under this one
+const PANEL = { w: 0.68, h: 0.52, r: 0.12, frame: 0.075, upper: 1.9, lower: 1.17 };
+const COLUMNS = [-28.4, -26.85, -26, -24.35];
+const SMALL = { x: -29.77, ys: [1.12, 1.51, 1.9], side: 0.27 };
+const GAUGES = { x: -29.14, low: 0.99, high: 1.82, wide: 0.62, deep: 0.16 };
+const METER = COLUMNS[1];   // the small grey meter panel and grille
+const DUFFEL = COLUMNS[2];  // the duffel strapped on the floor
 
 // The comms room's console bay on the aft wall, inside the plan's block by the eye's clearance:
 // its two white cheeks, and in between, from the top, the lamp panel, the camera, the CRT, the rack
 // of knobs, the rack of meters, the keyboard shelf, the cabinet.
-const BAY = { x: [-32.64, -31.36], cheek: 0.07, deep: 0.92, top: 2.18 };
-const CRT = { at: LAYOUT.monitor, w: 0.5, h: 0.38 };
+const BAY = { x: [-32.51, -31.39], cheek: 0.07, deep: 0.73, top: 2.19 };
+const CRT = { at: LAYOUT.monitor, w: 0.59, h: 0.43 };
 const KEY = LAYOUT.record;
 
-// The comms room's windows: two on the aft wall beside the bay, six on its far end wall, six on its
-// fore wall, each [wall, along, up].
+// The vertically paired windows flank the console, with further glazing on the outer walls.
 const WIN = { w: 0.6, h: 0.5, r: 0.12, frame: 0.1 };
 const COMMS_WINDOWS = [
-  ...[1.95, 1.15].map((y) => ['-z', -33.45, y]),
-  ...[1.75, 3.2, 4.65].flatMap((z) => [['-x', z, 1.95], ['-x', z, 1.15]]),
-  ...[-33.3, -32, -30.7].flatMap((x) => [['+z', x, 1.95], ['+z', x, 1.15]]),
+  ...[-33.11, -30.64].flatMap((x) => [['-z', x, 1.88], ['-z', x, 1.1]]),
+  ...[1.08, 4.45].flatMap((z) => [['-x', z, 1.88], ['-x', z, 1.1]]),
+  ...[-33.3, -31.1].flatMap((x) => [['+z', x, 1.88], ['+z', x, 1.1]]),
 ];
 
 ///////////////
@@ -127,8 +108,61 @@ function stick(into, rect, c, n, w, h, up = [0, 1, 0]) {
 // A box from corner a to corner b, square to the room, with the faces in `skip` left off.
 const span = (into, [x0, y0, z0], [x1, y1, z1], skip = []) => cube(into, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, skip);
 
-// A box's size [w, h, d] for one standing against wall `side`: its width along the wall.
-const sizeOn = (side, w, h, d) => (side[1] === 'z' ? [w, h, d] : [d, h, w]);
+// An eased fitting lofted between successive outlines. Each ring sits at its own depth.
+function loft(into, rings, at, a, y, n) {
+  for (let i = 1; i < rings.length; i += 1) {
+    const [back, d0] = rings[i - 1];
+    const [front, d1] = rings[i];
+    front.forEach(([u, v], k) => {
+      const next = (k + 1) % front.length;
+      const out = sub(at((u + front[next][0]) / 2, (v + front[next][1]) / 2, d1 + 0.025), at(a, y, d1));
+      quad(into, [at(...back[k], d0), at(...back[next], d0), at(...front[next], d1), at(u, v, d1)], out);
+    });
+  }
+  const [front, d] = rings.at(-1);
+  face(into, front, (u, v) => at(u, v, d), n);
+}
+
+// A pack's fat sewn edge and indented front share a loft. Webbing passes around the sides.
+function pack(b, s, side, a, y, w, h, d, { depth = 0.025, straps = false, label = null } = {}) {
+  const { at, inward } = side;
+  const outline = (scale, rise) => rounded(a, y + rise, w * scale, h * scale, Math.min(w, h) * 0.16 * scale, 2);
+  loft(b.softBag, [[outline(0.82, 0), depth], [outline(1, 0), depth + d * 0.34],
+    [outline(0.96, 0.008), depth + d * 0.79], [outline(0.78, -0.012), depth + d]], at, a, y, inward);
+  for (const dx of straps ? [-0.28, 0.28] : []) {
+    const x = a + w * dx;
+    const half = Math.min(0.021, w * 0.04);
+    const profile = [[-0.5, 0.28], [-0.48, 0.78], [-0.38, 0.99], [0.35, 0.99], [0.49, 0.79], [0.5, 0.28]];
+    for (let i = 1; i < profile.length; i += 1) {
+      const [v0, z0] = profile[i - 1];
+      const [v1, z1] = profile[i];
+      const p = (u, v, z) => at(x + u, y + h * v, depth + d * z + 0.009);
+      quad(b.webbing, [p(-half, v0, z0), p(half, v0, z0), p(half, v1, z1), p(-half, v1, z1)], inward);
+    }
+    stick(b.print, s.print('buckle'), at(x, y + h * 0.26, depth + d + 0.012), inward, 2 * half + 0.007, 0.026);
+  }
+  if (label) stick(b.print, s.print(label), at(a, y - h * 0.12, depth + d + 0.003), inward, w * 0.38, h * 0.27);
+}
+
+// Cut the front of a proud metal frame back to its opening.
+function bezel(into, a, y, w, h, r, edge, back, front, { at, inward }) {
+  const outline = rounded(a, y, w, h, r, 3);
+  const inside = rounded(a, y, w - 2 * edge, h - 2 * edge, Math.max(0.008, r - edge), 3);
+  band(into, inside, outline, (u, v) => at(u, v, front), inward);
+  reveal(into, inside, (u, v, d) => at(u, v, front - d), front - back, [a, y]);
+  skirt(into, outline, (u, v, d) => at(u, v, front - d), front - back, [a, y]);
+}
+
+function viewport(zone, b, id, side, a, y, { w, h, r, frame }, name) {
+  const pane = roundWindow(zone, b.frame, id, side, a, y, w, h, { r, frame, name });
+  const { at, inward } = onWall(id, side);
+  const edge = rounded(a, y, w, h, r);
+  const gasket = rounded(a, y, w + 0.039, h + 0.039, r + 0.0195);
+  const shell = rounded(a, y, w + 2 * frame, h + 2 * frame, r + frame);
+  band(b.trim, edge, gasket, (u, v) => at(u, v, 0.033), inward);
+  skirt(b.door, shell, (u, v, d) => at(u, v, 0.03 - d), 0.03, [a, y]);
+  return pane;
+}
 
 // Every window pane of a zone joined into one mesh, an opening onto outside drawn in one call.
 function joinPanes(zone, panes, name) {
@@ -391,23 +425,29 @@ function unitLamps(pen, w, h) {
 
 // The comms console's lamp panel (30, 31): a grid of four rows of eight square lamps, about twenty
 // lit warm yellow, the rest dark.
-const LIT = [0, 2, 3, 5, 7, 8, 9, 12, 13, 14, 17, 19, 20, 22, 24, 25, 27, 28, 30, 31];
+const LIT = [3, 5, 7, 9, 11, 13, 17, 20, 23, 26, 29, 31, 32, 34, 35, 36, 38, 41, 43, 47];
 function lampGrid(pen, w, h) {
-  pen.fillStyle = '#17140F';
+  pen.fillStyle = '#211E1A';
   pen.fillRect(0, 0, w, h);
-  const [cols, rows] = [8, 4];
+  const [cols, rows] = [10, 5];
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
-      const [x, y, cw, ch] = [(w * (c + 0.18)) / cols, (h * (r + 0.2)) / rows, (w * 0.64) / cols, (h * 0.6) / rows];
+      const [x, y, cw, ch] = [(w * (c + 0.13)) / cols, (h * (r + 0.14)) / rows, (w * 0.74) / cols, (h * 0.72) / rows];
+      pen.fillStyle = '#6F6351';
+      pen.fillRect(x - 1, y - 1, cw + 2, ch + 2);
       if (LIT.includes(r * cols + c)) {
         pen.shadowColor = 'rgba(255, 200, 97, 0.9)';
-        pen.shadowBlur = ch * 0.6;
-        pen.fillStyle = '#FFE2A0';
+        pen.shadowBlur = ch * 0.8;
+        pen.fillStyle = '#FFD37C';
         pen.fillRect(x, y, cw, ch);
         pen.shadowBlur = 0;
+        pen.fillStyle = '#FFF2C5';
+        pen.fillRect(x + 2, y + 2, cw - 4, ch - 4);
       } else {
-        pen.fillStyle = '#3B3324';
+        pen.fillStyle = '#423B32';
         pen.fillRect(x, y, cw, ch);
+        pen.fillStyle = '#242321';
+        pen.fillRect(x + cw * 0.25, y + ch * 0.45, cw * 0.5, 1);
       }
     }
   }
@@ -548,17 +588,29 @@ function sheets() {
     vent: { w: 138, h: 96, draw: white('vent') },
     label: { w: 138, h: 96, draw: white('label') },
     box: { w: 138, h: 144, draw: white('box') },
-    cabinet: { w: 300, h: 88, draw: white('label') },
     noticeA: { w: 96, h: 128, draw: notice(1) },
     noticeB: { w: 96, h: 128, draw: notice(2) },
     kbBlack: { w: 250, h: 85, draw: keys('#1E2124', '#3E4246') },
     kbBeige: { w: 230, h: 80, draw: keys('#CFC8B4', '#ECE7D8') },
     record: { w: 96, h: 28, draw: card(['RECORD'], { ground: '#1E2124', ink: '#F0EEE6', edge: '#55595D' }) },
     plate: { w: 96, h: 26, draw: card(['HATCH 6-2'], { ground: '#ECEBE4' }) },
-    pouch: { w: 72, h: 40, draw: card(['SPARES'], { logo: true }) },
+    pouch: { w: 112, h: 74, draw: notice(3) },
+    pack: { w: 112, h: 74, draw: notice(4) },
+    buckle: { w: 48, h: 36, draw: (pen, w, h) => {
+      pen.fillStyle = '#848980';
+      pen.fillRect(0, 0, w, h);
+      pen.fillStyle = '#212626';
+      pen.fillRect(4, 6, w - 8, h - 12);
+      pen.fillStyle = '#72766A';
+      pen.fillRect(0, h * 0.42, w, h * 0.16);
+    } },
+    locker: { w: 120, h: 54, draw: card(['AUXILIARY', 'STOWAGE'], { ground: '#6F848A', ink: '#151F22' }) },
+    comms: { w: 140, h: 23, draw: card(['EARTH LINK  /  COMMS'], { ground: '#323D42', ink: '#E5E8E0', edge: '#7F8988' }) },
+    hatch: { w: 94, h: 25, draw: card(['PRESSURE HATCH'], { ground: '#ECE7D9' }) },
+    clipped: { w: 160, h: 100, draw: white('box') },
   };
   ITEMS.forEach((item, i) => {
-    print[`drawer${i}`] = { w: 100, h: 35, draw: card([`DECK 6-${'AB'[i % 2]}${Math.floor(i / 2) + 1}`, item], { logo: true }) };
+    print[`drawer${i}`] = { w: 112, h: 44, draw: card([item, `6-${'AB'[i % 2]}${Math.floor(i / 2) + 1}`], { ground: '#454E50', ink: '#F0F1E7', edge: '#9CA29D' }) };
   });
   const glowSheet = sheet(1024, glow);
   const printSheet = sheet(1024, print);
@@ -576,46 +628,99 @@ function sheets() {
 
 // The heaps a zone is built into: one for each shared material it uses, and the two sheets; and
 // each made into a mesh of its material at the end.
-const SHARED = ['floor', 'greyQuilt', 'brownQuilt', 'tealQuilt', 'bagCloth', 'frame', 'door', 'rim', 'bolt', 'strap', 'dark', 'blue', 'desk', 'steel', 'rail', 'oval', 'cool'];
+const SHARED = ['floor', 'greyQuilt', 'brownQuilt', 'tealQuilt', 'tealTile', 'frame', 'door', 'rim', 'bolt', 'dark', 'blue', 'desk', 'steel', 'rail', 'oval', 'cool'];
+const LOCAL = {
+  softBag: new THREE.MeshStandardMaterial({ color: '#D7D8D1', roughness: 0.92 }),
+  webbing: new THREE.MeshStandardMaterial({ color: '#747665', roughness: 0.95 }),
+  canvas: new THREE.MeshStandardMaterial({ color: '#414752', roughness: 0.86 }),
+  seatBlue: new THREE.MeshStandardMaterial({ color: '#295769', roughness: 0.82 }),
+  vinyl: new THREE.MeshStandardMaterial({ color: '#35434C', roughness: 0.62 }),
+  trim: new THREE.MeshStandardMaterial({ color: '#788787', roughness: 0.47, metalness: 0.14 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#17404C', roughness: 0.19, metalness: 0.25, emissive: '#123C4D', emissiveIntensity: 0.23 }),
+};
 function heaps() {
-  return { ...Object.fromEntries(SHARED.map((name) => [name, bin()])), glow: bin(), print: bin() };
+  return Object.fromEntries([...SHARED, ...Object.keys(LOCAL), 'glow', 'print'].map((name) => [name, bin()]));
 }
 function finish(zone, b, s, prefix) {
-  meshes(zone, b, { ...surfaces(), glow: s.glowing, print: s.printed }, `lab-${prefix}`);
+  meshes(zone, b, { ...surfaces(), ...LOCAL, glow: s.glowing, print: s.printed }, `lab-${prefix}`);
 }
 
-// A room's floor and ceiling, its four walls with their openings and windows cut, and the black
-// bolted rims of its round hatchways. `walls` names the material of the ceiling and of each wall,
-// `holes` the extra holes of each wall as outlines along it.
+const RETURN = 0.16;
+const QUILT_SCALE = 1.35 / Math.SQRT2;
+const quiltUV = (a, y) => [(a + y) * QUILT_SCALE, (y - a) * QUILT_SCALE];
+
+// Draw the continuous cove at the sidewall-to-ceiling join, with the stitch pitch
+// carried around the quarter round and gentle normals across the return.
+function cove(into, x, z, inward, diamond) {
+  const start = into.position.length / 3;
+  const width = RETURN;
+  const at = (a, t) => [a, Y1 - width + width * Math.sin(t), z + inward * width * (1 - Math.cos(t))];
+  const normal = (t) => [0, -Math.sin(t), inward * Math.cos(t)];
+  const uv = (a, t) => {
+    const height = Y1 - width + width * t;
+    return diamond ? quiltUV(a, height) : [a, height];
+  };
+  for (let i = 0; i < 8; i += 1) {
+    const lo = i * PI / 16;
+    const hi = (i + 1) * PI / 16;
+    quad(into, [at(x[0], lo), at(x[1], lo), at(x[1], hi), at(x[0], hi)], normal((lo + hi) / 2),
+      [uv(x[0], lo), uv(x[1], lo), uv(x[1], hi), uv(x[0], hi)], [normal(lo), normal(lo), normal(hi), normal(hi)]);
+  }
+  (into.fixed ??= []).push([start, into.position.length / 3]);
+}
+
+// Leave the deck and hatch locations exactly on the plan. The cove and kick rails
+// fit in the wall margin, outside the travel lanes.
 function shell(b, id, walls, holes = {}) {
   const { x, z } = ROOMS[id];
   const corners = [[x[0], z[0]], [x[1], z[0]], [x[1], z[1]], [x[0], z[1]]];
   plate(b.floor, corners, Y0, 1);
-  plate(b[walls.ceiling], corners, Y1, -1);
+  plate(b[walls.ceiling], [[x[0], z[0] + RETURN], [x[1], z[0] + RETURN], [x[1], z[1] - RETURN], [x[0], z[1] - RETURN]], Y1, -1);
   for (const side of ['-x', '+x', '-z', '+z']) {
     const cut = OPENINGS.filter((o) => o.room === id && o.wall === side).map((o) => openingHole(o));
     const alongX = side[1] === 'z';
     const [from, to] = alongX ? x : z;
     const at = { '-x': x[0], '+x': x[1], '-z': z[0], '+z': z[1] }[side];
-    wall(b[walls[side]], { across: alongX ? 'z' : 'x', at, from, to, low: Y0, high: Y1, facing: side[0] === '-' ? 1 : -1, holes: [...cut, ...(holes[side] ?? [])] });
+    const inward = side[0] === '-' ? 1 : -1;
+    const fabric = walls[side];
+    const into = b[fabric];
+    const start = into.position.length / 3;
+    wall(into, { across: alongX ? 'z' : 'x', at, from, to, low: Y0, high: alongX ? Y1 - RETURN : Y1, facing: inward, holes: [...cut, ...(holes[side] ?? [])] });
+    const diamond = fabric === 'brownQuilt' || fabric === 'tealQuilt';
+    if (diamond) {
+      const end = into.position.length / 3;
+      for (let i = start * 2; i < end * 2; i += 2) {
+        [into.uv[i], into.uv[i + 1]] = quiltUV(into.uv[i], into.uv[i + 1]);
+      }
+      (into.fixed ??= []).push([start, end]);
+    }
+    if (alongX) {
+      cove(into, x, at, inward, diamond);
+      span(b.trim, [x[0], Y0, at], [x[1], H(0.12), at + inward * 0.037]);
+      span(b.rail, [x[0], H(0.108), at], [x[1], H(0.13), at + inward * 0.042]);
+    }
   }
   for (const o of OPENINGS.filter((entry) => entry.room === id && entry.shape === 'round')) hatchRim(b.rim, b.bolt, o);
 }
 
-// White bags under a dark net on a wall (32): two puffed bags side by side with two more over them,
-// kept thin where the eye passes, and pillows up under the ceiling; the net's cords cross over the
-// four. Wall `side` of room `id`, about `a` along it, `wide` across.
-function nettedBags(b, id, side, a, wide) {
-  const { at, inward } = onWall(id, side);
+// White bales under a crossed elastic net (32), bounded by a rail at the top and foot.
+function nettedBags(b, s, id, side, a, wide, boxes = 6) {
+  const wallSide = onWall(id, side);
+  const { at } = wallSide;
   const half = wide / 2;
-  for (let i = 0; i < 2; i += 1) {
-    const mid = a - half + (wide * (i + 0.5)) / 2;
-    bag(b.bagCloth, b.strap, at(mid, H(1.22), 0.06), [wide / 2 - 0.04, 0.5, 0.1], inward);
-    bag(b.bagCloth, b.strap, at(mid, H(1.68), 0.055), [wide / 2 - 0.06, 0.38, 0.1], inward);
+  for (let i = 0; i < boxes; i += 1) {
+    const mid = a + (i % 2 ? 1 : -1) * wide * 0.255;
+    pack(b, s, wallSide, mid, H(1.05 + Math.floor(i / 2) * 0.34), wide / 2 - 0.018, 0.34, 0.15 + hash(i) * 0.025);
   }
-  for (let i = 0; i < 3; i += 1) cube(b.bagCloth, ...sizeOn(side, wide / 3 - 0.03, 0.4, 0.24), ...at(a - half + (wide * (i + 0.5)) / 3, H(2.15), 0.12));
-  const cords = [[-half, 0.95, half, 1.88], [half, 0.95, -half, 1.88], [-half, 1.42, 0, 1.88], [0, 0.95, half, 1.42], [half, 1.42, 0, 1.88], [0, 0.95, -half, 1.42]];
-  for (const [a0, y0, a1, y1] of cords) rod(b.rim, at(a + a0, H(y0), 0.118), at(a + a1, H(y1), 0.118), 0.006, 4);
+  const top = 0.86 + boxes * 0.18;
+  for (const y of [0.86, top]) rod(b.trim, at(a - half, H(y), 0.08), at(a + half, H(y), 0.08), 0.017, 6);
+  for (const sign of [-1, 1]) {
+    for (const y of [0.86, 1.22]) {
+      const z = sign * (y === 0.86 ? half : half * 0.9);
+      pipe(b.rim, [at(a + z, H(y), 0.09), at(a + z * 0.65, H(y + 0.17), 0.2),
+        at(a - z * 0.65, H(top - 0.14), 0.209), at(a - z, H(top), 0.09)], 0.007, 5);
+    }
+  }
 }
 
 ///////////////
@@ -647,7 +752,8 @@ function monitorWall(b, s) {
   const [x0, x1] = MON.x;
   const colW = (x1 - x0) / 6;
   const n = [0, 0, 1];
-  span(b.dark, [x0, H(MON.low), AFT], [x1, H(MON.high), AFT + 0.06], ['-w']);
+  span(b.trim, [x0 - 0.024, H(MON.low - 0.025), AFT], [x1 + 0.024, H(MON.high + 0.028), AFT + 0.076], ['-w']);
+  span(b.dark, [x0, H(MON.low), AFT + 0.076], [x1, H(MON.high), AFT + 0.084], ['-w']);
   for (const unit of UNITS) {
     const lo = MON.rows[unit.rows[0]][0];
     const hi = MON.rows[unit.rows[unit.rows.length - 1]][1];
@@ -655,7 +761,7 @@ function monitorWall(b, s) {
     const cy = H((lo + hi) / 2);
     const [w, h] = [colW - 0.03, hi - lo - 0.02];
     const deep = { screen: 0.16, switch: 0.1, white: 0.13 }[unit.kind] + 0.02 * hash(unit.col * 5 + unit.rows[0]);
-    const front = AFT + 0.06 + deep;
+    const front = AFT + 0.084 + deep;
     cube({ screen: b.door, switch: b.dark, white: b.frame }[unit.kind], w, h, deep, cx, cy, front - deep / 2, ['-w']);
     if (unit.kind === 'screen') {
       // The bezel's lip round the glass, and the glass a little back in it.
@@ -667,65 +773,107 @@ function monitorWall(b, s) {
       if (!top) for (let k = 0; k < 3; k += 1) cube(b.rail, 0.02, 0.02, 0.015, cx + (k - 1) * 0.06, cy - h / 2 + 0.035, front + 0.0075);
     } else if (unit.kind === 'switch') {
       stick(b.glow, s.glow(unit.face), [cx, cy, front + 0.002], n, w - 0.04, h - 0.04);
+      for (const y of [cy - h * 0.4, cy + h * 0.4]) {
+        for (const x of [cx - w * 0.42, cx + w * 0.42]) cube(b.door, 0.012, 0.012, 0.01, x, y, front + 0.006);
+      }
     } else {
       stick(b.print, s.print(unit.face), [cx, cy, front + 0.002], n, w - 0.03, h - 0.03);
       cube(b.rail, 0.08, 0.016, 0.02, cx, cy - h / 2 + 0.03, front + 0.01);
     }
   }
-  // Cables looping down from the frame's foot to the desk.
-  for (const x of [-28.9, -27.4, -26.6]) rod(b.dark, [x, H(MON.low + 0.01), AFT + 0.09], [x + 0.08, H(DESK.top + 0.02), AFT + 0.16], 0.008, 4);
+  // A removable wiring rail and its captive fasteners run beneath the instruments.
+  span(b.trim, [x0, H(DESK.top + 0.008), AFT + 0.08], [x1, H(MON.low + 0.01), AFT + 0.23]);
+  for (let i = 0; i < 15; i += 1) {
+    const x = x0 + 0.06 + i * (x1 - x0 - 0.12) / 14;
+    cube(b.bolt, 0.018, 0.019, 0.012, x, H(DESK.top + 0.025), AFT + 0.234);
+  }
 }
 
-// The long pale-blue desk under it (32): its cabinet with door seams, a dark slot and a kick
-// plinth; its top; and the white work top folded out on its leg.
-function desk(b) {
-  const [x0, x1] = DESK.x;
-  span(b.desk, [x0, H(0.08), AFT], [x1, H(DESK.top - 0.03), DESK.front - 0.02], ['-w']);
-  span(b.dark, [x0 + 0.02, Y0, AFT], [x1 - 0.02, H(0.08), DESK.front - 0.07], ['-w', '-v']);
-  span(b.desk, [x0 - 0.01, H(DESK.top - 0.03), AFT], [x1 + 0.01, H(DESK.top), DESK.front + 0.02], ['-w']);
-  const front = DESK.front - 0.02;
-  span(b.dark, [x0 + 1.6, H(0.5), front], [x1 - 0.08, H(0.54), front + 0.004]);
-  for (const x of [x0 + 0.9, x0 + 1.6, x0 + 2.6]) span(b.rim, [x - 0.004, H(0.12), front], [x + 0.004, H(0.46), front + 0.003]);
-  span(b.rim, [x0 + 0.05, H(0.46), front], [x1 - 0.05, H(0.466), front + 0.003]);
-  for (const x of [x0 + 0.45, x0 + 1.25, x0 + 2.1, x0 + 3.0]) span(b.steel, [x - 0.05, H(0.38), front], [x + 0.05, H(0.405), front + 0.012]);
-  // The fold-out top, its hinge and its leg.
+function pull(b, x, y, z, width) {
+  for (const sign of [-1, 1]) cube(b.trim, 0.017, 0.017, 0.022, x + sign * width / 2, y, z + 0.009);
+  rod(b.rail, [x - width / 2, y, z + 0.022], [x + width / 2, y, z + 0.022], 0.008, 6);
+}
+
+// Continuous bench, inset cupboard doors, shelf bins and a white table with a folding strut.
+function desk(b, s) {
+  const [left, x1] = DESK.x;
+  const x0 = RACK.x[1] + 0.025;
+  const front = DESK.front - 0.06;
+  span(b.dark, [x0, H(0.07), AFT], [x1, H(DESK.top - 0.04), front], ['-w']);
+  span(b.trim, [left + 0.025, Y0, AFT], [x1 - 0.025, H(0.085), front - 0.065], ['-w', '-v']);
+  span(b.frame, [left, H(DESK.top - 0.034), AFT], [x1, H(DESK.top), front + 0.036], ['-w']);
+  span(b.trim, [left, H(DESK.top - 0.04), front + 0.035], [x1, H(DESK.top - 0.008), front + 0.047]);
+  for (const [a, c, y0, y1] of [
+    [x0, x0 + 0.54, 0.11, 0.84], [x0 + 0.56, x1 - 0.02, 0.62, 0.84],
+    [x0 + 0.56, x1 - 0.02, 0.38, 0.59], [x0 + 0.56, x1 - 0.78, 0.11, 0.28], [x1 - 0.76, x1, 0.11, 0.28],
+  ]) {
+    span(a === x0 ? b.door : b.desk, [a + 0.012, H(y0), front], [c - 0.012, H(y1), front + 0.023]);
+    pull(b, (a + c) / 2, H(y0 + (y1 - y0) * 0.7), front + 0.023, 0.11);
+    if (a === x0) stick(b.print, s.print('locker'), [(a + c) / 2, H(0.42), front + 0.024], [0, 0, 1], 0.19, 0.08);
+  }
+  for (const x of [x0 + 0.88, x0 + 1.18, x1 - 0.44]) {
+    span(b.trim, [x - 0.13, H(0.285), front - 0.19], [x + 0.13, H(0.372), front + 0.003]);
+    span(b.frame, [x - 0.1, H(0.308), front + 0.004], [x + 0.1, H(0.327), front + 0.009]);
+  }
   const { fold } = DESK;
-  span(b.frame, [fold.x[0], H(fold.top - 0.03), front], [fold.x[1], H(fold.top), fold.out]);
-  rod(b.steel, [fold.x[0] + 0.05, H(fold.top - 0.035), front + 0.005], [fold.x[1] - 0.05, H(fold.top - 0.035), front + 0.005], 0.01, 6);
-  const leg = fold.x[1] - 0.12;
-  rod(b.rail, [leg, H(fold.top - 0.03), fold.out - 0.04], [leg - 0.08, H(0.02), front + 0.02], 0.014, 6);
-  rod(b.rail, [leg - 0.16, H(0.02), front + 0.02], [leg + 0.02, H(0.02), front + 0.02], 0.012, 6);
+  span(b.frame, [fold.x[0], H(fold.top - 0.034), front + 0.024], [fold.x[1], H(fold.top), fold.out]);
+  rod(b.trim, [fold.x[0] + 0.05, H(fold.top - 0.03), front + 0.03], [fold.x[1] - 0.05, H(fold.top - 0.03), front + 0.03], 0.014, 6);
+  for (const [edge, sign] of [[fold.x[0], 1], [fold.x[1], -1]]) {
+    const x = edge + sign * 0.14;
+    const foot = edge + sign * 0.33;
+    rod(b.trim, [x, H(fold.top - 0.042), fold.out - 0.022], [foot, H(0.29), front + 0.034], 0.021, 6);
+    cube(b.trim, 0.058, 0.11, 0.025, foot, H(0.29), front + 0.026);
+  }
+  stick(b.print, s.print('noticeB'), [fold.x[0] + 0.23, H(fold.top + 0.002), fold.out - 0.07],
+    [0, 1, 0], 0.23, 0.12, [0, 0, -1]);
+  // Two shallow open trays live under the auxiliary screen.
+  const [a, c] = RACK.x;
+  for (const x of [a + 0.21, c - 0.21]) {
+    cube(b.trim, 0.29, 0.05, 0.19, x, H(0.94), AFT + 0.38);
+    cube(b.frame, 0.26, 0.012, 0.16, x, H(0.967), AFT + 0.38);
+    for (const dx of [-0.144, 0.144]) cube(b.door, 0.017, 0.084, 0.19, x + dx, H(0.973), AFT + 0.38);
+    cube(b.door, 0.29, 0.036, 0.014, x, H(0.98), AFT + 0.476);
+    stick(b.print, s.print('clipped'), [x, H(0.982), AFT + 0.484], [0, 0, 1], 0.11, 0.029);
+  }
 }
 
-// The rack of eight white labelled drawers (32): a steel frame, the drawers soft and white, two
-// across and four high, each with its label card, and the grey unit on top with its lamps.
+// The eight white soft-front drawers sit on separate rails in two stacks under the screen.
 function drawers(b, s) {
   const [x0, x1] = RACK.x;
   const [z0, z1] = RACK.z;
-  for (const x of [x0, x1]) for (const z of [z0 + 0.02, z1 - 0.02]) rod(b.steel, [x, H(0.02), z], [x, H(RACK.top), z], 0.014, 6);
-  for (const y of [0.06, RACK.top]) span(b.frame, [x0 - 0.02, H(y - 0.03), z0], [x1 + 0.02, H(y), z1]);
+  const n = [0, 0, 1];
+  const side = { at: (a, y, d = 0) => [a, y, z1 - 0.18 + d], inward: n };
+  span(b.dark, [x0, H(0.075), z0], [x1, H(RACK.top), z1 - 0.13], ['-w']);
+  for (const x of [x0, (x0 + x1) / 2, x1]) span(b.trim, [x - 0.012, H(0.06), z0], [x + 0.012, H(RACK.top), z1 + 0.004]);
+  for (let row = 0; row < 5; row += 1) {
+    const y = 0.075 + row * 0.198;
+    span(b.door, [x0, H(y - 0.024), z0], [x1, H(y), z1 + 0.006]);
+  }
   const wide = (x1 - x0) / 2;
   for (let row = 0; row < 4; row += 1) {
     for (let col = 0; col < 2; col += 1) {
       const cx = x0 + wide * (col + 0.5);
-      const cy = H(0.06 + 0.3 * row + 0.165);
-      cube(b.bagCloth, wide - 0.03, 0.27, z1 - z0 - 0.04, cx, cy, (z0 + z1) / 2);
-      stick(b.print, s.print(`drawer${row * 2 + col}`), [cx, cy + 0.06, z1 - 0.018], [0, 0, 1], 0.2, 0.07);
-      cube(b.dark, 0.12, 0.018, 0.02, cx, cy - 0.07, z1 - 0.01);
+      const cy = H(0.171 + 0.198 * row);
+      pack(b, s, side, cx, cy, wide - 0.035, 0.17, 0.147 + 0.009 * hash(row * 3 + col), {
+        label: `drawer${(3 - row) * 2 + col}`,
+      });
+      pull(b, cx, cy + 0.036, z1 - 0.007, 0.09);
     }
   }
-  span(b.door, [x0 + 0.02, H(RACK.top), AFT + 0.02], [x1 - 0.02, H(RACK.top + 0.2), AFT + 0.36], ['-w']);
-  stick(b.glow, s.glow('unitLamps'), [(x0 + x1) / 2, H(RACK.top + 0.1), AFT + 0.362], [0, 0, 1], x1 - x0 - 0.1, 0.12);
+  const mid = (x0 + x1) / 2;
+  span(b.door, [mid - 0.28, H(1.06), AFT + 0.02], [mid + 0.28, H(1.28), AFT + 0.3], ['-w']);
+  stick(b.glow, s.glow('unitLamps'), [mid, H(1.17), AFT + 0.302], n, 0.49, 0.116);
 }
 
 // The flat screen on its arm (32), the outside camera's picture: the screen itself (flagged
 // 'screen', with its twin that holds the picture), its black bezel, the arm and the wall plate.
 function flatScreen(zone, b) {
   const [x, y, z] = SCREEN.at;
-  span(b.dark, [x - SCREEN.w / 2 - 0.04, y - SCREEN.h / 2 - 0.04, z - 0.04], [x + SCREEN.w / 2 + 0.04, y + SCREEN.h / 2 + 0.05, z - 0.002]);
-  span(b.dark, [x - 0.08, y - 0.12, AFT], [x + 0.08, y + 0.12, AFT + 0.02], ['-w']);
-  for (const dy of [-0.06, 0.06]) rod(b.steel, [x, y + dy, AFT + 0.02], [x, y + dy, z - 0.04], 0.016, 6);
-  span(b.frame, [x - 0.07, y - SCREEN.h / 2 - 0.035, z - 0.002], [x + 0.07, y - SCREEN.h / 2 - 0.02, z]);
+  span(b.dark, [x - SCREEN.w / 2 - 0.04, y - SCREEN.h / 2 - 0.045, z - 0.05], [x + SCREEN.w / 2 + 0.04, y + SCREEN.h / 2 + 0.04, z - 0.004]);
+  bezel(b.trim, x, y, SCREEN.w + 0.079, SCREEN.h + 0.078, 0.042, 0.029, z - AFT - 0.05, z - AFT + 0.018, onWall('lab', '-z'));
+  span(b.trim, [x - 0.10, y - 0.12, AFT], [x + 0.1, y + 0.12, AFT + 0.065], ['-w']);
+  for (const dy of [-0.07, 0.07]) pipe(b.rail, [[x, y + dy, AFT + 0.05], [x - 0.14, y + dy, AFT + 0.2], [x, y + dy, z - 0.05]], 0.025, 8);
+  for (const dx of [-0.29, -0.24, -0.19]) cube(b.cool, 0.013, 0.004, 0.004, x + dx, y - SCREEN.h / 2 - 0.029, z + 0.021);
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), new THREE.MeshBasicMaterial({ color: COLOURS.screen }));
   screen.position.set(x, y, z);
   screen.name = 'endurance-lab-screen';
@@ -734,28 +882,64 @@ function flatScreen(zone, b) {
   return { screen, held: twinScreen(screen) };
 }
 
-// Under the screen on the aft wall: a white wall cabinet with its labels over a low white locker, a
-// conduit up the wall, and a white tank standing by the rack (32).
-// Between the desk and the drawers (32): a padded purple-grey seat against the aft wall, its quilted
-// back and a strapped bag over it, and above it a gauge panel in a blue frame; duffels on the floor
-// either side. The two rails up the wall stay.
+// Ribbed upholstery over a rounded back with an exposed shell and grip rails.
+function seatBack(b, x, z, sign, w, bottom, top, fabric) {
+  const cy = H((bottom + top) / 2);
+  const h = top - bottom;
+  const at = (a, y, d = 0) => [a, y, z + sign * d];
+  const n = [0, 0, sign];
+  const rim = rounded(x, cy, w, h, 0.061, 3);
+  const pad = rounded(x, cy + 0.002, w - 0.052, h - 0.036, 0.044, 3);
+  face(b.trim, rim, (a, y) => at(a, y, -0.09), [0, 0, -sign]);
+  loft(b.trim, [[rim, -0.09], [rim, -0.044], [pad, -0.025]], at, x, cy, n);
+  loft(b[fabric], [[pad, -0.024], [rounded(x, cy, w - 0.057, h - 0.056, 0.041, 3), 0.015]], at, x, cy, n);
+  const count = Math.round(h / 0.042);
+  for (let i = 0; i < count; i += 1) {
+    const y = H(bottom + h * (i + 1) / (count + 1));
+    const inset = i === 0 || i === count - 1 ? 0.017 : 0;
+    rod(b[fabric], at(x - w / 2 + 0.043 + inset, y, 0.016), at(x + w / 2 - 0.043 - inset, y, 0.016), 0.013, 6);
+  }
+  for (const dx of [-w / 2 + 0.009, w / 2 - 0.009]) rod(b.trim, at(x + dx, H(bottom + 0.04), -0.046), at(x + dx, H(top - 0.035), -0.052), 0.014, 8);
+}
+
+function seatPan(b, x, z, sign, w, fabric) {
+  const at = (a, c, d = 0) => [a, H(0.428 + d), c];
+  const mid = z + sign * 0.187;
+  const rim = rounded(x, mid, w, 0.43, 0.052, 3);
+  const pad = rounded(x, mid, w - 0.035, 0.40, 0.045, 3);
+  loft(b.trim, [[rim, -0.029], [rim, 0.002]], at, x, mid, [0, 1, 0]);
+  loft(b[fabric], [[rim, 0.004], [pad, 0.054]], at, x, mid, [0, 1, 0]);
+  for (let i = 0; i < 7; i += 1) {
+    const row = mid - 0.144 + i * 0.048;
+    rod(b[fabric], at(x - w / 2 + 0.045, row, 0.051), at(x + w / 2 - 0.045, row, 0.051), 0.012, 6);
+  }
+}
+
+// The slate ribbed chair and floor stowage on the console side of the deck.
 function aftClutter(b, s) {
   const [x0, x1] = AFT_SEAT.x;
   const mid = (x0 + x1) / 2;
-  span(b.dark, [x0 + 0.05, H(0), AFT + 0.1], [x1 - 0.05, H(0.4), AFT + 0.55], ['-w']);
-  span(b.greyQuilt, [x0, H(0.4), AFT + 0.08], [x1, H(0.52), AFT + 0.62]);
-  span(b.greyQuilt, [x0, H(0.52), AFT], [x1, H(1.15), AFT + 0.14], ['-w']);
-  for (const x of [x0 + 0.04, x1 - 0.04]) span(b.strap, [x - 0.025, H(0.41), AFT + 0.6], [x + 0.025, H(0.53), AFT + 0.63]);
-  span(b.blue, [mid - 0.5, H(1.3), AFT], [mid + 0.5, H(1.86), AFT + 0.06], ['-w']);
-  span(b.dark, [mid - 0.42, H(1.36), AFT + 0.06], [mid + 0.42, H(1.8), AFT + 0.07]);
-  for (let i = 0; i < 4; i += 1) span(b.frame, [mid - 0.36 + i * 0.2, H(1.5), AFT + 0.07], [mid - 0.24 + i * 0.2, H(1.68), AFT + 0.085]);
-  for (let i = 0; i < 6; i += 1) span(b.cool, [mid - 0.36 + i * 0.14, H(1.4), AFT + 0.07], [mid - 0.33 + i * 0.14, H(1.43), AFT + 0.08]);
-  for (const [x, w] of [[x0 - 0.3, 0.42], [x1 + 0.27, 0.36]]) {
-    span(b.bagCloth, [x - w / 2, H(0), AFT + 0.04], [x + w / 2, H(0.38), AFT + 0.4]);
-    span(b.strap, [x - 0.03, H(0), AFT + 0.035], [x + 0.03, H(0.385), AFT + 0.405]);
+  const back = AFT + 0.18;
+  span(b.door, [mid - 0.29, Y0, back], [mid + 0.29, H(0.4), back + 0.3]);
+  seatPan(b, mid, back, 1, 0.66, 'canvas');
+  seatBack(b, mid, back, 1, 0.66, 0.44, 1.58, 'canvas');
+  const side = onWall('lab', '-z');
+  pack(b, s, side, mid, H(1.98), 0.74, 0.39, 0.16, { straps: true, label: 'pack' });
+  for (const x of [x0 - 0.27, x1 + 0.24]) {
+    pack(b, s, side, x, H(0.22), 0.43, 0.43, 0.37, { straps: true, label: 'pouch' });
   }
-  rod(b.rail, [-25.75, Y0, AFT + 0.06], [-25.75, Y1, AFT + 0.06], 0.03, 8);
-  rod(b.rail, [-25.85, Y0, AFT + 0.05], [-25.85, Y1, AFT + 0.05], 0.018, 6);
+  const { x: [a, c], z: [d, e] } = ROOMS.lab;
+  for (const [x, z] of [[a + 0.2, d + 0.09], [c - 0.2, d + 0.09]]) {
+    pipe(b.trim, [[x, H(0.1), z], [x, H(2.06), z], [x, H(2.2), z + 0.07]], 0.024, 8);
+  }
+  const [x, z] = LAYOUT.drawers.at;
+  span(b.trim, [x - 0.46, H(0.06), AFT], [x + 0.46, H(0.91), z + 0.24], ['-w']);
+  span(b.frame, [x - 0.48, H(0.91), AFT], [x + 0.48, H(0.95), z + 0.26], ['-w']);
+  for (const [dx, cell] of [[-0.23, 'vent'], [0.23, 'dial']]) {
+    cube(b.door, 0.435, 0.7, 0.026, x + dx, H(0.48), z + 0.255);
+    stick(b.print, s.print(cell), [x + dx, H(0.56), z + 0.269], [0, 0, 1], 0.32, 0.23);
+    pull(b, x + dx, H(0.78), z + 0.27, 0.12);
+  }
 }
 
 // A hatch cover on the fore wall (34): a rounded-square panel in a thick white frame, its face
@@ -767,28 +951,32 @@ function hatchCover(b, s, a, y) {
   band(b.frame, inner, rounded(a, y, w + 2 * frame, h + 2 * frame, r + frame), (pa, py) => at(pa, py, 0.03), inward);
   reveal(b.frame, inner, (pa, py, d) => at(pa, py, 0.03 - d), 0.015, [a, y]);
   face(b.door, inner, (pa, py) => at(pa, py, 0.015), inward);
-  band(b.rail, inset(a, y, w, h, r, 0.05), inset(a, y, w, h, r, 0.04), (pa, py) => at(pa, py, 0.016), inward);
+  band(b.trim, inset(a, y, w, h, r, 0.05), inset(a, y, w, h, r, 0.039), (pa, py) => at(pa, py, 0.016), inward);
   const [p, q] = [at(a + w * 0.33, y + h * 0.3, 0.036), at(a - w * 0.33, y - h * 0.3, 0.036)];
   rod(b.blue, p, q, 0.017, 6);
   for (const end of [p, q]) cube(b.steel, 0.04, 0.04, 0.02, end[0], end[1], end[2] + 0.008);
   stick(b.print, s.print('plate'), at(a, y + h / 2 - 0.05, 0.017), inward, 0.16, 0.04);
 }
 
-// A blue upholstered seat facing -z with its back to the fore wall (34, 35), [x, z] of its eye: a
-// white base, a pleated blue pan and a high pleated blue back between chrome side rails; and a white
-// bag strapped to the wall over it, with pillows over that under the ceiling.
-function blueSeat(b, [x, z]) {
-  const half = 0.28;
-  const back = z + 0.12;
-  span(b.dark, [x - half + 0.02, Y0, z - 0.25], [x + half - 0.02, H(0.4), back + 0.1]);
-  span(b.blue, [x - half, H(0.4), z - 0.3], [x + half, H(0.49), back]);
-  for (let i = 0; i < 4; i += 1) span(b.blue, [x - half + 0.02, H(0.49), z - 0.27 + i * 0.1], [x + half - 0.02, H(0.505), z - 0.24 + i * 0.1]);
-  span(b.blue, [x - half, H(0.49), back], [x + half, H(1.45), back + 0.12]);
-  for (let i = 0; i < 9; i += 1) span(b.blue, [x - half + 0.02, H(0.56 + i * 0.1), back - 0.014], [x + half - 0.02, H(0.6 + i * 0.1), back]);
-  span(b.door, [x - half - 0.01, H(0.46), back + 0.12], [x + half + 0.01, H(1.48), back + 0.17]);
-  for (const side of [-1, 1]) rod(b.steel, [x + side * (half + 0.012), H(0.42), back + 0.06], [x + side * (half + 0.012), H(1.47), back + 0.06], 0.012, 6);
-  bag(b.bagCloth, b.strap, [x, H(1.76), FORE - 0.08], [0.54, 0.52, 0.16], [0, 0, -1]);
-  for (const dx of [-0.36, 0, 0.36]) cube(b.bagCloth, 0.34, 0.3, 0.3, x + dx, H(2.22), FORE - 0.15);
+// Flight-deck seating, including the pack webbing and the clear deck immediately ahead.
+function blueSeat(b, s, [x, z], paired) {
+  const back = z + 0.1;
+  const width = paired ? 0.75 : 0.56;
+  span(b.door, [x - width / 2 + 0.04, Y0, z - 0.24], [x + width / 2 - 0.04, H(0.4), back + 0.12]);
+  span(b.trim, [x - width / 2 + 0.045, H(0.08), z - 0.244], [x + width / 2 - 0.045, H(0.115), z - 0.238]);
+  seatPan(b, x, back, -1, width, 'seatBlue');
+  if (paired) {
+    for (const dx of [-0.19, 0.19]) seatBack(b, x + dx, back, -1, 0.37, 0.45, 1.49, 'seatBlue');
+  } else {
+    seatBack(b, x, back, -1, width, 0.45, 1.61, 'seatBlue');
+    for (const dx of [-0.145, 0.145]) {
+      span(b.webbing, [x + dx - 0.022, H(0.72), back - 0.038], [x + dx + 0.022, H(1.47), back - 0.027]);
+      stick(b.print, s.print('buckle'), [x + dx, H(0.84), back - 0.039], [0, 0, -1], 0.051, 0.035);
+    }
+  }
+  const side = onWall('lab', '+z');
+  pack(b, s, side, x, H(1.78), width + 0.06, 0.43, 0.22, { straps: true, label: 'pack' });
+  for (const dx of [-0.26, 0, 0.26]) pack(b, s, side, x + dx, H(2.116), 0.25, 0.23, 0.19, { depth: 0.035 });
 }
 
 // The fore wall, the teal quilted seating side (34, 35): the columns of a window over a hatch cover;
@@ -796,18 +984,18 @@ function blueSeat(b, [x, z]) {
 // and the duffel on the floor; the blue-framed gauge panel over the white table, and pipes up the
 // corner by it. Returns the windows' panes.
 function seatingSide(zone, b, s) {
-  const panes = COLUMNS.map((a, i) => roundWindow(zone, b.frame, 'lab', '+z', a, H(PANEL.upper), PANEL.w, PANEL.h, { r: PANEL.r, frame: PANEL.frame, name: `endurance-lab-window${i + 1}` }));
+  const panes = COLUMNS.map((a, i) => viewport(zone, b, 'lab', '+z', a, H(PANEL.upper), PANEL, `endurance-lab-window${i + 1}`));
   for (const a of COLUMNS) hatchCover(b, s, a, H(PANEL.lower));
   // The three small lit windows, in a dark panel.
   const { at, inward } = onWall('lab', '+z');
-  span(b.dark, [SMALL.x - 0.19, H(0.86), FORE - 0.012], [SMALL.x + 0.19, H(2.04), FORE], ['+w']);
+  span(b.dark, [SMALL.x - 0.204, H(0.86), FORE - 0.013], [SMALL.x + 0.204, H(2.112), FORE], ['+w']);
   for (const y of SMALL.ys) {
     const inner = rounded(SMALL.x, H(y), SMALL.side, SMALL.side, 0.05);
     band(b.frame, inner, rounded(SMALL.x, H(y), SMALL.side + 0.1, SMALL.side + 0.1, 0.1), (pa, py) => at(pa, py, 0.05), inward);
     reveal(b.frame, inner, (pa, py, d) => at(pa, py, 0.05 - d), 0.03, [SMALL.x, H(y)]);
     face(b.cool, inner, (pa, py) => at(pa, py, 0.02), inward);
   }
-  for (const eye of LAYOUT.labSeats) blueSeat(b, eye);
+  LAYOUT.labSeats.forEach((eye, i) => blueSeat(b, s, eye, i === 0));
   // The meter panel and its grille under the second column.
   span(b.door, [METER - 0.2, H(0.62), FORE - 0.14], [METER + 0.2, H(0.8), FORE], ['+w']);
   stick(b.glow, s.glow('meterPanel'), [METER, H(0.71), FORE - 0.142], inward, 0.38, 0.16);
@@ -815,7 +1003,7 @@ function seatingSide(zone, b, s) {
   span(b.dark, [METER - 0.19, H(0.21), FORE - 0.1], [METER + 0.19, H(0.55), FORE - 0.02]);
   for (let i = 0; i < 9; i += 1) span(b.rail, [METER - 0.19, H(0.225 + i * 0.037), FORE - 0.115], [METER + 0.19, H(0.24 + i * 0.037), FORE - 0.1]);
   // The duffel strapped on the floor.
-  bag(b.bagCloth, b.strap, [DUFFEL, H(0.17), FORE - 0.12], [0.72, 0.32, 0.2], [0, 0, -1]);
+  pack(b, s, onWall('lab', '+z'), DUFFEL, H(0.265), 0.76, 0.51, 0.22, { straps: true, label: 'pack' });
   // The gauge panel in its blue frame, over the white table.
   const { x: gx, low, high, wide, deep } = GAUGES;
   const [y0, y1] = [H(low), H(high)];
@@ -826,39 +1014,83 @@ function seatingSide(zone, b, s) {
   span(b.blue, [gx - wide / 2, y0 + t, FORE - deep], [gx - wide / 2 + t, y1 - t, FORE], ['+w']);
   span(b.blue, [gx + wide / 2 - t, y0 + t, FORE - deep], [gx + wide / 2, y1 - t, FORE], ['+w']);
   stick(b.glow, s.glow('gauges'), [gx, (y0 + y1) / 2, FORE - 0.06], inward, wide - 2 * t, high - low - 2 * t);
-  span(b.frame, [gx - 0.38, H(0.72), FORE - 0.27], [gx + 0.38, H(0.755), FORE]);
-  rod(b.rail, [gx, H(0.72), FORE - 0.2], [gx, H(0.4), FORE - 0.01], 0.014, 6);
-  for (const x of [-22.5, -22.38]) rod(b.steel, [x, Y0, FORE - 0.07], [x, Y1, FORE - 0.07], 0.025, 8);
+  span(b.frame, [gx - 0.4, H(0.79), FORE - 0.267], [gx + 0.4, H(0.83), FORE]);
+  span(b.trim, [gx - 0.4, H(0.785), FORE - 0.27], [gx + 0.4, H(0.802), FORE - 0.252]);
+  for (const x of [gx - 0.29, gx + 0.29]) rod(b.trim, [x, H(0.79), FORE - 0.24], [x, H(0.49), FORE - 0.025], 0.016, 6);
+  for (const dx of [-0.21, 0.06, 0.15]) {
+    pipe(b.trim, [[gx + dx, H(1.76), FORE - 0.05], [gx + dx, H(1.95), FORE - 0.05],
+      [gx + dx + 0.09, H(2.03), FORE - 0.058]], 0.018, 8);
+  }
+  const bottle = GAUGES.x + 0.42;
+  rod(b.trim, [bottle, H(0.3), FORE - 0.091], [bottle, H(0.72), FORE - 0.091], 0.056, 12);
+  rod(b.frame, [bottle, H(0.35), FORE - 0.091], [bottle, H(0.68), FORE - 0.091], 0.057, 12);
+  face(b.trim, oval(bottle, FORE - 0.091, 0.056, 0.056, 12), (x, z) => [x, H(0.72), z], [0, 1, 0]);
+  cube(b.rim, 0.045, 0.07, 0.048, bottle, H(0.736), FORE - 0.091);
   return panes;
 }
 
-// The oval lamps in the ceiling (32): each a glowing oval in a grey surround; and the room's two
-// lights under the two outer ones.
+// The park position keeps the entire aperture free. The wheel, dark gasket and inset
+// glass break up the white pressure face at the edge of the wider seating view (35).
+function parkedHatch(b, s) {
+  const { at, inward } = onWall('lab', '-x');
+  const z = 5.15;
+  const y = H(1.01);
+  const disc = (r, steps = 32) => oval(z, y, r, r, steps);
+  loft(b.trim, [[disc(0.803), 0.02], [disc(0.838), 0.06], [disc(0.838), 0.114]], at, z, y, inward);
+  const glass = oval(z + 0.14, y + 0.12, 0.225, 0.225, 32);
+  const gasket = oval(z + 0.14, y + 0.12, 0.275, 0.275, 32);
+  const recess = oval(z + 0.14, y + 0.12, 0.314, 0.314, 32);
+  // Both rims are contained by the leaf. Triangulate with a hole where their centers differ.
+  const points = [...disc(0.789), ...recess];
+  const vec = (outline) => outline.map(([u, v]) => new THREE.Vector2(u, v));
+  for (const ids of THREE.ShapeUtils.triangulateShape(vec(disc(0.789)), [vec(recess)])) {
+    tri(b.frame, ...ids.map((i) => at(...points[i], 0.145)), inward);
+  }
+  band(b.door, disc(0.789), disc(0.836), (a, h) => at(a, h, 0.145), inward);
+  skirt(b.door, disc(0.836), (a, h, d) => at(a, h, 0.145 - d), 0.031, [z, y]);
+  band(b.door, gasket, recess, (a, h) => at(a, h, 0.146), inward);
+  band(b.rim, glass, gasket, (a, h) => at(a, h, 0.147), inward);
+  reveal(b.rim, glass, (a, h, d) => at(a, h, 0.147 - d), 0.019, [z + 0.14, y + 0.12]);
+  face(b.glass, glass, (a, h) => at(a, h, 0.13), inward);
+  for (const [dx, dy] of [[-0.49, -0.34], [0.4, -0.38]]) {
+    const boss = oval(z + dx, y + dy, 0.061, 0.061, 12);
+    loft(b.trim, [[boss, 0.146], [boss, 0.175], [oval(z + dx, y + dy, 0.051, 0.051, 12), 0.185]], at, z + dx, y + dy, inward);
+  }
+  stick(b.print, s.print('hatch'), at(z - 0.24, y + 0.47, 0.147), inward, 0.235, 0.062);
+  pipe(b.rail, [at(z - 0.57, y - 0.18, 0.147), at(z - 0.57, y - 0.18, 0.22),
+    at(z - 0.57, y + 0.22, 0.22), at(z - 0.57, y + 0.22, 0.147)], 0.018, 8);
+}
+
+// Three recessed oval fixtures, lit through their frosted centers.
 function ovalLamps(zone, b) {
   const [first, last] = LAYOUT.labLamps;
-  const z = first[2];
   const down = [0, -1, 0];
-  for (const x of [first[0], (first[0] + last[0]) / 2, last[0]]) {
-    const glass = oval(x, z, 0.32, 0.15);
-    const rim = oval(x, z, 0.4, 0.22);
-    face(b.oval, glass, (a, c) => [a, Y1 - 0.03, c], down);
-    band(b.door, glass, rim, (a, c) => [a, Y1 - 0.028, c], down);
-    skirt(b.door, rim, (a, c, d) => [a, Y1 - 0.028 + d, c], 0.028, [x, z]);
+  const fixtures = [[first[0], 1.84], [(first[0] + last[0]) / 2, 3.2], [last[0], 4.58]];
+  for (const [x, z] of fixtures) {
+    const glass = oval(x, z, 0.265, 0.116);
+    const lip = oval(x, z, 0.286, 0.131);
+    const rim = oval(x, z, 0.34, 0.165);
+    face(b.oval, glass, (a, c) => [a, Y1 - 0.028, c], down);
+    band(b.door, glass, lip, (a, c) => [a, Y1 - 0.029, c], down);
+    band(b.trim, lip, rim, (a, c) => [a, Y1 - 0.023, c], down);
+    skirt(b.trim, rim, (a, c, d) => [a, Y1 - 0.023 + d, c], 0.023, [x, z]);
   }
-  return LAYOUT.labLamps.map((at) => lamp(zone, [at[0], at[1] - 0.12, at[2]], LAMPS.oval, { power: 0.9, reach: 8 }));
+  return [fixtures[0], fixtures[2]].map(([x, z]) => lamp(zone, [x, Y1 - 0.63, z], LAMPS.oval, { power: 2.85, reach: 6.8 }));
 }
 
 function buildLab(zone, s) {
   const b = heaps();
-  const walls = { ceiling: 'greyQuilt', '-x': 'greyQuilt', '+x': 'greyQuilt', '-z': 'greyQuilt', '+z': 'tealQuilt' };
+  const walls = { ceiling: 'door', '-x': 'tealTile', '+x': 'greyQuilt', '-z': 'greyQuilt', '+z': 'tealQuilt' };
   shell(b, 'lab', walls, { '+z': COLUMNS.map((a) => rounded(a, H(PANEL.upper), PANEL.w, PANEL.h, PANEL.r)) });
   monitorWall(b, s);
-  desk(b);
+  desk(b, s);
   drawers(b, s);
   aftClutter(b, s);
   const { screen, held } = flatScreen(zone, b);
   const panes = seatingSide(zone, b, s);
-  for (const [side, a] of [['-x', 1.17], ['-x', 5.23], ['+x', 1.27], ['+x', 5.23]]) nettedBags(b, 'lab', side, a, 1.3);
+  parkedHatch(b, s);
+  for (const [side, a] of [['-x', 1.27], ['+x', 1.35], ['+x', 5.14]]) nettedBags(b, s, 'lab', side, a, 1.19);
+  for (const z of [AFT + 0.24, FORE - 0.24]) rod(b.trim, [-29.92, Y1 - 0.027, z], [-22.08, Y1 - 0.027, z], 0.014, 6);
   const lamps = ovalLamps(zone, b);
   finish(zone, b, s, 'lab');
   return { screen, held, lamps, windows: joinPanes(zone, panes, 'endurance-lab-windows') };
@@ -871,12 +1103,16 @@ function buildLab(zone, s) {
 // The CRT's picture: the messages waiting, the sessions of the space, whoever needs the owner first;
 // dim while the console stands by, lit once the owner opens them.
 function drawScreen(pen, w, h, drive = {}, lit = false) {
-  pen.fillStyle = '#04120F';
+  const field = pen.createLinearGradient(0, 0, w, h);
+  field.addColorStop(0, lit ? '#164E55' : '#153F47');
+  field.addColorStop(0.65, '#0A232B');
+  field.addColorStop(1, '#07191E');
+  pen.fillStyle = field;
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = lit ? 'rgba(120, 230, 200, 0.06)' : 'rgba(120, 230, 200, 0.03)';
+  pen.fillStyle = 'rgba(120, 230, 220, 0.055)';
   for (let y = 0; y < h; y += 4) pen.fillRect(0, y, w, 2);
-  const ink = lit ? '#C8F7E4' : '#6FA894';
-  pen.strokeStyle = lit ? '#5FD6B0' : '#2A5446';
+  const ink = lit ? '#C8F7E4' : '#91C2BB';
+  pen.strokeStyle = lit ? '#5FD6B0' : '#397C83';
   pen.lineWidth = 3;
   pen.strokeRect(8, 8, w - 16, h - 16);
   say(pen, 'MESSAGES', w * 0.06, h * 0.11, h * 0.08, ink, { align: 'left', max: w * 0.45, track: '3px' });
@@ -884,12 +1120,22 @@ function drawScreen(pen, w, h, drive = {}, lit = false) {
   pen.fillStyle = ink;
   pen.fillRect(w * 0.06, h * 0.19, w * 0.88, 2);
   const list = ranked(drive.sessions).slice(0, 5);
+  // A weak carrier trace remains visible under the message list.
+  const trace = [];
+  for (let i = 0; i <= 92; i += 1) {
+    const carrier = 4 * Math.sin(i * 0.83) + 5 * Math.sin(i * 0.24);
+    const pulse = Math.exp(-(((i - 64) / 4) ** 2)) * Math.sin(i * 2.1) * 11;
+    trace.push([w * (0.067 + i * 0.0094), h * 0.887 + carrier + pulse]);
+  }
+  line(pen, trace, '#478F95', 2);
+  say(pen, 'RX', w * 0.09, h * 0.958, h * 0.044, ink);
+  say(pen, 'DSN  /  BAND S', w * 0.92, h * 0.958, h * 0.044, ink, { align: 'right', max: w * 0.4 });
   if (drive.empty || !list.length) {
     (drive.empty ? EMPTY : ['NO MESSAGES']).forEach((words, i) => say(pen, words, w * 0.08, h * (0.36 + i * 0.12), h * 0.072, ink, { align: 'left', weight: 600, max: w * 0.84 }));
     return;
   }
   list.forEach((entry, i) => {
-    const y = h * (0.3 + i * 0.145);
+    const y = h * (0.3 + i * 0.125);
     const state = STATE[entry.status] ?? STATE.unknown;
     pen.fillStyle = state;
     pen.fillRect(w * 0.06, y - h * 0.035, h * 0.07, h * 0.07);
@@ -897,8 +1143,8 @@ function drawScreen(pen, w, h, drive = {}, lit = false) {
     pen.letterSpacing = '1px';
     // The name, cut short with a dot where it would run into the status.
     let name = String(entry.name ?? entry.key).toUpperCase();
-    while (name.length > 3 && pen.measureText(name).width > w * 0.46) name = `${name.slice(0, -2)}.`;
-    say(pen, name, w * 0.06 + h * 0.11, y, h * 0.068, lit ? '#E8F6EC' : '#86B4A2', { align: 'left', weight: 600, max: w * 0.48 });
+    while (name.length > 3 && pen.measureText(name).width > w * 0.43) name = `${name.slice(0, -2)}.`;
+    say(pen, name, w * 0.06 + h * 0.11, y, h * 0.068, lit ? '#E8F6EC' : '#86B4A2', { align: 'left', weight: 600, max: w * 0.43 });
     say(pen, WORD[entry.status] ?? WORD.unknown, w * 0.94, y, h * 0.068, state, { align: 'right', weight: 600, max: w * 0.34 });
   });
 }
@@ -911,54 +1157,97 @@ function consoleBay(zone, b, s) {
   const [x0, x1] = BAY.x;
   const c = BAY.cheek;
   const n = [0, 0, 1];
-  const mid = (x0 + x1) / 2;
-  for (const x of [x0 + c / 2, x1 - c / 2]) cube(b.door, c, BAY.top, BAY.deep - AFT, x, H(BAY.top / 2), (AFT + BAY.deep) / 2, ['-w']);
-  for (const x of [x0 + c + 0.012, x1 - c - 0.012]) span(b.blue, [x - 0.012, H(0.5), BAY.deep - 0.05], [x + 0.012, H(BAY.top), BAY.deep - 0.02]);
-  span(b.door, [x0, H(BAY.top), AFT], [x1, H(2.34), BAY.deep + 0.03], ['-w']);
-  span(b.dark, [x0 + c, H(0.5), AFT], [x1 - c, H(BAY.top), AFT + 0.02], ['-w']);
+  const [mid] = CRT.at;
+  const faceSide = onWall('comms', '-z');
+  for (const x of [x0 + c / 2, x1 - c / 2]) {
+    span(b.door, [x - c / 2, H(0.45), AFT], [x + c / 2, H(BAY.top), BAY.deep - 0.015], ['-w']);
+    span(b.frame, [x - 0.019, H(0.45), BAY.deep - 0.035], [x + 0.019, H(BAY.top), BAY.deep + 0.012]);
+    for (const y of [0.47, 2.17]) cube(b.trim, c + 0.01, 0.043, 0.065, x, H(y), BAY.deep - 0.01);
+  }
+  for (const x of [x0 + c + 0.013, x1 - c - 0.013]) {
+    rod(b.blue, [x, H(0.58), BAY.deep - 0.02], [x, H(2.15), BAY.deep - 0.02], 0.015, 8);
+    for (const y of [0.58, 2.15]) cube(b.trim, 0.052, 0.043, 0.037, x, H(y), BAY.deep - 0.018);
+  }
+  span(b.frame, [x0 - 0.031, H(BAY.top), AFT], [x1 + 0.031, H(2.234), BAY.deep + 0.095], ['-w']);
+  span(b.trim, [x0 - 0.031, H(BAY.top - 0.025), BAY.deep + 0.08], [x1 + 0.031, H(BAY.top + 0.008), BAY.deep + 0.096]);
+  span(b.vinyl, [x0 + c, H(0.5), AFT], [x1 - c, H(BAY.top), AFT + 0.02], ['-w']);
+  stick(b.print, s.print('comms'), [mid, H(2.205), BAY.deep + 0.097], n, 0.34, 0.026);
   // The lamp panel and the camera under it.
-  span(b.dark, [mid - 0.36, H(1.8), AFT], [mid + 0.36, H(2.1), AFT + 0.16], ['-w']);
-  stick(b.glow, s.glow('lampGrid'), [mid, H(1.95), AFT + 0.162], n, 0.68, 0.26);
-  span(b.door, [mid - 0.38, H(1.77), AFT], [mid + 0.38, H(1.8), AFT + 0.17], ['-w']);
-  span(b.dark, [mid - 0.07, H(1.65), AFT + 0.02], [mid + 0.07, H(1.75), AFT + 0.14]);
-  rod(b.steel, [mid, H(1.7), AFT + 0.14], [mid, H(1.7), AFT + 0.17], 0.032, 10);
+  span(b.dark, [mid - 0.334, H(1.827), AFT], [mid + 0.334, H(2.117), AFT + 0.156], ['-w']);
+  bezel(b.trim, mid, H(1.972), 0.708, 0.3, 0.03, 0.028, 0.08, 0.175, faceSide);
+  stick(b.glow, s.glow('lampGrid'), [mid, H(1.972), AFT + 0.159], n, 0.638, 0.232);
+  span(b.door, [mid - 0.13, H(1.661), AFT + 0.04], [mid + 0.13, H(1.774), AFT + 0.113]);
+  const aperture = oval(mid, H(1.72), 0.033, 0.033, 16);
+  const housing = oval(mid, H(1.72), 0.059, 0.059, 16);
+  rod(b.trim, [mid, H(1.72), AFT + 0.11], [mid, H(1.72), AFT + 0.184], 0.059, 16);
+  band(b.rim, aperture, housing, (a, y) => faceSide.at(a, y, 0.184), n);
+  reveal(b.rim, aperture, (a, y, d) => faceSide.at(a, y, 0.184 - d), 0.018, [mid, H(1.72)]);
+  face(b.glass, aperture, (a, y) => faceSide.at(a, y, 0.166), n);
+  cube(b.cool, 0.019, 0.011, 0.003, mid + 0.096, H(1.72), AFT + 0.116);
   // The CRT's housing and the lip round its glass.
   const [cx, cy, cz] = CRT.at;
-  span(b.dark, [cx - 0.31, cy - 0.26, AFT], [cx + 0.31, cy + 0.25, cz - 0.004], ['-w']);
-  for (const [dx, dy, w, h] of [[0, CRT.h / 2 + 0.02, CRT.w + 0.08, 0.04], [0, -CRT.h / 2 - 0.02, CRT.w + 0.08, 0.04], [CRT.w / 2 + 0.02, 0, 0.04, CRT.h], [-CRT.w / 2 - 0.02, 0, 0.04, CRT.h]]) cube(b.door, w, h, 0.03, cx + dx, cy + dy, cz + 0.011);
+  span(b.dark, [cx - 0.34, cy - 0.255, AFT], [cx + 0.34, cy + 0.25, cz - 0.004], ['-w']);
+  bezel(b.rim, cx, cy, CRT.w + 0.09, CRT.h + 0.081, 0.048, 0.031, cz - AFT - 0.018, cz - AFT + 0.04, faceSide);
+  for (const dx of [-0.242, 0.242]) cube(b.trim, 0.082, 0.009, 0.012, cx + dx, cy + CRT.h / 2 + 0.026, cz + 0.046);
   // The rack of knobs, its knobs standing out of it.
-  span(b.dark, [mid - 0.33, H(0.92), AFT], [mid + 0.33, H(1.08), AFT + 0.16], ['-w']);
-  stick(b.glow, s.glow('knobRack'), [mid, H(1.0), AFT + 0.162], n, 0.64, 0.14);
+  span(b.trim, [mid - 0.351, H(0.915), AFT], [mid + 0.351, H(1.103), AFT + 0.164], ['-w']);
+  stick(b.glow, s.glow('knobRack'), [mid, H(1.009), AFT + 0.166], n, 0.65, 0.15);
   for (let i = 0; i < 6; i += 1) {
-    const x = mid - 0.32 + 0.64 * (0.12 + i * 0.13);
-    rod(b.steel, [x, H(0.982), AFT + 0.16], [x, H(0.982), AFT + 0.185], 0.016, 8);
+    const x = mid - 0.325 + 0.65 * (0.12 + i * 0.13);
+    const y = H(0.997);
+    rod(b.trim, [x, y, AFT + 0.164], [x, y, AFT + 0.188], 0.021, 10);
+    face(b.vinyl, oval(x, y, 0.018, 0.018, 10), (a, h) => [a, h, AFT + 0.189], n);
+    span(b.frame, [x - 0.003, y + 0.007, AFT + 0.189], [x + 0.003, y + 0.014, AFT + 0.191]);
   }
   // The rack of meters.
-  span(b.door, [mid - 0.33, H(0.74), AFT], [mid + 0.33, H(0.9), AFT + 0.18], ['-w']);
-  stick(b.glow, s.glow('meterRack'), [mid, H(0.82), AFT + 0.182], n, 0.64, 0.14);
-  // The RECORD key's plate against the right cheek, its label under the key.
-  span(b.dark, [x1 - c - 0.2, H(0.8), AFT], [x1 - c, H(1.1), KEY[2] - 0.03], ['-w']);
-  stick(b.print, s.print('record'), [x1 - c - 0.1, H(0.86), KEY[2] - 0.028], n, 0.14, 0.04);
+  span(b.door, [mid - 0.35, H(0.765), AFT], [mid + 0.35, H(0.907), AFT + 0.178], ['-w']);
+  stick(b.glow, s.glow('meterRack'), [mid, H(0.836), AFT + 0.181], n, 0.65, 0.12);
+  for (const u of [0.36, 0.56]) {
+    const x = mid + 0.65 * (u - 0.5);
+    for (const dx of [-0.058, 0.058]) cube(b.trim, 0.012, 0.096, 0.015, x + dx, H(0.836), AFT + 0.181);
+    for (const dy of [-0.048, 0.048]) cube(b.trim, 0.127, 0.012, 0.015, x, H(0.836 + dy), AFT + 0.181);
+  }
+  // The red reply key sits on the cheek beside the meters.
+  cube(b.trim, 0.123, 0.153, 0.092, KEY[0], KEY[1] - 0.02, KEY[2] - 0.062);
+  cube(b.rim, 0.077, 0.077, 0.014, KEY[0], KEY[1], KEY[2] - 0.017);
+  stick(b.print, s.print('record'), [KEY[0], KEY[1] - 0.065, KEY[2] - 0.014], n, 0.093, 0.026);
   // The shelves and the keyboards.
-  span(b.frame, [mid - 0.4, H(0.66), AFT], [mid + 0.4, H(0.69), 0.92], ['-w']);
-  span(b.dark, [mid - 0.25, H(0.69), 0.68], [mid + 0.25, H(0.715), 0.86]);
-  stick(b.print, s.print('kbBlack'), [mid, H(0.716), 0.77], [0, 1, 0], 0.48, 0.16, [0, 0, -1]);
-  span(b.frame, [x0 + c, H(0.04), AFT], [x1 - c, H(0.5), 0.86], ['-w']);
-  span(b.frame, [mid - 0.26, H(0.5), 0.62], [mid + 0.26, H(0.525), 0.84]);
-  stick(b.print, s.print('kbBeige'), [mid, H(0.526), 0.73], [0, 1, 0], 0.46, 0.16, [0, 0, -1]);
-  for (const x of [mid - 0.2, mid + 0.2]) span(b.rim, [x - 0.003, H(0.08), 0.86], [x + 0.003, H(0.46), 0.863]);
-  span(b.rim, [x0 + c + 0.03, H(0.28), 0.86], [x1 - c - 0.03, H(0.286), 0.863]);
-  for (const x of [mid - 0.3, mid + 0.1]) span(b.steel, [x - 0.05, H(0.36), 0.86], [x + 0.05, H(0.38), 0.872]);
+  span(b.frame, [mid - 0.395, H(0.688), AFT], [mid + 0.395, H(0.72), 0.951], ['-w']);
+  span(b.trim, [mid - 0.39, H(0.683), 0.948], [mid + 0.39, H(0.704), 0.962]);
+  span(b.dark, [mid - 0.268, H(0.72), 0.678], [mid + 0.268, H(0.746), 0.89]);
+  stick(b.print, s.print('kbBlack'), [mid, H(0.748), 0.784], [0, 1, 0], 0.499, 0.19, [0, 0, -1]);
+  stick(b.print, s.print('noticeA'), [mid - 0.332, H(0.722), 0.813], [0, 1, 0], 0.105, 0.17, [0, 0, -1]);
+  span(b.vinyl, [x0 + c, H(0.065), AFT], [x1 - c, H(0.5), 0.735], ['-w']);
+  span(b.trim, [mid - 0.335, H(0.545), 0.57], [mid + 0.335, H(0.572), 0.843]);
+  span(b.frame, [mid - 0.232, H(0.572), 0.648], [mid + 0.232, H(0.601), 0.838]);
+  stick(b.print, s.print('kbBeige'), [mid, H(0.603), 0.743], [0, 1, 0], 0.44, 0.172, [0, 0, -1]);
+  for (const [dx, cell] of [[-0.236, 'vent'], [0.236, 'dial']]) {
+    cube(b.trim, 0.445, 0.34, 0.018, mid + dx, H(0.292), 0.742);
+    stick(b.print, s.print(cell), [mid + dx, H(0.255), 0.752], n, 0.15, 0.13);
+    pull(b, mid + dx, H(0.4), 0.752, 0.086);
+  }
 
   // The CRT itself, drawn on a canvas of its own and redrawn when what it shows changes.
   const picture = canvasTex(512, 390, (pen, w, h) => drawScreen(pen, w, h));
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(CRT.w, CRT.h), new THREE.MeshBasicMaterial({ map: picture, toneMapped: false }));
+  const glass = new THREE.PlaneGeometry(CRT.w, CRT.h, 8, 6);
+  const points = glass.attributes.position;
+  for (let i = 0; i < points.count; i += 1) {
+    const u = points.getX(i) / (CRT.w / 2);
+    const v = points.getY(i) / (CRT.h / 2);
+    points.setZ(i, 0.026 * (1 - u * u) * (1 - v * v));
+  }
+  glass.computeVertexNormals();
+  const screen = new THREE.Mesh(glass, new THREE.MeshStandardMaterial({
+    map: picture, emissiveMap: picture, emissive: '#B1E0E8', emissiveIntensity: 0.9,
+    roughness: 0.28, metalness: 0.13,
+  }));
   screen.position.set(cx, cy, cz);
   screen.name = 'commsScreen';
   zone.add(screen);
   // The MESSAGE WAITING lamp on the rack of meters, and the RECORD key, lamps of their own.
-  const waiting = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.01), basic('#3A1410'));
-  waiting.position.set(mid - 0.32 + 0.64 * 0.12, H(0.82), AFT + 0.186);
+  const waiting = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 6), basic('#9F4423'));
+  waiting.scale.z = 0.55;
+  waiting.position.set(mid + 0.65 * (0.12 - 0.5), H(0.836), AFT + 0.184);
   waiting.name = 'endurance-lab-waiting';
   zone.add(waiting);
   const key = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.03), basic('#5A1812'));
@@ -971,55 +1260,82 @@ function consoleBay(zone, b, s) {
 
 // The grey seat before the console (30), facing it: a pedestal, the pan and the back, and a white
 // bag strapped to the back's rear under crossed black cords; an unseen box round it to point at.
-function commsSeat(zone, b) {
+function commsSeat(zone, b, s) {
   const [x, , z] = COMMS.eye;
-  span(b.dark, [x - 0.2, Y0, z - 0.2], [x + 0.2, H(0.03), z + 0.2]);
-  rod(b.rail, [x, H(0.03), z], [x, H(0.42), z], 0.04, 8);
-  span(b.door, [x - 0.24, H(0.42), z - 0.32], [x + 0.24, H(0.52), z + 0.14]);
-  span(b.dark, [x - 0.22, H(0.52), z - 0.3], [x + 0.22, H(0.53), z + 0.12]);
-  span(b.door, [x - 0.26, H(0.48), z + 0.18], [x + 0.26, H(1.05), z + 0.36]);
-  span(b.dark, [x - 0.26, H(1.05), z + 0.18], [x + 0.26, H(1.07), z + 0.36]);
-  for (const side of [-1, 1]) span(b.door, [x + side * 0.24 - 0.02, H(0.52), z - 0.1], [x + side * 0.24 + 0.02, H(0.7), z + 0.18]);
-  const rear = z + 0.36;
-  cube(b.bagCloth, 0.44, 0.42, 0.07, x, H(0.78), rear + 0.035);
-  for (const [a0, y0, a1, y1] of [[-0.24, 0.55, 0.24, 1.02], [0.24, 0.55, -0.24, 1.02]]) rod(b.rim, [x + a0, H(y0), rear + 0.075], [x + a1, H(y1), rear + 0.075], 0.006, 4);
-  span(b.strap, [x - 0.23, H(0.8), rear], [x + 0.23, H(0.83), rear + 0.076]);
+  const back = z + 0.19;
+  span(b.trim, [x - 0.22, Y0, z - 0.21], [x + 0.22, H(0.037), z + 0.25]);
+  rod(b.trim, [x, H(0.037), z], [x, H(0.39), z], 0.072, 12);
+  rod(b.door, [x, H(0.19), z], [x, H(0.4), z], 0.052, 12);
+  span(b.trim, [x - 0.212, H(0.36), z - 0.18], [x + 0.212, H(0.403), z + 0.185]);
+  seatPan(b, x, back, -1, 0.58, 'vinyl');
+  seatBack(b, x, back, -1, 0.58, 0.45, 1.32, 'vinyl');
+  for (const sign of [-1, 1]) {
+    const a = x + sign * 0.27;
+    pipe(b.trim, [[a, H(0.46), back], [a, H(0.695), z + 0.07],
+      [a, H(0.7), z - 0.22]], 0.018, 8);
+    cube(b.vinyl, 0.057, 0.028, 0.24, a, H(0.706), z - 0.08);
+  }
+  const rear = back + 0.103;
+  const panel = (a, y, d = 0) => [a, y, rear + d];
+  const n = [0, 0, 1];
+  const wings = rounded(x, H(0.874), 0.57, 0.865, 0.057);
+  loft(b.door, [[wings, -0.025], [wings, 0.014], [rounded(x, H(0.874), 0.515, 0.813, 0.046), 0.037]], panel, x, H(0.874), n);
+  pack(b, s, { at: panel, inward: n }, x, H(0.83), 0.45, 0.51, 0.108, { depth: 0.034, label: 'pack' });
+  for (const sign of [-1, 1]) {
+    const point = (dx, dy, d) => panel(x + sign * dx, H(dy), d);
+    pipe(b.rim, [point(-0.244, 0.54, 0.054), point(-0.16, 0.67, 0.156),
+      point(0.14, 1.02, 0.155), point(0.242, 1.22, 0.059)], 0.008, 6);
+    for (const y of [0.54, 1.22]) {
+      const a = x + sign * 0.244;
+      cube(b.trim, 0.045, 0.05, 0.021, a, H(y), rear + 0.049);
+      cube(b.bolt, 0.017, 0.02, 0.008, a, H(y), rear + 0.062);
+    }
+  }
   return hitBox(zone, 'commsSeat', 0.62, 1.1, 0.82, x, H(0.55), z + 0.05);
 }
 
-// White pouches with labels and the notices in their wire holders on the aft wall beside the bay
-// (30, 31); bags strapped on the fore wall between its windows, and up under the ceiling.
+// Pouches beside the CRT, a clipped procedure card and wall-mounted supply bins.
 function commsWalls(b, s) {
-  const n = [0, 0, 1];
-  for (const [x, y] of [[-30.85, 1.45], [-30.85, 1.78], [-30.85, 2.1], [-31.2, 2.1]]) {
-    cube(b.bagCloth, 0.3, 0.28, 0.08, x, H(y), AFT + 0.04);
-    stick(b.print, s.print('pouch'), [x, H(y + 0.04), AFT + 0.082], n, 0.14, 0.08);
+  const aft = onWall('comms', '-z');
+  for (const x of [-32.709, -31.235]) {
+    for (const y of [1.58, 1.86, 2.139]) {
+      pack(b, s, aft, x, H(y), 0.25, 0.25, 0.087, { depth: 0.017, label: 'pouch' });
+    }
+    rod(b.trim, aft.at(x - 0.141, H(1.43), 0.029), aft.at(x - 0.141, H(2.26), 0.029), 0.011, 6);
   }
-  for (const [x, y, cell] of [[-30.45, 1.3, 'noticeA'], [-30.45, 0.92, 'noticeB']]) {
-    stick(b.print, s.print(cell), [x, H(y), AFT + 0.03], n, 0.24, 0.32);
-    for (const dy of [-0.13, 0.13]) rod(b.steel, [x - 0.17, H(y + dy), AFT + 0.04], [x + 0.17, H(y + dy), AFT + 0.04], 0.005, 4);
-    for (const dx of [-0.15, 0.15]) rod(b.steel, [x + dx, H(y - 0.18), AFT + 0.04], [x + dx, H(y + 0.18), AFT + 0.04], 0.005, 4);
+  const noticeX = -31.247;
+  stick(b.print, s.print('noticeA'), aft.at(noticeX, H(1.067), 0.032), aft.inward, 0.21, 0.29);
+  for (const dy of [-0.118, 0.119]) {
+    rod(b.trim, aft.at(noticeX - 0.13, H(1.067 + dy), 0.049), aft.at(noticeX + 0.13, H(1.067 + dy), 0.049), 0.006, 6);
   }
-  for (const x of [-32.65, -31.35]) bag(b.bagCloth, b.strap, [x, H(1.55), FORE - 0.06], [0.42, 0.62, 0.1], [0, 0, -1]);
-  for (const x of [-32.65, -31.35]) cube(b.bagCloth, 0.4, 0.26, 0.24, x, H(2.2), FORE - 0.12);
+  for (const dx of [-0.09, 0.09]) rod(b.trim, aft.at(noticeX + dx, H(0.907), 0.047), aft.at(noticeX + dx, H(1.23), 0.047), 0.005, 4);
+  const sideRack = onWall('comms', '-x');
+  const { at } = sideRack;
+  const rack = [1.73, 2.75];
+  for (const y of [0.13, 0.49, 0.85, 1.21, 1.57]) span(b.trim, at(rack[0], H(y), 0.018), at(rack[1], H(y + 0.019), 0.26));
+  for (const z of rack) span(b.door, at(z - 0.02, H(0.12), 0.032), at(z + 0.02, H(1.64), 0.267));
+  for (let i = 0; i < 4; i += 1) {
+    pack(b, s, sideRack, 2.24, H(0.31 + 0.36 * i), 0.91, 0.32, 0.178, { depth: 0.046, straps: true, label: 'pouch' });
+  }
 }
 
 function buildComms(zone, s) {
   const b = heaps();
   const holes = { '-z': [], '+z': [], '-x': [] };
   for (const [side, a, y] of COMMS_WINDOWS) holes[side].push(rounded(a, H(y), WIN.w, WIN.h, WIN.r));
-  const walls = { ceiling: 'brownQuilt', '-x': 'brownQuilt', '+x': 'brownQuilt', '-z': 'brownQuilt', '+z': 'brownQuilt' };
+  const walls = { ceiling: 'vinyl', '-x': 'brownQuilt', '+x': 'brownQuilt', '-z': 'brownQuilt', '+z': 'brownQuilt' };
   shell(b, 'comms', walls, holes);
-  const panes = COMMS_WINDOWS.map(([side, a, y], i) => roundWindow(zone, b.frame, 'comms', side, a, H(y), WIN.w, WIN.h, { r: WIN.r, frame: WIN.frame, name: `endurance-comms-window${i + 1}` }));
+  const panes = COMMS_WINDOWS.map(([side, a, y], i) => viewport(zone, b, 'comms', side, a, H(y), WIN, `endurance-comms-window${i + 1}`));
   const parts = consoleBay(zone, b, s);
-  const seat = commsSeat(zone, b);
+  const seat = commsSeat(zone, b, s);
   commsWalls(b, s);
-  nettedBags(b, 'comms', '+x', 5.2, 1.3);
-  // The lamp in the ceiling: a rectangular face in a white frame, and the room's one light.
-  const [lx, , lz] = LAYOUT.commsLamps[0];
-  span(b.frame, [lx - 0.36, Y1 - 0.03, lz - 0.2], [lx + 0.36, Y1, lz + 0.2], ['+v']);
-  span(b.cool, [lx - 0.3, Y1 - 0.034, lz - 0.14], [lx + 0.3, Y1 - 0.03, lz + 0.14], ['+v']);
-  const light = lamp(zone, [lx, Y1 - 0.15, lz], '#F2E6D2', { power: 0.85, reach: 7 });
+  nettedBags(b, s, 'comms', '+x', 5.18, 1.3, 4);
+  // The console's work lamp spills side light on the bay and the seat back.
+  const [lx] = LAYOUT.commsLamps[0];
+  const lz = 1.61;
+  span(b.trim, [lx - 0.32, Y1 - 0.045, lz - 0.1], [lx + 0.32, Y1, lz + 0.1], ['+v']);
+  span(b.oval, [lx - 0.265, Y1 - 0.047, lz - 0.063], [lx + 0.265, Y1 - 0.044, lz + 0.063], ['+v']);
+  const light = lamp(zone, [lx + 0.38, Y1 - 0.56, lz - 0.36], '#F6DFC0', { power: 2.30, reach: 5.4 });
   finish(zone, b, s, 'comms');
   return { ...parts, seat, light, windows: joinPanes(zone, panes, 'endurance-comms-windows') };
 }
@@ -1032,7 +1348,7 @@ export function build({ zones }) {
   const s = sheets();
   const lab = buildLab(zones.lab, s);
   const comms = buildComms(zones.comms, s);
-  const fills = { lab: fill(zones.lab, 0.5), comms: fill(zones.comms, 0.5) };
+  const fills = { lab: fill(zones.lab, 0.76), comms: fill(zones.comms, 0.72, '#CDDDE0', '#3A342C') };
   return { screen: lab.screen, held: lab.held, lab, comms, fills, shown: null };
 }
 
@@ -1061,7 +1377,7 @@ export const controls = [
 ];
 
 const WAIT_ON = new THREE.Color(LAMPS.alarm);
-const WAIT_OFF = new THREE.Color('#3A1410');
+const WAIT_OFF = new THREE.Color('#9F4423');
 
 export function idle(t, own, drive = {}) {
   if (!own?.fills) return;

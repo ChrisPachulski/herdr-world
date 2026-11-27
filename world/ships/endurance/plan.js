@@ -46,6 +46,7 @@ export const GROW = 1.2;      // room metres to one hull metre
 export const EYE = 1.7;       // the owner's eye over the floor
 export const CLIMB = 0.45;    // the highest step the feet take
 export const OFF = 0.28;      // how far a floor stops short of a wall across it, so the eye keeps clear of it
+export const OFF_FITTED = 0.45; // the same where the walls carry netted bales, pouches and panels that stand out a hand's depth
 export const CLEAR = 0.17;    // how far the feet keep from a jamb or a fitting at eye height
 
 ///////////////
@@ -67,7 +68,7 @@ export const RING = {
   deep: 2.0,
   plainWide: 2.8,
   plainDeep: 2.3,
-  joint: 6.4,
+  joint: 6.76,
   jointR: 0.42,
   chamfer: 0.55,  // the slope cut off each end in elevation (11), out from the hub
 };
@@ -119,7 +120,7 @@ RANGER.nose = RANGER.at[0] + RANGER.long / 2;       // x of its nose
 export const RANGERS = [RANGER, { ...RANGER, collar: 0.75, at: [RANGER.at[0], HUB[1], FORE_FACE + 0.75 + RANGER.thick / 2] }];
 RANGERS[1].belly = FORE_FACE + RANGERS[1].collar;
 RANGERS[1].top = RANGERS[1].belly + RANGER.thick;
-export const LANDERS = [-1, 1].map((side) => ({ at: [-2.35, HUB[1] + side * 2.6, FORE_FACE + 0.9], half: [1.05, 0.8, 0.9] }));
+export const LANDERS = [-1, 1].map((side) => ({ at: [-2.06, HUB[1] + side * 2.42, FORE_FACE + 0.64], half: [0.96, 0.68, 0.72] }));
 
 // The way aboard on the hull: the hatch in the Ranger's top, facing aft. `half` and `high` are
 // the opening's half width and height; its corners are rounded `corner` at the head and `foot` at
@@ -129,6 +130,7 @@ export const SILL = [0, HUB[1] - OPENING.high / 2, RANGER.top];
 // The hatch leaf hangs from a hinge at the opening's +x jamb and swings out toward the platform,
 // to stand open beside the way in.
 export const HATCH = { hinge: [OPENING.half + 0.06, SILL[1], RANGER.top - 0.05], open: 100 * DEG, thick: 0.06 };
+export const BOARDING_PORT = { y: OPENING.high * 0.55, radius: 0.36, lip: 0.038, depth: 0.028 };
 
 // The gantry stair behind the ring: ground equipment, plain grey. A platform at the sill's height
 // before the hatch, and one straight flight from the deck up to it, coming from aft and +x so it
@@ -238,6 +240,26 @@ export const TUBE = { r: 1.3, y: 1.0, walk: 0.55, end: 4.95, well: { at: [0, 5.5
 export const HATCHWAY = { r: 1.1, y: 0.95, rim: 0.16, pass: 0.45 };
 export const DOOR = { wide: 0.95, tall: 2.1, corner: 0.22, pass: 0.28 };
 export const HATCH_Z = 3.2;  // the ring's hatchways, along the middle of the modules
+export const CONNECTOR_FRAME_DEPTH = 0.42;
+
+// TARS's shoulder pivots, feet and maximum fore lean, including the nod while unfolded.
+export const TARS = {
+  at: [-7.35, RING_Y, PZ[0] + 0.15],
+  block: 0.19, gap: 0.006, deep: 0.26, tall: 1.97, pivot: 1.8, foot: 0.38,
+  spread: 22 * DEG, nod: 3 * DEG, part: 0.03, yaw: 0.035,
+};
+const tarsSweep = (() => {
+  const angle = TARS.spread + TARS.nod;
+  const fore = TARS.pivot * Math.tan(angle) + TARS.deep / (2 * Math.cos(angle));
+  const aft = TARS.deep / 2 + (TARS.tall - TARS.pivot) * Math.sin(angle);
+  const side = 2 * TARS.block + TARS.part;
+  const turn = Math.sin(TARS.yaw);
+  return {
+    kind: 'rect',
+    at: [TARS.at[0], TARS.at[2] + (fore - aft) / 2],
+    half: [side + fore * turn + CLEAR, (fore + aft) / 2 + side * turn + CLEAR],
+  };
+})();
 
 ///////////////
 // Seats
@@ -282,7 +304,7 @@ export const LAYOUT = {
   dash: { at: [4.05, 1.2], half: [0.45, 1.6] },           // the console wall under the window
   slot: { at: [SEAT_X - 0.05, 1.2], half: [0.3, 0.26] },  // TARS's slot between the seats, empty while he stands in the ring
   // The wide low window, split over the slot.
-  window: { x: 4.5, panes: [[-0.2, 1.0], [1.4, 2.6]], sill: CRAFT + 0.95, head: CRAFT + 1.6, corner: 0.12 },
+  window: { x: 4.5, panes: [[0.06, 0.96], [1.44, 2.34]], sill: CRAFT + 1.02, head: CRAFT + 1.63, corner: 0.12 },
   throttles: [SEAT_X + 0.48, CRAFT + 0.8, 1.2],  // on the console's centre, over the slot
   spinLever: [SEAT_X + 0.55, CRAFT + 0.95, 1.55],
   returnSwitch: [SEAT_X + 0.62, CRAFT + 1.1, 0.85],
@@ -298,7 +320,7 @@ export const LAYOUT = {
   tubeLamp: [0, CRAFT + 2.2, 3.8],                            // the fluorescent tube
   iris: { at: [-0.6, RING_Y + 1.15, RZ[0]], r: 0.95 },        // the fan-pleated iris door in the aft wall (22)
   junctionLamps: [[0, RING_Y + 2.3, 3.2]],
-  tars: { at: [-7.35, RING_Y, PZ[0] + 0.15], half: [0.38, 0.13] },  // TARS, folded beside the hatchway to the cryo-lab (28)
+  tars: TARS,                                              // TARS beside the hatchway to the cryo-lab (28)
   ringLock: { at: [-3.6, RING_Y, PZ[1]], r: 0.55 },           // the ring airlock's round hatch beside the engine, shut (plans: four ring airlocks)
   podHatch: { at: [-19.0, RING_Y, PZ[1]], r: 0.7 },           // the landing pod's round hatch, shut: the pod is ferried down whole (plans)
   tunnelLamps: [[-5.0, RING_Y + 2.32, HATCH_Z]],
@@ -312,7 +334,7 @@ export const LAYOUT = {
   cryoLamps: [[-13.2, RING_Y + 2.32, 3.2], [-10.0, RING_Y + 2.32, 3.2]],
   bunkLamps: [[3.8, RING_Y + 2.32, 3.2]],
   // lab.js: the command module, its flight deck (32, 33, 34, 35) and its comms room (30, 31).
-  monitors: { at: [-27.7, 0.775], half: [1.7, 0.375] },  // the wall of monitors over the pale-blue desk, on the aft wall
+  monitors: { at: [-27.725, 0.85], half: [1.875, 0.45] },  // the wall of monitors over the pale-blue desk, on the aft wall
   drawers: { at: [-23.1, 0.75], half: [0.55, 0.3] },     // the rack of eight white drawers
   labSeats: [[-27.6, 5.4], [-25.2, 5.4]],                // the blue seats under the windows, [x, z] of the eye, facing -z
   screen: [-24.8, RING_Y + 1.7, RZ[0] + 0.04],           // the flat screen on its arm, the outside camera's picture
@@ -332,15 +354,15 @@ const box = (x0, x1, z0, z1) => ({ kind: 'rect', at: [(x0 + x1) / 2, (z0 + z1) /
 // A room's floor, kept OFF from its walls, and a strip through each of its openings out to the wall
 // line, where the next room's strip meets it. An opening is [wall, middle along it, half the
 // passage]: wall one of '-x', '+x', '-z', '+z'.
-export function deck(id, openings = []) {
+export function deck(id, openings = [], off = OFF) {
   const { x, z, floor } = ROOMS[id];
-  const shapes = [{ ...box(x[0] + OFF, x[1] - OFF, z[0] + OFF, z[1] - OFF), y: floor }];
+  const shapes = [{ ...box(x[0] + off, x[1] - off, z[0] + off, z[1] - off), y: floor }];
   for (const [wall, middle, half] of openings) {
     const strip = {
-      '-x': box(x[0], x[0] + OFF + 0.02, middle - half, middle + half),
-      '+x': box(x[1] - OFF - 0.02, x[1], middle - half, middle + half),
-      '-z': box(middle - half, middle + half, z[0], z[0] + OFF + 0.02),
-      '+z': box(middle - half, middle + half, z[1] - OFF - 0.02, z[1]),
+      '-x': box(x[0], x[0] + off + 0.02, middle - half, middle + half),
+      '+x': box(x[1] - off - 0.02, x[1], middle - half, middle + half),
+      '-z': box(middle - half, middle + half, z[0], z[0] + off + 0.02),
+      '+z': box(middle - half, middle + half, z[1] - off - 0.02, z[1]),
     }[wall];
     shapes.push({ ...strip, y: floor });
   }
@@ -349,6 +371,11 @@ export function deck(id, openings = []) {
 
 const P = LAYOUT;
 const rect = ([x, z], half) => ({ kind: 'rect', at: [x, z], half });
+const connectorBlocks = () => {
+  const x = ROOMS.junction.x[0];
+  const edge = x + CONNECTOR_FRAME_DEPTH + CLEAR + 0.02;
+  return [box(x, edge, RZ[0], HATCH_Z - 0.72), box(x, edge, HATCH_Z + 0.72, RZ[1])];
+};
 const spawnOf = (id, dx = 0, dz = 0) => {
   const { x, z, floor } = ROOMS[id];
   return [(x[0] + x[1]) / 2 + dx, floor, (z[0] + z[1]) / 2 + dz];
@@ -410,6 +437,7 @@ export const AREAS = {
       lights: 1,
       spawn: { at: spawnOf('junction', 0, -0.4), facing: PI / 2 },
       shapes: deck('junction', THROUGH),
+      blocks: connectorBlocks(),
       anchors: { ladder: { at: [0, RING_Y, TUBE.well.at[1] - 0.55], facing: PI }, iris: { at: [P.iris.at[0], RING_Y, 1.9], facing: 0 } },
     },
     {
@@ -419,8 +447,8 @@ export const AREAS = {
       lights: 1,
       spawn: { at: spawnOf('tunnel', 1.0), facing: PI / 2 },
       shapes: deck('tunnel', THROUGH),
-      blocks: [rect([P.tars.at[0], P.tars.at[2]], [P.tars.half[0] + CLEAR, P.tars.half[1] + CLEAR]), ...stored('tunnel')],
-      anchors: { tars: { at: [P.tars.at[0], RING_Y, 2.3], facing: 0 } },
+      blocks: [tarsSweep, ...stored('tunnel')],
+      anchors: { tars: { at: [P.tars.at[0], RING_Y, 2.66], facing: 0 } },
     },
     {
       id: 'corridor',
@@ -461,7 +489,7 @@ export const AREAS = {
       budget: 18000,
       lights: 2,
       spawn: { at: spawnOf('lab', 0, -0.4), facing: PI / 2 },
-      shapes: deck('lab', THROUGH),
+      shapes: deck('lab', THROUGH, OFF_FITTED),
       blocks: [
         rect(P.monitors.at, P.monitors.half),
         rect(P.drawers.at, P.drawers.half),
@@ -476,7 +504,7 @@ export const AREAS = {
       budget: 13000,
       lights: 1,
       spawn: { at: spawnOf('comms', 0.6, 1.0), facing: 0 },
-      shapes: deck('comms', [['+x', HATCH_Z, HATCHWAY.pass]]),
+      shapes: deck('comms', [['+x', HATCH_Z, HATCHWAY.pass]], OFF_FITTED),
       blocks: [rect(P.console.at, P.console.half), ...seatBlocks([COMMS.eye[0], COMMS.eye[2]], 0.5, '-z')],
       anchors: { console: { at: COMMS.stand, facing: 0 } },
     },
@@ -488,36 +516,26 @@ export const AREAS = {
 const ring = (x) => [x, RING_Y, HATCH_Z];
 const ROUND = [2 * HATCHWAY.r, HATCHWAY.y + HATCHWAY.r];
 const along = (a, b) => ({ id: `${a}-${b}`, between: [a, b], at: ring(ROOMS[a].x[1]), span: ROUND, facing: -PI / 2 });
+const AIRLOCK_COCKPIT = { id: 'airlock-cockpit', between: ['airlock', 'cockpit'], at: [ROOMS.airlock.x[1], CRAFT, 1.2], span: [DOOR.wide, DOOR.tall], facing: -PI / 2 };
+const AIRLOCK_TUBE = { id: 'airlock-tube', between: ['airlock', 'tube'], at: [0, CRAFT, ROOMS.airlock.z[1]], span: ROUND, facing: PI };
+const RING_WAYS = RING_ORDER.slice(1).map((id, i) => along(id, RING_ORDER[i]));
+const [bunksWay, tunnelWay, cryoWay, corridorWay, labWay, commsWay] = RING_WAYS;
 export const DOORWAYS = {
-  command: [
-    { id: 'airlock-cockpit', between: ['airlock', 'cockpit'], at: [ROOMS.airlock.x[1], CRAFT, 1.2], span: [DOOR.wide, DOOR.tall], facing: -PI / 2 },
-  ],
-  dock: [
-    { id: 'airlock-tube', between: ['airlock', 'tube'], at: [0, CRAFT, ROOMS.airlock.z[1]], span: ROUND, facing: PI },
-    along('tunnel', 'junction'),
-    along('cryo', 'tunnel'),
-    along('corridor', 'cryo'),
-    along('lab', 'corridor'),
-  ],
-  hab: [along('junction', 'bunks')],
-  lab: [along('comms', 'lab')],
+  command: [AIRLOCK_COCKPIT],
+  dock: [AIRLOCK_TUBE, tunnelWay, cryoWay, corridorWay, labWay],
+  hab: [bunksWay],
+  lab: [commsWay],
 };
 // Each doorway as an opening in the walls of the rooms either side: which room, which wall, the
 // middle along it, and its shape ('round' a hatchway, 'door' the pressure door, 'hatch' the way in).
-const ends = (id, walls) => walls.map((wall) => ({ room: id, wall, middle: HATCH_Z, shape: 'round' }));
+const wallOpenings = ({ between, at }, walls, axis, shape) => between.map((room, i) => ({
+  room, wall: walls[i], middle: at[axis], shape,
+}));
 export const OPENINGS = [
   { room: 'airlock', wall: '-z', middle: 0, shape: 'hatch' },
-  { room: 'airlock', wall: '+x', middle: 1.2, shape: 'door' },
-  { room: 'cockpit', wall: '-x', middle: 1.2, shape: 'door' },
-  { room: 'airlock', wall: '+z', middle: 0, shape: 'round' },
-  { room: 'tube', wall: '-z', middle: 0, shape: 'round' },
-  ...ends('bunks', ['-x']),
-  ...ends('junction', ['-x', '+x']),
-  ...ends('tunnel', ['-x', '+x']),
-  ...ends('cryo', ['-x', '+x']),
-  ...ends('corridor', ['-x', '+x']),
-  ...ends('lab', ['-x', '+x']),
-  ...ends('comms', ['+x']),
+  ...wallOpenings(AIRLOCK_COCKPIT, ['+x', '-x'], 2, 'door'),
+  ...wallOpenings(AIRLOCK_TUBE, ['+z', '-z'], 0, 'round'),
+  ...RING_WAYS.flatMap((way) => wallOpenings(way, ['+x', '-x'], 2, 'round')),
 ];
 
 ///////////////
