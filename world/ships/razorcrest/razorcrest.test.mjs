@@ -78,7 +78,7 @@ test("the Razor Crest's ramp sill joins the hold, and the hold its alcove at the
   assert.deepEqual(missedJoins(joins), []);
 });
 
-test('the Razor Crest ramp, its rams and its steam follow the doors: shut at 0, down at 1, steaming only while it moves', () => {
+test('the Razor Crest ramp follows its rams and vents briefly after it touches down', () => {
   const g = new THREE.Group();
   const parts = razorcrest.build(g, materials());
   const { stern } = parts;
@@ -92,6 +92,9 @@ test('the Razor Crest ramp, its rams and its steam follow the doors: shut at 0, 
   assert.ok(stern.steam.every((puff) => puff.material.opacity > 0));
   razorcrest.interior.doors(1, parts);
   assert.equal(stern.ramp.rotation.x, RAMP.down);
+  assert.ok(stern.steam.every((puff) => puff.material.opacity > 0.04));
+  razorcrest.idle(10, parts, {}, null, { ajar: 1, phase: 'docked' });
+  razorcrest.idle(14, parts, {}, null, { ajar: 1, phase: 'docked' });
   assert.ok(stern.steam.every((puff) => puff.material.opacity < 1e-9));
   const down = stern.rams.map(lugAt);
   for (let i = 0; i < 2; i += 1) {
@@ -159,6 +162,10 @@ function drawn() {
   const parts = razorcrest.build(new THREE.Group(), m);
   razorcrest.interior.doors(1, parts);
   ramp.idle(0, inner.ramp, { ajar: 1 });
+  const hatch = inner.bunk;
+  hatch.want = true;
+  for (let step = 0; step <= 30; step += 1) razorcrest.idle(step * 0.1, parts, {}, inner, { ajar: 1 });
+  hatch.door.window.visible = false;                // the open doorway's view into the hangar is a render surface
   const tread = new THREE.Group();
   tread.position.set(...THRESHOLD.room.map((v, i) => v - THRESHOLD.ship[i]));
   const lowered = parts.stern.ramp;
@@ -218,9 +225,11 @@ function through(t, p, q) {
   return !!got && hit.distanceTo(p) <= long;
 }
 
-// Where the feet stand at (x, z) coming from height y, with the doors open, on the room's side of
-// the stern doorway: stepping over its sill puts them on the porch, outside the plan.
-const inRoom = (x, z, y) => (z < THRESHOLD.room[2] - 1e-9 ? null : standAt(plan, x, z, y, true));
+// Beyond either sill the cabin steps onto ship coordinates and the exterior tread.
+const inRoom = (x, z, y) => {
+  if (z < THRESHOLD.room[2] - 1e-9 || x > plan.sideEntry.room[0] + 1e-9) return null;
+  return standAt(plan, x, z, y, true);
+};
 
 // Every point of a 10 cm grid the feet can get to: on a floor of the plan, the doorway's sill and
 // the ladder's well's rims included, clear of the blocks, and reached a stride at a time from a
@@ -320,4 +329,153 @@ test("wherever the Razor Crest's feet may go there is a drawn floor at the plan'
   assert.deepEqual(floors.slice(0, 12), [], `${floors.length} points with no floor drawn under them`);
   assert.deepEqual(eyes.slice(0, 12), [], `${eyes.length} places the eye is too near a face`);
   assert.deepEqual(crossed.slice(0, 12), [], `${crossed.length} strides through a face`);
+});
+
+test('the port route has a continuous deck-to-alcove sill and closes its walking floor with the hatch', () => {
+  const side = plan.sideEntry;
+  assert.ok(side, 'the cabin has a second threshold');
+  const [x, y, z] = side.ship;
+  const [rx, ry, rz] = side.room;
+  assert.deepEqual([rx, ry + DECK, rz], [x, y, z]);
+  const level = (hatch) => side.level({ bunk: { hatch } });
+  assert.equal(level(0.5) < 0.97, true);
+  assert.equal(level(1), 1);
+  assert.equal(side.floor(x, z, 1), y);
+  assert.equal(side.floor(x, z, 0.5), null);
+  assert.equal(side.floor(x + 4, z, 1), undefined);
+  assert.ok(standAt(plan, rx - 0.04, rz, ry, true));
+  assert.ok(standAt(plan, rx + 0.04, rz, ry, true));
+});
+
+test('a request to close the port hatch waits for feet to clear its ramp and sill', async () => {
+  const bunk = await import('./bunk.js');
+  const side = plan.sideEntry;
+  const own = bunk.build({ zones: { hold: new THREE.Group() } });
+  const [x, , z] = side.ship;
+  const drive = { where: 'porch', outside: 'hangar', feet: { x: x + 1.0, z, y: side.floor(x + 1.0, z, 1) } };
+  own.want = true;
+  for (let frame = 0; frame <= 30; frame += 1) bunk.idle(frame * 0.1, own, drive);
+  assert.equal(own.hatch, 1);
+  own.want = false;
+  for (let frame = 31; frame <= 45; frame += 1) bunk.idle(frame * 0.1, own, drive);
+  assert.equal(own.hatch, 1);
+  assert.equal(side.floor(x + 1.0, z, own.hatch), drive.feet.y);
+  drive.where = 'room';
+  drive.feet = { x: x - 0.2, z, y: 0 };
+  bunk.idle(4.6, own, drive);
+  assert.equal(own.hatch, 1);
+  drive.feet.x = x - 0.8;
+  for (let frame = 47; frame <= 75; frame += 1) bunk.idle(frame * 0.1, own, drive);
+  assert.equal(own.hatch, 0);
+});
+
+test('the stern stands a person above the berth and rises from the nose', async () => {
+  const { bodyAt } = await import('./plan.js');
+  assert.ok(DECK >= 2 && DECK <= 2.2);
+  assert.ok(bodyAt(9.2).keel[1] >= 1.0 && bodyAt(9.2).keel[1] <= 1.2);
+  assert.ok(bodyAt(STERN.z).keel[1] - bodyAt(9.2).keel[1] > 0.85);
+});
+
+test('the five landing legs turn about their roots and return to the same pads', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('razorcrest');
+  const { legs } = craft.userData.parts;
+  const down = legs.map((leg) => leg.quaternion.clone());
+  const low = (leg) => new THREE.Box3().setFromObject(leg, true).min.y;
+  const parked = legs.map(low);
+  for (let step = 1; step < 20; step += 1) {
+    const travel = step / 20;
+    setGear(craft, travel);
+    for (const [i, leg] of legs.entries()) {
+      assert.ok(low(leg) >= parked[i] - 0.001, `leg ${i} sweeps through the deck at ${travel}`);
+    }
+  }
+  setGear(craft, 0.5);
+  assert.ok(legs.every((leg, i) => leg.visible && leg.quaternion.angleTo(down[i]) > 0.25));
+  setGear(craft, 1);
+  assert.ok(legs.every((leg) => !leg.visible));
+  setGear(craft, 0);
+  assert.ok(legs.every((leg, i) => leg.visible && leg.quaternion.angleTo(down[i]) < 1e-6));
+  assert.deepEqual(legs.map(low), parked);
+  craft.userData.parts.setFit('ice');
+  assert.ok(legs.every((leg) => leg.userData.ski.visible));
+  craft.userData.parts.setFit('repaired');
+  assert.ok(legs.every((leg) => !leg.userData.ski.visible));
+});
+
+test('the nozzles ignite before the landing gear moves and sustain a separate full burn', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('razorcrest');
+  const { parts, spec } = craft.userData;
+  const { core, ring, rim } = parts.exhaust;
+  const burn = spec.interior.flight.burn;
+  assert.equal(core.opacity, 0);
+  burn(parts, 0.5, 0);
+  const ignition = core.opacity;
+  const amber = ring.color.r;
+  assert.ok(ignition > 0.2 && ignition < 0.5);
+  assert.equal(rim.opacity, 0);
+  setGear(craft, 1);
+  burn(parts, 0.5, 0);
+  assert.equal(core.opacity, ignition);
+  burn(parts, 1, 1);
+  assert.equal(core.opacity, 1);
+  assert.ok(ring.color.r > amber && rim.opacity > 0.9);
+});
+
+test('the ice runners replace all five flat pads and meet the berth along the middle of each ski', async () => {
+  const { buildShip } = await import('../index.js');
+  const craft = buildShip('razorcrest');
+  const { parts } = craft.userData;
+  const canopy = craft.getObjectByName('razorcrest-hull-glass');
+  const clear = canopy.material;
+  parts.setFit('ice');
+  assert.notEqual(canopy.material.map, clear.map, 'the ice fit uses a distinct frost texture');
+  assert.ok(canopy.material.opacity > clear.opacity && canopy.material.roughness > clear.roughness);
+  for (const leg of parts.legs) {
+    const { ski, footPad } = leg.userData;
+    assert.ok(footPad && !footPad.visible, 'the ski replaces the standard deck pad');
+    ski.updateWorldMatrix(true, false);
+    const bounds = new THREE.Box3().setFromObject(ski, true);
+    assert.ok(Math.abs(bounds.min.y) < 0.001, 'the ski lies on the deck');
+    assert.ok(bounds.max.z - bounds.min.z > 2.5, 'the raised ends extend past the foot');
+  }
+  parts.setFit('repaired');
+  assert.equal(canopy.material, clear);
+  assert.ok(parts.legs.every(({ userData }) => userData.footPad.visible && !userData.ski.visible));
+});
+
+test('the main hull and the closed port leaf use the same finish in each fit', async () => {
+  const { buildShip } = await import('../index.js');
+  const craft = buildShip('razorcrest');
+  const skin = craft.getObjectByName('razorcrest-hull-skin');
+  const hatch = craft.getObjectByName('razorcrest-side-hatch-skin');
+  const standard = skin.material;
+  assert.equal(hatch.material, standard);
+  craft.userData.parts.setFit('repaired');
+  assert.notEqual(skin.material, standard);
+  assert.equal(hatch.material, skin.material);
+  craft.userData.parts.setFit('standard');
+  assert.equal(hatch.material, standard);
+});
+
+test('the lowered port ramp ends at deck height without sinking its toe through the deck', async () => {
+  const { buildShip } = await import('../index.js');
+  const { sideHatch } = await import('./hull.js');
+  const { parts } = buildShip('razorcrest').userData;
+  sideHatch(parts, 1);
+  const leaf = parts.hatch.userData.leaf;
+  leaf.updateWorldMatrix(true, true);
+  const bounds = new THREE.Box3().setFromObject(leaf, true);
+  assert.ok(Math.abs(bounds.min.y) < 0.01, `port ramp toe ends at ${bounds.min.y.toFixed(3)} m`);
+});
+
+test('the flight prompts describe the current maneuver while the Crest is in transit', () => {
+  const control = (id) => razorcrest.interior.controls.find((item) => item.id === id);
+  const throttle = control('cockpit-hyperdrive');
+  const home = control('cockpit-home');
+  assert.match(throttle.tip(null, { phase: 'docked' }), /take off/);
+  assert.match(throttle.tip(null, { phase: 'jump' }), /hyperspace/i);
+  assert.match(throttle.tip(null, { phase: 'land' }), /landing/i);
+  assert.match(home.tip(null, { phase: 'jump' }), /hyperspace/i);
 });

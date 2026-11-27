@@ -91,8 +91,8 @@ export function pair(n, ours, { note } = {}) {
   if (!ref || !existsSync(ours)) return null;
   mkdirSync(PAIRS, { recursive: true });
   const out = path.join(PAIRS, `${n}.jpg`);
-  const helper = [path.join(HERE, 'pair.py'), path.resolve('pair.py')].find(existsSync);
-  if (!helper) throw new Error('The pair.py compositor is missing from the walk and rig directories');
+  const helper = [path.join(HERE, 'pair-arwing.py'), path.resolve('pair.py')].find(existsSync);   // the archived copy is pair-arwing.py; the rig's own is pair.py
+  if (!helper) throw new Error('The pair compositor (pair-arwing.py here, pair.py in the rig) is missing');
   execFileSync('python3', ['-I', helper, path.join(REFS, 'frames', ref), ours, out, `reference ${path.parse(ref).name}`, note ? `ours ${n} (${note})` : `ours ${n}`]);
   return out;
 }

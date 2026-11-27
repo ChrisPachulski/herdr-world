@@ -35,7 +35,7 @@
     "below": 0
   },
   "endurance": {
-    "fore": 7.26,
+    "fore": 6.84,
     "aft": 12.07,
     "half": 9.7,
     "tall": 19.7,
@@ -113,9 +113,9 @@
   },
   "milano": {
     "fore": 12,
-    "aft": 6.05,
-    "half": 9.04,
-    "tall": 9.86,
+    "aft": 7.14,
+    "half": 9.35,
+    "tall": 9.89,
     "below": 0
   },
   "mule": {
@@ -147,10 +147,10 @@
     "below": 0
   },
   "razorcrest": {
-    "fore": 12.91,
-    "aft": 11.9,
+    "fore": 12.9,
+    "aft": 12.44,
     "half": 9,
-    "tall": 8.5,
+    "tall": 9.44,
     "below": 0
   },
   "rocinante": {

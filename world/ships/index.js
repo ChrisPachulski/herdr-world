@@ -93,6 +93,11 @@ export function setGear(craft, up) {
   }
   const left = 1 - k * k * (3 - 2 * k);
   for (const leg of stanceOf(craft).gear) {
+    const fold = leg.object.userData.gear.fold;
+    if (fold) {
+      fold(1 - left);
+      continue;
+    }
     leg.object.visible = left > 0.03;
     leg.object.scale.copy(leg.scale).multiplyScalar(Math.max(left, 0.001));
     leg.object.position.copy(leg.into).addScaledVector(leg.reach, left);
