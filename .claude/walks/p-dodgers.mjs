@@ -1,28 +1,21 @@
 // Matched shots of Duck Dodgers' rocket as it is built now: one picture of our ship for each frame
-// of the reference board (refs/dodgers/board.md), the camera put where it best matches that frame's
-// view. No ship code is changed; only the camera moves, for the moment of each shot.
-//
-// Outside, the berthed hull is orbited at the frame's angle and framing. The series' ship and
-// ours both fly level, nose forward: the frame's forward is our nose (+z), its dorsal our +y, its
-// flank our +x (port) or -x. The other ships are hidden while the camera is outside, so nothing
-// stands between it and the hull.
-//
-// Inside, the owner boards as the walk does (porch, crate, ladder, hatch) and the camera stands
-// where the frame's camera stands in the bridge, in our cockpit; the seat view is the seat's own.
-// The flame frames are shot from outside, the hangar drawn, as the rocket lifts. Frames with no
-// room of ours to match are shot at the nearest place and listed in MISSING (pairs.sh labels them).
+// of the reference board (refs/dodgers/board.md). Berth and lift shots use the actual berth craft.
+// The clean space angles use a gear-up hull lit in the ship's own cruise effect. Bridge flight
+// views are taken during the actual jump, with the normal helm aim in 43.
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" p-dodgers.mjs <shots dir>      (OUT=<dir> for <NN>.png)
 //   ONLY=01,02,25 ...                                                     only those frames
 import path from 'node:path';
 import { mkdir, copyFile } from 'node:fs/promises';
-import { rep, until, board, closePanel } from './common.mjs';
+import { rep, until, closePanel } from './common.mjs';
 import { berthHere } from './w-dodgers.mjs';
 
 const OUT = process.env.OUT || path.join(process.env.HOME, 'herdr-ships', 'dodgers', 'ours');
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',').map((s) => s.padStart(2, '0'))) : null;
 const want = (nn) => !ONLY || ONLY.has(nn);
 const W = 1280, H = 720;                                // the frames' 16:9
+const SPACE = new Set(['02', '04', '05', '06', '07', '08', '09', '10', '11', '40', '45', '46']);
+const CRUISE = ['24', '43'];
 
 // Every frame has a place of ours now: the rooms the series shows are all built (decks.js, chambers.js).
 export const MISSING = {};
@@ -57,16 +50,18 @@ function orbit({ look, side = 1, az = 0, el = 0, dist, roll = 0, fov, lift = 0 }
 // Each hull frame: where the camera stands against the series' ship, read off the frame.
 const HULL = [
   ['01', orbit({ look: [4.5, 0], side: -1, az: 0.05, el: -0.02, dist: 8, fov: 50 })],                 // the flank close, nose running off right
-  ['02', orbit({ look: [-1.5, 0.6], side: 1, az: 0, el: -0.04, dist: 36, fov: 40 })],                // the whole ship in profile, low, nose left
-  ['04', orbit({ look: [-2, 0.5], side: 1, az: -0.6, el: 0.6, dist: 24, fov: 50 })],                 // from above and behind, nose upper left
+  ['02', orbit({ look: [-0.7, 0.75], side: 1, az: 0.25, el: -0.06, dist: 31, fov: 38 })],              // low profile with the amber bowl in sight
+  ['04', orbit({ look: [-0.6, -0.28], side: 1, az: 0.67, el: -0.78, dist: 30, roll: 0.42, fov: 45 })], // forward underside, both bowls
   ['05', orbit({ look: [-2, 0.5], side: 1, az: -0.5, el: -0.2, dist: 32, fov: 40 })],                // three-quarter from below the flank and behind, small, nose left
-  ['06', orbit({ look: [-7.4, 0.55, 4.3], side: 1, az: -0.3, el: 0.12, dist: 7, fov: 55 })],         // the nacelle close from the flank
-  ['07', orbit({ look: [-9.5, 0.55, 4.3], side: 1, az: -1.25, el: 0.05, dist: 6.5, fov: 55 })],      // the nacelle's rear, from astern
+  ['06', orbit({ look: [-8.0, 0.45, 2.78], side: 1, az: -1.49, el: 0.24, dist: 5.9, fov: 62 })],      // from astern along the pylon
+  ['07', orbit({ look: [-6.7, 0.40, 2.9], side: 1, az: 1.04, el: 0.33, dist: 5.9, fov: 62 })],        // the forward amber bowl and pylon root
   ['08', orbit({ look: [0, 0], side: -1, az: 0.1, el: -1.05, dist: 30, fov: 45 })],                  // from below, the nose to the right
-  ['09', orbit({ look: [2.7, -1.85], side: 1, az: 0.1, el: -0.9, dist: 4.2, fov: 55 })],             // the belly close at the turret
-  ['10', orbit({ look: [2.7, -1.6], side: -1, az: 0.4, el: -0.55, dist: 6, fov: 55 })],              // under the curve of the belly, the turret's hatch
-  ['11', orbit({ look: [-8.6, 0.6, 1.4], side: 1, az: -0.3, el: 0.25, dist: 4.5, fov: 55 })],        // a winglet close against the hull
+  ['09', orbit({ look: [3.0, -2.27], side: -1, az: 0.36, el: -0.38, dist: 2.9, fov: 45 })],           // turret, well and stalk
+  ['10', orbit({ look: [3.65, -2.63], side: -1, az: Math.PI / 2, el: -0.46, dist: 4.75, roll: 0.24, fov: 47 })], // head-on below the well, with both pods and trails
+  ['11', orbit({ look: [-9.6, 1.57, 1.63], side: 1, az: -0.7, el: 0.16, dist: 3.4, fov: 50 })],        // strake section clear of the nacelle
   ['13', orbit({ look: [9.5, 0], side: -1, az: 0.6, el: -0.2, dist: 10, fov: 55 })],                 // the bow close, from ahead and below
+  ['45', orbit({ look: [-5.6, 1.38], side: 1, az: 0.72, el: 0.02, dist: 12.3, fov: 55 })],              // the rear flank with the glass, fin, pylon and amber bowl
+  ['46', orbit({ look: [0, 0.3], side: -1, az: 0.5, el: -0.1, dist: 22, fov: 45 })],                  // the whole ship at speed, nose right, three-quarter from ahead and below
   ['40', orbit({ look: [-3, 0.8], side: 1, az: -0.7, el: 0.2, dist: 20, fov: 50 })],                 // rear three-quarter: the fin, the nacelles, the body running off forward
 ];
 
@@ -79,39 +74,39 @@ const ROOM = [
   ['15', 'bridge', { at: [0, 4.3, -1.2], look: [0, 0, 0], fov: 95 }],
   ['16', 'bridge', { at: [0.5, 3.0, -2.0], look: [0, 0, 1.0], fov: 90 }],
   ['17', 'bridge', { at: [0.3, 1.9, 3.2], look: [0, 1.4, -2], fov: 70 }],
-  ['18', 'bridge', { at: [0, 1.9, 2.0], look: [0, 1.5, -4.8], fov: 75 }],
+  ['18', 'bridge', { at: [0.41, 1.36, -3.26], look: [0, 1.58, -5.4], fov: 73 }],
   ['19', 'bridge', { at: [0.5, 1.6, -2.4], look: [0, 1.6, -4.8], fov: 50 }],
   ['20', 'bridge', { at: [0.9, 0.5, -2.3], look: [0, 1.9, -4.8], fov: 75 }],
   ['21', 'bridge', { at: [-1.8, 1.65, -0.8], look: [0.6, 1.0, 1.2], fov: 70 }],
   ['22', 'bridge', { at: [0.75, 1.7, -0.85], look: [0.25, 1.15, 1.6], fov: 65 }],
   ['23', 'bridge', { at: [-0.5, 1.6, 0.8], look: [1.4, 1.1, 4.3], fov: 65 }],
-  ['24', 'seat', {}],
-  ['25', 'bridge', { at: [0, 1.5, 2.0], look: [0, 1.2, 4.3], fov: 45 }],
-  ['26', 'bridge', { at: [0, 1.5, 1.6], look: [0, 2.42, 3.72], fov: 45 }],
-  ['27', 'bridge', { at: [0.5, 1.6, 1.4], look: [-0.8, 1.1, 4.3], fov: 60 }],
+  ['25', 'bridge', { at: [0.54, 1.69, 0.25], look: [0, 1.99, 3.55], fov: 61 }],
+  ['26', 'bridge', { at: [0.24, 1.85, 0.96], look: [0, 2.64, 3.25], fov: 57 }],
+  ['27', 'bridge', { at: [0.4, 1.5, 1.2], look: [-1.2, 1.25, 4.3], fov: 62 }],
   ['28', 'bridge', { at: [1.9, 1.7, -0.8], look: [1.95, 1.0, 1.05], fov: 60 }],
   ['29', 'bridge', { at: [0, 1.6, 0.9], look: [0.4, 1.1, 4.3], fov: 65 }],
-  ['30', 'bridge', { at: [-1.0, 1.5, 2.4], look: [-1.0, 1.1, 4.3], fov: 45 }],
-  ['31', 'bridge', { at: [-0.6, 1.5, 2.8], look: [-0.8, 1.1, 4.3], fov: 35 }],
+  ['30', 'bridge', { part: 'dodgers-radar', back: 0.9, rise: 0.55, fov: 50 }],
+  ['31', 'bridge', { part: 'dodgers-radar-sweep', back: 0.55, rise: 0.9, fov: 45 }],
   ['32', 'bridge', { at: [0.6, 1.5, 2.4], look: [1.4, 1.1, 4.3], fov: 55 }],
-  ['33', 'bridge', { at: [1.6, 1.4, -0.2], look: [0.3, 1.2, -0.2], fov: 60 }],
+  ['33', 'bridge', { at: [1.99, 1.49, 0.36], look: [0.15, 1.01, -0.2], fov: 54 }],
   ['34', 'briefing', { at: [-0.5, 1.7, -17.2], look: [7.2, 1.4, -16.5], fov: 70 }],
   ['35', 'briefing', { at: [1.2, 1.7, -19.4], look: [3.0, 1.0, -16.5], fov: 65 }],
-  ['36', 'transporter', { at: [-7.9, 1.7, -7.95], look: [-13.2, 1.6, -7.95], fov: 70 }],
-  ['37', 'core', { at: [8.5, 1.7, -24.8], look: [8.5, 1.3, -27], fov: 65 }],
-  ['38', 'portbay', { at: [7.55, 1.7, -11.2], look: [10, 1.9, -13], fov: 70 }],
-  ['39', 'cargo', { at: [4.3, 1.7, -26.1], look: [0.5, 1.4, -27.4], fov: 65 }],
+  ['36', 'transporter', { at: [-8.0, 1.66, -7.95], look: [-13.0, 1.36, -7.95], fov: 56 }],
+  ['37', 'core', { at: [9.38, 2.05, -24.03], look: [8.5, 2.04, -27], up: [0.19, 0.98, 0], fov: 73 }],
+  ['38', 'portbay', { at: [7.23, 1.71, -7.05], look: [9.85, 2.00, -9.7], fov: 78 }],
+  ['39', 'cargo', { at: [3.7, 1.4, -26.4], look: [-0.5, 0.86, -27.15], fov: 60 }],
   ['41', 'bridge', { at: [0, 1.5, 2.8], look: [0, 1.3, -3], fov: 60 }],
   ['42', 'bridge', { at: [-2.2, 1.6, 2.6], look: [0.5, 2.2, 3.0], fov: 70 }],
-  ['43', 'bridge', { at: [-1.2, 1.6, 0.3], look: [0.3, 2.8, 3.0], fov: 70 }],
   ['44', 'bridge', { at: [1.2, 1.6, 0.2], look: [1.95, 1.1, 1.05], fov: 55 }],
 ];
 
 export default async ({ page, wait, shot, press, evalIn, stand }) => {
   await mkdir(OUT, { recursive: true });
+  let stacks = 0;
+  page.on('pageerror', (e) => { if (stacks++ < 2) console.log('STACK', String(e.stack).split('\n').slice(0, 5).join(' | ')); });
   const taken = [];
-  const snap = async (nn) => {
-    await wait(900);
+  const snap = async (nn, settle = 420) => {
+    await wait(settle);
     const file = await shot(`p${nn}`);
     await copyFile(file, path.join(OUT, `${nn}.png`));
     taken.push(nn);
@@ -124,7 +119,7 @@ export default async ({ page, wait, shot, press, evalIn, stand }) => {
   // The camera for a shot, applied just before the windows and the frame are drawn: in the hull's
   // metres ('ship', moved with the hull wherever it is) or the room's ('room'), the hangar drawn in
   // place of the room when asked ('hangar'), the other ships hidden when asked ('alone').
-  await evalIn(() => {
+  await evalIn(async (withSpace) => {
     const world = window.herdrWorld;
     const s = world.sorties.list().find((e) => e.id === 'dodgers' && e.state === 'docked');
     window.__craft = world.sorties.craft(s.key).craft;
@@ -132,6 +127,25 @@ export default async ({ page, wait, shot, press, evalIn, stand }) => {
     window.__others = world.sorties.list().filter((e) => e.key !== s.key).map((e) => world.sorties.craft(e.key)?.craft).filter(Boolean);
     window.__shot = null;
     const cam = world.camera;
+    window.__shotFov = cam.fov;
+    window.__shotFar = cam.far;
+    if (withSpace) {
+      const [{ THREE }, { buildShip, hideGround, setGear }, { create }, { engines }] = await Promise.all([
+        import('/storyboard/rig.js'), import('/world/ships/index.js'),
+        import('/world/ships/dodgers/flight.js'), import('/world/ships/dodgers/hull.js'),
+      ]);
+      const space = create({ outbound: false });
+      const craft = buildShip('dodgers');
+      setGear(craft, 1);
+      hideGround(craft);
+      space.scene.add(craft, new THREE.HemisphereLight('#DAEDFF', '#738393', 2.0));
+      const key = new THREE.DirectionalLight('#FFF3D8', 2.2);
+      key.position.set(-6, 10, 13);
+      const bounce = new THREE.DirectionalLight('#D6F0FF', 1.05);
+      bounce.position.set(1, -9, 4);
+      space.scene.add(key, bounce);
+      window.__space = { ...space, parts: craft.userData.parts, engines };
+    }
     const apply = () => {
       const want = window.__shot;
       if (!want) return;
@@ -151,6 +165,10 @@ export default async ({ page, wait, shot, press, evalIn, stand }) => {
         cam.fov = want.fov;
         cam.updateProjectionMatrix();
       }
+      if (want.space === 'blue' && cam.far !== window.__space.depth.far) {
+        cam.far = window.__space.depth.far;
+        cam.updateProjectionMatrix();
+      }
       cam.updateMatrixWorld();
     };
     const pre = world.voyage.prerender;
@@ -162,6 +180,11 @@ export default async ({ page, wait, shot, press, evalIn, stand }) => {
     world.renderer.render = (scene, camera) => {
       if (!window.__shot || camera !== cam) return render(scene, camera);
       apply();
+      if (window.__shot.space === 'blue') {
+        const space = window.__space;
+        space.frame(window.__shot.progress, camera);
+        return render(space.scene, camera);
+      }
       const hidden = window.__shot.alone ? window.__others.filter((o) => o.visible) : [];
       hidden.forEach((o) => { o.visible = false; });
       let out;
@@ -178,42 +201,76 @@ export default async ({ page, wait, shot, press, evalIn, stand }) => {
       hidden.forEach((o) => { o.visible = true; });
       return out;
     };
-  });
+  }, HULL.some(([nn]) => want(nn) && SPACE.has(nn)));
   const aim = (s) => evalIn((x) => { window.__shot = x; }, s);
   const free = () => evalIn(() => {
     window.__shot = null;
-    window.herdrWorld.camera.up.set(0, 1, 0);
+    const cam = window.herdrWorld.camera;
+    cam.up.set(0, 1, 0);
+    cam.fov = window.__shotFov;
+    cam.far = window.__shotFar;
+    cam.updateProjectionMatrix();
   });
   const lift = (h) => evalIn((y) => { window.__craft.position.y += y; window.__craft.updateMatrixWorld(true); }, h);
 
   // Outside: board to the porch and orbit the hull, the other ships hidden.
-  console.log('board', JSON.stringify(await board(page, wait, 'dodgers')));
-  await wait(1200);
+  // Boarding plays the beam's arrival only: the owner stands in the transporter room, the hull
+  // hidden by the cabin. The hull shots draw the hangar in place of the room, as the flame shots do.
+  await wait(2000);
+  await page.click('#enter-go').catch(() => {});
+  await wait(500);
+  await evalIn(() => window.herdrWorld.voyage.drop('dodgers'));
+  await until(page, (r) => r.where === 'room' && !r.beaming, 60000);
+  await wait(1500);
   for (const [nn, s] of HULL) {
     if (!want(nn)) continue;
+    if (SPACE.has(nn)) {
+      const turret = nn === '09' || nn === '10';
+      await evalIn(([phase, flash]) => window.__space.engines(window.__space.parts, { phase, flash }, 1.5),
+        [turret ? 'orbit' : nn === '11' ? 'docked' : 'lift', nn === '10' ? 1 : 0]);
+      await aim({ ...s, space: 'blue', progress: nn === '46' ? 0.54 : 0.04 });
+      await snap(nn);
+      continue;
+    }
     if (s.lift) await lift(s.lift);
-    await aim({ ...s, space: 'ship', alone: true });
+    await aim({ ...s, space: 'ship', alone: true, hangar: true });
     await snap(nn);
     if (s.lift) await lift(-s.lift);
   }
   await free();
 
-  // The way in: F on the deck pad beams the owner into the transporter room.
-  await page.keyboard.press('KeyF');
-  await until(page, (r) => r.where === 'room' && !r.beaming, 30000);
-  await wait(800);
   console.log('aboard', JSON.stringify(await rep(page)));
-  for (const [nn, where, s] of ROOM) {
-    if (!want(nn) || where === 'seat') continue;
-    await stand([s.at[0], 0, s.at[2]], null);
+  const comms = ['25', '26'].filter(want);
+  for (let [nn, , s] of ROOM) {
+    if (!want(nn)) continue;
+    if (s.part) {
+      // Placed from a named part: the camera drawn back toward the room's middle and up, looking at it.
+      const p = await evalIn((n) => { const o = window.herdrWorld.voyage.scene().getObjectByName(n); if (!o) return null; o.updateWorldMatrix(true, true); const v = o.getWorldPosition(o.position.clone()); return [v.x, v.y, v.z]; }, s.part);
+      if (!p) { console.log('FAILED: no part', s.part); continue; }
+      const l = Math.hypot(p[0], p[2]) || 1;
+      s = { ...s, at: [p[0] - (p[0] / l) * s.back, p[1] + s.rise, p[2] - (p[2] / l) * s.back], look: p };
+      console.log('part', s.part, JSON.stringify(p.map((v) => +v.toFixed(2))));
+    }
+    if (nn === comms[0]) {
+      await stand([0, 0, 1.9], null);
+      await press('viewscreen');
+    } else {
+      await stand([s.at[0], 0, s.at[2]], null);
+    }
     await wait(400);
     await aim({ ...s, space: 'room' });
-    await snap(nn);
+    await snap(nn, nn === '36' ? 1750 : 420);
     await free();
+    if (nn === comms.at(-1)) await press('viewscreen');
   }
 
-  // The seat: 24 is the captain's own view. Then take-off, and the flame frames shot from outside
-  // in the hangar as the ship lifts.
+  const liftFrames = ['03', '12'];
+  if (![...liftFrames, ...CRUISE].some(want)) {
+    console.log('taken', taken.join(','));
+    return;
+  }
+
+  // Take off normally. Capture the exterior only after the real gears have cleared the hull.
   await stand([0, 0, -0.2], null);
   await wait(500);
   await press('helm');
@@ -221,8 +278,7 @@ export default async ({ page, wait, shot, press, evalIn, stand }) => {
   await closePanel(page);
   await page.mouse.move(W / 2, H / 2);
   await wait(1200);
-  if (want('24')) await snap('24');
-  if (['03', '12'].some(want)) {
+  {
     await press('take-off');
     let lifted = await until(page, (r) => r.phase === 'lift', 5000);
     if (lifted.phase !== 'lift') {
@@ -231,26 +287,34 @@ export default async ({ page, wait, shot, press, evalIn, stand }) => {
     }
     console.log('lift', lifted.phase);
     const flame = { hangar: true, alone: true, space: 'ship' };
-    const height = () => evalIn(() => { const t = window.herdrWorld.sorties.track(window.__key); return t ? +t.at.y.toFixed(2) : null; });
-    let shot03 = !want('03');
-    let shot12 = !want('12');
-    const t0 = Date.now();
-    while ((!shot03 || !shot12) && Date.now() - t0 < 60000) {
-      const y = await height();
-      if ((await rep(page)).phase === 'jump') break;
-      if (y !== null && y > 1.5) {
-        if (!shot03) {
-          await aim({ ...flame, ...orbit({ look: [-4, 0.5], side: 1, az: -0.45, el: 0.08, dist: 22, fov: 50 }) });  // rear three-quarter, the flame lit
-          await snap('03');
-          shot03 = true;
-        } else if (!shot12) {
-          await aim({ ...flame, ...orbit({ look: [-1, 0.5], side: -1, az: 0, el: 0.02, dist: 32, fov: 45 }) });      // the other flank, nose right, the flame lit
-          await snap('12');
-          shot12 = true;
-        }
+    const angles = {
+      '03': orbit({ look: [-2.5, 0.55], side: 1, az: 0.04, el: -0.09, dist: 24, fov: 43 }),
+      '12': orbit({ look: [-1.0, 0.5], side: -1, az: 0.08, el: 0.01, dist: 30, fov: 48 }),
+    };
+    if (liftFrames.some(want)) {
+      await page.waitForFunction(() => {
+        const { sorties, voyage } = window.herdrWorld;
+        return voyage.drive().phase !== 'lift' || (sorties.track(window.__key)?.state === 'outbound' &&
+          window.__craft.userData.parts.landingGear.every((gear) => !gear.visible));
+      }, null, { timeout: 25000 });
+    }
+    for (const nn of liftFrames.filter(want)) {
+      if ((await rep(page)).phase !== 'lift') break;
+      await aim({ ...flame, ...angles[nn] });
+      await snap(nn, 120);
+      await free();
+    }
+  }
+  if (CRUISE.some(want)) {
+    const cruise = await until(page, (r) => r.phase === 'jump' || r.phase === 'orbit', 55000);
+    if (cruise.phase === 'jump') {
+      await wait(2350);
+      if (want('43')) await snap('43', 0);
+      if (want('24')) {
+        await aim({ at: [0, 2.04, -4.1], look: [0, 2.364, 3.1], fov: 21.5, space: 'room' });
+        await snap('24', 180);
         await free();
       }
-      await wait(100);
     }
   }
   console.log('taken', taken.join(','));

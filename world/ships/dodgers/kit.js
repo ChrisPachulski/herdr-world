@@ -2,11 +2,10 @@
 // lettering, and the fittings more than one part draws with. Every part of the ship and its rooms
 // takes its colours from here.
 //
-// The series draws in flat cel colour with dark blue ink outlines and a soft two-tone shade, and
-// keeps everything clean: no dirt, no wear. The materials here do the same: `cel` is a toon
-// material with two tones of shade, `inked` adds the ink outline. Outside, a pale silver-grey body
-// trimmed in teal, white nacelles with a pink rim, cream lamps and ports, purple-blue windows; no
-// red anywhere on the hull. Inside, the bridge is teal and blue-green under a deep blue shadow,
+// The series draws clean cel colour with dark blue ink and a soft transition into shade. `cel`
+// supplies the shade and `inked` supplies the outline. Outside, a pale silver-grey body trimmed
+// in teal, white nacelles with a pink rim, cream lamps and ports, purple-blue windows and small
+// navigation lights. Inside, the bridge is teal and blue-green under a deep blue shadow,
 // lime-green glass, pink, red and orange lights; each room off it has its own wash: the
 // transporter room and the briefing room green, the port bay passage blue, the cargo hold
 // yellow, the energy core yellow-green.
@@ -48,9 +47,9 @@ export const PAL = {
   // The bridge (14 to 33, 41 to 44)
   floor: '#4A8A8C',                                 // the speckled grey-teal floor
   floorLit: '#8EE0C8',                              // where the centre light falls on it (16)
-  inlay: '#0D456B',                                 // the dark inlaid outline and the line to the door
-  wall: '#0E3F78',                                  // the deep blue walls and rear wall
-  wallDeep: '#062A55',                              // their shadow
+  inlay: '#153A53',                                 // the dark inlaid outline and the line to the door
+  wall: '#285B83',                                  // the blue walls and rear wall
+  wallDeep: '#113455',                              // their shadow
   ceiling: '#071028',                               // the dark ribbed ceiling panels
   ceilingLit: '#36D0C8',                            // the ceiling panel lit pale cyan (42, 43)
   frame: '#123A6E',                                 // the window's frame and struts
@@ -60,8 +59,8 @@ export const PAL = {
   consoleDark: '#0A1C2C',                           // its kick and recesses
   cone: '#2E7D61',                                  // the green cones by the door, speckled
   coneRing: '#1E5E8E',                              // their teal-blue rings
-  door: '#16346C',                                  // the rear door, shut: dark blue (20)
-  disc: '#7FB3A4',                                  // the pale grey-green disc across it (17, 20, 21)
+  door: '#307D87',                                  // the rear door's teal leaves (19)
+  disc: '#124E73',                                  // the darker blue disc across the split (19)
   chair: '#0F978C',                                 // the captain's chair, teal
   chairDeep: '#0B6E70',                             // its shade
   plinth: '#123A4A',                                // its dark stepped plinth
@@ -87,6 +86,7 @@ export const PAL = {
   transporterDeep: '#2D3D41',
   glass: '#9FE0B0',                                 // the bell and the capsules
   bead: '#E4F49A',                                  // the lit beads
+  transporterBeam: '#D6FFB8',                      // the wash and the rings at the beam pads
   briefing: '#30745B',                              // the briefing room's green (34, 35)
   briefingDeep: '#1C3D36',
   portbay: '#4982C7',                               // the port bay passage's blue (38)
@@ -131,13 +131,15 @@ export const polar = (bearing, r, y = 0, at = [0, 0]) => [at[0] + r * Math.sin(b
 // Materials
 ///////////////
 
-// The two-tone shade every cel material shares: shadow, then lit, with a hard step between.
+// A shadow and a lit plateau with a short rolloff where they meet.
 let tones = null;
 function toneMap() {
   if (tones) return tones;
-  tones = new THREE.DataTexture(new Uint8Array([110, 110, 110, 255, 255, 255, 255, 255]), 2, 1, THREE.RGBAFormat);
-  tones.minFilter = THREE.NearestFilter;
-  tones.magFilter = THREE.NearestFilter;
+  const values = [122, 122, 122, 148, 197, 242, 255, 255];
+  const colors = new Uint8Array(values.flatMap((value) => [value, value, value, 255]));
+  tones = new THREE.DataTexture(colors, values.length, 1, THREE.RGBAFormat);
+  tones.minFilter = THREE.LinearFilter;
+  tones.magFilter = THREE.LinearFilter;
   tones.generateMipmaps = false;
   tones.needsUpdate = true;
   return tones;
@@ -184,7 +186,10 @@ export function speckle(base, fleck, repeat = 4, density = 0.06) {
   pen.fillRect(0, 0, size, size);
   pen.fillStyle = fleck;
   const count = Math.round(size * size * density * 0.05);
-  for (let i = 0; i < count; i += 1) pen.fillRect(Math.floor(hash(i * 2 + 1) * size), Math.floor(hash(i * 2 + 2) * size), 1, 1);
+  for (let i = 0; i < count; i += 1) {
+    pen.globalAlpha = 0.18 + 0.35 * hash(i * 3 + 3);
+    pen.fillRect(Math.floor(hash(i * 3 + 1) * size), Math.floor(hash(i * 3 + 2) * size), 1, 1);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
@@ -201,7 +206,7 @@ export function mats() {
   shared = {
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
     ink: lit(PAL.ink),
-    bridgeFloor: cel(PAL.floor, { map: speckle(PAL.floor, '#B8F0F0', 6) }),
+    bridgeFloor: cel('#FFFFFF', { map: speckle(PAL.floor, '#B8F0F0', 6) }),
     wall: cel(PAL.wall),
     ceiling: cel(PAL.ceiling, { side: THREE.DoubleSide }),
     passage: cel(PAL.passage),

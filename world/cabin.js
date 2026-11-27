@@ -1447,6 +1447,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const outsideParts = outside?.kind === 'orbit' ? outside.craft?.userData.parts : undefined;
         ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive, outsideParts);
       }
+      if (outside?.kind === 'orbit' && outside.craft) {
+        ship?.spec.interior?.flight?.orbitPose?.(outside.craft.userData.parts, drive, seconds);
+      }
     },
     // What the cabin is doing, for a check from outside.
     report: () => ({

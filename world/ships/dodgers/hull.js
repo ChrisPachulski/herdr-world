@@ -1,787 +1,890 @@
-// Duck Dodgers' ship from outside: the Protectorate starship of the series Duck Dodgers (2003-2005),
-// built from plan.js and design.md ('The hull'), frames 01 to 13 and 40. A long silver-grey cigar
-// with a soft pointed nose and a rounded tail with no nozzle of its own, drawn in flat cel colour
-// with the series' dark blue ink line round it. A thin teal stripe runs the whole top line; a
-// darker teal band runs high on each flank; teal panels lie along the back by the fin and along
-// the belly. Two raised canopies on the top line: the long low teal-trimmed ridge over the bridge
-// with three unlit ovals (01), and the taller teal housing just ahead of the fin with three lit
-// ovals and a lit slatted windscreen (02, 06, 07, 12). One swept dorsal fin raked back past the
-// tail, its trailing edge a teal panel cut into four stripes with five small spikes, a lens-shaped
-// pod across it (02, 12, 40). Two small steel-blue swept fins on the aft flanks (11). Two white
-// nacelles on long flat teal pylons, each a pink rim round a glowing bowl at its front and the
-// violet-white flame at its rear (03, 05, 06, 07, 40). On each flank the black slot with its grey
-// tube, the outlined square, two dots, the lamp panel with its two big cream lamps, six cream
-// portholes, one green light and the small teal oval by the nose (01, 02, 12, 40). The ball
-// turret under the belly (09, 10). No red anywhere, no lettering: the frames name the ship nowhere.
-//
-// The markings, seams and rivets are painted on one canvas laid round the body (u along it from
-// the tail, v round it from the top line); what glows (ports, lamps, lights, ovals) is drawn as
-// geometry over it so it can be lit. The ink line is a shell drawn on its back faces just outside
-// each big shape. The three short legs are invention (no frame shows the ship landed).
-//
-//   build(g, m)              fills g with the hull; returns the parts engines() moves
-//   engines(parts, drive, t) the nacelles' bowls and flames with what the ship is doing
-//
-// Coordinates are the hull's (plan.js): metres, +z the nose, +y up, +x port, the deck y = 0. A
-// bearing round the body is 0 on the top line, PI / 2 on the flank, PI on the keel; `s` is the
-// side, +1 port, -1 starboard.
-import { THREE } from '../../../storyboard/rig.js';
+// The silver, teal-trimmed Protectorate cruiser in board frames 01–13, 40 and 45–46.
+// Hull metres: +z forward, +y up, +x port. Bearings start at the crown of the hull.
+import { THREE, glow, std } from '../../../storyboard/rig.js';
 import { leg } from '../stock.js';
-import { BODY, LENGTH, NACELLE, PYLON, FIN, WINGLETS, CANOPY, FLANK, TEAL, TURRET, LEGS, atT, radiusAt, axisAt } from './plan.js';
-import { PAL, TAU, cel, lit, inked, rod, clamp, smooth } from './kit.js';
+import { BODY, LENGTH, NACELLE, PYLON, FIN, WINGLETS, CANOPY, FLANK, TURRET, LEGS, atT, radiusAt, axisAt } from './plan.js';
+import { PAL, TAU, cel, lit, rod, clamp, smooth } from './kit.js';
 
-const SIDES = [1, -1];                              // port, starboard
-const PLAIN = '#FFFFFF';                            // no colour of its own: the canvas laid on it carries the colour
-const Z = new THREE.Vector3(0, 0, 1);
-
-// The hull's own fittings that plan.js does not hold, each read off the frames named.
-const SKIN = { long: 2048, round: 1024 };                            // the body's painted canvas: pixels along it and round it
-const INK = { body: 0.045, drum: 0.03, canopy: 0.025, fin: 0.035 };  // the ink line's width round each big shape
-// The grey teardrop pod lying across the fin by its leading edge, blunt forward and pointed aft,
-// two dark dots on each face (02, 12, 40): its middle along the body, its height over the fin's
-// root, its half length and its radius.
-const POD = { t: 0.111, h: 1.1, half: 1.25, r: 0.15 };
-// The nacelle's side outline from its rear (0) to its front (1), as a share of NACELLE.r (02, 03,
-// 12): a ribbed mouth at the rear, the full drum, and the front closing to the pink rim at RIM,
-// the glowing bowl standing out of it as a soft cone (BOWL).
-const DRUM = [[0, 0.5], [0.025, 0.56], [0.05, 0.62], [0.08, 0.78], [0.12, 0.9], [0.18, 0.97], [0.25, 1], [0.75, 1],
-  [0.82, 0.98], [0.88, 0.93], [0.92, 0.86], [0.94, 0.8]];
-const RIM = 0.94;
-const BOWL = [[0.935, 0.8], [0.965, 0.68], [0.99, 0.48], [1.008, 0.24], [1.016, 0]];
-// The ring of square purple-blue windows near each drum's front: three show from either side (02,
-// 12), two from astern (07), so four round it.
-const WINDOWS = { u: 0.8, size: 0.45, n: 6 };
-const FLAME = { r: 0.4, short: 1.5, long: 3 };      // the violet-white flame at each nacelle's rear: its radius, its length lifting and flying (03, 05)
-
-///////////////
-// Shapes
-///////////////
-
-// A surface of revolution about the z axis: rows of [z, r, u, y] from aft to fore, `around` sides,
-// each row's circle about the height y (0 if not given), its uv u along it and v round it from the
-// top. With `out` every point is pushed that far along its outward normal, which makes the ink
-// shell round it.
-function revolve(rows, around, out = 0) {
-  const position = [];
-  const normal = [];
-  const uv = [];
-  const index = [];
-  rows.forEach(([z, r, u, y = 0], i) => {
-    const [za, ra, , ya = 0] = rows[Math.max(0, i - 1)];
-    const [zb, rb, , yb = 0] = rows[Math.min(rows.length - 1, i + 1)];
-    const slope = (rb - ra) / Math.max(zb - za, 1e-6);
-    const rise = (yb - ya) / Math.max(zb - za, 1e-6);
-    for (let j = 0; j <= around; j += 1) {
-      const b = (j / around) * TAU;
-      const n = new THREE.Vector3(Math.sin(b), Math.cos(b), -(slope + rise * Math.cos(b))).normalize();
-      position.push(r * Math.sin(b) + out * n.x, y + r * Math.cos(b) + out * n.y, z + out * n.z);
-      normal.push(n.x, n.y, n.z);
-      uv.push(u, j / around);
-    }
-  });
-  for (let i = 0; i < rows.length - 1; i += 1) {
-    for (let j = 0; j < around; j += 1) {
-      const a = i * (around + 1) + j;
-      const b = a + around + 1;
-      index.push(a, b, a + 1, b, b + 1, a + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  return geometry;
-}
-
-// A surface from a grid of points: `at(i, j)` for i along (aft to fore) and j across (starboard to
-// port over the top), so its faces look outward.
-function grid(along, across, at) {
-  const position = [];
-  const uv = [];
-  const index = [];
-  for (let i = 0; i < along; i += 1) {
-    for (let j = 0; j < across; j += 1) {
-      position.push(...at(i / (along - 1), j / (across - 1)));
-      uv.push(i / (along - 1), j / (across - 1));
-    }
-  }
-  for (let i = 0; i < along - 1; i += 1) {
-    for (let j = 0; j < across - 1; j += 1) {
-      const a = i * across + j;
-      const b = a + across;
-      index.push(a, b, a + 1, b, b + 1, a + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-// A flat outline [[a, b], ...] extruded `thick` and turned so its a runs along `x`, its b along `y`
-// and its thickness along x cross y, centred on that, from `origin`. Its faces take the first
-// material, its edges the second.
-function plate(outline, thick, x, y, origin) {
-  const shape = new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b)));
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
-  geometry.translate(0, 0, -thick / 2);
-  const z = new THREE.Vector3().crossVectors(x, y);
-  geometry.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z));
-  geometry.translate(...origin);
-  return geometry;
-}
-
-// A mesh whose geometry is moved to its own middle, so the ink shell scales round it.
-function centred(geometry, material) {
-  geometry.computeBoundingBox();
-  const middle = geometry.boundingBox.getCenter(new THREE.Vector3());
-  geometry.translate(-middle.x, -middle.y, -middle.z);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.copy(middle);
-  return mesh;
-}
-
-// The ink: a face for discs and rings, a shell drawn on its back faces round a shape.
-let inks = null;
-const inkMats = () => (inks ??= { face: lit(PAL.ink), shell: lit(PAL.ink, { side: THREE.BackSide }) });
-
-///////////////
-// On the body
-///////////////
-
-// The body's top line at t, where the fin and the canopies stand.
+const SIDES = [1, -1];
+const UP = new THREE.Vector3(0, 1, 0);
+const FORWARD = new THREE.Vector3(0, 0, 1);
+const WHITE = '#FFFFFF';
+const SEAM = '#4A627B';
+const BOW = 0.956;
+const STROKE = 0.95;
+const WELL = { aft: TURRET.t - TURRET.hatch / (2 * LENGTH), fore: TURRET.t + TURRET.hatch / (2 * LENGTH),
+  angle: Math.asin(TURRET.hatch / (2 * BODY.r)), depth: 0.28 };
 const top = (t) => axisAt(t) + radiusAt(t);
+const keel = (t) => axisAt(t) - radiusAt(t);
 
-// The body's surface at t and bearing b on side s, `out` metres off it: the point and the outward normal.
-function skin(t, b, s = 1, out = 0) {
-  const r = radiusAt(t);
-  const slope = (radiusAt(t + 0.002) - radiusAt(t - 0.002)) / (0.004 * LENGTH);
-  const rise = (axisAt(t + 0.002) - axisAt(t - 0.002)) / (0.004 * LENGTH);
-  const n = new THREE.Vector3(s * Math.sin(b), Math.cos(b), -(slope + rise * Math.cos(b))).normalize();
-  const p = new THREE.Vector3(s * r * Math.sin(b), axisAt(t) + r * Math.cos(b), atT(t)).addScaledVector(n, out);
-  return { p, n };
+function mesh(g, name, geometry, material, at = [0, 0, 0]) {
+  const object = new THREE.Mesh(geometry, material);
+  object.name = name;
+  object.position.set(...at);
+  g.add(object);
+  return object;
 }
 
-// Lays a flat mesh (drawn in its own xy plane, facing +z) on the body, its x toward the nose.
-function lay(mesh, t, b, s, out) {
-  const { p, n } = skin(t, b, s, out);
-  const along = Z.clone().addScaledVector(n, -n.z).normalize();
-  const up = new THREE.Vector3().crossVectors(n, along);
-  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, up, n));
-  mesh.position.copy(p);
-  return mesh;
+function group(g, name, at = [0, 0, 0]) {
+  const object = new THREE.Group();
+  object.name = name;
+  object.position.set(...at);
+  g.add(object);
+  return object;
 }
 
-// A round lamp, port or light on the body: an ink disc and the lit face over it, `along` by
-// `round` metres. Returns the face.
-function lamp(g, t, b, s, along, round, material, name) {
-  const edge = lay(new THREE.Mesh(new THREE.CircleGeometry(1, 20), inkMats().face), t, b, s, 0.012);
-  edge.scale.set(along + 0.03, round + 0.03, 1);
-  g.add(edge);
-  const face = lay(new THREE.Mesh(new THREE.CircleGeometry(1, 20), material), t, b, s, 0.02);
-  face.scale.set(along, round, 1);
-  face.name = name;
-  g.add(face);
-  return face;
+function geometry(position, index, uv) {
+  const result = new THREE.BufferGeometry();
+  result.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  if (uv) result.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  result.setIndex(index);
+  result.computeVertexNormals();
+  return result;
 }
 
-///////////////
-// The paint
-///////////////
+// Indexed surface with a separate seam in the UVs. The optional opening is bounded by grid rows.
+function surface(rows, columns, point, omit = () => false) {
+  const position = [], uv = [], index = [];
+  for (const u of rows) for (const v of columns) {
+    position.push(...point(u, v));
+    uv.push(u, v);
+  }
+  const stride = columns.length;
+  for (let i = 0; i < rows.length - 1; i += 1) {
+    for (let j = 0; j < stride - 1; j += 1) {
+      if (omit(rows[i], columns[j])) continue;
+      const a = i * stride + j;
+      const b = a + stride;
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  return geometry(position, index, uv);
+}
 
-// A canvas `wide` by `high` and its pen.
-function canvasOf(wide, high) {
+const steps = (n) => Array.from({ length: n + 1 }, (_, i) => i / n);
+const skin = (t, b, lift = 0) => [
+  (radiusAt(t) + lift) * Math.sin(b), axisAt(t) + (radiusAt(t) + lift) * Math.cos(b), atT(t),
+];
+
+// A spun profile, given as [axial position, radius] pairs from aft to fore. Normalise the
+// intervals for paint and use matching normals on either side of the texture seam.
+function spin(profile, sides, { texStart = profile[0][0], texEnd = profile.at(-1)[0] } = {}) {
+  const us = profile.map(([z]) => (z - texStart) / (texEnd - texStart));
+  const byU = new Map(us.map((u, i) => [u, profile[i]]));
+  const shape = surface(us, steps(sides), (u, v) => {
+    const [z, r] = byU.get(u);
+    const b = TAU * v;
+    return [r * Math.sin(b), r * Math.cos(b), z];
+  });
+  joinNormals(shape, us.length, sides + 1);
+  return shape;
+}
+
+function joinNormals(shape, rows, stride) {
+  const normals = shape.attributes.normal;
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let i = 0; i < rows; i += 1) {
+    const first = i * stride;
+    const last = first + stride - 1;
+    a.fromBufferAttribute(normals, first).add(b.fromBufferAttribute(normals, last)).normalize();
+    normals.setXYZ(first, a.x, a.y, a.z);
+    normals.setXYZ(last, a.x, a.y, a.z);
+  }
+}
+
+// Lamps sit a little proud of their rim. A shallow lens catches light without a point light.
+function lens(g, name, at, normal, rx, ry, color, rim = PAL.ink, segments = 10) {
+  const frame = new THREE.Group();
+  frame.position.set(...at);
+  frame.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(...normal).normalize());
+  g.add(frame);
+  const bezel = mesh(frame, '', new THREE.CircleGeometry(1, segments), cel(rim));
+  const border = Math.min(0.022, rx * 0.18);
+  bezel.scale.set(rx + border, ry + border, 1);
+  const light = mesh(frame, name, new THREE.SphereGeometry(1, segments, 2, 0, TAU, 0, Math.PI / 2), color);
+  light.rotation.x = Math.PI / 2;
+  light.scale.set(rx, 0.032, ry);
+  light.position.z = 0.003;
+  return light;
+}
+
+function canvasTexture(w, h, draw, flipY = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = wide;
-  canvas.height = high;
-  return [canvas, canvas.getContext('2d')];
-}
-
-// The canvas as a texture laid on uv as drawn: u across it, v down it.
-function textureOf(canvas, anisotropy) {
+  canvas.width = w;
+  canvas.height = h;
+  draw(canvas.getContext('2d'), w, h);
   const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = flipY;
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.flipY = false;
-  texture.anisotropy = anisotropy;
+  texture.anisotropy = 4;
   return texture;
 }
 
-// The canvas laid round the body: the silver-grey skin, the teal stripe, band and panels, the
-// flank's slot, square, dots, lamp panel and nose oval, the turret's hatch, the belly's inked
-// seams and rivet dots (01, 02, 04, 08, 09, 10, 12).
-function bodyPaint() {
-  const { long: W, round: H } = SKIN;
-  const [canvas, pen] = canvasOf(W, H);
-  const X = (t) => t * W;
-  const Y = (b, s) => ((s > 0 ? b : TAU - b) / TAU) * H;
-  const half = (t, metres) => metres / Math.max(radiusAt(t), 0.05);  // a width round the body as a bearing
-  const ink = (width) => {
-    pen.lineWidth = width;
-    pen.strokeStyle = PAL.ink;
-    pen.lineJoin = 'round';
-    pen.stroke();
-  };
-  const path = (points, s, close = true) => {
-    pen.beginPath();
-    points.forEach(([t, b], i) => (i ? pen.lineTo(X(t), Y(b, s)) : pen.moveTo(X(t), Y(b, s))));
-    if (close) pen.closePath();
-  };
-  const shape = (points, s, fill, edge = 3) => {
-    path(points, s);
-    if (fill) {
-      pen.fillStyle = fill;
-      pen.fill();
-    }
-    if (edge) ink(edge);
-  };
-  const box = (t0, t1, b0, b1, s, fill, edge) => shape([[t0, b0], [t1, b0], [t1, b1], [t0, b1]], s, fill, edge);
-  const oval = (t, b, along, round, s, fill, edge = 3, tilt = 0) => {
-    pen.beginPath();
-    pen.ellipse(X(t), Y(b, s), (along / LENGTH) * W, (half(t, round) / TAU) * H, s * tilt, 0, TAU);
-    if (fill) {
-      pen.fillStyle = fill;
-      pen.fill();
-    }
-    if (edge) ink(edge);
-  };
-  const line = (points, s, width = 2.5) => {
-    path(points, s, false);
-    ink(width);
-  };
-  const rivet = (t, b, s) => oval(t, b, 0.035, 0.035, s, PAL.hullShade, 1.5);
-
-  pen.fillStyle = PAL.hull;
-  pen.fillRect(0, 0, W, H);
-
-  for (const s of SIDES) {
-    // The belly's panel seams and rivet dots (09, 10): rings round the underside and a seam
-    // along it, rivets along each ring.
-    for (const t of [0.1, 0.19, 0.31, 0.43, 0.52, 0.66, 0.74, 0.83]) {
-      line([[t, 2.3], [t + 0.012, 2.75], [t + 0.012, Math.PI]], s);
-      for (const b of [2.45, 2.85]) rivet(t + 0.004 + (b - 2.3) * 0.02, b, s);
-    }
-    line([[0.08, 2.5], [0.85, 2.5]], s);
-    // The upper flank's seams: the break at the forward canopy's aft end with three small vent
-    // slats under the band (01), and the one at its front.
-    line([[0.47, 0.08], [0.47, 1.05]], s);
-    line([[0.68, 0.08], [0.69, 0.5]], s);
-    for (let k = 0; k < 3; k += 1) box(0.428 + k * 0.014, 0.44 + k * 0.014, 0.97, 1.02, s, PAL.hullShade, 2);
-    // Teal: the panels along the back by the fin (04), the band high on the flank under a lighter
-    // line (01, 12), and the panels along the belly (08).
-    const [k0, k1] = TEAL.back.t;
-    box(k0, (k0 + k1) / 2 - 0.004, 0.22, 0.55, s, PAL.tealDeep);
-    box((k0 + k1) / 2 + 0.004, k1, 0.22, 0.55, s, PAL.tealDeep);
-    box(k0 + 0.02, k1, 0.62, 0.86, s, PAL.tealDeep);
-    const [lo, hi] = TEAL.band.bearing;
-    const [n0, n1] = TEAL.band.t;
-    shape([[n0 + 0.06, hi - 0.06], [n0 + 0.1, lo + 0.04], [n1 - 0.04, lo + 0.04], [n1, lo + 0.02], [n1 - 0.1, lo + 0.16], [n1 - 0.2, hi]], s, PAL.teal);
-    shape([[n0, (lo + hi) / 2 + 0.05], [n0 + 0.08, lo + 0.1], [n1 - 0.02, lo + 0.1], [n1 - 0.12, lo + 0.22], [n1 - 0.22, hi + 0.02], [n0 + 0.08, hi + 0.02]], s, PAL.tealFlank);
-    // The belly is plain pale skin: its panels are inked seams only (09, 10).
-    for (const [t0, t1, c0, c1] of [[0.21, 0.27, 2.42, 2.82], [0.3, 0.355, 2.68, 3.0], [0.39, 0.46, 2.38, 2.72], [0.5, 0.56, 2.62, 2.96], [0.66, 0.7, 2.42, 2.78]]) {
-      box(t0, t1, c0, c1, s, null, 2.5);
-      rivet(t0 + 0.006, c0 + 0.05, s);
-      rivet(t1 - 0.006, c1 - 0.05, s);
-    }
-    // The flank: the black slot (its grey tube is drawn over it), the outlined square forward of
-    // it, the two dots under its forward end, the lamp panel low under its aft half with three
-    // small lit ports aft of it (01, 02, 12), and the small teal oval by the nose (01).
-    const { slot, square, dots, lamps, oval: nose } = FLANK;
-    const sh = (t) => half(t, slot.high / 2);
-    shape([[slot.t[0], slot.bearing - sh(slot.t[0])], [slot.t[1], slot.bearing - sh(slot.t[1])],
-      [slot.t[1], slot.bearing + sh(slot.t[1])], [slot.t[0], slot.bearing + sh(slot.t[0])]], s, PAL.slot);
-    const sq = square.size / 2;
-    box(square.t - (sq * square.long) / LENGTH, square.t + (sq * square.long) / LENGTH, square.bearing - half(square.t, sq), square.bearing + half(square.t, sq), s, null, 4);
-    for (const k of [-1, 1]) oval(dots.t + k * (0.09 / LENGTH), dots.bearing, 0.04, 0.04, s, PAL.hull, 2.5);
-    const lh = (t) => half(t, lamps.high / 2);
-    const [l0, l1] = lamps.t;
-    shape([[l0, lamps.bearing - lh(l0)], [l1 - 0.008, lamps.bearing - lh(l1)], [l1 + 0.008, lamps.bearing + lh(l1)], [l0, lamps.bearing + lh(l0)]], s, PAL.teal);
-    box(l0 + 0.004, l1, lamps.bearing + lh(l0) * 0.45, lamps.bearing + lh(l0), s, PAL.tealDeep, 2);
-    for (let k = 0; k < 3; k += 1) oval(l0 - 0.03 + k * 0.009, lamps.bearing - 0.12, 0.06, 0.06, s, PAL.cream, 2);
-    oval(nose.t, nose.bearing, 0.3, 0.07, s, PAL.teal, 3, -0.12);
-    // The teal caps: the bow's tip, and the glazed cap closing the tail with its two glazing bars
-    // (02, 12, 13).
-    box(0.982, 1.001, -0.01, Math.PI + 0.01, s, PAL.teal, 3);
-    box(-0.001, 0.035, -0.01, Math.PI + 0.01, s, PAL.teal, 3);
-    for (const b of [0.75, 1.55]) line([[0, b], [0.035, b]], s, 3);
-  }
-  // The teal stripe along the top line, tapering into both ends (02, 12).
-  const ends = (t) => smooth((t - TEAL.stripe.t[0]) / 0.03) * smooth((TEAL.stripe.t[1] - t) / 0.03);
-  const edge = [];
-  for (let t = TEAL.stripe.t[0]; t <= TEAL.stripe.t[1] + 1e-9; t += 0.01) edge.push([t, Math.min(half(t, TEAL.stripe.half) * ends(t), 0.5)]);
-  for (const s of SIDES) {
-    path([[TEAL.stripe.t[0], 0], ...edge, [TEAL.stripe.t[1], 0]], s);
-    pen.fillStyle = PAL.teal;
+function path(pen, points, fill, stroke, weight = 2) {
+  pen.beginPath();
+  points.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)));
+  if (fill) {
+    pen.closePath();
+    pen.fillStyle = fill;
     pen.fill();
-    line(edge, s, 3);
   }
-  // The turret's square dark hatch on the keel, an inner frame round its opening (09, 10).
-  const hb = half(TURRET.t, TURRET.hatch / 2);
-  const ht = TURRET.hatch / 2 / LENGTH;
-  box(TURRET.t - ht, TURRET.t + ht, Math.PI - hb, Math.PI + hb, 1, PAL.hatch, 4);
-  box(TURRET.t - ht * 0.7, TURRET.t + ht * 0.7, Math.PI - hb * 0.7, Math.PI + hb * 0.7, 1, PAL.windowDark, 2);
-  return textureOf(canvas, 8);
-}
-
-// The canvas round each nacelle's drum, u along it from the rear and v round it from the top:
-// white, the ribbed mouth, a teal ring behind the windows, a long pale teal panel with three dots
-// on either side and short ones over and under, inked seams (02, 06, 07, 12).
-function drumPaint() {
-  const W = 512;
-  const H = 256;
-  const [canvas, pen] = canvasOf(W, H);
-  const rect = (u0, u1, v0, v1, fill, edge = 2.5) => {
-    pen.beginPath();
-    pen.rect(u0 * W, v0 * H, (u1 - u0) * W, (v1 - v0) * H);
-    if (fill) {
-      pen.fillStyle = fill;
-      pen.fill();
-    }
-    pen.lineWidth = edge;
-    pen.strokeStyle = PAL.ink;
+  if (stroke) {
+    pen.lineWidth = weight;
+    pen.strokeStyle = stroke;
     pen.stroke();
-  };
-  pen.fillStyle = PAL.white;
-  pen.fillRect(0, 0, W, H);
-  pen.fillStyle = PAL.hullShade;
-  pen.fillRect(0, 0, 0.07 * W, H);
-  for (let k = 0; k < 4; k += 1) rect(0.012 + k * 0.016, 0.02 + k * 0.016, 0, 1, PAL.tube, 1.5);
-  rect(0.74, 0.77, -0.1, 1.1, PAL.teal);
-  for (const u of [0.1, 0.24, 0.66, 0.9]) rect(u, u, 0, 1, null, 2);
-  for (const v of [0.25, 0.75]) {
-    rect(0.3, 0.62, v - 0.09, v + 0.09, PAL.tealPale);
-    rect(0.26, 0.64, v + 0.13, v + 0.16, null, 2);
-    for (let k = 0; k < 3; k += 1) {
-      pen.beginPath();
-      pen.arc((0.36 + k * 0.1) * W, v * H, 5, 0, TAU);
-      pen.fillStyle = PAL.tealDeep;
-      pen.fill();
-    }
   }
-  for (const v of [0, 0.5, 1]) rect(0.13, 0.22, v - 0.07, v + 0.07, PAL.tealPale);
-  return textureOf(canvas, 4);
 }
 
-// The aft canopy's windscreen: lit cream panes between dark slats (06, 12).
-function slatPaint() {
-  const [canvas, pen] = canvasOf(64, 128);
-  pen.fillStyle = PAL.creamLit;
-  pen.fillRect(0, 0, 64, 128);
-  pen.fillStyle = PAL.ink;
-  for (let k = 0; k <= 6; k += 1) pen.fillRect(0, (k * 128) / 6 - 3, 64, 6);
-  pen.fillRect(58, 0, 6, 128);
-  return textureOf(canvas, 1);
+function ellipse(pen, x, y, w, h, fill, stroke, weight = 2) {
+  pen.beginPath();
+  pen.ellipse(x, y, w, h, 0, 0, TAU);
+  pen.fillStyle = fill;
+  pen.fill();
+  if (stroke) {
+    pen.lineWidth = weight;
+    pen.strokeStyle = stroke;
+    pen.stroke();
+  }
 }
 
-///////////////
-// The body
-///////////////
+function rolloff(pen, w, h, stops) {
+  const shade = pen.createLinearGradient(0, 0, 0, h);
+  stops.forEach(([v, color]) => shade.addColorStop(v, color));
+  pen.globalCompositeOperation = 'multiply';
+  pen.fillStyle = shade;
+  pen.fillRect(0, 0, w, h);
+  pen.globalCompositeOperation = 'source-over';
+}
 
-// Where the body's rows lie along it: close round the tail's cap and the round bow, wider amidships,
-// every row on the smooth outline (plan.js), so the silhouette and the toon shade edge run clean.
-const ROWS = [0, 0.003, 0.01, 0.02, 0.035, 0.055, 0.08, 0.11, 0.15, 0.2, 0.25, 0.3, 0.35, 0.45, 0.55, 0.65, 0.75,
-  0.83, 0.86, 0.89, 0.915, 0.935, 0.952, 0.966, 0.977, 0.986, 0.993, 0.997, 0.9995, 1];
+const cream = () => cel('#E7E2B2', { emissive: '#8B7948' });
+const shade = (color, under) => cel(color, { emissive: under });
+const silver = () => shade(PAL.hull, '#25272B');
+const darkTeal = () => shade(PAL.tealDeep, '#06242E');
+
+const LAMP_T = [0.308, 0.346];
+const SMALL_T = [0.263, 0.279, 0.294];
+const OVAL_T = [0.755, 0.774, 0.793];
+
+function hullPaint() {
+  return canvasTexture(2048, 1024, (pen, w, h) => {
+    pen.fillStyle = PAL.hull;
+    pen.fillRect(0, 0, w, h);
+    pen.lineJoin = 'round';
+    for (const side of SIDES) {
+      const x = (t) => t * w;
+      const y = (b) => h * (side > 0 ? b / TAU : 1 - b / TAU);
+      const paint = (points, fill, stroke, weight) => path(pen, points.map(([t, b]) => [x(t), y(b)]), fill, stroke, weight);
+      const panel = (t0, t1, b0, b1, fill, stroke = SEAM) =>
+        paint([[t0, b0], [t1, b0], [t1, b1], [t0, b1], [t0, b0]], fill, stroke);
+      const oval = (t, b, a, r, fill, stroke) =>
+        ellipse(pen, x(t), y(b), a * w / LENGTH, r * h / (TAU * Math.max(radiusAt(t), 0.1)), fill, stroke);
+
+      // Top field and the long pointed silver window band with three dark oval fittings.
+      pen.beginPath();
+      pen.moveTo(x(0.06), y(0));
+      pen.lineTo(x(0.91), y(0));
+      pen.bezierCurveTo(x(0.87), y(0.83), x(0.80), y(1.21), x(0.67), y(1.21));
+      pen.bezierCurveTo(x(0.46), y(1.24), x(0.27), y(1.17), x(0.17), y(0.85));
+      pen.quadraticCurveTo(x(0.09), y(0.57), x(0.06), y(0));
+      pen.fillStyle = PAL.teal;
+      pen.fill();
+      pen.strokeStyle = SEAM;
+      pen.lineWidth = 2;
+      pen.stroke();
+
+      pen.beginPath();
+      pen.moveTo(x(0.22), y(1.045));
+      pen.bezierCurveTo(x(0.39), y(0.82), x(0.7), y(0.60), x(0.813), y(0.68));
+      pen.quadraticCurveTo(x(0.845), y(0.71), x(0.798), y(0.88));
+      pen.bezierCurveTo(x(0.72), y(1.025), x(0.4), y(1.13), x(0.22), y(1.045));
+      pen.fillStyle = '#EFF0EB';
+      pen.fill();
+      pen.strokeStyle = SEAM;
+      pen.lineWidth = 1.7;
+      pen.stroke();
+
+      const { slot, square, dots, oval: nose } = FLANK;
+      const halfSlot = slot.high / (2 * BODY.r);
+      panel(...slot.t, slot.bearing - halfSlot, slot.bearing + halfSlot, PAL.slot, '#303D50');
+      paint([[slot.t[0], slot.bearing + halfSlot], [slot.t[1], slot.bearing + halfSlot]], null, '#C1C8CA', 2);
+      const wSquare = square.size * square.long / (2 * LENGTH);
+      const hSquare = square.size / (2 * BODY.r);
+      panel(square.t - wSquare, square.t + wSquare, square.bearing - hSquare, square.bearing + hSquare, '#CCD1D2');
+      for (const t of [dots.t - 0.004, dots.t + 0.005]) oval(t, 1.88, 0.034, 0.034, '#EEF8D0', PAL.ink);
+      oval(nose.t, nose.bearing, 0.245, 0.064, PAL.tealDeep, PAL.ink);
+      oval(nose.t + 0.001, nose.bearing - 0.015, 0.174, 0.014, '#55AFC1');
+
+      // The stepped access panels wrap through the keel but leave silver around the turret well.
+      paint([[0.71, 2.64], [0.815, 2.64], [0.805, Math.PI], [0.706, Math.PI]], PAL.teal, PAL.tealDeep);
+      paint([[0.45, 2.51], [0.495, 2.51], [0.495, 2.58], [0.55, 2.58], [0.55, 2.91],
+        [0.536, 2.91], [0.536, Math.PI], [0.429, Math.PI], [0.429, 2.8], [0.45, 2.8]], PAL.teal, PAL.tealDeep);
+      paint([[0.257, 2.24], [0.289, 2.24], [0.282, 1.99], [0.371, 1.99],
+        [0.397, Math.PI], [0.25, Math.PI]], PAL.tealFlank, PAL.tealDeep);
+      paint([[0.064, 2.95], [0.108, 2.55], [0.206, 2.32], [0.244, 2.51], [0.262, Math.PI],
+        [0.079, Math.PI], [0.064, 2.95]], '#BBC9CC', '#677B8B', 2);
+      oval(0.175, 2.72, 0.55, 0.16, '#E9EDCF', '#698288');
+      for (const t of [0.12, 0.204, 0.41, 0.57, 0.68, 0.855]) {
+        paint([[t, 2.25], [t + 0.013, 2.68], [t + 0.013, Math.PI]], null, SEAM, 1.8);
+        for (const b of [2.52, 2.84]) oval(t + 0.02, b, 0.023, 0.026, '#BBC1C5', SEAM, 1);
+      }
+      for (const t of [0.43, 0.5, 0.56]) paint([[t, 0.78], [t + 0.007, 1.04]], null, SEAM, 1.7);
+
+      // Turquoise stern cap, with two restrained divisions.
+      panel(0, 0.036, 0, Math.PI, PAL.tealDeep, null);
+      paint([[0.036, 0], [0.036, Math.PI]], null, SEAM);
+      for (const b of [0.74, 1.64]) paint([[0.002, b], [0.035, b]], null, PAL.ink);
+    }
+    rolloff(pen, w, h, [[0, '#FFFFFF'], [0.12, '#FFFFFF'], [0.18, '#D6D9DC'],
+      [0.24, '#A4A9AC'], [0.29, '#7A8085'], [0.35, '#959D9F'], [0.41, '#BBC4C6'], [0.5, '#DFE4E4'],
+      [0.59, '#BBC4C6'], [0.65, '#959D9F'], [0.71, '#7A8085'], [0.76, '#A4A9AC'],
+      [0.82, '#D6D9DC'], [0.88, '#FFFFFF'], [1, '#FFFFFF']]);
+  });
+}
 
 function body(g) {
-  const rows = ROWS.map((t) => [atT(t), radiusAt(t), t, axisAt(t)]);
-  const hull = new THREE.Mesh(revolve(rows, 36), cel(PLAIN, { map: bodyPaint() }));
-  hull.name = 'dodgers-body';
-  g.add(hull);
-  const shell = new THREE.Mesh(revolve(rows.filter((row, i) => i < 6 || i > 18 || i % 2 === 0), 16, INK.body), inkMats().shell);
-  g.add(shell);
+  const rows = [0, 0.006, 0.016, 0.036, 0.05, 0.073, 0.1, 0.14, 0.19, 0.25, 0.31, 0.36, 0.43, 0.5, 0.57,
+    WELL.aft, WELL.fore, 0.69, 0.76, 0.79, 0.83, 0.87, 0.90, 0.926, BOW];
+  const left = 0.5 - WELL.angle / TAU, right = 0.5 + WELL.angle / TAU;
+  const columns = [...steps(30).filter((v) => v < left || v > right), left, 0.5, right].sort((a, b) => a - b);
+  const shape = surface(rows, columns, (t, v) => skin(t, v * TAU), (t, v) => t === WELL.aft && v >= left && v < right);
+  joinNormals(shape, rows.length, columns.length);
+  const finish = std('#D6DCDF', { rough: 0.74, metal: 0.12, emissive: '#E2E5E3', ei: 0.47, flat: false });
+  finish.map = hullPaint();
+  finish.emissiveMap = finish.map;
+  mesh(g, 'dodgers-body', shape, finish);
+
+  const base = atT(BOW), r = radiusAt(BOW);
+  const collar = [[base - 0.021, r - 0.018], [base, r + 0.019], [base + 0.17, r + 0.004], [base + 0.21, r - 0.057]];
+  const cone = [[base + 0.19, r - 0.06], [base + 0.27, r - 0.077], [base + 0.5, r * 0.68],
+    [BODY.nose - 0.11, r * 0.25], [BODY.nose - 0.025, r * 0.08], [BODY.nose, 0]];
+  const capY = axisAt(BOW) + 0.025;
+  const rimPaint = canvasTexture(128, 512, (pen, w, h) => {
+    pen.fillStyle = '#08798C';
+    pen.fillRect(0, 0, w, h);
+    for (let i = 0; i < 14; i += 1) {
+      const y = (i + 0.5) * h / 14;
+      ellipse(pen, w * 0.54, y, 6, 3.2, '#B5CED1', '#284C64');
+      if (i % 2 === 0) path(pen, [[0, y - 13], [w, y - 13]], null, '#154759');
+    }
+    pen.fillStyle = '#235466';
+    pen.fillRect(w - 8, 0, 8, h);
+  });
+  mesh(g, 'dodgers-bow-collar', spin(collar, 24), cel(WHITE, { map: rimPaint, emissive: '#061F27' }), [0, capY, 0]);
+  mesh(g, 'dodgers-bow-cone', spin(cone, 28), shade('#72B9C0', '#173136'), [0, capY, 0]);
 }
 
-///////////////
-// The canopies
-///////////////
-
-// A raised housing on the top line, a half ellipse in section sunk into the body: the point at u
-// (0 its aft end, 1 its front) and theta across it (0 its crown), `out` metres off its face.
-function canopyAt({ t, wide, high }, shape, u, theta, out = 0) {
-  const [kw, kh] = shape(clamp(u));
-  const tt = t[0] + clamp(u) * (t[1] - t[0]);
-  const sink = 0.14;
-  const w = (wide / 2) * kw + out;
-  const h = high * kh + sink + out;
-  return [w * Math.sin(theta), top(tt) - sink + h * Math.cos(theta), atT(tt)];
+// The small paired ovals are one mesh per station so the two sides share the same fitting.
+function pairedOvals(g, name, at, point, uRadius, vRadius, material) {
+  for (const u of at) {
+    const position = [], index = [];
+    for (const side of SIDES) {
+      const start = position.length / 3;
+      position.push(...point(u, side, 0, u));
+      for (let i = 0; i < 12; i += 1) {
+        const b = i * TAU / 12;
+        position.push(...point(u + uRadius * Math.cos(b), side, vRadius * Math.sin(b), u));
+        index.push(start, start + 1 + i, start + 1 + (i + 1) % 12);
+      }
+    }
+    mesh(g, name, geometry(position, index), material);
+  }
 }
 
-// The forward ridge: rounded at its aft end, a long taper to a point at its front (01).
-const FORE = (u) => {
-  const k = Math.sqrt(smooth(u / 0.05)) * (u < 0.3 ? 1 : Math.pow(1 - (u - 0.3) / 0.7, 0.8));
-  return [k, k];
-};
-// The aft housing: closing into the fin's root at its aft end, a full rounded front (02, 06, 12).
-const AFT = (u) => {
-  const k = Math.sqrt(smooth(u / 0.12)) * (u < 0.7 ? 1 : Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.3) ** 2)));
-  return [k, k];
-};
+function canopy(g) {
+  const start = CANOPY.aft.t[0] - 0.04;
+  const end = start + 4.36 / LENGTH;
+  const profile = [[0, 0.18, 0.02], [0.10, 0.37, 0.12], [0.24, 0.65, 0.28], [0.45, 0.92, 0.50],
+    [0.65, 1.02, 0.62], [0.78, 0.99, 0.65], [0.86, 0.96, 0.58], [0.94, 0.91, 0.38], [1, 0.75, -0.04]];
+  function at(u, v, rise = 0) {
+    const hi = profile.findIndex(([t]) => t >= u && t > 0);
+    const [a, wa, ha] = profile[hi - 1], [b, wb, hb] = profile[hi];
+    const f = (u - a) / (b - a);
+    const t = start + (end - start) * u;
+    const angle = (v - 0.5) * Math.PI;
+    const width = wa + (wb - wa) * f;
+    const height = ha + (hb - ha) * f;
+    return [(width + rise) * Math.sin(angle), top(t) - 0.25 + (height + 0.25 + rise) * Math.cos(angle), atT(t)];
+  }
+  const foil = canvasTexture(512, 256, (pen, w, h) => {
+    pen.fillStyle = '#075A6C';
+    pen.fillRect(0, 0, w, h);
+    path(pen, [[0, 0.30 * h], [0.76 * w, 0.29 * h], [0.88 * w, 0.36 * h], [0.88 * w, 0.64 * h],
+      [0.76 * w, 0.71 * h], [0, 0.70 * h]], '#A5CCCE');
+    for (const side of SIDES) {
+      const v = (k) => (0.5 + side * k) * h;
+      path(pen, [[0.77 * w, v(0.24)], [0.87 * w, v(0.18)], [0.962 * w, v(0)],
+        [0.99 * w, v(0)], [0.975 * w, v(0.45)], [0.89 * w, v(0.42)], [0.765 * w, v(0.38)]],
+        '#E9EDC7', '#284B56', 2.5);
+      for (let i = 1; i <= 4; i += 1) {
+        path(pen, [[(0.77 + i * 0.042) * w, v(0.24 - i * 0.046)],
+          [(0.765 + i * 0.042) * w, v(0.381 + i * 0.012)]], null, '#4B6668', 2.5);
+      }
+    }
+  });
+  mesh(g, 'dodgers-canopy-aft', surface(profile.map(([u]) => u), steps(14), at), cel(WHITE, { map: foil, emissive: '#152D32' }));
+  const windowAt = (u, side, dy, center) => {
+    const y = at(center, 0.82)[1] + dy;
+    const bottom = at(u, 1)[1];
+    const bearing = Math.acos(clamp((y - bottom) / (at(u, 0.5)[1] - bottom)));
+    return at(u, 0.5 + side * bearing / Math.PI, 0.026);
+  };
+  pairedOvals(g, 'dodgers-oval-aft', [0.40, 0.52, 0.64], windowAt,
+    0.026, 0.106, cel('#E8E8B9', { side: THREE.DoubleSide, emissive: '#9A8C62' }));
 
-// One canopy: its teal housing, the grey crown over it, its ink and its three ovals, each oval a
-// lens wrapped over the crown so it shows from either flank.
-function canopy(g, spec, shape, crown, oval, name) {
-  const span = spec.t[1] - spec.t[0];
-  const housing = new THREE.Mesh(grid(15, 11, (u, v) => canopyAt(spec, shape, u, (v - 0.5) * Math.PI)), cel(PAL.teal));
-  housing.name = name;
-  g.add(housing);
-  g.add(new THREE.Mesh(grid(10, 7, (u, v) => canopyAt(spec, shape, u, (v - 0.5) * Math.PI, INK.canopy)), inkMats().shell));
-  g.add(new THREE.Mesh(grid(13, 5, (u, v) => canopyAt(spec, shape, u, (v - 0.5) * 2 * crown, 0.008)), cel(PAL.hull)));
-  for (const t of spec.ovals) {
-    const u = (t - spec.t[0]) / span;
-    const lens = (out, grow) => grid(3, 11, (i, v) => {
-      const k = Math.sqrt(Math.max(0, 1 - ((v - 0.5) * 2) ** 2));
-      const theta = (v - 0.5) * 2 * (oval.across + grow);
-      return canopyAt(spec, shape, u + ((i - 0.5) * 2 * (oval.along + grow * 0.25) * k) / (span * LENGTH), theta, out);
+  const ridge = CANOPY.fore.t;
+  mesh(g, 'dodgers-canopy-fore', surface(steps(8), steps(8), (u, v) => {
+    const t = ridge[0] + (ridge[1] - ridge[0]) * u;
+    const k = Math.sin(Math.PI * u) ** 0.72;
+    const b = (v - 0.5) * Math.PI;
+    return [0.63 * k * Math.sin(b), top(t) - 0.1 + (0.1 + 0.14 * k) * Math.cos(b), atT(t)];
+  }), shade('#3CA6B9', '#17383E'));
+  pairedOvals(g, 'dodgers-oval-fore', OVAL_T,
+    (u, side, v) => skin(u, side * 0.81 + v, 0.023), 0.0055, 0.024, cel('#384D5D', { side: THREE.DoubleSide }));
+  for (const t of [0.385, 0.415, 0.445]) lens(g, '', skin(t, 0, 0.005), [0, 1, 0], 0.085, 0.25, cream(), PAL.tealDeep);
+  const base = mesh(g, 'dodgers-beacon-base', new THREE.BoxGeometry(0.26, 0.09, 0.42), silver(), [0, top(0.562) + 0.1, atT(0.562)]);
+  mesh(base, 'dodgers-roof-beacon', new THREE.SphereGeometry(0.085, 10, 5), lit('#FF251F'), [0, 0.067, 0]);
+  glow(base, '#FF382D', 0.66, 0, 0.11, 0, 0.82);
+  lens(g, 'dodgers-roof-fitting', skin(0.635, 0, 0.135), [0, 1, 0], 0.10, 0.18, cel('#B6C4C7'), PAL.tealDeep);
+}
+
+function fin(g) {
+  const root = BODY.axis + BODY.r - 0.10;
+  const [first, ...points] = FIN.outline;
+  const p = ([t, h]) => new THREE.Vector2(atT(t), root + h);
+  const silhouette = new THREE.Shape();
+  silhouette.moveTo(...p(first).toArray());
+  silhouette.splineThru(points.slice(0, FIN.lead + 2).map(p));
+  points.slice(FIN.lead + 2).forEach((point) => silhouette.lineTo(...p(point).toArray()));
+  silhouette.closePath();
+
+  const half = FIN.thick / 2;
+  const thick = new THREE.ExtrudeGeometry(silhouette, { depth: 2 * half, bevelEnabled: true,
+    bevelThickness: 0.025, bevelSize: -0.024, bevelSegments: 1, curveSegments: 3 });
+  thick.rotateY(-Math.PI / 2);
+  thick.translate(half, 0, 0);
+  const { position, uv } = thick.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    uv.setXY(i, clamp((position.getZ(i) + 12.4) / 8.7), clamp((position.getY(i) - root) / 2.85));
+  }
+  const grey = canvasTexture(32, 128, (pen, w, h) => {
+    const light = pen.createLinearGradient(0, 0, w, h);
+    light.addColorStop(0, '#9BA5A9');
+    light.addColorStop(0.48, '#B1B7B9');
+    light.addColorStop(0.91, '#C2C8C8');
+    light.addColorStop(1, '#DBDDDA');
+    pen.fillStyle = light;
+    pen.fillRect(0, 0, w, h);
+  });
+  mesh(g, 'dodgers-fin', thick, cel(WHITE, { map: grey, emissive: '#1E2329' }));
+
+  const [a, b] = FIN.outline.slice(8, 10).map(p);
+  const edge = (y) => b.x + (a.x - b.x) * (y - b.y) / (a.y - b.y);
+  const y0 = root + FIN.panel.foot, y1 = root + FIN.panel.top;
+  const strip = (y, x) => [x, y, edge(y) - 0.007];
+  const rim = [...strip(y0, -half), ...strip(y0, half), ...strip(y1, -half), ...strip(y1, half)];
+  mesh(g, 'dodgers-fin-trailing-edge', geometry(rim, [0, 2, 1, 1, 2, 3]), darkTeal());
+
+  const spike = spin([[-0.40, 0], [-0.34, 0.045], [-0.12, 0.084], [0.12, 0.068], [0.32, 0]], 8);
+  spike.scale(3, 0.66, 1);
+  const spikeMat = shade('#B0CDD0', '#263D46');
+  for (const k of [0.2, 0.5, 0.8]) {
+    const y = y0 + (y1 - y0) * k;
+    mesh(g, 'dodgers-fin-spike', spike, spikeMat, [0, y, edge(y) + 0.13]);
+  }
+
+  for (const s of SIDES) {
+    const face = 0.001 + half + 0.025;
+    const position = [...strip(y0, s * face), ...strip(y1, s * face),
+      s * face, y0, edge(y0) + FIN.panel.wide + 0.13, s * face, y1, edge(y1) + FIN.panel.wide - 0.16];
+    const material = cel('#07657A', { emissive: '#062A35', side: THREE.DoubleSide });
+    mesh(g, 'dodgers-fin-panel', geometry(position, [0, 2, 1, 1, 2, 3]), material);
+  }
+
+  const podY = root + 1.15, podZ = atT(0.107);
+  const pod = spin([[-1.1, 0], [-0.61, 0.116], [-0.15, 0.181], [0.36, 0.20], [0.66, 0.156], [0.79, 0.075], [0.81, 0]], 14);
+  pod.scale(1.34, 0.78, 1);
+  mesh(g, 'dodgers-fin-pod', pod, shade('#71AFB5', '#193B40'), [0, podY, podZ]);
+  for (const s of SIDES) for (const [z, x] of [[-0.27, 0.217], [0.47, 0.247]]) {
+    lens(g, '', [s * x, podY, podZ + z], [s, 0, 0], 0.044, 0.044, cream(), '#84BCC2');
+  }
+}
+
+// Spanwise elliptical sections yield a thin curved leading edge and a rounded trailing edge.
+function foil(g, name, side, sections, material, segments = 12) {
+  const us = steps(sections.length - 1);
+  const shape = surface(us, steps(segments), (u, v) => {
+    const [x, y, z, chord, thick, wrap] = sections[Math.round(u * (sections.length - 1))];
+    const b = TAU * v;
+    const high = y + side * thick * Math.sin(b);
+    const along = z + chord * Math.cos(b);
+    if (wrap === undefined) return [side * x, high, along];
+    const t = (along - BODY.tail) / LENGTH;
+    const flank = Math.sqrt(Math.max(0, radiusAt(t) ** 2 - (high - axisAt(t)) ** 2));
+    return [side * (flank + wrap), high, along];
+  });
+  const stride = segments + 1;
+  joinNormals(shape, us.length, stride);
+  const { position, normal } = shape.attributes;
+  const tangent = new THREE.Vector3(), flank = new THREE.Vector3();
+  for (let row = 0; row < sections.length; row += 1) {
+    const wrap = sections[row][5];
+    if (wrap === undefined || wrap > 0.06) break;
+    for (let column = 0; column < stride; column += 1) {
+      const i = row * stride + column;
+      const t = (position.getZ(i) - BODY.tail) / LENGTH;
+      const bearing = Math.atan2(position.getX(i), position.getY(i) - axisAt(t));
+      const rise = axisAt(t + 0.001) - axisAt(t - 0.001);
+      const grow = radiusAt(t + 0.001) - radiusAt(t - 0.001);
+      const slope = (grow + Math.cos(bearing) * rise) / (0.002 * LENGTH);
+      flank.set(Math.sin(bearing), Math.cos(bearing), -slope).normalize();
+      tangent.fromBufferAttribute(normal, i).lerp(flank, wrap < 0 ? 1 : 0.55).normalize();
+      normal.setXYZ(i, tangent.x, tangent.y, tangent.z);
+    }
+  }
+  mesh(g, name, shape, material);
+}
+
+function strakes(g) {
+  const steel = canvasTexture(128, 128, (pen, w, h) => {
+    pen.fillStyle = '#79ADB9';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#42758F';
+    pen.fillRect(0, h * 0.25, w, h * 0.5);
+    path(pen, [[0, h * 0.25], [w, h * 0.25]], null, '#43758A', 1.5);
+    path(pen, [[0, h * 0.75], [w, h * 0.75]], null, '#43758A', 1.5);
+  });
+  const [back, front] = WINGLETS.t;
+  for (const s of SIDES) {
+    foil(g, 'dodgers-winglet', s, [[0.62, 4.83, atT((back + front) / 2) + 0.34, 1.12, 0.13],
+      [1.05, 4.97, atT(0.068), 0.96, 0.118], [1.49, 5.15, atT(0.05), 0.76, 0.074],
+      [1.87, 5.29, atT(0.028), 0.46, 0.045], [2.16, 5.38, atT(back) - 0.46, 0.22, 0.025],
+      [2.29, 5.40, atT(back) - WINGLETS.rake, 0, 0]], cel(WHITE, { map: steel, emissive: '#1B3744' }));
+  }
+}
+
+function flanks(g) {
+  const { slot, ports, green } = FLANK;
+  const pipe = shade('#8393A4', '#1D2636');
+  const sleeve = shade('#A9B6C4', '#263140');
+  for (const s of SIDES) {
+    const flank = (t, b, lift = 0.014) => skin(t, s * b, lift);
+    const lamp = (name, t, b, rx, ry, mat = cream(), rim) =>
+      lens(g, name, flank(t, b), [s * Math.sin(b), Math.cos(b), 0], rx, ry, mat, rim);
+    const [a, b] = slot.t;
+    const end = (t, lift) => flank(t, slot.bearing, lift);
+    const rates = new Map([[0, 0.014], [0.016, 0.091], [0.045, 0.098], [0.3, 0.098], [0.57, 0.098],
+      [0.96, 0.098], [0.99, 0.072], [1, 0.014]]);
+    const barrel = surface([...rates.keys()], steps(10), (u, v) => {
+      const [x, y, z] = end(a + 0.005 + (b - a - 0.01) * u, 0.078);
+      const r = rates.get(u);
+      return [x + r * Math.sin(TAU * v), y + r * Math.cos(TAU * v), z];
     });
-    g.add(new THREE.Mesh(lens(0.012, 0.08), inkMats().face));
-    const face = new THREE.Mesh(lens(0.02, 0), oval.material);
-    face.name = oval.name;
-    g.add(face);
+    joinNormals(barrel, rates.size, 11);
+    mesh(g, 'dodgers-slot-tube', barrel, pipe);
+    for (const u of [0.09, 0.30, 0.58, 0.83]) {
+      const t = a + u * (b - a);
+      const [sx, sy, sz] = end(t, 0.073);
+      const band = new THREE.CylinderGeometry(0.122, 0.122, 0.154, 8);
+      band.rotateX(Math.PI / 2);
+      mesh(g, 'dodgers-pipe-band', band, sleeve, [sx, sy, sz]);
+      const bracket = mesh(g, 'dodgers-pipe-bracket', new THREE.BoxGeometry(0.16, 0.19, 0.23), pipe, [sx - s * 0.03, sy + 0.087, sz]);
+      bracket.rotation.z = -s * 0.14;
+    }
+    for (const t of LAMP_T) {
+      lamp('dodgers-lamp', t, 2.15, 0.211, 0.201, cream(), '#357C8A');
+      glow(g, '#FFF0B5', 0.98, ...flank(t, 2.15, 0.20), 0.72);
+    }
+    for (const t of SMALL_T) {
+      lamp('dodgers-lamp-pin', t, 2.14, 0.082, 0.082, cream(), '#465B68');
+      glow(g, '#FFF0B5', 0.37, ...flank(t, 2.14, 0.10), 0.62);
+    }
+    lamp('dodgers-keel-lamp', 0.505, 2.75, 0.092, 0.078, cream(), '#357C8A');
+
+    ports.t.forEach(([start, end], row) => {
+      for (const t of [start, (start + end) / 2, end]) lamp('dodgers-port', t, ports.bearing[row], ports.r, ports.r, cream(), '#68757C');
+    });
+    const nav = s > 0 ? shade('#D8543D', PAL.red) : shade('#51C653', '#267529');
+    lamp(s > 0 ? 'dodgers-red-light' : 'dodgers-green-light', green.t, green.bearing, green.r, green.r, nav);
   }
 }
 
-function canopies(g) {
-  canopy(g, CANOPY.fore, FORE, 0.85, { along: 0.11, across: 0.75, material: cel(PAL.hullShade), name: 'dodgers-oval-fore' }, 'dodgers-canopy-fore');
-  canopy(g, CANOPY.aft, AFT, 0.55, { along: 0.1, across: 1.15, material: lit(PAL.creamLit), name: 'dodgers-oval-aft' }, 'dodgers-canopy-aft');
-  // The aft housing's lit windscreen of slats across its front (06, 12).
-  const screen = lit(PLAIN);
-  screen.map = slatPaint();
-  g.add(new THREE.Mesh(grid(4, 9, (u, v) => canopyAt(CANOPY.aft, AFT, 0.8 + u * 0.12, (v - 0.5) * 1.5, 0.014)), screen));
+const DRUM = [[0, 0.51], [0.02, 0.56], [0.066, 0.59], [0.102, 0.77], [0.16, 0.91], [0.25, 0.99],
+  [0.43, 1], [0.64, 1], [0.76, 0.97], [0.86, 0.92], [0.925, 0.85], [0.955, 0.77]];
+
+function nacellePaint() {
+  return canvasTexture(1024, 512, (pen, w, h) => {
+    pen.fillStyle = '#F2F2ED';
+    pen.fillRect(0, 0, w, h);
+    for (const [a, b, color] of [[0, 0.063, '#7F729B'], [0.064, 0.105, '#08717E'], [0.928, 1, '#D694B1']]) {
+      pen.fillStyle = color;
+      pen.fillRect(a * w, 0, (b - a) * w, h);
+    }
+    for (const u of [0.017, 0.041, 0.101, 0.234, 0.69, 0.922]) {
+      path(pen, [[u * w, 0], [u * w, h]], null, u < 0.12 ? '#555575' : '#7C818B', 2.5);
+    }
+    for (const v of [0.25, 0.75]) {
+      path(pen, [[0.21 * w, (v - 0.086) * h], [0.66 * w, (v - 0.078) * h],
+        [0.67 * w, (v + 0.065) * h], [0.24 * w, (v + 0.087) * h]], '#075F72', '#224C62', 3);
+      for (const u of [0.34, 0.45, 0.56]) ellipse(pen, u * w, v * h, 12, 13, '#203844', '#6A9CA6');
+    }
+    for (const v of [0, 0.5, 1]) {
+      path(pen, [[0.25 * w, (v - 0.115) * h], [0.63 * w, (v - 0.115) * h], [0.64 * w, (v + 0.115) * h],
+        [0.25 * w, (v + 0.115) * h]], '#99D4D8', '#54828C', 3);
+    }
+    for (let i = 0; i < 6; i += 1) {
+      const v = (i + 0.5) * h / 6;
+      path(pen, [[0.74 * w, v - 24], [0.87 * w, v - 23], [0.883 * w, v + 23], [0.74 * w, v + 24]],
+        '#322C64', '#2F2B44', 3);
+      const pane = pen.createLinearGradient(0, v - 19, 0, v + 19);
+      pane.addColorStop(0, '#A39EE1');
+      pane.addColorStop(0.20, '#6E61C3');
+      pane.addColorStop(1, '#463686');
+      pen.fillStyle = pane;
+      pen.fillRect(0.755 * w, v - 19, 0.106 * w, 38);
+    }
+    rolloff(pen, w, h, [[0, '#FFFFFF'], [0.13, '#FFFFFF'], [0.26, '#C6C8CE'],
+      [0.41, '#9B9FA8'], [0.5, '#9FA2A9'], [0.59, '#9B9FA8'],
+      [0.74, '#C6C8CE'], [0.87, '#FFFFFF'], [1, '#FFFFFF']]);
+  });
 }
 
-///////////////
-// The fins
-///////////////
-
-// The dorsal fin's outline at [t, height over the top line] as a point [z, y] of the hull.
-const finPoint = ([t, h]) => new THREE.Vector2(atT(t), BODY.axis + BODY.r - 0.05 + h);
-
-function fins(g) {
-  const hull = cel(PAL.hull);
-  // The swept dorsal fin: the leading edge a smooth concave sweep, then straight edges along the
-  // nearly flat top to the long sharp tip raked past the tail, back under it and down the trailing
-  // edge to its root by the tail's cap (02, 05, 12, 40).
-  const outline = FIN.outline;
-  const shape = new THREE.Shape();
-  shape.moveTo(...finPoint(outline[0]).toArray());
-  shape.splineThru(outline.slice(1, FIN.lead + 1).map(finPoint));
-  for (const p of outline.slice(FIN.lead + 1)) shape.lineTo(...finPoint(p).toArray());
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: FIN.thick, bevelEnabled: false, curveSegments: 4 });
-  geometry.rotateY(-Math.PI / 2);
-  geometry.translate(FIN.thick / 2, 0, 0);
-  const fin = centred(geometry, hull);
-  fin.name = 'dodgers-fin';
-  g.add(inked(fin, INK.fin));
-  // The one deep-teal panel along the trailing edge, and the three short grey spikes lying across
-  // it, pointing aft to that edge (02, 03, 12). The edge is the straight line under the tip.
-  const [ea, eb] = [finPoint(outline[FIN.lead + 3]), finPoint(outline[FIN.lead + 4])];
-  const edgeZ = (y) => ea.x + ((y - ea.y) * (eb.x - ea.x)) / (eb.y - ea.y);
-  const root = BODY.axis + BODY.r - 0.05;
-  const { foot, top: head, wide } = FIN.panel;
-  const [ya, yb] = [root + foot, root + head];
-  const panel = new THREE.ShapeGeometry(new THREE.Shape([
-    new THREE.Vector2(edgeZ(ya) + 0.05, ya), new THREE.Vector2(edgeZ(ya) + 0.05 + wide, ya),
-    new THREE.Vector2(edgeZ(yb) + 0.05 + wide, yb), new THREE.Vector2(edgeZ(yb) + 0.05, yb)]));
-  panel.rotateY(-Math.PI / 2);
-  const teal = cel(PAL.tealDeep, { side: THREE.DoubleSide });
-  const spike = new THREE.ConeGeometry(0.075, 0.95, 6);
-  spike.rotateX(-Math.PI / 2);
-  spike.scale(0.55, 1, 1);
-  for (const s of SIDES) {
-    const face = new THREE.Mesh(panel, teal);
-    face.position.x = s * (FIN.thick / 2 + 0.006);
-    face.name = 'dodgers-fin-panel';
-    g.add(face);
-    for (const k of [0.22, 0.5, 0.78].slice(0, FIN.spikes)) {
-      const y = ya + (yb - ya) * k;
-      const mesh = new THREE.Mesh(spike, hull);
-      mesh.position.set(s * (FIN.thick / 2 + 0.03), y, edgeZ(y) + 0.05 + wide * 0.45);
-      mesh.name = 'dodgers-fin-spike';
-      g.add(inked(mesh, 0.012));
-    }
-  }
-  // The teardrop pod lying across the fin, two dark dots on each face (02, 12, 40).
-  const rows = [];
-  for (let i = 0; i <= 10; i += 1) {
-    const u = i / 10;
-    rows.push([(u - 0.5) * 2 * POD.half, (POD.r * u * Math.sqrt(1 - u)) / 0.385, u]);
-  }
-  const at = new THREE.Vector3(0, root + POD.h, atT(POD.t));
-  const pod = new THREE.Mesh(revolve(rows, 10), cel(PAL.pod));
-  pod.position.copy(at);
-  pod.name = 'dodgers-fin-pod';
-  g.add(pod);
-  const podInk = new THREE.Mesh(revolve(rows, 8, 0.02), inkMats().shell);
-  podInk.position.copy(at);
-  g.add(podInk);
-  for (const s of SIDES) {
-    for (const k of [0.85, 0.15]) {
-      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 8), inkMats().face);
-      dot.position.set(s * (POD.r * 0.9 + 0.004), at.y, at.z + k);
-      dot.rotation.y = (s * Math.PI) / 2;
-      g.add(dot);
-    }
-  }
-  // The two small steel-blue swept fins on the aft flanks over the pylons (11; placed by 02, 12):
-  // a curved leading edge sweeping out and back to a point raked past the root, a concave
-  // trailing edge, two tones split along the line from the root's middle to the tip (11).
-  const [w0, w1] = WINGLETS.t;
-  const base = (t) => radiusAt(t) - 0.12;
-  const tipZ = atT(w0) - WINGLETS.rake;
-  const tipR = radiusAt((w0 + w1) / 2) + WINGLETS.reach;
-  const lead = new THREE.QuadraticBezierCurve(new THREE.Vector2(atT(w1), base(w1)), new THREE.Vector2(atT(w0) + 0.3, tipR - 0.1), new THREE.Vector2(tipZ, tipR));
-  const trail = new THREE.QuadraticBezierCurve(new THREE.Vector2(tipZ, tipR), new THREE.Vector2(atT(w0) + 0.1, base(w0) + 0.45), new THREE.Vector2(atT(w0), base(w0)));
-  const whole = [...lead.getPoints(6), ...trail.getPoints(5).slice(1)].map((p) => [p.x, p.y]);
-  const shade = [[atT((w0 + w1) / 2), base((w0 + w1) / 2)], ...trail.getPoints(5).map((p) => [p.x, p.y])];
-  for (const s of SIDES) {
-    const out = new THREE.Vector3(s * Math.sin(WINGLETS.bearing), Math.cos(WINGLETS.bearing), 0);
-    const mesh = centred(plate(whole, 0.08, Z, out, [0, axisAt((w0 + w1) / 2), 0]), [cel(PAL.steelLight), cel(PAL.steel)]);
-    mesh.name = 'dodgers-winglet';
-    g.add(inked(mesh, 0.025));
-    g.add(new THREE.Mesh(plate(shade, 0.1, Z, out, [0, axisAt((w0 + w1) / 2), 0]), cel(PAL.steel)));
-  }
-}
-
-///////////////
-// The nacelles and their pylons
-///////////////
-
-// The share of NACELLE.r at u along the drum, read between the outline's points.
-function drumAt(u) {
-  for (let i = 1; i < DRUM.length; i += 1) {
-    if (u <= DRUM[i][0]) {
-      const [u0, k0] = DRUM[i - 1];
-      const [u1, k1] = DRUM[i];
-      return k0 + ((k1 - k0) * (u - u0)) / (u1 - u0);
-    }
-  }
-  return DRUM[DRUM.length - 1][1];
+// Trace the camera ray through a unit sphere inside a box. Stretching the box stretches the
+// light along the nacelle, with a rounded profile that holds from the side and down the nozzle.
+function burnVolume(edge, core, strength, blending) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      edge: { value: new THREE.Color(edge) },
+      core: { value: new THREE.Color(core) },
+      strength: { value: strength },
+    },
+    vertexShader: `
+      varying vec3 surfaceAt;
+      varying vec3 eyeAt;
+      void main() {
+        surfaceAt = position;
+        eyeAt = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 edge;
+      uniform vec3 core;
+      uniform float strength;
+      varying vec3 surfaceAt;
+      varying vec3 eyeAt;
+      void main() {
+        vec3 ray = normalize(surfaceAt - eyeAt);
+        vec3 closest = surfaceAt - dot(surfaceAt, ray) * ray;
+        float density = 1.0 - dot(closest, closest);
+        if (density <= 0.0) discard;
+        vec3 color = mix(edge, core, smoothstep(0.22, 0.81, density));
+        gl_FragColor = vec4(color, strength * smoothstep(0.0, 0.64, density));
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    blending,
+    depthWrite: false,
+    toneMapped: false,
+  });
 }
 
 function nacelles(g) {
-  const z0 = atT(NACELLE.t[0]);
-  const long = atT(NACELLE.t[1]) - z0;
-  const R = NACELLE.r;
-  const drum = cel(PLAIN, { map: drumPaint() });
-  const glow = lit(PAL.amberDeep);
-  const mouth = lit(PAL.windowDark);
-  const pane = cel(PAL.window);
-  const paneDark = cel(PAL.windowDark);
-  const rows = DRUM.map(([u, k]) => [u * long, k * R, u]);
-  const flames = [];
-  for (const s of SIDES) {
-    const group = new THREE.Group();
-    group.name = 'dodgers-nacelle';
-    group.position.set(s * NACELLE.x, NACELLE.y, z0);
-    g.add(group);
-    group.add(new THREE.Mesh(revolve(rows, 20), drum));
-    group.add(new THREE.Mesh(revolve(rows.filter((row, i) => i % 2 === 0 || i === rows.length - 1), 14, INK.drum), inkMats().shell));
-    // The front: the pink rim round the glowing bowl (07; lit in 03, 12, 40).
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(drumAt(RIM) * R - 0.02, 0.075, 4, 18), cel(PAL.pink));
-    rim.position.z = RIM * long;
-    group.add(rim);
-    const bowl = new THREE.Mesh(revolve(BOWL.map(([u, k]) => [u * long, k * R, u]), 18), glow);
-    bowl.name = 'dodgers-nacelle-bowl';
-    group.add(bowl);
-    // The rear: the mouth, dark until the drive lights it, and the flame streaming from it.
-    const back = new THREE.Mesh(new THREE.CircleGeometry(DRUM[0][1] * R, 18), mouth);
-    back.rotation.y = Math.PI;
-    back.position.z = 0.01;
-    group.add(back);
-    const flame = new THREE.Group();
-    flame.name = 'dodgers-nacelle-flame';
-    flame.visible = false;
-    group.add(flame);
-    const plume = (r, opacity, color) => {
-      const outline = [[-1, 0, 1], [-0.75, r * 0.45, 0.75], [-0.45, r * 0.8, 0.45], [-0.2, r * 1.02, 0.2], [-0.05, r * 1.05, 0.05], [0, r * 0.95, 0]];
-      return new THREE.Mesh(revolve(outline, 12), lit(color, { opacity, additive: true }));
-    };
-    flame.add(plume(FLAME.r, 0.7, PAL.violet));
-    const core = plume(FLAME.r * 0.55, 0.9, PAL.violetWhite);
-    core.scale.z = 0.7;
-    flame.add(core);
-    flame.scale.z = FLAME.short;
-    flames.push(flame);
-    // The ring of square windows, each a purple-blue pane in a dark frame (02, 07, 12).
-    const wr = drumAt(WINDOWS.u) * R;
-    for (let k = 0; k < WINDOWS.n; k += 1) {
-      const b = ((k + 0.5) * TAU) / WINDOWS.n;
-      const n = new THREE.Vector3(Math.sin(b), Math.cos(b), 0);
-      for (const [size, out, material] of [[WINDOWS.size, 0.008, paneDark], [WINDOWS.size * 0.74, 0.016, pane]]) {
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), material);
-        mesh.position.copy(n).multiplyScalar(wr + out).setZ(WINDOWS.u * long);
-        mesh.quaternion.setFromUnitVectors(Z, n);
-        group.add(mesh);
+  const body = cel(WHITE, { map: nacellePaint(), emissive: '#27252D' });
+  const bowl = lit(PAL.amberDeep);
+  bowl.map = canvasTexture(128, 128, (pen, w, h) => {
+    const light = pen.createRadialGradient(0.55 * w, 0.63 * h, 3, 0.52 * w, 0.53 * h, 0.56 * w);
+    light.addColorStop(0, '#FFFCEC');
+    light.addColorStop(0.53, '#FFF2C2');
+    light.addColorStop(0.84, '#B57124');
+    light.addColorStop(1, '#563017');
+    pen.fillStyle = light;
+    pen.fillRect(0, 0, w, h);
+  }, true);
+  const cowl = shade('#DDAFC4', '#482C44');
+  const throat = shade('#473F60', '#17162A');
+  const mouth = lit('#312748');
+  const sidePorts = shade('#434657', '#181D23').clone();
+  const volume = new THREE.BoxGeometry(2, 2, 2);
+  const plume = burnVolume('#7655E2', '#F8F3FF', 0.97, THREE.AdditiveBlending);
+  const fire = burnVolume('#F7A02F', '#FFF2A9', 0.94, THREE.NormalBlending);
+  const z0 = atT(NACELLE.t[0]), long = atT(NACELLE.t[1]) - z0;
+  const r = NACELLE.r, x = NACELLE.x, y = NACELLE.y - 0.55;
+  const shared = spin(DRUM.map(([u, k]) => [u * long, k * r]), 18, { texStart: 0, texEnd: long });
+  const rim = spin([[0.944 * long, r * 0.79], [0.963 * long, r * 0.77], [0.975 * long, r * 0.70],
+    [0.967 * long, r * 0.58], [0.945 * long, r * 0.56]], 18);
+  const bowlR = r * 0.643;
+  const dome = spin([[0.966 * long, bowlR], [0.983 * long, bowlR * 0.80], [0.999 * long, bowlR * 0.45], [1.003 * long, 0]], 18);
+  const { position, uv } = dome.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    uv.setXY(i, 0.5 + position.getX(i) / (2 * bowlR), 0.5 + position.getY(i) / (2 * bowlR));
+  }
+  const nozzle = spin([[-0.016, r * 0.45], [-0.045, r * 0.49], [-0.02, r * 0.56], [0.102, r * 0.59]], 16);
+  const pylonPaint = canvasTexture(512, 256, (pen, w, h) => {
+    pen.fillStyle = '#94D3DB';
+    pen.fillRect(0, 0, w, h);
+    for (const v of [0, 0.5, 1]) {
+      const tint = pen.createLinearGradient(0, (v - 0.12) * h, 0, (v + 0.12) * h);
+      tint.addColorStop(0, '#62BAC5');
+      tint.addColorStop(0.26, '#249BAD');
+      tint.addColorStop(0.66, '#12697A');
+      tint.addColorStop(1, '#176C7C');
+      for (const [a, b] of [[0.21, 0.57], [0.62, 0.95]]) {
+        pen.beginPath();
+        pen.roundRect(a * w, (v - 0.12) * h, (b - a) * w, 0.24 * h, 6);
+        pen.fillStyle = tint;
+        pen.fill();
+        pen.strokeStyle = '#397D89';
+        pen.lineWidth = 1.5;
+        pen.stroke();
       }
     }
-    // The green light on the drum's short upper panel (06).
-    const light = new THREE.Mesh(new THREE.CircleGeometry(0.075, 10), lit(PAL.green));
-    light.position.set(0, drumAt(0.175) * R + 0.012, 0.175 * long);
-    light.rotation.x = -Math.PI / 2;
-    light.scale.y = 1.4;
-    light.name = 'dodgers-nacelle-light';
-    group.add(light);
-    // The flat teal pylon from the body's lower flank out to the drum's middle, its faces pale,
-    // its edges teal, a darker band across its middle (04, 06, 07).
-    const rr = radiusAt((PYLON.root[0] + PYLON.root[1]) / 2) * 0.72;
-    const from = new THREE.Vector3(s * rr * Math.sin(PYLON.bearing), axisAt((PYLON.root[0] + PYLON.root[1]) / 2) + rr * Math.cos(PYLON.bearing), 0);
-    const to = new THREE.Vector3(s * NACELLE.x, NACELLE.y, 0);
-    const span = from.distanceTo(to);
-    const out = to.clone().sub(from).normalize();
-    const outline = [[atT(PYLON.root[1]), 0], [atT(PYLON.tip[1]), span], [atT(PYLON.tip[0]), span], [atT(PYLON.root[0]), 0]];
-    const pylon = new THREE.Mesh(plate(outline, PYLON.thick, Z, out, from.toArray()), [cel(PAL.tealPale), cel(PAL.teal)]);
-    pylon.name = 'dodgers-pylon';
-    g.add(pylon);
-    g.add(new THREE.Mesh(plate(outline.map(([z, w], i) => [z + (i < 2 ? 0.04 : -0.04), w]), PYLON.thick + 0.06, Z, out, from.toArray()), inkMats().shell));
-    const chord = (f) => [atT(PYLON.root[0]) + f * (atT(PYLON.root[1]) - atT(PYLON.root[0])), atT(PYLON.tip[0]) + f * (atT(PYLON.tip[1]) - atT(PYLON.tip[0]))];
-    const [a0, a1] = chord(0.38);
-    const [b0, b1] = chord(0.6);
-    g.add(new THREE.Mesh(plate([[a0, 0.25], [b0, 0.25], [b1, span - 0.55], [a1, span - 0.55]], PYLON.thick + 0.012, Z, out, from.toArray()), cel(PAL.tealBand)));
-  }
-  return { glow, mouth, flames };
-}
-
-///////////////
-// The flanks
-///////////////
-
-function flanks(g) {
-  const cream = lit(PAL.cream);
-  const green = lit(PAL.green);
-  const red = lit(PAL.red);
-  const tube = cel(PAL.tube);
-  const { slot, lamps, ports } = FLANK;
+    rolloff(pen, w, h, [[0, '#A3B9BC'], [0.21, '#FFFFFF'], [0.33, '#F2FFFF'],
+      [0.5, '#A0B9BC'], [0.67, '#828F9A'], [0.78, '#7B909A'], [1, '#A3B9BC']]);
+    const root = pen.createLinearGradient(0, 0, w * 0.29, 0);
+    root.addColorStop(0, '#8E9EA3');
+    root.addColorStop(0.55, '#92ABADAF');
+    root.addColorStop(1, '#92ABAD00');
+    pen.fillStyle = root;
+    pen.fillRect(0, 0, w * 0.29, h);
+  });
+  const pylonBack = pylonPaint.clone();
+  pylonBack.repeat.y = -1;
+  pylonBack.offset.y = 1;
+  pylonBack.needsUpdate = true;
+  const flames = [], spill = [], intakes = [];
+  const [aft, fore] = PYLON.root.map(atT);
   for (const s of SIDES) {
-    // The grey tube lying in the black slot, its forward end rounded, three ink rings round it (01, 12).
-    const a = skin(slot.t[0] + 0.006, slot.bearing, s, -0.04).p;
-    const b = skin(slot.t[1] - 0.025, slot.bearing, s, -0.04).p;
-    const length = a.distanceTo(b);
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, length, 10, 1, true), tube);
-    pipe.position.copy(a).lerp(b, 0.5);
-    pipe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    pipe.name = 'dodgers-slot-tube';
-    g.add(pipe);
-    const end = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 3, 0, TAU, 0, Math.PI / 2), tube);
-    end.position.y = length / 2;
-    pipe.add(end);
-    for (const k of [-0.3, 0.05, 0.38]) {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.012, 2, 10), inkMats().face);
-      band.rotation.x = Math.PI / 2;
-      band.position.y = k * length;
-      pipe.add(band);
+    const pod = group(g, 'dodgers-nacelle', [s * x, y, z0]);
+    mesh(pod, 'dodgers-nacelle-drum', shared, body);
+    mesh(pod, 'dodgers-nacelle-rim', rim, cowl);
+    mesh(pod, 'dodgers-nacelle-bowl', dome, bowl);
+    const amber = glow(pod, '#FFB94F', 2.75, 0, 0, 1.055 * long, 0.72);
+    amber.name = 'dodgers-nacelle-spill';
+    amber.visible = false;
+    spill.push(amber);
+    const intake = mesh(pod, 'dodgers-nacelle-amber', volume, fire, [0, 0, 1.025 * long]);
+    intake.scale.set(0.54, 0.48, 0.54);
+    intake.visible = false;
+    intakes.push(intake);
+    mesh(pod, '', nozzle, throat);
+    const rear = mesh(pod, 'dodgers-nacelle-exhaust', new THREE.CircleGeometry(r * 0.43, 18), mouth, [0, 0, 0.012]);
+    rear.rotation.y = Math.PI;
+
+    for (const side of SIDES) for (const u of [0.34, 0.45, 0.56]) {
+      const rr = r * (u < 0.4 ? 0.995 : 1);
+      lens(pod, 'dodgers-nacelle-port', [side * (rr + 0.005), 0, u * long], [side, 0, 0], 0.062, 0.064, sidePorts, '#2A5867', 8);
     }
-    // The two big round cream lamps on the lamp panel (01, 02, 12).
-    const step = (lamps.t[1] - lamps.t[0]) / 3;
-    for (const k of [1, 2]) lamp(g, lamps.t[0] + k * step, lamps.bearing + 0.03, s, 0.2, 0.14, cream, 'dodgers-lamp');
-    // The six cream portholes in two staggered rows of three, and the green light forward of them (01, 40).
-    const [r0a, r0b, r1a, r1b] = ports.t;
-    for (const [ta, tb, bearing] of [[r0a, r0b, ports.bearing[0]], [r1a, r1b, ports.bearing[1]]]) {
-      for (let k = 0; k < 3; k += 1) lamp(g, ta + ((tb - ta) * k) / 2, bearing, s, ports.r, ports.r, cream, 'dodgers-port');
-    }
-    lamp(g, FLANK.green.t, FLANK.green.bearing, s, FLANK.green.r, FLANK.green.r, s > 0 ? red : green, s > 0 ? 'dodgers-red-light' : 'dodgers-green-light');
+    lens(pod, 'dodgers-nacelle-light', [s * r * 0.43, r * 0.84, 0.178 * long], [s * 0.42, 0.85, -0.25], 0.088, 0.059, shade('#44D256', '#225927'), '#4C887E');
+
+    const flame = group(pod, 'dodgers-nacelle-flame', [0, 0, -0.045]);
+    flame.visible = false;
+    const exhaust = mesh(flame, '', volume, plume, [0, 0, -0.41]);
+    exhaust.scale.set(0.73, 0.66, 0.59);
+    flames.push(flame);
+
+    const chord = (fore - aft) / 2, center = (aft + fore) / 2;
+    const pylons = std('#D5E4E6', { rough: 0.63, flat: false, emissive: '#253F44', ei: 0.25 });
+    pylons.map = s > 0 ? pylonPaint : pylonBack;
+    // The first three rings follow the hull's own curvature before the foil sweeps out to the drum.
+    foil(g, 'dodgers-pylon', s, [[0, y + 0.33, center + 0.44, chord + 0.70, 0.64, -0.032],
+      [0, y + 0.32, center + 0.38, chord + 0.62, 0.56, 0.018],
+      [0, y + 0.29, center + 0.29, chord + 0.48, 0.45, 0.079],
+      [1.96, y + 0.23, center + 0.18, chord + 0.31, 0.33],
+      [2.10, y + 0.19, center + 0.08, chord + 0.15, 0.26],
+      [2.28, y + 0.16, center - 0.02, chord - 0.035, 0.215], [2.49, y + 0.13, center - 0.09, chord - 0.18, 0.19],
+      [2.78, y + 0.10, center - 0.17, chord - 0.33, 0.18], [3.42, y + 0.03, center - 0.28, chord - 0.48, 0.15],
+      [x, y, center - 0.30, chord - 0.63, 0.125]], pylons, 16);
   }
+  return { nacelleGlow: bowl, nacelleMouth: mouth, nacelleFlames: flames, nacelleSpill: spill, nacelleAmber: intakes, nacellePorts: sidePorts };
 }
 
-///////////////
-// The turret and the legs
-///////////////
+function well(g) {
+  const center = [0, keel(TURRET.t), atT(TURRET.t)];
+  const opening = group(g, 'dodgers-turret', center);
+  const edge = [Math.PI - WELL.angle, Math.PI, Math.PI + WELL.angle];
+  const point = (t, b) => skin(t, b, -0.002).map((n, i) => n - center[i]);
+  const contour = [point(WELL.aft, edge[0]), point(WELL.aft, edge[1]), point(WELL.aft, edge[2]),
+    point(WELL.fore, edge[2]), point(WELL.fore, edge[1]), point(WELL.fore, edge[0])];
+  const position = [...contour.flat(), ...contour.map(([x, , z]) => [x * 0.89, WELL.depth, z * 0.89]).flat()];
+  const sides = [];
+  contour.forEach((_, i) => {
+    const j = (i + 1) % contour.length;
+    sides.push(i, j, i + 6, j, j + 6, i + 6);
+  });
+  mesh(opening, 'dodgers-turret-well', geometry(position, sides),
+    cel('#344A63', { emissive: '#1B2940', side: THREE.DoubleSide }));
+  mesh(opening, '', geometry(position, [6, 7, 8, 6, 8, 9, 6, 9, 10, 6, 10, 11]),
+    cel('#16283E', { emissive: '#101B2D', side: THREE.DoubleSide }));
+  const cover = mesh(opening, 'dodgers-turret-cover', geometry(contour.flat(),
+    [0, 1, 5, 1, 4, 5, 1, 2, 4, 2, 3, 4]), cel('#A5B4BB', { emissive: '#23282F', side: THREE.DoubleSide }));
+  cover.scale.set(0.97, 1, 0.97);
+  cover.position.y = 0.006;
+  return { opening, cover };
+}
 
-// The ball turret drawn up into its square hatch under the belly, forward of midships: only the
-// white ball's foot shows, in a teal ring, so the belly line stays clean (02, 03, 12; 09, 10 show
-// it let down to fire, which the world never asks of it).
 function turret(g) {
-  const B = TURRET.ball;
-  const group = new THREE.Group();
-  group.name = 'dodgers-turret';
-  group.position.set(0, axisAt(TURRET.t) - radiusAt(TURRET.t), atT(TURRET.t));
-  g.add(group);
-  const y = B - TURRET.drop;                        // the ball's middle, over the belly
-  const from = Math.acos(-y / B) - 0.12;            // where the ball's shown foot starts, from its top
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(B, 28, 7, 0, TAU, from, Math.PI - from), cel(PAL.white));
-  ball.position.y = y;
-  ball.name = 'dodgers-turret-ball';
-  group.add(ball);
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(B + 0.022, 20, 5, 0, TAU, from, Math.PI - from), inkMats().shell);
-  shell.position.y = y;
-  group.add(shell);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(Math.sqrt(B * B - y * y) + 0.02, 0.045, 5, 28), cel(PAL.teal));
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = -0.01;
-  group.add(ring);
-}
-
-// The belly's height under the body at t, x across from the keel.
-const bellyAt = (t, x) => axisAt(t) - Math.sqrt(Math.max(radiusAt(t) ** 2 - x * x, 0));
-
-// The three short folding legs (invention: no frame shows the ship landed): a grey sleeve out of
-// the belly, the piston below it under a teal collar, a brace back up to the belly, and a teal
-// foot. Each folds into the belly as the ship lifts.
-function legs(g) {
-  const sleeve = cel(PAL.hullShade);
-  const piston = cel(PAL.tube);
-  const teal = cel(PAL.teal);
-  const foot = cel(PAL.tealDeep);
-  for (const { t, x } of LEGS) {
-    const z = atT(t);
-    const belly = bellyAt(t, x);
-    const group = leg(g, [x, belly + 0.1, z]);
-    group.name = 'dodgers-leg';
-    rod(group, [x, belly + 0.15, z], [x, 1.05, z], 0.11, sleeve, 10);
-    rod(group, [x, 1.1, z], [x, 0.12, z], 0.07, piston, 8);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.12, 10), teal);
-    collar.position.set(x, 1.05, z);
-    group.add(collar);
-    rod(group, [x, 1.25, z], [x, bellyAt(t - 0.9 / LENGTH, x) + 0.08, z - 0.9], 0.045, sleeve, 6);
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.1, 10), foot);
-    pad.position.set(x, 0.05, z);
-    group.add(inked(pad, 0.02));
+  const { opening, cover } = well(g);
+  const teal = std('#357C8B', { rough: 0.61, flat: false, emissive: '#0B3545', ei: 0.25 });
+  const joint = shade('#36576B', '#162B39');
+  mesh(opening, 'dodgers-turret-mount', new THREE.BoxGeometry(0.49, 0.05, 0.33), joint, [0, WELL.depth - 0.032, 0]);
+  mesh(opening, '', new THREE.CylinderGeometry(0.14, 0.105, 0.083, 10), teal, [0, WELL.depth - 0.076, 0]);
+  for (const s of SIDES) {
+    const cable = new THREE.QuadraticBezierCurve3(new THREE.Vector3(s * 0.079, 0.192, -0.04),
+      new THREE.Vector3(s * 0.28, 0.11, -0.06), new THREE.Vector3(s * 0.30, 0.18, -0.32));
+    mesh(opening, '', new THREE.TubeGeometry(cable, 5, 0.027, 5), teal);
   }
-}
 
-///////////////
-// The ship
-///////////////
+  const slide = group(opening, 'dodgers-turret-stalk');
+  const pale = std('#ACC0C2', { rough: 0.59, flat: false, emissive: '#1D2429' });
+  const stand = spin([[-0.245, 0.111], [-0.11, 0.074], [0.04, 0.056], [0.22, 0.071]], 10).rotateX(-Math.PI / 2);
+  mesh(slide, '', stand, teal);
+  const crown = spin([[-0.302, 0.218], [-0.27, 0.204], [-0.232, 0.178], [-0.205, 0.098]], 12).rotateX(-Math.PI / 2);
+  mesh(slide, 'dodgers-turret-crown', crown, teal);
+  const swivel = spin([[-0.365, 0.128], [-0.352, 0.219], [-0.328, 0.242], [-0.309, 0.228],
+    [-0.301, 0.186]], 12).rotateX(-Math.PI / 2);
+  mesh(slide, 'dodgers-turret-swivel', swivel, std('#67A9B3', { rough: 0.61, flat: false, emissive: '#1D4858', ei: 0.25 }));
+  mesh(slide, '', new THREE.CylinderGeometry(0.093, 0.099, 0.078, 10), joint, [0, -0.389, 0]);
 
-// Every copy of the hull built, newest last: the berth's and any other the world draws (the
-// radar's outside view in orbit draws its own), so the drive lights every copy, not only the one
-// whose parts the ship's idle is handed. Old copies drop off the end.
-const BUILT = [];
-const KEEP = 4;
-
-export function build(g) {
-  body(g);
-  canopies(g);
-  fins(g);
-  const drive = nacelles(g);
-  flanks(g);
-  turret(g);
-  legs(g);
-  const parts = { nacelleGlow: drive.glow, nacelleMouth: drive.mouth, nacelleFlames: drive.flames };
-  BUILT.push(parts);
-  if (BUILT.length > KEEP) BUILT.shift();
+  const ball = group(slide, 'dodgers-turret-head', [0, -0.765, 0]);
+  const radius = TURRET.ball * 0.85;
+  const finish = std('#DFE1DD', { rough: 0.69, flat: false, emissive: '#24262A' });
+  mesh(ball, 'dodgers-turret-ball', new THREE.SphereGeometry(radius, 20, 11), finish);
+  const seam = new THREE.TorusGeometry(radius * 0.997, 0.009, 3, 16);
+  seam.rotateY(Math.PI / 2);
+  mesh(ball, '', seam, joint);
+  lens(ball, 'dodgers-turret-face', [0, 0, radius - 0.015], [0, 0, 1], 0.137, 0.131,
+    shade('#67D2D8', '#196D81'), '#26546B');
+  const barrels = [];
+  const shaft = std('#5796A2', { rough: 0.54, flat: false, emissive: '#13343D' });
+  const pod = spin([[-0.35, 0], [-0.29, 0.088], [-0.13, 0.124], [0.05, 0.139],
+    [0.19, 0.1], [0.245, 0.071]], 12);
+  const barrelSides = 8;
+  const barrel = spin([[0.208, 0.07], [0.30, 0.065], [0.33, 0.044], [0.66, 0.047],
+    [0.69, 0.047], [0.715, 0.065], [0.77, 0.078], [0.89, 0.078], [0.95, 0.067],
+    [0.975, 0.052], [1.017, 0.044], [1.024, 0]], barrelSides);
+  const band = 6 * barrelSides;
+  for (const [first, count, mat] of [[0, 2, 0], [2, 1, 1], [3, 1, 0], [4, 5, 2], [9, 2, 0]]) {
+    barrel.addGroup(first * band, count * band, mat);
+  }
+  for (const s of SIDES) {
+    const support = new THREE.QuadraticBezierCurve3(new THREE.Vector3(s * 0.16, 0.21, -0.13),
+      new THREE.Vector3(s * 0.33, 0.23, -0.19), new THREE.Vector3(s * 0.36, 0.072, -0.14));
+    mesh(ball, '', new THREE.TubeGeometry(support, 4, 0.037, 5), joint);
+    mesh(ball, 'dodgers-turret-pod', pod, teal, [s * 0.36, -0.026, 0]);
+    mesh(ball, 'dodgers-turret-barrel', barrel, [joint, shaft, pale], [s * 0.36, -0.026, 0]);
+    barrels.push([s * 0.36, -0.026, 1.024]);
+  }
+  const flash = group(ball, 'dodgers-turret-flash');
+  const flashMaterial = lit('#A4F9FF', { additive: true, opacity: 0 });
+  const flashHalo = lit('#43EAFE', { additive: true, opacity: 0 });
+  const haloMap = canvasTexture(256, 32, (pen, w, h) => {
+    const fade = pen.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, '#FFFFFF00');
+    fade.addColorStop(0.34, '#FFFFFF40');
+    fade.addColorStop(0.50, '#FFFFFFFF');
+    fade.addColorStop(0.66, '#FFFFFF40');
+    fade.addColorStop(1, '#FFFFFF00');
+    pen.fillStyle = fade;
+    pen.fillRect(0, 0, w, h);
+  }, true);
+  flashHalo.map = haloMap;
+  flashHalo.side = THREE.DoubleSide;
+  for (const at of barrels) {
+    mesh(flash, '', spin([[0, 0.012], [4, 0.007]], 5), flashMaterial, at);
+    const strip = new THREE.PlaneGeometry(4, 0.16);
+    strip.rotateY(Math.PI / 2);
+    for (const angle of [0, Math.PI / 2]) {
+      const streak = mesh(flash, '', strip, flashHalo, [at[0], at[1], at[2] + 2]);
+      streak.rotation.z = angle;
+    }
+    mesh(flash, '', new THREE.SphereGeometry(0.052, 6, 4), flashMaterial, at);
+  }
+  const parts = { slide, cover, ball, flash, flashMaterial, flashHalo };
+  turretPose({ turret: parts });
   return parts;
 }
 
-// The nacelles with what the ship is doing: docked, the bowls dim and no flame; lifting, flying or
-// coming home, the bowls lit and the violet-white flame streaming aft, 1.5 m long as it lifts and
-// 3 m in flight, flickering a little by t (03, 05, 12). No light sources: the glow is lit colour.
-export function engines(parts, drive = {}, t = 0) {
-  if (!parts?.nacelleFlames) return;
-  for (const copy of new Set([parts, ...BUILT])) burn(copy, drive, t);
+// Frame 10's trails are an exterior pose for the reference camera.
+export function turretPose(parts, { deploy = 0, flash = 0 } = {}) {
+  const turret = parts?.turret;
+  if (!turret) return;
+  const open = smooth(deploy);
+  const pulse = clamp(flash) * open;
+  turret.slide.visible = open > 0.02;
+  turret.slide.position.y = STROKE * (1 - open);
+  turret.cover.visible = open < 0.93;
+  turret.cover.position.y = 0.006 + 0.15 * open;
+  turret.cover.position.z = -0.44 * open;
+  turret.ball.rotation.x = 0.12 + pulse * 0.26;
+  turret.flash.visible = pulse > 0.01;
+  turret.flashMaterial.opacity = 0.94 * pulse;
+  turret.flashHalo.opacity = 0.75 * pulse;
 }
-function burn(parts, drive, t) {
-  const on = (drive.phase ?? 'docked') !== 'docked';
-  parts.nacelleGlow.color.set(on ? PAL.amber : PAL.amberDeep);
-  parts.nacelleMouth.color.set(on ? PAL.violet : PAL.windowDark);
-  const burn = clamp(drive.flight ?? 1);
+
+function landingGear(g) {
+  const housing = shade('#B7BDBF', '#2D3035');
+  const strut = shade('#74828B', '#242B34');
+  const joint = shade('#3E4852', '#1E252C');
+  const chrome = std('#C5CFD1', { rough: 0.39, metal: 0.44, flat: false, emissive: '#303335' });
+  return LEGS.map(({ t, x }, i) => {
+    const z = atT(t), y = axisAt(t) - Math.sqrt(radiusAt(t) ** 2 - x ** 2);
+    const footZ = z + (i === 0 ? 0.34 : -0.27);
+    const footX = x * 1.11;
+    const hinge = [x, y - 0.115, z], ankle = [footX, 0.24, footZ];
+    const mid = hinge.map((n, j) => n * 0.49 + ankle[j] * 0.51);
+    const gear = leg(g, [x, y + 0.13, z]);
+    gear.name = 'dodgers-leg';
+    mesh(gear, '', new THREE.BoxGeometry(0.42, 0.16, 0.6), joint, [x, y - 0.037, z - 0.035]);
+    rod(gear, hinge, mid, 0.127, housing, 8);
+    rod(gear, mid, ankle, 0.071, chrome, 8);
+    rod(gear, [x, y + 0.038, z - 0.43], [mid[0], mid[1] + 0.14, mid[2]], 0.054, strut, 8);
+    mesh(gear, '', new THREE.CylinderGeometry(0.35, 0.41, 0.068, 10), joint, [footX, 0.034, footZ]);
+    mesh(gear, '', new THREE.CylinderGeometry(0.19, 0.34, 0.146, 10), housing, [footX, 0.14, footZ]);
+    for (const [jx, jy, jz] of [hinge, ankle]) {
+      const pin = new THREE.CylinderGeometry(0.132, 0.132, 0.32, 8);
+      pin.rotateZ(Math.PI / 2);
+      mesh(gear, '', pin, strut, [jx, jy, jz]);
+      for (const s of SIDES) {
+        const cap = mesh(gear, '', new THREE.CircleGeometry(0.101, 10), chrome, [jx + s * 0.162, jy, jz]);
+        cap.rotation.y = s * Math.PI / 2;
+      }
+    }
+    return gear;
+  });
+}
+
+export function build(g) {
+  const shell = group(g, 'dodgers-shell');
+  body(shell);
+  canopy(shell);
+  fin(shell);
+  strakes(shell);
+  flanks(shell);
+  const drive = group(g, 'dodgers-drive');
+  return { ...nacelles(drive), landingGear: landingGear(drive), turret: turret(g) };
+}
+
+export function engines(parts, { phase = 'docked', flight = 1, flash = 0 } = {}, t = 0) {
+  if (!parts?.nacelleFlames) return;
+  const on = phase !== 'docked';
+  const burn = clamp(flight);
+  parts.nacelleGlow.color.set(on ? '#FFE58D' : '#453747');
+  parts.nacelleMouth.color.set(on ? '#7863BB' : '#312748');
+  parts.nacellePorts.color.set(on ? '#DAD5B7' : '#434657');
+  parts.nacellePorts.emissive.set(on ? '#A88545' : '#181D23');
+  parts.nacelleSpill.forEach((halo) => {
+    halo.visible = on;
+    halo.material.opacity = 0.33 + 0.16 * burn;
+  });
+  parts.nacelleAmber.forEach((volume) => {
+    volume.visible = on;
+    volume.scale.z = 0.44 + 0.18 * burn;
+  });
   parts.nacelleFlames.forEach((flame, i) => {
     flame.visible = on;
-    if (!on) return;
-    const flicker = 1 + 0.06 * Math.sin(t * 23.0 + i * 1.7) + 0.04 * Math.sin(t * 37.3 + i * 0.6);
-    const swell = 1 + 0.05 * Math.sin(t * 17.7 + i * 2.3);
-    flame.scale.set(swell, swell, clamp((FLAME.short + (FLAME.long - FLAME.short) * burn) * flicker, FLAME.short, FLAME.long));
+    const flicker = 1 + 0.045 * Math.sin(23 * t + i * 1.7);
+    const swell = 1 + 0.035 * Math.sin(17.7 * t + i * 2.3);
+    flame.scale.set(swell * 0.86, swell * 0.86, clamp((1.5 + 1.2 * burn) * flicker, 1.5, 3));
   });
+  const inOrbit = phase === 'orbit' && parts.landingGear.every((gear) => !gear.visible);
+  turretPose(parts, { deploy: inOrbit ? 1 : 0, flash: inOrbit ? flash : 0 });
 }
