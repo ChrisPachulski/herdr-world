@@ -124,6 +124,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   screen view.
 - The reply box names where the reply goes. Ctrl C stops a working agent (the page sends
   it Esc). The agent's status line heads the window's Systems page.
+- Images go with a reply (since 2026-11-25): pasted into the reply box or dropped on the
+  window, up to four, PNG, JPEG, GIF or WebP up to 10 MB each, shown as thumbnails that
+  can be taken out again. Each is written at once to the agent's own machine, under
+  ~/.cache/herdr-world/pastes (over ssh for another machine) and cleared after seven
+  days; its path goes into the reply under the text. Claude Code attaches it as an image;
+  Codex opens it with its view_image tool.
 - The Razor Crest, the Millennium Falcon, the Enterprise and the TARDIS skin the window
   in their own look; every other ship shows the deck's colours.
 
