@@ -1207,9 +1207,14 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         // A ship that asks for it (interior.hullInView) has its own hull drawn in what its windows show.
         const hull = ship.spec.interior.hullInView ? outside.craft?.userData?.hull : null;
         const hullShown = hull?.visible;
-        if (hull) hull.visible = true;
-        room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull);
-        if (hull) hull.visible = hullShown;
+        const restore = ship.spec.interior.prepareWindows?.(outside, drive);
+        try {
+          if (hull) hull.visible = true;
+          room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull);
+        } finally {
+          if (hull) hull.visible = hullShown;
+          restore?.();
+        }
       }
       if (!walkIn() || drive.ajar <= 0) return;
       const { threshold } = ship.spec.interior.plan;

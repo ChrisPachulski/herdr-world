@@ -51,6 +51,7 @@ export function buildShip(id, accent) {
   const paint = kit(accent ?? spec.accent, spec.paint);
   const parts = spec.build(hull, paint) ?? {};
   craft.userData = { spec, hull, parts, paint };
+  parts.poseGear?.(0);
   return craft;
 }
 
@@ -82,8 +83,14 @@ export function stanceOf(craft) {
 }
 
 // Fold the landing gear away: `up` runs from 0, down and locked, to 1, gone into the hull.
+// An articulated hull can own that whole motion through the same progress, including its links.
 export function setGear(craft, up) {
   const k = Math.min(1, Math.max(0, up));
+  const pose = craft.userData.parts?.poseGear;
+  if (pose) {
+    pose(k);
+    return;
+  }
   const left = 1 - k * k * (3 - 2 * k);
   for (const leg of stanceOf(craft).gear) {
     leg.object.visible = left > 0.03;
