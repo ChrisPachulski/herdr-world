@@ -1,407 +1,442 @@
-// The Arwing's berth: the work platform it is climbed from and the hangar's dressing round it, all
-// of it ground equipment in one group that stays on the berth when the ship flies (stock.js
-// ground). arwing.js builds it beside the hull and hands its group and the gate's leaf on as the
-// hull's parts `stand` and `gate`; hull.js canopy() swings the leaf with the way in.
-//
-// The platform is the hangar's green scissor-lift work stand (frames 21, 22) on the pilot's left: a
-// green chassis on casters, three stages of crossed green arms on grey pivots, a ram, the main deck
-// on the lift as a closed green tray, and its rolled-out extension deck on two open truss girders
-// reaching inboard over the left blade's low front ridge to the padded lip on the nose's shoulder.
-// Under the extension's inboard end the lift's closed service column stands on the deck; the
-// doorway's box is inside it (plan.js THRESHOLD). The guard rail stands both sides outboard of the
-// gate, and the steep stair climbs the lift's outboard end. The dressing is the hangar's (21, 22):
-// the blue deck patch with a plain red disc and a plain green bar where the source paints its
-// marks, a yellow-and-black hazard stripe ahead of the nose, three hexagonal tanks in gold frames,
-// a grey service cart with a green screen, and the hose from the cart to the lift. Every marking is
-// a plain shape: no emblem, lettering or logo.
-//
-// berth(g, m) builds it into `g` and returns { base, leaf }: the ground group, and the gate's leaf
-// on its hinge.
-import { THREE, std, glow, sign } from '../../../storyboard/rig.js';
-import { hinge, ground } from '../stock.js';
-import { PAL, batch, lit } from './kit.js';
-import { DECK, STAND, STAIR, LIFT, DRESS, SKIN } from './plan.js';
+// The Walker's port boarding stand and the Great Fox service bay (frames 08, 18, 21–22).
+// The scissor chassis supports the cantilever from outboard. Only the portal shroud
+// and the padded sill shoe hang from its inner end. All of it stays on the deck.
+import { THREE, std, place, glow, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { ground, hinge } from '../stock.js';
+import { FACE, PAL, batch, hash, lit } from './kit.js';
+import { DECK, STAND, STAIR, LIFT, DRESS, SKIN, THRESHOLD, WALKER_FEET, WALKER_RISE } from './plan.js';
 
-///////////////
-// Measures
-///////////////
+const materials = () => ({
+  green: std(PAL.liftGreen, { rough: 0.7 }),
+  arm: std('#254E2D', { rough: 0.68 }),
+  silver: std('#B3BEC9', { rough: 0.61, metal: 0.14 }),
+  wall: std('#A3B5C5', { rough: 0.74 }),
+  grey: std('#667584', { rough: 0.78 }),
+  dark: std('#303B49', { rough: 0.85 }),
+  rubber: std('#20262F', { rough: 0.94 }),
+  warn: std('#E9C433', { rough: 0.7 }),
+  ivory: std('#D5DEE4', { rough: 0.55, metal: 0.1, flat: false }),
+  gold: std('#BE9645', { rough: 0.55, metal: 0.17 }),
+  bronze: std('#8C754C', { rough: 0.68 }),
+  lens: lit('#D6F1FF'),
+});
 
-// The height of the pod's flank at x and z, as the hull is lofted from plan.js SKIN: flat over
-// the top to its edge, then straight down and out to the shoulder chine.
+const box = (kit, material, w, h, d, x, y, z, yaw = 0, pitch = 0) =>
+  kit.add(new THREE.BoxGeometry(w, h, d), material, x, y, z, yaw, pitch);
+const wheel = (kit, mat, x, y, z, r, deep, yaw = 0) =>
+  kit.add(new THREE.CylinderGeometry(r, r, deep, 5), mat, x, y, z, yaw, 0, Math.PI / 2);
+const mid = (a, b) => (a + b) / 2;
+
 export function podY(x, z) {
-  const i = Math.max(1, SKIN.findIndex((row) => row[0] >= z));
+  const end = SKIN.length - 1;
+  const atZ = Math.min(SKIN[end][0], Math.max(SKIN[0][0], z));
+  const i = Math.max(1, SKIN.findIndex((row) => row[0] >= atZ));
   const [a, b] = [SKIN[i - 1], SKIN[i]];
-  const k = (z - a[0]) / (b[0] - a[0]);
+  const k = (atZ - a[0]) / (b[0] - a[0]);
   const at = (j) => a[j] + (b[j] - a[j]) * k;
   const [sx, sy, tx, ty] = [at(5), at(6), at(7), at(8)];
-  if (x <= tx) return ty;
-  return ty + ((x - tx) * (sy - ty)) / (sx - tx);
+  return WALKER_RISE + (x <= tx ? ty : ty + ((x - tx) * (sy - ty)) / (sx - tx));
 }
 
-// A point measured from the cart's middle on the deck, in its own turned coordinates, as a point
-// of the berth.
-export function onCart([lx, ly, lz]) {
-  const { at, turn } = DRESS.cart;
+function cartPoint({ at, turn }, [x, y, z]) {
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
-  return [at[0] + lx * c + lz * s, ly, at[1] - lx * s + lz * c];
+  return [at[0] + x * c + z * s, y, at[1] - x * s + z * c];
 }
-// The short port on the cart's side toward the lift that the hose leaves by, in the cart's own
-// coordinates: from its root on the side to its open end.
+export const onCart = (at) => cartPoint(DRESS.cart, at);
 export const PORT = { from: [0.55, 0.30, -0.24], to: [0.66, 0.30, -0.24] };
 
-///////////////
-// The work platform
-///////////////
+// Paired scissor arms, cross pins, saddle and hydraulic ram. The same chassis carries
+// the two low work stands, with their saddles parked at different heights.
+function scissors(kit, m, { x0, x1, z0, z1, chassis, under, stages }, casters) {
+  const [cx, cz] = [mid(x0, x1), mid(z0, z1)];
+  const [width, depth] = [x1 - x0, z1 - z0];
+  box(kit, m.dark, width, chassis - 0.10, depth, cx, mid(chassis, 0.10), cz);
+  box(kit, m.green, width + 0.06, 0.065, depth + 0.06, cx, chassis, cz);
+  const [xa, xb] = [x0 + 0.11, x1 - 0.11];
+  if (casters) {
+    for (const x of [xa, xb]) for (const z of [z0 + 0.09, z1 - 0.09]) wheel(kit, m.rubber, x, 0.073, z, 0.073, 0.065);
+  }
+  const low = chassis + 0.045;
+  const step = (under - low) / stages;
+  const pin = (x, y) => kit.add(new THREE.CylinderGeometry(0.043, 0.043, depth + 0.025, 5, 1, true), m.silver, x, y, cz, 0, Math.PI / 2);
+  for (let i = 0; i < stages; i += 1) {
+    const [ya, yb] = [low + i * step, low + (i + 1) * step];
+    for (const z of [z0 + 0.035, z1 - 0.035]) {
+      kit.bar([xa, ya, z - 0.015], [xb, yb, z - 0.015], 0.065, 0.086, m.green, 0.065);
+      kit.bar([xb, ya, z + 0.015], [xa, yb, z + 0.015], 0.055, 0.081, m.arm, 0.06);
+    }
+    pin(cx, mid(ya, yb));
+  }
+  if (casters) {
+    pin(xa, low);
+    pin(xb, under);
+    const piston = [mid(xa, cx), low + step * 0.34, cz];
+    kit.bar([xa, low, cz], piston, 0.11, 0.09, m.grey);
+    kit.bar(piston, [cx, low + step * 0.51, cz], 0.042, 0.048, m.silver, 0.03);
+  }
+}
 
-// The scissor lift, its decks, the service column, the padded lip, the guard rail and the stair,
-// into the batch. Every number comes from plan.js STAND, LIFT, STAIR and DECK.
-function platform(kit, mat) {
-  const { green, arm, steel, column, dark, pad, warn, plate, rubber } = mat;
+function platform(kit, m) {
   const { lip, inner, gate, outer, z0, z1, rail } = STAND;
-  const mid = (z0 + z1) / 2;
-  const deep = z1 - z0;
-  const wall = gate + 0.04;                           // the column's outboard wall, just past the gate
-  const top = DECK - 0.06;                            // the deck plate's underside
-  const tray = 3.20;                                  // the main deck's inboard end, over the lift
+  const [z, depth] = [mid(z0, z1), z1 - z0];
+  const tray = LIFT.x0 - 0.10;
+  const top = DECK - 0.078;
+  scissors(kit, m, LIFT, true);
+  box(kit, m.arm, outer - tray, top - LIFT.under, depth, mid(tray, outer), mid(top, LIFT.under), z);
+  box(kit, m.green, outer - inner, 0.078, depth, mid(inner, outer), DECK - 0.039, z);
+  box(kit, m.grey, outer - inner - 0.14, 0.006, depth - 0.12, mid(inner, outer), DECK + 0.003, z);
+  box(kit, m.silver, 0.028, 0.008, depth - 0.04, tray, DECK + 0.004, z);
 
-  // The chassis on the deck: a low green frame on four casters, with hazard plates on its long
-  // sides.
-  const { x0, x1, chassis, under, stages } = LIFT;
-  const [cx, cz] = [(x0 + x1) / 2, (LIFT.z0 + LIFT.z1) / 2];
-  const [cw, cd] = [x1 - x0, LIFT.z1 - LIFT.z0];
-  kit.add(new THREE.BoxGeometry(cw, chassis - 0.17, cd), green, cx, (chassis + 0.17) / 2, cz);
-  for (const z of [LIFT.z0 - 0.004, LIFT.z1 + 0.004]) kit.add(new THREE.BoxGeometry(cw - 0.3, 0.07, 0.008), warn, cx, chassis - 0.07, z);
-  for (const x of [x0 + 0.1, x1 - 0.1]) {
-    for (const z of [LIFT.z0 + 0.09, LIFT.z1 - 0.09]) {
-      kit.add(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 8), rubber, x, 0.075, z, 0, Math.PI / 2);
-      kit.add(new THREE.BoxGeometry(0.1, 0.03, 0.1), steel, x, 0.16, z);
+  // A plated top chord and two tapered truss webs carry the extension back to the lift tray.
+  for (const edge of [z0 + 0.026, z1 - 0.026]) {
+    const heel = [tray + 0.025, LIFT.under + 0.065, edge];
+    const toe = [gate + 0.14, top - 0.105, edge];
+    kit.bar([inner, top - 0.045, edge], [tray + 0.02, top - 0.045, edge], 0.065, 0.09, m.green);
+    kit.bar(toe, heel, 0.062, 0.07, m.arm);
+    for (const k of [0, 1, 2]) {
+      const span = heel[0] - toe[0];
+      const [a, b] = [toe[0] + span * k / 3, toe[0] + span * (k + 1) / 3];
+      const y = toe[1] + (heel[1] - toe[1]) * k / 3;
+      kit.bar([a, y, edge], [b, top - 0.045, edge], 0.047, 0.054, m.silver);
     }
+    for (const x of [gate, tray, outer - 0.045]) box(kit, m.green, 0.055, rail, 0.055, x, DECK + rail / 2, edge);
+    box(kit, m.warn, 0.068, 0.045, 0.068, gate, DECK + rail, edge);
+    for (const h of [0.48, rail - 0.045]) kit.bar([gate, DECK + h, edge], [outer - 0.025, DECK + h, edge], 0.045, 0.045, m.green);
+    box(kit, m.green, outer - gate, 0.10, 0.025, mid(gate, outer), DECK + 0.045, edge);
   }
 
-  // The three scissor stages, from pins just over the chassis to pins inside the main deck's tray:
-  // on each side two crossed green arms, a grey pin across the lift at every joint and every
-  // crossing, and the ram that lifts the first stage.
-  const [xa, xb] = [x0 + 0.1, x1 - 0.1];
-  const low = chassis + 0.05;
-  const step = (under + 0.05 - low) / stages;
-  const pin = (x, y) => kit.add(new THREE.CylinderGeometry(0.035, 0.035, cd - 0.02, 6, 1, true), steel, x, y, cz, 0, Math.PI / 2);
-  for (let s = 0; s < stages; s += 1) {
-    const [ya, yb] = [low + s * step, low + (s + 1) * step];
-    for (const z of [LIFT.z0 + 0.06, LIFT.z1 - 0.06]) {
-      kit.bar([xa, ya, z - 0.025], [xb, yb, z - 0.025], 0.045, 0.07, arm, 0.08);
-      kit.bar([xb, ya, z + 0.025], [xa, yb, z + 0.025], 0.045, 0.07, arm, 0.08);
-    }
-    pin((xa + xb) / 2, (ya + yb) / 2);
-  }
-  for (let s = 0; s <= stages; s += 1) for (const x of [xa, xb]) pin(x, low + s * step);
-  kit.bar([x0 + 0.22, chassis + 0.04, cz], [(xa + xb) / 2 - 0.08, low + step * 0.42, cz], 0.1, 0.1, steel);
-  kit.bar([(xa + xb) / 2 - 0.1, low + step * 0.38, cz], [(xa + xb) / 2, low + step / 2, cz], 0.05, 0.05, column);
+  box(kit, m.rubber, inner - lip, 0.09, depth - 0.065, mid(inner, lip), DECK - 0.045, z);
+  const foot = (z) => Math.min(DECK - 0.11, Math.max(DECK - 0.64, (STAND.contact ?? podY)(lip + 0.03, z) + 0.005));
+  const [za, zb] = [z0 + 0.04, z1 - 0.04];
+  const pad = new THREE.Shape([[za, top], [za, foot(za)], [zb, foot(zb)], [zb, top]].map(([z, y]) => new THREE.Vector2(z, y)));
+  kit.add(new THREE.ExtrudeGeometry(pad, { depth: 0.055, bevelEnabled: false }), m.dark, lip + 0.057, 0, 0, -Math.PI / 2);
+  box(kit, m.warn, 0.035, 0.008, depth - 0.08, lip + 0.066, DECK + 0.004, z);
 
-  // The main deck on the lift: a closed green tray from the deck's underside up to the deck plate.
-  // The extension deck rolled out of it inboard: two open truss girders (a top chord, a bottom
-  // chord and diagonals) over the blade, tied across by two cross members; the tray's sides
-  // carry an inset panel over a hazard plate; the deck plate over both, the joint between them,
-  // ribbed tread strips, and hazard edges at the gate and the stair's head.
-  kit.add(new THREE.BoxGeometry(outer - tray, top - under, deep), green, (tray + outer) / 2, (under + top) / 2, mid);
-  for (const side of [-1, 1]) {
-    const face = mid + side * (deep / 2 + 0.003);
-    kit.add(new THREE.BoxGeometry(outer - tray - 0.16, top - under - 0.2, 0.006), arm, (tray + outer) / 2, (under + top) / 2 + 0.05, face);
-    kit.add(new THREE.BoxGeometry(outer - tray - 0.16, 0.06, 0.008), warn, (tray + outer) / 2, under + 0.07, face);
-  }
-  for (const z of [z0 + 0.03, z1 - 0.03]) {
-    kit.bar([inner, top - 0.04, z], [tray, top - 0.04, z], 0.05, 0.08, arm);
-    kit.bar([wall, under + 0.035, z], [tray, under + 0.035, z], 0.05, 0.07, arm);
-    for (let i = 0; i < 3; i += 1) {
-      const [xl, xr] = [wall + ((tray - wall) * i) / 3, wall + ((tray - wall) * (i + 1)) / 3];
-      const [yl, yr] = i % 2 === 0 ? [under + 0.05, top - 0.06] : [top - 0.06, under + 0.05];
-      kit.bar([xl, yl, z], [xr, yr, z], 0.04, 0.05, arm);
-    }
-  }
-  for (const x of [wall + (tray - wall) / 3, wall + (2 * (tray - wall)) / 3]) kit.add(new THREE.BoxGeometry(0.05, 0.05, deep - 0.06), arm, x, under + 0.035, mid);
-  kit.add(new THREE.BoxGeometry(outer - inner, 0.06, deep), green, (inner + outer) / 2, DECK - 0.03, mid);
-  kit.add(new THREE.BoxGeometry(0.04, 0.008, deep - 0.02), arm, tray, DECK + 0.004, mid);
-  for (const k of [1 / 3, 2 / 3]) kit.add(new THREE.BoxGeometry(outer - wall - 0.2, 0.005, 0.03), arm, (wall + outer) / 2 + 0.05, DECK + 0.0025, z0 + deep * k);
-  kit.add(new THREE.BoxGeometry(0.06, 0.006, deep - 0.1), warn, gate, DECK + 0.003, mid);
-  kit.add(new THREE.BoxGeometry(0.05, 0.008, deep - 0.06), warn, outer - 0.03, DECK + 0.004, mid);
-
-  // The lift's service column under the extension's inboard end, closed on every face: grey, a
-  // green band under the deck, a hazard band at its foot, an access panel and vents on its outboard
-  // face and a panel on its fore face.
-  kit.add(new THREE.BoxGeometry(wall - inner, top, deep), column, (inner + wall) / 2, top / 2, mid);
-  kit.add(new THREE.BoxGeometry(wall - inner + 0.02, 0.18, deep + 0.02), green, (inner + wall) / 2, top - 0.35, mid);
-  kit.add(new THREE.BoxGeometry(wall - inner + 0.02, 0.12, deep + 0.02), warn, (inner + wall) / 2, 0.06, mid);
-  kit.add(new THREE.BoxGeometry(0.008, 0.95, 0.46), dark, wall + 0.004, 1.05, mid);
-  kit.add(new THREE.BoxGeometry(0.012, 0.85, 0.38), column, wall + 0.008, 1.05, mid);
-  for (let i = 0; i < 4; i += 1) kit.add(new THREE.BoxGeometry(0.01, 0.025, 0.5), dark, wall + 0.005, 1.78 - i * 0.07, mid);
-  kit.add(new THREE.BoxGeometry(0.36, 1.1, 0.008), dark, (inner + wall) / 2 + 0.08, 1.0, z1 + 0.004);
-  kit.add(new THREE.BoxGeometry(0.3, 1.0, 0.012), column, (inner + wall) / 2 + 0.08, 1.0, z1 + 0.006);
-
-  // The padded lip over the nose's left shoulder: a pad level with the deck, a roll along its inner
-  // edge with a hazard line on it, and the bumper hanging from the roll down to the pod's flank,
-  // following the flank's fall toward the nose so it meets it all along.
-  kit.add(new THREE.BoxGeometry(inner - lip, 0.09, deep - 0.08), pad, (lip + inner) / 2, DECK - 0.045, mid);
-  kit.add(new THREE.CylinderGeometry(0.05, 0.05, deep - 0.08, 6), pad, lip, DECK - 0.05, mid, 0, Math.PI / 2);
-  kit.add(new THREE.BoxGeometry(0.05, 0.012, deep - 0.08), warn, lip + 0.05, DECK + 0.006, mid);
-  const [za, zb] = [z0 + 0.06, z1 - 0.06];
-  const foot = (z) => Math.min(DECK - 0.12, podY(lip + 0.03, z) + 0.005);
-  const flap = new THREE.Shape([new THREE.Vector2(za, DECK - 0.06), new THREE.Vector2(za, foot(za)), new THREE.Vector2(zb, foot(zb)), new THREE.Vector2(zb, DECK - 0.06)]);
-  kit.add(new THREE.ExtrudeGeometry(flap, { depth: 0.06, bevelEnabled: false }), pad, lip + 0.06, 0, 0, -Math.PI / 2);
-
-  // The guard rail along both sides of the deck outboard of the gate, kept within the deck's fore
-  // and aft edges: top and mid rails, toe boards, a post at the stair's head, and the gate's posts
-  // with their yellow caps.
-  for (const z of [z0 + 0.02, z1 - 0.02]) {
-    for (const y of [0.5, rail]) kit.bar([gate, DECK + y, z], [outer, DECK + y, z], 0.04, 0.04, green, 0.04);
-    kit.add(new THREE.BoxGeometry(outer - gate, 0.1, 0.02), green, (gate + outer) / 2, DECK + 0.05, z);
-    kit.add(new THREE.BoxGeometry(0.045, rail, 0.04), green, outer - 0.02, DECK + rail / 2, z);
-    kit.add(new THREE.BoxGeometry(0.06, rail + 0.04, 0.04), green, gate, DECK + (rail + 0.04) / 2, z);
-    kit.add(new THREE.BoxGeometry(0.08, 0.05, 0.05), warn, gate, DECK + rail + 0.065, z);
-  }
-
-  // The stair: steep treads, a green stringer each side, a handrail each side on posts, newels at
-  // the foot. Seven treads and the deck make the eight risers; each tread's leading edge, the one
-  // met on the way up, carries a hazard-yellow nosing standing 4 mm proud of the tread's face and
-  // top, so the two never share a face.
-  const smid = (STAIR.z0 + STAIR.z1) / 2;
-  const wide = STAIR.z1 - STAIR.z0;
-  for (let i = 1; i < STAIR.risers; i += 1) {
-    const edge = STAIR.foot - i * STAIR.tread;
-    kit.add(new THREE.BoxGeometry(STAIR.tread, 0.04, wide), plate, edge - STAIR.tread / 2, i * STAIR.rise - 0.02, smid);
-    kit.add(new THREE.BoxGeometry(0.05, 0.048, wide - 0.004), warn, edge - 0.025 + 0.004, i * STAIR.rise - 0.02, smid);
-  }
-  for (const z of [STAIR.z0 - 0.03, STAIR.z1 + 0.03]) {
-    kit.bar([STAIR.foot - 0.05, 0.1, z], [STAIR.head, DECK - 0.1, z], 0.05, 0.2, green);
-    kit.bar([STAIR.foot, 0.95, z], [STAIR.head, DECK + rail, z], 0.04, 0.04, green, 0.04);
-    for (const k of [1, 2]) {
-      const x = STAIR.foot - (k * (STAIR.foot - STAIR.head)) / 3;
-      kit.add(new THREE.BoxGeometry(0.04, 0.95, 0.04), green, x, (k * DECK) / 3 + 0.475, z);
-    }
-    kit.add(new THREE.BoxGeometry(0.07, 1.0, 0.07), green, STAIR.foot, 0.5, z);
-    kit.add(new THREE.BoxGeometry(0.09, 0.05, 0.09), warn, STAIR.foot, 1.02, z);
-  }
-
-  // The work lamp on the post at the stair's head: its housing and lens (its glow is a sprite).
-  kit.add(new THREE.BoxGeometry(0.12, 0.08, 0.1), dark, outer - 0.02, DECK + rail + 0.06, z0 + 0.02);
-  kit.add(new THREE.BoxGeometry(0.1, 0.012, 0.08), lit('#FFF1D6'), outer - 0.02, DECK + rail + 0.016, z0 + 0.02);
+  const lampAt = [outer - 0.045, DECK + rail + 0.055, z0 + 0.055];
+  box(kit, m.dark, 0.16, 0.12, 0.14, ...lampAt);
+  box(kit, m.lens, 0.12, 0.07, 0.012, lampAt[0], lampAt[1], lampAt[2] + 0.074);
+  return lampAt;
 }
 
-///////////////
-// The hangar dressing
-///////////////
-
-// The flat markings on the deck, in three layers each a few millimetres over the one under it and
-// each drawn with its own polygon offset: the patch, the hazard stripe's yellow and black bands
-// and its white edge line; the patch's panel seams and the bar's dark edge; the disc and the bar.
-// Each layer is one mesh, coloured by its corners.
-function markings(base) {
-  const layers = [[], [], []];
-  // A flat polygon, its corners as [x, z] running clockwise seen from above.
-  const poly = (layer, color, pts) => layers[layer].push({ color, pts });
-  const rect = (layer, color, x, z, hx, hz) => poly(layer, color, [[x - hx, z + hz], [x + hx, z + hz], [x + hx, z - hz], [x - hx, z - hz]]);
-  const { patch, mark, bar, stripe } = DRESS;
-  rect(0, PAL.deckBlue, patch.at[0], patch.at[1], patch.half[0], patch.half[1]);
-  for (const x of [-2.6, 2.6]) rect(1, '#1C4688', x, patch.at[1], 0.02, patch.half[1] - 0.02);
-  for (const z of [-2.0, 4.8, 8.0]) rect(1, '#1C4688', patch.at[0], z, patch.half[0] - 0.02, 0.02);
-  const disc = [];
-  for (let i = 0; i < 36; i += 1) disc.push([mark.at[0] + mark.r * Math.cos((i / 36) * Math.PI * 2), mark.at[1] - mark.r * Math.sin((i / 36) * Math.PI * 2)]);
-  poly(2, '#B8242B', disc);
-  rect(1, '#16351C', bar.at[0], bar.at[1], bar.half[0] + 0.05, bar.half[1] + 0.05);
-  rect(2, '#3DBE4E', bar.at[0], bar.at[1], bar.half[0], bar.half[1]);
-  // The stripe: yellow and black slanted bands side by side, never over one another, trimmed at
-  // its ends; and the white line along its side toward the way in.
-  const [hz, pitch, lean] = [stripe.wide / 2, 0.3, 0.26];
-  const trim = (v) => Math.max(-stripe.half, Math.min(stripe.half, v));
-  for (let x = -stripe.half - lean, i = 0; x < stripe.half; x += pitch, i += 1) {
-    poly(0, i % 2 ? '#141414' : PAL.hazard, [[trim(x + lean), stripe.z + hz], [trim(x + pitch + lean), stripe.z + hz], [trim(x + pitch), stripe.z - hz], [trim(x), stripe.z - hz]]);
+function joins(kit, m, base) {
+  const { foot, head, z0, z1, risers, tread, rise } = STAIR;
+  const edge = mid(z0, z1);
+  for (let i = 1; i < risers; i += 1) {
+    const x = foot - i * tread;
+    const y = i * rise;
+    const nosing = z1 - z0 - 0.016;
+    box(kit, m.grey, tread, 0.045, z1 - z0, x - tread / 2, y - 0.0225, edge);
+    kit.add(new THREE.PlaneGeometry(0.04, nosing), m.warn, x - 0.02, y + 0.002, edge, 0, -Math.PI / 2);
+    kit.add(new THREE.PlaneGeometry(nosing, 0.038), m.warn, x + 0.002, y - 0.018, edge, Math.PI / 2);
   }
-  rect(0, '#E9ECEF', 0, stripe.z + hz + 0.14, stripe.half, 0.04);
-
-  const tint = new THREE.Color();
-  layers.forEach((list, layer) => {
-    const position = [];
-    const color = [];
-    for (const { color: hex, pts } of list) {
-      tint.set(hex);
-      for (let i = 1; i < pts.length - 1; i += 1) {
-        for (const [px, pz] of [pts[0], pts[i], pts[i + 1]]) {
-          position.push(px, 0.005 + layer * 0.0025, pz);
-          color.push(tint.r, tint.g, tint.b);
-        }
-      }
+  for (const z of [z0 - 0.035, z1 + 0.035]) {
+    kit.bar([foot - 0.06, 0.09, z], [head, DECK - 0.10, z], 0.075, 0.15, m.arm, 0.06);
+    kit.bar([foot, 0.92, z], [head, DECK + STAND.rail - 0.045, z], 0.047, 0.047, m.green, 0.09);
+    for (const k of [0, 0.36, 0.72]) {
+      const x = foot - (foot - head) * k;
+      box(kit, m.green, 0.048, 0.94, 0.048, x, DECK * k + 0.47, z);
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
-    geometry.computeVertexNormals();
-    geometry.computeBoundingSphere();
-    const material = std('#FFFFFF', { rough: 0.8, metal: 0.05 });
-    material.vertexColors = true;
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = -1 - layer;
-    material.polygonOffsetUnits = -2 - 2 * layer;
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.receiveShadow = true;
-    base.add(mesh);
+  }
+
+  // A thin enclosed shroud follows the portal volume, independent of the support.
+  const { ship: [gx, bottom, gz], half, high, hollow } = THRESHOLD;
+  const deep = Math.max(0.5, hollow?.deep ?? 0);
+  const tall = Math.max(high, hollow?.high ?? 0);
+  const wide = Math.max(2 * half, hollow?.wide ?? 0);
+  const [mx, my] = [gx - deep / 2, bottom + tall / 2];
+  box(kit, m.grey, deep + 0.022, tall + 0.018, wide + 0.014, mx, my, gz);
+  const coverX = gx + 0.012;
+  const coverW = wide - 0.12;
+  box(kit, m.dark, 0.012, tall * 0.66, coverW, coverX, my, gz);
+  box(kit, m.silver, 0.012, tall * 0.66 - 0.038, coverW - 0.045, coverX + 0.008, my, gz);
+  for (const k of [-0.16, 0, 0.16]) box(kit, m.grey, 0.01, 0.025, coverW * 0.6, coverX + 0.016, my + tall * k, gz);
+  box(kit, m.warn, 0.05, 0.008, STAND.z1 - STAND.z0 - 0.13, gx, DECK + 0.005, gz);
+
+  const leaf = hinge(base, gx, DECK, STAND.z1 - 0.026);
+  leaf.name = 'arwing-boarding-gate';
+  const gate = batch();
+  const span = STAND.z1 - STAND.z0 - 0.052;
+  for (const y of [0.48, STAND.rail - 0.045]) gate.bar([0, y, -0.015], [0, y, -span], 0.043, 0.044, m.green);
+  box(gate, m.green, 0.055, STAND.rail - 0.12, 0.053, 0, STAND.rail / 2, -span);
+  box(gate, m.warn, 0.075, 0.095, 0.063, 0, STAND.rail - 0.045, -span);
+  gate.done(leaf, false);
+  return leaf;
+}
+
+function deck(base) {
+  const { patch, mark, stripe } = DRESS;
+  const [x, z] = patch.at;
+  const w = patch.half[0] * 2;
+  const z0 = z - patch.half[1];
+  const d = stripe.z + stripe.wide / 2 + 0.17 - z0;
+  const wide = stripe.half * 2;
+  const map = canvasTex(1536, Math.round(1536 * d / wide), (pen, pw, ph) => {
+    const ppm = pw / wide;
+    const u = (x) => (x + wide / 2) * ppm;
+    const v = (z) => (z - z0) * ppm;
+    const panelW = w * ppm / 4;
+    const panelH = patch.half[1] * ppm / 3;
+    const left = u(x - w / 2);
+    pen.clearRect(0, 0, pw, ph);
+    for (let row = 0; row < 6; row += 1) for (let col = 0; col < 4; col += 1) {
+      const i = row * 4 + col;
+      const [px, py] = [left + col * panelW, row * panelH];
+      pen.fillStyle = '#193751';
+      pen.fillRect(px, py, panelW, panelH);
+      pen.fillStyle = ['#365D89', '#345881', '#3A6392', '#315478'][i % 4];
+      pen.fillRect(px + 1.5, py + 1.5, panelW - 3, panelH - 3);
+      pen.fillStyle = 'rgba(173,206,222,0.30)';
+      pen.fillRect(px + 3, py + 3, panelW - 6, 1.5);
+    }
+    for (let i = 0; i < 3200; i += 1) {
+      pen.fillStyle = i % 3 ? 'rgba(217,234,245,0.12)' : 'rgba(7,26,40,0.25)';
+      pen.fillRect(left + w * ppm * hash(i * 3), patch.half[1] * 2 * ppm * hash(i * 3 + 1), 1 + 3 * hash(i * 3 + 2), 1.5);
+    }
+
+    // Original maintenance chevrons and green stencilled bay lettering.
+    pen.save();
+    pen.translate(u(mark.at[0]), v(mark.at[1]));
+    pen.scale(mark.r * ppm, mark.r * ppm);
+    pen.fillStyle = '#A42F3A';
+    for (const y of [-0.40, 0.27]) {
+      pen.beginPath();
+      for (const [x, z] of [[-0.91, 0.23], [0, -0.25], [0.91, 0.23], [0.50, 0.23], [0, -0.03], [-0.50, 0.23]]) pen.lineTo(x, z + y);
+      pen.closePath();
+      pen.fill();
+    }
+    pen.restore();
+    for (const [x, z] of WALKER_FEET) {
+      pen.save();
+      pen.translate(u(x), v(z + 0.13));
+      pen.scale(0.53, 1);
+      const shadow = pen.createRadialGradient(0, 0, 0, 0, 0, 0.87 * ppm);
+      shadow.addColorStop(0, 'rgba(4,13,26,0.56)');
+      shadow.addColorStop(1, 'rgba(4,13,26,0)');
+      pen.fillStyle = shadow;
+      pen.fillRect(-ppm, -ppm, ppm * 2, ppm * 2);
+      pen.restore();
+    }
+    const label = 'WALKER SERVICE';
+    const font = fitFont(pen, label, w * ppm * 0.63, Math.round(ppm * 0.54), FACE, 800, 2);
+    text(pen, label, u(x - 0.38), v(5.2), { font, color: '#9AC77E', align: 'center', track: '2px' });
+
+    const py = v(stripe.z - stripe.wide / 2);
+    const height = stripe.wide * ppm;
+    pen.fillStyle = '#1B222B';
+    pen.fillRect(0, py, pw, height);
+    pen.save();
+    pen.beginPath();
+    pen.rect(0, py, pw, height);
+    pen.clip();
+    pen.fillStyle = '#E2BA35';
+    for (let px = -ppm; px < pw; px += ppm * 0.56) {
+      pen.beginPath();
+      pen.moveTo(px + height * 0.61, py);
+      pen.lineTo(px + height * 0.61 + ppm * 0.28, py);
+      pen.lineTo(px + ppm * 0.28, py + height);
+      pen.lineTo(px, py + height);
+      pen.closePath();
+      pen.fill();
+    }
+    pen.restore();
+    pen.fillStyle = '#CAD7DC';
+    pen.fillRect(0, py + height + ppm * 0.06, pw, ppm * 0.045);
   });
+  const mat = std('#FFFFFF', { rough: 0.93 });
+  mat.map = map;
+  mat.alphaTest = 0.35;
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  const surface = place(base, new THREE.Mesh(new THREE.PlaneGeometry(wide, d), mat), 0, 0.012, z0 + d / 2, false);
+  surface.name = 'arwing-service-deck';
+  surface.receiveShadow = true;
+  surface.rotation.x = -Math.PI / 2;
 }
 
-// The three tanks off the right wing, lying along x, two below and one nested over them: each a
-// white drum with bronze end caps and a grey hatch on a dark rim, inside a gold hexagonal frame (a band at each
-// end and a bar along each of its six edges) with silver bolts at the corners of the end toward
-// the ship, and a green strap over its top.
-function tanks(kit, mat) {
-  const { tank, bronze, gold, steel, dark, arm } = mat;
-  const { at, r, long } = DRESS.tanks;
+function tanks(kit, m) {
+  const { at: [x, z], r, long } = DRESS.tanks;
   const apothem = r * Math.cos(Math.PI / 6);
-  const x = at[0];
-  const half = long / 2;
-  const lift = 0.04;                                  // the frame's bottom bars stand clear of the deck
-  for (const [z, y] of [[at[1] - 1.5 * r, apothem + lift], [at[1] + 1.5 * r, apothem + lift], [at[1], 2 * apothem + lift]]) {
-    kit.add(new THREE.CylinderGeometry(r * 0.84, r * 0.84, long - 0.2, 14), tank, x, y, z, 0, 0, Math.PI / 2);
+  for (const row of [0, 1]) for (const col of [-1, 1]) {
+    const zz = z + col * (r + 0.045);
+    const y = (2 * row + 1) * apothem + 0.055;
+    const cyl = (r0, r1, depth, segments, mat, dx, open = false) =>
+      kit.add(new THREE.CylinderGeometry(r0, r1, depth, segments, 1, open), mat, x + dx, y, zz, 0, 0, Math.PI / 2);
+    cyl(r * 0.82, r * 0.82, long - 0.15, 10, m.ivory, 0, true);
     for (const side of [-1, 1]) {
-      kit.add(new THREE.CylinderGeometry(r * 0.7, r * 0.76, 0.08, 12), bronze, x + side * (half - 0.06), y, z, 0, 0, Math.PI / 2);
-      kit.add(new THREE.CircleGeometry(r * 0.5, 10), dark, x + side * (half - 0.015), y, z, side * Math.PI / 2);
-      kit.add(new THREE.CircleGeometry(r * 0.42, 10), steel, x + side * (half - 0.008), y, z, side * Math.PI / 2);
-      kit.add(new THREE.CylinderGeometry(r, r, 0.12, 6, 1, true), gold, x + side * (half - 0.06), y, z, 0, 0, Math.PI / 2);
+      const far = side * (long / 2 - 0.055);
+      const yaw = side * Math.PI / 2;
+      kit.add(new THREE.CircleGeometry(r * 0.822, 10), m.bronze, x + far, y, zz, yaw);
+      kit.add(new THREE.CircleGeometry(r * 0.44, 8), m.dark, x + far + side * 0.023, y, zz, yaw);
+      if (side > 0) kit.add(new THREE.RingGeometry(r * 0.30, r * 0.39, 8), m.silver, x + far + 0.033, y, zz, yaw);
+      const ring = new THREE.RingGeometry(r * 0.88, r, 6);
+      kit.add(ring, m.gold, x + far + side * 0.063, y, zz, side * Math.PI / 2);
     }
     for (let k = 0; k < 6; k += 1) {
-      const a = (k * Math.PI) / 3;
-      const [vy, vz] = [y + r * Math.sin(a) * 0.97, z + r * Math.cos(a) * 0.97];
-      kit.bar([x - half + 0.06, vy, vz], [x + half - 0.06, vy, vz], 0.07, 0.07, gold);
-      kit.add(new THREE.OctahedronGeometry(0.045), steel, x + half - 0.005, vy, vz);
+      const a = k * Math.PI / 3;
+      const [yy, zzz] = [y + r * Math.sin(a) * 0.965, zz + r * Math.cos(a) * 0.965];
+      kit.bar([x - long / 2, yy, zzz], [x + long / 2, yy, zzz], 0.076, 0.076, m.gold);
     }
-    kit.add(new THREE.BoxGeometry(0.16, 0.03, r + 0.04), arm, x, y + apothem + 0.012, z);
+  }
+  box(kit, m.arm, 0.13, 0.06, 3.8 * r, x, 4 * apothem + 0.05, z);
+  for (const offset of [-0.68, 0.68]) box(kit, m.dark, 0.18, 0.07, 3.6 * r, x + offset, 0.035, z);
+}
+
+// Both cart faces have their own heading, instrument plot and physical controls.
+function cartFace(pen, w, h, diagnostic) {
+  pen.fillStyle = '#333F4B';
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#95A4AD';
+  pen.fillRect(w * 0.027, h * 0.038, w * 0.946, h * 0.924);
+  pen.fillStyle = '#202B32';
+  pen.fillRect(w * 0.065, h * 0.09, w * 0.87, h * 0.82);
+  const title = diagnostic ? 'FLIGHT CHECK' : 'GROUND POWER';
+  const font = fitFont(pen, title, w * 0.82, Math.round(h * 0.13), FACE, 800, 1);
+  text(pen, title, w * 0.10, h * 0.24, { font, color: '#D8EAE4', track: '1px' });
+  const screen = pen.createLinearGradient(0, h * 0.31, 0, h * 0.68);
+  screen.addColorStop(0, '#245C39');
+  screen.addColorStop(1, '#123A28');
+  pen.fillStyle = screen;
+  pen.fillRect(w * 0.102, h * 0.30, w * 0.796, h * 0.39);
+  pen.fillStyle = '#387658';
+  for (let i = 1; i < 8; i += 1) pen.fillRect(w * (0.10 + i * 0.1), h * 0.31, 1, h * 0.365);
+  for (let i = 1; i < 4; i += 1) pen.fillRect(w * 0.105, h * (0.30 + i * 0.097), w * 0.79, 1);
+  pen.strokeStyle = '#88F49C';
+  pen.lineWidth = h * 0.022;
+  pen.beginPath();
+  const values = diagnostic ? [0.66, 0.59, 0.22, 0.46, 0.31, 0.62, 0.39, 0.48] : [0.61, 0.61, 0.38, 0.38, 0.32, 0.32, 0.41, 0.41];
+  values.forEach((v, i) => pen.lineTo(w * (0.115 + i * 0.11), h * (0.31 + v * 0.37)));
+  pen.stroke();
+  for (let i = 0; i < 7; i += 1) {
+    pen.fillStyle = ['#7EC587', '#C2CCD0', '#C2CCD0', '#C2CCD0', '#C2CCD0', '#E9B64F', '#64B5CD'][i];
+    pen.fillRect(w * (0.112 + i * 0.111), h * 0.76, w * 0.077, h * 0.075);
   }
 }
 
-// The service cart off the right bow, turned toward the way in: a grey body on four wheels, a
-// darker top and foot, yellow plates on its sides, vents and a handle behind, the port the hose
-// leaves by, and on its face the green screen and keypad (a sign: a plain grid, bars and keys, no
-// lettering).
-function cart(base, kit, mat) {
-  const { grey, dark, warn, steel, rubber } = mat;
-  const { half, high, turn } = DRESS.cart;
-  const place = (geometry, material, p, rz = 0) => kit.add(geometry, material, ...onCart(p), turn, 0, rz);
-  const [w, d] = [half[0] * 2, half[1] * 2];
-  const body = high - 0.25;
-  place(new THREE.BoxGeometry(w, body, d), grey, [0, 0.14 + body / 2, 0]);
-  place(new THREE.BoxGeometry(w + 0.03, 0.06, d + 0.03), dark, [0, high - 0.08, 0]);
-  place(new THREE.BoxGeometry(w + 0.02, 0.05, d + 0.02), dark, [0, 0.165, 0]);
-  for (const side of [-1, 1]) place(new THREE.BoxGeometry(0.008, 0.26, d * 0.62), warn, [side * (half[0] + 0.004), 0.55, 0]);
-  for (let i = 0; i < 2; i += 1) place(new THREE.BoxGeometry(w * 0.6, 0.025, 0.008), dark, [0, 0.38 + i * 0.08, -half[1] - 0.004]);
-  for (const side of [-1, 1]) place(new THREE.BoxGeometry(0.03, 0.22, 0.03), steel, [side * (half[0] - 0.08), high + 0.03, -half[1] - 0.05]);
-  kit.bar(onCart([-half[0] + 0.08, high + 0.13, -half[1] - 0.05]), onCart([half[0] - 0.08, high + 0.13, -half[1] - 0.05]), 0.035, 0.035, steel, 0.035);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) place(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 8), rubber, [sx * (half[0] - 0.1), 0.07, sz * (half[1] - 0.08)], Math.PI / 2);
-  kit.bar(onCart(PORT.from), onCart(PORT.to), 0.07, 0.07, steel);
+function cart(base, kit, m, layout, diagnostic) {
+  const { half: [hw, hd], high, turn } = layout;
+  const on = (p) => cartPoint(layout, p);
+  const block = (material, w, h, d, at, pitch = 0) => box(kit, material, w, h, d, ...on(at), turn, pitch);
+  block(m.grey, hw * 2, high - 0.33, hd * 2, [0, (high + 0.015) / 2, 0]);
+  block(m.dark, hw * 2 + 0.04, 0.07, hd * 2 + 0.035, [0, 0.165, 0]);
+  block(m.silver, hw * 2 + 0.04, 0.09, hd * 2 + 0.03, [0, high - 0.15, 0]);
+  const pitch = diagnostic ? -0.52 : -0.19;
+  const shoulder = [0, high - 0.26, hd + (diagnostic ? 0.080 : 0.025)];
+  block(m.dark, hw * 1.83, 0.53, 0.10, shoulder, pitch);
+  const offset = 0.052;
+  const onFace = [0, shoulder[1] - Math.sin(pitch) * offset, shoulder[2] + Math.cos(pitch) * offset];
+  const face = sign(base, hw * 1.71, 0.49, (pen, w, h) => cartFace(pen, w, h, diagnostic), { ppm: 310 });
+  face.name = diagnostic ? 'arwing-diagnostics' : 'arwing-power';
+  face.position.set(...on(onFace));
+  face.rotation.set(pitch, turn, 0, 'YXZ');
 
-  const face = sign(base, w - 0.12, 0.6, (pen, pw, ph) => {
-    pen.fillStyle = '#2A2F35';
-    pen.fillRect(0, 0, pw, ph);
-    const [sx, sy, sw, sh] = [pw * 0.07, ph * 0.08, pw * 0.86, ph * 0.52];
-    pen.fillStyle = '#0D1A10';
-    pen.fillRect(sx - pw * 0.03, sy - ph * 0.04, sw + pw * 0.06, sh + ph * 0.08);
-    const shade = pen.createLinearGradient(0, sy, 0, sy + sh);
-    shade.addColorStop(0, '#5BFF7A');
-    shade.addColorStop(1, '#2FC24E');
-    pen.fillStyle = shade;
-    pen.fillRect(sx, sy, sw, sh);
-    pen.strokeStyle = 'rgba(10, 70, 26, 0.75)';
-    pen.lineWidth = Math.max(1, pw / 220);
-    for (let i = 1; i < 12; i += 1) {
-      pen.beginPath();
-      pen.moveTo(sx + (sw * i) / 12, sy);
-      pen.lineTo(sx + (sw * i) / 12, sy + sh);
-      pen.stroke();
-    }
-    for (let i = 1; i < 6; i += 1) {
-      pen.beginPath();
-      pen.moveTo(sx, sy + (sh * i) / 6);
-      pen.lineTo(sx + sw, sy + (sh * i) / 6);
-      pen.stroke();
-    }
-    pen.fillStyle = 'rgba(8, 60, 22, 0.85)';
-    [0.55, 0.3, 0.7, 0.45, 0.8, 0.6].forEach((v, i) => pen.fillRect(sx + sw * (0.06 + i * 0.15), sy + sh * (1 - v), sw * 0.08, sh * v));
-    const ky = ph * 0.72;
-    pen.fillStyle = PAL.hazard;
-    pen.fillRect(pw * 0.06, ky, pw * 0.18, ph * 0.24);
-    pen.fillStyle = '#141414';
-    for (let i = 0; i < 4; i += 1) pen.fillRect(pw * (0.07 + i * 0.045), ky + ph * 0.02, pw * 0.02, ph * 0.2);
-    pen.fillStyle = '#15181C';
-    pen.fillRect(pw * 0.3, ky, pw * 0.4, ph * 0.24);
-    pen.fillStyle = '#A9B1BA';
-    for (let row = 0; row < 3; row += 1) for (let col = 0; col < 5; col += 1) pen.fillRect(pw * (0.32 + col * 0.075), ky + ph * (0.02 + row * 0.075), pw * 0.055, ph * 0.05);
-    pen.fillStyle = PAL.screenGreen;
-    pen.fillRect(pw * 0.78, ky + ph * 0.03, pw * 0.06, ph * 0.06);
-    pen.fillStyle = PAL.amberLamp;
-    pen.fillRect(pw * 0.86, ky + ph * 0.03, pw * 0.06, ph * 0.06);
-    pen.fillStyle = '#3A4048';
-    pen.fillRect(pw * 0.78, ky + ph * 0.13, pw * 0.14, ph * 0.08);
-  }, { ppm: 320, ry: turn });
-  face.position.set(...onCart([0, 0.14 + body - 0.33, half[1] + 0.003]));
+  for (const side of [-1, 1]) {
+    block(m.warn, 0.012, 0.09, hd * 1.32, [side * (hw + 0.006), high * 0.59, 0]);
+    block(m.dark, 0.012, 0.13, hd * 1.38, [side * (hw + 0.006), high * 0.38, 0]);
+    for (const end of [-1, 1]) wheel(kit, m.rubber, ...on([side * (hw - 0.075), 0.077, end * (hd - 0.065)]), 0.077, 0.06, turn);
+    kit.bar(on([side * hw * 0.81, high - 0.29, -hd]), on([side * hw * 0.81, high + 0.04, -hd - 0.09]), 0.035, 0.035, m.dark);
+  }
+  kit.bar(on([-hw * 0.81, high + 0.04, -hd - 0.09]), on([hw * 0.81, high + 0.04, -hd - 0.09]), 0.037, 0.037, m.silver, 0.03);
 }
 
-// The hose from the cart's port across the deck, under the nose and past the left blade's fore
-// point, to a port on the lift's chassis: a pale hose lying on the deck along plan.js DRESS.hose,
-// rising to the port at each end.
-function hose(kit, mat) {
-  const r = 0.045;
-  const route = DRESS.hose;
-  const [ex, ez] = route[route.length - 1];
-  const points = [
-    new THREE.Vector3(...onCart(PORT.to)),
-    ...route.slice(0, -1).map(([x, z], i) => new THREE.Vector3(x, i === 0 ? 0.1 : r + 0.015, z)),
-    new THREE.Vector3(ex, r + 0.015, ez + 0.5),
-    new THREE.Vector3(ex, 0.25, ez),
-  ];
-  // The smooth run through those points, sampled and held off the deck where it would sag into it.
-  const run = new THREE.CatmullRomCurve3(points, false, 'centripetal').getPoints(56);
-  for (const p of run) p.y = Math.max(p.y, r + 0.005);
-  kit.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(run), 28, r, 6, false), mat.pale);
-  kit.add(new THREE.CylinderGeometry(0.055, 0.055, 0.08, 6), mat.steel, ex, 0.25, ez - 0.02, 0, Math.PI / 2);
+function leads(kit, m, second) {
+  const [ex, ez] = DRESS.hose.at(-1);
+  const [px, , pz] = onCart(PORT.to);
+  // The pale line stays on the outboard apron, curving around the fighter's nose and
+  // the front of the stair. The diagnostic lead loops back on the carts' side.
+  const tube = (points, radius, segments, mat) => {
+    const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+    const hose = new THREE.TubeGeometry(path, segments, radius, 4);
+    const p = hose.attributes.position;
+    for (let i = 0; i < p.count; i += 1) p.setY(i, Math.max(p.getY(i), 0.014));
+    kit.add(hose, mat);
+  };
+  kit.bar(onCart(PORT.from), onCart(PORT.to), 0.071, 0.072, m.silver);
+  tube([onCart(PORT.to), [px + 0.14, 0.085, pz - 0.21], [-3.0, 0.058, 8.1], [-0.65, 0.056, 8.64],
+    [2.25, 0.058, 7.78], [2.82, 0.056, 5.1], [ex - 0.20, 0.057, ez + 0.46], [ex, 0.25, ez]], 0.040, 18, m.ivory);
+  box(kit, m.silver, 0.11, 0.10, 0.10, ex, 0.25, ez - 0.022);
+  const [x, z] = second.at;
+  tube([[x - 0.03, 0.24, z + 0.40], [x + 0.18, 0.047, z + 0.67], [x + 0.20, 0.043, z + 1.06],
+    [x - 0.23, 0.042, z + 1.32], [px - 0.22, 0.044, pz + 0.8], [px - 0.07, 0.17, pz + 0.32]], 0.025, 10, m.dark);
 }
 
-///////////////
-// The berth
-///////////////
+function workStands(kit, m) {
+  for (const [x, z, top] of [[-3.65, -2.85, 0.58], [3.88, 1.46, 1.25]]) {
+    const lift = { x0: x - 0.53, x1: x + 0.53, z0: z - 0.36, z1: z + 0.36, chassis: 0.16, under: top - 0.08, stages: 1 };
+    scissors(kit, m, lift, false);
+    box(kit, m.green, 1.14, 0.10, 0.80, x, top - 0.05, z);
+    box(kit, m.grey, 0.94, 0.013, 0.58, x, top + 0.006, z);
+    for (const sx of [-1, 1]) box(kit, m.green, 0.044, 0.28, 0.043, x + sx * 0.48, top + 0.14, z - 0.33);
+    kit.bar([x - 0.49, top + 0.27, z - 0.33], [x + 0.49, top + 0.27, z - 0.33], 0.043, 0.043, m.green);
+  }
+  for (const [x, z, turn] of [[-3.5, 3.8, -0.4], [1.76, -3.65, 0.3], [4.1, -0.85, -0.4]]) {
+    box(kit, m.dark, 0.45, 0.06, 0.30, x, 0.04, z, turn);
+    box(kit, m.grey, 0.31, 0.19, 0.17, x, 0.17, z, turn, -0.45);
+    kit.add(new THREE.PlaneGeometry(0.26, 0.09), m.lens, x + Math.sin(turn) * 0.079, 0.208, z + Math.cos(turn) * 0.079, turn, -0.45);
+  }
+  // Portable hose reel with a pale end plate and a darker recessed hub.
+  const [x, y, z] = [-4.08, 0.225, 8.29];
+  box(kit, m.grey, 0.42, 0.045, 0.34, x, 0.025, z);
+  kit.add(new THREE.CylinderGeometry(0.20, 0.20, 0.24, 8), m.silver, x, y, z, 0, 0, Math.PI / 2);
+  kit.add(new THREE.CircleGeometry(0.123, 8), m.dark, x + 0.122, y, z, Math.PI / 2);
+  kit.add(new THREE.CircleGeometry(0.073, 6), m.bronze, x + 0.124, y, z, Math.PI / 2);
+}
 
-// The berth: the work platform with its lamp, the hangar's dressing, and the gate's leaf on its
-// hinge, all in the one ground group. The leaf swings in as the canopy lifts (doors).
+// A partial bulkhead leaves the hangar opening visible off the port side. The ceiling rail
+// has its own practicals and the crane hook hangs from a compact trolley on twin cables.
+function bulkhead(kit, m) {
+  const z = -7.45;
+  box(kit, m.dark, 8.8, 7.72, 0.19, -0.3, 3.865, z);
+  for (const x of [-3.2, -0.32, 2.56]) {
+    box(kit, m.wall, 2.70, 7.48, 0.16, x, 3.87, z + 0.12);
+    box(kit, m.silver, 1.64, 1.52, 0.066, x, 1.02, z + 0.205);
+    for (const i of [0, 1, 2]) kit.add(new THREE.PlaneGeometry(0.34, 0.026), m.dark, x - 0.49, 0.48 + i * 0.074, z + 0.24);
+  }
+  for (const x of [-4.66, -1.80, 1.08, 3.97]) {
+    const lower = [x, 1.15, z + 0.24];
+    const upper = [x, 6.19, z + 0.24];
+    kit.bar([x, 0.16, z + 0.68], lower, 0.26, 0.31, m.silver, 0.16);
+    kit.bar(lower, upper, 0.25, 0.27, m.silver, 0.14);
+    kit.bar(upper, [x, 7.72, z + 0.61], 0.26, 0.27, m.wall, 0.14);
+    for (const dx of [-0.23, -0.12]) {
+      kit.add(new THREE.CylinderGeometry(0.043, 0.043, 6.86, 5, 1, true), m.grey, x + dx, 3.80, z + 0.32);
+    }
+  }
+  box(kit, m.dark, 0.18, 5.86, 2.9, 4.04, 2.93, -6.08);
+  box(kit, m.wall, 0.06, 5.52, 2.72, 3.93, 2.95, -6.10);
+
+  box(kit, m.grey, 11.45, 0.22, 0.48, -1.13, 7.66, -6.7);
+  for (const x of [-5.77, -3.74, -1.71, 0.32, 2.35, 4.12]) {
+    box(kit, m.dark, 1.54, 0.15, 0.33, x, 7.54, -6.65);
+    kit.add(new THREE.PlaneGeometry(1.32, 0.25), m.lens, x, 7.464, -6.65, 0, Math.PI / 2);
+  }
+  const [x, hookZ] = [-5.74, -6.60];
+  box(kit, m.gold, 0.60, 0.27, 0.40, x, 7.35, hookZ);
+  for (const dx of [-0.105, 0.105]) kit.bar([x + dx, 7.26, hookZ], [x + dx, 5.16, hookZ], 0.041, 0.041, m.grey);
+  box(kit, m.gold, 0.38, 0.25, 0.22, x, 5.12, hookZ);
+  const hook = new THREE.Shape([[-0.11, 0.05], [0.08, 0.05], [0.10, -0.18], [0.23, -0.20], [0.32, -0.08],
+    [0.38, -0.15], [0.34, -0.30], [0.23, -0.40], [0.05, -0.39], [-0.08, -0.28]].map(([x, y]) => new THREE.Vector2(x, y)));
+  kit.add(new THREE.ExtrudeGeometry(hook, { depth: 0.11, bevelEnabled: false }), m.silver, x, 4.98, hookZ - 0.055);
+}
+
 export function berth(g) {
   const base = ground(g);
   const kit = batch();
-  const mat = {
-    green: std(PAL.liftGreen, { rough: 0.55, metal: 0.15 }),
-    arm: std('#2D6B2A', { rough: 0.55, metal: 0.2 }),
-    steel: std('#8E96A0', { rough: 0.45, metal: 0.55 }),
-    column: std('#7A828C', { rough: 0.65, metal: 0.2 }),
-    dark: std('#2A2E34', { rough: 0.8, metal: 0.1 }),
-    rubber: std('#17191C', { rough: 0.9 }),
-    pad: std('#454B54', { rough: 0.85 }),
-    warn: std(PAL.hazard, { rough: 0.6 }),
-    plate: std('#4A515B', { rough: 0.7, metal: 0.3 }),
-    tank: std('#DCE1E6', { rough: 0.45, metal: 0.1, flat: false }),
-    bronze: std('#C49A55', { rough: 0.5, metal: 0.3, flat: false }),
-    gold: std(PAL.ring, { rough: 0.35, metal: 0.6, side: THREE.DoubleSide }),
-    grey: std('#A3AAB3', { rough: 0.55, metal: 0.25 }),
-    pale: std('#C9CED4', { rough: 0.6, flat: false }),
-  };
-  platform(kit, mat);
-  tanks(kit, mat);
-  cart(base, kit, mat);
-  hose(kit, mat);
-  kit.done(base);
-  markings(base);
-  glow(base, '#FFE9C2', 0.8, STAND.outer - 0.02, DECK + STAND.rail, STAND.z0 + 0.02, 0.7);
+  const mat = materials();
+  const lamp = platform(kit, mat);
+  const leaf = joins(kit, mat, base);
+  deck(base);
 
-  // The gate's leaf: a top rail, a mid rail and a stile, hung on the after gate post and swinging
-  // in toward the cockpit about it (doors).
-  const { gate, z0, z1, rail } = STAND;
-  const leaf = hinge(base, gate, DECK, z1 - 0.02);
-  const span = z1 - z0 - 0.08;
-  const hang = batch();
-  for (const y of [0.5, rail - 0.04]) hang.bar([0, y, 0], [0, y, -span], 0.04, 0.04, mat.green, 0.04);
-  hang.add(new THREE.BoxGeometry(0.04, rail - 0.1, 0.04), mat.green, 0, (rail + 0.02) / 2, -span);
-  hang.add(new THREE.BoxGeometry(0.045, 0.08, 0.045), mat.warn, 0, rail - 0.04, -span);
-  hang.done(leaf, false);
+  const dressing = new THREE.Group();
+  dressing.name = 'arwing-service-dressing';
+  base.add(dressing);
+  const second = { at: [-3.03, 6.61], half: [0.43, 0.32], high: 0.97, turn: -0.26 };
+  tanks(kit, mat);
+  cart(dressing, kit, mat, DRESS.cart, false);
+  cart(dressing, kit, mat, second, true);
+  workStands(kit, mat);
+  leads(kit, mat, second);
+  bulkhead(kit, mat);
+  kit.done(base);
+  glow(base, '#D1EDFF', 0.44, lamp[0], lamp[1], lamp[2] + 0.08, 0.38);
   return { base, leaf };
 }

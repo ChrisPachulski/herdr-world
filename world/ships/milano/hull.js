@@ -1,1195 +1,1060 @@
-// The Milano's hull, as the films show it (design.md beside this file, "What the ship is"; frames 01
-// to 16 and 28): a short, broad arrowhead, wider than it is long. A pointed beak low at the front, the
-// tall clear bubble of the canopy on the top of the prow, and behind it a flat-topped body that ends
-// just behind the wings. A deep-chord slab of a main wing is hinged along each shoulder, swept back
-// from beside the canopy, with a white ring on its upper face near the tip and three long thin blades
-// pivoted together under its trailing edge, which fan out past the tip in flight. Four round engine
-// pods hang under and behind the wings, two a side, the rear pair lower, each turning its nozzle down
-// to lift; three rounded gun pods sit in a row under each wing; dense grey machinery and rows of round
-// ring lights cover the underside.
-//
-// The paint (kit.js PALETTE, frames 01, 02, 04, 05, 08): muted orange-gold down the middle of the
-// top, over the nose and round the canopy; slate blue-grey flanks and wings; a white V bordering the
-// canopy's thick slate surround, bold white stripes across the wings, orange along their leading
-// edges and tips; grey machinery underneath; riveted panel lines and grime over all of it. The
-// marking (03), a navy panel with a yellow double chevron over a red disc and its glyph, is on the
-// port side beside the canopy; the frames do not show the starboard side, so it is bare. The canopy is
-// the Vol. 1 bubble: clear glass, one heavy blue-grey hoop across its front, the centre bar along its
-// crown, a long side pane each side, pistons on the nose cheeks.
-//
-// Its belly is flat at BELLY under the rooms, with a round hole over the hatch, which ways.js closes
-// with its door and its lit tube. Four short stout legs hold it low on its berth.
-//
-// What moves is handed over on the body (flight.js keeps it frame by frame):
-//
-//   g.userData.milano = { pose(k, s), burn(level), k, s }
-//
-// pose turns each wing about its hinge to plan.js pose(k).raise and its blades pose(k).fan of the way
-// to their fan, and the four pods' nozzles s of the way to SWIVEL, nozzle down; burn lights the pods'
-// glows (blue-white ahead, white astern), the ring lights, the wing rings and the flank lamps.
-import { THREE, std, glow, canvasTex } from '../../../storyboard/rig.js';
+// Milano's exterior. The shell stands outside the plan's rooms and opens around the belly hatch.
+// Flight turns the wings, feathers and rear nozzles and varies the engine and belly lights.
+import { THREE, basic, canvasTex, std } from '../../../storyboard/rig.js';
 import { leg } from '../stock.js';
-import { HULL, SKIN, BELLY, DECK, ROOF, WAIST, STERN, QUARTERS_END, COCKPIT, CANOPY, HOOP, BAR, WING, BLADES, PODS, PADS, HATCH, SEATS, LAYOUT, SWIVEL, canopyAt, rowAt, wallAt, pose as poseOf } from './plan.js';
-import { PALETTE, LAMP, lit, materials, hash, loft, bin, quad, block, cube, rod, pipe, mesh, unit } from './kit.js';
+import {
+  AFT_WINDOW, BELLY, CANOPY, CANOPY_FRAME, COCKPIT, DECK, HATCH, HOOP, HULL, LAYOUT, LINING,
+  PADS, PODS, QUARTERS_END, ROOF, SEATS, SKIN, STERN, SWIVEL, WAIST, WING, BLADES,
+  canopyAt, canopyPoint, frontFrameAt, pose as poseOf, rowAt,
+} from './plan.js';
+import { bin, cube, hash, mesh, pipe, quad, rod, unit } from './kit.js';
 
 export { create, shine, stage, SECONDS } from './jump.js';
 
-const TAU = Math.PI * 2;
-const [, NOSE_Y, NOSE_Z] = HULL.nose;
-const CANOPY_AFT = CANOPY[0][0];
-const CANOPY_FORE = CANOPY[CANOPY.length - 1][0];
+const TAU = 2 * Math.PI;
+const SIDES = [-1, 1];
+const UP = [0, 1, 0];
+const DOWN = [0, -1, 0];
+const BACK = [0, 0, -1];
+const FRONT = [0, 0, 1];
 const [HX, HZ] = HATCH.at;
+const NOSE = HULL.nose[2];
+const GLASS_AFT = CANOPY[0][0];
+const GLASS_FORE = CANOPY.at(-1)[0];
+const GLASS_Z = CANOPY.map(([z]) => z);
 
-///////////////
-// The body's shape
-///////////////
+const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
+const sub = (a, b) => add(a, b, -1);
+const mid = (a, b) => add(a, sub(b, a), 0.5);
+const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y * a];
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+const mix = (a, b, t) => a + (b - a) * t;
 
-// The body, station by station, aft to fore: [z, half-width at the waist, the waist's height, the
-// belly's half-width, the belly's height, the shoulder (where the top meets the flank and the wing is
-// hinged) out and up, the spine's height, and the flat of the top's half-width]. Under the canopy the
-// top is the canopy's surround instead (topHalf). Broadest by the table, narrowing under the cockpit
-// to the beak, the belly sweeping up from the chin to the tip.
-const BODY = [
-  // z          waist             belly             shoulder    spine            flat
-  [HULL.stern, 2.45, WAIST,      1.6, BELLY,       2.2, 3.95,  4.75,            0.9],
-  [-4.6,       2.92, WAIST,       1.95, BELLY,      2.7, 4.02,  4.88,            1.15],
-  [-3.0,       3.22, WAIST,       2.25, BELLY,      3.02, 4.08, HULL.top,        1.4],
-  [-1.0,       3.45, WAIST,       2.45, BELLY,      3.26, 4.12, HULL.top,        1.55],
-  [1.0,        HULL.shoulder, WAIST, 2.55, BELLY,   3.36, 4.12, HULL.top,        1.65],
-  [2.4,        HULL.shoulder, WAIST, 2.55, BELLY,   3.35, 4.12, HULL.top,        1.6],
-  [3.3,        3.5, WAIST,        2.5, BELLY,       3.3, 4.15,  HULL.top,        1.5],
-  [3.8,        3.45, WAIST,       2.5, BELLY,       3.25, 4.2,  HULL.top,        1.5],
-  [4.4,        3.38, WAIST,       2.45, BELLY,      3.2, 4.22,  HULL.top,        1.5],
-  [5.4,        3.22, WAIST,       2.35, BELLY,      3.0, 4.28,  HULL.top,        1.4],
-  [6.6,        3.0, WAIST,        2.2, BELLY,       2.8, 4.32,  HULL.top,        1.3],
-  [7.8,        2.72, WAIST,       2.0, BELLY,       2.5, 4.35,  HULL.top,        1.2],
-  [HULL.chin,  2.48, WAIST,       1.85, BELLY,      2.25, 4.36, HULL.top,        1.1],
-  [9.2,        2.22, WAIST,       1.8, 2.0,         2.05, 4.38, HULL.top,        1.0],
-  [9.6,        2.0, 3.45,         1.58, 2.15,       1.88, 4.4,  HULL.top,        0.9],
-  [9.9,        1.82, 3.5,         1.4, 2.3,         1.72, 4.4,  HULL.top,        0.8],
-  [10.2,       1.6, 3.6,          1.2, 2.45,        1.52, 4.4,  5.4,             0.6],
-  [10.55,      1.3, 3.7,          0.95, 2.7,        1.25, 4.4,  5.45,            0.35],
-  [11.0,       0.95, 3.8,         0.65, 3.0,        0.9, 4.35,  5.0,             0.35],
-  [11.5,       0.55, 3.85,        0.38, 3.4,        0.52, 4.2,  4.5,             0.2],
-  [11.85,      0.25, 3.88,        0.17, 3.7,        0.24, 4.0,  4.1,             0.08],
-  [NOSE_Z,     0.04, NOSE_Y,      0.03, NOSE_Y - 0.02, 0.04, NOSE_Y, NOSE_Y + 0.02, 0.02],
-];
+// The window sits between swept corners, above a stern that rakes out of the belly.
+const sternRake = (x, y) => Math.min(0.27, Math.abs(x) * 0.21 + 0.25 * Math.max(0, 3.1 - y) + 0.22 * Math.max(0, y - 4.1));
 
-// The stations the skin is lofted through: the body's, and under the canopy every arch of it and
-// halfway between, so the surround follows the glass.
-const Z = [HULL.stern, -4.6, -3.0, -1.0, 1.0, 2.4, 3.3, 3.8, 4.1, 4.4, 4.9, 5.4, 6.0, 6.6, 7.2, 7.8, 8.3, HULL.chin, 8.8, 9.2, 9.6, 9.9, 10.2, 10.55, 11.0, 11.5, 11.85, NOSE_Z];
-const inCanopy = (z) => z >= CANOPY_AFT - 1e-6 && z <= CANOPY_FORE + 1e-6;
-const GLASS_Z = Z.filter(inCanopy);
-
-// A point [x, y] at z pushed out to stand SKIN clear of the main deck's lining, where the rooms are.
-function clear(z, [x, y]) {
-  if (z < STERN || z > QUARTERS_END || y < DECK || y > ROOF) return [x, y];
-  return [Math.max(x, wallAt(z, y) + SKIN), y];
-}
-
-// The top at z, port half, from the middle out to the shoulder: five [x, y] points. Under the canopy
-// it starts at the glass's sill and rises to the surround's thick lip before falling to the shoulder;
-// elsewhere it is the flat spine, rounding over to the shoulder.
-function topHalf(z) {
-  const [, , , , , xs, ys, yt, wt] = rowAt(BODY, z);
-  let points;
-  if (inCanopy(z)) {
-    const [, cw, cs] = canopyAt(z);
-    const rim = [cw + 0.5, cs - 0.18];
-    const out = Math.max(xs, rim[0] + 0.04);
-    points = [[cw, cs], [cw + 0.2, cs + 0.05], rim, [rim[0] + 0.6 * (out - rim[0]), ys + 0.45 * (rim[1] - ys)], [out, ys]];
-  } else {
-    points = [[0.35 * wt, yt], [wt, yt - 0.02], [wt + 0.45 * (xs - wt), yt - 0.12], [wt + 0.8 * (xs - wt), ys + 0.35 * (yt - ys)], [xs, ys]];
-  }
-  return points.map((p) => clear(z, p));
-}
-
-// The flank and belly at z, port half, from the shoulder down: the shoulder, the upper flank, the
-// waist, the lower flank, the chine and the belly's middle.
-function lowerHalf(z) {
-  const [, w, yw, wb, yb, xs, ys] = rowAt(BODY, z);
-  const points = [[xs, ys], [w * 0.985, (ys + yw) / 2], [w, yw], [w * 0.9, yb + 0.45 * (yw - yb)], [wb, yb], [wb * 0.45, yb]];   // the lower flank tucked under to the belly
-  return points.map((p) => clear(z, p));
-}
-
-const mirror = ([x, y]) => [-x, y];
-const at = (z) => ([x, y]) => [x, y, z];
-
-// Whole rings: the top from the starboard shoulder over to the port one, and the flank and belly
-// from the starboard shoulder under to the port one.
-const topRing = (z) => [...topHalf(z).slice().reverse().map(mirror), ...topHalf(z)].map(at(z));
-const lowerRing = (z) => [...lowerHalf(z).map(mirror), ...lowerHalf(z).slice().reverse()].map(at(z));
-
-// One coordinate of a run of [x, y] points read at a value of the other: at x (`axis` 'x') or at y.
-function along(points, value, axis) {
-  const key = axis === 'x' ? 0 : 1;
-  const other = 1 - key;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const [a, b] = [points[i][key], points[i + 1][key]];
-    if ((value - a) * (value - b) <= 0 && a !== b) return points[i][other] + ((points[i + 1][other] - points[i][other]) * (value - a)) / (b - a);
-  }
-  const first = Math.abs(value - points[0][key]) < Math.abs(value - points[points.length - 1][key]);
-  return first ? points[0][other] : points[points.length - 1][other];
-}
-
-// The top's height over x at z; how far out the flank is at height y at z; the underside's height
-// under x at z.
-const topY = (x, z) => along(topHalf(z), Math.abs(x), 'x');
-const flankX = (z, y) => along(lowerHalf(z).slice(0, 5), y, 'y');
-const underY = (x, z) => along(lowerHalf(z).slice(0, 5).reverse(), Math.abs(x), 'x');
-const underWide = (z) => lowerHalf(z)[4][0];   // the flat belly's half-width at z
-
-// The canopy's arch at z as `n` points sill to sill, as plan.js's arch() draws it.
-function archN([z, w, yb, ya], n, grow = 0) {
-  const points = [];
-  for (let i = 0; i < n; i += 1) {
-    const f = (Math.PI * i) / (n - 1);
-    points.push([-(w + grow) * Math.cos(f), yb + (ya - yb + grow) * Math.sin(f), z]);
-  }
-  return points;
-}
-
-// The wing's thickness `out` from its hinge, and its leading and trailing edges' z there.
-const SPAN = Math.max(...WING.outline.map(([o]) => o));
-const thickAt = (out) => WING.thick[0] + ((WING.thick[1] - WING.thick[0]) * Math.min(out, SPAN)) / SPAN;
-const LEADING = WING.outline.slice(0, 5);
-const TRAILING = WING.outline.slice(4).reverse();
-const leadAt = (out) => along(LEADING, out, 'x');
-const trailAt = (out) => along(TRAILING, out, 'x');
-
-///////////////
-// Small shapes
-///////////////
-
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dotOf = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
-// One flat triangle, turned to face `facing`.
 function tri(into, corners, facing, uvs = [[0, 0], [1, 0], [0, 1]]) {
   const n = unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])));
-  const flip = dotOf(n, facing) < 0;
-  const normal = flip ? n.map((v) => -v) : n;
-  for (const k of flip ? [0, 2, 1] : [0, 1, 2]) {
+  const forward = dot(n, facing) >= 0;
+  for (const k of forward ? [0, 1, 2] : [0, 2, 1]) {
     into.position.push(...corners[k]);
-    into.normal.push(...normal);
+    into.normal.push(...(forward ? n : n.map((v) => -v)));
     into.uv.push(...uvs[k]);
   }
 }
 
-// A flat ring across y at [x, y, z], radii r0 to r1, facing up (1) or down (-1).
-function ringFlat(into, [x, y, z], r0, r1, facing, sides = 16) {
-  for (let k = 0; k < sides; k += 1) {
-    const [a, b] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
-    const on = (r, t) => [x + r * Math.cos(t), y, z + r * Math.sin(t)];
-    if (r0 > 0) quad(into, [on(r0, a), on(r0, b), on(r1, b), on(r1, a)], [0, facing, 0]);
-    else tri(into, [[x, y, z], on(r1, a), on(r1, b)], [0, facing, 0]);
+function draw(parent, mats, bins, shadows = true) {
+  for (const [name, into] of Object.entries(bins)) {
+    const made = mesh(parent, into, mats[name], `${parent.name}-${name}`);
+    if (!made) continue;
+    made.castShadow = shadows;
+    made.receiveShadow = true;
   }
 }
 
-// A shape turned about the line from `c` along `axis`: `profile` is [radius, distance along] from
-// its front to its back; every face looks out of it. Gathered into `into`.
-function turned(into, c, axis, profile, sides = 10) {
-  const w = unit(axis);
-  const u = unit(Math.abs(w[1]) > 0.9 ? cross(w, [1, 0, 0]) : cross(w, [0, 1, 0]));
-  const v = cross(w, u);
-  const point = (r, d, t) => [0, 1, 2].map((i) => c[i] + w[i] * d + r * (Math.cos(t) * u[i] + Math.sin(t) * v[i]));
-  for (let i = 0; i < profile.length - 1; i += 1) {
-    const [[r0, d0], [r1, d1]] = [profile[i], profile[i + 1]];
-    for (let k = 0; k < sides; k += 1) {
-      const [a, b] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
-      const m = (a + b) / 2;
-      const radial = [0, 1, 2].map((j) => Math.cos(m) * u[j] + Math.sin(m) * v[j]);
-      const facing = add(radial.map((x) => x * (d1 - d0)), w, r0 - r1);
-      if (Math.hypot(...facing) < 1e-9) continue;
-      if (r0 < 1e-6) tri(into, [point(0, d0, 0), point(r1, d1, b), point(r1, d1, a)], facing);
-      else if (r1 < 1e-6) tri(into, [point(r0, d0, a), point(r0, d0, b), point(0, d1, 0)], facing);
-      else quad(into, [point(r0, d0, a), point(r0, d0, b), point(r1, d1, b), point(r1, d1, a)], facing);
+const binsOf = (...names) => Object.fromEntries(names.map((name) => [name, bin()]));
+function group(parent, name) {
+  const part = new THREE.Group();
+  part.name = name;
+  parent.add(part);
+  return part;
+}
+
+// A joint strip lies against the skin, with a bright bevel on either side of a dark seam.
+function strip(into, a, b, normal, width, depth) {
+  const across = unit(cross(normal, sub(b, a)));
+  const corners = [add(a, across, -width / 2), add(b, across, -width / 2), add(b, across, width / 2), add(a, across, width / 2)];
+  const ridge = corners.map((p) => add(p, normal, depth));
+  quad(into, ridge, normal);
+  if (!depth) return;
+  for (const [i, j] of [[0, 1], [2, 3]]) {
+    quad(into, [corners[i], corners[j], ridge[j], ridge[i]], add(normal, across, i === 0 ? -1 : 1));
+  }
+}
+
+// A turned profile, in local metres along the axis. Reversing the normal makes the inner well.
+function turned(into, centre, axis, profile, sides, inward = false) {
+  const first = unit(cross(Math.abs(axis[1]) > 0.9 ? FRONT : UP, axis));
+  const second = cross(axis, first);
+  for (let j = 0; j < sides; j += 1) {
+    const around = [j, j + 1].map((i) => add(first.map((v) => v * Math.cos(i * TAU / sides)), second, Math.sin(i * TAU / sides)));
+    const facing = mid(...around).map((v) => inward ? -v : v);
+    const point = ([z, r], i) => add(add(centre, axis, z), around[i], r);
+    for (let i = 1; i < profile.length; i += 1) {
+      const [a, b] = [profile[i - 1], profile[i]];
+      const normal = a[0] === b[0] ? axis.map((v) => a[1] < b[1] ? -v : v) : facing;
+      const smooth = (radial) => {
+        if (a[0] === b[0]) return normal;
+        const slope = (b[1] - a[1]) / (b[0] - a[0]);
+        return unit(add(radial, axis, -slope)).map((v) => inward ? -v : v);
+      };
+      const [n0, n1] = around.map(smooth);
+      const uv = (r, k) => [((j + k) / sides) * TAU * r[1] * 0.52, r[0] * 0.5];
+      quad(into, [point(a, 0), point(a, 1), point(b, 1), point(b, 0)], normal,
+        [uv(a, 0), uv(a, 1), uv(b, 1), uv(b, 0)], [n0, n1, n1, n0]);
     }
   }
 }
 
-// A smooth shape turned about z, in a mesh of its own at `c` in `parent`: `profile` is [radius, z]
-// with z rising, so each face looks out.
-function lathe(parent, c, profile, material, segments = 16) {
-  const made = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments), material);
-  made.rotation.x = Math.PI / 2;                    // the profile's y runs along +z
-  made.position.set(...c);
-  made.castShadow = true;
-  parent.add(made);
-  return made;
+function disk(into, centre, axis, radius, sides = 20) {
+  const first = unit(cross(Math.abs(axis[1]) > 0.9 ? FRONT : UP, axis));
+  const second = cross(axis, first);
+  const uv = (a) => [0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)];
+  for (let i = 0; i < sides; i += 1) {
+    const [a, b] = [i * TAU / sides, (i + 1) * TAU / sides];
+    const point = (t) => add(add(centre, first, radius * Math.cos(t)), second, radius * Math.sin(t));
+    tri(into, [centre, point(a), point(b)], axis, [[0.5, 0.5], uv(a), uv(b)]);
+  }
 }
 
-// A flat strip from a to b, `wide` across `side` and `thick` through it. Gathered into `into`.
-function strip(into, a, b, side, wide, thick) {
-  const run = unit(sub(b, a));
-  const across = unit(side);
-  const up = unit(cross(run, across));
-  block(into, add(a, sub(b, a), 0.5), [across, up, run], [wide / 2, thick / 2, Math.hypot(...sub(b, a)) / 2]);
-}
-
-///////////////
-// The paint
-///////////////
-
-// The top is painted on one canvas laid over it from above, metres to pixels.
-const TOP = { x0: -3.8, x1: 3.8, z0: HULL.stern - 0.2, z1: NOSE_Z + 0.2, ppm: 128 };
-const TOP_W = Math.round((TOP.x1 - TOP.x0) * TOP.ppm);
-const TOP_H = Math.round((TOP.z1 - TOP.z0) * TOP.ppm);
-const topPx = (x, z) => [(x - TOP.x0) * TOP.ppm, (TOP.z1 - z) * TOP.ppm];
-
-// The wing's upper face likewise, [out, z] in the wing's own frame.
-const WT = { o0: -0.1, o1: 7.6, z0: -6.2, z1: 3.6, ppm: 128 };
-const WT_W = Math.round((WT.o1 - WT.o0) * WT.ppm);
-const WT_H = Math.round((WT.z1 - WT.z0) * WT.ppm);
-const wingPx = (o, z) => [(o - WT.o0) * WT.ppm, (WT.z1 - z) * WT.ppm];
-
-// Where the gold runs, half its width at z: down the middle, widest round the canopy, over the nose.
-const GOLD = [[TOP.z0, 1.2], [-3.5, 1.35], [0.5, 1.45], [2.6, 1.8], [4.0, 2.35], [6.0, 2.7], [8.0, 2.55], [9.5, 2.05], [10.6, 1.45], [11.4, 0.8], [TOP.z1, 0.15]];
-const goldAt = (z) => rowAt(GOLD, z)[1];
-
-// The white V bordering the canopy's surround, port half: from the beak round the surround and aft
-// to the wing's root.
-const V_LINE = [...Array.from({ length: 61 }, (_, i) => 10.4 - i * 0.1).map((z) => [canopyAt(z)[1] + 0.78, z]), [3.2, 3.0]];
-
-// The three slanted slot vents each side behind the canopy (02, 09): their middles, port.
-const VENTS = [[1.5, 2.95], [1.62, 2.45], [1.74, 1.95]];
-const VENT = { long: 0.5, wide: 0.11, slant: 0.6 };
-function ventCorners([x, z], side, lift = 0) {
-  const d = [Math.sin(VENT.slant) * side, Math.cos(VENT.slant)];
-  const n = [d[1] * side, -d[0] * side];
-  const flat = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [side * x + (d[0] * a * VENT.long) / 2 + (n[0] * b * VENT.wide) / 2, z + (d[1] * a * VENT.long) / 2 + (n[1] * b * VENT.wide) / 2]);
-  return flat.map(([px, pz]) => [px, topY(px, pz) + lift, pz]);
-}
-
-const rgba = (hex, a) => {
-  const c = new THREE.Color(hex);
-  return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
-};
-
-function polyline(pen, points) {
-  pen.beginPath();
-  points.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)));
-}
-
-// Soft round stains of grime, `count` of them about the canvas, seeded so they lie the same every
-// time; with `wrap`, drawn again across the edges so a repeating canvas has no seam.
-function grime(pen, w, h, count, seed, size, alpha, wrap = false) {
-  for (let i = 0; i < count; i += 1) {
-    const [x, y] = [hash(i, seed) * w, hash(i, seed + 1) * h];
-    const r = size * (0.3 + hash(i, seed + 2));
-    const shift = wrap ? [-1, 0, 1] : [0];
-    for (const dx of shift) {
-      for (const dy of shift) {
-        const [cx, cy] = [x + dx * w, y + dy * h];
-        const g = pen.createRadialGradient(cx, cy, 0, cx, cy, r);
-        g.addColorStop(0, rgba(PALETTE.grime, alpha * (0.4 + hash(i, seed + 3))));
-        g.addColorStop(1, rgba(PALETTE.grime, 0));
-        pen.fillStyle = g;
-        pen.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+function skinDetail() {
+  const tex = canvasTex(512, 512, (pen, w, h) => {
+    pen.fillStyle = '#e7e6e1';
+    pen.fillRect(0, 0, w, h);
+    for (let j = 0; j < 4; j += 1) {
+      const y = j * h / 4;
+      pen.fillStyle = ['#dde0e0', '#efefea', '#d5d5d1', '#ecebe7'][j];
+      pen.fillRect(0, y, w, h / 4);
+      pen.fillStyle = '#96989a';
+      pen.fillRect(0, y + 2, w, 1.5);
+      pen.fillStyle = '#f6f5ef';
+      pen.fillRect(0, y + 4, w, 1);
+      for (const x of [64 + j * 32, 304 + j * 24]) {
+        pen.fillStyle = '#97999a';
+        pen.fillRect(x, y + 4, 1.5, h / 4 - 5);
+        for (let i = 0; i < 7; i += 1) {
+          pen.fillStyle = '#a2a2a0';
+          pen.fillRect(x + 5, y + 11 + i * 16, 2.2, 2);
+        }
       }
     }
-  }
-}
-
-// A line of rivets from a to b (pixels), one every `step`, each light with a dark shadow under it.
-function rivets(pen, [ax, ay], [bx, by], step, r = 1.7) {
-  const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step));
-  for (let i = 0; i <= n; i += 1) {
-    const [x, y] = [ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n];
-    pen.fillStyle = 'rgba(20,20,22,0.45)';
-    pen.beginPath();
-    pen.arc(x + 0.8, y + 0.9, r, 0, TAU);
-    pen.fill();
-    pen.fillStyle = 'rgba(236,230,214,0.75)';
-    pen.beginPath();
-    pen.arc(x, y, r * 0.8, 0, TAU);
-    pen.fill();
-  }
-}
-
-// A seamless 4 m square of panel lines, rivets, scratches and grime, white where it leaves the paint
-// as it is: it multiplies whatever colour it is laid on (the flanks, the belly, the pods).
-function detailTexture() {
-  const S = 512;
-  const texture = canvasTex(S, S, (pen) => {
-    pen.fillStyle = '#FFFFFF';
-    pen.fillRect(0, 0, S, S);
-    grime(pen, S, S, 20, 11, 34, 0.12, true);
-    pen.strokeStyle = 'rgba(38,42,48,0.6)';
-    pen.lineWidth = 2;
-    const row = S / 4;
-    for (let r = 0; r < 4; r += 1) {
-      const y = r * row + 3;
-      polyline(pen, [[0, y], [S, y]]);
-      pen.stroke();
-      rivets(pen, [0, y + 6], [S, y + 6], 16);
-      for (let k = 0; k < 3; k += 1) {
-        const x = ((r % 2 ? 85 : 0) + k * 171) % S;
-        polyline(pen, [[x, y], [x, y + row]]);
-        pen.stroke();
-        rivets(pen, [x + 6, y + 10], [x + 6, y + row - 4], 16);
-      }
-    }
-    pen.strokeStyle = 'rgba(255,255,255,0.18)';
-    pen.lineWidth = 1;
-    for (let i = 0; i < 26; i += 1) {
-      const [x, y, a, l] = [hash(i, 40) * S, hash(i, 41) * S, hash(i, 42) * Math.PI, 10 + hash(i, 43) * 40];
-      polyline(pen, [[x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l]]);
-      pen.stroke();
+    for (let i = 0; i < 1650; i += 1) {
+      pen.fillStyle = i % 3 ? 'rgba(51,46,39,0.12)' : 'rgba(255,255,251,0.42)';
+      pen.fillRect(w * hash(i, 131), h * hash(i, 135), 1 + 7 * hash(i, 133) ** 3, 1.2);
     }
   });
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(0.25, 0.25);
-  return texture;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
-// The top's paint, from above: slate, the gold down the middle, panel lines and rivets, the canopy's
-// slate surround with its stencils, the white V, the slot vents and the soot behind them, grime.
-function paintTop(pen, w, h) {
-  pen.fillStyle = PALETTE.slate;
-  pen.fillRect(0, 0, w, h);
-  const zs = [];
-  for (let z = TOP.z0; z <= TOP.z1 + 1e-6; z += 0.1) zs.push(z);
-  pen.fillStyle = PALETTE.gold;
-  polyline(pen, [...zs.map((z) => topPx(goldAt(z), z)), ...zs.slice().reverse().map((z) => topPx(-goldAt(z), z))]);
-  pen.fill();
-  // A deeper orange where the gold meets the slate.
-  pen.lineWidth = 0.09 * TOP.ppm;
-  pen.strokeStyle = rgba(PALETTE.edge, 0.55);
-  for (const side of [-1, 1]) {
-    polyline(pen, zs.map((z) => topPx(side * (goldAt(z) - 0.05), z)));
-    pen.stroke();
-  }
-  // Panel lines down the length and across, staggered and riveted.
-  pen.strokeStyle = 'rgba(52,40,26,0.55)';
-  pen.lineWidth = 2;
-  const lanes = [0, 0.6, 1.25, 2.3, 2.9, 3.45];
-  for (const side of [-1, 1]) {
-    for (const x of lanes.slice(1)) {
-      const end = x < 1.3 ? 3.6 : 3.2;
-      polyline(pen, [topPx(side * x, TOP.z0), topPx(side * x, end)]);
-      pen.stroke();
-      rivets(pen, topPx(side * x + 0.05, TOP.z0), topPx(side * x + 0.05, end), 0.2 * TOP.ppm);
-    }
-    for (let i = 0; i < lanes.length - 1; i += 1) {
-      for (let z = TOP.z0 + 0.6 + (i % 2) * 0.55; z < 3.2; z += 1.1) {
-        polyline(pen, [topPx(side * lanes[i], z), topPx(side * lanes[i + 1], z)]);
-        pen.stroke();
-        rivets(pen, topPx(side * lanes[i], z - 0.05), topPx(side * lanes[i + 1], z - 0.05), 0.18 * TOP.ppm);
-      }
-    }
-    // Round the canopy, lines following the surround, and seams across them out to the slate.
-    for (const off of [0.68, 1.15]) {
-      polyline(pen, GLASS_Z.filter((z) => z >= 4.0).map((z) => topPx(side * (canopyAt(z)[1] + off), z)));
-      pen.stroke();
-    }
-    for (const z of [5.0, 6.3, 7.6, 8.9, 10.0]) {
-      const cw = canopyAt(z)[1];
-      const reach = Math.max(cw + 0.6, goldAt(z) + 0.4);
-      polyline(pen, [topPx(side * (cw + 0.5), z), topPx(side * reach, z - 0.25)]);
-      pen.stroke();
-      rivets(pen, topPx(side * (cw + 0.55), z - 0.06), topPx(side * reach, z - 0.31), 0.18 * TOP.ppm);
-    }
-  }
-  for (const z of [10.9, 11.4]) {
-    polyline(pen, [topPx(-0.9, z), topPx(0.9, z)]);
-    pen.stroke();
-  }
-  // The canopy's surround, thick slate round the glass.
-  const glassZ = [];
-  for (let z = CANOPY_AFT; z <= CANOPY_FORE + 1e-6; z += 0.05) glassZ.push(z);
-  pen.fillStyle = PALETTE.frame;
-  polyline(pen, [topPx(0, CANOPY_AFT - 0.35), ...glassZ.map((z) => topPx(canopyAt(z)[1] + 0.52, z)), topPx(0, CANOPY_FORE + 0.32), ...glassZ.slice().reverse().map((z) => topPx(-canopyAt(z)[1] - 0.52, z))]);
-  pen.fill();
-  pen.strokeStyle = 'rgba(20,24,30,0.7)';
-  pen.lineWidth = 3;
-  for (const side of [-1, 1]) {
-    polyline(pen, glassZ.map((z) => topPx(side * (canopyAt(z)[1] + 0.3), z)));
-    pen.stroke();
-  }
-  // The white V.
-  pen.strokeStyle = PALETTE.white;
-  pen.lineJoin = 'round';
-  pen.lineWidth = 0.09 * TOP.ppm;
-  for (const side of [-1, 1]) {
-    polyline(pen, V_LINE.map(([x, z]) => topPx(side * x, z)));
-    pen.stroke();
-  }
-  // Stencils on the surround: short bars, arrows and dashes, white.
-  pen.fillStyle = PALETTE.white;
-  const s = TOP.ppm;
-  for (const side of [-1, 1]) {
-    for (const [z, kind] of [[4.9, 0], [6.2, 1], [7.5, 2], [8.7, 0], [9.9, 1]]) {
-      const [x, y] = topPx(side * (canopyAt(z)[1] + 0.34), z);
-      if (kind === 0) pen.fillRect(x - 0.03 * s, y - 0.16 * s, 0.06 * s, 0.32 * s);
-      if (kind === 1) {
-        polyline(pen, [[x - 0.07 * s, y + 0.1 * s], [x + 0.07 * s, y + 0.1 * s], [x, y - 0.12 * s]]);
-        pen.fill();
-      }
-      if (kind === 2) for (let i = 0; i < 4; i += 1) pen.fillRect(x - 0.03 * s, y - 0.2 * s + i * 0.11 * s, 0.06 * s, 0.06 * s);
-    }
-  }
-  // The slot vents, dark, with soot streaming aft of them.
-  for (const side of [-1, 1]) {
-    for (const v of VENTS) {
-      pen.fillStyle = '#16181B';
-      polyline(pen, ventCorners(v, side).map(([x, , z]) => topPx(x, z)));
-      pen.fill();
-      const [x, y] = topPx(side * v[0], v[1] - 0.45);
-      const g = pen.createRadialGradient(x, y, 0, x, y, 0.5 * s);
-      g.addColorStop(0, rgba('#1E1A16', 0.35));
-      g.addColorStop(1, rgba('#1E1A16', 0));
-      pen.fillStyle = g;
-      pen.fillRect(x - 0.5 * s, y - 0.5 * s, s, s);
-    }
-  }
-  grime(pen, w, h, 70, 70, 0.3 * s, 0.11);
-  pen.strokeStyle = 'rgba(255,248,230,0.16)';
-  pen.lineWidth = 1.2;
-  for (let i = 0; i < 60; i += 1) {
-    const [x, y, a, l] = [hash(i, 90) * w, hash(i, 91) * h, hash(i, 92) * Math.PI, 8 + hash(i, 93) * 50];
-    polyline(pen, [[x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l]]);
-    pen.stroke();
-  }
-}
+// The wing markings are drawn in wing coordinates, continuously across the cambered shell.
+const WING_UV = { x: [-0.45, 7.6], z: [-6.35, 3.6] };
+const wingUV = (x, z) => [(x - WING_UV.x[0]) / (WING_UV.x[1] - WING_UV.x[0]), (z - WING_UV.z[0]) / (WING_UV.z[1] - WING_UV.z[0])];
 
-// The wing's upper face: slate, bold white stripes across it, orange along the leading edge and over
-// the tip, the white ring near the tip, panel lines, rivets and grime.
-function paintWing(pen, w, h) {
-  pen.fillStyle = PALETTE.slate;
-  pen.fillRect(0, 0, w, h);
-  const stripe = (a, b, wide) => {
-    pen.strokeStyle = PALETTE.white;
-    pen.lineCap = 'butt';
-    pen.lineWidth = wide * WT.ppm;
-    polyline(pen, [wingPx(a, leadAt(a) + 0.4), wingPx(b, trailAt(b) - 0.4)]);
-    pen.stroke();
-  };
-  stripe(0.7, 2.9, 0.62);
-  stripe(3.3, 4.2, 0.2);
-  stripe(5.2, 4.2, 0.2);
-  // Orange along the leading edge and over the tip.
-  pen.fillStyle = PALETTE.edge;
-  polyline(pen, [...LEADING.map(([o, z]) => wingPx(o, z + 0.6)), ...LEADING.slice().reverse().map(([o, z]) => wingPx(o - 0.05, z - 0.27))]);
-  pen.fill();
-  const tip = WING.outline.slice(3, 6);
-  polyline(pen, [wingPx(tip[0][0] - 0.9, tip[0][1] + 0.4), wingPx(tip[0][0] + 0.4, tip[0][1] + 0.4), wingPx(tip[1][0] + 0.4, tip[1][1] - 0.2), wingPx(tip[2][0], tip[2][1] - 0.4), wingPx(tip[2][0] - 0.25, tip[2][1] + 0.35), wingPx(tip[1][0] - 0.45, tip[1][1] + 0.3)]);
-  pen.fill();
-  // Panel lines parallel to the leading edge and across the chord, riveted.
-  pen.strokeStyle = 'rgba(24,30,38,0.6)';
-  pen.lineWidth = 2;
-  for (const back of [0.45, 1.5, 2.6]) {
-    const run = LEADING.map(([o, z]) => wingPx(o - back * 0.45, z - back));
-    polyline(pen, run);
-    pen.stroke();
-    for (let i = 0; i < run.length - 1; i += 1) rivets(pen, run[i], run[i + 1], 0.2 * WT.ppm);
-  }
-  for (const o of [1.0, 2.0, 3.0, 4.2, 5.4, 6.4]) {
-    polyline(pen, [wingPx(o, leadAt(o)), wingPx(o + 0.5, trailAt(o + 0.5))]);
-    pen.stroke();
-    rivets(pen, wingPx(o + 0.06, leadAt(o) - 0.3), wingPx(o + 0.56, trailAt(o + 0.5) + 0.1), 0.2 * WT.ppm);
-  }
-  // The white ring.
-  const [cx, cy] = wingPx(...WING.ring.at);
-  pen.strokeStyle = PALETTE.white;
-  pen.lineWidth = WING.ring.band * WT.ppm;
-  pen.beginPath();
-  pen.arc(cx, cy, (WING.ring.r - WING.ring.band / 2) * WT.ppm, 0, TAU);
-  pen.stroke();
-  grime(pen, w, h, 40, 120, 0.25 * WT.ppm, 0.12);
-}
-
-// The white ring alone, with a faint halo, for the wing's glow.
-function paintRing(pen, w, h) {
-  pen.fillStyle = '#000000';
-  pen.fillRect(0, 0, w, h);
-  const [cx, cy] = wingPx(...WING.ring.at);
-  const r = (WING.ring.r - WING.ring.band / 2) * WT.ppm;
-  const g = pen.createRadialGradient(cx, cy, r * 0.5, cx, cy, r * 1.6);
-  g.addColorStop(0, 'rgba(90,110,130,0)');
-  g.addColorStop(0.5, 'rgba(90,110,130,0.5)');
-  g.addColorStop(1, 'rgba(90,110,130,0)');
-  pen.fillStyle = g;
-  pen.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
-  pen.strokeStyle = '#FFFFFF';
-  pen.lineWidth = WING.ring.band * WT.ppm;
-  pen.beginPath();
-  pen.arc(cx, cy, r, 0, TAU);
-  pen.stroke();
-}
-
-// A blade along its length: slate, an orange leading edge, a white band past its middle, orange at
-// the tip, seams across.
-function paintBlade(pen, w, h) {
-  pen.fillStyle = PALETTE.slate;
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = PALETTE.white;
-  pen.fillRect(w * 0.52, 0, w * 0.06, h);
-  pen.fillStyle = PALETTE.edge;
-  pen.fillRect(w * 0.86, 0, w * 0.14, h);
-  pen.fillRect(0, 0, w, h * 0.12);
-  pen.strokeStyle = 'rgba(20,24,30,0.6)';
-  pen.lineWidth = 2;
-  for (const f of [0.18, 0.36, 0.7]) {
-    polyline(pen, [[w * f, 0], [w * f, h]]);
-    pen.stroke();
-  }
-  grime(pen, w, h, 16, 150, h * 0.8, 0.25);
-}
-
-// The fan deep in a pod's intake.
-function paintFan(pen, w, h) {
-  const [cx, cy, r] = [w / 2, h / 2, w / 2];
-  pen.fillStyle = '#1C2026';
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#5A626C';
-  pen.lineWidth = w * 0.035;
-  for (let i = 0; i < 14; i += 1) {
-    const a = (i / 14) * TAU;
-    polyline(pen, [[cx + Math.cos(a) * r * 0.22, cy + Math.sin(a) * r * 0.22], [cx + Math.cos(a + 0.35) * r * 0.95, cy + Math.sin(a + 0.35) * r * 0.95]]);
-    pen.stroke();
-  }
-  pen.fillStyle = '#7D858E';
-  pen.beginPath();
-  pen.arc(cx, cy, r * 0.22, 0, TAU);
-  pen.fill();
-  pen.strokeStyle = '#3A4048';
-  pen.lineWidth = w * 0.05;
-  pen.beginPath();
-  pen.arc(cx, cy, r * 0.93, 0, TAU);
-  pen.stroke();
-}
-
-// The marking (frame 03) as seen from the port side, the nose to the left: a navy panel, a yellow
-// double chevron pointing down over a red disc carrying a yellow angular glyph, a black port in it.
-function paintMarking(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  const r = h * 0.08;
-  pen.fillStyle = PALETTE.navy;
-  pen.beginPath();
-  pen.moveTo(r, 4);
-  pen.lineTo(w - r, 4);
-  pen.quadraticCurveTo(w - 4, 4, w - 4, r);
-  pen.lineTo(w - 4, h - r);
-  pen.quadraticCurveTo(w - 4, h - 4, w - r, h - 4);
-  pen.lineTo(r, h - 4);
-  pen.quadraticCurveTo(4, h - 4, 4, h - r);
-  pen.lineTo(4, r);
-  pen.quadraticCurveTo(4, 4, r, 4);
-  pen.fill();
-  pen.strokeStyle = 'rgba(10,14,24,0.8)';
-  pen.lineWidth = 3;
-  pen.stroke();
-  const [dx, dy, dr] = [w * 0.6, h * 0.66, h * 0.27];
-  pen.fillStyle = PALETTE.red;
-  pen.beginPath();
-  pen.arc(dx, dy, dr, 0, TAU);
-  pen.fill();
-  pen.strokeStyle = PALETTE.yellow;
-  pen.lineCap = 'butt';
-  pen.lineJoin = 'miter';
-  pen.lineWidth = h * 0.065;
-  for (const k of [0, 1]) {
-    const [cx, cy] = [w * 0.44, h * 0.3 + k * h * 0.14];
-    polyline(pen, [[cx - w * 0.11, cy - h * 0.13], [cx, cy], [cx + w * 0.11, cy - h * 0.13]]);
-    pen.stroke();
-  }
-  pen.lineWidth = h * 0.06;
-  polyline(pen, [[dx - dr * 0.62, dy + dr * 0.72], [dx - dr * 0.05, dy - dr * 0.62], [dx + dr * 0.55, dy + dr * 0.72]]);
-  pen.stroke();
-  polyline(pen, [[dx - dr * 0.32, dy + dr * 0.22], [dx + dr * 0.3, dy + dr * 0.22]]);
-  pen.stroke();
-  pen.fillStyle = '#0C0D10';
-  pen.fillRect(dx - dr * 0.75, dy - dr * 0.2, dr * 0.42, dr * 0.2);
-  pen.fillStyle = 'rgba(200,200,190,0.5)';
-  for (let i = 0; i < 9; i += 1) {
-    for (const y of [14, h - 14]) {
+function wingPaint() {
+  return canvasTex(1024, 1280, (pen, w, h) => {
+    const xy = (x, z) => {
+      const [u, v] = wingUV(x, z);
+      return [w * u, h * (1 - v)];
+    };
+    const line = (a, b, colour, width) => {
+      pen.strokeStyle = colour;
+      pen.lineWidth = width;
       pen.beginPath();
-      pen.arc(14 + (i * (w - 28)) / 8, y, 2.2, 0, TAU);
-      pen.fill();
-    }
-  }
-  grime(pen, w, h, 14, 170, h * 0.25, 0.2);
-}
-
-// The stern's window of triangles from outside (frames 32, 33): dark glass in heavy frames.
-function paintWindow(pen, w, h) {
-  pen.fillStyle = PALETTE.frame;
-  pen.fillRect(0, 0, w, h);
-  const g = pen.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#2C3640');
-  g.addColorStop(1, '#151A20');
-  pen.fillStyle = g;
-  pen.fillRect(w * 0.04, h * 0.06, w * 0.92, h * 0.88);
-  pen.fillStyle = 'rgba(255,200,120,0.12)';
-  for (let i = 0; i < 6; i += 1) {
-    const x = w * (0.08 + i * 0.15);
-    polyline(pen, [[x, h * 0.94], [x + w * 0.075, h * 0.06], [x + w * 0.15, h * 0.94]]);
-    pen.fill();
-  }
-  pen.strokeStyle = PALETTE.frame;
-  pen.lineWidth = w * 0.022;
-  const cols = 7;
-  const cell = (w * 0.92) / cols;
-  for (let i = 0; i <= cols; i += 1) {
-    const x = w * 0.04 + i * cell;
-    polyline(pen, [[x, h * 0.06], [x + cell / 2, h * 0.5], [x, h * 0.94]]);
+      pen.moveTo(...xy(...a));
+      pen.lineTo(...xy(...b));
+      pen.stroke();
+    };
+    pen.fillStyle = '#4d627a';
+    pen.fillRect(0, 0, w, h);
+    line([0.2, -4.6], [3.9, 2.4], '#d1cec2', 63);
+    line([1.3, -5.6], [5, 1.4], '#dedbd0', 40);
+    line([4.15, -5.8], [6.65, -3.07], '#bb743e', 22);
+    const [x, y] = xy(...WING.ring.at);
+    pen.beginPath();
+    pen.strokeStyle = '#e5e0d3';
+    pen.lineWidth = 23;
+    pen.ellipse(x, y, WING.ring.r * 104, WING.ring.r * 106, 0, 0, TAU);
     pen.stroke();
-    if (i < cols) {
-      polyline(pen, [[x + cell / 2, h * 0.5], [x + cell, h * 0.06]]);
-      pen.stroke();
-      polyline(pen, [[x + cell / 2, h * 0.5], [x + cell, h * 0.94]]);
+    for (let i = 0; i < 13; i += 1) {
+      const z = -6.1 + 0.78 * i;
+      line([-0.5, z], [8, z - 2.1], 'rgba(27,36,45,0.50)', 2.2);
+      line([-0.5, z - 0.024], [8, z - 2.124], 'rgba(226,231,233,0.24)', 1.4);
+      for (let j = 0; j < 25; j += 1) {
+        const x = j * 0.32 - 0.4;
+        const [u, v] = xy(x, z - 0.055 - 2.1 * (x + 0.5) / 8.5);
+        pen.fillStyle = 'rgba(217,213,204,0.55)';
+        pen.fillRect(u, v, 2.1, 1.9);
+      }
+    }
+    for (let i = 0; i < 3200; i += 1) {
+      pen.fillStyle = i % 3 ? 'rgba(38,37,35,0.20)' : 'rgba(205,208,207,0.38)';
+      pen.fillRect(w * hash(i, 179), h * hash(i, 173), 1 + 8 * hash(i, 171) ** 4, 1.3);
+    }
+  });
+}
+
+function badgePaint() {
+  return canvasTex(512, 448, (pen, w, h) => {
+    const edge = pen.createRadialGradient(w * 0.52, h * 0.49, h * 0.23, w * 0.52, h * 0.49, h * 0.58);
+    edge.addColorStop(0, 'rgba(36, 52, 73, 0.95)');
+    edge.addColorStop(1, 'rgba(36, 52, 73, 0)');
+    pen.fillStyle = edge;
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#843C37';
+    pen.beginPath();
+    pen.arc(273, 281, 113, 0, TAU);
+    pen.fill();
+    pen.strokeStyle = '#B69A60';
+    pen.lineWidth = 21;
+    pen.lineJoin = 'miter';
+    for (const y of [54, 111]) {
+      pen.beginPath();
+      pen.moveTo(185, y);
+      pen.lineTo(267, y + 46);
+      pen.lineTo(342, y);
       pen.stroke();
     }
-  }
-  polyline(pen, [[w * 0.04, h * 0.5], [w * 0.96, h * 0.5]]);
-  pen.stroke();
+    pen.beginPath();
+    pen.moveTo(209, 330);
+    pen.lineTo(285, 210);
+    pen.lineTo(346, 330);
+    pen.moveTo(255, 327);
+    pen.lineTo(282, 293);
+    pen.lineTo(310, 293);
+    pen.stroke();
+    for (const y of [205, 315]) {
+      pen.fillStyle = 'rgba(28,39,52,0.52)';
+      pen.fillRect(0, y, w, 2.4);
+      pen.fillStyle = 'rgba(199,191,170,0.27)';
+      for (let x = 101; x <= 410; x += 26) pen.fillRect(x, y + 5, 2.8, 2.3);
+    }
+    for (let i = 0; i < 1450; i += 1) {
+      pen.globalCompositeOperation = 'destination-out';
+      const x = w * hash(i, 197);
+      const y = h * hash(i, 192);
+      const alongSeam = Math.min(Math.abs(y - 205), Math.abs(y - 315)) < 13;
+      pen.fillStyle = alongSeam ? 'rgba(0,0,0,0.82)' : 'rgba(0,0,0,0.44)';
+      pen.fillRect(x, y, 26 * hash(i, 194) ** 3 + 0.5, alongSeam ? 3.1 : 1.7);
+    }
+  });
 }
 
-// The hull's own paints, each made once: the skins smooth and laid with the panel detail.
+function enginePaint() {
+  return canvasTex(128, 128, (pen) => {
+    const g = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(0.34, '#DFEEFF');
+    g.addColorStop(0.65, '#9BD2FF');
+    g.addColorStop(0.83, '#5E9DF8');
+    g.addColorStop(0.94, '#326196');
+    g.addColorStop(1, '#192C49');
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, 128, 128);
+  });
+}
+
+let textures;
 function paints() {
-  const detail = detailTexture();
-  const skin = (colour, rough, metal) => {
-    const made = std(colour, { rough, metal, flat: false, emissive: colour, ei: 0.16 });   // a lift, so a flank turned from the lamps still reads slate
-    made.map = detail;
-    return made;
+  textures ??= { detail: skinDetail(), wing: wingPaint(), badge: badgePaint(), engine: enginePaint() };
+  const detail = textures.detail.clone();
+  const paint = (colour, lift = 0.21, metal = 0.19, worn = true) => {
+    const m = std(colour, { rough: 0.57, metal, flat: false, emissive: colour, ei: lift });
+    if (worn) m.map = m.emissiveMap = detail;
+    return m;
   };
-  const top = std('#FFFFFF', { rough: 0.72, metal: 0.05, flat: false, emissive: '#FFFFFF', ei: 0.14 });
-  top.map = canvasTex(TOP_W, TOP_H, paintTop);
-  top.emissiveMap = top.map;                        // lifted by its own paint, so the gold stays gold in shade
-  const wing = std('#FFFFFF', { rough: 0.55, metal: 0.2, emissive: '#CFE2FF', ei: 0.25 });
-  wing.map = canvasTex(WT_W, WT_H, paintWing);
-  wing.emissiveMap = canvasTex(WT_W, WT_H, paintRing);
-  const blade = std('#FFFFFF', { rough: 0.55, metal: 0.2, emissive: '#8E98A2', ei: 0.14 });   // lifted, so a blade seen from below is grey, not a black cut-out (10)
-  blade.map = canvasTex(512, 64, paintBlade);
-  const fan = std('#FFFFFF', { rough: 0.6, metal: 0.3 });
-  fan.map = canvasTex(128, 128, paintFan);
-  const marking = std('#FFFFFF', { rough: 0.6 });
-  marking.map = canvasTex(520, 320, paintMarking);
-  marking.alphaTest = 0.5;
-  marking.polygonOffset = true;
-  marking.polygonOffsetFactor = -2;
-  const pane = std('#FFFFFF', { rough: 0.15, metal: 0.4 });
-  pane.map = canvasTex(512, 352, paintWindow);
-  const glass = std(PALETTE.glass, { rough: 0.05, metal: 0.1, opacity: 0.1, flat: false });   // clear: the seats and the console show through it (02, 09)
+  const decal = (map, lift) => {
+    const m = paint('#FFFFFF', lift, 0.14, false);
+    m.map = m.emissiveMap = map.clone();
+    return m;
+  };
+  const glass = std('#425C70', { rough: 0.19, metal: 0, flat: false, opacity: 0.25 });
   glass.depthWrite = false;
+  glass.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);
+      outgoingLight += vec3(0.15, 0.21, 0.26) * (0.33 + rim * 0.67);
+      diffuseColor.a += rim * 0.42;
+      #include <opaque_fragment>`);
+  };
+  const hot = basic('#505D70');
+  hot.map = textures.engine.clone();
+  const ring = basic('#74889D');
+  const mark = decal(textures.badge, 0.19);
+  mark.transparent = true;
+  mark.depthWrite = false;
   return {
-    ...materials(),
-    // The underside's plant and seams lifted, so they shade from below rather than going black (10).
-    dark: std(PALETTE.dark, { rough: 0.6, metal: 0.3, flat: false, emissive: '#56606C', ei: 0.3 }),
-    machinery: std(PALETTE.machinery, { rough: 0.55, metal: 0.45, flat: false, emissive: '#7A8692', ei: 0.24 }),
-    top,
-    wing,
-    blade,
-    fan,
-    marking,
-    pane,
-    glass,
-    skin: skin(PALETTE.slate, 0.6, 0.2),
-    under: Object.assign(skin(PALETTE.machinery, 0.55, 0.45), { emissiveIntensity: 0.3 }),
-    pod: skin(PALETTE.slate, 0.5, 0.3),
-    nozzle: skin(PALETTE.machinery, 0.5, 0.5),
-    intake: lit(DIM.intake),
-    exhaust: lit(DIM.exhaust),
-    rings: lit(DIM.rings),
-    lamps: lit(DIM.lamps),
+    gold: paint('#BE8346'), goldShade: paint('#94643D'), blue: paint('#4E627B'), blueLight: paint('#65778A'),
+    band: paint('#D4CEBF', 0.18, 0.13), edge: paint('#B56A38'), slate: paint('#465769'),
+    gap: paint('#28343E', 0.27, 0.07), dark: paint('#3C4750', 0.26), plant: paint('#72777A', 0.22, 0.28),
+    rib: paint('#9A9D9D', 0.22, 0.26), chrome: paint('#B5BCC2', 0.35, 0.24, false),
+    seal: paint('#263440', 0.3, 0.1, false), floor: paint('#535D67'), leather: paint('#996344', 0.38, 0.03, false),
+    harness: paint('#405978', 0.3, 0.04, false), lamp: basic('#E7C095'),
+    wing: decal(textures.wing, 0.19), mark, glass,
+    hot, ring, window: paint('#527084', 0.34, 0.25, false),
   };
 }
 
-// The lamps that burn() lights, dark on the berth and lit off it.
-const DIM = { intake: '#4C5A68', exhaust: '#2A2F36', rings: '#74818E', lamps: '#3E3A33' };
-const HOT = { intake: LAMP.engine, exhaust: '#FFFFFF', rings: LAMP.white, lamps: LAMP.warm };
+// z, waist width, lower chine width and height, shoulder width and height, spine height.
+const STATIONS = [
+  [HULL.stern, 1.52, 0.80, 2.02, 1.42, 4.40, 4.68],
+  [-5.1,       1.87, 1.17, 1.91, 1.56, 4.18, 4.70],
+  [STERN,      2.70, 1.71, BELLY, 1.91, 4.40, 4.83],
+  [-3.2,       3.13, 2.06, BELLY, 2.30, 4.55, 4.91],
+  [-1.3,       3.38, 2.18, BELLY, 2.58, 4.67, 5.02],
+  [0.7,        3.56, 2.34, BELLY, 3.14, 4.65, 5.15],
+  [2.5,        3.61, 2.39, BELLY, 3.39, 4.76, 5.36],
+  [3.5,        3.54, 2.39, BELLY, 3.34, 4.86, 5.93],
+  [4.4,        3.40, 2.36, BELLY, 3.14, 4.83, 5.96],
+  [5.4,        3.24, 2.31, BELLY, 2.96, 4.79, 5.65],
+  [6.6,        3.04, 2.21, BELLY, 2.75, 4.69, 5.52],
+  [7.8,        2.68, 1.92, BELLY, 2.49, 4.60, 5.40],
+  [8.4,        2.40, 1.53, BELLY, 2.20, 4.59, 5.39],
+  [9.2,        1.79, 0.96, 1.88, 1.86, 4.46, 5.35],
+  [9.9,        1.34, 0.65, 1.74, 1.51, 4.20, 5.26],
+  [10.55,      0.91, 0.44, 1.48, 1.12, 3.71, 5.04],
+  [10.95,      0.59, 0.29, 1.26, 0.80, 3.08, 4.29],
+  [11.5,       0.28, 0.14, 1.13, 0.42, 2.22, 2.91],
+  [11.86,      0.12, 0.09, 1.10, 0.18, 1.55, 1.76],
+  [NOSE,       0.025, 0.02, HULL.nose[1], 0.025, 1.12, 1.18],
+];
 
-///////////////
-// The hull
-///////////////
+function section(z, side) {
+  const [, w, chine, low, shoulder, shoulderY, spine] = rowAt(STATIONS, z);
+  const glazed = z >= GLASS_AFT && z <= GLASS_FORE;
+  const [, sillWidth, sillY] = canopyAt(z);
+  const lip = glazed ? sillWidth : 0;
+  const top = glazed ? sillY : spine;
+  const space = shoulder - lip;
+  const cowl = lip + space * (glazed ? mix(0.33, 0.72, THREE.MathUtils.smoothstep(z, 8.4, 10.7)) : z < GLASS_AFT ? 0.36 : 0.78);
+  const band = cowl + Math.min(0.029, space * 0.035);
+  const [floorW, waistW, roofW] = rowAt(LINING, z).slice(1);
+  const clear = z >= STERN && z <= QUARTERS_END;
+  const floor = Math.max(chine, w * mix(0.77, 0.45, THREE.MathUtils.smoothstep(z, 7.8, 10.55)), clear ? floorW + SKIN : 0);
+  const waist = Math.max(w, clear ? waistW + SKIN : 0);
+  const roof = Math.max(shoulder, clear ? mix(waistW, roofW, (shoulderY - WAIST) / (ROOF - WAIST)) + SKIN : 0);
+  const waistY = WAIST - 0.87 * THREE.MathUtils.smoothstep(z, 8.4, 10.55);
+  return [
+    [lip, top], [lip + space * (z <= 5.4 ? 0.15 : 0.23), top + (glazed ? -0.023 : -0.02)],
+    [cowl, mix(top, shoulderY, glazed ? 0.26 : 0.16)], [band, mix(top, shoulderY, glazed ? 0.29 : 0.22)],
+    [lip + space * 0.79, mix(top, shoulderY, 0.58)], [roof, shoulderY],
+    [waist, Math.min(waistY, shoulderY - 0.025)], [floor, mix(DECK, low + 0.025, THREE.MathUtils.smoothstep(z, 8.6, NOSE))],
+    [chine, low],
+  ].map(([x, y]) => [side * x, y, z === HULL.stern ? z + sternRake(x, y) : z]);
+}
+
+const Z = [...new Set([...STATIONS.map(([z]) => z), ...GLASS_Z, 3.72, 10.67, 7.2, 8.0, 8.85])].sort((a, b) => a - b);
+const SKIN_BANDS = ['gold', 'gold', 'band', 'slate', 'blue', 'blue', 'blueLight', 'dark'];
+
+function cowlVents(panels, [a, b, c, d], [ua, ub, uc, ud], side) {
+  const interpolate = (lo, hi, t) => add(lo, sub(hi, lo), t);
+  const at = (t, u) => interpolate(interpolate(a, b, t), interpolate(d, c, t), u);
+  const uv = (t, u) => interpolate(interpolate(ua, ub, t), interpolate(ud, uc, t), u);
+  const facing = [side * 0.3, 1, 0];
+  const slant = (t, u) => u + 0.17 * t;
+  const skin = (edges) => quad(panels.gold, edges.map(([t, u]) => at(t, u)), facing, edges.map(([t, u]) => uv(t, u)));
+  for (const [lo, hi] of [[0, 0.18], [0.84, 1]]) skin([[lo, 0], [hi, 0], [hi, 1], [lo, 1]]);
+  const cuts = [[0, 0], [0.12, 1], [0.22, 1], [0.36, 1], [0.46, 1], [0.60, 1], [0.70, 1], [1, 0]];
+  for (let i = 1; i < cuts.length; i += 1) {
+    const [u, skew] = cuts[i - 1];
+    const [v, nextSkew] = cuts[i];
+    const edges = [[0.18, slant(0.18 * skew, u)], [0.84, slant(0.84 * skew, u)],
+      [0.84, slant(0.84 * nextSkew, v)], [0.18, slant(0.18 * nextSkew, v)]];
+    if (i % 2) {
+      skin(edges);
+      continue;
+    }
+    const mouth = edges.map(([t, w]) => at(t, w));
+    const center = mid(mouth[0], mouth[2]);
+    const well = mouth.map((p) => add(interpolate(p, center, 0.16), DOWN, 0.079));
+    quad(panels.gap, well, facing);
+    for (let j = 0; j < mouth.length; j += 1) {
+      const k = (j + 1) % mouth.length;
+      quad(panels[j === 0 ? 'blueLight' : 'goldShade'], [mouth[j], mouth[k], well[k], well[j]], sub(center, mid(mouth[j], mouth[k])));
+    }
+  }
+}
+
+function shell(parent, M, panels) {
+  for (const side of SIDES) {
+    const rings = Z.map((z) => section(z, side));
+    const uv = rings.map((ring) => {
+      let walk = 0;
+      return ring.map((point, i) => {
+        if (i) walk += Math.hypot(...sub(point, ring[i - 1]));
+        return [0.37 * walk, 0.42 * point[2]];
+      });
+    });
+    for (let i = 0; i < rings.length - 1; i += 1) {
+      for (let j = 0; j < SKIN_BANDS.length; j += 1) {
+        const [a, b, c, d] = [rings[i][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j]];
+        let band = SKIN_BANDS[j];
+        if (j === 0 && Z[i] >= 5.4 && Z[i + 1] <= 8.8) band = 'goldShade';
+        if (j === 1 && Z[i] >= 5.4 && Z[i + 1] <= 8.8) band = 'slate';
+        if (j === 1 && Z[i] < 0.7) band = Z[i] < -3.2 ? 'slate' : 'goldShade';
+        const material = j > 3 && Z[i] >= (j === 7 ? 9.9 : 10.67) ? 'goldShade' : band;
+        const corners = [a, b, c, d];
+        const coords = [uv[i][j], uv[i][j + 1], uv[i + 1][j + 1], uv[i + 1][j]];
+        if (j === 1 && Z[i] === 4.4 && Z[i + 1] === 5.4) cowlVents(panels, corners, coords, side);
+        else quad(panels[material], corners, j < 5 ? [side * 0.3, 1, 0] : [side, -0.15, 0], coords);
+      }
+    }
+    const tip = HULL.nose;
+    const rim = rings.at(-1);
+    for (let j = 0; j < rim.length - 1; j += 1) tri(panels.gold, [tip, rim[j], rim[j + 1]], FRONT);
+  }
+  // The underside is cut in plan around the tube, before its triangles are lifted onto the chine.
+  const chin = (z) => rowAt(STATIONS, z)[2];
+  const run = Z.filter((z) => z <= 8.4);
+  const outline = new THREE.Shape([
+    ...run.map((z) => new THREE.Vector2(chin(z), z)),
+    ...run.slice().reverse().map((z) => new THREE.Vector2(-chin(z), z)),
+  ]);
+  outline.holes.push(new THREE.Path().absarc(HX, HZ, HATCH.r + 0.008, 0, TAU, true));
+  const geometry = new THREE.ShapeGeometry(outline, 14);
+  const points = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < points.count; i += 1) {
+    const [x, z] = [points.getX(i), points.getY(i)];
+    const y = rowAt(STATIONS, z)[3];
+    points.setXYZ(i, x, y, Math.abs(z - HULL.stern) < 1e-5 ? HULL.stern + sternRake(x, y) : z);
+    uv.setXY(i, x * 0.34, z * 0.40);
+  }
+  geometry.computeVertexNormals();
+  const belly = new THREE.Mesh(geometry, M.dark);
+  belly.name = 'milano-belly';
+  belly.castShadow = belly.receiveShadow = true;
+  parent.add(belly);
+
+  // The prow runs straight out of the chine. On the starboard side the slope starts
+  // inboard of the standing approach, so there is still room under the nose to board.
+  const keel = [[8.4, BELLY], [8.85, 1.51], [9.2, 1.19], [9.9, 0.91], [10.55, 0.85],
+    [10.95, 0.87], [11.5, 0.93], [11.86, 1.01], [NOSE, HULL.nose[1]]];
+  for (const side of SIDES) {
+    const rings = keel.map(([z, y]) => {
+      const cheek = section(z, side).at(-1);
+      const width = Math.abs(cheek[0]);
+      return [[0, y, z], [side * width * 0.41, mix(y, cheek[1], 0.29), z],
+        [side * width * 0.72, mix(y, cheek[1], side < 0 && width > 0.9 ? 0.95 : 0.64), z], cheek];
+    });
+    for (let i = 1; i < rings.length; i += 1) {
+      for (let j = 0; j < 3; j += 1) {
+        const corners = [rings[i - 1][j], rings[i - 1][j + 1], rings[i][j + 1], rings[i][j]];
+        const name = j === 0 || keel[i][0] >= 10.95 ? 'gold' : j === 1 ? 'goldShade' : 'slate';
+        quad(panels[name], corners, [0, -1, 0], corners.map(([x, y, z]) => [Math.hypot(x, y - 0.7) * 0.6, z * 0.44]));
+      }
+    }
+  }
+
+  // Segmented belly panels and longitudinal pipework. The hatch rim stays unobstructed.
+  for (const [za, zb, x0, x1] of [[2.7, 4.25, -1.55, -0.45], [4.45, 5.65, -1.67, -0.35], [5.0, 7.38, 0.04, 1.48], [7.56, 8.24, -1.57, -0.63]]) {
+    const midZ = (za + zb) / 2;
+    cube(panels.gap, [(x0 + x1) / 2, BELLY - 0.012, midZ], [x1 - x0, 0.035, zb - za]);
+    cube(panels.plant, [(x0 + x1) / 2, BELLY - 0.04, midZ], [x1 - x0 - 0.08, 0.024, zb - za - 0.1]);
+    for (const x of [x0 + 0.15, x1 - 0.15]) {
+      pipe(panels.rib, [x, BELLY - 0.046, za + 0.12], [x, BELLY - 0.046, zb - 0.12], 0.012, 5);
+    }
+    for (const x of [x0 + 0.13, x1 - 0.13]) {
+      for (const z of [za + 0.17, zb - 0.17]) {
+        const point = [x, BELLY - 0.055, z];
+        strip(panels.gap, add(point, BACK, 0.023), add(point, FRONT, 0.023), DOWN, 0.042, 0);
+      }
+    }
+  }
+}
+
+function aftWindow(frame) {
+  const { points, rim, panes, insert } = AFT_WINDOW;
+  const z = HULL.stern - 0.04;
+  const at = ([x, y], depth = 0) => [x, y, z + sternRake(x, y) + depth];
+  const outline = new THREE.Shape(section(HULL.stern, 1).concat(section(HULL.stern, -1).slice(1).reverse())
+    .map(([x, y]) => new THREE.Vector2(x, y)));
+  outline.holes.push(new THREE.Path(rim.map((i) => new THREE.Vector2(-points[i][0], points[i][1]))));
+  const end = new THREE.ShapeGeometry(outline).rotateY(Math.PI);
+  const positions = end.attributes.position;
+  for (let i = 0; i < positions.count; i += 1) positions.setZ(i, sternRake(positions.getX(i), positions.getY(i)));
+  for (let i = 0; i < end.index.count; i += 3) {
+    const corners = [i, i + 1, i + 2].map((j) => {
+      const p = end.index.getX(j);
+      return [positions.getX(p), positions.getY(p), HULL.stern + positions.getZ(p)];
+    });
+    const centre = corners.reduce((sum, p) => add(sum, p, 1 / 3), [0, 0, 0]);
+    tri(frame[Math.abs(centre[0]) < 0.48 && centre[1] < 3.02 ? 'goldShade' : 'slate'],
+      corners, BACK, corners.map(([x, y]) => [x * 0.57, y * 0.56]));
+  }
+  end.dispose();
+  const keel = [[0, 1.92], [-0.72, 2.18], [-0.45, 2.66], [0, 2.56], [0.45, 2.66], [0.72, 2.18]];
+  for (let i = 1; i < keel.length - 1; i += 1) {
+    const corners = [keel[0], keel[i], keel[i + 1]];
+    tri(frame[i < 3 ? 'goldShade' : 'gold'], corners.map((p) => at(p, 0.017)), BACK, corners.map(([x, y]) => [x * 0.58, y * 0.56]));
+  }
+
+  const drawn = new Set();
+  const inside = points.map((p, i) => at(p, rim.includes(i) ? 0.12 : 0.07));
+  for (const [i, j] of rim.map((i, k) => [i, rim[(k + 1) % rim.length]])) {
+    const [a, b] = [at(points[i]), at(points[j])];
+    strip(frame.plant, a, b, BACK, 0.15, 0.03);
+    quad(frame.gap, [a, b, inside[j], inside[i]], unit(cross(BACK, sub(b, a))));
+    strip(frame.rib, a, b, BACK, 0.045, 0.039);
+    if (Math.hypot(...sub(b, a)) > 0.6) {
+      for (const t of [0.25, 0.75]) {
+        const screw = add(add(a, sub(b, a), t), BACK, 0.053);
+        strip(frame.rib, add(screw, DOWN, 0.013), add(screw, UP, 0.013), BACK, 0.026, 0);
+      }
+    }
+    drawn.add([i, j].sort((a, b) => a - b).join());
+  }
+  panes.forEach((face, n) => {
+    const corners = face.map((i) => inside[i]);
+    tri(n === insert ? frame.goldShade : frame.window, corners, BACK);
+    face.forEach((i, k) => {
+      const j = face[(k + 1) % 3];
+      const key = [i, j].sort((a, b) => a - b).join();
+      if (drawn.has(key)) return;
+      drawn.add(key);
+      strip(frame.dark, inside[i], inside[j], BACK, 0.078, 0.024);
+      strip(frame.rib, inside[i], inside[j], BACK, 0.024, 0.029);
+    });
+  });
+}
+
+// The overlapping shoulder plates wrap the wing hinge without a box across the root.
+function shoulders(part) {
+  for (const side of SIDES) {
+    const plates = [
+      [-5.89, 4.23, 3.88, 0.34, 0.61],
+      [-4.52, 4.39, 4.05, 0.85, 1.68],
+      [-2.50, 4.02, 4.12, 1.02, 1.45],
+      [-0.49, 3.69, 4.25, 1.08, 1.36],
+      [1.40,  3.46, 4.52, 0.99, 0.86],
+      [2.86,  3.33, 4.72, 0.78, 0.49],
+      [4.35,  3.18, 4.71, 0.53, 0.30],
+      [5.76,  2.60, 4.87, 0.12, 0.03],
+    ];
+    const shape = ([z, x, y, w, h]) => [
+      [side * (x - w * 0.68), y - 0.07, z], [side * (x - w * 0.36), y + h * 0.73, z],
+      [side * (x + w * 0.05), y + h, z], [side * (x + w * 0.68), y + h * 0.40, z],
+      [side * (x + w * 0.94), y - 0.1, z], [side * (x + w * 0.62), y - 0.40, z],
+    ];
+    const rings = plates.map(shape);
+    rings.forEach((row, i) => {
+      if (i === 0) return;
+      const prev = rings[i - 1];
+      for (let j = 0; j < row.length - 1; j += 1) {
+        const corners = [prev[j], prev[j + 1], row[j + 1], row[j]];
+        quad(part[['dark', 'blueLight', 'blue', 'blueLight', 'gap'][j]], corners, [side * (j < 2 ? -0.7 : 0.7), j < 4 ? 1 : -1, 0],
+          corners.map(([x, y, z]) => [Math.hypot(x - side * 2.9, y - 4) * 0.52, z * 0.51]));
+      }
+      if (i === 1 || i === 3 || i === 4) {
+        for (let j = 1; j <= 3; j += 1) {
+          strip(part.gap, row[j], row[j + 1], unit([0.40 * side, 1, 0]), 0.052, 0.023);
+        }
+      }
+    });
+    const rows = [[-4.6, 1.48, 1.48], [-3.75, 2.22, 1.24], [-2.15, 2.56, 1.14], [-0.5, 2.57, 1.25], [1.1, 2.09, 1.57], [2.5, 1.52, 1.86]];
+    const skid = ([z, x, y]) => [
+      [side * (x - 0.64), 1.96, z], [side * (x - 0.38), mix(1.84, y, 0.7), z],
+      [side * (x - 0.12), y, z], [side * (x + 0.33), y + 0.08, z],
+      [side * (x + 0.56), mix(1.87, y, 0.69), z], [side * (x + 0.63), 2.14, z],
+    ];
+    const keel = rows.map(skid);
+    for (let i = 1; i < keel.length; i += 1) {
+      for (let j = 0; j < 5; j += 1) {
+        const corners = [keel[i - 1][j], keel[i - 1][j + 1], keel[i][j + 1], keel[i][j]];
+        quad(part[['blue', 'slate', 'dark', 'plant', 'dark'][j]],
+          corners, [side * (j < 2 ? -1 : 1), -0.7, 0], corners.map(([x, y, z]) => [Math.hypot(x, y) * 0.61, z * 0.42]));
+      }
+    }
+    for (const i of [0, keel.length - 1]) {
+      for (let j = 1; j < 5; j += 1) tri(part.dark, [keel[i][0], keel[i][j], keel[i][j + 1]], i ? FRONT : BACK);
+    }
+    const centre = [[0, 1.87, 2.5], [0, 1.12, 0.05], [0, 1.06, -3.22], [0, 1.94, -5.28]];
+    const edge = [[0, 1.87, 2.5], [side * 0.91, 1.76, 0.05], [side * 0.58, 1.75, -3.22], [0, 1.94, -5.28]];
+    tri(part.goldShade, [centre[0], centre[1], edge[1]], DOWN);
+    quad(part.goldShade, [centre[1], centre[2], edge[2], edge[1]], DOWN);
+    tri(part.goldShade, [centre[2], centre[3], edge[2]], DOWN);
+  }
+}
+
+function surface(z, t) {
+  const i = Math.floor(t);
+  const row = section(z, 1);
+  return add(row[i], sub(row[i + 1], row[i]), t - i);
+}
+
+function cowlFittings(fittings) {
+  for (const side of SIDES) {
+    const on = (z, t, out = 0) => {
+      const [x, y] = surface(z, t);
+      return [side * (x + out * 0.64), y + out * 0.77, z];
+    };
+    for (const delta of [0, 0.19]) {
+      const a = on(8.62 + delta, 4.6, 0.04);
+      const b = on(9.58 + delta, 4.0, 0.055);
+      strip(fittings.gap, a, b, UP, 0.21, 0.018);
+      strip(fittings.slate, a, mid(a, b), UP, 0.163, 0.044);
+      pipe(fittings.plant, a, mid(a, b), 0.062, 8);
+      pipe(fittings.chrome, mid(a, b), b, 0.031, 6);
+      pipe(fittings.gap, b, add(b, sub(a, b), 0.12), 0.054, 8);
+    }
+  }
+
+  // From port, z runs from the left of the badge to the right. The black port interrupts the glyph.
+  const markOn = (u, v, depth) => {
+    const z = mix(8.48, 6.38, u) + mix(-0.12, 0.15, v);
+    const t = mix(7.41, 4.55, v);
+    const [x, y] = surface(z, t);
+    return [x + depth, y + depth * 0.23, z];
+  };
+  for (let v = 0; v < 6; v += 1) {
+    for (let u = 0; u < 5; u += 1) {
+      const uv = [[u / 5, v / 6], [(u + 1) / 5, v / 6], [(u + 1) / 5, (v + 1) / 6], [u / 5, (v + 1) / 6]];
+      quad(fittings.mark, uv.map(([x, y]) => markOn(x, y, 0.043)), [1, 0, 0], uv);
+    }
+  }
+  const port = (into, u, v, w, h, depth) => quad(into,
+    [[u - w, v - h], [u + w, v - h], [u + w, v + h], [u - w, v + h]].map(([x, y]) => markOn(x, y, depth)), [1, 0, 0]);
+  port(fittings.plant, 0.453, 0.359, 0.063, 0.023, 0.058);
+  port(fittings.gap, 0.453, 0.359, 0.047, 0.014, 0.064);
+}
+
+const ARCH_STEPS = 18;
+const arch = (z) => Array.from({ length: ARCH_STEPS + 1 }, (_, i) => canopyPoint(z, Math.PI * i / ARCH_STEPS));
+
+function glazing(parent, M) {
+  const frame = binsOf('slate', 'blueLight', 'seal', 'chrome', 'floor', 'dark', 'leather', 'harness', 'plant', 'lamp');
+  const rings = GLASS_Z.map(arch);
+  const pos = rings.flat(2);
+  const indices = [];
+  for (let r = 1; r < rings.length; r += 1) {
+    for (let i = 0; i < ARCH_STEPS; i += 1) {
+      const a = (r - 1) * (ARCH_STEPS + 1) + i;
+      const d = r * (ARCH_STEPS + 1) + i;
+      indices.push(a, d, d + 1, a, d + 1, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const glass = new THREE.Mesh(geometry, M.glass);
+  glass.name = 'milano-canopy';
+  parent.add(glass);
+
+  const framePath = (points, width, lift = 0.027) => {
+    for (let i = 1; i < points.length; i += 1) {
+      const [a, b] = [points[i - 1], points[i]];
+      const centre = mid(a, b);
+      const normal = unit(sub(centre, [0, canopyAt(centre[2])[2] - 0.26, centre[2]]));
+      strip(frame.seal, a, b, normal, width + 0.043, 0);
+      strip(frame.slate, a, b, normal, width, lift);
+      strip(frame.blueLight, add(a, normal, lift + 0.003), add(b, normal, lift + 0.003), normal, width * 0.30, 0);
+    }
+  };
+  const run = (angle, until = GLASS_FORE) => [...GLASS_Z.filter((z) => z < until), until].map((z) => canopyPoint(z, angle, 0.012));
+  framePath(run(Math.PI / 2), 0.14);
+  for (const a of [0, Math.PI]) framePath(run(a), 0.20, 0.031);
+  for (const a of [CANOPY_FRAME.rail, Math.PI - CANOPY_FRAME.rail]) {
+    framePath(run(a, frontFrameAt(a)), 0.15, 0.046);
+    for (const [z, wide, half] of [[CANOPY_FRAME.junction, 0.26, 0.14], [frontFrameAt(a), 0.31, 0.16]]) {
+      const at = (dz, da, ease) => canopyPoint(z + dz, a + da, ease);
+      const corners = [at(-half, -0.061, 0.062), at(-half, 0.061, 0.062),
+        at(-0.061, 0.14, 0.073), at(0.06, 0.14, 0.073), at(half, 0.061, 0.062),
+        at(half, -0.061, 0.062), at(0.06, -0.14, 0.075), at(-0.061, -0.14, 0.075)];
+      const normal = unit(sub(at(0, 0, 0.06), [0, canopyAt(z)[2] - 0.2, z]));
+      for (let i = 0; i < corners.length; i += 1) {
+        const next = (i + 1) % corners.length;
+        tri(frame.slate, [at(0, 0, 0.092), corners[i], corners[next]], normal);
+      }
+      strip(frame.blueLight, at(-wide * 0.3, 0, 0.083), at(wide * 0.3, 0, 0.083), normal, 0.036, 0);
+    }
+  }
+  for (const [z, width, lift] of [[GLASS_AFT, 0.19, 0.036], [CANOPY_FRAME.junction, 0.18, 0.06],
+    [CANOPY_FRAME.cross, HOOP.half * 1.44, HOOP.deep * 0.35], [GLASS_FORE, 0.13, 0.032]]) {
+    const samples = Array.from({ length: 13 }, (_, i) => {
+      const angle = Math.PI * i / 12;
+      return canopyPoint(z === CANOPY_FRAME.cross ? frontFrameAt(angle) : z, angle, 0.012);
+    });
+    framePath(samples, width, lift);
+    if (z === GLASS_AFT || z === GLASS_FORE) {
+      const [, , y] = canopyAt(z);
+      const c = [0, y, z];
+      for (let i = 1; i < samples.length; i += 1) tri(frame.slate, [c, samples[i - 1], samples[i]], z === GLASS_AFT ? BACK : FRONT);
+    }
+  }
+  for (let i = 1; i < GLASS_Z.length; i += 1) {
+    const [a, b] = [GLASS_Z[i - 1], GLASS_Z[i]];
+    const ring = (z, side) => [side * (canopyAt(z)[1] - 0.04), COCKPIT - 0.04, z];
+    quad(frame.floor, [ring(a, -1), ring(a, 1), ring(b, 1), ring(b, -1)], UP);
+    for (const side of SIDES) {
+      const [p, q] = [ring(a, side), ring(b, side)];
+      const rim = (z) => canopyPoint(z, side === 1 ? Math.PI : 0, -0.038);
+      quad(frame.dark, [p, q, rim(b), rim(a)], [-side, 0.3, 0]);
+    }
+  }
+
+  // Seat and control silhouettes share the same locations as the full cockpit.
+  for (const [x, y, z] of [SEATS.pilot, SEATS.copilot, SEATS.centre, ...SEATS.rear]) {
+    const rear = z === SEATS.rear[0][2];
+    cube(frame.floor, [x, y + 0.23, z - 0.12], [0.28, 0.45, 0.36]);
+    cube(frame.leather, [x, y + 0.45, z], [0.47, 0.13, 0.55]);
+    for (let j = 0; j < 5; j += 1) {
+      const yy = y + 0.58 + j * 0.125;
+      const dz = z - 0.255 - j * 0.023;
+      pipe(frame.leather, [x - 0.218, yy, dz], [x + 0.218, yy, dz], 0.073, 6);
+    }
+    const centre = x === SEATS.centre[0];
+    const head = centre ? 1.27 : 1.35;
+    const half = centre ? 0.121 : 0.149;
+    pipe(frame.leather, [x - half, y + head, z - 0.39], [x + half, y + head, z - 0.39], 0.071, 8);
+    rod(frame.plant, [x - 0.23, y + 1.22, z - 0.41], [x + 0.23, y + 1.22, z - 0.41], 0.073);
+    for (const side of SIDES) {
+      const sx = x + side * 0.235;
+      rod(frame.plant, [sx, y + 0.41, z - 0.23], [sx, y + 1.35, z - 0.435], 0.047);
+      rod(frame.harness, [x + side * 0.043, y + 0.71, z - 0.17], [x + side * 0.168, y + 1.22, z - 0.30], 0.045);
+      const pivot = [x + side * (rear ? 0.32 : 0.29), y + 0.69, z + 0.28];
+      const grip = [pivot[0], y + (rear ? 0.84 : 0.91), z + 0.43];
+      const base = [pivot[0], y + 0.58, z + 0.1];
+      rod(frame.dark, base, pivot, 0.067);
+      for (const offset of [-0.043, 0.043]) {
+        rod(frame.plant, add(pivot, [offset, 0, 0]), add(grip, [offset, 0, 0]), 0.025);
+      }
+      pipe(frame.chrome, add(pivot, [-0.081, 0, 0]), add(pivot, [0.081, 0, 0]), 0.078, 8);
+      disk(frame.dark, add(pivot, [side * 0.082, 0, 0]), [side, 0, 0], 0.055, 8);
+      disk(frame.plant, add(pivot, [side * 0.084, 0, 0]), [side, 0, 0], 0.022, 6);
+      pipe(frame.chrome, add(grip, [-0.091, 0, 0]), add(grip, [0.091, 0, 0]), 0.024, 6);
+      pipe(frame.leather, add(grip, [-0.052, 0, 0]), add(grip, [0.052, 0, 0]), 0.033, 6);
+      const pedal = [x + side * (rear ? 0.23 : 0.14), y + (rear ? 0.32 : 0.23), z + 0.59];
+      rod(frame.plant, add(pedal, [0, -0.11, -0.09]), pedal, 0.038);
+      const tread = (u, v) => add(pedal, [u * 0.19 + side * 0.065 * v, v * 0.18, v * 0.123]);
+      const face = [side * 0.16, 1, -1];
+      quad(frame.dark, [tread(-0.5, 0), tread(0.5, 0), tread(0.5, 1), tread(-0.5, 1)], face);
+      for (const u of [-0.43, 0.43]) strip(frame.chrome, tread(u, 0), tread(u, 1), face, 0.019, 0.007);
+      for (const v of [0.22, 0.50, 0.78]) {
+        strip(frame.plant, tread(-0.40, v), tread(0.40, v), face, 0.016, 0.005);
+      }
+    }
+  }
+  const [consoleAft, consoleFore] = LAYOUT.console.z;
+  const consoleZ = (consoleFore + consoleAft) / 2;
+  cube(frame.floor, [0, COCKPIT + 0.34, consoleZ], [0.57, 0.68, 0.63]);
+  cube(frame.plant, [0, COCKPIT + 0.64, consoleZ], [0.65, 0.065, 0.64]);
+  for (const side of SIDES) {
+    const x = side * 0.265;
+    rod(frame.chrome, [x, COCKPIT + 0.68, consoleZ - 0.24], [x, COCKPIT + 0.92, consoleZ - 0.36], 0.037);
+    pipe(frame.leather, [x - 0.031, COCKPIT + 0.92, consoleZ - 0.36], [x + 0.031, COCKPIT + 0.92, consoleZ - 0.36], 0.023, 6);
+    pipe(frame.chrome, [x, COCKPIT + 0.73, consoleZ + 0.24], [x, COCKPIT + 1.14, consoleZ + 0.24], 0.029, 6);
+  }
+  for (const x of [-0.83, -0.24, 0.24, 0.83]) {
+    const z = 9.13 + Math.abs(x) * 0.31;
+    cube(frame.dark, [x, COCKPIT + 0.32, z], [0.39, 0.59, 0.28]);
+    for (const d of [-0.10, 0, 0.1]) cube(frame.lamp, [x + d, COCKPIT + 0.622, z], [0.054, 0.012, 0.10]);
+  }
+  for (const z of [4.6, 5.25, 5.95]) {
+    const [, , crown] = canopyAt(z);
+    cube(frame.lamp, [0, crown - 0.10, z], [0.12, 0.03, 0.16]);
+  }
+  draw(parent, M, frame, false);
+}
+
+const WING_STATIONS = [
+  // out, trailing, leading, upper crown, lower crown
+  [-0.76, -4.16,  4.82, 0.86, -0.36],
+  [ 0.38, -4.42,  3.91, 0.85, -0.68],
+  [ 1.61, -4.42,  2.35, 0.62, -0.76],
+  [ 2.89, -4.96,  1.07, 0.47, -0.62],
+  [ 4.30, -5.36, -0.35, 0.38, -0.48],
+  [ 5.61, -5.73, -1.95, 0.28, -0.37],
+  [ 6.74, -5.89, -3.31, 0.20, -0.26],
+  [ 7.36, -5.44, -4.54, 0.105, -0.12],
+];
+const CHORD = [0, 0.065, 0.29, 0.61, 0.88, 1];
+const UPPER = [0.13, 0.61, 1, 0.80, 0.34, 0.04];
+const LOWER = [0.15, 0.48, 0.86, 1, 0.52, 0.06];
+const sectionAt = (x) => rowAt(WING_STATIONS, x);
+const wingPoint = (side, [x, trailing, leading, hi, lo], n, upper) =>
+  [side * x, upper ? hi * UPPER[n] : lo * LOWER[n], mix(leading, trailing, CHORD[n])];
+
+function wing(parent, M, side, halos, halo) {
+  const root = group(parent, 'milano-wing');
+  root.position.set(side * WING.root[0], WING.root[1], 0);
+  const part = binsOf('wing', 'edge', 'blue', 'dark', 'gap', 'plant', 'rib', 'hot', 'ring', 'goldShade');
+  const rings = (upper) => WING_STATIONS.map((row) => CHORD.map((_, i) => wingPoint(side, row, i, upper)));
+  const [top, bottom] = [rings(true), rings(false)];
+  for (let r = 1; r < top.length; r += 1) {
+    for (const [skin, above] of [[top, true], [bottom, false]]) {
+      for (let i = 1; i < CHORD.length; i += 1) {
+        const corners = [skin[r - 1][i - 1], skin[r][i - 1], skin[r][i], skin[r - 1][i]];
+        const uv = corners.map(([x, , z]) => above ? wingUV(side * x, z) : [side * x * 0.47, z * 0.45]);
+        quad(part[above ? (i === 1 && r > 1 ? 'edge' : 'wing') : (i < 3 ? 'dark' : 'plant')], corners, above ? UP : DOWN, uv);
+      }
+    }
+    for (const j of [0, CHORD.length - 1]) {
+      quad(part[j === 0 && r > 1 ? 'edge' : 'blue'], [top[r - 1][j], top[r][j], bottom[r][j], bottom[r - 1][j]], j ? BACK : FRONT);
+    }
+  }
+  for (const r of [0, top.length - 1]) {
+    for (let j = 1; j < CHORD.length; j += 1) {
+      quad(part[r ? 'edge' : 'dark'], [top[r][j - 1], top[r][j], bottom[r][j], bottom[r][j - 1]], [r ? side : -side, 0, 0]);
+    }
+  }
+
+  // Lapped underskin transitions from the deep root to longer, thinner structural plates.
+  for (let i = 0; i < 5; i += 1) {
+    const x = 0.38 + i * 0.84;
+    const on = (xx, iz, drop) => add(wingPoint(side, sectionAt(xx), iz, false), DOWN, drop);
+    const a = on(x - 0.15, 2, 0.06);
+    const b = add(on(x - 0.15, 4, 0.08), BACK, 0.17);
+    const c = add(on(x + 0.62, 4, 0.52 - i * 0.060), BACK, 0.35);
+    const d = add(on(x + 0.62, 2, 0.47 - i * 0.055), BACK, 0.31);
+    quad(part[i % 2 ? 'dark' : 'plant'], [a, b, c, d], DOWN);
+    quad(part.gap, [b, c, add(c, UP, 0.29), add(b, UP, 0.13)], BACK);
+    quad(part.gap, [c, d, add(d, UP, 0.29), add(c, UP, 0.29)], [side, 0, 0]);
+    strip(part.rib, a, b, DOWN, 0.044, 0);
+    strip(part.plant, d, c, DOWN, 0.038, 0);
+  }
+  // Three hollow service barrels follow the sweep rather than projecting out of the wing.
+  for (const x of [2.52, 3.26, 4]) {
+    const row = sectionAt(x);
+    const c = [side * x, row[4] - 0.05, row[2] - 0.62];
+    const rootAt = (dx, y, z) => [c[0] + side * dx, c[1] + y, c[2] + z];
+    const shoulders = [rootAt(-0.34, 0.33, 0.19), rootAt(0.35, 0.42, 0.19), rootAt(0.38, 0.48, -1.27), rootAt(-0.37, 0.32, -1.43)];
+    const bed = [rootAt(-0.16, -0.11, 0.10), rootAt(0.16, -0.11, 0.10),
+      rootAt(0.22, -0.07, -1.17), rootAt(-0.19, -0.06, -1.29)];
+    quad(part.dark, shoulders, DOWN);
+    quad(part.plant, bed, DOWN);
+    quad(part.rib, [shoulders[0], shoulders[3], bed[3], bed[0]], [-side, -1, 0]);
+    quad(part.plant, [shoulders[1], shoulders[2], bed[2], bed[1]], [side, -1, 0]);
+    turned(part.plant, c, FRONT, [[-0.55, 0.19], [0.13, 0.253], [0.39, 0.217], [0.54, 0.137]], 10);
+    turned(part.dark, c, FRONT, [[0.32, 0.093], [0.54, 0.137]], 10, true);
+    disk(part.gap, add(c, FRONT, 0.32), FRONT, 0.102, 10);
+  }
+  for (const [span, chord, depth, radius] of [[1.76, 4, 0.44, 0.50], [3.52, 2, 0.39, 0.46]]) {
+    const at = add(wingPoint(side, sectionAt(span), chord, false), DOWN, depth + 0.1);
+    halos.push(liftRing(root, part, at, radius, halo));
+  }
+  draw(root, M, part);
+  return root;
+}
+
+function feather(parent, M, side, i) {
+  const pivot = group(parent, 'milano-blade');
+  const [x, z] = BLADES.pivot;
+  pivot.position.set(side * (x - 1.57 + i * 0.37), -0.30 - i * 0.22, z + 0.72 - i * 0.18);
+  const part = binsOf('blue', 'blueLight', 'dark', 'edge', 'plant');
+  const l = BLADES.long[i];
+  const w = BLADES.wide * (1.50 - i * 0.14);
+  const rows = [[0, 0.77, 0.09, 0], [0.16, 1, 0.142, 0.07], [0.67, 0.72, 0.125, 0.01], [0.92, 0.35, 0.075, -0.09], [1, 0.017, 0.013, -0.16]];
+  const points = rows.map(([t, width, depth, sweep]) => {
+    const centre = w * sweep;
+    return [[side * t * l, 0, centre + width * w * 0.52], [side * t * l, depth, centre + width * w * 0.16],
+      [side * t * l, 0.52 * depth, centre - width * w * 0.49], [side * t * l, -depth, centre - width * w * 0.19]];
+  });
+  for (let j = 1; j < points.length; j += 1) {
+    for (let k = 0; k < 4; k += 1) {
+      const next = (k + 1) % 4;
+      const face = [points[j - 1][k], points[j][k], points[j][next], points[j - 1][next]];
+      quad(part[['blueLight', 'blue', 'dark', 'plant'][k]], face, k < 2 ? UP : DOWN, face.map(([x, , z]) => [side * x * 0.45, z * 0.57]));
+    }
+    const [a, b] = [points[j - 1][0], points[j][0]];
+    strip(part.edge, a, b, unit([0, 0.34, 1]), 0.057 * (1.12 - rows[j][0]), 0.006);
+  }
+  pipe(part.dark, [0, 0, 0], [side * 0.83, -0.023, -0.01], 0.14, 8);
+  draw(pivot, M, part);
+  return pivot;
+}
+
+let hazeTexture;
+function haze(parent, centre, facing, diameter, material) {
+  if (!hazeTexture) {
+    hazeTexture = canvasTex(96, 96, (pen) => {
+      const falloff = pen.createRadialGradient(48, 48, 0, 48, 48, 48);
+      falloff.addColorStop(0, 'rgba(213,238,255,0.86)');
+      falloff.addColorStop(0.40, 'rgba(138,192,255,0.43)');
+      falloff.addColorStop(0.70, 'rgba(108,164,239,0.12)');
+      falloff.addColorStop(1, 'rgba(108,164,239,0)');
+      pen.fillStyle = falloff;
+      pen.fillRect(0, 0, 96, 96);
+    });
+  }
+  material.map ??= hazeTexture.clone();
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(diameter, diameter), material);
+  halo.position.set(...centre);
+  halo.quaternion.setFromUnitVectors(new THREE.Vector3(...FRONT), new THREE.Vector3(...facing));
+  parent.add(halo);
+  return halo;
+}
+
+function driveFace(parent, part, centre, axis, reach, r, halo, sides) {
+  turned(part.rib, centre, axis, [[reach - 0.13, r * 0.92], [reach, r * 0.90], [reach, r * 0.79]], sides);
+  turned(part.gap, centre, axis, [[reach - 0.24, r * 0.69], [reach, r * 0.79]], sides, true);
+  turned(part.ring, centre, axis, [[reach - 0.20, r * 0.73], [reach - 0.20, r * 0.67]], sides);
+  disk(part.hot, add(centre, axis, reach - 0.235), axis, r * 0.709, sides);
+  return haze(parent, add(centre, axis, reach + 0.022), axis, r * 2.15, halo);
+}
+
+function liftRing(parent, part, c, r, halo) {
+  turned(part.plant, c, DOWN, [[-0.17, r * 1.23], [0.095, r]], 10);
+  turned(part.gap, c, DOWN, [[0.095, r], [0.095, r * 0.87]], 10, true);
+  turned(part.ring, c, DOWN, [[0.096, r * 0.87], [0.096, r * 0.62]], 10);
+  disk(part.hot, add(c, DOWN, 0.086), DOWN, r * 0.63, 10);
+  return haze(parent, add(c, DOWN, 0.101), DOWN, r * 2.22, halo);
+}
+
+function propulsion(parent, M) {
+  const fixed = binsOf('edge', 'blue', 'dark', 'gap', 'plant', 'rib', 'hot', 'ring');
+  const nozzles = [];
+  const halos = [];
+  const halo = basic('#B3D6FF', { opacity: 0, additive: true, fog: false });
+  for (const side of SIDES) {
+    PODS.forEach(({ at: [x, y, z], r, long }, i) => {
+      // The inner intakes break the leading edge. The smaller housings show behind it from above.
+      const c = [side * x, y, z + (i ? 0 : 0.97)];
+      const radius = r * (i ? 0.79 : 1.19);
+      const reach = long / 2 + 0.18;
+      const n = i ? 14 : 16;
+      turned(fixed.plant, c, FRONT, [[-0.32, radius * 0.73], [0.30, radius],
+        [0.78, radius * 0.98], [reach - 0.13, radius * 0.92]], n);
+      turned(fixed.edge, c, FRONT, [[0.32, radius * 1.008], [0.38, radius * 1.006]], n);
+      halos.push(driveFace(parent, fixed, c, FRONT, reach, radius, halo, n));
+      for (let j = 0; j < 4; j += 1) {
+        const a = TAU * (j + 0.5) / 4;
+        const at = (along, rr) => [c[0] + rr * Math.cos(a), c[1] + rr * Math.sin(a), c[2] + along];
+        strip(fixed.gap, at(0.56, radius * 0.986), at(reach - 0.17, radius * 0.936), [Math.cos(a), Math.sin(a), 0], 0.073, 0.035);
+      }
+      const pivot = group(parent, 'milano-nozzle');
+      pivot.position.set(...c);
+      const rear = binsOf('dark', 'gap', 'plant', 'rib', 'edge', 'hot', 'ring');
+      const rearRadius = radius * 0.96;
+      const rearReach = reach + (i ? 0.11 : 0.18);
+      turned(rear.dark, [0, 0, 0], BACK, [[0.12, rearRadius * 0.66], [0.88, rearRadius]], n);
+      turned(rear.plant, [0, 0, 0], BACK, [[0.88, rearRadius], [rearReach - 0.13, rearRadius * 0.92]], n);
+      turned(rear.edge, [0, 0, 0], BACK, [[0.90, rearRadius * 1.008], [0.98, rearRadius * 1.007]], n);
+      halos.push(driveFace(pivot, rear, [0, 0, 0], BACK, rearReach, rearRadius, halo, n));
+      draw(pivot, M, rear);
+      nozzles.push(pivot);
+
+      // Conduits rise into the roots beside the intake neck and disappear under overlapping armour.
+      const [cx, cy, cz] = c;
+      const mount = [side * (i ? 4.11 : 2.95), i ? 4.03 : 4.37, cz + 0.13];
+      const spine = [
+        [mount[0] - side * 0.42, mount[1] + 0.33, cz + 1.62], [mount[0], mount[1] + 0.17, cz - 1.00],
+        [cx + side * radius * 0.62, cy + radius * 0.69, cz - 0.64], [cx + side * radius * 0.55, cy + radius * 0.81, cz + 0.74],
+      ];
+      const webs = spine.map((point, j) => add(point, DOWN, [0.14, 0.37, 0.17, 0.32][j]));
+      quad(fixed.blue, spine, UP);
+      quad(fixed.dark, webs, DOWN);
+      quad(fixed.plant, [spine[1], spine[2], webs[2], webs[1]], BACK);
+      quad(fixed.rib, [spine[2], spine[3], webs[3], webs[2]], [side, 0, 0]);
+      quad(fixed.blue, [spine[3], spine[0], webs[0], webs[3]], FRONT);
+      const beds = [[-1.48, 0.47, 0.81], [-0.66, 0.98, i ? 1.66 : 1.18],
+        [0.33, 1.04, i ? 1.94 : 1.49], [reach - 0.09, 0.58, 0.82]];
+      const shells = beds.map(([dz, w, high]) => [
+        [cx - side * radius * (w + 0.22), cy + radius * 0.54, cz + dz],
+        [cx - side * radius * w * 0.64, cy + radius * (high + 0.12), cz + dz],
+        [cx - side * radius * w * 0.11, cy + radius * (high + 0.28), cz + dz],
+        [cx + side * radius * w * 0.62, cy + radius * (high - 0.13), cz + dz],
+        [cx + side * radius * w, cy + radius * 0.31, cz + dz],
+      ]);
+      for (let j = 1; j < shells.length; j += 1) {
+        const [a, b] = [shells[j - 1], shells[j]];
+        for (let l = 1; l < a.length; l += 1) {
+          const skin = [a[l - 1], b[l - 1], b[l], a[l]];
+          quad(fixed[l === 1 ? 'blue' : 'plant'], skin, [side * (l - 2), 1, 0], skin.map(([x, y, z]) => [Math.hypot(x, y) * 0.56, z * 0.55]));
+        }
+        strip(fixed.gap, b[1], b[2], UP, 0.082, 0.025);
+        strip(fixed.gap, b[2], b[3], UP, 0.068, 0.014);
+        const heel = add(a[0], sub(a[1], a[0]), 0.44);
+        const toe = add(b[0], sub(b[1], b[0]), 0.46);
+        strip(fixed.rib, heel, toe, unit([-side, 1, 0]), 0.061, 0.037);
+      }
+    });
+    for (const [x, y, z, r] of [[1.14, 1.67, 2.15, 0.49], [1.40, 1.48, 0.14, 0.51], [1.66, 1.37, -2.13, 0.54]]) {
+      halos.push(liftRing(parent, fixed, [side * x, y, z], r, halo));
+    }
+  }
+  draw(parent, M, fixed);
+  return { nozzles, halos, halo };
+}
+
+function landingGear(parent, M) {
+  const mould = binsOf('dark', 'blue', 'plant', 'gap');
+  for (const [x, z] of PADS) {
+    const front = z > 0;
+    const side = Math.sign(x);
+    const top = front ? 2.72 : 1.58;
+    const within = [front ? side * 1.82 : x, top, z];
+    const pad = leg(parent, within);
+    pad.name = 'milano-landing-gear';
+    const parts = binsOf('dark', 'plant', 'chrome', 'gap');
+    if (front) {
+      const c = [x, 0.71, z];
+      turned(mould.dark, c, UP, [[0.22, 0.16], [0.54, 0.27], [0.94, 0.29], [1.25, 0.36]], 9);
+      disk(mould.gap, add(c, UP, 0.22), DOWN, 0.16, 9);
+      const panel = (dx, y, dz) => [x + side * dx, y, z + dz];
+      const spine = [panel(-0.56, 2.82, -0.54), panel(-0.49, 2.65, 0.62),
+        panel(0.27, 1.20, 0.28), panel(0.32, 1.43, -0.33)];
+      const root = [panel(-0.53, 2.17, -0.54), panel(-0.52, 2.10, 0.62),
+        panel(0.11, 1.01, 0.22), panel(0.13, 1.16, -0.39)];
+      quad(mould.blue, spine, [side, 1, 0]);
+      quad(mould.dark, root, DOWN);
+      for (const [a, b, face] of [[0, 1, [-side, 0, 0]], [1, 2, FRONT], [2, 3, [side, 0, 0]], [3, 0, BACK]]) {
+        quad(mould.plant, [spine[a], spine[b], root[b], root[a]], face);
+      }
+      pipe(mould.plant, [x + side * 0.14, 1.53, z + 0.03], [x + side * 0.13, 2.40, z], 0.076, 7);
+    }
+    pipe(parts.dark, [x, 0.20, z - 0.02], [x - side * 0.06, 0.69, z + 0.11], 0.144, 8);
+    pipe(parts.chrome, [x, 0.18, z - 0.024], [x - side * 0.05, 0.47, z + 0.05], 0.089, 7);
+    const row = [[-0.47, 0.09, 0.13], [-0.34, 0.18, 0.17], [0.32, 0.18, 0.16], [0.45, 0.10, 0.11]];
+    for (let i = 1; i < row.length; i += 1) {
+      const [a, b] = [row[i - 1], row[i]];
+      const at = ([dz, half, h], s, face) => [x + s * half, face ? h : 0, z + dz];
+      quad(parts.plant, [at(a, -1, 1), at(b, -1, 1), at(b, 1, 1), at(a, 1, 1)], UP);
+      for (const s of SIDES) quad(parts.dark, [at(a, s, 0), at(b, s, 0), at(b, s, 1), at(a, s, 1)], [s, 0, 0]);
+    }
+    cube(parts.gap, [x, 0.031, z], [0.24, 0.062, 0.72]);
+    draw(pad, M, parts);
+  }
+  draw(group(parent, 'milano-gear-fairings'), M, mould);
+}
 
 export function build(g) {
   const M = paints();
-  const fixed = { slate: bin(), frame: bin(), machinery: bin(), dark: bin(), chrome: bin(), plate: bin(), leather: bin() };
+  const exterior = group(g, 'milano-exterior');
+  const panels = binsOf('gold', 'goldShade', 'band', 'blue', 'blueLight', 'slate', 'dark', 'edge', 'plant', 'chrome', 'rib', 'gap', 'mark', 'window');
+  shell(exterior, M, panels);
+  aftWindow(panels);
+  shoulders(panels);
+  cowlFittings(panels);
+  draw(exterior, M, panels);
+  const windowCover = group(g, 'milano-canopy-skin');
+  glazing(windowCover, M);
+  const { nozzles, halos, halo } = propulsion(group(g, 'milano-propulsion'), M);
+  const wingArea = group(g, 'milano-wings');
+  const wings = SIDES.map((side) => wing(wingArea, M, side, halos, halo));
+  const blades = wings.flatMap((part, i) => BLADES.long.map((_, j) => feather(part, M, SIDES[i], j)));
+  landingGear(g, M);
 
-  // The body: the top, laid with its paint from above; the flanks, and the belly forward of the chin;
-  // and the flat belly under the rooms, open over the hatch.
-  const top = loft(g, Z.map(topRing), [M.top], [], {
-    skip: (k, r) => k === 9 || (k === 4 && inCanopy(Z[r]) && inCanopy(Z[r + 1])),
-    caps: [0, 0],
-  });
-  const position = top.geometry.attributes.position;
-  // u is the distance along the surface out from the middle (from the glass's sill under the canopy),
-  // so the surround's steep faces carry the paint unstretched and the gold stops short of the shoulder.
-  const uv = [];
-  const perRing = position.count / Z.length;
-  for (let r = 0; r < Z.length; r += 1) {
-    const half = topHalf(Z[r]);
-    const reach = [half[0][0]];
-    for (let i = 1; i < half.length; i += 1) reach.push(reach[i - 1] + Math.hypot(half[i][0] - half[i - 1][0], half[i][1] - half[i - 1][1]));
-    for (let j = 0; j < perRing; j += 1) {
-      const u = j < half.length ? -reach[half.length - 1 - j] : reach[j - half.length];
-      uv.push((u - TOP.x0) / (TOP.x1 - TOP.x0), (position.getZ(r * perRing + j) - TOP.z0) / (TOP.z1 - TOP.z0));
-    }
-  }
-  top.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  top.name = 'milano-hull-top';
-  loft(g, Z.map(lowerRing), [M.skin, M.under], [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0], {
-    skip: (k, r) => k === 11 || ([4, 5, 6].includes(k) && Z[r + 1] <= HULL.chin + 1e-6),
-    caps: [0, 0],
-  }).name = 'milano-hull-flanks';
-  const under = Z.filter((z) => z <= HULL.chin + 1e-6);
-  const outline = new THREE.Shape([...under.map((z) => new THREE.Vector2(lowerHalf(z)[4][0], z)), ...under.slice().reverse().map((z) => new THREE.Vector2(-lowerHalf(z)[4][0], z))]);
-  outline.holes.push(new THREE.Path().absarc(HX, HZ, HATCH.r + 0.005, 0, TAU, true));
-  const belly = new THREE.Mesh(new THREE.ShapeGeometry(outline, 24), M.under);
-  belly.rotation.x = Math.PI / 2;                   // the shape's y runs along z, its face down
-  belly.position.y = BELLY;
-  belly.receiveShadow = true;
-  belly.name = 'milano-belly';
-  g.add(belly);
-
-  // The stern: its face closed by the lofts' caps, the window of triangles in it, framed.
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.8), M.pane);
-  pane.position.set(0, 3.5, HULL.stern - 0.012);
-  pane.rotation.y = Math.PI;
-  g.add(pane);
-  for (const y of [2.55, 4.45]) cube(fixed.frame, [0, y, HULL.stern - 0.04], [2.9, 0.12, 0.08]);
-  for (const side of [-1, 1]) cube(fixed.frame, [side * 1.38, 3.5, HULL.stern - 0.04], [0.12, 2.0, 0.08]);
-
-  // Under the clear canopy, from outside: the cockpit's floor and low walls, so it reads as a room.
-  for (let r = 0; r < GLASS_Z.length - 1; r += 1) {
-    const [za, zb] = [GLASS_Z[r], GLASS_Z[r + 1]];
-    const [, wa, sa] = canopyAt(za);
-    const [, wb, sb] = canopyAt(zb);
-    const y = COCKPIT - 0.05;
-    quad(fixed.plate, [[-wa + 0.12, y, za], [wa - 0.12, y, za], [wb - 0.12, y, zb], [-wb + 0.12, y, zb]], [0, 1, 0]);
-    for (const side of [-1, 1]) {
-      quad(fixed.dark, [[side * (wa - 0.12), y, za], [side * (wb - 0.12), y, zb], [side * (wb - 0.12), sb - 0.15, zb], [side * (wa - 0.12), sa - 0.15, za]], [-side, 0, 0]);
-    }
-  }
-
-  // The seats and the pedestal as they show through the glass: each a cushion, a back and a
-  // headrest, the pedestal a block, every one inside the cockpit's own (cockpit.js), so they are
-  // hidden by it from inside and read through the clear canopy from outside (02, 09, 28).
-  for (const [x, y, z] of [SEATS.pilot, SEATS.copilot, SEATS.centre, ...SEATS.rear]) {
-    cube(fixed.plate, [x, y + 0.42, z], [0.42, 0.08, 0.42]);
-    cube(fixed.leather, [x, y + 0.86, z - 0.345], [0.4, 0.66, 0.06]);
-    cube(fixed.leather, [x, y + 1.335, z - 0.35], [0.28, 0.16, 0.06]);
-    cube(fixed.frame, [x, y + 0.2, z - 0.08], [0.12, 0.3, 0.14]);
-  }
-  {
-    const [z0, z1] = LAYOUT.console.z;
-    cube(fixed.machinery, [0, (COCKPIT + LAYOUT.console.top) / 2 - 0.05, (z0 + z1) / 2], [2 * LAYOUT.console.half - 0.08, LAYOUT.console.top - COCKPIT - 0.1, z1 - z0 - 0.1]);
-  }
-
-  // The canopy: one clear bubble, the heavy blue-grey hoop across its front outside, the centre bar
-  // along its crown, a rail along each sill and a long side pane each side (02, 20, 21, 28).
-  loft(g, GLASS_Z.map((z) => archN(canopyAt(z), 15)), [M.glass], [], { open: true, caps: [0, 0], shadow: false }).name = 'milano-canopy';
-  const hoopRow = [HOOP.z, ...canopyAt(HOOP.z).slice(1)];
-  const [hoopIn, hoopOut] = [archN(hoopRow, 15, 0.01), archN(hoopRow, 15, HOOP.deep + 0.12)];
-  const front = (p) => add(p, [0, 0, HOOP.half]);
-  const back = (p) => add(p, [0, 0, -HOOP.half]);
-  for (let i = 0; i < hoopIn.length - 1; i += 1) {
-    const [a, b, c, d] = [hoopIn[i], hoopIn[i + 1], hoopOut[i + 1], hoopOut[i]];
-    quad(fixed.slate, [front(d), front(c), back(c), back(d)], sub(add(c, d), add(a, b)));   // heavy and blue-grey, lit like the flanks (02)
-    quad(fixed.slate, [front(a), front(b), front(c), front(d)], [0, 0, 1]);
-    quad(fixed.slate, [back(a), back(b), back(c), back(d)], [0, 0, -1]);
-  }
-  const [, hw, hs] = canopyAt(HOOP.z);
-  for (const side of [-1, 1]) cube(fixed.frame, [side * (hw + 0.12), hs - 0.02, HOOP.z], [0.34, 0.24, 2 * HOOP.half + 0.12]);
-  const crown = (z) => [0, canopyAt(z)[3] + 0.035, z];                              // outside the glass, the heavy bar of 09
-  const barZ = GLASS_Z.filter((z) => z >= BAR.from && z <= 9.8);
-  for (let i = 0; i < barZ.length - 1; i += 1) strip(fixed.frame, crown(barZ[i]), crown(barZ[i + 1]), [1, 0, 0], 2 * BAR.half, 0.06);
-  const onGlass = (z, f, grow) => {
-    const [, w, yb, ya] = canopyAt(z);
-    return [-(w + grow) * Math.cos(f), yb + (ya - yb + grow) * Math.sin(f), z];
-  };
-  for (const side of [-1, 1]) {
-    const [sill, rail] = side > 0 ? [Math.PI, Math.PI - 0.62] : [0, 0.62];
-    const run = GLASS_Z.filter((z) => z >= 4.4 && z <= HOOP.z);
-    for (let i = 0; i < run.length - 1; i += 1) rod(fixed.frame, onGlass(run[i], rail, 0.02), onGlass(run[i + 1], rail, 0.02), 0.07);
-    rod(fixed.frame, onGlass(run[run.length - 1], rail, 0.02), onGlass(HOOP.z, rail, 0.02), 0.07);
-    for (const z of [4.4, 6.6]) rod(fixed.frame, onGlass(z, sill, 0.02), onGlass(z, rail, 0.02), 0.07);
-    for (let i = 0; i < GLASS_Z.length - 1; i += 1) rod(fixed.frame, onGlass(GLASS_Z[i], sill, 0.03), onGlass(GLASS_Z[i + 1], sill, 0.03), 0.1);
-  }
-
-  // The surround's machinery: a pair of pistons on each nose cheek (02), and blocks along the lip.
-  for (const side of [-1, 1]) {
-    for (const off of [0.36, 0.56]) {
-      const [za, zb] = [10.15, 8.95];
-      const xa = side * (canopyAt(za)[1] + off);
-      const xb = side * (canopyAt(zb)[1] + off + 0.08);
-      const a = [xa, topY(xa, za) + 0.09, za];
-      const b = [xb, topY(xb, zb) + 0.09, zb];
-      const mid = add(a, sub(b, a), 0.55);
-      pipe(fixed.dark, a, mid, 0.065, 8);
-      pipe(fixed.chrome, mid, b, 0.035, 6);
-      cube(fixed.dark, b, [0.12, 0.1, 0.1]);
-      cube(fixed.dark, a, [0.14, 0.12, 0.12]);
-    }
-    for (const z of [5.0, 5.9, 7.1, 8.2]) {
-      const x = side * (canopyAt(z)[1] + 0.42);
-      cube(fixed.frame, [x, topY(x, z) + 0.04, z], [0.22, 0.1, 0.42]);
-    }
-  }
-
-  // The slot vents: dark slots, each with a frame lip round it.
-  for (const side of [-1, 1]) {
-    for (const v of VENTS) {
-      quad(fixed.dark, ventCorners(v, side, 0.012), [0, 1, 0]);
-      const lip = ventCorners(v, side, 0.03);
-      for (let i = 0; i < 4; i += 1) rod(fixed.frame, lip[i], lip[(i + 1) % 4], 0.035);
-    }
-  }
-
-  // The marking, on the port side beside the canopy (03), laid on the flank from the waist up over
-  // the shoulder, fore to aft along the canvas.
-  const marks = bin();
-  const cols = [8.15, 7.7, 7.25, 6.8, 6.35, 5.9, 5.45];
-  const profile = (z) => {
-    const [l0, l1, l2] = lowerHalf(z);
-    return [l2, l1, l0, topHalf(z)[3]].map(([x, y]) => [x + 0.03, y + 0.01]);
-  };
-  const runs = (points) => points.map((p, i) => points.slice(0, i + 1).reduce((sum, q, j) => (j ? sum + Math.hypot(q[0] - points[j - 1][0], q[1] - points[j - 1][1]) : 0), 0));
-  for (let c = 0; c < cols.length - 1; c += 1) {
-    const [pa, pb] = [profile(cols[c]), profile(cols[c + 1])];
-    const [la, lb] = [runs(pa), runs(pb)];
-    const [u0, u1] = [c / (cols.length - 1), (c + 1) / (cols.length - 1)];
-    for (let r = 0; r < pa.length - 1; r += 1) {
-      const v = (l, k) => l[k] / l[l.length - 1];
-      const corners = [[...pa[r], cols[c]], [...pb[r], cols[c + 1]], [...pb[r + 1], cols[c + 1]], [...pa[r + 1], cols[c]]];
-      quad(marks, corners, [1, 0, 0], [[u0, v(la, r)], [u1, v(lb, r)], [u1, v(lb, r + 1)], [u0, v(la, r + 1)]]);
-    }
-  }
-  mesh(g, marks, M.marking, 'milano-marking');
-
-  // The flank lamps, lit while it lifts off (15).
-  const lamps = bin();
-  const flankGlows = [];
-  for (const side of [-1, 1]) {
-    for (const z of [-1.7, 2.6, 3.6, 4.6, 5.6, 6.6, 7.6]) {
-      const x = side * (flankX(z, 2.6) + 0.02);
-      cube(lamps, [x, 2.6, z], [0.07, 0.09, 0.24]);
-      const halo = glow(g, LAMP.warm, 0.9, x + side * 0.08, 2.6, z, 0.85);
-      halo.visible = false;
-      flankGlows.push(halo);
-    }
-  }
-  mesh(g, lamps, M.lamps, 'milano-flank-lamps');
-
-  // Under the after body, dense grey machinery hanging to about 0.9 m over the deck inside the
-  // porch's blocked box (01, 10): a keel of plant, two long tanks, a duct, ribs, and two rows of round
-  // ring lights under it.
-  block(fixed.machinery, [0, 1.52, -1.45], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [2.3, 0.33, 3.55], ['+v']);
-  cube(fixed.dark, [0, 1.09, -1.6], [0.6, 0.2, 6.4]);
-  for (let z = -4.6; z <= 1.7; z += 0.75) cube(fixed.frame, [0, 1.16, z], [4.3, 0.06, 0.1]);
-  for (const side of [-1, 1]) {
-    turned(fixed.machinery, [side * 1.78, 1.13, 1.75], [0, 0, -1], [[0, 0], [0.18, 0.02], [0.25, 0.15], [0.25, 6.2], [0.18, 6.35], [0, 6.37]], 10);
-    for (const z of [-3.5, -1.2, 0.9]) pipe(fixed.dark, [side * 1.5, 1.13, z], [side * 2.06, 1.13, z], 0.27, 10);
-    pipe(fixed.dark, [side * 0.75, 1.15, -4.8], [side * 0.75, 1.15, 1.9], 0.05, 6);
-  }
-  const RINGS_Z = [-3.9, -2.35, 0.4];
-  for (let i = 0; i < 18; i += 1) {
-    const side = i % 2 ? 1 : -1;
-    const size = [0.25 + 0.35 * hash(i, 210), 0.08 + 0.1 * hash(i, 211), 0.3 + 0.6 * hash(i, 212)];
-    const [x, z] = [0.45 + 1.0 * hash(i, 213), -4.7 + 6.3 * hash(i, 214)];
-    if (RINGS_Z.some((rz) => Math.abs(x - 1.08) < 0.4 + size[0] / 2 && Math.abs(z - rz) < 0.4 + size[2] / 2)) continue;   // every ring light left clear (10)
-    cube(i % 3 ? fixed.machinery : fixed.dark, [side * x, 1.19 - size[1] / 2, z], size);
-  }
-  const rings = bin();
-  for (const side of [-1, 1]) {
-    for (const z of RINGS_Z) {
-      pipe(fixed.machinery, [side * 1.08, 1.19, z], [side * 1.08, 1.05, z], 0.38, 14);
-      ringFlat(fixed.dark, [side * 1.08, 1.045, z], 0, 0.38, -1, 14);
-      ringFlat(rings, [side * 1.08, 1.04, z], 0.2, 0.31, -1, 16);
-    }
-  }
-
-  // The wings: one deep-chord slab each side, hinged along the shoulder, its upper face painted, its
-  // underside grey machinery with three gun pods in a row, four ring lights and plant; the three
-  // blades pivoted together under its trailing edge.
-  const [rx, ry] = WING.root;
-  const faces = THREE.ShapeUtils.triangulateShape(WING.outline.map(([o, z]) => new THREE.Vector2(o, z)), []);
-  const centre = WING.outline.reduce((sum, [o, z]) => [sum[0] + o / WING.outline.length, sum[1] + z / WING.outline.length], [0, 0]);
-  const shadowed = (made, name) => {
-    if (made) {
-      made.castShadow = true;
-      made.name = name;
-    }
-    return made;
-  };
-  const wings = [];
-  const blades = [];
-  for (const side of [-1, 1]) {
-    pipe(fixed.machinery, [side * rx, ry, WING.outline[WING.outline.length - 1][1] - 0.1], [side * rx, ry, WING.outline[0][1] + 0.1], 0.15, 8);
-    const group = new THREE.Group();
-    group.position.set(side * rx, ry, 0);
-    group.name = 'milano-wing';
-    g.add(group);
-    const [upper, lower, edges, trailing, plant, dark, glows] = [bin(), bin(), bin(), bin(), bin(), bin(), bin()];
-    const p = ([o, z], s) => [side * o, (s * thickAt(o)) / 2, z];
-    const wuv = ([o, z]) => [(o - WT.o0) / (WT.o1 - WT.o0), (z - WT.z0) / (WT.z1 - WT.z0)];
-    for (const [a, b, c] of faces) {
-      const pts = [WING.outline[a], WING.outline[b], WING.outline[c]];
-      tri(upper, pts.map((q) => p(q, 1)), [0, 1, 0], pts.map(wuv));
-      tri(lower, pts.map((q) => p(q, -1)), [0, -1, 0], pts.map(([o, z]) => [o, z]));
-    }
-    for (let i = 0; i < WING.outline.length - 1; i += 1) {
-      const [a, b] = [WING.outline[i], WING.outline[i + 1]];
-      const out = [side * ((a[0] + b[0]) / 2 - centre[0]), 0, (a[1] + b[1]) / 2 - centre[1]];
-      quad(i < 5 ? edges : trailing, [p(a, 1), p(b, 1), p(b, -1), p(a, -1)], out);
-    }
-    // A second plate laid over the upper face, inset from its edges, so the wing reads as layered
-    // slabs rather than one board (01).
-    const inset = WING.outline.map(([o, z]) => [centre[0] + (o - centre[0]) * 0.8, centre[1] + (z - centre[1]) * 0.8]);
-    const lp = ([o, z], up) => [side * o, thickAt(o) / 2 + up, z];
-    for (const [a, b, c] of faces) {
-      const pts = [inset[a], inset[b], inset[c]];
-      tri(upper, pts.map((q) => lp(q, 0.1)), [0, 1, 0], pts.map(wuv));
-    }
-    for (let i = 0; i < inset.length; i += 1) {
-      const [a, b] = [inset[i], inset[(i + 1) % inset.length]];
-      quad(edges, [lp(a, 0.1), lp(b, 0.1), lp(b, -0.01), lp(a, -0.01)], [side * ((a[0] + b[0]) / 2 - centre[0]), 0, (a[1] + b[1]) / 2 - centre[1]]);
-    }
-    // A third plate over that, toward the root, and a fourth under the wing, so its section is
-    // thick in the middle and stepped to thin edges (01); each plate's edge leans in like a bevel.
-    for (const [scale, up, toward, face] of [[0.58, 0.22, 0.35, 1], [0.7, -0.14, 0.2, -1]]) {
-      const pivot = [centre[0] * (1 - toward), centre[1]];
-      const plate = WING.outline.map(([o, z]) => [pivot[0] + (o - pivot[0]) * scale, pivot[1] + (z - pivot[1]) * scale]);
-      const pp = ([o, z], k) => [side * o, face * (thickAt(o) / 2 + k), z];
-      for (const [a, b, c] of faces) {
-        const pts = [plate[a], plate[b], plate[c]];
-        tri(face > 0 ? upper : lower, pts.map((q) => pp(q, Math.abs(up))), [0, face, 0], face > 0 ? pts.map(wuv) : pts);
-      }
-      for (let i = 0; i < plate.length; i += 1) {
-        const [a, b] = [plate[i], plate[(i + 1) % plate.length]];
-        const grow = (q) => [pivot[0] + (q[0] - pivot[0]) * 1.06, pivot[1] + (q[1] - pivot[1]) * 1.06];
-        quad(face > 0 ? edges : plant, [pp(a, Math.abs(up)), pp(b, Math.abs(up)), pp(grow(b), face > 0 ? 0.08 : 0), pp(grow(a), face > 0 ? 0.08 : 0)], [side * ((a[0] + b[0]) / 2 - pivot[0]), face * 0.6, (a[1] + b[1]) / 2 - pivot[1]]);
-      }
-    }
-    // The root rolled over the hinge, so the wing grows out of the shoulder in a curve.
-    pipe(trailing, [side * 0.12, 0.02, WING.outline[WING.outline.length - 1][1] + 0.1], [side * 0.12, 0.02, WING.outline[0][1] - 0.2], thickAt(0) / 2 + 0.22, 12);
-    // The leading edge rounded over in orange.
-    for (let i = 0; i < LEADING.length - 1; i += 1) {
-      const [a, b] = [LEADING[i], LEADING[i + 1]];
-      pipe(edges, [side * a[0], 0, a[1] - 0.02], [side * b[0], 0, b[1] - 0.02], (thickAt(a[0]) + thickAt(b[0])) / 4 + 0.02, 6);
-    }
-    // Plant under it, out beyond the front pod so the two never meet as the wing comes down flat.
-    const RINGS_UNDER = [[1.2, -2.0], [2.6, -2.6], [4.0, -3.2], [5.4, -3.8]];
-    for (let i = 0; i < 9; i += 1) {
-      const o = 1.8 + 4.6 * hash(i + side * 20, 230);
-      const z = trailAt(o) + 0.6 + (leadAt(o) - trailAt(o) - 1.4) * hash(i + side * 20, 231);
-      const size = [0.4 + 0.6 * hash(i, 232), 0.1 + 0.12 * hash(i, 233), 0.4 + 0.9 * hash(i, 234)];
-      if (RINGS_UNDER.some(([ro, rz]) => Math.abs(o - ro) < 0.4 + size[0] / 2 && Math.abs(z - rz) < 0.4 + size[2] / 2)) continue;   // every ring light left clear (10)
-      cube(i % 3 ? plant : dark, [side * o, -thickAt(o) / 2 - size[1] / 2, z], size);
-    }
-    for (const o of [2.2, 4.4]) pipe(dark, [side * o, -thickAt(o) / 2 - 0.05, trailAt(o) + 0.3], [side * (o + 1.2), -thickAt(o + 1.2) / 2 - 0.05, leadAt(o + 1.2) - 0.3], 0.05, 6);
-    // Four round ring lights in a row under it (10).
-    for (const [o, z] of RINGS_UNDER) {
-      const y = -thickAt(o) / 2;
-      pipe(plant, [side * o, y + 0.02, z], [side * o, y - 0.09, z], 0.36, 14);
-      ringFlat(dark, [side * o, y - 0.095, z], 0, 0.36, -1, 14);
-      ringFlat(glows, [side * o, y - 0.1, z], 0.19, 0.3, -1, 16);
-    }
-    // The three gun pods, rounded and dark-muzzled, in a row behind the leading edge (03).
-    for (const o of [2.7, 3.4, 4.1]) {
-      const y = -thickAt(o) / 2 - 0.2;
-      const nose = leadAt(o) - 0.15;
-      turned(plant, [side * o, y, nose], [0, 0, -1], [[0, 0], [0.11, 0.02], [0.2, 0.18], [0.23, 0.45], [0.2, 0.95], [0.1, 1.15], [0, 1.18]], 10);
-      turned(dark, [side * o, y, nose + 0.03], [0, 0, -1], [[0, 0], [0.09, 0], [0.09, 0.03], [0, 0.03]], 8);
-      cube(plant, [side * o, y + 0.17, nose - 0.6], [0.12, 0.16, 0.7]);
-    }
-    shadowed(mesh(group, upper, M.wing), 'milano-wing-top');
-    shadowed(mesh(group, lower, M.under), 'milano-wing-under');
-    shadowed(mesh(group, edges, M.edge), 'milano-wing-edge');
-    shadowed(mesh(group, trailing, M.slate), 'milano-wing-trailing');
-    shadowed(mesh(group, plant, M.machinery), 'milano-wing-plant');
-    shadowed(mesh(group, dark, M.dark), 'milano-wing-dark');
-    mesh(group, glows, M.rings, 'milano-wing-rings');
-
-    // The blades: long and thin, stacked under the tip on one pivot, built along the wing's outward
-    // line and turned about the wing's normal: stowed inboard along the trailing edge, fanned out.
-    const [po, pz] = BLADES.pivot;
-    BLADES.long.forEach((full, i) => {
-      const long = full;
-      const pivot = new THREE.Group();
-      pivot.position.set(side * po, -thickAt(po) / 2 - 0.06 - i * (BLADES.thick + 0.02), pz);
-      pivot.name = 'milano-blade';
-      group.add(pivot);
-      const shape = [[0, BLADES.wide / 2], [0.72 * long, BLADES.wide * 0.4], [long, -0.04], [0.8 * long, -BLADES.wide * 0.42], [0.04 * long, -BLADES.wide / 2]];
-      const into = bin();
-      const bp = ([a, c], s) => [side * a, ((s * BLADES.thick) / 2) * (1 - (0.6 * a) / long), c];
-      const buv = ([a, c]) => [a / long, c / BLADES.wide + 0.5];
-      for (let k = 1; k < shape.length - 1; k += 1) {
-        const pts = [shape[0], shape[k], shape[k + 1]];
-        tri(into, pts.map((q) => bp(q, 1)), [0, 1, 0], pts.map(buv));
-        tri(into, pts.map((q) => bp(q, -1)), [0, -1, 0], pts.map(buv));
-      }
-      const mid = [side * long * 0.45, 0, 0];
-      for (let k = 0; k < shape.length; k += 1) {
-        const [a, b] = [shape[k], shape[(k + 1) % shape.length]];
-        quad(into, [bp(a, 1), bp(b, 1), bp(b, -1), bp(a, -1)], sub(bp([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0), mid), [buv(a), buv(b), buv(b), buv(a)]);
-      }
-      shadowed(mesh(pivot, into, M.blade), 'milano-blade');
-      blades.push({ group: pivot, side, i });
-    });
-    wings.push({ group, side });
-  }
-
-  // The four engine pods (04, 05, 14): round nacelles under and behind the wings, the rear pair lower,
-  // each on a pylon. The front of each is fixed; its nozzle turns down about the pod's middle round a
-  // ball joint. The intakes glow blue-white ahead (06, 07), the nozzles white astern (14).
-  const nozzles = [];
-  const frontGlows = [];
-  const rearGlows = [];
-  for (const side of [-1, 1]) {
-    PODS.forEach(({ at: [px, py, pz], r, long }, i) => {
-      const c = [side * px, py, pz];
-      const h = long / 2;
-      lathe(g, c, [[0.9 * r, 0], [r, 0.18], [r, h - 0.3], [0.97 * r, h - 0.1], [0.9 * r, h]], M.pod, 18).name = 'milano-pod';
-      lathe(g, c, [[0.7 * r, h - 0.28], [0.75 * r, h - 0.02], [0.9 * r, h]], M.frame, 18);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.88 * r, 14, 8), M.nozzle);
-      ball.position.set(...c);
-      g.add(ball);
-      const throat = new THREE.Mesh(new THREE.CircleGeometry(0.72 * r, 18), M.dark);   // a plain dark throat, no fan or spinner (01, 06)
-      throat.position.set(c[0], c[1], pz + h - 0.26);
-      g.add(throat);
-      const lip = new THREE.Mesh(new THREE.RingGeometry(0.74 * r, 0.9 * r, 24), M.intake);
-      lip.position.set(c[0], c[1], pz + h + 0.006);
-      lip.name = 'milano-intake';
-      g.add(lip);
-      const ahead = glow(g, LAMP.engine, i === 0 ? 3.4 : 2.4, c[0], c[1], pz + h + 0.3, 0.9);
-      ahead.visible = false;
-      frontGlows.push(ahead);
-      const pivot = new THREE.Group();
-      pivot.position.set(...c);
-      pivot.name = 'milano-nozzle';
-      g.add(pivot);
-      lathe(pivot, [0, 0, 0], [[0.84 * r, -h], [0.86 * r, -h + 0.1], [0.78 * r, -h + 0.4], [0.93 * r, -h + 0.75], [0.93 * r, -0.12], [0.86 * r, 0]], M.nozzle, 18).name = 'milano-nozzle';
-      const port = new THREE.Mesh(new THREE.CircleGeometry(0.82 * r, 18), M.exhaust);
-      port.position.set(0, 0, -h + 0.02);
-      port.rotation.y = Math.PI;
-      pivot.add(port);
-      const astern = glow(pivot, '#FFFFFF', i === 0 ? 3.0 : 2.6, 0, 0, -h - 0.4, 0.9);
-      astern.visible = false;
-      rearGlows.push(astern);
-      nozzles.push(pivot);
-      if (i === 0) cube(fixed.slate, [side * (px - 0.25), py + r * 0.8, pz], [0.6, 0.4, long * 0.65]);
-      else cube(fixed.slate, [side * (px + 2.3) / 2, py + 0.15, pz], [px - 2.3, 0.32, long * 0.55]);   // the pylon out from the body
-    });
-  }
-
-  // The after body's plant boxed down to 0.55 m over the deck inside the porch's blocked box, so from
-  // the side and astern the ship sits low on its berth (12): ribbed machinery walls round the keel,
-  // open underneath so the ring lights still show from below.
-  const SKIRT = { x: 2.15, z: [-5.0, 2.5], low: 0.55 };
-  const skirt = (corners, facing) => quad(fixed.machinery, corners, facing);
-  for (const side of [-1, 1]) {
-    const x = side * SKIRT.x;
-    skirt([[x, SKIRT.low, SKIRT.z[0]], [x, SKIRT.low, SKIRT.z[1]], [x, BELLY, SKIRT.z[1]], [x, BELLY, SKIRT.z[0]]], [side, 0, 0]);
-    for (let z = SKIRT.z[0] + 0.45; z < SKIRT.z[1]; z += 0.9) cube(fixed.dark, [x + side * 0.05, (SKIRT.low + BELLY) / 2, z], [0.1, BELLY - SKIRT.low, 0.14]);
-    pipe(fixed.dark, [x + side * 0.12, 1.0, SKIRT.z[0] + 0.2], [x + side * 0.12, 1.0, SKIRT.z[1] - 0.2], 0.07, 6);
-    cube(fixed.frame, [x + side * 0.06, SKIRT.low + 0.06, (SKIRT.z[0] + SKIRT.z[1]) / 2], [0.12, 0.12, SKIRT.z[1] - SKIRT.z[0]]);
-  }
-  for (const [z, facing] of [[SKIRT.z[0], -1], [SKIRT.z[1], 1]]) {
-    skirt([[-SKIRT.x, SKIRT.low, z], [SKIRT.x, SKIRT.low, z], [SKIRT.x, BELLY, z], [-SKIRT.x, BELLY, z]], [0, 0, facing]);
-    for (const x of [-1.4, -0.45, 0.45, 1.4]) cube(fixed.dark, [x, (SKIRT.low + BELLY) / 2, z + facing * 0.05], [0.14, BELLY - SKIRT.low, 0.1]);
-  }
-
-  // The flanks broken up (03, 13): a heavy strake along the waist and a lighter one under it, ribs
-  // between them, and boxed plant along the lower flank.
-  const FLANK_Z = Z.filter((z) => z <= HULL.chin + 1e-6);
-  for (const side of [-1, 1]) {
-    for (const [y, r] of [[WAIST, 0.075], [2.85, 0.045]]) {
-      for (let i = 0; i < FLANK_Z.length - 1; i += 1) {
-        const [za, zb] = [FLANK_Z[i], FLANK_Z[i + 1]];
-        const [xa, xb] = [side * (flankX(za, y) + 0.01), side * (flankX(zb, y) + 0.01)];
-        const [oa, ob] = [xa + side * 2 * r, xb + side * 2 * r];
-        quad(fixed.frame, [[oa, y - r, za], [ob, y - r, zb], [ob, y + r, zb], [oa, y + r, za]], [side, 0, 0]);   // its face
-        quad(fixed.frame, [[xa, y + r, za], [xb, y + r, zb], [ob, y + r, zb], [oa, y + r, za]], [0, 1, 0]);       // its top
-        quad(fixed.frame, [[xa, y - r, za], [xb, y - r, zb], [ob, y - r, zb], [oa, y - r, za]], [0, -1, 0]);     // and its underside
-      }
-    }
-    for (let z = HULL.stern + 0.6; z < HULL.chin - 0.3; z += 1.15) {
-      if (z > 5.2 && z < 8.3 && side > 0) continue;   // the marking's panel left clear
-      rod(fixed.frame, [side * (flankX(z, 2.9) + 0.03), 2.9, z], [side * (flankX(z, WAIST - 0.05) + 0.03), WAIST - 0.05, z], 0.04);
-      cube(fixed.dark, [side * (flankX(z + 0.55, 2.45) + 0.02), 2.45, z + 0.55], [0.08, 0.22, 0.6]);
-    }
-  }
-
-  // The belly forward of the plant, over the way to the hatch, laid with flush plates, seams and two
-  // ring lights, so looking up it is machinery rather than one grey slab (01, 10).
-  for (let x = -2.0; x < 2.0; x += 0.8) {
-    for (let z = 2.9; z < HULL.chin - 0.2; z += 0.9) {
-      const [cx, cz] = [x + 0.4, z + 0.45];
-      if (Math.hypot(cx - HX, cz - HZ) < HATCH.rim + 0.5) continue;
-      if (Math.abs(cx) > underWide(cz) - 0.3) continue;
-      const shade = hash(Math.round(x * 10), Math.round(z * 10)) > 0.5 ? fixed.dark : fixed.machinery;
-      quad(shade, [[cx - 0.36, BELLY - 0.012, cz - 0.4], [cx + 0.36, BELLY - 0.012, cz - 0.4], [cx + 0.36, BELLY - 0.012, cz + 0.4], [cx - 0.36, BELLY - 0.012, cz + 0.4]], [0, -1, 0]);
-    }
-  }
-  for (const [x, z] of [[1.1, 4.0], [1.1, 7.2]]) {
-    ringFlat(fixed.dark, [x, BELLY - 0.016, z], 0, 0.34, -1, 14);
-    ringFlat(rings, [x, BELLY - 0.02, z], 0.18, 0.28, -1, 16);
-  }
-
-  // The landing gear: four short stout legs, each folding up into the belly (design.md, Deviations 5).
-  for (const [x, z] of PADS) {
-    const side = Math.sign(x);
-    const tx = x * 0.8;
-    const ty = underY(tx, z);
-    const group = leg(g, [tx, ty, z]);
-    const [struts, oleo, feet, door] = [bin(), bin(), bin(), bin()];
-    pipe(struts, [tx, ty + 0.05, z], [x, 0.78, z], 0.17, 8);
-    pipe(oleo, [x, 0.82, z], [x, 0.24, z], 0.11, 8);
-    pipe(struts, [x, 0.36, z], [x, 0.2, z], 0.2, 8);
-    rod(struts, [tx, ty - 0.02, z - 0.45], [x, 0.9, z], 0.09);
-    pipe(feet, [x, 0.12, z - 0.55], [x, 0.12, z + 0.55], 0.1, 8);                // a short skid
-    cube(feet, [x, 0.04, z], [0.26, 0.08, 1.0]);
-    cube(door, [tx + side * 0.3, ty - 0.28, z], [0.05, 0.52, 0.8]);
-    mesh(group, struts, M.dark).castShadow = true;
-    mesh(group, oleo, M.chrome);
-    mesh(group, feet, M.dark);
-    mesh(group, door, M.machinery);
-  }
-
-  mesh(g, rings, M.rings, 'milano-ring-lights');
-
-  // Everything fixed to the hull, gathered by paint.
-  const paintOf = { slate: M.skin, frame: M.frame, machinery: M.machinery, dark: M.dark, chrome: M.chrome, plate: M.plate, leather: M.leather };
-  for (const [name, into] of Object.entries(fixed)) {
-    const made = mesh(g, into, paintOf[name], `milano-${name}`);
-    if (made) made.castShadow = name !== 'plate';
-  }
-
-  // What flies: the pose and the burn, kept on the body for flight.js.
+  const dim = new THREE.Color('#505D70');
+  const soft = new THREE.Color('#7D94AB');
+  const bright = new THREE.Color('#F4FAFF');
   const kit = { k: 0, s: 0, level: 0 };
-  const [dim, hot] = [DIM, HOT].map((set) => Object.fromEntries(Object.entries(set).map(([name, hex]) => [name, new THREE.Color(hex)])));
   kit.pose = (k, s = 0) => {
-    const { raise, blades: turns } = poseOf(k);
-    for (const { group, side } of wings) group.rotation.z = side * raise;
-    for (const { group, side, i } of blades) group.rotation.y = side * turns[i];
-    for (const pivot of nozzles) pivot.rotation.x = -SWIVEL * s;
+    const { raise, fan, blades: turns } = poseOf(k);
+    const liftCant = Math.min(1, raise / WING.lift);
+    SIDES.forEach((side, i) => {
+      wings[i].rotation.z = side * raise;
+      turns.forEach((turn, j) => {
+        const blade = blades[i * turns.length + j];
+        blade.rotation.y = side * turn;
+        blade.rotation.z = side * mix(BLADES.rise[j], BLADES.liftRise[j], liftCant) * fan;
+      });
+    });
+    for (const nozzle of nozzles) nozzle.rotation.x = -SWIVEL * s;
     kit.k = k;
     kit.s = s;
   };
   kit.burn = (level) => {
-    const on = level > 0.02;
-    const f = on ? 0.35 + 0.65 * Math.min(1, level) : 0;
-    for (const name of Object.keys(DIM)) M[name].color.copy(dim[name]).lerp(hot[name], f);
-    for (const sprite of frontGlows) {
-      sprite.visible = on;
-      sprite.material.opacity = 0.45 + 0.5 * level;
-    }
-    for (const sprite of rearGlows) {
-      sprite.visible = on;
-      sprite.material.opacity = 0.4 + 0.5 * level;
-    }
-    for (const sprite of flankGlows) sprite.visible = on;
-    M.wing.emissiveIntensity = 0.25 + 1.1 * f;
+    const power = THREE.MathUtils.clamp(level, 0, 1);
+    const lit = power > 0.02 ? 0.28 + 0.72 * power : 0;
+    M.hot.color.copy(dim).lerp(bright, lit);
+    M.ring.color.copy(soft).lerp(bright, lit);
+    halo.opacity = 0.73 * lit;
+    for (const glow of halos) glow.visible = lit > 0;
     kit.level = level;
   };
   g.userData.milano = kit;
   kit.pose(0, 0);
   kit.burn(0);
-  return { body: g, wings: wings.map(({ group }) => group), blades: blades.map(({ group }) => group), pods: nozzles };
+  return { body: g, wings, blades, pods: nozzles, windowCover };
 }

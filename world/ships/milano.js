@@ -23,21 +23,22 @@ import * as ways from './milano/ways.js';
 import * as deck from './milano/deck.js';
 import * as quarters from './milano/quarters.js';
 import * as cockpit from './milano/cockpit.js';
-import { pose, adopt, create, settle } from './milano/flight.js';
+import { pose, adopt, create, hangar, settle } from './milano/flight.js';
+import { PALETTE } from './milano/kit.js';
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, HELM, BUDGET } from './milano/plan.js';
+import { THRESHOLD, HELM, BUDGET, ROOM_PLAN, AREAS, DOORWAYS, HANGAR_BOUNDS } from './milano/plan.js';
 
 // The pilot's lamp over the helm, for the view from the cockpit before anyone is inside.
 const SEAT = { eye: HELM.eye, look: HELM.look, light: { color: '#FFD9B0', intensity: 1.15 } };
 
-// Every part of the inside, built in this order: the ways in first, whose forward wall the lounge
-// and the quarters stand against; the lounge's tape before the cockpit, which reads it.
+// The ways build the forward wall first, then the lounge, the quarters with their tape, and the cockpit.
+const part = (name, piece) => [name, { ...piece, AREAS: AREAS[name], DOORWAYS: DOORWAYS[name] }];
 const inside = rooms([
-  ['ways', ways],
-  ['deck', deck],
-  ['quarters', quarters],
-  ['cockpit', cockpit],
-], { climb: 0.5, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+  part('ways', ways),
+  part('deck', deck),
+  part('quarters', quarters),
+  part('cockpit', cockpit),
+], { ...ROOM_PLAN, budget: BUDGET });
 
 // The hull, the belly hatch and its ladder built into it, and the hull kept to follow the flight.
 // A hull built before its rework against the films hands over its own pose and burn.
@@ -57,7 +58,7 @@ export default {
   role: 'Ravager M-ship',
   after: 'the Milano (Guardians of the Galaxy)',
   accent: '#C9CFD8',
-  paint: { hull: '#5E6E80', plate: '#B98A4E', dark: '#25292E', rough: 0.55, metal: 0.2 },
+  paint: { hull: PALETTE.slate, plate: PALETTE.gold, dark: PALETTE.dark, rough: 0.55, metal: 0.2 },
   build,
   // Where the pilot sits in the hull, for the view from the cockpit before anyone is inside.
   hullSeat: SEAT,
@@ -66,18 +67,21 @@ export default {
   interior: {
     build: inside.inside,
     entry: 'walk',
+    entryPitch: -0.64,
     plan: inside.plan,
     controls: inside.controls,
     // The belly hatch opens; a hull is never left posed on its berth.
     doors: (ajar, parts, room) => {
       ways.doors(ajar, parts, room);
-      if (ajar > 0) settle(parts, room);
+      const sortie = parts?.body?.userData.milano?.hangar;
+      if (ajar > 0 && (!sortie || sortie === 'docked')) settle(parts, room);
     },
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },
     keepHull: true,
+    hullInView: true,
     reveal: false,
-    flight: { view: 'windows', create, hull: true },
+    flight: { view: 'windows', create, hull: true, hangar, hangarBounds: HANGAR_BOUNDS },
     monitor: { at: HELM.eye, reach: 6 },
   },
   // The wings, the blades and the pods, kept by the room through the whole flight, then every part

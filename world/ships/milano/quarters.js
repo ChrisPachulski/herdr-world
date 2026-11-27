@@ -25,11 +25,11 @@
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS     the quarters and the arch (plan.js)
 //   build({ zones })       builds into zones.quarters and returns what idle moves
-//   controls               the tape's play / stop and next, the troll doll
-//   idle(t, own, drive)    the tape, the reels and the meters, the troll's wobble, the stereo's lamp
-import { THREE, std, basic, canvasTex, glow, fitFont, text } from '../../../storyboard/rig.js';
+//   controls               the tape's play / stop and next, the troll doll and berth curtain
+//   idle(t, own, drive)    the tape, reels and meters, the troll, the stereo's lamp and the curtain
+import { THREE, std, basic, canvasTex, fitFont, text } from '../../../storyboard/rig.js';
 import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, DECK, ROOF, WAIST, WALL, FORE, QUARTERS_END, LAYOUT, TRACKS, wallAt } from './plan.js';
-import { PALETTE, LAMP, FACE, lit, materials, hash, unit, bin, quad, cube, rod, pipe, mesh, ringFrame, rolls, squareLamp, dot } from './kit.js';
+import { LAMP, FACE, lit, materials, hash, unit, bin, quad, cube, rod, pipe, mesh, ringFrame, rolls, squareLamp, dot } from './kit.js';
 
 export const AREAS = ALL_AREAS.quarters;
 export const DOORWAYS = ALL_DOORWAYS.quarters;
@@ -41,8 +41,8 @@ export const DOORWAYS = ALL_DOORWAYS.quarters;
 const TAU = Math.PI * 2;
 const ARCH = LAYOUT.arch;
 const AY = DECK + ARCH.high - ARCH.r;               // the middle of the arch's circle, its crown ARCH.high over the floor
-const RIM = 0.27;                                   // the arch frame's band outside the opening
-const LIP = 0.06;                                   // the raised lip round the opening, inside the band
+const RIM = 0.3;                                    // the arch frame's band outside the opening
+const LIP = 0.08;                                   // the raised lip round the opening, inside the band
 const JAMB = 0.45;                                  // the forward wall's middle (ways.js) ends here; the opening keeps outboard of it
 const CLEAR = 0.34;                                 // and the frame outboard of the ladder's rail on the wall's middle
 const INBOARD = WALL / 2;                           // the partition's face toward the quarters (ways.js builds the partition)
@@ -55,7 +55,7 @@ const RAIL = { w: 0.02, proud: 0.015 };             // the brushed-metal frame r
 // The stereo wall's bands of rolls, bottom to top: orange-brown below the ledge, dark behind the
 // panel, orange-brown above to the ceiling.
 const BANDS = { low: [LAYOUT.rolls.y[0], SY - 0.215], mid: [SY - 0.2, SY + 0.2], high: [SY + 0.215, LAYOUT.rolls.y[1]] };
-const BULGE = 0.05;                                 // how far a roll bulges off the wall
+const BULGE = 0.025;                                // how far a roll bulges off the wall
 const LEDGE = { y: SY - 0.2, z: FRONT - 0.15 };     // the ledge under the panel the troll sits on: its top and its front
 const WINDOW = { y: SY + 0.008, w: 0.165, h: 0.14, z: SZ - 0.012 };                 // the silver window round the cassette and its keys
 const CASSETTE = { w: 0.112, h: 0.07, y: 0.024 };                                   // the cassette in it, its middle over the window's
@@ -73,10 +73,12 @@ const BEAT = 0.5;                                   // the music's beat, for the
 const RED_WALL = LAYOUT.redWall;
 const PAD_X = RED_WALL.x;                           // the red wall's face
 const LADDER = { x: RED_WALL.x + 0.25, z: [RED_WALL.z[0] + 0.35, RED_WALL.z[1] - 0.35] };
-const LAMP_AT = [INBOARD, 0.78, 5.24];              // the round lamp in its grey frame: x, its height over the floor, z
-const [CX, CZ] = LAYOUT.rollChair;
+const [CHAIR_X, CHAIR_Z] = LAYOUT.rollChair;
+const BERTH = LAYOUT.berth;
+const CURTAIN_OPEN = 0.16;
+const CURTAIN_SECONDS = 0.85;
 const TROLL = [SX + WOOD.w / 2 + RAIL.w + 0.04, LEDGE.y, FRONT - 0.1];             // the troll doll on the ledge, beside the panel
-const CUBBY = { x: [0.34, 0.7], y: [SY + 0.1, SY - 0.085], r: 0.068 };              // the two curved glass cubbies inboard of the panel
+const CUBBY = { x: [0.4, 0.74], y: [SY + 0.1, SY - 0.085], r: 0.073 };               // the two curved glass cubbies inboard of the panel
 
 ///////////////
 // Small helpers
@@ -109,18 +111,22 @@ function put(into, geometry, at, turn = [0, 0, 0]) {
   into.uv.push(...g.attributes.uv.array);
 }
 
-// A round cushion from a to b with both ends closed, `sides` faces round it (even).
-function roll(into, a, b, r, sides = 10) {
-  pipe(into, a, b, r, sides);
-  const axis = unit(sub(b, a));
+// A turned fitting with a stepped or rounded profile, gathered into one material.
+function turned(into, a, b, profile, sides = 12) {
+  const d = sub(b, a);
+  const axis = unit(d);
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
-  for (const [end, facing] of [[a, scale(axis, -1)], [b, axis]]) {
-    const ring = [...Array(sides).keys()].map((i) => {
-      const t = (i / sides) * TAU;
-      return add(end, add(scale(side, Math.cos(t) * r), scale(up, Math.sin(t) * r)));
-    });
-    for (let k = 1; k < sides - 1; k += 2) quad(into, [ring[0], ring[k], ring[k + 1], ring[(k + 2) % sides]], facing);
+  const around = (k) => add(scale(side, Math.cos(k * TAU / sides)), scale(up, Math.sin(k * TAU / sides)));
+  for (let i = 1; i < profile.length; i += 1) {
+    const [[h0, r0], [h1, r1]] = [profile[i - 1], profile[i]];
+    const at = (r, h, n) => add(add(a, scale(d, h)), scale(n, r));
+    const normal = (n) => unit(sub(scale(n, (h1 - h0) * Math.hypot(...d)), scale(axis, r1 - r0)));
+    for (let k = 0; k < sides; k += 1) {
+      const [u, v] = [around(k), around(k + 1)];
+      const [nu, nv] = [normal(u), normal(v)];
+      quad(into, [at(r0, h0, u), at(r0, h0, v), at(r1, h1, v), at(r1, h1, u)], add(nu, nv), undefined, [nu, nv, nv, nu]);
+    }
   }
 }
 
@@ -150,6 +156,19 @@ function painted(texture, { rough = 0.7, self = 0.2, cut = false } = {}) {
   made.emissiveMap = texture;
   if (cut) made.alphaTest = 0.5;
   return made;
+}
+
+function servicePlate(title, code) {
+  return (pen, w, h) => {
+    pen.fillStyle = '#353D44';
+    pen.fillRect(0, 0, w, h);
+    pen.strokeStyle = '#697378';
+    pen.lineWidth = h * 0.07;
+    pen.strokeRect(w * 0.035, h * 0.07, w * 0.93, h * 0.86);
+    for (const [words, y, size] of [[title, 0.34, 0.28], [code, 0.68, 0.2]]) {
+      text(pen, words, w * 0.5, h * y, { font: fitFont(pen, words, w * 0.78, Math.floor(h * size), FACE), color: '#D2D5CD', align: 'center', base: 'middle' });
+    }
+  };
 }
 
 ///////////////
@@ -203,20 +222,59 @@ function sticker(pen, x, y, r, { kind, fill, rim, ink }, seed) {
 }
 
 function woodFace(pen, w, h) {
-  pen.fillStyle = PALETTE.wood;
+  const finish = pen.createLinearGradient(0, 0, w, h * 0.74);
+  finish.addColorStop(0, '#49382B');
+  finish.addColorStop(0.31, '#69513B');
+  finish.addColorStop(0.62, '#5C4432');
+  finish.addColorStop(1, '#47392D');
+  pen.fillStyle = finish;
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 160; i += 1) {
+  for (let i = 0; i < 1700; i += 1) {
     const y = hash(i, 3) * h;
+    const x = hash(i, 6) * w - w * 0.24;
+    const length = w * (0.04 + hash(i, 9) ** 2 * 0.66);
     const dark = hash(i, 4) > 0.45;
-    pen.strokeStyle = dark ? `rgba(36,20,8,${0.18 + 0.3 * hash(i, 7)})` : `rgba(160,108,62,${0.12 + 0.2 * hash(i, 8)})`;
-    pen.lineWidth = 0.6 + 2.2 * hash(i, 5);
+    pen.strokeStyle = dark ? `rgba(30,20,12,${0.06 + 0.18 * hash(i, 7)})` : `rgba(187,145,101,${0.08 + 0.22 * hash(i, 8)})`;
+    pen.lineWidth = 0.5 + 1.1 * hash(i, 5);
     pen.beginPath();
-    pen.moveTo(0, y);
-    pen.bezierCurveTo(w * 0.3, y + (hash(i, 6) - 0.5) * 10, w * 0.7, y - (hash(i, 9) - 0.5) * 10, w, y + (hash(i, 10) - 0.5) * 6);
+    pen.moveTo(x, y);
+    pen.bezierCurveTo(x + length * 0.36, y + (hash(i, 14) - 0.5) * 13, x + length * 0.71, y - (hash(i, 16) - 0.5) * 9, x + length, y + (hash(i, 10) - 0.5) * 4);
     pen.stroke();
   }
   const px = w / WOOD.w;
   WOOD_STICKERS.forEach((s, i) => sticker(pen, s.u * w, s.v * h, s.r * px, s, i + 1));
+  for (const s of WOOD_STICKERS) {
+    for (let i = 0; i < 25; i += 1) {
+      const angle = hash(i, s.u * 173) * TAU;
+      const distance = (0.55 + 0.47 * hash(i, s.v * 317)) * s.r * px;
+      pen.fillStyle = i % 3 ? 'rgba(104,83,62,0.37)' : 'rgba(209,191,151,0.52)';
+      pen.fillRect(s.u * w + Math.cos(angle) * distance, s.v * h + Math.sin(angle) * distance, 2 + hash(i, 63) * 3, 1.4);
+    }
+  }
+  const contact = (x, y, radius, seed) => {
+    const stain = pen.createRadialGradient(x, y, radius * 0.32, x, y, radius);
+    stain.addColorStop(0, 'rgba(35,22,17,0.40)');
+    stain.addColorStop(0.54, 'rgba(173,131,90,0.38)');
+    stain.addColorStop(1, 'rgba(146,110,76,0)');
+    pen.fillStyle = stain;
+    pen.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    for (let i = 0; i < 42; i += 1) {
+      const a = hash(i, seed) * TAU;
+      const r = (0.54 + 0.48 * hash(i, seed + 5)) * radius;
+      pen.fillStyle = i % 4 ? 'rgba(217,183,135,0.35)' : 'rgba(26,19,14,0.41)';
+      pen.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.5 + hash(i, seed + 6) * 7, 1 + hash(i, seed + 7));
+    }
+  };
+  for (const side of [-1, 1]) {
+    const at = (x, y, r, seed) => contact(w / 2 + side * x * px, h / 2 - y * px, r * px, seed + side * 7);
+    at(KNOB.x, KNOB.y, 0.062, 24);
+    for (const x of SMALL.x) at(x, SMALL.y, 0.029, 33 + x * 17);
+    for (const y of HANDLE.y) at(HANDLE.x, y, 0.038, 51 - y * 18);
+  }
+  for (let i = -2; i <= 2; i += 1) {
+    const radius = i === -1 || i === 1 ? 0.034 : 0.020;
+    contact(w / 2 + i * KEY.pitch * px, h * 0.72, px * radius, 74 + i);
+  }
   // The label plates under the small knobs: pale, with dark printing.
   const off = (SMALL.x[0] + SMALL.x[1]) / 2 / WOOD.w;
   for (const u of [0.5 - off, 0.5 + off]) {
@@ -224,15 +282,101 @@ function woodFace(pen, w, h) {
     const [x, y] = [u * w - pw / 2, h * 0.955 - ph / 2];
     pen.fillStyle = '#D8D4C8';
     pen.fillRect(x, y, pw, ph);
-    pen.fillStyle = '#2A2620';
-    for (let k = 0; k < 5; k += 1) pen.fillRect(x + pw * (0.12 + 0.16 * k), y + ph * 0.3, pw * 0.1, ph * 0.4);
+    const name = u < 0.5 ? 'BASS   TREBLE' : 'LEVEL   BAL';
+    text(pen, name, x + pw * 0.5, y + ph * 0.5, { font: fitFont(pen, name, pw * 0.88, Math.floor(ph * 0.58), FACE), color: '#39352F', align: 'center', base: 'middle' });
+  }
+}
+
+function glassFace(pen, w, h) {
+  pen.clearRect(0, 0, w, h);
+  const flash = pen.createLinearGradient(0, 0, w, h * 0.9);
+  flash.addColorStop(0, 'rgba(200,223,235,0.28)');
+  flash.addColorStop(0.35, 'rgba(200,223,235,0.07)');
+  flash.addColorStop(0.46, 'rgba(226,235,244,0.28)');
+  flash.addColorStop(0.51, 'rgba(226,235,244,0.1)');
+  flash.addColorStop(1, 'rgba(141,166,177,0.17)');
+  pen.fillStyle = flash;
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = 'rgba(222,230,224,0.26)';
+  pen.lineWidth = h * 0.035;
+  pen.strokeRect(w * 0.016, h * 0.015, w * 0.968, h * 0.97);
+}
+
+function brushedFace(pen, w, h) {
+  const cx = w / 2, cy = h / 2;
+  pen.fillStyle = '#676561';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 96; i += 1) {
+    const a = (i / 96) * TAU;
+    const light = 99 + Math.floor(42 * Math.cos(a * 2 + 0.86) + 17 * Math.cos(a + 1.8) + 7 * hash(i, 7));
+    pen.fillStyle = `rgb(${light + 8},${light + 5},${light})`;
+    pen.beginPath();
+    pen.moveTo(cx, cy);
+    pen.arc(cx, cy, w, a, a + TAU / 94);
+    pen.fill();
+  }
+  for (let r = 4; r < w / 2; r += 3) {
+    pen.strokeStyle = r % 2 ? 'rgba(236,233,221,0.18)' : 'rgba(45,42,39,0.16)';
+    pen.lineWidth = 1;
+    pen.beginPath();
+    pen.arc(cx, cy, r, 0, TAU);
+    pen.stroke();
+  }
+  for (let i = 0; i < 95; i += 1) {
+    const angle = TAU * hash(i, 81);
+    const r = w * (0.21 + 0.27 * hash(i, 86));
+    const contact = Math.cos(angle + 0.55) ** 4;
+    pen.fillStyle = i % 3 ? `rgba(46,39,33,${0.11 + 0.24 * contact})` : `rgba(236,225,205,${0.14 + 0.43 * contact})`;
+    pen.fillRect(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, 1 + 4 * hash(i, 87), 1.2);
+  }
+  // Keep the square texture under the round metal cap.
+  pen.globalCompositeOperation = 'destination-in';
+  pen.fillStyle = '#FFFFFF';
+  dot(pen, cx, cy, w / 2 - 1);
+  pen.globalCompositeOperation = 'source-over';
+}
+
+function pianoKey() {
+  const face = bin();
+  const ring = (w, h, z) => [[-w, -h, z], [w, -h, z], [w, h, z], [-w, h, z]];
+  const [w, h] = [KEY.w / 2, KEY.h / 2];
+  const inside = ring(w, h, 0.01);
+  const rim = ring(w, h, -0.011);
+  const top = ring(w * 0.88, h * 0.87, -0.014);
+  quad(face, inside, [0, 0, 1]);
+  quad(face, top, [0, 0, -1]);
+  const normals = [[0, -1, 0], [1, 0, 0], [0, 1, 0], [-1, 0, 0]];
+  for (let i = 0; i < rim.length; i += 1) {
+    const j = (i + 1) % rim.length;
+    quad(face, [inside[i], inside[j], rim[j], rim[i]], normals[i]);
+    quad(face, [rim[i], rim[j], top[j], top[i]], [normals[i][0], normals[i][1], -1]);
+  }
+  return face;
+}
+
+function keyFinish(pen, w, h) {
+  const patina = pen.createRadialGradient(w * 0.43, h * 0.32, 1, w * 0.48, h * 0.43, w * 0.72);
+  patina.addColorStop(0, '#E1DACC');
+  patina.addColorStop(0.54, '#ABA99E');
+  patina.addColorStop(1, '#777972');
+  pen.fillStyle = patina;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 95; i += 1) {
+    const x = w * hash(i, 41);
+    const y = h * hash(i, 42);
+    pen.fillStyle = i % 3 ? 'rgba(63,58,50,0.16)' : 'rgba(245,228,200,0.23)';
+    pen.fillRect(x, y, 1 + hash(i, 11) * 6, 0.8);
   }
 }
 
 // A VU meter's face, lit from behind: the scale over the pivot, its red end, and the dark housing
 // over the pivot at the bottom (37).
 function meterFace(pen, w, h) {
-  pen.fillStyle = '#F3E8C4';
+  const paper = pen.createLinearGradient(0, 0, 0, h);
+  paper.addColorStop(0, '#A9A18A');
+  paper.addColorStop(0.6, '#D2C7A4');
+  paper.addColorStop(1, '#ABA387');
+  pen.fillStyle = paper;
   pen.fillRect(0, 0, w, h);
   const [cx, cy, r] = [w / 2, h * 1.02, h * 0.78];
   pen.strokeStyle = '#3A3226';
@@ -254,6 +398,9 @@ function meterFace(pen, w, h) {
     pen.moveTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
     pen.lineTo(cx + r * long * Math.cos(a), cy + r * long * Math.sin(a));
     pen.stroke();
+  }
+  for (const [name, x] of [['−20', 0.23], ['0', 0.62], ['+3', 0.77]]) {
+    text(pen, name, w * x, h * 0.34, { font: fitFont(pen, name, w * 0.12, Math.floor(h * 0.095), FACE), color: '#4E4638', align: 'center', base: 'middle' });
   }
   text(pen, 'VU', cx, h * 0.6, { font: fitFont(pen, 'VU', w * 0.2, Math.round(h * 0.18), FACE, 700), color: '#3A3226', align: 'center', base: 'middle' });
   pen.fillStyle = '#2A241C';
@@ -455,24 +602,67 @@ function arch(zone, M, into) {
   const lining = [[wallAt(FORE, DECK), DECK], [wallAt(FORE, WAIST), WAIST], [wallAt(FORE, ROOF), ROOF]];
   slab(zone, [[JAMB, DECK], ...opening.slice(0, i0 + 1)], FORE - WALL / 2, WALL, M.metal);
   slab(zone, [...opening.slice(i1), ...lining, [JAMB, ROOF]], FORE - WALL / 2, WALL, M.metal, 'milano-quarters-wall');
-  const band = [...archEdge(ARCH.r + RIM, CLEAR), ...archEdge(ARCH.r + LIP, JAMB - 0.05).reverse()];
-  slab(zone, band, FORE - 0.13, 0.26, M.pale, 'milano-arch');
-  const lip = [...archEdge(ARCH.r + LIP, JAMB - 0.05), ...opening.slice().reverse()];
-  slab(zone, lip, FORE - 0.16, 0.32, M.machinery);
-  const round = (r, a) => [ARCH.x + r * Math.cos(a), AY + r * Math.sin(a)];
-  for (let k = 0; k < 14; k += 1) {
-    const [x, y] = round(ARCH.r + RIM * 0.62, -0.6 + ((Math.PI + 1.2) * k) / 13);
-    if (x < CLEAR + 0.04 || x > wallAt(FORE, y) - 0.08 || y < DECK + 0.1) continue;
-    const lamp = k % 3 === 1;
-    for (const z of [FORE - 0.136, FORE + 0.136]) cube(lamp ? into.warm : into.dark, [x, y, z], lamp ? [0.035, 0.035, 0.012] : [0.022, 0.022, 0.012]);
+  // Broad pressed cheeks frame a stepped, bevelled lip and a continuous steel throat.
+  const edge = (r, low, dz) => archEdge(ARCH.r + r, low).map(([x, y]) => [x, y, FORE + dz]);
+  const throat = (inside, outside, bin, normal) => {
+    for (let i = 1; i < inside.length; i += 1) quad(bin, [inside[i - 1], inside[i], outside[i], outside[i - 1]], normal(i));
+  };
+  for (const s of [-1, 1]) {
+    const front = () => [0, 0, s];
+    const outer = edge(RIM, CLEAR, s * 0.094);
+    const shoulder = edge(RIM - 0.034, CLEAR + 0.012, s * 0.13);
+    const cheek = edge(LIP, JAMB - 0.05, s * 0.138);
+    const edgeLip = edge(LIP - 0.018, JAMB - 0.032, s * 0.162);
+    const trim = edge(0.018, JAMB - 0.01, s * 0.162);
+    const bore = edge(0, JAMB, s * 0.138);
+    throat(outer, shoulder, into.machinery, front);
+    throat(shoulder, cheek, into.metal, front);
+    throat(cheek, edgeLip, into.dark, front);
+    throat(edgeLip, trim, into.pale, front);
+    throat(trim, bore, into.machinery, front);
   }
-  // The switch panel on the band's lounge face, outboard (39): a dark box, its lamps and toggles.
-  const [px, py] = round(ARCH.r + RIM * 0.5, 0.42);
-  cube(into.dark, [px, py, FORE - 0.15], [0.12, 0.3, 0.03]);
-  cube(into.pale, [px, py + 0.11, FORE - 0.167], [0.09, 0.05, 0.006]);
-  for (let k = 0; k < 3; k += 1) cube(k === 1 ? into.green : into.red, [px - 0.03 + 0.03 * k, py + 0.04, FORE - 0.168], [0.016, 0.016, 0.006]);
-  cube(into.amber, [px + 0.03, py - 0.12, FORE - 0.168], [0.03, 0.012, 0.006]);
-  for (let k = 0; k < 3; k += 1) cube(into.chrome, [px - 0.03 + 0.03 * k, py - 0.04, FORE - 0.175], [0.01, 0.03, 0.02]);
+  const bore = edge(0, JAMB, -0.138);
+  throat(bore, edge(0, JAMB, 0.138), into.machinery, (i) => [ARCH.x - bore[i][0], AY - bore[i][1], 0]);
+  const round = (r, a) => [ARCH.x + r * Math.cos(a), AY + r * Math.sin(a)];
+  for (const a of [-0.45, -0.12, 0.68, 1.1, 1.48, 1.77, 2.08, 2.45]) {
+    const [x, y] = round(ARCH.r + RIM * 0.58, a);
+    if (x < CLEAR + 0.04 || x > wallAt(FORE, y) - 0.08 || y > ROOF - 0.02) continue;
+    for (const s of [-1, 1]) {
+      const z = FORE + s * 0.14;
+      put(into.pale, new THREE.CylinderGeometry(0.017, 0.017, 0.008, 6), [x, y, z], [Math.PI / 2, 0, a]);
+      const seam = (r) => [...round(ARCH.r + r, a), FORE + s * 0.144];
+      rod(into.dark, seam(0.1), seam(0.25), 0.005);
+    }
+  }
+  // The switch panel and paired hydraulic feeds on the lounge face (39).
+  const [px, py] = round(ARCH.r + RIM * 0.5, 0.36);
+  const switches = part(zone, 'milano-arch-switches', [px, py, FORE - 0.148]);
+  switches.rotation.z = 0.36;
+  const back = bin(), face = bin(), toggles = bin(), labels = bin();
+  cube(back, [0, 0, 0], [0.141, 0.31, 0.034]);
+  cube(face, [0, 0, -0.025], [0.116, 0.278, 0.018]);
+  for (const x of [-0.037, 0, 0.037]) {
+    cube(back, [x, -0.046, -0.035], [0.023, 0.059, 0.005]);
+    rod(toggles, [x, -0.06, -0.038], [x, -0.034, -0.055], 0.008);
+  }
+  decal(labels, [0, 0.042, -0.036], 0.102, 0.064, [0, 0, 1, 1]);
+  mesh(switches, back, M.machinery);
+  mesh(switches, face, M.dark);
+  mesh(switches, toggles, M.chrome);
+  mesh(switches, labels, painted(canvasTex(112, 70, servicePlate('ACCESS', 'AUX / MAIN')), { self: 0.35 }));
+  const bulbs = bin();
+  for (const [x, y] of [[0.032, 0.108], [-0.034, -0.105]]) cube(bulbs, [x, y, -0.038], [0.013, 0.02, 0.012]);
+  mesh(switches, bulbs, lit(LAMP.amber));
+  const caseAt = [2.82, DECK + 0.54, FORE - 0.17];
+  cube(into.metal, caseAt, [0.35, 0.54, 0.22]);
+  cube(into.machinery, [2.82, caseAt[1], caseAt[2] - 0.12], [0.288, 0.42, 0.04]);
+  for (const x of [2.69, 2.95]) rod(into.pale, [x, DECK + 0.33, FORE - 0.31], [x, DECK + 0.75, FORE - 0.31], 0.014);
+  for (const [x, r] of [[2.76, 0.039], [2.9, 0.031]]) {
+    const a = [x, DECK + 0.81, FORE - 0.2];
+    const b = [x - (x > 2.8 ? 0.18 : 0.09), DECK + 1.77, FORE - 0.12];
+    hydraulic(into, a, b, r);
+    pipe(into.dark, b, [b[0] - 0.2, ROOF - 0.05, FORE - 0.08], r * 0.72, 8);
+  }
 }
 
 // The lining on the port side from z0 to z1, floor to ceiling, facing in.
@@ -532,10 +722,9 @@ function bank(into, y0, y1, count, x0, x1 = Infinity) {
 function stereo(zone, M, into, own, mats) {
   // The rolls: orange-brown below the ledge and above the panel to the ceiling, dark behind the
   // panel's band; metal rims between the bands, the grey posts that divide the lower bank.
-  bank(into.roll, BANDS.low[0], BANDS.low[1], 12, INBOARD);
-  bank(into.darkRoll, BANDS.mid[0], BANDS.mid[1], 9, INBOARD, CUBBY.x[0] - 0.01);
-  bank(into.darkRoll, BANDS.mid[0], BANDS.mid[1], 9, CUBBY.x[1] + 0.01);
-  bank(into.roll, BANDS.high[0], BANDS.high[1], 19, INBOARD);
+  bank(into.roll, BANDS.low[0], BANDS.low[1], 7, INBOARD);
+  bank(into.darkRoll, BANDS.mid[0], BANDS.mid[1], 6, INBOARD);
+  bank(into.roll, BANDS.high[0], BANDS.high[1], 11, INBOARD);
   const across = (y, h, deep) => cube(into.pale, [(INBOARD + wallAt(FRONT, y)) / 2, y, FRONT - deep / 2], [wallAt(FRONT, y) - INBOARD - 0.02, h, deep]);
   across(BANDS.mid[1] + 0.008, 0.016, 0.07);
   across(BANDS.low[0] - 0.008, 0.016, 0.07);
@@ -549,19 +738,22 @@ function stereo(zone, M, into, own, mats) {
   // with the slotted tab over the middle of its top.
   const [hw, hh] = [WOOD.w / 2, WOOD.h / 2];
   cube(into.dark, [SX, SY, (SZ + FRONT) / 2 + 0.001], [WOOD.w + 2 * RAIL.w, WOOD.h + 2 * RAIL.w, FRONT - SZ - 0.002]);
-  const wood = new THREE.Mesh(new THREE.PlaneGeometry(WOOD.w, WOOD.h), painted(canvasTex(Math.round(WOOD.w * 900), Math.round(WOOD.h * 900), woodFace), { rough: 0.6, self: 0.14 }));
+  const wood = new THREE.Mesh(new THREE.PlaneGeometry(WOOD.w, WOOD.h), painted(canvasTex(Math.round(WOOD.w * 1500), Math.round(WOOD.h * 1500), woodFace), { rough: 0.59, self: 0.2 }));
   wood.position.set(SX, SY, SZ);
   wood.rotation.y = Math.PI;
   wood.name = 'milano-stereo-wood';
   zone.add(wood);
-  const railZ = SZ - RAIL.proud / 2 + 0.01;
+  const railZ = SZ - RAIL.proud / 2 + 0.008;
   const railD = RAIL.proud + 0.02;
   for (const s of [-1, 1]) {
-    cube(into.pale, [SX, SY + s * (hh + RAIL.w / 2), railZ], [WOOD.w + 2 * RAIL.w, RAIL.w, railD]);
-    cube(into.pale, [SX + s * (hw + RAIL.w / 2), SY, railZ], [RAIL.w, WOOD.h, railD]);
+    cube(into.machinery, [SX, SY + s * (hh + RAIL.w / 2), railZ + 0.005], [WOOD.w + 2 * RAIL.w, RAIL.w + 0.005, railD]);
+    cube(into.chrome, [SX, SY + s * (hh + RAIL.w / 2), railZ], [WOOD.w + 2 * RAIL.w, RAIL.w * 0.77, railD]);
+    const rail = [[hw + 0.018, -hh], [hw - 0.006, -hh], [hw - 0.006, -0.064], [hw - 0.012, -0.055], [hw - 0.012, 0.052], [hw - 0.006, 0.064], [hw - 0.006, hh], [hw + 0.018, hh]];
+    slab(zone, rail.map(([x, y]) => [SX + s * x, SY + y]), railZ - railD / 2, railD, M.chrome);
   }
-  cube(into.pale, [SX, SY + hh + 0.012, railZ - 0.002], [0.34, 0.034, railD + 0.004]);
-  for (const [x0, n] of [[-0.12, 4], [-0.045, 9], [0.085, 4]]) for (let k = 0; k < n; k += 1) cube(into.dark, [SX + x0 + 0.009 * k, SY + hh + 0.014, railZ - 0.024], [0.004, 0.016, 0.004]);
+  const tab = [[-0.16, 0.007], [-0.137, -0.017], [0.137, -0.017], [0.16, 0.007]];
+  slab(zone, tab.map(([x, y]) => [SX + x, SY + hh + y]), railZ - railD / 2 - 0.002, railD, M.chrome);
+  for (const [x0, n] of [[-0.115, 5], [-0.039, 9], [0.078, 5]]) for (let k = 0; k < n; k += 1) cube(into.dark, [SX + x0 + 0.009 * k, SY + hh - 0.002, railZ - 0.022], [0.0028, 0.01, 0.004]);
 
   // The silver window, the cassette in it with its reels, and the keys under it: the window and the
   // cassette are the control that plays and stops the tape, the keys the one that steps to the next.
@@ -569,14 +761,22 @@ function stereo(zone, M, into, own, mats) {
   const frame = bin();
   const [ww, wh] = [WINDOW.w / 2, WINDOW.h / 2];
   for (const s of [-1, 1]) {
-    cube(frame, [0, s * (wh - 0.006), -0.004], [WINDOW.w, 0.012, 0.03]);
-    cube(frame, [s * (ww - 0.006), 0, -0.004], [0.012, WINDOW.h, 0.03]);
+    cube(frame, [0, s * (wh - 0.006), -0.012], [WINDOW.w, 0.012, 0.043]);
+    cube(frame, [s * (ww - 0.006), 0, -0.012], [0.012, WINDOW.h - 0.024, 0.043]);
   }
-  cube(frame, [0, -0.026, -0.004], [WINDOW.w - 0.02, 0.008, 0.026]);
+  cube(frame, [0, -0.026, -0.015], [WINDOW.w - 0.02, 0.008, 0.035]);
   mesh(win, frame, M.chrome);
   const recess = bin();
   quad(recess, [[ww, -wh, 0.01], [-ww, -wh, 0.01], [-ww, wh, 0.01], [ww, wh, 0.01]], [0, 0, -1]);
   mesh(win, recess, mats.recess);
+  const mounts = bin();
+  for (const s of [-1, 1]) {
+    cube(mounts, [s * 0.058, CASSETTE.y + 0.015, 0.001], [0.013, 0.065, 0.014]);
+    cube(mounts, [s * 0.057, CASSETTE.y - 0.031, -0.004], [0.019, 0.007, 0.011]);
+    put(mounts, new THREE.CylinderGeometry(0.0035, 0.0035, 0.004, 8), [s * 0.061, 0.051, -0.008], [Math.PI / 2, 0, 0]);
+  }
+  cube(mounts, [0, -0.015, -0.005], [0.058, 0.005, 0.012]);
+  mesh(win, mounts, M.machinery);
   const cassette = new THREE.Mesh(new THREE.PlaneGeometry(CASSETTE.w, CASSETTE.h), painted(canvasTex(448, 280, cassetteFace), { rough: 0.5, self: 0.18, cut: true }));
   cassette.position.set(0, CASSETTE.y, 0);
   cassette.rotation.y = Math.PI;
@@ -585,25 +785,33 @@ function stereo(zone, M, into, own, mats) {
     const hub = new THREE.Group();
     hub.position.set(s * HUBS.apart, CASSETTE.y + HUBS.y, 0.0035);
     win.add(hub);
-    const pack = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.002, 18).rotateX(Math.PI / 2), mats.tapeBrown);
-    pack.position.z = 0.0025;
-    hub.add(pack);
+    const wound = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.002, 18).rotateX(Math.PI / 2), mats.tapeBrown);
+    const radius = s > 0 ? HUBS.empty : HUBS.full;
+    wound.scale.set(radius, radius, 1);
+    wound.position.z = 0.0025;
+    hub.add(wound);
     const teeth = bin();
     put(teeth, new THREE.CylinderGeometry(HUBS.hub * 0.7, HUBS.hub * 0.7, 0.003, 6), [0, 0, 0], [Math.PI / 2, 0, 0]);
     for (let k = 0; k < 3; k += 1) put(teeth, new THREE.BoxGeometry(HUBS.hub * 1.6, 0.0022, 0.003), [0, 0, 0], [0, 0, (k / 3) * Math.PI]);
     mesh(hub, teeth, mats.hub);
-    return { hub, pack };
+    const axles = bin();
+    put(axles, new THREE.CylinderGeometry(0.003, 0.0027, 0.002, 8), [0, 0, -0.0025], [Math.PI / 2, 0, 0]);
+    mesh(hub, axles, M.dark);
+    return { hub, pack: wound };
   });
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(WINDOW.w - 0.024, CASSETTE.h + 0.012), basic('#9FB8C4', { opacity: 0.12 }));
-  pane.position.set(0, CASSETTE.y, -0.012);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(WINDOW.w - 0.025, 0.08), mats.meterGlass);
+  pane.position.set(0, CASSETTE.y - 0.002, -0.024);
   pane.rotation.y = Math.PI;
   win.add(pane);
   const keys = part(zone, 'milano-tape-keys', [SX, WINDOW.y + KEY.y, WINDOW.z - 0.004]);
   own.keys = {};
+  const keyMaterial = mats.pale.clone();
+  keyMaterial.map = canvasTex(128, 128, keyFinish);
+  const first = mesh(keys, pianoKey(), keyMaterial);
   KEYS.forEach((name, i) => {
-    const key = new THREE.Mesh(new THREE.BoxGeometry(KEY.w, KEY.h, 0.02), M.pale);
+    const key = i === 0 ? first : first.clone();
     key.position.set((2 - i) * KEY.pitch, 0, 0);
-    keys.add(key);
+    if (i > 0) keys.add(key);
     own.keys[name] = key;
   });
   const ends = bin();
@@ -612,16 +820,18 @@ function stereo(zone, M, into, own, mats) {
 
   // The VU meters, lit, in their bezels, with their needles; the knobs; the handles and the small
   // toggles over them; the pen left on the ledge.
-  const faces = bin();
+  const faces = bin(), covers = bin(), caps = bin();
   const meterTex = canvasTex(Math.round(METER.w * 2000), Math.round(METER.h * 2000), meterFace);
   own.needles = [];
   for (const s of [-1, 1]) {
     const [mx, my] = [SX + s * METER.x, SY + METER.y];
     const [mw, mh] = [METER.w / 2, METER.h / 2];
+    cube(into.dark, [mx, my, SZ + 0.001], [METER.w + 0.026, METER.h + 0.024, 0.006]);
     quad(faces, [[mx + mw, my - mh, SZ - 0.004], [mx - mw, my - mh, SZ - 0.004], [mx - mw, my + mh, SZ - 0.004], [mx + mw, my + mh, SZ - 0.004]], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    decal(covers, [mx, my, SZ - 0.014], METER.w + 0.003, METER.h + 0.003, [0, 0, 1, 1]);
     for (const t of [-1, 1]) {
-      cube(into.pale, [mx, my + t * (mh + 0.006), SZ - 0.008], [METER.w + 0.024, 0.012, 0.016]);
-      cube(into.pale, [mx + t * (mw + 0.006), my, SZ - 0.008], [0.012, METER.h, 0.016]);
+      cube(into.chrome, [mx, my + t * (mh + 0.004), SZ - 0.01], [METER.w + 0.019, 0.007, 0.016]);
+      cube(into.machinery, [mx + t * (mw + 0.005), my, SZ - 0.009], [0.009, METER.h, 0.016]);
     }
     const pivot = new THREE.Group();
     pivot.position.set(mx, my - METER.h * 0.46, SZ - 0.007);
@@ -632,20 +842,31 @@ function stereo(zone, M, into, own, mats) {
     pivot.rotation.z = -0.72;
     own.needles.push(pivot);
     const [kx, ky] = [SX + s * KNOB.x, SY + KNOB.y];
-    put(into.chrome, new THREE.CylinderGeometry(KNOB.r, KNOB.r + 0.003, 0.012, 18), [kx, ky, SZ - 0.006], [Math.PI / 2, 0, 0]);
-    put(into.chrome, new THREE.CylinderGeometry(KNOB.r * 0.66, KNOB.r * 0.72, 0.034, 14), [kx, ky, SZ - 0.029], [Math.PI / 2, 0, 0]);
-    put(into.dark, new THREE.CylinderGeometry(KNOB.r * 0.2, KNOB.r * 0.2, 0.002, 8), [kx, ky, SZ - 0.047], [Math.PI / 2, 0, 0]);
+    const k = KNOB.r;
+    turned(into.chrome, [kx, ky, SZ], [kx, ky, SZ - 0.047], [[0, k], [0.18, k], [0.29, k * 0.86], [0.36, k * 0.76], [0.87, k * 0.67], [1, k * 0.59]], 18);
+    decal(caps, [kx, ky, SZ - 0.047], k * 1.2, k * 1.2, [0, 0, 1, 1]);
     for (const dx of SMALL.x) {
-      put(into.chrome, new THREE.CylinderGeometry(SMALL.r, SMALL.r * 1.08, 0.022, 12), [SX + s * dx, SY + SMALL.y, SZ - 0.011], [Math.PI / 2, 0, 0]);
-      cube(into.dark, [SX + s * dx, SY + SMALL.y + SMALL.r * 0.5, SZ - 0.0225], [0.002, SMALL.r * 0.8, 0.002]);
+      const [x, y, r] = [SX + s * dx, SY + SMALL.y, SMALL.r];
+      turned(into.chrome, [x, y, SZ], [x, y, SZ - 0.022], [[0, r * 1.05], [0.8, r], [1, r * 0.85]], 12);
+      decal(caps, [x, y, SZ - 0.022], r * 1.72, r * 1.72, [0, 0, 1, 1]);
+      cube(into.dark, [x + r * 0.6, y, SZ - 0.0225], [r * 0.44, 0.0017, 0.002]);
     }
     const hx = SX + s * HANDLE.x;
-    pipe(into.chrome, [hx, SY + HANDLE.y[0], SZ - 0.028], [hx, SY + HANDLE.y[1], SZ - 0.028], 0.0075, 8);
-    for (const y of HANDLE.y) pipe(into.chrome, [hx, SY + y, SZ - 0.031], [hx, SY + y, SZ], 0.006, 6);
+    const path = [[0.009, HANDLE.y[0] + 0.008], [0.024, HANDLE.y[0] + 0.004],
+      [0.032, HANDLE.y[0] - 0.008], [0.032, HANDLE.y[0] - 0.024],
+      [0.032, HANDLE.y[1] + 0.024], [0.032, HANDLE.y[1] + 0.008],
+      [0.024, HANDLE.y[1] - 0.004], [0.009, HANDLE.y[1] - 0.008]];
+    for (let i = 1; i < path.length; i += 1) {
+      const at = ([z, y]) => [hx, SY + y, SZ - z];
+      pipe(i >= 3 && i <= 5 ? into.chrome : into.machinery, at(path[i - 1]), at(path[i]), 0.0068, 8);
+    }
+    for (const y of HANDLE.y) put(into.chrome, new THREE.CylinderGeometry(0.011, 0.012, 0.009, 8), [hx, SY + y, SZ - 0.0035], [Math.PI / 2, 0, 0]);
     cube(into.dark, [hx, SY + 0.07, SZ - 0.003], [0.012, 0.026, 0.006]);
     cube(into.chrome, [hx, SY + 0.074, SZ - 0.009], [0.006, 0.01, 0.008]);
   }
   own.faces = mesh(zone, faces, new THREE.MeshBasicMaterial({ map: meterTex, color: '#FFFFFF', fog: false, toneMapped: false }));
+  mesh(zone, covers, mats.meterGlass);
+  mesh(zone, caps, painted(canvasTex(160, 160, brushedFace), { rough: 0.41, self: 0.28, cut: true }));
   put(into.dark, new THREE.CylinderGeometry(0.006, 0.006, 0.1, 8), [SX - 0.06, LEDGE.y + 0.006, LEDGE.z + 0.05], [0, 0, Math.PI / 2]);
   put(into.chrome, new THREE.CylinderGeometry(0.0055, 0.002, 0.04, 8), [SX - 0.13, LEDGE.y + 0.006, LEDGE.z + 0.05], [0, 0, Math.PI / 2]);
 
@@ -666,11 +887,18 @@ function stereo(zone, M, into, own, mats) {
     }
   }
   cube(into.machinery, [vx, vent.y[1] - 0.025, FRONT - 0.063], [0.13, 0.03, 0.006]);
+  const ventLabel = bin();
+  decal(ventLabel, [vx, vent.y[1] - 0.025, FRONT - 0.067], 0.105, 0.021, [0, 0, 1, 1]);
+  mesh(zone, ventLabel, painted(canvasTex(160, 32, servicePlate('RECIRC', 'AIR')), { self: 0.34 }));
   for (const x0 of [1.7, 0.3]) {
     const [x1, y0, y1] = [x0 + 0.18, BANDS.low[1] - 0.29, BANDS.low[1] - 0.02];
     cube(into.pale, [(x0 + x1) / 2, (y0 + y1) / 2, FRONT - 0.035], [x1 - x0, y1 - y0, 0.07]);
-    const cells = [[0.25, 0.8, 0.36, 0.05], [0.75, 0.8, 0.36, 0.05], [0.18, 0.55, 0.14, 0.07], [0.42, 0.55, 0.14, 0.07], [0.75, 0.55, 0.36, 0.05], [0.25, 0.3, 0.36, 0.05], [0.58, 0.3, 0.14, 0.07], [0.82, 0.3, 0.14, 0.07]];
-    for (const [u, v, w, h] of cells) cube(into.white, [x1 - u * (x1 - x0), y0 + v * (y1 - y0), FRONT - 0.072], [w * (x1 - x0), h, 0.006]);
+    const cells = [[0.5, 0.8, 0.8, 0.012], [0.18, 0.61, 0.12, 0.017], [0.42, 0.61, 0.12, 0.017], [0.75, 0.61, 0.21, 0.01], [0.25, 0.41, 0.29, 0.013], [0.58, 0.41, 0.12, 0.018], [0.82, 0.41, 0.12, 0.018], [0.25, 0.22, 0.22, 0.008]];
+    for (const [i, [u, v, w, h]] of cells.entries()) {
+      const x = x1 - u * (x1 - x0), y = y0 + v * (y1 - y0);
+      cube(into.dark, [x, y, FRONT - 0.071], [w * (x1 - x0) + 0.008, h + 0.007, 0.007]);
+      cube(i === 0 ? into.warm : i === 4 ? into.green : into.pale, [x, y, FRONT - 0.076], [w * (x1 - x0), h, 0.006]);
+    }
   }
 
   // The two curved glass cubbies at the inboard end of the panel's band, one over the other: dark
@@ -678,18 +906,26 @@ function stereo(zone, M, into, own, mats) {
   const glass = bin();
   for (const cy of CUBBY.y) {
     const [[x0, x1], r, z] = [CUBBY.x, CUBBY.r, FRONT - 0.002];
-    cube(into.dark, [(x0 + x1) / 2, cy, FRONT - 0.0075], [x1 - x0, 2 * r, 0.015]);
+    cube(into.dark, [(x0 + x1) / 2, cy, FRONT - 0.021], [x1 - x0, 2 * r, 0.04]);
     const sides = 8;
     for (let k = 0; k < sides; k += 1) {
       const [a, b] = [(k / sides) * Math.PI, ((k + 1) / sides) * Math.PI];
       const at = (x, t) => [x, cy + r * Math.cos(t), z - r * Math.sin(t)];
       const m = (a + b) / 2;
-      quad(glass, [at(x0, a), at(x1, a), at(x1, b), at(x0, b)], [0, Math.cos(m), -Math.sin(m)]);
+      quad(glass, [at(x0, a), at(x1, a), at(x1, b), at(x0, b)], [0, Math.cos(m), -Math.sin(m)], [[1, 1 - k / sides], [0, 1 - k / sides], [0, 1 - (k + 1) / sides], [1, 1 - (k + 1) / sides]]);
     }
-    for (const x of [x0, x1]) put(into.chrome, new THREE.CylinderGeometry(r + 0.008, r + 0.008, 0.022, 16, 1, false, Math.PI / 2, Math.PI), [x, cy, z], [0, 0, Math.PI / 2]);
+    for (const x of [x0, x1]) put(into.chrome, new THREE.CylinderGeometry(r + 0.008, r + 0.008, 0.017, 12, 1, false, Math.PI / 2, Math.PI), [x, cy, z], [0, 0, Math.PI / 2]);
+    cube(into.pale, [(x0 + x1) / 2, cy + r, z - 0.018], [x1 - x0, 0.009, 0.031]);
     cube(into.chrome, [(x0 + x1) / 2, cy - r - 0.004, z - 0.04], [x1 - x0, 0.008, 0.08]);
+    const itemX = cy > SY ? [0.53, 0.62] : [0.49, 0.65];
+    for (const [i, x] of itemX.entries()) {
+      const y = cy - 0.033 + 0.004 * i;
+      const itemZ = z - 0.054;
+      put(into.machinery, new THREE.CylinderGeometry(0.021, 0.027, 0.05, 9), [x, y, itemZ]);
+      put(into.chrome, new THREE.CylinderGeometry(0.019, 0.021, 0.007, 9), [x, y + 0.026, itemZ]);
+    }
   }
-  mesh(zone, glass, mats.glass, 'milano-cubbies');
+  mesh(zone, glass, mats.meterGlass, 'milano-cubbies');
 
   // Stuck round the stereo: the US flag patch, the smiley badge and the round badge, the trading
   // cards, the apple on the vent panel; and the star charts in the cubbies.
@@ -714,7 +950,7 @@ function stereo(zone, M, into, own, mats) {
   decal(stuck, [1.79, 3.31, FRONT - 0.071], 0.055, 0.085, pictures.uv.card3, -0.03);
   decal(stuck, [0.8, 3.5, z], 0.09, 0.056, pictures.uv.card4, 0.05);
   decal(stuck, [0.8, 3.37, z], 0.055, 0.085, pictures.uv.card5, -0.04);
-  CUBBY.y.forEach((cy, i) => decal(stuck, [(CUBBY.x[0] + CUBBY.x[1]) / 2, cy, FRONT - 0.017], CUBBY.x[1] - CUBBY.x[0] - 0.02, 2 * CUBBY.r - 0.02, pictures.uv[`chart${i}`]));
+  CUBBY.y.forEach((cy, i) => decal(stuck, [(CUBBY.x[0] + CUBBY.x[1]) / 2, cy, FRONT - 0.043], CUBBY.x[1] - CUBBY.x[0] - 0.02, 2 * CUBBY.r - 0.02, pictures.uv[`chart${i}`]));
   mesh(zone, stuck, painted(pictures.texture, { rough: 0.75, self: 0.3, cut: true }), 'milano-stereo-stickers');
 
   // The troll doll on the ledge, its orange hair standing up, in its checked pyjamas (37).
@@ -749,14 +985,18 @@ function troll(parent, mats) {
   blob(skin, [0, 0.106, 0.033], [0.008, 0.007, 0.006], 6);
   cube(features, [0, 0.094, 0.031], [0.02, 0.003, 0.004]);
   for (const y of [0.025, 0.05, 0.075]) cube(features, [0, y, 0.031], [0.05, 0.003, 0.002]);
+  blob(locks, [0, 0.151, -0.008], [0.039, 0.023, 0.032], 8);
   for (let k = 0; k < 15; k += 1) {
     const a = (k / 15) * TAU;
     const [c, n] = [Math.cos(a), Math.sin(a)];
-    const mid = [0.026 * c, 0.19 + 0.012 * hash(k, 8), 0.02 * n];
-    rod(locks, [0.012 * c, 0.135, 0.01 * n], mid, 0.022);
-    rod(locks, mid, [(0.07 + 0.02 * hash(k, 3)) * c, 0.25 + 0.03 * hash(k, 9), 0.05 * n], 0.018);
+    const root = [0.021 * c, 0.155, 0.018 * n - 0.008];
+    const mid = [0.05 * c, 0.195 + 0.02 * hash(k, 8), 0.032 * n - 0.008];
+    const tip = [(0.055 + 0.018 * hash(k, 3)) * c, 0.197 + 0.07 * hash(k, 9), 0.045 * n - 0.008];
+    for (const side of [[0.004 * n, 0, -0.004 * c], [0, 0.005, 0]]) {
+      quad(locks, [sub(root, scale(side, 1.8)), add(root, scale(side, 1.8)), add(mid, side), sub(mid, side)], [c, 0.4, n]);
+      quad(locks, [sub(mid, side), add(mid, side), tip, tip], [c, 0.4, n]);
+    }
   }
-  rod(locks, [0, 0.14, 0], [0.004, 0.28, 0.004], 0.026);
   mesh(parent, skin, mats.skin, 'milano-troll-body');
   mesh(parent, suit, mats.suit, 'milano-troll-suit');
   mesh(parent, locks, mats.hair, 'milano-troll-hair');
@@ -764,7 +1004,7 @@ function troll(parent, mats) {
 }
 
 ///////////////
-// Inboard: the red wall and its ladder, the round lamp; conduit and racks
+// The equipment recess, red wall and ladder (39)
 ///////////////
 
 // One quilted pad on the red wall, puffed out at its middle, between z0 and z1, y0 and y1.
@@ -776,86 +1016,102 @@ function pillow(into, [z0, z1], [y0, y1], puff) {
   for (const corners of [[0, 1, 4, 3], [1, 2, 5, 4], [3, 4, 7, 6], [4, 5, 8, 7]]) quad(into, corners.map(at), [1, 0, 0], corners.map(uv));
 }
 
-function inboard(zone, M, into, mats, own) {
+function inboard(zone, M, into, mats) {
   // The red wall: quilted pads in a dark frame, floor to ceiling.
-  const zs = [RED_WALL.z[0], lerp(RED_WALL.z[0], RED_WALL.z[1], 1 / 3), lerp(RED_WALL.z[0], RED_WALL.z[1], 2 / 3), RED_WALL.z[1]];
-  const ys = [DECK + 0.06, DECK + 0.86, DECK + 1.66, ROOF - 0.04];
+  const zs = [RED_WALL.z[0], lerp(RED_WALL.z[0], RED_WALL.z[1], 0.5), RED_WALL.z[1]];
+  const ys = [DECK + 0.53, DECK + 1.17, DECK + 1.81, ROOF - 0.04];
   const pads = bin();
-  for (let i = 0; i < 3; i += 1) for (let j = 0; j < 3; j += 1) pillow(pads, [zs[i] + 0.015, zs[i + 1] - 0.015], [ys[j] + 0.015, ys[j + 1] - 0.015], 0.045);
+  for (let i = 1; i < zs.length; i += 1) for (let j = 1; j < ys.length; j += 1) pillow(pads, [zs[i - 1] + 0.006, zs[i] - 0.006], [ys[j - 1] + 0.006, ys[j] - 0.006], 0.023);
   mesh(zone, pads, mats.pad, 'milano-red-wall');
   cube(into.dark, [(INBOARD + PAD_X) / 2, (DECK + ROOF) / 2, (RED_WALL.z[0] + RED_WALL.z[1]) / 2], [PAD_X - INBOARD, ROOF - DECK, RED_WALL.z[1] - RED_WALL.z[0]]);
   for (const z of zs) rod(into.dark, [PAD_X + 0.01, DECK, z], [PAD_X + 0.01, ROOF, z], 0.035);
-  for (const y of ys) rod(into.dark, [PAD_X + 0.01, y, RED_WALL.z[0]], [PAD_X + 0.01, y, RED_WALL.z[1]], 0.035);
+  for (const y of ys) rod(into.dark, [PAD_X + 0.01, y, RED_WALL.z[0]], [PAD_X + 0.01, y, RED_WALL.z[1]], 0.014);
+  cube(into.metal, [PAD_X + 0.01, DECK + 0.28, (zs[0] + zs[2]) / 2], [0.05, 0.51, zs[2] - zs[0]]);
 
   // The ladder against it: grey rails standing off the wall on brackets, flat treads with lipped
   // fronts, up to a shut hatch in the ceiling.
   for (const z of LADDER.z) {
-    rod(into.machinery, [LADDER.x, DECK, z], [LADDER.x, ROOF, z], 0.05);
-    for (const y of [DECK + 0.55, ROOF - 0.45]) rod(into.machinery, [PAD_X + 0.05, y, z], [LADDER.x, y, z], 0.035);
+    pipe(into.machinery, [LADDER.x, DECK + 0.06, z], [LADDER.x, ROOF - 0.03, z], 0.025, 8);
+    for (const y of [DECK + 0.55, ROOF - 0.45]) {
+      rod(into.machinery, [PAD_X + 0.05, y, z], [LADDER.x, y, z], 0.035);
+      cube(into.pale, [LADDER.x, y, z], [0.058, 0.035, 0.056]);
+    }
   }
   for (let y = DECK + 0.3; y < ROOF - 0.15; y += 0.3) {
-    cube(into.pale, [LADDER.x, y, (LADDER.z[0] + LADDER.z[1]) / 2], [0.13, 0.022, LADDER.z[1] - LADDER.z[0] - 0.04]);
-    cube(into.dark, [LADDER.x + 0.06, y + 0.018, (LADDER.z[0] + LADDER.z[1]) / 2], [0.012, 0.02, LADDER.z[1] - LADDER.z[0] - 0.04]);
+    const z = (LADDER.z[0] + LADDER.z[1]) / 2;
+    const w = LADDER.z[1] - LADDER.z[0];
+    cube(into.machinery, [LADDER.x, y, z], [0.122, 0.026, w]);
+    cube(into.pale, [LADDER.x + 0.062, y + 0.002, z], [0.012, 0.023, w - 0.046]);
+    for (const dz of [-0.16, 0, 0.16]) cube(into.dark, [LADDER.x + 0.021, y + 0.014, z + dz], [0.065, 0.003, 0.045]);
   }
   const [hz0, hz1, hx0, hx1] = [LADDER.z[0] - 0.08, LADDER.z[1] + 0.08, PAD_X + 0.06, LADDER.x + 0.22];
   for (const [a, b] of [[[hx0, hz0], [hx1, hz0]], [[hx1, hz0], [hx1, hz1]], [[hx1, hz1], [hx0, hz1]], [[hx0, hz1], [hx0, hz0]]]) rod(into.machinery, [a[0], ROOF - 0.03, a[1]], [b[0], ROOF - 0.03, b[1]], 0.06);
   quad(into.dark, [[hx0, ROOF - 0.01, hz0], [hx1, ROOF - 0.01, hz0], [hx1, ROOF - 0.01, hz1], [hx0, ROOF - 0.01, hz1]], [0, -1, 0]);
 
-  // The round lamp in its grey frame, on an eight-sided plate on a grey column (39).
-  const [lx, ly, lz] = [LAMP_AT[0] + 0.04, DECK + LAMP_AT[1], LAMP_AT[2]];
-  cube(into.pale, [INBOARD + 0.02, (DECK + ROOF) / 2, lz], [0.04, ROOF - DECK, 0.66]);
-  cube(into.machinery, [INBOARD + 0.05, DECK + 0.2, lz], [0.03, 0.3, 0.5]);
-  const lamp = new THREE.Group();
-  lamp.position.set(lx, ly, lz);
-  lamp.rotation.y = Math.PI / 2;
-  zone.add(lamp);
-  const plate = bin();
-  put(plate, new THREE.CylinderGeometry(0.3, 0.3, 0.04, 8), [0, 0, 0], [Math.PI / 2, 0, Math.PI / 8]);
+  // A tilted octagonal bulkhead lamp is visible from the lounge through the arch.
+  const lamp = part(zone, 'milano-quarters-round-lamp', [0.39, DECK + 1.13, 5.52]);
+  lamp.rotation.y = 2.37;
+  const plate = bin(), seal = bin(), lens = bin();
+  cube(plate, [0, -0.32, -0.067], [0.34, 0.66, 0.1]);
+  cube(plate, [0, 0.57, -0.067], [0.34, 0.69, 0.1]);
+  put(plate, new THREE.CylinderGeometry(0.222, 0.255, 0.055, 8), [0, 0, 0], [Math.PI / 2, 0, Math.PI / 8]);
+  ringFrame(seal, [0, 0, 0.036], 0.139, 0.174, 0.036, -Infinity, { sides: 16 });
+  turned(lens, [0, 0, 0.047], [0, 0, 0.078], [[0, 0.138], [0.6, 0.112], [1, 0]], 16);
+  const plateFace = bin();
+  quad(plateFace, [[-0.108, 0.38, -0.014], [0.108, 0.38, -0.014], [0.108, 0.54, -0.014], [-0.108, 0.54, -0.014]], [0, 0, 1]);
+  for (const s of [-1, 1]) for (const y of [-0.112, 0.112]) cube(seal, [s * 0.146, y, 0.026], [0.013, 0.013, 0.006]);
   mesh(lamp, plate, M.pale);
-  const ring = bin();
-  ringFrame(ring, [0, 0, 0.05], 0.135, 0.215, 0.08, -Infinity, { sides: 18 });
-  ringFrame(ring, [0, 0, 0.07], 0.215, 0.245, 0.04, -Infinity, { sides: 18 });
-  mesh(lamp, ring, M.machinery);
-  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 6, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), lit('#F4F1E8'));
-  globe.position.z = 0.03;
-  lamp.add(globe);
-  own.glow = glow(lamp, LAMP.square, 0.7, 0, 0, 0.14, 0.45);
-  for (let k = 0; k < 8; k += 1) {
-    const a = (k / 8) * TAU + Math.PI / 8;
-    put(into.dark, new THREE.CylinderGeometry(0.012, 0.012, 0.012, 6), [lx + 0.025, ly + 0.26 * Math.sin(a), lz + 0.26 * Math.cos(a)], [0, 0, Math.PI / 2]);
+  mesh(lamp, seal, M.dark);
+  mesh(lamp, lens, mats.lens);
+  mesh(lamp, plateFace, painted(canvasTex(140, 104, servicePlate('SERVICE', 'LAMP / 04')), { self: 0.35 }));
+}
+
+// Stepped hydraulic sleeves with a projecting collar at each end and a narrow exposed rod.
+function hydraulic(into, a, b, r, sides = 8) {
+  const at = (f) => add(a, scale(sub(b, a), f));
+  pipe(into.pale, a, b, r * 0.57, sides);
+  for (const [f0, f1, width] of [[0.06, 0.24, 1.31], [0.24, 0.47, 0.98], [0.47, 0.51, 1.2], [0.67, 0.72, 1.15], [0.77, 0.86, 1.28]]) {
+    const radius = r * width;
+    turned(into.machinery, at(f0), at(f1), [[0, r * 0.55], [0.24, radius], [0.76, radius], [1, r * 0.55]], sides);
   }
 }
 
-// Conduit along the ceiling and down the lining, racks of canisters on the lining, and a bunch of
-// them hung from the ceiling (39).
-function conduit(into) {
-  for (const x of [0.62, 0.72, 0.8]) pipe(into.machinery, [x, ROOF - 0.05, AFT + 0.05], [x, ROOF - 0.05, FRONT - 0.05], 0.028, 6);
-  pipe(into.dark, [1.75, ROOF - 0.06, AFT + 0.05], [1.45, ROOF - 0.06, FRONT - 0.1], 0.04, 6);
-  for (const z of [7.6, 7.72]) {
-    const at = (y) => [wallAt(z, y) - 0.06, y, z];
-    pipe(into.machinery, at(DECK), at(WAIST), 0.03, 6);
-    pipe(into.machinery, at(WAIST), at(ROOF), 0.03, 6);
-  }
-  // The racks: two rails along the lining, each holding three long canisters in clamps.
-  for (const y of [DECK + 1.45, DECK + 1.75]) {
-    const out = (z) => wallAt(z, y) - 0.08;
-    const [z0, z1] = [5.0, 6.35];
-    rod(into.dark, [out(z0), y - 0.05, z0], [out(z1), y - 0.05, z1], 0.03);
-    for (const z of [z0, z1]) rod(into.dark, [out(z), y - 0.05, z], [out(z) + 0.07, y - 0.05, z], 0.03);
-    for (let k = 0; k < 3; k += 1) {
-      const dx = -0.03 - 0.05 * k;
-      roll(into.machinery, [out(z0 + 0.08) + dx, y, z0 + 0.08 + 0.1 * k], [out(z1 - 0.1) + dx, y, z1 - 0.1 - 0.05 * k], 0.022, 8);
+function equipment(zone, M, into) {
+  // The shoulder is open in front of its rails. The dark hull skin sits behind the brackets.
+  const [z0, z1] = [5.35, 6.94];
+  const railX = (z, y) => wallAt(z, y) - 0.11;
+  const skin = bin(), labels = bin();
+  for (const y of [DECK + 1.53, DECK + 1.88]) {
+    const at = (z, dy = 0) => [railX(z, y), y + dy, z];
+    const a = at(z0, -0.138), b = at(z1, -0.138);
+    const c = at(z1, 0.115), d = at(z0, 0.115);
+    quad(skin, [a, b, c, d].map((p) => add(p, [0.085, 0, 0])), [-1, 0, 0]);
+    rod(into.machinery, a, b, 0.041);
+    rod(into.machinery, c, d, 0.027);
+    for (const z of [z0, 5.92, 6.49, z1]) {
+      const plate = at(z, -0.012);
+      rod(into.machinery, at(z, -0.13), at(z, 0.115), 0.037);
+      cube(into.pale, add(plate, [-0.017, 0, 0]), [0.035, 0.15, 0.07]);
+      for (const dy of [-0.052, 0.052]) cube(into.dark, add(plate, [-0.036, dy, 0]), [0.008, 0.014, 0.015]);
     }
-    for (const z of [z0 + 0.25, z1 - 0.3]) cube(into.chrome, [out(z) - 0.08, y - 0.02, z], [0.16, 0.05, 0.03]);
+    const offset = y > 4 ? 0.055 : 0.083;
+    const start = add(at(z0 + 0.09), [-offset, -0.007, 0]);
+    const end = add(at(z1 - 0.07), [-offset, -0.007, 0]);
+    hydraulic(into, start, end, 0.037, 6);
+    pipe(into.dark, add(start, [-0.04, -0.075, 0]), add(end, [-0.04, -0.075, 0]), 0.023, 6);
   }
-  // The bunch hung from the ceiling over the middle of the room.
-  rod(into.dark, [1.15, ROOF - 0.04, 5.7], [1.6, ROOF - 0.04, 5.7], 0.03);
-  for (let k = 0; k < 3; k += 1) {
-    const x = 1.22 + 0.15 * k;
-    const foot = ROOF - 0.5 + 0.05 * (k % 2);
-    rod(into.dark, [x, ROOF - 0.04, 5.7], [x, ROOF - 0.2, 5.7], 0.012);
-    roll(into.machinery, [x, ROOF - 0.2, 5.7], [x, foot, 5.7], 0.035, 8);
-    roll(into.dark, [x, foot, 5.7], [x, foot - 0.04, 5.7], 0.022, 6);
+  const [labelX, labelY, labelZ] = [railX(6.05, 3.75) - 0.105, 3.69, 6.05];
+  quad(labels, [[labelX, labelY - 0.032, labelZ - 0.088], [labelX, labelY - 0.032, labelZ + 0.088], [labelX, labelY + 0.032, labelZ + 0.088], [labelX, labelY + 0.032, labelZ - 0.088]], [-1, 0, 0]);
+  mesh(zone, skin, M.dark);
+  mesh(zone, labels, painted(canvasTex(160, 60, servicePlate('PRESSURE', 'PORT MANIFOLD')), { self: 0.32 }));
+  // Bundled conduit leaves the rack and bends up across the head of the recess.
+  for (const [i, x] of [0.68, 0.81, 1.6].entries()) {
+    const route = [[x, ROOF - 0.08, AFT + 0.05], [x - 0.045 * i, ROOF - 0.11, 5.45], [x + 0.05, ROOF - 0.12, 6.9], [x + 0.04, ROOF - 0.08, 7.9]];
+    for (let k = 1; k < route.length; k += 1) pipe(i === 1 ? into.dark : into.machinery, route[k - 1], route[k], 0.021 + i * 0.003, 7);
+    for (const z of [5.22, 6.35, 7.65]) cube(into.pale, [x, ROOF - 0.105, z], [0.085, 0.055, 0.036]);
+  }
+  for (const [x, r] of [[1.08, 0.025], [1.21, 0.029]]) {
+    hydraulic(into, [x, ROOF - 0.43, 5.79], [x, ROOF - 0.04, 5.82], r, 6);
   }
 }
 
@@ -863,87 +1119,202 @@ function conduit(into) {
 // The roll chair, frame 39
 ///////////////
 
-// The orange roll-cushion chair before the stereo, facing it: a round foot and a post, a seat of
-// three rolls, a back of five leaning back and a smaller one for the head, on a grey tube frame
-// with arms.
-function chair(into) {
-  const [w, y] = [0.27, DECK];
+// The five-roll chair sits within its plan footprint, turned toward the outboard recess.
+function chair(zone, M, mats) {
+  const seat = part(zone, 'milano-quarters-roll-chair', [CHAIR_X, DECK, CHAIR_Z]);
+  seat.rotation.y = 0.58;
+  const into = fittings();
+  const [CX, y, CZ, w] = [0, 0, 0, 0.245];
   put(into.dark, new THREE.CylinderGeometry(0.24, 0.27, 0.04, 14), [CX, y + 0.02, CZ]);
-  put(into.machinery, new THREE.CylinderGeometry(0.04, 0.05, 0.4, 10), [CX, y + 0.24, CZ]);
-  cube(into.pale, [CX, y + 0.45, CZ + 0.02], [0.5, 0.03, 0.44]);
-  for (const z of [CZ - 0.12, CZ + 0.02, CZ + 0.16]) roll(into.leather, [CX - w + 0.02, y + 0.53, z], [CX + w - 0.02, y + 0.53, z], 0.068, 10);
+  turned(into.machinery, [CX, y + 0.02, CZ], [CX, y + 0.45, CZ], [[0, 0.101], [0.19, 0.057], [0.78, 0.041], [1, 0.081]], 10);
+  cube(into.machinery, [CX, y + 0.45, CZ + 0.02], [0.49, 0.03, 0.42]);
+  const cushion = (half, yy, zz, r) => {
+    turned(into.leather, [-half, yy, zz], [half, yy, zz], [[0, 0], [0.045, 0.82 * r], [0.11, r], [0.89, r], [0.955, 0.82 * r], [1, 0]], 8);
+  };
+  for (const z of [CZ - 0.12, CZ + 0.013, CZ + 0.146]) cushion(w, y + 0.52, z, 0.066);
   const back = (k) => [y + 0.66 + 0.15 * k, CZ - 0.2 - 0.025 * k];
   for (let k = 0; k < 5; k += 1) {
     const [by, bz] = back(k);
-    roll(into.leather, [CX - w + 0.02, by, bz], [CX + w - 0.02, by, bz], 0.07, 10);
+    cushion(w, by, bz, 0.074);
   }
   const [hy, hz] = back(5.6);
-  roll(into.leather, [CX - 0.17, hy, hz], [CX + 0.17, hy, hz], 0.055, 10);
+  cushion(0.15, hy, hz, 0.064);
   for (const s of [-1, 1]) {
     const x = CX + s * (w + 0.02);
     const [ty, tz] = back(5.2);
     pipe(into.pale, [x, y + 0.45, CZ + 0.24], [x, y + 0.5, CZ - 0.2], 0.018, 6);
     pipe(into.pale, [x, y + 0.5, CZ - 0.2], [x, ty, tz], 0.018, 6);
-    pipe(into.pale, [x, y + 0.78, CZ - 0.22], [x, y + 0.76, CZ + 0.18], 0.018, 6);
-    pipe(into.pale, [x, y + 0.76, CZ + 0.18], [x, y + 0.47, CZ + 0.18], 0.016, 6);
-    cube(into.dark, [x, y + 0.79, CZ - 0.04], [0.05, 0.025, 0.3]);
+    pipe(into.pale, [x, y + 0.75, CZ - 0.2], [x, y + 0.73, CZ + 0.105], 0.016, 6);
+    pipe(into.pale, [x, y + 0.73, CZ + 0.105], [x, y + 0.47, CZ + 0.105], 0.016, 6);
+    cube(into.dark, [x, y + 0.767, CZ - 0.04], [0.045, 0.021, 0.25]);
   }
   pipe(into.pale, [CX - w - 0.02, hy - 0.08, hz + 0.02], [CX + w + 0.02, hy - 0.08, hz + 0.02], 0.016, 6);
+  finish(seat, into, M, mats);
+}
+
+///////////////
+// The sleep recess
+///////////////
+
+function beddingFace(pen, w, h) {
+  pen.fillStyle = '#625B54';
+  pen.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 3) {
+    pen.fillStyle = y % 2 ? 'rgba(215,199,172,0.12)' : 'rgba(18,14,10,0.15)';
+    pen.fillRect(0, y, w, 1);
+  }
+  for (const u of [0.15, 0.18, 0.23]) {
+    pen.fillStyle = u === 0.18 ? '#8B5F4D' : '#76564B';
+    pen.fillRect(w * u, 0, w * 0.016, h);
+  }
+  for (let i = 0; i < 8; i += 1) {
+    pen.strokeStyle = 'rgba(20,16,13,0.13)';
+    pen.beginPath();
+    pen.moveTo(w * i / 7, 0);
+    pen.quadraticCurveTo(w * (i + 0.6) / 8, h / 2, w * (i - 0.25) / 7, h);
+    pen.stroke();
+  }
+}
+
+// A padded slab with tapered edges and a top that lies just proud of the stitched seam.
+function bedding(into, [cx, cy, cz], [wide, high, long]) {
+  const shapes = [[0, 0.79], [0.28, 1], [0.69, 1], [1, 0.83]];
+  const ring = (height, spread) => [[-0.5, -0.4], [-0.42, -0.5], [0.42, -0.5], [0.5, -0.4], [0.5, 0.4], [0.42, 0.5], [-0.42, 0.5], [-0.5, 0.4]].map(([x, z]) => [cx + x * wide * spread, cy + high * (height - 0.5), cz + z * long * spread]);
+  const rings = shapes.map(([height, spread]) => ring(height, spread));
+  for (let i = 1; i < rings.length; i += 1) {
+    const [a, b] = [rings[i - 1], rings[i]];
+    for (let k = 0; k < a.length; k += 1) {
+      const next = (k + 1) % a.length;
+      quad(into, [a[k], a[next], b[next], b[k]], [a[k][0] + a[next][0] - 2 * cx, 0, a[k][2] + a[next][2] - 2 * cz]);
+    }
+  }
+  const top = rings[rings.length - 1];
+  for (const [a, b, c, d] of [[0, 1, 2, 3], [0, 3, 4, 7], [4, 5, 6, 7]]) {
+    const corners = [top[a], top[b], top[c], top[d]];
+    quad(into, corners, [0, 1, 0], corners.map(([x, , z]) => [(z - cz) / long + 0.5, (x - cx) / wide + 0.5]));
+  }
+}
+
+function berth(zone, M, into, own, mats) {
+  const [x, z] = BERTH.at;
+  const [wide, long] = BERTH.half;
+  const bed = part(zone, 'milano-berth', [x, DECK, z]);
+  bed.rotation.y = BERTH.turn;
+  cube(into.metal, [0.014, 0.27, 0], [wide * 2 - 0.038, 0.17, long * 2 - 0.036]);
+  cube(into.machinery, [0.016, 0.35, 0], [wide * 2 - 0.037, 0.035, long * 2 - 0.023]);
+  for (const dz of [-0.61, 0, 0.61]) {
+    cube(into.dark, [-wide + 0.047, 0.19, dz], [0.036, 0.095, 0.42]);
+    cube(into.pale, [-wide + 0.042, 0.19, dz], [0.014, 0.013, 0.15]);
+    rod(into.machinery, [-wide + 0.061, 0.04, dz - 0.19], [-wide + 0.039, 0.343, dz - 0.19], 0.044);
+  }
+  const mattress = bin(), blanket = bin(), cushion = bin();
+  bedding(mattress, [0, 0.407, 0], [0.68, 0.135, 1.82]);
+  bedding(blanket, [-0.009, 0.482, -0.19], [0.672, 0.067, 1.37]);
+  bedding(cushion, [0.023, 0.54, 0.64], [0.49, 0.12, 0.31]);
+  mesh(bed, mattress, mats.linen);
+  mesh(bed, blanket, painted(canvasTex(512, 256, beddingFace), { rough: 0.94, self: 0.29 }));
+  mesh(bed, cushion, mats.linen);
+  const edge = -wide + 0.015;
+  for (const dz of [-long, long]) {
+    rod(into.machinery, [edge, 0.33, dz], [edge, 1.94, dz], 0.045);
+    rod(into.metal, [edge, 1.94, dz], [0.2, 1.72, dz], 0.043);
+    cube(into.pale, [edge, 1.91, dz], [0.09, 0.08, 0.066]);
+  }
+  const grip = part(bed, 'milano-berth-curtain', [edge - 0.008, 0, -long + 0.025]);
+  const runner = bin(), drape = bin(), lead = bin();
+  pipe(runner, [0, 1.93, 0], [0, 1.93, long * 2 - 0.05], 0.016, 8);
+  for (const dz of [0.07, 0.87, 1.73]) cube(runner, [0, 1.95, dz], [0.056, 0.039, 0.036]);
+  mesh(grip, runner, M.chrome);
+  const width = long * 2 - 0.05;
+  const strip = (u, v) => {
+    const fold = Math.cos(u * TAU * 7);
+    return [0.015 + (0.016 + v * 0.006) * fold, 1.89 - 1.51 * v + Math.sin(u * TAU * 2) * 0.012 * v, u * width];
+  };
+  for (let k = 0; k < 28; k += 1) {
+    const [u0, u1] = [k / 28, (k + 1) / 28];
+    for (const [v0, v1] of [[0, 0.07], [0.07, 0.94], [0.94, 1]]) quad(drape, [strip(u0, v0), strip(u1, v0), strip(u1, v1), strip(u0, v1)], [-1, 0, 0], [[u0, 1 - v0], [u1, 1 - v0], [u1, 1 - v1], [u0, 1 - v1]]);
+  }
+  const cloth = mesh(grip, drape, mats.curtain, 'milano-berth-drape');
+  cloth.scale.z = CURTAIN_OPEN;
+  const pull = part(grip, 'milano-berth-curtain-pull', [0, 0, width * CURTAIN_OPEN]);
+  pipe(lead, [-0.032, 1.24, 0], [-0.032, 1.43, 0], 0.014, 8);
+  for (const y of [1.24, 1.43]) pipe(lead, [-0.035, y, 0], [0.012, y, 0], 0.011, 6);
+  mesh(pull, lead, M.chrome);
+  own.curtain = { cloth, pull, width, start: 0, from: CURTAIN_OPEN, to: CURTAIN_OPEN };
+
+  // A recessed rail and reading strip under the outboard shoulder, above the pillow.
+  cube(into.machinery, [0.086, 1.32, 0.75], [0.35, 0.082, 0.08]);
+  cube(into.warm, [0.086, 1.298, 0.704], [0.28, 0.022, 0.022]);
+  finish(bed, into, M, mats);
 }
 
 ///////////////
 // Building it
 ///////////////
 
+const fittingNames = ['metal', 'dark', 'pale', 'chrome', 'machinery', 'deck', 'roll', 'darkRoll', 'leather', 'white', 'warm', 'red', 'green', 'amber'];
+const fittings = () => Object.fromEntries(fittingNames.map((name) => [name, bin()]));
+
+function finish(group, into, M, mats) {
+  const palette = { ...M, ...mats, white: lit(LAMP.square), warm: lit(LAMP.warm), red: lit(LAMP.red), green: lit(LAMP.green), amber: lit(LAMP.amber) };
+  for (const [name, geometry] of Object.entries(into)) mesh(group, geometry, palette[name]);
+}
+
 export function build({ zones }) {
   const M = materials();
+  M.chrome.color.set('#A5A39A');
+  M.chrome.roughness = 0.43;
   const zone = zones.quarters;
-  const own = { seen: { tape: 0, next: 0 }, now: 0, poke: 0, lamps: {} };
+  const own = { seen: { tape: 0, next: 0, curtain: 0 }, now: 0, poke: 0, lamps: {} };
   own.tape = tape();
-  const into = {
-    metal: bin(), dark: bin(), pale: bin(), chrome: bin(), machinery: bin(), deck: bin(), roll: bin(), darkRoll: bin(),
-    leather: bin(), white: bin(), warm: bin(), red: bin(), green: bin(), amber: bin(),
-  };
   const padTex = canvasTex(128, 128, quilt);
   padTex.wrapS = THREE.RepeatWrapping;
   padTex.wrapT = THREE.RepeatWrapping;
   const mats = {
-    darkRoll: std('#3A2A1E', { rough: 0.55 }),
-    pad: Object.assign(std('#FFFFFF', { rough: 0.8 }), { map: padTex }),
-    recess: std('#141414', { rough: 0.8 }),
+    metal: std('#59636C', { rough: 0.64, metal: 0.22, emissive: '#364553', ei: 0.23 }),
+    dark: std('#262D34', { rough: 0.73, emissive: '#333A42', ei: 0.23 }),
+    machinery: std('#747D87', { rough: 0.52, metal: 0.24, emissive: '#465864', ei: 0.25, flat: false }),
+    pale: std('#989E9F', { rough: 0.58, metal: 0.26, emissive: '#52606B', ei: 0.16 }),
+    roll: std('#78513A', { rough: 0.77, emissive: '#4A301F', ei: 0.24, flat: false }),
+    darkRoll: std('#3B352C', { rough: 0.78, emissive: '#332C28', ei: 0.24, flat: false }),
+    leather: std('#81543D', { rough: 0.67, emissive: '#5B3D2D', ei: 0.18, flat: false }),
+    pad: Object.assign(std('#FFFFFF', { rough: 0.8, emissive: '#4A211D', ei: 0.25 }), { map: padTex }),
+    recess: std('#31302C', { rough: 0.8, emissive: '#26292B', ei: 0.25 }),
     tapeBrown: std('#3A2418', { rough: 0.4 }),
-    hub: std('#ECE8DE', { rough: 0.5 }),
+    hub: std('#B8AD91', { rough: 0.5, emissive: '#776D58', ei: 0.32 }),
     needle: basic('#1E1A16'),
-    glass: basic('#B8D2DC', { opacity: 0.16 }),
+    meterGlass: Object.assign(basic('#E6ECED', { opacity: 0.72, depthWrite: false }), { map: canvasTex(128, 88, glassFace) }),
+    lens: std('#D4D1C5', { rough: 0.7, emissive: '#D1D7D9', ei: 0.67, flat: false }),
+    linen: std('#9B8D7A', { rough: 0.96, emissive: '#807667', ei: 0.28 }),
+    curtain: std('#774B3D', { rough: 0.94, emissive: '#5A463E', ei: 0.28, side: THREE.DoubleSide }),
     skin: std('#D9A58A', { rough: 0.8 }),
     suit: std('#BDB29A', { rough: 0.9 }),
-    hair: std('#F07A2A', { rough: 1 }),
+    hair: std('#BE733C', { rough: 1, emissive: '#854627', ei: 0.33, side: THREE.DoubleSide }),
     ink: std('#2A1A14', { rough: 0.6 }),
   };
 
-  shell(zone, M, into);
-  arch(zone, M, into);
-  stereo(zone, M, into, own, mats);
-  inboard(zone, M, into, mats, own);
-  conduit(into);
-  chair(into);
-  squareLamp(into.white, [1.25, ROOF - 0.012, MID], 0.22);
-  cube(into.dark, [1.25, ROOF - 0.006, MID], [0.3, 0.012, 0.3]);
+  const threshold = part(zone, 'milano-round-threshold', [0, 0, 0]);
+  const shellBins = fittings();
+  shell(threshold, M, shellBins);
+  arch(threshold, M, shellBins);
+  finish(threshold, shellBins, M, mats);
 
-  mesh(zone, into.metal, M.metal, 'milano-quarters-lining');
-  mesh(zone, into.deck, M.deck, 'milano-quarters-floor');
-  mesh(zone, into.dark, M.dark);
-  mesh(zone, into.pale, M.pale);
-  mesh(zone, into.chrome, M.chrome);
-  mesh(zone, into.machinery, M.machinery);
-  mesh(zone, into.roll, M.roll, 'milano-stereo-rolls');
-  mesh(zone, into.darkRoll, mats.darkRoll);
-  mesh(zone, into.leather, M.leather, 'milano-roll-chair');
-  mesh(zone, into.white, lit(LAMP.square));
-  mesh(zone, into.warm, lit(LAMP.warm));
-  mesh(zone, into.red, lit(LAMP.red));
-  mesh(zone, into.green, lit(LAMP.green));
-  mesh(zone, into.amber, lit(LAMP.amber));
+  const wall = part(zone, 'milano-stereo-wall', [0, 0, 0]);
+  const wallBins = fittings();
+  stereo(wall, M, wallBins, own, mats);
+  finish(wall, wallBins, M, mats);
+
+  const recess = part(zone, 'milano-equipment-recess', [0, 0, 0]);
+  const recessBins = fittings();
+  inboard(recess, M, recessBins, mats);
+  equipment(recess, M, recessBins);
+  chair(recess, M, mats);
+  squareLamp(recessBins.white, [1.25, ROOF - 0.012, MID], 0.2);
+  cube(recessBins.dark, [1.25, ROOF - 0.006, MID], [0.3, 0.012, 0.3]);
+  finish(recess, recessBins, M, mats);
+
+  const sleeping = part(zone, 'milano-berth-recess', [0, 0, 0]);
+  berth(sleeping, M, fittings(), own, mats);
 
   // The light: the square lamp over the middle of the room, and a warm lamp over the stereo that
   // lights its panel and comes up a little while the tape plays.
@@ -953,8 +1324,8 @@ export function build({ zones }) {
     zone.add(lamp);
     return { light: lamp, power };
   };
-  own.lamps.room = light(LAMP.warm, 2.2, 7, [1.25, ROOF - 0.35, MID]);
-  own.lamps.stereo = light(LAMP.warm, 1.3, 3.4, [SX, SY + 0.55, FRONT - 0.7]);
+  own.lamps.room = light('#D5E5FF', 3.1, 6, [1.34, ROOF - 0.39, 5.55]);
+  own.lamps.stereo = light('#FFE2BC', 1.45, 3.4, [SX + 0.22, SY + 0.51, FRONT - 0.66]);
   return own;
 }
 
@@ -1072,6 +1443,19 @@ export const controls = [
       if (own) own.poke = p < 1 ? wobble(p) : 0;
     },
   },
+  {
+    id: 'quarters-curtain',
+    part: 'milano-berth-curtain-pull',
+    kind: 'curtain',
+    label: 'Bunk curtain',
+    seconds: CURTAIN_SECONDS,
+    move(_p, own, state) {
+      if (!own?.curtain || !fresh(own, 'curtain', state)) return;
+      own.curtain.start = own.now;
+      own.curtain.from = own.curtain.cloth.scale.z;
+      own.curtain.to = state.on ? 1 : CURTAIN_OPEN;
+    },
+  },
 ];
 
 ///////////////
@@ -1084,6 +1468,13 @@ export const controls = [
 export function idle(t, own, drive = {}) {
   if (!own?.tape) return;
   own.now = t;
+  const curtain = own.curtain;
+  if (curtain && curtain.cloth.scale.z !== curtain.to) {
+    const p = Math.min(1, Math.max(0, (t - curtain.start) / CURTAIN_SECONDS));
+    const slide = lerp(curtain.from, curtain.to, p * p * (3 - 2 * p));
+    curtain.cloth.scale.z = slide;
+    curtain.pull.position.z = curtain.width * slide;
+  }
   const tp = runTape(own.tape, t);
   (own.reels ?? []).forEach(({ hub, pack: wound }, i) => {
     hub.rotation.z = i ? tp.take : tp.supply;

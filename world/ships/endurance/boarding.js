@@ -9,10 +9,10 @@
 // (it turns with the ring and the craft docked at its hub) and swings out beside the way in.
 //
 // Everything here is in the hull's coordinates (plan.js).
-import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
+import { THREE, std, basic, glow } from '../../../storyboard/rig.js';
 import { ground, hinge } from '../stock.js';
-import { HUB, GANTRY, SILL, OPENING, HATCH, RANGER } from './plan.js';
-import { bin, block, rod, mesh, band, hatchFace } from './kit.js';
+import { HUB, GANTRY, SILL, OPENING, HATCH, BOARDING_PORT, RANGER } from './plan.js';
+import { bin, block, rod, mesh, quad, band, flat, reveal, hatchFace, dockingFace } from './kit.js';
 
 const GREY = '#8C9196';      // the gantry's paint, a plain hangar grey
 const TREAD = '#5E6368';     // its treads
@@ -112,35 +112,46 @@ export function outline(grow = 0, steps = 5) {
   return points;
 }
 
-// The leaf's two faces, as the film's docking hatch (17): a white rectangular collar with a seam
-// round it, holding a round grey hatch ringed with bolt blocks, radial ribs across it, a small round
-// port in its middle and a handle bar, alike from either side. Drawn on the leaf's outline, `wide` by `tall` metres.
-// The leaf, hung from its hinge at the opening's +x jamb in the hull's body, so it turns with the
-// ring; a little larger than the opening, so it closes over it from outside.
+// The leaf overlaps the sill and turns on the hull's +x jamb. The outboard face has its own collar
+// and latch tracks (17). Inboard it is the Ranger's pressure door.
 function leaf(body) {
   const pivot = hinge(body, ...HATCH.hinge);
   pivot.name = 'endurance-hatch-hinge';
-  const shape = new THREE.Shape(outline(0.05).map(([x, y]) => new THREE.Vector2(x + SILL[0] - HATCH.hinge[0], y)));
+  const middle = SILL[0] - HATCH.hinge[0];
+  const points = outline(0.05).map(([x, y]) => [middle + x, y]);
+  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: HATCH.thick, bevelEnabled: false, curveSegments: 4 });
   geometry.translate(0, 0, -HATCH.thick);
   const [wide, tall] = [2 * (OPENING.half + 0.05), OPENING.high + 0.05];
-  const face = hatchFace(wide, tall);
-  face.repeat.set(1 / wide, 1 / tall);
-  face.offset.set((OPENING.half + 0.05 - SILL[0] + HATCH.hinge[0]) / wide, 0);
   const made = new THREE.Mesh(geometry, std(LEAF, { rough: 0.55, metal: 0.25 }));
-  const skin = std('#FFFFFF', { rough: 0.55, metal: 0.15 });
-  skin.map = face;
-  for (const [z, turn] of [[0.002, 0], [-HATCH.thick - 0.002, Math.PI]]) {
-    const sheet = new THREE.ShapeGeometry(shape, 4);
-    if (turn) {
-      sheet.scale(1, 1, -1);
-      sheet.index.array.reverse();
-    }
-    sheet.translate(0, 0, z);
+  const outside = -HATCH.thick - 0.002;
+  const faces = [[0.002, 1, hatchFace(wide, tall)], [outside, -1, dockingFace(wide, tall, BOARDING_PORT)]];
+  for (const [z, normal, map] of faces) {
+    map.repeat.set(1 / wide, 1 / tall);
+    map.offset.set(wide / 2 - middle, 0).multiply(map.repeat);
+    const sheet = flat(points, (x, y) => [x, y, z], [0, 0, normal]);
+    const skin = std('#FFFFFF', { rough: 0.55, metal: 0.15 });
+    skin.map = map;
     const side = new THREE.Mesh(sheet, skin);
     side.name = 'endurance-hatch-face';
     made.add(side);
   }
+  const { y, radius, lip, depth } = BOARDING_PORT;
+  const circle = (r) => Array.from({ length: 24 }, (_, i) => {
+    const t = (i * Math.PI) / 12;
+    return [middle + r * Math.cos(t), y + r * Math.sin(t)];
+  });
+  const inner = circle(radius - lip);
+  const rim = circle(radius);
+  const into = bin();
+  band(into, inner, rim, (x, h) => [x, h, outside - depth], [0, 0, -1]);
+  reveal(into, inner, (x, h, d) => [x, h, outside - depth + d], depth, [middle, y]);
+  for (let i = 0; i < rim.length; i += 1) {
+    const [a, b] = [rim[i], rim[(i + 1) % rim.length]];
+    const outward = [a[0] + b[0] - 2 * middle, a[1] + b[1] - 2 * y, 0];
+    quad(into, [[...a, outside], [...b, outside], [...b, outside - depth], [...a, outside - depth]], outward);
+  }
+  mesh(made, into, std('#8C959A', { rough: 0.45, metal: 0.45 }), 'endurance-hatch-docking-ring');
   made.name = 'endurance-hatch-leaf';
   pivot.add(made);
   return pivot;
