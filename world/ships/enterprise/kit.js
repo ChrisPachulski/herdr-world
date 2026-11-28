@@ -3,7 +3,7 @@
 // in this browser where it can), and red alert as the rooms below the bridge show it: alert
 // panels that flash and the room's lamps turned toward red while a session of the space is waiting
 // on the owner (drive.cloister).
-import { THREE, basic } from '../../../storyboard/rig.js';
+import { THREE, basic, box, std } from '../../../storyboard/rig.js';
 
 export const STATE = { blocked: '#FF6B5A', done: '#8BE39A', unknown: '#FFD45A', working: '#86CBFF', idle: '#EFE3A6' };
 export const WORD = { blocked: 'NEEDS YOU', done: 'FINISHED', unknown: 'UNSURE', working: 'WORKING', idle: 'STANDING BY' };
@@ -138,4 +138,46 @@ export function flash(alert, t, on) {
     light.intensity = power * (on ? 0.3 + 0.45 * pulse : 1);
   }
   alert.material.color.copy(on ? mixed.copy(DIM).lerp(LIT, pulse) : mixed.set(REST));
+}
+
+// Shared finish for the Kelvin rooms. Keep diffuse materials varied by use and put spill at
+// the fixtures that motivate it.
+export const HULL_PAINT = { hull: '#BCC4C8', plate: '#9BA6AC', dark: '#303D47', rough: 0.47, metal: 0.26 };
+export const KELVIN_PAINT = {
+  porcelain: '#D7DDD9',
+  alloy: '#A8B4BB',
+  graphite: '#202B33',
+  teak: '#51312F',
+  deck: '#192025',
+  teal: '#77DCF5',
+  white: '#E5F7FF',
+  amber: '#FFBA6B',
+  red: '#F45235',
+};
+
+export function kelvinMaterials() {
+  const p = KELVIN_PAINT;
+  return {
+    porcelain: std(p.porcelain, { rough: 0.3, flat: false }),
+    alloy: std(p.alloy, { rough: 0.33, metal: 0.48, flat: false }),
+    graphite: std(p.graphite, { rough: 0.52, metal: 0.19 }),
+    deck: std(p.deck, { rough: 0.27, metal: 0.12 }),
+    wood: std(p.teak, { rough: 0.36 }),
+    frosting: basic('#A7D5DB', { opacity: 0.24, depthWrite: false, side: THREE.DoubleSide }),
+    white: basic(p.white),
+    teal: basic(p.teal),
+    amber: basic(p.amber),
+    red: basic(p.red),
+  };
+}
+
+// A bar of light in an alloy housing, running along the local y axis.
+export function lightBar(parent, mats, at, length, turn = 0) {
+  const fitting = new THREE.Group();
+  fitting.position.set(...at);
+  fitting.rotation.z = turn;
+  parent.add(fitting);
+  box(fitting, 0.12, length + 0.06, 0.055, mats.alloy, 0, 0, 0, false);
+  box(fitting, 0.063, length, 0.01, mats.white, 0, 0, 0.03, false);
+  return fitting;
 }

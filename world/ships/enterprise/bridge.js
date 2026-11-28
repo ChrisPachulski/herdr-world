@@ -1,320 +1,435 @@
-// The bridge, on deck 1 under the dome (plan.js, LAYOUT.bridge), as the 1966 series built its set:
-// a round room with the main viewer in its forward wall, the captain's chair on its low dais in
-// the middle of the sunken well, the helm and navigation console before it, the red railing round
-// the well with a step down on either side at the front and one aft at the turbolift, and the
-// stations round the walls: a black console top crowded with small jewel buttons, rocker switches
-// and slider slots; over it a black instrument panel with three screens and rows of lit plates;
-// over that a large display canted down toward the well; and the station's name. The turbolift
-// doors are aft; turbolift.js builds the car behind them.
-//
-// The main viewer shows what lies ahead of the ship (a mesh named as a screen): the hangar while
-// docked, warp in flight, the planet in orbit. The sessions show on a panel laid over its right
-// side while docked and in orbit, and each station's middle screen reads them its own way:
-// communications who needs the owner, science the context each has used, engineering who is
-// working, damage control who is blocked or unsure, and so on. A row of lit keys in the helm, one
-// for each session in the colour of its state, opens that session. When no space is berthed with
-// the ship they all say how to start one. When a session of the space needs the owner the bridge
-// goes to red alert: the lights turn red and pulse, the alert lamps beside the viewer flash, and a
-// strip across the foot of the viewer names who needs the owner.
-//
-// Every station does something: the helm takes off, navigation flies home, communications lists
-// the sessions and its earpiece writes a reply, science looks outside, weapons fires the phasers on
-// the viewer, environmental steps the lights, security sounds a red alert drill (in light only),
-// engineering runs its power bars up, sensors sweeps, and damage control runs down the ship's
-// sections. A tribble is somewhere on the bridge, somewhere else each time it is found.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     the areas of the floor plan it builds and the doorways into them
-//   build({ zones, mats, parts })   builds into zones[<zone>] and returns what idle moves
-//   controls               the controls in it
-//   idle(t, own, drive, all)        every frame aboard
-//
-// The bridge's own coordinates are the room's (plan.js): nose toward +z, port toward +x. A bearing
-// is measured round the bridge's middle as atan2(x, z): 0 toward the viewer, +PI/2 to port.
-import { THREE, std, basic, canvasTex, text, fitFont, wrap } from '../../../storyboard/rig.js';
-import { LAYOUT } from './plan.js';
+// The Kelvin Enterprise bridge. The film places a continuous double helm between the forward
+// viewer and the raised command chair, with equipment bays and a tier of stations behind them.
+import { THREE, basic, box, canvasTex, cyl, fitFont, glow, sign, std, text } from '../../../storyboard/rig.js';
+import { BRIDGE, TURBOLIFT } from './plan.js';
 import { factor, SECONDS as WARP_SECONDS } from './warp.js';
-import { STATE, WORD, FACE, EMPTY, ranked, found, findable, hitBox, recall, keep } from './kit.js';
+import { warpTelemetry } from './flight.js';
+import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, sessionKey } from './kit.js';
 
-const TAU = Math.PI * 2;
-const [CX, CY, CZ] = LAYOUT.bridge.at;                 // the bridge's middle, on the floor of the outer ring
-const WALL = LAYOUT.bridge.r;                          // the round wall
-const WELL = CY - 0.4;                                 // the floor of the well round the captain's chair
-const TREAD = CY - 0.2;                                // the step between the well and the outer ring
-const RISER = 3.5;                                     // where the outer ring's floor ends at the well
-const RAIL = 3.68;                                     // the railing round the well
-const OPEN = [0.55, 0.83];                             // bearings of the step down on either side, port; starboard is the same negated
-const AFT = [Math.PI - 0.16, Math.PI + 0.16];          // bearings of the step down aft, from the turbolift to the chair
-const GAP = 0.18;                                      // half the bearing the railing leaves open aft
-const FRONT = 5.6;                                     // the forward wall with the main viewer, ahead of the middle
-const CHORD = Math.sqrt(WALL * WALL - FRONT * FRONT);  // half the forward wall's width
-const FORE = 1.7;                                      // half the width of the well where it runs forward to the viewer
-const CEILING = CY + 3.1;
-const SHAFT_Z = LAYOUT.lift.shaft[1];                  // the turbolift's shaft, aft
-const DOOR = { half: 0.75, tall: 2.3, z: CZ - WALL };  // the turbolift doors in the aft wall
-const SIDE = Math.asin(1.05 / WALL);                   // half the bearing the turbolift's alcove takes in the wall
+const { CY, CZ, WALL, TAU, KEYS, kelvin: { platform, viewer, helm, tier, bearing, stations, seat } } = BRIDGE;
+export const { AREAS, DOORWAYS } = BRIDGE;
 
-// The captain's chair, on its dais in the well; the owner's eye when seated there, looking at
-// the viewer; and the helm and navigation console before it.
-const CHAIR = [CX, CZ - 0.25];
-const DAIS = { r: 0.72, high: 0.12 };
-const VIEWER = { wide: 3.4, tall: 1.91, y: CY + 1.62 };
-const SEAT = {
-  eye: [CX, WELL + DAIS.high + 1.2, CHAIR[1] + 0.05],
-  look: [CX, VIEWER.y, CZ + FRONT],
-  stand: [CX + 1.05, WELL, CHAIR[1] + 0.2],
-};
-const HELM = { z: CZ + 2.3, half: 1.2, deep: 0.62, back: 0.64, front: 0.78 };
-const HOUSING = { half: 0.25, low: WELL + 0.6, top: WELL + 0.9, deep: 0.56 };  // the raised unit in the middle of the helm
-const KEYS = 6;                                                                // the session keys in its face, two rows of three
 
-// The stations round the wall, by bearing. Port runs from the viewer aft to the turbolift,
-// starboard the same; Spock's science station is to the captain's right and aft, Uhura's
-// communications behind it beside the turbolift, Scott's engineering to the left and aft.
-// `reads` is how its middle screen reads the sessions; `sides` the graphics either side of it;
-// `upper` what its large display shows.
-const STATIONS = [
-  { name: 'Weapons', a0: 0.62, a1: 1.15, reads: 'tally', sides: [1, 5], upper: 'target' },
-  { name: 'Damage control', a0: 1.17, a1: 1.70, reads: 'trouble', sides: [4, 8], upper: 'ship' },
-  { name: 'Engineering', a0: 1.72, a1: 2.25, stool: true, reads: 'working', sides: [0, 3], upper: 'power' },
-  { name: 'Environmental', a0: 2.27, a1: Math.PI - SIDE - 0.02, reads: 'idle', sides: [6, 4], upper: 'decks' },
-  { name: 'Communications', a0: -Math.PI + SIDE + 0.02, a1: -2.27, stool: true, reads: 'need', sides: [6, 3], upper: 'relays' },
-  { name: 'Science', a0: -2.25, a1: -1.62, stool: true, hood: true, reads: 'ctx', sides: [7, 1], upper: 'planet' },
-  { name: 'Sensors', a0: -1.60, a1: -1.12, reads: 'all', sides: [2, 5], upper: 'bands' },
-  { name: 'Security', a0: -1.10, a1: -0.62, reads: 'done', sides: [8, 0], upper: 'grid' },
-];
-const CONSOLE = { r0: 5.42, r1: 6.0, low: 0.76, high: 0.92 };
-const SCREEN = { r: WALL - 0.075, y0: CY + 1.22, y1: CY + 1.72 };
-const PANEL = { r: WALL - 0.02, y0: CY + 1.06, y1: CY + 1.9 };         // the black instrument panel the screens are set in
-const UPPER = { r: WALL - 0.22, y: CY + 2.33, tall: 0.6, cant: 0.3 };  // the large displays over it, canted down
-const PLATE = { y: CY + 1.97, tall: 0.1 };                             // the station's name, between the two
-
-// The colours of the set.
-const PAINT = {
-  floor: '#30333A',                                 // the dark grey carpet
-  well: '#26282E',
-  riser: '#16171A',
-  wall: '#B9B4AA',                                  // the light bulkheads, washed by coloured light
-  face: '#7D838A',                                  // the stations' grey fronts
-  helm: '#5C6A58',                                  // the helm's grey-green body
-  trim: '#545961',
-  top: '#121316',                                   // the consoles' black tops
-  rail: '#9C1C21',                                  // the red railing
-  post: '#8A8F96',
-  seat: '#151517',                                  // the black upholstery
-  shell: '#8C9096',                                 // the captain's chair's grey shell and pedestal
-  silver: '#A9AEB4',
-  door: '#7C1F1B',                                  // the turbolift doors
-  frame: '#1C1D21',
-  ceiling: '#77746E',
-};
-
-// The lamps over the bridge, white, and the red they turn at red alert.
-const LAMPS = [
-  { at: [CX, CY + 1.9, CZ - 0.2], color: '#FFF1DE', power: 18, reach: 11 },
-  { at: [CX + 4.4 * Math.sin(1.1), CY + 2.6, CZ + 4.4 * Math.cos(1.1)], color: '#E9F0FF', power: 18, reach: 8 },
-  { at: [CX - 4.4 * Math.sin(1.1), CY + 2.6, CZ + 4.4 * Math.cos(1.1)], color: '#E9F0FF', power: 18, reach: 8 },
-  { at: [CX + 4.4 * Math.sin(2.3), CY + 2.6, CZ + 4.4 * Math.cos(2.3)], color: '#FFE9F4', power: 18, reach: 8 },
-  { at: [CX - 4.4 * Math.sin(2.3), CY + 2.6, CZ + 4.4 * Math.cos(2.3)], color: '#FFE9F4', power: 18, reach: 8 },
-];
-const ALERT = new THREE.Color('#FF2A1E');
-const FILL = 0.7;                                   // the even light over everything, under the lamps
-const DOME = '#CFC8B8';                             // how bright the dome's light shows
-const LEVELS = [1, 0.62, 0.38, 1.3];                // the lamps' levels, stepped by environmental
-
-// The jewel colours of the series' buttons.
-const JEWELS = ['#E8392E', '#F5A02A', '#F7DC4A', '#4FCB6A', '#3D8CE6', '#F2F0E6', '#C24BD8'];
-
-// A fixed scatter: the same number every time for the same i.
+const AQUA = '#66D9DD';
+const LEVELS = [1, 0.62, 0.38, 1.3];
+const REST = '#324650';
+const DECK_RINGS = [0.78, 1.53, platform.radius - 0.01];
+const FACING_AFT = Math.PI;
+const LOCAL_PLATFORM = [0, platform.at[2] - CZ];
+const LIFT_Z = TURBOLIFT.CAR_DOORS['lift-1'].at[2] - CZ;
+const HELM_Z = helm.at[2] - CZ;
 const hash = (i) => {
-  const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-  return v - Math.floor(v);
+  const value = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return value - Math.floor(value);
 };
-const smooth = (p) => p * p * (3 - 2 * p);
 const bump = (p) => Math.sin(Math.PI * Math.min(1, Math.max(0, p)));
 
-// A point round the bridge's middle at a bearing and a distance.
-const round = (bearing, r, y) => [CX + r * Math.sin(bearing), y, CZ + r * Math.cos(bearing)];
-const midOf = (station) => (station.a0 + station.a1) / 2;
-const slug = (name) => name.toLowerCase().replace(/ /g, '-');
-
-///////////////
-// The floor plan
-///////////////
-
-// Six round blocks in a ring round a point, leaving the point itself clear: a seat the feet go
-// round, whose eye still lies over a floor of the plan.
-const ringed = ([x, z], out, r) => [0, 1, 2, 3, 4, 5].map((k) => ({ at: [x + out * Math.sin((k * TAU) / 6), z + out * Math.cos((k * TAU) / 6)], r }));
-const step = (a0, a1) => ({ kind: 'ring', at: [CX, CZ], r0: 3.0, r1: RISER - 0.05, a0, a1, y: TREAD });
-const steps = [step(OPEN[0], OPEN[1]), step(-OPEN[1], -OPEN[0]), step(AFT[0], AFT[1])];
-const landing = (a0, a1) => ({ kind: 'ring', at: [CX, CZ], r0: RISER - 0.05, r1: 3.9, a0, a1, y: CY });
-
-export const AREAS = [
-  {
-    id: 'bridge',
-    name: 'Bridge',
-    zone: 'bridge',
-    origin: LAYOUT.bridge.at,
-    budget: 45000,
-    lights: LAMPS.length,
-    spawn: { at: [CX, CY, CZ - 5.0], facing: Math.PI },
-    shapes: [
-      // The well floor continues beside the steps. Each tread owns its own footprint.
-      { kind: 'circle', at: [CX, CZ], r: RISER - 0.35, y: WELL, holes: steps },
-      { kind: 'rect', at: [CX, CZ + FRONT / 2 - 0.15], half: [1.55, FRONT / 2 - 0.15], y: WELL },
-      ...steps,
-      landing(OPEN[0], OPEN[1]),
-      landing(-OPEN[1], -OPEN[0]),
-      landing(AFT[0], AFT[1]),
-      { kind: 'ring', at: [CX, CZ], r0: 3.9, r1: CONSOLE.r0 - 0.12, a0: 0.47, a1: TAU - 0.47, y: CY },
-      { kind: 'rect', at: [CX, CZ - 5.92], half: [DOOR.half, 0.72], y: CY },  // the full sill between the turbolift jambs
-    ],
-    blocks: [
-      ...ringed(CHAIR, 0.5, 0.31),                                           // the captain's chair on its dais, round the spot the seated eye is over
-      { at: [CX, HELM.z], half: [HELM.half + 0.05, HELM.deep / 2 + 0.06] },  // the helm and navigation console
-      { at: [CX + 0.62, HELM.z - 0.72], r: 0.3 },                            // the helmsman's chair
-      { at: [CX - 0.62, HELM.z - 0.72], r: 0.3 },                            // the navigator's chair
-      ...STATIONS.filter((s) => s.stool).map((s) => {
-        const [x, , z] = round(midOf(s), 4.85, CY);
-        return { at: [x, z], r: 0.3 };
-      }),
-    ],
-    anchors: {
-      chair: { at: [SEAT.stand[0], WELL, SEAT.stand[2]], facing: Math.PI },
-      viewer: { at: [CX, WELL, CZ + 4.2], facing: Math.PI },
-      science: { at: round(-1.93, 4.3, CY), facing: Math.PI - 1.93 },
-      turbolift: { at: [CX, CY, CZ - 5.4], facing: 0 },
-    },
-  },
-];
-export const DOORWAYS = [];
-
-///////////////
-// Shapes
-///////////////
-
-// Pieces of one material gathered and joined into one mesh at the end, to keep the draw calls few.
-function gather() {
-  const kept = new Map();
+function colors(kelvin) {
+  const lit = (color, rough, metal = 0, emissive = '#000000', ei = 0) =>
+    std(color, { rough, metal, emissive, ei, flat: false, side: THREE.DoubleSide });
+  const stationWash = basic('#FFFFFF', { opacity: 0.67, additive: true, side: THREE.DoubleSide });
+  stationWash.map = canvasTex(512, 128, (pen, w, h) => {
+    for (let i = 0; i < 11; i += 1) {
+      const x = ((i / 10) * 0.9 + 0.05) * w;
+      const y = h * 0.19;
+      const pool = pen.createRadialGradient(x, y, 1, x, y, 43);
+      pool.addColorStop(0, i % 5 === 0 ? '#FFC583AD' : '#E0F0F786');
+      pool.addColorStop(0.31, '#D6DACB28');
+      pool.addColorStop(1, '#D6DACB00');
+      pen.fillStyle = pool;
+      pen.fillRect(0, 0, w, h);
+    }
+  });
   return {
-    add(material, geometry) {
-      if (!kept.has(material)) kept.set(material, []);
-      kept.get(material).push(geometry.index ? geometry.toNonIndexed() : geometry);
-      return geometry;
-    },
-    into(parent) {
-      for (const [material, pieces] of kept) {
-        let count = 0;
-        for (const piece of pieces) count += piece.attributes.position.count;
-        const position = new Float32Array(count * 3);
-        const uv = new Float32Array(count * 2);
-        let at = 0;
-        for (const piece of pieces) {
-          position.set(piece.attributes.position.array, at * 3);
-          if (piece.attributes.uv) uv.set(piece.attributes.uv.array, at * 2);
-          at += piece.attributes.position.count;
-          piece.dispose();
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-        geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        geometry.computeVertexNormals();
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.matrixAutoUpdate = false;
-        parent.add(mesh);
-      }
-    },
+    ...kelvin,
+    stationWash,
+    shell: lit('#BBC1BB', 0.39, 0.09, '#85968E', 0.10),
+    helmShell: lit('#E1E2D8', 0.31, 0.12, '#CCD2C5', 0.20),
+    wall: lit('#87979A', 0.52, 0.09, '#586C72', 0.15),
+    ceiling: lit('#A5AFAB', 0.48, 0.08, '#748E8B', 0.10),
+    trim: lit('#7F929A', 0.35, 0.29, '#647E87', 0.22),
+    chrome: lit('#C6D5DB', 0.22, 0.46, '#8DA8B4', 0.36),
+    black: lit('#263037', 0.31, 0.13, '#192B32', 0.37),
+    edge: lit('#41525A', 0.42, 0.08, '#334750', 0.31),
+    leather: lit('#713630', 0.48, 0, '#4B241F', 0.27),
+    cushion: lit('#242C32', 0.5, 0, '#263745', 0.17),
+    seam: lit('#6D7377', 0.52, 0, '#4C5860', 0.21),
+    floor: lit('#633932', 0.46, 0.07, '#48241C', 0.23),
+    wood: lit('#623A32', 0.27, 0.07, '#48271E', 0.25),
+    dome: lit('#578A90', 0.27, 0.12, '#266777', 0.65),
+    deckLens: lit('#DCE5D9', 0.38, 0.04, '#E6F0E2', 0.72),
+    throttleRed: lit('#A32B20', 0.25, 0.03, '#91180E', 0.43),
+    glass: basic('#90CFD9', { opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }),
+    lens: basic('#F5F9EC', { side: THREE.DoubleSide }),
+    violet: basic('#987EF3', { side: THREE.DoubleSide }),
+    pale: basic('#AEDDE4', { side: THREE.DoubleSide }),
   };
 }
 
-// A box, moved and turned into place, ready to gather.
-function block(w, h, d, x, y, z, turn = 0, tilt = 0) {
-  const geometry = new THREE.BoxGeometry(w, h, d);
-  if (tilt) geometry.rotateX(tilt);
-  if (turn) geometry.rotateY(turn);
-  geometry.translate(x, y, z);
-  return geometry;
+function group(parent, name = '', x = 0, y = 0, z = 0, turn = 0) {
+  const child = new THREE.Group();
+  child.name = name;
+  child.position.set(x, y, z);
+  child.rotation.y = turn;
+  parent.add(child);
+  return child;
 }
 
-// A cylinder standing on y, moved into place, ready to gather.
-function drum(rTop, rBottom, h, x, y, z, segments = 16, open = false, a0 = 0, a = TAU) {
-  const geometry = new THREE.CylinderGeometry(rTop, rBottom, h, segments, 1, open, a0, a);
-  geometry.translate(x, y, z);
-  return geometry;
+function mesh(parent, geometry, material) {
+  const object = new THREE.Mesh(geometry, material);
+  parent.add(object);
+  return object;
 }
 
-// A cross-section swept round the bridge's middle: `profile` is [[r, y], ...] across the shape,
-// swept from bearing a0 to a1 in `segments` steps. u runs along the sweep, v across the profile.
-function sweep(profile, a0, a1, segments) {
-  const along = [0];
-  for (let j = 1; j < profile.length; j += 1) along.push(along[j - 1] + Math.hypot(profile[j][0] - profile[j - 1][0], profile[j][1] - profile[j - 1][1]));
-  const total = along[along.length - 1] || 1;
-  const position = [];
-  const uv = [];
-  const point = (k, j) => {
-    const a = a0 + ((a1 - a0) * k) / segments;
-    const [r, y] = profile[j];
-    position.push(CX + r * Math.sin(a), y, CZ + r * Math.cos(a));
-    uv.push(k / segments, 1 - along[j] / total);
-  };
-  for (let k = 0; k < segments; k += 1) {
-    for (let j = 0; j < profile.length - 1; j += 1) {
-      point(k, j);
-      point(k + 1, j);
-      point(k + 1, j + 1);
-      point(k, j);
-      point(k + 1, j + 1);
-      point(k, j + 1);
+const block = (g, m, w, h, d, x, y, z) => box(g, w, h, d, m, x, y, z, false);
+const drum = (g, m, top, base, h, x, y, z, n = 20) => cyl(g, top, base, h, m, x, y, z, n, false);
+
+function roundShape(w, h, r) {
+  const x = w / 2;
+  const y = h / 2;
+  const s = new THREE.Shape();
+  s.moveTo(-x + r, -y);
+  s.lineTo(x - r, -y);
+  s.quadraticCurveTo(x, -y, x, -y + r);
+  s.lineTo(x, y - r);
+  s.quadraticCurveTo(x, y, x - r, y);
+  s.lineTo(-x + r, y);
+  s.quadraticCurveTo(-x, y, -x, y - r);
+  s.lineTo(-x, -y + r);
+  s.quadraticCurveTo(-x, -y, -x + r, -y);
+  return s;
+}
+
+function solid(g, m, shape, depth, bevel = 0) {
+  return mesh(g, new THREE.ExtrudeGeometry(shape, {
+    depth, curveSegments: 4, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1,
+  }), m);
+}
+
+function cushion(g, m, w, h, d, x, y, z, tilt = 0) {
+  const shape = solid(g, m, roundShape(w, h, Math.min(w, h) * 0.14), d, 0.012);
+  shape.position.set(x, y, z);
+  shape.rotation.x = tilt;
+  return shape;
+}
+
+function polygon(points) {
+  return new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+}
+
+function rim(g, m, w, h, thick, radius, x, y, z, depth = 0.025) {
+  const shape = roundShape(w, h, radius);
+  shape.holes.push(new THREE.Path(roundShape(w - thick * 2, h - thick * 2, Math.max(0.014, radius - thick)).getPoints(4)));
+  const part = solid(g, m, shape, depth);
+  part.position.set(x, y, z);
+  return part;
+}
+
+function surface(g, m, rows) {
+  const positions = [];
+  const columns = rows[0].length;
+  for (let i = 1; i < rows.length; i += 1) {
+    for (let j = 1; j < columns; j += 1) {
+      const a = rows[i - 1][j - 1];
+      const b = rows[i][j - 1];
+      const c = rows[i][j];
+      const d = rows[i - 1][j];
+      positions.push(...a, ...b, ...c, ...a, ...c, ...d);
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  return geometry;
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return mesh(g, geometry, m);
 }
 
-// A flat outline laid on the floor at height y, holes and all: `outline` and each hole are
-// [[x, z], ...] in the room.
-function flat(outline, holes, y) {
-  const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
-  for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))));
-  const geometry = new THREE.ShapeGeometry(shape, 24);
-  geometry.rotateX(-Math.PI / 2);
-  geometry.translate(0, y, 0);
-  return geometry;
+function sweep(g, m, profile, a0 = 0, a1 = TAU, n = 56, [x, z] = [0, 0]) {
+  const rows = Array.from({ length: n + 1 }, (_, i) => {
+    const a = a0 + (a1 - a0) * i / n;
+    return profile.map(([r, y]) => [x + r * Math.sin(a), y, z + r * Math.cos(a)]);
+  });
+  return surface(g, m, rows);
 }
 
-// The well's outline: round behind the chair, running forward to the viewer between straight sides.
-function wellOutline(r) {
-  const corner = Math.asin(FORE / r);
-  const points = [[CX + FORE, CZ + FRONT - 0.02]];
-  for (let k = 0; k <= 48; k += 1) points.push(round(corner + ((TAU - 2 * corner) * k) / 48, r, 0).filter((v, i) => i !== 1));
-  points.push([CX - FORE, CZ + FRONT - 0.02]);
-  return points;
+function rod(g, m, points, radius, segments = 14, sides = 6) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  return mesh(g, new THREE.TubeGeometry(curve, segments, radius, sides, false), m);
 }
 
-///////////////
-// Drawing
-///////////////
+// Bake fixed, untextured fittings by finish. Named and moving fittings keep their own meshes.
+function bake(parent) {
+  parent.updateMatrixWorld(true);
+  const local = parent.matrixWorld.clone().invert();
+  const finishes = new Map();
+  parent.traverse((object) => {
+    if (!object.isMesh || object.name || object.material.map || object.material.transparent) return;
+    for (let owner = object.parent; owner !== parent; owner = owner.parent) {
+      if (owner.name) return;
+    }
+    const list = finishes.get(object.material) ?? [];
+    list.push(object);
+    finishes.set(object.material, list);
+  });
+  for (const [material, objects] of finishes) {
+    if (objects.length === 1) continue;
+    const positions = [];
+    const normals = [];
+    for (const object of objects) {
+      const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry;
+      geometry.applyMatrix4(local.clone().multiply(object.matrixWorld));
+      for (const value of geometry.attributes.position.array) positions.push(value);
+      for (const value of geometry.attributes.normal.array) normals.push(value);
+      object.removeFromParent();
+      geometry.dispose();
+      if (geometry !== object.geometry) object.geometry.dispose();
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    mesh(parent, geometry, material);
+  }
+}
 
-const rgba = (hex, a) => {
-  const c = new THREE.Color(hex);
-  return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
-};
+function redraw(map, draw) {
+  const page = map.image;
+  draw(page.getContext('2d'), page.width, page.height);
+  map.needsUpdate = true;
+}
 
-// Shorten a line, a letter at a time, until it fits.
+function label(p, value, x, y, size, max, color = '#B7E5EC', align = 'left') {
+  text(p, value, x, y, { font: fitFont(p, value, max, Math.round(size), FACE, 600), color, align });
+}
+
+function face(g, w, h, draw, x, y, z, rx = 0, ppm = 240) {
+  return sign(g, w, h, draw, { x, y, z, rx, ppm });
+}
+
+// Printed traces on the actual glass, with narrow contacts and branch junctions.
+function circuit(p, w, h) {
+  p.strokeStyle = '#DCF8F3';
+  p.fillStyle = '#DAECE6';
+  p.lineWidth = Math.max(1.6, w * 0.011);
+  p.strokeRect(w * 0.04, h * 0.02, w * 0.92, h * 0.96);
+  for (let i = 0; i < 24; i += 1) {
+    const side = i % 2 ? 1 : -1;
+    const a = side > 0 ? 0.88 : 0.12;
+    const y = 0.07 + (i % 12) * 0.074;
+    const d = (0.10 + hash(i) * 0.28) * side;
+    p.beginPath();
+    p.moveTo(a * w, y * h);
+    p.lineTo((a - d * 0.5) * w, y * h);
+    p.lineTo((a - d * 0.7) * w, (y + 0.035) * h);
+    p.lineTo((a - d) * w, (y + 0.035) * h);
+    p.stroke();
+    p.strokeRect((a - d) * w - 1.5, (y + 0.035) * h - 1.5, 3, 3);
+    for (let j = 0; j < 5; j += 1) p.fillRect((a - side * 0.025) * w, (y + j * 0.009) * h, w * 0.012, 1);
+    p.beginPath();
+    p.moveTo((a - d * 0.65) * w, (y + 0.025) * h);
+    p.lineTo((a - d * 0.84) * w, (y + 0.008) * h);
+    p.lineTo((a - d * 1.16) * w, (y + 0.008) * h);
+    p.stroke();
+    p.fillRect((a - d * 1.16) * w, (y + 0.008) * h, 2, 2);
+  }
+  for (const [u, y] of [[0.16, 0.075], [0.61, 0.36], [0.19, 0.75]]) {
+    p.strokeRect(w * u, h * y, w * 0.23, h * 0.11);
+    for (let i = 1; i < 6; i += 1) p.fillRect(w * (u + 0.024), h * (y + i * 0.015), w * (0.12 + hash(i) * 0.065), 1);
+  }
+}
+
+function panelBase(p, w, h, title) {
+  p.clearRect(0, 0, w, h);
+  const wash = p.createLinearGradient(0, 0, w, h);
+  wash.addColorStop(0, '#183747');
+  wash.addColorStop(0.55, '#10232D');
+  wash.addColorStop(1, '#091926');
+  p.fillStyle = wash;
+  p.fillRect(0, 0, w, h);
+  p.strokeStyle = '#3E8794';
+  p.lineWidth = 1.3;
+  p.strokeRect(w * 0.018, h * 0.041, w * 0.964, h * 0.917);
+  label(p, title, w * 0.052, h * 0.165, h * 0.103, w * 0.78);
+  p.fillStyle = AQUA;
+  for (let i = 0; i < 5; i += 1) p.fillRect(w * (0.834 + i * 0.028), h * 0.105, w * 0.014, h * 0.023);
+}
+
+function scannerFace(p, w, h, title = 'NAVIGATION', turn = 0, round = false) {
+  panelBase(p, w, h, round ? '' : title);
+  if (round) label(p, title, w * 0.5, h * 0.145, h * 0.07, w * 0.6, '#D5F3ED', 'center');
+  const x = w * 0.5;
+  const y = h * 0.57;
+  const radius = Math.min(w * 0.41, h * 0.34);
+  p.strokeStyle = '#55A4A6';
+  for (const r of [0.34, 0.65, 1]) {
+    p.beginPath();
+    p.arc(x, y, radius * r, 0, TAU);
+    p.stroke();
+  }
+  for (let i = 0; i < 48; i += 1) {
+    const a = i * TAU / 48;
+    const k = i % 4 ? 0.94 : 0.87;
+    p.beginPath();
+    p.moveTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
+    p.lineTo(x + k * radius * Math.cos(a), y + k * radius * Math.sin(a));
+    p.stroke();
+  }
+  p.fillStyle = 'rgba(75,217,202,0.29)';
+  p.beginPath();
+  p.moveTo(x, y);
+  p.arc(x, y, radius, turn - 0.46, turn);
+  p.fill();
+  for (let i = 0; i < 11; i += 1) {
+    p.fillStyle = i % 4 ? '#A1E9E9' : '#EF886B';
+    p.fillRect(x + (hash(i + 10) - 0.5) * radius * 1.3, y + (hash(i + 41) - 0.5) * radius * 1.3, 2.5, 2.5);
+  }
+  label(p, '027   118', w * (round ? 0.5 : 0.055), h * 0.91, h * 0.067, w * 0.6, '#B7E5EC', round ? 'center' : 'left');
+}
+
+function dataSpan(p, w, h, title, mode, seed, activity = 0) {
+  panelBase(p, w, h, title);
+  p.save();
+  p.beginPath();
+  p.rect(w * 0.04, h * 0.24, w * 0.92, h * 0.66);
+  p.clip();
+  p.strokeStyle = '#245367';
+  for (let i = 0; i < 10; i += 1) {
+    const x = w * (0.04 + i * 0.102);
+    p.beginPath();
+    p.moveTo(x, h * 0.25);
+    p.lineTo(x, h * 0.9);
+    p.stroke();
+  }
+  for (let i = 0; i < 5; i += 1) {
+    const y = h * (0.28 + i * 0.15);
+    p.beginPath();
+    p.moveTo(w * 0.04, y);
+    p.lineTo(w * 0.96, y);
+    p.stroke();
+  }
+  const bars = ['power', 'relays', 'bands'].includes(mode);
+  const rings = ['target', 'planet', 'decks'].includes(mode);
+  if (bars) {
+    for (let i = 0; i < 26; i += 1) {
+      const a = Math.min(0.59, 0.09 + hash(seed * 19 + i) * 0.39 + activity * (i % 3 ? 0.12 : 0.28));
+      p.fillStyle = i % 7 > 4 ? '#B45767' : '#358A9E';
+      p.fillRect(w * (0.09 + i * 0.031), h * (0.88 - a), w * 0.018, h * a);
+    }
+  } else if (rings) {
+    for (let i = 1; i < 5; i += 1) {
+      p.strokeStyle = i === 3 ? '#A45A71' : '#5A9CAB';
+      p.beginPath();
+      p.ellipse(w * 0.56, h * 0.78, w * i * 0.101, h * i * 0.104, -0.12, Math.PI, TAU);
+      p.stroke();
+    }
+  } else {
+    if (mode === 'ship') {
+      p.strokeStyle = '#99D7E4';
+      p.fillStyle = 'rgba(94,185,202,0.2)';
+      p.beginPath();
+      p.ellipse(w * 0.36, h * 0.44, w * 0.2, h * 0.09, 0, 0, TAU);
+      p.fill();
+      p.stroke();
+      p.beginPath();
+      p.moveTo(w * 0.44, h * 0.46);
+      p.lineTo(w * 0.54, h * 0.69);
+      p.lineTo(w * 0.7, h * 0.69);
+      p.lineTo(w * 0.77, h * 0.48);
+      p.lineTo(w * 0.91, h * 0.48);
+      p.stroke();
+      if (activity > 0) {
+        p.fillStyle = 'rgba(235,118,103,0.56)';
+        p.fillRect(w * (0.08 + activity * 0.76), h * 0.27, w * 0.06, h * 0.59);
+      }
+    }
+    for (let k = 0; k < 3; k += 1) {
+      p.strokeStyle = ['#459FC5', '#58D3D3', '#AE5776'][k];
+      p.beginPath();
+      for (let i = 0; i < 28; i += 1) {
+        const x = w * (0.04 + i * 0.034);
+        const y = h * (0.54 + k * 0.128 + Math.sin(i * 0.46 + seed + activity * 9) * (0.08 + hash(i + k) * 0.067));
+        if (!i) p.moveTo(x, y);
+        else p.lineTo(x, y);
+      }
+      p.stroke();
+    }
+  }
+  for (let i = 0; i < 17; i += 1) {
+    p.fillStyle = i % 5 ? '#86C0C8' : '#E18A8A';
+    p.fillRect(w * (0.06 + hash(i + seed) * 0.88), h * (0.32 + hash(i * 3 + seed) * 0.5), w * (0.008 + hash(i + 21) * 0.023), 1);
+  }
+  p.restore();
+}
+
+function instrumentFace(p, w, h, title, seed) {
+  panelBase(p, w, h, title);
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 14; col += 1) {
+      const key = row * 14 + col;
+      p.fillStyle = ['#305566', '#4D8F9B', '#9AD3D2', '#B26065'][Math.floor(hash(key + seed * 8) * 4)];
+      const x = w * (0.06 + col * 0.064);
+      const y = h * (0.31 + row * 0.18);
+      p.fillRect(x, y, w * 0.036, h * 0.085);
+      p.fillStyle = '#6A92A3';
+      p.fillRect(x, y + h * 0.11, w * 0.017, 1);
+    }
+  }
+}
+
+function drawHail(p, w, h, entry, blink) {
+  const cx = w * 0.51;
+  const cy = h * 0.43;
+  const field = p.createRadialGradient(cx, cy, 0, cx, cy, w * 0.52);
+  field.addColorStop(0, '#456E71');
+  field.addColorStop(0.38, '#162F37');
+  field.addColorStop(1, '#080E14');
+  p.fillStyle = field;
+  p.fillRect(0, 0, w, h);
+  // The transmission shows the sender's remote bay with a camera looking down its gantries.
+  const shape = (color, points) => {
+    p.beginPath();
+    points.forEach(([x, y], i) => (i ? p.lineTo(w * x, h * y) : p.moveTo(w * x, h * y)));
+    p.closePath();
+    p.fillStyle = color;
+    p.fill();
+  };
+  shape('#243337', [[0, 1], [0.41, 0.58], [0.60, 0.58], [1, 1]]);
+  for (let i = 5; i >= 0; i -= 1) {
+    const depth = 0.78 ** i;
+    const left = 0.51 - 0.48 * depth, right = 0.51 + 0.48 * depth;
+    const top = 0.44 - 0.40 * depth, bottom = 0.44 + 0.52 * depth;
+    shape('#101D22', [[left, bottom], [left, top + 0.09 * depth], [left + 0.09 * depth, top],
+      [right - 0.09 * depth, top], [right, top + 0.09 * depth], [right, bottom],
+      [right - 0.024 * depth, bottom], [right - 0.024 * depth, top + 0.12 * depth],
+      [right - 0.11 * depth, top + 0.037 * depth], [left + 0.11 * depth, top + 0.037 * depth],
+      [left + 0.024 * depth, top + 0.12 * depth], [left + 0.024 * depth, bottom]]);
+    for (const x of [left + 0.04 * depth, right - 0.055 * depth]) {
+      const lamp = p.createRadialGradient(x * w, (top + 0.15 * depth) * h, 0, x * w, (top + 0.15 * depth) * h, h * 0.13 * depth);
+      lamp.addColorStop(0, '#FFF4C8');
+      lamp.addColorStop(0.22, 'rgba(247,196,136,0.46)');
+      lamp.addColorStop(1, 'rgba(247,196,136,0)');
+      p.fillStyle = lamp;
+      p.fillRect(x * w - h * 0.13 * depth, (top + 0.02 * depth) * h, h * 0.26 * depth, h * 0.26 * depth);
+    }
+  }
+  shape('#727D77', [[0.37, 0.56], [0.42, 0.41], [0.58, 0.40], [0.63, 0.50], [0.61, 0.62], [0.39, 0.63]]);
+  shape('#173039', [[0.411, 0.50], [0.440, 0.431], [0.569, 0.428], [0.596, 0.495]]);
+  shape('#1C2A2E', [[0.39, 0.557], [0.617, 0.538], [0.607, 0.601], [0.406, 0.615]]);
+  p.fillStyle = '#B7FFFF';
+  for (const x of [0.405, 0.596]) p.fillRect(w * x, h * 0.563, w * 0.011, h * 0.015);
+  for (let y = 0; y < h; y += 4) {
+    p.fillStyle = 'rgba(139,205,192,0.10)';
+    p.fillRect(0, y, w, 1);
+  }
+  p.fillStyle = 'rgba(4,16,21,0.80)';
+  p.fillRect(w * 0.023, h * 0.065, w * 0.36, h * 0.13);
+  label(p, 'INCOMING HAIL  /  LIVE FEED', w * 0.031, h * 0.110, h * 0.032, w * 0.33, '#A4E7DF');
+  label(p, entry.name, w * 0.031, h * 0.167, h * 0.043, w * 0.33, '#DCF6F4');
+  label(p, 'REPLY REQUESTED', w * 0.97, h * 0.112, h * 0.032, w * 0.26, blink ? '#F5AF8E' : '#C98775', 'right');
+}
+
 function clip(pen, words, room) {
   if (pen.measureText(words).width <= room) return words;
   let cut = words;
   while (cut.length > 1 && pen.measureText(`${cut}...`).width > room) cut = cut.slice(0, -1);
   return `${cut}...`;
-}
-
-// A name on at most two lines: wrapped at the words, the second line shortened if it runs over.
-function twoLines(pen, words, room) {
-  const lines = wrap(pen, words, room);
-  if (lines.length <= 2) return lines.map((line) => clip(pen, line, room));
-  return [clip(pen, lines[0], room), clip(pen, lines.slice(1).join(' '), room)];
 }
 
 const ctxWords = (entry) => (Number.isFinite(entry.ctx) ? `CTX ${Math.round(entry.ctx)}%` : 'CTX --');
@@ -367,13 +482,14 @@ function drawReading(pen, w, h, reads, shown) {
     // Weapons: a count of each state, in big figures.
     const states = ['blocked', 'working', 'idle', 'done', 'unknown'];
     const slot = (w - pad * 2) / states.length;
+    const headings = ['HAIL', 'ACTIVE', 'IDLE', 'DONE', 'UNSURE'];
     states.forEach((status, i) => {
       const count = all.filter((entry) => (STATE[entry.status] ? entry.status : 'unknown') === status).length;
       const x = pad + slot * (i + 0.5);
       text(pen, String(count), x, top + h * 0.5, { font: `700 ${Math.round(h * 0.34)}px ${FACE}`, color: count ? STATE[status] : '#33465C', align: 'center' });
       pen.fillStyle = count ? STATE[status] : '#1C2A3A';
       pen.fillRect(x - slot * 0.36, top + h * 0.58, slot * 0.72, h * 0.04);
-      text(pen, WORD[status], x, top + h * 0.74, { font: fitFont(pen, WORD[status], slot * 0.92, Math.round(h * 0.07), FACE, 700), color: '#B8C6D6', align: 'center' });
+      label(pen, headings[i], x, top + h * 0.74, h * 0.07, slot * 0.92, '#B8C6D6', 'center');
     });
     return;
   }
@@ -385,7 +501,7 @@ function drawReading(pen, w, h, reads, shown) {
     all.slice(0, rows).forEach((entry, i) => {
       const y = top + h * 0.03 + slot * i;
       const size = Math.round(slot * 0.32);
-      text(pen, clip(pen, entry.name, w * 0.62), pad, y + size, { font: `700 ${size}px ${FACE}`, color: '#F2EEE2' });
+      label(pen, entry.name, pad, y + size, size, w * 0.62, '#F2EEE2');
       const share = Number.isFinite(entry.ctx) ? Math.min(1, Math.max(0, entry.ctx / 100)) : 0;
       pen.fillStyle = '#122236';
       pen.fillRect(pad, y + slot * 0.5, w - pad * 2 - w * 0.18, slot * 0.3);
@@ -421,36 +537,6 @@ function drawReading(pen, w, h, reads, shown) {
   if (list.length > rows) text(pen, `and ${list.length - rows} more`, pad, h - h * 0.035, { font: `600 ${Math.round(size * 0.7)}px ${FACE}`, color: '#8FA4BC' });
 }
 
-// The panel laid over the main viewer: every session, its whole name on up to two lines, its
-// state and the context it has used. In orbit it is headed as the ship is: in standard orbit.
-function drawPanel(pen, w, h, shown) {
-  const red = shown.cloister;
-  const top = screenFrame(pen, w, h, red ? 'RED ALERT' : shown.orbit ? 'STANDARD ORBIT' : 'SESSIONS', red, true);
-  if (shown.empty) return emptyWords(pen, w, h, top);
-  const list = ranked(shown.sessions);
-  const pad = w * 0.06;
-  if (!list.length) return text(pen, 'No sessions in this space', pad, top + h * 0.12, { font: `600 ${Math.round(h * 0.05)}px ${FACE}`, color: '#B8C6D6' });
-  const most = 5;
-  const rows = Math.min(list.length, most);
-  const slot = (h - top - h * 0.05) / most;
-  const size = Math.round(Math.min(slot * 0.25, h * 0.042));
-  list.slice(0, rows).forEach((entry, i) => {
-    const y = top + h * 0.02 + slot * i;
-    const color = STATE[entry.status] ?? STATE.unknown;
-    if (entry.status === 'blocked') {
-      pen.fillStyle = shown.blink ? 'rgba(200,38,28,0.6)' : 'rgba(200,38,28,0.3)';
-      pen.fillRect(pad * 0.4, y + slot * 0.04, w - pad * 0.8, slot * 0.92);
-    }
-    pen.fillStyle = color;
-    pen.fillRect(pad, y + slot * 0.12, w * 0.025, slot * 0.76);
-    pen.font = `700 ${size}px ${FACE}`;
-    const lines = twoLines(pen, entry.name, w - pad * 2 - w * 0.05);
-    lines.forEach((line, k) => text(pen, line, pad + w * 0.05, y + slot * 0.12 + size * (1 + k * 1.08), { font: `700 ${size}px ${FACE}`, color: '#F2EEE2' }));
-    text(pen, `${WORD[entry.status] ?? WORD.unknown}  ·  ${ctxWords(entry)}`, pad + w * 0.05, y + slot * 0.12 + size * (1.15 + lines.length * 1.08), { font: `600 ${Math.round(size * 0.78)}px ${FACE}`, color, track: '1px' });
-  });
-  if (list.length > rows) text(pen, `and ${list.length - rows} more`, pad, h - h * 0.02, { font: `600 ${Math.round(size * 0.8)}px ${FACE}`, color: '#8FA4BC' });
-}
-
 // What the helm and the navigation screen say of the ship's way: docked, impulse, each warp
 // factor in turn, standard orbit.
 function wayWords(phase, warp) {
@@ -459,434 +545,6 @@ function wayWords(phase, warp) {
   if (phase === 'docked') return 'DOCKED';
   if (phase === 'land') return 'DOCKING';
   return 'IMPULSE';
-}
-
-// The strip of the helm housing's face under the session keys: the ship's way, in amber.
-function drawWay(pen, w, h, words, warp) {
-  pen.fillStyle = '#050608';
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#3A3E46';
-  pen.lineWidth = 3;
-  pen.strokeRect(2, 2, w - 4, h - 4);
-  const color = warp > 0 ? '#FFB347' : '#7FD6FF';
-  text(pen, words, w / 2, h * 0.72, { font: fitFont(pen, words, w * 0.9, Math.round(h * 0.6), FACE, 700, 2), color, align: 'center', track: '3px' });
-}
-
-// The navigation screen on the console: the ship's way, the warp factor as a column of steps,
-// and what pointing at it does.
-function drawNav(pen, w, h, words, warp, phase) {
-  pen.fillStyle = '#04060A';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#1E5FA8';
-  pen.fillRect(0, 0, w, h * 0.17);
-  text(pen, 'NAVIGATION', w * 0.05, h * 0.13, { font: `700 ${Math.round(h * 0.11)}px ${FACE}`, color: '#F2F0E6', track: '3px' });
-  for (let k = 0; k < 3; k += 1) {
-    pen.fillStyle = k < warp ? ['#F7DC4A', '#F5A02A', '#E8392E'][k] : '#1B1E24';
-    pen.fillRect(w * 0.06, h * (0.78 - k * 0.18), w * 0.16, h * 0.13);
-  }
-  const color = warp > 0 ? '#FFB347' : '#7FD6FF';
-  text(pen, words, w * 0.28, h * 0.5, { font: fitFont(pen, words, w * 0.68, Math.round(h * 0.17), FACE, 700, 1), color, track: '2px' });
-  const hint = phase === 'orbit' ? 'POINT HERE  F  FLY HOME' : phase === 'docked' ? 'IN THE HANGAR' : 'COURSE LAID IN';
-  text(pen, hint, w * 0.28, h * 0.78, { font: fitFont(pen, hint, w * 0.68, Math.round(h * 0.1), FACE, 600, 1), color: '#8FA4BC', track: '1px' });
-}
-
-// The strip across the foot of the viewer at red alert: who needs the owner, in the ship's own
-// lettering.
-function drawAlertStrip(pen, w, h, name) {
-  pen.clearRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(40,4,2,0.9)';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#C8261C';
-  pen.fillRect(0, 0, w, h * 0.08);
-  pen.fillRect(0, h * 0.92, w, h * 0.08);
-  text(pen, 'RED ALERT', w * 0.03, h * 0.66, { font: `700 ${Math.round(h * 0.46)}px ${FACE}`, color: '#FF5A44', track: '4px' });
-  const words = `${name}  NEEDS YOU`;
-  text(pen, words, w * 0.97, h * 0.64, { font: fitFont(pen, words, w * 0.6, Math.round(h * 0.36), FACE, 700, 1), color: '#FFF1E6', align: 'right', track: '1px' });
-}
-
-// What the screens either side of a station's middle one show, as the series' did, in its bright
-// colours on black. Kinds: 0 bars, 1 rings, 2 a radar grid (its sweep turns over it), 3 a trace
-// (it runs), 4 a grid of figures, 5 a star chart, 6 a spectrum, 7 a planet, 8 a lit deck grid.
-function drawGraphic(pen, w, h, kind, seed, lift = 0) {
-  pen.fillStyle = '#05070B';
-  pen.fillRect(0, 0, w, h);
-  const color = (i) => JEWELS[(seed * 3 + i) % JEWELS.length];
-  pen.lineWidth = Math.max(2, w * 0.01);
-  if (kind === 0) {
-    for (let i = 0; i < 7; i += 1) {
-      const tall = h * Math.min(0.85, (0.15 + 0.6 * hash(seed * 11 + i)) * (1 - lift) + lift * (0.7 + 0.15 * hash(i)));
-      pen.fillStyle = color(i);
-      pen.fillRect(w * (0.08 + i * 0.125), h * 0.9 - tall, w * 0.09, tall);
-    }
-  } else if (kind === 1) {
-    for (let i = 5; i > 0; i -= 1) {
-      pen.fillStyle = color(i);
-      pen.beginPath();
-      pen.arc(w / 2, h / 2, (Math.min(w, h) * 0.45 * i) / 5, 0, TAU);
-      pen.fill();
-    }
-  } else if (kind === 2) {
-    pen.strokeStyle = '#1F7A40';
-    for (const r of [0.14, 0.28, 0.42]) {
-      pen.beginPath();
-      pen.arc(w / 2, h / 2, h * r, 0, TAU);
-      pen.stroke();
-    }
-    pen.beginPath();
-    pen.moveTo(w / 2 - h * 0.45, h / 2);
-    pen.lineTo(w / 2 + h * 0.45, h / 2);
-    pen.moveTo(w / 2, h * 0.05);
-    pen.lineTo(w / 2, h * 0.95);
-    pen.stroke();
-    for (let i = 0; i < 7; i += 1) {
-      pen.fillStyle = '#9CFFB8';
-      pen.fillRect(w / 2 + (hash(seed + i) - 0.5) * h * 0.7, h / 2 + (hash(seed * 7 + i) - 0.5) * h * 0.7, 5, 5);
-    }
-  } else if (kind === 3) {
-    // Twice across, so that running it along by half its width brings it round.
-    pen.strokeStyle = color(1);
-    pen.beginPath();
-    for (let x = 0; x <= w; x += 3) {
-      const a = (x / w) * TAU * 2;
-      const y = h / 2 + Math.sin(a * 3) * h * 0.22 * Math.sin(a) + Math.sin(a * 11) * h * 0.04;
-      if (x) pen.lineTo(x, y);
-      else pen.moveTo(x, y);
-    }
-    pen.stroke();
-    pen.strokeStyle = '#1C2C44';
-    pen.lineWidth = 1;
-    for (let x = 0; x < w; x += w / 16) {
-      pen.beginPath();
-      pen.moveTo(x, 0);
-      pen.lineTo(x, h);
-      pen.stroke();
-    }
-  } else if (kind === 4) {
-    for (let i = 0; i < 4; i += 1) {
-      for (let j = 0; j < 5; j += 1) {
-        text(pen, String(Math.floor(hash(seed * 31 + i * 5 + j) * 900 + 100)), w * (0.05 + j * 0.19), h * (0.28 + i * 0.2), { font: `700 ${Math.round(h * 0.11)}px ${FACE}`, color: color(i + j) });
-      }
-    }
-  } else if (kind === 5) {
-    pen.strokeStyle = '#2A4C8A';
-    pen.lineWidth = 1.5;
-    const stars = Array.from({ length: 14 }, (_, i) => [w * (0.08 + 0.84 * hash(seed * 5 + i)), h * (0.1 + 0.8 * hash(seed * 9 + i * 3))]);
-    pen.beginPath();
-    for (let i = 1; i < 8; i += 1) {
-      pen.moveTo(...stars[i - 1]);
-      pen.lineTo(...stars[i]);
-    }
-    pen.stroke();
-    stars.forEach(([x, y], i) => {
-      pen.fillStyle = i % 4 ? '#E8F0FF' : '#F5A02A';
-      pen.beginPath();
-      pen.arc(x, y, 2 + 3 * hash(i + seed), 0, TAU);
-      pen.fill();
-    });
-  } else if (kind === 6) {
-    for (let i = 0; i < 24; i += 1) {
-      const tall = h * (0.1 + 0.75 * Math.abs(Math.sin(i * 0.7 + seed)) * (0.6 + 0.4 * hash(i * 3 + seed)));
-      pen.fillStyle = JEWELS[i % JEWELS.length];
-      pen.fillRect(w * (0.04 + i * 0.039), h * 0.92 - tall, w * 0.026, tall);
-    }
-  } else if (kind === 7) {
-    const glow = pen.createRadialGradient(w * 0.42, h * 0.42, 0, w / 2, h / 2, h * 0.36);
-    glow.addColorStop(0, '#F7DC4A');
-    glow.addColorStop(0.6, '#E87A2E');
-    glow.addColorStop(1, '#5A1C0A');
-    pen.fillStyle = glow;
-    pen.beginPath();
-    pen.arc(w / 2, h / 2, h * 0.34, 0, TAU);
-    pen.fill();
-    pen.strokeStyle = '#3D8CE6';
-    pen.beginPath();
-    pen.ellipse(w / 2, h / 2, h * 0.62, h * 0.14, -0.3, 0, TAU);
-    pen.stroke();
-  } else {
-    for (let i = 0; i < 6; i += 1) {
-      for (let j = 0; j < 8; j += 1) {
-        const on = hash(seed * 17 + i * 8 + j) > 0.45;
-        pen.fillStyle = on ? JEWELS[(i + j * 2) % JEWELS.length] : '#141A24';
-        pen.fillRect(w * (0.05 + j * 0.115), h * (0.08 + i * 0.145), w * 0.09, h * 0.11);
-      }
-    }
-  }
-}
-
-// The sweep that turns over the radar grid: a fading wedge on a clear ground.
-function drawSweep(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  const c = w / 2;
-  for (let i = 0; i < 24; i += 1) {
-    pen.fillStyle = `rgba(80, 255, 140, ${0.28 * (1 - i / 24)})`;
-    pen.beginPath();
-    pen.moveTo(c, c);
-    pen.arc(c, c, c * 0.98, -i * 0.04 - 0.04, -i * 0.04);
-    pen.fill();
-  }
-  pen.strokeStyle = '#7CFFA8';
-  pen.lineWidth = 3;
-  pen.beginPath();
-  pen.moveTo(c, c);
-  pen.lineTo(c * 1.98, c);
-  pen.stroke();
-}
-
-// A console's black top crowded with the series' small jewel buttons in clusters, black between
-// them, with rocker switches and the slots of sliders.
-function drawTop(pen, w, h, seed) {
-  pen.fillStyle = '#0C0D10';
-  pen.fillRect(0, 0, w, h);
-  const cell = h / 11;                              // one small button and the gap beside it
-  let x = cell;
-  let group = 0;
-  while (x < w - cell * 4) {
-    const kind = hash(seed * 13 + group * 7);
-    if (kind < 0.18) {
-      // Two slider slots with their knobs.
-      for (let k = 0; k < 2; k += 1) {
-        const sx = x + k * cell * 1.6;
-        pen.fillStyle = '#25272C';
-        pen.fillRect(sx, h * 0.18, cell * 0.5, h * 0.64);
-        pen.fillStyle = '#9CA2AA';
-        pen.fillRect(sx - cell * 0.15, h * (0.25 + 0.4 * hash(seed + group * 3 + k)), cell * 0.8, cell * 0.55);
-      }
-      x += cell * 4.4;
-    } else if (kind < 0.36) {
-      // A row of rocker switches, each half lit.
-      const n = 3 + Math.floor(hash(seed + group) * 3);
-      for (let k = 0; k < n; k += 1) {
-        const sx = x + k * cell * 1.5;
-        pen.fillStyle = '#3A3D44';
-        pen.fillRect(sx, h * 0.34, cell * 0.95, h * 0.32);
-        pen.fillStyle = JEWELS[Math.floor(hash(seed * 3 + group * 5 + k) * JEWELS.length)];
-        pen.fillRect(sx + cell * 0.12, h * (hash(group + k) < 0.5 ? 0.37 : 0.5), cell * 0.7, h * 0.13);
-      }
-      x += cell * (n * 1.5 + 2.2);
-    } else {
-      // A cluster of small square buttons, three or four rows, some lit.
-      const cols = 2 + Math.floor(hash(seed * 7 + group) * 4);
-      const rows = 3 + Math.floor(hash(seed * 5 + group * 3) * 2);
-      const top = (h - rows * cell * 1.9) / 2;
-      for (let col = 0; col < cols; col += 1) {
-        for (let row = 0; row < rows; row += 1) {
-          const pick = Math.floor(hash(seed * 7 + group * 31 + col * 3 + row) * JEWELS.length);
-          const lit = hash(seed + group * 17 + col * 5 + row * 11) > 0.3;
-          pen.fillStyle = lit ? JEWELS[pick] : rgba(JEWELS[pick], 0.28);
-          pen.fillRect(x + col * cell * 1.45, top + row * cell * 1.9, cell, cell * 1.15);
-        }
-      }
-      x += cell * (cols * 1.45 + 2.4);
-    }
-    group += 1;
-  }
-}
-
-// The black instrument panel over a station: rows of small rectangular lit plates above and below
-// its three screens, and between them. `holes` are the shares of its width the screens' frames take.
-function drawPlates(pen, w, h, seed, holes) {
-  pen.fillStyle = '#0B0C0F';
-  pen.fillRect(0, 0, w, h);
-  const plate = (x, y, pw, ph, i) => {
-    const pick = Math.floor(hash(seed * 19 + i) * 9);
-    const tone = pick < 5 ? JEWELS[pick] : pick < 7 ? '#F2F0E6' : '#8FA0B4';
-    pen.fillStyle = hash(seed + i * 7) > 0.25 ? tone : rgba(tone, 0.25);
-    pen.fillRect(x, y, pw, ph);
-  };
-  let i = 0;
-  for (const [y0, y1] of [[0.03, 0.18], [0.84, 0.97]]) {
-    const rows = 2;
-    for (let row = 0; row < rows; row += 1) {
-      for (let x = w * 0.02; x < w * 0.97; x += w * 0.026) {
-        plate(x, h * (y0 + ((y1 - y0) * row) / rows), w * 0.018, h * ((y1 - y0) / rows) * 0.6, (i += 1));
-      }
-    }
-  }
-  // Between the screens, short columns of plates.
-  for (let x = w * 0.02; x < w * 0.98; x += w * 0.022) {
-    if (holes.some(([a, b]) => x > a - 0.01 * w && x < b + 0.01 * w)) continue;
-    for (let row = 0; row < 7; row += 1) plate(x, h * (0.24 + row * 0.08), w * 0.014, h * 0.045, (i += 1));
-  }
-}
-
-// The large display over a station, one for each, as the series' backlit pictures were.
-function drawUpper(pen, w, h, kind, at = -1) {
-  pen.fillStyle = '#04060C';
-  pen.fillRect(0, 0, w, h);
-  pen.lineWidth = 3;
-  if (kind === 'target') {
-    for (let i = 0; i < 60; i += 1) {
-      pen.fillStyle = '#C8D4FF';
-      pen.fillRect(hash(i) * w, hash(i + 99) * h, 2, 2);
-    }
-    pen.strokeStyle = '#FF5A3A';
-    for (const r of [0.12, 0.24, 0.36]) {
-      pen.beginPath();
-      pen.arc(w * 0.62, h * 0.48, h * r, 0, TAU);
-      pen.stroke();
-    }
-    pen.beginPath();
-    pen.moveTo(w * 0.62 - h * 0.45, h * 0.48);
-    pen.lineTo(w * 0.62 + h * 0.45, h * 0.48);
-    pen.moveTo(w * 0.62, h * 0.04);
-    pen.lineTo(w * 0.62, h * 0.92);
-    pen.stroke();
-    for (let i = 0; i < 6; i += 1) {
-      pen.fillStyle = JEWELS[i];
-      pen.fillRect(w * 0.06, h * (0.14 + i * 0.12), w * 0.2 * (0.4 + 0.6 * hash(i * 3)), h * 0.07);
-    }
-  } else if (kind === 'ship') {
-    // The ship from the side, its sections lit; damage control runs a light down them.
-    pen.strokeStyle = '#6FC0FF';
-    pen.fillStyle = 'rgba(40, 110, 190, 0.35)';
-    pen.beginPath();
-    pen.ellipse(w * 0.3, h * 0.32, w * 0.22, h * 0.07, 0, 0, TAU);
-    pen.fill();
-    pen.stroke();
-    pen.beginPath();
-    pen.moveTo(w * 0.38, h * 0.38);
-    pen.lineTo(w * 0.5, h * 0.6);
-    pen.stroke();
-    pen.beginPath();
-    pen.ellipse(w * 0.6, h * 0.64, w * 0.15, h * 0.06, 0, 0, TAU);
-    pen.fill();
-    pen.stroke();
-    pen.beginPath();
-    pen.moveTo(w * 0.66, h * 0.6);
-    pen.lineTo(w * 0.74, h * 0.25);
-    pen.stroke();
-    pen.beginPath();
-    pen.rect(w * 0.6, h * 0.17, w * 0.36, h * 0.08);
-    pen.fill();
-    pen.stroke();
-    for (let i = 0; i < 12; i += 1) {
-      const x = w * (0.1 + i * 0.07);
-      const lit = at >= 0 && Math.abs(i - at * 12) < 1.2;
-      pen.fillStyle = lit ? '#FF5A3A' : i % 3 ? '#4FCB6A' : '#F7DC4A';
-      pen.fillRect(x, h * 0.94, w * 0.05, h * 0.03);
-      if (lit) {
-        pen.fillStyle = 'rgba(255, 90, 58, 0.35)';
-        pen.fillRect(x - w * 0.01, h * 0.08, w * 0.07, h * 0.84);
-      }
-    }
-  } else if (kind === 'power') {
-    pen.strokeStyle = '#F5A02A';
-    for (let i = 0; i < 6; i += 1) {
-      for (let j = 0; j < 3; j += 1) {
-        const cx = w * (0.14 + i * 0.12) + (j % 2) * w * 0.06;
-        const cy = h * (0.3 + j * 0.2);
-        pen.beginPath();
-        for (let k = 0; k <= 6; k += 1) pen.lineTo(cx + Math.cos((k * TAU) / 6) * h * 0.08, cy + Math.sin((k * TAU) / 6) * h * 0.08);
-        pen.stroke();
-      }
-    }
-    pen.strokeStyle = '#4FCB6A';
-    pen.beginPath();
-    for (let x = 0; x < w; x += 4) pen.lineTo(x, h * (0.9 - 0.6 * (1 - Math.exp(-x / (w * 0.3)))));
-    pen.stroke();
-  } else if (kind === 'decks') {
-    const c = [w / 2, h / 2];
-    for (let i = 4; i > 0; i -= 1) {
-      pen.fillStyle = ['#2A1A40', '#3A2A6A', '#283E7A', '#1E5A6A'][i - 1];
-      pen.beginPath();
-      pen.ellipse(...c, w * 0.11 * i, h * 0.1 * i, 0, 0, TAU);
-      pen.fill();
-    }
-    pen.strokeStyle = '#C24BD8';
-    for (let i = 0; i < 12; i += 1) {
-      pen.beginPath();
-      pen.moveTo(...c);
-      pen.lineTo(c[0] + Math.cos((i * TAU) / 12) * w * 0.44, c[1] + Math.sin((i * TAU) / 12) * h * 0.4);
-      pen.stroke();
-    }
-  } else if (kind === 'relays') {
-    const points = Array.from({ length: 9 }, (_, i) => [w * (0.08 + 0.84 * hash(i * 5 + 1)), h * (0.1 + 0.8 * hash(i * 7 + 2))]);
-    pen.strokeStyle = '#3D8CE6';
-    pen.beginPath();
-    points.forEach((p, i) => {
-      if (i) {
-        pen.moveTo(...points[0]);
-        pen.lineTo(...p);
-      }
-    });
-    pen.stroke();
-    points.forEach(([x, y], i) => {
-      pen.fillStyle = i ? '#F7DC4A' : '#FF5A3A';
-      pen.beginPath();
-      pen.arc(x, y, i ? 6 : 10, 0, TAU);
-      pen.fill();
-    });
-  } else if (kind === 'planet') {
-    const glow = pen.createRadialGradient(w * 0.4, h * 0.4, 0, w * 0.45, h * 0.5, h * 0.42);
-    glow.addColorStop(0, '#9FE0FF');
-    glow.addColorStop(0.5, '#3D8CE6');
-    glow.addColorStop(1, '#0A1838');
-    pen.fillStyle = glow;
-    pen.beginPath();
-    pen.arc(w * 0.45, h * 0.5, h * 0.4, 0, TAU);
-    pen.fill();
-    pen.strokeStyle = '#F2F0E6';
-    pen.lineWidth = 2;
-    for (let i = 0; i < 5; i += 1) {
-      text(pen, `${(hash(i * 3) * 99).toFixed(1)}`, w * 0.8, h * (0.2 + i * 0.15), { font: `700 ${Math.round(h * 0.09)}px ${FACE}`, color: JEWELS[(i * 2) % JEWELS.length] });
-    }
-  } else if (kind === 'bands') {
-    for (let i = 0; i < 10; i += 1) {
-      pen.fillStyle = JEWELS[(i * 3) % JEWELS.length];
-      const y = h * (0.06 + i * 0.09);
-      pen.fillRect(w * 0.05, y, w * (0.25 + 0.65 * hash(i * 13)), h * 0.05);
-    }
-  } else {
-    for (let i = 0; i < 5; i += 1) {
-      for (let j = 0; j < 10; j += 1) {
-        const on = hash(i * 10 + j + 400) > 0.3;
-        pen.fillStyle = on ? (hash(i + j * 9) > 0.85 ? '#E8392E' : '#4FCB6A') : '#18202C';
-        pen.fillRect(w * (0.04 + j * 0.095), h * (0.08 + i * 0.18), w * 0.075, h * 0.13);
-      }
-    }
-  }
-  pen.strokeStyle = '#2A2C33';
-  pen.lineWidth = 8;
-  pen.strokeRect(4, 4, w - 8, h - 8);
-}
-
-// The walls above the stations, light grey, washed in the soft pools of coloured light the
-// series lit its set with.
-function drawWall(pen, w, h) {
-  pen.fillStyle = PAINT.wall;
-  pen.fillRect(0, 0, w, h);
-  const pools = ['rgba(150,80,190,0.55)', 'rgba(70,120,214,0.5)', 'rgba(200,90,140,0.45)', 'rgba(80,150,200,0.45)'];
-  for (let i = 0; i < 12; i += 1) {
-    const x = (i + 0.5) * (w / 12);
-    const glow = pen.createRadialGradient(x, h * 0.15, 0, x, h * 0.15, h * 0.95);
-    glow.addColorStop(0, pools[i % pools.length]);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    pen.fillStyle = glow;
-    pen.fillRect(x - h, 0, h * 2, h);
-  }
-}
-
-// The dome's light in the ceiling: a disc of glowing panels between dark ribs.
-function drawDome(pen, w, h) {
-  const glow = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  glow.addColorStop(0, '#F4EEDC');
-  glow.addColorStop(0.7, '#D8CDB2');
-  glow.addColorStop(1, '#8C8574');
-  pen.fillStyle = glow;
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#4A4A50';
-  pen.lineWidth = w * 0.012;
-  for (let i = 0; i < 12; i += 1) {
-    pen.beginPath();
-    pen.moveTo(w / 2, h / 2);
-    pen.lineTo(w / 2 + Math.cos((i * TAU) / 12) * w, h / 2 + Math.sin((i * TAU) / 12) * w);
-    pen.stroke();
-  }
-  for (const r of [0.18, 0.34]) {
-    pen.beginPath();
-    pen.arc(w / 2, h / 2, w * r, 0, TAU);
-    pen.stroke();
-  }
 }
 
 // A tribble's coat: soft tan and cream fur, darker toward the edges.
@@ -905,653 +563,731 @@ function drawFur(pen, w, h) {
   }
 }
 
-// A canvas texture to draw on now and again later.
-function canvas(w, h, draw) {
-  const texture = canvasTex(w, h, draw);
-  texture.anisotropy = 4;
-  return texture;
+
+function deckShape(g, m, points, y) {
+  const shape = polygon(points.map(([x, z]) => [x, -z]));
+  const floor = mesh(g, new THREE.ShapeGeometry(shape), m);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = y;
+  return floor;
 }
 
-// Draw again onto a canvas texture already made.
-function redraw(texture, draw) {
-  const page = texture?.image;
-  const pen = page?.width ? page.getContext('2d') : null;
-  if (!pen) return;
-  draw(pen, page.width, page.height);
-  texture.needsUpdate = true;
+function deckFinish(material) {
+  const finish = material.clone();
+  finish.map = canvasTex(768, 768, (p, w, h) => {
+    p.fillStyle = '#DAD0CA';
+    p.fillRect(0, 0, w, h);
+    for (let i = 0; i < 3200; i += 1) {
+      const value = Math.round(172 + 77 * hash(i + 374));
+      p.fillStyle = `rgba(${value},${value},${value},0.19)`;
+      p.fillRect(hash(i * 2) * w, hash(i * 5 + 8) * h, 1 + hash(i + 20) * 3, 1);
+    }
+    for (const { bearing } of stations) {
+      const [x, z] = localRound(bearing, 4.83);
+      const u = (0.5 + x / (2 * WALL)) * w;
+      const v = (0.5 + z / (2 * WALL)) * h;
+      const radius = w * 0.09;
+      const sheen = p.createRadialGradient(u, v, 0, u, v, radius);
+      sheen.addColorStop(0, 'rgba(255,238,216,0.78)');
+      sheen.addColorStop(1, 'rgba(255,238,216,0)');
+      p.fillStyle = sheen;
+      p.fillRect(u - radius, v - radius, 2 * radius, 2 * radius);
+    }
+    p.strokeStyle = '#AEA19A';
+    p.lineWidth = 1;
+    for (const r of [3.75, 5.36]) {
+      p.beginPath();
+      p.arc(w / 2, h / 2, w * r / (2 * WALL), 0, TAU);
+      p.stroke();
+    }
+  });
+  return finish;
 }
 
-///////////////
-// Building
-///////////////
+function deckUV(part, flat) {
+  const position = part.geometry.attributes.position;
+  const uv = [];
+  for (let i = 0; i < position.count; i += 1) {
+    const z = flat ? -position.getY(i) : position.getZ(i);
+    uv.push(0.5 + position.getX(i) / (2 * WALL), 0.5 - z / (2 * WALL));
+  }
+  part.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+}
 
-// Where the tribble may be found: on the captain's seat first, then on one station after another.
-const NESTS = [
-  { at: [CHAIR[0] + 0.12, WELL + DAIS.high + 0.52, CHAIR[1] + 0.12], where: "the captain's seat" },
-  ...[0, 5, 4, 2, 6, 3, 7, 1].map((i) => ({ at: round(midOf(STATIONS[i]) + 0.12, 5.62, CY + 0.86), where: STATIONS[i].name.toLowerCase() })),
-  { at: [CX + 0.95, WELL + 0.79, HELM.z - 0.05], where: 'the helm' },
-];
-
-export function build({ zones }) {
-  const zone = zones.bridge;
-  const kit = gather();
-  const m = {
-    floor: std(PAINT.floor, { rough: 0.95, side: THREE.DoubleSide }),
-    well: std(PAINT.well, { rough: 0.95, side: THREE.DoubleSide }),
-    riser: std(PAINT.riser, { rough: 0.8, side: THREE.DoubleSide }),
-    face: std(PAINT.face, { rough: 0.6, side: THREE.DoubleSide }),
-    helm: std(PAINT.helm, { rough: 0.55, side: THREE.DoubleSide }),
-    trim: std(PAINT.trim, { rough: 0.6, side: THREE.DoubleSide }),
-    rail: std(PAINT.rail, { rough: 0.45, side: THREE.DoubleSide }),
-    post: std(PAINT.post, { rough: 0.35, metal: 0.4, side: THREE.DoubleSide }),
-    seat: std(PAINT.seat, { rough: 0.5, side: THREE.DoubleSide }),
-    shell: std(PAINT.shell, { rough: 0.45, metal: 0.2, side: THREE.DoubleSide }),
-    silver: std(PAINT.silver, { rough: 0.3, metal: 0.5, side: THREE.DoubleSide }),
-    frame: std(PAINT.frame, { rough: 0.7, side: THREE.DoubleSide }),
-    ceiling: std(PAINT.ceiling, { rough: 0.9, side: THREE.DoubleSide }),
-  };
-  const wallMap = canvas(1024, 256, drawWall);
-  wallMap.wrapS = THREE.RepeatWrapping;
-  m.wall = std('#FFFFFF', { rough: 0.9, side: THREE.DoubleSide });
-  m.wall.map = wallMap;
-  const tops = [0, 1, 2].map((seed) => {
-    const material = basic('#FFFFFF', { side: THREE.DoubleSide });
-    material.map = canvas(1024, 160, (pen, w, h) => drawTop(pen, w, h, seed + 1));
-    return material;
+function bridgeDeck(g, m) {
+  const outline = Array.from({ length: 65 }, (_, i) => {
+    const a = bearing + (TAU - 2 * bearing) * i / 64;
+    return [WALL * Math.sin(a), WALL * Math.cos(a)];
   });
-
-  // ---- floors, the well and the steps ----
-  const outer = [];
-  for (let k = 0; k <= 64; k += 1) {
-    const a = Math.asin(CHORD / WALL) + ((TAU - 2 * Math.asin(CHORD / WALL)) * k) / 64;
-    outer.push([CX + WALL * Math.sin(a), CZ + WALL * Math.cos(a)]);
+  const floor = deckFinish(m.floor);
+  deckUV(deckShape(g, floor, outline, -0.008), true);
+  const rise = tier.y - CY;
+  // Draw the tier up to the three straight edges of the lift apron.
+  const sillHead = -5.48;
+  const sillSide = BRIDGE.DOOR.half;
+  const arc = (r, from, to) => Array.from({ length: 57 }, (_, i) => localRound(from + (to - from) * i / 56, r));
+  const stop = Math.PI - Math.asin(sillSide / WALL);
+  for (const side of [-1, 1]) {
+    const run = [...arc(WALL, tier.start, stop), [sillSide, sillHead], [0, sillHead],
+      ...arc(tier.inner - 0.035, Math.PI, tier.start)];
+    deckUV(deckShape(g, floor, run.map(([x, z]) => [side * x, z]), rise), true);
   }
-  kit.add(m.floor, flat(outer, [wellOutline(RISER)], CY));
-  kit.add(m.well, flat(wellOutline(RISER), [], WELL));
-  const corner = Math.asin(FORE / RISER);
-  kit.add(m.riser, sweep([[RISER, WELL], [RISER, CY]], corner, TAU - corner, 48));
-  for (const side of [1, -1]) {
-    const z0 = CZ + Math.sqrt(RISER * RISER - FORE * FORE);
-    const g = block(0.02, 0.4, FRONT - (z0 - CZ), CX + side * FORE, WELL + 0.2, (z0 + CZ + FRONT) / 2);
-    kit.add(m.riser, g);
-  }
-  // The steps down: at the front of the railing on either side, and aft from the turbolift.
-  for (const [a0, a1] of [OPEN, [-OPEN[1], -OPEN[0]], AFT]) {
-    kit.add(m.floor, sweep([[3.02, TREAD], [RISER, TREAD]], a0, a1, 6));
-    kit.add(m.riser, sweep([[3.02, WELL], [3.02, TREAD]], a0, a1, 6));
-    kit.add(m.trim, sweep([[3.02, TREAD + 0.005], [3.12, TREAD + 0.005]], a0, a1, 6));
-    kit.add(m.trim, sweep([[RISER - 0.1, CY + 0.005], [RISER, CY + 0.005]], a0, a1, 6));
-  }
-
-  // ---- the railing round the well: red, padded, on grey posts; open at the steps ----
-  const railProfile = [];
-  for (let k = 0; k <= 8; k += 1) {
-    const a = (k / 8) * TAU;
-    railProfile.push([RAIL + 0.07 * Math.cos(a), CY + 0.95 + 0.045 * Math.sin(a)]);
-  }
-  const railFrom = OPEN[1] + 0.02;
-  for (const [a0, a1] of [[railFrom, Math.PI - GAP], [Math.PI + GAP, TAU - railFrom]]) {
-    kit.add(m.rail, sweep(railProfile, a0, a1, 36));
-    kit.add(m.post, sweep([[RAIL, CY + 0.42], [RAIL, CY + 0.46]], a0, a1, 24));
-    for (let k = 0; k <= 7; k += 1) {
-      const a = a0 + ((a1 - a0) * k) / 7;
-      const [x, , z] = round(a, RAIL, 0);
-      kit.add(m.post, block(0.05, 0.92, 0.05, x, CY + 0.46, z, a));
-    }
-    // A red end cap on the railing either side of each opening.
-    for (const a of [a0, a1]) {
-      const [x, , z] = round(a, RAIL, 0);
-      kit.add(m.rail, drum(0.075, 0.075, 0.06, x, CY + 0.95, z, 10));
+  sweep(g, m.black, [[tier.inner, 0], [tier.inner, rise]], tier.start, TAU - tier.start);
+  sweep(g, m.chrome, [[tier.inner - 0.028, rise - 0.027], [tier.inner - 0.022, rise + 0.004], [tier.inner + 0.055, rise + 0.004]], tier.start, TAU - tier.start);
+  sweep(g, m.violet, [[tier.inner - 0.014, 0.044], [tier.inner - 0.014, 0.068]], tier.start, TAU - tier.start);
+  // Two flush runs meet the lit command platform and open out beside the helm seats.
+  const portEdge = [[0.96, 1.02], [1.42, 1.69], [1.54, 2.46], [1.64, 3.23], [1.67, 3.81]];
+  const outboardEdge = [[1.62, 0.38], [2.35, 1.36], [2.69, 2.31], [2.73, 3.16], [2.62, 3.87]];
+  for (const side of [-1, 1]) {
+    const orient = (points) => points.map(([x, z]) => [side * x, z]);
+    deckShape(g, m.chrome, orient([...portEdge, ...outboardEdge.slice().reverse()]), 0.004);
+    for (let i = 1; i < portEdge.length; i += 1) {
+      const panel = [portEdge[i - 1], outboardEdge[i - 1], outboardEdge[i], portEdge[i]];
+      const center = panel.reduce(([x, z], [px, pz]) => [x + px / 4, z + pz / 4], [0, 0]);
+      deckShape(g, m.deckLens, orient(panel.map(([x, z]) => [x * 0.95 + center[0] * 0.05, z * 0.95 + center[1] * 0.05])), 0.009);
     }
   }
-
-  // ---- the walls: round, light, washed with colour; the forward wall flat, with the viewer ----
-  kit.add(m.wall, sweep([[WALL, CY], [WALL, CEILING]], Math.asin(CHORD / WALL), Math.PI - SIDE, 40));
-  kit.add(m.wall, sweep([[WALL, CY], [WALL, CEILING]], -Math.PI + SIDE, -Math.asin(CHORD / WALL), 40));
-  kit.add(m.trim, block(CHORD * 2, CEILING - WELL, 0.08, CX, (CEILING + WELL) / 2, CZ + FRONT + 0.04));
-  kit.add(m.trim, sweep([[WALL - 0.02, CY], [WALL - 0.02, CY + 0.12]], Math.asin(CHORD / WALL), Math.PI - SIDE, 32));
-  kit.add(m.trim, sweep([[WALL - 0.02, CY], [WALL - 0.02, CY + 0.12]], -Math.PI + SIDE, -Math.asin(CHORD / WALL), 32));
-  kit.add(m.trim, sweep([[WALL - 0.02, CEILING - 0.3], [WALL - 0.3, CEILING]], 0, TAU, 64));
-
-  // The ceiling, and the dome's light in the middle of it.
-  const domeR = 2.4;
-  const disc = [];
-  for (let k = 0; k <= 64; k += 1) disc.push([CX + WALL * Math.sin((k / 64) * TAU), CZ + WALL * Math.cos((k / 64) * TAU)]);
-  const hole = [];
-  for (let k = 0; k <= 48; k += 1) hole.push([CX + domeR * Math.sin((k / 48) * TAU), CZ + domeR * Math.cos((k / 48) * TAU)]);
-  kit.add(m.ceiling, flat(disc, [hole], CEILING));
-  kit.add(m.trim, sweep([[domeR, CEILING], [domeR, CEILING + 0.25]], 0, TAU, 48));
-  const domeMat = basic(DOME, { side: THREE.DoubleSide });
-  domeMat.map = canvas(256, 256, drawDome);
-  const dome = new THREE.Mesh(new THREE.CircleGeometry(domeR, 48), domeMat);
-  dome.rotation.x = Math.PI / 2;
-  dome.position.set(CX, CEILING + 0.25, CZ);
-  zone.add(dome);
-
-  // ---- the main viewer ----
-  const viewer = new THREE.Mesh(new THREE.PlaneGeometry(VIEWER.wide, VIEWER.tall), basic('#000000'));
-  viewer.name = 'enterprise-bridge-viewer';
-  viewer.userData.outside = 'screen';
-  viewer.position.set(CX, VIEWER.y, CZ + FRONT - 0.035);
-  viewer.rotation.y = Math.PI;
-  zone.add(viewer);
-  const bz = CZ + FRONT - 0.03;
-  const [vw, vh] = [VIEWER.wide / 2, VIEWER.tall / 2];
-  for (const [w, h, x, y] of [[VIEWER.wide + 0.36, 0.18, 0, vh + 0.09], [VIEWER.wide + 0.36, 0.18, 0, -vh - 0.09], [0.18, VIEWER.tall, vw + 0.09, 0], [0.18, VIEWER.tall, -vw - 0.09, 0]]) {
-    kit.add(m.frame, block(w, h, 0.1, CX + x, VIEWER.y + y, bz));
+  for (const [a, b] of [[bearing, Math.PI - 0.165], [-Math.PI + 0.165, -bearing]]) {
+    sweep(g, m.wall, [[WALL, 0.1], [WALL, 2.78], [WALL - 0.28, 3.1]], a, b, 52);
+    sweep(g, m.trim, [[WALL - 0.055, 0.17], [WALL - 0.055, 0.32]], a, b, 52);
+    sweep(g, m.chrome, [[WALL - 0.19, 2.72], [WALL - 0.15, 2.89]], a, b, 52);
   }
-  // The panel round the viewer stands 2.5 cm behind the picture, never in its plane: two faces in
-  // one plane fight for each pixel, and the panel's grey shows through the picture in blocks.
-  kit.add(m.trim, block(VIEWER.wide + 0.7, VIEWER.tall + 0.7, 0.02, CX, VIEWER.y, CZ + FRONT));
-  // The panel of sessions laid over the viewer's right side, as seen from the chair.
-  const panelWide = VIEWER.wide * 0.45;
-  const listing = canvas(560, 700, (pen, w, h) => drawPanel(pen, w, h, { sessions: [], empty: false, cloister: false, blink: false }));
-  const overlay = new THREE.Mesh(new THREE.PlaneGeometry(panelWide, VIEWER.tall), basic('#FFFFFF', { opacity: 1, fog: false }));
-  overlay.material.map = listing;
-  overlay.material.depthWrite = false;
-  overlay.position.set(CX - vw + panelWide / 2 + 0.02, VIEWER.y, CZ + FRONT - 0.05);
-  overlay.rotation.y = Math.PI;
-  overlay.renderOrder = 1;
-  zone.add(overlay);
-  // In orbit the same list as a narrow column at the viewer's edge, leaving the planet the rest.
-  const columnWide = VIEWER.wide * 0.28;
-  const column = canvas(360, 720, (pen, w, h) => drawPanel(pen, w, h, { sessions: [], empty: false, cloister: false, blink: false, orbit: true }));
-  const orbitPanel = new THREE.Mesh(new THREE.PlaneGeometry(columnWide, VIEWER.tall), basic('#FFFFFF', { opacity: 1, fog: false }));
-  orbitPanel.material.map = column;
-  orbitPanel.material.depthWrite = false;
-  orbitPanel.position.set(CX - vw + columnWide / 2 + 0.02, VIEWER.y, CZ + FRONT - 0.05);
-  orbitPanel.rotation.y = Math.PI;
-  orbitPanel.renderOrder = 1;
-  orbitPanel.visible = false;
-  zone.add(orbitPanel);
-  // The red alert strip across the foot of the viewer.
-  const stripMap = canvas(1024, 110, (pen, w, h) => drawAlertStrip(pen, w, h, ''));
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(VIEWER.wide - 0.04, 0.36), basic('#FFFFFF', { opacity: 1, fog: false }));
-  strip.material.map = stripMap;
-  strip.material.depthWrite = false;
-  strip.position.set(CX, VIEWER.y - vh + 0.2, CZ + FRONT - 0.06);
-  strip.rotation.y = Math.PI;
-  strip.renderOrder = 2;
-  strip.visible = false;
-  zone.add(strip);
-  // The phasers, as the viewer shows them fired: two beams from its lower corners meeting ahead.
-  const phaserMat = basic('#FF8A4A', { additive: true, fog: false });
-  phaserMat.opacity = 0;
-  const target = [CX + 0.25, VIEWER.y + 0.15];
-  const phasers = [1, -1].map((side) => {
-    const from = [CX + side * (vw - 0.1), VIEWER.y - vh + 0.08];
-    const dx = target[0] - from[0];
-    const dy = target[1] - from[1];
-    const long = Math.hypot(dx, dy);
-    const beam = new THREE.Mesh(new THREE.PlaneGeometry(long, 0.035), phaserMat);
-    beam.position.set((from[0] + target[0]) / 2, (from[1] + target[1]) / 2, CZ + FRONT - 0.07);
-    beam.rotation.set(0, Math.PI, Math.atan2(dy, -dx));
-    beam.renderOrder = 3;
-    beam.visible = false;
-    zone.add(beam);
-    return beam;
+  deckShape(g, m.ceiling, outline, 3.11);
+  // The white annulus carries a cove, thin blue panel joints, and the central teal lens.
+  sweep(g, m.ceiling, [[1.78, 3.069], [2.02, 3.013], [3.62, 3.002], [4.14, 3.075], [4.24, 3.11]]);
+  sweep(g, m.trim, [[1.775, 3.075], [1.80, 3.057], [1.87, 3.04]]);
+  sweep(g, m.shell, [[1.81, 3.054], [2.01, 3.008], [2.17, 3.008]]);
+  sweep(g, m.pale, [[3.81, 3.025], [4.045, 3.055]]);
+  const lens = [0.0, 0.34, 0.67, 0.89, 1.02];
+  sweep(g, m.dome, lens.map((r) => [r, 2.76 + 0.13 * r * r]), 0, TAU, 44);
+  sweep(g, m.chrome, [[1.01, 2.89], [1.12, 2.89], [1.16, 2.98], [1.15, 3.08]], 0, TAU, 48);
+  sweep(g, m.pale, [[1.085, 2.887], [1.12, 2.89]], 0, TAU, 48);
+  for (let i = 0; i < 12; i += 1) {
+    const lamp = group(g, '', 0, 0, 0, i * TAU / 12);
+    drum(lamp, m.chrome, 0.086, 0.079, 0.041, 0, 2.977, 1.31, 12);
+    drum(lamp, m.lens, 0.059, 0.059, 0.012, 0, 2.95, 1.31, 12);
+    block(lamp, m.pale, 0.008, 0.008, 0.94, 0, 2.993, 3.04);
+  }
+}
+
+function command(g, m) {
+  const [x, z] = LOCAL_PLATFORM;
+  const y = platform.at[1] - CY;
+  const r = platform.radius;
+  const span = [0, TAU, 72, LOCAL_PLATFORM];
+  sweep(g, m.black, [[r - 0.03, 0], [r - 0.03, 0.141], [r, 0.155]], ...span);
+  sweep(g, m.violet, [[r - 0.024, 0.055], [r - 0.024, 0.076]], ...span);
+  sweep(g, m.chrome, [[r, 0.151], [r + 0.003, y - 0.026], [r - 0.026, y]], ...span);
+  drum(g, m.edge, r + 0.012, r + 0.012, 0.028, x, y - 0.017, z, 96);
+  for (let ring = 0; ring < DECK_RINGS.length; ring += 1) {
+    const inner = ring ? DECK_RINGS[ring - 1] + 0.018 : 0.12;
+    const outer = DECK_RINGS[ring] - 0.018;
+    const sectors = [4, 8, 8][ring];
+    const offset = ring === 1 ? Math.PI / 8 : 0;
+    for (let i = 0; i < sectors; i += 1) {
+      const a = offset + i * TAU / sectors;
+      const b = offset + (i + 1) * TAU / sectors;
+      sweep(g, m.deckLens, [[inner, y], [outer, y]], a + 0.016 / outer, b - 0.016 / outer, 10, LOCAL_PLATFORM);
+    }
+  }
+  for (const [a, b] of platform.rail) {
+    sweep(g, m.wood, [[r - 0.15, y + 0.84], [r - 0.15, y + 0.88], [r - 0.017, y + 0.88], [r - 0.006, y + 0.84], [r - 0.15, y + 0.84]], a, b, 16, LOCAL_PLATFORM);
+    sweep(g, m.chrome, [[r - 0.074, y + 0.47], [r - 0.074, y + 0.517]], a, b, 16, LOCAL_PLATFORM);
+    for (const turn of [a, (a + b) / 2, b]) {
+      const stand = group(g, '', x + (r - 0.095) * Math.sin(turn), y, z + (r - 0.095) * Math.cos(turn), turn);
+      block(stand, m.chrome, 0.095, 0.03, 0.18, 0, 0.015, 0);
+      block(stand, m.shell, 0.045, 0.82, 0.052, 0, 0.425, 0).rotation.x = -0.035;
+    }
+  }
+  // A swept pedestal and open shell wrap the seat, leaving the black back and headrest exposed.
+  const chair = group(g, 'enterprise-bridge-chair', x, y, z);
+  const foot = polygon([[-0.28, 0], [0.31, 0], [0.11, 0.1], [-0.05, 0.37], [-0.25, 0.42], [-0.31, 0.26]]);
+  const base = solid(chair, m.shell, foot, 0.37, 0.028);
+  base.rotation.y = -Math.PI / 2;
+  base.position.x = 0.185;
+  block(chair, m.trim, 0.43, 0.033, 0.59, 0, 0.016, 0);
+  cushion(chair, m.shell, 0.68, 0.77, 0.062, 0, 0.79, -0.33, -0.10);
+  cushion(chair, m.porcelain, 0.44, 0.42, 0.018, 0, 0.72, -0.359, -0.10);
+  cushion(chair, m.cushion, 0.576, 0.64, 0.085, 0, 0.86, -0.256, -0.10);
+  cushion(chair, m.cushion, 0.56, 0.21, 0.09, 0, 1.215, -0.291, -0.10);
+  cushion(chair, m.cushion, 0.565, 0.57, 0.075, 0, 0.43, 0.004, -Math.PI / 2 + 0.055);
+  cushion(chair, m.seam, 0.54, 0.028, 0.011, 0, 0.485, 0.286);
+  const side = polygon([
+    [-0.34, 0.88], [0.39, 0.88], [0.4, 0.8], [0.34, 0.77], [0.26, 0.61], [0.16, 0.48], [0.04, 0.397],
+    [-0.17, 0.4], [-0.32, 0.49], [-0.36, 0.57], [-0.23, 0.52], [-0.03, 0.49], [0.087, 0.53], [0.192, 0.65],
+    [0.251, 0.777], [-0.34, 0.783],
+  ]);
+  for (const s of [-1, 1]) {
+    const arm = solid(chair, m.shell, side, 0.074, 0.015);
+    arm.rotation.y = -Math.PI / 2;
+    arm.position.x = s * 0.34 + 0.037;
+    block(chair, m.trim, 0.109, 0.019, 0.26, s * 0.34, 0.883, 0.18);
+    const control = face(g, 0.091, 0.222, (p, w, h) => instrumentFace(p, w, h, s === 1 ? 'COMM' : 'VIEW', 4),
+      x + s * 0.34, y + 0.895, z + 0.18, -Math.PI / 2, 630);
+    control.name = s === 1 ? 'enterprise-bridge-chair-comms' : 'enterprise-bridge-chair-view';
+    block(chair, m.chrome, 0.032, 0.026, 0.28, s * 0.393, 0.793, 0.08);
+  }
+  bake(chair);
+}
+
+function chairSwivel(g, m, x, y, z, turn, color, name = '') {
+  const chair = group(g, name, x, y, z, turn);
+  drum(chair, m.trim, 0.06, 0.085, 0.054, 0, 0.07, 0, 12);
+  drum(chair, m.chrome, 0.04, 0.048, 0.39, 0, 0.253, 0, 12);
+  for (let i = 0; i < 4; i += 1) {
+    const spoke = group(chair, '', 0, 0, 0, i * Math.PI / 2 + Math.PI / 4);
+    block(spoke, m.chrome, 0.041, 0.039, 0.29, 0, 0.047, 0.143).rotation.x = 0.13;
+    block(spoke, m.black, 0.043, 0.025, 0.059, 0, 0.014, 0.27);
+  }
+  cushion(chair, m.chrome, 0.49, 0.46, 0.028, 0, 0.429, 0, -Math.PI / 2);
+  cushion(chair, color, 0.49, 0.47, 0.064, 0, 0.466, 0.02, -Math.PI / 2 + 0.045);
+  const top = name ? 1.12 : 0.987;
+  const back = polygon([[-0.21, 0.48], [0.21, 0.48], [0.253, 0.65], [0.225, top], [-0.225, top], [-0.253, 0.65]]);
+  const shell = solid(chair, color, back, 0.068, 0.038);
+  shell.position.z = -0.25;
+  shell.rotation.x = -0.11;
+  cushion(chair, m.trim, 0.31, 0.043, 0.018, 0, 0.565, -0.329);
+  cushion(chair, color, 0.43, 0.42, 0.032, 0, 0.735, -0.27, -0.11);
+  const seam = block(chair, m.seam, 0.31, 0.009, 0.01, 0, 0.898, -0.333);
+  seam.rotation.x = -0.11;
+  if (name) bake(chair);
+}
+
+// The console's single shell and bumper share a shallow bow curve. Each cross-section changes
+// depth at the outer roll so the end hoods and black worktop close over the white moulding.
+const bow = (x) => HELM_Z - 0.112 * x * x;
+function benchLoft(g, m, profile, half = helm.width / 2) {
+  const rows = Array.from({ length: 27 }, (_, i) => {
+    const x = half * (2 * i / 26 - 1);
+    const end = Math.abs(x) / half;
+    return profile.map(([z, y]) => [x, y - 0.045 * end ** 3, bow(x) + z * (1 - 0.21 * end ** 6)]);
   });
+  return surface(g, m, rows);
+}
 
-  // Beside the viewer: the forward panels, with the red alert lamps.
-  const alertMat = basic('#4A0F0C');
-  const beacons = [];
-  for (const side of [1, -1]) {
-    const x = CX + side * (vw + 0.6);
-    kit.add(m.face, block(0.6, 2.2, 0.12, x, CY + 1.4, CZ + FRONT - 0.04));
-    kit.add(m.frame, block(0.5, 0.42, 0.13, x, CY + 1.75, CZ + FRONT - 0.045));
-    const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.05), alertMat);
-    beacon.position.set(x, CY + 2.32, CZ + FRONT - 0.1);
-    zone.add(beacon);
-    beacons.push(beacon);
+function tablet(g, m, name, w, h, x, y, z, draw, tilt = -1.09) {
+  const panel = group(g, name, x, y, z, FACING_AFT);
+  panel.rotation.order = 'YXZ';
+  panel.rotation.x = tilt;
+  cushion(panel, m.chrome, w, h, 0.04, 0, 0, 0, 0);
+  const plate = face(panel, w - 0.074, h - 0.056, draw, 0, 0, 0.055, 0, 410);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 7; i += 1) {
+      block(panel, m.edge, 0.013, 0.009, 0.006, s * (w / 2 - 0.012), h * (0.36 - i * 0.1), 0.046);
+    }
   }
-  const flankMap = canvas(160, 128, (pen, w, h) => drawGraphic(pen, w, h, 1, 4));
-  for (const side of [1, -1]) {
-    const flank = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.36), basic('#FFFFFF'));
-    flank.material.map = flankMap;
-    flank.position.set(CX + side * (vw + 0.6), CY + 1.75, CZ + FRONT - 0.115);
-    flank.rotation.y = Math.PI;
-    zone.add(flank);
+  bake(panel);
+  return plate.material.map;
+}
+
+function helmConsole(g, m) {
+  benchLoft(g, m.helmShell, [[-0.49, 0.904], [-0.48, 0.864], [-0.425, 0.818], [0.31, 0.859], [0.425, 0.892], [0.478, 0.932], [0.49, 0.985]]);
+  benchLoft(g, m.black, [[-0.468, 0.89], [-0.46, 0.914], [0.38, 1.024], [0.45, 1.013], [0.47, 0.998], [0.47, 0.980]], 1.92);
+  benchLoft(g, m.trim, [[-0.445, 0.840], [-0.475, 0.826], [-0.458, 0.804]], 1.96);
+  benchLoft(g, m.violet, [[-0.481, 0.828], [-0.482, 0.810]], 1.82);
+  const bumper = Array.from({ length: 13 }, (_, i) => {
+    const x = 2.02 * (2 * i / 12 - 1);
+    return [x, 0.902 - 0.057 * (Math.abs(x) / 2) ** 3, bow(x) + 0.512 - 0.08 * (Math.abs(x) / 2) ** 6];
+  });
+  rod(g, m.chrome, bumper, 0.025, 36, 8);
+  for (const s of [-1, 1]) {
+    const x = s * 1.946;
+    cushion(g, m.shell, 0.098, 0.096, 0.49, x, 0.896, bow(x) - 0.18, 0.19);
+    const rail = [[x, 0.853, bow(x) + 0.45], [s * 2.085, 0.851, bow(x) + 0.29], [s * 2.088, 0.845, bow(x) + 0.04], [x, 0.834, bow(x) - 0.28]];
+    rod(g, m.chrome, rail, 0.021, 12, 8);
   }
+  cushion(g, m.helmShell, 0.34, 0.046, 0.081, 0, 0.921, HELM_Z + 0.464);
+  const pedestal = group(g, '', 0, 0, HELM_Z + 0.15);
+  const foot = solid(pedestal, m.trim, roundShape(0.68, 0.52, 0.16), 0.075, 0.014);
+  foot.rotation.x = -Math.PI / 2;
+  const profile = (half, low, shift) => [
+    [-half, low, -0.2 + shift], [half, low, -0.2 + shift], [half * 0.94, low, 0.24 + shift],
+    [-half * 0.94, low, 0.24 + shift], [-half, low, -0.2 + shift],
+  ];
+  surface(pedestal, m.helmShell, [profile(0.32, 0.07, 0), profile(0.24, 0.29, 0.025), profile(0.34, 0.853, 0.06)]);
+  drum(pedestal, m.chrome, 0.18, 0.19, 0.032, 0, 0.084, 0, 20);
 
-  // ---- the stations round the wall ----
-  const consoleProfile = [[CONSOLE.r0, CY], [CONSOLE.r0, CY + CONSOLE.low - 0.06], [CONSOLE.r0 + 0.06, CY + CONSOLE.low]];
-  const backProfile = [[CONSOLE.r1, CY + CONSOLE.high], [CONSOLE.r1, CY + 1.06], [WALL - 0.02, CY + 1.06]];
-  const graphics = [];
-  const graphicMat = (kind, seed) => {
-    const key = `${kind}:${seed}`;
-    const kept = graphics.find((entry) => entry.key === key);
-    if (kept) return kept.material;
-    const material = basic('#FFFFFF');
-    material.map = canvas(240, 168, (pen, w, h) => drawGraphic(pen, w, h, kind, seed));
-    if (kind === 3) {
-      material.map.wrapS = THREE.RepeatWrapping;
-      material.map.repeat.x = 0.5;
+  const throttles = [];
+  const displays = [];
+  for (const s of [-1, 1]) {
+    const id = s === 1 ? 'helm' : 'nav';
+    const x = s * 0.89;
+    const tabletBase = group(g, '', x, 0.94, bow(x) - 0.015, FACING_AFT);
+    const wedge = polygon([[-0.235, 0], [0.22, 0], [0.22, 0.193], [-0.235, 0.018]]);
+    const mount = solid(tabletBase, m.edge, wedge, 0.62, 0.013);
+    mount.position.x = -0.31;
+    mount.rotation.y = Math.PI / 2;
+    for (let vent = 0; vent < 4; vent += 1) {
+      block(tabletBase, m.black, 0.35, 0.008, 0.009, 0, 0.096 + 0.018 * vent, -0.235);
     }
-    graphics.push({ key, material });
-    return material;
-  };
-  const sweepMap = canvas(256, 256, drawSweep);
-  const sweepMat = basic('#FFFFFF', { additive: true });
-  sweepMat.map = sweepMap;
-  const sweeps = [];
-  const readings = [];
-  const uppers = [];
-  const lampsAt = [];
-  const stations = [];
-  STATIONS.forEach((station, i) => {
-    const { a0, a1 } = station;
-    const segs = Math.max(4, Math.round((a1 - a0) * 14));
-    kit.add(m.face, sweep(consoleProfile, a0, a1, segs));
-    kit.add(tops[i % tops.length], sweep([[CONSOLE.r0 + 0.06, CY + CONSOLE.low], [CONSOLE.r1, CY + CONSOLE.high]], a0, a1, segs));
-    kit.add(m.trim, sweep(backProfile, a0, a1, segs));
-    for (const a of [a0, a1]) {
-      const [x, , z] = round(a, (CONSOLE.r0 + WALL) / 2, 0);
-      kit.add(m.trim, block(0.04, 1.08, WALL - CONSOLE.r0, x, CY + 0.54, z, a));
-    }
-    // The black instrument panel, with three screens set in it: the middle one this station's
-    // reading of the sessions.
-    const mid = midOf(station);
-    const spread = Math.min(0.17, (a1 - a0) / 3.1);
-    const half = 0.36 / (WALL - 0.04);
-    const holes = [-1, 0, 1].map((k) => [((mid + k * spread - half - a0) / (a1 - a0)), ((mid + k * spread + half - a0) / (a1 - a0))]);
-    const plates = basic('#FFFFFF', { side: THREE.DoubleSide });
-    plates.map = canvas(768, 192, (pen, w, h) => drawPlates(pen, w, h, i + 1, holes.map(([u0, u1]) => [u0 * w, u1 * w])));
-    kit.add(plates, sweep([[PANEL.r, PANEL.y1], [PANEL.r, PANEL.y0]], a0, a1, segs));
-    const reading = canvas(480, 336, (pen, w, h) => drawReading(pen, w, h, station.reads, { sessions: [], empty: false, cloister: false, blink: false }));
-    readings.push({ map: reading, reads: station.reads });
-    const sides = [];
-    [-1, 0, 1].forEach((k) => {
-      const a = mid + k * spread;
-      let material;
-      if (k === 0) {
-        material = basic('#FFFFFF');
-        material.map = reading;
-      } else {
-        const kind = station.sides[(k + 1) / 2];
-        if (station.name === 'Engineering' && kind === 0) {
-          material = basic('#FFFFFF');
-          material.map = canvas(240, 168, (pen, w, h) => drawGraphic(pen, w, h, 0, 9));
-        } else {
-          material = graphicMat(kind, kind * 3 + 2);
-        }
-      }
-      const shown = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42), material);
-      const [x, , z] = round(a, SCREEN.r, 0);
-      shown.position.set(x, (SCREEN.y0 + SCREEN.y1) / 2, z);
-      shown.rotation.y = a + Math.PI;
-      if (k === 0) shown.name = `enterprise-bridge-screen-${i}`;
-      zone.add(shown);
-      sides.push(shown);
-      if (k !== 0 && station.sides[(k + 1) / 2] === 2) {
-        // The sweep turning over the radar grid.
-        const turn = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), sweepMat);
-        const [sx, , sz] = round(a, SCREEN.r - 0.006, 0);
-        turn.position.set(sx, (SCREEN.y0 + SCREEN.y1) / 2, sz);
-        turn.rotation.set(0, a + Math.PI, 0);
-        turn.renderOrder = 1;
-        zone.add(turn);
-        sweeps.push({ mesh: turn, station: i });
-      }
-      const [fx, , fz] = round(a, WALL - 0.04, 0);
-      kit.add(m.frame, block(0.72, 0.52, 0.04, fx, (SCREEN.y0 + SCREEN.y1) / 2, fz, a));
-    });
-    // The station's name, and the large display over it, canted down toward the well.
-    const name = basic('#FFFFFF');
-    name.map = canvas(512, 48, (pen, w, h) => {
-      pen.fillStyle = '#0B0C0F';
-      pen.fillRect(0, 0, w, h);
-      const words = station.name.toUpperCase();
-      text(pen, words, w / 2, h * 0.74, { font: fitFont(pen, words, w * 0.9, Math.round(h * 0.62), FACE, 700, 4), color: '#E8E2CF', align: 'center', track: '4px' });
-    });
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.09), name);
-    const [px, , pz] = round(mid, WALL - 0.04, 0);
-    plate.position.set(px, PLATE.y, pz);
-    plate.rotation.y = mid + Math.PI;
-    zone.add(plate);
-    kit.add(m.frame, block(0.86, PLATE.tall + 0.04, 0.02, ...round(mid, WALL - 0.02, PLATE.y), mid));
-    const wide = Math.min(1.7, 2 * (WALL - 0.3) * Math.sin((a1 - a0) / 2) * 0.62);
-    const upper = basic('#FFFFFF');
-    upper.map = canvas(512, Math.round((512 * UPPER.tall) / wide), (pen, w, h) => drawUpper(pen, w, h, station.upper));
-    const display = new THREE.Mesh(new THREE.PlaneGeometry(wide, UPPER.tall), upper);
-    const [ux, , uz] = round(mid, UPPER.r, 0);
-    display.position.set(ux, UPPER.y, uz);
-    display.rotation.order = 'YXZ';
-    display.rotation.set(UPPER.cant, mid + Math.PI, 0);
-    zone.add(display);
-    uppers.push({ map: upper.map, kind: station.upper });
-    kit.add(m.frame, block(wide + 0.1, UPPER.tall + 0.1, 0.05, ...round(mid, UPPER.r + 0.035, UPPER.y), mid, -UPPER.cant));
-    // The upper display's strut rises from above the name, never across it.
-    const strut = PLATE.y + PLATE.tall / 2 + 0.02;
-    kit.add(m.trim, block(0.05, UPPER.y - strut, 0.02, ...round(mid, WALL - 0.012, (UPPER.y + strut) / 2), mid));
-    kit.add(m.trim, sweep([[WALL - 0.03, PANEL.y1], [WALL - 0.03, PANEL.y1 + 0.03]], a0, a1, segs));
-    // A strip of lamps along the back of the console that blink.
-    for (let k = 0; k < 10; k += 1) {
-      const a = a0 + ((a1 - a0) * (k + 0.5)) / 10;
-      lampsAt.push({ at: round(a, CONSOLE.r1 - 0.06, CY + CONSOLE.high - 0.005), turn: a, color: JEWELS[Math.floor(hash(i * 10 + k) * JEWELS.length)], station: i });
-    }
-    if (station.stool) stool(kit, m, round(mid, 4.85, CY), mid + Math.PI, true);
-    // The station's own control, over its console top.
-    if (!station.hood && station.name !== 'Communications') {
-      hitBox(zone, `enterprise-bridge-station-${slug(station.name)}`, 0.95, 0.14, 0.5, ...round(mid, (CONSOLE.r0 + CONSOLE.r1) / 2, CY + 0.88), mid);
-    }
-    stations.push({ name: station.name, sides });
-  });
-  const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.02, 0.045), basic('#FFFFFF'), lampsAt.length);
-  const placing = new THREE.Object3D();
-  lampsAt.forEach((lamp, i) => {
-    placing.position.set(...lamp.at);
-    placing.rotation.set(0, lamp.turn, 0);
-    placing.updateMatrix();
-    lamps.setMatrixAt(i, placing.matrix);
-    lamps.setColorAt(i, new THREE.Color(lamp.color));
-  });
-  lamps.frustumCulled = false;
-  zone.add(lamps);
-  const traces = graphics.filter((entry) => entry.key.startsWith('3:')).map((entry) => entry.material.map);
-  const engBars = stations[STATIONS.findIndex((s) => s.name === 'Engineering')].sides[0].material.map;
+    displays.push({ id, map: tablet(g, m, `enterprise-bridge-${id}`, 0.63, 0.46, x, 1.066, bow(x) + 0.001,
+      (p, w, h) => driveDisplay(p, w, h, id, 'docked', 0)) });
+    const panel = s * 1.57;
+    const desk = group(g, '', panel, 0.945, bow(panel) - 0.09, FACING_AFT);
+    face(desk, 0.543, 0.54, (p, w, h) => instrumentFace(p, w, h, s === 1 ? 'MANOEUVRE' : 'NAV SYSTEMS', 6 + s),
+      0, 0, 0, -1.39, 330);
 
-  // Spock's viewer at the science station: a black hood flaring from a short neck, tipped toward
-  // whoever looks in, the scanner's blue light deep in its eyepiece.
-  const sci = STATIONS.findIndex((s) => s.hood);
-  const sciMid = midOf(STATIONS[sci]) - 0.08;
-  const glowMat = basic('#6FC0FF');
-  const scope = new THREE.Group();
-  const [sx, , sz] = round(sciMid, 5.74, 0);
-  scope.position.set(sx, CY + CONSOLE.high - 0.02, sz);
-  scope.rotation.y = sciMid + Math.PI;
-  scope.name = 'enterprise-bridge-science';
-  zone.add(scope);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.05, 0.2, 12), m.frame);
-  neck.position.y = 0.1;
-  scope.add(neck);
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.04, 16), m.silver);
-  collar.position.y = 0.2;
-  scope.add(collar);
-  const hood = new THREE.Group();
-  hood.position.y = 0.22;
-  hood.rotation.x = 0.6;
-  scope.add(hood);
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.065, 0.24, 20, 1, true), m.frame);
-  shell.position.y = 0.12;
-  hood.add(shell);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 24), m.silver);
-  lip.rotation.x = Math.PI / 2;
-  lip.position.y = 0.24;
-  hood.add(lip);
-  const eyepiece = new THREE.Mesh(new THREE.CircleGeometry(0.064, 20), glowMat);
-  eyepiece.rotation.x = -Math.PI / 2;
-  eyepiece.position.y = 0.01;
-  hood.add(eyepiece);
-  const deep = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), basic('#2A6FB0', { opacity: 0.5, additive: true }));
-  deep.rotation.x = -Math.PI / 2;
-  deep.position.y = 0.09;
-  hood.add(deep);
-  // Communications: the console Uhura works, its own part, and her earpiece on it.
-  const com = STATIONS.findIndex((s) => s.name === 'Communications');
-  const comMid = midOf(STATIONS[com]);
-  const comPanel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.3), m.trim);
-  const [ux, , uz] = round(comMid, 5.75, 0);
-  comPanel.position.set(ux, CY + CONSOLE.high - 0.02, uz);
-  comPanel.rotation.set(0, comMid, 0);
-  comPanel.name = 'enterprise-bridge-comms';
-  zone.add(comPanel);
-  const earpiece = new THREE.Group();
-  const [ex, , ez] = round(comMid - 0.1, 5.62, 0);
-  earpiece.position.set(ex, CY + CONSOLE.high + 0.01, ez);
-  earpiece.rotation.y = comMid;
-  earpiece.name = 'enterprise-bridge-earpiece';
-  zone.add(earpiece);
-  const bud = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.03, 12), glowMat);
-  bud.position.y = 0.015;
-  earpiece.add(bud);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.09), m.silver);
-  arm.position.set(0, 0.03, 0.05);
-  earpiece.add(arm);
-  hitBox(earpiece, 'enterprise-bridge-earpiece-reach', 0.14, 0.08, 0.16, 0, 0.04, 0.03);
-
-  // ---- the captain's chair on its dais ----
-  const [kx, kz] = CHAIR;
-  // The dais dark, so the chair stands clear of it, with a bright edge.
-  kit.add(m.frame, drum(DAIS.r, DAIS.r + 0.04, DAIS.high, kx, WELL + DAIS.high / 2, kz, 32));
-  kit.add(m.silver, drum(DAIS.r + 0.045, DAIS.r + 0.045, 0.02, kx, WELL + DAIS.high - 0.01, kz, 32, true));
-  const chair = new THREE.Group();
-  chair.name = 'enterprise-bridge-chair';
-  chair.position.set(kx, WELL + DAIS.high, kz);
-  zone.add(chair);
-  const piece = (geometry, material) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    chair.add(mesh);
-    return mesh;
-  };
-  // The boxy grey pedestal, and the footrest that juts from it.
-  piece(block(0.36, 0.34, 0.42, 0, 0.17, -0.02), m.shell);
-  piece(block(0.42, 0.04, 0.46, 0, 0.36, 0), m.trim);
-  const foot = piece(block(0.42, 0.035, 0.22, 0, 0, 0, 0, -0.25), m.shell);
-  foot.position.set(0, 0.12, 0.36);
-  // The black seat, and the tall black back standing clear above the grey shell, which wraps it
-  // only to mid-back and runs forward as the slab-sided arms.
-  piece(block(0.56, 0.12, 0.52, 0, 0.44, 0.03), m.seat);
-  piece(drum(0.3, 0.3, 0.66, 0, 0.83, -0.02, 20, true, Math.PI * 0.66, Math.PI * 0.68), m.seat);
-  piece(drum(0.3, 0.3, 0.04, 0, 1.17, -0.02, 20, false, Math.PI * 0.66, Math.PI * 0.68), m.seat);
-  piece(drum(0.37, 0.37, 0.3, 0, 0.62, -0.02, 20, true, Math.PI * 0.6, Math.PI * 0.8), m.shell);
-  const wood = std('#6E4326', { rough: 0.5, side: THREE.DoubleSide });
-  const armTop = basic('#FFFFFF');
-  armTop.map = canvas(64, 128, (pen, w, h) => {
-    pen.fillStyle = '#1A1B1F';
-    pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 4; i += 1) {
-      pen.fillStyle = JEWELS[(i * 2 + 1) % JEWELS.length];
-      pen.fillRect(w * 0.14, h * (0.08 + i * 0.23), w * 0.3, h * 0.13);
-      pen.fillStyle = '#C9CDD2';
-      pen.fillRect(w * 0.56, h * (0.08 + i * 0.23), w * 0.3, h * 0.13);
-    }
-  });
-  for (const side of [1, -1]) {
-    piece(block(0.17, 0.26, 0.68, side * 0.37, 0.46, 0.08), m.shell);
-    // The wooden top of the arm, and the panel of rocker switches let into its forward end.
-    piece(block(0.18, 0.03, 0.7, side * 0.37, 0.605, 0.08), wood);
-    const arm = piece(new THREE.PlaneGeometry(0.12, 0.22), armTop);
-    arm.rotation.x = -Math.PI / 2;
-    arm.position.set(side * 0.37, 0.622, 0.28);
-    // The panel at the arm's end, tipped up toward the captain.
-    piece(block(0.15, 0.05, 0.16, side * 0.37, 0.64, 0.45, 0, 0.35), m.shell);
-    const end = piece(new THREE.PlaneGeometry(0.12, 0.13), armTop);
-    end.rotation.x = -Math.PI / 2 + 0.35;
-    end.position.set(side * 0.37, 0.67, 0.45);
+    const bar = s * 1.25;
+    const standard = group(g, '', bar, 1.022, bow(bar) + 0.17);
+    block(standard, m.chrome, 0.12, 0.038, 0.105, 0, 0, 0);
+    cushion(standard, m.porcelain, 0.044, 0.29, 0.033, 0, 0.151, 0.025, 0.15);
+    cushion(standard, m.porcelain, 0.31, 0.026, 0.038, s * 0.135, 0.29, 0.047);
+    block(standard, m.lens, 0.261, 0.007, 0.022, s * 0.132, 0.274, 0.053);
+    const tx = s * 0.27;
+    const throttleAt = group(g, '', tx, 1.048, bow(tx) + 0.22);
+    drum(throttleAt, m.chrome, 0.061, 0.078, 0.032, 0, -0.006, 0, 14);
+    const stalk = group(throttleAt, `enterprise-bridge-${id}-throttle`);
+    drum(stalk, m.chrome, 0.023, 0.041, 0.14, 0, 0.075, 0, 12);
+    cushion(stalk, m.porcelain, 0.082, 0.112, 0.057, 0, 0.176, -0.022, 0.12);
+    const collar = drum(stalk, m.trim, 0.036, 0.043, 0.022, 0, 0.182, 0.044, 14);
+    collar.rotation.x = Math.PI / 2;
+    const cap = mesh(stalk, new THREE.SphereGeometry(0.035, 14, 8, 0, TAU, 0, Math.PI / 2), m.throttleRed);
+    cap.rotation.x = Math.PI / 2;
+    cap.position.set(0, 0.182, 0.055);
+    drum(stalk, m.trim, 0.026, 0.025, 0.015, 0, 0.186, -0.047, 12).rotation.x = Math.PI / 2;
+    drum(stalk, m.black, 0.016, 0.019, 0.007, 0, 0.186, -0.056, 12).rotation.x = Math.PI / 2;
+    throttles.push(stalk);
+    chairSwivel(g, m, s * helm.seatAt, 0, helm.seatZ - CZ, 0, m.leather, `enterprise-bridge-${id}-seat`);
   }
+  const scanner = group(g, 'enterprise-bridge-round-scanner', 0, 1.028, HELM_Z - 0.006, FACING_AFT);
+  scanner.rotation.order = 'YXZ';
+  scanner.rotation.x = -1.18;
+  const scan = drum(scanner, m.chrome, 0.208, 0.22, 0.048, 0, 0, 0, 32);
+  scan.rotation.x = Math.PI / 2;
+  const scanMaterial = basic('#FFFFFF');
+  scanMaterial.map = canvasTex(256, 256, (p, w, h) => scannerFace(p, w, h, 'COURSE SCANNER', 0, true));
+  const circle = mesh(scanner, new THREE.CircleGeometry(0.187, 32), scanMaterial);
+  circle.position.z = 0.028;
 
-  // ---- the helm and navigation console, and its two chairs ----
-  const helmMat = basic('#FFFFFF');
-  helmMat.map = canvas(1024, 200, (pen, w, h) => {
-    drawTop(pen, w, h, 9);
-    pen.fillStyle = '#05070B';
-    pen.fillRect(w * 0.4, 0, w * 0.2, h);
-  });
-  const side = new THREE.Shape([[-HELM.deep / 2, 0], [HELM.deep / 2, 0], [HELM.deep / 2, HELM.back], [-HELM.deep / 2, HELM.front]].map(([u, y]) => new THREE.Vector2(u, y)));
-  const body = new THREE.ExtrudeGeometry(side, { depth: HELM.half * 2, bevelEnabled: false });
-  body.rotateY(Math.PI / 2);
-  body.translate(CX - HELM.half, WELL, HELM.z);
-  kit.add(m.helm, body);
-  kit.add(m.trim, block(HELM.half * 2 + 0.04, 0.06, HELM.deep + 0.04, CX, WELL + 0.03, HELM.z));
-  const slope = Math.atan2(HELM.front - HELM.back, HELM.deep);
-  const helmTop = new THREE.Mesh(new THREE.PlaneGeometry(HELM.half * 2 - 0.04, Math.hypot(HELM.deep, HELM.front - HELM.back) - 0.03), helmMat);
-  helmTop.rotation.x = -Math.PI / 2 - slope;
-  helmTop.position.set(CX, WELL + (HELM.front + HELM.back) / 2 + 0.004, HELM.z);
-  zone.add(helmTop);
-  // The raised housing in the middle, between helmsman and navigator: the scanner rises out of its
-  // top, and its face toward the captain holds the row of lit session keys.
-  const hy = (HOUSING.low + HOUSING.top) / 2;
-  kit.add(m.helm, block(HOUSING.half * 2, HOUSING.top - HOUSING.low, HOUSING.deep, CX, hy, HELM.z));
-  kit.add(m.frame, block(HOUSING.half * 2 - 0.04, HOUSING.top - HOUSING.low - 0.05, 0.01, CX, hy, HELM.z - HOUSING.deep / 2 - 0.004));
-  kit.add(m.trim, block(HOUSING.half * 2 + 0.02, 0.02, HOUSING.deep + 0.02, CX, HOUSING.top, HELM.z));
   const keys = [];
+  const keyBank = group(g, '', 0, 0.958, HELM_Z - 0.338, FACING_AFT);
+  keyBank.rotation.order = 'YXZ';
+  keyBank.rotation.x = -0.87;
+  block(keyBank, m.black, 0.458, 0.193, 0.039, 0, -0.012, 0.012);
+  face(keyBank, 0.375, 0.043, (p, w, h) => {
+    panelBase(p, w, h, '');
+    label(p, 'SESSION SELECT', w / 2, h * 0.73, h * 0.58, w * 0.87, '#BCDFE4', 'center');
+  }, 0, 0.067, 0.034, 0, 440);
   for (let i = 0; i < KEYS; i += 1) {
-    const material = basic('#202022');
-    const key = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.075, 0.02), material);
-    key.position.set(CX + 0.15 - (i % 3) * 0.15, HOUSING.top - 0.07 - Math.floor(i / 3) * 0.1, HELM.z - HOUSING.deep / 2 - 0.012);
+    const key = block(keyBank, basic(REST), 0.103, 0.038, 0.024, (i % 3 - 1) * 0.128, 0.025 - Math.floor(i / 3) * 0.064, 0.037);
     key.name = `enterprise-bridge-key-${i + 1}`;
-    zone.add(key);
     keys.push(key);
   }
-  // The two halves that can be worked: the helm to port, the navigation to starboard.
-  const helmPart = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.4), new THREE.MeshBasicMaterial({ visible: false }));
-  helmPart.position.set(CX + 0.72, WELL + 0.74, HELM.z);
-  helmPart.name = 'enterprise-bridge-helm';
-  zone.add(helmPart);
-  const navPart = helmPart.clone();
-  navPart.position.x = CX - 0.72;
-  navPart.name = 'enterprise-bridge-nav';
-  zone.add(navPart);
-  // Under the keys on the housing's face, the ship's way: WARP FACTOR 1, 2, 3 as it climbs.
-  const wayMap = canvas(512, 72, (pen, w, h) => drawWay(pen, w, h, 'DOCKED', 0));
-  const way = new THREE.Mesh(new THREE.PlaneGeometry(HOUSING.half * 2 - 0.08, 0.06), basic('#FFFFFF'));
-  way.material.map = wayMap;
-  way.position.set(CX, HOUSING.top - 0.25, HELM.z - HOUSING.deep / 2 - 0.007);
-  way.rotation.y = Math.PI;
-  zone.add(way);
-  // The navigation screen, standing on the back of the navigation half by the housing and tipped
-  // toward the captain: part of the navigation control, so it can be pointed at from the captain's
-  // chair. It stands toward the middle, as seen from the chair just left of the card that comes up
-  // in orbit, which covers the outer end of the console, so flying home is a point and F away.
-  const navMap = canvas(320, 180, (pen, w, h) => drawNav(pen, w, h, 'DOCKED', 0, 'docked'));
-  const navScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.24), basic('#FFFFFF'));
-  navScreen.material.map = navMap;
-  navScreen.name = 'enterprise-bridge-nav-screen';
-  navScreen.position.set(0.24, 0.3, 0.155);
-  navScreen.rotation.set(0.25, Math.PI, 0);
-  navPart.add(navScreen);
-  const navCase = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.29, 0.05), m.frame);
-  navCase.position.set(0.24, 0.3, 0.19);
-  navCase.rotation.x = 0.25;
-  navPart.add(navCase);
-  // The scanner that rises out of the housing.
-  const scanner = new THREE.Group();
-  scanner.position.set(CX, HOUSING.top, HELM.z + 0.1);
-  zone.add(scanner);
-  const scanFace = canvas(128, 96, (pen, w, h) => drawGraphic(pen, w, h, 2, 1));
-  const scanBox = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.12), m.frame);
-  scanBox.position.y = 0.11;
-  scanner.add(scanBox);
-  const scanGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.18), basic('#FFFFFF'));
-  scanGlass.material.map = scanFace;
-  scanGlass.position.set(0, 0.11, -0.061);
-  scanGlass.rotation.y = Math.PI;
-  scanner.add(scanGlass);
-  scanner.scale.y = 0.15;
-  for (const s of [1, -1]) stool(kit, m, [CX + s * 0.62, WELL, HELM.z - 0.72], Math.PI, true);
+  return { displays, throttles, scanner, scanMap: scanMaterial.map, keys };
+}
 
-  // ---- the turbolift doors in the aft wall, in their alcove ----
-  const doorMat = std(PAINT.door, { rough: 0.5, side: THREE.DoubleSide });
-  kit.add(m.frame, block(DOOR.half * 2 + 0.5, CEILING - CY - DOOR.tall, 0.3, CX, (CEILING + CY + DOOR.tall) / 2, DOOR.z + 0.1));
-  for (const s of [1, -1]) {
-    kit.add(m.trim, block(0.22, DOOR.tall, 0.9, CX + s * (DOOR.half + 0.13), CY + DOOR.tall / 2, DOOR.z + 0.5));
-    kit.add(m.wall, block(0.12, CEILING - CY, 1.0, CX + s * 1.0, (CEILING + CY) / 2, DOOR.z + 0.48));
+function driveDisplay(p, w, h, id, phase, warp) {
+  const nav = id === 'nav';
+  dataSpan(p, w, h, nav ? 'NAVIGATION  /  COURSE' : 'HELM  /  PROPULSION', nav ? 'target' : 'power', nav ? 14 : 11, warp / 3);
+  p.fillStyle = '#102630';
+  p.fillRect(w * 0.043, h * 0.735, w * 0.914, h * 0.164);
+  label(p, wayWords(phase, warp), w * 0.078, h * 0.85, h * 0.081, w * 0.49, '#A9EAE2');
+  label(p, nav ? 'RETURN' : 'DEPART', w * 0.925, h * 0.85, h * 0.081, w * 0.28, '#9CD5DF', 'right');
+}
+
+function divider(g, m, x, y, z, turn, width = 0.82, height = 2.29) {
+  const glass = group(g, '', x, y, z, turn);
+  rim(glass, m.chrome, width + 0.055, height + 0.06, 0.029, 0.04, 0, height / 2, 0, 0.034);
+  block(glass, m.glass, width - 0.011, height - 0.018, 0.008, 0, height / 2, 0.015);
+  const etch = sign(glass, width - 0.065, height - 0.10, circuit,
+    { y: height / 2, z: 0.038, transparent: true, double: true, ppm: 300 });
+  etch.material.depthWrite = false;
+  etch.renderOrder = 3;
+  block(glass, m.pale, 0.009, height - 0.14, 0.009, width * 0.43, height / 2, 0.042);
+  block(glass, m.trim, width - 0.035, 0.028, 0.055, 0, height * 0.47, 0.025);
+  block(glass, m.edge, width + 0.08, 0.042, 0.12, 0, 0, 0.014);
+}
+
+function forwardViewer(g, m) {
+  const [wide, tall] = viewer.span;
+  const [, y, z] = viewer.at;
+  const front = group(g, 'enterprise-forward-bulkhead', 0, y - CY, z - CZ, FACING_AFT);
+  const side = Math.sqrt(WALL * WALL - (z - CZ) ** 2);
+  block(front, m.wall, side * 2, 0.275, 0.18, 0, -1.515, -0.075);
+  block(front, m.ceiling, side * 2, 0.126, 0.225, 0, 1.444, -0.07);
+  for (const s of [-1, 1]) {
+    const x = s * (side + wide / 2) / 2;
+    block(front, m.wall, side - wide / 2 + 0.026, 2.9, 0.16, x, -0.08, -0.081);
+    block(front, m.ceiling, 0.51, 0.24, 0.44, s * (side - 0.255), 1.325, 0.037);
+    divider(front, m, s * (wide / 2 + 0.43), -1.35, 0.063, 0, 0.39, 2.46);
   }
-  kit.add(m.floor, block(DOOR.half * 2, 0.02, 0.9, CX, CY - 0.01, DOOR.z + 0.45));
-  const leaves = [1, -1].map((s) => {
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(DOOR.half, DOOR.tall, 0.06), doorMat);
-    leaf.position.set(CX + s * DOOR.half / 2, CY + DOOR.tall / 2, DOOR.z + 0.04);
-    leaf.userData.shut = leaf.position.x;
-    leaf.userData.side = s;
-    zone.add(leaf);
-    return leaf;
+  const screen = mesh(front, new THREE.PlaneGeometry(wide, tall), basic('#132A32'));
+  screen.name = 'enterprise-bridge-main-viewer';
+  screen.userData.outside = 'screen';
+  screen.userData.view = 'forward';
+  const live = group(front, 'enterprise-bridge-live-feed');
+  live.add(screen);
+  const telemetry = warpTelemetry(live, wide, tall);
+  rim(front, m.shell, wide + 0.46, tall + 0.30, 0.235, 0.245, 0, -0.006, -0.004, 0.083);
+  rim(front, m.edge, wide + 0.135, tall + 0.13, 0.076, 0.165, 0, 0, 0.083, 0.024);
+  rim(front, m.lens, wide + 0.075, tall + 0.077, 0.018, 0.126, 0, 0, 0.11, 0.008);
+
+  sign(live, wide - 0.16, tall - 0.12, (p, w, h) => {
+    const draw = (right) => {
+      p.save();
+      const start = right ? w * 0.856 : w * 0.014;
+      p.translate(start, 0);
+      p.fillStyle = 'rgba(22,104,105,0.36)';
+      p.strokeStyle = 'rgba(135,233,225,0.48)';
+      p.beginPath();
+      p.moveTo(0, h * 0.021);
+      p.lineTo(w * 0.13, h * 0.021);
+      p.lineTo(w * 0.13, h * 0.26);
+      p.lineTo(w * 0.064, h * 0.19);
+      p.lineTo(0, h * 0.153);
+      p.closePath();
+      p.fill();
+      p.stroke();
+      label(p, right ? 'B4' : 'ACS', w * 0.017, h * 0.073, h * 0.026, w * 0.08, '#C4FBF2');
+      label(p, right ? '004' : 'EPS', w * 0.017, h * 0.112, h * 0.019, w * 0.08, '#9CE1DA');
+      for (let i = 0; i < 9; i += 1) {
+        p.fillStyle = i % 3 ? '#74B2AC' : '#D2F4DE';
+        p.fillRect(w * (0.055 + (i % 3) * 0.018), h * (0.079 + Math.floor(i / 3) * 0.024), w * 0.008, 1);
+      }
+      p.restore();
+    };
+    draw(false);
+    draw(true);
+    label(p, 'NCC-1701   /   FORWARD', w * 0.967, h * 0.955, h * 0.021, w * 0.26, '#A0D1CC', 'right');
+  }, { z: 0.019, ppm: 150, transparent: true, fog: false });
+
+  const hail = sign(front, wide, tall, () => {}, { z: 0.042, ppm: 155, fog: false });
+  hail.name = 'enterprise-bridge-incoming-hail';
+  hail.renderOrder = 4;
+  hail.visible = false;
+  const alarm = basic('#643D3E');
+  for (const s of [-1, 1]) {
+    block(front, m.chrome, 0.155, 0.108, 0.04, s * (wide / 2 + 0.27), 1.134, 0.12);
+    block(front, alarm, 0.114, 0.044, 0.041, s * (wide / 2 + 0.27), 1.134, 0.125);
+  }
+  const phaserMat = basic('#FF6340', { additive: true, fog: false });
+  const phasers = [-1, 1].map((s) => {
+    const x = s * wide * 0.447;
+    const dy = tall * 0.46;
+    const beam = mesh(front, new THREE.PlaneGeometry(Math.hypot(x, dy), 0.031), phaserMat);
+    beam.position.set(x / 2, -dy / 2, 0.034);
+    beam.rotation.z = Math.atan2(dy, -x);
+    beam.renderOrder = 3;
+    beam.visible = false;
+    return beam;
   });
-  // Beyond the doors, until the car is there: a dark well of the shaft.
-  kit.add(m.frame, block(DOOR.half * 2, DOOR.tall, 0.04, CX, CY + DOOR.tall / 2, Math.min(DOOR.z - 0.9, SHAFT_Z - 1.05)));
+  return { telemetry, screen, live, hail, alarm, phasers, phaserMat };
+}
 
-  kit.into(zone);
+function consoleColumn(g, m, x, z, turn, floor) {
+  const c = group(g, '', x, floor, z, turn);
+  const shape = polygon([[-0.22, 0.08], [0.22, 0.08], [0.20, 0.82], [0.168, 1.24], [0.090, 2.45],
+    [-0.09, 2.45], [-0.168, 1.24], [-0.20, 0.82]]);
+  solid(c, m.shell, shape, 0.17, 0.014);
+  drum(c, m.trim, 0.212, 0.258, 0.12, 0, 0.075, 0.075, 16);
+  const base = drum(c, m.wall, 0.218, 0.222, 0.72, 0, 0.491, 0.081, 12);
+  base.scale.z = 0.62;
+  const seam = drum(c, m.chrome, 0.216, 0.216, 0.016, 0, 0.58, 0.081, 12);
+  seam.scale.z = 0.64;
+  const collar = drum(c, m.chrome, 0.176, 0.218, 0.20, 0, 0.938, 0.08, 12);
+  collar.scale.z = 0.63;
+  const plate = polygon([[-0.148, 1.275], [0.148, 1.275], [0.098, 2.12], [-0.098, 2.12]]);
+  solid(c, m.trim, plate, 0.02).position.z = 0.167;
+  face(c, 0.177, 0.48, (p, w, h) => instrumentFace(p, w, h, 'POWER', 12), 0, 1.829, 0.19, 0, 410);
+  cushion(c, m.trim, 0.32, 0.18, 0.024, 0, 1.14, 0.164, -0.18);
+  face(c, 0.287, 0.15, (p, w, h) => instrumentFace(p, w, h, 'SYSTEMS', 2), 0, 1.141, 0.202, -0.18, 350);
+  block(c, m.lens, 0.031, 0.28, 0.012, 0, 1.43, 0.203);
+  block(c, m.trim, 0.165, 0.116, 0.044, 0, 2.224, 0.174);
+  for (let i = 0; i < 2; i += 1) {
+    const mount = drum(c, m.chrome, 0.036, 0.039, 0.027, 0, 2.2 + i * 0.052, 0.208, 10);
+    mount.rotation.x = Math.PI / 2;
+    const lamp = drum(c, m.lens, 0.024, 0.024, 0.011, 0, 2.2 + i * 0.052, 0.227, 10);
+    lamp.rotation.x = Math.PI / 2;
+  }
+  glow(c, '#FFDCB5', 0.24, 0, 2.227, 0.244, 0.48);
+  for (let i = 0; i < 3; i += 1) block(c, m.pale, 0.099, 0.012, 0.012, 0, 0.185 + 0.024 * i, 0.184);
+}
 
-  // ---- the tribble, wherever it was last found ----
-  const nest = Math.round(recall('tribble', 0)) % NESTS.length;
-  const tribble = findable(zone, 'find:enterprise-tribble', NESTS[nest].at, [0.2, 0.12, 0.2]);
-  const furMat = std('#FFFFFF', { rough: 1, flat: false });
-  furMat.map = canvas(128, 64, drawFur);
-  const fluff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 2), furMat);
-  fluff.scale.set(1.15, 0.7, 1);
+function localRound(a, r) {
+  return [r * Math.sin(a), r * Math.cos(a)];
+}
+
+function receiver(g, m) {
+  const part = findable(g, 'enterprise-bridge-earpiece', [-0.4, 1.00, 0.63], [0.16, 0.11, 0.13]);
+  const cap = drum(part, m.chrome, 0.022, 0.025, 0.026, 0, 0.012, 0, 12);
+  cap.rotation.z = 0.62;
+  rod(part, m.black, [[0, 0.024, 0], [-0.014, 0.056, 0.011], [-0.017, 0.056, 0.055], [0.004, 0.037, 0.069]], 0.008, 8, 6);
+  block(part, m.teal, 0.011, 0.009, 0.012, -0.018, 0.039, 0.005);
+}
+
+function scienceHood(g, m) {
+  const hood = group(g, 'enterprise-bridge-science', 0.37, 1.0, 0.55, -0.14);
+  drum(hood, m.chrome, 0.055, 0.086, 0.151, 0, 0.073, 0, 16);
+  const optic = group(hood, '', 0, 0.168, 0.018);
+  optic.rotation.x = Math.PI * 0.31;
+  drum(optic, m.black, 0.118, 0.057, 0.168, 0, 0.059, 0, 24);
+  drum(optic, m.chrome, 0.125, 0.12, 0.026, 0, 0.149, 0, 24);
+  drum(optic, m.edge, 0.106, 0.108, 0.013, 0, 0.164, 0, 24);
+  const light = basic('#70CAEC');
+  drum(optic, light, 0.081, 0.081, 0.009, 0, 0.174, 0, 20);
+  return light;
+}
+
+function wallStation(g, m, station, seed, ready) {
+  const { name, width, bearing: a, reads, upper } = station;
+  const [x, z] = localRound(a, WALL - 0.29);
+  const stand = group(g, '', x, tier.y - CY, z, a + Math.PI);
+  const w = width - 0.078;
+  const slug = BRIDGE.slug(name);
+  block(stand, m.wall, w + 0.04, 2.44, 0.065, 0, 1.28, 0.047);
+  block(stand, m.trim, w - 0.025, 0.428, 0.037, 0, 2.136, 0.121);
+  const upperMap = face(stand, w - 0.101, 0.344,
+    (p, pw, ph) => dataSpan(p, pw, ph, name.toUpperCase(), upper, seed),
+    0, 2.137, 0.154, 0, 385).material.map;
+
+  block(stand, m.edge, w - 0.033, 0.069, 0.086, 0, 1.836, 0.15);
+  face(stand, w - 0.095, 0.045, (p, pw, ph) => instrumentFace(p, pw, ph, 'DATA BUS', seed), 0, 1.838, 0.195, 0, 310);
+  block(stand, m.chrome, w - 0.075, 0.058, 0.121, 0, 1.735, 0.19);
+  for (const level of [1.734, 2.435]) {
+    const lamps = level > 2 ? 6 : 11;
+    for (let i = 0; i < lamps; i += 1) {
+      const lx = (i / (lamps - 1) - 0.5) * (w - 0.2);
+      const zz = level > 2 ? 0.125 : 0.256;
+      drum(stand, m.trim, 0.033, 0.026, 0.018, lx, level, zz, 6).rotation.x = Math.PI / 2;
+      const lens = mesh(stand, new THREE.CircleGeometry(0.022, 8), i % 6 === 4 ? m.amber : m.lens);
+      lens.position.set(lx, level, zz + 0.01);
+    }
+  }
+  const wash = mesh(stand, new THREE.PlaneGeometry(w - 0.055, 0.22), m.stationWash);
+  wash.position.set(0, 1.663, 0.278);
+  wash.rotation.x = -0.38;
+  const screens = group(stand, '', 0, 1.385, 0.188);
+  screens.rotation.x = -0.1;
+  block(screens, m.edge, w - 0.046, 0.535, 0.085, 0, 0, 0.04);
+  const sw = w / 3.37;
+  const maps = [];
+  for (const k of [-1, 0, 1]) {
+    const sx = k * (sw + 0.048);
+    block(screens, m.chrome, sw, 0.437, 0.021, sx, 0, 0.101);
+    const map = face(screens, sw - 0.062, 0.363, (p, pw, ph) => {
+      if (!k) drawReading(p, pw, ph, reads, ready);
+      else if (name === 'Sensors' && k === -1) scannerFace(p, pw, ph, 'RANGE', 0);
+      else dataSpan(p, pw, ph, k === -1 ? 'CHANNEL 01' : 'CHANNEL 02', upper, seed + k);
+    }, sx, 0.003, 0.126, 0, 450).material.map;
+    maps.push(map);
+    block(screens, m.lens, 0.011, 0.125, 0.008, sx + sw * 0.466, 0.032, 0.119);
+  }
+  const desk = group(stand, '', 0, 0.86, 0.39);
+  desk.rotation.x = -1.36;
+  cushion(desk, m.shell, w - 0.008, 0.594, 0.11, 0, 0, 0);
+  block(desk, m.black, w - 0.073, 0.53, 0.02, 0, 0, 0.123);
+  const action = station.hood || name === 'Communications'
+    ? '' : `enterprise-bridge-station-${slug}`;
+  const left = face(desk, w * 0.52, 0.432, (p, pw, ph) => instrumentFace(p, pw, ph, name.toUpperCase(), seed), -w * 0.18, 0, 0.139, 0, 430);
+  left.name = action || (name === 'Communications' ? 'enterprise-bridge-comms' : '');
+  face(desk, w * 0.342, 0.428, (p, pw, ph) => dataSpan(p, pw, ph, 'SYSTEMS', upper, seed),
+    w * 0.277, 0, 0.139, 0, 400);
+  const workLight = mesh(desk, new THREE.PlaneGeometry(w - 0.065, 0.21), m.stationWash);
+  workLight.position.set(0, 0.13, 0.142);
+  block(stand, m.black, w - 0.13, 0.15, 0.095, 0, 0.681, 0.486);
+  for (let i = 0; i < 4; i += 1) block(stand, m.trim, w * 0.82, 0.013, 0.024, 0, 0.617 + 0.025 * i, 0.537);
+  for (const s of [-1, 1]) {
+    const leg = block(stand, m.wall, 0.09, 0.65, 0.19, s * (w / 2 - 0.114), 0.348, 0.398);
+    leg.rotation.x = 0.18;
+  }
+
+  const [sx, sz] = localRound(a, 4.95);
+  chairSwivel(g, m, sx, tier.y - CY, sz, a, seed % 3 ? m.cushion : m.leather);
+  if (name === 'Communications') receiver(stand, m);
+  return { upperMap, maps, scope: station.hood ? scienceHood(stand, m) : null };
+}
+
+function standingConsole(g, m, side) {
+  const [x, z] = localRound(side * 2.34, 3.42);
+  const pedestal = group(g, '', x, 0, z, side * 0.69);
+  const body = [
+    [-0.26, 0.03, -0.21], [0.26, 0.03, -0.21], [0.26, 0.03, 0.21], [-0.26, 0.03, 0.21], [-0.26, 0.03, -0.21],
+  ];
+  const tapered = (scale, y, dz) => body.map(([u, , v]) => [u * scale, y, v * scale + dz]);
+  surface(pedestal, m.shell, [body, tapered(0.79, 0.24, -0.038), tapered(0.55, 0.66, 0.04), tapered(0.92, 1.02, 0.14)]);
+  const table = group(pedestal, '', 0, 1.055, 0.163);
+  table.rotation.x = -1.21;
+  cushion(table, m.shell, 0.91, 0.52, 0.07, 0, 0, 0);
+  cushion(table, m.black, 0.835, 0.441, 0.027, 0, 0, 0.079);
+  face(table, 0.524, 0.369, (p, w, h) => scannerFace(p, w, h, side > 0 ? 'MISSION OPS' : 'TACTICAL', side),
+    -0.129, 0, 0.118, 0, 370);
+  face(table, 0.23, 0.369, (p, w, h) => instrumentFace(p, w, h, 'DATA', side + 3), 0.257, 0, 0.118, 0, 370);
+  block(pedestal, m.lens, 0.4, 0.019, 0.024, 0, 1.034, 0.425);
+  rod(pedestal, m.black, [[0.32, 1.09, 0.09], [0.31, 1.39, 0.045], [0.26, 1.47, -0.065], [0.17, 1.422, -0.122]], 0.013, 13);
+  const light = block(pedestal, m.chrome, 0.08, 0.034, 0.05, 0.149, 1.417, -0.122);
+  light.rotation.z = -0.31;
+  block(pedestal, m.lens, 0.049, 0.012, 0.034, 0.146, 1.395, -0.12).rotation.z = -0.31;
+}
+
+function equipmentBay(g, m, a, width, cards) {
+  const [x, z] = localRound(a, 6.10);
+  const bay = group(g, '', x, 0.0, z, a + Math.PI);
+  const height = 2.38;
+  const centre = 1.42;
+  const frame = (w, h) => polygon([[-w * 0.48, -h * 0.43], [-w * 0.41, -h / 2], [w * 0.41, -h / 2],
+    [w * 0.48, -h * 0.43], [w * 0.425, h / 2], [-w * 0.425, h / 2]]);
+  const opening = (w, h, border) => {
+    const shape = frame(w, h);
+    shape.holes.push(new THREE.Path(frame(w - border * 2, h - border * 2).getPoints()));
+    return shape;
+  };
+  const back = solid(bay, m.black, frame(width - 0.077, height - 0.07), 0.026);
+  back.position.set(0, centre, -0.07);
+  const shell = solid(bay, m.shell, opening(width, height, 0.082), 0.435);
+  shell.position.y = centre;
+  const trim = solid(bay, m.chrome, opening(width - 0.104, height - 0.107, 0.021), 0.009);
+  trim.position.set(0, centre, 0.438);
+  const inner = solid(bay, m.edge, opening(width - 0.153, height - 0.153, 0.025), 0.20);
+  inner.position.set(0, centre, 0.023);
+  for (let i = 0; i < 7; i += 1) {
+    const y = 0.48 + i * 0.26;
+    block(bay, m.edge, (width - 0.29) * (1 - i * 0.008), 0.010, 0.028, 0, y, -0.028);
+  }
+  const span = width * 0.73 / cards;
+  for (let k = 0; k < cards; k += 1) {
+    const x = (k - (cards - 1) / 2) * (span + 0.034);
+    block(bay, m.black, span + 0.011, 1.55, 0.031, x, 1.212, 0.013);
+    for (const side of [-1, 1]) {
+      const edge = x + side * span * 0.46;
+      block(bay, m.edge, 0.051, 1.55, 0.16, edge, 1.212, 0.105);
+      block(bay, m.chrome, 0.013, 1.36, 0.014, edge, 1.183, 0.192);
+    }
+    for (let i = 0; i < 13; i += 1) {
+      const y = 0.51 + 0.109 * i;
+      block(bay, m.edge, span * 0.44, 0.029, 0.028, x, y, 0.053);
+      for (const s of [-1, 1]) {
+        const column = x + s * span * 0.33;
+        block(bay, m.trim, 0.058, 0.044, 0.021, column, y, 0.12);
+        block(bay, i % 4 ? m.amber : m.lens, 0.029, 0.028, 0.012, column, y, 0.134);
+        if (i % 6 === 0) glow(bay, '#FFC58C', 0.16, column, y, 0.159, 0.35);
+      }
+    }
+    drum(bay, m.chrome, 0.045, 0.052, 0.014, x, 2.013, 0.103, 12).rotation.x = Math.PI / 2;
+    drum(bay, m.lens, 0.031, 0.031, 0.012, x, 2.014, 0.117, 12).rotation.x = Math.PI / 2;
+  }
+  block(bay, m.lens, 0.022, 0.41, 0.012, 0, 0.849, 0.132);
+}
+
+function liftFrame(g, m) {
+  const entry = group(g, '', 0, 0, LIFT_Z + 0.074);
+  block(entry, m.floor, 1.56, 0.024, 0.66, 0, -0.013, 0.17);
+  block(entry, m.chrome, 1.54, 0.018, 0.098, 0, 0.003, -0.005);
+  block(entry, m.shell, 2.0, 0.42, 0.32, 0, 2.51, 0);
+  block(entry, m.trim, 2.0, 0.13, 0.24, 0, 2.758, 0.04);
+  block(entry, m.ceiling, 2.12, 0.30, 0.57, 0, 2.972, 0.28);
+  for (const s of [-1, 1]) {
+    block(entry, m.wall, 0.254, 2.34, 0.41, s * 0.87, 1.173, 0);
+    block(entry, m.shell, 0.131, 2.205, 0.095, s * 0.722, 1.12, 0.224);
+    block(entry, m.lens, 0.027, 1.94, 0.02, s * 0.729, 1.12, 0.28);
+  }
+  const jamb = group(entry, '', 0.877, 1.4, 0.217);
+  cushion(jamb, m.trim, 0.143, 0.241, 0.035, 0, 0, 0);
+  face(jamb, 0.111, 0.171, (p, w, h) => scannerFace(p, w, h, 'LIFT 01', 0.7), 0, 0.021, 0.048, 0, 480);
+  block(jamb, m.teal, 0.086, 0.014, 0.01, 0, -0.083, 0.047);
+  face(entry, 0.45, 0.09, (p, w, h) => {
+    p.fillStyle = '#394F56';
+    p.fillRect(0, 0, w, h);
+    label(p, '01  TURBOLIFT', w / 2, h * 0.68, h * 0.50, w * 0.88, '#E0ECE7', 'center');
+  }, 0, 2.502, 0.171, 0, 450);
+}
+
+function perimeter(g, m) {
+  const ready = { empty: false, cloister: false, sessions: [], blink: false };
+  const banks = stations.map((station, i) => wallStation(g, m, station, i + 1, ready));
+  const readings = stations.map(({ reads }, i) => ({ reads, map: banks[i].maps[1] }));
+  for (const a of [-2.78, -1.89, -1.37, -0.88, 1.17, 1.51, 1.855, 2.22, 2.97]) {
+    const [x, z] = localRound(a, 5.79);
+    consoleColumn(g, m, x, z, a + Math.PI, tier.y - CY);
+  }
+  for (const a of [-2.4, -1.37, 1.175, 1.86]) {
+    const [x, z] = localRound(a, 5.48);
+    divider(g, m, x, 0.214, z, a + Math.PI / 2, 0.69, 2.38);
+  }
+  for (const [a, w, cards] of [[2.37, 0.85, 1], [2.59, 1.38, 2], [2.8, 0.88, 1]]) equipmentBay(g, m, a, w, cards);
+  standingConsole(g, m, -1);
+  standingConsole(g, m, 1);
+  liftFrame(g, m);
+  return { banks, readings };
+}
+
+const NESTS = [
+  { at: [0.12, platform.at[1] - CY + 0.529, LOCAL_PLATFORM[1] + 0.13], where: "the captain's seat" },
+  ...[0, 5, 4, 2, 6, 3, 7, 1].map((i) => {
+    const { bearing: a, name } = stations[i];
+    const [x, z] = localRound(a + 0.065, 5.52);
+    return { at: [x, tier.y - CY + 0.993, z], where: name.toLowerCase() };
+  }),
+  { at: [1.72, 0.961, bow(1.72) - 0.112], where: 'the helm' },
+];
+
+function bridgeLights(g) {
+  const lamps = [
+    [0.4, 2.15, 1.49, '#EEF6FC', 5.6, 5.1],
+    [4.27, 1.98, 2.45, '#FFF0D8', 16, 4.1],
+    [-4.27, 1.98, 2.45, '#DEECFF', 15, 4.1],
+    [2.72, 1.84, -4.36, '#FFDEA8', 12, 3.8],
+    [-4.52, 1.92, -2.83, '#EAF1ED', 15, 4.2],
+  ].map(([x, y, z, color, power, reach]) => {
+    const light = new THREE.PointLight(color, power, reach, 1.43);
+    light.position.set(x, y, z);
+    g.add(light);
+    return { light, white: light.color.clone(), power };
+  });
+  const fill = new THREE.HemisphereLight('#DEEAEA', '#5D626C', 0.63);
+  g.add(fill);
+  return { lamps, fill, fillColor: fill.color.clone() };
+}
+
+let current = null;
+
+export function build({ zones, mats }) {
+  const m = colors(mats?.kelvin ?? kelvinMaterials());
+  const room = group(zones.bridge, 'enterprise-kelvin-bridge', 0, CY, CZ);
+  const commandArea = group(room, 'enterprise-bridge-command-platform');
+  const helmArea = group(room, 'enterprise-bridge-helm-area');
+  const viewerArea = group(room, 'enterprise-bridge-viewer-area');
+  const perimeterArea = group(room, 'enterprise-bridge-perimeter');
+  command(commandArea, m);
+  const flight = helmConsole(helmArea, m);
+  const picture = forwardViewer(viewerArea, m);
+  bridgeDeck(perimeterArea, m);
+  const displays = perimeter(perimeterArea, m);
+  const lighting = bridgeLights(perimeterArea);
+
+  const nest = Math.max(0, Math.round(recall('tribble', 0))) % NESTS.length;
+  const tribble = findable(commandArea, 'find:enterprise-tribble', NESTS[nest].at, [0.2, 0.12, 0.2]);
+  const fur = std('#FFFFFF', { rough: 1, flat: false });
+  fur.map = canvasTex(128, 64, drawFur);
+  const fluff = mesh(tribble, new THREE.IcosahedronGeometry(0.075, 2), fur);
   fluff.position.y = 0.05;
-  tribble.add(fluff);
+  fluff.scale.set(1.15, 0.7, 1);
 
-  // ---- the light ----
-  const lights = LAMPS.map((lamp) => {
-    const light = new THREE.PointLight(lamp.color, lamp.power, lamp.reach, 1.3);
-    light.position.set(...lamp.at);
-    light.userData.white = new THREE.Color(lamp.color);
-    light.userData.power = lamp.power;
-    zone.add(light);
-    return light;
-  });
-  const fill = new THREE.HemisphereLight('#E6E0EE', '#2A2630', FILL);
-  fill.userData.sky = fill.color.clone();
-  zone.add(fill);
-
+  for (const area of room.children) bake(area);
   const own = {
-    lights,
-    fill,
-    beacons,
-    alertMat,
-    domeMat,
-    lamps,
-    lampsAt,
-    leaves,
-    scanner,
-    glow: glowMat,
-    overlay,
-    listing,
-    orbitPanel,
-    column,
-    strip,
-    stripMap,
-    phasers,
-    phaserMat,
-    readings,
-    uppers,
-    sweeps,
-    traces,
-    engBars,
-    wayMap,
-    navMap,
-    keys,
-    tribble,
-    fluff,
-    nest,
+    ...flight, ...picture, ...displays, ...lighting,
+    tribble, fluff, nest,
+    listed: [],
     level: 1,
-    drill: 0,
-    spin: 0,
-    drawn: '',
-    tick: -1,
-    alert: '',
-    keyed: '',
-    stripName: null,
+    drill: false,
+    spin: false,
+    now: null,
   };
   current = own;
   return own;
 }
 
-// A bridge chair: the black round seat on its silver stalk, with a low back.
-function stool(kit, m, [x, y, z], facing, backed) {
-  kit.add(m.silver, drum(0.2, 0.22, 0.04, x, y + 0.02, z, 14));
-  kit.add(m.silver, drum(0.04, 0.04, 0.42, x, y + 0.23, z, 8));
-  kit.add(m.seat, drum(0.24, 0.24, 0.09, x, y + 0.48, z, 16));
-  if (backed) {
-    const back = drum(0.25, 0.25, 0.22, 0, 0, 0, 12, true, -0.75, 1.5);
-    back.rotateY(facing);
-    back.translate(x, y + 0.66, z);
-    kit.add(m.seat, back);
-  }
+function pilotSeat(side) {
+  const x = side * helm.seatAt;
+  return {
+    eye: [x, CY + 1.225, helm.seatZ + 0.26],
+    look: [x * 0.47, viewer.at[1], viewer.at[2]],
+    stand: [x + side * 0.53, CY, helm.seatZ - 0.19],
+    helm: true,
+  };
 }
 
-///////////////
-// Controls
-///////////////
-
-// The bridge's parts as last built, so a key of the helm can say which session it holds.
-let current = null;
 const keyed = (i) => current?.listed?.[i] ?? null;
-
-// Mark a find made the first time it is worked.
-const finding = (id) => (p) => {
-  if (p >= 1) found(id);
-};
+const stationLabel = (i) => stations[i].name.toUpperCase();
 
 export const controls = [
   {
@@ -1560,31 +1296,25 @@ export const controls = [
     kind: 'seat',
     act: 'sit',
     label: "Captain's chair: sit",
-    seat: { eye: SEAT.eye, look: SEAT.look, helm: true, stand: SEAT.stand },
+    seat: { ...seat, helm: true },
   },
-  {
-    id: 'bridge-helm',
-    part: 'enterprise-bridge-helm',
-    kind: 'console',
-    act: 'depart',
-    label: 'Helm: take off',
-    seconds: 1.6,
-    move: (p, own) => {
-      if (own?.scanner) own.scanner.scale.y = 0.15 + 0.85 * Math.sin(Math.PI * Math.min(1, p * 1.4)) ** 0.5;
-    },
-  },
-  {
-    id: 'bridge-nav',
-    part: 'enterprise-bridge-nav',
-    kind: 'console',
-    act: 'home',
-    label: 'Navigation: fly home',
-    seconds: 1.6,
-    move: (p, own) => {
-      if (own?.scanner) own.scanner.scale.y = 0.15 + 0.85 * Math.sin(Math.PI * Math.min(1, p * 1.4)) ** 0.5;
-    },
-  },
-  // The session keys in the helm: each opens the window of the session lit in it.
+  { id: 'bridge-chair-comms', part: 'enterprise-bridge-chair-comms', kind: 'key', act: 'sessions', label: 'Command communications: the sessions' },
+  { id: 'bridge-chair-view', part: 'enterprise-bridge-chair-view', kind: 'key', act: 'scanner', label: 'Command viewer: look outside' },
+  ...['nav', 'helm'].flatMap((id, i) => {
+    const helmSide = id === 'helm';
+    const act = helmSide ? 'depart' : 'home';
+    const label = helmSide ? 'Helm: take off' : 'Navigation: fly home';
+    const move = (p, own) => {
+      if (!own?.throttles) return;
+      own.throttles[i].rotation.x = -0.3 * bump(p);
+    };
+    return [
+      { id: `bridge-${id}`, part: `enterprise-bridge-${id}`, kind: 'console', act, label, seconds: 1.6, move },
+      { id: `bridge-${id}-throttle`, part: `enterprise-bridge-${id}-throttle`, kind: 'lever', act, label, seconds: 1.6, move },
+      { id: `bridge-${id}-seat`, part: `enterprise-bridge-${id}-seat`, kind: 'seat', act: 'sit',
+        label: helmSide ? 'Helm station: sit' : 'Navigation station: sit', seat: pilotSeat(helmSide ? 1 : -1) },
+    ];
+  }),
   ...Array.from({ length: KEYS }, (_, i) => ({
     id: `bridge-key-${i + 1}`,
     part: `enterprise-bridge-key-${i + 1}`,
@@ -1600,7 +1330,7 @@ export const controls = [
     session: () => keyed(i)?.key ?? null,
     move: (p, own) => {
       const key = own?.keys?.[i];
-      if (key) key.position.z = HELM.z - HOUSING.deep / 2 - 0.012 + 0.012 * bump(p);
+      if (key) key.position.z = 0.037 - 0.012 * bump(p);
     },
   })),
   {
@@ -1611,8 +1341,8 @@ export const controls = [
     label: "Spock's viewer: look outside",
     seconds: 0.9,
     move: (p, own) => {
-      if (own?.glow) own.glow.color.set('#6FC0FF').multiplyScalar(1 + 1.5 * Math.sin(Math.PI * p));
-      finding('spock-viewer')(p);
+      own?.banks[5].scope.color.set('#70CAEC').multiplyScalar(1 + 1.1 * bump(p));
+      if (p >= 1) found('spock-viewer');
     },
   },
   {
@@ -1621,19 +1351,23 @@ export const controls = [
     kind: 'console',
     act: 'sessions',
     label: 'Communications: the sessions',
-    seconds: 0.6,
   },
   {
     id: 'bridge-earpiece',
     part: 'enterprise-bridge-earpiece',
     kind: 'earpiece',
     act: 'reply',
-    label: "Uhura's earpiece: hailing frequencies open. Write a reply",
+    label: "Uhura's earpiece: write a reply",
     seconds: 0.8,
-    move: (p, own) => {
-      if (own?.glow) own.glow.color.set('#6FC0FF').multiplyScalar(1 + 1.2 * bump(p));
-      finding('uhura-earpiece')(p);
-    },
+    move: (p) => { if (p >= 1) found('uhura-earpiece'); },
+  },
+  {
+    id: 'bridge-hail',
+    part: 'enterprise-bridge-incoming-hail',
+    kind: 'console',
+    act: 'sessions',
+    label: 'Open incoming hail',
+    session: () => current?.caller?.key ?? null,
   },
   {
     id: 'bridge-weapons',
@@ -1655,8 +1389,8 @@ export const controls = [
     label: "Damage control: run down the ship's sections",
     seconds: 2.4,
     move: (p, own) => {
-      const upper = own?.uppers?.find((entry) => entry.kind === 'ship');
-      if (upper) redraw(upper.map, (pen, w, h) => drawUpper(pen, w, h, 'ship', p < 1 ? p : -1));
+      const upper = own?.banks[1].upperMap;
+      if (upper) redraw(upper, (pen, w, h) => dataSpan(pen, w, h, stationLabel(1), 'ship', 2, p < 1 ? p : 0));
     },
   },
   {
@@ -1666,7 +1400,8 @@ export const controls = [
     label: 'Engineering: power to the bars',
     seconds: 2.0,
     move: (p, own) => {
-      if (own?.engBars) redraw(own.engBars, (pen, w, h) => drawGraphic(pen, w, h, 0, 9, bump(p)));
+      const upper = own?.banks[2].upperMap;
+      if (upper) redraw(upper, (pen, w, h) => dataSpan(pen, w, h, stationLabel(2), 'power', 3, bump(p)));
     },
   },
   {
@@ -1675,9 +1410,7 @@ export const controls = [
     kind: 'console',
     label: 'Environmental: step the lights',
     seconds: 0.5,
-    move: (p, own, state) => {
-      if (own) own.level = LEVELS[(state?.count ?? 0) % LEVELS.length];
-    },
+    move: (p, own, state) => { if (own) own.level = LEVELS[(state?.count ?? 0) % LEVELS.length]; },
   },
   {
     id: 'bridge-security',
@@ -1685,9 +1418,7 @@ export const controls = [
     kind: 'console',
     label: 'Security: red alert drill',
     seconds: 4,
-    move: (p, own) => {
-      if (own) own.drill = p < 1 ? 1 : 0;
-    },
+    move: (p, own) => { if (own) own.drill = p < 1; },
   },
   {
     id: 'bridge-sensors',
@@ -1695,16 +1426,14 @@ export const controls = [
     kind: 'console',
     label: 'Sensors: sweep',
     seconds: 1.5,
-    move: (p, own) => {
-      if (own) own.spin = p < 1 ? 1 : 0;
-    },
+    move: (p, own) => { if (own) own.spin = p < 1; },
   },
   {
     id: 'bridge-tribble',
     part: 'find:enterprise-tribble',
     kind: 'find',
-    label: 'A tribble. It purrs, and will not stay put',
-    tip: () => `A tribble, on ${NESTS[current?.nest ?? 0].where}. It purrs, and will not stay put`,
+    label: 'A tribble that will not stay put',
+    tip: () => `A tribble, on ${NESTS[current?.nest ?? 0].where}`,
     seconds: 1.4,
     move: (p, own) => {
       if (!own?.tribble) return;
@@ -1719,128 +1448,79 @@ export const controls = [
   },
 ];
 
-///////////////
-// Every frame aboard
-///////////////
-
-const red = new THREE.Color();
 const tint = new THREE.Color();
-const UNLIT = new THREE.Color('#202022');
+const alertColor = new THREE.Color('#EE624E');
+
+function lightBridge(own, phase, sky, alert, t) {
+  const pulse = alert ? 0.55 + 0.45 * Math.max(0, Math.sin(t * Math.PI * 1.6)) : 1;
+  const key = `${alert ? Math.round(pulse * 12) : 0}|${own.level}|${sky ?? ''}|${phase}`;
+  if (key === own.lighting) return;
+  own.lighting = key;
+  tint.set(sky ?? '#E5F7FF');
+  const flightDim = phase === 'jump' ? 0.77 : 1;
+  for (const { light, white, power } of own.lamps) {
+    light.color.copy(white).lerp(alert ? alertColor : tint, alert ? 0.57 : sky ? 0.26 : 0);
+    light.intensity = power * flightDim * (alert ? 0.44 + pulse * 0.43 : own.level);
+  }
+  own.fill.color.copy(own.fillColor).lerp(alert ? alertColor : tint, alert ? 0.36 : sky ? 0.2 : 0);
+  own.fill.intensity = 0.52 * flightDim * (alert ? 0.61 + pulse * 0.24 : own.level);
+  own.alarm.color.set(alert && pulse > 0.74 ? '#FC634E' : '#643D3E');
+}
 
 export function idle(t, own, drive = {}) {
-  if (!own?.lights) return;
+  if (!own?.lamps) return;
   const phase = drive.phase ?? 'docked';
   const sessions = drive.sessions ?? [];
-  const cloister = !!drive.cloister;
-  const alert = cloister || own.drill > 0;
-  const dt = Math.min(0.1, Math.max(0, t - (own.was ?? t)));
-  own.was = t;
+  const blink = Math.floor(t * 2) % 2 === 0;
+  const alert = !!drive.cloister || own.drill;
+  const dt = own.now === null ? 0 : Math.min(0.1, Math.max(0, t - own.now));
+  own.now = t;
   own.empty = !!drive.empty;
+  lightBridge(own, phase, phase === 'orbit' ? drive.sky : undefined, alert, t);
 
-  // Red alert: the lamps turn red and pulse, the beacons by the viewer flash. Otherwise the lamps
-  // burn at the level environmental set, tinted a little by the system's sun in orbit.
-  const pulse = alert ? 0.55 + 0.45 * Math.max(0, Math.sin(t * Math.PI * 1.6)) : 1;
-  const sky = phase === 'orbit' && drive.sky ? drive.sky : '';
-  const look = `${alert ? Math.round(pulse * 20) : -1}|${own.level}|${sky}`;
-  if (look !== own.alert) {
-    own.alert = look;
-    if (sky) tint.set(sky);
-    for (const light of own.lights) {
-      if (alert) light.color.copy(red.copy(light.userData.white).lerp(ALERT, 0.7));
-      else light.color.copy(light.userData.white).lerp(sky ? tint : light.userData.white, 0.3);
-      light.intensity = light.userData.power * (alert ? 0.2 + 0.45 * pulse : own.level);
-    }
-    own.fill.color.copy(alert ? red.copy(own.fill.userData.sky).lerp(ALERT, 0.6) : own.fill.userData.sky);
-    if (!alert && sky) own.fill.color.lerp(tint, 0.25);
-    own.fill.intensity = FILL * (alert ? 0.2 + 0.25 * pulse : Math.min(1.15, own.level));
-    own.alertMat.color.set(alert ? (pulse > 0.75 ? '#FF3A24' : '#7A1A12') : '#4A0F0C');
-    own.domeMat.color.set(alert ? '#6A2622' : DOME).multiplyScalar((alert ? 1 : Math.min(1.1, 0.5 + 0.5 * own.level)) * (phase === 'jump' ? 0.72 : 1));
-  }
-
-  // At warp: the helm and the navigation screen step up through the warp factors with the jump,
-  // the engineering station's power bars run up, and the dome's light dims a little.
   if (phase === 'jump') own.jumpAt ??= t;
   else own.jumpAt = null;
   const warp = phase === 'jump' ? factor((t - own.jumpAt) / WARP_SECONDS) : 0;
-  const wayNow = `${wayWords(phase, warp)}|${phase}`;
-  if (wayNow !== own.way) {
-    own.way = wayNow;
-    const words = wayWords(phase, warp);
-    redraw(own.wayMap, (pen, w, h) => drawWay(pen, w, h, words, warp));
-    redraw(own.navMap, (pen, w, h) => drawNav(pen, w, h, words, warp, phase));
-    if (phase === 'jump' || own.powered) {
-      own.powered = phase === 'jump';
-      redraw(own.engBars, (pen, w, h) => drawGraphic(pen, w, h, 0, 9, phase === 'jump' ? 0.25 + 0.25 * warp : 0));
+  own.telemetry(phase, warp);
+  const course = `${phase}|${warp}`;
+  if (course !== own.course) {
+    own.course = course;
+    for (const { id, map } of own.displays) redraw(map, (p, w, h) => driveDisplay(p, w, h, id, phase, warp));
+    if (phase === 'jump' || own.wasWarping) {
+      const map = own.banks[2].upperMap;
+      redraw(map, (p, w, h) => dataSpan(p, w, h, stationLabel(2), 'power', 3, warp / 3));
+      own.wasWarping = phase === 'jump';
     }
-    own.alert = '';
+  }
+  own.turn = ((own.turn ?? 0) + dt * (own.spin ? 8.5 : 0.9)) % TAU;
+  const sweep = Math.floor(own.turn * 8);
+  if (sweep !== own.sweep) {
+    own.sweep = sweep;
+    redraw(own.scanMap, (p, w, h) => scannerFace(p, w, h, 'COURSE SCANNER', own.turn, true));
+    redraw(own.banks[6].maps[0], (p, w, h) => scannerFace(p, w, h, 'RANGE', own.turn));
   }
 
-  // The lamps along the consoles blink: quicker in flight.
-  const away = phase !== 'docked' && phase !== 'orbit';
-  const tick = Math.floor(t * (away ? 6 : 2));
-  if (tick !== own.tick) {
-    own.tick = tick;
-    own.lampsAt.forEach((lamp, i) => {
-      const off = (i * 7 + tick * 3) % (away ? 3 : 5) === 0;
-      own.lamps.setColorAt(i, off ? UNLIT : red.set(alert && i % 4 === 0 ? '#FF3A24' : lamp.color));
-    });
-    own.lamps.instanceColor.needsUpdate = true;
-  }
-
-  // The trace runs, and the sweep turns over the radar grid: fast once sensors is worked.
-  for (const map of own.traces) map.offset.x = (t * 0.12) % 1;
-  own.turned = (own.turned ?? 0) + dt * (own.spin ? 9 : 1.4);
-  for (const { mesh } of own.sweeps) mesh.rotation.z = -own.turned;
-
-  // The turbolift doors slide apart as the owner comes near them, at the same pace whatever the
-  // frame rate.
-  const feet = drive.feet;
-  const near = feet ? Math.hypot(feet.x - CX, feet.z - DOOR.z) < 2.0 && Math.abs(feet.y - CY) < 1 : false;
-  for (const leaf of own.leaves) {
-    const open = leaf.userData.open ?? 0;
-    const next = Math.max(0, Math.min(1, open + dt * (near ? 3.6 : -2.4)));
-    if (next === open) continue;
-    leaf.userData.open = next;
-    leaf.position.x = leaf.userData.shut + leaf.userData.side * DOOR.half * 0.95 * smooth(next);
-  }
-
-  // The panel over the viewer: shown docked, narrowed to a column in orbit, put away for the
-  // flight itself. The strip at its foot names who needs the owner, while anyone does.
-  own.overlay.visible = phase === 'docked';
-  own.orbitPanel.visible = phase === 'orbit';
-  const blocked = cloister ? ranked(sessions).find((entry) => entry.status === 'blocked') : null;
-  own.strip.visible = !!blocked;
-  if (blocked) {
-    if (blocked.name !== own.stripName) {
-      own.stripName = blocked.name;
-      redraw(own.stripMap, (pen, w, h) => drawAlertStrip(pen, w, h, blocked.name));
+  // Blocked sessions take the main viewer. Ordinary session data stays at the stations.
+  own.caller = drive.cloister ? ranked(sessions).find((entry) => entry.status === 'blocked') : null;
+  own.hail.visible = !!own.caller;
+  own.live.visible = !own.caller;
+  own.screen.visible = !own.caller;
+  if (own.caller) {
+    const key = `${own.caller.name}|${blink}`;
+    if (key !== own.hailKey) {
+      own.hailKey = key;
+      redraw(own.hail.material.map, (p, w, h) => drawHail(p, w, h, own.caller, blink));
     }
-    own.strip.material.opacity = 0.75 + 0.25 * pulse;
   }
-
-  // The session keys in the helm, one for each session in the colour of its state; a session
-  // that needs the owner blinks.
-  const blink = Math.floor(t * 2) % 2 === 0;
+  const key = `${sessionKey(drive)}|${alert}|${alert && blink}`;
+  if (key !== own.readKey) {
+    own.readKey = key;
+    const display = { sessions, empty: own.empty, cloister: alert, blink: alert && blink };
+    for (const { reads, map } of own.readings) redraw(map, (p, w, h) => drawReading(p, w, h, reads, display));
+  }
   own.listed = sessions.slice(0, KEYS);
-  const keyedNow = JSON.stringify([own.empty, blink && sessions.some((entry) => entry.status === 'blocked'), own.listed.map((entry) => [entry.key, entry.status])]);
-  if (keyedNow !== own.keyed) {
-    own.keyed = keyedNow;
-    own.keys.forEach((key, i) => {
-      const entry = own.empty ? null : own.listed[i];
-      if (!entry) key.material.color.copy(UNLIT);
-      else if (entry.status === 'blocked' && !blink) key.material.color.set('#5A1410');
-      else key.material.color.set(STATE[entry.status] ?? STATE.unknown);
-    });
-  }
-
-  // The sessions, on the stations and over the viewer: redrawn only when they change.
-  const flashing = cloister && blink;
-  const key = JSON.stringify([own.empty, cloister, flashing, phase === 'orbit', sessions.map((entry) => [entry.key, entry.name, entry.status, entry.ctx ?? null])]);
-  if (key !== own.drawn) {
-    own.drawn = key;
-    const shown = { sessions, empty: own.empty, cloister, blink: flashing, orbit: phase === 'orbit' };
-    for (const { map, reads } of own.readings) redraw(map, (pen, w, h) => drawReading(pen, w, h, reads, shown));
-    redraw(own.listing, (pen, w, h) => drawPanel(pen, w, h, shown));
-    redraw(own.column, (pen, w, h) => drawPanel(pen, w, h, shown));
+  for (const [i, key] of own.keys.entries()) {
+    const entry = own.empty ? null : own.listed[i];
+    key.material.color.set(!entry ? REST : entry.status === 'blocked' && !blink ? '#5B3334' : STATE[entry.status] ?? STATE.unknown);
   }
 }

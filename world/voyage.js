@@ -104,7 +104,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   let listing = false;                              // the room's list of sessions is on show, by the monitor
   let helmBound = false;                            // boarded from the deck with H: on arrival, to work at once
   let lens = 62;                                    // the camera's field of view before the vortex took it
-  let watch = null;                                 // where the ship is watched from outside as it comes or goes: 'berth' (the box), 'hangar' (a windowed ship), 'orbit' or null
+  let watch = null;                                 // where the ship is watched from outside: berth, hangar, jump or orbit
   let cutAt = -1;                                   // when the view last cut between the room and outside, by the page's clock; -1 once it is up
   let fill = null;                                  // a soft light that keeps the box's blue from going black in orbit
   let captured = false;                             // whether the mouse was captured at the last change
@@ -566,6 +566,14 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const found = sorties.list().find((entry) => entry.key === key);
     const where = sorties.track(key);
     if (mode !== 'base' || !found || found.state !== 'docked' || !where) return false;
+    if (!area) {
+      const craft = sorties.craft(key)?.craft;
+      const boardingArea = craft?.userData.spec.interior?.boardingArea;
+      if (boardingArea) {
+        const { x, y, z } = walker.feet;
+        area = boardingArea(craft.worldToLocal(new THREE.Vector3(x, y, z)).toArray());
+      }
+    }
     if (!cabin.enter(key, area, at, facing)) return false;
     shipKey = key;
     ship = { key, name: found.name, id: found.id, machine: found.machine, upright: where.upright, span: Math.max(where.size.x, where.size.y, where.size.z), spins: where.vanish, craft: null };
@@ -798,7 +806,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       }
       toast(`${ship.name} is taking off`);
     }
-    watchOut(outbound ? 'hangar' : 'orbit');
+    if (!outbound || !flightOf().bridgeDeparture) watchOut(outbound ? 'hangar' : 'orbit');
   }
 
   // Into the ship's own flight effect: what lies outside its windows and on its screens until it
@@ -808,15 +816,19 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     if (watch) watchIn();
     const credits = drive.sessions.slice(0, 3).map((entry) => entry.name);
     const title = outbound ? dest.label : state?.machines.find((entry) => entry.id === ship.machine)?.name ?? ship.name;
-    effect = flightOf().create({ craft: null, credits, title, outbound });
+    const flight = flightOf();
+    const options = { craft: null, credits, title, outbound };
+    if (!flight.chase) effect = flight.create(options);
     jumped = 0;
     if (outbound) {
       sorties.skip(shipKey);
       cross();
+      if (flight.chase) effect = flight.create({ ...options, craft: ship.craft });
       camera.near = base.near;
       camera.far = base.far;
       camera.updateProjectionMatrix();
     } else {
+      if (flight.chase) effect = flight.create({ ...options, craft: ship.craft });
       leave();
     }
     cabin.setOutside({ scene: effect.scene, craft: beyond, step: false, depth: effect.depth ?? null, kind: 'flight', before: (eye) => effect?.frame(jumped, eye, outbound) });
@@ -880,12 +892,13 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   function windowFlight(dt, seconds) {
     if (mode === 'lift') {
       if (outbound) {
-        // Watched from outside until it has jumped, the flash past the mouth and all.
+        // Ships with a departure view keep the bridge through wind-up and initial lift.
         const craft = sorties.track(shipKey);
         drive.flight = Math.min(1, t / 5);
         drive.shake = 0.35 * (1 - Math.exp(-t * 2));
         if (!craft || craft.state === 'away' || craft.state === 'docked') jump();
-        else watchHangar(dt);
+        else if (watch === 'hangar') watchHangar(dt);
+        else if (craft.state !== 'winding' && craft.state !== 'lifting') watchOut('hangar');
       } else {
         // Watched from outside: it holds its path a moment, then pulls away ahead and is gone.
         const p = Math.min(1, t / SPOOL);
@@ -910,6 +923,15 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
           camera.far = effect.depth?.far ?? base.far;
           camera.updateProjectionMatrix();
         }
+      } else if (effect.exterior?.(jumped, camera)) {
+        if (watch !== 'jump') {
+          watchOut('jump');
+          cutFrame();
+        }
+        effect.frame(jumped, camera, outbound);
+      } else if (watch === 'jump') {
+        watchIn();
+        cutFrame();
       }
     } else if (mode === 'drop') {
       if (outbound) {
@@ -1529,6 +1551,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // the box is watched from outside, coming, going or in orbit.
     scene() {
       if (vortex) return vortex.scene;
+      if (watch === 'jump') return effect.scene;
       if (watch === 'approach') return effect?.scene ?? null;
       if (watch === 'berth' || watch === 'hangar') return null;
       if ((watch === 'orbit' || view === 'outside') && cosmos) return cosmos.scene;

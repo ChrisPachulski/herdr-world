@@ -1,56 +1,11 @@
-// Engineering, in the engineering hull (plan.js, LAYOUT.engineering), as the engine room set of
-// the series had it. The owner steps out of the turbolift on the forward wall and looks aft down
-// the room to the engine: a railing, and behind it a grille that runs back a long way into the
-// hull, light pulsing up it toward the room. It is a short room: the chamber behind the grille
-// is seven metres deep, built smaller and closer as it goes back, as the set built it, so from
-// the railing it looks ten times as deep. Down the port side, the bank of consoles; on the
-// starboard side, the chief engineer's station with its intermix lever and the board above it
-// that says what the engines are doing, and forward of it a gallery up on the wall, reached by a
-// red ladder. In the middle of the floor, the dilithium unit: its covers open on the crystals,
-// and feeding them brightens the engines. The needles of the dials swing. In the port wall, aft,
-// the hatch of the Jefferies tube: worked, it swings open on the tube, a steep crawlway lined with
-// trays of circuit cards and lit by a warm lamp, and its ladder climbs to a junction at the top,
-// where a tray of cards pulls out of the wall and Scotty has left a tool. While a session of the
-// space is waiting on the owner the alert panel over the doors flashes and the lamps go red.
-//
-// The turbolift that stops here is turbolift.js's. Its car is set against the forward wall at
-// DOOR below; the doors in the wall are this file's and open as the owner comes to them. When
-// turbolift.js has an area whose floor is just outside those doors, the doorway between the two
-// is given here by itself. While turbolift.js has no areas at all, two stand-in lift panels,
-// one in the transporter room and one by these doors, carry the owner here and back, so the
-// room can be walked to and its check passes; they go as soon as the lift is built.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     the areas of the floor plan it builds and the doorways into them
-//   build({ zones, mats, parts })   builds into zones[<zone>] and returns what idle moves
-//   controls               the controls in it
-//   idle(t, own, drive, all)        every frame aboard
-//
-// It also gives the few drawing and shape helpers sickbay.js shares (pile, quad, hash, FACE).
+// Kelvin engineering plant and the service crawlway. Static machinery is batched by finish.
 import { THREE, std, basic, box, cyl, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { within } from '../../floorplan.js';
-import { LAYOUT } from './plan.js';
-import { AREAS as LIFT } from './turbolift.js';
+import { ENGINEERING, SHUTTLEBAY } from './plan.js';
 import { alarm, alertPanel, flash, found, findable, hitBox } from './kit.js';
 
-const [X, Y, Z] = LAYOUT.engineering.at;
-const HALF = [7, 6];                                // the room's half width (x) and half length (z), to the walls
-const TALL = 5;                                     // floor to ceiling
-const AFT = Z - HALF[1];                            // the aft wall, where the engine's chamber opens
-const FORE = Z + HALF[1];                           // the forward wall, with the turbolift's doors
-const PORT = X + HALF[0];
-const STARBOARD = X - HALF[0];
-const MOUTH = { half: 3.0, high: 4.2 };                          // the opening of the engine's chamber in the aft wall
-const DEEP = { z: AFT - 7, half: 0.5, low: 1.3, high: 2.2 };     // its far end: how far back, how wide, its floor and roof
-const RINGS = 12;                                                // frames of the chamber, mouth to far end
-const RAIL = AFT + 0.75;                                         // the railing in front of it
-const HATCH = { z: Z - 3.6, wide: 1.1, high: 2.2, sill: 0.15 };  // the Jefferies tube's hatch in the port wall
-const TUBE = { from: [PORT + 0.45, Y + HATCH.sill], to: [PORT + 4.5, Y + 3.6], wide: 1.5, high: 2.3 };
-const LANDING = { at: [PORT + 5.9, Y + 3.6, HATCH.z], half: [1.4, 1.0], tall: 2.3 };
-const DOOR = { at: [X, Y, FORE], wide: 1.4, high: 2.4 };                                // the turbolift's doors; its car's floor is to be just outside them
-const UNIT = { at: [X, Z + 0.4], half: [0.8, 0.5], high: 0.95 };                        // the dilithium unit in the middle of the floor
-const GALLERY = { x: STARBOARD + 0.75, z: [Z + 2.3, Z + 5.4], y: Y + 2.4, half: 0.6 };  // the gallery up on the starboard wall
-const LADDER = { x: GALLERY.x + GALLERY.half + 0.12, z: Z + 4.6 };                      // its red ladder, against its edge
+const { X, Y, Z, FORE, PORT, STARBOARD, RAIL, HATCH, TUBE, LANDING, DOOR, UNIT, GALLERY, LADDER, OUT, ALONE, UP, FOOT, STAND_IN, PLANT, galleries } = ENGINEERING;
+export const { AREAS, DOORWAYS } = ENGINEERING;
+
 const TAU = Math.PI * 2;
 export const FACE = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
@@ -181,79 +136,6 @@ export function keys(seed, rows = 3, cols = 10, back = '#0B0D10') {
   };
 }
 
-///////////////
-// The floor plan
-///////////////
-
-const floorOf = (shape, x, z) => (shape.floor ? shape.floor(x, z) : shape.y ?? 0);
-// The turbolift's area at this stop, if turbolift.js gives one: the one whose floor runs just
-// outside the doors, at this deck's height.
-const OUT = [DOOR.at[0], DOOR.at[2] + 0.45];
-const CAR = LIFT.find((area) => area.shapes.some((shape) => within(shape, OUT[0], OUT[1]) && Math.abs(floorOf(shape, OUT[0], OUT[1]) - Y) < 0.5));
-const ALONE = LIFT.length === 0;                    // no lift built yet: the stand-in panels carry the owner
-
-const UP = [LANDING.at[0] - 0.2, LANDING.at[1], LANDING.at[2]];
-const FOOT = [PORT - 0.95, Y, HATCH.z];             // where the ladder sets the owner down, before the hatch
-const T = LAYOUT.transporter;
-const STAND_IN = { call: [T.at[0] + T.half[0] - 0.06, T.at[1] + 1.4, T.at[2] + 2.6], back: [T.at[0] + 2.6, T.at[1], T.at[2] + 2.2] };
-
-export const AREAS = [
-  {
-    id: 'engineering',
-    name: 'Engineering',
-    zone: 'engineering',
-    origin: [X, Y, Z],
-    budget: 31000,
-    lights: 4,
-    spawn: { at: [X, Y, FORE - 0.9], facing: 0 },
-    shapes: [
-      { kind: 'rect', at: [X, Z], half: [HALF[0] - 0.4, HALF[1] - 0.4], y: Y },
-      { kind: 'rect', at: [DOOR.at[0], FORE + 0.05], half: [DOOR.wide / 2 - 0.1, 0.5], y: Y },   // through the turbolift's doors
-    ],
-    blocks: [
-      { at: [X, RAIL - 0.1], half: [MOUTH.half + 0.8, 0.45] },            // the railing before the engine
-      { at: [PORT - 0.75, Z + 1.6], half: [0.75, 3.75] },                 // the bank of consoles, port
-      { at: [STARBOARD + 1.05, Z], half: [0.95, 1.7] },                   // the chief engineer's station
-      { at: UNIT.at, half: [UNIT.half[0] + 0.05, UNIT.half[1] + 0.05] },  // the dilithium unit
-      { at: [LADDER.x, LADDER.z], half: [0.1, 0.32] },                    // the gallery's ladder
-    ],
-    anchors: {
-      railing: { at: [X, Y, RAIL + 0.6], facing: 0 },
-      chief: { at: [STARBOARD + 2.6, Y, Z], facing: Math.PI / 2 },
-      hatch: { at: FOOT, facing: -Math.PI / 2 },
-    },
-  },
-  {
-    id: 'jefferies',
-    name: 'Jefferies tube',
-    zone: 'engineering',
-    origin: LANDING.at,
-    budget: 4000,
-    lights: 1,
-    spawn: { at: UP, facing: -Math.PI / 2 },
-    shapes: [{ kind: 'rect', at: [LANDING.at[0], LANDING.at[2]], half: LANDING.half, y: LANDING.at[1] }],
-    blocks: [],
-    anchors: { junction: { at: UP, facing: -Math.PI / 2 } },
-  },
-  {
-    id: 'engineering-gallery',
-    name: 'Engineering gallery',
-    zone: 'engineering',
-    origin: [GALLERY.x, GALLERY.y, (GALLERY.z[0] + GALLERY.z[1]) / 2],
-    budget: 1500,
-    lights: 0,
-    spawn: { at: [GALLERY.x, GALLERY.y, LADDER.z], facing: -Math.PI / 2 },
-    shapes: [{ kind: 'rect', at: [GALLERY.x, (GALLERY.z[0] + GALLERY.z[1]) / 2], half: [GALLERY.half - 0.2, (GALLERY.z[1] - GALLERY.z[0]) / 2 - 0.25], y: GALLERY.y }],
-    blocks: [],
-  },
-];
-
-export const DOORWAYS = CAR ? [{ id: 'engineering-lift', between: [CAR.id, 'engineering'], at: DOOR.at, span: [DOOR.wide, DOOR.high], facing: 0 }] : [];
-
-///////////////
-// Surfaces
-///////////////
-
 // Deck plates: dark blue-grey squares with lighter seams and a bolt at each corner.
 function plates(pen, w, h) {
   pen.fillStyle = '#2D343C';
@@ -270,28 +152,6 @@ function plates(pen, w, h) {
   pen.strokeRect(w / 2 + 1.5, h / 2 + 1.5, w / 2 - 3, h / 2 - 3);
   pen.fillStyle = '#5D6873';
   for (const x of [8, w / 2 - 8, w / 2 + 8, w - 8]) for (const y of [8, h / 2 - 8, h / 2 + 8, h - 8]) pen.fillRect(x - 2, y - 2, 4, 4);
-}
-
-// The light behind the grille: bands of amber running to red, repeated down the chamber.
-function bands(pen, w, h) {
-  const fade = pen.createLinearGradient(0, 0, 0, h);
-  fade.addColorStop(0, '#3A0804');
-  fade.addColorStop(0.3, '#C2361A');
-  fade.addColorStop(0.5, '#FFC75A');
-  fade.addColorStop(0.7, '#C2361A');
-  fade.addColorStop(1, '#3A0804');
-  pen.fillStyle = fade;
-  pen.fillRect(0, 0, w, h);
-}
-
-// Lit strips down a column: a stack of bars, brighter at the middle.
-function strips(pen, w, h) {
-  pen.fillStyle = '#120806';
-  pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 14; i += 1) {
-    pen.fillStyle = i % 3 === 1 ? '#FFD27A' : '#FF7A2E';
-    pen.fillRect(w * 0.18, (i + 0.2) * (h / 14), w * 0.64, (h / 14) * 0.55);
-  }
 }
 
 // A board of the series' dials and level gauges over a row of keys.
@@ -412,7 +272,6 @@ function engineBoard(phase) {
       pen.fillRect(x, h * (0.76 - 0.62 * k), w * 0.07, h * 0.62 * k);
       text(pen, name, x + w * 0.035, h * 0.86, { font: `700 ${Math.round(h * 0.055)}px ${FACE}`, color: '#B8C0C8', align: 'center' });
     });
-    keys(41, 1, 12, '#121519')(pen, w * 0.58, h * 0.22);
     pen.save();
     pen.translate(w * 0.04, h * 0.66);
     keys(43, 2, 10, '#121519')(pen, w * 0.54, h * 0.26);
@@ -420,283 +279,394 @@ function engineBoard(phase) {
   };
 }
 
-///////////////
-// Building
-///////////////
+const ceiling = Y + PLANT.height;
+const span = FORE - PLANT.aft;
+const middle = (PLANT.aft + FORE) / 2;
+const steel = std('#465459', { rough: 0.4, metal: 0.28, emissive: '#1D2A30', ei: 0.23 });
+const edgeSteel = std('#758786', { rough: 0.34, metal: 0.38, emissive: '#2F4241', ei: 0.28, flat: false });
+const blackSteel = std('#1B262B', { rough: 0.55, metal: 0.22, emissive: '#28363A', ei: 0.23 });
+const tealPipe = std('#286C74', { rough: 0.31, metal: 0.32, emissive: '#214D50', ei: 0.24, flat: false });
+const paleTank = std('#93A49C', { rough: 0.43, metal: 0.25, emissive: '#334B46', ei: 0.29, flat: false });
+const yellow = std('#C59D41', { rough: 0.49, metal: 0.17, emissive: '#7C5422', ei: 0.27 });
+const flange = std('#A8462D', { rough: 0.47, metal: 0.24, emissive: '#67261A', ei: 0.25 });
+const amber = basic('#F8C381');
+const white = basic('#C2DEDB');
+const red = basic('#E43C2D');
 
-// The rings of the engine's chamber, mouth (k = 0) to far end (k = RINGS). Each is nearer the
-// next than the one before, as equal lengths of a long chamber would look from the railing, and
-// smaller toward the far end, so the walls run straight to it.
-function ringAt(k, out = 0) {
-  const f = 1 / (1 + k * 0.5);
-  const q = (1 - f) / (1 - 1 / (1 + RINGS * 0.5));
-  const e = out * (1 - 0.85 * q);
-  return {
-    z: AFT + (DEEP.z - AFT) * q,
-    half: MOUTH.half + (DEEP.half - MOUTH.half) * q + e,
-    low: Y + DEEP.low * q - e,
-    high: Y + MOUTH.high + (DEEP.high - MOUTH.high) * q + e,
-    q,
+function painted(color, draw, across, along, options = {}) {
+  const mat = std(color, options);
+  mat.map = tiled(256, draw, across, along);
+  return mat;
+}
+
+function grate(pen, w, h) {
+  pen.fillStyle = '#161E22';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16; i += 1) {
+    pen.fillStyle = '#626C6B';
+    pen.fillRect(i * w / 16, 0, 2, h);
+    pen.fillStyle = '#3A4648';
+    pen.fillRect(0, i * h / 16, w, 3);
+  }
+  for (let i = 0; i < 4; i += 1) {
+    pen.fillStyle = '#818D8B';
+    pen.fillRect(i * w / 4, 0, 4, h);
+    pen.fillRect(0, i * h / 4, w, 4);
+  }
+}
+
+function perforations(pen, w, h) {
+  const shade = pen.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, '#72969F');
+  shade.addColorStop(0.48, '#416E80');
+  shade.addColorStop(1, '#254650');
+  pen.fillStyle = shade;
+  pen.fillRect(0, 0, w, h);
+  for (let row = 0; row < 27; row += 1) {
+    for (let col = -1; col < 24; col += 1) {
+      const x = (col + (row % 2) * 0.5) * w / 24;
+      const y = (row + 0.25) * h / 27;
+      pen.fillStyle = '#8DB0B7';
+      pen.fillRect(x, y + 2, 4.5, 3.5);
+      pen.fillStyle = '#132B33';
+      pen.fillRect(x, y, 4.5, 3.5);
+    }
+  }
+}
+
+function seamSkin(pen, w, h) {
+  const gradient = pen.createLinearGradient(0, 0, 0, h);
+  gradient.addColorStop(0, '#657475');
+  gradient.addColorStop(0.06, '#D2D9CD');
+  gradient.addColorStop(0.26, '#B0B7A8');
+  gradient.addColorStop(0.75, '#939E95');
+  gradient.addColorStop(1, '#79877E');
+  pen.fillStyle = gradient;
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#73827B';
+  pen.fillRect(0, 0, 2, h);
+  for (let i = 0; i < 400; i += 1) {
+    pen.fillStyle = i % 2 ? 'rgba(40,49,43,0.15)' : 'rgba(220,225,211,0.18)';
+    pen.fillRect(hash(i * 7.1) * w, hash(i * 3.4 + 2) * h, 1 + hash(i * 11.9) * 5, 1);
+  }
+}
+
+function pipe(heap, material, points, radius, turns = 18, sides = 10) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  heap.put(material, new THREE.TubeGeometry(curve, turns, radius, sides, false));
+}
+
+function rail(heap, from, to, material = yellow, posts = 3) {
+  const [x, y, z] = from;
+  const bar = (a, b, radius) => {
+    const start = new THREE.Vector3(...a);
+    const end = new THREE.Vector3(...b);
+    const direction = end.clone().sub(start);
+    const section = new THREE.CylinderGeometry(radius, radius, direction.length(), 4, 1, true);
+    section.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize()));
+    heap.put(material, section, start.lerp(end, 0.5).toArray());
   };
-}
-
-// The chamber's four sides, ring to ring, into a pile: floor, roof, and the two walls. `across`
-// is how many times the texture repeats over a side, `along` how many times over each length.
-function chamber(heap, material, out, across, along) {
-  for (let k = 0; k < RINGS; k += 1) {
-    const a = ringAt(k, out);
-    const b = ringAt(k + 1, out);
-    const v0 = k * along;
-    const v1 = (k + 1) * along;
-    heap.put(material, quad([-a.half, a.low, a.z], [a.half, a.low, a.z], [b.half, b.low, b.z], [-b.half, b.low, b.z], [[0, v0], [across, v0], [across, v1], [0, v1]]));
-    heap.put(material, quad([-b.half, b.high, b.z], [b.half, b.high, b.z], [a.half, a.high, a.z], [-a.half, a.high, a.z], [[0, v1], [across, v1], [across, v0], [0, v0]]));
-    heap.put(material, quad([-a.half, a.high, a.z], [-a.half, a.low, a.z], [-b.half, b.low, b.z], [-b.half, b.high, b.z], [[0, v0], [across, v0], [across, v1], [0, v1]]));
-    heap.put(material, quad([a.half, a.low, a.z], [a.half, a.high, a.z], [b.half, b.high, b.z], [b.half, b.low, b.z], [[0, v0], [across, v0], [across, v1], [0, v1]]));
+  for (const h of [0.56, 1.04]) {
+    bar([x, y + h, z], [to[0], to[1] + h, to[2]], 0.033);
+  }
+  for (let i = 0; i < posts; i += 1) {
+    const a = i / (posts - 1);
+    const at = from.map((n, j) => n + a * (to[j] - n));
+    bar(at, [at[0], at[1] + 1.04, at[2]], 0.03);
   }
 }
 
-// A side of the chamber at a ring, as the line across it: floor, roof, port wall, starboard wall.
-const SIDES = [
-  [(r) => [-r.half, r.low], (r) => [r.half, r.low], 8],
-  [(r) => [-r.half, r.high], (r) => [r.half, r.high], 8],
-  [(r) => [-r.half, r.low], (r) => [-r.half, r.high], 6],
-  [(r) => [r.half, r.low], (r) => [r.half, r.high], 6],
-];
-
-// The grille: flat bars lying in the chamber's sides, some running its length to the far end and
-// some across it between the frames, every one narrower the further back it is.
-function grille(heap, material) {
-  const first = ringAt(0);
-  const last = ringAt(RINGS);
-  const width = (r) => 0.05 * (1 - 0.85 * r.q);
-  for (const [from, to, count] of SIDES) {
-    const [ax, ay] = from(first);
-    const [bx, by] = to(first);
-    const span = Math.hypot(bx - ax, by - ay);
-    const [dx, dy] = [(bx - ax) / span, (by - ay) / span];
-    for (let j = 1; j < count; j += 1) {
-      const f = j / count;
-      const at = (r) => {
-        const [sx, sy] = from(r);
-        const [ex, ey] = to(r);
-        return [sx + (ex - sx) * f, sy + (ey - sy) * f];
-      };
-      const [px, py] = at(first);
-      const [qx, qy] = at(last);
-      const w0 = width(first);
-      const w1 = width(last);
-      heap.put(material, quad([px - dx * w0, py - dy * w0, first.z], [px + dx * w0, py + dy * w0, first.z], [qx + dx * w1, qy + dy * w1, last.z], [qx - dx * w1, qy - dy * w1, last.z]));
-    }
-    for (let k = 0; k < RINGS; k += 1) {
-      const mid = ringAt(k + 0.5);
-      const reach = 0.5 * width(mid) / Math.max(0.05, Math.abs(ringAt(k + 1).z - ringAt(k).z));
-      const a = ringAt(k + 0.5 - reach);
-      const b = ringAt(k + 0.5 + reach);
-      heap.put(material, quad([...from(a), a.z], [...to(a), a.z], [...to(b), b.z], [...from(b), b.z]));
-    }
-  }
-}
-
-// The great conduits behind the grille: two pipes that run back from the mouth and up toward the
-// pylons, thinner and closer together the further back they go, ringed at every frame of the
-// chamber, with the light running down them toward the room.
-function conduits(zone) {
-  const metal = std('#5A6168', { rough: 0.4, metal: 0.6, flat: false });
-  metal.emissive.set('#FFFFFF');
-  metal.emissiveMap = tiled(128, bands, 1, 3);
-  metal.emissiveIntensity = 0.7;
-  const collar = std('#2A2F35', { rough: 0.5, metal: 0.4, flat: false });
-  const heap = pile(zone);
-  const near = AFT - 0.1;
-  const far = DEEP.z + 0.4;
-  for (const side of [-1, 1]) {
-    const from = new THREE.Vector3(side * (MOUTH.half + 0.7), Y + 0.9, near);
-    const to = new THREE.Vector3(side * 0.18, Y + 2.0, far);
-    const r0 = 0.6;
-    const r1 = 0.07;
-    const length = from.distanceTo(to);
-    const along = to.clone().sub(from).normalize();
-    const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along));
-    const pipe = new THREE.CylinderGeometry(r1, r0, length, 24, 1, true).toNonIndexed();
-    pipe.applyMatrix4(turn);
-    heap.put(metal, pipe, from.clone().lerp(to, 0.5).toArray());
-    for (let k = 1; k < RINGS; k += 1) {
-      const r = ringAt(k);
-      const f = (r.z - near) / (far - near);
-      if (f <= 0.02 || f >= 0.98) continue;
-      const radius = (r0 + (r1 - r0) * f) * 1.14;
-      const band = new THREE.CylinderGeometry(radius, radius, 0.1 * (1 - 0.85 * r.q), 20, 1, false).toNonIndexed();
-      band.applyMatrix4(turn);
-      heap.put(collar, band, from.clone().lerp(to, f).toArray());
-    }
-  }
-  const meshes = heap.done();
-  return meshes.find((mesh) => mesh.material === metal);
-}
-
-// The grille across the mouth: a diamond mesh of thin bars, through which the chamber is seen.
-function screen(zone) {
-  const heap = pile(zone);
-  const bar = std('#1C2024', { rough: 0.5, metal: 0.5 });
-  const [x0, x1] = [-MOUTH.half, MOUTH.half];
-  const [y0, y1] = [Y, Y + MOUTH.high];
-  const z = AFT - 0.06;
-  const cell = 0.42;
-  // Each line x + d * y = c, clipped to the mouth.
-  for (const d of [-1, 1]) {
-    for (let c = -12; c <= 12; c += cell) {
-      const ends = [];
-      for (const x of [x0, x1]) {
-        const y = (c - x) / d + Y;
-        if (y >= y0 - 1e-6 && y <= y1 + 1e-6) ends.push([x, y]);
-      }
-      for (const y of [y0, y1]) {
-        const x = c - d * (y - Y);
-        if (x > x0 + 1e-6 && x < x1 - 1e-6) ends.push([x, y]);
-      }
-      if (ends.length < 2) continue;
-      const [[ax, ay], [bx, by]] = ends;
-      if (Math.hypot(bx - ax, by - ay) < 0.05) continue;
-      heap.rod(bar, [ax, ay, z], [bx, by, z], 0.016, 4);
-    }
-  }
-  for (const y of [y0 + 0.02, y1 - 0.02]) heap.box(bar, MOUTH.half * 2, 0.06, 0.06, [X, y, z]);
-  heap.done();
-}
-
-// The engine: the chamber's grille and the light behind it, its frames getting smaller and
-// closer to the far end, where the core burns; the railing before it, and a lit column each side.
-function engine(zone, own) {
-  const heap = pile(zone);
-  const metal = std('#3A4148', { rough: 0.55, metal: 0.4 });
-  const bars = std('#1E2226', { rough: 0.6, metal: 0.3, side: THREE.DoubleSide });
-  const light = basic('#FFFFFF', { side: THREE.DoubleSide });
-  light.map = tiled(128, bands);
-  grille(heap, bars);
-  // The frames of the chamber, one at each ring, thinner as they go back.
-  for (let k = 1; k < RINGS; k += 1) {
-    const r = ringAt(k);
-    const t = 0.12 * (1 - 0.82 * r.q);
-    const mid = (r.low + r.high) / 2;
-    heap.box(metal, r.half * 2 + t, t, t, [0, r.high, r.z]);
-    heap.box(metal, r.half * 2 + t, t, t, [0, r.low, r.z]);
-    heap.box(metal, t, r.high - r.low, t, [-r.half, mid, r.z]);
-    heap.box(metal, t, r.high - r.low, t, [r.half, mid, r.z]);
-  }
-  heap.done();
-  // The light behind the grille, apart so its bands can run toward the room.
-  const shell = pile(zone);
-  chamber(shell, light, 0.16, 1, 0.25);
-  const [glowing] = shell.done();
-  glowing.name = 'engineering-chamber';
-  // The far end: the core, a hot disc behind its own lattice.
-  const core = basic('#FFE7A8');
-  const end = ringAt(RINGS, 0.16);
-  const disc = cyl(zone, end.half * 0.9, end.half * 0.9, 0.04, core, 0, (end.low + end.high) / 2, end.z + 0.03, 24, false);
-  disc.rotation.x = Math.PI / 2;
-  const backing = box(zone, end.half * 2 + 0.3, end.high - end.low + 0.3, 0.05, basic('#5A1608'), 0, (end.low + end.high) / 2, end.z - 0.03, false);
-  backing.name = 'engineering-core-back';
-  const halo = glow(zone, '#FFB45A', 2.6, 0, (end.low + end.high) / 2, end.z + 0.3, 0.9);
-  // The railing: posts and two rails of red tube, and a return to the wall at each end.
-  const rail = std('#B8302A', { rough: 0.45, metal: 0.2, flat: false });
-  const posts = pile(zone);
-  const ends = MOUTH.half + 0.7;
-  for (let i = -4; i <= 4; i += 1) posts.cyl(rail, 0.035, 0.035, 1.05, [(i / 4) * ends, Y + 0.525, RAIL], [0, 0, 0], 8);
-  for (const high of [0.55, 1.05]) {
-    posts.rod(rail, [-ends, Y + high, RAIL], [ends, Y + high, RAIL], 0.042, 10);
-    for (const side of [-1, 1]) posts.rod(rail, [side * ends, Y + high, RAIL], [side * ends, Y + high, AFT + 0.02], 0.042, 10);
-  }
-  // The lit columns either side of the mouth.
-  const column = basic('#FFFFFF');
-  column.map = canvasTex(64, 512, strips);
-  for (const side of [-1, 1]) {
-    const x = side * (MOUTH.half + 0.38);
-    posts.box(metal, 0.5, MOUTH.high, 0.24, [x, Y + MOUTH.high / 2, AFT + 0.12]);
-    posts.put(column, new THREE.PlaneGeometry(0.3, MOUTH.high - 0.3), [x, Y + MOUTH.high / 2, AFT + 0.245]);
-  }
-  const lit = posts.done().find((mesh) => mesh.material === column);
-  own.chamber = glowing;
-  own.pipes = conduits(zone);
-  screen(zone);
-  own.columns = lit;
-  own.core = core;
-  own.halo = halo;
-}
-
-// The room's shell: deck, ceiling and its light panels, the four walls with their ribs, the
-// opening of the engine's chamber, the hatch's opening and the turbolift's doorway.
 function shell(zone) {
   const heap = pile(zone);
-  const deck = std('#FFFFFF', { rough: 0.8 });
-  deck.map = tiled(256, plates, HALF[0], HALF[1]);
-  const wall = std('#8C969E', { rough: 0.85 });
-  const rib = std('#59636B', { rough: 0.7 });
-  const band = std('#3E464E', { rough: 0.7 });
-  const roof = std('#2B3037', { rough: 0.9 });
-  const panel = basic('#AEBBC8');
-  box(zone, HALF[0] * 2, 0.1, HALF[1] * 2, deck, X, Y - 0.05, Z, false);
-  heap.box(roof, HALF[0] * 2, 0.1, HALF[1] * 2, [X, Y + TALL + 0.05, Z]);
-  for (const x of [-3.5, 0, 3.5]) heap.box(panel, 0.4, 0.03, HALF[1] * 2 - 2, [X + x, Y + TALL - 0.01, Z]);
-  const skin = 0.2;
-  // Aft wall, round the mouth.
-  const side = (HALF[0] - MOUTH.half) / 2;
-  for (const s of [-1, 1]) heap.box(wall, side * 2, TALL, skin, [X + s * (MOUTH.half + side), Y + TALL / 2, AFT - skin / 2]);
-  heap.box(wall, MOUTH.half * 2, TALL - MOUTH.high, skin, [X, Y + (TALL + MOUTH.high) / 2, AFT - skin / 2]);
-  heap.box(band, MOUTH.half * 2 + 0.6, 0.4, 0.3, [X, Y + MOUTH.high + 0.2, AFT + 0.05]);
-  // Starboard wall, whole.
-  heap.box(wall, skin, TALL, HALF[1] * 2, [STARBOARD - skin / 2, Y + TALL / 2, Z]);
-  // Port wall, round the hatch.
-  const h0 = HATCH.z - HATCH.wide / 2;
-  const h1 = HATCH.z + HATCH.wide / 2;
-  heap.box(wall, skin, TALL, h0 - AFT, [PORT + skin / 2, Y + TALL / 2, (AFT + h0) / 2]);
-  heap.box(wall, skin, TALL, FORE - h1, [PORT + skin / 2, Y + TALL / 2, (h1 + FORE) / 2]);
-  heap.box(wall, skin, TALL - HATCH.sill - HATCH.high, HATCH.wide, [PORT + skin / 2, Y + (TALL + HATCH.sill + HATCH.high) / 2, HATCH.z]);
-  heap.box(wall, skin, HATCH.sill, HATCH.wide, [PORT + skin / 2, Y + HATCH.sill / 2, HATCH.z]);
-  // The hatch's frame.
-  heap.box(band, 0.08, 0.12, HATCH.wide + 0.24, [PORT - 0.04, Y + HATCH.sill + HATCH.high + 0.06, HATCH.z]);
-  for (const s of [-1, 1]) heap.box(band, 0.08, HATCH.high + 0.12, 0.12, [PORT - 0.04, Y + HATCH.sill + HATCH.high / 2, HATCH.z + s * (HATCH.wide / 2 + 0.06)]);
-  // Forward wall, two skins with the doors' pocket between them.
-  const dw = DOOR.wide / 2;
-  for (const face of [-0.11, 0.11]) {
-    for (const s of [-1, 1]) heap.box(wall, HALF[0] - dw, TALL, 0.06, [X + s * (dw + (HALF[0] - dw) / 2), Y + TALL / 2, FORE + face]);
-    heap.box(wall, DOOR.wide, TALL - DOOR.high, 0.06, [X, Y + (TALL + DOOR.high) / 2, FORE + face]);
+  const deck = painted('#A7B1AD', plates, 7, 6, { rough: 0.55, metal: 0.18 });
+  const liner = painted('#718588', plates, 3, 1.3, { rough: 0.6, emissive: '#263B3C', ei: 0.28 });
+  const tray = painted('#606966', grate, 1, 8, { rough: 0.49, metal: 0.26, emissive: '#2D3430', ei: 0.17 });
+  heap.box(deck, PLANT.half * 2, 0.18, span + 0.04, [0, Y - 0.09, middle]);
+  heap.box(deck, DOOR.wide, 0.08, 0.9, [X, Y - 0.04, FORE + 0.28]);
+  heap.box(blackSteel, PLANT.half * 2, 0.15, span, [0, ceiling + 0.04, middle]);
+  const tubeSides = [HATCH.z - TUBE.wide / 2 - 0.09, HATCH.z + TUBE.wide / 2 + 0.09];
+  const [tubeFoot, tubeHead] = [TUBE.from, TUBE.to];
+  const passY = tubeFoot[1] + (tubeHead[1] - tubeFoot[1]) * (PLANT.half - tubeFoot[0]) / (tubeHead[0] - tubeFoot[0]);
+  for (const s of [-1, 1]) {
+    const runs = s > 0 ? [[PLANT.aft, tubeSides[0]], [tubeSides[1], FORE]] : [[PLANT.aft, FORE]];
+    for (const [a, b] of runs) {
+      heap.box(liner, 0.15, PLANT.height, b - a, [s * PLANT.half, Y + PLANT.height / 2, (a + b) / 2]);
+    }
+    heap.box(liner, PLANT.half - DOOR.wide / 2, PLANT.height, 0.22, [s * (PLANT.half + DOOR.wide / 2) / 2, Y + PLANT.height / 2, FORE]);
+    for (const z of [FORE - 1.3, Z, Z - 3.4, PLANT.aft + 1.4]) {
+      if (s > 0 && z > tubeSides[0] && z < tubeSides[1]) continue;
+      heap.box(blackSteel, 0.45, PLANT.height, 0.5, [s * 8.8, Y + PLANT.height / 2, z]);
+      heap.box(edgeSteel, 0.15, PLANT.height, 0.11, [s * 8.54, Y + PLANT.height / 2, z]);
+      heap.box(blackSteel, 0.22, 0.6, 0.16, [s * 8.44, Y + 2, z]);
+      heap.box(amber, 0.03, 0.35, 0.055, [s * 8.31, Y + 2.04, z]);
+    }
   }
-  for (const s of [-1, 1]) heap.box(band, 0.08, DOOR.high, 0.3, [X + s * (dw - 0.04), Y + DOOR.high / 2, FORE]);
-  heap.box(band, DOOR.wide, 0.1, 0.3, [X, Y + DOOR.high - 0.05, FORE]);
-  // Ribs down the side walls, a band at waist height and a cornice under the ceiling.
-  for (let z = AFT + 1.2; z < FORE - 0.5; z += 1.6) {
-    heap.box(rib, 0.16, TALL, 0.18, [STARBOARD + 0.08, Y + TALL / 2, z]);
-    if (Math.abs(z - HATCH.z) > 1) heap.box(rib, 0.16, TALL, 0.18, [PORT - 0.08, Y + TALL / 2, z]);
+  for (const [a, b] of [[Y, passY - 0.13], [passY + TUBE.high + 0.14, ceiling]]) {
+    heap.box(liner, 0.15, b - a, tubeSides[1] - tubeSides[0], [PLANT.half, (a + b) / 2, HATCH.z]);
   }
-  for (const x of [STARBOARD + 0.03, PORT - 0.03]) {
-    heap.box(band, 0.06, 0.12, HALF[1] * 2, [x, Y + TALL - 0.45, Z]);
-    heap.box(band, 0.06, 0.1, HALF[1] * 2, [x, Y + 0.12, Z]);
+  heap.box(liner, PLANT.half * 2, PLANT.height, 0.15, [0, Y + PLANT.height / 2, PLANT.aft]);
+  heap.box(blackSteel, DOOR.wide, PLANT.height - DOOR.high, 0.24, [X, Y + (DOOR.high + PLANT.height) / 2, FORE]);
+  for (const s of [-1, 1]) {
+    heap.box(edgeSteel, 0.19, DOOR.high + 0.21, 0.26, [s * (DOOR.wide + 0.12) / 2, Y + DOOR.high / 2, FORE - 0.02]);
+    heap.box(white, 0.045, DOOR.high * 0.77, 0.018, [s * (DOOR.wide + 0.14) / 2, Y + DOOR.high / 2, FORE - 0.16]);
   }
-  heap.box(band, HALF[0] * 2, 0.12, 0.06, [X, Y + TALL - 0.45, FORE - 0.17]);
-  for (const x of [-5.2, -2.6, 2.6, 5.2]) heap.box(rib, 0.18, TALL, 0.14, [X + x, Y + TALL / 2, FORE - 0.18]);
-  for (const x of [-5.6, 5.6]) heap.box(rib, 0.18, TALL - MOUTH.high, 0.14, [X + x, Y + (TALL + MOUTH.high) / 2, AFT + 0.07]);
-  // Pipes up the corners and a duct along the top of the starboard wall.
-  const pipe = std('#7C858E', { rough: 0.45, metal: 0.5, flat: false });
-  for (const [x, z] of [[STARBOARD + 0.3, AFT + 0.3], [PORT - 0.3, AFT + 0.3], [STARBOARD + 0.3, FORE - 0.3], [PORT - 0.3, FORE - 0.3]]) {
-    heap.cyl(pipe, 0.11, 0.11, TALL, [x, Y + TALL / 2, z], [0, 0, 0], 10);
-    for (const y of [0.4, 2.2, 4.0]) heap.cyl(band, 0.14, 0.14, 0.1, [x, Y + y, z], [0, 0, 0], 10);
+  heap.box(edgeSteel, DOOR.wide + 0.33, 0.16, 0.28, [X, Y + DOOR.high + 0.08, FORE]);
+  for (const s of [-1, 1]) {
+    heap.box(blackSteel, 0.61, 0.53, span, [s * 2.8, ceiling - 0.21, middle]);
+    heap.box(tray, 0.74, 0.071, span - 0.25, [s * 4.53, ceiling - 0.63, middle]);
+    for (const [i, shift] of [-0.20, 0, 0.20].entries()) {
+      heap.rod(i === 1 ? edgeSteel : blackSteel, [s * 4.53 + shift, ceiling - 0.75, PLANT.aft + 0.1],
+        [s * 4.53 + shift, ceiling - 0.75, FORE - 0.24], 0.041, 6);
+    }
+    for (const offset of [-0.28, 0.28]) heap.box(steel, 0.054, 0.09, span, [s * 4.53 + offset, ceiling - 0.59, middle]);
   }
-  heap.rod(pipe, [STARBOARD + 0.35, Y + TALL - 0.25, AFT + 0.6], [STARBOARD + 0.35, Y + TALL - 0.25, FORE - 0.6], 0.16, 10);
+  for (let i = 0; i < 6; i += 1) {
+    const z = FORE - 0.8 - i * 2.85;
+    for (const s of [-1, 1]) {
+      heap.box(edgeSteel, 0.36, 0.06, 2.8, [s * 2.8, ceiling - 0.4, z]);
+      heap.box(steel, 3.16, 0.13, 1.78, [s * 1.53, ceiling - 0.15, z - 1.1]);
+      for (let bar = -1; bar <= 1; bar += 1) {
+        heap.box(i % 3 === 2 || bar !== 0 ? steel : white, 0.99, 0.055, 1.55, [s * 1.53 + bar * 1.02, ceiling - 0.22, z - 1.1]);
+      }
+    }
+    heap.box(blackSteel, PLANT.half * 2, 0.48, 0.34, [0, ceiling - 0.27, z]);
+    heap.box(steel, PLANT.half * 2, 0.06, 0.53, [0, ceiling - 0.53, z]);
+    for (let bolt = -8; bolt <= 8; bolt += 2) {
+      heap.cyl(edgeSteel, 0.035, 0.035, 0.048, [bolt, ceiling - 0.54, z - 0.18], [0, 0, 0], 6);
+    }
+    heap.box(blackSteel, 0.36, 0.14, 0.25, [i % 2 ? -2.8 : 2.8, ceiling - 0.54, z]);
+    heap.box(red, 0.23, 0.045, 0.08, [i % 2 ? -2.8 : 2.8, ceiling - 0.62, z]);
+    for (const s of [-1, 1]) {
+      heap.box(blackSteel, 0.31, 0.39, 0.26, [s * 4.53, ceiling - 0.76, z]);
+      heap.box(blackSteel, 0.22, 0.44, 0.13, [s * 6.4, ceiling - 0.81, z]);
+      heap.box(i % 3 ? amber : red, 0.083, 0.27, 0.04, [s * 6.4, ceiling - 0.86, z + 0.071]);
+      heap.box(blackSteel, 0.16, 0.21, 0.31, [s * 2.8, ceiling - 0.75, z - 0.94]);
+      heap.box(i % 2 ? red : amber, 0.069, 0.033, 0.18, [s * 2.8, ceiling - 0.871, z - 0.94]);
+    }
+  }
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i += 1) {
+      const x = s * (5.7 + 0.26 * i);
+      const y = ceiling - 0.78 - 0.17 * i;
+      pipe(heap, i === 1 ? edgeSteel : blackSteel, [[x, Y + 1.2, PLANT.aft + 0.48], [x, y - 0.7, PLANT.aft + 0.48], [x, y, PLANT.aft + 1.2], [x, y, FORE - 0.35]], 0.08);
+    }
+  }
+  // The old maintenance sill is inside a projecting steel service enclosure.
+  for (const s of [-1, 1]) {
+    heap.box(liner, 0.22, 3.25, 0.85, [PORT + 0.07, Y + 1.62, HATCH.z + s * 0.98]);
+    heap.box(steel, 0.24, 3.28, 0.16, [PORT - 0.06, Y + 1.64, HATCH.z + s * (HATCH.wide / 2 + 0.04)]);
+    heap.box(amber, 0.018, 0.55, 0.045, [PORT - 0.19, Y + 1.85, HATCH.z + s * 0.68]);
+  }
+  heap.box(steel, 0.24, 0.73, HATCH.wide + 0.2, [PORT + 0.02, Y + 2.77, HATCH.z]);
+  heap.box(blackSteel, 1.62, 0.15, 2.98, [PORT + 0.59, Y + 3.24, HATCH.z]);
+  heap.box(liner, 1.5, 3.21, 0.16, [PORT + 0.69, Y + 1.6, HATCH.z - 1.42]);
+  heap.box(liner, 1.5, 3.21, 0.16, [PORT + 0.69, Y + 1.6, HATCH.z + 1.42]);
+  for (const x of [-2.6, 2.6]) {
+    heap.box(yellow, 0.045, 0.008, 4.35, [x, Y + 0.004, FORE - 3.15]);
+    heap.box(blackSteel, 0.19, 0.012, 4.35, [x + Math.sign(x) * 0.2, Y + 0.004, FORE - 3.15]);
+  }
+  rail(heap, [-3.65, Y, RAIL - 0.1], [3.65, Y, RAIL - 0.1], edgeSteel, 6);
   heap.done();
-  // Boards of dials either side of the turbolift's doors, their needles real.
-  for (const x of [-3.9, 3.9]) {
-    sign(zone, 2.0, 1.1, gauges(60 + x, false), { x: X + x, y: Y + 1.7, z: FORE - 0.15, ry: Math.PI, ppm: 200 });
-    needles(zone, [X + x, Y + 1.7, FORE - 0.15], Math.PI, 2.0, 1.1);
+}
+
+function pressureVessels(zone) {
+  const heap = pile(zone);
+  const skin = painted('#D3E0D3', seamSkin, 10, 2, { rough: 0.39, metal: 0.24, flat: false, emissive: '#374C46', ei: 0.26 });
+  const filterSkin = painted('#C5DCDF', perforations, 5, 1, { rough: 0.42, metal: 0.28, flat: false, emissive: '#416775', ei: 0.22 });
+  for (const [i, { at: [x, z], r }] of PLANT.tanks.entries()) {
+    const rimY = Y + (i === 0 ? 1.63 : 2.04);
+    heap.cyl(blackSteel, r - 0.1, r + 0.02, 0.18, [x, Y + 0.1, z], [0, 0, 0], 32);
+    heap.cyl(skin, r, r, rimY - Y - 0.18, [x, (rimY + Y + 0.18) / 2, z], [0, 0, 0], 36);
+    const profile = [[0, 0.64], [0.18, 0.63], [0.44, 0.58], [0.66, 0.48], [0.84, 0.31], [0.95, 0.14], [1, 0]]
+      .reverse().map(([u, v]) => new THREE.Vector2(u * r, v));
+    heap.put(paleTank, new THREE.LatheGeometry(profile, 36), [x, rimY, z]);
+    heap.cyl(edgeSteel, r + 0.035, r + 0.035, 0.08, [x, rimY + 0.02, z], [0, 0, 0], 36);
+    heap.cyl(edgeSteel, 0.57, 0.67, 0.12, [x, rimY + 0.63, z], [0, 0, 0], 20);
+    heap.cyl(blackSteel, 0.42, 0.51, 0.08, [x, rimY + 0.72, z], [0, 0, 0], 18);
+    for (let n = 0; n < 18; n += 1) {
+      const a = TAU * n / 18;
+      heap.cyl(blackSteel, 0.033, 0.033, 0.028, [x + 0.52 * Math.cos(a), rimY + 0.697, z + 0.52 * Math.sin(a)], [0, 0, 0], 6);
+    }
+    const sx = Math.sign(x);
+    pipe(heap, edgeSteel, [[x, rimY + 0.8, z], [x, rimY + 1.1, z], [x + sx * 0.4, rimY + 1.5, z], [x + sx * 2.2, rimY + 1.5, z], [x + sx * 2.65, rimY + 1.22, z], [x + sx * 2.65, Y + 0.2, z]], 0.16, 22);
+    sign(zone, 0.61, 0.16, placard(i === 0 ? 'RESERVOIR 01' : 'RESERVOIR 02', '#26271F', '#AD9464'), { x, y: rimY - 0.32, z: z + r + 0.015, ppm: 240 });
+  }
+  const { at: [x, z], r, height } = PLANT.filter;
+  heap.cyl(blackSteel, r + 0.04, r + 0.075, 0.31, [x, Y + 0.16, z], [0, 0, 0], 40);
+  for (let i = 0; i < 5; i += 1) {
+    const y = Y + 0.32 + i * 0.75;
+    heap.cyl(filterSkin, r, r, 0.75, [x, y + 0.375, z], [0, 0, 0], 40);
+    heap.cyl(edgeSteel, r + 0.031, r + 0.036, 0.097, [x, y, z], [0, 0, 0], 40);
+  }
+  heap.cyl(paleTank, r * 0.82, r + 0.03, 0.24, [x, Y + height - 0.24, z], [0, 0, 0], 40);
+  heap.cyl(edgeSteel, r * 0.63, r * 0.82, 0.12, [x, Y + height - 0.06, z], [0, 0, 0], 32);
+  for (const a of [-1.7, -0.18, 1.35, 3.0]) {
+    const cx = x + Math.sin(a) * r;
+    const cz = z + Math.cos(a) * r;
+    heap.box(steel, 0.075, 3.74, 0.07, [cx, Y + 2.17, cz], [0, a, 0]);
+    heap.box(edgeSteel, 0.035, 3.72, 0.02, [cx + Math.sin(a) * 0.044, Y + 2.17, cz + Math.cos(a) * 0.044], [0, a, 0]);
+  }
+  heap.done();
+}
+
+function valve(heap, x, y, z, turn, material) {
+  const radius = 0.2;
+  heap.put(material, new THREE.TorusGeometry(radius, 0.021, 6, 16), [x, y, z], [0, turn, 0]);
+  for (let i = 0; i < 3; i += 1) {
+    const a = TAU * i / 3;
+    const h = radius * Math.cos(a);
+    heap.rod(material, [x, y, z], [x + h * Math.cos(turn), y + radius * Math.sin(a), z - h * Math.sin(turn)], 0.014, 5);
+  }
+  heap.cyl(edgeSteel, 0.048, 0.048, 0.085, [x, y, z], [Math.PI / 2, 0, -turn], 10);
+}
+
+function flowTexture(pen, w, h) {
+  pen.fillStyle = 'rgba(22,66,79,0.37)';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 36; i += 1) {
+    const x = hash(i * 71 + 9) * w;
+    const y = hash(i * 13 + 61) * h;
+    const radius = 9 + hash(i * 17 + 31) * 31;
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(-0.16 + Math.sin(i * 7.82) * 0.33);
+    pen.scale(0.33 + hash(i * 41) * 0.7, 1.36);
+    const eddy = pen.createRadialGradient(0, 0, 0, 0, 0, radius);
+    eddy.addColorStop(0, i % 3 ? 'rgba(164,233,226,0.38)' : 'rgba(8,43,62,0.74)');
+    eddy.addColorStop(0.61, i % 3 ? 'rgba(79,168,178,0.36)' : 'rgba(17,65,75,0.43)');
+    eddy.addColorStop(1, 'rgba(3,26,25,0)');
+    pen.fillStyle = eddy;
+    pen.fillRect(-radius, -radius, radius * 2, radius * 2);
+    pen.restore();
+  }
+  for (let i = 0; i < 73; i += 1) {
+    const x = hash(i * 73 + 21) * w;
+    const y = hash(i * 11 + 23) * h;
+    const length = 8 + hash(i * 9 + 3) * 63;
+    pen.strokeStyle = i % 4 === 0 ? 'rgba(222,252,250,0.57)' : 'rgba(128,217,219,0.24)';
+    pen.lineWidth = 0.7 + hash(i * 19 + 9) * 2;
+    for (const d of [-h, 0, h]) {
+      pen.beginPath();
+      pen.moveTo(x, y + d);
+      pen.bezierCurveTo(x + 6, y + d + length * 0.31, x - 7, y + d + length * 0.76, x + 4, y + d + length);
+      pen.stroke();
+    }
+  }
+  for (let i = 0; i < 62; i += 1) {
+    pen.strokeStyle = 'rgba(192,246,243,0.39)';
+    pen.lineWidth = 1;
+    pen.beginPath();
+    pen.arc(hash(i * 7 + 3) * w, hash(i * 5 + 1) * h, 0.8 + hash(i * 3 + 5) * 2, 0, TAU);
+    pen.stroke();
   }
 }
 
-// The needles of a board of dials (gauges), each on its pivot over its dial's middle, for idle to
-// swing. `at` is the board's middle and `turn` the way it faces.
+function coolant(zone, own) {
+  const heap = pile(zone);
+  const { at: [x, z], diameter, span: length } = PLANT.coolant;
+  const r = diameter / 2;
+  const y = Y + 0.83;
+  const along = [0, 0, Math.PI / 2];
+  const flow = tiled(256, flowTexture, 2, 2.3);
+  const water = basic('#B2ECE9', { opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+  water.map = flow;
+  own.flow = flow;
+  const glass = basic('#96C9D0', { opacity: 0.13, depthWrite: false });
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(r, r, length, 32, 1, true), glass);
+  outer.position.set(x, y, z);
+  outer.rotation.z = Math.PI / 2;
+  outer.renderOrder = 4;
+  zone.add(outer);
+  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.91, r * 0.91, length - 0.04, 28, 1, true), water);
+  liquid.position.set(x, y - 0.014, z);
+  liquid.rotation.z = Math.PI / 2;
+  liquid.renderOrder = 3;
+  zone.add(liquid);
+  const tint = basic('#88DFE0', { opacity: 0.24, depthWrite: false });
+  const streak = basic('#D5F1E9', { opacity: 0.58, depthWrite: false });
+  for (const [a, m, width] of [[0.55, tint, 0.023], [0.7, streak, 0.009], [1.12, tint, 0.014], [2.12, streak, 0.008]]) {
+    heap.rod(m, [x - length / 2, y + r * Math.sin(a), z + r * Math.cos(a)], [x + length / 2, y + r * Math.sin(a), z + r * Math.cos(a)], width, 4);
+  }
+  for (const s of [-1, 1]) {
+    const end = x + s * length / 2;
+    heap.cyl(flange, r + 0.115, r + 0.115, 0.15, [end, y, z], along, 28);
+    heap.cyl(edgeSteel, r + 0.06, r + 0.06, 0.055, [end - s * 0.1, y, z], along, 28);
+    heap.cyl(blackSteel, r - 0.035, r - 0.035, 0.4, [end + s * 0.2, y, z], along, 20);
+    heap.cyl(flange, r + 0.045, r + 0.045, 0.055, [end + s * 0.41, y, z], along, 24);
+    for (let i = 0; i < 12; i += 1) {
+      const a = TAU * i / 12;
+      heap.cyl(edgeSteel, 0.028, 0.028, 0.19, [end, y + Math.sin(a) * (r + 0.076), z + Math.cos(a) * (r + 0.076)], along, 6);
+    }
+    heap.box(blackSteel, 0.38, 0.12, 0.97, [end, Y + 0.06, z]);
+    heap.box(steel, 0.17, 0.56, 0.41, [end, Y + 0.37, z]);
+  }
+  // The red instrument cage, counter and finned valve actuator share the tube's skid.
+  const cx = x + length / 2 + 0.51;
+  heap.box(steel, 0.54, 1.14, 0.56, [cx, Y + 0.57, z]);
+  heap.box(blackSteel, 0.69, 0.71, 0.53, [cx, Y + 1.44, z]);
+  for (const s of [-1, 1]) {
+    heap.box(flange, 0.071, 0.72, 0.56, [cx + s * 0.33, Y + 1.44, z]);
+    heap.box(flange, 0.69, 0.056, 0.56, [cx, Y + 1.44 + s * 0.35, z]);
+  }
+  for (let i = 0; i < 6; i += 1) {
+    heap.box(edgeSteel, 0.18, 0.026, 0.06, [cx + 0.16, Y + 0.37 + i * 0.074, z + 0.29]);
+    heap.box(blackSteel, 0.13, 0.026, 0.018, [cx - 0.145, Y + 0.37 + i * 0.074, z + 0.29]);
+  }
+  heap.cyl(edgeSteel, 0.115, 0.115, 0.06, [cx - 0.13, Y + 0.93, z + 0.3], [Math.PI / 2, 0, 0], 16);
+  heap.cyl(blackSteel, 0.083, 0.083, 0.062, [cx - 0.13, Y + 0.93, z + 0.315], [Math.PI / 2, 0, 0], 14);
+  heap.done();
+  sign(zone, 0.56, 0.61, (pen, w, h) => {
+    pen.fillStyle = '#182932';
+    pen.fillRect(0, 0, w, h);
+    text(pen, 'FLOW / 03', w / 2, h * 0.19, { font: fitFont(pen, 'FLOW / 03', w * 0.8, h * 0.115, FACE, 700), color: '#B1C2B9', align: 'center' });
+    text(pen, '88', w / 2, h * 0.69, { font: `700 ${Math.round(h * 0.55)}px monospace`, color: '#DEC180', align: 'center' });
+    pen.fillStyle = '#719DAD';
+    for (let i = 0; i < 5; i += 1) pen.fillRect(w * (0.18 + i * 0.14), h * 0.82, w * 0.08, h * 0.04);
+  }, { x: cx, y: Y + 1.44, z: z + 0.282, ppm: 320 });
+}
+
+function machinery(zone) {
+  const heap = pile(zone);
+  const z = PLANT.coolant.at[1] - 0.73;
+  pipe(heap, tealPipe, [[-4.13, Y + 2.37, z], [-2.3, Y + 2.37, z], [-1.95, Y + 2.79, z], [-1.95, Y + 4.22, z], [-1.55, Y + 4.73, z], [0.85, Y + 4.73, z]], 0.17, 26);
+  pipe(heap, tealPipe, [[-0.26, Y + 0.18, z], [-0.26, Y + 3.93, z], [0.23, Y + 4.3, z], [2.75, Y + 4.3, z], [3.11, Y + 4.78, z], [3.11, Y + 4.78, z - 2.5]], 0.19, 28);
+  pipe(heap, edgeSteel, [[-4.3, Y + 1.97, z - 0.29], [0.47, Y + 1.97, z - 0.29], [0.86, Y + 2.38, z - 0.29], [0.86, Y + 5.84, z - 0.29], [1.42, Y + 6.18, z - 0.29]], 0.085, 22);
+  for (const [x, h] of [[-0.26, 1.77], [-1.95, 3.56], [2.52, 4.3]]) {
+    heap.cyl(edgeSteel, 0.22, 0.22, 0.08, [x, Y + h, z], [0, 0, x === 2.52 ? Math.PI / 2 : 0], 14);
+    heap.cyl(tealPipe, 0.12, 0.12, 0.33, [x, Y + h, z + 0.18], [Math.PI / 2, 0, 0], 12);
+    valve(heap, x, Y + h, z + 0.35, 0, h > 4 ? yellow : edgeSteel);
+  }
+  for (const x of [-2.55, 2.58]) {
+    heap.box(steel, 0.14, 5.44, 0.17, [x, Y + 2.72, z - 0.36]);
+    heap.box(edgeSteel, 0.32, 0.09, 0.34, [x, Y + 0.045, z - 0.36]);
+    heap.box(amber, 0.06, 0.25, 0.045, [x, Y + 3.7, z - 0.255]);
+  }
+  heap.box(steel, 5.28, 0.16, 0.18, [0, Y + 3.2, z - 0.36]);
+  heap.box(blackSteel, 4.47, 0.15, 0.27, [0, Y + 5.34, z - 0.36]);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i += 1) {
+      const x = s * (3.4 + 0.44 * i);
+      const end = Y + 5.16 + (i % 3) * 0.33;
+      const back = PLANT.aft + 0.42 + 0.14 * (i % 2);
+      pipe(heap, i % 3 === 1 ? edgeSteel : tealPipe, [[x, Y + 0.1, back], [x, end - 0.34, back], [x, end, back + 0.38], [x, end, back + 2.7 + i * 0.28]], 0.117, 15, 9);
+      for (const h of [0.36, 1.48, 3.7, 4.45]) {
+        heap.cyl(edgeSteel, 0.157, 0.157, 0.054, [x, Y + h, back], [0, 0, 0], 12);
+      }
+      if (i % 2 === 0) valve(heap, x, Y + 1.55, back + 0.15, 0, yellow);
+    }
+  }
+  heap.box(blackSteel, 2.02, 4.45, 0.62, [0, Y + 2.23, PLANT.aft + 0.56]);
+  for (let k = 0; k < 6; k += 1) {
+    const x = (k - 2.5) * 0.27;
+    heap.box(steel, 0.20, 3.8, 0.15, [x, Y + 2.25, PLANT.aft + 0.92]);
+    heap.box(k % 2 ? white : amber, 0.052, 0.22, 0.018, [x, Y + 2.7, PLANT.aft + 1.0]);
+  }
+  heap.done();
+}
+
 const NEEDLE = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
-let needleLook = null;
-const swung = [];
-function needles(zone, at, turn, w, h) {
-  needleLook ??= basic('#C8241C');
+const needleLook = basic('#C8241C');
+function needles(zone, swung, at, turn, w, h) {
   const across = [Math.cos(turn), -Math.sin(turn)];
   const out = [Math.sin(turn), Math.cos(turn)];
   for (let i = 0; i < 3; i += 1) {
@@ -714,13 +684,17 @@ function needles(zone, at, turn, w, h) {
 
 // The bank of consoles down the port side: three desks with sloping faces of lit keys, and a
 // board of dials and gauges on the wall over each.
-function consoles(zone) {
+function consoles(zone, own) {
+  own.swung = [];
   const heap = pile(zone);
   const body = std('#6E7881', { rough: 0.7 });
   const trim = std('#2C3238', { rough: 0.6 });
   const slope = 0.5;
   for (let i = 0; i < 3; i += 1) {
     const z = Z - 0.75 + i * 2.35;
+    heap.box(steel, 0.34, 2.24, 2.22, [PORT + 0.14, Y + 1.44, z]);
+    heap.box(edgeSteel, 0.04, 0.12, 2.13, [PORT - 0.039, Y + 2.54, z]);
+    heap.box(blackSteel, 0.04, 1.18, 2.08, [PORT - 0.046, Y + 1.85, z]);
     heap.box(body, 0.75, 0.82, 2.2, [PORT - 0.4, Y + 0.41, z]);
     heap.box(trim, 0.8, 0.06, 2.24, [PORT - 0.42, Y + 0.85, z]);
     heap.box(trim, 0.06, 0.14, 2.2, [PORT - 0.78, Y + 0.07, z]);
@@ -729,8 +703,8 @@ function consoles(zone) {
     face.position.set(PORT - 0.47, Y + 0.97, z);
     face.lookAt(PORT - 0.47 - Math.sin(slope), Y + 0.97 + Math.cos(slope), z);
     heap.box(trim, 0.06, 0.32, 2.2, [PORT - 0.25, Y + 1.04, z], [0, 0, 0.35]);
-    sign(zone, 2.0, 1.1, gauges(20 + i, false), { x: PORT - 0.03, y: Y + 1.85, z, ry: -Math.PI / 2, ppm: 220 });
-    needles(zone, [PORT - 0.03, Y + 1.85, z], -Math.PI / 2, 2.0, 1.1);
+    sign(zone, 2.0, 1.1, gauges(20 + i, false), { x: PORT - 0.069, y: Y + 1.85, z, ry: -Math.PI / 2, ppm: 220 });
+    needles(zone, own.swung, [PORT - 0.069, Y + 1.85, z], -Math.PI / 2, 2.0, 1.1);
   }
   heap.done();
 }
@@ -779,7 +753,7 @@ function jefferies(zone, own) {
   box(hinge, 0.07, 0.1, HATCH.wide - 0.1, edge, 0, HATCH.high - 0.12, HATCH.wide / 2, false);
   box(hinge, 0.07, 0.1, HATCH.wide - 0.1, edge, 0, 0.12, HATCH.wide / 2, false);
   box(hinge, 0.09, 0.08, 0.3, std('#B9BEC3', { rough: 0.3, metal: 0.8 }), -0.04, HATCH.high * 0.5, HATCH.wide - 0.18, false);
-  sign(zone, 1.3, 0.2, placard('JEFFERIES TUBE'), { x: PORT - 0.02, y: Y + HATCH.sill + HATCH.high + 0.32, z: HATCH.z, ry: -Math.PI / 2, ppm: 300 });
+  sign(zone, 1.3, 0.2, placard('JEFFERIES TUBE'), { x: PORT - 0.109, y: Y + HATCH.sill + HATCH.high + 0.32, z: HATCH.z, ry: -Math.PI / 2, ppm: 300 });
   own.hatch = hinge;
   // The tube: a floor rising at its slope, and two walls leaning in to meet over it, so it is a
   // triangle seen end on, as tall as the hatch.
@@ -860,6 +834,19 @@ function jefferies(zone, own) {
   const edge0 = hz + 0.15;
   room.put(cards, quad([wx, ly, lz - edge0], [wx, ly, lz - w], [wx, ly + top, lz], [wx, ly + tall, lz - edge0]));
   room.put(cards, quad([wx, ly, lz + w], [wx, ly, lz + edge0], [wx, ly + tall, lz + edge0], [wx, ly + top, lz]));
+  const benchX = lx + 0.04;
+  const benchZ = lz + 0.9;
+  room.box(blackSteel, 1.03, 0.82, 0.36, [benchX, ly + 0.42, benchZ]);
+  room.box(edgeSteel, 1.13, 0.083, 0.44, [benchX, ly + 0.86, benchZ]);
+  room.box(steel, 1.02, 0.41, 0.05, [benchX, ly + 0.57, benchZ - 0.19]);
+  for (const x of [-0.27, 0.27]) {
+    room.box(blackSteel, 0.32, 0.12, 0.03, [benchX + x, ly + 0.55, benchZ - 0.224]);
+    room.box(edgeSteel, 0.19, 0.028, 0.035, [benchX + x, ly + 0.58, benchZ - 0.246]);
+  }
+  room.box(steel, 0.34, 0.15, 0.16, [benchX + 0.28, ly + 0.98, benchZ + 0.04]);
+  room.box(amber, 0.075, 0.026, 0.012, [benchX + 0.26, ly + 0.99, benchZ - 0.049]);
+  room.box(edgeSteel, 0.53, 0.08, 0.21, [benchX, ly + 1.81, benchZ + 0.11]);
+  room.box(white, 0.43, 0.022, 0.075, [benchX, ly + 1.759, benchZ + 0.09]);
   room.done();
   const head = new THREE.Group();
   head.name = 'engineering-ladder-top';
@@ -897,9 +884,14 @@ function dilithium(zone, own) {
   const heap = pile(zone);
   const body = std('#6E7881', { rough: 0.7 });
   const trim = std('#2C3238', { rough: 0.6 });
-  heap.box(body, hx * 2, UNIT.high - 0.05, hz * 2, [ux, Y + (UNIT.high - 0.05) / 2, uz]);
+  const base = UNIT.high - 0.31;
+  heap.box(body, hx * 2, base, hz * 2, [ux, Y + base / 2, uz]);
+  for (const s of [-1, 1]) {
+    heap.box(body, 0.08, 0.31, hz * 2, [ux + s * (hx - 0.04), Y + base + 0.155, uz]);
+    heap.box(body, hx * 2 - 0.16, 0.31, 0.07, [ux, Y + base + 0.155, uz + s * (hz - 0.035)]);
+  }
   heap.box(trim, hx * 2 + 0.06, 0.06, hz * 2 + 0.06, [ux, Y + 0.03, uz]);
-  heap.box(trim, hx * 2 - 0.2, 0.02, hz * 2 - 0.2, [ux, Y + UNIT.high - 0.04, uz]);
+  heap.box(trim, hx * 2 - 0.2, 0.02, hz * 2 - 0.2, [ux, Y + base + 0.04, uz]);
   for (const s of [-1, 1]) heap.box(trim, 0.02, 0.5, hz * 1.4, [ux + s * (hx + 0.005), Y + 0.45, uz]);
   heap.done();
   sign(zone, hx * 1.6, 0.22, keys(91, 2, 12), { x: ux, y: Y + 0.62, z: uz + hz + 0.006, ppm: 260 });
@@ -926,31 +918,66 @@ function dilithium(zone, own) {
   hitBox(zone, 'engineering-dilithium', hx * 2 + 0.1, 0.3, hz * 2 + 0.1, ux, Y + UNIT.high, uz);
 }
 
-// The gallery on the starboard wall forward of the chief engineer's station: a deck on brackets
-// with a red rail along its edge, and the red ladder up to it.
 function gallery(zone) {
   const heap = pile(zone);
-  const deck = std('#4E565F', { rough: 0.7, metal: 0.3 });
-  const red = std('#B8322A', { rough: 0.5 });
+  const { stair } = PLANT;
+  const material = painted('#C9D0C7', grate, 3, 1.25, { rough: 0.57, metal: 0.21, emissive: '#303C3B', ei: 0.26 });
+  const iron = painted('#A7B3AE', grate, 1, 1, { rough: 0.57, metal: 0.21, emissive: '#293938', ei: 0.25 });
+  const y = GALLERY.y;
   const [z0, z1] = GALLERY.z;
+  const west = STARBOARD + 0.16;
+  const east = GALLERY.x + GALLERY.half;
   const mid = (z0 + z1) / 2;
-  const x0 = STARBOARD + 0.16;
-  const x1 = GALLERY.x + GALLERY.half;
-  heap.box(deck, x1 - x0, 0.08, z1 - z0, [(x0 + x1) / 2, GALLERY.y - 0.04, mid]);
-  heap.box(red, 0.04, 0.12, z1 - z0, [x1, GALLERY.y - 0.04, mid]);
-  for (const z of [z0 + 0.1, mid, z1 - 0.1]) heap.box(deck, x1 - x0, 0.06, 0.06, [(x0 + x1) / 2, GALLERY.y - 0.2, z], [0, 0, -0.35]);
-  // The rail along its edge and its ends, leaving the head of the ladder open.
-  for (const z of [z0, z0 + 0.8, z1 - 0.5, z1]) heap.cyl(red, 0.025, 0.025, 1.0, [x1 - 0.02, GALLERY.y + 0.5, z], [0, 0, 0], 8);
-  heap.rod(red, [x1 - 0.02, GALLERY.y + 1.0, z0], [x1 - 0.02, GALLERY.y + 1.0, LADDER.z - 0.4], 0.025, 8);
-  heap.rod(red, [x1 - 0.02, GALLERY.y + 1.0, LADDER.z + 0.4], [x1 - 0.02, GALLERY.y + 1.0, z1], 0.025, 8);
-  for (const z of [z0, z1]) heap.rod(red, [x0, GALLERY.y + 1.0, z], [x1 - 0.02, GALLERY.y + 1.0, z], 0.025, 8);
-  // The ladder: two red rails from the floor to over the deck's edge, and rungs between them.
-  for (const s of [-1, 1]) heap.rod(red, [LADDER.x, Y, LADDER.z + s * 0.24], [LADDER.x, GALLERY.y + 1.0, LADDER.z + s * 0.24], 0.03, 8);
-  for (let y = 0.3; y < GALLERY.y - Y + 0.1; y += 0.3) heap.rod(red, [LADDER.x, Y + y, LADDER.z - 0.24], [LADDER.x, Y + y, LADDER.z + 0.24], 0.02, 6);
+  const [landing, crosswalk, other] = galleries;
+  const decks = [{ x: [west, east], z: [crosswalk.z[1], z1] }, { ...landing, z: [stair.z[1], z0] }, crosswalk, other];
+  for (const { x: [a, b], z: [c, d] } of decks) {
+    const x = (a + b) / 2;
+    const z = (c + d) / 2;
+    heap.box(material, b - a, 0.085, d - c, [x, y - 0.043, z]);
+    heap.box(edgeSteel, 0.07, 0.15, d - c, [a, y - 0.075, z]);
+    heap.box(edgeSteel, 0.07, 0.15, d - c, [b, y - 0.075, z]);
+    heap.box(steel, b - a, 0.12, 0.12, [x, y - 0.15, c + 0.1]);
+    heap.box(steel, b - a, 0.12, 0.12, [x, y - 0.15, d - 0.1]);
+  }
+  rail(heap, [west, y, z1], [east, y, z1], edgeSteel, 2);
+  rail(heap, [west, y, z0], [west, y, z1], edgeSteel);
+  rail(heap, [east, y, crosswalk.z[1]], [east, y, LADDER.z - 0.42], edgeSteel, 2);
+  rail(heap, [east, y, LADDER.z + 0.42], [east, y, z1], edgeSteel, 2);
+  rail(heap, [east, y, crosswalk.z[1]], [crosswalk.x[1], y, crosswalk.z[1]], edgeSteel, 5);
+  rail(heap, [west, y, z0], [landing.x[0], y, z0], edgeSteel, 2);
+  rail(heap, [landing.x[1], y, z0], [other.x[0], y, z0], edgeSteel, 5);
+  for (const x of landing.x) rail(heap, [x, y, stair.z[1]], [x, y, z0], yellow, 2);
+  for (const x of other.x) rail(heap, [x, y, other.z[0]], [x, y, other.z[1]], edgeSteel, 5);
+  rail(heap, [other.x[0], y, other.z[0]], [other.x[1], y, other.z[0]], edgeSteel, 2);
+  for (const [x, z] of [[west, z1], [other.x[1], -152.0], [other.x[1], other.z[0]]]) {
+    heap.box(steel, 0.12, 2.33, 0.12, [x, Y + 1.165, z]);
+    heap.box(edgeSteel, 0.23, 0.063, 0.23, [x, Y + 0.032, z]);
+  }
+  const tread = (stair.z[1] - stair.z[0]) / stair.steps;
+  const rise = (y - Y) / stair.steps;
+  for (let i = 0; i < stair.steps; i += 1) {
+    const z = stair.z[0] + (i + 0.5) * tread;
+    const stepY = Y + (i + 1) * rise;
+    heap.box(iron, stair.width, 0.09, tread + 0.004, [stair.x, stepY - 0.045, z]);
+    heap.box(yellow, stair.width, 0.045, 0.055, [stair.x, stepY - 0.018, z - tread / 2 + 0.025]);
+  }
+  for (const x of landing.x) {
+    const low = [x, Y + rise, stair.z[0]];
+    const high = [x, y, stair.z[1]];
+    rail(heap, low, high, yellow, 4);
+    heap.rod(steel, [x, low[1] - 0.15, low[2]], [x, high[1] - 0.2, high[2]], 0.065, 4);
+  }
+  for (const s of [-1, 1]) {
+    heap.rod(flange, [LADDER.x, Y, LADDER.z + s * 0.24], [LADDER.x, y + 1, LADDER.z + s * 0.24], 0.03, 6);
+  }
+  for (let h = 0.3; h <= y - Y + 0.02; h += 0.3) {
+    heap.rod(edgeSteel, [LADDER.x, Y + h, LADDER.z - 0.24], [LADDER.x, Y + h, LADDER.z + 0.24], 0.021, 5);
+  }
   heap.done();
-  sign(zone, 1.2, 0.2, placard('GALLERY  ·  DECK 18'), { x: STARBOARD + 0.04, y: GALLERY.y + 1.5, z: mid, ry: Math.PI / 2, ppm: 300 });
+  box(zone, 0.07, 0.22, 1.28, steel, west - 0.07, y + 1.54, mid, false);
+  sign(zone, 1.2, 0.18, placard('GALLERY / DECK 18'), { x: west - 0.026, y: y + 1.54, z: mid, ry: Math.PI / 2, ppm: 240 });
   hitBox(zone, 'engineering-gallery-ladder', 0.3, 1.8, 0.6, LADDER.x, Y + 1.1, LADDER.z);
-  hitBox(zone, 'engineering-gallery-ladder-top', 0.3, 0.9, 0.6, LADDER.x - 0.05, GALLERY.y + 0.5, LADDER.z);
+  hitBox(zone, 'engineering-gallery-ladder-top', 0.3, 0.9, 0.6, LADDER.x - 0.05, y + 0.5, LADDER.z);
 }
 
 // The turbolift's doors in the forward wall, which open as the owner comes to them, and a
@@ -978,36 +1005,61 @@ function standIn(zones) {
   box(back, 0.16, 0.16, 0.02, lamp, 0, 0.08, -0.04, false);
 }
 
+function group(parent, name) {
+  const child = new THREE.Group();
+  child.name = name;
+  parent.add(child);
+  return child;
+}
+
+function lamp(zone, color, power, reach, at) {
+  const light = new THREE.PointLight(color, power, reach, 1.45);
+  light.position.set(...at);
+  zone.add(light);
+  return light;
+}
+
+function transferPanel(zone) {
+  const [x, y, z] = SHUTTLEBAY.engineering.at;
+  const post = new THREE.Group();
+  zone.add(post);
+  post.position.set(x + 1.27, y, z - 0.95);
+  box(post, 0.46, 0.08, 0.34, blackSteel, 0, 0.04, 0, false);
+  box(post, 0.16, 1.02, 0.19, edgeSteel, 0, 0.55, 0, false);
+  box(post, 0.38, 0.38, 0.19, steel, 0, 1.19, 0, false).name = 'engineering-shuttle-transfer';
+  sign(post, 0.33, 0.29, placard('SHUTTLE', '#D1DFDB', '#253438'), { y: 1.2, z: 0.099, ppm: 265 });
+  box(post, 0.22, 0.025, 0.016, amber, 0, 1.07, 0.104, false);
+}
+
 export function build({ zones }) {
   const zone = zones.engineering;
   const own = { hatchOpen: 0, hatchWant: 0, hatchCount: 0, open: 0, surge: 0, phase: 'docked', last: null };
-  swung.length = 0;
-  shell(zone);
-  engine(zone, own);
-  consoles(zone);
-  station(zone, own);
-  jefferies(zone, own);
-  dilithium(zone, own);
-  gallery(zone);
-  own.swung = swung;
-  doors(zone, own);
+  const plant = group(zone, 'enterprise-engineering-plant');
+  const service = group(zone, 'enterprise-engineering-maintenance');
+  const walkways = group(zone, 'enterprise-engineering-galleries');
+  shell(plant);
+  pressureVessels(plant);
+  machinery(plant);
+  coolant(plant, own);
+  consoles(plant, own);
+  station(plant, own);
+  jefferies(service, own);
+  dilithium(plant, own);
+  gallery(walkways);
+  doors(plant, own);
+  transferPanel(plant);
   if (ALONE) standIn(zones);
-  // The light of the core at the mouth, the room's ceiling lamps, and one in the junction.
-  own.lamp = new THREE.PointLight('#FF8A3A', 14, 13, 1.5);
-  own.lamp.position.set(X, Y + 2.2, AFT - 0.4);
-  zone.add(own.lamp);
-  const lamps = [[-3.5, Z - 2], [3.5, Z - 2], [0, Z + 3.5]].map(([x, z]) => {
-    const lamp = new THREE.PointLight('#DCE6F0', 18, 12, 1.4);
-    lamp.position.set(X + x, Y + TALL - 0.6, z);
-    zone.add(lamp);
-    return lamp;
-  });
+  own.run = 0;
+  own.lamp = lamp(plant, '#8DDAE1', 16, 6.1, [-0.55, Y + 2.55, Z - 0.9]);
+  const lamps = [
+    lamp(plant, '#E9AC72', 24, 5.8, [-3.7, Y + 3.24, Z - 7.04]),
+    lamp(plant, '#8EBFC4', 24, 6.2, [4.06, Y + 4.32, Z - 5.38]),
+    lamp(plant, '#E4D4B5', 24, 7.4, [-2.65, Y + 4.64, Z + 2.5]),
+  ];
   own.alert = alarm(lamps);
-  alertPanel(zone, own.alert, 1.2, 0.1, X, Y + DOOR.high + 0.85, FORE - 0.17, Math.PI);
-  const up = new THREE.PointLight('#FFE2B8', 7, 4.5, 1.5);
-  up.position.set(LANDING.at[0], LANDING.at[1] + LANDING.tall - 0.4, LANDING.at[2]);
-  zone.add(up);
-  zone.add(new THREE.HemisphereLight('#B4C6D8', '#3A3430', 0.9));
+  alertPanel(plant, own.alert, 1.2, 0.1, X, Y + DOOR.high + 0.85, FORE - 0.17, Math.PI);
+  lamp(service, '#F5BC82', 9, 5.8, [LANDING.at[0] - 0.8, LANDING.at[1] + LANDING.tall - 0.28, LANDING.at[2]]);
+  zone.add(new THREE.HemisphereLight('#A2B7B4', '#455451', 0.55));
   return own;
 }
 
@@ -1018,6 +1070,14 @@ export function build({ zones }) {
 const ease = (p) => p * p * (3 - 2 * p);
 
 export const controls = [
+  {
+    id: 'engineering-to-shuttle',
+    part: 'engineering-shuttle-transfer',
+    kind: 'panel',
+    act: 'go',
+    label: 'Service transfer to the shuttle arrival hall',
+    to: { ...SHUTTLEBAY.transfer, seconds: 1.25 },
+  },
   {
     id: 'engineering-hatch',
     part: 'engineering-hatch',
@@ -1142,27 +1202,19 @@ export const controls = [
 // Every frame
 ///////////////
 
-// The light runs up the chamber toward the room, faster and brighter at warp and when the lever
-// is pulled; the hatch swings; the doors open as the owner comes to them; the board over the
-// chief engineer's station is drawn again only when the phase changes.
+// Intermix and crystal charge increase the flow through the coolant sight tube.
 export function idle(t, own, drive = {}) {
-  if (!own?.chamber) return;
+  if (!own?.flow) return;
   const dt = own.last === null ? 0 : Math.min(0.1, Math.max(0, t - own.last));
   own.last = t;
   const phase = drive.phase ?? 'docked';
   const level = (ENGINES[phase] ?? ENGINES.docked)[2];
-  own.surge = Math.max(0, (own.surge ?? 0) - dt * 0.5);
+  own.surge = Math.max(0, own.surge - dt * 0.5);
   const drive2 = Math.min(1, level + own.surge * 0.8);
-  own.run = (own.run ?? 0) + dt * (0.25 + 1.4 * drive2);
-  own.chamber.material.map.offset.y = own.run % 1;
+  own.run = (own.run + dt * (0.27 + 1.6 * drive2)) % 1;
+  own.flow.offset.y = own.run;
   const beat = 0.5 + 0.5 * Math.sin(t * (2.2 + 4 * drive2));
-  const bright = 0.55 + 0.3 * drive2 + 0.15 * beat;
-  own.chamber.material.color.setScalar(bright * 0.6);
-  own.pipes.material.emissiveMap.offset.y = (own.run * 1.5) % 1;
-  own.pipes.material.emissiveIntensity = 0.25 + 0.4 * bright;
-  own.columns?.material.color.setScalar(0.6 + 0.4 * beat * (0.5 + drive2 / 2));
-  own.halo.material.opacity = 0.6 + 0.4 * beat;
-  own.lamp.intensity = 10 + 10 * drive2 + 5 * beat;
+  own.lamp.intensity = 19 + 6 * drive2 + 3 * beat;
   // The needles of the dials swing, wider as the engines work harder.
   for (const { needle, seed } of own.swung ?? []) needle.rotation.z = -Math.PI * (1.5 + (0.25 + 0.3 * drive2) * Math.sin(t * (0.6 + seed * 1.4 + drive2 * 2) + seed * 9));
   own.crystals.emissiveIntensity = Math.max(0.6 + 0.3 * beat * drive2, own.crystals.emissiveIntensity - dt);
