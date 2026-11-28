@@ -603,7 +603,7 @@ const FLICKERING = 1;
 // A short tapered passage carries the round corridor section to each flat hold bulkhead.
 function holdPassage(bins, { inner, outer, span, facing, at: door }) {
   const point = (side, across, y) => inner[side].map((p, d) => d === 1 ? y : lerp(p, outer[side][d], across));
-  const across = [0, 0, 1];
+  const across = [Math.cos(facing), 0, -Math.sin(facing)];
   const into = [Math.sin(facing), 0, Math.cos(facing)];
   const section = [[0, 0], [0, WALL], ...CURVE.slice(1).map(({ d, y }) => [d / (2 * SPAN), y]),
     ...CURVE.slice(0, -1).reverse().map(({ d, y }) => [1 - d / (2 * SPAN), y]), [1, 0]];

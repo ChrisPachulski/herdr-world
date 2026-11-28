@@ -1,0 +1,414 @@
+// The Rocinante, walked with held keys: aboard on the airlock deck, the four suit lockers and the gun
+// locker each opened (pointed at), the airlock cycled from its panel, out through the chamber and the
+// outer doors onto the dock gantry and down its ramp to the porch, back up and in; then the ladder
+// from deck to deck (the galley, the crew deck, the medical bay, ops, the cockpit) with every room
+// walked and every control worked once (the coffee machine, the table, the cabin doors and bunk, the
+// autodoc and its bed, the couches, the PDC panel, the plot, the nav, comms); the crew lift down and
+// up; at the helm, the throttle to take off, the burn, orbit, the nav home, stand up and walk back
+// out the way in. Controls the owner must reach from a seat or a tight spot are pointed at
+// (reach.mjs), the rest worked by their id. The Rocinante is berthed in this page when no bridge
+// berths one: run.mjs makes it with BERTH=rocinante, or this walk does it.
+//
+//   BERTH=rocinante PORT=<port> UNCAP=1 node run.mjs "" w-rocinante.mjs <outdir>
+//
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const SHIP = 'rocinante';
+const LANE = process.env.LANE || path.resolve(import.meta.dirname, '../..');
+const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
+const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
+const { reacher } = await rigModule('reach.mjs');
+const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
+const { PORCH, REBUILD_LAYOUT } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
+const STAIR_SHOP = REBUILD_LAYOUT.shop.stairs;
+const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
+
+const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
+const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
+export const GANTRY_DOWN = [[STAIR, 0, 0.8], [STAIR, 0, 2.0], [STAIR, 0, 5.5], [STAIR, 0, 6.6], [STAIR, 0, 8.9], [PORCH.stand[0], 0, PORCH.stand[2]]];
+export const GANTRY_UP = [[STAIR, 0, 8.9], [STAIR, 0, 6.6], [STAIR, 0, 2.0], [STAIR, 0, 0.5], [-3.6, 0, 0.1]];
+
+// A Rocinante berthed in this page when no bridge berths one (BERTH=rocinante does it before the
+// load, as run.mjs does; this does it after, with walk-with-berth.mjs).
+export async function docked(page) {
+  const { berth } = await rigModule('walk-with-berth.mjs');
+  await berth(page, SHIP);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
+}
+
+// The session window a seat opens covers the view; Escape puts it away (the first press, with the
+// window up, only closes it), and one more stands the owner up.
+const windowUp = (page) => page.evaluate(() => { const p = document.getElementById('panel'); return !!(p && !p.hidden && p.getBoundingClientRect().width > 0 && getComputedStyle(p).display !== 'none'); });
+async function closePanel(page, patient = 0) {
+  for (let t = 0; t < patient && !(await windowUp(page)); t += 250) await page.waitForTimeout(250);
+  if (await windowUp(page)) {
+    await key(page, 'Escape');
+    await page.waitForTimeout(700);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+}
+
+// The feet's way to a point, found on the plan itself (floorplan.js, run in the page): a breadth-first
+// search over the cells the feet reach by walking, then the shortest string of straight strides.
+// A point nobody can stand on is taken as the reachable cell nearest it.
+async function way(page, goal, y = null) {
+  return page.evaluate(async ([id, gx, gz, gy]) => {
+    const { standAt, walkStep } = await import('/world/floorplan.js');
+    const plan = (await import(`/world/ships/${id}.js`)).default.interior.plan;
+    const f = window.herdrWorld.voyage.drive().feet;
+    const S = 0.15;
+    const key = (i, j, yy) => `${i},${j},${Math.round(yy * 100)}`;
+    const at = (i, j, yy) => ({ x: i * S, y: yy, z: j * S });
+    const next = (i, j, yy, di, dj) => walkStep(at(i, j, yy), di * S, dj * S, (x, z) => standAt(plan, x, z, yy, true), plan);
+    // The cell the feet are on: the nearest standable one of the grid round them (an aisle can be narrower than a cell).
+    let [i0, j0] = [Math.round(f.x / S), Math.round(f.z / S)];
+    let first = null;
+    for (const [di, dj] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const at0 = standAt(plan, (i0 + di) * S, (j0 + dj) * S, f.y, true);
+      if (at0) { first = at0; i0 += di; j0 += dj; break; }
+    }
+    if (!first) return null;
+    const seen = new Map([[key(i0, j0, first.y), null]]);
+    const cells = [[i0, j0, first.y]];
+    for (let k = 0; k < cells.length; k++) {
+      const [i, j, yy] = cells[k];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const n = next(i, j, yy, di, dj);
+        if (!n || Math.abs(n.x - (i + di) * S) > 1e-6 || Math.abs(n.z - (j + dj) * S) > 1e-6 || seen.has(key(i + di, j + dj, n.y))) continue;
+        seen.set(key(i + di, j + dj, n.y), key(i, j, yy));
+        cells.push([i + di, j + dj, n.y]);
+      }
+    }
+    const want = gy ?? f.y;
+    let best = null;
+    for (const c of cells) {
+      const d = Math.hypot(c[0] * S - gx, c[1] * S - gz) + Math.abs(c[2] - want) * 4;
+      if (!best || d < best.d) best = { d, c };
+    }
+    const chain = [];
+    for (let k = key(...best.c); k; k = seen.get(k)) chain.unshift(k.split(',').map(Number));
+    const pts = chain.map(([i, j]) => [i * S, j * S]);
+    const out = [];
+    let a = 0;
+    while (a < pts.length - 1) {
+      let b = pts.length - 1;
+      for (; b > a + 1; b--) {
+        let p = { x: pts[a][0], y: chain[a][2] / 100, z: pts[a][1] };
+        const len = Math.hypot(pts[b][0] - p.x, pts[b][1] - p.z);
+        let ok = true;
+        for (let s = 0; s < Math.ceil(len / 0.1) && ok; s++) {
+          const q = walkStep(p, (pts[b][0] - pts[a][0]) / len * 0.1, (pts[b][1] - pts[a][1]) / len * 0.1, (x, z) => standAt(plan, x, z, p.y, true), plan);
+          ok = !!q && Math.abs((q.x - pts[a][0]) * (pts[b][1] - pts[a][1]) - (q.z - pts[a][1]) * (pts[b][0] - pts[a][0])) / len < 0.02;
+          p = q ?? p;
+        }
+        if (ok && Math.hypot(p.x - pts[b][0], p.z - pts[b][1]) < 0.12) break;
+      }
+      out.push([pts[b][0], chain[b][2] / 100, pts[b][1]]);
+      a = b;
+    }
+    return { points: out, gap: best.d };
+  }, [SHIP, goal[0], goal[1], y]);
+}
+
+// The nearest cell the feet can stand on, found on rings round them: for when a stride has ended on
+// a block's edge, where the plan gives the feet no floor and no route can be planned from there.
+async function nearestFloor(page) {
+  return page.evaluate(async (id) => {
+    const { standAt } = await import('/world/floorplan.js');
+    const plan = (await import(`/world/ships/${id}.js`)).default.interior.plan;
+    const f = window.herdrWorld.voyage.drive().feet;
+    for (let r = 0.05; r <= 0.8; r += 0.05) {
+      for (let a = 0; a < 24; a++) {
+        const x = f.x + r * Math.cos(a / 24 * Math.PI * 2);
+        const z = f.z + r * Math.sin(a / 24 * Math.PI * 2);
+        const at = standAt(plan, x, z, f.y, true);
+        if (at && Math.abs(at.x - x) < 1e-6 && Math.abs(at.z - z) < 1e-6) return [x + 0.5 * (x - f.x) / r * 0.1, f.y, z + 0.5 * (z - f.z) / r * 0.1];
+      }
+    }
+    return null;
+  }, SHIP);
+}
+
+export default async ({ page, wait, shot, press, point }) => {
+  const { leg, sum } = legs(page, SHIP);
+  const { reach } = reacher({ page, wait, press, point, leg, parts: PARTS });
+  // Walk to (x, z) on the plan by the shortest way; the leg passes when the feet are in `area`.
+  // A stride that stops, or ends on an edge with no floor, is planned again from where it ended (stepping off the edge first): up to four tries.
+  const to = async (label, goal, area, y = null) => {
+    let got = { ok: false };
+    for (let tries = 0; tries < 4 && got.ok === false; tries++) {
+      let w = await way(page, goal, y);
+      if (!w) {
+        const near = await page.evaluate((g) => { const f = window.herdrWorld.voyage.drive().feet; return Math.hypot(f.x - g[0], f.z - g[1]); }, goal);
+        if (near < 0.6) { got = { ok: true }; break; }   // an aisle narrower than the plan's cells: already at the spot asked
+        const off = await nearestFloor(page);
+        if (!off) break;
+        console.log('  ' + label + ': off an edge, to ' + off.map((v) => +v.toFixed(2)));
+        await route(page, [off], { label: label + ' (off the edge)', tol: 0.08 });
+        w = await way(page, goal, y);
+        if (!w) continue;
+      }
+      if (w.gap > 0.6) console.log('  ' + label + ': nearest floor is ' + w.gap.toFixed(2) + ' m from the point asked');
+      got = await route(page, w.points, { label: tries ? label + ' (try ' + (tries + 1) + ')' : label, tol: 0.3 });
+    }
+    return leg(got.ok === false ? label + ' (no floor under the feet)' : label, got, area);
+  };
+  const climb = async (label, id, zone) => {
+    const part = {
+      'shop-down': 'roci-shop-down',
+      'shop-up': 'roci-shop-up',
+      'engineering-down': 'roci-engineering-down',
+      'engineering-up': 'roci-engineering-up',
+      'ops-up': 'roci-ladder-up-ops',
+      'cockpit-down': 'roci-ladder-down-cockpit',
+    }[id];
+    if (part) await reach(id, part);
+    else await press(id);
+    const r = await until(page, (x) => x.zone === zone && !x.going, 20000);
+    await wait(500);
+    return leg(label, { ok: r.zone === zone && !r.timedOut }, zone);
+  };
+  const rise = async () => {
+    await closePanel(page);
+    for (let i = 0; i < 2; i++) {
+      if (!(await rep(page)).sitting) break;
+      await key(page, 'Escape');
+      await wait(1000);
+    }
+    return rep(page);
+  };
+  const sit = async (label, id, part, patient = 0) => {
+    await reach(id, part);
+    await wait(1800);
+    const r = await rep(page);
+    await leg(label + ' (' + r.sitting + ')', { ok: !!r.sitting });
+    await closePanel(page, patient);
+    await wait(600);
+    return r;
+  };
+  const stand = async (label) => {
+    const r = await rise();
+    return leg(label, { ok: !r.sitting });
+  };
+  const work = async (id, part, pause = 1000) => {
+    await reach(id, part);
+    await wait(pause);
+    await closePanel(page);
+  };
+
+  if (process.env.BERTH !== SHIP && !(await page.evaluate((id) => window.herdrWorld.sorties.list().some((s) => s.id === id), SHIP))) await docked(page);
+  console.log('board', JSON.stringify(await board(page, wait, SHIP)));
+  await leg('aboard on the airlock deck', { ok: true }, 'airlock');
+  await fps(page, 'Rocinante: the airlock deck, the way in');
+
+  // The suit bank: four lockers, then the gun locker.
+  for (const [id, part, x] of [['airlock-suit', 'roci-locker-holden', -0.64], ['airlock-suit-nagata', 'roci-locker-nagata', -0.35], ['airlock-suit-kamal', 'roci-locker-kamal', 0.29], ['airlock-suit-burton', 'roci-locker-burton', 0.93]]) {
+    await to('to ' + part, [x, 1.0], 'airlock');
+    await work(id, part, 1200);
+  }
+  await shot('rocinante-0-lockers');
+  await to('to the gun locker', [2.6, 0.4], 'airlock');
+  await work('airlock-guns', 'roci-gun-locker', 1200);
+
+  const leaves = async (inner, outer) => {
+    await page.waitForFunction(([inside, outside]) => {
+      const scene = window.herdrWorld.voyage.scene();
+      const z = (side) => Math.abs(scene?.getObjectByName('roci-pressure-' + side + '-starboard')?.position.z ?? -1);
+      const want = (value, open, clear, rest) => open ? value > clear : value < rest;
+      return want(z('inner'), inside, 0.93, 0.38) && want(z('outer'), outside, 1.22, 0.49);
+    }, [inner, outer], { timeout: 20000 }).catch(async (e) => { console.log('LEAVES FAIL want', inner, outer, JSON.stringify(await page.evaluate(() => { const hw = window.herdrWorld; const s = hw.voyage.scene(); return { z: ['inner','outer'].map((k) => s.getObjectByName('roci-pressure-' + k + '-starboard')?.position.z), where: hw.walker?.where, feet: hw.walker?.feet }; }))); throw e; });
+  };
+  await to('round the locker column', [-0.5, 1.5], 'airlock');   // the column's corner is at -0.74, 1.31: come at the panel from the aisle
+  await to('to the cycle button', [-1.4, 1.5], 'airlock');
+  await reach('airlock-cycle', 'roci-cycle');
+  await leaves(true, false);
+  await to('through the inner doors into the chamber', [-3.12, 0.1], 'airlock');
+  await to('beside the door buttons', [-2.95, 0.4], 'airlock');   // on the dorsal wall
+  await reach('airlock-inner-close', 'roci-airlock-inner-close');
+  await leaves(false, false);
+  await reach('airlock-outer-open', 'roci-airlock-outer-open');
+  await leaves(false, true);
+  await reach('airlock-outer-close', 'roci-airlock-outer-close');
+  await leaves(false, false);
+  await reach('airlock-inner-open', 'roci-airlock-inner-open');
+  await leaves(false, false);
+  await leaves(true, false);
+  await leg('closed both pressure boundaries before opening the inner doors', { ok: true });
+  await to('back onto the suit deck', [-1.3, 0.1], 'airlock');
+
+  // The crate store off the suit deck.
+  const [storeX] = REBUILD_LAYOUT.airlock.store.at;
+  await to('round the end of the suit bench', [storeX, 0.85], 'airlock');
+  await to('to the store jamb', [storeX, 1.3], 'airlock');
+  await to('into the crate store', [storeX, 2.25], 'crate-store');
+  await shot('rocinante-1-crate-store');
+  await to('back out to the suit deck', [storeX, 1.3], 'airlock');
+
+  // Out through the chamber and the outer doors, down the gantry's stair to the porch, and back.
+  await to('through the inner doors into the chamber', [-3.0, 0], 'airlock');
+  await shot('rocinante-2-chamber');
+  await face(page, [-4.4, 1.7, 0], null);
+  await leaves(false, true);
+  const leafZ = () => page.evaluate(() => { const s = window.herdrWorld.voyage.scene(); return ['inner', 'outer'].map((k) => s.getObjectByName('roci-pressure-' + k + '-starboard')?.position.z); });
+  let gone = await route(page, [[-4.6, 0, 0]], { label: 'out', tol: 0.3, where: 'porch' });
+  if (gone.ok === false) {
+    console.log('  stopped at the outer doors; leaves (inner, outer) at z', JSON.stringify(await leafZ()));
+    await wait(1500);
+    console.log('  1.5 s later', JSON.stringify(await leafZ()));
+    gone = await route(page, [[-4.6, 0, 0]], { label: 'out again', tol: 0.3, where: 'porch' });
+  }
+  await leg('out through the outer doors to the gantry', gone, 'porch');
+  await leg('down the gantry stair to the porch', await route(page, GANTRY_DOWN, { label: 'stair', tol: 0.35 }), 'porch');
+  await face(page, PORCH.look, null);
+  await wait(900);
+  await shot('rocinante-3-porch');
+  await fps(page, 'Rocinante: the porch, the stair and the airlock above');
+  await leg('back up the stair to the gantry', await route(page, GANTRY_UP, { label: 'stair up', tol: 0.35 }), 'porch');
+  await leg('up to the outer doors', await route(page, [[SILL[0] - 0.45, 0, 0]], { label: 'to the doors', tol: 0.25 }), 'porch');   // the porch's own frame: the sill is the doors' side of the platform
+  await wait(3000);   // the doors open as the owner comes square up to them; the room's scene is not drawn from the porch, so the leaves cannot be read here
+  for (let attempt = 0; attempt < 4; attempt += 1) {   // a slow machine can leave the doors still shut as the owner steps up: wait and step again
+    await route(page, [[SILL[0] + 0.15, 0, 0]], { label: 'in', tol: 0.3 });   // across the sill, in the porch's frame; the room's frame takes over there
+    await route(page, [[-3.4, 0, 0]], { label: 'on in', tol: 0.15, where: 'room' });   // the room's frame takes over at the sill
+    if ((await page.evaluate(() => !!window.herdrWorld.voyage.scene()))) break;
+    await wait(3000);
+  }
+  await leg('in through the outer doors', await route(page, [[-3.4, 0, 0]], { label: 'on in', tol: 0.15 }), 'airlock');   // clear of the outer doors' guard, so they shut behind
+  await face(page, [-1.1, 1.7, 0], null);
+  await wait(1500);
+  await leaves(true, false);
+  await to('through the chamber to the suit deck', [-1.0, 0.2], 'airlock');
+
+  // Below the suit deck: the shop mezzanine, the stair down to the shop, the reactor deck.
+  await to('to the shop hatch', [2.4, -1.3], 'airlock');
+  await climb('down the ladder to the shop mezzanine', 'shop-down', 'shop');
+  await shot('rocinante-4-mezzanine');
+  await leg('along the mezzanine to the stair head', await route(page, [[2.1, 0, 0.3], [2.1, 0, STAIR_SHOP.z[1] + 0.5], [SHOP_X, 0, STAIR_SHOP.z[1] + 0.5]], { label: 'mezzanine', tol: 0.2 }), 'shop');   // the rail and the drop are between the ladder and the stair
+  await leg('down the shop stair', await route(page, [[SHOP_X, 0, STAIR_SHOP.z[0] - 0.3]], { label: 'stair', tol: 0.25 }), 'shop');
+  await to('down the shop stair to the machine shop', [0.3, -0.5], 'shop', -3.9);
+  await to('to the diagnostics bench', [0.8, 0.24], 'shop', -3.9);
+  await work('shop-diagnostics', 'roci-shop-diagnostics', 1200);
+  await shot('rocinante-5-machine-shop');
+  await to('to the reactor ladder', [1.1, -1.0], 'shop', -3.9);
+  await climb('down the ladder to the reactor deck', 'engineering-down', 'engineering');
+  await to('round the reactor', [1.1, 1.1], 'engineering');
+  await work('reactor-status', 'roci-reactor-status', 1200);
+  await shot('rocinante-6-reactor');
+  await to('back to the ladder', [1.1, -1.0], 'engineering');
+  await climb('up the ladder to the shop', 'engineering-up', 'shop');
+  await to('to the stair foot', [SHOP_X, STAIR_SHOP.z[0] - 0.3], 'shop', -3.9);
+  await leg('up the shop stair', await route(page, [[SHOP_X, 0, STAIR_SHOP.z[1] + 0.5], [2.1, 0, STAIR_SHOP.z[1] + 0.5], [2.1, 0, 0.3]], { label: 'stair up', tol: 0.2 }), 'shop');
+  await to('back along the mezzanine to the ladder', [2.37, -1.21], 'shop', -2.15);
+  await climb('up the ladder to the suit deck', 'shop-up', 'airlock');
+
+  // The ladder up through every deck; each room walked, each control worked.
+  await to('to the ladder', [-0.1, -0.5], 'airlock');
+  await climb('climb up to the galley', 'airlock-up', 'galley');
+  await to('to the coffee machine', [-2.7, -0.5], 'galley');
+  await work('galley-coffee', 'roci-coffee', 3800);
+  await to('on to the table', [-0.3, 0.25], 'galley');
+  await sit('sat at the galley table', 'galley-table', 'roci-table');
+  await shot('rocinante-7-galley-table');
+  await stand('stood up from the table');
+  await leg('up the west gap to the galley comms', await route(page, [[-2.4, 0, 0.35], [-2.4, 0, 1.0], [-2.4, 0, 2.3], [-1.0, 0, 2.3]], { label: 'west gap', tol: 0.15 }), 'galley');   // the table's block fills the middle: the coffee machine's side, then up the west gap
+  await work('galley-comms', 'roci-galley-comms', 900);
+  await leg('back down the west gap', await route(page, [[-1.8, 0, 2.3], [-2.4, 0, 2.3], [-2.4, 0, 1.0], [-2.4, 0, 0.35]], { label: 'west gap back', tol: 0.15 }), 'galley');
+  await to('to the dorsal cargo access', [1.1, 1.87], 'cargo');
+  await work('cargo-hatch', 'roci-cargo-hatch', 1500);
+  await shot('rocinante-8-cargo');
+  await to('back to the ladder', [-0.1, -0.5], 'galley');
+  await climb('climb up to the crew deck', 'galley-up', 'cabins');
+  await to('along the hall to Kamal\'s door', [1.05, -0.4], 'cabins');
+  await work('cabins-kamal', 'roci-door-kamal');
+  await to('along the hall to the head', [2.2, -0.4], 'cabins');
+  await work('cabins-head', 'roci-door-head');
+  await to('back along the hall to the port end', [-1.85, -0.4], 'cabins');
+  await work('cabins-burton', 'roci-door-burton');
+  await to('into Holden and Naomi\'s cabin', [-1.55, 1.1], 'cabins');
+  await sit('lain back in the crash-couch bunk', 'cabins-bunk', 'roci-bunk');
+  await shot('rocinante-9-bunk');
+  await stand('stood up from the bunk');
+  await to('out of the cabin to the ladder', [-0.1, -0.5], 'cabins');
+  await climb('climb up to the medical bay', 'cabins-up', 'medbay');
+  await to('to the autodoc', [-0.4, 0.5], 'medbay');
+  await work('medbay-autodoc', 'roci-autodoc-display', 4500);
+  await to('to the autodoc bed', [-0.4, 0.86], 'medbay');
+  await sit('lain back on the autodoc bed', 'medbay-bed', 'roci-autodoc-bed');
+  await shot('rocinante-10-autodoc-bed');
+  await stand('stood up from the bed');
+  await to('round the medical bay and back to the ladder', [-0.1, -0.5], 'medbay');
+  await climb('climb up to ops', 'medbay-up', 'ops');
+
+  // Ops: the plot, the nav, the PDC panel, each couch.
+  await to('to the plot table', [0, -0.4], 'ops');
+  await work('ops-plot', 'roci-plot');
+  await work('ops-home', 'roci-nav');
+  await to('to the PDC panel', [0.8, 0.2], 'ops');   // the console's block fills x 1.6 to 2.8 at z -1.44 to -0.29 and the body stops 0.4 m short of it; the pocket at (1.2, -0.6) traps the next stride
+  await work('ops-pdc', 'roci-pdc-panel', 4500);
+  await to('round to the command couch', [0.6, 0.35], 'ops');   // its block starts at z 0.68: the couch is pointed at from here
+  await sit('strapped into the command couch', 'ops-couch', 'roci-couch-command');
+  await shot('rocinante-11-ops-command-couch');
+  await stand('stood up from the command couch');
+  await to('round to the station couch', [-1.1, -0.5], 'ops');
+  await sit('strapped into the station couch', 'ops-station', 'roci-couch-station');
+  await stand('stood up from the station couch');
+  await to('back to the ladder in ops', [-0.1, -0.5], 'ops');
+  await climb('climb up to the cockpit', 'ops-up', 'cockpit');
+
+  // The cockpit: the co-pilot's couch, the touch screen, the comms, then the helm and the flight.
+  await to('to the co-pilot\'s couch', [-0.1, -0.62], 'cockpit');
+  await sit('strapped into the co-pilot\'s couch', 'cockpit-copilot', 'roci-couch-copilot');
+  await stand('stood up from the co-pilot\'s couch');
+  await work('cockpit-touch', 'roci-touch-toggle');
+  await work('cockpit-comms', 'roci-comms');
+  await sit('sat at the helm', 'cockpit-pilot', 'roci-pilot', 4000);
+  const ses = await page.evaluate(() => { const d = window.herdrWorld.voyage.drive(); return { empty: d.empty, sessions: (d.sessions ?? []).length }; });
+  console.log('sessions on board', JSON.stringify(ses));
+  await shot('rocinante-12-helm-seated');
+  await fps(page, 'Rocinante: seated at the helm');
+  await closePanel(page);
+  await reach('cockpit-burn', 'roci-throttle', { stand: false });
+  const lift = await until(page, (r) => r.phase === 'lift' || r.phase === 'jump', 30000);
+  console.log('take off', lift.phase);
+  await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
+  await wait(1400);
+  await shot('rocinante-13-burn');
+  const orbit = await until(page, (r) => r.phase === 'orbit', 150000);
+  await leg('take off with the throttle, the burn, orbit', { ok: orbit.phase === 'orbit' });
+  await wait(2500);
+  await closePanel(page);
+  await shot('rocinante-14-orbit');
+  await closePanel(page);
+  await reach('cockpit-nav', 'roci-nav-cockpit', { stand: false });
+  const jump = await until(page, (r) => r.phase === 'jump', 60000);
+  console.log('home jump', jump.phase);
+  await wait(8200);
+  await shot('rocinante-15-landing-camera');
+  await page.waitForFunction(() => window.herdrWorld.voyage.report().watch === 'approach');
+  await wait(475);
+  await shot('rocinante-15b-ground-observer');
+  await page.waitForFunction(() => {
+    const wake = window.herdrWorld.voyage.scene()?.getObjectByName('epstein-descent-wake');
+    return wake?.parent.children.some((part) => part.userData.gear && part.visible && part.scale.x > 0.36);
+  });
+  await shot('rocinante-15c-gear-deploying');
+  const home = await until(page, (r) => r.phase === 'docked', 150000);
+  await leg('home with the nav, docked', { ok: home.phase === 'docked' });
+  await wait(2000);
+  await stand('stood up from the helm');
+
+  // Back down: the ladder to ops, the lift to the airlock deck, out the way in.
+  await to('to the ladder down', [-0.1, -0.6], 'cockpit');
+  await climb('climb down to ops', 'cockpit-down', 'ops');
+  await to('to the lift', [1.15, -0.75], 'ops');
+  await climb('down in the lift to the airlock deck', 'ops-lift', 'airlock');
+  await to('through the chamber', [-3.0, 0], 'airlock');
+  await face(page, [-4.4, 1.7, 0], null);
+  await leaves(false, true);
+  await leg('out through the outer doors', await route(page, [[-4.6, 0, 0]], { label: 'out', tol: 0.3, where: 'porch' }), 'porch');
+  await leg('down the stair to the porch', await route(page, GANTRY_DOWN, { label: 'stair 2', tol: 0.35 }), 'porch');
+  console.log('final', JSON.stringify(await rep(page)));
+  sum(['airlock', 'crate-store', 'shop', 'engineering', 'galley', 'cargo', 'cabins', 'medbay', 'ops', 'cockpit']);
+};

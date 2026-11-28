@@ -213,7 +213,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const controls = (within.userData.controls ?? spec.interior.controls ?? []).map((control) => ({ control, object: within.getObjectByName(control.part) ?? null, state: { on: false, count: 0 } }));
     const marker = glow(within, '#FFE6B0', 0.5, 0, -100, 0, 0.55);
     marker.visible = false;
-    const windows = createWindows(within, { reuseBerthShadows: spec.interior.reuseBerthShadows });
+    const windows = createWindows(within, { reuseBerthShadows: spec.interior.reuseBerthShadows, docked: spec.interior.flight?.dockedPicture });
     const plan = within.userData.floorplan ?? spec.interior.plan ?? null;
     const room = { scene: within, parts, zones, lamps, pool, controls, marker, windows, plan, inner: null, zone: null };
     rooms.set(spec.id, room);
@@ -267,6 +267,19 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   const sideRoute = () => ship.spec.interior.plan.sideEntry;
   const sideLevel = () => sideRoute()?.level(ship.room.parts) ?? 0;
   const doorOpen = (door) => door === 'side' ? !!outside?.step && drive.phase === 'docked' && sideLevel() >= 0.97 : drive.ajar > PASS;
+  // A rising shutter keeps a fixed floor and needs more room than a swinging door.
+  const shutter = () => ship.spec.interior.plan?.threshold?.shutter;
+  const shutterClear = () => ship.spec.interior.plan.threshold.high * ease(drive.ajar) >= TALL + shutter().headroom;
+  function atShutter(x, z, y) {
+    const gate = shutter();
+    if (!gate) return false;
+    const { threshold, climb } = ship.spec.interior.plan;
+    const porch = ship.where === 'porch';
+    const sill = porch ? threshold.ship : threshold.room;
+    const scale = porch ? 1 : ship.map.scale;
+    const { out, across } = doorwayOf(sill, porch ? outShip() : outRoom(), x, z);
+    return Math.abs(y - sill[1]) <= climb && Math.abs(out) <= gate.depth * scale && Math.abs(across) < threshold.half * scale;
+  }
   // A ship flown with the owner kept in the room, the world outside seen through its windows.
   const windowed = () => ship?.spec.interior?.flight?.view === 'windows';
 
@@ -288,6 +301,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   function standing(x, z) {
     const interior = ship.spec.interior;
     const plan = ship.room?.plan ?? interior.plan;
+    if (atShutter(x, z, feet.y) && !shutterClear()) return null;
     if (ship.where === 'porch') {
       const porch = plan.porch;
       if (porch.body) {
@@ -308,6 +322,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (plan) {
       const at = standAt(plan, x, z, feet.y, plan.sideEntry ? doorOpen : drive.ajar > PASS);
       if (!at) return null;
+      if (interior.airlock && !interior.airlock.allows(ship.room.parts, x, at.y, z)) return null;
       // Seen from the doors, the way out ends at the doorway unless there is somewhere to step out to.
       const threshold = plan.threshold;
       if (threshold && walkIn() && !outside?.step) {
@@ -379,13 +394,19 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (!still) ship.doorsWanted = 0;
     if (far > (plan.threshold.far ?? FAR_DOORS)) ship.doorsWanted = 0;
     const was = drive.ajar;
-    drive.ajar = Math.min(1, Math.max(0, drive.ajar + (ship.doorsWanted ? 1 : -1) * (dt / SWING)));
+    const lock = ship.spec.interior.airlock;
+    const occupied = atShutter(feet.x, feet.z, feet.y);
+    const motion = ship.doorsWanted || (occupied && !shutterClear()) ? 1 : occupied ? 0 : -1;
+    drive.ajar = lock
+      ? lock.advance(dt, ship.room.parts, { feet, where: ship.where, still, requested: !!ship.doorsWanted })
+      : Math.min(1, Math.max(0, drive.ajar + motion * (dt / SWING)));
     if (drive.ajar !== was || ship.doorsShown !== drive.ajar) swing();
   }
 
   function swing() {
     ship.doorsShown = drive.ajar;
     const p = ease(drive.ajar);
+    drive.ajarShown = p;
     ship.spec.interior.doors?.(p, ship.parts, ship.room.parts);
     ship.porchPortal.mesh.visible = drive.ajar > 0;
     ship.room.portal.mesh.visible = drive.ajar > 0;
@@ -535,7 +556,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         // Through the doorway only onto a floor of the room within a step: under a shut ramp the
         // feet are below the room's floor, and there the doorway is a wall.
         const inside = map.toRoom([feet.x, feet.y, feet.z]);
-        if (!standAt(ship.spec.interior.plan, inside[0], inside[2], inside[1], drive.ajar > PASS)) {
+        if ((shutter() && !shutterClear()) || !standAt(ship.spec.interior.plan, inside[0], inside[2], inside[1], drive.ajar > PASS)) {
           put([was.x, was.y, was.z]);
           return null;
         }
@@ -548,6 +569,10 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const before = doorwayOf(threshold.room, outRoom(), was.x, was.z);
       const after = doorwayOf(threshold.room, outRoom(), feet.x, feet.z);
       if (before.out <= 0 && after.out > 0 && Math.abs(after.across) < threshold.half * map.scale && atDoorway(feet.y)) {
+        if (shutter() && !shutterClear()) {
+          put([was.x, was.y, was.z]);
+          return null;
+        }
         put(map.toShip([feet.x, feet.y, feet.z]));
         feet.yaw -= map.turn;
         goOutside();
@@ -1122,10 +1147,12 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
           }
           if (!room.portal) {
             const into = outRoom();
-            room.portal = createPortal(threshold.half * 2 * map.scale, threshold.high * map.scale);
+            const picture = ship.spec.interior.flight?.dockedPicture;
+            room.portal = createPortal(threshold.half * 2 * map.scale, threshold.high * map.scale, null, picture);
             room.portal.mesh.position.set(threshold.room[0] + 0.04 * Math.sin(into), threshold.room[1], threshold.room[2] + 0.04 * Math.cos(into));
             room.portal.mesh.rotation.y = into + Math.PI;
-            room.scene.add(room.portal.mesh);
+            const portalZone = room.zones.get(picture?.portalZone);
+            (portalZone ?? room.scene).add(room.portal.mesh);
           }
           drive.ajar = 0;
           swing();
@@ -1285,6 +1312,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     prerender(renderer) {
       if (!ship || !onFoot() || mode !== 'seated' || !steering) return;
       const room = ship.room;
+      const settled = drive.phase === 'docked' && outside?.kind === 'hangar' && (drive.ajar <= 0 || drive.ajar >= 1);
       // What the windows and screens of the room show, wherever the ship is.
       if (ship.where === 'room' && room.windows && outside) {
         const screen = ship.spec.interior.flight?.screen ?? null;
@@ -1297,7 +1325,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         try {
           if (hull) hull.visible = true;
           if (cover) cover.visible = false;
-          room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull);
+          room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull, settled);
         } finally {
           if (cover) cover.visible = coverShown;
           if (hull) hull.visible = hullShown;
@@ -1349,7 +1377,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const eyeAt = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
         ship.porchPortal.mesh.visible = drawn || new THREE.Box3().setFromObject(ship.porchPortal.mesh).containsPoint(eyeAt);
       } else if (drive.ajar > 0 && ship.where === 'room' && outside) {
-        if (!room.portal.seen(camera)) return;
+        if (room.portal.mesh.parent?.visible === false || !room.portal.seen(camera)) return;
         outside.craft.updateWorldMatrix(true, false);
         const toOut = outside.craft.matrixWorld.clone().multiply(ship.shipFromRoom);
         const sill = outside.craft.localToWorld(new THREE.Vector3(...threshold.ship));
@@ -1363,7 +1391,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const hullShown = outside.craft.userData.hull?.visible;
         if (outside.craft.userData.hull && !ship.spec.interior.keepHull) outside.craft.userData.hull.visible = false;
         if (outside.craft.userData.hull && ship.spec.interior.hullInView) outside.craft.userData.hull.visible = true;
-        room.portal.render(renderer, outside.scene, camera, toOut, { at: sill, into: way }, outside.depth?.near ?? 0.1, outside.depth?.far ?? 4000);
+        room.portal.render(renderer, outside.scene, camera, toOut, { at: sill, into: way }, outside.depth?.near ?? 0.1, outside.depth?.far ?? 4000, settled);
         ship.porchPortal.mesh.visible = portalShown;
         if (outside.craft.userData.hull) outside.craft.userData.hull.visible = hullShown;
         camera.updateMatrixWorld();
@@ -1447,6 +1475,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (ship) {
         const outsideParts = outside?.kind === 'orbit' ? outside.craft?.userData.parts : undefined;
         ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive, outsideParts);
+        const exterior = outside?.craft?.userData.parts;
+        if (exterior && exterior !== ship.parts) ship.spec.interior?.flight?.mirror?.(exterior, ship.room?.parts);
       }
       if (outside?.kind === 'orbit' && outside.craft) {
         ship?.spec.interior?.flight?.orbitPose?.(outside.craft.userData.parts, drive, seconds);

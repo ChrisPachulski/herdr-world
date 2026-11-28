@@ -25,6 +25,66 @@ export function hash(i) {
   return v - Math.floor(v);
 }
 
+// Every file builds its rooms in the shared materials of kit.js, each into heaps of plain triangles
+// that sit straight in a zone. Those of the materials that never change are joined, zone by zone,
+// into one mesh for each kind of surface (bare metal, matte paint, cloth, chrome, lamps), the colour
+// of each material carried on its triangles' corners, so each room is drawn in a few calls.
+const KINDS = new Map();
+function kindOf(material) {
+  if (material.isMeshBasicMaterial) return { key: `lamp|${material.side}`, make: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: material.side }) };
+  const { roughness: rough, metalness: metal } = material;
+  let [name, r, k] = ['matte', 0.7, 0.3];
+  if (rough < 0.3 && metal >= 0.7) [name, r, k] = ['chrome', 0.2, 0.9];
+  else if (metal >= 0.5) [name, r, k] = ['metal', 0.45, 0.35];
+  else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.95, 0];
+  else if (metal < 0.15) [name, r, k] = ['soft', 0.75, 0.05];
+  const key = `${name}|${material.flatShading}|${material.side}`;
+  return { key, make: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }) };
+}
+function mergeZone(zone, statics) {
+  const groups = new Map();
+  for (const heap of [...zone.children]) {
+    const g = heap.geometry;
+    const m = heap.material;
+    if (!heap.isMesh || !statics.has(m) || g.index || heap.position.lengthSq() !== 0 || heap.quaternion.w !== 1 || heap.scale.x !== 1 || heap.scale.y !== 1 || heap.scale.z !== 1) continue;
+    if (Object.keys(g.attributes).sort().join() !== 'normal,position,uv') continue;
+    if (m.map || m.transparent || m.alphaTest || (m.isMeshStandardMaterial && m.emissive.getHex() !== 0) || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) continue;
+    const { key, make } = kindOf(m);
+    if (!groups.has(key)) groups.set(key, { make, heaps: [] });
+    groups.get(key).heaps.push(heap);
+  }
+  for (const [key, { make, heaps }] of groups) {
+    if (heaps.length < 2) continue;
+    const count = heaps.reduce((sum, heap) => sum + heap.geometry.attributes.position.count, 0);
+    const joined = { position: new Float32Array(count * 3), normal: new Float32Array(count * 3), uv: new Float32Array(count * 2), color: new Float32Array(count * 3) };
+    let at = 0;
+    for (const heap of heaps) {
+      const g = heap.geometry;
+      const n = g.attributes.position.count;
+      joined.position.set(g.attributes.position.array, at * 3);
+      joined.normal.set(g.attributes.normal.array, at * 3);
+      joined.uv.set(g.attributes.uv.array, at * 2);
+      const { r, g: green, b } = heap.material.color;
+      for (let i = 0; i < n; i += 1) joined.color.set([r, green, b], (at + i) * 3);
+      at += n;
+      g.dispose();
+      zone.remove(heap);
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, array] of Object.entries(joined)) geometry.setAttribute(name, new THREE.BufferAttribute(array, name === 'uv' ? 2 : 3));
+    geometry.computeBoundingSphere();
+    if (!KINDS.has(key)) KINDS.set(key, make());
+    const made = new THREE.Mesh(geometry, KINDS.get(key));
+    made.name = `serenity-${zone.userData.zone}-${key.split('|')[0]}`;
+    zone.add(made);
+  }
+}
+
+export function mergeSurfaces(scene) {
+  const statics = new Set(Object.values(surfaces()));
+  for (const zone of scene.children) if (zone.userData.zone) mergeZone(zone, statics);
+}
+
 ///////////////
 // Colours
 ///////////////
@@ -606,6 +666,25 @@ export function grating(pen, w, h) {
   for (let i = 0; i < 40; i += 1) pen.fillRect(w * hash(i + 11), h * hash(i + 29), 3, 3);
 }
 
+// The cargo ramp's recessed runner: dark slots with rubbed galvanized edges.
+export function rampGrating() {
+  return painted((pen, w, h) => {
+    pen.fillStyle = '#343330';
+    pen.fillRect(0, 0, w, h);
+    for (let row = 0; row < 4; row += 1) {
+      for (let column = 0; column < 6; column += 1) {
+        const x = (column * w) / 6;
+        const y = (row * h) / 4;
+        pen.fillStyle = '#787671';
+        pen.fillRect(x + 1, y + 1, w / 6 - 2, h / 4 - 2);
+        pen.fillStyle = '#1B1B19';
+        pen.fillRect(x + 3, y + 3, w / 6 - 6, h / 4 - 5);
+      }
+    }
+    grime(pen, w, h, 0, 14, 29);
+  }, [96, 96], { rough: 0.66, metal: 0.32, bump: 0.007 });
+}
+
 // One metre of wall plate in `base`: its seams, a row of rivets along them, scuffs, grime low.
 export function wallPlate(pen, w, h, base = COLOURS.bayWall) {
   pen.fillStyle = base;
@@ -851,16 +930,25 @@ export function surfaces() {
 // rim round it `rim` wide and `deep` through the wall, its inner face lining the opening. The rim's
 // faces go in `into`; the leaf, if the room shows one, is the room's own. The lower half is squarer
 // (`foot`), so the sill runs level across the opening as the show's doors stand on theirs.
+function pressurePoint(angle, wide, high, round, foot, grow = 0) {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const exponent = 2 / (s < 0 ? foot : round);
+  return [(wide / 2 + grow) * Math.sign(c) * Math.abs(c) ** exponent,
+    high / 2 + (high / 2 + grow) * Math.sign(s) * Math.abs(s) ** exponent];
+}
+
+// The same inner contour as oval(), in wall-local coordinates from the middle of the sill.
+export function pressureOutline({ wide = 1.2, high = 2.1, round = 3.2, foot = 8, steps = 28 } = {}) {
+  return Array.from({ length: steps }, (_, k) => pressurePoint((TAU * k) / steps, wide, high, round, foot));
+}
+
 export function oval(into, [x, y, z], facing, { wide = 1.2, high = 2.1, rim = 0.16, deep = 0.3, round = 3.2, foot = 8, steps = 28 } = {}) {
   const n = [-Math.sin(facing), 0, -Math.cos(facing)];
   const across = [Math.cos(facing), 0, -Math.sin(facing)];
   const at = (a, grow, off) => {
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const r = s < 0 ? foot : round;
-    const u = (wide / 2 + grow) * Math.sign(c) * Math.abs(c) ** (2 / r);
-    const v = (high / 2 + grow) * Math.sign(s) * Math.abs(s) ** (2 / r);
-    return [x + across[0] * u + n[0] * off, y + high / 2 + v, z + across[2] * u + n[2] * off];
+    const [u, v] = pressurePoint(a, wide, high, round, foot, grow);
+    return [x + across[0] * u + n[0] * off, y + v, z + across[2] * u + n[2] * off];
   };
   for (let k = 0; k < steps; k += 1) {
     const [a0, a1] = [(TAU * k) / steps, (TAU * (k + 1)) / steps];

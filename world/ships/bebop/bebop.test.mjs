@@ -11,6 +11,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { missedJoins } from '../testkit.mjs';
 import { standAt, reachable } from '../../floorplan.js';
+import { createCabin } from '../../cabin.js';
+import { buildShip } from '../index.js';
 
 // The hull lettering is drawn on a canvas. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -22,12 +24,13 @@ const { default: bebop } = await import('../bebop.js');
 const hull = await import('./hull.js');
 const plan = await import('./plan.js');
 const jump = await import('./gate.js');
+const { swordfishLaunch } = await import('./hangar.js');
 
 const PLAN = bebop.interior.plan;
-const opened = { ...PLAN, areas: PLAN.areas.map((area) => ({ ...area, shapes: area.shapes.map(({ door, ...shape }) => shape) })) };
 const near = (a, b, tolerance) => a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
 const paint = () => kit(hull.ACCENT, hull.PAINT);
 const L = plan.LAYOUT;
+const LL = plan.LIVING_LAYOUT;  // the living room as built: the kitchen to starboard, the gallery stair at the pit's aft wall
 
 // Strides from `from` to `to` along one line, each `step` long, the level carried by `level(x, z)`.
 function strides(name, plan_, from, to, level, step = 0.15) {
@@ -48,12 +51,12 @@ function strides(name, plan_, from, to, level, step = 0.15) {
 test('a stride crosses every join of the plan both ways: the gate, the catwalk stair, the landing and the bridge door, the pathway, the kitchen door, the airlock door, and both living-room stairs', () => {
   const S = L.stair;
   const sx = (S.x[0] + S.x[1]) / 2;
-  const GS = L.galleryStair;
+  const GS = LL.galleryStair;
   const gz = (GS.z[0] + GS.z[1]) / 2 - 0.05;
   const BD = L.bridgeDoor;
   const joins = [
-    ['through the open gate into the hangar', opened, plan.HANGAR, [0, -0.1], [0, -0.6]],
-    ['out through the open gate onto the sill', opened, plan.HANGAR, [0, -0.6], [0, 0.3]],
+    ['through the gate into the hangar', PLAN, plan.HANGAR, [0, -0.1], [0, -0.6]],
+    ['out through the gate onto the sill', PLAN, plan.HANGAR, [0, -0.6], [0, 0.3]],
     ...strides('up the catwalk stair', PLAN, [sx, S.foot - 0.3], [sx, S.head + 0.3], (_, z) => (z < S.foot ? plan.HANGAR : plan.catwalkY(z))),
     ['from the catwalk onto the landing', PLAN, plan.BRIDGE, [4.45, -5.0], [3.9, -5.0]],
     ['across the landing to the bridge door', PLAN, plan.BRIDGE, [3.3, BD.at[1]], [2.85, BD.at[1]]],
@@ -61,8 +64,8 @@ test('a stride crosses every join of the plan both ways: the gate, the catwalk s
     ['from the hangar into the pathway', PLAN, plan.HANGAR, [0, -19.4], [0, -19.8]],
     ['along the pathway', PLAN, plan.PLATFORM, [0, -19.8], [0, -24.0]],
     ['from the pathway onto the platform', PLAN, plan.PLATFORM, [0, -29.9], [0, -30.6]],
-    ['from the pathway to the kitchen door', PLAN, plan.PLATFORM, [0, L.kitchenDoor.z], [1.2, L.kitchenDoor.z]],
-    ['through the kitchen door', PLAN, plan.PLATFORM, [1.2, L.kitchenDoor.z], [2.4, L.kitchenDoor.z]],
+    ['from the pathway to the kitchen door', PLAN, plan.PLATFORM, [0, LL.kitchenDoor.z], [-1.2, LL.kitchenDoor.z]],
+    ['through the kitchen door', PLAN, plan.PLATFORM, [-1.2, LL.kitchenDoor.z], [-2.4, LL.kitchenDoor.z]],
     ['from the hangar to the airlock door', PLAN, plan.HANGAR, [L.airlockDoor.at[0], -19.0], [L.airlockDoor.at[0], -19.9]],
     ['through the airlock door', PLAN, plan.HANGAR, [L.airlockDoor.at[0], -19.9], [L.airlockDoor.at[0], -20.6]],
     ...strides('down the living-room steps', PLAN, [(L.livingStair.x[0] + L.livingStair.x[1]) / 2, L.livingStair.top + 0.3], [(L.livingStair.x[0] + L.livingStair.x[1]) / 2, L.livingStair.foot - 0.3], (_, z) => plan.livingStairY(Math.max(z, L.livingStair.foot))),
@@ -71,9 +74,95 @@ test('a stride crosses every join of the plan both ways: the gate, the catwalk s
   assert.deepEqual(missedJoins(joins), []);
 });
 
-test('the shut gate keeps the feet out of the hangar, and the open one lets them in', () => {
-  assert.equal(standAt(PLAN, 0, -0.1, 0), null);
-  assert.equal(standAt(opened, 0, -0.1, 0)?.area, 'hangar');
+test('the sill has a fixed floor on both sides of the shutter', () => {
+  assert.equal(standAt(PLAN, 0, -0.1, 0)?.y, plan.HANGAR);
+  assert.equal(plan.PORCH.floor(0, plan.FACE_Z - 0.1, 0), plan.DECK);
+});
+
+test('the moving shutter blocks below head clearance and waits for feet on either side of the sill', (t) => {
+  const keys = new Map();
+  const document = globalThis.document;
+  const window = globalThis.window;
+  t.after(() => {
+    globalThis.document = document;
+    globalThis.window = window;
+  });
+  globalThis.document = { ...document, documentElement: { addEventListener() {} }, addEventListener() {} };
+  globalThis.window = { addEventListener(name, listener) { keys.set(name, listener); } };
+  const scene = new THREE.Scene();
+  const craft = buildShip('bebop');
+  scene.add(craft);
+  const camera = new THREE.PerspectiveCamera(62, 1.6, 0.05, 1000);
+  const cabin = createCabin({
+    canvas: { addEventListener() {} },
+    camera, scene, sorties: { craft: () => ({ craft }) }, shade: { style: {} },
+    onSeated() {}, busy: () => false, typing: () => false,
+  });
+  let seconds = 0;
+  const tick = (dt) => cabin.tick(dt, seconds += dt);
+  const step = () => {
+    keys.get('keydown')({ code: 'KeyW' });
+    tick(0.045);
+    keys.get('keyup')({ code: 'KeyW' });
+  };
+  const slatBottom = () => {
+    const mesh = cabin.scene().getObjectByName('bebop-gate-slats');
+    const matrix = new THREE.Matrix4();
+    mesh.geometry.computeBoundingBox();
+    mesh.getMatrixAt(0, matrix);
+    return mesh.geometry.boundingBox.clone().applyMatrix4(matrix).min.y;
+  };
+  assert.ok(cabin.enter('bebop'));
+  tick(0.2);
+  assert.ok(cabin.goTo([0, 0, -0.52], Math.PI));
+  cabin.doors(true);
+  tick(1.6 * 0.601);
+  assert.ok(slatBottom() < 3.4, 'the shutter still overlaps the eye at the sill');
+  step();
+  assert.deepEqual(cabin.report().feet, [0, 0, -0.52], 'the moving shutter blocks the step');
+
+  tick(0.24);
+  assert.ok(slatBottom() > 3.55, 'the bottom slat has cleared the standing camera');
+  const hullBottom = new THREE.Box3().setFromObject(craft.userData.parts.gate.userData.slats[0]).min.y;
+  assert.ok(Math.abs(slatBottom() - (hullBottom - plan.DECK) * plan.GROW) < 0.015, 'the two shutters rise together');
+  assert.ok(cabin.goTo([0, 0, -0.08], Math.PI));
+  const open = cabin.report().ajar;
+  cabin.doors(false);
+  tick(0.65);
+  assert.equal(cabin.report().ajar, open, 'the gate waits while the inside sill is occupied');
+  step();
+  assert.equal(cabin.where(), 'porch');
+  assert.equal(cabin.report().feet[1], plan.DECK);
+  assert.equal(cabin.report().ajar, open, 'the gate also waits just outside the sill');
+  for (let i = 0; i < 4; i += 1) step();
+  tick(1.6);
+  assert.equal(cabin.report().ajar, 0, 'the pending close completes after the sill clears');
+});
+
+test('the Swordfish preview clears the open shutter before climbing back over the head', () => {
+  const { root, frame } = swordfishLaunch(new THREE.Group());
+  const { half, high } = L.gate;
+  const corner = new THREE.Vector3();
+  let crossing = 0;
+  for (let i = 30; i <= 55; i += 1) {
+    frame(i / 100);
+    root.updateMatrixWorld(true);
+    root.traverseVisible((mesh) => {
+      if (!mesh.isMesh) return;
+      const pos = mesh.geometry.attributes.position;
+      for (let k = 0; k < pos.count; k += 1) {
+        corner.fromBufferAttribute(pos, k).applyMatrix4(mesh.matrixWorld);
+        if (Math.abs(corner.z) > 0.66) continue;
+        crossing += 1;
+        assert.ok(Math.abs(corner.x) < half && corner.y >= 0 && corner.y < high, 'the craft fits under the canopy');
+      }
+    });
+  }
+  assert.ok(crossing > 0);
+  frame(0.99);
+  const overhead = new THREE.Box3().setFromObject(root, true);
+  assert.ok(overhead.min.z < 0 && overhead.max.z > -8, 'the craft passes back over the head');
+  assert.ok(overhead.min.y > 8.1, 'the hull clears the bridge roof');
 });
 
 test('every area is walked to from inside the gate and back, and every area holds its spawn and anchors on its own floor', () => {
@@ -109,14 +198,15 @@ test('every step of every stair, the dock stair outside among them, is no higher
   assert.equal(plan.dockY(plan.DOCK.foot), 0);
 });
 
-test('the porch walks the dock stair, its top platform and the flight deck, the gate sill only once the gate is up, and nothing under the hull', () => {
+test('the porch floor covers the dock stair, its platform, the flight deck and the fixed sill', () => {
   const { floor } = plan.PORCH;
   const mid = (plan.DOCK.x[0] + plan.DOCK.x[1]) / 2;
   for (let z = plan.DOCK.head + 0.01; z <= plan.DOCK.foot; z += 0.1) assert.ok(Math.abs(floor(mid, z) - plan.dockY(z)) < 1e-9);
   assert.equal(floor(4.0, 4.5), plan.DECK);
   assert.equal(floor(0, 8.0), plan.DECK);
-  assert.equal(floor(0, plan.FACE_Z - 0.1, 0), null);
+  assert.equal(floor(0, plan.FACE_Z - 0.1, 0), plan.DECK);
   assert.equal(floor(0, plan.FACE_Z - 0.1, 1), plan.DECK);
+  assert.equal(floor(plan.GATE.half - 0.05, plan.FACE_Z - 0.1, 1), null, 'the porch does not admit feet into the hangar jamb');
   assert.equal(floor(0, 0), null);
   assert.equal(floor(0, -10.5), null);
   assert.equal(floor(plan.NACELLES.x, -7.0), null);
@@ -170,7 +260,9 @@ test("the bridge's three panes stand on the bay's plan, each from sill to head, 
     const sill = Math.hypot((a[0] + b[0]) / 2, (a[2] + b[2]) / 2 + 3);
     const head = Math.hypot((c[0] + d[0]) / 2, (c[2] + d[2]) / 2 + 3);
     assert.ok(head < sill);
-    pane.forEach((corner, k) => assert.ok(near(plan.squash(plan.toShip(corner)), plan.HULL_PANES[i][k], 1e-9)));
+    for (const corner of pane) {
+      assert.ok(plan.HULL_PANES[i].some((point) => near(plan.toRoom(point), corner, 1e-9)));
+    }
   });
   // From the seated eye, each pane's middle lies ahead of the eye.
   for (const pane of plan.PANES) {
@@ -241,6 +333,51 @@ test('the exit gate opens dead ahead as a white disc, and the entry gate has its
   assert.ok(sheen.material.uniforms.glow.value > 0.5);
   assert.equal(entry.children.length, exit.children.length + 1);
   effect.dispose();
+});
+
+test('the exit flash peaks while the disc is still framed and sends stronger light into the room than the lane', () => {
+  const peak = jump.stage(0.845);
+  assert.ok(peak.exit > 180 && peak.exit < 240, 'the exit core leaves room for rays inside the bridge glazing');
+  assert.ok(peak.burst > 0.9 && jump.stage(0.87).burst === 0);
+  assert.ok(jump.shine(0.845).amount > jump.shine(0.6).amount);
+  assert.ok(jump.shine(0.845).flash > 0.9);
+
+  const scene = new THREE.Scene();
+  const room = bebop.interior.build(scene, paint());
+  const light = scene.getObjectByProperty('isDirectionalLight', true);
+  const effect = bebop.interior.flight.create();
+  assert.equal(light.visible, false);
+  room.gateLight(jump.shine(0.6));
+  const lane = light.intensity;
+  bebop.idle(0, {}, null, room, { phase: 'jump' });
+  effect.frame(0.845);
+  assert.ok(light.visible && light.intensity > lane);
+  const layer = effect.scene.children[0];
+  const exit = layer.children.filter((child) => child.isGroup)[1];
+  const wash = layer.children.find((child) => child.geometry?.type === 'SphereGeometry');
+  const core = exit.children.find((child) => child.material?.uniforms?.white);
+  const rays = layer.children.find((child) => child.material?.uniforms?.burst);
+  const angle = 2 * Math.atan(core.geometry.parameters.radius * exit.scale.x / -exit.position.z);
+  assert.ok(exit.visible && angle > 0.55 && angle < 0.74, 'the exit disc spans roughly 32–42 degrees at peak');
+  assert.ok(rays.visible && rays.scale.x / (core.geometry.parameters.radius * exit.scale.x) < 10, 'the ray field fits around the exit core');
+  assert.ok(wash.visible && wash.material.opacity > 0.15 && wash.material.opacity < 0.45, 'the wash leaves the disc and rays distinct');
+  effect.frame(0.88);
+  assert.equal(exit.scale.x, 1);
+  assert.equal(wash.visible, false);
+  effect.dispose();
+  assert.equal(light.visible, false);
+});
+
+test('the four engine cores sit behind the exhaust mouths and leave a dark throat around them', () => {
+  const { nozzles } = buildShip('bebop').userData.parts;
+  assert.equal(nozzles.cores.length, 4);
+  for (const [i, core] of nozzles.cores.entries()) {
+    const beam = nozzles.beams[i];
+    const { r } = plan.NOZZLES[i % plan.NOZZLES.length];
+    assert.ok(core.position.z - beam.position.z >= r * 0.95);
+    core.geometry.computeBoundingBox();
+    assert.ok(core.geometry.boundingBox.max.x < r * 0.7);
+  }
 });
 
 ///////////////

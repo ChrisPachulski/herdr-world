@@ -34,6 +34,18 @@ const ago = (agent, now) => {
 
 export function createHud({ token, canvas, camera, walker, fleet, ships, board, helm, away, here, stale, podium, screen }) {
   const el = (id) => document.getElementById(id);
+  // The key being handled now, until the browser is done with it. A key that brings up a box
+  // (F at a seat or the podium, H at the helm, a control that starts a reply) must not type
+  // itself into that box as well, so each box a key can bring up takes the keyboard by take().
+  let keyNow = null;
+  window.addEventListener('keydown', (event) => {
+    keyNow = event;
+    setTimeout(() => keyNow === event && (keyNow = null));
+  }, true);
+  const take = (box) => {
+    if (keyNow && !typing(keyNow.target)) keyNow.preventDefault();
+    box.focus();
+  };
   const forward = new THREE.Vector3();
   const toward = new THREE.Vector3();
   const hit = new THREE.Vector3();
@@ -785,7 +797,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     readScreen(true);
     clearInterval(reader);
     reader = setInterval(() => readScreen(false), 4000);
-    (touring || lookup(key).agent.status === 'blocked' ? el('panel-talk') : el('panel-text')).focus();
+    take(touring || lookup(key).agent.status === 'blocked' ? el('panel-talk') : el('panel-text'));
     paintPanel();
   }
 
@@ -868,7 +880,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tabsNote('', '');
     tabsShown = '';
     paintPanel();
-    (el('panel-new-grid').querySelector('[aria-pressed="true"]') ?? el('panel-new-name')).focus();
+    take(el('panel-new-grid').querySelector('[aria-pressed="true"]') ?? el('panel-new-name'));
   }
 
   function dropNew() {
@@ -1324,10 +1336,11 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tools: [
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
+      { id: 'skip-tow', name: 'Skip the towing: ships straight onto their berths', key: 'Space', icon: 'skip', act: () => fleet.rush(), when: () => started && fleet.towing() },
     ],
     keys: [
       { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
-      { title: 'Going places', rows: [['N / Tab', 'Answer the waiting agent you face, or go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship']] },
+      { title: 'Going places', rows: [['N / Tab', 'Answer the waiting agent you face, or go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
     ],
     meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
   };
@@ -1471,6 +1484,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       else nextNeed();
     } else if (/^Digit[1-5]$/.test(event.code)) {
       travel(Number(event.code.slice(5)) - 1);
+    } else if ((event.code === 'Space' || event.code === 'Enter') && !typing(event.target) && fleet.towing()) {
+      // Skip the droids' towing, as Space skips a flight: every ship straight onto its berth or into the stores.
+      event.preventDefault();
+      fleet.rush();
     }
   });
   // With the mouse captured, a click does what F does: open the agent or board the ship.
@@ -1492,7 +1509,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     // sent until the owner sends it.
     reply(key) {
       if (openKey !== key) openPanel(key);
-      if (!el('panel-form').hidden && !el('panel-text').disabled) el('panel-text').focus();
+      if (!el('panel-form').hidden && !el('panel-text').disabled) take(el('panel-text'));
     },
     launch,
     newSpace,

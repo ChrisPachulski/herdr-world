@@ -1,69 +1,39 @@
-// Serenity's hull: Firefly-class transport, modelled on Serenity (Firefly). Nose toward +z, landing
-// gear on y = 0. The real ship is about 82 m long; here she is 26 m, a little under a third of true
-// size, so she fits her berth. Facing the nose, the ship's left hand (port) is +x.
-//
-// As the footage has her (frames 01 to 11, 44, 45 of the reference board): a long, low, faceted
-// wedge of a head with the bridge's glass set into its upper slope; a deep, wide, flat-topped neck
-// with the long canopy window on top; a short fat mid-body with the cargo door in its flat face
-// under the neck and a shuttle recessed into each flank; a round rear section, ribbed in bands,
-// closing in a dome of radial ribs and slots round a small hub. She sits low on stubby gear, a
-// curved skid under her stern; the engine pods are fat ribbed drums on short horizontal pylons from
-// the body's widest point, resting level. Her plating is metallic grey in panels, patched, seamed
-// and a little rusted. Her name is painted small on the flank under the neck's root. The drive is
-// dark on the berth; on a burn a ring of pale lamps lights round the dome, and as the burn kicks in
-// a yellow-green-white flare bursts off it with radial shafts; coasting in orbit it glows violet.
-// The pods throw a pale downwash on the deck as they thrust down to lift and land.
-//
-// The lines are in lines.js and the ramp in ramp.js; this file plates and fits them out. Most of
-// the hull is gathered into a few heaps of plain triangles, one for each surface, so she is drawn
-// in a few calls from outside and from in.
-import { THREE, basic, std, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+// Serenity's exterior in hull metres, nose toward +z and port toward +x.
+import { THREE, basic, std, glow, canvasTex } from '../../../storyboard/rig.js';
 import { hinge, leg } from '../stock.js';
-import { BODY, NECK, HEAD, REAR, rim, ringAt, halfAt, topAt, hullHalf, SILL, DOOR, RAMP, rampY, swingOf, runOf, WINDOWS, onHead, SEAT, POD, REST, DRIVE, SKID, GLASS, CANOPY, onSkin } from './lines.js';
+import { hash } from './kit.js';
+import {
+  BODY, NECK, HEAD, REAR, rim, ringAt, halfAt, topAt, hullHalf, SILL, DOOR, RAMP,
+  rampY, swingOf, runOf, WINDOWS, onHead, SEAT, REST, DRIVE, GLASS, CANOPY, onSkin, windscreenAt, GLASS_ANGLES, GLASS_STATIONS,
+} from './lines.js';
 import { build as buildRamp, lower } from './ramp.js';
 
-// The lines and the ramp moved to lines.js and ramp.js; they are handed on from here as before, for
-// the files that still read them here.
 export { BODY, NECK, HEAD, REAR, REAR as BULB, rim, ringAt, halfAt, topAt, hullHalf, SILL, DOOR, RAMP, rampY, swingOf, runOf, lower, WINDOWS, onHead, SEAT };
 
+export const PAINT = { hull: '#a7abaf', plate: '#868c8f', dark: '#3d4144', rough: 0.54, metal: 0.24 };
+export const ACCENT = '#8C4D3D';
+
 const TAU = Math.PI * 2;
-const MID = Math.PI / 2;                                             // the top of a section
-const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
-const HAN = '"PingFang TC", "PingFang SC", "Hiragino Sans", "Noto Sans CJK TC", sans-serif';
-const TILE = 7.2;                                                    // metres of hull one tile of the plating covers
-
-// The hull's own colours, as the ship file paints it: metallic grey plate.
-export const PAINT = { hull: '#9A9C98', plate: '#7C7E7A', dark: '#34363A', rough: 0.6, metal: 0.25 };
-export const ACCENT = '#9A4B2C';
-
-// The tones of her plates, carried on each facet's corners and laid under the plating's seams.
-const TONE = {
-  base: new THREE.Color('#9C9E9A'),   // the grey of most plates
-  light: new THREE.Color('#A3A5A0'),  // a newer plate
-  plate: new THREE.Color('#939591'),  // a darker one
-  patch: new THREE.Color('#767875'),  // a patch over a hole
-  dust: new THREE.Color('#97958E'),   // dusted low down
-  belly: new THREE.Color('#8A8B87'),  // the underside
-  dark: new THREE.Color('#3C3E42'),   // recesses, struts, grilles
-  iron: new THREE.Color('#5A5C5E'),   // fittings
-  hazard: new THREE.Color('#C9A227'), // the yellow over the cargo door
-  lamp: new THREE.Color('#FFF3D8'),   // hull lamps
-  amber: new THREE.Color('#FFC874'),  // the lamps by the cargo door
-  port: new THREE.Color('#FF4B3E'),   // the port pod's lamp
-  board: new THREE.Color('#52FF8A'),  // the starboard pod's
-  white: new THREE.Color('#FFFFFF'),
-};
-
-// A fixed scatter: the same number every time for the same i.
-function hash(i) {
-  const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-  return v - Math.floor(v);
-}
+const MID = Math.PI / 2;
+const TILE = 5.5;
+const SIDES = [-1, 1];
+const TONE = Object.fromEntries(Object.entries({
+  silver: '#c1c5c6',
+  base: '#a5a9ab',
+  plate: '#969b9d',
+  patch: '#828584',
+  iron: '#646361',
+  belly: '#756f67',
+  dark: '#2a2e31',
+  duct: '#434a50',
+  rust: '#8b564a',
+  brass: '#aa9473',
+  glass: '#3b4e5b',
+  lamp: '#ffdfad',
+  orange: '#ff863e',
+  white: '#ffffff',
+}).map(([key, color]) => [key, new THREE.Color(color)]));
 const clamp = (v) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
-
-///////////////
-// Heaps of triangles
-///////////////
 
 // A heap gathers plain triangles for one material, each with its own colour on its corners, and
 // its texture coordinates: its own, or laid flat on the hull's metres along whichever axis its face
@@ -152,262 +122,184 @@ function bars(into, colour, points, r, sides = 4) {
 // On the skin
 ///////////////
 
-// The point of a loft at angle a round it and z, `out` beyond its skin, and the way its skin faces
-// there.
-const skinAt = (rings, a, z, out = 0) => new THREE.Vector3(...onSkin(rings, a, z, out));
-function normalAt(rings, a, z) {
-  const e = 0.01;
-  const across = skinAt(rings, a + e, z).sub(skinAt(rings, a - e, z));
-  const along = skinAt(rings, a, z + e).sub(skinAt(rings, a, z - e));
-  return across.cross(along).normalize();
-}
-// The angle round a loft's section at z where its skin is at height y, on the port side (side 1)
-// or starboard (-1).
-function angleAt(rings, z, y, side = 1) {
-  const ring = ringAt(rings, z);
-  let [low, high] = [-MID, MID];
-  for (let i = 0; i < 32; i += 1) {
-    const mid = (low + high) / 2;
-    if (rim(ring, mid)[1] < y) low = mid;
-    else high = mid;
-  }
-  const a = (low + high) / 2;
-  return side > 0 ? a : Math.PI - a;
-}
-// A matrix that stands a shape on the skin: its +z out along the skin's facing, its +y as near up
-// (or forward, on a top) as the skin lets it.
-function onto(rings, a, z, out = 0) {
-  const n = normalAt(rings, a, z);
-  const up = Math.abs(n.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : UP;
-  const matrix = new THREE.Matrix4().lookAt(n, new THREE.Vector3(), up);
-  matrix.setPosition(skinAt(rings, a, z, out));
-  return matrix;
-}
-// How far the underside of a loft is above the deck at x, z.
-function bellyAt(rings, x, z) {
-  const [, cy, hw, , bottom, above, below = above] = ringAt(rings, z);
-  const k = Math.min(1, Math.abs(x) / hw) ** below;
-  return cy - bottom * (1 - k) ** (1 / below);
+const vector = (point) => new THREE.Vector3(...point);
+const quad = (into, [a, b, c, d], color, uv = null) => {
+  tri(into, a, b, c, color, uv && [uv[0], uv[1], uv[2]]);
+  tri(into, a, c, d, color, uv && [uv[0], uv[2], uv[3]]);
+};
+const rectUV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+const point = (rings, a, z, out = 0) => vector(onSkin(rings, a, z, out));
+const angle = (side, a) => side > 0 ? a : Math.PI - a;
+const range = (side, a, b) => [angle(side, a), angle(side, b)].sort((x, y) => x - y);
+const ordered = (values) => [...new Set(values.map((n) => Math.round(n * 1e6) / 1e6))].sort((a, b) => a - b);
+const circle = (n) => Array.from({ length: n + 1 }, (_, i) => TAU * i / n);
+const includes = (n, [a, b]) => n > a && n < b;
+
+function shade(i, a) {
+  const tones = [TONE.base, TONE.silver, TONE.base, TONE.plate, TONE.iron, TONE.patch];
+  const color = Math.sin(a) < -0.52 ? TONE.belly : tones[Math.floor(hash(i) * tones.length)];
+  return color.clone().lerp(TONE.plate, 0.43).multiplyScalar(0.91 + 0.12 * hash(i + 27));
 }
 
-// A patch of a loft's skin between angles a0 and a1 and from z0 to z1, `out` beyond it: a pane of
-// glass, a stripe of paint, a grille. `uv` gives it its own texture coordinates, 0 to 1 over it.
-function patch(into, rings, [a0, a1], [z0, z1], out, colour, steps = [2, 2], uv = false) {
-  const [na, nz] = steps;
-  const at = (i, j) => skinAt(rings, a0 + ((a1 - a0) * i) / na, z0 + ((z1 - z0) * j) / nz, out);
-  const st = (i, j) => [i / na, j / nz];
-  for (let i = 0; i < na; i += 1) {
-    for (let j = 0; j < nz; j += 1) {
-      tri(into, at(i, j), at(i + 1, j), at(i + 1, j + 1), colour, uv ? [st(i, j), st(i + 1, j), st(i + 1, j + 1)] : null);
-      tri(into, at(i, j), at(i + 1, j + 1), at(i, j + 1), colour, uv ? [st(i, j), st(i + 1, j + 1), st(i, j + 1)] : null);
+function tiles(into, sample, angles, zs, color, skip = () => false, uv = null) {
+  for (let j = 0; j + 1 < zs.length; j += 1) {
+    const [z0, z1] = zs.slice(j, j + 2);
+    for (let i = 0; i + 1 < angles.length; i += 1) {
+      const [a0, a1] = angles.slice(i, i + 2);
+      const a = (a0 + a1) / 2;
+      if (skip(a, (z0 + z1) / 2)) continue;
+      const corners = [[a0, z0], [a1, z0], [a1, z1], [a0, z1]];
+      quad(into, corners.map(([u, v]) => sample(u, v)), color(j, i, a), uv && corners.map(([u, v]) => uv(u, v)));
     }
   }
 }
 
-// A six-sided panel on a loft's skin, long along z with its ends pointed: from z0 to z1, `half` the
-// angle either side of `mid`, its points `point` metres long. Its own texture coordinates.
-function hexPanel(into, rings, mid, half, [z0, z1], point, out, colour, matrix = null) {
-  const rows = 6;
-  const cols = 4;
-  const at = (u, v) => {
-    const z = z0 + (z1 - z0) * v;
-    const reach = Math.min(1, (z - z0) / point, (z1 - z) / point);
-    const p = skinAt(rings, mid + half * reach * (2 * u - 1), z, out);
-    return matrix ? p.applyMatrix4(matrix) : p;
-  };
-  for (let j = 0; j < rows; j += 1) {
-    for (let i = 0; i < cols; i += 1) {
-      const [u0, u1, v0, v1] = [i / cols, (i + 1) / cols, j / rows, (j + 1) / rows];
-      tri(into, at(u0, v0), at(u1, v0), at(u1, v1), colour, [[u0, v0], [u1, v0], [u1, v1]]);
-      tri(into, at(u0, v0), at(u1, v1), at(u0, v1), colour, [[u0, v0], [u1, v1], [u0, v1]]);
+function patch(into, sample, [a0, a1], [z0, z1], color, columns = 1, rows = 1, uv = null) {
+  const angles = Array.from({ length: columns + 1 }, (_, i) => a0 + (a1 - a0) * i / columns);
+  const zs = Array.from({ length: rows + 1 }, (_, i) => z0 + (z1 - z0) * i / rows);
+  tiles(into, sample, angles, zs, () => color, undefined, uv);
+}
+
+function facing(points, normal) {
+  const [a, b, c] = points;
+  return b.clone().sub(a).cross(c.clone().sub(a)).dot(normal) >= 0 ? points : [...points].reverse();
+}
+
+function face(into, points, normal, color) {
+  const [a, ...edge] = facing(points, normal);
+  for (let i = 0; i + 1 < edge.length; i += 1) tri(into, a, edge[i], edge[i + 1], color);
+}
+
+function bezel(into, outer, inner, normal, color) {
+  const a = facing(outer, normal);
+  const b = facing(inner, normal);
+  for (let i = 0; i < a.length; i += 1) {
+    const j = (i + 1) % a.length;
+    quad(into, [a[i], a[j], b[j], b[i]], color);
+  }
+}
+
+function inset(points, scale, offset) {
+  const center = points.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(points.length);
+  return points.map((p) => center.clone().lerp(p, scale).add(offset));
+}
+
+function armor(into, corners, direction, height, color, topColor = color) {
+  const normal = vector(direction);
+  const raised = inset(corners.map(vector), 0.86, normal.clone().multiplyScalar(height));
+  bezel(into, corners.map(vector), raised, normal, color);
+  face(into, raised, normal, topColor);
+}
+
+function spindle(into, x, y, rings, n, colors) {
+  const points = rings.map(([z, r]) => circle(n).map((a) => vector([x + r * Math.cos(a), y + r * Math.sin(a), z])));
+  for (let j = 0; j + 1 < rings.length; j += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const u0 = 3 * i / n;
+      const u1 = 3 * (i + 1) / n;
+      const v0 = rings[j][0] / TILE;
+      const v1 = rings[j + 1][0] / TILE;
+      quad(into, [points[j][i], points[j][i + 1], points[j + 1][i + 1], points[j + 1][i]], colors(j, i), [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
     }
   }
 }
 
-///////////////
-// The lofts
-///////////////
-
-// A loft's sections at the given stations.
-const stations = (rings, zs) => zs.map((z) => ringAt(rings, z));
-
-// The skin through sections in z order, `around` points round each. `tone(r, k, a)` colours the
-// facet between sections r and r + 1 at step k (a its middle angle), or null leaves it open;
-// `uv(r, k)` gives it its own texture coordinates. `ends` caps the first and last section.
-// `matrix` moves it.
-function loft(into, rings, around, tone, { ends = [false, false], uv = null, matrix = null } = {}) {
-  const at = rings.map((ring) => Array.from({ length: around + 1 }, (_, k) => {
-    const p = new THREE.Vector3(...rim(ring, (TAU * k) / around));
-    return matrix ? p.applyMatrix4(matrix) : p;
-  }));
-  for (let r = 0; r < rings.length - 1; r += 1) {
-    for (let k = 0; k < around; k += 1) {
-      const colour = tone(r, k, (TAU * (k + 0.5)) / around);
-      if (!colour) continue;
-      const [a, b, c, d] = [at[r][k], at[r][k + 1], at[r + 1][k + 1], at[r + 1][k]];
-      const own = uv?.(r, k);
-      tri(into, a, b, c, colour, own ? [own[0], own[1], own[2]] : null);
-      tri(into, a, c, d, colour, own ? [own[0], own[2], own[3]] : null);
-    }
-  }
-  ends.forEach((on, end) => {
-    if (!on) return;
-    const r = end ? rings.length - 1 : 0;
-    const centre = new THREE.Vector3(0, rings[r][1], rings[r][0]);
-    if (matrix) centre.applyMatrix4(matrix);
-    for (let k = 0; k < around; k += 1) {
-      const colour = tone(end ? rings.length - 2 : 0, k, (TAU * (k + 0.5)) / around) ?? TONE.plate;
-      if (end) tri(into, centre, at[r][k], at[r][k + 1], colour);
-      else tri(into, centre, at[r][k + 1], at[r][k], colour);
-    }
-  });
+function roundLamp(hardware, lamps, from, direction, r, color = TONE.lamp) {
+  const p = vector(from);
+  const n = vector(direction).normalize();
+  const at = (d) => p.clone().addScaledVector(n, d);
+  bar(hardware, TONE.iron, p.toArray(), at(0.095).toArray(), r * 1.32, 8, false, r * 1.13);
+  const orientation = new THREE.Matrix4().lookAt(n, new THREE.Vector3(), Math.abs(n.y) > 0.95 ? vector([0, 0, 1]) : UP);
+  orientation.setPosition(at(0.097));
+  put(lamps, new THREE.CircleGeometry(r, 8), color, orientation);
 }
 
-// The tone of one plate, picked by a hash of where it is: mostly grey in a few shades, a patch here
-// and there, dust low down, and the underside darker.
-function plateTone(seed, r, k, a) {
-  const h = hash(seed * 977 + r * 61 + k * 17);
-  const s = Math.sin(a);
-  const shade = 0.96 + 0.08 * hash(seed * 31 + r * 7 + k * 3);
-  let colour = TONE.base;
-  if (s < -0.75) colour = TONE.belly;
-  else if (h < 0.02) colour = TONE.patch;
-  else if (h < 0.17 && s < -0.2) colour = TONE.dust;
-  else if (h < 0.27) colour = TONE.light;
-  else if (h < 0.42) colour = TONE.plate;
-  return colour.clone().multiplyScalar(shade);
-}
-
-// A raised band round a loft from z0 to z1, standing `out` proud of its skin.
-function band(into, rings, [z0, z1], out, around, colour) {
-  const loops = [[z0, 0], [z0, out], [z1, out], [z1, 0]].map(([z, o]) => Array.from({ length: around + 1 }, (_, k) => skinAt(rings, (TAU * k) / around, z, o)));
-  for (let r = 0; r < 3; r += 1) {
-    for (let k = 0; k < around; k += 1) {
-      const [a, b, c, d] = [loops[r][k], loops[r][k + 1], loops[r + 1][k + 1], loops[r + 1][k]];
-      tri(into, a, b, c, colour);
-      tri(into, a, c, d, colour);
-    }
-  }
-}
-
-///////////////
-// The plating
-///////////////
-
-// One tile of her plating: courses of panels of uneven height, each panel of its own length and
-// some split again across, so no two runs line up; fine dark seams with rivets along some edges, a
-// low-contrast shade per panel, then streaks run down from the seams and broad soft scorch and dust
-// over all, never patches of another colour (frames 01, 02, 05). Drawn pale, for each facet's tone
-// to be laid under it; it wraps at every edge.
+// Irregular seams and raised edges are drawn into one repeatable plate texture. Relief and edge
+// wear follow the same joints, so a dark flank still carries the joints and scuffs of its metal.
 function plating(pen, w, h) {
-  pen.fillStyle = '#DADBD7';
+  pen.fillStyle = '#c2c4c6';
   pen.fillRect(0, 0, w, h);
-  const tall = Array.from({ length: 13 }, (_, i) => 0.35 + 1.4 * hash(i + 11) ** 2);
-  const sum = tall.reduce((s, v) => s + v, 0);
-  let y = 0;
-  const seam = (x, top, wide, high) => {
-    pen.strokeStyle = 'rgba(46, 48, 50, 0.6)';
-    pen.lineWidth = 1.5;
-    pen.strokeRect(x + 0.75, top + 0.75, wide - 1.5, high - 1.5);
-  };
-  tall.forEach((t, row) => {
-    const high = (h * t) / sum;
-    let x = w * hash(row + 31);
-    const end = x + w;
-    let n = 0;
-    while (x < end - 1) {
-      const wide = Math.min(end - x, (w / 9) * (0.3 + 2.2 * hash(row * 17 + n + 51) ** 1.5));
-      const v = Math.round(212 + 14 * hash(row * 5 + n * 3 + 91));
-      const split = hash(row * 3 + n + 211) < 0.3 ? 0.3 + 0.4 * hash(row + n * 9 + 5) : 0;
-      for (const dx of [0, -w]) {
-        pen.fillStyle = `rgb(${v}, ${v + 1}, ${v - 2})`;
-        pen.fillRect(x + dx, y, wide, high);
-        if (split) {
-          pen.fillStyle = `rgb(${v - 5}, ${v - 4}, ${v - 6})`;
-          pen.fillRect(x + dx, y + high * split, wide, high * (1 - split));
-          seam(x + dx, y + high * split, wide, high * (1 - split));
-        }
-        seam(x + dx, y, wide, high);
-        if (hash(row * 3 + n + 111) < 0.45) {
-          pen.fillStyle = 'rgba(50, 50, 52, 0.55)';
-          for (let rx = x + dx + 6; rx < x + dx + wide - 4; rx += 10) {
-            pen.beginPath();
-            pen.arc(rx, y + 5, 1.3, 0, TAU);
-            pen.fill();
-          }
+  const ys = [0, 109, 237, 407, 530, 716, 869, 1024];
+  for (let row = 0; row + 1 < ys.length; row += 1) {
+    const y = ys[row];
+    const h0 = ys[row + 1] - y;
+    let x = Math.round(160 * hash(row + 1)) - 190;
+    let i = 0;
+    while (x < w) {
+      const ww = 90 + 210 * hash(row * 13 + i * 3 + 82);
+      const tilt = 12 + 46 * hash(row * 7 + i + 77);
+      const gray = Math.round(188 + 36 * hash(row * 17 + i + 25));
+      for (const left of [x - w, x, x + w]) {
+        pen.beginPath();
+        pen.moveTo(left, y);
+        pen.lineTo(left + ww, y);
+        pen.lineTo(left + ww - tilt * 0.35, y + h0 * 0.58);
+        pen.lineTo(left + ww - tilt, y + h0);
+        pen.lineTo(left - tilt, y + h0);
+        pen.closePath();
+        const light = pen.createLinearGradient(left, y, left + ww * 0.7, y + h0);
+        light.addColorStop(0, `rgb(${gray + 4}, ${gray + 6}, ${gray + 7})`);
+        light.addColorStop(1, `rgb(${gray - 10}, ${gray - 8}, ${gray - 7})`);
+        pen.fillStyle = light;
+        pen.fill();
+        pen.strokeStyle = '#777469';
+        pen.lineWidth = 2.2;
+        pen.stroke();
+        pen.fillStyle = 'rgba(235,229,208,0.45)';
+        pen.fillRect(left + 4, y + 3, ww - 9, 2);
+        for (let j = 9; j < ww - 6; j += 19) {
+          pen.fillStyle = 'rgba(80,76,70,0.57)';
+          pen.fillRect(left + j, y + 7, 2.6, 2.6);
+          pen.fillStyle = 'rgba(245,238,217,0.57)';
+          pen.fillRect(left + j, y + 9, 2.6, 1.2);
         }
       }
-      x += wide;
-      n += 1;
+      x += ww;
+      i += 1;
     }
-    y += high;
-  });
-  // Streaks run down from the seams.
-  for (let i = 0; i < 70; i += 1) {
-    const gx = w * hash(i + 301);
-    const gy = h * hash(i + 401);
-    const run = h * (0.03 + 0.14 * hash(i + 501));
-    const streak = pen.createLinearGradient(0, gy, 0, gy + run);
-    streak.addColorStop(0, `rgba(58, 54, 48, ${0.1 + 0.16 * hash(i + 551)})`);
-    streak.addColorStop(1, 'rgba(58, 54, 48, 0)');
-    pen.fillStyle = streak;
-    pen.fillRect(gx, gy, 1 + 6 * hash(i + 601), run);
   }
-  // Broad soft scorch and dust.
-  for (let i = 0; i < 14; i += 1) {
-    const [cx, cy, r] = [w * hash(i + 801), h * hash(i + 901), w * (0.05 + 0.14 * hash(i + 1001))];
-    const dark = hash(i + 1101) < 0.5;
-    const blot = pen.createRadialGradient(cx, cy, 0, cx, cy, r);
-    blot.addColorStop(0, dark ? 'rgba(40, 36, 32, 0.16)' : 'rgba(150, 138, 118, 0.14)');
-    blot.addColorStop(1, 'rgba(40, 36, 32, 0)');
-    pen.fillStyle = blot;
-    pen.fillRect(cx - r, cy - r, r * 2, r * 2);
+  for (let i = 0; i < 43; i += 1) {
+    const x = w * hash(301 + i);
+    const y = h * hash(401 + i);
+    const fall = 18 + 130 * hash(501 + i);
+    const smear = pen.createLinearGradient(x, y, x, y + fall);
+    smear.addColorStop(0, i % 3 ? '#59483a61' : '#33383a89');
+    smear.addColorStop(1, '#65433500');
+    pen.fillStyle = smear;
+    pen.fillRect(x, y, 1 + 7 * hash(551 + i), fall);
+  }
+  for (let i = 0; i < 12; i += 1) {
+    const [x, y, r] = [w * hash(601 + i), h * hash(651 + i), 38 + 112 * hash(701 + i)];
+    const dust = pen.createRadialGradient(x, y, 2, x, y, r);
+    dust.addColorStop(0, i % 3 ? '#96745360' : '#39352f64');
+    dust.addColorStop(1, '#53473500');
+    pen.fillStyle = dust;
+    pen.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  for (let i = 0; i < 2250; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(65,58,48,0.14)' : 'rgba(255,248,218,0.29)';
+    pen.fillRect(w * hash(i + 2711), h * hash(i + 6013), 0.8 + 4 * hash(i + 1199), 1 + hash(i + 533));
   }
 }
 
-// The slots between the dome's ribs: dark recesses, crossed by dim slats.
-function slats(pen, w, h) {
-  pen.fillStyle = '#26272A';
+function instruments(pen, w, h) {
+  const tint = pen.createLinearGradient(0, 0, w, h);
+  tint.addColorStop(0, '#4c5961');
+  tint.addColorStop(0.45, '#242e37');
+  tint.addColorStop(1, '#161f26');
+  pen.fillStyle = tint;
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4; i += 1) {
-    const y = (h * i) / 4;
-    pen.fillStyle = '#5C5B56';
-    pen.fillRect(4, y + h * 0.05, w - 8, h * 0.09);
-    pen.fillStyle = '#6E6E6A';
-    pen.fillRect(4, y + h * 0.14, w - 8, h * 0.03);
-  }
-  pen.fillStyle = 'rgba(20, 20, 22, 0.8)';
-  pen.fillRect(0, 0, 4, h);
-  pen.fillRect(w - 4, 0, 4, h);
-}
-
-// The glass of the shuttles' windows and the hatch on the body's top: dark, ruled in a pale grid
-// (frame 05).
-function gridGlass(pen, w, h) {
-  const fill = pen.createLinearGradient(0, 0, w, h);
-  fill.addColorStop(0, '#4A4F53');
-  fill.addColorStop(1, '#25292C');
-  pen.fillStyle = fill;
+  const reflection = pen.createLinearGradient(0, 0, w, h * 0.62);
+  reflection.addColorStop(0, '#a2afb25e');
+  reflection.addColorStop(0.50, '#677c8c0c');
+  reflection.addColorStop(1, '#52677432');
+  pen.fillStyle = reflection;
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(176, 180, 182, 0.55)';
-  pen.lineWidth = 3;
-  for (let i = 1; i < 6; i += 1) {
-    pen.beginPath();
-    pen.moveTo((w * i) / 6, 0);
-    pen.lineTo((w * i) / 6, h);
-    pen.stroke();
+  for (const [x, y] of [[0.25, 0.84], [0.27, 0.85], [0.39, 0.83], [0.81, 0.74]]) {
+    pen.fillStyle = '#ba8f58a3';
+    pen.fillRect(w * x, h * y, 3.5, 2);
   }
-  for (let i = 1; i < 4; i += 1) {
-    pen.beginPath();
-    pen.moveTo(0, (h * i) / 4);
-    pen.lineTo(w, (h * i) / 4);
-    pen.stroke();
-  }
-  pen.strokeStyle = 'rgba(176, 180, 182, 0.5)';
-  pen.lineWidth = 4;
-  pen.strokeRect(w * 0.25, h * 0.3, w * 0.5, h * 0.42);
 }
-
 // A soft light fading along its length: bright at the foot (the canvas's bottom), gone at the tip,
 // soft at the sides. For the flare's shafts and the downwash.
 function shaft(pen, w, h) {
@@ -427,364 +319,765 @@ function shaft(pen, w, h) {
   pen.globalCompositeOperation = 'source-over';
 }
 
-// Her name as it is painted on her forward flank (frame 11): a worn red-brown round painted on the
-// plates, the characters 寧靜 brushed over it in a darker red-brown, and SERENITY in white
-// hand-brushed capitals across it, running out past the round's edge either side. The canvas is
-// twice as wide as it is tall; the round fills most of its height in the middle.
-const BRUSH = '"Marker Felt", "Chalkboard SE", "Bradley Hand", "Comic Sans MS", fantasy';
-function emblem(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  const [cx, cy, r] = [w / 2, h / 2, h * 0.44];
-  // The round, brushed on: a few overlapping strokes, ragged at the edge.
-  for (let k = 0; k < 9; k += 1) {
-    pen.fillStyle = `rgba(${118 + 12 * hash(k + 3)}, ${66 + 10 * hash(k + 7)}, 46, ${0.24 + 0.08 * hash(k + 9)})`;
-    pen.beginPath();
-    pen.ellipse(cx + r * 0.05 * (hash(k + 11) - 0.5), cy + r * 0.05 * (hash(k + 13) - 0.5), r * (0.94 + 0.06 * hash(k + 17)), r * (0.92 + 0.06 * hash(k + 19)), hash(k + 23), 0, TAU);
-    pen.fill();
-  }
-  // Worn through to the plate in flecks.
-  pen.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 160; i += 1) {
-    pen.fillStyle = `rgba(0, 0, 0, ${0.3 + 0.5 * hash(i + 71)})`;
-    pen.beginPath();
-    pen.arc(cx + 2 * r * (hash(i + 73) - 0.5), cy + 2 * r * (hash(i + 79) - 0.5), 1 + 5 * hash(i + 83), 0, TAU);
-    pen.fill();
-  }
-  pen.globalCompositeOperation = 'source-over';
-  text(pen, '寧', cx - r * 0.42, cy - r * 0.05, { font: `700 ${Math.round(r * 0.9)}px ${HAN}`, color: 'rgba(96, 34, 22, 0.75)', align: 'center', base: 'alphabetic' });
-  text(pen, '靜', cx + r * 0.42, cy - r * 0.05, { font: `700 ${Math.round(r * 0.9)}px ${HAN}`, color: 'rgba(96, 34, 22, 0.75)', align: 'center', base: 'alphabetic' });
-  // The letters, brushed: laid down in a few passes off true, then dry streaks cut through them.
-  const size = Math.round(h * 0.3);
-  const font = `700 ${size}px ${BRUSH}`;
-  const ly = cy + size * 0.36;
-  text(pen, 'SERENITY', cx + 3, ly + 4, { font, color: 'rgba(28, 24, 20, 0.35)', align: 'center', track: '6px' });
-  for (let k = 0; k < 4; k += 1) text(pen, 'SERENITY', cx + 3 * (hash(k + 31) - 0.5), ly + 3 * (hash(k + 37) - 0.5), { font, color: `rgba(238, 234, 224, ${0.5 + 0.15 * k})`, align: 'center', track: '6px' });
-  pen.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 60; i += 1) {
-    pen.fillStyle = `rgba(0, 0, 0, ${0.25 + 0.4 * hash(i + 41)})`;
-    pen.fillRect(w * 0.04 + w * 0.92 * hash(i + 43), ly - size * (0.85 * hash(i + 47)), w * (0.02 + 0.06 * hash(i + 53)), 1 + 2 * hash(i + 59));
-  }
-  pen.globalCompositeOperation = 'source-over';
+
+function bins() {
+  return { plate: heap(), hardware: heap(), glass: heap(), lamp: heap() };
 }
 
-// Her name painted on the upper forward flank of the body, over the shuttle, on each side: a patch
-// of the skin `a` round and `z` along, its letters reading from the nose aft to port and from the
-// tail forward to starboard, as one reads them standing off each side.
-const NAME = { a: [0.33, 0.82], z: [-0.7, 3.0] };
-function nameplate(into, side) {
-  const [na, nz] = [6, 8];
-  const [a0, a1] = side > 0 ? NAME.a : [Math.PI - NAME.a[1], Math.PI - NAME.a[0]];
-  const [z0, z1] = NAME.z;
-  const at = (i, j) => skinAt(BODY, a0 + ((a1 - a0) * i) / na, z0 + ((z1 - z0) * j) / nz, 0.035);
-  const st = (i, j) => [side > 0 ? 1 - j / nz : j / nz, side > 0 ? i / na : 1 - i / na];
-  for (let i = 0; i < na; i += 1) {
-    for (let j = 0; j < nz; j += 1) {
-      tri(into, at(i, j), at(i + 1, j), at(i + 1, j + 1), TONE.white, [st(i, j), st(i + 1, j), st(i + 1, j + 1)]);
-      tri(into, at(i, j), at(i + 1, j + 1), at(i, j + 1), TONE.white, [st(i, j), st(i + 1, j + 1), st(i, j + 1)]);
-    }
-  }
+function hullTiles(into, sample, angles, zs, seed, openings = []) {
+  tiles(into, sample, angles, zs, (j, i, a) => shade(seed + 7 * j + 27 * i, a),
+    (a, z) => openings.some((hole) => includes(a, hole.a) && includes(z, hole.z)));
 }
 
-///////////////
-// The glass
-///////////////
+function windowFrame(heaps, sample, a, z, out = 0.05) {
+  const uv = (u, v) => [(u - a[0]) / (a[1] - a[0]), (v - z[0]) / (z[1] - z[0])];
+  patch(heaps.glass, sample, a, z, TONE.white, 2, 2, uv);
+  for (const u of a) patch(heaps.plate, (angle, station) => sample(angle, station, out), [u - 0.019, u + 0.019], z, TONE.iron, 1, 2);
+  for (const v of z) patch(heaps.plate, (angle, station) => sample(angle, station, out), a, [v - 0.047, v + 0.047], TONE.patch, 2);
+}
 
-// The bridge's glass: each pane of lines.js GLASS a patch of the head's skin, framed by struts along
-// its edges, and the centre post up the middle; the canopy along the neck's top, framed and barred.
-// Dark from outside, warm with the bridge's light behind.
-function glazing(skin, frame, glass) {
-  const seen = new Set();
-  const edge = (rings, [a0, a1], [z0, z1], out, r) => {
-    const key = [a0, a1, z0, z1].map((v) => v.toFixed(3)).join();
-    if (seen.has(key)) return;
-    seen.add(key);
-    const points = Array.from({ length: 4 }, (_, i) => skinAt(rings, a0 + ((a1 - a0) * i) / 3, z0 + ((z1 - z0) * i) / 3, out).toArray());
-    bars(frame, TONE.dark, points, r);
-  };
+// Below the glass a chine carries the cheek into the full length of the chin.
+function headSurface(a, z, out = 0) {
+  const v = vector(windscreenAt(a, z, out));
+  const below = Math.max(0, -Math.sin(a));
+  const reach = clamp((z - 9.1) / 2.0) * clamp((14 - z) / 0.46);
+  const chine = clamp((below - 0.09) / 0.18);
+  v.x += Math.sign(v.x) * reach * chine * (0.16 - 0.49 * clamp((below - 0.27) / 0.66));
+  v.y -= 0.14 * reach * chine * below;
+  return v;
+}
+
+const neckSurface = (a, z, out) => point(NECK, a, z, out);
+
+function headAndNeck(heaps) {
+  const { plate, hardware, lamp } = heaps;
+  const headZ = HEAD.map(([z]) => z);
+  const chineAngles = [Math.PI + 0.29, Math.PI + 0.72, TAU - 0.72, TAU - 0.29];
+  const headAngles = ordered([...circle(12).filter((a) => !GLASS.panes.some((pane) => includes(a, pane.a))), ...GLASS_ANGLES, ...chineAngles]);
+  const stations = ordered([...headZ, ...GLASS_STATIONS]);
+  tiles(plate, headSurface, headAngles, stations, (j, i, a) => {
+    const sin = Math.sin(a);
+    const z = stations[j];
+    if (z >= 10 && z < 13.85 && sin < -0.09 && sin > -0.29) return TONE.patch;
+    if (z >= 10 && z < 13.85 && sin <= -0.29 && sin > -0.68) return TONE.iron;
+    if (z >= 10 && z < 11.8 && sin >= 0.1 && sin < 0.76) return TONE.patch;
+    return shade(12 + 7 * j + 27 * i, a);
+  }, (a, z) => GLASS.panes.some((pane) => includes(a, pane.a) && includes(z, pane.z)));
+  face(plate, headAngles.slice(0, -1).map((a) => headSurface(a, 14)), vector([0, 0, 1]), TONE.plate);
   for (const pane of GLASS.panes) {
-    patch(glass, HEAD, pane.a, pane.z, 0.025, TONE.white, [3, 3]);
-    const [a0, a1] = pane.a;
-    const [z0, z1] = pane.z;
-    edge(HEAD, [a0, a1], [z0, z0], 0.05, 0.06);
-    edge(HEAD, [a0, a1], [z1, z1], 0.05, 0.06);
-    edge(HEAD, [a0, a0], [z0, z1], 0.05, 0.06);
-    edge(HEAD, [a1, a1], [z0, z1], 0.05, 0.06);
+    const sample = (a, z, out = -0.008) => vector(windscreenAt(a, z, out));
+    windowFrame(heaps, sample, pane.a, pane.z, 0.023);
   }
-  const { post } = GLASS;
-  patch(skin, HEAD, post.a, post.z, 0.07, TONE.iron, [1, 4]);
-  for (const a of post.a) edge(HEAD, [a, a], post.z, 0.05, 0.045);
-  // The canopy on the neck's top.
-  patch(glass, NECK, CANOPY.a, CANOPY.z, 0.025, TONE.white, [3, 3]);
-  const [c0, c1] = CANOPY.a;
-  const [d0, d1] = CANOPY.z;
-  for (const z of [d0, d0 + (d1 - d0) / 3, d0 + (2 * (d1 - d0)) / 3, d1]) edge(NECK, [c0, c1], [z, z], 0.05, 0.05);
-  for (const a of [c0, MID, c1]) edge(NECK, [a, a], [d0, d1], 0.05, a === MID ? 0.035 : 0.05);
+
+  const neckAngles = ordered([...circle(12), ...CANOPY.a]);
+  const neckZ = ordered([...NECK.map(([z]) => z), 3.4, 6.9]);
+  hullTiles(plate, neckSurface, neckAngles, neckZ, 55, [CANOPY]);
+  face(plate, neckAngles.slice(0, -1).map((a) => neckSurface(a, 0.6)), vector([0, 0, -1]), TONE.plate);
+  for (const zs of [[3.4, 4.52], [4.52, 5.72], [5.72, 6.9]]) {
+    windowFrame(heaps, (a, z, out = -0.025) => neckSurface(a, z, out), CANOPY.a, zs, 0.027);
+  }
+  for (const side of SIDES) {
+    const cheek = [[-0.29, 10.12], [-0.14, 10.54], [-0.19, 12.59], [-0.25, 13.48], [-0.59, 12.50], [-0.62, 11.12]];
+    armor(plate, cheek.map(([a, z]) => headSurface(angle(side, a), z, 0.032).toArray()),
+      [side * 0.83, -0.47, 0.08], 0.088, TONE.duct, TONE.patch);
+    for (const sample of [headSurface, neckSurface]) {
+      const z = sample === headSurface ? [10.1, 11.55, 12.82] : [3.0, 4.45, 6.05];
+      for (const station of z) {
+        const p = sample(angle(side, -0.55), station, 0.035).toArray();
+        roundLamp(hardware, lamp, p, [side * 0.55, -0.53, 0.65], station > 10 ? 0.09 : 0.064);
+      }
+    }
+    const topBand = range(side, 0.82, 0.97);
+    patch(plate, (a, z) => neckSurface(a, z, 0.055), topBand, [4.75, 7.05], TONE.rust, 1, 2);
+    bars(hardware, TONE.iron, [3.2, 4.45, 5.25, 6.5, 7.3].map((z) => neckSurface(angle(side, 0.53), z, 0.07).toArray()), 0.038);
+    for (const [z, a, r] of [[3.28, 0.16, 0.13], [3.69, 0.16, 0.12], [10.42, -0.17, 0.29]]) {
+      const p = (z > 8 ? headSurface : neckSurface)(angle(side, a), z, 0.005).toArray();
+      bar(hardware, TONE.patch, p, [p[0] + side * 0.11, p[1], p[2]], r, 7, false, r * 0.86);
+      bar(hardware, TONE.dark, [p[0] + side * 0.1, p[1], p[2]], [p[0] + side * 0.119, p[1], p[2]], r * 0.62, 7, true);
+    }
+    const neckCheek = [[1.50, 5.42, 7.06], [1.97, 6.20, 6.99], [2.27, 5.97, 4.53], [2.20, 5.23, 3.97], [1.68, 4.70, 4.77]];
+    armor(plate, neckCheek.map(([x, y, z]) => [side * x, y, z]), [side, -0.22, 0], 0.12, TONE.duct, TONE.patch);
+    const neckPane = [[0.48, 6.63], [0.37, 6.15], [0.43, 4.72], [0.15, 4.80], [0.09, 5.83]];
+    panel(heaps, neckPane.map(([a, z]) => neckSurface(angle(side, a), z, 0.12).toArray()), [side, 0.22, 0]);
+    patch(plate, (a, z) => neckSurface(a, z, 0.045), range(side, -1.20, -0.99), [4.27, 7.49], TONE.iron, 1, 4);
+  }
+
+  // The first chine continues across the nose as an inset chin, with a hatch and paired lamps.
+  armor(plate, [[-0.52, 5.78, 13.88], [0.52, 5.78, 13.88], [0.94, 5.79, 13.38], [0.54, 5.69, 13.04], [-0.54, 5.69, 13.04], [-0.94, 5.79, 13.38]], [0, -0.82, 0.57], 0.11, TONE.duct, TONE.iron);
+  for (const side of SIDES) roundLamp(hardware, lamp, [side * 0.46, 5.69, 13.76], [side * 0.19, -0.23, 1], 0.089);
+  armor(plate, [[-0.22, 5.88, 13.98], [0.22, 5.88, 13.98], [0.20, 5.70, 13.58], [-0.20, 5.70, 13.58]], [0, -0.58, 0.82], 0.02, TONE.duct, TONE.iron);
+
+  for (const [z, w, y] of [[8.8, 0.45, 8.95], [9.28, 0.32, 8.98], [9.75, 0.26, 8.97]]) {
+    cube(plate, TONE.plate, w * 2, 0.11, 0.46, [0, y, z]);
+    for (const side of SIDES) bar(hardware, TONE.iron, [side * w, y, z + 0.22], [side * (w + 0.12), y + 0.2, z - 0.33], 0.024, 5);
+  }
+  bar(hardware, TONE.duct, [-0.31, 9.0, 8.74], [-0.31, 9.27, 8.57], 0.035, 6, true);
 }
 
-///////////////
-// The engine pods
-///////////////
+function panel(heaps, coords, direction) {
+  const normal = vector(direction);
+  const outer = coords.map(vector);
+  const inner = inset(outer, 0.88, new THREE.Vector3());
+  const glass = inset(inner, 0.96, normal.clone().multiplyScalar(-0.032));
+  bezel(heaps.plate, outer, inner, normal, TONE.silver);
+  bezel(heaps.hardware, inner, glass, normal, TONE.iron);
+  const vertices = facing(glass, normal);
+  const z = vertices.map((v) => v.z);
+  const y = vertices.map((v) => v.y);
+  const min = (ns) => Math.min(...ns);
+  const span = (ns) => Math.max(...ns) - min(ns);
+  const uv = vertices.map((v) => [(v.z - min(z)) / span(z), (v.y - min(y)) / span(y)]);
+  for (let i = 1; i < vertices.length - 1; i += 1) {
+    tri(heaps.glass, vertices[0], vertices[i], vertices[i + 1], TONE.white, [uv[0], uv[i], uv[i + 1]]);
+  }
+}
 
-// A pod's outline from its exhaust (z -2.6) to its intake (z 2.6), [radius, z], turned round its
-// axis: the exhaust's lip, the ribbed rings of its after half, the fat drum, the cowl rounding in to
-// the intake's lip and into its throat (frames 02, 06, 07).
-const POD_LINE = [
-  [0.62, -2.6], [0.92, -2.6], [1.08, -2.44],
-  [1.18, -2.32], [1.31, -2.24], [1.31, -2.02], [1.18, -1.95],
-  [1.2, -1.8], [1.35, -1.72], [1.35, -1.5], [1.21, -1.43],
-  [1.23, -1.28], [1.39, -1.2], [1.39, -0.98], [1.26, -0.91],
-  [1.42, -0.78], [1.45, -0.58], [1.45, 1.0],
-  [1.4, 1.6], [1.3, 2.05], [1.14, 2.42], [1.0, 2.6],
-  [0.88, 2.56], [0.84, 2.3],
+// Broad forward shoulder, open gill belt, and the deep cargo armor below. The sill stays on
+// the room transform. The dome's swept brow is separated from the roof of the central neck.
+const CARGO = [
+  [-4.6, 3.25, 2.90, 2.38, 2.47, 3.0, 3.5],
+  [-3.45, 3.38, 3.35, 2.53, 2.83, 2.8, 3.4],
+  [-1.7, 3.39, 3.48, 2.52, 2.98, 2.8, 3.6],
+  [0.5, 3.40, 3.5, 2.45, 3.04, 2.7, 3.7],
+  [2.35, 3.42, 3.38, 2.25, 3.01, 2.7, 3.5],
+  [3.5, 3.40, 2.66, 2.2, 2.99, 2.8, 4.0],
 ];
-
-// One pod, built about its pivot: the drum, the grilled intake with its spinner, the exhaust's
-// nozzle and its glowing disc, a rail along its top, its running lamp; and the downwash it throws.
-function pod(g, side, materials) {
-  const { skin, bare, lamps, exhaust, plume } = materials;
-  const [px, py, pz] = POD.pivot;
-  const turn = hinge(g, side * px, py, pz);
-  const drum = heap();
-  const dark = heap();
-  const lit = heap();
-  const outline = new THREE.LatheGeometry(POD_LINE.map(([r, z]) => new THREE.Vector2(r, z)), 18);
-  outline.rotateX(Math.PI / 2);
-  let k = 0;
-  const flat = outline.toNonIndexed();
-  const p = flat.attributes.position;
-  for (let i = 0; i < p.count; i += 3) {
-    A.fromBufferAttribute(p, i);
-    B.fromBufferAttribute(p, i + 1);
-    C.fromBufferAttribute(p, i + 2);
-    const ribbed = Math.min(A.z, B.z, C.z) < -0.75;
-    const shade = ribbed ? TONE.plate : (hash(side * 37 + k * 5) < 0.2 ? TONE.light : TONE.base);
-    tri(drum, A, B, C, shade.clone().multiplyScalar(0.95 + 0.08 * hash(k + side * 13)));
-    k += 1;
-  }
-  outline.dispose();
-  flat.dispose();
-  // The intake: its dark throat, a grille of bars across it and the spinner in the middle.
-  put(dark, new THREE.CircleGeometry(0.86, 18), TONE.dark, placed([0, 0, 2.3]));
-  for (const y of [-0.5, -0.17, 0.17, 0.5]) cube(drum, TONE.iron, 2 * Math.sqrt(0.84 * 0.84 - y * y), 0.06, 0.06, [0, y, 2.42]);
-  cube(drum, TONE.iron, 0.06, 1.66, 0.06, [0, 0, 2.42]);
-  bar(dark, TONE.iron, [0, 0, 2.32], [0, 0, 2.72], 0.26, 8, true, 0.05);
-  // The exhaust, closed by the disc that glows.
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.66, 18), exhaust);
-  disc.position.z = -2.5;
-  disc.rotation.y = Math.PI;
-  turn.add(disc);
-  // A rail and a fairing along the top, the pivot's collar on the inboard side, the running lamp.
-  cube(drum, TONE.plate, 0.34, 0.2, 2.2, [0, 1.47, 0.3]);
-  cube(drum, TONE.iron, 0.16, 0.12, 2.6, [side * -0.9, 1.15, 0.2], [0, 0, side * 0.68]);
-  bar(dark, TONE.dark, [side * -1.38, 0, 0], [side * -1.58, 0, 0], 0.5, 12, true);
-  cube(lit, side > 0 ? TONE.port : TONE.board, 0.12, 0.12, 0.12, [side * 0.75, 1.12, 2.2]);
-  finish(turn, drum, skin, `serenity-pod-${side > 0 ? 'port' : 'starboard'}`);
-  finish(turn, dark, bare, '', false);
-  finish(turn, lit, lamps, '', false);
-  const blue = glow(turn, '#9CC8FF', 3.0, 0, 0, -2.9, 0);
-  blue.userData.size = 3.0;
-  // The downwash: a pale cone of dust and heat from the exhaust, as long as the pod stands over the
-  // deck; drawn only while the pods thrust down.
-  const cone = new THREE.CylinderGeometry(0.85, 3.2, 7, 14, 1, true);
-  cone.rotateX(Math.PI / 2);
-  cone.translate(0, 0, -2.6 - 3.5);
-  const wash = new THREE.Mesh(cone, plume);
-  wash.renderOrder = 4;
-  turn.add(wash);
-  const dust = glow(turn, '#E8E6DE', 9, 0, 0, -8.5, 0);
-  dust.userData.size = 9;
-  return { turn, blue, wash, dust };
+const SHOULDERS = [
+  [-4.48, 5.13, 2.77, 1.54, 0.72, 2.0, 2.05],
+  [-3.66, 5.29, 3.82, 2.57, 0.82, 2.20, 2.05],
+  [-2.42, 5.44, 4.18, 3.39, 0.89, 2.32, 2.05],
+  [-0.84, 5.53, 4.28, 3.43, 1.00, 2.36, 2.05],
+  [0.52, 5.48, 4.17, 3.32, 0.94, 2.29, 2.05],
+  [1.56, 5.35, 3.80, 2.60, 0.85, 2.17, 2.05],
+  [2.72, 5.25, 2.65, 1.31, 0.79, 2.10, 2.05],
+  [3.5, 5.20, 2.43, 0.76, 0.62, 2.94, 2.05],
+];
+function cargoSurface(a, z, out) {
+  const p = point(CARGO, a, z, out);
+  p.z -= Math.max(0, Math.abs(p.x) - DOOR.half) * 0.29 * clamp((z - 2.35) / 1.15);
+  return p;
+}
+const DOME_WINDOW = { a: [0.19, 0.68], z: [-3.66, -0.84] };
+function domeSurface(a, z, out) {
+  const slope = Math.sin(Math.PI * clamp((z + 4.48) / 5));
+  return point(SHOULDERS, a, z + slope * (z + 2.25) * 0.28 * Math.max(0, Math.sin(a)), out);
 }
 
-// The pylon a pod hangs from: from the body's widest point straight out to the pod's pivot, a heavy
-// fairing at the root, a beam to the pivot's boss, a housing over it and a brace under it (frames
-// 06, 07, 08).
-function pylon(skin, dark, side) {
-  const [px, py, pz] = POD.pivot;
-  const { y, z: [z0, z1], root } = POD.pylon;
-  const reach = px - POD.r + 0.1;
-  const long = Math.abs(z1 - z0);
-  const mid = (z0 + z1) / 2;
-  cube(skin, TONE.plate, 1.8, 1.1, long + 0.2, [side * (root + 0.7), y, mid]);
-  cube(skin, TONE.base, Math.max(0.3, reach - root - 1.4), 0.8, long * 0.8, [side * ((root + 1.4 + reach) / 2), y, mid]);
-  cube(skin, TONE.light, 1.2, 0.32, long * 0.5, [side * (reach - 1.0), y + 0.32, mid]);
-  cube(dark, TONE.dark, 0.9, 0.08, long * 0.6, [side * (root + 1.6), y + 0.22, mid]);
-  bar(dark, TONE.dark, [side * (root - 0.1), y - 1.0, pz], [side * (reach - 0.6), y - 0.12, pz], 0.09, 6);
-  bar(skin, TONE.iron, [side * (reach - 0.55), py, pz], [side * (px - POD.r + 0.02), py, pz], 0.44, 12, true);
+function cargoDoor(heaps) {
+  const { plate, hardware, lamp } = heaps;
+  const { half, high } = DOOR;
+  const [, y, z] = SILL;
+  const front = circle(16).slice(0, -1).map((a) => cargoSurface(a, z));
+  const outline = new THREE.Shape(front.map((p) => new THREE.Vector2(p.x, p.y)));
+  const opening = [[-half, y], [half, y], [half, y + high], [-half, y + high]];
+  outline.holes.push(new THREE.Path(opening.map(([x0, y0]) => new THREE.Vector2(x0, y0))));
+  const bulkhead = new THREE.ShapeGeometry(outline);
+  const skin = bulkhead.attributes.position;
+  for (let i = 0; i < skin.count; i += 1) {
+    const setback = Math.max(0, Math.abs(skin.getX(i)) - half) * 0.29;
+    skin.setZ(i, -setback);
+  }
+  bulkhead.computeVertexNormals();
+  put(plate, bulkhead, TONE.iron, placed([0, 0, z]));
+  // The recessed return is open down its center for the portal and ramp.
+  for (const side of SIDES) {
+    const x = side * (half + 0.14);
+    cube(hardware, TONE.duct, 0.23, high + 0.16, 0.42, [x, y + high / 2, z + 0.09]);
+    cube(plate, TONE.patch, 0.12, high + 0.16, 0.23, [x + side * 0.085, y + high / 2, z + 0.20]);
+    cube(hardware, TONE.dark, 0.53, 1.81, 0.065, [side * 2.08, y + 0.91, z - 0.11], [0, side * 0.26, 0]);
+    for (let i = 0; i < 5; i += 1) cube(hardware, TONE.iron, 0.44, 0.085, 0.13, [side * 2.08, 1.22 + i * 0.28, z - 0.035], [0.33, side * 0.26, 0]);
+    armor(plate, [[1.60, 0.81, z], [2.06, 0.62, z - 0.12], [2.38, 1.37, z - 0.26],
+      [1.83, 2.63, z - 0.09], [1.62, 2.41, z]].map(([u, v, w]) => [side * u, v, w]),
+    [side * 0.30, 0, 1], 0.28, TONE.duct, TONE.patch);
+    armor(plate, [[1.63, 3.32, z + 0.07], [2.52, 3.93, z + 0.04], [2.67, 3.11, z + 0.03],
+      [2.31, 2.58, z + 0.04], [1.65, 2.75, z + 0.05]].map(([x, a, b]) => [side * x, a, b]),
+    [side * 0.22, 0.1, 1], 0.19, TONE.duct, TONE.plate);
+    roundLamp(hardware, lamp, [x + side * 0.04, y + high - 0.31, z + 0.31], [0, 0, 1], 0.074);
+  }
+  cube(plate, TONE.plate, 3.55, 0.29, 0.38, [0, y + high + 0.15, z + 0.025]);
+  cube(hardware, TONE.duct, 3.34, 0.047, 0.22, [0, y + high + 0.036, z + 0.205]);
+  for (const x of [-1.20, -0.92, 0.92, 1.20]) cube(plate, TONE.brass, 0.15, 0.062, 0.015, [x, y + high + 0.14, z + 0.223], [0, 0, -0.45]);
 }
 
-///////////////
-// The drive
-///////////////
-
-// The dome at the stern: its slots between radial ribs, crossed by slats; the raised ribs from the
-// rim to the hub; the collar round the rim with its ring of lamps; and the hub with the core's
-// ports in it (frames 06, 07, 08, 44).
-const DOME = [-12.2, -12.12, -11.95, -11.75, -11.5, -11.3, -10.85, -10.4, -10.0];
-const SPOKES = 12;                                                    // ribs round the dome
-const DOME_ROUND = SPOKES * 3;                                        // facets round it: a rib and two slots for each
-function dome(skin, slots, frame, lampHeap) {
-  const rings = stations(REAR, DOME);
-  loft(skin, rings, DOME_ROUND, (r, k, a) => (k % 3 === 0 ? plateTone(9, r, k, a) : null));
-  loft(slots, rings, DOME_ROUND, (r, k) => (k % 3 === 0 ? null : TONE.white.clone().multiplyScalar(0.55 + 0.15 * hash(r * 7 + k))), {
-    uv: (r, k) => {
-      const [v0, v1] = [(3 * r) / (rings.length - 1), (3 * (r + 1)) / (rings.length - 1)];
-      const [u0, u1] = k % 3 === 1 ? [0, 1] : [1, 0];
-      return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    },
-  });
-  for (let i = 0; i < SPOKES; i += 1) {
-    const a = (TAU * (3 * i + 0.5)) / DOME_ROUND;
-    const points = [-10.05, -10.6, -11.1, -11.5, -11.85, -12.1].map((z) => skinAt(REAR, a, z, 0.06).toArray());
-    bars(skin, TONE.light, points, 0.11, 4);
-  }
-  // The ring of broad lamp panels set in the shell itself round its wide ring, short of the dome,
-  // dark when cold (frames 07, 44), between two narrow bands.
-  const { z: [z0, z1], lamps } = DRIVE.rim;
-  for (let i = 0; i < lamps; i += 1) {
-    const a = (TAU * i) / lamps;
-    patch(lampHeap, REAR, [a + 0.06, a + TAU / lamps - 0.06], [z0, z1], 0.02, TONE.white, [3, 1]);
-  }
-  band(frame, REAR, [z0 - 0.14, z0 - 0.02], 0.07, 32, TONE.iron);
-  band(frame, REAR, [z1 + 0.02, z1 + 0.14], 0.07, 32, TONE.iron);
-  // The hub, its ports and its ring.
-  bar(skin, TONE.plate, [0, DRIVE.y, -12.05], [0, DRIVE.y, -12.36], DRIVE.hub.r, 12, true, DRIVE.hub.r * 0.9);
-  put(frame, new THREE.TorusGeometry(DRIVE.hub.r * 0.75, 0.05, 4, 12), TONE.dark, placed([0, DRIVE.y, -12.37]));
-  for (const [x, y] of [[0, 0], [0.34, 0.12], [-0.34, 0.12], [0.2, -0.3], [-0.2, -0.3]]) {
-    bar(frame, TONE.dark, [x, DRIVE.y + y, -12.34], [x, DRIVE.y + y, -12.39], 0.12, 8, true);
-  }
-}
-
-// The flare that bursts off the dome as a burn kicks in (frame 45): shafts of yellow-green-white
-// light thrown out from between its ribs, two crossed blades each, fading along their length.
-const SHAFTS = 8;
-function flare(g, material) {
-  const group = new THREE.Group();
-  group.position.set(0, DRIVE.y, DRIVE.hub.z);
-  g.add(group);
-  const points = [];
-  const uvs = [];
-  for (let i = 0; i < SHAFTS; i += 1) {
-    const a = (TAU * (i + 0.25)) / SHAFTS;
-    const way = new THREE.Vector3(Math.cos(a) * 0.9, Math.sin(a) * 0.9, -0.45).normalize();
-    const foot = new THREE.Vector3(Math.cos(a) * 1.1, Math.sin(a) * 1.1, -0.05);
-    const tip = foot.clone().addScaledVector(way, 9);
-    const side = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
-    for (const across of [side, way.clone().cross(side).normalize()]) {
-      const corners = [
-        foot.clone().addScaledVector(across, -0.45), foot.clone().addScaledVector(across, 0.45),
-        tip.clone().addScaledVector(across, 2.0), tip.clone().addScaledVector(across, -2.0),
-      ];
-      for (const j of [0, 1, 2, 0, 2, 3]) points.push(...corners[j].toArray());
-      uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  const blades = new THREE.Mesh(geometry, material);
-  blades.renderOrder = 5;
-  group.add(blades);
-  const burst = glow(group, '#F2FFD2', 11, 0, 0, -0.2, 0);
-  burst.userData.size = 11;
-  return { group, burst };
-}
-
-///////////////
-// What she stands on, and the shuttles
-///////////////
-
-// A stubby leg up into the belly: its housing, a short strut and a broad foot, gathered in a group
-// of its own that folds into the housing as she lifts.
-function stub(g, material, x, z) {
-  const belly = bellyAt(BODY, x, z);
-  const group = leg(g, [x, belly + 0.15, z]);
-  const parts = heap();
-  cube(parts, TONE.dark, 0.7, 0.3, 0.95, [x, belly + 0.08, z]);
-  bar(parts, TONE.iron, [x, 0.1, z], [x, belly, z], 0.12, 8);
-  bar(parts, TONE.dark, [x, 0.12, z + 0.3], [x * 0.85, belly, z - 0.25], 0.06, 6);
-  cube(parts, TONE.dark, 0.8, 0.1, 1.0, [x, 0.05, z]);
-  cube(parts, TONE.iron, 0.3, 0.12, 0.3, [x, 0.15, z]);
-  finish(group, parts, material, '', false);
-}
-
-// The curved skid under the stern (frame 02): a fin through lines.js SKID's points, its lowest on
-// the deck, and the arms that tie its upturned tail to the dome.
-function skid(into) {
-  const curve = new THREE.CatmullRomCurve3(SKID.points.map(([z, y]) => new THREE.Vector3(0, y, z)));
-  const n = 16;
-  const half = SKID.thick / 2;
-  const at = Array.from({ length: n + 1 }, (_, i) => {
-    const p = curve.getPoint(i / n);
-    return [[half, p.y, p.z], [-half, p.y, p.z], [-half, p.y + SKID.deep, p.z], [half, p.y + SKID.deep, p.z]].map((q) => new THREE.Vector3(...q));
-  });
-  for (let i = 0; i < n; i += 1) {
-    for (let s = 0; s < 4; s += 1) {
-      const [a, b] = [at[i][s], at[i][(s + 1) % 4]];
-      const [c, d] = [at[i + 1][(s + 1) % 4], at[i + 1][s]];
-      tri(into, a, c, b, TONE.plate);
-      tri(into, a, d, c, TONE.plate);
-    }
-  }
-  for (const [ring, flip] of [[at[0], false], [at[n], true]]) {
-    if (flip) {
-      tri(into, ring[0], ring[2], ring[1], TONE.plate);
-      tri(into, ring[0], ring[3], ring[2], TONE.plate);
-    } else {
-      tri(into, ring[0], ring[1], ring[2], TONE.plate);
-      tri(into, ring[0], ring[2], ring[3], TONE.plate);
-    }
-  }
-  const tail = curve.getPoint(0.94);
-  bar(into, TONE.iron, [0, tail.y + SKID.deep, tail.z], [0, bellyAt(REAR, 0, -11.9) + 0.2, -11.9], 0.1, 6);
-  const knee = curve.getPoint(0.78);
-  bar(into, TONE.iron, [0, knee.y + SKID.deep, knee.z], [0, bellyAt(REAR, 0, -11.2) + 0.1, -11.2], 0.12, 6);
-}
-
-// The shuttle's shape, in its own coordinates: long along z, its top (+y) turned out from the
-// flank once it is set in its recess.
+// Each shuttle's casing covers the cabin outside the catwalk wall. Its tapered nose and its
+// long narrow window are set into the shoulder rather than hung in a separate box.
 const SHUTTLE = [
-  [-1.65, 0, 0.55, 0.22, 0.3, 2.4],
-  [-1.3, 0, 0.82, 0.34, 0.36, 2.8],
-  [0.9, 0, 0.88, 0.36, 0.36, 2.8],
-  [1.4, 0, 0.68, 0.28, 0.3, 2.6],
-  [1.65, 0, 0.34, 0.12, 0.2, 2.4],
+  [-0.63, 4.54, 0.77, 0.59, 0.57, 3.1],
+  [0.02, 4.48, 1.15, 0.93, 0.79, 3.0],
+  [1.48, 4.46, 1.20, 0.91, 0.78, 2.85],
+  [2.41, 4.43, 1.06, 0.78, 0.64, 2.7],
+  [2.99, 4.41, 0.41, 0.32, 0.30, 2.4],
 ];
-// A shuttle recessed into each flank of the mid-body, flush with the skin (frames 02, 05): a dark
-// bay framed in the plating, the shuttle's pale shell in it, its angular window ruled in a grid.
-const BAY = { y: [3.0, 4.8], z: [-0.5, 2.8] };
-function shuttle(skin, dark, grid, side) {
-  const [y0, y1] = BAY.y;
-  const [z0, z1] = BAY.z;
-  const ym = (y0 + y1) / 2;
-  const zm = (z0 + z1) / 2;
-  const skinX = Math.max(...[y0, ym, y1].flatMap((y) => [z0, zm, z1].map((z) => halfAt(ringAt(BODY, z), y))));
-  cube(dark, TONE.iron, 0.05, y1 - y0 + 0.1, z1 - z0 + 0.1, [side * (skinX + 0.02), ym, zm]);
-  for (const y of [y0 - 0.12, y1 + 0.12]) cube(skin, TONE.iron, 0.16, 0.14, z1 - z0 + 0.5, [side * (halfAt(ringAt(BODY, zm), y) + 0.05), y, zm]);
-  for (const z of [z0 - 0.17, z1 + 0.17]) cube(skin, TONE.iron, 0.16, y1 - y0 + 0.4, 0.14, [side * (halfAt(ringAt(BODY, z), ym) + 0.05), ym, z]);
-  const matrix = placed([side * (skinX - 0.1), ym, zm], [0, 0, -side * MID]);
-  loft(skin, SHUTTLE, 16, (r, k, a) => plateTone(7 + side, r, k, a), { ends: [true, true], matrix });
-  hexPanel(grid, SHUTTLE, MID, 0.3, [0.35, 1.05], 0.25, 0.02, TONE.white, matrix);  // a small angular window, forward
+function shuttleShell(heaps, side) {
+  const a = range(side, 0.19, 0.59);
+  const z = [1.54, 2.42];
+  const sample = (u, v, out = 0) => point(SHUTTLE, u, v, out).add(vector([side * 3.37, 0, 0]));
+  const angles = ordered([0, MID, Math.PI, 3 * MID, TAU, ...a]);
+  const stations = ordered([...SHUTTLE.map(([v]) => v), ...z]);
+  hullTiles(heaps.plate, sample, angles, stations, 490, [{ a, z }]);
+  windowFrame(heaps, sample, a, z, 0.025);
+  face(heaps.plate, angles.slice(0, -1).map((u) => sample(u, 2.99)), vector([0, 0, 1]), TONE.plate);
+  face(heaps.hardware, angles.slice(0, -1).map((u) => sample(u, -0.63)), vector([0, 0, -1]), TONE.duct);
 }
 
-///////////////
-// The drive's glow, the pods' turn, the downwash
-///////////////
+function shoulders(heaps) {
+  const { plate, hardware, lamp } = heaps;
+  const shoulderZ = SHOULDERS.map(([z]) => z);
+  hullTiles(plate, cargoSurface, circle(16), CARGO.map(([z]) => z), 371);
+  const af = [0, 0.22, 0.45, 0.69, 0.94, 1.20, MID];
+  const glazed = SIDES.map((side) => ({ a: range(side, ...DOME_WINDOW.a), z: DOME_WINDOW.z }));
+  const upper = ordered([...af, ...af.map((a) => Math.PI - a), ...glazed.flatMap(({ a }) => a)])
+    .filter((a) => a >= 0 && a <= Math.PI + 1e-6);
+  tiles(plate, domeSurface, upper, shoulderZ, (j, i, a) => shade(189 + 7 * Math.floor(j / 2) + 27 * Math.floor(i / 2), a).lerp(TONE.plate, 0.45),
+    (a, z) => glazed.some((hole) => includes(a, hole.a) && includes(z, hole.z)));
+  const bottom = circle(12).filter((a) => a >= Math.PI);
+  tiles(hardware, (a, z) => domeSurface(a, z, -0.06), bottom, shoulderZ, () => TONE.duct);
 
-// How the drive shows, by what she is doing (`mood`): 'cold', dark on her berth (frame 02); 'lift',
-// the pods' exhausts burning blue as she lifts and lands, the rim's lamps faint; 'burn', the ring of
-// pale lamps lit round the dome's rim and the core glowing as the drive burns, `level` 0.4 to 1,
-// and on the kick (`flare`, 0 to 1) the yellow-green-white flare bursting off the dome with its
-// shafts (frames 44, 45); 'orbit', the soft violet of the drive coasting (frame 09).
+  // Skirt lip, dark stepped machinery and the high trapezoidal shoulder windows.
+  for (const side of SIDES) {
+    const sideLow = range(side, 0.008, 0.17);
+    patch(plate, (a, z) => domeSurface(a, z, 0.25), sideLow, [-4.28, 2.5], TONE.patch, 1, 6);
+    for (const [z0, z1] of [[-3.66,-2.42], [-2.42,-0.84], [-0.84,0.52], [0.52,1.56], [1.56,2.72]]) {
+      const band = [[0.016,z0],[0.16,z0 + 0.06],[0.13,z1 - 0.06],[0.011,z1 - 0.10]];
+      armor(plate, band.map(([a,z]) => domeSurface(angle(side, a), z, 0.10).toArray()), [side, -0.32, 0], 0.30, TONE.duct, TONE.patch);
+    }
+    const profile = [[3.56, 5.34, 1.35], [3.87, 5.20, -0.15], [3.80, 5.12, -2.98], [3.19, 4.65, -3.89], [3.47, 4.46, -1.78], [3.38, 4.48, 0.74]];
+    const points = profile.map(([x, y, z]) => vector([side * x, y, z]));
+    const normal = vector([side, 0, 0]);
+    const cavity = inset(points, 0.90, vector([-side * 0.13, 0, 0]));
+    bezel(plate, points, cavity, normal, TONE.patch);
+    face(hardware, cavity, normal, TONE.dark);
+    for (const z of [-3.14, -2.64, -2.14, -1.64, -1.14, -0.64, -0.14, 0.36, 0.86]) {
+      const x = Math.min(3.65, halfAt(ringAt(CARGO, z), 5.05) + 0.47);
+      cube(hardware, TONE.iron, 0.34, 0.60, 0.13, [side * x, 4.94, z], [0.18, side * 0.18, side * -0.30]);
+    }
+    for (const [h, z0, z1] of [[4.73, -3.52, 0.86], [5.04, -3.24, 1.05]]) bar(hardware, TONE.patch, [side * 3.32, h, z0], [side * 3.48, h + 0.03, z1], 0.05, 4);
+    const [lo, hi] = DOME_WINDOW.a;
+    const [aft, fore] = DOME_WINDOW.z;
+    const boundary = [[hi - 0.13, aft], [hi, -2.42], [hi, fore], [lo + 0.05, fore], [lo, -2.42], [lo, aft]];
+    const frame = boundary.map(([a, z]) => domeSurface(angle(side, a), z, 0.055));
+    const toward = vector([side * 0.82, 0.54, 0]);
+    const insetFrame = inset(frame, 0.87, toward.clone().multiplyScalar(-0.025));
+    const glass = inset(insetFrame, 0.88, toward.clone().multiplyScalar(-0.23));
+    const opening = [[hi, aft], [hi, -2.42], [hi, fore], [lo, fore], [lo, -2.42], [lo, aft]]
+      .map(([a, z]) => domeSurface(angle(side, a), z, 0.051));
+    bezel(plate, opening, frame, toward, TONE.patch);
+    bezel(plate, frame, insetFrame, toward, TONE.silver);
+    bezel(hardware, insetFrame, glass, toward, TONE.duct);
+    for (const corners of [[0, 1, 4, 5], [1, 2, 3, 4]]) {
+      quad(heaps.glass, facing(corners.map((i) => glass[i]), toward), TONE.white, rectUV);
+    }
+    const seam = [glass[1].clone(), glass[4].clone()];
+    bar(hardware, TONE.iron, ...seam.map((p) => p.addScaledVector(toward, 0.022).toArray()), 0.034, 4);
+
+    shuttleShell(heaps, side);
+    const armorSide = [[2.5, 3.90, 3.49], [3.41, 3.71, 1.93], [3.54, 3.37, -1.85], [3.14, 1.51, -3.30], [2.73, 1.09, 2.69], [2.42, 2.38, 3.49]];
+    armor(plate, armorSide.map(([x, y, z]) => [side * x, y, z]), [side, 0, 0.08], 0.18, TONE.duct, TONE.plate);
+    for (const z of [-3.0, 1.73]) {
+      const a = angle(side, -0.4);
+      const p = cargoSurface(a, z, 0.06);
+      roundLamp(hardware, lamp, p.toArray(), [side, -0.27, 0.2], 0.075);
+    }
+  }
+
+  // Panel laps follow the crown, with small inset latches and a single white crown lamp.
+  for (const [a0, a1, z0, z1] of [[0.78, 1.46, -3.48, -1.06], [1.57, 2.31, -3.49, -1.13], [0.88, 1.63, -0.78, 1.31], [1.69, 2.32, -0.65, 1.21]]) {
+    const lap = (a, z, out) => {
+      const across = (a - a0) / (a1 - a0);
+      const along = (z - z0) / (z1 - z0);
+      return domeSurface(a + 0.05 * along, z + 0.24 * (1 - across) * (1 - 2 * along), out);
+    };
+    patch(plate, (a, z) => lap(a, z, 0.094), [a0, a1], [z0, z1], TONE.plate, 3, 3);
+    patch(plate, (a, z) => lap(a, z, 0.096), [a0, a1], [z0, z0 + 0.072], TONE.iron, 3);
+  }
+  for (const [z, lo, hi] of [[-4.18, 0.68, 2.42], [-3.55, 0.80, 2.52], [-2.38, 0.67, 2.49], [-0.83, 0.76, 2.40], [1.53, 0.84, 2.28]]) {
+    patch(plate, (a, v) => domeSurface(a, v, 0.052), [lo, hi], [z - 0.085, z + 0.11], TONE.patch, 6);
+    patch(plate, (a, v) => domeSurface(a, v, 0.061), [lo, hi], [z + 0.09, z + 0.115], TONE.silver, 6);
+  }
+  for (const [a, z] of [[1.08,-3.57],[1.82,-3.68],[0.68,-2.57],[1.34,-2.16],[2.11,-1.73],[0.78,-0.69],[2.27,0.37],[1.86,1.05]]) {
+    patch(plate, (u, v) => domeSurface(u, v, 0.049), [a - 0.066, a + 0.066], [z - 0.14, z + 0.16], TONE.silver);
+    patch(hardware, (u, v) => domeSurface(u, v, 0.053), [a - 0.047, a + 0.047], [z - 0.10, z + 0.10], TONE.duct);
+  }
+  roundLamp(hardware, lamp, domeSurface(MID, -1.85, 0.025).toArray(), [0, 1, 0.24], 0.126, TONE.white);
+
+  // Ventral cargo armor hatches and intersecting frame are readable in the nose-up view.
+  for (const x of [-0.76, 0.76]) {
+    cube(plate, TONE.iron, 1.45, 0.09, 5.7, [x, 0.393, -0.23]);
+    cube(plate, TONE.plate, 1.33, 0.06, 5.58, [x, 0.36, -0.23]);
+    for (const z of [-1.9, -0.18, 1.53]) {
+      cube(plate, TONE.patch, 1.31, 0.038, 0.104, [x, 0.32, z]);
+      for (const side of SIDES) cube(plate, TONE.iron, 0.076, 0.037, 1.89, [x, 0.325, z], [0, side * 0.73, 0]);
+    }
+    for (const z of [-2.65, 2.21]) cube(hardware, TONE.iron, 0.42, 0.075, 0.24, [x, 0.31, z]);
+  }
+  cargoDoor(heaps);
+}
+
+const PIVOT = [6.86, 3.22, 0.40];
+const POD_Y = -0.92;
+const POD_PROFILE = [
+  [-2.65, 0.62], [-2.65, 0.78], [-2.50, 0.92], [-2.25, 1.12],
+  [-2.09, 1.19], [-1.92, 1.19], [-1.87, 1.08], [-1.72, 1.16],
+  [-1.55, 1.30], [-1.36, 1.31], [-1.27, 1.22],
+  [-0.99, 1.44], [-0.40, 1.45], [-0.35, 1.40], [-0.29, 1.45],
+  [0.89, 1.43], [0.94, 1.37], [1.04, 1.43], [2.02, 1.36],
+  [2.62, 1.21], [3.02, 1.04], [3.31, 0.92], [3.45, 0.82],
+  [3.43, 0.73], [3.30, 0.70], [3.14, 0.70], [3.11, 0.61], [2.93, 0.60],
+];
+
+function pylon(heaps, side) {
+  const { plate, hardware } = heaps;
+  const shape = [[3.06, 3.18, 1.71], [4.34, 3.24, 1.35], [5.52, 3.39, 1.05],
+    [5.53, 3.36, -0.33], [4.32, 3.27, -0.81], [3.08, 3.20, -1.12]];
+  armor(plate, shape.map(([x, y, z]) => [side * x, y, z]), [0, 1, 0], 0.39, TONE.iron, TONE.plate);
+  armor(plate, shape.map(([x, y, z]) => [side * x, y - 0.42, z]), [0, -1, 0], 0.24, TONE.duct, TONE.iron);
+  cube(hardware, TONE.iron, 2.12, 0.49, 0.8, [side * 4.14, 3.05, 0.38]);
+  bar(hardware, TONE.duct, [side * 4.94, 2.37, 0.68], [side * 5.45, 3.21, 0.40], 0.15, 7, true);
+  for (const z of [-0.22, 0.91]) {
+    bar(hardware, TONE.iron, [side * 3.30, 2.85, z], [side * 5.38, 2.90, z], 0.085, 6);
+    bar(plate, TONE.patch, [side * 4.62, 2.91, z], [side * 5.23, 3.02, z], 0.12, 7);
+  }
+  for (const x of [3.69, 4.02, 4.35, 4.68]) {
+    cube(hardware, TONE.duct, 0.11, 0.048, 0.64, [side * x, 3.61, 0.35], [0, 0.04, 0]);
+  }
+  bar(plate, TONE.patch, [side * 5.19, PIVOT[1], PIVOT[2]], [side * 5.68, PIVOT[1], PIVOT[2]], 0.50, 12, true, 0.39);
+}
+
+function pod(parent, side, materials) {
+  const [x, y, z] = PIVOT;
+  const turn = hinge(parent, side * x, y, z);
+  turn.name = side > 0 ? 'serenity-pod-port' : 'serenity-pod-starboard';
+  const shell = hinge(turn, 0, 0, 0);
+  const heaps = bins();
+  const { plate, hardware, lamp } = heaps;
+  const podSegments = 16;
+  spindle(plate, 0, POD_Y, POD_PROFILE, podSegments, (j, i) => {
+    if ([4, 6, 8, 9, 12, 16, 23, 24, 26].includes(j)) return TONE.duct;
+    return shade(111 + j * 13 + Math.floor(i / 3) * 17, i * TAU / podSegments);
+  });
+
+  // Behind the doubled intake lip, the grid has a darker set of vanes and a bearing at its center.
+  for (const off of [-0.40, -0.20, 0, 0.20, 0.40]) {
+    const w = 2 * Math.sqrt(0.695 ** 2 - off ** 2);
+    cube(hardware, TONE.iron, w, 0.041, 0.065, [0, POD_Y + off, 3.20]);
+    cube(hardware, TONE.patch, 0.035, w, 0.045, [off, POD_Y, 3.22]);
+  }
+  put(hardware, new THREE.CircleGeometry(0.64, 18), TONE.dark, placed([0, POD_Y, 2.945]));
+  for (let i = 0; i < 7; i += 1) {
+    const a = TAU * i / 7;
+    bar(hardware, TONE.duct, [0.11 * Math.cos(a), POD_Y + 0.11 * Math.sin(a), 3.02],
+      [0.57 * Math.cos(a + 0.23), POD_Y + 0.57 * Math.sin(a + 0.23), 3.025], 0.041, 4);
+  }
+  bar(hardware, TONE.patch, [0, POD_Y, 2.98], [0, POD_Y, 3.15], 0.20, 10, true, 0.12);
+  roundLamp(hardware, lamp, [side * 0.62, POD_Y - 0.43, 3.20], [side * 0.48, -0.24, 1], 0.072, TONE.orange);
+  roundLamp(hardware, lamp, [side * 1.18, POD_Y + 0.50, 2.43], [side, 0.27, 0.46], 0.063, TONE.orange);
+
+  // The exhaust is still a visible mechanical bell while cold.
+  spindle(hardware, 0, POD_Y, [[-2.29, 0.50], [-2.49, 0.59], [-2.66, 0.68]], 12,
+    (j) => [TONE.iron, TONE.patch][j]);
+  for (let i = 0; i < 6; i += 1) {
+    const a = TAU * i / 6;
+    bar(hardware, TONE.iron, [0.63 * Math.cos(a), POD_Y + 0.63 * Math.sin(a), -2.60],
+      [0.49 * Math.cos(a), POD_Y + 0.49 * Math.sin(a), -2.26], 0.031, 4);
+    const [cx, cy] = [1.22 * Math.cos(a), POD_Y + 1.22 * Math.sin(a)];
+    cube(plate, TONE.patch, 0.19, 0.11, 0.52, [cx, cy, -1.62], [0, 0, a - MID]);
+  }
+  put(hardware, new THREE.CircleGeometry(0.52, 18), TONE.dark, placed([0, POD_Y, -2.16], [0, Math.PI, 0]));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.49, 18), materials.exhaust);
+  disc.position.set(0, POD_Y, -2.17);
+  disc.rotation.y = Math.PI;
+  shell.add(disc);
+
+  cube(plate, TONE.plate, 0.50, 0.16, 1.7, [0, POD_Y + 1.43, 0.53]);
+  cube(hardware, TONE.duct, 0.16, 0.058, 1.28, [0, POD_Y + 1.54, 0.42]);
+  bar(hardware, TONE.iron, [-side * 1.22, 0, 0], [-side * 1.50, 0, 0], 0.38, 12, true, 0.30);
+  bar(hardware, TONE.duct, [-side * 1.15, POD_Y + 0.05, 0.10], [-side * 1.29, -0.21, 0.02], 0.23, 8);
+  finishBins(shell, heaps, materials);
+
+  const blue = glow(shell, '#9CC8FF', 2.83, 0, POD_Y, -2.68, 0);
+  blue.userData.size = 2.83;
+  const plume = heap();
+  for (const a of [0, Math.PI / 3, 2 * Math.PI / 3]) {
+    const across = vector([Math.cos(a), Math.sin(a), 0]);
+    const start = vector([0, POD_Y, -2.67]);
+    const end = vector([0, POD_Y, -9.65]);
+    const edge = (p, width) => p.clone().addScaledVector(across, width);
+    quad(plume, [edge(start, -0.83), edge(start, 0.83), edge(end, 3.5), edge(end, -3.5)], TONE.white, rectUV);
+  }
+  const wash = finish(shell, plume, materials.plume, 'serenity-pod-downwash', false);
+  wash.renderOrder = 4;
+  const dust = glow(shell, '#E8E6DE', 9, 0, POD_Y, -8.55, 0);
+  dust.userData.size = 9;
+  return { turn, shell, blue, wash, dust };
+}
+
+function gear(group, material, side, z, rear) {
+  const x = side * 2.48;
+  const base = [x, rear ? 1.62 : 1.38, z];
+  const joint = [side * 2.96, 0.54, z + (rear ? -0.19 : 0.48)];
+  const foot = [side * 3.22, 0.195, z + (rear ? -0.46 : 0.31)];
+  const moving = leg(group, base);
+  moving.name = 'serenity-landing-leg';
+  const parts = heap();
+  cube(parts, TONE.duct, 0.63, 0.36, 0.94, [x, base[1] - 0.04, z], [0, 0, side * 0.12]);
+  bar(parts, TONE.iron, base, joint, 0.17, 6, false);
+  bar(parts, TONE.patch, joint, foot, 0.13, 6, false, 0.10);
+  for (const dx of [-0.15, 0.15]) {
+    const a = [base[0] + dx, base[1] - 0.15, base[2] - 0.23];
+    const b = [joint[0] + dx, joint[1] + 0.17, joint[2] - 0.08];
+    const c = [foot[0] + dx * 0.62, foot[1] + 0.13, foot[2]];
+    bar(parts, TONE.silver, a, b, 0.062, 6);
+    bar(parts, TONE.duct, b, c, 0.046, 6);
+  }
+  for (const [px, py, pz] of [joint, foot]) {
+    bar(parts, TONE.duct, [px - 0.22, py, pz], [px + 0.22, py, pz], 0.19, 8, false);
+    bar(parts, TONE.silver, [px - 0.233, py, pz], [px + 0.233, py, pz], 0.11, 6, true);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const a = TAU * i / 3 + (rear ? Math.PI : 0);
+    const pose = (v) => vector(v).applyAxisAngle(UP, a).add(vector([foot[0], 0, foot[2]])).toArray();
+    const corners = [[-0.22,0,0.01],[0.22,0,0.01],[0.18,0,0.58],[-0.17,0,0.58]];
+    armor(parts, corners.map(pose), [0, 1, 0], 0.12, TONE.plate, TONE.iron);
+    for (const r of [0.25, 0.36, 0.46]) face(parts, [[-0.14,0.117,r],[0.14,0.117,r],[0.14,0.117,r+0.025],[-0.14,0.117,r+0.025]].map((p) => vector(pose(p))), UP, TONE.silver);
+  }
+  finish(moving, parts, material);
+}
+
+function podsAndGear(group, materials) {
+  const heaps = bins();
+  for (const side of SIDES) {
+    pylon(heaps, side);
+    gear(group, materials.hardware, side, 2.20, false);
+    gear(group, materials.hardware, side, -4.55, true);
+  }
+  finishBins(group, heaps, materials);
+  return [1, -1].map((side) => pod(group, side, materials));
+}
+
+const TAIL = [
+  [-12.20, 3.85, 0.70, 0.70, 0.67, 2, 2],
+  [-11.82, 3.86, 1.47, 1.47, 1.44, 2, 2],
+  [-11.15, 3.87, 2.23, 2.27, 2.05, 2.0, 2.07],
+  [-10.30, 3.89, 2.48, 2.55, 2.46, 2.05, 2.1],
+  [-9.40, 3.91, 2.72, 2.81, 2.73, 2.07, 2.15],
+  [-8.55, 3.94, 2.93, 3.03, 3.01, 2.11, 2.17],
+  [-7.56, 3.94, 3.16, 3.26, 3.26, 2.13, 2.23],
+  [-6.15, 3.92, 3.38, 3.51, 3.48, 2.15, 2.30],
+  [-5.15, 3.90, 3.27, 3.33, 3.45, 2.21, 2.52],
+  [-4.21, 3.90, 2.96, 2.89, 3.33, 2.32, 2.77],
+  [-3.00, 3.85, 3.24, 3.12, 3.30, 2.43, 3.12],
+];
+const tailSurface = (a, z, out) => point(TAIL, a, z, out);
+
+function collar(into, z, rise, width, color) {
+  const section = [[z - width / 2, 0], [z - width * 0.32, rise], [z + width * 0.32, rise], [z + width / 2, 0]];
+  const ring = circle(16);
+  const at = (a, station, out) => tailSurface(a, station, out * (1 + 0.65 * Math.min(0, Math.sin(a))));
+  for (let j = 0; j < section.length - 1; j += 1) {
+    const [[z0, o0], [z1, o1]] = section.slice(j, j + 2);
+    for (let i = 0; i < ring.length - 1; i += 1) {
+      const [a0, a1] = ring.slice(i, i + 2);
+      quad(into, [at(a0, z0, o0), at(a1, z0, o0), at(a1, z1, o1), at(a0, z1, o1)], color);
+    }
+  }
+}
+
+function skid(group, material) {
+  const rails = heap();
+  const path = [[-4.65, 0.58, 2.16], [-6.35, 0.22, 2.40], [-8.05, 0.10, 2.46],
+    [-9.55, 0.23, 2.35], [-10.65, 0.55, 2.11], [-11.67, 1.02, 1.82], [-12.37, 1.50, 1.53]];
+  const yAxis = vector([0, 1, 0]);
+  for (const side of SIDES) {
+    const shape = path.map(([z, y, x]) => [
+      [side * x - 0.17, y, z], [side * x + 0.17, y, z],
+      [side * x + 0.23, y + 0.27, z], [side * x - 0.23, y + 0.27, z],
+    ].map(vector));
+    for (let i = 0; i + 1 < shape.length; i += 1) {
+      const [a, b] = shape.slice(i, i + 2);
+      for (let j = 0; j < 4; j += 1) {
+        const k = (j + 1) % 4;
+        quad(rails, [a[j], b[j], b[k], a[k]], j === 2 ? TONE.silver : TONE.plate);
+      }
+    }
+    face(rails, shape[0], vector([0, 0, 1]), TONE.iron);
+    face(rails, shape[shape.length - 1], vector([0, 0, -1]), TONE.plate);
+    for (const i of [1, 3, 4]) {
+      const [z, y, x] = path[i];
+      bar(rails, TONE.iron, [side * x, y + 0.27, z], [side * (x - 0.51), y + 1.43, z + 0.36], 0.12, 6);
+    }
+    const [z, y, x] = path[path.length - 1];
+    armor(rails, [[side * x, y + 0.26, z], [0, y + 0.26, z], [0, y + 0.07, z + 0.42], [side * x, y + 0.07, z + 0.42]], yAxis.toArray(), 0.13, TONE.iron, TONE.plate);
+  }
+  const moving = leg(group, [0, 3.2, -9.0]);
+  finish(moving, rails, material, 'serenity-stern-rails');
+}
+
+function stern(heaps, lampPanels, louvers, spill) {
+  const { plate, hardware } = heaps;
+  const farZ = TAIL.slice(5).map(([z]) => z);
+  const barrel = circle(18);
+  hullTiles(plate, tailSurface, barrel, farZ, 419);
+  collar(hardware, -4.50, 0.13, 0.77, TONE.dark);
+  collar(plate, -5.03, 0.55, 0.80, TONE.patch);
+  collar(hardware, -5.57, 0.17, 0.33, TONE.duct);
+  collar(plate, -7.91, 0.20, 0.33, TONE.iron);
+  collar(plate, -8.80, 0.10, 0.24, TONE.plate);
+
+  // The stern narrows into its cage. Broad frames and recessed crosswise louvers converge on the hub.
+  const columns = 8;
+  const slats = [-11.69, -11.28, -10.84, -10.41, -9.96, -9.48];
+  const zs = [-12.2, -11.82, -11.15, -10.3, -9.4, -8.55];
+  hullTiles(hardware, (a, z) => tailSurface(a, z, -0.08), circle(24), zs, 540);
+  for (let i = 0; i < columns; i += 1) {
+    const a = TAU * (i + 0.5) / columns;
+    for (const [low, high] of [[-0.33, -0.24], [0.24, 0.33]]) {
+      patch(plate, (u, z) => tailSurface(u, z, 0.062), [a + low, a + high], [-12.19, -8.55], TONE.plate, 1, 4);
+    }
+    for (const z of slats) {
+      patch(hardware, (u, v) => tailSurface(u, v, 0.033), [a - 0.235, a + 0.235], [z - 0.105, z + 0.074], TONE.duct, 2);
+      patch(louvers, (u, v) => tailSurface(u, v, 0.059), [a - 0.181, a + 0.181], [z - 0.069, z + 0.052], TONE.brass, 2);
+    }
+    const edge = zs.map((z) => tailSurface(a + 0.39, z, 0.037).toArray());
+    bars(plate, TONE.silver, edge, 0.065, 4);
+  }
+
+  // Recessed lamp blocks at the shoulder of the drive have a wide pale face and three raised lips.
+  const sections = 18;
+  for (let i = 0; i < sections; i += 1) {
+    const a = TAU * i / sections;
+    const step = TAU / sections;
+    const sample = (u, z) => tailSurface(u, z, 0.108);
+    patch(hardware, sample, [a + 0.012, a + step - 0.012], [-9.43, -8.78], TONE.duct, 2);
+    patch(lampPanels, (u, z) => tailSurface(u, z, 0.119), [a + 0.037, a + step - 0.037], [-9.35, -8.85], TONE.brass, 2);
+    bar(plate, TONE.patch, tailSurface(a + 0.012, -9.4, 0.14).toArray(), tailSurface(a + 0.012, -8.8, 0.14).toArray(), 0.043, 4);
+  }
+  collar(spill, -9.62, 0.15, 0.51, TONE.plate);
+  collar(spill, -8.58, 0.13, 0.48, TONE.patch);
+
+  spindle(plate, 0, DRIVE.y, [[-12.42, 0.46], [-12.40, 0.58], [-12.30, 0.69], [-12.17, 0.74]], 16,
+    (j) => [TONE.iron, TONE.plate, TONE.patch][j]);
+  put(hardware, new THREE.CircleGeometry(0.56, 16), TONE.duct, placed([0, DRIVE.y, -12.396], [0, Math.PI, 0]));
+  for (const [x, y, r] of [[0,0,0.17], [-0.32,0.13,0.127], [0.32,0.13,0.127], [-0.18,-0.30,0.12], [0.18,-0.30,0.12]]) {
+    spindle(hardware, x, DRIVE.y + y, [[-12.445, r * 0.75], [-12.446, r], [-12.39, r]],
+      10, (j) => j === 0 ? TONE.iron : TONE.patch);
+    put(hardware, new THREE.CircleGeometry(r * 0.80, 10), TONE.dark, placed([x, DRIVE.y + y, -12.409], [0, Math.PI, 0]));
+  }
+
+  for (const side of SIDES) {
+    for (let i = 0; i < 8; i += 1) {
+      const z = -7.76 + i * 0.285;
+      const edges = range(side, 0.18, 0.30);
+      patch(plate, (a, v) => tailSurface(a, v, 0.101), edges, [z - 0.111, z + 0.111], TONE.iron);
+      patch(heaps.glass, (a, v) => tailSurface(a, v, 0.107), range(side, 0.201, 0.276), [z - 0.078, z + 0.078], TONE.white, 1, 1,
+        (a, v) => [(v - z + 0.078) / 0.156, (Math.sin(a) - 0.18) / 0.13]);
+    }
+    const fairing = [[1.48, -9.02], [1.18, -8.82], [1.16, -10.48], [1.43, -10.57]];
+    armor(plate, fairing.map(([a, z]) => tailSurface(angle(side, a), z, 0.04).toArray()),
+      [side * 0.15, 0.97, -0.20], 0.13, TONE.duct, TONE.plate);
+  }
+}
+
+const LETTERS = {
+  S: [[0.90,0.15],[0.61,0.06],[0.24,0.11],[0.11,0.29],[0.26,0.43],[0.66,0.52],[0.87,0.67],[0.82,0.86],[0.56,0.94],[0.15,0.87]],
+  E: [[0.83,0.11],[0.19,0.13],[0.14,0.90],[0.85,0.89]],
+  R: [[0.17,0.92],[0.20,0.11],[0.64,0.10],[0.86,0.22],[0.82,0.40],[0.63,0.49],[0.21,0.50],[0.49,0.52],[0.91,0.91]],
+  N: [[0.14,0.91],[0.18,0.10],[0.84,0.89],[0.85,0.09]],
+  I: [[0.53,0.09],[0.46,0.90]],
+  T: [[0.10,0.14],[0.9,0.09],[0.51,0.12],[0.47,0.93]],
+  Y: [[0.11,0.12],[0.49,0.56],[0.90,0.08],[0.48,0.57],[0.47,0.93]],
+};
+
+function stroke(pen, points, color, width) {
+  pen.beginPath();
+  pen.moveTo(...points[0]);
+  for (const p of points.slice(1)) pen.lineTo(...p);
+  pen.lineCap = 'round';
+  pen.lineJoin = 'round';
+  pen.lineWidth = width;
+  pen.strokeStyle = color;
+  pen.stroke();
+}
+
+function emblem(pen, w, h) {
+  const x = w * 0.51;
+  const y = h * 0.51;
+  const r = h * 0.48;
+  const field = pen.createRadialGradient(x - r * 0.27, y - r * 0.20, r * 0.15, x, y, r);
+  field.addColorStop(0, '#b49a6e');
+  field.addColorStop(0.71, '#977a52');
+  field.addColorStop(1, '#775841');
+  pen.fillStyle = field;
+  pen.beginPath();
+  pen.ellipse(x, y, r * 0.95, r, 0.05, 0, TAU);
+  pen.fill();
+
+  const strokes = [
+    [[-0.73,-0.40],[-0.37,-0.55],[0.05,-0.54],[0.43,-0.40],[0.74,-0.44]],
+    [[-0.51,-0.71],[-0.29,-0.67],[-0.04,-0.75],[0.21,-0.66]],
+    [[-0.62,-0.19],[-0.13,-0.27],[0.33,-0.15],[0.70,-0.24]],
+    [[-0.43,-0.36],[-0.55,0.21],[-0.57,0.56]],
+    [[-0.47,0.23],[-0.13,0.17],[0.14,0.23]],
+    [[0.04,-0.37],[0.10,-0.13],[0.00,0.63]],
+    [[0.28,-0.55],[0.40,-0.40],[0.23,-0.28],[0.48,-0.16],[0.73,-0.09]],
+    [[0.19,0.04],[0.66,0.04],[0.57,0.41],[0.28,0.50]],
+    [[0.43,-0.18],[0.40,0.65]],
+    [[-0.56,0.46],[-0.19,0.40],[0.08,0.51]],
+    [[-0.31,0.60],[-0.04,0.68],[0.29,0.66],[0.56,0.56]],
+  ];
+  for (const [i, line] of strokes.entries()) {
+    stroke(pen, line.map(([dx, dy]) => [x + r * dx, y + r * dy]), '#763f33', r * (0.095 + 0.07 * hash(i + 435)));
+  }
+
+  const spacing = w * 0.116;
+  const tall = h * 0.45;
+  for (const [i, letter] of Array.from('SERENITY').entries()) {
+    const left = w * 0.05 + i * spacing;
+    const top = h * (0.33 + 0.025 * (hash(i + 41) - 0.5));
+    const draw = (points, width) => stroke(pen, points.map(([u, v]) => [left + spacing * 0.86 * u, top + tall * v]), '#e2decc', width);
+    draw(LETTERS[letter], h * (i === 0 ? 0.051 : 0.038));
+    if (letter === 'E') draw([[0.16,0.48],[0.71,0.43]], h * 0.033);
+  }
+
+  pen.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 1400; i += 1) {
+    const dx = w * hash(i + 2100);
+    const dy = h * hash(i + 3300);
+    pen.fillStyle = i % 3 ? '#00000083' : '#000000cc';
+    pen.fillRect(dx, dy, 1.2 + 8 * hash(i + 8701), 0.9 + 6 * hash(i + 1630));
+  }
+  for (const slope of [-0.48, 1.4]) {
+    const center = w * (slope > 0 ? 0.71 : 0.37);
+    stroke(pen, [[center - slope * w / 3, -10], [center + slope * w / 3, h + 10]], '#000000bd', 4.5);
+  }
+  pen.globalCompositeOperation = 'source-over';
+}
+
+function markings(parent) {
+  const paint = heap();
+  const badge = heap();
+  for (const side of SIDES) {
+    const mark = (into, surface, a, z, rows, out) => {
+      const [start, end] = a;
+      const [back, front] = z;
+      const uv = (u, v) => {
+        const along = (v - back) / (front - back);
+        const high = (u - start) / (end - start);
+        return side > 0 ? [1 - along, high] : [along, 1 - high];
+      };
+      patch(into, (u, v) => surface(u, v, out), a, z, TONE.white, 3, rows, uv);
+    };
+    mark(paint, domeSurface, range(side, 0.25, 0.93), [-0.79, 2.49], 7, 0.034);
+    mark(badge, neckSurface, range(side, -0.11, 0.31), [6.42, 7.53], 4, 0.044);
+  }
+  const material = std('#FFFFFF', { rough: 0.83, metal: 0.08, emissive: '#7f7465', ei: 0.08 });
+  material.map = canvasTex(1024, 512, emblem);
+  material.emissiveMap = material.map;
+  material.transparent = true;
+  material.depthWrite = false;
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -1;
+  finish(parent, paint, material, 'serenity-name', false);
+  const neckPaint = material.clone();
+  neckPaint.map = canvasTex(256, 256, (pen, w, h) => {
+    const [x, y] = [w / 2, h / 2];
+    for (const [r, color] of [[103, '#b18c52'], [92, '#4d5050'], [84, '#887a58']]) {
+      pen.beginPath();
+      pen.arc(x, y, r, 0, TAU);
+      pen.fillStyle = color;
+      pen.fill();
+    }
+    stroke(pen, [[66, 131], [108, 99], [126, 130], [143, 104], [186, 137]], '#554742', 12);
+    stroke(pen, [[76, 157], [180, 157]], '#baa579', 7);
+    pen.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 180; i += 1) {
+      pen.fillStyle = i % 5 ? '#ffffff50' : '#ffffffff';
+      pen.fillRect(w * hash(25 + i), h * hash(351 + i), 1 + hash(i) * 8, 1 + hash(i + 10) * 3);
+    }
+  });
+  neckPaint.emissiveMap = neckPaint.map;
+  finish(parent, badge, neckPaint, 'serenity-neck-emblem', false);
+}
+
+function flare(g, material) {
+  const group = hinge(g, 0, DRIVE.y, DRIVE.hub.z);
+  const beam = heap();
+  for (let i = 0; i < 8; i += 1) {
+    const a = TAU * (i + 0.18 + 0.43 * hash(702 + i)) / 8;
+    const long = [11.3, 4.6, 12.2, 5.5, 9.4, 3.8, 10.2, 5.0][i];
+    const width = 0.47 * long;
+    const way = vector([Math.cos(a) * 0.81, Math.sin(a) * 0.81, -0.58]);
+    const foot = vector([Math.cos(a) * 1.75, Math.sin(a) * 1.75, 0.87]);
+    const tip = foot.clone().addScaledVector(way, long);
+    const side = vector([-Math.sin(a), Math.cos(a), 0]);
+    for (const across of [side, way.clone().cross(side)]) {
+      quad(beam, [
+        foot.clone().addScaledVector(across, -0.46), foot.clone().addScaledVector(across, 0.46),
+        tip.clone().addScaledVector(across, width), tip.clone().addScaledVector(across, -width),
+      ], TONE.white, rectUV);
+    }
+  }
+  const rays = finish(group, beam, material, 'serenity-burn-rays', false);
+  rays.renderOrder = 5;
+  const burst = glow(group, '#dbe6a3', 7, 0, 0, -0.12, 0);
+  const haze = glow(group, '#c7d293', 17, 0, 0.35, -1.22, 0);
+  haze.material.depthTest = false;
+  haze.renderOrder = 6;
+  const veil = glow(group, '#939957', 7.5, 0, 0.08, -1.8, 0);
+  veil.material.blending = THREE.NormalBlending;
+  veil.renderOrder = 7;
+  burst.userData.size = 7;
+  haze.userData.size = 17;
+  veil.userData.size = 7.5;
+  return { group, burst, haze, veil };
+}
+
+function surfaces() {
+  const plates = canvasTex(1024, 1024, plating);
+  plates.wrapS = THREE.RepeatWrapping;
+  plates.wrapT = THREE.RepeatWrapping;
+  const plate = std('#FFFFFF', { rough: PAINT.rough, metal: PAINT.metal, emissive: '#737985', ei: 0.15 });
+  plate.vertexColors = true;
+  plate.map = plates;
+  plate.emissiveMap = plates;
+  plate.bumpMap = plates;
+  plate.bumpScale = 0.018;
+  const hardware = std('#FFFFFF', { rough: 0.67, metal: 0.29, emissive: '#46464b', ei: 0.09 });
+  hardware.vertexColors = true;
+  const glass = std('#b8c7cd', { rough: 0.28, metal: 0.25, emissive: '#60747a', ei: 0.39 });
+  glass.map = canvasTex(256, 128, instruments);
+  glass.emissiveMap = glass.map;
+  const lamp = basic('#FFFFFF', { fog: false });
+  lamp.vertexColors = true;
+  const rim = std('#e5d49e', { rough: 0.48, metal: 0.15, emissive: '#6b5942', ei: 0.15 });
+  rim.vertexColors = true;
+  const louvers = std('#686252', { rough: 0.52, metal: 0.19 });
+  const spill = plate.clone();
+  spill.emissive.set('#1d1c16');
+  spill.emissiveIntensity = 0;
+  const exhaust = basic('#343638', { fog: false, toneMapped: true, opacity: 0.75 });
+  const soft = canvasTex(64, 256, shaft);
+  const additive = (color) => {
+    const material = basic(color, { additive: true, opacity: 0, fog: false, side: THREE.DoubleSide });
+    material.map = soft;
+    return material;
+  };
+  return { plate, hardware, glass, lamp, rim, louvers, spill, exhaust, shafts: additive('#f1e9a7'), plume: additive('#e9ecea') };
+}
+
+function finishBins(group, heaps, materials) {
+  for (const [key, data] of Object.entries(heaps)) {
+    finish(group, data, materials[key], `${group.name}-${key}`, key === 'plate');
+  }
+}
 const LIT = {
-  pale: new THREE.Color('#F2DE8E'),
-  white: new THREE.Color('#FBF0BE'),
+  pale: new THREE.Color('#ebce72'),
+  white: new THREE.Color('#f3e5a6'),
   violet: new THREE.Color('#B48CFF'),
   blue: new THREE.Color('#9CC8FF'),
-  cold: new THREE.Color('#1E2328'),
+  cold: new THREE.Color('#343638'),
   core: new THREE.Color('#F6FFD8'),
 };
-export function burn(parts, level, flare = 0, mood = level > 0 ? 'burn' : 'cold') {
+export function burn(parts, level, flare = 0, mood = level > 0 ? 'burn' : 'cold', ignition = 1) {
   const drive = parts?.drive;
   if (!drive) return;
   const k = clamp(level);
@@ -799,18 +1092,28 @@ export function burn(parts, level, flare = 0, mood = level > 0 ? 'burn' : 'cold'
   if (mood === 'lift') [rim, core, pods] = [0.35 * (k / 0.4), 0.25 * (k / 0.4), 0.35 + 1.4 * k];
   else if (mood === 'burn') [rim, tint, core, pods] = [1.2 + 1.6 * k, LIT.pale.clone().lerp(LIT.white, k), 0.3 + 0.6 * k, 0.4 + 0.5 * k];
   else if (mood === 'orbit') [rim, tint, pods, podTint, violet] = [0.7, LIT.violet.clone().lerp(LIT.pale, 0.3), 0.45, LIT.violet, 0.4 + k];
+  // The parked drum tips slightly upward. Thrust remains on the commanded trunnion axis.
+  for (const shell of drive.podShells) shell.rotation.x = mood === 'cold' && shell.parent.rotation.x === REST ? -0.11 : 0;
   drive.lamps.emissive.copy(rim > 0 ? tint : LIT.cold);
-  drive.lamps.emissiveIntensity = rim;
-  show(drive.core, core + 0.6 * f, LIT.core, 1 + 0.6 * f);
-  show(drive.halo, 0.45 * core + 0.5 * f, LIT.core, 1 + f);
+  drive.lamps.emissiveIntensity = Math.min(0.88, rim * 0.46) * ignition;
+  drive.spill.emissive.copy(tint);
+  drive.spill.emissiveIntensity = mood === 'burn' ? (0.68 + 0.16 * f) * ignition : 0;
+  for (const bloom of drive.collarBloom) show(bloom, 0.34 * ignition * Math.min(1, rim), tint, 1 + 0.28 * ignition);
+  drive.louvers.emissive.copy(tint);
+  drive.louvers.emissiveIntensity = mood === 'burn' ? 0.92 * f : 0;
+  show(drive.core, 0.35 * core * (1 - f), LIT.core, 1 + 0.61 * f);
+  show(drive.halo, 0.24 * core + 0.18 * f, LIT.core, 1 + f);
   show(drive.violet, violet, LIT.violet);
-  drive.exhaust.color.copy(pods > 0 ? LIT.cold.clone().lerp(podTint, Math.min(1, pods)) : LIT.cold);
-  for (const sprite of drive.exhausts) show(sprite, 0.55 * pods, podTint);
+  drive.exhaust.color.copy(pods > 0 ? LIT.cold.clone().lerp(podTint, Math.min(1, pods) * (1 - 0.81 * f)) : LIT.cold);
+  drive.exhaust.opacity = 0.75 * (1 - 0.84 * f);
+  for (const sprite of drive.exhausts) show(sprite, (0.53 - 0.14 * f) * pods, podTint, 1 + 0.83 * f);
   const on = f > 0.01;
   drive.flare.visible = on;
   drive.flare.scale.setScalar(on ? 0.55 + 0.6 * f : 1e-4);
-  drive.shafts.opacity = f;
-  show(drive.burst, 0.9 * f, null, 0.6 + 0.6 * f);
+  drive.shafts.opacity = 0.71 * f;
+  show(drive.burst, 0.40 * f, null, 0.8 + 0.7 * f);
+  show(drive.haze, 0.79 * f, null, 0.9 + 0.38 * f);
+  show(drive.veil, 0.94 * f, null, 1 + 0.12 * f);
 }
 
 // The engine pods' turn about their pivots: REST (level) on the berth, thrust down to lift and land.
@@ -818,212 +1121,76 @@ export function turnPods(parts, angle) {
   for (const pod of parts?.pods ?? []) pod.rotation.x = Number.isFinite(angle) ? angle : REST;
 }
 
-///////////////
-// Build
-///////////////
-
 export function build(g, m) {
-  // Her surfaces: the plated skin, bare dark metal, the hull lamps, the glass, the glass ruled in a
-  // grid, the dome's slots, the ring of rim lamps; and what glows only while she flies.
-  const plates = canvasTex(1024, 1024, plating);
-  plates.wrapS = THREE.RepeatWrapping;
-  plates.wrapT = THREE.RepeatWrapping;
-  const skinMaterial = std('#FFFFFF', { rough: PAINT.rough, metal: PAINT.metal });
-  skinMaterial.vertexColors = true;
-  skinMaterial.map = plates;
-  const bareMaterial = std('#FFFFFF', { rough: 0.55, metal: 0.3 });
-  bareMaterial.vertexColors = true;
-  const lampMaterial = basic('#FFFFFF', { fog: false });
-  lampMaterial.vertexColors = true;
-  const glassMaterial = std('#0A0E12', { rough: 0.12, metal: 0.55, emissive: '#1A2430', ei: 0.05 });
-  const gridMaterial = std('#FFFFFF', { rough: 0.25, metal: 0.4 });
-  gridMaterial.map = canvasTex(384, 256, gridGlass);
-  const slotTexture = canvasTex(64, 256, slats);
-  slotTexture.wrapT = THREE.RepeatWrapping;
-  const slotMaterial = std('#FFFFFF', { rough: 0.6, metal: 0.3 });
-  slotMaterial.vertexColors = true;
-  slotMaterial.map = slotTexture;
-  const rimMaterial = std('#3E3E3A', { rough: 0.5, metal: 0.3 });  // dark when cold
-  const exhaust = basic('#1E2328', { fog: false });
-  const soft = canvasTex(32, 128, shaft);
-  const shaftMaterial = basic('#EAF8BC', { additive: true, opacity: 0, fog: false, side: THREE.DoubleSide });
-  shaftMaterial.map = soft;
-  const plumeMaterial = basic('#E9ECEA', { additive: true, opacity: 0, fog: false, side: THREE.DoubleSide });
-  plumeMaterial.map = soft;
+  const materials = surfaces();
+  const assemble = (id, draw) => {
+    const group = hinge(g, 0, 0, 0);
+    group.name = `serenity-${id}`;
+    const heaps = bins();
+    draw(heaps, group);
+    finishBins(group, heaps, materials);
+    return group;
+  };
 
-  const skin = heap();
-  const dark = heap();
-  const lamps = heap();
-  const glass = heap();
-  const grid = heap();
-  const slots = heap();
-  const rimLamps = heap();
+  assemble('head-neck', headAndNeck);
+  assemble('cargo-armor-shoulder', shoulders);
 
-  // The head: a long, low wedge of flat angled plates, sixteen round so its facets read as plates with
-  // hard edges between, a peaked spine, a hard chine and a blunt beak (frames 01, 04).
-  loft(skin, stations(HEAD, [7.4, 8.0, 8.6, 9.3, 10.0, 10.7, 11.4, 12.0, 12.6, 13.0, 13.4, 13.65, 13.85, 13.95, 14.0]), 16, (r, k, a) => plateTone(3, r, k, a), { ends: [false, true] });
-  // The neck: deep, wide and flat-topped, from its root on the body's top to the head, its last
-  // section the head's first so the two run on without a seam; capped behind, over the body.
-  loft(skin, [...stations(NECK, [0.6, 1.4, 2.2, 2.85, 3.5, 4.5, 5.5, 6.05, 6.6, 7.0]), HEAD[0]], 16, (r, k, a) => plateTone(2, r, k, a), { ends: [true, false] });
-  // The mid-body, short and fat, its belly a hand over the deck, pinching in to the waist behind.
-  loft(skin, stations(BODY, [-3.2, -2.7, -2.2, -1.6, -1.0, -0.4, 0.25, 0.9, 1.5, 2.25, 3.0, 3.5]), 32, (r, k, a) => plateTone(1, r, k, a));
-  // The rear bulb, round, from inside the body through the waist to the dome.
-  loft(skin, stations(REAR, [-10.0, -9.4, -8.7, -8.0, -7.3, -6.6, -5.9, -5.2, -4.6, -4.0, -3.4, -2.6]), 32, (r, k, a) => plateTone(4, r, k, a));
-  // Its bands: the collar at the waist, and one round the widest ring where the pylons leave it.
-  band(skin, REAR, [-4.6, -4.1], 0.14, 32, TONE.plate);
-  band(skin, REAR, [-8.15, -7.85], 0.1, 32, TONE.plate);
-  dome(skin, slots, dark, rimLamps);
+  const machinery = hinge(g, 0, 0, 0);
+  machinery.name = 'serenity-pods-gear';
+  const engines = podsAndGear(machinery, materials);
+  const pods = engines.map(({ turn }) => turn);
 
-  // The face of the belly under the neck, with the cargo door in it: its jambs and lintel, the
-  // yellow over the door and a lamp either side.
-  const face = BODY[BODY.length - 1];
-  const edge = Array.from({ length: 32 }, (_, k) => {
-    const [x, y] = rim(face, (TAU * k) / 32);
-    return new THREE.Vector2(x, y);
+  const panels = heap();
+  const louvers = heap();
+  const spill = heap();
+  const driveGroup = assemble('stern-drive', (heaps, group) => {
+    stern(heaps, panels, louvers, spill);
+    skid(group, materials.plate);
   });
-  const outline = new THREE.Shape(edge);
-  const [dx, dy, dh] = [DOOR.half, SILL[1], DOOR.high];
-  outline.holes.push(new THREE.Path([new THREE.Vector2(-dx, dy), new THREE.Vector2(dx, dy), new THREE.Vector2(dx, dy + dh), new THREE.Vector2(-dx, dy + dh)]));
-  put(skin, new THREE.ExtrudeGeometry(outline, { depth: 0.1, bevelEnabled: false }), TONE.plate, placed([0, 0, SILL[2] - 0.1]));
-  for (const side of [-1, 1]) {
-    cube(dark, TONE.dark, 0.16, dh + 0.1, 0.16, [side * (dx + 0.08), dy + dh / 2, SILL[2] + 0.04]);
-    cube(lamps, TONE.amber, 0.12, 0.2, 0.06, [side * (dx + 0.08), dy + dh - 0.3, SILL[2] + 0.14]);
-    cube(skin, TONE.plate, 0.5, 1.6, 0.12, [side * (dx + 0.6), dy + 1.0, SILL[2] + 0.02]);
-  }
-  cube(dark, TONE.dark, 2 * dx + 0.5, 0.18, 0.16, [0, dy + dh + 0.09, SILL[2] + 0.04]);
-  for (let i = 0; i < 6; i += 1) cube(skin, i % 2 ? TONE.dark : TONE.hazard, 0.42, 0.08, 0.02, [-1.25 + i * 0.5, dy + dh + 0.09, SILL[2] + 0.13]);
+  finish(driveGroup, panels, materials.rim, 'serenity-rim-lamps', false);
+  finish(driveGroup, louvers, materials.louvers, 'serenity-drive-louvers', false);
+  finish(driveGroup, spill, materials.spill, 'serenity-collar-armor');
 
-  // The glass of the bridge and the canopy.
-  glazing(skin, dark, glass);
+  const paint = hinge(g, 0, 0, 0);
+  paint.name = 'serenity-markings';
+  markings(paint);
 
-  // The head's fittings (frame 01): the crest of antennae on its spine, a mast with its lamp, the
-  // dish, the dark chin under the nose with its lamps, and the small round lamps along the lower edge
-  // of the head and the neck.
-  for (let i = 0; i < 6; i += 1) {
-    const z = 9.3 + i * 0.3;
-    const x = i % 2 ? 0.2 : -0.2;
-    const foot = [x, topAt(HEAD, x, z) - 0.02, z];
-    bar(dark, TONE.iron, foot, [x, foot[1] + 0.62 + 0.12 * (i % 3), z - 0.36], 0.025, 4);
-  }
-  const mast = [-0.75, topAt(HEAD, 0.75, 8.9) - 0.02, 8.9];
-  bar(dark, TONE.iron, mast, [mast[0], mast[1] + 1.1, mast[2] - 0.15], 0.03, 5);
-  cube(lamps, TONE.port, 0.1, 0.1, 0.1, [mast[0], mast[1] + 1.12, mast[2] - 0.15]);
-  const dishAt = [0.95, topAt(HEAD, 0.95, 9.4), 9.4];
-  bar(dark, TONE.iron, dishAt, [dishAt[0], dishAt[1] + 0.32, dishAt[2]], 0.05, 6);
-  put(skin, new THREE.CylinderGeometry(0.42, 0.1, 0.14, 12), TONE.light, placed([dishAt[0], dishAt[1] + 0.38, dishAt[2] + 0.05], [0.55, 0, 0]));
-  bar(dark, TONE.iron, [dishAt[0], dishAt[1] + 0.45, dishAt[2] + 0.08], [dishAt[0], dishAt[1] + 0.75, dishAt[2] + 0.32], 0.02, 4);
-  const chin = bellyAt(HEAD, 0, 13.1);
-  cube(skin, TONE.plate, 1.5, 0.3, 1.3, [0, chin + 0.08, 12.95]);  // the stepped chin
-  cube(skin, TONE.belly, 1.1, 0.22, 0.7, [0, chin - 0.1, 12.85]);
-  for (const side of [-1, 1]) cube(lamps, TONE.lamp, 0.16, 0.1, 0.06, [side * 0.4, chin + 0.12, 13.62]);
-  for (const side of [-1, 1]) {
-    const low = side > 0 ? -0.5 : Math.PI + 0.5;
-    for (const z of [8.3, 9.7, 11.1, 12.4]) put(lamps, new THREE.CircleGeometry(0.07, 10), TONE.lamp, onto(HEAD, low, z, 0.03));
-    for (const z of [4.3, 5.9]) put(lamps, new THREE.CircleGeometry(0.07, 10), TONE.lamp, onto(NECK, low, z, 0.03));
-    // Long strakes along the head's lower flank.
-    const strake = side > 0 ? -0.15 : Math.PI + 0.15;
-    patch(skin, HEAD, [strake - 0.12, strake + 0.12].sort((p, q) => p - q), [8.0, 12.2], 0.05, TONE.plate, [1, 4]);
-  }
-
-  // The neck's top and flanks (frames 01, 05): grilles behind the canopy, a hatch, the conduits along
-  // its upper edges, and two round ports on each flank.
-  for (const side of [-1, 1]) {
-    const across = side > 0 ? [MID - 0.75, MID - 0.25] : [MID + 0.25, MID + 0.75];
-    patch(dark, NECK, across, [1.1, 2.7], 0.015, TONE.dark, [2, 1]);
-    for (let i = 0; i < 6; i += 1) {
-      const z = 1.22 + i * 0.27;
-      bar(skin, TONE.iron, skinAt(NECK, across[0], z, 0.05).toArray(), skinAt(NECK, across[1], z, 0.05).toArray(), 0.03, 4);
-    }
-    const conduit = side > 0 ? MID - 1.05 : MID + 1.05;
-    bars(dark, TONE.iron, [0.9, 2.2, 3.5, 4.8, 6.1, 7.2].map((z) => skinAt(NECK, conduit, z, 0.07).toArray()), 0.06, 6);
-    const flank = side > 0 ? 0.2 : Math.PI - 0.2;
-    for (const z of [4.4, 5.0]) put(dark, new THREE.CircleGeometry(0.17, 10), TONE.dark, onto(NECK, flank, z, 0.02));
-    for (const z of [4.4, 5.0]) put(skin, new THREE.TorusGeometry(0.19, 0.035, 4, 10), TONE.iron, onto(NECK, flank, z, 0.02));
-  }
-  cube(skin, TONE.light, 0.9, 0.08, 0.7, [0, topAt(NECK, 0, 3.0) + 0.02, 3.0]);
-
-  // The body's top (frames 05, 10): the long hatch ruled in a grid, the white lamp on the spine, and
-  // her name painted on each flank under the neck's root (frame 11).
-  hexPanel(grid, BODY, MID, 0.26, [-2.9, -1.2], 0.45, 0.03, TONE.white);
-  cube(skin, TONE.iron, 0.36, 0.12, 0.36, [0, topAt(BODY, 0, -0.5) + 0.02, -0.5]);
-  put(lamps, new THREE.CylinderGeometry(0.11, 0.11, 0.1, 10), TONE.white, placed([0, topAt(BODY, 0, -0.5) + 0.1, -0.5]));
-  const name = heap();
-  for (const side of [-1, 1]) nameplate(name, side);
-  const nameMaterial = std('#FFFFFF', { rough: 0.8, metal: 0.1 });
-  nameMaterial.map = canvasTex(1024, 512, emblem);
-  nameMaterial.transparent = true;
-  nameMaterial.depthWrite = false;
-  nameMaterial.polygonOffset = true;
-  nameMaterial.polygonOffsetFactor = -2;
-  nameMaterial.side = THREE.DoubleSide;
-  finish(g, name, nameMaterial, 'serenity-name', false);
-
-  // The rear section (frame 02): its row of small windows on each flank, and the grille on its top.
-  for (const side of [-1, 1]) {
-    const a = side > 0 ? 0.42 : Math.PI - 0.42;
-    for (let i = 0; i < 8; i += 1) {
-      const z = -6.5 - i * 0.4;
-      patch(glass, REAR, [a - 0.04, a + 0.04], [z - 0.09, z + 0.09], 0.02, TONE.white, [1, 1]);
-    }
-  }
-  patch(dark, REAR, [MID - 0.22, MID + 0.22], [-8.9, -6.4], 0.02, TONE.dark, [2, 2]);
-  for (let i = 0; i < 7; i += 1) {
-    const z = -6.6 - i * 0.33;
-    bar(skin, TONE.iron, skinAt(REAR, MID - 0.22, z, 0.05).toArray(), skinAt(REAR, MID + 0.22, z, 0.05).toArray(), 0.035, 4);
-  }
-
-  // The shuttles, the pylons, the skid.
-  for (const side of [-1, 1]) {
-    shuttle(skin, dark, grid, side);
-    pylon(skin, dark, side);
-  }
-
-  // Each heap made into one mesh.
-  finish(g, skin, skinMaterial, 'serenity-hull');
-  finish(g, dark, bareMaterial, 'serenity-hull-dark');
-  finish(g, lamps, lampMaterial, '', false);
-  finish(g, glass, glassMaterial, 'serenity-hull-glass', false);
-  finish(g, grid, gridMaterial, '', false);
-  finish(g, slots, slotMaterial, 'serenity-dome', false);
-  finish(g, rimLamps, rimMaterial, 'serenity-rim-lamps', false);
-
-  // The stubby gear, two pairs under the belly.
-  for (const [x, z] of [[-2.1, 0.9], [2.1, 0.9], [-2.1, -4.3], [2.1, -4.3]]) stub(g, bareMaterial, x, z);
-  // The skid under the stern folds up with the gear.
-  const skidHeap = heap();
-  skid(skidHeap);
-  finish(leg(g, [0, 3.2, -9.0]), skidHeap, skinMaterial, 'serenity-skid', false);
-
-  // The cargo ramp: shut, it stands in the door; it swings down from its foot on its two rams, then
-  // runs its tread out to the deck.
-  const { ramp, tread, rams } = buildRamp(g, m.plate, m.dark);
-
-  // The engine pods on their pivots, and what glows at the stern.
-  const pods = [];
-  const exhausts = [];
-  const plumes = [];
-  for (const side of [1, -1]) {
-    const made = pod(g, side, { skin: skinMaterial, bare: bareMaterial, lamps: lampMaterial, exhaust, plume: plumeMaterial });
-    pods.push(made.turn);
-    exhausts.push(made.blue);
-    plumes.push(made);
-  }
-  const at = (size, colour, z) => {
-    const sprite = glow(g, colour, size, 0, DRIVE.y, z, 0);
+  const deckPlate = materials.plate.clone();
+  deckPlate.vertexColors = false;
+  deckPlate.color.set('#b2aea7');
+  const { ramp, tread, rams } = buildRamp(g, deckPlate, m.dark);
+  const at = (size, color, z) => {
+    const sprite = glow(driveGroup, color, size, 0, DRIVE.y, z, 0);
     sprite.userData.size = size;
     return sprite;
   };
-  const core = at(4.2, '#F6FFD8', -12.42);
-  const halo = at(9.5, '#F6FFD8', -12.3);
-  const violet = at(8.5, '#B48CFF', -12.35);
-  const { group: flareGroup, burst } = flare(g, shaftMaterial);
+  const core = at(1.65, '#eeeac1', -12.44);
+  const halo = at(4.6, '#e9ebba', -12.31);
+  const violet = at(4.2, '#aa85ff', -12.34);
+  const { group: flareGroup, burst, haze, veil } = flare(driveGroup, materials.shafts);
+  const collarBloom = circle(12).slice(0, -1).map((a) => {
+    const bloom = glow(driveGroup, '#efd897', 2.15, ...tailSurface(a, -9.1, 0.37).toArray(), 0);
+    bloom.userData.size = 2.15;
+    return bloom;
+  });
 
-  // The downwash under the pods, 0 to 1.
+  const cloud = glow(g, '#e1e8e9', 1, 0, 0.05, -0.6, 0);
+  const spray = [-5.9, 5.9].map((x) => glow(g, '#D1DAE0', 1, x, 0.05, 0.9, 0));
   const wash = (amount) => {
     const k = clamp(amount);
     const on = k > 0.01;
-    plumeMaterial.opacity = 0.42 * k;
-    for (const { wash: cone, dust } of plumes) {
+    materials.plume.opacity = 0.21 * k;
+    cloud.position.y = on ? -0.7 : 0.05;
+    cloud.visible = on;
+    cloud.material.opacity = 0.66 * k;
+    cloud.scale.set(on ? 26 * (0.72 + 0.28 * k) : 1e-4, on ? 6.4 * k : 1e-4, 1);
+    for (const cloud of spray) {
+      cloud.visible = on;
+      cloud.position.y = on ? -0.92 : 0.05;
+      cloud.material.opacity = 0.78 * k;
+      cloud.scale.set(on ? 16 * k : 1e-4, on ? 4.0 * k : 1e-4, 1);
+    }
+    for (const { wash: cone, dust } of engines) {
       cone.visible = on;
       cone.scale.setScalar(on ? 1 : 1e-4);
       dust.material.opacity = 0.5 * k;
@@ -1033,12 +1200,12 @@ export function build(g, m) {
   };
 
   const parts = {
-    ramp,
-    tread,
-    rams,
-    pods,
-    drive: { lamps: rimMaterial, core, halo, violet, exhaust, exhausts, flare: flareGroup, shafts: shaftMaterial, burst },
-    wash,
+    ramp, tread, rams, pods, wash,
+    drive: {
+      lamps: materials.rim, louvers: materials.louvers, spill: materials.spill, core, halo, violet, exhaust: materials.exhaust,
+      exhausts: engines.map(({ blue }) => blue), podShells: engines.map(({ shell }) => shell),
+      flare: flareGroup, shafts: materials.shafts, burst, haze, veil, collarBloom,
+    },
   };
   lower(parts, 0);
   turnPods(parts, REST);

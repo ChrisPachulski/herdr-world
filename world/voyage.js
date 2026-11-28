@@ -65,7 +65,7 @@ const typing = (target) => target instanceof HTMLTextAreaElement || target insta
 // `launch({ machine, workspace, launcher })` starts a session in a space, and
 // `launch({ machine, ship, folder, launcher })` a new space with a ship; each resolves to what
 // the bridge said. `panelKey()` is the session whose panel is open, or null.
-export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel, panelOpen, panelKey, toast, launch, reply, newSpace }) {
+export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel, panelOpen, panelKey, toast, launch, reply, newSpace, hangar = null }) {
   const el = (id) => document.getElementById(id);
   const warp = el('warp');
   const pen = warp.getContext('2d');
@@ -265,19 +265,22 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
 
   // Put the ship and the camera on the path. `late` is how much of the arrival is still to
-  // come, from 1 to 0: the ship runs in from behind, drawn out long, and the camera closes up.
+  // come, from 1 to 0: the ship runs in from behind and the camera closes up.
   const offset = new THREE.Vector3();
   const gazeAt = new THREE.Vector3();
-  function ride(seconds, late = 0, swing = 0) {
+  function ride(seconds, late = 0, swing = 0, leaving = false) {
     const craft = ship.craft;
-    craft.position.copy(path.at).addScaledVector(path.heading, -900 * late ** 2);
-    craft.quaternion.copy(facing(path.heading, ship.upright));
+    const sublight = flightOf().hangarStyle === 'sublight';
+    const run = sublight ? (leaving ? 1 : -1) * ship.span * 9 : -900;
+    if (sublight) cruise();
+    else craft.quaternion.copy(facing(path.heading, ship.upright));
+    craft.position.copy(path.at).addScaledVector(path.heading, run * late ** 2);
     if (inside() && vanishes()) {
       tumble(craft, seconds);                       // the TARDIS hangs upright and turns slowly, as it does in space
       beacon(craft.userData.parts, seconds, 0.5);   // its lamp flashing slowly
     }
     else if (ship.spins) craft.rotateY(seconds * 1.3);
-    const stretch = 1 + 14 * late ** 3;
+    const stretch = sublight || flightOf().stretch === false ? 1 : 1 + 14 * late ** 3;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
     // `swing` turns the camera round the ship about the path's axis, the view turning with it.
     offset.copy(path.gaze).multiplyScalar(-(6 + ship.span * 1.3) - 70 * late).addScaledVector(path.n, 1.2 + ship.span * 0.28);
@@ -343,13 +346,16 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     agents.forEach((agent, i) => cosmos.mark(i, known(agent.status)));
     if (!agents.length) cosmos.mark(0, null);
     if (focus >= Math.max(1, agents.length)) focusOn(0);
-    const shown = JSON.stringify([dest.workspace, focus, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
+    // The space can be missing because its machine has stopped answering for now, not because it closed.
+    const machine = state?.machines.find((entry) => entry.id === dest.machine);
+    const away = !found && machine && !machine.online;
+    const shown = JSON.stringify([dest.workspace, focus, away, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
     if (shown === listed) return;
     listed = shown;
     const many = agents.length > 1;
     const line = (agent, i) => [i === 0 ? 'planet' : `moon ${i}`, many ? tabOf(agent) : '', `${STATE_LABEL[known(agent.status)]} ${sinceShort(agent, now)}`, ctxOf(agent), many && found.workspace.latest === agent.key ? 'latest' : ''];
     el('orbit-space').textContent = found ? found.workspace.label : dest.label;
-    el('orbit-line').textContent = found ? `${tally(agents)}  ·  aboard ${ship.name}` : 'This space is gone. Head back to base.';
+    el('orbit-line').textContent = found ? `${tally(agents)}  ·  aboard ${ship.name}` : away ? `Lost touch with ${machine.name}. Waiting for it to answer.` : 'This space is gone. Head back to base.';
     el('orbit-at').textContent = !agents.length ? (found ? 'No session here now. The planet waits for one.' : '') : `Going round ${focus === 0 ? 'the planet' : `moon ${focus}`}: ${nameOf(agents[Math.min(focus, agents.length - 1)])}`;
     el('orbit-agents').replaceChildren(...agents.map((agent, i) => {
       const item = row(i < 9 ? String(i + 1) : '', nameOf(agent), line(agent, i), known(agent.status), () => visit(i));
@@ -886,7 +892,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         drive.flight = p;
         drive.shake = 0.35 * p * p;
         circle(dt);
-        ride(seconds, Math.max(0, (p - 0.45) / 0.55) ** 2);
+        ride(seconds, Math.max(0, (p - 0.45) / 0.55) ** 2, 0, true);
         if (p === 1) {
           ship.craft.scale.set(1, 1, 1);
           jump();
@@ -896,7 +902,15 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       jumped = Math.min(1, t / effect.seconds);
       drive.flight = 1;
       drive.shake = 0.12;
-      if (jumped === 1) drop();
+      if (jumped === 1) {
+        drop();
+      } else if (!outbound && effect.observe?.(jumped, camera)) {
+        if (watch !== 'approach') {
+          watchOut('approach');
+          camera.far = effect.depth?.far ?? base.far;
+          camera.updateProjectionMatrix();
+        }
+      }
     } else if (mode === 'drop') {
       if (outbound) {
         // Watched from outside: out of the jump and into its path, then once round a little.
@@ -905,6 +919,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         drive.shake = 0.4 * (1 - p) ** 2;
         circle(dt);
         ride(seconds, 1 - out(Math.min(1, t / ARRIVE)), SWING * (1 - ease(p)));
+        flightOf().arrivalBurn?.(ship.craft.userData.parts, p);
         if (p === 1) {
           watchIn();
           cruise();
@@ -985,7 +1000,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   const sideAt = new THREE.Vector3();
   function shotOf(craft, span) {
     if (craft.state === 'winding' || craft.state === 'lifting') return 'berth';
-    if (craft.state === 'charging' || craft.state === 'jumping') return craft.end && craft.toward ? 'ahead' : 'chase';
+    if (craft.state === 'charging' || craft.state === 'jumping') return craft.watchBurn === 'stern' || !craft.end || !craft.toward ? 'chase' : 'ahead';
     if (craft.state !== 'outbound') return 'home';
     if (!craft.mid || shot === 'chase') return 'chase';
     wayOut.copy(craft.end).sub(craft.home).setY(0).normalize();
@@ -1025,8 +1040,11 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // Close behind and a little to one side, near enough to stay inside the hall's walls.
       rate = 4;
       across.crossVectors(craft.dir, UP).normalize();
-      wantAt.copy(craft.at).addScaledVector(craft.dir, -(span * 1.1 + 11)).addScaledVector(across, span * 0.5 + 3.5).addScaledVector(UP, span * 0.2 + 3);
-      lookAt.copy(craft.at).addScaledVector(craft.dir, span * 0.5 + 6);
+      const burning = craft.watchBurn === 'stern' && (craft.state === 'charging' || craft.state === 'jumping');
+      const focus = burning ? craft.end : craft.at;
+      wantAt.copy(focus).addScaledVector(craft.dir, -(span * 1.1 + 11)).addScaledVector(across, span * 0.5 + 3.5).addScaledVector(UP, span * 0.2 + 3);
+      lookAt.copy(focus).addScaledVector(craft.dir, burning ? 0 : span * 0.5 + 6);
+      if (burning) lookAt.addScaledVector(UP, craft.size.y * 0.4);
     } else if (shot === 'ahead') {
       // Out in space ahead of it and to one side, looking back at it, the station behind; the
       // jump flashes it past.
@@ -1296,9 +1314,12 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     veil.style.opacity = '1';
     veil.hidden = false;
   }
+  // On the deck the same button skips the droids' towing: ships brought out of the stores stand on
+  // their berths at once, and ships taken in are gone (fleet.js rush).
+  const towSkip = () => mode === 'base' && !panelOpen() && !!hangar?.busy();
   function rushed() {
     if (!rushing) {
-      skipButton.hidden = !skippable();
+      skipButton.hidden = !skippable() && !towSkip();
       return;
     }
     if (SCENES.includes(mode)) return;
@@ -1312,7 +1333,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
   skipButton.addEventListener('click', (event) => {
     event.stopPropagation();
-    skipAhead();
+    if (towSkip()) hangar.rush();
+    else skipAhead();
     skipButton.blur();
   });
 
@@ -1507,6 +1529,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // the box is watched from outside, coming, going or in orbit.
     scene() {
       if (vortex) return vortex.scene;
+      if (watch === 'approach') return effect?.scene ?? null;
       if (watch === 'berth' || watch === 'hangar') return null;
       if ((watch === 'orbit' || view === 'outside') && cosmos) return cosmos.scene;
       return cabin.scene() ?? cosmos?.scene ?? null;
@@ -1553,6 +1576,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (mode === 'aboard' && listing && inside() && Math.hypot((drive.feet?.x ?? 0) - monitor.at[0], (drive.feet?.z ?? 0) - monitor.at[2]) > monitor.reach && cabin.where() === 'room') list(false);
       rushed();
       if (mode === 'base' || mode === 'aboard') return;
+      if (cosmos && ship?.craft && drive.outside === 'orbit') {
+        flightOf()?.orbitEffects?.(seconds, ship.craft.userData.parts, drive);
+      }
       t += dt;
       if (rushing) {
         t += 1e4;

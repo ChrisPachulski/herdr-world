@@ -643,7 +643,7 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
     },
     // Drawn after the world: on the deck into it, keeping its depth; on the stage over the
     // world dimmed. Then the glow over either.
-    render() {
+    render(occludeBackEdges = false) {
       if (!mode) {
         // Sheet shut: the stores ship on show stands over the podium in the world, kept in its
         // depth, without the sheet's dimming or glow. Its light is laid on twice (it adds), so
@@ -658,8 +658,17 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
         projector.spin.scale.setScalar(1);
         projector.dust.material.uniforms.uSize.value = renderer.getPixelRatio() * window.innerHeight * 0.0026 * idleSpan;
         projector.root.updateMatrixWorld(true);
+        // GreaterDepth lines would also pass behind the TIE's solid doorway jambs.
+        const hidden = occludeBackEdges ? [] : null;
+        if (hidden) projector.spin.traverse((item) => {
+          if (item.isLineSegments && item.visible && item.material.depthFunc === THREE.GreaterDepth) {
+            item.visible = false;
+            hidden.push(item);
+          }
+        });
         renderer.render(holo, camera);
         renderer.render(holo, camera);
+        if (hidden) for (const item of hidden) item.visible = true;
         renderer.autoClear = keep;
         return;
       }

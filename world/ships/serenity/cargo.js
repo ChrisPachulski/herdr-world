@@ -1,33 +1,23 @@
-// The cargo bay and its catwalks, as the show built the set (frames 12 to 21): walked into up the
-// ramp, through the two tall grey inner doors that slide apart into the walls, into a two-storey
-// hall in the belly. Its walls are flat steel braced in X inside a diamond lattice over dark mesh,
-// ribbed every metre and a half, under a beamed ceiling that is the galley's floor; the deck is
-// grey plate with red square panels and two yellow-edged grating strips down its middle. A catwalk
-// runs right round it at the upper deck, over the doors, along both walls past the two shuttle
-// hatches and across the aft wall, all on steel cable rails; a steel stair comes down each side
-// wall from the aft catwalk. The aft wall is flat lattice with a great round bulkhead over the aft
-// catwalk, and two small oval doors on the centreline, one over the other: to the lower deck at the
-// floor and to the aft hall off the catwalk. In the port wall stands the 7G airlock, an oval
-// pressure door in a heavy rim. On the floor the crates under their nets, the mule parked by the
-// starboard wall nose to the doors, Jayne's weight bench, two drums hung on the hoist, chains and a
-// wire stretcher on the wall, and the tub the crew shoot at, hung on chains from the aft rail.
-//
-// This file builds all of that, the ramp's panel on its pedestal, and the shot at the tub; it slides
-// the inner doors as the ramp opens (doors), and hangs the lit jambs round the cargo door outside
-// the hull while boarding (cockpit).
+// The cargo bay, catwalks and 7G pressure passage (frames 12–21), and both shuttle interiors
+// (the QMx cutaway). Pressed steel closes the aft end of the bay. Open stairs lead to the
+// catwalks and their two shuttle hatches. The sliding inner leaves move with the outer ramp.
 //
 // Everything in the room is in the room's coordinates (plan.js): the bay's floor at y = 0, the
 // middle of the cargo door's sill at the origin, the nose toward +z, port toward +x.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, UP, BAY, GROW, EYE, wall } from './plan.js';
-import { SILL, DOOR, lower } from './hull.js';
+import { ADDITIONS, AIRLOCK_END, AREAS as ALL, DOORWAYS as WAYS, LAYOUT, UP, BAY, GROW, EYE, wall } from './plan.js';
+import { SILL, DOOR, stairSteps } from './lines.js';
+import { lower } from './ramp.js';
 import {
-  bin, block, cube, rod, pipe, quad, plate, mesh, meshes, stair, crate, net, lamp, hazardEdge, hatchFace,
-  surfaces, unit, fill, gate, oval, lattice, cableRail, LAMPS, FACE, HAN, COLOURS,
+  bin, block, cube, rod, pipe, quad, plate, mesh, meshes, crate, lamp, hazardEdge,
+  surfaces, unit, fill, gate, oval, pressureOutline, lattice, painted, rampGrating, grime, hash, FACE, HAN,
 } from './kit.js';
 
 export const AREAS = ALL.cargo;
 export const DOORWAYS = WAYS.cargo;
+const [AIRLOCK, ...SHUTTLES] = ADDITIONS.cargo.areas;
+const [AIRLOCK_WAY, ...SHUTTLE_WAYS] = ADDITIONS.cargo.doorways;
+export const FITTED = [AIRLOCK.id, ...SHUTTLES.map(({ id }) => id)];
 
 const TAU = Math.PI * 2;
 const PI = Math.PI;
@@ -48,20 +38,12 @@ const STAIR = LAYOUT.stairs;                                           // x of t
 const WALK = LAYOUT.catwalk;                                           // the catwalks' inner edge and spans
 const DECK = UP - 0.12;                                                // the catwalks' underside, where the walls under them stop
 const RIBS = [-1.3, -2.8, -4.3, -5.8, -7.3];                           // the ribs, every metre and a half from the aft wall
-const HATCH = { z: LAYOUT.shuttles.z, wide: 1.0, high: 2.05 };         // the shuttle hatches off the side catwalks
-const LOW = LAYOUT.lowerDoor;                                          // the small oval door to the lower deck
-const HIGH = LAYOUT.aftDoor;                                           // the oval door off the aft catwalk to the aft hall
-const RIM = LAYOUT.hoop.rim;                                           // the tub's mouth
+const LOW = LAYOUT.lowerDoor;
+const HIGH = LAYOUT.aftDoor;
+const RIM = LAYOUT.hoop.rim;
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-
-// The 7G airlock: its oval, the raised sill it stands on, and the plate it is set in (z from fore to
-// aft, and its top).
-const LOCK = { ...LAYOUT.airlock, wide: 1.6, high: 2.3, sill: 0.25, frame: [-4.45, -6.75], top: 3.0 };
-// The round bulkhead over the aft catwalk, about the aft door: its middle [x, y] and its radii.
-const ROUND = { c: [0, HIGH.at[1] + HIGH.high / 2], inner: 1.3, outer: 2.3 };
-// The tub: its radius and depth, its mouth tipped toward the shooter, the rail it hangs from and how
-// far apart its chains are there.
-const TUB = { r: 0.42, deep: 0.28, tilt: 0.62, hang: [0, UP + 1.05, WALK.aft[0]], chains: 0.46 };
+const LOCK = { ...AIRLOCK_WAY, panel: 0.69, top: 2.55, sill: 0.025 };
+const TUB = { r: 0.37, deep: 0.28, tilt: 0.95, hang: [0, UP + 1.05, WALK.aft[0]], chains: 0.41 };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -74,9 +56,12 @@ const span = (z0, z1, n) => Array.from({ length: n + 1 }, (_, i) => z0 + ((z1 - 
 // The upper walls, over the side catwalks: as far out as the catwalks' floor reaches (plan.js keeps
 // it clear of the hull at the floor and at the eye), never inside the lattice walls under them; a
 // straight run between ribs. upper(z) is the wall's x at room z.
-const STATIONS = [FORE, ...RIBS, AFT];
+const STATIONS = [FORE, ...RIBS, AFT, LAYOUT.shuttles.z - 1.8, LAYOUT.shuttles.z + 1.8].sort((a, b) => b - a);
 const reach = (z) => Math.min(wall(z, UP + 0.3), wall(z, UP + EYE + 0.1));
-const OUT = STATIONS.map((z) => Math.max(SIDE, reach(z) + 0.05));
+const OUT = STATIONS.map((z) => {
+  const extent = Math.max(SIDE, reach(z) + 0.05);
+  return Math.abs(z - LAYOUT.shuttles.z) <= 1.801 ? Math.min(5.18, extent) : extent;
+});
 function upper(z) {
   for (let i = 0; i < STATIONS.length - 1; i += 1) {
     const [z0, z1] = [STATIONS[i], STATIONS[i + 1]];
@@ -86,16 +71,6 @@ function upper(z) {
 }
 // The stations of the upper wall from z0 to z1, both ends included.
 const stationsIn = (z0, z1) => [z0, ...STATIONS.filter((z) => z < z0 - 1e-6 && z > z1 + 1e-6), z1];
-
-// The outline of an oval pressure door `wide` by `high` with its foot at y0, as kit.js oval() draws
-// its opening, as [u, y] points round it (u across the door from its middle).
-function ovalOutline(wide, high, y0, steps = 28, round = 3.2) {
-  return Array.from({ length: steps }, (_, k) => {
-    const a = (TAU * k) / steps;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    return [(wide / 2) * Math.sign(c) * Math.abs(c) ** (2 / round), y0 + high / 2 + (high / 2) * Math.sign(s) * Math.abs(s) ** (2 / round)];
-  });
-}
 
 ///////////////
 // Flat faces and small makers
@@ -182,18 +157,16 @@ function hook(into, c) {
 // plate it sits on, so the lettering can never run past it.
 const SHEET = 1024;
 const CELLS = {
-  shuttle1: [0, 0, 256, 512],
-  shuttle2: [256, 0, 256, 512],
   ramp: [512, 0, 256, 128],
   sevenG: [768, 0, 256, 256],
-  nostep: [512, 128, 256, 128],
+  shuttle1: [0, 0, 256, 96],
+  shuttle2: [256, 0, 256, 96],
+  mule: [0, 96, 256, 96],
   bay1: [512, 256, 256, 128],
   bay2: [768, 256, 256, 128],
   lock: [512, 384, 256, 128],
   crate: [0, 768, 512, 128],
-  fragile: [512, 768, 512, 128],
   medical: [0, 896, 512, 128],
-  hold: [512, 896, 512, 128],
 };
 
 // Words fitted inside `w` less a margin, centred on [x, y], `size` the most pixels high; then their
@@ -231,21 +204,26 @@ function sheet(pen) {
     draw(w, h);
     pen.restore();
   };
-  cell('shuttle1', (w, h) => hatchFace(pen, w, h, 'SHUTTLE 1', '一号穿梭机'));
-  cell('shuttle2', (w, h) => hatchFace(pen, w, h, 'SHUTTLE 2', '二号穿梭机'));
   cell('ramp', (w, h) => {
     plaque(pen, w, h, '#2C2A26', '#8A8478');
     fitted(pen, 'RAMP', w / 2, h * 0.36, w, h * 0.42, '#E8E0C8', '舱门');
   });
   // The 7G: black stencil on the worn cream panel by the airlock, its warning over it (frame 15).
   cell('sevenG', (w, h) => {
-    plaque(pen, w, h, '#B9AF98', '#5A5448');
+
     fitted(pen, '危 险', w / 2, h * 0.24, w * 0.8, h * 0.17, '#7A2E1C');
-    fitted(pen, '7G', w / 2, h * 0.62, w, h * 0.46, '#26231E');
+    fitted(pen, '7G  ›', w / 2, h * 0.62, w, h * 0.46, '#26231E');
   });
-  cell('nostep', (w, h) => {
-    plaque(pen, w, h, '#D9A21B', '#26241F');
-    fitted(pen, 'NO STEP', w / 2, h * 0.5, w, h * 0.5, '#26241F');
+  for (const i of [1, 2]) cell('shuttle' + i, (w, h) => {
+    plaque(pen, w, h, '#475250', '#9D9B82');
+    fitted(pen, 'SHUTTLE ' + i, w / 2, h / 2, w, h * 0.45, '#E5DBB8');
+  });
+  cell('mule', (w, h) => {
+    fitted(pen, 'MF-813', w / 2, h * 0.42, w, h * 0.62, '#423F32');
+    for (const x of [18, w - 25]) {
+      pen.fillStyle = '#703F2D';
+      pen.fillRect(x, h * 0.72, 8, 10);
+    }
   });
   cell('bay1', (w, h) => fitted(pen, 'C-01', w / 2, h * 0.5, w, h * 0.62, '#D9CFAE'));
   cell('bay2', (w, h) => fitted(pen, 'C-02', w / 2, h * 0.5, w, h * 0.62, '#D9CFAE'));
@@ -255,9 +233,7 @@ function sheet(pen) {
   });
   const words = (name, line, han, size, ink) => cell(name, (w, h) => fitted(pen, line, w / 2, h * (han ? 0.34 : 0.5), w, h * size, ink, han));
   words('crate', 'SERENITY  03-K64', '宁静', 0.36, '#2A241C');
-  words('fragile', 'FRAGILE  ·  THIS SIDE UP', '易碎', 0.32, '#2A241C');
   words('medical', 'MEDICAL SUPPLIES', '医疗用品', 0.34, '#7A2E1C');
-  words('hold', 'HOLD 3  ·  KEEP DRY', '', 0.4, '#2A241C');
 }
 
 // A stencil from the sheet laid flat at c, `right` and `up` its axes, `w` by `h`.
@@ -288,7 +264,7 @@ function latticeWall(bins, { o, U, n, posts, tiers, holes = [], skip = () => fal
     if (Math.abs(posts[i + 1] - posts[i]) < 0.3) continue;
     for (let j = 0; j < tiers.length - 1; j += 1) {
       if (skip(posts[i], posts[i + 1], tiers[j])) continue;
-      lattice(bins.bar, point(posts[i], tiers[j]), point(posts[i + 1], tiers[j]), tiers[j + 1] - tiers[j], { every: 9, bar: 0.07, off: 0.07, toward: n });
+      lattice(bins.bar, point(posts[i], tiers[j]), point(posts[i + 1], tiers[j]), tiers[j + 1] - tiers[j], { every: 9, bar: 0.095, off: 0.07, toward: n });
     }
   }
 }
@@ -296,52 +272,61 @@ function latticeWall(bins, { o, U, n, posts, tiers, holes = [], skip = () => fal
 function walls(bins) {
   // The lattice walls down both sides, the floor to the catwalks, braced in two tiers between the
   // ribs; the port one round the airlock's plate, braced over it.
-  const [f0, f1] = LOCK.frame;
-  for (const s of [-1, 1]) {
-    const port = s > 0;
-    latticeWall(bins, {
-      o: [s * SIDE, 0, 0], U: [0, 0, 1], n: [-s, 0, 0],
-      posts: port ? [POCKET, -1.3, -2.8, -4.3, f0, f1, -7.3, AFT] : [POCKET, ...RIBS, AFT],
-      tiers: [0, 2.1, DECK],
-      holes: port ? [rectangle(f1, 0, f0, LOCK.top)] : [],
-      skip: (a, b) => port && Math.max(a, b) <= f0 + 1e-6 && Math.min(a, b) >= f1 - 1e-6,
+  const [, , lockZ] = LOCK.at;
+  const foreLock = lockZ + LOCK.panel;
+  const aftLock = lockZ - LOCK.panel;
+  const shuttleZ = LAYOUT.shuttles.z;
+  const shuttleHalf = SHUTTLE_WAYS[0].span[0] / 2 + 0.13;
+  const upperStations = [...STATIONS, shuttleZ - shuttleHalf, shuttleZ + shuttleHalf].sort((a, b) => b - a);
+  for (const side of [-1, 1]) {
+    const port = side > 0;
+    const runs = port ? [[POCKET, -1.3, foreLock], [aftLock, -4.3, -5.8, -7.3, AFT]] : [[POCKET, ...RIBS, AFT]];
+    const normal = [-side, 0, 0];
+    for (const posts of runs) latticeWall(bins, {
+      o: [side * SIDE, BAY, 0], U: [0, 0, 1], n: normal, posts, tiers: [0, 2.05, DECK],
     });
-    if (port) lattice(bins.bar, [SIDE, LOCK.top, f0], [SIDE, LOCK.top, f1], DECK - LOCK.top, { every: 9, bar: 0.07, off: 0.07, toward: [-1, 0, 0] });
-    // The upper walls over the side catwalks, a run between each two ribs; the shuttle hatch's bay
-    // has no braces over the hatch.
-    for (let i = 0; i < STATIONS.length - 1; i += 1) {
-      const [z0, z1] = [STATIONS[i], STATIONS[i + 1]];
-      const [a, b] = [[s * upper(z0), UP - 0.1, z0], [s * upper(z1), UP - 0.1, z1]];
+    if (port) latticeWall(bins, {
+      o: [SIDE, BAY, 0], U: [0, 0, 1], n: normal, posts: [foreLock, aftLock], tiers: [LOCK.top, DECK],
+    });
+    for (let i = 0; i < upperStations.length - 1; i += 1) {
+      const [z0, z1] = upperStations.slice(i, i + 2);
+      if (Math.abs((z0 + z1) / 2 - shuttleZ) < shuttleHalf) continue;
+      const a = [side * upper(z0), UP - 0.1, z0];
+      const b = [side * upper(z1), UP - 0.1, z1];
       const along = unit(sub(b, a));
-      const n = scale(unit(cross([0, 1, 0], along)), s);
-      const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
-      const hatched = z0 > HATCH.z && z1 < HATCH.z;
-      latticeWall(bins, { o: a, U: along, n, posts: [0, long], tiers: [0, CEIL - (UP - 0.1)], skip: () => hatched });
+      const n = scale(unit(cross([0, 1, 0], along)), side);
+      latticeWall(bins, { o: a, U: along, n, posts: [0, Math.hypot(b[0] - a[0], z1 - z0)], tiers: [0, CEIL - a[1]] });
+      const middle = scale(add(a, b), 0.5);
+      const fitting = add(add(middle, scale(n, 0.065)), [0, 1.2, 0]);
+      drum(bins.rib, fitting, add(fitting, scale(n, 0.09)), 0.13, 12);
+      disc(bins.edge, add(fitting, scale(n, 0.095)), n, 0.085, 12);
+    }
+    for (const z of RIBS) {
+      const low = port && z < foreLock && z > aftLock ? LOCK.top : 0;
+      block(bins.rib, [side * (SIDE - 0.045), (low + DECK) / 2, z], AXES, [0.08, (DECK - low) / 2, 0.095]);
+      if (Math.abs(z - shuttleZ) > shuttleHalf) block(bins.rib, [side * (upper(z) - 0.07), (UP + CEIL) / 2, z], AXES, [0.08, (CEIL - UP) / 2, 0.095]);
+    }
+    for (const y of [2.05, 3.36]) {
+      const runs = port && y < LOCK.top ? [[POCKET, foreLock + 0.08], [aftLock - 0.08, AFT]] : [[POCKET, AFT]];
+      for (const [a, b] of runs) {
+        const x = side * (SIDE - 0.14);
+        rod(bins.pipe, [x, y, a], [x, y, b], 0.041, 8);
+        for (const z of RIBS.filter((z) => z < a && z > b)) rod(bins.rib, [x, y, z - 0.045], [x, y, z + 0.045], 0.055, 8);
+      }
     }
   }
 
-  // Ribs: a heavy post at every rib on both walls, floor to ceiling, stepping out over the catwalks;
-  // a beam across the ceiling at each, and two along it.
   for (const z of RIBS) {
-    for (const s of [-1, 1]) {
-      const low = s > 0 && z < f0 && z > f1 ? LOCK.top : 0;
-      block(bins.rib, [s * (SIDE - 0.1), (low + DECK) / 2, z], AXES, [0.08, (DECK - low) / 2, 0.11]);
-      block(bins.rib, [s * (upper(z) - 0.1), (UP + CEIL) / 2, z], AXES, [0.08, (CEIL - UP) / 2, 0.11]);
-    }
-    block(bins.rib, [0, CEIL - 0.14, z], AXES, [upper(z), 0.14, 0.09], ['+v']);
+    block(bins.stringer, [0, CEIL - 0.16, z], AXES, [upper(z), 0.14, 0.065], ['+v']);
+    block(bins.rib, [0, CEIL - 0.31, z], AXES, [upper(z) - 0.05, 0.023, 0.14]);
   }
   for (const x of [-2.2, 2.2]) block(bins.rib, [x, CEIL - 0.09, (FORE + AFT) / 2], AXES, [0.08, 0.09, (FORE - AFT) / 2], ['+v']);
-  // Two pipes along each lower wall over the braces, as the set has (frame 16).
-  for (const s of [-1, 1]) {
-    for (const y of [2.1, 3.3]) {
-      const runs = s > 0 && y < LOCK.top ? [[POCKET - 0.05, f0 - 0.05], [f1 + 0.05, AFT + 0.05]] : [[POCKET - 0.05, AFT + 0.05]];
-      for (const [z0, z1] of runs) rod(bins.pipe, [s * (SIDE - 0.14), y, z0], [s * (SIDE - 0.14), y, z1], 0.045, 6);
-    }
-  }
-
-  // The ceiling: the galley's underside, a flat plate between the upper walls.
   const roof = STATIONS.map((z) => [upper(z), z]);
   plate(bins.ceiling, [...roof, ...roof.slice().reverse().map(([x, z]) => [-x, z])], CEIL, -1);
+  for (const z of [-2.05, -5.05, -7.3]) for (const x of [-1.55, 1.55]) {
+    cube(bins.stringer, 1.08, 0.09, 0.36, x, CEIL - 0.15, z);
+    cube(bins.diffuser, 0.88, 0.045, 0.19, x, CEIL - 0.211, z);
+  }
 
   // The bulkhead the inner doors slide into, its face to the bay, braced either side of the opening,
   // and a heavy frame round the opening with hazard stripes at the foot of its jambs (frames 13, 14).
@@ -355,6 +340,11 @@ function walls(bins) {
   for (const s of [-1, 1]) {
     block(bins.rib, [s * (OPENING.half + 0.13), OPENING.high / 2, POCKET - 0.06], AXES, [0.13, OPENING.high / 2 + 0.13, 0.06], ['+w']);
     quad(bins.hazard, [[s * (OPENING.half + 0.03), 0.06, POCKET - 0.121], [s * (OPENING.half + 0.21), 0.06, POCKET - 0.121], [s * (OPENING.half + 0.21), 0.6, POCKET - 0.121], [s * (OPENING.half + 0.03), 0.6, POCKET - 0.121]], [0, 0, -1], [[0, 0], [0, 1], [1.6, 1], [1.6, 0]]);
+    for (const y of [1.29, 2.63]) {
+      const axes = [[Math.SQRT1_2, -Math.SQRT1_2, 0], [Math.SQRT1_2, Math.SQRT1_2, 0], [0, 0, 1]];
+      block(bins.rib, [s * 3.19, y, POCKET - 0.061], axes, [0.18, 0.18, 0.045]);
+      block(bins.diffuser, [s * 3.19, y, POCKET - 0.109], axes, [0.122, 0.122, 0.012]);
+    }
   }
   block(bins.rib, [0, OPENING.high + 0.1, POCKET - 0.06], AXES, [OPENING.half + 0.26, 0.1, 0.06], ['+w']);
   // The way through the bulkhead to the cargo door: the pocket's sides, its head, and the forward
@@ -369,47 +359,78 @@ function walls(bins) {
   // The forward wall over the forward catwalk, braced.
   latticeWall(bins, { o: [0, UP - 0.1, FORE], U: [1, 0, 0], n: [0, 0, -1], posts: span(-upper(FORE), upper(FORE), 6), tiers: [0, CEIL - UP + 0.1] });
 
-  // The aft wall: flat lattice round the two oval doors, and the round bulkhead over the aft
-  // catwalk about the upper one (frame 18).
-  const back = upper(AFT);
-  const outline = [[-SIDE, 0], [SIDE, 0], [SIDE, UP], [back, UP], [back, CEIL], [-back, CEIL], [-back, UP], [-SIDE, UP]];
-  const holes = [ovalOutline(LOW.half * 2, LOW.high, LOW.at[1]), ovalOutline(HIGH.half * 2, HIGH.high, HIGH.at[1])];
-  face(bins.backing, outline, holes, [0, 0, AFT], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
-  const at = (x, y) => [x, y, AFT];
-  const brace = (x0, x1, y0, y1) => lattice(bins.bar, at(x0, y0), at(x1, y0), y1 - y0, { every: 9, bar: 0.07, off: 0.07, toward: [0, 0, 1] });
-  for (const s of [-1, 1]) {
-    brace(s * 2.45, s * SIDE, 0, 2.1);
-    brace(s * 2.45, s * SIDE, 2.1, DECK);
-    brace(s * 0.9, s * 2.45, 0, 2.6);
-    brace(s * 2.45, s * back, UP, CEIL);
-    face(bins.mesh, rectangle(Math.min(s * 0.9, s * SIDE), 0, Math.max(s * 0.9, s * SIDE), 2.6), [], [0, 0, AFT + 0.025], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
-    face(bins.mesh, rectangle(Math.min(s * 2.45, s * SIDE), 2.6, Math.max(s * 2.45, s * SIDE), DECK), [], [0, 0, AFT + 0.025], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
-  }
-  roundBulkhead(bins);
+  pressureBulkhead(bins);
 }
 
-// The round bulkhead: a great disc of plate about the aft door, its rings and its spokes, cut off
-// by the ceiling over it (frame 18).
-function roundBulkhead(bins) {
-  const [cx, cy] = ROUND.c;
-  const top = CEIL - 0.03;
-  const p = (r, a, z) => [cx + Math.cos(a) * r, Math.min(top, cy + Math.sin(a) * r), z];
-  const steps = 40;
-  for (let k = 0; k < steps; k += 1) {
-    const [a0, a1] = [(k / steps) * TAU, ((k + 1) / steps) * TAU];
-    const z = AFT + 0.04;
-    quad(bins.round, [p(ROUND.inner, a0, z), p(ROUND.outer, a0, z), p(ROUND.outer, a1, z), p(ROUND.inner, a1, z)], [0, 0, 1]);
+const AFT_PRESSURE = { wide: LOW.half * 2, high: LOW.high, round: 2.15, foot: 8, rim: 0.12, deep: 0.31 };
+const UPPER_PRESSURE = { wide: HIGH.half * 2, high: HIGH.high, round: 2.5, foot: 9, rim: 0.14, deep: 0.34 };
+const alongWall = [1, 0, 0];
+const upwards = [0, 1, 0];
+const intoBay = [0, 0, 1];
+
+function pressureBulkhead(bins) {
+  const back = upper(AFT);
+  const centerY = UP + 1.04;
+  const outline = [[-SIDE, 0], [SIDE, 0], [SIDE, UP], [back, UP], [back, CEIL], [-back, CEIL], [-back, UP], [-SIDE, UP]];
+  const lowerHole = pressureOutline(AFT_PRESSURE);
+  const upperHole = pressureOutline(UPPER_PRESSURE).map(([x, y]) => [x, y + UP]);
+  face(bins.pressure, outline, [lowerHole, upperHole], [0, 0, AFT], alongWall, upwards, intoBay);
+
+  // The dies radiate from the upper hatch. Each panel sinks behind its four sloped shoulders.
+  const p = (r, a, z) => [r * Math.cos(a), centerY + r * Math.sin(a), AFT + z];
+  const radiusAtWall = (a) => {
+    const [x, y] = [Math.cos(a), Math.sin(a)];
+    return Math.min(SIDE / Math.abs(x), y > 0 ? (CEIL - centerY) / y : -centerY / y);
+  };
+  const maxRadius = (a) => radiusAtWall(a) - 0.13;
+  for (let i = 0; i < 20; i += 1) {
+    const a = TAU * i / 20 + 0.05;
+    const b = TAU * (i + 1) / 20 - 0.05;
+    for (let row = 0; row < 2; row += 1) {
+      const limits = (a0, gap) => {
+        const last = maxRadius(a0);
+        const middle = 1.66 + (last - 1.66) * 0.54;
+        const inner = row === 0 ? 1.66 : middle + 0.09;
+        const outer = row === 0 ? middle : last;
+        return [inner + gap, outer - gap];
+      };
+      if (Math.min(...[a, b].map(maxRadius)) < 1.95) continue;
+      const [a0, a1] = limits(a, 0);
+      const [b0, b1] = limits(b, 0);
+      const rim = [p(a0, a, 0.09), p(a1, a, 0.09), p(b1, b, 0.09), p(b0, b, 0.09)];
+      if (rim.some(([x, y]) => y < LOW.high + 0.16 && Math.abs(x) < LOW.half + 0.34)) continue;
+      const [c0, c1] = limits(a + 0.025, 0.065);
+      const [d0, d1] = limits(b - 0.025, 0.065);
+      const inset = [p(c0, a + 0.025, 0.025), p(c1, a + 0.025, 0.025), p(d1, b - 0.025, 0.025), p(d0, b - 0.025, 0.025)];
+      quad(i % 3 ? bins.inset : bins.pressure, inset, intoBay);
+      for (let k = 0; k < 4; k += 1) {
+        const next = (k + 1) % 4;
+        quad(bins.pressLip, [rim[k], rim[next], inset[next], inset[k]], intoBay);
+      }
+    }
   }
-  for (const [r, thick] of [[ROUND.outer, 0.075], [(ROUND.inner + ROUND.outer) / 2, 0.035], [ROUND.inner, 0.08]]) {
-    const ring = Array.from({ length: steps + 1 }, (_, k) => p(r, (k / steps) * TAU, AFT + 0.08));
-    for (let k = 0; k < steps; k += 1) if (ring[k][1] < top - 1e-6 || ring[k + 1][1] < top - 1e-6) rod(bins.rib, ring[k], ring[k + 1], thick, 4);
+
+  const point = (r, a, z) => [r * Math.cos(a), centerY + Math.min(CEIL - centerY - 0.025, r * Math.sin(a)), AFT + z];
+  const stations = 48;
+  for (const [inside, outside, depth, into] of [
+    [1.23, 1.48, 0.074, bins.pressure], [1.48, 1.55, 0.122, bins.pressLip],
+    [1.55, 1.59, 0.084, bins.inset], [1.59, 1.66, 0.11, bins.pressLip],
+  ]) {
+    for (let k = 0; k < stations; k += 1) {
+      const [a, b] = [TAU * k / stations, TAU * (k + 1) / stations];
+      quad(into, [point(inside, a, depth - 0.035), point(outside, a, depth), point(outside, b, depth), point(inside, b, depth - 0.035)], intoBay);
+    }
   }
-  for (let k = 0; k < 16; k += 1) {
-    const a = (k / 16) * TAU + PI / 16;
-    const [i, o] = [p(ROUND.inner + 0.06, a, AFT + 0.07), p(ROUND.outer - 0.06, a, AFT + 0.07)];
-    if (o[1] >= top - 1e-6) continue;
-    const along = unit(sub(o, i));
-    block(bins.rib, scale(add(i, o), 0.5), [along, [0, 0, 1], cross([0, 0, 1], along)], [Math.hypot(...sub(o, i)) / 2, 0.035, 0.07]);
+  for (let k = 0; k < 24; k += 1) {
+    const at = point(1.525, TAU * (k + 0.5) / 24, 0.128);
+    if (at[1] < CEIL - 0.06) cube(bins.bolt, 0.036, 0.036, 0.023, ...at);
+  }
+  // The two sockets below the catwalk and the framed foot of the wall.
+  for (const side of [-1, 1]) {
+    const x = side * 1.11;
+    cube(bins.stringer, 0.2, 0.72, 0.15, x, 0.41, AFT + 0.15);
+    cube(bins.bolt, 0.13, 0.53, 0.025, x, 0.44, AFT + 0.237);
+    cube(bins.amber, 0.045, 0.033, 0.018, x, 0.61, AFT + 0.256);
   }
 }
 
@@ -418,28 +439,32 @@ function roundBulkhead(bins) {
 ///////////////
 
 function deck(bins) {
-  // The plate, wall to wall from the bulkhead to the aft wall, and the vestibule out to the sill.
-  plate(bins.deck, rectangle(-SIDE, AFT, SIDE, POCKET), BAY);
+  // The recessed runners meet the core vestibule without either surface crossing the seam.
+  const [inner, outer] = LAYOUT.runner.edges;
+  const end = LAYOUT.runner.landing;
+  const ranges = [[-SIDE, -outer], [-inner, inner], [outer, SIDE]];
+  for (const [a, b] of ranges) plate(bins.deck, rectangle(a, AFT, b, end), BAY);
+  plate(bins.deck, rectangle(-SIDE, end, SIDE, POCKET), BAY);
   plate(bins.deck, rectangle(-DOORWAY.half, POCKET, DOORWAY.half, 0), BAY);
-  // The two grating strips down the middle, each a grating over a dark channel between yellow
-  // edges, from the inner doors to the aft wall (frames 18, 19).
-  for (const s of [-1, 1]) {
-    const [x0, x1] = [s * 0.2, s * 0.72];
-    plate(bins.edge, rectangle(Math.min(x0, x1), AFT, Math.max(x0, x1), POCKET - 0.2), BAY + 0.003);
-    plate(bins.grating, rectangle(Math.min(x0, x1), AFT, Math.max(x0, x1), POCKET - 0.2), BAY + 0.012);
-    for (const x of [x0, x1]) hazardEdge(bins.hazard, [x, POCKET - 0.2], [x, AFT], BAY + 0.006, 0.05);
+  plate(bins.deck, rectangle(-LOW.half, LOW.at[2] - 0.2, LOW.half, AFT), BAY);
+  for (const side of [-1, 1]) {
+    const [a, b] = [side * inner, side * outer].sort((x, y) => x - y);
+    const width = outer - inner;
+    const at = (x, z) => [x, BAY + 0.016, z];
+    quad(bins.runner, [at(a, end), at(b, end), at(b, AFT), at(a, AFT)], [0, 1, 0],
+      [[1, 0], [0, 0], [0, (AFT - end) / width], [1, (AFT - end) / width]]);
+    for (const x of [a, b]) cube(bins.pressLip, 0.021, 0.026, end - AFT, x, BAY - 0.003, (end + AFT) / 2);
   }
   // The red square panels set in the plate (frame 20), clear of the strips, each in a dark seam.
   for (const [x, z] of [[1.75, -2.2], [-1.6, -6.6], [2.05, -5.3], [-1.9, -1.4], [-2.7, -8.0]]) {
-    plate(bins.red, rectangle(x - 0.55, z - 0.55, x + 0.55, z + 0.55), BAY + 0.004);
+    plate(bins.red, rectangle(x - 0.55, z - 0.55, x + 0.55, z + 0.55), BAY + 0.007);
     for (const [a, b] of [[[x - 0.58, z - 0.58], [x + 0.58, z - 0.58]], [[x + 0.58, z - 0.58], [x + 0.58, z + 0.58]], [[x + 0.58, z + 0.58], [x - 0.58, z + 0.58]], [[x - 0.58, z + 0.58], [x - 0.58, z - 0.58]]]) {
       const along = unit([b[0] - a[0], 0, b[1] - a[1]]);
       block(bins.edge, [(a[0] + b[0]) / 2, BAY + 0.006, (a[1] + b[1]) / 2], [along, [0, 1, 0], cross(along, [0, 1, 0])], [Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 0.03, 0.006, 0.03], ['-v']);
     }
   }
   // The sill across the cargo door and the inner doors' opening, striped; the ramp's hinge.
-  hazardEdge(bins.hazard, [-DOORWAY.half, -0.075], [DOORWAY.half, -0.075], BAY + 0.004, 0.15);
-  hazardEdge(bins.hazard, [-OPENING.half, POCKET - 0.1], [OPENING.half, POCKET - 0.1], BAY + 0.004, 0.18);
+  for (const side of [-1, 1]) hazardEdge(bins.hazard, [side * (outer + 0.12), -0.075], [side * (DOORWAY.half - 0.06), -0.075], BAY + 0.004, 0.15);
   rod(bins.stringer, [-DOORWAY.half + 0.1, -0.05, 0], [DOORWAY.half - 0.1, -0.05, 0], 0.06, 8);
   for (let i = 0; i < 9; i += 1) {
     const x = -DOORWAY.half + 0.25 + i * ((2 * DOORWAY.half - 0.5) / 8);
@@ -461,26 +486,54 @@ function catwalks(bins) {
   const edge = (z0, z1, s) => stationsIn(z0, z1).map((z) => [s * upper(z), z]);
   // The gratings: forward over the doors, along both walls, across the aft wall.
   const fore = edge(FORE, s0, 1);
-  plate(bins.grating, [...fore, ...fore.slice().reverse().map(([x, z]) => [-x, z])], UP);
+  plate(bins.walkGrate, [...fore, ...fore.slice().reverse().map(([x, z]) => [-x, z])], UP);
   const aft = edge(s1, AFT, 1);
-  plate(bins.grating, [...aft, ...aft.slice().reverse().map(([x, z]) => [-x, z])], UP);
-  for (const s of [-1, 1]) plate(bins.grating, [[s * I, s0], ...edge(s0, s1, s), [s * I, s1]], UP);
+  plate(bins.walkGrate, [...aft, ...aft.slice().reverse().map(([x, z]) => [-x, z])], UP);
+  for (const s of [-1, 1]) {
+    const [z0, z1] = [LAYOUT.shuttles.z + 1.8, LAYOUT.shuttles.z - 1.8];
+    const outside = [...edge(s0, z0, s), [s * 5.43, z0], [s * 5.43, z1], ...edge(z1, s1, s)];
+    plate(bins.walkGrate, [[s * I, s0], ...outside, [s * I, s1]], UP);
+    const barrier = s * (WALK.outer + 0.055);
+    const gate = LAYOUT.shuttles.z;
+    for (const opening of [-1, 1]) {
+      const z = gate + opening * 0.325;
+      const end = opening > 0 ? FORE : AFT;
+      cube(bins.stringer, 0.073, 0.23, Math.abs(end - z), barrier, UP + 0.115, (end + z) / 2);
+      cube(bins.stringer, 0.87, 0.20, 0.055, s * 5.08, UP + 0.10, z);
+      cube(bins.stringer, 0.066, 0.20, 0.31, s * 5.51, UP + 0.10, gate + opening * 0.49);
+    }
+  }
 
   // The open edges: a channel under each and a kick plate over it, then the steel cable rails. One
   // run from the aft catwalk's port corner forward along the port catwalk, across the forward one
   // and back down the starboard; and across the aft catwalk between the stairs' heads.
   const e = 0.03;  // the rails stand just off the gratings' edge, over the drop, so no walked floor is under a cable
-  const runs = [[[I - e, s1], [I - e, s0 - e], [-(I - e), s0 - e], [-(I - e), s1]], [[STAIR.x[0] - 0.05, s1 + e], [-(STAIR.x[0] - 0.05), s1 + e]]];
+  const runs = [
+    [[I - e, s1], [I - e, s0 + 0.08]],
+    [[I + e, s0 - e], [-(I + e), s0 - e]],
+    [[-(I - e), s0 + 0.08], [-(I - e), s1]],
+    [[STAIR.x[0] - 0.03, s1 + e], [-(STAIR.x[0] - 0.03), s1 + e]],
+  ];
   for (const points of runs) {
-    cableRail(bins.cable, points, UP, { high: 1.05, every: 1.3, strands: 4, post: 0.026, cable: 0.008 });
-    pipe(bins.pipe, points.map(([x, z]) => [x, UP + 1.06, z]), 0.03, 6);
+    pipe(bins.pipe, points.map(([x, z]) => [x, UP + 1.06, z]), 0.022, 6);
     for (let i = 0; i < points.length - 1; i += 1) {
       const [a, b] = [points[i], points[i + 1]];
       const along = unit([b[0] - a[0], 0, b[1] - a[1]]);
       const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       block(bins.stringer, [mid[0], UP - 0.11, mid[1]], [along, [0, 1, 0], cross(along, [0, 1, 0])], [long / 2 + 0.04, 0.11, 0.045]);
-      block(bins.stringer, [mid[0], UP + 0.1, mid[1]], [along, [0, 1, 0], cross(along, [0, 1, 0])], [long / 2, 0.1, 0.01]);  // the kick plate, a toe's height
+      block(bins.stringer, [mid[0], UP + 0.055, mid[1]], [along, upwards, cross(along, upwards)], [long / 2, 0.055, 0.01]);
+      const count = Math.ceil(long / 1.35);
+      const point = (f, y) => [a[0] + (b[0] - a[0]) * f, UP + y, a[1] + (b[1] - a[1]) * f];
+      for (const h of [0.25, 0.52, 0.79]) rod(bins.cable, point(0, h), point(1, h), 0.007, 4);
+      for (let k = 0; k < count; k += 1) {
+        const from = k / count;
+        const to = (k + 1) / count;
+        rod(bins.pipe, point(from, 0.025), point(from, 1.06), 0.023, 5);
+        if (k % 2 === 0) rod(bins.cable, point(from, 0.12), point(to, 0.99), 0.009, 4);
+        rod(bins.pipe, point(from + 0.045 / long, 0.53), point(from + 0.13 / long, 0.53), 0.015, 4);
+      }
+      if (i === points.length - 2) rod(bins.pipe, point(1, 0.025), point(1, 1.06), 0.023, 5);
     }
   }
 
@@ -501,23 +554,55 @@ function catwalks(bins) {
 
   // The two stairs, open steel treads on stringers, from their feet forward up to the aft catwalk;
   // cable rails on both sides, and hazard edges at the head and the foot.
-  const stairBins = { tread: bins.tread, stringer: bins.stringer, rail: bins.pipe };
   const mid = (STAIR.x[0] + STAIR.x[1]) / 2;
   const wide = STAIR.x[1] - STAIR.x[0];
   const height = (z) => (UP * (z - STAIR.foot)) / (STAIR.head - STAIR.foot);
   for (const s of [-1, 1]) {
-    stair(stairBins, [s * mid, BAY, STAIR.foot], [s * mid, UP, STAIR.head], wide, { rise: 0.21, rails: [false, false] });
+    openStair(bins, s * mid, wide);
     for (const x of [s * (STAIR.x[0] + 0.03), s * (STAIR.x[1] - 0.03)]) {
-      const posts = [0.04, 0.28, 0.52, 0.76, 0.97].map((f) => {
+      const posts = [0, 0.28, 0.52, 0.76, 1].map((f) => {
         const z = STAIR.foot + (STAIR.head - STAIR.foot) * f;
         return [x, height(z), z];
       });
-      for (const p of posts) rod(bins.cable, p, add(p, [0, 1.0, 0]), 0.026, 5);
+      for (const p of posts) rod(bins.cable, p, add(p, [0, 1.0, 0]), 0.02, 5);
       pipe(bins.pipe, posts.map((p) => add(p, [0, 1.0, 0])), 0.03, 6);
       for (const k of [0.3, 0.55, 0.8]) pipe(bins.cable, posts.map((p) => add(p, [0, k, 0])), 0.008, 3);
     }
     hazardEdge(bins.hazard, [s * STAIR.x[0], STAIR.head - 0.07], [s * STAIR.x[1], STAIR.head - 0.07], UP + 0.006, 0.1);
     hazardEdge(bins.hazard, [s * STAIR.x[0], STAIR.foot + 0.08], [s * STAIR.x[1], STAIR.foot + 0.08], BAY + 0.005, 0.14);
+    const x = s * (STAIR.x[1] + 0.11);
+    const z = STAIR.foot - 0.08;
+    pipe(bins.safety, [[x, 0.035, z + 0.28], [x, 0.74, z + 0.28], [x, 0.85, z + 0.17], [x, 0.85, z - 0.17], [x, 0.74, z - 0.28], [x, 0.035, z - 0.28]], 0.038, 7);
+    for (const dz of [-0.28, 0.28]) cube(bins.rib, 0.13, 0.035, 0.13, x, 0.018, z + dz);
+  }
+}
+
+function openStair(bins, x, wide) {
+  const steps = stairSteps(UP - BAY);
+  const run = (STAIR.head - STAIR.foot) / steps;
+  const side = wide / 2;
+  for (let i = 1; i < steps; i += 1) {
+    const y = BAY + (UP - BAY) * i / steps;
+    const z = STAIR.foot + run * i;
+    const fore = z - run / 2;
+    const aft = i === steps - 1 ? STAIR.head : z + run / 2;
+    for (const [a, b, rail] of [[fore, fore - 0.037, bins.nosing], [aft + 0.025, aft, bins.stringer]]) {
+      cube(rail, wide, 0.063, a - b, x, y - 0.0315, (a + b) / 2, ['+u', '-u']);
+    }
+    const corners = [[x - side, y, fore], [x + side, y, fore], [x + side, y, aft], [x - side, y, aft]];
+    quad(bins.tread, corners, upwards);
+  }
+  for (const sideSign of [-1, 1]) {
+    const u = x + sideSign * (side - 0.035);
+    const start = [u, BAY - 0.23, STAIR.foot];
+    const end = [u, UP - 0.29, STAIR.head];
+    const axis = unit(sub(end, start));
+    const rise = unit(cross(axis, alongWall));
+    const middle = scale(add(start, end), 0.5);
+    const half = Math.hypot(...sub(end, start)) / 2;
+    const axes = [alongWall, rise, axis];
+    block(bins.stringer, middle, axes, [0.035, 0.105, half]);
+    for (const off of [-0.103, 0.103]) block(bins.nosing, add(middle, scale(rise, off)), axes, [0.055, 0.012, half - 0.035]);
   }
 }
 
@@ -535,14 +620,11 @@ function underStairs(bins) {
       rod(bins.stringer, [x, 0, z1], [x, y1, z1], 0.035, 5);
       if (i % 2 === 0) rod(bins.stringer, [x, 0.05, z0], [x, y1 - 0.05, z1], 0.022, 4);
     }
-    // Under the starboard stair, crates; under the port one the airlock stands, kept clear.
-    const c = (s * (STAIR.x[0] + STAIR.x[1])) / 2;
-    if (s < 0) {
-      crate(bins, 0.7, 1.1, 0.9, c, 0, -5.4, 0.04 * s);
-      crate({ crate: bins.case, edge: bins.edge }, 0.6, 0.6, 0.7, c, 1.1, -5.45, -0.12 * s);
-      crate({ crate: bins.case, edge: bins.edge }, 0.7, 0.9, 0.8, c, 0, -6.45, -0.05 * s);
+    const xUnder = s * (STAIR.x[0] + STAIR.x[1]) / 2;
+    for (const z of [-6.6, -8.15]) {
+      hardCase(bins, [xUnder, BAY, z], [0.69, 0.44, 0.76], s > 0 ? 'case' : 'crate');
+      hardCase(bins, [xUnder + s * 0.025, 0.44, z - 0.04], [0.62, 0.32, 0.60], 'crate');
     }
-    for (const [dz, r] of [[-7.5, 0.3], [-8.15, 0.3]]) drum(bins.drum, [c, 0, dz], [c, 0.85, dz], r, 12);
     // A low steel curb along the inboard edge of the space under it, where the floor walked stops.
     const [k0, k1] = [STAIR.foot - 0.12, LAYOUT.bay.aft + 0.2];
     block(bins.stringer, [s * (STAIR.x[0] - 0.12), 0.12, (k0 + k1) / 2], AXES, [0.03, 0.12, (k0 - k1) / 2]);
@@ -554,114 +636,324 @@ function underStairs(bins) {
 ///////////////
 
 function doorways(bins) {
-  // The two small oval doors through the aft wall, one over the other, in their thick rims, proud of
-  // the lattice; striped sills.
-  oval(bins.rim, LOW.at, 0, { wide: LOW.half * 2, high: LOW.high, rim: 0.17, deep: 0.36 });
-  oval(bins.rim, HIGH.at, 0, { wide: HIGH.half * 2, high: HIGH.high, rim: 0.17, deep: 0.36 });
-  // The sill's raised cheeks either side, through the wall's thickness.
-  for (const [door, y, z0] of [[LOW, BAY, AFT + 0.28], [HIGH, UP, AFT + 0.35]]) {
-    for (const s of [-1, 1]) block(bins.rib, [s * 0.5, y + 0.12, (z0 + door.at[2] - 0.38) / 2], AXES, [0.05, 0.12, (z0 - door.at[2] + 0.38) / 2]);
+  oval(bins.rim, LOW.at, 0, AFT_PRESSURE);
+  oval(bins.rim, HIGH.at, 0, UPPER_PRESSURE);
+  for (const y of [BAY, UP]) {
+    for (const s of [-1, 1]) cube(bins.rib, 0.10, 0.25, 0.5, s * 0.54, y + 0.079, AFT - 0.14);
+    for (let i = 0; i < 3; i += 1) {
+      const z = AFT + 0.061 - i * 0.09;
+      cube(bins.nosing, 0.86, 0.029 + i * 0.015, 0.076, 0, y + i * 0.007, z);
+    }
   }
-  hazardEdge(bins.hazard, [-LOW.half + 0.1, AFT + 0.12], [LOW.half - 0.1, AFT + 0.12], BAY + 0.006, 0.12);
-  hazardEdge(bins.hazard, [-HIGH.half + 0.1, AFT + 0.12], [HIGH.half - 0.1, AFT + 0.12], UP + 0.008, 0.12);
+  plate(bins.walkGrate, rectangle(-0.66, HIGH.at[2] - 0.18, 0.66, AFT), UP);
+  for (const side of [-1, 1]) {
+    const x = side * 0.49;
+    const y = UP + 0.21;
+    cube(bins.rib, 0.22, 0.42, 0.24, x, y, AFT + 0.12);
+  }
+  pressureFrame(bins, LOCK, { ...lockOpening(), rim: 0.095, deep: 0.24 }, LOCK.panel, LOCK.top, bins.lockPlate);
+  for (const [i, way] of SHUTTLE_WAYS.entries()) {
+    const [x, y, z] = way.at;
+    const side = Math.sign(x);
+    const params = { wide: way.span[0], high: way.span[1], rim: 0.1, deep: 0.16, round: 2.5, foot: 16 };
+    pressureFrame(bins, way, params, way.span[0] / 2 + 0.13, CEIL - UP, bins.pressure);
+    decal(bins.label, i ? 'shuttle2' : 'shuttle1', [x - side * 0.005, y + 2.275, z], [0, 0, side], upwards, 0.49, 0.13);
+    cube(bins.edge, 0.08, 0.13, 0.25, x - side * 0.07, y + 2.405, z);
+    cube(bins.diffuser, 0.025, 0.05, 0.17, x - side * 0.12, y + 2.405, z);
+    const out = side * upper(z);
+    for (const dz of [-0.65, 0.65]) {
+      const finish = z + dz;
+      quad(bins.pressure, [[x, UP, finish], [out, UP, finish], [out, CEIL, finish], [x, CEIL, finish]], [0, 0, Math.sign(dz)]);
+    }
+  }
+}
 
-  // The 7G airlock in the port wall: its oval in a heavy rim through a plate of its own, bolted, a
-  // wheel boss over it, a lamp box by it, and the lock's small chamber seen through it (frame 15).
-  const [lx, , lz] = LOCK.at;
-  const [f0, f1] = LOCK.frame;
-  const hole = ovalOutline(LOCK.wide, LOCK.high, LOCK.sill).map(([u, v]) => [lz + u, v]);
-  face(bins.lockPlate, rectangle(f1, 0, f0, LOCK.top), [hole], [SIDE - 0.04, 0, 0], [0, 0, 1], [0, 1, 0], [-1, 0, 0]);
-  for (const z of [f0 - 0.06, f1 + 0.06]) block(bins.rib, [SIDE - 0.08, LOCK.top / 2, z], AXES, [0.05, LOCK.top / 2, 0.06]);
-  block(bins.rib, [SIDE - 0.08, LOCK.top - 0.06, (f0 + f1) / 2], AXES, [0.05, 0.06, (f0 - f1) / 2]);
-  oval(bins.rim, [lx - 0.06, LOCK.sill, lz], LOCK.facing, { wide: LOCK.wide, high: LOCK.high, rim: 0.24, deep: 0.36 });
-  for (let k = 0; k < 10; k += 1) {
-    const a = (k / 10) * TAU;
-    const [u, v] = [Math.cos(a) * (LOCK.wide / 2 + 0.12), LOCK.sill + LOCK.high / 2 + Math.sin(a) * (LOCK.high / 2 + 0.12)];
-    cube(bins.bolt, 0.06, 0.06, 0.06, lx - 0.27, v, lz + u);
-  }
-  const boss = [SIDE - 0.1, LOCK.sill + LOCK.high + 0.36, lz];
-  disc(bins.rib, boss, [-1, 0, 0], 0.13, 14);
-  for (let k = 0; k < 4; k += 1) {
-    const a = (k / 4) * TAU + 0.4;
-    rod(bins.pipe, add(boss, [-0.03, 0, 0]), add(boss, [-0.03, Math.sin(a) * 0.12, Math.cos(a) * 0.12]), 0.012, 3);
-  }
-  cube(bins.panel, 0.08, 0.32, 0.22, SIDE - 0.08, 1.45, f0 - 0.28);
-  cube(bins.bulb, 0.02, 0.06, 0.06, SIDE - 0.125, 1.53, f0 - 0.28);
-  cube(bins.amber, 0.02, 0.04, 0.12, SIDE - 0.125, 1.4, f0 - 0.28);
-  decal(bins.label, 'sevenG', [SIDE - 0.045, 2.72, lz + 0.66], [0, 0, 1], [0, 1, 0], 0.4, 0.4);
-  decal(bins.label, 'lock', [SIDE - 0.045, 2.78, lz - 0.55], [0, 0, 1], [0, 1, 0], 0.56, 0.28);
-  // The chamber: a short box beyond the door, dim, its far wall stencilled 7G as the set's was.
-  const [c0, c1, deep] = [lz + 0.95, lz - 0.95, SIDE + 1.1];
-  const roof = LOCK.sill + LOCK.high + 0.1;
-  plate(bins.chamber, rectangle(SIDE, c1, deep, c0), LOCK.sill);
-  plate(bins.chamber, rectangle(SIDE, c1, deep, c0), roof, -1);
-  quad(bins.chamber, [[deep, LOCK.sill, c1], [deep, LOCK.sill, c0], [deep, roof, c0], [deep, roof, c1]], [-1, 0, 0]);
-  for (const z of [c0, c1]) quad(bins.chamber, [[SIDE, LOCK.sill, z], [deep, LOCK.sill, z], [deep, roof, z], [SIDE, roof, z]], [0, 0, z > lz ? -1 : 1]);
-  cube(bins.bulb, 0.5, 0.03, 0.08, deep - 0.4, roof - 0.02, lz);
-  decal(bins.label, 'sevenG', [deep - 0.01, LOCK.sill + 1.7, lz + 0.25], [0, 0, 1], [0, 1, 0], 0.5, 0.5);
+function lockOpening() {
+  return { wide: LOCK.span[0], high: LOCK.span[1], round: 2.15, foot: 8, steps: 24 };
+}
 
-  // The shuttle hatches off the side catwalks: a rounded door in a rust-red frame in the upper wall,
-  // its name over it, a lamp over that and a step up into it.
+function pressureFrame(bins, way, params, half, high, skin) {
+  const [x, y, z] = way.at;
+  const s = Math.sign(x);
+  const along = [0, 0, s];
+  const normal = [-s, 0, 0];
+  const sill = way.sill ?? 0;
+  const opening = pressureOutline(params).map(([u, v]) => [u, v + sill]);
+  face(skin, rectangle(-half, -0.024, half, high), [opening], way.at, along, upwards, normal);
+  oval(bins.rim, [x - s * 0.02, y + sill, z], way.facing, params);
+  for (const dz of [-half - 0.025, half + 0.025]) {
+    cube(bins.rib, 0.084, high + 0.006, 0.055, x + s * 0.015, y + high / 2, z + dz);
+    for (const dy of [0.25, high / 2, high - 0.23]) cube(bins.bolt, 0.021, 0.036, 0.035, x - s * 0.032, y + dy, z + dz);
+  }
+  if (way !== LOCK) return;
+
+  oval(bins.nosing, [x - 0.077, y + sill, z], way.facing, { ...params, rim: 0.029, deep: 0.04 });
+  oval(bins.rib, [x - 0.115, y + sill, z], way.facing, { ...params, rim: 0.016, deep: 0.023 });
+  for (const [u, v] of pressureOutline({ ...params, steps: 12 })) {
+    const mid = [x - 0.124, y + sill + v + 0.076 * (v - params.high / 2), z + u * 1.13];
+    drum(bins.bolt, mid, add(mid, [-0.025, 0, 0]), 0.026, 5);
+  }
+  const panelZ = z + half + 0.13;
+  cube(bins.edge, 0.11, 0.29, 0.22, x + 0.008, 1.43, panelZ);
+  cube(bins.panel, 0.02, 0.23, 0.176, x - 0.057, 1.43, panelZ);
+  for (const [h, bin] of [[1.49, bins.bulb], [1.39, bins.amber]]) cube(bin, 0.02, 0.042, 0.058, x - 0.073, h, panelZ - 0.035);
+  drum(bins.edge, [x - 0.069, 1.43, panelZ + 0.04], [x - 0.105, 1.43, panelZ + 0.04], 0.042, 8);
+}
+
+function pressureLeaf(bins) {
+  // The leaf stands open along the aft side of the passage. The handwheel stem and dog
+  // bars remain visible from the bay with the leaf folded into its recess.
+  const [x, y, z] = LOCK.at;
+  const plane = [x + 0.42, y + 0.07, z - 0.60];
+  const params = { ...lockOpening(), wide: 1.09, high: 2.15, rim: 0.028, deep: 0.07 };
+  face(bins.lockPlate, pressureOutline(params), [], plane, alongWall, upwards, intoBay);
+  oval(bins.rim, plane, 0, params);
+  const center = add(plane, [-0.26, 1.18, 0.147]);
+  drum(bins.rib, add(center, [0, 0, -0.025]), add(center, [0, 0, 0.043]), 0.084, 12);
+  const rim = (a) => add(center, [Math.sin(a) * 0.173, Math.cos(a) * 0.173, 0.052]);
+  pipe(bins.nosing, span(0, TAU, 14).map(rim), 0.021, 5);
+  for (const a of [0, TAU / 3, TAU * 2 / 3]) rod(bins.nosing, add(center, [0, 0, 0.052]), rim(a), 0.016, 5);
+  for (const dy of [0.55, 1.81]) rod(bins.rib, add(plane, [-0.48, dy, 0.046]), add(plane, [0.48, dy, 0.046]), 0.029, 5);
+}
+
+function sevenG(zone, materials, fills) {
+  const bins = compartments();
+  const [x, , z] = LOCK.at;
+  const far = AIRLOCK_END;
+  const side = 0.72;
+  const ceiling = 2.43;
+  const floor = AIRLOCK.shapes[0].floor;
+  const first = x - 0.18;
+  const last = x + 1.18;
+  const opening = pressureOutline(lockOpening()).map(([u, v]) => [u, v + LOCK.sill]);
+  face(bins.lockPlate, rectangle(-side, -0.02, side, LOCK.top), [opening], [x + 0.08, 0, z], [0, 0, 1], upwards, alongWall);
+  const deckAt = (d, k) => [d, floor(d), z + k];
+  for (const [a, b] of [[first, x], [x, last], [last, far]]) {
+    quad(bins.deck, [deckAt(a, -side), deckAt(b, -side), deckAt(b, side), deckAt(a, side)], upwards);
+    const lit = (d, k) => add(deckAt(d, k), [0, 0.012, 0]);
+    quad(bins.walkGrate, [lit(a, -0.36), lit(b, -0.36), lit(b, 0.36), lit(a, 0.36)], upwards,
+      [[0, a * 2], [0, b * 2], [1, b * 2], [1, a * 2]]);
+  }
   for (const s of [-1, 1]) {
-    const name = s > 0 ? 'shuttle1' : 'shuttle2';
-    const [y0, y1] = [UP + 0.05, UP + HATCH.high];
-    const x = s * (upper(HATCH.z) - 0.05);
-    const [z0, z1] = [HATCH.z - HATCH.wide / 2, HATCH.z + HATCH.wide / 2];
-    decal(bins.label, name, [x, (y0 + y1) / 2, HATCH.z], [0, 0, s], [0, 1, 0], HATCH.wide, y1 - y0);
-    for (const z of [z0 - 0.09, z1 + 0.09]) block(bins.rust, [x - s * 0.03, (y0 + y1) / 2 + 0.04, z], AXES, [0.08, (y1 - y0) / 2 + 0.13, 0.09]);
-    block(bins.rust, [x - s * 0.03, y1 + 0.1, HATCH.z], AXES, [0.08, 0.09, HATCH.wide / 2 + 0.18]);
-    block(bins.rib, [x - s * 0.2, UP + 0.083, HATCH.z], AXES, [0.18, 0.08, HATCH.wide / 2 + 0.05]);
-    cube(bins.bulb, 0.06, 0.12, 0.22, x - s * 0.05, y1 + 0.3, HATCH.z);
+    const edge = z + s * side;
+    quad(bins.inset, [[first, 0, edge], [far, 0, edge], [far, ceiling, edge], [first, ceiling, edge]], [0, 0, -s]);
+    rod(bins.rib, [x, 0.03, edge + s * -0.08], [x, 2.27, edge + s * -0.08], 0.043, 5);
+    rod(bins.nosing, [first, 0.12, edge - 0.035 * s], [far, 0.32, edge - 0.035 * s], 0.032, 5);
   }
+  plate(bins.pressure, rectangle(first, z - side, far, z + side), ceiling, -1);
+  const recess = [[-0.39, 0.29], [0.39, 0.29], [0.39, 1.62], [0.24, 1.83], [-0.29, 1.83], [-0.39, 1.69]];
+  face(bins.lockPlate, rectangle(-side, -0.02, side, ceiling), [recess], [far, 0, z], [0, 0, 1], upwards, [-1, 0, 0]);
+  const recessAt = (u, v, depth) => [far + depth, v, z + u];
+  for (let i = 0; i < recess.length; i += 1) {
+    const a = recess[i];
+    const b = recess[(i + 1) % recess.length];
+    quad(bins.rib, [recessAt(...a, 0), recessAt(...b, 0), recessAt(...b, 0.32), recessAt(...a, 0.32)], [0, a[1] > 1 ? -1 : 1, -Math.sign(a[0])]);
+  }
+  face(bins.edge, recess, [], [far + 0.32, 0, z], [0, 0, 1], upwards, [-1, 0, 0]);
+  cube(bins.panel, 0.05, 0.25, 0.46, far + 0.289, 0.94, z);
+  for (const dz of [-0.11, 0.1]) cube(bins.amber, 0.015, 0.033, 0.045, far + 0.257, 0.97, z + dz);
+  cube(bins.lockPlate, 0.041, 0.29, 1.25, far - 0.08, 1.99, z);
+  decal(bins.label, 'sevenG', [far - 0.105, 1.99, z], [0, 0, 1], upwards, 0.78, 0.28);
+  for (const dx of [0.22, 0.46, 0.72, 1.00]) {
+    for (const side of [-1, 1]) cube(bins.diffuser, 0.14, 0.014, 0.078, x + dx, floor(x + dx) + 0.012, z + side * 0.30);
+  }
+  pressureLeaf(bins);
+  pointLight(zone, [x + 0.57, 0.72, z + 0.16], '#D6DEF7', 3.4, 3.1);
+  fills[AIRLOCK.id] = fill(zone, 0.23, '#BCCBE0', '#40454E');
+  meshes(zone, bins, materials, AIRLOCK.id);
+}
+
+function compartments() {
+  return Object.fromEntries([
+    'deck', 'walkGrate', 'rib', 'rim', 'pressure', 'inset', 'lockPlate', 'nosing', 'panel', 'diffuser',
+    'bulb', 'amber', 'label', 'edge', 'leather', 'case', 'crate', 'safety', 'brass', 'velvet', 'brocade',
+  ].map((name) => [name, bin()]));
+}
+
+function pointLight(zone, at, color, power, reach) {
+  const light = new THREE.PointLight(color, power, reach, 1.5);
+  light.position.set(...at);
+  zone.add(light);
+}
+
+function shuttle(zone, index, materials, fills) {
+  const luxury = index === 0;
+  const side = index ? -1 : 1;
+  const [x, y, z] = SHUTTLE_WAYS[index].at;
+  const bins = compartments();
+  const p = (u, v, w) => [side * u, y + v, z + w];
+  const box = (into, u, v, w, width, height, depth) => cube(into, width, height, depth, ...p(u, v, w));
+  const panel = (into, points, n) => quad(into, points.map((v) => p(...v)), [side * n[0], n[1], n[2]]);
+  const sill = 5.43;
+  const inner = 5.34;
+  const outer = 6.78;
+  const ends = [-1.8, 1.8];
+  const height = 2.37;
+  const halfOpening = SHUTTLE_WAYS[index].span[0] / 2 + 0.12;
+  const before = Math.abs(x);
+  const floor = [side * sill, side * outer].sort((a, b) => a - b);
+  plate(bins.deck, rectangle(floor[0], z + ends[0], floor[1], z + ends[1]), y);
+
+  for (const w of ends) panel(bins.pressure, [[inner - 0.12, 0, w], [outer, 0, w], [outer, height, w], [inner - 0.12, height, w]], [0, 0, -Math.sign(w)]);
+  for (const [a, b] of [[ends[0], -halfOpening], [halfOpening, ends[1]]]) {
+    panel(bins.pressure, [[inner, 0, a], [inner, 0, b], [inner, height, b], [inner, height, a]], [1, 0, 0]);
+  }
+  const roof = [side * before, side * outer].sort((a, b) => a - b);
+  plate(bins.pressure, rectangle(roof[0], z + ends[0], roof[1], z + ends[1]), y + height + 0.015, -1);
+  panel(bins.inset, [[outer, 0, ends[0]], [outer, 0, ends[1]], [outer, 1.95, ends[1]], [outer, 1.95, ends[0]]], [-1, 0, 0]);
+  panel(bins.pressure, [[outer, 1.95, ends[0]], [outer, 1.95, ends[1]], [6.49, height + 0.01, ends[1]], [6.49, height + 0.01, ends[0]]], [-1, -1, 0]);
+  for (const w of [-1.57, -0.74, 0.74, 1.57]) {
+    pipe(bins.rib, [p(outer - 0.02, 0.04, w), p(outer - 0.02, 1.92, w), p(6.47, height - 0.05, w), p(inner + 0.02, height - 0.05, w)], 0.031, 5);
+  }
+  box(bins.rib, 6.04, height - 0.07, 0, 0.28, 0.08, 2.9);
+  for (const w of [-0.85, 0, 0.85]) box(luxury ? bins.amber : bins.diffuser, 6.04, height - 0.116, w, 0.14, 0.025, 0.45);
+  box(bins.nosing, before - 0.022, -0.008, 0, 0.16, 0.016, 0.83);
+  if (luxury) shuttleSalon(bins, p, box);
+  else shuttleUtility(bins, p, box);
+  pointLight(zone, p(6.04, 2.00, 0.17), luxury ? '#FFCAA2' : '#D2E4FA', luxury ? 6.4 : 5.5, 5.8);
+  fills[SHUTTLES[index].id] = fill(zone, 0.62, luxury ? '#FFD4AD' : '#DFE6EA', '#6D6664');
+  meshes(zone, bins, materials, SHUTTLES[index].id);
+}
+
+function shuttleSalon(bins, p, box) {
+  // Red study at the aft end and a padded lounge under the gold-trimmed canopy.
+  const x = p(6, 0, 0)[0];
+  const z = p(6, 0, 0)[2];
+  plate(bins.brocade, rectangle(x - 0.42, z - 1.47, x + 0.62, z + 1.45), UP + 0.011);
+  for (const w of [-0.61, -0.12, 0.37, 0.86, 1.35]) {
+    box(bins.velvet, 6.60, 0.37, w, 0.3, 0.23, 0.46);
+    block(bins.velvet, p(6.68, 0.66, w), [[1, 0.16, 0], [-0.16, 1, 0], [0, 0, 1]], [0.075, 0.25, 0.231]);
+    box(bins.brass, 6.58, 0.235, w, 0.25, 0.033, 0.46);
+    box(bins.brocade, 6.66, 0.52, w + 0.10, 0.14, 0.19, 0.21);
+  }
+  for (const w of [-1.49, 1.50]) box(bins.brass, 6.56, 0.43, w, 0.31, 0.10, 0.13);
+  drum(bins.brass, p(6.53, 0.045, -1.11), p(6.53, 0.56, -1.11), 0.065, 10);
+  drum(bins.brocade, p(6.53, 0.55, -1.11), p(6.53, 0.59, -1.11), 0.23, 16);
+  drum(bins.brass, p(6.53, 0.595, -1.16), p(6.53, 0.615, -1.16), 0.105, 10);
+  for (const [u, w] of [[6.52, -1.19], [6.46, -1.05], [6.60, -1.11]]) {
+    drum(bins.case, p(u, 0.62, w), p(u, 0.678, w), 0.036, 7);
+  }
+  for (const w of [-1.36, -0.97, 1.21, 1.48]) {
+    const top = p(6.62, 2.22, w);
+    const corners = [[6.70, 0.83, w - 0.15], [6.70, 0.83, w + 0.13], [6.56, 2.22, w + 0.23], [6.56, 2.22, w - 0.23]];
+    for (let i = 0; i < 6; i += 1) {
+      const fold = (k) => {
+        const f = k / 6;
+        const a = add(corners[0], scale(sub(corners[1], corners[0]), f));
+        const b = add(corners[3], scale(sub(corners[2], corners[3]), f));
+        const off = k % 2 ? -0.04 : 0;
+        return [p(a[0] + off, a[1], a[2]), p(b[0] + off, b[1], b[2])];
+      };
+      const [a, b] = fold(i);
+      const [c, d] = fold(i + 1);
+      quad(bins.velvet, [a, c, d, b], [-1, 0, 0]);
+    }
+    rod(bins.brass, add(top, [0, 0.025, -0.26]), add(top, [0, 0.025, 0.26]), 0.015, 6);
+    box(bins.brass, 6.66, 1.2, w, 0.068, 0.026, 0.28);
+  }
+  box(bins.brass, 6.67, 1.37, 0, 0.085, 0.53, 0.51);
+  box(bins.brocade, 6.619, 1.37, 0, 0.014, 0.43, 0.42);
+}
+
+function shuttleUtility(bins, p, box) {
+  for (const w of [0.47, 0.98, 1.40]) {
+    box(bins.rib, 6.63, 0.25, w, 0.24, 0.12, 0.35);
+    box(bins.case, 6.60, 0.364, w, 0.31, 0.12, 0.34);
+    box(bins.case, 6.71, 0.64, w, 0.10, 0.49, 0.34);
+    for (const offset of [-0.085, 0.085]) box(bins.safety, 6.647, 0.65, w + offset, 0.027, 0.42, 0.035);
+  }
+  for (const w of [-0.55, -0.11]) {
+    box(bins.pressure, 6.64, 0.71, w, 0.25, 1.22, 0.39);
+    box(bins.edge, 6.501, 0.69, w, 0.021, 0.11, 0.18);
+    for (const offset of [-0.14, 0.14]) box(bins.nosing, 6.499, 0.70, w + offset, 0.028, 1.20, 0.035);
+  }
+  box(bins.panel, 6.54, 0.60, -1.33, 0.42, 1.20, 0.67);
+  const axis = [-1, 0.58, 0];
+  block(bins.rib, p(6.51, 1.26, -1.33), [axis, [0.58, 1, 0], [0, 0, 1]], [0.23, 0.027, 0.34]);
+  for (let i = 0; i < 5; i += 1) {
+    box(i % 3 === 0 ? bins.amber : bins.diffuser, 6.50, 1.31, -1.57 + i * 0.075, 0.031, 0.032, 0.040);
+    box(bins.edge, 6.41, 1.37, -1.57 + i * 0.087, 0.041, 0.029, 0.043);
+    box(bins.case, 6.38, 1.403, -1.57 + i * 0.087, 0.020, 0.021, 0.025);
+  }
+  box(bins.edge, 6.72, 1.66, -1.34, 0.065, 0.30, 0.57);
+  for (const w of [-1.49, -1.20]) {
+    box(bins.diffuser, 6.677, 1.67, w, 0.017, 0.15, 0.20);
+    for (let i = 0; i < 4; i += 1) box(bins.panel, 6.664, 1.626 + i * 0.026, w, 0.01, 0.009, 0.164 - i * 0.025);
+  }
+  pipe(bins.nosing, [p(6.70, 1.89, -1.63), p(6.70, 2.02, -1.63), p(6.70, 2.02, -0.76), p(6.70, 1.82, -0.76)], 0.027, 6);
 }
 
 ///////////////
 // What is in the bay
 ///////////////
 
-// The mule: the crew's hover-cart, a drab olive tub on its skirt, a bench for two behind a dash with
-// its steering bar, a flat bed behind them with a crate lashed in it, two thrusters at the back and
-// lamps in the nose. Built in its own measures, nose toward -z, then turned to `facing` at `at`.
 function mule(bins, [ax, , az], facing) {
-  const [c, s] = [Math.cos(facing), Math.sin(facing)];
-  const P = ([x, y, z]) => [ax + x * c + z * s, y, az - x * s + z * c];
-  const D = ([x, y, z]) => [x * c + z * s, y, -x * s + z * c];
-  const box3 = (into, center, half, tilt = 0) => block(into, P(center), [D([1, 0, 0]), D([0, Math.cos(tilt), -Math.sin(tilt)]), D([0, Math.sin(tilt), Math.cos(tilt)])], half);
-  // The skirt and the tub.
-  box3(bins.edge, [0, 0.16, 0.05], [0.76, 0.14, 1.3]);
-  box3(bins.mule, [0, 0.5, 0.15], [0.72, 0.22, 1.18]);
-  // The nose: sloped down to a grille with two lamps in it.
-  box3(bins.mule, [0, 0.55, -1.12], [0.7, 0.2, 0.22], 0.5);
-  box3(bins.edge, [0, 0.42, -1.3], [0.52, 0.12, 0.04]);
-  for (const x of [-0.5, 0.5]) box3(bins.bulb, [x, 0.46, -1.33], [0.09, 0.06, 0.02]);
-  // The dash with its lamps, the steering bar on its column, the bench and its back.
-  box3(bins.mule, [0, 0.88, -0.72], [0.7, 0.16, 0.12], -0.35);
-  box3(bins.panel, [0, 0.98, -0.66], [0.5, 0.06, 0.02], -0.35);
-  for (const x of [-0.3, -0.1, 0.1]) box3(bins.amber, [x, 0.99, -0.645], [0.04, 0.025, 0.01], -0.35);
-  rod(bins.pipe, P([0.18, 0.8, -0.66]), P([0.18, 1.12, -0.5]), 0.03, 5);
-  rod(bins.pipe, P([-0.1, 1.12, -0.48]), P([0.46, 1.12, -0.48]), 0.025, 5);
-  box3(bins.leather, [0, 0.82, -0.12], [0.62, 0.08, 0.24]);
-  box3(bins.leather, [0, 1.08, 0.12], [0.62, 0.22, 0.06], -0.15);
-  // The roll bar over the bench.
-  pipe(bins.edge, [P([-0.7, 0.75, 0.24]), P([-0.62, 1.55, 0.24]), P([0.62, 1.55, 0.24]), P([0.7, 0.75, 0.24])], 0.04, 6);
-  // The bed: its floor, low sides, a crate lashed in it.
-  box3(bins.rib, [0, 0.73, 0.78], [0.68, 0.02, 0.5]);
-  for (const x of [-0.7, 0.7]) rod(bins.mule, P([x, 0.88, 0.25]), P([x, 0.88, 1.3]), 0.035, 5);
-  rod(bins.mule, P([-0.7, 0.88, 1.3]), P([0.7, 0.88, 1.3]), 0.035, 5);
-  const [cx, , cz] = P([0, 0, 0.8]);
-  crate({ crate: bins.case, edge: bins.edge }, 0.7, 0.45, 0.6, cx, 0.75, cz, facing);
-  // The thrusters at the back, and the hand rail along each side.
-  for (const x of [-0.42, 0.42]) {
-    drum(bins.edge, P([x, 0.45, 1.25]), P([x, 0.45, 1.5]), 0.2, 10);
-    disc(bins.stringer, P([x, 0.45, 1.505]), D([0, 0, 1]), 0.13, 10);
+  const c = Math.cos(facing);
+  const s = Math.sin(facing);
+  const p = ([x, y, z]) => [ax + x * c + z * s, y, az - x * s + z * c];
+  const d = ([x, y, z]) => [x * c + z * s, y, -x * s + z * c];
+  const prism = (into, profile, a, b) => {
+    for (const [x, sign] of [[a, -1], [b, 1]]) {
+      face(into, profile, [], p([x, 0, 0]), d([0, 0, 1]), upwards, d([sign, 0, 0]));
+    }
+    for (let i = 0; i < profile.length; i += 1) {
+      const [z0, y0] = profile[i];
+      const [z1, y1] = profile[(i + 1) % profile.length];
+      quad(into, [p([a, y0, z0]), p([b, y0, z0]), p([b, y1, z1]), p([a, y1, z1])], d([0, z0 - z1, y1 - y0]));
+    }
+  };
+  const box = (into, at, half, tilt = 0) => block(into, p(at), [
+    d([1, 0, 0]), d([0, Math.cos(tilt), Math.sin(tilt)]), d([0, -Math.sin(tilt), Math.cos(tilt)]),
+  ], half);
+  const beam = (into, a, b, r, sides = 6) => rod(into, p(a), p(b), r, sides);
+
+  // The open floor, split forward booms and angular lift-unit fairings.
+  prism(bins.edge, [[-0.88, 0.34], [-0.66, 0.27], [1.25, 0.3], [1.28, 0.51], [0.92, 0.59], [-0.60, 0.59]], -0.55, 0.55);
+  box(bins.nosing, [0, 0.59, 0.27], [0.54, 0.03, 0.99]);
+  const profile = [[-1.33, 0.19], [-1.19, 0.16], [-0.77, 0.30], [1.22, 0.48], [1.29, 0.78], [0.75, 0.78], [-0.65, 0.81], [-1.16, 0.95], [-1.31, 0.79]];
+  for (const side of [-1, 1]) {
+    const [a, b] = [side * 0.47, side * 0.735].sort((x, y) => x - y);
+    prism(bins.mule, profile, a, b);
+    const x = side * 0.604;
+    prism(bins.nosing, [[-1.352, 0.21], [-1.303, 0.19], [-1.297, 0.78], [-1.327, 0.82]], a + 0.018, b - 0.018);
+    box(bins.edge, [x, 0.54, -1.329], [0.086, 0.20, 0.012], 0.022);
+    box(bins.bolt, [x, 0.57, -1.346], [0.041, 0.146, 0.008]);
+    for (const offset of [-0.082, -0.04, 0, 0.04, 0.082]) {
+      drum(bins.stringer, p([x + offset - 0.022, 0.20, -1.28]), p([x + offset + 0.022, 0.20, -1.28]), 0.054, 8);
+    }
+    beam(bins.pipe, [side * 0.55, 0.88, -0.73], [side * 0.59, 1.28, 0.70], 0.022);
+    beam(bins.nosing, [side * 0.63, 0.54, 0.57], [side * 0.64, 0.91, 0.92], 0.034);
+    beam(bins.nosing, [side * 0.45, 0.51, -0.73], [side * 0.12, 0.63, -1.13], 0.05, 5);
+    decal(bins.label, 'mule', p([side * 0.742, 0.64, -0.44]), d([0, 0, -side]), upwards, 0.48, 0.14);
+    drum(bins.edge, p([side * 0.55, 0.52, 0.91]), p([side * 0.55, 0.52, 1.32]), 0.214, 12);
+    drum(bins.nosing, p([side * 0.55, 0.52, 1.26]), p([side * 0.55, 0.52, 1.337]), 0.158, 12);
+    disc(bins.edge, p([side * 0.55, 0.52, 1.341]), d([0, 0, 1]), 0.111, 12);
   }
-  for (const x of [-0.74, 0.74]) rod(bins.pipe, P([x, 0.72, -0.6]), P([x, 0.72, 1.1]), 0.025, 4);
+  prism(bins.pressLip, [[-1.25, 0.45], [-1.14, 0.39], [-0.82, 0.58], [-0.63, 0.82], [-0.79, 0.86]], -0.18, 0.18);
+  for (const x of [-0.28, 0.28]) {
+    for (const dx of [-0.185, 0.185]) beam(bins.nosing, [x + dx, 0.61, 0.10], [x + dx, 0.77, 0.18], 0.026, 5);
+    box(bins.leather, [x, 0.76, 0.22], [0.195, 0.058, 0.228], -0.06);
+    const frame = [[x - 0.19, 0.81, 0.39], [x - 0.16, 1.29, 0.53], [x - 0.105, 1.34, 0.543], [x + 0.105, 1.34, 0.543], [x + 0.16, 1.29, 0.53], [x + 0.19, 0.81, 0.39]];
+    pipe(bins.mule, frame.map(p), 0.025, 6);
+    quad(bins.seatMesh, [[x - 0.16, 0.83, 0.397], [x + 0.16, 0.83, 0.397], [x + 0.127, 1.28, 0.527], [x - 0.127, 1.28, 0.527]].map(p), d([0, 0, -1]));
+    box(bins.leather, [x, 1.257, 0.502], [0.103, 0.052, 0.038], 0.24);
+    box(bins.panel, [x, 0.752, -0.58], [0.19, 0.056, 0.09], 0.20);
+    for (const dx of [-0.10, 0, 0.10]) box(dx ? bins.rib : bins.amber, [x + dx, 0.814, -0.57], [0.028, 0.011, 0.02]);
+    const screen = [[x - 0.191, 0.82, -0.65], [x + 0.191, 0.82, -0.65], [x + 0.18, 1.13, -0.71], [x - 0.18, 1.13, -0.71]];
+    quad(bins.windscreen, screen.map(p), d([0, 0, -1]));
+    pipe(bins.mule, [...screen, screen[0]].map(p), 0.012, 5);
+  }
+  pipe(bins.pipe, [[-0.44, 0.98, -0.46], [-0.30, 1.025, -0.53], [-0.12, 0.98, -0.46]].map(p), 0.018, 6);
+  beam(bins.nosing, [-0.28, 0.80, -0.61], [-0.30, 1.025, -0.53], 0.019);
+  for (const x of [-0.42, -0.14]) beam(bins.leather, [x - 0.041, 0.99, -0.473], [x + 0.02, 0.998, -0.485], 0.026, 7);
+  for (const x of [-0.49, 0.49]) beam(bins.nosing, [x, 0.71, 0.55], [x, 0.71, 1.24], 0.018);
 }
 
 // Jayne's weight bench by the port wall: a padded bench along the bay on its legs, the rack at its
 // forward end with a loaded bar on it, and a pair of dumbbells on the deck beside it (frame 15).
 function bench(bins, [bx, , bz]) {
-  block(bins.leather, [bx, 0.47, bz - 0.1], AXES, [0.16, 0.05, 0.62]);
+  block(bins.leather, [bx, 0.47, bz - 0.245], AXES, [0.174, 0.05, 0.438]);
+  block(bins.leather, [bx, 0.47, bz + 0.396], AXES, [0.166, 0.05, 0.176]);
   block(bins.edge, [bx, 0.38, bz - 0.1], AXES, [0.06, 0.04, 0.62]);
   for (const z of [bz - 0.62, bz + 0.42]) {
     rod(bins.edge, [bx - 0.22, 0.02, z], [bx + 0.22, 0.02, z], 0.03, 4);
@@ -669,15 +961,20 @@ function bench(bins, [bx, , bz]) {
   }
   const rack = bz + 0.62;
   for (const x of [bx - 0.3, bx + 0.3]) {
-    rod(bins.edge, [x, 0, rack], [x, 1.18, rack], 0.035, 5);
-    rod(bins.edge, [x, 0, rack - 0.25], [x, 0, rack + 0.2], 0.035, 4);
-    rod(bins.edge, [x, 1.12, rack], [x, 1.12, rack - 0.08], 0.02, 4);
+    rod(bins.rib, [x, 0, rack], [x, 1.18, rack], 0.035, 5);
+    rod(bins.nosing, [x, 0, rack - 0.25], [x, 0, rack + 0.2], 0.035, 4);
+    rod(bins.nosing, [x, 1.12, rack], [x, 1.12, rack - 0.08], 0.02, 4);
   }
   rod(bins.edge, [bx - 0.3, 0.02, rack - 0.25], [bx + 0.3, 0.02, rack - 0.25], 0.03, 4);
   const bar = [rack - 0.06, 1.15];
   rod(bins.pipe, [bx - 0.85, bar[1], bar[0]], [bx + 0.85, bar[1], bar[0]], 0.015, 6);
   for (const s of [-1, 1]) {
-    for (const [dx, r] of [[0.52, 0.22], [0.58, 0.16]]) drum(bins.edge, [bx + s * dx, bar[1], bar[0]], [bx + s * (dx + 0.05), bar[1], bar[0]], r, 14);
+    for (const [dx, r] of [[0.52, 0.22], [0.58, 0.16]]) {
+      const out = bx + s * (dx + 0.05);
+      drum(bins.edge, [bx + s * dx, bar[1], bar[0]], [out, bar[1], bar[0]], r, 14);
+      const hoop = span(0, TAU, 14).map((a) => [out + s * 0.006, bar[1] + r * 0.89 * Math.cos(a), bar[0] + r * 0.89 * Math.sin(a)]);
+      pipe(bins.bolt, hoop, 0.008, 3);
+    }
   }
   for (const dz of [-0.2, 0.15]) {
     const [x, z] = [bx - 0.42, bz + dz];
@@ -686,23 +983,119 @@ function bench(bins, [bx, , bz]) {
   }
 }
 
-// The crates the plan fences off, stacked under their nets, with their stencils (frames 16, 18).
+// A blow-moulded hard case, with a stepped lid, corner shields and inset sprung catches.
+function hardCase(bins, [x, y, z], [w, h, d], material = 'crate') {
+  const corners = (inset, at) => {
+    const a = w / 2 - inset;
+    const b = d / 2 - inset;
+    const bevel = Math.min(a, b, 0.07);
+    return [[-a + bevel, -b], [a - bevel, -b], [a, -b + bevel], [a, b - bevel],
+      [a - bevel, b], [-a + bevel, b], [-a, b - bevel], [-a, -b + bevel]].map(([dx, dz]) => [x + dx, y + at, z + dz]);
+  };
+  const rings = [[0.038, 0.006], [0.012, 0.055], [0.012, h * 0.69], [0, h * 0.73],
+    [0, h - 0.043], [0.038, h]].map(([inset, at]) => corners(inset, at));
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let j = 0; j < rings[i].length; j += 1) {
+      const next = (j + 1) % rings[i].length;
+      const a = rings[i][j];
+      const b = rings[i][next];
+      quad(i === 2 ? bins.nosing : bins[material], [a, b, rings[i + 1][next], rings[i + 1][j]], [a[0] + b[0] - 2 * x, 0, a[2] + b[2] - 2 * z]);
+    }
+  }
+  plate(bins[material], rings.at(-1).map(([u, , v]) => [u, v]), y + h);
+  for (const dx of [-w * 0.29, w * 0.29]) {
+    cube(bins[material], 0.047, 0.024, d - 0.12, x + dx, y + h + 0.004, z);
+    for (const side of [-1, 1]) {
+      const edge = z + side * d / 2;
+      cube(bins.edge, 0.089, h * 0.28, 0.025, x + dx, y + h * 0.71, edge + side * 0.002);
+      cube(bins.nosing, 0.056, h * 0.18, 0.019, x + dx, y + h * 0.72, edge + side * 0.022);
+    }
+  }
+  for (const side of [-1, 1]) for (const dz of [-d * 0.29, d * 0.29]) {
+    cube(bins[material], 0.032, h * 0.48, 0.102, x + side * (w / 2 - 0.006), y + h * 0.27, z + dz);
+  }
+  for (const side of [-1, 1]) {
+    const at = [x + side * w / 2, y + h * 0.62, z];
+    pipe(bins.edge, [[side * 0.005, 0.026, -0.095], [side * 0.024, -0.018, -0.069],
+      [side * 0.024, -0.018, 0.069], [side * 0.005, 0.026, 0.095]].map((p) => add(at, p)), 0.011, 4);
+  }
+}
+
 function cargo(bins) {
   for (const [i, { at: [x, z], half: [hx, hz] }] of LAYOUT.crates.entries()) {
-    const green = { crate: bins.case, edge: bins.edge };
-    const d = hz * 2 - 0.06;
-    // Clear of a stair's treads where one rises beside it.
-    const besideStair = z < STAIR.head && z > STAIR.foot - 0.3;
-    const w = besideStair ? Math.min(hx * 2 - 0.06, 2 * (STAIR.x[0] - 0.06 - Math.abs(x))) : hx * 2 - 0.06;
-    crate(bins, w, 1.0, d, x, 0, z);
-    crate(i % 2 ? bins : green, w * 0.8, 0.8, d * 0.55, x, 1.0, z - d * 0.2, 0.05);
-    crate(green, w * 0.7, 0.55, d * 0.4, x + 0.05, 1.0, z + d * 0.3, -0.08);
-    net(bins.net, w, 1.8, d, x, 0, z);
-    const facing = x > 0 ? -1 : 1;
-    const toward = z > -5 ? -1 : 1;
-    decal(bins.label, i === 2 ? 'medical' : 'crate', [x + facing * (w / 2 + 0.012), 0.55, z], [0, 0, -facing], [0, 1, 0], d * 0.9, d * 0.225);
-    decal(bins.label, i === 1 ? 'hold' : 'fragile', [x, 0.6, z + toward * (d / 2 + 0.012)], [toward, 0, 0], [0, 1, 0], w * 0.9, w * 0.225);
+    const w = hx * 2 - 0.05;
+    const d = hz * 2 - 0.05;
+    hardCase(bins, [x, 0, z], [w, 0.55, d], i === 1 ? 'case' : 'crate');
+    hardCase(bins, [x + 0.018, 0.55, z + 0.025], [w * 0.94, 0.48, d * 0.91], 'case');
+    hardCase(bins, [x - 0.028, 1.03, z - d * 0.12], [w * 0.83, 0.31, d * 0.63]);
+    hardCase(bins, [x + 0.005, 1.34, z - d * 0.15], [w * 0.53, 0.25, d * 0.44], 'case');
+    if (i !== 1) {
+      for (const dz of [-d * 0.23, d * 0.24]) {
+        pipe(bins.straps, [[x - w * 0.51, 0.03, z + dz], [x - w * 0.51, 0.56, z + dz],
+          [x - w * 0.36, 1.35, z + dz], [x - w * 0.2, 1.61, z + dz], [x + w * 0.24, 1.61, z + dz],
+          [x + w * 0.48, 1.03, z + dz], [x + w * 0.51, 0.03, z + dz]], 0.018, 4);
+      }
+    }
+    const side = Math.sign(x);
+    decal(bins.label, i === 2 ? 'medical' : 'crate', [x - side * (w / 2 + 0.027), 0.26, z], [0, 0, side], upwards, d * 0.42, 0.093);
+    if (!i) cargoCage(bins, x, z, hx + 0.035, hz + 0.035);
   }
+  for (const side of [-1, 1]) {
+    for (const [x, z, w, h, d] of [[3.77, -5.4, 0.85, 0.45, 0.78], [3.97, -7.4, 0.95, 0.6, 0.78], [3.88, -8.19, 0.85, 0.49, 0.64]]) {
+      if (side > 0 && z === -5.4) continue;
+      hardCase(bins, [side * x, 0, z], [w, h, d], side > 0 ? 'crate' : 'case');
+      hardCase(bins, [side * (x + 0.025), h, z + 0.06], [w * 0.86, h * 0.79, d * 0.82], side > 0 ? 'case' : 'crate');
+    }
+  }
+  crate({ crate: bins.wood, edge: bins.nosing }, 0.44, 0.54, 0.27, 0.91, UP, AFT + 0.17);
+}
+
+function cargoCage(bins, x, z, halfX, halfZ) {
+  const height = 1.25;
+  const corners = [[x - halfX, z - halfZ], [x + halfX, z - halfZ], [x + halfX, z + halfZ], [x - halfX, z + halfZ]];
+  for (let i = 0; i < corners.length; i += 1) {
+    const [a, b] = corners[i];
+    const [c, d] = corners[(i + 1) % corners.length];
+    const normal = unit([d - b, 0, a - c]);
+    const left = [a, 0.13, b];
+    const right = [c, 0.13, d];
+    const sag = add([(a + c) / 2, height - 0.1, (b + d) / 2], normal, 0.028);
+    const foot = add([(a + c) / 2, 0.13, (b + d) / 2], normal, 0.028);
+    quad(bins.walkGrate, [left, foot, sag, [a, height, b]], normal);
+    quad(bins.walkGrate, [foot, right, [c, height, d], sag], normal);
+    rod(bins.nosing, [a, height, b], [c, height, d], 0.023, 5);
+    rod(bins.nosing, [a, 0.08, b], [a, height, b], 0.032, 5);
+    pipe(bins.straps, [[a, height - 0.02, b], sag, [c, height - 0.02, d]], 0.012, 4);
+  }
+  cube(bins.stringer, halfX * 2 + 0.08, 0.14, halfZ * 2 + 0.08, x, 0.07, z);
+}
+
+function oilDrum(bins, bottom, top) {
+  const axis = unit(sub(top, bottom));
+  const point = (f) => add(bottom, scale(sub(top, bottom), f));
+  const radial = unit(cross(axis, [1, 0, 0]));
+  const normal = cross(radial, axis);
+  const at = (r, f, a) => add(point(f), add(scale(radial, r * Math.cos(a)), scale(normal, r * Math.sin(a))));
+  const profile = [[0, 0.22], [0.052, 0.246], [0.20, 0.27], [0.39, 0.286], [0.67, 0.282], [0.85, 0.267], [0.965, 0.238], [1, 0.228]];
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    const [f0, r0] = profile[i];
+    const [f1, r1] = profile[i + 1];
+    for (let k = 0; k < 12; k += 1) {
+      const a = k * TAU / 12;
+      const b = (k + 1) * TAU / 12;
+      const out = sub(at(1, 0, (a + b) / 2), bottom);
+      quad(bins.drum, [at(r0, f0, a), at(r0, f0, b), at(r1, f1, b), at(r1, f1, a)], out);
+    }
+  }
+  for (const [f, r] of [[0.05, 0.249], [0.32, 0.29], [0.69, 0.286], [0.965, 0.244]]) {
+    const hoop = span(0, TAU, 12).map((a) => at(r, f, a));
+    pipe(bins.nosing, hoop, 0.014, 4);
+  }
+  disc(bins.nosing, top, axis, 0.225, 12);
+  disc(bins.edge, add(top, scale(axis, 0.006)), axis, 0.195, 12);
+  disc(bins.drum, bottom, scale(axis, -1), 0.22, 12);
+  const bung = add(top, scale(radial, 0.105));
+  drum(bins.nosing, add(bung, scale(axis, 0.006)), add(bung, scale(axis, 0.023)), 0.032, 8);
 }
 
 // The hoist over the bay's middle, starboard of the shot's line: a trolley on a beam under the
@@ -715,26 +1108,40 @@ function rigging(bins) {
   cube(bins.panel, 0.3, 0.22, 0.4, hx, CEIL - 0.35, hz);
   chain(bins.chain, [hx, CEIL - 0.46, hz], [hx, 3.85, hz]);
   hook(bins.chain, [hx, 3.85, hz]);
-  rod(bins.stringer, [hx - 0.55, 3.62, hz], [hx + 0.55, 3.62, hz], 0.04, 5);
-  for (const s of [-1, 1]) {
-    rod(bins.cable, [hx, 3.75, hz], [hx + s * 0.5, 3.64, hz], 0.012, 3);
-    const dx = hx + s * 0.36;
-    rod(bins.cable, [hx + s * 0.5, 3.6, hz], [dx, 3.42, hz], 0.012, 3);
-    drum(bins.drum, [dx, 2.55, hz], [dx, 3.4, hz], 0.29, 14);
-    for (const y of [2.75, 3.2]) rod(bins.rib, [dx, y, hz], [dx, y + 0.03, hz], 0.3, 14);
+  const platform = 2.58;
+  const half = 0.65;
+  for (const z of [hz - 0.31, hz + 0.31]) cube(bins.nosing, 1.38, 0.068, 0.061, hx, platform - 0.038, z);
+  for (const x of [hx - 0.64, hx, hx + 0.64]) cube(bins.rib, 0.057, 0.062, 0.66, x, platform - 0.034, hz);
+  plate(bins.walkGrate, rectangle(hx - half, hz - 0.31, hx + half, hz + 0.31), platform + 0.006);
+  for (const side of [-1, 1]) {
+    const dx = hx + side * 0.32;
+    oilDrum(bins, [dx, platform + 0.008, hz], [dx, 3.40, hz]);
+    for (const z of [hz - 0.28, hz + 0.28]) rod(bins.chain, [hx, 3.82, hz], [hx + side * half, platform + 0.013, z], 0.018, 5);
+    for (const z of [hz - 0.31, hz + 0.31]) rod(bins.rib, [hx + side * half, platform, z], [hx + side * half, platform + 0.23, z], 0.023, 5);
+  }
+  oilDrum(bins, [3.87, 0, -5.87], [3.87, 0.80, -5.87]);
+  oilDrum(bins, [3.47, 0.282, -5.92], [3.47, 0.282, -5.14]);
+  const winch = [4.02, 0.29, -4.91];
+  cube(bins.edge, 0.62, 0.12, 0.45, winch[0], 0.07, winch[2]);
+  drum(bins.rib, add(winch, [-0.19, 0, 0]), add(winch, [0.19, 0, 0]), 0.15, 12);
+  for (const x of [-0.21, 0.21]) drum(bins.nosing, add(winch, [x, 0, 0]), add(winch, [x + 0.025, 0, 0]), 0.193, 12);
+  for (let i = 0; i < 6; i += 1) {
+    const x = -0.135 + i * 0.05;
+    rod(bins.straps, add(winch, [x, 0, 0]), add(winch, [x + 0.024, 0, 0]), 0.162, 10);
   }
   chain(bins.chain, [0.75, DECK - 0.05, -0.95], [0.75, 2.45, -0.95]);
   hook(bins.chain, [0.75, 2.45, -0.95]);
-  for (const z of [-6.95, -7.15]) {
+  const lockZ = LOCK.at[2];
+  for (const z of [lockZ - 1.15, lockZ - 1.34]) {
     chain(bins.chain, [SIDE - 0.12, 3.7, z], [SIDE - 0.12, 1.15, z], { link: 0.13, thick: 0.017 });
     cube(bins.rib, 0.1, 0.08, 0.08, SIDE - 0.08, 3.74, z);
   }
   // The wire stretcher: a long basket of rods, standing on its end against the wall.
-  const [sz, sy0, sy1, half] = [-8.05, 1.2, 3.3, 0.3];
-  const x = SIDE - 0.2;
-  pipe(bins.pipe, [[x, sy0, sz - half], [x, sy1, sz - half], [x, sy1 + 0.08, sz], [x, sy1, sz + half], [x, sy0, sz + half], [x, sy0 - 0.08, sz], [x, sy0, sz - half]], 0.018, 4);
-  for (const y of span(sy0 + 0.1, sy1 - 0.1, 9)) pipe(bins.pipe, [[x, y, sz - half], [x + 0.1, y, sz - half * 0.6], [x + 0.12, y, sz + half * 0.6], [x, y, sz + half]], 0.008, 3);
-  face(bins.net, rectangle(sz - half, sy0, sz + half, sy1), [], [x + 0.11, 0, 0], [0, 0, 1], [0, 1, 0], [-1, 0, 0]);
+  const [sz, sy0, sy1, basketHalf] = [lockZ - 0.99, 1.08, 3.38, 0.23];
+  const x = SIDE - 0.15;
+  pipe(bins.nosing, [[x, sy0, sz - basketHalf], [x, sy1, sz - basketHalf], [x, sy1 + 0.08, sz], [x, sy1, sz + basketHalf], [x, sy0, sz + basketHalf], [x, sy0 - 0.08, sz], [x, sy0, sz - basketHalf]], 0.018, 4);
+  for (const y of span(sy0 + 0.1, sy1 - 0.1, 9)) pipe(bins.pipe, [[x, y, sz - basketHalf], [x + 0.1, y, sz - basketHalf * 0.6], [x + 0.12, y, sz + basketHalf * 0.6], [x, y, sz + basketHalf]], 0.008, 3);
+  face(bins.net, rectangle(sz - basketHalf, sy0, sz + basketHalf, sy1), [], [x + 0.11, 0, 0], [0, 0, 1], [0, 1, 0], [-1, 0, 0]);
   for (const y of [sy1 + 0.08, sy0 + 0.6]) rod(bins.rib, [SIDE - 0.02, y, sz], [x, y, sz], 0.025, 4);
 }
 
@@ -750,18 +1157,23 @@ function leaf(zone, s, paint, shared) {
   group.name = `serenity-inner-door-${s > 0 ? 'port' : 'starboard'}`;
   zone.add(group);
   const [w, h, d] = [INNER.half + 0.02, INNER.high, 0.1];
-  const into = { paint: bin(), rib: bin(), hazard: bin(), bulb: bin(), shade: bin() };
+  const into = { paint: bin(), rib: bin(), seam: bin(), bulb: bin(), shade: bin() };
   block(into.paint, [0, h / 2, 0], AXES, [w / 2, h / 2, d / 2]);
   for (const facing of [-1, 1]) {
-    const z = facing * (d / 2 + 0.02);
-    for (const y of [0.7, 2.6, 3.4]) block(into.rib, [0, y, z], AXES, [w / 2 - 0.05, 0.04, 0.02]);
-    for (const x of [-(w / 2 - 0.06), w / 2 - 0.06, -s * 0.2]) block(into.rib, [x, h / 2, z], AXES, [0.04, h / 2 - 0.03, 0.02]);
-    const zx = z + facing * 0.022;
-    quad(into.hazard, [[-w / 2 + 0.04, 0.05, zx], [w / 2 - 0.04, 0.05, zx], [w / 2 - 0.04, 0.35, zx], [-w / 2 + 0.04, 0.35, zx]], [0, 0, facing], [[0, 0], [w * 2.5, 0], [w * 2.5, 1], [0, 1]]);
-    block(into.shade, [-s * (w / 2 - 0.3), 1.95, z + facing * 0.02], AXES, [0.14, 0.08, 0.03]);
-    block(into.bulb, [-s * (w / 2 - 0.3), 1.95, z + facing * 0.052], AXES, [0.1, 0.045, 0.004]);
+    const z = facing * d / 2;
+    for (const y of [0.63, 1.29, 2.68, 3.4]) {
+      block(into.shade, [0, y, z + facing * 0.006], AXES, [w / 2 - 0.15, 0.065, 0.009]);
+      block(into.rib, [0.014, y + 0.042, z + facing * 0.014], AXES, [w / 2 - 0.20, 0.024, 0.008]);
+    }
+    for (const x of [-s * (w / 2 - 0.038), s * (w / 2 - 0.09)]) {
+      block(into.rib, [x, h / 2, z + facing * 0.012], AXES, [0.028, h / 2 - 0.038, 0.014]);
+    }
+    block(into.seam, [-s * (w / 2 - 0.075), h / 2, z + facing * 0.03], AXES, [0.012, h / 2 - 0.06, 0.005]);
+    block(into.shade, [-s * (w / 2 - 0.43), 1.95, z + facing * 0.01], AXES, [0.30, 0.082, 0.02]);
+    block(into.rib, [-s * (w / 2 - 0.41), 1.95, z + facing * 0.032], AXES, [0.239, 0.061, 0.014]);
+    block(into.bulb, [-s * (w / 2 - 0.41), 1.95, z + facing * 0.048], AXES, [0.2, 0.039, 0.006]);
   }
-  meshes(group, into, { paint, rib: shared.rib, hazard: shared.hazard, bulb: shared.bulb, shade: shared.shade }, `inner-${s > 0 ? 'port' : 'starboard'}`);
+  meshes(group, into, { paint, rib: shared.rib, seam: shared.rust, bulb: shared.bulb, shade: shared.shade }, `inner-${s > 0 ? 'port' : 'starboard'}`);
   return group;
 }
 
@@ -827,7 +1239,7 @@ function tub(zone, materials) {
   group.position.set(...TUB.hang);
   zone.add(group);
   const local = (p) => sub(p, TUB.hang);
-  const into = { tub: bin(), rib: bin(), chain: bin() };
+  const into = { tub: bin(), inside: bin(), rib: bin(), chain: bin() };
   const ring = (c, r, a) => add(c, add(scale(ACROSS[0], Math.cos(a) * r), scale(ACROSS[1], Math.sin(a) * r)));
   const mouth = RIM;
   const foot = sub(RIM, scale(TIP, TUB.deep));
@@ -837,7 +1249,9 @@ function tub(zone, materials) {
     const corners = [ring(mouth, TUB.r, a0), ring(foot, TUB.r, a0), ring(foot, TUB.r, a1), ring(mouth, TUB.r, a1)].map(local);
     const out = unit(add(scale(ACROSS[0], Math.cos((a0 + a1) / 2)), scale(ACROSS[1], Math.sin((a0 + a1) / 2))));
     quad(into.tub, corners, out);
-    quad(into.tub, corners, scale(out, -1));
+    const inner = [ring(mouth, TUB.r - 0.013, a0), ring(foot, TUB.r - 0.013, a0),
+      ring(foot, TUB.r - 0.013, a1), ring(mouth, TUB.r - 0.013, a1)].map(local);
+    quad(into.inside, inner, scale(out, -1));
   }
   for (const c of [mouth, foot]) pipe(into.rib, Array.from({ length: steps + 1 }, (_, k) => local(ring(c, TUB.r + 0.012, (k / steps) * TAU))), 0.016, 4);
   for (let k = 0; k < 8; k += 1) cube(into.rib, 0.025, 0.025, 0.025, ...local(ring(sub(RIM, scale(TIP, TUB.deep / 2)), TUB.r + 0.008, (k / 8) * TAU + 0.2)));
@@ -967,65 +1381,186 @@ function shoot(own, p, state) {
 ///////////////
 
 // The heaps this file builds into, by the shared material each is drawn in.
-const MATERIAL = {
-  deck: 'deck', red: 'rust', grating: 'grating', backing: 'stringer', mesh: 'mesh', bar: 'lattice', rib: 'rib', ceiling: 'bayWall',
-  round: 'rim', rim: 'rim', lockPlate: 'rim', chamber: 'bayWall', bolt: 'rib', rust: 'rust', hazard: 'hazard', crate: 'crate',
-  case: 'crateGreen', edge: 'edge', net: 'net', mule: 'mule', tread: 'tread', stringer: 'stringer', cable: 'cable', pipe: 'pipe',
-  panel: 'panel', leather: 'leather', bulb: 'bulb', amber: 'amber', shade: 'shade', cage: 'cage', chain: 'cable', drum: 'blueGrey',
-};
-const CATWALK = ['grating', 'tread', 'stringer', 'cable', 'pipe', 'hazard'];  // the heaps the catwalks and stairs build into
+function wornPaint(color, seed, { metal = 0.23, bump = 0.008, metre = true } = {}) {
+  return painted((pen, w, h) => {
+    pen.fillStyle = color;
+    pen.fillRect(0, 0, w, h);
+    grime(pen, w, h, 0.2, 20, seed);
+    for (let i = 0; i < 55; i += 1) {
+      pen.fillStyle = i % 3 ? 'rgba(31,33,36,0.15)' : 'rgba(232,219,185,0.16)';
+      pen.fillRect(hash(i + seed) * w, hash(i * 7 + seed) * h, 2 + hash(i + 13) * 12, 0.85);
+    }
+  }, [128, 128], { rough: 0.73, metal, bump, metre });
+}
+
+function perforations(pen, w, h, tread) {
+  pen.fillStyle = tread ? '#636B6B' : '#535351';
+  pen.fillRect(0, 0, w, h);
+  const columns = tread ? 12 : 26;
+  const rows = tread ? 12 : 26;
+  for (let row = 0; row < rows; row += 1) for (let col = 0; col < columns; col += 1) {
+    const du = w / columns;
+    const dv = h / rows;
+    const u = (col + 0.53) * du;
+    const v = (row + 0.5) * dv;
+    if (tread) {
+      pen.clearRect(u - du * 0.34, v - dv * 0.23, du * 0.68, dv * 0.46);
+      continue;
+    }
+    pen.fillStyle = '#252727';
+    pen.beginPath();
+    pen.ellipse(u, v, du * 0.34, dv * 0.34, 0, 0, TAU);
+    pen.fill();
+  }
+}
+
+function walkway(pen, w, h) {
+  pen.clearRect(0, 0, w, h);
+  for (let i = 0; i < 22; i += 1) {
+    const x = i * w / 22;
+    const y = i * h / 22;
+    pen.fillStyle = i % 2 ? '#525C5B' : '#748080';
+    pen.fillRect(x, 0, w / 22 * 0.34, h);
+    pen.fillRect(0, y, w, h / 22 * 0.26);
+  }
+}
+
+function brocade(pen, w, h) {
+  pen.fillStyle = '#762E32';
+  pen.fillRect(0, 0, w, h);
+  for (let row = 0; row < 8; row += 1) for (let col = 0; col < 8; col += 1) {
+    const x = (col + 0.5) * w / 8;
+    const y = (row + 0.5) * h / 8;
+    pen.strokeStyle = '#CF9853';
+    pen.lineWidth = 1.2;
+    pen.beginPath();
+    pen.moveTo(x - 4.5, y);
+    pen.lineTo(x, y - 5);
+    pen.lineTo(x + 4.5, y);
+    pen.lineTo(x, y + 5);
+    pen.closePath();
+    pen.stroke();
+  }
+}
+
+function cargoMaterials(shared) {
+  const { rust, hazard, net, bulb, amber, cage, wood, brass } = shared;
+  return {
+    rust, hazard, net, bulb, amber, cage, wood, brass,
+    ceiling: shared.bayWall,
+    deck: wornPaint('#697175', 35),
+    red: wornPaint('#873935', 46, { metal: 0.14 }),
+    runner: rampGrating(),
+    backing: wornPaint('#444747', 7),
+    mesh: painted((pen, w, h) => perforations(pen, w, h, false), [256, 256], { metal: 0.22, bump: 0.012, metre: true }),
+    bar: wornPaint('#767167', 12),
+    rib: wornPaint('#737C7C', 11),
+    stringer: wornPaint('#4B565A', 13),
+    shade: std('#363D40', { metal: 0.22, rough: 0.7, emissive: '#090B0D' }),
+    edge: std('#4D5152', { metal: 0.2, rough: 0.65, emissive: '#0B0C0E' }),
+    nosing: wornPaint('#7F8A8C', 17),
+    pressure: wornPaint('#697780', 22),
+    inset: wornPaint('#53616A', 33),
+    pressLip: wornPaint('#8A989F', 53),
+    bolt: std('#8E9697', { metal: 0.36, rough: 0.55 }),
+    lockPlate: wornPaint('#B1A392', 46),
+    rim: std('#A59F8E', { metal: 0.32, rough: 0.58, flat: false }),
+    safety: wornPaint('#AE5436', 29),
+    walkGrate: painted(walkway, [256, 256], { alpha: true, metre: true, metal: 0.19 }),
+    tread: painted((pen, w, h) => perforations(pen, w, h, true), [192, 192], { alpha: true, metre: true, metal: 0.20 }),
+    seatMesh: painted((pen, w, h) => perforations(pen, w, h, true), [192, 192], { alpha: true, metal: 0.1, color: '#CEBD80' }),
+    crate: wornPaint('#788084', 41),
+    case: wornPaint('#596466', 51),
+    straps: wornPaint('#76624D', 15),
+    mule: wornPaint('#B39A66', 59),
+    windscreen: std('#91B2B8', { opacity: 0.27, rough: 0.22, metal: 0.07, side: THREE.DoubleSide }),
+    drum: wornPaint('#748084', 67),
+    pipe: std('#82786A', { metal: 0.28, rough: 0.55, flat: false }),
+    cable: std('#80776B', { metal: 0.26, rough: 0.58, flat: false }),
+    chain: std('#968778', { metal: 0.25, rough: 0.63, flat: false }),
+    diffuser: std('#DBE4E2', { rough: 0.62, emissive: '#B5C9DD', ei: 0.82 }),
+    panel: std('#708087', { rough: 0.68, metal: 0.25 }),
+    leather: std('#584E42', { rough: 0.85, emissive: '#150E08' }),
+    velvet: std('#802D3F', { rough: 0.92, emissive: '#1A0911' }),
+    brocade: painted(brocade, [128, 128], { rough: 0.95, metal: 0, metre: true }),
+  };
+}
+
+function triangles(group) {
+  let count = 0;
+  group.traverse((object) => {
+    if (object.isMesh) count += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+  });
+  return count;
+}
 
 export function build({ zones }) {
   const zone = zones.bay;
-  const shared = surfaces();
-  const materials = Object.fromEntries(Object.entries(MATERIAL).map(([name, key]) => [name, shared[key]]));
-  // The deck is plain plate with a few red panels let into it (frame 20), not a panel to every metre.
-  materials.red = std(COLOURS.redPanel, { rough: 0.8, metal: 0.2 });
-  // The airlock's plate, the pale worn cream the set's was (frame 15), so it shows behind the stair.
-  materials.lockPlate = std('#A29882', { rough: 0.6, metal: 0.35 });
-  materials.chamber = std('#8E8870', { rough: 0.7, metal: 0.2, emissive: '#2E2A1E' });
+  const materials = cargoMaterials(surfaces());
+  materials.label = std('#FFFFFF', { rough: 0.8, metal: 0.05, flat: false });
+  materials.label.map = canvasTex(SHEET, SHEET, sheet);
+  materials.label.alphaTest = 0.42;
+  const bins = Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
   const plugs = [[LOW, 'zone:lower', 0.1], [HIGH, 'zone:afthall', 0.1]].map(([door, other, lift]) => plug(zone, door, other, lift));
-  const sheetMaterial = std('#FFFFFF', { rough: 0.8, metal: 0.1, flat: false });
-  sheetMaterial.map = canvasTex(SHEET, SHEET, sheet);
-  sheetMaterial.alphaTest = 0.4;
-  const bins = Object.fromEntries(Object.keys(MATERIAL).map((name) => [name, bin()]));
-  bins.label = bin();
-  const count = () => CATWALK.reduce((sum, name) => sum + bins[name].position.length / 9, 0);
+
   walls(bins);
   deck(bins);
-  const before = count();
-  catwalks(bins);
-  const catwalk = count() - before;
   underStairs(bins);
   doorways(bins);
   mule(bins, LAYOUT.mule.at, LAYOUT.mule.facing);
   bench(bins, LAYOUT.bench.at);
   cargo(bins);
   rigging(bins);
-  // The lamps: two caged work lamps under the galley's floor, one under the forward catwalk over the
-  // inner doors, and one low over the door to the lower deck on a bracket from the aft wall.
-  const [high1, high2, doorsLamp, aftLamp] = LAYOUT.bayLamps;
-  for (const at of [high1, high2]) lamp(zone, bins, at, LAMPS.bay, { power: 15, reach: 11, decay: 1.4, drop: CEIL - at[1] });
-  for (const [at, size, bright] of [[high1, 2.6, 0.45], [high2, 2.6, 0.45], [doorsLamp, 1.4, 0.35], [aftLamp, 1.3, 0.35]]) glow(zone, LAMPS.bay, size, at[0], at[1] - 0.18, at[2], bright);
-  lamp(zone, bins, doorsLamp, LAMPS.bay, { power: 6, reach: 8, decay: 1.4, drop: DECK - doorsLamp[1] });
-  lamp(zone, bins, aftLamp, LAMPS.bay, { power: 5, reach: 7.5, decay: 1.4, drop: 0 });
-  rod(bins.cage, [aftLamp[0], aftLamp[1] + 0.02, aftLamp[2]], [aftLamp[0], aftLamp[1] + 0.02, AFT], 0.02, 4);
-  meshes(zone, Object.fromEntries(Object.entries(bins).filter(([name]) => name !== 'label')), materials, 'cargo');
-  mesh(zone, bins.label, sheetMaterial, 'serenity-cargo-labels');
 
-  // The moving parts.
-  const paint = std('#7C7B74', { rough: 0.6, metal: 0.35 });
+  const [high1, high2, doorsLamp, aftLamp] = LAYOUT.bayLamps;
+  const [standX, , standZ] = LAYOUT.aftStation;
+  cube(bins.rib, 0.29, 0.06, 0.23, standX, 0.03, standZ);
+  cube(bins.pressure, 0.12, 0.88, 0.14, standX, 0.46, standZ);
+  cube(bins.panel, 0.37, 0.13, 0.25, standX, 0.93, standZ);
+  for (const [offset, surface] of [[-0.105, bins.safety], [0, bins.diffuser], [0.105, bins.diffuser]]) {
+    cube(surface, 0.043, 0.015, 0.046, standX + offset, 1.0, standZ + 0.03);
+  }
+  const highPort = [-1.35, high1[1], high1[2]];
+  const highAft = [1.05, high2[1], high2[2]];
+  lamp(zone, bins, highPort, '#FFD7AC', { power: 15, reach: 8.3, decay: 1.66, drop: CEIL - highPort[1] });
+  lamp(zone, bins, highAft, '#BBCDE3', { power: 16, reach: 8.2, decay: 1.62, drop: CEIL - highAft[1] });
+  lamp(zone, bins, doorsLamp, '#F1C49B', { power: 12, reach: 5.4, decay: 1.45, drop: DECK - doorsLamp[1] });
+  const graze = [-1.14, UP - 0.48, aftLamp[2] + 1.95];
+  pointLight(zone, graze, '#9BB5D6', 5.7, 6.2);
+  cube(bins.diffuser, 0.15, 0.04, 0.09, 0.88, 2.76, AFT + 0.13);
+  glow(zone, '#F3E0CA', 0.75, ...highPort, 0.15);
+
+  for (const z of [-0.9, -1.47]) for (const side of [-1, 1]) {
+    cube(bins.pressure, 0.21, 0.11, 0.24, side * 3.56, DECK - 0.09, z);
+    cube(bins.diffuser, 0.15, 0.049, 0.17, side * 3.56, DECK - 0.15, z);
+  }
+  meshes(zone, bins, materials, 'cargo');
+
+  const walkBins = Object.fromEntries(['walkGrate', 'tread', 'stringer', 'cable', 'pipe', 'hazard', 'nosing', 'safety', 'rib'].map((name) => [name, bin()]));
+  catwalks(walkBins);
+  const catwalk = Object.values(walkBins).reduce((sum, into) => sum + into.position.length / 9, 0);
+  meshes(zone, walkBins, materials, 'cargo-catwalk');
+
+  const paint = wornPaint('#868B8B', 87);
   const leaves = [1, -1].map((s) => {
-    const group = leaf(zone, s, paint, shared);
+    const group = leaf(zone, s, paint, materials);
     group.position.set(leafAt(s, 0), 0, INNER.z);
     return { s, group };
   });
-  const { button, light } = rampPanel(zone, shared, sheetMaterial);
-  const tubMetal = std('#B9AE9C', { rough: 0.5, metal: 0.55, flat: false, side: THREE.DoubleSide });
-  const hoopGroup = tub(zone, { tub: tubMetal, rib: shared.rib, chain: shared.cable });
+  const { button, light } = rampPanel(zone, materials, materials.label);
+  const tubMetal = std('#9DA2A3', { rough: 0.62, metal: 0.23, flat: false });
+  const tubInside = std('#747574', { rough: 0.74, metal: 0.17, flat: false, emissive: '#141313' });
+  const hoop = tub(zone, { tub: tubMetal, inside: tubInside, rib: materials.nosing, chain: materials.chain });
   const ball = ballMesh(zone);
-  const fills = { bay: fill(zone, 0.3, '#B4B0A6', '#2C2924') };
-  return { leaves, button, light, hoop: hoopGroup, ball, fills, plugs, ajar: 0, catwalk };
+  const fills = { bay: fill(zone, 0.23, '#C4D3EA', '#484545') };
+  sevenG(zones[AIRLOCK.id], materials, fills);
+  SHUTTLES.forEach(({ id }, index) => shuttle(zones[id], index, materials, fills));
+  const areaTriangles = {
+    bay: triangles(zone) - catwalk,
+    catwalk,
+    ...Object.fromEntries(FITTED.map((id) => [id, triangles(zones[id])])),
+  };
+  return { leaves, button, light, hoop, ball, fills, plugs, ajar: 0, catwalk, areaTriangles };
 }
 
 ///////////////

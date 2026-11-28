@@ -1,48 +1,19 @@
-// The Rocinante's hull: Corvette-class light frigate, once the MCRN Tachi, modelled on the
-// Rocinante (The Expanse). The real ship is about 46 m long; scaled to 19.8 m it fits the 20 m
-// limit, so it stands on its tail as it lands, drive down and nose toward +y, its decks stacked
-// like a tower. Its dorsal face, with the cockpit windows in the sloping nose, looks toward +z; the
-// keel and the railgun run up its ventral face at -z; port is -x.
-//
-// The Tachi lines: a lean wedge, widest at the flared drive skirt and the engineering block, its
-// octagonal section narrowing steadily up the crew section into a long flat chisel bow, the top
-// third of her, over a straight keel; the shoulder step where the big manoeuvring pods sit and the
-// cockpit band set in. Two sets of lines: RINGS, the pressure hull the decks are fitted to, and
-// SKIN, the armour over it, which is what is seen from outside and never comes inside RINGS.
-// Layered armour slabs, bevelled at their ends and stepped proud of each other, along both flanks
-// and the dorsal face; a heavy skirt over the drive and a ledge at the shoulder. Six point-defence
-// cannons, a pair of torpedo tubes either side of the bow, the keel railgun with its muzzle proud
-// under the chin, the wide drive bell with its rings, four landing legs. The Tachi has no windows:
-// where the cockpit sits under the sloping nose the hull is armour plate with a sensor cluster set
-// in it, and the cockpit's displays carry the hull cameras' picture. Dark gunmetal with near-black
-// plate, the Martian navy's red bands, ROCINANTE up the dorsal face and the hull number on the bow.
-//
-// The way in: the crew airlock low on the port flank of the engineering block, reached from the
-// hangar deck by a dock stair and platform with Tycho-style umbilicals, which stay on the berth.
-//
-// The lofts, the doorway, the cockpit's screens (WINDOWS, where the panes of a windowed ship would
-// be) and the seat are exported for plan.js, which lines the rooms up with them, and for the files
-// that build the inside to the same lines.
-import { THREE, std, basic, box, cyl, ball, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { strut, nav } from '../../../storyboard/shipkit.js';
-import { leg, ground } from '../stock.js';
+// The Rocinante stands on its tail. +y is the nose, +z is dorsal and -x is port.
+import { THREE, std, basic, box, cyl, glow, canvasTex, fitFont, text } from '../../../storyboard/rig.js';
+import { leg } from '../stock.js';
+import { dock } from './boarding.js';
+import { driveAt } from './drive.js';
+export { burn } from './drive.js';
 
-const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
-const RED = '#C8452C';                              // the Martian navy's red
-
-// The hull's own colours, as the ship file paints it.
-export const PAINT = { hull: '#53575C', plate: '#3E4246', dark: '#1F2226', rough: 0.55, metal: 0.25 };
-export const ACCENT = RED;
-
-const smooth = (p) => p * p * (3 - 2 * p);
+export const PAINT = { hull: '#5C6369', plate: '#444B53', dark: '#222931', rough: 0.64, metal: 0.3 };
+export const ACCENT = '#AA3738';
+const TYPE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
+const smooth = (p) => p * p * (3 - 2 * p);
+const mix = (a, b, p) => a + (b - a) * p;
 
-///////////////
-// The loft
-///////////////
+// The pressure envelope and screen coordinates keep the fitted rooms independent of the armour.
 
-// The dorsal face of the nose slopes back from y = 14.6 to the tip at this rate (z lost a metre
-// risen), so the cockpit windows lie in one flat face; `zf(y)` is that face's z at height y.
 const SLOPE = { y0: 14.6, z0: 1.85, k: 0.3567 };
 const zf = (y) => SLOPE.z0 - (y - SLOPE.y0) * SLOPE.k;
 export const TILT = Math.atan(SLOPE.k);             // how far the slope leans back from upright
@@ -77,447 +48,56 @@ export function section(y) {
   return { hw: at(1), zf: at(2), zb: at(3), c: at(4) };
 }
 
-// The armour skin over RINGS, tail to nose, in the same columns: the skirt flared out over the
-// drive, the engineering block (its port flank, with the airlock in it, exactly the pressure
-// hull's), then a steady taper in beam and depth to the chisel, where the dorsal face turns down
-// the cockpit's slope to the tip. It stands outside RINGS at every height, so no deck shows through.
-const CHISEL = 13.6;                                // where the dorsal face turns down into the bow's slope
+// The outer armour steps out at engineering and the forward shoulder, and in at the aft bay.
+// The constant port face at the sill also carries the live threshold.
 export const SKIN = [
-  [2.2, 2.55, 2.05, -1.95, 0.95],                   // the skirt's lip, drawn in round the drive bell
-  [2.45, 2.92, 2.5, -2.32, 0.9],                    // the skirt, flared out over the drive
-  [3.1, 2.75, 2.3, -2.0, 0.75],                     // the engineering block
-  [7.0, 2.75, 2.3, -2.0, 0.75],
-  [7.35, 2.66, 2.28, -1.97, 0.72],                  // the shoulder step, where the big manoeuvring pods sit
-  [8.3, 2.62, 2.26, -1.85, 0.7],                    // the crew section, narrowing
-  [CHISEL, 2.3, zf(CHISEL), -1.85, 0.62],           // the chisel: the dorsal face turns down the slope
-  [SLOPE.y0, 2.24, zf(SLOPE.y0), -1.85, 0.6],
-  [14.95, 2.2, zf(14.95), -1.85, 0.59],
-  [15.0, 2.13, zf(15.0), -1.85, 0.58],              // the cockpit band, set in
-  [16.6, 1.95, zf(16.6), -1.84, 0.52],
-  [16.65, 2.0, zf(16.65), -1.84, 0.52],
-  [17.6, 1.8, zf(17.6), -1.8, 0.5],
-  [19.3, 1.07, 0.18, -1.62, 0.32],                  // the tip, the keel straight under it
-  [19.7, 0.64, 0.0, -1.5, 0.18],
+  [2.94, 2.30, 1.85, -1.75, 0.72],
+  [3.20, 2.75, 2.08, -2.02, 0.66],
+  [5.63, 2.75, 2.08, -2.02, 0.66],
+  [5.84, 2.43, 2.08, -1.84, 0.57],
+  [7.51, 2.43, 2.08, -1.84, 0.57],
+  [7.82, 1.79, 1.64, -1.61, 0.51],
+  [10.12, 1.76, 1.56, -1.53, 0.47],
+  [10.63, 2.04, 1.68, -1.60, 0.56],
+  [13.02, 1.94, 1.59, -1.42, 0.51],
+  [13.45, 1.31, 1.10, -1.08, 0.42],
+  [15.05, 1.24, 1.03, -1.17, 0.36],
+  [15.48, 1.63, 1.23, -1.39, 0.44],
+  [16.92, 1.23, 0.73, -1.29, 0.43],
+  [17.48, 0.46, 0.01, -0.85, 0.18],
+  [17.74, 0.22, -0.22, -0.69, 0.13],
 ];
 
-// The skin's section at height y, read off SKIN as `section` reads RINGS.
 export function outer(y) {
   let i = 0;
   while (i < SKIN.length - 2 && y > SKIN[i + 1][0]) i += 1;
   const [a, b] = [SKIN[i], SKIN[i + 1]];
-  const k = clamp((y - a[0]) / (b[0] - a[0]));
-  const at = (j) => a[j] + (b[j] - a[j]) * k;
+  const p = clamp((y - a[0]) / (b[0] - a[0]));
+  const at = (column) => mix(a[column], b[column], p);
   return { hw: at(1), zf: at(2), zb: at(3), c: at(4) };
 }
 
-// How far the skin's half beam (or another column) leans in for each metre risen at y.
-const lean = (y, key = 'hw') => (outer(y - 0.05)[key] - outer(y + 0.05)[key]) / 0.1;
-
-// Eight corners [x, z] of a chamfered section, going round; `grow` moves them out (in, below 0).
 export function corners({ hw, zf: f, zb: b, c }, grow = 0) {
   const [w, front, back] = [hw + grow, f + grow, b - grow];
   return [[w - c, front], [w, front - c], [w, back + c], [w - c, back], [-w + c, back], [-w, back + c], [-w, front - c], [-w + c, front]];
 }
 
-// A hull lofted through sections: each band is eight flat facets, both ends capped unless `caps`
-// is false. `skip` leaves out one facet, [band, facet], to cut a doorway.
-function loft(parent, rings, material, { grow = 0, caps = true, skip = null } = {}) {
-  const points = [];
-  const faces = [];
-  rings.forEach(([y, hw, f, b, c]) => {
-    for (const [x, z] of corners({ hw, zf: f, zb: b, c }, grow)) points.push(x, y, z);
-  });
-  for (let r = 0; r < rings.length - 1; r += 1) {
-    for (let k = 0; k < 8; k += 1) {
-      if (skip && skip[0] === r && skip[1] === k) continue;
-      const a = r * 8 + k;
-      const b = r * 8 + ((k + 1) % 8);
-      faces.push(a, b, b + 8, a, b + 8, a + 8);
-    }
-  }
-  for (const [r, flip] of caps ? [[0, true], [rings.length - 1, false]] : []) {
-    for (let k = 1; k < 7; k += 1) {
-      const [a, b, c] = [r * 8, r * 8 + k, r * 8 + k + 1];
-      faces.push(...(flip ? [a, c, b] : [a, b, c]));
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.setIndex(faces);
-  geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-// The middle of a chamfer face of the skin at height y and its outward direction; sx and sz pick
-// the corner.
-function chamfer(y, sx, sz, out = 0) {
-  const s = outer(y);
-  const n = [sx * Math.SQRT1_2, 0, sz * Math.SQRT1_2];
-  const x = sx * (s.hw - s.c / 2) + n[0] * out;
-  const z = (sz > 0 ? s.zf : s.zb) - sz * (s.c / 2) + n[2] * out;
-  return { at: [x, y, z], n };
-}
-
-// An armour slab lying on a flat face of the hull, which may lean as it rises: `from` and `to` the
-// middles of its underside's two ends, `wide` across, `thick` proud of the face, its two ends
-// bevelled back by `bevel`. `out` is the face's outward direction, square to y.
-function armour(parent, material, from, to, out, wide, thick, bevel = 0.1) {
-  const side = [out[2], 0, -out[0]];
-  const long = Math.hypot(...[0, 1, 2].map((d) => to[d] - from[d]));
-  const p = (t, across, up) => [0, 1, 2].map((d) => from[d] + (to[d] - from[d]) * t + side[d] * across + out[d] * up);
-  const [b, w] = [bevel / long, wide / 2];
-  const points = [
-    p(0, -w, 0), p(0, w, 0), p(1, w, 0), p(1, -w, 0),
-    p(b, -w, thick), p(b, w, thick), p(1 - b, w, thick), p(1 - b, -w, thick),
-  ];
-  const faces = [4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2];
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
-  geometry.setIndex(faces);
-  geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  // The face's winding is checked once: if the top faces in, turn every face round.
-  const n = new THREE.Vector3();
-  const [a, c, e] = [4, 5, 6].map((i) => new THREE.Vector3(...points[i]));
-  n.crossVectors(c.clone().sub(a), e.clone().sub(a));
-  if (n.dot(new THREE.Vector3(...out)) < 0) {
-    for (let i = 0; i < faces.length; i += 3) [faces[i + 1], faces[i + 2]] = [faces[i + 2], faces[i + 1]];
-    geometry.setIndex(faces);
-    geometry.computeVertexNormals();
-  }
-  return mesh;
-}
-
-// The flat faces of the skin at height y: the middle of each and its outward way.
-const faceOf = (y, which) => {
-  const s = outer(y);
-  if (which === 'dorsal') return { at: [0, y, s.zf], out: [0, 0, 1], span: (s.hw - s.c) * 2 };
-  if (which === 'ventral') return { at: [0, y, s.zb], out: [0, 0, -1], span: (s.hw - s.c) * 2 };
-  const side = which === 'port' ? -1 : 1;
-  return { at: [side * s.hw, y, (s.zf + s.zb) / 2], out: [side, 0, 0], span: s.zf - s.zb - s.c * 2 };
-};
-
-// A slab on one flat face from y0 to y1, `across` the face's middle and `wide`, following the face
-// as it leans in.
-function slabOn(g, material, which, y0, y1, across, wide, thick = 0.12) {
-  const [a, b] = [faceOf(y0, which), faceOf(y1, which)];
-  const side = [a.out[2], 0, -a.out[0]];
-  const end = (f) => [f.at[0] + side[0] * across, f.at[1], f.at[2] + side[2] * across];
-  return armour(g, material, end(a), end(b), a.out, wide, thick, Math.min(0.14, (y1 - y0) * 0.06));
-}
-
-///////////////
-// Fittings
-///////////////
-
-// A point-defence cannon: a squat mount on a chamfer, a ball turret and twin barrels.
-function pdc(g, m, y, sx, sz) {
-  const { at, n } = chamfer(y, sx, sz, 0.04);
-  const mount = new THREE.Group();
-  mount.position.set(...at);
-  mount.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...n));
-  g.add(mount);
-  cyl(mount, 0.4, 0.5, 0.2, m.dark, 0, 0.1, 0, 10, false);
-  cyl(mount, 0.41, 0.41, 0.06, m.accent, 0, 0.23, 0, 10, false);
-  ball(mount, 0.34, m.plate, 0, 0.36, 0, 10, 6, false);
-  const centre = at.map((v, i) => v + n[i] * 0.36);
-  for (const side of [-1, 1]) {
-    const across = [-n[2] * 0.09 * side, 0, n[0] * 0.09 * side];
-    const from = centre.map((v, i) => v + across[i]);
-    const to = [from[0] + n[0] * 1.0, from[1] + 0.42, from[2] + n[2] * 1.0];
-    strut(g, from, to, 0.085, m.dark).castShadow = false;
-  }
-}
-
-// A cluster of manoeuvring thrusters on a chamfer: a block, its red cap and three nozzles.
-// `big` grows it for the four large pods at the shoulder.
-function rcs(g, m, y, sx, sz, big = 1) {
-  const { at, n } = chamfer(y, sx, sz, 0.12 * big);
-  const yaw = Math.atan2(-n[0], n[2]);
-  box(g, 0.36 * big, 0.42 * big, 0.36 * big, m.plate, at[0], y, at[2], false).rotation.y = yaw;
-  box(g, 0.38 * big, 0.06, 0.38 * big, m.accent, at[0], y + 0.18 * big, at[2], false).rotation.y = yaw;
-  cyl(g, 0.06 * big, 0.09 * big, 0.14 * big, m.dark, at[0] + n[0] * 0.24 * big, y, at[2] + n[2] * 0.24 * big, 6, false).rotation.set(Math.PI / 2, 0, yaw);
-  cyl(g, 0.06 * big, 0.09 * big, 0.14 * big, m.dark, at[0], y + 0.27 * big, at[2], 6, false);
-  cyl(g, 0.06 * big, 0.09 * big, 0.14 * big, m.dark, at[0], y - 0.27 * big, at[2], 6, false);
-}
-
-// A group lying on the skin's flat flank (side -1 port, 1 starboard) at height y, leaned in with
-// it: its x runs out of the face, its y up the face, its z along the hull's depth.
-function flank(g, side, y) {
-  const group = new THREE.Group();
-  group.position.set(side * outer(y).hw, y, 0);
-  group.rotation.z = side * Math.atan(lean(y));
-  g.add(group);
-  return group;
-}
-
-// A band of the navy's red round the hull from y0 to y1.
-function band(g, m, y0, y1) {
-  const a = outer(y0);
-  const b = outer(y1);
-  loft(g, [[y0, a.hw, a.zf, a.zb, a.c], [y1, b.hw, b.zf, b.zb, b.c]], m.accent, { grow: 0.025, caps: false });
-}
-
-///////////////
-// The airlock and its dock
-///////////////
-
-// The outer airlock doorway in the port flank of the engineering block: its sill, the middle of
-// the sill outside, and its height and half width.
 export const DOOR = { y0: 3.3, y1: 5.4, half: 0.62 };
 export const SILL = [-2.75, DOOR.y0, 0];
-const WALL = -SKIN[2][1];                           // the port flank's face at the doorway
 const SOCKET = -1.25;                               // the dock socket's z, aft of the doorway
 
-// The dock stair and platform up to the airlock: the stair's two sides, where its foot and head
-// are (its risers run from FOOT down to HEAD), how high each step is, and the platform at the
-// sill's height.
+// The berth approach reaches the level truss along a shallow slope parallel to the ship.
 export const GANTRY = {
-  x: [-5.3, -4.3],
-  foot: 5.96,
+  x: [-7.64, -6.46],
+  foot: 9.15,
   head: 1.2,
-  rise: 0.22,
-  steps: 15,
-  platform: { x: [-5.3, -2.85], z: [-1.0, 1.2], y: DOOR.y0 },
+  platform: { x: [-7.64, -2.85], z: [-1.0, 1.2], y: DOOR.y0 },
 };
-const TREAD = (GANTRY.foot - GANTRY.head) / (GANTRY.steps - 1);
 
-// The dock stair's height at z: a step up at each riser, from the deck at its foot to the
-// platform at its head.
-export function stairY(z) {
-  const risen = Math.floor(GANTRY.steps - (z - GANTRY.head) / TREAD + 1e-9);
-  return GANTRY.rise * clamp(risen, 0, GANTRY.steps);
+export function approachY(z) {
+  return GANTRY.platform.y * clamp((GANTRY.foot - z) / (GANTRY.foot - GANTRY.head));
 }
 
-// The parts of a rectangle [y from, y to, z from, z to] on the port flank that lie outside the
-// outer doorway.
-function aroundDoor([ya, yb, za, zb]) {
-  const low = Math.max(ya, DOOR.y0);
-  const high = Math.min(yb, DOOR.y1);
-  if (low >= high || za >= DOOR.half || zb <= -DOOR.half) return [[ya, yb, za, zb]];
-  return [
-    [ya, low, za, zb],
-    [high, yb, za, zb],
-    [low, high, za, -DOOR.half],
-    [low, high, DOOR.half, zb],
-  ].filter(([a, b, c, d]) => b - a > 1e-6 && d - c > 1e-6);
-}
-
-// The same skin with the doorway open in its port flank: the flat port facet of the engineering
-// block is left out and laid again round the doorway. Hidden at rest, it stands in for the whole
-// hull while the doors are apart.
-function holed(parent, material) {
-  const group = new THREE.Group();
-  group.visible = false;
-  parent.add(group);
-  loft(group, SKIN, material, { skip: [2, 5] });
-  const facet = [SKIN[2][0], SKIN[3][0], SKIN[2][3] + SKIN[2][4], SKIN[2][2] - SKIN[2][4]];
-  for (const [ya, yb, za, zb] of aroundDoor(facet)) {
-    const piece = new THREE.Mesh(new THREE.PlaneGeometry(zb - za, yb - ya), material);
-    piece.rotation.y = -Math.PI / 2;               // faces out of the port flank
-    piece.position.set(WALL, (ya + yb) / 2, (za + zb) / 2);
-    piece.castShadow = true;
-    piece.receiveShadow = true;
-    group.add(piece);
-  }
-  // The doorway's reveal: its jambs, head and sill, through the hull's skin.
-  const lining = std('#3A4048', { rough: 0.7, metal: 0.3 });
-  for (const side of [-1, 1]) box(group, 0.3, DOOR.y1 - DOOR.y0, 0.04, lining, WALL + 0.15, (DOOR.y0 + DOOR.y1) / 2, side * DOOR.half, false);
-  box(group, 0.3, 0.04, DOOR.half * 2, lining, WALL + 0.15, DOOR.y1, 0, false);
-  return group;
-}
-
-// Black and yellow caution stripes, drawn once.
-let stripes = null;
-function caution() {
-  if (stripes) return stripes;
-  stripes = std('#FFFFFF', { rough: 0.6, metal: 0.2 });
-  stripes.map = canvasTex(512, 128, (pen, w, h) => {
-    pen.fillStyle = '#1A1C1E';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#D9A520';
-    for (let x = -h; x < w + h; x += h) {
-      pen.beginPath();
-      pen.moveTo(x, h);
-      pen.lineTo(x + h / 2, h);
-      pen.lineTo(x + h, 0);
-      pen.lineTo(x + h / 2, 0);
-      pen.fill();
-    }
-  });
-  stripes.map.wrapS = THREE.RepeatWrapping;
-  stripes.map.generateMipmaps = true;
-  stripes.map.minFilter = THREE.LinearMipmapLinearFilter;
-  stripes.map.anisotropy = 16;
-  return stripes;
-}
-
-// A box of caution stripes, its stripes the same width on every face: the texture laid along
-// `along` (0 x, 1 y, 2 z) a tile to every four `band` metres, and once across the face.
-function striped(g, w, h, d, material, x, y, z, along, band) {
-  const made = box(g, w, h, d, material, x, y, z, false);
-  const geometry = made.geometry;
-  const { position, normal, uv } = geometry.attributes;
-  const size = [w, h, d];
-  for (let i = 0; i < position.count; i += 1) {
-    const p = [position.getX(i), position.getY(i), position.getZ(i)];
-    const n = [normal.getX(i), normal.getY(i), normal.getZ(i)].map(Math.abs);
-    const facing = n.indexOf(Math.max(...n));
-    const a = facing === along ? (along + 1) % 3 : along;
-    const b = [0, 1, 2].find((k) => k !== facing && k !== a);
-    uv.setXY(i, (p[a] + size[a] / 2) / (band * 4), (p[b] + size[b] / 2) / size[b]);
-  }
-  uv.needsUpdate = true;
-  return made;
-}
-
-// The dock: the caution-striped collar round the doorway, the AIRLOCK board and the navy's
-// lettering over it, the socket the umbilicals plug into, and the two door leaves.
-function airlock(g, m) {
-  const lit = (color) => basic(color, { fog: false });
-  const x = WALL - 0.05;
-  const stripe = caution();
-  const [mid, high] = [(DOOR.y0 + DOOR.y1) / 2, DOOR.y1 - DOOR.y0];
-  for (const side of [-1, 1]) striped(g, 0.1, high + 0.36, 0.18, stripe, x, mid, side * (DOOR.half + 0.09), 1, 0.18);
-  striped(g, 0.1, 0.18, DOOR.half * 2 + 0.36, stripe, x, DOOR.y1 + 0.09, 0, 2, 0.18);
-  box(g, 0.12, 0.08, DOOR.half * 2 + 0.36, m.dark, x, DOOR.y0 - 0.04, 0, false);
-  sign(g, 1.1, 0.26, (pen, w, h) => {
-    pen.fillStyle = RED;
-    pen.fillRect(0, 0, w, h);
-    text(pen, 'AIRLOCK', w * 0.5, h * 0.55, { font: `700 ${Math.round(h * 0.6)}px ${FACE}`, color: '#F2EEE6', align: 'center', base: 'middle', track: '3px' });
-  }, { x: WALL - 0.06, y: 6.2, z: 0, ry: -Math.PI / 2, ppm: 120 });
-  // The navy's board, worn: the Tachi's old name ghosting through the patch painted over it, the
-  // new number stencilled on the patch, the paint chipped and streaked.
-  sign(g, 1.1, 0.2, (pen, w, h) => {
-    pen.fillStyle = '#20262C';
-    pen.fillRect(0, 0, w, h);
-    text(pen, 'MCRN  ·  TACHI', w * 0.5, h * 0.55, { font: `600 ${Math.round(h * 0.5)}px ${FACE}`, color: '#3A4148', align: 'center', base: 'middle', track: '3px' });
-    pen.fillStyle = 'rgba(30, 34, 39, 0.82)';
-    pen.fillRect(w * 0.36, h * 0.1, w * 0.5, h * 0.8);
-    text(pen, 'MCRN  ·  ECF 270', w * 0.5, h * 0.55, { font: `600 ${Math.round(h * 0.5)}px ${FACE}`, color: 'rgba(216, 220, 224, 0.85)', align: 'center', base: 'middle', track: '3px' });
-    for (let i = 0; i < 40; i += 1) {
-      const [cx, cy] = [Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, Math.abs(Math.sin(i * 78.233) * 43758.5453) % 1];
-      pen.fillStyle = i % 3 === 0 ? 'rgba(120, 112, 100, 0.55)' : 'rgba(10, 12, 14, 0.5)';
-      pen.fillRect(cx * w, cy * h, 1 + (i % 4), 1 + (i % 3));
-    }
-    for (let i = 0; i < 6; i += 1) {
-      pen.fillStyle = 'rgba(70, 58, 44, 0.25)';
-      pen.fillRect(w * (0.1 + i * 0.15), h * 0.6, 2, h * 0.4);
-    }
-  }, { x: WALL - 0.06, y: 5.82, z: 0, ry: -Math.PI / 2, ppm: 120 });
-  nav(g, WALL - 0.12, 6.55, 0.62, '#FFB13B');
-  // The dock socket beside the doorway, where the umbilicals plug in, with its lamp.
-  box(g, 0.14, 0.5, 0.36, m.dark, WALL - 0.07, 3.75, SOCKET, false);
-  for (const z of [SOCKET - 0.1, SOCKET + 0.1]) cyl(g, 0.07, 0.07, 0.08, m.plate, WALL - 0.16, 3.7, z, 8, false).rotation.z = Math.PI / 2;
-  box(g, 0.02, 0.05, 0.12, lit('#5BFF8E'), WALL - 0.15, 3.95, SOCKET, false);
-  // The two leaves, parting along z: each a plate with its seam, its frame and its hand-hold.
-  const leaves = [-1, 1].map((side) => {
-    const leaf = new THREE.Group();
-    leaf.position.set(WALL - 0.06, mid, side * DOOR.half / 2);
-    g.add(leaf);
-    box(leaf, 0.06, high, DOOR.half, m.plate, 0, 0, 0, false);
-    sign(leaf, DOOR.half - 0.04, high - 0.04, (pen, w, h) => {
-      pen.fillStyle = '#5A626A';
-      pen.fillRect(0, 0, w, h);
-      pen.strokeStyle = '#2A3036';
-      pen.lineWidth = w * 0.04;
-      pen.strokeRect(w * 0.1, h * 0.05, w * 0.8, h * 0.9);
-      pen.fillStyle = '#C8452C';
-      pen.fillRect(w * 0.1, h * 0.46, w * 0.8, h * 0.03);
-      pen.fillStyle = '#20262C';
-      pen.fillRect(side < 0 ? w * 0.72 : w * 0.12, h * 0.36, w * 0.16, h * 0.24);
-    }, { x: -0.032, ry: -Math.PI / 2, ppm: 100 });
-    return leaf;
-  });
-  return leaves;
-}
-
-// The dock stair and platform, left on the berth when the ship flies: stringers and treads with
-// yellow nosings, handrails both sides, the grated platform on four columns, its rail and two lamp
-// posts, and the two umbilicals from the platform to the socket beside the doorway.
-function gantry(g, m) {
-  const lit = (color) => basic(color, { fog: false });
-  const dock = ground(g);
-  const steel = std('#4A5058', { rough: 0.6, metal: 0.5 });
-  const grate = std('#3B4148', { rough: 0.7, metal: 0.4 });
-  const yellow = std('#D9A520', { rough: 0.6, metal: 0.2 });
-  const { x: [x0, x1], foot, head, rise, steps, platform: P } = GANTRY;
-  const cx = (x0 + x1) / 2;
-  const wide = x1 - x0;
-  // Stringers either side, from the deck at the foot to the platform at the head.
-  for (const x of [x0 + 0.04, x1 - 0.04]) strut(dock, [x, 0.12, foot + 0.3], [x, P.y - 0.1, head - 0.05], 0.12, steel);
-  // Treads, each with its nosing, each reaching under the riser of the next so no gap is left.
-  for (let k = 1; k < steps; k += 1) {
-    const z = foot - (k - 1) * TREAD - TREAD / 2;
-    box(dock, wide - 0.1, 0.05, TREAD + 0.01, grate, cx, k * rise - 0.025, z, false);
-    box(dock, wide - 0.1, 0.03, 0.05, yellow, cx, k * rise - 0.01, z + TREAD / 2 - 0.03, false);
-  }
-  // Handrails: posts and a rail up each side, the newel posts at the foot.
-  for (const x of [x0, x1]) {
-    strut(dock, [x, 1.0, foot + 0.2], [x, P.y + 1.0, head], 0.05, yellow);
-    for (let k = 0; k <= 3; k += 1) {
-      const z = foot + 0.2 - (k * (foot + 0.2 - head)) / 3;
-      const y = stairY(z - 0.01);
-      box(dock, 0.05, 1.0, 0.05, steel, x, y + 0.5, z, false);
-    }
-  }
-  // The platform: a grated deck on its frame, four columns and their cross braces.
-  const [pw, pd] = [P.x[1] - P.x[0], P.z[1] - P.z[0]];
-  const [px, pz] = [(P.x[0] + P.x[1]) / 2, (P.z[0] + P.z[1]) / 2];
-  box(dock, pw, 0.08, pd, grate, px, P.y - 0.04, pz);
-  box(dock, pw + 0.04, 0.16, 0.06, steel, px, P.y - 0.12, P.z[0], false);
-  box(dock, pw + 0.04, 0.16, 0.06, steel, px, P.y - 0.12, P.z[1], false);
-  for (let x = P.x[0] + 0.3; x < P.x[1]; x += 0.45) box(dock, 0.02, 0.01, pd - 0.1, steel, x, P.y + 0.005, pz, false);
-  for (const [x, z] of [[P.x[0] + 0.1, P.z[0] + 0.1], [P.x[0] + 0.1, P.z[1] - 0.1], [P.x[1] - 0.15, P.z[0] + 0.1], [P.x[1] - 0.15, P.z[1] - 0.1]]) box(dock, 0.14, P.y - 0.08, 0.14, steel, x, (P.y - 0.08) / 2, z);
-  strut(dock, [P.x[0] + 0.1, 0.3, P.z[0] + 0.1], [P.x[1] - 0.15, P.y - 0.3, P.z[0] + 0.1], 0.06, steel);
-  strut(dock, [P.x[0] + 0.1, 0.3, P.z[1] - 0.1], [P.x[1] - 0.15, P.y - 0.3, P.z[1] - 0.1], 0.06, steel);
-  // Its rail on the three open sides, leaving the stair's head and the doorway open.
-  const rail = (a, b) => {
-    strut(dock, [a[0], P.y + 1.0, a[1]], [b[0], P.y + 1.0, b[1]], 0.05, yellow);
-    strut(dock, [a[0], P.y + 0.5, a[1]], [b[0], P.y + 0.5, b[1]], 0.035, steel);
-  };
-  rail([P.x[0], P.z[0]], [P.x[0], P.z[1]]);
-  rail([P.x[0], P.z[0]], [P.x[1], P.z[0]]);
-  rail([x1, P.z[1]], [P.x[1] - 0.9, P.z[1]]);
-  for (const [x, z] of [[P.x[0], P.z[0]], [P.x[1], P.z[0]], [P.x[1] - 0.9, P.z[1]], [x1, P.z[1]]]) box(dock, 0.05, 1.0, 0.05, steel, x, P.y + 0.5, z, false);
-  // Two lamp posts at the platform's outer corners.
-  for (const z of [P.z[0], P.z[1]]) {
-    box(dock, 0.06, 1.7, 0.06, steel, P.x[0] + 0.05, P.y + 0.85, z, false);
-    box(dock, 0.16, 0.08, 0.16, m.dark, P.x[0] + 0.05, P.y + 1.74, z, false);
-    box(dock, 0.12, 0.02, 0.12, lit('#FFE9C8'), P.x[0] + 0.05, P.y + 1.69, z, false);
-  }
-  // The umbilicals: two heavy hoses from a junction box at the platform's aft corner, along its
-  // aft edge, clear of the way from the stair to the door, up to the dock socket.
-  box(dock, 0.4, 0.5, 0.4, m.dark, P.x[0] + 0.35, P.y + 0.25, P.z[0] + 0.3, false);
-  box(dock, 0.02, 0.06, 0.12, lit('#FFB13B'), P.x[0] + 0.56, P.y + 0.38, P.z[0] + 0.3, false);
-  const hose = std('#23272B', { rough: 0.8, metal: 0.1, flat: false });
-  for (const [k, z] of [[0, SOCKET - 0.1], [1, SOCKET + 0.1]]) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(P.x[0] + 0.56, P.y + 0.2, P.z[0] + 0.22 + k * 0.16),
-      new THREE.Vector3(P.x[0] + 1.2, P.y + 0.08, P.z[0] + 0.12 + k * 0.1),
-      new THREE.Vector3(P.x[1] - 0.3, P.y + 0.12, P.z[0] + 0.12 + k * 0.1),
-      new THREE.Vector3(WALL - 0.2, 3.7, z),
-    ]);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.055, 6), hose);
-    dock.add(tube);
-  }
-  return dock;
-}
-
-///////////////
-// The cockpit windows
-///////////////
-
-// The armoured windows in the sloping dorsal face of the nose, in the hull's coordinates: the wide
-// main pane, a side pane either side of it, and the slit above, behind the armoured bar. Each is
-// [x from, x to, y from, y to] on the slope. plan.js carries them into the room.
 export const WINDOWS = {
   slope: SLOPE,
   main: [-0.74, 0.74, 15.56, 16.42],
@@ -531,232 +111,1023 @@ export function onSlope(x, y, out = 0) {
   return [x, y + out * Math.sin(TILT), zf(y) + out * Math.cos(TILT)];
 }
 
-// A flat piece lying in the slope from [x0, x1] and [y0, y1], `out` beyond its face.
-function slopePlate(parent, material, [x0, x1, y0, y1], out, thick = 0) {
-  const long = (y1 - y0) / Math.cos(TILT);
-  const at = onSlope((x0 + x1) / 2, (y0 + y1) / 2, out);
-  const mesh = thick > 0 ? box(parent, x1 - x0, long, thick, material, ...at, false) : new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, long), material);
-  if (!(thick > 0)) {
-    mesh.position.set(...at);
-    parent.add(mesh);
-  }
-  mesh.rotation.x = -TILT;
-  return mesh;
-}
-
-///////////////
-// The seat
-///////////////
-
-// Alex's crash couch on the flight deck leans back, so the pilot looks up the slope through the
-// armoured windows, this far above level.
 export const UP = 0.39;
 const EYE = [0, 15.8, 0.1];
 export const SEAT = { eye: EYE, look: [0, EYE[1] + 20 * Math.sin(UP), EYE[2] + 20 * Math.cos(UP)], light: { color: '#D8E6FF', intensity: 1.1 } };
 
-///////////////
-// Build
-///////////////
+// The cargo chamber's exterior aperture in hull metres. Its opening is independent of the crew airlock.
+export const CARGO_HATCH = { x: 0.56, y: 6.68, z: 2.08, width: 1.37, length: 1.62 };
+export const CARGO_SWING = -2.7;
 
-export function build(g, m) {
-  const lit = (color) => basic(color, { fog: false });
-  const shell = loft(g, SKIN, m.hull);
-  const opened = holed(g, m.hull);
-  const slab = m.plate.clone();                    // the upper layer of armour, a shade darker
-  slab.color.offsetHSL(0, 0, -0.04);
+const DORSAL = 7;
+const VENTRAL = 3;
+const PORT = 5;
+const STARBOARD = 1;
+const TAIL = SKIN[0][0];
+const NOSE = SKIN.at(-1)[0];
+const BENDS = SKIN.map(([y]) => y);
+const ATLAS = { width: 2048, height: 2048, w: 496, h: 1008, gap: 8 };
 
-  // The engineering block's armour: the starboard flank whole, the port flank fore and aft of
-  // the airlock (its face's middle is 0.15 to dorsal of the doorway's), and the dorsal and ventral
-  // faces.
-  slabOn(g, slab, 'starboard', 3.5, 6.8, 0, 2.3);
-  slabOn(g, m.plate, 'starboard', 3.8, 6.5, 0, 1.5, 0.22);
-  slabOn(g, slab, 'port', 3.5, 6.8, -1.08, 0.3);
-  slabOn(g, slab, 'port', 3.5, 6.8, 0.88, 0.3);
-  slabOn(g, slab, 'port', 5.95, 6.8, -0.15, 1.6, 0.05);
-  for (const which of ['dorsal', 'ventral']) {
-    slabOn(g, slab, which, 3.5, 5.0, 0, 2.3);
-    slabOn(g, slab, which, 5.2, 6.8, 0, 2.3);
-    slabOn(g, m.plate, which, 5.45, 6.55, 0, 1.4, 0.2);
+function eachFacet(draw) {
+  for (let face = 0; face < 8; face += 1) {
+    const { w, h, gap } = ATLAS;
+    draw(face, (face % 4) * (w + 2 * gap) + gap, Math.floor(face / 4) * (h + 2 * gap) + gap, w, h);
   }
-  // The crew section's: two long slabs up each flank, layered, and two up the dorsal face either
-  // side of the name.
-  for (const which of ['port', 'starboard']) {
-    slabOn(g, m.plate, which, 8.6, 12.3, 0, 2.2);
-    slabOn(g, slab, which, 9.0, 11.9, 0.1, 1.5, 0.22);
-    slabOn(g, m.plate, which, 9.4, 11.5, 0.15, 0.9, 0.3);
-    slabOn(g, m.plate, which, 12.55, 14.25, 0, 2.2);
-    slabOn(g, slab, which, 12.75, 14.05, 0, 1.4, 0.2);
-  }
-  for (const side of [-1, 1]) {
-    slabOn(g, m.plate, 'dorsal', 8.6, 12.3, side * 0.98, 1.0);
-    slabOn(g, m.plate, 'dorsal', 12.5, CHISEL - 0.1, side * 0.98, 1.0);
-    slabOn(g, slab, 'ventral', 8.6, 14.25, side * 1.05, 0.8);
-  }
+}
 
-  // The navy's red bands: at the shoulder, and under the cockpit band. Under the shoulder's band,
-  // the heavy ledge the crew section steps in from; and round the top of the drive, the skirt, a
-  // deep collar of plate over the bell with its ribs.
-  band(g, m, 8.0, 8.25);
-  band(g, m, 14.45, 14.6);
-  for (const [y0, y1, grow] of [[7.55, 8.0, 0.16], [7.8, 8.0, 0.24]]) {
-    const [a, b] = [outer(y0), outer(y1)];
-    loft(g, [[y0, a.hw, a.zf, a.zb, a.c], [y1, b.hw, b.zf, b.zb, b.c]], m.plate, { grow, caps: true });
-  }
-  for (const [y0, y1, grow] of [[2.2, 3.1, 0.14], [2.2, 2.45, 0.24]]) {
-    const [a, b] = [outer(y0), outer(y1)];
-    loft(g, [[y0, a.hw, a.zf, a.zb, a.c], [y1, b.hw, b.zf, b.zb, b.c]], grow > 0.2 ? m.dark : m.plate, { grow, caps: true });
-  }
+const courseY = (y, h) => (NOSE - y) / (NOSE - TAIL) * h;
+const pattern = (i, j) => ((Math.imul(i + 73, 1597334677) ^ Math.imul(j + 37, 3812015801)) >>> 0) / 4294967296;
 
-  // Over the cockpit, no windows: a field of armour plate in its frame, the plates stepped, and a
-  // sensor cluster set in it (the hull cameras the cockpit's displays carry, two domes and the
-  // range finder's lens).
-  const W = WINDOWS;
-  slopePlate(g, m.dark, [-1.5, 1.5, 15.48, 16.84], 0.01);
-  slopePlate(g, m.plate, [W.main[0], W.main[1], W.main[2], (W.main[2] + W.main[3]) / 2 - 0.02], 0.05, 0.08);
-  slopePlate(g, slab, [W.main[0], W.main[1], (W.main[2] + W.main[3]) / 2 + 0.02, W.main[3]], 0.05, 0.11);
-  for (const pane of W.sides) slopePlate(g, slab, pane, 0.05, 0.1);
-  slopePlate(g, m.plate, W.slit, 0.05, 0.08);
-  slopePlate(g, m.plate, [-1.42, 1.42, W.bar[0], W.bar[1]], 0.06, 0.12);
-  const lens = lit('#0E2A36');
-  for (const [x, y, r] of [[-0.42, 16.0, 0.09], [0.42, 16.0, 0.09], [0, 16.16, 0.06]]) {
-    const at = onSlope(x, y, 0.12);
-    ball(g, r, m.dark, ...at, 8, 6, false);
-    ball(g, r * 0.55, lens, at[0], at[1] + r * 0.4 * Math.sin(TILT), at[2] + r * 0.6, 8, 6, false);
+function octagon(pen, x, y, w, h, trim) {
+  pen.beginPath();
+  pen.moveTo(x + trim, y);
+  pen.lineTo(x + w - trim, y);
+  pen.lineTo(x + w, y + trim);
+  pen.lineTo(x + w, y + h - trim);
+  pen.lineTo(x + w - trim, y + h);
+  pen.lineTo(x + trim, y + h);
+  pen.lineTo(x, y + h - trim);
+  pen.lineTo(x, y + trim);
+  pen.closePath();
+}
+
+function inscribe(pen, words, x, y, wide, size, color, track = 3) {
+  const font = fitFont(pen, words, wide, size, TYPE, 750, track);
+  text(pen, words, x, y, { font, color, align: 'center', base: 'middle', track: track + 'px' });
+}
+
+function plates(pen, face, w, h, heightMap, pale, paint) {
+  const flank = face === PORT || face === STARBOARD;
+  const rows = 25;
+  for (let row = 0; row < rows; row += 1) {
+    const edge = (i) => (i + (i > 0 && i < rows ? 0.52 * (pattern(i, face) - 0.5) : 0)) * h / rows;
+    const y = edge(row);
+    const rowHeight = edge(row + 1) - y;
+      const tiles = 4 + ((face + row) % 4 === 0 ? 2 : 0);
+    const tileWidth = w / tiles;
+    for (let col = -1; col < tiles; col += 1) {
+      const x = (col + (row % 2) * 0.5 + 0.13 * pattern(row, face + 19)) * tileWidth;
+      const n = pattern(row + face * rows, col);
+      if (!paint) {
+        const aft = row > 16;
+        const course = aft && !pale ? (pattern(row, face) > 0.53 ? 16 : -7) : 0;
+        const light = heightMap ? 132 + n * 62 : (pale ? 151 : 61) + n * (pale ? 34 : 46) + course + (flank ? 0 : -9);
+        pen.fillStyle = `rgb(${light - 4},${light + 1},${light + 5})`;
+        pen.fillRect(x, y, tileWidth + 1, rowHeight + 1);
+        continue;
+      }
+      pen.fillStyle = heightMap ? '#E4E4E4' : `rgba(220,223,218,${0.18 + 0.39 * n})`;
+      pen.fillRect(x + 2, y + 2, (tileWidth - 3) * (0.43 + n * 0.56), 1 + n);
+      pen.fillRect(x + 2, y + 2, 1.3, rowHeight - 2);
+      pen.fillStyle = heightMap ? '#646464' : `rgba(20,25,29,${0.31 + 0.32 * n})`;
+      pen.fillRect(x, y, tileWidth + 0.3, 1.2 + 1.55 * n);
+      pen.fillRect(x, y, 0.9 + 1.25 * n, rowHeight);
+      if (!heightMap && n > 0.38) {
+        pen.fillStyle = n > 0.72 ? 'rgba(206,198,174,0.14)' : 'rgba(24,29,32,0.17)';
+        pen.fillRect(x + 3, y + 3, tileWidth - 5, rowHeight - 5);
+      }
+      for (const end of [5, tileWidth - 6]) {
+        pen.fillRect(x + end, y + rowHeight - 6, 3.2, 2.9);
+        if (n > 0.53) pen.fillRect(x + end, y + 5, 3.2, 2.6);
+      }
+      if (n > 0.42) {
+        pen.fillStyle = heightMap ? '#767676' : 'rgba(19,22,21,0.25)';
+        pen.fillRect(x + 5, y + rowHeight - 11, tileWidth * n * 0.48, 1.3);
+      }
+      for (let chip = 0; chip < 5; chip += 1) {
+        const scatter = pattern(chip + col * 11, row * 8 + face);
+        pen.fillStyle = heightMap ? '#9A9A9A' : `rgba(188,185,169,${0.08 + 0.38 * scatter})`;
+        pen.fillRect(x + 4 + scatter * (tileWidth - 10), y + 1.2 + (chip % 2) * (rowHeight - 5),
+          1.6 + scatter * 4.5, 0.9 + scatter * 1.8);
+      }
+    }
   }
-  slopePlate(g, m.dark, [-0.14, 0.14, 15.74, 15.86], 0.12, 0.06);
-  slopePlate(g, lens, [-0.1, 0.1, 15.76, 15.84], 0.155);
-  // The chisel face of the bow over it: two plates stepped one on the other up the slope to the
-  // nose.
-  slopePlate(g, slab, [-1.25, 1.25, 17.05, 18.7], 0.04, 0.14);
-  slopePlate(g, m.plate, [-0.85, 0.85, 17.25, 19.1], 0.12, 0.1);
-  slopePlate(g, m.accent, [-1.0, 1.0, 16.9, 16.98], 0.03, 0.03);
-  for (const x of [-0.8, 0.8]) slopePlate(g, m.plate, [x - 0.06, x + 0.06, 15.5, 16.44], 0.05, 0.07);
-  for (const x of [-1.42, 1.42]) slopePlate(g, m.plate, [x - 0.05, x + 0.05, 15.4, 16.9], 0.05, 0.1);
-  slopePlate(g, m.plate, [-1.42, 1.42, 15.4, 15.5], 0.05, 0.09);
+}
 
-  // The keel railgun runs up the ventral face and stands proud under the chin.
-  const keel = outer(10).zb;
-  box(g, 0.6, 14.4, 0.7, m.dark, 0, 12.35, keel + 0.04);
-  box(g, 0.8, 0.6, 0.56, m.plate, 0, 19.5, keel - 0.12);
-  for (const side of [-1, 1]) box(g, 0.06, 0.3, 0.6, m.accent, side * 0.42, 19.62, keel - 0.12, false);
-  box(g, 0.3, 0.02, 0.3, lit('#0E1C26'), 0, 19.81, keel - 0.12, false);
-  for (const y of [7.0, 10.0, 13.0, 16.0]) box(g, 0.74, 0.3, 0.5, m.plate, 0, y, keel - 0.12, false);
+function liveryArt(pen, face, w, h, pale) {
+  const side = face === PORT || face === STARBOARD;
+  const paint = (lo, hi, y0, y1, color) => {
+    pen.fillStyle = color;
+    pen.fillRect(w * lo, courseY(y1, h), w * (hi - lo), courseY(y0, h) - courseY(y1, h));
+  };
+  const [a, b] = face === PORT ? [0.30, 0.71] : [0.29, 0.70];
+  const stripe = pale ? '#A8493F' : '#A54242';
 
-  // On each flank of the bow, leaning in with it: the red bar, the hull number, and the torpedo
-  // launcher door over them, a black recess in a pale raised frame with a red lip.
-  const rim = std('#A2A8AE', { rough: 0.5, metal: 0.3 });
-  const recess = std('#0A0C0E', { rough: 0.9, metal: 0.1 });
-  for (const side of [-1, 1]) {
-    const bow = flank(g, side, 17.15);
-    box(bow, 0.03, 0.08, 1.1, m.accent, side * 0.015, -0.32, -0.45, false);
-    sign(bow, 1.1, 0.34, (pen, w, h) => {
-      const font = fitFont(pen, 'ECF 270', w * 0.86, Math.round(h * 0.7), FACE, 700, 4);
-      text(pen, 'ECF 270', w * 0.5, h * 0.55, { font, color: '#E4E2DA', align: 'center', base: 'middle', track: '4px' });
-    }, { x: side * 0.012, z: -0.45, ry: side * Math.PI / 2, ppm: 120, transparent: true });
-    // The two torpedo tubes, side by side in their armoured housing: each a round mouth with its
-    // rim standing out of the flank and the dark bore behind it.
-    const [tall, wide] = [0.66, 0.78];
-    const tubes = flank(g, side, 18.0);
-    box(tubes, 0.1, tall, wide, m.plate, side * 0.05, 0, -0.62, false);
-    box(tubes, 0.11, 0.07, wide + 0.06, m.accent, side * 0.055, tall / 2 + 0.035, -0.62, false);
-    for (const dz of [-0.19, 0.19]) {
-      cyl(tubes, 0.17, 0.17, 0.16, rim, side * 0.12, 0, -0.62 + dz, 12, false).rotation.z = Math.PI / 2;
-      cyl(tubes, 0.13, 0.13, 0.02, recess, side * 0.205, 0, -0.62 + dz, 12, false).rotation.z = Math.PI / 2;
+  if (!pale) {
+    paint(0.07, 0.93, 15.74, 17.89, face === VENTRAL ? '#6D3036' : '#963D3E');
+    if (side) {
+      paint(0.06, 0.22, 5.68, 7.40, '#8F918C');
+      paint(0.50, 0.94, 12.53, 13.58, '#979992');
+      paint(0.62, 0.91, 14.02, 14.82, '#7C8183');
+      paint(0.24, 0.46, 16.66, 17.89, '#4C5154');
+    }
+    if (face === 0 || face === 6) paint(0.08, 0.87, 11.54, 12.91, '#7F8587');
+    if (face === 2 || face === 4) paint(0.13, 0.86, 12.01, 12.94, '#939691');
+    if (side) {
+      paint(0.09, 0.91, 3.43, 5.45, '#75373B');
+      paint(0.42, 0.85, 3.47, 4.62, '#595B5D');
+      paint(0.39, 0.88, 5.05, 5.67, '#9C9C92');
+      paint(0.03, 0.28, 5.76, 7.33, '#9B9F9B');
+      paint(0.45, 0.93, 6.08, 7.42, '#343B40');
+      paint(a, b, 10.05, 14.0, '#C3C2B7');
+    }
+    if (face === DORSAL) {
+      paint(0.02, 0.29, 3.26, 5.71, '#9D9C92');
+      paint(0.71, 0.97, 3.26, 5.71, '#838984');
+      paint(0.31, 0.68, 3.24, 5.46, '#42464B');
+    }
+    if (side || face === DORSAL) {
+      paint(0.05, 0.41, 5.42, 5.85, '#848D8D');
+      paint(0.55, 0.92, 5.67, 6.06, '#92948C');
+      paint(0.31, 0.79, 7.04, 7.48, '#747F82');
+      paint(0.13, 0.54, 9.50, 9.98, '#899194');
+    }
+    if (side || face === DORSAL) {
+      paint(a - 0.04, a, 3.34, 15.5, stripe);
+      paint(b, b + 0.045, 3.34, 15.5, stripe);
+    }
+  } else {
+    if (side) {
+      paint(0.08, 0.90, 6.1, 9.28, '#4E5760');
+      paint(a - 0.01, b + 0.01, 10.07, 14.05, '#CDD0CB');
+      paint(0.08, 0.20, 3.38, 5.62, '#B8B8AE');
+    }
+    if (face === VENTRAL) {
+      for (let i = 0; i < 6; i += 1) paint(0.14 + i * 0.075, 0.185 + i * 0.075, 13.2, 13.61, '#AE5F54');
     }
   }
 
-  // Point-defence cannons: a pair at the bow by the keel, a pair amidships, a pair aft.
-  for (const sx of [-1, 1]) {
-    pdc(g, m, 16.6, sx, -1);
-    pdc(g, m, 11.4, sx, 1);
-    pdc(g, m, 5.6, sx, -1);
+  if (side || face === DORSAL) {
+    pen.save();
+    pen.translate(w * (side ? (a + b) / 2 : 0.5), courseY(side ? 12.0 : 13.68, h));
+    pen.rotate(face === PORT ? Math.PI / 2 : -Math.PI / 2);
+    inscribe(pen, 'ROCINANTE', 0, 0, side ? 224 : 120, side ? 38 : 23, pale ? '#303A40' : '#9E2F35');
+    if (pale && side) {
+      pen.fillStyle = '#A94639';
+      for (let i = 0; i < 6; i += 1) pen.fillRect(-108 + i * 24, 31, 19, 12);
+    }
+    pen.restore();
   }
-  // Manoeuvring thrusters: the four big pods at the shoulder, and clusters at all four corners
-  // fore and aft.
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      rcs(g, m, 7.65, sx, sz, 1.45);
-      rcs(g, m, 18.4, sx, sz);
-      rcs(g, m, 4.2, sx, sz);
+}
+
+function wear(pen, face, w, h) {
+  for (let i = 0; i < 45; i += 1) {
+    const x = pattern(i * 11, face + 20) * w;
+    const y = pattern(i * 7, face + 74) * h;
+    const length = 9 + 48 * pattern(i, face + 40);
+    const streak = pen.createLinearGradient(x, y, x + 4, y + length);
+    streak.addColorStop(0, i % 3 ? 'rgba(11,15,18,0.19)' : 'rgba(222,215,193,0.29)');
+    streak.addColorStop(1, 'rgba(161,154,145,0)');
+    pen.fillStyle = streak;
+    pen.fillRect(x, y, 2 + i % 5, length);
+  }
+  for (let i = 0; i < 2550; i += 1) {
+    const x = pattern(i, face + 3) * w;
+    const y = pattern(i, face + 43) * h;
+    const grain = pattern(i, face + 11);
+    pen.fillStyle = i % 3 ? 'rgba(18,24,27,0.25)' : 'rgba(222,219,201,0.32)';
+    pen.fillRect(x, y, 0.75 + grain * 2.6, 0.9 + grain * 1.6);
+  }
+  for (let i = 0; i < 56; i += 1) {
+    const x = pattern(i * 5, face + 63) * w;
+    const y = pattern(i * 3, face + 13) * h;
+    pen.fillStyle = i % 3 ? 'rgba(41,33,29,0.22)' : 'rgba(211,218,209,0.26)';
+    pen.fillRect(x, y, 0.8 + (i % 5) * 0.8, 4 + (i % 11) * 3);
+  }
+}
+
+function atlas({ pale = false, heightMap = false } = {}) {
+  const { width, height } = ATLAS;
+  const made = canvasTex(width, height, (pen) => eachFacet((face, x, y, w, h) => {
+    pen.save();
+    pen.translate(x, y);
+    pen.beginPath();
+    pen.rect(-2, -2, w + 4, h + 4);
+    pen.clip();
+    pen.fillStyle = heightMap ? '#A8A8A8' : (pale ? '#A6ABAD' : '#4B5157');
+    pen.fillRect(-2, -2, w + 4, h + 4);
+    plates(pen, face, w, h, heightMap, pale, false);
+    if (!heightMap) liveryArt(pen, face, w, h, pale);
+    plates(pen, face, w, h, heightMap, pale, true);
+    if (!heightMap) wear(pen, face, w, h);
+    pen.restore();
+  }));
+  if (heightMap) made.colorSpace = THREE.NoColorSpace;
+  return made;
+}
+
+let finishMaps;
+function finishes() {
+  finishMaps ??= { s4: atlas(), s2: atlas({ pale: true }), relief: atlas({ heightMap: true }) };
+  const skin = std('#FFFFFF', { rough: 0.59, metal: 0.41, emissive: '#FFFFFF', ei: 0.075 });
+  skin.map = skin.emissiveMap = finishMaps.s4;
+  skin.bumpMap = finishMaps.relief;
+  skin.bumpScale = 0.042;
+  skin.roughnessMap = finishMaps.relief;
+  skin.roughness = 0.91;
+  return {
+    skin,
+    frame: std('#464F58', { rough: 0.68, metal: 0.40, emissive: '#242C33', ei: 0.16 }),
+    edge: std('#75828A', { rough: 0.52, metal: 0.48, emissive: '#333D44', ei: 0.18 }),
+    tread: std('#343F48', { rough: 0.76, metal: 0.28, emissive: '#252A30', ei: 0.15 }),
+    void: std('#26313B', { rough: 0.86, metal: 0.19, emissive: '#1A2129', ei: 0.14 }),
+    alloy: std('#838480', { rough: 0.68, metal: 0.44, emissive: '#2C363A', ei: 0.14 }),
+    red: std('#924346', { rough: 0.73, metal: 0.24, emissive: '#57272B', ei: 0.17 }),
+    warning: std('#C2A167', { rough: 0.72, metal: 0.22, emissive: '#493A21', ei: 0.19 }),
+    blue: basic('#9CD6FF', { fog: false }),
+    white: basic('#E8F3F9', { fog: false }),
+    mark: basic('#F27567', { fog: false }),
+  };
+}
+
+function facet(face, y, u, off = 0) {
+  const points = corners(outer(y));
+  const [x, z] = points[face];
+  const [x1, z1] = points[(face + 1) % 8];
+  const dx = x1 - x;
+  const dz = z1 - z;
+  const length = Math.hypot(dx, dz);
+  return [mix(x, x1, u) - dz / length * off, y, mix(z, z1, u) + dx / length * off];
+}
+
+function skinUV(face, y, u) {
+  const { w, h, gap, width, height } = ATLAS;
+  const x = (face % 4) * (w + 2 * gap) + gap + w * u;
+  const py = Math.floor(face / 4) * (h + 2 * gap) + gap + courseY(y, h);
+  return [x / width, 1 - py / height];
+}
+
+function skinQuads() {
+  return { positions: [], uvs: [], indices: [] };
+}
+
+function quad(surface, face, a, b, c, d) {
+  const start = surface.positions.length / 3;
+  for (const [y, u, off] of [a, b, c, d]) {
+    surface.positions.push(...facet(face, y, u, off));
+    surface.uvs.push(...skinUV(face, y, u));
+  }
+  if (a.some((value, i) => value !== b[i])) surface.indices.push(start, start + 1, start + 2);
+  surface.indices.push(start, start + 2, start + 3);
+}
+
+function addSkin(parent, surface, material, name) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(surface.positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(surface.uvs, 2));
+  geo.setIndex(surface.indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = name;
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function patch(surface, face, y0, y1, u0, u1, off = 0) {
+  const rows = [y0, ...BENDS.filter((y) => y0 < y && y < y1), y1];
+  for (let i = 1; i < rows.length; i += 1) {
+    const [a, b] = [rows[i - 1], rows[i]];
+    quad(surface, face, [a, u0, off], [a, u1, off], [b, u1, off], [b, u0, off]);
+  }
+}
+
+function skinOpening(face, y0, y1, left, right) {
+  const at = (y0 + y1) / 2;
+  const axis = face === DORSAL ? 0 : 2;
+  const start = facet(face, at, 0)[axis];
+  const range = facet(face, at, 1)[axis] - start;
+  return { y0, y1, u0: (left - start) / range, u1: (right - start) / range };
+}
+
+const ENTRY = skinOpening(PORT, DOOR.y0, DOOR.y1, -DOOR.half, DOOR.half);
+const CARGO = skinOpening(DORSAL, CARGO_HATCH.y - CARGO_HATCH.length / 2, CARGO_HATCH.y + CARGO_HATCH.length / 2,
+  CARGO_HATCH.x - CARGO_HATCH.width / 2, CARGO_HATCH.x + CARGO_HATCH.width / 2);
+const BAY = { y0: 7.89, y1: 9.99, u0: 0.13, u1: 0.90 };
+const TRENCH = { y0: 10.67, y1: 14.85, u0: 0.09, u1: 0.25 };
+
+function holeWalls(surface, face, { y0, y1, u0, u1 }, depth) {
+  quad(surface, face, [y0, u0, 0], [y0, u1, 0], [y0, u1, -depth], [y0, u0, -depth]);
+  quad(surface, face, [y1, u1, 0], [y1, u0, 0], [y1, u0, -depth], [y1, u1, -depth]);
+  const rows = [y0, ...BENDS.filter((y) => y0 < y && y < y1), y1];
+  for (let i = 1; i < rows.length; i += 1) {
+    const [a, b] = [rows[i - 1], rows[i]];
+    quad(surface, face, [b, u0, 0], [a, u0, 0], [a, u0, -depth], [b, u0, -depth]);
+    quad(surface, face, [a, u1, 0], [b, u1, 0], [b, u1, -depth], [a, u1, -depth]);
+  }
+}
+
+function cutFacet(surface, face, openings) {
+  let y = TAIL;
+  for (const hole of openings) {
+    const { y0, y1, u0, u1, depth } = hole;
+    patch(surface, face, y, y0, 0, 1);
+    patch(surface, face, y0, y1, 0, u0);
+    patch(surface, face, y0, y1, u1, 1);
+    holeWalls(surface, face, hole, depth);
+    if (hole.floor) patch(surface, face, y0, y1, u0, u1, -depth);
+    y = y1;
+  }
+  patch(surface, face, y, NOSE, 0, 1);
+}
+
+// A raised slab follows a facet, with an eight-sided face and sloped cheeks.
+function raised(surface, face, y0, y1, u0, u1, depth) {
+  const d = Math.min((y1 - y0) * 0.19, 0.22);
+  const u = (u1 - u0) * 0.15;
+  const lower = [[y0, u0], [y0, u1], [y0, u1], [y1, u1], [y1, u1], [y1, u0], [y1, u0], [y0, u0]];
+  const upper = [[y0 + d * 0.35, u0 + u], [y0 + d * 0.35, u1 - u], [y0 + d, u1], [y1 - d, u1],
+    [y1 - d * 0.35, u1 - u], [y1 - d * 0.35, u0 + u], [y1 - d, u0], [y0 + d, u0]];
+  const high = (i) => [...upper[i], depth];
+  for (let i = 0; i < upper.length; i += 1) {
+    const n = (i + 1) % upper.length;
+    quad(surface, face, [...lower[i], 0], [...lower[n], 0], high(n), high(i));
+  }
+  quad(surface, face, high(0), high(1), high(2), high(7));
+  quad(surface, face, high(7), high(2), high(3), high(6));
+  quad(surface, face, high(6), high(3), high(4), high(5));
+}
+
+function armour(parent, m) {
+  const shell = skinQuads();
+  for (let face = 0; face < 8; face += 1) {
+    const holes = [];
+    if (face === PORT) holes.push({ ...ENTRY, depth: 0.55 });
+    if (face === DORSAL) holes.push({ ...CARGO, depth: 0.91 });
+    if (face === PORT || face === STARBOARD) holes.push({ ...BAY, depth: 0.29, floor: true }, { ...TRENCH, depth: 0.13, floor: true });
+    if (face === DORSAL) holes.push({ y0: 16.91, y1: 17.67, u0: 0.30, u1: 0.70, depth: 0.26, floor: true });
+    cutFacet(shell, face, holes);
+  }
+  for (const face of [PORT, STARBOARD]) {
+    raised(shell, face, 10.66, 12.86, 0.28, 0.98, 0.28);
+    raised(shell, face, 12.96, 13.56, 0.30, 0.94, 0.24);
+    raised(shell, face, 5.42, 5.93, 0.03, 0.95, face === PORT ? 0.43 : 0.27);
+    if (face === PORT) raised(shell, face, 3.35, 5.30, 0.04, 0.25, 0.12);
+    else raised(shell, face, 3.35, 5.30, 0.12, 0.88, 0.16);
+  }
+  for (const face of [0, 2, 4, 6]) {
+    raised(shell, face, 3.24, 5.57, 0.02, 0.98, 0.15);
+    raised(shell, face, 6.02, 7.38, 0.08, 0.92, 0.12);
+    raised(shell, face, 10.66, 12.91, 0.05, 0.95, 0.21);
+    raised(shell, face, 15.58, 16.85, 0.08, 0.94, 0.09);
+  }
+  raised(shell, DORSAL, 10.78, 12.91, 0.15, 0.88, 0.74);
+  raised(shell, VENTRAL, 10.28, 12.97, 0.07, 0.93, 0.98);
+  raised(shell, VENTRAL, 14.02, 14.69, 0.09, 0.88, 0.43);
+  raised(shell, DORSAL, 14.07, 14.94, 0.21, 0.79, 0.14);
+  for (const [face, y, u] of [[DORSAL, 3.38, 0.12], [DORSAL, 4.16, 0.62], [VENTRAL, 3.80, 0.15], [VENTRAL, 4.63, 0.54]]) {
+    raised(shell, face, y, y + 0.53, u, u + 0.30, 0.046);
+  }
+  addSkin(parent, shell, m.skin, 'rocinante-armour');
+  for (const [y, material, top] of [[TAIL, m.frame, false], [NOSE, m.tread, true]]) {
+    prism(parent, material, [[y, corners(outer(y))]], { cap: top ? 'top' : 'bottom' });
+  }
+}
+
+function prism(parent, material, rings, { cap = 'both', name = '' } = {}) {
+  const geo = new THREE.BufferGeometry();
+  const points = [];
+  const indices = [];
+  const n = rings[0][1].length;
+  for (const [y, ring] of rings) for (const [x, z] of ring) points.push(x, y, z);
+  for (let row = 1; row < rings.length; row += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const a = (row - 1) * n + i;
+      const b = (row - 1) * n + (i + 1) % n;
+      indices.push(a, b, b + n, a, b + n, a + n);
+    }
+  }
+  const top = (rings.length - 1) * n;
+  for (let i = 1; i < n - 1; i += 1) {
+    if (cap === 'bottom' || cap === 'both') indices.push(0, i + 1, i);
+    if (cap === 'top' || cap === 'both') indices.push(top, top + i, top + i + 1);
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = name;
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function chamfered(wide, deep, trim, x = 0, z = 0) {
+  return corners({ hw: wide / 2, zf: deep / 2, zb: -deep / 2, c: trim })
+    .map(([a, b]) => [x + a, z + b]);
+}
+
+function fitting(parent, face, y, u, off = 0) {
+  const origin = new THREE.Vector3(...facet(face, y, u, off));
+  const across = new THREE.Vector3(...facet(face, y, 1)).sub(new THREE.Vector3(...facet(face, y, 0))).normalize();
+  const along = new THREE.Vector3(...facet(face, y + 0.02, u, off)).sub(new THREE.Vector3(...facet(face, y - 0.02, u, off))).normalize();
+  const out = new THREE.Vector3().crossVectors(across, along).normalize();
+  const up = new THREE.Vector3().crossVectors(out, across);
+  const group = new THREE.Group();
+  group.position.copy(origin);
+  group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, out));
+  parent.add(group);
+  return group;
+}
+
+function beam(parent, mat, a, b, width, depth = width) {
+  const start = new THREE.Vector3(...a);
+  const end = new THREE.Vector3(...b);
+  const at = start.clone().lerp(end, 0.5);
+  const mesh = box(parent, width, start.distanceTo(end), depth, mat, ...at, false);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.sub(start).normalize());
+  return mesh;
+}
+
+function collar(parent, mat, w, h, depth, x, y, z, trim = 0.14, rail = 0.065) {
+  const outline = [[-w / 2 + trim, -h / 2], [w / 2 - trim, -h / 2], [w / 2, -h / 2 + trim],
+    [w / 2, h / 2 - trim], [w / 2 - trim, h / 2], [-w / 2 + trim, h / 2],
+    [-w / 2, h / 2 - trim], [-w / 2, -h / 2 + trim]];
+  const at = ([a, b]) => [x + a, y + b, z];
+  for (let i = 0; i < outline.length; i += 1) beam(parent, mat, at(outline[i]), at(outline[(i + 1) % outline.length]), rail, depth);
+}
+
+// Bake the little static fittings together per finish. The deck gear and moving panels retain their pivots.
+function batch(parent) {
+  parent.updateMatrixWorld(true);
+  const local = parent.matrixWorld.clone().invert();
+  const materials = new Map();
+  parent.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.name || mesh.material.map || mesh.material.transparent) return;
+    const key = mesh.material;
+    if (!materials.has(key)) materials.set(key, []);
+    materials.get(key).push(mesh);
+  });
+  for (const [material, meshes] of materials) {
+    if (meshes.length < 2) continue;
+    const positions = [];
+    const normals = [];
+    for (const mesh of meshes) {
+      const matrix = local.clone().multiply(mesh.matrixWorld);
+      const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      geometry.applyMatrix4(matrix);
+      positions.push(...geometry.attributes.position.array);
+      normals.push(...geometry.attributes.normal.array);
+      geometry.dispose();
+      mesh.geometry.dispose();
+      mesh.removeFromParent();
+    }
+    const made = new THREE.BufferGeometry();
+    made.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    made.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    const mesh = new THREE.Mesh(made, material);
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  }
+}
+
+function placard(parent, wide, high, draw, x = 0, y = 0, z = 0) {
+  const texture = canvasTex(Math.ceil(wide * 260), Math.ceil(high * 260), draw);
+  const material = std('#FFFFFF', { rough: 0.72, metal: 0.14, emissive: '#FFFFFF', ei: 0.13 });
+  material.map = material.emissiveMap = texture;
+  material.transparent = true;
+  material.depthWrite = false;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+function badge(pen, w, h) {
+  octagon(pen, w * 0.03, h * 0.03, w * 0.94, h * 0.94, h * 0.21);
+  pen.fillStyle = '#973D33';
+  pen.fill();
+  inscribe(pen, 'GAS', w / 2, h * 0.46, w * 0.72, Math.round(h * 0.50), '#E0DCD0');
+  inscribe(pen, 'BERATNAS', w / 2, h * 0.77, w * 0.76, Math.round(h * 0.145), '#D6D3CB');
+  wear(pen, 12, w, h);
+}
+
+function horse(pen, w, h) {
+  // Horse-head stencil and its red name bar, as seen on the landed flank.
+  pen.save();
+  pen.scale(w / 120, h / 120);
+  pen.fillStyle = '#D0D1C6';
+  pen.beginPath();
+  pen.moveTo(20, 81);
+  pen.bezierCurveTo(26, 60, 38, 45, 53, 35);
+  pen.lineTo(49, 15);
+  pen.lineTo(65, 26);
+  pen.lineTo(75, 17);
+  pen.lineTo(78, 36);
+  pen.bezierCurveTo(89, 45, 90, 57, 103, 66);
+  pen.lineTo(96, 81);
+  pen.lineTo(78, 79);
+  pen.lineTo(69, 66);
+  pen.bezierCurveTo(63, 77, 75, 87, 83, 92);
+  pen.lineTo(22, 99);
+  pen.closePath();
+  pen.fill();
+  pen.fillStyle = '#454A50';
+  pen.fillRect(75, 48, 6, 4);
+  pen.strokeStyle = '#626367';
+  pen.lineWidth = 2.5;
+  pen.beginPath();
+  pen.moveTo(34, 85);
+  pen.quadraticCurveTo(36, 61, 58, 42);
+  pen.stroke();
+  pen.rotate(-0.11);
+  pen.fillStyle = '#8F3437';
+  pen.fillRect(13, 99, 98, 12);
+  inscribe(pen, 'ROCINANTE', 62, 105, 92, 9, '#E5DAD1', 1);
+  pen.restore();
+}
+
+function markings(parent) {
+  const pale = new THREE.Group();
+  const dark = new THREE.Group();
+  pale.name = 'rocinante-season-2-badges';
+  dark.name = 'rocinante-season-4-emblem';
+  parent.add(pale, dark);
+  for (const face of [PORT, STARBOARD]) {
+    const front = fitting(pale, face, 15.95, 0.47, 0.028);
+    placard(front, 0.94, 1.36, badge).rotation.z = Math.PI / 2;
+    const aft = fitting(pale, face, 4.32, face === PORT ? 0.17 : 0.53, face === PORT ? 0.136 : 0.176);
+    const aftWidth = face === PORT ? 0.96 : 1.55;
+    placard(aft, aftWidth, face === PORT ? 0.76 : 1.68, badge).rotation.z = Math.PI / 2;
+    const lower = fitting(dark, face, 4.37, face === PORT ? 0.83 : 0.62, face === PORT ? 0.014 : 0.176);
+    placard(lower, 0.67, 0.76, horse);
+  }
+  return { pale, dark };
+}
+
+export function livery(parts, season) {
+  const paint = parts?.paint;
+  if (!paint) return;
+  const pale = season === 2;
+  paint.skin.map = paint.skin.emissiveMap = pale ? finishMaps.s2 : finishMaps.s4;
+  paint.pale.visible = pale;
+  paint.dark.visible = !pale;
+}
+
+function actuator(parent, m, x, y0, y1, z, r) {
+  cyl(parent, r, r * 1.12, y1 - y0, m.frame, x, (y0 + y1) / 2, z, 6, false);
+  cyl(parent, r * 0.62, r * 0.62, (y1 - y0) * 0.47, m.edge, x, y1 + (y1 - y0) * 0.19, z, 6, false);
+  for (const y of [y0 + 0.04, y1 - 0.04]) cyl(parent, r * 1.18, r * 1.18, 0.055, m.alloy, x, y, z, 6, false);
+}
+
+function flankHardware(parent, m) {
+  for (const face of [PORT, STARBOARD]) {
+    const bay = fitting(parent, face, 8.94, 0.515, -0.244);
+    box(bay, 1.52, 1.99, 0.045, m.void, 0, 0, 0, false);
+    collar(bay, m.alloy, 1.72, 2.09, 0.15, 0, 0, 0.19, 0.20, 0.093);
+    box(bay, 0.92, 1.69, 0.09, m.frame, -0.16, 0, 0.066, false);
+    box(bay, 0.63, 1.66, 0.055, m.edge, -0.24, 0, 0.137, false);
+    actuator(bay, m, 0.43, -0.70, 0.56, 0.043, 0.115);
+    for (const y of [-0.61, -0.48, 0.51, 0.64]) box(bay, 0.16, 0.041, 0.015, m.void, -0.28, y, 0.17, false);
+    for (const y of [-0.84, 0.83]) box(bay, 0.095, 0.037, 0.013, m.blue, 0.58, y, 0.22, false);
+
+    for (const u of [0.13, 0.21]) {
+      for (const [ya, yb] of [[10.79, 12.18], [12.30, 13.61], [13.78, 14.71]]) {
+        beam(parent, m.edge, facet(face, ya, u, -0.045), facet(face, yb, u, -0.045), 0.027);
+        for (const y of [ya, yb]) beam(parent, m.frame, facet(face, y, u, -0.121), facet(face, y, u, -0.045), 0.034);
+      }
+    }
+    const upper = fitting(parent, face, 13.103, 0.85, 0.23);
+    box(upper, 0.24, 0.58, 0.048, m.frame, 0, 0, 0, false);
+    for (let i = 0; i < 5; i += 1) box(upper, 0.185, 0.038, 0.028, m.edge, 0, i * 0.085 - 0.19, 0.03, false);
+    box(upper, 0.18, 0.031, 0.016, m.blue, 0, 0.24, 0.033, false);
+
+    const skirt = fitting(parent, face, 5.66, 0.53, 0.255);
+    for (const x of [-0.43, -0.20, 0.20, 0.43]) box(skirt, 0.10, 0.15, 0.043, m.frame, x, -0.02, 0, false);
+    const service = fitting(parent, face, 6.24, 0.62, 0.02);
+    box(service, 0.18, 0.50, 0.06, m.void, 0, 0, 0.02, false);
+    for (let i = 0; i < 5; i += 1) box(service, 0.14, 0.038, 0.055, m.edge, 0, i * 0.075 - 0.15, 0.045, false);
+  }
+
+  // Smoothed corners on the belly panel are defined by the raised octagonal rim.
+  const belly = fitting(parent, VENTRAL, 11.56, 0.5, 0.904);
+  belly.position.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(belly.quaternion), 0.10);
+  belly.scale.set(1.40, 1.20, 1);
+  box(belly, 1.40, 2.03, 0.045, m.frame, 0, 0, 0, false);
+  collar(belly, m.alloy, 1.56, 2.18, 0.105, 0, 0, 0.036, 0.21, 0.094);
+  for (const x of [-0.48, 0.48]) {
+    box(belly, 0.11, 0.038, 0.026, m.mark, x, -0.81, 0.057, false);
+    box(belly, 0.093, 0.079, 0.038, m.alloy, x, 0.77, 0.038, false);
+  }
+  beam(belly, m.edge, [-0.55, 0.67, 0.03], [0.55, 0.67, 0.03], 0.035);
+  beam(belly, m.tread, [-0.59, -0.22, 0.03], [0.59, -0.22, 0.03], 0.037);
+  placard(belly, 0.91, 1.45, (pen, w, h) => {
+    pen.strokeStyle = '#7A8385';
+    pen.lineWidth = 2;
+    pen.strokeRect(w * 0.05, h * 0.13, w * 0.9, h * 0.76);
+    for (const y of [0.32, 0.54, 0.74]) {
+      pen.fillStyle = '#333A3D';
+      pen.fillRect(w * 0.10, h * y, w * 0.80, 4);
+      pen.fillStyle = '#88908F';
+      pen.fillRect(w * 0.70, h * y - 12, w * 0.09, 3);
+    }
+    inscribe(pen, 'SERVICE  04', w / 2, h * 0.83, w * 0.72, 18, '#ADB1A7', 2);
+  }, 0, 0, 0.024);
+
+  const dorsal = fitting(parent, DORSAL, 11.77, 0.50, 0.454);
+  collar(dorsal, m.edge, 2.01, 2.13, 0.096, 0, 0, 0.006, 0.21);
+  for (const x of [-0.77, 0.77]) {
+    for (const y of [-0.8, 0.8]) box(dorsal, 0.105, 0.065, 0.063, m.alloy, x, y, 0.033, false);
+  }
+  const maze = fitting(parent, DORSAL, 9.58, 0.50, 0.03);
+  box(maze, 1.20, 1.17, 0.075, m.frame, 0, 0, 0, false);
+  collar(maze, m.edge, 1.15, 1.14, 0.078, 0, 0, 0.039, 0.05, 0.035);
+  for (let i = 0; i < 4; i += 1) {
+    const span = 0.47 - i * 0.103;
+    const path = [[span, -span], [-span, -span], [-span, span], [span, span], [span, -span + 0.13]];
+    for (let j = 1; j < path.length; j += 1) {
+      beam(maze, m.alloy, [...path[j - 1], 0.062], [...path[j], 0.062], 0.033, 0.021);
+    }
+  }
+}
+
+function cargo(parent, m) {
+  const { x, y, z, width, length } = CARGO_HATCH;
+  const chamber = new THREE.Group();
+  chamber.name = 'rocinante-dorsal-cargo';
+  parent.add(chamber);
+  box(chamber, width - 0.055, length - 0.08, 0.045, m.tread, x, y, z - 0.912, false);
+  collar(chamber, m.edge, width + 0.14, length + 0.13, 0.14, x, y, z + 0.025, 0.16);
+  collar(chamber, m.frame, width + 0.30, length + 0.28, 0.085, x, y, z + 0.001, 0.19, 0.075);
+  for (const side of [-1, 1]) {
+    const edge = x + side * (width / 2 - 0.09);
+    box(chamber, 0.042, length * 0.82, 0.025, m.blue, edge, y, z - 0.23, false);
+    box(chamber, 0.14, length * 0.86, 0.18, m.alloy, edge, y, z - 0.78, false);
+    box(chamber, 0.075, length * 0.82, 0.055, m.edge, edge, y, z - 0.50, false);
+    for (let i = 0; i < 3; i += 1) {
+      const at = y - 0.54 + i * 0.48;
+      beam(chamber, m.blue, [x, at + 0.17, z - 0.883], [x + side * 0.45, at, z - 0.883], 0.071, 0.013);
+    }
+  }
+  batch(chamber);
+
+  const lid = new THREE.Group();
+  lid.name = 'rocinante-cargo-lid';
+  lid.position.set(x, y + length / 2, z + 0.033);
+  parent.add(lid);
+  const surface = skinQuads();
+  raised(surface, DORSAL, CARGO.y0 + 0.04, CARGO.y1 - 0.03, CARGO.u0 + 0.008, CARGO.u1 - 0.008, 0.093);
+  const lidSkin = addSkin(lid, surface, m.skin, 'rocinante-cargo-lid-armour');
+  lidSkin.position.copy(lid.position).negate();
+  box(lid, width - 0.07, length - 0.065, 0.125, m.frame, 0, -length / 2, 0, false);
+  collar(lid, m.edge, width - 0.19, length - 0.16, 0.051, 0, -length / 2, 0.092, 0.13, 0.036);
+  for (const side of [-1, 1]) {
+    const hinge = cyl(lid, 0.092, 0.092, width * 0.24, m.alloy, side * width * 0.24, 0, 0.01, 8, false);
+    hinge.rotation.z = Math.PI / 2;
+    box(lid, 0.12, 0.08, 0.036, m.red, side * width * 0.32, -length + 0.15, 0.104, false);
+    beam(lid, m.edge, [side * 0.53, -0.21, -0.081], [side * 0.53, -length + 0.18, -0.081], 0.049);
+  }
+  batch(lid);
+  return lid;
+}
+
+export function cargoHatch(parts, progress) {
+  if (parts?.cargoLid) parts.cargoLid.rotation.x = CARGO_SWING * smooth(clamp(progress));
+}
+
+function arrowTube(parent, material, start, end, base, tip, sides = 8) {
+  const a = new THREE.Vector3(...start);
+  const b = new THREE.Vector3(...end);
+  const cylinder = cyl(parent, tip, base, a.distanceTo(b), material, ...a.clone().lerp(b, 0.5), sides, false);
+  cylinder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
+  return cylinder;
+}
+
+function nose(parent, m) {
+  for (const [x, z, start, end, style] of [
+    [-0.84, 0.03, 17.02, 19.96, 'red'],
+    [0.88, -0.96, 16.94, 19.91, 'spade'],
+    [0.03, -0.49, 17.72, 19.45, 'white'],
+  ]) {
+    const at = (height, farther = 0) => [x + Math.sign(x) * farther, height, z];
+    beam(parent, m.tread, at(start - 0.52), at(start + 0.31, 0.07), 0.24, 0.28);
+    if (style !== 'white') beam(parent, m.alloy, at(start - 0.42, -0.20), at(start + 0.42, 0.07), 0.12, 0.17);
+    arrowTube(parent, m.frame, at(start), at(end - 0.04, 0.16), 0.107, 0.038);
+    arrowTube(parent, m.edge, at(start + 0.42, 0.035), at(start + 0.61, 0.05), 0.121, 0.099);
+    arrowTube(parent, m.alloy, at(end - 0.57, 0.128), at(end - 0.46, 0.135), 0.058, 0.054, 6);
+    if (style === 'spade') {
+      const [sx, , sz] = at(end, 0.16);
+      prism(parent, m.edge, [
+        [end - 0.38, chamfered(0.09, 0.075, 0.019, sx, sz)],
+        [end - 0.28, chamfered(0.19, 0.08, 0.023, sx, sz - 0.004)],
+        [end - 0.06, chamfered(0.21, 0.061, 0.021, sx, sz - 0.015)],
+        [end, chamfered(0.13, 0.048, 0.017, sx, sz - 0.019)],
+      ]);
+    } else {
+      arrowTube(parent, style === 'red' ? m.mark : m.white, at(end - 0.075, 0.16), at(end, 0.16), 0.047, 0.034);
     }
   }
 
-  // The name up the dorsal face, lying in it as it leans back.
-  const NAME = { y: 10.9, long: 4.4 };
-  const name = sign(g, NAME.long, 0.62, (pen, w, h) => {
-    const font = fitFont(pen, 'ROCINANTE', w * 0.86, Math.round(h * 0.72), FACE, 700, 6);
-    text(pen, 'ROCINANTE', w * 0.5, h * 0.62, { font, color: '#E4E2DA', align: 'center', base: 'middle', track: '6px' });
-    pen.fillStyle = RED;
-    pen.fillRect(w * 0.05, h * 0.08, w * 0.9, h * 0.08);
-  }, { x: 0, y: NAME.y, z: outer(NAME.y).zf + 0.02, rz: Math.PI / 2, ppm: 120, transparent: true });
-  name.rotation.x = -Math.atan(lean(NAME.y, 'zf'));
+  // Angular bays contain small opaque hull-camera apertures.
+  const recess = m.alloy.clone();
+  recess.side = THREE.DoubleSide;
+  for (const face of [PORT, STARBOARD, VENTRAL]) {
+    const array = fitting(parent, face, 16.57, 0.51, 0.039);
+    const ventral = face === VENTRAL;
+    array.scale.set(ventral ? 1.35 : 1.18, 1.40, 1.25);
+    box(array, 0.99, 0.68, 0.026, m.void, 0, 0, 0.009, false);
+    const plate = new THREE.Shape(chamfered(1.04, 0.72, 0.09).map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const [x, y, radius] of [[-0.22, -0.09, 0.15], [0.02, 0.13, 0.16], [0.26, -0.09, 0.14]]) {
+      const twist = x > 0 ? -0.24 : 0.32;
+      const points = Array.from({ length: 3 }, (_, i) => {
+        const theta = twist + i * Math.PI * 2 / 3;
+        return new THREE.Vector2(x + radius * 1.28 * Math.sin(theta), y - radius * 1.28 * Math.cos(theta));
+      });
+      plate.holes.push(new THREE.Path(points));
+      const rim = points.map(({ x, y }) => [x, y, 0.237]);
+      const throat = points.map((p) => [mix(x, p.x, 0.55), mix(y, p.y, 0.55), 0.028]);
+      const walls = [];
+      for (let i = 0; i < rim.length; i += 1) {
+        const next = (i + 1) % rim.length;
+        walls.push(...rim[i], ...rim[next], ...throat[next], ...rim[i], ...throat[next], ...throat[i]);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(walls, 3));
+      geometry.computeVertexNormals();
+      array.add(new THREE.Mesh(geometry, recess));
+      box(array, 0.025, 0.016, 0.013, x > 0 ? m.blue : m.alloy, x, y, 0.041, false);
+    }
+    const fascia = new THREE.Mesh(new THREE.ShapeGeometry(plate), m.frame);
+    fascia.position.z = 0.237;
+    array.add(fascia);
+  }
+}
 
-  // The Epstein drive: the shroud ring under the skirt's lip, the wide bell flaring nearly to the
-  // deck with its two reinforcing rings and its heavy lip, and the inner disc that glows when it
-  // burns.
-  const BELL = { top: 2.0, foot: 0.24, neck: 1.3, mouth: 2.35 };
-  const bellR = (y) => BELL.mouth + (BELL.neck - BELL.mouth) * (y - BELL.foot) / (BELL.top - BELL.foot);
-  const bell = std('#2B2E32', { rough: 0.4, metal: 0.65 });
-  cyl(g, 1.75, 1.75, 0.22, m.plate, 0, 2.1, 0, 20);
-  cyl(g, BELL.neck, BELL.mouth, BELL.top - BELL.foot, bell, 0, (BELL.top + BELL.foot) / 2, 0, 28);
-  for (const y of [1.0, 1.6]) cyl(g, bellR(y) + 0.05, bellR(y) + 0.05, 0.1, m.plate, 0, y, 0, 28, false);
-  cyl(g, BELL.mouth + 0.12, BELL.mouth + 0.12, 0.18, m.plate, 0, BELL.foot + 0.09, 0, 28);
-  cyl(g, BELL.mouth + 0.13, BELL.mouth + 0.13, 0.04, m.accent, 0, BELL.foot + 0.2, 0, 28, false);
-  const core = basic('#1A2C3C', { fog: false });
-  cyl(g, BELL.mouth - 0.1, BELL.mouth - 0.1, 0.02, core, 0, BELL.foot - 0.02, 0, 28, false);
-  const flame = glow(g, '#BFE4FF', 4.5, 0, 0.1, 0, 0);
-  flame.visible = false;
-  flame.scale.setScalar(0.001);                    // out, so the berth measures the hull, not the plume
+function mounts(parent, m) {
+  const aft = fitting(parent, DORSAL, 4.83, 0.79, 0.02);
+  box(aft, 0.46, 0.93, 0.22, m.frame, 0, 0, 0.12, false);
+  box(aft, 0.32, 0.72, 0.081, m.alloy, 0, 0, 0.256, false);
+  arrowTube(aft, m.edge, [0, 0.12, 0.28], [0, 1.79, 0.41], 0.097, 0.047);
+  arrowTube(aft, m.frame, [0, 0.43, 0.305], [0, 0.77, 0.33], 0.108, 0.092);
+  arrowTube(aft, m.alloy, [0, 1.60, 0.394], [0, 1.79, 0.41], 0.065, 0.058);
 
-  // Four landing legs at the corners of the engineering block, each folding up into its root.
+  for (const [face, y] of [[6, 5.08], [0, 9.76], [4, 9.71], [2, 13.25], [6, 13.25], [4, 5.16]]) {
+    const pocket = fitting(parent, face, y, 0.5, 0.065);
+    box(pocket, 0.34, 0.43, 0.13, m.tread, 0, 0, 0.035, false);
+    const turn = cyl(pocket, 0.13, 0.16, 0.116, m.frame, 0, -0.03, 0.14, 8, false);
+    turn.rotation.x = Math.PI / 2;
+    for (const x of [-0.055, 0.055]) {
+      arrowTube(pocket, m.edge, [x, -0.03, 0.173], [x, 0.28, 0.257], 0.032, 0.020, 6);
+    }
+  }
+
+  // A sculpted recess and rim read as a single opening underneath the bow armour.
+  const launcher = fitting(parent, VENTRAL, 15.09, 0.48, 0.21);
+  collar(launcher, m.alloy, 0.70, 0.82, 0.23, 0, 0, 0.074, 0.14);
+  box(launcher, 0.53, 0.67, 0.014, m.void, 0, 0, 0.017, false);
+  for (const x of [-0.16, 0.16]) box(launcher, 0.09, 0.43, 0.055, m.frame, x, -0.042, 0.031, false);
+  return launcher;
+}
+
+function torpedo(launcher, m) {
+  const group = new THREE.Group();
+  group.name = 'rocinante-torpedo-shot';
+  launcher.add(group);
+  cyl(group, 0.060, 0.052, 0.39, m.alloy, 0, 0, 0, 8, false);
+  cyl(group, 0.028, 0.060, 0.09, m.red, 0, 0.23, 0, 8, false);
+  box(group, 0.18, 0.11, 0.034, m.frame, 0, -0.13, 0, false);
+  group.rotation.x = 0.39;
+  group.visible = false;
+  group.scale.setScalar(0.001);
+  return group;
+}
+
+export function torpedoAt(parts, progress) {
+  const projectile = parts?.torpedo;
+  if (!projectile) return;
+  const p = clamp(progress);
+  projectile.visible = p > 0 && p < 1;
+  projectile.scale.setScalar(projectile.visible ? 1 : 0.001);
+  projectile.position.set(0, -0.14 + p * 3.2, 0.11 + p * 2.05);
+}
+
+const BELL = { lip: 0.25, radius: 2.04, top: 1.88, segments: 24 };
+
+function wheel(radius, points, direction = 1) {
+  return Array.from({ length: points }, (_, i) => {
+    const phi = direction * i / points * 2 * Math.PI;
+    return [radius * Math.sin(phi), radius * Math.cos(phi)];
+  });
+}
+
+function bellRing(parent, material, profile, direction = 1) {
+  return prism(parent, material, profile.map(([y, radius]) => [y, wheel(radius, BELL.segments, direction)]), { cap: 'none' });
+}
+
+function engine(parent, m) {
+  const { lip, radius, segments, top } = BELL;
+  const drum = new THREE.Group();
+  drum.name = 'epstein-bell';
+  parent.add(drum);
+  bellRing(drum, m.frame, [[lip, radius], [0.68, 2.00], [1.05, 1.94], [1.47, 1.86], [top, 1.65]]);
+  for (const [y, r, h, mat] of [
+    [0.27, 2.057, 0.075, m.edge], [0.42, 2.066, 0.108, m.alloy],
+    [0.74, 2.026, 0.047, m.edge], [1.04, 1.974, 0.084, m.frame],
+    [1.26, 1.917, 0.043, m.edge], [1.48, 1.878, 0.069, m.alloy], [1.79, 1.758, 0.087, m.frame],
+  ]) bellRing(drum, mat, [[y - h / 2, r - 0.018], [y - h * 0.18, r], [y + h / 2, r - 0.034]]);
+
+  // A rounded lip turns into a recessed, narrowing chamber.
+  const lipMetal = m.edge.clone();
+  lipMetal.emissiveIntensity = 0.8;
+  bellRing(drum, lipMetal, [[lip, radius], [lip - 0.025, 2.00], [lip - 0.025, 1.91], [lip + 0.05, 1.87]]);
+  bellRing(drum, m.tread, [[lip + 0.048, 1.875], [0.47, 1.81], [0.70, 1.67], [1.09, 1.40], [1.45, 0.92]], -1);
+  bellRing(drum, m.edge, [[0.73, 1.657], [0.77, 1.62], [0.80, 1.616]], -1);
+  bellRing(drum, m.frame, [[1.19, 1.28], [1.23, 1.22], [1.28, 1.20]], -1);
+
+  for (let i = 0; i < 16; i += 1) {
+    const phi = (i + 0.5) * Math.PI / 8;
+    const at = (r, y) => [r * Math.sin(phi), y, r * Math.cos(phi)];
+    const notch = box(drum, 0.27, 0.23, 0.14, i % 2 ? lipMetal : m.alloy, ...at(2.035, 0.37), false);
+    notch.rotation.y = phi;
+    if (i % 2 === 0) box(drum, 0.10, 0.06, 0.018, m.tread, ...at(2.11, 0.40), false).rotation.y = phi;
+    for (const [a, b] of [[[2.005, 0.48], [1.96, 0.97]], [[1.934, 1.1], [1.83, 1.58]]]) {
+      beam(drum, m.tread, at(...a), at(...b), 0.026, 0.025);
+    }
+    beam(drum, m.frame, at(1.84, 0.42), at(0.99, 1.39), 0.043, 0.034);
+  }
+  const core = basic('#11161D', { fog: false });
+  const ignition = cyl(drum, 0.89, 0.88, 0.045, core, 0, 1.46, 0, segments, false);
+  ignition.name = 'epstein-ignition';
+  const diffuser = cyl(drum, 0.55, 0.46, 0.16, m.void, 0, 1.43, 0, 12, false);
+  diffuser.name = 'epstein-ignition-diffuser';
+
+  const cage = new THREE.Group();
+  cage.name = 'rocinante-engine-cage';
+  parent.add(cage);
+  const hullRing = [[2.15, 1.73], [2.66, 1.02], [2.66, -1.01], [2.15, -1.73],
+    [-2.15, -1.73], [-2.66, -1.01], [-2.66, 1.02], [-2.15, 1.73]];
+  const baseRing = [[1.63, 1.59], [2.19, 0.81], [2.19, -0.81], [1.63, -1.59],
+    [-1.63, -1.59], [-2.19, -0.81], [-2.19, 0.81], [-1.63, 1.59]];
+  const mount = (i) => [hullRing[i][0], 3.18, hullRing[i][1]];
+  const foot = (i) => [baseRing[i][0], 1.29, baseRing[i][1]];
+  for (let i = 0; i < 8; i += 1) {
+    const next = (i + 1) % 8;
+    const a = mount(i);
+    const b = mount(next);
+    const c = foot(i);
+    const d = foot(next);
+    beam(cage, m.edge, a, c, 0.135, 0.19);
+    beam(cage, m.frame, a, b, 0.182, 0.18);
+    beam(cage, m.frame, c, d, 0.13, 0.17);
+    beam(cage, m.alloy, i % 2 ? b : a, i % 2 ? c : d, 0.082, 0.11);
+    const middle = a.map((n, k) => mix(n, c[k], 0.28));
+    box(cage, 0.21, 0.24, 0.20, m.frame, ...middle, false);
+    if (i % 2 === 0) {
+      const [x, , z] = a;
+      const side = Math.sign(x);
+      const back = Math.sign(z);
+      const vent = [side * 2.29, 2.56, back * 1.61];
+      beam(cage, m.edge, a, vent, 0.124);
+      arrowTube(cage, m.frame, [x * 0.88, 2.57, z * 0.87], vent, 0.103, 0.119, 8);
+      arrowTube(cage, m.void, vent, [vent[0] + side * 0.026, 2.56, vent[2] + back * 0.026], 0.071, 0.072, 8);
+      box(cage, 0.087, 0.075, 0.07, m.blue, x + side * 0.067, 3.17, z + back * 0.065, false);
+      box(cage, 0.065, 0.07, 0.065, m.white, c[0] + side * 0.08, c[1] + 0.045, c[2] + back * 0.055, false);
+      glow(cage, '#88C5FF', 0.23, x + side * 0.078, 3.17, z + back * 0.078, 0.31);
+      actuator(cage, m, x * 0.58, 1.66, 2.55, z * 0.75, 0.123);
+    }
+  }
+  batch(drum);
+  batch(cage);
+  return driveAt(parent, { at: [0, lip - 0.025, 0], radius: 1.86, core, lip: lipMetal });
+}
+
+function landingGear(parent, m) {
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const top = [sx * 2.3, 3.8, sz * 1.65];
       const foot = [sx * 3.3, 0.22, sz * 2.55];
-      const gear = leg(g, top);
-      strut(gear, top, foot, 0.3, m.dark);
-      strut(gear, [sx * 1.7, 2.35, sz * 1.25], [sx * 2.95, 1.45, sz * 2.25], 0.18, m.plate);
-      cyl(gear, 0.45, 0.5, 0.18, m.dark, foot[0], 0.09, foot[2], 10);
+      const gear = leg(parent, top);
+      beam(gear, m.edge, top, foot, 0.21, 0.24);
+      beam(gear, m.frame, [sx * 1.73, 2.56, sz * 1.33], [sx * 2.99, 1.30, sz * 2.27], 0.16);
+      prism(gear, m.tread, [
+        [0, chamfered(0.86, 0.85, 0.18, foot[0], foot[2])],
+        [0.145, chamfered(1.16, 1.02, 0.22, foot[0], foot[2])],
+        [0.30, chamfered(0.94, 0.88, 0.19, foot[0], foot[2])],
+      ]);
+      prism(gear, m.frame, [
+        [0.22, chamfered(0.88, 0.73, 0.16, foot[0], foot[2])],
+        [0.63, chamfered(0.67, 0.62, 0.12, sx * 3.13, sz * 2.42)],
+        [1.63, chamfered(0.57, 0.51, 0.12, sx * 2.81, sz * 2.09)],
+      ]);
+      prism(gear, m.red, [
+        [0.61, chamfered(0.62, 0.58, 0.14, sx * 3.17, sz * 2.46)],
+        [1.02, chamfered(0.77, 0.64, 0.14, sx * 3.05, sz * 2.38)],
+        [2.05, chamfered(0.68, 0.62, 0.14, sx * 2.75, sz * 2.11)],
+        [2.28, chamfered(0.43, 0.45, 0.10, sx * 2.66, sz * 2.04)],
+      ]);
+      beam(gear, m.edge, [sx * 3.45, 0.82, sz * 2.55], [sx * 3.04, 1.95, sz * 2.22], 0.071, 0.057);
+      box(gear, 0.19, 0.043, 0.055, m.blue, sx * 3.39, 0.19, sz * 2.85, false);
+      batch(gear);
     }
   }
-
-  // The airlock with its dock, and the dock stair and platform on the berth.
-  const leaves = airlock(g, m);
-  gantry(g, m);
-
-  nav(g, -outer(9).hw - 0.08, 9.0, 0, '#FF4B3E');
-  nav(g, outer(9).hw + 0.08, 9.0, 0, '#52FF8A');
-  ball(g, 0.09, lit('#F4F7FF'), 0, 19.72, -0.7, 8, 6, false);  // the white light on the nose, its halo kept under 20 m
-  glow(g, '#F4F7FF', 0.55, 0, 19.72, -0.7, 0.9);
-  return { leaves, crossing: [shell], opened, drive: { core, flame } };
 }
 
-///////////////
-// What moves
-///////////////
+export function approachGear(parent, down) {
+  for (const gear of parent.children.filter((part) => part.userData.gear)) {
+    const [x, y, z] = gear.userData.gear.into;
+    gear.visible = down > 0.03;
+    gear.scale.setScalar(Math.max(down, 0.001));
+    gear.position.set(x * (1 - down), y * (1 - down), z * (1 - down));
+  }
+}
 
-// The outer airlock doors: the leaves part over the first 0.6 of `ajar`, and while they are apart
-// the hull with the doorway cut stands in for the whole one.
+function airlock(parent, m) {
+  const { y0, y1, half } = DOOR;
+  const high = y1 - y0;
+  const y = (y1 + y0) / 2;
+  const wall = SILL[0];
+  const frame = fitting(parent, PORT, y, (ENTRY.u0 + ENTRY.u1) / 2, 0.04);
+  collar(frame, m.frame, half * 2 + 0.27, high + 0.27, 0.18, 0, 0.01, 0, 0.23, 0.12);
+  for (const side of [-1, 1]) {
+    box(frame, 0.075, 1.47, 0.067, m.edge, side * (half + 0.044), 0.01, -0.026, false);
+    for (const row of [-0.44, -0.24, -0.04, 0.16]) {
+      const strip = box(frame, 0.069, 0.053, 0.012, m.warning, side * (half + 0.056), row, 0.056, false);
+      strip.rotation.z = side * 0.28;
+    }
+    box(frame, 0.05, 0.33, 0.03, m.white, side * (half + 0.03), 0.59, 0.067, false);
+  }
+  box(frame, 0.93, 0.057, 0.073, m.white, 0, high / 2 + 0.024, 0.02, false);
+  placard(frame, 0.57, 0.14, (pen, w, h) => {
+    pen.fillStyle = '#424950';
+    pen.fillRect(0, 0, w, h);
+    inscribe(pen, '36-A  /  AIRLOCK', w / 2, h / 2, w * 0.88, Math.round(h * 0.58), '#CDC7B6', 1);
+  }, 0, high / 2 + 0.24, 0.258);
+
+  const socket = fitting(parent, PORT, y0 + 0.44, 0.03, 0.016);
+  box(socket, 0.16, 0.30, 0.13, m.tread, 0, 0, 0.02, false);
+  box(socket, 0.044, 0.056, 0.024, m.blue, 0, 0.108, 0.09, false);
+  for (const x of [-0.055, 0.055]) {
+    cyl(socket, 0.034, 0.034, 0.095, m.edge, x, -0.029, 0.089, 8, false).rotation.x = Math.PI / 2;
+  }
+
+  const opened = new THREE.Group();
+  opened.name = 'rocinante-open-airlock';
+  parent.add(opened);
+  box(opened, 0.96, 0.10, half * 2 + 0.035, m.tread, wall + 0.48, y0 - 0.05, 0, false);
+  box(opened, 0.04, high, half * 2, m.frame, wall + 1.02, y, 0, false);
+  box(opened, 0.027, 0.81, 0.44, m.tread, wall + 0.98, y + 0.22, 0, false);
+  for (const side of [-1, 1]) {
+    box(opened, 0.81, 0.029, 0.028, m.blue, wall + 0.46, y0 + 0.005, side * (half - 0.063), false);
+    box(opened, 0.028, 1.32, 0.031, m.blue, wall + 0.91, y, side * 0.47, false);
+  }
+  for (const [x, height, z, wide, tall, deep] of [
+    [wall + 0.47, y1 - 0.05, 0, 0.94, 0.10, 1.24],
+    [wall + 0.47, y, -half - 0.015, 0.94, high, 0.04],
+    [wall + 0.47, y, half + 0.015, 0.94, high, 0.04],
+  ]) box(opened, wide, tall, deep, m.frame, x, height, z, false);
+  for (const side of [-1, 1]) {
+    for (const x of [wall + 0.13, wall + 0.25, wall + 0.37, wall + 0.49, wall + 0.61, wall + 0.73, wall + 0.85]) {
+      box(opened, 0.018, 0.006, 0.06, m.white, x, y0 + 0.004, side * 0.34, false);
+    }
+  }
+  const cover = box(parent, 0.035, high - 0.034, half * 2, m.void, wall + 0.20, y, 0, false);
+  cover.name = 'rocinante-airlock-back';
+  const leaves = [-1, 1].map((side) => {
+    const leaf = new THREE.Group();
+    leaf.position.set(wall + 0.40, y, side * half / 2);
+    parent.add(leaf);
+    box(leaf, 0.085, high - 0.012, half - 0.006, m.edge, 0, 0, 0, false);
+    box(leaf, 0.037, high - 0.18, half - 0.083, m.alloy, -0.057, 0.016, side * 0.012, false);
+    for (const j of [-1, 0, 1]) {
+      box(leaf, 0.014, 0.034, half * 0.48, m.void, -0.081, j * 0.084 + 0.34, -side * 0.03, false).rotation.x = side * 0.31;
+    }
+    box(leaf, 0.022, 0.26, 0.106, m.tread, -0.08, -0.08, -side * 0.112, false);
+    box(leaf, 0.032, 0.16, 0.034, m.edge, -0.103, -0.084, -side * 0.112, false);
+    box(leaf, 0.018, 0.035, 0.16, m.red, -0.081, -0.68, side * 0.016, false);
+    batch(leaf);
+    return leaf;
+  });
+  return { leaves, crossing: [cover], opened };
+}
+
 export function doors(ajar, parts) {
   if (!parts?.leaves) return;
   const open = smooth(clamp(ajar / 0.6));
   parts.leaves.forEach((leaf, i) => {
-    leaf.position.z = (i ? 1 : -1) * (DOOR.half / 2 + (DOOR.half + 0.06) * open);
+    leaf.position.z = (i ? 1 : -1) * (DOOR.half / 2 + (DOOR.half - 0.20) * open);
   });
-  const apart = ajar > 0.005;
-  for (const mesh of parts.crossing) mesh.visible = !apart;
-  parts.opened.visible = apart;
+  for (const mesh of parts.crossing) mesh.visible = ajar <= 0.005;
+  parts.opened.visible = ajar > 0.005;
 }
 
-// The drive's glow: dark at 0, the inner disc white-blue and a flare under the bell at 1.
-const COLD = new THREE.Color('#1A2C3C');
-const HOT = new THREE.Color('#DDF2FF');
-export function burn(parts, level) {
-  const drive = parts?.drive;
-  if (!drive) return;
-  const k = clamp(level);
-  drive.core.color.copy(COLD).lerp(HOT, k);
-  drive.flame.visible = k > 0.02;
-  drive.flame.material.opacity = k;
-  drive.flame.scale.setScalar(k > 0.02 ? 4.5 * (0.6 + 0.8 * k) : 0.001);
+export function build(parent) {
+  const m = finishes();
+  armour(parent, m);
+  const fittings = new THREE.Group();
+  fittings.name = 'rocinante-hull-fittings';
+  parent.add(fittings);
+  flankHardware(fittings, m);
+  nose(fittings, m);
+  const launcher = mounts(fittings, m);
+  batch(fittings);
+  const shot = torpedo(launcher, m);
+  const paint = { skin: m.skin, ...markings(parent) };
+  const drive = engine(parent, m);
+  const cargoLid = cargo(parent, m);
+  landingGear(parent, m);
+  dock(parent, GANTRY, SILL, approachY, SOCKET);
+  const parts = { ...airlock(parent, m), paint, drive, cargoLid, torpedo: shot };
+  livery(parts, 4);
+  doors(0, parts);
+  return parts;
 }
