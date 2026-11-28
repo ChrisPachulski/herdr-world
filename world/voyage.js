@@ -36,7 +36,7 @@ import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
 import { createCabin } from './cabin.js';
 import { systemOf, seedOf } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
-import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand } from './words.js';
+import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
 import { banked, homeward, orbitStep, smooth, HOME } from './turns.js';
 import { CZ } from './bowl.js';
 import { createEdgeLook } from './edgelook.js';
@@ -554,6 +554,12 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const found = sorties.list().find((entry) => entry.key === key);
     const where = sorties.track(key);
     if (mode !== 'base' || !found || found.state !== 'docked' || !where) return false;
+    // A ship whose machine is not answering stands dark: nothing aboard it can be reached.
+    const home = state?.machines.find((entry) => entry.id === found.machine);
+    if (home && !home.online) {
+      toast(`${found.name} is dark: ${home.name} ${darkLine(home).toLowerCase()}`);
+      return false;
+    }
     if (!area) {
       const craft = sorties.craft(key)?.craft;
       const boardingArea = craft?.userData.spec.interior?.boardingArea;

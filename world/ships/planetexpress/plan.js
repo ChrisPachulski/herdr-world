@@ -23,7 +23,7 @@
 //    z                  port (+x)  <-  x  ->  starboard (-x)
 //   12.4  ----------------------- the window strip -----------------------
 //         |                          BRIDGE                              |
-//    6.6  ------------------- arched door at x 0 -------------------------
+//    6.6  ---- bulkhead, open at x 0; the arched door at x 1.15, z 7.3 ---
 //         | GALLEY (x 0.8..2.75)   |                                      |
 //    3.55 ---------- door z 5.3 ---|   HALL (x -2.6..0.8), the curved     |
 //         | GAME ROOM (x 0.8..2.85)|   starboard wall with 4 portholes    |
@@ -121,8 +121,11 @@ export const LAYOUT = {
   ceiling: 2.5,                                     // the rooms' ceilings over the main deck, at most
   holdCeiling: -0.2,                                // the underside of the main deck, over the hold
   bridge: {
-    bulkhead: 6.6,                                  // its after wall, with the arched door at x 0
-    door: [1.4, 2.4],                               // the door's width and height, to the top of its arch
+    bulkhead: 6.6,                                  // its after wall, with an open arch at x 0
+    door: [1.4, 2.4],                               // that arch's width and height, to its top
+    // the arched blue door itself (21, 24), at the back left (port) of the room, forward of the
+    // bulkhead's arch: its middle and its half width. It slides shut (bridge.js), DOOR_BLOCKS.bridge.
+    arch: { x: 1.15, z: 7.3, half: 0.66 },
     front: 12.4,                                    // the hull's lining under the window's sill, at the floor
     walk: 10.2,                                     // how far forward a standing eye clears the nose's top
     chair: [0, 8.6],                                // the captain's chair (helm.js)
@@ -166,7 +169,8 @@ export const LAYOUT = {
   lounge: {
     x0: 0.8, x1: 2.85, z0: 0.85, z1: 3.55,          // the game room (38): the hall's wall, the hull's lining, aft and forward
     door: [0.8, 0, 2.5],
-    // its two windows, the hull's last two portholes to port
+    // the hull's last two portholes to port, seen from inside in the outboard banks either side of
+    // the passage (lounge.js), in line with the hull's (06, 15)
     portholes: [4, 5].map((i) => toRoom(portAt(i, 1))),
     table: [2.05, 0, 2.36],                         // the low game table, outboard of the way in
     tableSize: [1.13, 0.96],
@@ -177,7 +181,7 @@ export const LAYOUT = {
   galley: {
     x0: 0.8, x1: 2.75, z0: 3.55, z1: 6.6,           // the galley (39, 40): its after wall between portholes 3 and 4
     door: [0.8, 0, 5.3],
-    portholes: [2, 3].map((i) => toRoom(portAt(i, 1))),  // the two portholes over its table
+    portholes: [2, 3].map((i) => toRoom(portAt(i, 1))),  // the hull's two portholes, over its table (lounge.js)
     table: [2.0, 0, 5.0],                           // the mess table under the portholes
   },
   quarters: {
@@ -206,7 +210,7 @@ export const LAYOUT = {
 const across = (x, z, wide) => ({ kind: 'rect', at: [x, z], half: [wide / 2 + 0.05, 0.07], low: Infinity });
 const along = (x, z, wide) => ({ kind: 'rect', at: [x, z], half: [0.07, wide / 2 + 0.05], low: Infinity });
 export const DOOR_BLOCKS = {
-  bridge: { kind: 'rect', at: [0, LAYOUT.bridge.bulkhead], half: [0.75, 0.07], low: Infinity },
+  bridge: { kind: 'rect', at: [LAYOUT.bridge.arch.x, LAYOUT.bridge.arch.z], half: [LAYOUT.bridge.arch.half, 0.08], low: Infinity },
   lounge: along(0.8, 2.5, 1.2),
   galley: along(0.8, 5.3, 1.0),
   hatch: across(-1.5, 0.85, 1.0),
@@ -275,7 +279,7 @@ export const CORRIDOR = {
   shapes: [
     { kind: 'rect', at: [(H.x0 + 0.2 + H.x1 - 0.1) / 2, (H.z0 + H.z1) / 2], half: [(H.x1 - 0.1 - H.x0 - 0.2) / 2, (H.z1 - H.z0) / 2 - 0.1], y: 0 },
   ],
-  blocks: [DOOR_BLOCKS.bridge, DOOR_BLOCKS.lounge, DOOR_BLOCKS.galley, DOOR_BLOCKS.hatch],
+  blocks: [DOOR_BLOCKS.lounge, DOOR_BLOCKS.galley, DOOR_BLOCKS.hatch],
   anchors: {
     bridge: { at: [0, 0, 6.0], facing: Math.PI },
     aft: { at: [-1.5, 0, 1.4], facing: 0 },
@@ -566,10 +570,9 @@ export const CRADLE = {
 // Reference dimensions for the room builders. The existing walls and their walk joins move
 // together when the part that builds them adopts these coordinates.
 export const REFIT = {
-  bridge: { door: { ...BRIDGE_DOOR, at: [1.15, 0, LAYOUT.bridge.bulkhead] }, hallReturn: 5.9, visor: [4.3, 0.6], chair: [0.85, 1.35] },
+  bridge: { hallReturn: 5.9, visor: [4.3, 0.6], chair: [0.85, 1.35] },
   hatch: { well: { at: [-1.65, -1.9], r: 0.675 }, portal: { ...PASSAGE_DOOR, span: [1.45, 2.18] }, sleeve: { at: LAYOUT.hatch.airlock, radius: 1, depth: 0.75 } },
   lounge: { recess: { at: [2.62, 0, 2.2], depth: 0.66 }, bench: [1.34, 0.76] },
-  galley: { window: { at: [LAYOUT.galley.x1, 0.79, LAYOUT.galley.table[2]], span: [2.3, 0.92] } },
   engine: { housing: [0.85, 0, -7.0], radius: 0.9 },
   hold: { tray: [0.85, 0.6], ribWeb: [0.45, 0.6] },
   quarters: { ladder: [2.2, 0.29], hammock: [1.8, 0.7, 0.26] },

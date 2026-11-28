@@ -105,7 +105,7 @@ flowchart TD
 
 The bridge asks Herdr on this machine and on every other machine in `fleet.json` that has a saved Herdr profile what their agents are doing, keeps one picture of the fleet and streams it to the page. It types the owner's replies and keys into the pane they name, and refuses a typed reply to an agent waiting at a dialog.
 
-Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over ssh, so once they have read each other (every 20 seconds while a page is open) and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
+Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over ssh, so once they have read each other (every 20 seconds while a page is open) and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim; for a machine that runs none, the claim goes to the bridge that berths it. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
 
 ## Running it on each machine
 
@@ -126,7 +126,8 @@ node bridge/service.mjs update     # fetch this copy's code again from where it 
 What the bridge keeps, in `~/.config/herdr-world/`:
 
 - `berths.json`: each workspace's ship, berth and the seed its solar system is worked out from.
-- `claims/`: ships other bridges have picked for new spaces on this machine.
+- `claims/`: ships other bridges have picked for new spaces on this machine, or on a machine with no bridge that this one berths.
+- `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
 
 Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).

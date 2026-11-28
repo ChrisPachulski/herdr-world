@@ -10,9 +10,9 @@ The underside stair climbs into the hold through the lit shaft. A companionway l
 
 ## Bridge and flight
 
-The continuous bench and tall, curved front glazing draw on frames 20 and 28. A lower band on the sides serves the two forward-facing crew stations. The arched rear door, wall fittings, captain's pedestal and hooded control column draw on frames 21 through 27. The bridge uses a single layout for the existing controls.
+The continuous bench and tall, curved front glazing draw on frames 20 and 28. A lower band on the sides serves the two forward-facing crew stations. The arched rear door, wall fittings, captain's pedestal and hooded control column draw on frames 21 through 27. The arched door stands at the back left, forward of the bulkhead's open arch. It is the bridge's one door that shuts, and its block in `plan.js` (DOOR_BLOCKS.bridge) is the one it drives. The bridge uses a single layout for the existing controls.
 
-The bubble hatch rests open on the berth and closes at spool-up. `flight.js` holds the airframe at the berth pivot while the gear stows and the cradle tips. The cradle and grate stay on the berth during release. The galley and bridge use live outside views. `darkmatter.js` stages the ignition glare, the orange and magenta fields, the teal streaks and the destination reveal.
+The bubble hatch rests open on the berth and closes at spool-up. `flight.js` holds the airframe at the berth pivot while the gear stows and the cradle tips. The cradle and grate stay on the berth during release. The bridge's windows and the portholes of the hall, the game room and the galley are live outside views. Each porthole inside stands straight inboard of the hull's own, at its height and station (06 and 15 show the full row on the port flank). The game room's two sit in its outboard banks either side of the passage. The galley's two sit over the mess table, in place of the single wide window of frame 39. `darkmatter.js` stages the ignition glare, the orange and magenta fields, the teal streaks and the destination reveal.
 
 ## Verification
 

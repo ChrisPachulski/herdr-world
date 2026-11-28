@@ -2,18 +2,18 @@
 // fittings and live stations share one zone with the controls built by helm.js.
 import { THREE, std, basic, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { FACE, lit, batch, hash, smoothNormals, cel, tube, behind } from './kit.js';
-import { OWN, LAYOUT, REFIT, WIN, toRoom, winAt } from './plan.js';
+import { OWN, LAYOUT, REFIT, DOOR_BLOCKS, WIN, toRoom, winAt } from './plan.js';
 import { SECONDS as BURN, shine } from './darkmatter.js';
 
 const TAU = Math.PI * 2;
 const ROOM = LAYOUT.bridge;
 const AFT = ROOM.bulkhead;
 const CEIL = 2.48;
-const [ARCH_X, , JOIN_Z] = REFIT.bridge.door.at;
-const ARCH = { z: JOIN_Z + 0.7, half: 0.66, spring: 1.64, frame: 0.12 };
+const ARCH_X = ROOM.arch.x;
+const ARCH = { z: ROOM.arch.z, half: ROOM.arch.half, spring: 1.64, frame: 0.12 };
 const TRAVEL = ARCH.half + 0.025;
 const OPEN = 0.45;
-const DOOR_BLOCK = { kind: 'rect', at: [ARCH_X, ARCH.z], half: [ARCH.half, 0.08], low: Infinity };
+const DOOR_BLOCK = DOOR_BLOCKS.bridge;            // the plan's, in the arch; slide() shuts and opens it
 const RETURN = [
   [-0.48, AFT + 0.02], [0.36, AFT + 0.02], [0.68, AFT + 0.205],
   [1.76, AFT + 0.205], [1.76, ARCH.z + 0.25], [-0.68, ARCH.z - 0.16],
@@ -58,7 +58,6 @@ export const AREAS = OWN.bridge.areas.map((area) => ({
   shapes: [...area.shapes, { kind: 'poly', points: RETURN, y: 0, sill: 0 }],
   blocks: [
     ...area.blocks,
-    DOOR_BLOCK,
     { at: [-0.69, AFT + 0.25], half: [0.305, 0.175] },
     { at: [-1.08, ARCH.z], half: [1.61, 0.14] },
     { at: [2.35, ARCH.z], half: [0.64, 0.14] },
