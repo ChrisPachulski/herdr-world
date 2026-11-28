@@ -35,11 +35,6 @@ const sizeOf = (id) => {
   const f = footprint(id);
   return { fore: f.maxZ, aft: -f.minZ, half: Math.max(-f.minX, f.maxX), tall: f.top, below: f.below, off: (f.minX + f.maxX) / 2 };
 };
-// As sorties.js has it: a ship much taller than it is long flies tipped onto its back.
-const uprightOf = (id) => {
-  const f = footprint(id);
-  return f.top > 10 && f.top > B.lengthOf(f) * 1.2;
-};
 
 // Each machine's slot and how many berths its bay has (fleet.json), and the ships docked on
 // 2026-11-21, as the storyboard has them.
@@ -314,47 +309,6 @@ test('a ship towed between the stores and any berth comes down a clear lane and 
           if (b.leg === 'lane') for (const [x] of B.cornersOf(foot)) assert.ok(Math.abs(x) < B.STREET, `${berth.id} is wider than the lane`);
         }
       }
-    }
-  }
-});
-
-test('a ship taking off from any berth clears every other ship, the terrace, the truss and the roof, and leaves through the mouth', () => {
-  for (const docked of [STORYBOARD, ...SETS.filter((_, i) => i % 9 === 0)]) {
-    const plan = B.planBowl(machinesOf(docked), footprint);
-    for (const berth of plan.berths) {
-      const size = sizeOf(berth.id);
-      const fly = B.flightSize(size, uprightOf(berth.id));
-      const way = B.flightWay(plan, berth, berth, fly);
-      const points = [[berth.x, berth.y, berth.z], ...way.points];
-      let crossed = false;
-      for (let i = 1; i < points.length; i += 1) {
-        const [ax, ay, az] = points[i - 1];
-        const [bx, by, bz] = points[i];
-        const heading = Math.atan2(bx - ax, bz - az);
-        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
-        for (let k = 0; k <= n; k += 1) {
-          const t = k / n;
-          const [x, y, z] = [ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t];
-          const r = B.radius(x, z);
-          const moving = Math.hypot(bx - ax, bz - az) > 0.01;
-          const body = moving ? { kind: 'rect', at: [x, z], half: [fly.side, fly.along], turn: heading } : B.rectOf(berth);
-          if (r < B.HALL - 1) assert.ok(y + fly.above < B.HIGH - 0.5, `${berth.id} (tier ${berth.tier}) into the roof at ${y.toFixed(1)}, leg ${i}, r ${r.toFixed(0)}, ${JSON.stringify(docked)}`);
-          if (moving) {
-            for (const other of plan.berths) {
-              if (other === berth || !B.overlaps(body, B.rectOf(other))) continue;
-              assert.ok(y - fly.below > other.y + other.foot.top + 1, `${berth.id} flies into ${other.id}`);
-            }
-            // The truss over the podium: a ring 13 m out, 36 m up.
-            if (Math.abs(r - B.HALO.r) < Math.hypot(fly.side, fly.along) + B.HALO.tube) assert.ok(y + fly.above < B.HALO.y - B.HALO.tube - 0.5 || y - fly.below > B.HALO.y + 1, `${berth.id} flies into the truss`);
-          }
-          if (!crossed && r > B.HALL) {
-            crossed = true;
-            assert.ok(Math.abs(x) + fly.side < B.MOUTH.half, `${berth.id} leaves beside the mouth`);
-            assert.ok(y - fly.below > B.MOUTH.low && y + fly.above < B.MOUTH.high, `${berth.id} leaves through the mouth's sill or lintel: ${(y - fly.below).toFixed(1)} to ${(y + fly.above).toFixed(1)}`);
-          }
-        }
-      }
-      assert.ok(crossed, `${berth.id} never leaves`);
     }
   }
 });

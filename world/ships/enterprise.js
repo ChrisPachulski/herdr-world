@@ -3,7 +3,7 @@
 import { build as hull } from './enterprise/hull.js';
 import { rooms } from './stock.js';
 import {
-  BRIDGE, ENGINEERING, HELM, PADS, QUARTERS, ROOM_PLAN, SCREEN, SHUTTLEBAY, SICKBAY, TRANSPORTER, TURBOLIFT,
+  BRIDGE, ENGINEERING, HANGAR_BOUNDS, HELM, PADS, QUARTERS, ROOM_PLAN, SCREEN, SHUTTLEBAY, SICKBAY, TRANSPORTER, TURBOLIFT,
 } from './enterprise/plan.js';
 import { HULL_PAINT, kelvinMaterials } from './enterprise/kit.js';
 import { beam, cockpit, shuttleBoarding } from './enterprise/boarding.js';
@@ -58,7 +58,7 @@ export default {
     reuseBerthShadows: true,
     flight: {
       view: 'windows', create: warp, screen: SCREEN, hull: true,
-      chase: true, bridgeDeparture: true, burn, hangar, orbitBurn: (parts) => burn(parts, 0.5),
+      chase: true, bridgeDeparture: true, burn, hangar, hangarBounds: HANGAR_BOUNDS, orbitBurn: (parts) => burn(parts, 0.5),
     },
   },
   idle(t, parts, fittings, inner, drive) {
