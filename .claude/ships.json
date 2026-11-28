@@ -93,8 +93,8 @@
   "id": "arwing",
   "name": "Arwing",
   "after": "the Arwing (Star Fox)",
-  "sources": "No footage in the library: it comes from the games. Use official art and game screenshots from the web (Star Fox 64 and Star Fox Zero), and pick one consistent design.",
-  "web": true,
+  "sources": "Films: mario-galaxy (sheets ready): The Super Mario Galaxy Movie (2026) features the Arwing prominently (the owner, 2026-11-27); its frames decide the design. Official art and game screenshots from the web (Star Fox Zero, Star Fox 64) only fill what the film never shows; download each with curl into the frames folder, record its URL and mark it as from outside the film.",
+  "web": false,
   "direction": "Keep what the owner already has unless the frames show it wrong: the way aboard, the seat, the controls and interactions, the flight. The frames decide the hull's shape, proportions, colours and markings, and every room's shape, layout and props; rooms the source shows and we lack are added within the budgets. The original direction for this ship, for context (the frames win where they differ):\nCockpit only. Boarding: the canopy lifts, the owner climbs in, the canopy closes. Cockpit: the HUD (shield\ngauge, boost meter, the reticle), the yoke. Interaction: boost (the meter drains and the view surges) and a\nbarrel-roll button that rolls the view once. Flight: G-diffusers glow, take-off with a boost, then a sublight\nrun to the planet. Hull: faithful white and blue, the angled wings with their blue tips, the G-diffuser\nunits. Part files: cockpit.js.",
   "original": false
  },
