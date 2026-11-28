@@ -14,8 +14,20 @@
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" w-endurance.mjs <out>
 import path from 'node:path';
-import { rep, route, until, key, legs, board, closePanel, face, fps } from './common.mjs';
-import { berth } from './walk-with-berth.mjs';
+import { rep, route, until, key, legs, board, face, fps } from './common.mjs';
+import { berthHere } from './berth-here.mjs';
+
+// The window over the view closes with Esc. The rig's closePanel reads a fixed-position window as
+// shut (offsetParent is null for it), so the check here is the window's hidden flag.
+const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
 
 const SHIP = 'endurance';
 const { RING_Y, GANTRY, SILL, RANGER, LAYOUT, TUBE, HATCH_Z } = await import(path.join(process.env.LANE, 'world/ships/endurance/plan.js'));
@@ -39,7 +51,7 @@ const TO_TUBE = [[0, 0, 2.0], [0, 0, 2.7], [0, 0, 3.8], [0, 0, TUBE.end - 0.45]]
 const FROM_TUBE = [[0, 0, 3.8], [0, 0, 2.7], [0, 0, 1.2]];
 const TO_BUNKS = [[1.5, 0, Z], [2.6, 0, Z], [3.6, 0, Z], [4.6, 0, 1.9], [3.2, 0, Z]];
 const TO_TUNNEL = [[1.5, 0, Z], [0, 0, Z], [-1.5, 0, Z], [-2.6, 0, Z], [-5.0, 0, Z]];
-const TO_TARS = [[-7.35, 0, 2.3]];
+const TO_TARS = [[-6.7, 0, 2.4]];                         // beside TARS: his sweep is solid floor, so the walk stops at its edge
 const TO_CRYO = [[-8.8, 0, Z], [-9.0, 0, BED_Z], [-11.8, 0, BED_Z]];
 const THROUGH_CRYO = [[-14.9, 0, BED_Z], [-14.9, 0, Z], [-16.6, 0, Z]];
 const TO_LAB = [[-18.0, 0, Z], [-20.5, 0, Z], [-22.6, 0, Z], [-26.0, 0, Z], [-27.7, 0, 2.4]];
@@ -48,7 +60,7 @@ const BACK = [[-30.6, 0, Z], [-29.4, 0, Z], [-27.0, 0, Z], [-22.6, 0, Z], [-20.5
 
 export default async ({ page, wait, shot, press, point }) => {
   // A berth in this page only, unless a bridge berths her already.
-  await berth(page, SHIP);
+  await berthHere(page, SHIP);
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
   console.log('berthed', JSON.stringify(await page.evaluate((id) => {
@@ -246,19 +258,21 @@ export default async ({ page, wait, shot, press, point }) => {
     return leg(`climb ${id} (pointed at)`, { ok: pointing === id && !r.timedOut && !r.going }, want);
   };
 
-  // Board: the glide to the porch, on the gantry's platform before the hatch.
+  // Board.
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
   await closePanel(page);
-  await leg('porch (the gantry platform)', { ok: true }, 'porch');
-  await shot('endurance-1-porch');
-  const plat = await rep(page);
-  await leg(`on the platform (feet y ${(+plat.feet?.[1]).toFixed(2)})`, { ok: Math.abs((plat.feet?.[1] ?? 0) - GANTRY.deck) < 0.06 });
+  // The drop lands the owner in the airlock, just inside the hatch (the walk goes out to the platform next).
+  await leg('boarded: the drop lands in the airlock', { ok: true }, 'airlock');
+  await shot('endurance-1-airlock-landing');
 
   // Down the gantry to the deck and up again, then to the hatch.
   await go('down the gantry to the deck', DOWN_FLIGHT, 'porch', { tol: 0.35 });
   const deckFeet = await rep(page);
   await leg(`on the hangar deck (feet y ${(+deckFeet.feet?.[1]).toFixed(2)})`, { ok: Math.abs(deckFeet.feet?.[1] ?? 1) < 0.06 });
   await go('up the gantry to the platform', UP_FLIGHT, 'porch', { tol: 0.35 });
+  const plat = await rep(page);
+  await leg(`on the platform (feet y ${(+plat.feet?.[1]).toFixed(2)})`, { ok: Math.abs((plat.feet?.[1] ?? 0) - GANTRY.deck) < 0.06 });
+  await shot('endurance-1-porch');
   await openPort('the hatch swings out', HATCH_AT);
   await go('in through the hatch', [[0, 0, RANGER.top + 0.5]], 'airlock', { where: 'room' });
   await go('into the airlock', [[0, 0, 1.2]], 'airlock');
@@ -320,9 +334,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await work('record', 'recordKey', 'comms', 1500);
   const box = await page.evaluate(() => [...document.querySelectorAll('textarea, input[type=text]')].filter((el) => el.offsetParent).length);
   console.log(`  reply box open: ${box > 0}; nothing typed, nothing sent`);
+  // The session's window is slow to come up over the view; it is closed again once it has.
+  await wait(1500);
   await closePanel(page);
   await page.evaluate(() => document.activeElement?.blur?.());
   await wait(500);
+  await closePanel(page);
   await sit('commsSeat', 'commsSeat', 'comms');
   await shot('endurance-8-comms-seat');
   await wait(1000);

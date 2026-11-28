@@ -214,7 +214,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const marker = glow(within, '#FFE6B0', 0.5, 0, -100, 0, 0.55);
     marker.visible = false;
     const windows = createWindows(within, { reuseBerthShadows: spec.interior.reuseBerthShadows });
-    const room = { scene: within, parts, zones, lamps, pool, controls, marker, windows, plan: spec.interior.plan ?? null, inner: null, zone: null };
+    const plan = within.userData.floorplan ?? spec.interior.plan ?? null;
+    const room = { scene: within, parts, zones, lamps, pool, controls, marker, windows, plan, inner: null, zone: null };
     rooms.set(spec.id, room);
     return room;
   }
@@ -299,7 +300,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // Where the feet may go, and the floor there: { y, zone } or null.
   function standing(x, z) {
     const interior = ship.spec.interior;
-    const plan = interior.plan;
+    const plan = ship.room?.plan ?? interior.plan;
     if (atShutter(x, z, feet.y) && !shutterClear()) return null;
     if (ship.where === 'porch') {
       const porch = plan.porch;
@@ -362,7 +363,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (roll) camera.rotateZ(roll);
       return;
     }
-    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + TALL * stature() + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
+    const standingEye = TALL * stature();
+    const height = ship.where === 'room' ? ship.room.plan?.eyeAt?.(feet, standingEye) ?? standingEye : standingEye;
+    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + height + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
     if (ship.where === 'porch') {
       ship.craft.updateWorldMatrix(true, false);
       camera.position.copy(ship.craft.localToWorld(eye));
@@ -472,7 +475,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const pace = ((ship.where === 'porch' ? STROLL : walking) * dt) / Math.hypot(ahead, across);
       const dx = (-Math.sin(feet.yaw) * ahead + Math.cos(feet.yaw) * across) * pace;
       const dz = (-Math.cos(feet.yaw) * ahead - Math.sin(feet.yaw) * across) * pace;
-      const step = walkStep(feet, dx, dz, standing, ship.where === 'room' ? ship.spec.interior.plan : null);
+      const step = walkStep(feet, dx, dz, standing, ship.where === 'room' ? ship.room.plan : null);
       if (step) {
         feet.x = step.x;
         feet.z = step.z;
@@ -1310,6 +1313,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const hullShown = hull?.visible;
         const cover = hull && outside.craft.userData.parts?.windowCover;
         const coverShown = cover?.visible;
+        const restore = ship.spec.interior.prepareWindows?.(outside, drive);
         try {
           if (hull) hull.visible = true;
           if (cover) cover.visible = false;
@@ -1317,6 +1321,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         } finally {
           if (cover) cover.visible = coverShown;
           if (hull) hull.visible = hullShown;
+          restore?.();
         }
       }
       if (!walkIn()) return;
@@ -1459,7 +1464,13 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       }
       drive.seated = !!ship?.sitting;
       drive.where = ship?.where ?? null;
-      if (ship) ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive);
+      if (ship) {
+        const outsideParts = outside?.kind === 'orbit' ? outside.craft?.userData.parts : undefined;
+        ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive, outsideParts);
+      }
+      if (outside?.kind === 'orbit' && outside.craft) {
+        ship?.spec.interior?.flight?.orbitPose?.(outside.craft.userData.parts, drive, seconds);
+      }
     },
     // What the cabin is doing, for a check from outside.
     report: () => ({

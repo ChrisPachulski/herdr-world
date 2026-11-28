@@ -279,6 +279,17 @@ function scuffedPaint(pen, w, h) {
 // The lamps over every doorway off the ring corridor, five in a row, in one colour throughout.
 export const DOOR_LAMP = '#7DFFA4';
 
+export const HULL_PAINT = { hull: '#C3C3BC', plate: '#9C9F9D', dark: '#383C41', rough: 0.64 };
+
+export function ramMaterials() {
+  return {
+    piston: std('#BCC6CB', { rough: 0.29, metal: 0.48, emissive: '#25292C', ei: 0.3, flat: false }),
+    sleeve: std('#777D81', { rough: 0.53, metal: 0.38, emissive: '#25292F', ei: 0.32, flat: false }),
+    flange: std('#555B60', { rough: 0.61, metal: 0.35, flat: false }),
+    bushing: std('#8E7544', { rough: 0.43, metal: 0.55, flat: false }),
+  };
+}
+
 let shared;
 export function surfaces() {
   if (shared) return shared;
@@ -378,6 +389,12 @@ export function cushion(into, centre, axes, [wide, high, deep], soft = false, pl
     const y = Math.sign(v) * (high - inset - (Math.abs(v) < 1 ? round : 0));
     return place ? place(x, y, z) : offset(centre, axes, [x, y, z]);
   }));
+  const normal = (i, ring) => {
+    const [u, v] = octagon[i];
+    const pitch = [-0.94, -0.33, 0.33, 0.94][ring];
+    const side = Math.sqrt(1 - pitch * pitch);
+    return unit(axes[2].map((z, d) => z * pitch + (axes[0][d] * u + axes[1][d] * v) * side));
+  };
   for (let ring = 1; ring < outline.length; ring += 1) {
     const back = outline[ring - 1];
     const front = outline[ring];
@@ -385,15 +402,16 @@ export function cushion(into, centre, axes, [wide, high, deep], soft = false, pl
       const j = (i + 1) % octagon.length;
       const face = [back[i], back[j], front[j], front[i]];
       const facing = centre.map((p, d) => face.reduce((sum, corner) => sum + corner[d] / 4, -p));
-      const normal = (point, side) => unit(axes[2].map((z, d) =>
-        (point[d] - centre[d]) * 2 + z * deep * side * 2.3));
-      const normals = soft ? [normal(back[i], ring - 2), normal(back[j], ring - 2),
-        normal(front[j], ring - 1), normal(front[i], ring - 1)] : null;
+      const normals = soft ? [normal(i, ring - 1), normal(j, ring - 1), normal(j, ring), normal(i, ring)] : null;
       quad(into, face, facing, undefined, normals);
     }
   }
-  for (const [loop, side] of [[outline[0], -1], [outline[3], 1]]) {
-    for (const face of cap) quad(into, face.map((i) => loop[i]), axes[2].map((v) => v * side));
+  for (const ring of [0, 3]) {
+    const side = ring === 0 ? -1 : 1;
+    for (const face of cap) {
+      quad(into, face.map((i) => outline[ring][i]), axes[2].map((v) => v * side),
+        undefined, soft ? face.map((i) => normal(i, ring)) : null);
+    }
   }
 }
 

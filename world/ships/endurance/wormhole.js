@@ -69,11 +69,10 @@ export function stage(p, outbound = true) {
   for (let i = 0; i < whole; i += 1) spin += spinning((i + 0.5) / steps) / steps;
   spin += spinning((whole + 0.5) / steps) * (q - whole / steps);
   const before = q < 0.71;
-  // Going in it swells from a point to a sphere of mid size by 0.3, is held there, slowly growing,
-  // with its lensed face and bright rim in the forward windows until 0.58, then fills the view.
+  // The first sighting is a small sphere. It grows through the approach and fills the view at entry.
   const shrink = (q - 0.82) / 0.18;
-  const grown = q < 0.3 ? 0.006 * Math.exp(Math.log(0.3 / 0.006) * clamp((q - 0.13) / 0.17) ** 1.15)
-    : q < 0.58 ? 0.3 + 0.28 * ease(0.3, 0.58, q) : 0.58 * Math.exp(Math.log(1.25 / 0.58) * ease(0.58, 0.7, q));
+  const approach = 0.006 + 0.574 * ease(0.15, 0.58, q) ** 2.2;
+  const grown = approach + 0.67 * ease(0.58, 0.7, q);
   const alpha = before ? grown : 1.25 * Math.exp(Math.log(0.008 / 1.25) * clamp(shrink) ** 0.7);
   const home = outbound ? 0 : 1;
   const away = 1 - home;
@@ -201,8 +200,8 @@ vec3 gargantua(vec3 d, vec3 c) {
   return c;
 }
 
-// The far galaxy's sky: denser, warmer stars, clouds of pink-orange nebula with bright knots (40), the
-// galaxy itself, a dusty spiral with a bright core, and Gargantua.
+// The far galaxy's sky: denser, warmer stars, clouds of pink-orange nebula with bright knots (40),
+// and a dusty spiral with a bright core.
 vec3 far(vec3 d) {
   vec3 c = stars(d, 300.0, 21.0, 0.8, vec3(1.0, 0.82, 0.62), vec3(0.75, 0.85, 1.0));
   c += stars(d, 110.0, 27.0, 0.9, vec3(1.0, 0.86, 0.7), vec3(0.8, 0.88, 1.0)) * 1.6;
@@ -227,11 +226,13 @@ vec3 far(vec3 d) {
     float smear = exp(-r / 0.28) * (0.6 + 0.4 * cloud(vec3(p * 9.0, 1.0)));
     c += (vec3(1.0, 0.86, 0.62) * exp(-r * r / 0.0016) * 2.2 + vec3(0.55, 0.68, 1.0) * arms * 0.9 + vec3(0.35, 0.38, 0.5) * smear * 0.35) * lane;
   }
-  return gargantua(d, c);
+  return c;
 }
 
-vec3 sky(vec3 d, float which) {
-  return which < 0.5 ? home(d) : far(d);
+vec3 sky(vec3 d, float which, bool backdrop) {
+  if (which < 0.5) return home(d);
+  vec3 c = far(d);
+  return backdrop ? gargantua(d, c) : c;
 }
 
 // The tube through the wormhole: lanes of bent starlight wound round its wall as they stream past,
@@ -263,22 +264,21 @@ void main() {
     float k = th / a;
     float phi = 3.14159 * pow(k, 1.25);
     vec3 dd = centre * cos(phi) + e * sin(phi);
-    vec3 inner = sky(dd, through) * 1.3;
+    vec3 inner = sky(dd, through, false) * 1.3;
     // The other sky crowds toward the rim, its stars and clouds drawn round into arcs there, and the
     // face darkens toward its edge: a dark sphere with a sky in it, not a disc of light.
-    float az = atan(e.y, e.x);
-    float rings = 0.5 + 0.5 * sin(k * 46.0 + 7.0 * noise(vec3(az * 2.5, k * 5.0, 3.0)));
-    inner *= 1.0 - 0.45 * smoothstep(0.55, 1.0, k);
-    inner += vec3(0.55, 0.42, 0.36) * pow(k, 8.0) * 0.25 * rings;
-    c = mix(sky(d, outside), inner, hole);
+    float edge = smoothstep(0.75, 1.0, k);
+    inner *= 1.0 - 0.43 * edge;
+    inner += vec3(0.39, 0.30, 0.24) * edge * (0.07 + 0.16 * cloud(e * 5.0 + k));
+    c = mix(sky(d, outside, true), inner, hole);
   } else {
     // Round it: the sky behind bent toward the rim, into arcs.
     float beta = th - hole * a * a / max(th, 1e-4);
-    c = sky(centre * cos(beta) + e * sin(beta), outside);
+    c = sky(centre * cos(beta) + e * sin(beta), outside, true);
   }
-  float w = 0.007 * a + 0.0006;
-  c += hole * vec3(0.95, 0.93, 0.9) * exp(-pow((th - a) / w, 2.0)) * 1.1;
-  c += hole * vec3(0.5, 0.48, 0.46) * 0.05 * exp(-max(0.0, th - a) / (0.3 * a + 0.002)) * step(a, th);
+  float w = 0.022 * a + 0.001;
+  float rim = exp(-pow((th - a) / w, 2.0));
+  c += hole * vec3(0.67, 0.60, 0.55) * rim * (0.08 + 0.18 * cloud(e * 4.0));
   c = mix(c, bent(d), tube);
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
@@ -326,7 +326,7 @@ export function create({ outbound = true } = {}) {
 
   // The sun, one hard key light, and almost nothing from the stars: the faces away from it near black.
   const sunWay = new THREE.Vector3(...SUN).normalize();
-  const sunlight = new THREE.DirectionalLight('#FFF4E0', 2.8);
+  const sunlight = new THREE.DirectionalLight('#EEF3F8', 2.8);
   sunlight.position.copy(sunWay).multiplyScalar(100);
   scene.add(sunlight);
   scene.add(new THREE.AmbientLight('#2A2E36', 0.08));
@@ -387,10 +387,7 @@ export function create({ outbound = true } = {}) {
   ship.traverse((child) => {
     if (child.userData.gear || child.userData.ground) child.visible = false;
   });
-  // The ring's modules, kept out of the pilot's windows so the sphere ahead is not hidden behind one;
-  // the outside camera still shows the whole wheel.
-  const wheel = ship.getObjectByName('endurance-ring');
-  const far = ship.getObjectByName('endurance-gargantua');  // the orbit's Gargantua: the run draws its own
+  const far = ship.getObjectByName('endurance-gargantua');  // the run draws its own Gargantua
   if (far) far.visible = false;
 
   const eye = new THREE.Vector3();
@@ -401,16 +398,16 @@ export function create({ outbound = true } = {}) {
     seconds: SECONDS,
     depth: { near: 0.1, far: 20000 },
     // p runs 0 to 1 through the run. Only numbers are set here; the shaders draw the rest.
-    frame(p, camera, out = outbound) {
+    frame(p, camera, out = outbound, still = null) {
       const q = clamp(p);
       const now = stage(q, out);
       if (camera) carried.position.copy(eye.setFromMatrixPosition(camera.matrixWorld));
       // The windows turn with the ring, so the sky wheels past them; the outside camera does not, so
       // it is the ship that turns in its picture.
-      const outsideCamera = !!camera && eye.distanceTo(lens) < 1.5;
-      if (wheel) wheel.visible = !camera || outsideCamera;
+      const outsideCamera = !!still || (!!camera && eye.distanceTo(lens) < 1.5);
       const roll = outsideCamera ? 0 : now.spin;
-      hub.rotation.z = outsideCamera ? -now.spin : 0;
+      parts.view.within = still ? null : inRooms;
+      hub.rotation.z = outsideCamera && !still ? -now.spin : 0;
       uniforms.spin.value = roll;
       // Ahead is out of the cockpit's windows: the pilot's line, turned into the sky's frame as it
       // wheels, so the sphere grows in the forward windows and Gargantua lies beyond it.
@@ -421,12 +418,17 @@ export function create({ outbound = true } = {}) {
       uniforms.hole.value = now.hole;
       uniforms.outside.value = now.outside;
       uniforms.through.value = now.through;
-      uniforms.tube.value = now.tube;
+      uniforms.tube.value = still ? 0 : now.tube;
       uniforms.run.value = q;
+      if (still) {
+        uniforms.front.value.copy(still.direction);
+        uniforms.centre.value.copy(still.direction);
+        uniforms.alpha.value = still.radius;
+      }
       burn(parts, burning(q));
       // Saturn: going out, from ahead on the right round past the right-hand windows; coming home,
       // sliding away behind to the left. It wheels with the rest of the sky.
-      saturn.visible = now.saturnShown;
+      saturn.visible = !still && now.saturnShown;
       if (saturn.visible) {
         const bearing = out ? -1.2 + 1.5 * now.saturn : 2.9 - 1.1 * now.saturn;
         way.set(Math.sin(bearing), -0.12, -Math.cos(bearing)).normalize();

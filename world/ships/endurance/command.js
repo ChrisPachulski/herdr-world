@@ -3,28 +3,23 @@
 // side by side facing the wide low window (36, 37). This file holds the controls the ship is flown
 // from: the seats, the throttles, RETURN, the ring's spin and the outside camera's key.
 //
-// The airlock: grey panelled walls, the hatch's dark bolted rim in the aft wall, the switch panel
-// beside it between two blue grab bars, its lamp amber while the hatch is shut and green while it
-// stands open (19); orange-red emergency bags strapped to the wall (29); a lamp in the ceiling. The
-// round hatch in the inner wall is the hub's (dock.js): only its hole is cut here.
+// The airlock: a grey pressure leaf with a ribbed centre and compression latch, a narrow stack of
+// guarded switches between blue handles, and twin pale window frames on either side of the passage
+// forward (19). The round hatch in the inner wall belongs to the hub (dock.js).
 //
-// The cockpit: a dark cabin. The console wall under the window and the panels over it, up the
-// leaning upper walls and across the overhead are packed with small lit panels, green-white legends,
-// rows of toggles and amber and white lamp clusters; a cyan screen high in each forward corner, the
-// pilot's showing the ring's spin; the centre pedestal with the throttles, RETURN under its guard and
-// the RING SPIN lever, and between the panes the column with its two small cyan screens; the two
-// black upholstered seats with their footrests and grab-rail ladders; and between the seats TARS's
-// empty slot, the frame he locks into (37). The window is two rounded panes in thick frames, real
-// openings onto outside.
+// The cockpit: two rounded forward panes in stepped frames, separate cyan display racks, a narrow
+// overhead spine and banks of green-white and amber instruments (36, 37). The two upholstered
+// seats sit on exposed tracks with silver grab ladders and ribbed footrests. TARS's center mount
+// has open guides, contact sockets and locking jaws.
 //
 // Everything is in the room's coordinates (plan.js). The many small parts are gathered into one heap
 // for each material; those in the shared materials of kit.js are joined with the rest of the zone
 // (endurance.js), and the lit panels are one heap on one painted atlas.
 import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, HELM, COPILOT, ROOMS, DOOR, OPENINGS } from './plan.js';
+import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, HELM, COPILOT, ROOMS, DOOR, OPENINGS, HATCH, toRoom } from './plan.js';
 import {
-  roundWindow, rounded, bin, mesh, surfaces, gate, fill, lamp, quad, block, cube, rod, pipe, plate, wall, onWall, hatchHole,
-  openingHole, doorHole, strip, bag, hitBox, hash, unit, painted, hatchFace, COLOURS, LAMPS, FACE,
+  rounded, flat, bin, mesh, surfaces, gate, fill, lamp, quad, block, cube, rod, pipe, plate, wall, onWall, hatchHole,
+  openingHole, doorHole, strip, bag, hitBox, hash, unit, painted, COLOURS, LAMPS, FACE,
 } from './kit.js';
 import { RPM, stage, shine, SECONDS as RUN } from './wormhole.js';
 
@@ -60,7 +55,7 @@ const PANES = W.panes.map(([z0, z1]) => ({ a: (z0 + z1) / 2, y: (W.sill + W.head
 // The console wall under the window, in profile as [x, y]: the knee panel standing at the foot of the
 // dash block, the face sloping up from its top toward the window, the ledge under the sill, and the
 // footwell under it all. The two halves run from the side walls to the centre pedestal.
-const DASH = { knee: [3.72, 0.46], top: [3.72, 0.7], brow: [4.34, 0.88], ledge: [CP.x[1], 0.88], halves: [[CP.z[0], 0.82], [1.62, CP.z[1]]] };
+const DASH = { knee: [3.72, 0.43], top: [3.72, 0.64], brow: [4.34, 0.94], ledge: [CP.x[1], 0.94], halves: [[CP.z[0], 0.82], [1.62, CP.z[1]]] };
 const FACE_UP = unit([DASH.brow[0] - DASH.top[0], DASH.brow[1] - DASH.top[1], 0]);
 const FACE_N = cross(Z, FACE_UP);
 const FACE_LONG = Math.hypot(DASH.brow[0] - DASH.top[0], DASH.brow[1] - DASH.top[1]);
@@ -70,11 +65,11 @@ const onFace = (z, v, lift = 0) => add([lerp(DASH.top[0], DASH.brow[0], v), lerp
 // window, and the column between the panes that rises from it.
 const PED = { foot: [0.96, 1.44], cap: [0.82, 1.62], aft: 3.64, fore: 4.34, low: 0.6, top: [0.74, 0.84] };
 const capY = (x) => lerp(PED.top[0], PED.top[1], clamp((x - PED.aft) / (PED.fore - PED.aft)));
-const COLUMN = { z: [1.04, 1.36], x: [4.36, CP.x[1]], y: [PED.top[1], 1.76] };
+const COLUMN = { z: [0.87, 1.53], x: [4.25, CP.x[1]], y: [PED.top[1], 1.82] };
 
 // The panels over the window, leaning back from its head to the overhead, and the overhead itself.
 const UPPER = { low: [CP.x[1], 1.74], high: [4.22, CP.ceiling] };
-const OVER = { x: [2.9, 4.2], z: [-0.22, 2.62], y: CP.ceiling - 0.012 };
+const OVER = { rail: 2.65, y: CP.ceiling };
 
 // The side walls: upright to `knee`, then leaning in `lean` metres by the ceiling.
 const SIDE = { knee: 1.5, lean: 0.2 };
@@ -83,7 +78,8 @@ const SIDE = { knee: 1.5, lean: 0.2 };
 const THROTTLE = { travel: 0.08, apart: 0.05 };
 const LEVER = { off: -0.42, on: 0.48 };
 const RETURN = { off: -0.5, on: 0.5, open: -1.9 };
-const KEY_V = 0.62;  // how far up the pilot's console face the EXT CAM key sits
+const SPIN_X = LAYOUT.spinLever[0] - 0.11;  // behind the throttle handles, in the pilot's aiming lane
+const KEY_V = 0.62;                        // how far up the pilot's console face the EXT CAM key sits
 
 // The seats: the eye of each and its outboard side; the pan's top, the back's lean and height.
 const SEATS = [{ eye: HELM.eye, out: -1 }, { eye: COPILOT.eye, out: 1 }];
@@ -92,7 +88,8 @@ const LEAN = 0.14;  // radians back from upright
 const BACK = 0.74;  // the back's height over the pan
 
 // TARS's slot between the seats: the frame he locks into, kept inside its block.
-const SLOT = { x: [3.0, 3.5], z: [0.99, 1.41], top: 1.24 };
+const { at: [SX, SZ], half: [SL, SW] } = LAYOUT.slot;
+const SLOT = { x: [SX - SL, SX + SL], z: [SZ - SW, SZ + SW] };
 
 ///////////////
 // The panel atlas
@@ -129,6 +126,7 @@ const MIX = {
 };
 
 const LIT = { green: '#D6F7DF', white: '#F2F6EA', amber: '#FFB54A', warm: '#FFF0D2', cyan: '#73E4F2', blue: '#4C9CEB' };
+const SWITCH_ROWS = [0.13, 0.29, 0.61, 0.77];
 
 function bar(pen, x, y, w, h, colour) {
   pen.fillStyle = colour;
@@ -172,8 +170,9 @@ function legends(c, g, x, y, w, h, cols, rows, seed, tone = LIT.green) {
       const alpha = (0.3 + 0.3 * hash(k + 7)).toFixed(2);
       const lit = tone === LIT.green ? `rgba(214, 247, 223, ${alpha})` : `rgba(242, 246, 234, ${alpha})`;
       for (const pen of [c, g]) bar(pen, lx, ly, lw, lh, lit);
-      bar(c, lx + lw * 0.15, ly + lh * 0.38, lw * (0.4 + 0.4 * hash(k + 3)), Math.max(2, lh * 0.1), 'rgba(18, 40, 26, 0.75)');
-      bar(c, lx + lw * 0.15, ly + lh * 0.62, lw * 0.3, Math.max(2, lh * 0.08), 'rgba(18, 40, 26, 0.6)');
+      for (let r = 0; r < 3; r += 1) {
+        bar(c, lx + lw * 0.14, ly + lh * (0.26 + r * 0.22), lw * (0.22 + 0.58 * hash(k + 3 + r)), Math.max(2, lh * 0.095), '#21372D');
+      }
     }
   }
 }
@@ -254,19 +253,17 @@ function module(c, g, [x, y, w, h], kind, seed) {
 
 // The hatch's switch panel (19): four framed clusters of toggles, two over and two under the lamp's
 // housing, and its label plate at the foot.
-function hatchPanel(c, g, [x, y, w, h]) {
-  bezel(c, x, y, w, h, '#1E2225');
-  for (const [k, v] of [[0, 0.08], [1, 0.22], [2, 0.52], [3, 0.66]]) {
-    bar(c, x + w * 0.16, y + h * v, w * 0.68, h * 0.12, '#30363A');
-    bar(c, x + w * 0.18, y + h * v + 3, w * 0.64, 2, 'rgba(255, 255, 255, 0.12)');
-    toggles(c, g, x + w * 0.18, y + h * v + 4, w * 0.64, h * 0.11, 3, 40 + k);
+function hatchPanel(c, [x, y, w, h]) {
+  bezel(c, x, y, w, h, '#444B4B');
+  for (const v of SWITCH_ROWS) {
+    bar(c, x + w * 0.08, y + h * (v - 0.059), w * 0.84, h * 0.118, '#2A3030');
+    bar(c, x + w * 0.10, y + h * (v - 0.054), w * 0.80, 2, '#747D7D');
   }
-  bar(c, x + w * 0.3, y + h * 0.37, w * 0.4, h * 0.11, '#0C0E10');
-  bar(c, x + w * 0.14, y + h * 0.83, w * 0.72, h * 0.1, '#D8D6CE');
-  const font = fitFont(c, 'HATCH  CONTROL', w * 0.64, Math.round(h * 0.03), FACE, 700, 1);
-  text(c, 'HATCH  CONTROL', x + w / 2, y + h * 0.865, { font, color: COLOURS.ink, align: 'center', base: 'middle' });
-  const small = fitFont(c, 'MANUAL OVERRIDE', w * 0.64, Math.round(h * 0.022), FACE, 600, 1);
-  text(c, 'MANUAL OVERRIDE', x + w / 2, y + h * 0.905, { font: small, color: '#3A3D40', align: 'center', base: 'middle' });
+  bezel(c, x + w * 0.1, y + h * 0.864, w * 0.8, h * 0.12, '#151A1C');
+  for (const [words, v, size] of [['HATCH SWITCH', 0.903, 0.046], ['MANUAL OVERRIDE', 0.95, 0.026]]) {
+    const font = fitFont(c, words, w * 0.67, Math.round(h * size), FACE, 700);
+    text(c, words, x + w / 2, y + h * v, { font, color: '#BBC4C2', align: 'center', base: 'middle' });
+  }
 }
 
 // The co-pilot's corner screen (37, right): a blue-cyan schematic of the craft and columns of figures.
@@ -333,7 +330,7 @@ function atlas() {
     c.fillStyle = '#16191C';
     c.fillRect(0, 0, w, h);
     for (let i = 0; i < 64; i += 1) module(c, g, CELL[`m${i}`], KINDS[i % 8], i + 1);
-    hatchPanel(c, g, CELL.hatch);
+    hatchPanel(c, CELL.hatch);
     for (const pen of [c, g]) schematic(pen, ...CELL.mfd);
     screen(c, g, ...CELL.centreA, 61);
     screen(c, g, ...CELL.centreB, 62, '#8FE8C8');
@@ -423,16 +420,22 @@ function looks() {
   if (made) return made;
   made = {
     panel: atlas(),
-    airlockWall: painted(plating('#596064', '#2E3335', '#646B6F'), [256, 256], { rough: 0.7, metal: 0.25, metre: true }),
-    cabinWall: painted(plating('#25292C', '#121517', '#2C3034'), [256, 256], { rough: 0.75, metal: 0.2, metre: true }),
+    airlockWall: painted(plating('#4C5558', '#282F32', '#596165'), [256, 256], { rough: 0.74, metal: 0.17, metre: true }),
+    cabinWall: painted(plating('#323A3D', '#1C2528', '#41494A'), [256, 256], { rough: 0.75, metal: 0.12, metre: true }),
     upholstery: painted(upholstery, [256, 256], { rough: 0.5, metal: 0.06, rise: channelRise, metre: true }),
-    tan: std('#B5A78C', { rough: 0.55, metal: 0.15, flat: false }),
-    frame: std('#2A2E31', { rough: 0.6, metal: 0.2, flat: false }),
-    relief: std('#79838A', { rough: 0.55, metal: 0.3, flat: false }),
-    bag: std('#C8431F', { rough: 0.85, metal: 0, flat: false }),
-    handle: std('#2E5E9E', { rough: 0.35, metal: 0.55, flat: false }),
+    tan: std('#9F9581', { rough: 0.62, metal: 0.12 }),
+    frame: std('#464D4F', { rough: 0.62, metal: 0.14 }),
+    relief: std('#666F73', { rough: 0.58, metal: 0.24 }),
+    satin: std('#B5B9B7', { rough: 0.42, metal: 0.27 }),
+    poly: std('#181F24', { rough: 0.64, metal: 0.13 }),
+    shell: std('#344451', { rough: 0.53, metal: 0.16 }),
+    bag: std('#A34024', { rough: 0.85 }),
+    handle: std('#2B5B78', { rough: 0.36, metal: 0.28 }),
     knob: std('#D9DCDE', { rough: 0.4, metal: 0.3 }),
     guard: std('#B8352A', { rough: 0.5, metal: 0.1 }),
+    amber: basic('#FFC46C', { fog: false }),
+    sideGlass: windowFinish('#404F56', '#1E2A2E', 'rgba(197, 216, 220, 0.13)'),
+    roofGlass: windowFinish('#859095', '#4D5F64', 'rgba(222, 233, 236, 0.26)'),
   };
   return made;
 }
@@ -451,25 +454,31 @@ function face(into, cell, c, right, up, w, h, lift = 0.002) {
   quad(into, [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], n, [[u(0), v(0)], [u(1), v(0)], [u(1), v(1)], [u(0), v(1)]]);
 }
 
-// A field of panel modules over a rectangle of a face: from corner c, `w` metres along `right` and
-// `h` along `up`, in rows of modules about `size` apart, each a thin dark bezel box standing `proud`
-// with its face from the atlas; some span two. `skip(centre)` leaves a place clear.
-function field(b, c, right, up, w, h, { size = [0.22, 0.15], gap = 0.016, mix = MIX.console, seed = 0, proud = 0.012, skip = null } = {}) {
+// One instrument bank of varying-width modules and raised switch caps.
+function field(b, c, right, up, w, h, seed, mix) {
   const n = cross(right, up);
-  const cols = Math.max(1, Math.round(w / size[0]));
-  const rows = Math.max(1, Math.round(h / size[1]));
+  const cols = Math.max(1, Math.round(w / 0.16));
+  const rows = Math.max(1, Math.round(h / 0.115));
   const [mw, mh] = [w / cols, h / rows];
   for (let r = 0; r < rows; r += 1) {
     for (let k = 0; k < cols; k += 1) {
       const s = seed * 97 + r * 13 + k;
       const span = k + 1 < cols && hash(s + 0.5) > 0.78 ? 2 : 1;
       const centre = add(add(c, right, (k + span / 2) * mw), up, (r + 0.5) * mh);
-      if (!skip?.(centre)) {
-        const [bw, bh] = [span * mw - gap, mh - gap];
-        block(b.dark, add(centre, n, proud / 2), [right, up, n], [bw / 2, bh / 2, proud / 2], ['-w']);
-        const kind = mix[Math.floor(hash(s + 3.3) * mix.length)];
-        const pool = MODULES[kind];
-        face(b.panel, `m${pool[Math.floor(hash(s + 7.7) * pool.length)]}`, add(centre, n, proud), right, up, bw * 0.96, bh * 0.94, 0.001);
+      const [bw, bh] = [span * mw - 0.011, mh - 0.011];
+      const kind = mix[Math.floor(hash(s + 3.3) * mix.length)];
+      const pool = MODULES[kind];
+      const cell = `m${pool[Math.floor(hash(s + 7.7) * pool.length)]}`;
+      block(b.frame, add(centre, n, 0.010), [right, up, n], [bw / 2, bh / 2, 0.010], ['-w']);
+      block(b.poly, add(centre, n, 0.024), [right, up, n], [bw * 0.46, bh * 0.45, 0.004], ['-w']);
+      const front = add(centre, n, 0.028);
+      face(b.panel, cell, front, right, up, bw * 0.9, bh * 0.88, 0.001);
+      if (kind === 'switch' || kind === 'mixed') {
+        for (const j of [-0.25, 0, 0.25]) {
+          const p = add(add(front, right, bw * j), up, -bh * 0.18);
+          rod(b.metal, add(p, n, 0.002), add(p, n, 0.013), 0.006, 6);
+          block(b.metal, add(p, n, 0.014), [right, up, n], [0.004, 0.004, 0.002], ['-w']);
+        }
       }
       k += span - 1;
     }
@@ -508,6 +517,73 @@ function frame(into, inner, outer, { at, inward }, { proud, through, middle, flo
   band(into, inner, held, (a, y) => at(a, y, proud), inward, off(inner));
   sweep(into, held, at, 0, proud, middle, false, (i, j) => off(held)(i, j) && held[i][1] < cap - 1e-6);
   sweep(into, inner, at, through, proud, middle, true, off(inner));
+}
+
+// A raised bezel around a rounded pane, with a sloped edge and a dark gasket in the reveal.
+function windowTrim(b, at, inward, a, y, w, h, r, width = 0.065) {
+  const inner = rounded(a, y, w, h, r);
+  const ring = rounded(a, y, w + width, h + width, r + width / 2);
+  const outer = rounded(a, y, w + 2 * width, h + 2 * width, r + width);
+  band(b.satin, ring, outer, (u, v) => at(u, v, 0.025), inward);
+  sweep(b.frame, outer, at, -0.003, 0.025, [a, y], false);
+  band(b.frame, inner, ring, (u, v) => at(u, v, 0.027), inward);
+  sweep(b.poly, inner, at, -0.06, 0.028, [a, y], true);
+  return inner;
+}
+
+function glazing(zone, outline, at, inward, material, name) {
+  const geometry = flat(outline, at, inward);
+  if (material.map) {
+    const [lo, hi] = [Math.min, Math.max].map((bound) => [0, 1].map((i) => bound(...outline.map((p) => p[i]))));
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (uv.getX(i) - lo[0]) / (hi[0] - lo[0]), (uv.getY(i) - lo[1]) / (hi[1] - lo[1]));
+  }
+  const pane = new THREE.Mesh(geometry, material);
+  pane.name = name;
+  zone.add(pane);
+  return pane;
+}
+
+function windowFinish(top, bottom, glint) {
+  const map = canvasTex(96, 96, (pen, w, h) => {
+    const gradient = pen.createLinearGradient(0, 0, w * 0.12, h);
+    gradient.addColorStop(0, top);
+    gradient.addColorStop(0.44, top);
+    gradient.addColorStop(0.51, bottom);
+    gradient.addColorStop(1, bottom);
+    pen.fillStyle = gradient;
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = glint;
+    pen.beginPath();
+    pen.moveTo(0, h * 0.78);
+    pen.lineTo(w, h * 0.38);
+    pen.lineTo(w, h * 0.45);
+    pen.lineTo(0, h * 0.85);
+    pen.fill();
+  });
+  return new THREE.MeshBasicMaterial({ map, toneMapped: false });
+}
+
+// A shallow case with a bevel leading to its recessed face. The face sits at c.
+function casework(into, c, right, up, w, h, depth, corner = 0.02, steps = 2) {
+  const n = cross(right, up);
+  const at = (u, v, d = 0) => add(add(add(c, right, u), up, v), n, d);
+  const inset = Math.min(depth * 0.52, w * 0.13, h * 0.13);
+  const edge = rounded(0, 0, w, h, corner, steps);
+  const front = rounded(0, 0, w - 2 * inset, h - 2 * inset, Math.max(0.003, corner - inset), steps);
+  sweep(into, edge, at, -depth, -inset, [0, 0], false);
+  for (let i = 0; i < edge.length; i += 1) {
+    const j = (i + 1) % edge.length;
+    quad(into, [at(...front[i]), at(...front[j]), at(...edge[j], -inset), at(...edge[i], -inset)], n);
+  }
+  const sheet = flat(front, at, n);
+  const { position, normal, uv } = sheet.attributes;
+  for (const i of sheet.index.array) {
+    into.position.push(position.getX(i), position.getY(i), position.getZ(i));
+    into.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+    into.uv.push(0.5 + uv.getX(i) / w, 0.5 + uv.getY(i) / h);
+  }
+  sheet.dispose();
 }
 
 // A group at a point, named for pointing at.
@@ -556,75 +632,186 @@ function chair(b, eye, out) {
   const fore = [Math.cos(LEAN), Math.sin(LEAN), 0];
   const foot = [ex - 0.25, PAN];  // the back's front face where it meets the pan
   const at = (along, rise, side = 0) => [foot[0] + up[0] * rise + fore[0] * along, foot[1] + up[1] * rise + fore[1] * along, zc + side];
-  // The pedestal, the base plate and the pan's frame.
-  cube(b.dark, 0.46, 0.03, 0.44, ex, 0.015, zc);
-  cube(b.dark, 0.2, 0.3, 0.26, ex + 0.02, 0.18, zc);
-  cube(b.dark, 0.5, 0.06, 0.52, ex + 0.03, PAN - 0.17, zc);
-  // The pan's cushion and its front roll.
-  block(b.seat, [ex + 0.05, PAN - 0.07, zc], [X, Y, Z], [0.25, 0.07, 0.26]);
-  rod(b.seat, [ex + 0.29, PAN - 0.08, zc - 0.25], [ex + 0.29, PAN - 0.08, zc + 0.25], 0.06, 8);
-  // The back, its bolsters and the pouch behind it holding a pack.
-  block(b.seat, at(-0.055, BACK / 2), [fore, up, Z], [0.055, BACK / 2, 0.26]);
-  for (const s of [-1, 1]) block(b.seat, at(0.02, BACK * 0.42, s * 0.235), [fore, up, Z], [0.05, BACK * 0.36, 0.035]);
-  block(b.seat, at(-0.13, BACK * 0.3), [fore, up, Z], [0.025, BACK * 0.18, 0.2]);
-  cube(b.rail, 0.04, 0.09, 0.16, ...add(at(-0.16, BACK * 0.32), Y, -0.04));
-  // A rolled top to the back, and a stitched seam across it.
-  rod(b.seat, at(-0.06, BACK - 0.005, -0.255), at(-0.06, BACK - 0.005, 0.255), 0.05, 8);
-  rod(b.bolt, at(0.004, BACK * 0.55, -0.25), at(0.004, BACK * 0.55, 0.25), 0.004, 4);
-  // The headrest on its two stems.
-  block(b.seat, at(-0.04, BACK + 0.13), [fore, up, Z], [0.05, 0.09, 0.15]);
-  for (const s of [-1, 1]) rod(b.rail, at(-0.05, BACK - 0.01, s * 0.08), at(-0.05, BACK + 0.05, s * 0.08), 0.009, 5);
-  // Piping round the back's face, so it reads against the dark.
-  pipe(b.bolt, [at(0.001, 0.02, -0.262), at(0.001, BACK, -0.262), at(0.001, BACK, 0.262), at(0.001, 0.02, 0.262)], 0.007, 4);
-  // The grab-rail ladder up the outboard side: two rails rising aft from the floor, rungs between.
-  const zl = zc + out * 0.33;
-  const low = [ex + 0.27, 0.05];
-  const high = [ex - 0.12, 1.02];
-  for (const dz of [-0.055, 0.055]) {
-    rod(b.rail, [low[0], low[1], zl + dz], [high[0], high[1], zl + dz], 0.013, 6);
-    cube(b.dark, 0.05, 0.03, 0.05, low[0], 0.015, zl + dz);
+  // Exposed floor tracks, triangular brackets and the pan's pressed shell.
+  for (const dy of [-0.23, 0.23]) {
+    const z = zc + dy;
+    cube(b.poly, 0.75, 0.055, 0.077, ex - 0.055, 0.0275, z);
+    for (const dz of [-0.024, 0.024]) cube(b.tracks, 0.74, 0.016, 0.013, ex - 0.055, 0.060, z + dz);
+    for (const dx of [-0.28, 0.19]) {
+      cube(b.tracks, 0.10, 0.018, 0.083, ex + dx, 0.046, z);
+      rod(b.bolt, [ex + dx, 0.055, z], [ex + dx, 0.062, z], 0.013, 8);
+    }
+    rod(b.tracks, [ex - 0.31, 0.063, z], [ex + 0.17, 0.35, z], 0.023, 5);
+    rod(b.tracks, [ex - 0.24, 0.34, z], [ex + 0.20, 0.065, z], 0.021, 5);
   }
+  casework(b.shell, [ex + 0.04, PAN - 0.10, zc], Z, X, 0.58, 0.60, 0.07, 0.07);
+  casework(b.seat, [ex + 0.055, PAN, zc], Z, X, 0.55, 0.57, 0.092, 0.09);
+  for (const s of [-1, 1]) {
+    casework(b.seat, [ex + 0.036, PAN + 0.021, zc + s * 0.226], Z, X, 0.10, 0.51, 0.065, 0.04);
+  }
+  // Rolled shoulders, contrast piping and the fabric pouch on the back.
+  const reverse = Z.map((d) => -d);
+  casework(b.shell, at(-0.13, BACK * 0.48), Z, up, 0.58, BACK + 0.06, 0.105, 0.09);
+  casework(b.seat, at(0.025, BACK * 0.52), reverse, up, 0.53, BACK, 0.15, 0.09, 3);
+  casework(b.seat, at(-0.16, BACK * 0.26), Z, up, 0.43, 0.24, 0.04, 0.05);
+  for (const s of [-1, 1]) {
+    casework(b.seat, at(0.06, BACK * 0.47, s * 0.224), reverse, up, 0.104, 0.64, 0.066, 0.047);
+    rod(b.tracks, at(-0.05, BACK - 0.03, s * 0.091), at(-0.05, BACK + 0.092, s * 0.091), 0.011, 8);
+    rod(b.tracks, at(-0.133, 0.07, s * 0.258), at(-0.133, 0.53, s * 0.258), 0.008, 5);
+  }
+  rod(b.shell, at(-0.16, BACK * 0.42, -0.19), at(-0.16, BACK * 0.42, 0.19), 0.012, 6);
+  rod(b.shell, at(0.004, BACK * 0.55, -0.23), at(0.004, BACK * 0.55, 0.23), 0.004, 6);
+  casework(b.shell, at(-0.103, BACK + 0.127), Z, up, 0.36, 0.24, 0.075, 0.059, 3);
+  casework(b.seat, at(0.006, BACK + 0.131), reverse, up, 0.35, 0.23, 0.105, 0.063, 3);
+
+  // An inclined silver grab ladder fastened to the outboard track.
+  const zl = zc + out * 0.274;
+  const low = [ex + 0.17, 0.16];
+  const high = [ex - 0.20, 0.89];
+  const rungHalf = 0.071;
+  for (const dz of [-rungHalf, rungHalf]) {
+    rod(b.tracks, [low[0], low[1], zl + dz], [high[0], high[1], zl + dz], 0.015, 8);
+    rod(b.rail, [low[0], low[1], zl + dz], [low[0] - 0.12, 0.065, zl + dz], 0.011, 6);
+  }
+  pipe(b.tracks, [[high[0], high[1], zl - rungHalf], [high[0] - 0.02, high[1] + 0.043, zl - 0.052],
+    [high[0] - 0.02, high[1] + 0.043, zl + 0.052], [high[0], high[1], zl + rungHalf]], 0.015, 8);
   for (let i = 1; i < 8; i += 1) {
     const k = i / 8;
     const [rx, ry] = [lerp(low[0], high[0], k), lerp(low[1], high[1], k)];
-    rod(b.rail, [rx, ry, zl - 0.055], [rx, ry, zl + 0.055], 0.009, 5);
+    rod(b.tracks, [rx, ry, zl - rungHalf], [rx, ry, zl + rungHalf], 0.011, 6);
   }
   // The footrest: a ribbed plate sloping up toward the console in the footwell.
   const f0 = [3.82, 0.1];
   const f1 = [4.22, 0.32];
   const fu = unit([f1[0] - f0[0], f1[1] - f0[1], 0]);
-  block(b.dark, [(f0[0] + f1[0]) / 2, (f0[1] + f1[1]) / 2, zc], [fu, cross(Z, fu), Z], [Math.hypot(f1[0] - f0[0], f1[1] - f0[1]) / 2, 0.012, 0.22]);
+  casework(b.shell, [(f0[0] + f1[0]) / 2, (f0[1] + f1[1]) / 2, zc], Z, fu, 0.48, Math.hypot(f1[0] - f0[0], f1[1] - f0[1]), 0.042, 0.03);
+  for (const dz of [-0.21, 0.21]) rod(b.tracks, [...f0, zc + dz], [...f1, zc + dz], 0.011, 8);
   for (let i = 1; i < 7; i += 1) {
     const k = i / 7;
     const p = [lerp(f0[0], f1[0], k), lerp(f0[1], f1[1], k) + 0.016, zc];
-    rod(b.rail, add(p, Z, -0.2), add(p, Z, 0.2), 0.007, 4);
+    rod(b.tracks, add(p, Z, -0.2), add(p, Z, 0.2), 0.008, 6);
   }
   for (const s of [-1, 1]) cube(b.dark, 0.04, 0.2, 0.04, f0[0] + 0.05, 0.1, zc + s * 0.18);
 }
 
-// TARS's empty slot between the seats (37): the plinth with his four blocks' sockets, the upright
-// frame round where he stands, the back plate against the pedestal and its locking jaws.
+// TARS's mount (37): a four-contact socket, open guide rails, and a locking plate with jointed jaws.
 function slot(b) {
   const [x0, x1] = SLOT.x;
   const [z0, z1] = SLOT.z;
-  const mx = (x0 + x1) / 2;
-  const mz = (z0 + z1) / 2;
-  cube(b.dark, x1 - x0, 0.06, z1 - z0, mx, 0.03, mz);
-  face(b.panel, 'socket', [mx, 0.061, mz], Z, [-1, 0, 0], z1 - z0 - 0.04, x1 - x0 - 0.06, 0.001);
-  for (const x of [x0 + 0.03, x1 - 0.06]) for (const z of [z0 + 0.02, z1 - 0.02]) rod(b.rail, [x, 0.06, z], [x, SLOT.top, z], 0.014, 6);
-  for (const y of [0.62, SLOT.top]) {
-    pipe(b.rail, [[x0 + 0.03, y, z0 + 0.02], [x1 - 0.06, y, z0 + 0.02], [x1 - 0.06, y, z1 - 0.02], [x0 + 0.03, y, z1 - 0.02], [x0 + 0.03, y, z0 + 0.02]], 0.011, 5);
+  const guides = b.slotGuides;
+  casework(b.poly, [SX, 0.098, SZ], Z, X, 2 * SW, 2 * SL, 0.087, 0.048);
+  face(b.panel, 'socket', [SX + 0.01, 0.099, SZ], Z, [-1, 0, 0], 0.40, 0.43);
+  for (const z of [z0 + 0.035, z1 - 0.035]) {
+    const side = z < SZ ? 1 : -1;
+    cube(b.shell, 0.54, 0.07, 0.045, SX, 0.115, z);
+    for (const dx of [-0.145, 0.145]) rod(guides, [SX + dx, 0.15, z], [SX + dx, 0.16, z], 0.012, 6);
+    pipe(guides, [[x0 + 0.035, 0.14, z], [x0 + 0.065, 0.25, z], [x1 - 0.16, 0.49, z], [x1 - 0.066, 0.55, z]], 0.02, 8);
+    rod(guides, [x0 + 0.075, 0.16, z], [x1 - 0.128, 0.41, z], 0.009, 6);
+    for (const y of [0.26, 0.47]) {
+      cube(b.frame, 0.091, 0.061, 0.043, x1 - 0.088, y, z + side * 0.026);
+      rod(guides, [x1 - 0.114, y, z], [x1 - 0.114, y, z + side * 0.046], 0.016, 8);
+      cube(guides, 0.04, 0.024, 0.036, x1 - 0.157, y, z + side * 0.047);
+    }
+    for (const d of [-0.014, 0, 0.014]) pipe(b.shell, [[x1 - 0.02, 0.11, z + d], [x1 - 0.096, 0.118, z + d],
+      [x1 - 0.137, 0.19, z + d], [x1 - 0.137, 0.26, z + d]], 0.006, 6);
   }
-  cube(b.dark, 0.03, SLOT.top - 0.06, z1 - z0 - 0.06, x1 - 0.02, (SLOT.top + 0.06) / 2, mz);
-  for (const y of [0.38, 0.95]) for (const z of [z0 + 0.07, z1 - 0.07]) cube(b.steel, 0.06, 0.06, 0.05, x1 - 0.06, y, z);
+  casework(b.shell, [x1 - 0.098, 0.32, SZ], Z, Y, 0.48, 0.51, 0.09, 0.04);
+  face(b.panel, 'm17', [x1 - 0.1, 0.44, SZ], Z, Y, 0.25, 0.095);
+  for (let i = 0; i < 4; i += 1) {
+    const z = SZ + (i - 1.5) * 0.093;
+    cube(b.poly, 0.048, 0.067, 0.061, x1 - 0.14, 0.21, z);
+    rod(guides, [x1 - 0.162, 0.21, z], [x1 - 0.181, 0.21, z], 0.011, 8);
+  }
 }
 
 ///////////////
 // The airlock (19, 29)
 ///////////////
 
+// The inboard pressure face sits within the boarding reveal when the outer leaf is shut.
+function pressureLeaf(zone, look, y0) {
+  const innerFace = toRoom(HATCH.hinge)[2] + 0.012;
+  const leaf = part(zone, 'endurance-airlock-hatch-inner', [0, 0, innerFace]);
+  const outline = hatchHole(0, y0);
+  glazing(leaf, outline, (x, y) => [x, y, 0], Z, look.relief, 'endurance-airlock-pressure-skin');
+  const b = { rim: bin(), steel: bin(), gasket: bin(), latch: bin() };
+  const inset = outline.map(([x, y]) => [x * 0.89, y0 + 0.04 + (y - y0) * 0.95]);
+  band(b.rim, inset, outline, (x, y) => [x, y, 0.013], Z);
+  const cy = y0 + 1.18;
+  const ring = (r) => Array.from({ length: 24 }, (_, i) => [r * Math.cos((i * TAU) / 24), cy + r * Math.sin((i * TAU) / 24)]);
+  const at = (x, y, z) => [x, y, z];
+  sweep(b.rim, ring(0.37), at, 0.002, 0.024, [0, cy], false);
+  glazing(leaf, ring(0.37), (x, y) => [x, y, 0.024], Z, look.frame, 'endurance-airlock-pressure-disc');
+  band(b.steel, ring(0.323), ring(0.352), (x, y) => [x, y, 0.035], Z);
+  sweep(b.steel, ring(0.352), at, 0.021, 0.035, [0, cy], false);
+  sweep(b.gasket, ring(0.323), at, 0.023, 0.036, [0, cy], true);
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i * TAU) / 12;
+    const u = [Math.cos(a), Math.sin(a), 0];
+    const v = cross(Z, u);
+    const c = [0, cy, 0.034];
+    block(b.steel, add(c, u, 0.196), [u, v, Z], [0.113, 0.011, 0.012], ['-w']);
+    block(b.latch, add(c, u, 0.344), [u, v, Z], [0.016, 0.019, 0.014], ['-w']);
+  }
+  sweep(b.steel, ring(0.087), at, 0.024, 0.053, [0, cy], false);
+  band(b.steel, ring(0.057), ring(0.087), (x, y) => [x, y, 0.053], Z);
+  glazing(leaf, ring(0.057), (x, y) => [x, y, 0.047], Z, look.sideGlass, 'endurance-airlock-pressure-port');
+  const lx = -0.28;
+  const ly = cy - 0.44;
+  cube(b.gasket, 0.20, 0.14, 0.032, lx, ly, 0.018);
+  cube(b.latch, 0.19, 0.032, 0.026, lx, ly - 0.049, 0.046);
+  cube(b.latch, 0.19, 0.032, 0.026, lx, ly + 0.049, 0.046);
+  for (const x of [lx - 0.08, lx + 0.08]) cube(b.latch, 0.025, 0.1, 0.026, x, ly, 0.046);
+  pipe(b.latch, [[lx - 0.063, ly, 0.04], [lx - 0.063, ly, 0.084], [lx + 0.064, ly, 0.084], [lx + 0.064, ly, 0.04]], 0.010, 8);
+  rod(b.latch, [lx + 0.075, ly + 0.054, 0.047], [lx + 0.24, ly + 0.165, 0.047], 0.007, 6);
+  const inks = { rim: look.frame, steel: look.relief, gasket: look.poly, latch: look.satin };
+  for (const [name, into] of Object.entries(b)) mesh(leaf, into, inks[name], `endurance-airlock-${name}`);
+  return leaf;
+}
+
+function hatchSwitch(zone, b, look) {
+  const [px, py, pz] = LAYOUT.hatchPanel;
+  const [w, h] = [0.175, 0.407];
+  const faceZ = pz + 0.045;
+  cube(b.dark, w + 0.048, 0.69, pz + 0.012, px, py + 0.1, (pz + 0.012) / 2);
+  cube(b.relief, w + 0.014, h + 0.012, 0.037, px, py, faceZ - 0.0185);
+  face(b.panel, 'hatch', [px, py, faceZ], X, Y, w, h);
+  const guards = bin();
+  for (const [row, v] of SWITCH_ROWS.entries()) {
+    const y = py + h * (0.5 - v);
+    for (let i = 0; i < 4; i += 1) {
+      const x = px + (i - 1.5) * 0.033;
+      cube(b.dark, 0.018, 0.03, 0.012, x, y, faceZ + 0.007);
+      rod(b.satin, [x + 0.001, y, faceZ + 0.012], [x + 0.001, y + (row + i === 4 ? -0.01 : 0.01), faceZ + 0.023], 0.0033, 6);
+      const a = x - 0.011;
+      pipe(guards, [[a, y - 0.015, faceZ], [a, y - 0.014, faceZ + 0.023], [a, y - 0.008, faceZ + 0.028],
+        [a, y + 0.010, faceZ + 0.028], [a, y + 0.015, faceZ + 0.023], [a, y + 0.016, faceZ]], 0.0031, 6);
+    }
+    for (const dx of [-0.074, 0.074]) rod(b.satin, [px + dx, y, faceZ], [px + dx, y, faceZ + 0.005], 0.0034, 6);
+  }
+  mesh(zone, guards, look.satin, 'endurance-airlock-toggle-guards');
+  for (const ax of [px - 0.122, px + 0.122]) {
+    const gripZ = faceZ + 0.047;
+    rod(b.handle, [ax, py - 0.225, gripZ], [ax, py - 0.01, gripZ], 0.012, 10);
+    for (const ay of [py - 0.225, py - 0.01]) {
+      rod(b.satin, [ax, ay, gripZ - 0.016], [ax, ay, gripZ + 0.012], 0.016, 10);
+      rod(b.rail, [ax, ay, pz - 0.015], [ax, ay, gripZ - 0.013], 0.008, 8);
+    }
+  }
+  const iy = py + h * 0.05;
+  cube(b.dark, 0.05, 0.057, 0.018, px, iy, faceZ + 0.01);
+  cube(b.satin, 0.036, 0.044, 0.012, px, iy, faceZ + 0.017);
+  const hatchLamp = basic('#FF9A3C', { fog: false });
+  const lens = bin();
+  for (const dy of [-0.009, 0.009]) cube(lens, 0.025, 0.013, 0.007, px, iy + dy, faceZ + 0.024);
+  mesh(zone, lens, hatchLamp, 'endurance-airlock-hatch-lamp');
+  hitBox(zone, 'hatchPanel', w + 0.16, h + 0.08, 0.18, px, py, pz);
+  return hatchLamp;
+}
+
 function buildAirlock(zone, s, look) {
-  const b = { floor: bin(), walls: bin(), rim: bin(), bolt: bin(), dark: bin(), frame: bin(), rail: bin(), strap: bin(), panel: bin(), bag: bin(), handle: bin(), lamp: bin(), relief: bin() };
+  const b = { floor: bin(), walls: bin(), rim: bin(), bolt: bin(), dark: bin(), frame: bin(), rail: bin(), strap: bin(),
+    panel: bin(), bag: bin(), handle: bin(), lamp: bin(), relief: bin(), satin: bin(), poly: bin() };
   const { x, z, floor: y0, ceiling: y1 } = AL;
 
   // The shell: deck plate, the plated walls with their openings, the ceiling.
@@ -639,17 +826,20 @@ function buildAirlock(zone, s, look) {
   }
   // A dark kick strip along the foot of the outboard wall, and the frames between its panels.
   cube(b.dark, 0.02, 0.12, z[1] - z[0], x[0] + 0.01, y0 + 0.06, (z[0] + z[1]) / 2);
-  for (const zr of [0.45, 1.95]) cube(b.dark, 0.03, y1 - y0, 0.06, x[0] + 0.015, (y0 + y1) / 2, zr);
+  for (const zr of [0.32, 1.05, 1.95]) {
+    cube(b.dark, 0.038, y1 - y0, 0.063, x[0] + 0.018, (y0 + y1) / 2, zr);
+    cube(b.relief, 0.006, y1 - y0 - 0.12, 0.011, x[0] + 0.04, (y0 + y1) / 2, zr + 0.019);
+  }
   // Two dark beams across the ceiling, and a sill strip at the pressure door.
   for (const zr of [0.55, 1.85]) cube(b.dark, x[1] - x[0], 0.06, 0.09, (x[0] + x[1]) / 2, y1 - 0.03, zr);
   cube(b.dark, 0.5, 0.014, 0.95, x[1] - 0.25, y0 + 0.007, 1.2);
 
   // The wall's raised panels (19): lighter plates standing off the plating, a fastener in each
   // corner, left clear of every opening and of the switch panel.
-  const WIN = [0.31, 2.09].flatMap((a) => [[y0 + 1.5, 0.5, 'lit'], [y0 + 0.62, 0.38, 'dim']].map(([yc, h, shade]) => ({ a, yc, h, shade })));
+  const windows = [0.31, 2.09].flatMap((a) => [[y0 + 1.5, 0.46, 'lit'], [y0 + 0.73, 0.38, 'dim']].map(([yc, h, shade]) => ({ a, yc, h, shade })));
   const cuts = [
     ...OPENINGS.filter((o) => o.room === 'airlock').map((o) => ({ side: o.wall, pts: openingHole(o, 0.1) })),
-    ...WIN.map(({ a, yc, h }) => ({ side: '+x', pts: rounded(a, yc, 0.5, h + 0.1, 0.15) })),
+    ...windows.map(({ a, yc, h }) => ({ side: '+x', pts: rounded(a, yc, 0.5, h + 0.1, 0.15) })),
   ];
   const open = (side, a, v, hw, hh) => cuts.some(({ side: at, pts }) => {
     if (at !== side) return false;
@@ -681,46 +871,25 @@ function buildAirlock(zone, s, look) {
 
   // Rounded windows either side of the pressure door (19): thick white frames, the upper pair lit
   // with the cockpit's light behind, the lower pair dim.
-  const glass = [];
-  for (const { a, yc, h, shade } of WIN) {
-    const inner = rounded(a, yc, 0.4, h, 0.1);
-    frame(b.frame, inner, rounded(a, yc, 0.5, h + 0.1, 0.15), onWall('airlock', '+x'), { proud: 0.035, through: 0, middle: [a, yc], floor: y0 - 5 });
-    glass.push({ inner, shade });
+  const glass = {
+    lit: windowFinish('#D9DEE0', '#657787', 'rgba(245, 248, 243, 0.23)'),
+    dim: windowFinish('#273336', '#151D21', 'rgba(139, 174, 183, 0.19)'),
+  };
+  const forward = onWall('airlock', '+x');
+  for (const { a, yc, h, shade } of windows) {
+    const inner = windowTrim(b, forward.at, forward.inward, a, yc, 0.39, h, 0.084, 0.038);
+    glazing(zone, inner, (u, v) => forward.at(u, v, 0.003), forward.inward, glass[shade], `endurance-airlock-pane-${shade}`);
   }
-  // The hatch's inner face: a dark bolted rim round the way in, its reveal out through the hull.
-  frame(b.rim, hatchHole(0, y0), hatchHole(0, y0, 0.07), onWall('airlock', '-z'), { proud: 0.035, through: -0.12, middle: [0, y0 + 1.1], floor: y0, cap: y1 - 0.004 });
-  for (const side of [-1, 1]) for (let i = 0; i < 6; i += 1) cube(b.bolt, 0.022, 0.022, 0.012, side * 0.54, y0 + 0.22 + i * 0.33, 0.041);
-  // The leaf's inner face, shut in the reveal: the same ribbed port and bolt ring as outside, lit a
-  // little of its own so it never drops to black under the airlock's one lamp; hidden once it opens.
-  const hole = hatchHole(0, y0);
-  const [ha, hb] = [Math.min(...hole.map((p) => p[0])), Math.max(...hole.map((p) => p[0]))];
-  const tall = Math.max(...hole.map((p) => p[1])) - y0;
-  const leafMap = hatchFace(hb - ha, tall);
-  leafMap.repeat.set(1 / (hb - ha), 1 / tall);
-  leafMap.offset.set(-ha / (hb - ha), -y0 / tall);
-  const leafSkin = new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: leafMap, emissiveMap: leafMap, emissive: '#FFFFFF', emissiveIntensity: 0.32, roughness: 0.55, metalness: 0.15 });
-  const inner = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(hole.map(([a, v]) => new THREE.Vector2(a, v)))), leafSkin);
-  inner.position.set(0, 0, z[0] - 0.09);
-  inner.name = 'endurance-airlock-hatch-inner';
-  zone.add(inner);
 
-  // The switch panel beside the hatch (19): its plate and face, real toggles on its clusters, the
-  // lamp's housing, and a blue grab bar each side.
-  const [px, py] = LAYOUT.hatchPanel;
-  const PW = 0.21;
-  const PH = 0.48;
-  cube(b.dark, PW + 0.03, PH + 0.03, 0.07, px, py, 0.035);
-  face(b.panel, 'hatch', [px, py, 0.07], X, Y, PW, PH, 0.001);
-  for (const v of [0.08, 0.22, 0.52, 0.66]) {
-    for (let i = 0; i < 3; i += 1) {
-      const p = [px - PW * 0.32 + PW * 0.64 * ((i + 0.5) / 3), py + PH / 2 - PH * (v + 0.05), 0.072];
-      rod(b.rail, p, add(p, [0, hash(i * 3 + v * 10) > 0.4 ? 0.008 : -0.008, 0.024]), 0.0035, 4);
-    }
+  const aft = onWall('airlock', '-z');
+  frame(b.rim, hatchHole(0, y0), hatchHole(0, y0, 0.08), aft, { proud: 0.033, through: -0.12, middle: [0, y0 + 1.1], floor: y0, cap: y1 - 0.004 });
+  for (const side of [-1, 1]) for (let i = 0; i < 6; i += 1) {
+    const y = y0 + 0.22 + i * 0.31;
+    cube(b.relief, 0.025, 0.042, 0.013, side * 0.55, y, 0.044);
+    rod(b.satin, [side * 0.55, y, 0.05], [side * 0.55, y, 0.053], 0.006, 6);
   }
-  for (const ax of [px - PW / 2 - 0.035, px + PW / 2 + 0.035]) {
-    rod(b.handle, [ax, py - 0.25, 0.1], [ax, py + 0.25, 0.1], 0.014, 8);
-    for (const ay of [py - 0.25, py + 0.25]) rod(b.handle, [ax, ay, 0], [ax, ay, 0.1], 0.01, 6);
-  }
+  const inner = pressureLeaf(zone, look, y0);
+  const hatchLamp = hatchSwitch(zone, b, look);
 
   // The emergency bags (29): orange-red soft cases strapped to the outboard wall, a white label on
   // each, the lower one smaller; and a cargo strap with its buckle run across the panels by them.
@@ -741,36 +910,21 @@ function buildAirlock(zone, s, look) {
 
   // The pressure door's white round-cornered frame, the airlock's side of it, its reveal through.
   const door = OPENINGS.find((o) => o.room === 'airlock' && o.shape === 'door');
-  frame(b.frame, doorHole(door.middle, y0), doorHole(door.middle, y0, 0.1), onWall('airlock', '+x'), { proud: 0.05, through: -0.05, middle: [door.middle, y0 + DOOR.tall / 2], floor: y0 });
+  const centre = [door.middle, y0 + DOOR.tall / 2];
+  frame(b.frame, doorHole(door.middle, y0), doorHole(door.middle, y0, 0.1), forward, { proud: 0.048, through: -0.05, middle: centre, floor: y0 });
+  frame(b.satin, doorHole(door.middle, y0, 0.038), doorHole(door.middle, y0, 0.078), forward, { proud: 0.053, through: 0.048, middle: centre, floor: y0 });
 
   // The lamp in the ceiling: a rectangular face in a white frame.
   const [lx, ly, lz] = LAYOUT.airlockLamps[0];
-  cube(b.frame, 0.62, 0.035, 0.32, lx, y1 - 0.0175, lz, ['+v']);
-  strip(b.lamp, [lx - 0.27, y1 - 0.036, lz], [lx + 0.27, y1 - 0.036, lz], 0.22);
-  lamp(zone, [lx, ly, lz], LAMPS.cool, { power: 1.0, reach: 6 });
+  cube(b.relief, 0.64, 0.04, 0.21, lx, y1 - 0.02, lz, ['+v']);
+  for (const dz of [-0.047, 0.047]) strip(b.lamp, [lx - 0.27, y1 - 0.042, lz + dz], [lx + 0.27, y1 - 0.042, lz + dz], 0.045);
+  lamp(zone, [lx, ly, lz + 0.18], '#E3E9DE', { power: 1.15, reach: 6 });
 
   const materials = {
     floor: s.floor, walls: look.airlockWall, rim: s.rim, bolt: s.bolt, dark: s.dark, frame: s.frame, rail: s.rail, strap: s.strap,
-    panel: look.panel, bag: look.bag, handle: look.handle, lamp: s.cool, relief: look.relief,
+    panel: look.panel, bag: look.bag, handle: look.handle, lamp: s.cool, relief: look.relief, satin: look.satin, poly: look.poly,
   };
   for (const [name, into] of Object.entries(b)) mesh(zone, into, materials[name], `endurance-airlock-${name}`);
-  const panes = { lit: basic('#E3EEF4', { fog: false }), dim: basic('#27343C', { fog: false }) };
-  for (const { inner, shade } of glass) {
-    const pane = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(inner.map(([a, v]) => new THREE.Vector2(a, v)))), panes[shade]);
-    pane.position.set(x[1] - 0.003, 0, 0);
-    pane.rotation.y = -PI / 2;
-    pane.name = `endurance-airlock-pane-${shade}`;
-    zone.add(pane);
-  }
-
-  // The lamp on the switch panel, amber while the hatch is shut and green once it opens; and the
-  // panel as the hatch control's part.
-  const hatchLamp = basic('#FF9A3C', { fog: false });
-  const lens = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, 0.012), hatchLamp);
-  lens.position.set(px, py + PH / 2 - PH * 0.425, 0.076);
-  lens.name = 'endurance-airlock-hatch-lamp';
-  zone.add(lens);
-  hitBox(zone, 'hatchPanel', PW + 0.16, PH + 0.06, 0.14, px, py, 0.06);
   return { hatchLamp, hatchInner: inner };
 }
 
@@ -778,15 +932,139 @@ function buildAirlock(zone, s, look) {
 // The cockpit (36, 37)
 ///////////////
 
+function deckFittings(b) {
+  for (const { eye: [ex, , zc] } of SEATS) {
+    for (const x of [ex - 0.76, ex + 0.70]) {
+      casework(b.tan, [x, 0.016, zc], Z, X, 0.55, 0.49, 0.015, 0.095, 3);
+      casework(b.poly, [x, 0.018, zc], Z, X, 0.49, 0.43, 0.014, 0.079, 3);
+      for (let i = 0; i < 8; i += 1) cube(b.frame, 0.31, 0.003, 0.006, x, 0.02, zc + (i - 3.5) * 0.054);
+    }
+  }
+  for (const z of [1.2 - 0.24, 1.2 + 0.24]) cube(b.frame, 0.97, 0.006, 0.02, 2.40, 0.007, z);
+}
+
+function consoleCluster(b, c, right, up, w, h, seed, mix = MIX.console) {
+  const n = cross(right, up);
+  casework(b.racks, c, right, up, w, h, 0.05, 0.028);
+  field(b, add(add(add(c, right, -w / 2 + 0.035), up, -h / 2 + 0.034), n, 0.002), right, up, w - 0.07, h - 0.068, seed, mix);
+}
+
+function annunciators(b, centre, w, h) {
+  const at = (u, v, d) => add(add(add(centre, Z, (u - 0.5) * w), FACE_UP, (0.5 - v) * h), FACE_N, d);
+  for (const [x, y, aw, ah, cols, rows, seed] of [[0.16, 0.06, 0.5, 0.28, 3, 3, 81], [0.16, 0.38, 0.62, 0.24, 4, 2, 82], [0.16, 0.66, 0.44, 0.18, 3, 2, 83]]) {
+    for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
+      const u = x + ((c + 0.5) * aw) / cols;
+      const v = y + ((r + 0.5) * ah) / rows;
+      const k = hash(seed * 29 + r * 7 + c);
+      rod(b.metal, at(u, v, 0.001), at(u, v, 0.008), 0.011, 8);
+      const caps = k < 0.18 ? b.poly : k < 0.72 ? b.amber : b.lamp;
+      casework(caps, at(u, v, 0.010), Z, FACE_UP, 0.015, 0.014, 0.005, 0.004, 1);
+    }
+  }
+}
+
+function sideInstrument(b, side, wallZ) {
+  const n = unit([-0.91, 0, side * 0.415]);
+  const right = cross(Y, n);
+  const c = [4.035, 1.37, wallZ + side * 0.34];
+  casework(b.racks, c, right, Y, 0.58, 0.32, 0.14, 0.039, 3);
+  const at = (u, v, d = 0) => add(add(add(c, right, u), Y, v), n, d);
+  const screen = at(side * 0.035, 0, 0.019);
+  casework(b.poly, at(side * 0.035, 0, 0.015), right, Y, 0.408, 0.247, 0.022, 0.025);
+  casework(b.frame, at(-side * 0.194, 0, 0.009), right, Y, 0.081, 0.218, 0.027, 0.015);
+  for (let i = 0; i < 5; i += 1) {
+    const v = (i - 2) * 0.036;
+    block(b.metal, at(-side * 0.194, v, 0.022), [right, Y, n], [0.019, 0.008, 0.007]);
+  }
+  for (const u of [-0.207, 0.197]) {
+    block(b.metal, at(u, 0.149, -0.052), [right, Y, n], [0.018, 0.02, 0.07]);
+    rod(b.metal, at(u, 0.166, -0.079), at(u, 0.166, -0.009), 0.009, 6);
+  }
+  const low = at(0, -0.237, side > 0 ? -0.07 : -0.082);
+  casework(b.racks, low, right, Y, 0.43, 0.15, 0.09, 0.017);
+  face(b.panel, 'm33', low, right, Y, 0.35, 0.117);
+  const inner = at(side * 0.322, -0.095, -0.023);
+  casework(b.racks, inner, right, Y, 0.109, 0.28, 0.041, 0.016);
+  face(b.panel, side > 0 ? 'm33' : 'm47', inner, right, Y, 0.085, 0.236);
+  for (const u of [-0.11, 0.10]) {
+    const p = at(u, -0.27, -0.065);
+    rod(b.metal, p, add(p, n, 0.018), 0.013, 8);
+  }
+  if (side < 0) face(b.panel, 'mfd', screen, right, Y, 0.363, 0.208, 0);
+  return { screen, right };
+}
+
+function sideLining(b, zone, look, zw, side, y1) {
+  const up = unit([0, y1 - SIDE.knee, side * SIDE.lean]);
+  const right = side > 0 ? X : [-1, 0, 0];
+  const n = cross(right, up);
+  const surface = (x, v, d = 0) => add(add([x, SIDE.knee, zw], up, v), n, d);
+  const glass = look.sideGlass;
+  for (const [x, v, w, h] of [[2.72, 0.44, 0.65, 0.37], [3.68, 0.44, 0.70, 0.39]]) {
+    const outline = windowTrim(b, surface, n, x, v, w, h, 0.097, 0.043);
+    glazing(zone, outline, (u, v) => surface(u, v, 0.004), n, glass, 'endurance-ranger-quarter-pane');
+  }
+  const lowerAt = (x, y, d = 0) => [x, y, zw + side * d];
+  const lower = windowTrim(b, lowerAt, [0, 0, side], 3.71, 1.20, 0.59, 0.29, 0.066, 0.04);
+  glazing(zone, lower, (x, y) => lowerAt(x, y, 0.003), [0, 0, side], glass, 'endurance-ranger-lower-pane');
+  const start = side > 0 ? 1.78 : 2.53;
+  consoleCluster(b, surface(start, 0.51, 0.009), right, up, 0.63, 0.32, side > 0 ? 8 : 9, MIX.upper);
+  consoleCluster(b, [2.81, 1.00, zw], right, Y, 0.69, 0.35, side > 0 ? 10 : 11, MIX.side);
+  const railZ = zw + side * 0.057;
+  pipe(b.rail, [[1.45, 0.62, zw], [1.48, 0.62, railZ], [2.49, 0.62, railZ], [2.54, 0.62, zw]], 0.013, 8);
+  casework(b.frame, [3.55, 0.52, zw + side * 0.007], right, Y, 0.81, 0.18, 0.035, 0.034);
+  const mounts = [3.23, 3.87].map((x) => [x, 0.52, railZ]);
+  for (const pt of mounts) rod(b.metal, [pt[0], pt[1], zw], pt, 0.017, 8);
+  rod(b.shell, ...mounts, 0.021, 8);
+}
+
+function overhead(b, zone, look) {
+  const { low: lo, high: hi } = UPPER;
+  const up = unit([hi[0] - lo[0], hi[1] - lo[1], 0]);
+  const n = cross(Z, up);
+  const at = (z, v, lift = 0) => add(add([lo[0], lo[1], z], up, v), n, lift);
+  const [zl, zr] = CP.z;
+  quad(b.walls, [at(zl, 0), at(zr, 0), at(zr, 0.628), at(zl, 0.628)], n);
+  for (const [z, seed, w] of [[0.21, 6, 0.85], [1.20, 16, 0.68], [2.14, 26, 0.86]]) {
+    consoleCluster(b, at(z, 0.34, 0.006), Z, up, w, 0.35, seed, MIX.upper);
+    for (const dz of [-w * 0.43, w * 0.43]) {
+      rod(b.frame, at(z + dz, 0.113, 0.013), at(z + dz, 0.55, 0.014), 0.013, 5);
+    }
+  }
+  // Broad pale glazing strips and housings frame a narrow overhead instrument spine.
+  const { y } = OVER;
+  const along = [-1, 0, 0];
+  const roof = (z, x, d = 0) => [x, y - d, z];
+  casework(b.racks, [3.46, y - 0.075, 1.2], Z, along, 0.65, 1.46, 0.08, 0.04);
+  for (const [x, seed] of [[2.94, 55], [3.18, 56], [3.64, 57], [3.90, 58]]) {
+    consoleCluster(b, [x, y - 0.079, 1.2], Z, along, 0.55, 0.20, seed, MIX.over);
+  }
+  for (const z of [0.35, 2.05]) {
+    const pane = windowTrim(b, roof, [0, -1, 0], z, 3.53, 0.76, 0.88, 0.10, 0.050);
+    glazing(zone, pane, (u, v) => roof(u, v, 0.005), [0, -1, 0], look.roofGlass, 'endurance-ranger-roof-pane');
+    for (const x of [2.94, 4.07]) {
+      casework(b.frame, [x, y - 0.026, z], Z, along, 0.69, 0.12, 0.035, 0.03);
+      strip(b.lamp, [x, y - 0.028, z - 0.29], [x, y - 0.028, z + 0.29], 0.035);
+      for (const dz of [-0.30, 0.30]) cube(b.satin, 0.105, 0.027, 0.024, x, y - 0.03, z + dz);
+    }
+  }
+  casework(b.frame, [OVER.rail, y - 0.047, 1.2], Z, along, 2.70, 0.11, 0.045, 0.03);
+  for (const z of [0.33, 1.2, 2.07]) {
+    strip(b.lamp, [OVER.rail, y - 0.051, z - 0.31], [OVER.rail, y - 0.051, z + 0.31], 0.032);
+  }
+}
+
 function buildCockpit(zone, s, look) {
-  const b = { floor: bin(), walls: bin(), dark: bin(), seat: bin(), rail: bin(), bolt: bin(), steel: bin(), frame: bin(), panel: bin(), lamp: bin(), bag: bin(), strap: bin() };
+  const b = { floor: bin(), walls: bin(), dark: bin(), seat: bin(), rail: bin(), bolt: bin(), frame: bin(), panel: bin(),
+    lamp: bin(), bag: bin(), strap: bin(), satin: bin(), poly: bin(), shell: bin(), tan: bin(), racks: bin(),
+    tracks: bin(), slotGuides: bin(), metal: bin(), amber: bin() };
   const { x, z, floor: y0, ceiling: y1 } = CP;
   const mx = (x[0] + x[1]) / 2;
-  const mz = (z[0] + z[1]) / 2;
 
   // The shell: deck plate, ceiling, the aft wall with the pressure door, the forward wall with the
   // panes, and the side walls upright to their knee and leaning in over it.
   plate(b.floor, [[x[0], z[0]], [x[1], z[0]], [x[1], z[1]], [x[0], z[1]]], y0);
+  deckFittings(b);
   plate(b.walls, [[x[0], z[0]], [x[1], z[0]], [x[1], z[1]], [x[0], z[1]]], y1, -1);
   const door = OPENINGS.find((o) => o.room === 'cockpit' && o.shape === 'door');
   wall(b.walls, { across: 'x', at: x[0], from: z[0], to: z[1], low: y0, high: y1, facing: 1, holes: [openingHole(door)] });
@@ -803,9 +1081,14 @@ function buildCockpit(zone, s, look) {
   frame(b.frame, doorHole(door.middle, y0), doorHole(door.middle, y0, 0.1), onWall('cockpit', '-x'), { proud: 0.05, through: -0.05, middle: [door.middle, y0 + DOOR.tall / 2], floor: y0 });
 
   // The window: two rounded panes in thick dark frames, real openings onto outside (37).
-  const frames = bin();
-  const panes = PANES.map(({ a, y, w, h }, i) => roundWindow(zone, frames, 'cockpit', '+x', a, y, w, h, { r: W.corner, name: `endurance-command-pane${i + 1}` }));
-  mesh(zone, frames, look.frame, 'endurance-command-window-frames');
+  const { at, inward } = onWall('cockpit', '+x');
+  const panes = PANES.map(({ a, y, w, h }, i) => {
+    const outline = windowTrim(b, at, inward, a, y, w, h, W.corner, 0.080);
+    const pane = glazing(zone, outline, (u, v) => at(u, v, -0.06), inward,
+      basic('#CFE3F0', { opacity: 0.12, fog: false }), `endurance-command-pane${i + 1}`);
+    pane.userData.outside = 'window';
+    return pane;
+  });
 
   // ---- The console wall under the window ----
   // Each half: the knee panel, the face sloping up to the ledge under the sill, the ledge, the
@@ -823,16 +1106,29 @@ function buildCockpit(zone, s, look) {
       quad(b.dark, [P(knee, zz), P(top, zz), P(brow, zz), [x[1], knee[1], zz]], [0, 0, sgn]);
       quad(b.dark, [P(brow, zz), P(ledge, zz), [x[1], knee[1], zz], [x[1], knee[1], zz]], [0, 0, sgn]);
     }
-    // The face packed with small lit panels, the big amber cluster at its outboard end, and the
-    // knee panel's switches under it.
+    // The recessed amber annunciator block, and the separate instrument banks adjacent to it.
     const outboard = za === z[0];
     const clusterZ = outboard ? za + 0.24 : zb - 0.24;
-    block(b.dark, onFace(clusterZ, 0.52, 0.006), [Z, FACE_UP, FACE_N], [0.18, FACE_LONG * 0.45, 0.006]);
-    face(b.panel, 'amber', onFace(clusterZ, 0.52, 0.013), Z, FACE_UP, 0.34, FACE_LONG * 0.86, 0);
+    const cluster = onFace(clusterZ, 0.57, 0.026);
+    casework(b.racks, cluster, Z, FACE_UP, 0.32, FACE_LONG * 0.71, 0.034, 0.026);
+    face(b.panel, 'amber', cluster, Z, FACE_UP, 0.27, FACE_LONG * 0.63);
+    annunciators(b, cluster, 0.27, FACE_LONG * 0.63);
     const from = outboard ? za + 0.44 : za + 0.03;
     const to = outboard ? zb - 0.03 : zb - 0.44;
-    field(b, onFace(from, 0.03), Z, FACE_UP, to - from, FACE_LONG * 0.94, { size: [0.2, 0.15], seed: outboard ? 1 : 2, skip: (c) => Math.hypot(c[0] - keyAt[0], c[1] - keyAt[1], c[2] - keyAt[2]) < 0.12 });
-    field(b, [knee[0], knee[1] + 0.02, za + 0.04], Z, Y, zb - za - 0.08, top[1] - knee[1] - 0.03, { size: [0.22, 0.11], mix: MIX.side, seed: outboard ? 3 : 4 });
+    const bayZ = (from + to) / 2;
+    consoleCluster(b, onFace(bayZ, 0.60, 0.008), Z, FACE_UP, to - from - 0.02, 0.34, outboard ? 1 : 2);
+    const eyebrow = [4.32, 0.978, outboard ? 0.38 : 2.02];
+    casework(b.racks, eyebrow, Z, Y, 0.78, 0.105, 0.11, 0.018);
+    for (let k = -1; k <= 1; k += 1) {
+      const c = add(eyebrow, Z, k * 0.242);
+      face(b.panel, ['m13', 'm33', 'm23'][k + 1], c, Z, Y, 0.218, 0.077);
+    }
+    rod(b.metal, onFace(za + 0.07, 0.095, 0.018), onFace(zb - 0.07, 0.095, 0.018), 0.011, 8);
+    consoleCluster(b, [knee[0] - 0.007, 0.58, (za + zb) / 2], Z, Y, 0.64, 0.19, outboard ? 3 : 4, MIX.side);
+    for (const zz of [za + 0.058, zb - 0.058]) {
+      cube(b.frame, 0.16, 0.19, 0.034, knee[0] + 0.006, 0.455, zz);
+      rod(b.metal, [knee[0] - 0.074, 0.405, zz], [knee[0] - 0.074, 0.50, zz], 0.009, 5);
+    }
   }
   face(b.panel, 'EXT CAM', onFace(LAYOUT.extcam[2], KEY_V - 0.17, 0.003), Z, FACE_UP, 0.1, 0.032);
 
@@ -853,58 +1149,27 @@ function buildCockpit(zone, s, look) {
   for (const dz of [-THROTTLE.apart, THROTTLE.apart]) block(b.rail, capAt(LAYOUT.throttles[0] + 0.05, LAYOUT.throttles[2] + dz, 0.002), [capUp, cross(Z, capUp), Z], [0.08, 0.002, 0.006]);
   face(b.panel, 'THROTTLE', capAt(LAYOUT.throttles[0] - 0.1, LAYOUT.throttles[2], 0.003), Z, capUp, 0.14, 0.04);
   face(b.panel, 'RETURN', capAt(LAYOUT.returnSwitch[0] - 0.08, LAYOUT.returnSwitch[2] + 0.04, 0.003), Z, capUp, 0.11, 0.035);
-  face(b.panel, 'RING SPIN', capAt(LAYOUT.spinLever[0] - 0.09, LAYOUT.spinLever[2] - 0.02, 0.003), Z, capUp, 0.12, 0.04);
-  field(b, capAt(4.06, c0 + 0.03), Z, capUp, c1 - c0 - 0.06, PED.fore - 4.08, { size: [0.18, 0.13], mix: MIX.console, seed: 5 });
-  // The column between the panes: dark, its two small cyan screens on its aft face, the red
-  // tell-tale over them that blinks while a session waits.
+  face(b.panel, 'RING SPIN', capAt(SPIN_X + 0.075, LAYOUT.spinLever[2] - 0.018, 0.003), Z, capUp, 0.12, 0.04);
+  consoleCluster(b, capAt(4.21, (c0 + c1) / 2, 0.009), Z, capUp, c1 - c0 - 0.06, 0.19, 5);
+  // The pedestal rises into a cluster of cyan systems screens on the window mullion.
   const [cz0, cz1] = COLUMN.z;
-  cube(b.dark, COLUMN.x[1] - COLUMN.x[0], COLUMN.y[1] - COLUMN.y[0], cz1 - cz0, (COLUMN.x[0] + COLUMN.x[1]) / 2, (COLUMN.y[0] + COLUMN.y[1]) / 2, (cz0 + cz1) / 2, ['+u']);
-  face(b.panel, 'centreA', [COLUMN.x[0] - 0.001, 1.43, (cz0 + cz1) / 2], Z, Y, 0.2, 0.28);
-  face(b.panel, 'centreB', [COLUMN.x[0] - 0.001, 1.12, (cz0 + cz1) / 2], Z, Y, 0.2, 0.28);
-
-  // ---- Over the window and overhead ----
-  {
-    const [lo, hi] = [UPPER.low, UPPER.high];
-    const up = unit([hi[0] - lo[0], hi[1] - lo[1], 0]);
-    quad(b.walls, [[lo[0], lo[1], z[0]], [lo[0], lo[1], z[1]], [hi[0], hi[1], z[1]], [hi[0], hi[1], z[0]]], cross(Z, up));
-    field(b, [lo[0] - 0.01, lo[1] + 0.02, z[0] + 0.06], Z, up, z[1] - z[0] - 0.12, Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) - 0.04, { size: [0.2, 0.15], mix: MIX.upper, seed: 6 });
+  const cx = COLUMN.x[0];
+  const cz = (cz0 + cz1) / 2;
+  casework(b.racks, [cx, 1.33, cz], Z, Y, cz1 - cz0, COLUMN.y[1] - COLUMN.y[0], COLUMN.x[1] - cx, 0.045, 3);
+  for (const [i, cy] of [1.205, 1.435, 1.635].entries()) {
+    for (const [j, dz] of [-0.188, 0, 0.188].entries()) {
+      const c = [cx - 0.032, cy, cz + dz];
+      casework(b.poly, c, Z, Y, 0.159, 0.168, 0.033, 0.017);
+      face(b.panel, ['centreA', 'm33', 'centreB', 'mfd', 'm39', 'm30', 'm23', 'm42', 'm47'][i * 3 + j], c, Z, Y, 0.133, 0.141);
+    }
   }
-  field(b, [OVER.x[1], OVER.y, OVER.z[0]], Z, [-1, 0, 0], OVER.z[1] - OVER.z[0], OVER.x[1] - OVER.x[0] - 0.22, { size: [0.24, 0.17], mix: MIX.over, seed: 7 });
-  // The three fluorescent strips along the overhead's aft edge (37), and the white lamps in the
-  // ceiling's corners over the seats (36).
-  for (const [za, zb] of [[-0.1, 0.7], [0.85, 1.55], [1.7, 2.5]]) {
-    cube(b.dark, 0.14, 0.02, zb - za + 0.06, OVER.x[0] + 0.1, y1 - 0.01, (za + zb) / 2, ['+v']);
-    strip(b.lamp, [OVER.x[0] + 0.1, y1 - 0.0215, za], [OVER.x[0] + 0.1, y1 - 0.0215, zb], 0.07);
+  face(b.panel, 'm13', [cx - 0.004, 0.996, cz], Z, Y, 0.30, 0.105, 0);
+  overhead(b, zone, look);
+  for (const [zw, side] of [[z[0], 1], [z[1], -1]]) {
+    sideLining(b, zone, look, zw, side, y1);
   }
-  for (const zz of [z[0] + 0.32, z[1] - 0.32]) {
-    cube(b.frame, 0.2, 0.025, 0.2, 2.3, y1 - 0.0125, zz, ['+v']);
-    strip(b.lamp, [2.23, y1 - 0.026, zz], [2.37, y1 - 0.026, zz], 0.14);
-  }
-  // A grab rail along the overhead over the aisle.
-  pipe(b.rail, [[1.5, y1, mz - 0.5], [1.5, y1 - 0.07, mz - 0.5], [2.7, y1 - 0.07, mz - 0.5], [2.7, y1, mz - 0.5]], 0.014, 6);
-
-  // ---- The side walls ----
-  for (const [zw, sgn] of [[z[0], 1], [z[1], -1]]) {
-    const up = unit([0, y1 - SIDE.knee, sgn * SIDE.lean]);
-    const right = sgn > 0 ? X : [-1, 0, 0];
-    const x0 = sgn > 0 ? x[0] + 0.1 : 3.95;
-    // The leaning panels: lit modules all along them.
-    field(b, add([x0, SIDE.knee, zw], up, 0.04), right, up, 3.95 - x[0] - 0.1, Math.hypot(y1 - SIDE.knee, SIDE.lean) - 0.1, { size: [0.22, 0.15], mix: MIX.upper, seed: sgn > 0 ? 8 : 9 });
-    // The upright wall: panels of switches beside the seats and aft of them; the co-pilot's side
-    // keeps its aft end for the bags.
-    const xs = sgn > 0 ? 1.3 : 3.55;
-    field(b, [xs, 0.72, zw], right, Y, 2.25, 0.66, { size: [0.25, 0.16], mix: MIX.side, seed: sgn > 0 ? 10 : 11, skip: sgn < 0 ? (c) => c[0] < 2.45 : null });
-    // The forward corner: the screen angled toward the seats over an amber cluster, in a housing.
-    const n = unit([-0.62, 0, sgn * 0.78]);
-    const r = cross(Y, n);
-    const c = [4.2, 1.5, zw + sgn * 0.13];
-    block(b.dark, add(c, n, -0.04), [r, Y, n], [0.21, 0.2, 0.04]);
-    block(b.dark, add(add(c, n, -0.03), Y, -0.37), [r, Y, n], [0.19, 0.15, 0.03]);
-    face(b.panel, 'amber', add(add(c, n, 0.001), Y, -0.37), r, Y, 0.3, 0.27);
-    if (sgn < 0) face(b.panel, 'mfd', add(c, n, 0.002), r, Y, 0.36, 0.27);
-    // A grab rail along the upright wall, under the panels.
-    pipe(b.rail, [[1.4, 0.62, zw], [1.4, 0.62, zw + sgn * 0.06], [2.7, 0.62, zw + sgn * 0.06], [2.7, 0.62, zw]], 0.013, 6);
-  }
+  const port = sideInstrument(b, 1, z[0]);
+  sideInstrument(b, -1, z[1]);
   // White cargo bags strapped to the co-pilot's side aft of the seats (36), and a white box.
   bag(b.bag, b.strap, [1.65, 1.0, z[1] - 0.08], [0.42, 0.36, 0.14], [0, 0, -1]);
   bag(b.bag, b.strap, [2.12, 0.96, z[1] - 0.07], [0.36, 0.42, 0.12], [0, 0, -1]);
@@ -915,10 +1180,12 @@ function buildCockpit(zone, s, look) {
   slot(b);
 
   const materials = {
-    floor: s.floor, walls: look.cabinWall, dark: s.dark, seat: look.upholstery, rail: s.rail, bolt: s.bolt, steel: s.steel, frame: s.frame,
-    panel: look.panel, lamp: s.tubeLamp, bag: s.bagCloth, strap: s.strap,
+    floor: s.floor, walls: look.cabinWall, dark: s.dark, seat: look.upholstery, rail: s.rail, bolt: s.bolt, frame: look.frame,
+    panel: look.panel, lamp: s.tubeLamp, bag: s.bagCloth, strap: s.strap, satin: look.satin, poly: look.poly, shell: look.shell,
+    tan: look.tan, racks: look.relief, tracks: look.satin, slotGuides: look.satin, metal: look.satin, amber: look.amber,
   };
-  for (const [name, into] of Object.entries(b)) mesh(zone, into, materials[name], `endurance-cockpit-${name}`);
+  const labels = { racks: 'instrument-racks', tracks: 'seat-tracks', slotGuides: 'slot-guides' };
+  for (const [name, into] of Object.entries(b)) mesh(zone, into, materials[name], `endurance-cockpit-${labels[name] ?? name}`);
 
   // ---- The controls ----
   // The seats, as the seat controls' parts.
@@ -940,8 +1207,8 @@ function buildCockpit(zone, s, look) {
 
   // The RING SPIN lever: a bar with a pale knob, thrown forward to spin the ring. Its group is
   // turned so the throw about its x runs fore and aft.
-  const [vx, , vz] = LAYOUT.spinLever;
-  const spin = part(zone, 'spinLever', [vx, capY(vx), vz]);
+  const vz = LAYOUT.spinLever[2];
+  const spin = part(zone, 'spinLever', [SPIN_X, capY(SPIN_X), vz]);
   spin.rotation.y = PI / 2;
   const lb = { rail: bin(), knob: bin(), dark: bin() };
   cube(lb.dark, 0.05, 0.014, 0.09, 0, 0.007, 0);
@@ -988,20 +1255,19 @@ function buildCockpit(zone, s, look) {
   hitBox(key, '', 0.12, 0.1, 0.08, 0, 0, 0.02);
 
   // The pilot's corner screen: the ring's spin.
-  const n = unit([-0.62, 0, 0.78]);
-  const ring = display(zone, 'endurance-command-ring', 0.36, 0.27, 900, add([4.2, 1.5, z[0] + 0.13], n, 0.003), cross(Y, n), Y);
+  const ring = display(zone, 'endurance-command-ring', 0.363, 0.208, 1000, port.screen, port.right, Y);
   // The red tell-tale on the column, over its screens.
   const caution = basic('#3A1612', { fog: false });
   const tell = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.08), caution);
-  tell.position.set(COLUMN.x[0] - 0.006, 1.65, (cz0 + cz1) / 2);
+  tell.position.set(cx - 0.018, 1.751, cz);
   zone.add(tell);
 
   // ---- Light ----
-  // The cool lamp over the aisle behind the seats, and the low green glow off the panels.
+  // The aft overhead strip catches the seat hardware. The instruments add a lower, cooler fill.
   const [over, low] = LAYOUT.cockpitLamps;
   const lights = [
-    [over, '#D8E4EC', 1.2, 5],
-    [low, LAMPS.panel, 0.45, 2.4],
+    [[over[0] - 0.51, over[1] - 0.10, over[2] - 0.26], '#E4E6DE', 1.7, 4.4],
+    [add(low, Y, 0.46), '#BBC9BF', 0.66, 3.0],
   ].map(([at, colour, power, reach]) => ({ lamp: lamp(zone, at, colour, { power, reach }), colour: new THREE.Color(colour), power }));
   return { panes, throttles, lever, guard, toggle, ring, lights, lamps: { cam: camLamp, caution } };
 }
@@ -1015,7 +1281,7 @@ export function build({ zones }) {
   const look = looks();
   const lock = buildAirlock(zones.airlock, s, look);
   const deck = buildCockpit(zones.cockpit, s, look);
-  const fills = { airlock: fill(zones.airlock, 0.55), cockpit: fill(zones.cockpit, 0.42) };
+  const fills = { airlock: fill(zones.airlock, 0.78), cockpit: fill(zones.cockpit, 0.61, '#B2C7CD', '#354047') };
   return {
     ...deck,
     hatchLamp: lock.hatchLamp,

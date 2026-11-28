@@ -197,6 +197,9 @@ export function laneDoorOf(plan, side) {
   const r = plan.terrace.r0 + BAY.d / 2;
   return { x, z: CZ + Math.sqrt(r * r - x * x), turn: (side * Math.PI) / 2 };
 }
+// A gallery doorway's name: a bay's door by its machine, a lane end's by its side (-1, 1). The
+// walk plan marks each doorway's floor with it and bays.js keeps each door's leaves under it.
+export const doorId = (machine, side = 0) => (machine ? `bay:${machine}` : `lane:${side}`);
 // Each machine's bay: where its door stands, as near its ramp as it can, and what stands in it
 // (`parts`, from BAY_PARTS), less anything that would reach into the lane, onto a neighbour's
 // things or into the way in from another bay's door.
@@ -385,15 +388,16 @@ export function walkPlan(plan, extra = []) {
     ...extra,
   ];
   // The crew gallery: its floor all the way round under the terrace, the doorways into it from
-  // the plaza and from the lane (marked `door`), and what stands in each bay.
+  // the plaza and from the lane (marked `door` with the doorway's name, doorId, so the walker
+  // goes through only while bays.js has its doors open), and what stands in each bay.
   const gallery = galleryOf(plan);
   const bays = baysOf(plan);
   const rooms = [
     { kind: 'ring', at: centre, r0: gallery.r0 + 0.7, r1: gallery.r1 - 0.4, y: 0, holes: [laneRect(CZ, NEAR + 2, STREET + 0.9)] },
-    ...bays.map((bay) => ({ ...bayRect(bay, 0, 0, BAY.door / 2 - 0.4, 0.9), y: 0, door: true })),
+    ...bays.map((bay) => ({ ...bayRect(bay, 0, 0, BAY.door / 2 - 0.4, 0.9), y: 0, door: doorId(bay.machine) })),
     ...[-1, 1].map((side) => {
       const door = laneDoorOf(plan, side);
-      return { kind: 'rect', at: [door.x, door.z], half: [1.3, BAY.door / 2 - 0.4], turn: 0, y: 0, door: true };
+      return { kind: 'rect', at: [door.x, door.z], half: [1.3, BAY.door / 2 - 0.4], turn: 0, y: 0, door: doorId(null, side) };
     }),
   ];
   blocks.push(...bays.flatMap((bay) => bay.parts.map((part) => ({ ...bayRect(bay, part.u, part.v, part.hu + 0.25, part.hv + 0.25), low: -1, high: 3 }))));
