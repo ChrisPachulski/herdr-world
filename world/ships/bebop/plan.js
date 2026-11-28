@@ -1,7 +1,7 @@
 // The Bebop's floor plan, and the hull's measurements it is laid against: how her rooms line up
 // with her hull, where the owner stands outside, the hangar gate in the face of the head, and every
 // area, doorway, block and fitting of the inside. Every file in this folder reads its measurements
-// from here and none changes them; design.md in the ship's working folder says which frames of the
+// from here and none changes them; design.md beside this file says which frames of the
 // series each number is read from. The areas and doorways are written here under the file that hands
 // them on (AREAS.hangar, DOORWAYS.hangar, ...); that file exports them as its own AREAS and DOORWAYS,
 // and bebop.js puts them together.
@@ -41,7 +41,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 // The hull is drawn to these (hull.js) and the plan maps against them. Fitted to the berth's 26.2 m
 // from the nozzles' lips to the prow; the proportions are read from the frames (design.md, "The hull").
 export const PROW = 13.95;     // the blunt bow face, a tall narrow wedge head-on
-export const STERN = -12.3;    // the engine bar's rear face; the nozzles' lips stand 0.1 aft of it
+export const STERN = -12.332;   // the engine bar's rear face; the nozzles' lips stand 0.1 aft of it
 export const DECK = 2.8;       // the flight deck's planking, and the gate's sill
 export const KEEL = 0.25;      // the belly under the head and the drum, a hand over the berth on low chocks
 export const FACE_Z = 3.0;     // the face of the head, where the flight deck ends aft
@@ -94,16 +94,16 @@ export const BAR = { fore: AFT.aft, aft: STERN, half: 7.2, y: 3.3, high: 1.6, wa
 
 // Its four nozzles on the rear face, each in a six-sided housing: a large one outboard and a small one
 // inboard on each side (frames 03, 04, 05, 07). Mirrored to starboard.
-export const NOZZLES = [{ x: 5.95, r: 0.78 }, { x: 3.85, r: 0.5 }];
+export const NOZZLES = [{ x: 5.77, r: 0.78 }, { x: 4.43, r: 0.5 }];
 
 // The four fixed fins at the bar's ends, one up and one down each side, near equal (frames 03, 04, 07,
 // 08): their root chord `root` along z, tapering to `tip`, swept back `rake` from root to tip in a
 // curve; `up` and `down` are the tips' heights. Red lamps at the tips.
-export const FINS = { x: 6.9, up: 6.45, down: 0.5, root: 2.6, tip: 0.6, rake: 1.8 };
+export const FINS = { x: 6.9, up: 8.02, down: 0.29, root: 2.48, tip: 0.37, rake: 1.83 };
 
 // The two fan nacelles, one each side, joining the bar's ends: a flared bell mouth facing forward with
 // a bladed fan inside, narrowing aft into the bar (frames 02, 06, 41). Mirrored to starboard.
-export const NACELLES = { x: 5.75, y: BAR.y - 0.55, mouth: -5.4, r: 1.95, throat: 1.25, fan: 13 };
+export const NACELLES = { x: 5.78, y: BAR.y - 0.55, mouth: -5.4, r: 1.95, throat: 1.25, fan: 13 };
 
 // The two deck cranes on top behind the head, port and starboard (frames 02, 07, 11, 14): each two
 // chunky light-grey box beams side by side, `beam` [wide, deep] each, from the clamp head at `pivot`
@@ -146,6 +146,7 @@ export const AFT_OFF = 0.4;            // the hangar floor's stop short of its e
 export const SPARE = 0.16;             // how far a block reaches past what is drawn of the thing it stands for: the eye stays 0.15 clear of it
 export const STEP = BRIDGE + 0.225;    // LEGACY: the old helm dais's step; remove with the LEGACY block below
 export const DAIS = BRIDGE + 0.45;     // LEGACY: the old helm dais
+const GATE_WALK_HALF = GATE.half * GROW - JAMB - 0.1;
 
 ///////////////
 // The gate, and how the room lines up with the hull
@@ -166,6 +167,7 @@ export const THRESHOLD = {
   high: GATE.high - GATE.low,
   hollow: { wide: 2 * GATE.half, high: GATE.high - GATE.low, deep: 2.0 },
   storey: true,
+  shutter: { depth: 0.24, headroom: 0.15 },
 };
 export const MAP = hullMap({ threshold: THRESHOLD });
 export const toRoom = MAP.toRoom;
@@ -176,8 +178,8 @@ export const toShip = MAP.toShip;
 ///////////////
 
 // In the hull's coordinates. The hangar deck round the hull; the dock stair's treads and its top
-// platform; the planking inside the bulwarks, a hand clear of them; the gate's sill once the gate is
-// up far enough to walk under; nothing under the hull. Where boarding brings the owner to stand: on the
+// platform; the planking inside the bulwarks, a hand clear of them; the gate's fixed sill; nothing
+// under the hull. Where boarding brings the owner to stand: on the
 // hangar deck out to port of the bow, looking up past the dock stair to the gate, the glass bay at the
 // crown and the cranes behind; the way round to there from the aisle; how far away walking gets them
 // out. A straight line from there to the gate runs up the stair and over its top platform, never under
@@ -192,10 +194,10 @@ const underHull = (x, z) => (Math.abs(x) <= beamAt(z) + 0.1 && z >= AFT.fore - 0
 export const PORCH = {
   stand: [7.6, EYE, 7.4],
   look: [0.6, DECK + 2.6, 1.0],
-  floor(x, z, open = 0) {
+  floor(x, z) {
     if (onDock(x, z)) return dockY(z);
     if (onTop(x, z) || onDeck(x, z)) return DECK;
-    if (Math.abs(x) <= GATE.half && z >= FACE_Z - 0.3 && z < FACE_Z) return open >= 0.6 ? DECK : null;
+    if (z >= FACE_Z - 0.3 && z < FACE_Z && Math.abs(x) <= GATE_WALK_HALF / GROW) return DECK;
     if (underHull(x, z)) return null;
     return 0;
   },
@@ -253,10 +255,10 @@ export const seatBlocks = ([x, z], wide = 0.6, facing = 1) => [
 // `rake` from its sill to its head, the middle pane's head notched down in a V to `notch` at its
 // middle, under the hood (frame 24). `corners` are the bay's plan at the sill, starboard to port.
 export const BAY = {
-  sill: BRIDGE + 0.45,
+  sill: BRIDGE + 0.41,
   head: BRIDGE + 2.7,
-  notch: BRIDGE + 2.35,
-  rake: 0.3,
+  notch: BRIDGE + 1.93,
+  rake: 0.68,
   ring: 0.9,
   corners: [[-3.1, -0.8], [-1.2, 0.6], [1.2, 0.6], [3.1, -0.8]],
 };
@@ -269,18 +271,13 @@ export const PANES = BAY.corners.slice(0, -1).map(([ax, az], i) => {
   const top = (x, z) => [x + nx * BAY.rake, BAY.head, z + nz * BAY.rake];
   return [[ax, BAY.sill, az], [bx, BAY.sill, bz], top(bx, bz), top(ax, az)];
 });
-// The same panes in the hull, for the hull's glass bay: in plan as the room has them, but drawn as a
-// low band of windows in the peak over the gate (frames 14, 24), sill BAND_SILL over the deck and
-// SQUASH of the room's height, so the head stays a low step.
-const BAND_SILL = 2.5;
-const SQUASH = 0.5;
-export const squash = ([x, y, z]) => [x, DECK + BAND_SILL + (y - toShip([0, BAY.sill, 0])[1]) * SQUASH, z];
-export const HULL_PANES = PANES.map((pane) => pane.map((p) => squash(toShip(p))));
-// The pointed fairing over the bridge's glass bay at the crown (frames 09, 14, 24): its tip forward of
-// the face over the bay, two blue windows in its forward faces; `low` at the notch, `high` over the
-// band's head.
-const BAND_HEAD = HULL_PANES[1][2][1];
-export const HOOD = { tip: FACE_Z + 0.9, low: squash(toShip([0, BAY.notch, 0]))[1], high: BAND_HEAD + 0.3, half: 1.75 };
+const notchFraction = (BAY.notch - BAY.sill) / (BAY.head - BAY.sill);
+export const BAY_NOTCH = [0, BAY.notch, BAY.corners[1][1] - BAY.rake * notchFraction];
+// The hull uses the same glazing, including its centre notch, at hull scale.
+export const HULL_PANES = PANES.map((pane, i) => {
+  const [a, b, c, d] = pane;
+  return (i === 1 ? [a, b, c, BAY_NOTCH, d] : pane).map(toShip);
+});
 // The band as the old bridge read it: its sill and head, a post's width, the posts' x, and how far
 // forward the middle pane is at room height y.
 export const BAND = {
@@ -306,13 +303,13 @@ const NEW = {
   // inside, the three craft, the catwalk and its stair, the props, and the airlock.
   hangar: { x: [-ARCH.half * GROW, ARCH.half * GROW], fore: 0, aft: -20.0, rise: VAULT, power: 2.6, roof: VAULT, ribs: 1.0, floor: 6.9 },  // the vault's feet, its ends, its crown; a rib every `ribs`; the floor's half width
   under: { x: [-3.1, 3.1], z: [0, -6.0], low: BRIDGE - 0.15 },                                  // the bridge's underside over the forward end
-  gate: { half: GATE.half * GROW, high: (GATE.high - GATE.low) * GROW, strip: -0.4 },           // the gate from inside, and how far in the floor stops while it is shut
+  gate: { half: GATE.half * GROW, high: (GATE.high - GATE.low) * GROW },                        // the gate from inside
   gateBox: [-3.7, 1.3, -0.15],                                                                   // the gate's grey control box on the face wall, starboard of the gate
   swordfish: { at: [-3.3, -7.6], half: [2.0, 5.85], facing: Math.PI, nose: -1.75 },              // Spike's Swordfish II, nose to the gate, wings folded up over it
-  hammerhead: { at: [3.5, -6.8], half: [2.0, 4.6], facing: Math.PI, nose: -2.2 },               // Jet's Hammerhead, nose to the gate, under the catwalk
-  harpoon: [3.5, 2.2, -3.4],                                                                     // the root of its claw arm, folded along its flank at rest
+  hammerhead: { at: [2.9, -8.55], half: [2.0, 4.6], facing: Math.PI, nose: -3.95 },              // Jet's Hammerhead, nose to the gate, beside the catwalk
+  harpoon: [2.9, 2.2, -5.15],                                                                    // the root of its claw arm, folded along its flank at rest
   redtail: { at: [-3.3, -16.7], half: [1.4, 2.4], facing: Math.PI },                             // Faye's Redtail, behind the Swordfish
-  bank: { at: [-1.4, 7.25, -8.6], rows: 2, cols: 7, pitch: 0.62 },                                // the overhead bank of 14 round lamps on its frame
+  bank: { at: [-3.75, 6.04, -7.48], ranks: [5, 5, 4], pitch: 0.62 },                                // the overhead bank of 14 round lamps, aft of the bridge housing
   hangarLamps: [[-1.4, 6.9, -7.4], [-1.4, 6.9, -10.0], [-6.0, 3.6, -12.4]],                     // two under the bank, the hanging lamp in the ladder corner; a fourth is free
   bench: { at: [-6.4, -3.6], half: [0.3, 1.0], top: 0.85, ein: [-6.4, 0.85, -3.9] },            // the grey workbench on the starboard wall, Ein lying on it
   drums: { at: [-6.35, -1.6], r: 0.36 },                                                          // the rusty drum forward of it
@@ -432,20 +429,21 @@ const AL = NEW.airlock;
 const KD = NEW.kitchenDoor;
 const AD = NEW.airlockDoor;
 const BD = NEW.bridgeDoor;
+const FACE_FITTINGS = -0.8;     // where the floor outside the gate's opening starts: the jamb ribs, the conduit and the lamps stand out of the face wall to z -0.4
 const FLOOR = H.aft + AFT_OFF;  // where the hangar floor stops short of the end wall
 
 // The bridge floor's outline, inside its walls: along the bay across the front, flaring to its widest
 // at the outer panes' rear edges, then the side walls aft.
 const inset = (x, by) => Math.sign(x) * (Math.abs(x) - by);
 const BRIDGE_FLOOR = [
-  [-0.95, BAY.corners[1][1] - OFF - 0.05],
-  [0.95, BAY.corners[2][1] - OFF - 0.05],
-  [inset(BAY.corners[3][0], OFF + 0.3), BAY.corners[3][1] - 0.05],
+  [-0.95, BAY.corners[1][1] - OFF - 0.16],
+  [0.95, BAY.corners[2][1] - OFF - 0.16],
+  [inset(BAY.corners[3][0], OFF + 0.54), BAY.corners[3][1] - 0.18],
   [inset(BR.side, OFF), BR.flare],
   [inset(BR.side, OFF), BR.aft + OFF],
   [-inset(BR.side, OFF), BR.aft + OFF],
   [-inset(BR.side, OFF), BR.flare],
-  [inset(BAY.corners[0][0], OFF + 0.3), BAY.corners[0][1] - 0.05],
+  [inset(BAY.corners[0][0], OFF + 0.54), BAY.corners[0][1] - 0.18],
 ];
 
 ///////////////
@@ -462,11 +460,10 @@ export const AREAS = {
       lights: 4,
       spawn: { at: [0, HANGAR, -1.2], facing: 0 },
       shapes: [
-        // The floor, cut away under the catwalk stair; inside the gate a strip walked only while it is
-        // open, running on a stride past the sill so a step out crosses it; Spike's cockpit, a floor of
-        // its own the feet never reach.
-        { ...box(-H.floor, H.floor, NEW.gate.strip, FLOOR), y: HANGAR, holes: [box(G.x[0] - 0.25, H.floor + 0.1, G.foot - NOSE - 0.03, G.head + 0.05)] },
-        { ...box(-NEW.gate.half + JAMB + 0.1, NEW.gate.half - JAMB - 0.1, 0.45, NEW.gate.strip - 0.01), y: HANGAR, door: true },
+        // The floor, cut away under the catwalk stair, and a fixed strip running past the sill.
+        // Spike's cockpit has a floor of its own the feet never reach.
+        { ...box(-H.floor, H.floor, FACE_FITTINGS, FLOOR), y: HANGAR, holes: [box(G.x[0] - 0.25, H.floor + 0.1, G.foot - NOSE - 0.03, G.head + 0.05)] },
+        { ...box(-GATE_WALK_HALF, GATE_WALK_HALF, 0.45, FACE_FITTINGS - 0.01), y: HANGAR },
         { ...rect([SWORDFISH_SEAT.eye[0], SWORDFISH_SEAT.eye[2]], [0.3, 0.3]), y: SWORDFISH_SEAT.floor },
       ],
       blocks: [
@@ -636,6 +633,89 @@ export const DOORWAYS = {
     { id: 'kitchen-door', between: ['pathway', 'kitchen'], at: [KD.x, PLATFORM, KD.z], span: [KD.wide, 2.2], facing: -PI_ / 2 },
   ],
 };
+
+// Living's rebuilt joins. The former layout remains available to the other round-two parts.
+const mirrorGalley = ({ at: [x, z], ...fitting }) => ({ ...fitting, at: [-x, z] });
+const livingAft = -38.65;
+const livingShift = livingAft - LV.aft;
+const towardPit = ([x, y, z]) => [x, y, z + livingShift];
+export const LIVING_LAYOUT = {
+  ...LAYOUT,
+  kitchenDoor: { ...KD, at: [-KD.x, KD.z], x: -KD.x },
+  kitchen: { ...K, x: K.x.map((x) => -x) },
+  stove: mirrorGalley(NEW.stove),
+  counter: mirrorGalley(NEW.counter),
+  fridge: mirrorGalley(NEW.fridge),
+  kitchenTable: mirrorGalley(NEW.kitchenTable),
+  kitchenLamps: NEW.kitchenLamps.map(([x, y, z]) => [-x, y, z]),
+  living: { ...LV, aft: livingAft, ceiling: 3.48 },
+  couch: { at: [1.02, -37.18], half: [1.08, 0.45], facing: 0 },
+  couch2: { at: [1.07, -34.46], half: [1.06, 0.42], facing: PI_ },
+  table: { at: [1.04, -35.78], half: [1.03, 0.42], top: LOUNGE + 0.55 },
+  armchair: { at: [-0.66, -35.78], half: [0.42, 0.43], facing: PI_ / 2 },
+  tv: { ...NEW.tv, at: [-0.60, -33.94], tall: 0.98 },
+  cabinets: [{ x: [2.65, 3.2], z: [-34.1, -36.2] }, { x: [-3.2, -2.65], z: [-34.7, -36.7] }],
+  bonsai: [2.91, LOUNGE + 0.92, -35.22],
+  galleryStair: { ...GS, z: GS.z.map((z) => z + livingShift) },
+  gallery: { ...NEW.gallery, z: NEW.gallery.z.map((z) => z + livingShift) },
+  hatch: { ...NEW.hatch, at: towardPit(NEW.hatch.at), lamp: [2.77, GALLERY + 1.94, livingAft + 0.05] },
+  livingLamps: [[0.85, 2.58, -35.7], [2.56, 3.12, livingAft + 0.75], [-2.42, 1.46, -31.9]],
+};
+
+export const LIVING_COUCH = {
+  eye: [1.24, LOUNGE + 0.98, -37.04],
+  look: [-0.60, LOUNGE + 0.72, -33.94],
+  stand: [-0.4, LOUNGE, -37.02],
+};
+
+const [tubeArea, galleyArea, pitArea, upperArea] = AREAS.living;
+const { living: pit, kitchen: galley, kitchenDoor: galleyDoor, couch: couchAft, galleryStair: pitStair, gallery: pitGallery } = LIVING_LAYOUT;
+const reflectFacing = ({ at: [x, y, z], facing }) => ({ at: [-x, y, z], facing: -facing });
+export const LIVING_AREAS = [
+  tubeArea,
+  {
+    ...galleyArea,
+    spawn: reflectFacing(galleyArea.spawn),
+    anchors: { stove: reflectFacing(galleyArea.anchors.stove) },
+    shapes: [
+      { ...box(galley.x[0] - OFF, galley.x[1] + OFF, galley.z[0] - OFF, galley.z[1] + OFF), y: PLATFORM },
+      { ...box(P.x - P.span / 2 + JAMB + 0.05, galley.x[0] - OFF - 0.01, galleyDoor.z + galleyDoor.wide / 2 - JAMB, galleyDoor.z - galleyDoor.wide / 2 + JAMB), y: PLATFORM },
+    ],
+    blocks: galleyArea.blocks.map((shape) => ({ ...shape, at: [-shape.at[0], shape.at[1]] })),
+  },
+  {
+    ...pitArea,
+    shapes: [pitArea.shapes[0], {
+      ...box(pit.x[0] + OFF, pit.x[1] - OFF, pit.edge - OFF, pit.aft + OFF),
+      y: LOUNGE,
+      holes: [pitArea.shapes[1].holes[0], box(UNDER_GALLERY, pitStair.head + 0.6, pitStair.z[0] + 0.25, pit.aft)],
+    }, pitArea.shapes[2]],
+    blocks: [
+      ...pierced(couchAft.at[0] - couchAft.half[0], couchAft.at[0] + couchAft.half[0], couchAft.at[1] - couchAft.half[1], couchAft.at[1] + couchAft.half[1], [LIVING_COUCH.eye[0], LIVING_COUCH.eye[2]]),
+      ...['couch2', 'table', 'armchair', 'tv'].map((name) => hold(LIVING_LAYOUT[name].at, LIVING_LAYOUT[name].half)),
+      ...LIVING_LAYOUT.cabinets.map(spans),
+    ],
+    anchors: {
+      ...pitArea.anchors,
+      couch: { at: LIVING_COUCH.stand, facing: PI_ / 2 },
+      tv: { at: [-1.35, LOUNGE, -34.45], facing: PI_ },
+      bonsai: { at: [2.3, LOUNGE, -35.18], facing: -PI_ / 2 },
+    },
+  },
+  {
+    ...upperArea,
+    spawn: { ...upperArea.spawn, at: towardPit(upperArea.spawn.at) },
+    shapes: [
+      { ...box(pitStair.foot - NOSE - 0.05, pitStair.head + 0.45, pitStair.z[0] - SIDE, pitStair.z[1] + OFF), floor: (x) => galleryStairY(x) },
+      { ...box(pitGallery.x[0], pitGallery.x[1] - OFF, pitGallery.z[0] - SIDE, pitGallery.z[1] + OFF), y: GALLERY },
+    ],
+    anchors: { hatch: { ...upperArea.anchors.hatch, at: [1.25, GALLERY, livingAft + 0.8] } },
+  },
+];
+
+export const LIVING_DOORWAYS = [DOORWAYS.living[0], {
+  ...DOORWAYS.living[1], at: [galleyDoor.x, PLATFORM, galleyDoor.z], facing: PI_ / 2,
+}];
 
 ///////////////
 // Budgets

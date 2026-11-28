@@ -3,7 +3,7 @@
 // plate floor with big pipes along the wall feet, the bridge's underside low over the forward end and
 // the bridge's housing standing in the crown above it; the bank of fourteen round lamps on its frame
 // overhead; Spike's pink-crimson Swordfish II nose to the gate on its tall gear and chocks, its
-// spearhead nose, round pod, long grey cannon and wings folded up in a V; Jet's grey-white Hammerhead
+// spearhead nose, round pod, long grey cannon and wings crossed over the cockpit; Jet's grey-white Hammerhead
 // beside it under the catwalk, its amber dome, pink panels and claw arm folded along its flank; Faye's
 // Redtail behind the Swordfish. On the starboard wall the grey workbench with the ship's dog lying on it and the
 // rusty drum beside it, and aft of them the ladder corner: a steel ladder up the curved wall to a
@@ -27,7 +27,7 @@ import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, HANGAR, BRIDGE, SWORDFISH_SEAT, GATE, FACE_Z, DECK } from './plan.js';
 import {
   bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, plate, wall, ring, rail, stair, lamp, fill, painted,
-  spokes, deckPlate, gate as gateFills, surfaces, unit, hash, grime, gauge, toggles, COLOURS, LAMPS, FACE,
+  spokes, deckPlate, wallPlate, gate as gateFills, surfaces, unit, hash, grime, gauge, toggles, COLOURS, LAMPS, FACE,
 } from './kit.js';
 
 export const AREAS = PLAN_AREAS.hangar;
@@ -66,7 +66,7 @@ const BD = LAYOUT.bridgeDoor;               // its port door, off the landing
 const PATH = DOORWAYS.find((d) => d.id === 'pathway-fore').at;
 const SLATS = GATE.slats;                   // the gate's slats, as the hull has them
 const SLAT = OPEN.high / SLATS;             // one slat's height
-const ROLL = 4.3;                           // the underside of the housing the slats roll up into
+const ROLL = OPEN.high;                     // the underside of the housing the slats roll up into
 const SKIN = 0.012;                         // the bridge's housing stands this far outside the bridge's own walls
 const ARM = 3.37;                           // how far along the claw arm the claw sits
 const REST = PI + 0.25;                     // the arm's turn at rest: folded aft along the starboard flank
@@ -93,11 +93,11 @@ const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 ///////////////
 
 // The head's arch grown by GROW: a superellipse of power H.power, H.x[1] either side at the floor and
-// H.rise to its crown, in 12 facets a side spaced evenly round it (so the crown is as round as the
+// H.rise to its crown, in 18 facets a side spaced evenly round it (so the crown is as round as the
 // feet). LINE runs from the starboard foot over the crown to the port foot, each point [x, y].
 const HALF = H.x[1];
 const RISE = H.rise;
-const STEPS = 12;
+const STEPS = 18;
 const ARC = Array.from({ length: STEPS + 1 }, (_, k) => {
   const t = (k / STEPS) * (PI / 2);
   return [HALF * Math.max(0, Math.cos(t)) ** (2 / H.power), RISE * Math.sin(t) ** (2 / H.power)];
@@ -241,7 +241,7 @@ function ball(into, c, r, { long = r, sides = 18, rings = 10 } = {}) {
 
 // A tapered slab between a root edge and a tip edge (each a leading and a trailing point), `thick`
 // at the root and `thin` at the tip, its faces either side of the plane they span: a wing, a fin.
-function slab(into, [rl, rt], [tl, tt], thick, thin) {
+function slab(into, [rl, rt], [tl, tt], thick, thin, omit = []) {
   const n = unit(cross(sub(tl, rl), sub(rt, rl)));
   const off = (p, d) => add(p, mul(n, d / 2));
   const top = [off(rl, thick), off(rt, thick), off(tt, thin), off(tl, thin)];
@@ -250,6 +250,7 @@ function slab(into, [rl, rt], [tl, tt], thick, thin) {
   quad(into, top, n);
   quad(into, bot, mul(n, -1));
   for (let i = 0; i < 4; i += 1) {
+    if (omit.includes(i)) continue;
     const j = (i + 1) % 4;
     const mid = mul(add(add(top[i], top[j]), add(bot[i], bot[j])), 0.25);
     quad(into, [top[i], top[j], bot[j], bot[i]], unit(sub(mid, middle)));
@@ -320,22 +321,6 @@ function notch(a, c, r, n = 18) {
   return round(a, c, r, PI - t, t, n);
 }
 
-// A ring frame round a circle, as kit.ring has it but standing only on one side of its wall: its
-// back face, which lies in the wall's plane, left off. Centre c, the plane of u and v, its face
-// toward u x v; `r` to the middle of the band.
-function frameRing(into, c, [u, v], r, { thick = 0.16, deep = 0.2, sides = 20 } = {}) {
-  const w = unit(cross(u, v));
-  const piece = (2 * r * Math.tan(PI / sides)) / 2 + thick * 0.02;
-  for (let k = 0; k < sides; k += 1) {
-    const a = ((k + 0.5) / sides) * TAU;
-    const along = [0, 1, 2].map((d) => -Math.sin(a) * u[d] + Math.cos(a) * v[d]);
-    const out = [0, 1, 2].map((d) => Math.cos(a) * u[d] + Math.sin(a) * v[d]);
-    const at = add(add(c, mul(out, r * Math.cos(PI / sides))), mul(w, deep / 2));
-    if (at[1] < -thick) continue;  // wholly under the floor
-    block(into, at, [along, out, w], [piece, thick / 2, deep / 2], ['-w']);
-  }
-}
-
 // An I-beam from a to b, `deep` and its flanges `wide`.
 function ibeam(into, a, b, deep, wide) {
   const along = unit(sub(b, a));
@@ -362,7 +347,6 @@ const CELLS = {
   airlock: [816, 80, 208, 80],
   caution: [176, 160, 280, 96],
   keep: [456, 160, 288, 96],
-  stripes: [744, 160, 280, 96],
   oil: [0, 256, 256, 256],
   tyre: [256, 256, 256, 256],
   locker: [512, 256, 128, 256],
@@ -371,6 +355,7 @@ const CELLS = {
   gauges: [768, 384, 256, 128],
   outer: [0, 512, 512, 128],
   serial: [512, 512, 512, 128],
+  contact: [0, 640, 256, 256],
 };
 
 // Words stencilled in the middle of a cell, as large as fit.
@@ -442,25 +427,12 @@ function sheet(pen) {
     }
     stencil(pen, w, h, line, ink, size, weight);
   });
+  words('airlock', 'AIRLOCK', '#DFD9C7', 0.56, 800, '#453840');
+  words('outer', 'OUTER HATCH  /  NO ENTRY', '#E7D0B8', 0.46, 750, '#4A2928');
   words('bridge', 'BRIDGE', '#E8E0C8', 0.62, 800, '#2E3230');
   words('caution', 'CAUTION', COLOURS.hazard, 0.6);
   words('keep', 'KEEP CLEAR', COLOURS.hazard, 0.62);
   words('serial', 'HANGAR DECK  BAY 1', '#C8C2B0', 0.55);
-  // Red and grey stripes, the outer hatch's worn rim (frame 40).
-  cell('stripes', (w, h) => {
-    pen.fillStyle = '#4C4E52';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#9E2E26';
-    for (let x = -h; x < w + h; x += h * 0.9) {
-      pen.beginPath();
-      pen.moveTo(x, h);
-      pen.lineTo(x + h * 0.5, 0);
-      pen.lineTo(x + h * 0.95, 0);
-      pen.lineTo(x + h * 0.45, h);
-      pen.fill();
-    }
-    grime(pen, w, h, 0, 12, 9);
-  });
   // A locker's door: two rows of vent slots, a latch, a number plate, scuffs.
   cell('locker', (w, h) => {
     pen.fillStyle = '#767B7E';
@@ -477,7 +449,7 @@ function sheet(pen) {
   });
   // The crate's stencil.
   cell('crate', (w, h) => {
-    pen.fillStyle = '#4E4442';
+    pen.fillStyle = '#655665';
     pen.fillRect(0, 0, w, h);
     stencil(pen, w, h, 'CARGO  0172', '#B8AE98', 0.42, 700);
     grime(pen, w, h, 0.3, 10, 13);
@@ -496,6 +468,16 @@ function sheet(pen) {
     pen.fillStyle = '#2B302D';
     pen.fillRect(0, 0, w, h);
     for (let i = 0; i < 3; i += 1) gauge(pen, w * (0.18 + i * 0.32), h * 0.5, h * 0.32, 0.2 + 0.25 * i, ['PSI', 'O2', 'BAR'][i]);
+  });
+  cell('contact', (w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    const shadow = pen.createRadialGradient(cx, cy, 1, cx, cy, w * 0.47);
+    shadow.addColorStop(0, 'rgba(20, 16, 20, 0.55)');
+    shadow.addColorStop(0.50, 'rgba(22, 17, 20, 0.36)');
+    shadow.addColorStop(1, 'rgba(24, 21, 20, 0)');
+    pen.fillStyle = shadow;
+    pen.fillRect(0, 0, w, h);
   });
   // Oil on the deck under a craft: dark, uneven pools soaked into the plate, soft at their edges.
   cell('oil', (w, h) => {
@@ -535,17 +517,20 @@ function decal(into, name, c, right, up, w, h) {
 }
 const FLOOR = [[1, 0, 0], [0, 0, -1]];  // a decal on the floor, read walking aft from the gate
 
-// A ring of the sheet's `name` cell round a circle, `share` of the cell's width on each of its pieces:
-// the hatch's striped rim. In the plane of u and v about c, from r0 to r1, facing u x v.
-function decalRing(into, name, c, [u, v], r0, r1, sides = 24, share = 1) {
-  const [px, py, pw, ph] = CELLS[name];
-  const [u0, u1] = [px / SHEET, (px + pw * share) / SHEET];
-  const [v0, v1] = [1 - (py + ph) / SHEET, 1 - py / SHEET];
-  const n = unit(cross(u, v));
-  const at = (t, r) => [0, 1, 2].map((d) => c[d] + r * (Math.cos(t) * u[d] + Math.sin(t) * v[d]));
+// A continuous beveled collar strip, with u running around the circumference.
+function collar(into, [x, y], [z0, r0], [z1, r1], { sides = 40, toward = 1, tiles = 1, floor = 0.025 } = {}) {
+  const slope = unit([Math.abs(z1 - z0), Math.abs(r1 - r0), 0]);
+  const radial = z1 === z0 ? 0 : -toward * Math.sign((z1 - z0) * (r1 - r0) || z1 - z0);
+  const point = (radius, z, t) => [x + Math.cos(t) * radius, y + Math.sin(t) * radius, z];
   for (let k = 0; k < sides; k += 1) {
-    const [t0, t1] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
-    quad(into, [at(t0, r0), at(t1, r0), at(t1, r1), at(t0, r1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+    const t0 = k * TAU / sides;
+    const t1 = (k + 1) * TAU / sides;
+    const tm = (t0 + t1) / 2;
+    if (y + Math.sin(tm) * Math.min(r0, r1) < floor) continue;
+    const n = (t) => [radial * slope[0] * Math.cos(t), radial * slope[0] * Math.sin(t), toward * slope[1]];
+    quad(into, [point(r0, z0, t0), point(r0, z0, t1), point(r1, z1, t1), point(r1, z1, t0)], n(tm),
+      [[k * tiles / sides, 0], [(k + 1) * tiles / sides, 0], [(k + 1) * tiles / sides, 1], [k * tiles / sides, 1]],
+      [n(t0), n(t1), n(t1), n(t0)]);
   }
 }
 
@@ -559,29 +544,24 @@ function decalRing(into, name, c, [u, v], r0, r1, sides = 24, share = 1) {
 const PAINT = {
   pink: ['#C94A64', true],         // the Swordfish II (frames 19, 20)
   pinkFlat: ['#BA4058', false],    // its flat blades
-  wing: ['#D85870', false],        // its folded wings, lighter so their shaded outer faces still read pink
   gunmetal: ['#5D646D', true],     // its cannon, its engine
   dark: ['#1E2124', true],         // mouths, nozzles, wells
   strut: ['#C7C6BE', true],        // gear struts
   olive: ['#6F6C38', false],       // the oleos
   tyre: ['#1A1A1A', true],
-  lavender: ['#9C9CBC', true],     // the Hammerhead (frame 21)
-  lavenderFlat: ['#9092B2', false],
-  lilacDark: ['#6C6C86', true],    // its keel, joints and legs
-  hhPink: ['#CF5781', true],       // its pink panels
-  amber: ['#B67624', true],        // its dome
+  lavender: ['#B2B5D1', true],     // the Hammerhead (frame 21)
+  lavenderFlat: ['#A3A9C7', false],
+  lilacDark: ['#62687F', true],    // its keel, joints and legs
+  hhPink: ['#C4497B', true],       // its pink panels
   rtRed: ['#B0262E', true],        // the Redtail
   rtWhite: ['#D8D4CA', true],
-  rtGlass: ['#26323F', true],
-  rusty: ['#5C3B2E', true],        // the drum (frame 19)
+  rusty: ['#795142', true],        // the drum (frame 19)
   bench: ['#6F7478', false],       // the workbench (frame 19)
   drawer: ['#A7ABAE', false],
-  crate: ['#4E4442', false],       // the crate (frame 22)
+  crate: ['#655665', false],       // the crate (frame 22)
   strap: ['#8A2A22', false],
   locker: ['#6E7376', false],      // the lockers (frame 20)
-  ladder: ['#2A2C2E', true],       // the ladder (frame 22)
-  white: ['#E4E6E2', false],
-  frost: ['#6E8CA8', true],        // the porthole door's frosted glass (frame 39)
+  ladder: ['#586571', true],       // the ladder (frame 22)
   latch: ['#B8392C', false],       // its red latch
 };
 const KINDS = new Map();
@@ -624,17 +604,8 @@ const paints = () => Object.fromEntries(Object.keys(PAINT).map((name) => [name, 
 // rows up the arch between the ribs, their seams dark with a lit lip, rivets along them, grime. One
 // tile is TILE metres: across it (u) round the arch, down it (v) along the hangar.
 function plating(pen, w, h) {
-  pen.fillStyle = COLOURS.vault;
+  pen.fillStyle = '#807958';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 30; i += 1) {
-    const [x, y, r] = [w * hash(i * 3.3 + 1), h * hash(i * 1.7 + 4), w * (0.05 + 0.12 * hash(i * 2.9))];
-    const stain = pen.createRadialGradient(x, y, 0, x, y, r);
-    const light = i % 3 === 0;
-    stain.addColorStop(0, light ? 'rgba(170, 160, 104, 0.18)' : 'rgba(40, 36, 20, 0.2)');
-    stain.addColorStop(1, light ? 'rgba(170, 160, 104, 0)' : 'rgba(40, 36, 20, 0)');
-    pen.fillStyle = stain;
-    pen.fillRect(x - r, y - r, r * 2, r * 2);
-  }
   pen.fillStyle = 'rgba(26, 24, 14, 0.7)';
   for (const x of [0, w / 2]) pen.fillRect(x, 0, 3, h);
   pen.fillRect(0, 0, w, 3);
@@ -652,7 +623,12 @@ function plating(pen, w, h) {
     pen.arc(12 + (k * w) / 6, 9, 1.8, 0, TAU);
     pen.fill();
   }
-  grime(pen, w, h, 0, 8, 7);
+  for (let i = 0; i < 42; i += 1) {
+    const x = [4, w / 2 + 4, w - 7][i % 3] + 7 * hash(i * 3.3);
+    const y = h * hash(i * 1.7 + 4);
+    pen.fillStyle = i % 4 ? 'rgba(51, 41, 25, 0.22)' : 'rgba(210, 196, 140, 0.30)';
+    pen.fillRect(x, y, 1 + 4 * hash(i * 2.9), 1 + 5 * hash(i * 1.5));
+  }
 }
 
 // The airlock's red bulkhead (frame 40): raised panels round the hatch, their edges caught light and
@@ -699,13 +675,43 @@ function chainLink(pen, w, h) {
   pen.stroke();
 }
 
+function hatchStripes(pen, w, h) {
+  pen.fillStyle = '#4A4B55';
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#83423D';
+  pen.beginPath();
+  pen.moveTo(0, 0);
+  pen.lineTo(w * 0.46, 0);
+  pen.lineTo(w * 0.62, h);
+  pen.lineTo(w * 0.16, h);
+  pen.fill();
+  grime(pen, w, h, 0, 16, 28);
+}
+
+function frost(pen, w, h) {
+  const cloud = pen.createRadialGradient(w * 0.43, h * 0.35, 0, w / 2, h / 2, w * 0.60);
+  cloud.addColorStop(0, '#95B2C1');
+  cloud.addColorStop(0.75, '#607E97');
+  cloud.addColorStop(1, '#41576E');
+  pen.fillStyle = cloud;
+  pen.fillRect(0, 0, w, h);
+}
+
 let ownMaterials = null;
 function materials() {
   ownMaterials ??= {
     plating: painted(plating, [256, 128], { rough: 0.8, metal: 0.2, bump: 0.012 }),
     bulkhead: painted(bulkhead, [256, 256], { rough: 0.7, metal: 0.2, bump: 0.01 }),
+    aircraft: aircraftPaint(),
+    hatchStripe: painted(hatchStripes, [128, 96], { rough: 0.77, metal: 0.18, bump: 0.006 }),
+    frostGlass: painted(frost, [128, 128], { rough: 0.62, metal: 0.08 }),
+    hatchFace: painted((pen, w, h) => wallPlate(pen, w, h, '#686B77'), [128, 128], { rough: 0.62, metal: 0.30, bump: 0.008 }),
+    amber: std('#8B5A31', { rough: 0.21, metal: 0.13, flat: false }),
+    redtailGlass: std('#394759', { rough: 0.28, metal: 0.18, flat: false }),
+    canopy: std('#79684F', { rough: 0.25, metal: 0.15, opacity: 0.78, side: THREE.DoubleSide, flat: false }),
     net: painted(chainLink, [32, 32], { rough: 0.5, metal: 0.5, alpha: true }),
   };
+  ownMaterials.canopy.depthWrite = false;
   return ownMaterials;
 }
 
@@ -720,9 +726,10 @@ function vaultSkin(into) {
     const [a, b] = [LINE[i], LINE[i + 1]];
     const n = unit([b[1] - a[1], -(b[0] - a[0]), 0]);
     const facing = dot(n, [-(a[0] + b[0]), RISE - (a[1] + b[1]), 0]) >= 0 ? n : mul(n, -1);
+    const normal = ([x, y]) => unit([-Math.sign(x) * Math.abs(x / HALF) ** (H.power - 1) / HALF, -((y / RISE) ** (H.power - 1)) / RISE, 0]);
     const fore = overBridge(i) ? U.z[1] : H.fore;
     const uv = (s, z) => [s / TILE[0], z / TILE[1]];
-    quad(into, [[a[0], a[1], fore], [b[0], b[1], fore], [b[0], b[1], H.aft], [a[0], a[1], H.aft]], facing, [uv(ALONG[i], fore), uv(ALONG[i + 1], fore), uv(ALONG[i + 1], H.aft), uv(ALONG[i], H.aft)], [facing, facing, facing, facing]);
+    quad(into, [[a[0], a[1], fore], [b[0], b[1], fore], [b[0], b[1], H.aft], [a[0], a[1], H.aft]], facing, [uv(ALONG[i], fore), uv(ALONG[i + 1], fore), uv(ALONG[i + 1], H.aft), uv(ALONG[i], H.aft)], [normal(a), normal(b), normal(b), normal(a)]);
   }
 }
 
@@ -844,19 +851,35 @@ function footPipes(b) {
 // starboard with its conduit; the row of small lamps up the first rib (frame 16).
 function gateFrame(b) {
   for (const s of [-1, 1]) {
-    block(b.jamb, [s * (OPEN.half + 0.08), ROLL / 2, -0.11], AXES, [0.08, ROLL / 2, 0.09], ['+w']);
-    block(b.rib, [s * (OPEN.half + 0.24), U.low / 2, -0.1], AXES, [0.08, U.low / 2, 0.08], ['+w']);
+    block(b.jamb, [s * (OPEN.half + 0.14), ROLL / 2, -0.24], AXES, [0.14, ROLL / 2, 0.22], ['+w']);
+    block(b.rib, [s * (OPEN.half + 0.29), U.low / 2, -0.26], AXES, [0.075, U.low / 2, 0.20], ['+w']);
+    for (let k = 0; k < 8; k += 1) {
+      const y = 0.3 + k * 0.54;
+      block(b.steel, [s * (OPEN.half + 0.16), y, -0.47], AXES, [0.10, 0.093, 0.024], ['+w']);
+      disc(b.clamp, [s * (OPEN.half + 0.16), y, -0.498], [0, 0, -1], 0.025, 8);
+    }
+    rod(b.pipe, [s * (OPEN.half + 0.34), 0.22, -0.44], [s * (OPEN.half + 0.34), ROLL - 0.08, -0.44], 0.033, 8);
   }
   block(b.panel, [0, (ROLL + U.low) / 2, -0.22], AXES, [OPEN.half + 0.3, (U.low - ROLL) / 2, 0.2], ['+v', '+w']);
   block(b.rib, [0, ROLL + 0.03, -0.43], AXES, [OPEN.half + 0.3, 0.03, 0.02], ['+w']);
+  band(b.hazard, [-OPEN.half, -0.52], [OPEN.half, -0.52], HANGAR + 0.006, 0.28);
+  decal(b.label, 'keep', [0, HANGAR + 0.008, -0.96], ...FLOOR, 1.36, 0.24);
   const [x, y, z] = LAYOUT.gateBox;
-  block(b.steel, [x, y, z + 0.08], AXES, [0.2, 0.28, 0.07], ['+w']);
-  block(b.rib, [x, y, z + 0.11], AXES, [0.23, 0.31, 0.04], ['+w']);
-  decal(b.label, 'gateFace', [x, y, z + 0.009], [-1, 0, 0], [0, 1, 0], 0.34, 0.5);
+  block(b.rib, [x, y + 0.43, z + 0.076], AXES, [0.21, 0.064, 0.023], ['+w']);
+  decal(b.label, 'serial', [x, y + 0.43, z + 0.05], [-1, 0, 0], [0, 1, 0], 0.40, 0.10);
+  block(b.steel, [x, y, z + 0.08], AXES, [0.23, 0.31, 0.075], ['+w']);
+  block(b.rib, [x, y, z + 0.04], AXES, [0.18, 0.255, 0.037], ['+w']);
+  decal(b.label, 'gateFace', [x, y, z - 0.002], [-1, 0, 0], [0, 1, 0], 0.34, 0.5);
   pipe(b.pipe, [[x + 0.12, y + 0.28, z + 0.08], [x + 0.12, U.low - 0.2, z + 0.08], [x + 0.12, U.low - 0.2, -0.3]], 0.025, 5);
   // Small blue-white lamps up the face of the second rib on both sides, to its shoulders (frame 16).
-  const z0 = RIBS[2] + 0.104;
-  for (const s of [-1, 1]) for (let y = 0.6; y < 6.6; y += 0.4) disc(b.cool, [s * (wallX(y) - 0.09), y, z0], [0, 0, 1], 0.065, 10);
+  const z0 = RIBS[2] + 0.14;
+  for (const s of [-1, 1]) {
+    for (let y = 0.75; y < 7.3; y += 0.6) {
+      const at = [s * (wallX(y) - 0.16), y, z0];
+      drum(b.shade, add(at, [0, 0, -0.04]), at, 0.068, 10);
+      disc(b.cool, add(at, [0, 0, 0.003]), [0, 0, 1], 0.045, 10);
+    }
+  }
 }
 
 // The slats: one instanced mesh of SLATS lilac-grey slats in the opening, each a plate with a
@@ -894,28 +917,34 @@ function roll(slatMesh, ajar) {
 // The overhead lamp bank
 ///////////////
 
-// Fourteen round lamps, two rows of seven, in cups in a dark frame hung from the crown and tipped
-// toward the aisle (frame 19); two of them dark. Their two lights hang under it.
+// Three ranks of five, five and four work lamps, with two dark lenses (frame 19).
 function lampBank(b) {
-  const tip = 0.3;
-  const across = [Math.cos(tip), Math.sin(tip), 0];
-  const down = [Math.sin(tip), -Math.cos(tip), 0];
+  const tip = 0.19;
+  const across = [Math.cos(tip), -Math.sin(tip), 0];
+  const down = [-Math.sin(tip), -Math.cos(tip), 0];
   const along = [0, 0, 1];
   const c = BANK.at;
-  const [wide, long] = [(BANK.rows * BANK.pitch) / 2 + 0.12, (BANK.cols * BANK.pitch) / 2 + 0.12];
-  block(b.rib, c, [across, down, along], [wide, 0.07, long]);
-  block(b.panel, add(c, mul(down, 0.075)), [across, down, along], [wide - 0.06, 0.006, long - 0.06]);
-  for (let r = 0; r < BANK.rows; r += 1) {
-    for (let k = 0; k < BANK.cols; k += 1) {
-      const at = add(add(c, mul(across, (r - (BANK.rows - 1) / 2) * BANK.pitch)), mul(along, (k - (BANK.cols - 1) / 2) * BANK.pitch));
-      const face_ = add(at, mul(down, 0.09));
-      frustum(b.shade, add(at, mul(down, 0.06)), add(at, mul(down, 0.16)), 0.25, 0.28, 12, true);
-      disc([3, 9].includes(r * BANK.cols + k) ? b.panel : b.bulb, face_, down, 0.24, 14);
+  const wide = 1.61;
+  const long = 1.0;
+  block(b.rib, c, [across, down, along], [wide, 0.065, long]);
+  block(b.panel, add(c, mul(down, 0.071)), [across, down, along], [wide - 0.055, 0.006, long - 0.055]);
+  for (const k of [-1.5, -0.5, 0.5, 1.5]) {
+    block(b.steel, add(add(c, mul(along, k * BANK.pitch)), mul(down, 0.105)), [across, down, along], [wide - 0.02, 0.018, 0.018]);
+  }
+  for (const [r, count] of BANK.ranks.entries()) {
+    for (let k = 0; k < count; k += 1) {
+      const at = add(add(c, mul(across, (k - (count - 1) / 2) * BANK.pitch)), mul(along, (r - 1) * BANK.pitch));
+      frustum(b.shade, add(at, mul(down, 0.07)), add(at, mul(down, 0.22)), 0.22, 0.275, 16, true);
+      const face = add(at, mul(down, 0.206));
+      const off = (r === 0 && k === 1) || (r === 1 && k === 3);
+      disc(off ? b.dark : b.bulb, face, down, 0.243, 18);
+      disc(off ? b.hatchGrey : b.bulb, add(face, mul(down, 0.009)), down, 0.172, 14);
     }
   }
   for (const s of [-1, 1]) for (const e of [-1, 1]) {
-    const at = add(add(c, mul(across, s * (wide - 0.05))), mul(along, e * (long - 0.1)));
-    rod(b.rib, at, [at[0], roofY(at[0]) - 0.02, at[2]], 0.025, 5);
+    const at = add(add(c, mul(across, s * (wide - 0.08))), mul(along, e * (long - 0.08)));
+    rod(b.rib, at, [at[0], roofY(at[0]) - 0.02, at[2]], 0.036, 6);
+    rod(b.clamp, at, add(at, [-s * 0.55, 0.45, 0]), 0.027, 6);
   }
 }
 
@@ -923,177 +952,251 @@ function lampBank(b) {
 // Spike's Swordfish II
 ///////////////
 
-// At 0.85 of true size, nose to the gate (frames 19, 20): the pink-crimson spearhead of a nose rising
-// to a horn before the cockpit, the round pod under the cockpit, the long grey cannon along its port
-// side reaching out past the nose, the body behind it to the big grey engine, the two wings folded up
-// over it in a V with a spearhead barb and a fin at each tip, the gear tall on its chocks. Built in
-// its own measures, nose toward +z, then moved to its bay. The canopy is built apart, on its hinge.
 const SFO = [SF.at[0], 0, SF.at[1]];
-const sw = ([x, y, z]) => [SFO[0] + x, y, SFO[2] + z];
-const swAt = (rings) => rings.map((r) => ({ ...r, x: SFO[0] + (r.x ?? 0), z: SFO[2] + r.z }));
-const SW_EYE = SWORDFISH_SEAT.eye[2] - SFO[2];  // the seated eye along the body
-const POD = { c: [0, 1.42, 2.0], r: 0.62 };     // the small round pod slung under the cockpit
-const RIM = 2.45;                               // the cockpit's sill
-const CANOPY = { front: 3.0, back: 1.7 };
+const SW_EYE = SWORDFISH_SEAT.eye[2] - SFO[2];
+const POD = [0, 1.69, 2.29];
+const RIM = 2.33;
+const CANOPY = { front: 3.12, back: 1.69 };
+const WHEELS = [[0, 2.96, 0.18, 1.15], [-0.86, 0.1, 0.23, 1.68], [0.86, 0.1, 0.23, 1.68]];
 
-function swordfish(p, b) {
-  // The round pod, and the cockpit's tub over its forward half, flowing into the nose.
-  ball(p.pink, sw(POD.c), POD.r * 0.86, { long: POD.r * 0.98, sides: 22, rings: 12 });
-  loft(p.pink, swAt([
-    { z: 1.35, y: 2.0, w: 0.3, h: 0.3, p: 2.4 },
-    { z: 1.6, y: 2.0, w: 0.5, h: 0.45, p: 2.6 },
-    { z: 2.4, y: 2.0, w: 0.55, h: 0.45, p: 2.8 },
-    { z: 3.0, y: 2.0, w: 0.5, h: 0.48, p: 2.4 },
-  ]), { sides: 20, caps: [true, false] });
-  // The spearhead nose: a broad flat blade, far wider than it is deep, flaring out past the pod and
-  // drawing in to its point, lens-shaped in section (frames 16, 19, 22).
-  loft(p.pink, swAt([
-    { z: 3.0, y: 2.0, w: 0.5, h: 0.48, p: 2.4 },
-    { z: 3.3, y: 2.08, w: 1.45, h: 0.2, p: 1.5 },
-    { z: 4.0, y: 2.2, w: 1.55, h: 0.14, p: 1.4 },
-    { z: 4.7, y: 2.34, w: 0.95, h: 0.1, p: 1.3 },
-    { z: 5.45, y: 2.5, w: 0.005, h: 0.005, p: 2 },
-  ]), { sides: 16, caps: [false, true] });
-  // The spearhead's barbs, swept back from its widest corners along the tub, and the panel lines
-  // scored down its top (frame 20).
-  for (const s of [-1, 1]) {
-    slab(p.pinkFlat, [sw([s * 1.2, 2.12, 3.6]), sw([s * 0.5, 2.1, 3.0])], [sw([s * 1.05, 2.06, 2.15]), sw([s * 0.98, 2.06, 2.25])], 0.1, 0.03);
-    rod(p.dark, sw([s * 0.62, 2.29, 3.25]), sw([s * 0.3, 2.45, 5.0]), 0.01, 3);
-    rod(p.dark, sw([s * 1.05, 2.23, 3.55]), sw([s * 0.62, 2.36, 4.55]), 0.01, 3);
-    rod(p.dark, sw([s * 0.25, 2.31, 3.2]), sw([s * 0.25, 2.31, 3.75]), 0.01, 3);
-    // The round lamp on the side of the tub, ahead of the canopy, in its dark rim.
-    disc(p.dark, sw([s * 0.505, 2.02, 2.55]), [s, 0, 0], 0.15, 14);
-    disc(p.strut, sw([s * 0.515, 2.02, 2.55]), [s, 0, 0], 0.1, 14);
-  }
-  // The horn before the canopy, and the keel ridge under the nose.
-  slab(p.pinkFlat, [sw([0, 2.4, 3.0]), sw([0, 2.4, 3.55])], [sw([0, 2.78, 3.05]), sw([0, 2.78, 3.15])], 0.1, 0.04);
-  slab(p.pinkFlat, [sw([0, 1.56, 2.9]), sw([0, 1.76, 4.4])], [sw([0, 1.42, 2.95]), sw([0, 1.5, 3.7])], 0.08, 0.05);
-  // The body aft of the pod to the engine, narrow and deep under the wings' hinges, and the spine
-  // where they hinge.
-  loft(p.pink, swAt([
-    { z: 1.4, y: 1.78, w: 0.36, h: 0.42, p: 3.2 },
-    { z: 0.4, y: 1.82, w: 0.34, h: 0.44, p: 3.4 },
-    { z: -0.9, y: 1.82, w: 0.34, h: 0.42, p: 3.4 },
-    { z: -2.1, y: 1.66, w: 0.4, h: 0.42, p: 3.2 },
-    { z: -2.7, y: 1.5, w: 0.48, h: 0.42, p: 3 },
-  ]), { sides: 22 });
-  loft(p.pink, swAt([
-    { z: 1.0, y: 2.1, w: 0.12, h: 0.08, p: 2.4 },
-    { z: 0.2, y: 2.18, w: 0.5, h: 0.16, p: 3 },
-    { z: -1.9, y: 2.16, w: 0.5, h: 0.16, p: 3 },
-    { z: -2.6, y: 2.0, w: 0.2, h: 0.08, p: 2.4 },
-  ]), { sides: 16 });
-  // The big grey engine aft, its intake ring forward and the dark bell of its nozzle.
-  loft(p.pink, swAt([
-    { z: -2.4, y: 1.45, w: 0.6, h: 0.6, p: 2 },
-    { z: -2.6, y: 1.45, w: 0.82, h: 0.82, p: 2 },
-    { z: -4.1, y: 1.45, w: 0.84, h: 0.84, p: 2 },
-    { z: -4.3, y: 1.45, w: 0.76, h: 0.76, p: 2 },
-  ]), { sides: 24, caps: [false, false] });
-  frustum(p.dark, sw([0, 1.45, -4.3]), sw([0, 1.45, -4.7]), 0.7, 0.62, 20, true);
-  disc(p.dark, sw([0, 1.45, -4.35]), [0, 0, -1], 0.7, 20);
-  disc(p.gunmetal, sw([0, 1.45, -4.4]), [0, 0, -1], 0.24, 12);
-  // The wings, folded up over the body in a V from their hinges on the spine: the port one raked
-  // forward and the starboard one aft, so from either side they cross in an X (frames 19, 20). Each
-  // is a thick blade narrowing to its tip, then a spearhead that flares and runs to a point, with a
-  // fin turned out from its trailing corner; the hinge drums with their round caps. Everything over
-  // the bridge's underside stays aft of its edge (local z 1.57), so no point runs into the housing.
-  for (const s of [-1, 1]) {
-    const lean = [s * Math.sin(0.45), Math.cos(0.45), 0];
-    const rake = s > 0 ? 1.2 : -1.6;                       // the tip's shift along the body
-    const rootL = [s * 0.42, 2.2, 0.75];
-    const rootT = [s * 0.42, 2.2, -2.25];
-    const tipC = add(add([s * 0.42, 2.2, -0.8], mul(lean, 3.4)), [0, 0, rake]);
-    const along = unit(add(mul(lean, 3.4), [0, 0, rake]));
-    const [tipL, tipT] = [add(tipC, [0, 0, 0.5]), add(tipC, [0, 0, -0.5])];
-    const [flareL, flareT] = [add(add(tipC, mul(along, 0.3)), [0, 0, 0.9]), add(add(tipC, mul(along, 0.3)), [0, 0, -0.9])];
-    const point = add(tipC, mul(along, 1.1 + 0.25 * Math.sign(rake)));
-    slab(p.wing, [sw(rootL), sw(rootT)], [sw(tipL), sw(tipT)], 0.16, 0.1);
-    slab(p.wing, [sw(tipL), sw(tipT)], [sw(flareL), sw(flareT)], 0.16, 0.12);
-    slab(p.wing, [sw(flareL), sw(flareT)], [sw(add(point, [0, 0, 0.02])), sw(add(point, [0, 0, -0.02]))], 0.12, 0.02);
-    slab(p.pinkFlat, [sw(add(tipT, mul(along, -0.5))), sw(tipT)], [sw(add(tipT, [s * 0.45, -0.25, -0.3])), sw(add(tipT, [s * 0.45, -0.1, -0.5]))], 0.08, 0.03);
-    // The barbs on the trailing edge, each a hooked tooth swept aft, so the panel reads barbed.
-    for (const f of [0.3, 0.62]) {
-      const edge = mix(rootT, tipT, f);
-      slab(p.wing, [sw(add(edge, mul(along, -0.32))), sw(add(edge, mul(along, 0.04)))], [sw(add(edge, [0, 0, -0.55])), sw(add(edge, [0, 0.03, -0.6]))], 0.1, 0.02);
+function aircraftPaint() {
+  return painted((pen, w, h) => {
+    pen.fillStyle = '#BC3E54';
+    pen.fillRect(0, 0, w, h);
+    const shade = pen.createLinearGradient(0, 0, w, h);
+    shade.addColorStop(0, '#BD4B52');
+    shade.addColorStop(0.48, '#A33644');
+    shade.addColorStop(1, '#812C37');
+    pen.fillStyle = shade;
+    pen.fillRect(0, 0, w, h);
+    for (const x of [w * 0.24, w * 0.48, w * 0.68, w * 0.91]) {
+      pen.fillStyle = '#752F3B';
+      pen.fillRect(x, 0, 2, h);
+      pen.fillStyle = '#DE6877';
+      pen.fillRect(x + 2, 0, 1, h);
+      for (let k = 0; k < 28; k += 1) {
+        const y = h * hash(x + k * 1.83);
+        const chip = hash(x + k * 4.91);
+        pen.fillStyle = k % 3 ? '#672C34' : '#C58378';
+        pen.fillRect(x - 5 * chip, y, 2 + 9 * chip, 1 + 2 * chip);
+      }
     }
-    rod(p.dark, sw(add(rootL, mul(lean, 0.3))), sw(add(tipL, mul(along, -0.2))), 0.02, 4);
-    rod(p.dark, sw(add(rootT, mul(lean, 0.3))), sw(add(tipT, mul(along, -0.2))), 0.02, 4);
-    drum(p.gunmetal, sw([s * 0.42, 2.2, 0.45]), sw([s * 0.42, 2.2, -2.05]), 0.12, 10);
-    disc(p.gunmetal, sw([s * 0.56, 2.05, -0.9]), [s, 0, 0], 0.2, 14);
+    for (let i = 0; i < 64; i += 1) {
+      const x = w * hash(i * 4.12 + 9);
+      const y = h * (i % 2 ? 0.17 * hash(i * 2.8) : 1 - 0.27 * hash(i * 0.9));
+      const length = 2 + 8 * hash(i * 1.7);
+      pen.fillStyle = i % 3 ? '#823447' : '#DFA0A3';
+      pen.fillRect(x, y, length, 1 + (i % 5 === 0));
+    }
+  }, [512, 256], { rough: 0.67, metal: 0.12, bump: 0.003 });
+}
+
+// Map the seams along the body and from hinge to tip, keeping them continuous across faces.
+function skinUV(into, start, along, across, length, width) {
+  for (let j = start; j < into.position.length; j += 3) {
+    const v = into.position.slice(j, j + 3);
+    into.uv[j / 3 * 2] = dot(v, along) / length;
+    into.uv[j / 3 * 2 + 1] = dot(v, across) / width;
   }
-  // The long grey cannon under the nose (frames 19, 20): its bulbous breech coming out of the pod's
-  // front, a collar where it narrows, the barrel run out under the blade past its point, the muzzle.
-  loft(p.gunmetal, swAt([
-    { z: 2.2, y: 1.2, w: 0.2, h: 0.2 },
-    { z: 2.6, y: 1.2, w: 0.27, h: 0.25, p: 2.3 },
-    { z: 3.2, y: 1.21, w: 0.26, h: 0.24, p: 2.3 },
-    { z: 3.5, y: 1.22, w: 0.15, h: 0.15 },
-  ]), { sides: 16, caps: [false, false] });
-  drum(p.dark, sw([0, 1.22, 3.42]), sw([0, 1.22, 3.56]), 0.165, 14);
-  frustum(p.gunmetal, sw([0, 1.22, 3.5]), sw([0, 1.32, 5.55]), 0.11, 0.08, 10);
-  drum(p.gunmetal, sw([0, 1.32, 5.5]), sw([0, 1.33, 5.8]), 0.1, 10);
-  disc(p.dark, sw([0, 1.33, 5.801]), [0, 0, 1], 0.05, 8);
-  // The cockpit's sill and its dark well, the panel's hood at its bow with Spike's gauges on its face
-  // toward his eye, the stick.
+}
+
+function foldingWing(into, p, side) {
+  const root = [side * 1.02, 2.00, 1.66 + side * 0.52];
+  const tip = [-side * 1.14, 3.87, 1.47 + side * 1.3];
+  const axis = unit(sub(tip, root));
+  const chord = (c, a, b) => [add(c, [0, 0, a]), add(c, [0, 0, b])];
+  const shoulder = mix(root, tip, 0.67);
+  const blade = mix(root, tip, 0.92);
+  const edges = [
+    chord(root, 0.72, -0.61),
+    chord(shoulder, 0.64, -0.59),
+    chord(blade, 1.05, -0.74),
+    chord(tip, 0.34, -1.17),
+  ];
+  const start = into.position.length;
+  slab(into, edges[0], edges[1], 0.21, 0.16, [2]);
+  slab(into, edges[1], edges[2], 0.16, 0.11, [0, 2]);
+  slab(into, edges[2], edges[3], 0.11, 0.055, [0]);
+  // The narrow spar extends past the broad hinged end panel.
+  const spike = add(blade, [side * -0.07, 0.065, 1.78]);
+  slab(into, chord(blade, 0.39, -0.2), [spike, add(spike, [0.045, 0, -0.03])], 0.12, 0.02);
+  skinUV(into, start, axis, [0, 0, 1], 2.95, 2.4);
+  const normal = unit(cross(axis, [0, 0, 1]));
+  for (const sign of [-1, 1]) {
+    const n = mul(normal, sign);
+    const cap = add(blade, mul(n, 0.08));
+    drum(p.gunmetal, cap, add(cap, mul(n, 0.045)), 0.22, 16);
+    drum(p.pinkFlat, add(cap, mul(n, 0.048)), add(cap, mul(n, 0.078)), 0.16, 14);
+    rod(p.dark, add(cap, mul(n, 0.08)), add(add(cap, mul(n, 0.08)), [0, 0, 0.18]), 0.019, 5);
+    const seam = add(mix(root, tip, 0.45), mul(n, 0.104));
+    rod(p.dark, add(seam, [0, 0, -0.51]), add(seam, [0, 0, 0.68]), 0.009, 4);
+  }
+  drum(p.dark, add(root, [0, 0, -0.63]), add(root, [0, 0, 0.73]), 0.16, 14);
+  for (const dz of [-0.61, 0.59]) drum(p.gunmetal, add(root, [0, 0, dz]), add(root, [0, 0, dz + 0.09]), 0.185, 14);
+}
+
+function swordfish(parent, sheetMaterial, { parked = true } = {}) {
+  const root = new THREE.Group();
+  root.name = 'bebop-swordfish';
+  parent.add(root);
+  const p = paints();
+  const pod = bin();
+  const skin = bin();
+  const wings = bin();
+  const labels = bin();
+  const lenses = bin();
+  ovoid(pod, POD, [0.78, 0.84, 0.88], [0, 0, 0], [24, 14]);
+  skinUV(pod, 0, [0, 0, 1], [1, 0.6, 0], 1.76, 1.56);
+  // The broad red nose tapers to one point, with the cockpit molded into its shoulder.
+  loft(skin, [
+    { z: 1.28, y: 1.98, w: 0.46, h: 0.29, p: 2.4 },
+    { z: 2.01, y: 2.02, w: 0.77, h: 0.32, p: 2.8 },
+    { z: 2.72, y: 2.04, w: 1.15, h: 0.29, p: 1.8 },
+    { z: 3.20, y: 2.02, w: 1.27, h: 0.26, p: 1.65 },
+    { z: 3.38, y: 2.14, w: 1.11, h: 0.17, p: 1.65 },
+    { z: 4.08, y: 2.13, w: 0.94, h: 0.145, p: 1.65 },
+    { z: 4.85, y: 2.23, w: 0.52, h: 0.078, p: 1.6 },
+    { z: 5.34, y: 2.31, w: 0.006, h: 0.007 },
+  ], { sides: 22 });
+  skinUV(skin, 0, [0, 0, 1], [1, 0.6, 0], 2.6, 2.5);
+  for (const s of [-1, 1]) {
+    slab(p.pinkFlat, [[s * 0.96, 2.04, 3.45], [s * 0.75, 1.97, 2.43]], [[s * 1.30, 1.99, 3.16], [s * 1.08, 1.87, 2.18]], 0.14, 0.035);
+    const at = [s * 0.78, 2.19, 2.78];
+    const n = unit([s, 0.42, 0.2]);
+    const u = unit(cross([0, 1, 0], n));
+    block(p.gunmetal, at, [u, cross(n, u), n], [0.22, 0.16, 0.084]);
+    drum(p.dark, add(at, mul(n, 0.076)), add(at, mul(n, 0.13)), 0.134, 16);
+    drum(p.strut, add(at, mul(n, 0.132)), add(at, mul(n, 0.146)), 0.105, 16);
+    disc(lenses, add(at, mul(n, 0.15)), n, 0.079, 14);
+    // Visible gearbox and the red cowling wrap immediately behind the spherical pod.
+    ovoid(p.gunmetal, [s * 0.64, 1.49, 0.52], [0.28, 0.43, 0.78], [0, 0, 0], [14, 8]);
+    rod(p.strut, [s * 0.87, 1.54, 1.06], [s * 0.89, 1.54, 0.03], 0.035, 8);
+    for (let i = 0; i < 5; i += 1) {
+      const z = 0.18 + 0.105 * i;
+      rod(p.dark, [s * 0.906, 1.43, z], [s * 0.906, 1.62, z + 0.065], 0.019, 4);
+    }
+    foldingWing(wings, p, s);
+  }
+  loft(p.pink, [
+    { z: 1.53, y: 1.65, w: 0.54, h: 0.45, p: 2.7 },
+    { z: 1.13, y: 1.64, w: 0.83, h: 0.51, p: 3.2 },
+    { z: 0.65, y: 1.65, w: 0.94, h: 0.64, p: 2.75 },
+    { z: -0.26, y: 1.64, w: 0.81, h: 0.64, p: 2.4 },
+    { z: -0.68, y: 1.64, w: 0.63, h: 0.55, p: 2.2 },
+  ], { sides: 24, caps: [true, false] });
+  const engine = (into, z0, z1, r0, r1) => frustum(into, [0, 1.64, z0], [0, 1.64, z1], r0, r1, 24);
+  engine(p.gunmetal, -0.58, -0.82, 0.57, 0.61);
+  engine(p.dark, -0.82, -1.02, 0.61, 0.53);
+  bore(p.gunmetal, [0, 1.64, -1.02], [0, 1.64, -0.84], 0.49, 24);
+  disc(p.dark, [0, 1.64, -0.84], [0, 0, -1], 0.49, 24);
+  disc(p.gunmetal, [0, 1.64, -0.86], [0, 0, -1], 0.22, 14);
+  // A flattened breech and long grey cannon sit below the spearhead.
+  loft(p.gunmetal, [
+    { z: 2.58, y: 1.39, w: 0.31, h: 0.29, p: 2.7 },
+    { z: 2.94, y: 1.42, w: 0.34, h: 0.29, p: 2.7 },
+    { z: 3.60, y: 1.49, w: 0.18, h: 0.13, p: 2.3 },
+    { z: 5.84, y: 1.60, w: 0.088, h: 0.085, p: 2.5 },
+  ], { sides: 14, caps: [true, false] });
+  bore(p.dark, [0, 1.60, 5.68], [0, 1.60, 5.84], 0.064, 12);
+  frustum(p.gunmetal, [0, 1.60, 5.842], [0, 1.60, 5.84], 0.064, 0.085, 12);
+  disc(p.dark, [0, 1.60, 5.682], [0, 0, 1], 0.064, 12);
+  for (const s of [-1, 1]) {
+    drum(p.gunmetal, [s * 0.22, 1.28, 2.98], [s * 0.38, 1.28, 2.98], 0.17, 12);
+    drum(p.strut, [s * 0.374, 1.28, 2.98], [s * 0.397, 1.28, 2.98], 0.104, 10);
+    drum(p.dark, [s * 0.392, 1.28, 2.98], [s * 0.405, 1.28, 2.98], 0.055, 8);
+  }
+
+  // Seat, panel and stick share the established seat coordinates.
   const rim = Array.from({ length: 25 }, (_, k) => {
     const t = (k / 24) * TAU;
-    return sw([Math.sin(t) * 0.44, RIM + 0.02, (CANOPY.front + CANOPY.back) / 2 + Math.cos(t) * ((CANOPY.front - CANOPY.back) / 2)]);
+    return [Math.sin(t) * 0.52, RIM, (CANOPY.front + CANOPY.back) / 2 + Math.cos(t) * ((CANOPY.front - CANOPY.back) / 2)];
   });
-  pipe(p.dark, rim, 0.045, 5);
-  loft(p.dark, swAt([
-    { z: CANOPY.front - 0.05, y: RIM + 0.012, w: 0.08, h: 0.002 },
-    { z: 2.6, y: RIM + 0.012, w: 0.4, h: 0.002 },
-    { z: 2.0, y: RIM + 0.012, w: 0.42, h: 0.002 },
-    { z: CANOPY.back + 0.05, y: RIM + 0.012, w: 0.1, h: 0.002 },
-  ]), { sides: 16, arc: [0, PI], caps: [false, false] });
+  pipe(p.dark, rim, 0.042, 6);
   const tilt = [[1, 0, 0], unit([0, 1, 0.5]), unit([0, -0.5, 1])];
-  const hood = [0, RIM + 0.14, SW_EYE + 0.46];  // high enough that the seated eye sees the whole face
-  block(p.dark, sw(hood), tilt, [0.34, 0.09, 0.05]);
-  decal(b.label, 'swordPanel', sw(add(hood, mul(tilt[2], -0.056))), [-1, 0, 0], tilt[1], 0.66, 0.165);
-  rod(p.dark, sw([0, RIM - 0.1, SW_EYE + 0.22]), sw([0, RIM + 0.15, SW_EYE + 0.26]), 0.016, 5);
-  // The gear, tall: the nose leg under the pod and the two main legs under the engine, white-grey
-  // struts with olive oleos, their wheels, and hazard chocks before and behind every wheel.
-  for (const [x, z, r, top] of [[0, 2.45, 0.2, 0.9], [-0.6, -3.3, 0.26, 1.1], [0.6, -3.3, 0.26, 1.1]]) {
-    rod(p.strut, sw([x, top, z]), sw([x * 1.05, r + 0.25, z]), 0.055, 8);
-    rod(p.olive, sw([x * 1.05, r + 0.55, z]), sw([x * 1.05, r + 0.08, z]), 0.075, 8);
-    rod(p.strut, sw([x * 0.5, top - 0.05, z + (x ? 0.55 : -0.5)]), sw([x * 1.05, r + 0.5, z]), 0.03, 6);
-    for (const e of [-1, 1]) drum(p.tyre, sw([x * 1.05 + e * 0.07 - 0.05, r, z]), sw([x * 1.05 + e * 0.07 + 0.05, r, z]), r, 14);
+  const hood = [0, RIM + 0.13, SW_EYE + 0.57];
+  block(p.dark, hood, tilt, [0.35, 0.095, 0.053]);
+  decal(labels, 'swordPanel', add(hood, mul(tilt[2], -0.059)), [-1, 0, 0], tilt[1], 0.66, 0.165);
+  cube(p.dark, 0.49, 0.18, 0.43, 0, 2.05, SW_EYE - 0.15);
+  cube(p.dark, 0.38, 0.35, 0.09, 0, 2.29, SW_EYE - 0.36);
+  rod(p.gunmetal, [0, 2.05, SW_EYE + 0.27], [0, 2.49, SW_EYE + 0.32], 0.022, 6);
+  drum(p.dark, [-0.055, 2.49, SW_EYE + 0.32], [0.055, 2.49, SW_EYE + 0.32], 0.035, 8);
+
+  // Pale articulated legs, olive torque links and wheel hubs.
+  const gear = paints();
+  for (const [x, z, r, top] of WHEELS) {
+    const side = Math.sign(x);
+    const foot = [x + side * 0.14, r, z + 0.15];
+    const knee = add(foot, [-side * 0.09, 0.50, -0.16]);
+    rod(gear.strut, [x * 0.72, top, z - 0.14], knee, 0.066, 10);
+    rod(gear.strut, [x * 0.72, top - 0.15, z + 0.4], knee, 0.055, 8);
+    rod(gear.olive, knee, add(foot, [0, 0.08, -0.06]), 0.085, 8);
+    rod(gear.strut, add(knee, [0.02, -0.09, 0.04]), add(foot, [0.02, 0.06, 0.03]), 0.033, 8);
+    drum(gear.gunmetal, add(knee, [-0.105, 0, 0]), add(knee, [0.105, 0, 0]), 0.089, 10);
+    drum(gear.tyre, add(foot, [-0.1, 0, 0]), add(foot, [0.1, 0, 0]), r, 16);
+    for (const s of [-1, 1]) {
+      drum(gear.strut, add(foot, [s * 0.103, 0, 0]), add(foot, [s * 0.125, 0, 0]), r * 0.64, 14);
+      disc(gear.gunmetal, add(foot, [s * 0.129, 0, 0]), [s, 0, 0], r * 0.27, 10);
+    }
   }
+  const skinMaterial = materials().aircraft;
+  mesh(root, pod, skinMaterial, 'bebop-swordfish-pod');
+  mesh(root, skin, skinMaterial, 'bebop-swordfish-nose');
+  mesh(root, wings, skinMaterial, 'bebop-swordfish-folded-wings');
+  mesh(root, labels, sheetMaterial, 'bebop-swordfish-instruments');
+  mesh(root, lenses, COOL, 'bebop-swordfish-lamps');
+  paintMeshes(root, p, 'bebop-swordfish-fittings');
+  const undercarriage = new THREE.Group();
+  root.add(undercarriage);
+  paintMeshes(undercarriage, gear, 'bebop-swordfish-gear');
+  const lid = canopy(root, parked);
+  return { root, lid, undercarriage };
 }
 
-// The chocks, in the floor's hazard paint (frames 19, 20).
 function chocks(b) {
-  for (const [x, z, r] of [[0, 2.45, 0.2], [-0.6, -3.3, 0.26], [0.6, -3.3, 0.26]]) {
+  for (const [x, z, r] of WHEELS) {
     for (const e of [-1, 1]) {
-      const at = sw([x * 1.05, 0.09, z + e * (r + 0.13)]);
-      block(b.hazard, at, [[1, 0, 0], unit([0, 1, -e * 0.6]), unit([0, e * 0.6, 1])], [0.2, 0.09, 0.07]);
+      const at = add(SFO, [x + Math.sign(x) * 0.14, 0.09, z + 0.15 + e * (r + 0.13)]);
+      block(b.hazard, at, [[1, 0, 0], unit([0, 1, -e * 0.6]), unit([0, e * 0.6, 1])], [0.19, 0.09, 0.07]);
     }
   }
 }
 
-// The canopy on its hinge at the back of the sill: a brown-tinted bubble (frame 20), its frame (the
-// sill ring, a bow over the middle and a spine), built about the hinge so it lifts its front up.
-function canopy(zone) {
+function canopy(parent, parked) {
   const hinge = new THREE.Group();
   hinge.name = 'bebop-swordfish-canopy';
-  const at = sw([0, RIM, CANOPY.back]);
-  hinge.position.set(...at);
-  zone.add(hinge);
-  const shape = [[CANOPY.front, 0.05, 0.05], [2.8, 0.3, 0.42], [2.5, 0.42, 0.66], [2.2, 0.44, 0.74], [1.95, 0.4, 0.62], [CANOPY.back, 0.28, 0.32]];
-  const local = (x, y, z) => [x, y - RIM, z - CANOPY.back];
+  hinge.position.set(0, RIM, CANOPY.back);
+  parent.add(hinge);
+  const shape = [[CANOPY.front, 0.02, 0.012], [2.96, 0.32, 0.27], [2.65, 0.48, 0.46], [2.35, 0.52, 0.49], [2.05, 0.45, 0.38], [CANOPY.back, 0.08, 0.02]];
   const glass = bin();
   const frame = paints();
-  loft(glass, shape.map(([z, w, h]) => ({ z: z - CANOPY.back, y: 0, w, h })), { sides: 18, arc: [0, PI], caps: [false, false] });
-  for (const s of [-1, 1]) pipe(frame.pink, shape.map(([z, w]) => local(s * w, RIM + 0.01, z)), 0.03, 4);
-  pipe(frame.pink, Array.from({ length: 9 }, (_, k) => local(Math.cos((k / 8) * PI) * 0.445, RIM + Math.sin((k / 8) * PI) * 0.745, 2.2)), 0.025, 4);
-  pipe(frame.pink, shape.map(([z, , h]) => local(0, RIM + h + 0.006, z)), 0.014, 4);
-  const clear = std('#9A7240', { rough: 0.08, metal: 0.3, opacity: 0.45, side: THREE.DoubleSide, flat: false });
-  clear.depthWrite = false;
-  mesh(hinge, glass, clear, 'bebop-swordfish-canopy-glass');
+  loft(glass, shape.map(([z, w, h]) => ({ z: z - CANOPY.back, y: 0, w, h })), { sides: 20, arc: [0, PI] });
+  for (const s of [-1, 1]) pipe(frame.gunmetal, shape.map(([z, w]) => [s * w, 0.01, z - CANOPY.back]), 0.022, 6);
+  pipe(frame.strut, Array.from({ length: 13 }, (_, k) => {
+    const t = (k / 12) * PI;
+    return [Math.cos(t) * 0.32, Math.sin(t) * 0.275, 2.96 - CANOPY.back];
+  }), 0.017, 5);
+  mesh(hinge, glass, materials().canopy, 'bebop-swordfish-canopy-glass');
   paintMeshes(hinge, frame, 'bebop-swordfish-canopy-frame');
-  hitBox(hinge, 'bebop-swordfish-canopy-reach', 1.2, 1.1, 1.8, 0, 0.4, 0.6);
+  if (parked) hitBox(hinge, 'bebop-swordfish-canopy-reach', 1.3, 1.15, 1.8, 0, 0.38, 0.6);
   return hinge;
+}
+
+// Preview only: align with the sill before the nose arrives and pitch up once the tail is clear.
+export function swordfishLaunch(parent) {
+  const { root, undercarriage } = swordfish(parent, decals(), { parked: false });
+  const frame = (p) => {
+    const forward = span(p, 0.21, 1);
+    const climb = span(p, 0.68, 0.94);
+    const turn = span(p, 0.72, 0.96);
+    const crosswind = Math.sin(turn * PI);
+    const back = span(p, 0.82, 1);
+    root.position.set(SFO[0] * (1 - span(p, 0, 0.21)) + 4.3 * crosswind,
+      0.14 * span(p, 0.04, 0.23) + 11.2 * climb, SFO[2] + 26 * forward - 21 * back);
+    root.rotation.set(-0.39 * climb * (1 - back), turn * PI, -0.54 * crosswind);
+    undercarriage.scale.y = 1 - 0.72 * span(p, 0.36, 0.76);
+  };
+  frame(0);
+  return { root, frame };
 }
 
 ///////////////
@@ -1110,61 +1213,84 @@ const hh = ([x, y, z]) => [HHO[0] + x, y, HHO[2] + z];
 const hhAt = (rings) => rings.map((r) => ({ ...r, x: HHO[0] + (r.x ?? 0), z: HHO[2] + r.z }));
 
 function hammerhead(p, b) {
-  // The dome and its collar.
-  ball(p.amber, hh([0, 1.3, 3.75]), 0.72, { sides: 20, rings: 10 });
+  // The bronze bubble projects below the hood and its segmented collar.
+  ovoid(b.amber, hh([0, 1.44, 3.82]), [0.69, 0.65, 0.68], [0, 0, 0], [24, 14]);
   loft(p.lilacDark, hhAt([
-    { z: 3.55, y: 1.35, w: 0.8, h: 0.78 },
-    { z: 3.35, y: 1.38, w: 0.92, h: 0.86, p: 2.4 },
-    { z: 3.1, y: 1.42, w: 0.95, h: 0.8, p: 2.6 },
-  ]), { sides: 22, caps: [false, false] });
-  // The hull.
+    { z: 3.80, y: 1.42, w: 0.71, h: 0.66 },
+    { z: 3.38, y: 1.43, w: 0.87, h: 0.75, p: 2.4 },
+    { z: 3.09, y: 1.46, w: 0.90, h: 0.74, p: 2.6 },
+  ]), { sides: 24, caps: [false, false] });
   loft(p.lavender, hhAt([
-    { z: 3.2, y: 1.45, w: 0.9, h: 0.72, p: 3 },
-    { z: 2.6, y: 1.45, w: 1.02, h: 0.74, p: 3.2 },
-    { z: -1.6, y: 1.45, w: 1.02, h: 0.74, p: 3.2 },
-    { z: -2.8, y: 1.42, w: 0.86, h: 0.64, p: 3 },
-    { z: -3.9, y: 1.4, w: 0.7, h: 0.5, p: 2.8 },
+    { z: 3.93, y: 1.99, w: 0.53, h: 0.19 },
+    { z: 3.48, y: 2.12, w: 0.80, h: 0.35, p: 2.5 },
+    { z: 2.91, y: 2.15, w: 0.91, h: 0.42, p: 3.1 },
+    { z: 1.81, y: 2.14, w: 0.86, h: 0.36, p: 3.1 },
+    { z: 1.42, y: 2.11, w: 0.78, h: 0.30, p: 3.1 },
+  ]), { sides: 22 });
+  loft(p.hhPink, hhAt([
+    { z: 1.91, y: 1.76, w: 0.92, h: 0.76, p: 3.0 },
+    { z: 0.84, y: 1.73, w: 1.07, h: 0.76, p: 3.2 },
+    { z: 0.62, y: 1.69, w: 1.05, h: 0.73, p: 3.1 },
   ]), { sides: 24 });
-  // The pods down each flank, their pink panels, their grab handles; the pylons that hold them.
+  loft(p.lavender, hhAt([
+    { z: 3.22, y: 1.37, w: 0.86, h: 0.69, p: 2.7 },
+    { z: 2.32, y: 1.48, w: 0.98, h: 0.76, p: 3.1 },
+    { z: 0.63, y: 1.49, w: 0.98, h: 0.72, p: 3.2 },
+    { z: -1.34, y: 1.49, w: 1.09, h: 0.78, p: 3.35 },
+    { z: -2.6, y: 1.42, w: 0.87, h: 0.65, p: 3.05 },
+    { z: -3.68, y: 1.37, w: 0.64, h: 0.49, p: 2.7 },
+  ]), { sides: 24 });
   for (const s of [-1, 1]) {
-    const x = s * 1.48;
+    const x = s * 1.34;
     loft(p.lavender, hhAt([
-      { x, z: 2.65, y: 1.15, w: 0.12, h: 0.14 },
-      { x, z: 2.45, y: 1.15, w: 0.4, h: 0.48 },
-      { x, z: 1.9, y: 1.15, w: 0.52, h: 0.62, p: 2.4 },
-      { x, z: -2.4, y: 1.15, w: 0.5, h: 0.6, p: 2.4 },
-      { x, z: -3.3, y: 1.15, w: 0.34, h: 0.4 },
-      { x, z: -3.55, y: 1.15, w: 0.08, h: 0.08 },
+      { x, z: 3.03, y: 1.15, w: 0.23, h: 0.25 },
+      { x, z: 2.71, y: 1.19, w: 0.45, h: 0.39 },
+      { x, z: 2.21, y: 1.24, w: 0.59, h: 0.52, p: 2.7 },
+      { x, z: 0.45, y: 1.2, w: 0.56, h: 0.60, p: 2.9 },
+      { x, z: -0.12, y: 1.16, w: 0.48, h: 0.49, p: 2.4 },
     ]), { sides: 20 });
-    loft(p.hhPink, hhAt([
-      { x, z: 1.5, y: 1.15, w: 0.535, h: 0.635, p: 2.4 },
-      { x, z: -0.5, y: 1.15, w: 0.535, h: 0.635, p: 2.4 },
-    ]), { sides: 20, arc: s > 0 ? [-0.9, 0.7] : [PI - 0.7, PI + 0.9], caps: [false, false] });
-    for (const z of [0.4, -1.6]) {
-      const o = s * 2.04;
-      rod(p.strut, hh([o, 1.45, z + 0.25]), hh([o, 1.45, z - 0.25]), 0.03, 6);
-      for (const e of [-0.25, 0.25]) rod(p.strut, hh([o, 1.45, z + e]), hh([o - s * 0.1, 1.45, z + e]), 0.022, 4);
+    loft(p.lilacDark, hhAt([
+      { x, z: 0.03, y: 1.16, w: 0.50, h: 0.51, p: 2.45 },
+      { x, z: -0.30, y: 1.16, w: 0.5, h: 0.51, p: 2.45 },
+      { x, z: -2.64, y: 1.15, w: 0.51, h: 0.52, p: 2.65 },
+      { x, z: -3.16, y: 1.12, w: 0.34, h: 0.36 },
+    ]), { sides: 20 });
+    loft(p.lavender, hhAt([
+      { x, z: -0.23, y: 1.18, w: 0.51, h: 0.52 },
+      { x, z: -0.53, y: 1.18, w: 0.55, h: 0.55, p: 2.5 },
+      { x, z: -2.49, y: 1.15, w: 0.53, h: 0.55, p: 2.6 },
+      { x, z: -3.01, y: 1.14, w: 0.37, h: 0.38 },
+    ]), { sides: 18, arc: s > 0 ? [-0.45, 2.55] : [0.60, PI + 0.45] });
+    for (const [z, y] of [[1.56, 1.77], [-1.65, 1.69]]) {
+      const at = (d, h) => hh([x + s * 0.11, y + h, z + d]);
+      pipe(p.gunmetal, [at(-0.24, -0.04), at(-0.19, 0.09), at(0.19, 0.09), at(0.24, -0.04)], 0.035, 7);
+      for (const e of [-1, 1]) cube(p.lavenderFlat, 0.132, 0.045, 0.12, ...at(e * 0.24, -0.012));
+    }
+    for (const [z, r] of [[2.58, 0.086], [2.34, 0.063]]) {
+      const at = hh([x + s * 0.25, 1.25, z]);
+      drum(p.gunmetal, add(at, [0, 0, -0.03]), at, r + 0.019, 10);
+      disc(b.cool, add(at, [0, 0, 0.01]), [0, 0, 1], r, 10);
     }
     block(p.lilacDark, hh([s * 0.98, 1.3, 0.2]), AXES, [0.12, 0.2, 1.4]);
-    // A leg forward and aft under each pod, on its pad.
     for (const z of [1.6, -2.4]) {
-      rod(p.lilacDark, hh([x, 0.7, z]), hh([x + s * 0.15, 0.1, z + 0.15]), 0.06, 6);
+      rod(p.strut, hh([x, 0.74, z]), hh([x + s * 0.15, 0.1, z + 0.15]), 0.074, 8);
+      rod(p.lilacDark, hh([x - s * 0.23, 0.81, z - 0.34]), hh([x + s * 0.15, 0.33, z + 0.10]), 0.064, 8);
       drum(p.lilacDark, hh([x + s * 0.15, 0.0, z + 0.15]), hh([x + s * 0.15, 0.08, z + 0.15]), 0.17, 10);
     }
-    // A nozzle at the back of each pod.
-    frustum(p.dark, hh([x, 1.15, -3.45]), hh([x, 1.15, -3.75]), 0.15, 0.2, 10, true);
+    frustum(p.gunmetal, hh([x, 1.13, -3.12]), hh([x, 1.13, -3.45]), 0.30, 0.26, 16);
+    disc(p.dark, hh([x, 1.13, -3.43]), [0, 0, -1], 0.23, 16);
+    const hatch = hh([s * 0.39, 2.53, 2.65]);
+    cube(p.strut, 0.25, 0.024, 0.37, ...hatch);
+    disc(p.gunmetal, add(hatch, [0, 0.016, 0]), [0, 1, 0], 0.05, 10);
   }
-  // The keel under it, two nozzles aft, a hatch and a lamp on top, its number plate.
   block(p.lilacDark, hh([0, 0.72, 0.2]), AXES, [0.55, 0.08, 2.4]);
   for (const s of [-1, 1]) {
-    frustum(p.dark, hh([s * 0.32, 1.4, -3.85]), hh([s * 0.32, 1.4, -4.3]), 0.24, 0.3, 12, true);
-    disc(p.dark, hh([s * 0.32, 1.4, -3.9]), [0, 0, -1], 0.24, 12);
+    frustum(p.gunmetal, hh([s * 0.32, 1.4, -3.64]), hh([s * 0.32, 1.4, -4.06]), 0.24, 0.29, 14, true);
+    disc(p.dark, hh([s * 0.32, 1.4, -3.79]), [0, 0, -1], 0.225, 14);
   }
-  block(p.lavenderFlat, hh([0, 2.19, 0.6]), AXES, [0.45, 0.03, 0.8]);
-  block(p.lilacDark, hh([0, 2.2, -1.6]), AXES, [0.28, 0.04, 0.28]);
-  disc(b.bulb, hh([0, 1.62, 4.47]), [0, 0, 1], 0.06, 8);
-  decal(b.label, 'hh', hh([-0.99, 1.75, 1.4]), [0, 0, -1], [0, 1, 0], 0.3, 0.3);
-  decal(b.label, 'hh', hh([0.99, 1.75, 1.4]), [0, 0, 1], [0, 1, 0], 0.3, 0.3);
+  block(p.lavenderFlat, hh([0, 2.28, -1.75]), AXES, [0.45, 0.03, 0.57]);
+  for (let k = 0; k < 5; k += 1) cube(p.gunmetal, 0.72, 0.027, 0.035, ...hh([0, 2.317, -1.45 - 0.13 * k]));
+  decal(b.label, 'hh', hh([0, 2.578, 2.76]), [1, 0, 0], [0, 0, -1], 0.29, 0.29);
 }
 
 // The claw arm on its turret behind the dome (frame 21): a grey telescopic arm in three collared
@@ -1178,7 +1304,15 @@ function clawArm(zone) {
   zone.add(turret);
   const p = paints();
   drum(p.lilacDark, [0, -0.12, 0], [0, 0.1, 0], 0.26, 14);
-  block(p.gunmetal, [0, 0.22, 0.05], AXES, [0.16, 0.12, 0.22]);
+  block(p.lilacDark, [0, 0.19, 0.31], AXES, [0.23, 0.16, 0.34]);
+  drum(p.gunmetal, [-0.27, 0.25, 0.33], [0.27, 0.25, 0.33], 0.17, 16);
+  for (const s of [-1, 1]) disc(p.strut, [s * 0.274, 0.25, 0.33], [s, 0, 0], 0.10, 12);
+  for (const s of [-1, 1]) {
+    slab(p.lavenderFlat, [[s * 0.20, 0.16, 0.36], [s * 0.20, 0.34, 0.36]], [[s * 0.12, 0.19, 1.78], [s * 0.12, 0.37, 1.66]], 0.072, 0.038);
+    rod(p.strut, [s * 0.15, 0.37, 0.71], [s * 0.10, 0.37, 2.58], 0.039, 8);
+    for (const z of [1.37, 2.54]) drum(p.gunmetal, [s * 0.11, 0.37, z - 0.08], [s * 0.11, 0.37, z + 0.08], 0.062, 10);
+  }
+  block(p.lilacDark, [0, 0.16, 2.81], AXES, [0.17, 0.08, 0.26]);
   for (const [z0, z1, r] of [[0.15, 1.45, 0.12], [1.45, 2.45, 0.095], [2.45, 3.2, 0.078]]) {
     rod(p.gunmetal, [0, 0.25, z0], [0, 0.25, z1], r, 12);
     drum(p.lilacDark, [0, 0.25, z1 - 0.06], [0, 0.25, z1 + 0.04], r + 0.03, 12);
@@ -1195,8 +1329,9 @@ function clawArm(zone) {
   frustum(hub.gunmetal, [0, 0, 0.2], [0, 0, 0.3], 0.1, 0.03, 10);
   paintMeshes(claw, hub, 'bebop-hammerhead-claw-hub');
   const shape = paints();
-  block(shape.lilacDark, [0, 0.03, 0.18], AXES, [0.035, 0.03, 0.18]);
-  block(shape.lilacDark, [0, -0.03, 0.38], [[1, 0, 0], unit([0, 1, 0.8]), unit([0, -0.8, 1])], [0.03, 0.03, 0.09]);
+  block(shape.lilacDark, [0, 0.03, 0.18], AXES, [0.066, 0.05, 0.18]);
+  block(shape.lilacDark, [0, -0.035, 0.39], [[1, 0, 0], unit([0, 1, 0.8]), unit([0, -0.8, 1])], [0.051, 0.041, 0.10]);
+  rod(shape.strut, [0, 0.066, 0.058], [0, 0.066, 0.34], 0.022, 6);
   const jawMesh = paintMeshes(new THREE.Group(), shape, 'jaw')[0];
   const jaws = [0, 1, 2].map((k) => {
     const spoke = new THREE.Group();
@@ -1267,7 +1402,7 @@ const RTO = [RT.at[0], 0, RT.at[1]];
 const rt = ([x, y, z]) => [RTO[0] + x, y, RTO[2] + z];
 const rtAt = (rings) => rings.map((r) => ({ ...r, x: RTO[0] + (r.x ?? 0), z: RTO[2] + r.z }));
 
-function redtail(p) {
+function redtail(p, b) {
   loft(p.rtRed, rtAt([
     { z: 2.25, y: 1.2, w: 0.02, h: 0.02 },
     { z: 1.8, y: 1.22, w: 0.26, h: 0.24 },
@@ -1276,7 +1411,7 @@ function redtail(p) {
     { z: -1.5, y: 1.34, w: 0.38, h: 0.36 },
     { z: -1.95, y: 1.38, w: 0.16, h: 0.16 },
   ]), { sides: 20 });
-  loft(p.rtGlass, rtAt([
+  loft(b.redtailGlass, rtAt([
     { z: 1.35, y: 1.6, w: 0.08, h: 0.06 },
     { z: 1.0, y: 1.6, w: 0.3, h: 0.3 },
     { z: 0.2, y: 1.62, w: 0.32, h: 0.36 },
@@ -1284,6 +1419,7 @@ function redtail(p) {
   ]), { sides: 16, arc: [0, PI], caps: [false, false] });
   for (const s of [-1, 1]) {
     const x = s * 0.98;
+    pipe(p.gunmetal, [[1.30, 0.071], [1.0, 0.30], [0.20, 0.32], [-0.34, 0.12]].map(([z, wx]) => rt([s * wx, 1.615, z])), 0.019, 6);
     loft(p.rtWhite, rtAt([
       { x, z: 0.95, y: 1.05, w: 0.1, h: 0.1 },
       { x, z: 0.75, y: 1.05, w: 0.28, h: 0.28 },
@@ -1291,7 +1427,14 @@ function redtail(p) {
       { x, z: -1.95, y: 1.05, w: 0.24, h: 0.24 },
     ]), { sides: 16, caps: [true, false] });
     loft(p.rtRed, rtAt([{ x, z: -0.2, y: 1.05, w: 0.305, h: 0.305 }, { x, z: -0.6, y: 1.05, w: 0.305, h: 0.305 }]), { sides: 16, caps: [false, false] });
-    frustum(p.dark, rt([x, 1.05, -1.9]), rt([x, 1.05, -2.2]), 0.2, 0.25, 12, true);
+    frustum(p.gunmetal, rt([x, 1.05, -1.9]), rt([x, 1.05, -2.2]), 0.22, 0.25, 16);
+    bore(p.dark, rt([x, 1.05, -1.95]), rt([x, 1.05, -2.2]), 0.19, 14);
+    disc(p.lilacDark, rt([x, 1.05, -2.02]), [0, 0, -1], 0.185, 14);
+    for (const dz of [-1.46, 0.48]) {
+      cube(p.lilacDark, 0.13, 0.015, 0.17, ...rt([x, 1.361, dz]));
+      disc(p.strut, rt([x, 1.371, dz]), [0, 1, 0], 0.022, 8);
+    }
+    disc(b.cool, rt([s * 1.055, 1.05, 0.98]), [0, 0, 1], 0.055, 9);
     frustum(p.gunmetal, rt([x, 1.05, 0.9]), rt([x * 0.8, 1.0, 2.3]), 0.1, 0.025, 8);
     slab(p.rtRed, [rt([s * 0.4, 1.2, 0.3]), rt([s * 0.4, 1.2, -1.2])], [rt([s * 0.8, 1.08, 0.1]), rt([s * 0.8, 1.08, -1.0])], 0.1, 0.08);
   }
@@ -1316,21 +1459,41 @@ function workbench(p, b) {
   const [cx, cz] = BENCH.at;
   const [hx, hz] = BENCH.half;
   const top = BENCH.top;
-  block(p.bench, [cx, top - 0.03, cz], AXES, [hx, 0.03, hz]);
-  for (const x of [cx - hx + 0.04, cx + hx - 0.04]) for (const z of [cz - hz + 0.04, cz + hz - 0.04]) cube(p.bench, 0.05, top - 0.06, 0.05, x, (top - 0.06) / 2, z);
-  block(p.bench, [cx, top - 0.2, cz], AXES, [hx - 0.04, 0.13, hz - 0.05]);
-  for (let k = 0; k < 3; k += 1) {
-    const z = cz - hz + 0.05 + ((2 * hz - 0.1) * (k + 0.5)) / 3;
-    block(p.drawer, [cx + hx - 0.03, top - 0.2, z], AXES, [0.012, 0.1, (2 * hz - 0.1) / 6 - 0.03]);
-    block(p.dark, [cx + hx - 0.015, top - 0.19, z], AXES, [0.01, 0.012, 0.08]);
+  block(p.bench, [cx, top - 0.036, cz], AXES, [hx, 0.036, hz]);
+  cube(p.drawer, 0.025, 0.018, 2 * hz - 0.06, cx + hx + 0.008, top - 0.027, cz);
+  for (const x of [cx - hx + 0.046, cx + hx - 0.046]) {
+    for (const z of [cz - hz + 0.05, cz + hz - 0.05]) {
+      cube(p.bench, 0.074, top - 0.071, 0.076, x, (top - 0.071) / 2, z);
+      cube(p.gunmetal, 0.115, 0.025, 0.12, x, 0.014, z);
+    }
   }
-  block(p.bench, [cx, 0.2, cz], AXES, [hx - 0.04, 0.015, hz - 0.05]);
-  cube(p.crate, 0.4, 0.26, 0.5, cx - 0.05, 0.345, cz + 0.4);
-  // The lamp: a stand, an arm, a white tube tipped toward the bench.
-  const foot = [cx - 0.12, top, cz + hz - 0.15];
-  drum(p.dark, foot, add(foot, [0, 0.03, 0]), 0.07, 10);
-  rod(p.dark, foot, add(foot, [0.05, 0.42, -0.05]), 0.012, 4);
-  rod(b.bulb, add(foot, [0.05, 0.42, -0.05]), add(foot, [0.22, 0.36, -0.3]), 0.022, 6);
+  block(p.bench, [cx, top - 0.31, cz], AXES, [hx - 0.044, 0.234, hz - 0.066]);
+  for (let k = 0; k < 4; k += 1) {
+    const y = top - 0.125 - 0.105 * k;
+    cube(p.gunmetal, 0.025, 0.09, 2 * hz - 0.17, cx + hx - 0.032, y, cz);
+    cube(p.bench, 0.018, 0.077, 2 * hz - 0.19, cx + hx - 0.013, y + 0.003, cz);
+    const x = cx + hx + 0.021;
+    pipe(p.drawer, [[x - 0.016, y, cz - 0.12], [x, y, cz - 0.10], [x, y, cz + 0.10], [x - 0.016, y, cz + 0.12]], 0.011, 5);
+    for (const d of [-0.85, 0.85]) disc(p.drawer, [cx + hx, y, cz + d], [1, 0, 0], 0.015, 8);
+  }
+  block(p.bench, [cx, 0.17, cz], AXES, [hx - 0.04, 0.016, hz - 0.05]);
+  const tool = [cx - 0.075, top, cz + 0.25];
+  cube(p.crate, 0.31, 0.13, 0.42, ...add(tool, [0, 0.067, 0]));
+  cube(p.bench, 0.32, 0.035, 0.43, ...add(tool, [0, 0.142, 0]));
+  for (const dz of [-0.12, 0.12]) cube(p.drawer, 0.019, 0.044, 0.038, ...add(tool, [0.16, 0.094, dz]));
+  pipe(p.ladder, [add(tool, [0, 0.156, -0.094]), add(tool, [0, 0.198, -0.07]), add(tool, [0, 0.198, 0.07]), add(tool, [0, 0.156, 0.094])], 0.013, 6);
+  const foot = [cx + 0.015, top, cz + hz - 0.16];
+  cube(p.dark, 0.18, 0.032, 0.21, ...add(foot, [0, 0.016, 0]));
+  const a = add(foot, [0.075, 0.095, -0.06]);
+  const c = add(foot, [-0.048, 0.46, 0.025]);
+  rod(p.ladder, add(foot, [-0.065, 0.033, 0.067]), c, 0.02, 6);
+  const up = unit(sub(c, a));
+  const right = unit(cross(up, [1, 0, -0.3]));
+  const out = cross(right, up);
+  const axis = [right, up, out];
+  const mid = mix(a, c, 0.5);
+  block(p.gunmetal, mid, axis, [0.068, 0.215, 0.032]);
+  block(b.bulb, add(mid, mul(out, 0.034)), axis, [0.043, 0.18, 0.003]);
 }
 
 // The rusty drum forward of the bench (frame 19): tall, round-topped, banded.
@@ -1338,7 +1501,16 @@ function rustyDrum(p) {
   const [x, z] = DRUM.at;
   const r = DRUM.r;
   rod(p.rusty, [x, 0, z], [x, 1.45, z], r, 18);
-  for (const y of [0.35, 1.1]) rod(p.dark, [x, y - 0.02, z], [x, y + 0.02, z], r + 0.012, 18);
+  for (const [y, wide] of [[0.065, 0.044], [1.22, 0.028], [1.44, 0.036]]) {
+    frustum(p.gunmetal, [x, y - wide, z], [x, y, z], r, r + 0.018, 24);
+    frustum(p.rusty, [x, y, z], [x, y + wide, z], r + 0.018, r, 24);
+  }
+  for (let k = 0; k < 10; k += 1) {
+    const a = k * TAU / 10;
+    const out = [Math.cos(a), 0, Math.sin(a)];
+    const at = add([x, 1.22, z], mul(out, r + 0.015));
+    disc(p.dark, at, out, 0.019, 7);
+  }
 }
 
 // The drum's domed top, as a stack of rings shrinking up to its crown.
@@ -1461,35 +1633,52 @@ function ladderCorner(p, b, net) {
   const z = LADDER.at[1];
   const foot = -7.18;
   const knee = 2.4;
-  const head = [-6.12, 5.45];
+  const head = [-wallX(LADDER.top) + 0.18, LADDER.top];
   const at = (y) => (y <= knee ? foot : foot + ((head[0] - foot) * (y - knee)) / (head[1] - knee));
   for (const e of [-0.24, 0.24]) pipe(p.ladder, [[foot, 0, z + e], [foot, knee, z + e], [head[0], head[1], z + e]], 0.024, 6);
   for (let y = 0.3; y < head[1] - 0.1; y += 0.3) rod(p.ladder, [at(y), y, z - 0.24], [at(y), y, z + 0.24], 0.016, 5);
   for (const y of [1.2, 3.6]) for (const e of [-0.24, 0.24]) rod(p.ladder, [at(y), y, z + e], [-wallX(y) + 0.02, y, z + e], 0.018, 4);
   // The hatch on the vault over it: a frame, a plate door, a handle.
-  const [a, c] = [ARC[6], ARC[7]].map(([x, y]) => [-x, y]);
+  const yHead = LADDER.top + 0.37;
+  const [a, c] = [yHead - 0.32, yHead + 0.32].map((y) => [-wallX(y), y]);
   const along = unit([c[0] - a[0], c[1] - a[1], 0]);
-  const inward = along[1] * 1 > 0 ? unit([along[1], -along[0], 0]) : unit([-along[1], along[0], 0]);
+  const inward = [along[1], -along[0], 0];
   const mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, z];
   block(p.ladder, add(mid, mul(inward, 0.06)), [along, inward, [0, 0, 1]], [0.46, 0.05, 0.33]);
   block(p.locker, add(mid, mul(inward, 0.1)), [along, inward, [0, 0, 1]], [0.37, 0.02, 0.27]);
-  rod(p.strut, add(add(mid, mul(inward, 0.14)), mul(along, -0.2)), add(add(mid, mul(inward, 0.14)), mul(along, 0.2)), 0.02, 4);
+  const handle = add(mid, mul(inward, 0.146));
+  pipe(p.strut, [add(handle, [0, 0, -0.155]), add(add(handle, mul(inward, 0.041)), [0, 0, -0.125]), add(add(handle, mul(inward, 0.041)), [0, 0, 0.125]), add(handle, [0, 0, 0.155])], 0.022, 6);
+  for (const dz of [-0.25, 0.25]) {
+    const lip = add(add(mid, mul(inward, 0.133)), [0, 0, dz]);
+    for (const d of [-0.32, 0.32]) disc(p.gunmetal, add(lip, mul(along, d)), inward, 0.031, 8);
+  }
+  pipe(b.pipe, [[-wallX(1.62) + 0.105, 1.62, z - 3.3], [-wallX(1.62) + 0.105, 1.62, z - 0.35]], 0.032, 8);
+  for (const dz of [-2.5, -1.0]) {
+    rod(b.clamp, [-wallX(1.62), 1.62, z + dz], [-wallX(1.62) + 0.13, 1.62, z + dz], 0.044, 8);
+  }
   // The crate: dark, two red straps over it, a handle plate and a dial lock on its face (frame 22).
   const [kx, kz] = CRATE.at;
   const [ex, ez] = CRATE.half;
   const tall = 0.95;
-  cube(p.crate, ex * 2, tall, ez * 2, kx, tall / 2, kz);
+  cube(p.crate, ex * 2 - 0.025, tall - 0.04, ez * 2 - 0.025, kx, tall / 2, kz);
+  for (const y of [0.055, tall - 0.036]) cube(p.lilacDark, ex * 2, 0.055, ez * 2, kx, y, kz);
+  for (const dz of [-ez + 0.033, ez - 0.033]) {
+    cube(p.lilacDark, 0.048, tall - 0.068, 0.05, kx + ex - 0.014, tall / 2, kz + dz);
+    disc(p.gunmetal, [kx + ex + 0.013, tall - 0.075, kz + dz], [1, 0, 0], 0.017, 8);
+  }
   for (const dz of [-ez * 0.5, ez * 0.5]) {
     cube(p.strap, ex * 2 + 0.02, 0.012, 0.07, kx, tall + 0.006, kz + dz, ['-v']);
     for (const s of [-1, 1]) cube(p.strap, 0.012, tall, 0.07, kx + s * (ex + 0.006), tall / 2, kz + dz, [s > 0 ? '-u' : '+u']);
   }
   block(p.strut, [kx + ex + 0.012, tall * 0.62, kz], AXES, [0.012, 0.05, 0.16], ['-u']);
+  block(p.dark, [kx + ex + 0.026, tall * 0.62, kz], AXES, [0.003, 0.027, 0.13], ['-u']);
+  rod(p.drawer, [kx + ex + 0.035, tall * 0.62, kz - 0.108], [kx + ex + 0.035, tall * 0.62, kz + 0.108], 0.02, 7);
   disc(p.strut, [kx + ex + 0.006, tall * 0.4, kz + 0.2], [1, 0, 0], 0.06, 10);
   decal(b.label, 'crate', [kx + ex + 0.004, tall * 0.82, kz], [0, 0, -1], [0, 1, 0], 0.36, 0.12);
   // The cage: posts and rails round a chain-link mesh, crates in it.
   const [gx, gz] = CAGE.at;
   const [hx, hz] = CAGE.half;
-  const high = 1.7;
+  const high = 1.6;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) cube(p.ladder, 0.05, high, 0.05, gx + sx * (hx - 0.025), high / 2, gz + sz * (hz - 0.025));
   for (const y of [0.04, high - 0.02]) {
     for (const s of [-1, 1]) {
@@ -1507,7 +1696,12 @@ function ladderCorner(p, b, net) {
   quad(net, [[gx - hx + 0.05, high - 0.02, gz - hz + 0.05], [gx + hx - 0.05, high - 0.02, gz - hz + 0.05], [gx + hx - 0.05, high - 0.02, gz + hz - 0.05], [gx - hx + 0.05, high - 0.02, gz + hz - 0.05]], [0, 1, 0], [[0, 0], [tiles(2 * hx), 0], [tiles(2 * hx), tiles(2 * hz)], [0, tiles(2 * hz)]]);
   cube(p.crate, 0.6, 0.5, 0.6, gx - 0.05, 0.25, gz + 0.05);
   cube(p.rusty, 0.4, 0.34, 0.4, gx + 0.05, 0.67, gz - 0.05);
-  for (const dz of [-0.2, 0.2]) cube(p.strap, 0.012, high - 0.1, 0.05, gx + hx - 0.01, high / 2, gz + dz, ['-u']);
+  for (const dz of [-0.2, 0.2]) {
+    cube(p.strap, 0.016, high - 0.1, 0.051, gx + hx - 0.012, high / 2, gz + dz, ['-u']);
+    cube(p.gunmetal, 0.022, 0.102, 0.062, gx + hx - 0.002, 0.30, gz + dz, ['-u']);
+    cube(p.strap, 2 * hx - 0.05, 0.017, 0.051, gx, high - 0.002, gz + dz, ['-v']);
+  }
+  for (const dz of [-hz + 0.07, hz - 0.07]) cube(p.lilacDark, 2 * hx - 0.06, 0.07, 0.08, gx, 0.055, gz + dz);
 }
 
 // The hanging lamp in the ladder corner (frame 22): a glowing ball on a cord from a bracket arm off
@@ -1525,9 +1719,9 @@ function hangingLamp(zone) {
   drum(p.ladder, [0, y - arm + 0.2, 0], [0, y - arm + 0.12, 0], 0.05, 8);
   paintMeshes(pivot, p, 'bebop-hangar-hanging-lamp-cord');
   const glowing = bin();
-  ball(glowing, [0, y - arm, 0], 0.15, { sides: 12, rings: 8 });
-  mesh(pivot, glowing, basic('#EAF2F4'), 'bebop-hangar-hanging-lamp-ball');
-  lamp(pivot, [0, y - arm - 0.1, 0], LAMPS.cool, { power: 7, reach: 9, decay: 1.3 });
+  ball(glowing, [0, y - arm, 0], 0.13, { sides: 12, rings: 8 });
+  mesh(pivot, glowing, basic('#B4C7CD'), 'bebop-hangar-hanging-lamp-ball');
+  lamp(pivot, [0, y - arm - 0.1, 0], LAMPS.cool, { power: 4.4, reach: 7, decay: 1.3 });
   return pivot;
 }
 
@@ -1554,7 +1748,7 @@ function lockers(p, b) {
 // The stair up to the catwalk, rising forward from its foot by the lockers to the catwalk's end:
 // steel treads, stringers and grey pipe rails both sides; a strut from each stringer to the wall. The
 // hazard band at its foot is painted on the hangar's floor, in the hangar's heap `b`.
-function catwalkStair(c, b) {
+function catwalkStair(c) {
   const mid = (S.x[0] + S.x[1]) / 2;
   stair(c, [mid, HANGAR, S.foot], { risers: S.risers, rise: S.rise, run: S.run, wide: S.x[1] - S.x[0], dir: 1, rails: [true, true], high: 1.0 });
   for (const z of [-16.0, -14.2]) {
@@ -1570,7 +1764,7 @@ function catwalkStair(c, b) {
 function catwalk(c) {
   const [x0, x1] = CW.x;
   const [zf, za] = [CW.z[0], CW.z[1]];
-  const [lx, lzf, lza] = [BR.side + SKIN, LD.z[0], LD.z[1]];
+  const [lx, , lza] = [BR.side + SKIN, LD.z[0], LD.z[1]];
   const deck = [[x0, za], [x1, za], [x1, zf], [lx, zf], [lx, lza], [x0, lza]];
   plate(c.deck, deck, BRIDGE);
   plate(c.panel, deck, BRIDGE - 0.14, -1);
@@ -1581,7 +1775,9 @@ function catwalk(c) {
     const n = dot(out, [p[0] + q[0] - 2 * 4.2, 0, p[1] + q[1] + 2 * 8.5]) >= 0 ? out : mul(out, -1);
     quad(c.rib, [[p[0], BRIDGE - 0.14, p[1]], [q[0], BRIDGE - 0.14, q[1]], [q[0], BRIDGE - 0.004, q[1]], [p[0], BRIDGE - 0.004, p[1]]], n);
   }
-  for (let x = x0 + 0.25; x < x1; x += 0.3) cube(c.tread, 0.05, 0.01, zf - za - 0.1, x, BRIDGE + 0.005, (zf + za) / 2);
+  for (let z = za + 0.8; z < zf - 0.6; z += 1.1) {
+    cube(c.stringer, x1 - x0 - 0.16, 0.008, 0.022, (x0 + x1) / 2, BRIDGE + 0.004, z, ['-v']);
+  }
   // The rails: the open side and round the landing's aft edge; the wall side and round its fore edge.
   const [ri, ro] = [S.x[0] + 0.02, S.x[1] - 0.02];
   rail(c.rail, [[ri, za], [ri, lza + 0.03], [lx + 0.08, lza + 0.03]], BRIDGE, { high: 1.0, every: 1.2 });
@@ -1598,24 +1794,61 @@ function catwalk(c) {
 // The end wall's doors, and the airlock
 ///////////////
 
-// The hangar's side of the end wall's doors: a heavy bolted ring round each (frame 39), the rungs and
-// the handle by the porthole, AIRLOCK over it, a hazard band before it.
+// The pathway and airlock collars, fitted with inset rims and round heads.
 function endDoors(b) {
+  const z = H.aft;
   for (const [x, r] of [[PATH[0], ROUND.r], [AD.at[0], AD.r]]) {
-    frameRing(b.hatchGrey, [x, ROUND.y, H.aft + 0.005], [[1, 0, 0], [0, 1, 0]], r + 0.08, { thick: 0.2, deep: 0.22, sides: 20 });
-    for (let k = 0; k < 12; k += 1) {
-      const t = ((k + 0.5) / 12) * TAU;
-      if (ROUND.y + Math.sin(t) * (r + 0.08) < 0.08) continue;
-      cube(b.clamp, 0.06, 0.06, 0.04, x + Math.cos(t) * (r + 0.08), ROUND.y + Math.sin(t) * (r + 0.08), H.aft + 0.245);
+    const at = [x, ROUND.y];
+    collar(b.clamp, at, [z + 0.005, r + 0.18], [z + 0.19, r + 0.15]);
+    collar(b.hatchGrey, at, [z + 0.19, r + 0.15], [z + 0.213, r + 0.045]);
+    collar(b.jamb, at, [z + 0.213, r + 0.045], [z + 0.185, r + 0.012]);
+    bore(b.rib, [x, at[1], z + 0.185], [x, at[1], z - 0.01], r + 0.012, 40);
+    for (let k = 0; k < 10; k += 1) {
+      const t = (k + 0.35) * TAU / 10;
+      const y = at[1] + Math.sin(t) * (r + 0.096);
+      if (y < 0.05) continue;
+      ovoid(b.steel, [x + Math.cos(t) * (r + 0.096), y, z + 0.213], [0.034, 0.034, 0.023], [0, 0, 0], [8, 4]);
     }
   }
-  const x = AD.at[0] + AD.r + 0.55;
-  for (let y = 0.45; y < 3.3; y += 0.36) {
-    for (const e of [-0.2, 0.2]) rod(b.rib, [x + e, y, H.aft + 0.005], [x + e, y, H.aft + 0.16], 0.016, 4);
-    rod(b.rib, [x - 0.2, y, H.aft + 0.16], [x + 0.2, y, H.aft + 0.16], 0.018, 5);
+  const x = AD.at[0];
+  block(b.rib, [x, 2.56, z + 0.035], AXES, [0.32, 0.088, 0.033], ['-w']);
+  decal(b.label, 'airlock', [x, 2.56, z + 0.071], [1, 0, 0], [0, 1, 0], 0.60, 0.155);
+  for (const side of [-1, 1]) {
+    const xx = x + side * (AD.r + 0.23);
+    pipe(b.steel, [[xx, 0.76, z + 0.022], [xx, 0.80, z + 0.115], [xx, 1.28, z + 0.115], [xx, 1.32, z + 0.022]], 0.023, 8);
   }
-  for (const e of [0.75, 1.3]) rod(b.rib, [AD.at[0] + AD.r + 0.25, e, H.aft + 0.005], [AD.at[0] + AD.r + 0.25, e, H.aft + 0.11], 0.016, 4);
-  rod(b.rib, [AD.at[0] + AD.r + 0.25, 0.75, H.aft + 0.11], [AD.at[0] + AD.r + 0.25, 1.3, H.aft + 0.11], 0.02, 5);
+  pipe(b.steel, [[x - 0.48, 0.044, z + 0.03], [x - 0.41, 0.058, z + 0.13], [x + 0.41, 0.058, z + 0.13], [x + 0.48, 0.044, z + 0.03]], 0.022, 8);
+  // The wall steps stop short of the crown and the airlock approach.
+  for (let y = 0.39; y < 2.5; y += 0.35) {
+    const lx = x + AD.r + 0.48;
+    pipe(b.rail, [[lx - 0.16, y, z + 0.018], [lx - 0.14, y, z + 0.17], [lx + 0.14, y, z + 0.17], [lx + 0.16, y, z + 0.018]], 0.018, 7);
+  }
+}
+
+const AIRLOCK_OPEN = -PI / 2;
+function pressureLeaf(zone) {
+  const hinge = new THREE.Group();
+  hinge.name = 'bebop-airlock-pressure-leaf';
+  hinge.position.set(AL.x[1] - 0.041, ROUND.y, AL.z[0] - 0.24);
+  hinge.rotation.y = AIRLOCK_OPEN;
+  zone.add(hinge);
+  const centre = [AD.at[0] - hinge.position.x, 0, 0];
+  const p = paints();
+  const windows = bin();
+  const r = 1.09;
+  const [x] = centre;
+  ring(p.gunmetal, centre, [[1, 0, 0], [0, 1, 0]], r - 0.065, { thick: 0.13, deep: 0.083, sides: 40 });
+  for (const side of [-1, 1]) {
+    collar(p.strut, [x, 0], [side * 0.043, r - 0.072], [side * 0.055, r - 0.115], { toward: side, sides: 40, floor: -Infinity });
+    const outline = round(x, 0, r - 0.103, 0, TAU, 40).slice(0, -1);
+    face(windows, { at: side * 0.048, facing: side, outline, uv: (a, y) => [0.5 + (a - x) / (2 * r), 0.5 + y / (2 * r)] });
+    cube(p.latch, 0.12, 0.16, 0.043, x - r + 0.12, -0.09, side * 0.065);
+    cube(p.dark, 0.035, 0.073, 0.022, x - r + 0.12, -0.083, side * 0.088);
+  }
+  for (const y of [-0.54, 0.54]) drum(p.gunmetal, [0, y - 0.12, 0], [0, y + 0.12, 0], 0.046, 10);
+  paintMeshes(hinge, p, 'bebop-airlock-leaf');
+  mesh(hinge, windows, materials().frostGlass, 'bebop-airlock-frosted-glass');
+  return hinge;
 }
 
 // The airlock: a chamber behind the porthole, its walls riveted grey-green plate, its floor plate,
@@ -1631,37 +1864,47 @@ function airlock(a, zone) {
   wall(a.hangarWall, { across: 'x', at: x0, from: z0, to: z1, low: 0, high: top, facing: 1 });
   wall(a.hangarWall, { across: 'x', at: x1, from: z0, to: z1, low: 0, high: top, facing: -1 });
   face(a.hangarWall, { at: z0, facing: -1, outline: [[x0, 0], ...notch(AD.at[0], ROUND.y, AD.r), [x1, 0], [x1, top], [x0, top]] });
-  frameRing(a.hatchGrey, [AD.at[0], ROUND.y, z0 - 0.005], [[-1, 0, 0], [0, 1, 0]], AD.r + 0.04, { thick: 0.08, deep: 0.14, sides: 20 });
-  // The porthole's door, swung in flat against the port wall on its hinges (frame 39): frosted blue
-  // glass in a heavy grey ring, a red latch on its edge.
-  const leaf = [x1 - 0.08, ROUND.y, z0 - 0.22 - 1.0];
-  ring(a.hatchGrey, leaf, [[0, 0, 1], [0, 1, 0]], 0.93, { thick: 0.14, deep: 0.08, sides: 22 });
-  for (const s of [-1, 1]) disc(a.frost, add(leaf, [s * 0.012, 0, 0]), [s, 0, 0], 0.87, 22);
-  cube(a.latch, 0.05, 0.12, 0.07, leaf[0] - 0.05, leaf[1] - 0.05, leaf[2] + 0.82);
-  for (const dy of [-0.5, 0.5]) drum(a.clamp, [x1 - 0.06, ROUND.y + dy - 0.1, z0 - 0.21], [x1 - 0.06, ROUND.y + dy + 0.1, z0 - 0.21], 0.04, 8);
-  // The red bulkhead and the outer hatch set into it.
+  const [dx] = AD.at;
+  const inner = [dx, ROUND.y];
+  collar(a.hatchGrey, inner, [z0 - 0.005, AD.r + 0.11], [z0 - 0.14, AD.r + 0.025], { toward: -1 });
+  collar(a.rib, inner, [z0 - 0.14, AD.r + 0.025], [z0 - 0.028, AD.r - 0.005], { toward: -1 });
+
+  // The scuffed red bulkhead and three layers of the outer hatch.
   const [hx, hy, hz] = AL.hatch;
   const r = AL.r;
-  const hole = round(hx, hy, r + 0.05, 0, TAU, 24).slice(0, -1);
-  face(a.bulkhead, { at: z1, facing: 1, outline: [[x0, 0], [x1, 0], [x1, top], [x0, top]], holes: [hole], uv: (x, y) => [(x - x0) / (x1 - x0), y / top] });
-  bore(a.hatchGrey, [hx, hy, hz], [hx, hy, hz - 0.2], r + 0.05, 24);
-  decalRing(a.label, 'stripes', [hx, hy, hz + 0.006], [[1, 0, 0], [0, 1, 0]], r + 0.05, r + 0.3, 24, (CELLS.stripes[3] * 0.9) / CELLS.stripes[2]);  // one stripe a piece
-  const door = [hx, hy, hz - 0.2];
-  disc(a.hatchGrey, door, [0, 0, 1], r - 0.02, 24);
-  disc(a.dark, add(door, [0, 0, 0.004]), [0, 0, 1], 0.26, 16);
-  // The lever's slot, a wedge cut dark into the door; the hub and the lever in it.
-  for (let k = 0; k < 6; k += 1) {
-    const [t0, t1] = [0.2 - 0.42 * (k / 6), 0.2 - 0.42 * ((k + 1) / 6)];
-    tri(a.dark, add(door, [0, 0, 0.004]), add(door, [Math.cos(t0) * 0.6, Math.sin(t0) * 0.6, 0.004]), add(door, [Math.cos(t1) * 0.6, Math.sin(t1) * 0.6, 0.004]), [0, 0, 1]);
+  const at = [hx, hy];
+  const relief = hz - 0.164;
+  const ringAt = (radius) => round(hx, hy, radius, 0, TAU, 40).slice(0, -1);
+  face(a.bulkhead, { at: z1, facing: 1, outline: [[x0, 0], [x1, 0], [x1, top], [x0, top]], holes: [ringAt(r + 0.16)], uv: (x, y) => [(x - x0) / (x1 - x0), y / top] });
+  bore(a.rib, [hx, hy, hz], [hx, hy, relief + 0.14], r + 0.16, 40);
+  collar(a.hatchStripe, at, [relief + 0.14, r + 0.16], [relief + 0.28, r + 0.055], { tiles: 20 });
+  collar(a.steel, at, [relief + 0.28, r + 0.055], [relief + 0.293, r + 0.014]);
+  collar(a.hatchGrey, at, [relief + 0.293, r + 0.014], [relief + 0.236, r - 0.006]);
+  const door = [hx, hy, relief + 0.232];
+  const slot = [...round(hx, hy, 0.235, 0.52, TAU - 0.52, 22), [hx + 0.63, hy - 0.13], [hx + 0.63, hy + 0.16]];
+  const uv = (x, y) => [0.5 + (x - hx) * 0.55, 0.5 + (y - hy) * 0.55];
+  face(a.hatchFace, { at: door[2], facing: 1, outline: ringAt(r - 0.008), holes: [slot], uv });
+  face(a.dark, { at: door[2] - 0.073, facing: 1, outline: slot });
+  for (let k = 0; k < slot.length; k += 1) {
+    const [x, y] = slot[k];
+    const [tx, ty] = slot[(k + 1) % slot.length];
+    const n = unit([y - ty, tx - x, 0]);
+    const z = door[2];
+    quad(a.rib, [[x, y, z - 0.073], [tx, ty, z - 0.073], [tx, ty, z], [x, y, z]], n);
   }
-  drum(a.steel, add(door, [0, 0, 0.004]), add(door, [0, 0, 0.09]), 0.16, 16);
-  rod(a.steel, add(door, [0.1, -0.02, 0.06]), add(door, [0.56, -0.05, 0.06]), 0.035, 8);
-  for (const [count, at] of [[24, r - 0.1], [16, 0.34]]) {
-    for (let k = 0; k < count; k += 1) {
-      const t = ((k + 0.5) / count) * TAU;
-      cube(a.clamp, 0.035, 0.035, 0.02, hx + Math.cos(t) * at, hy + Math.sin(t) * at, hz - 0.19, ['-w']);
-    }
+  drum(a.steel, add(door, [0, 0, -0.06]), add(door, [0, 0, 0.009]), 0.158, 20);
+  frustum(a.hatchGrey, add(door, [0, 0, 0.010]), add(door, [0, 0, 0.047]), 0.147, 0.115, 18);
+  disc(a.hatchGrey, add(door, [0, 0, 0.047]), [0, 0, 1], 0.115, 18);
+  block(a.steel, add(door, [0.29, -0.018, 0.027]), AXES, [0.19, 0.048, 0.044]);
+  drum(a.hatchGrey, add(door, [0.47, -0.018, 0.067]), add(door, [0.58, -0.018, 0.085]), 0.048, 12);
+  cube(a.panel, 0.19, 0.035, 0.013, hx + 0.40, hy - 0.018, door[2] + 0.071);
+  for (let k = 0; k < 14; k += 1) {
+    const t = (k + 0.5) * TAU / 14;
+    const rr = r - 0.11;
+    ovoid(a.steel, [hx + Math.cos(t) * rr, hy + Math.sin(t) * rr, door[2] + 0.01], [0.025, 0.025, 0.018], [0, 0, 0], [7, 4]);
   }
+  block(a.rib, [hx, 2.35, hz + 0.023], AXES, [0.44, 0.073, 0.022], ['-w']);
+  decal(a.label, 'outer', [hx, 2.35, hz + 0.048], [1, 0, 0], [0, 1, 0], 0.84, 0.13);
   // Ribs up the starboard wall and beams across the ceiling, a handrail along the starboard wall on
   // its standoffs, and a valve wheel on the starboard pipe.
   for (const z of [z0 - 0.45, z1 + 0.45, (z0 + z1) / 2 - 0.45]) cube(a.rib, 0.06, top, 0.14, x0 + 0.03, top / 2, z, ['-u']);
@@ -1683,7 +1926,8 @@ function airlock(a, zone) {
     const t = (k / 4) * TAU;
     rod(a.rib, add(lampAt, [Math.cos(t) * 0.15, -0.1, Math.sin(t) * 0.15]), add(lampAt, [Math.cos(t) * 0.06, -0.2, Math.sin(t) * 0.06]), 0.008, 3);
   }
-  lamp(zone, add(lampAt, [0, -0.35, 0]), '#DCE8F0', { power: 5, reach: 6, decay: 1.4 });
+  lamp(zone, add(lampAt, [-0.32, -0.40, -0.15]), '#DFE5FD', { power: 5, reach: 6, decay: 1.4 });
+  return pressureLeaf(zone);
 }
 
 ///////////////
@@ -1691,7 +1935,7 @@ function airlock(a, zone) {
 ///////////////
 
 const COOL = basic('#D8E8FF');  // the small lamps up the gate's rib, blue-white (frame 16)
-const STATIC = ['plate', 'deck', 'hazard', 'rib', 'vaultRib', 'steel', 'hose', 'jamb', 'tread', 'nosing', 'stringer', 'rail', 'pipe', 'clamp', 'panel', 'bulb', 'shade', 'hatchGrey', 'hangarWall', 'plating', 'bulkhead'];
+const STATIC = ['plate', 'deck', 'hazard', 'rib', 'vaultRib', 'steel', 'hose', 'jamb', 'tread', 'nosing', 'stringer', 'rail', 'pipe', 'clamp', 'panel', 'bulb', 'shade', 'hatchGrey', 'hangarWall', 'plating', 'bulkhead', 'hatchStripe', 'hatchFace'];
 const tally = (bins) => Object.values(bins).reduce((sum, into) => sum + into.position.length / 9, 0);
 function triangles(root) {
   let n = 0;
@@ -1701,20 +1945,29 @@ function triangles(root) {
   return Math.round(n);
 }
 
-export function build({ zones }) {
-  const zone = zones.hangar;
-  const lock = zones.airlock;
-  const shared = { ...surfaces(), ...materials() };
-  const sheetMaterial = std('#FFFFFF', { rough: 0.8, metal: 0.1, flat: false });
+let sheetMaterial;
+function decals() {
+  if (sheetMaterial) return sheetMaterial;
+  sheetMaterial = std('#FFFFFF', { rough: 0.8, metal: 0.1, flat: false });
   sheetMaterial.map = canvasTex(SHEET, SHEET, sheet);
   // Blended, not cut out, so the oil and the splashes fade into the deck; it never writes depth, so
   // nothing behind a decal is lost.
   sheetMaterial.transparent = true;
   sheetMaterial.depthWrite = false;
-  const heaps = () => Object.fromEntries([...STATIC, 'label', 'dark', 'frost', 'latch', 'net', 'cool'].map((name) => [name, bin()]));
+  return sheetMaterial;
+}
+
+export function build({ zones }) {
+  const zone = zones.hangar;
+  const lock = zones.airlock;
+  const shared = { ...surfaces(), ...materials() };
+  const sheetMaterial = decals();
+  const heaps = () => Object.fromEntries([...STATIC, 'label', 'dark', 'net', 'cool'].map((name) => [name, bin()]));
   const before = { hangar: triangles(zone), airlock: triangles(lock) };
   const b = heaps();
   const p = paints();
+  b.amber = bin();
+  b.redtailGlass = bin();
   const c = heaps();
   const a = heaps();
 
@@ -1729,38 +1982,42 @@ export function build({ zones }) {
   footPipes(b);
   gateFrame(b);
   lampBank(b);
-  swordfish(p, b);
   chocks(b);
   hammerhead(p, b);
-  redtail(p);
+  redtail(p, b);
   workbench(p, b);
   rustyDrum(p);
   drumTop(p);
   ladderCorner(p, b, b.net);
   lockers(p, b);
   endDoors(b);
+  for (const [craft, fore, wide, length] of [[SF, 1.60, 3.8, 7.6], [HH, 0.22, 4.5, 8.8], [RT, 0, 2.7, 4.8]]) {
+    decal(b.label, 'contact', [craft.at[0], HANGAR + 0.007, craft.at[1] + fore], ...FLOOR, wide, length);
+  }
   decal(b.label, 'oil', [SF.at[0], HANGAR + 0.008, SF.at[1] + 2.0], ...FLOOR, 2.2, 2.6);
   decal(b.label, 'oil', [HH.at[0], HANGAR + 0.008, HH.at[1] - 1.0], [0, 0, 1], [1, 0, 0], 2.8, 2.2);
   decal(b.label, 'tyre', [SF.at[0] + 1.4, HANGAR + 0.008, SF.at[1] + 3.6], ...FLOOR, 2.0, 2.4);
   // The catwalk.
-  catwalkStair(c, b);
+  catwalkStair(c);
   catwalk(c);
   const catwalkSpent = Math.round(tally(c));
   // The airlock.
-  airlock(a, lock);
+  const leaf = airlock(a, lock);
 
   // The catwalk's dark grey plate and teal-grey pipe rails (frame 21), and the hangar's floor, a
   // darker grey plate than the shared one, as the floor reads under the bank (frames 19, 20).
-  const CATWALK = { rail: std('#46596A', { rough: 0.5, metal: 0.4, flat: false }), deck: painted((pen, w, h) => deckPlate(pen, w, h, '#45424A'), [128, 128], { rough: 0.8, metal: 0.25, bump: 0.008, metre: true }) };
-  const FLOORING = { plate: painted((pen, w, h) => deckPlate(pen, w, h, '#45464A'), [192, 192], { rough: 0.82, metal: 0.25, bump: 0.01, metre: true }) };
+  const CATWALK = { rail: std('#68808D', { rough: 0.45, metal: 0.21, flat: false }), deck: painted((pen, w, h) => deckPlate(pen, w, h, '#5C5863'), [128, 128], { rough: 0.8, metal: 0.25, bump: 0.008, metre: true }) };
+  const FLOORING = { plate: painted((pen, w, h) => deckPlate(pen, w, h, '#514C50'), [192, 192], { rough: 0.82, metal: 0.25, bump: 0.01, metre: true }) };
   const join = (group, bins, prefix, own = {}) => {
     meshes(group, Object.fromEntries(STATIC.filter((name) => bins[name].position.length).map((name) => [name, bins[name]])), { ...shared, ...own }, prefix);
-    paintMeshes(group, { dark: bins.dark, frost: bins.frost, latch: bins.latch }, `bebop-${prefix}-dark`);
+    paintMeshes(group, { dark: bins.dark }, `bebop-${prefix}-dark`);
     mesh(group, bins.label, sheetMaterial, `bebop-${prefix}-labels`);
     mesh(group, bins.net, shared.net, `bebop-${prefix}-net`);
     mesh(group, bins.cool, COOL, `bebop-${prefix}-cool`);
   };
   join(zone, b, 'hangar', FLOORING);
+  mesh(zone, b.amber, shared.amber, 'bebop-hammerhead-canopy');
+  mesh(zone, b.redtailGlass, shared.redtailGlass, 'bebop-redtail-canopy');
   join(zone, c, 'catwalk', CATWALK);
   paintMeshes(zone, p, 'bebop-hangar-paint');
   join(lock, a, 'airlock', FLOORING);
@@ -1777,32 +2034,23 @@ export function build({ zones }) {
   button.position.set(0, -0.1, -0.02);
   box.add(button);
   const light = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.012), new THREE.MeshBasicMaterial({ color: '#FFB23A', toneMapped: false }));
-  light.position.set(0, 0.107, -0.004);
+  light.position.set(0, 0.107, -0.009);
   box.add(light);
   hitBox(box, 'bebop-gate-box-reach', 0.5, 0.7, 0.3, 0, 0, -0.1);
-  const lid = canopy(zone);
+  const fighter = swordfish(zone, sheetMaterial);
+  fighter.root.position.set(...SFO);
   const arm = clawArm(zone);
   const dog = shipDog(zone);
   const hanging = hangingLamp(zone);
 
-  // The lights: the lamp bank throws one pool down over the Swordfish, a spot whose cone stays under
-  // the bridge's floor, so the bridge over the forward end is never lit from here (frames 19, 22);
-  // a faint cool wash inside the gate; the hanging lamp's is its own. The ends of the vault fall
-  // dark. A fill in each zone, on only while the owner stands in it, kept low.
-  for (const dz of [-0.1, -1.0]) {
-    const [at, aim] = [[BANK.at[0], BANK.at[1] - 0.3, BANK.at[2] + dz], [SF.at[0] + 0.4, 0, SF.at[1] + dz - 0.5]];
-    const pool = new THREE.SpotLight(LAMPS.bank, 20, 15, 0.7, 0.65, 1.3);
-    pool.position.set(...at);
-    pool.target.position.set(...aim);
-    zone.add(pool, pool.target);
-  }
-  lamp(zone, [0, 3.0, -1.6], '#CFDCE8', { power: 2.5, reach: 6, decay: 1.5 });
-  // The hangar's fill: olive from above and violet off the floor, as the source's dim vault reads
-  // (frames 19 to 22), strong enough that the whole ribbed vault, the catwalk and the Hammerhead
-  // read under the pool; the folded wings' turned faces with them.
-  const fills = { hangar: fill(zone, 1.15, '#A6A47E', '#5C4E70'), airlock: fill(lock, 0.6, '#E0D8D8', '#3A2A28') };
+  // The bank lights the parked fighter. A lower lamp reaches the tug and the
+  // catwalk rail, while the blue work lights carry through the open gate.
+  lamp(zone, [-4.18, 5.75, -6.68], '#FFEFDC', { power: 43, reach: 13, decay: 1.45 });
+  lamp(zone, [1.05, 4.6, -5.85], '#CFDEFF', { power: 21, reach: 13, decay: 1.55 });
+  lamp(zone, [-3.05, 3.35, -1.7], '#C4D9FF', { power: 17, reach: 11, decay: 1.55 });
+  const fills = { hangar: fill(zone, 0.79, '#B7B8AE', '#77715D'), airlock: fill(lock, 0.86, '#D5D9EE', '#9A858C') };
 
-  const parts = { slats: gateSlats, button, light, canopy: lid, harpoon: arm, dog, hanging, fills, ajar: 0, lift: 0, seated: false, last: null };
+  const parts = { slats: gateSlats, button, light, canopy: fighter.lid, leaf, harpoon: arm, dog, hanging, fills, ajar: 0, lift: 0, seated: false, last: null };
   roll(gateSlats, 0);
   // An unseen speck that is always drawn: it tells the canopy whether the eye is in Spike's seat.
   const speck = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -1887,7 +2135,8 @@ const DARK = new THREE.Color('#3A2A10');
 export function idle(t, parts, drive = {}) {
   if (!parts?.slats) return;
   gateFills(parts.fills, drive);
-  const ajar = drive.ajar ?? parts.ajar ?? 0;
+  if (drive.where === 'porch') parts.fills.hangar.visible = true;
+  const ajar = drive.ajarShown ?? drive.ajar ?? parts.ajar;
   if (ajar !== parts.ajar) doors(ajar, parts);
   let colour = AMBER;
   if (drive.outside === 'orbit') colour = RED;

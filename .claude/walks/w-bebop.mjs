@@ -14,14 +14,26 @@
 // does), so the walk runs as:
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" w-bebop.mjs <out>
-import { rep, route, until, key, legs, board, closePanel, face } from './common.mjs';
+import { rep, route, until, key, legs, board, face } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'bebop';
 
+// The window over the view closes with Esc, and only while it is open: the panel is a fixed grid
+// (offsetParent is null for it), so the page says so on the body (data-panel), and an Esc with none
+// open would stand the owner up and out of the ship.
+const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => document.body.dataset.panel === 'open');
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
+
 // Outside, in the hull's metres: the dock stair's foot on the hangar deck at z 10.0 and its head at
-// z 5.6, the top platform, the planking before the gate (the sill at z 3.0).
-const UP_DOCK = [[4.6, 0, 10.9], [4.6, 0, 10.1], [4.6, 0, 6.0], [3.9, 0, 4.9], [2.2, 0, 4.3], [0.4, 0, 4.1]];
+// z 5.6, the top platform, the planking before the gate (the sill at z 3.0); walked down at the end.
 const DOWN_DOCK = [[2.2, 0, 4.3], [3.9, 0, 4.9], [4.6, 0, 6.0], [4.6, 0, 10.1], [4.6, 0, 11.6]];
 
 // Inside, in the room's metres: the gate's sill at the origin, +z out of the gate, port toward +x.
@@ -142,25 +154,10 @@ export default async ({ page, wait, shot, press, point }) => {
   // Board: the glide to the porch, on the hangar deck off the port bow.
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
   await closePanel(page);
-  await leg('porch (on the hangar deck off the port bow)', { ok: true }, 'porch');
-
-  // Up the dock stair and along the flight deck to the gate.
-  await go('to the foot of the dock stair', UP_DOCK.slice(0, 2), 'porch');
-  await go('up the dock stair to the flight deck', UP_DOCK.slice(2, 5), 'porch');
-  const onDeck = await rep(page);
-  await leg(`on the flight deck (feet y ${(+onDeck.feet?.[1]).toFixed?.(2) ?? onDeck.feet})`, { ok: Math.abs((onDeck.feet?.[1] ?? 0) - 2.8) < 0.05 });
-  await go('along the planking to the gate', UP_DOCK.slice(5), 'porch');
-  // Walking up to the gate facing it rolls it up by itself; F is a toggle, so it is pressed only
-  // when the gate has not started up already.
-  await face(page, [0, 5.0, 3.0], 0.05);
-  const a0 = (await rep(page)).ajar;
-  await wait(400);
-  const a1 = (await rep(page)).ajar;
-  const byWalking = a1 > a0 || a1 > 0.5;
-  if (!byWalking) await key(page, 'KeyF');
-  const open = await until(page, (r) => r.ajar > 0.95, 20000);
-  await leg(`the gate rolls up (${byWalking ? 'walked up to' : 'F'})`, { ok: open.ajar > 0.95 });
-  await go('in under the gate', [[0, 0, 3.0], [0, 0, 1.0]], 'hangar', { where: 'room' });
+  // She boards the owner straight into the hangar, a stride inside the gate (the dock stair and the
+  // flight deck are walked at the end, out through the gate).
+  const landed = await rep(page);
+  await leg(`boarded in the hangar behind the gate (gate ${(+landed.ajar).toFixed(2)})`, { ok: landed.where === 'room' }, 'hangar');
   await go('onto the hangar floor', [[0, 0, -1.2]], 'hangar');
 
   // The gate control on the face wall: shut the gate and roll it up again.
@@ -197,34 +194,34 @@ export default async ({ page, wait, shot, press, point }) => {
 
   // Through the pathway to the kitchen and the living room.
   await go('into the pathway', [[AISLE, 0, -20.8], [AISLE, 0, -24.0]], 'pathway');
-  await go('to the kitchen door', [[AISLE, 0, -27.4], [0.4, 0, -27.4]], 'pathway');
-  await go('into the kitchen', [[1.0, 0, -27.4], [3.0, 0, -27.9]], 'kitchen');
-  await go('to the stove', [[4.4, 0, -28.3]], 'kitchen');
+  await go('to the kitchen door', [[AISLE, 0, -27.4], [-0.4, 0, -27.4]], 'pathway');
+  await go('into the kitchen', [[-1.0, 0, -27.4], [-3.0, 0, -27.9]], 'kitchen');
+  await go('to the stove', [[-4.4, 0, -28.3]], 'kitchen');
   await work('kitchen-stove', 'bebop-stove', 'kitchen', 1400);
-  await go('back out of the kitchen', [[3.0, 0, -27.9], [1.0, 0, -27.4], [AISLE, 0, -27.4]], 'pathway');
+  await go('back out of the kitchen', [[-3.0, 0, -27.9], [-1.0, 0, -27.4], [AISLE, 0, -27.4]], 'pathway');
   await go('through to the living room\'s platform', [[AISLE, 0, -29.0], [AISLE, 0, -31.0]], 'living');
   await go('down the living-room stair', [[-2.45, 0, -31.3], [-2.45, 0, -32.9], [-2.45, 0, -34.2]], 'living');
   const down = await rep(page);
   await leg(`on the main floor (feet y ${down.feet?.[1]})`, { ok: Math.abs((down.feet?.[1] ?? 0) + 0.9) < 0.05 });
 
   // The TV, the couch, the gallery landing, the bonsai.
-  await go('to the TV', [[-0.9, 0, -33.4]], 'living');
+  await go('to the TV', [[-1.35, 0, -34.45]], 'living');
   await work('living-tv', 'bebop-tv', 'living', 1400);
   // Round the TV and down between the couch and the table (the cabinets stand tight behind the
   // couch), to the couch's aft end.
-  await go('to the couch', [[-0.8, 0, -35.2], [-0.8, 0, -38.05], [-1.6, 0, -38.25]], 'living');
+  await go('to the couch', [[-2.0, 0, -34.6], [-2.0, 0, -37.0], [-0.4, 0, -37.02]], 'living');
   await sit('living-couch', 'bebop-couch', 'living');
   await wait(1200);
   await rise('up off the couch');
-  await go('to the foot of the gallery stair', [[-2.6, 0, -39.4], [-2.6, 0, -40.5]], 'living');
-  await go('up the gallery stair', [[-1.0, 0, -40.5], [0.6, 0, -40.5]], 'gallery');
-  await go('onto the landing', [[2.7, 0, -40.3]], 'gallery');
+  await go('to the foot of the gallery stair', [[-2.0, 0, -37.0], [-2.6, 0, -37.0], [-2.6, 0, -38.05]], 'living');
+  await go('up the gallery stair', [[-1.0, 0, -38.05], [0.6, 0, -38.05]], 'gallery');
+  await go('onto the landing', [[2.7, 0, -37.95]], 'gallery');
   const landing = await rep(page);
   await leg(`on the gallery landing (feet y ${landing.feet?.[1]})`, { ok: Math.abs((landing.feet?.[1] ?? 0) - 1.3) < 0.05 });
-  await go('down the gallery stair', [[0.6, 0, -40.5], [-1.0, 0, -40.5], [-2.6, 0, -40.5]], 'living');
-  await go('round to the bonsai', [[-2.45, 0, -38.0], [-2.45, 0, -34.3], [-1.5, 0, -33.8], [2.2, 0, -33.8], [2.2, 0, -34.7]], 'living');
+  await go('down the gallery stair', [[0.6, 0, -38.05], [-1.0, 0, -38.05], [-2.6, 0, -38.05]], 'living');
+  await go('round to the bonsai', [[-2.6, 0, -37.0], [-1.9, 0, -37.0], [-1.9, 0, -33.6], [-1.5, 0, -33.15], [2.4, 0, -33.15], [2.4, 0, -34.4], [2.3, 0, -35.18]], 'living');
   await work('living-bonsai', 'bebop-bonsai', 'living', 1600);
-  await go('back to the living-room stair', [[2.2, 0, -33.8], [-1.5, 0, -33.8], [-2.45, 0, -34.2]], 'living');
+  await go('back to the living-room stair', [[2.4, 0, -34.4], [2.4, 0, -33.15], [-1.5, 0, -33.15], [-2.0, 0, -33.6], [-2.0, 0, -34.2], [-2.45, 0, -34.2]], 'living');
   await go('up the living-room stair', [[-2.45, 0, -32.9], [-2.45, 0, -31.3], [AISLE, 0, -30.9]], 'living');
   const up = await rep(page);
   await leg(`on the platform (feet y ${up.feet?.[1]})`, { ok: Math.abs(up.feet?.[1] ?? 1) < 0.05 });
