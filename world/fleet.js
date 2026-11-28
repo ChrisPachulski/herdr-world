@@ -14,6 +14,7 @@ import { SHIPS, buildShip } from './ships/index.js';
 import { T, FACE } from './deck.js';
 import { HIGH, RISE, HOLO, SIGN_H, SIGN_FOOT, CZ, ORDER, planBowl, signOf, holoOf, visitOf, frontOf, lookout, walkPlan, towWay, rectOf, at, carryOf, topsOf } from './bowl.js';
 import { RANK, STALE, LONG, known, nameOf, topicLine, waitedLine, clock, darkLine } from './words.js';
+import { boardOf, NAME_BOARD } from './clutter.js';
 
 const SLIDE = 2.4;                                  // seconds the ships take to glide to new berths
 const SHIFT = 3.6;                                  // seconds, for one that changes tier and is lifted over the rest
@@ -319,6 +320,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   let spaces = [];
   let pulses = [];
   let wedgeLive = null;                             // the machines' boards and strips
+  const aside = new Set();                          // ships whose berth's question stands aside while they rise off it or settle on it
   let liveKey = '';
   let dressKey = '';
 
@@ -344,7 +346,9 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       hull.position.copy(keep[0]);
       hull.quaternion.copy(keep[1]);
       keep[2]?.add(hull);
-      feet.set(id, { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, top: b.max.y, below: Math.max(0, -b.min.y) });
+      // `tail`: how far aft it reaches as it flies through the hangar (its flight's hangarBounds).
+      const flying = SHIPS.find((spec) => spec.id === id)?.interior?.flight?.hangarBounds;
+      feet.set(id, { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, top: b.max.y, below: Math.max(0, -b.min.y), tail: Math.max(-b.min.z, flying?.aft ?? 0) });
       if (!craft) release(hull);
     }
     return feet.get(id);
@@ -636,7 +640,11 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       const lip = f.maxZ + 0.75;
       const foot = berth.tier ? [mid + s.w / 2 + 0.9, lip] : [mid, nose + 1.7];
       const beacon = berth.tier ? [mid - s.w / 2 - 0.9, lip] : [mid + HOLO.w / 2 + 0.9, nose + 1.1];
-      hologram(live, {
+      const holo = new THREE.Group();
+      holo.visible = !aside.has(ship.key);
+      live.add(holo);
+      ship.holo = holo;
+      hologram(holo, {
         stale: now - first.agent.since > STALE,
         waited: waitedLine(first.agent, now),
         name: nameOf(first.agent),
@@ -665,12 +673,9 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       const machine = latest.machines.find((entry) => entry.id === wedge.machine);
       if (!machine) continue;
       const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
-      const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
-      const back = mine.length ? Math.max(...mine.map((berth) => Math.hypot(berth.x, berth.z - CZ) - berth.foot.minZ)) + 3 : plan.r[1] + 4;
       const agents = machine.workspaces.flatMap((workspace) => workspace.agents);
-      const y = mine.length ? Math.max(RISE + 9, wedge.top + 4.5) : RISE + 7;
-      const [x, z] = at(mid, back);
-      nameBoard(wedgeLive, machine, agents.length, 22, 3.6, x, y, z, mid + Math.PI);
+      const board = boardOf(plan, wedge);
+      nameBoard(wedgeLive, machine, agents.length, NAME_BOARD.w, NAME_BOARD.h, board.x, board.y, board.z, board.turn);
       if (!machine.online) {
         const [hx, hz] = at(mid, plan.r0 - 2);
         hazardStrip(wedgeLive, Math.max(6, (wedge.arc[1] - wedge.arc[0]) * plan.r0 - 2), hx, 0, hz, mid);
@@ -796,6 +801,14 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     },
     // Every docked ship, its berth and the machine it belongs to, for sorties.js. A ship being
     // towed or gliding to another berth is not one.
+    // While a ship rises off its berth or settles onto it (`on`), the question over the berth
+    // and its beacon stand aside, so nothing stands before the ship as it is watched.
+    aside(key, on) {
+      if (on) aside.add(key);
+      else aside.delete(key);
+      const ship = ships.get(key);
+      if (ship?.holo) ship.holo.visible = !on;
+    },
     berths() {
       return [...ships.values()].filter((ship) => ship.state === 'docked').map((ship) => ({ machine: ship.machine, id: ship.id, craft: ship.craft, anchor: ship.anchor, berth: berthOf(ship), still: phase !== 'sliding' || !slide?.from.has(ship) }));
     },
