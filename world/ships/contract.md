@@ -351,9 +351,11 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
 - A block is a circle (`r`) or a rect (`half`), with `low` and `high` when it stops the
   feet only on some floors.
 - Only the zone the owner is in, and the zones seen through its doorways in view (two
-  deep), are drawn. The point lights of the zones drawn share a pool of 10: every lamp of
-  the zone the owner is in first, then the nearest of the rest. So a zone's lights are kept
-  few and placed where they count.
+  deep), are drawn. Where two areas' floors overlap, as they do across a doorway, the owner
+  is in every zone whose floor is under the feet (zonesAt in world/floorplan.js). The point
+  lights of the zones drawn share a pool of 10: every lamp of the zone the owner is in
+  first, then the nearest of the rest. So a zone's lights are kept few and placed where
+  they count.
 - The hull and the room line up by `threshold` (walked into) or `hull` (beamed into): a
   point `p` of the hull is the point `room + scale * Ry(turn) * (p - ship)` of the room
   (`hullMap` in world/floorplan.js). `scale` is 1 and `turn` 0 when left out. With both so
