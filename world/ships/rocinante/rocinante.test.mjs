@@ -21,11 +21,13 @@ globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContex
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { THREE } = await import('../../../storyboard/rig.js');
 const { kit } = await import('../../../storyboard/shipkit.js');
-const { standAt, walkStep, within, doorwayOf } = await import('../../floorplan.js');
+const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LAYOUT } = await import('./plan.js');
-const { stage } = await import('./burn.js');
+const { DECKS, ORDER, LAYOUT, SCREEN } = await import('./plan.js');
+const { create: flightScene, stage } = await import('./burn.js');
+const { doors: roomDoors } = await import('./hatch.js');
+const { GANTRY } = await import('./hull.js');
 
 const plan = rocinante.interior.plan;
 const controls = rocinante.interior.controls;
@@ -39,12 +41,31 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
     ['outer doorway to the chamber', opened, 0, [-4.05, 0], [-3.4, 0]],
     ['chamber through the inner doors to the lockers', opened, 0, [-2.7, 0], [-1.6, 0]],
   ];
-  for (const area of plan.areas) {
+  for (const area of plan.areas.filter((a) => ORDER.includes(a.zone))) {
     const [x, y, z] = area.spawn.at;
     joins.push([`${area.id} to its ladder`, plan, y, [x, z], [L.x, L.head]]);
     if (area.id !== 'cockpit') joins.push([`${area.id} to its lift`, plan, y, [x, z], [F.door, F.landing]]);
   }
+  joins.push(
+    ['crate store to the suit deck', plan, 0, [2.43, 2.12], [2.43, 1.3]],
+    ['dorsal cargo access to the galley', plan, DECKS.galley, [1.1, 1.87], [1.0, 1.0]],
+    ['shop ladder to the east run', plan, DECKS.mezzanine, [2.4, -1.48], [2.35, 1.02]],
+    ['east run to the stair head', plan, DECKS.mezzanine, [2.35, 1.02], [-1.52, 1.02]],
+    ['engineering ladder to the east aisle', plan, DECKS.engineering, [1.1, -1.05], [1.1, 1.25]],
+  );
   assert.deepEqual(missedJoins(joins), []);
+});
+
+test('The crate-store entrance is to the left of all five suits when viewed from the aisle', () => {
+  const room = new THREE.Scene();
+  rocinante.interior.build(room, kit(rocinante.paint));
+  const store = plan.doorways.find(({ id }) => id === 'store-entry');
+  const lockers = [];
+  room.traverse((part) => {
+    if (part.name === 'roci-locker-diffuser') lockers.push(part.getWorldPosition(new THREE.Vector3()).x);
+  });
+  assert.equal(lockers.length, 5);
+  assert.ok(lockers.every((x) => x < store.at[0] - store.span[0] / 2));
 });
 
 test("Rocinante's airlock floor is not there while its doors are shut", () => {
@@ -52,8 +73,27 @@ test("Rocinante's airlock floor is not there while its doors are shut", () => {
   assert.equal(standAt(opened, -4.05, 0, 0)?.area, 'airlock');
 });
 
-test("Rocinante's plan has its six decks as areas, one to a zone", () => {
-  assert.deepEqual(plan.areas.map((area) => area.zone), ORDER);
+test('A continuous outward stride from the chamber crosses onto the docked gangway', () => {
+  const { threshold, porch } = plan;
+  const map = hullMap(plan);
+  for (const stride of [0.033, 0.135, 0.275, 5.5 * 0.05 * threshold.scale]) {
+    for (const z of [-0.4, 0, 0.4]) {
+      const standing = (x, z) => standAt(plan, x, z, 0, true);
+      let feet = { x: -3.35, y: 0, z };
+      while (feet.x >= threshold.room[0]) {
+        const next = walkStep(feet, -stride, 0, standing, plan);
+        assert.ok(next && next.x < feet.x, `outward stride ${stride} stops at ${feet.x}, ${z}`);
+        feet = next;
+      }
+      const [x, y, lateral] = map.toShip([feet.x, feet.y, feet.z]);
+      assert.equal(porch.floor(x, lateral, 1), y);
+      assert.equal(standAt(plan, feet.x, feet.z, 0), null);
+    }
+  }
+});
+
+test("Rocinante's plan has its six decks as areas, then the service rooms, one to a zone", () => {
+  assert.deepEqual(plan.areas.map((area) => area.zone), [...ORDER, 'crate-store', 'cargo', 'shop', 'engineering']);
 });
 
 test('Rocinante has one helm seat, a depart and a home control, and no two controls share an id', () => {
@@ -80,6 +120,69 @@ test("Rocinante's burn flips end over end only between the burns, and the drive 
   assert.deepEqual(stage(0.37), stage(0.37));
 });
 
+test('Rocinante launches unstretched under one directional drive and goes cold on return', async () => {
+  const { buildShip } = await import('../index.js');
+  const { createSorties } = await import('../../sorties.js');
+  const scene = new THREE.Scene();
+  const anchor = new THREE.Group();
+  anchor.position.set(30, 0, 65);
+  scene.add(anchor);
+  const craft = buildShip('rocinante');
+  const { min, max } = new THREE.Box3().setFromObject(craft);
+  const foot = { minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z, top: max.y, below: Math.max(0, -min.y) };
+  anchor.add(craft);
+  const berth = { foot };
+  const fleet = {
+    berths: () => [{ machine: 'test', id: 'rocinante', berth, craft, anchor }],
+    plan: () => ({ r0: 70, terrace: { r0: 100 }, berths: [berth] }),
+  };
+  const sorties = createSorties(scene, fleet, { shadow: () => {} });
+  const key = 'test:rocinante';
+  assert.ok(sorties.launch(key, 'test system'));
+  const cruise = (state) => {
+    for (let second = 0; second < 40 && sorties.track(key).state !== state; second += 1) sorties.tick(1, second);
+    assert.equal(sorties.track(key).state, state);
+  };
+  cruise('jumping');
+  sorties.tick(0.3, 40);
+  assert.deepEqual(craft.scale.toArray(), [1, 1, 1]);
+  assert.equal(craft.getObjectByName('epstein-plume').visible, true);
+  cruise('away');
+  const withoutFlash = scene.children.length;
+  assert.ok(sorties.recall(key));
+  assert.equal(scene.children.length, withoutFlash, 'recall adds no departure flash or streak');
+  sorties.tick(0.3, 41);
+  assert.deepEqual(craft.scale.toArray(), [1, 1, 1]);
+  cruise('docked');
+  assert.equal(craft.getObjectByName('epstein-plume').visible, false);
+});
+
+test('The active Epstein jet extends down the drive axis', () => {
+  const group = new THREE.Group();
+  const parts = rocinante.build(group, kit(rocinante.accent, rocinante.paint));
+  const flight = rocinante.interior.flight;
+  assert.equal(flight.stretch, false);
+  assert.equal(flight.burst, false);
+  const plume = group.getObjectByName('epstein-plume');
+  assert.equal(plume.visible, false);
+  flight.burn(parts, 1);
+  assert.equal(plume.visible, true);
+  const hot = new THREE.Box3().setFromObject(plume);
+  const size = hot.getSize(new THREE.Vector3());
+  assert.ok(hot.max.y < 0.3 && size.y > size.x * 2);
+  flight.burn(parts, 0);
+  assert.equal(plume.visible, false);
+});
+
+test('The level boarding tube belongs to the berth and meets the exterior sill', () => {
+  const group = new THREE.Group();
+  rocinante.build(group, kit(rocinante.accent, rocinante.paint));
+  const tunnel = group.getObjectByName('roci-boarding-tube');
+  assert.ok(tunnel?.parent.userData.ground);
+  const [x, y, z] = plan.threshold.ship;
+  for (const step of [0, 0.35, 0.85, 1.35]) assert.equal(plan.porch.floor(x - step, z, 1), y);
+});
+
 test("Rocinante's files draw nothing by chance or by the clock", () => {
   const files = ['../rocinante.js', ...readdirSync(here).filter((name) => name.endsWith('.js'))];
   for (const file of files) {
@@ -100,6 +203,94 @@ test("Rocinante's airlock doors shut give back the whole hull, and both pairs in
   for (const pair of [room.hatch.outer, room.hatch.inner]) {
     assert.ok(pair.every((leaf) => Math.abs(Math.abs(leaf.position.z) - Math.abs(leaf.userData.rest)) < 1e-9));
   }
+});
+
+test("Rocinante closes each door before equalizing to open the other", () => {
+  const room = rocinante.interior.build(new THREE.Scene(), {});
+  const { lock } = room.hatch;
+  const { airlock } = rocinante.interior;
+  const context = { feet: { x: -3.2, y: 0, z: 0.2, yaw: 0 }, where: 'room', still: true, requested: false };
+  const press = (id, count = 1) => controls.find((control) => control.id === `airlock-${id}`).move(0, room, { count });
+  const tick = () => {
+    airlock.advance(0.02, room, context);
+    assert.equal(lock.inner * lock.outer, 0);
+    assert.equal(airlock.allows(room, -2.22, 0, 0), lock.inner >= 0.99);
+  };
+  press('outer-open');
+  for (let i = 0; i < 100; i += 1) tick();
+  assert.equal(lock.outer, 1);
+  press('inner-close');
+  tick();
+  assert.equal(lock.outer, 1);
+  press('inner-open');
+  let sealed = false;
+  for (let i = 0; i < 130; i += 1) {
+    tick();
+    if (lock.equalizing) {
+      assert.equal(lock.inner + lock.outer, 0);
+      sealed ||= lock.pressure > 0 && lock.pressure < 1;
+    }
+  }
+  assert.equal(sealed, true);
+  assert.equal(lock.inner, 1);
+  press('inner-close', 2);
+  for (let i = 0; i < 30; i += 1) tick();
+  assert.equal(lock.inner, 0);
+  assert.equal(lock.outer, 0);
+});
+
+test("Rocinante's room controls animate the exterior fittings while aboard", () => {
+  const room = rocinante.interior.build(new THREE.Scene(), {});
+  const hull = rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint));
+  const use = (id, progress, on) => controls.find((control) => control.id === id).move(progress, room, { on, count: 1 });
+  use('cargo-hatch', 0, true);
+  use('ops-pdc', 0.3, true);
+  rocinante.idle(0, hull, {}, room);
+  rocinante.idle(0.45, hull, {}, room);
+  assert.ok(room.service.cargo.lid.rotation.x < -0.5);
+  assert.ok(hull.cargoLid.rotation.x < -0.5);
+  assert.ok(hull.torpedo.visible);
+  use('cargo-hatch', 0, false);
+  use('ops-pdc', 1, true);
+  rocinante.idle(0.90, hull, {}, room);
+  assert.equal(Math.abs(hull.cargoLid.rotation.x), 0);
+  assert.equal(hull.torpedo.visible, false);
+});
+
+test("Rocinante's landing panes use named rendered cameras and the braking scene reveals terrain", () => {
+  const scene = new THREE.Scene();
+  rocinante.interior.build(scene, {});
+  const names = new Set();
+  scene.traverse((part) => {
+    if (part.userData.view) {
+      assert.equal(part.userData.outside, 'screen');
+      names.add(part.userData.view);
+    }
+  });
+  assert.deepEqual([...names].sort(), Object.keys(SCREEN.views).sort());
+  assert.equal(new Set(Object.values(SCREEN.views).map(({ look }) => look.join(','))).size, names.size);
+  const landing = flightScene({ outbound: false });
+  landing.frame(0.42);
+  assert.equal(landing.scene.fog, null);
+  landing.frame(0.86);
+  assert.ok(landing.scene.fog);
+  const camera = new THREE.PerspectiveCamera();
+  assert.equal(landing.observe(0.8, camera), false);
+  assert.equal(landing.observe(0.9, camera), true);
+  const wake = landing.scene.getObjectByName('epstein-descent-wake');
+  assert.ok(wake?.parent?.visible);
+  assert.equal(wake.parent.children.find((child) => child.userData.ground)?.visible, false);
+  const gear = wake.parent.children.find((child) => child.userData.gear);
+  assert.ok(gear);
+  assert.equal(gear.visible, false);
+  assert.ok(new THREE.Box3().setFromObject(wake).max.y > wake.parent.position.y + 30);
+  const high = wake.parent.position.y;
+  assert.equal(landing.observe(0.99, camera), true);
+  assert.ok(wake.parent.position.y < high);
+  assert.ok(gear.visible && gear.scale.y > 0.5);
+  landing.frame(0.99, camera);
+  assert.equal(wake.parent.visible, false);
+  landing.dispose();
 });
 
 test("Rocinante's suit lockers and gun locker swing open on one click and shut on the next, and the suit board follows", () => {
@@ -325,6 +516,7 @@ test("Every floor of Rocinante's rooms the feet reach is drawn under them, and w
   const scene = new THREE.Scene();
   const room = rocinante.interior.build(scene, {});
   rocinante.interior.doors(1, rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint)), room);
+  roomDoors(1, room.hatch, 'inner');
   const faces = drawn(scene);
   const { threshold } = plan;
   // The eye over the feet, grown by the room's scale just inside the doorway as the cabin grows it.
@@ -354,10 +546,10 @@ test("Every floor of Rocinante's rooms the feet reach is drawn under them, and w
       }
     }
   }
-  assert.deepEqual([...new Set(bad)].slice(0, 20), []);
+  assert.deepEqual([...new Set(bad)].slice(0, 80), []);
 });
 
-test("The gantry's stair and platform are drawn under the feet, and climbing them never takes the eye into the hull, a rail or a lamp", () => {
+test("The gantry's ramp and platform are drawn under the feet and keep the eye clear of the hull, rails and lamps", () => {
   const group = new THREE.Group();
   const hull = rocinante.build(group, kit(rocinante.accent, rocinante.paint));
   rocinante.interior.doors(1, hull, {});
@@ -372,8 +564,8 @@ test("The gantry's stair and platform are drawn under the feet, and climbing the
   const eyeAt = ({ x, y, z }) => new THREE.Vector3(x, y + plan.eye, z);
   const bad = [];
   let points = 0;
-  for (let i = -56; i <= -22; i += 1) {
-    for (let j = -13; j <= 70; j += 1) {
+  for (let i = Math.floor((GANTRY.x[0] - 0.30) * 10); i <= -22; i += 1) {
+    for (let j = -13; j <= Math.ceil((GANTRY.foot + 0.64) * 10); j += 1) {
       const [x, z] = [i / 10, j / 10];
       const y = porch.floor(x, z, 1);
       if (y === null || y < 0.01 || x > threshold.ship[0] || fenced(x, z, y)) continue;
@@ -383,6 +575,6 @@ test("The gantry's stair and platform are drawn under the feet, and climbing the
       if (i % 3 === 0 && j % 3 === 0) probeWalks([x, y, z], { faces, standing, eyeAt, bound: null, steps: 60, bad, where: 'porch' });
     }
   }
-  assert.ok(points > 400, `the stair and platform are walked (${points} points)`);
+  assert.ok(points > 400, `the ramp and platform are walked (${points} points)`);
   assert.deepEqual([...new Set(bad)].slice(0, 20), []);
 });

@@ -1,33 +1,17 @@
-// The Naboo royal starship's hull, outside. Nose toward +z, port toward +x, landing gear on y = 0.
-// As The Phantom Menace shows it (refs/naboo, frames 01 to 17): one thin, flat lens of mirror
-// chrome with a sharp chine all round, a wide, flat, rounded blade at the nose widening steadily aft
-// into the two swept wings with no break between body and wing, closing between the wings in a
-// rounded trailing edge; the bridge dome a low hump faired into the spine at mid-length, five small
-// dark panes across its forward face; at each wing's end a fat, front-heavy mirror bulb with a cone
-// at its front, pinching behind into a long fairing that glows at its stern point, a thin spike
-// behind, the wing thinning and curling up into it as a swan neck from behind the bulb; four long,
-// curved, jointed legs with clawed feet, two under the forward body and one under each pod; under
-// the belly six round lamps, a pair of round bulges and the gear's machinery; on top one long
-// astromech slot aft beside the starboard pod's fairing; no lamps, markings or paint anywhere, as
-// the real ship carries none.
-//
-// The lines (the long section, the planform, the dome, the pods and where the feet stand) are
-// lines.js's, read from the film's near profile; this file only builds them. It is built at 26.3 m
-// nose to tail, about 0.35 of the true 76 m, to fit its berth; the rooms inside are built at true
-// human measure (plan.js). The boarding ramp lies flush in a shallow housing under the belly ahead
-// of the dome and swings down on its aft edge until its forward lip rests on the deck; the owner
-// walks aft up it into the hold. Its measurements are exported for the files that build the inside.
+
+// The Royal Starship's chrome skin and folding exterior fittings. +z is forward, +x is port and
+// the feet land at y = 0. The ramp and the porch use the same tread and hinge dimensions.
 import { THREE, basic, cyl, glow, canvasTex } from '../../../storyboard/rig.js';
 import { hinge, leg } from '../stock.js';
-import { mirror, liveSurroundings, HULL, TONE, GLOWS, bin, quad, rod, mesh, roundel } from './kit.js';
-import { KEEL, SPINE, CHINE, HALF, WING, DOME, POD, POD_PROFILE, FEET } from './lines.js';
+import { mirror, liveSurroundings, HULL, TONE, GLOWS, bin, quad, rod, mesh, roundel, nozzleFace, cube, soften } from './kit.js';
+import { KEEL, SPINE, CHINE, HALF, DOME, POD, FEET, SERVICE_LIFT } from './lines.js';
 
 export const HOLE = [1.0, 6.6];                     // the ramp's opening in the belly, aft and fore
 export const RAMP = HOLE[1] - HOLE[0];              // the ramp's length
 export const RAMP_HALF = 0.95;                      // half the ramp's width, its slab
 export const TREAD_HALF = 0.75;                     // half the width of its dark tread, between the lit side bands
-const HOLE_HALF = 0.97;                             // half the opening's width in the belly
-const HOUSING = 1.2;                                // half the width of the shallow housing the ramp hangs in
+const HOLE_HALF = 0.96;                             // half the opening's width in the belly
+const HOUSING = 1.12;                                // half the width of the shallow housing the ramp hangs in
 
 ///////////////
 // The lines
@@ -57,35 +41,68 @@ function curve(stations) {
   };
 }
 
+
 const keel = curve(KEEL);
-const spine = curve(SPINE);
 const chine = curve(CHINE);
-const span = curve(HALF);
-const NOSE = KEEL[0][0];                            // the nose tip, z
-const TAIL = KEEL.at(-1)[0];                        // the body's rounded trailing edge, z
+const spine = curve([
+  ...SPINE.filter(([z]) => z <= 6.3),
+  [13.9, 2.28], [13.65, 2.36], [12.0, 2.53], [9.0, 2.83],
+]);
+const span = curve([
+  ...HALF.filter(([z]) => z <= 10 && z >= 0),
+  [13.9, 0], [13.86, 0.09], [13.72, 0.24], [13.42, 0.43], [12.65, 0.74], [11.5, 1.13],
+  [-1.35, 3.08], [-2.45, 3.58], [-3.44, 4.48], [-4.19, 5.02], [-5.02, 5.13],
+  [-5.73, 5.02], [-6.23, 4.7], [-6.58, 4.15], [-6.94, 3.14],
+  [-7.33, 2.22], [-7.82, 1.33], [-8.24, 0.54], [-8.4, 0],
+]);
+const BULGES = [
+  { x: 0.64, z: -1.55, across: 0.88, along: 1.53, depth: 0.24 },
+  { x: -0.57, z: -3.42, across: 0.76, along: 1.32, depth: 0.21 },
+];
+const NOSE = KEEL[0][0];
+const TAIL = KEEL.at(-1)[0];
+const clamp = (t) => Math.min(1, Math.max(0, t));
+const smooth = (t) => {
+  const k = clamp(t);
+  return k * k * (3 - 2 * k);
+};
 
-export const belly = (z) => keel(z);                // the underside along the middle line
-export const roof = (z) => spine(z);                // the top along the middle line, the dome left off
-export const width = (z) => Math.max(0, span(z));   // half the body's width at its chine
+export const belly = (z) => keel(z);
+export const roof = (z) => spine(z);
+export const width = (z) => Math.max(0, span(z));
 
-// The bridge dome: a smooth hump on the spine, highest at its crest, faired in all round.
 function domeAt(x, z) {
-  if (z >= DOME.from || z <= DOME.to || Math.abs(x) >= DOME.half) return 0;
-  const t = z >= DOME.crest ? (DOME.from - z) / (DOME.from - DOME.crest) : (z - DOME.to) / (DOME.crest - DOME.to);
-  return DOME.rise * Math.sin((Math.PI / 2) * t) ** 1.3 * (1 - (x / DOME.half) ** 2) ** 1.05;   // a shallow fillet at its foot, so no dark ring of hangar floor lies round it
+  const run = z > DOME.crest ? DOME.from - DOME.crest : DOME.crest - DOME.to;
+  const axial = Math.cos(Math.PI / 2 * clamp(Math.abs(z - DOME.crest) / run));
+  const cross = Math.max(0, 1 - (x / DOME.half) ** 2);
+  return DOME.rise * axial ** 1.75 * cross ** 1.45;
 }
 
-// The skin's height at x on section z: the crown over the chine, fuller than the belly under it, the
-// two meeting at the chine in a sharp edge (frames 02, 03).
+// A smooth transverse section carries the full width from the chine to the pod. The central
+// thickness falls away before the wing's outboard fillet rises into the nacelle.
+function section(x, z, face) {
+  const w = width(z);
+  const across = Math.abs(x);
+  const u = clamp(across / Math.max(w, 1e-6));
+  const wing = smooth((w - 2.95) / 1.5);
+  const neck = wing * smooth((across - 3.55) / 1.4);
+  const inner = (1 - u ** 2) ** (face > 0 ? 0.87 : 0.68);
+  const faired = (1 - smooth(across / 4.15)) ** 0.78;
+  const height = face > 0 ? spine(z) : keel(z) - 0.22 * smooth((1 - z) / 3) * smooth((z + 8.4) / 2.4);
+  const edge = chine(z);
+  return edge + (height - edge) * (inner * (1 - wing) + faired * wing)
+    + neck * (POD.y - edge) + face * wing * Math.sin(Math.PI * u) * 0.06;
+}
+
 export function over(x, z) {
-  const u = Math.min(1, Math.abs(x) / Math.max(width(z), 1e-6));
-  const c = chine(z);
-  return c + (spine(z) - c) * (1 - u ** 2.4) + domeAt(x, z);
+  return section(x, z, 1) + domeAt(x, z);
 }
 export function under(x, z) {
-  const u = Math.min(1, Math.abs(x) / Math.max(width(z), 1e-6));
-  const c = chine(z);
-  return c - (c - keel(z)) * (1 - u ** 2);
+  const fairings = BULGES.reduce((sum, b) => {
+    const d = Math.hypot((x - b.x) / b.across, (z - b.z) / b.along);
+    return sum + b.depth * Math.cos(Math.PI * clamp(d) / 2) ** 2;
+  }, 0);
+  return section(x, z, -1) - fairings;
 }
 
 // The ramp: its hinge at the opening's aft edge, its tread's plane 0.1 m inside the belly there; the
@@ -155,7 +172,7 @@ export function rampPaint(pen, w, h) {
     // The slanting edge where the side band steps in, caught pale, and the stripe up to it.
     line([s * N, PEAK], [s * C, SPREAD], '#B9BBBA', 3);
     line([s * N, 0], [s * N, PEAK], 'rgba(20, 22, 26, 0.7)', 3);
-    shape([[s * 0.19, RAMP - 0.12], [s * 0.29, RAMP - 0.12], [s * 0.29, PEAK + 0.05], [s * 0.24, PEAK - 0.12], [s * 0.19, PEAK + 0.05]], TONE.stripe);
+    shape([[0, PEAK - 0.32], [s * 0.11, PEAK + 0.12], [s * 0.33, RAMP - 0.18], [s * 0.23, RAMP - 0.18], [0, PEAK + 0.02]], TONE.stripe);
     // The narrow dark run up to the head, two fine lines down it.
     line([s * 0.1, 0], [s * 0.1, PEAK + 0.2], 'rgba(150, 154, 160, 0.45)', 2);
   }
@@ -179,57 +196,42 @@ export function treadMaterial() {
 // A surface from a grid of points, rows along the hull and columns across it, its faces turned
 // toward `out` (a direction, at the grid's middle). `skip(i, j)` leaves out the patch after row i,
 // column j.
-function sheet(parent, rows, material, out, skip = () => false) {
+
+// The columns go from -x to +x, the rows from the nose aft. Omit the cells over a real opening.
+function sheet(parent, name, rows, material, face, skip = () => false) {
   const n = rows[0].length;
-  const places = [];
-  for (const row of rows) for (const p of row) places.push(...p);
   const order = [];
   for (let i = 0; i < rows.length - 1; i += 1) {
     for (let j = 0; j < n - 1; j += 1) {
       if (skip(i, j)) continue;
       const a = i * n + j;
-      order.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+      const b = a + 1;
+      const c = a + n;
+      const d = c + 1;
+      if (rows[i][j][0] !== rows[i][j + 1][0]) order.push(...(face > 0 ? [a, b, c] : [a, c, b]));
+      if (rows[i + 1][j][0] !== rows[i + 1][j + 1][0]) order.push(...(face > 0 ? [b, d, c] : [b, c, d]));
     }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(places, 3));
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3));
   geometry.setIndex(order);
   geometry.computeVertexNormals();
-  const mid = Math.floor(rows.length / 2) * n + Math.floor(n / 2);
-  const normal = new THREE.Vector3().fromBufferAttribute(geometry.attributes.normal, mid);
-  if (normal.dot(new THREE.Vector3(...out)) < 0) {
-    const flipped = [];
-    for (let k = 0; k < order.length; k += 3) flipped.push(order[k], order[k + 2], order[k + 1]);
-    geometry.setIndex(flipped);
-    geometry.computeVertexNormals();
-  }
   const made = new THREE.Mesh(geometry, material);
+  made.name = name;
   made.castShadow = true;
   made.receiveShadow = true;
   parent.add(made);
   return made;
 }
 
-// A flat shape laid on the skin: an oval (or with `square`, a rectangle) `hx` across and `hz` along
-// about [x, z], following `skin` and lifted `lift` off it, as a fan of `n` triangles. `face` is +1 on
-// the top skin, -1 on the belly.
-function decal(into, skin, x, z, hx, hz, lift, face, n = 14, square = false) {
+// A flush oval following the skin. face is 1 on the crown and -1 on the belly.
+function decal(into, skin, x, z, hx, hz, lift, face, n = 14) {
   const at = (px, pz) => [px, skin(px, pz) + face * lift, pz];
   const c = at(x, z);
-  const rim = [];
-  if (square) {
-    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    for (let k = 0; k < 4; k += 1) {
-      const [a, b] = corners[k];
-      const [p, q] = corners[(k + 1) % 4];
-      for (let i = 0; i < n / 4; i += 1) {
-        const t = i / (n / 4);
-        rim.push(at(x + hx * (a + (p - a) * t), z + hz * (b + (q - b) * t)));
-      }
-    }
-  } else {
-    for (let k = 0; k < n; k += 1) rim.push(at(x + hx * Math.cos((k / n) * Math.PI * 2), z + hz * Math.sin((k / n) * Math.PI * 2)));
-  }
+  const rim = Array.from({ length: n }, (_, k) => {
+    const a = k * Math.PI * 2 / n;
+    return at(x + hx * Math.cos(a), z + hz * Math.sin(a));
+  });
   for (let k = 0; k < rim.length; k += 1) {
     const [p, q] = [rim[k], rim[(k + 1) % rim.length]];
     const corners = [c, p, q];
@@ -238,7 +240,11 @@ function decal(into, skin, x, z, hx, hz, lift, face, n = 14, square = false) {
     const ny = e[2] * f[0] - e[0] * f[2];
     for (const at3 of ny * face >= 0 ? corners : [c, q, p]) {
       into.position.push(...at3);
-      into.normal.push(0, face, 0);
+      const [px, , pz] = at3;
+      const dx = (skin(px - 0.005, pz) - skin(px + 0.005, pz)) / 0.01;
+      const dz = (skin(px, pz - 0.005) - skin(px, pz + 0.005)) / 0.01;
+      const length = Math.hypot(dx, 1, dz);
+      into.normal.push(face * dx / length, face / length, face * dz / length);
       into.uv.push(0, 0);
     }
   }
@@ -263,202 +269,214 @@ function seam(into, skin, from, to, wide, lift, face = 1) {
 // The body
 ///////////////
 
-// Stations along the body, close at the rounded nose and over the dome, with the ramp's opening on
-// stations of its own so its edges are straight.
-function stations() {
+
+// TARGET_FITTINGS.astromech places the lane at x = -5.82 / 1.5, with the round shaft
+// centered at z = -8.83 / 1.5. Coordinates here are hull metres.
+const SLOT = { outer: -4.39, inner: -3.25, fore: -3.76, aft: -6.45 };
+const RIM = 0.055;
+
+function stations(marked) {
   const list = [];
-  for (let z = NOSE; z > TAIL; ) {
+  for (let z = NOSE; z > TAIL;) {
     list.push(z);
-    z -= z > 13.3 ? 0.12 : z > 12.0 ? 0.25 : z > 11 ? 0.4 : z < 2.6 && z > -3.6 ? 0.3 : z < -6.6 ? 0.25 : 0.55;
+    z -= z > 13.3 ? 0.12 : z > 11 ? 0.32 : z > 2.7 ? 0.7 : z > -2.9 ? 0.29 : z > -6.45 ? 0.38 : 0.33;
   }
-  list.push(TAIL, ...HOLE, SLOT.fore, SLOT.aft);
-  list.sort((a, b) => b - a);
-  return list.filter((z, i) => i === 0 || list[i - 1] - z > 0.08);
+  return [...marked, ...list.filter((z) => marked.every((at) => Math.abs(z - at) > 0.045))].sort((a, b) => b - a);
 }
 
-// Across the crown, as fractions of the half width: close over the middle, where the dome is.
-const CROWN = [0, 0.09, 0.18, 0.27, 0.36, 0.45, 0.54, 0.64, 0.74, 0.83, 0.91, 0.97, 1];
-// The astromech slot (frames 08, 39): one long recess in the upper skin aft, starboard, beside the
-// pod's fairing, between two of the crown's columns (fractions of the half width) and two stations,
-// `deep` under the skin, its lift waiting empty at its aft end.
-const SLOT = { fore: -3.55, aft: -5.75, outer: 0.83, inner: 0.64, deep: 0.3, lift: 0.8 };
+const between = (a, b, count) => Array.from({ length: count }, (_, i) => a + (b - a) * (i / count));
 
-// Across the belly: the ramp's opening on columns of its own, then on out to the chine.
+function crownColumns(w) {
+  const outer = Math.max(SLOT.outer, -0.95 * w);
+  const inner = Math.max(SLOT.inner, -0.78 * w);
+  return [...between(-w, outer, 2), outer, inner, ...between(inner, w, 20).slice(1), w];
+}
+
 function bellyColumns(w) {
-  const inner = [0, Math.min(HOLE_HALF / 2, 0.25 * w), Math.min(HOLE_HALF, 0.5 * w)];
-  const last = inner[2];
-  const outer = [0.12, 0.26, 0.42, 0.58, 0.73, 0.86, 0.95, 1].map((f) => last + (w - last) * f);
-  const half = [...inner, ...outer];
-  return [...half.slice(1).reverse().map((x) => -x), ...half];
+  const ramp = Math.min(HOLE_HALF, w * 0.65);
+  const right = [0, ramp / 2, ...between(ramp, w, 8), w];
+  return [...right.slice(1).reverse().map((x) => -x), ...right];
 }
 
-function body(g, chrome) {
-  const zs = stations();
-  const top = zs.map((z) => {
-    const w = width(z);
-    const xs = [...CROWN.slice(1).reverse().map((f) => -f * w), ...CROWN.map((f) => f * w)];
-    return xs.map((x) => [x, over(x, z), z]);
-  });
-  // The astromech slot's opening, starboard, aft: the patches between its columns over its length.
-  const cut = [CROWN.length - 1 - CROWN.indexOf(SLOT.outer), CROWN.length - 1 - CROWN.indexOf(SLOT.inner)];
-  const made = sheet(g, top, chrome, [0, 1, 0], (i, j) => zs[i] <= SLOT.fore + 1e-6 && zs[i + 1] >= SLOT.aft - 1e-6 && j >= cut[0] && j < cut[1]);
-  const low = zs.map((z) => bellyColumns(width(z)).map((x) => [x, under(x, z), z]));
-  const n = low[0].length;
-  const centre = (n - 1) / 2;
-  sheet(g, low, chrome, [0, -1, 0], (i, j) => zs[i] <= HOLE[1] + 1e-6 && zs[i + 1] >= HOLE[0] - 1e-6 && j >= centre - 2 && j < centre + 2);
-  return made;
+function skin(g, chrome) {
+  const zs = stations([TAIL, ...HOLE, SLOT.fore, SLOT.aft]);
+  const rows = (columns, y) => zs.map((z) => columns(width(z)).map((x) => [x, y(x, z), z]));
+  const inSpan = (i, fore, aft) => zs[i] <= fore && zs[i + 1] >= aft;
+  const top = sheet(g, 'naboo-upper-skin', rows(crownColumns, over), chrome, 1,
+    (i, j) => j === 2 && inSpan(i, SLOT.fore, SLOT.aft));
+  const centre = Math.floor(bellyColumns(1).length / 2);
+  const opening = (i, j) => j >= centre - 2 && j < centre + 2 && inSpan(i, HOLE[1], HOLE[0]);
+  const underside = rows(bellyColumns, under);
+  sheet(g, 'naboo-lower-skin', underside, chrome, -1, opening);
+  const closed = sheet(g, 'naboo-closed-ramp-skin', underside, chrome, -1, (i, j) => !opening(i, j));
+  return { top, closed, slotRows: zs.filter((z) => z <= SLOT.fore && z >= SLOT.aft) };
 }
 
-// The slot's trough under its opening: walls down from the skin's cut edges to a level floor, dark
-// machinery inside, and the lift's pale plate at its aft end with a seam across it.
-function trough(g, mats) {
-  const into = { wall: bin(), floor: bin(), lift: bin() };
-  const zs = [SLOT.fore, ...stations().filter((z) => z < SLOT.fore - 1e-6 && z > SLOT.aft + 1e-6), SLOT.aft];
-  const edge = (f, z) => [-f * width(z), over(-f * width(z), z), z];
-  const low = Math.min(...zs.flatMap((z) => [SLOT.outer, SLOT.inner].map((f) => edge(f, z)[1]))) - SLOT.deep;
-  const foot = (p) => [p[0], low, p[2]];
-  for (let k = 0; k < zs.length - 1; k += 1) {
-    const [z0, z1] = [zs[k], zs[k + 1]];
-    for (const [f, faces] of [[SLOT.outer, [1, 0, 0]], [SLOT.inner, [-1, 0, 0]]]) {
-      const [p, q] = [edge(f, z0), edge(f, z1)];
-      quad(into.wall, [p, q, foot(q), foot(p)], faces);
-    }
-    const corners = [edge(SLOT.outer, z0), edge(SLOT.inner, z0), edge(SLOT.inner, z1), edge(SLOT.outer, z1)].map(foot);
-    quad(z1 < SLOT.aft + SLOT.lift ? into.lift : into.floor, corners, [0, 1, 0]);
-  }
-  for (const [z, faces] of [[SLOT.fore, [0, 0, -1]], [SLOT.aft, [0, 0, 1]]]) {
-    const [p, q] = [edge(SLOT.outer, z), edge(SLOT.inner, z)];
-    quad(into.wall, [p, q, foot(q), foot(p)], faces);
-  }
-  const z = SLOT.aft + SLOT.lift;
-  const [p, q] = [edge(SLOT.outer, z), edge(SLOT.inner, z)].map((e) => [e[0], low + 0.012, z]);
-  quad(into.wall, [p, q, [q[0], q[1], z - 0.03], [p[0], p[1], z - 0.03]], [0, 1, 0]);
-  mesh(g, into.wall, mats.edge, 'naboo-astromech-slot');
-  mesh(g, into.floor, mats.recess, 'naboo-astromech-floor');
-  mesh(g, into.lift, mats.lift, 'naboo-astromech-lift');
-}
-
-///////////////
-// The wings and their swan necks
-///////////////
-
-// Along the span x, from inside the body out into the pod: the leading and trailing edges (lines.js
-// WING), the thickness thinning to the tip and swelling a little in the neck, and the height of its
-// middle, level with the chine and curling up into the pod's inboard flank behind the bulb.
-const [LEAD_ROOT, LEAD_TIP] = WING.lead;
-const [TRAIL_ROOT, TRAIL_TIP] = WING.trail;
-const TIP = LEAD_TIP[0];
-const INTO = POD.x - 0.35;                          // how far the neck runs on into the pod
-const smooth = (t) => {
-  const k = Math.min(1, Math.max(0, t));
-  return k * k * (3 - 2 * k);
-};
-function lead(x) {
-  if (x <= LEAD_ROOT[0]) return LEAD_ROOT[1];
-  if (x <= TIP) return LEAD_ROOT[1] + (LEAD_TIP[1] - LEAD_ROOT[1]) * (1 - (1 - (x - LEAD_ROOT[0]) / (TIP - LEAD_ROOT[0])) ** 1.4);
-  return LEAD_TIP[1] - 0.4 * ((x - TIP) / (INTO - TIP));
-}
-function trail(x) {
-  if (x <= TRAIL_ROOT[0]) return TRAIL_ROOT[1];
-  if (x <= TIP) return TRAIL_ROOT[1] + (TRAIL_TIP[1] - TRAIL_ROOT[1]) * ((x - TRAIL_ROOT[0]) / (TIP - TRAIL_ROOT[0])) ** 1.2;
-  return TRAIL_TIP[1] + 0.6 * ((x - TIP) / (INTO - TIP));
-}
-const thick = (x) => (x <= 2.4 ? WING.root : x <= TIP ? WING.root + (WING.tip - WING.root) * smooth((x - 2.4) / (TIP - 2.4)) : WING.tip + 0.07 * smooth((x - TIP) / (INTO - TIP)));
-// The swan neck: the wing dips under the chine past the body, then curls up into the pod (02, 09, 14).
-const level = (x) => {
-  const t = (x - 2.6) / (INTO - 2.6);
-  return 2.26 - 0.2 * Math.sin(Math.PI * Math.min(1, Math.max(0, t / 0.75))) + (POD.y - 2.2) * smooth((t - 0.4) / 0.6);
-};
-const SPAN = [1.2, 1.8, 2.3, 2.7, 3.0, 3.25, 3.48, 3.68, 3.86, 4.02, 4.17, 4.32, 4.45, INTO];
-const CHORD = Array.from({ length: 13 }, (_, i) => (1 - Math.cos((Math.PI * i) / 12)) / 2);
-
-function wings(g, chrome) {
+function trough(g, mats, zs) {
+  const rim = bin();
+  const wall = bin();
+  const floor = bin();
+  const hardware = bin();
+  const bevel = bin();
+  const lift = bin();
+  const lamps = bin();
+  const { x, z: liftZ, radius, deck: low } = SERVICE_LIFT;
+  const border = (px, pz) => [px, over(px, pz), pz];
   for (const side of [-1, 1]) {
-    for (const face of [1, -1]) {
-      const rows = CHORD.map((v) => SPAN.map((x) => {
-        const z = lead(x) + (trail(x) - lead(x)) * v;
-        return [side * x, level(x) + face * (thick(x) / 2) * Math.sin(Math.PI * v) ** 0.6, z];
-      }));
-      sheet(g, rows, chrome, [0, face, 0]);
+    const edge = side < 0 ? SLOT.outer : SLOT.inner;
+    const upper = (z) => border(edge, z);
+    const insideZ = (z) => Math.min(SLOT.fore - RIM, Math.max(SLOT.aft + RIM, z));
+    const sill = (z) => [edge - side * RIM, Math.max(low + 0.055, over(edge, z) - 0.07), insideZ(z)];
+    const foot = (z) => [edge - side * RIM, low, insideZ(z)];
+    for (let i = 0; i < zs.length - 1; i += 1) {
+      const [a, b] = [zs[i], zs[i + 1]];
+      quad(rim, [upper(a), upper(b), sill(b), sill(a)], [-side, 1, 0]);
+      quad(wall, [sill(a), sill(b), foot(b), foot(a)], [-side, 0, 0]);
+    }
+    rod(hardware, [edge - side * 0.073, low + 0.095, SLOT.aft + 0.14],
+      [edge - side * 0.073, low + 0.095, SLOT.fore - 0.12], 0.018, 8);
+  }
+  for (const side of [-1, 1]) {
+    const z = side < 0 ? SLOT.aft : SLOT.fore;
+    const a = border(SLOT.outer, z);
+    const b = border(SLOT.inner, z);
+    const c = [SLOT.inner - RIM, b[1] - 0.07, z - side * RIM];
+    const d = [SLOT.outer + RIM, a[1] - 0.07, z - side * RIM];
+    quad(rim, [a, b, c, d], [0, 1, -side]);
+    quad(wall, [d, c, [c[0], low, c[2]], [d[0], low, d[2]]], [0, 0, -side]);
+  }
+  const [a, b] = [SLOT.outer + RIM, SLOT.inner - RIM];
+  const outline = [[a, SLOT.fore - RIM], [a, SLOT.aft + RIM], [b, SLOT.aft + RIM], [b, SLOT.fore - RIM]];
+  const ring = Array.from({ length: 24 }, (_, i) => {
+    const t = i * Math.PI / 12;
+    return [x + Math.cos(t) * radius, liftZ + Math.sin(t) * radius];
+  });
+  const vectors = (points) => points.map(([px, pz]) => new THREE.Vector2(px, pz));
+  const points = [...outline, ...ring];
+  for (const triangle of THREE.ShapeUtils.triangulateShape(vectors(outline), [vectors(ring)])) {
+    for (const index of triangle.reverse()) {
+      const [px, pz] = points[index];
+      floor.position.push(px, low, pz);
+      floor.normal.push(0, 1, 0);
+      floor.uv.push(0, 0);
     }
   }
+  for (const [i, p] of ring.entries()) {
+    const q = ring[(i + 1) % ring.length];
+    quad(wall, [[p[0], low, p[1]], [q[0], low, q[1]], [q[0], HINGE_Y, q[1]], [p[0], HINGE_Y, p[1]]],
+      [x - (p[0] + q[0]) / 2, 0, liftZ - (p[1] + q[1]) / 2]);
+  }
+  roundel(lift, [0, 0.002, 0], [0, 1, 0], radius - 0.012, 24);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i += 1) cube(bevel, 0.15, 0.025, 0.045, x + side * 0.24, low + 0.014, -4.47 - i * 0.21);
+  }
+  cube(hardware, 0.54, 0.19, 0.14, x, low + 0.105, SLOT.fore - 0.12);
+  for (let i = 0; i < 6; i += 1) {
+    const cx = x - 0.185 + i * 0.074;
+    cube(bevel, 0.051, 0.092, 0.024, cx, low + 0.117, SLOT.fore - 0.202);
+    if (i % 2 === 0) roundel(lamps, [cx, low + 0.139, SLOT.fore - 0.216], [0, 0, -1], 0.011, 8);
+  }
+  cube(bevel, 0.38, 0.019, 0.025, x, low + 0.21, SLOT.fore - 0.155);
+  for (const side of [-1, 1]) {
+    const rail = x + side * 0.33;
+    rod(bevel, [rail, low + 0.136, SLOT.aft + 0.17], [rail, low + 0.136, SLOT.fore - 0.16], 0.011, 8);
+    for (const z of [-4.7, -5.34, -5.58]) {
+      cube(hardware, 0.055, 0.085, 0.083, rail, low + 0.116, z, ['-v']);
+    }
+  }
+  for (const v of [0, 1, 2]) {
+    const z = SLOT.fore - 0.48 - v * 0.28;
+    cube(hardware, 0.52, 0.035, 0.15, x, low + 0.016, z);
+    rod(bevel, [x - 0.19, low + 0.045, z - 0.02], [x + 0.19, low + 0.045, z - 0.02], 0.019, 6);
+    roundel(lamps, [x - 0.18, low + 0.040, z + 0.033], [0, 1, 0], 0.015, 8);
+  }
+  mesh(g, rim, mats.chrome, 'naboo-trench-rim');
+  mesh(g, wall, mats.fitting, 'naboo-trench-reveal');
+  mesh(g, floor, mats.recess, 'naboo-trench-bed');
+  mesh(g, hardware, mats.edge, 'naboo-trench-hardware');
+  mesh(g, bevel, mats.fitting, 'naboo-trench-treads');
+  const platform = mesh(g, lift, mats.fitting, 'naboo-trench-platform');
+  platform.position.set(x, HINGE_Y, liftZ);
+  mesh(g, lamps, mats.serviceLamp, 'naboo-trench-indicators');
+  return platform;
 }
 
 ///////////////
 // The engine pods
 ///////////////
 
-const pod = curve(POD_PROFILE);
-const STERN = -10.25;                               // where the pod's fairing ends in its glowing stern point
-const TAIL_TIP = POD_PROFILE.at(-1)[0];             // the stern point's tip, z
-const CONE = -0.3;                                  // where the cone at the pod's front meets the bulb
-const ROUND = 24;                                   // points round each pod
 
-// A body of revolution along z about [x, y]: radius r at each z of `zs`, its faces outward.
-function lathe(parent, x, y, zs, r, material) {
-  const outline = zs.slice().sort((a, b) => a - b).map((z) => new THREE.Vector2(Math.max(0, r(z)), z));
+const CONE = -1.54;
+const STERN = -8.54;
+const SPIKE_TIP = POD.spike[1];
+const ROUND = 24;
+const POD_PROFILE = [
+  [-0.16, 0], [-0.21, 0.21], [-0.43, 0.46], [-0.82, 0.72], [CONE, 0.94], [-2.28, 1.035], [-3.18, 1.075],
+  [-4.15, 0.98], [-5.18, 0.86], [-6.15, 0.68], [-7.26, 0.47], [-8.06, 0.33], [STERN, 0.29],
+];
+const pod = curve(POD_PROFILE);
+
+// The centre cone, deep bulb and narrowing rear fairing share one cut profile.
+function lathe(parent, name, x, y, zs, radius, material) {
+  const outline = zs.map((z) => new THREE.Vector2(Math.max(0, radius(z)), z));
   const geometry = new THREE.LatheGeometry(outline, ROUND);
   geometry.rotateX(Math.PI / 2);
   const made = new THREE.Mesh(geometry, material);
+  made.name = name;
   made.position.set(x, y, 0);
   made.castShadow = true;
-  parent.add(made);
-  return made;
-}
-
-// A thin dark band round a pod at z, a seam in the chrome.
-function ring(parent, x, y, z, r, material) {
-  const made = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.012, ROUND, 1, true), material);
-  made.rotation.x = Math.PI / 2;
-  made.position.set(x, y, z);
+  made.receiveShadow = true;
   parent.add(made);
   return made;
 }
 
 const IDLE = new THREE.Color('#FFD3E6');            // the stern points' pink-white glow, landed (frame 03)
 const CORE = new THREE.Color('#5C86FF');            // the blue of the burning disc over the stern, in flight (frame 12)
-const HOT = new THREE.Color('#86AEFF');             // their blue-white burn in flight (frames 10, 12)
+const HOT = new THREE.Color('#3165FF');             // the two blue rings in flight (frames 14, 15)
 const WASH = '#A77BFF';                             // the repulsors' violet wash, lifting and landing (frame 01)
-const PORT_FLARE = new THREE.Color('#C3A2FF');      // the flares head-on in flight: violet-white to port,
-const STARBOARD_FLARE = new THREE.Color('#FFD27A'); // yellow-white to starboard, hiding the hull (frame 14)
 
-function pods(g, chrome, seamDark) {
+
+function pods(g, mats) {
   const burns = [];
-  const bulb = [CONE, -0.55, -0.8, -1.1, -1.5, -1.9, -2.3, -2.75, -3.2, -3.7, -4.2, -4.85, -5.5, -6.25, -7.0, -7.75, -8.5, -9.1, -9.6, -9.95, STERN];
+  const bulb = [...POD_PROFILE.map(([z]) => z), ...between(CONE, STERN, 7).slice(1)]
+    .sort((a, b) => a - b).filter((z, i, zs) => i === 0 || z - zs[i - 1] > 0.035);
   for (const side of [-1, 1]) {
     const [x, y] = [side * POD.x, POD.y];
-    lathe(g, x, y, [POD_PROFILE[0][0], 0.0, CONE], pod, chrome);
-    lathe(g, x, y, bulb, pod, chrome);
-    // The seams: where the cone meets the bulb, and round the fairing behind it (frame 08).
-    for (const z of [CONE - 0.01, -4.0, -7.4]) ring(g, x, y, z, pod(z) + 0.003, seamDark);
-    // The stern point, glowing; the spike behind it; the halo round the burning face and the flare
-    // thrown in flight, seen from any side.
-    const face = new THREE.MeshBasicMaterial({ color: IDLE.clone(), toneMapped: false });
-    lathe(g, x, y, [STERN, (STERN + TAIL_TIP) / 2, TAIL_TIP], (z) => pod(z) + 0.004, face);
-    // The hard round disc of the burn across the fairing's whole stern face (frame 12).
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(pod(STERN) + 0.01, ROUND), face);
-    disc.position.set(x, y, STERN - 0.02);
+    lathe(g, 'naboo-nacelle', x, y, bulb, pod, mats.chrome);
+    for (const z of [CONE, -7.35]) {
+      lathe(g, 'naboo-nacelle-seam', x, y, [z - 0.012, z + 0.012], (p) => pod(p) + 0.006, mats.seam);
+    }
+    const collar = (z) => z < STERN - 0.09 ? 0.26 : 0.299;
+    lathe(g, 'naboo-nozzle-rim', x, y, [STERN - 0.12, STERN - 0.075, STERN + 0.035], collar, mats.fitting);
+    const nozzle = new THREE.MeshBasicMaterial({ color: IDLE.clone(), toneMapped: false });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.252, ROUND), nozzle);
+    disc.name = 'naboo-nozzle';
+    disc.position.set(x, y, STERN - 0.112);
     disc.rotation.y = Math.PI;
     g.add(disc);
-    const spike = cyl(g, 0.045, 0.006, POD.spike[0] - POD.spike[1], chrome, x, y, (POD.spike[0] + POD.spike[1]) / 2, 8, false);
+    const spike = cyl(g, 0.11, 0.004, STERN - SPIKE_TIP, mats.chrome, x, y, (STERN + SPIKE_TIP) / 2, 12, false);
+    spike.name = 'naboo-drive-spike';
     spike.rotation.x = Math.PI / 2;
-    const halo = glow(g, '#FFFFFF', 1.6, x, y, STERN - 0.2, 0.5);
+    const face = new THREE.MeshBasicMaterial({ color: IDLE.clone(), toneMapped: false });
+    const tip = new THREE.Mesh(new THREE.RingGeometry(0.106, 0.141, 18), face);
+    tip.name = 'naboo-igniter';
+    tip.position.set(x, y, STERN - 0.14);
+    tip.rotation.y = Math.PI;
+    g.add(tip);
+    const halo = glow(g, '#FFFFFF', 1, x, y, STERN - 0.27, 0);
     const core = glow(g, '#FFFFFF', 1, x, y, STERN - 0.12, 0);
-    const flare = glow(g, '#FFFFFF', 1, x, y, TAIL_TIP - 0.25, 0);
+    const flare = glow(g, '#FFFFFF', 1, x, y, STERN - 0.22, 0);
     halo.material.color.copy(IDLE);
     core.material.color.copy(CORE);
-    // The flare blinds only an eye nearly straight astern of the pod (frame 14); from off the axis the
-    // burning disc and its halo show round the stern (frame 12).
     const astern = new THREE.Vector3();
     const axis = new THREE.Vector3();
     flare.onBeforeRender = (renderer, scene, camera) => {
       flare.getWorldPosition(astern);
       astern.subVectors(camera.position, astern).normalize();
       axis.set(0, 0, -1).transformDirection(g.matrixWorld);
-      const k = Math.min(1, Math.max(0, (astern.dot(axis) - 0.95) / 0.04));
-      flare.material.opacity = (flare.userData.burning ?? 0) * k * k * (3 - 2 * k);
+      flare.material.opacity = (flare.userData.burning ?? 0) * smooth((astern.dot(axis) - 0.88) / 0.11);
     };
-    burns.push({ face, halo, core, flare, tint: side > 0 ? PORT_FLARE : STARBOARD_FLARE });
+    burns.push({ face, tip, halo, core, flare, nozzle });
   }
   return burns;
 }
@@ -467,94 +485,72 @@ function pods(g, chrome, seamDark) {
 // The belly, and what is set in the skin
 ///////////////
 
+
 function skinWork(g, mats) {
-  const into = { lamp: bin(), bay: bin(), seam: bin(), glass: bin(), lift: bin() };
-  // Six round lamps set flush in the mirrored belly (frame 07).
-  for (const [x, z] of [[0.62, 9.9], [-0.62, 9.9], [1.55, -1.9], [-1.55, -1.9], [1.25, -5.4], [-1.25, -5.4]]) {
-    decal(into.seam, under, x, z, 0.2, 0.2, 0.005, -1, 14);
-    decal(into.lamp, under, x, z, 0.13, 0.13, 0.009, -1, 14);
+  const lamp = bin();
+  const bezel = bin();
+  const seams = bin();
+  const glass = bin();
+  for (const [x, z] of [[0.9, -0.45], [-0.9, -0.45], [1.27, -2.6], [-1.27, -2.6], [1.52, -4.64], [-1.52, -4.64]]) {
+    decal(bezel, under, x, z, 0.118, 0.118, 0.017, -1);
+    decal(lamp, under, x, z, 0.105, 0.105, 0.022, -1);
+    glow(g, '#E2E7FF', 0.31, x, under(x, z) - 0.044, z, 0.34);
   }
-  // The small oval port on each flank behind the nose (frames 01, 02).
-  for (const s of [-1, 1]) {
-    decal(into.seam, over, s * 1.42, 6.4, 0.17, 0.3, 0.008, 1, 16);
-    decal(into.glass, over, s * 1.42, 6.4, 0.12, 0.24, 0.012, 1, 16);
+  for (const side of [-1, 1]) {
+    const x = side * 1.48;
+    decal(bezel, over, x, 6.25, 0.095, 0.255, 0.016, 1, 18);
+    decal(glass, over, x, 6.25, 0.067, 0.209, 0.022, 1, 18);
   }
-  // Two short dark slots on the upper body by the dome (frame 06).
-  for (const s of [-1, 1]) decal(into.glass, over, s * 1.72, -0.75, 0.035, 0.3, 0.01, 1, 8, true);
-  // The long, shallow panel on the forward upper face, either side of the middle (frame 02).
-  for (const s of [-1, 1]) {
-    const outline = [[0.32, 11.3], [0.95, 11.45], [1.62, 7.0], [0.62, 7.0]].map(([x, z]) => [s * x, z]);
-    for (let k = 0; k < 4; k += 1) seam(into.seam, over, outline[k], outline[(k + 1) % 4], 0.03, 0.006);
+  const perimeter = [
+    [-0.37, 11.76], [-0.46, 11.62], [-0.81, 8.12], [-0.81, 7.82], [-0.71, 7.66],
+    [0.71, 7.66], [0.81, 7.82], [0.81, 8.12], [0.46, 11.62], [0.37, 11.76],
+  ];
+  for (let i = 0; i < perimeter.length; i += 1) {
+    seam(seams, over, perimeter[i], perimeter[(i + 1) % perimeter.length], 0.018, 0.01);
   }
-  // The astromech slot: one long recess along the upper hull aft beside the starboard pod's
-  // fairing, its lift waiting empty at its floor, fine seams round it (frame 08).
-  // The recess itself is cut in the skin (body, trough); these are the seams round it.
-  const [a, b] = [SLOT.inner - 0.04, SLOT.outer + 0.04];
-  const along = [SLOT.fore + 0.15, ...stations().filter((z) => z < SLOT.fore && z > SLOT.aft), SLOT.aft - 0.15];
-  const x = (f, z) => -f * width(z);
-  for (const f of [a, b]) for (let k = 0; k < along.length - 1; k += 1) seam(into.seam, over, [x(f, along[k]), along[k]], [x(f, along[k + 1]), along[k + 1]], 0.022, 0.007);
-  for (const z of [along[0], along.at(-1)]) seam(into.seam, over, [x(a, z), z], [x(b, z), z], 0.022, 0.007);
-  mesh(g, into.lamp, mats.lamp, 'naboo-belly-lamps');
-  mesh(g, into.seam, mats.seam, 'naboo-seams');
-  mesh(g, into.glass, mats.glass, 'naboo-ports');
-  // A pair of round bulges under the body between the legs (frame 09).
-  for (const s of [-1, 1]) {
-    const z = -1.0;
-    const x = s * 0.85;
-    const bulge = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mats.chrome);
-    bulge.scale.y = 0.7;
-    bulge.position.set(x, under(x, z) + 0.06, z);
-    g.add(bulge);
-  }
-  // Under each wing by its pod, the dark struts and the cluster of parts the gear folds into (01, 09).
-  const gear = bin();
-  for (const s of [-1, 1]) {
-    const y = level(3.6) - thick(3.6) / 2;
-    for (const [x, z, hx, hy, hz] of [[3.55, -4.1, 0.22, 0.12, 0.5], [3.3, -4.9, 0.14, 0.09, 0.28], [3.8, -3.6, 0.1, 0.08, 0.2]]) {
-      const [cx, cy, cz] = [s * x, y - hy + 0.02, z];
-      quad(gear, [[cx - hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz + hz], [cx - hx, cy - hy, cz + hz]], [0, -1, 0]);
-      for (const k of [-1, 1]) {
-        quad(gear, [[cx + k * hx, cy - hy, cz - hz], [cx + k * hx, cy + hy, cz - hz], [cx + k * hx, cy + hy, cz + hz], [cx + k * hx, cy - hy, cz + hz]], [k, 0, 0]);
-        quad(gear, [[cx - hx, cy - hy, cz + k * hz], [cx + hx, cy - hy, cz + k * hz], [cx + hx, cy + hy, cz + k * hz], [cx - hx, cy + hy, cz + k * hz]], [0, 0, k]);
-      }
+  for (const side of [-1, 1]) {
+    const run = [[0.34, 0.66], [0.56, -0.45], [1.14, -2.12], [1.64, -3.57], [1.71, -4.6], [1.52, -5.46], [0.96, -6.32]];
+    for (let i = 0; i < run.length - 1; i += 1) {
+      const [ax, az] = run[i];
+      const [bx, bz] = run[i + 1];
+      seam(seams, under, [side * ax, az], [side * bx, bz], 0.013, 0.019, -1);
     }
-    rod(gear, [s * 3.2, y - 0.02, -3.3], [s * 3.75, y - 0.3, -4.6], 0.035, 6);
-    rod(gear, [s * 3.95, y - 0.02, -3.2], [s * 3.6, y - 0.26, -4.5], 0.03, 6);
   }
-  mesh(g, gear, mats.dark, 'naboo-wing-gear');
+  mesh(g, lamp, mats.lamp, 'naboo-belly-lamps');
+  mesh(g, bezel, mats.fitting, 'naboo-flush-rims');
+  mesh(g, seams, mats.seam, 'naboo-hull-panel-seams');
+  mesh(g, glass, mats.port, 'naboo-flank-ports');
 }
 
-// The five small dark panes across the dome's forward face (frames 01, 02): each a trapezoid on the
-// skin, the outer ones leaning out, `tall` high about the panes' line.
+// Place five smoked trapezoids over the curved forward dome. Their lower and upper edges follow
+// the crown's falloff towards the wings, with the hull chrome visible between them.
 function panes(g, glass) {
-  const into = bin();
-  const { count, wide, tall } = DOME.panes;
-  const pitch = wide + 0.09;
-  // Where, going aft from the dome's front, the skin at x rises to height h.
-  const reach = (x, h) => {
+  const zAt = (x, h) => {
     let lo = DOME.crest;
-    let hi = DOME.from;
-    for (let i = 0; i < 30; i += 1) {
+    let hi = DOME.from + 0.15;
+    for (let i = 0; i < 22; i += 1) {
       const mid = (lo + hi) / 2;
       if (over(x, mid) > h) lo = mid;
       else hi = mid;
     }
-    return lo;
+    return (lo + hi) / 2;
   };
-  // Each pane's head sits a little under the dome's crown at its x and its foot `tall` below, so
-  // the outer panes follow the dome's fall to its sides and all five stand on its forward face.
-  const at = (x, below) => {
-    const z = reach(x, over(x, DOME.crest) - below);
-    return [x, over(x, z) + 0.012, z + 0.01];
-  };
-  for (let k = 0; k < count; k += 1) {
-    const c = (k - (count - 1) / 2) * pitch;
-    const lean = c * 0.14;
-    const foot = [c - wide / 2, c + wide / 2];
-    const head = [c - wide * 0.38 + lean, c + wide * 0.38 + lean];
-    quad(into, [at(foot[0], 0.1 + tall), at(foot[1], 0.1 + tall), at(head[1], 0.1), at(head[0], 0.1)], [0, 0.5, 1]);
+  for (let i = -2; i <= 2; i += 1) {
+    const c = i * 0.62;
+    const rows = [];
+    for (let v = 0; v <= 8; v += 1) {
+      const t = v / 8;
+      const row = [];
+      for (let u = 0; u <= 6; u += 1) {
+        const x = c - i * 0.038 * t + (u / 6 - 0.5) * (0.5 - 0.105 * t);
+        const h = over(x, DOME.crest) - 0.125 - 0.365 * (1 - t);
+        const z = zAt(x, h);
+        row.push([x, over(x, z) + 0.017, z + 0.02]);
+      }
+      rows.push(row);
+    }
+    sheet(g, 'naboo-dome-pane', rows, glass, 1);
   }
-  mesh(g, into, glass, 'naboo-dome-panes');
 }
 
 ///////////////
@@ -579,66 +575,155 @@ function blade(into, a, b, w0, w1, t, side = [1, 0, 0]) {
   }
 }
 
-// One leg (frames 02, 09, 16, 17): from a dark mount in the skin a broad, flat chrome blade down to
-// one clear knee joint, a hydraulic ram from the mount to the lower blade, and the lower blade
-// tapering down and back to a single long pointed foot lying on the deck, its point aft. The lower
-// blade turns on the knee (`shin`), so it folds up toward the hull as the gear goes. The leg's bay,
-// a dark recess round its mount, is part of the leg and closes with it.
-function gearLeg(g, mats, { hip, knee, ankle, toe, heel, bay }) {
-  const unit = leg(g, hip);
-  const heap = { chrome: bin(), dark: bin() };
-  if (bay) {
-    decal(heap.dark, under, hip[0], hip[2], bay[0], bay[1], 0.008, -1, 16);
+
+const along = (a, b, t) => a.map((v, i) => THREE.MathUtils.lerp(v, b[i], t));
+const axle = (into, c, half, r, segments = 12) => {
+  const a = [c[0] - half, c[1], c[2]];
+  const b = [c[0] + half, c[1], c[2]];
+  rod(into, a, b, r, segments);
+  roundel(into, a, [-1, 0, 0], r, segments);
+  roundel(into, b, [1, 0, 0], r, segments);
+};
+
+function receiver(g, mats, hip, mountedOnPod) {
+  const rim = bin();
+  const panels = bin();
+  const joint = bin();
+  const [x, y, z] = hip;
+  const h = (px, pz) => mountedOnPod
+    ? POD.y - Math.sqrt(Math.max(0, pod(pz) ** 2 - (px - x) ** 2))
+    : under(px, pz);
+  decal(rim, h, x, z, 0.33, 0.52, 0.017, -1, 18);
+  decal(panels, h, x, z, 0.278, 0.445, 0.022, -1, 18);
+  for (const s of [-1, 1]) {
+    rod(joint, [x + s * 0.19, y - 0.052, z - 0.22], [x + s * 0.19, y - 0.028, z + 0.22], 0.026, 8);
   }
-  blade(heap.dark, [hip[0], hip[1] + 0.12, hip[2]], [hip[0], hip[1] - 0.1, hip[2]], 0.5, 0.42, 0.22);
-  blade(heap.chrome, [hip[0], hip[1] - 0.06, hip[2]], knee, 0.36, 0.26, 0.09);
-  rod(heap.dark, [knee[0] - 0.1, knee[1], knee[2]], [knee[0] + 0.1, knee[1], knee[2]], 0.12, 12);
-  const ram = [hip[0], hip[1] - 0.05, hip[2] - 0.3 * Math.sign(knee[2] - ankle[2] || 1)];
-  const low = [0, 1, 2].map((d) => knee[d] + (ankle[d] - knee[d]) * 0.45);
-  rod(heap.dark, ram, [0, 1, 2].map((d) => ram[d] + (low[d] - ram[d]) * 0.55), 0.045, 8);
-  mesh(unit, heap.chrome, mats.chrome, 'naboo-leg');
-  mesh(unit, heap.dark, mats.dark, 'naboo-leg-joints');
-  const shin = new THREE.Group();
-  shin.position.set(...knee);
-  unit.add(shin);
-  const local = (p) => [p[0] - knee[0], p[1] - knee[1], p[2] - knee[2]];
-  const part = { chrome: bin(), dark: bin() };
-  blade(part.chrome, local(knee), local(ankle), 0.26, 0.15, 0.08);
-  rod(part.chrome, local([0, 1, 2].map((d) => ram[d] + (low[d] - ram[d]) * 0.5)), local(low), 0.028, 8);
-  rod(part.dark, local([ankle[0] - 0.08, ankle[1], ankle[2]]), local([ankle[0] + 0.08, ankle[1], ankle[2]]), 0.07, 10);
-  // The foot: a long flat plate on the deck, pointed aft, its heel rounded under the ankle.
-  const foot = [heel, [toe[0], 0.06, (heel[2] + toe[2]) / 2], toe];
-  blade(part.chrome, local(foot[0]), local(foot[1]), 0.3, 0.26, 0.07, [0, 1, 0]);
-  blade(part.chrome, local(foot[1]), local(foot[2]), 0.26, 0.02, 0.05, [0, 1, 0]);
-  blade(part.chrome, local(ankle), local(foot[1]), 0.12, 0.1, 0.06);
-  mesh(shin, part.chrome, mats.chrome, 'naboo-leg-shin');
-  mesh(shin, part.dark, mats.dark, 'naboo-leg-ankle');
-  return { unit, shin, fold: -Math.sign(ankle[2] - knee[2] || -1) };
+  rod(joint, [x, y + 0.07, z], [x, y - 0.058, z], 0.145, 14);
+  roundel(joint, [x, y - 0.059, z], [0, -1, 0], 0.145, 14);
+  if (!mountedOnPod) {
+    const lamp = bin();
+    rod(rim, [x, y - 0.016, z + 0.29], [x, y - 0.091, z + 0.29], 0.115, 14);
+    roundel(lamp, [x, y - 0.092, z + 0.29], [0, -1, 0], 0.084, 14);
+    mesh(g, lamp, mats.lamp, 'naboo-strut-lamp');
+  }
+  mesh(g, rim, mats.fitting, 'naboo-strut-bay-rim');
+  mesh(g, panels, mats.recess, 'naboo-strut-bay');
+  mesh(g, joint, mats.satin, 'naboo-strut-mount');
 }
 
-// The three legs at lines.js's feet: one under the forward body just ahead of the ramp's foot, and
-// one under each pod; every leg angled down and back to a foot pointed aft.
+// An upper link, knee, lower link and separate hinged ski. The short rear brace and
+// telescoping piston use the same knee pose as the structural blades.
+function gearLeg(g, mats, { hip, knee, ankle, footZ, toPod }) {
+  const unit = leg(g, hip);
+  unit.name = 'naboo-landing-gear';
+  unit.position.set(...hip);
+  const upper = hinge(unit, 0, 0, 0);
+  const shin = hinge(upper, ...knee);
+  const shoe = hinge(shin, ...ankle);
+  receiver(g, mats, hip, toPod);
+
+  const main = bin();
+  const caps = bin();
+  const hardware = bin();
+  const inner = bin();
+  const start = [0, 0.015, 0.03];
+  const curve = [start, along(start, knee, 0.32), along(start, knee, 0.68), knee];
+  curve[1][2] -= 0.14;
+  curve[2][2] -= 0.16;
+  for (let i = 1; i < curve.length; i += 1) {
+    blade(main, curve[i - 1], curve[i], 0.31 - 0.024 * i, 0.286 - 0.024 * i, 0.17);
+  }
+  for (const s of [-1, 1]) {
+    const upperStart = [s * 0.079, -0.06, -0.205];
+    const upperEnd = [s * 0.079, knee[1] + 0.008, knee[2] - 0.064];
+    blade(caps, upperStart, upperEnd, 0.095, 0.18, 0.044);
+  }
+  axle(hardware, start, 0.128, 0.104);
+  axle(hardware, knee, 0.114, 0.133, 16);
+  axle(caps, knee, 0.131, 0.106, 16);
+  axle(inner, knee, 0.143, 0.055, 12);
+  soften(mesh(upper, main, mats.satin, 'naboo-gear-upper-link').geometry, 48);
+  mesh(upper, caps, mats.satin, 'naboo-gear-cheeks');
+  mesh(upper, hardware, mats.edge, 'naboo-gear-bushings');
+  mesh(upper, inner, mats.fitting, 'naboo-gear-knee-cap');
+
+  const lower = bin();
+  const lowers = bin();
+  const bend = along([0, 0, 0], ankle, 0.46);
+  bend[2] -= 0.13;
+  blade(lower, [0, 0, 0], bend, 0.255, 0.177, 0.134);
+  blade(lower, bend, ankle, 0.177, 0.109, 0.134);
+  const attachment = along([0, 0, 0], ankle, 0.57);
+  for (const s of [-1, 1]) {
+    rod(lowers, [s * 0.07, -0.1, -0.07], [s * 0.052, ankle[1] + 0.11, ankle[2] - 0.04], 0.025, 8);
+  }
+  axle(lowers, ankle, 0.087, 0.081);
+  axle(lowers, attachment, 0.106, 0.059);
+  soften(mesh(shin, lower, mats.satin, 'naboo-gear-lower-link').geometry, 48);
+  mesh(shin, lowers, mats.fitting, 'naboo-gear-lower-fittings');
+
+  const ski = bin();
+  const sole = bin();
+  const ankleY = hip[1] + knee[1] + ankle[1];
+  const flat = -ankleY;
+  const heel = [0, flat + 0.055, footZ + 0.29];
+  const mid = [0, flat + 0.067, footZ - 0.05];
+  const nose = [0, flat + 0.033, footZ - 1.06];
+  blade(ski, heel, mid, 0.18, 0.37, 0.076, [0, 1, 0]);
+  blade(ski, mid, nose, 0.37, 0.022, 0.057, [0, 1, 0]);
+  blade(ski, [0, -0.007, 0], mid, 0.125, 0.148, 0.084);
+  const prow = [0, flat + 0.074, footZ - 0.7];
+  const crown = [0, flat + 0.122, footZ - 0.14];
+  blade(ski, [0, flat + 0.087, footZ + 0.21], crown, 0.095, 0.21, 0.061, [0, 1, 0]);
+  blade(ski, crown, prow, 0.21, 0.035, 0.045, [0, 1, 0]);
+  for (const s of [-1, 1]) {
+    blade(sole, [s * 0.11, flat + 0.016, footZ + 0.11], [s * 0.075, flat + 0.016, footZ - 0.4], 0.064, 0.045, 0.032, [0, 1, 0]);
+  }
+  soften(mesh(shoe, ski, mats.chrome, 'naboo-landing-ski').geometry, 48);
+  mesh(shoe, sole, mats.edge, 'naboo-landing-treads');
+
+  const anchor = new THREE.Vector3(0.135, -0.1, -0.40);
+  const end = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  const vertical = new THREE.Vector3(0, 1, 0);
+  const sleeve = cyl(unit, 0.049, 0.058, 1, mats.fitting, 0, 0, 0, 12, false);
+  const piston = cyl(unit, 0.027, 0.027, 1, mats.chrome, 0, 0, 0, 10, false);
+  const adjust = (part, from, to) => {
+    part.position.copy(from).lerp(to, 0.5);
+    axis.subVectors(to, from);
+    part.scale.y = axis.length();
+    part.quaternion.setFromUnitVectors(vertical, axis.normalize());
+  };
+  const extension = new THREE.Vector3();
+  const side = Math.sign(knee[2] - ankle[2]);
+  unit.userData.gear.fold = (up) => {
+    upper.rotation.x = -side * 0.97 * smooth((up - 0.12) / 0.88);
+    shin.rotation.x = side * (0.65 * up + 1.28 * smooth(up / 0.88));
+    shoe.rotation.x = -(upper.rotation.x + shin.rotation.x) + side * 0.23 * smooth((up - 0.45) / 0.55);
+    end.set(0.107, attachment[1], attachment[2]).applyEuler(shin.rotation).add(shin.position).applyEuler(upper.rotation);
+    extension.copy(anchor).lerp(end, 0.62);
+    adjust(sleeve, anchor, extension);
+    extension.copy(anchor).lerp(end, 0.56);
+    adjust(piston, extension, end);
+    unit.scale.setScalar(1 - 0.96 * smooth((up - 0.63) / 0.37));
+    unit.visible = up < 0.99;
+  };
+  unit.userData.gear.fold(0);
+}
+
 function gear(g, mats) {
-  return FEET.map(([fx, fz]) => {
-    if (fz > 0) {
-      return gearLeg(g, mats, {
-        hip: [fx, under(fx, fz + 1.0) + 0.04, fz + 1.0],
-        knee: [fx, 1.05, fz + 1.3],
-        ankle: [fx, 0.16, fz + 0.15],
-        heel: [fx, 0.04, fz + 0.4],
-        toe: [fx, 0.03, fz - 0.95],
-        bay: [0.42, 0.7],
-      });
-    }
-    const hipY = POD.y - pod(-2.3) + 0.06;
-    return gearLeg(g, mats, {
-      hip: [fx, hipY, -2.3],
-      knee: [fx, 0.95, -2.05],
-      ankle: [fx, 0.16, fz + 0.15],
-      heel: [fx, 0.04, fz + 0.4],
-      toe: [fx, 0.03, fz - 0.95],
-    });
-  });
+  const fittings = new THREE.Group();
+  fittings.name = 'naboo-landing-fittings';
+  g.add(fittings);
+  for (const [x, z] of FEET) {
+    const toPod = z < 0;
+    const mountZ = toPod ? -2.62 : z + 0.49;
+    const hip = [x, (toPod ? POD.y - pod(mountZ) : under(x, mountZ)) + 0.06, mountZ];
+    const kneeY = toPod ? 0.84 : 0.96;
+    const knee = [0, kneeY - hip[1], toPod ? 0.26 : 0.47];
+    const ankle = [0, 0.18 - kneeY, z - hip[2] - knee[2] + 0.13];
+    gearLeg(fittings, mats, { hip, knee, ankle, footZ: -0.13, toPod });
+  }
 }
 
 ///////////////
@@ -652,14 +737,15 @@ function gear(g, mats) {
 function rampSlab(parent, mats) {
   const into = { face: bin(), under: bin(), side: bin() };
   const [w, l] = [RAMP_HALF, RAMP];
-  quad(into.face, [[-w, 0, 0], [w, 0, 0], [w, 0, l], [-w, 0, l]], [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
-  quad(into.under, [[-w, -SLAB, 0], [w, -SLAB, 0], [w, -SLAB, l], [-w, -SLAB, l]], [0, -1, 0]);
-  for (const s of [-1, 1]) quad(into.side, [[s * w, -SLAB, 0], [s * w, 0, 0], [s * w, 0, l], [s * w, -SLAB, l]], [s, 0, 0]);
+  const lipStart = l - 0.088;
+  quad(into.face, [[-w, 0, 0], [w, 0, 0], [w, 0, lipStart], [-w, 0, lipStart]], [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  quad(into.under, [[-w, -SLAB, 0], [w, -SLAB, 0], [w, -SLAB, lipStart], [-w, -SLAB, lipStart]], [0, -1, 0]);
+  for (const s of [-1, 1]) quad(into.side, [[s * w, -SLAB, 0], [s * w, 0, 0], [s * w, 0, l - 0.055], [s * w, -SLAB, l - 0.055]], [s, 0, 0]);
   quad(into.side, [[-w, -SLAB, 0], [w, -SLAB, 0], [w, 0, 0], [-w, 0, 0]], [0, 0, -1]);
   mesh(parent, into.face, mats.tread, 'naboo-ramp-tread');
-  mesh(parent, into.under, mats.chrome, 'naboo-ramp-skin');
+  mesh(parent, into.under, mats.edge, 'naboo-ramp-skin');
   mesh(parent, into.side, mats.edge, 'naboo-ramp-edges');
-  const lip = cyl(parent, 0.065, 0.065, 2 * w, mats.edge, 0, -SLAB + 0.065, l - 0.065, 12, false);
+  const lip = cyl(parent, 0.088, 0.088, 2 * w, mats.edge, 0, -0.047, l - 0.088, 16, false);
   lip.rotation.z = Math.PI / 2;
   const lamps = new THREE.Group();
   lamps.visible = false;
@@ -670,36 +756,40 @@ function rampSlab(parent, mats) {
   return lamps;
 }
 
-// The shallow housing under the belly the ramp hangs in (frames 10, 15): round the opening a flat
-// chrome face flush with the shut slab, faired out on every side into the belly's curve in the same
-// chrome, so that shut it reads as one unbroken mirror and nothing stands proud as a box.
-function housing(g, chrome) {
+
+// Small mirrored lips around the ramp cut. Their outside edge follows the belly, and the
+// inside stays at the ramp's closed height where the two grille plates meet it.
+function housing(g, mats) {
   const into = bin();
-  const [aft, fore] = [HOLE[0] - 0.15, HOLE[1]];
-  const along = [aft, ...Array.from({ length: 9 }, (_, i) => HOLE[0] + (RAMP * i) / 8)];
-  const skin = (x, z) => under(x, z) + 0.01;
-  const out = HOUSING + 0.9;
-  for (let i = 0; i < along.length - 1; i += 1) {
-    const [z0, z1] = [along[i], along[i + 1]];
-    for (const s of [-1, 1]) {
-      const a = z0 < HOLE[0] - 1e-6 ? 0 : s * HOLE_HALF;
-      quad(into, [[a, FLUSH, z0], [s * HOUSING, FLUSH, z0], [s * HOUSING, FLUSH, z1], [a, FLUSH, z1]], [0, -1, 0]);
-      quad(into, [[s * HOUSING, FLUSH, z0], [s * out, skin(out, z0), z0], [s * out, skin(out, z1), z1], [s * HOUSING, FLUSH, z1]], [0, -1, 0]);
+  const bearing = bin();
+  const fore = HOLE[1];
+  const aft = HOLE[0];
+  const zs = stations(HOLE).filter((z) => z >= aft && z <= fore);
+  for (const side of [-1, 1]) {
+    const pivotX = side * HOUSING;
+    const lipX = side * (HOUSING + 0.16);
+    const innerX = side * (RAMP_HALF + 0.005);
+    const at = (x, z) => [x, under(x, z) + 0.003, z];
+    for (let i = 0; i < zs.length - 1; i += 1) {
+      const [a, b] = [zs[i], zs[i + 1]];
+      const blend = (x, z) => [x, under(x, z) + 0.009, z];
+      const p = blend(pivotX, a);
+      const q = blend(pivotX, b);
+      quad(into, [at(innerX, a), at(innerX, b), q, p], [0, -1, 0]);
+      quad(into, [p, q, at(lipX, b), at(lipX, a)], [0, -1, 0]);
+      quad(bearing, [[innerX, FLUSH, a], [innerX, FLUSH, b], at(innerX, b), at(innerX, a)], [-side, 0, 0]);
     }
   }
-  const back = aft - 1.1;
-  const front = fore + 1.1;
-  const across = [-out, -HOUSING, -HOLE_HALF, 0, HOLE_HALF, HOUSING, out];
-  for (let i = 0; i < across.length - 1; i += 1) {
-    const [x0, x1] = [across[i], across[i + 1]];
-    const lowAt = (x) => (Math.abs(x) <= HOUSING + 1e-6 ? FLUSH : skin(x, aft));
-    quad(into, [[x0, lowAt(x0), aft], [x1, lowAt(x1), aft], [x1, skin(x1, back), back], [x0, skin(x0, back), back]], [0, -1, 0]);
-    if (Math.abs(x0) >= HOLE_HALF - 1e-6 && Math.abs(x1) >= HOLE_HALF - 1e-6) {
-      const lowF = (x) => (Math.abs(x) <= HOUSING + 1e-6 ? FLUSH : skin(x, fore));
-      quad(into, [[x0, lowF(x0), fore], [x1, lowF(x1), fore], [x1, skin(x1, front), front], [x0, skin(x0, front), front]], [0, -1, 0]);
+  for (const [z, s] of [[aft, -1], [fore, 1]]) {
+    const w = HOUSING + 0.05;
+    for (const x of between(-w, w, 10)) {
+      const b = x + w / 5;
+      const end = z + s * (s > 0 ? 0.53 : 0.34);
+      quad(into, [[x, under(x, z) + 0.008, z], [b, under(b, z) + 0.008, z], [b, under(b, end) + 0.006, end], [x, under(x, end) + 0.006, end]], [0, -1, 0]);
     }
   }
-  mesh(g, into, chrome, 'naboo-ramp-housing');
+  soften(mesh(g, into, mats.chrome, 'naboo-ramp-housing').geometry, 58);
+  mesh(g, bearing, mats.recess, 'naboo-recessed-hinge-walls');
 }
 
 ///////////////
@@ -708,31 +798,58 @@ function housing(g, chrome) {
 
 const BURN_REST = 0.3;                              // how bright the engines show at rest on the berth
 
+// A broad neutral reflection keeps the chrome's curvature legible under a dark sky.
+function addChromeFill(chrome) {
+  chrome.onBeforeCompile = (shader) => {
+    const reflection = THREE.ShaderChunk.lights_fragment_maps.replace('radiance += iblRadiance;', `
+      vec3 hullFloorRay = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+      float silverLuma = dot(iblRadiance, vec3(0.2126, 0.7152, 0.0722));
+      float floorSight = smoothstep(0.13, 0.66, -hullFloorRay.y);
+      float floorBands = 0.5 + 0.5 * cos(17.0 * (hullFloorRay.x + 0.26 * hullFloorRay.z));
+      radiance += mix(iblRadiance, vec3(silverLuma), 0.58) * mix(1.0, 0.42 + 0.30 * floorBands, floorSight);
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', reflection).replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      vec3 hullReflect = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+      float hullCanopy = smoothstep(-0.14, 0.68, hullReflect.y);
+      float hullCeiling = pow(max(dot(hullReflect, vec3(-0.39, 0.82, -0.42)), 0.0), 9.0);
+      float hullStrip = exp(-160.0 * pow(hullReflect.y + 0.36 * hullReflect.z + 0.55, 2.0));
+      float hullWall = pow(max(dot(hullReflect, vec3(0.56, 0.45, 0.69)), 0.0), 6.0);
+      float hullDeck = pow(max(dot(hullReflect, vec3(-0.60, -0.55, -0.58)), 0.0), 4.0);
+      totalEmissiveRadiance += vec3(0.94, 0.99, 1.07) *
+        (0.008 + 0.020 * hullCanopy + 0.090 * hullWall + 0.055 * hullDeck + 0.115 * hullCeiling + 0.14 * hullStrip);
+    `);
+  };
+}
+
 export function build(g) {
-  const chrome = mirror(HULL.chrome, 0.04, 1, { shine: 1.1 });
+  const chrome = mirror(HULL.chrome, 0.095, 1, { shine: 1.08 });
+  addChromeFill(chrome);
   const mats = {
     chrome,
-    dark: mirror('#62676E', 0.32, 0.8, { shine: 0.9 }),
-    seam: new THREE.MeshStandardMaterial({ color: '#3C4148', roughness: 0.4, metalness: 0.7 }),
-    glass: mirror(HULL.visor, 0.08, 0.85, { shine: 0.8 }),
+    satin: mirror('#D6D9DF', 0.23, 0.72, { shine: 0.89 }),
+    fitting: mirror('#A9B0BA', 0.24, 0.72, { shine: 0.8 }),
+    seam: mirror('#636A72', 0.24, 0.66, { shine: 0.72 }),
+    glass: new THREE.MeshStandardMaterial({
+      color: '#131E28', roughness: 0.36, metalness: 0.25, emissive: '#111922', emissiveIntensity: 0.28,
+    }),
+    port: mirror(HULL.visor, 0.3, 0.4, { shine: 0.6 }),
     lamp: basic(GLOWS.white, { fog: false }),
+    serviceLamp: basic('#9CB5D8', { fog: false }),
     tread: treadMaterial(),
-    recess: new THREE.MeshStandardMaterial({ color: '#15171B', roughness: 0.75, metalness: 0.3 }),
-    bay: new THREE.MeshStandardMaterial({ color: TONE.machinery, emissive: '#2A2D32', roughness: 0.6, metalness: 0.3 }),
-    lift: new THREE.MeshStandardMaterial({ color: '#2B2E33', roughness: 0.6, metalness: 0.5 }),
-    edge: mirror('#3E4248', 0.42, 0.6, { shine: 0.7 }),
+    recess: mirror('#454C56', 0.43, 0.39, { shine: 0.59 }),
+    edge: mirror('#626970', 0.34, 0.55, { shine: 0.77 }),
   };
 
-  const top = body(g, chrome);
-  trough(g, mats);
-  wings(g, chrome);
-  const burns = pods(g, chrome, mats.seam);
+  const { top, closed, slotRows } = skin(g, chrome);
+  const serviceLift = trough(g, mats, slotRows);
+  const burns = pods(g, mats);
   skinWork(g, mats);
   panes(g, mats.glass);
-  const legs = gear(g, mats);
-  housing(g, chrome);
-  // The chrome shows the scene it is in, caught from the middle of the body over the dome.
-  top.onBeforeRender = liveSurroundings(g, [chrome, mats.dark, mats.glass, mats.edge], chrome, [0, 2.6, -0.5]);
+  gear(g, mats);
+  housing(g, mats);
+  const mirrors = [chrome, mats.satin, mats.fitting, mats.seam, mats.port, mats.edge, mats.recess];
+  top.onBeforeRender = liveSurroundings(g, mirrors, chrome, [0, 2.65, -0.5]);
 
   // The repulsors' wash on the deck under the belly and round the hull, lifting and landing: unseen
   // and shrunk away on the berth and in flight.
@@ -760,7 +877,8 @@ export function build(g) {
   // The boarding ramp lies flush in its housing and swings down from its aft edge.
   const ramp = hinge(g, 0, HINGE_Y, HOLE[0]);
   const strip = rampSlab(ramp, mats);
-  const parts = { ramp, strip, burns, legs, wash: { pool, auras } };
+  ramp.visible = false;
+  const parts = { ramp, strip, closed, burns, serviceLift, wash: { pool, auras } };
   burn(parts, BURN_REST, 0);
   return parts;
 }
@@ -772,31 +890,37 @@ export function build(g) {
 // How bright the engines burn, 0 cold to 1 full, and how strong the repulsors' wash is, 0 to 1. At
 // rest the stern points glow pink-white (dimmer with the ramp down); in flight they whiten to a blue
 // burn with a halo and a flare seen from any side. The wash lights the deck violet under the hull.
-// The legs' shins fold up at the knee as the gear goes up.
 export function burn(parts, level, wash = 0) {
   const k = Math.min(1, Math.max(0, level));
   const hot = Math.min(1, Math.max(0, (k - BURN_REST) / (1 - BURN_REST)));
   const idle = Math.min(1, k / BURN_REST);
-  for (const { face, halo, core, flare, tint } of parts?.burns ?? []) {
-    face.color.copy(IDLE).lerp(HOT, hot).multiplyScalar(0.55 + 0.45 * Math.max(idle, hot));
-    halo.material.color.copy(IDLE).lerp(HOT, hot);
-    halo.material.opacity = 0.22 + 0.33 * idle + 0.45 * hot;
-    halo.scale.setScalar(1.3 + 3.2 * hot);
-    // In flight a blue-white disc the full width of the pod's rear burns over the stern (frame 12).
-    if (core) {
-      core.material.opacity = 0.95 * hot;
-      core.scale.setScalar(0.01 + 2.6 * hot);
+  for (const { face, tip, halo, core, flare, nozzle } of parts?.burns ?? []) {
+    face.color.copy(IDLE).lerp(HOT, hot).multiplyScalar(0.56 + 0.44 * Math.max(idle, hot));
+    const running = hot > 0.15;
+    if (running !== !!nozzle.map) {
+      nozzle.map = running ? nozzleFace() : null;
+      nozzle.needsUpdate = true;
     }
-    flare.material.color.copy(tint ?? HOT);
-    flare.userData.burning = Math.min(1, 1.1 * hot);
+    tip.scale.setScalar(running ? 1.78 : 1);
+    nozzle.color.set(running ? '#D4DFFF' : '#493441');
+    halo.material.color.copy(IDLE).lerp(HOT, hot);
+    halo.material.opacity = 0.20 + 0.40 * idle + 0.19 * hot;
+    halo.scale.setScalar(0.99 + 0.80 * hot);
+    core.material.color.copy(IDLE).lerp(CORE, hot);
+    core.material.opacity = 0.11 * idle + 0.12 * hot;
+    core.scale.setScalar(0.23 + 0.72 * hot);
+    flare.material.color.copy(HOT);
+    flare.userData.burning = 0.27 * hot;
     flare.material.opacity = flare.userData.burning;
-    flare.scale.setScalar(0.01 + 15 * hot ** 1.5);
+    flare.scale.setScalar(0.01 + 2.5 * hot ** 1.5);
   }
   const w = Math.min(1, Math.max(0, wash));
   if (parts?.wash) {
     const { pool, auras } = parts.wash;
     pool.visible = w > 0.01;
-    pool.material.opacity = 0.42 * w;
+    const lift = pool.parent?.parent?.userData.hull === pool.parent ? pool.parent.parent.position.y : 0;
+    pool.position.y = 0.031 - lift;
+    pool.material.opacity = 0.56 * w;
     pool.scale.set(0.01 + 5.2 * w, 0.01 + 11.5 * w, 1);
     auras[0].material.opacity = 0.32 * w;
     auras[0].scale.setScalar(0.01 + 15 * w);
@@ -804,10 +928,6 @@ export function burn(parts, level, wash = 0) {
       aura.material.opacity = 0.55 * w;
       aura.scale.setScalar(0.01 + 4.2 * w);
     }
-  }
-  for (const { unit, shin, fold } of parts?.legs ?? []) {
-    const up = unit.visible ? 1 - Math.min(1, Math.max(0, unit.scale.x)) : 1;
-    shin.rotation.x = fold * 1.35 * Math.min(1, up * 1.6);
   }
 }
 export const restBurn = BURN_REST;

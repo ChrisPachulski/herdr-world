@@ -17,8 +17,9 @@ import { THREE, std, glow, canvasTex } from '../../../storyboard/rig.js';
 import { kit as paintKit } from '../../../storyboard/shipkit.js';
 import { build as hull, engines } from './hull.js';
 import { PAINT, ACCENT, compact } from './kit.js';
+import { LAYOUT } from './plan.js';
 
-export const SECONDS = { out: 12, home: 8 };
+export const SECONDS = { out: 12, home: 16 };
 const SKY = 9000;                                    // the stars' shell
 const STARS = 1800;
 const ROLL = (25 * Math.PI) / 180;                   // the slow roll through the burn
@@ -29,8 +30,8 @@ const PLANET = { r: 1000, far: 76000, near: 1120 };  // its radius, and how far 
 const LIMB = { from: -0.03, to: 0.14 };
 const SIDE = { from: 0.16, to: 0.0 };
 const SUN = new THREE.Vector3(-0.8, 0.35, -0.2).normalize();                  // off to one side, never ahead
-const RCS = { at: [[-1.75, 2.15, -12.15], [1.75, 2.15, -12.15]], out: 2.2 };  // the nose thrusters' ports, and how far a puff jets
-const MOTHER = { r: 32, modules: 12, show: 0.18 };                            // the Endurance: its ring's radius, its modules, how long it is seen
+const RCS_OUT = 2.2;
+const MOTHER = { r: 32, modules: 12 };
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const ease = (a, b, x) => {
@@ -46,6 +47,91 @@ const hash = (i) => {
   const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
+
+// The station only opens after the collar has sealed. The lips share their
+// center at capture and separate along the local dorsal axis.
+export function dockingAt(p, outbound = true) {
+  const q = clamp(p);
+  if (outbound) {
+    if (q > 0.20) return { state: 'clear', gap: 0, iris: 0, spin: 0 };
+    return { state: q < 0.032 ? 'seal' : 'release', gap: 84 * ease(0.032, 0.20, q), iris: 0, spin: 0 };
+  }
+  if (q < 0.44) return { state: 'clear', gap: 0, iris: 0, spin: 0 };
+  if (q < 0.63) {
+    const approach = 1 - ease(0.44, 0.63, q);
+    return { state: 'approach', gap: 84 * approach, iris: 0, spin: 1.6 * approach };
+  }
+  if (q < 0.67) return { state: 'seal', gap: 0, iris: 0, spin: 0 };
+  if (q < 0.95) return { state: 'open', gap: 0, iris: ease(0.67, 0.72, q) * (1 - ease(0.91, 0.95, q)), spin: 0 };
+  return { state: 'release', gap: 20 * ease(0.95, 1, q), iris: 0, spin: 0 };
+}
+
+// Use the hull's own engines on the craft that the hangar tracks.
+export function hangarBurn(runEngines, parts, _intensity, state = 'docked', progress = 0) {
+  if (state === 'lifting') runEngines(parts, { phase: 'lift', flight: progress });
+  else if (state === 'outbound' || state === 'inbound' || state === 'arriving') runEngines(parts, { phase: 'jump', flight: 1 });
+  else if (state === 'landing' && progress < 1) runEngines(parts, { phase: 'land', flight: 1 - progress });
+  else runEngines(parts, { phase: 'docked' });
+}
+
+// The exterior cuts carry the two film landings into the existing sortie.
+export function surfaceAt(p, outbound) {
+  const start = outbound ? 0.76 : 0.18;
+  const end = outbound ? 0.90 : 0.35;
+  if (p < start || p >= end) return null;
+  const q = (p - start) / (end - start);
+  if (outbound) {
+    const approach = 0.6 * (1 - ease(0, 0.14, q));
+    const lift = 1.55 * ease(0.22, 0.68, q);
+    return { kind: 'water', q, height: approach - 0.12 + lift, gear: ease(0.30, 0.74, q), ignition: bump(0.19, 0.59, q) };
+  }
+  const height = 0.85 * (1 - ease(0, 0.38, q)) + 1.8 * ease(0.67, 1, q);
+  return { kind: 'ice', q, height, gear: 1 - ease(0, 0.34, q) + 0.55 * ease(0.79, 1, q), ignition: 0 };
+}
+
+function surfaceMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { ice: { value: 0 }, drift: { value: 0 }, flare: { value: 0 }, rear: { value: 0 } },
+    vertexShader: `
+      varying vec2 land;
+      uniform float drift;
+      uniform float ice;
+      void main() {
+        vec3 p = position;
+        land = position.xz;
+        vec2 w = land + vec2(0., drift);
+        float swell = sin(w.x * .18 + w.y * .43) + .45 * sin(w.x * .70 - w.y * .40);
+        float footwell = smoothstep(13., 30., length(land));
+        p.y += swell * mix(.13, .38 * footwell, ice);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 land;
+      uniform float drift;
+      uniform float ice;
+      uniform float flare;
+      uniform float rear;
+      void main() {
+        vec2 w = land + vec2(0., drift);
+        float wave = sin(w.x * .42 + w.y * .77 + 1.1 * sin(w.x * .84 - w.y * 1.3));
+        float grain = sin(w.x * 4.3 + w.y * 6.1) * sin(w.x * 9.4 - w.y * 3.8);
+        float foam = smoothstep(.82, .97, wave + grain * .21);
+        vec3 water = vec3(.080, .115, .126) + .085 * wave + .21 * foam;
+        vec3 ground = vec3(.30, .33, .34) + .105 * wave + .055 * grain + .19 * foam;
+        vec3 base = mix(water, ground, ice);
+        vec2 wake = vec2(abs(land.x) - 2.65, land.y - rear - 5.);
+        float wash = exp(-dot(wake * vec2(.26, .085), wake * vec2(.26, .085)));
+        float glint = pow(clamp(.52 + .31 * wave + .24 * grain, 0., 1.), 3.);
+        base += vec3(1.75, .91, .42) * flare * wash * (.24 + 1.4 * glint);
+        vec3 mist = vec3(.32, .36, .37);
+        gl_FragColor = vec4(mix(base, mist, smoothstep(42., 225., length(land))), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
 
 // How far into the run the ship has rolled at p, in radians: into the roll through the burn and
 // level again as it brakes.
@@ -125,10 +211,21 @@ function airRing(pen, w, h) {
   pen.fillRect(0, 0, w, h);
 }
 
-export function create({ outbound = true } = {}) {
+export function create({
+  outbound = true,
+  buildHull = hull,
+  runEngines = engines,
+  collar = LAYOUT.collar,
+  outlets = LAYOUT.engines.map(({ at }) => at),
+  thrusters = LAYOUT.thrusters,
+  onDock,
+  surfaceBeats = false,
+} = {}) {
   const seconds = outbound ? SECONDS.out : SECONDS.home;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#000002');
+  const space = new THREE.Color('#000002');
+  const mist = new THREE.Color(0.32, 0.36, 0.37);
+  scene.background = space;
   const carried = new THREE.Group();
   scene.add(carried);
   const sky = new THREE.Group();                    // what the ship rolls and pitches against: stars, planet, sun
@@ -178,9 +275,9 @@ export function create({ outbound = true } = {}) {
   // The planet, lit hard from one side, half in shadow, with the thin bright air at its limb.
   const planet = new THREE.Group();
   sky.add(planet);
-  const surface = keep(std('#FFFFFF', { rough: 0.9, flat: false }));
-  surface.map = keep(canvasTex(512, 256, planetFace));
-  const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(PLANET.r, 64, 32)), surface);
+  const planetSkin = keep(std('#FFFFFF', { rough: 0.9, flat: false }));
+  planetSkin.map = keep(canvasTex(512, 256, planetFace));
+  const ball = new THREE.Mesh(keep(new THREE.SphereGeometry(PLANET.r, 64, 32)), planetSkin);
   ball.rotation.set(0.4, 0.8, 0);
   planet.add(ball);
   const air = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1)), keep(new THREE.MeshBasicMaterial({
@@ -203,57 +300,77 @@ export function create({ outbound = true } = {}) {
   ship.rotation.y = Math.PI;
   scene.add(ship);
   const m = paintKit(ACCENT, PAINT);
-  const parts = hull(ship, m);
-  engines(parts, { phase: 'jump' });
+  const parts = buildHull(ship, m);
+  parts.poseGear?.(1);
   ship.traverse((child) => {
+    if (!parts.poseGear && child.userData.gear) child.visible = false;
     if (child.isMesh) child.castShadow = child.receiveShadow = false;
   });
 
-  // The Endurance, the ring of twelve modules the Ranger leaves at the start of the run and comes
-  // back to at the end: a hub with its docking port on the ring's axis, four spokes out to the
-  // ring, and the modules joined by short tubes. It is seen ahead and above as the Ranger drops
-  // away from it, and ahead again in the last seconds home.
+  // The ring and docking arm share their origin at the face of the mating lip.
   const mother = new THREE.Group();
+  mother.name = 'ranger-endurance-mate';
   scene.add(mother);
   const hullGrey = keep(std('#C9CED3', { rough: 0.7, metal: 0.2 }));
-  hullGrey.emissive.set('#1E2226');                 // a little of the planet's light on its shadowed side, so it shows on black
+  hullGrey.emissive.set('#1E2226');
   const darkGrey = keep(std('#3A3F45', { rough: 0.8 }));
-  const add = (geometry, material, x, y, z, rz = 0) => {
+  const add = (geometry, material, x, y, z, bearing = 0) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
-    mesh.rotation.z = rz;
+    mesh.rotation.y = bearing;
     mother.add(mesh);
   };
-  const module = new THREE.BoxGeometry(9, 6, 12);
-  const tube = new THREE.CylinderGeometry(1.2, 1.2, 9, 8);
-  const spoke = new THREE.CylinderGeometry(0.9, 0.9, MOTHER.r - 6, 8);
+  const module = keep(new THREE.BoxGeometry(9, 6, 12));
+  const tube = keep(new THREE.CylinderGeometry(1.2, 1.2, 9, 8).rotateZ(Math.PI / 2));
+  const spoke = keep(new THREE.CylinderGeometry(0.9, 0.9, MOTHER.r - 6, 8).rotateX(Math.PI / 2));
+  const ringHeight = 17;
   for (let i = 0; i < MOTHER.modules; i += 1) {
     const a = (i / MOTHER.modules) * Math.PI * 2;
-    add(module, hullGrey, Math.cos(a) * MOTHER.r, Math.sin(a) * MOTHER.r, 0, a);
+    add(module, hullGrey, Math.sin(a) * MOTHER.r, ringHeight, Math.cos(a) * MOTHER.r, a);
     const b = a + Math.PI / MOTHER.modules;
-    add(tube, darkGrey, Math.cos(b) * MOTHER.r * 0.99, Math.sin(b) * MOTHER.r * 0.99, 0, b);
+    add(tube, darkGrey, Math.sin(b) * MOTHER.r * 0.97, ringHeight, Math.cos(b) * MOTHER.r * 0.97, b);
   }
   for (let i = 0; i < 4; i += 1) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / MOTHER.modules;
-    add(spoke, darkGrey, Math.cos(a) * (MOTHER.r / 2 + 1), Math.sin(a) * (MOTHER.r / 2 + 1), 0, a - Math.PI / 2);
+    const a = (i / 4) * Math.PI * 2;
+    add(spoke, darkGrey, Math.sin(a) * (MOTHER.r / 2 + 1), ringHeight, Math.cos(a) * (MOTHER.r / 2 + 1), a);
   }
-  const hub = new THREE.CylinderGeometry(4, 4, 10, 16).rotateX(Math.PI / 2);
-  add(hub, hullGrey, 0, 0, 0);
-  add(new THREE.CylinderGeometry(1.6, 1.6, 3, 12).rotateX(Math.PI / 2), darkGrey, 0, 0, -6.5);
-  for (const g of [module, tube, spoke, hub]) keep(g);
+  add(keep(new THREE.CylinderGeometry(4, 3.2, 5, 12)), hullGrey, 0, ringHeight, 0);
+  const arm = keep(new THREE.CylinderGeometry(1.5, collar.radius + 0.22, 14, 16, 1, true));
+  add(arm, hullGrey, 0, 7.4, 0);
+  const duct = keep(darkGrey.clone());
+  duct.side = THREE.BackSide;
+  add(keep(new THREE.CylinderGeometry(1.39, collar.radius + 0.10, 14, 16, 1, true)), duct, 0, 7.4, 0);
+  add(keep(new THREE.CylinderGeometry(collar.radius + 0.18, collar.radius + 0.10, 0.42, 16, 1, true)), darkGrey, 0, 0.21, 0);
+  add(keep(new THREE.TorusGeometry(collar.radius + 0.055, 0.05, 4, 16).rotateX(Math.PI / 2)), hullGrey, 0, 0.05, 0);
+  const armLight = keep(new THREE.MeshBasicMaterial({ color: '#BDD2D7' }));
+  const strip = keep(new THREE.BoxGeometry(0.06, 0.9, 0.12));
+  for (const side of [-1, 1]) add(strip, armLight, side * (collar.radius + 0.055), 0.95, 0);
   compact(mother);
-  mother.rotation.x = 0.35;
-  const away = new THREE.Vector3();
-  // Where it lies at q of the way, or null once it is out of sight.
-  const motherAt = (q, out) => {
-    const k = out ? q / MOTHER.show : (1 - q) / MOTHER.show;
-    if (k > 1) return null;
-    return out ? away.set(0, 12 + 120 * k * k, -(60 - 240 * k * k)) : away.set(0, 18 + 60 * k, -(80 + 1800 * k * k));
-  };
+  const [mateX, mateY, mateZ] = collar.at;
+  const surface = surfaceBeats ? new THREE.Mesh(
+    keep(new THREE.PlaneGeometry(500, 500, 14, 14).rotateX(-Math.PI / 2)),
+    keep(surfaceMaterial()),
+  ) : null;
+  if (surface) {
+    surface.name = 'ranger-landing-surface';
+    surface.visible = false;
+    scene.add(surface);
+    surface.material.uniforms.rear.value = -outlets[0][2];
+  }
+
+  // Broad warm glare at ignition, turbulent around the two main exhaust outlets.
+  const exhaust = outlets.flatMap(([x, y, z], bay) =>
+    Array.from({ length: 5 }, (_, i) => {
+      const haze = glow(scene, i < 2 ? '#FFF0D7' : '#FFA962', 1, -x, y, -z, 0);
+      haze.material.depthWrite = false;
+      return { haze, x: -x, y, z: -z, seed: bay * 5 + i };
+    }));
 
   // The nose thrusters' puffs: white gas jetting out sideways from the ports either side of the
   // nose, spreading and fading.
-  const puffs = RCS.at.map(([x, y, z]) => {
+  const puffs = thrusters.map(([port, y, fore]) => {
+    const x = -port;
+    const z = -fore;
     const sprite = glow(scene, '#F4F6F8', 0.5, x, y, z, 0);
     sprite.material.depthWrite = false;
     return { sprite, at: new THREE.Vector3(x, y, z), way: Math.sign(x) };
@@ -275,6 +392,38 @@ export function create({ outbound = true } = {}) {
     scene,
     seconds,
     depth: { near: 0.5, far: 90000 },
+    exterior(p, camera) {
+      const dock = dockingAt(p, outbound);
+      onDock?.(dock);
+      const contact = outbound ? p <= 0.20 : (p >= 0.44 && p < 0.72) || p >= 0.91;
+      const orbit = outbound && p >= 0.91 && p < 0.99;
+      const pass = surfaceBeats && surfaceAt(p, outbound);
+      if (pass) {
+        const { q, height } = pass;
+        if (outbound && q > 0.62) {
+          camera.position.set(-6 + q, 2.6 + height, -3 - q * 10);
+          camera.lookAt(0, 1.45 + height, -1.0);
+        } else {
+          camera.position.set(outbound ? 10 : -11, 1.60 + height * 0.45, outbound ? 22 - 5 * q : 13 - 3 * q);
+          camera.lookAt(0, 1.05 + height, outbound ? 4 : 1);
+        }
+      } else if (contact) {
+        const wide = Math.min(dock.gap, 25) / 25;
+        camera.position.set(12 + 23 * wide, 8 + 17 * wide, 17 + 13 * wide);
+        camera.lookAt(-mateX, mateY + 1.8 + 15 * wide, -mateZ);
+      } else if (orbit) {
+        camera.position.set(-3.9, 3.9, 3.5);
+        camera.lookAt(1.0, 2.2, -15);
+      } else {
+        return false;
+      }
+      if (camera.far < 90000) {
+        camera.far = 90000;
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld(true);
+      return true;
+    },
     frame(p, camera, out = outbound) {
       const q = clamp(p);
       if (camera) carried.position.copy(eye.setFromMatrixPosition(camera.matrixWorld));
@@ -285,21 +434,69 @@ export function create({ outbound = true } = {}) {
       air.lookAt(eye);
       // The planet's light on the hull fades over the last of the way home.
       planet.visible = out || q < 0.95;
-      surface.color.setScalar(out ? 1 : 1 - ease(0.85, 1, q));
+      planetSkin.color.setScalar(out ? 1 : 1 - ease(0.85, 1, q));
       wash.intensity = out ? 1.6 * bump(0.08, 0.2, q) + 0.25 * ease(0.15, 0.3, q) * (1 - ease(0.82, 0.9, q)) : 0.25 * (1 - ease(0.7, 1, q));
-      const there = motherAt(q, out);
-      mother.visible = !!there;
-      if (there) mother.position.copy(there);
+      const contact = dockingAt(q, out);
+      const pass = surface && surfaceAt(q, out);
+      ship.position.y = pass?.height ?? 0;
+      if (surface) {
+        surface.visible = Boolean(pass);
+        const { uniforms } = surface.material;
+        if (pass) {
+          const ice = pass.kind === 'ice';
+          surface.position.y = ice ? 0 : -0.15;
+          uniforms.ice.value = ice ? 1 : 0;
+          uniforms.drift.value = ice ? 0 : -38 * pass.q ** 2;
+          uniforms.flare.value = pass.ignition;
+        }
+        scene.background = pass ? mist : space;
+        stars.visible = !pass;
+        disc.visible = !pass;
+        sun.position.copy(SUN).multiplyScalar(100);
+        if (pass) sun.position.y = 115;
+        planet.visible = !pass && planet.visible;
+        air.visible = !pass;
+        parts.poseGear?.(pass?.gear ?? 1);
+      }
+      mother.visible = contact.state !== 'clear';
+      mother.position.set(-mateX, mateY + contact.gap, -mateZ);
+      mother.rotation.y = contact.spin;
+      parts.poseDock?.(contact);
+      onDock?.(contact);
+      const burning = out ? q > 0.065 && q < 0.88 : q < 0.44;
+      if (pass?.kind === 'ice') {
+        const lift = pass.q >= 0.55;
+        runEngines(parts, { phase: lift ? 'lift' : 'land', flight: lift ? 0.45 * ease(0.55, 1, pass.q) : 0.5 * (1 - ease(0, 0.38, pass.q)), surface: 'ice' });
+      } else if (pass) {
+        const lifting = pass.q >= 0.19;
+        runEngines(parts, { phase: lifting ? 'lift' : 'land', flight: lifting ? ease(0.19, 0.59, pass.q) : 0, surface: 'water' });
+        wash.intensity = 2.3 * pass.ignition;
+      } else {
+        runEngines(parts, { phase: burning ? 'jump' : 'orbit' });
+      }
+      const ignition = pass?.ignition ?? (out ? bump(0.065, 0.16, q) : 0);
+      const drift = pass ? ease(0.19, 0.59, pass.q) : ease(0.065, 0.16, q);
+      for (const { haze, x, y, z, seed } of exhaust) {
+        haze.visible = ignition > 0.003;
+        haze.material.opacity = ignition * (0.63 + 0.36 * hash(seed + 41));
+        const swirl = Math.sin(q * 95 + seed * 1.7);
+        haze.position.set(x + (hash(seed + 32) - 0.5) * drift * 5.8, y + ship.position.y + (hash(seed + 47) - 0.38) * drift * 4 + 0.2 * swirl, z + drift * (2 + hash(seed + 90) * 7));
+        haze.scale.setScalar(1.25 + drift * (5.8 + hash(seed + 52) * 3));
+      }
       const k = out ? puff(q) : Math.max(bump(0, 0.08, q), bump(0.85, 0.95, q));
       const spread = out ? (q < 0.5 ? clamp(q / 0.08) : clamp((q - 0.82) / 0.15)) : clamp(q < 0.5 ? q / 0.08 : (q - 0.85) / 0.1);
       for (const { sprite, at, way } of puffs) {
         sprite.material.opacity = 0.75 * k;
         sprite.visible = k > 0.003;
-        sprite.position.copy(at).x += way * RCS.out * spread;
+        sprite.position.copy(at).x += way * RCS_OUT * spread;
         sprite.scale.setScalar(0.4 + 1.6 * spread);
       }
     },
     dispose() {
+      onDock?.(null);
+      mother.traverse((child) => {
+        if (child.isMesh) child.geometry.dispose();
+      });
       for (const g of geometries) g.dispose();
       for (const mat of materials) mat.dispose();
       for (const t of textures) t.dispose();

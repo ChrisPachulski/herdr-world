@@ -2,7 +2,7 @@
 // outside, the doorway at the head of the nose stair, and every area, doorway and fixed block of
 // the inside. Every file in this folder reads its measurements from here and none changes them;
 // each part file gives the areas it builds (AREAS and DOORWAYS, its line in OWN here), and
-// planetexpress.js puts them together. design.md in the ship's notes is the reasoning.
+// planetexpress.js puts them together. design.md beside this file describes the layout choices.
 //
 // The room's coordinates: metres at true size, the main deck at y = 0, the hull's middle at x = 0,
 // the nose toward +z, port toward +x, as the hull has them. The hull is built at three quarters of
@@ -42,7 +42,7 @@
 //
 // Kinds of walkable shape, blocks and doorways are as world/ships/tardis/plan.js has them.
 import { hullMap } from '../../floorplan.js';
-import { MAIN, LOW, STAIR, DOOR, AIRLOCK, FEET, portAt, stairY } from './shape.js';
+import { MAIN, LOW, STAIR, DOOR, AIRLOCK, FEET, PIVOT, portAt, stairY } from './shape.js';
 
 export { C, R, Z0, NOSE, P, ZN, ZM, ZT, ZB, WIN, BOW, MAIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, FEET, STRUTS, TIPS, PIVOT, radius, top, belly, half, stripeY, roofAt, bellyAt, within, angleAt, onNose, onSkin, normalAt, pane, winAt, portAt, stairY } from './shape.js';
 
@@ -169,9 +169,10 @@ export const LAYOUT = {
     // its two windows, the hull's last two portholes to port
     portholes: [4, 5].map((i) => toRoom(portAt(i, 1))),
     table: [2.05, 0, 2.36],                         // the low game table, outboard of the way in
+    tableSize: [1.13, 0.96],
     benches: [[1.85, 0, 1.25], [1.85, 0, 3.12]],    // the two bench couches facing each other across it
     tv: [1.85, 0, 3.75],                            // for the file not yet rebuilt: there is no television aboard
-    couch: { at: [1.85, 0, 1.25], eye: [1.85, 1.15, 1.4] },
+    couch: { eye: [1.85, 1.15, 1.4], stand: [1.31, 0, 1.86] },
   },
   galley: {
     x0: 0.8, x1: 2.75, z0: 3.55, z1: 6.6,           // the galley (39, 40): its after wall between portholes 3 and 4
@@ -361,11 +362,11 @@ export const LOUNGE = {
     // the bench couches, round the seat the owner sits in on the aft one
     ...seatBlocks([L.couch.eye[0], L.couch.eye[2] - 0.1], 0.75),
     { at: [L.benches[1][0], L.benches[1][2] - 0.04], half: [0.8, 0.36] },
-    { at: [L.table[0], L.table[2]], half: [0.4, 0.3] },           // the game table
+    { at: [L.table[0], L.table[2]], half: L.tableSize.map((size) => size / 2 - 0.035) },
   ],
   anchors: {
     door: { at: [1.2, 0, 2.5], facing: -Math.PI / 2 },
-    couch: { at: [1.85, 0, 2.0], facing: 0 },
+    couch: { at: L.couch.stand, facing: 0 },
   },
 };
 
@@ -457,7 +458,7 @@ export const HOLD = {
     // the way up to the doors and through them, between the jambs: for the feet while the doors are open
     { kind: 'rect', at: [0, FORE - 0.28], half: [DOOR.half * GROW - 0.15, 0.35], y: HOLD_Y, door: true, sill: 0 },
     // the companionway
-    { kind: 'rect', at: [0, (COMPANION.foot + COMPANION.head + 0.005) / 2], half: [COMPANION.half, (COMPANION.foot - COMPANION.head - 0.005) / 2], floor: (x, z) => stepY(z) },
+    { kind: 'rect', at: [0, (COMPANION.foot + COMPANION.head - 0.02) / 2], half: [COMPANION.half, (COMPANION.foot - COMPANION.head + 0.02) / 2], floor: (x, z) => stepY(z) },
   ],
   blocks: [
     // the companionway's rails, for feet on its treads
@@ -548,6 +549,30 @@ export const BUDGET = {
   lounge: 24000,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
   entry: 1500,                                      // what is built round the hull outside while boarding
   seen: 86000,
+};
+
+export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
+
+// Frame 42's ramp is ground equipment. Its pitch center, rails and deflector all use hull metres.
+export const CRADLE = {
+  pivot: PIVOT,
+  pitch: 50 * Math.PI / 180,
+  contact: 0.34,
+  radius: 4.56,
+  tracks: [-0.76, 0.76],
+  deflector: { at: [0, 0.47, -9.35], wide: 3.2, deep: 2.4, tilt: -0.25 },
+};
+
+// Reference dimensions for the room builders. The existing walls and their walk joins move
+// together when the part that builds them adopts these coordinates.
+export const REFIT = {
+  bridge: { door: { ...BRIDGE_DOOR, at: [1.15, 0, LAYOUT.bridge.bulkhead] }, hallReturn: 5.9, visor: [4.3, 0.6], chair: [0.85, 1.35] },
+  hatch: { well: { at: [-1.65, -1.9], r: 0.675 }, portal: { ...PASSAGE_DOOR, span: [1.45, 2.18] }, sleeve: { at: LAYOUT.hatch.airlock, radius: 1, depth: 0.75 } },
+  lounge: { recess: { at: [2.62, 0, 2.2], depth: 0.66 }, bench: [1.34, 0.76] },
+  galley: { window: { at: [LAYOUT.galley.x1, 0.79, LAYOUT.galley.table[2]], span: [2.3, 0.92] } },
+  engine: { housing: [0.85, 0, -7.0], radius: 0.9 },
+  hold: { tray: [0.85, 0.6], ribWeb: [0.45, 0.6] },
+  quarters: { ladder: [2.2, 0.29], hammock: [1.8, 0.7, 0.26] },
 };
 
 // Seen from the seat in the hull, for the view before anyone is inside.

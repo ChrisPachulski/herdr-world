@@ -223,14 +223,101 @@ test('the landing jets fire under the belly while the ship lifts and settles, an
   }
   ebonhawk.idle(1, parts, {}, null, { phase: 'orbit', flight: 1, outside: 'orbit' });
   assert.ok(parts.lamps.every((lamp) => !lamp.visible));
+  const emitters = g.children.filter((child) => child.geometry?.type === 'CircleGeometry' && child.rotation.x === P / 2 && child.material.isMeshBasicMaterial);
+  assert.equal(emitters.length, parts.lamps.length);
+  assert.ok(emitters.every((lens) => !lens.visible));
   ebonhawk.idle(1, parts, {}, null, { phase: 'docked', flight: 0 });
   assert.ok(parts.lamps.every((lamp) => lamp.visible));
+  assert.ok(emitters.every((lens) => lens.visible && lens.material.opacity === 1));
   // Each jet hangs from the belly, above the deck the ship stands on.
   g.updateMatrixWorld(true);
   parts.jets.visible = true;
   const box = new THREE.Box3().setFromObject(parts.jets);
   assert.ok(box.min.y > 0, `the jets reach down to ${box.min.y.toFixed(2)}`);
   for (const [x, z] of flight.JETS) assert.ok(flight.bellyAt(x, z) >= 0.8, `[${x}, ${z}]`);
+});
+
+test('an exterior sortie lights separate plumes only on lift and landing', () => {
+  const craft = new THREE.Group();
+  const parts = hull.build(craft, kit(ebonhawk.accent, ebonhawk.paint));
+  const sortie = ebonhawk.interior.flight;
+  assert.equal(typeof sortie.hangar, 'function');
+  for (const [state, jets] of [['lifting', true], ['outbound', false], ['landing', true], ['docked', false]]) {
+    sortie.hangar(parts, 0.5, { state, progress: 0.4 });
+    assert.equal(parts.jets.visible, jets, state);
+    if (!jets) assert.equal(parts.lamps.every((lamp) => lamp.visible), state === 'docked', state);
+  }
+  assert.equal(parts.jets.children.length, flight.JETS.length);
+});
+
+test('the turret canopy requests a live picture only near or above the hatch', () => {
+  const scene = new THREE.Scene();
+  const parts = ebonhawk.interior.build(scene, kit(ebonhawk.accent, ebonhawk.paint));
+  const pane = scene.getObjectByName('ebonhawk-turret-canopy');
+  assert.ok(pane.userData.tightWindow);
+  ebonhawk.idle(0, {}, {}, parts, { feet: { x: 0, y: 0, z: -2.5 }, phase: 'docked' });
+  assert.equal(pane.visible, false);
+  ebonhawk.idle(1, {}, {}, parts, { feet: { x: 0, y: plan.LAYOUT.turret.floor, z: -5.45 }, phase: 'docked' });
+  assert.equal(pane.visible, true);
+});
+
+test('the window jump includes a separate outbound chase shot and borrows the hull without its gear', () => {
+  const craft = new THREE.Group();
+  const body = new THREE.Group();
+  hull.build(body, kit(ebonhawk.accent, ebonhawk.paint));
+  craft.add(body);
+  craft.userData.hull = body;
+  const camera = new THREE.PerspectiveCamera();
+  const window = new THREE.PerspectiveCamera();
+  const { chase, create } = ebonhawk.interior.flight;
+  assert.equal(chase, true);
+  const effect = create({ craft });
+  const copy = effect.scene.getObjectByName('ebonhawk-jump-hull');
+  const point = effect.scene.getObjectByName('ebonhawk-jump-flare');
+  const streak = effect.scene.getObjectByName('ebonhawk-jump-streak');
+  assert.ok(copy && point && streak);
+  const gear = (parent) => {
+    const legs = [];
+    parent.traverse((object) => { if (object.userData.gear) legs.push(object); });
+    return legs;
+  };
+  assert.equal(gear(copy).length, 0);
+  assert.equal(gear(body).length, 5);
+  assert.equal(effect.exterior(0, camera), false);
+  assert.equal(effect.exterior(0.16, camera), true);
+  effect.frame(0.16, camera);
+  assert.ok(copy.visible && !point.visible);
+  effect.frame(0.16, window);
+  assert.ok(!copy.visible && !point.visible);
+  effect.frame(0.32, camera);
+  assert.ok(!copy.visible && point.visible && streak.visible);
+  assert.equal(point.material.opacity, 1);
+  assert.ok(streak.scale.x > streak.scale.y * 20);
+  assert.equal(effect.exterior(0.7, camera), false);
+  effect.frame(0.7, window);
+  assert.ok(!point.visible);
+  effect.dispose();
+  assert.equal(body.parent, craft);
+});
+
+test('the gunner seat centers the reticle above the bow', () => {
+  const scene = new THREE.Scene();
+  ebonhawk.interior.build(scene, kit(ebonhawk.accent, ebonhawk.paint));
+  const { seat } = ebonhawk.interior.controls.find(({ id }) => id === 'aft-gunner');
+  const camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 150);
+  camera.position.set(...seat.eye);
+  camera.lookAt(...seat.look);
+  camera.updateMatrixWorld(true);
+  const mark = scene.getObjectByName('ebonhawk-turret-crosshair');
+  const screen = mark.getWorldPosition(new THREE.Vector3()).project(camera);
+  assert.ok(Math.abs(screen.x) < 0.02 && Math.abs(screen.y) < 0.02);
+  const hullView = new THREE.Group();
+  hull.build(hullView, kit(ebonhawk.accent, ebonhawk.paint));
+  hullView.updateMatrixWorld(true);
+  const shell = hullView.children.filter((object) => object.isMesh);
+  const aim = camera.getWorldDirection(new THREE.Vector3());
+  const ray = new THREE.Raycaster(new THREE.Vector3(...plan.toShip(seat.eye)), aim, 1.25, 24);
+  assert.equal(ray.intersectObjects(shell, false).length, 0, 'neither the pod nor the cockpit roof crosses the reticle');
 });
 
 test('the list of sessions stays up from the hold to the cockpit, and goes at the doors to the dorms, the med bay and the after rooms', () => {

@@ -61,7 +61,7 @@ export const FORM = {
   spine: { half: 1.2, z: [-11.0, 6.0], top: 5.0 },
   // The two raised engine boxes over the after disc, the engines their after ends: the nozzles'
   // middles either side, their radius, the height of their axis and z of their faces.
-  engines: { x: 3.2, r: 1.2, y: 3.3, z: -11.9, box: { half: 1.3, z: [-11.9, -3.5], top: 4.9 } },
+  engines: { x: 3.04, r: 1.11, y: 3.3, z: -12.22, box: { half: 1.3, z: [-12.22, -3.5], top: 4.9 } },
   // The flank tube housings between the spine and each pod, open underneath forward of the body;
   // aft of its front they are the body's own top.
   housings: { x: [2.4, 6.1], z: [2.8, 6.2], y: [2.25, 3.75] },
@@ -157,11 +157,12 @@ export const PORCH = {
 // The pilot's seat: the left-hand (port) of the two front seats, looking out through the long
 // centre pane. SEAT is in the hull, for the view from the cockpit before anyone is inside; HELM in
 // the room. `stand` is behind the seat.
-export const SEAT = { eye: [1.05, DECK + 1.2, 10.0], look: [1.05, DECK + 1.32, 30.0], light: { color: '#CFE4F2', intensity: 0.8 } };
+const PILOT = [1.05, 10.0];
+export const SEAT = { eye: on(PILOT, DECK + 1.2), look: [PILOT[0], DECK + 1.32, 30.0], light: { color: '#CFE4F2', intensity: 0.8 } };
 export const HELM = {
   eye: toRoom(SEAT.eye),
   look: toRoom(SEAT.look),
-  stand: [1.05, 0, 9.15],
+  stand: [PILOT[0], 0, PILOT[1] - 0.85],
 };
 
 // A seat's blocks: its back, its cushion and its arms round a gap where the seated eye is, so the
@@ -185,8 +186,8 @@ export const seatBlocks = ([x, z], wide = 0.6) => [
 export const LAYOUT = {
   // hold.js. The main hold: round, the octagonal table in the middle, the curved bench wrapping its
   // aft side, the workstation against the forward-port wall, the big round white lamp overhead.
-  hold: { at: [0, -0.4], r: 3.3, roof: 2.6, lamp: { r: 1.0, y: 2.55 } },
-  table: { at: [0, -0.4], r: 1.0, high: 0.85, step: 1.2 },                            // octagonal, on a stepped base
+  hold: { at: [0, -0.4], r: 3.3, roof: 2.6, lamp: { r: 0.79, y: 2.55 } },
+  table: { at: [0, -0.4], r: 1.0, high: 0.76, step: 1.2 },                            // octagonal, on a stepped base
   bench: { r0: 1.55, r1: 2.0, a0: 128 * D, a1: 232 * D, seat: 0.45 },                  // round the table, bearings from the hold's middle
   work: { at: polar([0, -0.4], 52 * D, 2.65), half: [0.75, 0.3], turn: 52 * D, high: 0.95 },  // the counter with its screen against the forward-port wall
   // The corridor across the ship through the hold, its arms out to the crew quarters.
@@ -201,7 +202,7 @@ export const LAYOUT = {
   corridor: { points: [[1.0, 2.75], [1.0, 5.3], [0, 6.3], [0, 7.0]], half: 1.15, roof: 2.5 },   // as wide as the round doorways' bore
   comms: { x: [-2.15, -0.35], z: [3.3, 6.0], roof: 2.4, door: [-0.25, 0, 4.4] },
   cockpit: { x: [-2.2, 2.2], z: [7.0, 11.4], roof: 2.4, glass: { sill: 0.95, header: 1.95, side: [8.6, 11.0] } },
-  pilot: [1.05, 10.0],                                                                 // [x, z] of the seated eye, port
+  pilot: PILOT,                                                                        // [x, z] of the seated eye, port
   copilot: [-1.05, 10.0],                                                              // and starboard
   pedestal: { at: [0, 10.15], half: [0.32, 0.65], high: 1.45 },                        // the tall equipment block between the front seats
   rearSeats: [[1.5, 8.75, -P / 2], [-1.5, 8.75, P / 2]],                               // [x, z, facing]: the two seats behind, facing outboard
@@ -227,7 +228,7 @@ export const LAYOUT = {
   // to outboard under the disc's chamfer.
   cargo: { at: FORM.disc.at, r0: 5.7, r1: 9.1, a0: 108 * D, a1: 157 * D, roof: [2.3, 1.7], door: [2.74, 0, -6.5] },
   garage: { at: FORM.disc.at, r0: 4.6, r1: 9.1, a0: -150 * D, a1: -102 * D, roof: [2.3, 1.7], door: [-3.73, 0, -4.2] },
-  engine: { x: [-2.3, 2.3], z: [-11.0, -7.65], roof: 2.6, door: [0, 0, -7.5], housings: 0.75, drive: { at: [0, -10.4], half: [0.8, 0.55], high: 1.1 } },
+  engine: { x: [-2.3, 2.3], z: [-11.0, -7.65], roof: 2.6, door: [0, 0, -7.5], housings: 0.94, drive: { at: [0, -10.4], half: [0.8, 0.55], high: 1.1 } },
   // The point lights, nearest first in each zone.
   lamps: {
     ramp: [FORM.slot.x, 2.0, 1.0],
@@ -564,6 +565,29 @@ export const DOORWAYS = {
   ],
 };
 
+// Service passage layout for the adjoining builders. Opening a passage needs its floors,
+// wall cuts and collision blocks together. The active graph ends at the doors listed above.
+export const SERVICE_PASSAGES = {
+  garage: {
+    points: [[ramp.x, arms.z], [ramp.x, -1.7], [-5.3, -2.65], [-5.6, -3.45]],
+    width: 1.6,
+    roof: 2.35,
+    doors: [
+      { id: 'd-service-stbd', between: ['arms', 'garage-service'], at: [ramp.x, 0, arms.z - arms.half], span: [1.1, 2.2], facing: 0 },
+      { id: 'd-service-garage', between: ['garage-service', 'garage'], at: [-5.3, 0, -2.65], span: [1.1, 2.2], facing: 0 },
+    ],
+  },
+  cargo: {
+    points: [[5.8, arms.z], [5.8, -1.4], [5.7, -2.7], [4.9, -4.2], [3.7, -5.75], [2.2, -6.5], [0.75, -6.5]],
+    width: 1.6,
+    roof: 2.35,
+    doors: [
+      { id: 'd-service-port', between: ['arms', 'port-service'], at: [5.8, 0, arms.z - arms.half], span: [1.1, 2.2], facing: 0 },
+      { id: 'd-service-aft', between: ['port-service', 'aft'], at: [aft.half, 0, passages.cargo.z], span: [1.1, 2.2], facing: P / 2 },
+    ],
+  },
+};
+
 // The ladder between the turret access and the turret: where its foot and head are, the two ends
 // its controls (act 'go', how 'climb') carry the owner between.
 export const LADDER = {
@@ -585,3 +609,5 @@ export const BUDGET = {
   entry: 3000,                                      // what is built round the hull outside while boarding
   seen: 90000,
 };
+
+export const ROOM_PLAN = { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };

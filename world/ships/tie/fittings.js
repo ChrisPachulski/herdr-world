@@ -17,13 +17,12 @@
 //   idle(t, own, drive)    every frame aboard
 import { THREE, std, canvasTex, glow } from '../../../storyboard/rig.js';
 import { PAL, batch, surfaces, lit, facetAt, onFacet, shrink, glyphPanel, starPane, onBall } from './kit.js';
-import { CY, GLYPHS, CANISTERS, PANES, LAMPS, GAUGES, AMBER } from './plan.js';
+import { CY, RI, LINING, REAR, GLYPHS, CANISTERS, PANES, LAMPS, GAUGES, AMBER } from './plan.js';
 
 export const AREAS = [];
 export const DOORWAYS = [];
 
 const TAU = Math.PI * 2;
-const MIDDLE = new THREE.Vector3(0, CY, 0);
 
 ///////////////
 // Measurements
@@ -37,18 +36,14 @@ const GLYPH = { mid: [0.5, 0.505], half: [0.33, 0.245], margin: 0.015 };
 // The canisters: how far in off the plate their axes stand, the gap between them, how far they
 // lean their lower ends off the wall, and the caps on their ends (length, and radius at the glass and
 // at the end, as shares of a canister's).
-const CLUSTER = { lift: 0.095, pitch: 0.074, stagger: 0.022, lean: 0.24, cap: 0.024, capR: 1.15, tip: 0.62 };
-// The conduits: the radius they run at about the ball's middle (inside the plates' frames), the
-// coil's radius and pitch, the wire's radius, the hose inside the coil, and points a turn.
-const CONDUIT = { run: 0.885, coil: 0.019, pitch: 0.032, wire: 0.0065, hose: 0.011, turn: 6 };
-// The panes: four tall four-sided panes ringing the rear hatch round the pilot's head (23), each
-// standing in off the plates on the sphere of radius `r`, from the polar angle `from` (its outer
-// edge) to `to` (by the hatch rim), half as wide as `wide` in bearing (the pair over the hatch,
-// then the pair beside it), and their heavy frames' square section.
+const CLUSTER = { lift: 0.095, pitch: 0.074, stagger: 0.022, lean: 0.24, cap: 0.025, capR: 1.13 };
+// The conduits: the coil's radius and pitch, the wire's radius, the hose inside the coil, and
+// points a turn.
+const CONDUIT = { coil: 0.019, pitch: 0.028, wire: 0.0055, hose: 0.016, turn: 5 };
+// The cutouts in the shared aft bulkhead have dark metal reveals and recessed glazing.
 const STEP = Math.PI / 8;
-const PANE = { r: 1.12, from: 2.12, to: 2.64, wide: [0.13, 0.16], frame: 0.05 };
-// The rear lamps: the lens, the bezel round it, and the soft glow in front.
-const LAMP = { r: 0.04, bezel: 0.07, deep: 0.03, halo: 0.2 };
+const REVEAL = 0.104;
+const LAMP = { r: 0.039, bezel: 0.067, deep: 0.051, halo: 0.21 };
 // The gauges: the bezel behind the dial, its depth, and the pale ring.
 const DIAL = { bezel: 0.08, deep: 0.022, ring: 0.007 };
 // The chrome studs: a stud's radius and the gap between them.
@@ -131,7 +126,11 @@ function glyphSheet(glowOnly) {
     GLYPHS.forEach(({ seed }, i) => {
       pen.save();
       pen.translate((i % cols) * cell + (cell - square) / 2, Math.floor(i / cols) * cell + (cell - square) / 2);
-      glyphPanel(pen, square, square, seed, PAL.glyph, glowOnly);
+      if (glowOnly) {
+        pen.shadowBlur = 13;
+        pen.shadowColor = '#777777';
+      }
+      glyphPanel(pen, square, square, seed, glowOnly ? '#FFFFFF' : '#292A2E', glowOnly);
       pen.restore();
     });
   });
@@ -276,10 +275,12 @@ function canisters(kit, m, cluster) {
     const x = (k - (count - 1) / 2) * CLUSTER.pitch;
     const y = (k % 2 ? 1 : -1) * CLUSTER.stagger;
     const own = within(frame, x, y, CLUSTER.lift, lean);
+    kit.put(new THREE.CylinderGeometry(r * 0.76, r * 0.76, long, 8, 1, true), m.fluid, own);
     kit.put(new THREE.CylinderGeometry(r, r, long, 12, 1, true), m.glass, own);
+    const cap = [[1, -0.19], [1, 0.20], [0.89, 0.63], [0.67, 0.94], [0, 1]]
+      .map(([width, height]) => new THREE.Vector2(width * r * CLUSTER.capR, height * CLUSTER.cap));
     for (const end of [-1, 1]) {
-      const [broad, tip] = [r * CLUSTER.capR, r * CLUSTER.tip];   // a cap is broad on the glass and narrows to its end
-      kit.put(new THREE.CylinderGeometry(end > 0 ? tip : broad, end > 0 ? broad : tip, CLUSTER.cap, 10), m.cap, within(own, 0, end * (long + CLUSTER.cap) / 2, 0));
+      kit.put(new THREE.LatheGeometry(cap, 12), m.cap, within(own, 0, end * long / 2, 0, end < 0 ? Math.PI : 0));
     }
   }
   // The bracket: two straps across behind the canisters, each on two posts from the plate.
@@ -290,25 +291,18 @@ function canisters(kit, m, cluster) {
     kit.put(new THREE.BoxGeometry(wide, 0.03, 0.016), m.steel, within(frame, 0, y, back, lean));
     for (const x of [-wide / 2 + 0.03, wide / 2 - 0.03]) kit.put(new THREE.BoxGeometry(0.026, 0.026, back), m.dark, within(frame, x, y, back / 2));
   }
-  // The conduit: from under the cluster's middle, round the wall at CONDUIT.run from the ball's
-  // middle, into its plate through a collar.
+  // The short U of conduit hangs under the carrier and turns up into its wall socket.
   const [ly, lz] = axis(-(long / 2 + CLUSTER.cap + 0.02));
   const start = new THREE.Vector3(0, ly, CLUSTER.lift + lz).applyMatrix4(frame);
-  const to = facetAt(cluster.to.a, cluster.to.b);
-  const end = to.middle.clone().addScaledVector(to.normal, 0.03);
-  const d0 = start.clone().sub(MIDDLE).normalize();
-  const d1 = end.clone().sub(MIDDLE).normalize();
-  const bow = new THREE.Vector3().crossVectors(d0, d1).normalize();
-  const points = [start];
-  for (const t of [0.22, 0.45, 0.68, 0.88]) {
-    const dir = d0.clone().lerp(d1, t).normalize().addScaledVector(bow, 0.07 * Math.sin(t * Math.PI)).normalize();
-    points.push(MIDDLE.clone().addScaledVector(dir, CONDUIT.run));
-  }
-  points.push(end);
-  const path = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  const side = Math.sign(cluster.b);
+  const socket = within(frame, side * -0.17, ly - 0.015, 0.045);
+  const end = new THREE.Vector3().setFromMatrixPosition(socket);
+  const bend = (x, y, z) => new THREE.Vector3(side * -x, ly - y, z).applyMatrix4(frame);
+  const path = new THREE.CatmullRomCurve3([start, bend(0.025, 0.100, 0.125),
+    bend(0.103, 0.140, 0.115), bend(0.165, 0.093, 0.077), end], false, 'centripetal');
   coil(kit, m, path);
-  kit.put(disc(0.032, 0.03, 12, 0.04), m.steel, on(to, 0.012));
-  kit.put(disc(0.026, 0.02, 12), m.steel, within(frame, 0, ly, CLUSTER.lift + lz + 0.01, lean + Math.PI / 2));
+  kit.put(disc(0.031, 0.029, 10, 0.038), m.steel, socket);
+  kit.put(disc(0.026, 0.02, 10), m.steel, within(frame, 0, ly, CLUSTER.lift + lz + 0.01, lean + Math.PI / 2));
 }
 
 // A flexible conduit along `path`: a dark hose wound round with a steel wire coil.
@@ -327,45 +321,114 @@ function coil(kit, m, path) {
   kit.put(new THREE.TubeGeometry(path, 24, CONDUIT.hose, 5, false), m.hose, new THREE.Matrix4());
 }
 
-// The four dark panes round the head: each its plate drawn in, the point on the hatch rim cut off,
-// so a tall four-sided pane with stars painted in, in a heavy frame.
-function panes(kit, material, m) {
-  PANES.forEach(({ b }, i) => {
-    const half = Math.abs(b) > 2 * STEP ? PANE.wide[1] : PANE.wide[0];
-    const corner = (a, w) => new THREE.Vector3(...onBall(PANE.r, a, b + w));
-    const outline = [corner(PANE.from, -half), corner(PANE.from, half), corner(PANE.to, half * 0.8), corner(PANE.to, -half * 0.8)];
-    const n = outline.reduce((sum, q) => sum.add(q), new THREE.Vector3()).multiplyScalar(0.25).sub(MIDDLE).negate().normalize();
+// The upper bulkhead carries four recessed apertures in one surround. Its returns meet
+// the liner on the outside and the flange of the service cover on the inside.
+function bulkhead(kit, night, m) {
+  const last = LINING.rings.at(-2);
+  const outer = (b) => new THREE.Vector3(...onBall(RI, last, b));
+  const inner = (b) => new THREE.Vector3(...onBall(RI, LINING.rings.at(-1), b));
+  const blank = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const put = (points, material, uvs = blank) => {
+    const normal = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0])).normalize();
+    kit.put(face(points, uvs, normal), material, new THREE.Matrix4());
+  };
+  const at = (x, y, lift = 0) => {
+    const returnDepth = 0.74 * Math.max(0, Math.abs(x) - 0.48);
+    return new THREE.Vector3(x, CY + y, -0.997 + 0.148 * y + returnDepth + lift);
+  };
+  const upperOuter = Array.from({ length: 5 }, (_, k) => outer((2 * k - 4) * STEP));
+  const upperInner = Array.from({ length: 4 }, (_, k) => inner((3 - 2 * k) * STEP));
+  const outline = [...upperOuter, ...upperInner];
+  const lip = outline.map((p, i) => {
+    const scale = i < upperOuter.length ? 0.965 : 1.01;
+    return new THREE.Vector2(p.x * scale, (p.y - CY) * scale);
+  });
+  const holes = PANES.map(({ b }) => {
+    const sign = -Math.sign(b);
+    const slot = Math.abs(b) < 2 * STEP
+      ? [[0.053, 0.817], [0.251, 0.764], [0.266, 0.492], [0.064, 0.487]]
+      : [[0.314, 0.732], [0.612, 0.577], [0.603, 0.243], [0.338, 0.347]];
+    return slot.map(([x, y]) => new THREE.Vector2(sign * x, y));
+  });
+  const xy = [...lip, ...holes.flat()].map(({ x, y }) => at(x, y));
+  for (const tris of THREE.ShapeUtils.triangulateShape(lip, holes)) {
+    put(tris.map((i) => xy[i]), m.bulkhead);
+  }
+  outline.forEach((point, i) => {
+    const next = (i + 1) % outline.length;
+    put([point, outline[next], xy[next], xy[i]], m.bulkhead);
+  });
+  holes.forEach((hole, i) => {
+    const mouth = hole.map(({ x, y }) => at(x, y));
+    const center = mouth.reduce((sum, point) => sum.add(point), new THREE.Vector3()).multiplyScalar(0.25);
+    const back = mouth.map((point) => point.clone().lerp(center, 0.07).add(new THREE.Vector3(0, 0, -REVEAL)));
     const cell = [(i % 2) * 0.5, 1 - (Math.floor(i / 2) + 1) * 0.5];
-    const uvs = [[0.02, 0.98], [0.98, 0.98], [0.98, 0.02], [0.02, 0.02]].map(([u, v]) => [cell[0] + u * 0.5, cell[1] + v * 0.5]);
-    kit.put(face(outline, uvs, n), material, new THREE.Matrix4());
-    const rise = PANE.frame / 2;
-    outline.forEach((q, k) => {
-      const next = outline[(k + 1) % outline.length];
-      kit.bar(q.clone().addScaledVector(n, rise).toArray(), next.clone().addScaledVector(n, rise).toArray(), PANE.frame, PANE.frame, m.rim, PANE.frame);
+    const uv = [[0.02, 0.98], [0.98, 0.98], [0.98, 0.02], [0.02, 0.02]].map(([u, v]) => [cell[0] + u * 0.5, cell[1] + v * 0.5]);
+    put(back, night, uv);
+    mouth.forEach((point, j) => {
+      const next = (j + 1) % mouth.length;
+      put([point, mouth[next], back[next], back[j]], m.reveal);
     });
   });
-}
 
+  // One curved sill carries the four panes down to the lamp mounts and behind the hatch flange.
+  const sill = [[-0.88, 0.10], [-0.74, 0.16], [-0.59, 0.21], [-0.43, 0.275], [-0.28, 0.353],
+    [-0.14, 0.401], [0, 0.408], [0.14, 0.401], [0.28, 0.353], [0.43, 0.275], [0.59, 0.21], [0.74, 0.16], [0.88, 0.10]];
+  for (let i = 1; i < sill.length; i += 1) {
+    const [x0, y0] = sill[i - 1];
+    const [x1, y1] = sill[i];
+    for (const [yA, zA, yB, zB, material] of [
+      [0.038, 0.008, 0.011, 0.068, m.rim], [0.011, 0.068, -0.096, 0.081, m.bulkhead],
+      [-0.096, 0.081, -0.140, 0.014, m.reveal],
+    ]) {
+      put([at(x1, y1 + yA, zA), at(x0, y0 + yA, zA), at(x0, y0 + yB, zB), at(x1, y1 + yB, zB)], material);
+    }
+  }
+  for (const [x, y] of [[0.54, 0.196], [0.58, 0.180], [-0.50, 0.212], [-0.56, 0.187]]) {
+    const p = at(x, y, 0.081);
+    kit.add(dome(0.014, 8, 3), m.cap, p.x, p.y, p.z);
+  }
+
+  for (let k = 2; k < 6; k += 1) {
+    const start = k * 2 * STEP;
+    const end = start + 2 * STEP;
+    const mid = outer(start).lerp(outer(end), 0.5);
+    put([outer(start), mid, inner(start + STEP), inner(start - STEP)], m.bulkhead);
+    put([mid, outer(end), inner(end + STEP), inner(start + STEP)], m.bulkhead);
+  }
+}
 // The round lamps either side of the rear hatch, each a domed lens in a dark bezel with a pale
 // lip, and a soft glow before it.
 function lamps(kit, zone, m) {
-  for (const { a, b, color } of LAMPS) {
-    const p = facetAt(a, b);
-    const frame = on(p);
-    kit.put(disc(LAMP.bezel, LAMP.deep, 16, LAMP.bezel + 0.008), m.dark, within(frame, 0, 0, LAMP.deep / 2));
-    kit.put(new THREE.TorusGeometry(LAMP.r + 0.01, 0.006, 4, 16), m.rim, within(frame, 0, 0, LAMP.deep));
-    kit.put(dome(LAMP.r, 12, 5), lit(color), within(frame, 0, 0, LAMP.deep - 0.012));
-    const front = p.middle.clone().addScaledVector(p.normal, LAMP.deep + 0.04);
+  LAMPS.forEach(({ color }, i) => {
+    const side = i === 0 ? -1 : 1;
+    const x = side * 0.60;
+    const frame = new THREE.Matrix4().makeRotationY(-side * 0.57).setPosition(x, CY + 0.009, -0.955);
+    const outline = i === 0
+      ? [[-0.104, -0.064], [0.052, -0.082], [0.103, -0.022], [0.072, 0.095], [-0.080, 0.060]]
+      : [[-0.083, -0.079], [0.082, -0.056], [0.101, 0.049], [0.031, 0.082], [-0.076, 0.052]];
+    const shoe = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
+    const body = new THREE.ExtrudeGeometry(shoe, {
+      depth: 0.053, bevelEnabled: true, bevelThickness: 0.009, bevelSize: 0.009, bevelSegments: 1,
+    });
+    kit.put(body, m.mount, within(frame, 0, -0.008, 0.004, 0, side * 0.15));
+    kit.put(new THREE.BoxGeometry(0.14, 0.038, 0.021), m.rim, within(frame, side * -0.020, -0.05, 0.063, 0, side * 0.12));
+    for (const x of [-0.071, 0.072]) kit.put(disc(0.010, 0.009, 6), m.cap, within(frame, x, -0.052, 0.079));
+    const frontZ = LAMP.deep + 0.035;
+    kit.put(disc(LAMP.bezel, LAMP.deep, 16, LAMP.bezel + 0.008), m.dark, within(frame, 0, 0, frontZ - LAMP.deep / 2));
+    kit.put(new THREE.TorusGeometry(LAMP.r + 0.01, 0.006, 4, 16), m.rim, within(frame, 0, 0, frontZ));
+    kit.put(dome(LAMP.r, 12, 5), lit(color), within(frame, 0, 0, frontZ - 0.012));
+    const front = new THREE.Vector3(0, 0, frontZ + 0.03).applyMatrix4(frame);
     const halo = glow(zone, color, LAMP.halo, front.x, front.y, front.z, 0.55);
     halo.renderOrder = 2;
-  }
+  });
 }
 
 // The round gauge high on each side, in a dark bezel with a pale ring, and the row of chrome studs
 // on the plate beside it.
 function gauges(kit, material, m) {
   GAUGES.forEach(({ a, b, r, studs }, i) => {
-    const frame = on(facetAt(a, b));
+    const frame = within(on(facetAt(a, b)), i === 0 ? -0.036 : 0.036, 0.044, 0.042);
     kit.put(disc(DIAL.bezel, DIAL.deep, 20, DIAL.bezel + 0.006), m.dark, within(frame, 0, 0, DIAL.deep / 2));
     const dial = new THREE.CircleGeometry(r, 24);
     const uv = dial.attributes.uv;
@@ -388,7 +451,7 @@ function amber(kit, m) {
   const { count, pitch } = AMBER;
   kit.put(new THREE.BoxGeometry(AMBER_LAMP.strip, count * pitch + 0.03, 0.02), m.dark, within(frame, 0, 0, 0.01));
   for (let k = 0; k < count; k += 1) {
-    kit.put(new THREE.BoxGeometry(AMBER_LAMP.w, AMBER_LAMP.h, 0.008), lit(PAL.amber), within(frame, 0, (k - (count - 1) / 2) * pitch, 0.024));
+    kit.put(new THREE.BoxGeometry(AMBER_LAMP.w, AMBER_LAMP.h, 0.008), lit('#8B4D15'), within(frame, 0, (k - (count - 1) / 2) * pitch, 0.024));
   }
 }
 
@@ -400,31 +463,41 @@ export function build({ zones }) {
   const zone = zones.cockpit;
   const shared = surfaces();
   const m = {
-    glass: std(PAL.canister, { rough: 0.14, metal: 0.55, flat: false, emissive: PAL.canister, ei: 0.12 }),
-    cap: std(PAL.chrome, { rough: 0.3, metal: 0.35, flat: false }),
+    fluid: std('#430A13', { rough: 0.2, metal: 0.12, flat: false, emissive: '#190407', ei: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: '#7B2228', roughness: 0.16, metalness: 0.17, clearcoat: 0.85, clearcoatRoughness: 0.13,
+      transparent: true, opacity: 0.69, depthWrite: false,
+    }),
+    cap: std('#8996A8', { rough: 0.19, metal: 0.51, flat: false, emissive: '#181E25' }),
+    bulkhead: std('#30343B', { rough: 0.55, metal: 0.16, side: THREE.DoubleSide, emissive: '#101215' }),
+    reveal: std('#13171C', { rough: 0.56, metal: 0.23, side: THREE.DoubleSide }),
+    mount: std('#313238', { rough: 0.48, metal: 0.2 }),
     steel: shared.steel,
     dark: shared.console,
-    rim: std('#8E97A2', { rough: 0.4, metal: 0.45, emissive: '#2A3038' }),
-    wire: std('#4A5058', { rough: 0.4, metal: 0.5, flat: false }),
+    rim: std('#636B76', { rough: 0.38, metal: 0.37, emissive: '#1E2124' }),
+    wire: std('#53565E', { rough: 0.32, metal: 0.30, flat: false, emissive: '#111215' }),
     hose: std('#121418', { rough: 0.8, metal: 0.1, flat: false }),
   };
   const glyphs = new THREE.MeshStandardMaterial({
+    name: 'tie-glyphs',
     map: glyphSheet(false),
     emissiveMap: glyphSheet(true),
-    emissive: '#FFFFFF',
+    emissive: PAL.glyph,
     emissiveIntensity: 1,
     roughness: 0.55,
     metalness: 0.1,
     toneMapped: false,
   });
-  const night = new THREE.MeshBasicMaterial({ map: canvasTex(2 * PANE_CELL, 2 * PANE_CELL, paneSheet), toneMapped: false });
+  const night = new THREE.MeshBasicMaterial({
+    map: canvasTex(2 * PANE_CELL, 2 * PANE_CELL, paneSheet), color: '#747E8C', side: THREE.DoubleSide, toneMapped: false,
+  });
   const face = canvasTex(512, 256, dials);
   const dial = new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: '#FFFFFF', emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.1 });
 
   const kit = batch();
   glyphPanels(kit, glyphs);
   for (const cluster of CANISTERS) canisters(kit, m, cluster);
-  panes(kit, night, m);
+  bulkhead(kit, night, m);
   lamps(kit, zone, m);
   gauges(kit, dial, m);
   amber(kit, m);

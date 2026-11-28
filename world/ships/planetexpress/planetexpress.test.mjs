@@ -126,6 +126,7 @@ test('the dark matter jump\'s streaks are coloured, not all white', () => {
 
 test('the jump\'s glare shows only in the flash, and its star cloud only while the universe moves', () => {
   const burn = create({ outbound: true });
+  const fields = burn.scene.getObjectByName('pe-burn-fields');
   const shown = (p) => {
     burn.frame(p, null);
     const lit = [];
@@ -135,10 +136,15 @@ test('the jump\'s glare shows only in the flash, and its star cloud only while t
     });
     return lit;
   };
-  assert.ok(shown(STAGE.flash[1]).includes('sprite'), 'the glare at the flash\'s peak');
+  const peak = shown(STAGE.flash[1]);
+  assert.ok(peak.includes('sprite'), 'the glare at the flash\'s peak');
+  assert.ok(fields?.visible, 'orange and magenta spill accompany ignition');
+  assert.ok(Math.max(...burn.scene.background.toArray()) < 0.4, 'the sky stays dark around the white flare');
   assert.ok(!shown(0).includes('sprite') && !shown(0).includes('cloud'), 'nothing before the burn');
   assert.ok(shown((STAGE.move[0] + STAGE.move[1]) / 2).includes('cloud'), 'the cloud while it moves');
+  assert.ok(fields.visible, 'the fields persist during the burn');
   assert.ok(!shown(0.99).includes('cloud'), 'no cloud once it stops');
+  assert.equal(fields.visible, false, 'the fields clear for arrival');
   burn.dispose();
 });
 
@@ -327,4 +333,109 @@ test('walking at every wall and doorway jamb of the plan, the eye stops clear of
   if (process.env.PROBE_DUMP) writeFileSync(`${process.env.PROBE_DUMP}.wall.json`, JSON.stringify(detail));
   assert.ok(probes > 500, `the walls are covered (${probes} probes)`);
   assert.deepEqual(faults.slice(0, 40), [], `${faults.length} faults at the walls`);
+});
+
+test('every area of the plan can be walked to on foot from the stair\'s doors, the stair\'s head and the hold\'s stripe included', async () => {
+  const { standAt } = await import('../../floorplan.js');
+  const STEP = 0.05;
+  const key = (x, z, y) => `${Math.round(x / STEP)},${Math.round(z / STEP)},${Math.round(y * 20)}`;
+  const start = [0, P.HOLD_Y, 4.6];
+  const seen = new Map([[key(start[0], start[2], start[1]), start]]);
+  const queue = [start];
+  const perArea = new Map();
+  while (queue.length) {
+    const [x, y, z] = queue.pop();
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx * STEP;
+      const nz = z + dz * STEP;
+      const at = standAt(plan, nx, nz, y, true);
+      if (!at) continue;
+      const k = key(nx, nz, at.y);
+      if (seen.has(k)) continue;
+      seen.set(k, [nx, at.y, nz]);
+      perArea.set(at.area, (perArea.get(at.area) ?? 0) + 1);
+      queue.push([nx, at.y, nz]);
+    }
+  }
+  const missed = plan.areas.map((area) => area.id).filter((id) => (perArea.get(id) ?? 0) < 20);
+  assert.deepEqual(missed, [], `areas the feet cannot reach from the hold: ${missed.join(', ')}`);
+  for (const [name, [x, z, y]] of Object.entries({ hatchDeck: [0, -2.65, 0], passage: [0, -4.1, 0], engine: [0, -6.1, 0], bridge: [0, 8.0, 0], helmStand: [P.HELM.stand[0], P.HELM.stand[2], 0] })) {
+    assert.ok(seen.has(key(x, z, y)), `${name} at ${x}, ${z} is reachable`);
+  }
+});
+
+test('the berth cradle pitches the ship after stowing the stair and the ship lands level', async () => {
+  const { buildShip, leaveGround, setGear, stanceOf } = await import('../index.js');
+  const craft = buildShip('planetexpress');
+  const parts = craft.userData.parts;
+  const berth = new THREE.Group();
+  berth.add(craft);
+  const [ground] = stanceOf(craft).ground;
+  assert.ok(ground, 'there is ground equipment on the berth');
+  leaveGround(craft, berth);
+  assert.equal(ground.object.parent, berth);
+
+  const launch = ship.interior.flight.hangar;
+  launch(parts, 0, { state: 'winding', progress: 0.2 });
+  assert.ok(Math.abs(parts.frame.rotation.x) < 1e-6);
+  craft.position.y = 0.28;
+  launch(parts, 1, { state: 'winding', progress: 0.95 });
+  assert.ok(Math.abs(parts.frame.rotation.x + 50 * Math.PI / 180) < 1e-6);
+  const pivot = parts.frame.localToWorld(new THREE.Vector3(...P.PIVOT));
+  assert.ok(Math.abs(pivot.y) < 1e-6, 'the airframe stays on the berth pivot through ignition');
+  assert.equal(parts.stair.visible, false);
+  assert.ok(parts.door.every((leaf) => Math.abs(leaf.position.x) === P.DOOR.half / 2));
+
+  launch(parts, 1, { state: 'lifting', progress: 0.2 });
+  assert.ok(parts.frame.rotation.x < -0.8, 'hold the pitch through release');
+  launch(parts, 1, { state: 'lifting', progress: 1 });
+  assert.ok(Math.abs(parts.frame.rotation.x) < 1e-6);
+  setGear(craft, 0.5);
+  launch(parts, 0.2, { state: 'landing', progress: 0.5 });
+  assert.ok(Math.abs(parts.frame.rotation.x) < 1e-6, 'land level');
+  setGear(craft, 0);
+  launch(parts, 0, { state: 'docked' });
+  assert.equal(parts.stair.visible, true);
+  assert.equal(ground.object.parent, berth, 'the equipment stayed on the berth throughout the sortie');
+});
+
+test('the top bubble hatch is open on the berth and shuts before the hull tips', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('planetexpress');
+  const { parts } = craft.userData;
+  assert.ok(parts.hatch.rotation.x < -Math.PI / 3);
+  ship.interior.flight.hangar(parts, 0, { state: 'winding', progress: 0.25 });
+  assert.ok(Math.abs(parts.hatch.rotation.x) < 1e-6);
+  assert.ok(Math.abs(parts.frame.rotation.x) < 1e-6);
+  setGear(craft, 1);
+  assert.ok(Math.abs(parts.hatch.rotation.x) < 1e-6);
+  setGear(craft, 0);
+  ship.interior.flight.hangar(parts, 0, { state: 'docked' });
+  assert.ok(parts.hatch.rotation.x < -Math.PI / 3);
+});
+
+test('the powered nozzles still emit a compact plume at cruise', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('planetexpress');
+  const { parts } = craft.userData;
+  assert.equal(parts.plumes.visible, false);
+  assert.equal(parts.pilot.visible, true);
+  setGear(craft, 1);
+  assert.equal(parts.pilot.visible, false);
+  assert.equal(parts.plumes.visible, true);
+  assert.ok(parts.plumes.scale.z > 0.1 && parts.plumes.scale.z < 0.6);
+  assert.ok(parts.burn.material.color.b > parts.face.emissive.b);
+});
+
+test('the galley pane keeps the live outside material through flight', async () => {
+  const { createWindows } = await import('../../outside.js');
+  const scene = new THREE.Scene();
+  const room = ship.interior.build(scene);
+  const pane = scene.getObjectByName('galley-window');
+  assert.equal(pane.userData.outside, 'window');
+  const windows = createWindows(scene);
+  const glass = pane.material;
+  parts.lounge.idle(1, room.lounge, { zone: 'galley', outside: 'orbit' });
+  assert.equal(pane.material, glass);
+  windows.dispose();
 });

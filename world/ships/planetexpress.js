@@ -13,16 +13,17 @@
 // stays in the room, and the hangar, the dark matter engine's burn (the ship stays still and the
 // universe moves) and the system are seen through the window strip and the portholes
 // (interior.flight).
-import { build, doors, engine } from './planetexpress/hull.js';
+import { build as hull, doors, engine } from './planetexpress/hull.js';
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, HELM, BUDGET, MONITOR, HULL_SEAT } from './planetexpress/plan.js';
+import { THRESHOLD, HELM, MONITOR, HULL_SEAT, ROOM_PLAN } from './planetexpress/plan.js';
+import { HULL_PAINT, PAL } from './planetexpress/kit.js';
+import { buildLaunch, FLIGHT } from './planetexpress/flight.js';
 import * as stair from './planetexpress/stair.js';
 import * as helm from './planetexpress/helm.js';
 import * as hold from './planetexpress/hold.js';
 import * as bridge from './planetexpress/bridge.js';
 import * as corridor from './planetexpress/corridor.js';
 import * as lounge from './planetexpress/lounge.js';
-import { create as darkMatter } from './planetexpress/darkmatter.js';
 
 // Every part of the inside, built in this order.
 const inside = rooms([
@@ -32,16 +33,16 @@ const inside = rooms([
   ['bridge', bridge],
   ['corridor', corridor],
   ['lounge', lounge],
-], { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+], ROOM_PLAN);
 
 export default {
   id: 'planetexpress',
   name: 'Planet Express Ship',
   role: 'Crew delivery ship',
   after: 'the Planet Express ship (Futurama)',
-  accent: '#D5432F',
-  paint: { hull: '#58D68A', plate: '#4FB57E', dark: '#34423B', rough: 0.45 },
-  build,
+  accent: PAL.bumper,
+  paint: HULL_PAINT,
+  build: (g, m) => buildLaunch(g, hull(g, m)),
   // Where the captain sits in the hull, for the view from the bridge before anyone is inside.
   hullSeat: HULL_SEAT,
   seat: { eye: HELM.eye, look: HELM.look, light: HULL_SEAT.light },
@@ -60,14 +61,12 @@ export default {
     door: { at: THRESHOLD.room },
     keepHull: true,
     reveal: false,
-    // In orbit it flies nose down toward the planet, so the planet's edge is in the window strip.
-    flight: { view: 'windows', create: darkMatter, dip: 0.08 },
+    flight: FLIGHT,
     monitor: { at: MONITOR, reach: 6 },
   },
-  // The engine burns and the belly closes with what the ship is doing; then each part of the
-  // inside moves.
-  idle(t, parts, fittings, inner, drive = {}) {
-    engine(parts, drive);
+  idle(t, parts, fittings, inner, drive = {}, outsideParts) {
+    if (!parts?.sortie) engine(parts, drive);
+    if (outsideParts && outsideParts !== parts) engine(outsideParts, drive);
     inside.idle(t, inner, drive);
   },
 };

@@ -71,6 +71,7 @@ export const ENGINE = {
   cold: '#2A2622',
   core: '#FFF3DC',
   hot: '#FFD08A',
+  cool: '#ECF6FF',
   bloom: '#FF9A3C',
   wash: '#FFB76A',                                  // the glow thrown on the deck below as it lifts (03, 06)
 };
@@ -126,27 +127,22 @@ function chip(pen, x, y, r, seed, n = 16) {
   pen.fill();
 }
 
-// A soft worn patch: a few overlapping ellipses about (x, y), `r` across, blurred at the edge, with
-// a scatter of small hard chips round its rim where the paint has flaked.
-function patch(pen, x, y, r, seed, soft) {
-  pen.filter = `blur(${Math.max(1, soft)}px)`;
+// Exposed primer with broken edges and scattered flakes.
+function patch(pen, x, y, r, seed) {
   for (let k = 0; k < 5; k += 1) {
     const a = TAU * hash(seed, k);
     const off = r * 0.45 * hash(seed, k + 10);
-    pen.beginPath();
-    pen.ellipse(x + Math.cos(a) * off, y + Math.sin(a) * off * 0.7, r * (0.35 + 0.4 * hash(seed, k + 20)), r * (0.2 + 0.3 * hash(seed, k + 30)), TAU * hash(seed, k + 40), 0, TAU);
-    pen.fill();
+    chip(pen, x + Math.cos(a) * off, y + Math.sin(a) * off * 0.7, r * (0.2 + 0.33 * hash(seed, k + 20)), seed + k * 17);
   }
-  pen.filter = 'none';
-  for (let k = 0; k < 9; k += 1) {
+  for (let k = 0; k < 22; k += 1) {
     const a = TAU * hash(seed, k + 50);
-    const d = r * (0.55 + 0.35 * hash(seed, k + 60));
-    chip(pen, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, r * (0.03 + 0.05 * hash(seed, k + 70)), seed * 7 + k, 7);
+    const d = r * (0.25 + 0.8 * hash(seed, k + 60));
+    chip(pen, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, r * (0.02 + 0.14 * hash(seed, k + 70) ** 2), seed * 7 + k, 8);
   }
 }
 
 // A painted skin worn as the frames show it, as a tile to be mapped in metres: a mostly plain base
-// coat, a few faint panel seams, a handful of large soft-edged worn areas showing the grey primer
+// coat, a few faint panel seams, irregular hard-edged worn areas showing the grey primer
 // and the off-white under it (`patches` of them), grime run one way down the tile (top to bottom)
 // and soot from the bottom edge. `o` gives { base, panel, chips: [colours], stain, soot (0 to 1),
 // patches, seed, px, size }: `size` is how many metres the tile covers, `px` its pixels. Everything
@@ -155,7 +151,7 @@ const worn = new Map();
 export function wornPaint(o) {
   const key = JSON.stringify(o);
   if (worn.has(key)) return worn.get(key);
-  const { base, panel = base, chips = [PAINT.chip, PAINT.bone], stain = null, streaks = 5, soot = 0, patches = 4, seed = 1, px = 1024, size = 8 } = o;
+  const { base, panel = base, chips = [PAINT.chip, PAINT.bone], stain = null, streaks = 5, soot = 0, patches = 4, seed = 1, px = 1024, size = 8, wear = 1, surface = false } = o;
   const map = canvasTex(px, px, (pen, w, h) => {
     const m = w / size;                             // pixels a metre
     const wrap = (draw) => {
@@ -168,8 +164,8 @@ export function wornPaint(o) {
     };
     pen.fillStyle = base;
     pen.fillRect(0, 0, w, h);
-    // A few broad panels a shade off the base, soft, and faint seams.
-    for (let i = 0; i < size * 0.5; i += 1) {
+    // Machined seams, edge abrasion and fasteners share the same positions in the paint and relief.
+    for (let i = 0; i < size * 0.9; i += 1) {
       const pw = m * (1.2 + 2.4 * hash(seed + i, 1));
       const ph = m * (0.8 + 1.6 * hash(seed + i, 2));
       const x = w * hash(seed + i, 3);
@@ -180,10 +176,31 @@ export function wornPaint(o) {
           pen.globalAlpha = 0.1 + 0.1 * hash(seed + i, 6);
           pen.fillRect(x, y, pw, ph);
         }
-        pen.globalAlpha = 0.16;
-        pen.strokeStyle = 'rgba(20, 18, 15, 0.9)';
-        pen.lineWidth = Math.max(1, m * 0.015);
+        pen.globalAlpha = 0.48;
+        pen.strokeStyle = surface ? '#292929' : '#292820';
+        pen.lineWidth = Math.max(1, m * 0.012);
         pen.strokeRect(x, y, pw, ph);
+        for (let j = 0; j < 32; j += 1) {
+          const n = seed + i * 79 + j;
+          const offset = m * (hash(n, 33) - 0.5) * 0.095;
+          const along = hash(n, 34);
+          const scuff = m * (0.019 + hash(n, 35) ** 3 * 0.18 * wear);
+          const vertical = j % 4 < 2;
+          pen.fillStyle = chips[j % chips.length] ?? chips[0];
+          pen.globalAlpha = 0.36 + 0.58 * hash(n, 36);
+          const px = x + (vertical ? (j % 2) * pw + offset : along * pw);
+          const py = y + (vertical ? along * ph : (j % 2) * ph + offset);
+          chip(pen, px, py, scuff, i * 47 + j, 8);
+        }
+        for (const [a, b] of [[0.045, 0.064], [0.955, 0.064], [0.045, 0.936], [0.955, 0.936]]) {
+          const bx = x + pw * a;
+          const by = y + ph * b;
+          pen.globalAlpha = 0.68;
+          pen.fillStyle = chips[0];
+          chip(pen, bx + 1, by + 1, m * 0.027, seed + i * 31 + a * 10, 8);
+          pen.fillStyle = '#242623';
+          pen.fillRect(bx - 1, by - 1, 2, 2);
+        }
       });
     }
     // Grime: soft streaks run down from the seams.
@@ -203,23 +220,28 @@ export function wornPaint(o) {
         });
       }
     }
-    // The worn areas: a few, large, soft-edged, the primer and the off-white under it.
+    // The worn areas: flakes and large patches where the primer and undercoat show.
     for (let i = 0; i < patches; i += 1) {
-      const r = m * (0.6 + 1.1 * hash(seed + i, 12));
+      const r = m * (0.48 + 0.84 * hash(seed + i, 12)) * wear;
       const x = w * hash(seed + i, 13);
       const y = h * hash(seed + i, 14);
       wrap(() => {
         pen.fillStyle = chips[0];
-        pen.globalAlpha = 0.55 + 0.2 * hash(seed + i, 16);
-        patch(pen, x, y, r, seed * 31 + i, m * 0.08);
+        pen.globalAlpha = 0.44 + 0.2 * hash(seed + i, 16);
+        patch(pen, x, y, r, seed * 31 + i);
         if (chips[1] && hash(seed + i, 15) < 0.5) {
           pen.fillStyle = chips[1];
-          pen.globalAlpha = 0.45;
-          patch(pen, x + r * 0.12, y - r * 0.08, r * 0.4, seed * 37 + i, m * 0.05);
+          pen.globalAlpha = 0.39;
+          patch(pen, x + r * 0.12, y - r * 0.08, r * 0.4, seed * 37 + i);
         }
       });
     }
     pen.globalAlpha = 1;
+    for (let i = 0; i < 2600; i += 1) {
+      pen.fillStyle = i % 2 ? 'rgba(193,182,164,0.09)' : 'rgba(5,10,14,0.16)';
+      const fleck = 1 + 2.4 * hash(i, seed + 63);
+      pen.fillRect(w * hash(i, seed + 51), h * hash(i, seed + 52), fleck, fleck * 0.6);
+    }
     // Soot from the bottom edge up.
     if (soot > 0) {
       const g = pen.createLinearGradient(0, h, 0, h * (1 - 0.7 * soot));
@@ -239,23 +261,40 @@ export function wornPaint(o) {
 
 // The paint of each part of the outside, as a material whose map is its worn tile, mapped in
 // metres (mesh() below, or the uvs a part gives in metres). Made once and shared.
-let skins = null;
-export function hullSkins() {
-  if (skins) return skins;
-  const painted = (o, rough = 0.85, metal = 0.05) => {
+export const LIVERIES = {
+  boba: { sage: PAINT.sage, olive: PAINT.olive, band: PAINT.band, housing: '#5C6656', body: PAINT.maroon, rim: PAINT.oxblood, wing: PAINT.wing, tip: '#9A793A', cover: '#71684D' },
+  jango: { sage: '#666F75', olive: '#444E5D', band: '#394B60', housing: '#515D69', body: '#586372', rim: '#323D4F', wing: '#6C7076', tip: '#A98B49', cover: '#B59338' },
+};
+
+const skinSets = new Map();
+export function hullSkins(livery = 'boba') {
+  const key = livery === 'jango' ? 'jango' : 'boba';
+  if (skinSets.has(key)) return skinSets.get(key);
+  const paint = LIVERIES[key];
+  const painted = (o, rough = 0.85, metal = 0.05, relief = false) => {
     const material = std('#FFFFFF', { rough, metal, flat: false });
     material.map = wornPaint(o);
+    if (relief) {
+      const surface = wornPaint({ ...o, base: '#DEDEDE', panel: '#C7C7C7', chips: ['#5A5A5A', '#969696'], stain: null, surface: true, px: 512 });
+      surface.colorSpace = THREE.NoColorSpace;
+      material.bumpMap = surface;
+      material.bumpScale = 0.024;
+      material.roughnessMap = surface;
+      material.roughness = 1;
+    }
     material.userData.metres = o.size;
     return material;
   };
-  skins = {
-    fuselage: painted({ base: PAINT.sage, panel: PAINT.olive, chips: [PAINT.chip, PAINT.bone], stain: 'rgba(60, 52, 36, 0.9)', patches: 4, seed: 3, size: 8 }),
-    band: painted({ base: PAINT.band, panel: PAINT.olive, chips: [PAINT.chip], patches: 2, seed: 5, size: 4 }),
-    housing: painted({ base: '#5C6656', panel: '#4E5848', chips: [PAINT.chip, PAINT.bone], stain: 'rgba(40, 36, 30, 0.9)', patches: 3, seed: 6, size: 4 }),
-    body: painted({ base: PAINT.maroon, panel: PAINT.oxblood, chips: ['#6E5A4C', PAINT.bone], stain: 'rgba(124, 97, 49, 0.9)', patches: 3, seed: 7, size: 8 }),
-    rim: painted({ base: PAINT.oxblood, panel: PAINT.maroon, chips: ['#5E4A40'], patches: 2, seed: 9, size: 4 }, 0.8, 0.15),
+  const skins = {
+    fuselage: painted({ base: paint.sage, panel: paint.olive, chips: ['#9A9583', '#B3AA92'], stain: 'rgba(60, 52, 36, 0.9)', patches: 8, wear: 0.65, seed: 3, size: 8 }, 0.85, 0.09, true),
+    band: painted({ base: paint.band, panel: paint.olive, chips: [PAINT.chip], patches: 2, seed: 5, size: 4 }),
+    housing: painted({ base: paint.housing, panel: paint.olive, chips: ['#8E8A7C', '#A69B81'], stain: 'rgba(40, 36, 30, 0.9)', patches: 4, wear: 0.48, seed: 6, size: 4 }, 0.84, 0.13, true),
+    body: painted({ base: paint.body, panel: paint.rim, chips: ['#88817A', '#AB967C'], stain: 'rgba(124, 97, 49, 0.9)', patches: 9, wear: 0.69, seed: 7, size: 8 }, 0.87, 0.07, true),
+    rim: painted({ base: paint.rim, panel: paint.body, chips: [PAINT.chip], patches: 2, seed: 9, size: 4 }, 0.8, 0.15),
     back: painted({ base: PAINT.back, panel: '#3A352E', chips: ['#5E584E'], stain: 'rgba(20, 18, 15, 0.9)', soot: 0.5, patches: 1, seed: 11, size: 4 }, 0.9, 0.1),
-    wing: painted({ base: PAINT.wing, panel: '#5A5C56', chips: ['#7E7A6E', PAINT.rust], stain: 'rgba(106, 63, 37, 0.9)', patches: 2, seed: 13, size: 4 }, 0.8, 0.2),
+    wing: painted({ base: paint.wing, panel: '#5A5C56', chips: ['#7E7A6E', PAINT.rust], stain: 'rgba(106, 63, 37, 0.9)', patches: 2, seed: 13, size: 4 }, 0.8, 0.2),
+    tip: std(paint.tip, { rough: 0.86, metal: 0.15 }),
+    cover: painted({ base: paint.cover, panel: paint.rim, chips: [PAINT.chip, PAINT.bone], patches: 4, wear: 0.46, seed: 17, size: 2 }),
     tread: painted({ base: PAINT.tread, panel: '#353836', chips: ['#5A5C58'], seed: 15, size: 2 }, 0.85, 0.3),
     dark: std('#2A2C29', { rough: 0.6, metal: 0.4 }),
     gun: std(PAINT.gun, { rough: 0.45, metal: 0.6 }),
@@ -263,6 +302,34 @@ export function hullSkins() {
     strut: std(PAINT.strut, { rough: 0.5, metal: 0.3 }),
     glass: std(PAINT.glass, { rough: 0.12, metal: 0.85, flat: false, emissive: PAINT.sheen, ei: 0.12 }),
   };
+  const access = std('#FFFFFF', { rough: 0.82, metal: 0.16, flat: false });
+  access.map = canvasTex(256, 192, (pen, w, h) => {
+    pen.fillStyle = new THREE.Color(paint.olive).lerp(new THREE.Color(paint.sage), 0.52).getStyle();
+    pen.fillRect(0, 0, w, h);
+    pen.strokeStyle = '#272721';
+    pen.strokeRect(1, 1, w - 2, h - 2);
+    for (let j = 0; j < 76; j += 1) {
+      const at = hash(j, 65);
+      const inset = 1 + 13 * hash(j, 67) ** 3;
+      const edge = j % 4;
+      pen.fillStyle = j % 3 === 0 ? '#AA9D84' : '#827F73';
+      pen.globalAlpha = 0.26 + 0.5 * hash(j, 71);
+      chip(pen, edge < 2 ? at * w : edge === 2 ? inset : w - inset,
+        edge < 2 ? edge === 0 ? inset : h - inset : at * h, 2 + 6 * hash(j, 69) ** 2, j + 94, 8);
+    }
+    pen.globalAlpha = 1;
+    for (const x of [11, w - 11]) for (const y of [10, h - 10]) {
+      pen.fillStyle = '#777569';
+      pen.fillRect(x - 3, y - 3, 6, 6);
+      pen.fillStyle = '#31332E';
+      pen.fillRect(x - 2, y - 1, 4, 2);
+    }
+  });
+  skins.access = access;
+  skins.back.emissive.set('#7D6E5F');
+  skins.back.emissiveMap = skins.back.map;
+  skins.back.emissiveIntensity = 0.25;
+  skinSets.set(key, skins);
   return skins;
 }
 

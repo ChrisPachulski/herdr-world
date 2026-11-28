@@ -185,8 +185,8 @@ export const AIRLOCK = { z: -0.2, a: angleAt(-0.2, C + 0.95), wide: 0.75, tall: 
 // Where the ship touches the deck, landed (05, 06, 12): the red tips of its two lower fins at the
 // back, and the dish feet of the two cream struts under the belly, forward of them. The nose stair
 // is its third leg. [x, z] each.
-export const TIPS = [[-2.45, -7.7], [2.45, -7.7]];
-export const STRUTS = [[-1.25, -1.6], [1.25, -1.6]];
+export const TIPS = [[-3.45, -7.7], [3.45, -7.7]];
+export const STRUTS = [[-1.25, -2.75], [1.25, 0.2]];
 export const FEET = [...STRUTS, ...TIPS];
 
 // Where the hull pivots as it tips nose up to take off (42): under the engine, at the fins' tips.

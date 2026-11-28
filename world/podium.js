@@ -530,7 +530,7 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
   // The stores ship on show over the podium, in the world and kept in its depth, without the
   // sheet's dimming or glow; its light laid on twice (it adds), so with no glow round it it still
   // reads across the hall. Drawn by `view` into whatever is being drawn, `pixels` high.
-  function drawIdle(view, pixels) {
+  function drawIdle(view, pixels, occludeBackEdges = false) {
     const keep = renderer.autoClear;
     renderer.autoClear = false;
     projector.root.position.set(0, EMIT_Y, HUB_Z);
@@ -540,8 +540,17 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
     projector.spin.scale.setScalar(1);
     projector.dust.material.uniforms.uSize.value = pixels * 0.0026 * idleSpan;
     projector.root.updateMatrixWorld(true);
+    // GreaterDepth lines would also pass behind the TIE's solid doorway jambs.
+    const hidden = occludeBackEdges ? [] : null;
+    if (hidden) projector.spin.traverse((item) => {
+      if (item.isLineSegments && item.visible && item.material.depthFunc === THREE.GreaterDepth) {
+        item.visible = false;
+        hidden.push(item);
+      }
+    });
     renderer.render(holo, view);
     renderer.render(holo, view);
+    if (hidden) for (const item of hidden) item.visible = true;
     renderer.autoClear = keep;
   }
 
@@ -667,13 +676,13 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
       if (mode || !seen() || shown || !projector.current()) return;
       drawIdle(view, pixels);
     },
-    render() {
+    render(occludeBackEdges = false) {
       if (!mode) {
         // Sheet shut: the stores ship on show stands over the podium in the world, kept in its
         // depth, without the sheet's dimming or glow. Its light is laid on twice (it adds), so
         // with no glow round it it still reads across the hall.
         if (!seen() || shown || !projector.current()) return;
-        drawIdle(camera, renderer.getPixelRatio() * window.innerHeight);
+        drawIdle(camera, renderer.getPixelRatio() * window.innerHeight, occludeBackEdges);
         return;
       }
       const full = { w: window.innerWidth, h: window.innerHeight };

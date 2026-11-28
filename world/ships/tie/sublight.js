@@ -17,7 +17,7 @@
 // carried along with the eye that looks at it. What it looks like depends on p alone: stars, motes
 // and lamps are placed by a hash of their number, and each picture sets only a few numbers.
 import { THREE, std, glow, canvasTex } from '../../../storyboard/rig.js';
-import { PAL, hash, solarFace } from './kit.js';
+import { PAL, PAINT, hash, solarFace } from './kit.js';
 import { HEX, HZ, RV, R, CY, WX, PANEL, FRAME, PYLON, STERN } from './plan.js';
 
 export const SECONDS = { out: 7.5, home: 6.0 };
@@ -312,10 +312,6 @@ function wedge(x0, x1, root, tip) {
 // and six-sided opening, the two small red lamps low on it, the wedge pylons with their blocks and
 // cuffs, and the wings. About 250 triangles a ship.
 function wingmanKit(keep) {
-  const pylon = (side) => {
-    const [x0, x1] = side > 0 ? [PYLON.from, PYLON.to + PYLON.cuff.long] : [-PYLON.from, -PYLON.to - PYLON.cuff.long];
-    return keep(wedge(x0, x1, PYLON.root, PYLON.tip));
-  };
   const face = keep(canvasTex(256, 312, wingFace));
   return {
     ball: keep(roundBall()),
@@ -323,15 +319,16 @@ function wingmanKit(keep) {
     opening: keep(new THREE.CircleGeometry(STERN.opening, 6)),
     lamp: keep(new THREE.CircleGeometry(STERN.lamp * 1.4, 8)),
     red: keep(new THREE.MeshBasicMaterial({ color: PAL.red, toneMapped: false })),
-    pylons: [pylon(-1), pylon(1)],
+    pylon: keep(wedge(PYLON.from, PYLON.shoe.at, PYLON.root, PYLON.tip)),
     block: keep(new THREE.BoxGeometry(...PYLON.block.size)),
     cuff: keep(new THREE.CylinderGeometry(PYLON.cuff.r, PYLON.cuff.r, PYLON.cuff.long, 10).rotateZ(Math.PI / 2)),
+    shoe: keep(new THREE.BoxGeometry(...PYLON.shoe.size)),
     wing: keep(wingShape()),
-    hull: keep(std(PAL.hull, { rough: 0.55, metal: 0.05, flat: false })),
-    plate: keep(std(PAL.plate, { rough: 0.55, metal: 0.05 })),
+    hull: keep(std(PAINT.hull, { rough: PAINT.rough, metal: PAINT.metal, flat: false })),
+    plate: keep(std(PAINT.plate, { rough: PAINT.rough, metal: PAINT.metal })),
     dark: keep(std(PAL.dark, { rough: 0.5 })),
     face: keep(new THREE.MeshStandardMaterial({ map: face, roughness: 0.7, metalness: 0.05, side: THREE.DoubleSide, flatShading: true })),
-    edge: keep(std(PAL.plate, { rough: 0.55, metal: 0.05, side: THREE.DoubleSide })),
+    edge: keep(std(PAINT.plate, { rough: PAINT.rough, metal: PAINT.metal, side: THREE.DoubleSide })),
   };
 }
 
@@ -355,13 +352,18 @@ function wingman(kit) {
     glow(ship, PAL.red, 0.22, x, y - CY, -z + 0.06, 0.5).renderOrder = 7;
   }
   for (const side of [-1, 1]) {
-    ship.add(new THREE.Mesh(kit.pylons[side < 0 ? 0 : 1], kit.plate));
+    const pylon = new THREE.Mesh(kit.pylon, kit.plate);
+    pylon.rotation.y = side < 0 ? Math.PI : 0;
+    ship.add(pylon);
     const block = new THREE.Mesh(kit.block, kit.plate);
     block.position.x = side * PYLON.block.at;
     ship.add(block);
     const cuff = new THREE.Mesh(kit.cuff, kit.hull);
     cuff.position.x = side * (PYLON.to + PYLON.cuff.long / 2);
     ship.add(cuff);
+    const shoe = new THREE.Mesh(kit.shoe, kit.plate);
+    shoe.position.x = side * PYLON.shoe.at;
+    ship.add(shoe);
     const wing = new THREE.Mesh(kit.wing, [kit.face, kit.edge]);
     wing.position.x = side * WX;
     ship.add(wing);

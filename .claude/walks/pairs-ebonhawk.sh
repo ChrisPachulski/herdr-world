@@ -15,7 +15,7 @@ for f in /System/Library/Fonts/Supplemental/Arial.ttf /System/Library/Fonts/Gene
   [ -f "$f" ] && font=$f
 done
 missing=" "                                         # every room has its place aboard
-nearest=" 04 16 17 18 42 "                          # views the berth or the bay can only come near
+nearest=" 04 17 18 42 45 "                          # views the berth or the bay can only come near
 for ref in "$frames"/[0-9][0-9]-*.jpg; do
   name=$(basename "$ref" .jpg)
   nn=${name%%-*}

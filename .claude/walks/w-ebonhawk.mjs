@@ -1,17 +1,29 @@
 // The Ebon Hawk, walked with held keys on a berth of its own: up the ramp under the starboard
 // mandible, into the starboard arm, every area of the plan and back, each of its controls worked
-// once (the ramp panel, both footlockers, the swoop, the holo table, the kolto tank, the nav
+// once (the ramp panel, both footlockers, the holo table, the treatment couch, the nav
 // display, both front seats, the hyperdrive levers and the galaxy map console), take off and the
 // jump from the levers, orbit, home from the galaxy map, and back out down the ramp.
 //
 // The berth is made in this page before it loads, as walk-with-berth.mjs makes it, so the walk
 // runs as it stands: PORT=<port> UNCAP=1 node run.mjs "" w-ebonhawk.mjs <out>. If a bridge already
 // berths the Ebon Hawk, that one is boarded instead.
-import { rep, walkTo, route, until, key, legs, board, closePanel } from './common.mjs';
+import { rep, walkTo, route, until, key, legs, board } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'ebonhawk';
-const WANT = ['ramp', 'hold', 'arms', 'storage', 'corridor', 'comms', 'cockpit', 'portdorm', 'stbddorm', 'medbay', 'aft', 'turret', 'cargo', 'garage', 'engine'];
+
+// The window over the view closes with Esc. rig/common.mjs's closePanel asks the panel for an
+// offsetParent, which a fixed panel never has, so it never presses; this one asks only if it shows.
+const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
+const WANT = ['ramp', 'hold', 'arms', 'storage', 'corridor', 'comms', 'cockpit', 'portdorm', 'stbddorm', 'medbay', 'aft', 'turret', 'cargo', 'garage', 'engine', 'garage-service', 'port-service'];
 
 // The places on the plan, in the room's coordinates (plan.js LAYOUT).
 const WELL = -5;                                    // the ramp's line
@@ -137,7 +149,7 @@ export default async (ctx) => {
 
   // Aboard from the porch under the starboard mandible, up the ramp into the starboard arm.
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch under the starboard mandible (the way in)', { ok: true }, 'porch');
+  await leg('boarded: the owner stands on the ramp, looking up it', { ok: true }, 'ramp');
   await leg('to the foot of the ramp', await walkTo(page, FOOT, { label: 'foot' }));
   const lowered = await until(page, (r) => r.ajar >= 1, 8000);
   await leg(`the ramp comes down as the owner walks up (ajar ${lowered.ajar})`, { ok: lowered.ajar >= 1 });
@@ -149,6 +161,12 @@ export default async (ctx) => {
   await work('hold-ramp', 'ebonhawk-ramp-panel', 'raise the ramp', 600, async () => (await until(page, (r) => r.ajar <= 0, 12000)).ajar <= 0);
   await work('hold-ramp', 'ebonhawk-ramp-panel', 'lower it again', 600, async () => (await until(page, (r) => r.ajar >= 1, 12000)).ajar >= 1);
 
+  const garageShortcut = [[WELL, 0, ARM], [WELL, 0, -1.44], [-5.08, 0, -1.87], [-5.26, 0, -2.50], [-5.23, 0, -3.01], [-4.91, 0, -3.58]];
+  await leg('from the ramp junction into the service passage', await route(page, garageShortcut.slice(0, 3), { label: 'ramp shortcut', tol: 0.21 }), 'garage-service');
+  await leg('from the service passage into the garage', await route(page, garageShortcut.slice(3), { label: 'garage shortcut', tol: 0.21 }), 'garage');
+  await leg('back through the ramp shortcut', await route(page, garageShortcut.slice(1, -1).reverse(), { label: 'garage shortcut out', tol: 0.21 }), 'garage-service');
+  await leg('back to the starboard arm', await walkTo(page, garageShortcut[0], { label: 'ramp shortcut out', tol: 0.22 }), 'arms');
+
   // The starboard dorm, its footlocker.
   await leg('along the starboard arm', await walkTo(page, [-7.2, 0, ARM], { label: 'sbd arm', tol: 0.35 }), 'arms');
   await leg('into the starboard dorm', await route(page, [[-7.2, 0, 0.9], [-7.0, 0, 2.2]], { label: 'stbddorm', tol: 0.35 }), 'stbddorm');
@@ -158,8 +176,8 @@ export default async (ctx) => {
 
   // The storage compartment, off the hold.
   await leg('into the hold', await route(page, [[-3.3, 0, ARM], [-2.2, 0, 0.2]], { label: 'hold in', tol: 0.35 }), 'hold');
-  await leg('into the storage compartment', await route(page, [[-2.9, 0, 1.4], [-3.3, 0, 2.0]], { label: 'storage', tol: 0.3 }), 'storage');
-  await leg('out of the storage compartment', await route(page, [[-2.9, 0, 1.4], [-2.0, 0, 0.5]], { label: 'storage out', tol: 0.35 }), 'hold');
+  await leg('into the storage compartment', await route(page, [[-1.9, 0, 1.08], [-2.36, 0, 1.45], [-3.3, 0, 2.0]], { label: 'storage', tol: 0.3 }), 'storage');
+  await leg('out of the storage compartment', await route(page, [[-2.36, 0, 1.45], [-1.9, 0, 1.08], [-2.0, 0, 0.5]], { label: 'storage out', tol: 0.35 }), 'hold');
 
   // The holo table.
   await leg('to the holo table', await walkTo(page, [0, 0, 1.5], { label: 'holo', tol: 0.35 }), 'hold');
@@ -173,6 +191,12 @@ export default async (ctx) => {
   await leg('to the footlocker', await walkTo(page, [6.85, 0, 3.5], { label: 'port locker', tol: 0.3 }), 'portdorm');
   await work('quarters-footlocker-port', 'ebonhawk-footlocker-port', 'open the port footlocker', 1800);
   await leg('out of the port dorm', await route(page, [[7.0, 0, 2.2], [7.2, 0, 0.9], [6.0, 0, ARM]], { label: 'port out', tol: 0.35 }), 'arms');
+
+  const portShortcut = [[5.8, 0, ARM], [5.8, 0, -1.4], [5.7, 0, -2.7], [4.9, 0, -4.2], [3.7, 0, -5.75], [2.65, 0, -6.21], [2, 0, -6.5], [1.34, 0, -6.5], [0.55, 0, -6.5]];
+  await leg('under the port arm and past the cargo branch', await route(page, portShortcut.slice(0, 6), { label: 'port shortcut', tol: 0.23 }), 'port-service');
+  await leg('from the port bypass to the aft spine', await route(page, portShortcut.slice(6), { label: 'port shortcut aft', tol: 0.23 }), 'aft');
+  await leg('back through the port bypass', await route(page, portShortcut.slice(1, -1).reverse(), { label: 'port shortcut back', tol: 0.23 }), 'port-service');
+  await leg('back to the port arm', await walkTo(page, portShortcut[0], { label: 'port shortcut out', tol: 0.23 }), 'arms');
 
   // Aft: the corridor, the turret ladder, the engine room, the med bay, cargo and garage.
   await leg('back into the hold', await route(page, [[3.3, 0, ARM], [2.58, 0, -1.34], [1.94, 0, -2.34], [0.94, 0, -2.98], [0, 0, -3.2]], { label: 'hold aft', tol: 0.35 }), 'hold');
@@ -190,14 +214,17 @@ export default async (ctx) => {
   await climb('climb to the gun turret', 'aft-ladder-up', 'aft-ladder-up', 'turret');
   await wait(600);
   await shot('ebonhawk-turret');
+  await sit('aft-gunner', 'aft-gunner-seat', 'sit in the gunner\'s seat');
+  await wait(500);
+  await leg('up from the gunner\'s seat', await stand(), 'turret');
   await climb('climb down to the aft corridor', 'aft-ladder-down', 'aft-ladder-down', 'aft');
   await leg('to the med bay door', await walkTo(page, [0, 0, -4.6], { label: 'medbay door', tol: 0.3 }), 'aft');
   await leg('into the med bay', await route(page, [[1.0, 0, -4.6], [1.7, 0, -4.2]], { label: 'medbay', tol: 0.3 }), 'medbay');
   await leg('to the kolto tank', await walkTo(page, [2.1, 0, -4.3], { label: 'kolto', tol: 0.3 }), 'medbay');
   await work('medbay-kolto', 'ebonhawk-kolto', 'bring the kolto tank up', 3200);
   await leg('out of the med bay', await route(page, [[1.0, 0, -4.6], [0, 0, -4.6]], { label: 'medbay out', tol: 0.35 }), 'aft');
-  await leg('into the cargo hold', await route(page, [[0, 0, -6.5], [2.0, 0, -6.5], [4.0, 0, -6.4], [4.8, 0, -5.8]], { label: 'cargo', tol: 0.35 }), 'cargo');
-  await leg('out of the cargo hold', await route(page, [[4.0, 0, -6.4], [2.0, 0, -6.5], [0, 0, -6.5]], { label: 'cargo out', tol: 0.35 }), 'aft');
+  await leg('into the cargo hold', await route(page, [[0, 0, -6.5], [2.0, 0, -6.5], [3.8, 0, -6.6], [4.7, 0, -6.7], [5.5, 0, -6.13]], { label: 'cargo', tol: 0.35 }), 'cargo');
+  await leg('out of the cargo hold', await route(page, [[4.7, 0, -6.7], [3.8, 0, -6.6], [2.0, 0, -6.5], [0, 0, -6.5]], { label: 'cargo out', tol: 0.35 }), 'aft');
   await leg('into the garage', await route(page, [[0, 0, -4.5], [-2.0, 0, -4.2], [-4.2, 0, -4.4], [-5.2, 0, -5.0]], { label: 'garage', tol: 0.35 }), 'garage');
   await leg('out of the garage', await route(page, [[-4.2, 0, -4.4], [-2.0, 0, -4.2], [0, 0, -4.2]], { label: 'garage out', tol: 0.35 }), 'aft');
   await leg('into the engine room', await route(page, [[0, 0, -6.5], [0, 0, -8.2], [0, 0, -9.0]], { label: 'engine', tol: 0.3 }), 'engine');
@@ -214,6 +241,10 @@ export default async (ctx) => {
   await leg('to the galaxy map', await walkTo(page, [1.2, 0, 8.0], { label: 'navmap look', tol: 0.25 }), 'cockpit');
   await leg('between the seats', await walkTo(page, [0, 0, 9.0], { label: 'seats', tol: 0.25 }), 'cockpit');
   await work('cockpit-display', 'ebonhawk-display', 'the nav display lists every session', 1500, async () => (await screen()) === 'sessions', true);
+  await closePanel(page);
+  for (const d of ['taris', 'dantooine', 'tatooine', 'kashyyyk', 'manaan', 'korriban']) {
+    await work(`cockpit-destination-${d}`, `ebonhawk-destination-${d}`, `view ${d} on the galaxy map`, 500, async () => true, true);
+  }
   await closePanel(page);
   await leg('to the co-pilot\'s seat', await walkTo(page, [-1.05, 0, 9.15], { label: 'copilot', tol: 0.25 }), 'cockpit');
   await sit('cockpit-copilot', 'ebonhawk-seat-copilot', 'sit in the co-pilot\'s seat');
@@ -263,7 +294,7 @@ export default async (ctx) => {
   console.log('final', JSON.stringify(await rep(page)));
   const bad = worked.filter(([, ok]) => !ok).map(([id]) => id);
   const kinds = new Set(worked.filter(([, ok]) => ok).map(([id]) => id));
-  console.log(`CONTROLS WORKED: ${kinds.size} of 13${bad.length ? `; NOT WORKED: ${bad.join(', ')}` : ''}`);
+  console.log(`CONTROLS WORKED: ${kinds.size} of 20${bad.length ? `; NOT WORKED: ${bad.join(', ')}` : ''}`);
   if (bad.length) await leg(`controls not worked: ${bad.join(', ')}`, { ok: false });
   sum(WANT);
 };

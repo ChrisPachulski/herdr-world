@@ -1,220 +1,135 @@
-// The bridge, as the show's later bridge draws it (refs/planetexpress/board.md, frames 21 to 27), with
-// the first season's side stations (20): a squarish room under the nose, its green walls curving in
-// over the head to a darker ceiling of recessed panels and long yellow-green tube lights; across the
-// front the low window band (the window strip on top of the nose, seen from inside) under a heavy
-// ceiling overhang edged with blue oval light strips and round green lamps (22, 28), the two boxy
-// monitors hung over it with the magenta triangle lamps between them, a camera on its ribbed cable
-// (20) and a hose hanging at the right (23); under the window the low ledge with its tan panels, its
-// glowing sill line and its rail (22, 28). To port the radar station, its yellow scope with
-// cross-hairs and its red key strip (20); to starboard the station with the screen, the two orange
-// levers and the keyboard (20, 22, 23); a crew seat before each. Aft, the green riveted wall with the
-// arched blue double door, its white triangle and its dark frame (24), the ship's grey eye panel
-// with its red lens beside it, and the fuse box and its conduits (21, 25); the red cylinders on
-// their bracket on the starboard wall (21, 26); red and tan panels on the side walls (20); and the
-// round side windows, the hull's first two portholes each side (25). The window's glass, the
-// captain's chair, the control column and the throttle are helm.js's.
-//
-// The port monitor is the room's monitor: it lists the sessions. The starboard one plots the
-// course; the starboard station's screen reads out what the ship is doing.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     the bridge, and its door from the hall
-//   build({ zones })       builds into zones.bridge and returns what idle moves
-//   controls               the crew seats, the session display, the master caution
-//   idle(t, own, drive)    the door, the screens, the radar's sweep, the lamps, the caution, and
-//                          the fill light in the burn
+// The forward command room, from the episode frames 20–25 and 27–29. The shell,
+// fittings and live stations share one zone with the controls built by helm.js.
 import { THREE, std, basic, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { SOURCE, FACE, lit, batch, hash, cushion, cel, rivets, tube, behind } from './kit.js';
-import { OWN, GROW, MAIN, LAYOUT, DOOR_BLOCKS, WIN, MONITOR, toRoom, onSkin, angleAt, roofAt, winAt, stripeY, normalAt } from './plan.js';
+import { FACE, lit, batch, hash, smoothNormals, cel, tube, behind } from './kit.js';
+import { OWN, LAYOUT, REFIT, WIN, toRoom, winAt } from './plan.js';
 import { SECONDS as BURN, shine } from './darkmatter.js';
 
 const TAU = Math.PI * 2;
 const ROOM = LAYOUT.bridge;
-const AFT = ROOM.bulkhead;                               // the bulkhead's after face, the doorway's plane
-const FORE = AFT + 0.18;                                 // its forward face; the door's leaves slide between the two
-const Z0 = AFT - 0.02;                                   // where the lining begins, just behind the bulkhead
-const LIFT = -0.04;                                      // the lining and the window's glass inside the hull's skin, hull metres (helm.js's glass agrees)
-const FOOT = -0.03;                                      // the lining's foot, just under the deck
-const CEIL = LAYOUT.ceiling;                             // the ceiling, at most
-const DOOR = { half: ROOM.door[0] / 2, high: ROOM.door[1], z: (AFT + FORE) / 2 };
-DOOR.spring = DOOR.high - DOOR.half;                     // where the arch springs from its jambs
-const FRAME = 0.1;                                       // the door frame's width round the opening
-const TRAVEL = DOOR.half + 0.06;                         // how far each leaf slides
-const OPEN = 0.45;                                       // seconds the door takes to open or shut
-const LEDGE = ROOM.ledge;                                // the low ledge under the window
-// The bridge's colours, read off the frames: the walls' green, the darker ceiling and its panels,
-// the deck, the green riveted bulkhead (24), the door's blue and its frame (24), the stations'
-// bodies and tops (20, 22), the ledge's green top (28), the tan panels and the crew seats (22, 23),
-// the red cylinders (21), the hose (23).
-const TONE = {
-  wall: '#4E9270',
-  ceiling: '#2F5A4A',
-  panel: '#24453A',
-  deck: '#4F6A5E',
-  bulkhead: '#4E8C64',
-  door: '#2E6F88',
-  doorFrame: '#2B4D5C',
-  dash: '#14232B',
-  mark: '#C9CED2',
-  stationDark: '#1E4644',
-  stationTop: '#6A8578',
-  ledge: '#5FAE86',
-  tan: '#A68F55',
-  seat: '#8A7A3E',
-  tank: '#962A33',
-  steel: '#8E979C',
-  grey: '#6E767C',
-  eye: '#666A7C',
-  hose: '#56343A',
-  housing: '#2B4A3E',
-  monitor: '#3C6660',
-  rail: '#8A3026',
-  orange: '#E07A36',
-  scope: '#D6BE3E',
-  keys: '#C2363A',
-};
-// The window strip's edges in the room: its head over the middle, its outer ends raked back, and
-// its sill's outer ends.
-const HEAD_OUT = toRoom(winAt(WIN.half, 0))[2];
-const SILL_OUT = toRoom(winAt(WIN.half, 1))[2];
-// The lining's rows aft of the window's raked ends and alongside the window, and its columns up
-// each wall.
-const ROWS = { aft: 22, side: 20, round: 16 };
-// The ceiling's columns across the window's width, hull x: the end panes and the middle one.
-const ACROSS = [
-  ...[0, 1, 2, 3, 4, 5].map((k) => -WIN.half + ((WIN.half - WIN.mid) * k) / 6),
-  ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => -WIN.mid + (2 * WIN.mid * k) / 8),
-  ...[0, 1, 2, 3, 4, 5, 6].map((k) => WIN.mid + ((WIN.half - WIN.mid) * k) / 6),
+const AFT = ROOM.bulkhead;
+const CEIL = 2.48;
+const [ARCH_X, , JOIN_Z] = REFIT.bridge.door.at;
+const ARCH = { z: JOIN_Z + 0.7, half: 0.66, spring: 1.64, frame: 0.12 };
+const TRAVEL = ARCH.half + 0.025;
+const OPEN = 0.45;
+const DOOR_BLOCK = { kind: 'rect', at: [ARCH_X, ARCH.z], half: [ARCH.half, 0.08], low: Infinity };
+const RETURN = [
+  [-0.48, AFT + 0.02], [0.36, AFT + 0.02], [0.68, AFT + 0.205],
+  [1.76, AFT + 0.205], [1.76, ARCH.z + 0.25], [-0.68, ARCH.z - 0.16],
+  [-0.68, AFT + 0.27],
 ];
-// The crew seats and their stations: each seat turned toward its desk, the desk turned to face it.
-const CREW_EYE = 1.2;                                    // a seated crew member's eye over the floor
-const CREW = ROOM.crew.map(([x, z], k) => {
-  const desk = ROOM.stations.find((station) => station.side === Math.sign(x)).at;
-  return {
-    id: k ? 'bridge-seat-stbd' : 'bridge-seat-port',
-    name: k ? 'pe-seat-stbd' : 'pe-seat-port',
-    side: Math.sign(x),
-    at: [x, z],
-    desk,
-    yaw: Math.atan2(desk[0] - x, desk[1] - z),
-  };
-});
-const DESK = { w: 0.95, d: 0.5, front: 0.74, back: 0.86 };   // a station's desk: its width, its depth, its top's height at front and back
-// The two monitors hung over the window (20, 23), the port one the room's monitor (MONITOR): held a
-// little aft of and under that point, so their housings clear the glass falling away from the head.
-const SCREENS = [1, -1].map((side) => ({ side, at: [side * Math.abs(MONITOR[0]), MONITOR[1] - 0.23, MONITOR[2] - 0.33], tilt: 0.2 }));
-const SCREEN = { w: 0.4, h: 0.3 };                       // the monitors' screens
-// The red cylinders on the starboard wall (21, 26). The hull's first porthole on that side stands
-// where LAYOUT puts them, so they sit just forward of it, between it and the next.
-const TANKS = { at: [ROOM.tanks[0], 7.94], y: [1.42, 1.66], r: 0.105, long: 0.44 };
-// The light: the cool fill off the window, and the light off the walls so nothing faces black.
-const FILL = { color: '#CFEFE6', power: 1.6, reach: 5.5, at: [0, 1.5, 10.0] };
-const AIR = { sky: '#E8F4EC', ground: '#33413B', power: 0.6 };
+const SIDE = [
+  [AFT - 0.005, 2.91],
+  [AFT + 0.72, 2.86],
+  [8.2, 2.79],
+  [8.8, 2.67],
+  [9.42, 2.49],
+];
+const [EDGE_Z, EDGE_X] = SIDE.at(-1);
+const [VISOR_WIDE] = REFIT.bridge.visor;
+const WIDE = VISOR_WIDE / 2;
+const MULLION = WIN.mid / WIN.half;
+const FORWARD = toRoom(winAt(0, 1))[2] - 0.95;
+const FILL = { color: '#CFEFE6', power: 1.55, reach: 6.5, at: [0, 1.75, 10.55] };
+const AIR = { sky: '#DCE9DB', ground: '#586055', power: 0.57 };
+const SCREEN = { w: 0.36, h: 0.25 };
+const CREW = ROOM.crew.map((at, i) => ({
+  id: i ? 'bridge-seat-stbd' : 'bridge-seat-port',
+  name: i ? 'pe-seat-stbd' : 'pe-seat-port',
+  at,
+  side: Math.sign(at[0]),
+}));
+const TONE = {
+  wall: '#466955',
+  ceiling: '#425C4E',
+  deck: '#4E6159',
+  eye: '#666A7C',
+  scope: '#D6BE3E',
+};
 const PHASE = { docked: 'DOCKED', lift: 'LIFTING OFF', jump: 'DARK MATTER DRIVE', drop: 'ARRIVING', land: 'LANDING', orbit: 'IN ORBIT' };
 const STATE_HUE = { blocked: '#FF5A4A', done: '#6DFFA8', unknown: '#FFD24A', working: '#6CC6FF', idle: '#A8C8BC' };
 const WORD = { blocked: 'NEEDS YOU', done: 'FINISHED', unknown: 'UNKNOWN', working: 'WORKING', idle: 'STANDING BY' };
-const GLOW = '#E6FFF4';                                  // the screens' text, green-white
+const GLOW = '#D8F0EF';
 
-// The bridge's area, with the block this file adds: the red cylinders at head height on the
-// starboard wall. The plan's blocks (the door's among them) are kept as they are.
 export const AREAS = OWN.bridge.areas.map((area) => ({
   ...area,
-  blocks: [...area.blocks, { at: [TANKS.at[0] + 0.05, TANKS.at[1]], half: [0.25, TANKS.long / 2 + 0.08] }],
+  spawn: { ...area.spawn, at: [0, 0, ARCH.z + 0.4] },
+  shapes: [...area.shapes, { kind: 'poly', points: RETURN, y: 0, sill: 0 }],
+  blocks: [
+    ...area.blocks,
+    DOOR_BLOCK,
+    { at: [-0.69, AFT + 0.25], half: [0.305, 0.175] },
+    { at: [-1.08, ARCH.z], half: [1.61, 0.14] },
+    { at: [2.35, ARCH.z], half: [0.64, 0.14] },
+  ],
 }));
 export const DOORWAYS = OWN.bridge.doorways;
 
-///////////////
-// Where things go
-///////////////
+const v = (x, y) => new THREE.Vector2(x, y);
+const shapeOf = (points) => new THREE.Shape(points.map(([x, y]) => v(x, y)));
+// A low-segment bevel for fittings made from rounded rectangular stock.
+function cushion(w, h, d, r, pad) {
+  const x = w / 2 - pad;
+  const y = h / 2 - pad;
+  const c = Math.min(r, x, y);
+  const profile = shapeOf([[-x + c, -y], [x - c, -y], [x, -y + c], [x, y - c], [x - c, y], [-x + c, y], [-x, y - c], [-x, -y + c]]);
+  const depth = Math.max(0.001, d - 2 * pad);
+  return smoothNormals(new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: 1 }).translate(0, 0, -depth / 2));
+}
 
-const toHull = (z) => z / GROW;
-// A point of the lining: the skin at room z and angle a round the section, inside it by LIFT, in
-// the room's coordinates, held under the ceiling.
-function liningAt(z, a) {
-  const p = toRoom(onSkin(toHull(z), a, LIFT));
-  p[1] = Math.min(p[1], CEIL);
-  return p;
+const smooth = (geometry) => {
+  geometry.computeVertexNormals();
+  return geometry;
+};
+
+function place(parent, geometry, material, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
 }
-// The angle round the section at room z where the lining meets the deck, on a side (1 port, -1
-// starboard); and the angle of the roof over hull x.
-const footAngle = (z, side) => angleAt(toHull(z), MAIN + FOOT / GROW, side);
-const overAngle = (z, x) => angleAt(toHull(z), roofAt(Math.abs(x), toHull(z)), x >= 0 ? 1 : -1);
-// Where the window's head is over hull x, room z.
-const headAt = (x) => toRoom(winAt(x, 0))[2];
-// The ceiling's point over room x (no further out than the window's edge) at room z, `drop` under it.
-function ceilingAt(x, z, drop = 0) {
-  const p = liningAt(z, overAngle(z, x / GROW));
-  return [p[0], p[1] - drop, p[2]];
-}
-// The lining's point at room z and height y on a side, `inset` in from it, for what hangs on the walls.
-function wallAt(z, y, side, inset = 0) {
-  const a = angleAt(toHull(z), MAIN + y / GROW, side);
-  const p = liningAt(z, a);
-  const n = normalAt(toHull(z), a);
-  return [p[0] - n.x * inset, p[1] - n.y * inset, p[2] - n.z * inset];
-}
-// The matrix that sets a part at `at`, its +z turned to `ahead`, `up` kept as near up as it can.
-function facing(at, ahead, up = [0, 1, 0]) {
-  const z = new THREE.Vector3(...ahead).normalize();
-  const x = new THREE.Vector3(...up).cross(z).normalize();
-  const y = z.clone().cross(x);
-  return new THREE.Matrix4().makeBasis(x, y, z).setPosition(...at);
-}
-// A group set on the deck at room [x, z], turned to yaw.
-function standing(zone, [x, z], yaw = 0) {
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-  group.rotation.y = yaw;
-  zone.add(group);
-  return group;
-}
-// The part of a polygon [[x, y], ...] with x at most `most` (Sutherland-Hodgman).
-function clipX(points, most) {
-  const out = [];
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    if (a[0] <= most) out.push(a);
-    if ((a[0] <= most) !== (b[0] <= most)) {
-      const k = (most - a[0]) / (b[0] - a[0]);
-      out.push([most, a[1] + (b[1] - a[1]) * k]);
-    }
-  }
-  return out;
-}
-const shapeOf = (points) => new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
-// A grid of points [rows][columns] as triangles, appended to `position` and `index`.
-function sheet(grid, position, index) {
-  const start = position.length / 3;
-  const cols = grid[0].length;
-  for (const row of grid) for (const p of row) position.push(...p);
-  for (let i = 0; i < grid.length - 1; i += 1) {
-    for (let j = 0; j < cols - 1; j += 1) {
-      const a = start + i * cols + j;
-      const b = a + cols;
+
+function surface(rows) {
+  const across = rows[0].length;
+  const index = [];
+  for (let i = 0; i < rows.length - 1; i += 1) {
+    for (let j = 0; j < across - 1; j += 1) {
+      const a = i * across + j;
+      const b = a + across;
       index.push(a, b, a + 1, a + 1, b, b + 1);
     }
   }
-}
-function surface(position, index, material, name) {
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3));
   geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  const made = new THREE.Mesh(geometry, material);
-  if (name) made.name = name;
-  return made;
-}
-// Bars along a run of points, into a batch.
-function run(kit, points, w, h, material) {
-  for (let i = 0; i < points.length - 1; i += 1) kit.bar(points[i], points[i + 1], w, h, material, 0.02);
+  return smooth(geometry);
 }
 
-///////////////
-// Drawings
-///////////////
+function barRun(kit, line, w, h, mat) {
+  for (let i = 1; i < line.length; i += 1) kit.bar(line[i - 1], line[i], w, h, mat, 0.012);
+}
 
-// Lines across a screen, as on a tube.
+function groupAt(parent, x, y, z) {
+  const group = new THREE.Group();
+  group.position.set(x, y, z);
+  parent.add(group);
+  return group;
+}
+
+function discard(mesh) {
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+}
+function crt(pen, w, h) {
+  const glass = pen.createLinearGradient(0, 0, w * 0.16, h);
+  glass.addColorStop(0, '#517A8D');
+  glass.addColorStop(0.33, '#34556E');
+  glass.addColorStop(1, '#234157');
+  pen.fillStyle = glass;
+  pen.fillRect(0, 0, w, h);
+}
+
 function scan(pen, w, h) {
   pen.fillStyle = 'rgba(0,0,0,0.2)';
   for (let y = 0; y < h; y += 3) pen.fillRect(0, y, w, 1);
@@ -222,8 +137,7 @@ function scan(pen, w, h) {
 
 // The sessions: every session of the spaces berthed, its state lamp, its name and its state.
 function drawSessions(pen, w, h, view) {
-  pen.fillStyle = '#081210';
-  pen.fillRect(0, 0, w, h);
+  crt(pen, w, h);
   const u = w / 512;
   pen.fillStyle = 'rgba(124,224,176,0.16)';
   pen.fillRect(0, 0, w, 56 * u);
@@ -248,9 +162,13 @@ function drawSessions(pen, w, h, view) {
       pen.fill();
       const word = WORD[entry.status] ?? WORD.unknown;
       pen.font = `600 ${Math.round(24 * u)}px ${FACE}`;
-      const room = w - 70 * u - pen.measureText(word).width - 24 * u;
+      const room = w - 70 * u - pen.measureText(word).width - 32 * u;
       const name = `${i + 1}  ${entry.name ?? ''}`;
-      text(pen, name, 48 * u, y, { font: fitFont(pen, name, room, Math.round(30 * u), FACE, 700, 0), color: GLOW });
+      pen.font = fitFont(pen, name, room, Math.round(30 * u), FACE, 700, 0);
+      pen.textAlign = 'left';
+      pen.textBaseline = 'alphabetic';
+      pen.fillStyle = GLOW;
+      pen.fillText(name, 48 * u, y, room);
       text(pen, word, w - 18 * u, y, { font: `600 ${Math.round(24 * u)}px ${FACE}`, color: hue, align: 'right', track: `${Math.round(u)}px` });
     });
     if (view.sessions.length > most) {
@@ -266,8 +184,7 @@ function drawSessions(pen, w, h, view) {
 // ship runs along it with the burn; in orbit it goes round the destination; with the course set
 // for home the course runs back the other way.
 function drawNav(pen, w, h, view) {
-  pen.fillStyle = '#071311';
-  pen.fillRect(0, 0, w, h);
+  crt(pen, w, h);
   pen.strokeStyle = 'rgba(124,224,176,0.2)';
   pen.lineWidth = Math.max(1, h / 300);
   for (let x = 0; x <= w; x += w / 10) {
@@ -336,8 +253,7 @@ function drawNav(pen, w, h, view) {
 
 // The starboard station's readout: what the ship is doing, and its dark matter, hull and cargo.
 function drawStatus(pen, w, h, view) {
-  pen.fillStyle = '#0A1A2A';
-  pen.fillRect(0, 0, w, h);
+  crt(pen, w, h);
   pen.fillStyle = 'rgba(108,198,255,0.14)';
   pen.fillRect(0, 0, w, h * 0.25);
   const word = PHASE[view.phase] ?? 'DOCKED';
@@ -477,577 +393,650 @@ function repaint(item, key, paint, view) {
   item.texture.needsUpdate = true;
 }
 
-///////////////
-// The lining and the deck
-///////////////
-
-// The lining: the walls, the inside of the hull's skin from the deck up each side to the window's
-// edge, from just behind the bulkhead to the window's sill; and the ceiling over the window's width
-// from the bulkhead to the window's head, which is the overhang. The window itself is helm.js's
-// glass between them: the walls' top edge runs along the window's side edges and the ceiling's
-// front edge along its head, on the same points, so the three meet without a gap. The ceiling is
-// held at CEIL, flat in the middle aft where the hull would rise over it (26).
-function lining(zone, m) {
-  const rows = [];
-  for (let i = 0; i <= ROWS.aft; i += 1) rows.push(Z0 + ((HEAD_OUT - Z0) * i) / ROWS.aft);
-  for (let i = 1; i <= ROWS.side; i += 1) rows.push(HEAD_OUT + ((SILL_OUT - HEAD_OUT) * i) / ROWS.side);
-  const position = [];
-  const index = [];
-  for (const side of [1, -1]) {
-    sheet(rows.map((z) => {
-      const a0 = footAngle(z, side);
-      const a1 = overAngle(z, side * WIN.half);
-      return Array.from({ length: ROWS.round + 1 }, (_, j) => liningAt(z, a0 + ((a1 - a0) * j) / ROWS.round));
-    }), position, index);
-  }
-  zone.add(surface(position, index, m.wall, 'bridge-lining'));
-  // the ceiling, column by column across the window's width, each running aft from the head
-  const columns = ACROSS.map((x) => {
-    const end = headAt(x);
-    return Array.from({ length: ROWS.aft + 1 }, (_, i) => {
-      const z = Z0 + ((end - Z0) * i) / ROWS.aft;
-      return liningAt(z, overAngle(z, x));
-    });
-  });
-  const ceiling = [];
-  const ceilingIndex = [];
-  sheet(Array.from({ length: ROWS.aft + 1 }, (_, i) => columns.map((column) => column[i])), ceiling, ceilingIndex);
-  zone.add(surface(ceiling, ceilingIndex, m.ceiling, 'bridge-ceiling'));
-  return rows;
+// The room's glazing follows the hull visor's three-pane split. Inside, the sill and head
+// turn back into the shoulders, with the deep nose structure screened below the sightline.
+function visor(u, t) {
+  const turn = Math.abs(u) ** 2.65;
+  const x = u * (WIDE + (EDGE_X - WIDE) * turn - (1 - t) * 0.12);
+  const y = THREE.MathUtils.lerp(2.19 - 0.45 * turn, 0.74 + 0.11 * turn, t);
+  const z = THREE.MathUtils.lerp(FORWARD - 0.56 * (1 - t), EDGE_Z, turn);
+  return [x, y, z];
 }
 
-// The lining's section at room z, [x, y], from the deck on the port side over the ceiling to the
-// deck on the starboard side, grown out a little so a face cut to it meets the lining.
-function section(z) {
-  const out = [];
-  const axis = (stripeY(toHull(z)) - MAIN) * GROW;
-  const a0 = footAngle(z, 1);
-  const a1 = overAngle(z, WIN.half);
-  for (let j = 0; j <= ROWS.round; j += 1) out.push(liningAt(z, a0 + ((a1 - a0) * j) / ROWS.round));
-  for (const x of [...ACROSS].reverse().slice(1, -1)) out.push(liningAt(z, overAngle(z, x)));
-  const b0 = overAngle(z, -WIN.half);
-  const b1 = footAngle(z, -1);
-  for (let j = 0; j <= ROWS.round; j += 1) out.push(liningAt(z, b0 + ((b1 - b0) * j) / ROWS.round));
-  return out.map(([x, y]) => {
-    const d = Math.hypot(x, y - axis) || 1;
-    return [x + (x / d) * 0.03, y + ((y - axis) / d) * 0.03];
-  });
-}
+const across = Array.from({ length: 25 }, (_, i) => -1 + i / 12);
+const along = (t) => across.map((u) => visor(u, t));
+const raised = (line, y) => line.map(([x, , z]) => [x, y, z]);
 
-// The bulkhead's outline at z, with the doorway cut up from the deck to the top of its arch.
-function bulkheadOutline(z) {
-  const round = section(z);
-  const points = round.map(([x, y], i) => [x, i === 0 || i === round.length - 1 ? 0 : y]);
-  points.push([-DOOR.half, 0], [-DOOR.half, DOOR.spring]);
-  for (let k = 1; k < 24; k += 1) {
-    const a = Math.PI - (Math.PI * k) / 24;
-    points.push([DOOR.half * Math.cos(a), DOOR.spring + DOOR.half * Math.sin(a)]);
-  }
-  points.push([DOOR.half, DOOR.spring], [DOOR.half, 0]);
-  return points;
-}
-
-// The deck, from the doorway to under the window's sill, out to where the lining meets it.
-function deck(zone, m, rows) {
-  const out = (z) => Math.abs(liningAt(z, footAngle(z, 1))[0]);
-  const ends = [[out(AFT), AFT - 0.12], [out(AFT), AFT + 0.001], ...rows.filter((z) => z > AFT).map((z) => [out(z), z])];
-  const shape = new THREE.Shape();
-  shape.moveTo(-ends[0][0], -ends[0][1]);
-  for (const [x, z] of ends) shape.lineTo(-x, -z);
-  for (const [x, z] of [...ends].reverse()) shape.lineTo(x, -z);
-  const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape), m.deck);
+function shell(zone, kit, m, pane) {
+  const head = along(0);
+  const sill = along(1);
+  const front = raised(sill, 0);
+  // The deck starts at the bulkhead's line, where the hall's ends, so the two never overlap.
+  const port = SIDE.slice(0, -1).reverse().map(([z, x]) => [x, Math.max(AFT, z)]);
+  const starboard = SIDE.slice(0, -1).map(([z, x]) => [-x, Math.max(AFT, z)]);
+  const deck = [...starboard, ...front.map(([x, , z]) => [x, z]), ...port];
+  const floor = place(zone, new THREE.ShapeGeometry(shapeOf(deck.map(([x, z]) => [x, -z]))), m.deck);
   floor.name = 'bridge-deck';
   floor.rotation.x = -Math.PI / 2;
-  zone.add(floor);
+
+  const glass = surface([head, along(0.33), along(0.67), sill]);
+  pane.geometry.dispose();
+  pane.geometry = glass;
+  kit.add(surface([sill, sill.map(([x, y, z]) => [x, y - 0.075, z - 0.1]), front.map(([x, y, z]) => [x, y, z - 0.105])]), m.fascia);
+  kit.add(surface([head, head.map(([x, , z]) => [x * 0.96, CEIL - 0.18, z - 0.21]), head.map(([x, , z]) => [x * 0.94, CEIL, z - 0.49])]), m.crown);
+  kit.add(surface([head.map(([x, , z]) => [x * 0.94, CEIL, z - 0.49]), head.map(([x]) => [x * 0.94, CEIL, AFT - 0.01])]), m.ceiling);
+  barRun(kit, head, 0.042, 0.044, m.olive);
+  barRun(kit, sill, 0.045, 0.045, m.olive);
+  for (const u of [-1, -MULLION, MULLION, 1]) {
+    const line = [0, 0.33, 0.67, 1].map((t) => visor(u, t));
+    barRun(kit, line, 0.039, 0.042, m.olive);
+  }
+  const trim = sill.map(([x, y, z]) => [x, y - 0.085, z - 0.112]);
+  barRun(kit, trim, 0.028, 0.04, m.sill);
+  barRun(kit, trim.map(([x, y, z]) => [x, y - 0.24, z - 0.035]), 0.029, 0.028, m.rail);
+  for (const u of [-0.77, -0.54, -0.3, 0.3, 0.54, 0.77]) {
+    const [x, y, z] = visor(u, 1);
+    kit.add(new THREE.CylinderGeometry(0.023, 0.023, 0.04, 8).rotateX(Math.PI / 2), m.steel, x, y - 0.325, z - 0.1);
+  }
+
+  for (const side of [-1, 1]) {
+    const knee = SIDE.map(([z, x]) => [side * (x - 0.02), 0.78, z]);
+    const foot = SIDE.map(([z, x]) => [side * x, 0, z - 0.001]);
+    const ledge = SIDE.map(([z, x]) => [side * (x - 0.055), 1.12, z]);
+    const shoulder = SIDE.map(([z, x]) => [side * (x - 0.14), 1.82, z]);
+    const eave = SIDE.map(([z, x]) => [side * (x - 0.35), 2.2, z]);
+    const roof = SIDE.map(([z, x]) => [side * Math.min(2.21, x - 0.37), CEIL, z]);
+    kit.add(surface([foot, knee, ledge]), m.wall);
+    kit.add(surface([shoulder, eave, roof]), m.wall);
+    kit.add(surface([ledge.slice(0, 2), shoulder.slice(0, 2)]), m.wall);
+    const sideGlass = place(zone, surface([ledge.slice(1), shoulder.slice(1)]), basic('#A1BAC8', { opacity: 0.12, fog: false }));
+    sideGlass.userData.outside = 'window';
+    sideGlass.name = side > 0 ? 'pe-bridge-port-window' : 'pe-bridge-starboard-window';
+    barRun(kit, ledge.slice(1), 0.061, 0.052, m.olive);
+    barRun(kit, shoulder.slice(1), 0.062, 0.06, m.olive);
+    for (const k of [1, 3, 4]) kit.bar(ledge[k], shoulder[k], 0.065, 0.063, m.olive, 0.025);
+    barRun(kit, foot.map(([x, , z]) => [x - side * 0.022, 0.09, z]), 0.055, 0.11, m.housing);
+    barRun(kit, eave.map(([x, y, z]) => [x - side * 0.04, y - 0.035, z]), 0.08, 0.105, m.housing);
+    const end = [visor(side, 0), visor(side, 0.42), visor(side, 1), [side * EDGE_X, 0, EDGE_Z]];
+    kit.add(surface([[eave.at(-1), shoulder.at(-1), knee.at(-1), foot.at(-1)], end]), m.wall);
+  }
+
+  // The season-one forward bench fits below the glass and behind the walkable command area.
+  kit.add(cushion(1.82, 0.34, 0.13, 0.10, 0.023), m.tan, 0, 0.60, FORWARD - 0.68, 0, -0.12);
+  kit.add(cushion(1.85, 0.37, 0.10, 0.09, 0.022).rotateX(Math.PI / 2), m.seatPad, 0, 0.44, FORWARD - 0.49);
+  kit.add(cushion(1.77, 0.26, 0.24, 0.04, 0.017), m.pedestal, 0, 0.27, FORWARD - 0.49);
+  for (const x of [-0.64, 0.64]) kit.add(new THREE.BoxGeometry(0.11, 0.18, 0.18), m.pedestal, x, 0.09, FORWARD - 0.49);
 }
 
-///////////////
-// The window band and the overhang
-///////////////
-
-// The window band's frame, just inside the glass: its head under the overhang, its sides, its sill
-// glowing the show's green (22), and the two mullions between the three panes; the sill's panel down
-// to the ledge; and the ledge under the window all the way across, its green top, the tan panels
-// on its face toward the room, its kick, and the rail along its top on posts (22, 28).
-function windowBand(kit, m) {
-  const inner = LIFT - 0.035;
-  const edge = (x, t) => toRoom(winAt(x, t, inner));
-  const down = (x) => Array.from({ length: 9 }, (_, k) => edge(x, k / 8));
-  run(kit, ACROSS.map((x) => edge(x, 0)), 0.08, 0.07, m.olive);
-  run(kit, ACROSS.map((x) => edge(x, 1)), 0.07, 0.05, lit('#6FE3A0'));
-  for (const x of [-WIN.half, WIN.half]) run(kit, down(x), 0.08, 0.07, m.olive);
-  for (const x of [-WIN.mid, WIN.mid]) run(kit, down(x), 0.06, 0.05, m.olive);
-
-  const position = [];
-  const index = [];
-  const sill = ACROSS.map((x) => toRoom(winAt(x, 1, LIFT)));
-  sheet([sill.map(([x]) => [x, LEDGE.top, LEDGE.z[1]]), sill], position, index);
-  const panel = surface(position, index, m.ledgeTop);
-
-  const [z0, z1] = [LEDGE.z[0], LEDGE.z[1] + 0.2];
-  kit.add(new THREE.BoxGeometry(6.0, LEDGE.top - 0.03, z1 - z0), m.stationDark, 0, (LEDGE.top - 0.03) / 2, (z0 + z1) / 2);
-  kit.add(new THREE.BoxGeometry(6.0, 0.03, z1 - z0 + 0.03), m.ledgeTop, 0, LEDGE.top - 0.015, (z0 + z1) / 2 - 0.015);
-  kit.add(new THREE.BoxGeometry(3.6, 0.08, 0.02), m.dark, 0, 0.04, z0 - 0.01);
-  for (let k = 0; k < 4; k += 1) kit.add(cushion(0.74, 0.5, 0.06, 0.08, 0.025), m.tan, (k - 1.5) * 0.8, 0.38, z0 - 0.02);
-  kit.add(new THREE.CylinderGeometry(0.022, 0.022, 3.3, 8).rotateZ(Math.PI / 2), m.rail, 0, LEDGE.top + 0.12, z0 + 0.06);
-  for (const x of [-1.6, -0.55, 0.55, 1.6]) kit.add(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 6), m.steel, x, LEDGE.top + 0.06, z0 + 0.06);
-  return panel;
-}
-
-// The overhang's lights (22, 28): the blue oval strips along its edge, each a row of rounded
-// segments, and the round green lamps behind them; the fascia over the window's middle, between
-// the monitors, with the two magenta triangle lamps, the two blue square ones and a row of green
-// ones (20, 23); and the tube lights along the ceiling's sides (21, 23, 26) and over the door.
-function overhang(kit, m) {
-  const strip = (x) => ceilingAt(x, headAt(x / GROW) - 0.2, 0.025);
-  const segment = new THREE.CylinderGeometry(0.05, 0.05, 0.085, 10).rotateZ(Math.PI / 2).scale(1, 0.42, 1);
-  const end = new THREE.SphereGeometry(0.05, 10, 6).scale(1, 0.42, 1);
-  for (const [x0, x1] of [[-1.68, -1.24], [-0.6, 0.6], [1.24, 1.68]]) {
-    const count = Math.max(2, Math.round((x1 - x0) / 0.1));
-    const step = (x1 - x0) / count;
-    for (let k = 0; k <= count; k += 1) {
-      const x = x0 + step * k;
-      const at = strip(x);
-      if (k === 0 || k === count) kit.add(end.clone(), lit(SOURCE.ovalBlue), ...at);
-      if (k === count) continue;
-      const mid = strip(x + step / 2);
-      const next = strip(x + step);
-      const yaw = -Math.atan2(next[2] - at[2], next[0] - at[0]);
-      kit.add(segment.clone(), lit(SOURCE.ovalBlue), ...mid, yaw);
-      if (k > 0) kit.add(new THREE.BoxGeometry(0.012, 0.03, 0.09), lit('#2E6E8E'), at[0], at[1] - 0.004, at[2], yaw);
+function overhead(kit, m) {
+  // Segmented blue lenses follow the curved brow; six downlights sit just inside them.
+  const brow = (u) => {
+    const [x, , z] = visor(u, 0);
+    return [x * 0.975, 2.23 - 0.055 * Math.abs(u), z - 0.237];
+  };
+  for (const [left, right] of [[-0.97, -0.48], [-0.36, 0.36], [0.48, 0.97]]) {
+    const points = Array.from({ length: 9 }, (_, i) => brow(THREE.MathUtils.lerp(left, right, i / 8)));
+    barRun(kit, points, 0.13, 0.05, m.housing);
+    for (let i = 1; i < points.length; i += 1) {
+      const a = new THREE.Vector3(...points[i - 1]);
+      const b = new THREE.Vector3(...points[i]);
+      const at = a.clone().lerp(b, 0.5);
+      const yaw = -Math.atan2(b.z - a.z, b.x - a.x);
+      const width = a.distanceTo(b) - 0.007;
+      const lens = i === 1 || i === points.length - 1
+        ? cushion(width, 0.084, 0.022, 0.021, 0.006).rotateX(Math.PI / 2)
+        : new THREE.BoxGeometry(width, 0.019, 0.084);
+      kit.add(lens, lit('#64ADD4'), at.x, at.y - 0.027, at.z, yaw);
     }
   }
-  for (const x of [-1.45, -0.95, -0.35, 0.35, 0.95, 1.45]) {
-    const back = Math.abs(x) > 1.2 ? 0.45 : Math.abs(x) > 0.6 ? 0.7 : 0.5;
-    const at = ceilingAt(x, headAt(x / GROW) - back, 0.012);
-    kit.add(new THREE.CylinderGeometry(0.095, 0.1, 0.025, 14), m.steel, ...at);
-    kit.add(new THREE.CylinderGeometry(0.075, 0.075, 0.012, 14), lit('#B6D95C'), at[0], at[1] - 0.015, at[2]);
-    kit.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 10), lit('#F1F58A'), at[0], at[1] - 0.02, at[2]);
+  for (const u of [-0.84, -0.62, -0.30, 0.30, 0.62, 0.84]) {
+    const [x, y, z] = brow(u);
+    kit.add(new THREE.CylinderGeometry(0.068, 0.083, 0.037, 16), m.housing, x * 0.96, y + 0.065, z - 0.24);
+    kit.add(new THREE.CylinderGeometry(0.061, 0.061, 0.013, 12), lit('#97C855'), x * 0.96, y + 0.042, z - 0.24);
+    kit.add(new THREE.CylinderGeometry(0.024, 0.024, 0.014, 10), lit('#E3E782'), x * 0.96, y + 0.039, z - 0.24);
   }
-  const fz = headAt(0) - 0.12;
-  const top = ceilingAt(0, fz)[1];
-  const face = fz - 0.052;
-  kit.add(new THREE.BoxGeometry(1.2, 0.17, 0.1), m.housing, 0, top - 0.085, fz);
-  kit.add(new THREE.BoxGeometry(1.24, 0.03, 0.12), m.dark, 0, top - 0.17, fz);
-  const tri = new THREE.Shape([new THREE.Vector2(-0.07, 0.045), new THREE.Vector2(0.07, 0.045), new THREE.Vector2(0, -0.06)]);
-  for (const [x, color] of [[-0.1, SOURCE.magenta], [0.1, '#8E4AD8']]) kit.add(new THREE.ShapeGeometry(tri), lit(color), x, top - 0.085, face, Math.PI);
-  for (const x of [-0.42, -0.29]) {
-    kit.add(new THREE.BoxGeometry(0.09, 0.08, 0.01), m.dark, x, top - 0.085, face);
-    kit.add(new THREE.PlaneGeometry(0.065, 0.055), lit('#3E8FE0'), x, top - 0.085, face - 0.006, Math.PI);
-  }
-  for (const x of [0.3, 0.4, 0.5]) kit.add(new THREE.CircleGeometry(0.016, 8), lit('#B6D95C'), x, top - 0.085, face - 0.001, Math.PI);
 
-  const toward = (a, b) => new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
   for (const side of [-1, 1]) {
-    const a = ceilingAt(side * 1.45, 6.95, 0.05);
-    const b = ceilingAt(side * 1.45, 9.05, 0.05);
-    kit.bar(ceilingAt(side * 1.45, 6.95, 0.02), ceilingAt(side * 1.45, 9.05, 0.02), 0.13, 0.04, m.housing);
-    const along = toward(a, b);
-    const at = new THREE.Vector3(...a).addScaledVector(along, 0.5);
-    kit.put(new THREE.CylinderGeometry(0.03, 0.03, 1, 8, 1, true).rotateX(Math.PI / 2), lit(SOURCE.tube), new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), along.clone().normalize()), new THREE.Vector3(1, 1, along.length())));
+    const rail = [side * 1.92, 2.353, 8.54];
+    kit.add(cushion(0.17, 1.95, 0.09, 0.06, 0.023).rotateX(Math.PI / 2), m.housing, ...rail);
+    kit.add(new THREE.CylinderGeometry(0.043, 0.043, 1.74, 12).rotateX(Math.PI / 2), lit('#C3D76B'), rail[0], rail[1] - 0.04, rail[2]);
   }
-  tube(kit, [0, CEIL - 0.07, FORE + 0.22], 1.5, SOURCE.tube, m.housing);
+  for (const [z, length] of [[7.75, 0.8], [8.8, 1.18], [9.85, 0.72]]) {
+    kit.add(cushion(1.66, length, 0.023, 0.11, 0.008).rotateX(Math.PI / 2), m.housing, 0, CEIL - 0.015, z);
+    kit.add(cushion(1.52, length - 0.13, 0.025, 0.09, 0.008).rotateX(Math.PI / 2), m.inset, 0, CEIL - 0.031, z);
+  }
+  const fascia = [0, 2.28, 10.51];
+  kit.add(cushion(0.8, 0.112, 0.086, 0.025, 0.012), m.housing, ...fascia);
+  for (const [x, color] of [[-0.035, '#D15D9D'], [0.155, '#AE579B']]) {
+    const triangle = new THREE.ExtrudeGeometry(shapeOf([[-0.053, 0.032], [0.053, 0.032], [0, -0.036]]), { depth: 0.008, bevelEnabled: false });
+    kit.add(triangle, lit(color), x, fascia[1], fascia[2] - 0.045, Math.PI);
+  }
+  for (const x of [-0.3, -0.195]) kit.add(new THREE.BoxGeometry(0.068, 0.052, 0.018), lit('#4987AB'), x, fascia[1], fascia[2] - 0.043);
+  kit.add(new THREE.CylinderGeometry(0.019, 0.024, 0.27, 10), m.dark, -0.79, 2.345, 9.1);
+  for (const y of [2.32, 2.35, 2.38, 2.41]) kit.add(new THREE.CylinderGeometry(0.028, 0.028, 0.016, 10), m.cable, -0.79, y, 9.1);
+  kit.add(cushion(0.145, 0.094, 0.105, 0.02, 0.012), m.bevel, -0.79, 2.204, 9.1);
+  kit.add(new THREE.BoxGeometry(0.055, 0.042, 0.009), lit('#81B4CB'), -0.812, 2.205, 9.047);
+  kit.add(new THREE.CylinderGeometry(0.013, 0.013, 0.014, 10).rotateX(Math.PI / 2), m.dark, -0.75, 2.204, 9.044);
+
+  const curve = new THREE.CatmullRomCurve3([[-2.1, 2.41, 8.98], [-2.29, 2.13, 9.24], [-2.32, 1.45, 9.7], [-2.17, 0.98, 10.05]].map((p) => new THREE.Vector3(...p)));
+  kit.add(new THREE.TubeGeometry(curve, 18, 0.031, 8, false), m.hose);
+  for (const t of [0.04, 0.24, 0.46, 0.7, 0.94]) {
+    const orient = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangent(t));
+    kit.put(new THREE.TorusGeometry(0.032, 0.009, 4, 10), m.steel, new THREE.Matrix4().compose(curve.getPoint(t), orient, new THREE.Vector3(1, 1, 1)));
+  }
 }
 
-// The ceiling's recessed panels aft (26): a dark inset in a frame, following the ceiling's slope.
-function ceilingPanels(kit, m) {
-  for (const [z0, z1] of [[6.95, 7.75], [7.95, 8.85]]) {
-    const inset = (x, z) => ceilingAt(x, z, 0.012);
-    const q = [inset(-0.62, z0), inset(0.62, z0), inset(0.62, z1), inset(-0.62, z1)];
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]], 3));
-    g.computeVertexNormals();
-    kit.add(g, m.panel);
-    const rim = (x, z) => ceilingAt(x, z, 0.03);
-    run(kit, [rim(-0.66, z0), rim(0.66, z0), rim(0.66, z1), rim(-0.66, z1), rim(-0.66, z0)], 0.06, 0.04, m.housing);
+function sideFittings(kit, m) {
+  for (const side of [-1, 1]) {
+    for (const [z, material] of [[8.13, m.redPanel], [8.46, m.tan]]) {
+      kit.add(cushion(0.29, 0.66, 0.047, 0.038, 0.013), material, side * 2.67, 0.68, z, -side * 1.4);
+    }
   }
 }
 
-///////////////
-// Hung from the ceiling
-///////////////
-
-// A boxy monitor hung over the window (20, 23): its housing on a short arm from the ceiling,
-// tipped down toward the room, a dark bezel and its screen.
-function monitor(zone, kit, m, { side, at, tilt }, name, ppm) {
-  const top = ceilingAt(at[0], at[2])[1];
-  kit.add(new THREE.CylinderGeometry(0.03, 0.03, top - at[1] - 0.15, 8), m.steel, at[0], (top + at[1] + 0.15) / 2, at[2] + 0.04);
-  kit.add(new THREE.BoxGeometry(0.16, 0.03, 0.12), m.housing, at[0], top - 0.015, at[2] + 0.04);
-  const group = new THREE.Group();
-  group.position.set(...at);
-  group.rotation.x = -tilt;
-  zone.add(group);
+function monitor(zone, kit, m, side, name) {
+  const x = side * 1.15;
+  const y = 2.222;
+  const z = 10.12;
+  kit.add(new THREE.BoxGeometry(0.29, 0.06, 0.16), m.housing, x, 2.44, z + 0.03);
+  for (const dx of [-0.145, 0.145]) kit.add(new THREE.BoxGeometry(0.038, 0.21, 0.1), m.bevel, x + dx, 2.345, z + 0.03);
+  const group = groupAt(zone, x, y, z);
+  group.rotation.set(-0.22, side * 0.14, 0);
   const body = batch();
-  body.add(cushion(0.52, 0.4, 0.34, 0.05, 0.03), m.monitor, 0, 0, 0.02);
-  body.add(new THREE.BoxGeometry(0.46, 0.34, 0.02), m.dark, 0, 0, -0.155);
-  body.add(new THREE.BoxGeometry(0.06, 0.012, 0.012), lit(side > 0 ? '#6DFFA8' : '#FFD24A'), 0.17, -0.185, -0.16);
+  body.add(cushion(0.46, 0.335, 0.34, 0.06, 0.035), m.monitor, 0, 0, 0.025);
+  body.add(cushion(0.42, 0.293, 0.05, 0.05, 0.014), m.bevel, 0, 0, -0.136);
+  body.add(cushion(0.386, 0.269, 0.022, 0.049, 0.007), m.dark, 0, 0, -0.157);
+  body.add(new THREE.BoxGeometry(0.025, 0.011, 0.013), lit('#91BEA0'), 0.173, -0.143, -0.162);
   body.done(group);
-  return display(group, name, SCREEN.w, SCREEN.h, ppm, { z: -0.168, ry: Math.PI });
+  return display(group, name, SCREEN.w, SCREEN.h, 1100, { z: -0.17, ry: Math.PI });
 }
-
-// The camera on its cable (20): a ribbed black cable from the ceiling, and the grey camera box at
-// its end, its small screen and knobs toward the room.
-function camera(kit, m) {
-  const [x, z, low] = [-0.42, 9.55, 1.66];
-  const top = ceilingAt(x, z)[1];
-  kit.add(new THREE.CylinderGeometry(0.045, 0.045, top - low - 0.1, 10), m.cable, x, (top + low + 0.1) / 2, z);
-  for (let y = low + 0.14; y < top - 0.02; y += 0.065) kit.add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), m.cable, x, y, z);
-  kit.add(cushion(0.22, 0.15, 0.2, 0.03, 0.02), m.grey, x, low, z);
-  kit.add(new THREE.PlaneGeometry(0.09, 0.07), lit('#59B7E8'), x + 0.04, low + 0.01, z - 0.101, Math.PI);
-  for (const dx of [-0.06, -0.025]) kit.add(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8).rotateX(Math.PI / 2), m.dark, x + dx, low - 0.03, z - 0.1);
-}
-
-// The hose hanging at the right (23), banded, from the ceiling down onto the starboard station.
-function hose(kit, m) {
-  const from = ceilingAt(-1.4, 9.3, -0.02);
-  const curve = new THREE.CatmullRomCurve3([from, [-1.52, from[1] - 0.35, 9.42], [-1.72, 1.3, 9.75], [-1.86, 1.02, 9.95], [-1.95, 0.93, 10.06]].map((p) => new THREE.Vector3(...p)));
-  kit.add(new THREE.TubeGeometry(curve, 24, 0.045, 8, false), m.hose);
-  for (let k = 1; k < 8; k += 1) {
-    const where = new THREE.Matrix4().compose(curve.getPoint(k / 8), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangent(k / 8)), new THREE.Vector3(1, 1, 1));
-    kit.put(new THREE.TorusGeometry(0.048, 0.01, 4, 10), m.hoseBand, where);
+// The stations make two arms of a shallow console arc, with a clear space around the helm.
+function desk(zone, m, side) {
+  const x = side * 1.65;
+  const z = 10.02;
+  const group = groupAt(zone, x, 0, z);
+  group.rotation.y = side * -0.10;
+  const front = 0.78;
+  const back = 0.93;
+  const width = 1.3;
+  const depth = 0.55;
+  const profile = shapeOf([[-0.23, 0], [0.24, 0], [0.29, back], [-0.26, front]]);
+  const body = new THREE.ExtrudeGeometry(profile, { depth: width, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.021, bevelSegments: 2 });
+  place(group, smooth(body.translate(0, 0, -width / 2).rotateY(-Math.PI / 2)), m.desk);
+  const top = groupAt(group, 0, (front + back) / 2 + 0.018, 0.018);
+  top.rotation.x = -Math.atan2(back - front, depth);
+  const trim = batch();
+  trim.add(cushion(1.366, 0.575, 0.054, 0.043, 0.014).rotateX(Math.PI / 2), m.deskTop, 0, 0, 0);
+  trim.add(cushion(1.14, 0.085, 0.028, 0.025, 0.009), m.dark, 0, 0.1, -0.265);
+  trim.add(cushion(1.15, 0.23, 0.035, 0.028, 0.012), m.inset, 0, 0.37, -0.254);
+  trim.add(cushion(1.22, 0.1, 0.05, 0.03, 0.012), m.tan, 0, 0.059, 0.225);
+  for (let i = 0; i < 14; i += 1) {
+    trim.add(new THREE.BoxGeometry(0.031, 0.017, 0.039), i % 5 === 4 ? m.housing : lit('#70BF91'), (i - 6.5) * 0.078, 0.109, 0.22);
   }
-}
-
-///////////////
-// The walls
-///////////////
-
-// The round side windows (25), the hull's first two portholes each side: a heavy olive ring round
-// the glass, which is a live window (userData.outside). All four panes are one mesh.
-function sideWindows(zone, kit, m) {
-  const panes = [];
-  for (const [px, py, pz] of ROOM.windows) {
-    const z = toHull(pz);
-    const a = angleAt(z, MAIN + py / GROW, Math.sign(px));
-    const n = normalAt(z, a);
-    const inward = [-n.x, -n.y, -n.z];
-    kit.put(new THREE.TorusGeometry(0.4, 0.075, 6, 22), m.olive, facing(toRoom(onSkin(z, a, LIFT - 0.05)), inward));
-    kit.put(new THREE.RingGeometry(0.42, 0.56, 22), m.oliveDeep, facing(toRoom(onSkin(z, a, LIFT - 0.02)), inward));
-    panes.push(new THREE.CircleGeometry(0.36, 22).applyMatrix4(facing(toRoom(onSkin(z, a, LIFT - 0.06)), inward)).toNonIndexed());
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(panes.flatMap((g) => Array.from(g.attributes.position.array)), 3));
-  geometry.computeVertexNormals();
-  const glass = new THREE.Mesh(geometry, basic('#9EC8DA', { opacity: 0.2, fog: false }));
-  glass.name = 'pe-side-windows';
-  glass.userData.outside = 'window';
-  zone.add(glass);
-  return glass;
-}
-
-// A raised panel on a side wall, from height y0 to y1 at room z, `wide` along the wall.
-function wallPanel(kit, material, z, y0, y1, side, wide) {
-  const lo = new THREE.Vector3(...wallAt(z, y0, side, 0.02));
-  const hi = new THREE.Vector3(...wallAt(z, y1, side, 0.02));
-  const up = hi.clone().sub(lo);
-  const out = new THREE.Vector3(-side, 0, 0).projectOnPlane(up.clone().normalize()).normalize();
-  kit.put(new THREE.BoxGeometry(wide, up.length(), 0.03), material, facing(lo.clone().lerp(hi, 0.5).toArray(), out.toArray(), up.toArray()));
-}
-
-// What stands on the walls: an olive band along their foot; the red and tan panels (20), tall on
-// the port wall between its windows and a tan one under the cylinders; and the red cylinders on
-// the starboard wall (21, 26), two lying fore and aft one over the other, each with its domed ends
-// and two grey straps on a grey bracket, a valve on the upper one's end.
-function walls(kit, m) {
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 14; k += 1) {
-      const z0 = FORE + 0.02 + ((10.4 - FORE) * k) / 14;
-      const z1 = FORE + 0.02 + ((10.4 - FORE) * (k + 1)) / 14;
-      kit.bar(wallAt(z0, 0.08, side, 0.012), wallAt(z1, 0.08, side, 0.012), 0.025, 0.16, m.olive, 0.01);
-    }
-  }
-  wallPanel(kit, m.redPanel, 7.82, 0.3, 1.45, 1, 0.26);
-  wallPanel(kit, m.tan, 8.07, 0.3, 1.45, 1, 0.2);
-  wallPanel(kit, m.tan, 7.94, 0.3, 1.05, -1, 0.4);
-  const tz = TANKS.at[1];
-  for (const y of TANKS.y) {
-    const x = wallAt(tz, y, -1)[0] + TANKS.r + 0.07;
-    kit.add(new THREE.CylinderGeometry(TANKS.r, TANKS.r, TANKS.long, 18).rotateX(Math.PI / 2), m.tank, x, y, tz);
-    for (const end of [-1, 1]) kit.add(new THREE.SphereGeometry(TANKS.r, 16, 6, 0, TAU, 0, Math.PI / 2).rotateX((end * Math.PI) / 2), m.tank, x, y, tz + (end * TANKS.long) / 2);
-    for (const dz of [-0.12, 0.12]) {
-      kit.add(new THREE.TorusGeometry(TANKS.r + 0.012, 0.018, 4, 18), m.steel, x, y, tz + dz);
-      kit.add(new THREE.BoxGeometry(0.12, 0.04, 0.04), m.steel, x - TANKS.r - 0.05, y, tz + dz);
-    }
-  }
-  const wall = wallAt(tz, TANKS.y[0], -1)[0];
-  for (const dz of [-0.12, 0.12]) kit.bar([wall + 0.03, TANKS.y[0] - 0.12, tz + dz], [wall + 0.03, TANKS.y[1] + 0.12, tz + dz], 0.04, 0.05, m.steel);
-  const vx = wallAt(tz, TANKS.y[1], -1)[0] + TANKS.r + 0.07;
-  kit.add(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 8).rotateX(Math.PI / 2), m.steel, vx, TANKS.y[1], tz + TANKS.long / 2 + 0.16);
-  kit.add(new THREE.CylinderGeometry(0.05, 0.05, 0.025, 12).rotateX(Math.PI / 2), m.dark, vx, TANKS.y[1], tz + TANKS.long / 2 + 0.25);
-}
-
-///////////////
-// The stations and the crew seats
-///////////////
-
-// A station's desk (20, 22, 23): a dark teal body whose top slopes up away from its seat, turned to
-// face it, a face of toggles and dials toward the room; the top a group of its own, so fittings
-// stand on it. Returns the top.
-function desk(zone, m, at, yaw) {
-  const group = standing(zone, at, yaw);
-  const { w, d, front, back } = DESK;
-  const side = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(d / 2, back), new THREE.Vector2(-d / 2, front)]);
-  const body = new THREE.ExtrudeGeometry(side, { depth: w, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 });
-  body.translate(0, 0, -w / 2).rotateY(-Math.PI / 2);
-  const kit = batch();
-  kit.add(body, m.station);
-  kit.add(new THREE.BoxGeometry(w + 0.02, 0.07, 0.04), m.stationDark, 0, 0.035, -d / 2 - 0.005);
-  kit.done(group);
-  sign(group, w * 0.86, 0.36, drawFace, { y: 0.42, z: -d / 2 - 0.018, ry: Math.PI, ppm: 300 });
-  const top = new THREE.Group();
-  top.position.set(0, (front + back) / 2 + 0.016, 0);
-  top.rotation.x = -Math.atan2(back - front, d);
-  group.add(top);
-  const slab = batch();
-  slab.add(new THREE.BoxGeometry(w + 0.02, 0.02, d + 0.02), m.stationTop, 0, -0.01, 0);
-  slab.done(top);
+  trim.done(top);
+  const returnX = -side * 0.725;
+  place(group, cushion(0.27, 0.65, 0.27, 0.036, 0.016), m.desk, returnX, 0.329, 0.14);
+  place(group, cushion(0.29, 0.038, 0.281, 0.017, 0.011), m.deskTop, returnX, 0.665, 0.14);
+  sign(group, 1.07, 0.19, drawFace, { y: 0.39, z: -0.278, ry: Math.PI, ppm: 320 });
   return top;
 }
 
-// Five small lamps on a desk's top, stepped by idle.
-function lamps(top, at, tones) {
-  return tones.map((tone, k) => {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.014, 0.035), lit(tone));
-    lamp.position.set(at[0] + (k % 3) * 0.055, 0.008, at[1] + Math.floor(k / 3) * 0.055);
-    top.add(lamp);
-    return lamp;
-  });
+function stationLamps(top, x, z) {
+  return ['#70BF91', '#C9A34E', '#B85D48', '#69A2C5', '#75B990'].map((tone, i) =>
+    place(top, new THREE.BoxGeometry(0.033, 0.016, 0.03), lit(tone), x + (i % 3) * 0.054, 0.033, z + Math.floor(i / 3) * 0.045));
 }
 
-// The port station (20): the yellow radar scope in its round grey housing, its sweep turning; a
-// small blue screen; the red key strip along its front; lit buttons; and the master caution lamp,
-// a red dome, on its inner end.
-function portStation(zone, m, seat) {
-  const top = desk(zone, m, seat.desk, seat.yaw);
+function portStation(zone, m) {
+  const top = desk(zone, m, 1);
   const parts = batch();
-  parts.add(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 22), m.grey, 0.2, 0.035, 0.04);
-  parts.add(new THREE.TorusGeometry(0.145, 0.018, 6, 22).rotateX(Math.PI / 2), m.steel, 0.2, 0.072, 0.04);
-  for (let k = 0; k < 9; k += 1) parts.add(new THREE.BoxGeometry(0.05, 0.022, 0.075), m.keys, -0.4 + k * 0.058, 0.011, -0.17);
-  parts.add(new THREE.BoxGeometry(0.17, 0.11, 0.06), m.grey, -0.16, 0.06, 0.13, 0, 0.5);
-  parts.add(new THREE.PlaneGeometry(0.13, 0.08), lit('#5FB3FF'), -0.16, 0.078, 0.097, Math.PI, -0.5);
-  parts.done(top);
-  sign(top, 0.27, 0.27, drawScope, { x: 0.2, y: 0.073, z: 0.04, rx: -Math.PI / 2, ppm: 600 });
-  const sweep = new THREE.Group();
-  sweep.position.set(0.2, 0.076, 0.04);
-  top.add(sweep);
-  sweep.add(new THREE.Mesh(new THREE.PlaneGeometry(0.006, 0.125).translate(0, 0.0625, 0).rotateX(-Math.PI / 2), basic('#FFF6B8', { fog: false })));
-  const caution = new THREE.Group();
-  caution.name = 'pe-caution';
-  caution.position.set(-0.4, 0, 0.12);
-  top.add(caution);
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.025, 14), m.steel);
-  ring.position.y = 0.012;
-  caution.add(ring);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 8, 0, TAU, 0, Math.PI / 2), basic('#3A0E0A', { fog: false }));
-  dome.position.y = 0.025;
-  caution.add(dome);
-  return { sweep, caution: dome, lamps: lamps(top, [-0.08, 0.0], ['#6DFFA8', '#FFD24A', '#FF5A4A', '#6CC6FF', '#6DFFA8']) };
-}
+  const face = groupAt(top, 0.23, 0.143, 0.064);
+  face.rotation.x = Math.PI * 0.30;
+  parts.add(new THREE.CylinderGeometry(0.183, 0.186, 0.083, 24).rotateX(Math.PI / 2), m.monitor, 0, 0, 0);
+  parts.add(new THREE.TorusGeometry(0.15, 0.021, 8, 24), m.bevel, 0, 0, -0.046);
+  parts.done(face);
+  sign(face, 0.28, 0.28, drawScope, { z: -0.047, ry: Math.PI, ppm: 640, transparent: true });
+  const sweep = groupAt(face, 0, 0, -0.049);
+  place(sweep, new THREE.PlaneGeometry(0.004, 0.126).translate(0, 0.063, 0), lit('#FAEDAB')).rotation.y = Math.PI;
 
-// The starboard station (20, 22, 23): the screen in its raised housing, leaning back, a round lens
-// on top, the ship's status readout on it; the two orange levers before it; the keyboard of blue
-// keys at its outer end; and lit buttons.
-function stbdStation(zone, m, seat) {
-  const top = desk(zone, m, seat.desk, seat.yaw);
-  const parts = batch();
-  parts.add(cushion(0.34, 0.3, 0.16, 0.04, 0.02), m.monitor, 0.08, 0.17, 0.13, 0, 0.18);
-  parts.add(new THREE.BoxGeometry(0.29, 0.23, 0.01), m.dark, 0.08, 0.185, 0.05, 0, 0.18);
-  parts.add(new THREE.BoxGeometry(0.1, 0.06, 0.08), m.monitor, 0.08, 0.35, 0.17);
-  parts.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 14).rotateX(Math.PI / 2), m.dark, 0.08, 0.36, 0.125);
-  parts.add(new THREE.BoxGeometry(0.42, 0.02, 0.09), m.grey, 0.08, 0.01, -0.1);
-  for (const dx of [-0.13, 0.13]) {
-    parts.add(new THREE.CylinderGeometry(0.012, 0.014, 0.16, 8), m.orange, 0.08 + dx, 0.08, -0.09, 0, -0.25);
-    parts.add(new THREE.CylinderGeometry(0.018, 0.018, 0.08, 8).rotateZ(Math.PI / 2), m.orange, 0.08 + dx, 0.155, -0.11);
-  }
-  parts.add(new THREE.BoxGeometry(0.3, 0.03, 0.2), m.grey, -0.3, 0.03, 0.02, 0, -0.12);
-  parts.done(top);
-  sign(top, 0.27, 0.18, drawKeys, { x: -0.3, y: 0.047, z: 0.018, rx: -Math.PI / 2 - 0.12, ppm: 500 });
-  const status = display(top, 'pe-status', 0.25, 0.19, 900, { x: 0.08, y: 0.188, z: 0.038, rx: 0.18, ry: Math.PI });
-  return { status, lamps: lamps(top, [0.3, -0.19], ['#FFD24A', '#6DFFA8', '#6CC6FF', '#FF5A4A', '#FFD24A']) };
-}
-
-// A crew seat (20, 23): an olive-tan bucket seat, its tall back pierced by two slots, on one
-// pedestal on a round foot, turned toward its station.
-function crewSeat(zone, m, seat) {
-  const group = standing(zone, seat.at, seat.yaw);
-  group.name = seat.name;
   const kit = batch();
-  kit.add(new THREE.CylinderGeometry(0.22, 0.26, 0.05, 18), m.pedestal, 0, 0.025, 0);
-  kit.add(new THREE.CylinderGeometry(0.05, 0.07, 0.36, 12), m.pedestal, 0, 0.23, 0);
-  kit.add(cushion(0.5, 0.46, 0.1, 0.08, 0.035), m.seat, 0, 0.47, 0.02, 0, Math.PI / 2);
-  const [hw, h] = [0.24, 0.66];
-  const back = new THREE.Shape();
-  back.moveTo(-hw + 0.1, 0);
-  back.lineTo(hw - 0.1, 0);
-  back.quadraticCurveTo(hw, 0, hw, 0.1);
-  back.lineTo(hw + 0.02, h - 0.12);
-  back.quadraticCurveTo(hw + 0.02, h, hw - 0.1, h);
-  back.lineTo(-hw + 0.1, h);
-  back.quadraticCurveTo(-hw - 0.02, h, -hw - 0.02, h - 0.12);
-  back.lineTo(-hw, 0.1);
-  back.quadraticCurveTo(-hw, 0, -hw + 0.1, 0);
-  for (const x of [-0.09, 0.09]) back.holes.push(new THREE.Path([new THREE.Vector2(x - 0.022, 0.3), new THREE.Vector2(x + 0.022, 0.3), new THREE.Vector2(x + 0.022, 0.52), new THREE.Vector2(x - 0.022, 0.52)]));
-  const shell = new THREE.ExtrudeGeometry(back, { depth: 0.04, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2, curveSegments: 4 });
-  kit.add(shell.rotateX(-0.12), m.seat, 0, 0.5, -0.24);
-  kit.add(new THREE.BoxGeometry(0.08, 0.14, 0.05), m.pedestal, 0, 0.47, -0.2);
-  kit.done(group);
-  return group;
+  kit.add(cushion(0.199, 0.15, 0.093, 0.028, 0.012), m.monitor, -0.096, 0.108, 0.124);
+  kit.add(new THREE.BoxGeometry(0.166, 0.114, 0.014), m.dark, -0.096, 0.108, 0.074);
+  for (let i = 0; i < 14; i += 1) {
+    const x = -0.493 + i * 0.077;
+    const z = -0.193 + 0.098 * (x / 0.58) ** 2;
+    kit.add(new THREE.BoxGeometry(0.071, 0.029, 0.094), m.keys, x, 0.036, z, 0, i % 2 ? 0.06 : 0);
+    kit.add(new THREE.BoxGeometry(0.061, 0.011, 0.024), m.tan, x, 0.053, z + 0.025);
+  }
+  kit.done(top);
+  sign(top, 0.143, 0.086, (pen, w, h) => {
+    pen.fillStyle = '#293E53';
+    pen.fillRect(0, 0, w, h);
+    pen.strokeStyle = '#77B5CA';
+    pen.lineWidth = h * 0.04;
+    pen.beginPath();
+    pen.moveTo(w * 0.06, h * 0.65);
+    pen.lineTo(w * 0.31, h * 0.66);
+    pen.lineTo(w * 0.38, h * 0.39);
+    pen.lineTo(w * 0.50, h * 0.75);
+    pen.lineTo(w * 0.59, h * 0.52);
+    pen.lineTo(w * 0.94, h * 0.51);
+    pen.stroke();
+    scan(pen, w, h);
+  }, { x: -0.096, y: 0.109, z: 0.065, ry: Math.PI, ppm: 700 });
+  const caution = groupAt(top, -0.464, 0.029, 0.031);
+  caution.name = 'pe-caution';
+  place(caution, new THREE.CylinderGeometry(0.046, 0.05, 0.023, 16), m.bevel, 0, 0.012, 0);
+  const dome = place(caution, new THREE.SphereGeometry(0.037, 16, 8, 0, TAU, 0, Math.PI / 2), std('#8A3C34', { rough: 0.32 }), 0, 0.025, 0);
+  return { sweep, caution: dome, lamps: stationLamps(top, -0.31, -0.06) };
 }
 
-///////////////
-// The bulkhead and its door
-///////////////
-
-// The bulkhead across the bridge's after end: its forward face, the green riveted wall (24), and its
-// after face toward the hall, cut short of the galley's wall; the door's dark frame round the
-// arch, its slots marked in dashes on both faces (24); the arched blue leaves meeting in the middle,
-// each with its half of the white triangle; and on the forward face the ship's eye panel, the fuse
-// box and its conduits (21, 24, 25). What is seen from the hall with the door shut, the after face
-// and the frame, is one group.
-function bulkhead(zone, m) {
-  const fore = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(bulkheadOutline(FORE))), m.bulkhead);
-  fore.position.z = FORE;
-  zone.add(fore);
-  const aft = new THREE.Group();
-  zone.add(aft);
-  const back = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(clipX(bulkheadOutline(AFT), LAYOUT.hall.x1 + 0.04))), m.bulkhead);
-  back.position.z = AFT;
-  aft.add(back);
-  const outer = DOOR.half + FRAME;
-  const band = new THREE.Shape();
-  band.moveTo(-outer, 0);
-  band.lineTo(-outer, DOOR.spring);
-  band.absarc(0, DOOR.spring, outer, Math.PI, 0, true);
-  band.lineTo(outer, 0);
-  band.lineTo(DOOR.half, 0);
-  band.lineTo(DOOR.half, DOOR.spring);
-  band.absarc(0, DOOR.spring, DOOR.half, 0, Math.PI, false);
-  band.lineTo(-DOOR.half, 0);
-  const [f0, f1] = [AFT - 0.04, FORE + 0.04];
-  const frame = batch();
-  frame.add(new THREE.ExtrudeGeometry(band, { depth: f1 - f0 - 0.02, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1, curveSegments: 20 }), m.doorFrame, 0, 0, f0 + 0.01);
-  const mid = DOOR.half + FRAME / 2;
-  const marks = [];
-  for (let y = 0.12; y < DOOR.spring - 0.1; y += 0.19) for (const s of [-1, 1]) marks.push([s * mid, y + 0.05, 0]);
-  for (let k = 1; k < 9; k += 1) {
-    const a = Math.PI - (Math.PI * k) / 9;
-    marks.push([mid * Math.cos(a), DOOR.spring + mid * Math.sin(a), a - Math.PI / 2]);
+function starboardStation(zone, m) {
+  const top = desk(zone, m, -1);
+  const screen = groupAt(top, 0.09, 0.184, 0.112);
+  screen.rotation.x = 0.14;
+  const body = batch();
+  body.add(cushion(0.305, 0.266, 0.144, 0.045, 0.023), m.monitor);
+  body.add(cushion(0.271, 0.224, 0.024, 0.04, 0.008), m.dark, 0, 0, -0.07);
+  body.add(cushion(0.101, 0.092, 0.083, 0.019, 0.012), m.monitor, 0, 0.152, 0.018);
+  body.add(new THREE.CylinderGeometry(0.022, 0.025, 0.015, 14).rotateX(Math.PI / 2), m.dark, 0, 0.163, -0.03);
+  body.done(screen);
+  const status = display(screen, 'pe-status', 0.241, 0.195, 850, { z: -0.084, ry: Math.PI });
+  const kit = batch();
+  kit.add(cushion(0.42, 0.17, 0.026, 0.039, 0.009).rotateX(Math.PI / 2), m.bevel, 0.09, 0.034, -0.082);
+  for (const x of [-0.06, 0.24]) {
+    kit.add(new THREE.BoxGeometry(0.033, 0.015, 0.102), m.dark, x, 0.048, -0.082);
+    kit.add(new THREE.CylinderGeometry(0.01, 0.013, 0.105, 10), m.steel, x, 0.096, -0.09, 0, -0.2);
+    kit.add(cushion(0.078, 0.026, 0.026, 0.012, 0.007), m.orange, x, 0.149, -0.105);
   }
-  for (const [x, y, turn] of marks) for (const z of [f0 - 0.004, f1 + 0.004]) frame.add(new THREE.BoxGeometry(0.02, 0.1, 0.006), m.dash, x, y, z, 0, 0, turn);
+  for (const x of [0.036, 0.071, 0.106, 0.141]) kit.add(new THREE.BoxGeometry(0.026, 0.016, 0.032), m.keys, x, 0.052, -0.091);
+  kit.add(cushion(0.347, 0.193, 0.035, 0.025, 0.009).rotateX(Math.PI / 2), m.bevel, -0.371, 0.031, -0.009);
+  kit.done(top);
+  sign(top, 0.319, 0.166, drawKeys, { x: -0.371, y: 0.051, z: -0.009, rx: -Math.PI / 2, ppm: 600 });
+  return { status, lamps: stationLamps(top, 0.38, -0.102) };
+}
+
+function crewSeat(zone, m, { at, name }) {
+  const seat = groupAt(zone, at[0], 0, at[1]);
+  seat.name = name;
+  const kit = batch();
+  kit.add(new THREE.CylinderGeometry(0.174, 0.223, 0.069, 20), m.pedestal, 0, 0.037, 0);
+  kit.add(new THREE.CylinderGeometry(0.057, 0.077, 0.36, 16), m.bevel, 0, 0.225, 0);
+  kit.add(cushion(0.515, 0.46, 0.105, 0.081, 0.026).rotateX(Math.PI / 2), m.tan, 0, 0.441, 0.035);
+  kit.add(cushion(0.437, 0.385, 0.08, 0.074, 0.027).rotateX(Math.PI / 2), m.seatPad, 0, 0.512, 0.029);
+  kit.add(cushion(0.498, 0.575, 0.13, 0.104, 0.032), m.tan, 0, 0.742, -0.206, 0, -0.17);
+  kit.add(cushion(0.408, 0.455, 0.076, 0.09, 0.025), m.seatPad, 0, 0.765, -0.143, 0, -0.17);
+  kit.add(cushion(0.275, 0.155, 0.114, 0.06, 0.026), m.tan, 0, 1.078, -0.26, 0, -0.14);
+  for (const x of [-0.153, 0.153]) {
+    for (const y of [0.67, 0.87]) kit.add(cushion(0.036, 0.113, 0.012, 0.01, 0.004), m.seam, x, y, -0.275 - (y - 0.74) * 0.17, 0, -0.17);
+  }
+  kit.done(seat);
+  return seat;
+}
+// The helm owns the animation state and control IDs. Dress those same control groups in
+// the room's materials, so taking off, the home guard and the captain's seat keep their inputs.
+function captainChair(helm, m) {
+  const seat = helm.seat;
+  const target = seat.getObjectByName('pe-captain-chair');
+  for (const parent of [target, seat]) for (const child of [...parent.children]) if (child.isMesh) discard(child);
+  const [wide, high] = REFIT.bridge.chair;
+  const hw = wide / 2;
+  const shell = new THREE.Shape();
+  shell.moveTo(-0.29, 0.44);
+  shell.bezierCurveTo(-0.42, 0.46, -0.45, 0.58, -0.37, 0.67);
+  shell.bezierCurveTo(-0.25, 0.76, -hw, 0.86, -hw, 1.01);
+  shell.bezierCurveTo(-hw, 1.18, -0.31, 1.245, -0.16, 1.245);
+  shell.lineTo(0.16, 1.245);
+  shell.bezierCurveTo(0.31, 1.245, hw, 1.18, hw, 1.01);
+  shell.bezierCurveTo(hw, 0.86, 0.25, 0.76, 0.37, 0.67);
+  shell.bezierCurveTo(0.45, 0.58, 0.42, 0.46, 0.29, 0.44);
+  shell.quadraticCurveTo(0, 0.38, -0.29, 0.44);
+  const opening = new THREE.Path();
+  opening.moveTo(-0.205, 1.105);
+  opening.bezierCurveTo(-0.26, 0.99, -0.17, 0.605, -0.078, 0.54);
+  opening.quadraticCurveTo(0, 0.494, 0.078, 0.54);
+  opening.bezierCurveTo(0.17, 0.605, 0.26, 0.99, 0.205, 1.105);
+  opening.quadraticCurveTo(0, 1.16, -0.205, 1.105);
+  shell.holes.push(opening);
+
+  const kit = batch();
+  kit.add(new THREE.CylinderGeometry(0.213, 0.273, 0.073, 22), m.pedestal, 0, 0.041, 0.012);
+  kit.add(new THREE.CylinderGeometry(0.08, 0.09, 0.33, 18), m.hose, 0, 0.23, 0.012);
+  kit.add(new THREE.CylinderGeometry(0.265, 0.277, 0.018, 22), m.bevel, 0, 0.011, 0.012);
+  kit.add(cushion(0.66, 0.56, 0.097, 0.098, 0.025).rotateX(Math.PI / 2), m.chair, 0, 0.455, 0.023);
+  kit.add(cushion(0.575, 0.513, 0.1, 0.09, 0.031).rotateX(Math.PI / 2), m.upholstery, 0, 0.523, 0.035);
+  const back = groupAt(target, 0, 0, -0.2);
+  back.rotation.x = -0.16;
+  const molding = new THREE.ExtrudeGeometry(shell, { depth: 0.105, bevelEnabled: true, bevelThickness: 0.027, bevelSize: 0.025, bevelSegments: 2, curveSegments: 4 });
+  place(back, smoothNormals(molding.translate(0, 0, -0.0525)), m.chair);
+  const trim = batch();
+  trim.add(cushion(0.297, 0.157, 0.142, 0.065, 0.026), m.chair, 0, high - 0.073, 0.018);
+  const pads = [0.174, 0.254, 0.319, 0.376, 0.408];
+  for (let i = 0; i < pads.length; i += 1) {
+    const y = 0.58 + 0.115 * i;
+    trim.add(cushion(pads[i] + 0.026, 0.121, 0.081, 0.046, 0.017), m.seam, 0, y, 0);
+    trim.add(cushion(pads[i], 0.109, 0.098, 0.05, 0.037), m.upholstery, 0, y, 0.002);
+  }
+  for (const side of [-1, 1]) {
+    kit.add(cushion(0.135, 0.103, 0.438, 0.049, 0.029), m.chair, side * 0.333, 0.665, 0.064, side * -0.04, -0.08);
+    kit.add(cushion(0.078, 0.018, 0.13, 0.009, 0.005), m.seam, side * 0.333, 0.716, 0.165);
+    for (const [i, tone] of ['#7AB68A', '#C9AD56', '#AA6157'].entries()) kit.add(new THREE.BoxGeometry(0.024, 0.014, 0.024), lit(tone), side * 0.333, 0.728, 0.122 + i * 0.038);
+  }
+  trim.done(back);
+  kit.done(target);
+}
+
+function hoodFace(pen, w, h) {
+  pen.fillStyle = '#5C6068';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#797D80';
+  pen.lineWidth = h * 0.032;
+  pen.strokeRect(h * 0.075, h * 0.075, w - h * 0.15, h * 0.85);
+  pen.fillStyle = '#333F43';
+  pen.beginPath();
+  pen.arc(w * 0.5, h * 0.28, h * 0.218, 0, TAU);
+  pen.fill();
+  pen.fillStyle = '#7FB68B';
+  pen.beginPath();
+  pen.arc(w * 0.5, h * 0.28, h * 0.181, 0, TAU);
+  pen.fill();
+  pen.strokeStyle = '#305943';
+  pen.lineWidth = h * 0.013;
+  for (let i = 0; i < 8; i += 1) {
+    const a = Math.PI * (0.83 + i * 0.19);
+    pen.beginPath();
+    pen.moveTo(w * 0.5 + Math.cos(a) * h * 0.135, h * 0.28 + Math.sin(a) * h * 0.135);
+    pen.lineTo(w * 0.5 + Math.cos(a) * h * 0.16, h * 0.28 + Math.sin(a) * h * 0.16);
+    pen.stroke();
+  }
+  pen.strokeStyle = '#172B22';
+  pen.lineWidth = h * 0.025;
+  pen.beginPath();
+  pen.moveTo(w * 0.5, h * 0.28);
+  pen.lineTo(w * 0.537, h * 0.16);
+  pen.stroke();
+}
+
+function helmColumn(helm, m) {
+  const home = helm.guard.parent;
+  const group = home.parent;
+  const lamps = helm.lamps.filter((lamp) => lamp.parent.parent === group);
+  for (const lamp of lamps) lamp.removeFromParent();
+  for (const child of [...group.children]) {
+    if (child === home) continue;
+    child.traverse((part) => { if (part.isMesh) part.geometry.dispose(); });
+    child.removeFromParent();
+  }
+  const kit = batch();
+  const outline = new THREE.Shape();
+  outline.moveTo(-0.239, 0.08);
+  outline.bezierCurveTo(-0.286, 0.24, -0.28, 0.45, -0.211, 0.72);
+  outline.bezierCurveTo(-0.161, 0.989, -0.075, 1.017, 0, 1.024);
+  outline.bezierCurveTo(0.075, 1.017, 0.161, 0.989, 0.211, 0.72);
+  outline.bezierCurveTo(0.28, 0.45, 0.286, 0.24, 0.239, 0.08);
+  outline.lineTo(-0.239, 0.08);
+  kit.add(new THREE.ExtrudeGeometry(outline, { depth: 0.18, bevelEnabled: true, bevelSize: 0.045, bevelThickness: 0.037, bevelSegments: 2, curveSegments: 5 }), m.column, 0, 0, -0.018);
+  kit.add(cushion(0.535, 0.46, 0.069, 0.061, 0.016).rotateX(Math.PI / 2), m.bevel, 0, 0.039, -0.023);
+  kit.add(cushion(0.44, 0.37, 0.053, 0.045, 0.014).rotateX(Math.PI / 2), m.dark, 0, 0.08, -0.021);
+
+  const panel = groupAt(group, 0, 0.757, -0.09);
+  panel.rotation.x = 0.34;
+  place(panel, cushion(0.418, 0.322, 0.075, 0.084, 0.018), m.bevel, 0, 0, -0.04);
+  sign(panel, 0.357, 0.264, hoodFace, { z: -0.083, ry: Math.PI, ppm: 850 });
+  for (const x of [-0.122, -0.072, 0.083, 0.134]) {
+    place(panel, new THREE.CylinderGeometry(0.016, 0.017, 0.009, 12).rotateX(Math.PI / 2), m.dark, x, -0.09, -0.089);
+    place(panel, new THREE.CylinderGeometry(0.0055, 0.0065, 0.038, 8), m.steel, x, -0.081, -0.105).rotation.x = -0.64;
+  }
+  for (const x of [-0.118, 0.118]) {
+    place(panel, new THREE.CylinderGeometry(0.023, 0.025, 0.01, 14).rotateX(Math.PI / 2), m.dark, x, -0.032, -0.088);
+    place(panel, new THREE.SphereGeometry(0.019, 14, 6, 0, TAU, 0, Math.PI / 2).rotateX(-Math.PI / 2), m.keys, x, -0.032, -0.094);
+  }
+  for (const [i, lamp] of lamps.entries()) {
+    panel.add(lamp);
+    lamp.position.set(-0.137 + i * 0.034, 0.064, -0.088);
+  }
+
+  const yoke = [[-0.206, 0.984, -0.257], [-0.184, 0.89, -0.257], [-0.126, 0.854, -0.26], [0, 0.838, -0.264], [0.126, 0.854, -0.26], [0.184, 0.89, -0.257], [0.206, 0.984, -0.257]];
+  kit.add(new THREE.CylinderGeometry(0.042, 0.048, 0.19, 16).rotateX(Math.PI / 2), m.dark, 0, 0.823, -0.185);
+  kit.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(yoke.map((p) => new THREE.Vector3(...p))), 20, 0.023, 10), m.grip);
+  for (const side of [-1, 1]) {
+    kit.add(cushion(0.057, 0.138, 0.057, 0.022, 0.018), m.grip, side * 0.208, 1.01, -0.255, 0, 0, -side * 0.17);
+    kit.add(new THREE.SphereGeometry(0.019, 12, 8), m.tan, side * 0.218, 1.079, -0.254);
+  }
+  kit.add(cushion(0.155, 0.069, 0.076, 0.029, 0.015), m.deskTop, 0, 0.838, -0.27);
+  kit.done(group);
+
+  home.position.set(-0.215, 0.83, -0.155);
+  home.rotation.y = -2.31;
+  place(home, cushion(0.122, 0.144, 0.032, 0.02, 0.009), m.dark, 0, 0, -0.018);
+}
+
+function throttleScale(pen, w, h) {
+  pen.fillStyle = '#8ABD89';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#315E45';
+  pen.lineWidth = h * 0.075;
+  for (let i = 0; i < 11; i += 1) {
+    const x = w * (0.07 + i * 0.085);
+    pen.beginPath();
+    pen.moveTo(x, h * 0.12);
+    pen.lineTo(x, h * (i % 5 === 0 ? 0.7 : 0.52));
+    pen.stroke();
+  }
+}
+
+function helmThrottle(helm, m) {
+  const { throttle, needle } = helm;
+  const top = throttle.parent;
+  const lamps = helm.lamps.filter((lamp) => lamp.parent === top);
+  for (const child of [...top.children]) if (child.isMesh && child !== needle && !lamps.includes(child)) discard(child);
+  for (const child of [...throttle.children]) discard(child);
+
+  const kit = batch();
+  kit.add(cushion(0.303, 0.303, 0.034, 0.035, 0.008).rotateX(Math.PI / 2), m.bevel, -0.003, 0.006, -0.02);
+  kit.add(cushion(0.205, 0.252, 0.012, 0.028, 0.004).rotateX(Math.PI / 2), m.dark, -0.035, 0.024, -0.03);
+  kit.add(cushion(0.059, 0.244, 0.014, 0.023, 0.005).rotateX(Math.PI / 2), m.deskTop, 0.105, 0.024, -0.025);
+  for (const [i, mat] of [m.keys, m.buttonBlue, m.buttonYellow].entries()) {
+    const z = -0.097 + i * 0.073;
+    kit.add(new THREE.CylinderGeometry(0.024, 0.024, 0.009, 16), m.dark, 0.105, 0.034, z);
+    kit.add(new THREE.SphereGeometry(0.02, 16, 8).scale(1, 0.32, 1), mat, 0.105, 0.04, z);
+  }
+  kit.done(top);
+  sign(top, 0.164, 0.051, throttleScale, { x: -0.036, y: 0.04, z: 0.056, rx: -Math.PI / 2, ppm: 1050 });
+  needle.geometry.dispose();
+  needle.geometry = new THREE.ShapeGeometry(shapeOf([[-0.011, -0.008], [0.011, -0.008], [0, 0.011]])).rotateX(-Math.PI / 2);
+  needle.position.set(-0.098, 0.042, 0.036);
+  for (const [i, lamp] of lamps.entries()) lamp.position.set(0.089 + i * 0.024, 0.04, -0.124);
+
+  throttle.position.set(-0.035, 0.042, -0.065);
+  const paddles = batch();
+  for (const x of [-0.045, 0.045]) {
+    paddles.add(cushion(0.067, 0.076, 0.105, 0.025, 0.021), m.paddle, x, 0.027, -0.005);
+    paddles.add(new THREE.BoxGeometry(0.012, 0.008, 0.056), m.keys, x, 0.068, -0.004);
+  }
+  paddles.done(throttle);
+}
+function arched(x, half, spring) {
+  return [[x - half, 0], ...Array.from({ length: 25 }, (_, i) => {
+    const a = Math.PI * (1 - i / 24);
+    return [x + half * Math.cos(a), spring + half * Math.sin(a)];
+  }), [x + half, 0]];
+}
+
+function bulkheadFace(parent, mat, z, opening) {
+  const outline = [[2.93, -0.018], [2.89, 1.79], [2.59, 2.23], [2.25, CEIL], [-2.25, CEIL], [-2.59, 2.23], [-2.89, 1.79], [-2.93, -0.018], ...opening];
+  return place(parent, new THREE.ShapeGeometry(shapeOf(outline)), mat, 0, 0, z);
+}
+
+// The hall's centerline opening turns inside the rear partition to the blue arch to port.
+function aftBulkhead(zone, fittings, m) {
+  const aft = groupAt(zone, 0, 0, 0);
+  bulkheadFace(aft, m.wall, AFT - 0.006, arched(0, LAYOUT.bridge.door[0] / 2, 1.71));
+  bulkheadFace(aft, m.bridgeWall, ARCH.z + 0.065, arched(ARCH_X, ARCH.half, ARCH.spring));
+  const frame = batch();
+  frame.add(new THREE.BoxGeometry(0.35, 2.38, 0.055), m.wall, -0.693, 1.19, AFT + 0.25);
+  frame.add(new THREE.BoxGeometry(2.46, 0.022, 0.77), m.deck, 0.51, -0.014, AFT + 0.36);
+  frame.add(new THREE.BoxGeometry(2.2, 0.055, 0.77), m.ceiling, 0.52, CEIL - 0.055, AFT + 0.36);
+  frame.add(new THREE.BoxGeometry(0.79, 0.022, 0.10), lit('#C5D9A8'), 0.43, CEIL - 0.094, AFT + 0.37);
+  const outer = arched(0, ARCH.half + ARCH.frame, ARCH.spring);
+  const inner = arched(0, ARCH.half, ARCH.spring).reverse();
+  const arch = shapeOf([...outer, ...inner]);
+  frame.add(new THREE.ExtrudeGeometry(arch, { depth: 0.174, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 }), m.doorFrame, ARCH_X, 0, ARCH.z - 0.09);
+
+  // The long slots follow the jambs and the curve of the arch.
+  const r = ARCH.half + ARCH.frame * 0.55;
+  for (const face of [-1, 1]) {
+    const z = ARCH.z + face * 0.098;
+    for (const side of [-1, 1]) {
+      for (const y of [0.26, 0.65, 1.04, 1.43]) {
+        frame.add(cushion(0.019, 0.255, 0.011, 0.009, 0.004), m.dark, ARCH_X + side * r, y, z);
+      }
+    }
+    for (let i = 0; i < 7; i += 1) {
+      const a0 = Math.PI * (i + 0.16) / 7;
+      const a1 = Math.PI * (i + 0.84) / 7;
+      const line = Array.from({ length: 5 }, (_, j) => {
+        const a = THREE.MathUtils.lerp(a0, a1, j / 4);
+        return [ARCH_X + r * Math.cos(a), ARCH.spring + r * Math.sin(a), z];
+      });
+      barRun(frame, line, 0.015, 0.012, m.dark);
+    }
+  }
   frame.done(aft);
 
   const leaves = [-1, 1].map((side) => {
-    const wide = DOOR.half + 0.03;
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(side * wide, 0);
-    shape.lineTo(side * wide, DOOR.spring);
-    shape.absarc(0, DOOR.spring, wide, side > 0 ? 0 : Math.PI, Math.PI / 2, side < 0);
-    shape.lineTo(0, 0);
-    const leaf = new THREE.Group();
-    leaf.position.set(0, 0, DOOR.z);
-    zone.add(leaf);
-    const parts = batch();
-    parts.add(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false, curveSegments: 12 }), m.door, 0, 0, -0.025);
-    // its half of the white triangle on each face, and the dark line where the leaves meet
-    const half = (s) => new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 1.92), new THREE.Vector2(s * 0.1, 1.92), new THREE.Vector2(0, 1.74)]));
-    parts.add(half(side), m.mark, 0, 0, 0.027);
-    parts.add(half(-side), m.mark, 0, 0, -0.027, Math.PI);
-    parts.add(new THREE.BoxGeometry(0.008, DOOR.high - 0.02, 0.052), m.dash, side * 0.004, (DOOR.high - 0.02) / 2, 0);
-    parts.done(leaf);
+    const leaf = groupAt(zone, ARCH_X, 0, ARCH.z);
+    const w = ARCH.half + 0.01;
+    const top = Array.from({ length: 15 }, (_, i) => {
+      const a = (i * Math.PI) / 28;
+      return [side * w * Math.cos(a), ARCH.spring + w * Math.sin(a)];
+    });
+    const panel = shapeOf([[side * 0.006, 0], [side * w, 0], ...top, [side * 0.006, ARCH.spring + w]]);
+    const trim = batch();
+    trim.add(new THREE.ExtrudeGeometry(panel, { depth: 0.048, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.003, bevelSegments: 1 }), m.door, 0, 0, -0.024);
+    for (const dir of [-1, 1]) {
+      const symbol = shapeOf([[0, 1.69], [dir * side * 0.101, 1.858], [0, 1.884]]);
+      trim.add(new THREE.ExtrudeGeometry(symbol, { depth: 0.005, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.004, bevelSegments: 2 }), m.mark, 0, 0, dir * 0.033, dir < 0 ? Math.PI : 0);
+    }
+    trim.done(leaf);
     return { leaf, side };
   });
 
-  const [ex] = ROOM.eye;
-  const [fx] = ROOM.fuse;
-  const kit = batch();
-  kit.add(new THREE.BoxGeometry(0.21, 0.66, 0.025), m.steel, ex, 1.48, FORE + 0.0125);
-  kit.add(new THREE.SphereGeometry(0.042, 14, 8, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), lit('#FF5A30'), ex, 1.65, FORE + 0.03);
-  kit.add(new THREE.SphereGeometry(0.016, 8, 6), lit('#FFE0A0'), ex + 0.012, 1.662, FORE + 0.058);
-  kit.add(new THREE.BoxGeometry(0.17, 0.05, 0.012), m.steel, ex, 1.05, FORE + 0.006);
-  kit.add(new THREE.BoxGeometry(0.4, 0.52, 0.14), m.fuse, fx, 1.52, FORE + 0.07);
-  kit.add(new THREE.BoxGeometry(0.34, 0.44, 0.012), m.fuseDoor, fx, 1.52, FORE + 0.146);
-  kit.add(new THREE.BoxGeometry(0.02, 0.07, 0.02), m.dark, fx + 0.13, 1.52, FORE + 0.16);
-  const ceiling = section(FORE);
-  for (const dx of [-0.1, 0.1]) {
-    const over = ceiling.filter(([x]) => Math.abs(x - (fx + dx)) < 0.4).reduce((most, [, y]) => Math.max(most, y), 0);
-    const reach = Math.min(over, CEIL) - 1.78;
-    kit.add(new THREE.CylinderGeometry(0.022, 0.022, reach, 8), m.steel, fx + dx, 1.78 + reach / 2, FORE + 0.05);
+  const service = batch();
+  const z = ARCH.z + 0.069;
+  const ex = 0.105;
+  const fx = -0.53;
+  for (const x of [0.34, -0.21, -1.18, -2.02]) {
+    service.add(new THREE.BoxGeometry(0.008, 2.23, 0.007), m.housing, x, 1.115, z);
+    for (let i = 0; i < 7; i += 1) service.add(new THREE.IcosahedronGeometry(0.0088), m.bevel, x - 0.02, 0.18 + i * 0.31, z + 0.004);
   }
-  for (const y of [1.38, 1.62]) {
-    kit.add(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 10).rotateZ(Math.PI / 2), m.cable, fx - 0.31, y, FORE + 0.06);
-    for (let k = 0; k < 3; k += 1) kit.add(new THREE.TorusGeometry(0.05, 0.01, 4, 10).rotateY(Math.PI / 2), m.cable, fx - 0.24 - k * 0.06, y, FORE + 0.06);
+  service.add(cushion(0.198, 0.55, 0.045, 0.022, 0.009), m.bevel, ex, 1.365, z + 0.015);
+  service.add(new THREE.TorusGeometry(0.036, 0.009, 8, 16), m.steel, ex, 1.474, z + 0.048);
+  service.add(new THREE.SphereGeometry(0.03, 18, 9, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), m.eyeLens, ex, 1.474, z + 0.053);
+  service.add(new THREE.SphereGeometry(0.007, 10, 5), lit('#F7B384'), ex - 0.008, 1.482, z + 0.081);
+
+  service.add(cushion(0.34, 0.46, 0.125, 0.032, 0.016), m.fuse, fx, 1.44, z + 0.047);
+  service.add(cushion(0.293, 0.407, 0.033, 0.026, 0.011), m.bevel, fx, 1.44, z + 0.116);
+  service.add(cushion(0.262, 0.376, 0.023, 0.022, 0.008), m.fuse, fx, 1.44, z + 0.135);
+  service.add(new THREE.BoxGeometry(0.022, 0.074, 0.024), m.dark, fx + 0.103, 1.44, z + 0.152);
+  for (const dx of [-0.089, 0.089]) {
+    service.add(new THREE.CylinderGeometry(0.019, 0.019, 0.78, 10), m.cable, fx + dx, 2.066, z + 0.061);
+    service.add(new THREE.CylinderGeometry(0.024, 0.024, 0.054, 10), m.steel, fx + dx, 1.69, z + 0.061);
   }
-  kit.done(zone);
-  sign(zone, 0.17, 0.58, drawEye, { x: ex, y: 1.48, z: FORE + 0.028, ppm: 400 });
-  sign(zone, 0.15, 0.035, (pen, w, h) => {
-    pen.fillStyle = '#8E91A2';
+
+  // Two red pressure bottles on a common bracket and the connecting pipe (21, 25).
+  const tx = -1.52;
+  for (const y of [1.48, 1.74]) {
+    service.add(new THREE.CapsuleGeometry(0.102, 0.42, 4, 14).rotateZ(Math.PI / 2), m.tank, tx, y, z + 0.151);
+    for (const dx of [-0.17, 0.15]) {
+      service.add(new THREE.TorusGeometry(0.104, 0.014, 5, 14).rotateY(Math.PI / 2), m.steel, tx + dx, y, z + 0.151);
+      service.add(new THREE.BoxGeometry(0.035, 0.256, 0.06), m.housing, tx + dx, y, z + 0.027);
+    }
+    service.add(new THREE.CylinderGeometry(0.029, 0.029, 0.075, 12).rotateZ(Math.PI / 2), m.dark, tx + 0.319, y, z + 0.151);
+  }
+  barRun(service, [[tx + 0.33, 1.48, z + 0.151], [tx + 0.37, 1.54, z + 0.151], [tx + 0.37, 1.68, z + 0.151], [tx + 0.33, 1.74, z + 0.151]], 0.036, 0.035, m.steel);
+  service.add(new THREE.CylinderGeometry(0.041, 0.043, 0.047, 10).rotateZ(Math.PI / 2), m.dark, tx + 0.405, 1.61, z + 0.151);
+  for (const y of [1.37, 1.57]) {
+    service.add(new THREE.CylinderGeometry(0.035, 0.035, 0.20, 10).rotateZ(Math.PI / 2), m.cable, fx - 0.257, y, z + 0.068);
+    for (let i = 0; i < 4; i += 1) service.add(new THREE.TorusGeometry(0.036, 0.008, 5, 10).rotateY(Math.PI / 2), m.steel, fx - 0.185 - i * 0.04, y, z + 0.068);
+  }
+  tube(service, [0.96, CEIL - 0.104, ARCH.z + 0.22], 1.19, '#BDD575', m.housing);
+  service.done(fittings);
+  sign(fittings, 0.154, 0.498, drawEye, { x: ex, y: 1.375, z: z + 0.039, ppm: 600 });
+  sign(fittings, 0.131, 0.037, (pen, w, h) => {
+    pen.fillStyle = '#344343';
     pen.fillRect(0, 0, w, h);
-    text(pen, 'PLANET EXPRESS', w / 2, h * 0.72, { font: fitFont(pen, 'PLANET EXPRESS', w * 0.84, Math.round(h * 0.6), FACE, 700, 1), color: '#2C2E3A', align: 'center' });
-  }, { x: ex, y: 1.05, z: FORE + 0.0135, ppm: 900 });
+    const label = 'COMMS';
+    text(pen, label, w / 2, h * 0.67, { font: fitFont(pen, label, w * 0.79, Math.round(h * 0.53), FACE), color: '#ADC1AE', align: 'center' });
+  }, { x: ex, y: 1.052, z: z + 0.012, ppm: 750 });
   return { leaves, aft };
 }
 
-///////////////
-// build
-///////////////
-
-export function build({ zones }) {
-  const zone = zones.bridge;
-  const riveted = cel(TONE.bulkhead, { side: THREE.DoubleSide });
-  riveted.map = rivets('#FFFFFF', 32);
-  const m = {
-    wall: cel(TONE.wall, { side: THREE.DoubleSide }),
-    ceiling: cel(TONE.ceiling, { side: THREE.DoubleSide }),
-    panel: cel(TONE.panel),
-    deck: cel(TONE.deck),
-    bulkhead: riveted,
-    door: cel(TONE.door, { side: THREE.DoubleSide }),
-    doorFrame: cel(TONE.doorFrame),
-    dash: cel(TONE.dash, { floor: 0.5 }),
-    mark: cel(TONE.mark, { floor: 0.45 }),
-    station: cel(SOURCE.teal),
-    stationDark: cel(TONE.stationDark),
-    stationTop: cel(TONE.stationTop),
-    ledgeTop: cel(TONE.ledge, { side: THREE.DoubleSide }),
-    tan: cel(TONE.tan),
-    redPanel: cel('#8E2A2C'),
-    seat: cel(TONE.seat),
-    pedestal: cel('#3A4446'),
-    tank: cel(TONE.tank),
-    steel: std(TONE.steel, { rough: 0.45, metal: 0.35, flat: false }),
-    grey: cel(TONE.grey),
-    fuse: cel('#5F7064'),
-    fuseDoor: cel('#6E8072'),
-    hose: cel(TONE.hose),
-    hoseBand: cel('#3A2226'),
-    cable: cel('#22282A', { floor: 0.35 }),
-    housing: cel(TONE.housing),
-    monitor: cel(TONE.monitor),
-    dark: cel('#1A2224', { floor: 0.4 }),
-    olive: cel(SOURCE.olive),
-    oliveDeep: cel(SOURCE.oliveDeep, { side: THREE.DoubleSide }),
-    rail: cel(TONE.rail),
-    orange: cel(TONE.orange),
-    keys: cel(TONE.keys, { floor: 0.4 }),
+function materials() {
+  return {
+    wall: cel(TONE.wall, { side: THREE.DoubleSide, floor: 0.24 }),
+    bridgeWall: cel('#52745E', { floor: 0.28, side: THREE.DoubleSide }),
+    ceiling: cel(TONE.ceiling, { side: THREE.DoubleSide, floor: 0.27 }),
+    crown: cel('#4C6959', { side: THREE.DoubleSide, floor: 0.29 }),
+    fascia: cel('#447561', { side: THREE.DoubleSide, floor: 0.3 }),
+    deck: cel(TONE.deck, { floor: 0.25 }),
+    olive: cel('#777A42', { floor: 0.31 }),
+    sill: cel('#7CA584', { floor: 0.44 }),
+    rail: cel('#815047', { floor: 0.35 }),
+    housing: cel('#3A5951', { floor: 0.32 }),
+    inset: cel('#43565A', { floor: 0.35 }),
+    monitor: std('#4B7479', { rough: 0.68, flat: false }),
+    bevel: std('#6F8790', { rough: 0.59, flat: false }),
+    desk: cel('#284B50', { floor: 0.38 }),
+    deskTop: std('#588288', { rough: 0.67, flat: false }),
+    dark: cel('#29333B', { floor: 0.44 }),
+    cable: cel('#42424A', { floor: 0.39 }),
+    hose: std('#64484B', { rough: 0.72, flat: false }),
+    steel: std('#83999D', { rough: 0.51, metal: 0.22, flat: false }),
+    doorFrame: std('#456171', { rough: 0.54, flat: false }),
+    door: std('#345C6D', { rough: 0.72, flat: false }),
+    mark: cel('#B7BEB8', { floor: 0.42 }),
+    fuse: std('#747F72', { rough: 0.71, flat: false }),
+    eyeLens: std('#A43732', { rough: 0.31, flat: false }),
+    tank: std('#A24948', { rough: 0.53, flat: false }),
+    redPanel: cel('#834440', { floor: 0.4 }),
+    orange: std('#B87B49', { rough: 0.51, flat: false }),
+    tan: std('#9E895C', { rough: 0.74, flat: false }),
+    seatPad: std('#786849', { rough: 0.8, flat: false }),
+    chair: std('#9A884F', { rough: 0.67, flat: false }),
+    upholstery: std('#765942', { rough: 0.81, flat: false }),
+    seam: cel('#594C3A', { floor: 0.37 }),
+    pedestal: std('#485456', { rough: 0.56, metal: 0.15, flat: false }),
+    column: std('#555862', { rough: 0.59, flat: false }),
+    grip: std('#713740', { rough: 0.61, flat: false }),
+    paddle: std('#35373C', { rough: 0.55, flat: false }),
+    keys: std('#B5535C', { rough: 0.54, flat: false }),
+    buttonBlue: std('#4983B1', { rough: 0.49, flat: false }),
+    buttonYellow: std('#C5A356', { rough: 0.49, flat: false }),
   };
-  const rows = lining(zone, m);
-  deck(zone, m, rows);
+}
+
+export function build({ zones, parts }) {
+  const zone = zones.bridge;
+  const helm = parts.helm;
+  const m = materials();
   const kit = batch();
-  zone.add(windowBand(kit, m));
-  overhang(kit, m);
-  ceilingPanels(kit, m);
-  camera(kit, m);
-  hose(kit, m);
-  walls(kit, m);
-  const windows = sideWindows(zone, kit, m);
-  const sessions = monitor(zone, kit, m, SCREENS[0], 'pe-display', 1100);
-  const nav = monitor(zone, kit, m, SCREENS[1], 'pe-nav', 900);
-  kit.done(zone);
-  const scope = portStation(zone, m, CREW[0]);
-  const readout = stbdStation(zone, m, CREW[1]);
-  const seats = CREW.map((seat) => crewSeat(zone, m, seat));
-  const aft = bulkhead(zone, m);
+  const structure = groupAt(zone, 0, 0, 0);
+  structure.name = 'pe-bridge-structure';
+  shell(structure, kit, m, helm.pane);
+  overhead(kit, m);
+  sideFittings(kit, m);
+  const sessions = monitor(structure, kit, m, 1, 'pe-display');
+  const nav = monitor(structure, kit, m, -1, 'pe-nav');
+  kit.done(structure);
+  const stations = groupAt(zone, 0, 0, 0);
+  stations.name = 'pe-crew-stations';
+  const scope = portStation(stations, m);
+  const readout = starboardStation(stations, m);
+  const seats = CREW.map((seat) => crewSeat(stations, m, seat));
+  captainChair(helm, m);
+  helmColumn(helm, m);
+  helmThrottle(helm, m);
+  const aft = aftBulkhead(zone, structure, m);
   const fill = new THREE.PointLight(FILL.color, FILL.power, FILL.reach, 1.5);
   fill.position.set(...FILL.at);
   zone.add(fill);
@@ -1059,9 +1048,8 @@ export function build({ zones }) {
     sweep: scope.sweep,
     lamps: [...scope.lamps, ...readout.lamps],
     caution: scope.caution,
-    windows,
     seats,
-    door: { at: [0, 0, AFT], block: DOOR_BLOCKS.bridge, leaves: aft.leaves, ajar: 0, aft: aft.aft },
+    door: { at: [ARCH_X, 0, ARCH.z], block: DOOR_BLOCK, leaves: aft.leaves, ajar: 0, aft: aft.aft },
     zone,
     hidden: null,
     fill,
@@ -1075,23 +1063,18 @@ export function build({ zones }) {
   };
 }
 
-///////////////
-// Controls
-///////////////
-
-const crewControl = (seat) => ({
-  id: seat.id,
-  part: seat.name,
+const crewControl = ({ id, name, at: [x, z] }) => ({
+  id,
+  part: name,
   kind: 'seat',
   act: 'sit',
   label: 'Crew seat: sit',
   seat: {
-    eye: [seat.at[0] + Math.sin(seat.yaw) * 0.05, CREW_EYE, seat.at[1] + Math.cos(seat.yaw) * 0.05],
-    look: [seat.at[0] + Math.sin(seat.yaw) * 20, 0.95, seat.at[1] + Math.cos(seat.yaw) * 20],
-    stand: [seat.at[0] - Math.sin(seat.yaw) * 0.65, 0, seat.at[1] - Math.cos(seat.yaw) * 0.65],
+    eye: [x + 0.03, 1.2, z + 0.04],
+    look: [x + 0.03, 1.14, z + 20],
+    stand: [x, 0, z - 0.62],
   },
 });
-
 export const controls = [
   ...CREW.map(crewControl),
   { id: 'bridge-display', part: 'pe-display', kind: 'screen', act: 'sessions', label: 'Monitor: every session', seconds: 0.4 },
@@ -1128,7 +1111,7 @@ function slide(door, feet, dt) {
   door.ajar = Math.max(0, Math.min(1, door.ajar + Math.sign(want - door.ajar) * (dt / OPEN)));
   door.block.low = door.ajar > 0.6 ? Infinity : -Infinity;
   const k = door.ajar * door.ajar * (3 - 2 * door.ajar);
-  for (const { leaf, side } of door.leaves) leaf.position.x = side * k * TRAVEL;
+  for (const { leaf, side } of door.leaves) leaf.position.x = door.at[0] + side * k * TRAVEL;
 }
 
 export function idle(t, own, drive = {}, inner = {}) {
@@ -1145,7 +1128,7 @@ export function idle(t, own, drive = {}, inner = {}) {
   // face and frame are drawn, and the hangar is not drawn for the window. Until the owner is placed
   // on the plan it is all drawn, and forward of the bulkhead it is drawn whichever zone the doorway
   // counts the feet in. (The helm's parts are built into the same zone, so they are hidden with it.)
-  const seen = !drive.zone || drive.zone === 'bridge' || own.door.ajar > 0 || (drive.feet?.z ?? AFT) > AFT;
+  const seen = !drive.zone || own.door.ajar > 0 || (drive.feet?.z ?? ARCH.z + 1) > ARCH.z;
   own.hidden ??= behind(own.zone, [...own.door.leaves, { leaf: own.door.aft }]);
   for (const part of own.hidden) part.visible = seen;
   const pane = inner?.helm?.pane;
@@ -1159,8 +1142,15 @@ export function idle(t, own, drive = {}, inner = {}) {
   const seconds = own.homeward ? BURN.home : BURN.out;
   const p = own.jumpAt === null ? 0 : Math.min(1, (t - own.jumpAt) / seconds);
 
+  const helm = inner.helm;
+  if (helm?.needle) {
+    const thrown = Math.max(helm.lever.pushed, helm.lever.level ?? 0);
+    helm.needle.rotation.y = 0;
+    helm.needle.position.x = -0.098 + 0.124 * thrown;
+  }
+
   // The radar sweeps; the stations' lamps step in a fixed pattern, quicker in flight.
-  own.sweep.rotation.y = -t * (flying ? 4 : 1.6);
+  own.sweep.rotation.z = -t * (flying ? 4 : 1.6);
   const tick = Math.floor(t * (flying ? 5 : 1.6));
   if (tick !== own.tick) {
     own.tick = tick;
@@ -1171,7 +1161,7 @@ export function idle(t, own, drive = {}, inner = {}) {
 
   // The caution lamp, flashing while a session waits on the owner.
   const flash = alarm && (t * 2.4) % 1 < 0.55;
-  own.caution.material.color.set(flash ? '#FF2A1A' : alarm ? '#5A120C' : '#3A0E0A');
+  own.caution.material.color.set(flash ? '#FF2A1A' : alarm ? '#9D4A39' : '#88483F');
 
   // The fill: cool off the window, washed by the burn's light through it.
   const sky = phase === 'jump' ? shine(p, !own.homeward) : { amount: 0, color: FILL.color };

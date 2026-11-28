@@ -1,186 +1,11 @@
-// The turbolift and the corridors: the curved corridors round decks 5 and 6 as the series shows
-// them (pale blue-grey walls between darker ribs, an arch across the corridor every twelfth of the
-// way round, a red rule under the cove, a lit strip down the ceiling, red crew doors with the names
-// of who lives behind them, pools of violet and green light on the walls, deck and section plates,
-// and a ladder in an alcove between the two decks; between each pair of arches one thing in turn on
-// the outer wall: a window, an orange lattice grille over a lit recess, an intercom panel, a run of
-// pipes under the cove, or a striped plate pointing the way to the lift and the rooms), and the lift
-// car that carries the owner between the bridge, decks 5 and 6 and engineering: round inside, in
-// blue-grey, its lit map of the decks running past as it goes. While a session of the space is
-// waiting on the owner the alert panels flash and the lamps go red.
-//
-// Each deck's corridor is a ring round the saucer's middle, with a short straight corridor off it
-// to each room LAYOUT puts on that deck: the captain's quarters and the briefing room on deck 5,
-// the transporter room and sickbay on deck 6. This file builds the opening in the corridor's wall
-// at each of those rooms and the floor up to its wall; the room's own file builds the doorway and
-// its doors. A straight corridor runs in from the ring to the lift on each deck.
-//
-// The lift car stands at every stop: one area of the plan in the zone of the deck it stops at, its
-// doors facing out of the car, a handle on its side wall and a panel of the other stops beside it.
-// Working a stop on the panel (act 'go', how 'dip') carries the owner to the car at that stop.
-// The car's doors, like every door here, slide apart as the owner comes up to them facing them,
-// and shut behind; while shut, a block in the doorway stops the feet.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     the areas of the floor plan it builds and the doorways into them
-//   build({ zones, mats, parts })   builds into zones[<zone>] and returns what idle moves
-//   controls               the controls in it
-//   idle(t, own, drive, all)        every frame aboard
+// The ribbed corridors on Decks 5 and 6 and the backlit turbolift cars.
+// The ring, room spurs, ladder and four lift stops share their walkable joins in plan.js.
 import { THREE, std, basic, box, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { DECKS, LAYOUT, MIDDLE } from './plan.js';
+import { DECKS, MIDDLE, TURBOLIFT } from './plan.js';
 import { alarm, alertPanel, flash, hitBox } from './kit.js';
 
-const [SX, SZ] = LAYOUT.lift.shaft;
-const CAR = LAYOUT.lift.car[0];                     // half the car's width and depth, to its walls
-const HALF = LAYOUT.corridors.half;                 // half a corridor's width, wall to wall
-const R = LAYOUT.corridors.r;                       // the ring's radius: inside every room LAYOUT puts on the deck
-const IN = R - HALF;                                // the ring's inner wall
-const OUT = R + HALF;                               // the ring's outer wall
-const TALL = 2.7;                                   // floor to ceiling in the corridors
-const COVE = 0.32;                                  // how far the cove at the top of a wall leans in
-const LINE = 2.08;                                  // the top of a wall's upright panels, under the red rule
-const KEEP = 0.3;                                   // how far the feet keep from a wall
-const SPUR = LAYOUT.corridors.spur;                 // a straight corridor's middle, either side of the ship's middle line
-const DOOR = 1.3;                                   // the width of a doorway
-const FACE = '"Eurostile", "Microgramma", "Arial Black", "Helvetica Neue", Arial, sans-serif';
-const TAU = Math.PI * 2;
-const ARCHES = 12;                                  // arches across each ring, evenly round it
-const LADDER = Math.PI / 2;                         // the bearing of the ladder's alcove in the inner wall
-const ROUND = 1.08;                                 // the radius of the car's round wall
-const BITE = 0.8;                                   // how far forward of its middle the round wall stops, at the doors
-
-// A point of a deck at bearing `b` (atan2(x, z) about the saucer's middle), `r` out, height y.
-const round = (b, r, y) => [r * Math.sin(b), y, MIDDLE + r * Math.cos(b)];
-
-// The straight corridors off each deck's ring, one to each room on it: which side of the ship
-// (`side`, the sign of x), whether forward or aft of the middle (`end`, the sign of z less the
-// middle's), where the room's doorway is along it, and whether this file builds that room.
-const ROOMS = {
-  5: [
-    { to: 'quarters', name: "Captain's quarters", plate: "CAPTAIN'S QUARTERS", mine: true },
-    { to: 'briefing', name: 'Briefing room', plate: 'BRIEFING ROOM', mine: true },
-  ],
-  6: [
-    { to: 'transporter', name: 'Transporter room', plate: 'TRANSPORTER ROOM', mine: false },
-    { to: 'sickbay', name: 'Sickbay', plate: 'SICKBAY', mine: false },
-  ],
-};
-const spurs = (deck) => ROOMS[deck].map((room) => {
-  const [x, , z] = LAYOUT[room.to].at;
-  const side = Math.sign(x);
-  const end = Math.sign(z - MIDDLE);
-  const door = (LAYOUT[room.to].door ?? z) - MIDDLE;   // the doorway's distance along z from the middle
-  return { ...room, side, end, door, x: side * SPUR, far: door + end * 2.3 };
-});
-
-// Where a straight corridor's walls meet the ring's outer wall: the bearings of its gap in it.
-const gapOf = (spur) => {
-  const near = Math.asin((SPUR - HALF) / OUT);
-  const wide = Math.asin((SPUR + HALF) / OUT);
-  const [a, b] = spur.end > 0 ? [near, wide] : [Math.PI - wide, Math.PI - near];
-  return spur.side > 0 ? [a, b] : [-b, -a];
-};
-// The lift's corridor leaves the ring's inner wall straight aft, at bearing PI.
-const LOBBY = Math.asin(CAR / IN);
-const LOBBY_GAPS = [[Math.PI - LOBBY, Math.PI], [-Math.PI, -Math.PI + LOBBY]];
-
-// The bearings round a ring left once the gaps are cut out of it, as [from, to] spans.
-function spans(gaps) {
-  const cuts = [...gaps].sort((a, b) => a[0] - b[0]);
-  const out = [];
-  let from = -Math.PI;
-  for (const [a, b] of cuts) {
-    if (a > from) out.push([from, a]);
-    from = Math.max(from, b);
-  }
-  if (from < Math.PI) out.push([from, Math.PI]);
-  return out;
-}
-
-// The lift's stops: the car's middle on its floor, which way it is turned (its doors are on the
-// side toward -z before turning), and the zone it is drawn in. At the bridge and in engineering a
-// short floor runs out of its doors to meet the room's. In engineering the car stands against the
-// room's forward wall, 6 m forward of its middle (engineering.js), its doors just inside the wall's.
-const E = LAYOUT.engineering.at;
-const STOPS = [
-  { id: 'lift-1', deck: 1, name: 'Bridge', plate: 'BRIDGE', zone: 'bridge', at: [SX, DECKS[1], SZ], turn: Math.PI, apron: true },
-  { id: 'lift-5', deck: 5, name: 'Deck 5', plate: 'DECK 5', zone: 'deck5', at: [SX, DECKS[5], SZ], turn: 0, apron: false },
-  { id: 'lift-6', deck: 6, name: 'Deck 6', plate: 'DECK 6', zone: 'deck6', at: [SX, DECKS[6], SZ], turn: 0, apron: false },
-  { id: 'lift-e', deck: 'engineering', name: 'Engineering', plate: 'ENGINEERING', zone: 'engineering', at: [E[0], E[1], E[2] + 7.4], turn: 0, apron: true },
-];
-// A point of a car, from its own coordinates (doors toward -z) to the room's.
-const carPoint = (stop, x, y, z) => {
-  const c = Math.cos(stop.turn);
-  const s = Math.sin(stop.turn);
-  return [stop.at[0] + x * c + z * s, stop.at[1] + y, stop.at[2] - x * s + z * c];
-};
-
-// Every door that slides: where its middle is on the floor, and the block that stops the feet
-// while it is shut. A block starts open, so that the plan as written can be walked through; the
-// doors shut it once the owner is aboard.
-const blockAt = (at) => ({ at: [at[0], at[2]], half: [DOOR / 2 + 0.1, 0.12], low: Infinity });
-const CAR_DOORS = Object.fromEntries(STOPS.map((stop) => {
-  const at = carPoint(stop, 0, 0, -CAR);
-  return [stop.id, { at, block: blockAt(at) }];
-}));
-
-///////////////
-// The plan
-///////////////
-
-function corridorArea(deck) {
-  const y = DECKS[deck];
-  const zone = `deck${deck}`;
-  const from = MIDDLE - IN - 0.4;                   // the lift's corridor, from inside the ring
-  const to = SZ - CAR + 0.4;                        // to just inside the car's doors
-  const shapes = [
-    { kind: 'ring', at: [0, MIDDLE], r0: IN + KEEP, r1: OUT - KEEP, y },
-    { kind: 'rect', at: [SX, (from + to) / 2], half: [CAR - KEEP, (to - from) / 2], y },
-  ];
-  for (const spur of spurs(deck)) {
-    shapes.push({ kind: 'path', points: [[spur.x, MIDDLE + spur.end * 8], [spur.x, MIDDLE + spur.far - spur.end * (KEEP + 1.0)]], half: HALF - KEEP, y });
-    // The floor into the opening to a room this file does not build, as far as the room's wall,
-    // where that room's own floor comes out to meet it.
-    if (!spur.mine) shapes.push({ kind: 'rect', at: [spur.side * (SPUR + HALF - 0.15), MIDDLE + spur.door], half: [0.3, DOOR / 2 - 0.15], y });
-  }
-  return {
-    id: zone,
-    name: `Deck ${deck} corridor`,
-    zone,
-    origin: [0, y, MIDDLE],
-    budget: 13000,
-    lights: 8,
-    spawn: { at: [0, y, MIDDLE - R], facing: Math.PI / 2 },
-    shapes,
-    // The lift's doors stand where the corridor's floor and the car's meet: the block is on both.
-    blocks: [CAR_DOORS[`lift-${deck}`].block],
-    anchors: Object.fromEntries(spurs(deck).map((spur) => [spur.to, { at: [spur.x, y, MIDDLE + spur.door], facing: -spur.side * Math.PI / 2 }])),
-  };
-}
-
-function carArea(stop) {
-  const shapes = [{ kind: 'rect', at: [stop.at[0], stop.at[2]], half: [CAR - KEEP, CAR - 0.25], y: stop.at[1] }];
-  if (stop.apron) {
-    const at = carPoint(stop, 0, 0, -CAR - 0.2);   // from 0.1 inside the car's floor to 0.75 out of its doors
-    shapes.push({ kind: 'rect', at: [at[0], at[2]], half: [DOOR / 2 - 0.15, 0.55], y: stop.at[1] });
-  }
-  return {
-    id: stop.id,
-    name: `Turbolift, ${stop.name.toLowerCase() === 'bridge' ? 'the bridge' : stop.name}`,
-    zone: stop.zone,
-    origin: stop.at,
-    budget: 2600,
-    lights: stop.apron ? 0 : 1,
-    spawn: { at: stop.at, facing: stop.turn },
-    shapes,
-    blocks: [CAR_DOORS[stop.id].block],
-  };
-}
-
-export const AREAS = [corridorArea(5), corridorArea(6), ...STOPS.map(carArea)];
-// The car at each stop is drawn in that stop's zone, so it needs no doorway of its own; the
-// doorways into the rooms off the corridors are their files'.
-export const DOORWAYS = [];
+const { SX, SZ, CAR, HALF, R, IN, OUT, TALL, COVE, LINE, SPUR, DOOR, FACE, TAU, ARCHES, LADDER, ROUND, BITE, round, spurs, gapOf, LOBBY, LOBBY_GAPS, spans, STOPS, carPoint, CAR_DOORS, SERVICE_DOORS } = TURBOLIFT;
+export const { AREAS, DOORWAYS } = TURBOLIFT;
 
 ///////////////
 // Building
@@ -191,13 +16,14 @@ export const DOORWAYS = [];
 const dummy = new THREE.Object3D();
 function pile() {
   const by = new Map();
-  const add = (material, array) => {
+  const add = (material, array, normals, uv) => {
     if (!by.has(material)) by.set(material, []);
-    by.get(material).push(array);
+    by.get(material).push({ array, normals, uv });
   };
   return {
-    quad(material, a, b, c, d) {
-      add(material, [...a, ...b, ...c, ...a, ...c, ...d]);
+    quad(material, a, b, c, d, normals, uv) {
+      const order = [0, 1, 2, 0, 2, 3];
+      add(material, [...a, ...b, ...c, ...a, ...c, ...d], normals && order.flatMap((i) => normals[i]), uv && order.flatMap((i) => uv[i]));
     },
     put(material, geometry, at, turn = [0, 0, 0], size = [1, 1, 1]) {
       dummy.position.set(...at);
@@ -211,16 +37,24 @@ function pile() {
     },
     done(parent) {
       for (const [material, arrays] of by) {
-        const count = arrays.reduce((sum, array) => sum + array.length, 0);
+        const count = arrays.reduce((sum, { array }) => sum + array.length, 0);
         const position = new Float32Array(count);
         let at = 0;
-        for (const array of arrays) {
+        for (const { array } of arrays) {
           position.set(array, at);
           at += array.length;
         }
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
         geometry.computeVertexNormals();
+        const coords = material.map ? new Float32Array(count / 3 * 2) : null;
+        at = 0;
+        for (const { array, normals, uv } of arrays) {
+          if (normals) geometry.attributes.normal.array.set(normals, at);
+          if (coords && uv) coords.set(uv, at / 3 * 2);
+          at += array.length;
+        }
+        if (coords) geometry.setAttribute('uv', new THREE.BufferAttribute(coords, 2));
         parent.add(new THREE.Mesh(geometry, material));
       }
       by.clear();
@@ -229,257 +63,347 @@ function pile() {
 }
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
-const ROD = new THREE.CylinderGeometry(1, 1, 1, 10);
-const DISC = new THREE.CylinderGeometry(1, 1, 1, 32);
 
-// The series lit its sets flat and bright; a little of each colour glows of itself so that no wall
-// falls to black between the lamps.
-const lit = (color, o = {}) => std(color, { rough: o.rough ?? 0.75, metal: o.metal ?? 0, emissive: color, ei: o.ei ?? 0.2, side: THREE.DoubleSide });
+
+const lit = (color, o = {}) => std(color, {
+  rough: o.rough ?? 0.52, metal: o.metal ?? 0.06, flat: false,
+  emissive: color, ei: o.ei ?? 0.30, side: THREE.DoubleSide,
+});
 
 function materials() {
   return {
-    carpet: lit('#4A4D57', { rough: 1, ei: 0.16 }),
-    wall: lit('#97A2AF'),
-    rib: lit('#6E7784'),
-    base: lit('#3C3D43', { ei: 0.1 }),
-    trim: lit('#C63A2E', { ei: 0.35 }),
-    cove: lit('#ADB6C1'),
-    ceiling: lit('#A1A6AD'),
-    strip: basic('#FFF3DC', { side: THREE.DoubleSide }),
-    bar: lit('#55555A', { ei: 0.1 }),
-    frame: lit('#2C2D32', { ei: 0.1 }),
-    red: lit('#B9322A', { ei: 0.3 }),
-    seam: lit('#141416', { ei: 0 }),
-    gold: lit('#C9A24A'),
-    blue: lit('#4D71A6'),
-    grey: lit('#8D9198'),
-    teal: lit('#2E8C84'),
-    car: lit('#8C97A4'),
-    round: lit('#7E8A9A', { ei: 0.18 }),
-    arch: lit('#7F8894'),
-    yellow: lit('#E8B830', { ei: 0.3 }),
-    carSeam: lit('#4F5966', { ei: 0.1 }),
-    steel: lit('#9EA3A8', { metal: 0.5, rough: 0.4, ei: 0.12 }),
-    black: lit('#18191C', { ei: 0 }),
-    lamp: basic('#FFB23A'),
-    dim: basic('#3A2410'),
-    button: basic('#FFE7A8'),
+    carpet: lit('#22272C', { rough: 0.23, metal: 0.18, ei: 0.10 }),
+    wall: lit('#D2D6CD'),
+    panelEdge: lit('#C3CEC6', { rough: 0.39, ei: 0.29 }),
+    panelBevel: lit('#CCD5CE', { rough: 0.37, ei: 0.28 }),
+    panel: lit('#C6D0C6', { rough: 0.41 }),
+    panelSkin: panelSkin(),
+    rib: lit('#DAE0D6'),
+    base: lit('#5C6765'),
+    trim: lit('#A1ADAA'),
+    ceiling: lit('#D7DBD1'),
+    strip: basic('#E9F5EF', { side: THREE.DoubleSide }),
+    bar: lit('#58676A', { ei: 0.18 }),
+    frame: lit('#30383B', { ei: 0.12 }),
+    door: lit('#ABB5AE'),
+    seam: lit('#242E33', { ei: 0.09 }),
+    grey: lit('#C2CBC2'),
+    car: lit('#CFD5CF'),
+    round: lit('#9CA9A8'),
+    yellow: lit('#CEAB56'),
+    steel: lit('#ACC0BD', { metal: 0.32, rough: 0.37 }),
+    black: lit('#253035', { ei: 0.13 }),
+    lamp: basic('#F3B795'),
+    dim: basic('#2F6269'),
+    button: basic('#C8E8EC'),
+    red: lit('#586C6A'),
   };
 }
 
-// A wall's face from the floor up: the dark skirting, the pale upright panels, the red rule, and the
-// cove leaning in to the ceiling. Each piece is [from, to, material], a point being [lean, height]
-// with lean measured in toward the corridor.
+// The rounded wall flares at shoulder height and returns to the floor and crown.
 const PROFILE = [
-  [[0, 0], [0, 0.14], 'base'],
-  [[0, 0.14], [0, LINE], 'wall'],
-  [[0, LINE], [0, LINE + 0.09], 'trim'],
-  [[0, LINE + 0.09], [COVE, TALL], 'cove'],
+  [0.24, 0], [0.19, 0.19], [0.075, 0.44], [0, 1.23], [0.026, 1.91], [0.13, 2.28], [COVE, TALL],
 ];
-const LOW = 2;                                      // the pieces a doorway is cut through
+const VAULT = [...PROFILE.slice(0, -2), [0.066, 2.1], PROFILE[5], [0.175, 2.46], [0.238, 2.61], PROFILE.at(-1)];
+const SKIN = ['base', 'wall', 'wall', 'wall', 'wall', 'wall', 'ceiling', 'ceiling', 'ceiling'];
+const CROWN = 0.28;
+const CROSS = [-1, -0.83, -0.64, -0.43, -0.22, 0, 0.22, 0.43, 0.64, 0.83, 1];
+const roofHeight = (u) => CROWN * (1 - u * u);
+const roofNormal = (u, width, x = 1, z = 0) => {
+  const d = -2 * CROWN * u / width;
+  const length = Math.hypot(d, 1);
+  return [x * d / length, -1 / length, z * d / length];
+};
+const DOOR_HEAD = 2.08;
+const turnOf = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// A ring's wall: radius `r`, `inward` the way into the corridor from it along the radius (-1 for
-// the outer wall, +1 for the inner wall), between the bearings of each span.
-function ringWall(p, m, y, r, inward, list, pieces = PROFILE) {
-  for (const [a0, a1] of list) {
-    const n = Math.max(1, Math.ceil((a1 - a0) / (TAU / 160)));
-    for (let i = 0; i < n; i += 1) {
-      const b0 = a0 + ((a1 - a0) * i) / n;
-      const b1 = a0 + ((a1 - a0) * (i + 1)) / n;
-      for (const [[l0, h0], [l1, h1], key] of pieces) {
-        const ra = r + inward * l0;
-        const rb = r + inward * l1;
-        p.quad(m[key], round(b0, ra, y + h0), round(b1, ra, y + h0), round(b1, rb, y + h1), round(b0, rb, y + h1));
-      }
+function wallStrip(p, m, point, a, b, low = 0) {
+  for (let i = 0; i < SKIN.length; i += 1) {
+    const [l0, h0] = VAULT[i];
+    const [l1, h1] = VAULT[i + 1];
+    if (h1 <= low) continue;
+    const h = Math.max(h0, low);
+    const lean = l0 + ((h - h0) / (h1 - h0)) * (l1 - l0);
+    p.quad(m[SKIN[i]], point(a, lean, h), point(b, lean, h), point(b, l1, h1), point(a, l1, h1));
+  }
+}
+
+function arcStrip(p, material, y, a0, a1, r0, r1, offset = 0) {
+  const steps = Math.max(1, Math.ceil((a1 - a0) * 8));
+  for (let i = 0; i < steps; i += 1) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    const b = a0 + ((a1 - a0) * (i + 1)) / steps;
+    p.quad(material, round(a, r0, y), round(b, r0, y), round(b, r1, y + offset), round(a, r1, y + offset));
+  }
+}
+
+function ringSide(p, m, y, r, inward, runs, cut = []) {
+  const at = (b, l, h) => round(b, r + inward * l, y + h);
+  const draw = (list, low) => {
+    for (const [a0, a1] of list) {
+      const n = Math.max(1, Math.ceil((a1 - a0) * 8));
+      for (let i = 0; i < n; i += 1) wallStrip(p, m, at, a0 + (a1 - a0) * i / n, a0 + (a1 - a0) * (i + 1) / n, low);
+    }
+  };
+  draw(runs, 0);
+  draw(cut, DOOR_HEAD);
+}
+
+function flatWall(p, m, y, a, b, normal, cuts = [], head = DOOR_HEAD, detail = false) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const at = (s, lean, h) => [a[0] + along[0] * s + normal[0] * lean, y + h, a[1] + along[1] * s + normal[1] * lean];
+  let from = 0;
+  for (const [c0, c1] of cuts) {
+    wallStrip(p, m, at, from, c0);
+    wallStrip(p, m, at, c0, c1, head);
+    from = c1;
+  }
+  wallStrip(p, m, at, from, length);
+  for (let s = 0.7; s < length - 0.54; s += 1.18) {
+    if (cuts.every(([c0, c1]) => s < c0 - 0.65 || s > c1 + 0.65)) {
+      recesses(p, m, at, s, 1.02, detail && s > length - 6);
     }
   }
 }
 
-// A flat wall from (ax, az) to (bx, bz) whose face looks along `normal` [nx, nz], with doorways
-// cut through its lower pieces at the distances `cuts` along it ([from, to]).
-function flatWall(p, m, y, a, b, normal, cuts = []) {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-  const at = (s, lean, h) => [a[0] + along[0] * s + normal[0] * lean, y + h, a[1] + along[1] * s + normal[1] * lean];
-  const open = [];
-  let from = 0;
-  for (const [c0, c1] of [...cuts].sort((u, v) => u[0] - v[0])) {
-    open.push([from, c0]);
-    from = c1;
-  }
-  open.push([from, length]);
-  PROFILE.forEach(([[l0, h0], [l1, h1], key], i) => {
-    const runs = i < LOW ? open : [[0, length]];
-    for (const [s0, s1] of runs) if (s1 - s0 > 0.01) p.quad(m[key], at(s0, l0, h0), at(s1, l0, h0), at(s1, l1, h1), at(s0, l1, h1));
+const corners = (w, h, r, turns = [0, 0.5, 1]) => [[1, -1], [1, 1], [-1, 1], [-1, -1]].flatMap(([x, y], i) =>
+  turns.map((t) => {
+    const a = (i - 1 + t) * Math.PI / 2;
+    return [x * (w / 2 - r) + r * Math.cos(a), y * (h / 2 - r) + r * Math.sin(a)];
+  }));
+
+function panelSkin() {
+  const material = lit('#FFFFFF', { rough: 0.47, ei: 0.21 });
+  material.map = canvasTex(256, 144, (pen, w, h) => {
+    const bevel = pen.createLinearGradient(0, 0, w * 0.32, h);
+    bevel.addColorStop(0, '#E3E3D9');
+    bevel.addColorStop(0.35, '#A9B6AD');
+    bevel.addColorStop(1, '#D9DCD3');
+    pen.fillStyle = bevel;
+    pen.beginPath();
+    pen.roundRect(1, 1, w - 2, h - 2, 30);
+    pen.fill();
+    const face = pen.createLinearGradient(0, 0, 0, h);
+    face.addColorStop(0, '#A9B5AA');
+    face.addColorStop(0.24, '#C1CDC1');
+    face.addColorStop(0.78, '#C6CFC3');
+    face.addColorStop(1, '#D7DDD1');
+    pen.fillStyle = face;
+    pen.beginPath();
+    pen.roundRect(8, 8, w - 16, h - 16, 25);
+    pen.fill();
   });
-  // Above each doorway, the panel runs on over its head.
-  for (const [c0, c1] of cuts) p.quad(m.wall, at(c0, 0, DOOR_HEAD), at(c1, 0, DOOR_HEAD), at(c1, 0, LINE), at(c0, 0, LINE));
-}
-const DOOR_HEAD = 2.0;                              // the top of a doorway in a corridor wall
-
-// The ribs that stand proud of the panels at intervals, as the series' corridors have them.
-function rib(p, m, at, facing) {
-  p.put(m.rib, BOX, [at[0], at[1] + 1.05, at[2]], [0, facing, 0], [0.13, 1.9, 0.07]);
-  p.put(m.base, BOX, [at[0], at[1] + 0.07, at[2]], [0, facing, 0], [0.17, 0.14, 0.1]);
+  material.alphaTest = 0.40;
+  return material;
 }
 
-// A doorway's frame on a wall: the dark posts and head, edged in red.
-function frame(p, m, at, facing, wide = DOOR, head = DOOR_HEAD) {
+// Use physical profiles in the near spur and shallow moulded skins along the long corridor runs.
+function recesses(p, m, at, centre, width, detail = false, divisions = 1) {
+  for (const [[l0, h0], [l1, h1]] of [[PROFILE[2], PROFILE[3]], [PROFILE[3], PROFILE[4]], [PROFILE[4], PROFILE[5]]]) {
+    const rise = h1 - h0;
+    const height = rise - 0.055;
+    const mid = (h0 + h1) / 2;
+    const lean = (h) => l0 + ((h - h0) / rise) * (l1 - l0);
+    const point = (s, h, d) => at(centre + s, lean(mid + h) + d, mid + h);
+    if (detail) {
+      const radius = Math.min(0.17, height * 0.43);
+      const turns = [0, 0.25, 0.5, 0.75, 1];
+      const border = corners(width, height, radius, turns).map(([s, h]) => point(s, h, 0.032));
+      const dish = corners(width - 0.078, height - 0.066, radius - 0.033, turns).map(([s, h]) => point(s, h, 0.010));
+      for (let i = 0; i < border.length; i += 1) {
+        const j = (i + 1) % border.length;
+        p.quad(i < border.length / 2 ? m.panelBevel : m.panelEdge, border[i], border[j], dish[j], dish[i]);
+      }
+      for (let i = 1; i < dish.length - 1; i += 2) p.quad(m.panel, dish[0], dish[i], dish[i + 1], dish[i + 2]);
+    } else {
+      const edge = (u, h) => point((u - 0.5) * width, h * height / 2, 0.018);
+      for (let i = 0; i < divisions; i += 1) {
+        const a = i / divisions, b = (i + 1) / divisions;
+        p.quad(m.panelSkin, edge(a, -1), edge(b, -1), edge(b, 1), edge(a, 1), null, [[a, 0], [b, 0], [b, 1], [a, 1]]);
+      }
+    }
+    const bottom = -height / 2 + 0.085;
+    for (let i = 0; i < divisions; i += 1) {
+      const a = i / divisions * 0.62 - 0.31, b = (i + 1) / divisions * 0.62 - 0.31;
+      p.quad(m.strip, point(width * a, bottom, 0.030), point(width * b, bottom, 0.030),
+        point(width * b * 0.94, bottom + 0.017, 0.030), point(width * a * 0.94, bottom + 0.017, 0.030));
+    }
+  }
+}
+
+function nearBearing(b, centre, radius, clearance) {
+  return Math.abs(turnOf(b - centre)) * radius < clearance;
+}
+
+function arch(p, m, y, b) {
+  const section = ribProfile(HALF).map(([x, h]) => [R + x, h]);
+  const end = 0.13 / R;
+  const front = section.map(([r, h]) => round(b - end, r, y + h));
+  const back = section.map(([r, h]) => round(b + end, r, y + h));
+  for (let i = 0; i < section.length - 1; i += 1) {
+    p.quad(m.rib, front[i], back[i], back[i + 1], front[i + 1]);
+  }
+  for (const [at, bb] of [[front, b - end], [back, b + end]]) {
+    const seam = section.map(([r, h]) => round(bb, r + Math.sign(r - R) * 0.043, y + h + (h > 2.6 ? 0.038 : 0)));
+    for (let i = 0; i < section.length - 1; i += 1) p.quad(m.panelEdge, seam[i], at[i], at[i + 1], seam[i + 1]);
+  }
+}
+
+function fixtureAt(at, facing) {
   const c = Math.cos(facing);
   const s = Math.sin(facing);
-  const side = (dx, dy, out) => [at[0] + dx * c + out * s, at[1] + dy, at[2] - dx * s + out * c];
+  return (x, y, z) => [at[0] + x * c + z * s, at[1] + y, at[2] - x * s + z * c];
+}
+
+function spurVault(p, m, x, y, start, end, half) {
+  const width = half - COVE;
+  const at = (u, z) => [x + width * u, y + TALL + roofHeight(u), z];
+  const near = Math.min(start, end) - 0.025, far = Math.max(start, end) + 0.025;
+  for (let i = 1; i < CROSS.length; i += 1) {
+    const a = CROSS[i - 1], b = CROSS[i];
+    const na = roofNormal(a, width), nb = roofNormal(b, width);
+    p.quad(m.ceiling, at(a, near), at(b, near), at(b, far), at(a, far), [na, nb, nb, na]);
+  }
+  const overlap = 0.22 * Math.sign(end - start);
+  const edge = half + 0.12;
+  const soffit = y + TALL + CROWN + 0.042;
+  p.quad(m.ceiling, [x - edge, soffit, start - overlap], [x + edge, soffit, start - overlap],
+    [x + edge, soffit, end + overlap], [x - edge, soffit, end + overlap]);
+}
+
+function ribProfile(half) {
+  const width = half - COVE - 0.045;
+  const shoulder = VAULT.slice(0, -1).map(([l, h]) => [-half + l + 0.045, h]);
+  const crown = CROSS.map((u) => [width * u, TALL + roofHeight(u) - 0.042]);
+  return [...shoulder, ...crown, ...shoulder.slice().reverse().map(([x, h]) => [-x, h])];
+}
+
+function spurRib(p, m, at, half, direction) {
+  const cross = ribProfile(half);
+  const point = fixtureAt(at, direction);
+  for (let i = 0; i < cross.length - 1; i += 1) {
+    const [x, y] = cross[i];
+    const [u, v] = cross[i + 1];
+    p.quad(m.rib, point(x, y, -0.107), point(x, y, 0.107), point(u, v, 0.107), point(u, v, -0.107));
+    for (const z of [-0.107, 0.107]) p.quad(m.panelEdge, point(x + Math.sign(x) * 0.046, y + (y > 2.6 ? 0.050 : 0), z),
+      point(x, y, z), point(u, v, z), point(u + Math.sign(u) * 0.046, v + (v > 2.6 ? 0.050 : 0), z));
+  }
+}
+
+function roundFittings(p, m, at, facing) {
+  const point = fixtureAt(at, facing);
+  const plate = new THREE.CircleGeometry(0.092, 16);
+  const rim = new THREE.RingGeometry(0.095, 0.119, 16);
+  p.put(m.panelEdge, BOX, point(0, 0, 0.009), [0, facing, 0], [0.39, 0.70, 0.039]);
+  p.put(m.ceiling, BOX, point(0, 0, 0.035), [0, facing, 0], [0.36, 0.66, 0.02]);
+  for (const y of [-0.16, 0.16]) {
+    p.put(m.steel, rim, point(0, y, 0.048), [0, facing, 0]);
+    p.put(m.bar, plate, point(0, y, 0.049), [0, facing, 0]);
+    p.put(m.strip, BOX, point(0, y, 0.051), [0, facing, 0], [0.072, 0.011, 0.003]);
+  }
+}
+
+// The charcoal reveal holds pale jamb strips and a narrow dark lintel.
+function frame(p, m, at, facing, wide = DOOR, head = DOOR_HEAD) {
+  const part = fixtureAt(at, facing);
   for (const k of [-1, 1]) {
-    p.put(m.frame, BOX, side(k * (wide / 2 + 0.07), head / 2, 0.04), [0, facing, 0], [0.14, head, 0.1]);
-    p.put(m.trim, BOX, side(k * (wide / 2 + 0.005), head / 2, 0.04), [0, facing, 0], [0.025, head, 0.11]);
+    p.put(m.frame, BOX, part(k * (wide / 2 + 0.073), head / 2, 0.09), [0, facing, 0], [0.146, head, 0.23]);
+    p.put(m.steel, BOX, part(k * (wide / 2 + 0.035), head / 2, 0.21), [0, facing, 0], [0.065, head, 0.02]);
+    p.put(m.strip, BOX, part(k * (wide / 2 + 0.034), head / 2, 0.224), [0, facing, 0], [0.028, head * 0.85, 0.013]);
   }
-  p.put(m.frame, BOX, side(0, head + 0.08, 0.04), [0, facing, 0], [wide + 0.28, 0.16, 0.1]);
-  p.put(m.trim, BOX, side(0, head + 0.005, 0.04), [0, facing, 0], [wide + 0.01, 0.025, 0.11]);
+  const arc = [-1, -0.75, -0.4, 0, 0.4, 0.75, 1].map((x) => [
+    x * (wide / 2 + 0.145), head + 0.14 * Math.sqrt(1 - x * x),
+  ]);
+  for (let i = 1; i < arc.length; i += 1) {
+    const [a, h0] = arc[i - 1], [b, h1] = arc[i];
+    p.quad(m.frame, part(a, h0, 0.21), part(b, h1, 0.21), part(b, h1 + 0.13, 0.21), part(a, h0 + 0.13, 0.21));
+    p.quad(m.frame, part(a, h0, -0.042), part(b, h1, -0.042), part(b, h1, 0.21), part(a, h0, 0.21));
+  }
 }
 
-// A shut crew door on a ring wall: two leaves meeting in the middle, in one of the series' door
-// colours, in a dark frame, with its number on a plate beside it.
-function crewDoor(p, m, zone, y, b, r, inward, color, number, name) {
-  const facing = inward < 0 ? b + Math.PI : b;      // the way its face looks, toward the corridor
+function verticalPlate(zone, words, at, facing, width = 0.14) {
+  sign(zone, width, 1.25, (pen, w, h) => {
+    pen.strokeStyle = '#F1FBF5';
+    pen.lineWidth = Math.max(2, w * 0.041);
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.font = `500 ${Math.round(w * 0.72)}px ${FACE}`;
+    const letters = [...words];
+    letters.forEach((letter, i) => pen.strokeText(letter, w / 2, h * (0.19 + i * 0.62 / Math.max(1, letters.length - 1))));
+    for (const y of [0.055, 0.90]) pen.strokeRect(w * 0.36, h * y, w * 0.28, h * 0.058);
+  }, { x: at[0], y: at[1], z: at[2], ry: facing, ppm: 460, transparent: true });
+}
+
+const SERVICE_MARKS = ['AIRLOCK', 'K-1201', 'A-7708', 'M'];
+
+function crewDoor(p, m, zone, y, { b, r, number, name }, i) {
+  const inward = r === OUT ? -1 : 1;
+  const facing = inward < 0 ? b + Math.PI : b;
   const at = round(b, r + inward * 0.035, y);
-  p.put(m[color], BOX, [at[0], y + DOOR_HEAD / 2, at[2]], [0, facing, 0], [DOOR, DOOR_HEAD, 0.05]);
-  const seam = round(b, r + inward * 0.065, y);
-  p.put(m.seam, BOX, [seam[0], y + DOOR_HEAD / 2, seam[2]], [0, facing, 0], [0.02, DOOR_HEAD, 0.01]);
+  const part = fixtureAt(at, facing);
+  for (const side of [-1, 1]) {
+    p.put(m.door, BOX, part(side * DOOR / 4, DOOR_HEAD / 2, 0), [0, facing, 0], [DOOR / 2 - 0.012, DOOR_HEAD, 0.08]);
+    p.put(m.trim, BOX, part(side * 0.18, DOOR_HEAD / 2, 0.05), [0, facing, 0], [0.028, 1.82, 0.021]);
+  }
+  p.put(m.strip, BOX, part(0, DOOR_HEAD / 2, 0.062), [0, facing, 0], [0.036, 1.64, 0.024]);
   frame(p, m, round(b, r, y), facing);
-  const off = (DOOR / 2 + 0.42) / r;
-  plate(zone, number, round(b + off, r + inward * 0.02, y + 1.45), facing, 0.32, 0.12, 'number');
-  if (name) plate(zone, name, round(b + off, r + inward * 0.02, y + 1.29), facing, 0.5, 0.11);
-}
-
-// The bearings of the arches round a ring, a twelfth of the way apart, each moved off any gap in
-// the walls it would stand in.
-function archBearings(list) {
-  const gaps = [...list.map(gapOf), ...LOBBY_GAPS];
-  const out = [];
-  for (let i = 0; i < ARCHES; i += 1) {
-    let b = -Math.PI + (i + 0.5) * (TAU / ARCHES);
-    for (const [a0, a1] of gaps) if (b > a0 - 0.12 && b < a1 + 0.12) b = b - a0 < a1 - b ? a0 - 0.12 : a1 + 0.12;
-    if (Math.abs(Math.atan2(Math.sin(b - LADDER), Math.cos(b - LADDER))) < 0.14) b += 0.16;
-    out.push(b);
+  for (const [side, mark] of [[-1, SERVICE_MARKS[i % SERVICE_MARKS.length]], [1, number]]) {
+    const patch = part(side * (DOOR / 2 + 0.26), 1.15, 0.107);
+    p.put(m.bar, BOX, patch, [0, facing, 0], [0.185, 1.28, 0.06]);
+    verticalPlate(zone, mark, part(side * (DOOR / 2 + 0.26), 1.15, 0.141), facing);
   }
-  return out;
+  plate(zone, name, part(0, 2.29, 0.21), facing, 0.94, 0.12);
 }
 
-// An arch across the ring at bearing b: a broad upright on each wall, a fin following each cove
-// up to the ceiling, and a beam across the ceiling between them.
-function arch(p, m, y, b) {
-  const half = 0.11;                                // half the arch's width along the corridor
-  for (const [r, inward] of [[OUT, -1], [IN, 1]]) {
-    const at = round(b, r + inward * 0.05, y);
-    p.put(m.arch, BOX, [at[0], y + (LINE + 0.09) / 2, at[2]], [0, b, 0], [half * 2, LINE + 0.09, 0.1]);
-    // The fin up the cove: its two faces and its front edge.
-    const fin = (side, lean, h) => round(b + (side * half) / r, r + inward * lean, y + h);
-    for (const side of [-1, 1]) p.quad(m.arch, fin(side, 0, LINE + 0.09), fin(side, COVE, TALL), fin(side, COVE + 0.12, TALL), fin(side, 0.1, LINE + 0.09));
-    p.quad(m.arch, fin(-1, 0.1, LINE + 0.09), fin(1, 0.1, LINE + 0.09), fin(1, COVE + 0.12, TALL), fin(-1, COVE + 0.12, TALL));
-  }
-  const mid = round(b, R, y + TALL - 0.04);
-  p.put(m.arch, BOX, mid, [0, b, 0], [half * 2, 0.08, OUT - IN - 2 * COVE + 0.3]);
-}
-
-// Flat pictures on the walls, several to a mesh: each quad given by its middle, the way its face
-// looks, its size, and which part of the canvas it shows.
-function decals(zone, material, quads) {
-  const position = [];
-  const uv = [];
-  for (const { at, facing, w, h } of quads) {
-    const c = Math.cos(facing);
-    const s = Math.sin(facing);
-    const corner = (dx, dy) => [at[0] + dx * c, at[1] + dy, at[2] - dx * s];
-    const [a, b, cc, d] = [corner(-w / 2, -h / 2), corner(w / 2, -h / 2), corner(w / 2, h / 2), corner(-w / 2, h / 2)];
-    position.push(...a, ...b, ...cc, ...a, ...cc, ...d);
-    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+function surfaceDecals(zone, material, views) {
+  const positions = [];
+  const coords = [];
+  for (const { x, y, z, yaw, w, h } of views) {
+    const at = (u, v) => [x + u * Math.cos(yaw) + v * Math.sin(yaw), y, z - u * Math.sin(yaw) + v * Math.cos(yaw)];
+    const a = at(-w / 2, -h / 2);
+    const b = at(w / 2, -h / 2);
+    const c = at(w / 2, h / 2);
+    const d = at(-w / 2, h / 2);
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+    coords.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.renderOrder = 1;
-  zone.add(mesh);
-  return mesh;
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(coords, 2));
+  zone.add(new THREE.Mesh(geometry, material));
 }
 
-// A lattice grille as the series' corridors have them: a recess lit warm from behind, a diamond
-// lattice of orange bars over it, in a dark frame.
-function lattice(pen, w, h) {
-  pen.fillStyle = '#2C2D32';
-  pen.fillRect(0, 0, w, h);
-  const back = pen.createLinearGradient(0, h * 0.04, 0, h * 0.96);
-  back.addColorStop(0, '#5A3418');
-  back.addColorStop(0.5, '#F2B860');
-  back.addColorStop(1, '#5A3418');
-  pen.fillStyle = back;
-  pen.fillRect(w * 0.07, h * 0.04, w * 0.86, h * 0.92);
-  pen.strokeStyle = '#D0661E';
-  pen.lineWidth = w * 0.03;
-  const step = w * 0.22;
-  pen.save();
-  pen.beginPath();
-  pen.rect(w * 0.07, h * 0.04, w * 0.86, h * 0.92);
-  pen.clip();
-  for (let k = -h; k < w + h; k += step) {
-    pen.beginPath();
-    pen.moveTo(k, 0);
-    pen.lineTo(k + h * 0.5, h);
-    pen.stroke();
-    pen.beginPath();
-    pen.moveTo(k, h);
-    pen.lineTo(k + h * 0.5, 0);
-    pen.stroke();
-  }
-  pen.restore();
-}
-
-// A soft pool of coloured light on a wall, brightest at its middle.
-const pool = (color) => (pen, w, h) => {
-  const glowing = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  glowing.addColorStop(0, color);
-  glowing.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  pen.fillStyle = glowing;
-  pen.fillRect(0, 0, w, h);
-};
-let looks = null;
-function dressingLooks() {
-  if (looks) return looks;
-  const glowLook = (color) => new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, pool(color)), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  looks = {
-    lattice: new THREE.MeshBasicMaterial({ map: canvasTex(96, 192, lattice), side: THREE.DoubleSide }),
-    violet: glowLook('rgba(165, 70, 235, 0.85)'),
-    green: glowLook('rgba(50, 205, 120, 0.75)'),
-  };
-  return looks;
-}
-
-// The bays between the arches round a ring: the bearing of each one's middle, and whether its
-// outer and inner walls are clear there of the gaps, the doors and the ladder.
-const turnOf = (b) => Math.atan2(Math.sin(b), Math.cos(b));
-function baysOf(list, doors, arches) {
-  const gaps = [...list.map(gapOf), ...LOBBY_GAPS];
-  const away = (b, r, from, room) => Math.abs(turnOf(b - from)) * r > room;
-  const sorted = [...arches].sort((u, v) => u - v);
-  return sorted.map((a, i) => {
-    const next = sorted[(i + 1) % sorted.length] + (i + 1 === sorted.length ? TAU : 0);
-    const b = turnOf((a + next) / 2);
-    const clearOf = (r) => gaps.every(([a0, a1]) => b < a0 - 0.8 / r || b > a1 + 0.8 / r) && doors.every((door) => door.r !== r || away(b, r, door.b, DOOR / 2 + 0.9)) && (r !== IN || away(b, r, LADDER, 1.4));
-    const roomy = doors.every((door) => door.r !== OUT || away(b, OUT, door.b, DOOR / 2 + PORT.w / 2 + 0.75));
-    return { b, i, out: clearOf(OUT), in: clearOf(IN), roomy };
+function lampLooks() {
+  const disc = canvasTex(80, 80, (pen, w, h) => {
+    const c = w / 2;
+    const ellipse = (radius, color) => {
+      pen.fillStyle = color;
+      pen.beginPath();
+      pen.arc(c, c, radius, 0, TAU);
+      pen.fill();
+    };
+    ellipse(c - 1, '#424D50');
+    ellipse(c * 0.79, '#7A8D8B');
+    ellipse(c * 0.62, '#F4FFF4');
+    ellipse(c * 0.38, '#FDFFF7');
   });
+  const reflect = canvasTex(52, 112, (pen, w, h) => {
+    pen.save();
+    pen.scale(1, h / w);
+    const stretched = pen.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    stretched.addColorStop(0, 'rgba(219,237,227,0.4)');
+    stretched.addColorStop(0.25, 'rgba(162,185,177,0.18)');
+    stretched.addColorStop(1, 'rgba(178,208,202,0)');
+    pen.fillStyle = stretched;
+    pen.fillRect(0, 0, w, w);
+    pen.restore();
+  });
+  return {
+    downlight: new THREE.MeshBasicMaterial({ map: disc, alphaTest: 0.4, side: THREE.DoubleSide, toneMapped: false }),
+    reflection: new THREE.MeshBasicMaterial({ map: reflect, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+  };
 }
-
-// Which of a ring's clear outer bays hold a window: WINDOWS of them, spread evenly round it, in the
-// bays with room either side of the glass if there are enough of them.
-const WINDOWS = 3;
-function windowBays(bays) {
-  const roomy = bays.filter((bay) => bay.out && bay.roomy);
-  const clear = roomy.length >= WINDOWS ? roomy : bays.filter((bay) => bay.out);
-  const picked = new Set();
-  for (let k = 0; k < Math.min(WINDOWS, clear.length); k += 1) picked.add(clear[Math.floor(((k + 0.5) * clear.length) / WINDOWS)]);
-  return picked;
-}
-
 // A window in a wall, framed as the hull's lit ports are seen from inside: the glass, which shows
 // what lies outside the ship (world/outside.js: the hangar on the berth, the warp, the system in
 // orbit), a dark frame standing proud of the wall round it, a steel bezel inside the frame, and a
@@ -506,91 +430,46 @@ export function port(p, m, zone, at, facing, name, w = PORT.w, h = PORT.h) {
   return glass;
 }
 
-// A run of pipes along a bay of the outer wall, under the cove: three pipes in short straight
-// lengths following the curve, on dark brackets.
-const PIPES = [[1.93, 0.03, 'steel'], [1.85, 0.024, 'blue'], [1.78, 0.02, 'yellow']];
-function pipes(p, m, y, from, to) {
-  const n = Math.max(2, Math.ceil(((to - from) * OUT) / 0.6));
-  const step = (to - from) / n;
-  for (const [h, r, key] of PIPES) {
-    for (let k = 0; k < n; k += 1) {
-      const a = round(from + step * k, OUT - 0.1, y + h);
-      const b = round(from + step * (k + 1), OUT - 0.1, y + h);
-      // A length lies along the ring's tangent at its middle: laid flat, then turned to it.
-      p.put(m[key], ROD, [(a[0] + b[0]) / 2, y + h, (a[2] + b[2]) / 2], [Math.PI / 2, from + step * (k + 0.5) + Math.PI / 2, 0, 'YXZ'], [r, Math.hypot(b[0] - a[0], b[2] - a[2]) + 0.01, r]);
-    }
-  }
-  for (let k = 0; k < 4; k += 1) {
-    const c = from + ((to - from) * (k + 0.5)) / 4;
-    p.put(m.frame, BOX, round(c, OUT - 0.06, y + 1.855), [0, c, 0], [0.05, 0.22, 0.1]);
-  }
-}
-
-// A plate pointing the way: a dark plate striped in the series' colours down its left edge, each
-// row a place on the deck and an arrow toward it round the ring, as the owner stands facing the
-// wall at bearing `b`.
-function wayPlate(zone, deck, list, y, b) {
-  const places = [{ name: 'TURBOLIFT', at: Math.PI }, ...list.map((spur) => ({ name: spur.plate, at: Math.atan2(spur.x, spur.end * Math.sqrt(OUT * OUT - SPUR * SPUR)) }))];
-  const stripes = ['#C63A2E', '#F2C14E', '#4D71A6'];
-  const at = round(b, OUT - 0.06, y + 1.45);         // in front of the bay's pool of light
-  return sign(zone, 0.92, 0.5, (pen, w, h) => {
-    pen.fillStyle = '#121316';
+function wallTerminal(p, m, zone, at, facing, title) {
+  const part = fixtureAt(at, facing);
+  const turn = [0, facing, 0];
+  const outline = new THREE.Shape(corners(0.58, 0.87, 0.061).map(([x, y]) => new THREE.Vector2(x, y)));
+  p.put(m.car, new THREE.ExtrudeGeometry(outline, { depth: 0.13, bevelSize: 0.031, bevelThickness: 0.022, bevelSegments: 1 }), part(0, 0, 0.047), turn);
+  p.put(m.frame, BOX, part(0.197, 0, 0.192), turn, [0.077, 0.71, 0.026]);
+  p.put(m.strip, BOX, part(0.197, 0, 0.214), turn, [0.047, 0.66, 0.014]);
+  const [x, y, z] = part(-0.042, 0, 0.201);
+  sign(zone, 0.364, 0.68, (pen, w, h) => {
+    pen.fillStyle = '#284852';
     pen.fillRect(0, 0, w, h);
-    places.forEach((place, i) => {
-      const top = h * (0.06 + i * 0.3);
-      const tall = h * 0.26;
-      pen.fillStyle = stripes[i % stripes.length];
-      pen.fillRect(w * 0.03, top, w * 0.05, tall);
-      text(pen, place.name, w * 0.12, top + tall / 2, { font: fitFont(pen, place.name, w * 0.66, Math.round(tall * 0.62), FACE, 700, 1), color: '#F4F1EA', base: 'middle', track: '1px' });
-      // Round the ring toward a greater bearing is to the left as one faces the outer wall.
-      const left = turnOf(place.at - b) > 0;
-      const cx = w * 0.88;
-      const cy = top + tall / 2;
-      const r = tall * 0.38;
-      pen.fillStyle = '#F2C14E';
+    pen.fillStyle = '#A5BAB7';
+    pen.fillRect(w * 0.045, h * 0.19, w * 0.91, h * 0.57);
+    const label = (words, u, v, max, size, ink) => text(pen, words, w * u, h * v,
+      { font: fitFont(pen, words, w * max, Math.round(h * size), FACE, 700), color: ink });
+    label(title, 0.07, 0.12, 0.86, 0.077, '#D4E7E7');
+    pen.strokeStyle = '#41676E';
+    for (const [xx, yy, r] of [[0.49, 0.39, 0.26], [0.49, 0.39, 0.19], [0.49, 0.39, 0.10]]) {
       pen.beginPath();
-      pen.moveTo(cx + (left ? -r : r), cy);
-      pen.lineTo(cx + (left ? r : -r) * 0.7, cy - r);
-      pen.lineTo(cx + (left ? r : -r) * 0.7, cy + r);
-      pen.closePath();
-      pen.fill();
-    });
-  }, { x: at[0], y: at[1], z: at[2], ry: b + Math.PI, ppm: 360 });
-}
-
-// In the bays between the arches: a window in some of the outer wall's clear bays, and in the rest
-// one thing in turn, a grille, an intercom, a run of pipes or a plate pointing the way; pools of
-// violet and green light up the walls between, each bay its own colour.
-const FEATURES = ['grille', 'intercom', 'pipes', 'plate'];
-function dressing(p, m, zone, y, deck, list, bays, windows) {
-  const look = dressingLooks();
-  const grilles = [];
-  const violet = [];
-  const green = [];
-  let count = 0;
-  let turn = 0;
-  const half = TAU / ARCHES / 2;
-  for (const bay of bays) {
-    const { b, i } = bay;
-    if (windows.has(bay)) {
-      count += 1;
-      port(p, m, zone, round(b, OUT - 0.02, y + PORT.at), b + Math.PI, `deck${deck}-window-${count}`);
-    } else if (bay.out) {
-      const feature = FEATURES[turn % FEATURES.length];
-      turn += 1;
-      if (feature === 'grille') grilles.push({ at: round(b, OUT - 0.02, y + 1.15), facing: b + Math.PI, w: 0.62, h: 1.25 });
-      if (feature === 'intercom') intercom(p, m, zone, round(b, OUT - 0.005, y + 1.3), b + Math.PI, `deck${deck}-bay-intercom-${i}`);
-      if (feature === 'pipes') pipes(p, m, y, b - half * 0.62, b + half * 0.62);
-      if (feature === 'plate') wayPlate(zone, deck, list, y, b);
-      (i % 2 ? violet : green).push({ at: round(b, OUT - 0.04, y + 1.5), facing: b + Math.PI, w: 2.6, h: 2.6 });
+      pen.arc(w * xx, h * yy, w * r, 0, TAU);
+      pen.stroke();
     }
-    if (bay.in) (i % 2 ? green : violet).push({ at: round(b, IN + 0.04, y + 1.5), facing: b, w: 2.4, h: 2.4 });
-  }
-  if (grilles.length) decals(zone, look.lattice, grilles);
-  if (violet.length) decals(zone, look.violet, violet);
-  if (green.length) decals(zone, look.green, green);
+    pen.fillStyle = '#41676E';
+    for (let i = 0; i < 5; i += 1) pen.fillRect(w * 0.14, h * (0.56 + i * 0.028), w * (0.52 + 0.09 * (i % 4)), 2);
+    for (let i = 0; i < 5; i += 1) {
+      pen.fillStyle = i === 0 ? '#D27D69' : '#8DC4CB';
+      pen.fillRect(w * (0.09 + 0.17 * i), h * 0.82, w * 0.105, h * 0.055);
+    }
+    label('NCC-1701', 0.07, 0.96, 0.48, 0.048, '#AFC8CB');
+  }, { x, y, z, ry: facing, ppm: 520 });
 }
 
+function ceilingLamps(views, x, y, z, yaw, across, width = HALF - COVE) {
+  for (const side of [-1, 1]) {
+    const u = side * across;
+    views.lights.push({ x: x + u * Math.cos(yaw), y: y + TALL + roofHeight((across + 0.09) / width) - 0.012,
+      z: z - u * Math.sin(yaw), yaw, w: 0.205, h: 0.205 });
+    views.floor.push({ x: x + u * Math.cos(yaw), y: y + 0.002, z: z - u * Math.sin(yaw), yaw, w: 0.29, h: 0.92 });
+  }
+}
 // The ladder between decks 5 and 6, in an alcove in the inner wall: two side walls standing out of
 // it, a dark back, the yellow rails and rungs, and the hatch it goes through, in the floor on deck
 // 5 and in the ceiling on deck 6, edged in yellow and black.
@@ -680,295 +559,360 @@ function intercom(p, m, zone, at, facing, name) {
   return { button, lamp, off };
 }
 
-// One deck's corridor: the ring, the lift's corridor and the straight corridors to its rooms.
 function corridor(zone, m, deck) {
   const y = DECKS[deck];
   const p = pile();
   const own = { intercoms: [] };
+  const views = { lights: [], floor: [] };
   const list = spurs(deck);
-  const outer = spans(list.map(gapOf));
-  const inner = spans(LOBBY_GAPS);
-  const full = [[-Math.PI, Math.PI]];
-  // Floor, walls and ceiling of the ring: the carpet, the two walls, the ceiling either side of
-  // the lit strip, and the strip with its cross bars.
-  ringWall(p, m, y, IN, 1, full, [[[0, 0], [OUT - IN, 0], 'carpet']]);
-  ringWall(p, m, y, OUT, -1, outer);
-  ringWall(p, m, y, IN, 1, inner);
-  ringWall(p, m, y, IN + COVE, 1, full, [[[0, TALL], [R - 0.38 - IN - COVE, TALL], 'ceiling']]);
-  ringWall(p, m, y, R + 0.38, 1, full, [[[0, TALL], [OUT - COVE - R - 0.38, TALL], 'ceiling']]);
-  ringWall(p, m, y, R - 0.38, 1, full, [[[0, TALL + 0.05], [0.76, TALL + 0.05], 'strip']]);
-  for (const s of [-1, 1]) ringWall(p, m, y, R + s * 0.38, 1, full, [[[0, TALL], [0, TALL + 0.05], 'bar']]);
-  for (let i = 0; i < 64; i += 1) {
-    const b = (i / 64) * TAU;
-    const at = round(b, R, y + TALL + 0.02);
-    p.put(m.bar, BOX, at, [0, b, 0], [0.82, 0.04, 0.07]);
+  const doors = SERVICE_DOORS[deck];
+  const gaps = list.map(gapOf);
+  const placeDoors = (r) => doors.filter((door) => door.r === r).map(({ b }) => [b - DOOR / (2 * r), b + DOOR / (2 * r)]);
+  for (const [r, inward, openings] of [[IN, 1, LOBBY_GAPS], [OUT, -1, gaps]]) {
+    const cuts = placeDoors(r);
+    ringSide(p, m, y, r, inward, spans([...openings, ...cuts]), cuts);
   }
-  // Ribs round both walls, leaving the gaps, the doors and the arches clear.
-  const doors = DOORS[deck];
-  const arches = archBearings(list);
-  const bays = baysOf(list, doors, arches);
-  const windows = windowBays(bays);
-  const clear = (b, r) => [...list.map(gapOf), ...LOBBY_GAPS].every(([a0, a1]) => b < a0 - 0.6 / r || b > a1 + 0.6 / r)
-    && doors.every((door) => door.r !== r || Math.abs(Math.atan2(Math.sin(b - door.b), Math.cos(b - door.b))) * r > DOOR / 2 + 0.75)
-    && (r !== IN || Math.abs(Math.atan2(Math.sin(b - LADDER), Math.cos(b - LADDER))) * r > 1.0)
-    && arches.every((a) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) * r > 0.5)
-    && (r !== OUT || [...windows].every((bay) => Math.abs(turnOf(b - bay.b)) * r > PORT.w / 2 + 0.25));
-  for (const [r, inward, count] of [[OUT, -1, 44], [IN, 1, 36]]) {
-    for (let i = 0; i < count; i += 1) {
-      const b = -Math.PI + ((i + 0.5) / count) * TAU;
-      if (!clear(b, r)) continue;
-      rib(p, m, round(b, r + inward * 0.03, y), inward < 0 ? b + Math.PI : b);
+  arcStrip(p, m.carpet, y, -Math.PI, Math.PI, IN, OUT);
+  const width = HALF - COVE;
+  const at = (b, u) => round(b, R + u * width, y + TALL + roofHeight(u));
+  const normal = (b, u) => roofNormal(u, width, Math.sin(b), Math.cos(b));
+  for (let i = 0; i < 51; i += 1) {
+    const a = -Math.PI + i * TAU / 51, b = a + TAU / 51;
+    for (let j = 1; j < CROSS.length; j += 1) {
+      const u = CROSS[j - 1], v = CROSS[j];
+      p.quad(m.ceiling, at(a, u), at(b, u), at(b, v), at(a, v), [normal(a, u), normal(b, u), normal(b, v), normal(a, v)]);
     }
   }
-  // The arches across the ring, the windows, lattice grilles and pools of light between them, and
-  // the ladder's alcove.
-  for (const b of arches) arch(p, m, y, b);
-  dressing(p, m, zone, y, deck, list, bays, windows);
-  ladder(p, m, zone, y, deck);
-  // The shut crew doors round the ring, each with its number and who lives there.
-  for (const door of doors) crewDoor(p, m, zone, y, door.b, door.r, door.r === OUT ? -1 : 1, door.color, door.number, door.name);
-  // The deck's plates on the ring: its number either side of the lift's corridor, and at each
-  // straight corridor, where it goes.
-  for (const k of [-1, 1]) {
-    const b = Math.PI + k * (LOBBY + 0.07);
-    plate(zone, `DECK ${deck}`, round(b, IN + 0.02, y + 1.62), b, 0.46, 0.15);
+  for (const side of [-1, 1]) {
+    const r = R + 0.88 * side;
+    arcStrip(p, m.trim, y + 0.005, -Math.PI, Math.PI, r - 0.013, r + 0.013);
   }
-  // The lift's corridor: its two walls, its floor and its ceiling, and the plate over the doors.
-  const lobbyEnd = SZ - CAR - 0.15;                 // the face of the shaft round the car's doors
+  for (let i = 0; i < 60; i += 1) {
+    const b = TAU * (i + 0.5) / 60;
+    ceilingLamps(views, ...round(b, R, y), b, 0.52);
+  }
+
+  const arches = Array.from({ length: ARCHES }, (_, i) => -Math.PI + (i + 0.5) * TAU / ARCHES)
+    .filter((b) => [...gaps, ...LOBBY_GAPS].every(([a, end]) => b < a - 0.045 || b > end + 0.045)
+      && doors.every((door) => !nearBearing(b, door.b, door.r, 1.05)) && !nearBearing(b, LADDER, IN, 0.92));
+  for (const b of arches) arch(p, m, y, b);
+  const clear = (b, r, width) => (r === IN ? LOBBY_GAPS : gaps).every(([a, end]) => b < a - width / r || b > end + width / r)
+    && doors.every((door) => door.r !== r || !nearBearing(b, door.b, r, DOOR / 2 + width + 0.48))
+    && (r !== IN || !nearBearing(b, LADDER, r, width + 0.65))
+    && arches.every((a) => !nearBearing(b, a, r, width + 0.09));
+
+  const windowCandidates = Array.from({ length: 45 }, (_, i) => -Math.PI + TAU * (i + 0.5) / 45).filter((b) => clear(b, OUT, 0.91));
+  const windows = [0.15, 0.48, 0.81].map((fraction) => windowCandidates[Math.floor(fraction * windowCandidates.length)]);
+  windows.forEach((b, i) => port(p, m, zone, round(b, OUT - 0.06, y + PORT.at), b + Math.PI, `deck${deck}-window-${i + 1}`));
+
+  const terminals = [-0.75, 0.95].filter((b) => clear(b, IN, 0.38));
+  for (const b of terminals) wallTerminal(p, m, zone, round(b, IN + 0.025, y + 1.5), b, `DECK 0${deck} DIRECTORY`);
+  for (const [r, inward] of [[IN, 1], [OUT, -1]]) {
+    const count = Math.round(TAU * r / 3.55);
+    for (let i = 0; i < count; i += 1) {
+      const b = -Math.PI + TAU * (i + (r === IN ? 0.28 : 0.62)) / count;
+      if (!clear(b, r, 1.24)) continue;
+      if (r === OUT && windows.some((a) => nearBearing(b, a, r, 1.44))) continue;
+      if (r === IN && terminals.some((a) => nearBearing(b, a, r, 1.14))) continue;
+      recesses(p, m, (s, l, h) => round(s / r, r + inward * l, y + h), b * r, 2.14, false, 3);
+    }
+  }
+
+  ladder(p, m, zone, y, deck);
+  doors.forEach((door, i) => crewDoor(p, m, zone, y, door, i));
+  for (const k of [-1, 1]) {
+    const b = Math.PI + k * (LOBBY + 0.068);
+    plate(zone, `DECK ${deck}`, round(b, IN + 0.06, y + 1.62), b, 0.49, 0.15);
+  }
+
+  const lobbyEnd = SZ - CAR - 0.15;                  // face of the shaft around the car's doors
   const lobbyStart = MIDDLE - Math.sqrt(IN * IN - CAR * CAR);
-  const under = MIDDLE - IN - COVE - 0.1;           // inside the ring, under its ceiling
+  const under = MIDDLE - IN - COVE - 0.1;
   for (const k of [-1, 1]) flatWall(p, m, y, [k * CAR, lobbyStart], [k * CAR, lobbyEnd], [-k, 0]);
-  p.put(m.carpet, BOX, [SX, y - 0.016, (under + lobbyEnd) / 2], [0, 0, 0], [CAR * 2, 0.02, lobbyEnd - under]);
-  p.put(m.ceiling, BOX, [SX, y + TALL + 0.07, (under + lobbyEnd) / 2], [0, 0, 0], [CAR * 2, 0.02, lobbyEnd - under]);
-  p.put(m.strip, BOX, [SX, y + TALL + 0.05, (lobbyStart + lobbyEnd) / 2], [0, 0, 0], [0.6, 0.02, lobbyEnd - lobbyStart - 0.4]);
-  plate(zone, 'TURBOLIFT', [SX, y + 2.42, lobbyEnd - 0.03], Math.PI, 0.9, 0.2);
-  own.intercoms.push(intercom(p, m, zone, [SX - CAR + 0.005, y + 1.3, lobbyEnd - 0.75], Math.PI / 2, `deck${deck}-intercom`));
-  // The straight corridors, each to its room's doorway.
+  p.put(m.carpet, BOX, [SX, y - 0.007, (under + lobbyEnd) / 2], [0, 0, 0], [CAR * 2, 0.012, lobbyEnd - under]);
+  spurVault(p, m, SX, y, under, lobbyEnd, CAR);
+  for (let z = lobbyStart + 0.53; z < lobbyEnd - 0.24; z += 0.82) ceilingLamps(views, SX, y, z, 0, 0.46, CAR - COVE);
+  spurRib(p, m, [SX, y, lobbyStart + 0.22], CAR, 0);
+  plate(zone, 'TURBOLIFT', [SX, y + 2.43, lobbyEnd - 0.051], Math.PI, 0.8, 0.17);
+  own.intercoms.push(intercom(p, m, zone, [SX - CAR + 0.11, y + 1.3, lobbyEnd - 0.75], Math.PI / 2, `deck${deck}-intercom`));
+
   for (const spur of list) {
     const { side, end } = spur;
     const z = (dz) => MIDDLE + dz;
     const nearWall = Math.sqrt(OUT * OUT - (SPUR - HALF) ** 2);
     const farWall = Math.sqrt(OUT * OUT - (SPUR + HALF) ** 2);
-    // The wall toward the middle line, and the wall toward the room with its doorway.
-    flatWall(p, m, y, [side * (SPUR - HALF), z(end * nearWall)], [side * (SPUR - HALF), z(spur.far)], [side, 0]);
+    const inside = side * (SPUR - HALF);
+    const outside = side * (SPUR + HALF);
     const wallFrom = end * farWall;
-    const cut = [Math.abs(spur.door - wallFrom) - DOOR / 2, Math.abs(spur.door - wallFrom) + DOOR / 2];
-    flatWall(p, m, y, [side * (SPUR + HALF), z(wallFrom)], [side * (SPUR + HALF), z(spur.far)], [-side, 0], [cut]);
-    // Where each of its walls meets the ring's outer wall, the two coves lean different ways: a
-    // panel closes the gap between them.
-    for (const [x, z0, lean] of [[side * (SPUR - HALF), end * nearWall, side], [side * (SPUR + HALF), wallFrom, -side]]) {
-      const b = Math.atan2(x, z0);
-      p.quad(m.cove, round(b, OUT, y + LINE + 0.09), round(b, OUT - COVE, y + TALL), [x + lean * COVE, y + TALL, z(z0)], [x + lean * COVE, y + TALL, z(z0)]);
+    const isTransporter = spur.to === 'transporter';
+    const width = isTransporter ? 1.50 : DOOR;
+    const head = isTransporter ? 2.30 : DOOR_HEAD;
+    const cut = [Math.abs(spur.door - wallFrom) - width / 2, Math.abs(spur.door - wallFrom) + width / 2];
+    flatWall(p, m, y, [inside, z(end * nearWall)], [inside, z(spur.far)], [side, 0], [], DOOR_HEAD, isTransporter);
+    flatWall(p, m, y, [outside, z(wallFrom)], [outside, z(spur.far)], [-side, 0], [cut], head, isTransporter);
+    // The transition joins the two cross-sections where the round wall meets a straight spur.
+    for (const [x, dz, lean] of [[inside, end * nearWall, side], [outside, wallFrom, -side]]) {
+      const b = Math.atan2(x, dz);
+      for (let i = 0; i < SKIN.length; i += 1) {
+        const [l0, h0] = VAULT[i];
+        const [l1, h1] = VAULT[i + 1];
+        p.quad(m[SKIN[i]], round(b, OUT - l0, y + h0), [x + lean * l0, y + h0, z(dz)],
+          [x + lean * l1, y + h1, z(dz)], round(b, OUT - l1, y + h1));
+      }
     }
-    // The end wall, with its intercom and the deck and section plate.
-    flatWall(p, m, y, [side * (SPUR - HALF), z(spur.far)], [side * (SPUR + HALF), z(spur.far)], [0, -end]);
     const facing = end > 0 ? Math.PI : 0;
-    plate(zone, `DECK ${deck}  ·  SECTION ${deck}${spur.side > 0 ? 'P' : 'S'}${end > 0 ? 'F' : 'A'}`, [spur.x, y + 1.6, z(spur.far - end * 0.02)], facing, 1.4, 0.16);
-    own.intercoms.push(intercom(p, m, zone, [spur.x + side * 0.7, y + 1.3, z(spur.far - end * 0.005)], facing, `deck${deck}-${spur.to}-intercom`));
-    // Floor and ceiling from inside the ring to the end, and the lit strip.
-    const from = end * 6.2;                         // inside the ring, under its ceiling
+    const stop = [spur.x, y, z(spur.far)];
+    flatWall(p, m, y, [inside, stop[2]], [outside, stop[2]], [0, -end], [[0.51, HALF * 2 - 0.51]]);
+    p.put(m.ceiling, BOX, [stop[0], y + TALL + CROWN / 2 - 0.015, stop[2]], [0, 0, 0], [HALF * 2, CROWN + 0.035, 0.065]);
+    frame(p, m, stop, facing, 1.58);
+    p.put(m.door, BOX, [stop[0], y + DOOR_HEAD / 2, stop[2] - 0.027 * end], [0, facing, 0], [1.58, DOOR_HEAD, 0.05]);
+    p.put(m.strip, BOX, [stop[0], y + DOOR_HEAD / 2, stop[2] - 0.062 * end], [0, facing, 0], [0.035, 1.48, 0.02]);
+    plate(zone, `DECK ${deck}  ·  SECTION ${deck}${side > 0 ? 'P' : 'S'}${end > 0 ? 'F' : 'A'}`,
+      [spur.x, y + 2.36, stop[2] - 0.154 * end], facing, 1.26, 0.13);
+    own.intercoms.push(intercom(p, m, zone, [spur.x + side * 1.02, y + 1.25, stop[2] - 0.08 * end], facing, `deck${deck}-${spur.to}-intercom`));
+    const from = end * 6.2;
     const length = Math.abs(spur.far - from);
     const mid = z((from + spur.far) / 2);
-    p.put(m.carpet, BOX, [spur.x, y - 0.016, mid], [0, 0, 0], [HALF * 2, 0.02, length]);
-    p.put(m.ceiling, BOX, [spur.x, y + TALL + 0.07, mid], [0, 0, 0], [HALF * 2, 0.02, length]);
-    p.put(m.strip, BOX, [spur.x, y + TALL + 0.05, z((end * (OUT + 0.2) + spur.far) / 2)], [0, 0, 0], [0.7, 0.02, Math.abs(spur.far - end * (OUT + 0.2)) - 0.4]);
-    // The opening to the room: its frame on the corridor side, the plate beside it, and the
-    // floor through it. The room's own file builds the doors.
-    const open = [side * (SPUR + HALF), y, z(spur.door)];
-    frame(p, m, open, -side * Math.PI / 2);
-    plate(zone, spur.plate, [open[0] - side * 0.02, y + 1.55, z(spur.door + end * (DOOR / 2 + 0.55))], -side * Math.PI / 2, 0.62, 0.17);
-    p.put(m.carpet, BOX, [side * (SPUR + HALF + 0.3), y - 0.016, z(spur.door)], [0, 0, 0], [0.62, 0.02, DOOR]);
-    // Over the way in from the ring, which room lies along it.
-    const entry = Math.sqrt(OUT * OUT - SPUR * SPUR) + 0.1;
-    plate(zone, `${spur.plate}  ${end > 0 ? 'FORWARD' : 'AFT'}`, [spur.x, y + TALL - 0.1, z(end * entry)], facing, 1.5, 0.15);
+    p.put(m.carpet, BOX, [spur.x, y - 0.007, mid], [0, 0, 0], [HALF * 2, 0.012, length]);
+    spurVault(p, m, spur.x, y, z(from), z(spur.far), HALF);
+    for (let along = nearWall + 0.49; along < Math.abs(spur.far) - 0.3; along += 0.98) {
+      ceilingLamps(views, spur.x, y, z(end * along), 0, 0.50);
+    }
+    const open = [outside, y, z(spur.door)];
+    frame(p, m, open, -side * Math.PI / 2, width, head);
+    for (const k of [-1, 1]) {
+      const labelZ = z(spur.door + k * (width / 2 + 0.27));
+      p.put(m.frame, BOX, [outside - side * 0.17, y + 1.16, labelZ], [0, -side * Math.PI / 2, 0], [0.23, 1.49, 0.12]);
+      const mark = isTransporter ? (k === end ? '3110' : 'A-7708') : SERVICE_MARKS[list.indexOf(spur) % SERVICE_MARKS.length];
+      verticalPlate(zone, mark, [outside - side * 0.235, y + 1.16, labelZ], -side * Math.PI / 2, 0.19);
+    }
+    plate(zone, spur.plate, [open[0] - side * 0.19, y + head + 0.14, open[2]], -side * Math.PI / 2, 0.94, 0.106);
+    p.put(m.carpet, BOX, [side * (SPUR + HALF + 0.28), y - 0.007, z(spur.door)], [0, 0, 0], [0.6, 0.012, width]);
+    spurRib(p, m, [spur.x, y, z(end * (nearWall + 0.21))], HALF, 0);
+    if (isTransporter) {
+      wallTerminal(p, m, zone, [inside + side * 0.12, y + 1.45, z(spur.door - end * 0.36)], side * Math.PI / 2 - end * 0.35, 'TRANSPORTER 3110');
+      roundFittings(p, m, [inside + side * 0.084, y + 1.5, z(end * (nearWall + 0.76))], side * Math.PI / 2);
+    }
   }
   p.done(zone);
-  // The lamps down the ring and one in each straight corridor.
+  const looks = lampLooks();
+  surfaceDecals(zone, looks.downlight, views.lights);
+  surfaceDecals(zone, looks.reflection, views.floor);
   const lamps = [];
-  for (let i = 0; i < 6; i += 1) {
-    const b = Math.PI / 6 + (i / 6) * TAU;
-    const lamp = new THREE.PointLight('#FFF1DE', 6, 12, 1.2);
-    lamp.position.set(...round(b, R, y + TALL - 0.4));
+  for (let i = 0; i < 4; i += 1) {
+    const b = Math.PI / 4 + (i * TAU) / 4;
+    const lamp = new THREE.PointLight('#EDF7EB', 5.8, 14, 1.2);
+    lamp.position.set(...round(b, R, y + TALL - 0.40));
     zone.add(lamp);
     lamps.push(lamp);
   }
-  for (const spur of list) {
-    const lamp = new THREE.PointLight('#FFF1DE', 5, 9, 1.2);
-    lamp.position.set(spur.x, y + TALL - 0.4, MIDDLE + spur.door);
-    zone.add(lamp);
-    lamps.push(lamp);
-  }
-  // Red alert: an alert panel on every other arch's beam, one over the lift's doors and one at the
-  // end of each straight corridor; the lamps go red with them.
   own.alert = alarm(lamps);
-  arches.forEach((b, i) => {
-    if (i % 2) return;
-    const at = round(b, R, y + TALL - 0.13);
-    alertPanel(zone, own.alert, 0.5, 0.08, at[0], at[1], at[2], b + Math.PI / 2);
-  });
-  alertPanel(zone, own.alert, 0.6, 0.08, SX, y + 2.62, lobbyEnd - 0.04, Math.PI);
-  for (const spur of list) alertPanel(zone, own.alert, 0.6, 0.08, spur.x, y + 1.85, MIDDLE + spur.far - spur.end * 0.04, spur.end > 0 ? Math.PI : 0);
+  for (const b of arches) {
+    const [x, h, z] = round(b, R, y + TALL - 0.11);
+    alertPanel(zone, own.alert, 0.38, 0.065, x, h, z, b + Math.PI / 2);
+  }
+  alertPanel(zone, own.alert, 0.52, 0.06, SX, y + 2.59, lobbyEnd - 0.045, Math.PI);
   return own;
 }
+function slatBacking() {
+  const map = canvasTex(1536, 384, (pen, w, h) => {
+    const n = 86;
+    for (let i = 0; i < n; i += 1) {
+      const a = i * w / n;
+      const width = w / n + 1;
+      const bright = Math.sin(i * 1.72) + Math.cos(i * 0.25) > 0.18;
+      const sheen = pen.createLinearGradient(a, 0, a + width, 0);
+      sheen.addColorStop(0, '#394952');
+      sheen.addColorStop(0.11, '#344852');
+      sheen.addColorStop(0.20, bright ? '#AAC7CD' : '#75898C');
+      sheen.addColorStop(0.43, bright ? '#F6FFFF' : '#C4CECE');
+      sheen.addColorStop(0.57, bright ? '#E0F1EF' : '#A4B7B9');
+      sheen.addColorStop(0.83, '#4D6169');
+      sheen.addColorStop(1, '#3E4F53');
+      pen.fillStyle = sheen;
+      pen.fillRect(a, 0, width, h);
+    }
+    for (let y = 3; y < h; y += 5) {
+      pen.fillStyle = y % 2 ? 'rgba(47,68,76,0.17)' : 'rgba(240,255,252,0.15)';
+      pen.fillRect(0, y, w, 1);
+    }
+    const light = pen.createLinearGradient(0, 0, 0, h);
+    light.addColorStop(0, 'rgba(210,235,224,0.13)');
+    light.addColorStop(0.29, 'rgba(222,237,240,0.03)');
+    light.addColorStop(0.68, 'rgba(37,59,72,0.19)');
+    light.addColorStop(1, 'rgba(31,41,46,0.48)');
+    pen.fillStyle = light;
+    pen.fillRect(0, 0, w, h);
+  });
+  return new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, toneMapped: false });
+}
 
-// The shut crew doors round each deck: the bearing, which wall, the colour and the number.
-const DOORS = {
-  5: [
-    { b: 0.15, r: OUT, color: 'red', number: '5-12', name: 'MR. SPOCK' },
-    { b: 1.55, r: OUT, color: 'red', number: '5-17', name: 'DR. McCOY' },
-    { b: 2.05, r: OUT, color: 'grey', number: '5-19', name: 'STORES' },
-    { b: -1.45, r: OUT, color: 'red', number: '5-41', name: 'MR. SCOTT' },
-    { b: -0.55, r: OUT, color: 'red', number: '5-46', name: 'MR. SULU' },
-    { b: 0.5, r: IN, color: 'red', number: '5-03', name: 'LT. UHURA' },
-    { b: -1.9, r: IN, color: 'red', number: '5-31', name: 'ENS. CHEKOV' },
-  ],
-  6: [
-    { b: 0.3, r: OUT, color: 'red', number: '6-11', name: 'YEOMAN RAND' },
-    { b: 1.4, r: OUT, color: 'red', number: '6-15', name: 'NURSE CHAPEL' },
-    { b: -1.6, r: OUT, color: 'red', number: '6-42', name: 'LT. RILEY' },
-    { b: -2.1, r: OUT, color: 'grey', number: '6-38', name: 'LAUNDRY' },
-    { b: -0.25, r: IN, color: 'red', number: '6-02', name: 'LT. KYLE' },
-    { b: 1.9, r: IN, color: 'red', number: '6-24', name: 'DR. MBENGA' },
-  ],
-};
+function drawStops(pen, w, h, stop) {
+  const gloss = pen.createLinearGradient(0, 0, w, h);
+  gloss.addColorStop(0, '#20424E');
+  gloss.addColorStop(1, '#407685');
+  pen.fillStyle = gloss;
+  pen.fillRect(0, 0, w, h);
+  text(pen, 'DECK SELECT', w * 0.09, h * 0.125,
+    { font: fitFont(pen, 'DECK SELECT', w * 0.81, Math.round(h * 0.09), FACE, 700), color: '#DFEFEE' });
+  STOPS.forEach((entry, i) => {
+    const yy = h * (0.25 + i * 0.187);
+    const here = entry.id === stop.id;
+    pen.fillStyle = here ? '#497D80' : '#315861';
+    pen.fillRect(w * 0.04, yy - h * 0.075, w * 0.92, h * 0.15);
+    text(pen, entry.plate, w * 0.09, yy, {
+      font: fitFont(pen, entry.plate, w * 0.66, Math.round(h * 0.08), FACE, 700, 1),
+      color: here ? '#F5E6C6' : '#B9D8DD', base: 'middle', track: '1px',
+    });
+  });
+}
 
-// The lift car at one stop, in its own coordinates (its doors toward -z): a round blue-grey wall in
-// panels with dark seams between them, a steel handrail round it at the waist, a lit disc in the
-// ceiling and a ring set in the floor under it, the red doors that slide into the front wall, the
-// handle on the right-hand wall and the panel of the other stops above it.
-function car(zone, m, stop, alerts) {
+function liftPlaque(pen, w, h) {
+  pen.fillStyle = '#8C9994';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#B6C9C2';
+  pen.strokeRect(2, 2, w - 4, h - 4);
+  pen.fillStyle = '#A08D66';
+  pen.fillRect(3, h * 0.71, w - 6, h * 0.20);
+  text(pen, 'TURBOLIFT', w / 2, h * 0.48, {
+    font: fitFont(pen, 'TURBOLIFT', w * 0.86, Math.round(h * 0.34), FACE, 700),
+    color: '#283937', align: 'center', base: 'middle',
+  });
+}
+
+function car(zone, m, stop, alerts, slats) {
   const g = new THREE.Group();
+  g.name = `enterprise-${stop.id}-car`;
   g.position.set(...stop.at);
   g.rotation.y = stop.turn;
   zone.add(g);
   const p = pile();
+  const H = 2.30;
   const W = CAR;
-  const H = 2.55;
-  p.put(m.carpet, BOX, [0, -0.015, 0], [0, 0, 0], [W * 2, 0.03, W * 2]);
-  p.put(m.car, BOX, [0, H + 0.02, 0], [0, 0, 0], [W * 2, 0.04, W * 2]);
-  // The lit disc in the ceiling in its dark rim, and the ring in the floor under it.
-  p.put(m.frame, DISC, [0, H - 0.01, 0], [0, 0, 0], [0.82, 0.02, 0.82]);
-  p.put(m.strip, DISC, [0, H - 0.025, 0], [0, 0, 0], [0.72, 0.02, 0.72]);
-  p.put(m.steel, DISC, [0, 0.002, 0], [0, 0, 0], [0.86, 0.008, 0.86]);
-  p.put(m.frame, DISC, [0, 0.006, 0], [0, 0, 0], [0.8, 0.008, 0.8]);
-  p.put(m.carpet, DISC, [0, 0.01, 0], [0, 0, 0], [0.66, 0.008, 0.66]);
-  // The round wall, sixteen-sided, open at the front to the doors; its dark foot; and the two
-  // short walls that join it to the front wall either side of the doors.
   const open = Math.acos(BITE / ROUND);
-  const sides = Math.round((16 * (TAU - 2 * open)) / TAU);  // the sides of a sixteen-sided round that the opening leaves
-  const roundWall = (radius, from, to, material) => p.put(material, new THREE.CylinderGeometry(1, 1, 1, sides, 1, true, Math.PI + open, TAU - 2 * open), [0, (from + to) / 2, 0], [0, 0, 0], [radius, to - from, radius]);
-  roundWall(ROUND, 0.18, H, m.round);
-  roundWall(ROUND - 0.01, 0, 0.18, m.base);
+  const a = Math.PI + open;
+  const span = TAU - 2 * open;
+  const sides = 28;
+  const gate = 2.1;
+  const floor = (mat, inner, outer, y) => p.put(mat, new THREE.RingGeometry(inner, outer, 32), [0, y, 0], [-Math.PI / 2, 0, 0]);
+  box(g, W * 2, 0.035, W * 2, m.car, 0, -0.018, 0, false);
+  box(g, DOOR, 0.038, 0.24, m.steel, 0, -0.019, -W - 0.086, false);
+  box(g, W * 2, 0.04, W * 2, m.car, 0, H + 0.02, 0, false);
+  floor(m.base, 0, 1.007, 0.001);
+  floor(m.strip, 0.72, 0.974, 0.004);
+  floor(m.car, 0, 0.72, 0.005);
+  p.put(m.trim, BOX, [0, 0.005, -W + 0.12], [0, 0, 0], [0.087, 0.009, 0.63]);
+  p.put(m.round, BOX, [0, H - 0.012, 0.04], [0, 0, 0], [1.35, 0.024, 1.08]);
+  p.put(m.strip, new THREE.CircleGeometry(0.53, 24), [0, H - 0.027, 0.04], [Math.PI / 2, 0, 0]);
+
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(ROUND, ROUND, H - 0.14, sides, 1, true, a, span), slats);
+  wall.position.y = (H + 0.10) / 2;
+  g.add(wall);
+  const ring = (mat, r, y, h) => p.put(mat, new THREE.CylinderGeometry(r, r, h, sides, 1, true, a, span), [0, y, 0]);
+  ring(m.base, ROUND - 0.01, 0.054, 0.11);
+  ring(m.steel, ROUND - 0.017, 0.115, 0.025);
+  ring(m.steel, ROUND - 0.024, H - 0.04, 0.072);
+  for (let i = 0; i < 9; i += 1) {
+    const y = 0.24 + 0.224 * i;
+    ring(m.car, ROUND - 0.047, y, 0.055);
+    ring(m.steel, ROUND - 0.034, y - 0.028, 0.015);
+  }
+  for (let i = 0; i <= 6; i += 1) {
+    const b = a + (i * span) / 6;
+    p.put(m.steel, BOX, [Math.sin(b) * (ROUND - 0.019), H / 2, Math.cos(b) * (ROUND - 0.019)], [0, b, 0], [0.037, H - 0.11, 0.03]);
+  }
   const jamb = ROUND * Math.sin(open);
-  for (const k of [-1, 1]) p.put(m.round, BOX, [k * jamb, H / 2, -(BITE + W - 0.06) / 2], [0, 0, 0], [0.03, H, W - 0.06 - BITE]);
-  // The seams between the wall's panels: upright ones either side of the lit slot at the back and
-  // round the sides, and one round the wall over the doors' height.
-  for (const a of [-2.25, -1.6, -0.95, -0.3, 0.3, 0.95, 1.6, 2.25]) p.put(m.carSeam, BOX, [Math.sin(a) * (ROUND - 0.012), (0.18 + H) / 2, Math.cos(a) * (ROUND - 0.012)], [0, a, 0], [0.016, H - 0.18, 0.012]);
-  roundWall(ROUND - 0.012, 2.1, 2.116, m.carSeam);
-  // The handrail round the wall at the waist, steel on dark brackets, broken at the lit slot.
-  for (const [from, to] of [[Math.PI + open + 0.08, TAU - 0.17], [0.17, Math.PI - open - 0.08]]) {
-    p.put(m.steel, new THREE.CylinderGeometry(1, 1, 1, 24, 1, true, from, to - from), [0, 0.92, 0], [0, 0, 0], [ROUND - 0.07, 0.06, ROUND - 0.07]);
-    p.put(m.steel, new THREE.RingGeometry(ROUND - 0.07, ROUND, 24, 1, from - Math.PI / 2, to - from), [0, 0.95, 0], [-Math.PI / 2, 0, 0], [1, 1, 1]);  // its top: a ring's bearings run a quarter turn behind a cylinder's
-    for (const k of [0.2, 0.5, 0.8]) {
-      const a = from + (to - from) * k;
-      p.put(m.frame, BOX, [Math.sin(a) * (ROUND - 0.035), 0.92, Math.cos(a) * (ROUND - 0.035)], [0, a, 0], [0.03, 0.05, 0.07]);
-    }
+  for (const k of [-1, 1]) {
+    p.put(m.steel, BOX, [k * jamb, H / 2, -(BITE + W - 0.07) / 2], [0, 0, 0], [0.057, H, W - 0.07 - BITE]);
   }
-  // The front wall, two skins either side of the doors, which slide between them.
-  for (const skin of [-W + 0.06, -W - 0.12]) {
-    for (const k of [-1, 1]) p.put(m.car, BOX, [k * (DOOR / 2 + 0.38), H / 2, skin], [0, 0, 0], [0.76, H, 0.04]);
-    p.put(m.car, BOX, [0, (2.1 + H) / 2, skin], [0, 0, 0], [DOOR, H - 2.1, 0.04]);
+
+  // Two bulkhead skins conceal the leaves when open, and expose a small jamb display outside.
+  const portal = TALL + 0.1;
+  for (const skin of [-W + 0.067, -W - 0.14]) {
+    for (const k of [-1, 1]) p.put(m.car, BOX, [k * (DOOR / 2 + 0.36), portal / 2, skin], [0, 0, 0], [0.72, portal, 0.045]);
+    p.put(m.car, BOX, [0, (gate + portal) / 2, skin], [0, 0, 0], [DOOR, portal - gate, 0.045]);
   }
-  // Outside, round the doors: the red frame of the series' turbolift doors on the dark wall, up
-  // past the corridor's ceiling so that no gap shows over it.
-  const OUTSIDE = TALL + 0.1;
-  for (const k of [-1, 1]) p.put(m.wall, BOX, [k * (DOOR / 2 + 0.38), OUTSIDE / 2, -W - 0.15], [0, 0, 0], [0.76, OUTSIDE, 0.02]);
-  p.put(m.wall, BOX, [0, (2.2 + OUTSIDE) / 2, -W - 0.15], [0, 0, 0], [DOOR, OUTSIDE - 2.2, 0.02]);
-  for (const k of [-1, 1]) p.put(m.trim, BOX, [k * (DOOR / 2 + 0.05), 1.07, -W - 0.17], [0, 0, 0], [0.1, 2.14, 0.03]);
-  p.put(m.trim, BOX, [0, 2.15, -W - 0.17], [0, 0, 0], [DOOR + 0.2, 0.1, 0.03]);
-  // The handle: a post on a bracket on the right-hand wall, its grip across the top.
-  const SIDE = ROUND - 0.02;                        // the right-hand wall, where the handle and the panel are
-  const handle = new THREE.Group();
-  handle.position.set(SIDE - 0.13, 1.12, 0.05);
-  g.add(handle);
-  p.put(m.steel, BOX, [SIDE - 0.04, 1.0, 0.05], [0, 0, 0], [0.08, 0.06, 0.06]);
-  p.put(m.steel, BOX, [SIDE - 0.04, 1.3, 0.05], [0, 0, 0], [0.08, 0.06, 0.06]);
-  const hp = pile();
-  hp.put(m.steel, ROD, [0, 0, 0], [0, 0, 0], [0.022, 0.42, 0.022]);
-  hp.put(m.black, ROD, [0, 0.25, 0], [Math.PI / 2, 0, 0], [0.026, 0.2, 0.026]);
-  hp.put(m.steel, ROD, [0, 0.25, 0], [Math.PI / 2, 0, 0], [0.018, 0.26, 0.018]);
-  hp.done(handle);
-  // The panel of stops over the handle, and a button beside each of the others.
-  sign(g, 0.34, 0.36, (pen, w, h) => {
-    pen.fillStyle = '#16171A';
-    pen.fillRect(0, 0, w, h);
-    STOPS.forEach((entry, i) => {
-      const yy = h * (0.13 + i * 0.235);
-      const here = entry.id === stop.id;
-      pen.fillStyle = here ? '#6A1A14' : '#2A2C31';
-      pen.fillRect(w * 0.05, yy - h * 0.085, w * 0.9, h * 0.17);
-      text(pen, entry.plate, w * 0.08, yy, { font: fitFont(pen, entry.plate, w * 0.62, Math.round(h * 0.085), FACE, 700, 1), color: here ? '#FFB2A0' : '#F2EEE4', base: 'middle', track: '1px' });
-    });
-  }, { x: SIDE - 0.03, y: 1.75, z: 0.05, ry: -Math.PI / 2, ppm: 600 });
+  for (const side of [-1, 1]) {
+    const x = side * (DOOR / 2 + 0.027);
+    p.put(m.frame, BOX, [x, gate / 2, -W - 0.047], [0, 0, 0], [0.07, gate, 0.222]);
+    p.put(m.steel, BOX, [x + side * 0.052, gate / 2, -W - 0.164], [0, 0, 0], [0.08, gate, 0.027]);
+    p.put(m.strip, BOX, [x + side * 0.07, gate / 2, -W - 0.182], [0, 0, 0], [0.028, gate * 0.83, 0.015]);
+  }
+  p.put(m.frame, BOX, [0, gate + 0.036, -W - 0.024], [0, 0, 0], [DOOR + 0.11, 0.072, 0.24]);
+  if (stop.id !== 'lift-1') {
+    wallTerminal(p, m, g, [-0.98, 1.46, -W - 0.166], Math.PI, stop.plate);
+    sign(g, 0.2, 0.068, liftPlaque, { x: -1.02, y: 1.99, z: -W - 0.17, ry: Math.PI, ppm: 500 });
+  }
+
+  const column = new THREE.Group();
+  column.position.set(0.84, 0, -0.18);
+  column.rotation.y = -Math.PI / 2 + 0.15;
+  g.add(column);
+  box(column, 0.42, 2.07, 0.14, m.car, 0, 1.103, 0, false);
+  box(column, 0.36, 1.78, 0.033, m.steel, 0, 1.10, 0.082, false);
+  const indicator = (r, h, mat, z) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 16), mat);
+    mesh.position.set(0, 1.91, z);
+    mesh.rotation.x = Math.PI / 2;
+    column.add(mesh);
+  };
+  indicator(0.101, 0.035, m.frame, 0.093);
+  indicator(0.082, 0.023, m.lamp, 0.119);
+  sign(column, 0.28, 0.085, liftPlaque, { y: 1.755, z: 0.102, ppm: 540 });
+  box(column, 0.318, 0.588, 0.019, m.frame, 0, 1.40, 0.102, false);
+  sign(column, 0.284, 0.549, (pen, w, h) => drawStops(pen, w, h, stop), { y: 1.4, z: 0.114, ppm: 630 });
   const buttons = {};
   STOPS.forEach((entry, i) => {
-    const yy = 1.75 + 0.18 - 0.36 * (0.13 + i * 0.235);
+    const y = 1.4 + 0.549 * (0.25 - i * 0.187);
     const here = entry.id === stop.id;
-    const button = box(g, 0.03, 0.055, 0.06, here ? m.lamp : m.button, SIDE - 0.045, yy, 0.05 + 0.115, false);
-    if (!here) {
-      button.name = `${stop.id}-to-${entry.id}`;
-      buttons[entry.id] = button;
-      // A larger box no one sees round it, the height of its row on the panel, to point at.
-      hitBox(button, '', 0.08, 0.08, 0.42, 0, 0, -0.11);
-    }
+    const button = box(column, 0.043, 0.047, 0.026, here ? m.lamp : m.button, 0.108, y, 0.126, false);
+    if (here) return;
+    button.name = `${stop.id}-to-${entry.id}`;
+    buttons[entry.id] = button;
+    hitBox(button, '', 0.275, 0.093, 0.079, -0.105, 0, 0.025);
   });
-  // The lit slot in the back wall: a map of the decks in bands of light, running past as the car
-  // goes.
-  const slot = sign(g, 0.14, 1.7, (pen, w, h) => {
-    pen.fillStyle = '#0D1018';
+  const handle = new THREE.Group();
+  handle.position.set(0, 0.92, 0.135);
+  column.add(handle);
+  box(handle, 0.045, 0.107, 0.055, m.frame, 0, -0.021, 0.003, false);
+  box(handle, 0.23, 0.083, 0.087, m.car, 0, 0.035, 0.039, false);
+  box(handle, 0.16, 0.026, 0.01, m.strip, 0, 0.048, 0.086, false);
+  const slot = sign(column, 0.19, 0.24, (pen, w, h) => {
+    pen.fillStyle = '#223B41';
     pen.fillRect(0, 0, w, h);
-    const colors = ['#F2C14E', '#E2412F', '#86CBFF', '#8BE39A', '#EFE3A6'];
-    for (let i = 0; i < 18; i += 1) {
-      pen.fillStyle = colors[i % colors.length];
-      pen.fillRect(w * 0.15, h * (i / 18) + h * 0.012, w * 0.7, h * 0.026);
-      pen.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      pen.fillRect(w * 0.4, h * (i / 18) + h * 0.045, w * 0.2, h * 0.006);
+    for (let i = 0; i < 12; i += 1) {
+      pen.fillStyle = i % 4 === 0 ? '#DEBE97' : '#91B5BA';
+      pen.fillRect(w * 0.15, h * (0.03 + i / 12), w * (0.42 + 0.12 * (i % 3)), h * 0.021);
     }
-  }, { y: 1.3, z: ROUND - 0.035, ry: Math.PI, ppm: 300 });
+  }, { y: 0.65, z: 0.102, ppm: 260 });
   slot.material.map.wrapT = THREE.RepeatWrapping;
-  p.put(m.frame, BOX, [0, 1.3, ROUND - 0.02], [0, 0, 0], [0.22, 1.8, 0.02]);
-  // Over the doors inside, the stop the car stands at.
-  sign(g, 0.5, 0.12, (pen, w, h) => {
-    pen.fillStyle = '#121316';
-    pen.fillRect(0, 0, w, h);
-    text(pen, stop.plate, w / 2, h * 0.55, { font: fitFont(pen, stop.plate, w * 0.86, Math.round(h * 0.6), FACE, 700, 2), color: '#F2C14E', align: 'center', base: 'middle', track: '2px' });
-  }, { y: 2.3, z: -W + 0.09, ppm: 400 });
-  const alertAt = carPoint(stop, 0, 2.45, -W + 0.09);
-  const inside = alertPanel(zone, alerts[stop.zone] ?? alerts.none, 0.5, 0.05, alertAt[0], alertAt[1], alertAt[2], stop.turn);
-  inside.visible = !!alerts[stop.zone];
-  // The doors.
+
+  const alertAt = carPoint(stop, 0, 2.24, -W + 0.092);
+  const status = alertPanel(zone, alerts[stop.zone] ?? alerts.none, 0.42, 0.045, ...alertAt, stop.turn);
+  status.visible = !!alerts[stop.zone];
   const leaves = [-1, 1].map((k) => {
-    const leaf = box(g, DOOR / 2, 2.1, 0.05, m.red, k * DOOR / 4, 1.05, -W - 0.03, false);
-    box(leaf, 0.012, 2.1, 0.052, m.seam, -k * (DOOR / 4 - 0.006), 0, 0, false);
+    const leaf = box(g, DOOR / 2 - 0.014, gate, 0.057, m.door, k * DOOR / 4, gate / 2, -W - 0.035, false);
+    box(leaf, 0.026, 1.86, 0.067, m.steel, -k * 0.16, 0, 0, false);
+    box(leaf, 0.024, 1.66, 0.074, m.strip, -k * 0.19, 0, 0, false);
     return { leaf, k };
   });
   p.done(g);
   let lamp = null;
   if (!stop.apron) {
-    lamp = new THREE.PointLight('#FFF0DA', 3, 4, 1.2);
-    lamp.position.set(0, 2.2, 0.1);
+    lamp = new THREE.PointLight('#EAF6ED', 3.2, 4, 1.2);
+    lamp.position.set(0, H - 0.22, 0.1);
     g.add(lamp);
   }
   return { group: g, handle, buttons, leaves, lamp, slot, door: { ...CAR_DOORS[stop.id], ajar: 0 } };
 }
-
 export function build({ zones }) {
   const m = materials();
+  const slats = slatBacking();
   const own = { decks: {}, cars: {}, doors: [], last: null };
   for (const deck of [5, 6]) own.decks[deck] = corridor(zones[`deck${deck}`], m, deck);
   const alerts = { deck5: own.decks[5].alert, deck6: own.decks[6].alert, none: alarm([]) };
   for (const stop of STOPS) {
-    const made = car(zones[stop.zone], m, stop, alerts);
+    const made = car(zones[stop.zone], m, stop, alerts, slats);
     if (made.lamp && alerts[stop.zone]) alerts[stop.zone].lamps.push({ light: made.lamp, white: made.lamp.color.clone(), power: made.lamp.intensity });
     own.cars[stop.id] = made;
     own.doors.push({ ...made.door, leaves: made.leaves, wide: DOOR / 2 });
