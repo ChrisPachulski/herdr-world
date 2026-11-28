@@ -36,7 +36,10 @@ export const UNDER_NOSE = [0, 0, STAIR.foot + 2.2];
 export const IN_HOLD = [0, H, 4.6];
 export const HOLD_ROUND = [[-0.35, H, 3.3], [-0.6, H, 2.0], [0, H, 1.7]];
 export const UP_COMPANION = [[0, H, COMPANION.foot - 0.1], [0, 0, COMPANION.head - 0.15]];
-export const BACK_WELL = [[-1.5, 0, 0.3], [-0.8, 0, 0.3], [-0.8, 0, -2.65], [0, 0, -2.65]];
+// Aft past the well in the lane between its rail and the service well, taken closely (tol 0.15 where
+// it is walked). A slow page overshoots a waypoint by a stride, so the lane is entered heading aft
+// along it, never across it toward the rail.
+export const BACK_WELL = [[-1.5, 0, 0.3], [-1.05, 0, 0.3], [-0.83, 0, -0.6], [-0.83, 0, -2.68], [0, 0, -2.68]];
 export const DOWN_COMPANION = [[0, 0, COMPANION.head - 0.15], [0, H, COMPANION.foot + 0.25], [0, H, 2.6], [0, H, 4.6]];
 
 // A Planet Express ship berthed in this page, on this machine's bay, lending the sessions of a live
@@ -137,10 +140,10 @@ export function reacher(page, { wait, press, point }) {
         });
         return out.slice(0, 40);
       }, part);
-      for (let round = 0; round < 2 && pointing !== id; round += 1) {
+      for (let round = 0; round < 3 && pointing !== id; round += 1) {
         for (const [x, y] of spots) {
           await page.mouse.move(x, y);
-          await wait(120 + 200 * round);                            // a slow page needs a frame or two to hover
+          await wait(120 + 300 * round);                            // a slow page needs a frame or two to hover; a loaded machine, more
           pointing = (await rep(page)).pointing;
           if (pointing === id) break;
         }
@@ -218,7 +221,11 @@ export default async ({ page, wait, shot, press, point }) => {
   await face(page, [-2.45, 1.4, AIRLOCK_Z], 0);
   await wait(800);
   await picture('pe-3-hatch-room');
-  await leg('round the well to the airlock door', await route(page, [[-0.8, 0, -2.65], [-0.8, 0, AIRLOCK_Z], [-1.9, 0, AIRLOCK_Z]], { label: 'airlock', tol: 0.3 }), 'hatch');
+  // Clear of the companionway's rail first, whatever tread the climb ended on (a climb that stops at
+  // z -2.51 has the rail's corner beside the feet): aft of the well, out to the lane between it and
+  // the service well, closely, and only then forward to the airlock.
+  const aft = await route(page, [[0, 0, -2.68], [-0.6, 0, -2.68], [-0.83, 0, -2.2]], { label: 'airlock aft', tol: 0.15 });
+  await leg('round the well to the airlock door', aft.ok ? await route(page, [[-0.83, 0, AIRLOCK_Z], [-1.9, 0, AIRLOCK_Z]], { label: 'airlock', tol: 0.3 }) : aft, 'hatch');
   await worked('airlock keypad tried', 'hatch-airlock', 'pe-airlock-keypad');
   await wait(1600);
 
@@ -322,7 +329,7 @@ export default async ({ page, wait, shot, press, point }) => {
 
   // Back through the ship and out.
   await leg('out of the bridge', await route(page, [[1.15, 0, 7.9], [1.15, 0, 7.0], [0.4, 0, 6.75], [0, 0, 6.0], [0, 0, 5.8], [-0.5, 0, 5.0], [-1.0, 0, 3.0], [-1.5, 0, 1.4]], { label: 'bridge out', tol: 0.3 }), 'corridor');
-  await leg('round the well to the companionway', await route(page, BACK_WELL, { label: 'back well', tol: 0.3 }), 'hatch');
+  await leg('round the well to the companionway', await route(page, BACK_WELL, { label: 'back well', tol: 0.15 }), 'hatch');
   await leg('down the companionway into the hold', await route(page, DOWN_COMPANION, { label: 'down', tol: 0.3 }), 'hold');
   // Walking up to the doors opens them; shut them with the button, then open them with it again.
   // The doors may still be sliding from the owner's approach: let them settle before the button is used.
