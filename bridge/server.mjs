@@ -878,6 +878,17 @@ function entryOf(machine, snapshot, agent, tab, now, fresh) {
   return entry;
 }
 
+// How long a machine that answered stays as it was through bad answers. A busy Herdr now and then
+// answers a snapshot with nothing ("Unexpected end of JSON input") or not in time; on 2026-11-27,
+// with the Mac's load past 100, that came every few minutes for 11 to 88 s at a time. Each bad
+// answer emptied the machine of its spaces, and anyone in orbit round one was told it was gone.
+// Past FLAKE ms without a good answer the machine goes offline as before.
+export const FLAKE = 60000;
+export function failed(machine, error, now, rate) {
+  if (machine.online && now - (machine.lastSeen ?? 0) < FLAKE) return { nextPoll: now + (machine.source?.kind === 'local' ? rate.local : rate.remote) };
+  return { online: false, error, workspaces: [], nextPoll: now + rate.retry };
+}
+
 async function poll(machine) {
   machine.busy = true;
   const now = Date.now();
@@ -905,10 +916,7 @@ async function poll(machine) {
     machine.error = null;
     machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
   } catch (error) {
-    machine.online = false;
-    machine.error = reason(error);
-    machine.workspaces = [];
-    machine.nextPoll = now + pace().retry;
+    Object.assign(machine, failed(machine, reason(error), now, pace()));
   }
   machine.busy = false;
   publish();

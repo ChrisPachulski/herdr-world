@@ -1136,7 +1136,7 @@ export function build({ zones }) {
   add(new THREE.BoxGeometry(wall - step, 0.024, 0.018), mat.steel, (wall + step) / 2, nosing, pz + hd);
   for (const [x, z, w, d] of [[2.3, 3.86, 1.25, 0.65], [3.52, 3.86, 1.16, 0.65],
     [2.3, 4.89, 1.25, 1.33], [3.5, 4.89, 1.12, 1.33], [2.3, 5.97, 1.25, 0.78],
-    [3.47, 5.97, 1.06, 0.78], [0.07, 6.60, 1.30, 0.46]]) {
+    [3.47, 5.97, 1.06, 0.78], [-0.04, 7.3, 1.08, 0.46]]) {
     add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat.iron, x, 0.003, z);
     const face = new THREE.PlaneGeometry(w - 0.085, d - 0.085).rotateX(-Math.PI / 2);
     const uv = face.attributes.uv;
@@ -1171,12 +1171,18 @@ export function build({ zones }) {
   for (let i = 0; i < outline.length; i += 1) {
     const a = outline[i];
     const b = outline[(i + 1) % outline.length];
-    const door = ringDoors.find(({ at }) => a[0] === at[0] && b[0] === at[0]);
+    // A ring door stands in this stretch of wall when its middle lies on it.
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dir = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+    const along = ([x, , z]) => (x - a[0]) * dir[0] + (z - a[1]) * dir[1];
+    const door = ringDoors.find(({ at }) => along(at) > 0 && along(at) < long
+      && Math.abs((at[0] - a[0]) * dir[1] - (at[2] - a[1]) * dir[0]) < 1e-3);
     if (door) {
       const half = door.span[0] / 2;
-      const dir = Math.sign(b[1] - a[1]);
-      bulkhead(a, [a[0], door.at[2] - dir * half], i);
-      bulkhead([a[0], door.at[2] + dir * half], b, i + 8);
+      const t = along(door.at);
+      const to = (s) => [a[0] + s * dir[0], a[1] + s * dir[1]];
+      bulkhead(a, to(t - half), i);
+      bulkhead(to(t + half), b, i + 8);
     } else bulkhead(a, b, i);
   }
 
@@ -1186,8 +1192,8 @@ export function build({ zones }) {
     const [x, , z] = door.at;
     const [half, tall] = [door.span[0] / 2, door.span[1]];
     const out = [-Math.sin(door.facing), 0, -Math.cos(door.facing)];
-    const across = [0, 0, 1];
-    const on = (s, y, d = 0) => [x + d * out[0], y, z + s];
+    const across = [Math.cos(door.facing), 0, -Math.sin(door.facing)];
+    const on = (s, y, d = 0) => [x + d * out[0] + s * across[0], y, z + d * out[2] + s * across[2]];
     const rise = tall - half;
     const curve = (r, n) => Array.from({ length: n + 1 }, (_, i) => {
       const a = -Math.PI / 2 + Math.PI * i / n;
@@ -1239,7 +1245,7 @@ export function build({ zones }) {
     add(new THREE.CylinderGeometry(radius, radius, 5.14, 8, 1, true), material, x, HIGH - 0.15, 4.6, 0, Math.PI / 2);
   }
   const services = bin();
-  for (const [x, z, dx] of [[0.36, 6.82, 0.31], [1.24, 6.78, 0.38], [4.21, 6.8, -0.68]]) {
+  for (const [x, z, dx] of [[0.36, 7.25, 0.31], [1.24, 6.85, 0.38], [4.21, 6.8, -0.68]]) {
     ribbedHose(services, [[x + dx, HIGH - 0.11, z - 0.68], [x + 0.52 * dx, HIGH - 0.12, z - 0.06],
       [x, HIGH - 0.33, z], [x, 1.76, z + 0.22], [x, 1.66, z + 0.28]], 0.038, 0.115, 6);
   }
@@ -1249,12 +1255,12 @@ export function build({ zones }) {
     add(new THREE.BoxGeometry(long, 0.019, wide), lens, x, HIGH - 0.082, z);
   };
   for (const z of [3.19, 3.86, 4.48]) strip(4.0, z, 0.72, 0.16);
-  strip(-0.23, 5.64, 0.7, 0.16, doorLens);
+  strip(-0.23, 6.68, 0.7, 0.16, doorLens);
   strip(2.8, 4.84, 0.8, 0.15);
   strip(1.73, 2.88, 0.78, 0.14);
 
   const warning = new THREE.Mesh(new THREE.SphereGeometry(0.067, 10, 5, 0, TAU, Math.PI / 2, Math.PI / 2), basic('#3A0E0A'));
-  warning.position.set(-0.4, HIGH - 0.05, 5.52);
+  warning.position.set(-0.4, HIGH - 0.05, 6.56);
   zone.add(warning);
 
   // The dejarik table (26, 27, 28): a drum pedestal on a low plinth, a round top with a rolled
@@ -1746,7 +1752,7 @@ export function build({ zones }) {
   const lamps = [
     ['#FFF0DB', 3.0, 4.2, [tx + 0.96 * Math.sin(TABLE_FACE), 1.84, tz + 0.96 * Math.cos(TABLE_FACE)]],
     ['#D2DCEA', 2.4, 3.8, new THREE.Vector3(0, 2.1, 1.1).applyMatrix4(st).toArray()],
-    ['#E2EAF6', 3.2, 4.8, [-0.28, 2.25, 5.67], doorLens],
+    ['#E2EAF6', 3.2, 4.8, [-0.28, 2.25, 6.71], doorLens],
     ['#DCE6F4', 3.6, 4.2, [3.76, 2.24, 4.03]],
   ];
   for (const [colour, power, reach, [x, y, z], lens] of lamps) {
