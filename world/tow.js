@@ -244,6 +244,12 @@ export function createTow(scene, door) {
       for (const tow of [...tows]) if (tow.craft === craft) dock(tow);
     },
     busy: () => tows.size > 0,
+    // Skip to the end (the owner pressed Skip): every ship on its way in stands on its berth and
+    // every ship on its way out is gone into the stores, at once. The doors then shut at their pace.
+    rush() {
+      for (const tow of [...tows]) finish(tow);
+      lane = null;
+    },
     // What each tow is doing, for checking from the console: its leg, how far into it, where
     // the hull is, whether it has the lane, and the doors.
     peek: () => [...tows].map((tow) => ({ hull: tow.craft.uuid, inward: tow.inward, leg: tow.leg < 0 ? 'wait' : tow.legs[tow.leg]?.kind ?? 'end', t: +tow.t.toFixed(2), at: tow.at.toArray().map((v) => +v.toFixed(1)), lane: lane === tow, door: +door.open.toFixed(2) })),

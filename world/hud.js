@@ -1336,10 +1336,11 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tools: [
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
+      { id: 'skip-tow', name: 'Skip the towing: ships straight onto their berths', key: 'Space', icon: 'skip', act: () => fleet.rush(), when: () => started && fleet.towing() },
     ],
     keys: [
       { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
-      { title: 'Going places', rows: [['N / Tab', 'Answer the waiting agent you face, or go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship']] },
+      { title: 'Going places', rows: [['N / Tab', 'Answer the waiting agent you face, or go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
     ],
     meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
   };
@@ -1483,6 +1484,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       else nextNeed();
     } else if (/^Digit[1-5]$/.test(event.code)) {
       travel(Number(event.code.slice(5)) - 1);
+    } else if ((event.code === 'Space' || event.code === 'Enter') && !typing(event.target) && fleet.towing()) {
+      // Skip the droids' towing, as Space skips a flight: every ship straight onto its berth or into the stores.
+      event.preventDefault();
+      fleet.rush();
     }
   });
   // With the mouse captured, a click does what F does: open the agent or board the ship.
