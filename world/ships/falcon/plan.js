@@ -310,16 +310,25 @@ export const headroom = (r) => {
 // it, in one colour throughout (kit.js DOOR_LAMP; 17, 19, 25). The opening's width and height.
 export const ARCH = { open: 1.6, high: 2.0, lamps: 5 };
 
-// The forward hold closes the annulus. The starboard aft corner clears the gun-well throat.
+// The forward hold closes the annulus. The starboard aft corner clears the gun-well throat. Each
+// ring door sits where the corridor's middle line meets the hold's wall, so the corridor runs
+// straight in (the owner, 2026-11-27: the doors had sat at its inner edge, off to one side of a
+// blank end); for the starboard one the hold's back wall angles out to the corridor's outer side.
+// The port corridor meets the x = 4.6 wall at 47 degrees, so its door stands square across the
+// corridor's end instead, as far into the hold as brings its inner end to that wall, and a small bay
+// of the hold reaches out behind it. x[1] is still the port wall the raised platform meets.
+const PORT_END = 0.82;
+const PORT_IN = (RING.r0 * Math.sin(PORT_END) - 4.6) / Math.cos(PORT_END);
+const portEnd = (r) => { const [x, , z] = ring(PORT_END, r); return [x - PORT_IN * Math.cos(PORT_END), z + PORT_IN * Math.sin(PORT_END)]; };
 export const HOLD_FOOTPRINT = {
   x: [-1.1, 4.6],
-  z: [2.0, 7.2],
+  z: [2.0, 8.3],
   high: 2.55,
   platform: { at: [3.51, 2.87], half: [0.75, 0.62], rise: 0.16 },
-  outline: [[0.34, 2], [4.6, 2], [4.6, 7.2], [-1.1, 7.2], [-1.1, 5.38]],
+  outline: [[0.34, 2], [4.6, 2], portEnd(RING.r0), portEnd(RING.r1), [4.6, 7.2], [1.3, 7.2], [-1.1, 8.3], [-1.1, 5.38]],
   ringDoors: [
-    { id: 'hold-door', at: [-1.1, 0, 6.34], span: [ARCH.open, 2.2], facing: -Math.PI / 2, bearing: -0.224 },
-    { id: 'hold-port-door', at: [4.6, 0, 5.2], span: [ARCH.open, 2.2], facing: Math.PI / 2, bearing: 0.82 },
+    { id: 'hold-door', at: [-1.1, 0, 7.38], span: [ARCH.open, 2.2], facing: -Math.PI / 2, bearing: -0.224 },
+    { id: 'hold-port-door', at: [portEnd(RING.mid)[0], 0, portEnd(RING.mid)[1]], span: [ARCH.open, 2.2], facing: Math.PI / 2 + PORT_END, bearing: PORT_END },
   ],
 };
 
@@ -328,20 +337,24 @@ export const HOLD_JOINS = HOLD_FOOTPRINT.ringDoors.map((door, i) => {
   const side = i === 0 ? -1 : 1;
   const [x, , z] = door.at;
   const half = door.span[0] / 2;
+  // `s` across the door and `d` on into the hold from its middle; `far` the way across to the outer wall.
+  const across = [Math.cos(door.facing), Math.sin(door.facing)];
+  const off = (s, d = 0) => [x + s * across[0] - d * Math.sin(door.facing), 0, z - s * across[1] - d * Math.cos(door.facing)];
+  const far = Math.hypot(...off(1)) > Math.hypot(...off(-1)) ? 1 : -1;
   const inner = ring(door.bearing, RING.r0);
   const outer = ring(door.bearing, RING.r1);
   const xy = ([px, , pz]) => [px, pz];
   const edge = door.bearing + side * 0.018;
   const floor = [
     xy(ring(edge, RING.r0 + 0.52)), xy(ring(edge, RING.r1 - (i === 0 ? 0.46 : 0.35))),
-    [x - side * 0.1, z + 0.28], [x - side * 0.1, z - 0.28],
+    xy(off(far * 0.28, 0.1)), xy(off(-far * 0.28, 0.1)),
   ];
   return {
     ...door,
-    inner: [inner, [x, 0, z - half]],
-    outer: [outer, [x, 0, z + half]],
+    inner: [inner, off(-far * half)],
+    outer: [outer, off(far * half)],
     floor,
-    landing: [ring(door.bearing + side * 0.055, RING.mid), ring(door.bearing, RING.mid), [x, 0, z], [x - side * 0.49, 0, z]],
+    landing: [ring(door.bearing + side * 0.055, RING.mid), ring(door.bearing, RING.mid), [x, 0, z], off(0, 0.49)],
   };
 });
 export const RING_LIMITS = [HOLD_JOINS[1].bearing, HOLD_JOINS[0].bearing + TAU];
@@ -653,14 +666,14 @@ const HOLD_AREAS = [
     name: 'Main hold',
     zone: 'hold',
     origin: [1.9, 0, 4.6],
-    budget: 32000,
+    budget: 32600,
     lights: 4,
     spawn: { at: [2.78, 0, 4.1], facing: 1.1 },
     shapes: [
-      { kind: 'poly', y: 0, holes: [HOLD_PLATFORM], points: [[0.54, 2.29], [4.27, 2.29], [4.27, 6.91], [-0.83, 6.91], [-0.83, 5.48]] },
+      { kind: 'poly', y: 0, holes: [HOLD_PLATFORM], points: [[0.54, 2.29], [4.27, 2.29], [4.27, 4.62], [5.64, 5.9], [4.5, 6.91], [1.26, 6.91], [-0.83, 7.87], [-0.83, 5.48]] },
       HOLD_PLATFORM,
       ...HOLD_FOOTPRINT.ringDoors.map(({ at: [x, , z], facing }) => ({
-        kind: 'rect', at: [x - 0.28 * Math.sin(facing), z], half: [0.27, 0.3], turn: facing, y: 0,
+        kind: 'rect', at: [x - 0.28 * Math.sin(facing), z - 0.28 * Math.cos(facing)], half: [0.27, 0.3], turn: facing, y: 0,
       })),
     ],
     blocks: [
@@ -671,7 +684,7 @@ const HOLD_AREAS = [
         r: 0.21,
       })),
       { at: HOLD.bench.at, half: [0.37, 0.63], turn: HOLD.bench.turn },
-      { at: [4.29, 3.89], half: [0.43, 0.91] },
+      { at: [4.29, 3.91], half: [0.43, 0.97] },          // the shelves, past their end post at the bay's corner
       { at: HOLD.console.at, half: [0.76, 0.34], turn: HOLD.console.turn },
       { at: [1.51, 2.43], half: [1.17, 0.36] },
       { at: [1.51, 3.39], half: [0.32, 0.15] },
@@ -680,8 +693,8 @@ const HOLD_AREAS = [
       { at: [2.75, 6.95], half: [1.05, 0.32] },
     ],
     anchors: {
-      door: { at: [-0.73, 0, 6.34], facing: Math.PI / 2 },
-      portDoor: { at: [4.2, 0, 5.2], facing: -Math.PI / 2 },
+      door: { at: [-0.73, 0, 7.38], facing: Math.PI / 2 },
+      portDoor: { at: [5.06, 0, 5.52], facing: PORT_END - Math.PI / 2 },
       table: { at: seatAt(...HOLD.table.at, HOLD.table.face, -1.6, 0), facing: HOLD.table.face + Math.PI },
       shelves: { at: [3.15, 0, 3.84], facing: -Math.PI / 2 },
       console: { at: [3.55, HOLD_PLATFORM.y, 3.47], facing: 0 },
@@ -1035,7 +1048,7 @@ export const DOORWAYS = {
 export const BUDGET = {
   ramp: 36000,                                          // the ramp, the way in and the whole ring corridor with its arches
   cockpit: 35000,                                       // the tube and the cockpit
-  hold: 32000,
+  hold: 32600,                                          // with the angled corner at the starboard door and the bay behind the port one
   turrets: 23000,                                       // the well, its padded shaft and the two pods
   smuggling: 4000,
   quarters: 29000,                                      // the bunks, the engine room and the access bay

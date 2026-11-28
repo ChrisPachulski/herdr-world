@@ -2,16 +2,18 @@ export const meta = {
   name: 'ship-reference',
   description: 'Rework one ship against frames of its source footage: references, matched shots, audit, plan, build, verify, judge, fix',
   phases: [
-    { title: 'References', detail: 'frames of the ship from its source, inside and out' },
+    { title: 'References', detail: 'frames of the ship from its source, inside and out', model: 'sonnet' },
+    { title: 'Concepts', detail: 'generated concept references, kept on hand (Codex image tool)', model: 'haiku' },
     { title: 'Plans', detail: 'canonical deck plans, the layout source of record', model: 'sonnet' },
-    { title: 'Match', detail: 'shots of the current ship matched to each reference frame' },
-    { title: 'Audit', detail: 'every difference from the source', model: 'fable' },
-    { title: 'Plan', detail: 'the rework, split into parts' },
-    { title: 'Build', detail: 'one agent per part, the hull among them' },
-    { title: 'Verify', detail: 'check, tests, walk, probes, fresh pairs' },
-    { title: 'Judge', detail: 'fidelity against the frames, and craft', model: 'fable' },
-    { title: 'Fix', detail: 'apply findings, re-verify' },
-    { title: 'Rejudge', detail: 'final verdict', model: 'fable' },
+    { title: 'Match', detail: 'shots of the current ship matched to each reference frame', model: 'sonnet' },
+    { title: 'Score', detail: 'the fleet instrument: live ship first, the build last (Codex Sol)', model: 'haiku' },
+    { title: 'Audit', detail: 'every difference from the source (Codex Sol)', model: 'haiku' },
+    { title: 'Plan', detail: 'the rework, split into parts (Codex Sol)', model: 'haiku' },
+    { title: 'Build', detail: 'one Codex Sol lane per part, the hull among them', model: 'haiku' },
+    { title: 'Verify', detail: 'check, tests, walk, probes, fresh pairs', model: 'sonnet' },
+    { title: 'Judge', detail: 'fidelity against the frames, and craft (Codex Sol)', model: 'haiku' },
+    { title: 'Fix', detail: 'apply findings in Codex Sol, re-verify in Sonnet' },
+    { title: 'Rejudge', detail: 'final verdict (Codex Sol)', model: 'haiku' },
   ],
 }
 
@@ -139,6 +141,41 @@ const VERIFY_SCHEMA = {
   required: ['checkPass', 'testsPass', 'walkPassed', 'areasMissed', 'fps', 'pairs', 'screenshots', 'problems', 'sharedFilesTouched'],
 }
 
+// Codex Sol judges and writes the code on the owner's Codex plan (owner, 2026-11-25: Claude's weekly
+// limit stood at 80%); a Haiku agent only carries each prompt to Sol and the JSON back. Sol judges
+// harder than the Fable judges did (Mule's 40 pairs: Sol 4, Fable 7), so a run's scores compare only
+// with its own audit, never with a Fable score in runs.md. Chromium cannot start inside Codex's
+// sandbox, so the walk and the pairs stay with the Sonnet stages.
+const SOL = `${H}/judge`
+const slug = (label) => label.replace(/[^A-Za-z0-9.-]+/g, '-')
+const LANE = `
+
+You run in Codex's sandbox inside the worktree, where the browser cannot start from your shell. Photograph the ship through the herdr-rig MCP tool shoot (ship "${S.id}", frames as a comma list of board frame numbers, like "01,07"): it returns pairs, the reference frame left and the ship as your worktree builds it now on the right; open each with your image viewer. Run no walk; the Verify stage walks. Run check.mjs and the tests yourself.`
+const carry = (prompt, command, { label, phase, schema }) => {
+  const md = `${D}/sol/${slug(label)}.md`, out = `${D}/sol/${slug(label)}.json`
+  return agent(`You carry one job to Codex and bring its answer back. Do no other work, and judge nothing yourself.
+1. Use the Write tool to save the text between the lines PROMPT-START and PROMPT-END, exactly as written, to ${md}. It is ${prompt.length} characters: check with \`wc -c ${md}\` and write it again if the count differs by more than 1%.
+2. It can take an hour. Start it detached, so it outlives this call, your script and your turn: one Bash call (timeout 30000) running exactly \`mkdir -p "$(dirname ${out})" && ( nohup ${command(md, out)} > ${out}.log 2>&1 & ) ; echo started\`. Never start it any other way: an unawaited command inside a REPL script, or a background job, is killed when the script or your turn ends, and the exit file then never appears.
+   Then wait for it in the foreground, never by ending your turn (a background job stops when you give your final response): run Bash with timeout 280000 and the command \`until [ -f ${out}.exit ]; do sleep 15; done; cat ${out}.exit\`, and run that same command again each time it times out, for up to 120 minutes in all. Do not poll with sleep followed by cat, and do not answer before ${out}.exit exists.
+3. When ${out}.exit holds 0, Read ${out} and return its JSON unchanged as your structured result. When it holds anything else, start step 2 once more; if that fails too, return the error in notes or problems and leave the other fields empty or false.
+PROMPT-START
+${prompt}
+PROMPT-END`, { label, phase, schema, model: 'haiku' })
+}
+const solJudge = (prompt, opts, images) => carry(prompt, (md, out) => `bash ${SOL}/sol-judge.sh ${md} ${out} ${images.join(' ')}`, { ...opts, schema: JUDGE_SCHEMA })
+// The fleet's one scoring instrument (sol-score.sh: blind, fixed prompt, two passes averaged, logged to
+// scores.tsv): the live ship before any change and the build at the end, so runs and ships compare.
+const scoreRun = (label, pairs) => agent(`You run one script and report. Do no other work.
+Start it detached, so it outlives this call, your script and your turn: one Bash call (timeout 30000) running exactly \`mkdir -p ${D}/sol && ( nohup bash ${SOL}/sol-score.sh ${S.id} ${pairs} ${D}/sol/score-${label}.json ${label} > ${D}/sol/score-${label}.json.log 2>&1 & ) ; echo started\`. Never start it any other way: an unawaited command inside a REPL script, or a background job, is killed when the script or your turn ends, and the exit file then never appears.
+Then wait for it in the foreground, never by ending your turn (a background job stops when you give your final response): run Bash with timeout 280000 and the command \`until [ -f ${D}/sol/score-${label}.json.exit ]; do sleep 15; done; cat ${D}/sol/score-${label}.json.exit\`, and run that same command again each time it times out, for up to 40 minutes in all. Do not poll with sleep followed by cat, and do not answer before ${D}/sol/score-${label}.json.exit exists. Read ${D}/sol/score-${label}.json and return its score and passes.`, { label: `score-${label}:${S.id}`, phase: 'Score', schema: { type: 'object', properties: { score: { type: 'number' }, passes: { type: 'array', items: { type: 'number' } } }, required: ['score', 'passes'] }, model: 'haiku' })
+const solLane = (prompt, opts, schemaFile, images = []) => carry(prompt + LANE, (md, out) => `bash ${SOL}/sol-lane.sh ${D}/wt ${md} ${out} ${SOL}/${schemaFile} ${images.join(' ')}`, opts)
+// Generated concepts: for an original, the quality bar beside the photos of real craft; for a film or
+// game ship, fill-ins for the views its frames lack. The frames win wherever they differ.
+const GEN = `${R}/generated`
+const CONCEPTS = S.original
+  ? `\nGenerated concept references in ${GEN}/ (concepts.md lists them) are the quality bar for finish and detail; the references of real craft still decide what is believable.`
+  : `\nGenerated fill-ins in ${GEN}/ (concepts.md lists them) show views the source lacks; the frames win wherever they differ.`
+
 const rerun = `rerun check.mjs, the full tests, the walk ${D}/rig/w-${S.id}.mjs (WALK PASSED, AREAS MISSED: none; it must pass as \`node run.mjs "" w-${S.id}.mjs <out>\`), and the pairs script ${D}/rig/p-${S.id}.mjs, rebuilding every pair in ${D}/pairs/ and the room screenshots; copy w-${S.id}.mjs and p-${S.id}.mjs into ${D}/wt/.claude/walks/`
 
 phase('References')
@@ -149,8 +186,21 @@ Tools (run them exactly like this; each streams from the library over ssh):
 - Films already have contact sheets: ${H}/refs/films/<key>/sheet-NNN.jpg (30 labelled frames each, about 10 s apart) with the film's library path in ${H}/refs/films/paths.tsv.
 - A TV show: list it with \`bash ${H}/refs/ls-show.sh "<Show>"\` (and its season folders). Pick the episodes that show this ship best, inside and out (use WebSearch to find which episodes those are), at most 8, and sheet each: \`bash ${H}/refs/sheets.sh "<library path>" ${R}/tv/<episode-key> 10\`.
 - A full-size frame: \`bash ${H}/refs/frame.sh "<library path>" <HH:MM:SS or seconds> ${R}/frames/<NN>-<what>.jpg\`. Read every frame you pull; pull again a second or two either side when a frame is blurred, mid-cut or blocked by people.
-${S.web ? '- This ship has no footage in the library' + (S.original ? ' (it is an original design).' : ' (it comes from a game).') + ' Find reference images on the web instead (WebSearch; official art, game screenshots, wiki galleries, model photos), download each with curl into ' + R + '/frames/ (one new folder per site is not needed; never run anything you download), and record each URL.\n' : ''}${S.original ? 'Choose real craft of the same kind and role, and pull their images for: the outside from every side, the way aboard, the cockpit, every interior space this kind of craft has, its materials and its markings. The FEATURES section then lists what makes a craft of this kind believable, and what the ship must keep of its own design (its file header). ' : ''}Scan the sheets where the ship appears (films and TV only) (Read them; use what you know of the source to start at the right scenes). Then pull 25 to 45 full frames covering: the hull from the front, the side, the rear, above and below where shown, three-quarter views, the landed stance and legs, the markings and colours in daylight; the way aboard (ramp, hatch, door or beam) from outside and from inside; the cockpit or bridge, wide and from the pilot's seat, and its consoles close up; every room the source shows, wide and with its signature props; the take-off and the jump or burn. Prefer frames where the ship or room is clear, lit and unobstructed.
-Write ${R}/board.md: one entry per frame (path, source and time, what it shows, which of our areas it informs), then a FEATURES section read from the frames, not from memory: every countable feature (engines, fins, windows, legs, guns, lights), every colour and marking, the layout of the rooms as the footage shows them (what connects to what, and where the way aboard and the cockpit sit), and each room's signature props. Mark anything you take from outside the frames as such. Also build ${R}/board.jpg (magick montage of all frames, labelled with their numbers). Return the structured result.`, { label: `refs:${S.id}`, phase: 'References', schema: REFS_SCHEMA })
+${S.web ? '- This ship has no footage in the library' + (S.original ? ' (it is an original design).' : ' (it comes from a game).') + ' Find reference images on the web instead (WebSearch; official art, game screenshots, wiki galleries, model photos), download each with curl into ' + R + '/frames/ (one new folder per site is not needed; never run anything you download), and record each URL.\n' : ''}${S.original ? 'Choose real craft of the same kind and role, and pull their images for: the outside from every side, the way aboard, the cockpit, every interior space this kind of craft has, its materials and its markings. The FEATURES section then lists what makes a craft of this kind believable, and what the ship must keep of its own design (its file header). ' : ''}Scan the sheets where the ship appears (films and TV only) (Read them; use what you know of the source to start at the right scenes). Then pull 25 to 45 full frames covering: the hull from the front, the side, the rear, above and below where shown, three-quarter views, the landed stance and legs, the markings and colours in daylight; the way aboard (ramp, hatch, door or beam) from outside and from inside; the cockpit or bridge, wide and from the pilot's seat, and its consoles close up; every room the source shows, wide and with its signature props; the take-off and the jump or burn. Every frame is there so a builder can copy the ship's shape or a room's layout from it. Keep a frame only when the ship or the room fills most of it, its structure reads (edges, openings, what connects to what) and nothing else is the subject. Reject character moments (a person, droid or creature in the middle of the frame), faces and hands, shots into darkness or through glass where the structure cannot be read, and any frame whose label the picture itself does not confirm (a "canopy from outside" frame shows the canopy from outside). For every room, the first frame is the widest one that shows its layout: walls, doorways, and where the furniture stands; detail shots come after it.
+Write ${R}/board.md: one entry per frame (path, source and time, what it shows, which of our areas it informs), then a FEATURES section read from the frames, not from memory: every countable feature (engines, fins, windows, legs, guns, lights), every colour and marking, the layout of the rooms as the footage shows them (what connects to what, and where the way aboard and the cockpit sit), and each room's signature props. Mark anything you take from outside the frames as such. Also build ${R}/board.jpg (magick montage of all frames, labelled with their numbers). Return the structured result.`, { label: `refs:${S.id}`, phase: 'References', schema: REFS_SCHEMA, model: 'sonnet' })
+
+phase('Concepts')
+const views = S.original
+  ? ['01-hull-front: the hull from three-quarters front, landed', '02-hull-side: the hull in side profile, landed', '03-hull-rear: the hull from three-quarters behind, engines and stern', '04-way-aboard: the way aboard from outside, open', '05-cockpit: the cockpit or bridge from the pilot seat', ...(refs?.covered ?? []).filter((c) => !/hull|exterior|outside|cockpit|bridge/i.test(c)).slice(0, 4).map((c, i) => `${String(6 + i).padStart(2, '0')}-room: ${c}, wide`)]
+  : (refs?.gaps ?? []).slice(0, 4).map((g, i) => `${String(i + 1).padStart(2, '0')}-gap: ${g}`)
+if (views.length) {
+  await agent(`You run one script and report. Do no other work.
+1. Write ${GEN}/views.txt with exactly these lines, each as the part before the first ": " (spaces made hyphens), a TAB, then the rest:
+${views.join('\n')}
+2. Start it detached, so it outlives this call, your script and your turn: one Bash call (timeout 30000) running exactly \`mkdir -p ${GEN} && ( nohup bash ${SOL}/sol-images.sh ${GEN} ${R}/board.md ${GEN}/views.txt "${S.name}, after ${S.after}" > ${GEN}/sol-images.log 2>&1 & ) ; echo started\`. Never start it any other way: an unawaited command inside a REPL script, or a background job, is killed when the script or your turn ends, and the exit file then never appears.
+   Then wait for it in the foreground, never by ending your turn (a background job stops when you give your final response): run Bash with timeout 280000 and the command \`until [ -f ${GEN}/.exit ]; do sleep 15; done; cat ${GEN}/.exit\`, and run that same command again each time it times out, for up to 60 minutes in all. Do not poll with sleep followed by cat, and do not answer before ${GEN}/.exit exists.
+3. Read ${GEN}/concepts.md and return it as notes.`, { label: `concepts:${S.id}`, phase: 'Concepts', schema: { type: 'object', properties: { notes: { type: 'string' } }, required: ['notes'] }, model: 'haiku' })
+}
 log(`${S.id}: ${refs?.frames ?? 0} reference frames, ${(refs?.gaps ?? []).length} gaps`)
 
 phase('Plans')
@@ -161,27 +211,31 @@ const match = await agent(`${CTX}
 The reference board is ${R}/board.md (Read it and every frame in it). Your job: MATCHED SHOTS of the ship as it is now, no ship code changes.
 1. If ${D}/rig/w-${S.id}.mjs does not exist, write it, modelled on w-falcon.mjs: board the ship as it boards now, walk every area of its plan (REACHED lines, AREAS MISSED line, WALK PASSED/FAILED line), work each control once (point(part) for controls the owner must reach from a seat or a tight spot), take off and return, walk back out. Do any browser-local berth inside the walk itself, so \`node run.mjs "" w-${S.id}.mjs <out>\` passes as is. Run it; fix the walk (never the ship) until it passes.
 2. Write ${D}/rig/p-${S.id}.mjs: for each board frame, put the camera where it best matches that frame's view of our ship (outside: orbit the berthed hull at the frame's angle and framing; inside: board, stand where the frame's camera stands, look where it looks; the seat view from the seat) and shoot ${D}/ours/<NN>.png. Then for each NN build ${D}/pairs/<NN>.jpg: the reference frame left, ours right, the same height (magick: both -resize x600, +append, label each half). Frames with nothing in our ship to match (a room we lack) still get a pair with ours showing the nearest place, labelled "missing".
-3. Read every pair. Copy both scripts into ${D}/wt/.claude/walks/. Return the structured result.`, { label: `match:${S.id}`, phase: 'Match', schema: MATCH_SCHEMA })
+3. Read every pair. Copy both scripts into ${D}/wt/.claude/walks/. Return the structured result.`, { label: `match:${S.id}`, phase: 'Match', schema: MATCH_SCHEMA, model: 'sonnet' })
+
+phase('Score')
+const scoreLive = await scoreRun('live', `${D}/pairs`)
+log(`${S.id}: live ship scores ${scoreLive?.score ?? '?'} on the fleet instrument`)
 
 phase('Audit')
-const audit = await agent(`You are an independent judge in herdr-world, a three.js world. The ship is ${S.name}, modelled on ${S.after}. The owner called it subpar against ${SOURCE}. Read ${R}/board.md, then every pair in ${D}/pairs/ (reference frame left, our ship right): ${(match?.pairs ?? []).join(', ')}. Code is in ${D}/wt/world/ships/${S.id}/ and ${D}/wt/world/ships/${S.id}.js.
-${S.original ? 'It is an original design and must stay one; judge it against the TARDIS interior (world/ships/tardis/, the standard of care) and against how real craft of its kind look and work. List everything that makes it thin, unbelievable or unfinished,' : 'List every difference a fan of the source would notice,'} pair by pair, then across the ship: silhouette and proportions; every countable feature and its count; colours, markings, weathering; the landed stance; the way aboard; the cockpit or bridge (shape, seats, consoles, windows, what the pilot sees); every room's shape, size, layout and connections; each room's signature props; lighting and materials; the take-off and jump or burn; rooms the source shows that we lack, and rooms we have that the source does not. "must" = a fan would call it wrong or missing, or it is a signature element of the ship. "should" = it would make it closer. Name the frame for each. Score how close it is to the source today, 0-10. Return structured; verdict is always "fix" in this audit.`, { label: `audit:${S.id}`, phase: 'Audit', schema: JUDGE_SCHEMA, model: 'fable' })
+const audit = await solJudge(`You are an independent judge in herdr-world, a three.js world. The ship is ${S.name}, modelled on ${S.after}. The owner called it subpar against ${SOURCE}. Read ${R}/board.md, then every pair in ${D}/pairs/ (reference frame left, our ship right): ${(match?.pairs ?? []).join(', ')}. Code is in ${D}/wt/world/ships/${S.id}/ and ${D}/wt/world/ships/${S.id}.js.
+${S.original ? 'It is an original design and must stay one; judge it against the TARDIS interior (world/ships/tardis/, the standard of care) and against how real craft of its kind look and work. List everything that makes it thin, unbelievable or unfinished,' : 'List every difference a fan of the source would notice,'} pair by pair, then across the ship: silhouette and proportions; every countable feature and its count; colours, markings, weathering; the landed stance; the way aboard; the cockpit or bridge (shape, seats, consoles, windows, what the pilot sees); every room's shape, size, layout and connections; each room's signature props; lighting and materials; the take-off and jump or burn; rooms the source shows that we lack, and rooms we have that the source does not. "must" = a fan would call it wrong or missing, or it is a signature element of the ship. "should" = it would make it closer. Name the frame for each. Score how close it is to the source today, 0-10. Return structured; verdict is always "fix" in this audit.${CONCEPTS}`, { label: `audit:${S.id}`, phase: 'Audit' }, [`${D}/pairs`, GEN])
 const auditFixes = audit?.fixes ?? []
 log(`${S.id}: audit ${audit?.score ?? '?'}/10, ${auditFixes.filter((f) => f.severity === 'must').length} must, ${auditFixes.filter((f) => f.severity === 'should').length} should`)
 
 phase('Plan')
-const plan = await agent(`${CTX}${ShipSpec}${KEEP}
+const plan = await solLane(`${CTX}${ShipSpec}${KEEP}${CONCEPTS}
 The reference board is ${R}/board.md; the pairs are in ${D}/pairs/. The audit found (score ${audit?.score}/10):
 ${JSON.stringify(auditFixes, null, 1)}
-Your job: PLAN the rework and do the core. Write ${D}/design.md (the source of record for the builders): for every area, what it becomes and which frames it follows, with real dimensions read from the frames (scale from a door, a seat or a person); the floor plan and connections as the source has them; the hull changes; the way aboard and the seat; the flight; lighting and materials; triangle and light budgets per area. Split the building into part files, each owning its areas and the audit findings for them (at most 5 parts; the hull is a part of its own whenever the audit found anything outside). Then do the core yourself, before the parts start: plan.js (the whole floor plan, every area and doorway, for every part), kit.js (materials and shared fittings), the entry file, boarding and flight; leave each part file loading and passing check.mjs (an existing file stays as it is until its part agent rebuilds it; a new one starts as a stub with an empty build). Run check.mjs and the full tests until both pass. Return the structured plan.`, { label: `plan:${S.id}`, phase: 'Plan', schema: PLAN_SCHEMA })
+Your job: PLAN the rework and do the core. Write ${D}/design.md (the source of record for the builders): for every area, what it becomes and which frames it follows, with real dimensions read from the frames (scale from a door, a seat or a person); the floor plan and connections as the source has them; the hull changes; the way aboard and the seat; the flight; lighting and materials; triangle and light budgets per area. Split the building into part files, each owning its areas and the audit findings for them (at most 5 parts; the hull is a part of its own whenever the audit found anything outside). Then do the core yourself, before the parts start: plan.js (the whole floor plan, every area and doorway, for every part), kit.js (materials and shared fittings), the entry file, boarding and flight; leave each part file loading and passing check.mjs (an existing file stays as it is until its part agent rebuilds it; a new one starts as a stub with an empty build). Run check.mjs and the full tests until both pass. Return the structured plan.`, { label: `plan:${S.id}`, phase: 'Plan', schema: PLAN_SCHEMA }, 'plan.schema.json', [`${D}/pairs`, GEN])
 
 phase('Build')
 const partList = (plan?.parts ?? []).filter((p) => !/(^|\/)(plan|kit)\.js$/.test(p.file) && !p.file.endsWith(`ships/${S.id}.js`) && p.file !== `${S.id}.js`)
 if (partList.length < (plan?.parts ?? []).length) log(`${S.id}: ${(plan?.parts ?? []).length - partList.length} core files dropped from the parts`)
-const parts = await parallel(partList.map((p) => () => agent(`${CTX}${ShipSpec}${KEEP}
+const parts = await parallel(partList.map((p) => () => solLane(`${CTX}${ShipSpec}${KEEP}${CONCEPTS}
 Design: ${D}/design.md (source of record). Reference board: ${R}/board.md; the frames for your areas are named there; Read each before you build and again when you compare. The core (plan.js, kit.js, the entry file, boarding, flight) is done; do not change plan.js or kit.js unless your area cannot work otherwise, and then only additively, saying so.
 Your job: rebuild world/ships/${S.id}/${p.file} completely: areas ${p.areas.join(', ')}. ${p.brief}
-Every prop as the frames show it, every control the design lists for these areas working, within the area budgets. Other agents are building the other part files in the same worktree at the same time: touch no file but yours (and additive plan/kit changes if unavoidable). Run \`node world/ships/check.mjs ${S.id}\` until it passes. Then compare: shoot each of your areas from the camera place of its reference frames (${D}/rig/p-${S.id}.mjs shows how; take the browser lock), put each shot beside its frame and Read the pair; fix what differs, and repeat at most twice. Fix, before returning: any prop that renders as a flat dark or flat light silhouette with no edges or shading, anything lost against what stands behind it, any panel or console face left blank, any lettering that runs past its plate. Report each area's triangle count against its budget. Return the structured result.${CAP}`, { label: `part:${S.id}:${p.file}`, phase: 'Build', schema: BUILD_SCHEMA, model: 'sonnet' })))
+Every prop as the frames show it, every control the design lists for these areas working, within the area budgets. Other agents are building the other part files in the same worktree at the same time: touch no file but yours (and additive plan/kit changes if unavoidable). Run \`node world/ships/check.mjs ${S.id}\` until it passes. Then compare: call shoot with the frame numbers of your areas, open each pair, fix what differs, and repeat at most twice. Fix, before returning: any prop that renders as a flat dark or flat light silhouette with no edges or shading, anything lost against what stands behind it, any panel or console face left blank, any lettering that runs past its plate. Report each area's triangle count against its budget. Return the structured result.${CAP}`, { label: `part:${S.id}:${p.file}`, phase: 'Build', schema: BUILD_SCHEMA }, 'build.schema.json', [GEN])))
 
 phase('Verify')
 const verify1 = await agent(`${CTX}
@@ -194,12 +248,13 @@ The rework is built (design ${D}/design.md). Your job: VERIFY end to end and int
 Return the structured result with absolute paths.${CAP}`, { label: `verify:${S.id}`, phase: 'Verify', schema: VERIFY_SCHEMA, model: 'sonnet' })
 
 phase('Judge')
+const judgeImages = (v) => [`${D}/pairs`, `${D}/shots`, GEN]
 const judgePrompt = (lens, v) => `You are an independent judge of ${S.name} in herdr-world, a three.js world, modelled on ${S.after}. ${S.original ? 'It is an original design held to the TARDIS standard and made believable by real craft of its kind (the references); the owner called the last version subpar.' : 'The owner wants it as faithful to the source as possible, and called the last version subpar.'} Read the reference board ${R}/board.md, then every pair (the source frame left, our ship right): ${(v?.pairs ?? []).join(', ')}, and the room shots ${(v?.screenshots ?? []).join(', ')}. The audit before the rework found: ${JSON.stringify(auditFixes.filter((f) => f.severity === 'must'))}. Code is in ${D}/wt/world/ships/${S.id}/ and ${D}/wt/world/ships/${S.id}.js; the walk log and fps are in ${D}.
 Your lens: ${lens}
 Judge harshly, from the pairs, not from the code's intentions. "must" = blocks shipping. Verdict "ship" only if there are no musts. Score 0-10 for closeness to the source. Name the pair for each finding. Return structured.`
 const judges = await parallel([
-  () => agent(judgePrompt('FIDELITY: pair by pair, is this the ship in the frame? Silhouette, proportions, counts, colours, markings, stance, the way aboard, the cockpit, every room\'s shape, layout and props, the flight. Check each audit must is fixed.', verify1), { label: `judge-fidelity:${S.id}`, phase: 'Judge', schema: JUDGE_SCHEMA, model: 'fable' }),
-  () => agent(judgePrompt('CRAFT: lighting, materials, scale, empty or flat surfaces, z-fighting, things floating or clipping, cramped or lost detail, walkability (stalls, cracks between floor pieces, unreachable areas), controls that do not respond, frame rate against the Falcon. Read the code for bugs too.', verify1), { label: `judge-craft:${S.id}`, phase: 'Judge', schema: JUDGE_SCHEMA, model: 'fable' }),
+  () => solJudge(judgePrompt('FIDELITY: pair by pair, is this the ship in the frame? Silhouette, proportions, counts, colours, markings, stance, the way aboard, the cockpit, every room\'s shape, layout and props, the flight. Check each audit must is fixed.', verify1) + CONCEPTS, { label: `judge-fidelity:${S.id}`, phase: 'Judge' }, judgeImages(verify1)),
+  () => solJudge(judgePrompt('CRAFT: lighting, materials, scale, empty or flat surfaces, z-fighting, things floating or clipping, cramped or lost detail, walkability (stalls, cracks between floor pieces, unreachable areas), controls that do not respond, frame rate against the Falcon. Read the code for bugs too.', verify1) + CONCEPTS, { label: `judge-craft:${S.id}`, phase: 'Judge' }, judgeImages(verify1)),
 ])
 const fixes = judges.filter(Boolean).flatMap((j) => j.fixes)
 log(`${S.id}: judges ${judges.filter(Boolean).map((j) => j.score).join(' / ')}, ${fixes.filter((f) => f.severity === 'must').length} must, ${fixes.filter((f) => f.severity === 'should').length} should`)
@@ -211,20 +266,26 @@ const walked = async (v, label) => {
   log(`${S.id}: ${label} returned without a passing walk; walking it to the end`)
   const w = await agent(`${CTX}
 The last stage of ${S.name} (${label}) returned without a passing full walk on its final code. Its report: ${JSON.stringify({ walkPassed: v.walkPassed, areasMissed: v.areasMissed, problems: v.problems }).slice(0, 4000)}
-Change nothing visual. Run ${D}/rig/w-${S.id}.mjs to the end on the current code. For each failing leg decide whether the ship or the walk is wrong (a straight route through furniture an owner would walk around is the walk's fault: add the waypoint) and fix that one, then rerun the whole walk until WALK PASSED and AREAS MISSED: none; rerun check.mjs and the tests if you changed ship code; copy the walk into ${D}/wt/.claude/walks/. Return the structured result, with the last stage's pairs and screenshots.${CAP}`, { label: `walk:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA })
+Change nothing visual. Run ${D}/rig/w-${S.id}.mjs to the end on the current code. For each failing leg decide whether the ship or the walk is wrong (a straight route through furniture an owner would walk around is the walk's fault: add the waypoint) and fix that one, then rerun the whole walk until WALK PASSED and AREAS MISSED: none; rerun check.mjs and the tests if you changed ship code; copy the walk into ${D}/wt/.claude/walks/. Return the structured result, with the last stage's pairs and screenshots.${CAP}`, { label: `walk:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
   return w ? { ...v, ...w, pairs: v.pairs, screenshots: v.screenshots, sharedFilesTouched: [...(v.sharedFilesTouched ?? []), ...(w.sharedFilesTouched ?? [])] } : v
 }
 
 phase('Fix')
-const fixStage = (round, found) => agent(`${CTX}${KEEP}
+const fixCode = (round, found) => solLane(`${CTX}${KEEP}${CONCEPTS}
 ${round > 1 ? `Round ${round}. The rejudge still blocks shipping. ` : ''}Judges' findings for ${S.name}, each naming the pair or frame that shows it (fix every "must"; fix each "should" unless it conflicts with the source or the budgets, and say why if skipped; a must is not yours to skip: fix it, or show in problems the evidence that it is already met):
 ${S.notes ? 'Orchestrator notes, which settle any disagreement: ' + S.notes + '\n' : ''}${JSON.stringify(found, null, 1)}
-Design: ${D}/design.md; reference board ${R}/board.md. Read the named frames before you change anything. Apply the fixes, then ${rerun}. Return the structured result, listing in problems any finding you did not fix and why, and in sharedFilesTouched every changed file outside world/ships/${S.id}/, world/ships/${S.id}.js and .claude/walks/ as \`git status --short\` shows it.${CAP}`, { label: `fix${round > 1 ? round : ''}:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA })
+Design: ${D}/design.md; reference board ${R}/board.md. Read the named frames before you change anything. Apply the fixes, then rerun check.mjs and the full tests until both pass. Return the structured result: in notes every finding you did not fix and why; in sharedFilesTouched every changed file outside world/ships/${S.id}/, world/ships/${S.id}.js and .claude/walks/ as \`git status --short\` shows it.${CAP}`, { label: `fix${round > 1 ? round : ''}:${S.id}`, phase: 'Fix', schema: BUILD_SCHEMA }, 'build.schema.json', [`${D}/pairs`, GEN])
+const fixStage = async (round, found) => {
+  const code = await fixCode(round, found)
+  return agent(`${CTX}${KEEP}
+Round ${round} of fixes for ${S.name} was applied in Codex: ${JSON.stringify(code ?? { notes: 'the fix lane returned nothing' }).slice(0, 4000)}
+Your job: change nothing visual unless a check fails, then ${rerun}. Return the structured result; carry the fix lane's notes into problems, and list in sharedFilesTouched every changed file outside world/ships/${S.id}/, world/ships/${S.id}.js and .claude/walks/ as \`git status --short\` shows it.${CAP}`, { label: `refix${round > 1 ? round : ''}:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
+}
 const verify2 = fixes.length ? await walked(await fixStage(1, fixes), 'fix') : await walked(verify1, 'verify')
 
 phase('Rejudge')
 const finalLens = (round, last) => `FINAL${round > 1 ? ' round ' + round : ''}: fidelity and craft together. The last findings were: ${JSON.stringify(last)}. Check each "must" is fixed, against its pair. A "must" in this round is only one of: an earlier must still not fixed, a regression the fixes caused, or something that stops the walk, a control or the flight. Anything you notice for the first time is a "should", however clearly you see it; the orchestrator fixes those by hand.`
-let final = await agent(judgePrompt(finalLens(1, fixes), verify2), { label: `rejudge:${S.id}`, phase: 'Rejudge', schema: JUDGE_SCHEMA, model: 'fable' })
+let final = await solJudge(judgePrompt(finalLens(1, fixes), verify2) + CONCEPTS, { label: `rejudge:${S.id}`, phase: 'Rejudge' }, judgeImages(verify2))
 let verifyN = verify2
 const rounds = []
 for (let round = 2; round <= ROUNDS; round++) {
@@ -233,13 +294,17 @@ for (let round = 2; round <= ROUNDS; round++) {
   log(`${S.id}: round ${round}, ${musts.length} must left`)
   const v = await fixStage(round, final.fixes)
   if (v) verifyN = await walked(v, `round ${round}`)
-  const j = await agent(judgePrompt(finalLens(round, final.fixes), verifyN), { label: `rejudge${round}:${S.id}`, phase: 'Rejudge', schema: JUDGE_SCHEMA, model: 'fable' })
+  const j = await solJudge(judgePrompt(finalLens(round, final.fixes), verifyN) + CONCEPTS, { label: `rejudge${round}:${S.id}`, phase: 'Rejudge' }, judgeImages(verifyN))
   rounds.push({ round, verify: v, final: j })
   if (j) final = j
 }
 
+phase('Score')
+const scoreBuild = await scoreRun('build', `${D}/pairs`)
+log(`${S.id}: build scores ${scoreBuild?.score ?? '?'} against the live ship's ${scoreLive?.score ?? '?'} on the fleet instrument`)
+
 return {
-  id: S.id, branch: `ship-${S.id}`, worktree: `${D}/wt`,
+  id: S.id, scoreLive: scoreLive?.score, scoreBuild: scoreBuild?.score, branch: `ship-${S.id}`, worktree: `${D}/wt`,
   refs, auditScore: audit?.score, auditMusts: auditFixes.filter((f) => f.severity === 'must').length,
   plan: plan?.summary,
   sharedChanges: [...new Set([...(plan?.sharedChanges ?? []), ...parts.filter(Boolean).flatMap((p) => p.sharedFilesTouched ?? []), ...[verify1, verify2, ...rounds.map((r) => r.verify), verifyN].flatMap((v) => v?.sharedFilesTouched ?? [])])],

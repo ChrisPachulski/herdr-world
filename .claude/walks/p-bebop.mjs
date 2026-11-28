@@ -11,14 +11,14 @@
 // where it looks, and the view is drawn again from the live camera with no HUD over it. The seat
 // view is from Jet's seat at the helm, and the gate frames from it in the jump.
 //
-// The berth is made in this page before it loads, as walk-with-berth.mjs does. ImageMagick
-// (`magick`) builds the pairs. SHIP_DIR (default ~/herdr-ships/bebop) and REFS (default
+// The berth is made in this page before it loads, as walk-with-berth.mjs does. Python's Pillow
+// (python3 -I) builds the pairs, as ImageMagick is not on every machine. SHIP_DIR (default ~/herdr-ships/bebop) and REFS (default
 // ~/herdr-ships/refs/bebop) say where the pairs go and where the frames are.
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { rep, route, until, key, board, closePanel, aim, fps } from './common.mjs';
+import { rep, route, until, key, board, aim, fps } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'bebop';
@@ -33,18 +33,31 @@ const SHOTS = path.join(SHIP_DIR, 'shots');
 // the frame and the shot is the nearest place.
 const SAID = {};
 
+// The window over the view closes with Esc, and only while it is open (the page says so on the body,
+// data-panel): the panel is a fixed grid, so the rig's offsetParent test never sees it open, and an
+// Esc with none open would stand the owner up and out of the ship.
+const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => document.body.dataset.panel === 'open');
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
+
 // Outside, round the berthed hull: [NN, camera, target, fov, roll in degrees, label].
 const BERTHED = [
-  ['01', [30, 3.0, 1.0], [0, 4.0, 6.0], 40, 0, 'port bow, low (berthed; no sea)'],
-  ['02', [0, 2.2, 32], [0, 5.0, 0], 32, 0, 'head-on, low'],
-  ['03', [0, 3.0, -36], [0, 5.5, -6], 38, 0, 'straight from astern'],
-  ['06', [8, 0.6, -18], [0, 5.5, -5], 58, 0, 'from aft and low, port'],
+  ['01', [17, 3.0, 5.5], [0, 4.2, 7.5], 46, 0, 'port bow, low (berthed; no sea)'],
+  ['02', [0, 3.8, 31], [0, 4.8, 0], 30, 0, 'head-on, from the deck'],
+  ['03', [0, 3.6, -26], [0, 5.0, -6], 48, 0, 'straight from astern'],
+  ['06', [7.5, 0.8, -15.5], [3, 4.5, -6], 62, 0, 'from aft and low, port'],
   ['09', [7, 22, 15], [0, 3.0, 5.5], 46, 22, 'flight deck from above, banked'],
   ['10', [10, 4.2, 0.3], [3.7, 4.0, 0.3], 28, 0, 'the BeBop marking, port flank of the head'],
-  ['11', [5, 6.2, -1], [1.05, 8.9, -6.5], 52, 0, 'the gear on top from below, port'],
+  ['11', [6.5, 3.5, -2.0], [2.75, 6.0, -6.5], 50, 0, 'the gear on top from below, port'],
   ['12', [-9, 11, -1], [0, 8.5, -7], 46, 0, 'nearest: the powerhand on top (no anchor crane)'],
-  ['13', [30, 6, 46], [0, 3.0, 0], 30, 0, 'far (berthed; no sea)'],
-  ['24', [0, 7.7, 8.5], [0, 6.9, 2.8], 46, 0, 'the bridge glass from outside'],
+  ['13', [11, 0.7, -9], [5.2, 2.6, -6.5], 55, 0, 'missing: no landed stance on pylons (nearest: her port nacelle from low)'],
+  ['24', [0, 4.9, 8.5], [0, 4.9, 3.0], 40, 0, 'the bridge glass from outside'],
 ];
 
 // Out in orbit, round her in the system's scene: [NN, camera, target, fov, roll, burn, label].
@@ -63,7 +76,7 @@ const DECK = [
   ['16', [0.9, 3.6, 4.8], [-0.6, 4.6, 1.0], 'at the open gate, looking in'],
   ['18', [0.9, 3.6, 5.5], [0, 6.0, 3.2], 'the gate opening from outside, its head'],
   ['15', [2.4, 3.6, 8.6], [-0.4, 5.0, 3.6], 'the gate from outside, port side'],
-  ['17', [1.4, 3.6, 9.0], [-3.2, 3.2, 11.5], 'the deck edge, to starboard'],
+  ['17', [1.3, 3.6, 6.0], [1.9, 3.1, 12.0], 'the deck edge, along the port bulwark'],
   ['14', [0, 3.6, 9.8], [0, 7.2, 3.0], 'from the deck, aft at the head, gate up'],
 ];
 
@@ -72,9 +85,9 @@ const DECK = [
 const INSIDE = [
   ['19', [0.4, 0, -1.5], [-3.5, 2.0, -9.0], 'the hangar wide, the Swordfish II'],
   ['20', [0.6, 0, -3.4], [-3.3, 1.8, -8.2], 'the Swordfish II, front three-quarter'],
-  ['22', [1.0, 0, -14.0], [-6.9, 2.2, -12.6], 'the starboard aft corner: ladder, crate, cage'],
+  ['22', [-3.2, 0, -15.5], [-6.9, 1.8, -13.2], 'the starboard aft corner: ladder, crate, cage'],
   ['21', [4.45, 4.75, -12.0], [2.7, 2.4, -6.5], 'the catwalk over the Hammerhead'],
-  ['38', [4.4, 4.75, -5.0], [2.6, 5.75, -5.0], 'the bridge door, an octagonal hatch, from the catwalk landing'],
+  ['38', [1.4, 1.3, -37.6], [1.95, 1.8, -38.65], 'the gallery\'s octagonal hatch, close, from the landing'],
   ['36', [0, 0, -27.0], [0, 1.1, -20.5], 'the pathway, looking forward'],
   ['37', [-0.2, 0, -23.5], [-0.4, 0.3, -30.5], 'the pathway, aft to the living room'],
   ['32', [-0.3, 0, -30.8], [-0.5, -0.9, -37.0], 'into the living room from the pathway door'],
@@ -85,7 +98,7 @@ const INSIDE = [
   ['34', [-1.9, -1.2, -36.4], [1.8, 1.9, -41.0], 'the gallery and its hatch from the couch'],
   ['35', [1.2, -1.2, -36.2], [3.0, 2.1, -40.0], 'the gallery rail from below'],
   ['39', [-5.3, 0, -17.2], [-5.9, 1.1, -20.0], 'the porthole door in the hangar end wall'],
-  ['45', [0.0, -1.2, -38.0], 'bebop-tv', 'the TV, on, from the armchair end', 'living-tv'],
+  ['45', [0.0, -1.2, -36.4], 'bebop-tv', 'the TV, on, from the armchair end', 'living-tv'],
   ['40', [-5.9, 0, -20.8], [-5.9, 1.2, -22.8], 'the airlock and its outer hatch'],
   ['44', [-1.1, 4.75, -3.2], 'bebop-comm-screen', 'the overhead screens'],
   ['23', [1.0, 4.75, -4.6], [0, 6.5, 0.4], 'the bridge from behind the helm'],
@@ -101,9 +114,9 @@ const WIDE = [
   ['airlock', [-5.9, 0, -20.8], [-5.9, 1.2, -22.8]],
   ['bridge', [1.8, 4.75, -4.8], [-0.5, 6.2, 0.4]],
   ['pathway', [0, 0, -21.5], [0, 1.2, -29.5]],
-  ['kitchen', [2.4, 0, -26.2], [5.5, 1.0, -28.5]],
+  ['kitchen', [-2.4, 0, -26.2], [-5.5, 1.0, -28.5]],
   ['living', [-0.3, 0, -31.0], [0.0, -1.0, -38.5]],
-  ['gallery', [2.0, 1.3, -40.3], [-1.0, 0.0, -34.0]],
+  ['gallery', [2.6, 1.3, -37.9], [-1.0, 0.0, -34.0]],
 ];
 
 export default async ({ page, wait, stand, look, press, evalIn }) => {
@@ -188,10 +201,10 @@ export default async ({ page, wait, stand, look, press, evalIn }) => {
     SAID[nn] = said;
   }
 
-  // 2. Board, up the gangway to the flight deck, roll the gate up, and the deck frames.
+  // 2. Board (she lands the owner in the hangar behind the gate), out under the gate to the flight deck, roll the gate up, and the deck frames.
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
   await closePanel(page);
-  await route(page, [[4.6, 0, 10.9], [4.6, 0, 10.1], [4.6, 0, 6.0], [3.9, 0, 4.9], [2.2, 0, 4.3], [0.4, 0, 4.1]], { label: 'up' });
+  await route(page, [[0, 0, -0.4], [0, 0, 1.0], [0.4, 0, 5.0]], { label: 'out', where: 'porch' });
   const onDeck = await rep(page);
   console.log('on deck', JSON.stringify(onDeck.feet));
   await evalIn(() => {
@@ -307,9 +320,25 @@ export default async ({ page, wait, stand, look, press, evalIn }) => {
 
   // 6. The pairs: the frame left, ours right, both 600 high, each labelled.
   mkdirSync(PAIRS, { recursive: true });
-  const font = ['/System/Library/Fonts/Supplemental/Arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].find(existsSync);
-  const half = (file, label) => ['(', file, '-resize', 'x600', '-gravity', 'North', '-background', '#151515', '-splice', '0x34',
-    ...(font ? ['-font', font] : []), '-fill', 'white', '-pointsize', '20', '-annotate', '+0+7', label, ')'];
+  const font = ['/System/Library/Fonts/Supplemental/Arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].find(existsSync) ?? '';
+  // One pair: both halves 600 high, a 34 px strip over each with its label, side by side.
+  const MAKE = [
+    'import sys',
+    'from PIL import Image, ImageDraw, ImageFont',
+    'ref, ours, out, font, l1, l2 = sys.argv[1:7]',
+    'f = ImageFont.truetype(font, 20) if font else ImageFont.load_default()',
+    'def half(path, label):',
+    '    im = Image.open(path).convert("RGB")',
+    '    im = im.resize((round(im.width * 600 / im.height), 600), Image.LANCZOS)',
+    '    cv = Image.new("RGB", (im.width, 634), (21, 21, 21))',
+    '    cv.paste(im, (0, 34))',
+    '    ImageDraw.Draw(cv).text((8, 6), label, fill="white", font=f)',
+    '    return cv',
+    'a, b = half(ref, l1), half(ours, l2)',
+    'o = Image.new("RGB", (a.width + b.width, 634))',
+    'o.paste(a, (0, 0)); o.paste(b, (a.width, 0))',
+    'o.save(out, quality=85)',
+  ].join('\n');
   const frames = readdirSync(path.join(REFS, 'frames')).filter((f) => /^\d\d-.*\.jpg$/.test(f)).sort();
   for (const frame of frames) {
     const nn = frame.slice(0, 2);
@@ -319,11 +348,8 @@ export default async ({ page, wait, stand, look, press, evalIn }) => {
       continue;
     }
     const said = SAID[nn] ?? '';
-    execFileSync('magick', [
-      ...half(path.join(REFS, 'frames', frame), `${nn} reference: ${frame.slice(3, -4)}`),
-      ...half(ours, `${nn} ours${said.startsWith('missing') ? '' : ':'} ${said}`),
-      '+append', '-quality', '85', path.join(PAIRS, `${nn}.jpg`),
-    ]);
+    execFileSync('python3', ['-I', '-c', MAKE, path.join(REFS, 'frames', frame), ours, path.join(PAIRS, `${nn}.jpg`), font,
+      `${nn} reference: ${frame.slice(3, -4)}`, `${nn} ours${said.startsWith('missing') ? '' : ':'} ${said}`]);
     console.log(`PAIR ${path.join(PAIRS, `${nn}.jpg`)}`);
   }
 };
