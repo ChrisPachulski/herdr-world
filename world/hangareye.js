@@ -15,6 +15,7 @@ import { clutterOf, solidOf, boundsOf } from './clutter.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const ROOM = 0.2;                                   // share of the ship's size kept clear round it in the frame
+const BACK = 0.5;                                   // the camera stands at least this share of the ship's size (and 3 m) from it
 const NEAR = 1.2;                                   // metres the camera keeps off anything
 // Places round the ship tried, nearest the shot's own first: turned about it (radians), drawn
 // in toward it (share of the way), raised (metres).
@@ -213,14 +214,17 @@ export function createHangarEye({ camera, aim }) {
     return p.z < CZ && Math.abs(p.x) < MOUTH.half - 2 && p.y > MOUTH.low + 1 && p.y < MOUTH.high - 1;
   }
   const sees = (field, p, craft, at = craft.at) => blocking(field, sightOfCraft(p, craft, at)).length === 0;
+  // Whether a camera at `p` stands back from the ship (`at` where it is): never under its way, so
+  // near that the hull fills the view.
+  const clear = (p, craft, at = craft.at) => p.distanceTo(at) >= Math.max(craft.size.x, craft.size.y, craft.size.z) * BACK + 3;
   // How long the place `how` gives keeps its sight of the ship from here on, in steps of AHEAD
   // (-1 if it has none now): settling onto its berth or rising off it, all the way there; else
   // over the next seconds, the ship going on as it goes now. The place stands where it is
   // (`stand`), or moves with the ship as the shot frames it.
-  function keeps(field, wall, craft, how, stand) {
+  function keeps(field, wall, craft, how, stand, roomy = true) {
     const span = Math.max(craft.size.x, craft.size.y, craft.size.z);
     const base = placed(craft, how, tried);
-    if (!room(base, wall) || !sees(field, base, craft)) return -1;
+    if (!room(base, wall) || !sees(field, base, craft) || (roomy && !clear(base, craft))) return -1;
     const to = craft.state === 'landing' ? craft.home : craft.state === 'winding' || craft.state === 'lifting' ? craft.path?.up ?? null : null;
     let kept = 0;
     for (let k = 0; k < AHEAD.length; k += 1) {
@@ -232,7 +236,7 @@ export function createHangarEye({ camera, aim }) {
         framed(future, span, { value: 0 });
         place = placed(future, how, there);
       }
-      if (!sees(field, place, craft, later)) break;
+      if (!sees(field, place, craft, later) || (roomy && !clear(place, craft, later))) break;
       kept += 1;
     }
     if (!stand) framed(craft, span, { value: 0 });
@@ -278,13 +282,14 @@ export function createHangarEye({ camera, aim }) {
     return curve.getPointAt(at, out);
   }
   // The place round the ship that keeps its sight longest, the nearest of those first: as the
-  // shot stands or moves, or for a moving shot, standing still where it is now.
-  function bestPlace(field, wall, craft) {
+  // shot stands or moves, or for a moving shot, standing still where it is now; `roomy`, only
+  // places that stand back from it all the while. Null if none has a sight of it now.
+  function bestPlace(field, wall, craft, roomy) {
     const ways = standing(craft) ? [true] : [false, true];
     let best = null;
     for (const how of TRIES) {
       for (const stand of ways) {
-        const kept = keeps(field, wall, craft, how, stand);
+        const kept = keeps(field, wall, craft, how, stand, roomy);
         if (kept > (best?.kept ?? -1)) best = { how, stand, kept };
         if (kept === AHEAD.length) return best;
       }
@@ -323,11 +328,15 @@ export function createHangarEye({ camera, aim }) {
       // In the hangar, a place inside the hall with a clear sight of the ship: the shot's own
       // while it has one, else the nearest round the ship that keeps one for the next seconds
       // (or failing that has one now), cut to; and should the camera, coming after its place,
-      // lose sight on the way, a cut to the place.
+      // lose sight on the way, a cut to the place. A place stands back from the ship where one
+      // can; when the ship comes so near the shot's place that it would fill the view, a cut to
+      // one that does, if there is one.
       if (field && shot !== 'ahead' && craft.at.z > CZ - HALL - 10) {
         const want = held ? tried.copy(held) : placed(craft, moved, tried);
-        if (!room(want, wall) || !sees(field, want, craft) || (fresh && keeps(field, wall, craft, TRIES[0], standing(craft)) < AHEAD.length)) {
-          const best = bestPlace(field, wall, craft);
+        const sight = room(want, wall) && sees(field, want, craft);
+        const close = sight && !clear(want, craft);
+        if (!sight || close || (fresh && keeps(field, wall, craft, TRIES[0], standing(craft)) < AHEAD.length)) {
+          const best = bestPlace(field, wall, craft, true) ?? (close ? null : bestPlace(field, wall, craft, false));
           if (best) {
             moved = best.how;
             held = best.stand && (best.how !== TRIES[0] || !standing(craft)) ? placed(craft, best.how, new THREE.Vector3()) : null;

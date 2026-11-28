@@ -13,7 +13,7 @@ import { SHIPS, stanceOf, setGear, leaveGround, takeGround } from './ships/index
 import { T, FACE } from './deck.js';
 import { CZ, HALL, PLAZA, at as onRing, bearing } from './bowl.js';
 import { hullOf, facing, outAlong, inAlong, outTurn, inTurn, hoverIn } from './airway.js';
-import { createRoutes } from './routes.js';
+import { createRoutes, NOW, SOON, LATER } from './routes.js';
 import { hullPieces } from './hullbox.js';
 import { sightField } from './hangareye.js';
 
@@ -66,15 +66,15 @@ export function createSorties(scene, fleet, { shadow }) {
 
   // The way out and home (airway.js): straight up off the berth, then nose first clear of
   // everything in the hall and through the mouth to the jump point. It is laid off the page's
-  // thread for the layout now (routes.js); `now` lays it at once if it is not ready.
+  // thread for the layout now (routes.js), as much as it is `want`ed; `now` lays it at once if it
+  // is not ready.
   const routes = createRoutes();
   const stamps = new WeakMap();                     // a layout -> the number it is kept under
   let laidIn = 0;
   // How far the hull reaches as its own parts move while it rises off its berth: at each share
   // of the rise, its parts' boxes in its own coordinates ([share, [[turn, min, max]]], hullbox.js
-  // hullPieces). Found once, as it starts to
-  // wind up on its berth: its flight's hangar hook posed through the lift, then back at rest for
-  // the wind-up to take on from.
+  // hullPieces). Found once, as it starts to wind up on its berth: its flight's hangar hook posed
+  // through the lift, then back at rest for the wind-up to take on from.
   function liftPoses(ship) {
     if (ship.liftPoses || !ship.hangar) return;
     const parts = ship.craft.userData.parts;
@@ -93,7 +93,7 @@ export function createSorties(scene, fleet, { shadow }) {
     if (ship.sight?.plan !== plan) ship.sight = { plan, all: sightField(plan, ship.berth), aside: sightField(plan, ship.berth, { aside: true }) };
     return { field: ship.aside ? ship.sight.aside : ship.sight.all, wall: plan.wall };
   }
-  function route(ship, now = false) {
+  function route(ship, { now = false, want = NOW } = {}) {
     const plan = fleet.plan();
     if (!stamps.has(plan)) {
       laidIn += 1;
@@ -101,10 +101,19 @@ export function createSorties(scene, fleet, { shadow }) {
       routes.keepOnly(laidIn);
     }
     const key = `${stamps.get(plan)}:${ship.key}`;
+    if (!now && want !== NOW && routes.known(key)) return routes.get(key);
     const ask = { home: ship.home, dock: ship.dock, own: ship.berth, hull: hullOf(ship.berth.foot, ship.hangarBounds), upright: ship.upright, lifting: ship.liftPoses ?? [] };
     if (now) return routes.now(key, plan, ask);
-    routes.ask(key, plan, ask);
+    routes.ask(key, plan, ask, want);
     return routes.get(key);
+  }
+  // Its way laid before it is wanted: while it is away, the way home; while it is on its berth,
+  // the way out, once its berth is where the layout now has it and nothing about the way waits
+  // on its taking off (its own moving parts, found then).
+  function layAhead(ship) {
+    if (!fleet.plan().berths.includes(ship.berth)) return;
+    if (ship.state === 'away') route(ship, { want: SOON });
+    else if (ship.state === 'docked' && (!ship.hangar || ship.liftPoses)) route(ship, { want: LATER });
   }
 
   // Where the launch is watched from: the plaza in front of the berth, a little above the ship's
@@ -428,7 +437,7 @@ export function createSorties(scene, fleet, { shadow }) {
     recall(key) {
       const ship = ships.get(key);
       if (!ship || ship.state !== 'away') return false;
-      ship.path = route(ship, true);                // laid while it was away, should its berth have moved
+      ship.path = route(ship, { now: true });       // laid while it was away, should its berth have moved
       if (ship.sublight) {
         const { curve } = ship.path;
         ship.dir.copy(curve.getTangentAt(1)).negate();
@@ -456,7 +465,7 @@ export function createSorties(scene, fleet, { shadow }) {
           ship.aside = working;
           fleet.aside?.(ship.key, working);
         }
-        if (ship.state === 'away') route(ship);     // its way home laid ahead, in the layout now
+        layAhead(ship);
         if (ship.state === 'docked' || ship.state === 'away') continue;
         fly(ship, dt, seconds);
         moving = true;
