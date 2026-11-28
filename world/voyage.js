@@ -65,7 +65,7 @@ const typing = (target) => target instanceof HTMLTextAreaElement || target insta
 // `launch({ machine, workspace, launcher })` starts a session in a space, and
 // `launch({ machine, ship, folder, launcher })` a new space with a ship; each resolves to what
 // the bridge said. `panelKey()` is the session whose panel is open, or null.
-export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel, panelOpen, panelKey, toast, launch, reply, newSpace }) {
+export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel, panelOpen, panelKey, toast, launch, reply, newSpace, hangar = null }) {
   const el = (id) => document.getElementById(id);
   const warp = el('warp');
   const pen = warp.getContext('2d');
@@ -1305,9 +1305,12 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     veil.style.opacity = '1';
     veil.hidden = false;
   }
+  // On the deck the same button skips the droids' towing: ships brought out of the stores stand on
+  // their berths at once, and ships taken in are gone (fleet.js rush).
+  const towSkip = () => mode === 'base' && !panelOpen() && !!hangar?.busy();
   function rushed() {
     if (!rushing) {
-      skipButton.hidden = !skippable();
+      skipButton.hidden = !skippable() && !towSkip();
       return;
     }
     if (SCENES.includes(mode)) return;
@@ -1321,7 +1324,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
   skipButton.addEventListener('click', (event) => {
     event.stopPropagation();
-    skipAhead();
+    if (towSkip()) hangar.rush();
+    else skipAhead();
     skipButton.blur();
   });
 
