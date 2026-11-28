@@ -265,19 +265,22 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
 
   // Put the ship and the camera on the path. `late` is how much of the arrival is still to
-  // come, from 1 to 0: the ship runs in from behind, drawn out long, and the camera closes up.
+  // come, from 1 to 0: the ship runs in from behind and the camera closes up.
   const offset = new THREE.Vector3();
   const gazeAt = new THREE.Vector3();
-  function ride(seconds, late = 0, swing = 0) {
+  function ride(seconds, late = 0, swing = 0, leaving = false) {
     const craft = ship.craft;
-    craft.position.copy(path.at).addScaledVector(path.heading, -900 * late ** 2);
-    craft.quaternion.copy(facing(path.heading, ship.upright));
+    const sublight = flightOf().hangarStyle === 'sublight';
+    const run = sublight ? (leaving ? 1 : -1) * ship.span * 9 : -900;
+    if (sublight) cruise();
+    else craft.quaternion.copy(facing(path.heading, ship.upright));
+    craft.position.copy(path.at).addScaledVector(path.heading, run * late ** 2);
     if (inside() && vanishes()) {
       tumble(craft, seconds);                       // the TARDIS hangs upright and turns slowly, as it does in space
       beacon(craft.userData.parts, seconds, 0.5);   // its lamp flashing slowly
     }
     else if (ship.spins) craft.rotateY(seconds * 1.3);
-    const stretch = 1 + 14 * late ** 3;
+    const stretch = sublight ? 1 : 1 + 14 * late ** 3;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
     // `swing` turns the camera round the ship about the path's axis, the view turning with it.
     offset.copy(path.gaze).multiplyScalar(-(6 + ship.span * 1.3) - 70 * late).addScaledVector(path.n, 1.2 + ship.span * 0.28);
@@ -889,7 +892,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         drive.flight = p;
         drive.shake = 0.35 * p * p;
         circle(dt);
-        ride(seconds, Math.max(0, (p - 0.45) / 0.55) ** 2);
+        ride(seconds, Math.max(0, (p - 0.45) / 0.55) ** 2, 0, true);
         if (p === 1) {
           ship.craft.scale.set(1, 1, 1);
           jump();
@@ -988,7 +991,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   const sideAt = new THREE.Vector3();
   function shotOf(craft, span) {
     if (craft.state === 'winding' || craft.state === 'lifting') return 'berth';
-    if (craft.state === 'charging' || craft.state === 'jumping') return craft.end && craft.toward ? 'ahead' : 'chase';
+    if (craft.state === 'charging' || craft.state === 'jumping') return craft.watchBurn === 'stern' || !craft.end || !craft.toward ? 'chase' : 'ahead';
     if (craft.state !== 'outbound') return 'home';
     if (!craft.mid || shot === 'chase') return 'chase';
     wayOut.copy(craft.end).sub(craft.home).setY(0).normalize();
@@ -1028,8 +1031,11 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // Close behind and a little to one side, near enough to stay inside the hall's walls.
       rate = 4;
       across.crossVectors(craft.dir, UP).normalize();
-      wantAt.copy(craft.at).addScaledVector(craft.dir, -(span * 1.1 + 11)).addScaledVector(across, span * 0.5 + 3.5).addScaledVector(UP, span * 0.2 + 3);
-      lookAt.copy(craft.at).addScaledVector(craft.dir, span * 0.5 + 6);
+      const burning = craft.watchBurn === 'stern' && (craft.state === 'charging' || craft.state === 'jumping');
+      const focus = burning ? craft.end : craft.at;
+      wantAt.copy(focus).addScaledVector(craft.dir, -(span * 1.1 + 11)).addScaledVector(across, span * 0.5 + 3.5).addScaledVector(UP, span * 0.2 + 3);
+      lookAt.copy(focus).addScaledVector(craft.dir, burning ? 0 : span * 0.5 + 6);
+      if (burning) lookAt.addScaledVector(UP, craft.size.y * 0.4);
     } else if (shot === 'ahead') {
       // Out in space ahead of it and to one side, looking back at it, the station behind; the
       // jump flashes it past.
@@ -1560,6 +1566,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (mode === 'aboard' && listing && inside() && Math.hypot((drive.feet?.x ?? 0) - monitor.at[0], (drive.feet?.z ?? 0) - monitor.at[2]) > monitor.reach && cabin.where() === 'room') list(false);
       rushed();
       if (mode === 'base' || mode === 'aboard') return;
+      if (cosmos && ship?.craft && drive.outside === 'orbit') {
+        flightOf()?.orbitEffects?.(seconds, ship.craft.userData.parts, drive);
+      }
       t += dt;
       if (rushing) {
         t += 1e4;

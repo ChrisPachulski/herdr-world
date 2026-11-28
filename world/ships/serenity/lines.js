@@ -26,17 +26,17 @@ const TAU = Math.PI * 2;
 
 // The head: a wedge, flat-sided, its top rising from the nose to a peaked spine over the bridge's
 // back wall (the low squareness aft, drawn in sixteen flat facets, gives the spine its ridge), the
-// bridge's sections forward as the rooms are fitted to them; its underside nearly level, its nose
-// a blunt beak.
+// bridge's sections forward as the rooms are fitted to them; a dropped beak and a deeper chin
+// step into the narrower throat.
 export const HEAD = [
-  [7.4, 6.95, 2.05, 1.75, 1.25, 2.6, 5.0],
-  [8.6, 7.0, 2.1, 2.05, 1.2, 2.3, 5.0],
-  [10.0, 7.1, 2.0, 1.7, 1.15, 3.0, 4.2],
-  [11.4, 7.0, 1.85, 1.3, 1.05, 4.0, 4.0],
-  [12.6, 6.9, 1.6, 0.95, 0.95, 3.6, 3.6],
-  [13.4, 6.8, 1.3, 0.75, 0.8, 3.0, 3.0],
-  [13.85, 6.75, 0.95, 0.5, 0.6, 2.6, 2.6],
-  [14.0, 6.75, 0.8, 0.42, 0.48, 2.4, 4.0],
+  [7.4, 6.97, 1.97, 1.75, 1.33, 2.6, 4.0],
+  [8.6, 7.10, 2.14, 1.98, 1.37, 2.35, 4.0],
+  [10.0, 7.20, 2.09, 1.70, 1.19, 2.7, 3.8],
+  [11.4, 7.00, 1.85, 1.57, 0.83, 2.45, 2.35],
+  [12.6, 6.74, 1.54, 1.36, 0.71, 2.15, 2.25],
+  [13.4, 6.36, 1.16, 0.91, 0.59, 2.0, 2.4],
+  [13.85, 6.01, 0.74, 0.51, 0.37, 1.8, 2.5],
+  [14.0, 5.91, 0.48, 0.24, 0.20, 2.0, 2.6],
 ];
 // The neck: deep and wide, flat on top and at the sides, rising from where it leaves the body's top
 // to the head; the cargo door is in the body's face under its root.
@@ -44,9 +44,11 @@ export const NECK = [
   [0.6, 5.85, 2.7, 2.05, 2.05, 4.0],
   [2.2, 5.95, 2.45, 2.05, 2.1, 4.0],
   [3.5, 6.0, 2.3, 2.1, 2.2, 4.0],
-  [5.5, 6.3, 2.1, 2.05, 2.1, 4.2],
-  [6.6, 6.55, 2.05, 2.0, 1.6, 4.2],
-  [7.6, 6.95, 2.05, 1.8, 1.2, 4.0, 4.0],
+  [5.5, 6.3, 2.1, 2.05, 1.98, 3.4, 3.3],
+  [6.6, 6.55, 1.84, 1.96, 1.77, 3.0, 3.1],
+  [7.8, 6.87, 1.71, 1.82, 2.12, 3.0, 2.5],
+  [8.52, 7.0, 1.72, 1.79, 1.80, 3.0, 2.5],
+  [8.95, 7.02, 1.77, 1.60, 1.05, 2.8, 2.7],
 ];
 // The mid-body: short and fat, its belly a hand over the deck, its face cut flat at the front under
 // the neck for the cargo door; behind, it pinches in to the waist (frames 02, 06).
@@ -91,7 +93,11 @@ export function ringAt(rings, z) {
   while (i < rings.length - 2 && z > rings[i + 1][0]) i += 1;
   const [a, b] = [rings[i], rings[i + 1]];
   const k = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0])));
-  return a.map((v, j) => (j === 0 ? z : v + (b[j] - v) * k));
+  return [...a.slice(0, 6), a[6] ?? a[5]].map((v, j) => {
+    if (j === 0) return z;
+    const end = b[j] ?? b[5];
+    return v + (end - v) * k;
+  });
 }
 
 // How far a section reaches either side of the middle at height y, `inset` inside its skin.
@@ -187,12 +193,36 @@ const MID = Math.PI / 2;
 const panes = [];
 for (const side of [1, -1]) {
   const a = (from, to) => (side > 0 ? [MID - to, MID - from] : [MID + from, MID + to]);
-  panes.push({ a: a(0.06, 0.62), z: [12.75, 13.62], side });  // the low front panes, over the consoles
-  panes.push({ a: a(0.62, 1.15), z: [12.55, 13.45], side });  // round the shoulders
-  panes.push({ a: a(0.06, 0.62), z: [11.8, 12.68], side });   // the upper panes, over the seats
-  panes.push({ a: a(0.62, 1.05), z: [11.9, 12.48], side });
+  panes.push({ a: a(0.045, 0.63), z: [12.51, 13.82], side });  // the low front panes, over the consoles
+  panes.push({ a: a(0.63, 1.66), z: [12.51, 13.82], side });   // into the slope of the cheek
+  panes.push({ a: a(0.045, 0.63), z: [11.8, 12.51], side });   // the upper panes, over the seats
+  panes.push({ a: a(0.63, 1.66), z: [11.8, 12.51], side });
 }
-export const GLASS = { panes, post: { a: [MID - 0.06, MID + 0.06], z: [11.8, 13.62] } };
+export const GLASS = { panes, post: { a: [MID - 0.045, MID + 0.045], z: [11.8, 13.82] } };
+
+// Warp the head's surface stations around a single peaked windscreen. Both skins and their
+// glazing use these stations so no sliver of armor crosses an opening from the inside.
+const windscreenSweep = [[10.15, 0], [11.8, 0.67], [12.51, 0.43], [13.82, 0.31], [14, 0]];
+export function windscreenAt(a, station, out = 0) {
+  let z = station;
+  for (let i = 1; i < windscreenSweep.length; i += 1) {
+    const [z1, d1] = windscreenSweep[i];
+    if (station > z1) continue;
+    const [z0, d0] = windscreenSweep[i - 1];
+    if (station <= z0) break;
+    const k = (station - z0) / (z1 - z0);
+    z -= Math.abs(Math.cos(a)) ** 1.25 * (d0 + (d1 - d0) * k);
+    break;
+  }
+  const at = onSkin(HEAD, a, z, out);
+  const ridge = clamp((station - 12.4) / 1.42) * clamp((14 - station) / 0.18);
+  at[1] += 0.19 * ridge * Math.max(0, Math.sin(a)) ** 2;
+  return at;
+}
+
+const paneSteps = (from, to) => [from, (from + to) / 2, to];
+export const GLASS_ANGLES = panes.flatMap(({ a }) => paneSteps(...a));
+export const GLASS_STATIONS = panes.flatMap(({ z }) => paneSteps(...z));
 
 // The long canopy window along the top of the neck (frame 01): seen from outside only, over the
 // foredeck hall's ceiling.

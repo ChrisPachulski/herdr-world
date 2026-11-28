@@ -4,8 +4,8 @@
 // middle to the consoles. Two separate horseshoe consoles at the front, one wrapping each seat, their
 // rounded blue-grey bumpers round the inside, their tops crowded with switches, amber keys, small
 // screens and gauges, a dash rising before each seat with its rows of red and green lamps, and a yoke
-// standing out of each; the throttle pedestal between them; the session monitor in the stack between
-// their fronts. Two worn leather seats, a sheepskin over each back, the pilot's the right-hand
+// standing out of each, the throttle pedestal between them, and the session monitor on the pilot's
+// dash. Two worn leather seats, a sheepskin over each back, the pilot's the right-hand
 // (starboard) one. Wash's plastic dinosaurs and toy palm trees on the pilot's console. The switch
 // panel hung overhead behind the seats with the lamp under it; racks of panels with amber lamps down
 // each side wall; a station at each aft corner; the flexible ducts across the ceiling; the oval
@@ -18,13 +18,14 @@
 // material; those in kit.js's shared materials are joined again with the rest of the zone
 // (serenity.js), so the bridge draws in a few dozen calls.
 import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { HEAD, GLASS, onSkin, ringAt, topAt } from './lines.js';
-import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, HELM, COPILOT, BRIDGE, GROW, toRoom, toShip, wall } from './plan.js';
-import { LAMPS, FACE, HAN, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit, surfaces, bin, quad, block, cube, rod, pipe, mesh, hitBox, rib, section, plate, oval, painted, fill as fillLight, gate } from './kit.js';
+import { HEAD, GLASS, GLASS_ANGLES, GLASS_STATIONS, windscreenAt, ringAt, topAt } from './lines.js';
+import { ADDITIONS, AREAS as ALL, DOORWAYS as WAYS, LAYOUT, HELM, COPILOT, BRIDGE, GROW, toRoom, toShip, wall } from './plan.js';
+import { LAMPS, FACE, HAN, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit, surfaces, bin, quad, block, cube, rod, pipe, mesh, hitBox, section, plate, oval, pressureOutline, painted, fill as fillLight, gate } from './kit.js';
 import { SECONDS as BURN, shine } from './burn.js';
 
 export const AREAS = ALL.bridge;
 export const DOORWAYS = WAYS.bridge;
+export const FITTED = ['bridge-service'];
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -47,18 +48,18 @@ const Z = [0, 0, 1];
 // Measurements
 ///////////////
 
-const FLOOR = BRIDGE;                    // the bridge's floor
+const FLOOR = BRIDGE;                  // the bridge's floor
 const AFT = LAYOUT.bridge.aft;           // the bulkhead at the back, with the doorway
 const TIP = HEAD[HEAD.length - 1][0];    // the nose, in the hull
 const HULL_AFT = toShip([0, 0, AFT])[2];
 const INSET = 0.1;                       // the walls, hull metres inside the skin
-const PANE = 0.05;                       // the panes, a little further out
-const STRUT = 0.075;                     // the struts between them
-const DOOR = { wide: 1.6, high: 2.15 };  // the oval doorway at the back (plan.js hall-bridge)
+const PANE = 0.008;                      // the shared surface of the exterior and interior glass
+const STRUT = 0.026;                     // inset of the inside glazing rails
+const DOOR = { wide: 1.6, high: 2.15, rim: 0.13, deep: 0.19, round: 2.7, foot: 4, steps: 32 };
 
 // A point of the head's skin at angle a round its section (PI / 2 the top's middle, smaller toward
 // port) and hull z, `inset` hull metres inside it, in the room.
-const skin = (a, hz, inset = INSET) => toRoom(onSkin(HEAD, a, hz, -inset));
+const skin = (a, hz, inset = INSET) => toRoom(windscreenAt(a, hz, -inset));
 // The middle of the head's section at hull z, in the room.
 const middleAt = (hz) => toRoom([0, ringAt(HEAD, hz)[1], hz]);
 // The height of the head's top over room x and z, a hand inside its skin.
@@ -83,7 +84,7 @@ const RD = 1.0;
 const RE = 1.22;
 const TOP0 = 9.27;
 const TOP1 = 9.33;
-const DASH = 9.56;
+const DASH = 9.5;
 const topY = (r) => TOP0 + (TOP1 - TOP0) * clamp((r - R0) / (R1 - R0));
 const ARC = {
   pilot: { cx: LAYOUT.pilot[0], from: -80 * DEG, to: 65 * DEG, dash: [-50 * DEG, 25 * DEG] },
@@ -96,58 +97,53 @@ const rOf = ([x, z], which = 'pilot') => Math.hypot(x - ARC[which].cx, z - CZ);
 
 // The screens on the dashes: the pilot's nav to the right of the yoke, the co-pilot's AFT monitor to
 // the left of theirs, out where the pilot sees it across the bridge. [yaw, wide, high].
-const NAV = [-22 * DEG, 0.34, 0.2];
-const AFTMON = [22 * DEG, 0.34, 0.2];
+const NAV = [-27 * DEG, 0.31, 0.16];
+const AFTMON = [22 * DEG, 0.34, 0.16];
 // The scope on the pilot's console top, outboard: [yaw, r, radius].
 const SCOPE = [-52 * DEG, 0.66, 0.07];
 
 // The yokes: a column standing out of the top before each seat, a cross bar, two grips rising.
-const YOKE = { r: 0.58, high: 0.15, half: 0.13, lift: 0.12 };
+const YOKE = { r: 0.55, high: 0.105, half: 0.18, lift: 0.14 };
 // The throttle pedestal between the seats (plan.js throttle) and its twin levers.
 const PEDESTAL = { at: LAYOUT.throttle.at, half: LAYOUT.throttle.half, top: 9.05 };
 const THROTTLE = { rest: -0.42, give: -0.1, full: 0.42, long: 0.22, x: [-0.06, 0.06] };
 
 // The nose under the glass: a shelf from just before the consoles' fronts out to the skin, and the
-// stack in the middle of its front face between the consoles, which holds the session monitor
-// (plan.js monitor), lifted a little and leaning back so it shows over the consoles' inner arms.
+// stack in the middle of its front face between the consoles. The session CRT rests just right
+// of the pilot's sightline, above the dash and clear of the lower-left seat card.
 const SHELF = { y: 9.38, z: 14.08 };
 const STACK = 0.44;
-const MONITOR = { at: [LAYOUT.monitor[0], LAYOUT.monitor[1] + 0.12, SHELF.z - 0.1], size: [0.5, 0.31], lean: 0.32 };
+const MONITOR = { at: [-1.04, 9.49, 13.77], size: [0.31, 0.17], lean: 0.22 };
 
 // The switch panel hung overhead behind the seats, and the lamp under it aft (plan.js bridgeLamps).
-const OVERHEAD = { half: 0.5, z: [11.95, 12.85], low: [10.62, 10.5] };
-const LAMP = LAYOUT.bridgeLamps[0];
+const OVERHEAD = { half: 0.34, z: [11.76, 12.53], low: [10.72, 10.62] };
+const LAMP = [0, 10.4, 12.18];
 
 // The side stations (plan.js stations), and the racks along the walls between them and the consoles.
 const DESK = 9.17;
-const RACK = { z: [11.95, 12.85], front: [2.2, 1.86], low: 9.28, high: 10.1 };
+const RACK = { z: [11.86, 12.91], front: [2.1, 1.8], low: 9.28, high: 10.17 };
 
 ///////////////
 // The dinosaurs
 ///////////////
 
-// Wash's toys on the pilot's console: a brown tyrannosaur facing a dark stegosaurus (frames 42, 43),
-// a yellow allosaurus on the inner arm by the seat, and three toy palm trees. Their places, [x, z]
-// on the console top round the plan's (LAYOUT.dinos), the battle between the yoke and the line from
-// the seated eye to the session monitor, the allosaurus and a palm beyond that line, so none of
-// them stands in front of the monitor from the pilot's seat; their four poses as a click stages the battle
-// (state.count % 4): 0 at rest; 1 the tyrannosaur rears, jaw open, toward the stegosaurus; 2 the
-// stegosaurus swings round, tail up; 3 the tyrannosaur lunges and the stegosaurus tips back.
+// Wash's toys on the pilot's inboard console, clear of the yoke and the sessions display.
+// A click advances the battle by one pose. The tyrannosaur rears, the stegosaurus swings its
+// tail, and the tyrannosaur lunges before the toys return to rest.
 // `turn` is a toy's heading (0 looks toward +z, PI at the pilot), `rear` how far its front lifts,
 // `lunge` how far it goes toward the other, `head` and `jaw` the tyrannosaur's, `tail` and `tip` the
 // stegosaurus's.
-const [DX, , DZ] = LAYOUT.dinos;
 const DINO = {
-  rex: [DX + 0.15, DZ + 0.04],
-  stego: [DX - 0.03, DZ + 0.02],
-  allo: [DX + 0.34, DZ - 0.36],
-  palms: [[DX + 0.04, DZ + 0.1, 0.15], [DX + 0.44, DZ - 0.27, 0.13], [DX - 0.55, DZ - 0.06, 0.13]],
+  rex: [-0.57, 13.62],
+  stego: [-0.42, 13.47],
+  allo: [-0.31, 13.29],
+  palms: [[-0.43, 13.57, 0.14], [-0.28, 13.31, 0.12], [-1.65, 13.22, 0.15]],
 };
 const POSES = [
-  { rex: { turn: -Math.PI / 2 - 0.5, rear: 0, lunge: 0, head: 0, jaw: 0 }, stego: { turn: Math.PI / 2 + 0.5, tail: 0, tip: 0 } },
-  { rex: { turn: -Math.PI / 2 - 0.15, rear: 0.42, lunge: 0, head: -0.35, jaw: 0.55 }, stego: { turn: Math.PI / 2 + 0.5, tail: 0, tip: 0 } },
-  { rex: { turn: -Math.PI / 2 - 0.15, rear: 0.42, lunge: 0, head: -0.35, jaw: 0.3 }, stego: { turn: -Math.PI / 2 + 0.3, tail: 0.65, tip: 0 } },
-  { rex: { turn: -Math.PI / 2 - 0.1, rear: -0.22, lunge: 0.06, head: 0.25, jaw: 0.65 }, stego: { turn: -Math.PI / 2 + 0.3, tail: 0.35, tip: -0.55 } },
+  { rex: { turn: 2.37, rear: 0, lunge: 0, head: 0, jaw: 0 }, stego: { turn: -0.75, tail: 0, tip: 0 } },
+  { rex: { turn: 2.4, rear: 0.42, lunge: 0, head: -0.35, jaw: 0.55 }, stego: { turn: -0.75, tail: 0, tip: 0 } },
+  { rex: { turn: 2.4, rear: 0.42, lunge: 0, head: -0.35, jaw: 0.3 }, stego: { turn: 1.5, tail: 0.65, tip: 0 } },
+  { rex: { turn: 2.36, rear: -0.22, lunge: 0.06, head: 0.25, jaw: 0.65 }, stego: { turn: 1.5, tail: 0.35, tip: -0.55 } },
 ];
 export const dinoPose = (n) => POSES[((n % 4) + 4) % 4];
 
@@ -214,6 +210,13 @@ function tri(into, a, b, c, facing) {
     into.normal.push(...(flip ? neg(n) : n));
     into.uv.push(p[0], p[2]);
   }
+}
+
+function beam(into, a, b, across, width, depth) {
+  const along = unit(sub(b, a));
+  const normal = unit(cross(across, along));
+  block(into, add(a, along, Math.hypot(...sub(b, a)) / 2), [across, along, normal],
+    [width / 2, Math.hypot(...sub(b, a)) / 2 + 0.004, depth / 2]);
 }
 
 // A display drawn on a canvas of its own, painted again only when what it shows changes.
@@ -552,8 +555,12 @@ const PAINT = {
     plateFace(pen, w * 0.04, h * 0.04, w * 0.92, h * 0.92, '#20252A', 12);
     lampRows(pen, w * 0.12, h * 0.12, 8, 2, w * 0.11, w * 0.022, 13, ['#FF6A2A', '#FFB23E', '#FF3A2A']);
     lampRows(pen, w * 0.12, h * 0.8, 8, 2, w * 0.11, w * 0.022, 17, ['#FF6A2A', '#FFB23E', '#38D65A']);
-    pen.fillStyle = '#0C0D0D';
-    pen.fillRect(w * 0.08, h * 0.33, w * 0.84, h * 0.36);
+    for (let i = 0; i < 3; i += 1) {
+      const x = w * (0.1 + 0.27 * i);
+      plateFace(pen, x, h * 0.3, w * 0.255, h * 0.36, i === 1 ? '#465054' : '#232C33', 153 + i);
+      faders(pen, x + w * 0.04, h * 0.35, 5, w * 0.041, h * 0.17, 31 + i);
+      if (i === 1) label(pen, 'BUS TIE', x + w * 0.127, h * 0.61, h * 0.038, w * 0.2);
+    }
   },
   // The throttle quadrant: the slot the levers run in, its scale, its stencil.
   pedestal(pen, w, h) {
@@ -670,7 +677,7 @@ const PAINT = {
     for (let i = 0; i < 4; i += 1) {
       plateFace(pen, w * (0.02 + i * 0.245), h * 0.06, w * 0.225, h * 0.88, i % 2 ? '#2A3034' : '#30363A', 122 + i);
       vents(pen, w * (0.05 + i * 0.245), h * 0.5, w * 0.17, h * 0.3, 6);
-      lampRows(pen, w * (0.06 + i * 0.245), h * 0.2, 4, 1, w * 0.045, h * 0.03, 130 + i, ['#FFB23E', '#38D65A', '#FF3A2A']);
+      lampRows(pen, w * (0.06 + i * 0.245), h * 0.2, 4, 1, w * 0.045, h * 0.018, 130 + i, ['#B16835', '#A79C69', '#73947B']);
     }
   },
 };
@@ -691,7 +698,7 @@ function atlas() {
   });
 }
 
-// The sessions screen in the stack: dim green on black, whoever needs the owner first.
+// The sessions screen on the pilot's dash.
 function drawSessions(pen, w, h, view) {
   pen.fillStyle = '#050B07';
   pen.fillRect(0, 0, w, h);
@@ -783,11 +790,11 @@ function drawSweep(pen, w, h) {
 
 // Worn leather: brown, darker at the seams, rubbed pale where backs and arms wear it.
 function leather(pen, w, h) {
-  pen.fillStyle = '#5E3E28';
+  pen.fillStyle = '#484743';
   pen.fillRect(0, 0, w, h);
   const rub = pen.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.45, w * 0.55);
-  rub.addColorStop(0, 'rgba(168, 122, 82, 0.55)');
-  rub.addColorStop(1, 'rgba(168, 122, 82, 0)');
+  rub.addColorStop(0, 'rgba(151, 140, 125, 0.47)');
+  rub.addColorStop(1, 'rgba(133, 122, 101, 0)');
   pen.fillStyle = rub;
   pen.fillRect(0, 0, w, h);
   for (let i = 0; i < 70; i += 1) {
@@ -807,7 +814,7 @@ function leather(pen, w, h) {
 // A sheepskin thrown over a seat's back (frames 41, 42): grey-beige wool in small curled tufts,
 // each a short curl lit on one side and shadowed on the other.
 function fleece(pen, w, h) {
-  pen.fillStyle = '#7E7A70';
+  pen.fillStyle = '#5C5C57';
   pen.fillRect(0, 0, w, h);
   pen.lineCap = 'round';
   for (let i = 0; i < 900; i += 1) {
@@ -819,10 +826,28 @@ function fleece(pen, w, h) {
     pen.beginPath();
     pen.arc(x + 0.8, y + 0.8, r, a, a + 4);
     pen.stroke();
-    pen.strokeStyle = hash(i * 4.4) > 0.35 ? 'rgba(214, 208, 192, 0.6)' : 'rgba(160, 152, 136, 0.55)';
+    pen.strokeStyle = hash(i * 4.4) > 0.35 ? 'rgba(171, 172, 165, 0.34)' : 'rgba(134, 136, 130, 0.28)';
     pen.beginPath();
     pen.arc(x, y, r, a, a + 4);
     pen.stroke();
+  }
+}
+
+// Recessed slots in the bridge's steel tread, with the light catching the raised edges.
+function bridgeTread(pen, w, h) {
+  pen.fillStyle = '#262D2F';
+  pen.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += w / 21) {
+    pen.fillStyle = '#151D21';
+    pen.fillRect(x, 0, w / 30, h);
+    pen.fillStyle = '#606968';
+    pen.fillRect(x + w / 30, 0, 1, h);
+  }
+  for (let y = 0; y < h; y += h / 8) {
+    pen.fillStyle = '#393E3F';
+    pen.fillRect(0, y, w, h / 70);
+    pen.fillStyle = '#686E6B';
+    pen.fillRect(0, y, w, 1);
   }
 }
 
@@ -830,16 +855,17 @@ function fleece(pen, w, h) {
 // The toys
 ///////////////
 
-// Moulded plastic, rounded: an egg about `c` with its three axes and half sizes along them, its
-// normals smooth so it shades like the toy, `lat` rings from pole to pole and `lon` round.
-function egg(into, c, axes, half, lat = 6, lon = 9) {
+// A smooth moulded shell. Softer powers square the outline for the upholstered pads.
+function egg(into, c, axes, half, lat = 6, lon = 9, roundness = 1) {
   const [u, v, w] = axes.map(unit);
   const at = (i, j) => {
     const th = (i / lat) * Math.PI;
     const ph = (j / lon) * TAU;
-    const p = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+    const sphere = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+    const p = sphere.map((v) => Math.sign(v) * Math.abs(v) ** roundness);
+    const n = sphere.map((v) => Math.sign(v) * Math.abs(v) ** (2 - roundness));
     const spot = [0, 1, 2].map((d) => c[d] + u[d] * half[0] * p[0] + v[d] * half[1] * p[1] + w[d] * half[2] * p[2]);
-    const normal = unit([0, 1, 2].map((d) => (u[d] * p[0]) / half[0] + (v[d] * p[1]) / half[1] + (w[d] * p[2]) / half[2]));
+    const normal = unit([0, 1, 2].map((d) => (u[d] * n[0]) / half[0] + (v[d] * n[1]) / half[1] + (w[d] * n[2]) / half[2]));
     return { spot, normal, uv: [j / lon, i / lat] };
   };
   for (let i = 0; i < lat; i += 1) {
@@ -948,7 +974,7 @@ function tyrannosaur(parent, skin, [x, z], y, teeth, size = 1) {
 function stegosaurus(parent, skin, plates, [x, z], y) {
   const toy = new THREE.Group();
   toy.position.set(x, y, z);
-  toy.scale.setScalar(1.25);
+  toy.scale.setScalar(1.39);
   parent.add(toy);
   const tip = new THREE.Group();
   tip.position.set(0.022, 0, 0);
@@ -973,9 +999,19 @@ function stegosaurus(parent, skin, plates, [x, z], y) {
   const p = bin();
   for (let i = 0; i < 7; i += 1) {
     const zz = 0.048 - i * 0.016;
-    const high = 0.011 + 0.013 * Math.sin(((i + 0.5) / 7) * Math.PI);
+    const high = [0.009, 0.016, 0.023, 0.018, 0.021, 0.012, 0.008][i];
     const roof = 0.074 + 0.008 * Math.sin(((i + 0.8) / 7) * Math.PI);
-    for (const s of [-1, 1]) egg(p, [s * 0.006, roof + high * 0.75, zz + s * 0.004], [unit([1, s * 0.25, 0]), unit([-s * 0.25, 1, 0]), Z], [0.0022, high, 0.0105], 4, 6);
+    for (const s of [-1, 1]) {
+      const root = [s * 0.006, roof, zz + s * 0.004];
+      const tip = add(root, [s * 0.004, high * 1.8, -0.004]);
+      const front = add(root, [0, high * 0.55, 0.011]);
+      const back = add(root, [0, high * 0.5, -0.012]);
+      const edges = [front, tip, back, add(root, Z, -0.008), add(root, Z, 0.008)];
+      for (const side of [-1, 1]) {
+        const ridge = add(root, [0.0024 * side, high * 0.75, 0]);
+        for (let k = 0; k < edges.length; k += 1) tri(p, ridge, edges[k], edges[(k + 1) % edges.length], [side, 0, 0]);
+      }
+    }
   }
   mesh(body, p, plates, 'serenity-stego-plates');
   const tail = new THREE.Group();
@@ -1045,32 +1081,47 @@ function mixPose(a, b, k) {
 function chair(b, [x, z]) {
   const pan = FLOOR + 0.5;
   const mid = z + 0.08;
+  const shape = 0.7;
   for (let i = 0; i < 4; i += 1) {
     const a = (i / 4) * TAU + Math.PI / 4;
     rod(b.frame, [x, FLOOR + 0.05, mid], [x + Math.cos(a) * 0.3, FLOOR + 0.02, mid + Math.sin(a) * 0.3], 0.02, 4);
     cube(b.frame, 0.05, 0.03, 0.05, x + Math.cos(a) * 0.3, FLOOR + 0.015, mid + Math.sin(a) * 0.3);
   }
   rod(b.frame, [x, FLOOR, mid], [x, pan - 0.06, mid], 0.045, 8);
-  block(b.frame, [x, pan - 0.07, mid], [X, Y, Z], [0.22, 0.02, 0.2]);
-  block(b.seat, [x, pan, mid], [X, Y, Z], [0.25, 0.055, 0.24]);
-  rod(b.seat, [x - 0.25, pan, mid + 0.24], [x + 0.25, pan, mid + 0.24], 0.055, 8);
+  egg(b.seat, [x, pan, mid], [X, Y, Z], [0.29, 0.07, 0.26], 8, 14, shape);
+  block(b.frame, [x, pan - 0.07, mid], [X, Y, Z], [0.26, 0.02, 0.2]);
   const back = unit([0, 1, -0.2]);
   const along = cross(X, back);
-  const foot = [x, pan + 0.05, z - 0.2];
+  const foot = [x, pan + 0.04, z - 0.22];
   const at = (k, out = 0) => add(add(foot, back, k), along, out);
-  block(b.seat, at(0.3), [X, back, along], [0.23, 0.3, 0.065]);
-  for (const sx of [-1, 1]) rod(b.seat, add(at(0.02, -0.01), X, sx * 0.24), add(at(0.62, -0.01), X, sx * 0.24), 0.05, 8);
-  block(b.frame, at(0.33, -0.08), [X, back, along], [0.24, 0.34, 0.012]);
-  for (const sx of [-1, 1]) rod(b.frame, add(at(0.6, -0.06), X, sx * 0.09), add(at(0.82, -0.06), X, sx * 0.09), 0.012, 4);
-  block(b.seat, at(0.86, -0.02), [X, back, along], [0.15, 0.09, 0.06]);
-  // The sheepskin: over the back's face and top, and hanging down behind it a little.
-  block(b.fleece, at(0.34, 0.07), [X, back, along], [0.21, 0.27, 0.012]);
-  rod(b.fleece, add(at(0.63, -0.01), X, -0.225), add(at(0.63, -0.01), X, 0.225), 0.075, 8);
-  block(b.fleece, at(0.5, -0.095), [X, back, along], [0.2, 0.12, 0.01]);
+  egg(b.seat, at(0.35), [X, back, along], [0.26, 0.39, 0.078], 9, 14, shape);
+  for (const sx of [-1, 1]) {
+    const edge = [0.04, 0.24, 0.49, 0.65].map((h, i) => add(at(h, 0.031), X, sx * [0.17, 0.235, 0.23, 0.165][i]));
+    pipe(b.seat, edge, 0.029, 7);
+    rod(b.frame, add(at(0.63, -0.045), X, sx * 0.066), add(at(0.77, -0.045), X, sx * 0.066), 0.01, 5);
+  }
+  egg(b.seat, at(0.79, -0.035), [X, back, along], [0.115, 0.071, 0.052], 7, 12, 0.75);
+  // The fleece follows the pad around its shoulders with an uneven hem.
+  const fabric = (k, i, face) => {
+    const t = i / 12;
+    const w = (t * 2 - 1) * lerp(0.205, 0.147, k);
+    const h = lerp((face > 0 ? 0.18 : 0.33) + 0.027 * Math.sin(i * 2.4), 0.715 - 0.048 * Math.abs(w) / 0.147, k);
+    const power = 2 / shape;
+    const padding = 0.078 * Math.max(0, 1 - Math.abs(w / 0.26) ** power - Math.abs((h - 0.35) / 0.39) ** power) ** (1 / power);
+    return add(at(h, face * (padding + 0.01 + 0.002 * Math.sin(i * 1.9 + k * 14))), X, w);
+  };
+  for (const face of [-1, 1]) {
+    for (let i = 0; i < 12; i += 1) {
+      for (let j = 0; j < 8; j += 1) {
+        const uv = [[i / 12, j / 8], [(i + 1) / 12, j / 8], [(i + 1) / 12, (j + 1) / 8], [i / 12, (j + 1) / 8]];
+        quad(b.fleece, [fabric(j / 8, i, face), fabric(j / 8, i + 1, face), fabric((j + 1) / 8, i + 1, face), fabric((j + 1) / 8, i, face)], along.map((v) => v * face), uv);
+      }
+    }
+  }
   for (const sx of [-1, 1]) {
     rod(b.frame, [x + sx * 0.3, pan, z - 0.1], [x + sx * 0.3, pan + 0.2, z - 0.1], 0.012, 4);
     rod(b.frame, [x + sx * 0.3, pan, z + 0.16], [x + sx * 0.3, pan + 0.2, z + 0.16], 0.012, 4);
-    block(b.seat, [x + sx * 0.3, pan + 0.225, z + 0.03], [X, Y, Z], [0.04, 0.025, 0.19]);
+    egg(b.seat, [x + sx * 0.3, pan + 0.225, z + 0.03], [X, Y, Z], [0.039, 0.026, 0.18], 5, 8);
   }
 }
 
@@ -1081,17 +1132,9 @@ function chair(b, [x, z]) {
 // The head's skin from inside, from the bulkhead to the nose, as a grid of patches over (angle,
 // hull z), every pane of the glass left open; and the nose's cap. Into `into`.
 function shell(into) {
-  const as = new Set();
-  for (let a = -0.4; a <= Math.PI + 0.4 + 1e-9; a += 0.12) as.add(Math.round(a * 1e6) / 1e6);
-  const zs = new Set();
-  for (let z = HULL_AFT; z < TIP - 1e-6; z += 0.2) zs.add(Math.round(z * 1e6) / 1e6);
-  zs.add(TIP);
-  for (const p of [...GLASS.panes, GLASS.post]) {
-    for (const a of p.a) as.add(Math.round(a * 1e6) / 1e6);
-    for (const z of p.z) zs.add(Math.round(z * 1e6) / 1e6);
-  }
-  const cols = [...as].sort((p, q) => p - q);
-  const rows = [...zs].filter((z) => z >= HULL_AFT - 1e-6).sort((p, q) => p - q);
+  const ordered = (values) => [...new Set(values)].sort((a, b) => a - b);
+  const cols = ordered([-0.4, -0.2, 0, ...GLASS_ANGLES, Math.PI, Math.PI + 0.2, Math.PI + 0.4]);
+  const rows = ordered([HULL_AFT, ...GLASS_STATIONS, 13.85, TIP].filter((z) => z >= HULL_AFT));
   const grid = rows.map((z) => cols.map((a) => skin(a, z)));
   for (let j = 0; j < rows.length - 1; j += 1) {
     const middle = middleAt((rows[j] + rows[j + 1]) / 2);
@@ -1114,18 +1157,16 @@ function bulkhead(into) {
   const { points } = section(AFT, { inset: INSET, low: FLOOR - 0.02, count: 64, which: 'head' });
   const w = wall(AFT, FLOOR + 0.02, INSET);
   const outline = [[-w, FLOOR - 0.05], ...points, [w, FLOOR - 0.05]];
+  aperture(into, outline, pressureOutline(DOOR).map(([x, y]) => [x, FLOOR + y]), (x, y) => [x, y, AFT], Z);
+}
+
+function aperture(into, outline, opening, at, normal) {
   const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  const hole = [];
-  for (let k = 0; k < 40; k += 1) {
-    const a = (TAU * k) / 40;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    hole.push(new THREE.Vector2((DOOR.wide / 2) * Math.sign(c) * Math.abs(c) ** (2 / 3.2), FLOOR + DOOR.high / 2 + (DOOR.high / 2) * Math.sign(s) * Math.abs(s) ** (2 / 3.2)));
-  }
-  shape.holes.push(new THREE.Path(hole));
+  shape.holes.push(new THREE.Path(opening.map(([x, y]) => new THREE.Vector2(x, y))));
   const geometry = new THREE.ShapeGeometry(shape);
   const p = geometry.attributes.position;
   const index = geometry.index.array;
-  for (let i = 0; i < index.length; i += 3) tri(into, ...[index[i], index[i + 1], index[i + 2]].map((k) => [p.getX(k), p.getY(k), AFT]), Z);
+  for (let i = 0; i < index.length; i += 3) tri(into, ...[index[i], index[i + 1], index[i + 2]].map((k) => at(p.getX(k), p.getY(k))), normal);
   geometry.dispose();
 }
 
@@ -1142,17 +1183,19 @@ function materials() {
   looks = {
     panel: std('#FFFFFF', { rough: 0.62, metal: 0.15 }),
     glass: basic('#BFD8E6', { opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }),
-    bumper: std('#5B6773', { rough: 0.45, metal: 0.3, flat: false }),
-    strut: std('#3A3E42', { rough: 0.55, metal: 0.45 }),
-    grip: std('#1C1D1A', { rough: 0.6, metal: 0.2, flat: false }),
-    strip: basic('#EEF2F2'),
-    leather: painted(leather, [128, 128], { rough: 0.7, metal: 0.05 }),
-    fleece: painted(fleece, [128, 128], { rough: 0.98, metal: 0, bump: 0.02 }),
-    rex: std('#8A6236', { rough: 0.38, flat: false }),
+    bumper: std('#657786', { rough: 0.54, metal: 0.22, flat: false }),
+    strut: std('#475963', { rough: 0.54, metal: 0.23 }),
+    rail: std('#788A91', { rough: 0.46, metal: 0.28 }),
+    tread: painted(bridgeTread, [256, 256], { rough: 0.7, metal: 0.27, bump: 0.006, metre: true }),
+    grip: std('#383B39', { rough: 0.63, metal: 0.09, flat: false }),
+    strip: basic('#CFDDE5'),
+    leather: painted(leather, [128, 128], { rough: 0.72, metal: 0.05, flat: false }),
+    fleece: painted(fleece, [128, 128], { rough: 0.98, metal: 0, bump: 0.002, side: THREE.DoubleSide }),
+    rex: std('#8A6236', { rough: 0.70, flat: false }),
     teeth: std('#EDE6CC', { rough: 0.4, flat: false }),
-    stego: std('#3F4A46', { rough: 0.38, flat: false }),
-    plates: std('#5A4A3A', { rough: 0.4, flat: false }),
-    allo: std('#C9A227', { rough: 0.35, flat: false }),
+    stego: std('#354343', { rough: 0.74, flat: false }),
+    plates: std('#6C6552', { rough: 0.72 }),
+    allo: std('#AD8B29', { rough: 0.67, flat: false }),
     trunk: std('#6B5230', { rough: 0.7, flat: false }),
     frond: std('#4E8A3A', { rough: 0.6, side: THREE.DoubleSide }),
     mug: std('#B8AE98', { rough: 0.5 }),
@@ -1160,16 +1203,138 @@ function materials() {
   looks.panel.map = atlas();
   looks.panel.emissiveMap = looks.panel.map;
   looks.panel.emissive = new THREE.Color('#FFFFFF');
-  looks.panel.emissiveIntensity = 0.42;
+  looks.panel.emissiveIntensity = 0.24;
   return looks;
+}
+
+// Cut a box out of the port hall bay. Keep the UVs and corner normals on the pieces that remain.
+// The bridge is built after the hall, so the adjoining louvers need no separate service variant.
+function serviceOpening(hall, x, y, z) {
+  const limits = [[0, x - 0.24, 1], [0, x + 0.37, -1], [1, y + 0.004, 1], [1, y + 2.14, -1],
+    [2, z - 0.64, 1], [2, z + 0.64, -1]];
+  for (const item of hall.children) {
+    const geo = item.geometry;
+    if (!item.name.startsWith('serenity-hall-') || !geo || geo.index) continue;
+    const { position, normal, uv } = geo.attributes;
+    if (!position || !normal || !uv) continue;
+    const into = bin();
+    let changed = false;
+    const write = (poly) => {
+      for (let j = 1; j < poly.length - 1; j += 1) {
+        for (const point of [poly[0], poly[j], poly[j + 1]]) {
+          into.position.push(...point.slice(0, 3));
+          into.normal.push(...point.slice(3, 6));
+          into.uv.push(...point.slice(6));
+        }
+      }
+    };
+    for (let k = 0; k < position.count; k += 3) {
+      const triangle = [k, k + 1, k + 2].map((j) => [
+        position.getX(j), position.getY(j), position.getZ(j),
+        normal.getX(j), normal.getY(j), normal.getZ(j), uv.getX(j), uv.getY(j),
+      ]);
+      if (limits.some(([axis, at, side]) => triangle.every((p) => (p[axis] - at) * side <= 0))) {
+        write(triangle);
+        continue;
+      }
+      let inside = triangle;
+      for (const [axis, at, side] of limits) {
+        if (!inside.length) break;
+        const near = [];
+        const far = [];
+        for (let i = 0; i < inside.length; i += 1) {
+          const a = inside[i];
+          const b = inside[(i + 1) % inside.length];
+          const da = (a[axis] - at) * side;
+          const db = (b[axis] - at) * side;
+          (da >= 0 ? near : far).push(a);
+          if ((da >= 0) !== (db >= 0)) {
+            const edge = a.map((v, d) => lerp(v, b[d], da / (da - db)));
+            near.push(edge);
+            far.push(edge);
+          }
+        }
+        write(far);
+        inside = near;
+      }
+      changed = true;
+    }
+    if (!changed) continue;
+    for (const [name, values] of Object.entries(into)) geo.setAttribute(name, new THREE.Float32BufferAttribute(values, name === 'uv' ? 2 : 3));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+  }
+}
+
+function serviceLanding(zones, s, look) {
+  const zone = zones['bridge-service'];
+  const [{ at: [x, y, z], span: [wide, high] }] = ADDITIONS.bridge.doorways;
+  const wall = bin();
+  const rim = bin();
+  const trim = bin();
+  const deck = bin();
+  const fittings = bin();
+  const housings = bin();
+  const instruments = bin();
+  const lamp = bin();
+  const shape = { wide, high, rim: 0.095, deep: 0.13, round: 2.7, foot: 4, steps: 24 };
+  const panelX = (v) => x - 0.08 + (v - y) * 0.17;
+  const toward = unit([-1, 0.17, 0]);
+  const outline = [[-0.64, -0.025], [0.64, -0.025], [0.64, 2.15], [-0.64, 2.15]];
+  const opening = pressureOutline(shape);
+  aperture(wall, outline, opening, (u, v) => [panelX(y + v), y + v, z + u], toward);
+  aperture(fittings, outline, opening, (u, v) => [panelX(y + v) + 0.018, y + v, z + u], neg(toward));
+  oval(rim, [0, y, z], -MID, shape);
+  oval(trim, [-0.075, y, z], -MID, { ...shape, rim: 0.028, deep: 0.024 });
+  for (const into of [rim, trim]) {
+    for (let i = 0; i < into.position.length; i += 3) {
+      into.position[i] += panelX(into.position[i + 1]);
+      const n = unit([into.normal[i], into.normal[i + 1] - 0.17 * into.normal[i], into.normal[i + 2]]);
+      [into.normal[i], into.normal[i + 1], into.normal[i + 2]] = n;
+    }
+  }
+  serviceOpening(zones.hall, x, y, z);
+  mesh(zones.hall, wall, s.bridgeGrey, 'serenity-service-aperture');
+  mesh(zones.hall, rim, s.rim, 'serenity-service-rim');
+  mesh(zones.hall, trim, look.rail, 'serenity-service-rim-edge');
+
+  const [xmin, xmax, zmin, zmax] = [x - 0.08, 2.32, 8.48, 9.98];
+  const xm = (xmin + xmax) / 2;
+  const zm = (zmin + zmax) / 2;
+  const clear = 2.23;
+  plate(deck, [[xmin, zmin], [xmax, zmin], [xmax, zmax], [xmin, zmax]], y, 1);
+  cube(fittings, xmax - xmin, 0.1, zmax - zmin, xm, y - 0.052, zm);
+  cube(fittings, xmax - xmin, 0.095, zmax - zmin, xm, y + clear, zm);
+  for (const end of [zmin, zmax]) {
+    cube(fittings, xmax - xmin, clear, 0.075, xm, y + clear / 2, end);
+    cube(fittings, xmax - xmin, 0.15, 0.085, xm, y + 0.12, end + (end === zmin ? 0.018 : -0.018));
+  }
+  cube(fittings, 0.09, clear, zmax - zmin, xmax, y + clear / 2, zm);
+  cube(housings, 0.27, 1.78, 0.66, 2.16, y + 0.92, z + 0.33);
+  cube(housings, 0.27, 1.12, 0.55, 2.16, y + 0.58, z - 0.35);
+  face(instruments, 'rack', [2.019, y + 0.92, z + 0.33], Z, Y, 0.61, 1.65);
+  face(instruments, 'front', [2.019, y + 0.58, z - 0.35], Z, Y, 0.51, 0.98);
+  face(instruments, 'back', [1.72, y + 1.35, zmin + 0.04], X, Y, 0.26, 0.29);
+  for (const z0 of [z - 0.56, z - 0.42]) {
+    pipe(housings, [[2.25, y + 1.2, z0], [2.25, y + 1.8, z0], [2.12, y + 1.99, z0], [1.72, y + 2.04, z0]], 0.023, 6);
+  }
+  cube(housings, 0.62, 0.075, 0.17, 1.87, y + 2.13, z);
+  cube(lamp, 0.52, 0.03, 0.1, 1.87, y + 2.077, z);
+  cube(lamp, 0.025, 0.042, 0.6, 2.01, y + 1.85, z + 0.33);
+  for (const [into, mat, label] of [[deck, s.grating, 'deck'], [fittings, s.bridgeGrey, 'walls'], [housings, look.rail, 'frames'],
+    [instruments, look.panel, 'instruments'], [lamp, look.strip, 'lamp']]) mesh(zone, into, mat, `serenity-service-${label}`);
+  const light = new THREE.PointLight('#B6CBD7', 2.3, 4.6, 1.6);
+  light.position.set(1.79, y + 1.91, z);
+  zone.add(light);
 }
 
 export function build({ zones }) {
   const zone = zones.bridge;
   const s = surfaces();
   const look = materials();
+  if (zones['bridge-service']) serviceLanding(zones, s, look);
   const b = {
-    wall: bin(), deck: bin(), under: bin(), dark: bin(), atlas: bin(), bumper: bin(), strut: bin(), rib: bin(), rim: bin(),
+    wall: bin(), deck: bin(), under: bin(), dark: bin(), atlas: bin(), bumper: bin(), strut: bin(), rail: bin(), rim: bin(),
     pipe: bin(), cable: bin(), mesh: bin(), rust: bin(), seat: bin(), fleece: bin(), frame: bin(), grip: bin(), strip: bin(),
     bulb: bin(), shade: bin(), trunk: bin(), frond: bin(), mug: bin(), tell: bin(), blinkA: bin(), blinkB: bin(), caution: bin(),
   };
@@ -1177,12 +1342,16 @@ export function build({ zones }) {
   // ---- The shell: the head's skin, the bulkhead and its doorway, ribs, the floor ----
   shell(b.wall);
   bulkhead(b.wall);
-  oval(b.rim, [0, FLOOR, AFT + 0.08], Math.PI, { wide: DOOR.wide, high: DOOR.high, rim: 0.15, deep: 0.16 });
-  for (const z of [11.25, 11.95]) rib(b.rib, z, { deep: 0.14, wide: 0.14, low: FLOOR, inset: INSET, count: 40, which: 'head' });
-  rib(b.rib, AFT + 0.22, { deep: 0.1, wide: 0.12, low: FLOOR, inset: INSET, count: 40, which: 'head' });
+  oval(b.rim, [0, FLOOR, AFT], Math.PI, DOOR);
+  oval(b.rail, [0, FLOOR, AFT + 0.102], Math.PI, { ...DOOR, rim: 0.026, deep: 0.022 });
+  for (const z of [10.84, 11.44]) {
+    const hz = toShip([0, 0, z])[2];
+    const points = [0, 0.53, 1.08, MID, 2.06, 2.61, Math.PI].map((a) => skin(a, hz, INSET + 0.03));
+    for (let i = 1; i < points.length; i += 1) beam(b.strut, points[i - 1], points[i], [0, 0, 1], 0.072, 0.052);
+  }
   const edge = [];
   for (let z = AFT; z < 15.9; z += 0.25) {
-    const w = wall(z, FLOOR + 0.02, INSET);
+    const w = wall(z, FLOOR + 0.02, 0.025);
     if (w < 0.05) break;
     edge.push([w, z]);
   }
@@ -1191,11 +1360,19 @@ export function build({ zones }) {
   plate(b.under, floorline, FLOOR - 0.06, 1);
   // A kick plate across the top of the steps, in the doorway.
   cube(b.dark, DOOR.wide, 0.02, 0.1, 0, FLOOR + 0.005, AFT + 0.22);
+  for (const side of [-1, 1]) {
+    cube(b.rim, 0.24, 0.17, 0.12, side * 0.67, FLOOR + 0.076, AFT + 0.079);
+    const x = side * 0.145;
+    const handrail = [[x, FLOOR + 0.1, 12.99], [x, FLOOR + 0.86, 13.12], [x, FLOOR + 0.93, 13.19],
+      [x, FLOOR + 0.91, 13.26], [x, FLOOR + 0.83, 13.33], [x, FLOOR + 0.09, 13.46]];
+    pipe(b.rail, handrail, 0.023, 8);
+    for (const point of [handrail[0], handrail.at(-1)]) cube(b.frame, 0.055, 0.035, 0.074, point[0], FLOOR + 0.0175, point[2]);
+  }
 
   // ---- The glass: the panes, the struts round them, the centre post and its lamp strip ----
   const panes = GLASS.panes.map((p, i) => {
     const into = bin();
-    const n = 3;
+    const n = 2;
     for (let u = 0; u < n; u += 1) {
       for (let v = 0; v < n; v += 1) {
         const [a0, a1] = [lerp(p.a[0], p.a[1], u / n), lerp(p.a[0], p.a[1], (u + 1) / n)];
@@ -1210,12 +1387,19 @@ export function build({ zones }) {
     return made;
   });
   const struts = new Set();
-  const strut = (a0, z0, a1, z1, r = 0.055) => {
+  const strut = (a0, z0, a1, z1) => {
     const key = [a0, z0, a1, z1].map((v) => v.toFixed(3)).join('|');
     if (struts.has(key)) return;
     struts.add(key);
-    const run = Array.from({ length: 5 }, (_, k) => skin(lerp(a0, a1, k / 4), lerp(z0, z1, k / 4), STRUT));
-    pipe(b.strut, run, r, 5);
+    const stops = a0 === a1 ? [z0, lerp(z0, z1, 0.5), z1] : [a0, lerp(a0, a1, 0.5), a1];
+    const run = stops.map((v) => a0 === a1 ? skin(a0, v, STRUT) : skin(v, z0, STRUT));
+    for (let i = 1; i < run.length; i += 1) {
+      const mid = add(run[i - 1], sub(run[i], run[i - 1]), 0.5);
+      const inward = unit(sub(middleAt(toShip(mid)[2]), mid));
+      const across = unit(cross(inward, sub(run[i], run[i - 1])));
+      const transverse = a0 !== a1;
+      beam(b.strut, run[i - 1], run[i], across, transverse ? 0.021 : 0.032, transverse ? 0.016 : 0.022);
+    }
   };
   for (const p of GLASS.panes) {
     strut(p.a[0], p.z[0], p.a[1], p.z[0]);
@@ -1226,16 +1410,17 @@ export function build({ zones }) {
   // The centre post: a heavy beam down the top's middle between the two halves of the glass, from
   // the peak over the seats down to the nose, its lamp strip in cells along its underside (frame 40).
   const [pz0, pz1] = GLASS.post.z;
-  const postRun = Array.from({ length: 9 }, (_, k) => skin(MID, lerp(pz0, pz1, k / 8), INSET + 0.04));
+  const postRun = [pz0, ...HEAD.map(([z]) => z).filter((z) => z > pz0 && z < pz1), pz1].map((z) => skin(MID, z, INSET + 0.016));
   for (let k = 0; k < postRun.length - 1; k += 1) {
     const [p, q] = [postRun[k], postRun[k + 1]];
     const along = unit(sub(q, p));
     const down = unit(cross(X, along));
     const long = Math.hypot(...sub(q, p));
-    block(b.strut, add(p, sub(q, p), 0.5), [X, neg(down), along], [0.09, 0.07, long / 2 + 0.01]);
-    for (let cell = 0; cell < 2; cell += 1) {
-      const m = add(p, sub(q, p), (cell + 0.5) / 2);
-      block(b.strip, add(m, down, 0.071), [X, neg(down), along], [0.045, 0.004, long / 4 - 0.025]);
+    block(b.strut, add(p, sub(q, p), 0.5), [X, neg(down), along], [0.092, 0.03, long / 2 + 0.008]);
+    const cells = Math.max(1, Math.round(long / 0.12));
+    const centres = Array.from({ length: cells }, (_, cell) => add(p, sub(q, p), (cell + 0.5) / cells));
+    for (const m of centres) {
+      block(b.strip, add(m, down, 0.031), [X, neg(down), along], [0.036, 0.003, long / (2 * cells) - 0.013]);
     }
   }
   // Mesh panels in the ceiling's upper corners aft of the glass, between the ribs (frame 40).
@@ -1256,7 +1441,7 @@ export function build({ zones }) {
   // The breaker panel to the right of the doorway seen from the bridge, a pipe run over it; a fire
   // extinguisher on its bracket on the other side.
   face(b.atlas, 'back', [-1.55, FLOOR + 1.3, AFT + 0.02], X, Y, 0.5, 0.5);
-  cube(b.dark, 0.54, 0.54, 0.03, -1.55, FLOOR + 1.3, AFT + 0.005);
+  cube(b.strut, 0.54, 0.54, 0.036, -1.55, FLOOR + 1.3, AFT + 0.001);
   pipe(b.pipe, [[-2.2, FLOOR + 2.35, AFT + 0.08], [-1.2, FLOOR + 2.35, AFT + 0.08], [-1.2, FLOOR + 1.75, AFT + 0.08], [-1.55, FLOOR + 1.75, AFT + 0.08], [-1.55, FLOOR + 1.58, AFT + 0.08]], 0.025);
   rod(b.rust, [1.5, FLOOR + 0.5, AFT + 0.12], [1.5, FLOOR + 1.05, AFT + 0.12], 0.07, 8);
   rod(b.frame, [1.5, FLOOR + 1.05, AFT + 0.12], [1.5, FLOOR + 1.16, AFT + 0.12], 0.025, 5);
@@ -1286,7 +1471,8 @@ export function build({ zones }) {
         quad(b.atlas, [P(p0, R1, TOP1), P(p1, R1, TOP1), P(p1, RD, DASH), P(p0, RD, DASH)], unit(add(neg(radial(pm)), Y, 0.8)),
           [uvOf(dashCell, d0, 0), uvOf(dashCell, d1, 0), uvOf(dashCell, d1, 1), uvOf(dashCell, d0, 1)]);
         quad(b.dark, [P(p0, RD, DASH), P(p1, RD, DASH), P(p1, RE, DASH), P(p0, RE, DASH)], Y);
-        quad(b.dark, [P(p0, RE, FLOOR), P(p1, RE, FLOOR), P(p1, RE, DASH), P(p0, RE, DASH)], radial(pm));
+        quad(b.atlas, [P(p0, RE, FLOOR), P(p1, RE, FLOOR), P(p1, RE, DASH), P(p0, RE, DASH)], radial(pm),
+          [uvOf('front', 1 - u0, 0), uvOf('front', 1 - u1, 0), uvOf('front', 1 - u1, 1), uvOf('front', 1 - u0, 1)]);
       } else {
         // The outside face, seen from the aisle.
         quad(b.atlas, [P(p0, R1, FLOOR), P(p1, R1, FLOOR), P(p1, R1, TOP1), P(p0, R1, TOP1)], radial(pm),
@@ -1296,21 +1482,52 @@ export function build({ zones }) {
     // The ends of the arms and of the dash.
     for (const [phi, out] of [[from, -1], [to, 1]]) {
       const t = tangent(phi).map((v) => v * out);
-      quad(b.dark, [P(phi, R0, FLOOR), P(phi, R1, FLOOR), P(phi, R1, TOP1), P(phi, R0, TOP0)], t);
+      quad(b.atlas, [P(phi, R0, FLOOR), P(phi, R1, FLOOR), P(phi, R1, TOP1), P(phi, R0, TOP0)], t,
+        [uvOf('front', 0, 0), uvOf('front', 0.25, 0), uvOf('front', 0.25, 1), uvOf('front', 0, 1)]);
     }
     for (const [phi, out] of [[dash[0], -1], [dash[1], 1]]) {
       const t = tangent(phi).map((v) => v * out);
-      quad(b.dark, [P(phi, R1, FLOOR), P(phi, RD, FLOOR), P(phi, RD, DASH), P(phi, R1, TOP1)], t);
-      quad(b.dark, [P(phi, RD, FLOOR), P(phi, RE, FLOOR), P(phi, RE, DASH), P(phi, RD, DASH)], t);
+      quad(b.atlas, [P(phi, R1, FLOOR), P(phi, RD, FLOOR), P(phi, RD, DASH), P(phi, R1, TOP1)], t,
+        [uvOf('front', 0, 0), uvOf('front', 0.25, 0), uvOf('front', 0.25, 1), uvOf('front', 0, 1)]);
+      quad(b.strut, [P(phi, RD, FLOOR), P(phi, RE, FLOOR), P(phi, RE, DASH), P(phi, RD, DASH)], t);
     }
     // The bumper round the inside edge, in segments with dark joints (frame 41), and a lip along the
     // dash's top.
-    pipe(b.bumper, phis.map((phi) => P(phi, R0 + 0.01, TOP0 + 0.012)), 0.05, 8);
+    pipe(b.bumper, phis.map((phi) => P(phi, R0 + 0.015, TOP0 + 0.011)), 0.044, 8);
+    for (const [r, height] of [[R0 - 0.02, TOP0 + 0.018], [R0 + 0.016, TOP0 + 0.052]]) {
+      pipe(b.rail, phis.map((phi) => P(phi, r, height)), 0.005, 4);
+    }
     for (let k = 1; k < 6; k += 1) {
       const phi = lerp(from, to, k / 6);
-      rod(b.dark, P(phi - 0.012, R0 + 0.01, TOP0 + 0.012), P(phi + 0.012, R0 + 0.01, TOP0 + 0.012), 0.054, 8);
+      rod(b.dark, P(phi - 0.005, R0 + 0.015, TOP0 + 0.011), P(phi + 0.005, R0 + 0.015, TOP0 + 0.011), 0.045, 8);
     }
     pipe(b.frame, phis.filter(inDash).map((phi) => P(phi, RD, DASH + 0.008)), 0.014, 4);
+    const bank = which === 'pilot' ? [-75, -56] : [55, 75];
+    for (let j = 0; j < 2; j += 1) {
+      for (let k = 0; k < 6; k += 1) {
+        const phi = lerp(...bank, (k + 0.5) / 6) * DEG;
+        const r = 0.64 + j * 0.071;
+        const c = P(phi, r, topY(r));
+        const up = unit(add(Y, radial(phi), -0.16));
+        block(b.dark, add(c, up, 0.007), [tangent(phi), up, radial(phi)], [0.016, 0.008, 0.019]);
+        rod(b.rail, add(c, up, 0.014), add(add(c, up, 0.031), radial(phi), 0.009), 0.004, 5);
+        if ((j + k) % 3 !== 1) block(b.tell, add(add(c, radial(phi), -0.013), up, 0.016), [tangent(phi), up, radial(phi)], [0.006, 0.003, 0.004]);
+      }
+    }
+    const p = P((which === 'pilot' ? -56 : 58) * DEG, 0.7, topY(0.7));
+    const mic = [p, add(p, [0, 0.11, -0.015]), add(p, [0, 0.18, -0.055]), add(p, [0, 0.2, -0.1])];
+    pipe(b.cable, mic, 0.008, 6);
+    const last = mic.at(-1);
+    rod(b.grip, last, add(last, Z, -0.041), 0.012, 7);
+    if (which === 'pilot') {
+      const start = P(-71 * DEG, 0.82, topY(0.82) + 0.02);
+      const end = P(-54 * DEG, 0.63, topY(0.63) + 0.02);
+      pipe(b.cable, [start, P(-70 * DEG, 0.74, topY(0.74) + 0.07),
+        P(-63 * DEG, 0.68, topY(0.68) + 0.028), P(-57 * DEG, 0.68, topY(0.68) + 0.023), end], 0.007, 6);
+      const lamp = P(-72 * DEG, 0.83, topY(0.83) + 0.025);
+      block(b.dark, lamp, [tangent(-72 * DEG), Y, radial(-72 * DEG)], [0.063, 0.02, 0.025]);
+      block(b.tell, add(lamp, [0, 0.011, 0]), [tangent(-72 * DEG), Y, radial(-72 * DEG)], [0.047, 0.008, 0.021]);
+    }
   }
 
   // ---- The yokes ----
@@ -1323,20 +1540,20 @@ export function build({ zones }) {
     const y = bin();
     const g = bin();
     const r = bin();
-    rod(y, [0, 0, 0], [0, YOKE.high, -0.02], 0.028, 8);
+    rod(y, [0, 0, 0], [0, YOKE.high, -0.045], 0.035, 10);
     block(y, [0, 0.01, 0], [X, Y, Z], [0.05, 0.012, 0.05]);
-    const end = [0, YOKE.high, -0.02];
-    rod(y, add(end, X, -YOKE.half), add(end, X, YOKE.half), 0.02, 6);
+    const end = [0, YOKE.high, -0.045];
+    rod(y, add(end, X, -YOKE.half), add(end, X, YOKE.half), 0.023, 8);
     for (const side of [-1, 1]) {
       const foot = add(end, X, side * YOKE.half);
       const head = add(foot, [side * 0.01, YOKE.lift, -0.025]);
-      rod(g, foot, head, 0.024, 8);
-      if (side < 0) cube(r, 0.022, 0.012, 0.022, head[0], head[1] + 0.008, head[2]);
+      limb(g, [foot, add(foot, [side * 0.005, YOKE.lift * 0.52, -0.011]), head], [0.028, 0.027, 0.021], 8);
+      if (side < 0) rod(r, add(head, Y, 0.015), add(head, Y, 0.025), 0.011, 7);
     }
     for (const made of [mesh(group, y, s.pipe, ''), mesh(group, g, look.grip, ''), mesh(group, r, basic('#D9381E'), '')]) made.raycast = () => {};
     // A hand closes on the outboard grip: only a small box round it is pointed at.
     const out = i ? 1 : -1;
-    hitBox(group, `${group.name}-grip`, 0.08, YOKE.lift + 0.06, 0.08, out * YOKE.half, YOKE.high + YOKE.lift / 2, -0.03);
+    hitBox(group, `${group.name}-grip`, 0.09, YOKE.lift + 0.06, 0.09, out * YOKE.half, YOKE.high + YOKE.lift / 2, -0.058);
     return group;
   });
 
@@ -1389,15 +1606,22 @@ export function build({ zones }) {
   const [mw, mh] = MONITOR.size;
   const mUp = unit([0, Math.cos(MONITOR.lean), Math.sin(MONITOR.lean)]);
   const mOut = cross([-1, 0, 0], mUp);
-  block(b.dark, add(MONITOR.at, mOut, -0.04), [X, mUp, neg(mOut)], [mw / 2 + 0.04, mh / 2 + 0.04, 0.035]);
+  const mBody = add(MONITOR.at, mOut, -0.052);
+  block(b.strut, mBody, [X, mUp, neg(mOut)], [mw / 2 + 0.028, mh / 2 + 0.028, 0.049]);
+  for (const side of [-1, 1]) {
+    const mx = MONITOR.at[0] + side * (mw / 2 - 0.028);
+    beam(b.strut, [mx, TOP1, MONITOR.at[2] + 0.13], [mx, mBody[1] - 0.06, mBody[2]], X, 0.04, 0.052);
+  }
+  for (const [dx, dy] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    const pos = add(add(add(MONITOR.at, X, dx * (mw / 2 + 0.015)), mUp, dy * (mh / 2 + 0.014)), mOut, -0.002);
+    rod(b.rail, pos, add(pos, mOut, 0.007), 0.005, 6);
+  }
   const screen = display(zone, 'serenity-console-screen', mw, mh, 760, add(MONITOR.at, mOut, 0.002), [-1, 0, 0], mUp);
   // Instrument hoods on the shelf under the shoulder panes.
   for (const side of [-1, 1]) {
     const [x, z] = [side * 1.4, 14.45];
-    const tilt = unit([0, 1, 0.9]);
-    block(b.dark, [x, SHELF.y + 0.08, z], [X, Y, Z], [0.28, 0.08, 0.16]);
+    block(b.strut, [x, SHELF.y + 0.08, z], [X, Y, Z], [0.28, 0.08, 0.16]);
     face(b.atlas, 'rack', [x, SHELF.y + 0.13, z - 0.17], [-1, 0, 0], unit([0, 1, -0.35]), 0.52, 0.1, 0.002, [0.05, 0.95], [0.66, 0.8]);
-    void tilt;
   }
 
   // ---- The screens on the dashes ----
@@ -1478,11 +1702,17 @@ export function build({ zones }) {
   for (const sx of [-1, 1]) quad(b.dark, [[sx * oh, ol0, oz0], [sx * oh, ol1, oz1], [sx * oh, top1, oz1], [sx * oh, top0, back0]], [sx, 0, 0]);
   hitBox(zone, 'serenity-overhead', 2 * oh, 0.25, oz1 - oz0, 0, (ol0 + ol1) / 2 + 0.08, (oz0 + oz1) / 2);
   // The lamp: a long housing on a rod from the top, its bulb glowing under it.
-  rod(b.frame, [0, LAMP[1] + 0.12, LAMP[2]], [0, roofAt(0, LAMP[2]), LAMP[2]], 0.015, 4);
-  block(b.shade, [0, LAMP[1] + 0.1, LAMP[2]], [X, Y, Z], [0.18, 0.03, 0.12]);
-  block(b.bulb, [0, LAMP[1] + 0.065, LAMP[2]], [X, Y, Z], [0.14, 0.012, 0.08]);
+  rod(b.frame, [0, LAMP[1] + 0.1, LAMP[2]], [0, ol0, LAMP[2]], 0.015, 4);
+  block(b.shade, [0, LAMP[1] + 0.09, LAMP[2]], [X, Y, Z], [0.133, 0.03, 0.08]);
+  block(b.bulb, [0, LAMP[1] + 0.056, LAMP[2]], [X, Y, Z], [0.108, 0.008, 0.06]);
+  for (const side of [-1, 1]) {
+    const a = [side * (oh - 0.045), ol0 - 0.018, oz0 + 0.14];
+    const c = [side * (oh - 0.045), ol1 - 0.018, oz1 - 0.1];
+    beam(b.strut, a, c, X, 0.05, 0.034);
+    beam(b.strip, add(a, Y, -0.019), add(c, Y, -0.019), X, 0.025, 0.006);
+  }
   // The keyboard terminal hung beside it, angled down to whoever stands at the back (frame 40).
-  const kb = [0.42, LAMP[1] + 0.12, LAMP[2] + 0.05];
+  const kb = [0.3, LAMP[1] + 0.105, LAMP[2] - 0.08];
   const kbUp = unit([0, 0.5, -1]);
   rod(b.frame, add(kb, Y, 0.1), [kb[0], roofAt(kb[0], kb[2]), kb[2]], 0.012, 4);
   block(b.dark, kb, [X, kbUp, cross(X, kbUp)], [0.17, 0.12, 0.03]);
@@ -1491,12 +1721,13 @@ export function build({ zones }) {
   // (frame 41).
   for (const side of [-1, 1]) {
     const run = [[side * 0.85, roofAt(0.85, AFT + 0.1) - 0.12, AFT + 0.1], [side * 1.05, roofAt(1.05, 11.0) - 0.13, 11.0], [side * 1.45, roofAt(1.45, 11.7) - 0.14, 11.7], [side * 1.85, roofAt(1.85, 12.2) - 0.16, 12.2], [side * 2.05, RACK.high + 0.1, 12.45]];
-    pipe(b.pipe, run, 0.075, 8);
+    pipe(b.strut, run, 0.088, 10);
     for (let i = 0; i < run.length - 1; i += 1) {
       const along = unit(sub(run[i + 1], run[i]));
-      for (let k = 1; k < 6; k += 1) {
-        const m = add(run[i], sub(run[i + 1], run[i]), k / 6);
-        rod(b.cable, add(m, along, -0.012), add(m, along, 0.012), 0.085, 8);
+      const rings = Math.ceil(Math.hypot(...sub(run[i + 1], run[i])) / 0.043);
+      for (let k = 1; k < rings; k += 1) {
+        const m = add(run[i], sub(run[i + 1], run[i]), k / rings);
+        rod(k % 5 === 0 ? b.rail : b.pipe, add(m, along, -0.008), add(m, along, 0.008), 0.094, 8);
       }
     }
   }
@@ -1505,7 +1736,7 @@ export function build({ zones }) {
 
   // ---- The racks along the walls, and the side stations ----
   for (const side of [-1, 1]) {
-    const [z0, z1] = RACK.z;
+    const [z0, z1] = RACK.z.map((z, i) => z + (side < 0 ? [0.09, 0.025][i] : 0));
     const [f0, f1] = RACK.front.map((x) => side * x);
     const b0 = side * (wall(z0, RACK.high, INSET) - 0.04);
     const b1 = side * (wall(z1, RACK.high, INSET) - 0.04);
@@ -1516,6 +1747,21 @@ export function build({ zones }) {
     quad(b.atlas, [[f0, RACK.low, z0], [f1, RACK.low, z1], [b1, RACK.high, z1], [b0, RACK.high, z0]], unit(add(inward, Y, 0.5)), [uvOf('rack', ua, 0.45), uvOf('rack', ub, 0.45), uvOf('rack', ub, 1), uvOf('rack', ua, 1)]);
     quad(b.dark, [[f0, FLOOR, z0], [b0, FLOOR, z0], [b0, RACK.high, z0], [f0, RACK.low, z0]], [0, 0, -1]);
     quad(b.dark, [[f1, FLOOR, z1], [b1, FLOOR, z1], [b1, RACK.high, z1], [f1, RACK.low, z1]], Z);
+    for (const [f, rear, z] of [[f0, b0, z0], [f1, b1, z1]]) {
+      beam(b.strut, [f, FLOOR, z], [f, RACK.low, z], Z, 0.048, 0.045);
+      beam(b.rail, [f, RACK.low, z], [rear, RACK.high, z], Z, 0.036, 0.031);
+    }
+    for (const k of [0.22, 0.5, 0.78]) {
+      const a = [lerp(f0, b0, k), lerp(RACK.low, RACK.high, k), z0];
+      const c = [lerp(f1, b1, k), a[1], z1];
+      rod(b.strut, add(a, X, -side * 0.018), add(c, X, -side * 0.018), 0.012, 5);
+    }
+    if (side < 0) {
+      for (const dz of [-0.06, 0.02, 0.11]) {
+        const start = [f0 + 0.14, 9.66, z0 + 0.21 + dz];
+        pipe(b.cable, [start, add(start, [0.02, -0.18, -0.12]), add(start, [0.01, -0.18, -0.23]), add(start, [-0.05, -0.02, -0.32])], 0.007, 5);
+      }
+    }
     // The station: a desk against the wall, its sloping top facing in; a display panel on the wall
     // over it, leaning with the wall.
     const station = LAYOUT.stations.find((entry) => Math.sign(entry.at[0]) === side);
@@ -1536,7 +1782,8 @@ export function build({ zones }) {
     const wc = [side * (w0 + w1) / 2, (y0 + y1) / 2, sz];
     const wr = [0, 0, side];
     block(b.dark, add(wc, cross(wr, wallUp), -0.03), [wr, wallUp, cross(wr, wallUp)], [hz, Math.hypot(w1 - w0, y1 - y0) / 2, 0.03]);
-    face(b.atlas, 'upright', add(wc, cross(wr, wallUp), 0.004), wr, wallUp, 2 * hz - 0.08, Math.hypot(w1 - w0, y1 - y0) - 0.06);
+    face(b.atlas, side > 0 ? 'upright' : 'engine', add(wc, cross(wr, wallUp), 0.004), wr, wallUp,
+      2 * hz - 0.08, Math.hypot(w1 - w0, y1 - y0) - 0.06);
     // A desk lamp glowing amber on the port station (frame 40, left).
     if (side > 0) {
       const foot = [inner + side * 0.12, DESK, sz + 0.35];
@@ -1551,20 +1798,21 @@ export function build({ zones }) {
   rex.base = rex.toy.position.y;
   const stego = stegosaurus(zone, look.stego, look.plates, DINO.stego, topY(rOf(DINO.stego)));
   const allo = tyrannosaur(zone, look.allo, DINO.allo, topY(rOf(DINO.allo)), look.teeth, 0.85);
+  for (const { toy } of [rex, stego, allo]) toy.scale.setScalar(0.76);
   allo.toy.rotation.y = -0.45;
   allo.lean.rotation.x = -0.15;
   allo.jaw.rotation.x = 0.2;
-  for (const [x, z, high] of DINO.palms) palm(b.trunk, b.frond, [x, z], topY(rOf([x, z])), high, x * 7.3);
+  for (const [x, z, high] of DINO.palms) palm(b.trunk, b.frond, [x, z], topY(rOf([x, z])), high * 0.82, x * 7.3);
   const dinos = { rex, stego };
   setPose(dinos, POSES[0]);
   const toys = part(zone, 'serenity-dinos', (DINO.rex[0] + DINO.stego[0]) / 2, LAYOUT.dinos[1] + 0.08, (DINO.rex[1] + DINO.stego[1]) / 2);
-  hitBox(toys, '', 0.42, 0.2, 0.3, 0, 0, 0);
+  hitBox(toys, '', 0.28, 0.19, 0.31, 0, 0, 0);
 
   // ---- Into meshes, one for each material ----
   const lamps = { tell: basic('#E8A33A'), blinkA: basic('#FF5A36'), blinkB: basic('#38D65A'), caution: basic('#4A0E0A') };
   for (const [into, material, name] of [
-    [b.wall, s.bridgeGrey, 'wall'], [b.deck, s.grating, 'deck'], [b.under, s.dark, 'under'], [b.dark, s.dark, 'dark'], [b.atlas, look.panel, 'atlas'],
-    [b.bumper, look.bumper, 'bumper'], [b.strut, look.strut, 'strut'], [b.rib, s.rib, 'rib'], [b.rim, s.rim, 'rim'], [b.pipe, s.pipe, 'pipe'],
+    [b.wall, s.bridgeGrey, 'wall'], [b.deck, look.tread, 'deck'], [b.under, s.dark, 'under'], [b.dark, s.dark, 'dark'], [b.atlas, look.panel, 'atlas'],
+    [b.bumper, look.bumper, 'bumper'], [b.strut, look.strut, 'strut'], [b.rail, look.rail, 'rail'], [b.rim, s.rim, 'rim'], [b.pipe, s.pipe, 'pipe'],
     [b.cable, s.cable, 'cable'], [b.mesh, s.mesh, 'mesh'], [b.rust, s.rust, 'rust'], [b.seat, look.leather, 'seat'], [b.fleece, look.fleece, 'fleece'],
     [b.frame, s.shade, 'frame'], [b.grip, look.grip, 'grip'], [b.strip, look.strip, 'strip'], [b.bulb, s.bulb, 'bulb'], [b.shade, s.shade, 'shade'],
     [b.trunk, look.trunk, 'trunk'], [b.frond, look.frond, 'frond'], [b.mug, look.mug, 'mug'],
@@ -1574,18 +1822,17 @@ export function build({ zones }) {
   // ---- Light ----
   // The warm lamp under the overhead panel, and the warm low glow off the consoles; a little air so
   // the corners read.
-  const [over, low] = LAYOUT.bridgeLamps;
-  const overhead = new THREE.PointLight(WARM, 4.0, 8, 1.4);
-  overhead.position.set(...over);
+  const overhead = new THREE.PointLight(WARM, 2.15, 7, 1.55);
+  overhead.position.set(...LAMP);
   zone.add(overhead);
-  const glow = new THREE.PointLight(LAMPS.console, 1.1, 3.4, 1.5);
-  glow.position.set(...low);
+  const glow = new THREE.PointLight(LAMPS.console, 1.55, 3.8, 1.45);
+  glow.position.set(-0.74, 9.89, 13.83);
   zone.add(glow);
-  const fills = { bridge: fillLight(zone, 0.75, '#9FB2C2', '#3A3630') };
+  const fills = { bridge: fillLight(zone, 1.05, '#B6CCD9', '#4C514E') };
 
   return {
     yokes, throttles: levers, screen, navScreen, sweep, lamps, dinos, panel: look.panel, panes,
-    lights: { overhead: { lamp: overhead, colour: new THREE.Color(WARM), power: 4.0 }, glow: { lamp: glow, colour: new THREE.Color(LAMPS.console), power: 1.1 } },
+    lights: { overhead: { lamp: overhead, colour: new THREE.Color(WARM), power: overhead.intensity }, glow: { lamp: glow, colour: new THREE.Color(LAMPS.console), power: glow.intensity } },
     fills,
     pose: { shown: POSES[0], from: POSES[0], to: POSES[0], count: 0 },
     last: null, now: 0, burnAt: null, push: THROTTLE.rest, heldTill: -Infinity, pushing: false, homeAt: null, homeAway: false, homeCount: 0, tint: -1,
@@ -1619,7 +1866,8 @@ export const controls = [
     part: 'serenity-throttle',
     kind: 'lever',
     act: 'depart',
-    label: 'Throttle: take her up and full burn',
+    label: 'Throttle: launch from the berth. In orbit, use Nav to return',
+    tip: (own) => own?.inOrbit ? 'Throttle: use Nav to return to the hangar' : null,
     seconds: 0.5,
     // The push only gives the handles a start: the rest of the throw follows the ship (idle).
     move: (p, own) => {
@@ -1670,11 +1918,10 @@ export const controls = [
     kind: 'switches',
     label: 'Overhead switches: run the checks',
     seconds: 0.4,
-    tip: () => (checking ? 'Overhead switches: stand the checks down' : 'Overhead switches: run the checks'),
+    tip: (own) => (own?.checks ? 'Overhead switches: stand the checks down' : 'Overhead switches: run the checks'),
     move: (p, own, state) => {
       if (!own?.hands || !state) return;
       own.checks = !!state.on;
-      checking = own.checks;
     },
   },
   {
@@ -1704,15 +1951,13 @@ export const controls = [
 
 const BURN_TINT = new THREE.Color();
 
-// What the overhead's tip reads: tip() is handed nothing, so whether the checks are running is kept here.
-let checking = false;
-
 export function idle(t, own, drive = {}) {
   if (!own?.throttles) return;
   gate(own.fills, drive);
   const dt = own.last === null ? 0 : Math.min(0.1, Math.max(0, t - own.last));
   own.last = t;
   own.now = t;
+  own.inOrbit = drive.outside === 'orbit' || drive.phase === 'orbit';
   const phase = drive.phase ?? 'docked';
   const flight = clamp(drive.flight ?? 0);
   const shake = clamp(drive.shake ?? 0);
@@ -1768,5 +2013,5 @@ export function idle(t, own, drive = {}) {
   overhead.lamp.intensity = overhead.power * (1 + 0.8 * sky.amount);
   glow.lamp.color.copy(glow.colour).lerp(BURN_TINT, sky.amount * 0.5);
   glow.lamp.intensity = glow.power * (1 + 0.5 * flight + 1.0 * sky.amount);
-  own.panel.emissiveIntensity = 0.42 + 0.2 * sky.amount;
+  own.panel.emissiveIntensity = 0.24 + 0.2 * sky.amount;
 }
