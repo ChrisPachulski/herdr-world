@@ -48,6 +48,17 @@ export const COLOURS = {
   shell: '#5A6672',     // the crash couches' shells
 };
 
+export const REBUILD_COLOURS = {
+  pressureShell: '#253139',
+  paintedFrame: '#394750',
+  servicePanel: '#202A31',
+  bareMetal: '#8C9BA3',
+  wornRed: '#86414B',
+  cyanLamp: '#75D6EF',
+  whiteLamp: '#E4F2F2',
+  battleLamp: '#F33B56',
+};
+
 // The lamps of the inside, and the colours a display is drawn in.
 export const LAMPS = {
   strip: '#DCEBFF',   // the cool white strips overhead
@@ -412,8 +423,47 @@ export function surfaces() {
     grate: relieved(t.grate, '#FFFFFF', { rough: 0.65, metal: 0.5, strength: 1.2 }),
     gel: relieved(t.gel, COLOURS.gel, { rough: 0.85, metal: 0, strength: 0.9 }),
     stencil: stencilSheet(),
+    pressureShell: std(REBUILD_COLOURS.pressureShell, { rough: 0.76, metal: 0.33 }),
+    paintedFrame: std(REBUILD_COLOURS.paintedFrame, { rough: 0.66, metal: 0.38 }),
+    servicePanel: std(REBUILD_COLOURS.servicePanel, { rough: 0.8, metal: 0.28 }),
+    bareMetal: std(REBUILD_COLOURS.bareMetal, { rough: 0.46, metal: 0.54 }),
+    wornRed: std(REBUILD_COLOURS.wornRed, { rough: 0.76, metal: 0.24 }),
   };
   return shared;
+}
+
+// A chamfered frame in the plane of x and y, centred at the sill. Its bins can be shared by a
+// run of repeated frames. The light source is a strip inset into the two vertical jambs.
+export function bulkheadFrame(frame, lights, { at, width, height, corner, depth = 0.16, rim = 0.13 }) {
+  const [x, y, z] = at;
+  const half = width / 2;
+  const sides = [[-half, 0], [-half, height - corner], [-half + corner, height],
+    [half - corner, height], [half, height - corner], [half, 0]];
+  for (let i = 1; i < sides.length; i += 1) {
+    const [[ax, ay], [bx, by]] = sides.slice(i - 1, i + 1);
+    const length = Math.hypot(bx - ax, by - ay);
+    const u = [(bx - ax) / length, (by - ay) / length, 0];
+    const v = [-u[1], u[0], 0];
+    const middle = [x + (ax + bx) / 2, y + (ay + by) / 2, z];
+    block(frame, middle, [u, v, [0, 0, 1]], [length / 2 + rim / 3, rim / 2, depth / 2]);
+    if (lights && ax === bx) {
+      block(lights, [middle[0], middle[1], z + depth / 2 + 0.006],
+        [u, v, [0, 0, 1]], [length * 0.35, 0.014, 0.006]);
+    }
+  }
+}
+
+// A recessed white-lamp panel in a horizontal grating. The dots use one batch per zone.
+export function deckLamps(into, { at, rows, columns, pitch = 0.075, size = 0.027 }) {
+  const [x, y, z] = at;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const cx = x + (column - (columns - 1) / 2) * pitch;
+      const cz = z + (row - (rows - 1) / 2) * pitch;
+      const h = size / 2;
+      quad(into, [[cx - h, y, cz - h], [cx - h, y, cz + h], [cx + h, y, cz + h], [cx + h, y, cz - h]], [0, 1, 0]);
+    }
+  }
 }
 
 // The materials that change as the ship flies, shared by every deck so one change lights them all:
@@ -701,9 +751,9 @@ export function ladderRun(bins, y0, y1) {
 // The hatch in the floor at height y over the well: its four sides through the deck slab, closing
 // it round down to the ceiling of the deck under it, the striped rim on the floor round it, and a
 // red guard rail along its two sides.
-export function wellRim(bins, y, { rails = true } = {}) {
-  const [x0, x1] = W.x;
-  const [z0, z1] = W.z;
+export function wellRim(bins, y, { rails = true, well = W } = {}) {
+  const [x0, x1] = well.x;
+  const [z0, z1] = well.z;
   const lo = y - 0.5;
   quad(bins.rib, [[x0, lo, z0], [x0, y, z0], [x0, y, z1], [x0, lo, z1]], [1, 0, 0]);
   quad(bins.rib, [[x1, lo, z0], [x1, y, z0], [x1, y, z1], [x1, lo, z1]], [-1, 0, 0]);

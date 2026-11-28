@@ -16,8 +16,9 @@
 //   cockpit(g, m, parts)   what it adds round the hull outside while boarding
 import { THREE, basic, box, glow, sign, text } from '../../../storyboard/rig.js';
 import { surfaces, lamps, bin, meshes, cube, rod, pipe, hitBox, placard, stencil, FACE, LAMPS } from './kit.js';
-import { LAYOUT, THRESHOLD, CEILING, GROW, wall } from './plan.js';
+import { LAYOUT, THRESHOLD, CEILING, GROW, SILL_OVERLAP, wall } from './plan.js';
 import { SILL, DOOR } from './hull.js';
+import { command, interlock } from './airlock.js';
 
 export const AREAS = [];
 export const DOORWAYS = [];
@@ -75,7 +76,7 @@ export function build({ zones }) {
   const zone = zones.airlock;
   const mats = surfaces();
   const live = lamps();
-  const bins = { lining: bin(), rib: bin(), bulkhead: bin(), dark: bin(), steel: bin(), trim: bin(), orange: bin(), strip: bin(), caution: bin(), stencil: bin() };
+  const bins = { lining: bin(), rib: bin(), bulkhead: bin(), dark: bin(), steel: bin(), trim: bin(), strip: bin(), caution: bin(), stencil: bin() };
   const mid = (C.x[0] + C.x[1]) / 2;
   const long = C.x[1] - LINING;
 
@@ -84,8 +85,8 @@ export function build({ zones }) {
   for (const side of [-1, 1]) {
     const z = side * C.half;
     cube(bins.lining, long, TOP, 0.06, (LINING + C.x[1]) / 2, TOP / 2, z + side * 0.03, [side > 0 ? '+w' : '-w'], true);
-    rod(bins.orange, [LINING + 0.35, 1.6, z - side * 0.09], [mid + 0.07, 1.6, z - side * 0.09], 0.018, 5);
-    for (const x of [LINING + 0.35, mid + 0.07]) rod(bins.orange, [x, 1.6, z - side * 0.09], [x, 1.6, z], 0.016, 5);
+    rod(bins.steel, [LINING + 0.35, 1.6, z - side * 0.06], [mid + 0.07, 1.6, z - side * 0.06], 0.012, 5);
+    for (const x of [LINING + 0.35, mid + 0.07]) rod(bins.steel, [x, 1.6, z - side * 0.06], [x, 1.6, z], 0.012, 5);
     if (side > 0) stencil(bins.stencil, 4, [mid, 2.35, z - 0.002], [0, 0, -1], [0, 1, 0], 0.72);
     for (const x of [LINING + 0.25, mid, C.x[1] - 0.2]) cube(bins.rib, 0.1, TOP, 0.06, x, TOP / 2, z - side * 0.02);
     cube(bins.rib, long, 0.08, 0.06, (LINING + C.x[1]) / 2, 1.1, z - side * 0.02);
@@ -96,7 +97,8 @@ export function build({ zones }) {
   cube(bins.bulkhead, 0.06, TOP - HIGH, C.half * 2, LINING, (TOP + HIGH) / 2, 0, ['-u']);
   for (const side of [-1, 1]) cube(bins.rib, LINING - PORT + 0.06, HIGH, 0.06, (LINING + PORT) / 2, HIGH / 2, side * (HALF + 0.03));
   cube(bins.rib, LINING - PORT + 0.06, 0.06, HALF * 2 + 0.12, (LINING + PORT) / 2, HIGH + 0.03, 0);
-  cube(bins.rib, LINING - PORT + 0.06, 0.04, HALF * 2 + 0.12, (LINING + PORT) / 2, -0.022, 0, ['-v']);  // its floor, just under the deck's
+  const tread = PORT - SILL_OVERLAP;
+  cube(bins.rib, LINING - tread + 0.06, 0.04, HALF * 2 + 0.12, (LINING + tread) / 2, -0.022, 0, ['-v']);
   // Caution stripes on the floor at both thresholds.
   const stripe = (x0, x1, half) => {
     const corners = [[x0, 0.004, -half], [x1, 0.004, -half], [x1, 0.004, half], [x0, 0.004, half]];
@@ -121,15 +123,15 @@ export function build({ zones }) {
   // The pressure gauge on the chamber's keel-side wall, facing across it: its round dial in a
   // steel bezel, its needle turned by the cycle.
   const [gx, gy, gz] = LAYOUT.gauge;
-  sign(zone, 0.3, 0.3, dial, { x: gx, y: gy, z: gz, ppm: 400, transparent: true, fog: false });
-  const bezel = Array.from({ length: 17 }, (_, k) => [gx + 0.152 * Math.cos((k / 16) * PI * 2), gy + 0.152 * Math.sin((k / 16) * PI * 2), gz + 0.004]);
+  sign(zone, 0.13, 0.13, dial, { x: gx, y: gy, z: gz, ppm: 600, transparent: true, fog: false });
+  const bezel = Array.from({ length: 17 }, (_, k) => [gx + 0.066 * Math.cos((k / 16) * PI * 2), gy + 0.066 * Math.sin((k / 16) * PI * 2), gz + 0.004]);
   pipe(bins.steel, bezel, 0.014, 5);
-  for (const dx of [-1, 1]) cube(bins.rib, 0.04, 0.06, 0.03, gx + dx * 0.17, gy, gz - 0.01);
+  for (const dx of [-1, 1]) cube(bins.rib, 0.025, 0.035, 0.03, gx + dx * 0.10, gy, gz - 0.01);
   const needle = new THREE.Group();
   needle.position.set(gx, gy, gz + 0.008);
   zone.add(needle);
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.11, 0.004), mats.black);
-  hand.position.y = 0.05;
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.048, 0.004), mats.black);
+  hand.position.y = 0.024;
   needle.add(hand);
   needle.rotation.z = -PI * 0.75;
   sign(zone, 0.7, 0.26, (pen, w, h) => placard(pen, w, h, 'AIRLOCK 1', 'PORT  ·  CYCLE BEFORE OPENING'), { x: mid, y: 2.7, z: C.half - 0.05, ry: PI, ppm: 220, fog: false });
@@ -151,6 +153,7 @@ export function build({ zones }) {
   // chamber's walls; and the inner pair on the locker room's face of the bulkhead.
   const leaf = (x, w, h, half, side) => {
     const group = new THREE.Group();
+    group.name = `roci-pressure-${w}-${side > 0 ? 'starboard' : 'port'}`;
     group.position.set(x, h / 2, side * half / 2);
     zone.add(group);
     const face = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, half), mats.bulkhead);
@@ -164,23 +167,17 @@ export function build({ zones }) {
     group.userData = { side, rest: side * half / 2, travel: half + 0.02 };
     return group;
   };
-  const outer = [-1, 1].map((side) => leaf(PORT + 0.06, 0, HIGH, HALF, side));
-  const inner = [-1, 1].map((side) => leaf(bx + 0.08, 0, IN.high, IN.half, side));
+  const outer = [-1, 1].map((side) => leaf(PORT + 0.06, 'outer', HIGH, HALF, side));
+  const inner = [-1, 1].map((side) => leaf(bx + 0.08, 'inner', IN.high, IN.half, side));
 
-  meshes(zone, bins, { ...mats, strip: live.strip, caution: live.caution }, 'airlock-hatch');
-  return { outer, inner, lamp, inside, needle, ajar: 0 };
+  meshes(zone, bins, { ...mats, lining: mats.pressureShell, strip: live.strip, caution: live.caution }, 'airlock-hatch');
+  return { outer, inner, lamp, inside, needle, lock: interlock() };
 }
 
-// Both pairs of doors at `ajar` (0 shut, 1 open): the outer pair with the doors on the hull, the
-// inner pair a beat behind; and the cycle lamp, amber until the lock is open, then green.
-export function doors(ajar, own) {
-  if (!own?.outer) return;
-  own.ajar = ajar;
-  const out = smooth(clamp(ajar / 0.6));
-  const inn = smooth(clamp((ajar - 0.15) / 0.5));
-  for (const group of own.outer) group.position.z = group.userData.rest + group.userData.side * group.userData.travel * out;
-  for (const group of own.inner) group.position.z = group.userData.rest + group.userData.side * group.userData.travel * inn;
-  own.lamp.material.color.copy(ajar >= 0.6 ? GREEN : AMBER);
+export function doors(ajar, own, side = 'outer') {
+  if (!own?.[side]) return;
+  const travel = side === 'outer' ? smooth(clamp(ajar / 0.6)) : smooth(ajar);
+  for (const group of own[side]) group.position.z = group.userData.rest + group.userData.side * group.userData.travel * travel;
 }
 
 export const controls = [
@@ -188,12 +185,12 @@ export const controls = [
     id: 'airlock-cycle',
     part: 'roci-cycle',
     kind: 'button',
-    act: 'doors',
     label: 'Airlock: cycle the doors',
-    seconds: 1.4,
-    // The gauge's needle sweeps down to vacuum as the chamber is pumped and back up as it fills.
-    move: (p, own) => {
-      if (own?.needle) own.needle.rotation.z = -PI * 0.75 + PI * 1.5 * 0.95 * Math.sin(PI * p);
+    move: (p, own, { count }) => {
+      const lock = own.lock;
+      if (lock.counts.cycle === count) return;
+      lock.counts.cycle = count;
+      command(lock, lock.want === 'inner' ? 'outer' : 'inner');
     },
   },
 ];
@@ -202,7 +199,10 @@ export const controls = [
 export function idle(t, own, drive, all) {
   const light = all?.spine?.lights?.airlock?.[0];
   if (!light || !own) return;
-  const k = (own.ajar ?? 0) >= 0.6 ? GREEN : AMBER;
+  const { lock } = own;
+  const k = Math.max(lock.inner, lock.outer) >= 0.99 ? GREEN : AMBER;
+  own.lamp.material.color.copy(k);
+  own.needle.rotation.z = PI * 0.75 - PI * 1.5 * lock.pressure;
   light.color.lerp(k, 0.35);
 }
 

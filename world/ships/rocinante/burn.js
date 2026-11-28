@@ -19,6 +19,9 @@
 // few numbers the shaders read.
 import { THREE, canvasTex } from '../../../storyboard/rig.js';
 import { hash } from './kit.js';
+import { disposeScenery, gate, landingSite, overcast, terrainAt } from './approach.js';
+import { approachGear, build as buildHull, burn } from './hull.js';
+import { descentWake } from './drive.js';
 
 export const SECONDS = 11;
 const FIELD = 1500;                    // the still stars, over the whole sky
@@ -266,6 +269,13 @@ function planetFace(pen, w, h) {
 export function create({ outbound = true } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#010103');
+  const site = landingSite(scene);
+  const clouds = outbound ? null : overcast(scene);
+  let arrival = null;
+  const ring = gate(scene);
+  const space = new THREE.Color('#010103');
+  const horizon = new THREE.Color('#7592A6');
+  const haze = new THREE.FogExp2(horizon, 0.004);
   const carried = new THREE.Group();
   scene.add(carried);
   const sky = new THREE.Group();
@@ -395,6 +405,19 @@ export function create({ outbound = true } = {}) {
     // p runs 0 to 1 through the burn. Only numbers are set here; the shaders draw the rest.
     frame(p, camera, out = outbound) {
       const now = stage(p);
+      const descent = out ? 0 : ease(0.63, 0.91, p);
+      site.visible = descent > 0;
+      site.position.set(0, -3 - 250 * (1 - descent) ** 3, 0);
+      site.rotation.y = Math.PI;
+      if (arrival) arrival.group.visible = false;
+      if (clouds) clouds.visible = false;
+      glare.visible = descent < 0.86;
+      ring.visible = out && p < 0.42;
+      ring.position.set(8, 110 - 550 * clamp(p), -24);
+      ring.rotation.x = Math.PI / 2;
+      stars.visible = descent < 0.5;
+      scene.background.copy(space).lerp(horizon, descent);
+      scene.fog = site.visible ? haze : null;
       if (camera) carried.position.copy(eye.setFromMatrixPosition(camera.matrixWorld));
       sky.rotation.x = now.flip;
       // The specks stream against the way the ship goes, and turn with the sky: down past the
@@ -425,8 +448,49 @@ export function create({ outbound = true } = {}) {
         air.material.uniforms.sun.value.copy(lit);
       }
     },
+    observe(p, camera) {
+      if (outbound || p < 0.83) return false;
+      if (!arrival) {
+        const group = new THREE.Group();
+        const parts = buildHull(group);
+        group.children.find((item) => item.userData.ground).visible = false;
+        const wake = descentWake(group);
+        scene.add(group);
+        arrival = { group, parts, wake };
+      }
+      const approach = ease(0.83, 1, p);
+      const tracking = ease(0.908, 0.99, p);
+      const x = -43 + 29 * tracking;
+      const z = 417 - 331 * tracking;
+      const ground = -10;
+      camera.position.set(x, ground + terrainAt(x, z) + 3.0, z);
+      camera.lookAt(-22 + 20 * tracking, 62 - 61 * tracking, 0);
+      camera.far = FAR;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      this.frame(p, camera, outbound);
+      site.position.set(0, ground, 0);
+      site.rotation.y = 0;
+      clouds.visible = true;
+      stars.visible = false;
+      glare.visible = false;
+      // The ground camera sees the braking trail from the earlier, higher part of the drop.
+      arrival.group.visible = true;
+      arrival.group.position.y = 82 - 96 * approach;
+      arrival.wake.rotation.x = Math.PI;
+      arrival.wake.position.y = 17 + 4 * approach;
+      arrival.wake.scale.y = 0.86 - approach * 0.28;
+      arrival.wake.material.uniforms.strength.value = 0.87 * (1 - approach ** 2);
+      approachGear(arrival.group, ease(0.918, 0.987, p));
+      burn(arrival.parts, 0.30 * (1 - approach));
+      return true;
+    },
     dispose() {
       for (const thing of made) thing.dispose();
+      disposeScenery(site);
+      disposeScenery(ring);
+      if (clouds) disposeScenery(clouds);
+      if (arrival) disposeScenery(arrival.group);
     },
   };
 }

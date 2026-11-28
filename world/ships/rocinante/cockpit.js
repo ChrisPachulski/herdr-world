@@ -1,30 +1,11 @@
-// Ops and the rest of the flight deck. In ops, each of the crew at a station of their own round the
-// deck: Holden's command couch before the command console along the dorsal wall, Naomi's couch
-// before her engineering desk and board on the port wall, the gunner's before the PDC panel and its
-// desk on the starboard; and in the middle, where they gather, the plot table, its top a tactical
-// display leaning toward the ladder (the forward telescope's picture in flight, the berth's plot
-// docked, and the sessions' list). In the cockpit: the tactical and life-support wings on arms at
-// the ends of the dash, the weapons and comms displays on arms from the ceiling, the co-pilot's
-// couch behind Alex's and above it on its plinth, the hatch's lid standing open over the ladder,
-// the battle lamp and the FLIGHT DECK placard. Every couch is a crash couch on its gimbal, its
-// arm screens round its occupant's face. The decks' shells and their dressing, floors, ceilings,
-// ladder, lift and lamps are spine.js's; the display wall, the dash and Alex's couch are helm.js's.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     ops and the cockpit, and the hatchways up to them (plan.js)
-//   build({ zones })       builds into zones.ops and zones.cockpit and returns what idle moves
-//   controls               the command couch, Naomi's couch, the PDC panel, the plot (every
-//                          session) and the nav (home) in ops; the co-pilot's couch and comms
-//                          (every session) in the cockpit
-//   idle(t, own, drive)    the empty couches on their gimbals through the burn and the flip, their
-//                          gel and their juice lamps, the battle lamps, the plot's sweep and its
-//                          berth picture, the tactical wing's sweep, comms' lamp, the panels by what
-//                          the ship does, and each couch put out of the pointer's reach while it is
-//                          sat in
-import { THREE, basic, sign, text } from '../../../storyboard/rig.js';
+// Ops and the flight deck. The spine carries the shared floors, lights and transport.
+// This part fits the wall stations, plot and couches onto those decks. The pilot's seat,
+// throttle and return controls keep the same helm parts while the instrument wall and
+// couch fittings follow frames 27 and 30–34 of the reference board.
+import { THREE, basic, fitFont, sign, std, text } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS } from './plan.js';
-import { DECKS, HEADROOM, CEILING, LAYOUT, COMMAND, COPILOT, STATION, HELM, wall } from './plan.js';
-import { surfaces, lamps, bin, block, cube, rod, quad, mesh, meshes, unit, hitBox, crashCouch, buckle, screenFrame, bars, placard, stencil, hash, FACE, SCREEN as INK, LAMPS, COLOURS } from './kit.js';
+import { DECKS, CEILING, LAYOUT, REBUILD_LAYOUT, FLIGHT_WELL, COMMAND, COPILOT, STATION, HELM, wall } from './plan.js';
+import { surfaces, lamps, bin, block, cube, rod, pipe, quad, mesh, meshes, unit, hitBox, crashCouch, buckle, screenFrame, bars, placard, stencil, shell, handhold, grating, hash, FACE, SCREEN as INK, LAMPS, COLOURS } from './kit.js';
 import { SECONDS as BURN, stage } from './burn.js';
 
 export const AREAS = ALL.cockpit;
@@ -33,19 +14,15 @@ export const DOORWAYS = WAYS.cockpit;
 const PI = Math.PI;
 const TAU = PI * 2;
 const OPS = DECKS.ops;
-const OPS_TOP = OPS + HEADROOM;
 const FL = DECKS.cockpit;
 const TOP = CEILING.cockpit;
 const PLOT = LAYOUT.plot;
-const PLOT_SIZE = [1.2, 0.68];
-const PLOT_TILT = 0.35;                             // how far the plot table's top leans toward the ladder
+const PLOT_SIZE = [1.19, 0.65];
 const PT = LAYOUT.plotTable;
-const CON = LAYOUT.console;
 const ST = LAYOUT.opsStation;
 const PDC = LAYOUT.pdcPanel;
 const PDC_SIZE = [1.0, 0.65];
 const CO = LAYOUT.copilot;
-const D = LAYOUT.dash;
 const W = LAYOUT.well;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const add3 = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -59,7 +36,7 @@ const RED = new THREE.Color(LAMPS.battle);
 const UNLIT = new THREE.Color('#3A1612');           // a battle lamp's lens while it is dark
 const GREEN = new THREE.Color(LAMPS.green);
 const AMBER = new THREE.Color(LAMPS.amber);
-const STILL = { push: 0, kick: 0, spool: 0, flip: 0, battle: false };
+const STILL = { push: 0, kick: 0, flip: 0 };
 
 ///////////////
 // Frames
@@ -209,13 +186,37 @@ function stationFace(pen, w, h) {
   pen.stroke();
   text(pen, 'CORE 1,140 K', x + w * 0.015, h * 0.85, { font: ink(h, 0.055), color: INK.dim, base: 'middle', track: '1px' });
   x = col(1, 'POWER');
-  bars(pen, x + w * 0.015, h * 0.4, w * 0.26, h * 0.46, [0.86, 0.72, 0.95, 0.5, 0.66], INK.cyan);
+  bars(pen, x + w * 0.015, h * 0.4, w * 0.26, h * 0.46, [0.86, 0.72, 0.95, 0.5, 0.66], '#BB6B9B');
   x = col(2, 'COMMS');
   for (let i = 0; i < 5; i += 1) {
-    pen.fillStyle = i === 2 ? INK.amber : '#3D7C88';
+    pen.fillStyle = i === 2 ? INK.amber : '#A86095';
     pen.fillRect(x + w * 0.015, h * (0.42 + i * 0.09), w * (0.12 + hash(i + 31) * 0.14), h * 0.035);
   }
 }
+
+function stationGlass(draw, name) {
+  return (pen, w, h) => {
+    pen.fillStyle = '#0B1620';
+    pen.fillRect(0, 0, w, h);
+    pen.save();
+    pen.scale(0.77, 1);
+    draw(pen, w, h);
+    pen.restore();
+    const x = w * 0.77;
+    const y = h * 0.12;
+    pen.fillStyle = '#22283D';
+    pen.fillRect(x, y + h * 0.115, w * 0.19, h * 0.62);
+    fittedText(pen, name, w * 0.95, y, w * 0.16, h * 0.072, '#DC8AB8', 'right');
+    for (let i = 0; i < 7; i += 1) {
+      const row = y + h * (0.17 + i * 0.077);
+      pen.fillStyle = i === 4 ? '#D2966F' : '#B3659C';
+      pen.fillRect(x + w * 0.022, row, w * (0.065 + 0.086 * hash(i + 24)), h * 0.021);
+      pen.fillStyle = '#5E779D';
+      pen.fillRect(w * 0.941, row, w * 0.007, h * 0.028);
+    }
+  };
+}
+
 // The keys and the small displays on the desk in front of it.
 function deskFace(pen, w, h) {
   pen.fillStyle = '#0B1014';
@@ -251,6 +252,8 @@ function pdcFace(pen, w, h, { p = 1, count = 0, flight = false } = {}) {
   const status = !running ? (flight ? 'PDC 1-6 READY' : 'STANDBY') : p < 0.12 ? 'STANDBY' : p < 0.4 ? 'TRACKING' : p < 0.88 ? 'ACTIVE' : 'STANDBY';
   const hot = status === 'ACTIVE' ? '#FF5A3C' : status === 'TRACKING' ? INK.amber : LAMPS.green;
   screenFrame(pen, w, h, 'POINT DEFENCE');
+  pen.fillStyle = '#AB537E';
+  pen.fillRect(w * 0.055, h * 0.215, w * 0.885, h * 0.011);
   // The hull, nose up.
   const [sx, sy, sw, sh] = [w * 0.06, h * 0.24, w * 0.14, h * 0.66];
   pen.strokeStyle = '#3D7C88';
@@ -302,8 +305,14 @@ function pdcFace(pen, w, h, { p = 1, count = 0, flight = false } = {}) {
 
 // What is drawn over the plot's picture: its corner marks, its caption and its range ticks. The
 // middle stays clear for the picture.
-function plotMarks(pen, w, h) {
+function plotMarks(pen, w, h, flight = false) {
   pen.clearRect(0, 0, w, h);
+  const wash = pen.createLinearGradient(0, 0, w, h);
+  wash.addColorStop(0, flight ? 'rgba(5,19,38,0.82)' : 'rgba(5,19,38,0.36)');
+  wash.addColorStop(0.65, flight ? 'rgba(15,38,63,0.59)' : 'rgba(15,38,63,0.12)');
+  wash.addColorStop(1, flight ? 'rgba(8,19,35,0.72)' : 'rgba(8,19,35,0.29)');
+  pen.fillStyle = wash;
+  pen.fillRect(0, 0, w, h);
   pen.strokeStyle = 'rgba(95, 211, 232, 0.85)';
   pen.lineWidth = Math.max(2, h * 0.012);
   const m = h * 0.05;
@@ -317,8 +326,23 @@ function plotMarks(pen, w, h) {
   }
   pen.fillStyle = 'rgba(4, 8, 12, 0.7)';
   pen.fillRect(w * 0.06, h * 0.06, w * 0.4, h * 0.09);
-  text(pen, 'TACTICAL PLOT  ·  FWD SCOPE', w * 0.075, h * 0.105, { font: ink(h, 0.055), color: INK.caption, base: 'middle', track: '3px' });
-  pen.strokeStyle = 'rgba(95, 211, 232, 0.5)';
+  fittedText(pen, 'TACTICAL PLOT / FWD SCOPE', w * 0.075, h * 0.105, w * 0.37, h * 0.060);
+  pen.lineWidth = Math.max(1.2, h * 0.006);
+  for (const [cx, cy, rx, ry, turn, color] of [
+    [0.52, 0.58, 0.31, 0.23, -0.15, 'rgba(108,218,248,0.83)'],
+    [0.56, 0.48, 0.26, 0.31, 0.40, 'rgba(156,145,250,0.74)'],
+    [0.60, 0.55, 0.16, 0.14, 0.25, 'rgba(107,211,235,0.73)'],
+  ]) {
+    pen.strokeStyle = color;
+    pen.beginPath();
+    pen.ellipse(w * cx, h * cy, w * rx, h * ry, turn, 0, TAU);
+    pen.stroke();
+  }
+  for (const [x, y, color] of [[0.68, 0.43, '#DDF9FF'], [0.78, 0.64, '#B2AFFF'], [0.45, 0.65, '#91D9F0']]) {
+    pen.fillStyle = color;
+    pen.fillRect(w * x - 2, h * y - 2, 4, 4);
+  }
+  pen.strokeStyle = 'rgba(135,221,245,0.66)';
   for (let i = 0; i <= 10; i += 1) {
     const x = w * (0.25 + i * 0.05);
     pen.beginPath();
@@ -328,23 +352,12 @@ function plotMarks(pen, w, h) {
   }
 }
 
-// The cockpit's displays: the tactical wing (the pilot's right), the life-support wing (the
-// pilot's left, kept dim, under where the list of sessions is drawn), the weapons and comms
-// displays high on their arms.
-function tacticalFace(pen, w, h) {
-  screenFrame(pen, w, h, 'TACTICAL');
-  rings(pen, w * 0.5, h * 0.58, h * 0.32, [[0.6, 0.8, INK.amber], [2.3, 0.5, '#E8F4F7'], [4.1, 0.9, '#FF5A3C'], [5.2, 0.35, '#E8F4F7']]);
-}
 function lifeFace(pen, w, h) {
-  pen.fillStyle = INK.glass;
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#123038';
-  pen.lineWidth = 2;
-  pen.strokeRect(w * 0.02, h * 0.04, w * 0.96, h * 0.92);
-  text(pen, 'LIFE SUPPORT', w * 0.05, h * 0.15, { font: ink(h, 0.09), color: '#4E6A72', base: 'middle', track: '3px' });
-  bars(pen, w * 0.05, h * 0.3, w * 0.5, h * 0.56, [0.82, 0.9, 0.64, 0.75], '#2A5A62');
-  pen.strokeStyle = '#24505A';
-  pen.strokeRect(w * 0.66, h * 0.26, w * 0.24, h * 0.64);
+  instruments(pen, w, h, 'LIFE SUPPORT');
+  readout(pen, w * 0.06, h * 0.38, w * 0.45, h, [
+    ['OXYGEN', '20.8%'], ['PRESSURE', '101 KPA'], ['SCRUBBERS', 'READY', LAMPS.green],
+  ], 0.105);
+  rings(pen, w * 0.76, h * 0.56, h * 0.29, [[1.1, 0.78, '#9CE1CD'], [4.2, 0.62, '#6FC4EE']]);
 }
 function weaponsFace(pen, w, h) {
   screenFrame(pen, w, h, 'PDC 1-6  ·  TORPS');
@@ -377,7 +390,7 @@ function upFace(pen, w, h) {
   pen.lineTo(w * 0.04, h * 0.5);
   pen.fill();
   pen.fillRect(w * 0.1, h * 0.5, w * 0.04, h * 0.32);
-  text(pen, 'FLIGHT DECK', w * 0.27, h * 0.5, { font: ink(h, 0.36, 700), color: '#E8ECEF', base: 'middle', track: '3px' });
+  fittedText(pen, 'FLIGHT DECK', w * 0.27, h * 0.5, w * 0.65, h * 0.36, '#E8ECEF');
 }
 
 // The plot's picture while the ship is on her berth, where the telescope sees only the dock's
@@ -416,7 +429,7 @@ function berthFace(pen, w, h) {
 
 // A crash couch for a station, its leg rest folded down out of the way: on its gimbal, the pedestal
 // joined into the deck's heaps, and with `title`, its arm screens turned to whoever lies in it.
-function couchAt(zone, mats, bins, live, { at, turn, recline, title = null, seed = 0, face = [0, 0.84, -0.3] }) {
+function couchAt(zone, mats, bins, live, { at, turn, recline, title = null, seed = 0, face = [0, 0.84, -0.3], secondary = false }) {
   const couch = crashCouch(zone, mats, {
     at,
     turn,
@@ -426,22 +439,940 @@ function couchAt(zone, mats, bins, live, { at, turn, recline, title = null, seed
     face,
     screens: title ? (arm, side) => sign(arm, 0.32, 0.21, couchFace(side < 0 ? title : 'VITALS', seed + side), { z: 0.0, ppm: 300, fog: false }) : null,
   });
+  refitCouch(couch, mats, false, secondary);
   couch.legs.rotation.x = 1.0;
   return couch;
 }
 
-export function build({ zones }) {
+// Armoured frames, padded corners and panel shells share an eight-sided profile.
+function bevel(into, f, outline, back, front, rim = 0.02) {
+  const outer = outline.map(([x, y]) => f.at(x, y, front - rim));
+  const face = outline.map(([x, y]) => f.at(x * 0.93, y * 0.93, front));
+  const rear = outline.map(([x, y]) => f.at(x, y, back));
+  const center = f.at(0, 0, front);
+  const width = Math.max(...outline.map(([x]) => Math.abs(x)));
+  const height = Math.max(...outline.map(([, y]) => Math.abs(y)));
+  for (let i = 0; i < outline.length; i += 1) {
+    const j = (i + 1) % outline.length;
+    const normal = add3(outer[i], f.at(0, 0, front - rim), -1);
+    quad(into, [rear[i], rear[j], outer[j], outer[i]], normal);
+    quad(into, [outer[i], outer[j], face[j], face[i]], add3(normal, f.w, 0.25));
+    const [a, b] = outline[i][0] * outline[j][1] - outline[i][1] * outline[j][0] > 0 ? [i, j] : [j, i];
+    into.position.push(...center, ...face[a], ...face[b]);
+    into.normal.push(...f.w, ...f.w, ...f.w);
+    into.uv.push(0.5, 0.5);
+    for (const k of [a, b]) into.uv.push(0.5 + outline[k][0] / (2 * width), 0.5 + outline[k][1] / (2 * height));
+  }
+}
+
+function octagon(w, h, corner) {
+  const [x, y] = [w / 2, h / 2];
+  return [[-x + corner, -y], [x - corner, -y], [x, -y + corner], [x, y - corner],
+    [x - corner, y], [-x + corner, y], [-x, y - corner], [-x, -y + corner]];
+}
+
+function edge(into, f, a, b, wide, deep, z = 0) {
+  const u = unit(add3(f.at(...b, z), f.at(...a, z), -1));
+  const v = new THREE.Vector3(...f.w).cross(new THREE.Vector3(...u)).toArray();
+  const mid = f.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z);
+  block(into, mid, [u, v, f.w], [Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + wide * 0.12, wide / 2, deep / 2]);
+}
+
+function fittedText(pen, words, x, y, fit, size, color = '#CBEEFF', align = 'left') {
+  const font = fitFont(pen, words, fit, Math.max(8, Math.round(size)), FACE, 700, 0.6);
+  text(pen, words, x, y, { font, color, align, base: 'middle', track: '0.6px' });
+}
+
+function buildPlot(zone, bins, mats, own) {
+  const [x, y, z] = PLOT;
+  const [width, depth] = [PT.x[1] - PT.x[0] + 0.07, PT.z[1] - PT.z[0] + 0.02];
+  const head = frame(PLOT, PI, -PI / 2 + 0.035);
+  const [pw, ph] = PLOT_SIZE;
+  bevel(bins.steel, head, octagon(width, depth, 0.11), -0.185, -0.024, 0.024);
+  bevel(bins.dark, head, octagon(width - 0.07, depth - 0.07, 0.10), -0.06, 0.005, 0.022);
+  const rim = octagon(width - 0.068, depth - 0.064, 0.10);
+  for (let i = 0; i < rim.length; i += 1) {
+    const a = rim[i];
+    const b = rim[(i + 1) % rim.length];
+    edge(bins.wornRed, head, a, b, 0.079, 0.064, 0.011);
+    const seam = a.map((value, d) => value * 0.32 + b[d] * 0.68);
+    const inner = [seam[0] * 0.92, seam[1] * 0.86];
+    edge(bins.dark, head, seam, inner, 0.009, 0.015, 0.046);
+  }
+  cube(bins.dark, 0.88, 0.052, 0.56, x, OPS + 0.026, z);
+  cube(bins.bulkhead, 0.72, y - OPS - 0.14, 0.45, x, (y + OPS - 0.08) / 2, z);
+  bevel(bins.rib, frame([x, OPS + 0.45, z - 0.241], PI), octagon(0.71, 0.67, 0.058), -0.027, 0.028, 0.012);
+  bevel(bins.dark, frame([x, OPS + 0.40, z - 0.269], PI), octagon(0.48, 0.40, 0.034), -0.006, 0.019, 0.008);
+  const hatch = frame([x, OPS + 0.48, z - 0.291], PI);
+  sign(holder(zone, hatch), 0.29, 0.09, (pen, w, h) => placard(pen, w, h, 'PLOT BUS', 'OPTICAL LINK'), { ppm: 410, fog: false });
+  for (const side of [-1, 1]) {
+    cube(bins.steel, 0.048, 0.58, 0.055, x + side * 0.30, OPS + 0.40, z - 0.22);
+    cube(bins.trim, 0.03, 0.21, 0.012, x + side * 0.27, OPS + 0.29, z - 0.26);
+    piece(bins.strip, head, 0.44, 0.018, 0.016, side * 0.31, -depth / 2 + 0.005, -0.103);
+    for (let i = 0; i < 7; i += 1) piece(bins.black, head, 0.008, 0.012, 0.037, side * (0.12 + i * 0.067), -depth / 2 + 0.003, -0.146);
+    for (const t of [-0.22, 0.22]) {
+      piece(bins.steel, head, 0.04, 0.045, 0.096, side * 0.71, t, -0.036);
+      piece(bins.black, head, 0.016, 0.017, 0.009, side * 0.71, t, 0.017);
+    }
+    handhold(bins.bareMetal, head.at(side * (width / 2 - 0.015), -0.18, -0.11),
+      head.at(side * (width / 2 - 0.015), 0.18, -0.11), head.u.map((v) => v * side), 0.055);
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const at = -0.48 + i * 0.138;
+    piece(bins.black, head, 0.047, 0.024, 0.014, at, depth / 2 - 0.065, 0.023);
+    piece(i === 4 ? bins.amber : bins.cyan, head, 0.023, 0.010, 0.008, at, depth / 2 - 0.065, 0.033);
+  }
+
+  const top = holder(zone, head);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), basic('#101418'));
+  screen.name = 'roci-plot-screen';
+  screen.userData.outside = 'screen';
+  screen.position.z = 0.009;
+  top.add(screen);
+  own.berth = sign(top, pw, ph, berthFace, { z: 0.012, ppm: 420, fog: false });
+  own.plotMarks = sign(top, pw, ph, plotMarks, { z: 0.015, ppm: 420, transparent: true, fog: false });
+  own.plotInFlight = false;
+  const sweep = new THREE.Mesh(new THREE.PlaneGeometry(0.008, ph - 0.06), basic(LAMPS.cyan, { opacity: 0.24, additive: true, fog: false }));
+  sweep.position.z = 0.017;
+  top.add(sweep);
+  own.sweep = sweep;
+  hitBox(top, 'roci-plot', pw + 0.10, ph + 0.10, 0.15, 0, 0, 0.055);
+
+  const projection = new THREE.Group();
+  projection.name = 'roci-plot-projection';
+  projection.position.set(x, y + 0.55, z + 0.10);
+  zone.add(projection);
+  const constellations = bin();
+  for (const [rx, ry, yaw] of [[0.58, 0.45, -0.24], [0.42, 0.33, 0.40], [0.26, 0.21, -0.38]]) {
+    const points = Array.from({ length: 37 }, (_, i) => {
+      const a = i * TAU / 36;
+      return [rx * Math.cos(a) * Math.cos(yaw), ry * Math.sin(a), rx * Math.cos(a) * Math.sin(yaw)];
+    });
+    pipe(constellations, points, 0.0025, 3);
+  }
+  mesh(projection, constellations, basic('#75B0EB', { fog: false, opacity: 0.48, additive: true }));
+  const bodies = new THREE.SphereGeometry(1, 12, 7);
+  for (const [dx, dy, dz, size, color] of [[0.04, 0.02, 0, 0.065, '#8793B6'], [-0.34, 0.20, 0.105, 0.027, '#95CAA9'], [0.32, -0.21, 0.13, 0.018, '#CFB063']]) {
+    const material = std(color, { emissive: color, ei: 0.16, rough: 0.95, flat: false });
+    material.transparent = true;
+    material.opacity = 0.63;
+    material.depthWrite = false;
+    const planet = new THREE.Mesh(bodies, material);
+    planet.scale.setScalar(size);
+    planet.position.set(dx, dy, dz);
+    projection.add(planet);
+  }
+}
+
+function frostedFace(pen, w, h) {
+  const light = pen.createLinearGradient(0, 0, w, h);
+  light.addColorStop(0, '#F0F9FF');
+  light.addColorStop(0.54, '#AFC6D6');
+  light.addColorStop(1, '#E1F6FF');
+  pen.fillStyle = light;
+  pen.fillRect(0, 0, w, h);
+  pen.save();
+  pen.beginPath();
+  pen.rect(w * 0.045, h * 0.016, w * 0.91, h * 0.968);
+  pen.clip();
+  pen.filter = `blur(${Math.max(3, w * 0.09)}px)`;
+  pen.fillStyle = 'rgba(65,88,108,0.38)';
+  pen.fillRect(w * 0.31, h * 0.19, w * 0.45, h * 0.12);
+  pen.fillRect(w * 0.15, h * 0.42, w * 0.24, h * 0.23);
+  pen.fillRect(w * 0.58, h * 0.64, w * 0.43, h * 0.18);
+  pen.fillStyle = 'rgba(253,252,247,0.69)';
+  pen.fillRect(w * 0.12, h * 0.03, w * 0.30, h * 0.53);
+  pen.fillRect(w * 0.63, h * 0.36, w * 0.38, h * 0.19);
+  pen.restore();
+  pen.strokeStyle = '#748C9D';
+  pen.lineWidth = w * 0.024;
+  pen.strokeRect(w * 0.035, h * 0.014, w * 0.93, h * 0.972);
+}
+
+function honeycomb(into, f, polygon) {
+  const low = Math.min(...polygon.map(([, y]) => y));
+  const high = Math.max(...polygon.map(([, y]) => y));
+  const wide = Math.max(...polygon.map(([x]) => Math.abs(x)));
+  const radius = 0.065;
+  const inset = ([x, y]) => polygon.every(([ax, ay], i) => {
+    const [bx, by] = polygon[(i + 1) % polygon.length];
+    return (bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0.015;
+  });
+  for (let y = low + radius, row = 0; y < high; y += radius * 1.5, row += 1) {
+    for (let x = -wide + (row % 2) * radius * 0.87; x < wide; x += radius * Math.sqrt(3)) {
+      if (!inset([x, y])) continue;
+      const point = (i, r) => f.at(x + Math.cos(PI / 6 + i * TAU / 6) * r, y + Math.sin(PI / 6 + i * TAU / 6) * r, 0.020);
+      for (let i = 0; i < 3; i += 1) {
+        quad(into, [point(i, radius), point(i + 1, radius), point(i + 1, radius * 0.83), point(i, radius * 0.83)], f.w);
+      }
+    }
+  }
+}
+
+function fitOpsWalls(zone, bins, mats, battleLens) {
+  const lattice = bin();
+  const diffusers = bin();
+  for (const side of [-1, 1]) {
+    const s = side * -PI / 2;
+    const x = side * (wall(OPS + 1.8).hw - 0.045);
+    const meshY = OPS + 1.95;
+    const slope = -0.48;
+    const upper = frame([x - side * 0.24, OPS + 1.96, 0], s, slope);
+    const apron = octagon(3.72, 1.87, 0.23);
+    bevel(bins.paintedFrame, upper, apron, -0.22, -0.008, 0.036);
+    for (let i = 0; i < apron.length; i += 1) {
+      edge(bins.bareMetal, upper, apron[i], apron[(i + 1) % apron.length], 0.070, 0.044, 0.004);
+    }
+    const vent = frame([x + side * 0.06, OPS + 0.58, -0.48], s, -0.29);
+    const grille = octagon(1.15, 0.38, 0.11);
+    bevel(bins.rib, vent, grille, -0.08, 0.02, 0.022);
+    const pane = frame(vent.at(0, 0, 0.022), s, -0.29);
+    bevel(diffusers, pane, octagon(1.07, 0.29, 0.09), -0.015, 0.014, 0.010);
+    honeycomb(lattice, pane, octagon(1.01, 0.25, 0.075));
+    const diamond = [[0, -0.64], [0.69, 0], [0, 0.64], [-0.69, 0]];
+    const triangle = [[-0.28, -0.23], [0.28, -0.23], [0.02, 0.31]];
+    for (const [z, y, shape] of [[-0.46, meshY, diamond], [-1.35, meshY - 0.34, triangle]]) {
+      const f = frame([x - side * 0.19, y, z], s, slope);
+      bevel(bins.rib, f, shape, -0.17, 0.018, 0.047);
+      for (let i = 0; i < shape.length; i += 1) edge(bins.steel, f, shape[i], shape[(i + 1) % shape.length], 0.055, 0.20, 0.109);
+      const pane = frame(f.at(0, 0, 0.042), s, slope);
+      bevel(diffusers, pane, shape.map(([px, py]) => [px * 0.88, py * 0.88]), -0.022, 0.002, 0.014);
+      honeycomb(lattice, pane, shape.map(([px, py]) => [px * 0.91, py * 0.91]));
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const f = frame([x - side * 0.24, OPS + 1.96, 0.60 + i * 0.40], s, slope);
+      bevel(bins.rib, f, octagon(0.41, 1.13, 0.055), -0.23, 0.043, 0.023);
+      sign(holder(zone, f), 0.34, 1.02, frostedFace, { z: 0.049, ppm: 230, fog: false });
+      handhold(bins.steel, f.at(0, -0.34, 0.049), f.at(0, 0.37, 0.049), f.w, 0.07);
+      for (const y of [-0.48, 0.48]) for (const u of [-0.14, 0.14]) piece(bins.steel, f, 0.019, 0.021, 0.014, u, y, 0.059);
+    }
+    const label = frame([x - side * 0.046, OPS + 2.64, 0.58], s, 0.091);
+    sign(holder(zone, label), 0.50, 0.182, (pen, w, h) => placard(pen, w, h, side < 0 ? 'FV-386' : 'DL-880', 'X  //  OPS'), { ppm: 315, fog: false });
+    for (const z of [-1.38, 0.65]) {
+      const cx = side * 1.34;
+      cube(bins.rib, 0.11, 0.042, 1.78, cx, OPS + 0.019, z);
+      cube(bins.cyan, 0.069, 0.021, 1.72, cx, OPS + 0.048, z);
+    }
+    const cx = side * 1.94;
+    grating(bins, OPS, [cx - 0.39, cx + 0.39, -1.85, -0.64]);
+    grating(bins, OPS, [cx - 0.39, cx + 0.39, -0.56, 0.65]);
+
+    const top = frame([x - side * 0.18, OPS + 2.73, -0.38], s, 0.68);
+    bevel(bins.rib, top, octagon(0.76, 0.27, 0.075), -0.06, 0.026, 0.032);
+    piece(bins.dark, top, 0.65, 0.14, 0.022, 0, 0, 0.031);
+    piece(bins.strip, top, 0.58, 0.108, 0.007, 0, 0, 0.046);
+  }
+  mesh(zone, diffusers, battleLens, 'roci-ops-mesh-diffusers');
+  mesh(zone, lattice, mats.paintedFrame, 'roci-ops-metal-lattice');
+  sign(zone, 0.51, 0.09, (pen, w, h) => {
+    pen.fillStyle = '#43352A';
+    pen.fillRect(0, 0, w, h);
+    fittedText(pen, 'CAUTION EDGE', w / 2, h / 2, w * 0.9, h * 0.55, '#FFD55B', 'center');
+  }, { x: LAYOUT.ladder.x, y: OPS + 0.013, z: W.z[1] + 0.055, rx: -PI / 2, ppm: 340, fog: false });
+}
+
+const BANK_BLUE = '#6BBDEB';
+const BANK_VIOLET = '#B38BF0';
+
+function instruments(pen, w, h, name) {
+  const bg = pen.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#111F36');
+  bg.addColorStop(1, '#061122');
+  pen.fillStyle = bg;
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#25435A';
+  pen.lineWidth = 1.2;
+  pen.strokeRect(w * 0.024, h * 0.035, w * 0.952, h * 0.930);
+  fittedText(pen, name, w * 0.051, h * 0.095, w * 0.64, h * 0.058);
+  fittedText(pen, 'MCRN / F05', w * 0.949, h * 0.095, w * 0.24, h * 0.045, BANK_BLUE, 'right');
+}
+
+function lineOnGlass(pen, points, color, width = 1) {
+  pen.strokeStyle = color;
+  pen.lineWidth = width;
+  pen.beginPath();
+  points.forEach(([x, y], i) => i ? pen.lineTo(x, y) : pen.moveTo(x, y));
+  pen.stroke();
+}
+
+function corvetteWire(pen, x, y, w, h) {
+  const stations = [[0.10, 0.02], [0.16, 0.17], [0.23, 0.32], [0.32, 0.39],
+    [0.43, 0.39], [0.47, 0.27], [0.67, 0.27], [0.73, 0.35], [0.90, 0.35],
+    [0.94, 0.27], [0.98, 0.32]];
+  pen.beginPath();
+  const half = stations.map(([t, r]) => [x - r * w, y + t * h]);
+  half.forEach(([px, py], i) => i ? pen.lineTo(px, py) : pen.moveTo(px, py));
+  for (const [px, py] of half.toReversed()) pen.lineTo(2 * x - px, py);
+  pen.closePath();
+  const body = pen.createLinearGradient(x - w * 0.4, 0, x + w * 0.4, 0);
+  body.addColorStop(0, 'rgba(98,174,245,0.39)');
+  body.addColorStop(0.44, 'rgba(183,231,255,0.93)');
+  body.addColorStop(1, 'rgba(83,151,227,0.37)');
+  pen.fillStyle = body;
+  pen.fill();
+  pen.strokeStyle = '#A9E2FF';
+  pen.lineWidth = 1.3;
+  pen.stroke();
+  for (const [py, r] of stations) {
+    lineOnGlass(pen, [[x - r * w, y + py * h], [x, y + (py + 0.013) * h], [x + r * w, y + py * h]], '#B6EAFF', 1);
+  }
+  for (const k of [-0.74, -0.33, 0.33, 0.74]) {
+    lineOnGlass(pen, stations.map(([py, r]) => [x + k * w * r, y + py * h]), '#70BBEB', 0.9);
+  }
+  for (const k of [-0.11, 0, 0.10]) lineOnGlass(pen, [[x + k * w, y + h * Math.abs(k)], [x + k * w, y + h * 0.30]], '#C8F1FF', 1.1);
+}
+
+function attitudeFace(pen, w, h) {
+  instruments(pen, w, h, 'ATTITUDE');
+  for (let row = 0; row < 38; row += 1) {
+    for (let col = 0; col < 22; col += 1) {
+      pen.fillStyle = '#284762';
+      pen.fillRect(w * (0.056 + col * 0.042), h * (0.13 + row * 0.014), w * 0.007, w * 0.007);
+    }
+  }
+  const [x, y, r] = [w * 0.5, h * 0.36, w * 0.416];
+  pen.strokeStyle = BANK_BLUE;
+  pen.lineWidth = 1.4;
+  pen.beginPath();
+  pen.ellipse(x, y, r, h * 0.204, 0, 0, TAU);
+  pen.stroke();
+  pen.strokeStyle = BANK_VIOLET;
+  pen.beginPath();
+  pen.ellipse(x, y, r * 1.035, h * 0.039, -0.037, 0, TAU);
+  pen.stroke();
+  lineOnGlass(pen, [[x, h * 0.13], [x, h * 0.61]], '#789EC1');
+  for (const y of [h * 0.205, h * 0.515]) lineOnGlass(pen, [[w * 0.18, y], [w * 0.82, y]], BANK_VIOLET, 1.6);
+  corvetteWire(pen, x, h * 0.175, w * 0.31, h * 0.37);
+  fittedText(pen, 'THRUSTER READINESS', w * 0.053, h * 0.635, w * 0.89, h * 0.029);
+  lineOnGlass(pen, [[w * 0.052, h * 0.659], [w * 0.947, h * 0.659]], BANK_BLUE, 1.2);
+  for (let i = 0; i < 10; i += 1) {
+    const at = h * (0.68 + i * 0.024);
+    fittedText(pen, 'THR–' + String(i + 1).padStart(2, '0'), w * 0.057, at, w * 0.28, h * 0.019, '#9CB9D0');
+    pen.fillStyle = i === 8 ? BANK_VIOLET : BANK_BLUE;
+    pen.fillRect(w * 0.34, at - h * 0.004, w * (0.07 + hash(i + 3) * 0.13), h * 0.009);
+  }
+  pen.strokeStyle = '#315778';
+  pen.strokeRect(w * 0.63, h * 0.68, w * 0.27, h * 0.25);
+  corvetteWire(pen, w * 0.765, h * 0.688, w * 0.25, h * 0.22);
+}
+
+function cameraFace(mode) {
+  return (pen, w, h) => {
+    const overview = mode === 'overview';
+    const live = mode === 'forward';
+    instruments(pen, w, h, overview ? 'SYSTEM OPS' : 'EXT. HULL CAM');
+    const count = overview || live ? 1 : 3;
+    const width = (w * (overview ? 0.75 : 0.898)) / count;
+    for (let i = 0; i < count; i += 1) {
+      const x = w * 0.049 + i * width;
+      pen.clearRect(x, h * 0.177, width - 2, h * 0.48);
+      pen.strokeStyle = '#81C7F1';
+      pen.lineWidth = 1;
+      pen.strokeRect(x, h * 0.177, width - 2, h * 0.48);
+      fittedText(pen, count === 1 ? (overview ? 'SITE FEED' : 'LIVE FEED') : ['PORT', 'NADIR', 'STBD'][i], x + width * 0.047, h * 0.225, width * 0.84, h * 0.042);
+    }
+    if (overview) {
+      pen.lineWidth = Math.max(1, w * 0.003);
+      pen.strokeStyle = '#15232E';
+      pen.strokeRect(w * 0.208, h * 0.248, w * 0.384, h * 0.294);
+      pen.strokeStyle = '#B4E8FF';
+      pen.strokeRect(w * 0.21, h * 0.25, w * 0.38, h * 0.29);
+      fittedText(pen, 'ZOOM 5X', w * 0.067, h * 0.62, w * 0.25, h * 0.045);
+      for (let i = 0; i < 3; i += 1) {
+        const x = w * (0.056 + i * 0.298);
+        pen.clearRect(x, h * 0.73, w * 0.27, h * 0.18);
+        pen.strokeStyle = '#6BABC8';
+        pen.strokeRect(x, h * 0.73, w * 0.27, h * 0.18);
+      }
+      for (let i = 0; i < 4; i += 1) {
+        fittedText(pen, ['EXT. HULL CAM', '22 MHz', 'AUTO GAIN', 'LANDING'][i], w * 0.93, h * (0.25 + i * 0.09), w * 0.115, h * 0.048, BANK_BLUE, 'right');
+      }
+    } else {
+      for (let i = 0; i < 13; i += 1) {
+        pen.fillStyle = i % 3 === 0 ? '#A3E8FC' : '#367D9D';
+        pen.fillRect(w * (0.051 + i * 0.070), h * 0.70, w * 0.055, h * (i % 3 ? 0.027 : 0.044));
+      }
+      readout(pen, w * 0.05, h * 0.80, w * 0.89, h, [['FRAME SYNC', '30 HZ'], ['GUIDANCE LINK', 'READY', BANK_BLUE]], 0.048);
+    }
+  };
+}
+
+function landingFace(pen, w, h) {
+  instruments(pen, w, h, 'LANDING APPROACH');
+  const [cx, cy] = [w * 0.35, h * 0.50];
+  pen.strokeStyle = '#3F709D';
+  for (let r = 0.13; r <= 0.38; r += 0.08) {
+    pen.beginPath();
+    pen.ellipse(cx, cy, w * r * 0.77, h * r, 0, 0, TAU);
+    pen.stroke();
+  }
+  for (const angle of [0.35, 2.48, 4.79]) {
+    pen.fillStyle = 'rgba(151,102,239,0.45)';
+    pen.beginPath();
+    pen.moveTo(cx, cy);
+    pen.ellipse(cx, cy, w * 0.268, h * 0.314, 0, angle, angle + 0.48);
+    pen.closePath();
+    pen.fill();
+  }
+  lineOnGlass(pen, [[w * 0.075, cy], [w * 0.60, cy]], '#9CDAF3');
+  lineOnGlass(pen, [[cx, h * 0.16], [cx, h * 0.84]], '#9CDAF3');
+  pen.strokeStyle = '#487B9F';
+  pen.strokeRect(w * 0.655, h * 0.18, w * 0.276, h * 0.63);
+  for (let i = 0; i < 6; i += 1) {
+    pen.beginPath();
+    pen.ellipse(w * 0.78, h * 0.50, w * (0.024 + i * 0.014), h * (0.088 + i * 0.034), 0.38, 0, TAU);
+    pen.stroke();
+  }
+  fittedText(pen, 'DESCENT VECTOR LOCKED', w * 0.05, h * 0.879, w * 0.58, h * 0.059);
+  fittedText(pen, 'ALT 000.8', w * 0.94, h * 0.879, w * 0.27, h * 0.054, BANK_BLUE, 'right');
+}
+
+function touchFace(pen, w, h) {
+  instruments(pen, w, h, 'FLIGHT CONTROL');
+  lineOnGlass(pen, [[w * 0.17, h * 0.32], [w * 0.09, h * 0.54], [w * 0.23, h * 0.84], [w * 0.44, h * 0.89]], '#699DC3', 1.6);
+  lineOnGlass(pen, [[w * 0.83, h * 0.32], [w * 0.91, h * 0.54], [w * 0.77, h * 0.84], [w * 0.56, h * 0.89]], '#699DC3', 1.6);
+  corvetteWire(pen, w * 0.52, h * 0.26, w * 0.17, h * 0.51);
+  fittedText(pen, 'VECTOR', w * 0.145, h * 0.22, w * 0.22, h * 0.057, BANK_BLUE);
+  fittedText(pen, 'ARMED', w * 0.85, h * 0.22, w * 0.22, h * 0.057, '#84E9AE', 'right');
+  for (const x of [0.23, 0.43, 0.57, 0.77]) {
+    pen.fillStyle = x < 0.5 ? '#427FBA' : '#78CAA2';
+    pen.fillRect(w * x - 2, h * 0.86, w * 0.028, h * 0.018);
+  }
+}
+
+function curvedGlass(panel, bulge) {
+  const w = panel.geometry.parameters.width;
+  const h = panel.geometry.parameters.height;
+  const bent = new THREE.PlaneGeometry(w, h, 16, 1);
+  const pos = bent.attributes.position;
+  for (let i = 0; i < pos.count; i += 1) pos.setZ(i, bulge * (2 * pos.getX(i) / w) ** 2);
+  bent.computeVertexNormals();
+  panel.geometry.dispose();
+  panel.geometry = bent;
+}
+
+function glassPanel(zone, bins, f, name, width, height, draw, ppm = 500) {
+  bevel(bins.rib, f, octagon(width + 0.07, height + 0.063, 0.051), -0.098, 0.001, 0.025);
+  bevel(bins.black, f, octagon(width + 0.032, height + 0.029, 0.027), -0.011, 0.010, 0.011);
+  for (const u of [-1, 1]) for (const v of [-1, 1]) {
+    piece(bins.bareMetal, f, 0.009, 0.009, 0.006, u * (width / 2 + 0.024), v * (height / 2 - 0.04), 0.014);
+  }
+  const g = holder(zone, f);
+  g.name = name;
+  return { g, glass: sign(g, width, height, draw, { z: 0.016, ppm, fog: false }) };
+}
+
+function cameraPanel(zone, bins, f, name, width, height, mode) {
+  const { g, glass } = glassPanel(zone, bins, f, name, width, height, cameraFace(mode));
+  glass.material.transparent = true;
+  glass.material.depthWrite = false;
+  const cameras = ['port', 'nadir', 'starboard'];
+  const tiles = mode === 'overview'
+    ? [['landing', 0.049, 0.177, 0.75, 0.48], ...cameras.map((view, i) => [view, 0.056 + i * 0.298, 0.73, 0.27, 0.18])]
+    : cameras.map((view, i) => [view, 0.049 + i * 0.898 / 3, 0.177, 0.898 / 3, 0.48]);
+  for (const [name, left, top, wide, high] of tiles) {
+    const view = new THREE.Mesh(new THREE.PlaneGeometry(width * wide, height * high), basic('#101C29', { fog: false }));
+    view.position.set(width * (left + wide / 2 - 0.5), height * (0.5 - top - high / 2), 0.013);
+    view.userData.outside = 'screen';
+    view.userData.view = name;
+    g.add(view);
+  }
+}
+
+function flightArch(bins, f, width, high, light, detail = false) {
+  const opening = octagon(width, high, 0.46);
+  for (let i = 0; i < opening.length; i += 1) {
+    if (detail && i === 0) continue;
+    const a = opening[i];
+    const b = opening[(i + 1) % opening.length];
+    edge(bins.paintedFrame, f, a, b, 0.22, 0.20, -0.064);
+    edge(bins.rib, f, a, b, 0.13, 0.067, 0.050);
+    const scale = (point, t) => point.map((value, d) => value * (1 - t) + b[d] * t);
+    if (i !== 0) {
+      edge(bins.black, f, scale(a, 0.02), scale(a, 0.98), 0.065, 0.024, 0.087);
+      if (detail && i !== 4) {
+        for (const start of [0.19, 0.66]) edge(light, f, scale(a, start), scale(a, start + 0.16), 0.048, 0.014, 0.103);
+      } else if (!detail && (i === 3 || i === 4 || i === 5)) {
+        edge(light, f, scale(a, 0.014), scale(a, 0.986), 0.022, 0.011, 0.103);
+      }
+    }
+    for (const point of [scale(a, 0.11), scale(a, 0.89)]) piece(bins.steel, f, 0.018, 0.018, 0.01, ...point, 0.093);
+  }
+}
+
+function fitCockpitBank(zone, helm, bins, mats) {
+  const y = FL + 1.86;
+  const tilt = Math.atan(SLOPE_K);
+  const wallPlate = bin();
+  shell(wallPlate, FL, TOP, { inset: -0.08, skip: [0, 1, 2, 3, 4, 5, 6] });
+  mesh(zone, wallPlate, mats.lining, 'roci-flight-dorsal-lining');
+  const bank = frame([0, y, face(y).z + 0.16], PI, tilt);
+  const [width, height] = REBUILD_LAYOUT.cockpit.bank;
+  bevel(bins.servicePanel, bank, octagon(width + 0.19, height + 0.13, 0.14), -0.11, -0.092, 0.014);
+  flightArch(bins, frame(bank.at(0, 0.07, -0.04), PI, tilt), width + 0.47, height + 0.43, bins.cyan);
+  const [outerX, screenWidth, screenHeight, row] = [0.841, 0.962, 0.510, 0.302];
+  cameraPanel(zone, bins, frame(bank.at(-outerX, row, 0), PI, tilt), 'roci-landing-cams', screenWidth, screenHeight, 'tiles');
+  const forward = glassPanel(zone, bins, frame(bank.at(outerX, row, 0), PI, tilt), 'roci-forward-cam', screenWidth, screenHeight, cameraFace('forward'));
+  forward.glass.material.transparent = true;
+  forward.glass.material.depthWrite = false;
+  glassPanel(zone, bins, frame(bank.at(-outerX, -row, 0), PI, tilt), 'roci-landing-approach', screenWidth, screenHeight, landingFace);
+  cameraPanel(zone, bins, frame(bank.at(outerX, -row, 0), PI, tilt), 'roci-hullcam', screenWidth, screenHeight, 'overview');
+  glassPanel(zone, bins, frame(bank.at(0, 0, 0.021), PI, tilt), 'roci-attitude', 0.568, 1.38, attitudeFace, 700);
+
+  const scope = zone.getObjectByName('roci-scope');
+  const oldDash = scope.parent;
+  forward.g.add(scope);
+  scope.geometry.dispose();
+  scope.geometry = new THREE.PlaneGeometry(screenWidth * 0.925, screenHeight * 0.49);
+  scope.position.set(-screenWidth * 0.002, screenHeight * 0.083, 0.014);
+  const bracket = helm.signs.bracket;
+  forward.g.add(bracket);
+  bracket.position.set(0, screenHeight * 0.082, 0.018);
+  bracket.scale.setScalar(0.56);
+
+  const lower = frame(bank.at(0, -0.955, 0.165), PI, -0.21);
+  bevel(bins.servicePanel, lower, octagon(0.80, 0.58, 0.13), -0.184, 0.005, 0.032);
+  const status = holder(zone, lower);
+  sign(status, 0.49, 0.14, (pen, w, h) => {
+    instruments(pen, w, h, 'THRUSTER BUS');
+    for (let row = 0; row < 4; row += 1) for (let k = 0; k < 13; k += 1) {
+      pen.fillStyle = (row + k) % 7 ? '#589EBA' : '#86EAB1';
+      pen.fillRect(w * (0.08 + k * 0.067), h * (0.28 + row * 0.14), w * 0.055, h * 0.079);
+    }
+  }, { y: 0.108, z: 0.013, ppm: 600, fog: false });
+  status.add(helm.nav);
+  helm.nav.position.set(0, -0.096, 0.013);
+  helm.nav.scale.set(0.80, 0.49, 1);
+  const navHit = oldDash.children.find((child) => child.name === 'roci-nav-cockpit');
+  status.add(navHit);
+  navHit.position.set(0, -0.096, 0.070);
+  navHit.scale.set(0.53, 0.19, 0.10);
+
+  const pedestal = frame([0, FL + 0.38, 1.94], PI);
+  bevel(bins.rib, pedestal, octagon(0.75, 0.74, 0.10), -0.16, 0.23, 0.057);
+  bevel(bins.dark, pedestal, octagon(0.52, 0.44, 0.047), 0.23, 0.25, 0.011);
+  for (const side of [-1, 1]) {
+    const kiosk = frame([side * 1.05, FL + 0.43, 1.68], PI + side * 0.16);
+    bevel(bins.rib, kiosk, octagon(0.96, 0.82, 0.11), -0.20, 0.16, 0.048);
+    bevel(bins.servicePanel, kiosk, octagon(0.78, 0.52, 0.068), 0.15, 0.18, 0.014);
+    for (let i = 0; i < 6; i += 1) piece(bins.black, kiosk, 0.48, 0.014, 0.013, 0, -0.14 + 0.038 * i, 0.187);
+    const controls = frame(kiosk.at(0, 0.45, 0.05), kiosk.yaw, -1.17);
+    glassPanel(zone, bins, controls, side < 0 ? 'roci-helm-life-support' : 'roci-helm-weapons', 0.64, 0.22, side < 0 ? lifeFace : weaponsFace, 560);
+    for (let i = 0; i < 7; i += 1) {
+      const x = (i - 3) * 0.083;
+      piece(bins.black, controls, 0.052, 0.031, 0.019, x, -0.158, 0.02);
+      piece(i === 5 ? bins.amber : bins.cyan, controls, 0.020, 0.009, 0.007, x, -0.158, 0.033);
+    }
+  }
+  const survey = frame([-0.93, FL + 1.04, 1.54], PI - 0.28, -0.13);
+  cameraPanel(zone, bins, survey, 'roci-survey-monitor', 0.75, 0.45, 'overview');
+  pipe(bins.bareMetal, [survey.at(-0.33, 0.126, -0.06), [-0.50, FL + 1.165, 1.66],
+    [-0.49, FL + 0.69, 1.76]], 0.022, 8);
+  const gauge = holder(zone, frame([0, FL + 0.78, 1.59], PI, -0.9));
+  gauge.add(helm.gauge, helm.juice);
+  for (const child of oldDash.children) {
+    child.geometry.dispose();
+    if (child.material.map) {
+      child.material.map.dispose();
+      child.material.dispose();
+    }
+  }
+  oldDash.removeFromParent();
+}
+
+function refitCouch(couch, mats, pilot, secondary = false) {
+  const { back, cradle, pad, root } = couch;
+  for (const group of [back, pad, cradle.children[0], couch.legs, ...couch.straps]) {
+    for (const child of [...group.children]) {
+      if (!child.isMesh) continue;
+      if (child.material === mats.gel || child.material === mats.shell) {
+        child.geometry.dispose();
+        child.removeFromParent();
+      }
+      if (child.material === mats.harness) {
+        child.material = mats.pad;
+      }
+    }
+  }
+  const shells = bin();
+  const cushions = bin();
+  const frames = bin();
+  const bolts = bin();
+  const frameBehind = frame([0, 0.47, -0.057], PI);
+  const shape = [[-0.24, -0.48], [0.24, -0.48], [0.31, -0.37], [0.29, -0.21],
+    [0.235, -0.05], [0.28, 0.09], [0.242, 0.265], [0.177, 0.32], [0.173, 0.487],
+    [0.108, 0.544], [-0.108, 0.544], [-0.173, 0.487], [-0.177, 0.32],
+    [-0.242, 0.265], [-0.28, 0.09], [-0.235, -0.05], [-0.29, -0.21], [-0.31, -0.37]];
+  bevel(shells, frameBehind, shape, -0.067, pilot ? 0.128 : 0.093, 0.042);
+  bevel(frames, frame([0, 0.43, pilot ? -0.181 : -0.147], PI), octagon(0.285, 0.53, 0.049), -0.014, 0.021, 0.012);
+  bevel(bolts, frame([0, 0.52, pilot ? -0.206 : -0.173], PI), octagon(0.155, 0.105, 0.018), -0.005, 0.009, 0.006);
+  for (let i = 0; i < 4; i += 1) cube(bolts, 0.15, 0.007, 0.007, 0, 0.32 + i * 0.027, pilot ? -0.205 : -0.171);
+  const cushionsAt = [[0.19, 0.39, 0.256, 0.034], [0.47, 0.442, 0.274, 0.053], [0.771, 0.274, 0.315, 0.115]];
+  for (const [y, wide, high, front] of cushionsAt) {
+    bevel(cushions, frame([0, y, Math.max(front, 0.045)], 0), octagon(wide, high, 0.064), -0.047, 0.012, 0.031);
+  }
+  for (const s of [-1, 1]) {
+    const metal = s * 0.27;
+    pipe(frames, [[s * 0.23, 0.744, -0.10], [metal, 0.61, -0.19], [s * 0.22, 0.41, -0.21],
+      [s * 0.16, 0.25, -0.22], [s * 0.215, 0.13, -0.16]], 0.019, 8);
+    for (const y of [0.145, 0.68]) rod(bolts, [s * 0.235, y, -0.065], [s * 0.235, y, -0.148], 0.024, 8);
+    const seam = frame([s * 0.115, 0.753, pilot ? -0.187 : -0.151], PI - s * 0.13);
+    const channel = [[s * 0.012, -0.204], [s * 0.057, -0.067], [s * 0.038, 0.080], [0, 0.172]];
+    for (let i = 1; i < channel.length; i += 1) edge(frames, seam, channel[i - 1], channel[i], 0.012, 0.004);
+    for (const y of [-0.13, 0.025, 0.14]) piece(bolts, seam, 0.008, 0.008, 0.007, s * 0.015, y, 0.006);
+    bevel(cushions, frame([s * 0.237, 0.30, 0.024], -s * 0.24), octagon(0.106, 0.51, 0.045), -0.053, 0.064, 0.029);
+    bevel(cushions, frame([s * 0.153, 0.843, 0.071], -s * 0.4), octagon(0.093, 0.234, 0.042), -0.065, 0.057, 0.023);
+  }
+  const foam = pilot ? mats.gel : secondary ? mats.canvas : mats.pad;
+  const shell = pilot ? std('#8291A0', { rough: 0.64, metal: 0.31, emissive: '#15222E', ei: 0.24 }) : (secondary ? mats.pressureShell : mats.shell);
+  meshes(back, { shells, cushions, frames, bolts },
+    { shells: shell, cushions: foam, frames: mats.dark, bolts: mats.steel }, 'couch-back');
+  const seat = bin();
+  bevel(seat, frame([0, 0.009, 0.108], 0, -PI / 2), octagon(0.55, 0.54, 0.082), -0.075, 0.041, 0.033);
+  mesh(pad, seat, foam);
+  const foot = bin();
+  for (const n of [0.13, 0.42]) bevel(foot, frame([0, 0.015, n], 0, -PI / 2), octagon(0.51, 0.267, 0.055), -0.051, 0.029, 0.024);
+  mesh(couch.legs, foot, foam);
+
+  const mount = bin();
+  const metal = bin();
+  const cables = bin();
+  const clips = bin();
+  for (const side of [-1, 1]) {
+    pipe(mount, [[side * 0.31, 0.06, 0.32], [side * 0.43, 0.24, 0.23], [side * 0.47, 0.61, 0.11],
+      [side * 0.42, 0.73, -0.08], [side * 0.26, 0.42, -0.35], [side * 0.31, 0.09, -0.38]], 0.032, 6);
+    rod(metal, [side * 0.29, 0.14, 0.27], [side * 0.45, 0.53, 0.14], 0.028, 8);
+    rod(mount, [side * 0.43, 0.52, 0.15], [side * 0.47, 0.71, 0.085], 0.047, 8);
+    rod(metal, [side * 0.39, 0.64, 0], [side * 0.51, 0.64, 0], 0.066, 12);
+    rod(mount, [side * 0.51, 0.64, 0], [side * 0.522, 0.64, 0], 0.045, 10);
+    pipe(cables, [[side * 0.29, 0.11, -0.34], [side * 0.43, 0.15, -0.24], [side * 0.47, 0.38, -0.19],
+      [side * 0.49, 0.55, -0.055], [side * 0.34, 0.60, 0.13]], 0.013, 5);
+    pipe(clips, [[side * 0.345, 0.09, 0.29], [side * 0.46, 0.28, 0.22], [side * 0.40, 0.46, 0.15]], 0.008, 5);
+    cube(metal, 0.15, 0.055, 0.66, side * 0.28, 0.044, -0.03);
+    for (const z of [-0.28, 0.20]) rod(mount, [side * 0.28, 0.073, z], [side * 0.28, 0.085, z], 0.028, 8);
+  }
+  meshes(root, { mount, metal, cables, clips }, { mount: mats.paintedFrame, metal: mats.steel, cables: mats.dark, clips: mats.wornRed }, 'couch-gimbal');
+  const link = bin();
+  for (const side of [-1, 1]) rod(link, [side * 0.26, -0.06, -0.13], [side * 0.47, 0.02, 0.05], 0.03, 8);
+  mesh(cradle, link, mats.bareMetal);
+}
+
+function pilotControls(zone, helm, bins, mats, own) {
+  const pilot = LAYOUT.pilot;
+  const [x, z] = pilot.at;
+  for (const side of [-1, 1]) {
+    const px = x + side * 0.49;
+    rod(bins.bareMetal, [px, FL + 0.08, z + 0.39], [px, FL + 0.81, z + 0.31], 0.035, 8);
+    const arm = frame([px, FL + 0.79, z + 0.23], PI, -1.04);
+    bevel(bins.rib, arm, octagon(0.16, 0.39, 0.038), -0.062, 0.016, 0.019);
+    const glass = helm.couch.screens[side < 0 ? 0 : 1];
+    const oldArm = glass.parent;
+    holder(zone, arm).add(glass);
+    glass.scale.set(0.39, 1.25, 1);
+    glass.position.z = 0.025;
+    const canvas = glass.material.map.image;
+    canvas.width = 124;
+    canvas.height = 260;
+    redraw(glass, (pen, w, h) => {
+      instruments(pen, w, h, side < 0 ? 'ATTITUDE' : 'RCS MASS');
+      if (side < 0) rings(pen, w * 0.5, h * 0.45, w * 0.41);
+      else bars(pen, w * 0.09, h * 0.29, w * 0.82, h * 0.58, [0.88, 0.71, 0.93], BANK_BLUE);
+    });
+    for (const child of oldArm.children) child.geometry.dispose();
+    oldArm.removeFromParent();
+    const joint = [px, FL + 0.82, z + 0.39];
+    for (let n = 0; n < 3; n += 1) {
+      const y = joint[1] + n * 0.023;
+      rod(bins.black, [px, y, joint[2]], [px, y + 0.012, joint[2]], 0.056 - n * 0.008, 10);
+    }
+    rod(bins.steel, [px, FL + 0.87, z + 0.39], [px, FL + 1.04, z + 0.42], 0.022, 8);
+    rod(bins.dark, [px, FL + 0.94, z + 0.405], [px, FL + 1.09, z + 0.43], 0.032, 8);
+    rod(bins.rib, [px, FL + 1.09, z + 0.399], [px, FL + 1.089, z + 0.454], 0.036, 8);
+    rod(bins.amber, [px, FL + 1.119, z + 0.421], [px, FL + 1.126, z + 0.421], 0.012, 8);
+  }
+  const touchAt = [x + 0.63, FL + 1.24, z + 0.63];
+  const f = frame(touchAt, toward(touchAt, HELM.eye), -0.16);
+  const [w, h] = REBUILD_LAYOUT.cockpit.touch;
+  const g = holder(zone, f);
+  g.name = 'roci-pilot-touch';
+  const glass = sign(g, w, h, touchFace, { double: false, ppm: 650, fog: false });
+  curvedGlass(glass, 0.047);
+  own.touch = glass;
+  hitBox(g, 'roci-touch-toggle', w, h, 0.075, 0, 0, 0.044);
+  const housing = bin();
+  const rear = bin();
+  const rim = bin();
+  const bend = (u) => 0.047 * (2 * u / w) ** 2;
+  for (let i = 0; i < 16; i += 1) {
+    const a = w * (i / 16 - 0.5);
+    const b = w * ((i + 1) / 16 - 0.5);
+    const outer = h / 2 + 0.009;
+    const inner = h / 2 - 0.005;
+    quad(rear, [[a, -outer, bend(a) - 0.027], [b, -outer, bend(b) - 0.027], [b, outer, bend(b) - 0.027], [a, outer, bend(a) - 0.027]], [0, 0, -1]);
+    for (const side of [-1, 1]) {
+      quad(housing, [[a, side * outer, bend(a) - 0.029], [b, side * outer, bend(b) - 0.029],
+        [b, side * outer, bend(b) + 0.009], [a, side * outer, bend(a) + 0.009]], [0, side, 0]);
+      quad(rim, [[a, side * outer, bend(a) + 0.009], [b, side * outer, bend(b) + 0.009],
+        [b, side * inner, bend(b) + 0.009], [a, side * inner, bend(a) + 0.009]], [0, 0, 1]);
+    }
+  }
+  for (const side of [-1, 1]) {
+    cube(housing, 0.014, h + 0.018, 0.039, side * w / 2, 0, bend(w / 2) - 0.010);
+    cube(rim, 0.009, h + 0.005, 0.006, side * w / 2, 0, bend(w / 2) + 0.009);
+    rod(rim, [side * 0.237, -0.138, bend(0.237) - 0.031], [side * 0.237, -0.138, bend(0.237) - 0.038], 0.008, 6);
+    rod(rim, [side * 0.237, 0.138, bend(0.237) - 0.031], [side * 0.237, 0.138, bend(0.237) - 0.038], 0.008, 6);
+  }
+  cube(housing, 0.13, 0.13, 0.05, 0, 0, -0.049);
+  cube(rim, 0.103, 0.095, 0.014, 0, 0, -0.079);
+  cube(rim, 0.071, 0.008, 0.007, 0, -0.116, -0.035);
+  meshes(g, { housing, rear, rim }, { housing: mats.paintedFrame, rear: mats.bulkhead, rim: mats.bareMetal }, 'pilot-touch');
+  for (const [label, k] of [['PILOT / FLT', 0.155], ['MCRN / F05', -0.155]]) {
+    sign(g, 0.143, 0.072, (pen, w, h) => {
+      pen.fillStyle = '#24343C';
+      pen.fillRect(0, 0, w, h);
+      fittedText(pen, label, w / 2, h * 0.32, w * 0.9, h * 0.23, '#A7CEDB', 'center');
+      pen.fillStyle = '#8DABB1';
+      for (let i = 0; i < 6; i += 1) pen.fillRect(w * (0.12 + 0.127 * i), h * 0.70, w * 0.07, h * 0.065);
+    }, { x: k, y: -0.092, z: bend(k) - 0.028, ry: PI + (k < 0 ? 0.15 : -0.15), ppm: 650, fog: false });
+  }
+  const lower = [x + 0.60, FL + 0.59, z + 0.33];
+  const knuckle = f.at(0, -0.17, -0.081);
+  pipe(bins.bareMetal, [lower, [lower[0] + 0.056, lower[1] + 0.28, lower[2] + 0.188], knuckle, f.at(0, 0, -0.073)], 0.024, 8);
+
+  const pivot = helm.pivot;
+  cube(bins.rib, 0.18, 0.15, 0.24, x - 0.62, FL + 0.74, z + 0.15);
+  rod(bins.steel, [x - 0.62, FL + 0.12, z + 0.15], [x - 0.62, FL + 0.71, z + 0.15], 0.048, 10);
+  rod(bins.rib, [x - 0.75, FL + 0.78, z + 0.15], [x - 0.50, FL + 0.78, z + 0.15], 0.052, 12);
+  const lever = bin();
+  rod(lever, [-0.074, 0.246, 0], [0.074, 0.246, 0], 0.039, 10);
+  mesh(pivot, lever, mats.pad);
+  const gripEnd = bin();
+  for (const side of [-1, 1]) rod(gripEnd, [side * 0.065, 0.246, 0], [side * 0.081, 0.246, 0], 0.033, 10);
+  mesh(pivot, gripEnd, mats.wornRed);
+  const label = frame([x - 0.62, FL + 0.813, z + 0.238], PI, -0.88);
+  sign(holder(zone, label), 0.143, 0.048, (pen, w, h) => {
+    instruments(pen, w, h, '');
+    fittedText(pen, 'THRUST', w * 0.5, h * 0.52, w * 0.92, h * 0.48, '#FCB158', 'center');
+  }, { z: 0.027, ppm: 650, fog: false });
+}
+
+function fitFlightDeck(zone, helm, lights, bins, mats, live, own) {
+  // The pilot controls, moving couch and flight feed are created by the helm piece. Refit their
+  // visible housings here and let its existing idle loop continue driving those same objects.
+  for (const child of [...zone.children]) {
+    if (child.name === 'roci-window' || child.name.startsWith('roci-cockpit-helm-')) {
+      child.geometry.dispose();
+      child.removeFromParent();
+    }
+  }
+  for (const overlay of helm.signs) {
+    overlay.geometry.dispose();
+    overlay.material.map.dispose();
+    overlay.material.dispose();
+    overlay.parent.removeFromParent();
+  }
+  helm.signs.length = 0;
+  fitCockpitBank(zone, helm, bins, mats);
+  refitCouch(helm.couch, mats, true);
+  pilotControls(zone, helm, bins, mats, own);
+  const overlay = sign(zone, 1.08, 0.53, (pen, w, h) => {
+    const y = h * 0.48;
+    pen.strokeStyle = 'rgba(91,188,244,0.44)';
+    pen.lineWidth = 2.5;
+    for (const r of [0.19, 0.34]) {
+      pen.beginPath();
+      pen.arc(w / 2, y, h * r, 0, TAU);
+      pen.stroke();
+    }
+    for (const side of [-1, 1]) {
+      const x = w / 2 + side * w * 0.14;
+      lineOnGlass(pen, [[x, y], [x + side * w * 0.20, y]], 'rgba(88,189,238,0.56)', 2);
+      for (let i = -3; i <= 3; i += 1) {
+        const mark = y + i * h * 0.082;
+        lineOnGlass(pen, [[x + side * w * 0.01, mark], [x + side * w * 0.045, mark]], 'rgba(121,222,250,0.40)', 1.8);
+      }
+    }
+  }, { x: HELM.eye[0], y: HELM.eye[1] + 0.075, z: HELM.eye[2] + 0.68, ppm: 510, transparent: true, fog: false });
+  overlay.name = 'roci-pilot-flight-projection';
+  overlay.material.depthWrite = false;
+  flightArch(bins, frame([0, FL + 1.49, -2.43]), 4.62, 2.71, bins.strip, true);
+  flightArch(bins, frame([0, FL + 1.51, -2.23]), 4.54, 2.74, bins.strip, true);
+
+  const rear = frame([0, FL + 2.18, -2.42]);
+  glassPanel(zone, bins, rear, 'roci-aft-flight-station', 1.13, 0.57, landingFace);
+  for (const side of [-1, 1]) {
+    const f = frame([side * 1.60, FL + 1.45, -2.52]);
+    bevel(bins.rib, f, octagon(0.39, 0.93, 0.084), -0.10, 0.022, 0.020);
+    piece(bins.black, f, 0.14, 0.74, 0.045, 0, 0, 0.021);
+    for (const y of [-0.27, 0, 0.27]) piece(bins.strip, f, 0.079, 0.231, 0.014, 0, y, 0.05);
+    for (let i = 0; i < 5; i += 1) piece(bins.steel, f, 0.045, 0.009, 0.012, 0.123, -0.25 + 0.11 * i, 0.044);
+
+    const panel = frame([side * 2.17, FL + 1.588, 1.40], PI + side * 0.30, 0.15);
+    const mirrored = (x, y) => [x * side, y];
+    const outline = [mirrored(-0.49, -0.73), mirrored(0.30, -0.67), mirrored(0.47, -0.32),
+      mirrored(0.40, 0.40), mirrored(0.17, 0.69), mirrored(-0.33, 0.55)];
+    bevel(bins.servicePanel, panel, outline, -0.075, 0.014, 0.032);
+    for (let i = 0; i < outline.length; i += 1) {
+      edge(bins.black, panel, outline[i], outline[(i + 1) % outline.length], 0.042, 0.024, 0.025);
+      edge(bins.rose, panel, outline[i], outline[(i + 1) % outline.length], 0.012, 0.006, 0.041);
+    }
+    const cover = frame(panel.at(-0.02, 0.04, 0.031), panel.yaw, panel.tilt);
+    bevel(bins.paintedFrame, cover, octagon(0.53, 0.61, 0.085), -0.035, 0.018, 0.022);
+    bevel(bins.servicePanel, cover, octagon(0.43, 0.49, 0.067), 0.014, 0.027, 0.012);
+    for (const y of [-0.16, -0.10, -0.04]) piece(bins.black, cover, 0.32, 0.020, 0.012, 0.004, y, 0.035);
+    sign(holder(zone, cover), 0.33, 0.105, (pen, w, h) => placard(pen, w, h, 'F05', 'AUX BUS'), { y: 0.116, z: 0.032, ppm: 410, fog: false });
+  }
+
+  const grille = frame([0.12, FL + 2.85, 0.41], 0, PI / 2 + 0.24);
+  bevel(bins.rib, grille, octagon(1.22, 0.94, 0.13), -0.12, 0.06, 0.056);
+  piece(bins.black, grille, 1.04, 0.78, 0.07, 0, 0, 0.059);
+  for (let r = 0; r < 4; r += 1) for (let c = 0; c < 4; c += 1) {
+    piece(bins.strip, grille, 0.215, 0.151, 0.026, (c - 1.5) * 0.25, (r - 1.5) * 0.181, 0.105);
+  }
+  for (const side of [-1, 1]) {
+    const support = grille.at(side * 0.52, 0, -0.11);
+    rod(bins.rib, support, [support[0], TOP - 0.04, support[2]], 0.042, 8);
+  }
+
+  const commsFrame = frame([1.41, FL + 1.24, 0.86], PI + 0.53, -0.28);
+  const comms = glassPanel(zone, bins, commsFrame, 'roci-comms-console', 0.38, 0.27, commsFace);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.013, 0.008), live.amber);
+  lamp.position.set(0.15, 0.092, 0.023);
+  comms.g.add(lamp);
+  own.commsLamp = lamp;
+  hitBox(comms.g, 'roci-comms', 0.40, 0.28, 0.08, 0, 0, 0.041);
+  pipe(bins.rib, [commsFrame.at(0, -0.102, -0.078), [1.58, FL + 0.94, 1.14], [1.42, FL + 0.82, 1.35]], 0.029, 8);
+  if (lights) {
+    const [aft, port, starboard, desk] = lights;
+    aft.position.set(0, TOP - 0.39, -1.72);
+    port.position.set(-1.6, FL + 2.43, 0.42);
+    starboard.position.set(1.6, FL + 2.17, 0.05);
+    desk.position.set(0, FL + 2.28, 1.42);
+    for (const light of [aft, port, starboard]) {
+      light.userData.rest.set('#98C9F4');
+      light.userData.power *= 1.22;
+    }
+    desk.userData.rest.set('#7CAEE5');
+    desk.userData.power = 4.7;
+    desk.userData.spill = false;
+  }
+}
+
+function fitOpsEquipment(zone, bins, liftLeaves) {
+  for (const leaf of liftLeaves ?? []) {
+    const side = leaf.userData.side;
+    sign(leaf, 0.451, 2.203, (pen, w, h) => {
+      pen.fillStyle = '#647782';
+      pen.fillRect(0, 0, w, h);
+      const run = (x, y) => [(side < 0 ? x : 1 - x) * w, y * h];
+      const panel = (points, color) => {
+        pen.fillStyle = color;
+        pen.beginPath();
+        points.forEach(([x, y], i) => i ? pen.lineTo(...run(x, y)) : pen.moveTo(...run(x, y)));
+        pen.closePath();
+        pen.fill();
+      };
+      for (const shape of [
+        [[0.1, 0.035], [0.9, 0.035], [0.9, 0.33], [0.68, 0.41], [0.1, 0.23]],
+        [[0.1, 0.30], [0.57, 0.47], [0.10, 0.50]],
+        [[0.1, 0.57], [0.53, 0.56], [0.10, 0.72]],
+        [[0.1, 0.80], [0.69, 0.59], [0.90, 0.65], [0.91, 0.96], [0.1, 0.96]],
+      ]) panel(shape, '#182632');
+      for (let i = 0; i < 7; i += 1) {
+        const y = 0.055 + i * 0.031;
+        panel([[0.79, y], [0.88, y + 0.008], [0.88, y + 0.024], [0.79, y + 0.014]], '#967238');
+      }
+      fittedText(pen, side < 0 ? '36-A' : 'A3', w * 0.36, h * 0.405, w * 0.46, h * 0.024, '#9CB7C7', 'center');
+    }, { z: 0.024, ppm: 380, fog: false });
+  }
+  for (const [s, label] of [[-1, 'STATION A1'], [1, 'STATION A2']]) {
+    const f = frame([s * (wall(OPS + 2.40).hw - 0.10), OPS + 2.41, 0.23], -s * PI / 2);
+    bevel(bins.rib, f, octagon(0.62, 0.17, 0.04), -0.027, 0.013, 0.012);
+    sign(holder(zone, f), 0.52, 0.105, (pen, w, h) => placard(pen, w, h, label, 'OPS'), { z: 0.019, ppm: 480, fog: false });
+  }
+  for (const [i, z] of [0.63, 0.12].entries()) {
+    const x = 2.90;
+    const y = OPS + 0.22;
+    const f = frame([x, y, z], -PI / 2);
+    bevel(bins.wornRed, f, octagon(0.475, 0.40, 0.051), -0.21, 0.17, 0.033);
+    bevel(bins.rib, f, octagon(0.45, 0.34, 0.043), 0.16, 0.176, 0.011);
+    for (const u of [-0.155, 0.155]) piece(bins.steel, f, 0.038, 0.074, 0.015, u, 0.088, 0.182);
+    for (const u of [-0.188, -0.07, 0.065, 0.182]) {
+      for (const slope of [-1, 1]) edge(bins.harness, f, [u - slope * 0.05, -0.176], [u + slope * 0.05, 0.177], 0.014, 0.010, 0.192);
+    }
+    sign(holder(zone, f), 0.12, 0.050, (pen, w, h) => placard(pen, w, h, `OP-0${i + 1}`), { z: 0.195, ppm: 520, fog: false });
+  }
+  const { x, rungs } = FLIGHT_WELL.ladder;
+  for (const side of [-1, 1]) {
+    const rail = x + side * 0.267;
+    cube(bins.bareMetal, 0.058, FL - OPS, 0.062, rail, (OPS + FL) / 2, rungs + 0.038);
+    cube(bins.paintedFrame, 0.021, FL - OPS - 0.12, 0.007, rail + side * 0.006, (OPS + FL) / 2, rungs + 0.071);
+    for (const y of [OPS + 0.22, OPS + 1.34, OPS + 2.46, FL - 0.19]) {
+      cube(bins.steel, 0.079, 0.069, 0.068, rail, y, rungs + 0.045);
+      cube(bins.black, 0.021, 0.024, 0.016, rail, y, rungs + 0.087);
+    }
+    const guard = LAYOUT.ladder.x + side * 0.55;
+    pipe(bins.bareMetal, [[guard, OPS, W.z[0] + 0.12], [guard, OPS + 0.93, W.z[0] + 0.12],
+      [guard, OPS + 1.0, W.z[0] + 0.20], [guard, OPS + 1.0, W.z[1] - 0.29],
+      [guard, OPS + 0.93, W.z[1] - 0.20], [guard, OPS, W.z[1] - 0.20]], 0.028, 7);
+    const wellWall = side < 0 ? W.x[0] : W.x[1];
+    cube(bins.rib, 0.037, 0.07, 0.71, wellWall - side * 0.012, OPS - 0.18, -1.62);
+    cube(bins.strip, 0.016, 0.032, 0.62, wellWall - side * 0.037, OPS - 0.18, -1.62);
+  }
+  for (let y = OPS + 0.3; y < FL - 0.05; y += 0.33) {
+    cube(bins.bareMetal, 0.509, 0.043, 0.094, x, y + 0.013, rungs + 0.058);
+    for (const dx of [-0.16, -0.08, 0, 0.08, 0.16]) cube(bins.dark, 0.021, 0.003, 0.044, x + dx, y + 0.031, rungs + 0.065);
+  }
+  rod(bins.bareMetal, [W.x[0] - 0.05, OPS + 1, W.z[0] + 0.20], [W.x[1] + 0.05, OPS + 1, W.z[0] + 0.20], 0.028, 7);
+  const sill = frame([x, FL - 0.40, FLIGHT_WELL.z[1] + 0.038]);
+  piece(bins.rib, sill, 1.84, 0.22, 0.18, 0, 0, 0);
+  piece(bins.bareMetal, sill, 1.70, 0.047, 0.02, 0, -0.074, 0.092);
+  for (const side of [-1, 1]) {
+    const cx = side * 0.64;
+    piece(bins.black, sill, 0.41, 0.083, 0.017, cx, 0.018, 0.093);
+    for (let i = 0; i < 7; i += 1) piece(bins.steel, sill, 0.01, 0.060, 0.01, cx + (i - 3) * 0.048, 0.018, 0.105);
+  }
+  sign(holder(zone, sill), 0.52, 0.095, (pen, w, h) => placard(pen, w, h, 'ACCESS', 'FLIGHT DECK'), { y: 0.025, z: 0.106, ppm: 475, fog: false });
+  for (const side of [-1, 1]) {
+    const x = side * 0.88;
+    const z = FLIGHT_WELL.z[1] - 0.42;
+    const left = x - 0.24, right = x + 0.24, back = z - 0.47, front = z + 0.51;
+    const level = FL - 0.52;
+    quad(bins.grate, [[left, level, back], [right, level, back], [right, level, front], [left, level, front]],
+      [0, -1, 0], [[left, back], [right, back], [right, front], [left, front]]);
+    cube(bins.rib, 0.47, 0.12, 0.065, x, level - 0.01, front);
+    cube(bins.cyan, 0.40, 0.027, 0.011, x, level + 0.007, front + 0.037);
+    for (const railX of [left + 0.039, right - 0.039]) {
+      cube(bins.bareMetal, 0.033, 0.36, 0.036, railX, level + 0.16, front - 0.008);
+    }
+    cube(bins.bareMetal, 0.46, 0.047, 0.039, x, level + 0.35, front - 0.008);
+    for (const post of [-0.43, 0.43]) {
+      cube(bins.bareMetal, 0.032, 0.47, 0.035, x + side * 0.23, FL - 0.025, z + post);
+    }
+    cube(bins.bareMetal, 0.037, 0.041, 0.93, x + side * 0.23, FL + 0.20, z);
+    cube(bins.cyan, 0.013, 0.016, 0.75, x + side * 0.21, FL + 0.199, z);
+  }
+  const camera = frame([-1.32, OPS + 1.91, wall(OPS + 1.91).zf - 0.074], PI, 0.09);
+  cameraPanel(zone, bins, camera, 'roci-ops-hullcam', 0.84, 0.58, 'overview');
+}
+
+export function build({ zones, parts }) {
   const mats = surfaces();
   const live = lamps();
   const beacon = basic(UNLIT.getStyle(), { fog: false });
-  const own = { couches: {}, boxes: {}, lean: 0, straps: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0, pdc: { p: 1, count: 0, flight: false, running: false }, beacon };
+  const own = {
+    couches: {}, boxes: {}, lean: 0, straps: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0,
+    pdc: { p: 1, count: 0, flight: false, running: false },
+    beacon, battleLens: basic('#64CCE8', { fog: false }),
+    opsLights: parts.spine?.lights.ops ?? [],
+  };
 
   ///////////////
   // Ops
   ///////////////
   {
     const zone = zones.ops;
-    const bins = { rib: bin(), dark: bin(), black: bin(), steel: bin(), trim: bin(), orange: bin(), yellow: bin(), bulkhead: bin(), amber: bin(), green: bin(), cyan: bin(), stencil: bin() };
+    const bins = { rib: bin(), dark: bin(), black: bin(), steel: bin(), trim: bin(), orange: bin(), yellow: bin(), bulkhead: bin(), amber: bin(), green: bin(), cyan: bin(), stencil: bin(), wornRed: bin(), strip: bin(), grate: bin(), harness: bin(), bareMetal: bin(), paintedFrame: bin() };
 
     // The command console along the dorsal wall: three panels, the middle one square to the room,
     // the two either side turned in toward the command couch; each a desk with a hooded panel
@@ -449,7 +1380,7 @@ export function build({ zones }) {
     const segments = [
       { at: [0, OPS, 2.3], yaw: PI, wide: 1.4, draw: commandFace, name: null },
       { at: [-1.5, OPS, 2.22], yaw: PI - 0.3, wide: 1.32, draw: (pen, w, h) => navFace(pen, w, h, 0), name: 'nav' },
-      { at: [1.5, OPS, 2.22], yaw: PI + 0.3, wide: 1.32, draw: threatFace, name: null },
+      { at: [1.5, OPS, 2.22], yaw: PI + 0.3, wide: 1.32, draw: stationGlass(threatFace, 'TACTICAL'), name: null },
     ];
     for (const s of segments) {
       const f = frame(s.at, s.yaw);
@@ -460,6 +1391,8 @@ export function build({ zones }) {
       piece(bins.dark, tilt, s.wide - 0.04, 0.42, 0.06, 0, 0, -0.035);
       piece(bins.rib, tilt, s.wide - 0.02, 0.04, 0.12, 0, 0.23, -0.02);
       const face = sign(holder(zone, tilt), s.wide - 0.14, 0.36, s.draw, { z: 0.0, ppm: 300, fog: false });
+      piece(bins.trim, f, s.wide - 0.12, 0.035, 0.013, 0, 0.61, 0.239);
+      for (const x of [-0.42, 0.42]) piece(bins.steel, f, 0.028, 0.25, 0.018, x, 0.37, 0.24);
       if (s.name === 'nav') {
         own.nav = face;
         hitBox(holder(zone, tilt), 'roci-nav', s.wide - 0.1, 0.42, 0.14, 0, 0, 0.04);
@@ -479,37 +1412,26 @@ export function build({ zones }) {
       zone.add(lens);
     }
 
-    // The plot table in the middle of the deck: a pedestal, a top in its rim with a rail round it
-    // to hold on by, and the display let into the top, leaning toward the ladder: the forward
-    // telescope's picture (the drive's way in flight, the planet in orbit), the berth's plot over it
-    // while she is docked, the marks drawn over both, and a sweep that crosses it.
-    const [pw, ph] = PLOT_SIZE;
-    const [tx, tz] = [(PT.x[0] + PT.x[1]) / 2, (PT.z[0] + PT.z[1]) / 2];
-    const [tw, td] = [PT.x[1] - PT.x[0], PT.z[1] - PT.z[0]];
-    cube(bins.dark, tw - 0.4, 0.72, td - 0.36, tx, OPS + 0.36, tz);
-    cube(bins.black, tw - 0.3, 0.06, td - 0.26, tx, OPS + 0.03, tz);
-    cube(bins.orange, tw - 0.38, 0.03, 0.012, tx, OPS + 0.12, tz - (td - 0.36) / 2 - 0.006);
-    const top = frame([tx, PLOT[1], tz], PI, -(PI / 2 - PLOT_TILT));
-    piece(bins.dark, top, tw, td / Math.cos(PLOT_TILT) * 0.9, 0.08, 0, 0, -0.045);
-    piece(bins.rib, top, tw + 0.04, 0.05, 0.1, 0, (td / Math.cos(PLOT_TILT) * 0.9) / 2, -0.03);
-    piece(bins.rib, top, tw + 0.04, 0.05, 0.1, 0, -(td / Math.cos(PLOT_TILT) * 0.9) / 2, -0.03);
-    for (const dx of [-1, 1]) piece(bins.rib, top, 0.05, td / Math.cos(PLOT_TILT) * 0.9, 0.1, dx * (tw / 2), 0, -0.03);
-    for (const dx of [-1, 1]) rod(bins.yellow, [tx + dx * (tw / 2 + 0.06), OPS + 0.8, PT.z[0] + 0.05], [tx + dx * (tw / 2 + 0.06), OPS + 0.8, PT.z[1] - 0.05], 0.02, 6);
-    for (const dx of [-1, 1]) for (const z of [PT.z[0] + 0.05, PT.z[1] - 0.05]) rod(bins.yellow, [tx + dx * (tw / 2 + 0.06), OPS + 0.8, z], [tx + dx * (tw / 2 - 0.02), OPS + 0.8, z], 0.016, 5);
-    const g = holder(zone, top);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), basic('#101418'));
-    screen.position.z = 0.001;
-    screen.name = 'roci-plot-screen';
-    screen.userData.outside = 'screen';
-    g.add(screen);
-    own.berth = sign(g, pw, ph, berthFace, { z: 0.004, ppm: 300, fog: false });
-    sign(g, pw, ph, plotMarks, { z: 0.007, ppm: 300, transparent: true, fog: false });
-    const sweep = new THREE.Mesh(new THREE.PlaneGeometry(0.012, ph - 0.05), basic(LAMPS.cyan, { opacity: 0.45, additive: true, fog: false }));
-    sweep.position.z = 0.01;
-    g.add(sweep);
-    own.sweep = sweep;
-    hitBox(g, 'roci-plot', pw + 0.1, ph + 0.1, 0.2, 0, 0, 0.05);
-    stencil(bins.stencil, 11, [tx, OPS + 0.48, PT.z[0] + 0.179], [0, 0, -1], [0, 1, 0], 0.62);
+    buildPlot(zone, bins, mats, own);
+    fitOpsWalls(zone, bins, mats, own.battleLens);
+    fitOpsEquipment(zone, bins, parts.spine?.lifts.ops);
+    if (own.opsLights.length) {
+      const [centre, port, starboard, console] = own.opsLights;
+      centre.position.set(0, OPS + 0.68, -0.68);
+      port.position.set(-2.15, OPS + 1.93, -0.41);
+      starboard.position.set(2.15, OPS + 1.93, -0.41);
+      console.position.set(0.25, OPS + 2.18, 1.55);
+      centre.userData.rest.set('#93CEDF');
+      centre.userData.power = 4.3;
+      centre.distance = 2.85;
+      for (const light of [port, starboard]) {
+        light.userData.rest.set('#70C9F3');
+        light.userData.power = 5.8;
+        light.distance = 2.7;
+      }
+      console.userData.rest.set('#A1BDD5');
+      console.userData.power = 3.3;
+    }
 
     // Holden's couch before the console, its arm screens round him; the gunner's facing the PDC
     // panel; Naomi's facing her desk.
@@ -531,9 +1453,13 @@ export function build({ zones }) {
     const slope = frame(desk.at(0, 0.88, 0.04), PI / 2, -0.55);
     piece(bins.dark, slope, sl - 0.06, 0.3, 0.06, 0, 0, -0.035);
     sign(holder(zone, slope), sl - 0.12, 0.26, deskFace, { z: 0.0, ppm: 300, fog: false });
-    const board = frame([wall(OPS + 1.6).hw * -1 + 0.1, OPS + 1.65, sz], PI / 2);
-    piece(bins.rib, board, 1.62, 0.92, 0.06, 0, 0, -0.04);
-    sign(holder(zone, board), 1.54, 0.84, stationFace, { z: 0.0, ppm: 260, fog: false });
+    const board = frame([-2.66, OPS + 1.54, sz], PI / 2, -0.28);
+    piece(bins.rib, board, 1.18, 0.62, 0.071, 0, 0, -0.021);
+    piece(bins.black, board, 1.14, 0.58, 0.036, 0, 0, 0.019);
+    const stationScreen = sign(holder(zone, board), 1.10, 0.54, stationGlass(stationFace, 'A2'), { z: 0.041, ppm: 460, fog: false });
+    curvedGlass(stationScreen, 0.021);
+    for (const side of [-1, 1]) rod(bins.steel, board.at(side * 0.43, -0.27, -0.055),
+      [-2.90, OPS + 0.77, sz + side * 0.43], 0.025, 6);
     rod(bins.trim, desk.at(-sl / 2 + 0.05, 0.7, 0.23), desk.at(sl / 2 - 0.05, 0.7, 0.23), 0.022, 6);
     for (const k of [-1, 1]) rod(bins.trim, desk.at(k * (sl / 2 - 0.05), 0.7, 0.23), desk.at(k * (sl / 2 - 0.05), 0.7, 0.15), 0.02, 5);
 
@@ -561,7 +1487,7 @@ export function build({ zones }) {
     for (const x of [-2.15, 2.15]) rod(bins.orange, [x, OPS + 1.5, 2.5], [x, OPS + 2.1, 2.5], 0.022, 5);
     sign(zone, 0.7, 0.2, upFace, { x: LAYOUT.ladder.x, y: OPS + 2.55, z: wall(OPS + 2.5).zb + 0.03, ppm: 260, fog: false });
 
-    meshes(zone, bins, { ...mats, amber: live.amber, green: live.green, cyan: live.cyan }, 'ops-fit');
+    meshes(zone, bins, { ...mats, amber: live.amber, green: live.green, cyan: live.cyan, strip: live.strip }, 'ops-fit');
   }
 
   ///////////////
@@ -569,49 +1495,9 @@ export function build({ zones }) {
   ///////////////
   {
     const zone = zones.cockpit;
-    const bins = { rib: bin(), dark: bin(), black: bin(), steel: bin(), trim: bin(), orange: bin(), yellow: bin(), caution: bin(), amber: bin(), green: bin() };
+    const bins = { rib: bin(), dark: bin(), black: bin(), steel: bin(), trim: bin(), orange: bin(), yellow: bin(), caution: bin(), amber: bin(), green: bin(), bareMetal: bin(), servicePanel: bin(), paintedFrame: bin(), strip: bin(), cyan: bin(), rose: bin(), grate: bin() };
 
-    // The wing displays on arms off the dash's pods, either side of the couch and turned to the
-    // pilot: the tactical plot to the right with its sweep, life support to the left, dim.
-    const eye = HELM.eye;
-    for (const side of [-1, 1]) {
-      const at = [side * 1.08, FL + 1.0, D.z[0] + 0.02];
-      const f = frame(at, toward(at, eye), -0.18);
-      piece(bins.dark, f, 0.5, 0.36, 0.05, 0, 0, -0.03);
-      rod(bins.rib, f.at(0, -0.12, -0.06), [side * 1.05, FL + 0.7, D.z[0] + 0.3], 0.03, 6);
-      const g = holder(zone, f);
-      sign(g, 0.46, 0.32, side < 0 ? tacticalFace : lifeFace, { z: 0.0, ppm: 340, fog: false });
-      if (side < 0) {
-        const hub = new THREE.Group();
-        hub.position.set(0, -0.32 * 0.08 + 0.32 * (0.5 - 0.58), 0.003);
-        g.add(hub);
-        const line = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.004), basic('#9FF0FF', { fog: false }));
-        line.position.x = 0.05;
-        hub.add(line);
-        own.tactical = hub;
-      }
-    }
-
-    // The wrap-around displays high on arms dropped from the ceiling, either side of the pilot's
-    // head: weapons to the right, comms to the left with its lamp. The arms come down from over
-    // them, so nothing crosses the co-pilot's line to the display wall.
-    for (const side of [-1, 1]) {
-      const at = [side * 0.92, FL + 1.9, 0.86];
-      const f = frame(at, toward(at, eye), 0.28);
-      piece(bins.dark, f, 0.46, 0.33, 0.05, 0, 0, -0.03);
-      const knuckle = f.at(0, 0.12, -0.08);
-      rod(bins.rib, f.at(0, 0.02, -0.06), knuckle, 0.03, 6);
-      rod(bins.rib, knuckle, [knuckle[0], TOP, knuckle[2]], 0.03, 6);
-      cube(bins.rib, 0.14, 0.04, 0.14, knuckle[0], TOP - 0.02, knuckle[2]);
-      const g = holder(zone, f);
-      sign(g, 0.42, 0.29, side < 0 ? weaponsFace : commsFace, { z: 0.0, ppm: 340, fog: false });
-      if (side > 0) {
-        own.commsLamp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.01), live.amber);
-        own.commsLamp.position.set(0.16, 0.11, 0.006);
-        g.add(own.commsLamp);
-        hitBox(g, 'roci-comms', 0.5, 0.38, 0.14, 0, 0, 0.04);
-      }
-    }
+    fitFlightDeck(zone, parts.helm, parts.spine?.lights.cockpit, bins, mats, live, own);
 
     // The co-pilot's couch on its plinth behind Alex's and above it, a handhold up its side and
     // caution stripes along its edge, the couch's arm screens round its occupant.
@@ -620,14 +1506,15 @@ export function build({ zones }) {
     cube(bins.rib, 0.94, 0.03, 1.14, plinth[0], FL + CO.plinth, plinth[2]);
     quad(bins.caution, [[plinth[0] - 0.45, FL + CO.plinth + 0.002, plinth[2] + 0.55], [plinth[0] + 0.45, FL + CO.plinth + 0.002, plinth[2] + 0.55], [plinth[0] + 0.45, FL + CO.plinth + 0.002, plinth[2] + 0.47], [plinth[0] - 0.45, FL + CO.plinth + 0.002, plinth[2] + 0.47]], [0, 1, 0], [[0, 0], [3.6, 0], [3.6, 1], [0, 1]]);
     for (const dz of [-0.3, 0.3]) cube(bins.steel, 0.02, 0.06, 0.24, plinth[0] - 0.46, FL + 0.2 + (dz + 0.3) * 0.4, plinth[2] + dz);
-    own.couches.copilot = couchAt(zone, mats, bins, live, { at: [plinth[0], FL + CO.plinth, plinth[2]], turn: CO_TURN, recline: 0.32, title: 'CO-PILOT', seed: 7 });
+    own.couches.copilot = couchAt(zone, mats, bins, live, { at: [plinth[0], FL + CO.plinth, plinth[2]], turn: CO_TURN, recline: 0.67, title: 'CO-PILOT', seed: 7, secondary: true });
     own.boxes.copilot = hitBox(zone, 'roci-couch-copilot', 0.8, 0.8, 1.0, plinth[0], FL + CO.plinth + 0.55, plinth[2] + 0.1);
 
     // The hatch's lid, swung up on its hinge at the well's keel edge and standing against the
     // back wall, with its hand wheel and its striped edge.
-    const [lx0, lx1] = W.x;
-    const lid = frame([(lx0 + lx1) / 2, FL, W.z[0] - 0.04], 0);
-    const tall = W.z[1] - W.z[0];
+    const [lx0, lx1] = FLIGHT_WELL.x;
+    const [back, front] = FLIGHT_WELL.z;
+    const lid = frame([0, FL, back - 0.04], 0);
+    const tall = front - back;
     piece(bins.rib, lid, lx1 - lx0, tall, 0.06, 0, tall / 2, 0);
     for (const dx of [-1, 1]) piece(bins.caution, lid, 0.06, tall - 0.04, 0.004, dx * ((lx1 - lx0) / 2 - 0.04), tall / 2, 0.032);
     const hub = lid.at(0, tall * 0.55, 0.05);
@@ -635,7 +1522,19 @@ export function build({ zones }) {
     const ringAt = (k) => add3(hub, [Math.cos((k / spokes) * TAU), Math.sin((k / spokes) * TAU), 0], 0.17);
     for (let k = 0; k < spokes; k += 1) rod(bins.steel, ringAt(k), ringAt(k + 1), 0.016, 5);
     for (const k of [0, 2, 4, 6]) rod(bins.steel, hub, ringAt(k), 0.012, 4);
-    for (const dx of [-0.35, 0.35]) cube(bins.dark, 0.1, 0.06, 0.08, (lx0 + lx1) / 2 + dx, FL + 0.03, W.z[0] - 0.02);
+    for (const dx of [-0.35, 0.35]) cube(bins.dark, 0.1, 0.06, 0.08, dx, FL + 0.03, back - 0.02);
+    for (const x of [lx0 - 0.05, lx1 + 0.05]) {
+      grating(bins, FL, [x - 0.054, x + 0.054, back + 0.16, front + 0.04]);
+      rod(bins.bareMetal, [x, FL + 0.05, front - 0.30], [x, FL + 0.97, front - 0.30], 0.025, 6);
+      rod(bins.bareMetal, [x, FL + 0.97, front - 0.30], [x, FL + 0.97, back + 0.11], 0.025, 6);
+      rod(bins.bareMetal, [x, FL + 0.02, back + 0.11], [x, FL + 0.97, back + 0.11], 0.025, 6);
+      cube(bins.cyan, 0.028, 0.014, front - back - 0.20, x, FL + 0.031, (back + front) / 2);
+    }
+    rod(bins.bareMetal, [lx0 - 0.05, FL + 0.97, back + 0.11], [lx1 + 0.05, FL + 0.97, back + 0.11], 0.025, 6);
+    for (const x of [-0.266, 0.266]) {
+      rod(bins.bareMetal, [x, FL - 0.18, FLIGHT_WELL.ladder.rungs + 0.035], [x, FL + 0.79, FLIGHT_WELL.ladder.rungs + 0.035], 0.026, 6);
+      cube(bins.rose, 0.028, 0.57, 0.022, x * 2.8, FL + 0.64, back - 0.01);
+    }
 
     // The FLIGHT DECK placard on the port wall, and a grab bar under the ceiling over the hatch.
     const port = wall(FL + 1.85);
@@ -651,7 +1550,7 @@ export function build({ zones }) {
     lens.position.set(lampAt[0], lampAt[1] - 0.03, lampAt[2] - 0.1);
     zone.add(lens);
 
-    meshes(zone, bins, { ...mats, caution: live.caution, amber: live.amber, green: live.green }, 'cockpit-fit');
+    meshes(zone, bins, { ...mats, caution: live.caution, amber: live.amber, green: live.green, cyan: live.cyan, strip: live.strip, rose: basic('#C52863', { fog: false }) }, 'cockpit-fit');
   }
   return own;
 }
@@ -742,6 +1641,16 @@ export const controls = [
     move: sitIn('copilot'),
   },
   {
+    id: 'cockpit-touch',
+    part: 'roci-touch-toggle',
+    kind: 'screen',
+    label: 'Pilot display: switch flight view',
+    seconds: 0.18,
+    move: (p, own, state) => {
+      if (p >= 1) redraw(own?.touch, state?.on ? landingFace : touchFace);
+    },
+  },
+  {
     id: 'cockpit-comms',
     part: 'roci-comms',
     kind: 'screen',
@@ -785,13 +1694,28 @@ export function idle(t, own, drive = {}) {
     couch.juice.visible = !blink;
   }
   for (const [key, box] of Object.entries(own.boxes ?? {})) box.visible = !(drive.seated && own.sat === key);
-  own.beacon.color.copy(now.battle ? RED : UNLIT);
-  if (now.battle) own.beacon.color.multiplyScalar(0.75 + 0.25 * Math.abs(Math.sin(t * 5)));
+  const battle = phase === 'jump' && (p >= 0.08 || (drive.shake ?? 0) > 0.55);
+  own.beacon.color.copy(battle ? RED : UNLIT);
+  own.battleLens.color.set(battle ? '#FF335C' : '#64CCE8');
+  if (battle) {
+    own.beacon.color.multiplyScalar(0.75 + 0.25 * Math.abs(Math.sin(t * 5)));
+    for (const light of own.opsLights) {
+      light.color.lerp(RED, 0.76);
+      light.intensity *= 0.90;
+    }
+  }
   if (own.sweep) own.sweep.position.x = (PLOT_SIZE[0] / 2 - 0.04) * (1 - 2 * ((t / 3.5) % 1));
   if (own.berth) own.berth.visible = phase === 'docked';
-  if (own.tactical) own.tactical.rotation.z = -t * 1.4;
+  if (own.projection) {
+    own.projection.visible = phase !== 'lift' && phase !== 'land';
+    own.projection.rotation.y = 0.16 * Math.sin(t * 0.28);
+  }
   if (own.commsLamp) own.commsLamp.visible = t % 1.6 < 0.8;
   const flight = phase !== 'docked';
+  if (own.plotInFlight !== flight) {
+    own.plotInFlight = flight;
+    redraw(own.plotMarks, (pen, w, h) => plotMarks(pen, w, h, flight));
+  }
   if (own.pdc && !own.pdc.running && own.pdc.flight !== flight) {
     own.pdc.flight = flight;
     redraw(own.pdcFace, (pen, w, h) => pdcFace(pen, w, h, own.pdc));
