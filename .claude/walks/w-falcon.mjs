@@ -36,7 +36,7 @@ const round = (b, r, y = 0) => [TABLE[0] + r * Math.sin(b), y, TABLE[2] + r * Ma
 const SMUGGLING = { aft: [-6.38, 0, 4.94], fore: [-5.12, 0, 6.23] };  // each plate's anchor by the outer wall (plan.js)
 const AREAS_ALL = ['ramp', 'corridor', 'smuggling', 'smuggling-aft', 'smuggling-fore', 'tube', 'cockpit', 'well', 'turret-top', 'turret-bottom', 'hold', 'bunks', 'engine', 'hyperdrive'];
 const feetY = (r) => (Array.isArray(r.feet) ? r.feet[1] : r.feet?.y);
-const POINTER = new Set(['ramp-control', 'smuggling-aft', 'smuggling-fore', 'turret-top-seat', 'turret-bottom-seat', 'cockpit-helm', 'cockpit-hyperspace', 'cockpit-home']);
+const POINTER = new Set(['ramp-control', 'smuggling-aft', 'smuggling-fore', 'turret-top-seat', 'turret-bottom-seat', 'turret-top-fire', 'turret-bottom-fire', 'cockpit-helm', 'cockpit-hyperspace', 'cockpit-home']);
 
 export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   // A Falcon to board: the bridge's, or one berthed in this page only.
@@ -50,6 +50,7 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   }
   const { leg, sum } = legs(page, 'falcon');
   const worked = new Set();
+  const dispatched = new Set();
   // The middle of a part's bounds, in the room.
   const middleOf = (name) => evalIn((n) => {
     const o = window.herdrWorld.voyage.scene().getObjectByName(n);
@@ -83,7 +84,7 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   };
   // Seated, the head turns only as the owner turns it: the cursor held near the edge of the view
   // the part lies beyond, until the part is well inside the view.
-  const bringIntoView = async (spot) => {
+  const bringIntoView = async (spot, lim = 0.55) => {
     for (let k = 0; k < 80; k += 1) {
       const v = await evalIn((s) => {
         const { camera } = window.herdrWorld;
@@ -91,19 +92,26 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
         const box = document.getElementById('view').getBoundingClientRect();
         return { x: p.z > 1 ? -Math.sign(p.x) * 2 : p.x, y: p.z > 1 ? -Math.sign(p.y) * 2 : p.y, box: [box.left, box.top, box.width, box.height] };
       }, spot);
-      if (Math.abs(v.x) < 0.55 && Math.abs(v.y) < 0.55) break;
-      const ex = Math.abs(v.x) < 0.55 ? 0 : Math.sign(v.x) * 0.97;
-      const ey = Math.abs(v.y) < 0.55 ? 0 : Math.sign(v.y) * 0.97;
+      if (Math.abs(v.x) < lim && Math.abs(v.y) < lim) break;
+      const ex = Math.abs(v.x) < lim ? 0 : Math.sign(v.x) * 0.97;
+      const ey = Math.abs(v.y) < lim ? 0 : Math.sign(v.y) * 0.97;
       await page.mouse.move(v.box[0] + ((ex + 1) / 2) * v.box[2], v.box[1] + ((1 - ey) / 2) * v.box[3]);
       await wait(120);
     }
   };
+  // Turn the feet to a spot, pitching from the eye as it stands (lowered on the way down into a smuggling hold).
+  const faceFromEye = (spot) => evalIn((a) => {
+    const f = window.herdrWorld.voyage.drive().feet;
+    const eye = window.herdrWorld.camera.position;
+    f.yaw = Math.atan2(-(a[0] - f.x), -(a[2] - f.z));
+    f.pitch = Math.atan2(a[1] - (f.y < -0.9 ? eye.y : f.y + 1.7), Math.hypot(a[0] - eye.x, a[2] - eye.z));
+  }, spot);
   // Afoot, turn to a part; seated, turn the head to it from the edge of the view. Point the hand
   // at it and work it. The leg fails when the hand finds another control or none.
-  const work = async (label, part, id, { at = null, settle = 900 } = {}) => {
+  const work = async (label, part, id, { at = null, settle = 900, lim = 0.55 } = {}) => {
     const spot = at ?? (await middleOf(part));
-    if (spot && !(await where()).sitting) await face(page, spot);
-    else if (spot) await bringIntoView(spot);
+    if (spot && !(await where()).sitting) await faceFromEye(spot);
+    else if (spot) await bringIntoView(spot, lim);
     await wait(250);
     let got = spot ? (await aimAt(spot)) ?? (await point(part)) : await point(part);
     // The training remote drifts on its own: an owner aiming at it, or past it while it floats in
@@ -114,17 +122,21 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
       got = again ? (await aimAt(again)) ?? (await point(part)) : await point(part);
     }
     const pointed = got?.pointing ?? null;
-    let done;
-    if (POINTER.has(id)) {
-      done = pointed === id && !!got?.screen;
-      if (done) await page.mouse.click(...got.screen);
-    } else {
-      done = await press(id);
-    }
-    worked.add(id);
+    const clicked = pointed === id && !!got?.screen;
+    if (clicked) {
+      await page.mouse.click(...got.screen);
+      worked.add(id);
+    } else if (!POINTER.has(id) && await press(id)) dispatched.add(id);
     await wait(settle);
-    await leg(`${label} (pointing ${pointed})`, { ok: pointed === id && done !== false });
-    return pointed === id;
+    await leg(`${label} (pointing ${pointed})`, { ok: clicked });
+    return clicked;
+  };
+  const fire = async (which) => {
+    const tally = () => evalIn((id) => window.herdrWorld.voyage.scene().getObjectByName(id)?.material.map.version,
+      `falcon-turret-${which}-tally`);
+    const before = await tally();
+    await work(`${which} quad lasers: fire`, `falcon-turret-${which}-target`, `turret-${which}-fire`, { settle: 600 });
+    await leg(`${which} turret updates the shot tally`, { ok: (await tally()) > before });
   };
   const sitting = async () => (await where()).sitting ?? null;
   const sit = async (label, part, id, opts = {}) => {
@@ -189,8 +201,18 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
       await wait(600);
       await shot('falcon-2-smuggling-open');
     }
+    await wait(2500);                                  // the plate finishes lifting before the way down is pointed at
     await climb(`${plate} hold: step down`, `smuggling-down-${plate}`, `smuggling-${plate}-down`, 'ring', `smuggling-${plate}`);
-    await sit(`${plate} hold: hide`, `smuggling-hide-${plate}`, `smuggling-${plate}-hide`);
+    const hideAt = await middleOf(`smuggling-hide-${plate}`);   // aim at the top of the compartment, the way down the head can bow
+    let hideSpot = [hideAt[0], -0.55, hideAt[2]];
+    for (const [dx, dz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.5, 0.5], [-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5]]) {
+      const spot = [hideAt[0] + dx, -0.55, hideAt[2] + dz];
+      await faceFromEye(spot);
+      await wait(250);
+      const tried = await aimAt(spot);
+      if (tried?.pointing === `smuggling-${plate}-hide`) { hideSpot = spot; break; }
+    }
+    await sit(`${plate} hold: hide`, `smuggling-hide-${plate}`, `smuggling-${plate}-hide`, { at: hideSpot });
     await standUp(`${plate} hold`);
     await work(`${plate} hold: climb out`, `smuggling-up-${plate}`, `smuggling-${plate}-up`, { settle: 400 });
     const up = await until(page, (r) => !r.going && feetY(r) > -0.1, 20000);
@@ -251,7 +273,7 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   await climb('ladder up', 'falcon-ladder-up', 'turret-up', 'turretTop', 'turret-top');
   await leg('walk round the upper turret', await route(page, [well(0.68, 0.45, 3.4), well(1.1, 0.3, 3.4), well(1.1, -0.3, 3.4), well(0.68, -0.45, 3.4), well(0.25, -0.65, 3.4), well(0.68, -0.45, 3.4), well(1.1, -0.3, 3.4), well(1.1, 0.3, 3.4), well(0.68, 0.45, 3.4), well(0.2, 0.62, 3.4)], { label: 'top', tol: 0.15 }), 'turret-top');
   await sit('upper gunner\'s seat', 'falcon-turret-top-seat', 'turret-top-seat');
-  await work('upper quad lasers: fire', 'falcon-turret-top-target', 'turret-top-fire', { settle: 600 });
+  await fire('top');
   await shot('falcon-4-upper-turret');
   await standUp('upper gunner\'s seat');
   await climb('ladder down to the well', 'falcon-ladder-top', 'turret-top-ladder', 'well', 'well');
@@ -262,41 +284,100 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   await wait(500);
   await shot('wide-turret-bottom');
   await sit('lower gunner\'s seat', 'falcon-turret-bottom-seat', 'turret-bottom-seat');
-  await work('lower quad lasers: fire', 'falcon-turret-bottom-target', 'turret-bottom-fire', { settle: 600 });
+  await fire('bottom');
   await standUp('lower gunner\'s seat');
   await climb('ladder up to the well', 'falcon-ladder-bottom', 'turret-bottom-ladder', 'well', 'well');
   await leg('back up the passage to the corridor', await route(page, [polar(-0.35, 3.0), polar(-0.35, 6.6), polar(-0.35, 7.45)], { label: 'well out' }), 'corridor');
 
   // Enter by the starboard end of the ring, then leave by the port end.
   const [starboard, port] = HOLD_JOINS;
-  const inHold = [-0.61, 0, 5.23];
-  const walkway = [[0.12, 0, 4.34], [1.88, 0, 3.89], [2.85, 0, 3.5]];
+  // The couch rings the table's west side; the way in runs along the aft wall, round the cargo, down the east side.
+  const inHold = [-0.7, 0, 6.4];
+  const walkway = [[-0.3, 0, 6.8], [1.6, 0, 6.8], [2.1, 0, 6.2], [2.5, 0, 5.4], [2.5, 0, 4.6], [2.85, 0, 3.5]];
+  const southRun = [[1.88, 0, 3.89], [0.6, 0, 3.9]];
   await leg('through the starboard arch into the hold', await route(page, [...starboard.landing, inHold], { label: 'to hold', tol: 0.09 }), 'hold');
   await leg('across the hold', await route(page, walkway, { label: 'hold aisle' }), 'hold');
   await face(page, [0.9, 1.0, 5.75], -0.05);
   await wait(800);
   await shot('falcon-5-main-hold');
   await fps(page, 'Falcon: main hold, wide (largest room)');
-  await route(page, [...walkway.toReversed(), [-0.47, 0, 4.92], round(HOLD.table.face - 1.95, 1.55)], { label: 'couch end' });
+  await route(page, [...southRun, round(HOLD.table.face - 1.95, 1.55)], { label: 'couch end' });
   await sit('couch', 'falcon-couch', 'hold-couch', { at: round(HOLD.table.face - 1.3, 1.12, 0.47) });
-  await work('dejarik table: new game', 'falcon-dejarik', 'hold-dejarik', { at: round(HOLD.table.face + Math.PI + 0.2, 0.72, 0.79), settle: 600 });
+  await work('dejarik table: new game', 'falcon-dejarik', 'hold-dejarik', { at: round(HOLD.table.face + Math.PI + 0.2, 0.6, 0.785), settle: 600 });
   const game = () => evalIn(() => {
     const g = window.herdrWorld.voyage.scene().getObjectByName('falcon-dejarik').userData.game;
-    return { phase: g.phase, selected: g.selected, legal: g.legal.map((m) => m.to), plies: g.plies };
+    return { phase: g.phase, selected: g.selected, legal: g.legal.map(({ to, take }) => ({ to, take })), plies: g.plies,
+      own: g.pieces.flatMap((piece, i) => piece.side === 0 && !piece.taken ? [i] : []) };
   });
   await work('dejarik piece', 'falcon-dejarik-piece-0', 'hold-dejarik-piece-0', { settle: 500 });
   const picked = await game();
   await leg(`a piece picked, its moves shown ${JSON.stringify(picked)}`, { ok: picked.selected === 0 && picked.legal.length > 0 });
-  if (picked.legal.length) await work('dejarik cell', `falcon-dejarik-cell-${picked.legal[0]}`, `hold-dejarik-cell-${picked.legal[0]}`, { settle: 3500 });
+  const playBoardMove = async ({ to, take }) => {
+    const target = take < 0 ? `cell-${to}` : `piece-${take}`;
+    return work(`dejarik: ${target}`, `falcon-dejarik-${target}`, `hold-dejarik-${target}`, { settle: 3500 });
+  };
+  if (picked.legal.length) await playBoardMove(picked.legal[0]);
+  // The ship thinks for a moment before it answers; on a loaded machine that takes longer than the settle.
+  for (let n = 0; n < 40 && (await game()).plies < 2; n += 1) await wait(500);
   const played = await game();
   await leg(`the move played and the ship answered ${JSON.stringify(played)}`, { ok: played.plies >= 2 });
   await shot('falcon-6-dejarik');
-  // The rest of the board's cells and pieces, worked by id: each answers without an error.
-  for (let i = 0; i < 25; i += 1) if (!worked.has(`hold-dejarik-cell-${i}`)) { await press(`hold-dejarik-cell-${i}`); worked.add(`hold-dejarik-cell-${i}`); }
-  for (let i = 0; i < 8; i += 1) if (!worked.has(`hold-dejarik-piece-${i}`)) { await press(`hold-dejarik-piece-${i}`); worked.add(`hold-dejarik-piece-${i}`); }
+  // Take a legal turn with each surviving piece while its control can be reached.
+  for (const i of played.own.filter((i) => i !== 0)) {
+    for (let n = 0; n < 40 && (await game()).phase === 'thinking'; n += 1) await wait(500);
+    const before = await game();
+    if (before.phase !== 'yours' || !before.own.includes(i)) continue;
+    // Another piece can stand in front of this one from where the owner stands: they look for a spot on it
+    // that shows, and if none does they step round the table and look again.
+    const piece = `piece-${i}`;
+    let seen = null;
+    for (const around of [null, [0.9, 1.0], [-0.9, 1.0], [2.0, 1.1]]) {
+      if (around && (await sitting())) await standUp('couch (another piece hides this one from the seat)');
+      if (around) await walkTo(page, round(HOLD.table.face + Math.PI + around[0], around[1]), { label: `round the table for ${piece}`, tol: 0.35 });
+      const mid = await middleOf(`falcon-dejarik-${piece}`);
+      for (const [dx, dy, dz] of [[0, 0, 0], [0, 0.12, 0], [0, 0.25, 0], [0.12, 0.1, 0], [-0.12, 0.1, 0], [0, 0.1, 0.12], [0, 0.1, -0.12], [0.2, 0.2, 0.2], [-0.2, 0.2, -0.2], [0.2, 0.2, -0.2], [-0.2, 0.2, 0.2]]) {
+        if (!mid) break;
+        const spot = [mid[0] + dx, mid[1] + dy, mid[2] + dz];
+        await faceFromEye(spot);
+        await wait(200);
+        if ((await aimAt(spot))?.pointing === `hold-dejarik-${piece}`) { seen = spot; break; }
+      }
+      if (seen) break;
+    }
+    if (!seen) {
+      const info = await evalIn(() => {
+        const sc = window.herdrWorld.voyage.scene(); const eye = window.herdrWorld.camera.position;
+        const out = { eye: [eye.x, eye.y, eye.z].map((v) => +v.toFixed(2)) };
+        for (let k = 0; k < 8; k += 1) {
+          const o = sc.getObjectByName(`falcon-dejarik-piece-${k}`); if (!o) continue;
+          o.updateWorldMatrix(true, true);
+          let bb = null;
+          o.traverse((m) => { if (!m.isMesh) return; m.geometry.computeBoundingBox(); const x = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); bb = bb ? bb.union(x) : x; });
+          out[k] = { vis: o.visible, min: [bb.min.x, bb.min.y, bb.min.z].map((v) => +v.toFixed(2)), max: [bb.max.x, bb.max.y, bb.max.z].map((v) => +v.toFixed(2)) };
+        }
+        return out;
+      });
+      console.log(`DIAG ${piece} ${JSON.stringify(info)}`);
+    }
+    if (!(await work(`dejarik: select ${piece}`, `falcon-dejarik-${piece}`, `hold-dejarik-${piece}`, { settle: 500, at: seen }))) continue;
+    const choice = await game();
+    const move = choice.legal.find(({ to, take }) => !worked.has(`hold-dejarik-${take < 0 ? `cell-${to}` : `piece-${take}`}`)) ?? choice.legal[0];
+    if (choice.selected !== i || !move) continue;
+    await playBoardMove(move);
+    const after = await game();
+    await leg(`dejarik: ${piece} advances the board`, { ok: after.plies > before.plies });
+  }
+  // Exercise the remaining handlers, including cells that were covered or illegal in play.
+  for (const [part, count] of [['cell', 25], ['piece', 8]]) {
+    for (let i = 0; i < count; i += 1) {
+      const id = `hold-dejarik-${part}-${i}`;
+      if (!worked.has(id) && await press(id)) dispatched.add(id);
+    }
+  }
   await wait(3000);
-  await standUp('couch');
-  await route(page, [[-0.47, 0, 4.92], ...walkway, [2.1, 0, 4.42]], { label: 'remote' });
+  if (await sitting()) await standUp('couch');
+  else await route(page, [[0.6, 0, 3.9]], { label: 'back to the south run' });
+  await route(page, [[1.2, 0, 3.9], ...southRun.toReversed(), [2.1, 0, 4.42]], { label: 'remote' });
   await work('training remote', 'falcon-remote', 'hold-remote', { settle: 300 });
   await route(page, [[3.05, 0, 3.43], [3.42, 0, 3.15]], { label: 'bench' });
   await work('practice helmet: on', 'falcon-helmet', 'hold-helmet', { settle: 1400 });
@@ -371,7 +452,20 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   await wait(2500);
   await closePanel(page);
   await shot('falcon-11-orbit-canopy');
-  await work('nav computer: home', 'falcon-home', 'cockpit-home', { settle: 300 });
+  {
+    const spot = await middleOf('falcon-home');
+    const dbg = await evalIn((s) => {
+      const { camera } = window.herdrWorld;
+      const v = camera.position.clone().set(...s).project(camera);
+      const box = document.getElementById('view').getBoundingClientRect();
+      const px = box.left + ((v.x + 1) / 2) * box.width, py = box.top + ((1 - v.y) / 2) * box.height;
+      const top = document.elementFromPoint(px, py);
+      return { ndc: [v.x, v.y, v.z], px, py, top: top ? top.id || top.className || top.tagName : null, panel: !!document.getElementById('panel') && !document.getElementById('panel').hidden };
+    }, spot);
+    console.log('home spot', JSON.stringify(spot), JSON.stringify(dbg));
+  }
+  // In orbit the session list lies over the lower right of the view: the owner turns the switch to the middle of it.
+  await work('nav computer: home', 'falcon-home', 'cockpit-home', { settle: 300, lim: 0.2 });
   const jump = await until(page, (r) => r.phase === 'jump', 60000);
   console.log('home jump', jump.phase);
   const docked = await until(page, (r) => r.phase === 'docked', 150000);
@@ -384,8 +478,11 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   await leg('off the ramp', await walkTo(page, onRamp(4.6), { label: 'off 2' }), 'porch');
   console.log('final', JSON.stringify(await rep(page)));
   const all = await evalIn(async () => (await import('/world/ships/falcon.js')).default.interior.controls.map((c) => c.id));
-  const missed = all.filter((id) => !worked.has(id));
-  console.log(`CONTROLS WORKED: ${worked.size} of ${all.length}${missed.length ? `; not worked: ${missed.join(', ')}` : ''}`);
+  const onlyDispatched = all.filter((id) => dispatched.has(id) && !worked.has(id));
+  const missed = all.filter((id) => !worked.has(id) && !dispatched.has(id));
+  console.log(`CONTROLS CLICKED: ${worked.size} of ${all.length}`);
+  if (onlyDispatched.length) console.log(`DISPATCHED BY ID: ${onlyDispatched.join(', ')}`);
+  if (missed.length) console.log(`CONTROLS MISSED: ${missed.join(', ')}`);
   await leg('every control worked', { ok: !missed.length });
   sum(AREAS_ALL);
 };

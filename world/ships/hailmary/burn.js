@@ -26,7 +26,7 @@
 import { THREE } from '../../../storyboard/rig.js';
 import { kit } from '../../../storyboard/shipkit.js';
 import { hash } from './kit.js';
-import { build as buildHull, burn as lightDrive, PAINT, ACCENT } from './hull.js';
+import { build as buildHull, burn, PAINT, ACCENT } from './hull.js';
 import { DRIVE } from './plan.js';
 
 // The hull as it flies, built on the first burn: the group, and its parts for lighting the drive.
@@ -57,6 +57,25 @@ const ease = (a, b, x) => {
   const k = clamp((x - a) / (b - a));
   return k * k * (3 - 2 * k);
 };
+
+const spill = new WeakMap();
+
+// The same drive and short-range spill in the hangar, orbital hull and transit.
+export function lightPropulsion(parts, level) {
+  burn(parts, level);
+  const drive = parts?.drive;
+  if (!drive) return;
+  const k = clamp(level);
+  if (k > 0.02 && !spill.has(drive)) {
+    const light = new THREE.PointLight('#FF9B42', 0, 10, 2);
+    light.position.set(0, 0.25, 0);
+    drive.group.add(light);
+    spill.set(drive, light);
+  }
+  const light = spill.get(drive);
+  if (!light) return;
+  light.intensity = 67 * k * k;
+}
 
 // Where the burn is at p (0 to 1):
 //   light    how far the drives have lit, 0 to 1
@@ -351,7 +370,7 @@ export function create({ outbound = true } = {}) {
       lit.haze.value = now.beta / BETA;
       lit.eye.value.copy(eye);
       drivelight.intensity = 1.4 * burning;
-      lightDrive(ship.parts, burning);
+      lightPropulsion(ship.parts, burning);
       veil.visible = burning > 0.002 || now.beta > 0.01;
       // The sun: where it lies, seen through the same aberration as the stars, a point till the end.
       const c = sunWay.y;

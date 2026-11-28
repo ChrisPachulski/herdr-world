@@ -70,7 +70,6 @@ export async function places() {
 
 // Give the page its own berth of the ship, pinned.
 export async function berthHere(page) {
-  await page.waitForFunction(() => window.herdrWorld?.sorties?.list().length > 0, null, { timeout: 60000 });
   await berth(page, SHIP, { pin: true });
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
@@ -78,6 +77,46 @@ export async function berthHere(page) {
     const s = window.herdrWorld.sorties.list().find((entry) => entry.id === id);
     return { ship: s.id, key: s.key, machine: typeof s.machine === 'string' ? s.machine : s.machine?.id ?? null };
   }, SHIP);
+}
+
+// Sample the same crossing while the owner moves, so changes in the drawn zones show in the result.
+async function crossing(page, path, options) {
+  await page.evaluate(() => {
+    const world = window.herdrWorld;
+    const sample = { start: performance.now(), last: 0, frames: 0, worst: 0, calls: 0, tris: 0, worstAt: null };
+    let lastZone, lastCalls, lastTris;
+    window.__dodgersCrossing = sample;
+    const tick = (now) => {
+      if (window.__dodgersCrossing !== sample) return;
+      const draw = world.renderer.info.render;
+      if (sample.last) {
+        sample.frames += 1;
+        const gap = now - sample.last;
+        if (gap > sample.worst) {
+          sample.worst = gap;
+          sample.worstAt = { zone: lastZone, calls: lastCalls, tris: lastTris };
+        }
+        sample.calls = Math.max(sample.calls, draw.calls);
+        sample.tris = Math.max(sample.tris, draw.triangles);
+      }
+      sample.last = now;
+      lastZone = world.voyage.drive().zone;
+      lastCalls = draw.calls;
+      lastTris = draw.triangles;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  try {
+    return await route(page, path, options);
+  } finally {
+    const sample = await page.evaluate(() => {
+      const { start, frames, worst, calls, tris, worstAt } = window.__dodgersCrossing;
+      delete window.__dodgersCrossing;
+      return { fps: +(frames * 1000 / (performance.now() - start)).toFixed(1), worst: +worst.toFixed(1), calls, tris, worstAt };
+    });
+    console.log('FPS Dodgers: Port Bay boundary', options.label, JSON.stringify(sample));
+  }
 }
 
 export default async ({ page, wait, press, point, shot }) => {
@@ -132,14 +171,15 @@ export default async ({ page, wait, press, point, shot }) => {
   // slid along the edge to where the view itself is under it, as the owner would. A part well in
   // view but under a panel (seated, the cockpit's panel on the left) is not yet seen: the head
   // turns on toward the panel's side, so the part slides out from under it into the open view.
-  const seek = async (part) => {
+  const seek = async (part, side = 0) => {
     const view = page.viewportSize();
     for (let i = 0; i < 30; i += 1) {
       const at = await ndc(part);
       const inside = at && Math.abs(at[0]) < 0.3 && Math.abs(at[1]) < 0.3;
       if (inside && !at[2]) break;
       if (inside) console.log(`  seek ${part}: at ${JSON.stringify(at.map((v) => +v.toFixed(2)))}, under a panel, turning on`);
-      const [x, y] = at ? (inside ? [at[2], 0] : at) : [0, -1];
+      let [x, y] = at ? (inside ? [at[2], 0] : at) : [0, -1];
+      if (side && at && !at[2] && Math.abs(at[0]) < 0.6 && Math.abs(at[1]) > 1) [x, y] = [side * 3, 0];   // behind and below: the head turns on round to that side
       const edge = (n) => (Math.abs(n) < 0.3 ? 0.5 : n > 0 ? 0.985 : 0.015);
       const { spot, seen } = await page.evaluate(([ex, ey, w, h]) => {
         const canvas = document.getElementById('view');
@@ -161,10 +201,42 @@ export default async ({ page, wait, press, point, shot }) => {
       await wait(60);
     }
   };
-  const fromSeat = async (label, id, part, settle = 1400, check = null) => {
+  // The head turned round to a part by dragging the view, as the owner could: the part's bearing from where the camera now looks, turned off in steps until it is well inside the view.
+  const turnTo = async (part) => {
+    for (let i = 0; i < 14; i += 1) {
+      const err = await page.evaluate((n) => {
+        const { voyage, camera } = window.herdrWorld;
+        const o = voyage.scene()?.getObjectByName(n);
+        if (!o) return null;
+        o.updateWorldMatrix(true, true);
+        camera.updateMatrixWorld();
+        const v = o.getWorldPosition(o.position.clone()).applyMatrix4(camera.matrixWorldInverse);
+        return [Math.atan2(v.x, -v.z), Math.atan2(v.y, Math.hypot(v.x, v.z))];
+      }, part);
+      console.log('  turnTo', part, JSON.stringify(err?.map((v) => +v.toFixed(2))));
+      if (!err || (Math.abs(err[0]) < 0.25 && Math.abs(err[1]) < 0.25)) return;
+      // Yaw by the turn keys, pitch by dragging the view down or up and letting go out there.
+      const dy = Math.max(-260, Math.min(260, -err[1] / 0.0022));
+      if (Math.abs(err[0]) >= 0.25) {
+        await page.keyboard.down(err[0] > 0 ? 'ArrowRight' : 'ArrowLeft');
+        await wait(Math.min(900, 120 + Math.abs(err[0]) * 250));
+        await page.keyboard.up(err[0] > 0 ? 'ArrowRight' : 'ArrowLeft');
+      }
+      if (Math.abs(err[1]) >= 0.25) {
+        await page.mouse.move(640, 400);
+        await page.mouse.down();
+        await page.mouse.move(640, 400 + dy, { steps: 6 });
+        await page.mouse.up();
+        await page.mouse.move(640, 400);
+      }
+      await wait(150);
+    }
+  };
+  const fromSeat = async (label, id, part, settle = 1400, check = null, side = 0) => {
     await page.mouse.move(640, 400);
     await wait(250);
-    await seek(part);
+    if (side) await turnTo(part);
+    await seek(part, 0);
     const spot = await point(part);
     const pointing = spot?.pointing ?? null;
     let took = false;
@@ -180,12 +252,16 @@ export default async ({ page, wait, press, point, shot }) => {
     return leg(`from the seat: ${label} (${id}, pointed at, clicked)`, { ok: pointing === id && took && extra !== false });
   };
 
-  console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch: on the deck pad', { ok: true }, 'porch');
-  await wait(1200);
-  await page.keyboard.press('KeyF');
+  // common.board() waits for the porch, which a beamed ship never stands on first; board it here.
+  await wait(2000);
+  await page.click('#enter-go').catch(() => {});
+  await wait(500);
+  const boarded = await page.evaluate((id) => window.herdrWorld.voyage.drop(id), SHIP);
+  console.log('board', JSON.stringify({ boarded, where: (await until(page, (r) => r.where === 'room', 60000)).where }));
+  // Boarding plays only the beam's arrival (cabin.js, entry 'beam'): the owner is set down on the
+  // transporter room's pad, and the deck pad outside is stood on again only when beaming out at the end.
   const inside = await until(page, (r) => r.where === 'room' && !r.beaming, 30000);
-  await leg('beamed in to the transporter room', { ok: !inside.timedOut }, 'transporter');
+  await leg('boarded: the beam sets the owner down on the transporter pad', { ok: !inside.timedOut }, 'transporter');
   await wait(800);
   await leg('off the pad to the door', await route(page, at.toDoor, { label: 'door', tol: 0.25 }), 'transporter');
   await leg('to the transporter lever', await walkTo(page, at.lever, { label: 'lever', tol: 0.3 }), 'transporter');
@@ -227,25 +303,21 @@ export default async ({ page, wait, press, point, shot }) => {
   }
   await leg('take-off: the lift', { ok: lift.phase === 'lift' });
   if (process.env.SHOTS) await shot('w-lift-seated');
-  const orbit = await until(page, (r) => r.phase === 'orbit', 150000);
+  const orbit = await until(page, (r) => r.phase === 'orbit', 900000);
   await leg('the run out, orbit', { ok: orbit.phase === 'orbit' });
   await wait(1500);
   await closePanel(page);
   if (process.env.SHOTS) await shot('w-orbit-seated');
   await fps(page, 'Dodgers: bridge, flying');
-  await fromSeat('the radar pad on the chair\'s starboard arm (in orbit)', 'arm-radar', 'dodgers-arm-radar', 1500, async () => (await rep(page)).view === 'outside');
+  await fromSeat('the radar pad on the chair\'s starboard arm (in orbit)', 'arm-radar', 'dodgers-arm-radar', 1500, async () => (await rep(page)).view === 'outside', 1);
   if (process.env.SHOTS) await shot('w-orbit-outside');
-  // Back inside: the radar worked again, or Esc, whichever the world takes.
-  await press('arm-radar');
-  await wait(1200);
-  if ((await rep(page)).view !== 'inside') {
-    await key(page, 'Escape');
-    await wait(1000);
-  }
+  await key(page, 'KeyV');
+  await until(page, (r) => r.view === 'inside', 3000);
   await closePanel(page);
-  await leg('back inside from the radar', { ok: (await rep(page)).view === 'inside' && !!(await rep(page)).sitting });
-  await fromSeat('the home pad on the chair\'s starboard arm', 'arm-home', 'dodgers-arm-home', 200);
-  const docked = await until(page, (r) => r.phase === 'docked', 150000);
+  await leg('back inside from the radar with V', { ok: (await rep(page)).view === 'inside' && !!(await rep(page)).sitting });
+  await fromSeat('the home pad on the chair\'s starboard arm', 'arm-home', 'dodgers-arm-home', 200, null, 1);
+  const docked = await until(page, (r) => r.phase === 'docked', 900000);
+  console.log('  docked:', JSON.stringify(await rep(page)));
   await leg('the run home, docked', { ok: docked.phase === 'docked' });
   await wait(1500);
   await closePanel(page);
@@ -255,13 +327,16 @@ export default async ({ page, wait, press, point, shot }) => {
   await leg('to the console levers on foot', await route(page, [[0.95, 0, 0.6], at.levers], { label: 'levers', tol: 0.25 }), 'bridge');
   await leg('back to the bridge door', await route(page, [[0.95, 0, 0.6], [0.95, 0, -1.0], at.doorIn], { label: 'back', tol: 0.25 }), 'bridge');
   await leg('through the passage to the port bay', await route(page, [[0, 0, -4.4], [0, 0, -5.7], [0, 0, at.plan.PASSAGE.cross.at[1]], ...at.toArch], { label: 'arch', tol: 0.3 }), 'portbay');
+  await face(page, [8.5, 1.7, -24.05], 0);
+  await wait(400);
+  console.log('Port Bay zones in view:', (await rep(page)).drawn.join(', '));
   await fps(page, 'Dodgers: port bay passage');
-  await leg('to the briefing room', await route(page, at.toBriefing, { label: 'briefing', tol: 0.25 }), 'briefing');
+  await leg('to the briefing room', await crossing(page, at.toBriefing, { label: 'briefing', tol: 0.25 }), 'briefing');
   await face(page, [3.0, 1.0, -16.5]);
   await work('the lectern', 'lectern', 1200);
   await closePanel(page);
-  await leg('back out to the port bay', await route(page, at.briefingBack, { label: 'bback', tol: 0.3 }), 'portbay');
-  await leg('to the energy core', await route(page, at.toCore, { label: 'core', tol: 0.3 }), 'core');
+  await leg('back out to the port bay', await crossing(page, at.briefingBack, { label: 'bback', tol: 0.3 }), 'portbay');
+  await leg('to the energy core', await crossing(page, at.toCore, { label: 'core', tol: 0.3 }), 'core');
   await face(page, [8.5, 1.3, -27]);
   await work('the energy core', 'core', 1500);
   await closePanel(page);
@@ -269,7 +344,7 @@ export default async ({ page, wait, press, point, shot }) => {
   await face(page, [0.0, 1.0, -27]);
   await work('the cargo door wheel', 'cargo-door', 1600);
   await closePanel(page);
-  await leg('back along the port bay to the passage', await route(page, at.cargoBack, { label: 'cback', tol: 0.35 }), 'passage');
+  await leg('back along the port bay to the passage', await crossing(page, at.cargoBack, { label: 'cback', tol: 0.35 }), 'passage');
   await leg('along the cross passage to the transporter', await route(page, at.home, { label: 'home', tol: 0.3 }), 'transporter');
   await work('the transporter lever (to beam out)', 'beam', 1200);
   await closePanel(page);

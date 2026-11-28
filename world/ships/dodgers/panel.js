@@ -1,791 +1,999 @@
-// Duck Dodgers' ship's console ring (stock.js, rooms): the long blue console that runs round the
-// bridge's front arc under the wraparound window, its teal desk crowded with the series' props, and
-// the two wings in the arched window bays at either end of it (14 to 19, 21 to 23, 25, 27 to 32,
-// 41 to 44). The bridge's floor, window, chair and stands are cockpit.js's.
-//
-// Along the desk, from the middle outward, as the frames show them: under the viewscreen the round
-// dial with its needle and bar meter between the two orange domes with a cross (25); the two
-// T-handled levers either side of them (23, 32); the green ribbed glass domes on their dark bases,
-// each with a ring of red or orange lights (23, 28, 32, 44); on the port side the red button, the
-// strip screen and three pink lights before the big green grid screen with its two black joysticks
-// (29), the radar dome lit by its yellow starburst (30) and the radar screen with its sweep and
-// magenta triangle (31); on the starboard side the rectangular red lamps and the two small T-handle
-// posts (44), the round green crosshair screens (21, 27) and the rows of lights and tabs (27).
-// The front face carries a row of magenta round buttons (42). Each wing is a shelf on a pedestal
-// with a green dome, a red-orange round button and small lights (17, 18, 19, 41).
-//
-// The take-off lever is the owner's lever: pulling it spins every dial and needle on the console
-
-
-// Lights blink and the radar sweeps by the time alone.
+// The bridge console, from its window sill to its recessed kick. Each bank follows the forward
+// arc, with shallower wings under the aft windows. The starburst opens the outside view.
 import { THREE, canvasTex, fitFont } from '../../../storyboard/rig.js';
 import { BRIDGE, CONTROL } from './plan.js';
-import { PAL, HAND, TAU, cel, lit, mats, smooth, clamp, hash, polar, consoleAt } from './kit.js';
+import { HAND, PAL, TAU, cel, lit, mats, smooth, clamp, hash, polar } from './kit.js';
 
 export const AREAS = [];
 export const DOORWAYS = [];
 
-///////////////
-// Measurements
-///////////////
-
-const { r0: R0, r1: R1, arc: ARC, top: TOP } = BRIDGE.console;
-const DEEP = R1 - R0;                     // the desk from its front edge to the window
-const FACE = 0.46;                        // where the front face gives way to the kick
-const KICK = R0 + 0.15;                   // the dark kick's face, set back under the desk
-const REST = -0.32;                       // a T-lever's lean away from the room at rest
-const PULL = 0.95;                        // how far a pull brings it toward the room
-const TURNS = 3;                          // the turns every dial makes on a take-off pull
-// The wings in the window bays: the bearing of each bay's middle, the shelf's front edge from the
-// room's middle, its width and its depth (17, 18, 41).
-const WING = { at: (BRIDGE.bays.from + BRIDGE.bays.to) / 2, r: R0 + 0.12, wide: 1.25, deep: 0.72 };
+const { r0: INNER, r1: OUTER, arc: ARC, top: TOP } = BRIDGE.console;
+const DEPTH = OUTER - INNER;
+const DROP = 0.145;                                       // the desk is lower along its inner edge
+const LIP = TOP - DROP;
+const KICK = 0.45;
+const TRIM_TOP = KICK + 0.012;
+const LEAN = Math.atan2(DROP, DEPTH);
+const REST = -0.32;
+const PULL = 0.95;
+const TURNS = 3;
+const UP = new THREE.Vector3(0, 1, 0);
+const IDENTITY = new THREE.Matrix4();
+const FLAT = -Math.PI / 2;
 
 ///////////////
 // Placing
 ///////////////
 
-const I = new THREE.Matrix4();
-// The frame of a place on the console at a bearing: its origin on the front edge at the desk's
-// height (consoleAt), or at another radius and height, +z toward the room's middle, +x to the
-// right as seen from there, +y up.
-function frame(bearing, r = R0, y = TOP) {
-  const [x, , z] = r === R0 ? consoleAt(bearing, y) : polar(bearing, r, y);
-  return new THREE.Matrix4().makeRotationY(bearing + Math.PI).setPosition(x, y, z);
+// Local x runs across a bank and local z points toward the room.
+function frame(bearing, radius, height) {
+  return new THREE.Matrix4().makeRotationY(bearing + Math.PI).setPosition(...polar(bearing, radius, height));
 }
-// A frame moved along another by x, y, z and turned by rx, ry, rz.
-function at(base, x, y, z, rx = 0, ry = 0, rz = 0) {
-  const local = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
-  return base.clone().multiply(local);
+
+function at(base, x, y, z, tilt = 0, turn = 0) {
+  return base.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt, turn, 0, 'YXZ')).setPosition(x, y, z));
 }
-// A group set at a frame, for a thing that moves or is pointed at; `inner` is the group inside it
-// that moves, so the frame's own turn is kept.
+
+function onDesk(bearing, depth = DEPTH / 2) {
+  return at(frame(bearing, INNER + depth, LIP + DROP * depth / DEPTH), 0, 0, 0, LEAN);
+}
+
+function place(parent, object, matrix, name) {
+  matrix.decompose(object.position, object.quaternion, object.scale);
+  object.name = name;
+  parent.add(object);
+  return object;
+}
+
 function holder(parent, matrix, name = '') {
-  const group = new THREE.Group();
-  matrix.decompose(group.position, group.quaternion, group.scale);
-  group.name = name;
-  parent.add(group);
-  const inner = new THREE.Group();
-  group.add(inner);
-  group.userData.inner = inner;
+  const group = place(parent, new THREE.Group(), matrix, name);
+  group.userData.inner = new THREE.Group();
+  group.add(group.userData.inner);
   return group;
 }
-// An undrawn box round a thing pointed at, so a click near it counts.
-function target(group, w, h, d, y = h / 2) {
+
+function target(group, w, h, d, x = 0, y = h / 2, z = 0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats().hidden);
-  mesh.position.y = y;
+  mesh.position.set(x, y, z);
   group.add(mesh);
 }
 
-// Every still piece of one material drawn as one mesh: pieces are added with the frame they stand
-// in, and put together once the console is built.
+function mesh(parent, geometry, material, matrix, name = '') {
+  return place(parent, new THREE.Mesh(geometry, material), matrix, name);
+}
+
+// Each static material makes one draw per area. Moving controls and screen art keep their meshes.
 function batch() {
   const lists = new Map();
   return {
-    add(geometry, material, matrix = I) {
+    add(geometry, material, matrix = IDENTITY) {
       const piece = geometry.index ? geometry.toNonIndexed() : geometry;
       if (piece !== geometry) geometry.dispose();
-      piece.deleteAttribute('uv');
       piece.applyMatrix4(matrix);
       if (!lists.has(material)) lists.set(material, []);
       lists.get(material).push(piece);
     },
-    into(parent, name) {
+    into(parent) {
       for (const [material, pieces] of lists) {
-        let count = 0;
-        for (const piece of pieces) count += piece.attributes.position.count;
-        const position = new Float32Array(count * 3);
-        const normal = new Float32Array(count * 3);
-        let from = 0;
+        const count = pieces.reduce((sum, piece) => sum + piece.attributes.position.count, 0);
+        const positions = new Float32Array(count * 3);
+        const normals = new Float32Array(count * 3);
+        const uv = material.map ? new Float32Array(count * 2) : null;
+        let offset = 0;
         for (const piece of pieces) {
-          position.set(piece.attributes.position.array, from * 3);
-          normal.set(piece.attributes.normal.array, from * 3);
-          from += piece.attributes.position.count;
+          positions.set(piece.attributes.position.array, offset);
+          normals.set(piece.attributes.normal.array, offset);
+          if (uv) uv.set(piece.attributes.uv.array, offset / 3 * 2);
+          offset += piece.attributes.position.array.length;
           piece.dispose();
         }
         const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-        geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.name = name;
-        parent.add(mesh);
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+        if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        parent.add(new THREE.Mesh(geometry, material));
       }
       lists.clear();
     },
   };
 }
 
-///////////////
-// Shapes
-///////////////
-
-// A bevelled block `w` wide, `h` high and `d` deep standing on y = 0, its sides sloping in to
-// `top` of its foot, as the series draws the raised plates on the desk.
-function slab(w, h, d, top = 0.86) {
-  return new THREE.CylinderGeometry(Math.SQRT1_2 * top, Math.SQRT1_2, h, 4, 1).rotateY(Math.PI / 4).scale(w, 1, d).translate(0, h / 2, 0);
-}
-// A dome of radius r on y = 0, squashed to `flat` of its radius high.
-const hemi = (r, flat, around = 20, rows = 6) => new THREE.SphereGeometry(r, around, rows, 0, TAU, 0, Math.PI / 2).scale(1, flat, 1);
-// A small round lamp facing +z.
-const lampShape = (r) => hemi(r, 0.6, 8, 2).rotateX(Math.PI / 2);
-// A small round lamp facing up.
-const knob = (r) => hemi(r, 0.6, 8, 2);
-// A flat picture `w` by `h` facing +z.
 const plane = (w, h) => new THREE.PlaneGeometry(w, h);
+const block = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const drum = (top, base, h, sides = 16) => new THREE.CylinderGeometry(top, base, h, sides);
+const cap = (r, rise, sides = 10, rows = 3) => new THREE.SphereGeometry(r, sides, rows, 0, TAU, 0, Math.PI / 2).scale(1, rise, 1);
+
+function prism(points, depth) {
+  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 1 });
+}
+
+function wedge(w, d, low, high) {
+  // Profile extruded across the width. The taller end sits farther from the viewer.
+  return prism([[-d / 2, 0], [d / 2, 0], [d / 2, high], [-d / 2, low]], w)
+    .rotateY(Math.PI / 2).translate(-w / 2, 0, 0);
+}
+
+function slab(w, h, d, taper = 0.9) {
+  return drum(Math.SQRT1_2 * taper, Math.SQRT1_2, h, 4).rotateY(Math.PI / 4).scale(w, 1, d).translate(0, h / 2, 0);
+}
+
+function rod(from, to, radius, sides = 6) {
+  const a = new THREE.Vector3(...from);
+  const b = new THREE.Vector3(...to);
+  const axis = b.clone().sub(a);
+  return new THREE.CylinderGeometry(radius, radius, axis.length(), sides, 1, true)
+    .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, axis.normalize())).translate(...a.lerp(b, 0.5));
+}
+
+function picture(draw, w, h, options = {}) {
+  const map = canvasTex(Math.round(w * 680), Math.round(h * 680), draw);
+  return new THREE.MeshBasicMaterial({ map, fog: false, toneMapped: false, ...options });
+}
+
+function stroke(pen, points) {
+  pen.beginPath();
+  pen.moveTo(...points[0]);
+  for (const point of points.slice(1)) pen.lineTo(...point);
+  pen.stroke();
+}
+
+function circle(pen, x, y, r) {
+  pen.beginPath();
+  pen.arc(x, y, r, 0, TAU);
+}
+
+function display(pen, w, h, edge, inside) {
+  const fill = pen.createLinearGradient(0, 0, w * 0.1, h);
+  fill.addColorStop(0, edge);
+  fill.addColorStop(1, inside);
+  pen.fillStyle = fill;
+  pen.fillRect(0, 0, w, h);
+}
 
 ///////////////
-// Pictures on the screens
+// Instrument faces
 ///////////////
 
-// The round dial with its bar meter (25): a pale face ringed in ink with its ticks and a pink trace,
-// and the meter's frame beside it. The needle and the meter's lit bar are drawn over it.
 function drawDial(pen, w, h) {
-  pen.fillStyle = PAL.screenFrame;
-  pen.fillRect(0, 0, w, h);
-  const [cx, cy, r] = [w * 0.36, h * 0.5, h * 0.42];
-  pen.fillStyle = PAL.limeLit;
-  pen.beginPath();
-  pen.arc(cx, cy, r, 0, TAU);
+  display(pen, w, h, '#416E79', '#183747');
+  const [cx, cy, r] = [w * 0.36, h * 0.5, h * 0.43];
+  circle(pen, cx, cy, r);
+  pen.fillStyle = '#C7D5A0';
   pen.fill();
-  pen.strokeStyle = PAL.ink;
-  pen.lineWidth = Math.max(2, h * 0.025);
+  pen.strokeStyle = '#203944';
+  pen.lineWidth = h * 0.033;
   pen.stroke();
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i / 12) * TAU;
-    pen.beginPath();
-    pen.moveTo(cx + Math.sin(a) * r * 0.8, cy - Math.cos(a) * r * 0.8);
-    pen.lineTo(cx + Math.sin(a) * r * 0.94, cy - Math.cos(a) * r * 0.94);
-    pen.stroke();
+  for (let i = 0; i < 14; i += 1) {
+    const a = i / 14 * TAU;
+    stroke(pen, [0.77, 0.93].map((f) => [cx + Math.cos(a) * r * f, cy + Math.sin(a) * r * f]));
   }
-  pen.strokeStyle = PAL.magenta;
-  pen.lineWidth = Math.max(1.5, h * 0.015);
-  pen.beginPath();
-  for (let i = 0; i <= 24; i += 1) {
-    const a = (i / 24) * TAU;
-    const rr = r * (0.45 + 0.18 * hash((i % 24) + 3));
-    if (i === 0) pen.moveTo(cx + Math.sin(a) * rr, cy - Math.cos(a) * rr);
-    else pen.lineTo(cx + Math.sin(a) * rr, cy - Math.cos(a) * rr);
-  }
-  pen.stroke();
-  pen.strokeStyle = PAL.screenGreen;
-  pen.lineWidth = Math.max(2, h * 0.02);
-  pen.strokeRect(w * 0.78, h * 0.1, w * 0.14, h * 0.8);
-  pen.fillStyle = PAL.screenGreen;
-  for (let i = 0; i < 6; i += 1) pen.fillRect(w * 0.8, h * (0.14 + i * 0.12), w * 0.04 + w * 0.06 * hash(i + 9), h * 0.05);
+  pen.strokeStyle = '#9D5478';
+  pen.lineWidth = h * 0.013;
+  const trace = Array.from({ length: 25 }, (_, i) => {
+    const a = i / 24 * TAU;
+    const radius = r * (0.47 + 0.25 * hash((i % 24) + 14));
+    return [cx + Math.sin(a) * radius, cy + Math.cos(a) * radius];
+  });
+  stroke(pen, trace);
+  pen.fillStyle = '#132B39';
+  pen.fillRect(w * 0.74, h * 0.12, w * 0.18, h * 0.76);
+  pen.fillStyle = '#75B471';
+  for (let i = 0; i < 7; i += 1) pen.fillRect(w * 0.76, h * (0.17 + i * 0.106), w * 0.14, h * 0.024);
 }
 
-// The round crosshair screen (21, 27): lime glass with a darker cross and ring.
 function drawCross(pen, w, h) {
-  pen.fillStyle = PAL.screenGreen;
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = PAL.coreColumn;
-  pen.lineWidth = w * 0.035;
-  pen.beginPath();
-  pen.moveTo(w * 0.5, h * 0.06);
-  pen.lineTo(w * 0.5, h * 0.94);
-  pen.moveTo(w * 0.06, h * 0.5);
-  pen.lineTo(w * 0.94, h * 0.5);
-  pen.stroke();
-  pen.lineWidth = w * 0.02;
-  pen.beginPath();
-  pen.arc(w * 0.5, h * 0.5, w * 0.27, 0, TAU);
-  pen.stroke();
-  pen.fillStyle = PAL.limeLit;
-  pen.beginPath();
-  pen.arc(w * 0.66, h * 0.32, w * 0.05, 0, TAU);
+  display(pen, w, h, '#589337', '#193E28');
+  pen.strokeStyle = '#AAF269';
+  pen.lineWidth = h * 0.025;
+  for (const size of [0.28, 0.39, 0.47]) {
+    circle(pen, w / 2, h / 2, h * size);
+    pen.stroke();
+  }
+  stroke(pen, [[w * 0.08, h / 2], [w * 0.92, h / 2]]);
+  stroke(pen, [[w / 2, h * 0.08], [w / 2, h * 0.92]]);
+  circle(pen, w * 0.64, h * 0.34, h * 0.034);
+  pen.fillStyle = '#D8FF99';
   pen.fill();
 }
 
-// A green strip screen (25, 29, 33, 44): lime bars of a level meter on darker green.
 function drawStrip(pen, w, h) {
-  pen.fillStyle = PAL.coreColumn;
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = PAL.screenGreen;
-  const rows = 3;
-  for (let j = 0; j < rows; j += 1) {
-    const y = h * (0.12 + (j * 0.78) / rows);
-    const cells = 4 + Math.floor(hash(j + 21) * 5);
-    for (let i = 0; i < cells; i += 1) pen.fillRect(w * (0.05 + i * 0.1), y, w * 0.08, (h * 0.6) / rows);
+  display(pen, w, h, '#466C26', '#254624');
+  for (let i = 0; i < 14; i += 1) {
+    const high = h * (0.39 + hash(i + 6) * 0.37);
+    pen.fillStyle = i > 10 ? '#548342' : i % 3 ? '#AEDD67' : '#E1F588';
+    pen.fillRect(w * (0.04 + i * 0.067), h * 0.84 - high, w * 0.047, high);
   }
 }
 
-// The big grid screen (29): lime glass divided by thin yellow lines, a dark edge round it.
 function drawGrid(pen, w, h) {
-  pen.fillStyle = PAL.lime;
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = PAL.yellow;
-  pen.lineWidth = Math.max(2, h * 0.018);
-  for (let i = 1; i < 4; i += 1) {
-    pen.beginPath();
-    pen.moveTo((w * i) / 4, 0);
-    pen.lineTo((w * i) / 4, h);
-    pen.stroke();
-  }
-  for (let j = 1; j < 3; j += 1) {
-    pen.beginPath();
-    pen.moveTo(0, (h * j) / 3);
-    pen.lineTo(w, (h * j) / 3);
-    pen.stroke();
-  }
-  pen.strokeStyle = PAL.coreColumn;
-  pen.lineWidth = h * 0.06;
-  pen.strokeRect(0, 0, w, h);
+  display(pen, w, h, '#589E41', '#A5DA54');
+  pen.strokeStyle = '#D7FB7F';
+  pen.lineWidth = h * 0.013;
+  for (let i = 1; i < 7; i += 1) stroke(pen, [[w * i / 7, 0], [w * i / 7, h]]);
+  for (let i = 1; i < 5; i += 1) stroke(pen, [[0, h * i / 5], [w, h * i / 5]]);
+  pen.strokeStyle = '#F0FDA2';
+  pen.lineWidth = h * 0.02;
+  stroke(pen, [[w * 0.06, h * 0.71], [w * 0.3, h * 0.71], [w * 0.41, h * 0.58], [w * 0.64, h * 0.58], [w * 0.74, h * 0.26], [w * 0.92, h * 0.26]]);
 }
 
-// The radar screen (31): glowing green, the target rings and spokes in yellow, circuit lines out to
-// cyan pads, a broad lime band through it either side. The sweep turns over it.
 function drawRadar(pen, w, h) {
-  pen.fillStyle = PAL.screenGreen;
-  pen.fillRect(0, 0, w, h);
-  const [cx, cy, r] = [w * 0.5, h * 0.52, h * 0.4];
-  pen.fillStyle = PAL.limeLit;
-  pen.fillRect(0, cy - h * 0.035, w, h * 0.07);
-  pen.fillStyle = PAL.screenGreen;
+  pen.save();
   pen.beginPath();
-  pen.arc(cx, cy, r, 0, TAU);
+  pen.roundRect(0, 0, w, h, h * 0.095);
+  pen.clip();
+  display(pen, w, h, '#13BC88', '#07A56D');
+  const [cx, cy, r] = [w / 2, h * 0.52, h * 0.405];
+  pen.fillStyle = '#7DC64B';
+  pen.fillRect(0, cy - h * 0.047, w, h * 0.094);
+  pen.strokeStyle = '#D6F66C';
+  pen.lineWidth = h * 0.006;
+  for (const f of [-0.038, 0, 0.038]) stroke(pen, [[0, cy + f * h], [w, cy + f * h]]);
+  circle(pen, cx, cy, r);
+  const plot = pen.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+  plot.addColorStop(0, '#163D3A');
+  plot.addColorStop(1, '#2F6850');
+  pen.fillStyle = plot;
   pen.fill();
-  pen.strokeStyle = PAL.yellow;
-  pen.lineWidth = Math.max(1.5, h * 0.012);
-  for (const k of [1, 0.82, 0.68, 0.54]) {
-    pen.beginPath();
-    pen.arc(cx, cy, r * k, 0, TAU);
+  pen.strokeStyle = '#DBF477';
+  pen.lineWidth = h * 0.006;
+  for (const f of [0.3, 0.66, 0.84, 1]) {
+    circle(pen, cx, cy, r * f);
     pen.stroke();
   }
   for (let i = 0; i < 8; i += 1) {
-    const a = (i / 8) * TAU + 0.2;
-    pen.beginPath();
-    pen.moveTo(cx, cy);
-    pen.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    pen.stroke();
+    const a = i / 8 * TAU + Math.PI / 16;
+    stroke(pen, [[cx, cy], [cx + Math.cos(a) * r, cy + Math.sin(a) * r]]);
   }
-  pen.fillStyle = PAL.beam;
-  for (const [x, y, s] of [[0.14, 0.2, 0.05], [0.86, 0.26, 0.05], [0.18, 0.84, 0.03], [0.8, 0.86, 0.03]]) {
-    pen.beginPath();
-    pen.moveTo(x < 0.5 ? cx - r * 0.7 : cx + r * 0.7, y < 0.5 ? cy - r * 0.7 : cy + r * 0.7);
-    pen.lineTo(w * x, h * y);
-    pen.stroke();
-    pen.beginPath();
-    pen.arc(w * x, h * y, h * s, 0, TAU);
+  for (let i = 0; i < 32; i += 1) {
+    const a = i / 32 * TAU;
+    stroke(pen, [0.96, 1].map((f) => [cx + Math.cos(a) * r * f, cy + Math.sin(a) * r * f]));
+  }
+  for (const [u, v, size, exit, edge] of [
+    [0.16, 0.24, 0.048, 0, 0.05], [0.83, 0.22, 0.047, 1, 0.04],
+    [0.22, 0.82, 0.026, 0, 0.94], [0.8, 0.84, 0.025, 1, 0.97],
+    [0.12, 0.7, 0.013, 0, 0.52], [0.91, 0.64, 0.013, 1, 0.49],
+  ]) {
+    const x = w * u;
+    const y = h * v;
+    stroke(pen, [[w * exit, h * edge], [x + (exit - u) * 0.35 * w, y], [x, y]]);
+    circle(pen, x, y, h * size);
+    pen.fillStyle = '#4DEA9B';
     pen.fill();
     pen.stroke();
   }
-}
-
-// A screen's material: the picture drawn once on a canvas, giving its own light.
-function picture(draw, w, h, { ppm = 600, side = THREE.FrontSide } = {}) {
-  const map = canvasTex(Math.max(8, Math.round(w * ppm)), Math.max(8, Math.round(h * ppm)), draw);
-  return new THREE.MeshBasicMaterial({ map, side, fog: false, toneMapped: false });
+  const contact = pen.createRadialGradient(cx - r * 0.47, cy - r * 0.23, 0, cx - r * 0.47, cy - r * 0.23, r * 0.17);
+  contact.addColorStop(0, '#E3FFDF');
+  contact.addColorStop(0.27, '#93FCD6');
+  contact.addColorStop(1, 'rgba(87,255,194,0)');
+  circle(pen, cx - r * 0.47, cy - r * 0.23, r * 0.17);
+  pen.fillStyle = contact;
+  pen.fill();
+  pen.restore();
 }
 
 ///////////////
-// The materials
+// Materials and common fittings
 ///////////////
 
-// The console's materials, made once a build, and the lamps by colour and phase: phase 0 burns
-// steady, 1 and 2 blink out of step.
 function paints() {
-  const dim = new THREE.Color(PAL.consoleDark);
-  const lamps = new Map();
+  const blinking = new Map();
+  const shaded = (color, emissive, side) => cel(color, { emissive, side });
+  const behind = THREE.BackSide;
+  const dim = new THREE.Color('#172734');
+  const lens = canvasTex(64, 64, (pen, w, h) => {
+    const radius = w * 0.475;
+    const shade = pen.createRadialGradient(w * 0.39, h * 0.35, 0, w / 2, h / 2, radius);
+    shade.addColorStop(0, '#FFFFFF');
+    shade.addColorStop(0.69, '#E4E4E4');
+    shade.addColorStop(0.74, '#ADADAD');
+    shade.addColorStop(0.76, '#454545');
+    shade.addColorStop(0.91, '#383838');
+    shade.addColorStop(1, '#828282');
+    circle(pen, w / 2, h / 2, radius);
+    pen.fillStyle = shade;
+    pen.fill();
+  });
   const M = {
-    face: cel(PAL.console, { side: THREE.BackSide }),        // the front face, seen from the room
-    body: cel(PAL.console),                                  // the ends, the wings' shelves
-    bevel: cel(PAL.frameLit),                                // the raised plates' sloping sides
-    plate: cel(PAL.console),                                 // their tops
-    desk: cel(PAL.consoleTop),                               // the teal desk
-    rim: cel(PAL.frameLit, { side: THREE.BackSide }),        // the lit edge along the desk's front
-    kickIn: cel(PAL.consoleDark, { side: THREE.BackSide }),  // the kick, seen from the room
-    kick: cel(PAL.consoleDark),
-    leg: cel(PAL.wallDeep),                                  // the legs standing in the kick (29)
-    dark: cel(PAL.screenFrame),                              // the domes' bases, bezels and blocks
-    line: lit(PAL.ink),                                      // seams and slots
-    dome: cel(PAL.lime, { emissive: PAL.coreColumn }),       // the green ribbed glass domes
-    rib: cel(PAL.cone),                                      // their ribs
-    // The radar dome's clear glass.
-    glass: cel(PAL.lime, { emissive: PAL.coreColumn, opacity: 0.5 }),
-    orange: cel(PAL.orange, { emissive: PAL.amberDeep }),    // the cross domes and the wings' round buttons
-    red: cel(PAL.red, { emissive: PAL.amberDeep }),          // the red button's cap  
-    teal: cel(PAL.teal),                                     // the grille box (30), the domes' collars
-    metal: cel(PAL.tube),                                    // lever shafts and rods             
-    black: cel(PAL.ink),                                     // joysticks, knobs, T-handles
-    cylinder: cel(PAL.cone),                                 // the bank of cylinders (21, 22)
-    burst: lit(PAL.yellow),                                  // the radar's starburst
-    sweep: lit(PAL.limeLit, { side: THREE.DoubleSide }),     // the radar's sweep
-    bar: lit(PAL.screenGreen),                               // the dial's meter bar
-    square: lit(PAL.portbayLight),                           // the blue square on the radar dome's base (30)
-    lamp(color, phase = 0) {
-      const key = `${color}|${phase}`;
-      if (!lamps.has(key)) {
-        const material = lit(color);
-        lamps.set(key, { material, on: new THREE.Color(color), off: new THREE.Color(color).lerp(dim, 0.72), phase, seed: hash(lamps.size + 1) });
+    desk: shaded('#30596B', '#101E29', behind),
+    deckPlate: shaded('#417183', '#101F2B'),
+    plate: shaded('#284B60', '#0D1925'),
+    lightEdge: shaded('#518CA3', '#112635'),
+    fascia: shaded('#254761', '#0B1928', behind),
+    rim: shaded('#457A91', '#102837', behind),
+    kick: shaded('#162B40', '#0A131E', behind),
+    body: shaded('#263F54', '#0B1420'),
+    dark: shaded('#1B3041', '#0A1520'),
+    black: shaded('#233344', '#0A121D'),
+    metal: shaded('#718C9D', '#192535'),
+    chrome: shaded('#B1C7C7', '#23363C'),
+    line: lit('#132D48'),
+    teal: shaded('#367C84', '#102D36'),
+    rib: shaded('#3F8139', '#173617'),
+    lime: shaded('#85CC56', '#27401C'),
+    glass: cel('#B5EF62', { emissive: '#356E26', opacity: 0.35 }),
+    radarGlass: cel('#79E984', { emissive: '#157847', opacity: 0.46 }),
+    orange: shaded('#F58438', '#5B240F'),
+    red: shaded('#F53C25', '#4D1712'),
+    burst: lit('#EFFF64'),
+    square: lit('#568EED'),
+    bar: lit('#ABD96F'),
+    sweep: lit('#D2F67A'),
+    lamp(color, phase = 0, inset = false) {
+      const key = `${color}|${phase}|${inset}`;
+      if (!blinking.has(key)) {
+        const on = new THREE.Color(color);
+        const material = inset ? new THREE.MeshBasicMaterial({ map: lens, color, alphaTest: 0.47, fog: false, toneMapped: false }) : lit(color);
+        blinking.set(key, { material, on, off: on.clone().lerp(dim, 0.52), phase, seed: hash(blinking.size + 1) });
       }
-      return lamps.get(key).material;
+      return blinking.get(key).material;
     },
   };
-  return { M, lamps };
+  M.glass.depthWrite = false;
+  M.radarGlass.depthWrite = false;
+  return { M, blinking };
 }
 
-///////////////
-// The props
-///////////////
-
-// A raised plate on the desk at a bearing (the series' bevelled panels): `w` wide, `d` deep, `h`
-// high, its front edge `front` behind the desk's. Returns the frame on its top, at its middle.
-function plate(k, bearing, w, d, { h = 0.045, front = 0.05 } = {}) {
-  const base = at(frame(bearing), 0, 0, -front - d / 2);
-  k.B.add(slab(w, h, d), k.M.bevel, base);
-  k.B.add(new THREE.BoxGeometry(w * 0.86 - 0.012, 0.004, d * 0.86 - 0.012).translate(0, h + 0.002, 0), k.M.plate, base);
-  return at(base, 0, h + 0.004, 0);
-}
-
-// A row of n lamps across a frame from x0 to x1 at y and z, facing +z, or facing up with `up`.
-// `phase` 'each' gives them phases 1 to `steps` in turn.
-function lamps(k, base, n, x0, x1, y, z, color, { r = 0.016, up = false, phase = 0, steps = 1 } = {}) {
-  for (let i = 0; i < n; i += 1) {
-    const x = n === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1);
-    k.B.add(up ? knob(r) : lampShape(r), k.M.lamp(color, phase === 'each' ? (i % steps) + 1 : phase), at(base, x, y, z));
-  }
-}
-
-// A dark strip along a plate's front edge, for a row of lamps to sit in (23).
-function strip(k, base, w, z) {
-  k.B.add(new THREE.BoxGeometry(w, 0.035, 0.012).translate(0, -0.02, 0), k.M.dark, at(base, 0, 0, z));
-}
-
-// A green ribbed glass dome on its dark round base with a ring of lamps on the base's front (23,
-// 28, 32, 44); a marker at its middle says where it is and whether it stands on a wing.
-function greenDome(k, base, r, n, color, wing = false) {
+function lamp(k, base, radius, color, phase = 0) {
   const { B, M } = k;
-  B.add(new THREE.CylinderGeometry(r * 1.2, r * 1.36, 0.07, 22, 1).translate(0, 0.035, 0), M.dark, base);
-  B.add(new THREE.CylinderGeometry(r * 1.03, r * 1.1, 0.022, 22, 1, true).translate(0, 0.081, 0), M.teal, base);
-  B.add(hemi(r, 0.55), M.dome, at(base, 0, 0.07, 0));
-  for (const x of [-0.45, 0, 0.45]) {
-    const rr = r * Math.sqrt(1 - x * x) * 1.01;
-    B.add(new THREE.TorusGeometry(rr, r * 0.05, 4, 14, Math.PI).rotateY(Math.PI / 2).scale(1, 0.55, 1), M.rib, at(base, x * r, 0.07, 0));
+  if (radius < 0.031) {
+    const width = radius * 2.71;
+    B.add(plane(width, width).rotateX(FLAT), M.lamp(color, phase, true), at(base, 0, 0.006, 0));
+    return;
   }
-  for (let i = 0; i < n; i += 1) {
-    const a = n === 1 ? 0 : -1.05 + (2.1 * i) / (n - 1);
-    B.add(lampShape(Math.max(0.014, r * 0.08)), M.lamp(color, (i % 2) + 1), at(base, r * 1.29 * Math.sin(a), 0.036, r * 1.29 * Math.cos(a), 0, a));
-  }
-  const mark = new THREE.Object3D();
-  mark.name = 'dodgers-dome';
-  mark.userData.wing = wing;
-  at(base, 0, 0.07, 0).decompose(mark.position, mark.quaternion, mark.scale);
-  k.zone.add(mark);
+  const sides = 10;
+  B.add(new THREE.CylinderGeometry(radius * 0.98, radius * 1.31, 0.012, sides, 1, true), M.dark, at(base, 0, 0.006, 0));
+  B.add(cap(radius, 0.58, sides), M.lamp(color, phase), at(base, 0, 0.012, 0));
+  const fleck = new THREE.CircleGeometry(radius * 0.29, 3).rotateX(FLAT + 0.39);
+  B.add(fleck, M.lamp(color === PAL.magenta ? '#FFC0EF' : '#FFF0C9', phase),
+    at(base, -radius * 0.24, radius * 0.54 + 0.012, radius * 0.06));
 }
 
-// An orange round dome with a cross over it, on a dark base, leaning toward the room (25).
+function dots(k, base, colors, step, radius = 0.022) {
+  colors.forEach((color, i) => lamp(k, at(base, (i - (colors.length - 1) / 2) * step, 0, 0), radius, color, i % 3));
+}
+
+function tiles(k, base, colors, step, width = 0.058) {
+  colors.forEach((color, i) => {
+    const x = (i - (colors.length - 1) / 2) * step;
+    k.B.add(block(width + 0.016, 0.02, 0.064), k.M.dark, at(base, x, 0.007, 0));
+    k.B.add(block(width, 0.013, 0.046), k.M.lamp(color, i % 3), at(base, x, 0.021, 0));
+    k.B.add(block(width * 0.68, 0.003, 0.008), k.M.chrome, at(base, x, 0.029, -0.011));
+  });
+}
+
+function strip(k, base, w, h, lift = 0) {
+  const { B, M, zone, screens } = k;
+  const slope = Math.atan2(lift, h + 0.075);
+  const face = at(base, 0, 0.027 + lift / 2, 0, FLAT + slope);
+  B.add(wedge(w + 0.09, h + 0.075, 0.023, 0.023 + lift), M.lightEdge, base);
+  B.add(block(w + 0.05, h + 0.045, 0.012), M.dark, face);
+  mesh(zone, plane(w, h), screens.strip, at(face, 0, 0, 0.007));
+}
+
+// The paint follows the curve of the glass with its face toward the viewer.
+function domeRib(radius, offset) {
+  const segments = 12;
+  const points = [];
+  const indices = [];
+  for (let i = 0; i <= segments; i += 1) {
+    const a = Math.PI * i / segments;
+    for (const edge of [offset - 0.027, offset + 0.027]) {
+      const span = radius * Math.sqrt(1 - edge * edge) * 1.024;
+      points.push(radius * edge, span * 0.68 * Math.sin(a), span * Math.cos(a));
+    }
+    if (i) {
+      const j = i * 2;
+      indices.push(j - 2, j - 1, j, j, j - 1, j + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function dome(k, base, r, colors, wing = false) {
+  const { B, M, zone } = k;
+  const rim = r * 1.16;
+  const height = r * 0.1 + 0.056;
+  B.add(drum(rim, r * 1.25, height, 20), M.dark, at(base, 0, height / 2, 0));
+  B.add(drum(r * 1.035, rim, 0.024, 20), M.lightEdge, at(base, 0, height, 0));
+  B.add(cap(r * 0.97, 0.56, 12, 3), M.lime, at(base, 0, height, 0));
+  B.add(cap(r, 0.68, 18, 4), M.glass, at(base, 0, height + 0.01, 0));
+  for (const offset of [-0.42, 0, 0.42]) B.add(domeRib(r, offset), M.rib, at(base, 0, height + 0.01, 0));
+  colors.forEach((color, i) => {
+    const a = -1.12 + i * 2.24 / (colors.length - 1);
+    lamp(k, at(base, rim * Math.sin(a), height * 0.47, rim * Math.cos(a), Math.PI / 2, a), r * 0.077, color, i % 3);
+  });
+  const marker = place(zone, new THREE.Object3D(), at(base, 0, height, 0), 'dodgers-dome');
+  marker.userData.wing = wing;
+}
+
 function crossDome(k, base, r) {
   const { B, M } = k;
-  const lean = at(base, 0, 0, 0, 0.32);
-  B.add(new THREE.CylinderGeometry(r * 1.12, r * 1.24, 0.05, 20, 1).translate(0, 0.025, 0), M.dark, lean);
-  B.add(hemi(r, 0.62), M.orange, at(lean, 0, 0.05, 0));
-  for (const a of [Math.PI / 4, -Math.PI / 4]) B.add(new THREE.TorusGeometry(r * 1.01, r * 0.05, 3, 14, Math.PI).scale(1, 0.62, 1).rotateY(a), M.line, at(lean, 0, 0.05, 0));
-}
-
-// A T-handled lever on its slotted block (23, 32), named for the control that works it. Its handle
-// leans away at rest and comes toward the room when pulled.
-function tLever(k, base, name, size = 1) {
-  const { B, M } = k;
-  B.add(slab(0.15, 0.05, 0.26, 0.8), M.dark, base);
-  B.add(new THREE.BoxGeometry(0.026, 0.004, 0.19), M.line, at(base, 0, 0.051, 0));
-  const lever = holder(k.zone, at(base, 0, 0.05, 0), `dodgers-lever-${name}`);
-  const S = batch();
-  const long = 0.3 * size;
-  const bar = 0.22 * size;
-  S.add(new THREE.CylinderGeometry(0.013, 0.018, long, 8, 1, true).translate(0, long / 2, 0), M.metal);
-  S.add(new THREE.CylinderGeometry(0.03, 0.034, 0.03, 10).translate(0, 0.015, 0), M.black);
-  S.add(new THREE.CylinderGeometry(0.02, 0.02, bar, 10).rotateZ(Math.PI / 2).translate(0, long, 0), M.black);
-  for (const s of [-1, 1]) S.add(new THREE.SphereGeometry(0.026, 10, 6), M.black, at(I, (s * bar) / 2, long, 0));
-  S.into(lever.userData.inner, `dodgers-lever-${name}-handle`);
-  lever.userData.inner.rotation.x = REST;
-  target(lever, bar + 0.1, long + 0.12, 0.22);
-  return lever;
-}
-
-// The round dial with its needle and bar meter, on a raised box leaning back under the viewscreen
-// (25). Its needle goes on the list of dials, its bar on the meters.
-function centreDial(k, base) {
-  const { B, M } = k;
-  const box = at(base, 0, 0.14, -0.16, -0.38);
-  B.add(new THREE.BoxGeometry(0.4, 0.26, 0.16), M.bevel, box);
-  B.add(new THREE.BoxGeometry(0.42, 0.03, 0.18).translate(0, 0.14, 0), M.dark, box);
-  const [fw, fh] = [0.34, 0.2];
-  const face = at(box, 0, 0, 0.081);
-  const sheet = new THREE.Mesh(plane(fw, fh), picture(drawDial, fw, fh));
-  face.decompose(sheet.position, sheet.quaternion, sheet.scale);
-  sheet.name = 'dodgers-dial-face';
-  k.zone.add(sheet);
-  // The needle, about the dial's middle.
-  const hub = holder(k.zone, at(face, -fw / 2 + fw * 0.36, 0, 0.004), 'dodgers-dial-needle');
-  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.007, fh * 0.36, 0.003).translate(0, fh * 0.18, 0), M.line);
-  hub.userData.inner.add(needle, new THREE.Mesh(new THREE.CircleGeometry(0.012, 10), M.line));
-  hub.userData.inner.userData = { rest: (t) => 0.6 + 0.35 * Math.sin(t * 0.7), way: 1 };
-  k.parts.dials.push(hub.userData.inner);
-  // The bar of the meter, which rises and falls.
-  const meter = holder(k.zone, at(face, fw * 0.35, -fh * 0.38, 0.003));
-  meter.userData.inner.add(new THREE.Mesh(plane(0.03, fh * 0.76).translate(0, fh * 0.38, 0), M.bar));
-  meter.userData.inner.userData.at = 0;
-  k.parts.meters.push(meter.userData.inner);
-}
-
-// A green strip screen lying on the desk, or on a raised box leaning toward the room with `box`.
-function stripScreen(k, base, w, h, { box = false } = {}) {
-  const { B, M } = k;
-  let face = at(base, 0, 0.006, 0, -Math.PI / 2 + 0.25);
-  if (box) {
-    B.add(slab(w + 0.08, 0.14, h + 0.12, 0.9), M.dark, base);
-    B.add(new THREE.BoxGeometry(w + 0.1, 0.03, 0.05).translate(0, 0.155, -(h + 0.12) / 2 + 0.03), M.bevel, base);
-    face = at(base, 0, 0.142, 0, -Math.PI / 2 + 0.45);
-  } else B.add(new THREE.BoxGeometry(w + 0.04, 0.012, h + 0.04).translate(0, 0.006, 0), M.dark, base);
-  const sheet = new THREE.Mesh(plane(w, h), k.screens.strip);
-  face.decompose(sheet.position, sheet.quaternion, sheet.scale);
-  k.zone.add(sheet);
-}
-
-// A round green crosshair screen in its dark ring, sloping toward the room (21, 27). It turns with
-// the dials when the take-off lever is pulled.
-function crossScreen(k, base, r) {
-  const face = at(base, 0, 0.03, 0, -Math.PI / 2 + 0.55);
-  k.B.add(new THREE.CylinderGeometry(r * 1.25, r * 1.32, 0.04, 22).rotateX(Math.PI / 2).translate(0, 0, -0.021), k.M.dark, face);
-  const disc = holder(k.zone, at(face, 0, 0, 0.001), 'dodgers-crosshair');
-  disc.userData.inner.add(new THREE.Mesh(new THREE.CircleGeometry(r, 24), k.screens.cross));
-  disc.userData.inner.userData = { rest: () => 0, way: -1 };
-  k.parts.dials.push(disc.userData.inner);
-}
-
-// The big green grid screen in its bezel with the two black joysticks on a block behind it (29).
-function gridScreen(k, base) {
-  const { B, M } = k;
-  const [w, h] = [0.56, 0.3];
-  const face = at(base, 0, 0.03, 0.06, -Math.PI / 2 + 0.38);
-  B.add(new THREE.BoxGeometry(w + 0.06, h + 0.06, 0.05).translate(0, 0, -0.026), M.dark, face);
-  const sheet = new THREE.Mesh(plane(w, h), k.screens.grid);
-  face.decompose(sheet.position, sheet.quaternion, sheet.scale);
-  k.zone.add(sheet);
-  const block = at(base, 0.04, 0, -0.24);
-  B.add(slab(0.36, 0.13, 0.2, 0.82), M.bevel, block);
-  for (const x of [-0.08, 0.08]) {
-    const foot = at(block, x, 0.13, 0);
-    B.add(new THREE.CylinderGeometry(0.038, 0.045, 0.022, 12).translate(0, 0.011, 0), M.dark, foot);
-    const stick = at(foot, 0, 0.02, 0, -0.32);
-    B.add(new THREE.CylinderGeometry(0.012, 0.02, 0.19, 8, 1, true).translate(0, 0.095, 0), M.black, stick);
-    B.add(new THREE.SphereGeometry(0.026, 10, 6).scale(1, 1.3, 1), M.black, at(stick, 0, 0.2, 0));
-    B.add(new THREE.SphereGeometry(0.008, 6, 4), M.lamp(PAL.pinkLight), at(stick, 0.012, 0.225, 0.016));
+  const lean = at(base, 0, 0.041, 0, 0.39);
+  B.add(drum(r * 1.16, r * 1.27, 0.063), M.dark, lean);
+  B.add(drum(r * 1.08, r * 1.18, 0.022), M.lightEdge, at(lean, 0, 0.038, 0));
+  B.add(cap(r, 0.53, 18, 5), M.orange, at(lean, 0, 0.047, 0));
+  for (const a of [0, Math.PI / 2]) {
+    const seam = new THREE.TorusGeometry(r * 1.01, r * 0.047, 4, 12, Math.PI).scale(1, 0.53, 1).rotateY(a);
+    B.add(seam, M.line, at(lean, 0, 0.047, 0));
   }
 }
 
-// The radar dome (30): clear green glass over a yellow starburst on a dark stem, its dark base
-// marked with two magenta triangle lamps and a blue square.
-function radarDome(k, base) {
-  const { B, M } = k;
-  const r = 0.24;
-  B.add(slab(0.56, 0.08, 0.4, 0.84), M.dark, base);
-  B.add(new THREE.CylinderGeometry(r * 1.06, r * 1.14, 0.03, 22).translate(0, 0.095, 0), M.teal, base);
-  // The front of the base: the two triangle lamps and the square between them.
-  for (const s of [-1, 1]) {
-    const tri = new THREE.CircleGeometry(0.03, 3).rotateZ(s > 0 ? Math.PI : 0);
-    B.add(tri, M.lamp(PAL.magenta, 2), at(base, s * 0.12, 0.04, 0.19, -0.6));
-  }
-  B.add(plane(0.05, 0.03), M.square, at(base, 0, 0.04, 0.19, -0.6));
-  B.add(new THREE.CylinderGeometry(0.035, 0.05, 0.08, 10).translate(0, 0.15, 0), M.dark, base);
-  B.add(hemi(r, 0.82, 24, 7), M.glass, at(base, 0, 0.11, 0));
-  const burst = holder(k.zone, at(base, 0, 0.2, 0));
-  const S = batch();
-  S.add(new THREE.SphereGeometry(0.036, 12, 8), M.burst);
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i / 6) * TAU + 0.3;
-    const tip = [Math.cos(a) * 0.12, Math.sin(a) * 0.075, 0.02 * Math.sin(a * 2)];
-    const spoke = new THREE.Vector3(...tip);
-    const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), spoke.clone().normalize()));
-    S.add(new THREE.CylinderGeometry(0.005, 0.005, spoke.length(), 5, 1, true).applyMatrix4(turn).translate(tip[0] / 2, tip[1] / 2, tip[2] / 2), M.burst);
-    S.add(new THREE.SphereGeometry(0.017, 8, 5), M.burst, at(I, ...tip));
-  }
-  S.into(burst.userData.inner, 'dodgers-starburst');
-  k.parts.burst = burst.userData.inner;
-  // Pointed at as the radar.
-  const radar = new THREE.Group();
-  radar.name = 'dodgers-radar';
-  base.decompose(radar.position, radar.quaternion, radar.scale);
-  target(radar, 0.6, 0.42, 0.44);
-  k.zone.add(radar);
+function scope(k, base, r) {
+  const { B, M, zone, screens, parts } = k;
+  const face = at(base, 0, r * 0.58, 0, FLAT + 0.48);
+  B.add(drum(r * 1.18, r * 1.26, 0.041).rotateX(Math.PI / 2), M.teal, at(face, 0, 0, -0.023));
+  B.add(drum(r * 1.04, r * 1.1, 0.015).rotateX(Math.PI / 2), M.dark, at(face, 0, 0, -0.003));
+  const dial = holder(zone, at(face, 0, 0, 0.006), 'dodgers-crosshair').userData.inner;
+  dial.add(new THREE.Mesh(new THREE.CircleGeometry(r, 24), screens.cross));
+  dial.userData = { rest: () => 0, way: -1 };
+  parts.dials.push(dial);
 }
 
-// The radar screen with its sweep (31): set in the desk, a hood behind it with a magenta triangle
-// lamp, and a rounded bezel either side carrying a row of pink lights.
-function radarScreen(k, base) {
+function redDome(k, base, r) {
+  k.B.add(drum(r * 1.12, r * 1.22, 0.03), k.M.dark, at(base, 0, 0.015, 0));
+  k.B.add(cap(r, 0.78, 14, 4), k.M.red, at(base, 0, 0.03, 0));
+  k.B.add(cap(r * 0.4, 0.3), k.M.lamp('#FF9472'), at(base, -r * 0.29, r * 0.66 + 0.03, r * 0.07));
+}
+
+function rockers(k, base, count, width = 0.125) {
   const { B, M } = k;
-  const [w, h] = [0.46, 0.32];
-  const face = at(base, 0, 0.02, 0.02, -Math.PI / 2 + 0.3);
-  B.add(new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.04).translate(0, 0, -0.021), M.dark, face);
-  const sheet = new THREE.Mesh(plane(w, h), k.screens.radar);
-  face.decompose(sheet.position, sheet.quaternion, sheet.scale);
-  k.zone.add(sheet);
-  const sweep = holder(k.zone, at(face, 0, -h * 0.02, 0.003), 'dodgers-radar-sweep');
-  sweep.userData.inner.add(new THREE.Mesh(new THREE.CircleGeometry(h * 0.4, 10, 0, 0.42), M.sweep));
-  sweep.userData.inner.userData = { rest: (t) => -t * 1.8, way: 1 };
-  k.parts.dials.push(sweep.userData.inner);
-  // The hood behind it and its triangle lamp.
-  const hood = at(base, 0, 0, -h * 0.5 - 0.06);
-  B.add(slab(0.24, 0.12, 0.14, 0.75), M.bevel, hood);
-  B.add(new THREE.CircleGeometry(0.035, 3).rotateZ(Math.PI / 2 + Math.PI / 6), M.lamp(PAL.magenta, 1), at(hood, 0, 0.06, 0.062, -0.25));
-  // The rounded bezels.
-  for (const s of [-1, 1]) {
-    const side = at(base, s * (w / 2 + 0.07), 0, 0.02);
-    B.add(new THREE.CylinderGeometry(0.03, 0.03, h, 10, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), M.bevel, side);
-    for (let i = 0; i < 5; i += 1) B.add(knob(0.011), M.lamp(PAL.pinkLight, (i % 2) + 1), at(side, 0, 0.026, -h / 2 + 0.04 + i * 0.06));
+  for (let i = 0; i < count; i += 1) {
+    const foot = at(base, (i - (count - 1) / 2) * (width + 0.022), 0, 0);
+    B.add(block(width + 0.012, 0.012, 0.18), M.line, foot);
+    B.add(wedge(width, 0.153, 0.018, 0.041), M.deckPlate, foot);
+    B.add(block(width * 0.68, 0.006, 0.012), M.lightEdge, at(foot, 0, 0.043, -0.066));
   }
 }
 
-// The teal box with its grille and red strip (30).
-function grilleBox(k, base) {
+function lever(k, base, name) {
+  const { B, M, zone, screens } = k;
+  B.add(slab(0.34, 0.053, 0.48), M.lightEdge, base);
+  B.add(block(0.23, 0.009, 0.33), M.black, at(base, 0, 0.053, -0.047));
+  B.add(block(0.088, 0.008, 0.25), M.line, at(base, 0, 0.057, -0.053));
+  mesh(zone, plane(0.20, 0.063), screens[name], at(base, 0, 0.056, 0.156, FLAT));
+  const knob = holder(zone, at(base, 0, 0.061, -0.04), `dodgers-lever-${name}`);
+  const handle = batch();
+  handle.add(drum(0.021, 0.028, 0.27, 10), M.metal, at(IDENTITY, 0, 0.135, 0));
+  const grip = new THREE.Shape();
+  grip.moveTo(-0.133, -0.04);
+  grip.lineTo(0.133, -0.04);
+  grip.quadraticCurveTo(0.16, -0.04, 0.16, 0);
+  grip.quadraticCurveTo(0.16, 0.04, 0.133, 0.04);
+  grip.lineTo(-0.133, 0.04);
+  grip.quadraticCurveTo(-0.16, 0.04, -0.16, 0);
+  grip.quadraticCurveTo(-0.16, -0.04, -0.133, -0.04);
+  const hole = new THREE.Path();
+  hole.moveTo(-0.109, -0.017);
+  hole.lineTo(-0.109, 0.017);
+  hole.lineTo(0.109, 0.017);
+  hole.lineTo(0.109, -0.017);
+  hole.closePath();
+  grip.holes.push(hole);
+  handle.add(new THREE.ExtrudeGeometry(grip, { depth: 0.027, bevelEnabled: false, curveSegments: 4 }), M.black, at(IDENTITY, 0, 0.287, -0.01));
+  handle.add(block(0.25, 0.009, 0.018), M.metal, at(IDENTITY, 0, 0.323, 0.003));
+  handle.into(knob.userData.inner);
+  knob.userData.inner.rotation.x = REST;
+  target(knob, 0.37, 0.37, 0.38);
+  return knob;
+}
+
+function dial(k, base) {
+  const { B, M, zone, screens, parts } = k;
+  B.add(wedge(0.56, 0.36, 0.047, 0.26), M.lightEdge, base);
+  const face = at(base, 0, 0.161, 0, FLAT + Math.atan2(0.213, 0.36));
+  B.add(block(0.53, 0.382, 0.019), M.dark, face);
+  mesh(zone, plane(0.474, 0.33), screens.dial, at(face, 0, 0, 0.011), 'dodgers-dial-face');
+  const needle = holder(zone, at(face, -0.0664, 0, 0.016), 'dodgers-dial-needle').userData.inner;
+  needle.add(new THREE.Mesh(block(0.011, 0.105, 0.004).translate(0, 0.048, 0), M.line));
+  needle.add(new THREE.Mesh(new THREE.CircleGeometry(0.017, 10), M.line));
+  needle.userData = { rest: (t) => 0.6 + 0.35 * Math.sin(t * 0.7), way: 1 };
+  parts.dials.push(needle);
+  const meter = holder(zone, at(face, 0.157, -0.115, 0.015)).userData.inner;
+  meter.add(new THREE.Mesh(plane(0.029, 0.23).translate(0, 0.115, 0), M.bar));
+  meter.userData.at = 0;
+  parts.meters.push(meter);
+}
+
+function stick(k, base, height, lean) {
   const { B, M } = k;
-  B.add(slab(0.3, 0.14, 0.24, 0.9), M.teal, base);
-  for (let i = 0; i < 4; i += 1) B.add(new THREE.BoxGeometry(0.16, 0.008, 0.004), M.line, at(base, -0.04, 0.03 + i * 0.022, 0.116, -0.1));
-  B.add(new THREE.BoxGeometry(0.2, 0.012, 0.04), M.lamp(PAL.red, 1), at(base, 0, 0.142, 0.05));
+  B.add(drum(0.045, 0.071, 0.027, 12), M.dark, at(base, 0, 0.014, 0));
+  B.add(drum(0.04, 0.052, 0.013, 12), M.metal, at(base, 0, 0.028, 0));
+  const grip = at(base, 0, 0.033, 0, lean);
+  B.add(drum(0.027, 0.031, height, 10), M.black, at(grip, 0, height / 2, 0));
+  B.add(cap(0.027, 0.8), M.black, at(grip, 0, height, 0));
+  B.add(block(0.014, height * 0.65, 0.005), M.metal, at(grip, -0.013, height * 0.54, 0.024));
 }
 
-// A red domed light on a small dark collar (25, 30).
-function redDome(k, base, r = 0.04) {
-  k.B.add(new THREE.CylinderGeometry(r * 1.3, r * 1.4, 0.02, 12).translate(0, 0.01, 0), k.M.dark, base);
-  k.B.add(hemi(r, 0.9, 12, 4), k.M.lamp(PAL.red, 2), at(base, 0, 0.02, 0));
+function grid(k, base, w = 0.76, h = 0.30) {
+  const { B, M, zone, screens } = k;
+  const face = at(base, 0, 0.042, 0.119, FLAT + 0.17);
+  B.add(wedge(w + 0.095, h + 0.064, 0.012, 0.06), M.lightEdge, at(base, 0, 0, 0.119));
+  B.add(block(w + 0.044, h + 0.037, 0.016), M.dark, face);
+  mesh(zone, plane(w, h), screens.grid, at(face, 0, 0, 0.01), 'dodgers-console-grid');
+  const housing = at(base, 0, 0, -0.14);
+  B.add(wedge(w * 0.64, 0.29, 0.061, 0.15), M.deckPlate, housing);
+  B.add(wedge(w * 0.55, 0.22, 0.02, 0.086), M.dark, at(housing, 0, 0.075, -0.015));
+  for (const side of [-1, 1]) stick(k, at(housing, side * 0.115, 0.137, -0.036), 0.203, -0.32);
 }
 
-// Two small T-handle posts (44).
+function cylinders(k, base) {
+  const { B, M } = k;
+  B.add(slab(0.38, 0.035, 0.22), M.dark, base);
+  B.add(drum(0.065, 0.065, 0.34, 14).rotateZ(Math.PI / 2), M.teal, at(base, 0, 0.082, 0));
+  for (const x of [-0.145, 0.145]) B.add(drum(0.072, 0.072, 0.022, 12).rotateZ(Math.PI / 2), M.metal, at(base, x, 0.082, 0));
+  for (const x of [-0.104, 0, 0.104]) {
+    B.add(drum(0.009, 0.012, 0.065, 6), M.chrome, at(base, x, 0.158, 0));
+    B.add(drum(0.024, 0.026, 0.04, 8), M.black, at(base, x, 0.196, 0));
+    B.add(drum(0.018, 0.022, 0.009, 8), M.metal, at(base, x, 0.219, 0));
+  }
+}
+
 function tPosts(k, base) {
-  for (const x of [-0.07, 0.07]) {
-    const foot = at(base, x, 0, 0);
-    k.B.add(new THREE.BoxGeometry(0.02, 0.12, 0.02).translate(0, 0.06, 0), k.M.metal, foot);
-    k.B.add(new THREE.BoxGeometry(0.1, 0.034, 0.026).translate(0, 0.135, 0), k.M.black, foot);
-    k.B.add(new THREE.BoxGeometry(0.07, 0.012, 0.004), k.M.lamp(PAL.red, 1), at(foot, 0, 0.135, 0.014));
-  }
-}
-
-// The bank of small cylinders (21, 22): a green cylinder lying along the desk, black knobs on
-// short stems along its top.
-function cylinderBank(k, base) {
   const { B, M } = k;
-  B.add(new THREE.CylinderGeometry(0.075, 0.075, 0.44, 14, 1).rotateZ(Math.PI / 2).translate(0, 0.075, 0), M.cylinder, base);
-  for (const x of [-0.17, 0.17]) B.add(new THREE.TorusGeometry(0.077, 0.008, 4, 16).rotateY(Math.PI / 2), M.dark, at(base, x, 0.075, 0));
-  for (const x of [-0.1, 0, 0.1]) {
-    B.add(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 5, 1, true).translate(0, 0.17, 0), M.metal, at(base, x, 0, 0));
-    B.add(new THREE.SphereGeometry(0.02, 8, 5), M.black, at(base, x, 0.21, 0));
+  B.add(slab(0.37, 0.036, 0.26), M.dark, base);
+  for (const x of [-0.092, 0.092]) {
+    const foot = at(base, x, 0.034, 0);
+    B.add(block(0.065, 0.012, 0.156), M.lightEdge, foot);
+    B.add(block(0.026, 0.008, 0.128), M.line, at(foot, 0, 0.008, 0));
+    B.add(rod([0, 0.007, 0], [0, 0.112, -0.026], 0.018), M.chrome, foot);
+    B.add(drum(0.024, 0.024, 0.135, 10).rotateZ(Math.PI / 2), M.metal, at(foot, 0, 0.123, -0.026));
+    B.add(block(0.086, 0.009, 0.009), M.chrome, at(foot, 0, 0.144, -0.024));
   }
 }
 
-// Black knobs in a row (32).
-function blackKnobs(k, base, n, x0, x1) {
-  for (let i = 0; i < n; i += 1) {
-    const x = x0 + ((x1 - x0) * i) / Math.max(1, n - 1);
-    k.B.add(new THREE.CylinderGeometry(0.026, 0.03, 0.05, 10).translate(0, 0.025, 0), k.M.black, at(base, x, 0, 0));
-    k.B.add(new THREE.CylinderGeometry(0.018, 0.018, 0.004, 10), k.M.metal, at(base, x, 0.052, 0));
+function drawLabel(words, fill, back) {
+  return (pen, w, h) => {
+    display(pen, w, h, back, '#162D3F');
+    pen.font = fitFont(pen, words, Math.floor(w * 0.82), Math.floor(h * 0.65), HAND, 800);
+    pen.fillStyle = fill;
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.fillText(words, w / 2, h * 0.52);
+  };
+}
+
+function drawPennant(pen, w, h, reverse = false) {
+  pen.save();
+  if (reverse) {
+    pen.translate(w, 0);
+    pen.scale(-1, 1);
   }
-}
-
-// Small lit tabs, flat on a plate (27).
-function tabs(k, base, colors, x0, step, z) {
-  colors.forEach((color, i) => k.B.add(new THREE.BoxGeometry(0.05, 0.014, 0.032), k.M.lamp(color, i % 3), at(base, x0 + i * step, 0.007, z)));
-}
-
-// Rectangular red lamps, each with a darker inset bar (44).
-function redLamps(k, base, n, x0, step) {
-  for (let i = 0; i < n; i += 1) {
-    const x = x0 + i * step;
-    k.B.add(new THREE.BoxGeometry(0.1, 0.016, 0.06), k.M.lamp(PAL.red, (i % 2) + 1), at(base, x, 0.008, 0));
-    k.B.add(new THREE.BoxGeometry(0.07, 0.004, 0.012), k.M.line, at(base, x, 0.017, 0));
+  pen.beginPath();
+  pen.moveTo(0, 0);
+  pen.lineTo(w, h * 0.51);
+  pen.lineTo(0, h);
+  pen.closePath();
+  pen.clip();
+  display(pen, w, h, '#4BCDD9', '#1B578A');
+  pen.strokeStyle = '#FFF0AA';
+  pen.lineWidth = h * 0.07;
+  pen.stroke();
+  const x = w * 0.22;
+  const y = h * 0.5;
+  const r = h * 0.27;
+  circle(pen, x, y, r);
+  pen.fillStyle = '#175886';
+  pen.fill();
+  pen.strokeStyle = '#EBE9AC';
+  pen.lineWidth = h * 0.048;
+  pen.stroke();
+  pen.fillStyle = '#9CD66F';
+  for (const land of [
+    [[-0.7, -0.43], [-0.37, -0.65], [-0.27, -0.31], [0, -0.2], [-0.24, 0.1], [-0.19, 0.49], [-0.45, 0.16], [-0.52, -0.12]],
+    [[0.21, -0.54], [0.56, -0.55], [0.69, -0.27], [0.35, -0.1], [0.43, 0.22], [0.12, 0.58], [0.04, 0.18], [0.16, -0.07]],
+  ]) {
+    pen.beginPath();
+    pen.moveTo(x + land[0][0] * r, y + land[0][1] * r);
+    for (const [a, b] of land.slice(1)) pen.lineTo(x + a * r, y + b * r);
+    pen.fill();
   }
+  pen.restore();
+  pen.font = fitFont(pen, 'EARTH', Math.floor(w * 0.39), Math.floor(h * 0.23), HAND, 800);
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  pen.fillStyle = '#FFF4BE';
+  pen.fillText('EARTH', w * (reverse ? 0.42 : 0.58), h * 0.51);
 }
 
-// The owner's red button on the desk (21, 23, 29): a plain red round button on its dark collar,
-// which goes down when pressed and does nothing else the series shows.
 function redButton(k, base) {
-  const { B, M } = k;
-  B.add(new THREE.CylinderGeometry(0.06, 0.068, 0.022, 16).translate(0, 0.011, 0), M.dark, base);
-  const button = holder(k.zone, at(base, 0, 0.022, 0), 'dodgers-red-button');
-  const S = batch();
-  S.add(new THREE.CylinderGeometry(0.046, 0.05, 0.022, 16).translate(0, 0.011, 0), M.red);
-  S.add(hemi(0.046, 0.35, 16, 3), M.red, at(I, 0, 0.022, 0));
-  S.into(button.userData.inner, 'dodgers-red-button-cap');
-  target(button, 0.16, 0.12, 0.16);
-  k.parts.button = button.userData.inner;
+  const { B, M, zone, parts } = k;
+  B.add(slab(0.185, 0.035, 0.185), M.dark, base);
+  B.add(drum(0.068, 0.075, 0.018, 12), M.metal, at(base, 0, 0.038, 0));
+  const button = holder(zone, at(base, 0, 0.048, 0), 'dodgers-red-button');
+  const capMesh = batch();
+  capMesh.add(drum(0.058, 0.062, 0.024, 16), M.red, at(IDENTITY, 0, 0.013, 0));
+  capMesh.add(cap(0.058, 0.6, 16, 4), M.red, at(IDENTITY, 0, 0.025, 0));
+  capMesh.add(cap(0.022, 0.21), M.lamp('#FFD497'), at(IDENTITY, -0.017, 0.057, 0.006));
+  capMesh.into(button.userData.inner);
+  target(button, 0.18, 0.15, 0.19, 0, 0.04);
+  parts.button = button.userData.inner;
+
+  const socket = at(base, 0.22, 0, -0.073);
+  B.add(drum(0.048, 0.071, 0.035, 12), M.teal, at(socket, 0, 0.018, 0));
+  B.add(drum(0.021, 0.027, 0.008, 12), M.line, at(socket, 0, 0.037, 0));
+  const flag = place(zone, new THREE.Group(), at(socket, 0, 0.039, 0, -LEAN), 'dodgers-earth-pennant');
+  flag.visible = false;
+  const mast = batch();
+  mast.add(drum(0.012, 0.019, 0.45, 10), M.chrome, at(IDENTITY, 0, 0.225, 0));
+  mast.add(new THREE.SphereGeometry(0.025, 10, 6), M.orange, at(IDENTITY, 0, 0.452, 0));
+  mast.into(flag);
+  const art = picture(drawPennant, 0.49, 0.24, { alphaTest: 0.45 });
+  mesh(flag, plane(0.49, 0.24), art, at(IDENTITY, 0.252, 0.315, 0.002));
+  const back = picture((pen, w, h) => drawPennant(pen, w, h, true), 0.49, 0.24, { alphaTest: 0.45 });
+  mesh(flag, plane(0.49, 0.24).rotateY(Math.PI), back, at(IDENTITY, 0.252, 0.315, -0.002));
+  parts.pennant = flag;
 }
 
 ///////////////
-// The ring and the wings
+// The arc and banks
 ///////////////
 
-// The console ring itself: the blue front face, the teal desk, the lit edge along its front, the
-// dark kick under it with its legs, the seams between its panels and its two ends.
-function ring(k) {
+function band(k, start, end, segments, r0, y0, r1, y1, material) {
+  const face = new THREE.CylinderGeometry(r1, r0, y1 - y0, segments, 1, true, start, end - start);
+  k.B.add(face.translate(0, (y0 + y1) / 2, 0), material);
+}
+
+function shell(k) {
   const { B, M } = k;
-  const seg = 64;
-  B.add(new THREE.CylinderGeometry(R0, R0, TOP - FACE, seg, 1, true, -ARC, 2 * ARC).translate(0, (TOP + FACE) / 2, 0), M.face);
-  B.add(new THREE.CylinderGeometry(R0 - 0.008, R0 - 0.008, 0.035, seg, 1, true, -ARC, 2 * ARC).translate(0, TOP - 0.0175, 0), M.rim);
-  B.add(new THREE.RingGeometry(R0, R1, seg, 1, -ARC - Math.PI / 2, 2 * ARC).rotateX(-Math.PI / 2).translate(0, TOP, 0), M.desk);
-  B.add(new THREE.CylinderGeometry(KICK, KICK, FACE, seg, 1, true, -ARC, 2 * ARC).translate(0, FACE / 2, 0), M.kickIn);
-  B.add(new THREE.RingGeometry(R0, KICK, seg, 1, Math.PI / 2 - ARC, 2 * ARC).rotateX(Math.PI / 2).translate(0, FACE, 0), M.kick);
-  B.add(new THREE.RingGeometry(R0 - 0.02, R1, seg, 1, -ARC - Math.PI / 2, 2 * ARC).rotateX(-Math.PI / 2).translate(0, 0.004, 0), M.kick);
-  for (const s of [-1, 1]) {
-    const b = s * ARC;
-    const mid = (R0 + R1) / 2;
-    B.add(new THREE.BoxGeometry(0.04, TOP, DEEP), M.body, new THREE.Matrix4().makeRotationY(b).setPosition(mid * Math.sin(b), TOP / 2, mid * Math.cos(b)));
+  const rim = INNER - 0.036;
+  const toe = INNER + 0.18;
+  band(k, -ARC, ARC, 72, INNER, LIP, OUTER, TOP, M.desk);
+  band(k, -ARC, ARC, 72, rim, LIP - 0.041, INNER, LIP, M.rim);
+  band(k, -ARC, ARC, 72, rim, TRIM_TOP, rim, LIP - 0.041, M.fascia);
+  band(k, -ARC, ARC, 72, rim, KICK - 0.018, rim, TRIM_TOP, M.rim);
+  band(k, -ARC, ARC, 72, toe, 0, toe, KICK, M.kick);
+  const soffit = new THREE.RingGeometry(rim, toe, 72, 1, Math.PI / 2 - ARC, 2 * ARC).rotateX(Math.PI / 2);
+  B.add(soffit.translate(0, KICK, 0), M.dark);
+  for (const side of [-1, 1]) {
+    const end = prism([[0, 0], [DEPTH, 0], [DEPTH, TOP], [0, LIP]], 0.04).rotateY(Math.PI / 2);
+    B.add(end, M.body, frame(side * ARC, INNER, 0));
   }
-  // The legs in the kick (29), and the seams between the front face's panels.
-  for (let i = 0; i <= 10; i += 1) B.add(new THREE.BoxGeometry(0.16, FACE, 0.05).translate(0, FACE / 2, 0), M.leg, frame(-1.75 + i * 0.35, KICK - 0.026, 0));
-  for (const b of [-1.38, -1.12, -0.72, -0.24, 0.24, 0.72, 1.12, 1.38]) B.add(new THREE.BoxGeometry(0.012, TOP - FACE - 0.04, 0.01), M.line, frame(b, R0 - 0.006, (TOP + FACE) / 2 - 0.02));
+
+  for (let i = 0; i <= 16; i += 1) {
+    const bearing = -ARC + 2 * ARC * i / 16;
+    B.add(block(0.016, 0.011, DEPTH * 0.96), M.line, onDesk(bearing));
+    B.add(block(0.013, LIP - TRIM_TOP - 0.045, 0.014), M.line, frame(bearing, rim - 0.008, (LIP + TRIM_TOP - 0.041) / 2));
+    B.add(block(0.105, KICK, 0.045), M.deckPlate, frame(bearing, toe - 0.023, KICK / 2));
+  }
 }
 
-// A wing in a window bay: a shelf on a dark pedestal under the bay's glass, with a green dome, a
-// red-orange round button and a row of small lights (17, 18, 19, 41). `side` is +1 port, -1
-// starboard; the lights are pink to port and green and red to starboard, as 18 and 41 show them.
+function fascia(k) {
+  const { B, M } = k;
+  const banks = [
+    [-1.8, [PAL.magenta, PAL.magenta, PAL.magenta, PAL.magenta, PAL.magenta]],
+    [-1.4, [PAL.magenta, PAL.pinkLight, PAL.magenta, PAL.magenta, PAL.pinkLight]],
+    [-1, [PAL.orange, PAL.red, PAL.green, PAL.green]],
+    [-0.6, [PAL.red, PAL.orange, PAL.red, PAL.green]],
+    [-0.2, [PAL.green, PAL.green, PAL.orange, PAL.red]],
+    [0.2, [PAL.red, PAL.orange, PAL.green, PAL.green]],
+    [0.6, [PAL.green, PAL.green, PAL.red, PAL.red]],
+    [1, [PAL.pinkLight, PAL.magenta, PAL.pinkLight, PAL.orange]],
+    [1.4, [PAL.red, PAL.orange, PAL.pinkLight, PAL.pinkLight]],
+    [1.8, [PAL.pinkLight, PAL.pinkLight, PAL.magenta, PAL.pinkLight, PAL.pinkLight]],
+  ];
+  for (const [bearing, colors] of banks) {
+    const face = frame(bearing, INNER - 0.093, LIP - 0.146);
+    B.add(slab(0.94, 0.047, 0.17), M.dark, at(face, 0, 0, 0, Math.PI / 2));
+    B.add(block(0.83, 0.014, 0.019), M.lightEdge, at(face, 0, 0.068, 0.043));
+    dots(k, at(face, 0, 0, 0.048, Math.PI / 2), colors, 0.149, Math.abs(bearing) >= 1.4 ? 0.047 : 0.028);
+    for (const side of [-1, 1]) {
+      B.add(new THREE.CircleGeometry(0.013, 6), M.metal, at(face, side * 0.386, -0.007, 0.049));
+    }
+  }
+}
+
+function bank(k, bearing, width, depth = 0.75, offset = 0.43) {
+  const { B, M } = k;
+  const surface = onDesk(bearing, offset);
+  B.add(slab(width, 0.048, depth, 0.96), M.deckPlate, surface);
+  B.add(block(width * 0.96 - 0.025, 0.008, depth * 0.96 - 0.025), M.plate, at(surface, 0, 0.049, 0));
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) {
+      B.add(new THREE.CircleGeometry(0.01, 5).rotateX(FLAT), M.metal, at(surface, x * (width / 2 - 0.037), 0.054, z * (depth / 2 - 0.035)));
+    }
+  }
+  return at(surface, 0, 0.055, 0);
+}
+
+function central(k) {
+  const center = bank(k, 0, 0.88);
+  dial(k, at(center, 0, 0, -0.117));
+  strip(k, at(center, 0, 0, 0.176), 0.215, 0.078);
+  dots(k, at(center, 0, 0, 0.29), [PAL.amber, PAL.red, PAL.amber, PAL.red, PAL.amber], 0.096);
+  for (const side of [-1, 1]) {
+    const cross = bank(k, side * 0.205, 0.86);
+    crossDome(k, at(cross, side * 0.1, 0, -0.102), 0.167);
+    strip(k, at(cross, -side * 0.04, 0, 0.175), 0.31, 0.077);
+    redDome(k, at(cross, side * 0.29, 0, 0.147), 0.043);
+    tiles(k, at(cross, -side * 0.27, 0, -0.087), [PAL.green, PAL.amber], 0.082, 0.059);
+  }
+
+  const port = bank(k, 0.42, 0.92);
+  const starboard = bank(k, -0.42, 0.92);
+  k.parts.levers.depart = lever(k, at(port, 0.1, 0, -0.022), 'depart');
+  k.parts.levers.home = lever(k, at(starboard, -0.145, 0, -0.022), 'home');
+  redButton(k, at(port, -0.215, 0, 0.155));
+  tiles(k, at(port, -0.255, 0, -0.197), [PAL.amber, PAL.red, PAL.orange], 0.083);
+  rockers(k, at(starboard, 0.228, 0, -0.108), 2, 0.102);
+  dots(k, at(starboard, 0.235, 0, 0.067), ['#A585F0', PAL.pinkLight, PAL.green], 0.086);
+  dots(k, at(starboard, 0.235, 0, 0.209), [PAL.green, PAL.green, PAL.amber], 0.086);
+
+  for (const side of [-1, 1]) {
+    const base = bank(k, side * 0.65, 1.06);
+    dome(k, at(base, side * 0.063, 0, -0.075), 0.243, [PAL.red, PAL.amber, PAL.orange, PAL.red, PAL.amber]);
+    tiles(k, at(base, -side * 0.326, 0, 0.098), [PAL.orange, PAL.red], 0.074);
+    k.B.add(block(0.86, 0.058, 0.074), k.M.dark, at(base, 0, 0.017, 0.289));
+    dots(k, at(base, 0, 0.018, 0.328, Math.PI / 2), [PAL.red, PAL.green, PAL.green, PAL.amber, PAL.green, PAL.red], 0.123, 0.022);
+  }
+}
+
+function portBanks(k) {
+  const meters = bank(k, 0.875, 0.94);
+  strip(k, at(meters, -0.15, 0, -0.095), 0.39, 0.117, 0.22);
+  redDome(k, at(meters, 0.253, 0, -0.122), 0.057);
+  stick(k, at(meters, 0.106, 0, 0.156), 0.083, 0.30);
+  dots(k, at(meters, -0.17, 0, 0.232), [PAL.pinkLight, PAL.pinkLight, PAL.pinkLight], 0.106, 0.026);
+  dots(k, at(meters, 0.266, 0, 0.249), [PAL.red, PAL.amber], 0.088);
+
+  const gridBank = bank(k, 1.1, 1.02);
+  grid(k, gridBank);
+  for (const side of [-1, 1]) {
+    k.B.add(block(0.021, 0.012, 0.23), k.M.line, at(gridBank, side * 0.417, 0.012, -0.153));
+    lamp(k, at(gridBank, side * 0.409, 0, -0.023), 0.019, PAL.pinkLight);
+  }
+
+  const tail = bank(k, 1.838, 0.60, 0.71);
+  rockers(k, at(tail, 0, 0, -0.181), 3, 0.126);
+  strip(k, at(tail, 0, 0, 0.004), 0.39, 0.101, 0.058);
+  dots(k, at(tail, 0, 0, 0.235), [PAL.pinkLight, PAL.orange, PAL.red, PAL.magenta], 0.105, 0.02);
+}
+
+function starboardBanks(k) {
+  const meters = bank(k, -0.885, 0.96);
+  strip(k, at(meters, -0.066, 0, -0.154), 0.54, 0.104, 0.22);
+  tiles(k, at(meters, 0.033, 0, 0.074), [PAL.red, PAL.red, PAL.orange], 0.196, 0.131);
+  dots(k, at(meters, 0, 0, 0.244), [PAL.green, PAL.orange, PAL.red, PAL.red, PAL.amber], 0.143);
+
+  const hardware = bank(k, -1.105, 0.96);
+  tPosts(k, at(hardware, 0.234, 0, -0.082));
+  cylinders(k, at(hardware, -0.207, 0, -0.124));
+  dots(k, at(hardware, -0.214, 0, 0.184), [PAL.red, PAL.red, PAL.red], 0.085);
+  tiles(k, at(hardware, 0.22, 0, 0.237), [PAL.green, PAL.green, PAL.amber], 0.08);
+
+  const screens = bank(k, -1.325, 0.955);
+  scope(k, at(screens, -0.252, 0, -0.045), 0.144);
+  scope(k, at(screens, 0.146, 0, -0.045), 0.144);
+  tiles(k, at(screens, -0.08, 0, 0.209), [PAL.red, PAL.orange, PAL.red, PAL.amber, PAL.orange, PAL.red], 0.108, 0.076);
+  dots(k, at(screens, 0.2, 0, -0.296), [PAL.pinkLight, PAL.green, PAL.green], 0.085);
+
+  const tail = bank(k, -1.565, 1.06);
+  strip(k, at(tail, -0.202, 0, -0.11), 0.37, 0.13, 0.145);
+  rockers(k, at(tail, 0.259, 0, -0.091), 2, 0.105);
+  dots(k, at(tail, 0, 0, 0.196), [PAL.red, PAL.orange, PAL.pinkLight, PAL.red, PAL.amber, PAL.red], 0.136);
+  const end = bank(k, -1.8, 0.86, 0.71);
+  dome(k, at(end, 0.075, 0, -0.078), 0.191, [PAL.red, PAL.red, PAL.orange]);
+  tiles(k, at(end, -0.279, 0, 0.034), [PAL.magenta, PAL.red], 0.078);
+  dots(k, at(end, 0, 0, 0.244), [PAL.green, PAL.green, PAL.orange, PAL.red], 0.111, 0.02);
+}
+
 function wing(k, side) {
   const { B, M } = k;
-  const base = frame(side * WING.at, WING.r, TOP);
-  const mid = -WING.deep / 2;
-  B.add(new THREE.BoxGeometry(WING.wide, 0.1, WING.deep).translate(0, -0.05, mid), M.body, base);
-  B.add(new THREE.BoxGeometry(WING.wide - 0.05, 0.005, WING.deep - 0.05).translate(0, 0.0025, mid), M.desk, base);
-  B.add(new THREE.BoxGeometry(WING.wide + 0.02, 0.03, 0.03).translate(0, -0.012, 0), M.bevel, base);
-  B.add(new THREE.CylinderGeometry(0.08, 0.13, TOP - 0.1, 10, 1, true).translate(0, (TOP - 0.1) / 2, 0), M.kick, at(base, 0, -TOP, mid - 0.05));
-  B.add(new THREE.CylinderGeometry(0.2, 0.24, 0.035, 14).translate(0, 0.0175, 0), M.kick, at(base, 0, -TOP, mid - 0.05));
-  greenDome(k, at(base, side * 0.32, 0, mid - 0.04), 0.13, 4, side > 0 ? PAL.pinkLight : PAL.red, true);
-  const button = at(base, -side * 0.3, 0, mid);
-  B.add(new THREE.CylinderGeometry(0.1, 0.12, 0.04, 16).translate(0, 0.02, 0), M.dark, button);
-  B.add(hemi(0.09, 0.6, 16, 4), M.orange, at(button, 0, 0.04, 0));
-  const front = at(base, 0, 0, -0.07);
-  strip(k, front, WING.wide - 0.2, 0.065);
-  if (side > 0) lamps(k, front, 3, -0.15, 0.15, -0.02, 0.072, PAL.pinkLight, { r: 0.017, phase: 'each', steps: 2 });
-  else {
-    lamps(k, front, 2, -0.32, -0.2, -0.02, 0.072, PAL.green, { r: 0.017, phase: 1 });
-    tabs(k, at(base, 0, 0, -0.1), [PAL.red, PAL.orange], 0.0, 0.08, 0);
-  }
+  const { from, to, sill } = BRIDGE.bays;
+  const base = frame(side * (from + to) / 2, INNER + 0.08, sill);
+  const mid = at(base, 0, -0.089, -0.332);
+  B.add(slab(1.41, 0.105, 0.73, 0.91), M.body, mid);
+  B.add(slab(1.35, 0.051, 0.68, 0.9), M.deckPlate, at(mid, 0, 0.097, 0));
+  B.add(block(1.19, 0.011, 0.569), M.plate, at(mid, 0, 0.152, 0));
+  B.add(slab(0.83, sill - 0.108, 0.37, 0.71), M.dark, at(mid, 0, -sill + 0.089, -0.035));
+  B.add(block(0.76, 0.07, 0.414), M.body, at(mid, 0, -sill + 0.128, -0.035));
+  B.add(block(1.229, 0.037, 0.047), M.lightEdge, at(base, 0, -0.042, 0.027));
+  const desk = at(mid, 0, 0.159, 0);
+  const dot = side > 0 ? PAL.pinkLight : PAL.green;
+  dome(k, at(desk, side * 0.267, 0, -0.072), 0.17, [dot, PAL.orange, dot, PAL.red], true);
+  const switchBase = at(desk, side * -0.337, 0, -0.08);
+  crossDome(k, switchBase, 0.101);
+  strip(k, at(desk, side * -0.03, 0, 0.177), 0.275, 0.067);
+  tiles(k, at(desk, side * 0.415, 0, 0.168), [PAL.red, PAL.orange], 0.064, 0.044);
+  for (const x of [-1, 1]) B.add(block(0.038, 0.68, 0.029), M.deckPlate, at(mid, x * 0.244, -0.48, 0.161));
+  dots(k, at(base, 0, -0.091, 0.028, Math.PI / 2), [dot, dot, dot, PAL.red, PAL.orange], 0.156, 0.034);
 }
 
 ///////////////
-// The layout
+// The scanner
 ///////////////
 
-// Everything on the desk, by bearing from the middle (+ to port, the captain's left), as the
-// frames place it.
-function props(k) {
-  const { M } = k;
-  // Under the viewscreen (25): the dial between the two cross domes, strip screens at the front.
-  centreDial(k, plate(k, 0, 0.5, 0.46));
-  for (const s of [-1, 1]) {
-    const pad = plate(k, s * 0.155, 0.36, 0.46);
-    crossDome(k, at(pad, 0, 0, -0.04), 0.115);
-    stripScreen(k, at(frame(s * 0.155), 0, 0, -0.03), 0.22, 0.045);
-    redDome(k, at(pad, s * -0.13, 0, 0.15), 0.025);
+function triangle(size) {
+  return new THREE.Shape([new THREE.Vector2(0, size * 0.65), new THREE.Vector2(-size / 2, -size * 0.35), new THREE.Vector2(size / 2, -size * 0.35)]);
+}
+
+function radarDome(k, base) {
+  const { B, M, zone, parts } = k;
+  const r = 0.264;
+  B.add(slab(0.59, 0.076, 0.49, 0.95), M.dark, base);
+  B.add(drum(r * 1.02, r * 1.11, 0.042, 22), M.teal, at(base, 0, 0.093, 0));
+  B.add(drum(r * 0.94, r * 1.006, 0.013, 22), M.rib, at(base, 0, 0.116, 0));
+  B.add(drum(0.057, 0.092, 0.054, 12), M.dark, at(base, 0, 0.141, 0));
+  B.add(drum(0.057, 0.068, 0.018, 12), M.lightEdge, at(base, 0, 0.174, 0));
+  B.add(rod([0, 0.18, 0], [0, 0.225, 0], 0.008), M.burst, base);
+  const lens = cap(r, 0.85, 24, 6);
+  B.add(lens, M.radarGlass, at(base, 0, 0.119, 0));
+  const rim = new THREE.TorusGeometry(r * 0.998, 0.007, 4, 24).rotateX(FLAT);
+  B.add(rim, M.lamp('#97D965'), at(base, 0, 0.126, 0));
+
+  const stripFace = at(base, 0, 0.034, 0.251, -0.25);
+  B.add(block(0.412, 0.113, 0.026), M.black, stripFace);
+  for (const side of [-1, 1]) {
+    const indicator = new THREE.ShapeGeometry(triangle(0.064)).rotateZ(side * Math.PI / 2);
+    B.add(indicator, M.lamp('#F542B8'), at(stripFace, side * 0.144, 0.001, 0.014));
   }
-  // The T-levers (23, 32): take-off to port, home to starboard.
-  k.parts.levers.depart = tLever(k, plate(k, 0.315, 0.3, 0.5), 'depart', 1.1);
-  k.parts.levers.home = tLever(k, plate(k, -0.315, 0.3, 0.5), 'home', 1.1);
-  // The owner's red button (23).
-  redButton(k, at(plate(k, 0.44, 0.34, 0.5), 0.02, 0, 0.07));
-  // Black knobs, purple and green lights (32).
-  const knobs = plate(k, -0.445, 0.34, 0.5);
-  blackKnobs(k, at(knobs, 0, 0, -0.04), 3, -0.09, 0.09);
-  lamps(k, knobs, 2, -0.06, 0.06, 0, 0.14, PAL.violet, { up: true, phase: 1, r: 0.018 });
-  lamps(k, knobs, 2, -0.12, 0.12, 0, 0.14, PAL.green, { up: true, phase: 2, r: 0.016 });
-  // The two front domes, and the strips of green and red lights before them (23, 32).
-  const port = plate(k, 0.6, 0.66, 0.66, { front: 0.03 });
-  greenDome(k, at(port, 0, 0, -0.06), 0.21, 3, PAL.amber);
-  strip(k, port, 0.6, 0.3);
-  lamps(k, port, 6, -0.25, 0.25, -0.02, 0.307, PAL.green, { r: 0.012, phase: 'each', steps: 2 });
-  lamps(k, port, 2, -0.29, 0.29, 0.0, 0.25, PAL.red, { up: true, r: 0.016, phase: 1 });
-  const starboard = plate(k, -0.62, 0.66, 0.66, { front: 0.03 });
-  greenDome(k, at(starboard, 0, 0, -0.06), 0.21, 3, PAL.red);
-  strip(k, starboard, 0.6, 0.3);
-  lamps(k, starboard, 3, 0.12, 0.26, -0.02, 0.307, PAL.green, { r: 0.012, phase: 2 });
-  lamps(k, starboard, 2, -0.26, -0.18, 0.0, 0.25, PAL.magenta, { up: true, r: 0.018, phase: 1 });
-  // Port: the red button, the strip screen on its box and three pink lights (29).
-  const bank = plate(k, 0.81, 0.62, 0.6);
-  redDome(k, at(bank, 0.2, 0, -0.1), 0.045);
-  stripScreen(k, at(bank, -0.06, 0, -0.12), 0.2, 0.08, { box: true });
-  lamps(k, bank, 3, -0.06, 0.06, 0, 0.16, PAL.pinkLight, { up: true, r: 0.02, phase: 'each', steps: 2 });
-  // The big grid screen and its joysticks (29).
-  gridScreen(k, plate(k, 1.02, 0.74, 0.7, { front: 0.03 }));
-  // The radar dome lit by its starburst (30), the red domed light and the teal grille box beside it.
-  const radar = plate(k, 1.25, 0.66, 0.62);
-  radarDome(k, at(radar, 0.04, 0, -0.02));
-  redDome(k, at(radar, -0.26, 0, 0.12), 0.04);
-  grilleBox(k, plate(k, 1.43, 0.36, 0.42, { front: 0.12 }));
-  // The radar screen with its sweep (31).
-  radarScreen(k, plate(k, 1.66, 0.72, 0.6));
-  // Starboard: rectangular red lamps, a strip screen on its box, a row of red dots (44).
-  const lampBank = plate(k, -0.82, 0.6, 0.6);
-  redLamps(k, at(lampBank, 0, 0, 0.14), 3, -0.17, 0.17);
-  stripScreen(k, at(lampBank, 0.05, 0, -0.12), 0.22, 0.08, { box: true });
-  lamps(k, lampBank, 4, -0.24, 0.24, 0, 0.24, PAL.red, { up: true, r: 0.014, phase: 'each', steps: 2 });
-  // The two small T-handle posts and the bank of cylinders (44, 21, 22).
-  const posts = plate(k, -1.03, 0.64, 0.6);
-  tPosts(k, at(posts, 0.17, 0, -0.02));
-  cylinderBank(k, at(posts, -0.08, 0, -0.08));
-  lamps(k, posts, 3, -0.24, 0.04, 0, 0.22, PAL.green, { up: true, r: 0.014, phase: 'each', steps: 2 });
-  // The round crosshair screens and the small green box screen (21, 27).
-  const scopes = plate(k, -1.26, 0.8, 0.6);
-  for (const x of [-0.22, 0.04]) crossScreen(k, at(scopes, x, 0, 0.02), 0.1);
-  stripScreen(k, at(scopes, 0.27, 0, -0.08), 0.12, 0.08, { box: true });
-  lamps(k, scopes, 5, -0.32, 0.12, 0, 0.24, PAL.orange, { up: true, r: 0.015, phase: 'each', steps: 2 });
-  // Rows of red and orange lights, pink and red tabs (27).
-  const rows = plate(k, -1.5, 0.6, 0.56);
-  lamps(k, rows, 5, -0.22, 0.22, 0, 0.18, PAL.red, { up: true, r: 0.016, phase: 'each', steps: 2 });
-  lamps(k, rows, 4, -0.18, 0.18, 0, 0.06, PAL.amber, { up: true, r: 0.016, phase: 1 });
-  tabs(k, rows, [PAL.pinkLight, PAL.red, PAL.pinkLight, PAL.red], -0.15, 0.1, -0.08);
-  // The third dome, near the starboard end, ringed in red (14, 44).
-  greenDome(k, plate(k, -1.74, 0.56, 0.6), 0.17, 4, PAL.red);
-  // Near the port end, a row of pink lights and orange and red tabs (14, 27).
-  const end = plate(k, 1.84, 0.4, 0.5);
-  lamps(k, end, 4, -0.13, 0.13, 0, 0.12, PAL.pinkLight, { up: true, r: 0.016, phase: 'each', steps: 2 });
-  tabs(k, end, [PAL.orange, PAL.red, PAL.orange], -0.1, 0.1, -0.06);
-  // On the front face: the row of magenta round buttons at the starboard end (42), pink at the port
-  // end (14).
+  B.add(block(0.072, 0.034, 0.007), M.square, at(stripFace, 0, 0.002, 0.016));
+
+  const spinner = holder(zone, at(base, 0, 0.224, 0), 'dodgers-starburst').userData.inner;
+  const star = batch();
+  star.add(new THREE.SphereGeometry(0.031, 12, 8), M.burst);
+  for (const [x, y, z] of [
+    [-0.17, 0.009, 0.001], [0.17, 0.009, 0.001], [-0.142, -0.073, 0.027],
+    [0.142, -0.073, 0.027], [-0.095, 0.069, -0.01], [0.095, 0.069, -0.01],
+  ]) {
+    star.add(rod([0, 0, 0], [x, y, z], 0.005), M.burst);
+    star.add(new THREE.SphereGeometry(0.014, 8, 5), M.burst, at(IDENTITY, x, y, z));
+  }
+  star.into(spinner);
+  parts.burst = spinner;
+
+  const radar = place(zone, new THREE.Group(), at(base, 0, 0.165, 0), 'dodgers-radar');
+  target(radar, 0.55, 0.33, 0.49, 0, 0.006);
+}
+
+function grille(k, base) {
+  const { B, M } = k;
+  B.add(wedge(0.208, 0.389, 0.035, 0.164), M.teal, base);
+  const face = at(base, 0, 0.112, 0, FLAT + Math.atan2(0.129, 0.389));
+  B.add(block(0.16, 0.166, 0.021), M.dark, at(face, 0, 0.069, 0.006));
   for (let i = 0; i < 5; i += 1) {
-    k.B.add(new THREE.CylinderGeometry(0.05, 0.056, 0.04, 14).rotateX(Math.PI / 2), M.lamp(PAL.magenta, i === 2 ? 1 : 0), frame(-1.42 - i * 0.12, R0 - 0.02, 0.8));
-    k.B.add(new THREE.CylinderGeometry(0.045, 0.05, 0.036, 14).rotateX(Math.PI / 2), M.lamp(PAL.pinkLight, i === 3 ? 2 : 0), frame(1.42 + i * 0.11, R0 - 0.018, 0.8));
+    B.add(block(0.13, 0.009, 0.009), M.metal, at(face, 0, 0.02 + i * 0.023, 0.019));
   }
-  // A strip of red and green lights along the front face under the dial (25).
-  for (let i = 0; i < 8; i += 1) k.B.add(lampShape(0.012), M.lamp(i % 2 ? PAL.red : PAL.green, i % 3), frame(-0.2 + i * 0.057, R0 - 0.004, 0.9));
+  B.add(block(0.147, 0.06, 0.011), M.lamp(PAL.red), at(face, 0, -0.09, 0.013));
+  B.add(block(0.116, 0.012, 0.004), M.lamp('#FF946A'), at(face, 0, -0.072, 0.02));
+}
+
+function rounded(w, h, r) {
+  const x = w / 2;
+  const y = h / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-x + r, -y);
+  shape.lineTo(x - r, -y);
+  shape.quadraticCurveTo(x, -y, x, -y + r);
+  shape.lineTo(x, y - r);
+  shape.quadraticCurveTo(x, y, x - r, y);
+  shape.lineTo(-x + r, y);
+  shape.quadraticCurveTo(-x, y, -x, y - r);
+  shape.lineTo(-x, -y + r);
+  shape.quadraticCurveTo(-x, -y, -x + r, -y);
+  return shape;
+}
+
+function bezel(k, face, w, h) {
+  const { B, zone } = k;
+  const housing = rounded(w + 0.12, h + 0.103, 0.083);
+  B.add(new THREE.ExtrudeGeometry(housing, { depth: 0.026, bevelEnabled: false, curveSegments: 5 }), k.M.teal, at(face, 0, 0, -0.037));
+  B.add(new THREE.ShapeGeometry(rounded(w + 0.066, h + 0.066, 0.062), 6), lit('#315F61'), at(face, 0, 0, -0.008));
+  B.add(new THREE.ShapeGeometry(rounded(w + 0.028, h + 0.027, 0.052), 6), lit('#2D765F'), at(face, 0, 0, -0.005));
+  const glow = picture((pen, cw, ch) => {
+    pen.strokeStyle = '#39EFAC';
+    pen.shadowColor = '#2CFFAD';
+    pen.shadowBlur = ch * 0.115;
+    pen.lineWidth = ch * 0.018;
+    pen.beginPath();
+    pen.roundRect(cw * 0.118, ch * 0.15, cw * 0.764, ch * 0.7, ch * 0.08);
+    pen.stroke();
+  }, w + 0.195, h + 0.195, { transparent: true, opacity: 0.64, depthWrite: false, blending: THREE.AdditiveBlending });
+  mesh(zone, plane(w + 0.195, h + 0.195), glow, at(face, 0, 0, 0.001));
+}
+
+function radarScreen(k, base) {
+  const { B, M, zone, screens, parts } = k;
+  const [w, h] = [0.63, 0.464];
+  const face = at(base, 0.018, 0.053, 0.047, FLAT + 0.14);
+  B.add(wedge(w + 0.19, h + 0.09, 0.012, 0.079), M.deckPlate, at(base, 0.018, 0, 0.047));
+  bezel(k, face, w, h);
+  mesh(zone, plane(w, h), screens.radar, face, 'dodgers-radar-plot');
+  const scan = holder(zone, at(face, 0, -h * 0.02, 0.002), 'dodgers-radar-sweep').userData.inner;
+  const range = h * 0.405;
+  scan.add(new THREE.Mesh(plane(range, 0.006).translate(range / 2, 0, 0), M.sweep));
+  scan.add(new THREE.Mesh(new THREE.CircleGeometry(range, 10, -0.34, 0.34), lit('#BDFF8D', { opacity: 0.16 })));
+  scan.add(new THREE.Mesh(new THREE.CircleGeometry(0.012, 10), M.burst));
+  scan.userData = { rest: (t) => -t * 1.8, way: 1 };
+  parts.dials.push(scan);
+
+  const tube = at(face, -0.437, -0.006, -0.013);
+  B.add(drum(0.047, 0.047, 0.48, 12), M.teal, tube);
+  for (const y of [-0.158, 0.003, 0.161]) B.add(drum(0.05, 0.05, 0.011, 12), M.dark, at(tube, 0, y, 0));
+  for (let i = 0; i < 6; i += 1) {
+    lamp(k, at(face, -0.439, -0.174 + i * 0.068, 0.034, Math.PI / 2), 0.013, PAL.pinkLight, i % 3);
+  }
+  B.add(block(0.075, 0.439, 0.031), M.dark, at(face, 0.413, -0.009, -0.008));
+  for (let i = 0; i < 9; i += 1) {
+    B.add(block(0.026, 0.023, 0.007), M.lamp(i % 2 ? PAL.pinkLight : PAL.magenta, i % 3), at(face, 0.413, -0.172 + i * 0.041, 0.013));
+  }
+  for (const y of [-0.117, 0.103]) {
+    B.add(block(0.074, 0.013, 0.007), M.line, at(face, -0.364, y, -0.014));
+    B.add(block(0.04, 0.013, 0.007), M.line, at(face, 0.376, y, -0.014));
+  }
+
+  // Both controls share the sloping hood. Its lip overlaps the far edge of the glass.
+  const hood = at(base, 0.018, 0.072, -0.215);
+  B.add(wedge(0.34, 0.24, 0.026, 0.105), M.teal, hood);
+  const faceTilt = Math.atan2(0.079, 0.24);
+  const badge = at(hood, 0, 0.053, 0.046, FLAT + faceTilt);
+  const outline = triangle(0.118);
+  outline.holes.push(triangle(0.085));
+  B.add(new THREE.ShapeGeometry(outline), lit('#F572C4'), badge);
+  for (const x of [-0.092, 0.092]) {
+    stick(k, at(hood, x, 0.088, -0.062, faceTilt), 0.092, -0.15);
+    B.add(block(0.008, 0.157, 0.006), M.dark, at(badge, x, 0.007, -0.001));
+  }
+}
+
+function radar(k) {
+  const base = bank(k, 1.346, 1.06);
+  radarDome(k, at(base, -0.129, 0, -0.092));
+  redDome(k, at(base, 0.233, 0, 0.172), 0.05);
+  grille(k, at(base, 0.366, 0, -0.111));
+  tiles(k, at(base, 0.332, 0, 0.285), [PAL.red, PAL.orange], 0.076, 0.052);
+  radarScreen(k, bank(k, 1.604, 1.17, 0.77));
 }
 
 ///////////////
-// Building it
+// Building and movement
 ///////////////
 
 export function build({ zones }) {
-  const zone = zones.bridge;
-  const { M, lamps: blinking } = paints();
+  const { M, blinking } = paints();
+  const parts = { dials: [], meters: [], levers: {}, blinking, spin: 1, flare: 0, t: 0 };
   const screens = {
-    strip: picture(drawStrip, 0.22, 0.08),
-    cross: picture(drawCross, 0.2, 0.2),
-    grid: picture(drawGrid, 0.56, 0.3),
-    radar: picture(drawRadar, 0.46, 0.32),
+    dial: picture(drawDial, 0.474, 0.33),
+    strip: picture(drawStrip, 0.46, 0.12),
+    cross: picture(drawCross, 0.29, 0.29),
+    grid: picture(drawGrid, 0.76, 0.30),
+    radar: picture(drawRadar, 0.63, 0.464, { alphaTest: 0.45 }),
+    depart: picture(drawLabel('PULL', '#F0CE8C', '#3F5962'), 0.20, 0.063),
+    home: picture(drawLabel('HOME', '#BCEEB2', '#3F5962'), 0.20, 0.063),
   };
-  const parts = { dials: [], meters: [], levers: {}, burst: null, button: null, blinking, spin: 1, flare: 0, t: 0 };
-  const k = { B: batch(), M, zone, parts, screens };
-  ring(k);
-  props(k);
-  wing(k, 1);
-  wing(k, -1);
-  k.B.into(zone, 'dodgers-console');
+  for (const [name, buildArea] of [
+    ['console', (k) => { shell(k); fascia(k); central(k); portBanks(k); starboardBanks(k); }],
+    ['wings', (k) => { wing(k, -1); wing(k, 1); }],
+    ['radar-banks', radar],
+  ]) {
+    const zone = new THREE.Group();
+    zone.name = `dodgers-${name}`;
+    zones.bridge.add(zone);
+    const B = batch();
+    buildArea({ B, M, zone, parts, screens });
+    B.into(zone);
+  }
   pose(parts);
   return parts;
 }
 
-///////////////
-// Moving it
-///////////////
-
-// Every dial at its resting place for the time, turned on by however far the take-off pull has
-// spun it, and the meter bars rising and falling, jumping while the dials spin.
 function pose(parts) {
-  const whirl = TURNS * TAU * smooth(parts.spin);
-  for (const dial of parts.dials) dial.rotation.z = dial.userData.rest(parts.t) + dial.userData.way * whirl;
+  const turn = TURNS * TAU * smooth(parts.spin);
+  for (const dial of parts.dials) dial.rotation.z = dial.userData.rest(parts.t) + dial.userData.way * turn;
   const kick = Math.sin(clamp(parts.spin) * Math.PI);
-  for (const meter of parts.meters) meter.scale.y = clamp(0.35 + 0.3 * Math.sin(parts.t * 1.3 + meter.userData.at) + 0.6 * Math.abs(Math.sin(parts.spin * 14)) * kick, 0.05, 1);
+  for (const meter of parts.meters) {
+    meter.scale.y = clamp(0.39 + 0.29 * Math.sin(parts.t * 1.3 + meter.userData.at)
+      + 0.54 * Math.abs(Math.sin(parts.spin * 14)) * kick, 0.06, 1);
+  }
 }
 
-// A T-lever pulled toward the room and let back, p from 0 to 1.
-const pull = (lever, p) => {
+function pull(lever, p) {
   lever.userData.inner.rotation.x = REST + PULL * Math.sin(Math.PI * clamp(p));
-};
+}
 
 export const controls = [
   {
@@ -795,7 +1003,7 @@ export const controls = [
     act: 'depart',
     label: 'Main drive lever: take off',
     seconds: 1.1,
-    move: (p, parts) => {
+    move(p, parts) {
       if (!parts?.levers) return;
       pull(parts.levers.depart, p);
       parts.spin = p;
@@ -809,7 +1017,7 @@ export const controls = [
     act: 'home',
     label: 'Return lever: fly home',
     seconds: 0.9,
-    move: (p, parts) => {
+    move(p, parts) {
       if (parts?.levers) pull(parts.levers.home, p);
     },
   },
@@ -820,7 +1028,7 @@ export const controls = [
     act: 'scanner',
     label: 'Radar: look outside',
     seconds: 1.2,
-    move: (p, parts) => {
+    move(p, parts) {
       if (parts) parts.flare = Math.sin(Math.PI * clamp(p));
     },
   },
@@ -828,27 +1036,28 @@ export const controls = [
     id: 'button',
     part: 'dodgers-red-button',
     kind: 'button',
-    label: 'Red button',
+    label: 'Red button: Earth pennant',
     seconds: 0.5,
-    move: (p, parts) => {
-      if (parts?.button) parts.button.position.y = -0.014 * Math.sin(Math.PI * clamp(p));
+    move(p, parts, { on }) {
+      if (!parts?.button) return;
+      parts.button.position.y = -0.014 * Math.sin(Math.PI * clamp(p));
+      const height = smooth(on ? p : 1 - p);
+      parts.pennant.visible = height > 0;
+      parts.pennant.scale.y = height;
     },
   },
 ];
 
-// The lamps blink, each colour and phase out of step with the rest; the radar sweeps and its
-// starburst turns; the dials sway where they rest.
 export function idle(t, parts) {
   if (!parts?.dials) return;
   parts.t = t;
   for (const lamp of parts.blinking.values()) {
     if (!lamp.phase) continue;
     const rate = lamp.phase === 1 ? 2.1 + lamp.seed : 1.3 + lamp.seed * 0.8;
-    lamp.material.color.copy(Math.sin(t * rate + lamp.seed * 9) > -0.35 ? lamp.on : lamp.off);
+    lamp.material.color.copy(Math.sin(t * rate + lamp.seed * 9) > -0.45 ? lamp.on : lamp.off);
   }
   pose(parts);
-  if (parts.burst) {
-    parts.burst.rotation.z = t * 0.5;
-    parts.burst.scale.setScalar(1 + 0.08 * Math.sin(t * 3) + 0.5 * parts.flare);
-  }
+  parts.burst.rotation.y = 0.23 * Math.sin(t * 1.1);
+  parts.burst.rotation.z = 0.18 * Math.sin(t * 0.8);
+  parts.burst.scale.setScalar(1 + 0.065 * Math.sin(t * 3) + 0.18 * parts.flare);
 }

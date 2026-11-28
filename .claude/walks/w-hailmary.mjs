@@ -13,22 +13,73 @@
 // The berth is made here, in the page only (walk-with-berth.mjs), so the walk needs no BERTH; if a
 // bridge already berths the Hail Mary, the real one is boarded.
 import path from 'node:path';
+import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { rep, walkTo, route, until, key, legs, board, closePanel, face, fps } from './common.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { berth } = await import(pathToFileURL(path.join(here, 'walk-with-berth.mjs')).href);
+const rig = process.env.HERDR_WORLD_RIG || (existsSync(path.join(here, 'common.mjs')) ? here : process.cwd());
+const { berth } = await import(pathToFileURL(path.join(rig, 'walk-with-berth.mjs')).href);
+const { rep, walkTo, route, until, key, legs, board, closePanel: closeOnce, face, aim, fps } = await import(pathToFileURL(path.join(rig, 'common.mjs')).href);
 const SHIP = 'hailmary';
 
 // Floors of the room (plan.js DECKS), and where a climb steps out on each deck (LAYOUT.ladder.head).
 const CAR = 0, TOP = 19.7, CONTROL = 19.7, LAB = 16.5, DORM = 13.3, OBS = 10.1;
 const HEAD = [-0.6, 0.62];
 
-export default async ({ page, wait, shot, press }) => {
+// The reply box keeps focus and its window is positioned fixed (no offsetParent), so common.mjs's
+// closePanel counts it closed while it is open and every later stride is swallowed by the window;
+// Esc is pressed until the window itself is hidden.
+const closePanel = async (page) => {
+  await closeOnce(page);
+  for (let k = 0; k < 4; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
+
+// From a seat the head turns only by a mouse drag on the canvas (cabin.js: mousedown sets dragging,
+// each move turns the head by movement * 0.0022). Drag toward a named part until it is on screen,
+// then point at it and say what the hover names.
+const reachFromSeat = async (page, point, name) => {
+  for (let i = 0; i < 8; i += 1) {
+    const err = await page.evaluate((n) => {
+      const { voyage, scene, camera } = window.herdrWorld;
+      const o = (voyage.scene() ?? scene).getObjectByName(n);
+      if (!o) return null;
+      o.updateWorldMatrix(true, true);
+      const v = o.getWorldPosition(o.position.clone());
+      camera.updateMatrixWorld();
+      const c = v.applyMatrix4(camera.matrixWorldInverse);
+      return { yaw: Math.atan2(c.x, -c.z), pitch: Math.atan2(c.y, Math.hypot(c.x, c.z)) };
+    }, name);
+    if (!err) return null;
+    if (Math.abs(err.yaw) < 0.35 && Math.abs(err.pitch) < 0.25) break;
+    await page.mouse.move(640, 400);
+    await page.mouse.down();
+    await page.mouse.move(640 + err.yaw / 0.0022, 400 - err.pitch / 0.0022, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+  }
+  return point(name);
+};
+
+export default async ({ page, wait, shot: capture, press, point }) => {
   await berth(page, SHIP);
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
   await wait(500);
+
+  const shot = async (name) => {
+    const hide = await page.addStyleTag({ content: '#cockpit, #orbit, #tags, #panel { visibility: hidden !important; }' });
+    try {
+      await capture(name);
+    } finally {
+      await hide.evaluate((style) => style.remove());
+    }
+  };
 
   const { leg: logLeg, sum } = legs(page, SHIP);
   // A leg inside counts only once the feet are in the room, not on the porch outside it.
@@ -51,10 +102,38 @@ export default async ({ page, wait, shot, press }) => {
     console.log(`worked ${id}: ${done ? 'yes' : 'NO'}`);
     return done;
   };
+  const usePointed = async (part, id, seated = false) => {
+    if (!seated) await aim(page, part);
+    const spot = await (seated ? reachFromSeat(page, point, part) : point(part));
+    if (spot?.pointing !== id || !spot.screen) throw new Error(`Could not reach ${id} by pointing`);
+    await page.mouse.click(...spot.screen);
+    await wait(360);
+  };
+  const sampleFeed = async (part, label) => {
+    await aim(page, part);
+    await fps(page, label + ', first view');
+    await fps(page, label + ', warm view');
+  };
+  const orbitalState = async (state, picture = null) => {
+    await key(page, 'KeyV');
+    const result = await page.waitForFunction((wanted) => {
+      const scene = window.herdrWorld.voyage.scene();
+      const craft = scene?.children.find((o) => o.userData.spec?.id === 'hailmary');
+      const hull = craft?.userData.parts.exterior;
+      if (!hull) return false;
+      if (wanted === 'three Beetles clear') return hull.probes.slice(0, 3)
+        .every(({ age, craft: probe, dock }) => age !== null && probe.visible && probe.position.distanceTo(dock) > 1);
+      return hull.separation === wanted && hull.tethers.every(({ mesh }) => mesh.visible === (wanted === 1));
+    }, state, { timeout: 20000 }).catch(() => null);
+    if (result) await result.dispose();
+    if (result && picture) await shot(picture);
+    await key(page, 'KeyV');
+    await leg(`orbit confirms ${state === 1 ? 'two taut tethers' : state === 0 ? 'joined hull' : state}`, { ok: !!result });
+  };
   const head = (y) => [HEAD[0], y, HEAD[1]];
 
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch (the gantry\'s foot)', { ok: true }, 'porch');
+  await leg('boarded at the gantry\'s foot, in the lift car', { ok: true }, 'lift');
   await face(page, [0, 9, 0], 0.3);
   await wait(900);
   await shot('hm-1-porch');
@@ -78,7 +157,7 @@ export default async ({ page, wait, shot, press }) => {
   await wait(700);
   await shot('hm-3-control-bank');
   await fps(page, 'Hail Mary: control room, facing the bank');
-  for (const id of ['beetles', 'petrovascope', 'centrifuge']) await work(id, 1200);
+  for (const id of ['petrovascope', 'centrifuge']) await work(id, 1200);
   await work('mission', 1200);
   await closePanel(page);
   await work('reply', 1200);
@@ -90,11 +169,28 @@ export default async ({ page, wait, shot, press }) => {
   await leg('into the lab to the microscope', await route(page, [[0.3, LAB, 0.1], [0.3, LAB, -0.5]], { label: 'microscope' }), 'lab');
   for (let i = 0; i < 3; i += 1) await work('microscope', 1300);
   await leg('down the lab to the xenonite', await route(page, [[-0.6, LAB, -0.5], [-0.6, LAB, -1.6], [-0.4, LAB, -2.1]], { label: 'xenonite' }), 'lab');
+  await leg('through the service bay and into the ribbed bore', await route(page, [
+    [-0.37, LAB, -3.0], [-0.25, LAB, -3.8], [-0.17, LAB, -4.39], [-0.18, 16.575, -5.4],
+  ], { label: 'ribbed bore', tol: 0.16 }), 'lab');
+  await face(page, [0.15, 17.45, -2.6]);
+  await shot('hm-lab-bore');
+  await leg('back out of the bore to the layout selector', await route(page, [
+    [-0.17, 16.575, -4.61], [-0.18, LAB, -4.35], [-0.36, LAB, -3.34], [-0.34, LAB, -1.96],
+  ], { label: 'bore return', tol: 0.16 }), 'lab');
+  await usePointed('hm-lab-layout', 'lab-layout');
+  await page.waitForFunction(() => window.herdrWorld.voyage.scene().getObjectByName('hm-lab-pod')?.visible);
+  await leg('layout selector exposes the pod', { ok: true }, 'lab');
+  await usePointed('hm-lab-layout', 'lab-layout');
+  await page.waitForFunction(() => window.herdrWorld.voyage.scene().getObjectByName('hm-lab-partition')?.visible);
+  await leg('layout selector exposes the partition', { ok: true }, 'lab');
   await work('xenonite', 2600);
   await work('xenonite-wall', 2600);
   await face(page, [0.4, 17.2, -4.0], 0);
   await wait(700);
   await shot('hm-4-lab-xenonite');
+  await usePointed('hm-lab-layout', 'lab-layout');
+  await page.waitForFunction(() => !window.herdrWorld.voyage.scene().getObjectByName('hm-lab-partition')?.visible);
+  await leg('layout selector reopens the aisle', { ok: true }, 'lab');
   await leg('back up the lab', await route(page, [[-0.6, LAB, -1.6], [-0.6, LAB, -0.5], [0.3, LAB, 0.2]], { label: 'lab back' }), 'lab');
   await face(page, [0, 17.4, -3.0], 0);
   await wait(700);
@@ -116,35 +212,58 @@ export default async ({ page, wait, shot, press }) => {
   await key(page, 'Escape');
   await wait(900);
   await leg('along the bay to the far wall and back', await route(page, [[0.4, DORM, -3.8], [0.4, DORM, 0.2]], { label: 'bay' }), 'dorm');
+  await sampleFeed('hm-medical-feed', 'Hail Mary: physical WC.4 monitor');
   await leg('to the ladder head', await walkTo(page, head(DORM), { label: 'dorm head', tol: 0.2 }), 'dorm');
   await climb('down the ladder to the observation room', 'ladder-down-observation', 'observation');
   await leg('to the octagonal window', await walkTo(page, [0.45, OBS, 1.2], { label: 'window' }), 'observation');
   await face(page, [0.45, 11.4, 2.3], 0);
   await wait(900);
   await shot('hm-7-observation-window');
-  await fps(page, 'Hail Mary: observation room, at the window');
-  await leg('round the room', await route(page, [[-1.0, OBS, -0.9], [-1.0, OBS, 0.4]], { label: 'obs round' }), 'observation');
+  await fps(page, 'Hail Mary: observation window, first view');
+  await fps(page, 'Hail Mary: observation window, warm view');
+  await leg('to the observation monitor', await walkTo(page, [0.25, OBS, 0.82], { label: 'CAM. 1', tol: 0.2 }), 'observation');
+  await sampleFeed('hm-observation-monitor', 'Hail Mary: physical observation monitor');
+  // The threshold's jambs close the room across z -0.15 to 0.36 but for the gap between x -0.68 and 0.48: the red hatch lies through it.
+  await leg('through the threshold to the red hatch and back', await route(page, [[-0.1, OBS, 0.9], [-0.1, OBS, -0.3], [-1.0, OBS, -0.9], [-0.1, OBS, -0.3], [-0.1, OBS, 0.5]], { label: 'obs round' }), 'observation');
   await leg('to the ladder head', await walkTo(page, head(OBS), { label: 'obs head', tol: 0.2 }), 'observation');
   await climb('up the ladder to the Medical Bay', 'ladder-up-dorm', 'dorm');
   await climb('up the ladder to the lab', 'ladder-up-lab', 'lab');
   await climb('up the ladder to the control room', 'ladder-up-control', 'control');
   await leg('to the helm', await route(page, [[-0.3, CONTROL, 0.9], [0.45, CONTROL, 0.55]], { label: 'to helm' }), 'control');
+  await face(page, [-0.3, 20.35, -0.3]);
+  await wait(300);
+  const chair = await point('hm-chair');
+  await leg(`chair reachable from where it is sat (pointing ${chair?.pointing})`, { ok: chair?.pointing === 'pilot' });
   await press('pilot');
+  await fps(page, 'Hail Mary: helm as the first seated frames draw');
   await wait(1800);
   const seated = await rep(page);
   await leg(`sat at the helm (${!!seated.sitting})`, { ok: !!seated.sitting });
   await closePanel(page);
   await wait(600);
   await shot('hm-8-helm');
-  await fps(page, 'Hail Mary: seated at the helm');
+  await fps(page, 'Hail Mary: warm seated view with exterior feeds');
+  const throttle = await reachFromSeat(page, point, 'hm-throttle');
+  await leg(`throttle reachable from the seat (pointing ${throttle?.pointing})`, { ok: throttle?.pointing === 'drives' });
   await press('drives');
   await until(page, (r) => r.phase === 'jump', 40000);
   await wait(5000);
   await shot('hm-9-burn');
+  const arrival = await until(page, (r) => r.phase === 'drop', 50000);
+  await leg('watched the live arrival burn', { ok: arrival.phase === 'drop' });
+  if (arrival.phase === 'drop') await shot('hm-orbital-arrival-burn');
   const orbit = await until(page, (r) => r.phase === 'orbit', 150000);
   await leg('took off, the burn, orbit', { ok: orbit.phase === 'orbit' });
   await wait(2000);
   await closePanel(page);
+  await usePointed('hm-centrifuge', 'centrifuge', true);
+  await orbitalState(1, 'hm-spin-gravity');
+  await usePointed('hm-centrifuge', 'centrifuge', true);
+  await orbitalState(0);
+  for (let i = 0; i < 3; i += 1) await usePointed('hm-beetles', 'beetles', true);
+  await orbitalState('three Beetles clear', 'hm-beetles-launched');
+  const navkey = await reachFromSeat(page, point, 'hm-nav-key');
+  await leg(`NAV key reachable from the seat (pointing ${navkey?.pointing})`, { ok: navkey?.pointing === 'home' });
   await press('home');
   const docked = await until(page, (r) => r.phase === 'docked', 200000);
   await leg('home on the NAV key, docked', { ok: docked.phase === 'docked' });

@@ -114,10 +114,10 @@ export const GATE = { half: 0.68, high: 2.1 };
 export const STEP = { half: 0.8, z1: 5.3, y: 0.16 };
 export const CRADLE = { bearings: TANKS.bearings, foot: 1.7, top: 0.75, pad: 0.9 };
 
-// The hull's cameras: the side camera on its boom off the lock module, looking aft along the flank;
+// The hull's cameras: the flank camera on its mount near the shoulder, looking ahead over the tanks;
 // the aft camera on its boom off the forward spine in the gap between the tanks at bearing 120
 // degrees, looking down the spine at the drive with the radiators across the bottom of its picture.
-export const SIDECAM = [4.2, 15.4, -0.15];
+export const SIDECAM = [1.72, 15.15, 2.07];
 export const AFTCAM = [2.25, 19.2, -1.3];
 
 ///////////////
@@ -185,7 +185,8 @@ export const LAYOUT = {
   shaft: { x: 1.15, z: [4.05, 7.0], glassTop: 19.3 },  // the window planes: +x and -x full height, -z up to glassTop
   barrel: { y: DRUM.axis, r: 1.33, z: [DRUM.z[1], 4.13] }, // the airlock barrel, from the inner hatch to the outer
   outer: { z: 4.13, r: 1.2, hinge: 1.0 },                // the outer hatch, on its hinge at +x
-  inner: { z: DRUM.z[1], r: 1.0, ring: 1.18, hinge: -1.06, swing: 1.75 },  // the inner hatch: its opening, its dark bolted ring, its hinge at -x, how far it swings into the control room
+  inner: { z: DRUM.z[1], r: 1.0, ring: 1.18, hinge: -1.06, swing: 1.75, port: { at: [-0.48, 0.44], r: 0.12 } },
+  berthPassage: { z: [4.18, 5.96], half: 1.24, head: 2.55, sill: 0.12 },    // the crystalline sleeve meeting the car at its upper landing
   suit: [-0.95, 20.2, 3.5],                             // the Orlan suit, hung on the airlock's left wall
   cycle: [1.0, 20.75, 3.55],                            // the cycle panel on the right
   // control.js: the control room.
@@ -213,7 +214,7 @@ export const LAYOUT = {
   xenonite: { z: -3.0, x: [-1.5, 1.5] },                // the faceted wall across the lab; Rocky's side beyond
   rockyPod: { at: [0.42, -2.17], r: 0.62 },             // Rocky's pod on the floor this side of the wall, Rocky filling it
   sideHatch: { at: [1.5, 17.55, -2.33], r: 0.55 },      // the large round hatch rim in the +x wall, clear of the glovebox and the xenonite
-  tube: { at: [0, 17.6, -4.6], r: 0.78, deep: 2.4 },    // the round ribbed tube opening in the far end wall
+  tube: { at: [0, 17.55, -4.6], r: 1.04, deep: 2.4 },   // the round ribbed tube with headroom at the walking eye
   // dorm.js: the dormitory, the film's Medical Bay.
   berths: [                                             // three round recesses in a row in the -x wall
     { name: 'YAO', z: -0.75 },
@@ -238,6 +239,21 @@ export const LAYOUT = {
     dorm: [[0.2, 0.4], [0.2, -2.2]],
     observation: [[-0.2, 0.4]],
   },
+};
+
+// Film-facing limits for the part builds. The walk plan changes together with each built
+// sill, so an opening under construction cannot advertise a floor beyond the current room.
+export const REFERENCE_OPENINGS = {
+  labService: {
+    sill: [0, DECKS.lab, LAYOUT.hatchway.z],
+    span: [2 * LAYOUT.hatchway.half, 2.05],
+    corner: LAYOUT.hatchway.corner,
+  },
+  labTube: { axis: LAYOUT.tube.at, reach: LAYOUT.tube.deep, radius: LAYOUT.tube.r },
+  labFwd: { at: [HATCH.x, DECKS.lab, HATCH.z], inner: 0.59, outer: 0.86 },
+  medicalApproach: { at: [HATCH.x, DECKS.lab - SLAB, HATCH.z], radius: 0.96 },
+  observationApproach: { sill: [LAYOUT.octagon.at[0], DECKS.observation, BOXES.observation.z[0]], span: [2.1, 2.1], reach: 1.05 },
+  observationRed: { at: LAYOUT.redHatch.at, inner: LAYOUT.redHatch.r, outer: 0.69 },
 };
 
 ///////////////
@@ -303,6 +319,7 @@ export const HOLE = { kind: 'circle', at: [HATCH.x, HATCH.z], r: HATCH.r + 0.04 
 const { car: K } = LAYOUT;
 const WALKCAR = { x: 0.8, z: [K.z[0], 6.7] };        // the car's floor inside its posts and its gate
 const CALL = { at: [LAYOUT.callBox[0], LAYOUT.callBox[2]], r: 0.2 };
+const LANDING = LAYOUT.berthPassage;
 // How far the gate's strip runs on past the sill. A stride out must land on a floor of the room past
 // the sill to cross to the porch, so the strip is longer than the longest stride: 4.2 m/s at the
 // doorway (the porch's pace, grown) over a frame held to 0.05 s, 0.21 m. The feet never stop on it,
@@ -344,7 +361,7 @@ export const AREAS = {
       id: 'lift',
       name: 'The lift car',
       zone: 'lift',
-      budget: 7500,
+      budget: 8500,
       lights: 2,
       spawn: { at: [0, DECKS.car, 5.6], facing: 0 },
       // The car's floor at the gantry's foot and the same at its top: the car carries the owner
@@ -359,6 +376,7 @@ export const AREAS = {
       anchors: {
         gate: { at: [0, DECKS.car, 6.3], facing: PI },
         top: { at: [0, DECKS.top, 5.0], facing: 0 },
+        passage: { at: [0, DECKS.top, LANDING.z[1] - 0.25], facing: 0 },
       },
     },
     {
@@ -511,16 +529,20 @@ export const PORCH = {
 // is drawn at that rate and not every frame (design.md, performance).
 const O = LAYOUT.octagon.at;
 export const CAMERAS = {
-  side: { at: SIDECAM, look: [7.5, 11.5, -20], fov: 52 },
+  side: { at: SIDECAM, look: [0, 24, 0.65], fov: 63 },
   nose: { at: [0, LENGTH.nose + 0.3, 0], look: [0, 80, 12.7], fov: 60 },
   aft: { at: AFTCAM, look: [0, 1.0, 0], fov: 40, size: [512, 288] },
   octagon: { at: toShip([O[0], O[1], O[2] + 0.1]), look: toShip([O[0] - 3, O[1] + 7, O[2] + 6]), fov: 64, size: [384, 384] },
+};
+export const AIRLOCK_VIEWS = {
+  inner: { eye: [0, LAYOUT.barrel.y + 0.06, LAYOUT.outer.z - 0.075], look: [0, LAYOUT.barrel.y + 0.06, LAYOUT.inner.z], fov: 82 },
+  outer: { eye: [0.08, DECKS.top + 0.48, LANDING.z[1] - 0.13], look: [0, LAYOUT.barrel.y + 0.37, LAYOUT.outer.z], fov: 69 },
 };
 const VIEWS = { aft: CAMERAS.aft, octagon: CAMERAS.octagon };
 export const SCREEN = {
   ...CAMERAS.side,
   views: VIEWS,
-  orbit: { at: [0, LENGTH.nose + 0.3, 0.75], look: [0, 40, 30], fov: 52, views: VIEWS },
+  orbit: { at: [0, 14.6, 2.05], look: [0, 42, 1.5], fov: 62, views: VIEWS },
 };
 
 // The MISSION screen, which shows the sessions; walking further than `reach` from it puts the list away.
@@ -540,7 +562,7 @@ export const STACK = { x: [round(lo[0]), round(hi[0])], y: [round(lo[1]), round(
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  lift: 14000,        // the car, the shaft and its windows, the airlock
+  lift: 14500,        // the car, the shaft and its windows, the crystalline landing and the airlock
   control: 30000,     // the control room
   lab: 26000,         // the lab, Rocky's side and the ladder through it
   dorm: 20000,        // the Medical Bay and the ladder through it

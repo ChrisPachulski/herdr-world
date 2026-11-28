@@ -10,13 +10,14 @@
 // and the beam's look (beam). The transporter room itself, its bell, its pad and its lever, is
 // chambers.js's: the beam hands it `beam` on the room's parts every frame, { energy, leaving,
 // arrived, done }, and the room lowers its bell and lights its pad and columns by it.
-import { THREE, cyl, basic } from '../../../storyboard/rig.js';
+import { THREE, cyl } from '../../../storyboard/rig.js';
 import { ground } from '../stock.js';
 import { DECK_PAD, PADS } from './plan.js';
 import { PAL, TAU, cel, lit, ramp } from './kit.js';
 
 export const SECONDS = 3.6;
-const TINT = '#D6FFB8';                             // the wash at the moment the owner is carried across
+const CUT = 0.5;                                    // the moment the owner crosses between pads
+const TINT = PAL.transporterBeam;
 const RINGS = 5;                                    // the light's rings rising up the column
 const TALL = 2.6;                                   // the column's height over the pad
 
@@ -47,12 +48,22 @@ export function pad(g) {
 function light(r) {
   const group = new THREE.Group();
   group.name = 'dodgers-beam';
-  const sheath = new THREE.Mesh(new THREE.CylinderGeometry(r, r, TALL, 28, 1, true), basic(PAL.limeLit, { additive: true, opacity: 0, side: THREE.DoubleSide, fog: false }));
+  const geometry = new THREE.CylinderGeometry(r, r, TALL, 28, 3, true);
+  const points = geometry.getAttribute('position');
+  const rgba = new Float32Array(points.count * 4);
+  for (let i = 0; i < points.count; i += 1) {
+    const height = points.getY(i) / TALL + 0.5;
+    rgba.set([1, 1, 1, (1 - height) ** 2], i * 4);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+  const material = lit(PAL.limeLit, { additive: true, opacity: 0, side: THREE.DoubleSide });
+  material.vertexColors = true;
+  const sheath = new THREE.Mesh(geometry, material);
   sheath.position.y = TALL / 2;
   group.add(sheath);
   const rings = [];
   for (let i = 0; i < RINGS; i += 1) {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025, 4, 32).rotateX(Math.PI / 2), basic(TINT, { additive: true, opacity: 0, fog: false }));
+    const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025, 4, 26).rotateX(Math.PI / 2), lit(TINT, { additive: true, opacity: 0 }));
     group.add(band);
     rings.push(band);
   }
@@ -98,14 +109,15 @@ export function cockpit(g, m, parts) {
 // pad and thins away. The room's part is handed the beam's strength to light its own pad by.
 export const beam = {
   seconds: SECONDS,
-  cut: 0.5,
+  cut: CUT,
   frame(p, { leaving, arrived, parts, room, done }) {
     const t = p * SECONDS;
     const energy = done ? 0 : ramp(p, 0, 0.2) * (1 - ramp(p, 0.78, 1));
     // The column outside stands where the owner is: before the cut going up, after it coming down.
-    const outside = done ? 0 : energy * ((leaving ? p >= 0.5 : p < 0.5) ? 1 : 0);
+    const atDeck = leaving ? arrived : !arrived;
+    const outside = atDeck ? energy : 0;
     shine(parts?.deckColumn, outside, t);
-    if (parts?.deckHalo) parts.deckHalo.material.opacity = 0.55 + 0.45 * energy;
+    if (parts?.deckHalo) parts.deckHalo.material.opacity = 0.55 + 0.45 * outside;
     const own = room?.chambers;
     if (own) own.beam = { energy, leaving: !!leaving, arrived: !!arrived, done: !!done };
     const fade = done ? 0 : ramp(p, 0.38, 0.49) * (1 - ramp(p, 0.51, 0.64));

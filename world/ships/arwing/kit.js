@@ -10,7 +10,7 @@
 // plain text. No emblem, logo, lettering or character from the games is drawn anywhere; the
 // markings are plain discs, dashes and plates in the source's places and colours.
 import { THREE, std, basic, place, text } from '../../../storyboard/rig.js';
-import { OPEN, BUBBLE, HINGE, STAND, DECK, LANDING, SKIN, SPINE, BLADE, TAILFIN, wingAt } from './plan.js';
+import { OPEN, BUBBLE, HINGE, STAND, DECK, LANDING, SKIN, SPINE, BLADE, TAILFIN, wingAt, WALKER_RISE } from './plan.js';
 
 // The colours. Outside (frames 01-08): the white airframe with grey panel lines and inset plates,
 // the bare metal of the nose cap, the saturated royal blue of the blades with their darker blue
@@ -302,30 +302,34 @@ export function canopyRings(grow = 1, cuts = [], lift = 0) {
 // flat rail along each sill, a bar along each edge of the flat top, a broad band across the top
 // where it breaks down into the front pane, the front pane's two side bars down to the nose, the
 // band across the aft end against the tail fin, and two ribs across the top over and behind the
-// seat. The hull's frame is white and the room's silver; both are built from this one plan, the
-// room's a little thicker, so from the seat the room's covers the hull's seen through the canopy and
-// the two never show as a double frame. `wide` scales the broad parts.
+// seat. The hull uses the full frame. The room's fitting uses a slim translucent profile for the
+// structure above the sill, with the separate exterior frame left out of the window pass.
+const pilotFrame = basic(PAL.teal, { opacity: 0.28, fog: false, depthWrite: false });
 export function canopyFrame(kit, material, thick = 0, wide = 1) {
   const [hx, hy, hz] = HINGE;
   const at = (x, y, z) => [x - hx, y - hy, z - hz];
   const rows = BUBBLE;
+  const pilot = thick > 0;
+  const edgeMaterial = pilot ? pilotFrame : material;
   const rail = 0.07 * wide + thick;
-  const edge = 0.04 + thick;
+  const edge = pilot ? 0.02 : 0.04;
   for (const side of [-1, 1]) {
     for (let i = 0; i + 1 < rows.length; i += 1) {
       const [za, wa, ya, ha, ta] = rows[i];
       const [zb, wb, yb, hb, tb] = rows[i + 1];
       kit.bar(at(side * wa, ya + 0.02, za), at(side * wb, yb + 0.02, zb), rail, rail * 0.6, material, rail);
       const [ea, eb] = [facets(wa, ya, ha, ta)[1], facets(wb, yb, hb, tb)[1]];
-      kit.bar(at(side * ea[0], ea[1], za), at(side * eb[0], eb[1], zb), edge, edge, material, edge);
+      kit.bar(at(side * ea[0], ea[1], za), at(side * eb[0], eb[1], zb), edge, edge, edgeMaterial, edge);
     }
   }
   // The bands across: the aft end, two ribs over the seat and behind it, and the broad one where
   // the flat top breaks down into the front pane.
   const crown = rows.findIndex((row) => row[0] >= 0.95);
-  for (const [z, band] of [[rows[0][0] + 0.03, 0.08], [-1.2, 0.05], [-0.25, 0.05], [rows[crown][0], 0.09]]) {
+  const ends = [[rows[0][0] + 0.03, 0.08], [rows[crown][0], 0.09]];
+  const bands = pilot ? ends : [...ends, [-1.2, 0.05], [-0.25, 0.05]];
+  for (const [z, band] of bands) {
     const [, hw, yb, h, top] = bubbleRows([z]).find((row) => Math.abs(row[0] - z) < 1e-9) ?? rows[crown];
-    kit.put(ribShape(facets(hw, yb, h, top), band * wide + thick, 0.05 + thick), material, new THREE.Matrix4().makeTranslation(-hx, -hy, z - hz));
+    kit.put(ribShape(facets(hw, yb, h, top), pilot ? edge : band * wide, pilot ? edge : 0.05), edgeMaterial, new THREE.Matrix4().makeTranslation(-hx, -hy, z - hz));
   }
 }
 
@@ -376,16 +380,19 @@ export function wingPanel(outline, side = 1, { proud = 0, thick = null } = {}) {
   return solid.done();
 }
 
-// The tail fin (plan.js TAILFIN): its outline in the plane x = 0, as [z, y], each point pushed out
-// either side by a half-thickness running from the root's at its lowest to the top's at its
-// highest, as a closed wedge.
-export function finShape() {
+export function finHalf(z, y) {
   const { outline, root, top } = TAILFIN;
   const ys = outline.map(([, y]) => y);
   const [low, high] = [Math.min(...ys), Math.max(...ys)];
-  const half = (y) => root + (top - root) * ((y - low) / (high - low));
+  const taper = clamp((z + 4.62) / 0.53, 0.14, 1);
+  return taper * (root + (top - root) * ((y - low) / (high - low)));
+}
+
+// The tail fin is a closed wedge that thins at its trailing point.
+export function finShape() {
+  const { outline } = TAILFIN;
   const tris = THREE.ShapeUtils.triangulateShape(outline.map(([z, y]) => new THREE.Vector2(z, y)), []);
-  const at = ([z, y], side) => [side * half(y), y, z];
+  const at = ([z, y], side) => [side * finHalf(z, y), y, z];
   const solid = slabFaces();
   for (const [a, b, c] of tris) {
     solid.face(...[a, b, c].map((k) => at(outline[k], 1)), [1, 0, 0]);
@@ -575,7 +582,7 @@ export const BOOST = { drain: 1.4, fill: 3.0, rise: 0.15, ease: 0.6 };
 // The canopy: how long the feet are on the seat pad before it comes down, how long it takes to
 // come down, how long to pop open on the climb out; and the height under which the feet are on
 // the seat pad (the sill is at 2.66, the pad at 1.50), and how near its middle they stand.
-export const CANOPY = { wait: 0.6, down: 1.6, up: 0.7, pad: 2.0, near: 0.25 };
+export const CANOPY = { wait: 0.6, down: 1.6, up: 0.7, pad: 2.0 + WALKER_RISE, near: 0.25 };
 // The barrel roll's time.
 export const ROLL = 1.1;
 // The twin lasers: how long a pair of bolts takes to reach where they meet ahead of the nose.
@@ -607,10 +614,10 @@ export function fire(t = motion.now, force = false) {
   return true;
 }
 
-// Fire the twin lasers once for the trigger's press `count`; a press fires one pair.
-export function shoot(count = 1, t = motion.now) {
-  if (motion.trigger === count) return false;
-  motion.trigger = count;
+// Controls count presses within a cockpit instance. Shot time feeds the shared exterior effects.
+export function shoot(count = 1, t = motion.now, pressed = motion) {
+  if (pressed.trigger === count) return false;
+  pressed.trigger = count;
   motion.firedAt = t;
   motion.shots += 1;
   return true;
@@ -672,14 +679,14 @@ export function track(t, drive = {}) {
   const now = surge(t - motion.boostAt);
   motion.boost = now.boost;
   motion.meter = now.meter;
-  if (drive.feet) motion.inside = inCockpit(drive.feet);
+  if (drive.seated || drive.feet) motion.inside = !!drive.seated || inCockpit(drive.feet);
   else if (drive.zone !== undefined) motion.inside = drive.zone === 'cockpit';
   let shut = motion.shut;
   if (phase !== 'docked') {
     shut += dt / CANOPY.down;
   } else if (motion.leaving) {
     shut -= dt / CANOPY.up;
-  } else if (drive.feet ? onPad(drive.feet) : motion.inside) {
+  } else if (drive.seated || (drive.feet ? onPad(drive.feet) : motion.inside)) {
     motion.padAt ??= t;
     if (t - motion.padAt >= CANOPY.wait) shut += dt / CANOPY.down;
   } else {

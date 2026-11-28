@@ -23,6 +23,8 @@ const { default: hailmary } = await import('../hailmary.js');
 const { DECKS, LAYOUT, STATE, HELM, PORCH, toShip } = await import('./plan.js');
 const { stage, shine } = await import('./burn.js');
 const { build, doors, inShaft, inCrew } = await import('./hull.js');
+const { beetleStates } = await import('./beetle.js');
+const { systemOf } = await import('../../systems.js');
 
 const plan = hailmary.interior.plan;
 const controls = hailmary.interior.controls;
@@ -257,6 +259,17 @@ test("Hail Mary's airlock gauge reads a full atmosphere on the berth, the lock r
   assert.equal(own.kpa, 101);
 });
 
+test("Hail Mary's closed inner hatch has a glazed opening through the leaf", async () => {
+  const lift = await import('./lift.js');
+  const own = lift.build({ zones: { lift: new THREE.Group(), airlock: new THREE.Group() } });
+  const port = own.inner.getObjectByName('hm-inner-porthole');
+  assert.ok(port?.material.transparent);
+  own.inner.updateWorldMatrix(true, true);
+  const eye = port.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.02, 0.01, 0.5));
+  const ray = new THREE.Raycaster(eye, new THREE.Vector3(0, 0, -1), 0, 0.75);
+  assert.deepEqual(ray.intersectObject(own.inner, true).map(({ object }) => object.name), ['hm-inner-porthole']);
+});
+
 test("Hail Mary's control room has its nine controls, each on a part that is built there", async () => {
   const control = await import('./control.js');
   const ids = ['pilot', 'drives', 'home', 'mission', 'reply', 'beetles', 'petrovascope', 'centrifuge', 'ladder-down-lab'];
@@ -266,14 +279,129 @@ test("Hail Mary's control room has its nine controls, each on a part that is bui
   for (const entry of control.controls) assert.ok(zone.getObjectByName(entry.part), `${entry.id} names ${entry.part}`);
 });
 
-test("Hail Mary's Beetles launch one a press, John to Ringo, and the fifth press stows them all", async () => {
-  const { beetleStates } = await import('./control.js');
-  assert.deepEqual(beetleStates(0, 9).states, ['STOWED', 'STOWED', 'STOWED', 'STOWED']);
-  assert.deepEqual(beetleStates(1, 0.1).states, ['LOADED', 'STOWED', 'STOWED', 'STOWED']);
-  assert.equal(beetleStates(1, 1.0).states[0], 'LAUNCH');
-  assert.ok(beetleStates(1, 3.0).dot > 0 && beetleStates(1, 3.0).dot < 1);
-  assert.deepEqual(beetleStates(4, 9).states, ['AWAY', 'AWAY', 'AWAY', 'AWAY']);
-  assert.deepEqual(beetleStates(5, 0.1).states, ['STOWED', 'STOWED', 'STOWED', 'STOWED']);
+test("Hail Mary's three queued Beetles leave together in orbit and a fifth press stows all four", () => {
+  const room = hailmary.interior.build(new THREE.Scene());
+  const berth = build(new THREE.Group());
+  const orbit = build(new THREE.Group());
+  const launch = controls.find(({ id }) => id === 'beetles');
+  const tick = (t, phase) => hailmary.idle(t, berth, null, room, { phase }, orbit);
+  const probes = orbit.exterior.probes;
+  const displacements = () => probes.map(({ craft, dock }) => craft.position.distanceTo(dock));
+  tick(0, 'docked');
+  for (let count = 1; count <= 3; count += 1) launch.move(0, room, { count });
+  tick(20, 'docked');
+  assert.deepEqual(beetleStates(room.control.beetle.ages).states, ['STOWED', 'STOWED', 'STOWED', 'STOWED']);
+  assert.deepEqual(displacements(), [0, 0, 0, 0]);
+  tick(21, 'orbit');
+  assert.deepEqual(probes.map(({ craft }) => craft.visible), [true, true, true, true]);
+  tick(23.4, 'orbit');
+  assert.deepEqual(beetleStates(room.control.beetle.ages).states, ['LAUNCH', 'LAUNCH', 'LAUNCH', 'STOWED']);
+  assert.ok(displacements().slice(0, 3).every((d) => d > 1));
+  const locations = probes.slice(0, 3).map(({ craft }) => craft.getWorldPosition(new THREE.Vector3()));
+  assert.ok(locations.every((p, i) => locations.slice(i + 1).every((other) => p.distanceTo(other) > 1)));
+  assert.ok(probes.slice(0, 3).every(({ craft, fins }) => craft.visible && fins.every((fin) => fin.scale.y > 0.9)));
+  assert.equal(displacements()[3], 0);
+  assert.ok(berth.exterior.probes.every(({ craft, dock }) => craft.position.equals(dock)));
+  launch.move(0, room, { count: 4 });
+  tick(23.45, 'orbit');
+  tick(24.7, 'orbit');
+  assert.ok(displacements()[3] > 0);
+  tick(29, 'orbit');
+  assert.deepEqual(beetleStates(room.control.beetle.ages).states, ['AWAY', 'AWAY', 'AWAY', 'AWAY']);
+  assert.ok(probes.every(({ craft }) => !craft.visible));
+  launch.move(0, room, { count: 5 });
+  tick(30, 'orbit');
+  assert.deepEqual(displacements(), [0, 0, 0, 0]);
+  assert.ok(probes.every(({ craft }) => craft.visible));
+});
+
+test("Hail Mary's Adrian damage and propulsion spill follow the orbital flight state", () => {
+  const prepare = hailmary.interior.flight.prepareSystem;
+  const normal = systemOf('station/ordinary');
+  assert.equal(prepare(normal, { label: 'Ordinary' }), normal);
+  const destination = prepare(systemOf('station/adrian'), { label: 'Adrian' });
+  assert.equal(destination.planet.name, 'Adrian');
+  assert.equal(destination.planet.hue, 108);
+  const custom = systemOf('station/fieldwork', { planet: { name: 'Adrian', hue: 124 } });
+  assert.equal(prepare(custom, { label: 'Fieldwork' }), custom);
+  const berth = build(new THREE.Group());
+  const orbit = build(new THREE.Group());
+  const scene = new THREE.Scene();
+  const room = hailmary.interior.build(scene);
+  hailmary.idle(1, berth, null, room, { phase: 'drop', flight: 1, planet: destination.planet }, orbit);
+  assert.equal(orbit.exterior.damage.group.visible, false);
+  assert.ok(orbit.drive.group.children.some((child) => child.isPointLight && child.intensity > 0));
+  hailmary.idle(2, berth, null, room, { phase: 'orbit', planet: destination.planet }, orbit);
+  assert.equal(orbit.exterior.damage.group.visible, false);
+  scene.userData.hailmaryStory = 'tank-cut';
+  hailmary.idle(3, berth, null, room, { phase: 'orbit', planet: destination.planet }, orbit);
+  assert.equal(orbit.exterior.damage.group.visible, true);
+  assert.equal(berth.exterior.damage.group.visible, false);
+  assert.ok(orbit.exterior.damage.positions.array.some((v) => v !== 0));
+  hailmary.idle(4, berth, null, room, { phase: 'orbit', planet: normal.planet }, orbit);
+  assert.equal(orbit.exterior.damage.group.visible, false);
+  hailmary.idle(5, berth, null, room, { phase: 'docked', planet: destination.planet }, orbit);
+  assert.equal(orbit.exterior.damage.group.visible, false);
+  assert.equal(orbit.drive.group.visible, false);
+});
+
+test("Hail Mary's orbital hull holds two taut tethers from first separation until return", () => {
+  const room = hailmary.interior.build(new THREE.Scene());
+  const berth = build(new THREE.Group());
+  const orbit = build(new THREE.Group());
+  const tick = (t, phase) => hailmary.idle(t, berth, null, room, { phase }, orbit);
+  tick(0, 'orbit');
+  controls.find(({ id }) => id === 'centrifuge').move(0, room, { count: 1 });
+  for (let i = 1; i <= 200; i += 1) {
+    tick(i * 0.05, 'orbit');
+    const { crew, tethers } = orbit.exterior;
+    assert.ok(crew.position.length() > 0);
+    assert.equal(berth.exterior.crew.position.length(), 0);
+    for (const { mesh, driveAnchor, crewAnchor } of tethers) {
+      assert.equal(mesh.visible, true);
+      mesh.updateMatrix();
+      assert.ok(new THREE.Vector3(0, -0.5, 0).applyMatrix4(mesh.matrix).distanceTo(driveAnchor) < 1e-6);
+      assert.ok(new THREE.Vector3(0, 0.5, 0).applyMatrix4(mesh.matrix).distanceTo(crewAnchor.clone().applyMatrix4(crew.matrix)) < 1e-6);
+    }
+  }
+  assert.equal(orbit.exterior.crew.rotation.z, -Math.PI / 2);
+  tick(10.05, 'lift');
+  assert.equal(orbit.exterior.crew.position.length(), 0);
+  assert.ok(orbit.exterior.tethers.every(({ mesh }) => !mesh.visible));
+});
+
+test("Hail Mary's lab opens onto the service bay and bore, with collision following the chosen layout", () => {
+  const scene = new THREE.Scene();
+  const room = hailmary.interior.build(scene);
+  const press = (id, count) => controls.find((entry) => entry.id === id).move(0, room, { count });
+  const tick = (t) => hailmary.idle(t, null, null, room, {});
+  const at = (x, z) => standAt(scene.userData.floorplan, x, z, DECKS.lab);
+  tick(0);
+  assert.ok(at(0.43, -2.47));
+  assert.deepEqual(missedJoins([
+    ['bench to service frame', scene.userData.floorplan, DECKS.lab, [-0.3, -1.7], [-0.3, -3.8]],
+    ['service frame into bore', scene.userData.floorplan, DECKS.lab, [-0.2, -3.8], [-0.2, -5.4]],
+  ]), []);
+  press('xenonite', 1);
+  tick(0.5);
+  assert.equal(room.control.podAssembly.visible, true);
+  assert.equal(room.lab.shell.visible, false);
+  press('lab-layout', 1);
+  tick(1);
+  assert.equal(room.control.podAssembly.visible, false);
+  assert.equal(room.lab.shell.visible, true);
+  assert.equal(at(0.43, -2.47), null);
+  assert.ok(at(-0.55, -2.47));
+  press('lab-layout', 2);
+  tick(1.5);
+  assert.equal(room.lab.shell.visible, false);
+  assert.equal(room.lab.xenonite.visible, true);
+  assert.equal(at(0, -3.15), null);
+  assert.ok(at(0, -3.8));
+  press('lab-layout', 3);
+  tick(2);
+  assert.ok(at(0, -3.15));
+  assert.equal(room.lab.lit, true);
 });
 
 test("Hail Mary's centrifuge stays locked on the berth and spins up only in orbit", async () => {
@@ -292,6 +420,57 @@ test("Hail Mary's centrifuge stays locked on the berth and spins up only in orbi
   assert.equal(own.fuge.k, 0);
 });
 
+test("Hail Mary's observation camera updates its physical screen on view and holds between ticks", () => {
+  const scene = new THREE.Scene();
+  const room = hailmary.interior.build(scene);
+  const monitor = scene.getObjectByName('hm-observation-monitor');
+  const legend = scene.getObjectByName('hm-observation-camera-legend');
+  const zone = monitor.parent;
+  const view = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 100);
+  view.position.set(0.8, 11.55, 0.88);
+  const point = (x, z) => {
+    view.lookAt(x, 11.55, z);
+    view.updateMatrixWorld();
+  };
+  scene.updateMatrixWorld(true);
+  const outerTarget = new THREE.WebGLRenderTarget(16, 16);
+  let target = outerTarget;
+  let captures = 0;
+  const renderer = {
+    xr: { enabled: false },
+    shadowMap: { autoUpdate: true },
+    info: { autoReset: true },
+    autoClear: true,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget: (next) => { target = next; },
+    render: (root, camera) => {
+      assert.equal(target.texture, monitor.material.map);
+      assert.equal(monitor.visible || legend.visible, false);
+      captures += 1;
+      root.onBeforeRender(renderer, root, camera, target);
+    },
+  };
+  const draw = () => scene.onBeforeRender(renderer, scene, view, target);
+  point(-1, 0.88);
+  draw();
+  assert.equal(captures, 0);
+  point(1.55, 0.88);
+  draw();
+  draw();
+  assert.equal(captures, 1);
+  hailmary.idle(0.25, null, null, room);
+  zone.visible = false;
+  draw();
+  assert.equal(captures, 1);
+  zone.visible = true;
+  draw();
+  assert.equal(captures, 2);
+  assert.equal(target, outerTarget);
+  assert.equal(monitor.visible && legend.visible, true);
+  outerTarget.dispose();
+});
+
 ///////////////
 // Probed as a judge probes it
 ///////////////
@@ -299,7 +478,7 @@ test("Hail Mary's centrifuge stays locked on the berth and spins up only in orbi
 const { kit } = await import('../../../storyboard/shipkit.js');
 const NEAR = 0.1;                                   // the camera's near plane (world/main.js)
 const CELL = 0.25;
-const REACH = { x: [-3, 3], y: [-0.5, 23.5], z: [-5, 8] };
+const REACH = { x: [-3, 3], y: [-0.5, 23.5], z: [-7.3, 8] };
 
 // Everything drawn in the rooms with the car at the deck, its gate open, or at the top, the outer
 // hatch open, the ship on its berth: its faces as triangles in a grid of 0.25 m cells.

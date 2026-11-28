@@ -18,7 +18,7 @@ import { createRing } from './wall.js';
 import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
-import { tickBays } from './bays.js';
+import { tickBays, doorOpen } from './bays.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -45,7 +45,7 @@ const fleet = createFleet(deck, () => {
 crew = createCrew(scene, fleet, camera);
 let hud = null;
 let voyage = null;
-const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk());
+const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []));
 const podium = createPodium({ deck, renderer, camera, walker, seen: () => !voyage?.scene() });
 // The hangar is drawn with its glow; `?glow=0` draws it plain, to compare.
 const glowing = new URLSearchParams(window.location.search).get('glow') !== '0';

@@ -11,7 +11,7 @@
 // command module opposite the spoke, its flight deck and its comms room. This file puts together
 // the hull and the inside from the files in endurance/ beside it, each of which builds one part;
 // plan.js there is the floor plan every part is placed by and how the rooms, built at GROW times the
-// hull, line up with it, and design.md there says which frames of the film each part follows. It is
+// hull, line up with it. design.md records the frame measurements and builder handoff. It is
 // flown from inside: the owner stays aboard, and the hangar, the run through the wormhole and the
 // system are seen through the cockpit's window (interior.flight).
 import { build as hull, turn, PAINT, ACCENT } from './endurance/hull.js';
@@ -32,6 +32,9 @@ const inside = rooms([
   ['hab', habitat],
   ['lab', lab],
 ], { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+
+// The materials used to batch the static fittings in each room.
+let fixedMaterials;
 
 // The hull, told where the rooms lie in it, so that from inside them its walked modules are left
 // out of what the windows show; and the gantry and the Ranger's hatch.
@@ -60,8 +63,8 @@ export default {
     // by zone, so each room is drawn in a few calls.
     build(scene, m) {
       const parts = inside.inside(scene, m);
-      const statics = new Set(Object.values(surfaces()));
-      for (const zone of scene.children) if (zone.userData.zone) merge(zone, statics);
+      fixedMaterials ??= new Set(Object.values(surfaces()));
+      for (const zone of scene.children) if (zone.userData.zone) merge(zone, fixedMaterials);
       return parts;
     },
     entry: 'walk',
