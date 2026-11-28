@@ -25,7 +25,7 @@ const RUN = 3840;                                                               
 const STREAKS = 2600;                                                                         // the dense yellow streaks of the gate lane
 const STARS = 1600;                                                                           // the still field of stars
 const SKY = 5000;                                                                             // and how far off they are
-const EXIT = { y: 0, from: 420, to: -180 };                                                   // the exit gate, dead ahead, flown through
+const EXIT = { y: 0, from: 690, to: -90 };                                                    // the exit gate, still ahead at peak flash
 const LANE = { lines: 6, from: 40, to: 1750, every: 14, r: 150, dot: 1.6 };                    // the beacons' dotted lines: how many, from and to how far before the gate, a dot every `every`, how far out, a dot's size
 
 // The gate's yellow girders; its rim's olive-yellow modules and their dark collars; the dark wires
@@ -70,21 +70,26 @@ export function stage(p, outbound = true) {
   const entry = closing(q);
   const chase = SECONDS * (0.05 * q + 0.3 * k * k * k);
   const membrane = ease(0.08, 0.28, q) * (1 - ease(0.315, 0.34, q));
-  const flash = 0.9 * bump(0.3, 0.316, 0.345, q) + 0.45 * bump(0.82, 0.845, 0.86, q);
+  const burst = bump(0.8, 0.845, 0.868, q);
+  const flash = 0.9 * bump(0.3, 0.316, 0.345, q) + 0.69 * bump(0.819, 0.845, 0.869, q);
   const tunnel = ease(0.31, 0.35, q) * (1 - ease(0.8, 0.845, q));
   const travel = RUN * clamp((q - 0.31) / 0.54);
   const roll = 0.2 * SECONDS * q;
   const tint = clamp((q - 0.34) / 0.48);
-  const exit = EXIT.from + (EXIT.to - EXIT.from) * clamp((q - 0.8) / 0.07);
+  const exit = EXIT.from + (EXIT.to - EXIT.from) * clamp((q - 0.8) / 0.073);
   const out = ease(0.78, 0.81, q) * (1 - ease(0.86, 0.88, q));
   const stars = clamp(1 - 0.7 * ease(0.3, 0.34, q) + 0.7 * ease(0.84, 0.88, q));
-  return { approach, entry, chase, membrane, flash, tunnel, travel, roll, tint, exit, out, stars, outbound };
+  return { approach, entry, chase, membrane, flash, tunnel, travel, roll, tint, exit, out, burst, stars, outbound };
 }
 
 // How the jump lights a room that looks out on it: how bright, and in what colour.
 export function shine(p) {
-  const { approach, tunnel, flash } = stage(p);
-  return { amount: Math.min(1, 0.1 * approach + 0.6 * tunnel + flash), color: '#F2D36B' };
+  const { approach, tunnel, flash, burst } = stage(p);
+  return {
+    amount: Math.min(1, 0.15 * approach + 0.45 * tunnel + flash + 0.4 * burst),
+    color: flash > 0.08 ? '#FFE9AD' : '#F2D36B',
+    flash: Math.max(flash, burst),
+  };
 }
 
 ///////////////
@@ -128,13 +133,15 @@ varying vec2 vAt;
 void main() {
   float r = length(vAt) / radius;
   float a = atan(vAt.y, vAt.x);
-  float swirl = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - phase * 2.4);
-  float lanes = 0.5 + 0.5 * sin(a * 7.0 - r * 16.0 + phase * 1.7);
-  float heart = 1.0 - smoothstep(0.0, 0.45, r);
-  float lip = smoothstep(0.9, 1.0, r);
-  vec3 colour = mix(vec3(0.36, 0.32, 0.62), vec3(0.97, 0.95, 1.0), clamp(swirl * 0.7 + heart * 0.8, 0.0, 1.0));
-  float lit = 0.3 + 0.6 * swirl * (0.4 + 0.6 * lanes) + 0.6 * heart + 0.3 * lip;
-  colour = mix(colour * lit, vec3(1.6), white);
+  float curve = a + 2.1 * r + 0.28 * sin(a * 3.0 - phase);
+  float curl = 0.5 + 0.5 * sin(curve * 5.0 - phase * 2.1 + sin(r * 13.0 - a));
+  float filaments = 0.5 + 0.5 * sin(curve * 11.0 - r * 24.0 + phase * 1.7);
+  float cloud = 0.5 + 0.5 * sin(r * 19.0 + a * 2.0 - phase * 2.7);
+  float heart = 1.0 - smoothstep(0.04, 0.63, r + 0.1 * sin(a * 3.0 + phase));
+  float lip = smoothstep(0.83, 1.0, r);
+  float lit = 0.33 * curl + 0.27 * filaments * cloud + 0.8 * heart + 0.22 * lip;
+  vec3 colour = mix(vec3(0.22, 0.16, 0.43), vec3(1.04, 0.99, 1.12), clamp(lit, 0.0, 1.0));
+  colour = mix(colour, vec3(1.6), white);
   gl_FragColor = vec4(colour * glow, 1.0);
 }`;
 
@@ -183,22 +190,31 @@ attribute vec3 streak;
 uniform float travel;
 uniform float roll;
 varying float vFade;
+varying vec2 vStroke;
 void main() {
-  float ahead = mod(streak.z * ${LONG.toFixed(1)} - travel * 2.2, ${LONG.toFixed(1)});
+  float local = step(0.68, fract(streak.z * 71.71));
+  float depth = mix(${LONG.toFixed(1)}, 550.0, local);
+  float ahead = mod(streak.z * depth - travel * 2.2, depth);
   float a = streak.x + roll;
   vec2 round_ = vec2(cos(a), sin(a)) * (8.0 + streak.y * ${(TUBE.r - 8.6).toFixed(1)});
   vec2 side = vec2(-sin(a), cos(a));
   vec3 at = vec3(round_ + side * position.x, position.z - ahead + ${BEHIND.toFixed(1)});
-  vFade = (0.35 + 0.65 * fract(streak.z * 7.31)) * smoothstep(0.0, 80.0, ahead) * (1.0 - smoothstep(${(LONG * 0.6).toFixed(1)}, ${LONG.toFixed(1)}, ahead));
+  vFade = (0.35 + 0.65 * fract(streak.z * 7.31)) * smoothstep(-15.0, 28.0, ahead) * (1.0 - smoothstep(depth * 0.6, depth, ahead));
+  vStroke = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
 }`;
 const streakFragment = `
 uniform float tunnel;
 uniform float tint;
 varying float vFade;
+varying vec2 vStroke;
 void main() {
   vec3 colour = mix(vec3(0.98, 0.86, 0.3), vec3(1.0, 0.96, 0.62), tint);
-  gl_FragColor = vec4(colour * vFade * tunnel * 1.1, 1.0);
+  float across = abs(vStroke.x * 2.0 - 1.0);
+  float core = 1.0 - smoothstep(0.06, 0.47, across);
+  float halo = 1.0 - smoothstep(0.1, 1.0, across);
+  float taper = smoothstep(0.0, 0.21, vStroke.y) * (1.0 - smoothstep(0.7, 1.0, vStroke.y));
+  gl_FragColor = vec4(colour * (0.34 * halo + core) * taper * vFade * tunnel, 1.0);
 }`;
 
 // The lane's wall itself: barely there, so the lane reads black between its streaks (frame 41), a fine grain of long lines running along it that rolls with the
@@ -245,6 +261,34 @@ void main() {
   gl_FragColor = vec4(colour * lit * glow, 1.0);
 }`;
 
+// Stagger the radial streaks in angle and range, with compact cores inside wider soft halos.
+const exitFragment = `
+uniform float burst;
+uniform float phase;
+varying vec2 vAt;
+float noise(float n) { return fract(sin(n * 71.71 + 4.13) * 4375.17); }
+float rays(float angle, float radius, float count, float speed, float seed) {
+  float sector = angle * count;
+  float index = mod(floor(sector), count);
+  float width = 0.075 + 0.15 * noise(index + seed);
+  float line = abs(fract(sector) - 0.5);
+  float core = 1.0 - smoothstep(width * 0.28, width, line);
+  float halo = exp(-pow(line / (width * 2.35), 2.0));
+  float cells = radius * (6.0 + 5.0 * noise(index + seed + 27.0)) - phase * speed;
+  float piece = fract(cells + noise(index + seed + 9.0));
+  float length_ = 0.33 + 0.44 * noise(index + seed + floor(cells) * 17.0);
+  float dash = smoothstep(0.01, 0.16, piece) * (1.0 - smoothstep(length_ - 0.12, length_, piece));
+  return (core * 0.75 + halo * 0.51) * dash;
+}
+void main() {
+  float r = length(vAt);
+  float a = atan(vAt.y, vAt.x) / 6.2831853 + 0.5;
+  float edge = smoothstep(0.18, 0.27, r) * (1.0 - smoothstep(0.73, 1.0, r));
+  float streaks = rays(a, r, 146.0, 3.1, 1.0) + 0.65 * rays(a, r, 103.0, 4.6, 213.0);
+  float bloom = exp(-max(0.0, r - 0.17) * 8.4) * (1.0 - smoothstep(0.64, 1.0, r));
+  gl_FragColor = vec4(vec3(1.0, 0.76, 0.30) * (streaks * edge * 1.55 + bloom * 1.22) * burst, 1.0);
+}`;
+
 ///////////////
 // Making it
 ///////////////
@@ -289,6 +333,25 @@ function girder(parts, [ax, ay], [bx, by], z, thick, colour) {
   parts.push([long, thick, thick, [(ax + bx) / 2, (ay + by) / 2, z], Math.atan2(by - ay, bx - ax), colour]);
 }
 
+function truss(parts, [ax, ay], [bx, by], depth, bays, thick) {
+  const span = Math.hypot(bx - ax, by - ay);
+  const nx = (ay - by) / span;
+  const ny = (bx - ax) / span;
+  const edge = (u, side) => [ax + u * (bx - ax) + side * depth * nx, ay + u * (by - ay) + side * depth * ny];
+  for (const side of [-1, 1]) {
+    girder(parts, edge(0, side), edge(1, side), 0, thick, COLOURS.frame);
+    girder(parts, edge(0, side), edge(1, side), -thick * 2, thick, COLOURS.rim);
+  }
+  for (let i = 0; i <= bays; i += 1) {
+    const u = i / bays;
+    girder(parts, edge(u, -1), edge(u, 1), 0, thick * 0.65, COLOURS.rim);
+    if (i < bays) {
+      const side = i % 2 ? 1 : -1;
+      girder(parts, edge(u, side), edge((i + 1) / bays, -side), 0, thick * 0.55, COLOURS.frame);
+    }
+  }
+}
+
 // The gate (frame 42): its ring of 32 olive-yellow rim modules between the inner and outer radius,
 // two knobs on the face of each and a dark collar where each meets the next; and the long yellow
 // girders that hold it: a heavy twin beam in from the left to its top, a pair of long tubes in from
@@ -311,13 +374,11 @@ function frameParts() {
   const top = [0, RING.outer + 2];
   const foot = [0, -RING.outer - 2];
   const point = [RING.outer * 1.55, -RING.outer * 0.1];
-  for (const dz of [-2.5, 2.5]) girder(parts, [-320, RING.outer + 18], [top[0] - 4, top[1] + 3], dz, 4.5, COLOURS.frame);
+  truss(parts, [-320, RING.outer + 18], [-4, top[1] + 3], 3.8, 18, 2.8);
   girder(parts, [-90, RING.outer + 13], [-60, RING.outer + 10], 0, 9, COLOURS.rim);
-  for (const [dy, dz] of [[0, -3], [-6, 3]]) girder(parts, [-320, -8 + dy], [foot[0] - 2, foot[1] + dy / 2], dz, 3.6, COLOURS.frame);
-  for (const off of [-1.6, 1.6]) {
-    girder(parts, [top[0] + 2, top[1] + off], [point[0], point[1] + off], 0, 1.4, COLOURS.frame);
-    girder(parts, [point[0], point[1] + off], [foot[0] + 2, foot[1] + off], 0, 1.4, COLOURS.frame);
-  }
+  truss(parts, [-320, -11], [-2, foot[1] - 1.5], 3.4, 16, 2.5);
+  truss(parts, [2, top[1]], point, 2.0, 7, 1.4);
+  truss(parts, point, [2, foot[1]], 2.0, 7, 1.4);
   girder(parts, [point[0] - 20, point[1] + 30], [point[0] + 18, point[1] + 52], 0, 0.8, COLOURS.frame);
   for (let i = 0; i < 6; i += 1) {
     const x = -300 + i * 48;
@@ -390,16 +451,19 @@ function bandGeometry() {
 function streakGeometry() {
   const lines = [];
   const seeds = [];
+  const uv = [];
   for (let i = 0; i < STREAKS; i += 1) {
     const seed = [hash(i * 3 + 1) * Math.PI * 2, Math.sqrt(hash(i * 3 + 2)), hash(i * 3 + 3)];
     const long = 60 + 260 * hash(i * 3 + 4);
-    const w = 0.15 + 0.5 * hash(i * 3 + 5);
+    const w = 0.30 + 0.65 * hash(i * 3 + 5);
     lines.push(-w, 0, 0, w, 0, 0, w, 0, -long, -w, 0, 0, w, 0, -long, -w, 0, -long);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
     for (let k = 0; k < 6; k += 1) seeds.push(...seed);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
   geometry.setAttribute('streak', new THREE.Float32BufferAttribute(seeds, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return geometry;
 }
 
@@ -477,6 +541,13 @@ export function create({ outbound = true } = {}) {
     carried.add(mesh);
   }
 
+  const burstMaterial = glowing({ burst: { value: 0 }, phase: { value: 0 } }, glowVertex, exitFragment);
+  const burst = new THREE.Mesh(end.geometry, burstMaterial);
+  burst.scale.set(590, 590, 1);
+  burst.frustumCulled = false;
+  burst.renderOrder = 3;
+  carried.add(burst);
+
   // The still stars, behind everything else.
   const field = starField();
   const still = new THREE.Points(field, new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 1, depthWrite: false, toneMapped: false }));
@@ -504,9 +575,12 @@ export function create({ outbound = true } = {}) {
       const now = stage(p, way);
       const q = clamp(p);
       if (camera) carried.position.copy(at.setFromMatrixPosition(camera.matrixWorld));
+      else carried.position.set(0, 0, 0);
       entry.position.set(0, 0, -now.entry);
       entry.visible = now.entry > -200;
       exit.position.set(0, EXIT.y, -now.exit);
+      const flare = 1 + 0.27 * now.burst;
+      exit.scale.set(flare, flare, 1);
       exit.visible = now.out > 0.001;
       lamps.material.uniforms.chase.value = now.chase;
       entrySheen.uniforms.glow.value = now.membrane;
@@ -527,9 +601,13 @@ export function create({ outbound = true } = {}) {
       glowMaterial.uniforms.glow.value = (0.25 + 0.35 * now.tint) * now.tunnel;
       glowMaterial.uniforms.tint.value = now.tint;
       end.visible = bands.visible;
+      burst.visible = now.burst > 0.001 && now.exit > 1;
+      burst.position.set(0, EXIT.y, -now.exit + 0.1);
+      burstMaterial.uniforms.burst.value = now.burst;
+      burstMaterial.uniforms.phase.value = q * SECONDS;
       still.material.opacity = now.stars;
       still.visible = now.stars > 0.001;
-      wash.material.opacity = Math.min(1, now.flash);
+      wash.material.opacity = now.flash * (1 - 0.62 * now.burst);
       wash.visible = now.flash > 0.001;
     },
     dispose() {
@@ -547,6 +625,7 @@ export function create({ outbound = true } = {}) {
       wallMaterial.dispose();
       streakMaterial.dispose();
       end.geometry.dispose();
+      burstMaterial.dispose();
       glowMaterial.dispose();
       field.dispose();
       still.material.dispose();

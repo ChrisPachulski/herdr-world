@@ -18,8 +18,8 @@ import { THRESHOLD, PORCH, HELM, HULL_SEAT, BUDGET, MONITOR, CLIMB, EYE } from '
 import * as hangar from './bebop/hangar.js';
 import * as living from './bebop/living.js';
 import * as bridge from './bebop/bridge.js';
-import { create as gateJump } from './bebop/gate.js';
-import { surfaces, merge } from './bebop/kit.js';
+import { create as gateJump, shine } from './bebop/gate.js';
+import { surfaces, merge, gateLight } from './bebop/kit.js';
 
 // Every part of the inside, built in this order.
 const inside = rooms([
@@ -27,6 +27,24 @@ const inside = rooms([
   ['living', living],
   ['bridge', bridge],
 ], { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+
+// Only the bridge of the ship being flown receives the gate scene's light.
+let lightInFlight;
+function createJump(options) {
+  const effect = gateJump(options);
+  return {
+    ...effect,
+    frame(p, camera, outbound) {
+      effect.frame(p, camera, outbound);
+      lightInFlight?.(shine(p));
+    },
+    dispose() {
+      lightInFlight?.();
+      lightInFlight = undefined;
+      effect.dispose();
+    },
+  };
+}
 
 export default {
   id: 'bebop',
@@ -45,6 +63,7 @@ export default {
       const parts = inside.inside(scene, m);
       const statics = new Set(Object.values(surfaces()));
       for (const zone of scene.children) if (zone.userData.zone) merge(zone, statics);
+      parts.gateLight = gateLight(scene.getObjectByName('zone:bridge'));
       return parts;
     },
     entry: 'walk',
@@ -67,12 +86,17 @@ export default {
     monitor: { at: MONITOR, reach: 6 },
     // Flown through the bridge's glass: her own flight deck and bow in what it shows, and the
     // hyperspace gate ahead, its lane and the far side.
-    flight: { view: 'windows', create: gateJump, hull: true, dip: 0.08 },
+    flight: { view: 'windows', create: createJump, hull: true, dip: 0.08 },
   },
   // The inside's own motion; and the hull's, by what the ship is doing: the gate, the nozzles' glow
   // and the exhaust beams at a burn, the fin-tip lamps.
   idle(t, parts, fittings, inner, drive = {}) {
     driveHull(parts, drive, t);
     inside.idle(t, inner, drive);
+    if (inner && drive.phase === 'jump') lightInFlight = inner.gateLight;
+    else if (lightInFlight && lightInFlight === inner?.gateLight) {
+      lightInFlight();
+      lightInFlight = undefined;
+    }
   },
 };

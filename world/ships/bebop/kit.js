@@ -12,7 +12,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { PANES, BAY, NOSE } from './plan.js';
+import { PANES, BAY, BAY_NOTCH, NOSE } from './plan.js';
 
 const TAU = Math.PI * 2;
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
@@ -373,11 +373,31 @@ export function panes(parent, { out = 0.02 } = {}) {
     const n = unit(cross(sub(b, a), sub(d, a)));
     const lift = (p) => [p[0] + n[0] * out, p[1] + n[1] * out, p[2] + n[2] * out];
     const into = bin();
-    quad(into, [a, b, c, d].map(lift), [0, 0, 1]);
+    if (i === 1) {
+      const sill = [(a[0] + b[0]) / 2, a[1], a[2]];
+      quad(into, [a, sill, BAY_NOTCH, d].map(lift), n);
+      quad(into, [sill, b, c, BAY_NOTCH].map(lift), n);
+    } else {
+      quad(into, corners.map(lift), n);
+    }
     const made = mesh(parent, into, basic('#A8C8D8', { opacity: 0.12, fog: false, side: THREE.DoubleSide }), `bebop-window-${i}`);
     made.userData.outside = 'window';
     return made;
   });
+}
+
+// Light from the gate enters at the forward glass and falls across the consoles and seat.
+export function gateLight(zone) {
+  const light = new THREE.DirectionalLight(LAMPS.gate, 0);
+  light.position.set(-0.7, BAY.head + 0.84, BAY.corners[1][1] + 0.6);
+  light.target.position.set(0, BAY.sill, -3);
+  light.visible = false;
+  zone.add(light, light.target);
+  return ({ amount, color, flash } = { amount: 0, flash: 0 }) => {
+    light.visible = amount > 0.01;
+    light.intensity = 0.65 * amount + 4.8 * flash;
+    if (color) light.color.set(color);
+  };
 }
 
 // A ring frame round a circle: a round doorway's frame, a porthole's rim, the ring of a wheel. Its
@@ -535,6 +555,20 @@ export function weep(pen, w, h, count = 8, seed = 0) {
   }
 }
 
+// Chips and handling marks on the meeting edges of a painted panel.
+export function seamWear(pen, w, h, seed) {
+  for (let i = 0; i < 40; i += 1) {
+    const along = hash(seed + i * 4.19);
+    const edge = hash(seed + i * 6.7) ** 2 * 11;
+    const side = i % 4;
+    const x = side < 2 ? w * along : side === 2 ? edge : w - edge;
+    const y = side > 1 ? h * along : side === 0 ? edge : h - edge;
+    const length = 1 + 5 * hash(seed + i * 2.7);
+    pen.fillStyle = i % 3 ? 'rgba(29, 24, 17, 0.23)' : 'rgba(214, 207, 181, 0.26)';
+    pen.fillRect(x - (side < 2 ? length : 1) / 2, y - 0.5, side < 2 ? length : 1, side < 2 ? 1 : length);
+  }
+}
+
 // One metre of deck plate in `base`: worn diamond plate, the seams of its plates, scuffs, oil.
 export function deckPlate(pen, w, h, base = COLOURS.deck) {
   pen.fillStyle = base;
@@ -579,7 +613,7 @@ export function wallPlate(pen, w, h, base = COLOURS.hangarWall) {
     pen.fill();
   }
   weep(pen, w, h, 3, 41);
-  grime(pen, w, h, 0.55, 10, 61);
+  seamWear(pen, w, h, 61);
 }
 
 // The black-and-yellow of a hazard band, worn.
