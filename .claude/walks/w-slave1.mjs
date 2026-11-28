@@ -6,7 +6,7 @@
 // pointing at it, take off with the flight controls (the swing to upright, the jump, orbit), the
 // targeting scope's look outside, home with the nav computer, then stand up and walk back out down
 // the ladder, through the hold and down the ramp. Four pictures for the contact set.
-import { rep, walkTo, route, until, key, legs, fps, board, closePanel, face, aim } from './common.mjs';
+import { rep, walkTo, route, until, key, legs, fps, board, face, aim } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
 
 const HOLD = 2.0;
@@ -17,7 +17,20 @@ const HOLD_Y = HOLD;
 const SECOND = { stand: [0.35, 4.5, 3.65] };
 const HELM = { seat: [-0.5, 4.5, 4.6], stand: [-0.5, 4.5, 3.75] };
 
-export default async ({ page, wait, shot, press, point }) => {
+// The window over the view is fixed-position, so offsetParent is null for it open or shut; its own
+// hidden flag and display say whether it is up. Esc shuts it (the shared closePanel in common.mjs
+// reads offsetParent and so never sees it open).
+const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
+
+export default async ({ page, wait, shot }) => {
   // The berth: a page-only one unless a bridge already berths a Slave I (walk-with-berth.mjs).
   await berth(page, 'slave1');
   await page.reload({ waitUntil: 'load' });
@@ -51,22 +64,43 @@ export default async ({ page, wait, shot, press, point }) => {
     }
     const middle = o.getWorldPosition(o.position.clone());
     add(middle);
-    const p = middle.project(camera);
-    return { out, dir: [p.x, p.y] };
+    // A part behind the head projects mirrored, so the way to turn is read in the camera's own axes.
+    const local = middle.clone().applyMatrix4(camera.matrixWorldInverse);
+    const p = middle.clone().project(camera);
+    const behind = local.z > -0.05;
+    return { out, dir: behind ? [Math.sign(local.x || 1) * 3, Math.sign(local.y) * 3] : [p.x, p.y] };
   }, name);
   const hunt = async (where, id) => {
     let got = null;
     for (const [x, y] of where.slice(0, 30)) {
       await page.mouse.move(x, y);
       got = (await until(page, (r) => r.pointing === id, 800, 90)).pointing;
-      if (got === id) return { ok: true, got };
+      if (got === id) return { ok: true, got, at: [x, y] };
     }
     return { ok: false, got };
   };
+  // aim() looks at a part's origin, which for a part fitted into the room is the room's own origin; look at the middle of its meshes instead.
+  const aimAt = (part) => page.evaluate((n) => {
+    const o = window.herdrWorld.voyage.scene().getObjectByName(n);
+    if (!o) return null;
+    o.updateWorldMatrix(true, true);
+    let box = null;
+    o.traverse((c) => {
+      if (!c.isMesh) return;
+      c.geometry.computeBoundingBox();
+      const b = c.geometry.boundingBox.clone().applyMatrix4(c.matrixWorld);
+      box = box ? box.union(b) : b;
+    });
+    const v = box ? box.getCenter(o.position.clone()) : o.getWorldPosition(o.position.clone());
+    const f = window.herdrWorld.voyage.drive().feet;
+    f.yaw = Math.atan2(-(v.x - f.x), -(v.z - f.z));
+    f.pitch = Math.atan2(v.y - (f.y + 1.7), Math.hypot(v.x - f.x, v.z - f.z));
+    return [v.x, v.y, v.z];
+  }, part);
   const reach = async (part, id, keep = false) => {
     const seated = !!(await rep(page)).sitting;
     if (!seated && !keep) {
-      await aim(page, part);
+      await aimAt(part);
       await wait(400);
     }
     let found = { ok: false, got: null };
@@ -78,24 +112,27 @@ export default async ({ page, wait, shot, press, point }) => {
       const ex = Math.abs(dir[0]) > 0.55 ? Math.sign(dir[0]) : 0;
       const ey = Math.abs(dir[1]) > 0.55 ? Math.sign(dir[1]) : (out.length ? 0 : -1);
       if (!ex && !ey) break;
+      // A push at the edge of the view turns the head fast; a short one for a part nearly in view, so the head does not overshoot.
       await page.mouse.move(640 + ex * 637, 400 - ey * 397);
-      await wait(1000);
+      await wait(Math.round(250 + 400 * Math.min(1, Math.max(Math.abs(dir[0]), Math.abs(dir[1])) / 1.5)));
       await page.mouse.move(800, 300);
     }
     console.log(`${found.ok ? 'POINTED' : 'NOT POINTED'}  ${part} -> ${found.got ?? 'nothing'} (want ${id})`);
-    await press(id);
+    if (found.ok) await page.mouse.click(...found.at);
     await wait(700);
     return found.ok;
   };
-  const worked = async (label, id) => {
-    const ok = await press(id);
-    await wait(900);
-    return leg(label, { ok: !!ok });
-  };
+  const parts = await page.evaluate(async () => {
+    const { default: ship } = await import('/world/ships/slave1.js');
+    return Object.fromEntries(ship.interior.controls.map(({ id, part }) => [id, part]));
+  });
+  const worked = async (label, id) => leg(label, { ok: await reach(parts[id], id) });
 
   console.log('board', JSON.stringify(await board(page, wait, 'slave1')));
-  await leg('porch (the way in)', { ok: true }, 'porch');
-  await leg('stands on the ramp three metres below the doorway', { ok: true }, 'porch');
+  // The drop lands on the ramp at the doorway; walk down to the ramp's foot for the way in.
+  await leg('boarded on the ramp at the doorway', { ok: true }, 'ramp');
+  await leg('down the ramp to the porch', await route(page, [at(0, -3.0), at(0, -5.5), at(0, -7.0)], { label: 'to foot', where: 'porch', tol: 0.3 }), 'porch');
+  await leg('the foot of the ramp', await walkTo(page, at(0, -7.4), { label: 'foot' }), 'porch');
   // The door slides up out of the doorway when F is pressed, or on the walk up the ramp.
   // Facing the door from the ramp, walking up opens it (cabin.doorsFollow).
   await face(page, [0, 3.0, -2.1], 0.15);
@@ -139,10 +176,10 @@ export default async ({ page, wait, shot, press, point }) => {
   await worked('ran the charges\' arming check', 'hold-charges');
   await wait(2400);
   await leg('across to the bunk', await route(page, [at(-0.6, 5.5), at(0, 5.85)], { label: 'bunk', tol: 0.25 }), 'hold');
-  await press('hold-bunk');
+  const reachedBunk = await reach(parts['hold-bunk'], 'hold-bunk');
   await wait(1500);
   const bunk = await rep(page);
-  await leg(`sat on the bunk (${bunk.sitting})`, { ok: !!bunk.sitting });
+  await leg(`sat on the bunk (${bunk.sitting})`, { ok: reachedBunk && !!bunk.sitting });
   await key(page, 'Escape');
   await wait(900);
   await leg('stood up from the bunk', { ok: !(await rep(page)).sitting });
@@ -193,12 +230,15 @@ export default async ({ page, wait, shot, press, point }) => {
   if (!still.sitting) console.log('  WARNING: no longer seated after the panel controls');
   const sticks = await reach('slave1-flight-sticks', 'cockpit-launch');
   let lift = await until(page, (r) => r.phase === 'lift', 8000);
-  if (lift.phase !== 'lift') {
+  const clickLift = sticks && lift.phase === 'lift';
+  console.log(`takeoff click ${clickLift ? 'started lift' : 'did not start lift before keyboard fallback'}`);
+  await leg('take off starts with a click on the flight controls', { ok: clickLift });
+  if (!clickLift) {
     await closePanel(page);
     await key(page, 'KeyT');
     lift = await until(page, (r) => r.phase === 'lift', 20000);
   }
-  await leg(`take off with the flight controls (pointed: ${sticks})`, { ok: sticks && lift.phase === 'lift' });
+  await leg('the ship lifts from its berth', { ok: lift.phase === 'lift' });
   await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
   const swung = await page.evaluate(async () => (await import('/world/ships/slave1/flight.js')).SWUNG.k);
   console.log('swing at the jump', swung);

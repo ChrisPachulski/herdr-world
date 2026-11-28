@@ -2,25 +2,18 @@
 // engines' burn, and the jump to hyperspace as it is seen through the canopy (interior.flight,
 // contract.md, "Flying from inside").
 //
-// The swing. Taking off, the hull lifts level, then pitches up about its beam, the broad end
-// rising first and the back face with its three lit exhausts swinging toward the aisle, until it
-// stands on its tip; then, upright, it turns half round on itself to face the way it flies
-// (plan.js, "The swing", frames 22-25). The cockpit is a level room the hull turns about, so the
-// owner in it stays level: the craft flies level, as every ship does, and only the hull turns
-// round it. stance() is called every frame the owner is aboard (slave1.js idle); it eases the
-// swing toward where the cabin's phase wants it, never faster than SWING.rate a second, turns the
-// hull and its wings to match, closes the ramp up into its channel off the berth, and lights the
-// engines.
+// The hull lifts level. Then its broad end rises as the ship banks and turns, showing the three
+// exhausts through the swing (22-25). The berth's sortie moves the hull. The cabin reads its
+// progress and keeps the walking deck level through the flight.
 //
 // The burn. White-hot at the core and orange in the bloom (frames 17, 19, 20, 25), blooming
 // larger as it lifts, and throwing a warm wash over the deck under the hull while it is near it
 // (frames 03, 06).
 //
 // The jump. No frame shows this ship jump; it borrows the Falcon's (falcon/lightspeed.js, read and
-// never edited), so two ships in one universe make one hyperspace. Before and after it the burn
-// is the white-orange three-engine burn.
+// never edited), so two ships in one universe make one hyperspace.
 import { THREE } from '../../../storyboard/rig.js';
-import { SWING, RAMP, swingTarget, standing, pitchOf } from './plan.js';
+import { SWING, RAMP, swingTarget, standing, pitchOf, bankOf } from './plan.js';
 import { ENGINE } from './kit.js';
 import { create as lightspeed, shine, stage, SECONDS } from '../falcon/lightspeed.js';
 
@@ -38,39 +31,57 @@ const smooth = (a, b, x) => {
 
 const WINGS = Math.PI / 2;                          // how far the wings turn on their pivots, lying to standing
 
-// How far the Slave I being flown has swung, for the console and the rig to read; and the hulls
-// built while it is off its berth. The swing itself is kept by the craft being flown; a hull
-// built in the meantime follows it only while its own landing gear is up, which is the one the
-// world builds to show that craft in orbit. A Slave I built on a berth, its gear down, lies.
-export const SWUNG = { k: 0, built: new Set() };
+// How far the Slave I being flown has swung, for the console and the rig to read.
+export const SWUNG = { k: 0 };
 
-// Whether a hull's landing gear is folded away.
-export const gearUp = (body) => body.children.some((child) => child.userData.gear && !child.visible);
-
-// The end of building a hull (slave1.js): keep its parts on it for the swing, and note it if it
-// is built while the ship is off its berth. Returns the parts.
+// The standalone gear pose also closes the boarding plate. The timed hangar pose can keep the
+// plate out independently during the first stage of lift.
 export function afloat(g, parts) {
-  g.userData.thrust = parts;
-  if (SWUNG.k > 0) SWUNG.built.add(g);
+  const poseGear = parts.poseGear;
+  const legs = poseGear ? [] : g.children.filter((child) => child.userData.gear).map((object) => ({
+    object,
+    root: object.userData.gear.into ? new THREE.Vector3(...object.userData.gear.into) : object.position.clone(),
+    start: object.position.clone(),
+    scale: object.scale.clone(),
+  }));
+  parts.poseGear = (k) => {
+    if (poseGear) poseGear(k);
+    else {
+      const up = smooth(0, 1, k);
+      for (const { object, root, start, scale } of legs) {
+        const fold = object.userData.gear.fold;
+        if (fold) fold(up);
+        else {
+          object.visible = up < 0.97;
+          object.position.copy(start).lerp(root, up);
+          object.scale.copy(scale).multiplyScalar(Math.max(1 - up, 0.001));
+        }
+      }
+    }
+    stow(parts, smooth(0.15, 0.85, k));
+  };
   return parts;
 }
 
 // Turn a hull `k` of the way through the swing, 0 lying to 1 standing: the hull pitched up about
-// its beam and turned to face forward (plan.js, standing), and the wings on their pivots as it
-// pitches, so they stay level all the way. The wings are what the hull's build left in
+// its beam and turned to face forward (plan.js, standing). The wings turn on their pivots to
+// counter the hull's pitch, then finish level. The wings are what the hull's build left in
 // g.userData.wings: groups whose origin is the pivot, built lying flat.
 export function upright(body, k) {
   if (!body) return;
-  const { quaternion, position } = standing(k);
+  const pose = standing(k, bankOf(k), smooth(0.12, 0.76, k));
+  const { quaternion, position } = pose;
   body.quaternion.copy(quaternion);
   body.position.copy(position);
   body.userData.swung = k;
   for (const wing of body.userData.wings ?? []) wing.rotation.x = WINGS * pitchOf(k);
+  body.userData.poseCanopy?.(k, pose);
 }
 
 // Lay a hull flat again and forget its swing.
 export function settle(parts = {}, room = null) {
   upright(parts.body, 0);
+  stow(parts, 0);
   parts.stance = null;
   if (room) room.stance = null;
 }
@@ -89,26 +100,32 @@ export function stow(parts, level) {
   const lamps = parts.ramp.getObjectByName('ramp-lamps');
   if (lamps) lamps.visible = k < 0.05;
 }
-const STOWED = 0.07;                                // how much shorter the plate draws closed up, so its foot meets the tail's rim
+const STOWED = 0.039;                               // how much shorter the plate draws closed up, so its foot meets the tail's rim
 
 const COLD = new THREE.Color(ENGINE.cold);
 const HOT = new THREE.Color(ENGINE.hot);
+const COOL = new THREE.Color(ENGINE.cool);
 
 // The engines lit by `level` (0 cold to 1 full burn), and the wash on the deck by `wash`. The
 // hull's build gives what it lights: `flame`, the throats' mesh, whose colour runs from cold to
 // hot; `plumes`, a group of glow sprites, shown and grown with the burn (each keeps the size it
 // was built at as its smallest); `wash`, an object on the deck under the engines whose children's
 // opacity is the wash's.
-export function burn(parts, level, wash = 0) {
+export function burn(parts, level, wash = 0, tone = 'warm') {
   if (!parts) return;
   const on = level > 0.02;
-  if (parts.flame?.material?.color) parts.flame.material.color.copy(COLD).lerp(HOT, clamp(level * 1.4));
+  const cool = tone === 'cool';
+  if (parts.flame?.material?.color) parts.flame.material.color.copy(COLD).lerp(cool ? COOL : HOT, clamp(level * 1.4));
   if (parts.plumes) {
     parts.plumes.visible = on;
     if (on) parts.plumes.children.forEach((sprite, i) => {
       sprite.userData.size ??= sprite.scale.x;
-      sprite.scale.setScalar(sprite.userData.size * (0.7 + 0.9 * level));
-      if (sprite.material) sprite.material.opacity = sprite.userData.lit = (0.5 + 0.45 * level) * (0.92 + 0.08 * Math.sin(i * 2.3));
+      sprite.scale.setScalar(sprite.userData.size * (0.76 + 0.94 * level));
+      if (sprite.material) {
+        sprite.userData.warm ??= sprite.material.color.clone();
+        sprite.material.color.copy(cool ? COOL : sprite.userData.warm);
+        sprite.material.opacity = sprite.userData.lit = sprite.userData.opacity * (0.36 + 0.64 * level) * (0.92 + 0.08 * Math.sin(i * 2.3));
+      }
     });
   }
   if (parts.wash) {
@@ -120,6 +137,77 @@ export function burn(parts, level, wash = 0) {
       }
     });
   }
+  if (parts.lowLiftExhaust) {
+    const swing = parts.body.userData.swung ?? 0;
+    const clear = 1 - smooth(0.45, 0.94, swing);
+    const hot = clamp(Math.max(wash, 0.78 * smooth(0, 0.18, swing)) * level * clear);
+    parts.lowLiftExhaust.visible = hot > 0.02;
+    for (const sprite of parts.lowLiftExhaust.children) {
+      sprite.scale.copy(sprite.userData.extent).multiplyScalar(parts.lowLiftExhaust.visible ? 1 : 0);
+      sprite.material.opacity = sprite.userData.opacity * hot * (sprite.userData.nearDeck ? wash : 1);
+    }
+  }
+}
+
+// The berth's actual phase drives its hull. The block under the tip is included in the clearance
+// the sortie planner reserves for the upright shape.
+export const HANGAR_BOUNDS = { fore: 11.5, aft: 11.5, half: 10.5, tall: 12, below: 10.2 };
+export const GEAR_TIMING = { retract: [0.24, 0.75], deploy: [0.22, 0.92] };
+
+export function hangar(parts, brightness, { state, progress = 0 }) {
+  const p = clamp(progress);
+  let swing = 1;
+  let ramp = 1;
+  let level = Math.max(0.55, clamp(brightness));
+  let wash = 0;
+  switch (state) {
+    case 'docked':
+      swing = ramp = level = 0;
+      break;
+    case 'winding':
+      swing = ramp = 0;
+      level = smooth(0, 1, p) * 0.72;
+      wash = level;
+      break;
+    case 'lifting':
+      swing = smooth(0.40, 1, p);
+      ramp = smooth(0.12, 0.34, p);
+      level = 0.72 + 0.28 * smooth(0, 0.7, p);
+      wash = 1 - smooth(0.33, 0.72, p);
+      break;
+    case 'landing':
+      swing = 1 - smooth(0.03, 0.6, p);
+      ramp = 1 - smooth(0.8, 1, p);
+      level = 0.72 * (1 - smooth(0.62, 1, p));
+      wash = level * smooth(0.26, 0.76, p);
+      break;
+    case 'away':
+      level = 0;
+      break;
+  }
+  parts.hangarPhase = state;
+  upright(parts.body, swing);
+  stow(parts, ramp);
+  burn(parts, level, wash);
+  if (parts.magazine?.level) magazinePose(parts, false, 0);
+}
+
+export function magazinePose(parts, armed, t, inOrbit = false) {
+  if (!parts?.poseChargeBay) return;
+  const before = parts.magazine ??= { level: 0, t: t - 0.1 };
+  const stride = clamp(t - before.t, 0, 0.1) / 0.8;
+  const level = inOrbit ? clamp(before.level + (armed ? stride : -stride)) : 0;
+  before.t = t;
+  if (before.level === level) return;
+  before.level = level;
+  parts.poseChargeBay(smooth(0, 1, level));
+}
+
+export function orbitPose(parts) {
+  if (!parts || parts.body.userData.swung === 1) return;
+  upright(parts.body, 1);
+  stow(parts, 1);
+  burn(parts, 1, 0, 'cool');
 }
 
 ///////////////
@@ -149,6 +237,12 @@ function thrust(drive) {
 // it is off its berth, and returns how far through the swing it is, 0 lying to 1 standing.
 export function stance(t, parts, drive = {}, keep = parts) {
   if (!parts?.body) return 0;
+  if (parts.hangarPhase) {
+    const k = (drive.outside ?? 'hangar') === 'hangar' ? (parts.body.userData.swung ?? 0) : 1;
+    keep.stance = { k, v: 0, t };
+    SWUNG.k = k;
+    return k;
+  }
   const was = keep.stance ?? { k: parts.body.userData.swung ?? 0, v: 0, t };
   const dt = clamp(t - was.t, 0, LONGEST);
   const step = SWING.rate * dt;
@@ -170,18 +264,15 @@ export function stance(t, parts, drive = {}, keep = parts) {
   keep.stance = { k, v, t };
   if ((parts.body.userData.swung ?? 0) !== k) upright(parts.body, k);
   const { level, wash } = thrust(drive);
-  stow(parts, clamp(level * 4));
+  const f = drive.flight ?? 0;
+  const ramp = {
+    docked: 0,
+    lift: (drive.outside ?? 'hangar') === 'hangar' ? smooth(0.18, 0.33, f) : 1,
+    land: smooth(0.05, 0.22, f),
+  }[drive.phase ?? 'docked'] ?? 1;
+  stow(parts, ramp);
   burn(parts, level, wash);
-  // The hulls built while it is out: the one showing it in orbit follows it, any other lies.
-  for (const body of SWUNG.built) {
-    if (body === parts.body) continue;
-    const up = gearUp(body);
-    if ((body.userData.swung ?? 0) !== (up ? k : 0)) upright(body, up ? k : 0);
-    stow(body.userData.thrust, up ? clamp(level * 4) : 0);
-    burn(body.userData.thrust, up ? level : 0);
-  }
   SWUNG.k = k;
-  if (k === 0 && target === 0) SWUNG.built.clear();
   return k;
 }
 
