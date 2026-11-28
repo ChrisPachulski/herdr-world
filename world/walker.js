@@ -8,7 +8,9 @@
 //
 // The feet walk the hangar's floor plan (bowl.js walkPlan, given by `plan()`): the plaza, the
 // lane to the stores, the ramps and the terrace, and never through a docked hull, a sign or the
-// dais. The eye rides EYE over whatever floor the feet are on.
+// dais. A doorway's floor (the crew gallery's, marked `door`) is walked only while `open(door)`
+// says its doors are open (bays.js doorOpen), and the droids (`bodies()`, crew.js bodies) are
+// walked round like any block. The eye rides EYE over whatever floor the feet are on.
 import { THREE } from '../storyboard/rig.js';
 import { NEAR, CZ, HALL, EYE } from './bowl.js';
 import { floorsAt, placeAt, walkStep, within } from './floorplan.js';
@@ -31,13 +33,14 @@ function aim(from, to) {
 }
 
 // Where the feet may go from `feet`, as walkStep wants it: the floor at (x, z) nearest the feet's
-// height and within a step of it, clear of every block. A block the feet already stand in (a
-// ship that glided onto the owner's spot) lets them walk out of it, and only out: a step may not
-// take them further into it.
-function standingFrom(plan, feet) {
+// height and within a step of it, clear of every block and every droid in `bodies`, a doorway's
+// floor only while `open` has its doors open. A block the feet already stand in (a ship that
+// glided onto the owner's spot, a droid that rolled into the owner) lets them walk out of it, and
+// only out: a step may not take them further into it.
+function standingFrom(plan, feet, open, bodies = []) {
   const inside = new Map();                         // block -> how far the feet are from its middle
   for (const area of plan.areas) {
-    for (const block of area.blocks ?? []) {
+    for (const block of [...(area.blocks ?? []), ...bodies]) {
       if (feet.y >= (block.low ?? -Infinity) && feet.y <= (block.high ?? Infinity) && within(block, feet.x, feet.z)) inside.set(block, Math.hypot(feet.x - block.at[0], feet.z - block.at[1]));
     }
   }
@@ -47,13 +50,13 @@ function standingFrom(plan, feet) {
   };
   return (x, z) => {
     let best = null;
-    for (const floor of floorsAt(plan, x, z)) {
+    for (const floor of floorsAt(plan, x, z, open)) {
       const rise = Math.abs(floor.y - feet.y);
       if (rise > plan.climb + 1e-6) continue;
       if (!best || rise < Math.abs(best.y - feet.y)) best = floor;
     }
     if (!best) return null;
-    const hit = (best.area.blocks ?? []).some((block) => best.y >= (block.low ?? -Infinity) && best.y <= (block.high ?? Infinity) && stops(block, x, z));
+    const hit = [...(best.area.blocks ?? []), ...bodies].some((block) => best.y >= (block.low ?? -Infinity) && best.y <= (block.high ?? Infinity) && stops(block, x, z));
     return hit ? null : { area: best.area.id, zone: best.area.zone ?? best.area.id, y: best.y };
   };
 }
@@ -66,7 +69,7 @@ function inHall(x, z) {
   return [x * (most / r), Math.min(NEAR - 2, CZ + (z - CZ) * (most / r))];
 }
 
-export function createWalker(camera, canvas, busy, plan = () => null) {
+export function createWalker(camera, canvas, busy, plan = () => null, open = () => false, bodies = () => []) {
   const keys = new Set();
   const position = new THREE.Vector3(0, EYE, NEAR - 5);
   const feet = { x: 0, y: 0, z: NEAR - 5 };          // where the owner stands: the floor under the eye
@@ -155,7 +158,7 @@ export function createWalker(camera, canvas, busy, plan = () => null) {
     for (let t = 1; t <= range; t += 1) {
       const px = feet.x + x * t;
       const pz = feet.z + z * t;
-      const next = walk ? standingFrom(walk, at)(px, pz) : { y: 0 };
+      const next = walk ? standingFrom(walk, at, open, bodies())(px, pz) : { y: 0 };
       if (!next) break;
       if (!walk) {
         const [cx, cz] = inHall(px, pz);
@@ -206,8 +209,9 @@ export function createWalker(camera, canvas, busy, plan = () => null) {
     }
     // Long frames are walked in short strides, so nothing thin is stepped over.
     const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.6));
+    const droids = bodies();
     for (let i = 0; i < n; i += 1) {
-      const next = walkStep(feet, mx / n, mz / n, standingFrom(walk, feet), walk);
+      const next = walkStep(feet, mx / n, mz / n, standingFrom(walk, feet, open, droids), walk);
       if (!next) break;
       feet.x = next.x;
       feet.y = next.y;

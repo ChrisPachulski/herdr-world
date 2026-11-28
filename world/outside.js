@@ -55,15 +55,37 @@ export function dockedPicture(interval) {
 }
 
 const vertexShader = `
+#ifdef WINDOW_OPTICS
+varying vec3 glassNormal;
+varying vec3 glassEye;
+#endif
 void main() {
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 p = modelViewMatrix * vec4(position, 1.0);
+  #ifdef WINDOW_OPTICS
+  glassNormal = normalize(normalMatrix * normal);
+  glassEye = -p.xyz;
+  #endif
+  gl_Position = projectionMatrix * p;
 }`;
 
 const fragmentShader = `
 uniform sampler2D map;
 uniform vec2 size;
+#ifdef WINDOW_OPTICS
+uniform vec3 glassTint;
+uniform float glassDensity;
+varying vec3 glassNormal;
+varying vec3 glassEye;
+#endif
 void main() {
-  gl_FragColor = vec4(texture2D(map, gl_FragCoord.xy / size).rgb, 1.0);
+  vec3 view = texture2D(map, gl_FragCoord.xy / size).rgb;
+  #ifdef WINDOW_OPTICS
+  vec3 n = normalize(glassNormal);
+  float graze = pow(1.0 - abs(dot(n, normalize(glassEye))), 2.3);
+  float band = smoothstep(0.54, 0.66, abs(n.y)) * (1.0 - smoothstep(0.67, 0.83, abs(n.y)));
+  view = view * (1.0 - glassDensity - 0.19 * graze) + glassTint * (0.06 + 0.28 * graze + 0.09 * band);
+  #endif
+  gl_FragColor = vec4(view, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -75,7 +97,7 @@ function shown(object) {
 }
 
 // The windows and screens of a room's scene, or null when it has none.
-export function createWindows(scene, docked = null) {
+export function createWindows(scene, { reuseBerthShadows = false, docked = null } = {}) {
   const panes = [];
   const screens = [];
   scene.traverse((child) => {
@@ -95,8 +117,20 @@ export function createWindows(scene, docked = null) {
   });
   const picture = new THREE.WebGLRenderTarget(...PICTURE, { type: THREE.HalfFloatType, depthBuffer: true, samples: SAMPLES });
   const screen = new THREE.MeshBasicMaterial({ map: picture.texture, fog: false });
+  const optics = panes.find((pane) => pane.userData.windowOptics)?.userData.windowOptics;
+  const tinted = optics && new THREE.ShaderMaterial({
+    defines: { WINDOW_OPTICS: 1 },
+    uniforms: {
+      ...glass.uniforms,
+      glassTint: { value: new THREE.Color(optics.tint) },
+      glassDensity: { value: optics.density },
+    },
+    vertexShader,
+    fragmentShader,
+    side: THREE.DoubleSide,
+  });
   for (const pane of panes) {
-    pane.material = glass;
+    pane.material = pane.userData.windowOptics ? tinted : glass;
     pane.renderOrder = -1;
   }
   // The screens of the main camera, and those of each named view with its own picture.
@@ -135,6 +169,7 @@ export function createWindows(scene, docked = null) {
   const aim = new THREE.Matrix4();
   const UP = new THREE.Vector3(0, 1, 0);
   const screenFrames = new WeakMap();
+  let berthScene;
 
   // Which of `list` are on show and in view from `camera`.
   function inView(list, camera) {
@@ -184,9 +219,25 @@ export function createWindows(scene, docked = null) {
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.clear();
-    renderer.render(outside.scene, from);
-    renderer.setRenderTarget(before);
-    if (hull) hull.visible = was;
+    const shadows = renderer.shadowMap;
+    const reuse = shadows && reuseBerthShadows && outside.kind === 'hangar' && berthScene === outside.scene;
+    const refresh = shadows?.autoUpdate;
+    const dirty = shadows?.needsUpdate;
+    if (reuse) {
+      shadows.autoUpdate = false;
+      shadows.needsUpdate = false;
+    }
+    try {
+      renderer.render(outside.scene, from);
+      berthScene = outside.kind === 'hangar' ? outside.scene : null;
+    } finally {
+      if (reuse) {
+        shadows.autoUpdate = refresh;
+        shadows.needsUpdate = dirty;
+      }
+      renderer.setRenderTarget(before);
+      if (hull) hull.visible = was;
+    }
   }
 
   return {
@@ -265,6 +316,7 @@ export function createWindows(scene, docked = null) {
       live.dispose();
       picture.dispose();
       glass.dispose();
+      tinted?.dispose();
       screen.dispose();
       for (const view of named.values()) {
         view.target.dispose();

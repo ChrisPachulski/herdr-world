@@ -1,200 +1,250 @@
-// The way in, as The Mandalorian shows it (frames 14 to 18, 37): the stern's lower face swings out
-// and down about the doorway's sill, its upright flap coming level as a platform at the doorway's
-// foot and its raked tread running down from the platform to rest its lip on the deck, two thick
-// hydraulic rams lowering it from under the overhang, lamps along its kerbs, steam venting either
-// side as it moves, the engines idling down as it opens; the owner walks up its barred tread and
-// through the wide doorway into the hold.
-//
-// This file builds both sides of that doorway. Inside, in the room: the hold's aft bulkhead round
-// the opening, a heavy frame round it, the sill with its lamp strips, the white strip lamps over
-// the doorway just inside, the opening's cheeks and head out to the shut ramp, the shut ramp's
-// inner face as the hold sees it, and the ramp control on the port jamb, which raises and lowers
-// the ramp, its lamp amber while the ramp moves, green once it is down and red in orbit, where it
-// cannot be used. Outside, on the hull (outside, called from razorcrest.js's build): the ramp on its
-// hinge, the rams, the vents and their steam; and it lowers and raises them (doors).
-//
-// In the room everything is in the room's coordinates (plan.js): the hold's deck at y = 0. Outside
-// everything is in the hull's.
-import { THREE, basic, canvasTex } from '../../../storyboard/rig.js';
+// The stern loader, in its lowered pose about the sill hinge. The flat landing carries the
+// hold's deck out under the tail and breaks into a sloping, ribbed tread at the crank. Outside,
+// two telescoping rams and their vents follow the door. Inside, the same ramp skin closes the
+// opening while the raised door is hidden by the hull.
+import { THREE, basic, canvasTex, std } from '../../../storyboard/rig.js';
 import { hinge } from '../stock.js';
-import { DECK, STERN, RAMP, RAMS, HOLD, FIT, rampTurn, rampY } from './plan.js';
-import { LAMPS, bin, block, cube, mesh, quad, surfaces } from './kit.js';
+import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, DECK, FIT, HOLD, RAMS, RAMP, STERN, rampTurn } from './plan.js';
+import { bin, block, cube, grime, hash, mesh, painted, quad, surfaces, wallPlate } from './kit.js';
 
-const AFT = STERN.z;                                // the doorway's plane, and the hold's aft bulkhead
-const JAMB = STERN.half;                            // the opening, either side of the middle
-const LINTEL = STERN.lintel - DECK;                 // the top of the opening in its plane, in the room
-const HEAD = RAMP.top[0] - DECK;                    // the shut tread's top, in the room
-const WIDE = 1.18;                                  // half the ramp plate's width, kerbs and all
-const KERB = 1.13;                                  // the kerbs' middles
-const IDLE = 0.15;                                  // the engines' glow, idling, with the ramp down
-const BULK = [[-HOLD.panel, 0], [HOLD.panel, 0], [HOLD.panel, 1.9], [1.05, HOLD.roof], [-1.05, HOLD.roof], [-HOLD.panel, 1.9]];  // the aft bulkhead's outline
+export const AREAS = PLAN_AREAS.ramp;
+export const DOORWAYS = PLAN_DOORWAYS.ramp;
 
+const AFT = STERN.z;
+const JAMB = STERN.half;
+const LINTEL = STERN.lintel - DECK;
+const WIDE = JAMB - 0.022;
+const KERB = WIDE - 0.08;
 const X = [1, 0, 0];
-const UP = [0, Math.cos(RAMP.tilt), -Math.sin(RAMP.tilt)];       // the tread's top face, lowered
-const DOWN = [0, -Math.sin(RAMP.tilt), -Math.cos(RAMP.tilt)];    // and the way down it
-const CRANK = [0, 0, -RAMP.flap];
-const along = (d, lift = 0, x = 0) => [x + UP[0] * lift, CRANK[1] + DOWN[1] * d + UP[1] * lift, CRANK[2] + DOWN[2] * d + UP[2] * lift];
+const Y = [0, 1, 0];
+const Z = [0, 0, 1];
+const UP = [0, Math.cos(RAMP.tilt), -Math.sin(RAMP.tilt)];
+const DOWN = [0, -Math.sin(RAMP.tilt), -Math.cos(RAMP.tilt)];
+const LAND_AXES = [X, Y, [0, 0, -1]];
+const SLOPE_AXES = [X, UP, DOWN];
+const stage = (d, lift = 0, x = 0) => [x, lift, -d];
+const slope = (d, lift = 0, x = 0) => [x, DOWN[1] * d + UP[1] * lift, -RAMP.flap + DOWN[2] * d + UP[2] * lift];
 
-///////////////
-// The plan
-///////////////
-
-export const AREAS = [
-  {
-    id: 'ramp',
-    name: 'The ramp',
-    zone: 'hold',
-    budget: 4000,
-    lights: 0,
-    spawn: { at: [0, 0, AFT + 0.3], facing: Math.PI },
-    shapes: [
-      // The sill, across the doorway on the hold's deck, and past it the ramp's platform, walked
-      // only while the ramp is down.
-      { kind: 'rect', at: [0, AFT + 0.2], half: [JAMB - 0.3, 0.2], y: 0 },
-      { kind: 'rect', at: [0, AFT - 0.225], half: [JAMB - 0.3, 0.225], floor: (x, z) => rampY(z) - DECK, door: true },
-    ],
-    anchors: {
-      door: { at: FIT.door, facing: Math.PI },
-    },
-  },
-];
-export const DOORWAYS = [];
-
-///////////////
-// The ramp itself, lowered, about its hinge
-///////////////
-
-// The ramp as it lies once down, in the hinge's own coordinates (the sill at the origin, aft
-// toward -z): the platform's plate and the tread's, barred full width, a kerb down each side with
-// its lamps, and the lugs the rams take hold of. Turned up a quarter it is shut.
-function rampPieces(into) {
-  block(into.plate, [0, -RAMP.thick / 2, -RAMP.flap / 2], [X, [0, 1, 0], [0, 0, 1]], [WIDE, RAMP.thick / 2, RAMP.flap / 2]);
-  block(into.plate, along(RAMP.tread / 2, -RAMP.thick / 2), [X, UP, DOWN], [WIDE, RAMP.thick / 2, RAMP.tread / 2]);
-  for (const d of [0.2, 0.5]) cube(into.bars, 2 * (KERB - 0.1), 0.035, 0.05, 0, 0.0175, -d, ['-v']);
-  for (let i = 0; i < 8; i += 1) block(into.bars, along(0.16 + i * 0.28, 0.0175), [X, UP, DOWN], [KERB - 0.1, 0.0175, 0.025], ['-v']);
-  for (const side of [-1, 1]) {
-    cube(into.kerb, 0.1, 0.12, RAMP.flap, side * KERB, 0.06, -RAMP.flap / 2, ['-v']);
-    block(into.kerb, along(RAMP.tread / 2, 0.06, side * KERB), [X, UP, DOWN], [0.05, 0.06, RAMP.tread / 2], ['-v']);
-    for (const d of [0.25, 0.7]) cube(into.lamp, 0.04, 0.02, 0.14, side * KERB, 0.125, -d);
-    for (let k = 0; k < 5; k += 1) block(into.lamp, along(0.2 + k * 0.46, 0.125, side * KERB), [X, UP, DOWN], [0.02, 0.01, 0.07]);
-    block(into.kerb, along(RAMS.up, -RAMP.thick - 0.07, side * RAMS.across), [X, UP, DOWN], [0.06, 0.07, 0.08]);
-  }
+function batches(parent, prefix, materials, fill) {
+  const bins = Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
+  fill(bins);
+  for (const [name, heap] of Object.entries(bins)) mesh(parent, heap, materials[name], `${prefix}-${name}`);
 }
 
-///////////////
-// Inside
-///////////////
-
-// The aft bulkhead round the doorway, facing forward into the hold: either side of the opening,
-// the band over its lintel, and the bulkhead's chamfered corners under the roof.
-function bulkhead(into) {
-  const face = AFT + 0.005;
-  const at = (x, y) => [x, y, face];
-  const half = (y) => (y <= 1.9 ? HOLD.panel : HOLD.panel - (HOLD.panel - 1.05) * (y - 1.9) / (HOLD.roof - 1.9));
-  for (const side of [-1, 1]) {
-    quad(into.olive, [at(side * JAMB, 0), at(side * HOLD.panel, 0), at(side * HOLD.panel, 1.9), at(side * JAMB, 1.9)], [0, 0, 1]);
-    quad(into.olive, [at(side * JAMB, 1.9), at(side * HOLD.panel, 1.9), at(side * half(LINTEL), LINTEL), at(side * JAMB, LINTEL)], [0, 0, 1]);
-  }
-  quad(into.olive, [at(-half(LINTEL), LINTEL), at(half(LINTEL), LINTEL), at(1.05, HOLD.roof), at(-1.05, HOLD.roof)], [0, 0, 1]);
-  // A heavy frame round the opening, standing into the hold, and the bulkhead's own frame along
-  // its edge against the hold's walls and roof.
-  const opening = [[-JAMB, 0], [JAMB, 0], [JAMB, LINTEL], [-JAMB, LINTEL]];
-  const band = (outline, thick, depth, z) => {
-    const n = outline.length;
-    for (let i = 0; i < n; i += 1) {
-      const [a, b] = [outline[i], outline[(i + 1) % n]];
-      if (a[1] <= 0 && b[1] <= 0) continue;
-      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long, 0];
-      const out = [u[1], -u[0], 0];
-      block(into.frame, [(a[0] + b[0]) / 2 + out[0] * thick / 2, (a[1] + b[1]) / 2 + out[1] * thick / 2, z], [u, out, [0, 0, 1]], [long / 2 + thick * 0.45, thick / 2, depth / 2], ['-w']);
+let loaderMaterials;
+function loaderLooks() {
+  if (loaderMaterials) return loaderMaterials;
+  const alloy = (colour, metal, rough = 0.67) => std(colour, { rough, metal, flat: false });
+  const rubbed = (colour, seed) => painted((pen, w, h) => {
+    wallPlate(pen, w, h, colour);
+    for (let i = 0; i < 330; i += 1) {
+      const x = w * hash(seed + i * 3.17);
+      const y = h * hash(seed + i * 5.27);
+      pen.fillStyle = i % 3 ? 'rgba(19,20,20,0.21)' : 'rgba(207,198,179,0.26)';
+      pen.fillRect(x, y, 1 + 8 * hash(seed + i * 7.71), 0.6 + hash(seed + i * 9.13));
     }
+    grime(pen, w, h, 0, 24, seed);
+  }, [192, 192], { rough: 0.76, metal: 0.28, bump: 0.008, metre: true });
+  loaderMaterials = {
+    deck: rubbed('#595750', 59),
+    rim: rubbed('#77736A', 86),
+    rail: painted((pen, w, h) => {
+      wallPlate(pen, w, h, '#706C63');
+      const head = pen.createRadialGradient(w * 0.48, h * 0.46, 1, w * 0.53, h * 0.51, w * 0.29);
+      head.addColorStop(0, '#B5AFA0');
+      head.addColorStop(0.47, '#77756B');
+      head.addColorStop(0.79, '#34332E');
+      head.addColorStop(1, 'rgba(38,37,33,0)');
+      pen.fillStyle = head;
+      pen.fillRect(0, 0, w, h);
+      pen.fillStyle = '#47453C';
+      pen.fillRect(w * 0.41, h * 0.49, w * 0.15, Math.max(1, h * 0.008));
+    }, [64, 128], { rough: 0.72, metal: 0.31, bump: 0.008 }),
+    skin: rubbed('#606264', 104),
+    dark: alloy('#393A39', 0.24),
+    bar: alloy('#53534F', 0.31),
+    edge: alloy('#88857A', 0.30),
+    brass: alloy('#847256', 0.45),
+    steel: alloy('#9C9F9D', 0.48, 0.29),
+    lens: basic('#E9C79A'),
+    shade: std('#676154', { rough: 0.78, metal: 0.26, emissive: '#241A10' }),
   };
-  band(opening, 0.14, 0.2, AFT + 0.1);
-  band(BULK.map(([x, y]) => [x * 0.94, y * 0.97]), -0.1, 0.12, AFT + 0.06);
-  // Ribs up the bulkhead either side, and a plate between them.
+  return loaderMaterials;
+}
+
+// A shallow rounded rib. Its ends taper in both plan and section, and its crown catches light
+// across the whole tread. The low ramps between ribs stay clear of the walker's step.
+function roundedBar(into, at, axes, d, half, wide, high) {
+  const outline = (w, r, lift, bevel) => [
+    [-w, -r + bevel], [-w + bevel, -r], [w - bevel, -r], [w, -r + bevel],
+    [w, r - bevel], [w - bevel, r], [-w + bevel, r], [-w, r - bevel],
+  ].map(([x, z]) => at(d + z, lift, x));
+  const lower = outline(half, wide / 2, 0.001, 0.014);
+  const upper = outline(half - 0.014, wide / 2 - 0.008, high, 0.01);
+  const normal = (x, z) => axes[0].map((v, i) => x * v + z * axes[2][i]);
+  const normals = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+  for (let i = 0; i < lower.length; i += 1) {
+    const j = (i + 1) % lower.length;
+    quad(into, [lower[i], lower[j], upper[j], upper[i]], normal(...normals[i]));
+  }
+  for (const ids of [[0, 3, 4, 7], [0, 1, 2, 3], [7, 4, 5, 6]]) {
+    quad(into, ids.map((i) => upper[i]), axes[1]);
+  }
+}
+
+// A sloping upper face and a rubbed bevel on the kerb, with a recessed row of marker lamps in
+// the outer face. Low bolt heads break up the rail between the lamps.
+function kerbs(into, at, axes, from, to, lamps) {
+  const [across, up] = axes;
+  const len = to - from;
   for (const side of [-1, 1]) {
-    cube(into.frame, 0.07, 1.8, 0.06, side * 1.42, 0.9, AFT + 0.035, ['-w']);
-    cube(into.louvre, 0.16, 1.1, 0.012, side * 1.29, 0.75, AFT + 0.012, ['-w']);
+    const outer = side * WIDE;
+    const inner = side * (KERB - 0.075);
+    const crest = side * (WIDE - 0.024);
+    const inset = side * (KERB - 0.054);
+    const normal = across.map((n) => n * side);
+    block(into.rim, at((from + to) / 2, 0.032, (outer + inner) / 2), axes, [(WIDE - Math.abs(inner)) / 2, 0.036, len / 2], ['-v', '+v']);
+    quad(into.rim, [at(from, 0.068, inner), at(to, 0.068, inner), at(to, 0.091, inset), at(from, 0.091, inset)], up);
+    quad(into.rail, [at(from, 0.091, inset), at(to, 0.091, inset), at(to, 0.091, crest), at(from, 0.091, crest)], up,
+      [[0, 0], [0, len / 0.2], [1, len / 0.2], [1, 0]]);
+    quad(into.edge, [at(from, 0.091, crest), at(to, 0.091, crest), at(to, 0.068, outer), at(from, 0.068, outer)], normal);
+    quad(into.rim, [at(from, 0.068, inner), at(from, 0.091, inset), at(from, 0.091, crest), at(from, 0.068, outer)], axes[2].map((n) => -n));
+    quad(into.rim, [at(to, 0.068, outer), at(to, 0.091, crest), at(to, 0.091, inset), at(to, 0.068, inner)], axes[2]);
+    for (const d of lamps) {
+      block(into.dark, at(d, 0.018, outer + side * 0.004), axes, [0.012, 0.034, 0.077], [side > 0 ? '-u' : '+u', '-v']);
+      const x = outer + side * 0.017;
+      quad(into.lens, [at(d - 0.054, -0.002, x), at(d + 0.054, -0.002, x), at(d + 0.054, 0.031, x), at(d - 0.054, 0.031, x)], normal);
+    }
   }
-  // The opening's cheeks, its thickness through the bulkhead.
-  for (const side of [-1, 1]) quad(into.olive, [[side * JAMB, 0, AFT], [side * JAMB, 0, AFT + 0.2], [side * JAMB, LINTEL, AFT + 0.2], [side * JAMB, LINTEL, AFT]], [-side, 0, 0]);
-  quad(into.olive, [[-JAMB, LINTEL, AFT], [JAMB, LINTEL, AFT], [JAMB, LINTEL, AFT + 0.2], [-JAMB, LINTEL, AFT + 0.2]], [0, -1, 0]);
 }
 
-// The sill across the doorway: dark plate just proud of the deck, a lamp strip along each edge
-// running aft out of the hold as the source shows them at night (frame 37), and the white strip
-// lamps on the ceiling just inside, angled in a row (frame 16).
+function platform(into) {
+  // Keep the surface level over the hinge. The broad scraped nose and double seam mark the
+  // break between the landing and the tread when seen from below.
+  block(into.deck, stage(RAMP.flap / 2, -RAMP.thick / 2), LAND_AXES, [WIDE, RAMP.thick / 2, RAMP.flap / 2], ['-v']);
+  block(into.skin, stage(RAMP.flap / 2, -RAMP.thick - 0.034), LAND_AXES, [WIDE - 0.075, 0.034, RAMP.flap / 2 - 0.025], ['+v']);
+  block(into.rim, stage(RAMP.flap - 0.055, -0.031), LAND_AXES, [WIDE, 0.053, 0.045], ['+u', '-u']);
+  block(into.dark, stage(RAMP.flap - 0.102, 0.002), LAND_AXES, [WIDE - 0.1, 0.004, 0.013], ['-v']);
+  for (const y of [-0.126, -0.088]) block(into.edge, stage(RAMP.flap - 0.067, y), LAND_AXES, [WIDE - 0.072, 0.011, 0.055], ['+v']);
+  for (const d of [0.18, 0.73]) block(into.dark, stage(d, -RAMP.thick - 0.072), LAND_AXES, [WIDE - 0.13, 0.006, 0.029], ['+v']);
+  kerbs(into, stage, LAND_AXES, 0.08, RAMP.flap - 0.03, [0.29, 0.63]);
+}
+
+function loadingRamp(into) {
+  const toe = RAMP.tread - 0.32;
+  block(into.deck, slope(toe / 2, -RAMP.thick / 2), SLOPE_AXES, [WIDE, RAMP.thick / 2, toe / 2], ['-v', '+w']);
+  block(into.skin, slope(RAMP.tread / 2, -RAMP.thick / 2), SLOPE_AXES, [WIDE, RAMP.thick / 2, RAMP.tread / 2], ['+v', '+w', '+u', '-u']);
+  for (let i = 0; i < 12; i += 1) roundedBar(into.bar, slope, SLOPE_AXES, 0.15 + i * 0.205, KERB - 0.135, 0.071, 0.029);
+  for (const d of [0.52, 1.32, 2.13]) {
+    block(into.rim, slope(d, -RAMP.thick - 0.017), SLOPE_AXES, [KERB - 0.08, 0.02, 0.032], ['+v']);
+  }
+  kerbs(into, slope, SLOPE_AXES, 0.015, toe, [0.24, 0.71, 1.18, 1.65, 2.12, 2.52]);
+
+  // The skid plate drops the last few centimetres to the berth. Its nose stays inside the
+  // planned footprint and keeps one straight line with the ribbed tread when the door is up.
+  const ends = [[-WIDE, WIDE], [-WIDE + 0.07, WIDE - 0.07]];
+  const start = ends[0].map((x) => slope(toe, 0, x));
+  const back = ends[0].map((x) => slope(toe, -RAMP.thick, x));
+  const tip = ends[1].map((x) => [x, -DECK + 0.015, RAMP.foot - AFT]);
+  const sole = tip.map(([x, , z]) => [x, -DECK, z]);
+  const fold = ends[1].map((x) => slope(RAMP.tread, -RAMP.thick, x));
+  for (const p of fold) p[1] -= 0.008;
+  quad(into.rim, [start[0], start[1], tip[1], tip[0]], UP);
+  const under = UP.map((n) => -n);
+  quad(into.toe, [back[0], back[1], fold[1], fold[0]], under);
+  quad(into.toe, [fold[0], fold[1], sole[1], sole[0]], under);
+  quad(into.edge, [tip[0], tip[1], sole[1], sole[0]], [0, 0, -1]);
+  for (const i of [0, 1]) {
+    const out = [i * 2 - 1, 0, 0];
+    quad(into.toe, [start[i], back[i], fold[i], tip[i]], out);
+    quad(into.toe, [fold[i], sole[i], tip[i], tip[i]], out);
+  }
+  for (const x of [-0.57, 0.57]) {
+    const a = slope(toe + 0.025, 0, x);
+    const z = tip[0][2] + 0.033;
+    const y = THREE.MathUtils.lerp(tip[0][1], start[0][1], (z - tip[0][2]) / (start[0][2] - tip[0][2]));
+    quad(into.dark, [[x - 0.45, a[1] - 0.003, a[2]], [x + 0.45, a[1] - 0.003, a[2]], [x + 0.4, y + 0.004, z], [x - 0.4, y + 0.004, z]], UP);
+  }
+}
+
+// The inside edge of the hold and the wear plate across its sill. Lamp lenses sit inside rebates
+// under the head and above the netted flank, as seen looking up the ramp in frames 16–18.
 function sill(into) {
-  cube(into.frame, 2 * JAMB, 0.016, 0.3, 0, 0.008, AFT + 0.15, ['-v']);
-  for (const side of [-1, 1]) cube(into.strip, 0.035, 0.012, 0.3, side * (JAMB - 0.16), 0.022, AFT + 0.15, ['-v']);
-  cube(into.strip, 2 * JAMB - 0.4, 0.012, 0.03, 0, 0.022, AFT + 0.29, ['-v']);
-  for (const x of [-0.62, 0, 0.62]) {
-    block(into.frame, [x, HOLD.roof - 0.03, AFT + 0.48], [X, [0, 1, 0], [0, 0, 1]], [0.24, 0.03, 0.07], ['+v']);
-    block(into.strip, [x, HOLD.roof - 0.062, AFT + 0.48], [X, [0, 1, 0], [0, 0, 1]], [0.2, 0.004, 0.04], ['+v']);
-  }
-}
-
-// Past the sill, between the doorway's plane and the shut ramp: the opening's cheeks and its head,
-// seen from the hold while the ramp is up and as it opens.
-function cheeks(into) {
-  const tz = RAMP.top[1];
+  const face = AFT + 0.013;
+  const shoulders = [[0, HOLD.panel], [1.9, HOLD.panel], [LINTEL, JAMB + 0.095]];
   for (const side of [-1, 1]) {
     const x = side * JAMB;
-    quad(into.olive, [[x, RAMP.flap, AFT], [x, HEAD, tz], [x, LINTEL, AFT], [x, LINTEL, AFT]], [-side, 0, 0]);
-    quad(into.olive, [[x, 0, AFT], [x, 0, AFT - 0.02], [x, RAMP.flap, AFT - 0.02], [x, RAMP.flap, AFT]], [-side, 0, 0]);
+    for (let i = 1; i < shoulders.length; i += 1) {
+      const [[y0, w0], [y1, w1]] = [shoulders[i - 1], shoulders[i]];
+      quad(into.olive, [[x, y0, face], [side * w0, y0, face], [side * w1, y1, face], [x, y1, face]], Z);
+    }
+    cube(into.rim, 0.095, LINTEL, 0.18, side * (JAMB + 0.0475), LINTEL / 2, AFT + 0.068);
+    cube(into.dark, 0.11, 0.83, 0.025, side * (JAMB + 0.17), 0.71, face + 0.012, ['-w']);
+    for (let k = 0; k < 8; k += 1) {
+      cube(into.rim, 0.096, 0.037, 0.019, side * (JAMB + 0.17), 0.38 + k * 0.094, face + 0.028, ['-w']);
+    }
+    cube(into.rim, 0.34, 0.25, 0.085, side * (JAMB + 0.107), 0.15, face + 0.055, ['-w']);
   }
-  quad(into.olive, [[-JAMB, LINTEL, AFT], [JAMB, LINTEL, AFT], [JAMB, HEAD, tz], [-JAMB, HEAD, tz]], [0, -1, 0]);
+  const head = shoulders[2][1];
+  quad(into.olive, [[-head, LINTEL, face], [head, LINTEL, face], [1.05, HOLD.roof, face], [-1.05, HOLD.roof, face]], Z);
+  cube(into.rim, JAMB * 2 + 0.19, 0.11, 0.22, 0, LINTEL + 0.055, AFT + 0.085);
+  cube(into.rim, JAMB * 2, 0.04, 0.38, 0, -0.013, AFT + 0.189, ['-v']);
+  for (const side of [-1, 1]) {
+    cube(into.dark, 0.066, 0.01, 0.24, side * (JAMB - 0.102), 0.01, AFT + 0.154, ['-v']);
+    cube(into.lens, 0.031, 0.006, 0.167, side * (JAMB - 0.102), 0.016, AFT + 0.154, ['-v']);
+    for (const x of [0.51, 0.94, 1.23]) {
+      cube(into.dark, 0.044, 0.009, 0.036, side * x, 0.01, AFT + 0.333, ['-v']);
+    }
+  }
+  const down = [0, -1, 0];
+  for (const z of [AFT + 0.43, AFT + 1.1, AFT + 1.62]) {
+    const axes = [Z, [0.6, 0.8, 0], [-0.8, 0.6, 0]];
+    block(into.shade, [-1.12, 2.22, z], axes, [0.25, 0.075, 0.1], ['+v']);
+    for (const dz of [-0.12, 0, 0.12]) {
+      block(into.lens, [-1.17, 2.156, z + dz], axes, [0.053, 0.009, 0.052], ['+v']);
+    }
+  }
+  for (const z of [AFT + 0.28, AFT + 0.56]) {
+    cube(into.dark, 2.05, 0.067, 0.084, 0, LINTEL + 0.033, z, ['+v']);
+    quad(into.shade, [[-1.025, LINTEL - 0.003, z - 0.034], [1.025, LINTEL - 0.003, z - 0.034],
+      [1.025, LINTEL - 0.003, z + 0.034], [-1.025, LINTEL - 0.003, z + 0.034]], down);
+  }
 }
 
-// The ramp's inner face while it is up, as the hold sees it past the sill. As soon as it opens, the
-// doorway shows the hull's own ramp (interior.hullInView) and this is hidden.
-function shutRamp(zone, shared) {
-  const hinged = new THREE.Group();
-  hinged.position.set(0, 0, AFT);
-  hinged.rotation.x = RAMP.shut;
-  zone.add(hinged);
-  const into = { plate: bin(), bars: bin(), kerb: bin(), lamp: bin() };
-  rampPieces(into);
-  const looks = { plate: shared.deck, bars: shared.frame, kerb: shared.rib, lamp: shared.whiteStrip };
-  for (const [name, heap] of Object.entries(into)) mesh(hinged, heap, looks[name], `razorcrest-ramp-shut-${name}`);
-  return hinged;
+function controlOn(zone, looks) {
+  const control = new THREE.Group();
+  control.name = 'razorcrest-ramp-control';
+  control.position.set(...FIT.rampControl);
+  zone.add(control);
+  batches(control, 'razorcrest-loader-switch', { dark: looks.dark, rim: looks.rim, edge: looks.edge, lens: looks.lens }, (into) => {
+    cube(into.dark, 0.195, 0.33, 0.095, 0, 0, 0, ['-w']);
+    cube(into.rim, 0.163, 0.276, 0.026, 0, 0, 0.049, ['-w']);
+    cube(into.dark, 0.105, 0.108, 0.012, 0, 0.065, 0.066, ['-w']);
+    for (const x of [-0.055, 0, 0.055]) cube(into.lens, 0.026, 0.014, 0.009, x, -0.055, 0.066, ['-w']);
+    for (const x of [-0.065, 0.065]) cube(into.edge, 0.014, 0.014, 0.012, x, -0.103, 0.066, ['-w']);
+  });
+  const lamp = basic('#FFB23A');
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.062, 0.023), lamp);
+  pad.position.set(0, 0.065, 0.079);
+  control.add(pad);
+  return { pad, lamp };
+}
+
+function rampSkin(parent) {
+  const { deck, skin, rim, rail, dark, edge, bar, lens } = loaderLooks();
+  batches(parent, 'razorcrest-stern-platform', { deck, skin, rim, rail, dark, edge, lens }, platform);
+  batches(parent, 'razorcrest-stern-tread', { deck, skin, rim, rail, bar, dark, edge, lens, toe: rim }, loadingRamp);
 }
 
 export function build({ zones }) {
   const zone = zones.hold;
-  const shared = surfaces();
-  const looks = { olive: shared.olive, frame: shared.frame, louvre: shared.louvre, strip: shared.whiteStrip };
-  const bins = Object.fromEntries(Object.keys(looks).map((name) => [name, bin()]));
-  bulkhead(bins);
-  sill(bins);
-  cheeks(bins);
-  for (const [name, into] of Object.entries(bins)) mesh(zone, into, looks[name], `razorcrest-stern-${name}`);
-
-  // The ramp control: a box on the bulkhead to port of the doorway, with a lit button.
-  const control = new THREE.Group();
-  control.name = 'razorcrest-ramp-control';
-  const [cx, cy, cz] = FIT.rampControl;
-  control.position.set(cx, cy, cz);
-  zone.add(control);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.1), shared.slabBox);
-  control.add(body);
-  const lamp = new THREE.MeshBasicMaterial({ color: '#FFB23A', toneMapped: false });
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.02), lamp);
-  pad.position.set(0, 0.07, 0.055);
-  control.add(pad);
-  for (const y of [-0.06, -0.12]) {
-    const key = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.012), shared.whiteStrip);
-    key.position.set(0, y, 0.052);
-    control.add(key);
-  }
-  const shut = shutRamp(zone, shared);
-  return { pad, lamp, shut };
+  const { rim, shade, dark, lens } = loaderLooks();
+  batches(zone, 'razorcrest-stern-sill', { olive: surfaces().olive, rim, shade, dark, lens }, sill);
+  const shut = hinge(zone, 0, 0, AFT);
+  shut.rotation.x = RAMP.shut;
+  rampSkin(shut);
+  return { ...controlOn(zone, loaderLooks()), shut };
 }
-
-///////////////
-// Controls, and every frame aboard
-///////////////
 
 export const controls = [
   {
@@ -205,7 +255,7 @@ export const controls = [
     label: 'Ramp control: raise or lower the ramp',
     seconds: 0.5,
     move: (p, own) => {
-      if (own?.pad) own.pad.position.z = 0.055 - 0.012 * Math.sin(Math.PI * p);
+      if (own?.pad) own.pad.position.z = 0.079 - 0.012 * Math.sin(Math.PI * p);
     },
   },
 ];
@@ -215,8 +265,6 @@ const GREEN = new THREE.Color('#5BFF8E');
 const RED = new THREE.Color('#FF3A24');
 const DARK = new THREE.Color('#3A2A10');
 
-// The control's lamp: amber, blinking, while the ramp moves; green once it is down; amber and
-// steady while it is up; red in orbit, where the ramp cannot be used.
 export function idle(t, own, drive = {}) {
   if (!own?.lamp) return;
   const ajar = drive.ajar ?? 0;
@@ -228,123 +276,191 @@ export function idle(t, own, drive = {}) {
   own.lamp.color.copy(colour);
 }
 
-///////////////
-// Outside: the ramp on the hull, its rams and its vents
-///////////////
-
-// How bright the engines idle with the ramp `ajar` open: full while it is up, down to IDLE once it
-// is down.
-export const idling = (ajar) => 1 - (1 - IDLE) * Math.min(1, Math.max(0, ajar));
-
-// A puff of steam: soft white, see-through, fading to nothing at its edge.
-let puff = null;
-function steamTexture() {
-  puff ??= canvasTex(64, 64, (pen, w, h) => {
-    const cloud = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    cloud.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-    cloud.addColorStop(0.5, 'rgba(255, 255, 255, 0.35)');
-    cloud.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    pen.fillStyle = cloud;
-    pen.fillRect(0, 0, w, h);
-  });
-  return puff;
+// The raked mouth continues the bevel of the outer tail down the sides of the opening.
+function coaming(into) {
+  const [head, topZ] = RAMP.top;
+  const line = [[DECK, AFT - 0.015], [DECK + 0.98, AFT - 0.13], [head - 0.09, topZ]];
+  for (const side of [-1, 1]) {
+    const x = side * JAMB;
+    for (let i = 0; i < line.length - 1; i += 1) {
+      const [[y0, z0], [y1, z1]] = [line[i], line[i + 1]];
+      const width = 0.14 + i * 0.075;
+      quad(into.skin, [[x, y0, z0], [side * (JAMB + width), y0, z0 + 0.035],
+        [side * (JAMB + width + 0.075), y1, z1 + 0.035], [x, y1, z1]], [0, 0, -1]);
+      quad(into.shade, [[x, y0, z0], [x, y1, z1], [x, y1, AFT + 0.015], [x, y0, AFT + 0.015]], [-side, 0, 0]);
+    }
+  }
+  const soffit = (x, k, offset = 0) => [x,
+    THREE.MathUtils.lerp(STERN.lintel, head - 0.02, k) - offset,
+    THREE.MathUtils.lerp(AFT + 0.005, topZ, k)];
+  for (const [x0, x1] of [[-JAMB, -0.65], [-0.65, 0.65], [0.65, JAMB]]) {
+    quad(into.skin, [soffit(x0, 0), soffit(x1, 0), soffit(x1, 1), soffit(x0, 1)], [0, -1, 0]);
+  }
+  for (const x of [-0.66, 0.66]) {
+    quad(into.shade, [soffit(x - 0.025, 0.06, 0.005), soffit(x + 0.025, 0.06, 0.005),
+      soffit(x + 0.025, 0.95, 0.005), soffit(x - 0.025, 0.95, 0.005)], [0, -1, 0]);
+  }
 }
 
-// The ramp on its hinge along the sill, in the hull's metal, shut; the two rams from their mounts
-// under the overhang to the lugs on its kerbs; a vent low on the stern face either side of the
-// doorway, with the steam it lets off while the ramp moves. `m` is the hull's materials. Returns
-// what doors() moves.
-export function outside(g, m) {
-  const ramp = hinge(g, 0, STERN.y, STERN.z);
+function cylinder(parent, top, bottom, length, material, segments, at, open = false) {
+  const part = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, length, segments, 1, open), material);
+  part.position.set(...at);
+  parent.add(part);
+  return part;
+}
+
+const lug = (side) => slope(RAMS.up, -RAMP.thick - 0.071, side * RAMS.across);
+
+function hydraulics(group, ramp, looks) {
+  batches(group, 'razorcrest-ram-mount', { dark: looks.dark, rim: looks.rim, skin: looks.skin, shade: looks.shade }, (into) => {
+    coaming(into);
+    for (const side of [-1, 1]) {
+      const x = side * (RAMS.across + 0.078);
+      const [y, z] = RAMS.mount;
+      cube(into.skin, 0.31, 0.44, 0.15, x, y + 0.117, z + 0.054, ['+w']);
+      cube(into.dark, 0.25, 0.245, 0.17, x, y, z - 0.03, ['+w']);
+      cube(into.rim, 0.045, 0.32, 0.23, x + side * 0.122, y + 0.022, z - 0.028, ['+w']);
+    }
+  });
+  batches(ramp, 'razorcrest-ram-lug', { rim: looks.rim, dark: looks.dark }, (into) => {
+    for (const side of [-1, 1]) {
+      block(into.dark, slope(RAMS.up, -0.11, side * (RAMS.across - 0.028)), SLOPE_AXES, [0.078, 0.087, 0.13], ['+v']);
+      block(into.rim, lug(side), SLOPE_AXES, [0.068, 0.063, 0.106], ['+v']);
+    }
+  });
+
+  return [-1, 1].map((side) => {
+    const top = new THREE.Vector3(side * RAMS.across, ...RAMS.mount);
+    const boss = cylinder(group, 0.11, 0.11, 0.22, looks.rim, 8, top.toArray());
+    boss.rotation.z = Math.PI / 2;
+    const rod = cylinder(group, 0.056, 0.056, 1, looks.steel, 10, [0, 0, 0], true);
+    const sleeve = new THREE.Group();
+    group.add(sleeve);
+    cylinder(sleeve, 0.139, 0.121, 1, looks.dark, 10, [0, 0.5, 0], true);
+    cylinder(sleeve, 0.151, 0.14, 0.105, looks.rim, 10, [0, 0.13, 0], true);
+    cylinder(sleeve, 0.131, 0.119, 0.09, looks.brass, 10, [0, 0.955, 0]);
+    const pin = cylinder(ramp, 0.064, 0.064, 0.166, looks.steel, 8, lug(side));
+    pin.rotation.z = Math.PI / 2;
+    return { side, top, rod, sleeve };
+  });
+}
+
+let steamMap;
+function steamTexture() {
+  steamMap ??= canvasTex(128, 128, (pen, w, h) => {
+    for (let i = 0; i < 19; i += 1) {
+      const x = w * (0.27 + hash(67 + i * 7.9) * 0.46);
+      const y = h * (0.25 + hash(81 + i * 5.4) * 0.50);
+      const r = w * (0.11 + hash(12 + i * 3.2) * 0.11);
+      const curl = pen.createRadialGradient(x, y, 0, x, y, r);
+      curl.addColorStop(0, 'rgba(255, 255, 255, 0.30)');
+      curl.addColorStop(0.5, 'rgba(255, 255, 255, 0.11)');
+      curl.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      pen.fillStyle = curl;
+      pen.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  });
+  return steamMap;
+}
+
+function vents(group, looks) {
+  const y = STERN.y + 0.25;
+  const x = JAMB + 0.28;
+  const z = AFT - 0.06;
+  batches(group, 'razorcrest-steam-vent', { dark: looks.dark, rim: looks.rim, edge: looks.edge }, (into) => {
+    for (const side of [-1, 1]) {
+      cube(into.rim, 0.27, 0.235, 0.104, side * x, y, z, ['+w']);
+      cube(into.dark, 0.196, 0.159, 0.021, side * x, y, z - 0.057, ['+w']);
+      for (const dy of [-0.049, 0, 0.049]) {
+        block(into.edge, [side * x, y + dy, z - 0.072],
+          [X, [0, 1, -0.45], [0, 0.45, 1]], [0.083, 0.008, 0.015], ['+w']);
+      }
+    }
+  });
+  const sprites = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 4; k += 1) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamTexture(), color: '#DDDCD6', transparent: true, depthWrite: false, opacity: 0 }));
+      sprite.name = 'razorcrest-steam';
+      sprite.userData = { side, k, outlet: [side * x, y - 0.065, z - 0.16] };
+      group.add(sprite);
+      sprites.push(sprite);
+    }
+  }
+  return sprites;
+}
+
+export function outside(group) {
+  const looks = loaderLooks();
+  const ramp = hinge(group, 0, STERN.y, AFT);
   ramp.name = 'razorcrest-stern-ramp';
-  const into = { plate: bin(), bars: bin(), kerb: bin(), lamp: bin(), seam: bin() };
-  rampPieces(into);
-  // The underside, the stern's face while shut: seams across it.
-  for (const d of [0.75, 1.5]) block(into.seam, along(d, -RAMP.thick - 0.006), [X, UP, DOWN], [WIDE - 0.08, 0.006, 0.02], ['+v']);
-  cube(into.seam, 2 * WIDE - 0.16, 0.012, 0.04, 0, -RAMP.thick - 0.006, -0.4, ['+v']);
-  const tread = new THREE.MeshStandardMaterial({ color: '#3E3F3D', roughness: 0.8, metalness: 0.45 });
-  const looks = { plate: m.hull, bars: tread, kerb: m.plate, lamp: basic('#FFEBC4', { fog: false }), seam: m.dark };
-  for (const [name, heap] of Object.entries(into)) {
-    const made = mesh(ramp, heap, looks[name], `razorcrest-stern-ramp-${name}`);
-    if (made && name === 'plate') made.castShadow = made.receiveShadow = true;
-  }
-  ramp.rotation.x = RAMP.shut;
-
-  // The rams: a bracket low on each jamb, a short thick sleeve from it and a bright rod out of
-  // that down to the lug.
-  const steel = new THREE.MeshStandardMaterial({ color: '#B9BCBE', roughness: 0.25, metalness: 0.9 });
-  const rams = [];
-  for (const side of [-1, 1]) {
-    const top = new THREE.Vector3(side * RAMS.across, RAMS.mount[0], RAMS.mount[1]);
-    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.26), m.dark);
-    bracket.position.set(top.x + side * 0.05, top.y + 0.08, top.z + 0.08);
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1, 10, 1, true), steel);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, RAMS.sleeve, 12), m.dark);
-    g.add(bracket, rod, sleeve);
-    rams.push({ side, top, rod, sleeve });
-  }
-
-  // The vents, and their steam.
-  const steam = [];
-  const cloud = steamTexture();
-  for (const side of [-1, 1]) {
-    const x = side * (STERN.half + 0.32);
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.05), m.dark);
-    vent.position.set(x, 1.75, STERN.z - 0.02);
-    g.add(vent);
-    for (let i = 0; i < 4; i += 1) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.025, 0.02), m.plate);
-      slat.position.set(x, 1.64 + i * 0.075, STERN.z - 0.05);
-      g.add(slat);
-    }
-    for (let k = 0; k < 3; k += 1) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloud, color: '#DADFE2', transparent: true, depthWrite: false, opacity: 0 }));
-      sprite.position.set(x + side * 0.12 * k, 1.85 + 0.45 * k, STERN.z - 0.25 - 0.2 * k);
-      sprite.scale.setScalar(0.6 + 0.45 * k);
-      sprite.userData.rise = k;
-      g.add(sprite);
-      steam.push(sprite);
-    }
-  }
-  const stern = { ramp, rams, steam };
+  rampSkin(ramp);
+  const fittings = hinge(group, 0, 0, 0);
+  fittings.name = 'razorcrest-stern-fittings';
+  const rams = hydraulics(fittings, ramp, looks);
+  const steam = vents(fittings, looks);
+  const stern = { ramp, rams, steam, open: 0, ventAt: null };
   fit(stern, 0);
   return { stern };
 }
 
-// Where a ram takes hold of the ramp's kerb with the ramp turned `turn`, in the hull.
-function lug(side, turn) {
-  const [, y, z] = along(RAMS.up, -RAMP.thick - 0.07);
-  const local = new THREE.Vector3(side * RAMS.across, y, z).applyAxisAngle(new THREE.Vector3(1, 0, 0), turn);
-  return local.add(new THREE.Vector3(0, STERN.y, STERN.z));
+const AXIS = new THREE.Vector3(0, 1, 0);
+const HINGE_AXIS = new THREE.Vector3(1, 0, 0);
+const HINGE_AT = new THREE.Vector3(0, STERN.y, AFT);
+const IDLE = 0.15;
+const VENT_SECONDS = 3;
+const SETTLE = 0.56;
+
+export const idling = (ajar) => 1 - (1 - IDLE) * THREE.MathUtils.clamp(ajar, 0, 1);
+
+function setSteam(stern, opacity, drift) {
+  for (const sprite of stern.steam) {
+    const { side, k, outlet } = sprite.userData;
+    const trail = k * 0.25 + drift * 0.26;
+    const size = 0.45 + trail * 0.95;
+    sprite.material.opacity = opacity * (1 - 0.17 * k);
+    sprite.visible = opacity > 0;
+    sprite.position.set(outlet[0] + side * (0.05 + trail * 0.23), Math.max(0.1, outlet[1] - trail * 1.53), outlet[2] - trail * 0.43);
+    sprite.scale.set(size * 0.84, size * 1.35, 1);
+    sprite.material.rotation = side * (k * 0.72 + drift * 0.45);
+  }
 }
 
-// Set the ramp, its rams and the steam `ajar` open.
 function fit(stern, ajar) {
+  const changed = stern.open !== ajar;
+  if (changed) stern.ventAt = null;
+  stern.open = ajar;
   const turn = rampTurn(ajar);
   stern.ramp.rotation.x = turn;
   for (const ram of stern.rams) {
-    const foot = lug(ram.side, turn);
-    const way = foot.clone().sub(ram.top);
+    const foot = new THREE.Vector3(...lug(ram.side)).applyAxisAngle(HINGE_AXIS, turn).add(HINGE_AT);
+    const way = foot.sub(ram.top);
     const length = way.length();
     way.normalize();
     ram.rod.position.copy(ram.top).addScaledVector(way, length / 2);
-    ram.rod.scale.set(1, length, 1);
-    ram.rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
-    ram.sleeve.position.copy(ram.top).addScaledVector(way, Math.min(RAMS.sleeve, length) / 2);
+    ram.rod.scale.y = length;
+    ram.rod.quaternion.setFromUnitVectors(AXIS, way);
+    ram.sleeve.position.copy(ram.top);
     ram.sleeve.quaternion.copy(ram.rod.quaternion);
+    ram.sleeve.scale.y = Math.min(RAMS.sleeve, length * 0.76);
   }
-  const moving = Math.sin(Math.PI * Math.min(1, Math.max(0, ajar)));
-  for (const sprite of stern.steam) sprite.material.opacity = 0.42 * moving * (1 - 0.22 * sprite.userData.rise);
+  if (ajar < 1 || changed) setSteam(stern, 0.65 * Math.sin(Math.PI * ajar) + SETTLE * ajar ** 8, ajar);
 }
 
-// The ramp on the hull, lowered as the doors open: it swings out and down about the sill from the
-// stern's face, the rams following it and steam venting while it moves.
+export function vent(t, parts, drive) {
+  const stern = parts?.stern;
+  if (!stern || stern.open !== 1) return;
+  stern.ventAt ??= t;
+  const age = Math.max(0, t - stern.ventAt);
+  const opacity = SETTLE * Math.max(0, 1 - age / VENT_SECONDS);
+  setSteam(stern, drive.phase && drive.phase !== 'docked' ? 0 : opacity, 1 + age);
+}
+
 export function doors(ajar, parts) {
   if (parts?.stern) fit(parts.stern, ajar);
 }
 
-// Nothing is hung round the hull while boarding: the ramp and its rams are the hull's own
-// (outside), so they are seen from the hold through the doorway too.
+// The ship itself supplies the outer fittings seen through the opening while boarding.
 export function cockpit() {
   return {};
 }

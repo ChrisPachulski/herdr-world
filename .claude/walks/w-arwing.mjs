@@ -9,19 +9,33 @@
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" w-arwing.mjs <outdir>
 import path from 'node:path';
-import { rep, walkTo, route, until, key, legs, board, closePanel, face, aim, fps } from './common.mjs';
+import { pathToFileURL } from 'node:url';
+
+const { rep, walkTo, route, until, key, legs, board, face, aim, fps } = await import(pathToFileURL(path.resolve('common.mjs')).href);
+
+// The window over the view closes with Esc. The rig's closePanel reads a fixed-position window as
+// shut (offsetParent is null for it), so the check here is the window's hidden flag.
+export const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
 
 const SHIP = 'arwing';
-const { DECK, STAND, STAIR, LANDING } = await import(path.join(process.env.LANE, 'world/ships/arwing/plan.js'));
-const BLADE_TIP = (await import(path.join(process.env.LANE, 'world/ships/arwing/plan.js'))).BLADE.rows.at(-1)[0];  // the blades' fore points, z
-const MID = (STAIR.z0 + STAIR.z1) / 2;                             // the stair's middle line, z
-const FOOT = [STAIR.foot + 0.6, 0, MID];                           // on the deck at the stair's foot
-export const ROUND = [[5.2, 0, 6.0], FOOT];                        // from the porch round to it, clear of the newel posts
+const { DECK, STAND, STAIR, LANDING, WALKER_RISE, BLADE } = await import(pathToFileURL(path.join(process.env.LANE, 'world/ships/arwing/plan.js')).href);
+const BLADE_TIP = BLADE.rows.at(-1)[0];
+const MID = (STAIR.z0 + STAIR.z1) / 2;
+const FOOT = [STAIR.foot + 0.6, 0, MID];
+export const ROUND = [[5.2, 0, 6.0], [FOOT[0], 0, 4.1], FOOT];
 export const UP = [[STAIR.foot - 0.1, 0, MID], [(STAIR.foot + STAIR.head) / 2, 0, MID], [STAIR.head - 0.15, 0, MID]];
-export const TREAD = [(STAND.gate + STAND.outer) / 2, DECK, MID];  // on the tread, before the gate
-export const LIP = [(STAND.lip + STAND.gate) / 2, DECK, MID];      // on the padded lip, inboard of the gate
+export const TREAD = [(STAND.gate + STAND.outer) / 2, DECK, MID];
+export const LIP = [(STAND.lip + STAND.gate) / 2, DECK, MID];
 const DOWN = [[STAIR.head - 0.15, 0, MID], [(STAIR.foot + STAIR.head) / 2, 0, MID], [STAIR.foot + 0.3, 0, MID], FOOT];
-const OFF = [5.6, 0, 6.0];                                         // off the stair's foot onto the deck
+const OFF = [5.6, 0, 6.0];
 // Every part a cockpit control is worked by (cockpit.js controls).
 export const PARTS = ['arwing-climb-in', 'arwing-seat-back', 'arwing-throttle', 'arwing-boost', 'arwing-roll', 'arwing-trigger', 'arwing-nav', 'arwing-status', 'arwing-comm', 'arwing-radar', 'arwing-climb-out'];
 
@@ -33,8 +47,9 @@ export const PARTS = ['arwing-climb-in', 'arwing-seat-back', 'arwing-throttle', 
 export async function docked(page) {
   await page.addInitScript((cfg) => {
     const add = (state) => {
-      const bay = state?.machines?.find((m) => m.id === state.host) ?? state?.machines?.find((m) => m.source === 'local');
+      const bay = state?.machines?.find((m) => m.id === state.host) ?? state?.machines?.find((m) => m.source === 'local') ?? state?.machines?.[0];
       if (!bay) return;
+      bay.online = true;                                       // a fleet with no live source berths nothing
       for (const m of state.machines) for (const w of m.workspaces) if (w.ship === cfg.ship && w.id !== `local${cfg.ship}`) { w.ship = null; w.slot = null; }
       if (bay.workspaces.some((w) => w.id === `local${cfg.ship}`)) return;
       const live = bay.workspaces.filter((w) => w.agents.length);
@@ -46,7 +61,7 @@ export async function docked(page) {
       if (at === undefined) return;
       bay.workspaces.push({
         id: `local${cfg.ship}`, label: `${cfg.ship} (this page)`, shells: 0, latest: lender?.latest ?? null,
-        agents: (lender?.agents ?? []).map((a) => ({ ...a })), ship: cfg.ship, slot: at,
+        agents: lender ? lender.agents.map((a) => ({ ...a })) : [{ key: `${bay.id}/trial`, pane: 'trial', name: 'trial', kind: 'claude', title: '', status: 'idle', folder: '~', focused: false, since: Date.now(), approx: false, tab: null, seq: 0, meter: null, dialog: null }], ship: cfg.ship, slot: at,
         system: lender?.system ?? `${cfg.ship} trial`, custom: lender?.custom ?? null,
       });
     };
@@ -250,8 +265,21 @@ export default async ({ page, wait, shot, press, point }) => {
 
   console.log('berthed in this page', JSON.stringify(await docked(page)));
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch (the way in)', { ok: true }, 'porch');
-  await face(page, [0.2, 2.9, 1.0], null);
+  // The ship boards the owner on the padded lip over the nose's shoulder, canopy down: F raises
+  // the canopy, and the walk goes out through the gate and down the stair to the deck, then round
+  // to stand off the left bow, where the hull's solid edges are tried.
+  await leg('on board, on the padded lip (the way in)', { ok: true }, 'sill');
+  await face(page, [0, 2.6 + WALKER_RISE, 0.6], -0.3);
+  await wait(800);
+  await shot('arwing-1-lip');
+  await key(page, 'KeyF');
+  const raised = await until(page, (r) => r.ajar >= 0.99, 10000);
+  await leg(`F raises the canopy and opens the gate (${raised.ajar})`, { ok: raised.ajar >= 0.99 });
+  await leg('out through the gate onto the tread', await walkTo(page, TREAD, { label: 'out', where: 'porch', tol: 0.2 }), 'porch');
+  await leg('down the boarding stair to the deck', await route(page, DOWN, { label: 'down', tol: 0.3 }), 'porch');
+  await leg('off the stair onto the deck', await walkTo(page, OFF, { label: 'off' }), 'porch');
+  await leg('round to stand off the left bow', await route(page, [[6.9, 0, 5.0], [6.9, 0, 12.0], [3.6, 0, 13.0]], { label: 'bow', tol: 0.4 }), 'porch');
+  await face(page, [0.2, 2.9 + WALKER_RISE, 1.0], null);
   await wait(800);
   await shot('arwing-1-porch');
 
@@ -264,10 +292,10 @@ export default async ({ page, wait, shot, press, point }) => {
     await leg(`${label}: stopped at ${(r.feet ?? []).map((v) => v.toFixed(2)).join(', ')}`, { ok }, 'porch');
   };
   await stopped('into the left blade from ahead', [2.3, 0, 3.0], ([x, , z]) => z > BLADE_TIP && Math.abs(x - 2.3) < 1.5);
-  await walkTo(page, [6.9, 0, 4.2], { label: 'outboard', tol: 0.35 });
-  await walkTo(page, [6.9, 0, 1.0], { label: 'abeam', tol: 0.35 });
+  await walkTo(page, [FOOT[0], 0, 4.2], { label: 'outboard', tol: 0.35 });
+  await walkTo(page, [FOOT[0], 0, 1.0], { label: 'abeam', tol: 0.35 });
   await stopped('in under the left wing', [5.0, 0, -1.2], ([x, , z]) => x > 6.4 || z > -0.4);
-  await walkTo(page, [6.9, 0, 4.2], { label: 'back out', tol: 0.35 });
+  await walkTo(page, [FOOT[0], 0, 4.2], { label: 'back out', tol: 0.35 });
 
   // Round to the stair's foot and up it to the tread; the canopy lifts as the owner walks up.
   await leg('round to the foot of the boarding stair', await route(page, ROUND, { label: 'foot', tol: 0.35 }), 'porch');
@@ -288,7 +316,7 @@ export default async ({ page, wait, shot, press, point }) => {
 
   // Through the gate onto the lip, then over the rim into the seat.
   await leg('through the gate onto the padded lip', await walkTo(page, LIP, { label: 'in', tol: 0.2 }), 'sill');
-  await face(page, [0, 2.6, 0.6], -0.3);
+  await face(page, [0, 2.6 + WALKER_RISE, 0.6], -0.3);
   await wait(800);
   await shot('arwing-3-lip-cockpit');
   await fps(page, 'Arwing: on the lip over the open cockpit');

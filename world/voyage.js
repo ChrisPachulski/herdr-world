@@ -343,13 +343,16 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     agents.forEach((agent, i) => cosmos.mark(i, known(agent.status)));
     if (!agents.length) cosmos.mark(0, null);
     if (focus >= Math.max(1, agents.length)) focusOn(0);
-    const shown = JSON.stringify([dest.workspace, focus, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
+    // The space can be missing because its machine has stopped answering for now, not because it closed.
+    const machine = state?.machines.find((entry) => entry.id === dest.machine);
+    const away = !found && machine && !machine.online;
+    const shown = JSON.stringify([dest.workspace, focus, away, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
     if (shown === listed) return;
     listed = shown;
     const many = agents.length > 1;
     const line = (agent, i) => [i === 0 ? 'planet' : `moon ${i}`, many ? tabOf(agent) : '', `${STATE_LABEL[known(agent.status)]} ${sinceShort(agent, now)}`, ctxOf(agent), many && found.workspace.latest === agent.key ? 'latest' : ''];
     el('orbit-space').textContent = found ? found.workspace.label : dest.label;
-    el('orbit-line').textContent = found ? `${tally(agents)}  ·  aboard ${ship.name}` : 'This space is gone. Head back to base.';
+    el('orbit-line').textContent = found ? `${tally(agents)}  ·  aboard ${ship.name}` : away ? `Lost touch with ${machine.name}. Waiting for it to answer.` : 'This space is gone. Head back to base.';
     el('orbit-at').textContent = !agents.length ? (found ? 'No session here now. The planet waits for one.' : '') : `Going round ${focus === 0 ? 'the planet' : `moon ${focus}`}: ${nameOf(agents[Math.min(focus, agents.length - 1)])}`;
     el('orbit-agents').replaceChildren(...agents.map((agent, i) => {
       const item = row(i < 9 ? String(i + 1) : '', nameOf(agent), line(agent, i), known(agent.status), () => visit(i));
@@ -634,13 +637,18 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   // Change the view from the station to the space's system, with the ship still far out.
   function cross() {
     switched = true;
-    cosmos = createCosmos(systemOf(dest.seed, dest.custom));
+    const system = systemOf(dest.seed, dest.custom);
+    // A ship can dress its destination and use the resulting planet in its flight idle.
+    const prepare = inside() && flightOf()?.prepareSystem;
+    cosmos = createCosmos(prepare ? prepare(system, dest) : system);
+    if (prepare) drive.planet = cosmos.system.planet;
     depth = { near: camera.near, far: camera.far };
     camera.near = DEPTH.near;
     camera.far = DEPTH.far;
     camera.updateProjectionMatrix();
     ship.craft = buildShip(ship.id);
     setGear(ship.craft, 1);
+    flightOf()?.orbitBurn?.(ship.craft.userData.parts);
     hideGround(ship.craft);
     cosmos.scene.add(ship.craft);
     if (inside() && vanishes()) {
@@ -673,6 +681,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     fill?.dispose();
     fill = null;
     drive.sky = null;
+    delete drive.planet;
     ship.craft.removeFromParent();
     ship.craft = null;
     cosmos.dispose();

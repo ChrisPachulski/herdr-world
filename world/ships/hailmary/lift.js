@@ -25,7 +25,7 @@
 //   doors(ajar, own)       the car's gate (hailmary.js calls it)
 //   cockpit(g, m, parts)   the lamp over the gate, outside, while boarding
 import { THREE, std, basic, sign, text, fitFont, canvasTex, glow } from '../../../storyboard/rig.js';
-import { surfaces, bin, mesh, meshes, cube, rod, pipe, quad, plate, hitBox, lamp, unit, titled, FACE, LAMPS, SCREEN as INK } from './kit.js';
+import { surfaces, bin, mesh, meshes, cube, rod, pipe, quad, plate, hitBox, lamp, unit, hash, titled, FACE, LAMPS, SCREEN as INK } from './kit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, LIFT, RIDE, STATE, GROW, CAR as HULL_CAR, GATE as HULL_GATE } from './plan.js';
 
 export const AREAS = PLAN_AREAS.lift;
@@ -38,6 +38,7 @@ const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
 const S = LAYOUT.shaft;
 const B = LAYOUT.barrel;
 const O = LAYOUT.outer;
+const LANDING = LAYOUT.berthPassage;
 
 ///////////////
 // Measurements
@@ -536,6 +537,58 @@ function car(zone, mats, own) {
   Object.assign(own, { car: group, leaves, buttons, light });
 }
 
+// Blip-A's faceted approach, fitted around the upper landing of the berth lift.
+function passage(zone, mats) {
+  const into = { crystal: bin(), crystalEdge: bin() };
+  const [near, far] = LANDING.z;
+  const sill = DECKS.top - 0.03;
+  const head = DECKS.top + LANDING.head - 0.16;
+  const sideAt = (t) => 1.02 + 0.045 * Math.sin(PI * t);
+  const roof = (side, i) => [side * (sideAt(i / 6) - 0.045), head - 0.16 * hash(18 * side + 3 * i + 3), near + (far - near) * i / 6];
+  for (const side of [-1, 1]) {
+    let edge = null;
+    for (let i = 0; i <= 6; i += 1) {
+      const t = i / 6;
+      const z = near + t * (far - near);
+      const k = 18 * side + 3 * i;
+      const lip = Math.sin(Math.PI * t);
+      const x = side * sideAt(t);
+      const row = [
+        [x, sill, z],
+        [x + side * (0.04 + 0.06 * hash(k + 1)), sill + 1.05 + 0.19 * hash(k + 2), z + 0.04 * lip],
+        roof(side, i),
+      ];
+      if (edge) {
+        for (let j = 0; j < 2; j += 1) {
+          const [a, b, c, d] = [edge[j], row[j], row[j + 1], edge[j + 1]];
+          quad(into.crystal, [a, b, c, d], [-side, 0, 0]);
+          rod(into.crystalEdge, a, c, 0.006, 3);
+          rod(into.crystalEdge, b, c, 0.005, 3);
+        }
+      }
+      edge = row;
+    }
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const z0 = near + (far - near) * i / 6;
+    const z1 = near + (far - near) * (i + 1) / 6;
+    const a = roof(-1, i);
+    const b = roof(1, i);
+    const c = roof(1, i + 1);
+    const d = roof(-1, i + 1);
+    quad(into.crystal, [a, b, c, d], [0, -1, 0]);
+    rod(into.crystalEdge, a, c, 0.009, 3);
+    const tread = (x, z) => [x, DECKS.top - 0.018, z];
+    const seam = (step, z) => tread((hash(step + 36) - 0.5) * 0.82, z);
+    const start = seam(i, z0);
+    const next = seam(i + 1, z1);
+    quad(into.crystal, [tread(-LANDING.half, z0), start, next, tread(-LANDING.half, z1)], [0, 1, 0]);
+    quad(into.crystal, [start, tread(LANDING.half, z0), tread(LANDING.half, z1), next], [0, 1, 0]);
+    rod(into.crystalEdge, start, next, 0.009, 3);
+  }
+  meshes(zone, into, mats, 'berth-passage');
+}
+
 ///////////////
 // The airlock
 ///////////////
@@ -573,18 +626,20 @@ function barrel(zone, mats) {
   cube(into.rib, 0.2, 0.06, z1 - z0 - 0.4, 0, B.y + B.r - 0.06, (z0 + z1) / 2);
   // The mouth: a round ring on its face and round its edge, the dark seal just inside it, and the
   // white quilted hull round the ring (17).
-  annulus(into.white, O.r + 0.02, B.r + 0.14, z1, 1);
+  annulus(into.white, O.r + 0.02, B.r + 0.14, z1, 1, 48);
+  annulus(into.rib, O.r + 0.008, O.r + 0.064, z1 + 0.014, 1, 48);
   band(into.white, B.r + 0.14, z1 - 0.12, z1, { inward: false });
-  band(into.dark, B.r - 0.01, z1 - 0.06, z1 + 0.002, { sides: 32 });
+  into.seal = bin();
+  band(into.seal, B.r - 0.01, z1 - 0.085, z1 + 0.002);
   into.quilt = bin();
   annulus(into.quilt, B.r + 0.14, B.r + 0.95, z1 - 0.004, 1);
   meshes(zone, into, mats, 'airlock');
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.12, z1 - z0 - 0.5), basic('#F4F8FF', { fog: false }));
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.075, z1 - z0 - 0.66), basic('#D9AC73', { fog: false }));
   strip.rotation.x = PI / 2;
   strip.position.set(0, B.y + B.r - 0.095, (z0 + z1) / 2);
   strip.name = 'hm-airlock-crown';
   zone.add(strip);
-  lamp(zone, [0, B.y + B.r - 0.25, (z0 + z1) / 2], LAMPS.white, { power: 3.2, distance: 4.5, lens: false });
+  lamp(zone, [0.18, B.y + B.r - 0.21, z1 - 0.23], '#E0A55E', { power: 1.9, distance: 2.65, lens: false });
 }
 
 // A stencil on the inner hatch's face: `words` in `ink` on clear, turned upside down when `flip`, as
@@ -620,7 +675,7 @@ function bulkhead(zone, mats, own) {
   annulus(into.lining, ring, B.r + 0.03, z + 0.05, 1);
   // The ring and its jamb, but where they would stand up out of the floor, which runs on through
   // the hatch over a dark sill.
-  const sides = 40;
+  const sides = 56;
   const at = (rr, t, zz) => [rr * Math.cos(t), B.y + rr * Math.sin(t), zz];
   for (let i = 0; i < sides; i += 1) {
     const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
@@ -645,21 +700,34 @@ function bulkhead(zone, mats, own) {
   leaf.position.set(...INNER.hinge);
   zone.add(leaf);
   const c = [-INNER.hinge[0], 0, 0];
-  const paint = std('#D6D2C7', { rough: 0.65, metal: 0.1 });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.06, 40), paint);
-  disc.rotation.x = PI / 2;
-  disc.position.set(...c);
-  disc.name = 'hm-inner-door';
-  leaf.add(disc);
+  const paint = Object.assign(std('#E3DCCE', { rough: 0.76, metal: 0.10, flat: false }), {
+    map: tiled(256, 256, (pen, w, h) => {
+      pen.fillStyle = '#DFD9CA';
+      pen.fillRect(0, 0, w, h);
+      for (let i = 0; i < 410; i += 1) {
+        pen.fillStyle = i % 3 ? 'rgba(88,71,55,0.15)' : 'rgba(255,253,239,0.32)';
+        pen.fillRect(hash(i * 3) * w, hash(i * 3 + 1) * h, 1 + hash(i * 3 + 2) * 7, 1.2);
+      }
+    }, [2, 2]),
+  });
+  const port = I.port;
+  const win = [c[0] + port.at[0], port.at[1]];
+  const skin = bin();
+  for (const side of [-1, 1]) {
+    face(skin, round(c[0], 0, r + 0.03, 56), [round(...win, port.r, 24).reverse()], side * 0.03, side);
+  }
+  band(skin, r + 0.03, -0.03, 0.03, { sides: 56, cx: c[0], cy: 0, inward: false });
+  mesh(leaf, skin, paint, 'hm-inner-door');
   // The dish, a shallow dome toward the airlock, its edge a fine dark line.
   const R = 1.7;
-  const rim = 0.62;
+  const rim = 0.51;
+  const dishY = -0.06;
   const theta = Math.asin(rim / R);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 4, 0, TAU, 0, theta), paint);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 5, 0, TAU, 0, theta), paint);
   dome.rotation.x = PI / 2;
-  dome.position.set(c[0], 0.05, 0.03 - R * Math.cos(theta));
+  dome.position.set(c[0], dishY, 0.03 - R * Math.cos(theta));
   leaf.add(dome);
-  const lb = { dark: bin(), steel: bin() };
+  const lb = { dark: bin(), steel: bin(), seal: bin() };
   const ringAt = (into, cx, cy, r0, r1, zz, facing, sides = 24) => {
     for (let i = 0; i < sides; i += 1) {
       const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
@@ -667,11 +735,22 @@ function bulkhead(zone, mats, own) {
       quad(into, [p(r0, a), p(r1, a), p(r1, b), p(r0, b)], [0, 0, facing]);
     }
   };
-  ringAt(lb.dark, c[0], 0.05, rim, rim + 0.012, 0.0315, 1, 40);
+  ringAt(lb.dark, c[0], dishY, rim, rim + 0.012, 0.0315, 1, 56);
+  ringAt(lb.seal, c[0], 0, r - 0.032, r + 0.025, 0.032, 1, 56);
+  for (let i = 0; i < 19; i += 1) {
+    const a = i * TAU / 19;
+    const rr = r + (hash(i + 7) - 0.5) * 0.032;
+    const x = c[0] + rr * Math.cos(a);
+    const y = rr * Math.sin(a);
+    const length = 0.007 + hash(i + 13) * 0.025;
+    rod(i % 3 ? lb.dark : lb.steel, [x, y, 0.033], [x + length * Math.sin(a), y - length * Math.cos(a), 0.033], 0.0017, 3);
+  }
   // The window at the upper left, seen from the airlock (-x), its thick dark rim on both faces.
-  const win = [c[0] - 0.47, 0.42];
-  for (const [zz, facing] of [[0.032, 1], [-0.032, -1]]) ringAt(lb.dark, win[0], win[1], 0.11, 0.19, zz, facing);
-  rod(lb.dark, [win[0], win[1], -0.04], [win[0], win[1], 0.04], 0.19, 16);
+  for (const [zz, facing] of [[0.048, 1], [-0.048, -1]]) {
+    ringAt(lb.seal, ...win, port.r, port.r + 0.065, zz, facing);
+    ringAt(lb.steel, ...win, port.r, port.r + 0.012, zz + 0.002 * facing, facing);
+  }
+  band(lb.steel, port.r, -0.05, 0.05, { sides: 24, cx: win[0], cy: win[1] });
   // The two curved handles low on each face, and the bracket at its top.
   for (const facing of [1, -1]) {
     const zz = facing * 0.03;
@@ -688,12 +767,10 @@ function bulkhead(zone, mats, own) {
   for (const s of [-1, 1]) rod(lb.dark, [c[0] + s * 0.1, 0.86, 0.03], [c[0] + s * 0.1, 0.86, 0.075], 0.012, 4);
   rod(lb.dark, [c[0] - 0.12, 0.86, 0.075], [c[0] + 0.12, 0.86, 0.075], 0.014, 4);
   meshes(leaf, lb, mats, 'inner');
-  for (const [zz, ry] of [[0.026, 0], [-0.026, PI]]) {
-    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), basic('#2A3A40', { fog: false }));
-    glass.position.set(win[0], win[1], zz);
-    glass.rotation.y = ry;
-    leaf.add(glass);
-  }
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(port.r, 24), mats.viewport);
+  glass.position.set(...win, 0);
+  glass.name = 'hm-inner-porthole';
+  leaf.add(glass);
   sign(leaf, 0.3, 0.15, lettered('ВЛ1', '#8A2A22', { frame: true }), { x: c[0] - 0.02, y: 0.83 - 0.02, z: 0.036, ppm: 500, transparent: true });
   sign(leaf, 0.46, 0.07, lettered('EV HATCH 1', '#2A2C2E', { flip: true, frame: true }), { x: c[0], y: -0.74, z: 0.034, ppm: 600, transparent: true });
   own.inner = leaf;
@@ -903,6 +980,7 @@ export function build({ zones }) {
   shaftGlass(lift);
   rails(lift, mats);
   car(lift, mats, own);
+  passage(lift, mats);
   // The lamp over the hatch's sill at the head of the shaft, on the hull's face over the rim.
   const flood = { dark: bin() };
   cube(flood.dark, 0.36, 0.14, 0.14, 0, B.y + B.r + 0.32, MOUTH + 0.06);
@@ -911,7 +989,7 @@ export function build({ zones }) {
   lens.rotation.x = PI / 4;
   lens.position.set(0, B.y + B.r + 0.24, MOUTH + 0.135);
   lift.add(lens);
-  lamp(lift, [0, B.y + B.r + 0.1, MOUTH + 0.45], LAMPS.white, { power: 3.5, distance: 6, lens: false });
+  lamp(lift, [0, B.y + B.r + 0.1, MOUTH + 0.45], LAMPS.warm, { power: 2.1, distance: 3.5, lens: false });
   // UP where the call box is at the deck and DOWN where it is at the top: each is in reach only
   // where the car stands.
   hitBox(lift, 'hm-lift-up', 0.12, 0.12, 0.14, CALL.x - 0.02, CALL.y + CALL.up + 0.036, CALL.z - 0.048);
@@ -1011,6 +1089,7 @@ export function idle(t, own, drive = {}) {
   else if (f && inColumn(f)) own.car.position.y = f.y > DECKS.top / 2 ? DECKS.top : DECKS.car;
   else if (f && f.y < DECKS.dorm - 1) own.car.position.y = DECKS.car;
   else if (f && first && f.y > DECKS.top / 2) own.car.position.y = DECKS.top;
+  own.light.intensity = 5 - 3.8 * smooth(clamp((own.car.position.y - (DECKS.top - 2)) / 2));
   own.ajar = drive.ajar ?? own.ajar;
   gate(own);
   // The outer hatch and the inner hatch.

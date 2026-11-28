@@ -16,9 +16,8 @@
 // x = 0, z = 0, the window toward +z, +x port, as the hull has them. A point of the hull is the
 // point `HULL.room + GROW * (p - HULL.ship)` of the rooms (hullMap in world/floorplan.js), so the
 // bridge sits under the forward dorsal canopy. Only the bridge is placed in the hull: the rooms
-// behind it lie on one deck as a plan of their own and do not fit inside the hull, as the
-// series' own interiors do not (the bridge alone is wider than the canopy over it could hold;
-// that misfit is the source's own). Nobody sees both at once: the owner is beamed aboard.
+// behind it lie on one inferred deck with their own floor plan. The footage establishes the rear
+// bridge arch into the vestibule. The following joins connect the rooms for walking.
 //
 // A facing is a yaw: 0 looks toward -z (aft), PI looks toward +z (forward), PI / 2 toward -x
 // (starboard), -PI / 2 toward +x (port). A bearing about a point is atan2(x, z): 0 forward.
@@ -137,13 +136,13 @@ export const PYLON = { root: [0.08, 0.28], tip: [0.08, 0.27], thick: 0.3, bearin
 // The flank, per side, read off 01, 02 and 12. Bearings round the body: 0 the top line, PI / 2
 // the side, PI the keel.
 export const FLANK = {
-  slot: { t: [0.25, 0.55], bearing: 1.72, high: 0.34 },  // the long black slot holding the grey tube
-  square: { t: 0.585, bearing: 1.68, size: 0.36, long: 1.5 },  // the small outlined panel just forward of the slot: its height, and 1.5 times that along the body (01)
-  dots: { t: 0.565, bearing: 1.95 },                      // the two tiny dots under the slot's forward end (01)
-  lamps: { t: [0.29, 0.38], bearing: 2.15, high: 1.2 },   // the teal panel with two big round cream lamps, low under the slot's aft half
-  ports: { t: [0.7, 0.754, 0.727, 0.781], bearing: [1.45, 1.72], r: 0.16 },  // six round cream portholes in two staggered rows of three, about a port apart: each row's first and last t, then the rows' bearings
-  green: { t: 0.865, bearing: 1.7, r: 0.1 },              // the navigation light forward of the ports: red-orange to port (02, 03), green to starboard (01, 12)
-  oval: { t: 0.955, bearing: 2.1 },                       // the small teal oval flush near the nose
+  slot: { t: [0.25, 0.55], bearing: 1.72, high: 0.34 },                             // the long black slot holding the grey tube
+  square: { t: 0.585, bearing: 1.68, size: 0.36, long: 1.5 },                       // the small outlined panel just forward of the slot: its height, and 1.5 times that along the body (01)
+  dots: { t: 0.565, bearing: 1.95 },                                                // the two tiny dots under the slot's forward end (01)
+  lamps: { t: [0.29, 0.38], bearing: 2.15, high: 1.2 },                             // the teal panel with two big round cream lamps, low under the slot's aft half
+  ports: { t: [[0.696, 0.726], [0.742, 0.772]], bearing: [1.51, 1.69], r: 0.085 },  // two staggered triplets, from aft to fore
+  green: { t: 0.793, bearing: 1.70, r: 0.08 },                                      // red-orange to port (02, 03), green to starboard (01, 12)
+  oval: { t: 0.955, bearing: 2.1 },                                                 // the small teal oval flush near the nose
 };
 // The teal on the body: the thin stripe along the whole top line, the wider band high on each
 // flank (01) between the canopies, the panels along the back near the fin (04), and those along
@@ -156,9 +155,8 @@ export const TEAL = {
 };
 
 // The ball turret under the belly, forward of midships (04 fires from the forward underside): the
-// square dark hatch and the white ball (09, 10). It is drawn down only to fire, which the world
-// never asks of it; docked and in flight the belly line is clean (02, 03, 12), so only the ball's
-// foot shows in its hatch, `drop` under the belly, in its teal ring.
+// recessed square hatch and the silver ball (09, 10). The orbit view can show it deployed;
+// docked and through lift and landing the hatch is closed (02, 03, 12).
 export const TURRET = { t: 0.62, hatch: 0.9, ball: 0.42, drop: 0.14 };
 
 // The three short folding legs the ship is berthed on: invention, since no frame shows it landed.
@@ -196,26 +194,27 @@ export const toShip = MAP.toShip;
 // ringed cone either side of it (17 to 20). Bearings are about the room's middle.
 export const BRIDGE = {
   wall: 5.0,                                        // the wall's inner face from the middle
+  oval: [4.8, 5.4],                                 // shell half-width and half-length when the bridge and floor are rebuilt together
   walk: 4.0,                                        // the floor in front of the console
   ceiling: 4.6,                                     // dark ribbed ceiling panels, the window's frame rising into them
   console: { r0: 4.1, r1: 4.95, arc: 1.92, top: 1.02 },  // the console ring: its front face, its back, half its arc (110 degrees), its desk's height
   bays: { from: 1.92, to: 2.44, sill: 1.02, top: 3.2 },  // the arched window bays either side, holding the console wings
   window: { sill: 1.02, head: 3.55, lean: 0.4, struts: [0.31, -0.31] },  // the wraparound window: sill, where its frame meets the ceiling, how far it leans in at the head, its two slender splayed struts' bearings (24, 43)
   rear: { from: 2.44 },                             // the rear wall, from these bearings round the back
-  door: { wide: 1.5, high: 2.5, disc: 0.55 },       // the tall round-topped door, split down the middle, the dark disc across the split (19, 20)
+  door: { wide: 1.5, high: 2.7, disc: 0.55 },       // the tall round-topped door, split down the middle, the dark disc across the split (19, 20)
   cones: { bearing: 2.74, r: 4.55, top: 0.72, tip: 1.45, rings: 3 },  // the green cones either side of the door: fat at the ceiling, narrowing to a rounded tip at mid-wall (18, 20, 41), three teal rings each
   grille: { wide: 1.4, y0: 2.95, y1: 3.9 },         // the slatted panel over the door (41)
 };
-// Where the two cones stand on the floor, starboard then port.
+// Plan positions of the hanging cones, starboard then port.
 export const CONES = [-1, 1].map((s) => [BRIDGE.cones.r * Math.sin(s * BRIDGE.cones.bearing), BRIDGE.cones.r * Math.cos(s * BRIDGE.cones.bearing)]);
 
 // The captain's chair alone in the middle on its dark stepped plinth, facing the window (14, 15,
 // 17, 41): the plinth's middle and half its size, the plinth's height, the seat's height, the
-// high back's top and half the chair's width over its block arms.
-export const CHAIR = { at: [0, -0.2], plinth: [0.65, 0.75], step: 0.2, seat: 0.62, back: 1.78, half: 0.53 };
+// high back's top and the clearance envelope round the chair.
+export const CHAIR = { at: [0, -0.2], step: 0.2, seat: 0.62, back: 1.78, clearance: { half: 0.83, aft: 0.90, fore: 0.71 } };
 // The seat at the helm: the captain's eye once seated, and what it faces, the window and the
 // viewscreen hung over its middle (24).
-export const HELM = { eye: [0, CHAIR.step + 1.18, -0.2], look: [0, 1.5, 20] };
+export const HELM = { eye: [0, CHAIR.step + 1.18, -0.2], look: [0, 3.5, 20] };
 // Where standing up from the chair leaves the owner: beside it, to its left.
 export const RISE = [1.05, 0, -0.2];
 
@@ -233,7 +232,7 @@ export const CADET = { at: [2.05, 2.2], cadet: true };
 // The viewscreen hung over the middle of the window from the ceiling on two dark arms, each with a
 // coil spring and a ball knob, tilted down (24, 25, 26): its middle, its size, its tilt, and how
 // far either side of the middle its arms come down. It is the room's monitor.
-export const VIEWSCREEN = { at: [0, 2.42, 3.72], wide: 1.35, high: 0.95, tilt: 0.26, arms: 0.9 };
+export const VIEWSCREEN = { at: [0, 2.59, 3.25], wide: 2.5, high: 1.35, tilt: 0.32, arms: 1.48 };
 
 // The floor's inlaid outline and the line from the rear door to the chair (14, 15, 18): the inner
 // oval's half sizes across and along, and the stepped border's radius. cockpit.js draws them.
@@ -259,6 +258,7 @@ export const PORTBAY = { at: [8.5, -15.45], half: [1.2, 8.6], ceiling: 3.4, bays
 // crates stacked in the hold behind it, the CARGO HOLD sign with its red light, pipes and fittings
 // (39). The hold behind the glass is seen, not walked.
 export const CARGO = { at: [2.7, -27.0], half: [2.9, 1.9], ceiling: 3.6, door: { wide: 1.5, high: 2.6 } };
+const CARGO_MACHINE = { kind: 'rect', at: [4, -25.24], half: [0.58, 0.51] };
 
 ///////////////
 // The transporter room, the energy core and the briefing room (chambers.js)
@@ -280,6 +280,15 @@ export const TRANSPORTER = {
   pipes: [[-12.25, -6.65], [-12.25, -9.25]],        // the bell frame's two front pipes, floor to ceiling
   posts: [[-12.0, -5.05], [-12.0, -10.85]],         // the small posts in front of the columns
 };
+const [padX, padZ] = TRANSPORTER.pad;
+export const TRANSPORTER_TREAD = [[padX + 0.78, padZ - 0.41], [padX + 1.38, padZ - 0.59],
+  [padX + 1.38, padZ + 0.59], [padX + 0.78, padZ + 0.41]];
+const wedgeFront = padX + 1.72;
+export const TRANSPORTER_WEDGE = {
+  kind: 'poly',
+  points: [TRANSPORTER_TREAD[1], [wedgeFront, padZ - 0.67], [wedgeFront, padZ + 0.67], TRANSPORTER_TREAD[2]],
+  floor: (x) => TRANSPORTER.rise[0] * (wedgeFront - x) / (wedgeFront - TRANSPORTER_TREAD[1][0]),
+};
 // The energy core (37): the glowing yellow-green crystal capsule held between two dark green
 // column ends, floor and ceiling, in a green wash, circuit lines on the wall; a rail round it.
 export const CORE = { at: [8.5, -27.0], r: 3.3, ceiling: 4.0, rail: 1.1, capsule: [1.0, 2.6] };
@@ -290,7 +299,7 @@ export const BRIEFING = { at: [3.0, -16.5], r: 4.1, ceiling: 3.6, recesses: 8, l
 // The briefing room's door: how far its flat wall stands out from the room's middle (no further
 // than the port bay passage's eye can bear), and its frame's outer half width and head, which the
 // port bay passage's side of the doorway is cut to (chambers.js frames it, decks.js fills round it).
-export const BRIEF_DOOR = { out: 4.15, frame: [1.09, 2.5] };
+export const BRIEF_DOOR = { out: 4.146, frame: [1.09, 2.5] };
 
 ///////////////
 // The pads, the porch and the hull from outside
@@ -328,13 +337,17 @@ export const PORCH = {
 // The areas and doorways
 ///////////////
 
-// The chair blocked round a gap where its seated eye is, so the eye is over the floor though the
-// feet cannot walk into the chair: the plinth's back and front edges, and its sides.
-const seatBlocks = ([x, , z]) => [
-  { kind: 'rect', at: [x, CHAIR.at[1] - CHAIR.plinth[1] + 0.12], half: [CHAIR.plinth[0], 0.14] },
-  { kind: 'rect', at: [x, CHAIR.at[1] + CHAIR.plinth[1] - 0.1], half: [CHAIR.plinth[0], 0.12] },
-  ...[-1, 1].map((s) => ({ kind: 'rect', at: [x + s * (CHAIR.plinth[0] - 0.08), z], half: [0.1, CHAIR.plinth[1] - 0.2] })),
-];
+// The clearance follows the armrests and the swept back, with a pocket for the seated eye.
+const seatBlocks = () => {
+  const [x, z] = CHAIR.at;
+  const { half, aft, fore } = CHAIR.clearance;
+  return [
+    { kind: 'rect', at: [x, z - aft + 0.15], half: [half, 0.15] },
+    { kind: 'rect', at: [x, z + fore - 0.09], half: [half, 0.09] },
+    ...[-1, 1].map((s) => ({ kind: 'rect', at: [x + s * (half - 0.18), z + (fore - aft) / 2],
+      half: [0.18, (aft + fore) / 2 - 0.09] })),
+  ];
+};
 
 export const AREAS = {
   bridge: {
@@ -349,7 +362,7 @@ export const AREAS = {
       { kind: 'ring', at: [0, 0], r0: BRIDGE.walk - 0.05, r1: 4.6, a0: BRIDGE.rear.from, a1: 2 * Math.PI - BRIDGE.rear.from, y: 0 },
     ],
     blocks: [
-      ...seatBlocks(HELM.eye),
+      ...seatBlocks(),
       ...STANDS.map(({ at: [x, z] }) => ({ kind: 'rect', at: [x + Math.sign(x) * 0.1, z], half: [0.5, 0.4] })),
       { at: CADET.at, r: 0.6 },
       ...CONES.map((at) => ({ at, r: 0.5 })),
@@ -357,7 +370,7 @@ export const AREAS = {
     anchors: {
       helm: { at: RISE, facing: Math.PI },
       door: { at: [0, 0, -4.3], facing: 0 },
-      viewscreen: { at: [0, 0, 2.2], facing: Math.PI },
+      viewscreen: { at: [VIEWSCREEN.at[0], 0, VIEWSCREEN.at[2] - 1.35], facing: Math.PI },
     },
   },
   passage: {
@@ -394,6 +407,7 @@ export const AREAS = {
     lights: 1,
     spawn: { at: [4.6, 0, -27.0], facing: Math.PI / 2 },
     shapes: [{ kind: 'rect', at: CARGO.at, half: CARGO.half, y: 0 }],
+    blocks: [CARGO_MACHINE],
     anchors: { door: { at: [1.2, 0, -27.0], facing: Math.PI / 2 } },
   },
   transporter: {
@@ -404,8 +418,14 @@ export const AREAS = {
     lights: 2,
     spawn: { at: PADS.room.at, facing: PADS.room.facing },
     shapes: [
-      { kind: 'circle', at: TRANSPORTER.at, r: TRANSPORTER.r, y: 0, holes: [{ kind: 'circle', at: TRANSPORTER.pad, r: TRANSPORTER.step }] },
+      { kind: 'circle', at: TRANSPORTER.at, r: TRANSPORTER.r, y: 0, holes: [
+        { kind: 'circle', at: TRANSPORTER.pad, r: TRANSPORTER.step },
+        { kind: 'poly', points: TRANSPORTER_TREAD },
+        { kind: 'poly', points: TRANSPORTER_WEDGE.points },
+      ] },
       { kind: 'ring', at: TRANSPORTER.pad, r0: TRANSPORTER.disc, r1: TRANSPORTER.step, y: TRANSPORTER.rise[0] },
+      { kind: 'poly', points: TRANSPORTER_TREAD, y: TRANSPORTER.rise[0] },
+      TRANSPORTER_WEDGE,
       { kind: 'circle', at: TRANSPORTER.pad, r: TRANSPORTER.disc, y: TRANSPORTER.rise[1] },
     ],
     blocks: [
@@ -467,4 +487,14 @@ export const BUDGET = {
   chambers: 31000,                                  // chambers.js: the transporter room, the energy core, the briefing room
   entry: 2000,                                      // what is built round the hull outside while boarding: the beam at the deck pad
   seen: 75000,
+};
+
+export const INTERIOR = { climb: 0.45, eye: 1.7, hull: HULL, pads: PADS, porch: PORCH, budget: BUDGET };
+
+// Each part's floor plan. Console fittings are built into the existing bridge zone.
+export const PIECES = {
+  bridge: { AREAS: [AREAS.bridge], DOORWAYS: [DOORWAYS.bridgeDoor] },
+  console: { AREAS: [], DOORWAYS: [] },
+  decks: { AREAS: [AREAS.passage, AREAS.portbay, AREAS.cargo], DOORWAYS: [DOORWAYS.portbayArch, DOORWAYS.cargoDoor] },
+  chambers: { AREAS: [AREAS.transporter, AREAS.core, AREAS.briefing], DOORWAYS: [DOORWAYS.transporterDoor, DOORWAYS.briefingDoors, DOORWAYS.coreDoor] },
 };

@@ -1,52 +1,10 @@
-// Duck Dodgers' ship's aft passage, port bay passage and cargo hold (stock.js, rooms), as the series
-// draws them and, where it draws nothing, in the bridge's own vocabulary.
-//
-// The aft passage (18): the bridge's rear door opens on a short teal vestibule, and that on a teal
-// cross passage running starboard to the transporter room and port to the port bay. 18 shows only
-// the passage's far wall close behind the door, teal with a darker stepped panel, and its ceiling's
-// seams; the rest is invention in the bridge's vocabulary: teal walls with darker panels, a ribbed
-// ceiling with a flush light strip, rounded arches, dark blue ink lines.
-//
-// The port bay passage (38): blue, a row of six window bays along its outboard (port) wall, each a
-// tall glass U rounded at the foot, the series' space seen through it; a pale band of light along
-// the wall behind them, a dark bolted rail under them and a paler band at the foot of the wall; a
-// slatted floor; the sign over the first bay, of which 38 shows only "PORT BA" (the Y is invention)
-// on a frosted pennant. Its ceiling and inboard wall are invention, as the passage's.
-//
-// The cargo hold hall (39): yellow-lit and riveted, an olive wall framed in dark strips; on its far
-// (starboard) wall the tall oval door, an orange leaf with a stadium of glass in a riveted grey rim,
-// crates of pens stacked in the hold behind it, seen and not walked; the riveted plate round the
-// door, the CARGO HOLD sign with its red light, rust-red pipes, a brown box with two pink lamps,
-// and the machinery by the way in. The hold's door is shut and stays shut: its wheel, invention,
-// turns when worked (control cargo-door, no act).
-//
-// Every area is closed: walls, ceiling, and the arches at its ends rise to the ceiling of the room
-// beyond, so nothing of the hangar shows. Walls stand GAP back from the walked floor so the eye
-// never meets them, and nothing stands out from a wall further than the eye allows. Static parts
-// are merged into one mesh for each material, so each area costs a few draw calls.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS              the areas it builds and the doorways it owns
-//   build({ zones })                builds into zones.passage, .portbay, .cargo; returns what idle moves
-//   controls                        the cargo door's wheel
-//   idle(t, own, drive)             the space in the bays drifts in flight, the red lamp breathes
+// Duck Dodgers' aft passage, Port Bay and cargo vestibule (frames 18, 38 and 39).
+// The deck plan owns the walkable joins. The crate bay behind the cargo glass is scenery.
 import { THREE, canvasTex, mix } from '../../../storyboard/rig.js';
-import { AREAS as PLAN, DOORWAYS as WAYS, PASSAGE, PORTBAY, CARGO, CORE, TRANSPORTER, BRIDGE, BRIEFING, BRIEF_DOOR } from './plan.js';
+import { PIECES, DOORWAYS as WAYS, PASSAGE, PORTBAY, CARGO, CORE, TRANSPORTER, BRIDGE, BRIEFING, BRIEF_DOOR } from './plan.js';
 import { PAL, HAND, TAU, cel, lit, hand, hash } from './kit.js';
 
-// The machinery in the cargo hold by the way in stands out from the fore wall into the hall, so the
-// feet are kept off it; every other fitting stays within its wall's gap.
-export const MACHINE = { at: [4.0, -25.12], half: [0.4, 0.27] };  // its footprint's middle and half its size
-export const AREAS = [
-  PLAN.passage,
-  PLAN.portbay,
-  { ...PLAN.cargo, blocks: [...(PLAN.cargo.blocks ?? []), { kind: 'rect', at: [MACHINE.at[0], MACHINE.at[1] - 0.12], half: [MACHINE.half[0] + 0.18, MACHINE.half[1] + 0.24] }] },
-];
-export const DOORWAYS = [WAYS.portbayArch, WAYS.cargoDoor];
-
-///////////////
-// Measurements
-///////////////
+export const { AREAS, DOORWAYS } = PIECES.decks;
 
 const GAP = 0.24;                                   // how far a wall stands back from the walked floor's edge
 const PROUD = 0.07;                                 // the most an arch's jamb stands out from its wall
@@ -78,21 +36,17 @@ BAY.aft = coreZ(BAY.inboard);
 // the cross passage, so its aft jamb is that wall's end and no jamb stands on the walked floor.
 const ARCH = { x: BAY.inboard - 0.08, deep: 0.16, top: WAYS.portbayArch.span[1], r: 0.5 };
 // The six window bays (38): tall glass U's rounded at the foot, every 2.3 m aft from the first,
-// the sign over the first. Each is recessed into the wall, its glass a little in, space behind.
-export const BAYS = { count: PORTBAY.bays, first: -8.4, pitch: 2.3, half: 0.65, foot: 1.05, top: 3.15, deep: 0.3 };
-export const bayZ = (k) => BAYS.first - k * BAYS.pitch;
-// The briefing room's doorway in the inboard wall, wide enough that its jambs keep clear of the
-// briefing room's round floor; its doors are chambers.js's.
-const BRIEF = { z: WAYS.briefingDoors.at[2], half: 1.3, top: 2.8, r: 0.6 };
-// The briefing room's door wall stands a little out from this passage's inboard wall, so the passage
-// closes round that door with a panel of its own just in front of it, floor to ceiling between the
-// rails, the arch drawn on it and cut to the door's frame: `face` is where the panel stands, a hair
-// inboard of the door's wall so its drawn arch and line stay as far from the eye as that wall,
-// `ceil` where the passage's ceiling and ribs stop short of the room, and `reach` how far either
-// side of the door the panel runs.
-BRIEF.face = BRIEFING.at[0] + BRIEF_DOOR.out - 0.006;
-BRIEF.ceil = BRIEFING.at[0] + BRIEF_DOOR.out + 0.002;
-BRIEF.reach = BRIEF.half + 0.3;
+// the sign in the first. Each is recessed into the wall with a shared blue backing.
+const BAYS = { count: PORTBAY.bays, first: -8.4, pitch: 2.3, half: 0.73, foot: 0.99, top: 3.3, deep: 0.12 };
+const bayZ = (k) => BAYS.first - k * BAYS.pitch;
+const BRIEF = {
+  z: WAYS.briefingDoors.at[2],
+  face: BRIEFING.at[0] + BRIEF_DOOR.out,
+  half: 1.37,
+  top: 3.03,
+  rim: 0.045,
+};
+
 // The cargo hold hall: its far (starboard) wall with the hold's door, its fore and aft walls, the
 // frame of the way in from the energy core, and where its walls meet the core's.
 const HALL = {
@@ -106,66 +60,64 @@ HALL.end = coreX(HALL.fore);
 // The hold's door on the far wall (39): its leaf, the glass in it, the riveted plate round it, the
 // rim round the glass, and the hatch wheel at its latch side (invention).
 const DOOR = {
-  half: CARGO.door.wide / 2,
-  high: CARGO.door.high,
-  glass: { half: 0.6, foot: 0.36, top: 2.38 },
-  plate: { half: 1.05, top: 3.05 },
-  rim: 0.075,
-  wheel: { z: HALL.mid + 0.88, y: 1.25, r: 0.14 },
+  half: 1.04,
+  high: 3.18,
+  glass: { half: 0.79, foot: 0.30, top: 2.99 },
+  plate: { half: 1.19, top: 3.4 },
+  rim: 0.081,
+  wheel: { z: HALL.mid + 1.035, y: 1.06, r: 0.13 },
 };
-// The hold behind the glass, seen and never walked, and the crates of pens stacked in it as 39
-// shows them: [x, y, z, size].
-export const HOLD = { x: [HALL.far - 2.3, HALL.far], z: [HALL.mid - 1.2, HALL.mid + 1.2], high: 2.9 };
-export const CRATES = [
-  [-1.0, 0.33, -27.35, 0.66], [-1.05, 0.33, -26.62, 0.66], [-1.6, 0.36, -26.95, 0.72],
-  [-1.1, 0.99, -27.1, 0.64], [-1.25, 0.96, -26.4, 0.6], [-1.55, 1.6, -26.85, 0.62],
-  [-1.15, 1.6, -27.5, 0.58], [-1.9, 1.12, -27.55, 0.7],
+const MACHINE = { at: [4, -25.12], half: [0.4, 0.27] };
+const CRATES = [
+  // x, y, z, depth, height, width, yaw, roll and marked face
+  [-1.07, 0.39, -26.62, 0.63, 0.83, 0.67, -0.16, 0.08, true],
+  [-1.08, 0.40, -27.34, 0.63, 0.82, 0.73, 0.27, -0.08, false],
+  [-1.18, 1.05, -27.18, 0.56, 0.61, 0.66, -0.28, -0.09, false],
+  [-1.48, 1.09, -26.58, 0.64, 0.61, 0.69, 0.16, 0.12, true],
+  [-1.17, 1.61, -26.78, 0.70, 0.61, 0.66, 0.45, -0.12, false],
+  [-1.19, 1.62, -27.33, 0.61, 0.57, 0.66, -0.31, 0.12, true],
+  [-1.56, 2.18, -27.01, 0.67, 0.61, 0.66, -0.40, 0.09, true],
+  [-1.74, 1.32, -27.67, 0.68, 0.75, 0.64, 0.24, -0.05, false],
+  [-1.76, 0.64, -26.99, 0.78, 0.72, 0.75, -0.22, -0.04, false],
 ];
 
-// The words the series letters on these walls.
-export const WORDS = { portbay: 'PORT BAY', cargo: ['CARGO', 'HOLD'], crate: 'PENS' };
+const WORDS = { portbay: 'PORT BAY', cargo: ['CARGO', 'HOLD'], crate: 'PENS' };
 
 // The colours these rooms mix from the palette, each read off its frame.
 const TONE = {
-  passagePanel: mix(PAL.passage, PAL.passageDeep, 0.45),       // 18: the darker panels
-  passageCeiling: mix(PAL.passageDeep, PAL.ink, 0.25),         // 18: the ceiling between its seams
-  passageFloor: mix(PAL.passageDeep, PAL.passage, 0.35),
-  passageRib: mix(PAL.passageDeep, PAL.passage, 0.2),
-  passageArch: mix(PAL.passage, PAL.passageDeep, 0.3),
-  passageStrip: mix(PAL.passage, PAL.white, 0.75),             // the flush light strips
-  bayUpper: mix(PAL.portbay, PAL.portbayDeep, 0.45),           // 38: the wall behind the bays
-  bayLower: mix(PAL.portbay, PAL.portbayLight, 0.25),          // 38: the paler band at the wall's foot
-  bayRail: mix(PAL.portbayDeep, PAL.ink, 0.25),                // 38: the dark bolted rail
-  bayBand: mix(PAL.portbayLight, PAL.white, 0.12),             // 38: the pale band of light behind the bays
-  bayFloor: mix(PAL.portbayDeep, PAL.portbay, 0.22),           // 38: the slats
-  bayFloorEdge: mix(PAL.portbay, PAL.portbayLight, 0.15),
-  bayCeiling: mix(PAL.portbayDeep, PAL.ink, 0.4),
-  bayReveal: mix(PAL.portbayDeep, PAL.ink, 0.15),
-  bayArch: mix(PAL.portbay, PAL.portbayDeep, 0.6),
-  bayGlass: mix(PAL.portbayLight, PAL.white, 0.5),
-  bayStrip: mix(PAL.portbayLight, PAL.white, 0.7),
-  sign: mix(PAL.portbayLight, PAL.white, 0.3),                 // 38: the sign's pale blue plate
-  hall: mix(PAL.cargo, PAL.cargoDeep, 0.12),                   // 39: the olive-yellow wall
-  hallStrip: mix(PAL.cargoDeep, PAL.ink, 0.12),                // 39: the dark strips framing it
-  hallPlate: mix(PAL.cargo, PAL.white, 0.28),                  // 39: the riveted plate round the door
-  hallFloor: mix(PAL.cargo, PAL.cargoDeep, 0.38),
-  hallCeiling: mix(PAL.cargoDeep, PAL.ink, 0.45),
-  leaf: PAL.cargoFrame,                                        // 39: the door's orange leaf
-  rim: mix(PAL.tube, PAL.ink, 0.35),                           // 39: the dark grey rim round the glass
-  rust: mix(PAL.cargoFrame, PAL.ink, 0.42),                    // 39: the rust-red pipes
-  box: mix(PAL.cargoFrame, PAL.ink, 0.6),                      // 39: the brown box
-  way: mix(PAL.cargoFrame, PAL.ink, 0.52),                     // 39: the maroon frame of the way in, at its right edge
-  machine: mix(PAL.cargoDeep, PAL.ink, 0.35),                  // 39: the machinery by the way in
-  machineLit: mix(PAL.cargoDeep, PAL.cargo, 0.35),
-  crate: mix(PAL.cargoGlass, PAL.white, 0.45),                 // 39: the pale crates of pens
-  crateInk: mix(PAL.cargoGlass, PAL.ink, 0.45),
-  holdInside: mix(PAL.cargoGlass, PAL.ink, 0.55),
-  signPlate: mix(PAL.cargoDeep, PAL.ink, 0.35),                // 39: the CARGO HOLD sign's dark plate
+  passagePanel: '#145659',
+  passageCeiling: '#124650',
+  passageFloor: '#24575A',
+  passageRib: '#204B52',
+  passageArch: '#1B535B',
+  passageStrip: '#5B9293',
+  bayUpper: '#415D85',
+  bayLower: '#5480AD',
+  bayRail: '#344960',
+  bayBand: '#638DB5',
+  bayFloor: '#354C79',
+  bayFloorEdge: '#51759D',
+  bayCeiling: '#293D58',
+  bayReveal: '#314964',
+  bayArch: '#344961',
+  bayGlass: '#6A90B2',
+  bayStrip: '#58819D',
+  hall: '#555E36',
+  hallPlate: '#687047',
+  hallFloor: '#555834',
+  hallCeiling: '#343823',
+  leaf: '#935022',
+  rim: '#465155',
+  rust: '#664633',
+  box: '#504136',
+  way: '#452B29',
+  machine: '#33382A',
+  machineLit: '#6C7051',
+  crate: '#84A8BD',
+  crateInk: '#385A70',
+  holdInside: '#4B677C',
+  signPlate: '#747D46',
 };
-
-///////////////
-// Building blocks
-///////////////
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -313,11 +265,11 @@ function ribbon(add, material, a, b, pts, wide, out, closed = false) {
 }
 
 // The sides of a recess cut `deep` into a wall round a closed outline, facing into it.
-function reveal(add, material, a, b, pts, deep) {
+function recessSides(add, material, a, b, pts, offset, closed = true) {
   const position = [];
   const normal = [];
   const uv = [];
-  const list = [...pts, pts[0]];
+  const list = closed ? [...pts, pts[0]] : pts;
   // The outline's own turning: counter-clockwise, its inside lies to the left of each edge.
   let area = 0;
   for (let i = 0; i + 1 < list.length; i += 1) area += list[i][0] * list[i + 1][1] - list[i + 1][0] * list[i][1];
@@ -326,8 +278,8 @@ function reveal(add, material, a, b, pts, deep) {
     const [u0, v0] = list[i];
     const [u1, v1] = list[i + 1];
     const long = Math.hypot(u1 - u0, v1 - v0) || 1;
-    const corners = [[u0, v0, 0], [u1, v1, 0], [u1, v1, -deep], [u0, v0, 0], [u1, v1, -deep], [u0, v0, -deep]];
-    for (const k of turn > 0 ? [0, 1, 2, 3, 4, 5] : [0, 2, 1, 3, 5, 4]) {
+    const corners = [[u0, v0, 0], [u1, v1, 0], [u1, v1, offset], [u0, v0, 0], [u1, v1, offset], [u0, v0, offset]];
+    for (const k of turn * offset < 0 ? [0, 1, 2, 3, 4, 5] : [0, 2, 1, 3, 5, 4]) {
       const [u, v, w] = corners[k];
       position.push(u, v, w);
       normal.push((-(v1 - v0) / long) * turn, ((u1 - u0) / long) * turn, 0);
@@ -367,8 +319,8 @@ function knob(add, material, r, [x, y, z], around = 8, rings = 5) {
   return add(material, new THREE.SphereGeometry(r, around, rings).translate(x, y, z));
 }
 // A short drum (a rivet, a flange, a lamp), its axis along `axis`.
-function stud(add, material, r, long, [x, y, z], axis, around = 6) {
-  const geometry = new THREE.CylinderGeometry(r, r, long, around);
+function stud(add, material, r, long, [x, y, z], axis, around = 6, foot = r) {
+  const geometry = new THREE.CylinderGeometry(r, foot, long, around);
   geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, V(...axis).normalize()));
   return add(material, geometry.translate(x, y, z));
 }
@@ -391,8 +343,9 @@ function tile(w, h, ppm, draw) {
 // A painted surface's material: shaded in two tones, its colours all in its texture.
 const painted = (texture, o = {}) => cel('#FFFFFF', { map: texture, ...o });
 // Something lit with a picture on it: a sign, the space in a bay.
-function shown(texture, o = {}) {
-  const material = lit('#FFFFFF', o);
+function shown(texture, { transparent, ...options } = {}) {
+  const material = lit('#FFFFFF', options);
+  material.transparent = transparent ?? material.transparent;
   material.map = texture;
   return material;
 }
@@ -409,11 +362,11 @@ function inkRect(pen, x, y, w, h, line, color = PAL.ink) {
 }
 // A rivet head: a dark disc with a pale glint, as 39 draws them.
 function rivet(pen, x, y, r) {
-  pen.fillStyle = PAL.cargoDeep;
+  pen.fillStyle = '#303825';
   pen.beginPath();
   pen.arc(x, y, r, 0, TAU);
   pen.fill();
-  pen.fillStyle = mix(PAL.cargo, PAL.white, 0.45);
+  pen.fillStyle = '#A1A766';
   pen.beginPath();
   pen.arc(x - r * 0.3, y - r * 0.3, r * 0.45, 0, TAU);
   pen.fill();
@@ -425,27 +378,22 @@ function fitted(pen, words, x, y, size, wide, o = {}) {
   hand(pen, words, x, y, long > wide ? (size * wide) / long : size, o);
 }
 
-// The passage's teal wall, one panel to a tile 2.6 m wide: a deeper kick at the foot, a darker
-// panel stepped at its head and outlined in ink (18), seams between the tiles.
-const passageWall = () => tile(2.6, PASSAGE.ceiling, 90, (pen, W, H, m) => {
-  pen.fillStyle = PAL.passage;
+// Teal wall and ceiling seams behind the bridge threshold.
+const passageWall = () => tile(2.6, PASSAGE.ceiling, 100, (pen, W, H) => {
+  const shade = pen.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0, '#123D47');
+  shade.addColorStop(1, '#246264');
+  pen.fillStyle = shade;
   pen.fillRect(0, 0, W, H);
-  flecks(pen, W, H, mix(PAL.passage, PAL.white, 0.25), 260, 11);
-  pen.fillStyle = PAL.passageDeep;
-  pen.fillRect(0, H - 0.22 * m, W, 0.22 * m);
-  const [x0, x1, y0, y1, step] = [0.32 * m, W - 0.32 * m, H - 2.4 * m, H - 0.45 * m, 0.2 * m];
-  pen.beginPath();
-  [[x0, y1], [x0, y0 + step], [x0 + step, y0 + step], [x0 + step, y0], [x1 - step, y0], [x1 - step, y0 + step], [x1, y0 + step], [x1, y1]]
-    .forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)));
-  pen.closePath();
-  pen.fillStyle = TONE.passagePanel;
-  pen.fill();
-  pen.strokeStyle = PAL.ink;
+  flecks(pen, W, H, '#789A9624', 420, 11);
+  pen.strokeStyle = '#102F37';
   pen.lineWidth = 3;
+  pen.beginPath();
+  pen.moveTo(0, H * 0.94);
+  pen.lineTo(W, H * 0.94);
+  pen.moveTo(W * 0.94, 0);
+  pen.lineTo(W * 0.94, H);
   pen.stroke();
-  pen.fillStyle = PAL.ink;
-  pen.fillRect(0, H - 0.22 * m - 2, W, 3);
-  pen.fillRect(0, 0, 2, H);
 });
 const passageCeiling = () => tile(1.3, 2.7, 60, (pen, W, H) => {
   pen.fillStyle = TONE.passageCeiling;
@@ -468,32 +416,35 @@ const passageFloor = () => tile(1.3, 1.1, 80, (pen, W, H) => {
 // The port bay's walls, one bay to a tile 2.3 m wide (38): the paler band at the foot, the rail's
 // line, the deeper blue above; on the outboard wall the pale band of light across the bays, on the
 // inboard a darker panel outlined in ink.
-const bayWall = (band) => tile(BAYS.pitch, PORTBAY.ceiling, 80, (pen, W, H, m) => {
-  pen.fillStyle = TONE.bayUpper;
+const bayWall = (band) => tile(BAYS.pitch, PORTBAY.ceiling, 155, (pen, W, H, m) => {
+  const shade = pen.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0, '#354862');
+  shade.addColorStop(0.76, TONE.bayUpper);
+  shade.addColorStop(1, '#4B6789');
+  pen.fillStyle = shade;
   pen.fillRect(0, 0, W, H);
-  flecks(pen, W, H, mix(TONE.bayUpper, PAL.white, 0.18), 360, 41);
   pen.fillStyle = TONE.bayLower;
-  pen.fillRect(0, H - 0.8 * m, W, 0.8 * m);
+  pen.fillRect(0, H - 0.77 * m, W, 0.77 * m);
   if (band) {
     pen.fillStyle = TONE.bayBand;
-    pen.fillRect(0.06 * m, H - 2.88 * m, W - 0.12 * m, 0.44 * m);
+    pen.fillRect(0, H - 2.86 * m, W, 0.45 * m);
   } else {
-    pen.fillStyle = mix(TONE.bayUpper, PAL.portbayDeep, 0.4);
-    pen.fillRect(0.3 * m, H - 2.9 * m, W - 0.6 * m, 1.6 * m);
-    inkRect(pen, 0.3 * m, H - 2.9 * m, W - 0.6 * m, 1.6 * m, 3);
+    pen.fillStyle = '#384E6C';
+    pen.fillRect(0.27 * m, H - 2.81 * m, W - 0.54 * m, 1.46 * m);
+    inkRect(pen, 0.27 * m, H - 2.81 * m, W - 0.54 * m, 1.46 * m, 2, '#30465E');
   }
-  pen.fillStyle = PAL.ink;
-  pen.fillRect(0, H - 0.8 * m - 1, W, 2);
+  flecks(pen, W, H, '#A9C3D717', 2200, 41);
+  flecks(pen, W, H, '#202B4519', 1600, 49);
 });
 // The slatted floor (38): dark blue slats across the passage between paler strips by the walls; a
 // tile spans the passage from wall to wall.
-const bayFloor = () => tile(BAY.outboard - BAY.inboard, 0.62, 80, (pen, W, H, m) => {
+const bayFloor = () => tile(BAY.outboard - BAY.inboard, 0.62, 145, (pen, W, H, m) => {
   pen.fillStyle = TONE.bayFloorEdge;
   pen.fillRect(0, 0, W, H);
   const edge = (GAP + 0.12) * m;
   pen.fillStyle = TONE.bayFloor;
   pen.fillRect(edge, 0, W - 2 * edge, H);
-  flecks(pen, W, H, mix(TONE.bayFloor, PAL.white, 0.2), 200, 53);
+  flecks(pen, W, H, '#B0BED91D', 900, 53);
   pen.fillStyle = PAL.ink;
   pen.fillRect(edge, 0, W - 2 * edge, 2);
   pen.fillRect(edge - 1, 0, 2, H);
@@ -513,66 +464,116 @@ const bayRail = () => tile(0.6, 0.24, 160, (pen, W, H) => {
   pen.fillStyle = PAL.ink;
   pen.fillRect(0, 0, W, 2);
   pen.fillRect(0, H - 2, W, 2);
-  pen.fillStyle = mix(TONE.bayRail, PAL.white, 0.25);
+  pen.fillStyle = '#556A7D';
   pen.beginPath();
   pen.arc(W / 2, H / 2, H * 0.16, 0, TAU);
   pen.fill();
   pen.fillStyle = PAL.ink;
   pen.fillRect(W / 2 - H * 0.12, H / 2 - 1, H * 0.24, 2);
 });
-// What the bays look out on: the series' deep blue space, pale specks and soft four-pointed stars,
-// one of them green (24, 29).
-function space() {
-  const texture = canvasTex(256, 448, (pen, W, H) => {
-    const sky = pen.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, mix(PAL.space, PAL.ink, 0.45));
-    sky.addColorStop(1, PAL.space);
-    pen.fillStyle = sky;
+// Broad, low-contrast diagonal sheen across the six bay panes.
+function bayGlaze() {
+  const texture = canvasTex(128, 256, (pen, W, H) => {
+    const shade = pen.createLinearGradient(0, H * 0.75, W, H * 0.6);
+    shade.addColorStop(0, '#202C4616');
+    shade.addColorStop(0.34, '#273D6410');
+    shade.addColorStop(0.51, '#A6C6E33A');
+    shade.addColorStop(0.63, '#779FC725');
+    shade.addColorStop(1, '#273D6400');
+    pen.fillStyle = shade;
     pen.fillRect(0, 0, W, H);
-    flecks(pen, W, H, mix(PAL.space, PAL.white, 0.6), 160, 61);
-    flecks(pen, W, H, PAL.white, 30, 67);
-    for (let i = 0; i < 4; i += 1) {
-      const [x, y, s] = [hash(71 + i) * W, hash(73 + i) * H, 6 + hash(79 + i) * 8];
-      pen.fillStyle = i === 2 ? PAL.limeLit : mix(PAL.portbayLight, PAL.white, 0.6);
-      pen.beginPath();
-      pen.moveTo(x, y - s);
-      pen.quadraticCurveTo(x, y, x + s, y);
-      pen.quadraticCurveTo(x, y, x, y + s);
-      pen.quadraticCurveTo(x, y, x - s, y);
-      pen.quadraticCurveTo(x, y, x, y - s);
-      pen.fill();
-    }
   });
   texture.wrapS = THREE.RepeatWrapping;
   return texture;
 }
 
-// The cargo hold's olive wall (39), a tile 1.4 m wide: dark strips framing it, riveted along.
-const hallWall = () => tile(1.4, CARGO.ceiling, 80, (pen, W, H, m) => {
-  pen.fillStyle = TONE.hall;
+// Riveted olive bulkheads. The far wall catches a broad wedge from the lamp.
+const hallWall = (far = false) => tile(far ? HALL.fore - HALL.aft : 1.64, CARGO.ceiling, 150, (pen, W, H, m) => {
+  const shade = pen.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0, '#3E472E');
+  shade.addColorStop(1, TONE.hall);
+  pen.fillStyle = shade;
   pen.fillRect(0, 0, W, H);
-  flecks(pen, W, H, mix(TONE.hall, PAL.white, 0.22), 260, 83);
-  flecks(pen, W, H, PAL.cargoDeep, 120, 89);
-  const strip = 0.13 * m;
-  pen.fillStyle = TONE.hallStrip;
-  pen.fillRect(0, 0, strip, H);
-  for (const y of [0.95, 2.4, 3.45]) pen.fillRect(0, H - y * m - strip / 2, W, strip);
-  pen.fillRect(0, H - 0.18 * m, W, 0.18 * m);
-  pen.fillStyle = PAL.ink;
-  pen.fillRect(strip, 0, 2, H);
-  for (let y = 0.2; y < CARGO.ceiling; y += 0.19) rivet(pen, strip / 2, H - y * m, 3.2);
-  for (const y of [0.95, 2.4, 3.45]) for (let x = 0.24; x < 1.4; x += 0.19) rivet(pen, x * m, H - y * m, 3.2);
+  if (far) {
+    const beam = pen.createLinearGradient(0, H * 0.24, 0, H);
+    beam.addColorStop(0, '#7D89552A');
+    beam.addColorStop(0.54, '#C4C9609C');
+    beam.addColorStop(1, '#D6CB669C');
+    pen.fillStyle = beam;
+    pen.beginPath();
+    pen.moveTo(W * 0.30, H * 0.46);
+    pen.lineTo(W * 0.49, H * 0.25);
+    pen.lineTo(W * 0.71, H * 0.51);
+    pen.lineTo(W * 0.87, H);
+    pen.lineTo(W * 0.04, H);
+    pen.closePath();
+    pen.fill();
+  }
+  const strip = 0.16 * m;
+  pen.fillStyle = '#39402D9E';
+  for (const y of [0.17, 0.9, 2.41, 3.36]) pen.fillRect(0, H - y * m - strip / 2, W, y === 0.17 ? strip * 1.65 : strip);
+  pen.fillRect(W * 0.08, 0, strip, H);
+  pen.fillRect(W * 0.87, 0, strip, H);
+  for (const y of [0.17, 0.9, 2.41, 3.36]) {
+    for (let x = 0.13 * m; x < W; x += 0.26 * m) rivet(pen, x, H - y * m, 4.4);
+  }
+  flecks(pen, W, H, '#B3AF6727', Math.round(W * H / 90), 83);
+  flecks(pen, W, H, '#1E251B30', Math.round(W * H / 130), 89);
 });
-const hallFloor = () => tile(1.2, 1.2, 70, (pen, W, H) => {
+const hallFloor = () => tile(1.4, 1.4, 140, (pen, W, H) => {
   pen.fillStyle = TONE.hallFloor;
   pen.fillRect(0, 0, W, H);
-  flecks(pen, W, H, mix(TONE.hallFloor, PAL.white, 0.25), 220, 97);
-  flecks(pen, W, H, PAL.cargoDeep, 160, 101);
-  pen.fillStyle = PAL.ink;
-  pen.fillRect(0, 0, 2, H);
-  pen.fillRect(0, 0, W, 2);
-  for (const [x, y] of [[7, 7], [W - 7, 7], [7, H - 7], [W - 7, H - 7]]) rivet(pen, x, y, 2.6);
+  flecks(pen, W, H, '#B3A97136', 620, 97);
+  flecks(pen, W, H, '#232A2662', 260, 101);
+  pen.fillStyle = '#373B27';
+  pen.fillRect(0, 0, 3, H);
+  pen.fillRect(0, 0, W, 3);
+  for (const [x, y] of [[7, 7], [W - 7, 7], [7, H - 7], [W - 7, H - 7]]) rivet(pen, x, y, 2.8);
 });
+
+function cargoPool(add) {
+  const texture = canvasTex(192, 192, (pen, W, H) => {
+    const halo = pen.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2);
+    halo.addColorStop(0, '#F8DE52E8');
+    halo.addColorStop(0.65, '#E5CB43D4');
+    halo.addColorStop(0.87, '#D4C14091');
+    halo.addColorStop(1, '#D9BD3800');
+    pen.fillStyle = halo;
+    pen.fillRect(0, 0, W, H);
+    for (let i = 0; i < 1300; i += 1) {
+      const x = hash(611 + 2 * i) * W;
+      const y = hash(612 + 2 * i) * H;
+      if (Math.hypot(x - W / 2, y - H / 2) < W * 0.43) {
+        pen.fillStyle = i % 2 ? '#6E602843' : '#FFF7792F';
+        pen.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  add(shown(texture, { transparent: true, depthWrite: false }), new THREE.PlaneGeometry(3.55, 3.72).rotateX(-Math.PI / 2).translate(HALL.far + 1.15, 0.001, HALL.mid - 0.14));
+}
+
+function cargoGlaze() {
+  return canvasTex(192, 256, (pen, W, H) => {
+    pen.fillStyle = '#4F94B54C';
+    pen.fillRect(0, 0, W, H);
+    for (const [x, y, r, color] of [[0.72, 0.25, 0.39, '#B7E2F26C'], [0.21, 0.63, 0.36, '#9ACDE556'], [0.62, 0.93, 0.45, '#7FB6DC4A']]) {
+      const tint = pen.createRadialGradient(W * x, H * y, 0, W * x, H * y, H * r);
+      tint.addColorStop(0, color);
+      tint.addColorStop(1, '#B7E2F200');
+      pen.fillStyle = tint;
+      pen.fillRect(0, 0, W, H);
+    }
+    const streak = pen.createLinearGradient(0, H * 0.85, W, H * 0.56);
+    streak.addColorStop(0, '#B7E2F200');
+    streak.addColorStop(0.40, '#B7E2F200');
+    streak.addColorStop(0.51, '#B7E2F23E');
+    streak.addColorStop(0.59, '#B7E2F200');
+    streak.addColorStop(1, '#B7E2F200');
+    pen.fillStyle = streak;
+    pen.fillRect(0, 0, W, H);
+  });
+}
+
 const hallCeiling = () => tile(1.4, 1.9, 50, (pen, W, H, m) => {
   pen.fillStyle = TONE.hallCeiling;
   pen.fillRect(0, 0, W, H);
@@ -580,25 +581,84 @@ const hallCeiling = () => tile(1.4, 1.9, 50, (pen, W, H, m) => {
   pen.fillRect(0, 0, 0.13 * m, H);
   pen.fillRect(0, 0, W, 0.13 * m);
 });
-// A crate of pens, every face alike (39): pale, taped corner to corner, PENS lettered on it.
-const crateFace = () => canvasTex(192, 192, (pen, W, H) => {
-  pen.fillStyle = TONE.crate;
+// Folded ends and marked long sides use the same cool cardboard stock.
+const CARTON_TILE = 160;
+const CARTON_GRID = 4;
+const CARTON_EDGE = 2;
+
+function drawCarton(pen, W, H, index, marked) {
+  const shade = pen.createLinearGradient(0, 0, W, H);
+  shade.addColorStop(0, mix(TONE.crate, '#C3D6DC', 0.25 + 0.3 * hash(301 + index)));
+  shade.addColorStop(1, mix(TONE.crate, '#36566E', 0.2 * hash(331 + index)));
+  pen.fillStyle = shade;
   pen.fillRect(0, 0, W, H);
-  pen.strokeStyle = mix(TONE.crate, PAL.ink, 0.25);
-  pen.lineWidth = 3;
+  flecks(pen, W, H, '#263D5115', 330, 391 + index);
+  pen.strokeStyle = '#44637586';
+  pen.lineWidth = 2;
   pen.beginPath();
-  pen.moveTo(8, 8);
-  pen.lineTo(W - 8, H - 8);
-  pen.moveTo(W - 8, 8);
-  pen.lineTo(8, H - 8);
+  if (marked) {
+    pen.moveTo(0, H * 0.12);
+    pen.lineTo(W, H * 0.09);
+  } else {
+    pen.moveTo(0, 4);
+    pen.lineTo(W, H - 4);
+    pen.moveTo(W, 4);
+    pen.lineTo(0, H - 4);
+  }
   pen.stroke();
-  fitted(pen, WORDS.crate, W / 2, H * 0.5, 70, W * 0.8, { fill: TONE.crateInk, weight: 700 });
-  inkRect(pen, 2, 2, W - 4, H - 4, 4, TONE.crateInk);
-});
+  if (marked) {
+    pen.translate(W / 2, H * (0.53 + hash(397 + index) * 0.06));
+    pen.rotate((hash(401 + index) - 0.5) * 0.19);
+    pen.scale(0.75, 1.18);
+    fitted(pen, WORDS.crate, 0, 0, 70 + 12 * hash(403 + index), W * 1.11, { fill: TONE.crateInk, weight: 600 });
+  }
+}
+
+function cartonAtlas() {
+  const side = CARTON_TILE * CARTON_GRID;
+  return canvasTex(side, side, (pen) => {
+    for (let tile = 0; tile < 6 + CRATES.length; tile += 1) {
+      const x = (tile % CARTON_GRID) * CARTON_TILE;
+      const y = Math.floor(tile / CARTON_GRID) * CARTON_TILE;
+      pen.save();
+      pen.translate(x, y);
+      drawCarton(pen, CARTON_TILE, CARTON_TILE, tile, tile >= 6);
+      pen.restore();
+      if (tile >= 3 && tile < 6) {
+        pen.fillStyle = '#132B5047';
+        pen.fillRect(x, y, CARTON_TILE, CARTON_TILE);
+      }
+    }
+  });
+}
+
+function addCartons(zone) {
+  const cartons = gather();
+  const cardboard = shown(cartonAtlas());
+  const scale = 1 / CARTON_GRID;
+  const edge = CARTON_EDGE / CARTON_TILE;
+  for (const [i, [x, y, z, depth, height, wide, yaw, roll, marked]] of CRATES.entries()) {
+    const fold = i % 3;
+    const faces = [marked ? 6 + i : fold, fold, (i + 2) % 3, fold + 3, fold + 3, fold + 3];
+    const geometry = new THREE.BoxGeometry(depth, height, wide);
+    const uv = geometry.attributes.uv;
+    for (const [face, tile] of faces.entries()) {
+      const u0 = (tile % CARTON_GRID) * scale;
+      const v0 = (CARTON_GRID - 1 - Math.floor(tile / CARTON_GRID)) * scale;
+      for (let j = 0; j < 4; j += 1) {
+        const n = face * 4 + j;
+        uv.setXY(n, u0 + scale * (edge + uv.getX(n) * (1 - 2 * edge)), v0 + scale * (edge + uv.getY(n) * (1 - 2 * edge)));
+      }
+    }
+    geometry.rotateX(0.04 * (i % 3 - 1)).rotateY(yaw).rotateZ(roll).translate(x, y, z);
+    cartons.add(cardboard, geometry);
+  }
+  cartons.put(zone, 'dodgers-cargo-crates');
+}
 
 // A board with its face drawn on a canvas, lit so its lettering always reads.
-function signBoard(w, h, draw) {
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), shown(canvasTex(Math.round(w * 320), Math.round(h * 320), draw)));
+function signBoard(w, h, draw, material = {}) {
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), shown(canvasTex(Math.round(w * 320), Math.round(h * 320), draw), material));
 }
 
 ///////////////
@@ -608,8 +668,8 @@ function signBoard(w, h, draw) {
 function passage(zone) {
   const { add, put } = gather();
   const high = PASSAGE.ceiling;
-  const wallM = painted(passageWall());
-  const ceilingM = painted(passageCeiling());
+  const wallM = shown(passageWall());
+  const ceilingM = shown(passageCeiling());
   const floorM = painted(passageFloor());
   const ribM = cel(TONE.passageRib);
   const archM = cel(TONE.passageArch);
@@ -637,7 +697,7 @@ function passage(zone) {
   for (let x = starboard + 0.65; x < port - 0.3; x += 1.3) slab(add, ribM, 0.12, 0.08, fore - aft, x, high - 0.04, mid);
   for (const z of [-5.55, -6.15]) slab(add, ribM, 2 * VEST.x, 0.08, 0.12, 0, high - 0.04, z);
   flat(add, strip, [[starboard + 0.3, mid - 0.09], [port - 0.3, mid - 0.09], [port - 0.3, mid + 0.09], [starboard + 0.3, mid + 0.09]], high - 0.006, true);
-  flat(add, strip, [[-0.09, fore], [0.09, fore], [0.09, VEST.door - 0.2], [-0.09, VEST.door - 0.2]], high - 0.006, true);
+
   // Walls: the cross passage's fore wall either side of the vestibule's arch, its aft wall (the
   // wall 18 shows close behind the door), the vestibule's sides, and over the bridge's door.
   const side = VEST.x + 0.32;
@@ -651,9 +711,13 @@ function passage(zone) {
   // stepped panel outlined in ink, a little proud of the wall.
   const facing = [[starboard, aft], [port, aft]];
   const u = -starboard;
-  const stepped = [[u - 0.8, 0.22], [u + 0.8, 0.22], [u + 0.8, 1.9], [u + 0.55, 1.9], [u + 0.55, 2.45], [u - 0.55, 2.45], [u - 0.55, 1.9], [u - 0.8, 1.9]];
-  plate(add, cel(mix(TONE.passagePanel, PAL.passageDeep, 0.5)), ...facing, stepped, 0.012);
-  ribbon(add, ink, ...facing, stepped, 0.03, 0.016, true);
+  const stepped = [[u - 1.18, 0.22], [u - 1.18, 2.58], [u - 0.36, 2.58], [u - 0.36, 2.01], [u - 0.57, 1.85], [u - 0.57, 0.69], [u - 0.39, 0.58], [u - 0.39, 0.22]];
+  const right = [[u - 0.39, 0.22], [u + 1.17, 0.22], [u + 1.17, 2.39], [u + 0.52, 2.39], [u + 0.17, 2.11]];
+  plate(add, lit(TONE.passagePanel), ...facing, stepped, 0.012);
+  ribbon(add, lit('#102C33'), ...facing, stepped, 0.025, 0.016, true);
+  ribbon(add, lit('#102C33'), ...facing, right, 0.024, 0.016);
+  for (const y of [0.22, 2.59]) slab(add, cel('#183B40', { emissive: '#102224' }), 2.98, 0.065, 0.075, 0, y, aft + 0.035);
+  flat(add, cel('#325B5D'), [[-VEST.x, VEST.door - 0.14], [VEST.x, VEST.door - 0.14], [VEST.x, VEST.door + 0.13], [-VEST.x, VEST.door + 0.13]], -0.001);
   // Low vents along the aft wall: invention, in the bridge's vocabulary.
   for (const x of [-4.0, 4.0]) {
     const at = x - starboard;
@@ -675,10 +739,10 @@ function passage(zone) {
   ribbon(add, ink, ...across(starboard + 0.161), archPoints(PROUD, fore - aft - PROUD, 0, WAYS.transporterDoor.span[1], 0.4, 8), 0.03, 0);
   put(zone, 'dodgers-passage');
   // The lamp: one, over the middle of the cross passage, and a teal fill.
-  const lamp = new THREE.PointLight(mix(PAL.passage, PAL.white, 0.65), 5.5, 13, 1);
+  const lamp = new THREE.PointLight(mix(PAL.passage, PAL.white, 0.65), 2.4, 11, 1);
   lamp.position.set(0, high - 0.35, mid);
   zone.add(lamp);
-  zone.add(new THREE.HemisphereLight(mix(PAL.passage, PAL.white, 0.5), PAL.passageDeep, 1.1));
+  zone.add(new THREE.HemisphereLight(mix(PAL.passage, PAL.white, 0.5), PAL.passageDeep, 0.5));
   return {};
 }
 
@@ -690,50 +754,46 @@ function portbay(zone) {
   const { add, put } = gather();
   const high = PORTBAY.ceiling;
   const outerT = bayWall(true);
-  const outer = painted(outerT);
-  const inner = painted(bayWall(false));
+  const outer = shown(outerT);
+  const inner = shown(bayWall(false));
   const floorT = bayFloor();
   const ceilingT = bayCeiling();
   const railT = bayRail();
-  const railM = painted(railT);
-  const archM = cel(TONE.bayArch);
-  const revealM = cel(TONE.bayReveal);
-  const ribM = cel(mix(TONE.bayCeiling, PAL.portbay, 0.3));
-  const ink = lit(PAL.ink, { side: THREE.DoubleSide });
+  const railM = shown(railT);
+  const archM = cel(TONE.bayArch, { emissive: '#151E28' });
+  const revealM = cel(TONE.bayReveal, { emissive: '#162636' });
+  const ribM = cel('#3F5570', { emissive: '#172536' });
+  const ink = lit('#213349', { side: THREE.DoubleSide });
   const pale = lit(TONE.bayStrip);
   const { inboard, outboard, fore, aft } = BAY;
   const port = ARCH.x - ARCH.deep / 2;
-  // The outboard wall runs aft to fore, so its face looks inboard; u is metres forward of its aft
-  // end. Its tiles are set so each bay stands in the middle of one.
   const outA = [outboard, aft];
   const outB = [outboard, fore];
   const uOf = (z) => z - aft;
-  outerT.offset.x = 0.5 - ((uOf(bayZ(0)) / BAYS.pitch) % 1);
   const bays = Array.from({ length: BAYS.count }, (_, k) => uPoints(uOf(bayZ(k)), BAYS.half, BAYS.foot, BAYS.top));
   wall(add, outer, outA, outB, 0, high, { holes: bays });
-  // The inboard wall, fore to aft so its face looks outboard, with the briefing room's doorway in
-  // an arched frame.
+
   const inA = [inboard, CROSS.aft];
   const inB = [inboard, aft];
   const briefU = CROSS.aft - BRIEF.z;
-  wall(add, inner, inA, inB, 0, high, { ways: [{ u0: briefU - BRIEF.half, u1: briefU + BRIEF.half, top: BRIEF.top, r: BRIEF.r }] });
-  // The briefing room's round floor comes within 0.2 m of this wall and its own flat door wall
-  // stands just outboard of it, framed as the room's (chambers.js): the arched hole in this wall is
-  // the door's recess, with no raised surround of its own, since any surround here would stand in
-  // front of that door wall as seen from the room.
-  const briefA = [inboard, BRIEF.z + BRIEF.reach];
-  const briefB = [inboard, BRIEF.z - BRIEF.reach];
+  const opening = { u0: briefU - BRIEF.half, u1: briefU + BRIEF.half, top: BRIEF.top, r: 0.62 };
+  wall(add, inner, inA, inB, 0, high, { ways: [opening] });
+  const archLine = archPoints(opening.u0, opening.u1, 0, opening.top, opening.r);
   const [fw, fh] = BRIEF_DOOR.frame;
-  const out = BRIEF.face - inboard;
-  const around = (pts) => [pts[0], [briefU - fw, 0], [briefU - fw, fh], [briefU + fw, fh], [briefU + fw, 0], ...pts.slice(1)];
-  plate(add, inner, inA, inB, around([[briefU - BRIEF.reach, 0], [briefU + BRIEF.reach, 0], [briefU + BRIEF.reach, high], [briefU - BRIEF.reach, high]]), out);
-  const archLine = archPoints(briefU - BRIEF.half, briefU + BRIEF.half, 0, BRIEF.top, BRIEF.r, 8);
-  plate(add, archM, inA, inB, around([archLine[0], archLine[archLine.length - 1], ...archLine.slice(1, -1).reverse()]), out + 0.003);
-  ribbon(add, ink, inA, inB, archLine, 0.04, out + 0.005);
-  for (const s of [-1, 1]) {
-    const side = new THREE.PlaneGeometry(out, high).rotateY(s > 0 ? 0 : Math.PI).translate((inboard + BRIEF.face) / 2, high / 2, BRIEF.z + s * BRIEF.reach);
-    add(inner, side);
+  const archFace = [
+    [opening.u0 - BRIEF.rim, 0], [briefU - fw + 0.012, 0], [briefU - fw + 0.012, fh - 0.01],
+    [briefU + fw - 0.012, fh - 0.01], [briefU + fw - 0.012, 0], [opening.u1 + BRIEF.rim, 0],
+    ...archPoints(opening.u0 - BRIEF.rim, opening.u1 + BRIEF.rim, 0, opening.top + BRIEF.rim, opening.r).slice(1, -1).reverse(),
+  ];
+  plate(add, archM, inA, inB, archFace, BRIEF.face - inboard - 0.004);
+  // The narrow bevel closes the front of the arch. The room-side returns meet its round wall.
+  recessSides(add, revealM, inA, inB, archLine, BRIEF.face - inboard - 0.003, false);
+  ribbon(add, ink, inA, inB, archLine, 0.02, 0.003);
+  const roomSeal = cel('#426D5D', { emissive: '#172B24' });
+  for (const side of [-1, 1]) {
+    slab(add, roomSeal, 0.065, BRIEFING.ceiling, 0.10, BRIEF.face - 0.037, BRIEFING.ceiling / 2, BRIEF.z + side * (fw + 0.082));
   }
+
   // The forward end wall, and the arch from the cross passage, rising to this ceiling.
   wall(add, outer, [outboard, fore], [port, fore], 0, high);
   const archOpen = { u0: PROUD, u1: fore - CROSS.aft - PROUD, top: ARCH.top, r: ARCH.r };
@@ -751,16 +811,12 @@ function portbay(zone) {
     edge.push([x, CORE.at[1] + Math.sqrt(Math.max(0, CORE.r ** 2 - (x - CORE.at[0]) ** 2))]);
   }
   floorT.offset.x = -inboard / (outboard - inboard);
-  flat(add, painted(floorT), [[port, fore], [outboard, fore], ...edge, [inboard, CROSS.aft], [port, CROSS.aft]], FLOOR);
+  flat(add, shown(floorT), [[port, fore], [outboard, fore], ...edge, [inboard, CROSS.aft], [port, CROSS.aft]], FLOOR);
   ceilingT.offset.x = -inboard / (outboard - inboard);
-  // The ceiling and its ribs stop at the panel round the briefing room's door, so none of them
-  // reaches past that door's wall into the room.
-  const notch = [[inboard, briefA[1]], [BRIEF.ceil, briefA[1]], [BRIEF.ceil, briefB[1]], [inboard, briefB[1]]];
-  flat(add, painted(ceilingT), [[port, CROSS.aft], [inboard, CROSS.aft], ...notch, [inboard, aft], [outboard, aft], [outboard, fore], [port, fore]], high, true);
+  flat(add, shown(ceilingT), [[port, CROSS.aft], [inboard, CROSS.aft], [inboard, aft], [outboard, aft], [outboard, fore], [port, fore]], high, true);
   for (let k = 0; k <= BAYS.count; k += 1) {
     const z = bayZ(k) + BAYS.pitch / 2;
-    const x0 = Math.abs(z - BRIEF.z) <= BRIEF.reach + 0.07 ? BRIEF.ceil : inboard;
-    slab(add, ribM, outboard - x0, 0.08, 0.14, (outboard + x0) / 2, high - 0.04, z);
+    slab(add, ribM, outboard - inboard, 0.08, 0.14, (outboard + inboard) / 2, high - 0.04, z);
   }
   flat(add, pale, [[PORTBAY.at[0] - 0.08, fore - 0.4], [PORTBAY.at[0] + 0.08, fore - 0.4], [PORTBAY.at[0] + 0.08, aft + 0.4], [PORTBAY.at[0] - 0.08, aft + 0.4]], high - 0.006, true);
   // The dark bolted rail along both walls (38), under the bays and on either side of the doorway.
@@ -771,55 +827,46 @@ function portbay(zone) {
     add(railM, new THREE.PlaneGeometry(long, 0.06).rotateX(-Math.PI / 2).translate(long / 2, 1.02, 0.03).applyMatrix4(onWall(a, b)));
   };
   rail(outA, outB);
-  rail(inA, [inboard, briefA[1]]);
-  rail([inboard, briefB[1]], inB);
-  // The window bays: the recess round each, ink round its edge and a pale line inside it (38), the
-  // glass, and the space behind, each its own mesh so they can be counted.
-  const glass = lit(TONE.bayGlass, { opacity: 0.16, depthWrite: false });
-  const sky = space();
-  const view = shown(sky);
-  const windows = [];
-  bays.forEach((outline, k) => {
-    reveal(add, revealM, outA, outB, outline, BAYS.deep);
-    ribbon(add, ink, outA, outB, outline, 0.04, 0.004, true);
-    ribbon(add, pale, outA, outB, uPoints(uOf(bayZ(k)), BAYS.half - 0.07, BAYS.foot + 0.07, BAYS.top - 0.07), 0.022, -0.05);
-    const pane = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(outline)).applyMatrix4(onWall(outA, outB, -0.06)), glass);
+  rail(inA, [inboard, BRIEF.z + BRIEF.half]);
+  rail([inboard, BRIEF.z - BRIEF.half], inB);
+
+  // The blue stripe runs behind the glass on a continuous backing, interrupted only by the recess lips.
+  wall(add, outer, [outboard + BAYS.deep, aft], [outboard + BAYS.deep, fore], 0, high);
+  const glaze = bayGlaze();
+  const glass = shown(glaze, { transparent: true, depthWrite: false });
+  const lip = lit(TONE.bayGlass, { opacity: 0.52, depthWrite: false });
+  for (const [k, outline] of bays.entries()) {
+    recessSides(add, revealM, outA, outB, outline, -BAYS.deep);
+    ribbon(add, ink, outA, outB, outline, 0.019, 0.004, true);
+    const inset = uPoints(uOf(bayZ(k)), BAYS.half - 0.028, BAYS.foot + 0.033, BAYS.top - 0.028);
+    ribbon(add, lip, outA, outB, inset, 0.024, -0.028);
+    const geometry = new THREE.ShapeGeometry(shapeOf(outline));
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i += 1) {
+      uv.setXY(i, (uv.getX(i) - uOf(bayZ(k)) + BAYS.half) / (2 * BAYS.half), (uv.getY(i) - BAYS.foot) / (BAYS.top - BAYS.foot));
+    }
+    const pane = new THREE.Mesh(geometry.applyMatrix4(onWall(outA, outB, -0.052)), glass);
     pane.name = 'dodgers-portbay-glass';
     pane.renderOrder = 2;
     zone.add(pane);
-    const back = new THREE.PlaneGeometry(2 * BAYS.half + 0.04, BAYS.top - BAYS.foot + 0.04);
-    back.translate(uOf(bayZ(k)), (BAYS.foot + BAYS.top) / 2, 0).applyMatrix4(onWall(outA, outB, -BAYS.deep));
-    const win = new THREE.Mesh(back, view);
-    win.name = 'dodgers-portbay-bay';
-    win.userData.bay = k;
-    zone.add(win);
-    windows.push(win);
-  });
-  // The sign over the first bay, PORT BAY hand-lettered on its pale blue plate (38 shows "PORT BA";
-  // the Y is invention), and the frosted pennant it hangs on, pointing down over the bay.
-  const signZ = bayZ(0) + 0.1;
-  const pennant = [[uOf(signZ) - 0.82, 2.45], [uOf(signZ) + 0.82, 2.45], [uOf(signZ), 1.0]];
-  plate(add, lit(mix(TONE.bayGlass, PAL.white, 0.4), { opacity: 0.22, depthWrite: false }), outA, outB, pennant, 0.045);
-  ribbon(add, lit(mix(PAL.portbayLight, PAL.white, 0.5)), outA, outB, pennant, 0.018, 0.047, true);
-  const sign = signBoard(1.66, 0.42, (pen, W, H) => {
-    pen.fillStyle = TONE.sign;
-    pen.fillRect(0, 0, W, H);
-    inkRect(pen, 3, 3, W - 6, H - 6, 5, mix(PAL.portbayDeep, PAL.ink, 0.3));
-    fitted(pen, WORDS.portbay, W / 2, H * 0.55, H * 0.66, W * 0.84, { fill: mix(PAL.ink, PAL.magenta, 0.15) });
-  });
+  }
+  // Letter the stripe inside the forward bay. Its glass softens the sign as in frame 38.
+  const sign = signBoard(1.36, 0.41, (pen, W, H) => {
+    pen.translate(W / 2, H * 0.53);
+    pen.scale(0.76, 1);
+    fitted(pen, WORDS.portbay, 0, 0, H * 0.74, W * 1.11, { fill: '#222743', weight: 600 });
+  }, { transparent: true, depthWrite: false });
   sign.name = 'dodgers-portbay-sign';
   sign.userData.words = WORDS.portbay;
-  sign.position.set(outboard - 0.052, 2.66, signZ);
+  sign.position.set(outboard + BAYS.deep - 0.003, 2.63, bayZ(0));
   sign.rotation.y = -Math.PI / 2;
   zone.add(sign);
-  slab(add, cel(mix(PAL.portbayDeep, PAL.ink, 0.2)), 0.04, 0.46, 1.7, outboard - 0.02, 2.66, signZ);
   put(zone, 'dodgers-portbay');
-  // The lamp: one, high over the middle of the passage, and a blue fill.
-  const lamp = new THREE.PointLight(PAL.portbayLight, 6, 15, 1);
-  lamp.position.set(PORTBAY.at[0], high - 0.4, PORTBAY.at[1] + 1.5);
+  const lamp = new THREE.PointLight('#739EBF', 2.1, 10, 2);
+  lamp.position.set(PORTBAY.at[0], high - 0.36, PORTBAY.at[1] + 1.5);
   zone.add(lamp);
-  zone.add(new THREE.HemisphereLight(mix(PAL.portbayLight, PAL.white, 0.4), PAL.portbayDeep, 1.1));
-  return { sky, windows };
+  zone.add(new THREE.HemisphereLight('#A5C1CD', '#26394C', 0.5));
+  return { glaze };
 }
 
 ///////////////
@@ -833,8 +880,8 @@ const onFar = (u, v, out) => [HALL.far + out, v, HALL.fore - u];
 function cargo(zone) {
   const { add, put } = gather();
   const high = CARGO.ceiling;
-  const wallM = painted(hallWall());
-  const ceilingM = painted(hallCeiling());
+  const wallM = shown(hallWall());
+  const ceilingM = shown(hallCeiling());
   const ink = lit(PAL.ink, { side: THREE.DoubleSide });
   const { far, fore, aft, way, end, mid } = HALL;
   // The far wall, fore to aft so its face looks to port, with the glass's hole in it; u is metres
@@ -843,7 +890,7 @@ function cargo(zone) {
   const farB = [far, aft];
   const doorU = fore - mid;
   const glassPts = stadiumPoints(doorU, DOOR.glass.half, DOOR.glass.foot, DOOR.glass.top);
-  wall(add, wallM, farA, farB, 0, high, { holes: [glassPts] });
+  wall(add, shown(hallWall(true)), farA, farB, 0, high, { holes: [glassPts] });
   // The fore and aft walls, from the far wall to where they meet the core's, up to the core's
   // ceiling past the frame of the way in; the ceiling, at the core's height past the frame.
   wall(add, wallM, [end, fore], [far, fore], 0, high);
@@ -858,26 +905,26 @@ function cargo(zone) {
     const z = aft + ((fore - aft) * i) / 10;
     edge.push([CORE.at[0] - Math.sqrt(Math.max(0, CORE.r ** 2 - (z - CORE.at[1]) ** 2)), z]);
   }
-  flat(add, painted(hallFloor()), [[far, aft], ...edge, [far, fore]], FLOOR);
-  // The pool of yellow light on the floor before the door (39).
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), lit(mix(PAL.yellow, PAL.cargo, 0.35), { opacity: 0.42, depthWrite: false }));
-  pool.scale.set(1.25, 1, 0.95);
-  pool.position.set(far + 1.55, 0.002, mid + 0.1);
-  pool.name = 'dodgers-cargo-pool';
-  zone.add(pool);
+  flat(add, shown(hallFloor()), [[far, aft], ...edge, [far, fore]], FLOOR);
+  cargoPool(add);
   // The frame of the way in from the energy core: maroon, its jambs on the side walls, rising to
   // the core's ceiling (39's right edge).
   const wayOpen = { u0: PROUD, u1: fore - aft - PROUD, top: 2.55, r: 0.55 };
-  arch(add, cel(TONE.way), [way, aft], [way, fore], CEIL, wayOpen, 0.24);
+  arch(add, cel(TONE.way, { emissive: '#291C1D' }), [way, aft], [way, fore], CEIL, wayOpen, 0.24);
   for (const s of [-1, 1]) ribbon(add, ink, [way + s * 0.121, aft], [way + s * 0.121, fore], archPoints(wayOpen.u0, wayOpen.u1, 0, wayOpen.top, wayOpen.r, 8), 0.035, 0);
   // The riveted plate round the door, lighter than the wall (39).
   const platePts = archPoints(doorU - DOOR.plate.half, doorU + DOOR.plate.half, 0, DOOR.plate.top, DOOR.plate.half, 10);
-  plate(add, cel(TONE.hallPlate), farA, farB, platePts, 0.01, [glassPts]);
+  plate(add, cel(TONE.hallPlate, { emissive: '#41462A' }), farA, farB, platePts, 0.01, [glassPts]);
   ribbon(add, ink, farA, farB, platePts, 0.025, 0.012);
-  const rivetM = cel(mix(PAL.cargoDeep, PAL.ink, 0.2));
-  for (let i = 0; i < 13; i += 1) {
-    const [u, v] = platePts[Math.round((i / 12) * (platePts.length - 1))];
-    stud(add, rivetM, 0.022, 0.02, onFar(u + (u < doorU ? 0.09 : -0.09), Math.max(0.15, v - 0.08), 0.02), [1, 0, 0]);
+  const rivetM = cel("#5A5D35", { emissive: "#292C1D" });
+  for (const side of [-1, 1]) {
+    for (let y = 0.18; y < 2.12; y += 0.27) {
+      stud(add, rivetM, 0.028, 0.035, onFar(doorU + side * 1.046, y, 0.025), [1, 0, 0], 7, 0.038);
+    }
+  }
+  for (let i = 0; i <= 9; i += 1) {
+    const angle = Math.PI * i / 9;
+    stud(add, rivetM, 0.026, 0.032, onFar(doorU + Math.cos(angle) * 1.034, DOOR.plate.top - DOOR.plate.half + Math.sin(angle) * 1.046, 0.027), [1, 0, 0], 7, 0.036);
   }
   // The door: its orange arched leaf with the glass's hole in it, the splayed lines under the
   // glass, the riveted grey rim round the glass (39), and the hatch wheel at its latch side
@@ -887,85 +934,78 @@ function cargo(zone) {
   zone.add(door);
   const bits = gather();
   const leafPts = archPoints(doorU - DOOR.half, doorU + DOOR.half, 0, DOOR.high, DOOR.half, 10);
-  plate(bits.add, cel(TONE.leaf), farA, farB, leafPts, 0.03, [glassPts]);
+  plate(bits.add, cel(TONE.leaf, { emissive: '#552817' }), farA, farB, leafPts, 0.03, [glassPts]);
   ribbon(bits.add, ink, farA, farB, leafPts, 0.03, 0.033);
   for (const s of [-1, -0.35, 0.35, 1]) ribbon(bits.add, ink, farA, farB, [[doorU + s * 0.22, DOOR.glass.foot - DOOR.rim], [doorU + s * 0.45, 0.04]], 0.02, 0.034);
   const rimOuter = stadiumPoints(doorU, DOOR.glass.half + DOOR.rim, DOOR.glass.foot - DOOR.rim, DOOR.glass.top + DOOR.rim);
-  plate(bits.add, cel(TONE.rim), farA, farB, rimOuter, 0.04, [glassPts]);
+  plate(bits.add, cel(TONE.rim, { emissive: '#20282D' }), farA, farB, rimOuter, 0.04, [glassPts]);
   ribbon(bits.add, ink, farA, farB, rimOuter, 0.018, 0.042, true);
   ribbon(bits.add, ink, farA, farB, glassPts, 0.018, 0.042, true);
-  const rivetPale = cel(mix(TONE.rim, PAL.white, 0.45));
+  const rivetPale = cel("#929D99", { emissive: "#464C46" });
   for (const [u, v] of stadiumPoints(doorU, DOOR.glass.half + DOOR.rim / 2, DOOR.glass.foot - DOOR.rim / 2, DOOR.glass.top + DOOR.rim / 2, 7)) {
-    stud(bits.add, rivetPale, 0.014, 0.012, onFar(u, v, 0.046), [1, 0, 0]);
+    stud(bits.add, rivetPale, 0.012, 0.012, onFar(u, v, 0.046), [1, 0, 0], 6, 0.018);
   }
-  stud(bits.add, cel(TONE.rim), 0.03, 0.08, [far + 0.06, DOOR.wheel.y, DOOR.wheel.z], [1, 0, 0], 10);
+  const wheelM = cel('#202419', { emissive: '#0B1009' });
+  const wheelHub = cel('#22281E', { emissive: '#0C120A' });
+  stud(bits.add, wheelM, 0.169, 0.025, [far + 0.047, DOOR.wheel.y, DOOR.wheel.z], [1, 0, 0], 16);
+  stud(bits.add, wheelHub, 0.045, 0.072, [far + 0.075, DOOR.wheel.y, DOOR.wheel.z], [1, 0, 0], 10);
   bits.put(door, 'dodgers-cargo-door-leaf');
   const wheel = new THREE.Group();
   wheel.name = 'dodgers-cargo-wheel';
   wheel.position.set(far + 0.1, DOOR.wheel.y, DOOR.wheel.z);
-  const wheelM = cel(mix(PAL.cargoFrame, PAL.ink, 0.3));
   wheel.add(new THREE.Mesh(new THREE.TorusGeometry(DOOR.wheel.r, 0.016, 6, 18).rotateY(Math.PI / 2), wheelM));
   for (let k = 0; k < 3; k += 1) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2 * DOOR.wheel.r, 0.022), wheelM);
     spoke.rotation.x = (k * Math.PI) / 3;
     wheel.add(spoke);
   }
-  wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 10).rotateZ(Math.PI / 2), cel(TONE.rim)));
+  wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 10).rotateZ(Math.PI / 2), wheelHub));
   door.add(wheel);
-  // The glass, with two streaks of glare, and the hold behind it: a closed room of its own with
-  // the crates of pens stacked in it, seen through the glass and never walked.
-  const pane = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(glassPts)).applyMatrix4(onWall(farA, farB, 0.015)), lit(PAL.cargoGlass, { opacity: 0.36, depthWrite: false }));
+  // Set the pane behind the riveted face, with blue haze over the folded cartons.
+  recessSides(bits.add, cel(TONE.rim, { emissive: '#20282D' }), farA, farB, glassPts, -0.12);
+  bits.put(door, 'dodgers-cargo-glass-reveal');
+  const paneGeometry = new THREE.ShapeGeometry(shapeOf(glassPts));
+  const uv = paneGeometry.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) {
+    uv.setXY(i, (uv.getX(i) - doorU + DOOR.glass.half) / (2 * DOOR.glass.half), (uv.getY(i) - DOOR.glass.foot) / (DOOR.glass.top - DOOR.glass.foot));
+  }
+  const pane = new THREE.Mesh(paneGeometry.applyMatrix4(onWall(farA, farB, -0.11)), shown(cargoGlaze(), { transparent: true, depthWrite: false }));
   pane.name = 'dodgers-cargo-glass';
   pane.renderOrder = 2;
   door.add(pane);
-  const glare = lit(PAL.white, { opacity: 0.3, depthWrite: false });
-  for (const [s, w] of [[-0.18, 0.09], [0.05, 0.05]]) {
-    const streak = [[doorU + s - w, DOOR.glass.foot + 0.5], [doorU + s, DOOR.glass.foot + 0.5], [doorU + s + 0.35, DOOR.glass.top - 0.4], [doorU + s + 0.35 - w, DOOR.glass.top - 0.4]];
-    const shine = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(streak)).applyMatrix4(onWall(farA, farB, 0.02)), glare);
-    shine.renderOrder = 3;
-    door.add(shine);
-  }
-  const [hx0, hx1] = HOLD.x;
-  const [hz0, hz1] = HOLD.z;
-  add(cel(TONE.holdInside, { side: THREE.BackSide }), new THREE.BoxGeometry(hx1 - hx0, HOLD.high, hz1 - hz0).translate((hx0 + hx1) / 2 - 0.02, HOLD.high / 2 - 0.01, (hz0 + hz1) / 2));
-  const crateM = cel('#FFFFFF', { map: crateFace() });
-  const crates = new THREE.Group();
-  crates.name = 'dodgers-cargo-crates';
-  zone.add(crates);
-  CRATES.forEach(([x, y, z, s], i) => {
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), crateM);
-    crate.position.set(x, y, z);
-    crate.rotation.y = (hash(i + 5) - 0.5) * 0.3;
-    crate.name = 'dodgers-crate';
-    crates.add(crate);
-  });
+
+  add(lit(TONE.holdInside, { side: THREE.BackSide }), new THREE.BoxGeometry(2.3, 3.0, 2.42).translate(far - 1.15, 1.5, mid));
+  addCartons(zone);
   // The CARGO HOLD sign right of the door, its red lamp under it on a rounded mount (39).
-  const signZ = mid - 1.5;
-  const sign = signBoard(0.6, 0.42, (pen, W, H) => {
+  const signZ = mid - 1.46;
+  const sign = signBoard(0.66, 0.46, (pen, W, H) => {
     pen.fillStyle = TONE.signPlate;
     pen.fillRect(0, 0, W, H);
     inkRect(pen, 4, 4, W - 8, H - 8, 6, mix(TONE.signPlate, PAL.white, 0.25));
-    const o = { fill: mix(PAL.cream, PAL.white, 0.4), weight: 700 };
+    const o = { fill: '#252D20', weight: 750 };
     fitted(pen, WORDS.cargo[0], W / 2, H * 0.32, H * 0.36, W * 0.8, o);
     fitted(pen, WORDS.cargo[1], W / 2, H * 0.72, H * 0.36, W * 0.8, o);
   });
   sign.name = 'dodgers-cargo-sign';
   sign.userData.words = WORDS.cargo.join(' ');
-  sign.position.set(far + 0.045, 1.55, signZ);
+  sign.position.set(far + 0.052, 1.61, signZ);
   sign.rotation.y = Math.PI / 2;
   zone.add(sign);
-  slab(add, cel(mix(TONE.signPlate, PAL.ink, 0.4)), 0.035, 0.46, 0.64, far + 0.02, 1.55, signZ);
+  slab(add, cel(mix(TONE.signPlate, PAL.ink, 0.4)), 0.05, 0.50, 0.70, far + 0.02, 1.61, signZ);
   const mountU = fore - signZ;
   const mount = [[mountU - 0.18, 1.31], [mountU + 0.18, 1.31], [mountU + 0.18, 1.12], [mountU, 1.0], [mountU - 0.18, 1.12]];
   plate(add, cel(mix(TONE.hall, PAL.white, 0.15)), farA, farB, mount, 0.012);
   ribbon(add, ink, farA, farB, mount, 0.016, 0.014, true);
-  const redLamp = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), lit(PAL.red));
+  const redLamp = new THREE.Mesh(new THREE.SphereGeometry(0.057, 12, 8), lit('#D43C42'));
   redLamp.position.set(far + 0.03, 1.14, signZ);
   redLamp.name = 'dodgers-cargo-lamp';
   zone.add(redLamp);
+  stud(add, cel('#4A4130', { emissive: '#241E18' }), 0.081, 0.026, [far + 0.018, 1.14, signZ], [1, 0, 0], 12);
+  knob(add, lit('#ED8683'), 0.015, [far + 0.073, 1.16, signZ + 0.016], 6, 4);
   // The rust-red pipes high on the far wall and down its aft corner, two thin ones down to the
   // sign, a third high toward the fore wall, and their elbows and flanges (39).
-  const rustM = cel(TONE.rust);
+  const rustM = cel(TONE.rust, { emissive: '#3B281D' });
+  const clampM = cel('#766151', { emissive: '#35291D' });
   const px = far + 0.07;
   const corner = aft + 0.12;
   const start = mid - DOOR.plate.half - 0.05;
@@ -975,53 +1015,107 @@ function cargo(zone) {
   knob(add, rustM, 0.06, [px, 0.25, corner]);
   pipe(add, rustM, [px, 0.25, corner], [far + 0.6, 0.25, corner], 0.045);
   for (const z of [signZ - 0.12, signZ + 0.12]) {
-    pipe(add, rustM, [px, 3.12, z], [px, 1.82, z], 0.018, 6);
-    knob(add, rustM, 0.03, [px, 1.82, z], 6, 4);
+    pipe(add, rustM, [px, 3.12, z], [px, 1.86, z], 0.031, 8);
+    stud(add, clampM, 0.05, 0.05, [px, 1.9, z], [0, 1, 0], 8);
   }
   for (const y of [2.6, 1.6, 0.8]) stud(add, rustM, 0.065, 0.05, [px, y, corner], [0, 1, 0], 10);
   stud(add, rustM, 0.065, 0.05, [px, 3.12, start], [0, 0, 1], 10);
   pipe(add, rustM, [px, 3.3, fore - 0.3], [px, 3.3, mid + DOOR.plate.half + 0.05], 0.035);
   // The brown box high on the aft wall by the corner, two pink lamps on its side toward the way
   // in, on a post with a clamp under it (39).
-  const boxM = cel(TONE.box);
-  const bx = far + 0.75;
-  slab(add, boxM, 0.7, 0.55, 0.32, bx, 2.18, aft + 0.16);
-  slab(add, cel(mix(TONE.box, PAL.ink, 0.5)), 0.5, 0.08, 0.01, bx, 2.24, aft + 0.325);
-  slab(add, cel(mix(TONE.box, PAL.white, 0.2)), 0.12, 0.04, 0.012, bx + 0.1, 2.27, aft + 0.328);
-  for (const y of [2.32, 2.05]) stud(add, lit(PAL.pinkLight), 0.065, 0.02, [bx + 0.355, y, aft + 0.17], [1, 0, 0], 14);
-  pipe(add, boxM, [bx, 0, aft + 0.04], [bx, 1.9, aft + 0.04], 0.03);
-  slab(add, boxM, 0.2, 0.08, 0.08, bx, 1.15, aft + 0.06);
-  for (const s of [-1, 1]) slab(add, boxM, 0.05, 0.22, 0.08, bx + s * 0.08, 1.03, aft + 0.06);
-  // The machinery by the way in, against the fore wall, drawn with its edges though it stands in
-  // the hall's shadow: a cabinet, a column with a coiled hose looping down its front, mushroom
-  // valves on top (39's left).
+  const boxM = cel(TONE.box, { emissive: '#342823' });
+  const panel = cel('#3B322C', { emissive: '#211B18' });
+  const edgeM = cel('#796C52', { emissive: '#433A2B' });
+  const bx = far + 0.88;
+  slab(add, boxM, 0.94, 0.7, 0.40, bx, 2.26, aft + 0.20);
+  slab(add, edgeM, 0.91, 0.035, 0.28, bx, 2.62, aft + 0.22);
+  slab(add, panel, 0.76, 0.29, 0.025, bx, 2.36, aft + 0.41);
+  slab(add, edgeM, 0.27, 0.048, 0.028, bx + 0.08, 2.28, aft + 0.426);
+  for (const y of [2.43, 2.10]) {
+    stud(add, panel, 0.093, 0.026, [bx + 0.474, y, aft + 0.23], [1, 0, 0], 12);
+    const lens = new THREE.SphereGeometry(0.067, 12, 6);
+    lens.scale(0.46, 1.32, 0.78).translate(bx + 0.492, y, aft + 0.23);
+    add(cel('#AF6D7C', { emissive: '#8A495F' }), lens);
+  }
+  pipe(add, rustM, [bx, 0.73, aft + 0.043], [bx, 2.8, aft + 0.043], 0.045, 10);
+  slab(add, clampM, 0.34, 0.14, 0.14, bx, 1.02, aft + 0.13);
+  for (const side of [-1, 1]) {
+    pipe(add, rustM, [bx, 1.02, aft + 0.13], [bx + side * 0.21, 1.02, aft + 0.13], 0.043, 8);
+    knob(add, rustM, 0.049, [bx + side * 0.21, 1.02, aft + 0.13]);
+    pipe(add, rustM, [bx + side * 0.21, 1.02, aft + 0.13], [bx + side * 0.21, 0.75, aft + 0.13], 0.043, 8);
+  }
+
+  // The near manifold is dark, with a separate case, mushroom valves, upright spindle and hose.
   const [mx, mz] = MACHINE.at;
-  const front = MACHINE.at[1] - MACHINE.half[1];
-  const machineM = cel(TONE.machine);
-  const machineLit = cel(TONE.machineLit);
-  slab(add, machineM, 2 * MACHINE.half[0], 1.15, fore - front, mx, 0.575, (fore + front) / 2);
-  slab(add, machineLit, 2 * MACHINE.half[0] + 0.04, 0.06, fore - front + 0.04, mx, 1.18, (fore + front) / 2);
-  slab(add, machineLit, 2 * MACHINE.half[0] - 0.16, 0.7, 0.012, mx, 0.55, front - 0.006);
-  pipe(add, machineM, [mx - 0.12, 1.2, mz], [mx - 0.12, 2.7, mz], 0.09, 10);
-  knob(add, machineLit, 0.12, [mx - 0.12, 2.72, mz], 10, 6);
-  pipe(add, machineM, [mx - 0.12, 2.72, mz], [mx - 0.12, 2.72, fore], 0.05);
-  for (const s of [-1, 1]) {
-    pipe(add, machineLit, [mx + s * 0.22, 1.21, mz], [mx + s * 0.22, 1.45, mz], 0.025, 6);
-    add(machineLit, new THREE.SphereGeometry(0.085, 10, 5, 0, TAU, 0, Math.PI / 2).translate(mx + s * 0.22, 1.45, mz));
+  const front = mz - MACHINE.half[1];
+  const machineM = cel(TONE.machine, { emissive: '#252820' });
+  const machineLit = cel(TONE.machineLit, { emissive: '#393B2B' });
+  const valve = cel('#575743', { emissive: '#303025' });
+  const gasket = cel('#272E27', { emissive: '#18221D' });
+  const hose = cel('#4B4D3B', { emissive: '#282A20' });
+  slab(add, machineM, 2 * MACHINE.half[0], 1.0, fore - front, mx, 0.5, (fore + front) / 2);
+  slab(add, machineLit, 2 * MACHINE.half[0] + 0.025, 0.065, fore - front + 0.025, mx, 1.01, (fore + front) / 2);
+  slab(add, gasket, 0.62, 0.59, 0.028, mx, 0.52, front - 0.005);
+  slab(add, valve, 0.53, 0.48, 0.025, mx, 0.52, front - 0.021);
+  for (let k = 0; k < 5; k += 1) slab(add, gasket, 0.33, 0.019, 0.013, mx, 0.5 + 0.037 * k, front - 0.037);
+  for (const side of [-1, 1]) stud(add, edgeM, 0.027, 0.018, [mx + side * 0.19, 0.34, front - 0.036], [0, 0, -1], 7);
+  const spindle = mx - 0.28;
+  pipe(add, machineM, [spindle, 1.04, mz], [spindle, 2.82, mz], 0.066, 12);
+  for (const y of [1.55, 2.18, 2.62]) stud(add, machineLit, 0.112, 0.071, [spindle, y, mz], [0, 1, 0], 12);
+  stud(add, valve, 0.145, 0.15, [spindle, 2.83, mz], [0, 1, 0], 16, 0.065);
+  pipe(add, machineM, [spindle, 2.9, mz], [spindle, 2.9, fore], 0.075, 10);
+  pipe(add, valve, [spindle - 0.12, 2.18, mz], [spindle + 0.13, 2.18, mz], 0.029, 8);
+  for (const side of [-1, 1]) knob(add, machineLit, 0.053, [spindle + side * 0.13, 2.18, mz]);
+  for (const x of [mx + 0.04, mx + 0.26]) {
+    stud(add, valve, 0.056, 0.23, [x, 1.16, mz - 0.02], [0, 1, 0], 10);
+    stud(add, gasket, 0.11, 0.045, [x, 1.27, mz - 0.02], [0, 1, 0], 12);
+    add(machineLit, new THREE.SphereGeometry(0.1, 12, 6, 0, TAU, 0, Math.PI / 2).translate(x, 1.286, mz - 0.02));
   }
-  const coil = [];
-  for (let i = 0; i <= 40; i += 1) {
-    const a = (i / 40) * TAU * 2.2;
-    coil.push(V(mx + 0.06 + 0.13 * Math.cos(a), 2.25 - (i / 40) * 0.85, front - 0.06 + 0.1 * Math.sin(a)));
+  const hosePath = new THREE.CatmullRomCurve3([
+    V(mx + 0.27, 1.42, front + 0.04), V(mx + 0.29, 1.83, front + 0.025),
+    V(mx + 0.15, 1.99, front + 0.015), V(mx + 0.02, 1.72, front + 0.015),
+    V(mx - 0.13, 1.74, front + 0.025), V(spindle, 2.12, mz - 0.045),
+  ]);
+  add(hose, new THREE.TubeGeometry(hosePath, 32, 0.046, 8));
+  for (let i = 1; i < 15; i += 1) {
+    const p = i / 15;
+    stud(add, valve, 0.058, 0.017, hosePath.getPointAt(p).toArray(), hosePath.getTangentAt(p).toArray(), 8);
   }
-  add(cel(mix(TONE.machineLit, PAL.cargo, 0.3)), new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 60, 0.035, 6));
-  stud(add, rustM, 0.11, 0.04, [mx + 0.25, 0.85, front - 0.02], [0, 0, -1], 14);
+  const ladderX = mx - 0.53;
+  for (const side of [-1, 1]) slab(add, machineM, 0.06, 2.7, 0.09, ladderX + side * 0.15, 2.15, fore - 0.05);
+  for (const y of [1.42, 1.86, 2.3, 2.74, 3.18]) {
+    slab(add, valve, 0.35, 0.14, 0.10, ladderX, y, fore - 0.056);
+    for (const side of [-1, 1]) stud(add, machineLit, 0.022, 0.02, [ladderX + side * 0.105, y, fore - 0.115], [0, 0, -1], 7);
+  }
+  // Wall-mounted continuation of the manifold. Its shallow front clears the walking margin.
+  const feed = fore - 0.045;
+  const feeder = 1.94;
+  slab(add, machineM, 1.16, 0.94, 0.084, feeder - 0.34, 0.47, feed);
+  slab(add, valve, 1.18, 0.065, 0.089, feeder - 0.34, 0.96, feed);
+  for (const x of [feeder - 0.76, feeder - 0.53]) {
+    slab(add, gasket, 0.13, 2.1, 0.077, x, 2.49, feed);
+    for (const y of [1.53, 2.17, 2.8, 3.28]) {
+      slab(add, valve, 0.21, 0.108, 0.079, x, y, feed);
+      stud(add, machineLit, 0.018, 0.012, [x, y, feed - 0.038], [0, 0, -1], 8);
+    }
+  }
+  pipe(add, valve, [feeder, 1.0, feed], [feeder, 3.19, feed], 0.042, 10);
+  for (const y of [1.81, 2.37, 3.05]) stud(add, machineLit, 0.071, 0.07, [feeder, y, fore - 0.015], [0, 1, 0], 10);
+  const feedHose = new THREE.CatmullRomCurve3([
+    V(feeder - 0.42, 1.03, feed), V(feeder - 0.40, 1.46, feed), V(feeder - 0.23, 1.54, feed),
+    V(feeder - 0.11, 1.38, feed), V(feeder, 1.69, feed),
+  ]);
+  add(hose, new THREE.TubeGeometry(feedHose, 23, 0.041, 7));
+  for (let i = 1; i < 8; i += 1) {
+    const p = i / 8;
+    stud(add, valve, 0.043, 0.018, feedHose.getPointAt(p).toArray(), feedHose.getTangentAt(p).toArray(), 8);
+  }
   put(zone, 'dodgers-cargo');
   // The lamp: one, yellow, over the floor before the door, and an olive fill.
-  const lamp = new THREE.PointLight(mix(PAL.yellow, PAL.cargo, 0.25), 6, 11, 1);
-  lamp.position.set(far + 1.7, high - 0.45, mid);
+  const lamp = new THREE.PointLight('#E8D77D', 4.5, 4.7, 2);
+  lamp.position.set(far + 1.22, high - 0.47, mid - 0.06);
   zone.add(lamp);
-  zone.add(new THREE.HemisphereLight(mix(PAL.cargo, PAL.white, 0.3), PAL.cargoDeep, 0.9));
+  zone.add(new THREE.HemisphereLight('#B7AD84', '#423B34', 0.38));
   return { wheel, redLamp };
 }
 
@@ -1047,9 +1141,9 @@ export const controls = [
   },
 ];
 
-// The space in the bays drifts aft while the ship flies; the red lamp under the cargo sign breathes.
+// The bay reflections drift in flight, and the cargo sign’s red lamp pulses.
 export function idle(t, own, drive = {}) {
   if (!own) return;
-  if (own.sky) own.sky.offset.x = (t * 0.02 * (drive.flight ?? 0)) % 1;
+  if (own.glaze) own.glaze.offset.x = (t * 0.02 * (drive.flight ?? 0)) % 1;
   if (own.redLamp) own.redLamp.scale.setScalar(0.85 + 0.15 * Math.sin(t * 2.2));
 }

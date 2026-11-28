@@ -301,6 +301,20 @@ body[data-panel="open"] #corner .corner-power { color: var(--alert); border-colo
 #panel-text { width: 100%; resize: none; field-sizing: content; min-height: 3.2rem; max-height: 30vh; padding: 14px 16px; font: 1rem/1.45 var(--w-read); color: var(--w-bone); background: var(--w-field); border: 1px solid var(--w-edge); border-radius: var(--w-radius); caret-color: var(--w-accent); }
 #panel-text:focus-visible { outline: none; border-color: var(--w-accent); }
 #panel-text::placeholder { color: var(--w-faint); }
+#panel[data-drop="on"] #panel-text { border-style: dashed; border-color: var(--w-accent); }
+/* Images going with the reply: a row of thumbnails over the box, each with its own way out. */
+#panel-shots { display: flex; flex-wrap: wrap; gap: 8px; }
+#panel-shots[hidden] { display: none; }
+.shot { position: relative; margin: 0; width: 76px; height: 76px; overflow: hidden; background: var(--w-field); border: 1px solid var(--w-edge); border-radius: var(--w-radius); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 200ms var(--ease); }
+.shot[data-state="up"] img { opacity: 0.4; }
+.shot[data-state="up"] { animation: shot-going 1.1s ease-in-out infinite alternate; }
+@keyframes shot-going { from { border-color: var(--w-edge); } to { border-color: var(--w-accent); } }
+.shot-drop { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--w-bone); background: rgb(4 7 11 / 0.82); border: 1px solid var(--w-edge); border-radius: 50%; cursor: pointer; }
+.shot-drop svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.shot-drop:hover { color: var(--alert); border-color: var(--alert); }
+.shot-drop:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .shot[data-state="up"] { animation: none; border-color: var(--w-accent); } .shot img { transition: none; } }
 #panel-note[data-kind="warn"] { color: var(--amber); }
 #panel-note[data-kind="error"] { color: var(--alert); }
 #panel-note[data-kind="ok"] { color: var(--done); }
