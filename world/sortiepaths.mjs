@@ -62,9 +62,10 @@ export function fly(docked, options = {}) {
     w.t = s.t;
     // The camera, as voyage.js runs it: a fresh shot leaving and again coming home, minding what
     // sorties.js says can stand in its way. A ship with a departure from its bridge is watched
-    // from its bridge all the way out (voyage.js takeOff), from outside only coming home.
+    // from its bridge while it winds up and lifts, and from outside from there on (voyage.js
+    // windowFlight).
     const leg = ['arriving', 'inbound', 'landing'].includes(s.state) ? 'home' : 'out';
-    if (w.bridge && leg === 'out') return;
+    if (w.bridge && (s.state === 'winding' || s.state === 'lifting')) return;
     const field = s.track.sight().field;
     if (leg !== w.leg) {
       w.eye.reset();

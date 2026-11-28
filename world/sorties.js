@@ -42,9 +42,11 @@ const turnTo = (ship, state) => {
 // Seconds a ship takes to rise off its berth to the height it flies at, or to settle from it.
 const liftOf = (ship) => Math.max(LIFT, ship.path.rise / CLIMB);
 // Seconds each part of a flight takes, for a ship that moves its own parts as it goes: settling
-// takes in turning round where it hovers and easing back over its berth.
+// takes in turning round where it hovers and easing back over its berth. Each is found only for
+// the part it is in: winding up, the way may not be laid yet.
 const settleOf = (ship) => ship.path.turnIn + ship.path.backTime + liftOf(ship);
-const timeOf = (ship, state) => ({ winding: WIND, lifting: liftOf(ship), charging: CHARGE, arriving: JUMP, landing: settleOf(ship) })[state];
+const TIMES = { winding: () => WIND, lifting: liftOf, charging: () => CHARGE, arriving: () => JUMP, landing: settleOf };
+const timeOf = (ship, state) => TIMES[state]?.(ship);
 
 export function createSorties(scene, fleet, { shadow }) {
   const ships = new Map();                          // berth key -> ship
