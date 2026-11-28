@@ -123,18 +123,23 @@ test("Rocinante's burn flips end over end only between the burns, and the drive 
 test('Rocinante launches unstretched under one directional drive and goes cold on return', async () => {
   const { buildShip } = await import('../index.js');
   const { createSorties } = await import('../../sorties.js');
+  const { planBowl } = await import('../../bowl.js');
   const scene = new THREE.Scene();
-  const anchor = new THREE.Group();
-  anchor.position.set(30, 0, 65);
-  scene.add(anchor);
   const craft = buildShip('rocinante');
   const { min, max } = new THREE.Box3().setFromObject(craft);
   const foot = { minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z, top: max.y, below: Math.max(0, -min.y) };
+  // A hangar with the Rocinante alone in it, its way out laid through the hall as in the game.
+  const slots = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
+  const plan = planBowl(slots.map((slot) => ({ id: slot === 'near-left' ? 'test' : slot, slot, ships: slot === 'near-left' ? ['rocinante'] : [] })), () => foot);
+  const berth = plan.berths.find((entry) => entry.id === 'rocinante');
+  const anchor = new THREE.Group();
+  anchor.position.set(berth.x, berth.y, berth.z);
+  anchor.rotation.set(0, berth.yaw, 0);
+  scene.add(anchor);
   anchor.add(craft);
-  const berth = { foot };
   const fleet = {
     berths: () => [{ machine: 'test', id: 'rocinante', berth, craft, anchor }],
-    plan: () => ({ r0: 70, terrace: { r0: 100 }, berths: [berth] }),
+    plan: () => plan,
   };
   const sorties = createSorties(scene, fleet, { shadow: () => {} });
   const key = 'test:rocinante';
