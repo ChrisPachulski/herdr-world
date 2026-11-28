@@ -1,112 +1,18 @@
-// The transporter room, and the beam that carries the owner between the pad on the hangar deck
-// and the pad here. The room is the one the series shows (Star Trek, 1966-69): a platform two steps
-// up in a faceted bay at the aft end, its back and two canted flanks the warm, backlit panels
-// behind the landing party, six lit pads in a ring on it under a lit ceiling grid of six
-// emitters; the console stands before the platform, its operator facing it, with three sliding
-// levers that go up as the beam is energised and come back down after; grilles in the walls
-// either side of the bay, which are washed in pools of coloured light; and a pair of red doors in
-// the inboard wall that slide apart onto the deck 6 corridor, a red alert lamp over them. Across
-// the room from the platform: the status board, one lit row for each session of the space; the
-// operator's red chair before a viewer of the sessions; and an equipment locker by the doors, a
-// phaser and a tricorder in it. A communicator lies on the console. The owner arrives on the
-// front pad of the ring, facing the console. The ship is flown from the bridge (bridge.js).
-//
-// The console works as the series' did: each of its three sliders is pushed up by hand, and the
-// third energises. With nobody on the pad it holds the beam ready for a few seconds, the pads and
-// emitters lit, for the owner to step onto the pad.
-//
-// The beam (interior.beam, contract.md "Beaming in"): frame(p, state) is called every frame of a
-// beam, p from 0 to 1. Before p = cut the owner stands on the pad they are leaving; at cut they are
-// moved to the other. As the series shows it, a column of fine golden sparkle in the shape of the
-// person comes up over them, streaming slowly upward with a band of brightness climbing through it,
-// while the pads and the ceiling grid brighten and the levers go up; the view dissolves into the
-// gold for a moment; on the other pad the sparkle stands in their shape, the place forms round
-// them through it, and the sparkle thins away. It returns { fade, tint }: how far the view is
-// washed out toward `tint`, a CSS colour, 0 to 1.
+// The Kelvin transporter chamber and the glazed 3110 operator booth on Deck 6.
+// boarding.js supplies the independently addressed beam columns and the transfer.
 import { THREE, std, basic, box, sign, glow, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { shimmer, hash, LIGHTS } from './hull.js';
-import { LAYOUT, PADS } from './plan.js';
+import { hash, LIGHTS } from './hull.js';
+import { KELVIN, TRANSPORTER } from './plan.js';
+import { circuitBeams, roomBeams } from './boarding.js';
 import { STATE, WORD, FACE, EMPTY, ranked, sessionKey, alarm, alertPanel, flash, found, findable, hitBox } from './kit.js';
 
-const T = LAYOUT.transporter;
-const [X, Y, Z] = T.at;
-const [HX, HZ] = T.half;
-const PAD = PADS.room;
-const RISE = PAD.at[1] - Y;                                           // the platform's top above the floor
-const STEP = RISE / 2;                                                // the tread halfway up to it
-const HIGH = 3.0;                                                     // the room's ceiling above the floor
-const NOOK = 2.1;                                                     // half the bay's width at its mouth
-const NOOK_HIGH = 2.75;                                               // the bay's ceiling, lower than the room's
-const FRONT = PAD.at[2] + 0.75;                                       // z of the platform's front edge, the bay's mouth
-const DISC = 0.42;                                                    // a pad's radius
-const RING = 0.98;                                                    // from the middle of the ring of pads to each pad's
-const HUB = PAD.at[2] - RING;                                         // z of the middle of the ring: the front pad is the room's pad
-const BACK = HUB - RING - DISC - 0.35;                                // z of the bay's back facet
-const SIDES = FRONT - 0.9;                                            // where the bay's flanks start to cant in
-const BACKW = 1.15;                                                   // half the back facet's width
-const DESK = [X, Z + 0.75];                                           // the console's middle, within reach from the pad
-const DOOR = { z: T.door, wide: 1.5, high: 2.3 };                     // the doors in the inboard wall (+x), and their opening
-const POCKET = 0.45;                                                  // the wall's thickness round the doors, which they slide into: out to the corridor's wall
-const EYE = 1.7;                                                      // the owner's eye above the floor
-const GOLD = '#FFD98A';                                               // the sparkle's colour
-const CHAIR = [X - 2.3, Z + 3.3];                                     // the operator's red chair, facing its viewer on the forward wall
-const LOCKER = { x: X + HX - 0.62, w: 0.84, deep: 0.42, tall: 2.0 };  // the equipment locker in the corner by the doors
-const ARMED = 8;                                                      // seconds the console holds the beam ready for someone to step on
-const CIRCUITS = Z + 0.5;                                             // z of the pad circuits panel on the outboard wall, between its grilles
-const CASES = [X - HX + 0.42, Z + HZ - 0.4];                          // the landing party's cases, stacked in the corner behind the chair
-
-// The six pads, a ring round the platform's middle: the first is the front one, the room's pad.
-const SIX = [0, 1, 2, 3, 4, 5].map((k) => [X + RING * Math.sin((k * Math.PI) / 3), HUB + RING * Math.cos((k * Math.PI) / 3)]);
-
-// The corridor's area on deck 6 (turbolift.js): naming it here opens the doors onto it and joins
-// the room to it. While it is null the doors stay shut and lead nowhere.
-const CORRIDOR = 'deck6';
+const { X, Y, Z, HX, RISE, HIGH, NOOK_HIGH, DISC, HUB, BAY, BOOTH, boothWall, DESK, DOOR, POCKET, CHAIR, LOCKER, ARMED, CIRCUITS, CASES, SIX, CORRIDOR, z1 } = TRANSPORTER;
+export const DOORWAY = TRANSPORTER.DOORWAY;
+export const { AREAS, DOORWAYS } = TRANSPORTER;
 
 const smooth = (p) => p * p * (3 - 2 * p);
 const clamp = (v) => Math.min(1, Math.max(0, v));
-const ramp = (p, a, b) => smooth(clamp((p - a) / (b - a)));
 const bump = (p) => Math.sin(Math.PI * clamp(p));
-
-// The doors, as a doorway of the plan: the middle of their sill, how wide and tall, and the way
-// from the corridor into the room.
-export const DOORWAY = { at: [X + HX, Y, DOOR.z], span: [DOOR.wide, DOOR.high], facing: -Math.PI / 2 };
-
-const z1 = Z + HZ;                                  // the forward wall
-
-export const AREAS = [
-  {
-    id: 'transporter',
-    name: 'Transporter room',
-    zone: 'transporter',
-    origin: T.at,
-    budget: 15000,
-    lights: 3,
-    spawn: { at: [PAD.at[0], PAD.at[1], PAD.at[2]], facing: PAD.facing },
-    shapes: [
-      // The floor of the room, clear of the walls, from the tread at the foot of the platform.
-      { kind: 'rect', at: [X, (FRONT + z1) / 2], half: [HX - 0.35, (z1 - FRONT) / 2 - 0.3], y: Y },
-      // The tread, one step up, across the mouth of the bay.
-      { kind: 'rect', at: [X, FRONT + 0.15], half: [NOOK - 0.3, 0.15], y: Y + STEP },
-      // The platform, a second step up, back to the bay's facets.
-      { kind: 'poly', points: [[X - NOOK + 0.3, FRONT], [X + NOOK - 0.3, FRONT], [X + NOOK - 0.3, SIDES], [X + BACKW - 0.2, BACK + 0.3], [X - BACKW + 0.2, BACK + 0.3], [X - NOOK + 0.3, SIDES]], y: Y + RISE },
-      // Through the doors, onto the corridor's floor, once there is one.
-      ...(CORRIDOR ? [{ kind: 'rect', at: [X + HX, DOOR.z], half: [0.7, DOOR.wide / 2 - 0.25], y: Y }] : []),
-    ],
-    blocks: [
-      { at: DESK, half: [0.85, 0.5] },                                                               // the console
-      { at: [CHAIR[0], CHAIR[1] - 0.26], half: [0.32, 0.08] },                                       // the operator's chair's back
-      { at: [LOCKER.x, z1 - LOCKER.deep / 2], half: [LOCKER.w / 2 + 0.1, LOCKER.deep / 2 + 0.15] },  // the locker
-      { at: CASES, half: [0.42, 0.4] },                                                              // the cases
-    ],
-    anchors: {
-      pad: { at: PAD.at, facing: PAD.facing },
-      console: { at: [DESK[0], Y, DESK[1] + 0.8], facing: 0 },
-      doors: { at: [X + HX - 0.8, Y, DOOR.z], facing: -Math.PI / 2 },
-      chair: { at: [CHAIR[0] + 0.7, Y, CHAIR[1]], facing: Math.PI },
-    },
-  },
-];
-export const DOORWAYS = CORRIDOR ? [{ id: 'transporter-doors', between: [CORRIDOR, 'transporter'], ...DOORWAY }] : [];
 
 ///////////////
 // Building
@@ -152,168 +58,379 @@ function heap() {
   };
 }
 
-// A pad's face, and the ceiling emitter over it: a lit disc of facets round a bright middle, as
-// the series' pads are, lit from under the glass.
-function padFace(pen, w, h) {
-  const c = w / 2;
-  const glowing = pen.createRadialGradient(c, c, 0, c, c, c);
-  glowing.addColorStop(0, '#FFFFFF');
-  glowing.addColorStop(0.35, '#FFF4D8');
-  glowing.addColorStop(0.8, '#E9D9B0');
-  glowing.addColorStop(1, '#B9A57A');
-  pen.fillStyle = glowing;
-  pen.beginPath();
-  pen.arc(c, c, c - 1, 0, Math.PI * 2);
-  pen.fill();
-  pen.strokeStyle = 'rgba(120, 100, 70, 0.55)';
-  pen.lineWidth = w * 0.012;
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i / 12) * Math.PI * 2;
-    pen.beginPath();
-    pen.moveTo(c + Math.cos(a) * c * 0.22, c + Math.sin(a) * c * 0.22);
-    pen.lineTo(c + Math.cos(a) * c * 0.96, c + Math.sin(a) * c * 0.96);
-    pen.stroke();
+const TAU = Math.PI * 2;
+const DAIS = KELVIN.transporter.dais.radius;
+const point = (a, r, y) => [X + r * Math.sin(a), Y + y, HUB + r * Math.cos(a)];
+const lathe = (profile, sides = 40) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+
+function satin(color, rough = 0.44, metal = 0.08) {
+  return std(color, { rough, metal, flat: false, emissive: color, ei: 0.13 });
+}
+
+function frostFace(pen, w, h) {
+  const cross = pen.createLinearGradient(0, 0, w, 0);
+  cross.addColorStop(0, '#B9D7D8');
+  cross.addColorStop(0.09, '#86AAAD');
+  cross.addColorStop(0.57, '#466067');
+  cross.addColorStop(0.86, '#263D44');
+  cross.addColorStop(1, '#A8CACF');
+  pen.fillStyle = cross;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < w; i += 3) {
+    pen.fillStyle = i % 9 ? 'rgba(216,247,246,0.13)' : 'rgba(20,46,52,0.4)';
+    pen.fillRect(i, 0, 1, h);
   }
-  for (const r of [0.22, 0.6]) {
-    pen.beginPath();
-    pen.arc(c, c, c * r, 0, Math.PI * 2);
-    pen.stroke();
+  const height = pen.createLinearGradient(0, 0, 0, h);
+  height.addColorStop(0, 'rgba(234,250,251,0.43)');
+  height.addColorStop(0.58, 'rgba(57,107,119,0.06)');
+  height.addColorStop(1, 'rgba(89,64,102,0.35)');
+  pen.fillStyle = height;
+  pen.fillRect(0, 0, w, h);
+  for (let y = 2; y < h; y += 4) {
+    pen.fillStyle = y % 8 === 2 ? 'rgba(181,219,222,0.16)' : 'rgba(22,43,57,0.13)';
+    pen.fillRect(0, y, w, 1);
   }
 }
 
-// The bay's backlit wall: tall narrow panels of rippled glass lit from behind in golds and
-// rose, a thin bronze seam between each, a bright line down each where the light catches it, and
-// a scatter of glints in the glass.
-function alcoveWall(seed) {
-  return (pen, w, h) => {
-    pen.fillStyle = '#3A2614';
-    pen.fillRect(0, 0, w, h);
-    const ribs = Math.round(w / 16);
-    const rib = w / ribs;
-    for (let i = 0; i < ribs; i += 1) {
-      const x = i * rib;
-      // Each panel a shade of its own between gold and rose, brightest at the middle of its height.
-      const hue = hash(seed + i * 2.7);
-      const tone = hue < 0.6 ? [236, 178, 92] : hue < 0.85 ? [226, 150, 104] : [214, 124, 118];
-      const lit = pen.createLinearGradient(0, 0, 0, h);
-      lit.addColorStop(0, `rgb(${tone.map((c) => Math.round(c * 0.55)).join(', ')})`);
-      lit.addColorStop(0.5, `rgb(${tone.join(', ')})`);
-      lit.addColorStop(1, `rgb(${tone.map((c) => Math.round(c * 0.5)).join(', ')})`);
-      pen.fillStyle = lit;
-      pen.fillRect(x + 1, 0, rib - 2, h);
-      pen.fillStyle = 'rgba(255, 226, 160, 0.45)';
-      pen.fillRect(x + rib * 0.32, 0, 2, h);
-      for (let j = 0; j < 16; j += 1) {
-        const gx = x + 3 + hash(seed + j * 3 + i * 5) * (rib - 6);
-        const gy = hash(seed + i * 31 + j * 7) * h;
-        const r = 1 + hash(seed + i * 17 + j) * 1.6;
-        pen.fillStyle = hash(seed + i + j * 13) < 0.2 ? 'rgba(255, 140, 90, 0.5)' : 'rgba(255, 238, 190, 0.55)';
-        pen.beginPath();
-        pen.moveTo(gx, gy - r * 2);
-        pen.lineTo(gx + r, gy);
-        pen.lineTo(gx, gy + r * 2);
-        pen.lineTo(gx - r, gy);
-        pen.fill();
-      }
+function slattedLamp(pen, w, h) {
+  pen.fillStyle = '#8297A2';
+  pen.fillRect(0, 0, w, h);
+  for (let y = 2; y < h; y += 6) {
+    pen.fillStyle = y < h * 0.75 ? '#D5EAF5' : '#BCD3DF';
+    pen.fillRect(0, y, w, 2);
+    pen.fillStyle = '#F7FFFF';
+    for (let x = (y % 4) * 2; x < w; x += 14) pen.fillRect(x, y, 10, 2);
+  }
+}
+
+function padSurface(pen, w, h) {
+  for (let x = 0; x < w; x += 4) {
+    pen.fillStyle = x % 16 === 0 ? '#9BBECC' : '#C6DEE6';
+    pen.fillRect(x, 0, 4, h);
+    pen.fillStyle = '#F1FAFD';
+    pen.fillRect(x + 1, 0, 1, h);
+  }
+}
+
+function crownFace(pen, w, h) {
+  pen.fillStyle = '#343D43';
+  pen.fillRect(0, 0, w, h);
+  const width = w / 12;
+  for (let i = 0; i < 12; i += 1) {
+    const x = i * width;
+    pen.fillStyle = '#71807F';
+    pen.fillRect(x, 0, width * 0.13, h);
+    for (let y = 2; y < h; y += 7) {
+      pen.fillStyle = '#5B6767';
+      pen.fillRect(x + width * 0.23, y, width * 0.66, 2);
+      pen.fillStyle = '#20292C';
+      pen.fillRect(x + width * 0.20, y + 2, width * 0.70, 3);
     }
+  }
+}
+
+function buildChamber(zone, pile, m) {
+  const { black, deck, floor, roof, steel, trim } = m;
+  const floorBand = basic('#FFFFFF');
+  floorBand.map = canvasTex(1024, 32, slattedLamp);
+  floorBand.map.wrapS = THREE.RepeatWrapping;
+  floorBand.map.repeat.x = 2;
+  const frost = basic('#FFFFFF');
+  frost.map = canvasTex(96, 256, frostFace);
+  const cup = satin('#D5DDD9');
+  const lensTex = canvasTex(192, 48, padSurface);
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: '#B7DDE0', roughness: 0.14, metalness: 0.07, clearcoat: 0.85, clearcoatRoughness: 0.09,
+    emissive: '#74A3AB', emissiveIntensity: 0.24, transparent: true, opacity: 0.49, depthWrite: false,
+  });
+  const reflector = std('#6D929B', { rough: 0.23, metal: 0.45, emissive: '#314B54', ei: 0.20 });
+  const diffuser = basic('#DEEAE6');
+  const daisShape = lathe([[0, 0], [DAIS - 0.06, 0], [DAIS, 0.035], [DAIS, RISE - 0.035], [DAIS - 0.025, RISE], [0, RISE]], 64);
+  pile.add(deck, daisShape, X, Y, HUB);
+  pile.add(black, lathe([[DAIS - 0.02, 0.017], [DAIS + 0.045, 0.026], [DAIS + 0.072, 0.009]], 64), X, Y, HUB);
+  pile.add(floorBand, new THREE.CylinderGeometry(DAIS + 0.003, DAIS + 0.003, 0.104, 64, 1, true), X, Y + 0.084, HUB);
+  pile.add(steel, lathe([[DAIS, RISE - 0.034], [DAIS, RISE - 0.023], [DAIS - 0.025, RISE - 0.012]], 64), X, Y, HUB);
+  pile.add(floor, new THREE.CylinderGeometry(BAY.r + 0.01, BAY.r + 0.01, 0.04, 64), X, Y - 0.021, HUB);
+  pile.add(roof, new THREE.CylinderGeometry(BAY.r, BAY.r, 0.14, 64), X, Y + HIGH - 0.035, HUB);
+
+  const bays = 13;
+  const arc = TAU - 2 * BAY.opening;
+  const pitch = arc / bays;
+  for (let i = 0; i < bays; i += 1) {
+    const a = BAY.opening + (i + 0.5) * pitch;
+    const width = 2 * BAY.r * Math.sin(pitch / 2);
+    const chord = BAY.r * Math.cos(pitch / 2);
+    const face = (mat, w, h, depth, across, y, r) => {
+      const [x, vy, z] = point(a, r, y);
+      pile.box(mat, w, h, depth, x + across * Math.cos(a), vy, z - across * Math.sin(a), 0, a);
+    };
+    face(black, width + 0.005, 2.96, 0.14, 0, 1.48, chord + 0.055);
+    face(trim, width + 0.015, 0.18, 0.31, 0, 2.63, chord - 0.09);
+    face(black, width + 0.012, 0.27, 0.22, 0, 0.15, chord - 0.035);
+    face(steel, 0.035, 2.12, 0.075, width * 0.47, 1.36, chord - 0.07);
+    face(steel, width * 0.78, 0.031, 0.13, -width * 0.03, 0.302, chord - 0.073);
+    const [px, py, pz] = point(a, chord - 0.019, 1.38);
+    const panelAcross = -width * 0.02;
+    pile.add(frost, new THREE.PlaneGeometry(width * 0.73, 2.13), px + panelAcross * Math.cos(a), py, pz - panelAcross * Math.sin(a), 0, a + Math.PI);
+    face(diffuser, width * 0.32, 1.95, 0.016, -width * 0.26, 1.38, chord - 0.032);
+    face(trim, 0.032, 0.16, 0.37, width * 0.35, 2.53, chord - 0.13);
+    face(m.blue, 0.034, 0.133, 0.012, width * 0.33, 0.15, chord - 0.149);
+  }
+
+  // The ring of cooling louvres sits between two raised shoulders of the canopy.
+  pile.add(steel, lathe([[2.48, 2.76], [2.45, 2.72], [2.3, 2.72], [2.22, 2.78], [2.16, 2.92]], 56), X, Y, HUB);
+  const louvres = std('#C6CCCA', { rough: 0.7, side: THREE.DoubleSide, emissive: '#576267', ei: 0.14 });
+  louvres.map = canvasTex(768, 96, crownFace);
+  louvres.map.wrapS = THREE.RepeatWrapping;
+  louvres.map.repeat.x = 4;
+  pile.add(louvres, lathe([[1.82, 2.91], [1.87, 2.78], [2.09, 2.78], [2.17, 2.91]], 64), X, Y, HUB);
+  for (let i = 0; i < 48; i += 1) {
+    const a = i * TAU / 48;
+    pile.box(steel, 0.032, 0.024, 0.27, ...point(a, 1.995, 2.777), 0, a);
+  }
+  pile.add(roof, lathe([[1.88, 2.93], [1.71, 2.855], [0.46, 2.855], [0.42, 2.97]], 48), X, Y, HUB);
+  pile.add(black, new THREE.CylinderGeometry(0.51, 0.47, 0.07, 32), X, Y + 2.85, HUB);
+  pile.add(steel, lathe([[0.51, 2.83], [0.45, 2.79], [0.39, 2.81]], 40), X, Y, HUB);
+  const dome = lathe([[0.423, 0], [0.398, 0.078], [0.329, 0.15], [0.231, 0.201], [0.119, 0.227], [0, 0.235]], 32);
+  pile.add(reflector, new THREE.RingGeometry(0.23, 0.397, 32), X, Y + RISE + 0.008, HUB, -Math.PI / 2);
+  pile.add(m.blue, lathe([[0.225, 0], [0.192, 0.042], [0.105, 0.064], [0, 0.068]], 20), X, Y + RISE + 0.009, HUB);
+  pile.add(steel, new THREE.RingGeometry(0.21, 0.235, 24), X, Y + 2.813, HUB, Math.PI / 2);
+  pile.add(m.blue, lathe([[0, 0], [0.11, 0.014], [0.18, 0.038], [0.205, 0.075]], 20), X, Y + 2.74, HUB);
+  pile.add(glass, dome, X, Y + RISE + 0.015, HUB);
+  pile.add(steel, lathe([[0.5, 0.002], [0.49, 0.024], [0.44, 0.029], [0.423, 0.012]], 40), X, Y + RISE, HUB);
+  pile.add(glass, lathe([[0, 0], [0.119, 0.011], [0.231, 0.037], [0.329, 0.086], [0.398, 0.158], [0.423, 0.236]], 32), X, Y + 2.592, HUB);
+
+  const mounts = [[DISC + 0.057, 0], [DISC + 0.057, 0.011], [DISC + 0.029, 0.023], [DISC, 0.014]];
+  const cover = [[DISC, 0.010], [DISC * 0.93, 0.019], [DISC * 0.66, 0.030], [DISC * 0.33, 0.036], [0, 0.039]];
+  const cups = [];
+  const pads = SIX.map(([x, z]) => {
+    pile.add(black, new THREE.RingGeometry(DISC + 0.036, DISC + 0.080, 24), x, Y + RISE + 0.004, z, -Math.PI / 2);
+    pile.add(steel, lathe(mounts, 28), x, Y + RISE, z);
+    const material = std('#D8ECEE', { metal: 0.1, rough: 0.28, flat: false, emissive: '#BBDDEB', ei: 0.29 });
+    material.map = lensTex;
+    const pad = new THREE.Mesh(lathe(cover, 24), material);
+    pad.position.set(x, Y + RISE, z);
+    zone.add(pad);
+    pile.add(steel, new THREE.CylinderGeometry(0.32, 0.29, 0.13, 24), x, Y + 2.825, z);
+    pile.add(cup, lathe([[0.21, 2.65], [0.263, 2.666], [0.293, 2.72], [0.29, 2.765]], 24), x, Y, z);
+    const lit = basic('#CFE1E3');
+    cups.push(lit);
+    pile.add(lit, new THREE.CircleGeometry(0.194, 24), x, Y + 2.65, z, Math.PI / 2);
+    for (let k = 0; k < 3; k += 1) {
+      const a = TAU * k / 3;
+      pile.box(cup, 0.093, 0.074, 0.056, x + 0.277 * Math.sin(a), Y + 2.676, z + 0.277 * Math.cos(a), 0, a);
+    }
+    return pad;
+  });
+  const effects = SIX.map(([x, z]) => ({
+    at: [x, Y + RISE + 0.046, z],
+    height: NOOK_HIGH - RISE - 0.055,
+    radius: DISC + 0.06,
+  }));
+  const show = roomBeams(zone, effects);
+  const cores = effects.map(({ at: [x, y, z], height }) => {
+    const core = glow(zone, '#FDFEFF', 1, x, y + height / 2, z, 0);
+    core.scale.set(1.39, height * 1.13, 1);
+    core.visible = false;
+    return core;
+  });
+  const spill = effects.map(({ at: [x, y, z], height }) => [y, y + height].map((end) => {
+    const light = glow(zone, '#D8EDFA', 0.95, x, end, z, 0);
+    light.visible = false;
+    return light;
+  }));
+  const idleColor = new THREE.Color('#E2F4FF');
+  const beamColor = new THREE.Color('#F14937');
+  return {
+    pads, cups,
+    setBeam(levels, time) {
+      show(levels, time);
+      const peak = Math.max(0, ...levels);
+      floorBand.color.copy(idleColor).lerp(beamColor, Math.min(1, peak * 2.5));
+      cores.forEach((core, i) => {
+        const energy = Math.max(0, (levels[i] ?? 0) - 0.54);
+        core.visible = energy > 0.004;
+        core.material.opacity = energy * 0.32;
+        for (const light of spill[i]) {
+          light.visible = energy > 0.004;
+          light.material.opacity = energy * 0.80;
+        }
+      });
+    },
   };
 }
 
-// The bay's ceiling, seen from below: a grid of square cells with the six emitters lit in it,
-// one over each pad. `w` across x, `h` along z, the bay's mouth at the top of the canvas.
-function ceilingGrid(pen, w, h) {
-  pen.fillStyle = '#2C2E33';
+function consoleTop(pen, w, h) {
+  const tone = pen.createLinearGradient(0, 0, w, h);
+  tone.addColorStop(0, '#21434A');
+  tone.addColorStop(0.55, '#0E232C');
+  tone.addColorStop(1, '#1D3840');
+  pen.fillStyle = tone;
   pen.fillRect(0, 0, w, h);
-  const ppm = w / (NOOK * 2);
-  const cell = 0.3 * ppm;
-  pen.strokeStyle = '#6F7682';
-  pen.lineWidth = 2;
-  for (let x = cell / 2; x < w; x += cell) {
+  pen.strokeStyle = '#41606A';
+  pen.lineWidth = 1;
+  for (let x = 0; x < w; x += 13) {
     pen.beginPath();
     pen.moveTo(x, 0);
     pen.lineTo(x, h);
     pen.stroke();
   }
-  for (let y = cell / 2; y < h; y += cell) {
-    pen.beginPath();
-    pen.moveTo(0, y);
-    pen.lineTo(w, y);
-    pen.stroke();
-  }
-  for (const [px, pz] of SIX) {
-    const cx = (px - X + NOOK) * ppm;
-    const cy = (FRONT - pz) * ppm;
-    const r = DISC * ppm;
-    pen.fillStyle = '#16171A';
-    pen.beginPath();
-    pen.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
-    pen.fill();
-    pen.save();
-    pen.translate(cx - r, cy - r);
-    padFace(pen, r * 2, r * 2);
-    pen.restore();
-  }
-}
-
-// A wall grille: a dark recess of close horizontal slats in a pale frame.
-function grille(pen, w, h) {
-  pen.fillStyle = '#8D95A0';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#1E2126';
-  pen.fillRect(w * 0.08, h * 0.04, w * 0.84, h * 0.92);
-  for (let y = h * 0.06; y < h * 0.95; y += h * 0.035) {
-    pen.fillStyle = '#4C525B';
-    pen.fillRect(w * 0.08, y, w * 0.84, h * 0.012);
-  }
-}
-
-// The room's walls: the set's pale grey bulkheads, a little darker toward the floor.
-function bulkhead(pen, w, h) {
-  const fall = pen.createLinearGradient(0, 0, 0, h);
-  fall.addColorStop(0, '#B1B5BB');
-  fall.addColorStop(1, '#989DA5');
-  pen.fillStyle = fall;
-  pen.fillRect(0, 0, w, h);
-}
-
-// The walls either side of the bay and round the doors, where the set was lit with gels: the same
-// grey with one soft pool of coloured light on it, low and faint. `tint` is the pool's colour.
-function wash(tint) {
-  return (pen, w, h) => {
-    bulkhead(pen, w, h);
-    const glowing = pen.createRadialGradient(w * 0.5, h * 0.2, 0, w * 0.5, h * 0.2, h * 0.95);
-    glowing.addColorStop(0, tint);
-    glowing.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    pen.fillStyle = glowing;
-    pen.fillRect(0, 0, w, h);
-  };
-}
-
-// The console's top, seen from above with the operator at the bottom: rows of square lit keys
-// either side, the three slots for the sliders in the middle, and a strip of readouts.
-function consoleTop(pen, w, h) {
-  pen.fillStyle = '#17181B';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#2B2E33';
-  pen.fillRect(w * 0.03, h * 0.06, w * 0.94, h * 0.88);
-  for (const side of [0, 1]) {
-    for (let row = 0; row < 3; row += 1) {
-      for (let col = 0; col < 4; col += 1) {
-        const i = side * 12 + row * 4 + col;
-        pen.fillStyle = LIGHTS[Math.floor(hash(i + 3) * 5)];
-        const x = w * (side ? 0.66 : 0.07) + col * w * 0.068;
-        pen.fillRect(x, h * (0.22 + row * 0.2), w * 0.05, h * 0.12);
-      }
+  for (const side of [0.18, 0.82]) {
+    for (const [i, pos] of [0.22, 0.47, 0.72].entries()) {
+      const x = w * (side + (i === 1 ? 0.05 : 0));
+      const y = h * pos;
+      pen.fillStyle = '#20343B';
+      pen.strokeStyle = '#D7BE83';
+      pen.lineWidth = h * 0.024;
+      pen.beginPath();
+      pen.arc(x, y, h * 0.092, 0, TAU);
+      pen.fill();
+      pen.stroke();
+      pen.lineWidth = 1;
+      pen.beginPath();
+      pen.moveTo(x - h * 0.052, y);
+      pen.lineTo(x + h * 0.052, y);
+      pen.moveTo(x, y - h * 0.052);
+      pen.lineTo(x, y + h * 0.052);
+      pen.stroke();
+      text(pen, String(i + (side < 0.5 ? 1 : 4)).padStart(2, '0'), x, y + h * 0.132,
+        { font: `600 ${Math.round(h * 0.048)}px ${FACE}`, color: '#E9DFBC', align: 'center' });
     }
   }
-  for (const cx of [0.42, 0.5, 0.58]) {
-    pen.fillStyle = '#050506';
-    pen.fillRect(w * cx - w * 0.008, h * 0.14, w * 0.016, h * 0.72);
-    pen.fillStyle = '#7B828C';
-    for (let i = 0; i < 8; i += 1) pen.fillRect(w * cx + w * 0.014, h * (0.16 + i * 0.09), w * 0.014, h * 0.012);
+  for (const [i, cx] of [0.411, 0.5, 0.589].entries()) {
+    pen.fillStyle = '#07151B';
+    pen.fillRect(w * cx - w * 0.014, h * 0.14, w * 0.028, h * 0.73);
+    pen.strokeStyle = '#8397A0';
+    pen.strokeRect(w * cx - w * 0.014, h * 0.14, w * 0.028, h * 0.73);
+    for (let tick = 0; tick < 8; tick += 1) pen.fillRect(w * cx + w * 0.022, h * (0.17 + tick * 0.092), w * 0.02, 2);
+    text(pen, ['LOCK', 'PATTERN', 'ENERGISE'][i], w * cx, h * 0.095,
+      { font: fitFont(pen, ['LOCK', 'PATTERN', 'ENERGISE'][i], w * 0.081, Math.round(h * 0.038), FACE, 700), color: '#BFD0CE', align: 'center' });
+  }
+  pen.fillStyle = '#63959D';
+  pen.fillRect(w * 0.065, h * 0.91, w * 0.87, 2);
+}
+
+function boothBacking(pen, w, h) {
+  pen.fillStyle = '#273A40';
+  pen.fillRect(0, 0, w, h);
+  for (let y = 5; y < h; y += 14) {
+    for (let x = 5 + (y % 2) * 5; x < w; x += 12) {
+      pen.fillStyle = '#131F26';
+      pen.fillRect(x, y, 6, 10);
+      pen.fillStyle = '#487077';
+      pen.fillRect(x + 1, y + 1, 1, 8);
+    }
   }
 }
 
+function warning(pen, w, h) {
+  pen.strokeStyle = '#C5E6E2';
+  pen.lineWidth = w * 0.018;
+  pen.beginPath();
+  pen.moveTo(w * 0.5, h * 0.11);
+  pen.lineTo(w * 0.37, h * 0.57);
+  pen.lineTo(w * 0.63, h * 0.57);
+  pen.closePath();
+  pen.stroke();
+  text(pen, '!', w / 2, h * 0.52, { font: `700 ${Math.round(h * 0.28)}px ${FACE}`, color: '#E0F2E8', align: 'center' });
+  text(pen, 'WARNING', w / 2, h * 0.84, { font: fitFont(pen, 'WARNING', w * 0.72, Math.round(h * 0.22), FACE, 700, 1), color: '#C5E6E2', align: 'center', track: '1px' });
+}
+
+function numberPlate(pen, w, h) {
+  pen.strokeStyle = '#DBE7E5';
+  pen.lineWidth = Math.max(1, w * 0.025);
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  pen.font = `500 ${Math.round(w * 0.79)}px ${FACE}`;
+  [...'3110'].forEach((digit, i) => pen.strokeText(digit, w / 2, h * (0.13 + i * 0.19)));
+  pen.strokeRect(w * 0.34, h * 0.86, w * 0.32, h * 0.08);
+}
+
+function booth(zone, pile, m) {
+  const { black, lamp, roof, steel, trim } = m;
+  const [bx, bz] = BOOTH.at;
+  const [hw, hd] = BOOTH.half;
+  const [width, height] = BOOTH.window;
+  const front = bz - hd;
+  const side = bx - hw;
+  const sill = 0.94;
+  const paneZ = bz + 0.34;
+  const back = bz + hd;
+  const sideZ = (back + boothWall) / 2;
+
+  pile.box(black, hw * 2, 2.46, 0.08, bx, Y + 1.23, back);
+  pile.box(black, 0.08, 2.46, back - boothWall, bx + hw, Y + 1.23, sideZ);
+  pile.box(roof, hw * 2, 0.09, hd * 2, bx, Y + 2.46, bz);
+  // Leave the top half of the operator's side open for the pane.
+  const glassStart = paneZ - width / 2;
+  const glassEnd = paneZ + width / 2;
+  const frameStart = front + (BOOTH.entry - 0.22) / 2;
+  for (const [a, b] of [[frameStart, glassStart], [glassEnd, bz + hd]]) {
+    if (b > a) pile.box(trim, 0.10, 2.42, b - a, side - 0.081, Y + 1.21, (a + b) / 2);
+  }
+  pile.box(steel, 0.17, sill, width, side - 0.09, Y + sill / 2, paneZ);
+  pile.box(trim, 0.17, 2.46 - sill - height, width, side - 0.09, Y + (2.46 + sill + height) / 2, paneZ);
+  for (const dy of [sill, sill + height]) pile.box(steel, 0.17, 0.043, width + 0.02, side - 0.094, Y + dy, paneZ);
+  for (let i = 0; i < 9; i += 1) pile.box(i % 3 === 0 ? trim : black, 0.017, 0.023, width - 0.035, side - 0.181, Y + 0.16 + i * 0.077, paneZ);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), basic('#8DC5C9', { opacity: 0.20, side: THREE.DoubleSide, depthWrite: false }));
+  pane.position.set(side - 0.176, Y + sill + height / 2, paneZ);
+  pane.rotation.y = -Math.PI / 2;
+  zone.add(pane);
+  sign(zone, 0.40, 0.23, warning, { x: side - 0.183, y: Y + sill + 0.22, z: paneZ + 0.23, ry: -Math.PI / 2, ppm: 620, transparent: true, double: true });
+  sign(zone, width, height, (pen, w, h) => {
+    pen.fillStyle = 'rgba(191,231,235,0.28)';
+    pen.fillRect(w * 0.04, h * 0.097, w * 0.92, 1);
+    pen.fillRect(w * 0.04, h * 0.87, w * 0.92, 1);
+    pen.beginPath();
+    pen.moveTo(w * 0.84, 0);
+    pen.lineTo(w * 0.92, 0);
+    pen.lineTo(w * 0.44, h);
+    pen.lineTo(w * 0.39, h);
+    pen.fill();
+  }, { x: side - 0.18, y: Y + sill + height / 2, z: paneZ, ry: -Math.PI / 2, ppm: 210, transparent: true });
+
+  // The front is open to the passage. The glass looks diagonally across it into the chamber.
+  pile.box(trim, 0.15, 2.46, 0.18, side - 0.08, Y + 1.23, frameStart);
+  pile.box(lamp, 0.03, 1.83, 0.035, side - 0.164, Y + 1.3, frameStart);
+  pile.box(black, 0.096, 2.43, 0.24, side - 0.13, Y + 1.215, glassEnd + 0.119);
+  sign(zone, 0.18, 1.20, numberPlate, { x: side - 0.181, y: Y + 1.38, z: glassEnd + 0.119, ry: -Math.PI / 2, ppm: 650, transparent: true });
+  sign(zone, 1.95, 2.2, boothBacking, { x: bx, y: Y + 1.18, z: back - 0.043, ry: Math.PI, ppm: 220 });
+  sign(zone, back - boothWall - 0.08, 2.2, boothBacking, { x: bx + hw - 0.043, y: Y + 1.18, z: sideZ, ry: -Math.PI / 2, ppm: 220 });
+}
+
+function deskInstruments(desk, top, body, black) {
+  // Gooseneck lamps at each corner mark the operator's workspace through the glazing.
+  for (const side of [-1, 1]) {
+    const x = side * 0.59;
+    const neck = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x, 0.07, -0.27),
+      new THREE.Vector3(x, 0.31, -0.29),
+      new THREE.Vector3(x - side * 0.036, 0.40, -0.19),
+      new THREE.Vector3(x - side * 0.093, 0.34, -0.073),
+    ]);
+    top.add(new THREE.Mesh(new THREE.TubeGeometry(neck, 9, 0.013, 6, false), black));
+    box(top, 0.08, 0.028, 0.046, body, x - side * 0.098, 0.335, -0.066, false).rotation.x = -0.4;
+    box(top, 0.063, 0.008, 0.031, basic('#E8F9EA'), x - side * 0.098, 0.318, -0.063, false).rotation.x = -0.4;
+  }
+  box(desk, 0.73, 0.45, 0.10, body, 0, 1.32, -0.375, false);
+  const screen = sign(desk, 0.65, 0.37, (pen, w, h) => {
+    pen.fillStyle = '#163641';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#405E65';
+    for (let i = 0; i < 6; i += 1) {
+      pen.fillRect(w * 0.08, h * (0.30 + 0.09 * i), w * (0.21 + 0.035 * (i % 3)), 2);
+      pen.fillRect(w * 0.65, h * (0.29 + 0.09 * i), w * 0.26, 1);
+    }
+    pen.strokeStyle = '#80AAB3';
+    for (const r of [0.095, 0.153, 0.23]) {
+      pen.beginPath();
+      pen.arc(w * 0.49, h * 0.59, h * r, 0, TAU);
+      pen.stroke();
+    }
+    text(pen, 'TRANSPORTER 3110', w * 0.08, h * 0.17, { font: fitFont(pen, 'TRANSPORTER 3110', w * 0.84, Math.round(h * 0.1), FACE, 700, 1), color: '#D6EEEA', track: '1px' });
+  }, { z: -0.323, y: 1.32, ppm: 550, double: true });
+  screen.name = 'enterprise-transporter-pattern';
+}
 // The pad circuits panel: its name, a row of lit keys under it, and six dark sockets in a ring,
 // one for each pad, where its lamp sits; a scale either side.
 function circuitsFace(pen, w, h) {
@@ -423,260 +540,59 @@ function waiting(drive) {
   return blocked.length === 1 ? `${blocked[0].name} is waiting on you` : `${blocked[0].name} and ${blocked.length - 1} more are waiting on you`;
 }
 
-// A column of golden sparkle in the shape of a person standing on y = 0, `tall` from the soles to
-// the eye: the fine twinkling grain the series laid over a figure as it dissolved or formed, a
-// looser haze round it, and a veil of it from the floor to over the head, which is what the one
-// beamed sees of it. The grain of the figure shivers in place; the veil streams steadily upward
-// past the eye, most of it in front, and a band of brightness climbs through it all. The column's
-// front is -z: it is turned to face the way the owner looks. Drawn by its own small shader, so
-// thousands of points twinkle at the cost of one draw; `sparkle(column, amount, t, gather)`
-// brings it up.
-const BODY = 2300;                                  // points in the figure
-const HAZE = 150;                                   // round it
-const VEIL = 7200;                                  // round the one beamed, from the floor up
-const AHEAD = 0.65;                                 // the share of the veil in front of the eye
-const VEIL_TALL = 2.3;                              // how high the veil streams, over a 1.7 m eye
-function figure(tall, seed) {
-  const COUNT = BODY + HAZE + VEIL;
-  const at = new Float32Array(COUNT * 3);
-  const seeds = new Float32Array(COUNT);
-  const rises = new Float32Array(COUNT);
-  const k = tall / EYE;
-  for (let i = 0; i < COUNT; i += 1) {
-    const a = hash(seed + i * 1.7) * Math.PI * 2;
-    const u = hash(seed + i * 3.1 + 5);
-    const pick = i < BODY ? hash(seed + i * 5.3 + 11) * 0.86 : i < BODY + HAZE ? 0.87 : 0.9;   // the figure, the haze, the veil
-    const skin = 0.75 + 0.25 * hash(seed + i * 7.9 + 2);
-    let x;
-    let y;
-    let z;
-    if (pick < 0.3) {                                // the legs
-      y = u * 0.86;
-      const side = hash(seed + i * 2.3) < 0.5 ? -1 : 1;
-      x = side * 0.1 + Math.sin(a) * 0.085 * skin;
-      z = Math.cos(a) * 0.085 * skin;
-    } else if (pick < 0.62) {                        // the body, broadest at the shoulders
-      y = 0.86 + u * 0.62;
-      const wide = 0.17 + 0.09 * smooth(u);
-      x = Math.sin(a) * wide * skin;
-      z = Math.cos(a) * 0.13 * skin;
-    } else if (pick < 0.76) {                        // the arms, down the sides
-      y = 0.8 + u * 0.66;
-      const side = hash(seed + i * 4.1) < 0.5 ? -1 : 1;
-      x = side * (0.27 + 0.02 * u) + Math.sin(a) * 0.05 * skin;
-      z = Math.cos(a) * 0.05 * skin;
-    } else if (pick < 0.86) {                        // the head and neck
-      y = 1.5 + u * 0.36;
-      const r = y < 1.58 ? 0.06 : 0.11 * Math.sqrt(Math.max(0, 1 - ((y - 1.7) / 0.17) ** 2));
-      x = Math.sin(a) * r * skin;
-      z = Math.cos(a) * r * skin;
-    } else if (pick < 0.88) {                        // the haze round the whole figure
-      y = u * 2.0;
-      const r = 0.24 + 0.16 * hash(seed + i * 6.7);
-      x = Math.sin(a) * r;
-      z = Math.cos(a) * r;
-    } else {                                         // the veil, a column from the floor to over the head, at arm's length
-      y = u * VEIL_TALL;
-      const front = hash(seed + i * 8.3 + 4) < AHEAD;
-      const turn = front ? Math.PI + (hash(seed + i * 2.9 + 6) - 0.5) * 2.2 : a;
-      const r = (front ? 0.3 : 0.34) + (front ? 0.55 : 0.4) * hash(seed + i * 6.7);
-      x = Math.sin(turn) * r;
-      z = Math.cos(turn) * r;
-      rises[i] = 1;
-    }
-    at.set([x * k, y * k, z * k], i * 3);
-    seeds[i] = hash(seed + i * 9.1 + 1);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
-  geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 1));
-  geometry.setAttribute('rise', new THREE.BufferAttribute(rises, 1));
-  const material = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, amount: { value: 0 }, gather: { value: 1 }, colour: { value: new THREE.Color(GOLD) }, size: { value: 9 * k }, tall: { value: 2.0 * k }, veil: { value: VEIL_TALL * k } },
-    vertexShader: `
-      attribute float seed;
-      attribute float rise;
-      uniform float veil;
-      uniform float time;
-      uniform float amount;
-      uniform float gather;
-      uniform float size;
-      uniform float tall;
-      varying float bright;
-      void main() {
-        vec3 p = position;
-        float drift = fract(seed * 7.13 + time * (0.05 + 0.08 * fract(seed * 3.7)));
-        p.y += (drift - 0.5) * 0.08;
-        p.y += fract(seed * 2.31 + time * 0.12) * 0.12 - 0.06;
-        // The veil streams upward, each grain at its own pace, and wraps from the top to the floor;
-        // it thins out at its foot and its head so the wrap is not seen.
-        float ends = 1.0;
-        if (rise > 0.5) {
-          p.y = mod(position.y + time * (0.3 + 0.5 * fract(seed * 4.3)), veil);
-          ends = smoothstep(0.0, 0.25 * veil, p.y) * (1.0 - smoothstep(0.75 * veil, veil, p.y));
-        }
-        p.xz *= 1.0 + (1.0 - gather) * (0.6 + 1.2 * fract(seed * 5.9));
-        float twinkle = pow(0.5 + 0.5 * sin(time * (5.0 + 11.0 * fract(seed * 13.1)) + seed * 40.0), 3.0);
-        float band = exp(-pow((p.y - mod(time * 0.9, tall * 1.4) + tall * 0.2) / (0.12 * tall), 2.0));
-        bright = amount * ends * (0.3 + 1.2 * twinkle + 1.6 * band);
-        vec4 view = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(size * (0.5 + 0.7 * twinkle) / max(0.2, -view.z), 1.2, 10.0);
-        gl_Position = projectionMatrix * view;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 colour;
-      varying float bright;
-      void main() {
-        float d = length(gl_PointCoord - 0.5);
-        float core = pow(max(0.0, 1.0 - d * 2.0), 1.6);
-        float a = core * bright;
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(mix(colour, vec3(1.0), core * core * 0.5) * a, a);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const column = new THREE.Points(geometry, material);
-  column.frustumCulled = false;
-  column.visible = false;
-  column.renderOrder = 5;
-  return column;
-}
-
-function sparkle(column, amount, t, gather = 1) {
-  if (!column) return;
-  column.visible = amount > 0.002;
-  column.material.uniforms.amount.value = amount;
-  column.material.uniforms.time.value = t;
-  column.material.uniforms.gather.value = gather;
-}
-
 export function build({ zones }) {
   const zone = zones.transporter;
   const pile = heap();
-  const wall = std('#FFFFFF', { rough: 0.85 });
-  wall.map = canvasTex(64, 128, bulkhead);
-  const violet = std('#FFFFFF', { rough: 0.85 });
-  violet.map = canvasTex(128, 256, wash('rgba(170, 80, 190, 0.26)'));
-  const teal = std('#FFFFFF', { rough: 0.85 });
-  teal.map = canvasTex(128, 256, wash('rgba(70, 150, 170, 0.25)'));
-  const trim = std('#7D8590', { rough: 0.6 });
-  const floor = std('#3A404B', { rough: 0.95 });
-  const deck = std('#5B606A', { rough: 0.5, metal: 0.3 });
-  const rim = std('#2A2D33', { rough: 0.4, metal: 0.5 });
-  const red = std('#A8322B', { rough: 0.55 });
-  const roof = std('#AEB4BE', { rough: 0.9 });
-  const black = std('#1B1C20', { rough: 0.5 });
-  const steel = std('#8E96A2', { rough: 0.45, metal: 0.4 });
-  const lamp = basic('#F4F1E6');
+  const wall = satin('#626F73');
+  const trim = satin('#9DA9AA');
+  const floor = satin('#292C32', 0.3);
+  const deck = satin('#594346', 0.22, 0.17);
+  const roof = satin('#899293');
+  const black = satin('#2A333A');
+  const steel = satin('#A9B6BB', 0.34, 0.28);
+  const lamp = basic('#EDF9F9');
+  const blue = basic('#7198A9');
+  const m = { black, deck, floor, lamp, roof, steel, trim, blue };
   const x0 = X - HX;
   const x1 = X + HX;
-  const T2 = 0.1;
-
-  // The floor, the ceiling, and the walls round the room in front of the platform.
-  pile.box(floor, HX * 2, 0.1, z1 - FRONT, X, Y - 0.05, (FRONT + z1) / 2);
-  pile.box(roof, HX * 2, 0.1, z1 - FRONT, X, Y + HIGH + 0.05, (FRONT + z1) / 2);
-  pile.box(wall, T2, HIGH, z1 - FRONT, x0 - T2 / 2, Y + HIGH / 2, (FRONT + z1) / 2);
-  pile.box(wall, HX * 2, HIGH, T2, X, Y + HIGH / 2, z1 + T2 / 2);
-  // The inboard wall, thick round the doors so that they slide into it.
+  const depth = z1 - BAY.front;
+  pile.box(floor, HX * 2, 0.08, depth, X, Y - 0.04, (BAY.front + z1) / 2);
+  pile.box(roof, HX * 2, 0.1, depth, X, Y + HIGH + 0.025, (BAY.front + z1) / 2);
+  pile.box(wall, 0.12, HIGH, depth, x0 - 0.06, Y + HIGH / 2, (BAY.front + z1) / 2);
+  pile.box(wall, HX * 2, HIGH, 0.12, X, Y + HIGH / 2, z1 + 0.06);
   const d0 = DOOR.z - DOOR.wide / 2;
   const d1 = DOOR.z + DOOR.wide / 2;
-  pile.box(teal, POCKET, HIGH, d0 - FRONT, x1 + POCKET / 2, Y + HIGH / 2, (FRONT + d0) / 2);
-  pile.box(teal, POCKET, HIGH, z1 - d1, x1 + POCKET / 2, Y + HIGH / 2, (d1 + z1) / 2);
-  pile.box(wall, POCKET, HIGH - DOOR.high, DOOR.wide, x1 + POCKET / 2, Y + DOOR.high + (HIGH - DOOR.high) / 2, DOOR.z);
-  // The doorway's frame: a pale jamb and head standing proud of the wall, a red lintel over them.
-  for (const side of [-1, 1]) pile.box(trim, 0.12, DOOR.high + 0.12, 0.14, x1 - 0.03, Y + (DOOR.high + 0.12) / 2, DOOR.z + side * (DOOR.wide / 2 + 0.07));
-  pile.box(trim, 0.12, 0.12, DOOR.wide + 0.28, x1 - 0.03, Y + DOOR.high + 0.06, DOOR.z);
-  pile.box(red, 0.06, 0.22, DOOR.wide + 0.28, x1 - 0.06, Y + DOOR.high + 0.24, DOOR.z);
-  if (!CORRIDOR) pile.box(black, 0.02, DOOR.high, DOOR.wide, x1 + POCKET + 0.01, Y + DOOR.high / 2, DOOR.z);
+  for (const [a, b] of [[BAY.front, d0], [d1, z1]]) pile.box(wall, POCKET, HIGH, b - a, x1 + POCKET / 2, Y + HIGH / 2, (a + b) / 2);
+  pile.box(wall, POCKET, HIGH - DOOR.high, DOOR.wide, x1 + POCKET / 2, Y + (HIGH + DOOR.high) / 2, DOOR.z);
+  pile.box(floor, POCKET, 0.06, DOOR.wide, x1 + POCKET / 2, Y - 0.03, DOOR.z);
+  for (const side of [-1, 1]) {
+    const z = DOOR.z + side * (DOOR.wide / 2 + 0.07);
+    pile.box(black, POCKET + 0.11, DOOR.high, 0.14, x1 + POCKET / 2, Y + DOOR.high / 2, z);
+    pile.box(lamp, POCKET + 0.12, 1.92, 0.026, x1 + POCKET / 2, Y + 1.17, z - side * 0.05);
+  }
+  pile.box(trim, POCKET + 0.11, 0.15, DOOR.wide + 0.28, x1 + POCKET / 2, Y + DOOR.high + 0.075, DOOR.z);
 
-  // The aft wall either side of the bay, and the wall over its mouth.
-  const side = HX - NOOK;
-  for (const s of [-1, 1]) {
-    pile.box(violet, side, HIGH, T2, X + s * (NOOK + side / 2), Y + HIGH / 2, FRONT - T2 / 2);
-    // The posts that frame the bay's mouth.
-    pile.box(trim, 0.26, HIGH, 0.22, X + s * (NOOK + 0.13), Y + HIGH / 2, FRONT + 0.05);
+  const [reach] = point(BAY.opening, BAY.r, 0);
+  const halfOpening = reach - X;
+  for (const side of [-1, 1]) {
+    pile.box(wall, HX - halfOpening, HIGH, 0.15, X + side * (HX + halfOpening) / 2, Y + HIGH / 2, BAY.front);
+    pile.box(black, 0.18, HIGH, 0.25, X + side * (halfOpening + 0.025), Y + HIGH / 2, BAY.front + 0.055);
+    pile.box(steel, 0.049, 2.36, 0.28, X + side * (halfOpening - 0.067), Y + 1.18, BAY.front + 0.055);
   }
-  pile.box(wall, NOOK * 2, HIGH - NOOK_HIGH, T2, X, Y + NOOK_HIGH + (HIGH - NOOK_HIGH) / 2, FRONT - T2 / 2);
-  pile.box(trim, NOOK * 2 + 0.52, 0.2, 0.24, X, Y + NOOK_HIGH + 0.1, FRONT + 0.05);
-  // A dark skirting round the room, and a pale band at door height.
-  pile.box(black, 0.04, 0.12, z1 - FRONT, x0 + 0.02, Y + 0.06, (FRONT + z1) / 2);
-  pile.box(black, HX * 2, 0.12, 0.04, X, Y + 0.06, z1 - 0.02);
-  for (const s of [-1, 1]) pile.box(black, side, 0.12, 0.04, X + s * (NOOK + side / 2), Y + 0.06, FRONT + 0.02);
-
-  // The bay: the platform and the tread before it, its ceiling, and its three facets of backlit
-  // panels, the straight sides at the mouth and the canted flanks to the back.
-  pile.box(rim, NOOK * 2, RISE, FRONT - BACK, X, Y + RISE / 2, (BACK + FRONT) / 2);
-  pile.box(deck, NOOK * 2 - 0.02, 0.02, FRONT - BACK - 0.02, X, Y + RISE + 0.01, (BACK + FRONT) / 2);
-  pile.box(trim, NOOK * 2, 0.05, 0.08, X, Y + RISE + 0.005, FRONT - 0.04);
-  pile.box(rim, NOOK * 2, STEP, 0.3, X, Y + STEP / 2, FRONT + 0.15);
-  pile.box(trim, NOOK * 2, 0.05, 0.08, X, Y + STEP + 0.005, FRONT + 0.26);
-  pile.box(roof, NOOK * 2, 0.1, FRONT - BACK, X, Y + NOOK_HIGH + 0.05, (BACK + FRONT) / 2);
-  const panels = [];
-  const tallPanel = NOOK_HIGH - RISE;
-  const midPanel = Y + RISE + tallPanel / 2;
-  panels.push(sign(zone, BACKW * 2, tallPanel, alcoveWall(3), { x: X, y: midPanel, z: BACK + 0.02, ppm: 90 }));
-  pile.box(wall, BACKW * 2 + 0.2, HIGH, T2, X, Y + HIGH / 2, BACK - T2 / 2);
-  const cant = [NOOK - BACKW, SIDES - BACK];         // how far the flank runs in, and back
-  const flankLong = Math.hypot(cant[0], cant[1]);
-  for (const s of [-1, 1]) {
-    // The straight side at the mouth.
-    panels.push(sign(zone, FRONT - SIDES, tallPanel, alcoveWall(40 + s), { x: X + s * (NOOK - 0.02), y: midPanel, z: (SIDES + FRONT) / 2, ry: -s * Math.PI / 2, ppm: 90 }));
-    pile.box(wall, T2, HIGH, FRONT - SIDES, X + s * (NOOK + T2 / 2), Y + HIGH / 2, (SIDES + FRONT) / 2);
-    // The canted flank, facing in toward the middle of the ring.
-    const mx = X + s * (NOOK + BACKW) / 2;
-    const mz = (SIDES + BACK) / 2;
-    const facing = -s * Math.atan2(cant[1], cant[0]);
-    const nx = Math.sin(facing);
-    const nz = Math.cos(facing);
-    panels.push(sign(zone, flankLong, tallPanel, alcoveWall(60 + s), { x: mx + nx * 0.02, y: midPanel, z: mz + nz * 0.02, ry: facing, ppm: 90 }));
-    pile.box(wall, flankLong + 0.1, HIGH, T2, mx - nx * T2 / 2, Y + HIGH / 2, mz - nz * T2 / 2, 0, facing, 0);
+  pile.box(trim, halfOpening * 2, 0.20, 0.28, X, Y + HIGH - 0.099, BAY.front + 0.055);
+  pile.box(lamp, 0.023, 2.27, 0.017, X - halfOpening + 0.01, Y + 1.18, BAY.front + 0.194);
+  sign(zone, 0.14, 1.36, numberPlate, { x: X + halfOpening + 0.028, y: Y + 1.48, z: BAY.front + 0.185, ppm: 700, transparent: true });
+  for (const dx of [-1.9, 0.85]) {
+    pile.box(black, 1.8, 0.034, 0.38, X + dx, Y + HIGH - 0.04, Z + 1.55);
+    pile.box(lamp, 1.66, 0.015, 0.27, X + dx, Y + HIGH - 0.062, Z + 1.55);
   }
-  for (const [px, pz] of SIX) pile.add(rim, new THREE.CylinderGeometry(DISC + 0.06, DISC + 0.08, 0.05, 28), px, Y + RISE + 0.025, pz);
-  // The faces of the pads, lit from below, and the grid with its emitters overhead: one material
-  // each, brightened together as the beam is energised.
-  const padLit = new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, padFace), toneMapped: false, transparent: true });
-  const pads = SIX.map(([px, pz]) => {
-    const face = new THREE.Mesh(new THREE.CircleGeometry(DISC, 28), padLit);
-    face.rotation.x = -Math.PI / 2;
-    face.position.set(px, Y + RISE + 0.052, pz);
-    zone.add(face);
-    return face;
-  });
-  const grid = sign(zone, NOOK * 2, FRONT - BACK, ceilingGrid, { x: X, y: Y + NOOK_HIGH - 0.005, z: (BACK + FRONT) / 2, rx: Math.PI / 2, ppm: 120 });
-  // Glows under the emitters and over the pads, seen only while the beam is energised.
-  const halos = [];
-  for (const [px, pz] of SIX) {
-    halos.push(glow(zone, '#FFE2A8', 1.1, px, Y + NOOK_HIGH - 0.12, pz, 0));
-    halos.push(glow(zone, '#FFE2A8', 0.95, px, Y + RISE + 0.15, pz, 0));
-  }
-
-  // Grilles in the wall either side of the bay, and two more on each side wall.
-  const vent = canvasTex(80, 200, grille);
-  const grilleLook = new THREE.MeshBasicMaterial({ map: vent, color: '#C9CED6' });
-  for (const s of [-1, 1]) pile.add(grilleLook, new THREE.PlaneGeometry(0.8, 2.0), X + s * (NOOK + 0.26 + side / 2 - 0.1), Y + 1.25, FRONT + 0.005);
-  for (const z of [FRONT + 1.0, Z + 1.8]) pile.add(grilleLook, new THREE.PlaneGeometry(0.7, 1.6), x0 + 0.005, Y + 1.35, z, 0, Math.PI / 2, 0);
-  pile.add(grilleLook, new THREE.PlaneGeometry(0.7, 1.6), x1 - 0.005, Y + 1.35, FRONT + 1.0, 0, -Math.PI / 2, 0);
-  // Lamps let into the ceiling of the room, in dark frames.
-  for (const dz of [0.6, 3.0]) {
-    pile.box(black, 1.72, 0.02, 0.62, X, Y + HIGH - 0.01, Z + dz);
-    pile.box(lamp, 1.6, 0.03, 0.5, X, Y + HIGH - 0.02, Z + dz);
-  }
-  // The walls are panelled: a joint every so often and a band at the height of the doors.
-  const BAND = Y + DOOR.high + 0.24;
-  pile.box(trim, 0.03, 0.08, z1 - FRONT, x0 + 0.015, BAND, (FRONT + z1) / 2);
-  pile.box(trim, HX * 2, 0.08, 0.03, X, BAND, z1 - 0.015);
-  pile.box(trim, 0.03, 0.08, d0 - FRONT - 0.2, x1 - 0.015, BAND, (FRONT + d0 - 0.2) / 2);
-  pile.box(trim, 0.03, 0.08, z1 - d1 - 0.2, x1 - 0.015, BAND, (d1 + 0.2 + z1) / 2);
-  for (const z of [FRONT + 2.0, Z + 1.6, Z + 4.4 - 1.4]) pile.box(trim, 0.025, HIGH, 0.05, x0 + 0.012, Y + HIGH / 2, z);
-  for (const x of [X - 1.25, X + 1.25]) pile.box(trim, 0.05, HIGH, 0.025, x, Y + HIGH / 2, z1 - 0.012);
-  // The intercom by the doors: a small grille, a lamp and a press switch on a pale plate.
-  pile.box(trim, 0.04, 0.34, 0.24, x1 - 0.02, Y + 1.42, DOOR.z + DOOR.wide / 2 + 0.55);
-  pile.add(grilleLook, new THREE.PlaneGeometry(0.16, 0.14), x1 - 0.045, Y + 1.48, DOOR.z + DOOR.wide / 2 + 0.55, 0, -Math.PI / 2, 0);
-  pile.box(basic('#E2412F'), 0.03, 0.05, 0.08, x1 - 0.05, Y + 1.33, DOOR.z + DOOR.wide / 2 + 0.55);
+  const chamber = buildChamber(zone, pile, m);
+  const boothZone = new THREE.Group();
+  boothZone.name = 'enterprise-transporter-booth';
+  zone.add(boothZone);
+  const boothPile = heap();
+  booth(boothZone, boothPile, m);
+  boothPile.into(boothZone);
 
   // The status board on the forward wall: a lit row for each session.
   pile.box(trim, 1.12, 0.72, 0.04, X + 0.15, Y + 1.62, z1 - 0.02);
@@ -694,8 +610,10 @@ export function build({ zones }) {
   box(chair, 0.56, 0.1, 0.5, cushion, 0, 0.45, 0, false);
   box(chair, 0.56, 0.5, 0.08, cushion, 0, 0.76, 0.24, false);
   box(chair, 0.6, 0.06, 0.06, steel, 0, 0.5, 0.26, false);
-  pile.box(trim, 1.44, 0.9, 0.04, CHAIR[0], Y + 1.55, z1 - 0.02);
-  const viewer = sign(zone, 1.34, 0.8, (pen, w, h) => drawViewer(pen, w, h, { sessions: [], empty: false }), { x: CHAIR[0], y: Y + 1.55, z: z1 - 0.045, ry: Math.PI, ppm: 400 });
+  const viewerZ = BOOTH.at[1] + BOOTH.half[1] - 0.052;
+  pile.box(trim, 1.30, 0.55, 0.028, BOOTH.at[0], Y + 1.95, viewerZ);
+  const viewer = sign(zone, 1.23, 0.48, (pen, w, h) => drawViewer(pen, w, h, { sessions: [], empty: false }),
+    { x: BOOTH.at[0], y: Y + 1.95, z: viewerZ - 0.017, ry: Math.PI, ppm: 400 });
   viewer.name = 'enterprise-transporter-viewer';
 
   // The equipment locker in the corner by the doors: a grey cabinet whose door swings open toward
@@ -716,53 +634,69 @@ export function build({ zones }) {
   // The phaser: a black grip with its small type 1 on top.
   const phaser = findable(zone, 'find:enterprise-phaser', [LOCKER.x - 0.16, Y + 0.96, lz], [0.22, 0.12, 0.2]);
   box(phaser, 0.05, 0.11, 0.04, black, 0, 0.055, 0.04, false).rotation.x = 0.3;
-  box(phaser, 0.05, 0.035, 0.17, black, 0, 0.11, -0.02, false);
+  box(phaser, 0.05, 0.035, 0.17, trim, 0, 0.11, -0.02, false);
   box(phaser, 0.04, 0.03, 0.1, std('#B8BEC6', { rough: 0.3, metal: 0.7 }), 0, 0.14, -0.04, false);
   const muzzle = box(phaser, 0.012, 0.012, 0.012, basic('#FF8A4A'), 0, 0.11, -0.11, false);
   // The tricorder: a black box on its strap, a lit screen under its lid.
   const tricorder = findable(zone, 'find:enterprise-tricorder', [LOCKER.x + 0.16, Y + 1.31, lz], [0.22, 0.2, 0.2]);
-  box(tricorder, 0.16, 0.12, 0.05, black, 0, 0.06, 0, false);
+  box(tricorder, 0.16, 0.12, 0.05, trim, 0, 0.06, 0, false);
   box(tricorder, 0.16, 0.02, 0.05, std('#B8BEC6', { rough: 0.3, metal: 0.7 }), 0, 0.13, 0, false);
   const readout = box(tricorder, 0.08, 0.04, 0.005, basic('#3D8CE6'), -0.02, 0.07, -0.027, false);
 
   // The light: warm over the platform, cool white in the room; and the red alert lamp over the
   // doors, which turns the room's lamps red with it.
   const lights = [
-    new THREE.PointLight('#FFE6C0', 9, 7, 1.4),
-    new THREE.PointLight('#E2E4FF', 10, 9, 1.4),
-    new THREE.PointLight('#E8E2FF', 9, 9, 1.4),
+    new THREE.PointLight('#D3EBF4', 7, 7, 1.4),
+    new THREE.PointLight('#D4E7E9', 6, 8, 1.4),
+    new THREE.PointLight('#97DDDE', 4, 5, 1.4),
   ];
   lights[0].position.set(X, Y + NOOK_HIGH - 0.4, HUB + 0.4);
   lights[1].position.set(X + 1.2, Y + HIGH - 0.35, Z + 0.4);
-  lights[2].position.set(X - 1.2, Y + HIGH - 0.35, Z + 3.2);
-  for (const light of lights) zone.add(light);
+  lights[2].position.set(DESK[0] - 0.45, Y + 2.18, DESK[1] - 0.6);
+  zone.add(lights[0], lights[1]);
+  boothZone.add(lights[2]);
   const alert = alarm(lights.slice(1));
-  alertPanel(zone, alert, 0.5, 0.12, x1 - 0.03, Y + DOOR.high + 0.5, DOOR.z, Math.PI / 2);
+  alertPanel(zone, alert, 0.5, 0.12, x1 - 0.03, Y + DOOR.high + 0.45, DOOR.z, -Math.PI / 2);
 
   // The console, standing before the platform with its operator's side forward: a pale pedestal
   // flaring to a black top that slopes down toward the operator, the keys and slots set in it.
   const desk = new THREE.Group();
   desk.name = 'enterprise-transporter';
   desk.position.set(DESK[0], Y, DESK[1]);
-  zone.add(desk);
-  const body = std('#8E96A2', { rough: 0.6 });
+  desk.rotation.y = Math.PI;
+  boothZone.add(desk);
+  const body = std('#BAC4C3', { rough: 0.48, emissive: '#576B6D', ei: 0.21 });
   box(desk, 0.9, 0.08, 0.5, black, 0, 0.04, 0, false);
   const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.36, 0.72, 4, 1).rotateY(Math.PI / 4), body);
   pedestal.scale.set(1.1, 1, 0.55);
   pedestal.position.y = 0.44;
   desk.add(pedestal);
   const top = new THREE.Group();
-  top.position.set(0, 0.93, 0);
+  top.position.set(0, 0.95, 0);
   top.rotation.x = 0.32;
   desk.add(top);
-  box(top, 1.46, 0.08, 0.7, black, 0, 0, 0, false);
-  sign(top, 1.38, 0.62, consoleTop, { y: 0.041, rx: -Math.PI / 2, ppm: 260 });
+  box(top, 1.35, 0.105, 0.75, body, 0, 0, 0, false);
+  box(top, 1.29, 0.026, 0.68, black, 0, 0.05, 0, false);
+  sign(top, 1.24, 0.63, consoleTop, { y: 0.064, rx: -Math.PI / 2, ppm: 620 });
+  const bezel = new THREE.RingGeometry(0.053, 0.061, 24).rotateX(-Math.PI / 2);
+  const brushedGold = std('#C3A26D', { rough: 0.32, metal: 0.49, emissive: '#6C5336', ei: 0.22 });
+  for (const side of [0.18, 0.82]) {
+    for (const [i, row] of [0.22, 0.47, 0.72].entries()) {
+      const rim = new THREE.Mesh(bezel, brushedGold);
+      rim.position.set((side - 0.5 + (i === 1 ? 0.05 : 0)) * 1.24, 0.067, (row - 0.5) * 0.63);
+      top.add(rim);
+    }
+  }
+  deskInstruments(desk, top, body, black);
   const sliders = [-0.11, 0, 0.11].map((x, i) => {
     const knob = new THREE.Group();
     knob.position.set(x, 0.06, 0.2);
     top.add(knob);
-    box(knob, 0.05, 0.03, 0.07, std('#C7CCD3', { rough: 0.3, metal: 0.6 }), 0, 0, 0, false);
-    box(knob, 0.04, 0.012, 0.05, basic('#F2B640'), 0, 0.02, 0, false);
+    box(knob, 0.068, 0.032, 0.082, body, 0, 0.025, 0, false);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 6), std('#54C3D0', { rough: 0.17, emissive: '#549DAA', ei: 0.7, flat: false }));
+    cap.scale.set(0.66, 0.38, 0.82);
+    cap.position.set(0, 0.048, 0);
+    knob.add(cap);
     hitBox(top, `enterprise-transporter-lever-${i + 1}`, 0.1, 0.07, 0.48, x, 0.06, 0.02);
     return knob;
   });
@@ -771,7 +705,7 @@ export function build({ zones }) {
   box(desk, 1.2, 0.14, 0.62, black, 0, 0.82, 0, false);
   const blinkers = LIGHTS.slice(0, 5).map((color, i) => box(desk, 0.1, 0.05, 0.02, basic(color), -0.4 + i * 0.2, 0.82, -0.315, false));
   // The communicator left on the console's corner: its gold lid flips open on a little screen.
-  const communicator = findable(top, 'find:enterprise-communicator', [0.56, 0.04, 0.16], [0.14, 0.08, 0.18]);
+  const communicator = findable(top, 'find:enterprise-communicator', [0.51, 0.066, 0.19], [0.14, 0.08, 0.18]);
   box(communicator, 0.065, 0.024, 0.11, black, 0, 0.012, 0, false);
   const lid = new THREE.Group();
   lid.position.set(0, 0.026, -0.055);
@@ -780,10 +714,11 @@ export function build({ zones }) {
   box(lid, 0.066, 0.006, 0.11, gold, 0, 0, 0.055, false);
   const commScreen = sign(lid, 0.05, 0.08, (pen, w, h) => drawCommunicator(pen, w, h, ''), { y: -0.0035, z: 0.055, rx: Math.PI / 2, ppm: 1800 });
 
-  // The doors: two red leaves that slide apart into the wall.
+  // The doors slide apart into the bulkhead.
   const leaves = [-1, 1].map((s) => {
-    const leaf = box(zone, 0.06, DOOR.high, DOOR.wide / 2, red, x1 + 0.1, Y + DOOR.high / 2, DOOR.z + s * DOOR.wide / 4, false);
+    const leaf = box(zone, 0.06, DOOR.high, DOOR.wide / 2, trim, x1 + 0.1, Y + DOOR.high / 2, DOOR.z + s * DOOR.wide / 4, false);
     box(leaf, 0.02, DOOR.high, 0.03, black, -0.03, 0, -s * (DOOR.wide / 4 - 0.015), false);
+    for (const side of [-1, 1]) box(leaf, 0.009, 1.66, 0.045, lamp, side * 0.032, 0, -s * 0.22, false);
     leaf.userData.rest = leaf.position.z;
     leaf.userData.side = s;
     return leaf;
@@ -796,36 +731,32 @@ export function build({ zones }) {
   sign(zone, 1.24, 0.86, circuitsFace, { x: x0 + 0.065, y: Y + 1.5, z: CIRCUITS, ry: Math.PI / 2, ppm: 300 });
   const circuitLamps = SIX.map((_, i) => {
     const a = (i * Math.PI) / 3;
-    const lit = basic('#3A2A14');
+    const lit = basic('#34414A');
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.03, 12), lit);
     lens.rotation.z = Math.PI / 2;
     lens.position.set(x0 + 0.075, Y + 1.5 + 0.43 - 0.86 * 0.47 + Math.cos(a) * 0.86 * 0.2, CIRCUITS - Math.sin(a) * 1.24 * 0.17);
     zone.add(lens);
     return lit;
   });
-  const needles = [-1, 1].map((s) => box(zone, 0.012, 0.012, 0.07, basic('#F2B640'), x0 + 0.075, Y + 1.5 - 0.86 * 0.2, CIRCUITS + s * 1.24 * 0.36, false));
+  const needles = [-1, 1].map((s) => box(zone, 0.012, 0.012, 0.07, basic('#89D0DF'), x0 + 0.075, Y + 1.5 - 0.86 * 0.2, CIRCUITS + s * 1.24 * 0.36, false));
   hitBox(zone, 'enterprise-transporter-circuits', 0.2, 0.9, 1.3, x0 + 0.12, Y + 1.5, CIRCUITS);
 
   // The landing party's cases, stacked in the corner: grey shells with black corners and handles.
-  const shellGrey = std('#7E8690', { rough: 0.5, metal: 0.25 });
+  const shellGrey = satin('#85959D', 0.43, 0.16);
   for (const [dx, dz, w, h, d, y, turn] of [[0, 0, 0.72, 0.42, 0.56, 0, 0], [0.04, 0.02, 0.6, 0.34, 0.46, 0.42, 0.12], [0.12, -0.42, 0.5, 0.3, 0.36, 0, -0.2]]) {
     const at = [CASES[0] + dx, Y + y + h / 2, CASES[1] + dz];
     pile.box(shellGrey, w, h, d, at[0], at[1], at[2], 0, turn, 0);
     pile.box(black, w + 0.01, 0.04, d + 0.01, at[0], at[1] - h / 2 + 0.03, at[2], 0, turn, 0);
-    pile.box(black, 0.18, 0.03, 0.03, at[0], at[1] + h / 2 + 0.015, at[2], 0, turn, 0);
+    pile.box(trim, w + 0.012, 0.025, d + 0.012, at[0], at[1] + h * 0.28, at[2], 0, turn, 0);
+    pile.box(black, 0.18, 0.039, 0.04, at[0], at[1] + h / 2 + 0.018, at[2], 0, turn, 0);
+    for (const side of [-1, 1]) pile.box(steel, 0.043, 0.056, 0.042, at[0] + side * 0.09, at[1] + h / 2 + 0.013, at[2], 0, turn, 0);
   }
 
   pile.into(zone);
 
-  // The beam that stands on the owner's pad as they arrive or leave.
-  const column = figure(EYE, 7);
-  column.name = 'enterprise-transporter-beam';
-  column.position.set(PAD.at[0], PAD.at[1] + 0.05, PAD.at[2]);
-  zone.add(column);
-
   return {
-    column, pads, padLit, grid, halos, panels, sliders, blinkers, leaves, platform: lights[0], energy: 0, open: 0,
-    walls: [wall, violet, teal], ceiling: lamp, white: lamp.color.clone(), dark: 0, shown: 1, circuitLamps, needles, test: -1,
+    ...chamber, sliders, blinkers, leaves, platform: lights[0], energy: 0, open: 0,
+    ceiling: lamp, white: lamp.color.clone(), dark: 0, shown: 1, circuitLamps, needles, test: -1,
     alert, board, viewer, hinge, lid, commScreen, muzzle, readout, raised: [0, 0, 0], levels: [0, 0, 0], armed: -1, now: 0, drawn: '', said: null,
   };
 }
@@ -864,7 +795,7 @@ export const controls = [
     part: 'enterprise-transporter-circuits',
     kind: 'panel',
     label: 'Pad circuits: test each pad in turn',
-    seconds: 3.6,
+    seconds: 4.2,
     move: (p, own) => {
       if (own) own.test = p < 1 ? p : -1;
     },
@@ -875,7 +806,7 @@ export const controls = [
     kind: 'seat',
     act: 'sit',
     label: "Operator's chair: sit before the viewer",
-    seat: { eye: [CHAIR[0], Y + 1.2, CHAIR[1] + 0.05], look: [CHAIR[0], Y + 1.5, z1 + 2], stand: [CHAIR[0] + 0.7, Y, CHAIR[1]] },
+    seat: { eye: [CHAIR[0], Y + 1.2, CHAIR[1] + 0.25], look: [BOOTH.at[0], Y + 1.72, z1 + 2], stand: [CHAIR[0] - 0.68, Y, CHAIR[1]] },
   },
   {
     id: 'transporter-viewer',
@@ -946,9 +877,7 @@ function redraw(mesh, draw) {
   texture.needsUpdate = true;
 }
 
-// Every frame aboard: the pads and the grid glow as the beam's energy says, the sliders ease to
-// where they were pushed, the console's lamps blink, the doors slide apart as the owner walks up to
-// them, the boards show the sessions, and the room goes to red alert while one needs the owner.
+// Keep the pad fittings, doors, console and session displays in step with the cabin.
 export function idle(t, own, drive = {}) {
   if (!own?.pads) return;
   own.now = t;
@@ -961,24 +890,18 @@ export function idle(t, own, drive = {}) {
     own.raised = [0, 0, 0];
   }
   const energy = own.beaming ? own.energy ?? 0 : Math.max(own.energy ?? 0, armed ? 0.55 + 0.1 * Math.sin(t * 6) : 0);
-  const rest = 0.5 + 0.03 * Math.sin(t * 1.3);
-  own.padLit.color.setScalar(rest + (1 - rest) * energy);
-  own.grid.material.color.setScalar(0.45 + 0.55 * energy);
-  // A test of the pad circuits lights each pad's glows and its lamp on the panel in turn round the
-  // ring; the beam's energy lights them all.
   const testing = (k) => (own.test >= 0 ? bump((own.test * 7.2 - k) / 1.6) : 0);
-  own.halos.forEach((halo, i) => {
-    const lit = Math.max(energy, testing(Math.floor(i / 2)));
-    halo.visible = lit > 0.01;
-    halo.material.opacity = 0.75 * lit;
+  own.pads.forEach((pad, k) => {
+    const lit = Math.max(own.padEnergy?.[k] ?? 0, armed ? energy : testing(k));
+    pad.material.emissiveIntensity = 0.29 + 1.55 * lit;
+    own.cups[k].color.setScalar(0.68 + 0.32 * lit);
   });
   own.circuitLamps.forEach((lamp, k) => {
-    const lit = Math.max(energy, testing(k));
-    lamp.color.set(lit > 0.3 ? '#FFE2A8' : lit > 0.02 ? '#C98A3A' : '#3A2A14');
+    const lit = Math.max(own.padEnergy?.[k] ?? 0, armed ? energy : testing(k));
+    lamp.color.set(lit > 0.3 ? '#DCF2FF' : lit > 0.02 ? '#557B91' : '#252F39');
   });
   for (const needle of own.needles) needle.position.y = Y + 1.5 - 0.86 * 0.2 + 0.86 * 0.4 * Math.max(energy, own.test >= 0 ? 0.3 : 0);
-  for (const panel of own.panels) panel.material.color.setScalar(0.45 + 0.55 * energy);
-  own.platform.intensity = 9 + 14 * energy;
+  own.platform.intensity = 7 + 9 * energy;
   own.blinkers.forEach((lamp, i) => {
     lamp.visible = energy > 0.05 ? Math.floor(t * 6 + i) % 2 === 0 : Math.floor(t * 0.7 + hash(i) * 5) % 3 !== 0;
   });
@@ -999,15 +922,13 @@ export function idle(t, own, drive = {}) {
   if (Math.abs(shown - own.shown) > 0.004) {
     own.shown = shown;
     own.ceiling.color.copy(own.white).multiplyScalar(shown);
-    for (const material of own.walls) material.color.setScalar(shown);
     for (const lamp of own.alert.lamps) {
       lamp.base ??= lamp.power;
       lamp.power = lamp.base * shown;
     }
     own.alert.level = NaN;                          // so that flash() puts the lamps at their new power
   }
-  // The veil of the beam stands in front of the owner whichever way they look.
-  if (feet && Number.isFinite(feet.yaw)) own.column.rotation.y = feet.yaw;
+  circuitBeams(t, own);
   // Red alert: the lamp over the doors flashes and the room's lamps turn red.
   flash(own.alert, t, !!drive.cloister);
   // The boards and the communicator, redrawn only when the sessions change.
@@ -1020,77 +941,3 @@ export function idle(t, own, drive = {}) {
     redraw(own.commScreen, (pen, w, h) => drawCommunicator(pen, w, h, shownWaiting));
   }
 }
-
-// The hangar's own column, built round the pad on the deck when the owner boards: the same figure
-// of sparkle at the owner's standing height there. It is kept by the hull's parts it was built
-// beside, since the beam is handed those.
-const HANGAR_EYE = 2.3;                             // the owner's eye above the deck, outside
-const beside = new WeakMap();
-
-export function cockpit(g, m, parts) {
-  if (!parts?.pad) return {};
-  const column = figure(HANGAR_EYE, 23);
-  column.position.copy(parts.pad.position);
-  column.position.y += 0.16;
-  column.rotation.y = PADS.hangar.facing;           // the veil in front of the owner, who faces the ship there
-  g.add(column);
-  beside.set(parts, column);
-  return { column };
-}
-
-// The hangar pad's stand: its three sliders go up the panel as the beam is energised, its six rim
-// lamps light one after another, and the halo over the pad glows.
-const SLIDE = 0.2;
-function hangar(parts, energy, levers) {
-  if (!parts) return;
-  if (parts.halo) parts.halo.material.opacity = 0.8 * energy;
-  (parts.lamps ?? []).forEach((lamp, i) => {
-    lamp.visible = energy > (i + 0.5) / 6;
-  });
-  (parts.sliders ?? []).forEach((slider, i) => {
-    if (slider.userData.rest === undefined) slider.userData.rest = slider.position.z;
-    slider.position.z = slider.userData.rest + SLIDE * clamp(levers * 1.15 - i * 0.075);
-  });
-}
-
-// The beam, as the series shows it. Before the cut: the levers go up and the pads come alight,
-// the sparkle gathers into the shape of the owner on the pad they stand on, and the view goes to
-// gold for a moment. After it: the owner stands in the sparkle on the other pad, the place forms
-// through it, and it thins away; the levers come back down and the pads dim.
-export const beam = {
-  seconds: 4.2,
-  cut: 0.5,
-  frame(p, { leaving, parts, room, done }) {
-    const own = room?.transporter;
-    const here = beside.get(parts);
-    if (parts?.column) shimmer(parts.column, 0, 0);
-    const t = p * beam.seconds;
-    const energy = done ? 0 : ramp(p, 0, 0.16) * (1 - ramp(p, 0.8, 1));
-    const levers = done ? 0 : ramp(p, 0.02, 0.2) * (1 - ramp(p, 0.78, 0.96));
-    const going = done ? 0 : ramp(p, 0.04, 0.26) * (p < 0.5 ? 1 : 0);
-    const coming = done ? 0 : (p >= 0.5 ? 1 : 0) * (1 - ramp(p, 0.62, 0.94));
-    const from = leaving ? own?.column : here;
-    const to = leaving ? here : own?.column;
-    sparkle(from, going, t, 0.4 + 0.6 * ramp(p, 0.06, 0.32));
-    sparkle(to, coming, t, 1);
-    if (own) {
-      own.energy = energy;
-      own.beaming = !done;
-      // The room's own lamps go down to a third while the beam holds, so that the pads, the emitters
-      // and the bay carry the light and the gold reads against the walls; they come back as the
-      // place forms round the one arriving.
-      own.dark = done ? 0 : ramp(p, 0.02, 0.22) * (1 - ramp(p, 0.68, 0.98));
-      if (done) {
-        own.armed = -1;
-        own.raised = [0, 0, 0];
-        own.levels = [0, 0, 0];
-      }
-      own.sliders?.forEach((knob, i) => {
-        knob.position.z = 0.2 - 0.36 * clamp(levers * 1.15 - i * 0.075);
-      });
-    }
-    hangar(parts, energy, levers);
-    const fade = done ? 0 : ramp(p, 0.4, 0.49) * (1 - ramp(p, 0.51, 0.62));
-    return { fade, tint: '#FFE7B0' };
-  },
-};
