@@ -91,8 +91,11 @@ typed in the world goes to that pane or is refused with the reason.
   crescent and back, and the moons' with it; the hall's shadows follow the sun.
 - A compass points to whoever needs the owner, and shows only while someone does.
 - Getting about: walking builds to a jog, Shift runs, G glides up to 90 m, and 1 to 5
-  glide to a lookout over a machine's ships. N answers the waiting session faced, or goes
-  to the next one that needs the owner and opens its window.
+  glide to a lookout over a machine's ships. N answers the waiting session faced; on a
+  ship faced it walks up to the ship and opens its session that needs the owner longest,
+  or else its first; on a crew bay's console it opens that machine's most urgent session;
+  with none of those faced it goes to the next one that needs the owner and opens its window.
+  Tab always goes to the next one that needs the owner, whatever is faced.
 - Twelve service droids roam the floor as scenery, with no state colour. Most often they
   go to a job, beside a docked ship or at a bay's bench or thruster, and work there for
   a while with an arm out and a spark at its tip; they go in and out of the bays' doors.
