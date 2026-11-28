@@ -15,20 +15,19 @@
 // forward-port wall; the big round white lamp in its octagonal housing hangs over the table. KOTOR's
 // round doorways, each a thick ring with white light arcs, lead to the arms, the forward corridor
 // and the aft corridor; cyan panels of linked circles, a blue wall screen and a pair of pipes stand
-// on the round wall between them; the deck is hex-perforated plate with a darker octagonal band
-// round the table.
+// on the round wall between them. Brushed traffic plates frame the grating around the table.
 //
 // The arms (29, 17): straight corridors either side out to the beam guns' closed access hatches,
 // ribbed walls and ceiling beams, white bar lamps overhead, cyan circle panels, a small wall console
 // by each hold door and a pipe run along the aft wall. Their forward walls open on the ramp passage
-// and on the crew quarters (the quarters' round doorways are quarters.js's).
+// and on the crew quarters. The aft walls open onto the two service passages.
 //
 // The storage compartment (17 room 11): a small dark locker room off the hold's forward-starboard
 // wall, through a plain doorway; a tall shelving rack of cases and drums and a stack of crates. No
 // lamp of its own.
 //
 // Working: the table draws the galaxy in and blooms into the space's system, each session a body
-// labelled in its state's colour, a waiting one pulsing red; the ramp panel raises or lowers the
+// in its state's colour, a waiting one pulsing red; the ramp panel raises or lowers the
 // ramp, its lamp amber while it moves, green once down and red in orbit. In the jump the projection
 // flickers and breaks into streaks; the lamps dip once as the ship lifts.
 //
@@ -41,11 +40,12 @@
 // one heap for each material across the four areas, so the zone draws in a few calls; each area's
 // triangles are counted as it is built (own.spent).
 import { THREE, basic, std, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
-import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, HOLD_DOORS, rampY, DOWN } from './plan.js';
+import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, HOLD_DOORS, SERVICE_PASSAGES, rampY, DOWN } from './plan.js';
+import * as aftRooms from './aft.js';
 import {
-  INSIDE, LAMPS, DISPLAY, FACE, STATE, WORD, EMPTY, WORLDS, WORLD_INK, worldMark, gauge,
+  INSIDE, LAMPS, DISPLAY, FACE, STATE, EMPTY, WORLDS, WORLD_INK, worldMark, gauge,
   bin, quad, block, cube, rod, drum, mesh, hitBox, painted, surfaces, sessionKey, hash, unit,
-  ringDoor, ringCut, circlePanel, barLamp,
+  ringDoor, ringCut, ringShape, barLamp, wallPanel, grating,
 } from './kit.js';
 
 const P = Math.PI;
@@ -64,13 +64,13 @@ const [CX, CZ] = LAYOUT.hold.at;
 const R = LAYOUT.hold.r;                            // the round wall's inner face
 const ROOF = LAYOUT.hold.roof;
 const LAMP = LAYOUT.hold.lamp;                      // the big round lamp over the table
-const HOUSING = { r: 1.45, low: 2.38 };             // its octagonal housing: across the flats, and its underside
+const HOUSING = { r: 1.06, low: 2.46 };              // the shallow octagonal housing around the round lamp
 
 // The table: octagonal, flats square to the room, on a stepped base.
 const TABLE = LAYOUT.table;
-const TOP = { rim: 0.9, ring: 0.8, hub: 0.4, hubTop: 0.9 };  // the top: the rim's inner edge, the white ring out to in, the hub
-const HOLO_Y = 1.62;                                // the middle of the projection
-const GLOBE_R = 0.75;                                // the wire globe's radius
+const TOP = { rim: 0.76, ring: 0.65, hub: 0.31, hubTop: 0.80 };
+const HOLO_Y = 1.40;                                // the middle of the projection
+const GLOBE_R = 0.46;                               // the cyan scan envelope
 const MAP_SIZE = 1.3;                               // the galaxy map, across
 
 // The bench round the table's aft side, the workstation against the forward-port wall.
@@ -82,7 +82,7 @@ const WORK = LAYOUT.work;
 const RING = PLAN_DOORWAYS.hold.find((d) => d.id === 'd-arm-port').span;
 const CUT = ringCut(RING);                          // the collar's half width and height
 const EDGE = CUT.half + 0.06;                       // the pilasters' middles either side of a doorway
-const PIER = 0.07;                                  // half a pilaster's thickness
+const PIER = 0.055;                                 // half a pilaster's thickness
 const FAR_FACE = 0.17;                              // the bulkhead behind the ring, past its collar
 const COLLAR = 0.16;                                // the collar's faces either side of the doorway's line
 const doorway = (id) => [...PLAN_DOORWAYS.hold, ...PLAN_DOORWAYS.cockpit, ...PLAN_DOORWAYS.aft].find((d) => d.id === id);
@@ -112,6 +112,8 @@ const OPENINGS = {
   [1]: [dorm(LAYOUT.dorms.port.door[0])],
   [-1]: [[RAMP.x - RAMP.half, RAMP.x + RAMP.half, RAMP.roof], dorm(LAYOUT.dorms.stbd.door[0])],
 };
+const SERVICE = { 1: SERVICE_PASSAGES.cargo.doors[0], '-1': SERVICE_PASSAGES.garage.doors[0] };
+const serviceIsOpen = ({ between: [, passage] }) => aftRooms.AREAS.some(({ id }) => id === passage);
 
 // The ramp passage.
 const PX = RAMP.x;
@@ -120,8 +122,8 @@ const MOUTH = FORE;                                 // where it opens off the ar
 const HINGE_Z = RAMP.hinge;
 const DOOR_Z = RAMP.door;
 const DOOR_TOP = rampY(DOOR_Z) + 2.3;               // the doorway's head over its sill (plan.js THRESHOLD.high)
-const LEAF = { z: DOOR_Z - 0.055, deep: 0.05 };     // the door's leaves, just inside the doorway
-const STRIPE = 0.16;                                // the striped edges of the tread, as the hull's ramp
+const LEAF = { z: DOOR_Z - 0.055, deep: 0.05 };      // the door's leaves, just inside the doorway
+const STRIPE = 0.065;                               // the narrow striped edges of the tread
 const PANEL = [PX + PH, 1.22, 0.95];                // the ramp panel, on the inboard wall at the head
 
 ///////////////
@@ -233,6 +235,11 @@ const CELLS = {
   arm: [768, 448, 128, 160],
   rim: [896, 448, 128, 96],
   rim2: [896, 544, 128, 96],
+  service: [0, 608, 512, 192],
+  equipment: [0, 800, 512, 224],
+  circlesV: [512, 772, 144, 252],
+  circlesH: [656, 644, 252, 144],
+  circlesWide: [656, 800, 368, 144],
 };
 
 // A face's frame: dark glass, a thin border, and a title bar when given.
@@ -250,7 +257,7 @@ function screen(pen, w, h, title, color = DISPLAY.blue) {
 
 // A panel of KOTOR's control keys, as the table's faces carry them (26, 27, 28): rows of small lit
 // keys in red, amber, blue and white on a dark plate, two little screens among them.
-const KEYS = ['#FF5A3D', '#FFB347', '#4FA8FF', '#E8F0F6', '#6DFFA8', '#4FA8FF', '#FFB347', '#B48CFF'];
+const KEYS = ['#844744', '#D9A05D', '#5CA5D6', '#ABCBD6', '#4F6D73', '#5C94B9', '#486679', '#6B6EA8'];
 function buttons(pen, w, h) {
   pen.fillStyle = '#1A1F24';
   pen.fillRect(0, 0, w, h);
@@ -496,9 +503,87 @@ function rampFace(pen, w, h) {
   text(pen, 'PRESS', w * 0.72, h * 0.95, { font: fitFont(pen, 'PRESS', w * 0.3, Math.round(h * 0.04), FACE, 700, 2), color: DISPLAY.amber, align: 'center', base: 'middle', track: '2px' });
 }
 
+function plate(pen, w, h, title, lit = false) {
+  pen.fillStyle = lit ? '#263235' : '#333B3B';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#141C20';
+  pen.lineWidth = 5;
+  pen.strokeRect(5, 5, w - 10, h - 10);
+  pen.strokeStyle = '#677778';
+  pen.lineWidth = 2;
+  pen.strokeRect(10, 10, w - 20, h - 20);
+  for (const x of [0.045, 0.955]) {
+    for (const y of [0.11, 0.89]) {
+      pen.fillStyle = '#0E1517';
+      pen.fillRect(w * x - 3, h * y - 3, 6, 6);
+      pen.fillStyle = '#8D9791';
+      pen.fillRect(w * x - 2, h * y - 1, 4, 1);
+    }
+  }
+  text(pen, title, w * 0.1, h * 0.29, { font: fitFont(pen, title, w * 0.8, h * 0.14, FACE, 600, 1), color: '#A7B2AF', base: 'middle', track: '1px' });
+  for (let i = 0; i < 19; i += 1) {
+    const x = w * (0.1 + i * 0.043);
+    pen.fillStyle = '#141B1E';
+    pen.fillRect(x, h * 0.49, w * 0.027, h * 0.29);
+    pen.fillStyle = lit && i % 5 === 0 ? KEYS[i % KEYS.length] : '#576361';
+    pen.fillRect(x, h * (lit ? 0.53 : 0.76), w * 0.027, h * 0.025);
+  }
+}
+
+function circleGrille(pen, w, h, count, vertical = false) {
+  pen.fillStyle = '#263439';
+  pen.fillRect(0, 0, w, h);
+  const unit = Math.min(w, h);
+  const spacing = unit / 15;
+  pen.fillStyle = '#111F24';
+  for (let row = 0; row * spacing < h; row += 1) {
+    for (let x = (row % 2) * spacing / 2; x < w; x += spacing) {
+      pen.beginPath();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k + 0.5) * P / 3;
+        const [px, py] = [x + Math.cos(a) * spacing * 0.4, row * spacing + Math.sin(a) * spacing * 0.4];
+        if (k === 0) pen.moveTo(px, py);
+        else pen.lineTo(px, py);
+      }
+      pen.closePath();
+      pen.fill();
+    }
+  }
+  pen.strokeStyle = '#627374';
+  pen.lineWidth = unit * 0.024;
+  pen.strokeRect(pen.lineWidth, pen.lineWidth, w - pen.lineWidth * 2, h - pen.lineWidth * 2);
+  const radius = unit * 0.28;
+  const centres = Array.from({ length: count }, (_, i) => {
+    const t = (i + 0.5) / count;
+    return vertical ? [w / 2, h * t] : [w * t, h / 2];
+  });
+  pen.lineCap = 'round';
+  for (const [ink, width] of [['#477E82', 0.062], ['#A0E5E7', 0.022]]) {
+    pen.strokeStyle = ink;
+    pen.lineWidth = unit * width;
+    pen.beginPath();
+    for (const [x, y] of centres) {
+      pen.moveTo(x + radius, y);
+      pen.arc(x, y, radius, 0, TAU);
+    }
+    for (let i = 1; i < centres.length; i += 1) {
+      const [ax, ay] = centres[i - 1];
+      const [bx, by] = centres[i];
+      pen.moveTo(ax + (vertical ? 0 : radius), ay + (vertical ? radius : 0));
+      pen.lineTo(bx - (vertical ? 0 : radius), by - (vertical ? radius : 0));
+    }
+    pen.stroke();
+  }
+}
+
 const PAINT = {
   buttons, readout, monitor, reader, wall: sensors, ramp: rampFace, arm: wallConsole,
   rim: (pen, w, h) => rim(pen, w, h, 5), rim2: (pen, w, h) => rim(pen, w, h, 11),
+  service: (pen, w, h) => plate(pen, w, h, 'DECK SERVICE'),
+  equipment: (pen, w, h) => plate(pen, w, h, 'SIGNAL DISTRIBUTION', true),
+  circlesV: (pen, w, h) => circleGrille(pen, w, h, 2, true),
+  circlesH: (pen, w, h) => circleGrille(pen, w, h, 2),
+  circlesWide: (pen, w, h) => circleGrille(pen, w, h, 3),
 };
 function atlasMaterial() {
   const map = canvasTex(ATLAS, ATLAS, (pen) => {
@@ -564,13 +649,13 @@ function wallArcs() {
 function holdFloor(of) {
   for (let i = 0; i < 64; i += 1) {
     const [b0, b1] = [(i / 64) * TAU, ((i + 1) / 64) * TAU];
-    tri(of('deck'), [CX, 0, CZ], at(b1, R + 0.06, 0), at(b0, R + 0.06, 0), UP);
+    tri(of('traffic'), [CX, 0, CZ], at(b1, R + 0.06, 0), at(b0, R + 0.06, 0), UP);
   }
-  octagon(of('console'), [[[1.45, 0.003], [2.15, 0.003], [0, 1]]]);
-  octagon(of('rib'), [[[2.15, 0.004], [2.22, 0.004], [0, 1]], [[1.38, 0.004], [1.45, 0.004], [0, 1]]]);
+  octagon(of('grate'), [[[1.22, 0.003], [2.05, 0.003], [0, 1]]]);
+  octagon(of('edge'), [[[2.05, 0.004], [2.09, 0.004], [0, 1]], [[1.185, 0.004], [1.22, 0.004], [0, 1]]]);
   for (let k = 0; k < 8; k += 1) {
     const b = (k + 0.5) * (P / 4);
-    beam(of('rib'), at(b, 2.3, 0.003), at(b, R - 0.05, 0.003), UP, [0.003, 0.014], ['-u', '+u']);
+    beam(of('rib'), at(b, 2.28, 0.003), at(b, R - 0.05, 0.003), UP, [0.003, 0.007], ['-u', '+u']);
   }
 }
 
@@ -578,7 +663,8 @@ function holdFloor(of) {
 // band and a cornice high up, and upright ribs.
 function holdWall(of, arcs) {
   for (const [a0, a1] of arcs) {
-    sweep(of('wall'), a0, a1, [[[R, 0.15], [R, ROOF], [-1, 0]]]);
+    sweep(of('bulkhead'), a0, a1, [[[R, 0.15], [R, ROOF], [-1, 0]]]);
+    sweep(of('rust'), a0, a1, [[[R - 0.012, 0.17], [R - 0.012, 0.56], [-1, 0]], [[R - 0.016, 2.17], [R - 0.016, 2.39], [-1, 0]]]);
     sweep(of('rib'), a0, a1, [
       [[R - 0.04, 0], [R - 0.04, 0.15], [-1, 0]],
       [[R - 0.04, 0.15], [R, 0.15], [0, 1]],
@@ -591,6 +677,12 @@ function holdWall(of, arcs) {
       [[R, 2.42], [R - 0.09, 2.42], [0, -1]],
       [[R - 0.09, 2.5], [R, ROOF], [-0.7, -0.7]],
     ]);
+    sweep(of('edge'), a0, a1, [[[R - 0.048, 0.98], [R - 0.048, 0.993], [-1, 0]]]);
+    for (const y of [0.32, 0.39]) sweep(of('pipe'), a0 + 0.015, a1 - 0.015, [
+      [[R - 0.012, y - 0.018], [R - 0.051, y - 0.012], [-0.5, -0.6]],
+      [[R - 0.051, y - 0.012], [R - 0.051, y + 0.012], [-1, 0]],
+      [[R - 0.051, y + 0.012], [R - 0.012, y + 0.018], [-0.5, 0.6]],
+    ], 0.11);
     const n = Math.max(1, Math.round(((a1 - a0) * R) / 0.75));
     for (let k = 0; k <= n; k += 1) {
       const b = a0 + ((a1 - a0) * k) / n;
@@ -606,10 +698,29 @@ const CLEAR_OF = [];
 // the far side's opening, a pilaster either side joining the collar to the round wall, the lintel
 // over it to the ceiling, and the deck and ceiling out to the collar.
 function holdDoor(of, d) {
-  ringDoor({ rib: of('rib'), strip: of('strip') }, d.at, d.facing, RING);
+  ringDoor({ rib: of('white'), strip: of('strip') }, d.at, d.facing, RING);
   const { u, w } = doorAxes(d);
   const toHold = w.map((v) => -v);
   const pt = (du, v, dw) => doorPoint(d, du, v, dw);
+  const { c, r } = ringShape(RING);
+  const start = -Math.asin(c / r);
+  const finish = P - start;
+  const arc = (a, radius, z) => pt(Math.cos(a) * radius, Math.max(0, c + Math.sin(a) * radius), z);
+  // A narrow raised casting on the hold face and a dark inset seam inside the lit track.
+  for (let i = 0; i < 40; i += 1) {
+    const [a, b] = [start + (finish - start) * i / 40, start + (finish - start) * (i + 1) / 40];
+    for (const [inner, outer, depth0, depth1, material] of [
+      [0.108, 0.145, -0.252, -0.268, 'edge'],
+      [0.145, 0.2, -0.268, -0.223, 'panel'],
+    ]) {
+      quad(of(material), [arc(a, r + inner, depth0), arc(b, r + inner, depth0), arc(b, r + outer, depth1), arc(a, r + outer, depth1)], toHold);
+    }
+  }
+  for (const angle of [0.04, P - 0.04]) {
+    const [x, y, z] = arc(angle, r + 0.19, -0.29);
+    block(of('edge'), [x, y, z], [u, UP, w], [0.068, 0.042, 0.035]);
+    block(of('panel'), [x - 0.039 * w[0], y, z - 0.039 * w[2]], [u, UP, w], [0.041, 0.024, 0.009]);
+  }
   // The bulkhead, facing the hold, round the far side's opening.
   const { half, roof } = d.far;
   const bulk = (u0, u1, v0, v1) => quad(of('rib'), [pt(u0, v0, FAR_FACE), pt(u1, v0, FAR_FACE), pt(u1, v1, FAR_FACE), pt(u0, v1, FAR_FACE)], toHold);
@@ -618,22 +729,23 @@ function holdDoor(of, d) {
   bulk(-half, half, roof, CUT.high);
   // The pilasters either side, each from the round wall's end to the collar's edge.
   const ends = [-1, 1].map((s) => {
-    const e = pt(s * EDGE, 0, -COLLAR);
+    const setback = d.id === 'd-aft' && s === 1 ? 0.09 : 0;
+    const e = pt(s * EDGE, 0, -COLLAR - setback);
     const outer = pt(s * (EDGE + PIER), 0, -COLLAR);
     const a = at(bearingOf(outer[0], outer[2]), R, 0);
     const long = Math.hypot(e[0] - a[0], e[2] - a[2]);
     const dir = long > 0.05 ? [(e[0] - a[0]) / long, 0, (e[2] - a[2]) / long] : toHold;
     const mid = long > 0.05 ? [(a[0] + e[0]) / 2, ROOF / 2, (a[2] + e[2]) / 2] : [e[0], ROOF / 2, e[2]];
-    block(of('rib'), mid, [dir, UP, [-dir[2], 0, dir[0]]], [Math.max(long, 0.1) / 2 + PIER, ROOF / 2, PIER]);
+    block(of('panel'), mid, [dir, UP, [-dir[2], 0, dir[0]]], [Math.max(long, 0.1) / 2 + PIER, ROOF / 2, PIER]);
     return { a, e: pt(s * (EDGE + PIER), 0, FAR_FACE + 0.08) };
   });
   // The lintel over the collar, up to the ceiling.
-  block(of('rib'), pt(0, (CUT.high + ROOF) / 2 + 0.01, 0), [u, UP, w], [EDGE + PIER, (ROOF - CUT.high) / 2 + 0.02, 0.22]);
+  block(of('panel'), pt(0, (CUT.high + ROOF) / 2 + 0.01, 0.05), [u, UP, w], [EDGE + PIER, (ROOF - CUT.high) / 2 + 0.02, 0.15]);
   // The deck and the ceiling between the round wall and the collar, out through the bore.
   const outline = [ends[0].a, ends[0].e, ends[1].e, ends[1].a].map((p) => [p[0], p[2]]);
   const middle = [(outline[0][0] + outline[2][0]) / 2, (outline[0][1] + outline[2][1]) / 2];
-  fan(of('deck'), middle, outline, 0, 1);
-  fan(of('ceiling'), middle, outline, ROOF, -1);
+  fan(of('traffic'), middle, outline, -0.006, 1);
+  fan(of('headliner'), middle, outline, ROOF + 0.006, -1);
 }
 
 // The ceiling: flat over the round room, eight beams out from the lamp's housing to the wall; the
@@ -641,11 +753,12 @@ function holdDoor(of, d) {
 function holdCeiling(of) {
   for (let i = 0; i < 64; i += 1) {
     const [b0, b1] = [(i / 64) * TAU, ((i + 1) / 64) * TAU];
-    tri(of('ceiling'), [CX, ROOF, CZ], at(b0, R + 0.06, ROOF), at(b1, R + 0.06, ROOF), [0, -1, 0]);
+    tri(of('headliner'), [CX, ROOF, CZ], at(b0, R + 0.06, ROOF), at(b1, R + 0.06, ROOF), [0, -1, 0]);
   }
   for (let k = 0; k < 8; k += 1) {
     const b = (k + 0.5) * (P / 4);
-    beam(of('rib'), at(b, HOUSING.r + 0.02, ROOF - 0.05), at(b, R - 0.08, ROOF - 0.05), along(b), [0.05, 0.08], ['+v']);
+    beam(of('rib'), at(b, HOUSING.r + 0.02, ROOF - 0.06), at(b, R - 0.08, ROOF - 0.06), along(b), [0.12, 0.06], ['+v']);
+    beam(of('white'), at(b + 0.03, HOUSING.r + 0.19, ROOF - 0.127), at(b + 0.03, R - 0.23, ROOF - 0.127), along(b), [0.021, 0.01], ['+v']);
   }
   octagon(of('panel'), [
     [[HOUSING.r, ROOF], [HOUSING.r, HOUSING.low + 0.06], [1, 0]],
@@ -665,117 +778,144 @@ function holdCeiling(of) {
   }
 }
 
-// The table: the stepped base, the octagonal body with its chamfered top edge, the dark rim, the
-// white ring of its top (lit, in `light`), the hub with the holo's lens; a control panel on four of
-// its faces and two readouts on its rim.
+// The projection table: an open plinth, recessed electronics and a low chamfered work surface.
 function table(of, screens) {
-  const { high, step } = TABLE;
-  const r = TABLE.r;
-  octagon(of('rib'), [[[step, 0], [step, 0.12], [1, 0]], [[step, 0.12], [r + 0.02, 0.12], [0, 1]]]);
-  octagon(of('rust'), [[[step + 0.004, 0.09], [step + 0.004, 0.11], [1, 0]]]);
-  octagon(of('green'), [
-    [[r, 0.12], [r, high - 0.12], [1, 0]],
-    [[r, high - 0.12], [TOP.rim + 0.02, high], [0.7, 0.7]],
-  ]);
-  octagon(of('panel'), [[[TOP.rim + 0.02, high], [TOP.ring, high], [0, 1]]]);
-  octagon(of('disc'), [[[TOP.ring, high + 0.002], [TOP.hub, high + 0.002], [0, 1]]]);
-  octagon(of('rib'), [[[TOP.ring, high], [TOP.ring, high + 0.002], [-1, 0]]]);
+  const { high, r } = TABLE;
   octagon(of('rib'), [
-    [[TOP.hub, high + 0.004], [TOP.hub, TOP.hubTop], [1, 0]],
-    [[TOP.hub, TOP.hubTop], [0.22, TOP.hubTop], [0, 1]],
+    [[1.06, 0], [1.06, 0.06], [1, 0]],
+    [[1.06, 0.06], [0.88, 0.09], [0.5, 1]],
+    [[0.82, 0.08], [0.82, 0.48], [1, 0]],
   ]);
-  // Seams round the body and lamps at its foot.
-  octagon(of('rib'), [[[r + 0.004, 0.42], [r + 0.004, 0.445], [1, 0]]]);
+  octagon(of('gunmetal'), [
+    [[0.88, 0.27], [0.98, 0.34], [1, -1]],
+    [[0.98, 0.34], [r, 0.40], [1, 0]],
+    [[r, 0.40], [r, high - 0.18], [1, 0]],
+  ]);
+  octagon(of('bulkhead'), [
+    [[r, high - 0.18], [TOP.rim, high], [0.6, 1]],
+    [[TOP.rim, high], [TOP.ring, high], [0, 1]],
+  ]);
+  octagon(of('rib'), [
+    [[TOP.ring, high], [TOP.hub, high], [0, 1]],
+  ]);
+  sweep(of('disc'), 0, TAU, [[[0.63, high + 0.002], [0.49, high + 0.002], [0, 1]]], 0.11);
+  sweep(of('edge'), 0, TAU, [
+    [[0.645, high + 0.004], [0.63, high + 0.004], [0, 1]],
+    [[0.489, high + 0.004], [0.47, high + 0.004], [0, 1]],
+  ], 0.11);
+  octagon(of('rust'), [[[TOP.hub, high + 0.004], [0.28, TOP.hubTop], [1, 0.6]]]);
+  octagon(of('edge'), [[[0.28, TOP.hubTop], [0.2, TOP.hubTop], [0, 1]]]);
+  drum(of('console'), CX, CZ, 0.225, high, TOP.hubTop - 0.004, 24);
   for (let k = 0; k < 8; k += 1) {
     const b = k * (P / 4);
-    const n = [Math.sin(b), 0, Math.cos(b)];
-    const c = (rr, y) => [CX + n[0] * rr, y, CZ + n[2] * rr];
-    // A panel on the four faces square to the room, a vent on the others.
-    if (k % 2 === 0) {
-      face(screens, k % 4 === 0 ? 'buttons' : 'readout', c(r + 0.006, 0.6), n, 0.58, 0.29);
-      block(of('rib'), c(r + 0.002, 0.6), [[n[2], 0, -n[0]], UP, n], [0.32, 0.17, 0.002]);
-    } else {
-      for (let j = 0; j < 4; j += 1) block(of('console'), c(r + 0.004, 0.24 + j * 0.05), [[n[2], 0, -n[0]], UP, n], [0.25, 0.012, 0.004]);
-    }
-    block(of('amber'), c(step - 0.04, 0.125), [[n[2], 0, -n[0]], UP, n], [0.06, 0.006, 0.02], ['-v']);
+    const n = inward(b).map((v) => -v);
+    const u = along(b);
+    const pt = (r, y) => at(b, r, y);
+    // Isolated feet and a service cassette below each chamfer.
+    block(of('panel'), pt(0.89, 0.2), [u, UP, n], [0.095, 0.112, 0.065]);
+    block(of('edge'), pt(0.955, 0.18), [u, UP, n], [0.067, 0.038, 0.006]);
+    block(of('rib'), pt(r + 0.002, 0.485), [u, UP, n], [0.304, 0.078, 0.009]);
+    face(screens, k % 2 ? 'equipment' : k % 4 ? 'readout' : 'buttons', pt(r + 0.013, 0.485), n, 0.56, 0.122);
+    for (const side of [-1, 1]) block(of('edge'), at(b + side * 0.346, 1.02, 0.542), [u, UP, n], [0.016, 0.021, 0.012]);
+    if (k % 2) continue;
+    const built = k === 0 || k === 4;
+    const tilt = 0.94;
+    const normal = [n[0] * Math.cos(tilt), Math.sin(tilt), n[2] * Math.cos(tilt)];
+    const slope = [-n[0] * Math.sin(tilt), Math.cos(tilt), -n[2] * Math.sin(tilt)];
+    const centre = pt(0.876, high - 0.078);
+    block(of('rib'), centre, [u, normal, slope], [0.164, 0.012, 0.073]);
+    face(screens, built ? 'rim' : 'rim2', centre.map((v, i) => v + normal[i] * 0.013), n, 0.285, 0.114, tilt);
   }
-  // The rim readouts, port and starboard, on little angled stands.
-  for (const [s, cell] of [[1, 'rim'], [-1, 'rim2']]) {
-    const b = s * (P / 2);
-    const n = [Math.sin(b), 0, Math.cos(b)];
-    const c = (rr, y) => [CX + n[0] * rr, y, CZ + n[2] * rr];
-    block(of('rib'), c(0.86, high + 0.06), [[n[2], 0, -n[0]], unit([n[0] * 0.5, 1, n[2] * 0.5]), n], [0.16, 0.06, 0.07]);
-    face(screens, cell, c(0.92, high + 0.085), n, 0.26, 0.11, 0.5);
-  }
-  return { r, high };
 }
 
-// The bench wrapping the table's aft side: the body grey-green, panelled down its outer face, the
-// seat pad, a raised lip along its back, a dark red-brown trim line, closed ends.
+// Three upholstered stations sit inside a curved metal back, keeping the outer walk lane clear.
 function bench(of) {
   const { r0, r1, a0, a1, seat } = BENCH;
   sweep(of('green'), a0, a1, [
-    [[r0, 0.02], [r0, seat - 0.05], [-1, 0]],
-    [[r0, seat - 0.05], [r0 + 0.04, seat], [-0.7, 0.7]],
-    [[r1 - 0.12, seat + 0.17], [r1, seat + 0.17], [0, 1]],
-    [[r1, seat + 0.17], [r1, 0.02], [1, 0]],
-  ], 0.045);
-  sweep(of('panel'), a0, a1, [
-    [[r0 + 0.04, seat], [r1 - 0.14, seat], [0, 1]],
-    [[r1 - 0.14, seat], [r1 - 0.12, seat + 0.17], [-1, 0.2]],
-  ], 0.045);
-  sweep(of('rib'), a0, a1, [[[r0 - 0.004, 0], [r0 - 0.004, 0.06], [-1, 0]], [[r1 + 0.004, 0.06], [r1 + 0.004, 0], [1, 0]]], 0.045);
-  sweep(of('rust'), a0, a1, [[[r1 + 0.005, seat + 0.09], [r1 + 0.005, seat + 0.12], [1, 0]]], 0.045);
-  const n = Math.round(((a1 - a0) * r1) / 0.42);
-  for (let k = 1; k < n; k += 1) {
-    const b = a0 + ((a1 - a0) * k) / n;
-    block(of('rib'), at(b, r1 + 0.006, (seat + 0.2) / 2), [along(b), UP, inward(b)], [0.012, (seat + 0.08) / 2, 0.006]);
-    block(of('rib'), at(b, (r0 + r1 - 0.14) / 2, seat + 0.003), [along(b), UP, inward(b)], [0.008, 0.004, (r1 - 0.14 - r0) / 2 - 0.02], ['-v']);
+    [[r0 + 0.035, 0.035], [r0 + 0.035, seat - 0.07], [-1, 0]],
+    [[r0 + 0.035, seat - 0.07], [r0 + 0.09, seat - 0.03], [-1, 0.7]],
+    [[r1 - 0.035, 0.045], [r1, 0.12], [1, -0.5]],
+    [[r1, 0.12], [r1, seat + 0.11], [1, 0]],
+    [[r1, seat + 0.11], [r1 - 0.035, seat + 0.15], [1, 0.6]],
+    [[r1 - 0.035, seat + 0.15], [r1 - 0.13, seat + 0.15], [0, 1]],
+    [[r1 - 0.13, seat + 0.15], [r1 - 0.14, seat - 0.03], [-1, 0]],
+  ], 0.075);
+  sweep(of('rib'), a0, a1, [
+    [[r0 + 0.045, 0], [r0 + 0.03, 0.09], [-1, 0]],
+    [[r1 - 0.03, 0.06], [r1 - 0.033, 0], [1, 0]],
+  ], 0.075);
+  sweep(of('rust'), a0, a1, [[[r1 + 0.003, seat + 0.05], [r1 + 0.003, seat + 0.094], [1, 0]]], 0.075);
+  sweep(of('edge'), a0, a1, [[[r1 + 0.004, seat + 0.095], [r1 + 0.004, seat + 0.105], [1, 0]]], 0.075);
+  for (let k = 0; k < 3; k += 1) {
+    const angle = (a1 - a0) / 3;
+    const a = a0 + k * angle + 0.018;
+    const b = a + angle - 0.032;
+    sweep(of('leather'), a, b, [
+      [[r0 + 0.048, seat - 0.055], [r0 + 0.077, seat], [-1, 0.75]],
+      [[r0 + 0.077, seat], [r1 - 0.14, seat], [0, 1]],
+    ], 0.065);
+    const mid = (a + b) / 2;
+    sweep(of('leather'), mid - 0.145, mid + 0.145, [
+      [[r1 - 0.145, seat], [r1 - 0.115, seat + 0.34], [-1, 0]],
+      [[r1 - 0.115, seat + 0.34], [r1 - 0.059, seat + 0.355], [0, 1]],
+      [[r1 - 0.059, seat + 0.355], [r1 - 0.044, seat + 0.13], [1, 0]],
+    ], 0.057);
+    for (const end of [mid - 0.147, mid + 0.147]) {
+      block(of('rust'), at(end, r1 - 0.093, seat + 0.237), [along(end), UP, inward(end)], [0.011, 0.108, 0.035]);
+    }
+    for (const end of [a, b]) {
+      block(of('edge'), at(end, r1 + 0.002, 0.29), [along(end), UP, inward(end)], [0.007, 0.175, 0.003]);
+    }
   }
-  // The closed ends: the bench's section, fanned from its foot.
-  const section = [[r0, 0], [r1, 0], [r1, seat + 0.17], [r1 - 0.12, seat + 0.17], [r0 + 0.04, seat], [r0, seat - 0.05]];
-  for (const [b, s] of [[a0, -1], [a1, 1]]) {
-    const out = along(b).map((v) => s * v);
-    for (let i = 1; i < section.length - 1; i += 1) tri(of('green'), at(b, section[0][0], section[0][1]), at(b, section[i][0], section[i][1]), at(b, section[i + 1][0], section[i + 1][1]), out);
+  for (const b of [a0, a1]) {
+    block(of('panel'), at(b, (r0 + r1) / 2 + 0.015, 0.215), [along(b), UP, inward(b)], [0.018, 0.215, 0.21], ['-v']);
+    block(of('rust'), at(b, r1 - 0.08, seat + 0.038), [along(b), UP, inward(b)], [0.018, 0.112, 0.061]);
   }
 }
 
-// The workstation against the forward-port wall (25, 27): the counter, its top and kick recess,
-// the riser with the cyan monitor, a keyboard, the angled reader at its aft end, a cabinet above.
+// The perimeter station has a continuous worktop, a knee recess and a compact pedestal seat.
 function workstation(of, screens) {
   const b = WORK.turn;
   const [wx, wz] = WORK.at;
   const u = along(b);
-  const n = inward(b);                              // its front faces the middle of the hold
-  const o = [-n[0], 0, -n[2]];
+  const n = inward(b);
+  const o = n.map((v) => -v);
   const pt = (du, y, dw) => [wx + u[0] * du + o[0] * dw, y, wz + u[2] * du + o[2] * dw];
   const box = (into, du, y, dw, half, skip) => block(into, pt(du, y, dw), [u, UP, o], half, skip);
-  const [hu, hw] = WORK.half;
-  const top = WORK.high;
-  box(of('green'), 0, (top - 0.05 + 0.1) / 2, 0.03, [hu, (top - 0.15) / 2, hw - 0.03]);
-  box(of('rib'), 0, 0.05, 0.08, [hu - 0.02, 0.05, hw - 0.08], ['-v']);
-  box(of('panel'), 0, top - 0.03, 0, [hu + 0.02, 0.03, hw + 0.01]);
-  for (const du of [-0.5, -0.1, 0.3]) box(of('rib'), du, 0.5, -hw + 0.002, [0.012, 0.32, 0.006]);
-  box(of('rust'), 0, top - 0.065, -hw - 0.006, [hu, 0.008, 0.004]);
-  // The riser and its monitor, the cabinet over them: short of the port end, clear of the ring.
-  const [r0, r1] = [-hu + 0.08, 0.5];
-  box(of('panel'), (r0 + r1) / 2, (top + 1.95) / 2, hw - 0.05, [(r1 - r0) / 2, (1.95 - top) / 2, 0.05]);
-  box(of('rib'), -0.15, 1.36, hw - 0.12, [0.36, 0.25, 0.03]);
-  face(screens, 'monitor', pt(-0.15, 1.36, hw - 0.155), n, 0.64, 0.44);
-  box(of('rib'), (r0 + r1) / 2, 2.2, 0.17, [(r1 - r0) / 2, 0.2, 0.13]);
-  box(of('door'), (r0 + r1) / 2, 2.2, 0.035, [(r1 - r0) / 2 - 0.03, 0.17, 0.006]);
-  for (const du of [r0 + 0.32, (r0 + r1) / 2, r1 - 0.32]) box(of('chrome'), du, 2.06, 0.025, [0.05, 0.012, 0.012]);
-  box(of('blue'), 0.35, 1.7, hw - 0.105, [0.06, 0.012, 0.004]);
-  box(of('amber'), 0.35, 1.64, hw - 0.105, [0.06, 0.012, 0.004]);
-  // The keyboard on the counter.
-  box(of('console'), -0.15, top + 0.015, -0.08, [0.32, 0.015, 0.1], ['-v']);
-  for (let i = 0; i < 10; i += 1) box(of(['blue', 'amber', 'red', 'blue', 'strip'][i % 5]), -0.42 + i * 0.06, top + 0.032, -0.12, [0.018, 0.003, 0.018], ['-v']);
-  // The reader on its angled stand at the port end (27).
-  box(of('rib'), 0.6, top + 0.06, -0.02, [0.12, 0.06, 0.12]);
-  const tilt = 0.6;
-  const c = pt(0.6, top + 0.17, -0.04);
-  block(of('console'), c, [u, unit([n[0] * Math.sin(tilt), Math.cos(tilt), n[2] * Math.sin(tilt)]), unit([n[0] * Math.cos(tilt), -Math.sin(tilt), n[2] * Math.cos(tilt)])], [0.15, 0.015, 0.12]);
-  face(screens, 'reader', [c[0] + n[0] * 0.011, c[1] + 0.017, c[2] + n[2] * 0.011], n, 0.24, 0.18, P / 2 - tilt);
+  const top = 0.82;
+  box(of('rib'), 0.02, 0.05, 0.09, [0.86, 0.05, 0.27], ['-v']);
+  box(of('green'), -0.27, 0.43, 0.045, [0.56, 0.35, 0.24], ['-v']);
+  box(of('panel'), 0.76, 0.27, 0.06, [0.082, 0.23, 0.24], ['-v']);
+  box(of('rib'), 0.48, 0.29, 0.24, [0.24, 0.23, 0.052]);
+  box(of('white'), -0.255, top - 0.027, 0.031, [0.59, 0.027, 0.312]);
+  box(of('rust'), -0.255, top - 0.071, -0.277, [0.57, 0.019, 0.012]);
+  box(of('rib'), -0.28, 0.39, -0.202, [0.38, 0.14, 0.016]);
+  face(screens, 'equipment', pt(-0.28, 0.39, -0.223), n, 0.69, 0.232);
+  for (const x of [-0.73, 0.79]) box(of('edge'), x, 0.35, -0.197, [0.014, 0.175, 0.05]);
+
+  const [sx, , sz] = pt(0.51, 0, -0.165);
+  drum(of('rib'), sx, sz, 0.19, 0.006, 0.053, 12);
+  drum(of('pipe'), sx, sz, 0.044, 0.051, 0.4, 10);
+  box(of('rib'), 0.51, 0.412, -0.165, [0.2, 0.028, 0.14]);
+  box(of('leather'), 0.51, 0.451, -0.165, [0.189, 0.022, 0.127]);
+  box(of('white'), 0.51, 0.633, -0.31, [0.179, 0.158, 0.026]);
+  box(of('leather'), 0.51, 0.653, -0.305, [0.163, 0.131, 0.034]);
+  for (const x of [0.386, 0.51, 0.634]) box(of('cloth'), x, 0.653, -0.342, [0.004, 0.107, 0.003]);
+
+  // Instrument fascia and raked console above the cabinet.
+  box(of('gunmetal'), 0.04, 1.108, 0.386, [0.79, 0.30, 0.055]);
+  box(of('rib'), 0.035, 1.212, 0.238, [0.265, 0.214, 0.069]);
+  face(screens, 'monitor', pt(0.035, 1.212, 0.162), n, 0.47, 0.365);
+  box(of('rib'), 0.55, 1.185, 0.277, [0.204, 0.141, 0.05]);
+  face(screens, 'readout', pt(0.55, 1.185, 0.223), n, 0.365, 0.212);
+  box(of('rib'), -0.468, 1.096, 0.252, [0.16, 0.165, 0.059]);
+  face(screens, 'buttons', pt(-0.468, 1.096, 0.19), n, 0.27, 0.235);
+  box(of('rib'), -0.25, top + 0.023, -0.072, [0.54, 0.023, 0.126], ['-v']);
+  face(screens, 'buttons', pt(-0.32, top + 0.049, -0.077), n, 0.64, 0.18, P / 2);
+  face(screens, 'reader', pt(0.145, top + 0.049, -0.077), n, 0.21, 0.17, P / 2);
+  box(of('rust'), 0.03, 1.445, 0.332, [0.82, 0.022, 0.07]);
+  box(of('rib'), 0.036, 1.481, 0.288, [0.801, 0.019, 0.075]);
+  for (const x of [-0.59, -0.2, 0.2, 0.59]) box(of('pale'), x, 1.461, 0.225, [0.14, 0.005, 0.016]);
 }
 
 // The wall's fittings between the doorways: cyan linked-circle panels, the blue sensors screen in
@@ -783,20 +923,19 @@ function workstation(of, screens) {
 // stands over it.
 const FITTINGS = {
   circles: [
-    { b: -26 * D, count: 2, vertical: true, y: 1.55 },
-    { b: 126 * D, count: 2, vertical: false, y: 1.72 },
-    { b: -144 * D, count: 2, vertical: true, y: 1.55 },
+    { b: -26 * D, vertical: true, y: 1.55 },
+    { b: 126 * D, vertical: false, y: 1.72 },
+    { b: -144 * D, vertical: true, y: 1.55 },
   ],
   screen: { b: -126 * D, y: 1.48 },
   pipes: [143 * D, 146.5 * D],
 };
 for (const { b, vertical } of FITTINGS.circles) CLEAR_OF.push([b - (vertical ? 0.12 : 0.18), b + (vertical ? 0.12 : 0.18)]);
 CLEAR_OF.push([FITTINGS.screen.b - 0.14, FITTINGS.screen.b + 0.14], [FITTINGS.pipes[0] - 0.05, FITTINGS.pipes[1] + 0.05]);
-function holdFittings(zone, of, screens) {
-  for (const { b, count, vertical, y } of FITTINGS.circles) {
-    const [x, , z] = at(b, R - 0.04, 0);
-    circlePanel(zone, count, { vertical, x, y, z, ry: b + P });
-    onWall(of('rib'), b, 0.018, y, vertical ? [0.27, 0.45, 0.018] : [0.45, 0.27, 0.018]);
+function holdFittings(of, screens) {
+  for (const { b, vertical, y } of FITTINGS.circles) {
+    onWall(of('rib'), b, 0.033, y, vertical ? [0.27, 0.45, 0.028] : [0.45, 0.27, 0.028]);
+    face(screens, vertical ? 'circlesV' : 'circlesH', at(b, R - 0.063, y), inward(b), vertical ? 0.46 : 0.8, vertical ? 0.8 : 0.46);
   }
   const { b, y } = FITTINGS.screen;
   onWall(of('rib'), b, 0.05, y, [0.36, 0.29, 0.05]);
@@ -805,6 +944,10 @@ function holdFittings(zone, of, screens) {
   for (const pb of FITTINGS.pipes) {
     rod(of('pipe'), at(pb, R - 0.09, 0), at(pb, R - 0.09, ROOF), 0.055, 8);
     for (const py of [0.4, 1.3, 2.1]) onWall(of('rib'), pb, 0.06, py, [0.08, 0.03, 0.06]);
+  }
+  for (const b of [101 * D, 159 * D, -120 * D, -40 * D]) {
+    block(of('rib'), at(b, 2.59, 0.007), [along(b), UP, inward(b)], [0.224, 0.006, 0.133], ['-v']);
+    face(screens, 'service', at(b, 2.59, 0.014), inward(b), 0.42, 0.234, P / 2);
   }
 }
 
@@ -834,11 +977,11 @@ const STORE_ROOF = STORE_PLAN.map((p, i) => (i === 0 || i === STORE_PLAN.length 
 // The compartment: its deck, walls and ceiling; the doorway's frame on the hold's side and the
 // hold's wall over it; the rack of shelves along the outboard wall with cases and drums on them; a
 // stack of crates against the forward wall.
-function storage(of) {
-  fan(of('deck'), STORE_MID, STORE_PLAN, 0, 1);
-  fan(of('ceiling'), STORE_MID, STORE_ROOF, STORE.roof, -1);
+function storage(of, screens) {
+  fan(of('traffic'), STORE_MID, STORE_PLAN, 0, 1);
+  fan(of('headliner'), STORE_MID, STORE_ROOF, STORE.roof, -1);
   for (let i = 0; i < STORE_PLAN.length - 1; i += 1) {
-    wallBetween(of('wall'), STORE_PLAN[i], STORE_PLAN[i + 1], 0.12, STORE.roof, STORE_MID);
+    wallBetween(of('bulkhead'), STORE_PLAN[i], STORE_PLAN[i + 1], 0.12, STORE.roof, STORE_MID);
     wallBetween(of('rib'), STORE_PLAN[i], STORE_PLAN[i + 1], 0, 0.12, STORE_MID);
   }
   // The hold's wall over the doorway, on both its faces.
@@ -851,6 +994,7 @@ function storage(of) {
   for (const s of [-1, 1]) {
     const jb = b + (s * (STORE_DOOR.half + 0.05)) / R;
     onWall(of('rib'), jb, 0.03, STORE_DOOR.high / 2, [0.06, STORE_DOOR.high / 2, 0.04]);
+    onWall(of('edge'), jb, 0.071, STORE_DOOR.high / 2, [0.009, STORE_DOOR.high / 2, 0.008]);
     onWall(of('rib'), b + (s * (STORE_DOOR.half + 0.002)) / R, 0.03, STORE_DOOR.high / 2, [0.004, STORE_DOOR.high / 2, 0.042]);
   }
   onWall(of('rib'), b, 0.03, STORE_DOOR.high + 0.06, [STORE_DOOR.half + 0.11, 0.06, 0.04]);
@@ -859,7 +1003,10 @@ function storage(of) {
   const [z0, z1] = SHELF.z;
   for (const x of [x0 + 0.02, x1 - 0.02]) for (const z of [z0 + 0.02, z1 - 0.02]) cube(of('gunmetal'), 0.04, SHELF.high, 0.04, x, SHELF.high / 2, z, ['-v', '+v']);
   const levels = [0.1, 0.55, 1.0, 1.45, 1.92];
-  for (const y of levels) cube(of('gunmetal'), x1 - x0, 0.03, z1 - z0, (x0 + x1) / 2, y, (z0 + z1) / 2);
+  for (const y of levels) {
+    cube(of('gunmetal'), x1 - x0, 0.03, z1 - z0, (x0 + x1) / 2, y, (z0 + z1) / 2);
+    cube(of('edge'), 0.008, 0.012, z1 - z0 - 0.05, x1, y, (z0 + z1) / 2);
+  }
   levels.slice(0, -1).forEach((y, level) => {
     let z = z0 + 0.06;
     for (let i = 0; z < z1 - 0.15; i += 1) {
@@ -870,11 +1017,14 @@ function storage(of) {
       const front = (x0 + x1) / 2 + 0.02 + w / 2;
       if (z + d > z1 - 0.05) break;
       if (hash(k + 17) > 0.72) {
-        drum(of('drum'), (x0 + x1) / 2, z + d / 2, Math.min(d, w) / 2 - 0.01, y + 0.015, y + 0.015 + h + 0.06, 10);
+        const r = Math.min(d, w) / 2 - 0.01;
+        drum(of('drum'), (x0 + x1) / 2, z + d / 2, r, y + 0.015, y + 0.015 + h + 0.06, 10);
+        drum(of('edge'), (x0 + x1) / 2, z + d / 2, r + 0.006, y + h + 0.049, y + h + 0.064, 10, false);
       } else {
         const kind = ['crate', 'green', 'crate', 'white'][Math.floor(hash(k + 29) * 4)];
         cube(of(kind), w, h, d, front - w / 2, y + 0.015 + h / 2, z + d / 2, ['-v']);
-        cube(of('rust'), 0.004, 0.03, d * 0.6, front + 0.002, y + 0.015 + h * 0.7, z + d / 2);
+        cube(of('rib'), 0.012, 0.018, d * 0.9, front + 0.003, y + 0.015 + h * 0.7, z + d / 2);
+        cube(of('rust'), 0.009, 0.025, d * 0.16, front + 0.009, y + 0.015 + h * 0.7, z + d / 2);
       }
       z += d + 0.04;
     }
@@ -889,6 +1039,7 @@ function storage(of) {
   crate(0.4, 0.46, 0.24, -3.19, 0, zc);
   crate(0.3, 0.4, 0.24, -2.84, 0, zc);
   crate(0.32, 0.3, 0.22, -3.2, 0.46, zc);
+  face(screens, 'service', [-3.18, 0.613, zc - 0.115], [0, 0, -1], 0.185, 0.082);
 }
 
 ///////////////
@@ -909,31 +1060,62 @@ function stretches(list, side) {
   return runs.map(([a, b]) => [Math.min(side * a, side * b), Math.max(side * a, side * b)]);
 }
 
+function serviceMouth(of, screens, door) {
+  const [x, , z] = door.at;
+  const [w, h] = door.span;
+  const [a, b] = [x - w / 2, x + w / 2];
+  const depth = 0.22;
+  atY(of('traffic'), 0, a, b, z - depth, z, 1);
+  atY(of('headliner'), h, a, b, z - depth, z, -1);
+  for (const [side, edge] of [[1, a], [-1, b]]) {
+    atX(of('rib'), edge, z - depth, z, 0, h, side);
+    cube(of('rib'), 0.085, h, 0.04, edge - side * 0.043, h / 2, z + 0.007);
+    cube(of('edge'), 0.014, h - 0.14, 0.012, edge - side * 0.013, h / 2, z + 0.033);
+  }
+  cube(of('rust'), w + 0.17, 0.12, 0.055, x, h + 0.06, z + 0.009);
+  cube(of('rib'), 0.53, 0.048, 0.018, x, h + 0.065, z + 0.04);
+  cube(of('pale'), 0.45, 0.012, 0.01, x, h + 0.063, z + 0.052);
+  if (serviceIsOpen(door)) return;
+  // The recess remains sealed until the adjoining piece supplies the service passage.
+  cube(of('door'), w, h, 0.035, x, h / 2, z - depth);
+  cube(of('rib'), w - 0.1, 0.037, 0.014, x, 0.63, z - depth + 0.025);
+  cube(of('rib'), w - 0.1, 0.037, 0.014, x, 1.56, z - depth + 0.025);
+  face(screens, 'equipment', [x, 1.12, z - depth + 0.02], Z, 0.7, 0.3);
+}
+
 // One arm: its deck, its walls round their openings with their bands and ribs, its end wall with
 // the gun's closed access hatch, its ceiling with beams and bar lamps, a pipe run along the aft
 // wall, cyan circle panels and the wall console by the hold's doorway.
-function arm(zone, of, screens, side) {
+function arm(of, screens, side) {
   const x1 = side * ARMS.to;
+  const service = SERVICE[side];
+  const [sx] = service.at;
+  const [sw, sh] = service.span;
+  const rear = [[sx - sw / 2, sx + sw / 2, sh]];
   const [lo, hi] = [Math.min(side * (R - 0.3), x1), Math.max(side * (R - 0.3), x1)];
-  atY(of('deck'), 0, lo, hi, AFT, FORE, 1);
+  atY(of('traffic'), 0, lo, hi, AFT, FORE, 1);
+  atY(of('grate'), 0.004, lo, hi, ARMS.z - 0.23, ARMS.z + 0.23, 1);
   const [wlo, whi] = [Math.min(side * ARM_FROM, x1), Math.max(side * ARM_FROM, x1)];
-  atY(of('ceiling'), ARMS.roof, wlo, whi, AFT, FORE, -1);
-  for (const [z, facing, list] of [[FORE, -1, OPENINGS[side]], [AFT, 1, []]]) {
+  atY(of('headliner'), ARMS.roof, wlo, whi, AFT, FORE, -1);
+  for (const [z, facing, list] of [[FORE, -1, OPENINGS[side]], [AFT, 1, rear]]) {
     for (const [a, b] of stretches(list, side)) {
-      atZ(of('wall'), z, a, b, 0.15, ARMS.roof, facing);
+      atZ(of('bulkhead'), z, a, b, 0.15, ARMS.roof, facing);
       atZ(of('rib'), z + facing * 0.03, a, b, 0, 0.15, facing);
-      atZ(of('rib'), z + facing * 0.012, a, b, 0.95, 1.0, facing);
+      atZ(of('rust'), z + facing * 0.008, a, b, 0.36, 0.58, facing);
+      atZ(of('edge'), z + facing * 0.012, a, b, 0.95, 0.972, facing);
       atZ(of('rib'), z + facing * 0.02, a, b, 2.1, 2.16, facing);
       for (const y of [0.15, 2.16]) atY(of('rib'), y, a, b, Math.min(z, z + facing * (y < 1 ? 0.03 : 0.02)), Math.max(z, z + facing * (y < 1 ? 0.03 : 0.02)), 1);
     }
-    for (const [a, b, top] of list) if (top < ARMS.roof) atZ(of('wall'), z, Math.min(a, b), Math.max(a, b), top, ARMS.roof, facing);
+    for (const [a, b, top] of list) if (top < ARMS.roof) atZ(of('bulkhead'), z, Math.min(a, b), Math.max(a, b), top, ARMS.roof, facing);
   }
+  serviceMouth(of, screens, service);
   // The ribs up the walls clear of the openings, the beams across the ceiling, the bar lamps.
-  const panels = { fore: side > 0 ? [[4.55 - 0.5, 4.55 + 0.5, 0]] : [], aft: [[side * (6.1 - 0.66), side * (6.1 + 0.66), 0]] };
+  const panelX = side * 7.6;
+  const panels = { fore: side > 0 ? [[4.05, 5.05]] : [], aft: [[panelX - 0.66, panelX + 0.66]] };
   for (const rx of RIBS) {
     const x = side * rx;
     cube(of('rib'), 0.12, 0.08, FORE - AFT, x, ARMS.roof - 0.04, ARMS.z, ['+v']);
-    for (const [z, facing, list] of [[FORE, -1, [...OPENINGS[side], ...panels.fore]], [AFT, 1, panels.aft]]) {
+    for (const [z, facing, list] of [[FORE, -1, [...OPENINGS[side], ...panels.fore]], [AFT, 1, [...rear, ...panels.aft]]]) {
       if (list.some(([a, b]) => x > Math.min(a, b) - 0.12 && x < Math.max(a, b) + 0.12)) continue;
       cube(of('rib'), 0.1, ARMS.roof - 0.08, 0.05, x, (ARMS.roof - 0.08) / 2, z + facing * 0.025, [facing > 0 ? '-w' : '+w']);
     }
@@ -944,20 +1126,22 @@ function arm(zone, of, screens, side) {
   atX(of('wall'), x1, AFT, FORE, 0.15, ARMS.roof, -side);
   atX(of('rib'), x1 - side * 0.03, AFT, FORE, 0, 0.15, -side);
   block(of('rib'), [x1 - side * 0.03, 1.05, ARMS.z], [X, UP, Z], [0.03, 0.9, 0.52]);
-  block(of('rib'), [x1 - side * 0.065, 1.05, ARMS.z], [X, UP, Z], [0.01, 0.82, 0.44]);
-  for (const y of [0.55, 1.05, 1.55]) block(of('rib'), [x1 - side * 0.078, y, ARMS.z], [X, UP, Z], [0.004, 0.012, 0.4]);
+  block(of('green'), [x1 - side * 0.065, 1.05, ARMS.z], [X, UP, Z], [0.01, 0.82, 0.44]);
+  for (const y of [0.55, 1.05, 1.55]) block(of('edge'), [x1 - side * 0.078, y, ARMS.z], [X, UP, Z], [0.004, 0.012, 0.4]);
   rod(of('chrome'), [x1 - side * 0.09, 1.05, ARMS.z - 0.16], [x1 - side * 0.09, 1.05, ARMS.z + 0.16], 0.018, 6);
   rod(of('chrome'), [x1 - side * 0.09, 0.89, ARMS.z], [x1 - side * 0.09, 1.21, ARMS.z], 0.018, 6);
   // The pipes along the top of the aft wall, on brackets.
   const [p0, p1] = [side * (R + 0.3), side * (ARMS.to - 0.1)];
   rod(of('pipe'), [p0, 2.3, AFT + 0.1], [p1, 2.3, AFT + 0.1], 0.04, 8);
   rod(of('pipe'), [p0, 2.2, AFT + 0.14], [p1, 2.2, AFT + 0.14], 0.025, 8);
-  for (let x = R + 0.6; x < ARMS.to - 0.1; x += 1.2) cube(of('rib'), 0.05, 0.18, 0.16, side * x, 2.26, AFT + 0.08);
+  for (let x = R + 0.6; x < ARMS.to - 0.1; x += 1.2) {
+    if (Math.abs(side * x - sx) > sw / 2 + 0.14) cube(of('rib'), 0.05, 0.18, 0.16, side * x, 2.26, AFT + 0.08);
+  }
   // A three-circle panel on the aft wall; a two-circle one on the port arm's forward wall.
-  circlePanel(zone, 3, { x: side * 6.1, y: 1.58, z: AFT + 0.025, ry: 0 });
-  cube(of('rib'), 1.32, 0.56, 0.02, side * 6.1, 1.58, AFT + 0.01);
+  face(screens, 'circlesWide', [panelX, 1.58, AFT + 0.028], Z, 1.14, 0.46);
+  cube(of('rib'), 1.32, 0.56, 0.04, panelX, 1.58, AFT + 0.006);
   if (side > 0) {
-    circlePanel(zone, 2, { x: 4.55, y: 1.58, z: FORE - 0.025, ry: P });
+    face(screens, 'circlesH', [4.55, 1.58, FORE - 0.025], [0, 0, -1], 0.8, 0.46);
     cube(of('rib'), 0.98, 0.56, 0.02, 4.55, 1.58, FORE - 0.01);
   }
   // The wall console by the hold's doorway (29).
@@ -965,6 +1149,8 @@ function arm(zone, of, screens, side) {
   cube(of('rib'), 0.26, 0.36, 0.1, cx, 1.32, AFT + 0.05);
   cube(of('rust'), 0.26, 0.02, 0.104, cx, 1.13, AFT + 0.05);
   face(screens, 'arm', [cx, 1.33, AFT + 0.102], [0, 0, 1], 0.2, 0.26);
+  const hx = side * 8.86;
+  face(screens, 'service', [hx, 0.01, ARMS.z + 0.38], Z, 0.48, 0.215, P / 2);
 }
 
 ///////////////
@@ -983,26 +1169,29 @@ const TREAD_FROM = HINGE_Z + 0.05;                  // the tread shows from wher
 // two strip lamps; the doorway's frame and the wall over it; a grab rail and a conduit box.
 function passage(of) {
   const [xa, xb] = [PX - PH, PX + PH];
-  atY(of('deck'), 0, xa, xb, MOUTH, TREAD_FROM, 1);
-  atY(of('stripes'), 0.002, xa, xb, TREAD_FROM - 0.16, TREAD_FROM, 1);
+  atY(of('traffic'), 0, xa, xb, MOUTH, TREAD_FROM, 1);
+  atY(of('stripes'), 0.002, xa, xb, TREAD_FROM - 0.09, TREAD_FROM, 1);
   atZ(of('stripes'), TREAD_FROM, xa, xb, 0, rampY(TREAD_FROM), -1);
   const span = (z0, z1, x0, x1, h, into) => quad(into, [onTread(x0, h, z0), onTread(x1, h, z0), onTread(x1, h, z1), onTread(x0, h, z1)], NORMAL);
-  span(TREAD_FROM, DOOR_Z, xa + STRIPE, xb - STRIPE, 0, of('gunmetal'));
+  span(TREAD_FROM, DOOR_Z, xa + STRIPE, xb - STRIPE, 0, of('grate'));
   for (const s of [-1, 1]) span(TREAD_FROM, DOOR_Z, s < 0 ? xa : xb - STRIPE, s < 0 ? xa + STRIPE : xb, 0, of('stripes'));
   span(DOOR_Z - 0.16, DOOR_Z, xa + STRIPE, xb - STRIPE, 0.002, of('stripes'));
-  for (let s = 0.35; HINGE_Z + s * Math.cos(DOWN) < DOOR_Z - 0.2; s += 0.52) {
-    block(of('rib'), onTread(PX, 0.01, HINGE_Z + s * Math.cos(DOWN)), [X, NORMAL, SLOPE], [PH - STRIPE - 0.05, 0.01, 0.03], ['-v']);
+  for (let s = 0.3; HINGE_Z + s * Math.cos(DOWN) < DOOR_Z - 0.2; s += 0.25) {
+    block(of('edge'), onTread(PX, 0.008, HINGE_Z + s * Math.cos(DOWN)), [X, NORMAL, SLOPE], [PH - STRIPE - 0.045, 0.005, 0.018], ['-v']);
   }
   // The walls: down to the tread, up to the roof, the door's wall over its head.
   for (const s of [-1, 1]) {
     const x = PX + s * PH;
     const inside = [-s, 0, 0];
-    quad(of('wall'), [[x, 0, MOUTH], [x, 0, HINGE_Z], [x, RAMP.roof, HINGE_Z], [x, RAMP.roof, MOUTH]], inside);
-    quad(of('wall'), [[x, rampY(HINGE_Z) - 0.03, HINGE_Z], [x, rampY(DOOR_Z) - 0.03, DOOR_Z], [x, RAMP.roof, DOOR_Z], [x, RAMP.roof, HINGE_Z]], inside);
+    quad(of('bulkhead'), [[x, 0, MOUTH], [x, 0, HINGE_Z], [x, RAMP.roof, HINGE_Z], [x, RAMP.roof, MOUTH]], inside);
+    quad(of('bulkhead'), [[x, rampY(HINGE_Z) - 0.03, HINGE_Z], [x, rampY(DOOR_Z) - 0.03, DOOR_Z], [x, RAMP.roof, DOOR_Z], [x, RAMP.roof, HINGE_Z]], inside);
     // Ribs up the walls, a band at waist height and a lit strip along the foot, following the tread.
     for (let z = HINGE_Z + 0.2; z < DOOR_Z - 0.2; z += 0.45) cube(of('rib'), 0.04, RAMP.roof - floorAt(z) - 0.1, 0.06, x - s * 0.02, (RAMP.roof + floorAt(z) + 0.1) / 2, z, [s > 0 ? '+u' : '-u']);
     block(of('rib'), onTread(x - s * 0.012, 1.0, (HINGE_Z + DOOR_Z) / 2), [X, NORMAL, SLOPE], [0.012, 0.025, (DOOR_Z - HINGE_Z) / Math.cos(DOWN) / 2]);
-    block(of('strip'), onTread(x - s * 0.006, 0.16, (HINGE_Z + DOOR_Z) / 2 + 0.05), [X, NORMAL, SLOPE], [0.006, 0.012, (DOOR_Z - HINGE_Z) / Math.cos(DOWN) / 2 - 0.15]);
+    for (const z of [HINGE_Z + 0.23, DOOR_Z - 0.37]) {
+      block(of('rib'), onTread(x - s * 0.021, 0.22, z), [X, NORMAL, SLOPE], [0.022, 0.057, 0.133]);
+      block(of('pale'), onTread(x - s * 0.044, 0.22, z), [X, NORMAL, SLOPE], [0.003, 0.02, 0.099]);
+    }
     block(of('rib'), onTread(x - s * 0.02, 0.06, (HINGE_Z + DOOR_Z) / 2), [X, NORMAL, SLOPE], [0.02, 0.06, (DOOR_Z - HINGE_Z) / Math.cos(DOWN) / 2]);
     cube(of('rib'), 0.04, 0.12, HINGE_Z - MOUTH, x - s * 0.02, 0.06, (MOUTH + HINGE_Z) / 2);
     // The doorway's jambs.
@@ -1012,10 +1201,10 @@ function passage(of) {
   cube(of('rib'), 2 * PH, 0.08, 0.1, PX, DOOR_TOP + 0.04, DOOR_Z - 0.14);
   cube(of('stripes'), 2 * PH - 0.1, 0.05, 0.004, PX, DOOR_TOP + 0.13, DOOR_Z - 0.102);
   // The roof and its two strip lamps.
-  atY(of('ceiling'), RAMP.roof, xa, xb, MOUTH, DOOR_Z - 0.1, -1);
+  atY(of('headliner'), RAMP.roof, xa, xb, MOUTH, DOOR_Z - 0.1, -1);
   for (const s of [-1, 1]) {
     cube(of('rib'), 0.12, 0.05, DOOR_Z - HINGE_Z - 0.1, PX + s * 0.42, RAMP.roof - 0.025, (HINGE_Z + DOOR_Z) / 2 - 0.05, ['+v']);
-    atY(of('strip'), RAMP.roof - 0.052, PX + s * 0.42 - 0.04, PX + s * 0.42 + 0.04, HINGE_Z + 0.02, DOOR_Z - 0.17, -1);
+    atY(of('pale'), RAMP.roof - 0.052, PX + s * 0.42 - 0.031, PX + s * 0.42 + 0.031, HINGE_Z + 0.02, DOOR_Z - 0.17, -1);
   }
   for (let z = MOUTH + 0.15; z < DOOR_Z - 0.2; z += 0.45) cube(of('rib'), 2 * PH, 0.06, 0.07, PX, RAMP.roof - 0.03, z, ['+v']);
   // The grab rail along the outboard wall, on three brackets; a conduit box with its lamp.
@@ -1044,10 +1233,16 @@ function leaves(zone) {
     const plate = bin();
     cube(plate, wide, tall, LEAF.deep, 0, tall / 2, 0);
     const trim = bin();
-    cube(trim, wide - 0.12, 0.08, LEAF.deep + 0.01, 0, tall * 0.62, 0);
+    cube(trim, wide - 0.12, 0.05, LEAF.deep + 0.013, 0, tall * 0.62, 0);
     cube(trim, 0.04, tall - 0.2, LEAF.deep + 0.008, -side * (wide / 2 - 0.03), tall / 2, 0);
     for (const y of [0.3, tall - 0.3]) cube(trim, wide - 0.2, 0.02, LEAF.deep + 0.006, 0, y, 0);
+    const inset = bin();
+    for (const y of [tall * 0.24, tall * 0.77]) {
+      cube(inset, wide - 0.19, 0.32, LEAF.deep + 0.005, 0, y, 0);
+      for (let k = 0; k < 5; k += 1) cube(trim, (wide - 0.26) / 5, 0.19, LEAF.deep + 0.012, (k - 2) * 0.09, y, 0);
+    }
     mesh(group, plate, s.door, `${group.name}-plate`);
+    mesh(group, inset, s.panel, `${group.name}-inset`);
     mesh(group, trim, s.rust, `${group.name}-trim`);
     return { group, side, shut: group.position.x };
   });
@@ -1124,18 +1319,6 @@ function names(pen, w, h) {
 }
 
 // A label for a body of the system: its session's name, and its state's word in its colour.
-function bodyLabel(pen, w, h, entry) {
-  pen.clearRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(6, 18, 26, 0.6)';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = STATE[entry.status] ?? STATE.unknown;
-  pen.fillRect(0, 0, 6, h);
-  const name = String(entry.name ?? '');
-  text(pen, name, w / 2 + 3, h * 0.34, { font: fitFont(pen, name, w * 0.88, Math.round(h * 0.4), FACE, 700, 1), color: '#DFF4FF', align: 'center', base: 'middle', track: '1px' });
-  const word = WORD[entry.status] ?? WORD.unknown;
-  text(pen, word, w / 2 + 3, h * 0.76, { font: fitFont(pen, word, w * 0.88, Math.round(h * 0.3), FACE, 700, 2), color: STATE[entry.status] ?? STATE.unknown, align: 'center', base: 'middle', track: '2px' });
-}
-
 // The line shown when there is no space yet.
 function emptyLabel(pen, w, h) {
   pen.clearRect(0, 0, w, h);
@@ -1147,17 +1330,13 @@ function emptyLabel(pen, w, h) {
 // A body of the system as a hologram draws it, the cyan wire globe of the K2 table (28): lines of
 // latitude and longitude over a faint fill.
 function globe(pen, w, h) {
-  pen.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  pen.fillStyle = 'rgba(121, 219, 230, 0.14)';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(255, 255, 255, 0.85)';
-  for (let k = 1; k < 8; k += 1) pen.fillRect(0, (k * h) / 8 - 1.5, w, 3);
-  for (let k = 0; k < 12; k += 1) pen.fillRect((k * w) / 12 - 1.5, 0, 3, h);
-  const band = pen.createLinearGradient(0, 0, 0, h);
-  band.addColorStop(0, 'rgba(255, 255, 255, 0.0)');
-  band.addColorStop(0.5, 'rgba(255, 255, 255, 0.25)');
-  band.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
-  pen.fillStyle = band;
-  pen.fillRect(0, h * 0.3, w, h * 0.4);
+  pen.fillStyle = 'rgba(151, 237, 244, 0.65)';
+  for (let k = 1; k < 12; k += 1) pen.fillRect(0, (k * h) / 12, w, 1);
+  for (let k = 0; k < 16; k += 1) pen.fillRect((k * w) / 16, 0, 1, h);
+  pen.fillStyle = 'rgba(114, 210, 230, 0.38)';
+  for (let k = 0; k < 1200; k += 1) pen.fillRect(w * hash(k + 765), h * hash(k + 2145), 1, 1);
 }
 
 // The vertical fade of the cone of light: bright at the lens, gone at the top.
@@ -1175,6 +1354,42 @@ function coneFade(pen, w, h) {
 // A material that adds its light to what is behind it, seen from both sides.
 const additive = (map, color, opacity) => new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
 
+function scanEnvelope() {
+  return new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    uniforms: { time: { value: 0 } },
+    vertexShader: `
+      varying vec2 surface;
+      varying vec3 normalAt;
+      varying vec3 towardsEye;
+      void main() {
+        vec4 viewAt = modelViewMatrix * vec4(position, 1.0);
+        surface = uv;
+        normalAt = normalize(normalMatrix * normal);
+        towardsEye = -viewAt.xyz;
+        gl_Position = projectionMatrix * viewAt;
+      }
+    `,
+    fragmentShader: `
+      uniform float time;
+      varying vec2 surface;
+      varying vec3 normalAt;
+      varying vec3 towardsEye;
+      void main() {
+        float edge = 1.0 - clamp(dot(normalize(normalAt), normalize(towardsEye)), 0.0, 1.0);
+        vec2 grid = surface * vec2(34.0, 24.0);
+        vec2 cell = abs(fract(grid + 0.5) - 0.5);
+        vec2 width = max(fwidth(grid), vec2(0.022));
+        vec2 ink = 1.0 - smoothstep(vec2(0.014), width + 0.035, cell);
+        float dots = ink.x * ink.y;
+        float scan = pow(0.5 + 0.5 * sin(surface.y * 201.0 - time * 2.6), 4.0);
+        float alpha = 0.06 + 0.16 * max(ink.x, ink.y) + 0.20 * dots + 0.055 * scan + 0.57 * pow(edge, 3.7);
+        gl_FragColor = vec4(0.08, 0.76, 0.91, alpha);
+      }
+    `,
+  });
+}
+
 // The projection over the table: the lens and its glow, the cone, and the holo that faces whoever
 // stands by it: the galaxy map, its worlds' names in one mesh, or the system with a body for each
 // session.
@@ -1188,11 +1403,15 @@ function holo(zone) {
   lens.position.set(x, TOP.hubTop, z);
   lens.scale.y = 0.4;
   part.add(lens);
-  const coneMat = additive(canvasTex(8, 128, coneFade), LAMPS.holo, 0.3);
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.18, 0.75, 24, 1, true), coneMat);
-  cone.position.set(x, TOP.hubTop + 0.375, z);
+  const coneMat = additive(canvasTex(8, 128, coneFade), '#3DD3E8', 0.16);
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.085, 0.61, 24, 1, true), coneMat);
+  cone.position.set(x, TOP.hubTop + 0.305, z);
   part.add(cone);
-  const halo = glow(part, LAMPS.holo, 0.9, x, TOP.hubTop + 0.05, z, 0.7);
+  const beamMat = additive(canvasTex(8, 128, coneFade), '#61DBFF', 0);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.102, 0.76, 12, 1, true), beamMat);
+  beam.position.set(x, TOP.hubTop + 0.38, z);
+  part.add(beam);
+  const halo = glow(part, LAMPS.holo, 0.48, x, TOP.hubTop + 0.05, z, 0.2);
   const faceGroup = new THREE.Group();
   faceGroup.position.set(x, HOLO_Y, z);
   part.add(faceGroup);
@@ -1232,15 +1451,10 @@ function holo(zone) {
   const system = new THREE.Group();
   system.visible = false;
   faceGroup.add(system);
-  // K2's wire globe (28): cyan, about as wide as the table, its foot on the table's top.
-  const wire = new THREE.LineSegments(
-    new THREE.WireframeGeometry(new THREE.SphereGeometry(GLOBE_R, 20, 12)),
-    new THREE.LineBasicMaterial({ color: LAMPS.holo, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
-  );
-  wire.position.y = TOP.hubTop + GLOBE_R - HOLO_Y;
-  wire.name = 'ebonhawk-holo-globe';
-  system.add(wire);
-  return { part, lens, cone, coneMat, halo, face: faceGroup, map, disc, spiralMat, nameMat, labels, spots, streaks, system, bodies: [] };
+  const envelope = new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 28, 16), scanEnvelope());
+  envelope.name = 'ebonhawk-holo-globe';
+  system.add(envelope);
+  return { part, lens, cone, coneMat, beamMat, halo, face: faceGroup, map, disc, spiralMat, nameMat, labels, spots, streaks, system, envelope, bodies: [] };
 }
 
 // The space's system: the planet (the first session) in the middle and a moon on a ring round it
@@ -1261,36 +1475,32 @@ function drawSystem(own, drive) {
   }
   own.holo.bodies = [];
   const sessions = drive.sessions ?? [];
-  const label = (entry, y, wide = 0.42) => {
-    const map = canvasTex(256, 72, (pen, w, h) => (entry ? bodyLabel(pen, w, h, entry) : emptyLabel(pen, w, h)));
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
-    sprite.scale.set(wide, (wide * 72) / 256, 1);
-    sprite.position.y = y;
-    system.add(sprite);
-    return sprite;
-  };
   if (drive.empty || !sessions.length) {
-    label(null, 0, 0.62);
+    const map = canvasTex(256, 72, emptyLabel);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
+    sprite.scale.set(0.49, (0.49 * 72) / 256, 1);
+    sprite.position.set(0, -0.395, 0.265);
+    system.add(sprite);
     return;
   }
   const plane = new THREE.Group();
   plane.rotation.x = ORBIT_TILT;
   system.add(plane);
-  const body = (entry, r) => {
-    const color = new THREE.Color(STATE[entry.status] ?? STATE.unknown);
+  const body = (entry, r, tint) => {
+    const color = new THREE.Color(tint ?? STATE[entry.status] ?? STATE.unknown);
     own.holo.globe ??= canvasTex(256, 128, globe);
     const material = new THREE.MeshBasicMaterial({ map: own.holo.globe, color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
-    const made = new THREE.Mesh(new THREE.SphereGeometry(r, r > 0.1 ? 24 : 12, r > 0.1 ? 16 : 8), material);
+    const made = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), material);
     plane.add(made);
     return { made, material, color, waits: entry.status === 'blocked' };
   };
-  own.holo.bodies.push({ ...body(sessions[0], 0.14), tag: label(sessions[0], 0.27), ring: 0, speed: 0, phase: 0 });
+  own.holo.bodies.push({ ...body(sessions[0], 0.103, '#70E6FC'), ring: 0, speed: 0, phase: 0 });
   const moons = sessions.slice(1, MOONS + 1);
   moons.forEach((entry, i) => {
-    const r = moons.length > 1 ? 0.3 + (0.3 * i) / (moons.length - 1) : 0.42;
-    const points = Array.from({ length: 64 }, (_, k) => new THREE.Vector3(Math.cos((k / 64) * TAU) * r, 0, Math.sin((k / 64) * TAU) * r));
-    plane.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: LAMPS.holo, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
-    own.holo.bodies.push({ ...body(entry, 0.05), tag: label(entry, 0, 0.3), ring: r, speed: 0.35 / (1 + i * 0.4), phase: (i / moons.length) * TAU + 0.6 });
+    const r = moons.length > 1 ? 0.18 + (0.22 * i) / (moons.length - 1) : 0.29;
+    const points = Array.from({ length: 32 }, (_, k) => new THREE.Vector3(Math.cos((k / 32) * TAU) * r, 0, Math.sin((k / 32) * TAU) * r));
+    plane.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#46CDE2', transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+    own.holo.bodies.push({ ...body(entry, 0.03), ring: r, speed: 0.35 / (1 + i * 0.4), phase: (i / moons.length) * TAU + 0.6 });
   });
 }
 
@@ -1306,18 +1516,30 @@ function drawSystem(own, drive) {
 const COLLAR_FACE = doorway('d-corridor').at[2] - 0.22;
 const COLLAR_KEEP = [-0.95, doorway('d-corridor').at[0] - 0.8, COLLAR_FACE - 0.16];
 const EXTRA = {
-  hold: [{ at: [(COLLAR_KEEP[0] + COLLAR_KEEP[1]) / 2, COLLAR_KEEP[2] + 0.4], half: [(COLLAR_KEEP[1] - COLLAR_KEEP[0]) / 2, 0.4] }],
+  hold: [
+    { at: [(COLLAR_KEEP[0] + COLLAR_KEEP[1]) / 2, COLLAR_KEEP[2] + 0.4], half: [(COLLAR_KEEP[1] - COLLAR_KEEP[0]) / 2, 0.4] },
+    { at: WORK.at, half: [0.98, 0.39], turn: WORK.turn },
+  ],
   storage: [{ at: [(STORE.x[0] + SHELF.x[1] + 0.15) / 2, (STORE.z[0] + STORE.z[1]) / 2], half: [(SHELF.x[1] + 0.15 - STORE.x[0]) / 2, (STORE.z[1] - STORE.z[0]) / 2] }],
 };
-export const AREAS = PLAN_AREAS.hold.map((area) => (!EXTRA[area.id] ? area : { ...area, blocks: [...(area.blocks ?? []), ...EXTRA[area.id]] }));
-export const DOORWAYS = PLAN_DOORWAYS.hold;
+const serviceDoors = Object.values(SERVICE).filter(serviceIsOpen);
+export const AREAS = PLAN_AREAS.hold.map((area) => {
+  if (area.id === 'arms' && serviceDoors.length) {
+    const leads = serviceDoors.map(({ at: [x, , z], span: [w] }) => (
+      { kind: 'rect', at: [x, z + 0.22], half: [w / 2 - 0.18, 0.43], y: 0 }
+    ));
+    return { ...area, shapes: [...area.shapes, ...leads] };
+  }
+  return EXTRA[area.id] ? { ...area, blocks: [...(area.blocks ?? []), ...EXTRA[area.id]] } : area;
+});
+export const DOORWAYS = [...PLAN_DOORWAYS.hold, ...serviceDoors.filter(({ id }) => !aftRooms.DOORWAYS.some((d) => d.id === id))];
 
 // The materials of this file that kit.js's surfaces() does not hold: the yellow and black stripes
 // of the ramp's edges and sills, as the deck plan draws them (17).
 function stripes(pen, w, h) {
   pen.fillStyle = '#1C1C1A';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#D9B52C';
+  pen.fillStyle = '#947735';
   const step = w / 8;
   for (let x = -h; x < w + h; x += step) {
     pen.beginPath();
@@ -1328,10 +1550,38 @@ function stripes(pen, w, h) {
     pen.fill();
   }
 }
+function trafficPlate(pen, w, h) {
+  pen.fillStyle = '#525857';
+  pen.fillRect(0, 0, w, h);
+  for (const x of [0, w / 2]) {
+    pen.fillStyle = '#1F2729';
+    pen.fillRect(x, 0, 2, h);
+    pen.fillRect(x, 0, w / 2, 2);
+    pen.fillStyle = '#626863';
+    pen.fillRect(x + 2, 2, w / 2 - 2, 1);
+    pen.fillRect(x + 2, 2, 1, h - 2);
+    for (const [sx, sy] of [[9, 8], [w / 2 - 8, 8], [9, h - 8], [w / 2 - 8, h - 8]]) {
+      pen.fillStyle = '#272F32';
+      pen.fillRect(x + sx, sy, 3, 3);
+      pen.fillStyle = '#7E837A';
+      pen.fillRect(x + sx, sy + 3, 3, 1);
+    }
+  }
+  for (let i = 0; i < 1360; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(18, 27, 28, 0.08)' : 'rgba(179, 180, 165, 0.13)';
+    pen.fillRect(w * hash(41 * i + 3), h * hash(39 * i + 7), 1 + 31 * hash(i + 11), 1);
+  }
+}
+
 let own_ = null;
 function materials() {
   own_ ??= {
     stripes: painted(stripes, [128, 128], { rough: 0.7, metal: 0.1, metre: true }),
+    bulkhead: painted((g, w, h) => wallPanel(g, w, h, '#68706C'), [192, 192], { rough: 0.76, metal: 0.08, bump: 0.009, metre: true }),
+    traffic: painted(trafficPlate, [256, 256], { rough: 0.77, metal: 0.08, bump: 0.006, metre: true }),
+    headliner: painted(trafficPlate, [256, 256], { color: '#747C7E', rough: 0.86, metal: 0.04, metre: true }),
+    grate: painted(grating, [192, 192], { color: '#B1B9B4', rough: 0.85, metal: 0.13, bump: 0.01, metre: true }),
+    edge: std('#677573', { rough: 0.63, metal: 0.16 }),
   };
   return own_;
 }
@@ -1344,30 +1594,6 @@ function tris(root) {
     if (child.isMesh) count += (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count) / 3;
   });
   return Math.round(count);
-}
-
-// Every circle panel in the zone, one texture each way round, joined into one mesh per texture.
-function joinPanels(zone) {
-  const groups = new Map();
-  for (const child of [...zone.children]) {
-    if (child.name !== 'ebonhawk-circles') continue;
-    if (!groups.has(child.material)) groups.set(child.material, []);
-    groups.get(child.material).push(child);
-  }
-  for (const [material, list] of groups) {
-    const into = bin();
-    for (const panel of list) {
-      panel.updateMatrix();
-      const g = panel.geometry.index ? panel.geometry.toNonIndexed() : panel.geometry.clone();
-      g.applyMatrix4(panel.matrix);
-      into.position.push(...g.attributes.position.array);
-      into.normal.push(...g.attributes.normal.array);
-      into.uv.push(...g.attributes.uv.array);
-      g.dispose();
-      zone.remove(panel);
-    }
-    mesh(zone, into, material, 'ebonhawk-circles');
-  }
 }
 
 export function build({ zones }) {
@@ -1392,10 +1618,10 @@ export function build({ zones }) {
   table(H, screens.hold);
   bench(H);
   workstation(H, screens.hold);
-  counted('hold', () => holdFittings(zone, H, screens.hold));
+  holdFittings(H, screens.hold);
   // The storage compartment, the arms, the ramp passage.
-  storage(area.storage.of);
-  for (const side of [1, -1]) counted('arms', () => arm(zone, area.arms.of, screens.arms, side));
+  storage(area.storage.of, screens.storage);
+  for (const side of [1, -1]) arm(area.arms.of, screens.arms, side);
   passage(area.ramp.of);
   let panel = null;
   counted('ramp', () => {
@@ -1420,30 +1646,20 @@ export function build({ zones }) {
   const glass = bin();
   for (const into of Object.values(screens)) for (const key of ['position', 'normal', 'uv']) glass[key].push(...into[key]);
   mesh(zone, glass, atlasMaterial(), 'ebonhawk-hold-screens');
-  joinPanels(zone);
 
   // The big round lamp over the table, its own so it can dip; the holo.
-  const lampMat = basic(LAMPS.disc);
+  const lampMat = basic('#AEBBB9');
   const lampBin = bin();
-  // The lamp is two white bands round a dark hub, a dark seam between them, as the frames show it.
-  const hubBin = bin();
-  const band = (r0, r1, into, y) => {
-    for (let i = 0; i < 40; i += 1) {
-      const [a, b] = [(i / 40) * TAU, ((i + 1) / 40) * TAU];
-      tri(into, at(a, r0, y), at(b, r1, y), at(a, r1, y), [0, -1, 0]);
-      tri(into, at(a, r0, y), at(b, r0, y), at(b, r1, y), [0, -1, 0]);
-    }
-  };
-  band(LAMP.r * 0.34, LAMP.r * 0.64, lampBin, LAMP.y - 0.035);
-  band(LAMP.r * 0.7, LAMP.r, lampBin, LAMP.y - 0.035);
-  band(LAMP.r * 0.64, LAMP.r * 0.7, hubBin, LAMP.y - 0.03);
-  band(0, LAMP.r * 0.34, hubBin, LAMP.y - 0.04);
+  for (let i = 0; i < 48; i += 1) {
+    const [a, b] = [i * TAU / 48, (i + 1) * TAU / 48];
+    const y = HOUSING.low + 0.036;
+    tri(lampBin, [CX, y, CZ], at(a, LAMP.r, y), at(b, LAMP.r, y), [0, -1, 0]);
+  }
   let projection = null;
   let halo = null;
   counted('hold', () => {
     mesh(zone, lampBin, lampMat, 'ebonhawk-hold-round-lamp');
-    mesh(zone, hubBin, std('#2B3638', { rough: 0.6, metal: 0.4 }), 'ebonhawk-hold-lamp-hub');
-    halo = glow(zone, LAMPS.disc, 2.6, CX, LAMP.y - 0.12, CZ, 0.32);
+    halo = glow(zone, LAMPS.disc, 1.68, CX, HOUSING.low + 0.022, CZ, 0.027);
     projection = holo(zone);
   });
 
@@ -1456,12 +1672,12 @@ export function build({ zones }) {
     return light;
   };
   const lamps = {
-    ramp: lamp(LAMPS.white, 4.5, 5, 1.5, LAYOUT.lamps.ramp),
-    hold: lamp(LAMPS.white, 9, 7.5, 1.4, LAYOUT.lamps.hold),
-    table: lamp(LAMPS.holo, 3.2, 4.2, 1.7, LAYOUT.lamps.table),
-    arm: lamp(LAMPS.white, 5, 6.5, 1.4, LAYOUT.lamps.arm),
+    ramp: lamp('#F5DAC0', 4, 4.2, 1.6, LAYOUT.lamps.ramp),
+    hold: lamp('#C8DCF0', 3.6, 5.4, 1.55, [WORK.at[0] * 0.68, 2.07, WORK.at[1] * 0.68]),
+    table: lamp(LAMPS.holo, 1.6, 3.9, 1.7, LAYOUT.lamps.table),
+    arm: lamp('#DFBAA2', 3.9, 6.5, 1.4, LAYOUT.lamps.arm),
   };
-  zone.add(new THREE.HemisphereLight('#C9D6D2', '#2C302E', 0.5));
+  zone.add(new THREE.HemisphereLight('#D3DDDC', '#687274', 0.69));
 
   return {
     holo: projection, panel, door, lamps, lampMat, halo, spent,
@@ -1476,7 +1692,7 @@ export function build({ zones }) {
 // Moving
 ///////////////
 
-const WHITE = new THREE.Color(LAMPS.disc);
+const WHITE = new THREE.Color('#AEBBB9');
 const OFF = new THREE.Color('#2A2C30');
 const AMBER = new THREE.Color(LAMPS.amber);
 const AMBER_DIM = new THREE.Color('#5A3A16');
@@ -1484,14 +1700,13 @@ const GREEN = new THREE.Color(LAMPS.green);
 const RED = new THREE.Color(LAMPS.red);
 const RED_DARK = new THREE.Color('#3A0E0A');
 const smooth = (p) => p * p * (3 - 2 * p);
-const TIPPED = new THREE.Matrix4().makeRotationX(ORBIT_TILT);
 
 // The holo, `v` from the galaxy (0) to the system (1): the galaxy draws in to a point, the system
 // blooms out of it, swelling past its size and settling.
 function poseView(own, v) {
   const { map, system } = own.holo;
   const shrink = 1 - smooth(Math.min(1, v / 0.5));
-  map.visible = false;                              // K1's table stands bare at rest (25-27): no galaxy map
+  map.visible = v > 0.015 && v < 0.48;
   map.scale.setScalar(Math.max(0.01, shrink));
   const q = Math.max(0, (v - 0.5) / 0.5);
   system.visible = q > 0.01;
@@ -1500,6 +1715,7 @@ function poseView(own, v) {
   const on = v > 0.01;
   own.holo.cone.visible = on;
   own.holo.lens.visible = on;
+  own.holo.halo.visible = on;
 }
 
 // The worlds' names beside their worlds as the spiral turns by `spin`, each kept upright.
@@ -1551,15 +1767,13 @@ export function idle(t, own, drive = {}) {
   if (feet) h.face.rotation.y = Math.atan2(feet.x - TABLE.at[0], feet.z - TABLE.at[1]);
   const spin = t * 0.05;
   h.disc.rotation.z = spin;
+  h.envelope.material.uniforms.time.value = t;
   placeNames(h, spin);
-  // The system's moons go round, their names over them; a body whose session waits on the owner
-  // pulses red.
+  // The system's moons orbit the core. A body whose session waits on the owner pulses red.
   for (const body of h.bodies) {
     if (body.ring) {
       const a = body.phase + t * body.speed;
       body.made.position.set(Math.cos(a) * body.ring, 0, Math.sin(a) * body.ring);
-      const p = body.made.position.clone().applyMatrix4(TIPPED);
-      body.tag.position.set(p.x, p.y + 0.09, p.z);
     }
     const pulse = body.waits ? 0.5 + 0.5 * Math.sin(t * 6) : 0;
     body.material.color.copy(body.color).lerp(RED, pulse);
@@ -1578,8 +1792,9 @@ export function idle(t, own, drive = {}) {
   h.face.visible = !jump || hash(Math.floor(t * 12) + 3) > 0.45;
   h.spiralMat.opacity = 0.95 * flicker;
   h.nameMat.opacity = 0.95 * flicker;
-  h.coneMat.opacity = (0.3 + 0.25 * bloom) * flicker;
-  h.halo.material.opacity = (0.7 + 0.3 * bloom) * flicker;
+  h.coneMat.opacity = (0.16 + 0.1 * bloom) * flicker;
+  h.beamMat.opacity = (0.07 + 0.47 * view.at) * flicker;
+  h.halo.material.opacity = (0.2 + 0.1 * bloom) * flicker;
 
   // The lamps dip once as the ship lifts.
   if (drive.phase !== own.phase) {
@@ -1589,9 +1804,9 @@ export function idle(t, own, drive = {}) {
   const since = t - own.dipAt;
   const dip = since >= 0 && since < 0.9 ? Math.sin((P * since) / 0.9) * (0.75 + 0.25 * Math.sin(since * 40)) : 0;
   for (const name of ['hold', 'arm', 'ramp']) own.lamps[name].intensity = own.power[name] * (1 - 0.8 * dip);
-  own.lamps.table.intensity = own.power.table * (1 + 0.8 * bloom) * flicker;
+  own.lamps.table.intensity = own.power.table * (0.42 + 0.58 * view.at + 0.45 * bloom) * flicker;
   own.lampMat.color.copy(WHITE).lerp(OFF, 0.8 * dip);
-  own.halo.material.opacity = 0.32 * (1 - 0.85 * dip);
+  own.halo.material.opacity = 0.027 * (1 - 0.85 * dip);
 
   // The door across the slot opens with the ramp: its leaves slide into the walls as it comes down.
   const ajar = Math.min(1, Math.max(0, drive.ajar ?? 0));

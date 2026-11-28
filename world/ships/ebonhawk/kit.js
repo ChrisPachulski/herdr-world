@@ -32,9 +32,8 @@ export const HULL = {
   glass: '#1B2630',                                 // the cockpit's glazing seen from outside
 };
 
-// The engines' burn, as the cutscenes show it (44): a bright orange ring round a darker core, white
-// hot at full burn; and the landing jets, white (16, 42).
-export const BURN = { ring: '#FF9440', core: '#A8401A', hot: '#FFE6B0', cold: '#3A2A24', jet: '#F4F8FF' };
+// Amber nozzle annulus, darker inset and pale lift plumes.
+export const BURN = { ring: '#F8A24C', core: '#6B301B', cold: '#3A2A24', jet: '#F4F8FF' };
 
 // The surfaces inside.
 export const INSIDE = {
@@ -406,7 +405,7 @@ export function surfaces() {
     trim: std(INSIDE.rust, { rough: 0.7, metal: 0.15 }),
     cyan: basic(LAMPS.cyan),
     pale: basic(LAMPS.pale),
-    disc: basic(LAMPS.disc),
+    disc: basic('#C3D1CE'),
     screen: basic(DISPLAY.blue),
   };
   return shared;
@@ -553,7 +552,7 @@ export const blink = (t, cloister, phase = 0) => !!cloister && (t * 2.2 + phase)
 const RING_WIDE = 0.24;                             // the ring's face, radially
 const RING_DEEP = 0.22;                             // half its depth through the wall
 const RING_SEGMENTS = 20;
-const ARC = (55 * Math.PI) / 180;                   // each light arc reaches this far above and below the side
+const ARC = (52 * Math.PI) / 180;
 export function ringShape(span) {
   const [wide, tall] = span;
   const c = (tall * tall - (wide * wide) / 4) / (2 * tall);
@@ -573,6 +572,7 @@ export function ringDoor(bins, at, facing, span) {
   const point = (u, v, w) => [x + along[0] * u + look[0] * w, y + v, z + along[2] * u + look[2] * w];
   const out = r + RING_WIDE;
   const box = out + 0.04;
+  const casting = bins.panel ?? bins.rib;
   const t0 = -Math.asin(Math.min(1, c / r));
   const angle = (k) => t0 + ((Math.PI - 2 * t0) * k) / RING_SEGMENTS;
   const at2 = (t, radius) => [Math.cos(t) * radius, Math.max(0, c + Math.sin(t) * radius)];
@@ -586,26 +586,34 @@ export function ringDoor(bins, at, facing, span) {
     const [a, b] = [angle(k), angle(k + 1)];
     const [ia, ib] = [at2(a, r), at2(b, r)];
     const [oa, ob] = [at2(a, out), at2(b, out)];
+    const [ja, jb] = [at2(a, r + 0.045), at2(b, r + 0.045)];
     const [ea, eb] = [edge(a), edge(b)];
     const mid = (a + b) / 2;
     // The bore, facing in toward the middle.
-    quad(bins.rib, [point(ia[0], ia[1], -RING_DEEP), point(ib[0], ib[1], -RING_DEEP), point(ib[0], ib[1], RING_DEEP), point(ia[0], ia[1], RING_DEEP)], unit(point(-Math.cos(mid), -Math.sin(mid), 0).map((v, i) => v - [x, y, z][i])));
+    const bore = unit(point(-Math.cos(mid), -Math.sin(mid), 0).map((v, i) => v - [x, y, z][i]));
+    quad(bins.rib, [point(ia[0], ia[1], -RING_DEEP), point(ib[0], ib[1], -RING_DEEP), point(ib[0], ib[1], RING_DEEP), point(ia[0], ia[1], RING_DEEP)], bore);
     for (const side of [-1, 1]) {
       const w = side * RING_DEEP;
       const facingOut = look.map((v) => v * side);
-      quad(bins.rib, [point(ia[0], ia[1], w), point(ib[0], ib[1], w), point(ob[0], ob[1], w), point(oa[0], oa[1], w)], facingOut);
+      const lipAt = ([u, v]) => point(u, v, w + side * 0.025 * Math.min(1, Math.max(0, (v - 0.22) / 0.25)));
+      const lipA = lipAt(ja);
+      const lipB = lipAt(jb);
+      quad(casting, [point(ia[0], ia[1], w), point(ib[0], ib[1], w), lipB, lipA], facingOut);
+      quad(bins.rib, [lipA, lipB, point(ob[0], ob[1], w), point(oa[0], oa[1], w)], facingOut);
       quad(bins.rib, [point(oa[0], oa[1], w - side * 0.06), point(ob[0], ob[1], w - side * 0.06), point(eb[0], eb[1], w - side * 0.06), point(ea[0], ea[1], w - side * 0.06)], facingOut);
     }
   }
-  // The light arcs: a thin lit band on each face of the ring, down either side.
+  // Narrow interrupted light strips on the shoulders of the collar.
+  const steps = 12;
+  const pad = 2 * ARC / steps;
   for (const middle of [0, Math.PI]) {
-    const steps = 8;
     for (let k = 0; k < steps; k += 1) {
-      const [a, b] = [middle - ARC + (2 * ARC * k) / steps, middle - ARC + (2 * ARC * (k + 1)) / steps];
-      const [ia, ib, oa, ob] = [at2(a, r + 0.05), at2(b, r + 0.05), at2(a, r + 0.11), at2(b, r + 0.11)];
+      const a = middle - ARC + pad * (k + (k % 3 === 0 ? 0.34 : 0));
+      const b = middle - ARC + pad * (k + 1);
+      const [ia, ib, oa, ob] = [at2(a, r + 0.075), at2(b, r + 0.075), at2(a, r + 0.101), at2(b, r + 0.101)];
       if (Math.min(ia[1], ib[1]) <= 0.02) continue;
       for (const side of [-1, 1]) {
-        const w = side * (RING_DEEP + 0.004);
+        const w = side * (RING_DEEP + 0.025);
         quad(bins.strip, [point(ia[0], ia[1], w), point(ib[0], ib[1], w), point(ob[0], ob[1], w), point(oa[0], oa[1], w)], look.map((v) => v * side));
       }
     }

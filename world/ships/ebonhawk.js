@@ -5,22 +5,18 @@
 // ramp passage in the starboard side of the forward body, between the starboard pod and the cockpit
 // block (ramp.js). This file puts together the hull and the inside from the files in ebonhawk/
 // beside it, each of which builds one part; plan.js there is the floor plan every part is placed by
-// and how the rooms line up with the hull, both at true size, all on one deck as in the game, and
-// design.md is what each part becomes. It is flown from inside: the owner stays aboard, and the
-// hangar, the jump to hyperspace and the system are seen through the cockpit's windows
-// (interior.flight); the landing jets fire under the belly as it lifts and settles (flight.js).
-// The jump is the Falcon's, as ships of one universe share it.
+// and how the rooms line up with the hull. The ship stays walkable from the ramp to the helm,
+// and flight adds a brief astern departure before the jump plays through the windows.
 import { THREE } from '../../storyboard/rig.js';
 import { build, SEAT } from './ebonhawk/hull.js';
 import { doors } from './ebonhawk/ramp.js';
-import { burn, idling, flying } from './ebonhawk/flight.js';
+import { burn, createJump, flying, hangar, idling, orbitBurn } from './ebonhawk/flight.js';
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, HELM, BUDGET, LAYOUT, CLIMB, EYE } from './ebonhawk/plan.js';
+import { THRESHOLD, HELM, LAYOUT, ROOM_PLAN } from './ebonhawk/plan.js';
 import * as hold from './ebonhawk/hold.js';
 import * as cockpit from './ebonhawk/cockpit.js';
 import * as quarters from './ebonhawk/quarters.js';
 import * as aft from './ebonhawk/aft.js';
-import { create as lightspeed } from './falcon/lightspeed.js';
 import { HULL, surfaces } from './ebonhawk/kit.js';
 
 // Every part of the inside, built in this order.
@@ -29,7 +25,9 @@ const inside = rooms([
   ['cockpit', cockpit],
   ['quarters', quarters],
   ['aft', aft],
-], { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+], ROOM_PLAN);
+
+const turretWindows = new WeakMap();
 
 // Every file builds its room in the shared materials of kit.js, each into heaps of plain triangles
 // that sit straight in a zone. Those of the materials that never change are joined, zone by zone,
@@ -103,6 +101,11 @@ export default {
       const parts = inside.inside(scene, m);
       const statics = new Set(Object.values(surfaces()));
       for (const zone of scene.children) if (zone.userData.zone) merge(zone, statics);
+      const canopy = scene.getObjectByName('ebonhawk-turret-canopy');
+      if (canopy) {
+        canopy.userData.tightWindow = true;
+        turretWindows.set(parts, canopy);
+      }
       return parts;
     },
     entry: 'walk',
@@ -115,6 +118,7 @@ export default {
     // The hull is drawn in what the doorway and the windows show from inside: the ramp's tread out
     // past the sill, and the pods and tube housings either side of the cockpit block.
     hullInView: true,
+    reuseBerthShadows: true,
     reveal: false,
     // The list of sessions is shown by the hold's table and the cockpit's galaxy map; it is put
     // away once the owner walks out of reach of both: a circle between the two that holds the whole
@@ -123,13 +127,20 @@ export default {
     monitor: { at: [LAYOUT.hold.at[0], 0, 3.55], reach: 7.4 },
     // In orbit the nose dips toward the planet until its edge stands over the line ahead, in the
     // windows above the consoles.
-    flight: { view: 'windows', create: lightspeed, dip: 0.1 },
+    flight: {
+      view: 'windows', create: createJump, chase: true, hangar, orbitBurn, dip: 0.1,
+      gearTiming: { retract: [0.16, 0.68] },
+      stretch: false,
+      dockedPicture: { interval: 110, scale: 0.85, portalZone: 'hold' },
+    },
   },
   // The inside's own motion, and the hull's: the engines idling while the ramp is down and burning
   // full as the ship flies, the landing jets while it lifts and settles, the landing lamps out
   // once it is airborne.
   idle(t, parts, fittings, inner, drive = {}) {
     inside.idle(t, inner, drive);
+    const canopy = turretWindows.get(inner);
+    if (canopy && drive.feet) canopy.visible = drive.feet.y >= LAYOUT.turret.floor - 0.45;
     const rest = idling(drive.ajar ?? 0);
     burn(parts, rest + (1 - rest) * Math.min(1, Math.max(0, drive.flight ?? 0)));
     flying(parts, { ...drive, t });

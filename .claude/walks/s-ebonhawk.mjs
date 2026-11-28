@@ -9,11 +9,35 @@
 // what they show in passes of their own).
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" s-ebonhawk.mjs <dir>/shots
-import { until, key, closePanel, fps, polar, rep, walkTo } from './common.mjs';
+import path from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { until, key, fps, polar, walkTo } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'ebonhawk';
 const P = Math.PI;
+
+async function closePanel(page) {
+  for (let i = 0; i < 3; i += 1) {
+    if (!await page.locator('#panel').isVisible()) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+}
+
+const countDraws = (page) => page.evaluate(() => {
+  const { renderer } = window.herdrWorld;
+  const sum = { calls: 0, triangles: 0, passes: 0 };
+  window.__frame = sum;
+  const render = renderer.render.bind(renderer);
+  renderer.render = (...args) => {
+    render(...args);
+    sum.calls += renderer.info.render.calls;
+    sum.triangles += renderer.info.render.triangles;
+    sum.passes += 1;
+  };
+});
 
 export default async ({ page, wait, shot, stand, look, press, evalIn }) => {
   await berth(page, SHIP);
@@ -78,10 +102,45 @@ export default async ({ page, wait, shot, stand, look, press, evalIn }) => {
     console.log('FRAME', where, JSON.stringify(r));
     return r;
   };
+  const measure = async (ship, zone) => {
+    const label = `${ship}/${zone}`;
+    const assertLocation = async () => {
+      const place = await evalIn(() => window.herdrWorld.voyage.report().cabin);
+      if (place.ship !== ship || place.zone !== zone || place.where !== 'room') {
+        throw new Error(`Expected ${label} in a room, saw ${place.ship}/${place.zone} (${place.where})`);
+      }
+    };
+    await wait(2200);
+    await assertLocation();
+    const samples = [];
+    for (let i = 0; i < 3; i += 1) samples.push(await fps(page, label));
+    await assertLocation();
+    const frame = await whole(label);
+    if (samples.filter(({ worst }) => worst >= 200).length >= 2) {
+      const cdp = await page.context().newCDPSession(page);
+      const events = [];
+      cdp.on('Tracing.dataCollected', ({ value }) => events.push(...value));
+      const complete = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
+      await cdp.send('Tracing.start', { categories: 'devtools.timeline,blink.user_timing,v8,cc,gpu' });
+      try {
+        await fps(page, `${label} trace`);
+        await assertLocation();
+      } finally {
+        await cdp.send('Tracing.end');
+        await complete;
+        await cdp.detach();
+        const file = path.resolve(process.argv[4] ?? '.', `ebonhawk-${ship}-${zone}-trace.json`);
+        await writeFile(file, JSON.stringify({ traceEvents: events }));
+        console.log('TRACE', file);
+      }
+    }
+    return { fps: samples.toSorted((a, b) => a.fps - b.fps)[1].fps, ...frame };
+  };
 
   // Boarding: the porch under the starboard mandible, the ramp let down with F, the lit slot.
-  await evalIn((id) => window.herdrWorld.voyage.drop(id), SHIP);
-  await until(page, (r) => r.where === 'porch', 150000);
+  const onPorch = await evalIn((id) => window.herdrWorld.voyage.drop(id, 'porch'), SHIP);
+  if (!onPorch) throw new Error('Cannot board on the porch for the ramp capture');
+  await until(page, (r) => r.where === 'porch', 60000);
   await wait(1200);
   await walkTo(page, [-5, 0, 6.4], { label: 'under the mandible' });
   await look([-5, 2.6, 0.6]);
@@ -94,31 +153,33 @@ export default async ({ page, wait, shot, stand, look, press, evalIn }) => {
 
   // Every area of the plan, one wide view each, standing where the owner would.
   const AREAS = [
-    ['01-ramp', [-5, 0, 2.2], [-5, 1.0, -0.2]],
+    ['01-ramp', [-5, -0.23, 1.2], [-5, 1.0, -0.2]],
     ['02-hold', [-2.4, 0, 0.9], [1.0, 1.1, -1.6]],
     ['03-arms', [-4.0, 0, -0.4], [-8.5, 1.2, -0.4]],
     ['04-storage', [-3.0, 0, 1.6], [-3.5, 1.0, 2.4]],
+    ['04-storage-hatch', [-1.9, 0, 1.08], [-3.3, 1.2, 2.05]],
     ['05-corridor', [1.0, 0, 3.0], [0.6, 1.4, 6.2]],
-    ['06-comms', [-0.8, 0, 5.5], [-1.7, 1.2, 3.5]],
+    ['06-comms', [-1.28, 0, 5.30], [-1.44, 1.30, 3.84]],
     ['07-cockpit', [0, 0, 7.3], [0, 1.0, 10.6]],
     ['08-port-dorm', [7.2, 0, 1.0], [8.8, 1.0, 3.6]],
     ['09-starboard-dorm', [-7.2, 0, 1.0], [-8.8, 1.0, 3.6]],
     ['10-med-bay', [2.0, 0, -4.2], [4.3, 0.9, -2.0]],
     ['11-aft-corridor', [0, 0, -3.9], [0, 1.2, -7.4]],
-    ['12-turret', [0.2, 2.7, -5.45], [0, 3.9, -1.0]],
-    ['13-cargo', [4.6, 0, -6.0], [5.8, 0.4, -7.4]],
-    ['14-garage', [-4.4, 0, -4.4], [-6.0, 0.7, -6.4]],
-    ['15-engine', [0, 0, -6.4], [0, 1.1, -10.5]],
+    ['12-turret', [0.2, 2.7, -5.45], [0, 4.22, -1.0]],
+    ['13-cargo', [5.8, 0, -5.0], [5.7, 1.0, -8.3]],
+    ['14-garage', [-4.8, 0, -5.35], [-6.8, 0.45, -5.1]],
+    ['15-engine', [0, 0, -7.95], [0, 1.15, -10.5]],
   ];
-  await stand([-5, 0, 2.1], 0);
+  if (!await stand('ramp', 0)) throw new Error('Cannot stand in the boarding ramp');
   await until(page, (r) => r.where === 'room', 60000);
   await wait(1500);
   for (const [name, at, to] of AREAS) {
     await park();
-    await stand(at, 0);
+    if (!await stand(at, 0)) throw new Error(`Cannot stand at ${at} for ${name}`);
     await wait(1200);
     await look(to);
     await wait(500);
+    await closePanel(page);
     await look(to);                                                                  // the head drifts up while it waits: turned again just before the picture
     await take(name, 0);
   }
@@ -134,8 +195,11 @@ export default async ({ page, wait, shot, stand, look, press, evalIn }) => {
   await take('09-helm-seat');
   await key(page, 'KeyT');
   await until(page, (r) => r.phase === 'lift', 20000);
-  await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
-  await wait(1400);
+  await page.waitForFunction(() => window.herdrWorld.voyage.report().watch === 'jump', null, { timeout: 120000, polling: 20 });
+  await page.waitForFunction(() => {
+    const { voyage } = window.herdrWorld;
+    return voyage.drive().phase === 'jump' && !voyage.report().watch;
+  }, null, { timeout: 60000, polling: 20 });
   await take('10-jump', 0);
   await until(page, (r) => r.phase === 'orbit', 120000);
   await wait(2500);
@@ -147,57 +211,35 @@ export default async ({ page, wait, shot, stand, look, press, evalIn }) => {
   await key(page, 'Escape');
   await until(page, (r) => !r.sitting, 5000);
 
-  // Every pass drawn in a frame, summed, from here on: renderer.render is wrapped to add up what each call drew.
-  await evalIn(() => {
-    const { renderer } = window.herdrWorld;
-    const sum = { calls: 0, triangles: 0, passes: 0 };
-    window.__frame = sum;
-    const render = renderer.render.bind(renderer);
-    renderer.render = (...args) => {
-      render(...args);
-      sum.calls += renderer.info.render.calls;
-      sum.triangles += renderer.info.render.triangles;
-      sum.passes += 1;
-    };
-  });
-  // The frame rate of the cockpit, the largest area (22000 triangles), and of the main hold: from
-  // the door looking at the pedestal and windscreen, and across the hold from the starboard arm.
-  await stand([0, 0, 7.3], 0);
+  await countDraws(page);
+  if (!await stand([0, 0, 7.3], P)) throw new Error('Cannot stand at the cockpit entrance');
   await park();
-  await wait(1500);
   await look([0, 1.0, 10.6]);
-  const across = await fps(page, 'Ebon Hawk: cockpit from its door');
-  const acrossWhole = await whole('Ebon Hawk: cockpit from its door');
-  await stand([-2.4, 0, 0.9], 0);
-  await wait(1500);
+  const cockpit = await measure(SHIP, 'cockpit');
+  if (!await stand([-2.4, 0, 0.9], 0)) throw new Error('Cannot stand at the main hold entrance');
   await look([1.0, 1.1, -1.6]);
-  const fore = await fps(page, 'Ebon Hawk: main hold from the starboard arm');
-  const foreWhole = await whole('Ebon Hawk: main hold from the starboard arm');
+  const hold = await measure(SHIP, 'hold');
+  if (!await stand([0.2, 2.7, -5.45], P)) throw new Error('Cannot stand in the turret for the benchmark');
+  await look([0, 4.25, -1.0]);
+  const turret = await measure(SHIP, 'turret');
 
-  // Out, and into the Falcon's ring corridor where w-falcon.mjs measures it.
-  for (let i = 0; i < 6 && (await rep(page)).vmode !== 'base'; i += 1) {
-    await key(page, 'Escape');
-    await wait(1500);
-  }
-  console.log('left', JSON.stringify(await rep(page)));
-  const dropped = await evalIn(() => window.herdrWorld.voyage.drop('falcon', 'corridor'));
-  console.log('falcon', dropped);
-  await until(page, (r) => r.where === 'room', 120000);
-  await wait(2000);
-  await stand(polar(-0.35, 6.4), 0);
+  // Give this page a Falcon berth even if the bridge only has spaces for other ships.
+  await berth(page, 'falcon');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.herdrWorld?.sorties?.list().some((s) => s.id === 'falcon' && s.state === 'docked'), null, { timeout: 120000 });
+  await page.click('#enter-go').catch(() => {});
+  if (!await evalIn(() => window.herdrWorld.voyage.drop('falcon', 'ring'))) throw new Error('The Falcon corridor could not be boarded');
+  const ready = await until(page, (r) => r.ship === 'falcon' && r.zone === 'ring' && r.where === 'room', 60000);
+  if (ready.timedOut) throw new Error('The Falcon corridor did not load ' + JSON.stringify(ready));
+  if (!await stand(polar(-0.35, 6.4), 0)) throw new Error('Cannot stand in the Falcon ring corridor');
   await look(polar(-1.6, 7.45, 1.4), 0);
   await park();
-  await wait(1500);
-  const falcon = await fps(page, 'Falcon: ring corridor by the well passage');
-  const falconWhole = await whole('Falcon: ring corridor by the well passage');
-  // The Falcon's own cockpit, looking out of its windows: what a cockpit whose windows show the
-  // hangar costs in this rig, the like-for-like bar for the Ebon Hawk's.
-  await evalIn(() => window.herdrWorld.voyage.goTo('cockpit'));
-  await wait(2500);
-  const falconPit = await fps(page, 'Falcon: cockpit looking out');
-  const falconPitWhole = await whole('Falcon: cockpit looking out');
-  console.log('COCKPITS', JSON.stringify({ ebonhawk: { fps: across.fps, ...acrossWhole }, falcon: { fps: falconPit.fps, ...falconPitWhole } }));
-  const pct = (a) => `${(((a.fps - falcon.fps) / falcon.fps) * 100).toFixed(1)}%`;
-  console.log(`COMPARE cockpit ${across.fps} fps (${pct(across)}), hold ${fore.fps} fps (${pct(fore)}), Falcon corridor ${falcon.fps} fps`);
-  console.log('COUNTS', JSON.stringify({ acrossWhole, foreWhole, falconWhole }));
+  await countDraws(page);
+  const falcon = await measure('falcon', 'ring');
+  console.log('MEDIAN SAMPLES', JSON.stringify({ cockpit, hold, turret, falcon }));
+  for (const [zone, result] of Object.entries({ cockpit, hold, turret })) {
+    const difference = 100 * (result.fps / falcon.fps - 1);
+    const costsMore = result.calls > falcon.calls || result.triangles > falcon.triangles;
+    console.log(`COMPARE ${zone}: ${difference.toFixed(1)}% vs Falcon corridor${difference < -10 && costsMore ? ' (rendering cost also higher)' : ''}`);
+  }
 };
