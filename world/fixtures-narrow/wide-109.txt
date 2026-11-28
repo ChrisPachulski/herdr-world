@@ -1,0 +1,83 @@
+⏺ Bash(chmod +x '/Users/owner'/herdr-ships/queue.sh.new && mv '/Users/owner'/herdr-ships/queue.sh.new
+      '/Users/owner'/herdr-ships/queue.sh)
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+⏺ Bash(ps -Ao command | grep -cE "node --test|chrome-headless-shell --disable|run.mjs" )
+  ⎿  9
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+⏺ Bash(bash /Users/owner/herdr-ships/queue.sh add "Mirror: test entry for the admit check, remove after"
+      coordinator)
+  ⎿  queued as 4 (nothing started)
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+⏺ Bash(sleep 3)
+  ⎿  (No output)
+
+⏺ Bash(ps -Ao command | grep -cE "node --test|chrome-headless-shell --disable|run.mjs" )
+  ⎿  9
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Bash(grep -nE "^conflict\(\)|conflict \"\$id\"|MERGE_HEAD" /Users/owner/herdr-ships/fleet.sh | head)
+  ⎿  197:conflict() {
+     207:  if git -C "$wt" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+⏺ Bash(ssh -o ConnectTimeout=8 southgate "grep -cE 'Leave anything for the owner|resolve every listed
+      file' ~/herdr-ships/driver.md; grep -c '^conflict()' ~/herdr-ship…)
+  ⎿  1
+     0
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+  Thought for 4s, searched for 2 patterns (ctrl+o to expand)
+
+⏺ Bash(ssh -o ConnectTimeout=8 southgate "grep -nE 'CONFLICT|over ssh|Leave anything'
+      ~/herdr-ships/driver.md; grep -nE '^handoff|import|ssh' ~/herdr-ships/fleet.sh |…)
+  ⎿  19:   - To hand it home: `fleet.sh handoff <id>`. It commits the ship on its branch, frees the s
+     lot here, and over ssh runs `fleet.sh import <id> southgate` on the home Mac, which fetches the
+     branch, the ship's folder, leftovers and scores, then merges there (it waits its turn on the hom
+     … +23 lines (ctrl+o to expand)
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+⏺ Bash(md5 -q /Users/owner/herdr-ships/fleet.sh; grep -nE "^import_|^import\(\)|  import\)"
+      /Users/owner/herdr-ships/fleet.sh)
+  ⎿  78146a3ff8b78cf0ba756783bc4c543e
+     144:import_() {
+     304:  import) import_ "$1" "${2:-}" ;;
+  ⎿  (another command ran in this repository at the same time; a change made by either may show under
+     either result)
+
+  Thought for 12s (ctrl+o to expand)
+
+⏺ Six handoff items: mirror and flight are running on this Mac, drivers' merge conflicts are verified, and
+  the runner and the bookmarks helper are still being built or checked. The offline-dark session has an
+  unanswered "Stop background agent?" prompt that I'm tracking in the queue; I'll report test results once
+  the runner and sessions finish. · summary
+
+  Working… (ctrl+o to expand)
+  ⎿  $ herdr agent wait 'sortie-paths' --timeout 3600000
+  ⎿  Running… (17m 30s · timeout 1h 1m 40s)
+
+✶ Gallivanting… (Wait for mirror or flight lane to finish · 1h 47m 9s · ↓ 32.4k tokens)
+  ⎿  Tip: Size a workflow in your prompt: try "use at most 5 agents", or set a default with Dynamic
+     workflow size in /config
+git 1 dirty · last commit 23m │ MS365 EXPIRED │ fleet 4 running                                       [-]
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [UNMETERED] Opus 5.5 high │ herdr-world │ ctx 28% 283K/1M ██░░░░░░░░ │ acc 97% █████████░ │ wk 25% 1d…
+  ⏵⏵ bypass permissions on · 3 background tasks · esc to interrupt · ← 1 agent · ↓ to manage
+
+  ⏺ main
+  ◯ general-purpose  Writing heavy.mjs job runner                              11m 56s · ↓ 164.8k tokens
