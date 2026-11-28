@@ -133,10 +133,10 @@
     "below": 0
   },
   "planetexpress": {
-    "fore": 11.29,
+    "fore": 10.35,
     "aft": 12.32,
-    "half": 2.84,
-    "tall": 8.67,
+    "half": 4.02,
+    "tall": 8.71,
     "below": 0
   },
   "ranger": {

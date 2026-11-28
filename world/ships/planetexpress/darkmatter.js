@@ -21,7 +21,7 @@ export const SECONDS = { out: 7.0, home: 6.0 };
 // The stages, as shares of the burn: the flash rises, peaks and settles; the universe moves from
 // the first to the second of `move`, coming up to speed over `rise` and stopping dead; the planet
 // ahead grows over `arrive`; coming home, the hangar's mouth shows from `hangar`.
-export const STAGE = { flash: [0.06, 0.09, 0.14, 0.22], move: [0.14, 0.86], rise: 0.05, arrive: [0.72, 0.86], hangar: 0.45 };
+export const STAGE = { flash: [0.05, 0.085, 0.12, 0.19], move: [0.105, 0.86], rise: 0.05, arrive: [0.72, 0.86], hangar: 0.45 };
 const SKY = 1500;                                   // the far stars' shell
 const STARS = 1500;
 const STREAKS = 600;                                // the stars that slide past
@@ -45,18 +45,18 @@ const MOUTH = { at: 400, half: (40 * Math.PI) / 180, drop: 8.5, pitch: (10 * Mat
 const HANGAR = { gap: 64, open: 25, wide: 168, tall: 32, deep: 270, aisle: 14, door: [26, 23] };
 const SUN = new THREE.Vector3(-0.3, 0.25, -1).normalize();
 // the streaks' colours, each with its share: teal-green, orange, red and white (the jump frames)
-const HUES = [['#3FE0B0', 0.34], ['#FF9A3A', 0.24], ['#FF4A3A', 0.16], ['#F0ECFF', 0.26]];
+const HUES = [['#56FAC7', 0.52], ['#FF9A3A', 0.22], ['#FF4A3A', 0.16], ['#F0ECFF', 0.10]];
 const CLOUD = { stars: 900, near: 120, far: 900, colors: ['#FF4FD8', '#FF9A3A', '#D84FFF'] };  // the jump's magenta and orange stars
-const GLARE = { at: 600, size: 520, beam: [2400, 26] };                                         // the flash's white glare and its level beam
+const GLARE = { at: 600, size: 340, beam: [1450, 29] };                                         // the flash's white glare and its level beam
 // The things that pass: when each passes the ship, where off the line ahead, and its size.
 const PLANETS = [
-  { p: 0.3, at: [-120, 46], r: 34, color: '#D9B36A', ring: '#E8D6A8' },
-  { p: 0.47, at: [135, -40], r: 44, color: '#E07A3A' },
-  { p: 0.62, at: [-110, -58], r: 38, color: '#4A8FD8' },
+  { p: 0.3, at: [-365, 98], r: 19, color: '#D9B36A', ring: '#E8D6A8' },
+  { p: 0.47, at: [370, -115], r: 22, color: '#E07A3A' },
+  { p: 0.62, at: [-280, -145], r: 24, color: '#4A8FD8' },
 ];
 const NEBULAE = [
-  { p: 0.4, at: [-420, 160], size: 900, color: '#8F5BD6' },
-  { p: 0.7, at: [380, -170], size: 800, color: '#3FB8A6' },
+  { p: 0.4, at: [-660, 160], size: 850, color: '#FF782F' },
+  { p: 0.7, at: [625, -170], size: 840, color: '#D93BC8' },
 ];
 const GALAXIES = [
   { p: 0.25, at: [260, 210], size: 260, turn: 0.4 },
@@ -128,6 +128,7 @@ export function shine(p, outbound = true) {
 const streakVertex = `
 attribute vec4 seed;
 attribute float tail;
+attribute float edge;
 attribute vec3 hue;
 uniform float travel;
 uniform float pace;
@@ -136,8 +137,10 @@ varying vec3 vHue;
 void main() {
   float ahead = mod(seed.z * ${DEEP.toFixed(1)} - travel, ${DEEP.toFixed(1)});
   float z = -(${NEAR.toFixed(1)} + ahead) - tail * (${LONG[0].toFixed(1)} + ${(LONG[1] - LONG[0]).toFixed(1)} * seed.w);
-  vec2 off = vec2(cos(seed.x), sin(seed.x)) * seed.y;
-  vLight = (0.5 + 0.5 * seed.w) * (1.0 - smoothstep(${FAR[0].toFixed(1)}, ${FAR[1].toFixed(1)}, ahead)) * smoothstep(8.0, 60.0, ahead) * (1.0 - 0.85 * tail) * step(0.001, pace);
+  vec2 radial = vec2(cos(seed.x), sin(seed.x));
+  vec2 crossway = vec2(-radial.y, radial.x);
+  vec2 off = radial * seed.y + crossway * edge * (0.25 + 1.04 * seed.w) * (1.0 - 0.82 * tail);
+  vLight = (0.6 + 0.4 * seed.w) * (1.0 - smoothstep(${FAR[0].toFixed(1)}, ${FAR[1].toFixed(1)}, ahead)) * smoothstep(8.0, 60.0, ahead) * (1.0 - 0.85 * tail) * step(0.001, pace);
   vHue = hue;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(off, z, 1.0);
 }`;
@@ -147,6 +150,24 @@ varying float vLight;
 varying vec3 vHue;
 void main() {
   gl_FragColor = vec4(vHue * vLight, 1.0);
+}`;
+
+const fieldVertex = `
+varying vec2 fieldUV;
+void main() {
+  fieldUV = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const fieldFragment = `
+uniform float power;
+varying vec2 fieldUV;
+void main() {
+  vec2 p = fieldUV;
+  float orange = exp(-9.0 * length(vec2((p.x - 0.27) * 1.15, (p.y - 0.53) * 0.47)));
+  float pink = exp(-8.0 * length(vec2((p.x - 0.74) * 1.20, (p.y - 0.48) * 0.52)));
+  vec3 light = vec3(1.0, 0.25, 0.044) * orange + vec3(0.60, 0.047, 0.50) * pink;
+  gl_FragColor = vec4(light * power, 1.0);
 }`;
 
 // A streak's colour, by its number: the shares of HUES in turn.
@@ -403,30 +424,49 @@ export function create({ outbound = true } = {}) {
   stars.frustumCulled = false;
   carried.add(stars);
 
-  // The streaks: short lines along the way ahead.
-  const seeds = new Float32Array(STREAKS * 2 * 4);
-  const tails = new Float32Array(STREAKS * 2);
-  const hues = new Float32Array(STREAKS * 2 * 3);
+  const fields = new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 2040)), keep(new THREE.ShaderMaterial({
+    uniforms: { power: { value: 0 } }, vertexShader: fieldVertex, fragmentShader: fieldFragment,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  })));
+  fields.position.z = -1650;
+  fields.name = 'pe-burn-fields';
+  fields.renderOrder = -1;
+  fields.visible = false;
+  carried.add(fields);
+
+  // Thin tapered ribbons hold their colour and width across the windshield.
+  const seeds = new Float32Array(STREAKS * 4 * 4);
+  const tails = new Float32Array(STREAKS * 4);
+  const edges = new Float32Array(STREAKS * 4);
+  const hues = new Float32Array(STREAKS * 4 * 3);
+  const index = [];
   for (let i = 0; i < STREAKS; i += 1) {
     const seed = [hash(i * 5 + 101) * Math.PI * 2, TUBE[0] + (TUBE[1] - TUBE[0]) * hash(i * 5 + 102) ** 1.3, hash(i * 5 + 103), hash(i * 5 + 104)];
-    seeds.set(seed, i * 8);
-    seeds.set(seed, i * 8 + 4);
-    tails.set([0, 1], i * 2);
+    const vertex = i * 4;
     const hue = hueOf(i);
-    hues.set([hue.r, hue.g, hue.b, hue.r, hue.g, hue.b], i * 6);
+    for (let k = 0; k < 4; k += 1) {
+      seeds.set(seed, (vertex + k) * 4);
+      hues.set([hue.r, hue.g, hue.b], (vertex + k) * 3);
+    }
+    tails.set([0, 0, 1, 1], vertex);
+    edges.set([-1, 1, -1, 1], vertex);
+    index.push(vertex, vertex + 1, vertex + 2, vertex + 1, vertex + 3, vertex + 2);
   }
   const lines = keep(new THREE.BufferGeometry());
-  lines.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STREAKS * 2 * 3), 3));
+  lines.setIndex(index);
+  lines.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STREAKS * 4 * 3), 3));
   lines.setAttribute('seed', new THREE.BufferAttribute(seeds, 4));
   lines.setAttribute('tail', new THREE.BufferAttribute(tails, 1));
+  lines.setAttribute('edge', new THREE.BufferAttribute(edges, 1));
   lines.setAttribute('hue', new THREE.BufferAttribute(hues, 3));
-  const streaks = new THREE.LineSegments(lines, keep(new THREE.ShaderMaterial({
+  const streaks = new THREE.Mesh(lines, keep(new THREE.ShaderMaterial({
     uniforms: { travel: { value: 0 }, pace: { value: 0 } },
     vertexShader: streakVertex,
     fragmentShader: streakFragment,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
   })));
   streaks.frustumCulled = false;
   streaks.renderOrder = 6;
@@ -441,7 +481,9 @@ export function create({ outbound = true } = {}) {
     const r = CLOUD.near + (CLOUD.far - CLOUD.near) * hash(i * 4 + 302);
     const z = -CLOUD.far * (0.2 + 1.6 * hash(i * 4 + 303));
     cloudAt.set([Math.cos(a) * r, Math.sin(a) * r * 0.7, z], i * 3);
-    const c = new THREE.Color(CLOUD.colors[Math.floor(hash(i * 4 + 304) * CLOUD.colors.length)]).multiplyScalar(0.5 + 0.5 * hash(i * 4 + 305));
+    const side = Math.cos(a);
+    const tone = side < -0.12 ? 1 : side > 0.12 ? 2 : 0;
+    const c = new THREE.Color(CLOUD.colors[tone]).multiplyScalar(0.5 + 0.5 * hash(i * 4 + 305));
     cloudShade.set([c.r, c.g, c.b], i * 3);
   }
   const cloudShape = keep(new THREE.BufferGeometry());
@@ -466,7 +508,7 @@ export function create({ outbound = true } = {}) {
   glare.position.set(0, 0, -GLARE.at);
   glare.visible = false;
   carried.add(glare);
-  const beam = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1)), keep(new THREE.MeshBasicMaterial({ map: glareTexture, color: '#FFFFFF', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+  const beam = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1)), keep(new THREE.MeshBasicMaterial({ map: glareTexture, color: '#A3FFDE', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
   beam.position.set(0, 0, -GLARE.at + 1);
   beam.scale.set(GLARE.beam[0], GLARE.beam[1], 1);
   beam.visible = false;
@@ -558,7 +600,7 @@ export function create({ outbound = true } = {}) {
     frame(p, camera, out = outbound) {
       const q = clamp(p);
       if (camera) carried.position.copy(eye.setFromMatrixPosition(camera.matrixWorld));
-      scene.background.copy(black).lerp(violet, 0.85 * flash(q));
+      scene.background.copy(black).lerp(violet, 0.25 * flash(q));
       const gone = travelled(q, seconds);
       streaks.material.uniforms.travel.value = gone;
       streaks.material.uniforms.pace.value = pace(q);
@@ -566,6 +608,9 @@ export function create({ outbound = true } = {}) {
       cloud.visible = moving > 0;
       cloud.material.opacity = moving;
       const bright = flash(q);
+      const fieldPower = Math.max(moving * 0.84, bright * 0.94) * (1 - ease(0.77, 0.88, q));
+      fields.visible = fieldPower > 0.01;
+      fields.material.uniforms.power.value = fieldPower;
       glare.visible = bright > 0.01;
       glare.material.opacity = bright;
       glare.scale.setScalar(GLARE.size * (0.4 + 0.6 * bright));

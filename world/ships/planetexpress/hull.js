@@ -1,31 +1,8 @@
-// The Planet Express ship's hull, built at three quarters of true size on the shape in shape.js, as
-// the frames of the show draw it (refs/planetexpress/board.md; design.md gives each frame). One fat
-// lifting body in mint green, a flattened ellipse in section that closes forward to a wide drooping
-// duck-bill nose and tapers aft to the cream engine bell; the red stripe round its waist, wrapping
-// the nose and running aft to the bell (03, 13, 15); the window strip of three panes in a raised
-// green frame on top of the nose (08, 13); six rimmed portholes a side high on the shoulder (06,
-// 11); aft of them on each flank the cream hatch panel in the side door's outline, with black rungs
-// over and under the stripe (01, 06, 11), and the long cream grille of eight louvres (01, 02); on the
-// spine the turret, a domed collar with a blue bubble, an antenna and a short fat gun cocked up and
-// forward (01, 05, 11), the top hatch with its bubble lid (10) and the vent, panel and three black
-// fins aft of it (09); the long low swept main fin in teal with the company's roundel tilted on both
-// faces and a red spike at its tip (01, 05, 14); the two lower fins, thick boots that leave the belly
-// through bolted cream root rings and end in cream collars and red spikes on the deck (01, 05, 06,
-// 12); the cream bell, its face a disc of twenty round nozzle tubes in rings that burn blue-white
-// (06, 07, 44, 45); under the belly the squared fairing, the outlined bay door and two round plates
-// (04, 12); and two short cream struts on dish feet (05, 06). The look is the show's: flat bands of
-// light and shade (cel) and a dark outline (ink) round the body and the fins.
-//
-// The nose stair is the front landing leg (15): it stands down from a slot in the belly under the
-// nose, grey under a grey hood with green rails, and climbs aft up through the slot into a lit shaft
-// to a pair of sliding doors at its head that open into the cargo hold. As the ship lifts the stair
-// folds up into its head (leg) and two leaves hinged along the slot's sides swing down to close the
-// belly (engine). doors(ajar) slides the door's leaves apart; engine(drive) sets the burn: dim on the
-// berth, blue-white as it lifts with plumes at full burn, the dark matter flash as the universe
-// starts to move.
-import { THREE, std, basic, box, cyl, glow, sign, place, canvasTex } from '../../../storyboard/rig.js';
+// The Planet Express airframe in hull metres. The belly stair, room line-up and flight pose use
+// the same datum as shape.js. The skin, fin roots and nose lip follow the exterior reference frames.
+import { THREE, std, basic, box, cyl, glow, sign, place, canvasTex, fitFont } from '../../../storyboard/rig.js';
 import { between, leg, hinge } from '../stock.js';
-import { PAL, SOURCE, FACE, batch, barMatrix, ribbed, cel, ink, smoothNormals } from './kit.js';
+import { PAL, SOURCE, LANDING, FACE, batch, barMatrix, ribbed, cel, smoothNormals } from './kit.js';
 import { flash, SECONDS } from './darkmatter.js';
 
 // The dark matter burn, the flight effect seen through the windows (interior.flight.create), and
@@ -39,46 +16,27 @@ export { create, shine } from './darkmatter.js';
 // The shape (the profile, the decks, the stair, the doors, the window strip, the portholes, the
 // hatch panel and the stance) is shape.js's; this file builds the hull on it.
 export * from './shape.js';
-import { C, ZN, ZT, BELLY, WIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, STRUTS, TIPS, PIVOT, belly, half, stripeY, normalAt, onSkin, bellyAt, roofAt, angleAt, winAt, portAt, stairY } from './shape.js';
+import { C, ZN, ZT, BELLY, WIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, STRUTS, TIPS, belly, half, stripeY, onSkin as sharedSkin, bellyAt, roofAt, angleAt, winAt, stairY } from './shape.js';
 
-const LEAF = { travel: 0.58, open: [0, 0.55] };     // how far each door leaf slides, and over what share of ajar
-const BODY = { rows: 40, around: 32, ink: [20, 18] };   // the body's sections and points round each; the outline's
-const LINE = 0.045;                                 // the ink outline's width
-// The skin's paint, held at the frames' own colours whatever lights the hull (01, 03, 08, 43): the
-// lit mint over the stripe, brighter where it faces up, and the darker cel band under it.
-const SKIN = { lit: '#5AE080', top: '#61F38C', shade: SOURCE.hullShade };
-const LIFT = { pitch: (50 * Math.PI) / 180, up: [0, 0.35], down: [0.75, 1], burn: [0, 0.4] };   // the nose-up take-off (42, 43): over how much of the gear's fold it pitches up, levels, and spools to full burn
-const STRIPE = { half: 0.175, proud: 0.075, rows: 36 };   // the stripe's half height, how proud of the skin, sections a side
-// The main fin's outline side on, [z, y]: its root inside the spine from over the grille's front
-// (01, 02, 14) to over the bell, the leading edge rising steeply and then running long and nearly
-// level to a narrow rounded tip well astern of the bell, the trailing edge curving down to the bell
-// (01, 05). Thick at the root, thin at the tip.
-const MAIN_FIN = [[-1.55, 5.55], [-1.8, 6.3], [-2.5, 6.98], [-3.5, 7.62], [-4.5, 8.02], [-5.5, 8.27], [-7.6, 8.42], [-9.8, 8.52], [-11.3, 8.6], [-11.78, 8.58], [-11.88, 8.44], [-11.78, 8.28], [-11.0, 8.14], [-10.0, 7.76], [-8.9, 7.4], [-8.0, 7.12], [-7.35, 6.72], [-6.95, 6.2], [-6.65, 5.5], [-6.4, 5.2], [-4.0, 5.3]];
-const MAIN_THICK = (z) => 0.34 - 0.21 * Math.min(1, Math.max(0, (-1.8 - z) / 10));   // its thickness along it
-const MAIN_TIP = { collar: [-11.72, -11.94], y: 8.44, r: 0.19, spike: -12.32 };     // the cream collar and the red spike
-const LOGO = { z: -5.3, y: 7.05, size: 2.1, ppm: 200 };     // the roundel on each face
-// A lower fin's outline side on, [z, y]: a thick boot, its root inside the lower flank, its front
-// edge falling and turning aft into the sole, the sole running aft to a long tapering toe that ends in
-// the collar, the toe's top and the heel rising back to the root (05, 01, 06).
-const BOOT = [[0.35, 3.35], [0.28, 2.6], [0.08, 2.0], [-0.32, 1.42], [-0.9, 0.95], [-1.55, 0.6], [-2.4, 0.44], [-3.6, 0.37], [-4.8, 0.32], [-5.8, 0.27], [-6.38, 0.25], [-6.45, 0.41], [-6.38, 0.58], [-5.5, 0.68], [-4.65, 0.85], [-4.2, 1.12], [-4.25, 1.6], [-4.55, 2.15], [-4.95, 2.7], [-5.15, 3.35]];
-const ROOT = { y: 2.9, z: [-5.45, 0.75], low: 2.1, high: 3.25, band: 0.16 };  // where a lower fin meets the skin, and its cream ring
-const TOE = { z: [-6.3, -6.56], y: 0.41, r: 0.24, spike: 0.2 };    // a lower fin's cream collar and red spike, to the deck at TIPS
-// The bell: its profile [r, z] from the face's rim to the neck inside the body's end, its axis over
-// the deck and its face; the nozzle tubes in their rings ([radius, count]) round one in the middle,
-// and how far they stand out of the face (06, 07, 44).
-const BELL = { y: C + 0.07, profile: [[1.32, -8.42], [1.48, -8.16], [1.55, -7.72], [1.5, -7.12], [1.37, -6.56], [1.21, -6.12], [1.13, -5.84]], face: -8.32, disc: 1.34 };
-const NOZZLES = { rings: [[0, 1], [0.55, 6], [1.02, 13]], r: 0.23, out: 0.42 };
-// The grille on each aft flank over the stripe (01, 02), and the hatch panel at the airlock with the
-// side door's outline round it (01, 06, 11) and the rungs under it, over and under the stripe.
-const GRILLE = { z: [-4.95, -1.85], y: [4.3, 5.45], louvres: 8 };
-const HATCH = { half: 0.32, y: [4.62, 5.7], door: [0.42, 4.5, 5.82], rungs: [4.42, 4.27, 4.12, 3.62, 3.47, 3.32, 3.17] };
-const TURRET = { z: 3.75 };                          // the gun turret on the spine (01, 05, 11)
-const SPINE = { vent: -0.95, panel: 0.0, band: 0.68, hatch: 1.45 };   // the vent, the panel with its three black fins, the red band, the top hatch (09, 10)
-// Under the belly (04, 12): the squared fairing, the bay door's outline over the hold's bay (its
-// half widths aft and forward), and the two round plates.
-const FAIRING = { z: [-0.3, 1.4], half: 0.85, deep: 0.5 };
-const BAY = { z: [1.55, 3.55], half: [0.75, 0.56] };
-const PLATES = [[0.5, 4.4], [-0.55, -0.85]];
+const LEAF = { travel: 0.58, open: [0, 0.55] };
+const BODY = { rows: 32, top: 22, flanks: 7, belly: 4 };
+const SKIN = { side: '#63E18A', top: '#97F99A', shade: '#218655', shoulder: '#48B873' };
+const STRIPE = { half: 0.16, proud: 0.094, rows: 27 };
+const TAU = 2 * Math.PI;
+const MAIN_FIN = [[-1.44, 5.76], [-1.94, 6.36], [-2.9, 7.12], [-4.3, 7.88], [-5.48, 8.24], [-7.62, 8.41], [-9.8, 8.52], [-11.7, 8.59], [-11.85, 8.45], [-11.74, 8.29], [-10.08, 7.94], [-8.91, 7.58], [-7.82, 7.12], [-7.18, 6.63], [-6.69, 5.52], [-6.15, 4.94], [-4.0, 5.31], [-2.17, 5.6]];
+const MAIN_TIP = { collar: [-11.67, -11.95], y: 8.44, r: 0.18, spike: -12.32 };
+const LOGO = { z: -5.2, y: 7.01, size: 2.32, ppm: 210 };
+const ROOT = { z: -3.1, y: 2.59, long: 1.86, high: 0.58 };
+const BELL = { y: C + 0.07, face: -8.31, disc: 1.57 };
+const NOZZLES = { rings: [[0, 1], [0.62, 6], [1.18, 13]], r: 0.242, out: 0.31 };
+const GRILLE = { z: [-4.89, -1.72], y: [4.28, 5.45], louvres: 11 };
+const SIDE_DOOR = { z: AIRLOCK.z, y: [4.21, 5.67], half: 0.35 };
+const SERVICE = { z: 0.53, y: [4.29, 4.93], half: 0.15 };
+const TURRET = { z: 3.1 };
+const SPINE = { vent: -1.16, panel: -0.14, band: 0.66, hatch: 1.45 };
+const FAIRING = { z: [3.72, 5.03], half: 0.61, deep: 0.32 };
+const BAY = { z: [-1.35, 3.28], half: [1.22, 0.86] };
+const PLATES = [[-1.48, 0.62], [1.48, 0.62], [0, 8.85]];
 
 ///////////////
 // Shapes
@@ -89,33 +47,73 @@ const smooth = (v) => v * v * (3 - 2 * v);
 const V = (p) => new THREE.Vector3(...p);
 const IDENTITY = new THREE.Matrix4();
 
-// The angle round the section at z where the skin stands at height y on its lower half, on the side
-// of `side` (1 port, -1 starboard): angleAt's twin under the stripe.
+// Keep the stair opening and interior datum in place. The shoulder gains volume below the
+// port row, the stern pinches into the bell, and only the bow forward of the visor shortens.
+function envelope(x, y, z) {
+  const dy = y - stripeY(z);
+  const neck = smooth(clamp((z - ZT) / 1.65));
+  const amid = smooth(clamp((z - ZT) / 3.7)) * smooth(clamp((9.0 - z) / 4.7));
+  const shoulder = smooth(clamp(1 - Math.abs(dy - 0.08) / 1.24));
+  const lower = smooth(clamp(-dy / 2.5));
+  const clearStair = 1 - smooth(clamp((z - 4.35) / 0.95));
+  const bow = clamp((z - WIN.sill) / (ZN - WIN.sill));
+  const tuck = 1 - 0.42 * smooth(clamp((z - 5.05) / (ZN - 5.05)));
+  return [
+    x * (0.65 + 0.35 * neck + amid * (0.20 * shoulder + 0.12 * lower)),
+    stripeY(z) + dy * (0.72 + 0.28 * neck) * (dy < 0 ? tuck : 1) - amid * lower * clearStair * 0.22,
+    z - 0.94 * bow * (0.57 + 0.43 * bow),
+  ];
+}
+
+const surface = (z, a) => envelope(...sharedSkin(z, a));
+
+function normalAt(z, a) {
+  const eps = 0.001;
+  const zz = Math.min(z, ZN - 2 * eps);
+  const tangent = V(surface(zz, a + eps)).sub(V(surface(zz, a - eps)));
+  const along = V(surface(zz + eps, a)).sub(V(surface(zz - eps, a)));
+  return tangent.cross(along).normalize();
+}
+
+function lifted(p, normal, lift) {
+  return lift ? V(p).addScaledVector(normal, lift).toArray() : p;
+}
+
+const onSkin = (z, a, lift = 0) => lifted(surface(z, a), normalAt(z, a), lift);
+
 function lowAt(z, y, side = 1) {
   const s = clamp((stripeY(z) - y) / belly(z));
   const a = -Math.asin(s ** (BELLY.n / 2));
   return side > 0 ? a : Math.PI - a;
 }
 
-// The angle round the section at z of the skin at height y on the side of `side`, over or under
-// the stripe.
-const sideAngle = (z, y, side = 1) => (y >= stripeY(z) ? angleAt(z, y, side) : lowAt(z, y, side));
+const sideAngle = (z, y, side) => y >= stripeY(z) ? angleAt(z, y, side) : lowAt(z, y, side);
+const flank = (z, y, side, lift = 0) => onSkin(z, sideAngle(z, y, side), lift);
+const flankNormal = (z, y, side) => normalAt(z, sideAngle(z, y, side));
+const onTop = (x, z, lift = 0) => onSkin(z, angleAt(z, roofAt(x, z), Math.sign(x) || 1), lift);
 
-// A point of the skin on a flank at z and height y, `lift` out along its normal, and the normal.
-const flank = (z, y, side = 1, lift = 0) => onSkin(z, sideAngle(z, y, side), lift);
-const flankNormal = (z, y, side = 1) => normalAt(z, sideAngle(z, y, side));
+// Convert the loft's width back to the shared section before finding a point on the belly.
+function bottomAngle(x, z) {
+  const w = half(z);
+  if (w < 0.001) return -Math.PI / 2;
+  const side = Math.sign(x) || 1;
+  let lo = -Math.PI / 2;
+  let hi = 0;
+  for (let i = 0; i < 14; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (surface(z, mid)[0] < Math.abs(x)) lo = mid;
+    else hi = mid;
+  }
+  return side > 0 ? lo : Math.PI - lo;
+}
 
-// A point of the skin on the top at x across and z along, and one under the belly.
-const onTop = (x, z, lift = 0) => onSkin(z, angleAt(z, roofAt(x, z), x >= 0 ? 1 : -1), lift);
-const onBelly = (x, z, lift = 0) => onSkin(z, lowAt(z, bellyAt(x, z), x >= 0 ? 1 : -1), lift);
-
-// Away from the hull's middle line at a point, for turning a sheet laid on the skin to face out.
+const onBelly = (x, z, lift = 0) => onSkin(z, bottomAngle(x, z), lift);
 const away = (p) => new THREE.Vector3(p[0], p[1] - stripeY(p[2]), 0);
 
 // A skin through rows of points, as a geometry. Its faces turn toward `out(p)` (a sheet laid on the
 // hull faces away from its middle), so rows may run either way. `normals`, rows like `rows`, gives
 // each point's normal; without it they are worked out from the faces.
-function sheet(rows, out = away, normals = null) {
+function sheet(rows, out = away, normals = null, omit = () => false) {
   const n = rows[0].length;
   const index = [];
   const a3 = new THREE.Vector3();
@@ -124,6 +122,7 @@ function sheet(rows, out = away, normals = null) {
   const face = new THREE.Vector3();
   let lean = 0;
   for (let i = 0; i < rows.length - 1; i += 1) {
+    if (omit(i)) continue;
     for (let j = 0; j < n - 1; j += 1) {
       const a = i * n + j;
       const c = a + n;
@@ -140,6 +139,20 @@ function sheet(rows, out = away, normals = null) {
   geometry.setIndex(index);
   if (normals) geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals.flat(2), 3));
   else geometry.computeVertexNormals();
+  return geometry;
+}
+
+// A closed face with one centre and an ordered rim.
+function fan(points, center) {
+  const out = away(center);
+  const rim = points.map((p) => V(p).sub(V(center)));
+  const positions = points.flatMap((p, i) => {
+    const j = (i + 1) % points.length;
+    return rim[i].clone().cross(rim[j]).dot(out) > 0 ? [...center, ...p, ...points[j]] : [...center, ...points[j], ...p];
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -219,194 +232,158 @@ function finGeometry(profile, mid, wide, side = 1, round = 0.07) {
   return geometry;
 }
 
-// The show's dark outline round a shape: an ink shell grown out of `geometry`, shaded smooth so it
-// closes at the edges, added to `parent` on its own.
-function outline(parent, geometry, width = LINE) {
-  const carrier = new THREE.Mesh(smoothNormals(geometry.clone(), Math.PI));
-  const shell = ink(carrier, width);
-  carrier.remove(shell);
-  parent.add(shell);
-  return shell;
-}
-
-// The faces of a non-indexed geometry sorted in two, each shaded smooth: those whose normal leans
-// toward `toward` by more than `cos`, and the rest.
-function splitFaces(geometry, toward, cos) {
-  const at = geometry.attributes.position.array;
-  const lean = [[], []];
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  const n = new THREE.Vector3();
-  for (let i = 0; i < at.length; i += 9) {
-    a.fromArray(at, i);
-    b.fromArray(at, i + 3).sub(a);
-    c.fromArray(at, i + 6).sub(a);
-    n.crossVectors(b, c).normalize();
-    lean[n.dot(toward) > cos ? 0 : 1].push(...at.slice(i, i + 9));
-  }
-  return lean.map((list) => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
-    return smoothNormals(g, 0.75);
-  });
-}
-
 ///////////////
 // The body
 ///////////////
 
-// The sections along the body, closer together toward the nose where it closes fastest.
-function sections(count) {
-  const zs = [];
-  for (let i = 0; i <= count; i += 1) zs.push(ZT + (ZN - ZT) * (1 - (1 - i / count) ** 1.5));
-  return zs;
+const bayHalf = (z) => THREE.MathUtils.lerp(...BAY.half, clamp((z - BAY.z[0]) / (BAY.z[1] - BAY.z[0])));
+
+function sections() {
+  const edges = [OPENING.z0, OPENING.z1, ...BAY.z];
+  const zs = Array.from({ length: BODY.rows + 1 }, (_, k) => ZT + (ZN - ZT) * (1 - (1 - k / BODY.rows) ** 1.65));
+  return [...zs.filter((z) => edges.every((e) => Math.abs(e - z) > 0.045)), ...edges].sort((a, b) => a - b);
 }
 
-// A section of the skin at z, from under the belly round by port, over the top and down by
-// starboard, `count` points and their normals; with `cut`, it leaves out the slot under the nose.
-function section(z, count, cut) {
-  const w = half(z);
-  const d = cut && w > OPENING.half ? Math.asin((OPENING.half / w) ** (BELLY.n / 2)) : 0;
-  const from = -Math.PI / 2 + d;
-  const to = Math.PI * 1.5 - d;
-  const angles = Array.from({ length: count + 1 }, (_, j) => from + ((to - from) * j) / count);
-  const points = angles.map((a) => onSkin(z, a));
-  const normals = angles.map((a) => (z >= ZN - 1e-6 ? [0, 0, 1] : normalAt(z, a).toArray()));
-  return { points, normals };
-}
+const anglesBetween = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => THREE.MathUtils.lerp(a, b, k / n));
 
-// The sections of a loft from `zs`, each with whether it leaves out the slot under the nose: the
-// slot's ends taken twice, whole and cut, so the slot's edges are square. The skin and its ink
-// outline both leave it out, so nothing hangs across the stair (15).
-function slotted(zs) {
-  const { z0, z1 } = OPENING;
-  const rows = [];
-  for (const z of zs.filter((z) => Math.abs(z - z0) > 0.05 && Math.abs(z - z1) > 0.05)) {
-    if (z > z0 && rows.at(-1)?.[0] < z0) rows.push([z0, false], [z0, true]);
-    if (z > z1 && rows.at(-1)?.[0] < z1) rows.push([z1, true], [z1, false]);
-    rows.push([z, z > z0 && z < z1]);
-  }
-  return rows;
-}
-
-// Each point of a piece of the skin, how far over (+) or under (-) the stripe's line it is, for the
-// paint's belly band (painted).
-function banded(geometry) {
-  const p = geometry.attributes.position;
-  const band = new Float32Array(p.count);
-  for (let i = 0; i < p.count; i += 1) band[i] = p.getY(i) - stripeY(p.getZ(i));
-  geometry.setAttribute('band', new THREE.BufferAttribute(band, 1));
-  return geometry;
-}
-
-// The skin's paint, the show's flat cel (SKIN): unlit, so the hangar's lamps and a sun behind it
-// in orbit leave the frames' mint as it is; the band under the stripe in the belly's shade, cut
-// sharp where the stripe's line crosses each face.
 function painted() {
   const material = new THREE.MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false });
   const tones = Object.fromEntries(Object.entries(SKIN).map(([k, v]) => [k, { value: new THREE.Color(v) }]));
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { skinLit: tones.lit, skinTop: tones.top, skinShade: tones.shade });
-    shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float band;\nvarying float vBand;\nvarying float vUp;\nvoid main() {\n\tvBand = band;\n\tvUp = normal.y;');
+    Object.assign(shader.uniforms, { skinSide: tones.side, skinTop: tones.top, skinShade: tones.shade, skinShoulder: tones.shoulder });
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `
+      attribute float band;
+      varying float vBand;
+      varying vec3 vSkinNormal;
+      void main() {
+        vBand = band;
+        vSkinNormal = normal;
+    `);
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', 'uniform vec3 skinLit;\nuniform vec3 skinTop;\nuniform vec3 skinShade;\nvarying float vBand;\nvarying float vUp;\nvoid main() {')
-      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vBand < 0.0 ? skinShade : mix( skinLit, skinTop, smoothstep( 0.35, 0.9, vUp ) ), opacity );');
+      .replace('void main() {', `
+      uniform vec3 skinSide;
+      uniform vec3 skinTop;
+      uniform vec3 skinShade;
+      uniform vec3 skinShoulder;
+      varying float vBand;
+      varying vec3 vSkinNormal;
+      void main() {
+      `)
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
+        vec3 n = normalize(vSkinNormal);
+        float light = dot(n, normalize(vec3(0.21, 0.88, 0.42)));
+        vec3 upper = mix(skinSide, skinTop, smoothstep(0.37, 0.81, light));
+        vec3 lower = mix(skinShade, skinShoulder, smoothstep(-0.96, 0.15, light));
+        vec4 diffuseColor = vec4(mix(lower, upper, smoothstep(-0.06, 0.06, vBand)), opacity);
+      `);
   };
   material.customProgramCacheKey = () => 'pe-skin';
   return material;
 }
 
-// The body: one skin lofted from the shape's sections, from where the bell begins to the tip of the
-// nose, shaded smooth by the true normals, with the slot for the stair cut out under the nose; the
-// cap over its after end round the bell's neck; and its outline, an ink shell grown from a coarser
-// loft of the same sections.
+function banded(geometry) {
+  const points = geometry.attributes.position;
+  const band = new Float32Array(points.count);
+  for (let i = 0; i < points.count; i += 1) band[i] = points.getY(i) - stripeY(points.getZ(i));
+  geometry.setAttribute('band', new THREE.BufferAttribute(band, 1));
+  return geometry;
+}
+
 function body(g, shell) {
-  const fine = slotted(sections(BODY.rows)).map(([z, cut]) => section(z, BODY.around, cut));
-  const mesh = place(g, new THREE.Mesh(banded(sheet(fine.map((s) => s.points), away, fine.map((s) => s.normals))), shell), 0, 0, 0, true);
-  const end = section(ZT, BODY.around, false).points;
-  const cap = [];
-  for (let j = 0; j < BODY.around; j += 1) cap.push(0, BELL.y, ZT, ...end[j + 1], ...end[j]);
+  const zs = sections();
+  const section = (z) => {
+    const bay = Math.exp(-((Math.max(BAY.z[0] - z, z - BAY.z[1], 0) / 1.25) ** 2)) * smooth(clamp((OPENING.z0 - z) / (OPENING.z0 - BAY.z[1])));
+    const x = OPENING.half + (bayHalf(z) - OPENING.half) * bay;
+    const a = bottomAngle(x, z);
+    const b = -Math.PI - a;
+    return [
+      anglesBetween(0, Math.PI, BODY.top),
+      anglesBetween(-Math.PI, b, BODY.flanks),
+      anglesBetween(b, a, BODY.belly),
+      anglesBetween(a, 0, BODY.flanks),
+    ];
+  };
+  const rings = zs.map(section);
+  const cut = (i) => {
+    const z = (zs[i] + zs[i + 1]) / 2;
+    return (z > OPENING.z0 && z < OPENING.z1) || (z > BAY.z[0] && z < BAY.z[1]);
+  };
+  for (let strip = 0; strip < rings[0].length; strip += 1) {
+    const rows = rings.map((ring, i) => ring[strip].map((a) => surface(zs[i], a)));
+    const normals = rings.map((ring, i) => ring[strip].map((a) => zs[i] === ZN ? [0, 0, 1] : normalAt(zs[i], a).toArray()));
+    const geometry = sheet(rows, away, normals, strip === 2 ? cut : undefined);
+    place(g, new THREE.Mesh(banded(geometry), shell), 0, 0, 0, true);
+  }
+  const stern = rings[0].flatMap((part) => part.slice(0, -1)).map((a) => surface(ZT, a));
+  const cap = stern.flatMap((p, i) => [0, BELL.y, ZT, ...stern[(i + 1) % stern.length], ...p]);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(cap, 3));
   geometry.computeVertexNormals();
   place(g, new THREE.Mesh(banded(geometry), shell), 0, 0, 0, false);
-  const [along, round] = BODY.ink;
-  const coarse = slotted(sections(along)).map(([z, cut]) => section(z, round, cut));
-  const loft = new THREE.Mesh(sheet(coarse.map((s) => s.points), away, coarse.map((s) => s.normals)));
-  const shellInk = ink(loft, LINE);
-  loft.remove(shellInk);
-  g.add(shellInk);
-  return mesh;
 }
 
-// The stripe round the waist: a band proud of the skin along the stripe's line, from the bell's neck
-// along the port side, round the nose's lip and back along starboard, a half round in section (03,
-// 13, 15), and its two ends against the bell closed.
-function stripe(kit, red) {
-  const path = [];
-  const zs = [];
-  for (let k = 0; k < STRIPE.rows; k += 1) zs.push(ZT + (ZN - ZT) * (1 - (1 - k / STRIPE.rows) ** 1.8));
-  for (const z of zs) path.push({ p: onSkin(z, 0), n: normalAt(z, 0) });
-  path.push({ p: [0, stripeY(ZN), ZN], n: new THREE.Vector3(0, 0, 1) });
-  for (const z of [...zs].reverse()) path.push({ p: onSkin(z, Math.PI), n: normalAt(z, Math.PI) });
-  const rows = path.map(({ p, n }) => {
+// Waist lip, with a dark lower return under the continuous red belt.
+function stripe(kit, red, shadow) {
+  const zs = Array.from({ length: STRIPE.rows }, (_, k) => ZT + (ZN - ZT) * (1 - (1 - k / STRIPE.rows) ** 1.95));
+  const path = [
+    ...zs.map((z) => [z, 0]),
+    [ZN, 0],
+    ...zs.slice().reverse().map((z) => [z, Math.PI]),
+  ];
+  const rows = path.map(([z, a]) => {
+    const p = V(surface(z, a));
+    const n = z === ZN ? new THREE.Vector3(0, 0, 1) : normalAt(z, a);
     const up = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
-    return Array.from({ length: 5 }, (_, j) => {
-      const t = -Math.PI / 2 + (Math.PI * j) / 4;
-      return V(p).addScaledVector(up, STRIPE.half * Math.sin(t)).addScaledVector(n, 0.012 + STRIPE.proud * Math.cos(t)).toArray();
-    });
+    const section = [[-1.06, -0.28], [-0.92, 0.55], [-0.42, 1], [0.54, 1], [0.96, 0.60], [1.05, -0.25]];
+    const proud = STRIPE.proud * THREE.MathUtils.lerp(0.31, 1, between(z, ZT, ZT + 0.65));
+    return section.map(([height, depth]) => p.clone().addScaledVector(up, STRIPE.half * height).addScaledVector(n, proud * depth).toArray());
   });
-  kit.put(sheet(rows), red, IDENTITY);
-  for (const row of [rows[0], rows[rows.length - 1]]) {
-    const middle = row[0].map((v, i) => (v + row[row.length - 1][i]) / 2);
-    const fan = [];
-    for (let j = 0; j < row.length - 1; j += 1) fan.push(middle, row[j], row[j + 1]);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(fan.flat(), 3));
-    geometry.computeVertexNormals();
-    kit.put(geometry, red.both, IDENTITY);
-  }
+  kit.put(sheet(rows.map((r) => r.slice(0, 3))), shadow, IDENTITY);
+  kit.put(sheet(rows.map((r) => r.slice(2))), red, IDENTITY);
 }
 
 ///////////////
 // The fins
 ///////////////
 
-// The main fin on the spine: long, low and swept, teal, outlined, cream riveted strips along its
-// root, the roundel on both faces tilted as the fin carries it (01, 14), and a cream collar and a red
-// spike at its tip.
-function mainFin(g, kit, fins, cream, red) {
-  const geometry = finGeometry(MAIN_FIN, () => 0, (z) => MAIN_THICK(z), 1, 0.07);
-  const fin = place(g, new THREE.Mesh(smoothNormals(geometry, 0.75), fins), 0, 0, 0, true);
-  outline(g, geometry);
+const mainThickness = (z) => THREE.MathUtils.lerp(0.56, 0.16, clamp((-1.5 - z) / 10.4));
+
+function mainFin(g, kit, fins, cream, red, bolt) {
+  const geometry = finGeometry(MAIN_FIN, () => 0, mainThickness, 1, 0.12);
+  place(g, new THREE.Mesh(smoothNormals(geometry, Math.PI / 2), fins), 0, 0, 0, true);
   for (const side of [1, -1]) {
     const rows = [];
-    for (let k = 0; k <= 10; k += 1) {
-      const z = -1.55 - (4.4 * k) / 10;
-      rows.push([0.2, 0.42].map((x) => onTop(side * x, z, 0.02)));
-      const at = onTop(side * 0.31, z, 0.035);
-      if (k % 2 === 0) kit.put(new THREE.CircleGeometry(0.035, 5).rotateX(-Math.PI / 2), cream.dark, onto(at, V(onTop(side * 0.31, z, 1)).sub(V(at))));
+    for (let k = 0; k <= 9; k += 1) {
+      const z = -1.36 - (4.5 * k) / 9;
+      const wide = Math.sin(Math.PI * k / 9) ** 0.55;
+      rows.push([0.22, 0.28 + 0.28 * wide].map((x) => onTop(side * x, z, 0.041)));
+      if (k > 0 && k < 9 && k % 2 === 0) {
+        const at = onTop(side * 0.44, z, 0.058);
+        kit.put(new THREE.CircleGeometry(0.041, 6).rotateX(-Math.PI / 2), bolt, onto(at, V(onTop(side * 0.44, z, 1)).sub(V(at))));
+      }
     }
     kit.put(sheet(rows), cream, IDENTITY);
-  }
-  const [c0, c1] = MAIN_TIP.collar;
-  kit.put(new THREE.CylinderGeometry(MAIN_TIP.r, MAIN_TIP.r * 1.05, c0 - c1, 12).rotateX(Math.PI / 2), cream, new THREE.Matrix4().setPosition(0, MAIN_TIP.y, (c0 + c1) / 2));
-  kit.put(new THREE.CylinderGeometry(0, MAIN_TIP.r * 0.85, 1, 12).rotateX(Math.PI / 2), red, barMatrix([0, MAIN_TIP.y, c1], [0, MAIN_TIP.y + 0.02, MAIN_TIP.spike]));
-  for (const side of [1, -1]) {
-    const x = side * (0.6 * MAIN_THICK(LOGO.z) + 0.016);
+    const x = side * (0.6 * mainThickness(LOGO.z) + 0.021);
     sign(g, LOGO.size, LOGO.size, roundel(side > 0), { x, y: LOGO.y, z: LOGO.z, ry: side * (Math.PI / 2), transparent: true, ppm: LOGO.ppm });
   }
-  return fin;
+  const [front, back] = MAIN_TIP.collar;
+  const at = [0, MAIN_TIP.y, back];
+  taperedTube(kit, [0, MAIN_TIP.y, front], at, MAIN_TIP.r, MAIN_TIP.r * 0.92, cream);
+  taperedTube(kit, at, [0, MAIN_TIP.y + 0.02, MAIN_TIP.spike], MAIN_TIP.r * 0.9, 0.018, red);
 }
 
-// The company's roundel as the fin carries it (01, 14): a black ring round a cream band, PLANET round
+function taperedTube(kit, start, end, r0, r1, material) {
+  const geometry = new THREE.CylinderGeometry(r1, r0, 1, 12, 1, true).rotateX(Math.PI / 2);
+  kit.put(geometry, material, barMatrix(start, end));
+}
+
+// The company's roundel as the fin carries it (01, 47): a black ring round a cream band, PLANET round
 // its upper back and EXPRESS round its lower front, and in the middle a red disc that the company's
 // ship crosses, green and outlined, nose up and forward, three speed lines trailing out past the
 // ring. `mirror` draws it for the port face, where forward is to the left.
 function roundel(mirror) {
   return (pen, w, h) => {
-    const r = Math.min(w, h) * 0.47;
+    const r = Math.min(w, h) * 0.413;
     const turn = mirror ? -1 : 1;
     pen.translate(w / 2, h / 2);
     const disc = (radius, color) => {
@@ -469,123 +446,279 @@ function roundel(mirror) {
   };
 }
 
-// A lower fin on the side of `side`: a thick boot that leaves the lower flank through a bolted cream
-// root ring, its outer face the lit teal and the rest the darker (01, 05, 06, 12); a cream collar
-// round its toe and the red spike from it resting on the deck at the fin's tip in TIPS.
-function lowerFin(g, kit, side, fins, faces, cream, red, bolt) {
-  const thick = (z, y) => (0.45 + 0.17 * clamp((y - 1) / 1.5)) * (1 - 0.35 * clamp((-3.8 - z) / 2.6) * clamp((1.3 - y) / 0.5));
-  const tipX = Math.abs(TIPS[0][0]);
-  const rootX = (z) => flank(Math.max(z, ZT + 0.05), ROOT.y)[0] - 0.6 * thick(z, 3) - 0.03;
-  const mid = (z, y) => {
-    const s = smooth(clamp((ROOT.y - y) / (ROOT.y - 1)));
-    return rootX(z) * (1 - s) + tipX * s;
+// Each row is the centre, chord, thickness and pitch of a section through the lifting surface.
+const FIN_SECTIONS = [
+  [2.65, ROOT.y, ROOT.z, 3.45, 0.9, 0.10],
+  [3.08, 2.41, -3.20, 3.24, 0.67, 0.18],
+  [3.42, 2.03, -3.62, 2.82, 0.57, 0.23],
+  [3.67, 1.55, -4.06, 2.30, 0.50, 0.30],
+  [3.82, 1.05, -4.54, 1.76, 0.40, 0.51],
+  [3.84, 0.63, -5.05, 1.27, 0.33, 0.84],
+  [3.77, 0.34, -5.66, 0.63, 0.29, 1.37],
+  [3.62, 0.23, -6.31, 0.39, 0.29, 1.49],
+  [3.51, 0.21, -6.95, 0.38, 0.29, 1.50],
+];
+
+function lowerFin(kit, side, fins, cream, red, bolt) {
+  // The first section follows the flange's inner edge before the foil sweeps outboard.
+  const root = (a, grow, lift) => {
+    const z = ROOT.z + (ROOT.long + grow) * Math.cos(a);
+    const y = ROOT.y + (ROOT.high + grow) * Math.sin(a) + 0.13 * (z - ROOT.z);
+    return flank(z, y, side, lift);
   };
-  const geometry = finGeometry(BOOT, mid, thick, side, 0.07);
-  const [lit, rest] = splitFaces(geometry, new THREE.Vector3(side, -0.25, 0).normalize(), 0.5);
-  place(g, new THREE.Mesh(lit, faces), 0, 0, 0, true);
-  place(g, new THREE.Mesh(rest, fins), 0, 0, 0, true);
-  outline(g, geometry);
-  // The root ring: a cream flange on the skin round where the fin leaves it, raised at its inner
-  // edge, bolted all round.
-  const loop = (grow) => rounded(ROOT.z[0] - grow, ROOT.z[1] + grow, ROOT.low - grow, ROOT.high + grow, 0.45 + grow, 32);
-  const close = (list) => [...list, list[0]];
-  const inner = close(loop(0).map(([z, y]) => flank(z, y, side, 0.09)));
-  const outer = close(loop(ROOT.band).map(([z, y]) => flank(z, y, side, 0.012)));
-  const deep = close(loop(0).map(([z, y]) => flank(z, y, side, -0.08)));
-  kit.put(sheet([outer, inner]), cream, IDENTITY);
-  kit.put(sheet([inner, deep]), cream.both, IDENTITY);
-  loop(ROOT.band / 2).forEach(([z, y], k) => {
-    if (k % 2 === 0) kit.put(new THREE.CircleGeometry(0.05, 4).rotateX(-Math.PI / 2), bolt, onto(flank(z, y, side, 0.075), flankNormal(z, y, side)));
+  const axis = FIN_SECTIONS.map(([x, y, z]) => V([side * x, y, z]));
+  const rows = FIN_SECTIONS.map(([, , , chord, thickness, pitch], i) => {
+    if (i === 0) return anglesBetween(0, TAU, 16).map((a) => root(Math.PI + side * a, -0.09, -0.014));
+    const across = V([0, Math.sin(pitch), -Math.cos(pitch)]);
+    const along = axis[Math.min(axis.length - 1, i + 1)].clone().sub(axis[Math.max(0, i - 1)]);
+    const face = across.clone().cross(along).normalize();
+    return anglesBetween(0, TAU, 16).map((a) => axis[i].clone()
+      .addScaledVector(across, Math.cos(a) * chord / 2)
+      .addScaledVector(face, Math.sin(a) * thickness / 2)
+      .toArray());
   });
-  const x = side * tipX;
-  const [c0, c1] = TOE.z;
-  kit.put(new THREE.CylinderGeometry(TOE.r, TOE.r, c0 - c1, 12).rotateX(Math.PI / 2), cream, new THREE.Matrix4().setPosition(x, TOE.y, (c0 + c1) / 2));
-  kit.put(new THREE.CylinderGeometry(0, TOE.spike, 1, 12).rotateX(Math.PI / 2), red, barMatrix([x, TOE.y, c1], [x, 0.03, TIPS[0][1]]));
+  const normal = rows.map((row, i) => row.map((p) => V(p).sub(axis[i]).normalize().toArray()));
+  const fin = sheet(rows, (p) => {
+    const v = V(p);
+    const center = axis.reduce((best, next) => v.distanceToSquared(next) < v.distanceToSquared(best) ? next : best);
+    return v.sub(center);
+  }, normal);
+  kit.put(fin, fins, IDENTITY);
+
+  // The collar follows the curvature of the flank, with the front of the oval high on the shoulder.
+  const as = anglesBetween(0, TAU, 24);
+  const outer = as.map((a) => root(a, 0.12, 0.014));
+  const crown = as.map((a) => root(a, 0.046, 0.10));
+  const inner = as.map((a) => root(a, -0.05, 0.035));
+  kit.put(sheet([outer, crown, inner]), cream, IDENTITY);
+  for (let i = 0; i < 9; i += 1) {
+    const a = TAU * (i + 0.4) / 9;
+    const p = root(a, 0.045, 0.115);
+    kit.put(new THREE.CircleGeometry(0.04, 6).rotateX(-Math.PI / 2), bolt, onto(p, V(root(a, 0.045, 0.30)).sub(V(p))));
+  }
+  const heel = axis.at(-1).toArray();
+  const collar = [side * 3.49, 0.169, -7.08];
+  taperedTube(kit, heel, collar, 0.183, 0.17, cream);
+  taperedTube(kit, collar, [side * TIPS[1][0], 0.025, TIPS[1][1]], 0.166, 0.022, red);
 }
 
 ///////////////
 // The engine
 ///////////////
 
-// The bell at the stern: cream, from a dark collar at the body's end, swelling to the rim of its face
-// (44), the face a disc holding twenty fat round nozzle tubes in rings, pale outside and dark in the
-// mouth (06, 07); each mouth is the burn, and the face between them glows blue with it (07, 45); the
-// plumes that stream from them at full burn (44, 45) and the glow round the face.
+function radialTube(profile, sides) {
+  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), sides).rotateX(Math.PI / 2);
+}
+
+function pilotLight(g, x, y, z) {
+  sign(g, 0.25, 0.155, (pen, w, h) => {
+    pen.fillStyle = '#282943';
+    pen.fillRect(w * 0.04, h * 0.61, w * 0.92, h * 0.34);
+    pen.fillStyle = '#E4E1B7';
+    pen.font = fitFont(pen, 'PILOT LIGHT', w * 0.84, h * 0.23, FACE, 800);
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.fillText('PILOT LIGHT', w / 2, h * 0.78);
+    pen.fillStyle = '#2E67F9';
+    pen.beginPath();
+    pen.moveTo(w * 0.5, h * 0.05);
+    pen.bezierCurveTo(w * 0.85, h * 0.56, w * 0.49, h * 0.72, w * 0.36, h * 0.48);
+    pen.quadraticCurveTo(w * 0.29, h * 0.33, w * 0.5, h * 0.05);
+    pen.fill();
+    pen.fillStyle = '#A4E5FF';
+    pen.beginPath();
+    pen.ellipse(w * 0.51, h * 0.43, w * 0.063, h * 0.12, 0, 0, TAU);
+    pen.fill();
+  }, { x, y, z, ry: Math.PI, transparent: true, ppm: 640 });
+}
+
+// A flared bell, with a dark face set inside the rolled cream rim. The mouths stand close to
+// the face and flare at the root. Their inner taper leads to the separate, deep burn discs.
 function engineBell(g, kit, cream) {
-  const face = cel('#B8C48C', { floor: 0.3 });
-  const tubeMat = cel('#A9AE96', { floor: 0.3, side: THREE.DoubleSide });
-  const rim = cel(SOURCE.rim, { floor: 0.3, side: THREE.DoubleSide });
-  const lathe = new THREE.LatheGeometry(BELL.profile.map(([r, z]) => new THREE.Vector2(r, z)), 24).rotateX(Math.PI / 2);
-  kit.put(lathe, cream, new THREE.Matrix4().setPosition(0, BELL.y, 0));
-  kit.put(new THREE.CylinderGeometry(1.18, 1.18, 0.16, 24, 1, true).rotateX(Math.PI / 2), cel('#2C5C44', { floor: 0.3, side: THREE.DoubleSide }), new THREE.Matrix4().setPosition(0, BELL.y, ZT - 0.04));
-  kit.put(new THREE.CircleGeometry(BELL.disc, 24).rotateY(Math.PI), face, new THREE.Matrix4().setPosition(0, BELL.y, BELL.face));
-  const mouths = [];
-  for (const [ring, count] of NOZZLES.rings) {
-    for (let k = 0; k < count; k += 1) {
-      const a = (Math.PI * 2 * (k + 0.25)) / count;
-      mouths.push([ring * Math.cos(a), BELL.y + ring * Math.sin(a)]);
-    }
-  }
+  const face = cel('#514D38', { floor: 0.33 });
+  const jacket = cel('#393931', { floor: 0.37, steps: 4 });
+  const lip = cel('#736754', { floor: 0.33 });
+  const liner = cel('#343545', { floor: 0.34 });
+  const center = new THREE.Matrix4().setPosition(0, BELL.y, 0);
+  kit.put(radialTube([
+    [BELL.disc, -8.30], [1.61, -8.38], [1.67, -8.34], [1.66, -8.20],
+    [1.57, -7.90], [1.41, -7.48], [1.21, -6.93], [1.16, -6.56], [1.17, -6.03],
+  ], 24), cream, center);
+  kit.put(radialTube([[1.17, -6.65], [1.24, -6.49], [1.22, -6.02]], 18), cel('#295C48', { floor: 0.4 }), center);
+  kit.add(new THREE.CircleGeometry(BELL.disc, 26).rotateY(Math.PI), face, 0, BELL.y, BELL.face);
+
+  const mouths = NOZZLES.rings.flatMap(([radius, count]) => Array.from({ length: count }, (_, k) => {
+    const a = TAU * (k + 0.25) / count;
+    return [radius * Math.cos(a), BELL.y + radius * Math.sin(a)];
+  }));
   const z0 = BELL.face;
-  const z1 = BELL.face - NOZZLES.out;
-  const burn = batch();
-  const burnMat = basic('#1A2A4A', { fog: false });
+  const end = z0 - NOZZLES.out;
+  const r = NOZZLES.r;
+  const burner = batch();
+  const burnMat = basic('#111422', { fog: false });
+  burnMat.map = canvasTex(64, 64, (pen, w, h) => {
+    const light = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    light.addColorStop(0, '#FFFFFF');
+    light.addColorStop(0.43, '#E7F4FF');
+    light.addColorStop(0.66, '#365CC8');
+    light.addColorStop(1, '#171823');
+    pen.fillStyle = light;
+    pen.fillRect(0, 0, w, h);
+  });
   for (const [x, y] of mouths) {
-    kit.put(new THREE.CylinderGeometry(NOZZLES.r, NOZZLES.r * 1.04, NOZZLES.out, 10, 1, true).rotateX(Math.PI / 2), tubeMat, new THREE.Matrix4().setPosition(x, y, (z0 + z1) / 2));
-    kit.put(new THREE.RingGeometry(NOZZLES.r * 0.68, NOZZLES.r * 1.06, 10).rotateY(Math.PI), rim, new THREE.Matrix4().setPosition(x, y, z1));
-    burn.add(new THREE.CircleGeometry(NOZZLES.r * 0.7, 10).rotateY(Math.PI), burnMat, x, y, z1 + 0.03);
+    kit.add(radialTube([[r * 0.99, end + 0.035], [r * 1.10, z0]], 12), jacket, x, y, 0);
+    kit.add(radialTube([[r * 0.74, end - 0.009], [r * 0.99, end + 0.035]], 12), lip, x, y, 0);
+    kit.add(radialTube([[r * 0.61, z0 - 0.055], [r * 0.74, end - 0.009]], 12), liner, x, y, 0);
+    burner.add(new THREE.CircleGeometry(r * 0.62, 12).rotateY(Math.PI), burnMat, x, y, z0 - 0.06);
   }
-  const [mouth] = burn.done(g);
-  // The plumes: a cone from each mouth, stretched aft by the burn (engine).
+  const [pilotX, pilotY] = mouths[10];
+  const pilot = new THREE.Group();
+  pilot.name = 'pe-nozzle-pilot-light';
+  g.add(pilot);
+  pilotLight(pilot, pilotX, pilotY, end + 0.10);
+  const [burn] = burner.done(g);
+  const halo = glow(g, '#6D91FF', 3.65, 0, BELL.y, end - 0.18, 0);
+  const cores = batch();
+  const mouthGlow = basic('#94C8FF', { additive: true, opacity: 0, fog: false });
+  mouthGlow.map = halo.material.map;
+  for (const [x, y] of mouths) {
+    cores.add(new THREE.PlaneGeometry(0.55, 0.55).rotateY(Math.PI), mouthGlow, x, y, end - 0.014);
+  }
+  const [jets] = cores.done(g);
   const plumes = new THREE.Group();
-  plumes.position.set(0, 0, z1);
+  plumes.position.z = end;
   g.add(plumes);
   const flame = batch();
-  const plumeMat = basic('#6F8CFF', { additive: true, opacity: 0.85, fog: false });
-  for (const [x, y] of mouths) flame.add(new THREE.CylinderGeometry(0.05, NOZZLES.r * 0.85, 1, 8, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5), plumeMat, x, y, 0);
+  const plumeMat = basic('#6C9CFF', { additive: true, opacity: 0.55, fog: false, side: THREE.DoubleSide });
+  plumeMat.map = canvasTex(64, 128, (pen, w, h) => {
+    const falloff = pen.createRadialGradient(w / 2, h * 0.77, 0, w / 2, h * 0.77, w * 0.49);
+    falloff.addColorStop(0, '#FFFFFF');
+    falloff.addColorStop(0.35, '#B1E3FF');
+    falloff.addColorStop(0.78, 'rgba(56, 100, 255, 0.55)');
+    falloff.addColorStop(1, 'rgba(18, 38, 255, 0)');
+    pen.translate(0, h * 0.77);
+    pen.scale(1, 3.4);
+    pen.translate(0, -h * 0.77);
+    pen.fillStyle = falloff;
+    pen.fillRect(0, 0, w, h);
+  });
+  for (const [x, y] of mouths) {
+    for (const rx of [0, Math.PI / 2]) {
+      const blade = new THREE.PlaneGeometry(0.43, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5);
+      flame.add(blade.rotateZ(rx), plumeMat, x, y, 0);
+    }
+  }
   flame.done(plumes);
-  return { burn: mouth, face, plumes, glow: glow(g, '#7FB2FF', 5.2, 0, BELL.y, BELL.face - 0.9, 0.7) };
+  return { burn, face, pilot, plumes, jets, glow: halo };
 }
 
 ///////////////
 // Windows, portholes and fittings
 ///////////////
 
-// The window strip on top of the nose (13, 08, 15): three panes of pale glass, the end ones raked,
-// in a raised green frame with two mullions.
+const VISOR = { half: 1.65, center: 0.80, shoulder: 1.36, rise: 0.067 };
+
+function visorPoint(x, t, lift) {
+  const sharedX = x * WIN.half / VISOR.half;
+  const wing = clamp((Math.abs(x) - VISOR.center) / (VISOR.half - VISOR.center));
+  const z = winAt(sharedX, t)[2] + 0.84 - 0.63 * t - 0.54 * wing ** 1.6;
+  return onTop(x, z, lift);
+}
+
+function visorGlass() {
+  const material = basic('#FFFFFF', { side: THREE.DoubleSide });
+  material.map = canvasTex(192, 96, (pen, w, h) => {
+    const fill = pen.createLinearGradient(0, 0, 0, h);
+    fill.addColorStop(0, '#A4D4E1');
+    fill.addColorStop(0.48, '#D8F1F4');
+    fill.addColorStop(1, '#93BDC9');
+    pen.fillStyle = fill;
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = 'rgba(255,255,255,0.56)';
+    pen.beginPath();
+    pen.moveTo(w * 0.10, h * 0.72);
+    pen.lineTo(w * 0.41, h * 0.14);
+    pen.lineTo(w * 0.66, h * 0.14);
+    pen.lineTo(w * 0.24, h * 0.72);
+    pen.closePath();
+    pen.fill();
+  });
+  return material;
+}
+
+// The frame follows the same nose datum as the bridge. Its sweep is greatest in the side returns.
 function windowStrip(kit, frame, wall, glass) {
   const loop = (grow, lift) => {
-    const xs = [-WIN.half - grow, WIN.half + grow];
-    const ts = [-grow / 2, 1 + grow / 2];
-    const out = [];
-    for (let k = 0; k <= 8; k += 1) out.push([xs[1] - ((xs[1] - xs[0]) * k) / 8, ts[0]]);
-    for (let k = 1; k <= 4; k += 1) out.push([xs[0], ts[0] + ((ts[1] - ts[0]) * k) / 4]);
-    for (let k = 1; k <= 8; k += 1) out.push([xs[0] + ((xs[1] - xs[0]) * k) / 8, ts[1]]);
-    for (let k = 1; k < 4; k += 1) out.push([xs[1], ts[1] - ((ts[1] - ts[0]) * k) / 4]);
-    out.push(out[0]);
-    return out.map(([x, t]) => winAt(x, t, lift));
+    const edge = VISOR.half + grow;
+    const head = -grow / 1.65;
+    const sill = 1 + grow / 1.65;
+    const corner = 0.095;
+    const xs = anglesBetween(-edge + corner, edge - corner, 10);
+    const ts = anglesBetween(head + 0.11, sill - 0.11, 4);
+    const path = [
+      ...xs.map((x) => [x, head]),
+      [edge - corner * 0.29, head + 0.031],
+      ...ts.map((t) => [edge, t]),
+      [edge - corner * 0.29, sill - 0.031],
+      ...xs.slice().reverse().map((x) => [x, sill]),
+      [-edge + corner * 0.29, sill - 0.031],
+      ...ts.slice().reverse().map((t) => [-edge, t]),
+      [-edge + corner * 0.29, head + 0.031],
+    ];
+    return [...path, path[0]].map(([x, t]) => visorPoint(x, t, lift));
   };
-  kit.put(sheet([loop(0.15, 0.01), loop(0, 0.12)]), frame, IDENTITY);
-  kit.put(sheet([loop(0, 0.12), loop(0, 0.03)]), wall, IDENTITY);
-  for (const m of [-WIN.mid, WIN.mid]) {
-    const strip = (lift) => Array.from({ length: 6 }, (_, k) => [m - 0.07, m + 0.07].map((x) => winAt(x, k / 5, lift)));
-    kit.put(sheet(strip(0.12)), frame, IDENTITY);
-    for (const x of [m - 0.07, m + 0.07]) kit.put(sheet(Array.from({ length: 6 }, (_, k) => [winAt(x, k / 5, 0.12), winAt(x, k / 5, 0.03)])), wall, IDENTITY);
+  kit.put(sheet([loop(0.10, 0.021), loop(0.041, 0.104), loop(0, 0.102)]), frame, IDENTITY);
+  kit.put(sheet([loop(0, 0.102), loop(0, VISOR.rise - 0.008)]), wall, IDENTITY);
+  const { half, center, shoulder } = VISOR;
+  const edges = [-half, -shoulder, -center, center, shoulder, half];
+  for (const x of edges.slice(1, -1)) {
+    const wide = Math.abs(x) === center ? 0.037 : 0.026;
+    const strip = anglesBetween(0, 1, 4).map((t) => [visorPoint(x - wide, t, 0.101), visorPoint(x + wide, t, 0.101)]);
+    kit.put(sheet(strip), frame, IDENTITY);
   }
-  for (const [x0, x1] of WIN.panes) {
-    const rows = [];
-    for (let k = 0; k <= 3; k += 1) rows.push([0, 1, 2, 3].map((j) => winAt(x0 + ((x1 - x0) * j) / 3, k / 3, 0.04)));
-    kit.put(sheet(rows), glass, IDENTITY);
+  for (let i = 0; i < edges.length - 1; i += 1) {
+    const [left, right] = edges.slice(i, i + 2);
+    const cols = anglesBetween(left, right, Math.ceil((right - left) * 6));
+    const ts = anglesBetween(0, 1, 4);
+    const glassPoint = (x, t) => {
+      const headOrSill = t === 0 || t === 1;
+      const inset = headOrSill && Math.abs(x) === VISOR.half ? 0.075 : 0.012;
+      return visorPoint(Math.sign(x) * (Math.abs(x) - inset), t, VISOR.rise);
+    };
+    const geometry = sheet(ts.map((t) => cols.map((x) => glassPoint(x, t))));
+    const uv = ts.flatMap((t) => cols.flatMap((x) => [(x - left) / (right - left), 1 - t]));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    kit.put(geometry, glass, IDENTITY);
   }
 }
 
-// A porthole on the skin at p, its normal n: a cream-grey rim standing proud, its face, the dark
-// glass set into it, and a glint (06, 11).
-function porthole(kit, p, n, rim, glass) {
+function portGlass() {
+  const glass = basic('#FFFFFF');
+  glass.map = canvasTex(64, 64, (pen, w, h) => {
+    const dark = pen.createLinearGradient(0, 0, w * 0.7, h);
+    dark.addColorStop(0, '#5F8895');
+    dark.addColorStop(0.52, '#253C46');
+    dark.addColorStop(1, '#122833');
+    pen.fillStyle = dark;
+    pen.fillRect(0, 0, w, h);
+    pen.strokeStyle = '#192F39';
+    pen.lineWidth = w * 0.082;
+    pen.beginPath();
+    pen.arc(w / 2, h / 2, w * 0.466, 0, TAU);
+    pen.stroke();
+    pen.fillStyle = 'rgba(186,222,229,0.53)';
+    pen.beginPath();
+    pen.ellipse(w * 0.37, h * 0.35, w * 0.18, h * 0.045, -0.54, 0, TAU);
+    pen.fill();
+  });
+  return glass;
+}
+
+function porthole(kit, p, n, rim, glass, r = 0.262) {
   const at = onto(p, n);
-  kit.put(new THREE.CylinderGeometry(PORTS.rim, PORTS.rim * 1.04, 0.13, 10, 1, true).translate(0, 0.02, 0), rim, at);
-  kit.put(new THREE.RingGeometry(PORTS.glass, PORTS.rim, 10).rotateX(-Math.PI / 2).translate(0, 0.085, 0), rim, at);
-  kit.put(new THREE.CircleGeometry(PORTS.glass, 10).rotateX(-Math.PI / 2).translate(0, 0.05, 0), glass, at);
+  const profile = [[r * 1.035, -0.019], [r, 0.072], [r * 0.79, 0.062]];
+  kit.put(new THREE.LatheGeometry(profile.map(([radius, y]) => new THREE.Vector2(radius, y)), 12), rim, at);
+  kit.put(new THREE.CircleGeometry(r * 0.795, 12).rotateX(-Math.PI / 2).translate(0, 0.056, 0), glass, at);
 }
 
 // A patch of the skin on a flank, z from z0 to z1 and height y0 to y1, `lift` off it, as rows.
@@ -598,22 +731,13 @@ function patch(side, z0, z1, y0, y1, lift, nz = 4, ny = 3) {
   return rows;
 }
 
-// A raised plate on a flank round a rounded rectangle, its face `lift` off the skin and its edge
-// down into it.
-function plate(kit, side, z0, z1, y0, y1, lift, face, edge, nz, ny) {
-  const round = Math.min(0.12, (y1 - y0) / 3);
-  // The face in columns along the hull, each cut short at the corners' arcs, so its corners are
-  // round as its edge is.
-  const turn = [0, 0.2, 0.45, 0.7, 1].map((k) => (k * Math.PI) / 2);
-  const columns = [
-    ...turn.map((a) => [z0 + round * (1 - Math.cos(a)), round * (1 - Math.sin(a))]),
-    ...Array.from({ length: Math.max(0, nz - 1) }, (_, i) => [z0 + round + ((z1 - z0 - 2 * round) * (i + 1)) / nz, 0]),
-    ...turn.slice().reverse().map((a) => [z1 - round * (1 - Math.cos(a)), round * (1 - Math.sin(a))]),
-  ];
-  kit.put(sheet(columns.map(([z, d]) => Array.from({ length: ny + 1 }, (_, j) => flank(z, y0 + d + ((y1 - y0 - 2 * d) * j) / ny, side, lift)))), face, IDENTITY);
-  const loop = rounded(z0, z1, y0, y1, round, 16);
-  const close = (list) => [...list, list[0]];
-  kit.put(sheet([close(loop.map(([z, y]) => flank(z, y, side, lift))), close(loop.map(([z, y]) => flank(z, y, side, -0.02)))]), edge, IDENTITY);
+// The cream service plate is shallow and follows the flank rather than standing proud of it.
+function servicePlate(kit, side, cream, edge) {
+  const { z, half: wide, y: [lo, hi] } = SERVICE;
+  const shape = rounded(z - wide, z + wide, lo, hi, 0.072, 12);
+  const ring = (lift) => [...shape, shape[0]].map(([u, y]) => flank(u, y, side, lift));
+  kit.put(sheet([ring(0.016), ring(0.056)]), edge, IDENTITY);
+  kit.put(fan(ring(0.056).slice(0, -1), flank(z, (lo + hi) / 2, side, 0.052)), cream, IDENTITY);
 }
 
 // A small flat mark on a flank at z and height y: w along the hull, h up it.
@@ -621,110 +745,184 @@ function mark(kit, side, z, y, w, h, material, lift = 0.02) {
   kit.put(new THREE.PlaneGeometry(h, w).rotateX(-Math.PI / 2), material, onto(flank(z, y, side, lift), flankNormal(z, y, side)));
 }
 
-// The grille on an aft flank (01, 02, 06): a raised cream panel with round corners and one row of
-// eight tall dark louvres, each one unbroken slot standing clear of the panel's flat facets.
-function grille(kit, side, cream, dark) {
+// A grille sits in a stepped cream bezel. The dark channel remains visible between the louvres.
+function grille(kit, side, cream, dark, bronze) {
   const [z0, z1] = GRILLE.z;
   const [y0, y1] = GRILLE.y;
-  plate(kit, side, z0, z1, y0, y1, 0.06, cream, cream.both, 6, 3);
-  for (let k = 0; k < GRILLE.louvres; k += 1) {
-    const z = z0 + 0.3 + ((z1 - z0 - 0.6) * k) / (GRILLE.louvres - 1);
-    kit.put(sheet(patch(side, z - 0.08, z + 0.08, y0 + 0.13, y1 - 0.13, 0.095, 1, 8)), dark, IDENTITY);
+  const contour = (inset, lift) => {
+    const edge = rounded(z0 + inset, z1 - inset, y0 + inset, y1 - inset, 0.18 - inset * 0.55, 12);
+    return [...edge, edge[0]].map(([z, y]) => flank(z, y, side, lift));
+  };
+  kit.put(sheet([contour(0, 0.023), contour(0.06, 0.112), contour(0.16, 0.083)]), cream, IDENTITY);
+  kit.put(sheet([contour(0.16, 0.083), contour(0.18, 0.039)]), bronze, IDENTITY);
+  kit.put(sheet(patch(side, z0 + 0.17, z1 - 0.17, y0 + 0.16, y1 - 0.16, 0.045, 5, 2)), dark, IDENTITY);
+  for (let i = 0; i < GRILLE.louvres; i += 1) {
+    const z = THREE.MathUtils.lerp(z0 + 0.26, z1 - 0.26, i / (GRILLE.louvres - 1));
+    const profile = [[-0.064, 0.060], [-0.04, 0.11], [0.056, 0.093]];
+    const rows = anglesBetween(y0 + 0.14, y1 - 0.14, 2).map((y) => profile.map(([d, lift]) => flank(z + d, y, side, lift)));
+    kit.put(sheet(rows), cream, IDENTITY);
   }
 }
 
-// The hatch panel on a flank at the airlock (01, 06): cream, in the side door's rounded outline,
-// with a small round window and a handle slot (11), and the black rungs under it, over and under the
-// stripe; and the stencil marks by it and aft of the grille (06, 12).
-function hatchPanel(kit, side, cream, inkMat, glass) {
-  const z = AIRLOCK.z;
-  const [y0, y1] = HATCH.y;
-  plate(kit, side, z - HATCH.half, z + HATCH.half, y0, y1, 0.045, cream, cream.both, 2, 3);
-  const [wide, low, high] = HATCH.door;
-  kit.put(ribbon(rounded(z - wide, z + wide, low, high, 0.18, 24).map(([u, v]) => flank(u, v, side, 0.015)), 0.035, true), inkMat, IDENTITY);
-  const window = y1 - 0.2;
-  kit.put(new THREE.CircleGeometry(0.1, 10).rotateX(-Math.PI / 2), glass, onto(flank(z, window, side, 0.055), flankNormal(z, window, side)));
-  mark(kit, side, z, y0 + 0.28, 0.24, 0.05, inkMat, 0.055);
-  for (const y of HATCH.rungs) mark(kit, side, z, y, 0.36, 0.055, inkMat);
-  for (const [mz, my] of [[z - 0.75, 4.32], [z - 0.75, 3.48], [-5.3, 4.4], [-5.3, 3.42]]) {
-    for (let k = 0; k < 3; k += 1) mark(kit, side, mz - 0.1 * k, my, 0.035, 0.14, inkMat);
+function flankFittings(kit, side, cream, seal, glass, frame, leaf, metal) {
+  const { z, y: [lo, hi], half: w } = SIDE_DOOR;
+  const lean = (y) => (y - (lo + hi) / 2) * 0.16;
+  const loop = rounded(z - w, z + w, lo, hi, 0.13, 16);
+  const doorPoint = ([u, y], lift) => flank(u + lean(y), y, side, lift);
+  const edge = loop.map((p) => doorPoint(p, 0.041));
+  const center = doorPoint([z, (lo + hi) / 2], 0.054);
+  kit.put(fan(edge, center), leaf, IDENTITY);
+  kit.put(ribbon(edge, 0.026, true), seal, IDENTITY);
+  const glassY = hi - 0.37;
+  const glassZ = z + lean(glassY) - 0.04;
+  porthole(kit, flank(glassZ, glassY, side, 0.050), flankNormal(glassZ, glassY, side), frame, glass, 0.189);
+  const lock = z + 0.16 + lean(4.87);
+  mark(kit, side, lock, 4.87, 0.19, 0.081, seal, 0.065);
+  const at = onto(flank(lock, 4.87, side, 0.070), flankNormal(lock, 4.87, side));
+  kit.put(new THREE.BoxGeometry(0.041, 0.035, 0.14).translate(0, 0.024, 0), metal, at);
+
+  const service = SERVICE.z;
+  const [y0, y1] = SERVICE.y;
+  servicePlate(kit, side, cream, frame);
+  mark(kit, side, service, y1 - 0.19, 0.097, 0.09, seal, 0.078);
+  mark(kit, side, service, y0 + 0.17, 0.16, 0.032, frame, 0.079);
+  for (const y of [4.17, 4.03, 3.55, 3.42, 3.29]) mark(kit, side, service, y, 0.25, 0.035, seal, 0.046);
+  for (const y of [4.17, 3.55]) {
+    for (let k = 0; k < 3; k += 1) mark(kit, side, -5.4 - 0.105 * k, y, 0.03, 0.105, seal, 0.064);
   }
 }
 
-// The turret on the spine (01, 05, 06, 11): a wide low collar with a cream band, a smaller dark green
-// tier with a cream ring, a blue glass bubble and an antenna; the short fat gun on the collar's
-// forward side, cocked up and forward, with a spiked muzzle.
-function turret(kit, { hull, tier, cream, glass, gun, dark }) {
+function axialProfile(profile, sides) {
+  return new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), sides);
+}
+
+function turret(kit, { tier, cream, glass, gun, dark, metal }) {
   const z = TURRET.z;
-  const y = roofAt(0, z);
+  const y = roofAt(0, z) - 0.012;
   const at = (h) => new THREE.Matrix4().setPosition(0, y + h, z);
-  kit.put(new THREE.CylinderGeometry(0.78, 1.12, 0.42, 16), hull, at(0.1));
-  kit.put(new THREE.CylinderGeometry(0.8, 0.8, 0.08, 16, 1, true), cream, at(0.34));
-  kit.put(new THREE.CylinderGeometry(0.44, 0.7, 0.3, 14), tier, at(0.53));
-  kit.put(new THREE.CylinderGeometry(0.47, 0.47, 0.06, 14, 1, true), cream, at(0.7));
-  kit.put(new THREE.SphereGeometry(0.36, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), glass, at(0.72));
-  kit.put(new THREE.CylinderGeometry(0.018, 0.025, 0.8, 5), gun, at(1.28));
-  kit.put(new THREE.SphereGeometry(0.05, 6, 3), gun, at(1.7));
-  const base = [0, y + 0.34, z + 0.7];
-  const muzzle = [0, y + 0.72, z + 1.75];
-  kit.put(new THREE.BoxGeometry(0.34, 0.3, 0.34), tier, new THREE.Matrix4().setPosition(...base));
-  kit.put(new THREE.CylinderGeometry(0.12, 0.12, 1, 10).rotateX(Math.PI / 2), gun, barMatrix(base, muzzle));
-  kit.put(new THREE.CylinderGeometry(0.16, 0.16, 1, 10).rotateX(Math.PI / 2), dark, barMatrix(muzzle, [0, muzzle[1] + 0.07, muzzle[2] + 0.18]));
-  const ball = [0, muzzle[1] + 0.12, muzzle[2] + 0.32];
-  kit.put(new THREE.SphereGeometry(0.14, 8, 4), dark, new THREE.Matrix4().setPosition(...ball));
-  for (let k = 0; k < 6; k += 1) {
-    const a = (k * Math.PI) / 3;
-    const tip = [0.24 * Math.cos(a), ball[1] + 0.24 * Math.sin(a), ball[2] + 0.06];
-    kit.put(new THREE.CylinderGeometry(0, 0.045, 1, 5).rotateX(Math.PI / 2), dark, barMatrix([0, ball[1], ball[2]], tip));
-  }
+  kit.put(axialProfile([[0.96, -0.092], [0.91, 0.083], [0.61, 0.29]], 12), tier, at(0));
+  kit.put(axialProfile([[0.62, 0.265], [0.585, 0.328], [0.415, 0.347]], 12), cream, at(0));
+  kit.put(new THREE.SphereGeometry(0.417, 12, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.72, 1), glass, at(0.33));
+  kit.add(new THREE.CylinderGeometry(0.018, 0.025, 0.42, 6, 1, true), metal, 0, y + 0.74, z);
+  kit.add(new THREE.SphereGeometry(0.046, 6, 2), cream, 0, y + 0.96, z);
+  const root = [0, y + 0.24, z + 0.75];
+  const shoulder = [0, y + 0.30, z + 0.97];
+  const end = [0, y + 0.43, z + 1.52];
+  taperedTube(kit, root, shoulder, 0.145, 0.123, dark);
+  taperedTube(kit, shoulder, end, 0.098, 0.074, gun);
+  const muzzle = [0, y + 0.465, z + 1.66];
+  const matrix = barMatrix(end, muzzle);
+  const tip = radialTube([[0.09, 0.1], [0.105, 0.92], [0.055, 1.0], [0.055, 0.65]], 6);
+  kit.put(tip, metal, matrix);
+  kit.put(new THREE.CircleGeometry(0.055, 8).translate(0, 0, 0.66), dark, matrix);
 }
 
-// On the spine forward of the main fin (09, 10): the cream vent of five louvres, the cream panel with
-// its dark oval and the three black fins beside it, the red band across the top, and the round top
-// hatch, a raised green collar
-// with a cream lip under a clear bubble lid.
-function spine(kit, { tier, cream, dark, lid, red }) {
-  const slope = (x, z) => Math.atan2(roofAt(x, z + 0.1) - roofAt(x, z - 0.1), 0.2);
-  const flat = (x, z, h = 0) => new THREE.Matrix4().makeRotationX(-slope(x, z)).setPosition(x, roofAt(x, z) + h, z);
-  kit.put(new THREE.BoxGeometry(0.95, 0.12, 0.8), cream, flat(0, SPINE.vent, 0.02));
-  for (let k = 0; k < 5; k += 1) kit.put(new THREE.BoxGeometry(0.78, 0.05, 0.07), dark, flat(0, SPINE.vent - 0.3 + 0.15 * k, 0.09));
-  kit.put(new THREE.BoxGeometry(0.62, 0.08, 1.05), cream, flat(-0.4, SPINE.panel, 0.01));
-  kit.put(new THREE.CircleGeometry(0.13, 10).rotateX(-Math.PI / 2).scale(1, 1, 1.6), dark, flat(-0.42, SPINE.panel + 0.18, 0.056));
+function spine(g, kit, { tier, cream, dark, lid, red, metal, rivet }) {
+  const at = (x, z, lift) => {
+    const p = onTop(x, z, lift);
+    return onto(p, V(onTop(x, z, lift + 0.5)).sub(V(p)));
+  };
+  const z = SPINE.vent;
+  kit.put(new THREE.BoxGeometry(0.89, 0.12, 0.81), cream, at(0, z, 0.023));
+  kit.put(new THREE.BoxGeometry(0.76, 0.05, 0.70), dark, at(0, z, 0.072));
+  for (let k = 0; k < 5; k += 1) {
+    const v = z - 0.28 + 0.14 * k;
+    kit.put(new THREE.CylinderGeometry(0.047, 0.047, 0.72, 4, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), metal, at(0, v, 0.095));
+  }
+
+  kit.put(new THREE.BoxGeometry(0.59, 0.057, 0.97), cream, at(-0.45, SPINE.panel, 0.026));
+  kit.put(new THREE.CircleGeometry(0.092, 9).rotateX(-Math.PI / 2).scale(0.65, 1, 1.4), metal, at(-0.46, SPINE.panel + 0.13, 0.057));
   for (let k = 0; k < 3; k += 1) {
-    const z = SPINE.panel - 0.36 + 0.36 * k;
-    kit.put(new THREE.BoxGeometry(0.05, 0.3, 0.12), dark, flat(0.42, z, 0.12).multiply(new THREE.Matrix4().makeRotationX(-0.45)));
-    kit.put(new THREE.BoxGeometry(0.05, 0.06, 0.18), dark, flat(0.42, z - 0.07, 0.27));
+    const z = SPINE.panel - 0.31 + 0.31 * k;
+    const hook = [[0.37, z + 0.055, 0.017], [0.37, z + 0.019, 0.14], [0.37, z - 0.073, 0.185]].map(([x, atZ, up]) => onTop(x, atZ, up));
+    kit.bar(hook[0], hook[1], 0.053, 0.047, dark, 0.014);
+    kit.bar(hook[1], hook[2], 0.053, 0.047, dark, 0.01);
   }
-  const across = Array.from({ length: 13 }, (_, k) => Math.PI / 2 - 0.55 + (1.1 * k) / 12);   // over the top only, never down the flanks (09)
-  kit.put(sheet(across.map((a) => [onSkin(SPINE.band - 0.16, a, 0.03), onSkin(SPINE.band + 0.16, a, 0.03)])), red, IDENTITY);
+  const band = anglesBetween(Math.PI / 2 - 0.50, Math.PI / 2 + 0.50, 6).map((a, i) => {
+    const lift = 0.018 + 0.010 * Math.sin(Math.PI * i / 6);
+    return [[-0.185, 0.012], [-0.137, lift], [0.137, lift], [0.185, 0.012]].map(([dz, up]) => onSkin(SPINE.band + dz, a, up));
+  });
+  kit.put(sheet(band), red, IDENTITY);
+
   const h = SPINE.hatch;
-  kit.put(new THREE.CylinderGeometry(0.5, 0.64, 0.3, 14, 1, true), tier, flat(0, h, 0.08));
-  kit.put(new THREE.CylinderGeometry(0.52, 0.52, 0.05, 14), cream, flat(0, h, 0.24));
-  kit.put(new THREE.CircleGeometry(0.44, 14).rotateX(-Math.PI / 2), dark, flat(0, h, 0.268));
-  kit.put(new THREE.SphereGeometry(0.47, 12, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.45, 1), lid, flat(0, h, 0.265));
+  const collar = at(0, h, 0);
+  kit.put(axialProfile([[0.70, -0.043], [0.69, 0.082], [0.52, 0.242]], 12), tier, collar);
+  kit.put(axialProfile([[0.51, 0.218], [0.52, 0.257], [0.423, 0.255]], 12), cream, collar);
+  kit.put(axialProfile([[0.421, 0.255], [0.407, 0.07]], 12), dark, collar);
+  kit.put(new THREE.CircleGeometry(0.41, 12).rotateX(-Math.PI / 2), dark, at(0, h, 0.07));
+  kit.put(new THREE.BoxGeometry(0.34, 0.085, 0.095), metal, at(0, h - 0.48, 0.247));
+  const hatch = new THREE.Group();
+  hatch.name = 'pe-bubble-hatch';
+  hatch.position.set(0, roofAt(0, h) + 0.265, h - 0.47);
+  g.add(hatch);
+  const cap = batch();
+  cap.add(axialProfile([[0.478, 0.005], [0.443, 0.042]], 12), metal, 0, 0, 0.47);
+  cap.add(new THREE.SphereGeometry(0.446, 16, 4, 0, TAU, 0, Math.PI / 2).scale(1, 0.46, 1), lid, 0, 0.028, 0.47);
+  cap.add(new THREE.BoxGeometry(0.25, 0.058, 0.10), rivet, 0, 0, 0.075);
+  cap.done(hatch);
+  return hatch;
 }
 
-// Under the belly (04, 12): the squared fairing, the outline of the bay door over the hold's bay,
-// and the two round plates.
-function underside(kit, hull, edge, inkMat) {
-  const [z0, z1] = FAIRING.z;
-  const top = bellyAt(0, (z0 + z1) / 2) + 0.3;
-  const low = Math.min(bellyAt(0, z0), bellyAt(0, z1)) - FAIRING.deep + 0.15;
-  kit.put(new THREE.BoxGeometry(2 * FAIRING.half, top - low, z1 - z0), hull, new THREE.Matrix4().setPosition(0, (top + low) / 2, (z0 + z1) / 2));
-  kit.put(new THREE.BoxGeometry(2 * FAIRING.half + 0.04, 0.08, z1 - z0 + 0.04), edge, new THREE.Matrix4().setPosition(0, low + 0.03, (z0 + z1) / 2));
+export function setTopHatch(parts, open) {
+  if (parts?.hatch) parts.hatch.rotation.x = -between(open, 0, 1) * (87 * Math.PI / 180);
+}
+
+// The lip and liner ring sit at the hull opening. The dark panel is inside the hull, under the lip.
+function underside(kit, hull, edge, cream, bolt, panel) {
   const [b0, b1] = BAY.z;
-  const [h0, h1] = BAY.half;
-  const corners = [[h0, b0], [h1, b1], [-h1, b1], [-h0, b0]];
-  const points = [];
-  corners.forEach(([x, z], k) => {
-    const [nx, nz] = corners[(k + 1) % 4];
-    for (let s = 0; s < 6; s += 1) points.push([x + ((nx - x) * s) / 6, z + ((nz - z) * s) / 6]);
+  const zs = sections().filter((z) => z >= b0 && z <= b1);
+  const outline = (inset, lift) => {
+    const zsInset = zs.map((z) => THREE.MathUtils.lerp(b0 + inset, b1 - inset, (z - b0) / (b1 - b0)));
+    const width = (z) => bayHalf(z) - inset;
+    const tail = anglesBetween(-width(zsInset[0]), width(zsInset[0]), BODY.belly);
+    const bow = anglesBetween(width(zsInset.at(-1)), -width(zsInset.at(-1)), BODY.belly);
+    const path = [
+      ...tail.map((x) => [x, zsInset[0]]),
+      ...zsInset.slice(1, -1).map((z) => [width(z), z]),
+      ...bow.map((x) => [x, zsInset.at(-1)]),
+      ...zsInset.slice(1, -1).reverse().map((z) => [-width(z), z]),
+    ];
+    return [...path, path[0]].map(([x, z]) => onBelly(x, z, lift));
+  };
+  kit.put(sheet([outline(-0.015, 0.022), outline(0.103, 0.036)]), cream, IDENTITY);
+  kit.put(sheet([outline(0.103, 0.036), outline(0.14, -0.12)]), edge, IDENTITY);
+  const rows = zs.map((z0) => {
+    const z = THREE.MathUtils.lerp(b0 + 0.14, b1 - 0.14, (z0 - b0) / (b1 - b0));
+    const x = bayHalf(z) - 0.14;
+    return anglesBetween(-x, x, BODY.belly).map((sx) => onBelly(sx, z, -0.12));
   });
-  kit.put(ribbon(points.map(([x, z]) => onBelly(x, z, 0.012)), 0.04, true), inkMat, IDENTITY);
+  kit.put(sheet(rows), panel, IDENTITY);
+  outline(0.048, 0.046).forEach((p, i) => {
+    if (i % 2 || i === 2) return;
+    const n = away(p).normalize();
+    kit.put(new THREE.CircleGeometry(0.027, 5).rotateX(-Math.PI / 2), bolt, onto(p, n));
+  });
+
   for (const [x, z] of PLATES) {
-    const at = onBelly(x, z, 0.012);
-    kit.put(new THREE.RingGeometry(0.27, 0.32, 16).rotateX(-Math.PI / 2), inkMat, onto(at, V(onBelly(x, z, 1)).sub(V(at))));
+    const r = z > b1 ? 0.22 : 0.31;
+    const loop = anglesBetween(0, TAU, 10).map((a) => [x + r * Math.cos(a) * 0.69, z + r * Math.sin(a)]);
+    const ring = loop.map(([u, v]) => onBelly(u, v, 0.031));
+    const p = onBelly(x, z, 0.028);
+    if (z < b1 && Math.abs(x) < bayHalf(z) + r * 0.69) continue;
+    kit.put(ribbon(ring.slice(0, -1), 0.027, true), edge, IDENTITY);
+    const n = V(onBelly(x, z, 0.3)).sub(V(p));
+    kit.put(new THREE.CircleGeometry(r * 0.92, 10).rotateX(-Math.PI / 2).scale(0.65, 1, 1), hull, onto(p, n));
   }
+
+  const [z0, z1] = FAIRING.z;
+  const frame = (half, start, end, lowerBy) => rounded(-half, half, start, end, 0.18, 12).map(([x, z]) => {
+    const p = onBelly(x, z, 0);
+    p[1] -= lowerBy;
+    return p;
+  });
+  const top = frame(FAIRING.half, z0, z1, -0.03);
+  const shoulder = frame(FAIRING.half - 0.035, z0 + 0.06, z1 - 0.06, FAIRING.deep * 0.73);
+  const bottom = frame(FAIRING.half - 0.125, z0 + 0.12, z1 - 0.12, FAIRING.deep);
+  const closed = (row) => [...row, row[0]];
+  kit.put(sheet([closed(top), closed(shoulder)]), hull, IDENTITY);
+  kit.put(sheet([closed(shoulder), closed(bottom)]), edge, IDENTITY);
+  const mid = onBelly(0, (z0 + z1) / 2, FAIRING.deep);
+  kit.put(fan(bottom, mid), hull, IDENTITY);
 }
 
 ///////////////
@@ -738,19 +936,19 @@ function underside(kit, hull, edge, inkMat) {
 function noseStair(g, rails) {
   const foot = leg(g, [0, LOW, STAIR.head]);
   const kit = batch();
-  const steel = cel('#7E878C', { floor: 0.3 });
-  const tread = cel('#A3AAAE', { floor: 0.3 });
-  const oleo = cel(SOURCE.cream, { floor: 0.3 });
-  const chrome = std('#C8D0D4', { rough: 0.3, metal: 0.6 });
-  const skid = 7.4;
+  const steel = cel(LANDING.edge, { floor: 0.3 });
+  const tread = cel(LANDING.tread, { floor: 0.3 });
+  const oleo = cel(LANDING.sleeve, { floor: 0.3 });
+  const chrome = std(LANDING.rod, { rough: 0.45, metal: 0.35 });
+  const skid = STAIR.foot - 0.58;
   for (const side of [-1, 1]) {
     const x = side * (STAIR.half + 0.06);
-    kit.bar([x, 0.16, STAIR.foot - 0.02], [x, LOW - 0.12, STAIR.head + 0.04], 0.07, 0.3, steel);
+    kit.bar([x, 0.16, STAIR.foot - 0.02], [x, LOW - 0.12, STAIR.head + 0.04], 0.12, 0.34, rails);
     // The rail: a post at the foot, the middle and the head, and the handrail over them.
     const rail = side * (STAIR.half + 0.1);
     const posts = [[STAIR.foot - 0.1, stairY(STAIR.foot - 0.1)], [(STAIR.foot + STAIR.head) / 2, stairY((STAIR.foot + STAIR.head) / 2)], [STAIR.head + 0.12, LOW]];
     for (const [z, y] of posts) kit.add(new THREE.CylinderGeometry(0.028, 0.028, 0.92, 6), rails, rail, y + 0.46, z);
-    kit.bar([rail, posts[0][1] + 0.92, posts[0][0]], [rail, LOW + 0.92, posts[2][0]], 0.055, 0.055, rails, 0.04);
+    kit.bar([rail, posts[0][1] + 0.92, posts[0][0]], [rail, LOW + 0.92, posts[2][0]], 0.066, 0.066, rails, 0.04);
     kit.add(new THREE.BoxGeometry(0.16, 0.06, 0.34), steel, x, 0.03, STAIR.foot + 0.05);
   }
   // Each tread stops a centimetre short of the one above, so nothing of it hangs over the tread
@@ -765,13 +963,13 @@ function noseStair(g, rails) {
   const knee = [0, 0.12, skid - 0.5];
   const toe = [0, 0.07, skid];
   const sleeve = [0, (head[1] + knee[1]) / 2, (head[2] + knee[2]) / 2];
-  kit.bar(head, knee, 0.11, 0.11, chrome, 0.06);
-  kit.bar(head, sleeve, 0.2, 0.2, oleo, 0.04);
-  kit.bar(knee, toe, 0.1, 0.07, oleo, 0.06);
+  kit.bar(head, knee, 0.14, 0.14, chrome, 0.06);
+  kit.bar(head, sleeve, 0.23, 0.24, oleo, 0.04);
+  kit.bar(knee, toe, 0.21, 0.13, rails, 0.06);
   kit.add(new THREE.CylinderGeometry(0.09, 0.09, 0.3, 8).rotateZ(Math.PI / 2), oleo, ...knee);
   // The skid: a long green pad on the deck, its toe turned up, with a pivot across its back.
-  kit.add(new THREE.BoxGeometry(0.46, 0.07, 0.42), rails, 0, 0.035, skid + 0.16);
-  kit.add(new THREE.BoxGeometry(0.46, 0.05, 0.14), rails, 0, 0.08, skid + 0.4, 0, -0.5);
+  kit.add(new THREE.BoxGeometry(0.63, 0.11, 0.55), rails, 0, 0.055, skid + 0.16);
+  kit.add(new THREE.BoxGeometry(0.63, 0.10, 0.19), rails, 0, 0.116, skid + 0.48, 0, -0.5);
   kit.add(new THREE.CylinderGeometry(0.05, 0.05, 0.36, 8).rotateZ(Math.PI / 2), steel, 0, 0.08, skid + 0.03);
   kit.done(foot, true);
   return foot;
@@ -781,20 +979,27 @@ function noseStair(g, rails) {
 // standing down from the belly clear of the rails and of the eye on the stair.
 function hood(kit, grey) {
   const { z0, z1 } = OPENING;
-  const x = OPENING.half + 0.07;
-  for (const side of [-1, 1]) kit.bar([side * x, bellyAt(x, z0 + 0.1) - 0.04, z0 + 0.1], [side * x, bellyAt(x, z1 - 0.05) - 0.04, z1 - 0.05], 0.1, 0.22, grey);
+  const zs = sections().filter((z) => z >= z0 && z <= z1);
+  for (const side of [-1, 1]) {
+    const rim = zs.map((z) => [
+      onBelly(side * (OPENING.half + 0.17), z, 0.015),
+      onBelly(side * (OPENING.half + 0.022), z, 0.085),
+      onBelly(side * (OPENING.half - 0.006), z, -0.07),
+    ]);
+    kit.put(sheet(rim), grey, IDENTITY);
+  }
 }
 
 // A cream strut under the belly at [x, z] (05, 06): a sleeve out of the belly, the chrome rod, a
 // knuckle and a round dish foot. Built in a leg that folds up into it as the ship lifts.
 function strut(g, x, z, cream, chrome) {
-  const foot = leg(g);
-  const kit = batch();
   const top = bellyAt(x, z) + 0.18;
-  kit.put(new THREE.CylinderGeometry(0.19, 0.17, top - 0.75, 12), cream, new THREE.Matrix4().setPosition(x, (top + 0.75) / 2, z));
-  kit.put(new THREE.CylinderGeometry(0.1, 0.1, 0.55, 8), chrome, new THREE.Matrix4().setPosition(x, 0.5, z));
-  kit.put(new THREE.CylinderGeometry(0.15, 0.15, 0.14, 10), cream, new THREE.Matrix4().setPosition(x, 0.27, z));
-  kit.put(new THREE.CylinderGeometry(0.24, 0.46, 0.18, 16), cream, new THREE.Matrix4().setPosition(x, 0.09, z));
+  const foot = leg(g, [x, top, z]);
+  const kit = batch();
+  kit.add(new THREE.CylinderGeometry(0.24, 0.205, top - 0.75, 12), cream, x, (top + 0.75) / 2, z);
+  kit.add(new THREE.CylinderGeometry(0.125, 0.125, 0.62, 8), chrome, x, 0.51, z);
+  kit.add(new THREE.CylinderGeometry(0.19, 0.21, 0.18, 10), cream, x, 0.30, z);
+  kit.add(new THREE.CylinderGeometry(0.27, 0.48, 0.22, 16), cream, x, 0.11, z);
   kit.done(foot, true);
   return foot;
 }
@@ -813,12 +1018,10 @@ function shaft(g) {
   const x = SHAFT.half;
   // The side walls, each a quad from the belly up, the ribs running up it.
   for (const side of [-1, 1]) {
-    const corners = [[side * x, bellyAt(x, z0) - 0.01, z0], [side * x, bellyAt(x, z1) - 0.01, z1], [side * x, ceiling, z1], [side * x, ceiling, z0]];
-    const geometry = new THREE.BufferGeometry();
-    const at = [0, 1, 2, 0, 2, 3].map((i) => corners[i]);
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(at.flat(), 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(at.flatMap(([, y, z]) => [z / 1.2, y / 1.2]), 2));
-    geometry.computeVertexNormals();
+    const zs = sections().filter((z) => z >= z0 && z <= z1);
+    const rows = zs.map((z) => [[side * x, onBelly(x, z)[1], z], [side * x, ceiling, z]]);
+    const geometry = sheet(rows);
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(rows.flat().flatMap(([, y, z]) => [z / 1.2, y / 1.2]), 2));
     place(g, new THREE.Mesh(geometry, lining), 0, 0, 0, false);
   }
   // The forward wall and the after bulkhead, each cut to the belly's curve at its foot; the
@@ -828,7 +1031,7 @@ function shaft(g) {
     const n = 8;
     for (let k = 0; k <= n; k += 1) {
       const sx = -x + (2 * x * k) / n;
-      const y = bellyAt(sx, z) - 0.01;
+      const y = onBelly(sx, z)[1];
       if (k) shape.lineTo(sx, y);
       else shape.moveTo(sx, y);
     }
@@ -852,7 +1055,7 @@ function shaft(g) {
   const frame = std(PAL.trim, { rough: 0.6 });
   for (const side of [-1, 1]) box(g, 0.05, DOOR.high, 0.06, frame, side * (DOOR.half + 0.025), LOW + DOOR.high / 2, z0 + 0.03, false);
   box(g, 2 * DOOR.half + 0.1, 0.05, 0.06, frame, 0, LOW + DOOR.high + 0.025, z0 + 0.03, false);
-  box(g, 2 * DOOR.half, 0.04, 0.3, std('#9AA0A4', { rough: 0.7 }), 0, LOW - 0.02, z0 - 0.15, false);
+  box(g, 2 * DOOR.half + 0.035, 0.065, 0.435, std('#9AA0A4', { rough: 0.7 }), 0, LOW - 0.0325, z0 - 0.0875, false);
 }
 
 // The doors at the stair's head, seen from the shaft: two green leaves, each with a round window,
@@ -878,14 +1081,18 @@ function doorLeaves(g) {
 // folded up against the shaft's walls; in flight they lie across the slot (engine).
 function bellyLeaves(g, shell) {
   const zMid = (OPENING.z0 + OPENING.z1) / 2;
-  const long = OPENING.z1 - OPENING.z0 - 0.02;
-  const tilt = Math.atan2(bellyAt(OPENING.half, OPENING.z1) - bellyAt(OPENING.half, OPENING.z0), long);
-  const inner = std(PAL.trim, { rough: 0.7 });
+  const zs = sections().filter((z) => z >= OPENING.z0 && z <= OPENING.z1);
+  const start = onBelly(OPENING.half, OPENING.z0);
+  const end = onBelly(OPENING.half, OPENING.z1);
+  const tilt = Math.atan2(end[1] - start[1], end[2] - start[2]);
   return [-1, 1].map((side) => {
-    const x = side * (OPENING.half - 0.015);
-    const pivot = hinge(g, x, bellyAt(OPENING.half, zMid), zMid);
+    const x = side * OPENING.half;
+    const y = (start[1] + end[1]) / 2;
+    const pivot = hinge(g, x, y, zMid);
     pivot.rotation.x = -tilt;
-    place(pivot, new THREE.Mesh(new THREE.BoxGeometry(OPENING.half - 0.02, 0.035, long), [inner, inner, inner, shell, inner, inner]), (-side * (OPENING.half - 0.02)) / 2, 0.0, 0, false);
+    const rows = zs.map((z) => anglesBetween(0.009, OPENING.half, 2).map((u) => onBelly(side * u, z, 0.003)));
+    const geometry = sheet(rows).translate(-x, -y, -zMid).rotateX(tilt);
+    place(pivot, new THREE.Mesh(geometry, shell), 0, 0, 0, false);
     pivot.userData.side = side;
     pivot.rotation.z = (-side * Math.PI) / 2;
     return pivot;
@@ -901,8 +1108,8 @@ function bellyLeaves(g, shell) {
 // the gear.
 const PIECES = ['body', 'fins', 'engine', 'glass', 'fittings', 'gear'];
 
-export function build(g, m) {
-  // Everything in one frame that pitches nose-up about PIVOT as the ship takes off (fly).
+export function build(g) {
+  // The airframe moves independently of the berth's ground equipment.
   const frame = new THREE.Group();
   frame.name = 'pe-hull-frame';
   g.add(frame);
@@ -912,116 +1119,93 @@ export function build(g, m) {
     frame.add(group);
     return [name, group];
   }));
-  const both = { floor: 0.3, side: THREE.DoubleSide };
+  const both = { floor: 0.38, side: THREE.DoubleSide };
   const shell = painted();
-  const shade = new THREE.MeshBasicMaterial({ color: SKIN.shade, toneMapped: false });
-  const mint = new THREE.MeshBasicMaterial({ color: SKIN.lit, toneMapped: false });
-  const red = cel(m.accent?.color ?? SOURCE.stripe, { floor: 0.3 });
-  red.both = cel(m.accent?.color ?? SOURCE.stripe, both);
-  const fins = cel(SOURCE.fin, { floor: 0.3 });
-  const faces = cel(SOURCE.finFace, { floor: 0.3 });
-  const cream = cel(SOURCE.cream, { floor: 0.3 });
-  cream.both = cel(SOURCE.cream, both);
-  cream.dark = basic('#5E5A3E');
-  const dark = cel('#26322C', { floor: 0.4, side: THREE.DoubleSide });
-  const inkMat = basic(SOURCE.ink, { side: THREE.DoubleSide });
-  const rim = cel(SOURCE.rim, both);
-  const glass = std(SOURCE.glass, { rough: 0.25, metal: 0.3 });
-  const lid = std('#CDEFFF', { rough: 0.1, metal: 0.1, emissive: '#3A6A80', flat: false });
+  const shade = cel('#379C67', both);
+  const red = cel('#BE242D', { floor: 0.36, steps: 4 });
+  const lipShade = cel('#821C2A', { floor: 0.45 });
+  const fins = cel('#116C54', { floor: 0.53, steps: 5 });
+  const cream = cel(SOURCE.cream, { floor: 0.48, steps: 4 });
+  const grilleCream = cel('#BBB58A', { floor: 0.39, steps: 4 });
+  const bronze = cel('#847D55', both);
+  const dark = cel('#223730', both);
+  const seam = basic('#234B3C', { side: THREE.DoubleSide });
+  const rim = cel('#ADB28D', { floor: 0.38, steps: 4 });
+  const glass = portGlass();
+  const lid = std('#8FD8F5', { rough: 0.18, metal: 0.08, emissive: '#387085', flat: false, side: THREE.DoubleSide });
   lid.transparent = true;
-  lid.opacity = 0.6;
+  lid.opacity = 0.67;
+  lid.depthWrite = false;
   const look = {
-    hull: mint,
     tier: fins,
     cream,
     dark,
     lid,
-    glass: std('#9FD8F2', { rough: 0.15, metal: 0.1, emissive: '#2A5A78', flat: false }),
-    gun: cel('#8C9590', { floor: 0.3 }),
+    glass: std('#80B9D8', { rough: 0.20, metal: 0.1, emissive: '#356881', flat: false }),
+    gun: cel('#495951', { floor: 0.42 }),
+    metal: cel('#7B8F86', both),
+    rivet: bronze,
     red,
   };
 
-  // The body, its stripe and its outline.
-  const skinMesh = body(piece.body, shell);
+  body(piece.body, shell);
   const skinKit = batch();
-  stripe(skinKit, red);
+  stripe(skinKit, red, lipShade);
   skinKit.done(piece.body, false);
 
-  // The fins.
   const finKit = batch();
-  mainFin(piece.fins, finKit, fins, cream, red);
-  for (const side of [1, -1]) lowerFin(piece.fins, finKit, side, fins, faces, cream, red, basic('#6B6748'));
-  finKit.done(piece.fins, false);
+  mainFin(piece.fins, finKit, fins, cream, red, bronze);
+  for (const side of [1, -1]) lowerFin(finKit, side, fins, cream, red, bronze);
+  finKit.done(piece.fins, true);
 
-  // The engine.
   const bellKit = batch();
-  const { burn, face, plumes, glow: flare } = engineBell(piece.engine, bellKit, cream);
+  const bellMetal = cel('#BCC28F', { floor: 0.42, steps: 5 });
+  const { burn, face, pilot, plumes, jets, glow: flare } = engineBell(piece.engine, bellKit, bellMetal);
   bellKit.done(piece.engine, true);
 
-  // The window strip and the portholes.
   const glassKit = batch();
-  windowStrip(glassKit, cel('#2FB872', { floor: 0.3 }), cel('#1E8A52', both), std('#BFE6EE', { rough: 0.15, metal: 0.1, emissive: '#3A6066', side: THREE.DoubleSide }));
+  windowStrip(glassKit, cel('#218761', both), cel('#195B51', both), visorGlass());
   for (const side of [1, -1]) {
-    PORTS.z.forEach((z, i) => porthole(glassKit, portAt(i, side), normalAt(z, angleAt(z, PORTS.y, side)), rim, glass));
+    for (const z of PORTS.z) porthole(glassKit, flank(z, PORTS.y, side, 0.012), flankNormal(z, PORTS.y, side), rim, glass);
   }
+  const bowPort = 10.40;
+  const angle = Math.PI / 2;
+  porthole(glassKit, onSkin(bowPort, angle, 0.011), normalAt(bowPort, angle), rim, glass, 0.168);
   glassKit.done(piece.glass, false);
 
-  // The fittings on the flanks, the spine and the belly, and the hood round the stair's slot.
   const fitKit = batch();
   for (const side of [1, -1]) {
-    grille(fitKit, side, cream, dark);
-    hatchPanel(fitKit, side, cream, inkMat, glass);
+    grille(fitKit, side, grilleCream, dark, bronze);
+    flankFittings(fitKit, side, cream, seam, glass, rim, basic('#60CD83'), look.metal);
   }
   turret(fitKit, look);
-  spine(fitKit, look);
-  underside(fitKit, shade, dark, inkMat);
+  const hatch = spine(piece.fittings, fitKit, look);
+  underside(fitKit, shade, dark, cream, bronze, cel('#21695F', both));
   fitKit.done(piece.fittings, false);
   // The hood's lips fold up into the belly with the stair, so the belly is clean in flight.
-  const lips = leg(piece.gear);
+  const lips = leg(piece.gear, [0, LOW, STAIR.head]);
   const hoodKit = batch();
-  hood(hoodKit, cel('#7E878C', both));
+  hood(hoodKit, cel(LANDING.edge, both));
   hoodKit.done(lips, false);
 
   // The way in: the nose stair, the lit shaft it climbs into, the doors at its head, the leaves
   // that close the belly in flight; and the two struts, each folding up into the belly as the nose
   // stair does.
-  const stair = noseStair(piece.gear, fins);
-  for (const [x, z] of STRUTS) strut(piece.gear, x, z, cream, std('#C8D0D4', { rough: 0.3, metal: 0.6 }));
+  const stair = noseStair(piece.gear, cel(LANDING.skid, both));
+  const rod = std(LANDING.rod, { rough: 0.45, metal: 0.35 });
+  const sleeve = cel(LANDING.sleeve, { floor: 0.3 });
+  const struts = STRUTS.map(([x, z]) => strut(piece.gear, x, z, sleeve, rod));
   shaft(piece.gear);
   const well = glow(piece.gear, '#FFC88A', 2.2, 0, 2.35, 5.6, 0.3);
   const door = doorLeaves(piece.gear);
   const leaves = bellyLeaves(piece.gear, shade);
 
-  // What moves: the stair (a leg, folded as the ship lifts), the belly's leaves, the nozzles' burn,
-  // its plumes and glow and the stairwell's light under the belly (engine), and the door's leaves
-  // (doors). `jumpAt` is when the dark matter burn began.
-  const parts = { stair, leaves, burn, face, plumes, glow: flare, door, well, frame, jumpAt: null, drivenAt: -Infinity };
+  const gear = [stair, lips, ...struts];
+  const parts = { stair, gear, leaves, burn, face, pilot, plumes, jets, glow: flare, door, hatch, well, frame, jumpAt: null };
   doors(0, parts);
+  setTopHatch(parts, 0);
   engine(parts);
-  // Each time the skin is drawn, the hull takes up what its gear says it is doing (fly).
-  skinMesh.onBeforeRender = () => fly(parts);
   return parts;
-}
-
-const AIM = new THREE.Vector3(1, 0, 0);
-const turned = new THREE.Quaternion();
-const about = new THREE.Vector3(...PIVOT);
-
-// The hull as the world flies it, whoever is aboard. Nothing but setGear (ships/index.js) folds the
-// gear, and it does so only as the ship lifts, flies and lands: a sortie out of the hangar, and the
-// craft shown in orbit, built off its berth with its gear up. So the stair's fold says how far into
-// flight it is: the hull pitches nose-up about PIVOT through the lift with the burn lit (42, 43)
-// and levels as the gear finishes folding, and in orbit the drive burns blue-white with its plumes
-// out and the belly shut (07, 44, 45). While the owner is aboard, idle drives the engine itself and
-// the hull stays level round the rooms, which do not pitch.
-function fly(parts) {
-  const up = 1 - Math.min(1, parts.stair.visible ? parts.stair.scale.y : 0);
-  const aboard = performance.now() - parts.drivenAt < 400;
-  const pitch = aboard ? 0 : LIFT.pitch * between(up, ...LIFT.up) * (1 - between(up, ...LIFT.down));
-  turned.setFromAxisAngle(AIM, -pitch);
-  parts.frame.quaternion.copy(turned);
-  parts.frame.position.copy(about).sub(about.clone().applyQuaternion(turned));
-  if (!aboard) engine(parts, { phase: up >= 0.999 ? 'orbit' : up > 0.001 ? 'lift' : 'docked', flight: between(up, ...LIFT.burn) }, true);
 }
 
 // The doors at the stair's head, as they open (ajar 0 shut to 1 open): the two leaves slide apart
@@ -1031,22 +1215,19 @@ export function doors(ajar, parts) {
   for (const leaf of parts?.door ?? []) leaf.position.x = leaf.userData.side * (DOOR.half / 2 + LEAF.travel * k);
 }
 
-const DIM = new THREE.Color('#1A2A4A');             // the nozzles on the berth, the engine cold
+const DIM = new THREE.Color('#111422');             // the nozzles on the berth, the engine cold
 const BLUE = new THREE.Color('#CFE2FF');            // full burn, blue-white
 const VIOLET = new THREE.Color(PAL.darkMatter);     // the dark matter flash
 const HALO = new THREE.Color('#6F96FF');            // the glow round the face at full burn
-const FACE_COLD = new THREE.Color('#B8C48C').multiplyScalar(0.3);   // the face's own light, cold
-const FACE_HOT = new THREE.Color('#2E4CF0');        // the face lit blue by the burn (07, 45)
-const PLUME = 2.6;                                  // the plumes' length at full burn
+const FACE_BASE = new THREE.Color('#514D38');
+const FACE_COLD = new THREE.Color('#16140F');       // the face's own light, cold
+const FACE_HOT = new THREE.Color('#283666');       // spill around the bright nozzle mouths (07)
 const burning = new THREE.Color();
 
-// The engine and the belly as the ship flies (drive, contract.md): the nozzles dim on the berth,
-// spooling to blue-white as it lifts with their plumes streaming out at full burn, flashing
-// violet-white as the universe starts to move and settling back; the belly's leaves swing shut as
-// the stair folds away, and open again as it lands.
-export function engine(parts, drive = {}, own = false) {
+// The nozzles are dim on the berth. They burn blue at cruise and plume as the ship lifts.
+// The dark matter flash adds a brief violet-white peak.
+export function engine(parts, drive = {}) {
   if (!parts?.burn) return;
-  if (!own && drive.phase) parts.drivenAt = performance.now();
   const phase = drive.phase ?? 'docked';
   const flight = drive.flight ?? 0;
   const t = drive.t ?? 0;
@@ -1056,16 +1237,19 @@ export function engine(parts, drive = {}, own = false) {
   const bright = parts.jumpAt === null ? 0 : flash((t - parts.jumpAt) / SECONDS.out);
   burning.copy(DIM).lerp(BLUE, level).lerp(VIOLET, bright);
   parts.burn.material.color.copy(burning);
-  parts.face?.emissive.copy(FACE_COLD).lerp(FACE_HOT, level).lerp(VIOLET, bright);
+  parts.face.color.copy(FACE_BASE).lerp(FACE_HOT, 0.45 * level);
+  parts.face.emissive.copy(FACE_COLD).lerp(FACE_HOT, level).lerp(VIOLET, 0.45 * bright);
+  parts.pilot.visible = level < 0.22;
+  parts.jets.visible = level > 0.01;
+  parts.jets.material.opacity = 0.92 * level;
   parts.glow.material.color.copy(DIM).lerp(HALO, level).lerp(VIOLET, bright);
-  parts.glow.material.opacity = 0.2 + 0.55 * level + 0.25 * bright;
-  parts.glow.scale.setScalar(5.2 * (1 + 0.8 * bright));
+  parts.glow.material.opacity = 0.24 * level + 0.28 * bright;
+  parts.glow.scale.setScalar(3.45 + 1.8 * bright);
   if (parts.plumes) {
-    const reach = between(level, 0.3, 1) * (1 + 0.6 * bright);
+    const thrust = phase === 'orbit' ? 0.35 : 0.88;
+    const reach = (thrust + 0.35 * bright) * between(level, 0.30, 1);
     parts.plumes.visible = reach > 0.01;
-    parts.plumes.scale.set(1, 1, Math.max(1e-3, PLUME * reach));
+    parts.plumes.scale.set(1, 1, Math.max(1e-3, reach));
+    parts.plumes.children[0].material.opacity = 0.76 * level;
   }
-  const shut = phase === 'docked' ? 0 : phase === 'lift' || phase === 'land' ? between(flight, 0.35, 0.85) : 1;
-  for (const leaf of parts.leaves ?? []) leaf.rotation.z = (-leaf.userData.side * Math.PI) / 2 * (1 - shut);
-  if (parts.well) parts.well.material.opacity = 0.3 * (1 - shut);
 }

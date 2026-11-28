@@ -1,42 +1,9 @@
-// The main deck's run aft from the bridge: the hall down the starboard side (16, 30, 31), the lit
-// passage aft of the hatch room (19) and the engine room across the stern with its pilot light
-// (34, 35).
-//
-// The hall: a maroon deck; to starboard the hull's curve, riveted grey-green plates between dark
-// ribs, four rimmed portholes in it and a pair of pipes along its foot; to port tan panels over a
-// teal plinth with a low rail, and square panels with maroon insets aft of the game room's door,
-// gaps left for the game room's and the galley's doors (lounge.js builds their leaves and frames);
-// over it a ceiling of ribs with green tubes, a long tube where the ceiling's chamfer meets the
-// port wall, and pipes overhead; forward of the game room's door the console bank (31): an olive
-// cabinet with a half-round gauge and two hoses, a tall column of vents, blue screens, a grille
-// and dials, and at its foot an open cable box spilling wires. Its ends are the hatch room's wall
-// (hold.js) and the bridge's door (bridge.js).
-//
-// The passage: a vault of lit pale-green panels between dark green ribs, panelled walls of teal
-// insets in pale frames with small consoles and lamps, a pipe and a hanging cable, and at its end
-// the engine room's door, a single round-cornered leaf in an olive frame that slides into the
-// bulkhead as the owner comes up to it. The quarters' and the closet's doors are lounge.js's.
-//
-// The engine room: rust-red riveted plates following the hull as it narrows aft; the big round
-// furnace housing on the after wall, its glowing orange slots under a black-and-yellow hazard band,
-// and under them the PILOT LIGHT, a blue flame in a round window under a curved sign; a ladder up
-// the port side to a hatch, a switch panel and a valve wheel, an olive pillar, a hose reel and a
-// porthole. The slots, the flame and the room's lamp burn up with the flight and flash white with
-// the dark matter engine's flash. The ladder stands to port (the plan's block) where frame 34 has it
-// to starboard of the housing.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     the hall, the passage and the engine room, with the console bank's and
-//                          the pillar's blocks added; the hatch room's and the engine room's doors
-//                          (plan.js OWN.corridor)
-//   build({ zones })       builds into zones.corridor, zones.passage and zones.engine
-//   controls               the valve wheel and the pilot light
-//   idle(t, own, drive)    the engine room's door and its block, what of the engine room is drawn,
-//                          the slots, the flame and the lamp with the burn, the passage's lamps
-//   cockpit(g, m, parts)   nothing: none of it is seen from outside while boarding
+// The main hall and the service spaces aft of the hatch room (16, 19, 30, 31, 34, 49).
+// The hold builds the two hatch-room leaves and their frames. The bridge and lounge build their
+// own doors. This piece builds the linings, service fittings and the engine room's sliding leaf.
 import { THREE, std, basic, glow, sign, canvasTex } from '../../../storyboard/rig.js';
-import { SOURCE, FACE, hash, lit, batch, cel, rivets, roundLeaf, tube, behind } from './kit.js';
-import { OWN, LAYOUT, DOOR_BLOCKS, toRoom, toShip, within, onSkin } from './plan.js';
+import { FACE, hash, lit, batch, cel, rivets, behind } from './kit.js';
+import { OWN, LAYOUT, REFIT, DOOR_BLOCKS, toRoom, toShip, within, onSkin } from './plan.js';
 import { flash, SECONDS } from './darkmatter.js';
 
 const TAU = Math.PI * 2;
@@ -46,47 +13,42 @@ const TAU = Math.PI * 2;
 ///////////////
 
 const H = LAYOUT.hall;
-const WALL = H.x1 - 0.012;                          // the hall's port wall, a little short of the lounge's
-const TOP = 2.45;                                   // the hall's ceiling
-const EAVE = 2.3;                                   // the port wall's head, where the ceiling's chamfer meets it
-const CHAMFER = 0.45;                               // where the chamfer meets the flat ceiling
-const BEND = { x: -1.05, y: 0.85, r: 1.6 };         // the starboard wall's curve: its middle and radius
-const FOOT = BEND.x - BEND.r;                       // the starboard wall at the deck
-const BAY = 0.75;                                   // one panel of the port wall
+const WALL = H.x1 - 0.012;
+const TOP = 2.45;
+const EAVE = 2.13;
+const CHAMFER = 0.42;
+const BEND = { x: -1.04, y: 0.78, r: 1.67 };
+const FOOT = BEND.x - BEND.r;
 const PORTS = H.ports.map(([, , z]) => z).sort((a, b) => a - b);
-const RIBS = [H.z0 + 0.08, ...PORTS.slice(1).map((z, k) => (z + PORTS[k]) / 2), H.z1 - 0.08];
-const PORT_Y = 1.55;                                // the portholes' middles over the deck, on the curve
-// The doorways in the port wall, each left open its width and a margin for its frame (lounge.js).
-const GAPS = [[LAYOUT.lounge.door[2], 1.2], [LAYOUT.galley.door[2], 1.0]].map(([z, wide]) => [z - wide / 2 - 0.06, z + wide / 2 + 0.06]);
-// The console bank forward of the game room's door (31): the olive cabinet, the tall column, and
-// the cable box open in the deck before the column; and where the feet stop short of it.
-const BANK = { cab: [3.24, 3.72], column: [3.72, 4.42], deep: 0.37, box: { x: [0.1, 0.4], z: [3.8, 4.34], down: 0.24 } };
-const BANK_BLOCK = { at: [0.45, 3.84], half: [0.36, 0.62] };
-const HALL_LAMPS = [[-0.6, 2.1, 2.0], [-0.6, 2.1, 5.0]];
+const RIBS = [H.z0 + 0.19, ...PORTS.slice(1).map((z, k) => (z + PORTS[k]) / 2), H.z1 - 0.15];
+const PORT_Y = 1.6;
+const GAPS = [[LAYOUT.lounge.door[2], 1.2], [LAYOUT.galley.door[2], 1.0]]
+  .map(([z, wide]) => [z - wide / 2 - 0.055, z + wide / 2 + 0.055]);
+const BANK = { z0: 3.18, divide: 3.79, z1: 4.64, front: WALL - 0.105 };
 
 const S = LAYOUT.passage;
-const SIDE = S.half - 0.012;                        // the passage's side walls
-const FRONT = S.z1 - 0.05;                          // its forward wall's face, before the hatch room's door
-const BACK = S.z0 + 0.08;                           // the bulkhead's face, the engine room's door in it
-const KNEE = 2.2;                                   // where the vault springs from the side walls
-const VAULT = [[-SIDE, KNEE], [-0.72, 2.48], [-0.32, 2.58], [0.32, 2.58], [0.72, 2.48], [SIDE, KNEE]];
-const VAULT_RIBS = [BACK + 0.04, -4.62, -4.13, -3.64, FRONT - 0.04];
-const SIDE_DOOR = { z: LAYOUT.quarters.door[2], half: 0.46, high: 2.16 };   // the doorways in the side walls (lounge.js)
-const AHEAD = { half: 0.66, high: 2.25 };           // the doorway to the hatch room (hold.js)
+const SIDE = S.half - 0.012;
+const FRONT = S.z1 - 0.06;
+const BACK = S.z0 + 0.08;
+const KNEE = 2.18;
+const VAULT = [[-SIDE, KNEE], [-0.76, 2.41], [-0.40, 2.53], [0, 2.57], [0.40, 2.53], [0.76, 2.41], [SIDE, KNEE]];
+const SIDE_DOOR = { z: LAYOUT.quarters.door[2], half: 0.46, high: 2.16 };
 
 const E = LAYOUT.engine;
-const AFT_FACE = E.z1 - 0.08;                       // the bulkhead's engine-room face
-const DOOR = { half: 0.55, high: 2.15, leaf: 1.18, tall: 2.2, travel: 1.2, z: E.door[2] };   // the engine room's doorway, its leaf and how far it slides
-const OPEN = 0.45;                                  // seconds the door takes to open or shut
-const INSET = 0.12;                                 // the engine room's lining, inside the hull's skin (hull metres)
-const CAP = 2.5;                                    // its ceiling, at most
-const ROUND = 22;                                   // steps round its section
-const RINGS = [AFT_FACE, -5.9, -6.5, -7.1, E.z0];   // the sections its lining is swept through
-const DRUM = { x: E.housing[0], z: E.housing[2], r: 1.0, low: 0.12, high: 1.95, top: 2.24, reach: 2.3 };   // the furnace housing
-const PILOT = { y: 0.5, r: 0.12 };                  // the pilot light's window, on the housing's face
-const LADDER = { z: -6.6, foot: 2.12, head: [1.66, 2.02], wide: 0.42 };
-const PILLAR = { at: [1.55, -5.6], r: 0.2 };
-const ENGINE_LAMP = { at: [0.3, 2.2, -5.55], color: '#FF9A50', power: 1.0, reach: 5.0 };
+const AFT_FACE = E.z1 - 0.08;
+const WORK_WALL = E.z0 + 0.10;
+const DOOR = { half: 0.55, high: 2.17, cut: 0.16, travel: 1.22, z: E.door[2] };
+const OPEN = 0.45;
+const INSET = 0.12;
+const CAP = 2.5;
+const ROUND = 22;
+const RINGS = [AFT_FACE, -5.9, -6.5, -7.1, WORK_WALL];
+const [drumX, , drumZ] = REFIT.engine.housing;
+const DRUM = { x: drumX, z: drumZ, r: REFIT.engine.radius, low: 0.13, high: 1.91, top: 2.18, reach: 2.36 };
+const PILOT = { y: 0.50, r: 0.12 };
+const LADDER = { x: -0.57, z: WORK_WALL + 0.17, high: 1.96, width: 0.40, hatch: 0.30 };
+const PILLAR = { at: [-1.59, -6.93], r: 0.26 };
+const ENGINE_LAMP = { at: [0.80, 1.48, -6.40], color: '#FFB06C', power: 0.68, reach: 2.8 };
 
 ///////////////
 // The areas
@@ -94,9 +56,25 @@ const ENGINE_LAMP = { at: [0.3, 2.2, -5.55], color: '#FF9A50', power: 1.0, reach
 
 const [HALL, PASSAGE, ENGINE] = OWN.corridor.areas;
 export const AREAS = [
-  { ...HALL, blocks: [...HALL.blocks, BANK_BLOCK] },
+  {
+    ...HALL,
+    shapes: [
+      ...HALL.shapes,
+      // The centre opening carries the hall floor to the bridge vestibule's sill.
+      { kind: 'rect', at: [-0.07, H.z1 - 0.17], half: [0.57, 0.15], y: 0, sill: 0 },
+    ],
+  },
   PASSAGE,
-  { ...ENGINE, blocks: [...ENGINE.blocks, { at: PILLAR.at, r: PILLAR.r }] },
+  {
+    ...ENGINE,
+    blocks: [
+      DOOR_BLOCKS.engine,
+      { at: [DRUM.x, DRUM.z], r: DRUM.r + 0.18 },
+      { at: [LADDER.x, LADDER.z], half: [0.33, 0.26] },
+      PILLAR,
+    ],
+    anchors: { ...ENGINE.anchors, pilot: { at: [0.15, 0, -5.74], facing: -0.75 } },
+  },
 ];
 export const DOORWAYS = OWN.corridor.doorways;
 
@@ -201,7 +179,7 @@ function hose(kit, points, r, material, steps = 10, sides = 5) {
 // A flat wall's face from an outline of [x, y] points in its own plane, at z, facing +z or, with
 // `back`, -z; its uv in metres.
 function face(outline, z, material, back = false) {
-  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(back ? -x : x, y)));
   const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
   mesh.position.z = z;
   if (back) mesh.rotation.y = Math.PI;
@@ -218,24 +196,6 @@ function facing(at, nx, ny) {
   return new THREE.Matrix4().makeBasis(side, up, out).setPosition(V(...at));
 }
 const ahead = (placed, dz) => placed.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, dz));
-
-// Plain geometries merged into one, for a window made of several panes.
-function mergeAll(list) {
-  const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
-  const count = flat.reduce((sum, g) => sum + g.attributes.position.count, 0);
-  const merged = new THREE.BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
-    const data = new Float32Array(count * size);
-    let k = 0;
-    for (const g of flat) {
-      data.set(g.attributes[name].array, k * size);
-      k += g.attributes.position.count;
-    }
-    merged.setAttribute(name, new THREE.BufferAttribute(data, size));
-  }
-  merged.computeBoundingSphere();
-  return merged;
-}
 
 ///////////////
 // Materials
@@ -282,44 +242,14 @@ function framed(pen, x, y, w, h, fill, edge, line) {
 
 // The hall's deck: big maroon tiles with dark seams (16, 30), one to the tile.
 function maroonTile(pen, w, h) {
-  pen.fillStyle = SOURCE.maroon;
+  pen.fillStyle = '#553039';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(255,255,255,0.05)';
-  pen.fillRect(4, 4, w - 8, h - 8);
-  pen.strokeStyle = '#3A1218';
-  pen.lineWidth = 3;
-  pen.strokeRect(1.5, 1.5, w - 3, h - 3);
-}
-
-// One bay of the port wall (30): a teal plinth with a dark grille, a tall tan panel in a brown frame,
-// and a teal band at its head with a small tan inset; BAY metres wide and EAVE tall.
-function tanBay(pen, w, h) {
-  const y = (m) => h * (1 - m / EAVE);
-  pen.fillStyle = '#3E7A70';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#21423C';
-  pen.fillRect(w * 0.1, y(0.36), w * 0.8, y(0.08) - y(0.36));
-  pen.fillStyle = '#5E9A8E';
-  for (let k = 0; k < 5; k += 1) pen.fillRect(w * 0.13, y(0.33 - k * 0.05), w * 0.74, 2);
-  framed(pen, w * 0.06, y(1.92), w * 0.88, y(0.48) - y(1.92), SOURCE.panelTan, '#6A4E2E', 5);
-  pen.fillStyle = 'rgba(0,0,0,0.08)';
-  pen.fillRect(w * 0.06 + 5, y(1.92) + 5, w * 0.1, y(0.48) - y(1.92) - 10);
-  framed(pen, w * 0.18, y(2.22), w * 0.64, y(2.0) - y(2.22), '#B8A578', '#2E5A52', 3);
-}
-
-// One bay of square panels with maroon insets crossed by slats (31), on the same plinth.
-function insetBay(pen, w, h) {
-  const y = (m) => h * (1 - m / EAVE);
-  pen.fillStyle = '#4C6A64';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#26403B';
-  pen.fillRect(w * 0.1, y(0.36), w * 0.8, y(0.08) - y(0.36));
-  for (const [lo, hi] of [[0.5, 1.2], [1.28, 1.98]]) {
-    framed(pen, w * 0.07, y(hi), w * 0.86, y(lo) - y(hi), '#5C1E28', '#8FA39A', 7);
-    pen.fillStyle = '#3E1218';
-    for (let k = 1; k < 4; k += 1) pen.fillRect(w * 0.07 + 7, y(lo + ((hi - lo) * k) / 4), w * 0.86 - 14, 3);
-  }
-  framed(pen, w * 0.07, y(2.24), w * 0.86, y(2.04) - y(2.24), '#3A5E8A', '#2A4040', 3);
+  pen.fillStyle = 'rgba(255,219,201,0.1)';
+  pen.fillRect(2, 2, w - 4, 1.5);
+  pen.fillRect(2, 2, 1.5, h - 4);
+  pen.strokeStyle = '#41292F';
+  pen.lineWidth = 1.8;
+  pen.strokeRect(1, 1, w - 2, h - 2);
 }
 
 // The hall's ceiling: dull olive boards with seams.
@@ -331,13 +261,6 @@ function boards(pen, w, h) {
   pen.fillRect(0, h / 2 - 1, w, 2);
   pen.fillStyle = 'rgba(255,255,255,0.06)';
   pen.fillRect(6, 6, w - 12, h / 2 - 10);
-}
-
-// The chamfer over the port wall (30, 31): slate-blue panels in teal frames.
-function chamferPanel(pen, w, h) {
-  framed(pen, 0, 0, w, h, '#4E6F8A', '#2C5650', 6);
-  pen.fillStyle = 'rgba(255,255,255,0.08)';
-  pen.fillRect(8, 8, w - 16, h * 0.25);
 }
 
 // The console bank's column (31), from its head: two round vents, a dark panel for three blue
@@ -356,7 +279,14 @@ function columnFace(pen, w, h) {
     pen.fillStyle = '#C3CBBE';
     for (let k = -2; k <= 2; k += 1) pen.fillRect(w * (x - 0.11), h * 0.06 + k * w * 0.05, w * 0.22, 2);
   }
-  framed(pen, w * 0.1, h * 0.14, w * 0.8, h * 0.62, '#3A4048', '#272C30', 4);
+  framed(pen, w * 0.1, h * 0.14, w * 0.8, h * 0.62, '#354751', '#272C30', 4);
+  for (const [i, color] of ['#52717E', '#465F70', '#506B7A'].entries()) {
+    const y = h * (0.17 + i * 0.105);
+    framed(pen, w * 0.15, y, w * 0.70, h * 0.092, color, '#25373F', 3);
+    pen.fillStyle = i === 0 ? '#B0CAA9' : '#77999D';
+    pen.fillRect(w * 0.21, y + h * 0.032, w * (0.19 + 0.08 * i), 2);
+    pen.fillRect(w * 0.62, y + h * 0.053, w * 0.16, 2);
+  }
   pen.strokeStyle = '#1A1E22';
   pen.lineWidth = 2;
   for (let k = 0; k <= 6; k += 1) {
@@ -402,22 +332,22 @@ function halfGauge(pen, w, h) {
 // one under it, a thin blue lamp strip at the head; KNEE tall.
 function passageBay(pen, w, h) {
   const y = (m) => h * (1 - m / KNEE);
-  pen.fillStyle = '#AEBBA8';
+  pen.fillStyle = '#859083';
   pen.fillRect(0, 0, w, h);
-  framed(pen, w * 0.08, y(2.12), w * 0.84, y(2.02) - y(2.12), '#7FD8F0', '#5D6E66', 3);
-  framed(pen, w * 0.08, y(1.94), w * 0.84, y(0.72) - y(1.94), '#3B8A84', '#6E8279', 5);
+  framed(pen, w * 0.08, y(2.12), w * 0.84, y(2.02) - y(2.12), '#78A6A7', '#5D6E66', 3);
+  framed(pen, w * 0.08, y(1.94), w * 0.84, y(0.72) - y(1.94), '#437477', '#6E8279', 5);
   pen.fillStyle = 'rgba(255,255,255,0.1)';
   pen.fillRect(w * 0.08 + 5, y(1.94) + 5, w * 0.84 - 10, (y(0.72) - y(1.94)) * 0.08);
-  framed(pen, w * 0.08, y(0.62), w * 0.84, y(0.1) - y(0.62), '#3B8A84', '#6E8279', 5);
+  framed(pen, w * 0.08, y(0.62), w * 0.84, y(0.1) - y(0.62), '#437477', '#6E8279', 5);
   pen.fillStyle = '#7E8C80';
   pen.fillRect(0, y(0.06), w, h - y(0.06));
 }
 
 // The passage's deck: green-grey tiles.
 function passageTile(pen, w, h) {
-  pen.fillStyle = '#4E7C6C';
+  pen.fillStyle = '#456D62';
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#2F4E44';
+  pen.strokeStyle = '#34544C';
   pen.lineWidth = 3;
   pen.strokeRect(1.5, 1.5, w - 3, h - 3);
 }
@@ -425,16 +355,16 @@ function passageTile(pen, w, h) {
 // A lit panel of the vault (19): pale green, brightest at its middle.
 function vaultPanel(pen, w, h) {
   const r = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
-  r.addColorStop(0, '#E6FFF0');
-  r.addColorStop(1, '#A2F2C6');
+  r.addColorStop(0, '#B7F2D0');
+  r.addColorStop(1, '#83CBA4');
   pen.fillStyle = r;
   pen.fillRect(0, 0, w, h);
 }
 
 // The small purple console (19): a green screen over a strip for its lamps and a dark grille.
 function purpleConsole(pen, w, h) {
-  framed(pen, 0, 0, w, h, '#5E4088', '#2C1E40', 4);
-  framed(pen, w * 0.15, h * 0.1, w * 0.7, h * 0.3, '#2EBB78', '#1A2A22', 3);
+  framed(pen, 0, 0, w, h, '#635367', '#2C1E40', 4);
+  framed(pen, w * 0.15, h * 0.1, w * 0.7, h * 0.3, '#6AB58A', '#1A2A22', 3);
   pen.fillStyle = '#0E3A22';
   for (let k = 0; k < 3; k += 1) pen.fillRect(w * 0.22, h * (0.16 + k * 0.07), w * (0.5 - k * 0.1), 3);
   pen.fillStyle = '#3A2A52';
@@ -450,8 +380,8 @@ function engineTile(pen, w, h) {
   pen.fillStyle = '#756C60';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#3E3830';
-  pen.lineWidth = 3;
-  pen.strokeRect(1.5, 1.5, w - 3, h - 3);
+  pen.lineWidth = 1.8;
+  pen.strokeRect(1, 1, w - 2, h - 2);
   pen.beginPath();
   pen.moveTo(w / 2, 0);
   pen.lineTo(w / 2, h);
@@ -460,9 +390,9 @@ function engineTile(pen, w, h) {
 
 // The hazard band on the housing (34): black and yellow diagonals over and under a red stripe.
 function hazardBand(pen, w, h) {
-  pen.fillStyle = '#F2C230';
+  pen.fillStyle = '#C4A052';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#141414';
+  pen.fillStyle = '#282621';
   const band = h * 0.3;
   for (const [y0, y1] of [[0, band], [h - band, h]]) {
     for (let x = -band; x < w + band; x += band * 1.6) {
@@ -474,7 +404,7 @@ function hazardBand(pen, w, h) {
       pen.fill();
     }
   }
-  pen.fillStyle = '#B8242A';
+  pen.fillStyle = '#9A3E35';
   pen.fillRect(0, band, w, h - 2 * band);
   pen.fillStyle = '#141414';
   pen.fillRect(0, band - 2, w, 4);
@@ -561,14 +491,28 @@ function flameShape(pen, w, h) {
 // and two red switches at its foot.
 function switchPanel(pen, w, h) {
   framed(pen, 0, 0, w, h, '#6E5A46', '#2C221A', 5);
-  for (const x of [0.12, 0.56]) framed(pen, w * x, h * 0.06, w * 0.32, h * 0.13, '#C9C2A6', '#3A3026', 3);
-  pen.fillStyle = '#CC2A1E';
+  for (const x of [0.12, 0.56]) {
+    framed(pen, w * x, h * 0.06, w * 0.32, h * 0.13, '#AAA586', '#39372D', 3);
+    pen.fillStyle = '#4F5040';
+    for (let i = 0; i < 5; i += 1) pen.fillRect(w * (x + 0.052 + 0.049 * i), h * 0.086, 2, h * 0.022);
+    pen.fillStyle = '#934B3A';
+    pen.fillRect(w * (x + 0.156), h * 0.093, 2, h * 0.053);
+  }
+  pen.fillStyle = '#C2654D';
   pen.beginPath();
   pen.arc(w * 0.75, h * 0.3, w * 0.07, 0, TAU);
   pen.fill();
-  pen.fillStyle = '#2C221A';
-  for (let r = 0; r < 3; r += 1) for (let c = 0; c < 3; c += 1) pen.fillRect(w * (0.12 + c * 0.16), h * (0.26 + r * 0.08), w * 0.1, h * 0.05);
-  for (const x of [0.25, 0.6]) framed(pen, w * x, h * 0.6, w * 0.18, h * 0.3, '#B8342A', '#2C221A', 3);
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 3; column += 1) {
+      const color = ['#A89B75', '#997467', '#7E9270'][(row + column) % 3];
+      framed(pen, w * (0.12 + column * 0.16), h * (0.26 + row * 0.08), w * 0.1, h * 0.05, color, '#3C3028', 2);
+    }
+  }
+  for (const x of [0.25, 0.6]) {
+    framed(pen, w * x, h * 0.6, w * 0.18, h * 0.30, '#9A5045', '#3A2C27', 3);
+    pen.fillStyle = '#CC8166';
+    pen.fillRect(w * (x + 0.04), h * 0.66, w * 0.10, h * 0.046);
+  }
 }
 
 ///////////////
@@ -595,150 +539,175 @@ function onCurve(y) {
 function hall(zone) {
   const kit = batch();
   const m = {
-    deck: printed(128, 128, maroonTile, { floor: 0.22 }),
-    hull: plates(SOURCE.hullWall, 0.22),
-    tan: printed(150, 460, tanBay),
-    inset: printed(150, 460, insetBay),
-    ceiling: printed(128, 128, boards),
-    chamfer: printed(96, 64, chamferPanel),
-    rib: cel('#2E5A52', { floor: 0.3 }),
-    trim: cel(SOURCE.olive, { floor: 0.3 }),
-    pipe: std('#3A4248', { rough: 0.45, metal: 0.5, flat: false }),
-    rail: std('#B9C2BE', { rough: 0.3, metal: 0.6, flat: false }),
-    rim: cel(SOURCE.rim, { floor: 0.3 }),
-    flange: cel('#5C6E66', { floor: 0.3 }),
-    housing: cel('#2C4A3E', { floor: 0.3 }),
-    column: cel('#8C978A', { floor: 0.3 }),
-    cabinet: cel(SOURCE.olive, { floor: 0.28 }),
-    dark: cel('#1E2422', { floor: 0.2 }),
-    hose: cel('#4A4038', { floor: 0.25 }),
+    deck: printed(128, 128, maroonTile, { floor: 0.24 }),
+    hull: plates('#7E9086', 0.24),
+    ceiling: printed(128, 128, boards, { floor: 0.3 }),
+    rib: cel('#395B58', { floor: 0.38 }),
+    edge: cel('#283F3F', { floor: 0.45 }),
+    trim: cel('#65614C', { floor: 0.39 }),
+    panel: cel('#84795C', { floor: 0.38 }),
+    panelShade: cel('#625B49', { floor: 0.38 }),
+    glass: paintedLens(),
+    pipe: steel('#515B62'),
+    rail: steel('#738780'),
+    rim: steel('#B2BFB0'),
+    flange: steel('#637872'),
+    cabinet: cel('#747A50', { floor: 0.38 }),
+    column: cel('#717E77', { floor: 0.38 }),
+    recess: cel('#29383B', { floor: 0.34 }),
+    inset: cel('#552D3A', { floor: 0.42 }),
+    hose: steel('#63605B'),
   };
   const mid = [-0.9, 1.2];
-
-  // The deck, from the starboard wall's foot to the lounge's wall, round the cable box's opening.
-  const { x: bx, z: bz } = BANK.box;
-  for (const [x0, x1, z0, z1] of [[FOOT, bx[0], H.z0, H.z1], [bx[1], H.x1, H.z0, H.z1], [bx[0], bx[1], H.z0, bz[0]], [bx[0], bx[1], bz[1], H.z1]]) {
-    kit.put(tiled(sweep([[x0, 0], [x1, 0]], z0, z1, [0, 1]), 1.15), m.deck, NONE);
-  }
-
-  // The starboard wall's curve, riveted, and the ceiling and its chamfer over to the port wall.
   const bend = curve();
-  kit.put(sweep(bend, H.z0, H.z1, mid, [0.9, 0.9]), m.hull, NONE);
-  kit.put(sweep([[BEND.x, TOP], [CHAMFER, TOP]], H.z0, H.z1, mid, [1.2, 1.2]), m.ceiling, NONE);
-  kit.put(sweep([[CHAMFER, TOP], [WALL, EAVE]], H.z0, H.z1, mid, [0.72, 1], true), m.chamfer, NONE);
+  const roof = [[BEND.x, TOP], [CHAMFER, TOP], [WALL, EAVE]];
+  const ports = new THREE.Group();
+  ports.name = 'pe-hall-ports';
+  zone.add(ports);
 
-  // The port wall: square inset panels aft of the game room's door, tan panels forward of it; a
-  // pilaster at each end of each run, the low rail along it, and a head over each doorway.
-  const runs = [[H.z0, GAPS[0][0], m.inset], [GAPS[0][1], GAPS[1][0], m.tan], [GAPS[1][1], H.z1, m.tan]];
-  for (const [z0, z1, material] of runs) {
-    kit.put(sweep([[WALL, 0], [WALL, EAVE]], z0, z1, mid, [BAY, EAVE]), material, NONE);
-    for (const z of [z0 + 0.03, z1 - 0.03]) kit.add(new THREE.BoxGeometry(0.05, EAVE, 0.06), m.trim, WALL - 0.02, EAVE / 2, z);
-    run(kit, [[WALL - 0.08, 0.5, z0 + 0.1], [WALL - 0.08, 0.5, z1 - 0.1]], 0.022, m.rail, 8);
-    for (const z of [z0 + 0.18, z1 - 0.18]) kit.add(new THREE.BoxGeometry(0.08, 0.03, 0.03), m.rail, WALL - 0.04, 0.5, z);
-  }
-  for (const [z0, z1] of GAPS) kit.put(sweep([[WALL, 2.24], [WALL, EAVE]], z0, z1, mid), m.flange, NONE);
-
-  // The ribs: round the curve, over the ceiling and down the chamfer, dark teal.
-  const over = [...bend, [CHAMFER, TOP], [WALL, EAVE]];
+  kit.put(tiled(sweep([[FOOT, 0], [H.x1, 0]], H.z0, H.z1, [0, 1]), 1.20), m.deck, NONE);
+  kit.put(sweep(bend, H.z0, H.z1, mid, [1.45, 0.8]), m.hull, NONE);
+  kit.put(sweep(roof, H.z0, H.z1, mid, [1.42, 0.58]), m.ceiling, NONE);
+  const over = [...bend, ...roof.slice(1)];
   for (const z of RIBS) {
-    for (let i = 0; i + 1 < over.length; i += 1) rib(kit, [...over[i], z], [...over[i + 1], z], 0.14, 0.07, m.rib, [...mid, z]);
+    for (let i = 0; i + 1 < over.length; i += 1) rib(kit, [...over[i], z], [...over[i + 1], z], 0.24, 0.035, m.rib, [...mid, z]);
+    for (const y of [0.76, 1.28, 2.08]) {
+      const edge = onCurve(y).at[0] + 0.04;
+      kit.add(new THREE.SphereGeometry(0.016, 6, 4), m.edge, edge, y, z + 0.065);
+    }
   }
-  // The pipes along the starboard wall's foot, on a bracket at each rib (16, 30).
-  for (const y of [0.3, 0.46]) run(kit, [[FOOT + 0.07, y, H.z0 + 0.05], [FOOT + 0.07, y, H.z1 - 0.05]], 0.035, m.pipe, 8);
-  for (const z of RIBS.slice(1, -1)) kit.add(new THREE.BoxGeometry(0.1, 0.26, 0.05), m.rib, FOOT + 0.05, 0.38, z);
-
-  // The portholes in the curve: a dark collar, a thick cream-grey rim, the glass (16, 30).
-  const glass = [];
-  const port = onCurve(PORT_Y);
   for (const z of PORTS) {
-    const placed = facing([port.at[0] + port.n[0] * 0.005, port.at[1] + port.n[1] * 0.005, z], ...port.n);
-    kit.put(new THREE.CylinderGeometry(0.4, 0.4, 0.03, 24, 1, true).rotateX(Math.PI / 2), m.flange, placed);
-    kit.put(new THREE.RingGeometry(0.33, 0.4, 24), m.flange, ahead(placed, 0.015));
-    kit.put(new THREE.TorusGeometry(0.3, 0.055, 8, 24), m.rim, ahead(placed, 0.03));
-    glass.push(new THREE.CircleGeometry(0.27, 24).applyMatrix4(ahead(placed, 0.02)));
+    const { at: [x, y], n } = onCurve(PORT_Y);
+    const mounted = facing([x, y, z], ...n);
+    const seat = ahead(mounted, 0.018);
+    kit.put(new THREE.CylinderGeometry(0.352, 0.374, 0.048, 24, 1, true).rotateX(Math.PI / 2), m.flange, seat);
+    kit.put(new THREE.RingGeometry(0.265, 0.349, 24), m.rim, ahead(mounted, 0.045));
+    kit.put(new THREE.CylinderGeometry(0.263, 0.287, 0.04, 24, 1, true).rotateX(-Math.PI / 2), m.edge, ahead(mounted, 0.027));
+    const pane = new THREE.Mesh(new THREE.CircleGeometry(0.271, 24), m.glass);
+    pane.applyMatrix4(ahead(mounted, 0.033));
+    pane.userData.outside = 'window';
+    ports.add(pane);
   }
-  const pane = new THREE.Mesh(mergeAll(glass), std('#22303A', { rough: 0.2 }));
-  pane.userData.outside = 'window';
-  pane.name = 'pe-hall-ports';
-  zone.add(pane);
 
-  // Overhead: the long tube where the chamfer meets the ceiling, in its dark housing; short green
-  // tubes across the ceiling by the starboard curve, between the ribs (30); and the pipes along the
-  // port side under the chamfer (31), one dropping into the console's cabinet.
-  const long = H.z1 - H.z0 - 0.5;
-  kit.add(new THREE.BoxGeometry(0.16, 0.06, long), m.housing, CHAMFER - 0.02, TOP - 0.03, (H.z0 + H.z1) / 2);
-  kit.add(new THREE.CylinderGeometry(0.035, 0.035, long - 0.1, 8, 1, true).rotateX(Math.PI / 2), lit(SOURCE.tube), CHAMFER - 0.02, TOP - 0.085, (H.z0 + H.z1) / 2);
-  for (const z of PORTS) {
-    kit.add(new THREE.BoxGeometry(0.8, 0.05, 0.14), m.housing, -0.55, TOP - 0.025, z);
-    tube(kit, [-0.55, TOP - 0.075, z], 0.7, SOURCE.tube, m.housing);
+  for (const y of [0.27, 0.43]) {
+    const x = FOOT + 0.11;
+    run(kit, [[FOOT, y, H.z0 + 0.24], [x, y, H.z0 + 0.32], [x, y, H.z1 - 0.31], [FOOT, y, H.z1 - 0.24]], 0.035, m.rail);
+    for (const z of RIBS.slice(1, -1)) kit.add(new THREE.BoxGeometry(0.14, 0.075, 0.055), m.flange, FOOT + 0.06, y, z);
   }
-  run(kit, [[0.62, 2.16, H.z0 + 0.05], [0.62, 2.16, H.z1 - 0.05]], 0.07, m.pipe, 10);
-  run(kit, [[0.5, 2.3, H.z0 + 0.05], [0.5, 2.3, H.z1 - 0.05]], 0.04, m.pipe, 8);
-  pipe(kit, [0.62, 2.16, BANK.cab[0] + 0.14], [0.62, 2.0, BANK.cab[0] + 0.14], 0.05, m.pipe, 8);
-  kit.add(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 10), m.pipe, 0.62, 2.01, BANK.cab[0] + 0.14);
 
+  // The flat service side has a low sloping plinth, tan lockers and the recessed electrical bay.
+  const segments = [
+    [H.z0, GAPS[0][0], true],
+    [GAPS[0][1], BANK.z0, true],
+    [BANK.z1, GAPS[1][0], false],
+    [GAPS[1][1], H.z1, false],
+  ];
+  for (const [z0, z1, red] of segments) {
+    kit.put(sweep([[WALL - 0.08, 0], [WALL, 0.43], [WALL, EAVE]], z0, z1, mid), m.trim, NONE);
+    const bays = Math.ceil((z1 - z0) / 0.76);
+    for (let i = 0; i < bays; i += 1) {
+      const wide = (z1 - z0) / bays;
+      const z = z0 + (i + 0.5) * wide;
+      if (wide < 0.25) continue;
+      sideBay(kit, m, z, wide, red);
+    }
+  }
+  for (const [z0, z1] of GAPS) {
+    kit.put(sweep([[WALL, 2.23], [WALL, EAVE]], z0, z1, mid), m.flange, NONE);
+  }
+  kit.put(sweep([[WALL, EAVE], [WALL, TOP]], H.z0, H.z1, mid), m.trim, NONE);
+
+  for (const z of [1.46, 2.86, 4.33, 5.78]) {
+    edgeLamp(kit, m.edge, -1.08, z, 0.80);
+    edgeLamp(kit, m.edge, 0.28, z, 0.88);
+  }
   bank(zone, kit, m);
-
-  for (const at of HALL_LAMPS) {
-    const light = new THREE.PointLight('#E6FFD8', 1.0, 5.2, 1.4);
-    light.position.set(...at);
-    zone.add(light);
-  }
-  zone.add(new THREE.HemisphereLight('#C8D8C4', '#2A161A', 0.42));
+  for (const z of [2.0, 5.2]) addLight(zone, '#EAEFCB', 0.9, 4.8, [-0.66, TOP - 0.18, z]);
   kit.done(zone);
-  return { pane };
 }
 
-// The console bank forward of the game room's door (31): the olive cabinet with its half-round
-// gauge and two hoses hanging from it, a pipe along the wall under it and a low grilled box; the
-// tall column with its vents, screens, grille and dials; and the cable box open in the deck before
-// the column, its lid propped back and wires spilling out.
+function steel(color) {
+  const material = std(color, { rough: 0.64, metal: 0.22, flat: false });
+  material.emissive.copy(material.color).multiplyScalar(0.26);
+  return material;
+}
+
+function paintedLens() {
+  return printed(128, 128, (pen, w, h) => {
+    const shade = pen.createLinearGradient(0, h, w, 0);
+    shade.addColorStop(0, '#101F27');
+    shade.addColorStop(0.6, '#26434D');
+    shade.addColorStop(1, '#637A84');
+    pen.fillStyle = shade;
+    pen.fillRect(0, 0, w, h);
+  }, { floor: 0.38 });
+}
+
+function addLight(zone, color, intensity, distance, at) {
+  const light = new THREE.PointLight(color, intensity, distance, 1.4);
+  light.position.set(...at);
+  zone.add(light);
+  return light;
+}
+
+function edgeLamp(kit, trim, x, z, long) {
+  kit.add(new THREE.BoxGeometry(0.15, 0.055, long + 0.08), trim, x, TOP - 0.029, z);
+  kit.add(new THREE.BoxGeometry(0.105, 0.017, long), lit('#E3E7A3'), x, TOP - 0.061, z);
+  for (const dz of [-long / 2, long / 2]) kit.add(new THREE.BoxGeometry(0.17, 0.07, 0.045), trim, x, TOP - 0.033, z + dz);
+}
+
+function sideBay(kit, m, z, wide, red) {
+  kit.add(new THREE.BoxGeometry(0.032, 1.43, wide - 0.045), m.panelShade, WALL - 0.01, 1.17, z);
+  kit.add(new THREE.BoxGeometry(0.042, 1.35, wide - 0.10), red ? m.inset : m.panel, WALL - 0.013, 1.17, z);
+  const divisions = red ? [0.85, 1.17, 1.49] : [];
+  for (const y of divisions) kit.add(new THREE.BoxGeometry(0.053, 0.024, wide - 0.1), m.edge, WALL - 0.02, y, z);
+  kit.add(new THREE.BoxGeometry(0.052, 0.31, wide - 0.07), red ? m.flange : m.panel, WALL - 0.11, 2.25, z, 0, 0, -0.83);
+  kit.add(new THREE.BoxGeometry(0.036, 0.29, wide - 0.1), m.flange, WALL - 0.057, 0.22, z, 0, 0, -0.18);
+  kit.add(new THREE.BoxGeometry(0.038, 0.22, wide - 0.18), m.recess, WALL - 0.07, 0.22, z, 0, 0, -0.18);
+  for (const y of [0.16, 0.22, 0.28]) kit.add(new THREE.BoxGeometry(0.025, 0.016, wide - 0.19), m.rail, WALL - 0.098 + (y - 0.22) * 0.18, y, z);
+  if (!red) {
+    pipe(kit, [WALL - 0.084, 0.52, z - wide / 2 + 0.062], [WALL - 0.084, 0.52, z + wide / 2 - 0.062], 0.022, m.rail);
+    for (const dz of [-wide / 2 + 0.075, wide / 2 - 0.075]) kit.add(new THREE.BoxGeometry(0.095, 0.038, 0.045), m.flange, WALL - 0.05, 0.52, z + dz);
+  }
+}
+
 function bank(zone, kit, m) {
-  const front = WALL - BANK.deep;
-  // the cabinet
-  const [c0, c1] = BANK.cab;
-  const cz = (c0 + c1) / 2;
-  kit.add(new THREE.BoxGeometry(BANK.deep - 0.06, 0.9, c1 - c0 - 0.02), m.cabinet, WALL - (BANK.deep - 0.06) / 2, 1.78, cz);
-  kit.add(new THREE.BoxGeometry(0.02, 0.78, c1 - c0 - 0.1), m.trim, front + 0.05, 1.78, cz);
-  sign(zone, 0.3, 0.17, halfGauge, { x: front + 0.038, y: 1.92, z: cz, ry: -Math.PI / 2, ppm: 400 });
-  for (const [k, z] of [[0, c0 + 0.12], [1, c1 - 0.12]]) {
-    hose(kit, [[front + 0.12, 1.33, z], [front + 0.02 - 0.03 * k, 1.12, z], [front + 0.08, 0.9 - 0.05 * k, z], [WALL - 0.04, 0.84 - 0.05 * k, z]], 0.035, m.hose);
+  const { z0, divide, z1, front } = BANK;
+  const cabinet = (z0 + divide) / 2;
+  const column = (divide + z1) / 2;
+  const wide = z1 - divide;
+  kit.add(new THREE.BoxGeometry(0.12, EAVE, z1 - z0), m.column, WALL + 0.025, EAVE / 2, (z0 + z1) / 2);
+  kit.add(new THREE.BoxGeometry(0.11, 0.72, divide - z0 - 0.035), m.cabinet, WALL - 0.045, 1.72, cabinet);
+  for (const y of [1.37, 2.08]) kit.add(new THREE.BoxGeometry(0.125, 0.064, divide - z0 - 0.025), m.trim, WALL - 0.051, y, cabinet);
+  sign(zone, 0.34, 0.21, halfGauge, { x: front + 0.001, y: 1.58, z: cabinet, ry: -Math.PI / 2, ppm: 390 });
+  for (const z of [z0 + 0.17, divide - 0.17]) {
+    hose(kit, [[front + 0.03, 1.35, z], [front - 0.014, 1.14, z], [front + 0.015, 0.99, z], [WALL - 0.024, 0.96, z]], 0.038, m.hose, 12, 6);
+    for (const y of [1.24, 1.17, 1.10]) kit.add(new THREE.TorusGeometry(0.039, 0.005, 4, 10).rotateX(Math.PI / 2), m.recess, front - 0.008, y, z);
   }
-  run(kit, [[WALL - 0.08, 0.64, c0 + 0.02], [WALL - 0.08, 0.64, c1]], 0.045, m.pipe, 8);
-  kit.add(new THREE.BoxGeometry(0.2, 0.36, c1 - c0 - 0.06), m.dark, WALL - 0.1, 0.18, cz);
-  for (let k = 0; k < 4; k += 1) kit.add(new THREE.BoxGeometry(0.01, 0.025, c1 - c0 - 0.14), m.flange, WALL - 0.205, 0.08 + k * 0.07, cz);
-  // the column, its face drawn, its screens lit and standing a little proud, its dials
-  const [k0, k1] = BANK.column;
-  const kz = (k0 + k1) / 2;
-  kit.add(new THREE.BoxGeometry(BANK.deep, EAVE, k1 - k0), m.column, WALL - BANK.deep / 2, EAVE / 2, kz);
-  kit.add(new THREE.BoxGeometry(BANK.deep + 0.04, 0.12, k1 - k0 + 0.04), m.flange, WALL - BANK.deep / 2, 0.06, kz);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(k1 - k0 - 0.04, 1.84), printed(126, 330, columnFace, { floor: 0.3 }));
-  plate.position.set(front - 0.003, 1.2, kz);
-  plate.rotation.y = -Math.PI / 2;
-  zone.add(plate);
-  for (let k = 0; k < 3; k += 1) kit.add(new THREE.BoxGeometry(0.02, 0.13, k1 - k0 - 0.2), lit('#5C9CFF'), front - 0.01, 1.76 - k * 0.18, kz);
+  run(kit, [[WALL, 0.67, z0 + 0.02], [front + 0.027, 0.67, z0 + 0.13], [front + 0.027, 0.67, divide]], 0.035, m.pipe);
+  run(kit, [[WALL, 2.23, z0 - 0.12], [WALL - 0.12, 2.23, z0], [WALL - 0.12, 2.23, z1 - 0.17], [WALL, 2.23, z1 - 0.07]], 0.037, m.pipe);
+  for (const z of [z0 + 0.16, divide, z1 - 0.27]) kit.add(new THREE.CylinderGeometry(0.049, 0.049, 0.048, 10).rotateX(Math.PI / 2), m.flange, WALL - 0.12, 2.23, z);
+
+  kit.add(new THREE.BoxGeometry(0.09, 1.68, wide - 0.14), m.recess, front + 0.03, 1.22, column);
+  sign(zone, wide - 0.20, 1.62, columnFace, { x: front - 0.017, y: 1.22, z: column, ry: -Math.PI / 2, ppm: 390 });
   for (const dz of [-0.13, 0.13]) {
-    kit.add(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 14).rotateZ(Math.PI / 2), m.flange, front - 0.02, 0.556, kz + dz);
-    kit.add(new THREE.CylinderGeometry(0.05, 0.05, 0.045, 12).rotateZ(Math.PI / 2), m.rim, front - 0.025, 0.556, kz + dz);
+    kit.add(new THREE.CylinderGeometry(0.074, 0.083, 0.028, 16).rotateZ(Math.PI / 2), m.flange, front - 0.027, 0.60, column + dz);
+    kit.add(new THREE.CircleGeometry(0.06, 16).rotateY(-Math.PI / 2), m.recess, front - 0.043, 0.60, column + dz);
+    kit.add(new THREE.BoxGeometry(0.008, 0.048, 0.012), m.rim, front - 0.048, 0.612, column + dz, 0, 0.4);
   }
-  // the cable box: its dark inside, its curb, the lid propped back, the wires
-  const { x: bx, z: bz, down } = BANK.box;
-  const bxm = (bx[0] + bx[1]) / 2;
-  const bzm = (bz[0] + bz[1]) / 2;
-  const inner = cel('#141816', { floor: 0.2, side: THREE.DoubleSide });
-  for (const z of bz) kit.add(new THREE.PlaneGeometry(bx[1] - bx[0], down), inner, bxm, -down / 2, z);
-  for (const x of bx) kit.add(new THREE.PlaneGeometry(bz[1] - bz[0], down), inner, x, -down / 2, bzm, Math.PI / 2);
-  kit.add(new THREE.PlaneGeometry(bx[1] - bx[0], bz[1] - bz[0]), inner, bxm, -down, bzm, 0, -Math.PI / 2);
-  for (const z of bz) kit.add(new THREE.BoxGeometry(bx[1] - bx[0] + 0.08, 0.03, 0.04), m.flange, bxm, 0.015, z);
-  for (const x of bx) kit.add(new THREE.BoxGeometry(0.04, 0.03, bz[1] - bz[0]), m.flange, x, 0.015, bzm);
-  const lean = (75 * Math.PI) / 180;
-  const wide = bx[1] - bx[0];
-  kit.add(new THREE.BoxGeometry(wide, 0.02, bz[1] - bz[0]), m.column, bx[0] - (wide / 2) * Math.cos(lean), (wide / 2) * Math.sin(lean) + 0.02, bzm, 0, 0, -lean);
-  const hues = ['#C0392B', '#2E86DE', '#27AE60', '#F1C40F'].map((hue) => cel(hue, { floor: 0.3 }));
-  for (let k = 0; k < 6; k += 1) {
-    const z = bz[0] + 0.07 + k * 0.08;
-    const spill = k % 2 ? 0.2 : 0.1;
-    hose(kit, [[bx[0] + 0.14, -down + 0.03, z], [bx[0] + 0.12, 0.07, z + 0.02], [bx[0] + 0.02, 0.06, z + 0.03], [bx[0] + 0.1 - spill, 0.014, z + 0.05 * (k - 2.5)]], 0.012, hues[k % 4], 10, 4);
+
+  // The open cable tray is in the toe of the service wall. Its wires stay clear of the tread.
+  const [left, right] = [column - 0.24, column + 0.24];
+  const rim = [[front - 0.04, 0.03], [front + 0.045, 0.34]];
+  for (const [a, b] of [[divide, left], [right, z1]]) kit.put(sweep(rim, a, b, [-1, 1]), m.column, NONE);
+  kit.put(sweep([[front + 0.085, 0.025], [front + 0.085, 0.35]], left, right, [-1, 1]), m.recess, NONE);
+  for (const z of [left, right]) kit.bar([...rim[0], z], [...rim[1], z], 0.027, 0.035, m.flange);
+  for (const [x, y] of rim) kit.add(new THREE.BoxGeometry(0.028, 0.03, right - left), m.flange, x, y, column);
+  const wires = ['#678CAA', '#6E8871', '#99785D', '#8A5357'].map(steel);
+  for (let k = 0; k < 7; k += 1) {
+    const z = left + 0.05 + 0.056 * k;
+    const droop = k % 2 ? 0.09 : 0.135;
+    hose(kit, [[front + 0.077, 0.31, z], [front + 0.008, droop, z + 0.018], [front - 0.045, 0.055, z + 0.04], [front + 0.06, 0.075, z + 0.008]], 0.011, wires[k % wires.length], 10, 5);
   }
 }
 
@@ -749,130 +718,165 @@ function bank(zone, kit, m) {
 function passage(zone) {
   const kit = batch();
   const m = {
-    deck: printed(128, 128, passageTile, { floor: 0.22 }),
-    wall: printed(120, 440, passageBay, { floor: 0.24 }),
-    end: printed(120, 440, passageBay, { floor: 0.24 }),
-    panel: basic('#FFFFFF', { fog: false }),
-    rib: cel('#2E5A48', { floor: 0.35 }),
-    pipe: std('#2E3436', { rough: 0.45, metal: 0.5, flat: false }),
-    cable: cel('#3A5A70', { floor: 0.3 }),
-    trim: cel(SOURCE.olive, { floor: 0.3 }),
-    grey: cel('#7E8C80', { floor: 0.3 }),
-    dark: cel('#22282A', { floor: 0.2 }),
+    deck: printed(128, 128, passageTile, { floor: 0.26 }),
+    wall: printed(192, 384, passageBay, { floor: 0.30 }),
+    panel: printed(96, 96, vaultPanel, { floor: 0.76 }),
+    rib: cel('#3D6451', { floor: 0.38 }),
+    steel: steel('#596B5F'),
+    pipe: steel('#4C5047'),
+    cable: steel('#487284'),
+    trim: cel('#858366', { floor: 0.32 }),
+    grey: cel('#7F9489', { floor: 0.36 }),
+    dark: cel('#2D3A38', { floor: 0.35 }),
   };
-  m.panel.map = canvasTex(64, 64, vaultPanel);
-  m.panel.map.wrapS = THREE.RepeatWrapping;
-  m.end.map.repeat.set(1 / 0.6, 1 / KNEE);
   const mid = [0, 1.2];
+  kit.put(tiled(sweep([[-S.half, 0], [S.half, 0]], S.z0, S.z1, [0, 1]), 0.68), m.deck, NONE);
 
-  // The deck, under the doorways at either end too.
-  kit.put(tiled(sweep([[-S.half, 0], [S.half, 0]], S.z0, S.z1, [0, 1]), 0.6), m.deck, NONE);
-
-  // The side walls, round the doorways of the quarters and the closet, a head over each, and the
-  // stringer along the knee.
   const [d0, d1] = [SIDE_DOOR.z - SIDE_DOOR.half, SIDE_DOOR.z + SIDE_DOOR.half];
   for (const side of [-1, 1]) {
     const x = side * SIDE;
-    for (const [z0, z1] of [[BACK, d0], [d1, FRONT]]) {
-      kit.put(sweep([[x, 0], [x, KNEE]], z0, z1, mid, [0.6, KNEE]), m.wall, NONE);
-      for (const z of [z0 + 0.025, z1 - 0.025]) kit.add(new THREE.BoxGeometry(0.04, KNEE, 0.05), m.grey, x - side * 0.015, KNEE / 2, z);
+    for (const [z0, z1] of [[BACK, d0], [d1, S.z1]]) {
+      kit.put(sweep([[x, 0], [x, KNEE]], z0, z1, mid, [z1 - z0, KNEE]), m.wall, NONE);
+      kit.add(new THREE.BoxGeometry(0.047, 0.09, z1 - z0), m.grey, x - side * 0.01, 0.045, (z0 + z1) / 2);
     }
-    kit.put(sweep([[x, SIDE_DOOR.high], [x, KNEE]], d0, d1, mid), m.grey, NONE);
-    kit.add(new THREE.BoxGeometry(0.08, 0.08, FRONT - BACK), m.rib, x - side * 0.03, KNEE, (BACK + FRONT) / 2);
+    kit.put(sweep([[x, SIDE_DOOR.high], [x, KNEE]], d0, d1, mid), m.rib, NONE);
   }
 
-  // The ends: the forward wall round the hatch room's doorway, and the bulkhead round the engine
-  // room's with the door's frame and jambs.
-  const outline = (half, high) => [[-SIDE, 0], [-half, 0], [-half, high], [half, high], [half, 0], [SIDE, 0], ...[...VAULT].reverse()];
-  zone.add(face(outline(AHEAD.half, AHEAD.high), FRONT, m.end, true));
-  zone.add(face(outline(DOOR.half, DOOR.high), BACK, m.end));
+  // The hatch builder owns the facing wall and leaf. Only the vault's cap continues above them.
+  const cap = [[-0.859, 2.31], ...VAULT.slice(1, -1), [0.859, 2.31]];
+  zone.add(face(cap, FRONT + 0.012, m.rib, true));
+  zone.add(face(doorOutline(VAULT, SIDE), BACK, m.rib));
   doorFrame(kit, BACK, 1, m.trim, m.dark);
-
-  // The vault: lit panels between ribs, dark stringers along its folds (19).
-  kit.put(sweep(VAULT, BACK, FRONT, [0, 0], [(FRONT - BACK) / 4, 1], true), m.panel, NONE);
-  for (const z of VAULT_RIBS) {
-    for (let i = 0; i + 1 < VAULT.length; i += 1) rib(kit, [...VAULT[i], z], [...VAULT[i + 1], z], 0.09, 0.07, m.rib, [0, 0, z]);
+  const sections = [BACK, -4.63, -4.15, -3.67, S.z1];
+  const innerCeiling = [0, 0];
+  kit.put(sweep(VAULT, BACK, S.z1, innerCeiling), m.rib, NONE);
+  for (let i = 0; i < sections.length - 1; i += 1) {
+    const z0 = sections[i] + 0.032;
+    const z1 = sections[i + 1] - 0.035;
+    const litVault = VAULT.slice(1, -1).map(([x, y]) => [x, y - 0.011]);
+    kit.put(sweep(litVault, z0, z1, innerCeiling, [z1 - z0, 1]), m.panel, NONE);
+    for (const side of [-1, 1]) {
+      const flank = [[side * 0.78, 2.39], [side * 0.95, 2.218]];
+      kit.put(sweep(flank, z0 + 0.015, z1 - 0.015, innerCeiling, [z1 - z0, 0.28]), m.wall, NONE);
+    }
   }
-  for (const [x, y] of VAULT.slice(1, -1)) kit.add(new THREE.BoxGeometry(0.06, 0.06, FRONT - BACK), m.rib, x, y - 0.03, (BACK + FRONT) / 2);
+  for (const z of sections.slice(1, -1)) {
+    for (let k = 0; k < VAULT.length - 1; k += 1) rib(kit, [...VAULT[k], z], [...VAULT[k + 1], z], 0.058, 0.035, m.rib, [0, 0, z]);
+  }
 
-  // The pipe dropping from the vault and running aft over the starboard wall, and the cable hung
-  // across the vault (19).
-  run(kit, [[-0.42, 2.5, FRONT - 0.25], [-0.42, 2.1, FRONT - 0.25], [-0.42, 2.1, BACK + 0.02]], 0.065, m.pipe, 10);
-  hose(kit, [[0.15, 2.56, -3.75], [0.3, 2.28, -4.05], [0.52, 2.4, -4.4], [0.68, 2.47, -4.55]], 0.016, m.cable, 14, 5);
-  kit.add(new THREE.BoxGeometry(0.1, 0.05, 0.06), m.grey, 0.15, 2.57, -3.75);
+  hose(kit, [[-0.45, 2.42, FRONT - 0.10], [-0.45, 2.32, -3.60], [-0.45, 2.31, -4.31], [-0.37, 2.31, -4.53], [-0.13, 2.32, -4.62], [-0.03, 2.44, -4.74]], 0.049, m.pipe, 22, 10);
+  hose(kit, [[0.35, 2.49, -3.37], [0.43, 2.33, -3.61], [0.57, 2.29, -3.74], [0.67, 2.34, -3.88], [0.76, 2.38, -4.04]], 0.015, m.cable, 15, 6);
+  for (const [x, y, z] of [[-0.45, 2.390, FRONT - 0.105], [-0.03, 2.47, -4.74], [0.35, 2.49, -3.37], [0.76, 2.38, -4.04]]) {
+    kit.add(new THREE.BoxGeometry(0.13, 0.042, 0.10), m.steel, x, y, z);
+  }
+  const conduitZ = -4.33;
+  kit.add(new THREE.BoxGeometry(0.15, 0.025, 0.24), m.dark, 0.825, 2.338, conduitZ, 0, 0, -0.76);
+  for (const x of [0.795, 0.827, 0.859]) {
+    pipe(kit, [x, 2.337 - (x - 0.825), conduitZ - 0.11], [x, 2.337 - (x - 0.825), conduitZ + 0.11], 0.008, m.pipe);
+  }
+  hose(kit, [[0.795, 2.363, -4.42], [0.802, 2.27, -4.37], [0.84, 2.28, -4.29], [0.86, 2.33, -4.24]], 0.011, m.cable);
 
-  // The small consoles and lamps on the walls (19): a purple console to port aft and another
-  // beside the door, a red lamp strip to starboard, a round amber lamp, grilles, the door's keypad.
   const lamps = [];
-  const consoles = [
-    { at: [SIDE, 1.5, (BACK + d0) / 2], ry: -Math.PI / 2, size: [0.42, 0.52] },
-    { at: [(DOOR.half + SIDE) / 2 + 0.03, 1.45, BACK], ry: 0, size: [0.3, 0.46] },
-  ];
-  for (const { at, ry, size } of consoles) {
-    const [w, h] = size;
-    const out = V(Math.sin(ry), 0, Math.cos(ry));
-    const put = (d) => V(...at).addScaledVector(out, d);
-    kit.add(new THREE.BoxGeometry(w, h, 0.16), m.dark, ...put(0.08).toArray(), ry);
-    const [sx, sy, sz] = put(0.162).toArray();
-    sign(zone, w - 0.02, h - 0.02, purpleConsole, { x: sx, y: sy, z: sz, ry, ppm: 300 });
-    const across = V(Math.cos(ry), 0, -Math.sin(ry));
-    for (let k = 0; k < 4; k += 1) {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.02), basic(['#FF4B3E', '#FFD24A', '#6DFFA8', '#FF4B3E'][k], { fog: false }));
-      lamp.position.copy(put(0.172)).addScaledVector(across, (k - 1.5) * 0.07);
-      lamp.position.y = at[1] - h * 0.09;
+  for (const [x, y, z, ry, w, h] of [
+    [SIDE, 1.44, -4.82, -Math.PI / 2, 0.34, 0.49],
+    [0.784, 1.75, BACK, 0, 0.23, 0.34],
+    [-0.784, 1.73, BACK, 0, 0.23, 0.36],
+  ]) {
+    const normal = V(Math.sin(ry), 0, Math.cos(ry));
+    const place = (d) => V(x, y, z).addScaledVector(normal, d).toArray();
+    kit.add(new THREE.BoxGeometry(w, h, 0.035), m.dark, ...place(0.012), ry);
+    const [sx, sy, sz] = place(0.031);
+    sign(zone, w - 0.017, h - 0.018, purpleConsole, { x: sx, y: sy, z: sz, ry, ppm: 360 });
+    for (const [index, color] of ['#BA6858', '#DDAD65', '#7AB98F'].entries()) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.020, 0.008), lit(color));
+      lamp.position.set(...place(0.041));
+      lamp.position.addScaledVector(V(Math.cos(ry), 0, -Math.sin(ry)), (index - 1) * (w * 0.19));
+      lamp.position.y -= 0.085 * h;
       lamp.rotation.y = ry;
       zone.add(lamp);
       lamps.push(lamp);
     }
   }
-  kit.add(new THREE.BoxGeometry(0.04, 0.7, 0.1), m.dark, -SIDE + 0.02, 1.45, (BACK + d0) / 2 + 0.1);
-  kit.add(new THREE.BoxGeometry(0.03, 0.62, 0.06), lit('#FF5A3C'), -SIDE + 0.05, 1.45, (BACK + d0) / 2 + 0.1);
-  kit.add(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14).rotateZ(Math.PI / 2), m.grey, -SIDE + 0.02, 1.2, (d1 + FRONT) / 2);
-  kit.add(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 14).rotateZ(Math.PI / 2), lit('#FFC24A'), -SIDE + 0.04, 1.2, (d1 + FRONT) / 2);
-  glow(zone, '#FFC24A', 0.45, -SIDE + 0.09, 1.2, (d1 + FRONT) / 2, 0.55);
-  for (const [x, y, z, ry] of [[SIDE - 0.02, 0.45, (d1 + FRONT) / 2, Math.PI / 2], [-(DOOR.half + SIDE) / 2 - 0.03, 1.62, BACK + 0.02, 0]]) {
-    kit.add(new THREE.BoxGeometry(0.3, 0.24, 0.04), m.dark, x, y, z, ry);
-    for (let k = 0; k < 4; k += 1) kit.add(new THREE.BoxGeometry(0.24, 0.02, 0.05), m.grey, x, y - 0.08 + k * 0.055, z, ry);
+  const strip = -4.78;
+  kit.add(new THREE.BoxGeometry(0.028, 0.49, 0.086), m.dark, -SIDE + 0.008, 1.34, strip);
+  for (let k = 0; k < 8; k += 1) {
+    kit.add(new THREE.BoxGeometry(0.012, 0.035, 0.048), k % 4 ? lit('#A65E56') : lit('#D68B73'), -SIDE + 0.026, 1.15 + 0.054 * k, strip);
   }
-  kit.add(new THREE.BoxGeometry(0.14, 0.22, 0.03), m.grey, -(DOOR.half + 0.17), 1.15, BACK + 0.015);
-  for (let k = 0; k < 3; k += 1) kit.add(new THREE.BoxGeometry(0.03, 0.03, 0.02), lit(['#6DFFA8', '#6DFFA8', '#6CC6FF'][k]), -(DOOR.half + 0.17), 1.22 - k * 0.06, BACK + 0.035);
+  kit.add(new THREE.BoxGeometry(0.2, 0.14, 0.026), m.dark, 0.78, 1.44, BACK + 0.017);
+  for (let i = 0; i < 4; i += 1) kit.add(new THREE.BoxGeometry(0.159, 0.012, 0.023), m.grey, 0.78, 1.392 + 0.029 * i, BACK + 0.031);
+  kit.add(new THREE.CylinderGeometry(0.057, 0.057, 0.024, 12).rotateX(Math.PI / 2), m.steel, 0.77, 1.23, BACK + 0.023);
+  kit.add(new THREE.SphereGeometry(0.039, 12, 6).scale(1, 1, 0.4), lit('#E0A953'), 0.77, 1.23, BACK + 0.036);
+  mopAndPail(kit, m);
 
-  const light = new THREE.PointLight('#DFFFF0', 1.4, 4.6, 1.4);
-  light.position.set(0, 2.25, (BACK + FRONT) / 2);
-  zone.add(light);
-  zone.add(new THREE.HemisphereLight('#DAF6E6', '#2E3B34', 0.55));
+  addLight(zone, '#BAEDC9', 1.0, 4.9, [0, 2.31, -4.15]);
   kit.done(zone);
   return { lamps };
 }
 
-// The engine room's door's frame on one face of the bulkhead (z, facing `dir` along z): an olive
-// frame round the opening; from the passage's side also the jambs, the head and the sill through
-// the bulkhead, the jamb on the leaf's side split round the slot it slides through.
-function doorFrame(kit, z, dir, trim, dark) {
-  const at = z + dir * 0.02;
-  for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.1, DOOR.high + 0.1, 0.04), trim, side * (DOOR.half + 0.05), (DOOR.high + 0.1) / 2, at);
-  kit.add(new THREE.BoxGeometry(2 * DOOR.half + 0.2, 0.1, 0.04), trim, 0, DOOR.high + 0.05, at);
-  if (dir < 0) return;
-  const deep = BACK - AFT_FACE;
-  const slot = 0.04;
-  kit.add(new THREE.BoxGeometry(0.01, DOOR.high, deep), dark, -DOOR.half - 0.005, DOOR.high / 2, DOOR.z);
-  for (const [z0, z1] of [[AFT_FACE, DOOR.z - slot], [DOOR.z + slot, BACK]]) kit.add(new THREE.BoxGeometry(0.01, DOOR.high, z1 - z0), dark, DOOR.half + 0.005, DOOR.high / 2, (z0 + z1) / 2);
-  kit.add(new THREE.BoxGeometry(2 * DOOR.half, 0.01, deep), dark, 0, DOOR.high + 0.005, DOOR.z);
-  kit.add(new THREE.BoxGeometry(2 * DOOR.half + 0.1, 0.016, deep + 0.08), trim, 0, 0.008, DOOR.z);
+function mopAndPail(kit, m) {
+  const x = 0.845;
+  const z = -3.37;
+  const pail = new THREE.LatheGeometry([
+    [0.074, 0.016], [0.078, 0.024], [0.112, 0.218], [0.112, 0.228],
+    [0.099, 0.233], [0.097, 0.221], [0.066, 0.041],
+  ].map(([r, y]) => new THREE.Vector2(r, y)), 16);
+  kit.add(pail, steel('#849093'), x, 0, z);
+  kit.add(new THREE.CircleGeometry(0.083, 16).rotateX(-Math.PI / 2), m.cable, x, 0.118, z);
+  kit.add(new THREE.TorusGeometry(0.110, 0.009, 4, 16, Math.PI).rotateY(Math.PI / 2), m.steel, x, 0.192, z);
+  pipe(kit, [x, 0.07, z], [0.926, 1.72, z - 0.10], 0.015, steel('#A78457'));
+  kit.add(new THREE.BoxGeometry(0.026, 0.052, 0.077), m.steel, 0.971, 1.41, z - 0.08);
 }
 
-// The engine room's door: one leaf with rounded corners, dark, an inset panel on each face and a
-// pull, sliding to port into the bulkhead (31).
+function opening() {
+  const { half, high, cut } = DOOR;
+  const foot = cut * 0.69;
+  return [[-half + foot, 0], [-half, foot], [-half, high - cut], [-half + cut, high],
+    [half - cut, high], [half, high - cut], [half, foot], [half - foot, 0]];
+}
+
+function doorOutline(ceiling, half) {
+  return [[-half, 0], ...opening(), [half, 0], ...[...ceiling].reverse()];
+}
+
+function doorFrame(kit, faceZ, side, trim, dark) {
+  const inner = opening();
+  const outer = inner.map(([x, y]) => [x + Math.sign(x) * 0.075, y > 1 ? y + 0.064 : y]);
+  const profile = new THREE.Shape([...outer, ...[...inner].reverse()].map(([x, y]) => new THREE.Vector2(x, y)));
+  const trimZ = faceZ + (side > 0 ? 0.001 : -0.038);
+  kit.add(new THREE.ExtrudeGeometry(profile, { depth: 0.037, bevelEnabled: false }), trim, 0, 0, trimZ);
+  if (side < 0) return;
+
+  // The right-hand jamb is in two pieces with a slot for the leaf between them.
+  const sill = new THREE.BoxGeometry(DOOR.half * 2 + 0.09, 0.014, BACK - AFT_FACE + 0.05);
+  kit.add(sill, trim, 0, 0.007, DOOR.z);
+  for (const [z0, z1] of [[AFT_FACE, DOOR.z - 0.034], [DOOR.z + 0.034, BACK]]) {
+    for (let i = 0; i < inner.length - 1; i += 1) {
+      const [a, b] = [inner[i], inner[i + 1]];
+      rib(kit, [...a, (z0 + z1) / 2], [...b, (z0 + z1) / 2], z1 - z0, 0.013, dark, [0, 1, DOOR.z]);
+    }
+  }
+}
+
 function engineDoor(zone) {
   const leaf = new THREE.Group();
+  leaf.name = 'pe-engine-door';
   leaf.position.set(0, 0, DOOR.z);
   zone.add(leaf);
   const kit = batch();
-  const pull = cel('#22201A', { floor: 0.2 });
-  kit.add(roundLeaf(DOOR.leaf, DOOR.tall, 0.06, 0.2), cel('#4A4234', { floor: 0.28 }));
+  const outline = (half, high, cut) => new THREE.Shape([
+    [-half + cut, 0], [-half, cut], [-half, high - cut], [-half + cut, high],
+    [half - cut, high], [half, high - cut], [half, cut], [half - cut, 0],
+  ].map(([x, y]) => new THREE.Vector2(x, y)));
+  const border = cel('#524D3C', { floor: 0.37 });
+  const face = cel('#6B6552', { floor: 0.35 });
+  const depth = { depth: 0.052, bevelEnabled: false };
+  kit.add(new THREE.ExtrudeGeometry(outline(DOOR.half + 0.055, DOOR.high + 0.07, DOOR.cut), depth), border, 0, 0, -0.026);
   for (const side of [-1, 1]) {
-    kit.add(roundLeaf(DOOR.leaf - 0.24, DOOR.tall - 0.34, 0.004, 0.14), cel('#3A3328', { floor: 0.25 }), 0, 0.14, side * 0.032);
-    kit.add(new THREE.BoxGeometry(0.035, 0.24, 0.03), pull, -DOOR.leaf / 2 + 0.2, 1.05, side * 0.045);
+    kit.add(new THREE.ExtrudeGeometry(outline(0.51, 2.08, 0.12), { depth: 0.008, bevelEnabled: false }), face, 0, 0.04, side * 0.026 - 0.004);
+    const x = -0.40;
+    const z = side * 0.058;
+    for (const y of [0.91, 1.16]) pipe(kit, [x, y, side * 0.034], [x, y, z], 0.018, border, 8);
+    pipe(kit, [x, 0.91, z], [x, 1.16, z], 0.018, steel('#7D8990'), 8);
   }
   kit.done(leaf);
   return leaf;
@@ -913,19 +917,23 @@ const liningNormal = (z, y) => [-0.1, liningAt(z, y + 0.05) - liningAt(z, y - 0.
 function engineRoom(zone) {
   const kit = batch();
   const m = {
-    wall: plates('#74382A', 0.18),
-    end: plates('#74382A', 0.18, 1 / 0.9),
+    wall: plates('#75483E', 0.27),
+    end: plates('#785044', 0.26, 1 / 0.9),
     deck: printed(128, 128, engineTile),
-    rib: cel('#5A2418', { floor: 0.25 }),
-    body: cel('#4E2620', { floor: 0.25 }),
-    band: cel('#8E3E2A', { floor: 0.3 }),
-    recess: cel('#24140F', { floor: 0.2 }),
-    steel: cel('#6E6C62', { floor: 0.28 }),
-    pillar: cel('#68663A', { floor: 0.28 }),
-    pipe: std('#2E2A28', { rough: 0.45, metal: 0.5, flat: false }),
-    dark: cel('#1A1412', { floor: 0.2 }),
-    lever: cel('#7A2A22', { floor: 0.3 }),
-    trim: cel(SOURCE.olive, { floor: 0.3 }),
+    rib: cel('#63392F', { floor: 0.36 }),
+    body: steel('#614037'),
+    band: steel('#8B5440'),
+    recess: cel('#403C31', { floor: 0.37 }),
+    steel: steel('#7F7E69'),
+    pillar: steel('#535739'),
+    pipe: steel('#564843'),
+    dark: steel('#403532'),
+    lever: steel('#A75F4F'),
+    trim: cel('#777257', { floor: 0.35 }),
+    ladder: steel('#77704B'),
+    sleeve: cel('#827465', { floor: 0.38, side: THREE.BackSide }),
+    sleeveFace: cel('#849084', { floor: 0.44 }),
+    reflection: lit('#68848C'),
     gauge: lit('#A8E8A0'),
   };
 
@@ -952,9 +960,9 @@ function engineRoom(zone) {
 
   // The after wall, the bulkhead's face round the door with its frame, and the deck between the
   // walls.
-  zone.add(face(section(E.z0), E.z0, m.end));
   const fore = section(AFT_FACE);
-  zone.add(face([...fore, [-DOOR.half, 0], [-DOOR.half, DOOR.high], [DOOR.half, DOOR.high], [DOOR.half, 0]], AFT_FACE, m.end, true));
+  const lining = doorOutline(fore.slice(1, -1).reverse(), fore[0][0]);
+  zone.add(face(lining, AFT_FACE, m.end, true));
   doorFrame(kit, AFT_FACE, -1, m.trim, m.dark);
   const edge = rings.map(({ z, points }) => [points[0][0], -z]);
   const deck = new THREE.ShapeGeometry(new THREE.Shape([...edge, ...[...edge].reverse().map(([x, y]) => [-x, y])].map(([x, y]) => new THREE.Vector2(x, y))));
@@ -963,12 +971,17 @@ function engineRoom(zone) {
   const drum = housing(zone, kit, m);
   const fittings = walls(zone, kit, m);
 
-  const light = new THREE.PointLight(ENGINE_LAMP.color, ENGINE_LAMP.power, ENGINE_LAMP.reach, 1.4);
-  light.position.set(...ENGINE_LAMP.at);
-  zone.add(light);
-  zone.add(new THREE.HemisphereLight('#C49484', '#1E120C', 0.36));
+  const light = addLight(zone, ENGINE_LAMP.color, ENGINE_LAMP.power, ENGINE_LAMP.reach, ENGINE_LAMP.at);
   kit.done(zone);
   return { ...drum, ...fittings, light };
+}
+
+function slotFace(r, tall) {
+  const middle = tall / 2 - r;
+  const outline = new THREE.Shape();
+  outline.absarc(0, middle, r, 0, Math.PI, false);
+  outline.absarc(0, -middle, r, Math.PI, TAU, false);
+  return new THREE.ShapeGeometry(outline, 4);
 }
 
 // The furnace housing on the after wall (34): a round drum on a riveted flange, a band round its
@@ -977,8 +990,8 @@ function engineRoom(zone) {
 // under the slots the pilot light (35).
 function housing(zone, kit, m) {
   const { x, z, r } = DRUM;
-  const arc = 2.35;                                 // how far round from its front the drum shows, either side
-  const part = (rTop, rBottom, h, y, material) => kit.add(new THREE.CylinderGeometry(rTop, rBottom, h, 40, 1, true, -arc, 2 * arc), material, x, y, z);
+  const arc = 2.24;                                 // how far round from its front the drum shows, either side
+  const part = (rTop, rBottom, h, y, material) => kit.add(new THREE.CylinderGeometry(rTop, rBottom, h, 36, 1, true, -arc, 2 * arc), material, x, y, z);
   part(r + 0.06, r + 0.06, DRUM.low, DRUM.low / 2, m.band);
   part(r, r, DRUM.high - DRUM.low, (DRUM.low + DRUM.high) / 2, m.body);
   part(r + 0.05, r + 0.05, 0.09, DRUM.high, m.band);
@@ -988,21 +1001,22 @@ function housing(zone, kit, m) {
   kit.add(new THREE.RingGeometry(r - 0.02, r + 0.05, 40, 1, -arc - Math.PI / 2, 2 * arc).rotateX(-Math.PI / 2), m.band, x, DRUM.high + 0.045, z);
   kit.add(new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), m.body, x, DRUM.top, z);
   // the rivets round the base and the head
-  for (let k = 0; k < 26; k += 1) {
-    const a = -arc + 0.1 + ((2 * arc - 0.2) * k) / 25;
-    for (const [y, rr] of [[DRUM.low * 0.5, r + 0.065], [DRUM.high, r + 0.055]]) kit.add(new THREE.OctahedronGeometry(0.018), m.rib, x + rr * Math.sin(a), y, z + rr * Math.cos(a));
+  for (let k = 0; k < 16; k += 1) {
+    const a = -arc + 0.1 + ((2 * arc - 0.2) * k) / 15;
+    for (const [y, rr] of [[DRUM.low * 0.5, r + 0.065], [DRUM.high, r + 0.055]]) kit.add(new THREE.OctahedronGeometry(0.017), m.dark, x + rr * Math.sin(a), y, z + rr * Math.cos(a));
   }
   // the round riveted plate standing on the housing's head, over the hazard band (34)
-  const lid = new THREE.Matrix4().makeRotationX(-0.18).setPosition(x, DRUM.high + 0.1, z + r + 0.05);
-  kit.put(new THREE.CylinderGeometry(0.27, 0.27, 0.06, 28).rotateX(Math.PI / 2), m.body, lid);
-  kit.put(new THREE.TorusGeometry(0.27, 0.03, 6, 28), m.band, ahead(lid, 0.03));
+  const lid = new THREE.Matrix4().makeRotationX(-0.24).setPosition(x - 0.08, DRUM.high + 0.09, z + r + 0.138);
+  kit.add(new THREE.BoxGeometry(0.31, 0.18, 0.17), m.dark, x - 0.08, DRUM.high + 0.055, z + r + 0.058);
+  kit.put(new THREE.CylinderGeometry(0.23, 0.25, 0.045, 24).rotateX(Math.PI / 2), m.body, lid);
+  kit.put(new THREE.TorusGeometry(0.24, 0.015, 6, 24), m.band, ahead(lid, 0.03));
   for (let k = 0; k < 10; k += 1) {
     const a = (TAU * k) / 10;
-    kit.put(new THREE.OctahedronGeometry(0.014), m.rib, ahead(lid, 0.035).multiply(new THREE.Matrix4().makeTranslation(0.2 * Math.cos(a), 0.2 * Math.sin(a), 0)));
+    kit.put(new THREE.OctahedronGeometry(0.014), m.dark, ahead(lid, 0.035).multiply(new THREE.Matrix4().makeTranslation(0.193 * Math.cos(a), 0.193 * Math.sin(a), 0)));
   }
   // the pipes up out of the cone into the ceiling, and one bending off to starboard
   for (const dx of [-0.22, 0.22]) pipe(kit, [x + dx, DRUM.top - 0.02, z + 0.05], [x + dx, DRUM.reach + 0.2, z + 0.05], 0.09, m.pipe, 10);
-  run(kit, [[x - 0.6, DRUM.high + 0.1, z + 0.55], [x - 0.9, DRUM.high + 0.12, z + 0.55], [x - 1.35, 2.1, z + 0.4]], 0.08, m.pipe, 10);
+  hose(kit, [[x + 0.28, DRUM.top - 0.038, z + 0.29], [x + 0.39, DRUM.top - 0.01, z + 0.33], [x + 0.54, 2.28, z + 0.26]], 0.069, m.pipe, 13, 9);
 
   // On its face, things laid on the drum at an angle a round it from its front, a height and a
   // little proud of it.
@@ -1022,13 +1036,12 @@ function housing(zone, kit, m) {
   band(0.5, 0.8, 1.28, r + 0.006, m.band);
   band(0.46, 0.84, 1.24, r + 0.012, m.recess);
   const slotMat = basic('#FF9A2E', { fog: false });
-  const slots = [];
+  const heat = glow(zone, '#F99039', 0.85, x, 1.04, z + r + 0.09, 0.20);
   for (const [a, tall] of [[-0.33, 0.24], [-0.25, 0.3], [-0.17, 0.32], [0.17, 0.32], [0.25, 0.3], [0.33, 0.24]]) {
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.055, tall, 0.02), slotMat);
-    slot.position.set(...onDrum(a, 1.04, 0.016));
+    const slot = new THREE.Mesh(slotFace(0.027, tall), slotMat);
+    slot.position.set(...onDrum(a, 1.04, 0.026));
     slot.rotation.y = a;
     zone.add(slot);
-    slots.push(slot);
   }
   for (const a of [-0.07, 0.07]) {
     const [lx, , lz] = onDrum(a, 0, 0.04);
@@ -1052,8 +1065,8 @@ function housing(zone, kit, m) {
   zone.add(pilot);
   const plate = batch();
   plate.add(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 24).rotateX(Math.PI / 2), cel('#2C3026', { floor: 0.25 }));
-  plate.add(new THREE.TorusGeometry(0.15, 0.02, 6, 24), cel('#6E7072', { floor: 0.3 }), 0, 0, 0.022);
-  plate.add(new THREE.TorusGeometry(PILOT.r + 0.006, 0.012, 6, 24), std('#C8D0D4', { rough: 0.25, metal: 0.7, flat: false }), 0, 0, 0.03);
+  plate.add(new THREE.TorusGeometry(0.15, 0.02, 5, 24), cel('#6E7072', { floor: 0.3 }), 0, 0, 0.022);
+  plate.add(new THREE.TorusGeometry(PILOT.r + 0.006, 0.012, 5, 24), steel('#A0A5A4'), 0, 0, 0.03);
   plate.add(new THREE.TorusGeometry(0.035, 0.012, 5, 8, Math.PI / 2), m.steel, 0, -0.165, 0.03, 0, 0, Math.PI);
   plate.add(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 6), m.steel, -0.035, -0.2, 0.03);
   plate.add(new THREE.CylinderGeometry(0.008, 0.012, 0.03, 6), m.steel, 0, -PILOT.r * 0.7, 0.022);
@@ -1065,80 +1078,86 @@ function housing(zone, kit, m) {
   pilot.add(back);
   const fire = basic('#FFFFFF', { additive: true, fog: false });
   fire.map = canvasTex(64, 128, flameShape);
-  const flame = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.18).translate(0, 0.09, 0), fire);
+  const flame = new THREE.Mesh(new THREE.PlaneGeometry(0.069, 0.125).translate(0, 0.0625, 0), fire);
   flame.position.set(0, -PILOT.r * 0.6, 0.021);
   pilot.add(flame);
   const halo = glow(pilot, '#4FA8FF', 0.3, 0, 0, 0.05, 0.5);
   sign(pilot, ARCH.span, ARCH.tall, pilotSign, { x: 0, y: ARCH.low + ARCH.tall / 2, z: 0.04, ppm: 1100, transparent: true });
 
-  return { slots, slotMat, flame, fire, halo, pilot };
+  return { slotMat, flame, fire, halo, pilot, heat };
 }
 
-// The walls' fittings (34): to port the ladder up to a round hatch in the lining, the switch panel
-// with the breaker box and the valve wheel by it, the pillar; to starboard the porthole, the hose
-// reel and a pair of pipes.
 function walls(zone, kit, m) {
-  // the ladder, leaning with the lining, and the round hatch at its head
-  const [hx, hy] = LADDER.head;
-  for (const dz of [-LADDER.wide / 2, LADDER.wide / 2]) pipe(kit, [LADDER.foot, 0, LADDER.z + dz], [hx, hy, LADDER.z + dz], 0.022, m.steel, 6);
-  for (let k = 1; k <= 7; k += 1) {
-    const t = k / 7.6;
-    const at = LADDER.foot + (hx - LADDER.foot) * t;
-    pipe(kit, [at, hy * t, LADDER.z - LADDER.wide / 2], [at, hy * t, LADDER.z + LADDER.wide / 2], 0.016, m.steel, 6);
+  // The ladder ends in a recessed round sleeve on the work wall.
+  const hatch = new THREE.Path();
+  hatch.absarc(LADDER.x, LADDER.high, LADDER.hatch, 0, TAU, true);
+  const profile = new THREE.Shape(section(WORK_WALL).map(([x, y]) => new THREE.Vector2(x, y)));
+  profile.holes.push(hatch);
+  kit.add(new THREE.ShapeGeometry(profile, 20), m.end, 0, 0, WORK_WALL);
+  const sleeve = new THREE.CylinderGeometry(LADDER.hatch, 0.25, 0.13, 32, 1, true).rotateX(Math.PI / 2);
+  kit.add(sleeve, m.sleeve, LADDER.x, LADDER.high, WORK_WALL - 0.064);
+  kit.add(new THREE.CircleGeometry(0.252, 32), m.pillar, LADDER.x, LADDER.high, WORK_WALL - 0.128);
+  kit.add(new THREE.CircleGeometry(0.208, 24).scale(0.58, 1, 1), m.sleeveFace, LADDER.x - 0.08, LADDER.high + 0.008, WORK_WALL - 0.125);
+  kit.add(new THREE.BoxGeometry(0.315, 0.035, 0.047), m.dark, LADDER.x, LADDER.high - 0.192, WORK_WALL - 0.089);
+  kit.add(new THREE.TorusGeometry(LADDER.hatch, 0.023, 6, 32), m.steel, LADDER.x, LADDER.high, WORK_WALL + 0.018);
+  for (const x of [LADDER.x - LADDER.width / 2, LADDER.x + LADDER.width / 2]) {
+    hose(kit, [[x, 0.045, LADDER.z], [x, 0.55, LADDER.z], [x, 1.72, LADDER.z], [x, 1.85, LADDER.z - 0.036], [x, 1.89, WORK_WALL - 0.04]], 0.025, m.ladder, 14, 7);
+    kit.add(new THREE.BoxGeometry(0.091, 0.039, 0.079), m.steel, x, 0.02, LADDER.z);
   }
-  const hatchY = 2.12;
-  const hatch = facing([liningAt(LADDER.z, hatchY) - 0.02, hatchY, LADDER.z], ...liningNormal(LADDER.z, hatchY));
-  kit.put(new THREE.TorusGeometry(0.3, 0.05, 8, 24), m.band, hatch);
-  kit.put(new THREE.CircleGeometry(0.29, 24), m.dark, ahead(hatch, -0.005));
+  for (let k = 0; k < 7; k += 1) {
+    const y = 0.19 + k * 0.245;
+    pipe(kit, [LADDER.x - LADDER.width / 2, y, LADDER.z], [LADDER.x + LADDER.width / 2, y, LADDER.z], 0.018, m.ladder);
+  }
 
-  // the switch panel, the breaker box over its shoulder and the valve wheel by its foot
-  const pz = -5.95;
-  const px = liningAt(pz, 1.5) - 0.06;
-  kit.add(new THREE.BoxGeometry(0.08, 0.8, 0.5), m.body, px, 1.15, pz);
-  sign(zone, 0.46, 0.76, switchPanel, { x: px - 0.042, y: 1.15, z: pz, ry: -Math.PI / 2, ppm: 320 });
-  const bz = -5.5;
-  const bx = liningAt(bz, 1.7) - 0.05;
-  kit.add(new THREE.BoxGeometry(0.1, 0.26, 0.2), m.steel, bx, 1.55, bz);
-  kit.add(new THREE.BoxGeometry(0.04, 0.12, 0.03), m.lever, bx - 0.07, 1.6, bz, 0, 0, 0.4);
-  const vz = -5.55;
-  const vx = liningAt(vz, 0.85) - 0.04;
-  pipe(kit, [vx + 0.04, 0.85, vz], [vx - 0.14, 0.85, vz], 0.03, m.pipe, 8);
-  const valve = new THREE.Group();
-  valve.name = 'pe-engine-valve';
-  valve.position.set(vx - 0.15, 0.85, vz);
-  zone.add(valve);
-  const wheel = batch();
-  wheel.add(new THREE.TorusGeometry(0.13, 0.018, 6, 20).rotateY(Math.PI / 2), m.lever);
-  for (let k = 0; k < 4; k += 1) wheel.add(new THREE.BoxGeometry(0.012, 0.25, 0.012), m.lever, 0, 0, 0, 0, (k * Math.PI) / 4);
-  wheel.add(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10).rotateZ(Math.PI / 2), m.steel);
-  wheel.done(valve);
-
-  // the pillar: an olive I-beam from the deck to the lining, on a plate, with batten plates up it
-  const [qx, qz] = PILLAR.at;
-  let top = 0;
-  while (top < CAP && within(toShip([qx + 0.1, top + 0.02, qz]), INSET)) top += 0.02;
-  kit.add(new THREE.BoxGeometry(0.04, top, 0.2), m.pillar, qx, top / 2, qz);
-  for (const dx of [-0.09, 0.09]) kit.add(new THREE.BoxGeometry(0.03, top, 0.22), m.pillar, qx + dx, top / 2, qz);
-  kit.add(new THREE.BoxGeometry(0.32, 0.03, 0.32), m.steel, qx, 0.015, qz);
-  for (let k = 1; k < 6; k += 1) kit.add(new THREE.BoxGeometry(0.24, 0.025, 0.012), m.steel, qx, (top * k) / 6, qz + 0.115);
-
-  // to starboard: the porthole, the hose reel on its bracket, a pair of pipes along the wall
-  const wz = -6.3;
-  const wy = 1.6;
-  const [nx, ny] = liningNormal(wz, wy);
-  const port = facing([-(liningAt(wz, wy) - 0.02), wy, wz], -nx, ny);
-  kit.put(new THREE.TorusGeometry(0.25, 0.055, 8, 24), m.band, port);
-  kit.put(new THREE.RingGeometry(0.2, 0.32, 24), m.steel, ahead(port, -0.01));
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.21, 24).applyMatrix4(ahead(port, 0.01)), std('#22303A', { rough: 0.2 }));
+  const portZ = -7.46;
+  const portY = 2.13;
+  const [nx, ny] = liningNormal(portZ, portY);
+  const port = facing([-(liningAt(portZ, portY) - 0.066), portY, portZ], -nx, ny);
+  kit.put(new THREE.TorusGeometry(0.186, 0.031, 6, 24), m.dark, port);
+  kit.put(new THREE.RingGeometry(0.149, 0.195, 24), m.steel, ahead(port, 0.017));
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.154, 24), paintedLens());
+  glass.applyMatrix4(ahead(port, 0.020));
   glass.userData.outside = 'window';
   glass.name = 'pe-engine-port';
   zone.add(glass);
-  const rz = -5.75;
-  const rx = -(liningAt(rz, 1.15) - 0.14);
-  kit.add(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 20).rotateZ(Math.PI / 2), m.dark, rx, 1.15, rz);
-  kit.add(new THREE.TorusGeometry(0.16, 0.035, 6, 18).rotateY(Math.PI / 2), m.recess, rx + 0.08, 1.15, rz);
-  kit.add(new THREE.BoxGeometry(0.06, 0.5, 0.16), m.steel, rx - 0.05, 0.92, rz);
-  for (const y of [1.85, 2.0]) run(kit, [[-(liningAt(-5.5, y) - 0.06), y, AFT_FACE - 0.02], [-(liningAt(-7.3, y) - 0.06), y, -7.3]], 0.04, m.pipe, 8);
+  for (const [dx, dy] of [[0.017, 0.031], [0.002, 0.059]]) {
+    kit.put(new THREE.BoxGeometry(0.142, 0.013, 0.005).rotateZ(0.29), m.reflection, ahead(port, 0.024).multiply(new THREE.Matrix4().makeTranslation(dx, dy, 0)));
+  }
+
+  // The switch bank, breaker, and valve share the same wall face and stay within reach of the aisle.
+  const z = WORK_WALL + 0.038;
+  kit.add(new THREE.BoxGeometry(0.57, 0.67, 0.07), m.body, -1.21, 1.02, z);
+  kit.add(new THREE.BoxGeometry(0.53, 0.62, 0.021), m.steel, -1.21, 1.02, z + 0.043);
+  sign(zone, 0.50, 0.60, switchPanel, { x: -1.21, y: 1.02, z: z + 0.057, ppm: 420 });
+  kit.add(new THREE.BoxGeometry(0.20, 0.25, 0.06), m.steel, -1.66, 1.25, z);
+  kit.add(new THREE.BoxGeometry(0.16, 0.21, 0.027), m.recess, -1.66, 1.25, z + 0.033);
+  for (const x of [-1.708, -1.66, -1.612]) kit.add(new THREE.BoxGeometry(0.017, 0.10, 0.026), m.lever, x, 1.29, z + 0.05, 0, 0.28);
+  pipe(kit, [-1.69, 0.82, z - 0.027], [-1.69, 0.82, z + 0.135], 0.032, m.pipe, 10);
+  const valve = new THREE.Group();
+  valve.name = 'pe-engine-valve';
+  valve.position.set(-1.69, 0.82, z + 0.136);
+  zone.add(valve);
+  const wheel = batch();
+  wheel.add(new THREE.TorusGeometry(0.128, 0.018, 7, 24), m.ladder);
+  for (let k = 0; k < 3; k += 1) wheel.add(new THREE.BoxGeometry(0.014, 0.256, 0.013), m.ladder, 0, 0, 0, 0, 0, (k * Math.PI) / 3);
+  wheel.add(new THREE.CylinderGeometry(0.037, 0.037, 0.039, 12).rotateX(Math.PI / 2), m.steel);
+  wheel.done(valve);
+
+  const [px, pz] = PILLAR.at;
+  let top = 0;
+  while (top < CAP && within(toShip([px - 0.13, top + 0.02, pz]), INSET)) top += 0.02;
+  kit.add(new THREE.BoxGeometry(0.055, top, 0.23), m.pillar, px, top / 2, pz);
+  for (const dz of [-0.102, 0.102]) kit.add(new THREE.BoxGeometry(0.19, top, 0.036), m.ladder, px, top / 2, pz + dz);
+  kit.add(new THREE.BoxGeometry(0.29, 0.03, 0.31), m.steel, px, 0.015, pz);
+  for (const y of [0.34, 0.95, 1.61]) kit.add(new THREE.BoxGeometry(0.15, 0.043, 0.20), m.pillar, px, y, pz);
+
+  const reel = [-0.96, 1.48, z + 0.091];
+  kit.add(new THREE.CylinderGeometry(0.129, 0.129, 0.14, 20).rotateX(Math.PI / 2), m.dark, ...reel);
+  for (const offset of [-0.054, 0, 0.052]) kit.add(new THREE.TorusGeometry(0.127, 0.011, 5, 18), m.pipe, reel[0], reel[1], reel[2] + offset);
+  kit.add(new THREE.CylinderGeometry(0.068, 0.068, 0.025, 16).rotateX(Math.PI / 2), m.steel, reel[0], reel[1], reel[2] + 0.084);
+  kit.bar([reel[0], reel[1], reel[2] + 0.10], [reel[0] + 0.14, reel[1] + 0.17, reel[2] + 0.12], 0.022, 0.022, m.lever);
+  hose(kit, [[-0.96, 1.36, z + 0.10], [-1.0, 1.29, z + 0.14], [-1.06, 1.25, z + 0.16]], 0.015, m.pipe);
+  for (const y of [1.69, 1.83]) run(kit, [[-2.31, y, -5.53], [-2.17, y, -6.89], [-2.04, y, WORK_WALL + 0.04]], 0.033, m.pipe);
   return { valve };
 }
 
@@ -1147,12 +1166,11 @@ function walls(zone, kit, m) {
 ///////////////
 
 export function build({ zones }) {
-  const hallParts = hall(zones.corridor);
+  hall(zones.corridor);
   const passageParts = passage(zones.passage);
   const engine = engineRoom(zones.engine);
   const leaf = engineDoor(zones.passage);
   return {
-    hall: hallParts,
     passage: passageParts,
     engine,
     zone: zones.engine,
@@ -1180,7 +1198,7 @@ export const controls = [
     seconds: 1.4,
     move: (p, own) => {
       if (!own?.engine) return;
-      own.engine.valve.rotation.x = -TAU * p;
+      own.engine.valve.rotation.z = -TAU * p;
       own.turn = Math.sin(Math.PI * p);
     },
   },
@@ -1201,8 +1219,7 @@ export const controls = [
 ///////////////
 
 // The engine room's door slides open while the owner comes up to it facing it, or stands in its
-// doorway while it is open, and shuts otherwise; its block stops the feet until it is more than
-// half open (bridge.js).
+// doorway while it is open, and shuts otherwise. The block holds until the leaf clears the jamb.
 function slide(door, feet, dt) {
   let want = 0;
   if (feet && Math.abs(feet.y - door.at[1]) < 1.4) {
@@ -1214,9 +1231,9 @@ function slide(door, feet, dt) {
     want = (within && door.ajar > 0) || (far < 2.4 && toward > 0.3) ? 1 : 0;
   }
   door.ajar = Math.max(0, Math.min(1, door.ajar + Math.sign(want - door.ajar) * (dt / OPEN)));
-  door.block.low = door.ajar > 0.6 ? Infinity : -Infinity;
   const k = door.ajar * door.ajar * (3 - 2 * door.ajar);
   door.leaf.position.x = k * DOOR.travel;
+  door.block.low = door.leaf.position.x > 2 * DOOR.half + 0.055 ? Infinity : -Infinity;
 }
 
 const COLD = new THREE.Color('#E8701C');
@@ -1250,6 +1267,7 @@ export function idle(t, own, drive = {}) {
   const level = phase === 'docked' || phase === 'orbit' ? 0 : phase === 'lift' || phase === 'land' ? flight : 1;
   const flicker = 0.06 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 23.7);
   const e = own.engine;
+  e.heat.material.opacity = 0.18 + 0.24 * level + 0.20 * own.turn + 0.3 * bright;
   e.slotMat.color.copy(COLD).lerp(HOT, Math.min(1, Math.max(0, 0.55 + 0.45 * level + 0.5 * own.turn + flicker))).lerp(WHITE, bright);
 
   // The pilot light never goes out: it flickers, stands taller in flight and when turned up, and

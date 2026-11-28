@@ -1,4 +1,4 @@
-// The cargo hold, the companionway and the hatch room.
+// The cargo hold, companionway, hatch room and starboard airlock.
 //
 // The hold (36, 37): big, bare and grey. Its walls are the hull's own section just inside the skin,
 // true size, a bowl narrow at the floor and wide under the deck, lined in grey riveted plate with a
@@ -14,17 +14,13 @@
 // The companionway climbs aft out of the hold through its after bulkhead and up into the hatch
 // room's well, its treads between closed stringers and grey handrails.
 //
-// The hatch room (16, 17, 18): a square room on the main deck round the well, which has a rim at
-// floor level and a rail on three sides, open aft where the stair comes up. Panelled green-grey
-// walls with teal insets and a lit strip under the ceiling, a green tiled floor, round purple vents,
-// corrugated hoses hanging in a corner, a red bar gauge and a hazard plate. In the starboard wall
-// the round airlock door: a heavy ring round a circular door with a small round window and a
-// handle, and beside it a keypad with a red light (17). Its fore door into the hall is a slate-blue
-// leaf with a round window, set in the hall's cream-yellow wall with a keypad beside it (16); its
-// aft door slides into the wall to open on the passage, under a lit green strip in a broad grey
-// frame (18). Both open as the owner comes up to them and stop the feet while shut.
+// The hatch room (18) has a separate round service well to starboard of the guarded companionway,
+// raised ceiling plates and teal equipment bays. A wide, lit portal leads aft. Fore, a slate-blue
+// sliding leaf stands in the hall's ochre bulkhead (16). Both leaves open on approach. The
+// starboard airlock (17) has its own flat riveted bulkhead and a slate leaf on a hinge inside
+// the ribbed sleeve. Working its keypad tries the leaf but the pressure lock stays sealed.
 //
-// Static parts are merged into one mesh for each material and zone.
+// Static fittings are batched by material.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS     the hold and the hatch room, with the blocks of what stands in them; the
@@ -33,65 +29,71 @@
 //                          end walls into zones.corridor and zones.passage
 //   controls               the DO NOT OPEN package, the airlock's keypad
 //   idle(t, own, drive)    the two doors, the package's universe, the airlock's light
-import { THREE, glow, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { THREE, glow, sign, canvasTex, text, fitFont, std } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
-import { PAL, SOURCE, hash, lit, batch, cel, rivets, crate, domeLamp, hazard } from './kit.js';
-import { OWN, GROW, MAIN, HOLD_Y, LAYOUT, COMPANION, WELL, DOOR_BLOCKS, within, roofAt } from './plan.js';
+import { PAL, SOURCE, hash, lit, batch, cel, crate, domeLamp, hazard, roundLeaf, tube } from './kit.js';
+import { OWN, GROW, MAIN, HOLD_Y, LAYOUT, COMPANION, WELL, DOOR_BLOCKS, REFIT, within, roofAt } from './plan.js';
 
 ///////////////
 // Measurements
 ///////////////
 
-const H = HOLD_Y;                                   // the hold's floor
-const TOP = LAYOUT.holdCeiling;                     // the underside of the main deck
-const FORE = LAYOUT.hold.fore;                      // the forward bulkhead (stair.js)
-const AFT = LAYOUT.hold.aft;                        // the after bulkhead the companionway climbs through
-const SKIN = 0.06;                                  // how far inside the hull the hold's lining stands
-const BAND = 0.3;                                   // the purple band along the foot of the walls (37)
-// The well's opening in the main deck: its half width, the companionway's top riser aft, its
-// forward edge; the rails just outside it.
-const PIT = { half: WELL.half[0], aft: COMPANION.head, fore: WELL.at[1] + WELL.half[1] };
-const RAIL = PIT.half + 0.05;
+const H = HOLD_Y;                // the hold's floor
+const TOP = LAYOUT.holdCeiling;  // the underside of the main deck
+const FORE = LAYOUT.hold.fore;   // the forward bulkhead (stair.js)
+const AFT = LAYOUT.hold.aft;     // the after bulkhead the companionway climbs through
+const SKIN = 0.06;               // how far inside the hull the hold's lining stands
+const BAND = 0.3;                // the purple band along the foot of the walls (37)
+// The companionway opening starts above its fourth tread. Leaving a strip of deck forward
+// of it gives a second way round the separate round well to the hall.
+const PIT = { half: WELL.half[0], aft: COMPANION.head, fore: COMPANION.foot - 5.2 * COMPANION.run };
+const STAIR_HOLE = { ...WELL, at: [0, (PIT.aft + PIT.fore) / 2], half: [PIT.half, (PIT.fore - PIT.aft) / 2] };
 // The ribs along the hold, and how deep each knee stands off the lining at a share up the wall.
 const RIBS = [0.9, 2.5, 4.1, 5.7];
-const knee = (f) => 0.2 + 0.95 * f ** 1.6;
-const LAMPS = [[0, 1.75], [0, 4.9]];                // the dome lamps, [x, z]
-const HOLD_LAMP = { color: '#FFF0D2', power: 3.4, reach: 7.5, drop: 0.38, r: 0.3 };
-const HOLD_AIR = { sky: '#E4E8EE', ground: '#3A3A44', power: 0.5 };
-const BAY = LAYOUT.hold.bay;                        // the belly's bay door, outlined in the floor
-const PARCEL = LAYOUT.hold.package;                 // the DO NOT OPEN package
-const CARTON = { w: 0.6, h: 0.5, flap: 2.05 };      // its width and height, and how far its flaps swing open
+const [WEB, KNEE] = REFIT.hold.ribWeb;
+const knee = (f) => 0.16 + WEB * 1.4 * f + KNEE * f ** 3;
+const LAMPS = [[1.56, 3.22], [-0.42, 5.45]];  // the dome lamps, [x, z]
+const HOLD_LAMP = { color: '#FFF0D2', power: 2.5, reach: 7.5, drop: 0.47, r: 0.3 };
+const HOLD_AIR = { sky: '#E4E8EE', ground: '#696573', power: 0.65 };
+const BAY = LAYOUT.hold.bay;                    // the belly's bay door, outlined in the floor
+const PARCEL = LAYOUT.hold.package;             // the DO NOT OPEN package
+const CARTON = { w: 0.6, h: 0.5, flap: 2.05 };  // its width and height, and how far its flaps swing open
 const UNIVERSE = { count: 400, r: 0.3, rise: 0.62, turn: 0.32 };
 // The crates, [x, z, size] each with its foot on the floor, or on the crate under it ([x, z, size,
 // on]); the litter tray, [x, z] and its size.
-const CRATES = [[1.45, 0.1, 0.72], [1.42, 0.12, 0.52, 0.72], [1.52, 1.55, 0.56], [-1.58, 3.3, 0.66], [-1.62, 4.12, 0.54], [-1.56, 3.32, 0.46, 0.66]];
-const TRAY = { at: [-1.35, 1.0], w: 0.72, d: 0.5, h: 0.17, legs: 0.08 };
+const CRATES = [[1.45, 0.1, 0.72], [1.42, 0.12, 0.52, 0.72], [1.92, 3.91, 0.73], [1.93, 3.93, 0.49, 0.73], [-1.82, 5.54, 0.63], [-1.61, 0.77, 0.55]];
+const [trayLength, trayWidth] = REFIT.hold.tray;
+const TRAY = { at: [-1.57, 3.36], w: trayWidth, d: trayLength, h: 0.19, legs: 0.09 };
 
-// The hatch room: its walls, its ceiling, its two end walls' faces (each wall is a slab between
-// them), and its doors.
+// Each end wall is a slab between its hatch-side and corridor-side faces. The flat ceiling
+// stays under the hull's crown at the after corners.
 const R = LAYOUT.hatch;
-const ROOF = 2.25;                                  // its flat ceiling, under the hull's top at the after corners
-const WALL = { fore: [R.z1 - 0.08, R.z1 + 0.08], aft: [R.z0 + 0.02, R.z0 - 0.08] };  // each end wall's hatch-side and far-side faces
-const FORE_DOOR = { x: R.fore[0], wide: 1.0, tall: 2.05, travel: 1.04 };            // into the hall: slides to port
-const AFT_DOOR = { x: R.aft[0], wide: 1.2, tall: 2.0, travel: 1.24 };               // into the passage: slides to port
-const AIRLOCK = { z: R.airlock[2], y: 1.08, r: 0.95, deep: 0.14 };                 // the round door in the starboard wall
-const PAD = { z: AIRLOCK.z - 1.42, y: 1.2 };        // its keypad beside it, aft
-const OPEN = 0.5;                                   // seconds for a door to slide open or shut
-const HATCH_LAMP = { color: '#F2FFF4', power: 3.2, reach: 8.5, at: [1.0, ROOF - 0.2, -1.2] };
-const HATCH_AIR = { sky: '#E6F2EC', ground: '#2E4A40', power: 0.45 };
-const HALL_TOP = LAYOUT.ceiling;                    // how high the hall's face of the fore wall goes, at most
+const ROOF = 2.31;
+const WALL = { fore: [R.z1 - 0.08, R.z1 + 0.08], aft: [R.z0 + 0.02, R.z0 - 0.08] };
+const FORE_DOOR = { x: R.fore[0], wide: 1.0, tall: 2.1, travel: 1.06 };
+const [passageWide, passageTall] = REFIT.hatch.portal.span;
+const AFT_DOOR = { x: R.aft[0], wide: passageWide, tall: passageTall, travel: passageWide + 0.06 };
+const AIRLOCK = { z: REFIT.hatch.sleeve.at[2], y: 1.04, r: REFIT.hatch.sleeve.radius, deep: REFIT.hatch.sleeve.depth };
+const LOCK_REST = 0.46;
+const PAD = { z: AIRLOCK.z - 1.37, y: 1.25 };
+const ROUND_WELL = REFIT.hatch.well;
+const WELL_HOLE = { kind: 'poly', points: round(ROUND_WELL.r, ...ROUND_WELL.at, 36) };
+const WELL_GUARD = 0.11;
+const OPEN = 0.5;
+const HATCH_LAMP = { color: '#F2FFF4', power: 2.5, reach: 7.5, at: [0.9, ROOF - 0.14, -1.2] };
+const HATCH_AIR = { sky: '#E6F2EC', ground: '#72817E', power: 0.65 };
+const HALL_TOP = LAYOUT.ceiling;
 
 // The frames' colours (36, 37 the hold; 16, 17, 18 the hatch room and its doors).
 const TONE = {
   band: '#4A4566',                                  // the purple band along the hold's walls
   rib: '#6D6A86',                                   // the ribs, purple-grey
-  deck: '#3F3A42',                                  // the deck's underside over the hold
+  deck: '#49464C',                                  // the deck's underside over the hold
   pipe: '#2F7F7A',                                  // the teal pipe along the walls' tops
   plank: '#7E9095',                                 // the planks, blue-grey (37)
-  seam: '#3C484C',                                  // between them
+  seam: '#576568',                                  // between them
   shade: '#5E8A8C',                                 // the dome lamps' teal shades (36)
   shadeBand: '#2F4A4C',                             // their banded rims
-  wood: SOURCE.crate,                               // the crates
   batten: '#6E4C2A',                                // their battens
   tray: '#1F6FAE',                                  // the litter tray (37)
   trayRim: '#2F8BCB',
@@ -99,19 +101,19 @@ const TONE = {
   legs: '#3CB6B2',
   tread: '#8E959A',                                 // the companionway's treads
   riser: '#5A6266',
-  rail: '#7E8A8E',                                  // its handrails
+  rail: '#68797B',                                  // its handrails
   frameGrey: '#A9B4B2',                             // the hatch room's door frames (18)
-  floorTile: '#3E8C72',                             // its green tiles
-  grout: '#24584A',
-  ceiling: '#8FA595',
+  floorTile: '#396E61',                             // its green tiles
+  grout: '#345752',
+  ceiling: '#70847F',
   rim: '#7FA6B4',                                   // the well's rim (18)
-  wellRail: '#8A3B2E',                              // its rail, red-brown
+  wellRail: '#555D5B',                              // muted companionway guard
   slate: '#4D6172',                                 // the fore door's leaf (16)
   kick: '#4FA0A0',                                  // its teal kick plate
   passageLeaf: '#4E6E69',                           // the aft door's leaf
   ring: '#4A5562',                                  // the airlock's ring (17)
   hatch: '#5A6672',                                 // its door
-  sleeve: '#2B333B',                                // the round tunnel behind the ring
+  sleeve: '#254D55',                                // the round tunnel behind the ring
   hoseRed: '#9A3052',                               // the hanging hoses (18)
   hosePurple: '#6A4C9A',
   ink: '#1E2B28',
@@ -145,19 +147,28 @@ const onHold = { low: H - 0.1, high: H + 0.5 };
 const onDeck = { low: -0.1, high: 0.5 };
 const STANDING = {
   hold: [
-    { at: [PARCEL[0], PARCEL[2]], r: 0.45, ...onHold },                                  // the package
-    { kind: 'rect', at: [1.47, 0.8], half: [0.42, 1.12], ...onHold },                    // the crates aft to port
-    { kind: 'rect', at: [-1.6, 3.7], half: [0.4, 0.75], ...onHold },                     // and to starboard
-    { kind: 'rect', at: TRAY.at, half: [TRAY.w / 2 + 0.06, TRAY.d / 2 + 0.06], ...onHold },  // the litter tray
+    { at: [PARCEL[0], PARCEL[2]], r: 0.49, ...onHold },
+    ...CRATES.filter(([, , , on]) => !on).map(([x, z, size]) => ({
+      kind: 'rect', at: [x, z], half: [size / 2 + 0.08, size / 2 + 0.08], ...onHold,
+    })),
+    { kind: 'rect', at: TRAY.at, half: [TRAY.w / 2 + 0.07, TRAY.d / 2 + 0.07], ...onHold },
   ],
   hatch: [
-    { kind: 'rect', at: [2.25, -1.9], half: [0.2, 0.6], ...onDeck },                      // the hoses in the corner
+    { at: ROUND_WELL.at, r: ROUND_WELL.r + WELL_GUARD, ...onDeck },
+    { kind: 'rect', at: [R.x0 + 0.12, AIRLOCK.z], half: [0.07, AIRLOCK.r], ...onDeck },
+    { kind: 'rect', at: [2.25, -1.9], half: [0.2, 0.6], ...onDeck },
   ],
 };
 // The plan's areas (OWN.hold), each with the blocks of what stands in it. The door blocks stay the
 // plan's own objects, which idle opens and shuts.
-export const AREAS = OWN.hold.areas.map((area) => ({ ...area, blocks: [...area.blocks, ...(STANDING[area.id] ?? [])] }));
-export const DOORWAYS = OWN.hold.doorways;
+export const AREAS = OWN.hold.areas.map((area) => ({
+  ...area,
+  shapes: area.id === 'hatch'
+    ? area.shapes.map((shape) => shape.holes?.includes(WELL) ? { ...shape, holes: [STAIR_HOLE, WELL_HOLE] } : shape)
+    : area.shapes,
+  blocks: [...area.blocks, ...STANDING[area.id]],
+}));
+export const DOORWAYS = OWN.hold.doorways.map((door) => door.id === REFIT.hatch.portal.id ? REFIT.hatch.portal : door);
 
 ///////////////
 // Drawings
@@ -171,30 +182,63 @@ function planks(pen, w, h) {
   const boards = 8;
   const bw = w / boards;
   for (let k = 0; k < boards; k += 1) {
-    pen.fillStyle = k % 2 ? '#7A8C91' : '#83959A';
+    pen.fillStyle = k % 2 ? '#7E8E92' : '#839396';
     pen.fillRect(k * bw, 0, bw, h);
     pen.fillStyle = TONE.seam;
-    pen.fillRect(k * bw, 0, 2, h);
+    pen.fillRect(k * bw, 0, 1.5, h);
+    pen.fillStyle = '#8B9B9F';
+    pen.fillRect(k * bw + 2, 0, 1, h);
     const end = ((k * 0.37) % 1) * h;
-    pen.fillRect(k * bw, end, bw, 2);
+    pen.fillStyle = TONE.seam;
+    pen.fillRect(k * bw, end, bw, 1.5);
+  }
+}
+
+// Grey cargo plating, with one row of fasteners either side of the wider vertical joints.
+function holdPlate(pen, w, h) {
+  pen.fillStyle = SOURCE.holdGrey;
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#62676B';
+  pen.fillRect(0, 0, 2, h);
+  pen.fillRect(0, 0, w, 2);
+  pen.fillStyle = '#94989B';
+  pen.fillRect(2, 2, w - 2, 1);
+  for (const x of [9, w - 8]) {
+    for (let y = 13; y < h; y += 28) {
+      pen.fillStyle = '#555359';
+      pen.beginPath();
+      pen.arc(x, y, 2.8, 0, 2 * Math.PI);
+      pen.fill();
+      pen.fillStyle = '#A1A1A6';
+      pen.fillRect(x - 1.5, y - 1.6, 1.5, 0.9);
+    }
   }
 }
 
 // One wooden crate's face (36): pale planks across a darker frame, a brace corner to corner, every
 // edge inked.
 function crateFace(pen, w, h) {
-  pen.fillStyle = '#A97E4B';
+  pen.fillStyle = '#9C7D53';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#5A3E22';
   pen.lineWidth = 2;
   for (let k = 1; k < 6; k += 1) {
     pen.beginPath();
-    pen.moveTo(0, (h * k) / 6);
-    pen.lineTo(w, (h * k) / 6);
+    pen.moveTo((w * k) / 6, 0);
+    pen.lineTo((w * k) / 6, h);
+    pen.stroke();
+  }
+  pen.strokeStyle = '#876941';
+  for (let i = 0; i < 25; i += 1) {
+    const x = w * hash(i * 1.7);
+    const y = h * hash(i * 2.3);
+    pen.beginPath();
+    pen.moveTo(x, y);
+    pen.quadraticCurveTo(x + 3, y + 14, x + 1, y + 34);
     pen.stroke();
   }
   const e = w * 0.12;
-  pen.fillStyle = '#7E5730';
+  pen.fillStyle = '#806343';
   pen.fillRect(0, 0, w, e);
   pen.fillRect(0, h - e, w, e);
   pen.fillRect(0, 0, e, h);
@@ -243,18 +287,18 @@ function doNotOpen(pen, w, h) {
 function hatchBay(pen, w, h) {
   const y = (metres) => h * (1 - metres / ROOF);
   const m = w / 1.3;
-  pen.fillStyle = '#93A894';
+  pen.fillStyle = '#809180';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#7A917C';
+  pen.fillStyle = '#708377';
   pen.fillRect(0, 0, w, y(ROOF - 0.26));
-  pen.fillStyle = '#7FD6D0';
+  pen.fillStyle = '#65A9AD';
   pen.fillRect(m * 0.35, y(ROOF - 0.06), m * 0.6, y(ROOF - 0.2) - y(ROOF - 0.06));
   pen.strokeStyle = TONE.ink;
   pen.lineWidth = 3;
   pen.strokeRect(m * 0.35, y(ROOF - 0.06), m * 0.6, y(ROOF - 0.2) - y(ROOF - 0.06));
   const inset = (x0, top, x1, bottom) => {
     const r = m * 0.06;
-    pen.fillStyle = '#357A7C';
+    pen.fillStyle = '#3C6E73';
     pen.beginPath();
     pen.roundRect(x0, y(top), x1 - x0, y(bottom) - y(top), r);
     pen.fill();
@@ -282,9 +326,9 @@ function hatchBay(pen, w, h) {
 // lighter, inked round. One 1.1 m bay, 2.5 m tall.
 function creamBay(pen, w, h) {
   const m = w / 1.1;
-  pen.fillStyle = '#A3964A';
+  pen.fillStyle = '#98864D';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#B2A553';
+  pen.fillStyle = '#A5985F';
   pen.beginPath();
   pen.roundRect(m * 0.08, h * 0.06, m * 0.94, h * 0.84, m * 0.08);
   pen.fill();
@@ -301,7 +345,7 @@ function creamBay(pen, w, h) {
 function tiles(pen, w, h) {
   pen.fillStyle = TONE.floorTile;
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#4A9A80';
+  pen.fillStyle = '#498173';
   pen.fillRect(4, 4, w - 8, 3);
   pen.fillStyle = TONE.grout;
   pen.fillRect(0, 0, w, 3);
@@ -347,7 +391,7 @@ function barGauge(pen, w, h) {
 // The airlock's keypad (17): a grey plate, a red light at the top, a speaker grille, a blue grid of
 // keys.
 function airlockPad(pen, w, h) {
-  pen.fillStyle = '#7F8A90';
+  pen.fillStyle = '#7E858F';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = TONE.ink;
   pen.lineWidth = 4;
@@ -356,17 +400,29 @@ function airlockPad(pen, w, h) {
   pen.beginPath();
   pen.arc(w / 2, h * 0.14, w * 0.26, 0, Math.PI * 2);
   pen.fill();
-  pen.fillStyle = '#3A4246';
-  pen.fillRect(w * 0.2, h * 0.3, w * 0.6, h * 0.17);
-  pen.fillStyle = '#7F8A90';
-  for (let k = 0; k < 6; k += 1) pen.fillRect(w * 0.22, h * (0.31 + k * 0.027), w * 0.56, h * 0.009);
+  pen.fillStyle = '#555D65';
+  for (const y of [0.28, 0.49]) pen.fillRect(0, h * y, w, 2);
+  pen.fillStyle = '#343B44';
+  for (let row = 0; row < 7; row += 1) {
+    for (let col = 0; col < 9; col += 1) pen.fillRect(w * (0.15 + col * 0.083), h * (0.32 + row * 0.019), w * 0.047, h * 0.013);
+  }
   pen.fillStyle = '#1C2C66';
-  pen.fillRect(w * 0.18, h * 0.54, w * 0.64, h * 0.38);
-  for (let r = 0; r < 4; r += 1) {
+  pen.fillRect(w * 0.15, h * 0.54, w * 0.7, h * 0.4);
+  for (let r = 0; r < 6; r += 1) {
     for (let c = 0; c < 3; c += 1) {
-      pen.fillStyle = '#4C6FD8';
-      pen.fillRect(w * (0.22 + c * 0.2), h * (0.57 + r * 0.088), w * 0.15, h * 0.065);
+      const x = w * (0.19 + c * 0.215);
+      const y = h * (0.555 + r * 0.062);
+      pen.fillStyle = '#4D6290';
+      pen.fillRect(x, y, w * 0.18, h * 0.051);
+      pen.fillStyle = '#7786A9';
+      pen.fillRect(x, y, w * 0.18, 1.4);
     }
+  }
+  for (const x of [0.1, 0.9]) for (const y of [0.04, 0.25, 0.96]) {
+    pen.fillStyle = '#3C414B';
+    pen.beginPath();
+    pen.arc(w * x, h * y, w * 0.019, 0, Math.PI * 2);
+    pen.fill();
   }
 }
 
@@ -404,13 +460,52 @@ function portGlass(pen, w, h) {
   pen.beginPath();
   pen.arc(w * 0.55, h * 0.55, w * 0.45, 0, Math.PI * 2);
   pen.fill();
-  pen.strokeStyle = '#8FB4E0';
-  pen.lineWidth = w * 0.04;
+  pen.strokeStyle = '#47739B';
+  pen.lineWidth = w * 0.07;
   for (const off of [-0.12, 0.06]) {
     pen.beginPath();
     pen.moveTo(w * (0.25 + off), h * 0.7);
     pen.lineTo(w * (0.6 + off), h * 0.28);
     pen.stroke();
+  }
+}
+
+function tealGlass(pen, w, h) {
+  const glass = pen.createLinearGradient(0, 0, w, h);
+  glass.addColorStop(0, '#326F73');
+  glass.addColorStop(0.5, '#285D62');
+  glass.addColorStop(1, '#163C43');
+  pen.fillStyle = glass;
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#79C2BC26';
+  for (const x of [0.28, 0.49]) {
+    pen.beginPath();
+    pen.moveTo(w * (x - 0.2), h);
+    pen.lineTo(w * x, h);
+    pen.lineTo(w * (x + 0.49), 0);
+    pen.lineTo(w * (x + 0.29), 0);
+    pen.closePath();
+    pen.fill();
+  }
+}
+
+// The airlock sits in broad sage panels, with a blue gasket through the break on each side.
+function lockBulkhead(pen, w, h) {
+  pen.fillStyle = '#626F68';
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#566861';
+  pen.fillRect(0, h * 0.73, w, h * 0.07);
+  pen.fillStyle = '#2D4952';
+  pen.fillRect(0, 0, 3, h);
+  pen.fillStyle = '#829891';
+  pen.fillRect(3, 0, 2, h);
+  for (const y of [0.12, 0.33, 0.63, 0.92]) {
+    pen.fillStyle = '#424A4D';
+    pen.beginPath();
+    pen.arc(12, h * y, 3, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillStyle = '#919995';
+    pen.fillRect(10.5, h * y - 1.5, 2, 1);
   }
 }
 
@@ -470,9 +565,10 @@ function round(r, u, v, steps = 24) {
 
 // The outline of a wall from x0 to x1 with a doorway cut up from the floor between d0 and d1, `tall`
 // high, its top along `top(x)`.
-function doorWall(x0, x1, d0, d1, tall, top, steps = 12) {
+function doorWall(x0, x1, d0, d1, tall, top, steps = 12, corner = 0) {
   const head = Array.from({ length: steps + 1 }, (_, k) => x1 + ((x0 - x1) * k) / steps).map((x) => [x, top(x)]);
-  return [[x0, 0], [d0, 0], [d0, tall], [d1, tall], [d1, 0], [x1, 0], ...head];
+  const lintel = corner ? [[d0, tall - corner], [d0 + corner, tall], [d1 - corner, tall], [d1, tall - corner]] : [[d0, tall], [d1, tall]];
+  return [[x0, 0], [d0, 0], ...lintel, [d1, 0], [x1, 0], ...head];
 }
 
 ///////////////
@@ -546,17 +642,20 @@ function holdFloor(kit, m) {
   }
 }
 
-// The deck's underside over the hold, cut for the well, with a beam across under it at each rib;
+// The deck's underside over the hold, notched for the companionway rather than spanning its head.
 // and the teal pipe along the top of each wall.
 function holdCeiling(kit, m) {
   const steps = 6;
   const edge = Array.from({ length: steps + 1 }, (_, k) => AFT + ((FORE - AFT) * k) / steps);
-  const outline = [...edge.map((z) => [wallX(z, TOP) + 0.03, z]), ...edge.slice().reverse().map((z) => [-wallX(z, TOP) - 0.03, z])];
-  const well = [[-PIT.half, AFT], [PIT.half, AFT], [PIT.half, PIT.fore], [-PIT.half, PIT.fore]];
-  kit.add(plate(outline, [well]), m.deck, 0, TOP, 0, 0, Math.PI / 2);
+  const outline = [
+    ...edge.map((z) => [wallX(z, TOP) + 0.03, z]),
+    ...edge.slice().reverse().map((z) => [-wallX(z, TOP) - 0.03, z]),
+    [-PIT.half, AFT], [-PIT.half, PIT.fore], [PIT.half, PIT.fore], [PIT.half, AFT],
+  ];
+  kit.add(plate(outline), m.deck, 0, TOP, 0, 0, Math.PI / 2);
   for (const z of RIBS) {
     const reach = wallX(z, TOP - 0.1) - knee(1) + 0.02;
-    kit.add(new THREE.BoxGeometry(2 * reach, 0.18, 0.08), m.rib, 0, TOP - 0.09, z);
+    kit.add(new THREE.BoxGeometry(2 * reach, 0.16, 0.19), m.rib, 0, TOP - 0.08, z);
   }
   const y = TOP - 0.13;
   const x = Math.min(...[AFT, 2, 4, FORE].map((z) => wallX(z, y))) - 0.16;
@@ -569,23 +668,27 @@ function holdCeiling(kit, m) {
 // A rib each side at z: a purple-grey knee standing off the lining, shallow at the floor and deep
 // under the deck beam, cut with three round lightening holes, larger as it deepens (36).
 function rib(kit, m, z) {
-  const n = 10;
+  const n = 8;
   const ys = Array.from({ length: n + 1 }, (_, k) => H + ((TOP - H) * k) / n);
   const share = (y) => (y - H) / (TOP - H);
   for (const side of [-1, 1]) {
     const outer = ys.map((y) => [side * wallX(z, y, SKIN - 0.02), y]);
     const inner = ys.slice().reverse().map((y) => [side * (wallX(z, y) - knee(share(y))), y]);
     const shape = new THREE.Shape([...outer, ...inner].map(([u, v]) => new THREE.Vector2(u, v)));
-    for (const [f, k] of [[0.4, 0.36], [0.62, 0.4], [0.84, 0.4]]) {
+    for (const [f, r] of [[0.35, 0.105], [0.60, 0.16], [0.83, 0.22]]) {
       const y = H + (TOP - H) * f;
-      const deep = knee(f);
-      const r = deep * k;
-      const at = side * (wallX(z, y) - deep / 2);
-      shape.holes.push(new THREE.Path(round(r, at, y, 14).map(([u, v]) => new THREE.Vector2(u, v))));
+      const at = side * (wallX(z, y) - knee(f) * 0.52);
+      shape.holes.push(new THREE.Path(round(r, at, y, 16).map(([u, v]) => new THREE.Vector2(u, v))));
+      for (const face of [-0.101, 0.101]) {
+        kit.add(new THREE.RingGeometry(r, r + 0.016, 16), m.ribEdge, at, y, z + face);
+      }
     }
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false, curveSegments: 2 });
-    geometry.translate(0, 0, -0.035);
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false });
+    geometry.translate(0, 0, -0.1);
     kit.add(geometry, m.rib, 0, 0, z);
+    const flange = [...inner, ...inner.slice().reverse().map(([x, y]) => [x - side * 0.043, y])];
+    const lip = new THREE.ExtrudeGeometry(new THREE.Shape(flange.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.23, bevelEnabled: false });
+    kit.add(lip, m.ribEdge, 0, 0, z - 0.115);
   }
 }
 
@@ -649,7 +752,62 @@ function companionway(kit, m) {
 
 // The wooden crates (kit.crate), each face its planks and brace.
 function crates(kit, m) {
-  for (const [x, z, size, on = 0] of CRATES) crate(kit, [x, H + on, z], [size, size, size], m.crate, m.batten);
+  for (const [x, z, size, on = 0] of CRATES) {
+    crate(kit, [x, H + on, z], [size, size, size], m.crate, m.batten);
+    if (!on) floorShade(kit, x, z, size * 1.32, size * 1.32, m.contact);
+  }
+}
+
+function floorShade(kit, x, z, w, d, material) {
+  kit.add(new THREE.PlaneGeometry(w, d), material, x, H + 0.002, z, 0, -Math.PI / 2);
+}
+
+function contactShade(pen, w, h) {
+  const shade = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  shade.addColorStop(0, 'rgba(19,24,27,0.9)');
+  shade.addColorStop(0.53, 'rgba(19,24,27,0.53)');
+  shade.addColorStop(1, 'rgba(19,24,27,0)');
+  pen.fillStyle = shade;
+  pen.fillRect(0, 0, w, h);
+}
+
+// A stack of rounded rectangular profiles, from the tray's foot up over the lip and back down
+// into the sand. Each corner has four facets to keep the roll visible from floor level.
+function trayShell(profiles) {
+  const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  const steps = 5;
+  const stride = corners.length * steps;
+  const vertices = [];
+  const indices = [];
+  for (const [w, d, y, r] of profiles) {
+    corners.forEach(([sx, sz], corner) => {
+      for (let k = 0; k < steps; k += 1) {
+        const a = (corner + k / (steps - 1)) * Math.PI / 2;
+        vertices.push(sx * (w / 2 - r) + r * Math.cos(a), y, sz * (d / 2 - r) + r * Math.sin(a));
+      }
+    });
+  }
+  for (let row = 1; row < profiles.length; row += 1) {
+    for (let k = 0; k < stride; k += 1) {
+      const a = (row - 1) * stride + k;
+      const b = (row - 1) * stride + (k + 1) % stride;
+      indices.push(a, a + stride, b, b, a + stride, b + stride);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function grit(pen, w, h) {
+  pen.fillStyle = TONE.sand;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 230; i += 1) {
+    pen.fillStyle = i % 3 ? '#A48B65' : '#C5AC82';
+    pen.fillRect(w * hash(i + 1), h * hash(i * 1.4 + 12), 1.5, 1);
+  }
 }
 
 // The pet's litter tray (37): a blue tub with sloping sides and a rolled rim on four teal knob
@@ -657,19 +815,36 @@ function crates(kit, m) {
 function litterTray(kit, m) {
   const [x, z] = TRAY.at;
   const { w, d, h, legs } = TRAY;
-  const tub = new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 0.86, 1, 4, 1, true).rotateY(Math.PI / 4).scale(w, h, d);
-  kit.add(tub, m.tray, x, H + legs + h / 2, z);
-  kit.add(new THREE.BoxGeometry(w * 0.86, 0.01, d * 0.86), m.tray, x, H + legs + 0.005, z);
-  for (const [a, b, u, v] of [[0, d / 2, w, 0.04], [0, -d / 2, w, 0.04], [w / 2, 0, 0.04, d + 0.04], [-w / 2, 0, 0.04, d + 0.04]]) {
-    kit.add(new THREE.BoxGeometry(u + 0.02, 0.035, v), m.trayRim, x + a, H + legs + h, z + b);
-  }
-  kit.add(new THREE.BoxGeometry(w * 0.93, 0.01, d * 0.93), m.sand, x, H + legs + h * 0.75, z);
-  kit.add(new THREE.SphereGeometry(0.03, 8, 6), m.pellet, x + 0.06, H + legs + h * 0.75 + 0.02, z - 0.04);
+  const base = H + legs;
+  floorShade(kit, x, z + 0.013, w * 1.6, d * 1.38, m.contact);
+  kit.add(trayShell([[w * 0.8, d * 0.75, 0, 0.075], [w * 0.88, d * 0.85, 0.035, 0.075], [w - 0.02, d - 0.02, h - 0.025, 0.07]]), m.tray, x, base, z);
+  kit.add(trayShell([[w - 0.02, d - 0.02, h - 0.025, 0.07], [w, d, h - 0.008, 0.075], [w - 0.01, d - 0.01, h + 0.006, 0.072], [w - 0.057, d - 0.057, h + 0.006, 0.05]]), m.trayRim, x, base, z);
+  kit.add(trayShell([[w - 0.057, d - 0.057, h + 0.006, 0.05], [w - 0.13, d - 0.13, 0.06, 0.04]]), m.tray, x, base, z);
+  const bed = new THREE.Shape();
+  const a = (w - 0.105) / 2;
+  const b = (d - 0.105) / 2;
+  const radius = 0.045;
+  bed.moveTo(-a + radius, -b);
+  bed.lineTo(a - radius, -b);
+  bed.quadraticCurveTo(a, -b, a, -b + radius);
+  bed.lineTo(a, b - radius);
+  bed.quadraticCurveTo(a, b, a - radius, b);
+  bed.lineTo(-a + radius, b);
+  bed.quadraticCurveTo(-a, b, -a, b - radius);
+  bed.lineTo(-a, -b + radius);
+  bed.quadraticCurveTo(-a, -b, -a + radius, -b);
+  const grain = new THREE.ShapeGeometry(bed, 4);
+  const uv = grain.attributes.uv;
+  for (let k = 0; k < uv.count; k += 1) uv.setXY(k, 0.5 + uv.getX(k) / (2 * a), 0.5 + uv.getY(k) / (2 * b));
+  kit.add(grain, m.sand, x, base + 0.105, z, 0, -Math.PI / 2);
+  kit.add(new THREE.SphereGeometry(0.03, 10, 6), m.pellet, x + 0.06, base + 0.122, z - 0.04);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const at = [x + sx * (w / 2 - 0.08), z + sz * (d / 2 - 0.07)];
-      kit.add(new THREE.CylinderGeometry(0.035, 0.025, legs, 8), m.legs, at[0], H + legs / 2, at[1]);
-      kit.add(new THREE.SphereGeometry(0.03, 8, 4), m.legs, at[0], H + 0.02, at[1]);
+      const px = x + sx * (w / 2 - 0.14);
+      const pz = z + sz * (d / 2 - 0.1);
+      kit.add(new THREE.CylinderGeometry(0.034, 0.025, legs, 8), m.legs, px, H + legs / 2, pz);
+      kit.add(new THREE.CylinderGeometry(0.039, 0.03, 0.02, 8), m.tray, px, H + 0.035, pz);
+      kit.add(new THREE.SphereGeometry(0.03, 8, 4).scale(1, 0.65, 1), m.trayRim, px, H + 0.02, pz);
     }
   }
 }
@@ -683,6 +858,8 @@ function holdLamps(zone, kit, m) {
     kit.add(new THREE.CylinderGeometry(0.025, 0.025, drop, 6), m.steel, x, TOP - drop / 2, z);
     domeLamp(kit, [x, y, z], r, m.shade, '#FFF4D8');
     kit.add(new THREE.CylinderGeometry(r + 0.012, r + 0.018, 0.07, 16, 1, true), m.shadeBand, x, y - r * 0.2 + 0.035, z);
+    const lip = -r * 0.2;
+    kit.add(lathe([[r + 0.018, lip], [r + 0.006, lip - 0.012], [r * 0.785, lip - 0.015]], 16), m.shadeBand, x, y, z);
     for (let k = 0; k < 8; k += 1) {
       const a = (k * Math.PI) / 4;
       kit.add(new THREE.SphereGeometry(0.014, 5, 3), m.steel, x + Math.cos(a) * (r + 0.02), y - r * 0.2 + 0.035, z + Math.sin(a) * (r + 0.02));
@@ -723,6 +900,7 @@ function parcel(zone) {
   // The flaps: the outer pair hinged along the edges at +-x meet in the middle; the inner pair,
   // hinged at +-z, lie under them.
   const flaps = [];
+  const tape = cel('#C9A271');
   for (const side of [-1, 1]) {
     const outer = new THREE.Group();
     outer.position.set(side * (w / 2), h + 0.006, 0);
@@ -730,6 +908,9 @@ function parcel(zone) {
     const lid = new THREE.Mesh(new THREE.BoxGeometry(w / 2 - 0.004, 0.008, w - 0.004), card);
     lid.position.set(-side * (w / 4), 0, 0);
     outer.add(lid);
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.037, 0.004, w - 0.004), tape);
+    seam.position.set(-side * (w / 2 - 0.022), 0.005, 0);
+    outer.add(seam);
     flaps.push({ hinge: outer, axis: 'z', sign: -side, outer: true });
     const inner = new THREE.Group();
     inner.position.set(0, h - 0.003, side * (w / 2));
@@ -739,10 +920,6 @@ function parcel(zone) {
     inner.add(under);
     flaps.push({ hinge: inner, axis: 'x', sign: side, outer: false });
   }
-  // The tape down the middle of the outer flaps.
-  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.004, w), cel('#C9A271'));
-  tape.position.set(0, h + 0.012, 0);
-  group.add(tape);
   // The universe: a disc of stars in two arms wound round its middle, placed by hash.
   const universe = new THREE.Group();
   universe.position.set(0, h * 0.5, 0);
@@ -816,94 +993,161 @@ function hatchShell(kit, m) {
   const [fore, aft] = [WALL.fore[0], WALL.aft[0]];
   const room = [[x0, -aft], [x1, -aft], [x1, -fore], [x0, -fore]];
   const well = [[-PIT.half, -PIT.aft], [PIT.half, -PIT.aft], [PIT.half, -PIT.fore], [-PIT.half, -PIT.fore]];
-  kit.add(plate(room, [well]), m.tiles, 0, 0, 0, 0, -Math.PI / 2);
+  kit.add(plate(room, [well, WELL_HOLE.points.map(([x, z]) => [x, -z])]), m.tiles, 0, 0, 0, 0, -Math.PI / 2);
   kit.add(plate(room.map(([x, z]) => [x, -z])), m.ceiling, 0, ROOF, 0, 0, Math.PI / 2);
-  const [lx, , lz] = HATCH_LAMP.at;
-  kit.add(new THREE.BoxGeometry(0.9, 0.04, 0.5), m.frame, lx, ROOF - 0.02, lz);
-  kit.add(new THREE.BoxGeometry(0.78, 0.02, 0.38), lit('#F4FFF0'), lx, ROOF - 0.045, lz);
+  hatchCeiling(kit, m);
   const box = [[aft, 0], [fore, 0], [fore, ROOF], [aft, ROOF]];
   sideWall(kit, m.bays, 1, x1, box);
-  sideWall(kit, m.bays, -1, -x0, box, [round(AIRLOCK.r, AIRLOCK.z, AIRLOCK.y, 32)]);
+  sideWall(kit, m.lockWall, -1, -x0, box, [round(AIRLOCK.r, AIRLOCK.z, AIRLOCK.y, 36)]);
   const flat = () => ROOF;
   endWall(kit, m.bays, fore, -1, doorWall(x0, x1, FORE_DOOR.x - FORE_DOOR.wide / 2, FORE_DOOR.x + FORE_DOOR.wide / 2, FORE_DOOR.tall, flat));
-  endWall(kit, m.bays, aft, 1, doorWall(x0, x1, AFT_DOOR.x - AFT_DOOR.wide / 2, AFT_DOOR.x + AFT_DOOR.wide / 2, AFT_DOOR.tall, flat));
+  endWall(kit, m.bays, aft, 1, doorWall(x0, x1, -AFT_DOOR.wide / 2, AFT_DOOR.wide / 2, AFT_DOOR.tall, flat, 1, 0.13));
   // The sills across each doorway, under the leaf's slot.
   kit.add(new THREE.BoxGeometry(FORE_DOOR.wide, 0.01, WALL.fore[1] - WALL.fore[0]), m.frame, FORE_DOOR.x, 0.005, R.z1);
   kit.add(new THREE.BoxGeometry(AFT_DOOR.wide, 0.01, WALL.aft[0] - WALL.aft[1]), m.frame, AFT_DOOR.x, 0.005, R.z0);
+}
+
+function hatchCeiling(kit, m) {
+  const y = ROOF - 0.03;
+  for (const x of [-1.65, -0.55, 0.55, 1.65]) {
+    for (const z of [-2.24, -0.96, 0.22]) {
+      kit.add(new THREE.BoxGeometry(1.045, 0.028, 1.18), m.ceilingPanel, x, y, z);
+      kit.add(new THREE.BoxGeometry(0.95, 0.015, 1.08), m.ceiling, x, y - 0.018, z);
+    }
+  }
+  for (const x of [-1.12, 1.12]) {
+    for (const z of [-1.66, -0.38]) {
+      kit.add(new THREE.BoxGeometry(0.81, 0.045, 0.16), m.frame, x, y - 0.03, z);
+      tube(kit, [x, y - 0.057, z], 0.7, '#D6EFD0', m.doorFrame);
+    }
+  }
+  kit.add(new THREE.BoxGeometry(0.56, 0.045, 0.3), m.doorFrame, 1.55, y - 0.03, -2.29);
+  for (let k = 0; k < 7; k += 1) {
+    kit.add(new THREE.BoxGeometry(0.03, 0.02, 0.25), m.frame, 1.34 + k * 0.07, y - 0.055, -2.29);
+  }
 }
 
 // The well's rim, raised a little at floor level on three sides, and the rail on its three posts
 // each side and across the front, open aft where the companionway comes up (18).
 function wellRails(kit, m) {
   const len = PIT.fore - PIT.aft;
-  for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.1, 0.04, len + 0.1), m.rim, side * (PIT.half + 0.05), 0.02, (PIT.aft + PIT.fore) / 2 + 0.05);
-  kit.add(new THREE.BoxGeometry(2 * PIT.half + 0.2, 0.04, 0.1), m.rim, 0, 0.02, PIT.fore + 0.05);
+  const rail = PIT.half + 0.048;
+  const end = PIT.fore + 0.028;
+  for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.095, 0.04, len + 0.095), m.frame, side * rail, 0.02, (PIT.aft + PIT.fore) / 2 + 0.048);
+  kit.add(new THREE.BoxGeometry(2 * PIT.half + 0.19, 0.04, 0.095), m.frame, 0, 0.02, PIT.fore + 0.048);
   const posts = [];
-  for (const side of [-1, 1]) for (const z of [PIT.aft + 0.06, (PIT.aft + PIT.fore) / 2, PIT.fore + 0.05]) posts.push([side * RAIL, z]);
-  posts.push([0, PIT.fore + 0.05]);
-  for (const [x, z] of posts) kit.add(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 8), m.wellRail, x, 0.54, z);
-  for (const y of [0.55, 1.04]) {
-    for (const side of [-1, 1]) kit.bar([side * RAIL, y, PIT.aft + 0.06], [side * RAIL, y, PIT.fore + 0.05], 0.05, 0.05, m.wellRail, 0.05);
-    kit.bar([-RAIL, y, PIT.fore + 0.05], [RAIL, y, PIT.fore + 0.05], 0.05, 0.05, m.wellRail, 0.05);
+  for (const side of [-1, 1]) for (const z of [PIT.aft + 0.06, (PIT.aft + PIT.fore) / 2, end]) posts.push([side * rail, z]);
+  posts.push([0, end]);
+  for (const [x, z] of posts) {
+    kit.add(new THREE.CylinderGeometry(0.023, 0.023, 0.88, 6), m.wellRail, x, 0.48, z);
+  }
+  for (const y of [0.48, 0.92]) {
+    const mat = y > 0.6 ? m.rail : m.wellRail;
+    for (const side of [-1, 1]) kit.bar([side * rail, y, PIT.aft + 0.06], [side * rail, y, end], 0.036, 0.036, mat, 0.02);
+    kit.bar([-rail, y, end], [rail, y, end], 0.036, 0.036, mat, 0.036);
   }
 }
 
-// The round airlock door in the starboard wall (17): a heavy ring standing proud of the wall with a
-// flange behind it, the round tunnel back into the hull, the circular door at its end with a raised
-// ring, a small round window ringed in rivets and its handle; and the keypad beside it, aft, whose
-// red light is lit. The keypad is a control.
+function lathe(profile, segments = 28) {
+  return new THREE.LatheGeometry(profile.map(([radius, height]) => new THREE.Vector2(radius, height)), segments);
+}
+
+// The service well is independent of the walkable companionway. Its blue lip and ladder open
+// onto a short closed throat. The floor plan guards the whole rim.
+function serviceWell(kit, m) {
+  const { at: [x, z], r } = ROUND_WELL;
+  kit.add(lathe([[r + 0.062, -0.01], [r + 0.062, 0.042], [r + 0.037, 0.065], [r - 0.036, 0.065], [r - 0.06, 0.034]]), m.rim, x, 0, z);
+  kit.add(lathe([[r - 0.07, 0.04], [r - 0.06, -0.11], [r - 0.06, -0.52], [r - 0.09, -0.62]], 24), m.well, x, 0, z);
+  kit.add(new THREE.CircleGeometry(r - 0.085, 32), m.deck, x, -0.62, z, 0, -Math.PI / 2);
+  for (const y of [-0.18, -0.36]) kit.add(new THREE.RingGeometry(r - 0.095, r - 0.06, 24), m.ribEdge, x, y, z, 0, -Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const px = x + side * 0.19;
+    pipe(kit, [[px, -0.58, z - 0.40], [px, 0.12, z - 0.4], [px, 0.31, z - 0.43], [px, 0.39, z - 0.52], [px, 0.30, z - 0.58]], 0.027, m.hoseTrim, 10);
+  }
+  for (const y of [-0.19, -0.39, -0.56]) kit.bar([x - 0.19, y, z - 0.4], [x + 0.19, y, z - 0.4], 0.035, 0.035, m.rail);
+}
+
+function pipe(kit, points, radius, material, steps = 12, radial = 6) {
+  const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
+  kit.add(new THREE.TubeGeometry(curve, steps, radius, radial, false), material);
+}
+
+// The round opening has a stepped collar, tapered ribs and a solid pressure bulkhead behind the
+// hinged inboard leaf. The leaf moves into the sleeve, away from the walkable deck.
 function airlock(zone, kit, m) {
   const { z, y, r, deep } = AIRLOCK;
   const x = R.x0;
-  const face = (geometry, material, inset = 0, u = 0, v = 0) => kit.add(geometry, material, x - inset, y + v, z + u, Math.PI / 2);
-  face(new THREE.TorusGeometry(r + 0.06, 0.13, 8, 36).scale(1, 1, 0.45), m.ring, -0.04);
-  face(new THREE.RingGeometry(r, r + 0.2, 36, 1), m.ring, -0.005);
-  const sleeve = new THREE.CylinderGeometry(r, r, deep, 36, 1, true).rotateZ(Math.PI / 2);
-  kit.add(sleeve, m.sleeve, x - deep / 2, y, z);
-  face(new THREE.CircleGeometry(r, 36), m.hatch, deep);
-  face(new THREE.TorusGeometry(r * 0.66, 0.035, 4, 32), m.ring, deep - 0.02);
-  // the window, high and forward on the door (17), and the rivets round it
-  const [wu, wv] = [0.3, 0.32];
-  face(new THREE.CircleGeometry(0.17, 18), m.portGlass, deep - 0.012, wu, wv);
-  face(new THREE.TorusGeometry(0.19, 0.03, 6, 18), m.ring, deep - 0.02, wu, wv);
-  for (let k = 0; k < 10; k += 1) {
-    const a = (k * Math.PI) / 5;
-    face(new THREE.SphereGeometry(0.014, 5, 3), m.steel, deep - 0.012, wu + 0.26 * Math.cos(a), wv + 0.26 * Math.sin(a));
+  const sleeve = (profile, material, segments = 28) => {
+    kit.add(lathe(profile, segments).rotateZ(-Math.PI / 2), material, x, y, z);
+  };
+  sleeve([[r + 0.116, -0.026], [r + 0.109, 0.055], [r + 0.082, 0.092], [r - 0.026, 0.092], [r - 0.047, 0.052]], m.lockFrame, 40);
+  sleeve([[r - 0.047, 0.052], [r - 0.013, -0.17], [r - 0.012, -deep]], m.sleeve, 40);
+  for (const at of [-0.19, -0.34, -0.49, -0.64]) {
+    sleeve([[r - 0.011, at + 0.02], [r - 0.049, at], [r - 0.011, at - 0.02]], m.sleeveRib, 28);
   }
-  // the handle: a bar on two standoffs, aft of the window
-  const handle = new THREE.Group();
-  handle.position.set(x - deep + 0.05, y, z - 0.45);
-  zone.add(handle);
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 8), m.steel);
-  handle.add(grip);
-  for (const v of [-0.18, 0.18]) {
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.08, 6).rotateZ(Math.PI / 2), m.steel);
-    stand.position.set(-0.03, v, 0);
-    handle.add(stand);
+  kit.add(new THREE.CircleGeometry(r - 0.006, 36), m.sleeveEnd, x - deep, y, z, Math.PI / 2);
+  for (const v of [-0.53, 0.06, 0.61]) {
+    const wide = 1.85 * Math.sqrt(1 - v ** 2);
+    kit.add(new THREE.BoxGeometry(0.022, 0.045, wide), m.sleeveRib, x - deep + 0.012, y + v, z);
   }
-  // the keypad
-  const pad = sign(zone, 0.26, 0.74, airlockPad, { x: x + 0.025, y: PAD.y, z: PAD.z, ry: Math.PI / 2, ppm: 300 });
-  pad.name = 'pe-airlock-keypad';
-  kit.add(new THREE.BoxGeometry(0.03, 0.8, 0.32), m.ring, x + 0.008, PAD.y, PAD.z);
-  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.055, 16), basic('#FF3A2A'));
-  lamp.position.set(x + 0.03, PAD.y + 0.74 * (0.5 - 0.14), PAD.z);
-  lamp.rotation.y = Math.PI / 2;
-  zone.add(lamp);
-  const halo = glow(zone, '#FF3A2A', 0.3, x + 0.06, lamp.position.y, PAD.z, 0.5);
-  return { handle, lamp, halo, until: -1 };
-}
 
-// A plain material that glows in its own colour, changeable apart from the shared lamps.
-function basic(color) {
-  return new THREE.MeshBasicMaterial({ color, fog: false });
+  const hinge = new THREE.Group();
+  hinge.name = 'pe-airlock-hinge';
+  hinge.position.set(x + 0.105, y, z + r * 0.87);
+  hinge.rotation.y = Math.PI / 2 + LOCK_REST;
+  zone.add(hinge);
+  const leaf = batch();
+  const centre = r * 0.87;
+  leaf.add(new THREE.CylinderGeometry(0.911, 0.922, 0.075, 30).rotateX(Math.PI / 2), m.hatch, centre, 0, -0.008);
+  leaf.add(new THREE.RingGeometry(0.866, 0.91, 30), m.hatchEdge, centre, 0, 0.031);
+  leaf.add(new THREE.RingGeometry(0.857, 0.865, 30), m.hatchLip, centre, 0, 0.034);
+
+  const [u, v] = [centre - 0.17, 0.34];
+  leaf.add(new THREE.CylinderGeometry(0.285, 0.31, 0.043, 24).rotateX(Math.PI / 2), m.hatchLip, u, v, 0.043);
+  leaf.add(new THREE.RingGeometry(0.199, 0.27, 24), m.ring, u, v, 0.066);
+  leaf.add(new THREE.TorusGeometry(0.195, 0.019, 5, 24), m.sleeveEnd, u, v, 0.066);
+  leaf.add(new THREE.CircleGeometry(0.191, 24), m.tealGlass, u, v, 0.067);
+  for (const [a, b] of round(0.24, u, v, 12)) {
+    leaf.add(new THREE.SphereGeometry(0.015, 5, 2).scale(1, 1, 0.6), m.steel, a, b, 0.068);
+  }
+  for (const v of [-0.44, 0.44]) {
+    leaf.add(new THREE.BoxGeometry(0.21, 0.12, 0.035), m.hatchEdge, 0.16, v, -0.056);
+    kit.add(new THREE.CylinderGeometry(0.035, 0.035, 0.15, 8), m.hatchLip, x + 0.006, y + v, z + 0.842);
+  }
+  leaf.done(hinge);
+
+  const handle = new THREE.Group();
+  handle.position.set(centre + 0.58, -0.08, 0.047);
+  hinge.add(handle);
+  const grip = batch();
+  pipe(grip, [[-0.03, -0.22, 0], [0.018, -0.18, 0.067], [0.025, 0, 0.076], [0.018, 0.18, 0.067], [-0.03, 0.22, 0]], 0.024, m.steel, 10, 6);
+  for (const v of [-0.22, 0.22]) grip.add(new THREE.CylinderGeometry(0.048, 0.052, 0.022, 10).rotateX(Math.PI / 2), m.hatchLip, -0.03, v, 0);
+  grip.done(handle);
+
+  const pad = new THREE.Group();
+  pad.name = 'pe-airlock-keypad';
+  pad.position.set(x + 0.025, PAD.y, PAD.z);
+  pad.rotation.y = Math.PI / 2;
+  zone.add(pad);
+  sign(pad, 0.255, 0.79, airlockPad, { z: 0.016, ppm: 330 });
+  const panel = batch();
+  panel.add(new THREE.BoxGeometry(0.272, 0.805, 0.035), m.ring, 0, 0, -0.004);
+  panel.add(new THREE.TorusGeometry(0.063, 0.009, 5, 16), m.steel, 0, 0.284, 0.017);
+  panel.done(pad);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 6).scale(1, 1, 0.53), std('#842029', { rough: 0.3, emissive: '#68181D', ei: 0.7, flat: false }));
+  lamp.position.set(0, 0.284, 0.022);
+  pad.add(lamp);
+  const halo = glow(pad, '#FF3A2A', 0.18, 0, lamp.position.y, 0.054, 0.12);
+  return { hinge, handle, lamp, halo, flash: 0 };
 }
 
 // The fore door, into the hall (16): its slate-blue leaf with a teal kick plate and a round window
 // rimmed in grey, which slides to port into the wall; built in the hatch room. Its frame, the hall's
 // cream-yellow face of the wall and the keypad on it are built in the hall's zone.
-function foreDoor(zone, hall, kit, m) {
+function foreDoor(zone, hall, m) {
   const { x, wide, tall } = FORE_DOOR;
   const leaf = new THREE.Group();
+  leaf.name = 'pe-hall-door';
   leaf.position.set(x, 0, R.z1);
   zone.add(leaf);
   const add = (geometry, material, px, py, pz, ry = 0) => {
@@ -912,11 +1156,11 @@ function foreDoor(zone, hall, kit, m) {
     mesh.rotation.y = ry;
     leaf.add(mesh);
   };
-  add(new THREE.BoxGeometry(wide + 0.06, tall - 0.01, 0.05), m.slate, 0, tall / 2, 0);
+  add(roundLeaf(wide + 0.055, tall - 0.01, 0.056, 0.075), m.slate, 0, 0.005, 0);
   for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(wide, 0.26, 0.004), m.kick, 0, 0.14, side * 0.027);
-    add(new THREE.CircleGeometry(0.2, 22), m.portGlass, 0.05, 1.62, side * 0.027, side > 0 ? 0 : Math.PI);
-    add(new THREE.TorusGeometry(0.22, 0.03, 6, 22).scale(1, 1, 0.8), m.frame, 0.05, 1.62, side * 0.035);
+    add(new THREE.BoxGeometry(wide - 0.045, 0.24, 0.012), m.kick, 0, 0.145, side * 0.031);
+    add(new THREE.CircleGeometry(0.207, 20), m.portGlass, 0, 1.62, side * 0.035, side > 0 ? 0 : Math.PI);
+    add(lathe([[0.251, 0], [0.242, 0.018], [0.205, 0.015]], 20).rotateX(Math.PI / 2), m.kick, 0, 1.62, side * 0.031, side > 0 ? 0 : Math.PI);
   }
   // The hall's face of the wall, cream-yellow, from the hall's starboard wall to its port wall, its
   // top under the hull's roof; the door's frame; the keypad beside it (16).
@@ -924,9 +1168,11 @@ function foreDoor(zone, hall, kit, m) {
   const top = (u) => Math.min(HALL_TOP, roomRoof(u, z0));
   const wall = batch();
   endWall(wall, m.cream, WALL.fore[1], 1, doorWall(x0, x1 - 0.01, x - wide / 2, x + wide / 2, tall, top));
-  const reveal = WALL.fore[1] - WALL.fore[0] + 0.03;
-  for (const side of [-1, 1]) wall.add(new THREE.BoxGeometry(0.08, tall + 0.08, reveal), m.doorFrame, x + side * (wide / 2 + 0.04), (tall + 0.08) / 2, R.z1);
-  wall.add(new THREE.BoxGeometry(wide + 0.16, 0.08, reveal), m.doorFrame, x, tall + 0.04, R.z1);
+  const reveal = WALL.fore[1] - R.z1 + 0.02;
+  for (const [z, frame] of [[R.z1 - reveal / 2, m.doorFrame], [R.z1 + reveal / 2, m.ochre]]) {
+    for (const side of [-1, 1]) wall.add(new THREE.BoxGeometry(0.08, tall, reveal), frame, x + side * (wide / 2 + 0.04), tall / 2, z);
+    wall.add(new THREE.BoxGeometry(wide + 0.16, 0.08, reveal), frame, x, tall + 0.04, z);
+  }
   wall.done(hall);
   sign(hall, 0.2, 0.28, doorPad, { x: x + wide / 2 + 0.3, y: 1.25, z: WALL.fore[1] + 0.006, ppm: 300 });
   sign(zone, 0.16, 0.22, doorPad, { x: x + wide / 2 + 0.25, y: 1.25, z: WALL.fore[0] - 0.006, ry: Math.PI, ppm: 300 });
@@ -938,31 +1184,44 @@ function foreDoor(zone, hall, kit, m) {
 // passage's face of the wall round it is built in the passage's zone.
 function aftDoor(zone, passage, kit, m) {
   const { x, wide, tall } = AFT_DOOR;
+  const halfWide = wide / 2;
   const leaf = new THREE.Group();
-  leaf.position.set(x, 0, R.z0);
+  leaf.name = 'pe-passage-door';
+  leaf.position.set(x, 0, R.z0 - 0.055);
   zone.add(leaf);
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.06, tall - 0.01, 0.05), m.passageLeaf);
-  slab.position.set(0, tall / 2, 0);
+  const slab = new THREE.Mesh(roundLeaf(wide + 0.08, tall + 0.02, 0.055, 0.14), m.passageLeaf);
   leaf.add(slab);
   for (const side of [-1, 1]) {
-    for (const [v, tall2] of [[1.45, 0.9], [0.5, 0.7]]) {
-      const inset = new THREE.Mesh(new THREE.BoxGeometry(wide - 0.24, tall2, 0.004), m.leafInset);
-      inset.position.set(0, v, side * 0.027);
-      leaf.add(inset);
-    }
-    const band = new THREE.Mesh(new THREE.BoxGeometry(wide, 0.08, 0.006), m.frame);
-    band.position.set(0, 0.98, side * 0.028);
-    leaf.add(band);
+    const inset = new THREE.Mesh(roundLeaf(wide - 0.24, tall - 0.38, 0.009, 0.1), m.leafInset);
+    inset.position.set(0, 0.19, side * 0.03);
+    leaf.add(inset);
+    const window = new THREE.Mesh(new THREE.CircleGeometry(0.16, 18), m.tealGlass);
+    window.position.set(0.26, 1.55, side * 0.039);
+    window.rotation.y = side > 0 ? 0 : Math.PI;
+    leaf.add(window);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.158, 0.188, 18), m.ring);
+    ring.position.copy(window.position);
+    ring.rotation.copy(window.rotation);
+    leaf.add(ring);
   }
-  // the frame, on both faces of the wall, and the strip
-  const deep = WALL.aft[0] - WALL.aft[1] + 0.06;
-  for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.16, tall, deep), m.frame, x + side * (wide / 2 + 0.08), tall / 2, R.z0);
-  kit.add(new THREE.BoxGeometry(wide + 0.32, ROOF - tall, deep), m.frame, x, (ROOF + tall) / 2, R.z0);
-  sign(zone, wide * 0.7, 0.14, greenStrip, { x, y: (ROOF + tall) / 2, z: WALL.aft[0] + 0.035, ppm: 300 });
-  // The passage's face of the wall, as wide as the passage.
+  // Chamfered lintel and a darker track reveal. The lit indicator sits high across the lintel.
+  const corner = 0.13;
+  const faceZ = WALL.aft[0] + 0.033;
+  const shell = [
+    [-halfWide - 0.15, 0], [-halfWide, 0], [-halfWide, tall - corner], [-halfWide + corner, tall],
+    [halfWide - corner, tall], [halfWide, tall - corner], [halfWide, 0], [halfWide + 0.15, 0],
+    [halfWide + 0.15, tall - 0.035], [halfWide - corner + 0.02, ROOF], [-halfWide + corner - 0.02, ROOF],
+    [-halfWide - 0.15, tall - 0.035],
+  ];
+  endWall(kit, m.frame, faceZ, 1, shell);
+  const deep = WALL.aft[0] - WALL.aft[1] + 0.055;
+  for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.024, tall - corner, deep), m.doorFrame, x + side * (halfWide + 0.011), (tall - corner) / 2, R.z0 - 0.01);
+  kit.add(new THREE.BoxGeometry(wide - 2 * corner, 0.023, deep), m.hatchLip, x, tall + 0.012, R.z0 - 0.01);
+  sign(zone, wide * 0.62, 0.1, greenStrip, { x, y: (ROOF + tall) / 2, z: faceZ + 0.009, ppm: 300 });
+  // Back face of the hatch bulkhead. The passage's own end panel closes its ceiling.
   const half = LAYOUT.passage.half;
   const wall = batch();
-  endWall(wall, m.bays, WALL.aft[1], -1, doorWall(-half, half, x - wide / 2, x + wide / 2, tall, () => ROOF));
+  endWall(wall, m.lockWall, WALL.aft[1], -1, doorWall(-half, half, -halfWide, halfWide, tall, () => ROOF, 1, corner));
   wall.done(passage);
   return { at: [x, 0, R.z0], block: DOOR_BLOCKS.passage, leaf, home: x, travel: AFT_DOOR.travel, ajar: 0 };
 }
@@ -971,23 +1230,36 @@ function aftDoor(zone, passage, kit, m) {
 // in the port corner aft, a third vent high to starboard, the red bar gauge and a small lamp panel beside the aft door, and a
 // hazard plate high in the port corner.
 function hatchFittings(zone, kit, m) {
-  const ventAt = [[1.15, 1.92, WALL.aft[0] + 0.006, 0], [1.15, 1.5, WALL.aft[0] + 0.006, 0], [R.x0 + 0.006, 1.92, -2.5, Math.PI / 2]];
+  const ventAt = [[1.08, 1.94, WALL.aft[0] + 0.006, 0], [1.08, 1.5, WALL.aft[0] + 0.006, 0], [R.x0 + 0.006, 1.94, -2.58, Math.PI / 2]];
   for (const [x, y, z, ry] of ventAt) {
-    kit.add(new THREE.CircleGeometry(0.18, 20), m.vent, x, y, z, ry);
+    kit.add(new THREE.CircleGeometry(0.124, 16), m.vent, x + Math.sin(ry) * 0.014, y, z + Math.cos(ry) * 0.014, ry);
+    kit.add(new THREE.RingGeometry(0.114, 0.131, 16), m.ventRim, x + Math.sin(ry) * 0.017, y, z + Math.cos(ry) * 0.017, ry);
   }
-  const hose = (points, radius, material) => {
-    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-    kit.add(new THREE.TubeGeometry(curve, 22, radius, 7, false), material);
-  };
-  hose([[2.05, ROOF + 0.02, -2.4], [2.14, 1.7, -2.3], [2.3, 1.0, -2.05], [2.36, 0.45, -1.7], [2.42, 0.25, -1.3]], 0.05, m.hoseRed);
-  hose([[1.85, ROOF + 0.02, -2.6], [1.98, 1.4, -2.55], [2.2, 0.7, -2.45], [2.4, 0.35, -2.1]], 0.045, m.hosePurple);
-  hose([[2.3, ROOF + 0.02, -1.4], [2.35, 1.5, -1.15], [2.42, 1.2, -0.7]], 0.015, m.cable);
-  kit.add(new THREE.BoxGeometry(0.22, 0.1, 0.6), m.frame, 2.32, ROOF - 0.05, -2.3);
-  sign(zone, 0.22, 0.9, barGauge, { x: AFT_DOOR.x - AFT_DOOR.wide / 2 - 0.45, y: 1.35, z: WALL.aft[0] + 0.006, ppm: 300 });
-  kit.add(new THREE.BoxGeometry(0.18, 0.34, 0.04), m.frame, AFT_DOOR.x - AFT_DOOR.wide / 2 - 0.45, 0.6, WALL.aft[0] + 0.02);
-  for (const v of [0.68, 0.53]) kit.add(new THREE.CircleGeometry(0.045, 12), lit('#FF9C3A'), AFT_DOOR.x - AFT_DOOR.wide / 2 - 0.45, v, WALL.aft[0] + 0.042);
+  pipe(kit, [[2.16, ROOF + 0.02, -2.39], [2.21, 1.7, -2.3], [2.25, 1.0, -2.16], [2.31, 0.48, -2.03], [2.41, 0.28, -1.98]], 0.052, m.hoseRed, 15);
+  pipe(kit, [[2.16, ROOF + 0.02, -2.58], [2.21, 1.4, -2.53], [2.29, 0.67, -2.48], [2.41, 0.35, -2.48]], 0.043, m.hosePurple, 15);
+  pipe(kit, [[2.33, ROOF + 0.02, -1.31], [2.36, 1.5, -1.15], [2.42, 1.24, -0.7]], 0.013, m.cable, 8, 5);
+  kit.add(new THREE.BoxGeometry(0.37, 0.09, 0.45), m.ceilingPanel, 2.18, ROOF - 0.05, -2.48);
+  const gaugeX = -AFT_DOOR.wide / 2 - 0.33;
+  const gaugeZ = WALL.aft[0] + 0.017;
+  kit.add(new THREE.BoxGeometry(0.2, 0.85, 0.04), m.doorFrame, gaugeX, 1.24, gaugeZ);
+  sign(zone, 0.15, 0.8, barGauge, { x: gaugeX, y: 1.24, z: gaugeZ + 0.023, ppm: 300 });
+  kit.add(new THREE.BoxGeometry(0.23, 0.25, 0.04), m.frame, gaugeX, 1.86, gaugeZ);
+  for (const u of [-0.052, 0.052]) for (const v of [1.808, 1.912]) {
+    kit.add(new THREE.BoxGeometry(0.077, 0.071, 0.014), m.amber, gaugeX + u, v, gaugeZ + 0.024);
+  }
+  kit.add(new THREE.BoxGeometry(0.15, 0.3, 0.04), m.doorFrame, gaugeX, 0.57, gaugeZ);
+  for (const v of [0.64, 0.51]) kit.add(new THREE.SphereGeometry(0.028, 6, 4).scale(1, 1, 0.4), m.amber, gaugeX, v, gaugeZ + 0.022);
+  kit.add(new THREE.BoxGeometry(0.19, 0.29, 0.032), m.doorFrame, gaugeX - 0.07, 0.255, gaugeZ);
+  for (const [k, material] of [m.pipe, m.hosePurple, m.rail].entries()) {
+    const x = gaugeX - 0.125 + 0.04 * k;
+    pipe(kit, [[x, 0.15, gaugeZ + 0.021], [x + 0.02, 0.24, gaugeZ + 0.029], [x, 0.36, gaugeZ + 0.021]], 0.011, material, 5, 5);
+  }
+  kit.add(new THREE.BoxGeometry(0.26, 0.21, 0.07), m.doorFrame, 1.23, 1.08, gaugeZ + 0.05);
+  kit.add(new THREE.BoxGeometry(0.19, 0.085, 0.011), m.amber, 1.23, 1.115, gaugeZ + 0.09);
+  for (const u of [-0.052, 0, 0.052]) kit.add(new THREE.BoxGeometry(0.025, 0.028, 0.013), m.leafInset, 1.23 + u, 1.025, gaugeZ + 0.09);
   const stripes = new THREE.MeshBasicMaterial({ map: canvasTex(128, 192, hazard) });
-  kit.add(new THREE.PlaneGeometry(0.34, 0.5), stripes, R.x1 - 0.006, 1.75, -0.7, -Math.PI / 2);
+  kit.add(new THREE.BoxGeometry(0.034, 0.58, 0.41), m.doorFrame, R.x1 - 0.018, 1.72, -0.7);
+  kit.add(new THREE.PlaneGeometry(0.34, 0.51), stripes, R.x1 - 0.037, 1.72, -0.7, -Math.PI / 2);
 }
 
 // The hatch room's light, over the port side, and the light off its walls.
@@ -1003,11 +1275,6 @@ function hatchLights(zone) {
 ///////////////
 
 function materials() {
-  const wallMap = rivets(SOURCE.holdGrey, 32).clone();
-  wallMap.needsUpdate = true;
-  wallMap.wrapS = THREE.RepeatWrapping;
-  wallMap.wrapT = THREE.RepeatWrapping;
-  wallMap.repeat.set(1 / 1.2, 1 / 1.0);
   const hoseMap = (color) => {
     const map = tiled(corrugation, 32, 8, 1 / 40, 1);
     const m = celMap(map, 0.3);
@@ -1016,22 +1283,24 @@ function materials() {
     return m;
   };
   return {
-    wall: celMap(wallMap, 0.3, THREE.DoubleSide),
+    wall: celMap(tiled(holdPlate, 256, 192, 1.65, 1.15), 0.26, THREE.DoubleSide),
     band: cel(TONE.band, { side: THREE.DoubleSide }),
     planks: celMap(tiled(planks, 256, 256, 1.6, 2.4), 0.3),
+    contact: new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, contactShade), transparent: true, opacity: 0.46, depthWrite: false }),
     seam: cel(TONE.seam),
-    steel: cel('#8C9498'),
+    steel: std('#859399', { rough: 0.48, metal: 0.23, flat: false }),
     deck: cel(TONE.deck, { side: THREE.DoubleSide }),
     rib: cel(TONE.rib),
+    ribEdge: cel('#54526A', { floor: 0.28, side: THREE.DoubleSide }),
     pipe: cel(TONE.pipe),
     shade: cel(TONE.shade),
     shadeBand: cel(TONE.shadeBand, { side: THREE.DoubleSide }),
     crate: celMap(canvasTex(256, 256, crateFace), 0.3),
     batten: cel(TONE.batten),
-    tray: cel(TONE.tray, { side: THREE.DoubleSide }),
+    tray: std(TONE.tray, { side: THREE.DoubleSide, rough: 0.46, flat: false, emissive: '#164258', ei: 0.48 }),
     trayRim: cel(TONE.trayRim),
-    sand: cel(TONE.sand),
-    pellet: cel('#14161A', { floor: 0.1 }),
+    sand: celMap(canvasTex(128, 128, grit), 0.37),
+    pellet: std('#222425', { rough: 0.3, metal: 0.05, emissive: '#171A20', ei: 0.55, flat: false }),
     legs: cel(TONE.legs),
     tread: cel(TONE.tread),
     riser: cel(TONE.riser),
@@ -1040,24 +1309,36 @@ function materials() {
     well: cel('#6A7B74', { side: THREE.DoubleSide }),
     tiles: celMap(tiled(tiles, 128, 128, 0.6, 0.6), 0.3),
     ceiling: cel(TONE.ceiling),
+    ceilingPanel: cel('#4F635E'),
     bays: celMap(tiled(hatchBay, 260, 450, 1.3, ROOF), 0.32),
     cream: celMap(tiled(creamBay, 220, 500, 1.1, 2.5), 0.32),
+    lockWall: celMap(tiled(lockBulkhead, 208, 260, 1.12, ROOF), 0.3),
     frame: cel(TONE.frameGrey),
     doorFrame: cel('#3E4A52'),
+    ochre: cel('#827D48'),
     rim: cel(TONE.rim),
     wellRail: cel(TONE.wellRail),
     slate: cel(TONE.slate),
     kick: cel(TONE.kick),
     passageLeaf: cel(TONE.passageLeaf),
-    leafInset: cel('#3E8888'),
+    leafInset: cel('#37636B'),
     portGlass: celMap(canvasTex(128, 128, portGlass), 0.45),
+    tealGlass: celMap(canvasTex(128, 128, tealGlass), 0.45),
     ring: cel(TONE.ring),
-    hatch: cel(TONE.hatch),
-    sleeve: cel(TONE.sleeve, { side: THREE.DoubleSide }),
+    lockFrame: std('#536073', { rough: 0.61, metal: 0.15, emissive: '#3B495B', ei: 0.39, flat: false }),
+    hatch: cel(TONE.hatch, { floor: 0.33 }),
+    hatchEdge: cel('#3D4758', { floor: 0.28 }),
+    hatchLip: cel('#717E8C', { floor: 0.3 }),
+    sleeve: cel(TONE.sleeve, { floor: 0.34, side: THREE.DoubleSide }),
+    sleeveRib: cel('#465762', { floor: 0.38, side: THREE.DoubleSide }),
+    sleeveEnd: cel('#203D45', { floor: 0.33 }),
     vent: celMap(canvasTex(128, 128, vent), 0.3),
+    ventRim: cel('#867797'),
     hoseRed: hoseMap(TONE.hoseRed),
     hosePurple: hoseMap(TONE.hosePurple),
+    hoseTrim: cel('#75504C'),
     cable: cel('#1E2226'),
+    amber: cel('#CE9547', { floor: 0.42 }),
   };
 }
 
@@ -1072,18 +1353,29 @@ export function build({ zones }) {
   holdCeiling(below, m);
   for (const z of RIBS) rib(below, m, z);
   aftBulkhead(below, m);
-  companionway(below, m);
   crates(below, m);
   litterTray(below, m);
   holdLamps(hold, below, m);
   below.done(hold);
   const carton = parcel(hold);
+  const stair = new THREE.Group();
+  stair.name = 'pe-companionway';
+  hold.add(stair);
+  const treads = batch();
+  companionway(treads, m);
+  treads.done(stair);
 
   const above = batch();
   hatchShell(above, m);
   wellRails(above, m);
-  const lock = airlock(hatch, above, m);
-  const fore = foreDoor(hatch, zones.corridor ?? hatch, above, m);
+  serviceWell(above, m);
+  const lockGroup = new THREE.Group();
+  lockGroup.name = 'pe-airlock';
+  hatch.add(lockGroup);
+  const sleeve = batch();
+  const lock = airlock(lockGroup, sleeve, m);
+  sleeve.done(lockGroup);
+  const fore = foreDoor(hatch, zones.corridor ?? hatch, m);
   const aft = aftDoor(hatch, zones.passage ?? hatch, above, m);
   hatchFittings(hatch, above, m);
   above.done(hatch);
@@ -1112,11 +1404,14 @@ export const controls = [
     kind: 'button',
     label: 'Airlock: sealed while the ship is aboard',
     seconds: 1.2,
-    // The handle is tried and springs back; the red light flashes.
+    // The leaf tries to shut and springs back; the pressure door beyond stays sealed.
     move: (p, own) => {
       if (!own?.airlock) return;
-      own.airlock.handle.rotation.x = 0.5 * Math.sin(Math.PI * between(p, 0, 0.7));
-      own.airlock.flash = p < 1 ? p : 0;
+      const lock = own.airlock;
+      const press = Math.sin(Math.PI * between(p, 0, 0.82));
+      lock.hinge.rotation.y = Math.PI / 2 + LOCK_REST - 0.32 * press;
+      lock.handle.rotation.y = -0.2 * press;
+      lock.flash = p < 1 ? p : 0;
     },
   },
 ];
@@ -1162,6 +1457,7 @@ export function idle(t, own, drive = {}) {
   // The airlock's red light glows steady, and flashes while its keypad is tried.
   const lock = own.airlock;
   const on = lock.flash ? Math.floor(t * 8) % 2 === 0 : true;
-  lock.lamp.material.color.set(on ? '#FF3A2A' : '#5A120C');
-  lock.halo.material.opacity = on ? 0.45 + 0.1 * Math.sin(t * 1.4) : 0.1;
+  lock.lamp.material.color.set(on ? '#94222A' : '#50171D');
+  lock.lamp.material.emissiveIntensity = on ? 0.65 : 0.16;
+  lock.halo.material.opacity = on ? 0.11 + 0.025 * Math.sin(t * 1.4) : 0.035;
 }
