@@ -39,6 +39,38 @@ test('a tab the owner named is told apart from one that only has its place', () 
   assert.deepEqual(list.map((item) => [item.tab.label, item.tab.named]), [['1', false], ['Kenny', true], ['3', false], ['4', false]]);
 });
 
+// A fleet: three agents in one tab, one in another, and the label Herdr keeps on two panes.
+const FLEET = {
+  tabs: [
+    { tab_id: 'w1:t1', workspace_id: 'w1', number: 1, label: 'Fleet Ship Merges' },
+    { tab_id: 'w1:t2', workspace_id: 'w1', number: 2, label: 'Docs' },
+  ],
+  panes: [
+    { pane_id: 'w1:p1', tab_id: 'w1:t1', workspace_id: 'w1', label: 'Merge Lancer' },
+    { pane_id: 'w1:p2', tab_id: 'w1:t1', workspace_id: 'w1' },
+    { pane_id: 'w1:p3', tab_id: 'w1:t1', workspace_id: 'w1', label: '' },
+    { pane_id: 'w1:p4', tab_id: 'w1:t2', workspace_id: 'w1', label: 'Not An Agent Label' },
+  ],
+  agents: [
+    { pane_id: 'w1:p1', tab_id: 'w1:t1', workspace_id: 'w1', state_change_seq: 1 },
+    { pane_id: 'w1:p2', tab_id: 'w1:t1', workspace_id: 'w1', state_change_seq: 2 },
+    { pane_id: 'w1:p3', tab_id: 'w1:t1', workspace_id: 'w1', state_change_seq: 3 },
+    { pane_id: 'w1:p4', tab_id: 'w1:t2', workspace_id: 'w1', state_change_seq: 4 },
+  ],
+};
+
+test('a tab that holds several agents is shared, and one that holds a single agent is not', () => {
+  const { list } = sessions(FLEET, 'w1');
+  assert.deepEqual(list.map((item) => [item.agent.pane_id, item.tab.shared]), [['w1:p1', true], ['w1:p2', true], ['w1:p3', true], ['w1:p4', false]]);
+  assert.ok(sessions(SNAPSHOT, 'w1').list.every((item) => item.tab.shared === false));
+});
+
+test("a session carries the label on its pane, and none when its pane has none", () => {
+  const { list } = sessions(FLEET, 'w1');
+  assert.deepEqual(list.map((item) => item.label), ['Merge Lancer', null, null, 'Not An Agent Label']);
+  assert.ok(sessions(SNAPSHOT, 'w1').list.every((item) => item.label === null));
+});
+
 test('the latest session is the one whose state changed last, whatever tab it is in', () => {
   assert.equal(sessions(SNAPSHOT, 'w1').latest, 'w1:p9');
   assert.equal(sessions(SNAPSHOT, 'w2').latest, 'w2:p1');

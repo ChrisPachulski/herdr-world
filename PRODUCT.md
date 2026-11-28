@@ -156,7 +156,7 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - Closing a session closes its pane. X or the window's red power button only asks; the
   closing takes a second press, on a button the keyboard does not start on. The bridge will not close a
   machine's last terminal.
-- F2 renames the session (its Herdr tab), Shift F2 the space (its workspace), in place.
+- F2 renames the session (its Herdr tab, or its pane when other sessions share the tab), Shift F2 the space (its workspace), in place.
   A blank name hands it back to the namer.
 - Sessions and spaces name themselves (since 2026-11-25). A machine with a bridge has its
   own named by that bridge alone; one without, by the first bridge that answers: a session once it has done something, from its screen and its

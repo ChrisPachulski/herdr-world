@@ -777,18 +777,22 @@ export function parseDialog(screen) {
   return { question, options: found, choices: [], context, tail };
 }
 
-// One workspace's agents in the order of Herdr's tab bar, each with the tab it is in, and
-// the pane of the one whose state changed last. Herdr numbers every state change on a
-// machine, so the highest number belongs to the session that was worked in last. A tab's
-// place in Herdr's list is its place in the tab bar, and a tab nobody has named is
-// labelled with that place.
+// One workspace's agents in the order of Herdr's tab bar, each with the tab it is in (and
+// whether other agents share it), the label on its pane if it has one, and the pane of the
+// one whose state changed last. Herdr numbers every state change on a machine, so the
+// highest number belongs to the session that was worked in last. A tab's place in Herdr's
+// list is its place in the tab bar, and a tab nobody has named is labelled with that place.
 export function sessions(snapshot, workspaceId) {
   const tabs = (snapshot.tabs ?? []).filter((tab) => tab.workspace_id === workspaceId);
-  const list = snapshot.agents
-    .filter((agent) => agent.workspace_id === workspaceId)
+  const here = snapshot.agents.filter((agent) => agent.workspace_id === workspaceId);
+  const list = here
     .map((agent, i) => ({ agent, i, at: tabs.findIndex((tab) => tab.tab_id === agent.tab_id) }))
     .sort((a, b) => (a.at < 0 ? tabs.length : a.at) - (b.at < 0 ? tabs.length : b.at) || a.i - b.i)
-    .map(({ agent, at }) => ({ agent, tab: at < 0 ? null : { id: tabs[at].tab_id, place: at + 1, label: tabs[at].label || String(at + 1), named: !!tabs[at].label && tabs[at].label !== String(at + 1) } }));
+    .map(({ agent, at }) => ({
+      agent,
+      label: (snapshot.panes ?? []).find((pane) => pane.pane_id === agent.pane_id)?.label || null,
+      tab: at < 0 ? null : { id: tabs[at].tab_id, place: at + 1, label: tabs[at].label || String(at + 1), named: !!tabs[at].label && tabs[at].label !== String(at + 1), shared: here.filter((other) => other.tab_id === tabs[at].tab_id).length > 1 },
+    }));
   const last = list.reduce((best, item) => (!best || (item.agent.state_change_seq ?? 0) > (best.agent.state_change_seq ?? 0) ? item : best), null);
   return { list, latest: last ? last.agent.pane_id : null };
 }
@@ -842,7 +846,7 @@ async function readDialog(machine, agent, seq) {
 
 // One agent as the page is told about it. `fresh` is true on the first look at a machine,
 // when how long an agent has been in its state can only be a floor.
-function entryOf(machine, snapshot, agent, tab, now, fresh) {
+function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
   const key = `${machine.id}/${agent.pane_id}`;
   const was = held.get(key);
   if (!was) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: fresh });
@@ -854,6 +858,7 @@ function entryOf(machine, snapshot, agent, tab, now, fresh) {
     name: agent.name || null,
     kind: agent.agent || 'agent',
     title: agent.terminal_title_stripped || '',
+    label,
     status: agent.agent_status,
     folder: home(agent.cwd),
     focused: !!agent.focused,
@@ -903,7 +908,7 @@ async function poll(machine) {
         shells: snapshot.panes.filter((pane) => pane.workspace_id === workspace.workspace_id && !pane.agent).length,
         folder: snapshot.panes.find((pane) => pane.workspace_id === workspace.workspace_id && pane.cwd)?.cwd ?? '',
         latest: latest ? `${machine.id}/${latest}` : null,
-        agents: list.map(({ agent, tab }) => entryOf(machine, snapshot, agent, tab, now, fresh)),
+        agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh)),
       };
     });
     berth(machine);
@@ -1037,9 +1042,10 @@ async function startSpace(res, body) {
   send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked' });
 }
 
-// Rename a space (its Herdr workspace) or a session (the Herdr tab it is in). A space keeps
-// its ship and its sky through a rename, since both are kept by the workspace's id. A tab
-// keeps its name for as long as it is there, whatever the agent in it calls itself.
+// Rename a space (its Herdr workspace) or a session (the Herdr tab it is in, or its pane when
+// other sessions share the tab). A space keeps its ship and its sky through a rename, since
+// both are kept by the workspace's id. A tab or pane keeps its name for as long as it is
+// there, whatever the agent in it calls itself.
 async function rename(res, body) {
   const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
   // A blank name hands the name back: Herdr's default goes back on, and the namer names it again.
@@ -1060,7 +1066,8 @@ async function rename(res, body) {
     return;
   }
   const fallback = space ? spaceName(space.folder) || space.id : '';
-  const args = space ? ['workspace', 'rename', space.id, name || fallback] : ['tab', 'rename', agent.tab.id, name];
+  const byPane = !space && agent.tab.shared;
+  const args = space ? ['workspace', 'rename', space.id, name || fallback] : byPane ? ['pane', 'rename', agent.pane, ...(blank ? ['--clear'] : [name])] : ['tab', 'rename', agent.tab.id, name];
   try {
     await run(args, label(machine), 20000);
   } catch (error) {
@@ -1068,7 +1075,7 @@ async function rename(res, body) {
     return;
   }
   if (blank) {
-    given.delete(space ? `${machine.id}/space/${space.id}` : `${machine.id}/tab/${agent.tab.id}`);
+    given.delete(space ? `${machine.id}/space/${space.id}` : byPane ? `${machine.id}/pane/${agent.pane}` : `${machine.id}/tab/${agent.tab.id}`);
     saveNames();
   }
   console.log(`${blank ? 'handed back the name of' : 'renamed'} ${space ? `the space ${machine.id}/${space.id}` : `the session at ${machine.id}/${agent.pane}`}${blank ? '' : ` (${name.length} characters)`}`);
@@ -1453,9 +1460,18 @@ function namesHere(machine) {
   return first?.source.kind === 'local';
 }
 
-// What a session goes by on the page: its tab's name, else the agent's own title.
+// What a session goes by on the page: its pane's label, else its tab's name (unless the tab
+// is shared), else the agent's own title.
 function shownName(agent) {
-  return (agent.tab && !defaultTab(agent.tab.label) && agent.tab.label) || agent.title || '';
+  return agent.label || (agent.tab && !agent.tab.shared && !defaultTab(agent.tab.label) && agent.tab.label) || agent.title || '';
+}
+
+// The sessions a name must differ from: a tab's, those of the other tabs; a pane's, its
+// tab-mates first and then those of the other tabs. `mates` is the tab-mates alone.
+function neighbours(workspace, agent, byPane) {
+  const mates = byPane ? workspace.agents.filter((item) => item.pane !== agent.pane && item.tab?.id === agent.tab?.id) : [];
+  const rest = workspace.agents.filter((item) => item.tab?.id !== agent.tab?.id);
+  return { mates: mates.map(shownName).filter(Boolean), others: [...mates, ...rest].map(shownName).filter(Boolean) };
 }
 
 // The next thing to name: a session that is due, else a space. Null when nothing is.
@@ -1466,11 +1482,19 @@ function nextToName(now) {
       if (nameOnly && !nameOnly.has(`${machine.id}/${workspace.id}`)) continue;
       const seen = new Set();
       for (const agent of workspace.agents) {
-        if (!agent.tab?.id || seen.has(agent.tab.id)) continue;
-        seen.add(agent.tab.id);
-        const key = `${machine.id}/tab/${agent.tab.id}`;
-        const entry = given.get(key);
-        if (mayName(agent.tab.label, entry?.name, defaultTab(agent.tab.label)) && due(entry, agent, now)) return { kind: 'session', machine, workspace, agent, key };
+        if (!agent.tab?.id) continue;
+        if (!seen.has(agent.tab.id)) {
+          seen.add(agent.tab.id);
+          const key = `${machine.id}/tab/${agent.tab.id}`;
+          const entry = given.get(key);
+          if (mayName(agent.tab.label, entry?.name, defaultTab(agent.tab.label)) && due(entry, agent, now)) return { kind: 'session', machine, workspace, agent, key };
+        }
+        // Sessions that share a tab cannot be told apart by it: each is named by its pane.
+        if (agent.tab.shared) {
+          const key = `${machine.id}/pane/${agent.pane}`;
+          const entry = given.get(key);
+          if (mayName(agent.label, entry?.name, !agent.label) && due(entry, agent, now)) return { kind: 'pane', machine, workspace, agent, key };
+        }
       }
     }
   }
@@ -1491,9 +1515,9 @@ function nextToName(now) {
   return null;
 }
 
-// Forget names for tabs and spaces a machine no longer has.
+// Forget names for tabs, panes and spaces a machine no longer has.
 function pruneNames(machine) {
-  const here = new Set(machine.workspaces.flatMap((workspace) => [`${machine.id}/space/${workspace.id}`, ...workspace.agents.filter((agent) => agent.tab?.id).map((agent) => `${machine.id}/tab/${agent.tab.id}`)]));
+  const here = new Set(machine.workspaces.flatMap((workspace) => [`${machine.id}/space/${workspace.id}`, ...workspace.agents.filter((agent) => agent.tab?.id).map((agent) => `${machine.id}/tab/${agent.tab.id}`), ...workspace.agents.map((agent) => `${machine.id}/pane/${agent.pane}`)]));
   let changed = false;
   for (const key of given.keys()) {
     if (key.startsWith(`${machine.id}/`) && !here.has(key)) {
@@ -1504,13 +1528,17 @@ function pruneNames(machine) {
   if (changed) saveNames();
 }
 
-// The label a session's tab or a space carries now, as the last poll saw it.
+// The label a session's tab or pane, or a space, carries now, as the last poll saw it.
 function labelNow(job) {
   const workspace = job.machine.workspaces.find((item) => item.id === job.workspace.id);
   if (!workspace) return null;
   if (job.kind === 'space') return { label: workspace.label, isDefault: defaultSpace(workspace.label, workspace.folder), workspace };
+  if (job.kind === 'pane') {
+    const agent = workspace.agents.find((item) => item.pane === job.agent.pane);
+    return agent ? { label: agent.label ?? '', isDefault: !agent.label, workspace, agent } : null;
+  }
   const agent = workspace.agents.find((item) => item.tab?.id === job.agent.tab.id);
-  return agent ? { label: agent.tab.label, isDefault: defaultTab(agent.tab.label), workspace } : null;
+  return agent ? { label: agent.tab.label, isDefault: defaultTab(agent.tab.label), workspace, agent } : null;
 }
 
 async function nameNext() {
@@ -1527,10 +1555,11 @@ async function nameNext() {
   const looked = (name) => given.set(job.key, { name, seq: job.agent?.seq ?? null, at: Date.now(), sig: job.sig ?? null });
   try {
     let prompt;
-    if (job.kind === 'session') {
+    if (job.kind !== 'space') {
       const screen = await run(['agent', 'read', job.agent.pane, '--source', 'recent', '--lines', '200'], label(job.machine));
-      const others = job.workspace.agents.filter((agent) => agent.tab?.id !== job.agent.tab.id).map(shownName).filter(Boolean);
-      prompt = sessionPrompt({ folder: job.agent.folder, title: job.agent.title, others, current: entry?.name ?? '', screen: screenText(screen) });
+      const { mates, others } = neighbours(job.workspace, job.agent, job.kind === 'pane');
+      const tab = job.agent.tab.named ? job.agent.tab.label : '';
+      prompt = sessionPrompt({ folder: job.agent.folder, title: job.agent.title, others, current: entry?.name ?? '', screen: screenText(screen), mates, tab });
     } else {
       const others = job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label);
       prompt = spacePrompt({ folder: home(job.workspace.folder), sessions: job.names, others, current: entry?.name ?? '' });
@@ -1540,14 +1569,14 @@ async function nameNext() {
     // An answer that is no name (four words, say) is asked for once more, with the reason.
     if (!reply && said.trim()) reply = tidyName(await askModel(`${prompt}\n\nYour answer "${said.trim().split('\n').pop().slice(0, 60)}" is not two or three words of letters and digits. Answer again.`));
     const now2 = labelNow(job);
-    const others = job.kind === 'space' ? job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label) : (now2?.workspace.agents ?? []).filter((agent) => agent.tab?.id !== job.agent.tab.id).map(shownName);
+    const others = job.kind === 'space' ? job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label) : now2 ? neighbours(now2.workspace, now2.agent, job.kind === 'pane').others : [];
     const clash = others.some((other) => other.toLowerCase() === reply.toLowerCase());
     if (!now2 || !mayName(now2.label, entry?.name, now2.isDefault)) {
       // Renamed by the owner, or gone, while the model thought: leave it.
     } else if (!reply || reply === 'NONE' || reply === 'KEEP' || clash || reply === now2.label) {
       looked(entry?.name ?? null);
     } else {
-      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, reply] : ['tab', 'rename', job.agent.tab.id, reply], label(job.machine), 20000);
+      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, reply] : job.kind === 'pane' ? ['pane', 'rename', job.agent.pane, reply] : ['tab', 'rename', job.agent.tab.id, reply], label(job.machine), 20000);
       looked(reply);
       console.log(`named ${where} (${reply.split(' ').length} words)`);
       job.machine.namedAt = Date.now();
