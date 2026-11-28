@@ -527,6 +527,33 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
     }
   });
 
+  // The stores ship on show over the podium, in the world and kept in its depth, without the
+  // sheet's dimming or glow; its light laid on twice (it adds), so with no glow round it it still
+  // reads across the hall. Drawn by `view` into whatever is being drawn, `pixels` high.
+  function drawIdle(view, pixels, occludeBackEdges = false) {
+    const keep = renderer.autoClear;
+    renderer.autoClear = false;
+    projector.root.position.set(0, EMIT_Y, HUB_Z);
+    projector.root.rotation.set(0, 0, 0);
+    projector.root.scale.setScalar(idleSpan);
+    projector.spin.rotation.set(0, idleAngle, 0, 'XYZ');
+    projector.spin.scale.setScalar(1);
+    projector.dust.material.uniforms.uSize.value = pixels * 0.0026 * idleSpan;
+    projector.root.updateMatrixWorld(true);
+    // GreaterDepth lines would also pass behind the TIE's solid doorway jambs.
+    const hidden = occludeBackEdges ? [] : null;
+    if (hidden) projector.spin.traverse((item) => {
+      if (item.isLineSegments && item.visible && item.material.depthFunc === THREE.GreaterDepth) {
+        item.visible = false;
+        hidden.push(item);
+      }
+    });
+    renderer.render(holo, view);
+    renderer.render(holo, view);
+    if (hidden) for (const item of hidden) item.visible = true;
+    renderer.autoClear = keep;
+  }
+
   return {
     // Project a ship by its id, or none. Its callouts follow once it is on show.
     show(id) {
@@ -643,33 +670,19 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
     },
     // Drawn after the world: on the deck into it, keeping its depth; on the stage over the
     // world dimmed. Then the glow over either.
+    // The ship on show drawn into the hall's mirror (mirror.js) as the owner's view draws it with
+    // the sheet shut, seen by `view` in a picture `pixels` high.
+    reflect(view, pixels) {
+      if (mode || !seen() || shown || !projector.current()) return;
+      drawIdle(view, pixels);
+    },
     render(occludeBackEdges = false) {
       if (!mode) {
         // Sheet shut: the stores ship on show stands over the podium in the world, kept in its
         // depth, without the sheet's dimming or glow. Its light is laid on twice (it adds), so
         // with no glow round it it still reads across the hall.
         if (!seen() || shown || !projector.current()) return;
-        const keep = renderer.autoClear;
-        renderer.autoClear = false;
-        projector.root.position.set(0, EMIT_Y, HUB_Z);
-        projector.root.rotation.set(0, 0, 0);
-        projector.root.scale.setScalar(idleSpan);
-        projector.spin.rotation.set(0, idleAngle, 0, 'XYZ');
-        projector.spin.scale.setScalar(1);
-        projector.dust.material.uniforms.uSize.value = renderer.getPixelRatio() * window.innerHeight * 0.0026 * idleSpan;
-        projector.root.updateMatrixWorld(true);
-        // GreaterDepth lines would also pass behind the TIE's solid doorway jambs.
-        const hidden = occludeBackEdges ? [] : null;
-        if (hidden) projector.spin.traverse((item) => {
-          if (item.isLineSegments && item.visible && item.material.depthFunc === THREE.GreaterDepth) {
-            item.visible = false;
-            hidden.push(item);
-          }
-        });
-        renderer.render(holo, camera);
-        renderer.render(holo, camera);
-        if (hidden) for (const item of hidden) item.visible = true;
-        renderer.autoClear = keep;
+        drawIdle(camera, renderer.getPixelRatio() * window.innerHeight, occludeBackEdges);
         return;
       }
       const full = { w: window.innerWidth, h: window.innerHeight };
