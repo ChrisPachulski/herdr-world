@@ -8,9 +8,17 @@ export function known(status) {
   return status in RANK ? status : 'unknown';
 }
 
-// A session's name: the one the owner gave its tab, or else what the agent calls itself.
+// A session's name: the label on its pane, else the one the owner gave its tab (unless the
+// tab holds several sessions, when it would name them all alike), else what the agent calls
+// itself.
 export function nameOf(agent) {
-  return (agent.tab?.named && agent.tab.label) || agent.name || agent.title || agent.kind;
+  return agent.label || (agent.tab?.named && !agent.tab.shared && agent.tab.label) || agent.name || agent.title || agent.kind;
+}
+
+// The name of a tab that several sessions share, when it has one: it says where they are, not
+// what any of them is doing. '' for a session alone in its tab.
+export function sharedTab(agent) {
+  return agent.tab?.shared && agent.tab.named ? agent.tab.label : '';
 }
 
 // The tab a session is in, by its place in Herdr's tab bar. Its name, if the owner gave it

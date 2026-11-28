@@ -4,7 +4,7 @@
 //   node --test world/words.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { strung, strand } from './words.js';
+import { strung, strand, nameOf, sharedTab } from './words.js';
 
 test('strung breaks only after a dot', () => {
   const line = strung(['Standing by 24 min+', 'tab 2', '', 'ctx 19%']);
@@ -29,4 +29,25 @@ test('strand puts each part in a box of its own and keeps a grouped part togethe
   const [line] = node.children;
   assert.equal(line.className, 'strand-line');
   assert.deepEqual(line.children.map((box) => box.children), [['Standing by 4 min+'], ['tab 2'], ['ctx 19%', ' · ', badge]]);
+});
+
+const alone = { label: null, name: 'worker', title: 'Fix the exporter', kind: 'claude', tab: { label: 'Kenny', named: true, shared: false } };
+
+test('a session is named by its pane label, then its tab when it has the tab to itself, then the agent', () => {
+  assert.equal(nameOf({ ...alone, label: 'Merge Lancer' }), 'Merge Lancer');
+  assert.equal(nameOf(alone), 'Kenny');
+  assert.equal(nameOf({ ...alone, tab: { ...alone.tab, named: false, label: '2' } }), 'worker');
+  const bare = { ...alone, tab: { label: '2', named: false, shared: false } };
+  assert.equal(nameOf({ ...bare, name: null }), 'Fix the exporter');
+  assert.equal(nameOf({ ...bare, name: null, title: '' }), 'claude');
+  assert.equal(nameOf({ kind: 'codex' }), 'codex');
+});
+
+test('a tab that several sessions share does not name any of them', () => {
+  const shared = { ...alone, tab: { label: 'Fleet Ship Merges', named: true, shared: true } };
+  assert.equal(nameOf(shared), 'worker');
+  assert.equal(nameOf({ ...shared, label: 'Merge Lancer' }), 'Merge Lancer');
+  assert.equal(sharedTab(shared), 'Fleet Ship Merges');
+  assert.equal(sharedTab(alone), '');
+  assert.equal(sharedTab({ ...shared, tab: { ...shared.tab, named: false } }), '');
 });
