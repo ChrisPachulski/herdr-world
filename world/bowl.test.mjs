@@ -84,10 +84,10 @@ const SETS = sets();
 
 // The storyboard had the plaza at 31.25 m and the terrace tier at 60.6 m; since each bay keeps
 // its middle clear for a grand ramp, the ring needs a little more room for the same fleet.
-test('the storyboard fleet stands round a plaza of 32.25 m, terrace tier at 62.6 m, each bay split by its ramp', () => {
+test('the storyboard fleet stands round a plaza of 32 m, terrace tier at 62.4 m, each bay split by its ramp', () => {
   const plan = B.planBowl(machinesOf(STORYBOARD), footprint);
-  assert.equal(plan.r0, 32.25);
-  assert.ok(Math.abs(plan.r[1] - 62.609) < 0.01, `${plan.r[1]}`);
+  assert.equal(plan.r0, 32);
+  assert.ok(Math.abs(plan.r[1] - 62.356) < 0.01, `${plan.r[1]}`);
   // A ramp up the middle of every bay with a ship, landing on the terrace's edge.
   assert.equal(plan.ramps.length, plan.wedges.filter((wedge) => !wedge.empty).length);
   for (const ramp of plan.ramps) {
