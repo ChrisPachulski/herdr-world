@@ -9,7 +9,19 @@
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" w-planetexpress.mjs <outdir>
 import path from 'node:path';
-import { rep, walkTo, route, until, key, legs, board, closePanel, face, aim, fps } from './common.mjs';
+import { rep, walkTo, route, until, key, legs, board, face, aim, fps } from './common.mjs';
+
+// The seat's card is a fixed-position grid, which has no offsetParent, so the rig's closePanel never
+// sees it open; this one reads the panel's own hidden flag. Escape closes the card and keeps the seat.
+export const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
 
 export const SHIP = 'planetexpress';
 const plan = await import(path.join(process.env.LANE, 'world/ships/planetexpress/plan.js'));
@@ -24,7 +36,7 @@ export const UNDER_NOSE = [0, 0, STAIR.foot + 2.2];
 export const IN_HOLD = [0, H, 4.6];
 export const HOLD_ROUND = [[-0.35, H, 3.3], [-0.6, H, 2.0], [0, H, 1.7]];
 export const UP_COMPANION = [[0, H, COMPANION.foot - 0.1], [0, 0, COMPANION.head - 0.15]];
-export const BACK_WELL = [[-1.25, 0, 0.4], [-1.25, 0, -2.65], [0, 0, -2.95]];
+export const BACK_WELL = [[-1.5, 0, 0.3], [-0.8, 0, 0.3], [-0.8, 0, -2.65], [0, 0, -2.65]];
 export const DOWN_COMPANION = [[0, 0, COMPANION.head - 0.15], [0, H, COMPANION.foot + 0.25], [0, H, 2.6], [0, H, 4.6]];
 
 // A Planet Express ship berthed in this page, on this machine's bay, lending the sessions of a live
@@ -167,18 +179,19 @@ export default async ({ page, wait, shot, press, point }) => {
     }
     return rep(page);
   };
-  const sit = async (label, id, part) => {
+  const sit = async (label, id, part, stay = false) => {
     await worked(`${label}: pointed`, id, part);
     await wait(1800);
     const s = await rep(page);
     await leg(`${label} (${s.sitting})`, { ok: s.sitting === id });
+    if (stay) return;
     const r = await rise();
     return leg(`${label}: stood up`, { ok: !r.sitting });
   };
 
   console.log('berthed in this page', JSON.stringify(await docked(page)));
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch (the way in)', { ok: true }, 'porch');
+  await leg('boarded into the cargo hold', { ok: true }, 'hold');
   await leg('in under the nose to the foot of the stair', await walkTo(page, STAIR_FOOT, { label: 'foot' }), 'porch');
   await face(page, [0, 3.2, DOOR.z], 0.15);
   await wait(900);
@@ -205,12 +218,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await face(page, [-2.45, 1.4, AIRLOCK_Z], 0);
   await wait(800);
   await picture('pe-3-hatch-room');
-  await leg('round the well to the airlock door', await route(page, [[-1.25, 0, -2.65], [-1.9, 0, AIRLOCK_Z]], { label: 'airlock', tol: 0.3 }), 'hatch');
+  await leg('round the well to the airlock door', await route(page, [[-0.8, 0, -2.65], [-0.8, 0, AIRLOCK_Z], [-1.9, 0, AIRLOCK_Z]], { label: 'airlock', tol: 0.3 }), 'hatch');
   await worked('airlock keypad tried', 'hatch-airlock', 'pe-airlock-keypad');
   await wait(1600);
 
   // The passage aft: the closet, the quarters, the engine room.
-  await leg('aft through the hatch room door into the passage', await route(page, [[-1.25, 0, -2.65], [0, 0, -2.65], [0, 0, -4.1]], { label: 'passage', tol: 0.3 }), 'passage');
+  await leg('aft through the hatch room door into the passage', await route(page, [[-0.8, 0, -2.65], [0, 0, -2.65], [0, 0, -4.1]], { label: 'passage', tol: 0.3 }), 'passage');
   await face(page, [0, 1.6, -7.0], 0);
   await wait(800);
   await picture('pe-4-passage');
@@ -223,7 +236,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('into the crew quarters', await route(page, [[-0.5, 0, -4.1], [-1.6, 0, -4.1]], { label: 'quarters', tol: 0.25 }), 'quarters');
   await leg('out of the crew quarters', await walkTo(page, [0, 0, -4.1], { label: 'quarters out', tol: 0.3 }), 'passage');
   await leg('into the engine room', await route(page, [[0, 0, -5.0], [0, 0, -5.9]], { label: 'engine', tol: 0.3 }), 'engine');
-  await route(page, [[0.6, 0, -5.4]], { label: 'engine door', tol: 0.3 });
+  await route(page, [[0.6, 0, -6.1]], { label: 'engine door', tol: 0.3 });
   await face(page, [-0.6, 1.0, -7.6], 0);
   await wait(800);
   await picture('pe-5-engine');
@@ -232,7 +245,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(1600);
   await worked('engine pilot light turned up', 'engine-pilot', 'pe-pilot-light');
   await wait(1400);
-  await leg('out of the engine room and forward to the hatch room', await route(page, [[0, 0, -5.0], [0, 0, -2.65], [-1.25, 0, -2.65], [-1.25, 0, 0.4], [-1.5, 0, 1.75]], { label: 'forward', tol: 0.3 }), 'corridor');
+  await leg('out of the engine room and forward to the hatch room', await route(page, [[0, 0, -5.0], [0, 0, -2.65], [-0.8, 0, -2.65], [-0.8, 0, 0.3], [-1.5, 0, 0.3], [-1.5, 0, 1.75]], { label: 'forward', tol: 0.3 }), 'corridor');
 
   // The hall: the game room, the galley, the bridge.
   await face(page, [-0.6, 1.6, 6.0], 0);
@@ -244,11 +257,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await worked('board game dealt', 'lounge-tv', 'lounge-game');
   await wait(1200);
   await picture('pe-7-game-room');
-  await leg('to the bench', await route(page, [[1.85, 0, 2.0]], { label: 'bench', tol: 0.3 }), 'lounge');
-  await sit('sat on the bench', 'lounge-couch', 'lounge-couch');
-  await worked('board game played on', 'lounge-tv', 'lounge-game');
+  await leg('to the bench', await route(page, [LAYOUT.lounge.couch.stand], { label: 'bench', tol: 0.3 }), 'lounge');
+  await sit('sat on the bench', 'lounge-couch', 'lounge-couch', true);
+  await worked('board game played on', 'lounge-tv', 'lounge-game', { stand: false });
   await wait(800);
-  await worked('board game packed away', 'lounge-tv', 'lounge-game');
+  await worked('board game packed away', 'lounge-tv', 'lounge-game', { stand: false });
+  await rise();
   await leg('out of the game room', await route(page, [[1.4, 0, 2.5], [0.1, 0, 2.5]], { label: 'game out', tol: 0.3 }), 'corridor');
   await leg('into the galley', await route(page, [[-0.5, 0, 3.0], [-0.5, 0, 5.3], [1.4, 0, 5.3]], { label: 'galley', tol: 0.3 }), 'galley');
   await face(page, [2.75, 1.4, 5.0], 0);
@@ -257,7 +271,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('out of the galley', await route(page, [[1.4, 0, 5.3], [-0.3, 0, 5.3]], { label: 'galley out', tol: 0.3 }), 'corridor');
 
   // The bridge.
-  await leg('forward through the bridge door', await route(page, [[-0.5, 0, 5.3], [0, 0, 6.0], [0, 0, 7.4]], { label: 'bridge', tol: 0.3 }), 'bridge');
+  await leg('forward through the bridge door', await route(page, [[-0.5, 0, 5.3], [0, 0, 6.0], [0.4, 0, 6.75], [1.15, 0, 7.0], [1.15, 0, 7.9]], { label: 'bridge', tol: 0.3 }), 'bridge');
   await leg('round the bridge', await route(page, [[-1.3, 0, 8.0], [-1.3, 0, 8.8], [-1.3, 0, 8.0], [1.3, 0, 8.0], [1.3, 0, 8.8], [0, 0, 7.6]], { label: 'bridge round', tol: 0.3 }), 'bridge');
   await face(page, [0, 1.2, 14], 0);
   await wait(800);
@@ -307,10 +321,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('stood up from the helm', { ok: !stood.sitting });
 
   // Back through the ship and out.
-  await leg('out of the bridge', await route(page, [[0, 0, 7.4], [0, 0, 5.8], [-0.5, 0, 5.0], [-1.0, 0, 3.0], [-1.5, 0, 1.4]], { label: 'bridge out', tol: 0.3 }), 'corridor');
+  await leg('out of the bridge', await route(page, [[1.15, 0, 7.9], [1.15, 0, 7.0], [0.4, 0, 6.75], [0, 0, 6.0], [0, 0, 5.8], [-0.5, 0, 5.0], [-1.0, 0, 3.0], [-1.5, 0, 1.4]], { label: 'bridge out', tol: 0.3 }), 'corridor');
   await leg('round the well to the companionway', await route(page, BACK_WELL, { label: 'back well', tol: 0.3 }), 'hatch');
   await leg('down the companionway into the hold', await route(page, DOWN_COMPANION, { label: 'down', tol: 0.3 }), 'hold');
   // Walking up to the doors opens them; shut them with the button, then open them with it again.
+  // The doors may still be sliding from the owner's approach: let them settle before the button is used.
+  await until(page, (r) => r.ajar <= 0.01 || r.ajar >= 0.99, 8000);
   if ((await rep(page)).ajar > 0.5) {
     await worked('door button shuts the stair doors again', 'stair-door', 'pe-stair-button');
     const again = await until(page, (r) => r.ajar <= 0.01, 8000);

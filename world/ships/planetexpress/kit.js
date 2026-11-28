@@ -89,6 +89,16 @@ export const SOURCE = {
   gameBlue: '#3E5FBF',                              // the game room (38)
   keypad: '#D9D24A',                                // the doors' keypads
 };
+export const HULL_PAINT = { hull: PAL.mucus, plate: '#4FB57E', dark: '#34423B', rough: 0.45 };
+export const LANDING = {
+  tread: '#737B78',
+  edge: '#36433E',
+  skid: '#187B52',
+  sleeve: '#C3C692',
+  rod: '#444D4A',
+  cradle: '#5A5671',
+  bearing: '#30323E',
+};
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
 
 // A fixed scatter: the same number every time for the same i.
