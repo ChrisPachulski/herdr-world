@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
+import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -435,6 +435,34 @@ test('a claim is taken for its space when the ship is free, and refused when ano
   assert.deepEqual(out.map((item) => item.done), ['taken', 'refused', 'waiting', 'expired']);
   assert.equal(kept.w2.ship, 'tardis');
   assert.equal(kept.w2.system, 'b');
+});
+
+test('a claim that names a machine is for that machine alone, and one that names none is for the local machine', () => {
+  const now = 1000000;
+  const all = [
+    { workspace: 'w1', ship: 'tardis', at: now },
+    { workspace: 'w1', ship: 'halo', at: now, machine: 'alpha' },
+    { workspace: 'w1', ship: 'ranger', at: now, machine: 'bravo' },
+  ];
+  assert.deepEqual(claimsFor(all, 'alpha', true).map((claim) => claim.ship), ['tardis', 'halo']);
+  assert.deepEqual(claimsFor(all, 'bravo', false).map((claim) => claim.ship), ['ranger']);
+  assert.deepEqual(claimsFor(all, 'charlie', false), []);
+  // The deputy applies a claim for a machine it berths by rule to that machine's own pairings.
+  const remote = { w1: { ship: 'halo', label: 'b', system: 'b' } };
+  const ships = ['tardis', 'halo', 'endurance', 'ranger'];
+  const out = applyClaims(remote, claimsFor(all, 'bravo', false), ['w1'], ships, now);
+  assert.deepEqual(out.map((item) => item.done), ['taken']);
+  assert.equal(remote.w1.ship, 'ranger');
+});
+
+test('a ship picked for a space on a machine with no bridge stands against the deputy\'s own pick until it takes the claim', () => {
+  const kept = { w5: { ship: 'tardis', label: 'new', system: 'new' } };
+  const deputy = { w5: { ship: 'endurance', label: 'new', system: 'new' } };
+  adopt(kept, deputy, ['w5'], ['tardis', 'endurance'], { w5: 'tardis' });
+  assert.equal(kept.w5.ship, 'tardis');
+  // Once the deputy shows the claimed ship the hold is dropped, and its pairing is taken as it stands.
+  adopt(kept, { w5: { ship: 'tardis', label: 'new', system: 'new' } }, ['w5'], ['tardis', 'endurance']);
+  assert.equal(kept.w5.ship, 'tardis');
 });
 
 test('a ship is never berthed where it and the ship in front or behind cannot both stand', () => {

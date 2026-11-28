@@ -14,7 +14,8 @@
 // Every machine's spaces are berthed by the bridge on that machine, where one runs (`bridge`
 // in fleet.json). The other bridges read its pairings over ssh, the link Herdr itself uses,
 // and a ship picked for a new space on another machine's page is sent to it as a claim.
-// Where no such bridge answers, a bridge berths that machine's spaces by its own rule.
+// Where no such bridge answers, a bridge berths that machine's spaces by its own rule, and a
+// machine with no bridge of its own has its claims sent to the bridge that berths it instead.
 //
 // Environment: PORT (default 4180), HERDR_BIN (default "herdr"), HERDR_WORLD_FLEET (another
 // fleet file to read in place of fleet.json, for looking at ships that are not docked),
@@ -467,8 +468,16 @@ export function adopt(kept, told, ids, ships, held = {}) {
   }
 }
 
-// Give the ships other bridges have claimed for new spaces on this machine. A claim is
-// { workspace, ship, slot, at }, `slot` the berth the other bridge chose. One is taken
+// Of the claims left here, those for one machine this bridge berths. A claim names the machine
+// its space is on, or names none and is for this bridge's own machine (`local`), as a claim
+// from the bridge of a machine that has one always is. A machine with no bridge of its own
+// has its claims sent to the bridge that berths it, so they arrive here naming it.
+export function claimsFor(claims, id, local) {
+  return claims.filter((claim) => (claim.machine ?? (local ? id : null)) === id);
+}
+
+// Give the ships other bridges have claimed for new spaces on a machine. A claim is
+// { workspace, ship, slot, at, machine? }, `slot` the berth the other bridge chose. One is taken
 // when its space is here, the ship is in the fleet and no other space here holds it; it
 // keeps the berth it was claimed with if no other ship here stands there, and is given one
 // by pair() if not. One is dropped when it is taken, refused, or has waited longer than
@@ -485,13 +494,15 @@ export function applyClaims(kept, claims, ids, ships, now = Date.now()) {
   });
 }
 
-// The claims other bridges have left here, each in a file of its own.
+// The claims other bridges have left here, each in a file of its own. A claim for a machine
+// with no bridge of its own is filed as machine--workspace, which no workspace id can be.
 function readClaims() {
   try {
     return readdirSync(claimDir).filter((name) => name.endsWith('.json')).flatMap((name) => {
       try {
         const claim = JSON.parse(readFileSync(path.join(claimDir, name), 'utf8'));
-        return ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
+        const named = claim.machine === undefined || (typeof claim.machine === 'string' && ID.test(claim.machine));
+        return named && ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
       } catch {
         return [];
       }
@@ -674,17 +685,22 @@ async function readTold(machine) {
   publish();
 }
 
-// Ask another machine's bridge to berth a new space there with the ship the owner picked,
-// on the berth this bridge chose for it.
+// Ask the bridge that berths another machine to berth a new space there with the ship the owner
+// picked, on the berth this bridge chose for it: the machine's own bridge, or for a machine
+// with none, the deputy whose pairings this bridge shows for it.
 async function sendClaim(machine, workspace, ship, slot) {
-  if (!ownBridge(machine) || !ID.test(workspace) || !ID.test(ship)) return;
+  const keeper = ownBridge(machine) ? machine : deputyFor(machine);
+  if (!keeper || !ID.test(machine.id) || !ID.test(workspace) || !ID.test(ship)) return;
+  const through = keeper === machine ? null : machine.id;
   claimed.set(`${machine.id}/${workspace}`, { ship, at: Date.now() });
-  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now() });
+  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now(), ...(through && { machine: through }) });
+  const file = through ? `${through}--${workspace}` : workspace;
+  const whose = through ? `${keeper.id}'s bridge, which berths it` : `${machine.id}'s own bridge`;
   try {
-    await ssh(machine.source.target, `mkdir -p ~/.config/herdr-world/claims && printf '%s\n' '${body}' > ~/.config/herdr-world/claims/${workspace}.json`);
-    console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${machine.id}'s own bridge`);
+    await ssh(keeper.source.target, `mkdir -p ~/.config/herdr-world/claims && printf '%s\n' '${body}' > ~/.config/herdr-world/claims/${file}.json`);
+    console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${whose}`);
   } catch (error) {
-    console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with its own bridge, so it may berth that space elsewhere: ${error.message}`);
+    console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with ${whose}, so it may berth that space elsewhere: ${error.message}`);
   }
   machine.nextTold = Date.now() + 5000;
 }
@@ -694,8 +710,9 @@ function berth(machine) {
   const kept = (berths[machine.id] ??= Object.create(null));
   const before = JSON.stringify(kept);
   const ids = machine.workspaces.map((workspace) => workspace.id);
-  if (machine.source.kind === 'local') {
-    for (const { claim, done } of applyClaims(kept, readClaims(), ids, POOL)) {
+  const local = machine.source.kind === 'local';
+  if (local || (machine.bridge !== true && !deputyFor(machine))) {
+    for (const { claim, done } of applyClaims(kept, claimsFor(readClaims(), machine.id, local), ids, POOL)) {
       if (done === 'waiting') continue;
       if (done !== 'expired') console.log(`${done === 'taken' ? 'took' : 'refused'} a claim of ${claim.ship} for ${machine.id}/${claim.workspace}`);
       try {
@@ -705,18 +722,35 @@ function berth(machine) {
       }
     }
   }
+  // A claim for a machine this bridge does not berth is never applied here; it is cleared
+  // once it is twice as old as any claim is kept waiting.
+  if (local) {
+    for (const claim of readClaims()) {
+      if (Date.now() - claim.at <= 2 * CLAIM_LIFE) continue;
+      try {
+        unlinkSync(path.join(claimDir, claim.file));
+      } catch {
+        // Gone already.
+      }
+    }
+  }
   const theirs = told.get(machine.id);
-  if (ownBridge(machine) && isFresh(theirs)) {
+  const heldFor = (told) => {
     const held = {};
     for (const [key, claim] of claimed) {
       const [owner, id] = key.split('/');
       if (owner !== machine.id) continue;
-      if (Date.now() - claim.at > CLAIM_LIFE || theirs.kept[id]?.ship === claim.ship) claimed.delete(key);
+      if (Date.now() - claim.at > CLAIM_LIFE || told[id]?.ship === claim.ship) claimed.delete(key);
       else held[id] = claim.ship;
     }
-    adopt(kept, theirs.kept, ids, POOL, held);
-  } else if (deputyFor(machine)) {
-    adopt(kept, told.get(deputyFor(machine).id).all?.[machine.id] ?? {}, ids, POOL);
+    return held;
+  };
+  const deputy = deputyFor(machine);
+  if (ownBridge(machine) && isFresh(theirs)) {
+    adopt(kept, theirs.kept, ids, POOL, heldFor(theirs.kept));
+  } else if (deputy) {
+    const said = told.get(deputy.id).all?.[machine.id] ?? {};
+    adopt(kept, said, ids, POOL, heldFor(said));
   }
   const { taken, yieldTo } = heldElsewhere(machine.id);
   pair(POOL, machine.workspaces, kept, KNOWN, { taken, yieldTo, slots: bayOf(machine), sizes: SIZES }).forEach((ship, i) => {
