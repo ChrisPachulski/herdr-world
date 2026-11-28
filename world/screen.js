@@ -1,7 +1,10 @@
 // Turns a coding agent's terminal screen into something a person can read: what the owner
 // said, what the agent said, what it did, and what it is doing now, with the terminal's
 // own furniture (input box, status lines, rules) taken out. It knows how Claude Code
-// lays out its screen. A screen it does not recognise comes back as cleaned plain text.
+// lays out its screen, down to a pane only a few dozen columns wide, where Claude Code
+// breaks its own lines (a tool call, the spinner, a sentence, even a long word) and the
+// pieces have to be put back together. A screen it does not recognise comes back as
+// cleaned plain text.
 const RULE = /^\s*[─━╌]{10,}\s*$/;
 const SOLID = /^\s*[─━]{10,}\s*$/;                 // the top of a dialog; a dashed rule only divides one
 const LOGO = /[▐▛▜▝▘█]/;                             // the banner an agent prints when it starts
@@ -16,6 +19,18 @@ const ENDED = new RegExp(`^${MARK}\\s+\\S+ for (.+?) · done (.+)$`);
 const SPIN = new RegExp(`^${MARK}\\s+\\S+…\\s*\\((.*)\\)\\s*$`);
 const RECAP = /^※\s*recap:\s*(.*)$/i;
 const FURNITURE = /│|· \/restart|^\s*git \d+ dirty|^\s*⏵|^\s*\[[A-Z]+\]|auth-health:/;
+// The first of the owner's status rows; a narrow pane breaks them into several.
+const STATUSROW = /^git \d+(?: dirty|\s+│)/;
+// Where the spinner starts, though its closing bracket may be lines away.
+const SPINNING = new RegExp(`^${MARK}\\s+\\S+…\\s*\\(`);
+// What the agent prints in place of output it has folded away.
+const FOLDED = /^\s*… \+\d+ lines?/;
+// The agent's hints, which are not part of what it said.
+const FOLD = /\s*\((?:ctrl\+\w to |disable recaps|turn off recaps)[^)]*\)/g;
+// What a break in the middle of a word can leave at its edge: the end of a path or a name.
+const NAMED = /[/._:'"…)\],-]/;
+// A line that goes on from the one above, as the rest of a tool call does.
+const CARRIED = (line) => /^\s{3,}[^\s⎿]/.test(line) && !FOLDED.test(line);
 const BAR = /^\s*│ ?/;                              // the bar down the left of a quoted command
 const BORDER = /^[\s╭╮╰╯┌┐└┘├┤┬┴┼─━╌│]+$/;          // a line that is nothing but the edge of a box
 const BOXED = /^\s*│\s?(.*?)\s*│?\s*$/;             // a line inside a box, such as a notice the agent has put up
@@ -57,6 +72,26 @@ export function meterOf(text) {
   return { tag: head[1] ?? '', model: head[2].trim(), project, gauges, mode: listed[0] ?? '', extras: listed.slice(1) };
 }
 
+// How wide the pane is: the rules that draw the input box span it. A screen with no rule
+// is measured by its widest line.
+function paneWidth(lines) {
+  const rules = lines.filter((line) => RULE.test(line)).map((line) => line.length);
+  return Math.max(0, ...(rules.length ? rules : lines.map((line) => line.length)));
+}
+
+// What goes between a line the pane broke and the line that carries on from it. Claude
+// Code breaks at a space, which it drops, and breaks a word of its own only when the word
+// is longer than a row. A line that fills its row and a word that follows it look the
+// same either way, so a break is taken as mid-word only when the line above reached the
+// width (give or take a column), the pieces on either side add up to more than a row
+// holds, and what carries on looks like the end of a path or a name, not a plain word.
+function glue(text, prev, next, width) {
+  const row = width - (next.length - next.trimStart().length);
+  const head = text.split(/\s/).pop();
+  const tail = next.trim().split(/\s/)[0];
+  return width && prev.length >= width - 1 && head.length + tail.length > row && NAMED.test(head) && NAMED.test(tail) ? '' : ' ';
+}
+
 // Some screens carry a second column (a diff, a file list) to the right of a vertical rule
 // that runs the whole height. Only the left column is the conversation.
 function leftColumn(lines) {
@@ -83,6 +118,11 @@ function body(lines) {
   }
   const logo = lines.findLastIndex((line, i) => i < cut && LOGO.test(line));
   const kept = lines.slice(logo + 1, cut);
+  // The owner's status rows sit under the conversation and, in a narrow pane, run to
+  // several lines that no pattern catches one by one. Nothing from the first of them on is
+  // the agent's.
+  const rows = kept.findIndex((line, i) => i >= kept.length - 8 && STATUSROW.test(line));
+  if (rows >= 0) kept.length = rows;
   while (kept.length && (!kept[kept.length - 1].trim() || FURNITURE.test(kept[kept.length - 1]))) kept.pop();
   return kept;
 }
@@ -99,7 +139,9 @@ export function topicOf(view) {
 // cut out of the conversation: what the agent wants to do comes back as `wants`, and the
 // reason it has to ask, when the dialog gives one, as `why`.
 export function digest(text, question) {
-  let lines = body(leftColumn(text.replace(/\s+$/, '').split('\n')).map((line) => line.replace(/\s+$/, '')));
+  const screen = leftColumn(text.replace(/\s+$/, '').split('\n')).map((line) => line.replace(/\s+$/, ''));
+  const width = paneWidth(screen);
+  let lines = body(screen);
   let wants = '';
   let why = '';
   if (question) {
@@ -137,7 +179,20 @@ export function digest(text, question) {
     open = { kind, text: words, more: 0 };
     items.push(open);
   };
-  for (const line of lines) {
+  // The lines after lines[at] that carry on from it, while `unfinished` says the text so far
+  // is not whole, joined the way the pane broke them. Gives the text and the last line used.
+  const carry = (at, words, unfinished, goes, room) => {
+    let end = at;
+    while (unfinished(words) && end - at < room && end + 1 < lines.length && goes(lines[end + 1])) {
+      words += glue(words, lines[end], lines[end + 1], width) + lines[end + 1].trim();
+      end += 1;
+    }
+    return { words, end };
+  };
+  // A tool call is whole when its brackets close; a long one is broken over several lines.
+  const unclosed = (words) => !words.endsWith(')') || (words.match(/\(/g) ?? []).length > (words.match(/\)/g) ?? []).length;
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at];
     let hit;
     if (!line.trim() || RULE.test(line) || BORDER.test(line)) {
       open = null;
@@ -146,35 +201,48 @@ export function digest(text, question) {
       add('other', hit[1].replace(/^(?:│\s*)+/, ''));
       open = null;
     } else if ((hit = line.match(RECAP))) {
-      add('recap', hit[1].replace(/\s*\(disable recaps in \/config\)/, ''));
+      add('recap', hit[1]);
     } else if ((hit = line.match(ENDED))) {
       add('ended', `Finished ${hit[2]}, after ${hit[1]}`);
       open = null;
-    } else if ((hit = line.match(SPIN))) {
+    } else if (SPINNING.test(line) && (hit = carry(at, line, (words) => !SPIN.test(words), (next) => next.trim() && !RULE.test(next), 4).words.match(SPIN))) {
+      // The spinner closes the conversation: what is under it is the agent's tip and the
+      // owner's status rows.
       spin = hit[1].split('·')[0].trim();
-      open = null;
+      break;
     } else if ((hit = line.match(YOU))) {
       add('you', hit[1]);
     } else if ((hit = line.match(SAID))) {
-      const tool = hit[1].match(TOOL);
+      let words = hit[1];
+      if (TOOL.test(words)) {
+        const call = carry(at, words, unclosed, CARRIED, 40);
+        words = call.words;
+        at = call.end;
+      }
+      const tool = words.match(TOOL);
       if (tool) add('did', `${TOOLS[tool[1]] ?? tool[1]}: ${tool[2]}`);
-      else add(ASIDE.test(hit[1]) ? 'did' : 'said', hit[1]);
+      else add(ASIDE.test(words) ? 'did' : 'said', words);
     } else if ((hit = line.match(RESULT))) {
       if (/^Interrupted/.test(hit[1])) {
         add('note', 'Interrupted. It is waiting to be told what to do instead.');
         open = null;
       } else if (open && open.kind === 'did') {
         open.more += 1;
+      } else if (/^\$ /.test(hit[1])) {
+        // The command a tool is running, broken over lines like a call.
+        const echo = carry(at, hit[1], () => true, CARRIED, 12);
+        add('did', echo.words);
+        at = echo.end;
       } else {
         add('did', hit[1]);
       }
     } else if (/^\s{2,}\S/.test(line)) {
-      const words = line.trim().replace(/\s*\(ctrl\+\w to [^)]*\)/, '');
+      const words = line.trim();
       const prior = items[items.length - 1];
       if (open && open.kind === 'did') {
         open.more += 1;
       } else if (open) {
-        open.text += `${LIST.test(line) ? '\n' : ' '}${line.trim()}`;
+        open.text += (LIST.test(line) ? '\n' : glue(open.text, lines[at - 1], line, width)) + line.trim();
       } else if (!prior) {
         add('said', words);            // the rest of a message whose start has scrolled off the top
       } else if (prior.kind === 'said') {
@@ -189,6 +257,7 @@ export function digest(text, question) {
       add('other', line.trim());
     }
   }
+  for (const item of items) if (item.kind !== 'you') item.text = item.text.replace(FOLD, '').trim();
   const known = items.filter((item) => ['you', 'said', 'did', 'recap', 'ended'].includes(item.kind)).length;
   const last = [...items].reverse().find((item) => item.kind === 'did');
   return {

@@ -1,0 +1,107 @@
+⏺ Bash(pgrep -fl "node --test" | head)
+  ⎿  (No output)
+
+  Thought for 2s (ctrl+o to expand)
+
+⏺ Bash(cd '/Users/owner/herdr-ships/ranger/wt' &&
+      rg -n "sightDepth" world)
+  ⎿  world/floorplan.js:299:// up to `depth` do
+     orways deep. The plan can set the default
+     with `sightDepth`.
+     … +6 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to
+     /Users/owner/herdr-world
+
+⏺ Bash(bash '/Users/owner'/herdr-ships/fleet.sh
+      merge ranger)
+  ⎿  [gitleaks] skipped: GitHub shows no one bu
+     t the owner on this repo
+     [commit-rules] secret scan skipped: GitHub
+     … +14 lines (ctrl+o to expand)
+
+  Thought for 2s (ctrl+o to expand)
+
+⏺ Bash(printf %s '2026-11-28 05:50 driver-2 ranger
+      wf_2d8679f0-0ee live 4.5 build 6.3 merged
+      54e9b21 (fixed bowl.test plaza 32.25->32 for
+      the smaller Ranger; rollout F…)
+  ⎿  (No output)
+
+⏺ Bash(bash '/Users/owner'/herdr-ships/fleet.sh
+      claim driver-2)
+  ⎿  none
+
+⏺ Bash(bash '/Users/owner'/herdr-ships/fleet.sh
+      status)
+  ⎿  falcon         4770  -        -     wf_e8c
+     8df56-d00  merged c59a05d
+     tie            4771  -        -     wf_02b
+     … +49 lines (ctrl+o to expand)
+
+⏺ Bash(printf %s '2026-11-28 05:50 driver-2: queue
+      empty
+      ' >>
+      '/Users/owner'/herdr-ships/driver-log.md)
+  ⎿  (No output)
+
+  Thought for 9s, read 1 file (ctrl+o to expand)
+
+⏺ Ranger is merged as 54e9b21, and the fleet queue
+  is empty. fleet.sh claim driver-2 printed none,
+  and I logged "driver-2: queue empty" in
+  ~/herdr-ships/driver-log.md.
+
+  Blocked on me
+  Nothing.
+
+  Changed
+  - Score: the rebuilt Ranger scored 6.3, up from
+    4.5 for the live ship. Walk and check passed.
+  - One failing shared test, now fixed:
+    world/bowl.test.mjs expected a 32.25 m plaza.
+    The rebuilt Ranger is smaller in sizes.json, so
+    the hall now works out to a 32 m plaza and a
+    62.36 m terrace. I updated the test to those
+    values; nothing else in the code hard-codes the
+    old numbers.
+  - Shared code change: world/floorplan.js lets a
+    ship set how many doorways deep its rooms are
+    drawn (sightDepth). Only ranger.js sets it
+    (to 3), so other ships are unchanged. It went in
+    with the test fix as its own commit.
+  - Merge checks: check passed and the full suite
+    ran 1144 tests with 0 failures. The bridge is
+    answering, and Southgate and the Eastern
+    Exchange both have the new Ranger.
+  - Not fixed this round: 13 of the judges' must-fix
+    items, saved in followup/ranger.fixes.json for
+    the next round.
+
+  Found
+  - The Northgate rollout failed: "Northgate has no
+    world/ships/ranger.js, want 73 lines". I'm not
+    allowed to touch remote machines, so it's only
+    in my log line. Should the fleet lead rerun the
+    Northgate rollout?
+  - The round's walk now presses AUTO-DOCK and
+    DETACH standing up, because they can't be
+    pointed at from the pilot's seat. That matches
+    the original walk, and no owner item asks for
+    seated reach. Do you want those two controls
+    reachable while seated?
+
+✻ Cooked for 1d 12h 40m · done 5:50 AM
+
+※ recap: As fleet driver-2, I took ships through
+  their rework rounds until the queue emptied;
+  Ranger was the last, merged at 6.3, up from 4.5.
+  Next, decide whether to rerun the failed Northgate
+  rollout of Ranger. (turn off recaps in /config)
+git 1 dirty · last    │ MS365     │ fleet 3     [-]
+commit 0m            EXPIRED     running
+
+────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────
+  [UNMETERED] Opus 5.5 high │ herdr-world │ ctx 7…
+  ⏵⏵ bypass permissions on (shift+tab to cycle) ·
