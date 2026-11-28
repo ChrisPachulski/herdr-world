@@ -89,7 +89,7 @@ const INSIDE = [
   { n: '36', stand: [0, HY, 3.0], eye: [0.65, HY + 1.57, 3.48], look: [1.95, HY + 1.33, 3.53], fov: 60, note: 'hold ribs, dome lamp and stacked crates' },
   { n: '37', stand: [0, HY, 3.0], eye: [0, HY + 1.2, 2.6], look: [-1.25, HY + 0.2, 3.2], fov: 55 },
   { n: '38', stand: [1.25, 0, 2.5], eye: [0.93, 1.75, 2.5], look: [3.0, 0.7, 2.5], fov: 74, note: 'the game room' },
-  { n: '39', stand: [1.25, 0, 5.25], eye: [0.91, 1.42, 5.53], look: [2.78, 1.1, 4.91], fov: 73, note: 'galley table, bench and live window' },
+  { n: '39', stand: [1.25, 0, 5.25], eye: [0.91, 1.42, 5.53], look: [2.78, 1.1, 4.91], fov: 73, note: 'galley table and bench under the hull\'s two portholes' },
   { n: '40', stand: [1.25, 0, 2.5], eye: [0.86, 1.36, 2.22], look: [3.1, 1.02, 2.22], fov: 82, note: 'blue panel banks, table and central passage' },
 ];
 
