@@ -210,7 +210,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         pool.push(light);
       }
     }
-    const controls = (spec.interior.controls ?? []).map((control) => ({ control, object: within.getObjectByName(control.part) ?? null, state: { on: false, count: 0 } }));
+    const controls = (within.userData.controls ?? spec.interior.controls ?? []).map((control) => ({ control, object: within.getObjectByName(control.part) ?? null, state: { on: false, count: 0 } }));
     const marker = glow(within, '#FFE6B0', 0.5, 0, -100, 0, 0.55);
     marker.visible = false;
     const windows = createWindows(within, { reuseBerthShadows: spec.interior.reuseBerthShadows });
@@ -747,6 +747,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // The helm's seat, the one the ship is flown from: { eye, look, helm, stand }, or null for a
   // ship flown from anywhere in its room (the TARDIS).
   function helmSeat() {
+    if (ship?.room) return ship.room.controls.find(({ control }) => control.act === 'sit' && control.seat?.helm)?.control.seat ?? null;
     return (ship?.spec.interior?.controls ?? []).find((control) => control.act === 'sit' && control.seat?.helm)?.seat ?? null;
   }
 
