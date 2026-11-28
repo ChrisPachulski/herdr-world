@@ -198,7 +198,7 @@ function frame(now) {
   readyHangar(now);
   voyage.prerender(renderer);
   renderer.render(voyage.scene() ?? scene, camera);
-  podium.render();
+  podium.render(voyage.here()?.ship === 'tie');
   if (glowing && !voyage.scene() && !podium.mode()) glow.render();
 }
 

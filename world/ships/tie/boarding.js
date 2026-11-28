@@ -1,7 +1,6 @@
 // The boarding tube from inside: the fixed housing at the head of the gantry and the arm run out
-// of it over the ball, dressed as the Death Star corridor the pilots walk to their fighters down
-// (31): dark grey walls in banded panels over a dark kick plate, columns of stacked white rounded
-// light bars standing on the walls, round red lamps in black square housings at head height, ribbed
+// of it over the ball. Berth equipment with dark grey walls in banded panels over a dark kick
+// plate, columns of stacked white light bars, round red lamps in black square housings at head height, ribbed
 // frames every half metre or so, a plain dark ceiling, black floor grating. At the after end the
 // doorway onto the platform and the inside of the sliding door, with its control panel beside it;
 // where the arm leaves the housing a heavy collar; along each side of the arm a slit viewport of
@@ -29,7 +28,7 @@ import { THREE, std, basic, glow, sign, canvasTex, text } from '../../../storybo
 import { between } from '../stock.js';
 import { doors as hullDoors } from './gantry.js';
 import { surfaces, lit, batch, imperialPanel, lampRow, lightBars, hash, PAL, FACE } from './kit.js';
-import { TUBE, DECK, LIP, HATCH, ARM, HOUSING, DOOR, TIMING, LANDING, PILOT } from './plan.js';
+import { TUBE, DECK, LIP, HATCH, ARM, HOUSING, DOOR, TIMING, LANDING, LADDER_APPROACH, PILOT } from './plan.js';
 
 export const AREAS = [TUBE];
 export const DOORWAYS = [];
@@ -65,7 +64,7 @@ const RIBS = {
 // clear of the door's and the seal's panels; their widths in the housing and the arm, and their
 // foot and head over the floor. In the arm one column each side, aft of the slits.
 const BARS = { housing: [[-3.18, [-1, 1]], [-2.08, [-1]]], arm: [[-1.47, [-1, 1]]], wide: [0.26, 0.17], foot: 0.32, head: 1.92 };
-// The round red wall lamps in their black square housings, at head height, either side (31).
+// The round red wall lamps in their black square housings, at head height, either side.
 const WALL_LAMPS = { at: [-3.68, -2.62], y: 1.78, box: 0.17, lens: 0.055 };
 // The tube's two lights: the cold white of the light-bar columns, and the red lamp over the hatch.
 const STRIP = { white: 2.6, reach: 6.0, decay: 1.6, z: -2.4, y: 1.4 };
@@ -537,9 +536,14 @@ export const controls = [
 const LENS = new THREE.Color(PAL.red);
 // The hatch lamp pulses while the way in is moving (the arm running out or back, the lid
 // swinging) and burns steady otherwise.
-export function idle(t, own, drive = {}) {
+export function idle(t, own, drive = {}, room = {}) {
   if (!own?.lamp) return;
   own.pick.visible = drive.zone === undefined || drive.zone === 'tube';
+  // Direct boarding puts the owner in the housing with the berth door shut. Open the room lid
+  // at the ladder on that route too. The cockpit owns the request when climbing from below.
+  const climbing = drive.phase === 'docked' && drive.zone === 'tube' && drive.feet?.z >= LADDER_APPROACH;
+  if (room.cockpit && (climbing || own.climbing)) room.cockpit.climbing = climbing;
+  own.climbing = climbing;
   const ajar = drive.ajar ?? 0;
   if (own.ajar !== null && Math.abs(ajar - own.ajar) > 1e-5) own.until = t + 0.25;
   own.ajar = ajar;
@@ -550,16 +554,34 @@ export function idle(t, own, drive = {}) {
 }
 
 // The way in, as the doors open (ajar 0 shut to 1 open): with the hull's parts, the arm runs out,
-// its seal lowers, the door slides down and the hatch lid swings up (hull.js, by plan.js TIMING);
-// with the room's, the inside of the door slides down with the door. Handed either the hull's
-// parts and the room's ({ boarding }), or this file's own parts alone.
+// its seal lowers, the door slides down and the hatch lid swings up (gantry.js, by plan.js TIMING).
+// The inside of the door slides down with the outside leaf.
 export function doors(ajar, parts, room) {
-  if (parts?.arm || parts?.lid) hullDoors(ajar, parts);
-  const own = room?.boarding ?? (parts?.leaf ? parts : null);
+  if (parts && parts.launchAjar === undefined) poseDoors(ajar, parts);
+  const own = room?.boarding;
   if (!own?.leaf) return;
   const k = between(ajar, ...TIMING.door);
   own.leaf.position.y = DOOR.travel * k;
   own.leaf.visible = k < 1;
+}
+
+function poseDoors(ajar, parts) {
+  if (parts.boardingAjar === ajar) return;
+  parts.boardingAjar = ajar;
+  hullDoors(ajar, parts);
+}
+
+// The exterior sortie owns the boarding hardware while the cabin waits for the flight camera.
+// Close in the normal order during spool-up, while the hull is still on its cradle.
+export function flightDoors(parts, _burn, { state, progress }) {
+  if (state === 'docked' || state === 'away') {
+    poseDoors(0, parts);
+    delete parts.launchAjar;
+    return;
+  }
+  parts.launchAjar ??= parts.boardingAjar ?? 0;
+  const ajar = state === 'winding' ? parts.launchAjar * (1 - between(progress, 0, 0.4)) : 0;
+  poseDoors(ajar, parts);
 }
 
 ///////////////

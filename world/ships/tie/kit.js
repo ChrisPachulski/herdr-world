@@ -5,16 +5,16 @@
 // tread plate, the solar panels' face, the red glyph panels, dark panes with stars, and the
 // corridor's columns of white light bars).
 import { THREE, std, basic, place } from '../../../storyboard/rig.js';
-import { HEX, HZ, RV, CY, RI, LINING, WINDOW } from './plan.js';
+import { HEX, HZ, RV, CY, RI, LINING, WINDOW, HELM } from './plan.js';
 
 // The colours. The A New Hope TIE/ln is a pale blue-grey reading near white in strong light, with
 // no markings (02, 09, 11, 14, 16); its wing panels near black with a faint blue cast (09, 11, 17).
 // The cockpit set is near black, lit red by its glyph panels (21-25); its window frame gunmetal
 // blue-grey with a bright bevelled inner edge and chrome bolt heads (26).
 export const PAL = {
-  hull: '#C7C9CE',
-  plate: '#D9DBDF',
-  dark: '#1B2028',
+  hull: '#B8C1CD',
+  plate: '#C5CCD6',
+  dark: '#1A2029',
   solar: '#0B0F16',
   rib: '#1C2532',
   panelA: '#17191D',
@@ -38,6 +38,7 @@ export const PAL = {
   scope: '#FF4A36',
   warning: '#C8302A',
 };
+export const PAINT = { hull: PAL.hull, plate: PAL.plate, dark: PAL.dark, rough: 0.55, metal: 0.08 };
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
 
 // A fixed scatter: the same number every time for the same i.
@@ -439,4 +440,99 @@ export function lightBars(pen, w, h, cols = 4, tiers = 3, glowOnly = false) {
       pen.fill();
     }
   }
+}
+
+// The exterior and seated views sample one volley, from the plan muzzles to a finite aim point.
+// The pulse grows from the bore before it detaches and accelerates into the distance.
+export const VOLLEY = { speed: 420, long: 34, reach: 300, past: 0.45 };
+export function sampleVolley(from, goal, age, tail, tip) {
+  if (!Number.isFinite(age) || age < 0) return 0;
+  const range = from.distanceTo(goal);
+  if (range === 0) return 0;
+  const front = VOLLEY.speed * age;
+  const ends = range * (1 + VOLLEY.past);
+  const launch = Math.min(1, Math.max(0, (age - 0.068) / 0.11)) ** 2;
+  const near = 1.15 + 105 * age;
+  const lead = THREE.MathUtils.lerp(near, front, launch);
+  const length = THREE.MathUtils.lerp(8.8, VOLLEY.long, launch);
+  const back = Math.max(0, lead - length);
+  if (back >= ends) return 0;
+  const head = Math.min(lead, ends);
+  tail.copy(from).lerp(goal, back / range);
+  tip.copy(from).lerp(goal, head / range);
+  return head - back;
+}
+
+export const DEFAULT_AIM = new THREE.Vector3(...HELM.look)
+  .sub(new THREE.Vector3(...HELM.eye)).normalize().multiplyScalar(VOLLEY.reach).add(new THREE.Vector3(...HELM.eye));
+
+export const PULSE_RADIUS = 0.48;
+export const muzzleFlash = (age) => age >= 0 && age < 0.09 ? (1 - age / 0.09) ** 1.5 : 0;
+
+const pulseQuad = new THREE.PlaneGeometry(1, 0.002);
+const boreAxis = new THREE.Vector3(0, 0, 1);
+const pulseAxis = new THREE.Vector3();
+
+// A view-facing ribbon with a green core and a soft falloff, tapered toward both ends.
+export function pulse(parent, distantGlow = 0) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { taper: { value: 1 }, distantGlow: { value: distantGlow } },
+    vertexShader: /* glsl */ `
+      uniform float distantGlow;
+      varying vec2 vShape;
+      varying float vSpread;
+      void main() {
+        vec3 center = modelViewMatrix[3].xyz;
+        vec3 axis = modelViewMatrix[2].xyz;
+        vec3 across = cross(axis, center);
+        float side = length(across);
+        across = side > 0.00001 ? across / side : vec3(1.0, 0.0, 0.0);
+        float width = uv.y * 2.0 - 1.0;
+        float radius = length(modelViewMatrix[0].xyz);
+        float screenRadius = projectionMatrix[1][1] * radius / max(0.01, -center.z);
+        vSpread = 1.0 + distantGlow * 0.94 * (1.0 - smoothstep(0.024, 0.058, screenRadius));
+        vec3 at = center + position.x * axis + width * radius * vSpread * across;
+        vShape = vec2(uv.x, width);
+        gl_Position = projectionMatrix * vec4(at, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float taper;
+      varying vec2 vShape;
+      varying float vSpread;
+      void main() {
+        float u = vShape.x;
+        float width = (0.78 + 0.22 * u) * mix(1.0, taper, u);
+        float r = abs(vShape.y) / max(0.02, width);
+        float cap = smoothstep(0.0, 0.10, u) * (1.0 - smoothstep(0.88, 1.0, u));
+        float halo = 0.62 * exp(-3.6 * r * r) * (1.0 - smoothstep(0.54, 1.0, r));
+        float core = exp(-11.0 * r * r * vSpread * vSpread);
+        vec3 color = mix(vec3(0.015, 1.0, 0.025), vec3(0.64, 1.0, 0.26), core);
+        gl_FragColor = vec4(color, cap * min(0.99, halo + 0.74 * core));
+        #include <colorspace_fragment>
+      }
+    `,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const bolt = new THREE.Mesh(pulseQuad, material);
+  bolt.frustumCulled = false;
+  bolt.visible = false;
+  bolt.renderOrder = 4;
+  parent.add(bolt);
+  return bolt;
+}
+
+export function posePulse(bolt, tail, tip, radius, tipRadius = radius) {
+  pulseAxis.copy(tip).sub(tail);
+  const length = pulseAxis.length();
+  bolt.visible = length > 1e-4;
+  if (!bolt.visible) return;
+  bolt.position.copy(tail).lerp(tip, 0.5);
+  bolt.quaternion.setFromUnitVectors(boreAxis, pulseAxis.divideScalar(length));
+  bolt.scale.set(radius, radius, length);
+  bolt.material.uniforms.taper.value = tipRadius / radius;
 }

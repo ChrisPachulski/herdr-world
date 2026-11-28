@@ -7,9 +7,14 @@ import assert from 'node:assert/strict';
 import { THREE } from '../../../storyboard/rig.js';
 import { kit } from '../../../storyboard/shipkit.js';
 import { standAt, walkStep, doorwayOf, within } from '../../floorplan.js';
+import { planBowl } from '../../bowl.js';
+import { createSorties } from '../../sorties.js';
+import { createVoyage } from '../../voyage.js';
+import { buildShip } from '../index.js';
 import { missedJoins } from '../testkit.mjs';
 import tie from '../tie.js';
 import { facets, facetAt, onBall } from './kit.js';
+import * as cockpit from './cockpit.js';
 import { gantry, doors, LEAN } from './gantry.js';
 import {
   CY, R, RI, RV, HEX, TOP, HZ, DECK, CRADLE, MUZZLES, WINDOW, LINING, HELM, FLOOR, COCKPIT,
@@ -57,6 +62,107 @@ test('the TIE stands in its cradles on the wings\' flat bottom edges', () => {
   assert.ok(ARM.out[1] > HATCH.hinge, 'the arm reaches past the lid\'s hinge');
 });
 
+test('the wing-end cuffs project above both pylon necks in a front view', () => {
+  const craft = buildShip('tie');
+  craft.updateMatrixWorld(true);
+  const hull = craft.userData.hull;
+  const toward = new THREE.Vector3(0, 0, -1);
+  const seen = (x, y) => new THREE.Raycaster(new THREE.Vector3(x, CY + y, 6), toward)
+    .intersectObjects(hull.children.filter((part) => part.isMesh), false)
+    .some(({ point }) => Math.abs(point.z) < 0.55);
+  for (const side of [-1, 1]) {
+    assert.ok(seen(side * 2.80, 0.30), 'the outer cuff rises clear of the neck');
+    assert.ok(!seen(side * 2.51, 0.30), 'the shoulder steps down to the exposed neck');
+  }
+});
+
+test('the boarding door stays shut until the arm and its seal are in place', () => {
+  const parts = gantry(new THREE.Group());
+  for (let i = 0; i <= 100; i += 1) {
+    doors(i / 100, parts);
+    if (parts.door.position.y === 0) continue;
+    assert.equal(Math.abs(parts.arm.position.z), 0);
+    assert.equal(parts.seal.position.y, -0.08);
+  }
+});
+
+test('the crown lid opens on approach from inside the tube even with the berth door shut', () => {
+  const paint = kit(tie.accent, tie.paint);
+  const parts = tie.build(new THREE.Group(), paint);
+  const room = tie.interior.build(new THREE.Scene(), paint);
+  const drive = { phase: 'docked', outside: 'hangar', ajar: 0, zone: 'tube', feet: { z: -3.3 } };
+  let t = 0;
+  const tick = () => {
+    for (let i = 0; i < 15; i += 1) tie.idle(t += 0.08, parts, null, room, drive);
+  };
+  tick();
+  assert.equal(room.cockpit.lid.rotation.x, 0, 'closed at the housing spawn');
+  drive.feet.z = -1.9;
+  tick();
+  assert.equal(room.cockpit.lid.rotation.x, HATCH.open, 'open before reaching the ladder');
+  assert.ok(parts.door.position.y === 0, 'the berth door remains shut');
+  drive.zone = 'cockpit';
+  tick();
+  assert.equal(room.cockpit.lid.rotation.x, 0, 'closed after the descent');
+});
+
+function dockedTie() {
+  const scene = new THREE.Scene();
+  const anchor = new THREE.Group();
+  const craft = buildShip('tie');
+  const bounds = new THREE.Box3().setFromObject(craft);
+  const foot = { minX: bounds.min.x, maxX: bounds.max.x, minZ: bounds.min.z, maxZ: bounds.max.z, top: bounds.max.y, below: 0 };
+  const plan = planBowl([{ id: 'local', slot: 'far-right', ships: ['tie'] }], () => foot);
+  const [berth] = plan.berths;
+  anchor.position.set(berth.x, berth.y, berth.z);
+  anchor.add(craft);
+  scene.add(anchor);
+  const fleet = { plan: () => plan, berths: () => [{ id: 'tie', machine: 'local', craft, anchor, berth }] };
+  const sorties = createSorties(scene, fleet, { shadow() {} });
+  const key = 'local:tie';
+  return { scene, craft, anchor, sorties, key };
+}
+
+test('the TIE flies through the hangar mouth in both directions at full scale', () => {
+  const { scene, craft, anchor, sorties, key } = dockedTie();
+  const { hull } = craft.userData;
+  const ground = hull.children.find((item) => item.userData.ground);
+  const { stern } = craft.userData.parts;
+  let seconds = 0;
+  const run = (end) => {
+    const states = new Set();
+    for (let i = 0; i < 500; i += 1) {
+      const { state } = sorties.track(key);
+      states.add(state);
+      assert.deepEqual(craft.scale.toArray(), [1, 1, 1], state);
+      if (state === end) return [...states];
+      assert.equal(scene.children.some((item) => item.isSprite || item.isMesh), false, 'no jump flash or streak');
+      seconds += 0.05;
+      sorties.tick(0.05, seconds);
+    }
+    assert.fail(`sortie did not reach ${end}`);
+  };
+  assert.equal(sorties.launch(key, 'Orbit'), true);
+  assert.equal(ground.parent, anchor);
+  const dock = sorties.track(key).at.clone();
+  sorties.tick(0.2, 0.2);
+  assert.ok(sorties.track(key).at.distanceTo(dock) < 1e-8, 'the fighter stays seated in its cradles during spool');
+  assert.ok(stern.level > 0 && stern.level < 1, 'the aft lamps rise gently');
+  const winding = stern.level;
+  tie.idle(0.2, craft.userData.parts, null, null, { outside: 'hangar', phase: 'lift', flight: 0.04 });
+  assert.equal(stern.level, winding, 'the cockpit tick leaves the hangar burn to the sortie');
+  assert.deepEqual(run('away'), ['winding', 'lifting', 'outbound', 'away']);
+  const { at, end, dir } = sorties.track(key);
+  assert.ok(at.distanceTo(end) < 1e-8, 'leaves at the far end of the visible route');
+  const outbound = dir.clone();
+  assert.equal(sorties.recall(key), true);
+  assert.ok(sorties.track(key).at.distanceTo(end) < 1e-8, 'returns through the same point');
+  assert.ok(sorties.track(key).dir.dot(outbound) < -0.99, 'points back down the route');
+  assert.deepEqual(run('docked'), ['inbound', 'landing', 'docked']);
+  assert.equal(stern.level, 0);
+  assert.equal(ground.parent, hull);
+});
+
 test('the TIE muzzles are on the ball under the viewport\'s collar, low either side', () => {
   for (const [x, y, z] of MUZZLES) {
     assert.ok(Math.abs(Math.hypot(x, y - CY, z) - R) < 1e-9, 'on the ball');
@@ -64,6 +170,182 @@ test('the TIE muzzles are on the ball under the viewport\'s collar, low either s
     assert.ok(y < CY - WINDOW.collar * 0.6 && z > 0, 'low and forward');
   }
   assert.ok(MUZZLES[0][0] * MUZZLES[1][0] < 0, 'one each side');
+});
+
+test('a seated shot shares its aimed pulse with the hull at several launch ages', () => {
+  const craft = buildShip('tie');
+  const orbitCraft = buildShip('tie');
+  const scene = new THREE.Scene();
+  const room = tie.interior.build(scene, kit(tie));
+  const own = room.cockpit;
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(...HELM.eye);
+  camera.lookAt(0.045, CY, WINDOW.plane);
+  camera.updateMatrixWorld(true);
+  own.camera = camera;
+  own.arm.down = true;
+  own.arm.k = 1;
+  own.game.asked = 1;
+  const drive = { phase: 'orbit', zone: 'cockpit', seated: true };
+  tie.idle(10, craft.userData.parts, null, room, drive);
+  assert.equal(own.game.volley.at, 10);
+  assert.ok(own.game.volley.point.x > 1, 'the trigger retains the pilot’s off-axis aim');
+  for (const age of [0, 0.025, 0.05, 0.08]) {
+    tie.idle(10 + age, craft.userData.parts, null, room, drive, orbitCraft.userData.parts);
+    const projected = craft.userData.parts.bolts.list.map(({ bolt }, index) => {
+      const seated = own.bolts[index];
+      assert.ok(bolt.visible && seated.visible, `both views at ${age}`);
+      const nose = new THREE.Vector3(0, 0, 0.5);
+      const project = (mesh) => nose.clone().multiply(mesh.scale).applyQuaternion(mesh.quaternion).add(mesh.position).project(camera);
+      const outside = project(bolt);
+      const inside = project(seated);
+      assert.ok(Math.hypot(outside.x - inside.x, outside.y - inside.y) < 1e-6);
+      assert.deepEqual(project(orbitCraft.userData.parts.bolts.list[index].bolt), outside);
+      assert.ok(seated.scale.z > 0.025, 'the projection has visible length');
+      if (age <= 0.05) {
+        const rear = new THREE.Vector3(0, 0, -0.5).multiply(bolt.scale).applyQuaternion(bolt.quaternion).add(bolt.position);
+        assert.ok(rear.distanceTo(new THREE.Vector3(...MUZZLES[index])) < 1e-6, 'the early pulse still touches its own muzzle');
+        assert.ok(rear.clone().project(camera).y < inside.y - 0.25, 'the launch streak runs up from below the viewport');
+        assert.ok(own.reflections[index].visible, 'the lower bezel catches the muzzle flash');
+      }
+      return inside.x;
+    });
+    assert.ok(Math.abs(projected[0] - projected[1]) > 0.025, 'two distinct pulse tips');
+  }
+});
+
+test('both bright launch cores clear the lower octagon from the normal seat', () => {
+  const scene = new THREE.Scene();
+  const own = tie.interior.build(scene, kit(tie)).cockpit;
+  const eye = new THREE.Vector3(...HELM.eye);
+  const aim = new THREE.Vector3(...HELM.look).sub(eye).normalize().multiplyScalar(300).add(eye);
+  const clear = WINDOW.octagon * Math.cos(Math.PI / 8) - WINDOW.strut / 2;
+  let previous = Infinity;
+  for (const age of [0.025, 0.048]) {
+    cockpit.showVolley(own, { point: aim }, age);
+    const cores = own.bolts.map((bolt) => {
+      assert.ok(bolt.visible);
+      return new THREE.Vector3(0, 0, 0.35).multiply(bolt.scale).applyQuaternion(bolt.quaternion).add(bolt.position);
+    });
+    for (const p of cores) {
+      p.lerp(eye, (p.z - WINDOW.plane) / (p.z - eye.z));
+      for (let k = 0; k < 8; k += 1) {
+        const a = k * Math.PI / 4;
+        const reach = p.x * Math.sin(a) + (p.y - CY) * Math.cos(a);
+        assert.ok(reach < clear - 0.025, `bright core at ${age * 1000} ms clears every edge of the octagon`);
+      }
+    }
+    const separation = cores[0].distanceTo(cores[1]);
+    assert.ok(separation > 0.08 && separation < previous, 'both cores converge and remain separately readable');
+    previous = separation;
+  }
+});
+
+test('the TIE scope offers the exterior view while in orbit', () => {
+  const scope = cockpit.controls.find(({ id }) => id === 'tie-scanner');
+  assert.equal(scope.phase, 'orbit');
+  assert.equal(scope.tip(null, { phase: 'docked' }), 'Sensor scope: exterior view available in orbit');
+  assert.equal(scope.tip(null, { phase: 'orbit' }), scope.label);
+});
+
+test('orbit watches the full-scale TIE arrive and depart and the scope responds to a seated click', (t) => {
+  const { scene, craft, sorties, key } = dockedTie();
+  const original = globalThis.document;
+  const events = () => {
+    const listeners = new Map();
+    return {
+      addEventListener(name, fn) {
+        if (!listeners.has(name)) listeners.set(name, []);
+        listeners.get(name).push(fn);
+      },
+      emit(name, event) {
+        for (const handler of listeners.get(name) ?? []) handler(event);
+      },
+    };
+  };
+  const make = () => ({
+    ...original.createElement('canvas'), ...events(), dataset: {}, style: {}, children: [], classList: { add() {} },
+    get ownerDocument() { return globalThis.document; },
+    width: 800, height: 600, get firstChild() { return this.children[0]; },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    querySelectorAll: () => [],
+    setAttribute() {},
+  });
+  const elements = new Map();
+  const saved = Object.fromEntries(['document', 'window', 'HTMLTextAreaElement', 'HTMLInputElement'].map((name) => [name, globalThis[name]]));
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.document = {
+    ...events(), documentElement: events(), body: make(), createElement: make,
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, make());
+      return elements.get(id);
+    },
+  };
+  globalThis.window = { ...events(), innerWidth: 800, innerHeight: 600 };
+  globalThis.HTMLTextAreaElement = class {};
+  globalThis.HTMLInputElement = class {};
+  const canvas = { ...events(), getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) };
+  const camera = new THREE.PerspectiveCamera(62, 4 / 3, 0.05, 1000);
+  const voyage = createVoyage({
+    canvas, camera, scene, sorties, walker: { pause() {}, release() {} },
+    openPanel() {}, panelOpen: () => false, panelKey: () => null, toast() {},
+  });
+  voyage.update({ machines: [{
+    id: 'local', online: true, name: 'Test berth',
+    workspaces: [{ id: 'test', ship: 'tie', label: 'Test', agents: [{ key: 'agent', name: 'Test', status: 'idle', since: 0 }] }],
+  }] });
+  let now = 0;
+  const tick = (dt = 0.05) => {
+    now += dt;
+    sorties.tick(dt, now);
+    voyage.tick(dt, now);
+    voyage.scene()?.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+  };
+  const runTo = (phase, watchedPhase) => {
+    let watched = 0;
+    for (let i = 0; i < 1800; i += 1) {
+      tick();
+      const drive = voyage.drive();
+      if (drive.phase === phase) return watched;
+      assert.equal(craft.userData.parts.lid.rotation.x, 0, 'the crown stays sealed through the sortie');
+      if (drive.phase !== watchedPhase || voyage.report().watch !== 'orbit') continue;
+      const watchedTie = voyage.scene().children.find((object) => object.userData.spec === tie);
+      assert.ok(watchedTie, 'the exterior view contains the TIE');
+      assert.deepEqual(watchedTie.scale.toArray(), [1, 1, 1]);
+      watched += 1;
+    }
+    assert.fail(`voyage did not reach ${phase}`);
+  };
+  tick();
+  assert.ok(voyage.board(key, 'cockpit'));
+  tick(0.25);
+  assert.ok(voyage.press('tie-seat'));
+  tick();
+  assert.equal(voyage.press('tie-scanner'), false);
+  assert.equal(voyage.report().view, 'inside');
+  const { parts } = craft.userData;
+  tie.interior.doors(1, parts);
+  assert.ok(parts.lid.rotation.x > 1);
+  assert.ok(voyage.press('tie-throttle'));
+  for (let i = 0; i < 300 && sorties.track(key).state === 'winding'; i += 1) tick();
+  assert.equal(sorties.track(key).state, 'lifting');
+  assert.equal(parts.lid.rotation.x, 0, 'the crown is sealed before lift');
+  assert.ok(runTo('orbit', 'drop') > 20);
+  const scope = voyage.scene().getObjectByName('tie-scanner');
+  tick();
+  const box = scope.children[0];
+  const at = box.getWorldPosition(new THREE.Vector3()).project(camera);
+  canvas.emit('mousemove', { clientX: (at.x + 1) * 400, clientY: (1 - at.y) * 300 });
+  tick();
+  assert.equal(voyage.report().cabin.pointing, 'tie-scanner');
+  canvas.emit('click');
+  assert.equal(voyage.report().view, 'outside');
+  globalThis.window.emit('keydown', { code: 'KeyV', preventDefault() {} });
+  assert.equal(voyage.report().view, 'inside');
+  assert.ok(voyage.press('tie-nav'));
+  assert.ok(runTo('docked', 'lift') > 20);
 });
 
 test('the TIE cockpit lining is sixteen plates a band, facing in, and every fitting has a plate of its own', () => {
@@ -74,7 +356,7 @@ test('the TIE cockpit lining is sixteen plates a band, facing in, and every fitt
     assert.ok(p.normal.dot(middle.clone().sub(p.middle)) > 0, `plate ${p.k} faces in`);
     for (const c of p.corners) assert.ok(Math.abs(c.distanceTo(middle) - RI) < 1e-9);
   }
-  const fittings = [...GLYPHS, ...CANISTERS, ...CANISTERS.map((c) => c.to), ...PANES, ...LAMPS, ...GAUGES, ...GAUGES.map((g) => g.studs), AMBER];
+  const fittings = [...GLYPHS, ...CANISTERS, ...PANES, ...LAMPS, ...GAUGES, ...GAUGES.map((g) => g.studs), AMBER];
   const used = fittings.map(({ a, b }) => facetAt(a, b).k);
   assert.equal(new Set(used).size, used.length, `plates ${used.join(' ')}`);
   for (const { a, b } of fittings) {

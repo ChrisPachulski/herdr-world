@@ -35,7 +35,7 @@
 //   idle(t, own, drive)             every frame aboard
 // and, for the tests, the gun game's sums: fighterAt, hitTest, shoot and line.
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
-import { PAL, FACE, hash, batch, barMatrix, onBall, facets, lit, glyphPanel, treadPlate } from './kit.js';
+import { PAL, FACE, hash, batch, barMatrix, onBall, facets, lit, glyphPanel, treadPlate, VOLLEY, PULSE_RADIUS, muzzleFlash, pulse, posePulse, sampleVolley } from './kit.js';
 import { COCKPIT, HATCHWAY, CY, RI, FLOOR, WINDOW, HATCH, LIP, HELM, LANDING, LINING, SEAT, REAR, MUZZLES, STALK, LIGHT, PILOT, CLIMB_UP } from './plan.js';
 
 export const AREAS = [COCKPIT];
@@ -64,7 +64,7 @@ const PANE = WINDOW.plane - 0.005;                  // z of the panes
 const RIM = WINDOW.r;                               // the round frame's opening
 const OCT = WINDOW.octagon;                         // the octagon's corners
 const SPOKES = Array.from({ length: 8 }, (_, k) => WINDOW.inside + (k * TAU) / 8);
-const BAR = { deep: 0.03, back: PANE - 0.002, bevel: 0.016 };
+const BAR = { deep: 0.045, back: PANE - 0.002, bevel: 0.018, bevelDepth: 0.024 };
 // A point on the window's plane, r from its middle at bearing b (0 up, PI / 2 toward -x).
 const onPane = (r, b, z = PANE) => [-r * Math.sin(b), CY + r * Math.cos(b), z];
 
@@ -124,10 +124,6 @@ const FIELD = Math.atan((RIM - 0.02) / (PANE - EYE.z));  // how far off the axis
 const SPAN = 11.76;                                 // an X-wing's true span, S-foils open, metres
 const PASSES = [5.8, 7.3, 8.9];                     // each X-wing's time from one pass to the next
 const HIT = (2.5 * Math.PI) / 180;                  // how near the aim a hit has to be
-// The bolts: how fast they fly, their length and thickness in metres, how far past the aim they
-// carry, how far they fly when nothing is aimed at, and the least and most they are drawn across
-// on the glass (metres there), so that near the muzzle a bolt is a fat bar and far off a needle.
-const BOLT = { speed: 420, long: 34, thick: 0.9, past: 0.45, reach: 300, fine: [0.005, 0.03] };
 // The cannons' muzzles, low left and low right under the viewport's collar (plan.js).
 const GUNS = MUZZLES.map(v3);
 
@@ -653,10 +649,11 @@ export function build({ zones, scene }) {
     plateB: std('#33373E', { rough: 0.8, metal: 0.12 }),
     frame: std('#41454D', { rough: 0.5, metal: 0.35 }),
     boss: std('#3C4048', { rough: 0.5, metal: 0.35 }),
-    gunmetal: std(PAL.gunmetal, { rough: 0.5, metal: 0.3, side: both, emissive: '#2E3846' }),
-    bevel: std(PAL.bevel, { rough: 0.35, metal: 0.2, side: both, emissive: '#8DA2BA' }),
-    chrome: std(PAL.chrome, { rough: 0.25, metal: 0.5, emissive: '#7C8792' }),
-    rim: std('#A3ABB5', { rough: 0.4, metal: 0.45, emissive: '#3A414B' }),
+    gunmetal: std('#1E252F', { rough: 0.48, metal: 0.25, side: both, emissive: '#0A0C0F' }),
+    bevel: std('#A5B1BF', { rough: 0.32, metal: 0.18, side: both, emissive: '#141D26' }),
+    chrome: std('#46505B', { rough: 0.39, metal: 0.35, emissive: '#15191E' }),
+    rim: std('#545A64', { rough: 0.42, metal: 0.3, emissive: '#14171D' }),
+    hatchShoulder: std('#657180', { rough: 0.43, metal: 0.2, emissive: '#243143', ei: 0.52 }),
     steel: std(PAL.steel, { rough: 0.55, metal: 0.4 }),
     black: std(PAL.console, { rough: 0.65, metal: 0.25, side: both }),
     edge: std('#2C3035', { rough: 0.45, metal: 0.45 }),
@@ -677,6 +674,7 @@ export function build({ zones, scene }) {
   const key = (p) => `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}`;
   const shades = [[], []];
   for (const p of facets()) {
+    if (p.band === LINING.rings.length - 2) continue;   // the pane bulkhead takes the last band
     const left = clipHole(p.corners);
     if (left) shades[p.k % 2].push({ points: left, n: p.normal });
     p.corners.forEach((a, i) => {
@@ -691,7 +689,7 @@ export function build({ zones, scene }) {
   kit.add(fans(shades[1]), mat.plateB);
   let nth = 0;
   for (const { a, b, n } of edges.values()) {
-    if (inHole(a) && inHole(b)) continue;
+    if ((inHole(a) && inHole(b)) || (a.z < -0.35 && b.z < -0.35)) continue;
     const [p, q] = inHole(a) ? [crossing(a, b), b] : inHole(b) ? [a, crossing(b, a)] : [a, b];
     const bar = along(p.toArray(), q.toArray(), n.normalize(), LINING.stand / 2);
     kit.put(new THREE.BoxGeometry(LINING.frame, LINING.stand, bar.long + 0.03), mat.frame, bar.m);
@@ -704,7 +702,7 @@ export function build({ zones, scene }) {
     }
   }
   for (const c of corner.values()) {
-    if (inHole(c)) continue;
+    if (inHole(c) || c.z < -0.35) continue;
     const inward = MIDDLE.clone().sub(c).normalize();
     kit.put(new THREE.CylinderGeometry(0.02, 0.024, 0.03, 6), mat.boss, standAt(c.clone().addScaledVector(inward, 0.012), inward));
   }
@@ -748,16 +746,25 @@ export function build({ zones, scene }) {
   });
   kit.add(fans(sleeve), mat.gunmetal);
   kit.add(new THREE.RingGeometry(RIM - 0.035, RIM + 0.03, 48), mat.gunmetal, 0, CY, PANE - 0.004);
-  const toEye = (a, b) => EYE.clone().sub(v3(a).add(v3(b)).multiplyScalar(0.5)).normalize();
-  const slat = (a, b, w, bevels) => {
-    const bar = along(a, b, toEye(a, b), 0);
-    kit.put(new THREE.BoxGeometry(w, BAR.deep, bar.long + 0.02), mat.gunmetal, bar.m);
-    // A bevel along each edge named, a strip turned half toward the eye off the front face.
-    for (const s of bevels) {
-      const n = bar.x.clone().multiplyScalar(s).add(bar.y).normalize();
-      const across = new THREE.Vector3().crossVectors(n, bar.z);
-      const at = new THREE.Vector3().setFromMatrixPosition(bar.m).addScaledVector(bar.x, s * (w / 2 - BAR.bevel * 0.35)).addScaledVector(bar.y, BAR.deep / 2 - BAR.bevel * 0.35);
-      kit.put(new THREE.BoxGeometry(BAR.bevel, 0.003, bar.long + 0.004), mat.bevel, new THREE.Matrix4().makeBasis(across, n, bar.z).setPosition(at));
+  const toward = new THREE.Vector3(0, 0, -1);
+  const slat = (a, b, w, pickedEdge) => {
+    const bar = along(a, b, toward);
+    const x = w / 2;
+    const y = BAR.deep / 2;
+    const c = BAR.bevel;
+    const end = bar.long / 2 + 0.007;
+    const section = [
+      [-x, -y], [x, -y], [x, y - BAR.bevelDepth], [x - c, y], [-x + c, y], [-x, y - BAR.bevelDepth],
+    ];
+    const at = ([u, v], z) => new THREE.Vector3(u, v, z).applyMatrix4(bar.m);
+    section.forEach((p, i) => {
+      const q = section[(i + 1) % section.length];
+      const n = bar.x.clone().multiplyScalar(q[1] - p[1]).addScaledVector(bar.y, p[0] - q[0]).normalize();
+      const surface = i === pickedEdge ? mat.bevel : i === 2 || i === 4 ? mat.rim : mat.gunmetal;
+      kit.add(fans([{ points: [at(p, -end), at(q, -end), at(q, end), at(p, end)], n }]), surface);
+    });
+    for (const side of [-1, 1]) {
+      kit.add(fans([{ points: section.map((p) => at(p, side * end)), n: bar.z.clone().multiplyScalar(side) }]), mat.gunmetal);
     }
   };
   const mid = BAR.back - BAR.deep / 2;
@@ -766,12 +773,12 @@ export function build({ zones, scene }) {
     // The octagon's bar, its bevel on the edge toward the octagon's middle.
     const a0 = onPane(OCT, b, mid);
     const a1 = onPane(OCT, next, mid);
-    const inward = along(a0, a1, toEye(a0, a1)).x.dot(v3([0, CY, mid]).sub(v3(a0))) > 0 ? 1 : -1;
-    slat(a0, a1, WINDOW.strut, [inward]);
-    slat(onPane(OCT + WINDOW.strut / 2, b, mid), onPane(RIM + 0.01, b, mid), WINDOW.strut, [-1, 1]);
+    const inward = along(a0, a1, toward).x.dot(v3([0, CY, mid]).sub(v3(a0))) > 0 ? 2 : 4;
+    slat(a0, a1, WINDOW.strut, inward);
+    slat(onPane(OCT + WINDOW.strut / 2, b, mid), onPane(RIM + 0.01, b, mid), WINDOW.strut, Math.sin(b) > 0 ? 2 : 4);
     for (const r of [OCT, RIM - 0.01]) {
-      const at = v3(onPane(r, b, BAR.back - BAR.deep - 0.001));
-      kit.put(new THREE.SphereGeometry(0.012, 8, 3, 0, TAU, 0, Math.PI / 2), mat.chrome, standAt(at, new THREE.Vector3(0, 0, -1)));
+      const at = v3(onPane(r, b, BAR.back - BAR.deep + 0.001));
+      kit.put(new THREE.SphereGeometry(0.0065, 6, 2, 0, TAU, 0, Math.PI / 2), mat.chrome, standAt(at, new THREE.Vector3(0, 0, -1)));
     }
   });
   // The panes: the octagon and the ring of eight round it, each a real window. A dark pane of glass
@@ -902,22 +909,13 @@ export function build({ zones, scene }) {
     zone.add(holder);
     return { holder, ship, solid, outline };
   });
-  // The bolts (28, 20): each a glowing bar, a green halo round a yellow-white core, fat at its near
-  // end and thinning ahead, with a glow at its head; where a miss ends; a burst and its sparks where
-  // an X-wing is hit.
-  const laser = basic(PAL.laser, { additive: true, fog: false });
-  const core = basic(PAL.core, { additive: true, fog: false });
-  const bolts = GUNS.map(() => {
-    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.5, 1, 8).rotateX(Math.PI / 2), laser);
-    const heart = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 0.96, 6).rotateX(Math.PI / 2), core);
-    bolt.add(heart);
-    bolt.visible = false;
-    bolt.renderOrder = 4;
-    heart.renderOrder = 5;
-    zone.add(bolt);
-    const head = glow(zone, PAL.laser, 0.05, 0, 0, 0, 0.9);
-    head.visible = false;
-    return { bolt, head };
+  const bolts = GUNS.map(() => pulse(zone));
+  const reflections = MUZZLES.map(([x, y]) => {
+    const rim = (RIM - 0.025) / Math.hypot(x, y - CY);
+    const flare = glow(zone, PAL.laser, 0.14, x * rim, CY + (y - CY) * rim, PANE - 0.046, 0);
+    flare.visible = false;
+    flare.renderOrder = 3;
+    return flare;
   });
   const strike = glow(zone, PAL.laser, 0.04, 0, 0, 0, 0);
   strike.visible = false;
@@ -1111,25 +1109,64 @@ export function build({ zones, scene }) {
   spokes.done(wheel, false);
 
   // ---- the rear hatch (24) ----
-  // Shut: the dark door with its ring, hub and ribs, and round it the rim of ten segmented plates
-  // out to the lining's last ring, two bolts on each.
   const shutAt = STERN + 0.006;
-  kit.add(new THREE.CircleGeometry(REAR.r + 0.01, 32), mat.black, 0, CY, shutAt);
-  kit.add(new THREE.TorusGeometry(REAR.r - 0.05, 0.012, 5, 32), mat.edge, 0, CY, shutAt + 0.006);
+  kit.add(new THREE.CircleGeometry(REAR.r + 0.01, 32), mat.edge, 0, CY, shutAt);
+  kit.add(new THREE.TorusGeometry(REAR.r - 0.03, 0.013, 6, 32), mat.gunmetal, 0, CY, shutAt + 0.012);
   kit.add(new THREE.CylinderGeometry(0.11, 0.12, 0.04, 6).rotateX(Math.PI / 2), mat.edge, 0, CY, shutAt + 0.02, 0, 0, Math.PI / 6);
   kit.add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 6).rotateX(Math.PI / 2), mat.gunmetal, 0, CY, shutAt + 0.03, 0, 0, Math.PI / 6);
   for (let k = 0; k < 6; k += 1) {
     const b = (k * TAU) / 6;
     kit.bar([-0.12 * Math.sin(b), CY + 0.12 * Math.cos(b), shutAt + 0.012], [-(REAR.r - 0.06) * Math.sin(b), CY + (REAR.r - 0.06) * Math.cos(b), shutAt + 0.012], 0.03, 0.018, mat.edge);
   }
-  for (let k = 0; k < REAR.plates; k += 1) {
-    const [a0, a1] = [(k * TAU) / REAR.plates + 0.025, ((k + 1) * TAU) / REAR.plates - 0.025];
-    kit.add(sector(REAR.r, REAR.r + REAR.rim, a0, a1, 0.028), mat.rim, 0, CY, shutAt + 0.004);
-    for (const f of [0.28, 0.72]) {
-      const a = a0 + (a1 - a0) * f;
-      const r = REAR.r + REAR.rim / 2;
-      kit.add(new THREE.SphereGeometry(0.01, 6, 2, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), mat.chrome, r * Math.cos(a), CY + r * Math.sin(a), shutAt + 0.033);
+  kit.add(new THREE.RingGeometry(REAR.r - 0.013, REAR.r + REAR.rim + 0.02, 40), mat.gunmetal, 0, CY, shutAt + 0.008);
+  const plates = [
+    [-11, 23, 0.043, 0.005], [25, 61, 0.139, 0.100], [63, 115, 0.123, 0.056],
+    [117, 150, 0.151, 0.092], [152, 190, 0.045, 0.012], [192, 217, 0.051, -0.004],
+    [221, 267, 0.038, 0.003], [270, 309, 0.033, -0.016], [312, 346, 0.050, 0.016],
+  ];
+  for (const [start, end, deep, lip] of plates) {
+    const [a0, a1] = [start * DEG, end * DEG];
+    const outer = REAR.r + REAR.rim + lip;
+    const crown = start >= 25 && end <= 150;
+    kit.add(sector(REAR.r - 0.008, outer, a0, a1, deep), mat.edge, 0, CY, shutAt + 0.004);
+    kit.add(sector(REAR.r + 0.027, outer - 0.017, a0 + 0.024, a1 - 0.024, 0.009), crown ? mat.hatchShoulder : mat.rim, 0, CY, shutAt + deep + 0.004);
+    if (crown) {
+      kit.add(sector(outer - 0.067, outer - 0.021, a0 + 0.07, a1 - 0.06, 0.027), mat.frame, 0, CY, shutAt + deep + 0.011);
     }
+    for (const f of [0.24, 0.76]) {
+      const a = a0 + (a1 - a0) * f;
+      const r = THREE.MathUtils.lerp(REAR.r, outer, 0.47);
+      const x = r * Math.cos(a);
+      const y = CY + r * Math.sin(a);
+      kit.add(new THREE.CylinderGeometry(0.012, 0.017, 0.013, 6).rotateX(Math.PI / 2), mat.chrome, x, y, shutAt + deep + 0.018);
+    }
+  }
+  // The crown keeper and the hinge at the left pier project from the backing ring.
+  for (const [outline, depth, front, spin] of [
+    [[[-0.18, -0.036], [0.145, -0.039], [0.194, -0.005], [0.146, 0.052],
+      [-0.088, 0.067], [-0.179, 0.029]], 0.152, [-0.019, 0.397], 0.05],
+    [[[-0.06, -0.111], [0.041, -0.102], [0.087, -0.027], [0.034, 0.083],
+      [-0.049, 0.095], [-0.076, 0.033]], 0.135, [-0.373, 0.109], -0.23],
+    [[[-0.046, -0.122], [0.058, -0.081], [0.063, 0.044], [0.004, 0.101],
+      [-0.042, 0.079]], 0.121, [0.405, 0.082], 0.32],
+  ]) {
+    const [x, y] = front;
+    const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
+    const keeper = new THREE.ExtrudeGeometry(shape, {
+      depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1,
+    });
+    kit.add(keeper, y > 0.3 ? mat.hatchShoulder : mat.rim, x, CY + y, shutAt + 0.045, 0, 0, spin);
+  }
+  kit.add(new THREE.BoxGeometry(0.173, 0.028, 0.022), mat.edge, -0.025, CY + 0.411, shutAt + 0.205);
+  kit.add(new THREE.CylinderGeometry(0.021, 0.021, 0.21, 8).rotateZ(Math.PI / 2), mat.steel, -0.02, CY + 0.413, shutAt + 0.216);
+  for (const [x, y] of [[-0.15, 0.40], [0.117, 0.42], [-0.383, 0.138], [0.421, 0.059]]) {
+    kit.add(new THREE.CylinderGeometry(0.012, 0.017, 0.016, 6).rotateX(Math.PI / 2), mat.chrome, x, CY + y, shutAt + 0.201);
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 0.393;
+    const y = CY - 0.177;
+    kit.add(new THREE.BoxGeometry(0.090, 0.14, 0.070), mat.frame, x, y, shutAt + 0.039, 0, 0, side * 0.43);
+    kit.add(new THREE.CylinderGeometry(0.023, 0.023, 0.103, 10), mat.rim, x, y, shutAt + 0.079, 0, 0, side * 0.43);
   }
 
   // ---- the seat ----
@@ -1177,8 +1214,9 @@ export function build({ zones, scene }) {
   const fill = new THREE.PointLight(f.color, f.power, f.reach, f.decay);
   fill.position.set(...f.at);
   zone.add(fill);
-  const practicals = pr.at.map((at) => {
-    const lamp = new THREE.PointLight(pr.color, pr.power, pr.reach, pr.decay);
+  const practicals = pr.at.map((at, i) => {
+    const lamp = new THREE.PointLight(pr.colors[i], pr.power, pr.reach, pr.decay);
+    lamp.name = `tie-practical-${i}`;
     lamp.position.set(...at);
     zone.add(lamp);
     return lamp;
@@ -1192,9 +1230,9 @@ export function build({ zones, scene }) {
 
   const own = {
     zone, camera: null, last: null, now: 0,
-    arm, guns, pointing, craft, bolts, strike, blast, sparks,
+    arm, guns, pointing, craft, bolts, reflections, strike, blast, sparks,
     display: { cross, blips, burst, lockMat, score, range, face: scopeMat, lamp: lampGlow },
-    game: { asked: 0, seen: 0, fired: -10, volley: null, score: { hits: 0, shots: 0, downs: PASSES.map(() => -1) }, next: null, aim: { across: 0, up: 0 }, raw: { across: 0, up: 0 }, burstAt: -10, blastAt: null, missAt: -10, locked: -1, lockedBy: 0 },
+    game: { asked: 0, seen: 0, volley: null, score: { hits: 0, shots: 0, downs: PASSES.map(() => -1) }, next: null, aim: { across: 0, up: 0 }, raw: { across: 0, up: 0 }, burstAt: -10, blastAt: null, missAt: -10, locked: -1, lockedBy: 0 },
     blinkers, blinkAt, tick: -1, phase: null,
     yoke, triggers, throttle: { lever: throttle, pushedAt: -10, angle: THROTTLE.rest },
     status, caution, scanner, sweep, commButton, toggle, navLamp, navShown, homing: false,
@@ -1323,7 +1361,11 @@ export const controls = [
       if (own?.commButton) own.commButton.position.z = own.commButton.userData.rest - 0.007 * there(p);
     },
   },
-  { id: 'tie-scanner', part: 'tie-scanner', kind: 'screen', act: 'scanner', label: 'Sensor scope: look outside', seconds: 0.4 },
+  {
+    id: 'tie-scanner', part: 'tie-scanner', kind: 'screen', act: 'scanner', phase: 'orbit',
+    label: 'Sensor scope: look outside', seconds: 0.4,
+    tip: (_, drive) => drive.phase === 'orbit' ? 'Sensor scope: look outside' : 'Sensor scope: exterior view available in orbit',
+  },
 ];
 
 ///////////////
@@ -1333,8 +1375,8 @@ export const controls = [
 const look = new THREE.Vector3();
 const from = new THREE.Vector3();
 const dir = new THREE.Vector3();
-const goal = new THREE.Vector3();
 const soon = new THREE.Vector3();
+const goal = new THREE.Vector3();
 const spin = new THREE.Quaternion();
 const held = new THREE.Quaternion();
 const back = new THREE.Matrix4();
@@ -1357,26 +1399,12 @@ function toGlass(across, up, inset = 0.03) {
   return far - inset;
 }
 
-// How far from the seated eye along the line `way` (unit, in the cockpit) the glass is, `inset`
-// short of it; false when the window does not show that line.
-function glassAlong(way, inset) {
-  if (way.z < 0.05) return false;
-  const far = (PANE - EYE.z) / way.z;
-  if (Math.hypot(EYE.x + way.x * far, EYE.y + way.y * far - CY) > RIM - 0.015) return false;
-  return far - inset;
-}
-
-// A point `real` out in space (cockpit metres) drawn inside the glass: where it lands, and how much
-// smaller it is drawn there than it really is; false when the window does not show it.
-const seen = new THREE.Vector3();
-function intoGlass(real, out, inset = 0.04) {
-  seen.copy(real).sub(EYE);
-  const far = seen.length();
-  seen.divideScalar(far);
-  const near = glassAlong(seen, inset);
-  if (near === false) return false;
-  out.copy(EYE).addScaledVector(seen, near);
-  return near / far;
+// Project either end of the exterior pulse just inside the live glass. The frame and sill
+// keep their depth, and the projected near and far widths come from the same physical halo.
+function intoGlass(real, out) {
+  const scale = (PANE - 0.018 - EYE.z) / (real.z - EYE.z);
+  out.copy(EYE).lerp(real, scale);
+  return scale;
 }
 
 // Put a thing at angles (across, up) and `range` metres, `size` metres big, inside the glass.
@@ -1390,9 +1418,24 @@ function inGlass(object, across, up, range, size, inset) {
 
 const tail = new THREE.Vector3();
 const tip = new THREE.Vector3();
-const way = new THREE.Vector3();
 const near0 = new THREE.Vector3();
 const near1 = new THREE.Vector3();
+
+// Draw the seated projection of a volley at the supplied age, measured from its trigger.
+export function showVolley(own, volley, since) {
+  own.bolts.forEach((bolt, k) => {
+    bolt.visible = !!volley && sampleVolley(GUNS[k], volley.point, since, tail, tip) > 0;
+    if (!bolt.visible) return;
+    const nearWidth = Math.min(0.17, 0.68 * PULSE_RADIUS * intoGlass(tail, near0));
+    const farWidth = 0.68 * PULSE_RADIUS * intoGlass(tip, near1);
+    posePulse(bolt, near0, near1, nearWidth, farWidth);
+  });
+  const flare = volley ? muzzleFlash(since) : 0;
+  for (const reflection of own.reflections) {
+    reflection.visible = flare > 0;
+    reflection.material.opacity = 0.22 * flare;
+  }
+}
 
 function playGame(t, own, drive, outside) {
   const { game, display, arm } = own;
@@ -1435,13 +1478,12 @@ function playGame(t, own, drive, outside) {
       game.next = { hits: shot.hits, shots: shot.shots, downs: shot.downs };
       // A hit is led, as the computer does: the bolts go to where the X-wing will be as they
       // arrive, and it bursts there.
-      let ahead = { across: game.raw.across, up: game.raw.up, range: BOLT.reach };
+      let ahead = { across: game.raw.across, up: game.raw.up, range: VOLLEY.reach };
       if (shot.hit) {
         ahead = shot.hit.at;
-        for (let k = 0; k < 2; k += 1) ahead = fighterAt(shot.hit.i, t + ahead.range / BOLT.speed) ?? ahead;
+        for (let k = 0; k < 2; k += 1) ahead = fighterAt(shot.hit.i, t + ahead.range / VOLLEY.speed) ?? ahead;
       }
-      game.fired = t;
-      game.volley = { aim: { across: ahead.across, up: ahead.up }, at: t, range: ahead.range, arrive: t + ahead.range / BOLT.speed, shot, goal: ahead, landed: false };
+      game.volley = { point: line(ahead.across, ahead.up, new THREE.Vector3()).multiplyScalar(ahead.range).add(EYE), aim: { across: ahead.across, up: ahead.up }, at: t, arrive: t + ahead.range / VOLLEY.speed, shot, goal: ahead, landed: false };
     }
   }
   if (game.volley && !game.volley.landed && t >= game.volley.arrive) land(game, game.volley, t);
@@ -1495,41 +1537,8 @@ function playGame(t, own, drive, outside) {
   display.cross.position.x = clamp((game.aim.across / SCOPE.yaw) * (SCREEN.w / 2), -sx, sx);
   display.cross.position.y = clamp((game.aim.up / SCOPE.pitch) * (SCREEN.h / 2), -sy, sy);
   display.cross.visible = ready;
-  // The bolts: from each cannon's muzzle toward the point on the aim at the shot's range, and on
-  // past it, each its true length and thickness at its true distance, drawn inside the glass.
-  const volley = game.volley;
-  const since = volley ? t - volley.at : Infinity;
-  if (volley) line(volley.aim.across, volley.aim.up, goal).multiplyScalar(volley.range).add(EYE);
-  own.bolts.forEach(({ bolt, head }, k) => {
-    bolt.visible = false;
-    head.visible = false;
-    if (!playing || !volley) return;
-    const start = GUNS[k];
-    const whole = goal.distanceTo(start);
-    const ends = whole * (1 + BOLT.past);
-    const front = BOLT.speed * since;
-    if (front - BOLT.long > ends) return;
-    way.copy(goal).sub(start).normalize();
-    tip.copy(start).addScaledVector(way, Math.min(front, ends));
-    tail.copy(start).addScaledVector(way, Math.max(0, front - BOLT.long));
-    // The near end comes into the window's view a few metres out from the muzzle.
-    const shrink = intoGlass(tip, near1);
-    if (shrink === false) return;
-    let back0 = intoGlass(tail, near0);
-    for (let step = 0; back0 === false && step < 10; step += 1) {
-      tail.lerp(tip, 0.3);
-      back0 = intoGlass(tail, near0);
-    }
-    if (back0 === false || near0.distanceTo(near1) < 1e-4) return;
-    stretch(bolt, near0.toArray(), near1.toArray());
-    const thick = clamp(BOLT.thick * back0, ...BOLT.fine);
-    bolt.scale.x = thick;
-    bolt.scale.y = thick;
-    bolt.visible = true;
-    head.visible = true;
-    head.position.copy(near1);
-    head.scale.setScalar(clamp(BOLT.thick * 3 * shrink, 0.008, 0.024));
-  });
+  const since = game.volley ? t - game.volley.at : Infinity;
+  showVolley(own, playing ? game.volley : null, since);
   for (const trigger of own.triggers) trigger.position.z = trigger.userData.rest - (since < 0.12 ? 0.008 : 0);
   // A miss: a small flash where the bolts pass the aim. A hit: a burst where the X-wing was, its
   // sparks, and the burst on the display.
@@ -1596,7 +1605,6 @@ function land(game, volley, t) {
 
 const COOL = new THREE.Color(LIGHT.fill.color);
 const ION = new THREE.Color(PAL.ion);
-const LASER = new THREE.Color(PAL.laser);
 const blink = new THREE.Color();
 
 export function idle(t, own, drive = {}) {
@@ -1682,6 +1690,10 @@ export function idle(t, own, drive = {}) {
   own.yoke.rotation.set(0.025 * rock * Math.sin(t * 0.9), 0, 0.04 * rock * Math.sin(t * 0.63 + 1));
 
   // The sensor scope's sweep, quicker out in space; the nav readout and its lamp; the sessions.
+  own.scanner.material.color.set(docked ? '#9C8681' : '#FFFFFF');
+  own.sweep.material.color.set(docked ? '#8E5548' : '#FFC8B8');
+  own.status.screen.material.color.set(docked ? '#B7A39F' : '#FFFFFF');
+  own.navShown.screen.material.color.set(docked ? '#B7A39F' : '#FFFFFF');
   own.sweep.rotation.z = -t * (outside === 'space' ? 2.6 : 1.4);
   own.navLamp.material.color.set(own.homing ? '#FFB23F' : phase === 'orbit' ? '#FF3B26' : '#3A0E0A');
   const words = own.homing ? 'HANGAR' : PHASE[phase] ?? 'DOCKED';
@@ -1691,14 +1703,9 @@ export function idle(t, own, drive = {}) {
   const sessions = drive.sessions ?? [];
   repaint(own.status, JSON.stringify([phase, !!drive.empty, sessions.map((entry) => [entry.key, entry.name, entry.status])]), drawStatus, { phase, sessions, empty: !!drive.empty });
 
-  // Light: the fill takes a little of the ion engines' red-orange as they spool up and run, and
-  // flashes green as the cannons fire; the red practicals pulse while a session waits.
+  // The fill warms under ion power and the red practicals pulse while a session waits.
   const warm = phase === 'lift' ? flight : phase === 'jump' || phase === 'vortex' ? 1 : phase === 'drop' || phase === 'land' ? flight * 0.7 : 0;
   own.fill.color.copy(COOL).lerp(ION, 0.3 * warm);
   own.fill.intensity = LIGHT.fill.power + 0.2 * warm;
-  if (t - own.game.fired < 0.07) {
-    own.fill.color.lerp(LASER, 0.5);
-    own.fill.intensity += 0.6;
-  }
   for (const lamp of own.practicals) lamp.intensity = LIGHT.practical.power * (alarm ? 0.85 + 0.3 * (flash ? 1 : 0) : 1);
 }
