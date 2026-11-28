@@ -1089,8 +1089,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (capture) canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 
-  // Rename the open session (its Herdr tab, or its pane when the tab holds several) or its space (its Herdr workspace). The name is
-  // edited where it stands; Enter saves it and Esc puts the old one back.
+  // Rename the open session (its Herdr tab, or its pane when the tab holds several) or its
+  // space (its Herdr workspace). The name is edited where it stands; Enter saves it and Esc
+  // puts the old one back.
   function startRename(kind) {
     const found = lookup(openKey);
     if (!found || naming) return;
@@ -1367,7 +1368,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       if (!found) return [['Bridge', bridgeLine()]];
       const { machine, workspace, agent } = found;
       const folder = workspace.folder || agent.folder || '';
-      return [['Where', [machine.name, workspace.label, tabOf(agent), sharedTab(agent), agent.kind, agent.pane].filter(Boolean).join('  ·  ')], ...(folder ? [['Folder', folder]] : []), ['Bridge', bridgeLine()]];
+      return [['Where', [machine.name, workspace.label, tabOf(agent), sharedTab(agent), agent.name && agent.name !== nameOf(agent) ? agent.name : '', agent.kind, agent.pane].filter(Boolean).join('  ·  ')], ...(folder ? [['Folder', folder]] : []), ['Bridge', bridgeLine()]];
     },
   };
 
