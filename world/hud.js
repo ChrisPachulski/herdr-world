@@ -34,6 +34,18 @@ const ago = (agent, now) => {
 
 export function createHud({ token, canvas, camera, walker, fleet, ships, board, helm, away, here, stale, podium, screen }) {
   const el = (id) => document.getElementById(id);
+  // The key being handled now, until the browser is done with it. A key that brings up a box
+  // (F at a seat or the podium, H at the helm, a control that starts a reply) must not type
+  // itself into that box as well, so each box a key can bring up takes the keyboard by take().
+  let keyNow = null;
+  window.addEventListener('keydown', (event) => {
+    keyNow = event;
+    setTimeout(() => keyNow === event && (keyNow = null));
+  }, true);
+  const take = (box) => {
+    if (keyNow && !typing(keyNow.target)) keyNow.preventDefault();
+    box.focus();
+  };
   const forward = new THREE.Vector3();
   const toward = new THREE.Vector3();
   const hit = new THREE.Vector3();
@@ -785,7 +797,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     readScreen(true);
     clearInterval(reader);
     reader = setInterval(() => readScreen(false), 4000);
-    (touring || lookup(key).agent.status === 'blocked' ? el('panel-talk') : el('panel-text')).focus();
+    take(touring || lookup(key).agent.status === 'blocked' ? el('panel-talk') : el('panel-text'));
     paintPanel();
   }
 
@@ -868,7 +880,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tabsNote('', '');
     tabsShown = '';
     paintPanel();
-    (el('panel-new-grid').querySelector('[aria-pressed="true"]') ?? el('panel-new-name')).focus();
+    take(el('panel-new-grid').querySelector('[aria-pressed="true"]') ?? el('panel-new-name'));
   }
 
   function dropNew() {
@@ -1492,7 +1504,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     // sent until the owner sends it.
     reply(key) {
       if (openKey !== key) openPanel(key);
-      if (!el('panel-form').hidden && !el('panel-text').disabled) el('panel-text').focus();
+      if (!el('panel-form').hidden && !el('panel-text').disabled) take(el('panel-text'));
     },
     launch,
     newSpace,
