@@ -134,10 +134,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(600);
   await shot('anvil-2-porch-open');
   await fps(page, 'Anvil: the porch, ramp down');
-  // Up the tread until the feet cross the sill into the room, then on to just inside it: the ramp's
-  // area runs only a metre in from the hinge, so the stop is made with a tight tolerance.
-  const over = await route(page, [[0, 0, -7.6], [0, 0, SILL + 0.4]], { label: 'up', tol: 0.15, where: 'room' });
-  await leg('up the ramp over the sill', over.ok ? await walkTo(page, [0, 0, SILL + 0.2], { label: 'sill', tol: 0.1 }) : over, 'ramp');
+  // Boarding leaves the feet just inside the sill, so down the lowered tread to its foot first, then
+  // up it and over the sill to stop inside the ramp's area, which runs only a metre in from the hinge.
+  // The stop is made walking in: the feet glide on a few tenths after the key comes up, and walking
+  // back toward the sill carried them out onto the porch again.
+  const over = await route(page, [[0, 0, -7.6], [0, 0, SILL + 0.35]], { label: 'up', tol: 0.15 });
+  await leg('up the ramp over the sill', over, 'ramp');
   await touch(page, wait, leg, press, point, 'ramp-jumplamps', 'anvil-ramp-jumplamps');
   await touch(page, wait, leg, press, point, 'ramp-jumplamps', 'anvil-ramp-jumplamps');
   await touch(page, wait, leg, press, point, 'ramp-chief-seat', 'anvil-ramp-chief-seat', { seat: true });
