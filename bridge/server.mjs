@@ -722,6 +722,18 @@ function berth(machine) {
       }
     }
   }
+  // A claim for a machine this bridge does not berth is never applied here; it is cleared
+  // once it is twice as old as any claim is kept waiting.
+  if (local) {
+    for (const claim of readClaims()) {
+      if (Date.now() - claim.at <= 2 * CLAIM_LIFE) continue;
+      try {
+        unlinkSync(path.join(claimDir, claim.file));
+      } catch {
+        // Gone already.
+      }
+    }
+  }
   const theirs = told.get(machine.id);
   const heldFor = (told) => {
     const held = {};
