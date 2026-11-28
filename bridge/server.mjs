@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { digest, topicOf, meterOf } from '../world/screen.js';
@@ -670,7 +670,7 @@ function deputyFor(machine) {
 async function readTold(machine) {
   machine.telling = true;
   try {
-    const read = JSON.parse(await ssh(machine.source.target, 'cat ~/.config/herdr-world/berths.json'));
+    const read = JSON.parse(await ssh(machine.source.target, 'cat ~/.config/herdr-world/berths.json', POLL_TIMEOUT));
     const was = told.get(machine.id);
     told.set(machine.id, { at: Date.now(), kept: read[machine.id] ?? {}, all: read });
     if (!was) console.log(`reading ${machine.id}'s pairings from its own bridge`);
@@ -771,13 +771,21 @@ function berth(machine) {
   save();
 }
 
+// Write one of the bridge's own files whole: into a file beside it, then moved over it, so
+// another bridge reading it over ssh never finds it half written.
+function keepFile(file, text) {
+  const part = `${file}.${process.pid}.part`;
+  writeFileSync(part, text);
+  renameSync(part, file);
+}
+
 // Keep when each machine last answered, at most every SEEN_EVERY ms while it answers.
 const SEEN_EVERY = 60000;
 function saveSeen(machine, now) {
   machine.seenSaved = now;
   try {
     mkdirSync(keepDir, { recursive: true });
-    writeFileSync(seenFile, `${JSON.stringify(Object.fromEntries(fleet.filter((item) => Number.isFinite(item.lastSeen)).map((item) => [item.id, item.lastSeen])), null, 2)}\n`);
+    keepFile(seenFile, `${JSON.stringify(Object.fromEntries(fleet.filter((item) => Number.isFinite(item.lastSeen)).map((item) => [item.id, item.lastSeen])), null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${seenFile}: ${error.message}`);
   }
@@ -786,7 +794,7 @@ function saveSeen(machine, now) {
 function save() {
   try {
     mkdirSync(path.dirname(berthFile), { recursive: true });
-    writeFileSync(berthFile, `${JSON.stringify(berths, null, 2)}\n`);
+    keepFile(berthFile, `${JSON.stringify(berths, null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${berthFile}: ${error.message}`);
   }
@@ -1545,7 +1553,7 @@ const nameOnly = process.env.HERDR_WORLD_NAMES_ONLY ? new Set(process.env.HERDR_
 function saveNames() {
   try {
     mkdirSync(path.dirname(nameFile), { recursive: true });
-    writeFileSync(nameFile, `${JSON.stringify(Object.fromEntries(given), null, 2)}\n`);
+    keepFile(nameFile, `${JSON.stringify(Object.fromEntries(given), null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${nameFile}: ${error.message}`);
   }
