@@ -25,11 +25,12 @@
 // Everything is in the room's coordinates (plan.js): the bay's floor at y = 0, the nose toward +z,
 // port toward +x. The areas and doorways are the plan's, handed on as plan.js writes them.
 import { THREE, basic, std, canvasTex, fitFont } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, UP, BAY, GALLEY, wall } from './plan.js';
-import { FACE, HAN, LAMPS, bin, quad, block, cube, rod, pipe, mesh, hitBox, lining, rib, section, stair, oval, cableRail, plate, painted, grime, surfaces, fill, gate, ranked, sessionKey, STATE, WORD, EMPTY, blink, hash } from './kit.js';
+import { AREAS as ALL, DOORWAYS as WAYS, ADDITIONS, AFT_PASSAGE, AFT_SCREEN, LAYOUT, UP, BAY, GALLEY, wall } from './plan.js';
+import { FACE, HAN, LAMPS, bin, quad, block, cube, rod, pipe, mesh, hitBox, lining, rib, section, stair, oval, pressureOutline, cableRail, plate, painted, grime, surfaces, fill, gate, ranked, sessionKey, STATE, WORD, EMPTY, blink, hash } from './kit.js';
 
 export const AREAS = ALL.infirmary;
 export const DOORWAYS = WAYS.infirmary;
+export const FITTED = ADDITIONS.infirmary.areas.map(({ id }) => id);
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -52,16 +53,13 @@ const PANE = -0.93;                                             // the middle of
 const INF = LAYOUT.infirmary;
 const IN = { x0: -4.15, fore: -9.15, aft: -12.45, ceiling: 3.0 };  // the infirmary's walls and its dropped ceiling of tiles
 const GAP = INF.gap;                                            // its glass door in the window wall
-const DOOR_HIGH = 2.2;
-const SLIDE = 1.08;                                             // how far the glass door slides aft to open
+const SLIDE = 1.20;                                             // how far the glass door slides aft to open
 const BED = LAYOUT.medBed;
 const PAD = 0.86;                                               // the surgical table's top
 const MON = LAYOUT.medMonitor;
 const TRACK = { y: IN.ceiling - 0.05, z: -11.55 };              // the lamp's track across the ceiling, at the bed's head
-const DH = { star: -0.95, port: 1.55, fore: LAYOUT.dormHall.z[0], aft: -14.95 };  // the dorm hall's walls
-const DORM = LAYOUT.dorm;
+const DH = { port: 1.55, fore: LAYOUT.dormHall.z[0] };
 const ROOM = { x0: -3.5, fore: -12.85, aft: -14.8, ceiling: 2.6 };  // the open dorm's walls
-const LEAF = { wide: 0.78, high: 2.05 };                        // a dorm's door
 const P = LAYOUT.stair;                                         // the port stair, rising aft from the lower deck to the aft hall
 const WELL = { x: 2.2, fore: P.foot + 0.2, back: -13.48 };      // the hole it climbs through, in the aft hall's floor
 const STAIR_DOOR = { z: P.foot, x0: 1.9, half: 0.1 };           // the partition across its foot, with the oval door
@@ -71,15 +69,13 @@ const under = (z) => stairY(z) - 0.3;                          // the stair's un
 // The aft hall.
 const AH = LAYOUT.aftHall;
 const HALL = { star: -2.55, port: PORT, ceiling: UP + 2.6 };
-const GS = LAYOUT.galleyStair;
-const SHAFT = { x: [-2.55, -1.2], fore: -8.85, aft: -13.0, top: 9.3 };  // the galley stair's shaft, through the hall's ceiling: the landing level with the galley, then the stair
 
 // The engine room.
 const E = LAYOUT.engine;
 const CORE = LAYOUT.core;
 const RIBS = [-14.95, -15.85, -16.75, -17.65, -18.55, -19.45, -20.2];
-const TROUGH = { half: 1.0, low: UP - 0.26, glow: [-19.2, -20.2] };  // the trough under the middle grating, glowing under the core
-const DISC = { at: [0, CORE.at[1], E.aft], r: [0.42, 1.75, 2.35] };  // the disc on the aft wall: its hub, its face and its ring
+const TROUGH = { half: 0.54, low: UP - 0.35, glow: [-18.75, -20.2] }; // the machinery trough beneath the grating
+const DISC = { at: [0, CORE.at[1] + 0.04, E.aft], r: [0.37, 1.39, 1.87] }; // the fixed rear housing
 const H = LAYOUT.hammock;
 const SAG = 0.5;
 const W = LAYOUT.workbench;
@@ -152,26 +148,8 @@ const alongX = (into, points, x, facing, holes) => flat(into, points, (z, y) => 
 const box2 = (a0, a1, b0, b1) => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
 
 // The faces lining a hole [[z, y], ...] through a wall along x from x0 to x1, each facing into it.
-function revealX(into, hole, x0, x1) {
-  const c = hole.reduce((sum, [z, y]) => [sum[0] + z / hole.length, sum[1] + y / hole.length], [0, 0]);
-  hole.forEach((a, i) => {
-    const b = hole[(i + 1) % hole.length];
-    let n = [-(b[1] - a[1]), b[0] - a[0]];
-    if (n[0] * (c[0] - (a[0] + b[0]) / 2) + n[1] * (c[1] - (a[1] + b[1]) / 2) < 0) n = [-n[0], -n[1]];
-    const l = Math.hypot(...n) || 1;
-    quad(into, [[x0, a[1], a[0]], [x1, a[1], a[0]], [x1, b[1], b[0]], [x0, b[1], b[0]]], [0, n[1] / l, n[0] / l]);
-  });
-}
-
 // The opening of an oval door as kit.js oval() draws its rim: [x, y] round it, its foot on y0.
-function opening({ at: [cx, y0], wide, high }, steps = 28) {
-  return Array.from({ length: steps }, (_, k) => {
-    const a = (TAU * k) / steps;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    return [cx + (wide / 2) * Math.sign(c) * Math.abs(c) ** (2 / 3.2), y0 + 0.006 + high / 2 + (high / 2) * Math.sign(s) * Math.abs(s) ** (2 / 3.2)];
-  });
-}
-const hole = (door) => opening({ ...door, at: [door.at[0], door.at[1]] });
+const hole = (door) => pressureOutline(door).map(([u, v]) => [door.at[0] + u, door.at[1] + v]);
 
 // The hull's section at z above `low`, closed across at `low`: a bulkhead's outline, [x, y].
 function bulkhead(z, low) {
@@ -402,9 +380,9 @@ function porthole(pen, w, h) {
 // The cyan wash a strip lamp throws down the wall under it: bright at the top, gone at the bottom.
 function wash(pen, w, h) {
   const g = pen.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, 'rgba(127, 227, 238, 0.85)');
-  g.addColorStop(0.4, 'rgba(127, 227, 238, 0.3)');
-  g.addColorStop(1, 'rgba(127, 227, 238, 0)');
+  g.addColorStop(0, 'rgba(120, 186, 203, 0.35)');
+  g.addColorStop(0.45, 'rgba(120, 186, 203, 0.15)');
+  g.addColorStop(1, 'rgba(120, 186, 203, 0)');
   pen.clearRect(0, 0, w, h);
   pen.fillStyle = g;
   pen.fillRect(0, 0, w, h);
@@ -610,10 +588,10 @@ function slotGlow(pen, w, h) {
 // from the bay and the sloped haunch over it, the port wall, the wall aft of the common area round
 // the stair, the shaft the stair climbs, the partition with the oval door at the stair's foot.
 function lowerShell(b) {
-  const deck = [[PANE + 0.05, FORE], [PORT, FORE], [PORT, DH.fore], [DH.port, DH.fore], [DH.port, DH.aft], [DH.star, DH.aft], [DH.star, DH.fore], [PANE + 0.05, DH.fore]];
+  const deck = box2(PANE + 0.05, PORT, FORE, DH.fore);
   plate(b.deck, deck, BAY);
   const well = [[WELL.x, WELL.fore], [PORT - 0.02, WELL.fore], [PORT - 0.02, DH.fore - 0.02], [WELL.x, DH.fore - 0.02]];
-  plate(b.tan, deck, CEIL, -1, [well]);
+  plate(b.commonPanel, deck, CEIL, -1, [well]);
   // The slab's edges round the stair's hole, between the ceiling and the aft hall's floor.
   quad(b.tan, [[WELL.x, CEIL, WELL.fore], [PORT, CEIL, WELL.fore], [PORT, UP, WELL.fore], [WELL.x, UP, WELL.fore]], [0, 0, -1]);
   quad(b.tan, [[WELL.x, CEIL, WELL.fore], [WELL.x, CEIL, WELL.back], [WELL.x, UP, WELL.back], [WELL.x, UP, WELL.fore]], [1, 0, 0]);
@@ -621,7 +599,7 @@ function lowerShell(b) {
   acrossZ(b.tan, box2(PANE + 0.05, PORT, BAY, CEIL), FORE, -1, [hole(OVALS.bayLower)]);
   const haunch = [[PANE + 0.05, 3.25, FORE - 0.002], [PORT, 3.25, FORE - 0.002], [PORT, CEIL - 0.002, FORE - 0.55], [PANE + 0.05, CEIL - 0.002, FORE - 0.55]];
   quad(b.tan, haunch, [0, -0.64, -0.77]);
-  oval(b.rim, [OVALS.bayLower.at[0], BAY, FORE], 0, OVALS.bayLower);
+  for (const side of [-1, 1]) cube(b.commonTrim, 0.16, 0.22, 0.31, side * 0.51, 0.11, FORE - 0.255);
   // The port wall, on up the stair's shaft to the aft hall's floor.
   alongX(b.tan, box2(FORE, P.head, BAY, UP), PORT, -1);
   // Aft of the common area to port: round the stair as it passes over, and the shaft's inboard wall.
@@ -635,11 +613,73 @@ function lowerShell(b) {
   // Skirting along the forward and port walls; the heavy beam across the ceiling and its brackets;
   // a duct down the forward starboard corner and a pipe along the ceiling to it.
   cube(b.rib, PORT - PANE - 0.06, 0.12, 0.03, (PANE + PORT) / 2, 0.06, FORE - 0.015);
-  cube(b.rib, 0.03, 0.12, P.foot - FORE - 0.2, PORT - 0.015, 0.06, (FORE + STAIR_DOOR.z + 0.1) / 2);
+  cube(b.rib, 0.03, 0.12, FORE - P.foot - 0.2, PORT - 0.015, 0.06, (FORE + STAIR_DOOR.z + 0.1) / 2);
   cube(b.tan, WELL.x - PANE - 0.06, 0.3, 0.32, (PANE + WELL.x) / 2, CEIL - 0.15, -10.85, ['+v']);
+  quad(b.commonPanel, [[PORT - 0.02, 2.37, FORE - 0.05], [PORT - 0.02, 2.37, STAIR_DOOR.z + 0.10], [PORT - 0.66, CEIL, STAIR_DOOR.z + 0.10], [PORT - 0.66, CEIL, FORE - 0.05]], [-1, -0.25, 0]);
+  rod(b.commonTrim, [-0.81, CEIL - 0.20, -10.82], [2.11, CEIL - 0.20, -11.54], 0.105, 4);
+  rod(b.pipe, [-0.68, 2.46, -9.65], [0.94, 3.48, -11.13], 0.082, 8);
+  const [left, right] = dormEdges;
+  const throat = DH.fore + 0.07;
+  for (const [x, side] of [[left, -1], [right, 1]]) {
+    const arch = [[x, 0.015], [x - side * 0.02, 1.90], [x - side * 0.24, 2.34], [x, 2.57]];
+    for (const [z, face] of [[throat, 1], [throat - 0.18, -1]]) acrossZ(b.commonTrim, arch, z, face);
+    rod(b.tin, [x, 0.11, throat], [x, 1.90, throat], 0.035, 4);
+    rod(b.tin, [x, 1.90, throat], [x - side * 0.25, 2.37, throat], 0.035, 4);
+  }
+  cube(b.commonTrim, right - left + 0.21, 0.25, 0.28, (left + right) / 2, 2.47, throat);
+  cube(b.aftSteel, right - left, 0.037, 0.30, (left + right) / 2, 2.37, throat);
+  const fascia = [[PANE + 0.03, 2.39], [left - 0.06, 2.39], [left + 0.12, 2.62],
+    [right - 0.11, 2.62], [WELL.x, 2.50], [WELL.x, CEIL], [PANE + 0.03, CEIL]];
+  acrossZ(b.commonPanel, fascia, throat - 0.08, 1);
+  for (const [x, hand] of [[left - 0.12, -1], [right + 0.12, 1]]) {
+    const outer = x + hand * 0.33;
+    const knee = [[outer, 1.89], [x, 2.64], [x + hand * 0.27, 3.18], [outer + hand * 0.23, 3.18]];
+    acrossZ(b.commonPanel, knee, throat + 0.03, 1);
+    rod(b.commonTrim, [outer, 1.89, throat + 0.06], [x, 2.64, throat + 0.06], 0.085, 4);
+  }
+  cube(b.commonTrim, WELL.x - PANE - 0.02, 0.30, 0.31, (PANE + WELL.x) / 2, CEIL - 0.19, -11.52);
+  cube(b.rail, WELL.x - PANE - 0.05, 0.045, 0.32, (PANE + WELL.x) / 2, CEIL - 0.36, -11.52);
   cube(b.rib, WELL.x - PANE - 0.06, 0.04, 0.34, (PANE + WELL.x) / 2, CEIL - 0.31, -10.85);
   pipe(b.pipe, [[-0.6, 0, FORE - 0.16], [-0.6, 2.4, FORE - 0.16], [-0.25, 3.3, -9.6], [0.6, 3.62, -10.6], [1.7, 3.62, -12.3]], 0.09, 8);
   for (const [x, z] of [[-0.6, FORE - 0.16], [0.18, -10.3]]) cube(b.rib, 0.24, 0.04, 0.24, x, x < 0 ? 0.02 : CEIL - 0.02, z);
+}
+
+// Upholstery has a rounded boxing seam and separate panels at the armrests and back.
+function cushion(into, at, [w, h, d], radius, tilt = 0, segments = 3) {
+  const shape = new THREE.BoxGeometry(w, h, d, segments, segments, segments);
+  const position = shape.attributes.position;
+  const normals = shape.attributes.normal;
+  const edge = [w / 2 - radius, h / 2 - radius, d / 2 - radius];
+  const n = new THREE.Vector3();
+  for (let i = 0; i < position.count; i += 1) {
+    const p = [position.getX(i), position.getY(i), position.getZ(i)];
+    const c = p.map((v, axis) => clamp(v, -edge[axis], edge[axis]));
+    n.set(...sub(p, c)).normalize();
+    position.setXYZ(i, c[0] + radius * n.x, c[1] + radius * n.y, c[2] + radius * n.z);
+    normals.setXYZ(i, n.x, n.y, n.z);
+  }
+  put(into, shape, at, [tilt, 0, 0]);
+}
+
+function commonBlind(b, glow) {
+  const [x, z, floor, height] = [2.49, DH.fore + 0.034, 0.12, 2.37];
+  const width = (y) => 0.95 - 0.26 * (y - floor) / (height - floor);
+  for (let i = 0; i < 24; i += 1) {
+    const y = floor + (i + 0.5) * (height - floor) / 24;
+    const edge = width(y);
+    card(glow.into, [x, y, z - 0.012], [1, 0, 0], [0, 1, 0], 2 * edge, 0.087, glow.uv.blind);
+    block(b.blindSlat, [x, y - 0.012, z + 0.004], [[1, 0, 0], [0, 0.87, -0.5], [0, 0.5, 0.87]], [edge, 0.019, 0.03]);
+  }
+  for (const s of [-1, 1]) rod(b.commonTrim, [x + s * width(floor), floor, z], [x + s * width(height), height, z], 0.051, 4);
+  cube(b.commonTrim, 2 * width(height) + 0.12, 0.092, 0.08, x, height, z);
+  cube(b.commonTrim, 2 * width(floor) + 0.10, 0.12, 0.08, x, floor, z);
+  // Pools of blind light extend out from the slats over the floor.
+  for (let i = 0; i < 13; i += 1) {
+    const k = i / 12;
+    const left = 1.62 - 0.56 * k;
+    const front = z + 0.09 + k * 1.04;
+    quad(b.blindSpill, [[left, 0.006, front], [3.37, 0.006, front], [3.37, 0.006, front + 0.028], [left, 0.006, front + 0.028]], [0, 1, 0]);
+  }
 }
 
 // The common area's furniture (frames 33, 34): the mustard couch on its chrome sled, cushions and
@@ -649,41 +689,55 @@ function lowerShell(b) {
 function commonArea(b, lit, glow) {
   const [cx, cz] = LAYOUT.couch.at;
   const [hx, hz] = LAYOUT.couch.half;
-  const flatAxes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   // The chrome sled it stands on.
   for (const s of [-1, 1]) pipe(b.tin, [[cx + s * (hx - 0.08), 0.02, cz + hz - 0.05], [cx + s * (hx - 0.08), 0.02, cz - hz + 0.05], [cx + s * (hx - 0.08), 0.3, cz - hz + 0.08]], 0.018, 5);
   // Seat, back and arms, soft and rounded.
   cube(b.leather, hx * 2 - 0.2, 0.16, hz * 2 - 0.12, cx, 0.24, cz + 0.02);
-  for (const k of [-1, 1]) block(b.leather, [cx + k * (hx / 2 - 0.1), 0.39, cz + 0.07], flatAxes, [hx / 2 - 0.12, 0.08, hz - 0.13]);
-  const tilt = [[1, 0, 0], [0, Math.cos(0.25), -Math.sin(0.25)], [0, Math.sin(0.25), Math.cos(0.25)]];
-  for (const k of [-1, 1]) block(b.leather, [cx + k * (hx / 2 - 0.1), 0.66, cz - hz + 0.14], tilt, [hx / 2 - 0.11, 0.24, 0.1]);
-  for (const s of [-1, 1]) block(b.leather, [cx + s * (hx - 0.08), 0.42, cz], flatAxes, [0.09, 0.2, hz - 0.03]);
-  // The footlocker: white, its lid's lip, its latches and handles.
-  const [tx, tz] = LAYOUT.lowTable.at;
-  const [tw, td] = LAYOUT.lowTable.half;
-  cube(b.white, tw * 2, 0.4, td * 2, tx, 0.2, tz);
-  cube(b.tin, tw * 2 + 0.02, 0.04, td * 2 + 0.02, tx, 0.42, tz);
-  for (const s of [-1, 1]) {
-    cube(b.tin, 0.06, 0.08, 0.02, tx + s * tw * 0.55, 0.34, tz + td + 0.01);
-    cube(b.dark, 0.16, 0.03, 0.03, tx + s * tw * 0.4, 0.22, tz + td + 0.015);
-    cube(b.tin, 0.02, 0.05, 0.2, tx + s * (tw + 0.01), 0.3, tz);
+  for (const k of [-1, 1]) {
+    cushion(b.leather, [cx + k * (hx / 2 - 0.05), 0.39, cz + 0.07], [0.64, 0.16, 0.44], 0.065);
+    cushion(b.leather, [cx + k * (hx / 2 - 0.05), 0.66, cz - hz + 0.13], [0.66, 0.53, 0.21], 0.075, 0.20);
   }
-  // A mug and a book on it.
-  put(b.tin, new THREE.CylinderGeometry(0.04, 0.035, 0.09, 7, 1, true), [tx - 0.15, 0.49, tz + 0.05]);
-  cube(b.blue, 0.18, 0.03, 0.24, tx + 0.12, 0.455, tz - 0.02);
+  for (const s of [-1, 1]) {
+    pipe(b.tin, [[cx + s * 0.76, 0.14, cz + 0.25], [cx + s * 0.76, 0.50, cz + 0.25], [cx + s * 0.76, 0.5, cz - 0.24]], 0.018, 5);
+    cushion(b.leatherDark, [cx + s * 0.74, 0.49, cz], [0.14, 0.15, 0.53], 0.053);
+  }
+  // The lounge chair fits the footlocker footprint beside the sofa.
+  const [ac, az] = LAYOUT.lowTable.at;
+  for (const side of [-1, 1]) {
+    const x = ac + side * 0.32;
+    pipe(b.tin, [[x, 0.05, az - 0.16], [x, 0.05, az + 0.25], [x, 0.55, az + 0.24], [x, 0.56, az - 0.19]], 0.019, 6);
+    cushion(b.leatherDark, [x, 0.55, az], [0.11, 0.12, 0.43], 0.044);
+  }
+  cushion(b.leatherDark, [ac, 0.40, az + 0.026], [0.63, 0.20, 0.49], 0.08);
+  cushion(b.leather, [ac, 0.75, az - 0.17], [0.62, 0.66, 0.17], 0.074, 0.21);
+  for (const dx of [-0.19, 0, 0.19]) cube(b.leatherDark, 0.031, 0.037, 0.026, ac + dx, 0.81, az - 0.052);
+  // The footlocker: white, its lid's lip, its latches and handles.
+  const [tx, tz] = [ac, az + 0.13];
+  const [tw, td] = [0.23, 0.145];
+  cube(b.offWhite, tw * 2, 0.22, td * 2, tx, 0.58, tz);
+  cube(b.tin, tw * 2 + 0.02, 0.034, td * 2 + 0.02, tx, 0.71, tz);
+  for (const s of [-1, 1]) {
+    cube(b.tin, 0.06, 0.08, 0.02, tx + s * tw * 0.55, 0.65, tz + td + 0.01);
+    cube(b.dark, 0.07, 0.03, 0.03, tx + s * tw * 0.4, 0.575, tz + td + 0.015);
+  }
   // The rug.
   card(lit.into, [cx, 0.004, (cz + tz) / 2 + 0.05], [1, 0, 0], [0, 0, -1], 2.2, 1.7, lit.uv.rug);
-  // The red plastic stool, bare.
   const stool = [1.98, -12.3];
-  put(b.redPlastic, new THREE.CylinderGeometry(0.17, 0.19, 0.42, 12, 1, true), [stool[0], 0.21, stool[1]]);
-  put(b.redPlastic, new THREE.CircleGeometry(0.17, 12), [stool[0], 0.42, stool[1]], [-PI / 2, 0, 0]);
+  put(b.redPlastic, new THREE.CylinderGeometry(0.19, 0.203, 0.06, 14), [stool[0], 0.39, stool[1]]);
+  for (const [dx, dz] of [[0.136, 0.075], [-0.136, 0.075], [0, -0.146]]) {
+    rod(b.redPlastic, [stool[0] + dx * 1.2, 0.015, stool[1] + dz * 1.2], [stool[0] + dx, 0.38, stool[1] + dz], 0.029, 6);
+  }
+  rod(b.lampWhite, [stool[0], 0.42, stool[1]], [stool[0], 0.72, stool[1]], 0.021, 6);
+  put(b.lampWhite, new THREE.SphereGeometry(0.143, 12, 4, 0, TAU, 0, PI / 2), [stool[0], 0.724, stool[1]], [0, 0, 0], [1, 0.46, 1]);
+  put(b.lampGlow, new THREE.CircleGeometry(0.139, 12), [stool[0], 0.723, stool[1]], [PI / 2, 0, 0]);
+  commonBlind(b, glow);
   // The dome lamp over the couch on its bent arm from the ceiling, and the net basket beside it.
-  const dome = [1.15, 2.72, -12.0];
+  const dome = [1.30, 2.24, -12.18];
   pipe(b.tin, [[1.65, CEIL, -12.45], [1.65, 3.15, -12.45], [dome[0], dome[1] + 0.16, dome[2]]], 0.02, 5);
-  put(b.copper, new THREE.SphereGeometry(0.3, 14, 5, 0, TAU, 0, PI / 2), dome, [0, 0, 0], [1, 0.5, 1]);  // the orange dome
+  put(b.lampAmber, new THREE.SphereGeometry(0.3, 14, 5, 0, TAU, 0, PI / 2), dome, [0, 0, 0], [1, 0.5, 1]);  // the orange dome
   put(b.lampGlow, new THREE.CircleGeometry(0.29, 14), [dome[0], dome[1] - 0.002, dome[2]], [PI / 2, 0, 0]);
-  put(b.net, new THREE.SphereGeometry(0.26, 8, 6), [2.05, 2.45, -12.35], [0, 0, 0], [1, 1.15, 0.8]);
-  rod(b.cable, [2.05, 2.75, -12.35], [2.05, CEIL, -12.4], 0.008, 3);
+  put(b.basket, new THREE.SphereGeometry(0.26, 8, 6), [1.74, 2.62, -12.42], [0, 0, 0], [1, 1.15, 0.8]);
+  rod(b.cable, [1.74, 2.86, -12.42], [1.74, CEIL, -12.44], 0.008, 3);
   // The wall panel by the door from the bay, and the stencil by the stair's door.
   cube(b.panel, 0.62, 0.42, 0.06, 1.35, 1.55, FORE - 0.03);
   card(lit.into, [1.35, 1.55, FORE - 0.062], [-1, 0, 0], [0, 1, 0], 0.56, 0.36, lit.uv.comm);
@@ -706,33 +760,51 @@ function lowerStair(b) {
 // The lower deck: the infirmary
 ///////////////
 
-// The window wall's openings, [z, y]: the angled pane fore of the door, the pane over it and the
-// pane aft of it; and the door's notch from the floor.
-const WIN = [
-  [[-9.35, 1.0], [-10.06, 1.0], [-10.06, 2.6], [-9.82, 2.6], [-9.35, 1.65]],
-  [[-10.25, 2.32], [-11.15, 2.32], [-11.15, 2.6], [-10.25, 2.6]],
-  [[-11.34, 1.0], [-12.35, 1.0], [-12.35, 2.6], [-11.34, 2.6]],
-];
-const notched = (z0, z1, top) => [[z0, BAY], [GAP[0], BAY], [GAP[0], DOOR_HIGH], [GAP[1], DOOR_HIGH], [GAP[1], BAY], [z1, BAY], [z1, top], [z0, top]];
+const MED_OVAL = { wide: 1.13, high: 2.18, rim: 0.11, deep: 0.22, round: 3.3, foot: 7, steps: 24 };
+const insidePane = (y, z, deep = 0) => [-1.14 + 0.134 * Math.min(y, 2.58) + deep, y, z];
 
-// The window wall, both faces, its panes and reveals, the cyan strip along its head inside and the
-// plate over its door.
+// The two observation lights are angled into the bulkhead. The pressure-door pocket stays vertical.
 function windowWall(b, lit) {
-  const [xi, xo] = [PANE - 0.05, PANE + 0.05];
-  alongX(b.tan, notched(FORE, DH.fore, CEIL), xo, 1, WIN);
-  alongX(b.tile, notched(IN.fore, IN.aft, IN.ceiling), xi, -1, WIN);
-  for (const pane of WIN) {
-    revealX(b.white, pane, xi, xo);
-    alongX(b.glass, pane, PANE, 1);
+  const middle = (GAP[0] + GAP[1]) / 2;
+  const aperture = pressureOutline(MED_OVAL).map(([u, v]) => [middle + u, v]);
+  const left = GAP[0] + 0.17;
+  const right = GAP[1] - 0.17;
+  for (const [side, x] of [[1, PANE + 0.015], [-1, PANE - 0.045]]) {
+    alongX(b[side > 0 ? 'commonPanel' : 'medWall'], box2(left, right, -0.025, IN.ceiling), x, side, [aperture]);
   }
-  revealX(b.white, [[GAP[0], BAY - 0.01], [GAP[1], BAY - 0.01], [GAP[1], DOOR_HIGH], [GAP[0], DOOR_HIGH]], xi, xo);
-  for (const [a, c] of [[-9.4, -10.06], [-11.34, -12.35]]) {
-    cube(b.cyan, 0.04, 0.025, a - c, xi - 0.03, 2.57, (a + c) / 2);
-    cube(b.white, 0.12, 0.05, a - c + 0.04, xo + 0.04, 0.98, (a + c) / 2);
+  oval(b.medRim, [PANE - 0.011, 0, middle], PI / 2, MED_OVAL);
+  oval(b.tin, [PANE - 0.011, 0, middle], PI / 2, { ...MED_OVAL, rim: 0.031, deep: 0.235 });
+  const ends = [
+    [FORE, left, [[-9.25, 1.04], [-9.95, 1.04], [-10.015, 2.45], [-9.54, 2.45]]],
+    [right, DH.fore, [[-11.44, 1.04], [-12.38, 1.04], [-12.16, 2.45], [-11.46, 2.45]]],
+  ];
+  for (const [start, end, pane] of ends) {
+    const wall = box2(start, end, BAY, IN.ceiling);
+    for (const s of [1, -1]) {
+      const depth = s > 0 ? 0.015 : -0.045;
+      flat(b[s > 0 ? 'commonPanel' : 'medWall'], wall, (z, y) => insidePane(y, z, depth), [s, 0, 0], [pane]);
+    }
+    for (let i = 0; i < pane.length; i += 1) {
+      const [za, ya] = pane[i];
+      const [zb, yb] = pane[(i + 1) % pane.length];
+      const a = insidePane(ya, za, 0.02);
+      const c = insidePane(yb, zb, 0.02);
+      rod(b.medRim, a, c, 0.071, 5);
+      rod(b.tin, insidePane(ya, za, 0.081), insidePane(yb, zb, 0.081), 0.017, 5);
+    }
+    flat(b.observation, pane, (z, y) => insidePane(y, z), [1, 0, 0]);
+    const [, , last, first] = pane;
+    rod(b.cyan, insidePane(first[1] - 0.064, first[0], -0.035), insidePane(last[1] - 0.064, last[0], -0.035), 0.018, 5);
   }
-  // The door's track over it on the common side.
-  cube(b.tin, 0.04, 0.04, GAP[0] - GAP[1] + SLIDE + 0.12, xo + 0.1, DOOR_HIGH + 0.04, (GAP[0] + GAP[1] - SLIDE) / 2);
-  card(lit.into, [xo + 0.004, 2.82, (GAP[0] + GAP[1]) / 2], [0, 0, -1], [0, 1, 0], 0.62, 0.17, lit.uv.infirmary);
+  for (const z of [left, right, DH.fore]) {
+    const [a, c] = [insidePane(0, z, 0.02), insidePane(IN.ceiling, z, 0.02)];
+    quad(b.commonTrim, [a, [PANE + 0.02, 0, z], [PANE + 0.02, IN.ceiling, z], c], [0, 0, z === right ? 1 : -1]);
+  }
+  // The heel of the terminal post shows beside the dorm passage where its floor stops.
+  cube(b.commonTrim, 0.32, 0.9, 0.09, -0.78, 0.45, DH.fore + 0.08);
+  cube(b.commonPanel, 0.18, CEIL - IN.ceiling, FORE - DH.fore, PANE - 0.12, (CEIL + IN.ceiling) / 2, (FORE + DH.fore) / 2);
+  cube(b.tin, 0.035, 0.045, 2.15, PANE + 0.105, 2.22, middle - SLIDE / 2);
+  card(lit.into, [PANE + 0.019, 2.54, middle], [0, 0, -1], [0, 1, 0], 0.63, 0.17, lit.uv.infirmary);
 }
 
 // The infirmary (frames 35, 36): tile floor, walls and dropped ceiling; counters along the forward
@@ -743,12 +815,12 @@ function infirmary(b, lit, glow) {
   const { x0, fore, aft, ceiling } = IN;
   const xi = PANE - 0.05;
   // Smooth pale panels on the floor and walls; the tiles only overhead (frames 35, 36).
-  plate(b.whiteWall, [[x0, fore], [xi, fore], [xi, aft], [x0, aft]], BAY + 0.002);
-  plate(b.whiteWall, [[xi - 0.01, GAP[0]], [PANE + 0.05, GAP[0]], [PANE + 0.05, GAP[1]], [xi - 0.01, GAP[1]]], BAY + 0.002);
+  plate(b.medWall, box2(x0, xi, fore, aft), BAY);
+  plate(b.medWall, box2(xi, PANE + 0.05, GAP[0] + 0.12, GAP[1] - 0.12), BAY + 0.002);
   plate(b.tile, [[x0, fore], [xi, fore], [xi, aft], [x0, aft]], ceiling, -1);
-  alongX(b.whiteWall, box2(fore, aft, BAY, ceiling), x0, 1);
-  acrossZ(b.whiteWall, box2(x0, xi, BAY, ceiling), fore, -1);
-  acrossZ(b.whiteWall, box2(x0, xi, BAY, ceiling), aft, 1);
+  alongX(b.medWall, box2(fore, aft, BAY, ceiling), x0, 1);
+  acrossZ(b.medWall, box2(x0, xi, BAY, ceiling), fore, -1);
+  acrossZ(b.medWall, box2(x0, xi, BAY, ceiling), aft, 1);
   // The vent along the foot of the walls.
   cube(b.dark, 0.02, 0.12, fore - aft, x0 + 0.01, 0.07, (fore + aft) / 2);
   // The light panel and the lamp's track on the ceiling.
@@ -804,28 +876,37 @@ function infirmary(b, lit, glow) {
   // reclining chair in dark red-brown leather: seat, tilted back and headrest, a leg rest falling
   // away, padded arms on steel posts.
   const [bx, bz] = BED.at;
-  const [hx, hz] = BED.half;
   cube(b.tin, 0.62, 0.05, 0.9, bx, 0.025, bz);
   put(b.tin, new THREE.CylinderGeometry(0.12, 0.16, 0.62, 10, 1, true), [bx, 0.36, bz]);
   cube(b.dark, 0.3, 0.12, 0.3, bx, 0.72, bz);
   rod(b.tin, [bx + 0.15, 0.45, bz + 0.1], [bx + 0.32, 0.55, bz + 0.1], 0.012, 4);
   cube(b.tin, 0.5, 0.05, 0.7, bx, 0.78, bz);
-  const flatAxes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const backAxes = [[1, 0, 0], [0, 0.57, 0.82], [0, 0.82, -0.57]];  // leaning back about 55 degrees
-  const legAxes = [[1, 0, 0], [0, 0.87, 0.5], [0, -0.5, 0.87]];    // falling away 30 degrees
-  block(b.chair, [bx, PAD + 0.02, bz - 0.05], flatAxes, [0.3, 0.07, 0.32]);                        // the seat
-  block(b.chair, [bx, PAD + 0.36, bz - 0.59], backAxes, [0.29, 0.07, 0.38]);                       // the back
-  block(b.chair, [bx, PAD + 0.76, bz - 0.86], backAxes, [0.17, 0.08, 0.11]);                       // the headrest
-  block(b.chair, [bx, PAD - 0.15, bz + 0.49], legAxes, [0.27, 0.06, 0.25]);                        // the leg rest
+  cushion(b.chair, [bx, PAD + 0.02, bz - 0.05], [0.60, 0.16, 0.65], 0.058);
+  cushion(b.chair, [bx, PAD + 0.36, bz - 0.55], [0.58, 0.78, 0.17], 0.067, 0.62);
+  for (const x of [bx - 0.12, bx + 0.12]) {
+    cube(b.dark, 0.11, 0.119, 0.15, x, PAD + 0.58, bz - 0.68);
+    pipe(b.tin, [[x, PAD + 0.57, bz - 0.66], [x, PAD + 0.67, bz - 0.80],
+      [x, PAD + 0.78, bz - 0.83]], 0.029, 6);
+  }
+  cushion(b.chair, [bx, PAD + 0.78, bz - 0.83], [0.41, 0.23, 0.18], 0.065, 0.62, 2);
+  cushion(b.chair, [bx, PAD - 0.12, bz + 0.45], [0.55, 0.14, 0.56], 0.053, 0.28, 2);
+  const cloth = [0.24, 0.42, 0.60, 0.73].map((z, i) => {
+    const y = PAD - 0.035 - (z - 0.45) * Math.tan(0.28);
+    const fold = [0.008, 0.024, 0.012, -0.013][i];
+    return [[bx - 0.288, y - 0.008, bz + z], [bx - 0.115, y + 0.014 + fold, bz + z], [bx + 0.270, y + 0.003, bz + z], [bx + 0.306, y - 0.085, bz + z]];
+  });
+  for (let row = 1; row < cloth.length; row += 1) for (let col = 1; col < cloth[row].length; col += 1) {
+    quad(b.sheet, [cloth[row - 1][col - 1], cloth[row - 1][col], cloth[row][col], cloth[row][col - 1]], [0, 1, 0]);
+  }
   for (const s of [-1, 1]) {
     rod(b.tin, [bx + s * 0.37, PAD - 0.05, bz - 0.1], [bx + s * 0.37, PAD + 0.19, bz - 0.1], 0.018, 5);
-    block(b.chair, [bx + s * 0.37, PAD + 0.22, bz - 0.12], flatAxes, [0.05, 0.03, 0.22]);           // the arms
+    cushion(b.chair, [bx + s * 0.37, PAD + 0.22, bz - 0.12], [0.10, 0.076, 0.42], 0.032, 0, 2);           // the arms
   }
   // The porthole in the hull's wall, and a microscope, jars and a tray of instruments on the aft
   // counter.
-  const port = [x0 + 0.02, 1.75, -10.85];
-  put(b.rim, new THREE.TorusGeometry(0.29, 0.06, 6, 18), port, [0, PI / 2, 0]);
-  const glass = new THREE.CircleGeometry(0.27, 18);  // the glass round, inside the rim: its picture taken from the middle of the porthole's cell
+  const port = [x0 + 0.02, 1.84, -11.20];
+  put(b.rim, new THREE.TorusGeometry(0.178, 0.026, 4, 14), port, [0, PI / 2, 0]);
+  const glass = new THREE.CircleGeometry(0.177, 16);  // the glass round, inside the rim: its picture taken from the middle of the porthole's cell
   const [u0, v0, u1, v1] = lit.uv.porthole;
   const uv = glass.attributes.uv;
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i));
@@ -838,6 +919,17 @@ function infirmary(b, lit, glow) {
   for (const [x, h] of [[-3.1, 0.18], [-2.95, 0.12], [-2.0, 0.22]]) put(b.blue, new THREE.CylinderGeometry(0.05, 0.05, h, 8, 1, true), [x, 0.94 + h / 2, aft + 0.22]);
   cube(b.tin, 0.4, 0.02, 0.26, -1.6, 0.95, aft + 0.24);
   for (let k = 0; k < 4; k += 1) rod(b.brass, [-1.74 + k * 0.09, 0.97, aft + 0.17], [-1.72 + k * 0.09, 0.97, aft + 0.32], 0.006, 3);
+  // Small instrument cart, folded drape, and a second run of cyan under the wall soffit.
+  const [tx, tz] = [x0 + 0.36, fore - 0.265];
+  for (const dx of [-0.13, 0.13]) for (const dz of [-0.21, 0.21]) {
+    rod(b.tin, [tx + dx, 0.11, tz + dz], [tx + dx, 0.74, tz + dz], 0.014, 5);
+    rod(b.dark, [tx + dx - 0.027, 0.08, tz + dz], [tx + dx + 0.027, 0.08, tz + dz], 0.035, 7);
+  }
+  for (const y of [0.26, 0.74]) cube(b.tin, 0.34, 0.045, 0.49, tx, y, tz);
+  cube(b.sheet, 0.18, 0.05, 0.21, tx, 0.78, tz + 0.055);
+  cube(b.cyan, 0.028, 0.025, fore - aft - 0.24, x0 + 0.09, 2.49, (fore + aft) / 2);
+  cube(b.medWall, 0.20, 0.21, fore - aft, x0 + 0.092, 2.61, (fore + aft) / 2);
+  card(glow.into, [x0 + 0.006, 2.21, (fore + aft) / 2], [0, 0, -1], [0, 1, 0], fore - aft - 0.24, 0.55, glow.uv.wash);
   return fronts;
 }
 
@@ -879,15 +971,18 @@ function lampArm(zone, s, own) {
   zone.add(pivot);
   const fixed = { tin: bin(), white: bin() };
   cube(fixed.tin, 0.22, 0.08, 0.16, BED.at[0], TRACK.y - 0.06, TRACK.z);
+  cube(fixed.tin, 0.20, 0.07, 0.11, BED.at[0], TRACK.y - 0.14, TRACK.z + 0.09);
   rod(fixed.tin, [BED.at[0], TRACK.y - 0.08, TRACK.z], [BED.at[0], TRACK.y - 0.32, TRACK.z], 0.035, 8);
   mesh(zone, fixed.tin, s.tin, 'serenity-lamp-post');
   const arm = { tin: bin(), white: bin(), glow: bin() };
   put(arm.tin, new THREE.CylinderGeometry(0.06, 0.06, 0.14, 10), [0, 0, 0], [0, 0, PI / 2]);
-  rod(arm.tin, [0, 0, 0], [0, 0, 0.75], 0.03, 6);
+  for (const x of [-0.048, 0.048]) cube(arm.tin, 0.034, 0.051, 0.42, x, 0.013, 0.22);
+  cube(arm.tin, 0.12, 0.09, 0.09, 0, 0.013, 0.43);
+  rod(arm.tin, [0, 0, 0.44], [0, 0, 0.75], 0.03, 6);
   rod(arm.tin, [0, 0, 0.75], [0.25, -0.05, 0.95], 0.025, 6);
   rod(arm.tin, [0, 0, 0.75], [-0.22, -0.05, 0.9], 0.025, 6);
-  for (const [x, z, r] of [[0.25, 0.95, 0.24], [-0.22, 0.9, 0.17]]) {
-    put(arm.white, new THREE.SphereGeometry(r, 14, 5, 0, TAU, 0, PI / 2), [x, -0.08, z], [0, 0, 0], [1, 0.6, 1]);
+  for (const [x, z, r] of [[0.25, 0.95, 0.167], [-0.21, 0.9, 0.142]]) {
+    put(arm.white, new THREE.SphereGeometry(r, 10, 3, 0, TAU, 0, PI / 2), [x, -0.08, z], [0, 0, 0], [1, 0.6, 1]);
     put(arm.glow, new THREE.CircleGeometry(r * 0.92, 14), [x, -0.082, z], [PI / 2, 0, 0]);
   }
   mesh(pivot, arm.tin, s.tin, 'serenity-lamp-arm');
@@ -897,27 +992,30 @@ function lampArm(zone, s, own) {
   own.arm = { pivot, lit };
   pose(own.arm, 0);
 }
-const FOLDED = 0.8;                                            // at rest, hung down over the chair, its domes at head height
-const REACHED = 1.05;                                           // swung lower, its lamps a metre over the pad
+const FOLDED = 0.27;                                            // at rest, hung down over the chair, its domes at head height
+const REACHED = 0.66;                                           // swung lower, its lamps a metre over the pad
 function pose(arm, down) {
   arm.pivot.rotation.x = FOLDED + (REACHED - FOLDED) * ease(clamp(down, 0, 1));
 }
 
-// The glass door in the window: a pane in a white frame with a steel pull, hung from the track on
-// the common side, sliding aft.
+// The oval leaf retracts beside the opening as the owner approaches either side.
 function glassDoor(zone, s) {
   const door = new THREE.Group();
-  door.position.set(PANE + 0.12, 0, 0);
+  door.position.x = PANE + 0.12;
   zone.add(door);
-  const [z0, z1] = GAP;
-  const bins = { white: bin(), tin: bin(), glass: bin() };
-  for (const z of [z0 + 0.04, z1 - 0.04]) cube(bins.white, 0.05, DOOR_HIGH + 0.02, 0.05, 0, (DOOR_HIGH + 0.02) / 2, z);
-  for (const y of [0.01, DOOR_HIGH - 0.01]) cube(bins.white, 0.05, 0.06, z0 - z1 + 0.08, 0, y, (z0 + z1) / 2);
-  rod(bins.tin, [0.05, 0.85, z0 - 0.12], [0.05, 1.35, z0 - 0.12], 0.015, 5);
-  quad(bins.glass, [[0, 0.07, z0 + 0.04], [0, 0.07, z1 - 0.04], [0, DOOR_HIGH - 0.04, z1 - 0.04], [0, DOOR_HIGH - 0.04, z0 + 0.04]], [1, 0, 0]);
-  mesh(door, bins.white, s.white, 'serenity-infirmary-door-frame');
-  mesh(door, bins.tin, s.tin, 'serenity-infirmary-door-pull');
-  mesh(door, bins.glass, s.glass, 'serenity-infirmary-door-glass');
+  const z = (GAP[0] + GAP[1]) / 2;
+  const shape = pressureOutline({ ...MED_OVAL, wide: 1.10, high: 2.15 });
+  const rim = bin();
+  const body = bin();
+  const glass = bin();
+  const glazing = [[z - 0.42, 1.15], [z + 0.42, 1.15], [z + 0.42, 1.76], [z - 0.42, 1.76]];
+  for (const side of [-1, 1]) alongX(body, shape.map(([u, v]) => [z + u, v + 0.012]), side * 0.007, side, [glazing]);
+  alongX(glass, glazing, 0, 1);
+  oval(rim, [0, 0.012, z], PI / 2, { ...MED_OVAL, wide: 1.10, high: 2.15, rim: 0.018, deep: 0.047 });
+  for (const side of [-1, 1]) rod(rim, [side * 0.068, 0.82, z + 0.41], [side * 0.068, 1.08, z + 0.41], 0.024, 6);
+  mesh(door, body, s.medDoor, 'serenity-infirmary-door-leaf');
+  mesh(door, rim, s.medRim, 'serenity-infirmary-door-rim');
+  mesh(door, glass, s.observation, 'serenity-infirmary-door-glass');
   return door;
 }
 
@@ -925,168 +1023,306 @@ function glassDoor(zone, s) {
 // The lower deck: the passenger dorms
 ///////////////
 
-// A dorm's door, `at` the middle of its foot, its face turned `toward` (a unit [x, 0, z]): the wooden
-// frame, the amber panes over the lattice panel, and its small number plate.
-function dormDoor(b, panes, lit, at, toward, n) {
-  const right = [toward[2], 0, -toward[0]];
-  const c = (s, y, out = 0) => [at[0] + right[0] * s + toward[0] * out, y, at[2] + right[2] * s + toward[2] * out];
-  const { wide, high } = LEAF;
-  card(panes.into, c(0, 1.5, 0.012), right, [0, 1, 0], wide - 0.1, 0.96, panes.uv.panes);
-  card(lit.into, c(0, 0.55, 0.012), right, [0, 1, 0], wide - 0.1, 0.94, lit.uv.lattice);
-  const frame = (s, y, w, h) => block(b.wood, c(s, y, 0.025), [right, [0, 1, 0], toward], [w / 2, h / 2, 0.03]);
-  for (const s of [-1, 1]) frame((s * (wide - 0.05)) / 2, high / 2, 0.05, high);
-  for (const y of [0.04, 1.02, high - 0.03]) frame(0, y, wide, 0.06);
-  card(lit.into, c(0, high + 0.12, 0.004), right, [0, 1, 0], 0.3, 0.1, lit.uv[`berth${n}`]);
+// Warm light shows through the small upper panes and the dark lower screen of each slid-back leaf.
+function dormLeaf(b, panes, lit, x, z, side, trim) {
+  const right = [0, 0, side];
+  card(panes.into, [x - side * 0.017, 1.56, z], right, [0, 1, 0], trim - 0.05, 0.83, panes.uv.panes);
+  card(lit.into, [x - side * 0.017, 0.67, z], right, [0, 1, 0], trim - 0.05, 0.88, lit.uv.lattice);
+  for (const dz of [-trim / 2, trim / 2]) cube(b.wood, 0.06, 2.03, 0.038, x, 1.015, z + dz);
+  for (const y of [0.23, 1.13, 1.99]) cube(b.wood, 0.06, 0.038, trim, x, y, z);
+  cube(b.brass, 0.055, 0.14, 0.035, x - side * 0.018, 1.04, z - trim * 0.27);
 }
 
-// The dorm hall: its walls, the two shut doors to port, the open one to starboard with its leaf slid
-// aft, the amber blind across its end; the open dorm behind: its walls and ceiling, its bunk with a
-// blanket, an amber lamp panel and a small table.
-function dorms(b, panes, lit) {
-  alongX(b.tan, [[DH.fore, BAY], [DORM.door[0], BAY], [DORM.door[0], LEAF.high + 0.05], [DORM.door[1], LEAF.high + 0.05], [DORM.door[1], BAY], [DH.aft, BAY], [DH.aft, CEIL], [DH.fore, CEIL]], DH.star, 1);
-  alongX(b.tan, box2(DH.fore, DH.aft, BAY, CEIL), DH.port, -1);
-  acrossZ(b.tan, box2(DH.star, DH.port, BAY, CEIL), DH.aft, 1);
-  cube(b.rib, 0.03, 0.12, DH.fore - DH.aft, DH.port - 0.015, 0.06, (DH.fore + DH.aft) / 2);
-  // The doors.
-  LAYOUT.dorms.slice(0, 2).forEach(([x, , z], i) => dormDoor(b, panes, lit, [DH.port - 0.005, 0, z], [-1, 0, 0], i + 1));
-  const open = (DORM.door[0] + DORM.door[1]) / 2;
-  dormDoor(b, panes, lit, [DH.star + 0.04, 0, open - (DORM.door[0] - DORM.door[1]) + 0.04], [1, 0, 0], 3);
-  for (const z of DORM.door) cube(b.wood, 0.1, LEAF.high + 0.05, 0.05, DH.star, (LEAF.high + 0.05) / 2, z + (z === DORM.door[0] ? -0.025 : 0.025));
-  cube(b.wood, 0.1, 0.06, DORM.door[0] - DORM.door[1] + 0.1, DH.star, LEAF.high + 0.08, open);
-  // The blind across the hall's end, in its frame with sloped shoulders.
-  const [bx0, bx1, by0, by1] = [-0.7, 1.3, 0.35, 3.35];
-  card(panes.into, [(bx0 + bx1) / 2, (by0 + by1) / 2, DH.aft + 0.02], [1, 0, 0], [0, 1, 0], bx1 - bx0, by1 - by0, panes.uv.blind);
-  for (const x of [bx0 - 0.05, bx1 + 0.05]) cube(b.wood, 0.1, by1 - by0 + 0.1, 0.08, x, (by0 + by1) / 2, DH.aft + 0.04);
-  cube(b.wood, bx1 - bx0 + 0.2, 0.1, 0.08, (bx0 + bx1) / 2, by0 - 0.05, DH.aft + 0.04);
-  for (const s of [-1, 1]) {
-    const x = s < 0 ? bx0 - 0.1 : bx1 + 0.1;
-    acrossZ(b.wood, [[x, by1 - 0.6], [x - s * 0.5, by1 + 0.1], [x, by1 + 0.1]], DH.aft + 0.05, 1);
+const addedBerths = ADDITIONS.infirmary.areas.filter(({ id }) => id.startsWith('passenger-'));
+const dormFrames = ADDITIONS.infirmary.doorways.filter(({ id }) => id.startsWith('door-passenger-'));
+const dormEdges = [-0.85, 1.54];
+const dormRoof = 2.58;
+const berthOpening = 0.57;
+
+function bunkPair(b, x, z, side, length) {
+  for (const y of [0.34, 1.34]) {
+    cube(b.wood, 0.70, 0.12, length, x, y, z);
+    cube(b.offWhite, 0.63, 0.14, length - 0.07, x, y + 0.12, z);
+    cube(b.blanket, 0.64, 0.025, length * 0.62, x, y + 0.198, z - length * 0.14);
+    cube(b.white, 0.6, 0.04, 0.29, x, y + 0.213, z + length * 0.32);
+    cube(b.lampGlow, 0.035, 0.045, 0.29, x + side * 0.34, y + 0.5, z + length * 0.29);
   }
-  cube(b.wood, bx1 - bx0 + 0.2, 0.1, 0.08, (bx0 + bx1) / 2, by1 + 0.05, DH.aft + 0.04);
-  // The open dorm.
-  const xr = DH.star - 0.04;
-  plate(b.deck, [[ROOM.x0, ROOM.fore], [xr, ROOM.fore], [xr, DORM.door[0]], [DH.star, DORM.door[0]], [DH.star, DORM.door[1]], [xr, DORM.door[1]], [xr, ROOM.aft], [ROOM.x0, ROOM.aft]], BAY);
-  plate(b.tan, [[ROOM.x0, ROOM.fore], [xr, ROOM.fore], [xr, ROOM.aft], [ROOM.x0, ROOM.aft]], ROOM.ceiling, -1);
-  alongX(b.tan, [[ROOM.fore, BAY], [DORM.door[0], BAY], [DORM.door[0], LEAF.high + 0.05], [DORM.door[1], LEAF.high + 0.05], [DORM.door[1], BAY], [ROOM.aft, BAY], [ROOM.aft, ROOM.ceiling], [ROOM.fore, ROOM.ceiling]], xr, -1);
-  alongX(b.tan, box2(ROOM.fore, ROOM.aft, BAY, ROOM.ceiling), ROOM.x0, 1);
-  acrossZ(b.tan, box2(ROOM.x0, xr, BAY, ROOM.ceiling), ROOM.fore, -1);
-  acrossZ(b.tan, box2(ROOM.x0, xr, BAY, ROOM.ceiling), ROOM.aft, 1);
-  quad(b.tan, [[xr, BAY, DORM.door[0]], [DH.star, BAY, DORM.door[0]], [DH.star, LEAF.high + 0.05, DORM.door[0]], [xr, LEAF.high + 0.05, DORM.door[0]]], [0, 0, -1]);
-  quad(b.tan, [[xr, BAY, DORM.door[1]], [DH.star, BAY, DORM.door[1]], [DH.star, LEAF.high + 0.05, DORM.door[1]], [xr, LEAF.high + 0.05, DORM.door[1]]], [0, 0, 1]);
-  // Its bunk along the hull's side: a frame, a mattress, a blanket and a pillow; the amber panel over
-  // it; the table.
-  const [bz0, bz1] = [ROOM.fore - 0.1, ROOM.aft + 0.1];
-  cube(b.wood, 0.8, 0.36, bz0 - bz1, ROOM.x0 + 0.42, 0.18, (bz0 + bz1) / 2);
-  cube(b.white, 0.74, 0.14, bz0 - bz1 - 0.06, ROOM.x0 + 0.42, 0.43, (bz0 + bz1) / 2);
-  cube(b.blanket, 0.78, 0.04, (bz0 - bz1) * 0.6, ROOM.x0 + 0.43, 0.52, bz1 + (bz0 - bz1) * 0.3);
-  block(b.white, [ROOM.x0 + 0.42, 0.55, bz0 - 0.22], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.25, 0.06, 0.14]);
-  cube(b.amber, 0.02, 0.9, 1.3, ROOM.x0 + 0.012, 1.45, (bz0 + bz1) / 2);
-  for (const z of [bz0 - 0.05, (bz0 + bz1) / 2, bz1 + 0.05]) cube(b.wood, 0.04, 1.0, 0.05, ROOM.x0 + 0.03, 1.45, z);
-  for (const y of [0.98, 1.92]) cube(b.wood, 0.04, 0.05, bz0 - bz1 + 0.05, ROOM.x0 + 0.03, y, (bz0 + bz1) / 2);
-  cube(b.wood, 0.45, 0.04, 0.36, -1.65, 0.68, ROOM.fore - 0.25);
-  for (const s of [-1, 1]) for (const t of [-1, 1]) cube(b.wood, 0.035, 0.66, 0.035, -1.65 + s * 0.19, 0.33, ROOM.fore - 0.25 + t * 0.15);
+  const railX = x - side * 0.325;
+  for (const dz of [-0.69, -0.42]) cube(b.tin, 0.026, 1.29, 0.032, railX, 0.68, z + dz);
+  for (const y of [0.22, 0.49, 0.76, 1.03, 1.30]) cube(b.tin, 0.032, 0.026, 0.27, railX, y, z - 0.555);
+}
+
+// Each room has its own opening. The sill and the frame straddle the plan's zone boundary.
+function dormRun(b, panes, lit, fore, aft, frames, first = false) {
+  const [left, right] = dormEdges;
+  plate(b.deck, box2(left, right, fore, aft), BAY);
+  plate(b.commonPanel, box2(left, right, fore, aft), dormRoof, -1);
+  for (const side of [-1, 1]) {
+    const x = side < 0 ? left : right;
+    const doors = frames.filter(({ at }) => Math.sign(at[0]) === side).map(({ at }) => at[2]);
+    if (first && side < 0) doors.push(-13.8);
+    const outline = [[fore, BAY]];
+    const pockets = [];
+    for (const z of doors) {
+      const wide = first && side < 0 ? 0.86 : berthOpening * 2;
+      outline.push([z + wide / 2, BAY], [z + wide / 2, 2.05], [z - wide / 2, 2.05], [z - wide / 2, BAY]);
+      cube(b.commonTrim, 0.037, 0.085, wide + 0.04, x + side * 0.10, 2.071, z);
+      for (const end of [-1, 1]) {
+        acrossZ(b.commonPanel, box2(x, x + side * 0.12, BAY, 2.05), z + end * wide / 2, -end);
+      }
+      const leafZ = z + (first ? 0.83 : -0.72);
+      const half = first ? 0.23 : 0.115;
+      pockets.push(box2(leafZ - half, leafZ + half, 0.23, 2.02));
+      dormLeaf(b, panes, lit, x + side * 0.035, leafZ, side, 2 * half + 0.045);
+      for (const z0 of [leafZ - half, leafZ + half]) {
+        acrossZ(b.commonTrim, box2(x, x + side * 0.095, 0.23, 2.02), z0, Math.sign(leafZ - z0));
+      }
+      // Amber handles and the short inset track mark the opening without narrowing the aisle.
+      card(panes.into, [x - side * 0.003, 2.20, z - 0.21], [0, 0, side], [0, 1, 0], 0.26, 0.044, panes.uv.panes);
+    }
+    outline.push([aft, BAY], [aft, dormRoof], [fore, dormRoof]);
+    alongX(b.commonPanel, outline, x, -side, pockets);
+  }
+  for (const z of span(fore - 0.6, aft + 0.55, first ? 1 : 4)) {
+    cube(b.commonTrim, right - left, 0.075, 0.12, (left + right) / 2, dormRoof - 0.035, z);
+    cube(b.lampGlow, 0.42, 0.018, 0.07, 0.37, dormRoof - 0.08, z);
+  }
+}
+
+function dorms(b, panes, lit) {
+  dormRun(b, panes, lit, DH.fore, -14.70, dormFrames.slice(0, 1), true);
+  // The existing starboard room retains its table, open leaf and two stacked berths.
+  const [x0, x1] = [ROOM.x0, dormEdges[0]];
+  const z = -13.8;
+  plate(b.deck, box2(x0, x1, ROOM.fore, ROOM.aft), BAY);
+  plate(b.tan, box2(x0, x1, ROOM.fore, ROOM.aft), dormRoof, -1);
+  alongX(b.tan, box2(ROOM.fore, ROOM.aft, BAY, dormRoof), x0, 1);
+  for (const [a, normal] of [[ROOM.fore, -1], [ROOM.aft, 1]]) {
+    acrossZ(b.tan, box2(x0, x1, BAY, dormRoof), a, normal);
+    alongX(b.tan, box2(a, z + 0.43 * -normal, BAY, dormRoof), x1 - 0.002, -1);
+  }
+  alongX(b.tan, box2(z + 0.43, z - 0.43, 2.05, dormRoof), x1 - 0.002, -1);
+  bunkPair(b, x0 + 0.48, z, -1, 1.78);
+  cube(b.wood, 0.38, 0.075, 0.33, -1.65, 0.65, -13.08);
+  cube(b.tin, 0.04, 0.65, 0.035, -1.75, 0.325, -13.08);
+  cube(b.offWhite, 0.23, 0.021, 0.23, -1.65, 0.70, -13.08);
+  card(panes.into, [x0 + 0.012, 2.12, z], [0, 0, -1], [0, 1, 0], 1.31, 0.3, panes.uv.panes);
+}
+
+function passengerCorridor(b, panes, lit) {
+  const [fore, aft] = [-14.70, -21.58];
+  dormRun(b, panes, lit, fore, aft, dormFrames.slice(1));
+  acrossZ(b.commonPanel, box2(...dormEdges, BAY, dormRoof), aft, 1);
+  cube(b.wood, 1.26, 0.035, 0.16, 0.35, 0.023, aft + 0.055);
+  card(panes.into, [0.35, 1.32, aft + 0.006], [1, 0, 0], [0, 1, 0], 1.16, 1.68, panes.uv.blind);
+}
+
+function passengerRoom(b, panes, area) {
+  const [px, , z] = area.spawn.at;
+  const side = Math.sign(px);
+  const x0 = side < 0 ? dormEdges[0] : dormEdges[1];
+  const end = side < 0 ? -2.80 : 3.50;
+  const [fore, aft] = [z + 0.851, z - 0.851];
+  plate(b.deck, box2(x0, end, fore, aft), BAY);
+  plate(b.commonPanel, box2(x0, end, fore, aft), dormRoof, -1);
+  for (const [a, facing] of [[fore, -1], [aft, 1]]) acrossZ(b.commonPanel, box2(x0, end, BAY, dormRoof), a, facing);
+  alongX(b.commonPanel, box2(fore, aft, BAY, dormRoof), end, -side);
+  for (const sideZ of [-1, 1]) {
+    const jamb = z + sideZ * berthOpening;
+    const near = x0 + side * 0.018;
+    const far = x0 + side * 0.13;
+    for (const normal of [-1, 1]) {
+      acrossZ(b.commonTrim, box2(near, far, 0.02, 1.58), jamb, normal);
+      acrossZ(b.commonTrim, box2(x0 - side * 0.22, far, 0.02, 0.132), jamb, normal);
+    }
+    cube(b.commonTrim, 0.18, 0.16, 0.105, x0 + side * 0.09, 0.08, z + sideZ * 0.51);
+  }
+  for (const [a, inner] of [[fore, z + berthOpening], [aft, z - berthOpening]]) {
+    alongX(b.commonPanel, box2(a, inner, BAY, dormRoof), x0 + side * 0.002, side);
+  }
+  alongX(b.commonPanel, box2(z - berthOpening, z + berthOpening, 2.05, dormRoof), x0 + side * 0.002, side);
+  const x = end - side * 0.53;
+  bunkPair(b, x, z, side, 1.63);
+  card(panes.into, [end - side * 0.007, 2.15, z], [0, 0, side], [0, 1, 0], 1.19, 0.33, panes.uv.panes);
+  cube(b.commonTrim, 0.08, 0.04, 1.24, end - side * 0.03, 1.967, z);
+  cube(b.warmPanel, 0.43, 0.016, 0.12, x - side * 0.33, dormRoof - 0.015, z);
+  cube(b.commonTrim, 0.13, 0.55, 0.67, end - side * 0.064, 0.56, z);
 }
 
 ///////////////
 // The aft hall
 ///////////////
 
-// One of the hall's walls of boxy blue-grey panels (frames 28, 29) along x, its face turned `facing`:
-// the plate; raised boxes low; a band of pale boxes at chest height; grilles of mesh high; a white
-// tube lamp beside every other bay; from z0 to z1.
-function boxyWall(b, x, facing, z0, z1, skip = []) {
-  const bays = Math.max(1, Math.round((z0 - z1) / 1.3));
-  const long = (z0 - z1) / bays;
-  for (let i = 0; i < bays; i += 1) {
-    const [a, c] = [z0 - i * long, z0 - (i + 1) * long];
-    if (skip.some(([s0, s1]) => a > s1 && c < s0)) continue;
-    const mz = (a + c) / 2;
-    const out = (d) => x + facing * d;
-    cube(b.blueGrey, 0.08, 0.95, long - 0.16, out(0.04), UP + 0.6, mz);
-    cube(b.dark, 0.02, 0.85, long - 0.26, out(0.085), UP + 0.6, mz);
-    cube(b.panelPale, 0.12, 0.42, long - 0.12, out(0.06), UP + 1.36, mz);
-    for (const k of [-1, 1]) cube(b.dark, 0.13, 0.43, 0.012, out(0.06), UP + 1.36, mz + k * (long / 6));
-    cube(b.mesh, 0.01, 0.62, long - 0.3, out(0.05), UP + 2.0, mz);
-    cube(b.dark, 0.01, 0.62, long - 0.3, out(0.02), UP + 2.0, mz);
-    cube(b.rib, 0.1, HALL.ceiling - UP, 0.1, out(0.05), (UP + HALL.ceiling) / 2, a - 0.02);
-    if (i % 2 === 0) {
-      rod(b.tube, [out(0.12), UP + 0.9, c + 0.16], [out(0.12), UP + 2.1, c + 0.16], 0.035, 8);
-      cube(b.dark, 0.06, 1.3, 0.1, out(0.05), UP + 1.5, c + 0.16);
-    }
+// Grates sit over a recessed backing, with a blue return just inside each deck edge.
+function passageDeck(b, x0, x1, fore, aft, y) {
+  const run = box2(x0, x1, fore, aft);
+  plate(b.aftFloor, run, y - 0.035);
+  plate(b.grating, run, y);
+  for (const x of [x0 + 0.045, x1 - 0.045]) {
+    cube(b.blueLine, 0.038, 0.008, fore - aft, x, y - 0.002, (fore + aft) / 2);
+    cube(b.aftSteel, 0.06, 0.025, fore - aft, x + Math.sign(x - (x0 + x1) / 2) * 0.04, y - 0.014, (fore + aft) / 2);
   }
 }
 
-// The aft hall: its grating floor over a dark sub-floor, round the stair's hole; its walls and
-// ceiling; the galley stair's shaft up through the ceiling; the oval doors fore and aft; the rails
-// round the hole; the galley stair; ducts and pipes overhead, a round ceiling lamp, floor lamps by
-// the catwalk's door, the fuse box and the stencil over the engine room's door.
+function wallDoor(b, wall, start, end, low, high, x, facing, [options, z]) {
+  const cut = pressureOutline(options).map(([u, v]) => [z + u, low + v]);
+  alongX(b[wall], box2(start, end, low - 0.08, high), x, facing, [cut]);
+  oval(b.aftRim, [x, low, z], PI / 2, options);
+}
+
+function tubeLamp(b, x, y, z, side) {
+  cube(b.aftRim, 0.07, 0.98, 0.084, x, y, z);
+  rod(b.tube, [x + side * 0.04, y - 0.40, z], [x + side * 0.04, y + 0.40, z], 0.021, 6);
+  for (const h of [-0.45, 0.45]) cube(b.aftSteel, 0.085, 0.12, 0.1, x + side * 0.02, y + h, z);
+}
+
+function passageBay(b, lit, x, y, z, side, length) {
+  cube(b.aftFloor, 0.045, 0.55, length, x, y + 1.67, z);
+  cube(b.mesh, 0.012, 0.52, length - 0.04, x + side * 0.025, y + 1.67, z);
+  cube(b.aftSteel, 0.12, 0.26, length, x + side * 0.055, y + 1.2, z);
+  for (const dz of [-length / 6, length / 6]) cube(b.aftRim, 0.016, 0.26, 0.016, x + side * 0.12, y + 1.2, z + dz);
+  cube(b.aftPanels, 0.13, 0.46, length, x + side * 0.045, y + 0.78, z - 0.01);
+  quad(b.aftSteel, [[x + side * 0.12, y, z - length / 2], [x + side * 0.12, y, z + length / 2], [x, y + 0.50, z + length / 2], [x, y + 0.50, z - length / 2]], [side, 0, 0]);
+  card(lit.into, [x + side * 0.115, y + 0.81, z], [0, 0, -side], [0, 1, 0], 0.21, 0.21, lit.uv.fuse);
+}
+
+function passageRib(b, center, y, z, half) {
+  const edges = [
+    [center - half, y + 1.95, z], [center - half + 0.27, y + 2.30, z],
+    [center + half - 0.27, y + 2.30, z], [center + half, y + 1.95, z],
+  ];
+  for (let i = 1; i < edges.length; i += 1) {
+    const a = edges[i - 1];
+    const c = edges[i];
+    const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    const u = [(c[0] - a[0]) / len, (c[1] - a[1]) / len, 0];
+    block(b.aftSteel, [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, z], [u, [-u[1], u[0], 0], [0, 0, 1]], [len / 2 + 0.02, 0.06, 0.07]);
+  }
+}
+
+// The level run from the galley carries on into a screened descent that turns at the bottom.
+function upperHall(b, lit) {
+  const { x: [left, right], center, fore, landing, foot, stairFoot, sill, side, turn, turnFore } = AFT_PASSAGE;
+  const [x0, x1] = [left - 0.02, right + 0.02];
+  const y = GALLEY;
+  const roof = y + 2.43;
+  const end = foot - 0.13;
+  passageDeck(b, x0, x1, sill.aft, landing, y);
+  passageDeck(b, center - sill.half, center + sill.half, fore, sill.aft, y + sill.rise);
+  acrossZ(b.aftSteel, box2(center - sill.half, center + sill.half, y, y + sill.rise), sill.aft, -1);
+  stair(b, [center, UP, stairFoot], [center, y, landing], 1.13, { rails: [false, false] });
+  plate(b.aftFloor, box2(x0, x1, stairFoot + 0.110, end), UP);
+  plate(b.aftFloor, box2(center - 0.52, left - 0.33, turnFore, foot), UP - 0.002);
+  wallDoor(b, 'aftPanels', fore, landing, y, roof, x0, 1, [{ wide: 1.04, high: 2.05, rim: 0.095, deep: 0.066, foot: 9, steps: 16 }, side[2]]);
+  alongX(b.aftPanels, box2(fore, landing, UP - 0.09, y - 0.08), x0, -1);
+  alongX(b.aftPanels, box2(fore, landing, y - 0.08, roof), x1, -1);
+  const bottom = { wide: 0.81, high: 2.10, rim: 0.088, deep: 0.10, steps: 16 };
+  const aperture = pressureOutline(bottom).map(([u, v]) => [turn + u, UP + v]);
+  const turnWall = left + 0.03;
+  const sideWall = [[landing, UP - 0.08], [end, UP - 0.08], [end, UP + 2.43], [landing, roof]];
+  for (const normal of [-1, 1]) {
+    alongX(b.aftPanels, sideWall, turnWall + normal * 0.024, normal, [aperture]);
+  }
+  alongX(b.aftPanels, [[landing, UP - 0.08], [end, UP - 0.08], [end, UP + 2.43], [landing, roof]], x1, -1);
+  oval(b.aftRim, [turnWall, UP, turn], PI / 2, bottom);
+  acrossZ(b.aftSteel, box2(turnWall, left - 0.18, UP + 0.002, UP + 0.26), turn + 0.30, -1);
+  const topAt = (z) => y + 2.43 - (y - UP) * clamp((landing - z) / (landing - foot), 0, 1);
+  for (const [a, d] of [[fore, landing], [landing, foot], [foot, end]]) {
+    quad(b.aftPanels, [[x0, topAt(a), a], [x1, topAt(a), a], [x1, topAt(d), d], [x0, topAt(d), d]], [0, -1, 0]);
+  }
+  acrossZ(b.aftPanels, box2(x0, x1, UP - 0.08, UP + 2.43), end, 1);
+  for (const z of [fore - 0.26, -9.78, -10.55, -12.07, -13.35]) passageRib(b, center, topAt(z) - 2.43, z, 0.69);
+  passageBay(b, lit, x1 - 0.003, y, -9.73, -1, 0.63);
+  tubeLamp(b, x1 - 0.043, y + 1.18, -9.31, -1);
+  tubeLamp(b, x0 + 0.043, y + 1.18, -10.76, 1);
+  cube(b.coolLens, 0.64, 0.024, 0.27, center, roof - 0.021, -9.54);
+  for (const [x, r] of [[x1 - 0.22, 0.126], [x1 - 0.40, 0.055]]) {
+    const run = [fore + 0.015, landing + 0.17, landing - 0.08, foot + 0.3];
+    pipe(b.aftDuct, run.map((z) => [x, topAt(z) - 0.26, z]), r, 8);
+    for (let z = fore - 0.12; z > landing + 0.18; z -= 0.23) band(b.aftSteel, [x, roof - 0.26], r + 0.012, z - 0.018, z + 0.018, 8);
+  }
+  cube(b.blueLine, 0.05, 0.72, 0.035, center, UP + 1.43, end + 0.04);
+}
+
+function sideRecess(b, lit) {
+  const [x, y, z] = AFT_PASSAGE.side;
+  const [edge, fore, aft] = [AFT_PASSAGE.serviceWall, -9.23, -10.85];
+  const rim = x - 0.02;
+  plate(b.aftFloor, box2(edge, rim, fore, aft), y);
+  plate(b.aftPanels, box2(edge, rim, fore, aft), y + 2.28, -1);
+  alongX(b.aftPanels, box2(fore, aft, y, y + 2.28), edge, 1);
+  for (const [p, facing] of [[fore, -1], [aft, 1]]) acrossZ(b.aftPanels, box2(edge, rim, y, y + 2.28), p, facing);
+  for (const e of [0.67, 1.25, 1.82]) cube(b.aftSteel, 0.055, 0.22, 1.2, edge + 0.025, y + e, z);
+  const chair = AFT_PASSAGE.serviceChair;
+  cube(b.aftRim, 0.30, 0.08, 0.35, chair[0], y + 0.46, chair[1]);
+  cube(b.chair, 0.11, 0.49, 0.38, chair[0] - 0.16, y + 0.76, chair[1]);
+  for (const dz of [-0.15, 0.15]) pipe(b.tin, [[chair[0] + 0.11, y + 0.04, chair[1] + dz], [chair[0] - 0.10, y + 0.04, chair[1] + dz], [chair[0] - 0.10, y + 0.46, chair[1] + dz]], 0.016, 5);
+  card(lit.into, [edge + 0.066, y + 1.5, z + 0.32], [0, 0, -1], [0, 1, 0], 0.25, 0.28, lit.uv.fuse);
+  cube(b.coolLens, 0.6, 0.025, 0.17, x - 0.55, y + 2.263, z);
+  for (const sign of [-1, 1]) {
+    const jamb = z + sign * 0.374;
+    const end = z + sign * 0.84;
+    alongX(b.aftPanels, box2(jamb, end, y + 0.06, y + 1.6), x - 0.124, -1);
+    alongX(b.aftPanels, box2(jamb, end, y + 0.06, y + 1.6), x - 0.127, 1);
+  }
+  acrossZ(b.aftSteel, box2(x - 0.025, x + 0.16, y + 0.015, y + 0.33), z - 0.53, 1);
+}
+
+// The mid-deck approach from the cargo catwalk has the lower stair well off to port.
 function aftHall(b, lit) {
-  const { star, port, ceiling } = HALL;
-  const [f, a] = [AH.fore, AH.aft];
-  const floor = [[star, f], [port, f], [port, WELL.fore], [WELL.x, WELL.fore], [WELL.x, WELL.back], [port, WELL.back], [port, a], [star, a]];
-  plate(b.dark, floor, UP - 0.06);
-  plate(b.grating, floor, UP);
-  plate(b.grating, [[-OVALS.engine.wide / 2, a], [OVALS.engine.wide / 2, a], [OVALS.engine.wide / 2, E.fore], [-OVALS.engine.wide / 2, E.fore]], UP);
-  plate(b.dark, [[-OVALS.engine.wide / 2, a], [OVALS.engine.wide / 2, a], [OVALS.engine.wide / 2, E.fore], [-OVALS.engine.wide / 2, E.fore]], UP - 0.06);
-  // Walls, ceiling and the shaft.
-  alongX(b.blueGrey, [[f, UP], [a, UP], [a, ceiling], [SHAFT.aft, ceiling], [SHAFT.aft, SHAFT.top], [SHAFT.fore, SHAFT.top], [SHAFT.fore, ceiling], [f, ceiling]], star, 1);
-  alongX(b.blueGrey, box2(f, a, UP, ceiling), port, -1);
-  acrossZ(b.blueGrey, box2(star, port, UP, ceiling), f, -1, [hole(OVALS.bayAft)]);
-  acrossZ(b.blueGrey, box2(star, port, UP, ceiling), a, 1, [hole(OVALS.engine)]);
-  plate(b.blueGrey, [[star, SHAFT.aft], [SHAFT.x[1], SHAFT.aft], [SHAFT.x[1], f], [port, f], [port, a], [star, a]], ceiling, -1);
-  alongX(b.blueGrey, box2(SHAFT.fore, SHAFT.aft, ceiling, SHAFT.top), SHAFT.x[1], -1);
-  acrossZ(b.blueGrey, box2(star, SHAFT.x[1], ceiling, SHAFT.top), SHAFT.aft, 1);
-  acrossZ(b.blueGrey, box2(star, SHAFT.x[1], ceiling, SHAFT.top), SHAFT.fore, -1, [box2(GS.x[0] - 0.08, GS.x[1] + 0.06, GALLEY - 0.05, GALLEY + 2.15)]);
-  plate(b.blueGrey, [[star, SHAFT.fore], [SHAFT.x[1], SHAFT.fore], [SHAFT.x[1], SHAFT.aft], [star, SHAFT.aft]], SHAFT.top, -1);
-  oval(b.rim, OVALS.bayAft.at, 0, OVALS.bayAft);
-  oval(b.rim, OVALS.engine.at, 0, OVALS.engine);
-  // The walls' panels; the port wall's run is broken where the stair comes up beside it.
-  boxyWall(b, star, 1, f - 0.1, a + 0.1, [[f, SHAFT.aft]]);
-  boxyWall(b, port, -1, f - 0.1, a + 0.1);
-  // Ribs across the ceiling, lit panels between them, the round lamp; ducts and pipes along it.
-  for (let z = f - 0.5; z > a; z -= 1.05) cube(b.rib, port - (z > SHAFT.aft ? SHAFT.x[1] : star), 0.14, 0.14, (port + (z > SHAFT.aft ? SHAFT.x[1] : star)) / 2, ceiling - 0.07, z, ['+v']);
-  for (const z of [-12.55, -13.6]) cube(b.tube, 1.2, 0.01, 0.4, 0.6, ceiling - 0.006, z);
-  put(b.tube, new THREE.CircleGeometry(0.17, 14), [0.6, ceiling - 0.012, -10.0], [PI / 2, 0, 0]);
-  put(b.dark, new THREE.CylinderGeometry(0.22, 0.22, 0.05, 14, 1, true), [0.6, ceiling - 0.03, -10.0]);
-  for (const [x, r] of [[0.0, 0.17], [1.25, 0.13]]) {
-    const run = [[x, ceiling - 0.3, f - 0.05], [x, ceiling - 0.3, a + 0.75]];  // ending short of the engine door's rim
-    pipe(b.duct, run, r, 10);
-    for (let z = f - 0.25; z > a; z -= 0.3) band(b.duct, [x, ceiling - 0.3], r + 0.02, z - 0.03, z + 0.03, 8);
-    for (const z of [f - 1.2, -12.4, a + 0.6]) rod(b.cage, [x, ceiling - 0.3 + r, z], [x, ceiling - 0.02, z], 0.012, 3);
+  const [fore, aft, y] = [AH.fore, AH.aft, UP];
+  const { star, port } = HALL;
+  const roof = y + 2.43;
+  const well = box2(P.x[0] + 0.14, P.x[1] - 0.14, WELL.fore, P.head + 0.15);
+  const [passageLeft, passageRight] = AFT_PASSAGE.x;
+  const upperWell = box2(passageLeft - 0.012, passageRight + 0.045, AFT_PASSAGE.landing + 0.08, AFT_PASSAGE.foot);
+  const left = star + 0.09;
+  plate(b.aftFloor, box2(left, -0.53, fore, aft), y);
+  plate(b.aftFloor, box2(0.53, port, fore, aft), y, 1, [well, box2(0.66, passageRight + 0.01, AFT_PASSAGE.landing, AFT_PASSAGE.foot)]);
+  passageDeck(b, -0.53, 0.53, fore, E.fore, y);
+  plate(b.aftPanels, box2(star, port, fore, aft), roof, -1, [well, upperWell]);
+  alongX(b.aftPanels, box2(fore, aft, y, roof), star, 1);
+  alongX(b.aftPanels, box2(fore, aft, y, roof), port, -1);
+  const screen = AFT_SCREEN;
+  cube(b.aftPanels, 0.09, roof - y, screen.fore - screen.aft, screen.x, (roof + y) / 2, (screen.fore + screen.aft) / 2);
+  for (const z of [screen.fore, screen.aft]) {
+    cube(b.aftSteel, 0.1, roof - y, 0.09, screen.x, (roof + y) / 2, z);
   }
-  for (const [y, r, m] of [[UP + 2.35, 0.05, 'pipe'], [UP + 2.2, 0.035, 'copper'], [UP + 0.25, 0.06, 'pipe']]) pipe(b[m], [[port - 0.12, y, WELL.back - 0.1], [port - 0.12, y, a + 0.05]], r, 6);
-  // Floor lamps either side of each door's sill, and the white tube lamps standing beside the engine
-  // room's door (frame 28).
-  for (const s of [-1, 1]) {
-    for (const z of [f - 0.25, a + 0.25]) {
-      put(b.tube, new THREE.SphereGeometry(0.11, 10, 4, 0, TAU, 0, PI / 2), [s * 0.95, UP, z]);
-      put(b.dark, new THREE.CylinderGeometry(0.15, 0.15, 0.03, 10, 1, true), [s * 0.95, UP + 0.015, z]);
-    }
-    const tx = s * (OVALS.engine.wide / 2 + 0.3);
-    rod(b.tube, [tx, UP + 0.5, a + 0.06], [tx, UP + 2.1, a + 0.06], 0.035, 8);
-    cube(b.dark, 0.1, 1.7, 0.04, tx, UP + 1.3, a + 0.02);
+  cube(b.aftSteel, 0.12, 0.18, screen.fore - screen.aft, screen.x, y + 0.09, (screen.fore + screen.aft) / 2);
+  cube(b.aftPanels, 0.035, 0.70, 0.46, screen.returnX, y + 0.35, screen.returnZ + 0.02);
+  cube(b.aftSteel, screen.x - screen.returnX, 0.70, 0.035, (screen.x + screen.returnX) / 2, y + 0.35, screen.returnZ);
+  cube(b.aftPanels, 0.64, 0.29, 0.24, 2.66, roof - 0.145, screen.aft - 0.34);
+  acrossZ(b.aftPanels, box2(left, port, y - 0.055, roof), fore, -1, [hole(OVALS.bayAft)]);
+  acrossZ(b.aftPanels, box2(star, port, y - 0.055, roof), aft, 1, [hole(OVALS.engine)]);
+  acrossZ(b.aftPanels, box2(-1.23, -0.69, y - 0.055, roof), aft - 0.12, 1);
+  oval(b.aftRim, OVALS.engine.at, 0, OVALS.engine);
+  oval(b.aftSteel, OVALS.engine.at, 0, { ...OVALS.engine, rim: 0.061, deep: OVALS.engine.deep + 0.016 });
+  for (let z = fore - 0.42; z > aft + 0.26; z -= 0.92) {
+    passageRib(b, 0.35, y, z, 1.35);
+    cube(b.coolLens, 0.82, 0.026, 0.22, 0.28, roof - 0.025, z - 0.23);
   }
-  // The rails round the stair's hole: across its forward end and down its inboard side.
-  cableRail(b.cable, [[port - 0.05, WELL.fore - 0.03], [WELL.x - 0.03, WELL.fore - 0.03], [WELL.x - 0.03, WELL.back + 0.35]], UP, { high: 1.0, every: 1.1 });
-  pipe(b.rail, [[port - 0.05, UP + 1.0, WELL.fore - 0.03], [WELL.x - 0.03, UP + 1.0, WELL.fore - 0.03], [WELL.x - 0.03, UP + 1.0, WELL.back + 0.35]], 0.025, 6);
-  // The galley's stair, its rails both sides.
-  const gx = (GS.x[0] + GS.x[1]) / 2;
-  stair(b, [gx, UP, GS.foot], [gx, GALLEY, GS.top], GS.x[1] - GS.x[0], { rails: [true, true], high: 0.95 });
-  // Past the galley's aft door the landing, level with the galley: grating, a tube lamp over it and
-  // a duct along it (frames 23, 26), before the stair goes down.
-  const land = [[SHAFT.x[0], SHAFT.fore], [SHAFT.x[1], SHAFT.fore], [SHAFT.x[1], GS.top], [SHAFT.x[0], GS.top]];
-  plate(b.grating, land, GALLEY);
-  plate(b.dark, land, GALLEY - 0.06, -1);
-  cube(b.tube, 0.8, 0.01, 0.3, (SHAFT.x[0] + SHAFT.x[1]) / 2, SHAFT.top - 0.006, (SHAFT.fore + GS.top) / 2);
-  pipe(b.duct, [[SHAFT.x[1] - 0.2, SHAFT.top - 0.35, SHAFT.fore - 0.05], [SHAFT.x[1] - 0.2, SHAFT.top - 0.35, SHAFT.aft + 0.05]], 0.13, 10);
-  pipe(b.pipe, [[SHAFT.x[0] + 0.08, GALLEY + 1.9, SHAFT.fore - 0.05], [SHAFT.x[0] + 0.08, GALLEY + 1.9, SHAFT.aft + 0.05]], 0.04, 6);
-  // The engine room door's sill, its raised cheeks either side through the bulkhead.
-  for (const s of [-1, 1]) cube(b.rib, 0.1, 0.24, 0.72, s * 0.52, UP + 0.12, (AH.aft + E.fore) / 2);
-  // The fuse box with its wires, and the stencil over the engine room's door.
-  cube(b.panel, 0.05, 0.62, 0.48, star + 0.04, UP + 1.5, -13.3);
-  card(lit.into, [star + 0.067, UP + 1.5, -13.3], [0, 0, -1], [0, 1, 0], 0.44, 0.56, lit.uv.fuse);
-  for (let k = 0; k < 3; k += 1) pipe(b.cable, [[star + 0.06, UP + 1.81, -13.42 + k * 0.1], [star + 0.08, UP + 2.2, -13.5 + k * 0.12], [star + 0.06, ceiling, -13.6 + k * 0.14]], 0.012, 4);
-  card(lit.into, [0, UP + OVALS.engine.high + 0.38, a + 0.005], [1, 0, 0], [0, 1, 0], 0.62, 0.16, lit.uv.engine);
+  for (const z of [-10.45, -11.63, -12.81]) passageBay(b, lit, port - 0.05, y, z, -1, 0.95);
+  for (const z of [-9.85, -10.95, -12.06]) passageBay(b, lit, left - 0.146, y, z, 1, 0.64);
+  for (const [x, z, side] of [[-0.96, -10.55, 1], [1.17, -12.75, -1], [1.02, aft + 0.07, -1]]) tubeLamp(b, x, y + 1.42, z, side);
+  put(b.coolLens, new THREE.CircleGeometry(0.12, 12), [0.80, roof - 0.031, -10.0], [PI / 2, 0, 0]);
+  // Kept over the well so the pipes frame the approach without crossing either stair.
+  const pipeWall = passageLeft + 0.03;
+  alongX(b.aftPanels, box2(fore - 0.26, AFT_PASSAGE.landing, y - 0.02, roof), pipeWall, -1);
+  for (const [h, r, name] of [[2.03, 0.083, 'aftDuct'], [1.68, 0.049, 'aftSteel'], [1.18, 0.066, 'pipe']]) {
+    const x = passageLeft - 0.015;
+    rod(b[name], [x, y + h, -9.77], [x, y + h, -13.03], r, 8);
+    put(b[name], new THREE.CircleGeometry(r, 8), [x, y + h, -9.768]);
+    for (const z of [-9.94, -11.32, -12.84]) band(b.aftRim, [x, y + h], r + 0.015, z - 0.038, z + 0.038, 8);
+  }
+  cableRail(b.rail, [[port - 0.03, WELL.fore - 0.03], [WELL.x - 0.085, WELL.fore - 0.03], [WELL.x - 0.085, WELL.back + 0.24]], y, { every: 1.3, strands: 2 });
+  for (const side of [-1, 1]) {
+    const x = side * 0.615;
+    cube(b.aftSteel, 0.16, 0.15, 0.66, x, y + 0.075, (AH.aft + E.fore) / 2);
+    cube(b.aftRim, 0.14, 0.23, 0.32, side * 0.52, y + 0.115, AH.fore - 0.255);
+    cube(b.aftRim, 0.12, 0.20, 0.39, side * 0.52, y + 0.100, E.fore - 0.035);
+  }
+  cube(b.aftRim, 0.21, 0.22, 0.30, -0.51, y + 0.11, -14.06);
+  card(lit.into, [0, y + 2.33, aft + 0.005], [1, 0, 0], [0, 1, 0], 0.63, 0.14, lit.uv.engine);
 }
 
 ///////////////
@@ -1098,7 +1334,7 @@ function aftHall(b, lit) {
 // middle, the trough glowing under the core.
 function engineShell(b) {
   lining(b.iron, E.fore, E.aft, { low: UP - 0.35, step: 0.61, count: 36 });
-  for (const z of RIBS) rib(b.ironRib, z, { deep: 0.3, wide: 0.26, low: UP - 0.05, count: 36 });
+  for (const z of RIBS) rib(b.ironRib, z, { deep: 0.20, wide: 0.24, low: UP - 0.16, count: 34 });
   acrossZ(b.iron, bulkhead(E.fore, UP - 0.35), E.fore, -1, [hole(OVALS.engine)]);
   acrossZ(b.iron, bulkhead(E.aft, UP - 0.35), E.aft, 1);
   const edge = (s, z0, z1) => span(z0, z1, 8).map((z) => [s * (wall(z, UP) - 0.02), z]);
@@ -1109,7 +1345,12 @@ function engineShell(b) {
   plate(b.dark, [[-t, E.fore], [t, E.fore], [t, TROUGH.glow[0]], [-t, TROUGH.glow[0]]], TROUGH.low);
   plate(b.dark, [[-t, TROUGH.glow[1]], [t, TROUGH.glow[1]], [t, E.aft], [-t, E.aft]], TROUGH.low);
   for (const s of [-1, 1]) quad(b.dark, [[s * t, TROUGH.low, E.fore], [s * t, TROUGH.low, E.aft], [s * t, UP, E.aft], [s * t, UP, E.fore]], [-s, 0, 0]);
-  for (const z of [-15.6, -16.9, -18.2]) cube(b.ironRib, 2 * t, 0.06, 0.08, 0, UP - 0.035, z);
+  for (const side of [-1, 1]) {
+    cube(b.ironRib, 0.095, 0.055, E.fore - E.aft - 0.12, side * t, UP - 0.012, (E.fore + E.aft) / 2);
+    rod(b.copper, [side * 0.37, TROUGH.low + 0.11, E.fore - 0.25],
+      [side * 0.37, TROUGH.low + 0.11, E.aft + 0.25], 0.05, 6);
+  }
+  for (const z of [-15.6, -16.9, -18.2, -18.73]) cube(b.ironRib, 2 * t, 0.065, 0.10, 0, UP - 0.033, z);
 }
 
 // The disc on the aft wall (frame 38): a thick ring, the recessed face within it, spokes across the
@@ -1117,29 +1358,30 @@ function engineShell(b) {
 function disc(b) {
   const [cx, cy, z] = DISC.at;
   const [hub, face, outer] = DISC.r;
-  ring(b.ironRib, [cx, cy], face, outer, z + 0.14, 48);
-  band(b.ironRib, [cx, cy], outer, z, z + 0.14, 48, 1);
-  band(b.dark, [cx, cy], face, z + 0.04, z + 0.14, 48, -1);
-  ring(b.engine, [cx, cy], hub, face, z + 0.04, 48);
+  const lip = z + 0.57;
+  ring(b.ironRib, [cx, cy], face, outer, lip, 36);
+  ring(b.aftSteel, [cx, cy], outer - 0.15, outer - 0.09, lip + 0.014, 36);
+  band(b.ironRib, [cx, cy], outer, z + 0.02, lip, 36, 1);
+  band(b.dark, [cx, cy], face, z + 0.05, lip, 36, -1);
+  ring(b.dark, [cx, cy], hub, face, z + 0.05, 36);
   for (let k = 0; k < 8; k += 1) {
     const a = (k * TAU) / 8 + PI / 8;
     block(b.dark, [cx + Math.cos(a) * (face + hub) / 2, cy + Math.sin(a) * (face + hub) / 2, z + 0.08], [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a), Math.cos(a), 0], [0, 0, 1]], [(face - hub) / 2, 0.06, 0.04]);
   }
   put(b.brass, new THREE.CylinderGeometry(hub, hub + 0.05, 0.2, 14, 1, true), [cx, cy, z + 0.1], [PI / 2, 0, 0]);
   put(b.dark, new THREE.CircleGeometry(hub, 14), [cx, cy, z + 0.2]);
-  for (let k = 0; k < 24; k += 1) {
-    const a = (k * TAU) / 24;
-    cube(b.brass, 0.06, 0.06, 0.04, cx + Math.cos(a) * (face + outer) / 2, cy + Math.sin(a) * (face + outer) / 2, z + 0.16);
+  for (let k = 0; k < 12; k += 1) {
+    const a = (k * TAU) / 12;
+    cube(b.rotorEdge, 0.081, 0.077, 0.047, cx + Math.cos(a) * (face + outer) / 2, cy + Math.sin(a) * (face + outer) / 2, lip + 0.019);
   }
 }
 
 // The mesh panels between the ribs, lit from behind, high on both sides; their frames.
 function meshPanels(b, glow) {
-  const [low, high] = [UP + 1.25, UP + 3.6];
-  for (let i = 0; i < RIBS.length - 1; i += 1) {
+  for (const [low, high] of [[UP + 0.22, UP + 0.97], [UP + 2.52, UP + 3.48]]) for (let i = 0; i < RIBS.length - 1; i += 1) {
     const [za, zb] = [RIBS[i] - 0.17, RIBS[i + 1] + 0.17];
     for (const s of [-1, 1]) {
-      const pick = (z) => section(z, { inset: 0.16, low, high, count: 64 }).points.filter(([x]) => x * s > 0);
+      const pick = (z) => [low, (low + high) / 2, high].map((y) => [s * (wall(z, y) - 0.17), y]);
       const [pa, pb] = [pick(za), pick(zb)];
       const n = Math.min(pa.length, pb.length);
       if (n < 2) continue;
@@ -1148,7 +1390,7 @@ function meshPanels(b, glow) {
         const [f0, f1] = [k / (n - 1), (k + 1) / (n - 1)];
         const corners = [[...pa[k], za], [...pb[k], zb], [...pb[k + 1], zb], [...pa[k + 1], za]];
         const mid = [(pa[k][0] + pb[k + 1][0]) / 2, (pa[k][1] + pb[k + 1][1]) / 2];
-        quad(glow.into, corners, [-mid[0], 4.43 - mid[1], 0], [[u0, v0 + (v1 - v0) * f0], [u1, v0 + (v1 - v0) * f0], [u1, v0 + (v1 - v0) * f1], [u0, v0 + (v1 - v0) * f1]]);
+        quad(glow.into, corners, [-mid[0], 5.35 - mid[1], 0], [[u0, v0 + (v1 - v0) * f0], [u1, v0 + (v1 - v0) * f0], [u1, v0 + (v1 - v0) * f1], [u0, v0 + (v1 - v0) * f1]]);
       }
       for (const p of [pa[0], pa[n - 1]]) {
         const q = p === pa[0] ? pb[0] : pb[n - 1];
@@ -1161,9 +1403,9 @@ function meshPanels(b, glow) {
 // The glass lamps hung from the vault (frame 38): a cap, a cage round a glass globe, a bulb in it,
 // and the rod or bracket it hangs on.
 function globes(b) {
-  const at = [LAYOUT.engineLamps[0], [2.1, 7.3, -18.0], [-2.1, 7.3, -15.7]];
+  const at = [[0, 7.79, -17.86], [1.49, 7.38, -18.11], [-1.49, 7.38, -18.11]];
   for (const [x, y, z] of at) {
-    put(b.glass, new THREE.SphereGeometry(0.24, 12, 8), [x, y, z], [0, 0, 0], [1, 1.25, 1]);
+    put(b.globe, new THREE.SphereGeometry(0.24, 12, 8), [x, y, z], [0, 0, 0], [1, 1.25, 1]);
     cube(b.bulb, 0.1, 0.16, 0.1, x, y, z);
     put(b.dark, new THREE.CylinderGeometry(0.1, 0.2, 0.14, 10), [x, y + 0.33, z]);
     for (let k = 0; k < 4; k += 1) {
@@ -1205,38 +1447,64 @@ function fittings(b) {
 function core(zone, b, s, own) {
   const [x, y, z] = CORE.at;
   const r = CORE.r;
-  const half = CORE.long / 2;
+  const half = 0.50;
   const wheel = new THREE.Group();
   wheel.position.set(x, y, z);
   zone.add(wheel);
-  const p = { dark: bin(), rust: bin(), brass: bin() };
-  band(p.dark, [0, 0], r, -half, half, 40, 1);
+  const p = { dark: bin(), case: bin(), metal: bin() };
+  band(p.dark, [0, 0], r, -half, half - 0.055, 40, 1);
+  for (const end of [-1, 1]) {
+    const z0 = end * (half - 0.081);
+    const z1 = end * half;
+    band(p.case, [0, 0], r + 0.024, Math.min(z0, z1), Math.max(z0, z1), 40, 1);
+    ring(p.case, [0, 0], r - 0.06, r + 0.024, z1 + end * 0.002, 40, end);
+  }
+  for (let i = 0; i < 20; i += 1) {
+    const a = TAU * i / 20;
+    const out = [Math.cos(a), Math.sin(a), 0];
+    block(p.case, [out[0] * r, out[1] * r, -0.01], [out, [-out[1], out[0], 0], [0, 0, 1]], [0.021, 0.037, 0.37]);
+  }
   band(p.dark, [0, 0], r - 0.26, -half, half, 40, -1);
-  ring(p.rust, [0, 0], r - 0.26, r, half, 40, 1);
-  ring(p.rust, [0, 0], r - 0.26, r, -half, 40, -1);
+  ring(p.dark, [0, 0], r - 0.26, r - 0.06, half, 40, 1);
+  ring(p.dark, [0, 0], r - 0.26, r - 0.06, -half, 40, -1);
   for (let k = 0; k < 6; k += 1) {
     const a = (k * TAU) / 6;
     const mid = (r - 0.26 + 0.32) / 2;
     block(p.dark, [Math.cos(a) * mid, Math.sin(a) * mid, 0], [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a), Math.cos(a), 0], [0, 0, 1]], [(r - 0.26 - 0.32) / 2 + 0.02, 0.13, half * 0.7]);
-    for (const end of [-1, 1]) block(p.rust, [Math.cos(a) * mid, Math.sin(a) * mid, end * (half * 0.7 + 0.005)], [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a), Math.cos(a), 0], [0, 0, 1]], [(r - 0.26 - 0.32) / 2 - 0.04, 0.04, 0.006]);
+    for (const end of [-1, 1]) block(p.case, [Math.cos(a) * mid, Math.sin(a) * mid, end * (half * 0.7 + 0.005)], [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a), Math.cos(a), 0], [0, 0, 1]], [(r - 0.26 - 0.32) / 2 - 0.04, 0.04, 0.006]);
   }
-  put(p.dark, new THREE.CylinderGeometry(0.34, 0.34, CORE.long + 0.2, 16), [0, 0, 0], [PI / 2, 0, 0]);
-  put(p.brass, new THREE.CylinderGeometry(0.2, 0.2, CORE.long + 0.36, 12), [0, 0, 0], [PI / 2, 0, 0]);
+  put(p.dark, new THREE.CylinderGeometry(0.38, 0.38, half * 2 + 0.07, 20), [0, 0, 0], [PI / 2, 0, 0]);
+  put(p.case, new THREE.CylinderGeometry(0.26, 0.26, half * 2 + 0.14, 16), [0, 0, 0], [PI / 2, 0, 0]);
+  for (const end of [-1, 1]) {
+    ring(p.metal, [0, 0], 0.17, 0.225, end * (half + 0.072), 16, end);
+    ring(p.dark, [0, 0], 0.09, 0.155, end * (half + 0.074), 12, end);
+  }
   for (let k = 0; k < 16; k += 1) {
     const a = (k * TAU) / 16;
-    for (const end of [-1, 1]) cube(p.brass, 0.07, 0.07, 0.04, Math.cos(a) * (r - 0.13), Math.sin(a) * (r - 0.13), end * (half + 0.02));
+    for (const end of [-1, 1]) cube(p.metal, 0.038, 0.041, 0.018, Math.cos(a) * (r - 0.13), Math.sin(a) * (r - 0.13), end * (half + 0.02));
   }
+  band(p.dark, [0, 0], r - 0.16, -half + 0.09, half - 0.083, 40, -1);
+  ring(p.dark, [0, 0], 0.38, r - 0.16, -0.39, 40, 1);
   mesh(wheel, p.dark, own.coreIron, 'serenity-core-iron');
-  mesh(wheel, p.rust, s.rust, 'serenity-core-face');
-  mesh(wheel, p.brass, s.brass, 'serenity-core-brass');
+  mesh(wheel, p.case, s.rotorEdge, 'serenity-core-edge');
+  mesh(wheel, p.metal, s.aftSteel, 'serenity-core-fasteners');
   // Its shaft's bearings, on frames from the floor.
   for (const end of [-1, 1]) {
-    const zf = z + end * (half + 0.16);
-    put(b.brass, new THREE.CylinderGeometry(0.28, 0.28, 0.14, 14), [x, y, zf], [PI / 2, 0, 0]);
+    const zf = z + end * (half - 0.045);
+    put(b.rotorEdge, new THREE.CylinderGeometry(0.22, 0.26, 0.08, 16), [x, y, zf], [PI / 2, 0, 0]);
     for (const side of [-1, 1]) rod(b.ironRib, [x + side * 0.85, UP, zf], [x + side * 0.18, y - 0.2, zf], 0.06, 5);
   }
   // The grille round it.
-  const [rx, rz] = CORE.rail;
+  const [rx, rz] = [CORE.rail[0], 0.75];
+  // Fixed grille bridge behind the drum and low supports either side of the trough.
+  const bridgeZ = E.aft + 0.56;
+  cube(b.dark, 3.86, 0.40, 0.078, 0, y - 0.25, bridgeZ);
+  cube(b.mesh, 3.80, 0.36, 0.035, 0, y - 0.25, bridgeZ + 0.06);
+  for (const dy of [-0.45, -0.05]) cube(b.aftSteel, 3.94, 0.062, 0.10, 0, y + dy, bridgeZ + 0.06);
+  for (const side of [-1, 1]) {
+    rod(b.ironRib, [side * 1.59, UP, bridgeZ - 0.035], [side * 1.29, y - 0.46, bridgeZ], 0.091, 5);
+    cube(b.rotorEdge, 0.27, 0.47, 0.28, side * 1.88, y - 0.25, bridgeZ + 0.08);
+  }
   const fence = [[x + rx, z - rz], [x + rx, z + rz], [x - rx, z + rz], [x - rx, z - rz]];
   for (let i = 0; i < fence.length - 1; i += 1) {
     const [[ax, az], [cx, cz]] = [fence[i], fence[i + 1]];
@@ -1254,8 +1522,8 @@ function core(zone, b, s, own) {
   slot.position.set(0, TROUGH.low + 0.005, (TROUGH.glow[0] + TROUGH.glow[1]) / 2);
   zone.add(slot);
   for (const zg of TROUGH.glow) quad(b.dark, [[-TROUGH.half, TROUGH.low, zg], [TROUGH.half, TROUGH.low, zg], [TROUGH.half, UP, zg], [-TROUGH.half, UP, zg]], [0, 0, zg === TROUGH.glow[0] ? -1 : 1]);
-  const light = new THREE.PointLight(LAMPS.core, 2.5, 9, 1.3);
-  light.position.set(x, UP + 0.35, z + rz + 0.25);
+  const light = new THREE.PointLight('#F6B180', 4.0, 9, 1.4);
+  light.position.set(-1.1, UP + 0.52, z + rz + 0.7);
   zone.add(light);
   Object.assign(own, { drum: wheel, pit: slot.material, light });
 }
@@ -1315,7 +1583,11 @@ function workbench(b) {
   const [x0, x1] = [bx - hx, bx + hx + 0.15];
   const mx = (x0 + x1) / 2;
   cube(b.engine, x1 - x0, DESK - UP - 0.05, hz * 2, mx, (UP + DESK - 0.05) / 2, bz);
-  cube(b.dark, 0.02, 0.5, hz * 2 - 0.2, x0 - 0.005, UP + 0.45, bz);
+  for (const dz of [-0.59, 0.02, 0.58]) {
+    cube(b.engine, 0.041, 0.55, 0.43, x0 - 0.011, UP + 0.45, bz + dz);
+    cube(b.tin, 0.033, 0.035, 0.23, x0 - 0.04, UP + 0.58, bz + dz);
+    cube(b.dark, 0.032, 0.08, 0.18, x0 - 0.039, UP + 0.70, bz + dz);
+  }
   cube(b.tin, x1 - x0 + 0.04, 0.05, hz * 2 + 0.04, mx, DESK - 0.025, bz);
   const lathe = [mx - 0.05, DESK, bz];
   cube(b.panel, 0.32, 0.14, 1.2, lathe[0], DESK + 0.07, bz);
@@ -1327,6 +1599,12 @@ function workbench(b) {
   cube(b.redPlastic, 0.28, 0.16, 0.4, x1 - 0.18, DESK + 0.08, bz - 0.7);
   for (let k = 0; k < 3; k += 1) rod(b.tin, [x0 + 0.1, DESK + 0.008, bz - 0.2 + k * 0.08], [x0 + 0.13, DESK + 0.008, bz + 0.05 + k * 0.09], 0.01, 4);
   const wx = wall(bz, DESK + 0.7) - 0.18;
+  for (const dz of [-0.62, -0.50, -0.39]) {
+    rod(b.tin, [lathe[0] - 0.05, DESK + 0.09, bz + dz], [lathe[0] - 0.05, DESK + 0.32, bz + dz], 0.018, 6);
+    cube(b.brass, 0.08, 0.035, 0.06, lathe[0] - 0.05, DESK + 0.32, bz + dz);
+  }
+  cube(b.offWhite, 0.17, 0.12, 0.24, x0 + 0.09, DESK + 0.065, bz + 0.65);
+  cube(b.rust, 0.15, 0.015, 0.22, x0 + 0.085, DESK + 0.127, bz + 0.65);
   cube(b.panel, 0.03, 0.7, 1.4, wx, DESK + 0.7, bz, ['+u']);
   for (let k = 0; k < 7; k += 1) {
     const z = bz - 0.6 + k * 0.2;
@@ -1377,20 +1655,57 @@ export function build({ zones }) {
   const s = surfaces();
   const own = { now: 0, last: null, angle: 0, level: 0, kickAt: -Infinity, throw: 0, open: 0, down: 0, seated: false, sitAt: null, key: null };
   own.red = std('#A32A1E', { rough: 0.45, metal: 0.1 });
-  own.coreIron = std('#4A403B', { rough: 0.42, metal: 0.3, flat: false });  // the core's iron: dark, but its curves still catch the light
+  own.coreIron = std('#323638', { rough: 0.48, metal: 0.38, emissive: '#111619', ei: 0.12, flat: false });
   const materials = {
     ...s,
     red: own.red,
+    aftDuct: std('#7D8C8C', { rough: 0.52, metal: 0.24, flat: false }),
+    aftPanels: painted((pen, w, h) => {
+      pen.fillStyle = '#354D55';
+      pen.fillRect(0, 0, w, h);
+      pen.strokeStyle = '#283F47';
+      pen.lineWidth = 1.4;
+      pen.strokeRect(1, 1, w - 2, h - 2);
+      grime(pen, w, h, 0.08, 4, 3);
+    }, [96, 96], { rough: 0.72, metal: 0.11, metre: true }),
+    aftFloor: std('#3B4449', { rough: 0.72, metal: 0.12 }),
+    aftRim: std('#3E535A', { rough: 0.58, metal: 0.17 }),
+    aftSteel: std('#879A9D', { rough: 0.52, metal: 0.27 }),
+    blueLine: basic('#80A9C7'),
+    coolLens: basic('#A8CBD7'),
+    warmPanel: basic('#8F5D3F'),
+    medWall: std('#B9BFBC', { rough: 0.58, metal: 0.04 }),
+    medRim: std('#697C84', { rough: 0.44, metal: 0.18, flat: false }),
+    medDoor: std('#8D999B', { rough: 0.6, metal: 0.1 }),
+    observation: basic('#79BDD0', { opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }),
+    offWhite: std('#CDC7B8', { rough: 0.8 }),
+    commonPanel: std('#8E8880', { rough: 0.73, metal: 0.12 }),
+    commonTrim: std('#5D574B', { rough: 0.66, metal: 0.19 }),
+    blindSlat: std('#BB8856', { rough: 0.73 }),
+    blindSpill: basic('#E38D40', { opacity: 0.32, depthWrite: false }),
+    basket: painted((pen, w, h) => {
+      pen.clearRect(0, 0, w, h);
+      pen.strokeStyle = '#A66E40';
+      pen.lineWidth = 2;
+      for (let i = -h; i < w + h; i += 8) for (const d of [-1, 1]) {
+        pen.beginPath();
+        pen.moveTo(i, 0);
+        pen.lineTo(i + d * h, h);
+        pen.stroke();
+      }
+    }, [64, 64], { alpha: true, rough: 0.84 }),
+    globe: std('#9F9583', { rough: 0.32, opacity: 0.42, flat: false }),
+    rotorEdge: std('#3B4144', { rough: 0.51, metal: 0.32, flat: false }),
+    leatherDark: std('#926034', { rough: 0.61, flat: false }),
     redPlastic: std('#B8261A', { rough: 0.35, metal: 0 }),
     leather: std('#B98A44', { rough: 0.62, metal: 0.05, flat: false }),
-    chair: std('#5E2A20', { rough: 0.5, metal: 0.05, flat: false }),  // the surgical chair's red-brown leather
+    chair: std('#713D38', { rough: 0.5, metal: 0.05, flat: false }),  // the surgical chair's red-brown leather
     lampWhite: std('#EDE2C8', { rough: 0.5, metal: 0, flat: false }),
     lampGlow: basic('#FFC77E'),
-    lampAmber: basic('#FFB347'),
+    lampAmber: std('#C88443', { rough: 0.55, emissive: '#D78235', ei: 0.38, flat: false }),
     panelPale: std('#AEB4B0', { rough: 0.6, metal: 0.25 }),
     sheet: std('#C9D6DE', { rough: 0.9, metal: 0, side: THREE.DoubleSide }),
     tube: basic('#F2F6F4'),
-    duct: std('#8E7468', { rough: 0.8, metal: 0.1, flat: false }),
     ironRib: painted((pen, w, h) => {
       pen.fillStyle = '#5A2E20';
       pen.fillRect(0, 0, w, h);
@@ -1408,9 +1723,6 @@ export function build({ zones }) {
     porthole: [96, 96, porthole],
     infirmary: [256, 70, tag('INFIRMARY', '医务室', '#E6EAEA', '#2E4E66')],
     deck: [200, 56, tag('DECK 3 AFT', '', '#C9A35A')],
-    berth1: [120, 40, tag('BERTH 1')],
-    berth2: [120, 40, tag('BERTH 2')],
-    berth3: [120, 40, tag('BERTH 3')],
   }, { lit: true });
   const glow = sheet({ panes: [96, 120, dormPanes], blind: [160, 240, blind], screen: [64, 48, (pen, w, h) => {
     pen.fillStyle = '#0E2A18';
@@ -1422,6 +1734,7 @@ export function build({ zones }) {
   washSheet.material.transparent = true;
   washSheet.material.depthWrite = false;
   washSheet.material.blending = THREE.AdditiveBlending;
+  washSheet.material.opacity = 0.44;
   const common = heaps();
   const infirm = heaps();
   const dorm = heaps();
@@ -1438,11 +1751,11 @@ export function build({ zones }) {
   const fronts = infirmary(infirm, LI, Wsh);
   dorms(dorm, GD, LD);
   const [ix, , iz] = LAYOUT.lowerLamps[0];
-  const cool = new THREE.PointLight(LAMPS.infirmary, 3.2, 7, 1.4);
+  const cool = new THREE.PointLight(LAMPS.infirmary, 1.85, 6.1, 1.28);
   cool.position.set(ix, IN.ceiling - 0.25, iz);
   lower.add(cool);
-  const warm = new THREE.PointLight(LAMPS.common, 3.0, 9, 1.4);
-  warm.position.set(1.15, 2.5, -12.0);
+  const warm = new THREE.PointLight('#FFD4A2', 4.9, 9, 1.35);
+  warm.position.set(1.36, 2.37, -11.85);
   lower.add(warm);
   lay(lower, common, materials, 'lower-common');
   lay(lower, infirm, materials, 'lower-infirmary');
@@ -1454,7 +1767,7 @@ export function build({ zones }) {
   mesh(lower, GD.into, glow.material, 'serenity-lower-dorms-glow');
   mesh(lower, LD.into, lit.material, 'serenity-lower-dorms-signs');
   lampArm(lower, s, own);
-  own.door = glassDoor(lower, s);
+  own.door = glassDoor(lower, materials);
   own.cabinets = cabinetDoors(lower, s, fronts);
   cabinetsShut.fill(true);
   hitBox(lower, 'serenity-medbed', BED.half[0] * 2, 0.4, BED.half[1] * 2, BED.at[0], PAD - 0.1, BED.at[1]);
@@ -1480,14 +1793,48 @@ export function build({ zones }) {
   lower.add(strip);
   Object.assign(own, { screen, line, pulse });
 
-  // The aft hall.
-  const aft = zones.aft;
+  // The passenger deck extends past the furnished junction.
+  const corridor = zones['dorm-extension'];
+  const db = heaps();
+  const dl = { into: bin(), uv: lit.uv };
+  const dg = { into: bin(), uv: glow.uv };
+  passengerCorridor(db, dg, dl);
+  lay(corridor, db, materials, 'passenger-passage');
+  mesh(corridor, dl.into, lit.material, 'serenity-passenger-passage-screens');
+  mesh(corridor, dg.into, glow.material, 'serenity-passenger-passage-panes');
+  const passengerLight = new THREE.PointLight('#FFD6A6', 3.0, 8, 1.4);
+  passengerLight.position.set(0.35, 2.24, -17.2);
+  corridor.add(passengerLight);
+  for (const room of addedBerths) {
+    const zone = zones[room.id];
+    const db = heaps();
+    const dg = { into: bin(), uv: glow.uv };
+    passengerRoom(db, dg, room);
+    lay(zone, db, materials, room.id);
+    mesh(zone, dg.into, glow.material, 'serenity-passenger-berth-panes');
+  }
+
+  // The two aft approaches share the landing beside engineering.
+  const { aft, 'aft-upper': upper, 'aft-service': service } = zones;
   const aftLit = sheet({ fuse: [128, 160, fusePanel], engine: [240, 62, tag('ENGINE ROOM', '引擎室', '#7A4026', '#E8DCC0')] }, { lit: true });
   const ab = heaps();
   const AL = { into: bin(), uv: aftLit.uv };
   aftHall(ab, AL);
   lay(aft, ab, materials, 'aft');
   mesh(aft, AL.into, aftLit.material, 'serenity-aft-signs');
+  const ub = heaps();
+  const UL = { into: bin(), uv: aftLit.uv };
+  upperHall(ub, UL);
+  lay(upper, ub, materials, 'upper-passage');
+  mesh(upper, UL.into, aftLit.material, 'serenity-upper-passage-signs');
+  const guide = new THREE.PointLight('#B0D1EE', 2.5, 12, 1.15);
+  guide.position.set(AFT_PASSAGE.center, GALLEY + 1.96, -9.9);
+  upper.add(guide);
+  const recess = heaps();
+  const RL = { into: bin(), uv: aftLit.uv };
+  sideRecess(recess, RL);
+  lay(service, recess, materials, 'aft-recess');
+  mesh(service, RL.into, aftLit.material, 'serenity-aft-recess-signs');
 
   // The engine room.
   const engine = zones.engine;
@@ -1501,19 +1848,26 @@ export function build({ zones }) {
   meshPanels(eb, EG);
   globes(eb);
   fittings(eb);
-  core(engine, eb, s, own);
+  core(engine, eb, materials, own);
   own.slung = hammock(engine, eb, s);
   workbench(eb);
   Object.assign(own, panelSet(engine, eb, EL, s, own));
-  const [wx, wy, wz] = LAYOUT.engineLamps[0];
-  const work = new THREE.PointLight(LAMPS.work, 3.4, 11, 1.4);
-  work.position.set(wx, wy - 0.1, wz);
+  const work = new THREE.PointLight('#7D8DEF', 20, 11, 1.19);
+  work.position.set(-0.94, UP + 1.85, E.fore - 0.58);
   engine.add(work);
   lay(engine, eb, materials, 'engine');
   mesh(engine, EL.into, engLit.material, 'serenity-engine-signs');
   mesh(engine, EG.into, engGlow.material, 'serenity-engine-mesh-glow');
 
-  own.fills = { lower: fill(lower, 0.4, '#E8D2B0', '#3A2E22'), aft: fill(aft, 0.5, '#7E9CA6', '#1E282C'), engine: fill(engine, 0.75, '#E0B49A', '#3A1E14') };
+  own.fills = {
+    lower: fill(lower, 0.69, '#E5D5C1', '#514741'),
+    aft: fill(aft, 0.78, '#A3C8DF', '#334455'),
+    'aft-upper': fill(upper, 0.49, '#A7C5D8', '#304451'),
+    'aft-service': fill(service, 0.54, '#A7C5D8', '#304451'),
+    'dorm-extension': fill(corridor, 0.56, '#D7B788', '#3B2B25'),
+    engine: fill(engine, 0.67, '#DFC0A6', '#62506B'),
+  };
+  for (const room of addedBerths) own.fills[room.id] = fill(zones[room.id], 0.68, '#D7B788', '#4E372D');
   return own;
 }
 
@@ -1632,16 +1986,16 @@ export function idle(t, own, drive = {}) {
   own.drum.rotation.z = own.angle;
   const flicker = 0.04 * Math.sin(t * 13.7) + 0.03 * Math.sin(t * 7.1 + 1.3);
   own.pit.color.copy(DIM).lerp(BRIGHT, clamp(0.35 + 0.65 * level + flicker, 0, 1));
-  own.light.intensity = 2.5 + 6 * level + 2 * flicker;
+  own.light.intensity = 4 + 4.5 * level + 2 * flicker;
   own.throw += ((running ? 1 : 0) - own.throw) * Math.min(1, dt * 6);
   own.lever.rotation.x = 0.5 - 1.0 * ease(own.throw);
   own.needles[0].rotation.z = 2.1 - 4.2 * level;
   own.needles[1].rotation.z = 1.4 - 2.6 * level - 0.05 * Math.sin(t * 1.7);
   own.slung.rotation.z = 0.025 * Math.sin(t * 0.7) + 0.05 * (drive.shake ?? 0) * Math.sin(t * 5.3);
-  // The glass door.
+  // The infirmary's pressure door.
   const feet = drive.feet;
-  const near = !!feet && (feet.y ?? 0) < 1 && Math.hypot(feet.x - PANE, feet.z - (GAP[0] + GAP[1]) / 2) < 1.7;
-  own.open = clamp(own.open + (near ? 1 : -1) * dt * 1.4, 0, 1);
+  const near = !!feet && (feet.y ?? 0) < 1 && Math.hypot(feet.x - (PANE + 0.12), feet.z - (GAP[0] + GAP[1]) / 2) < 2.1;
+  own.open = clamp(own.open + (near ? 5.5 : -1.4) * dt, 0, 1);
   own.door.position.z = -SLIDE * ease(own.open);
   // The lamp, down while someone sits on the table: getting up moves the feet off where they were.
   if (own.seated && feet && own.sitAt && Math.hypot(feet.x - own.sitAt[0], feet.z - own.sitAt[1]) > 1e-3) {

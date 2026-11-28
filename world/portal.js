@@ -8,6 +8,7 @@
 // stays whole as the eye passes into it. Only the part of the picture the doorway covers on
 // screen is drawn, so a doorway seen small costs little.
 import { THREE } from '../storyboard/rig.js';
+import { dockedPicture } from './outside.js';
 
 const SCALE = 1;                                    // the picture's size against the screen's: whole, so it is as sharp as the frame round it
 const SAMPLES = 4;                                  // smoothed edges, as the canvas has them
@@ -36,8 +37,10 @@ void main() {
 // the opening, for a doorway in a closed shell: { wide, high, deep }, the space behind the
 // doorway that the shell hides from everywhere but the doorway. Then every line of sight
 // through the opening, however steep, and every one from the doorway itself, meets the far side.
-export function createPortal(width, height, hollow = null) {
+export function createPortal(width, height, hollow = null, docked = null) {
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: true, samples: SAMPLES });
+  target.texture.name = 'outside-portal';
+  const refresh = docked && dockedPicture(docked.interval);
   const material = new THREE.ShaderMaterial({
     uniforms: { map: { value: target.texture }, size: { value: new THREE.Vector2(1, 1) } },
     defines: hollow?.open ? { OPEN_PORTAL: 1 } : {},
@@ -118,10 +121,12 @@ export function createPortal(width, height, hollow = null) {
     // true size); the eye there keeps its place and its turn but not the change of size, which
     // leaves the picture as it is. `door` is the doorway's face in the other scene: a point on
     // it and the way into that scene. `near` and `far` suit that scene.
-    render(renderer, scene, camera, toThere, door, near = 0.05, far = 4000) {
+    render(renderer, scene, camera, toThere, door, near = 0.05, far = 4000, settled = false) {
       renderer.getDrawingBufferSize(pixels);
-      const w = Math.max(4, Math.round(pixels.x * SCALE));
-      const h = Math.max(4, Math.round(pixels.y * SCALE));
+      const scale = settled && docked ? docked.scale : SCALE;
+      const w = Math.max(4, Math.round(pixels.x * scale));
+      const h = Math.max(4, Math.round(pixels.y * scale));
+      target.samples = settled && docked ? 2 : SAMPLES;
       if (target.width !== w || target.height !== h) target.setSize(w, h);
       material.uniforms.size.value.copy(pixels);
       eye.matrixWorld.multiplyMatrices(toThere, camera.matrixWorld);
@@ -132,6 +137,10 @@ export function createPortal(width, height, hollow = null) {
       eye.aspect = camera.aspect;
       eye.near = near;
       eye.far = far;
+      const rect = cover(camera, w, h);
+      const cut = docked && rect && rect[2] > 0 && rect[3] > 0;
+      if (cut) eye.setViewOffset(w, h, rect[0], h - rect[1] - rect[3], rect[2], rect[3]);
+      else eye.clearViewOffset();
       eye.updateProjectionMatrix();
       // Lay the near plane on the doorway (Lengyel's oblique near plane, as three.js's mirror does).
       normal.copy(door.into);
@@ -147,9 +156,11 @@ export function createPortal(width, height, hollow = null) {
       e[10] = clip.z + 1;
       e[14] = clip.w;
       eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-      const rect = cover(camera, w, h);
+      if (refresh && !refresh(eye, scene, settled, performance.now(), w, h)) return true;
       target.scissorTest = !!rect;
       if (rect) target.scissor.set(...rect);
+      if (cut) target.viewport.set(...rect);
+      else target.viewport.set(0, 0, w, h);
       const was = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
       // An open passage can show the surrounding scene through gaps in its lining.

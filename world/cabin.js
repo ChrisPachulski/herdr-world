@@ -213,7 +213,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const controls = (spec.interior.controls ?? []).map((control) => ({ control, object: within.getObjectByName(control.part) ?? null, state: { on: false, count: 0 } }));
     const marker = glow(within, '#FFE6B0', 0.5, 0, -100, 0, 0.55);
     marker.visible = false;
-    const windows = createWindows(within, { reuseBerthShadows: spec.interior.reuseBerthShadows });
+    const windows = createWindows(within, { reuseBerthShadows: spec.interior.reuseBerthShadows, docked: spec.interior.flight?.dockedPicture });
     const plan = within.userData.floorplan ?? spec.interior.plan ?? null;
     const room = { scene: within, parts, zones, lamps, pool, controls, marker, windows, plan, inner: null, zone: null };
     rooms.set(spec.id, room);
@@ -1142,10 +1142,12 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
           }
           if (!room.portal) {
             const into = outRoom();
-            room.portal = createPortal(threshold.half * 2 * map.scale, threshold.high * map.scale);
+            const picture = ship.spec.interior.flight?.dockedPicture;
+            room.portal = createPortal(threshold.half * 2 * map.scale, threshold.high * map.scale, null, picture);
             room.portal.mesh.position.set(threshold.room[0] + 0.04 * Math.sin(into), threshold.room[1], threshold.room[2] + 0.04 * Math.cos(into));
             room.portal.mesh.rotation.y = into + Math.PI;
-            room.scene.add(room.portal.mesh);
+            const portalZone = room.zones.get(picture?.portalZone);
+            (portalZone ?? room.scene).add(room.portal.mesh);
           }
           drive.ajar = 0;
           swing();
@@ -1305,6 +1307,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     prerender(renderer) {
       if (!ship || !onFoot() || mode !== 'seated' || !steering) return;
       const room = ship.room;
+      const settled = drive.phase === 'docked' && outside?.kind === 'hangar' && (drive.ajar <= 0 || drive.ajar >= 1);
       // What the windows and screens of the room show, wherever the ship is.
       if (ship.where === 'room' && room.windows && outside) {
         const screen = ship.spec.interior.flight?.screen ?? null;
@@ -1317,7 +1320,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         try {
           if (hull) hull.visible = true;
           if (cover) cover.visible = false;
-          room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull);
+          room.windows.render(renderer, camera, outside, ship.shipFromRoom ?? new THREE.Matrix4(), (outside.kind === 'orbit' && screen?.orbit) || screen, !!ship.spec.interior.flight?.hull || !!hull, settled);
         } finally {
           if (cover) cover.visible = coverShown;
           if (hull) hull.visible = hullShown;
@@ -1369,7 +1372,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const eyeAt = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
         ship.porchPortal.mesh.visible = drawn || new THREE.Box3().setFromObject(ship.porchPortal.mesh).containsPoint(eyeAt);
       } else if (drive.ajar > 0 && ship.where === 'room' && outside) {
-        if (!room.portal.seen(camera)) return;
+        if (room.portal.mesh.parent?.visible === false || !room.portal.seen(camera)) return;
         outside.craft.updateWorldMatrix(true, false);
         const toOut = outside.craft.matrixWorld.clone().multiply(ship.shipFromRoom);
         const sill = outside.craft.localToWorld(new THREE.Vector3(...threshold.ship));
@@ -1383,7 +1386,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const hullShown = outside.craft.userData.hull?.visible;
         if (outside.craft.userData.hull && !ship.spec.interior.keepHull) outside.craft.userData.hull.visible = false;
         if (outside.craft.userData.hull && ship.spec.interior.hullInView) outside.craft.userData.hull.visible = true;
-        room.portal.render(renderer, outside.scene, camera, toOut, { at: sill, into: way }, outside.depth?.near ?? 0.1, outside.depth?.far ?? 4000);
+        room.portal.render(renderer, outside.scene, camera, toOut, { at: sill, into: way }, outside.depth?.near ?? 0.1, outside.depth?.far ?? 4000, settled);
         ship.porchPortal.mesh.visible = portalShown;
         if (outside.craft.userData.hull) outside.craft.userData.hull.visible = hullShown;
         camera.updateMatrixWorld();

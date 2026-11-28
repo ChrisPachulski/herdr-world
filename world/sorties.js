@@ -203,7 +203,7 @@ export function createSorties(scene, fleet, { shadow }) {
         key, machine: berth.machine, id: berth.id, name: spec?.name ?? berth.id, role: spec?.role ?? 'Ship', accent: spec?.accent ?? T.holo,
         vanish: spec?.depart?.style === 'vanish' ? spec.depart : null,
         craft, anchor, local: new THREE.Vector3(), at: new THREE.Vector3(), dir: new THREE.Vector3(),
-        size, reach, upright, flare, flareSize: flare.scale.x, burn, hangar, hangarBounds, gearTiming: flight.gearTiming,
+        size, reach, upright, flare, flareSize: flare.scale.x, burn, watchBurn: spec?.interior?.flight?.watchBurn, hangar, hangarBounds, gearTiming: flight.gearTiming,
         sublight,
         state: 'docked', path: null, toward: null, t: 0, mark: null, spin: (key.length * 37) % 6,
       };
@@ -221,6 +221,7 @@ export function createSorties(scene, fleet, { shadow }) {
     const state = ship.state;
     ship.flare.material.opacity = 0.75 + 0.25 * Math.sin(seconds * 40 + ship.spin);
     ship.flare.scale.setScalar(ship.flareSize);
+    let progress = 0;
     if (ship.vanish) {
       // It never leaves its berth: it fades from it, and later fades back.
       const p = Math.min(1, ship.t / ship.vanish.seconds);
@@ -245,6 +246,7 @@ export function createSorties(scene, fleet, { shadow }) {
     if (ship.state === 'winding') {
       // Spooling up: the engines brighten and the hull shivers and hops on its gear.
       const p = Math.min(1, ship.t / WIND);
+      progress = p;
       if (ship.sublight) {
         pose(ship, ship.home, ship.dock);
         ship.flare.material.opacity = 0.35 * step(0, 1, p);
@@ -257,6 +259,7 @@ export function createSorties(scene, fleet, { shadow }) {
       if (p === 1) turnTo(ship, 'lifting');
     } else if (ship.state === 'lifting') {
       const p = Math.min(1, ship.t / LIFT);
+      progress = p;
       pose(ship, ship.home.clone().lerp(up, ease(p)), ship.dock);
       setGear(ship.craft, step(...(ship.gearTiming?.retract ?? [0.15, 1]), p));
       if (ship.sublight) ship.flare.material.opacity = 0.35 + 0.65 * step(0, 1, p);
@@ -276,12 +279,14 @@ export function createSorties(scene, fleet, { shadow }) {
       }
     } else if (ship.state === 'charging') {
       const p = Math.min(1, ship.t / CHARGE);
+      progress = p;
       pose(ship, end, facing(curve.getTangentAt(1), ship.upright).slerp(facing(ship.toward, ship.upright), ease(p)));
       ship.dir.copy(ship.toward);
       ship.flare.scale.setScalar(ship.flareSize * (1 + 1.6 * p));
       if (p === 1) turnTo(ship, 'jumping');
     } else if (ship.state === 'jumping') {
       const p = Math.min(1, ship.t / JUMP);
+      progress = p;
       pose(ship, end.clone().addScaledVector(ship.toward, REACH * p ** 3), facing(ship.toward, ship.upright), 1 + 18 * p);
       ship.flare.scale.setScalar(ship.flareSize * 2.6);
       if (p === 1) {
@@ -290,6 +295,7 @@ export function createSorties(scene, fleet, { shadow }) {
       }
     } else if (ship.state === 'arriving') {
       const p = Math.min(1, ship.t / JUMP);
+      progress = p;
       pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), 1 + 18 * (1 - p));
       if (p === 1) turnTo(ship, 'inbound');
     } else if (ship.state === 'inbound') {
@@ -307,19 +313,20 @@ export function createSorties(scene, fleet, { shadow }) {
       if (s === 1) turnTo(ship, 'landing');
     } else if (ship.state === 'landing') {
       const p = Math.min(1, ship.t / LIFT);
+      progress = p;
       pose(ship, up.clone().lerp(ship.home, ease(p)), ship.dock);
       setGear(ship.craft, 1 - step(...(ship.gearTiming?.deploy ?? [0, 0.75]), p));
       if (ship.sublight) ship.flare.material.opacity = 0.35 * (1 - step(0, 1, p));
       else ship.flare.material.opacity *= 1 - p;
       if (p === 1) dock(ship);
     }
-    ship.burn?.(ship.craft.userData.parts, ship.flare.material.opacity);
+    ship.burn?.(ship.craft.userData.parts, ship.flare.material.opacity, ship.state === 'away' || ship.state === 'docked' ? 'docked' : state, progress, seconds);
     if (ship.hangar && ship.state !== 'docked' && ship.state !== 'away') {
       const duration = ARTICULATION_TIME[state];
-      const progress = duration ? Math.min(1, ship.t / duration) : 0;
+      const along = duration ? Math.min(1, ship.t / duration) : 0;
       ship.hangar(ship.craft.userData.parts, ship.flare.material.opacity, {
         state,
-        progress: state === ship.state ? progress : 1,
+        progress: state === ship.state ? along : 1,
         clearance: CZ - HALL - ship.at.z - (ship.hangarBounds?.aft ?? ship.reach.aft),
       });
     }
@@ -339,7 +346,7 @@ export function createSorties(scene, fleet, { shadow }) {
     // mouth while it is flying, or null.
     track(key) {
       const ship = ships.get(key);
-      return ship ? { state: ship.state, t: ship.t, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, end: ship.path?.curve.getPointAt(1) ?? null, mid: ship.path?.curve.getPointAt(0.3) ?? null, toward: ship.toward ?? null } : null;
+      return ship ? { state: ship.state, t: ship.t, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, watchBurn: ship.watchBurn, end: ship.path?.curve.getPointAt(1) ?? null, mid: ship.path?.curve.getPointAt(0.3) ?? null, toward: ship.toward ?? null } : null;
     },
     // Send a docked ship out. `place` is the space it has gone out for, painted on its empty berth.
     launch(key, place) {
