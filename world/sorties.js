@@ -192,13 +192,15 @@ export function createSorties(scene, fleet, { shadow }) {
       const upright = size.y > 10 && size.y > size.z * 1.2;
       const spec = SHIPS.find((ship) => ship.id === berth.id);
       const flare = glow(craft, '#BFE4FF', 5 + Math.min(size.x, 12) * 0.6, centre.x, upright ? -f.below - 0.4 : centre.y, upright ? centre.z : f.minZ - 0.4, 0);
-      const burn = spec?.interior?.flight?.burn;
+      const flight = spec?.interior?.flight;
+      const burn = flight?.burn;
       flare.visible = !burn;                         // a ship can paint its own burn at the same intensity
       const ship = {
         key, machine: berth.machine, id: berth.id, name: spec?.name ?? berth.id, role: spec?.role ?? 'Ship', accent: spec?.accent ?? T.holo,
         vanish: spec?.depart?.style === 'vanish' ? spec.depart : null,
         craft, anchor, local: new THREE.Vector3(), at: new THREE.Vector3(), dir: new THREE.Vector3(),
         size, reach, upright, flare, flareSize: flare.scale.x, burn,
+        stretch: flight?.stretch !== false, burst: flight?.burst !== false,
         state: 'docked', path: null, toward: null, t: 0, mark: null, spin: (key.length * 37) % 6,
       };
       settle(ship, berth);
@@ -262,15 +264,15 @@ export function createSorties(scene, fleet, { shadow }) {
       if (p === 1) turnTo(ship, 'jumping');
     } else if (ship.state === 'jumping') {
       const p = Math.min(1, ship.t / JUMP);
-      pose(ship, end.clone().addScaledVector(ship.toward, REACH * p ** 3), facing(ship.toward, ship.upright), 1 + 18 * p);
+      pose(ship, end.clone().addScaledVector(ship.toward, REACH * p ** 3), facing(ship.toward, ship.upright), ship.stretch ? 1 + 18 * p : 1);
       ship.flare.scale.setScalar(ship.flareSize * 2.6);
       if (p === 1) {
-        burst(end, ship.toward, ship.accent);
+        if (ship.burst) burst(end, ship.toward, ship.accent);
         setAway(ship);
       }
     } else if (ship.state === 'arriving') {
       const p = Math.min(1, ship.t / JUMP);
-      pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), 1 + 18 * (1 - p));
+      pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), ship.stretch ? 1 + 18 * (1 - p) : 1);
       if (p === 1) turnTo(ship, 'inbound');
     } else if (ship.state === 'inbound') {
       const s = Math.min(1, ship.t / cruise);
@@ -340,7 +342,7 @@ export function createSorties(scene, fleet, { shadow }) {
       turnTo(ship, 'arriving');
       setGear(ship.craft, 1);
       ship.craft.visible = true;
-      if (!ship.vanish) burst(ship.path.curve.getPointAt(1), ship.toward, ship.accent);
+      if (!ship.vanish && ship.burst) burst(ship.path.curve.getPointAt(1), ship.toward, ship.accent);
       return true;
     },
     tick(dt, seconds) {

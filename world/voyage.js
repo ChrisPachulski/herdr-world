@@ -277,7 +277,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       beacon(craft.userData.parts, seconds, 0.5);   // its lamp flashing slowly
     }
     else if (ship.spins) craft.rotateY(seconds * 1.3);
-    const stretch = 1 + 14 * late ** 3;
+    const stretch = flightOf().stretch === false ? 1 : 1 + 14 * late ** 3;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
     // `swing` turns the camera round the ship about the path's axis, the view turning with it.
     offset.copy(path.gaze).multiplyScalar(-(6 + ship.span * 1.3) - 70 * late).addScaledVector(path.n, 1.2 + ship.span * 0.28);
@@ -890,7 +890,15 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       jumped = Math.min(1, t / effect.seconds);
       drive.flight = 1;
       drive.shake = 0.12;
-      if (jumped === 1) drop();
+      if (jumped === 1) {
+        drop();
+      } else if (!outbound && effect.observe?.(jumped, camera)) {
+        if (watch !== 'approach') {
+          watchOut('approach');
+          camera.far = effect.depth?.far ?? base.far;
+          camera.updateProjectionMatrix();
+        }
+      }
     } else if (mode === 'drop') {
       if (outbound) {
         // Watched from outside: out of the jump and into its path, then once round a little.
@@ -899,6 +907,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         drive.shake = 0.4 * (1 - p) ** 2;
         circle(dt);
         ride(seconds, 1 - out(Math.min(1, t / ARRIVE)), SWING * (1 - ease(p)));
+        flightOf().arrivalBurn?.(ship.craft.userData.parts, p);
         if (p === 1) {
           watchIn();
           cruise();
@@ -1501,6 +1510,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // the box is watched from outside, coming, going or in orbit.
     scene() {
       if (vortex) return vortex.scene;
+      if (watch === 'approach') return effect?.scene ?? null;
       if (watch === 'berth' || watch === 'hangar') return null;
       if ((watch === 'orbit' || view === 'outside') && cosmos) return cosmos.scene;
       return cabin.scene() ?? cosmos?.scene ?? null;

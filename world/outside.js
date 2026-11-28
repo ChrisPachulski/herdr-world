@@ -102,7 +102,7 @@ export function createWindows(scene) {
   const grown = new THREE.Vector3();
   const toOut = new THREE.Matrix4();
   const aim = new THREE.Matrix4();
-  const UP = new THREE.Vector3(0, 1, 0);
+  const up = new THREE.Vector3();
 
   // Which of `list` are on show and in view from `camera`.
   function inView(list, camera) {
@@ -195,9 +195,11 @@ export function createWindows(scene) {
       }
       // The ship's camera `from` { at, look, fov }, its picture drawn into `target`.
       const shoot = (from, target) => {
-        aim.lookAt(place.set(...from.at), corner.set(...from.look), UP);
+        aim.lookAt(place.set(...from.at), corner.set(...from.look), up.set(...(from.up ?? [0, 1, 0])));
         aim.setPosition(place);
-        lens.matrixWorld.multiplyMatrices(outside.craft.matrixWorld, aim);
+        const recorded = from.recording?.();
+        if (recorded) lens.matrixWorld.copy(aim);
+        else lens.matrixWorld.multiplyMatrices(outside.craft.matrixWorld, aim);
         lens.matrixWorld.decompose(place, turn, grown);
         lens.matrixWorld.compose(place, turn, ONE);
         lens.matrixWorldInverse.copy(lens.matrixWorld).invert();
@@ -206,15 +208,24 @@ export function createWindows(scene) {
         lens.near = near;
         lens.far = far;
         lens.updateProjectionMatrix();
-        draw(renderer, outside, lens, target, null, keepHull);
+        draw(renderer, recorded ? { scene: recorded } : outside, lens, target, null, keepHull);
       };
       if (plain.length && ahead && inView(plain, camera).length) shoot(ahead, picture);
+      const time = performance.now();
       for (const [name, view] of named) {
         const from = ahead?.views?.[name];
         if (!from || !inView(view.meshes, camera).length) continue;
-        const [w, h] = from.size ?? PICTURE;
+        const lensSpec = outside.kind === 'hangar' ? (from.docked ?? from) : from;
+        const sourceChanged = view.outside !== outside;
+        if (!sourceChanged && lensSpec.recording && view.recording === lensSpec) continue;
+        if (!sourceChanged && time < view.next) continue;
+        view.outside = outside;
+        view.next = time + (from.interval ?? 0);
+        const [w, h] = lensSpec.size ?? from.size ?? PICTURE;
+        view.target.samples = from.samples ?? SAMPLES;
         if (view.target.width !== w || view.target.height !== h) view.target.setSize(w, h);
-        shoot(from, view.target);
+        shoot(lensSpec, view.target);
+        view.recording = lensSpec.recording ? lensSpec : null;
       }
     },
     dispose() {
