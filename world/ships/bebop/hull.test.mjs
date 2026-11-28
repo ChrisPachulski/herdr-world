@@ -99,9 +99,9 @@ test('the glass bay has the three panes plan.js gives, the middle one notched do
   const near = (list, q) => list.some((p) => p.distanceTo(new THREE.Vector3(...q)) < 1e-4);
   parts.panes.forEach((pane, i) => {
     const corners = points(pane);
-    for (const q of plan.HULL_PANES[i]) assert.ok(near(corners, q), `pane ${i} has its corner ${q.map((v) => v.toFixed(2)).join(', ')}`);
+    for (const q of plan.PANES[i].map(plan.toShip)) assert.ok(near(corners, q), `pane ${i} has its corner ${q.map((v) => v.toFixed(2)).join(', ')}`);
   });
-  const notch = plan.squash(plan.toShip([0, plan.BAY.notch, plan.PANES[1][2][2]]));
+  const notch = plan.BAY_NOTCH.length ? plan.toShip(plan.BAY_NOTCH) : null;
   assert.ok(near(points(parts.panes[1]), notch), 'the middle pane comes down to the notch');
   assert.ok(!near(points(parts.panes[0]), notch) && !near(points(parts.panes[2]), notch));
 });

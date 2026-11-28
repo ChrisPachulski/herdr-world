@@ -9,10 +9,24 @@
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" w-tie.mjs <outdir>
 import path from 'node:path';
-import { rep, walkTo, route, until, key, legs, board, closePanel, face, aim, fps } from './common.mjs';
+import { rep, walkTo, route, until, key, legs, board, face, aim, fps } from './common.mjs';
+
+// The panel is position: fixed, so offsetParent is null whether it is open or not: common.mjs's
+// closePanel never sees it open. Escape once while its hidden flag is down closes it; a second
+// Escape would stand the owner up from the seat.
+export const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(600);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
 
 const SHIP = 'tie';
 const { DECK, FLOOR, STAIR, CY } = await import(path.join(process.env.LANE, 'world/ships/tie/plan.js'));
+const { CZ, HALL } = await import(path.join(process.env.LANE, 'world/bowl.js'));
 const MID = (STAIR.z0 + STAIR.z1) / 2;                              // the stair's middle line, z
 const FOOT = [STAIR.foot - 0.6, 0, MID];                           // on the deck at the stair's foot
 const ROUND = [[-9.6, 0, -6.6], FOOT];                             // from the porch round to it, clear of the newel posts
@@ -25,15 +39,18 @@ const OFF = [-9.6, 0, -7.4];                                       // off the st
 // TIE some bridge berths elsewhere is taken off its berth in this page only: the one the bridges
 // pair may hold a space with no session, and nothing could take off from it. Nothing is written to
 // the bridge or its keep.
-export async function docked(page) {
+export async function docked(page, ship = SHIP) {
   await page.addInitScript((cfg) => {
     const add = (state) => {
-      const bay = state?.machines?.find((m) => m.id === state.host) ?? state?.machines?.find((m) => m.source === 'local');
+      const bay = state?.machines?.find((m) => m.id === state.host) ?? state?.machines?.find((m) => m.source === 'local') ?? state?.machines?.find((m) => m.berths);  // no machine here matches this host: the first deck machine stands in
       if (!bay) return;
+      bay.online = true;
       for (const m of state.machines) for (const w of m.workspaces) if (w.ship === cfg.ship && w.id !== `local${cfg.ship}`) { w.ship = null; w.slot = null; }
       if (bay.workspaces.some((w) => w.id === `local${cfg.ship}`)) return;
       const live = bay.workspaces.filter((w) => w.agents.length);
-      const lender = live.find((w) => w.label === cfg.from || w.id === cfg.from) ?? live[0] ?? null;
+      // No live space on this machine: one made up here, a single idle session, so the throttle has somewhere to fly.
+      const made = { latest: `${bay.id}/trial`, system: 'trial', custom: null, agents: [{ key: `${bay.id}/trial`, pane: 'trial', name: 'trial', kind: 'claude', title: 'trial', status: 'idle', folder: '~', focused: false, since: Date.now(), approx: false, tab: { id: 'trial', place: 1, label: '1', named: false }, seq: 1, meter: null, dialog: null }] };
+      const lender = live.find((w) => w.label === cfg.from || w.id === cfg.from) ?? live[0] ?? made;
       const used = new Set(bay.workspaces.filter((w) => w.ship && Number.isInteger(w.slot)).map((w) => w.slot));
       const partner = (s) => (bay.slot === 'hub' ? -1 : s < 4 ? s + 4 : s - 4);
       const free = [...Array(bay.berths).keys()].filter((s) => !used.has(s));
@@ -58,13 +75,13 @@ export async function docked(page) {
         };
       },
     });
-  }, { ship: SHIP, from: process.env.BERTH_FROM || '' });
+  }, { ship, from: process.env.BERTH_FROM || '' });
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
+  await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), ship, { timeout: 120000 });
   return page.evaluate((id) => {
     const s = window.herdrWorld.sorties.list().find((entry) => entry.id === id && entry.state === 'docked');
     return { key: s.key, machine: typeof s.machine === 'string' ? s.machine : s.machine?.id ?? null };
-  }, SHIP);
+  }, ship);
 }
 
 export default async ({ page, wait, shot, press, point }) => {
@@ -72,7 +89,7 @@ export default async ({ page, wait, shot, press, point }) => {
   // Point at a part from where the owner is, check the room says it is that control, and work it.
   // The pointer is tried over the middles of the part's meshes on screen, nearest the part's own
   // middle first, until the room's hover names the control.
-  const reach = async (id, part, { stand = true, must = true } = {}) => {
+  const reach = async (id, part, { stand = true, must = true, click = false } = {}) => {
     if (stand) {
       await aim(page, part);
       await page.evaluate(() => { window.herdrWorld.voyage.drive().feet.yaw += 0.04; });
@@ -109,7 +126,24 @@ export default async ({ page, wait, shot, press, point }) => {
     }
     if (must) await leg(`pointed at ${id} (${pointing})`, { ok: pointing === id });
     else console.log(`  pointing at ${part}: ${pointing}`);
+    if (click) {
+      if (pointing !== id) return false;
+      await page.mouse.down();
+      await page.mouse.up();
+      return true;
+    }
     return press(id);
+  };
+  const flightShot = async (name, state, { lift = null, edge = null, settle = null } = {}) => {
+    await page.waitForFunction(({ state, lift, edge, settle }) => {
+      const { voyage, sorties } = window.herdrWorld;
+      const track = sorties.track(voyage.holding());
+      if (voyage.report().watch !== 'hangar' || track?.state !== state) return false;
+      const height = track.at.y - track.home.y;
+      return (lift === null || height >= lift) && (edge === null || track.at.z <= edge) &&
+        (settle === null || height <= settle);
+    }, { state, lift, edge, settle }, { timeout: 120000 });
+    await shot(name);
   };
   const rise = async () => {
     await closePanel(page);
@@ -128,6 +162,15 @@ export default async ({ page, wait, shot, press, point }) => {
 
   console.log('berthed in this page', JSON.stringify(await docked(page)));
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
+  // A drop lands inside, in the boarding tube; the walk goes out through the door and down the
+  // stair to the deck first, so the porch, the stair and the way in are all walked.
+  if ((await rep(page)).where === 'room') {
+    await leg('aft to the door from where the drop lands', await route(page, [[0, DECK, -3.0], [0, DECK, -3.6]], { label: 'aft', tol: 0.3 }), 'tube');
+    await until(page, (r) => r.ajar >= 0.99, 8000);
+    await leg('out through the door onto the platform', await walkTo(page, [0, DECK, -4.6], { label: 'out', where: 'porch' }), 'porch');
+    await leg('down the gantry stair', await route(page, DOWN, { label: 'down', tol: 0.3 }), 'porch');
+    await leg('off the stair onto the deck', await walkTo(page, OFF, { label: 'off' }), 'porch');
+  }
   await leg('porch (the way in)', { ok: true }, 'porch');
   await face(page, [0, CY, 0], null);
   await wait(800);
@@ -207,6 +250,8 @@ export default async ({ page, wait, shot, press, point }) => {
   await reach('tie-throttle', 'tie-throttle', { stand: false });
   const lift = await until(page, (r) => r.phase === 'lift' || r.phase === 'jump', 20000);
   console.log('take off', lift.phase);
+  await flightShot('tie-release', 'lifting', { lift: 0.40 });
+  await flightShot('tie-mouth-crossing', 'outbound', { edge: CZ - HALL });
   await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
   await wait(2500);
   await shot('tie-7-sublight');
@@ -215,7 +260,17 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(2500);
   await closePanel(page);
   await shot('tie-8-orbit');
+  await reach('tie-scanner', 'tie-scanner', { stand: false, click: true });
+  const exterior = await until(page, (r) => r.view === 'outside', 6000);
+  await leg('the orbit scope switches to the exterior', { ok: exterior.view === 'outside' });
+  if (exterior.view === 'outside') {
+    await wait(600);
+    await shot('tie-scope-exterior');
+    await key(page, 'KeyV');
+    await wait(600);
+  }
   await reach('tie-nav', 'tie-nav', { stand: false });
+  await flightShot('tie-touchdown', 'landing', { settle: 0.18 });
   const home = await until(page, (r) => r.phase === 'docked', 150000);
   await leg('home with the nav switch, docked', { ok: home.phase === 'docked' });
   await wait(2000);
