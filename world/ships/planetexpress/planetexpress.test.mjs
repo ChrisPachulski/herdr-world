@@ -427,15 +427,58 @@ test('the powered nozzles still emit a compact plume at cruise', async () => {
   assert.ok(parts.burn.material.color.b > parts.face.emissive.b);
 });
 
-test('the galley pane keeps the live outside material through flight', async () => {
+test('the galley\'s portholes keep the live outside material through flight', async () => {
   const { createWindows } = await import('../../outside.js');
   const scene = new THREE.Scene();
   const room = ship.interior.build(scene);
-  const pane = scene.getObjectByName('galley-window');
-  assert.equal(pane.userData.outside, 'window');
+  const panes = scene.getObjectByName('pe-galley-ports').children;
+  assert.equal(panes.length, 2);
+  assert.ok(panes.every((pane) => pane.userData.outside === 'window'));
   const windows = createWindows(scene);
-  const glass = pane.material;
+  const glass = panes.map((pane) => pane.material);
   parts.lounge.idle(1, room.lounge, { zone: 'galley', outside: 'orbit' });
-  assert.equal(pane.material, glass);
+  assert.ok(panes.every((pane, i) => pane.material === glass[i]));
   windows.dispose();
+});
+
+// The hull shows six portholes a side (shape.js PORTS; 06 the port flank, 02 the starboard). Aft of
+// the bridge's side windows, each is seen from inside the room behind it, at its own height and
+// station and straight inboard of it: the hall's to starboard, the game room's and the galley's to port.
+test('every porthole the hull shows aft of the bridge is seen from inside, in line with the hull\'s', () => {
+  const scene = new THREE.Scene();
+  ship.interior.build(scene);
+  scene.updateMatrixWorld(true);
+  const panes = ['pe-hall-ports', 'pe-game-ports', 'pe-galley-ports'].flatMap((name) => scene.getObjectByName(name)?.children ?? []);
+  const at = panes.map((pane) => pane.getWorldPosition(new THREE.Vector3()));
+  const missing = [];
+  for (const side of [-1, 1]) {
+    for (const i of [2, 3, 4, 5]) {
+      const [x, y, z] = P.toRoom(P.portAt(i, side));
+      const seen = at.filter((p) => Math.sign(p.x) === side && Math.abs(p.x) < Math.abs(x) && Math.abs(p.y - y) < 0.01 && Math.abs(p.z - z) < 0.01);
+      if (seen.length !== 1) missing.push(`${side > 0 ? 'port' : 'starboard'} ${i}: ${seen.length}`);
+    }
+  }
+  assert.deepEqual(missing, [], 'one pane inside each');
+  assert.equal(panes.length, 8, 'and none where the hull has no porthole');
+  assert.ok(panes.every((pane) => pane.userData.outside === 'window'), 'each a live window');
+  for (const room of ['lounge', 'galley']) assert.equal(P.LAYOUT[room].portholes.length, scene.getObjectByName(room === 'lounge' ? 'pe-game-ports' : 'pe-galley-ports').children.length, `${room}: LAYOUT's portholes are the ones built`);
+});
+
+// No door block in the plan stands where no door drives it: each is one a door's idle shuts and opens.
+test('every door block of the plan is driven by a door the rooms build', () => {
+  const room = ship.interior.build(new THREE.Scene(), {});
+  const driven = new Set();
+  const seen = new Set();
+  const look = (value, depth) => {
+    if (!value || typeof value !== 'object' || value.isObject3D || value.isMaterial || value.isBufferGeometry || seen.has(value) || depth > 4) return;
+    seen.add(value);
+    if ('ajar' in value && value.block) driven.add(value.block);
+    for (const next of Array.isArray(value) ? value : Object.values(value)) look(next, depth + 1);
+  };
+  look(room, 0);
+  const stray = Object.entries(P.DOOR_BLOCKS).filter(([, block]) => !driven.has(block)).map(([id]) => id);
+  assert.deepEqual(stray, [], 'no blocker without its door');
+  const [x, z] = P.DOOR_BLOCKS.bridge.at;
+  assert.deepEqual([x, z], [P.LAYOUT.bridge.arch.x, P.LAYOUT.bridge.arch.z], 'the bridge\'s is in its arched door (21, 24)');
+  assert.equal(room.bridge.door.block, P.DOOR_BLOCKS.bridge, 'and is the one the bridge door drives');
 });

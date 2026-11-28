@@ -641,9 +641,9 @@ test('the Planet Express bridge, its great window live, and the rooms off the ha
   const scene = new THREE.Scene();
   const room = planetexpress.interior.build(scene, {});
   const pane = room.helm.pane;
-  // The game room has no portholes and the galley one live window (lounge.js; design.md, "The galley
-  // and bridge use live outside views"), so the window drawn only while its room is seen is the galley's.
-  const window = scene.getObjectByName('galley-window');
+  // The game room and the galley each have two of the hull's portholes, live windows (lounge.js;
+  // design.md), drawn only while their room is seen; the galley's first stands for them here.
+  const window = scene.getObjectByName('pe-galley-ports').children[0];
   assert.equal(pane.userData.outside, 'window', 'the great window is live');
   assert.equal(window.userData.outside, 'window', 'and so is the galley\'s');
   const tick = (t, zone, feet) => planetexpress.idle(t, parts, {}, room, { phase: 'docked', flight: 0, feet, zone, sessions: [] });
@@ -704,12 +704,12 @@ test('the Planet Express portholes show the hangar while the ship is in it, and 
   const parts = planetexpress.build(new THREE.Group(), kit(planetexpress.accent, planetexpress.paint));
   const scene = new THREE.Scene();
   const room = planetexpress.interior.build(scene, {});
-  // The hall's portholes and the galley's window are live windows (design.md, "The galley and bridge
-  // use live outside views"): the world draws through them what lies outside, the hangar on the
-  // berth, the burn and the system once out (outside.js), so none is painted with a view of its own.
+  // The hall's, the game room's and the galley's portholes are live windows (design.md): the world
+  // draws through them what lies outside, the hangar on the berth, the burn and the system once out
+  // (outside.js), so none is painted with a view of its own.
   const hall = scene.getObjectByName('pe-hall-ports').children;
-  const window = scene.getObjectByName('galley-window');
-  const ports = [...hall, window];
+  const galley = scene.getObjectByName('pe-galley-ports').children;
+  const ports = [...hall, ...scene.getObjectByName('pe-game-ports').children, ...galley];
   assert.equal(planetexpress.interior.flight.view, 'windows');
   const at = hall.map((port) => port.getWorldPosition(new THREE.Vector3()).z).sort((a, b) => a - b);
   const want = PE_LAYOUT.hall.ports.map(([, , z]) => z).sort((a, b) => a - b);
@@ -729,7 +729,7 @@ test('the Planet Express portholes show the hangar while the ship is in it, and 
     tick(t, phase, outside, 'corridor', peStand(PE_HALL.anchors.ports));
     stays(phase);
     tick(t + 0.05, phase, outside, 'galley', peStand(PE_GALLEY.spawn));
-    assert.ok(shown(window), `${phase}, in the galley its window is drawn`);
+    assert.ok(galley.every(shown), `${phase}, in the galley its portholes are drawn`);
     t += 0.1;
   }
   windows.dispose();
