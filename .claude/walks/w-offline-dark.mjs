@@ -34,6 +34,14 @@ export default async ({ page, wait, shot, evalIn }) => {
   await page.evaluate(() => document.getElementById('enter-go')?.click());
   await page.waitForFunction((n) => window.herdrWorld.sorties.list().length >= n, WANT.length, { timeout: 20000 }).catch(() => {});
   await wait(1500);
+  // The fleet board over the podium: the dark machine's line on it.
+  await evalIn(async () => {
+    const { CZ } = await import('/world/bowl.js');
+    const V = window.herdrWorld.camera.position.constructor;
+    window.herdrWorld.walker.go(new V(0, 0, CZ + 26), new V(0, 21, CZ), 0);
+  });
+  await wait(2500);
+  await shot('fleet-board');
   await page.keyboard.press(KEY);
   await wait(2500);
   await shot('dark-bay');
