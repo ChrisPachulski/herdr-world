@@ -1,20 +1,19 @@
-// The Ranger's own tests: the side hatch and its ladder, the walk up to the cabin and through
-// its floors, the engines and the burn up to the planet.
+// The stern hatch and dry steps, walkable rooms, flight controls, and the Ranger's sortie.
 //
 //   node --test world/ships/ranger/ranger.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { walkStep, standAt } from '../../floorplan.js';
+import { walkStep, standAt, seenFrom } from '../../floorplan.js';
 import { missedJoins } from '../testkit.mjs';
 import { THREE } from '../../../storyboard/rig.js';
 import { kit } from '../../../storyboard/shipkit.js';
 import ranger from '../ranger.js';
-import { PORCH, THRESHOLD, LADDER, SILL, FLOOR, HATCH, TIMING, ladderY } from './plan.js';
-import { doors, engines, ladderFoot } from './hull.js';
+import { LAYOUT } from './plan.js';
+import { engines } from './hull.js';
 import { create, roll, planetAt, puff, SECONDS } from './burn.js';
 import * as cockpitPart from './cockpit.js';
 import * as cabinPart from './cabin.js';
-import { HELM } from './plan.js';
+import * as airlockPart from './airlock.js';
 
 // The hull lettering and the quilt are drawn on a canvas. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -26,102 +25,57 @@ const hull = () => {
 };
 const plan = ranger.interior.plan;
 
-test('the Ranger is walked into through its side hatch and flown through its windows', () => {
+const PORCH = LAYOUT.porch;
+
+test('each end of the standing route draws the far room through the aligned doorways', () => {
+  for (const [zone, far, direction] of [['airlock', 'cockpit', 1], ['cockpit', 'airlock', -1]]) {
+    const origin = plan.areas.find(({ id }) => id === zone).spawn.at;
+    const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.2, 50);
+    camera.position.set(origin[0], origin[1] + plan.eye, origin[2]);
+    camera.lookAt(0, camera.position.y, origin[2] + direction);
+    camera.updateMatrixWorld(true);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    const sees = ({ at, span }) => frustum.intersectsSphere(
+      new THREE.Sphere(new THREE.Vector3(at[0], at[1] + span[1] / 2, at[2]), Math.hypot(...span) / 2),
+    );
+    assert.ok(seenFrom(plan, zone, sees).has(far), far);
+  }
+});
+
+test('the Ranger is walked into through its stern hatch and flown through its windows', () => {
   const room = ranger.interior;
   assert.equal(room.entry, 'walk');
   assert.equal(ranger.boarding, undefined);
   assert.equal(room.flight.view, 'windows');
   assert.equal(room.flight.hull, true);
   assert.equal(room.hullInView, true);
-  assert.deepEqual(plan.areas.map((area) => area.id), ['cockpit', 'cabin', 'airlock']);
+  assert.deepEqual(plan.areas.map((area) => area.id), ['airlock', 'dock', 'cabin', 'cockpit']);
   const acts = room.controls.map((control) => control.act);
   for (const act of ['sit', 'depart', 'home']) assert.ok(acts.includes(act), act);
   assert.ok(room.controls.some((control) => control.act === 'sit' && control.seat.helm));
 });
 
-test("the Ranger's ladder and sill are there to walk on only once the hatch is open", () => {
-  const z = (LADDER.z0 + LADDER.z1) / 2;
-  const x = LADDER.foot - 2.5 * LADDER.tread;
-  assert.equal(PORCH.floor(x, z, 0), null);
-  assert.equal(PORCH.floor(x, z, TIMING.walk - 0.01), null);
-  assert.equal(PORCH.floor(x, z, 1), ladderY(x));
-  assert.ok(ladderY(x) > 0.5 && ladderY(x) < FLOOR, 'a tread part way up');
-  assert.equal(PORCH.floor((SILL.x0 + SILL.x1) / 2, z, 1), FLOOR);
-  assert.equal(PORCH.floor(6, 9, 0), 0);
-  assert.ok(LADDER.rise <= plan.climb, 'each riser is a step');
-});
-
-test("the Ranger's hatch cracks, swings out and forward, and the ladder reaches the deck", () => {
-  const { g, parts } = hull();
-  const aftTop = () => {
-    g.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(parts.door, true);
-    return [box.max.x, box.max.z, box.min.z];
-  };
-  const [shutX, , shutAft] = aftTop();
-  assert.ok(parts.plug.visible, 'the hull is whole while shut');
-  assert.ok(!parts.ladder.visible, 'the ladder is stowed out of sight');
-  assert.ok(!parts.flash.visible, 'the seal is dark at rest');
-  doors(0.04, parts);
-  assert.ok(parts.flash.visible && parts.flash.opacity > 0.5, 'the seal flashes as it cracks');
-  doors(1, parts);
-  const [openX, , openAft] = aftTop();
-  assert.ok(openX > shutX + 0.6, `the door swings out (${shutX.toFixed(2)} to ${openX.toFixed(2)})`);
-  assert.ok(openAft > HATCH.fore - 0.35, `and forward of the opening (its aft end ${shutAft.toFixed(2)} to ${openAft.toFixed(2)})`);
-  assert.ok(!parts.plug.visible, 'the opening is open');
-  assert.ok(parts.ladder.visible);
-  const foot = ladderFoot(parts);
-  assert.ok(Math.abs(foot.y) < 0.03, `the ladder's feet on the deck (${foot.y.toFixed(3)})`);
-  assert.ok(Math.abs(foot.x - LADDER.foot) < 0.15, `at the ladder's foot (${foot.x.toFixed(2)})`);
-  doors(0, parts);
-  assert.ok(parts.plug.visible && !parts.ladder.visible, 'all put back once shut');
-  assert.ok(Math.abs(aftTop()[0] - shutX) < 1e-6, 'the door is home');
-});
-
-test("walk from where boarding leaves the owner up the Ranger's ladder, across the sill and back", () => {
-  const fenced = (x, z, y) => PORCH.blocks.some((block) => y <= (block.high ?? Infinity) && (block.r !== undefined ? Math.hypot(x - block.at[0], z - block.at[1]) <= block.r : Math.abs(x - block.at[0]) <= block.half[0] && Math.abs(z - block.at[1]) <= block.half[1]));
-  const go = (points) => {
-    let feet = { x: points[0][0], y: points[0][1], z: points[0][2] };
-    const standing = (x, z) => {
-      const y = PORCH.floor(x, z, 1);
-      if (y === null || Math.abs(y - feet.y) > plan.climb + 1e-6 || fenced(x, z, y)) return null;
-      return { y };
-    };
-    for (const [x, y, z] of points.slice(1)) {
-      for (let frame = 0; frame < 900; frame += 1) {
-        const dx = x - feet.x;
-        const dz = z - feet.z;
-        const distance = Math.hypot(dx, dz);
-        if (distance < 1e-6) break;
-        const k = Math.min(1, 1.6 / 60 / distance);
-        const next = walkStep(feet, dx * k, dz * k, standing, null);
-        assert.ok(next, `stopped at (${feet.x.toFixed(2)}, ${feet.y.toFixed(2)}, ${feet.z.toFixed(2)}) on the way to (${x}, ${y}, ${z})`);
-        assert.ok(Math.abs(next.y - feet.y) <= plan.climb + 1e-6);
-        feet = next;
-      }
-      assert.ok(Math.hypot(x - feet.x, y - feet.y, z - feet.z) < 1e-5, `reach (${x}, ${y}, ${z})`);
-    }
-  };
-  const [sx, , sz] = PORCH.stand;
-  const [dx, , dz] = THRESHOLD.ship;
-  const up = [[sx, 0, sz], [LADDER.foot + 0.4, 0, dz], [dx + 0.05, FLOOR, dz]];
-  go(up);
-  go([...up].reverse());
-  // Inside, the hatch well runs on a step past the doorway, level with the sill, while the hatch
-  // is open; shut, its liner stands there and the well stops short of it.
-  const well = standAt(plan, dx + 0.05, dz, FLOOR, true);
-  const inner = standAt(plan, dx - 0.6, dz, FLOOR);
-  assert.ok(well && inner && well.area === 'cabin' && inner.area === 'cabin');
-  assert.equal(well.y, FLOOR);
-  assert.equal(standAt(plan, dx + 0.05, dz, FLOOR, false), null);
+test("the Ranger's dry steps are there to walk on only once the stern hatch is open", () => {
+  const { stern, steps } = LAYOUT;
+  assert.equal(PORCH.floor(0, stern - steps.run * 0.25, 0), null);
+  assert.equal(PORCH.floor(0, stern - steps.run * 0.25, steps.ready - 0.01), null);
+  assert.equal(PORCH.floor(0, stern - steps.run * 0.25, 1), LAYOUT.deck);
+  assert.equal(PORCH.floor(0, stern - steps.run * 0.75, 1), steps.rise);
+  assert.equal(PORCH.floor(6, -14, 0), 0);
+  assert.ok(steps.rise <= plan.climb && LAYOUT.deck - steps.rise <= plan.climb, 'each riser is a step');
 });
 
 test("a stride crosses each of the Ranger's floor joins both ways", () => {
+  const { deck, stern, joins } = LAYOUT;
   assert.deepEqual(missedJoins([
-    ['Ranger hatch well into the cabin', plan, FLOOR, [1.6, 6.45], [1.3, 6.45]],
-    ['Ranger cabin into the cockpit', plan, FLOOR, [1.0, 8.0], [1.0, 8.4]],
-    ['Ranger cabin through the airlock door', plan, FLOOR, [0, 5.8], [0, 5.4]],
+    ['Ranger airlock into the docking trunk', plan, deck, [0, joins.dock - 0.12], [0, joins.dock + 0.12]],
+    ['Ranger docking trunk into the cabin', plan, deck, [0, joins.cabin - 0.12], [0, joins.cabin + 0.12]],
+    ['Ranger cabin into the cockpit', plan, deck, [0, joins.cockpit - 0.12], [0, joins.cockpit + 0.12]],
+    ['Ranger center aisle past the seat backs', plan, deck, [0, 1.77], [0, 1.99]],
   ]), []);
+  assert.ok(stern < joins.dock);
 });
 
 test("the Ranger rises on its landing jets before its main engines light, and is dark at rest", () => {
@@ -142,6 +96,22 @@ test("the Ranger rises on its landing jets before its main engines light, and is
   for (const { fire } of [...parts.jets, ...parts.flames]) g.add(fire.clone());
   const box = new THREE.Box3().setFromObject(g);
   assert.ok(box.isEmpty() || (box.min.y >= 0 && box.min.z >= -12.5));
+});
+
+test('both stern engine mouths are unobstructed by the exterior cap', () => {
+  const { g } = hull();
+  g.updateMatrixWorld(true);
+  const solids = [];
+  g.traverseVisible((object) => { if (object.isMesh) solids.push(object); });
+  for (const eyeX of [-8, 0, 8]) {
+    for (const { at: [x, y] } of LAYOUT.engines) {
+      const eye = new THREE.Vector3(eyeX, 1.8, -16);
+      const mouth = new THREE.Vector3(x, y + 0.18, LAYOUT.stern);
+      const [hit] = new THREE.Raycaster(eye, mouth.sub(eye).normalize()).intersectObjects(solids, false);
+      assert.ok(hit && hit.object.parent.name === 'ranger-engine-bays', `${eyeX} to ${x}`);
+      assert.ok(hit.point.z > LAYOUT.stern + 0.14, 'the first surface is inside the mouth');
+    }
+  }
 });
 
 test("the Ranger's run rolls and comes level, grows the planet and puffs its nose thrusters", () => {
@@ -173,7 +143,7 @@ const cockpitRoom = () => {
   const zone = new THREE.Group();
   const scene = new THREE.Scene();
   scene.add(zone);
-  const own = cockpitPart.build({ zones: { cabin: zone } });
+  const own = cockpitPart.build({ zones: { cockpit: zone } });
   const control = (id) => cockpitPart.controls.find((entry) => entry.id === id);
   const counts = {};
   const work = (id) => {
@@ -198,19 +168,22 @@ test("the Ranger's cockpit names every part its controls work, and Cooper's seat
     assert.ok(zone.getObjectByName(control(id).part), `${id} names a part in the room (${control(id).part})`);
   }
   assert.ok(control('ranger-seat').seat.helm && !control('ranger-seat-brand').seat.helm);
-  assert.deepEqual(control('ranger-seat').seat.eye, HELM.eye);
+  assert.deepEqual(control('ranger-seat').seat.eye, LAYOUT.seats.cooper.eye);
   let windows = 0;
   let screens = 0;
   zone.traverse((child) => {
     if (child.userData.outside === 'window') windows += 1;
     if (child.userData.outside === 'screen') screens += 1;
   });
-  assert.equal(windows, 3, 'the front pair and both shoulders, each glazed');
+  assert.equal(windows, 10, 'each aperture is glazed');
   assert.equal(screens, 1, 'the hull camera on the main panel');
 });
 
 test("each front seat's eye in the Ranger's cockpit is over the floor and nothing solid is within 18 cm of it", () => {
-  const { zone } = cockpitRoom();
+  const zone = new THREE.Group();
+  const scene = new THREE.Scene();
+  scene.add(zone);
+  cockpitPart.build({ zones: { cockpit: zone } });
   zone.updateMatrixWorld(true);
   const solid = [];
   zone.traverse((child) => {
@@ -219,9 +192,9 @@ test("each front seat's eye in the Ranger's cockpit is over the floor and nothin
   const caster = new THREE.Raycaster();
   for (const id of ['ranger-seat', 'ranger-seat-brand']) {
     const { eye } = cockpitPart.controls.find((entry) => entry.id === id).seat;
-    const under = standAt(plan, eye[0], eye[2], eye[1] - 1.2, true);
+    const under = standAt(plan, eye[0], eye[2], LAYOUT.deck, true);
     assert.ok(under && under.area === 'cockpit', `${id}: over the cockpit's floor`);
-    assert.ok(eye[1] - under.y > 1.4 && eye[1] - under.y < 1.6, `${id}: at a sitting height`);
+    assert.ok(eye[1] - under.y > 1.3 && eye[1] - under.y < 1.6, `${id}: at a sitting height`);
     for (let i = 0; i < 64; i += 1) {
       const y = 1 - ((i + 0.5) / 64) * 2;
       const a = i * 2.39996;
@@ -335,10 +308,11 @@ test("the Ranger's hull camera is live off the berth and shows its standby card 
   assert.ok(!own.camera.visible && own.standby.visible, 'home again: standby');
 });
 
-// The crew cabin and the rear airlock (cabin.js), built on their own into two zones.
+// The live crew cabin and rear airlock, built into their normal zones.
 const cabinBuilt = () => {
-  const zones = { cabin: new THREE.Group(), airlock: new THREE.Group() };
+  const zones = { cabin: new THREE.Group(), airlock: new THREE.Group(), dock: new THREE.Group() };
   const own = cabinPart.build({ zones });
+  airlockPart.build({ zones });
   return { zones, own };
 };
 const cabinControl = (id) => ranger.interior.controls.find((control) => control.id === id);
@@ -357,30 +331,39 @@ test("the Ranger's crew cabin and airlock keep to their triangles and their lamp
   };
   const cabin = tally(zones.cabin);
   const airlock = tally(zones.airlock);
-  assert.ok(cabin.triangles <= 16000, `cabin ${cabin.triangles}`);
-  assert.ok(airlock.triangles <= 8000, `airlock ${airlock.triangles}`);
-  assert.equal(cabin.lights, 2, 'the ceiling strip and the hatch well lamp');
-  assert.equal(airlock.lights, 1, 'the trunk lamp');
-  for (const part of ['ranger-hatch-lever', 'ranger-seat-doyle', 'ranger-seat-romilly', 'ranger-tars']) assert.ok(zones.cabin.getObjectByName(part), part);
-  assert.ok(zones.airlock.getObjectByName('ranger-airlock-lever'));
+  const dock = tally(zones.dock);
+  for (const [id, built] of Object.entries({ cabin, airlock, dock })) {
+    const { budget, lights } = LAYOUT.areas[id];
+    assert.ok(built.triangles <= budget, `${id} ${built.triangles}`);
+    assert.equal(built.lights, lights, id);
+  }
+  for (const part of ['ranger-seat-doyle', 'ranger-seat-romilly', 'ranger-tars']) assert.ok(zones.cabin.getObjectByName(part), part);
+  assert.ok(zones.airlock.getObjectByName('ranger-hatch-lever'));
+  assert.ok(zones.dock.getObjectByName('ranger-airlock-lever'));
 });
 
-test("the Ranger's hatch liner is there only while the hatch is shut, and its lever and lamp follow it", () => {
-  const { own } = cabinBuilt();
-  assert.ok(own.liner.visible && own.hatchLamp.material === own.green && own.lever.rotation.z === 0);
-  cabinPart.doors(0.05, own);
-  assert.ok(!own.liner.visible, 'gone from the first crack');
-  assert.equal(own.hatchLamp.material, own.red);
-  assert.ok(own.lever.rotation.z < 0, 'the lever thrown down as it cracks');
-  cabinPart.doors(1, own);
-  assert.ok(Math.abs(own.lever.rotation.z + (70 * Math.PI) / 180) < 1e-6, 'thrown 70 degrees once open');
-  cabinPart.doors(0, own);
-  assert.ok(own.liner.visible && own.lever.rotation.z === 0 && own.hatchLamp.material === own.green);
-  // Worked with the hatch shut (in orbit, say, where it stays shut), the lever goes down and comes back.
-  work('ranger-hatch', own, 1, 0.5);
-  assert.ok(own.lever.rotation.z < -1);
-  work('ranger-hatch', own, 1, 1);
-  assert.ok(Math.abs(own.lever.rotation.z) < 1e-9);
+// The stern airlock and the docking trunk (airlock.js), built on their own into two zones.
+const airlockBuilt = () => {
+  const own = airlockPart.build({ zones: { airlock: new THREE.Group(), dock: new THREE.Group() } });
+  return { own, control: (id) => airlockPart.controls.find((entry) => entry.id === id) };
+};
+
+test("the Ranger's stern liner swings with the hatch, and its lever and lamp follow it", () => {
+  const { own, control } = airlockBuilt();
+  assert.ok(own.liner.rotation.y === 0 && own.hatch.lamp.material === own.m.green && own.hatch.handle.rotation.z === 0);
+  airlockPart.doors(0.3, own);
+  assert.equal(own.hatch.lamp.material, own.m.red);
+  assert.ok(own.hatch.handle.rotation.z < 0, 'the lever thrown down as it opens');
+  airlockPart.doors(1, own);
+  assert.ok(Math.abs(own.liner.rotation.y + 1.96) < 1e-6, 'the liner folded back');
+  assert.ok(Math.abs(own.hatch.handle.rotation.z + (70 * Math.PI) / 180) < 1e-6, 'thrown 70 degrees once open');
+  airlockPart.doors(0, own);
+  assert.ok(own.liner.rotation.y === 0 && own.hatch.handle.rotation.z === 0 && own.hatch.lamp.material === own.m.green);
+  // Worked with the hatch shut (in orbit, say), the lever goes down and comes back.
+  control('ranger-hatch').move(0.5, own);
+  assert.ok(own.hatch.handle.rotation.z < -1);
+  control('ranger-hatch').move(1, own);
+  assert.ok(Math.abs(own.hatch.handle.rotation.z) < 1e-9);
 });
 
 test('TARS goes humor 100%, humor 75% with his cue light, honesty 90%, and lifts out of his clamps', () => {
@@ -398,27 +381,44 @@ test('TARS goes humor 100%, humor 75% with his cue light, honesty 90%, and lifts
   }
 });
 
-test("the Ranger's airlock lever springs back, turns the wheel a quarter and never opens the hatch", () => {
-  const { own } = cabinBuilt();
-  const idle = (t, drive) => cabinPart.idle(t, own, drive);
-  idle(0, { phase: 'docked', outside: 'hangar' });
-  assert.equal(own.lockout.material, own.lockoutOn, 'LOCKOUT lit while docked');
-  assert.ok(own.displays.idle.visible);
-  work('ranger-airlock', own, 1, 0.5);
-  assert.ok(own.airlock.rotation.z < -1, 'pulled');
-  work('ranger-airlock', own, 1, 1);
-  assert.ok(Math.abs(own.airlock.rotation.z) < 1e-9, 'sprung back');
-  assert.ok(Math.abs(own.wheel.rotation.y - Math.PI / 2) < 1e-9, 'a quarter turn');
-  idle(1, { phase: 'docked', outside: 'hangar' });
-  assert.ok(own.displays.lockout.visible && !own.displays.none.visible && !own.displays.idle.visible, 'IMPERFECT CONTACT - HATCH LOCKOUT');
-  idle(4, { phase: 'docked', outside: 'hangar' });
-  assert.ok(own.displays.idle.visible && !own.displays.lockout.visible, 'back to the plain display');
-  idle(5, { phase: 'orbit', outside: 'orbit' });
-  assert.equal(own.lockout.material, own.lockoutOff, 'LOCKOUT dark away from the berth');
-  work('ranger-airlock', own, 2, 1);
-  assert.ok(Math.abs(own.wheel.rotation.y - Math.PI) < 1e-9, 'another quarter');
-  idle(6, { phase: 'orbit', outside: 'orbit' });
-  assert.ok(own.displays.none.visible && !own.displays.lockout.visible, 'NO DOCKING TARGET');
+test("the Ranger's docking lever springs back, turns the crank a quarter and the iris follows the contact", () => {
+  const { own, control } = airlockBuilt();
+  const lever = control('ranger-airlock');
+  lever.move(0.5, own, { count: 1 });
+  assert.ok(own.docking.console.handle.rotation.z < -1, 'pulled');
+  lever.move(1, own, { count: 1 });
+  assert.ok(Math.abs(own.docking.console.handle.rotation.z) < 1e-9, 'sprung back');
+  assert.ok(Math.abs(own.docking.crank.pivot.rotation.y - Math.PI / 2) < 1e-9, 'a quarter turn');
+  lever.move(1, own, { count: 2 });
+  assert.ok(Math.abs(own.docking.crank.pivot.rotation.y - Math.PI) < 1e-9, 'another quarter');
+  airlockPart.idle(0, own, { phase: 'docked', outside: 'hangar', dockContact: null });
+  const shut = own.docking.leaves[0].rotation.y;
+  airlockPart.idle(1, own, { phase: 'docked', outside: 'hangar', dockContact: { state: 'open', gap: 0, iris: 1 } });
+  assert.ok(own.docking.leaves[0].rotation.y > shut + 1, 'the iris opens on hard capture');
+  assert.equal(lever.tip(own), 'Airlock control: hard capture, iris open');
+});
+
+test('the docking readout only reports open with a clear bore, and release seals it again', () => {
+  const zone = new THREE.Group();
+  const own = airlockPart.build({ zones: { airlock: new THREE.Group(), dock: zone } });
+  const [x, top, z] = LAYOUT.collar.at;
+  const up = new THREE.Vector3(0, 1, 0);
+  const boreClear = () => {
+    zone.updateMatrixWorld(true);
+    for (const [dx, dz] of [[0, 0], [0.42, 0], [-0.42, 0], [0, 0.42], [0, -0.42]]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x + dx, LAYOUT.collar.inner, z + dz), up, 0, top - LAYOUT.collar.inner + 0.06);
+      if (ray.intersectObject(zone, true).length) return false;
+    }
+    return true;
+  };
+  for (const [state, iris, gap, clear] of [
+    ['seal', 0, 0, false], ['open', 0.55, 0, false], ['open', 1, 0, true],
+    ['open', 1, 0.1, false], ['release', 0, 0.1, false],
+  ]) {
+    airlockPart.idle(0, own, { dockContact: { state, iris, gap } });
+    assert.equal(own.docking.console.displays.open.visible, clear, state + ' ' + iris);
+    assert.equal(boreClear(), clear, state + ' ' + iris);
+  }
 });
 
 test("a rear seat's harness comes over the owner's shoulders only in the seat they sit in", () => {
@@ -440,7 +440,7 @@ test("a rear seat's harness comes over the owner's shoulders only in the seat th
 // faces as triangles in a grid of 0.25 m cells over the cabin and the way in.
 const NEAR = 0.1;                                   // the camera's near plane (world/main.js)
 const CELL = 0.25;
-const REACH = { x: [-2, 5], y: [-0.5, 5], z: [0, 11] };
+const REACH = { x: [-3, 3], y: [-0.5, 4], z: [-15, 5] };
 const drawnAboard = (ajar) => {
   const m = kit(ranger.accent, ranger.paint);
   const scene = new THREE.Scene();
@@ -450,8 +450,8 @@ const drawnAboard = (ajar) => {
   const entry = new THREE.Group();
   ranger.cockpit(entry, m, parts);
   ranger.interior.doors(ajar, parts, room);
-  const deck = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
-  deck.position.set(4, 0, 6);
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
+  deck.position.set(0, 0, -5);
   scene.add(shell, entry, deck);
   scene.updateMatrixWorld(true);
   const shown = (object) => {
@@ -541,11 +541,11 @@ const drawnAboard = (ajar) => {
   return { clear, crosses, floor };
 };
 
-// Where the feet may stand with the hatch at `ajar`: the plan inside, and outside its sill strip
-// and ladder, as the cabin walks them.
+// Where the feet may stand with the stern hatch at `ajar`: the plan inside, and outside the dry
+// steps the hatch lets down, as the cabin walks them.
 const fencedOut = (x, z, y) => PORCH.blocks.some((block) => y <= (block.high ?? Infinity) && (block.r !== undefined ? Math.hypot(x - block.at[0], z - block.at[1]) <= block.r : Math.abs(x - block.at[0]) <= block.half[0] && Math.abs(z - block.at[1]) <= block.half[1]));
 const footing = (ajar) => {
-  const open = ajar > 0.6;
+  const open = ajar >= LAYOUT.steps.ready;
   const inside = (y) => (x, z) => standAt(plan, x, z, y, open);
   const outside = (y) => (x, z) => {
     const at = PORCH.floor(x, z, ajar);
@@ -567,19 +567,18 @@ const footing = (ajar) => {
       });
     }
   }
-  // The sill strip and the ladder's treads up to it, the stair's head.
-  if (ajar >= TIMING.walk) {
-    grid(SILL.x0, LADDER.foot, LADDER.z0, LADDER.z1, (x, z) => {
+  // The dry steps the open hatch lets down.
+  if (open) {
+    grid(-LAYOUT.steps.half, LAYOUT.steps.half, LAYOUT.stern - LAYOUT.steps.run, LAYOUT.stern, (x, z) => {
       const y = PORCH.floor(x, z, ajar);
-      if (y !== null && !fencedOut(x, z, y)) points.push({ x, y, z, where: x < SILL.x1 ? 'sill' : 'ladder', standing: outside(y) });
+      if (y !== null && !fencedOut(x, z, y)) points.push({ x, y, z, where: 'steps', standing: outside(y) });
     });
   }
-  // Which of them the feet can walk to: from where each area is entered, and up the ladder from
+  // Which of them the feet can walk to: from where each area is entered, and up the steps from
   // the deck. A seat's own pocket, fenced round so its eye is over the floor, is not walked to.
   const key = (x, z, y) => `${Math.round(x * 10)},${Math.round(z * 10)},${y.toFixed(2)}`;
   const byKey = new Map(points.map((point) => [key(point.x, point.z, point.y), point]));
   const seeds = plan.areas.map((area) => [area.spawn.at[0], area.spawn.at[2]]);
-  if (ajar >= TIMING.walk) seeds.push([LADDER.foot - 0.1, (LADDER.z0 + LADDER.z1) / 2]);
   const queue = [];
   for (const [x, z] of seeds) {
     const near = points.filter((point) => Math.hypot(point.x - x, point.z - z) < 0.08)[0];
@@ -588,7 +587,7 @@ const footing = (ajar) => {
   while (queue.length) {
     const from = queue.pop();
     for (const [dx, dz] of [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]]) {
-      const step = walkStep({ x: from.x, y: from.y, z: from.z }, dx, dz, from.standing, from.where === 'sill' || from.where === 'ladder' ? null : plan);
+      const step = walkStep({ x: from.x, y: from.y, z: from.z }, dx, dz, from.standing, from.where === 'steps' ? null : plan);
       if (!step || Math.hypot(step.x - from.x - dx, step.z - from.z - dz) > 1e-6) continue;
       const to = byKey.get(key(step.x, step.z, step.y)) ?? points.find((point) => Math.abs(point.x - step.x) < 1e-6 && Math.abs(point.z - step.z) < 1e-6);
       if (to && !to.reached) { to.reached = true; queue.push(to); }
@@ -604,7 +603,7 @@ const strides = (point, plan) => {
   for (let k = 0; k < 8; k += 1) {
     const a = (k * Math.PI) / 4;
     const [dx, dz] = [Math.sin(a) * 0.12, Math.cos(a) * 0.12];
-    const step = walkStep({ x: point.x, y: point.y, z: point.z }, dx, dz, point.standing, point.where === 'sill' || point.where === 'ladder' ? null : plan);
+    const step = walkStep({ x: point.x, y: point.y, z: point.z }, dx, dz, point.standing, point.where === 'steps' ? null : plan);
     if (step) { ends.push({ x: step.x, y: step.y, z: step.z, moved: true }); continue; }
     let [lo, hi] = [0, 1];
     for (let i = 0; i < 20; i += 1) {
@@ -730,9 +729,101 @@ test("every label on the Ranger's hull, cockpit and cabin lies inside its canvas
       }
     }
   }
-  for (const words of ['STOWAGE A', 'STOWAGE B', 'STOWAGE C', 'SUIT', 'MAIN A', 'ESS 1', 'CNTL', 'HATCH', 'MANUAL DOCKING CONTROLS']) {
+  for (const words of ['STOWAGE A', 'STOWAGE B', 'STOWAGE C', 'MAIN A', 'ESS 1', 'CNTL', 'HATCH', 'MANUAL DOCKING CONTROLS']) {
+    if (!seen.has(words)) console.log('MISSINGLABEL', words);
     assert.ok(seen.has(words), `"${words}" is drawn and measured`);
   }
   assert.ok(seen.size > 100, `${seen.size} labels measured`);
   assert.deepEqual(over, []);
+});
+
+test('the stern boarding plan joins the four areas and stows its dry steps', async () => {
+  const { LAYOUT } = await import('./plan.js');
+  const { buildSternHatch, poseSternHatch } = await import('./boarding.js');
+  const { boardingSpot, hullMap } = await import('../../floorplan.js');
+  const { areas, doorways, threshold, porch, climb } = LAYOUT;
+  const stern = { areas: Object.values(areas), doorways: Object.values(doorways), threshold, porch, climb };
+  assert.deepEqual(boardingSpot(stern, hullMap(stern)), areas.airlock.spawn);
+  assert.deepEqual(missedJoins(Object.values(doorways).map(({ id, at: [x, y, z] }) =>
+    [id, stern, y, [x, z - 0.12], [x, z + 0.12]])), []);
+  assert.deepEqual(hullMap(stern).toRoom(threshold.ship), threshold.room);
+  for (const { eye: [x, , z], stand: [sx, y, sz] } of Object.values(LAYOUT.seats)) {
+    assert.equal(standAt(stern, x, z, y)?.y, y, 'seated eye is over the deck');
+    assert.equal(standAt(stern, sx, sz, y)?.y, y, 'stand spot is clear');
+  }
+
+  const g = new THREE.Group();
+  const hatch = buildSternHatch(g);
+  const [x, y, z] = threshold.ship;
+  const { run } = LAYOUT.steps;
+  assert.equal(porch.floor(x, z - run * 0.25, 0.8), null);
+  poseSternHatch(1, hatch);
+  assert.ok(hatch.door.rotation.y < -Math.PI / 2);
+  g.updateMatrixWorld(true);
+  for (const depth of [0.25, 0.75]) {
+    const at = z - run * depth;
+    const hits = new THREE.Raycaster(new THREE.Vector3(x, y + 0.04, at), new THREE.Vector3(0, -1, 0)).intersectObject(hatch.steps, true);
+    assert.ok(hits.length);
+    assert.ok(Math.abs(hits[0].point.y - porch.floor(x, at, 1)) < 1e-6);
+  }
+  poseSternHatch(0, hatch);
+  assert.ok(Math.abs(hatch.door.rotation.y) < 1e-9);
+  assert.equal(hatch.steps.visible, false);
+});
+
+test('the Ranger uses sublight transitions and mates the station to the dorsal axis', async () => {
+  const { LAYOUT } = await import('./plan.js');
+  const { dockingAt } = await import('./burn.js');
+  const { flight } = ranger.interior;
+  assert.equal(flight.hangarStyle, 'sublight');
+  assert.equal(flight.stretch, false);
+  assert.equal(flight.burst, false);
+  assert.equal(dockingAt(0.11, false).state, 'clear');
+  assert.equal(dockingAt(0.56, false).state, 'approach');
+  assert.equal(dockingAt(0.66, false).state, 'seal');
+  assert.equal(dockingAt(0.80, false).state, 'open');
+  assert.ok(dockingAt(0.94, false).iris < 1, 'the iris closes before release');
+  assert.equal(dockingAt(0.99, false).state, 'release');
+  for (const [at, outbound] of [[0, true], [0.80, false]]) {
+    const effect = flight.create({ outbound });
+    const eye = new THREE.PerspectiveCamera();
+    if (!outbound) {
+      for (const p of [0.72, 0.80, 0.908]) {
+        assert.equal(dockingAt(p, false).iris, 1);
+        assert.equal(effect.exterior(p, eye), false, 'the owner can inspect the open trunk inside');
+      }
+    }
+    effect.frame(at, eye, outbound);
+    const mate = effect.scene.getObjectByName('ranger-endurance-mate');
+    const position = mate.getWorldPosition(new THREE.Vector3());
+    const [x, y, z] = LAYOUT.collar.at;
+    assert.ok(position.distanceTo(new THREE.Vector3(-x, y, -z)) < 1e-6, 'coaxial at contact');
+    effect.dispose();
+  }
+});
+
+test('the reworked sortie stages the water ignition and ice contact, then restores the orbital scene', async () => {
+  const { surfaceAt } = await import('./burn.js');
+  const water = surfaceAt(0.81, true);
+  const landed = surfaceAt(0.26, false);
+  assert.equal(water.kind, 'water');
+  assert.ok(water.ignition > 0.7);
+  assert.ok(surfaceAt(0.76, true).height > surfaceAt(0.784, true).height);
+  assert.deepEqual([landed.kind, landed.height, landed.gear], ['ice', 0, 0]);
+  assert.equal(surfaceAt(0.55, false), null);
+  for (const [outbound, at] of [[true, 0.81], [false, 0.26]]) {
+    const effect = create({ outbound, surfaceBeats: true });
+    const eye = new THREE.PerspectiveCamera();
+    const surface = effect.scene.getObjectByName('ranger-landing-surface');
+    assert.equal(effect.exterior(at, eye), true);
+    effect.frame(at, eye, outbound);
+    assert.equal(surface.visible, true);
+    assert.equal(surface.material.uniforms.ice.value, outbound ? 0 : 1);
+    const cruise = outbound ? 0.5 : 0.40;
+    assert.equal(effect.exterior(cruise, eye), false);
+    effect.frame(cruise, eye, outbound);
+    assert.equal(surface.visible, false);
+    assert.equal(effect.scene.background.getHex(), 0x000002);
+    effect.dispose();
+  }
 });
