@@ -295,13 +295,21 @@ export const zoneOf = (plan, id) => {
   return area ? area.zone ?? area.id : null;
 };
 
-// The zones drawn when the owner is in `zone`: that one, and those seen through its doorways,
-// up to `depth` doorways deep. The plan can set the default with `sightDepth`.
-// `sees(doorway)` says whether a doorway is in view; without it
+// Every zone with a floor under (x, z) within a step of height `y`. Two areas' floors overlap
+// where a doorway joins them, and standAt names the first one's zone only; feet there stand in both.
+export function zonesAt(plan, x, z, y, open = false) {
+  const zones = new Set();
+  for (const floor of floorsAt(plan, x, z, open)) if (Math.abs(floor.y - y) <= plan.climb + 1e-6) zones.add(floor.area.zone ?? floor.area.id);
+  return [...zones];
+}
+
+// The zones drawn when the owner is in `zone` (or in each of a list of zones): that one, and
+// those seen through its doorways, up to `depth` doorways deep. The plan can set the default
+// with `sightDepth`. `sees(doorway)` says whether a doorway is in view; without it
 // every doorway is.
 export function seenFrom(plan, zone, sees = () => true, depth = plan.sightDepth ?? 2) {
-  const shown = new Set([zone]);
-  let edge = [zone];
+  const shown = new Set([zone].flat());
+  let edge = [...shown];
   for (let step = 0; step < depth; step += 1) {
     const next = [];
     for (const doorway of plan.doorways) {

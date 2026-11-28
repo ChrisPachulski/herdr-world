@@ -3,7 +3,7 @@
 //   node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { standAt, placeAt, seenFrom, reachable, hullMap, doorwayOf } from './floorplan.js';
+import { standAt, placeAt, seenFrom, zonesAt, reachable, hullMap, doorwayOf } from './floorplan.js';
 import { PLAN } from './ships/tardis/plan.js';
 
 const plan = {
@@ -44,6 +44,22 @@ test('the zones drawn reach through doorways no deeper than asked', () => {
   assert.deepEqual([...seenFrom(plan, 'low', () => true, 1)].sort(), ['low', 'step']);
   assert.deepEqual([...seenFrom(plan, 'low', () => true, 2)].sort(), ['high', 'low', 'step']);
   assert.deepEqual([...seenFrom(plan, 'low', () => false, 2)], ['low']);
+});
+
+test('where two areas overlap past a doorway the feet are in both zones, and both are drawn with the doorway out of view', () => {
+  const seam = {
+    climb: 0.45,
+    areas: [
+      { id: 'tube', shapes: [{ kind: 'rect', at: [0, 0], half: [0.5, 2], y: 0 }] },
+      { id: 'room', shapes: [{ kind: 'rect', at: [0, 3], half: [2, 1.5], y: 0 }] },
+      { id: 'loft', shapes: [{ kind: 'rect', at: [0, 3], half: [2, 1.5], y: 2.5 }] },
+    ],
+    doorways: [{ id: 'd', between: ['tube', 'room'], at: [0, 0, 1.5], span: [1, 2] }],
+  };
+  assert.equal(standAt(seam, 0, 1.8, 0)?.zone, 'tube');
+  assert.deepEqual(zonesAt(seam, 0, 1.8, 0).sort(), ['room', 'tube']);
+  assert.deepEqual([...seenFrom(seam, zonesAt(seam, 0, 1.8, 0), () => false)].sort(), ['room', 'tube']);
+  assert.deepEqual(zonesAt(seam, 0, 1.0, 0), ['tube']);
 });
 
 test('every area of the TARDIS can be walked to from just inside its doors', () => {
