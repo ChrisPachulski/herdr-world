@@ -296,9 +296,10 @@ export const zoneOf = (plan, id) => {
 };
 
 // The zones drawn when the owner is in `zone`: that one, and those seen through its doorways,
-// up to `depth` doorways deep. `sees(doorway)` says whether a doorway is in view; without it
+// up to `depth` doorways deep. The plan can set the default with `sightDepth`.
+// `sees(doorway)` says whether a doorway is in view; without it
 // every doorway is.
-export function seenFrom(plan, zone, sees = () => true, depth = 2) {
+export function seenFrom(plan, zone, sees = () => true, depth = plan.sightDepth ?? 2) {
   const shown = new Set([zone]);
   let edge = [zone];
   for (let step = 0; step < depth; step += 1) {
