@@ -7,7 +7,7 @@
 // Agent names and screen text come from terminals, so they are only ever set as text.
 import { THREE } from '../storyboard/rig.js';
 import { CZ as HUB_Z, DAIS } from './deck.js';
-import { STATE_LABEL, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand } from './words.js';
+import { STATE_LABEL, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
 import { digest, topicOf, meterOf } from './screen.js';
 import { createFounder } from './founder.js';
 import { createCorner } from './corner.js';
@@ -385,6 +385,14 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       label.dataset.status = asking ? 'blocked' : 'ship';
       label.append(craft.name);
       const berthed = space?.workspaces.length ? space.workspaces.map((workspace) => workspace.label).join(' + ') : craft.role;
+      // A ship whose machine is not answering stands dark and cannot be boarded.
+      const home = state?.machines.find((machine) => machine.id === craft.machine);
+      if (home && !home.online) {
+        label.dataset.status = 'ship';
+        rest.textContent = `  ·  ${berthed}  ·  dark: ${home.name} ${darkLine(home).toLowerCase()}`;
+        label.append(rest);
+        return;
+      }
       const count = sessions.length ? `  ·  ${sessions.length} session${sessions.length === 1 ? '' : 's'}${asking ? `, ${asking} need${asking === 1 ? 's' : ''} you` : ''}` : '';
       rest.textContent = `  ·  ${berthed}${count}  ·  board  `;
     }

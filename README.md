@@ -127,6 +127,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 
 - `berths.json`: each workspace's ship, berth and the seed its solar system is worked out from.
 - `claims/`: ships other bridges have picked for new spaces on this machine.
+- `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
 
 Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
