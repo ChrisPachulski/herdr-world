@@ -25,6 +25,13 @@ const CAP = "\n\nBudget: finish in about 60 tool calls. If the job is not done b
 const D = S.dir
 const R = S.refs
 const H = S.ships
+// While an agent works it runs only the ship's own tests: the full suite takes 15 minutes or more
+// on the shared machine, and fleet.sh merge runs it before any merge anyway.
+const SHIP_TESTS = `cd ${D}/wt && node --test $(git ls-files --cached --others --exclude-standard world/ships/${S.id}/ | grep -E 'test\\.mjs$')`
+const FULL_TESTS = `cd ${D}/wt && node --test $(git ls-files --cached --others --exclude-standard | grep -E 'test\\.mjs$')`
+const TESTS = `the ship's own tests green (\`${SHIP_TESTS}\`, the only tests to run while you work; the full suite, \`${FULL_TESTS}\`, runs once, as your last step, and only when \`git status --short\` shows a change outside world/ships/${S.id}/, world/ships/${S.id}.js, world/ships/sizes.json and .claude/walks/)`
+// A wall-clock limit for the Sonnet stages: past it, what is left goes to the next fix round.
+const TIMEBOX = (min) => `\n\nTime limit: run \`date\` first and return within ${min} minutes of it. Give any one failure two attempts at most; then leave it, name it in problems with its failing line, and move on: the fix round after the judges takes it. At the limit, stop and return what you have.`
 // An original design has no source to match: its references are real craft of its kind, and it is
 // held to the TARDIS's standard instead of to a film.
 const SOURCE = S.original ? 'real craft of its kind (the references) and the standard of the TARDIS interior' : 'its source'
@@ -52,7 +59,7 @@ Hard rules:
 - Code style: match the existing files. No emojis. Inline comments in a block aligned to one column. Paths built at runtime, never hardcoded user names.
 - Browser checks: start your own bridge only as \`cd ${D}/wt && PORT=${S.port} HERDR_WORLD_KEEP=${D}/keep node bridge/server.mjs\` in the background, record its pid, and kill it when you finish; if port ${S.port} already answers, use that bridge and leave it running. Run the rig with \`cd ${D}/rig && PORT=${S.port} UNCAP=1 node run.mjs "" <steps.mjs> <outdir>\`. Never POST to /api/keys, /api/prompt, /api/open or /api/close (the rig refuses non-GET anyway). Never press a digit followed by Enter, never Enter in a reply box. One headless browser at a time: \`mkdir ${D}/rig/.browser-lock\` before a browser run (wait and retry while it exists), \`rmdir\` it right after. The bridge may berth no ${S.name}: run with BERTH=${S.id} for a browser-local berth (rig/README.md).
 - Screens and pictures: look at every screenshot you take (Read it) before you rely on it. Nothing cramped, clipped or lost against its background.
-- Quality bar: check.mjs PASS for the ship (triangle and light budgets), all tests green (\`cd ${D}/wt && node --test $(git ls-files --cached --others --exclude-standard | grep -E 'test\\.mjs$')\`), and frame rate within 10% of the Falcon's corridor in the same rig (measured once; readings are noisy on a shared machine; act only on a gap that also shows in draw calls or triangles).
+- Quality bar: check.mjs PASS for the ship (triangle and light budgets), ${TESTS}, and frame rate within 10% of the Falcon's corridor in the same rig (measured once; readings are noisy on a shared machine; act only on a gap that also shows in draw calls or triangles).
 `
 
 const ShipSpec = `
@@ -176,7 +183,7 @@ const CONCEPTS = S.original
   ? `\nGenerated concept references in ${GEN}/ (concepts.md lists them) are the quality bar for finish and detail; the references of real craft still decide what is believable.`
   : `\nGenerated fill-ins in ${GEN}/ (concepts.md lists them) show views the source lacks; the frames win wherever they differ.`
 
-const rerun = `rerun check.mjs, the full tests, the walk ${D}/rig/w-${S.id}.mjs (WALK PASSED, AREAS MISSED: none; it must pass as \`node run.mjs "" w-${S.id}.mjs <out>\`), and the pairs script ${D}/rig/p-${S.id}.mjs, rebuilding every pair in ${D}/pairs/ and the room screenshots; copy w-${S.id}.mjs and p-${S.id}.mjs into ${D}/wt/.claude/walks/`
+const rerun = `rerun check.mjs, the ship's tests (${TESTS}), the walk ${D}/rig/w-${S.id}.mjs (WALK PASSED, AREAS MISSED: none; it must pass as \`node run.mjs "" w-${S.id}.mjs <out>\`), and the pairs script ${D}/rig/p-${S.id}.mjs, rebuilding every pair in ${D}/pairs/ and the room screenshots; copy w-${S.id}.mjs and p-${S.id}.mjs into ${D}/wt/.claude/walks/`
 
 phase('References')
 const refs = await agent(`${CTX}${ShipSpec}
@@ -240,12 +247,13 @@ Every prop as the frames show it, every control the design lists for these areas
 phase('Verify')
 const verify1 = await agent(`${CTX}
 The rework is built (design ${D}/design.md). Your job: VERIFY end to end and integrate.
-1. Run check.mjs for ${S.id} and the full tests; fix integration breaks between the part files (smallest change).
+1. Run check.mjs for ${S.id} and the ship's tests; fix integration breaks between the part files (smallest change).
 2. Update ${D}/rig/w-${S.id}.mjs for the new plan (every area, every control, the flight, out again) and run it; require WALK PASSED and AREAS MISSED: none. Fix ship geometry (never loosen the walk's tolerances) until it passes.
 3. Probe the built ship headless as the judges do: on a 10 cm grid over every walkable polygon of the plan, including doorways and stair heads, a ray straight down from 0.5 m must hit a drawn floor within 5 cm of the plan's height; walking toward each wall and doorway jamb stops the eye at least the camera's near plane plus 5 cm from any drawn face, and never lets the feet past a wall into undrawn space. Fix every gap, and keep the probe as a test in the ship's own test file.
 4. Update ${D}/rig/p-${S.id}.mjs for the new plan and rebuild every pair in ${D}/pairs/; also shoot one wide view per area into ${D}/shots/. Read them all. Record fps for the largest area and the Falcon corridor in the same run, once, with draw calls and triangles.
 5. Copy w-${S.id}.mjs and p-${S.id}.mjs into ${D}/wt/.claude/walks/.
-Return the structured result with absolute paths.${CAP}`, { label: `verify:${S.id}`, phase: 'Verify', schema: VERIFY_SCHEMA, model: 'sonnet' })
+Tests: ${TESTS}. Whatever is left unfinished, rebuild the pairs and shots (step 4) before you return: the judges need them, and the fix rounds take what you leave in problems.
+Return the structured result with absolute paths.${CAP}${TIMEBOX(90)}`, { label: `verify:${S.id}`, phase: 'Verify', schema: VERIFY_SCHEMA, model: 'sonnet' })
 
 phase('Judge')
 const judgeImages = (v) => [`${D}/pairs`, `${D}/shots`, GEN]
@@ -256,7 +264,8 @@ const judges = await parallel([
   () => solJudge(judgePrompt('FIDELITY: pair by pair, is this the ship in the frame? Silhouette, proportions, counts, colours, markings, stance, the way aboard, the cockpit, every room\'s shape, layout and props, the flight. Check each audit must is fixed.', verify1) + CONCEPTS, { label: `judge-fidelity:${S.id}`, phase: 'Judge' }, judgeImages(verify1)),
   () => solJudge(judgePrompt('CRAFT: lighting, materials, scale, empty or flat surfaces, z-fighting, things floating or clipping, cramped or lost detail, walkability (stalls, cracks between floor pieces, unreachable areas), controls that do not respond, frame rate against the Falcon. Read the code for bugs too.', verify1) + CONCEPTS, { label: `judge-craft:${S.id}`, phase: 'Judge' }, judgeImages(verify1)),
 ])
-const fixes = judges.filter(Boolean).flatMap((j) => j.fixes)
+// What Verify left unfinished goes to the fix round with the judges' findings.
+const fixes = [...judges.filter(Boolean).flatMap((j) => j.fixes), ...(verify1?.problems ?? []).map((what) => ({ severity: 'should', where: 'left unfinished by Verify', what, frame: '' }))]
 log(`${S.id}: judges ${judges.filter(Boolean).map((j) => j.score).join(' / ')}, ${fixes.filter((f) => f.severity === 'must').length} must, ${fixes.filter((f) => f.severity === 'should').length} should`)
 
 // A stage that returns without a passing walk on its final code gets a walk-only stage, so no judge
@@ -266,7 +275,7 @@ const walked = async (v, label) => {
   log(`${S.id}: ${label} returned without a passing walk; walking it to the end`)
   const w = await agent(`${CTX}
 The last stage of ${S.name} (${label}) returned without a passing full walk on its final code. Its report: ${JSON.stringify({ walkPassed: v.walkPassed, areasMissed: v.areasMissed, problems: v.problems }).slice(0, 4000)}
-Change nothing visual. Run ${D}/rig/w-${S.id}.mjs to the end on the current code. For each failing leg decide whether the ship or the walk is wrong (a straight route through furniture an owner would walk around is the walk's fault: add the waypoint) and fix that one, then rerun the whole walk until WALK PASSED and AREAS MISSED: none; rerun check.mjs and the tests if you changed ship code; copy the walk into ${D}/wt/.claude/walks/. Return the structured result, with the last stage's pairs and screenshots.${CAP}`, { label: `walk:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
+Change nothing visual. Run ${D}/rig/w-${S.id}.mjs to the end on the current code. For each failing leg decide whether the ship or the walk is wrong (a straight route through furniture an owner would walk around is the walk's fault: add the waypoint) and fix that one, then rerun the whole walk until WALK PASSED and AREAS MISSED: none; rerun check.mjs and the tests if you changed ship code; copy the walk into ${D}/wt/.claude/walks/. Tests: ${TESTS}. Return the structured result, with the last stage's pairs and screenshots.${CAP}${TIMEBOX(60)}`, { label: `walk:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
   return w ? { ...v, ...w, pairs: v.pairs, screenshots: v.screenshots, sharedFilesTouched: [...(v.sharedFilesTouched ?? []), ...(w.sharedFilesTouched ?? [])] } : v
 }
 
@@ -274,12 +283,12 @@ phase('Fix')
 const fixCode = (round, found) => solLane(`${CTX}${KEEP}${CONCEPTS}
 ${round > 1 ? `Round ${round}. The rejudge still blocks shipping. ` : ''}Judges' findings for ${S.name}, each naming the pair or frame that shows it (fix every "must"; fix each "should" unless it conflicts with the source or the budgets, and say why if skipped; a must is not yours to skip: fix it, or show in problems the evidence that it is already met):
 ${S.notes ? 'Orchestrator notes, which settle any disagreement: ' + S.notes + '\n' : ''}${JSON.stringify(found, null, 1)}
-Design: ${D}/design.md; reference board ${R}/board.md. Read the named frames before you change anything. Apply the fixes, then rerun check.mjs and the full tests until both pass. Return the structured result: in notes every finding you did not fix and why; in sharedFilesTouched every changed file outside world/ships/${S.id}/, world/ships/${S.id}.js and .claude/walks/ as \`git status --short\` shows it.${CAP}`, { label: `fix${round > 1 ? round : ''}:${S.id}`, phase: 'Fix', schema: BUILD_SCHEMA }, 'build.schema.json', [`${D}/pairs`, GEN])
+Design: ${D}/design.md; reference board ${R}/board.md. Read the named frames before you change anything. Apply the fixes, then rerun check.mjs and the ship's tests until both pass. Tests: ${TESTS}. Return the structured result: in notes every finding you did not fix and why; in sharedFilesTouched every changed file outside world/ships/${S.id}/, world/ships/${S.id}.js and .claude/walks/ as \`git status --short\` shows it.${CAP}`, { label: `fix${round > 1 ? round : ''}:${S.id}`, phase: 'Fix', schema: BUILD_SCHEMA }, 'build.schema.json', [`${D}/pairs`, GEN])
 const fixStage = async (round, found) => {
   const code = await fixCode(round, found)
   return agent(`${CTX}${KEEP}
 Round ${round} of fixes for ${S.name} was applied in Codex: ${JSON.stringify(code ?? { notes: 'the fix lane returned nothing' }).slice(0, 4000)}
-Your job: change nothing visual unless a check fails, then ${rerun}. Return the structured result; carry the fix lane's notes into problems, and list in sharedFilesTouched every changed file outside world/ships/${S.id}/, world/ships/${S.id}.js and .claude/walks/ as \`git status --short\` shows it.${CAP}`, { label: `refix${round > 1 ? round : ''}:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
+Your job: change nothing visual unless a check fails, then ${rerun}. Return the structured result; carry the fix lane's notes into problems, and list in sharedFilesTouched every changed file outside world/ships/${S.id}/, world/ships/${S.id}.js and .claude/walks/ as \`git status --short\` shows it.${CAP}${TIMEBOX(60)}`, { label: `refix${round > 1 ? round : ''}:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
 }
 const verify2 = fixes.length ? await walked(await fixStage(1, fixes), 'fix') : await walked(verify1, 'verify')
 
