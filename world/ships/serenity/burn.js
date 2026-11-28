@@ -18,6 +18,7 @@ import { THREE, canvasTex } from '../../../storyboard/rig.js';
 import { kit } from '../../../storyboard/shipkit.js';
 import { build, burn as glowDrive, lower, turnPods, PAINT, ACCENT } from './hull.js';
 import { hash, LAMPS } from './kit.js';
+import { DRIVE, REST, STAND } from './lines.js';
 
 export const SECONDS = 7;
 const FIELD = 1600;             // the still stars, over the whole sky
@@ -39,29 +40,28 @@ const ease = (a, b, x) => {
   const k = clamp((x - a) / (b - a));
   return k * k * (3 - 2 * k);
 };
-const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
 
-// How hard the drive pushes at p: nothing while she lines up, the kick at 0.1, full burn, and the
-// cut from 0.85.
-const push = (p) => ease(0.1, 0.14, p) * (1 - ease(0.85, 0.92, p));
+const THRUST = [0.16, 0.29, 0.83, 0.93];
+const smoothIntegral = (a, b, x) => {
+  const p = clamp((x - a) / (b - a));
+  return (b - a) * p ** 3 * (1 - 0.5 * p) + Math.max(0, x - b);
+};
+const [ON, FULL, CUT, OFF] = THRUST;
+const runAt = (p) => smoothIntegral(ON, FULL, p) - smoothIntegral(CUT, OFF, p);
+const trim = (from, to, p) => from + (to - from) * ease(0, 1, p);
 
-// Where the burn is at p (0 to 1): how hard the drive pushes (kick), how bright it glows (level, 0.4
-// warm to 1 white) and the ring of its flare; how far the stars have drawn out (stretch) and how far
-// they have come (travel); how thick the dust is; the amber haze at the edges; how near the planet
-// has come (0 a point, 1 a disc); and how far the sun has swung aside on the way home.
+// The collar lights around the stern before the shafts open and the ship begins her run.
 export function stage(p) {
   const q = clamp(p);
-  const kick = push(q);
-  let travel = 0;
-  const steps = 48;
-  for (let i = 0; i < steps; i += 1) travel += push(((i + 0.5) / steps) * q) * (q / steps);
+  const kick = ease(ON, FULL, q) * (1 - ease(CUT, OFF, q));
   return {
     kick,
-    level: 0.4 + 0.6 * kick,
-    flare: bump(0.1, 0.112, 0.225, q),
-    stretch: ease(0.12, 0.3, q) * (1 - ease(0.84, 0.95, q)),
-    travel: (RUN * travel) / 0.78,
-    dust: ease(0.13, 0.22, q) * (1 - ease(0.86, 0.94, q)),
+    level: 0.28 + 0.72 * kick,
+    ring: ease(0.035, 0.125, q) * (1 - 0.75 * ease(CUT, 0.98, q)),
+    flare: kick * (0.75 + 0.25 * ease(FULL, 0.40, q)),
+    stretch: ease(ON, 0.34, q) * (1 - ease(CUT, 0.95, q)),
+    travel: (RUN * runAt(q)) / runAt(1),
+    dust: ease(ON, 0.30, q) * (1 - ease(0.86, 0.95, q)),
     haze: 0.4 * kick,
     planet: ease(0.6, 1, q),
     swing: ease(0.45, 1, q),
@@ -70,8 +70,111 @@ export function stage(p) {
 
 // How the burn lights a room that looks out on it: how bright, and in what colour.
 export function shine(p) {
-  const { kick, flare } = stage(p);
-  return { amount: Math.min(1, 0.35 * kick + 0.9 * flare), color: LAMPS.burn };
+  const { ring, kick, flare } = stage(p);
+  return { amount: Math.min(1, 0.16 * ring + 0.30 * kick + 0.72 * flare), color: LAMPS.burn };
+}
+
+export function ringBurn(parts, now) {
+  const drive = parts?.drive;
+  if (!drive) return;
+  glowDrive(parts, now.level, now.flare, 'burn', now.ring);
+  drive.core.material.opacity *= 0.28 + 0.35 * now.kick;
+  drive.halo.material.opacity *= 0.35 + 0.35 * now.flare;
+  drive.burst.material.opacity *= 0.60;
+}
+
+// The berth model and the window effect share the collar-to-thrust progression.
+export function watchedBurn(parts, _level, state = 'docked', p = 0, t = 0) {
+  if (!parts) return;
+  parts.sortieOwnsDrive = state !== 'docked';
+  const at = { lifting: ['lift', p], landing: ['land', 1 - p], inbound: ['drop', 1] }[state];
+  if (at) {
+    const [phase, flight] = at;
+    idle(t, parts, { phase, flight });
+    return;
+  }
+  idle(t, parts, { phase: state === 'outbound' ? 'orbit' : 'docked' });
+  if (state === 'winding') ringBurn(parts, stage(0.11 * p));
+  if (state === 'charging' || state === 'jumping' || state === 'arriving') {
+    turnPods(parts, 0);
+    const progress = state === 'charging' ? 0.10 + 0.67 * p : state === 'jumping' ? 0.77 + 0.15 * p : 0.91 + 0.09 * p;
+    ringBurn(parts, stage(progress));
+  }
+}
+
+// The cool coast leaves a short, widening trace behind the drive. Two strips cross on the axis
+// so the lit gas has a profile from above and from the flank.
+export function fitCoast(group, parts) {
+  const geometry = new THREE.BufferGeometry();
+  const vertices = [];
+  const uv = [];
+  for (const [x, y] of [[1, 0], [0, 1]]) {
+    const corners = [[-0.37 * x, -0.37 * y, 0], [0.37 * x, 0.37 * y, 0], [0.94 * x, 0.94 * y, -2.7], [-0.94 * x, -0.94 * y, -2.7]];
+    for (const i of [0, 1, 2, 0, 2, 3]) vertices.push(...corners[i]);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { strength: { value: 0 } },
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      varying vec2 at;
+      uniform float strength;
+      void main() {
+        float across = 1.0 - smoothstep(0.0, 0.5, abs(at.x - 0.5));
+        float along = (1.0 - smoothstep(0.0, 1.0, at.y)) * smoothstep(0.0, 0.10, at.y);
+        gl_FragColor = vec4(mix(vec3(0.66, 0.49, 1.0), vec3(0.23, 0.07, 0.80), at.y), across * along * strength);
+      }
+    `,
+    side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const plume = new THREE.Mesh(geometry, material);
+  plume.position.set(0, DRIVE.y, DRIVE.hub.z);
+  plume.scale.setScalar(1e-4);
+  plume.visible = false;
+  group.add(plume);
+  parts.coastPlume = plume;
+}
+
+export function idle(t, parts, { flight = 0, phase = 'docked', outside = 'hangar' } = {}) {
+  if (!parts) return;
+  const f = clamp(flight);
+  const goingDown = phase === 'land' && outside === 'hangar';
+  const lifting = phase === 'lift' && outside === 'hangar';
+  const returning = phase === 'drop' && outside === 'hangar';
+  const coasting = phase === 'orbit' || (outside === 'orbit' && (phase === 'lift' || phase === 'drop'));
+  let angle = REST;
+  let wash = 0;
+  if (lifting) {
+    angle = f < 0.45 ? trim(REST, STAND, (f - 0.04) / 0.41) : trim(STAND, 0, (f - 0.45) / 0.55);
+    wash = ease(0.18, 0.38, f) * (1 - ease(0.48, 0.72, f));
+  } else if (returning) {
+    angle = trim(0, STAND * 0.2, (1 - f) / 0.4);
+  } else if (goingDown) {
+    angle = f > 0.3 ? trim(STAND * 0.2, STAND, (0.6 - f) / 0.30) : trim(REST, STAND, f / 0.30);
+    wash = ease(0.015, 0.15, f) * (1 - ease(0.38, 0.56, f));
+  } else if (phase !== 'docked') {
+    angle = 0;
+  }
+  turnPods(parts, angle);
+  parts.wash?.(wash);
+  if (lifting || goingDown || returning) {
+    const level = goingDown ? 0.4 * ease(0, 0.28, f) : 0.4 * ease(0, 0.51, f);
+    glowDrive(parts, level, 0, level > 0 ? 'lift' : 'cold');
+  } else if (coasting) {
+    glowDrive(parts, 0.3 + 0.02 * Math.sin(t * 1.3), 0, 'orbit');
+    if (parts.drive) parts.drive.violet.material.opacity *= 0.45;
+  } else if (phase === 'drop' || phase === 'jump') {
+    glowDrive(parts, 0.4 + 0.6 * f, 0, 'burn');
+  } else {
+    glowDrive(parts, 0, 0, 'cold');
+  }
+  if (parts.coastPlume) {
+    parts.coastPlume.visible = coasting;
+    parts.coastPlume.scale.setScalar(coasting ? 1 : 1e-4);
+    parts.coastPlume.material.uniforms.strength.value = 0.7 + 0.08 * Math.sin(t * 1.3);
+  }
 }
 
 const streakVertex = `
@@ -301,7 +404,7 @@ export function create({ outbound = true } = {}) {
       const q = clamp(p);
       const now = stage(q);
       if (camera) carried.position.copy(at.setFromMatrixPosition(camera.matrixWorld));
-      glowDrive(parts, now.level, now.flare, 'burn');
+      ringBurn(parts, now);
       streaks.material.uniforms.travel.value = now.travel;
       streaks.material.uniforms.stretch.value = now.stretch;
       dust.material.uniforms.travel.value = (now.travel * DRIFT) / RUN;
