@@ -612,10 +612,16 @@ function hall(zone) {
       sideBay(kit, m, z, wide, red);
     }
   }
+  // Over each door a flange strip from the eave up to 2.23, and the band over the eave runs on
+  // above it rather than behind it, so the two never share the wall's face.
+  let from = H.z0;
   for (const [z0, z1] of GAPS) {
     kit.put(sweep([[WALL, 2.23], [WALL, EAVE]], z0, z1, mid), m.flange, NONE);
+    kit.put(sweep([[WALL, EAVE], [WALL, TOP]], from, z0, mid), m.trim, NONE);
+    kit.put(sweep([[WALL, 2.23], [WALL, TOP]], z0, z1, mid), m.trim, NONE);
+    from = z1;
   }
-  kit.put(sweep([[WALL, EAVE], [WALL, TOP]], H.z0, H.z1, mid), m.trim, NONE);
+  kit.put(sweep([[WALL, EAVE], [WALL, TOP]], from, H.z1, mid), m.trim, NONE);
 
   for (const z of [1.46, 2.86, 4.33, 5.78]) {
     edgeLamp(kit, m.edge, -1.08, z, 0.80);
@@ -660,7 +666,8 @@ function sideBay(kit, m, z, wide, red) {
   kit.add(new THREE.BoxGeometry(0.032, 1.43, wide - 0.045), m.panelShade, WALL - 0.01, 1.17, z);
   kit.add(new THREE.BoxGeometry(0.042, 1.35, wide - 0.10), red ? m.inset : m.panel, WALL - 0.013, 1.17, z);
   const divisions = red ? [0.85, 1.17, 1.49] : [];
-  for (const y of divisions) kit.add(new THREE.BoxGeometry(0.053, 0.024, wide - 0.1), m.edge, WALL - 0.02, y, z);
+  // the division rails stop just short of the inset's ends and back, so none of their faces lies on one of its
+  for (const y of divisions) kit.add(new THREE.BoxGeometry(0.05, 0.024, wide - 0.104), m.edge, WALL - 0.0215, y, z);
   kit.add(new THREE.BoxGeometry(0.052, 0.31, wide - 0.07), red ? m.flange : m.panel, WALL - 0.11, 2.25, z, 0, 0, -0.83);
   kit.add(new THREE.BoxGeometry(0.036, 0.29, wide - 0.1), m.flange, WALL - 0.057, 0.22, z, 0, 0, -0.18);
   kit.add(new THREE.BoxGeometry(0.038, 0.22, wide - 0.18), m.recess, WALL - 0.07, 0.22, z, 0, 0, -0.18);

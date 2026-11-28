@@ -411,8 +411,9 @@ function shell(zone, kit, m, pane) {
   const head = along(0);
   const sill = along(1);
   const front = raised(sill, 0);
-  const port = SIDE.slice(0, -1).reverse().map(([z, x]) => [x, z]);
-  const starboard = SIDE.slice(0, -1).map(([z, x]) => [-x, z]);
+  // The deck starts at the bulkhead's line, where the hall's ends, so the two never overlap.
+  const port = SIDE.slice(0, -1).reverse().map(([z, x]) => [x, Math.max(AFT, z)]);
+  const starboard = SIDE.slice(0, -1).map(([z, x]) => [-x, Math.max(AFT, z)]);
   const deck = [...starboard, ...front.map(([x, , z]) => [x, z]), ...port];
   const floor = place(zone, new THREE.ShapeGeometry(shapeOf(deck.map(([x, z]) => [x, -z]))), m.deck);
   floor.name = 'bridge-deck';
