@@ -206,6 +206,27 @@ test("each front seat's eye in the Ranger's cockpit is over the floor and nothin
   }
 });
 
+// The view from a seat is the cabin's: 62 degrees high (world/cabin.js FOV), the walk's 1280 by 800.
+test("from the helm seat, the head not turned, both docking switches are on screen and pointed at there", () => {
+  const { zone, control } = cockpitRoom();
+  zone.updateMatrixWorld(true);
+  const { eye, look } = control('ranger-seat').seat;
+  const camera = new THREE.PerspectiveCamera(62, 1280 / 800, 0.05, 50);
+  camera.position.set(...eye);
+  camera.lookAt(...look);
+  camera.updateMatrixWorld(true);
+  const parts = cockpitPart.controls.map((entry) => zone.getObjectByName(entry.part)).filter(Boolean);
+  for (const id of ['ranger-detach', 'ranger-dock']) {
+    const part = zone.getObjectByName(control(id).part);
+    const at = part.getWorldPosition(new THREE.Vector3()).project(camera);
+    assert.ok(Math.abs(at.x) < 0.9 && Math.abs(at.y) < 0.9 && at.z < 1, `${id} on screen (${at.x.toFixed(2)}, ${at.y.toFixed(2)})`);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(at.x, at.y), camera);
+    const first = ray.intersectObjects(parts, true)[0];
+    assert.ok(first && (first.object === part || part.getObjectById(first.object.id)), `${id} is the control struck there (${first?.object.name})`);
+  }
+});
+
 test("the Ranger's main bus powers down toggle by toggle and back up through a lamp test, leaving the sessions CRT and hull camera alone", () => {
   const { zone, own, control, work, run } = cockpitRoom();
   const camera = [];
