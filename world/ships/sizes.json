@@ -17,7 +17,7 @@
     "fore": 13.95,
     "aft": 12.4,
     "half": 7.7,
-    "tall": 7.1,
+    "tall": 8.61,
     "below": 0.17
   },
   "dodgers": {
@@ -154,25 +154,25 @@
     "below": 0
   },
   "rocinante": {
-    "fore": 6.29,
-    "aft": 3.05,
-    "half": 5.33,
-    "tall": 19.99,
+    "fore": 9.36,
+    "aft": 3.06,
+    "half": 7.7,
+    "tall": 19.96,
     "below": 0
   },
   "serenity": {
     "fore": 14,
-    "aft": 16.1,
-    "half": 8.83,
-    "tall": 10.08,
+    "aft": 12.45,
+    "half": 8.31,
+    "tall": 9.29,
     "below": 0
   },
   "slave1": {
-    "fore": 13.1,
-    "aft": 11,
+    "fore": 10.6,
+    "aft": 11.01,
     "half": 10.5,
     "tall": 8.62,
-    "below": 4.65
+    "below": 0.31
   },
   "spindle": {
     "fore": 13.9,

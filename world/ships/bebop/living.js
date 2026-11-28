@@ -1,39 +1,9 @@
-// The Bebop's living quarters, as the series drew them (design.md, "Pathway, kitchen, living room
-// and gallery"; frames 29 to 37 and 45): the pathway tube aft of the hangar, the kitchen off its port
-// side, and the living room at its end with the gallery over its aft wall.
-//
-// The pathway (frames 36, 37) is a blue-lit tube with a grey plate floor and a narrow channel down
-// its middle: dark ribbed hoops about every metre, which turn slowly round it out in space, small
-// white light slits in its walls, a rod along each side braced to the wall at every hoop, a pipe low
-// along the starboard wall and cables slung overhead. A round door closes each end. Half way down,
-// its port wall gives way to a flat panel with the kitchen's round door cut in it, and a short
-// collar with a flat sill runs through to the kitchen.
-//
-// The kitchen is not in the series (frame 37 only shows that it is off the passage): white tiled
-// walls, the domed range against the aft wall with its blowtorch ring burner and a wok, the white
-// fridge, the steel counter and sink along the port wall with cupboards over it, a small table with
-// two chairs and a plate of bell peppers, a rail of ladles and spatulas, and a fluorescent tube.
-//
-// The living room (frames 29 to 35): brown panelled walls with small yellow and blue lamps let into
-// them; the entry platform inside the round door, its gold-brass tube rail, and four steps down at
-// its starboard end to the main floor of grey-blue tiles; two yellow three-seat couches in grey
-// shells facing each other across the long grey steel box table, a yellow armchair at its aft end
-// facing the tall dark-grey TV at its fore end, the TV's back to the door; built-in grey cabinets
-// along both side walls, Jet's bonsai on the port one. Over the aft wall the gallery: a wooden stair
-// with mustard rails rising to port to a landing with a wooden rail, and on the landing the
-// octagonal hatch with its three-spoked wheel door and the round lamp over it. One warm pool of light
-// over the couches, deep shadow round it, and a teal spill at the platform's starboard end.
-//
-// Controls: the couch (sit, stretched out as Spike lies on it), the bonsai (Jet's shears take one
-// of eight sprigs in a fixed order onto the tray; the ninth click finds them grown back), the TV
-// (static, then the next of three bounty programme cards laid out as frame 45, then off) and the
-// stove (a blowtorch-blue flame under the wok, steam off it, and the kitchen's second lamp). Every
-// name and figure on the cards is made up, and the portrait on them is an empty silhouette frame.
-//
-// Everything is in the room's coordinates (plan.js).
-import { THREE, std, basic, text, fitFont, glow } from '../../../storyboard/rig.js';
-import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, PLATFORM, LOUNGE, GALLERY, COUCH, NOSE, livingStairY, galleryStairY } from './plan.js';
-import { LAMPS, FACE, hash, bin, quad, block, cube, rod, pipe, meshes, hitBox, plate, wall, roundDoorway, ring, spokes, pipeRun, painted, grime, weep, lamp, fill, gate, surfaces, merge } from './kit.js';
+// The tube and starboard galley lead into the sunken lounge. A wooden gallery spans the aft couch
+// and its octagonal hatch opens onto a shallow service recess. Frames 29–38 and 45 in design.md
+// guide these spaces, with concept 01 supplying the galley fittings beyond the round opening.
+import { THREE, std, basic, sign, text, fitFont, glow } from '../../../storyboard/rig.js';
+import { LIVING_AREAS, LIVING_DOORWAYS, LIVING_LAYOUT as LAYOUT, PLATFORM, LOUNGE, GALLERY, LIVING_COUCH as COUCH, NOSE, livingStairY, galleryStairY } from './plan.js';
+import { LAMPS, FACE, hash, bin, quad, block, cube, rod, pipe, meshes, hitBox, plate, wall, roundDoorway, ring, pipeRun, painted, grime, weep, seamWear, lamp, fill, gate, surfaces, merge } from './kit.js';
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -67,29 +37,26 @@ const [TUBE_LAMP, FLAME_LAMP] = LAYOUT.kitchenLamps;
 const F = LOUNGE;            // the living room's main floor
 const KF = PLATFORM;         // the pathway's floor, the kitchen's and the platform's
 const CEIL = V.ceiling;      // the living room's ceiling, over both its floors
-const KCEIL = K.ceiling;     // the kitchen's
+const KCEIL = K.ceiling;      // the galley's crown
 const LIP = V.edge - NOSE;   // the platform's nosed edge, where its face drops to the main floor
 const SPIN = 0.25;           // how fast the pathway's hoops turn out in space, rad/s
 
-// The pathway's tube: its skin drawn over the arc that stands above the floor, in FACETS flat
-// strips from SKIN[0] round over the top to SKIN[1] (an angle about the axis, 0 toward port). Its
-// port wall gives way, for COLLAR.z, to a flat panel at the floor's edge with the kitchen's round
-// door cut in it: the first COLLAR facets are left off there. A hoop stands every P.hoops but where
-// the panel is.
+// The circular skin uses angles measured from port. The starboard side opens into the galley.
 const ARC = Math.asin(P.axis / P.r);
 const SKIN = [-ARC, PI + ARC];
-const FACETS = 18;
+const FACETS = 44;
 const facet = (k) => SKIN[0] + ((SKIN[1] - SKIN[0]) * k) / FACETS;
 const onTube = (a, r, z) => [P.x + Math.cos(a) * r, P.axis + Math.sin(a) * r, z];
-const COLLAR = { x: P.x + P.walk, z: [KD.z - 1.45, KD.z + 1.45], high: 2.42 };
-COLLAR.facets = Array.from({ length: FACETS }, (_, k) => k).filter((k) => facet(k) < PI / 4).length;
+const COLLAR = { x: P.x - P.walk, z: [KD.z - 1.38, KD.z + 1.38], y: 1.09, r: 1.12 };
+const BRANCH_ANGLE = Array.from({ length: FACETS }, (_, k) => facet(k)).find((a) => a > PI * 0.73);
+const BRANCH_TOP = onTube(BRANCH_ANGLE, P.r, KD.z);
 const inCollar = (z, by = 0) => z > COLLAR.z[0] - by && z < COLLAR.z[1] + by;
 const HOOPS = Array.from({ length: Math.round((P.fore - P.aft) / P.hoops) }, (_, i) => P.fore - P.hoops * (i + 0.5));
-const STANDING = HOOPS.filter((z) => !inCollar(z, 0.2));
+const STANDING = HOOPS.filter((z) => !inCollar(z, 0.12));
 
 // The TV: the tall dark-grey set, its screen on its aft face (frames 29, 34), 4 by 3.
 const TV = { x: LAYOUT.tv.at[0], z: LAYOUT.tv.at[1], wide: LAYOUT.tv.half[0] * 2, deep: LAYOUT.tv.half[1] * 2, tall: LAYOUT.tv.tall };
-const SCREEN = { w: 0.62, h: 0.465, x: TV.x, y: F + 0.84, z: TV.z - TV.deep / 2 - 0.013 };
+const SCREEN = { w: 0.64, h: 0.48, x: TV.x, y: F + 0.66, z: TV.z - TV.deep / 2 - 0.054 };
 
 // The gallery: its stair's open side, the landing's front edge and its rail, the hatch's middle.
 const STAIR_SIDE = GS.z[0] + 0.05;   // the stair's rail and stringer, half way between the lounge's walk and the stair's
@@ -97,8 +64,8 @@ const LANDING_EDGE = GL.z[0] + 0.1;  // the landing's front edge, under its rail
 const CORNER = GS.head - 0.15;       // where the stair's rail turns along the landing's front
 const HATCH = [HT.at[0], HT.at[1] + HT.tall / 2 + 0.05, HT.at[2]];
 
-export const AREAS = PLAN_AREAS.living;
-export const DOORWAYS = PLAN_DOORWAYS.living;
+export const AREAS = LIVING_AREAS;
+export const DOORWAYS = LIVING_DOORWAYS;
 
 ///////////////
 // Small makers
@@ -186,16 +153,16 @@ function sheet(into, outline, holes, place, normal) {
 const circle = (r, sides = 32, ca = 0, cb = 0, from = 0) => Array.from({ length: sides }, (_, i) => [ca + r * Math.cos(from + (i / sides) * TAU), cb + r * Math.sin(from + (i / sides) * TAU)]);
 
 // An upright prism on a floor plan of [x, z] corners, from y0 to y1: its sides and its top, no foot.
-function prism(into, points, y0, y1) {
+function prism(into, points, y0, y1, holes = []) {
+  const middle = points.reduce((s, p) => [s[0] + p[0] / points.length, s[1] + p[1] / points.length], [0, 0]);
   for (let i = 0; i < points.length; i += 1) {
     const [a, b] = [points[i], points[(i + 1) % points.length]];
     const out = [b[1] - a[1], 0, -(b[0] - a[0])];
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const middle = points.reduce((s, p) => [s[0] + p[0] / points.length, s[1] + p[1] / points.length], [0, 0]);
     const facing = out[0] * (mid[0] - middle[0]) + out[2] * (mid[1] - middle[1]) >= 0 ? out : out.map((v) => -v);
     quad(into, [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], facing);
   }
-  plate(into, points, y1, 1);
+  plate(into, points, y1, 1, holes);
 }
 
 // The four corners of a box in plan, for plate().
@@ -205,24 +172,11 @@ const box4 = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 // Materials
 ///////////////
 
-// One metre of the pathway's wall: blue-grey plates, their seams, rivets along them, grime low.
+// The olive sleeve's scuffs sit between the drawn seams.
 function tubePanel(pen, w, h) {
-  pen.fillStyle = '#5A7494';
+  pen.fillStyle = '#716C4E';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#4E6788';
-  pen.fillRect(0, 0, w, h / 2);
-  pen.fillStyle = 'rgba(10, 16, 26, 0.75)';
-  pen.fillRect(0, 0, w, 3);
-  pen.fillRect(0, 0, 3, h);
-  pen.fillRect(0, h / 2 - 1, w, 2);
-  pen.fillStyle = 'rgba(210, 224, 240, 0.35)';
-  for (let k = 0; k < 8; k += 1) {
-    pen.beginPath();
-    pen.arc(8 + (k * w) / 8, 8, 2, 0, TAU);
-    pen.arc(8, 8 + (k * h) / 8, 2, 0, TAU);
-    pen.fill();
-  }
-  grime(pen, w, h, 0.6, 6, 29);
+  seamWear(pen, w, h, 29);
 }
 
 // The pathway's centre channel: a dark slot with steel bars across it.
@@ -255,7 +209,7 @@ function floorTiles(pen, w, h) {
 // Two metres of the living room's wall: brown, two tall panels with cut corners and dark seams,
 // rivets along the seams, rust weeping from the top, grime low.
 function brownPanels(pen, w, h) {
-  pen.fillStyle = '#47301F';
+  pen.fillStyle = '#674B3B';
   pen.fillRect(0, 0, w, h);
   for (const [x0, x1] of [[0.04, 0.48], [0.52, 0.96]]) {
     const [a, b, c, d] = [x0 * w, x1 * w, 0.06 * h, 0.94 * h];
@@ -270,7 +224,7 @@ function brownPanels(pen, w, h) {
     pen.lineTo(a, d - k);
     pen.lineTo(a, c + k);
     pen.closePath();
-    pen.fillStyle = '#56392A';
+    pen.fillStyle = '#755743';
     pen.fill();
     pen.lineWidth = 5;
     pen.strokeStyle = 'rgba(20, 12, 8, 0.85)';
@@ -290,22 +244,22 @@ function brownPanels(pen, w, h) {
     pen.fill();
   }
   weep(pen, w, h, 4, 13);
-  grime(pen, w, h, 0.65, 10, 37);
+  seamWear(pen, w, h, 37);
 }
 
-// One metre of the kitchen's wall: white tiles a quarter metre square, grey grout, a few chipped,
-// grime low.
-function whiteTiles(pen, w, h) {
-  pen.fillStyle = '#8C8A82';
+function galleyPlates(pen, w, h) {
+  pen.fillStyle = '#635740';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4; i += 1) {
-    for (let j = 0; j < 4; j += 1) {
-      const v = Math.round(206 + 14 * hash(i * 5 + j * 13 + 3));
-      pen.fillStyle = `rgb(${v}, ${v - 2}, ${v - 8})`;
-      pen.fillRect(i * w / 4 + 1.5, j * h / 4 + 1.5, w / 4 - 3, h / 4 - 3);
-    }
+  pen.fillStyle = '#8A7C55';
+  pen.fillRect(1, 1, w - 2, h - 2);
+  for (const x of [5, w - 5]) for (const y of [6, h - 6]) {
+    pen.fillStyle = '#514834';
+    pen.fillRect(x - 1, y - 1, 3, 3);
+    pen.fillStyle = '#B0A17B';
+    pen.fillRect(x, y - 1, 1, 1);
   }
-  grime(pen, w, h, 0.7, 6, 91);
+  seamWear(pen, w, h, 91);
+  weep(pen, w, h, 3, 82);
 }
 
 let made = null;
@@ -320,22 +274,30 @@ function materials() {
     channel: painted(channelGrille, [64, 64], { rough: 0.6, metal: 0.5, metre: true }),
     tiles: painted(floorTiles, [128, 128], { rough: 0.7, metal: 0.1, bump: 0.006, metre: true }),
     panels,
-    kitchenTile: painted(whiteTiles, [128, 128], { rough: 0.45, metal: 0.05, metre: true }),
+    kitchenTile: painted(galleyPlates, [128, 128], { rough: 0.67, metal: 0.22, metre: true }),
     roundFrame: std('#6F6C44', { rough: 0.6, metal: 0.35 }),
     ceiling: std('#2A2420', { rough: 0.9, metal: 0.1 }),
     beam: std('#3B2C21', { rough: 0.8, metal: 0.1 }),
     trim: std('#3F2B1F', { rough: 0.8, metal: 0.05 }),
-    shell: std('#5E636C', { rough: 0.6, metal: 0.3 }),
-    tvGrey: std('#6A6F78', { rough: 0.55, metal: 0.3 }),
-    tableGrey: std('#8A8E90', { rough: 0.5, metal: 0.35 }),
-    doorBlue: std('#8090A2', { rough: 0.5, metal: 0.4 }),
-    brass: std('#D2A846', { rough: 0.35, metal: 0.25, emissive: '#B88A30', ei: 0.22 }),
+    shell: std('#515762', { rough: 0.54, metal: 0.28 }),
+    tvGrey: std('#4A4A59', { rough: 0.53, metal: 0.25 }),
+    tableGrey: std('#657B8C', { rough: 0.4, metal: 0.42 }),
+    tableEdge: std('#92A9B8', { rough: 0.36, metal: 0.46 }),
+    doorBlue: std('#8C9AAA', { rough: 0.47, metal: 0.38 }),
+    brass: std('#A97836', { rough: 0.36, metal: 0.31, emissive: '#B88A30', ei: 0.10 }),
+    brassEdge: std('#DAB779', { rough: 0.29, metal: 0.53 }),
     step: std('#4A4C4E', { rough: 0.7, metal: 0.35 }),
     doorDark: std('#3C4146', { rough: 0.55, metal: 0.4 }),
     cabTop: std('#575A5E', { rough: 0.5, metal: 0.35 }),
-    kitchenCeiling: std('#B8B6AE', { rough: 0.8, metal: 0.1 }),
+    cabinet: std('#687175', { rough: 0.64, metal: 0.26 }),
+    couchYellow: std('#D7B155', { rough: 0.68, metal: 0.02 }),
+    couchShade: std('#98733D', { rough: 0.86 }),
+    laptop: std('#504A45', { rough: 0.55, metal: 0.28 }),
+    key: std('#BDB8A3', { rough: 0.78 }),
+    steelWall: std('#596A75', { rough: 0.7, metal: 0.24 }),
+    woodRail: std('#8B5A38', { rough: 0.56 }),
     dark: std('#24282A', { rough: 0.6, metal: 0.45 }),
-    chrome: std('#B9BFBC', { rough: 0.28, metal: 0.75 }),
+    chrome: std('#B9BFBC', { rough: 0.33, metal: 0.43 }),
     black: std('#151515', { rough: 0.55, metal: 0.1 }),
     rubber: std('#1A1A1A', { rough: 0.9 }),
     red: std('#B2302A', { rough: 0.55, metal: 0.2 }),
@@ -352,7 +314,6 @@ function materials() {
     fridge: std('#E2E0D8', { rough: 0.5, metal: 0.15 }),
     formica: std('#BDB49A', { rough: 0.55, metal: 0.05 }),
     vinyl: std('#A8352A', { rough: 0.6, metal: 0.05 }),
-    seat: std('#A9C8B4', { rough: 0.85 }),
     pepperGreen: std('#3C8B2A', { rough: 0.35, metal: 0.05 }),
     pepperRed: std('#BC261A', { rough: 0.35, metal: 0.05 }),
     stem: std('#56722E', { rough: 0.8 }),
@@ -388,112 +349,200 @@ function triangles(root) {
 // The pathway
 ///////////////
 
-// The skin of the tube over the arc above the floor, facing in, in strips between the hoops; the
-// panel's run of the port wall left off.
 function tubeSkin(into) {
-  const cuts = [...new Set([P.fore, ...HOOPS, ...COLLAR.z, P.aft])].sort((a, b) => b - a);
+  const cuts = [P.fore, ...COLLAR.z, P.aft].sort((a, b) => b - a);
   for (let i = 0; i < cuts.length - 1; i += 1) {
     const [z0, z1] = [cuts[i], cuts[i + 1]];
     for (let k = 0; k < FACETS; k += 1) {
-      if (k < COLLAR.facets && inCollar((z0 + z1) / 2)) continue;
       const [a0, a1] = [facet(k), facet(k + 1)];
+      if (a0 >= BRANCH_ANGLE - 1e-6 && inCollar((z0 + z1) / 2)) continue;
       const n = (a) => [-Math.cos(a), -Math.sin(a), 0];
       const [u0, u1] = [a0 * P.r, a1 * P.r];
-      quad(into, [onTube(a0, P.r, z0), onTube(a1, P.r, z0), onTube(a1, P.r, z1), onTube(a0, P.r, z1)], n((a0 + a1) / 2), [[u0, z0], [u1, z0], [u1, z1], [u0, z1]], [n(a0), n(a1), n(a1), n(a0)]);
+      quad(into, [onTube(a0, P.r, z0), onTube(a1, P.r, z0), onTube(a1, P.r, z1), onTube(a0, P.r, z1)],
+        n((a0 + a1) / 2), [[u0, z0], [u1, z0], [u1, z1], [u0, z1]], [n(a0), n(a1), n(a1), n(a0)]);
     }
   }
 }
 
-// A bulkhead closing an end of the tube round its round door, at z, facing `facing` along z.
-function bulkhead(into, z, facing) {
-  const outline = circle(P.r + 0.03, 36, P.x, P.axis);
-  const hole = circle(RD.r, 20, P.x, RD.y).map(([a, b]) => [a, Math.max(KF - 0.6, b)]);
-  sheet(into, outline, [hole], (a, b) => [a, b, z], [0, 0, facing]);
+// An annular return with a continuous curve instead of individual blocks with hidden end caps.
+function collarBand(into, center, [u, v, w], r, thick, deep, sides, faces = ['front', 'back', 'inside'], flatSill = false, shape = (p) => p) {
+  const at = (a, rad, depth) => shape(center.map((c, i) => c + rad * (u[i] * Math.cos(a) + v[i] * Math.sin(a)) + w[i] * depth));
+  const inner = r - thick;
+  for (let i = 0; i < sides; i += 1) {
+    const a = TAU * i / sides;
+    const b = TAU * (i + 1) / sides;
+    if (flatSill && Math.max(at(a, inner, 0)[1], at(b, inner, 0)[1]) < KF + 0.19) continue;
+    for (const [part, s] of [['front', 1], ['back', -1]]) {
+      if (!faces.includes(part)) continue;
+      const d = s * deep / 2;
+      quad(into, [at(a, inner, d), at(a, r, d), at(b, r, d), at(b, inner, d)], w.map((n) => n * s));
+    }
+    if (!faces.includes('inside')) continue;
+    const normal = (turn) => u.map((n, j) => -n * Math.cos(turn) - v[j] * Math.sin(turn));
+    quad(into, [at(a, inner, -deep / 2), at(b, inner, -deep / 2), at(b, inner, deep / 2), at(a, inner, deep / 2)],
+      normal((a + b) / 2), undefined, [normal(a), normal(b), normal(b), normal(a)]);
+  }
+}
+
+function pathwayEnds(b) {
+  const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (const [z, normal] of [[P.fore - 0.015, -1], [P.aft + 0.015, 1]]) {
+    const outline = circle(P.r + 0.03, 48, P.x, P.axis);
+    const hole = circle(RD.r, 40, P.x, RD.y);
+    sheet(b.hatchGrey, outline, [hole], (x, y) => [x, y, z], [0, 0, normal]);
+    const face = normal > 0 ? 'front' : 'back';
+    collarBand(b.roundFrame, [P.x, RD.y, z + normal * 0.065], axes, RD.r + 0.09, 0.12, 0.1, 40, [face, 'inside']);
+    collarBand(b.steel, [P.x, RD.y, z + normal * 0.12], axes, RD.r + 0.015, 0.027, 0.014, 40, [face]);
+  }
+}
+
+function pathwayFloor(b) {
+  const out = P.walk + 0.015;
+  for (const s of [-1, 1]) {
+    plate(b.plate, box4(P.x + s * 0.012, P.x + s * (out - 0.16), P.aft, P.fore), KF, 1);
+    const edges = s < 0 ? [[P.aft, COLLAR.z[0]], [COLLAR.z[1], P.fore]] : [[P.aft, P.fore]];
+    for (const [z0, z1] of edges) {
+      plate(b.channel, box4(P.x + s * (out - 0.16), P.x + s * out, z0, z1), KF - 0.023, 1);
+      cube(b.steel, 0.026, 0.025, z1 - z0, P.x + s * (out - 0.15), KF - 0.013, (z0 + z1) / 2, ['-v']);
+    }
+  }
+  cube(b.steel, 0.036, 0.022, P.fore - P.aft, P.x, KF - 0.012, (P.fore + P.aft) / 2, ['-v']);
+  for (const z of [P.fore + 0.12, P.aft]) {
+    cube(b.sill, 1.54, 0.025, 0.64, P.x, KF - 0.003, z, ['-v']);
+  }
+}
+
+function galleyCollar(b) {
+  const [z0, z1] = COLLAR.z;
+  const { x, y, r } = COLLAR;
+  const entry = K.x[0];
+  const high = BRANCH_TOP[1];
+  const skin = (y) => P.x - Math.sqrt(Math.max(0, P.r ** 2 - (y - P.axis) ** 2));
+  const recess = (y) => Math.min(0, skin(y) - x) * 0.7;
+  const follow = ([px, y, z]) => [px + recess(y), y, z];
+  // The crown of the branch follows the last surviving facet of the barrel.
+  quad(b.tubeSkin, [[BRANCH_TOP[0], high, z0], follow([x, high, z0]), follow([x, high, z1]), [BRANCH_TOP[0], high, z1]], [0, -1, 0]);
+  for (const [z, facing] of [[z0, 1], [z1, -1]]) {
+    const edge = [];
+    for (let i = 0; i <= FACETS; i += 1) if (facet(i) >= BRANCH_ANGLE - 1e-6) {
+      edge.push(onTube(facet(i), P.r, z).slice(0, 2));
+    }
+    const returnEdge = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+      const y = mix(KF, high, t);
+      return [x + recess(y), y];
+    });
+    sheet(b.tubeSkin, [...edge, ...returnEdge], [], (u, v) => [u, v, z], [0, 0, facing]);
+  }
+  rod(b.roundFrame, follow([x + 0.014, high - 0.018, z0]), follow([x + 0.014, high - 0.018, z1]), 0.017, 8);
+  const inner = circle(r, 40).map(([u, v]) => [u + KD.z, Math.max(KF - 0.025, v + y)]);
+  const outer = [[z0, KF - 0.04], [z1, KF - 0.04], [z1, high], [z0, high]];
+  sheet(b.tubeSkin, outer, [inner], (u, v) => follow([x, v, u]), [1, 0, 0]);
+  for (let i = 0; i < inner.length; i += 1) {
+    const [u0, v0] = inner[i];
+    const [u1, v1] = inner[(i + 1) % inner.length];
+    if (v0 < KF && v1 < KF) continue;
+    quad(b.tubeSkin, [follow([x, v0, u0]), [entry, v0, u0], [entry, v1, u1], follow([x, v1, u1])], [0, y - (v0 + v1) / 2, KD.z - (u0 + u1) / 2]);
+  }
+  const axes = [[0, 0, 1], [0, 1, 0], [1, 0, 0]];
+  collarBand(b.roundFrame, [x + 0.012, y, KD.z], axes, r + 0.09, 0.105, 0.085, 40, ['front', 'inside'], true, follow);
+  collarBand(b.steel, [x + 0.060, y, KD.z], axes, r + 0.01, 0.023, 0.012, 40, ['front'], true, follow);
+  plate(b.plate, box4(P.x - (P.walk - 0.16), entry, KD.z - 1.11, KD.z + 1.11), KF, 1);
+  cube(b.sill, 0.16, 0.02, 1.62, x + 0.07, KF - 0.004, KD.z, ['-v']);
+  for (const side of [-1, 1]) {
+    const z = KD.z + side * (r + 0.14);
+    cube(b.steel, 0.11, 0.21, 0.14, ...follow([x + 0.02, y + 0.08, z]), ['-u']);
+    rod(b.dark, follow([x + 0.09, y + 0.02, z]), follow([x + 0.09, y + 0.15, z]), 0.028, 8);
+  }
+}
+
+function tubeFittings(b) {
+  const z0 = P.aft + 0.26;
+  const z1 = P.fore - 0.25;
+  for (const side of [-1, 1]) {
+    const a = side > 0 ? 0.08 : PI - 0.08;
+    const low = side > 0 ? -0.42 : PI + 0.42;
+    const pipeEnd = COLLAR.z[1] + 1.25;
+    const runs = side > 0 ? [[z0, pipeEnd]] : [[z0, COLLAR.z[0] - 0.04], [COLLAR.z[1] + 0.04, pipeEnd]];
+    for (const [a0, a1] of runs) {
+      rod(b.pipe, onTube(a, 1.51, a0), onTube(a, 1.51, a1), 0.034, 8);
+      rod(b.pipe, onTube(low, 1.49, a0), onTube(low, 1.49, a1), 0.046, 8);
+    }
+    for (const z of HOOPS) {
+      if (z > pipeEnd || (side < 0 && inCollar(z, 0.11))) continue;
+      const axis = [[0, 0, 1], [-side * Math.sin(a), side * Math.cos(a), 0], [side * Math.cos(a), side * Math.sin(a), 0]];
+      for (const bend of [-1, 1]) {
+        const end = onTube(a + side * bend * 0.17, P.r - 0.018, z + bend * 0.08);
+        const start = onTube(a, 1.49, z);
+        const heading = end.map((n, i) => n - start[i]);
+        const length = Math.hypot(...heading);
+        const u = heading.map((n) => n / length);
+        const v = [u[1], -u[0], 0];
+        const m = Math.hypot(...v);
+        const w = v.map((n) => n / m);
+        block(b.steel, mixed(start, end, 0.5), [u, w, [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]],
+          [length / 2, 0.018, 0.028]);
+      }
+      block(b.clamp, onTube(low, 1.51, z), axis, [0.043, 0.031, 0.072]);
+    }
+  }
+  for (const a of [1.24, 1.93]) {
+    for (const z of [P.fore - 1.15, P.fore - 3.35, P.aft + 1.25]) {
+      const points = Array.from({ length: 7 }, (_, i) => onTube(a + 0.065 * Math.sin(i * PI / 6), 1.64 - 0.22 * Math.sin(i * PI / 6), z + (i - 3) * 0.19));
+      pipe(b.rubber, points, 0.016, 5);
+    }
+  }
+
+  // Curved inspection plate with a single raised switch and keeper screws.
+  const a0 = 0.68;
+  const a1 = 1.18;
+  const z = P.fore - 3.15;
+  const n = (a) => [-Math.cos(a), -Math.sin(a), 0];
+  for (let i = 0; i < 8; i += 1) {
+    const u = mix(a0, a1, i / 8);
+    const v = mix(a0, a1, (i + 1) / 8);
+    quad(b.roundFrame, [onTube(u, 1.659, z - 0.42), onTube(v, 1.659, z - 0.42), onTube(v, 1.659, z + 0.42), onTube(u, 1.659, z + 0.42)],
+      n((u + v) / 2), undefined, [n(u), n(v), n(v), n(u)]);
+  }
+  for (const a of [a0 + 0.04, a1 - 0.04]) for (const side of [-1, 1]) {
+    rod(b.steel, onTube(a, 1.66, z + side * 0.37), onTube(a, 1.646, z + side * 0.37), 0.014, 5);
+  }
+  const turn = a0 + 0.22;
+  rod(b.dark, onTube(turn, 1.669, z - 0.24), onTube(turn, 1.61, z - 0.24), 0.079, 12);
+  rod(b.steel, onTube(turn, 1.609, z - 0.24), onTube(turn, 1.575, z - 0.24), 0.04, 10);
 }
 
 function pathway(zone, M) {
-  const b = heaps(['tubeSkin', 'plate', 'channel', 'step', 'dark', 'pipe', 'clamp', 'rubber', 'roundFrame', 'hatchGrey', 'tubeLight', 'sill']);
+  const b = heaps(['tubeSkin', 'plate', 'channel', 'dark', 'pipe', 'steel', 'clamp', 'rubber', 'roundFrame', 'hatchGrey', 'tubeLight', 'sill']);
   tubeSkin(b.tubeSkin);
-  bulkhead(b.hatchGrey, P.fore - 0.02, -1);
-  bulkhead(b.hatchGrey, P.aft + 0.02, 1);
-
-  // The floor: grey plate either side of the channel, out to the skin, and in the panel's run only
-  // to the panel; the channel sunk between them; a sill over each door's threshold.
-  const [cz0, cz1] = COLLAR.z;
-  const out = P.walk + 0.01;
-  plate(b.plate, [[P.x - out, P.fore], [P.x - 0.08, P.fore], [P.x - 0.08, P.aft], [P.x - out, P.aft]], KF, 1);
-  plate(b.plate, [[P.x + 0.08, P.fore], [P.x + out, P.fore], [P.x + out, cz1], [COLLAR.x, cz1], [COLLAR.x, cz0], [P.x + out, cz0], [P.x + out, P.aft], [P.x + 0.08, P.aft]], KF, 1);
-  plate(b.channel, box4(P.x - 0.08, P.x + 0.08, P.fore, P.aft), KF - 0.025, 1);
-  wall(b.step, { across: 'x', at: P.x - 0.08, from: P.aft, to: P.fore, low: KF - 0.025, high: KF, facing: 1 });
-  wall(b.step, { across: 'x', at: P.x + 0.08, from: P.aft, to: P.fore, low: KF - 0.025, high: KF, facing: -1 });
-  for (const z of [P.fore + 0.2, P.aft - 0.2]) cube(b.sill, RD.r * 1.2, 0.02, 0.62, P.x, KF + 0.01, z + (z > P.fore ? -0.29 : 0.29) * 0, ['-v']);
-
-  // The kitchen's door: the flat panel with the round door cut in it and its olive ring, the collar
-  // through to the kitchen's wall, and the flat sill along its foot.
-  roundDoorway(b.hatchGrey, b.roundFrame, { across: 'x', at: COLLAR.x, from: cz0, to: cz1, low: KF, high: COLLAR.high, facing: -1, mid: KD.z, y: RD.y, r: RD.r });
-  const sides = 20;
-  for (let k = 0; k < sides; k += 1) {
-    const [p0, p1] = [k, k + 1].map((i) => {
-      const a = (i / sides) * TAU;
-      return [KD.z + Math.cos(a) * RD.r, Math.max(KF, RD.y + Math.sin(a) * RD.r)];
-    });
-    if (p0[1] <= KF + 1e-6 && p1[1] <= KF + 1e-6) continue;
-    const middle = [(p0[0] + p1[0]) / 2 - KD.z, (p0[1] + p1[1]) / 2 - RD.y];
-    quad(b.hatchGrey, [[COLLAR.x, p0[1], p0[0]], [K.x[0], p0[1], p0[0]], [K.x[0], p1[1], p1[0]], [COLLAR.x, p1[1], p1[0]]], [0, -middle[1], -middle[0]]);
-  }
-  plate(b.plate, box4(COLLAR.x, K.x[0], KD.z - 0.75, KD.z + 0.75), KF, 1);
-
-  // A rod along each side at shoulder height, braced to the wall at every hoop with a pair of struts
-  // that meet on it (frame 37), the port one broken by the kitchen's door.
-  for (const a of [1.0, PI - 1.0]) {
-    const runs = a < PI / 2 ? [[P.fore - 0.05, cz1 - 0.05], [cz0 + 0.05, P.aft + 0.05]] : [[P.fore - 0.05, P.aft + 0.05]];
-    for (const [z0, z1] of runs) rod(b.dark, onTube(a, 1.36, z0), onTube(a, 1.36, z1), 0.026, 6);
-    for (const z of STANDING) for (const s of [-1, 1]) rod(b.dark, onTube(a + 0.05, P.r - 0.03, z + s * 0.28), onTube(a, 1.36, z), 0.014, 4);
-  }
-  // The pipe low along the starboard wall, on brackets, a six-sided collar between each pair of hoops.
-  const low = PI + 0.42;
-  rod(b.pipe, onTube(low, 1.33, P.fore - 0.05), onTube(low, 1.33, P.aft + 0.05), 0.06, 8);
-  for (let i = 0; i < HOOPS.length - 1; i += 1) {
-    const z = (HOOPS[i] + HOOPS[i + 1]) / 2;
-    rod(b.clamp, onTube(low, 1.33, z - 0.07), onTube(low, 1.33, z + 0.07), 0.085, 6);
-    rod(b.clamp, onTube(low, 1.38, z), onTube(low, P.r - 0.02, z), 0.02, 4);
-  }
-  // Cables slung overhead from hoop to hoop.
-  for (const a of [PI / 2 - 0.16, PI / 2 + 0.2]) {
-    const points = [];
-    for (let z = P.fore - 0.05; z > P.aft; z -= 0.5) points.push(onTube(a, Math.abs(((z - P.fore) % 1 + 1) % 1 - 0.5) < 0.25 ? 1.36 : 1.26, z));
-    pipe(b.rubber, points, 0.022, 3);
-  }
-  // The white light slits in the walls, one each side of every bay, one high and the next low.
-  for (let i = 0; i < HOOPS.length - 1; i += 1) {
-    const z = (HOOPS[i] + HOOPS[i + 1]) / 2;
-    const lift = i % 2 ? 0.28 : -0.05;
-    for (const a of [-0.1 + lift, PI + 0.1 - lift]) {
-      if (Math.cos(a) > 0 && inCollar(z, 0.2)) continue;
-      const c = onTube(a, P.r - 0.03, z);
-      const t = [-Math.sin(a), Math.cos(a), 0];
-      const corner = (s, u) => [c[0] + t[0] * s * 0.1, c[1] + t[1] * s * 0.1, c[2] + u * 0.028];
-      quad(b.tubeLight, [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], [-Math.cos(a), -Math.sin(a), 0]);
-    }
-  }
+  pathwayEnds(b);
+  pathwayFloor(b);
+  galleyCollar(b);
+  tubeFittings(b);
   meshes(zone, b, M, 'pathway');
 
-  // The hoops, dark and ribbed, in one group about the axis, which turns in space.
+  // The sleeve turns in orbit. Its end collars, floor and galley junction are fixed.
   const spin = new THREE.Group();
   spin.position.set(P.x, P.axis, 0);
   spin.name = 'bebop-pathway-hoops';
   zone.add(spin);
-  const h = heaps(['tube']);
+  const h = heaps(['tube', 'tubeLight', 'dark']);
   for (const z of STANDING) {
-    ring(h.tube, [0, 0, z], [[1, 0, 0], [0, 1, 0]], P.r - 0.1, { thick: 0.2, deep: 0.14, sides: 20 });
-    for (let j = 0; j < 10; j += 1) {
-      const a = ((j + 0.25) / 10) * TAU;
-      block(h.tube, [Math.cos(a) * (P.r - 0.23), Math.sin(a) * (P.r - 0.23), z], [[-Math.sin(a), Math.cos(a), 0], [Math.cos(a), Math.sin(a), 0], [0, 0, 1]], [0.07, 0.035, 0.1], ['+v']);
+    collarBand(h.tube, [0, 0, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], P.r + 0.013, 0.036, 0.027, 40, ['inside']);
+  }
+  for (const a of [0.55, PI - 0.55, PI + 0.55, TAU - 0.55]) {
+    const point = (r, z) => [r * Math.cos(a), r * Math.sin(a), z];
+    const intervals = [[P.fore - 0.23, COLLAR.z[1] + 0.15], [COLLAR.z[0] - 0.15, P.aft + 0.23]];
+    for (const [near, far] of intervals) rod(h.tube, point(P.r - 0.025, near), point(P.r - 0.025, far), 0.017, 4);
+    for (let i = 0; i < STANDING.length; i += 2) {
+      const z = STANDING[i] - 0.34 + (Math.cos(a) > 0 ? 0.13 : -0.13);
+      const q = (turn, offset, r) => [r * Math.cos(a + turn), r * Math.sin(a + turn), z + offset];
+      const n = [-Math.cos(a), -Math.sin(a), 0];
+      quad(h.dark, [q(-0.095, -0.055, 1.659), q(0.095, -0.055, 1.659), q(0.095, 0.055, 1.659), q(-0.095, 0.055, 1.659)], n);
+      quad(h.tubeLight, [q(-0.083, -0.018, 1.646), q(0.083, -0.018, 1.646), q(0.083, 0.018, 1.646), q(-0.083, 0.018, 1.646)], n);
     }
   }
-  meshes(spin, h, M, 'pathway-hoops');
-
-  const light = lamp(zone, [P.x, P.axis + 1.0, (P.fore + P.aft) / 2], LAMPS.blue, { power: 3.2, reach: 9, decay: 1.3 });
+  meshes(spin, h, { ...M, tubeLight: basic('#E9F4EF', { fog: false }) }, 'pathway-hoops');
+  const light = lamp(zone, [P.x, 2.21, P.aft + 2.2], '#D0DCE1', { power: 6.6, reach: 10, decay: 1.1 });
   return { group: spin, speed: 0, light };
 }
 
@@ -501,41 +550,111 @@ function pathway(zone, M) {
 // The kitchen
 ///////////////
 
-function kitchen(zone, M) {
-  const b = heaps(['plate', 'kitchenCeiling', 'kitchenTile', 'roundFrame', 'pipe', 'clamp', 'range', 'grate', 'chrome', 'dark', 'black', 'counter', 'steel', 'cabinet', 'fridge', 'formica', 'vinyl', 'seat', 'plateWhite', 'pepperGreen', 'pepperRed', 'stem', 'brass', 'tubeGlow', 'pilot', 'cans', 'jar', 'blue', 'wood', 'rubber', 'red', 'paper']);
-  const [x0, x1] = K.x;
-  const [zf, za] = K.z;
+// Galley fittings are laid out from the passage wall outward in local metres, then reflected into
+// starboard. Reverse the triangle winding with the normals so the interior faces remain visible.
+function mirrorGalley(bins) {
+  for (const { position, normal, uv } of Object.values(bins)) {
+    for (const data of [position, normal]) {
+      for (let i = 0; i < data.length; i += 3) data[i] *= -1;
+    }
+    for (const [data, stride] of [[position, 3], [normal, 3], [uv, 2]]) {
+      for (let i = stride; i < data.length; i += stride * 3) for (let j = 0; j < stride; j += 1) {
+        [data[i + j], data[i + stride + j]] = [data[i + stride + j], data[i + j]];
+      }
+    }
+  }
+}
+
+function galleyLocal({ at: [x, z], ...fitting }) {
+  return { ...fitting, at: [-x, z] };
+}
+
+function galleyShell(b, x0, x1, zf, za) {
   plate(b.plate, box4(x0, x1, zf, za), KF, 1);
-  plate(b.kitchenCeiling, box4(x0, x1, zf, za), KCEIL, -1);
-  wall(b.kitchenTile, { across: 'z', at: zf, from: x0, to: x1, low: KF, high: KCEIL, facing: -1 });
-  wall(b.kitchenTile, { across: 'z', at: za, from: x0, to: x1, low: KF, high: KCEIL, facing: 1 });
-  wall(b.kitchenTile, { across: 'x', at: x1, from: za, to: zf, low: KF, high: KCEIL, facing: -1 });
-  roundDoorway(b.kitchenTile, b.roundFrame, { across: 'x', at: x0, from: za, to: zf, low: KF, high: KCEIL, facing: 1, mid: KD.z, y: RD.y, r: RD.r });
+  const section = [[x0, KCEIL], [x0 + 0.55, KCEIL + 0.10], [x1 - 0.78, KCEIL + 0.1],
+    [x1 - 0.51, KCEIL + 0.045], [x1 - 0.28, KCEIL - 0.10], [x1 - 0.11, KCEIL - 0.29],
+    [x1, KCEIL - 0.53], [x1, KF]];
+  for (let i = 0; i < section.length - 1; i += 1) {
+    const [[x, y], [a, h]] = section.slice(i, i + 2);
+    quad(b.kitchenTile, [[x, y, zf], [a, h, zf], [a, h, za], [x, y, za]], [h - y, x - a, 0]);
+  }
+  for (const [z, side] of [[zf, -1], [za, 1]]) {
+    const end = [[x0, KF], ...section];
+    sheet(b.kitchenTile, end, [], (x, y) => [x, y, z], [0, 0, side]);
+  }
+  for (const z of [zf - 0.29, zf - 1.45, za + 1.28, za + 0.24]) {
+    for (let i = 0; i < section.length - 1; i += 1) {
+      const [[x, y], [a, h]] = section.slice(i, i + 2);
+      const inset = (v, up) => [v - Math.max(0, v - x1 + 0.6) * 0.075, up - 0.034, z];
+      rod(b.roundFrame, inset(x, y), inset(a, h), 0.043, 6);
+    }
+  }
+  roundDoorway(b.kitchenTile, b.roundFrame, {
+    across: 'x', at: x0, from: za, to: zf, low: KF, high: KCEIL, facing: 1,
+    mid: KD.z, y: COLLAR.y, r: COLLAR.r, deep: 0.12, sides: 32,
+  });
+}
+
+function rangeHood(b, x, z, wide) {
+  const low = 1.54;
+  const high = 1.99;
+  const front = z + 0.59;
+  const left = x - wide / 2;
+  const right = x + wide / 2;
+  quad(b.steel, [[left, low, front], [right, low, front], [right, high, z + 0.27], [left, high, z + 0.27]], [0, 1, 1]);
+  for (const [end, normal] of [[left, -1], [right, 1]]) {
+    quad(b.steel, [[end, low, z + 0.03], [end, low, front], [end, high, z + 0.27], [end, high, z + 0.03]], [normal, 0, 0]);
+  }
+  cube(b.dark, wide, 0.026, 0.53, x, low - 0.013, z + 0.303, ['+v']);
+  cube(b.steel, wide + 0.03, 0.058, 0.042, x, low - 0.012, front + 0.009, ['-w']);
+  for (let i = 0; i < 14; i += 1) {
+    cube(b.steel, 0.012, 0.008, 0.26, left + (i + 0.5) * wide / 14, low - 0.03, z + 0.21, ['+v']);
+  }
+  cube(b.tubeGlow, wide * 0.62, 0.012, 0.04, x, low - 0.03, front - 0.119, ['+v']);
+  for (const dx of [-0.18, 0.18]) {
+    rod(b.steel, [x + dx, high - 0.04, z + 0.17], [x + dx, KCEIL + 0.08, z + 0.17], 0.092, 12);
+    for (const y of [high + 0.12, KCEIL - 0.07]) {
+      rod(b.clamp, [x + dx, y - 0.022, z + 0.17], [x + dx, y + 0.022, z + 0.17], 0.101, 10);
+    }
+  }
+}
+
+function kitchen(zone, M) {
+  const b = heaps(['plate', 'kitchenTile', 'roundFrame', 'pipe', 'clamp', 'range', 'grate',
+    'chrome', 'dark', 'black', 'counter', 'steel', 'cabinet', 'cabTop', 'fridge', 'formica',
+    'vinyl', 'plateWhite', 'pepperGreen', 'pepperRed', 'stem', 'brass', 'tubeGlow', 'pilot',
+    'cans', 'jar', 'blue', 'wood', 'red', 'paper']);
+  const [x0, x1] = K.x.map((x) => -x);
+  const [zf, za] = K.z;
+  galleyShell(b, x0, x1, zf, za);
   // A steel skirting round the foot of the walls, and cold pipes along the fore wall's head.
   cube(b.steel, x1 - x0, 0.1, 0.02, (x0 + x1) / 2, KF + 0.05, zf - 0.01, ['+w', '-v']);
   cube(b.steel, 0.02, 0.1, zf - za, x1 - 0.01, KF + 0.05, (zf + za) / 2, ['+u', '-v']);
   pipeRun(b.pipe, b.clamp, [[x0 + 0.05, KCEIL - 0.12, zf - 0.14], [x1 - 0.12, KCEIL - 0.12, zf - 0.14], [x1 - 0.12, KCEIL - 0.12, za + 0.14]], 0.05, { every: 1.2, reach: 0.07, toward: [0, 1, 0], sides: 8 });
 
-  // The range against the aft wall: its dark body, the oven door and its handle, knobs, the grate,
-  // two small burners and the big blowtorch ring in the middle; the domed hood over it.
-  const R = LAYOUT.stove;
+  // The oven has a recessed window, four knobs, a cast grate and a two-stack extractor hood.
+  const R = galleyLocal(LAYOUT.stove);
   const top = KF + 0.86;
   const front = R.at[1] + R.half[1];
   cube(b.range, R.half[0] * 2, 0.86, R.half[1] * 2, R.at[0], KF + 0.43, R.at[1], ['-v', '-w']);
-  cube(b.dark, R.half[0] * 2 - 0.24, 0.42, 0.01, R.at[0], KF + 0.36, front + 0.005, ['-w']);
+  cube(b.steel, R.half[0] * 2 - 0.16, 0.48, 0.035, R.at[0], KF + 0.36, front + 0.011, ['-w']);
+  cube(b.dark, R.half[0] * 2 - 0.38, 0.29, 0.012, R.at[0], KF + 0.35, front + 0.033, ['-w']);
   cube(b.pilot, 0.3, 0.03, 0.004, R.at[0], KF + 0.49, front + 0.012, ['-w']);
   rod(b.chrome, [R.at[0] - 0.45, KF + 0.62, front + 0.05], [R.at[0] + 0.45, KF + 0.62, front + 0.05], 0.012, 6);
   for (const dx of [-0.45, 0.45]) rod(b.chrome, [R.at[0] + dx, KF + 0.62, front], [R.at[0] + dx, KF + 0.62, front + 0.05], 0.008, 4);
-  for (let i = 0; i < 5; i += 1) put(b.chrome, new THREE.CylinderGeometry(0.025, 0.025, 0.03, 10), [R.at[0] - 0.5 + i * 0.25, KF + 0.76, front + 0.015], [PI / 2, 0, 0]);
+  for (let i = 0; i < 4; i += 1) {
+    const x = R.at[0] - 0.42 + i * 0.28;
+    put(b.chrome, new THREE.CylinderGeometry(0.049, 0.049, 0.018, 10), [x, KF + 0.76, front + 0.014], [PI / 2, 0, 0]);
+    put(b.dark, new THREE.CylinderGeometry(0.037, 0.041, 0.036, 10), [x, KF + 0.76, front + 0.027], [PI / 2, 0, 0]);
+    cube(b.plateWhite, 0.007, 0.021, 0.004, x, KF + 0.777, front + 0.047, ['-w']);
+  }
   for (let i = 0; i < 6; i += 1) rod(b.grate, [R.at[0] - R.half[0] + 0.05, top + 0.01, R.at[1] - R.half[1] + 0.07 + i * 0.1], [R.at[0] + R.half[0] - 0.05, top + 0.01, R.at[1] - R.half[1] + 0.07 + i * 0.1], 0.007, 4);
   for (const [x, r] of [[R.at[0], 0.12], [R.at[0] - 0.48, 0.075], [R.at[0] + 0.48, 0.075]]) {
     put(b.brass, new THREE.TorusGeometry(r, 0.02, 6, 16), [x, top + 0.025, R.at[1]], [PI / 2, 0, 0]);
     put(b.dark, new THREE.CylinderGeometry(r * 0.5, r * 0.7, 0.05, 10), [x, top, R.at[1]]);
   }
-  const hood = [R.at[0], KF + 1.55, za];
-  put(b.steel, new THREE.SphereGeometry(1, 18, 6, 0, PI, 0, PI / 2), hood, [0, 0, 0], [R.half[0] + 0.05, 0.6, 0.55]);
-  sheet(b.dark, Array.from({ length: 13 }, (_, i) => [Math.cos((i / 12) * PI) * (R.half[0] + 0.05), Math.sin((i / 12) * PI) * 0.55]), [], (a, c) => [hood[0] + a, hood[1] - 0.001, hood[2] + c], [0, -1, 0]);
-  cube(b.dark, 0.5, 0.02, 0.01, hood[0], hood[1] + 0.32, za + 0.49, ['-w']);
+  rangeHood(b, R.at[0], za, R.half[0] * 2 - 0.02);
+  cube(b.steel, 1.42, 0.67, 0.02, R.at[0], KF + 1.2, za + 0.011, ['-w']);
   // The wok on the big burner, its handle toward the room and peppers in it; a pot on a small one.
   const wokY = top + 0.07;
   put(b.steel, lathe([[0, 0], [0.08, 0.01], [0.17, 0.05], [0.23, 0.1], [0.225, 0.105], [0.165, 0.058], [0.078, 0.018], [0, 0.008]], 20), [R.at[0], wokY, R.at[1]]);
@@ -551,11 +670,11 @@ function kitchen(zone, M) {
 
   // The steel counter along the port wall: cupboard doors, the top with the sink let into it, a
   // gooseneck tap, a chopping board; cupboards on the wall over it and a shelf of tins and jars.
-  const C = LAYOUT.counter;
+  const C = galleyLocal(LAYOUT.counter);
   const [cx0, cx1] = [C.at[0] - C.half[0], C.at[0] + C.half[0]];
   const [cz0, cz1] = [C.at[1] - C.half[1], C.at[1] + C.half[1]];
   const ctop = KF + 0.9;
-  cube(b.counter, x1 - cx0, 0.85, cz1 - cz0, (cx0 + x1) / 2, KF + 0.425, C.at[1], ['-v', '+u']);
+  cube(b.counter, x1 - cx0, 0.85, cz1 - cz0, (cx0 + x1) / 2, KF + 0.425, C.at[1], ['-v', '+u', '+v']);
   const sink = { z: C.at[1] + 0.3, half: 0.3, x: [cx0 + 0.1, cx1 - 0.08] };
   const slab = (z0, z1, xa = cx0 - 0.02, xb = x1) => cube(b.steel, xb - xa, 0.05, Math.abs(z1 - z0), (xa + xb) / 2, ctop - 0.025, (z0 + z1) / 2, ['+u', '-v']);
   slab(cz1 + 0.02, sink.z + sink.half);
@@ -574,16 +693,21 @@ function kitchen(zone, M) {
   const door = (cz1 - cz0 - 0.1) / doors;
   for (let i = 0; i < doors; i += 1) {
     const z = cz1 - 0.05 - door * (i + 0.5);
-    cube(b.dark, 0.006, 0.66, door - 0.05, cx0 - 0.003, KF + 0.45, z, ['+u']);
+    cube(b.roundFrame, 0.014, 0.66, door - 0.05, cx0 - 0.007, KF + 0.45, z, ['+u']);
     rod(b.chrome, [cx0 - 0.03, KF + 0.68, z - 0.1], [cx0 - 0.03, KF + 0.68, z + 0.1], 0.008, 4);
+    if (i === 1 || i === 4) for (let k = 0; k < 5; k += 1) {
+      cube(b.dark, 0.005, 0.014, 0.24, cx0 - 0.016, KF + 0.23 + k * 0.032, z, ['+u']);
+    }
   }
   cube(b.wood, 0.34, 0.025, 0.46, C.at[0] - 0.05, ctop + 0.012, cz0 + 0.45, ['-v']);
   cube(b.steel, 0.03, 0.006, 0.26, C.at[0] - 0.12, ctop + 0.028, cz0 + 0.5, ['-v']);
   cube(b.black, 0.03, 0.014, 0.1, C.at[0] - 0.12, ctop + 0.03, cz0 + 0.68, ['-v']);
   for (let i = 0; i < 3; i += 1) ovoid(i ? b.pepperGreen : b.pepperRed, [C.at[0] + 0.05 - 0.04 * i, ctop + 0.04, cz0 + 0.35 + 0.07 * i], [0.03, 0.012, 0.03], [0, 0, 0], [8, 3]);
   // The wall cupboards and the shelf under them.
-  const [ux0, uy0, uy1] = [x1 - 0.34, KF + 1.55, KF + 2.25];
+  const [ux0, uy0, uy1] = [x1 - 0.34, KF + 1.63, KF + 2.27];
   cube(b.cabinet, x1 - ux0, uy1 - uy0, cz1 - cz0 - 0.4, (ux0 + x1) / 2, (uy0 + uy1) / 2, C.at[1] - 0.2, ['+u']);
+  cube(b.dark, 0.07, 0.035, 0.98, ux0 + 0.062, uy0 - 0.018, sink.z, ['+v']);
+  cube(b.tubeGlow, 0.045, 0.014, 0.87, ux0 + 0.062, uy0 - 0.042, sink.z, ['+v']);
   for (let i = 0; i < 4; i += 1) {
     const z = cz1 - 0.2 - ((cz1 - cz0 - 0.4) * (i + 0.5)) / 4;
     cube(b.dark, 0.006, uy1 - uy0 - 0.08, 0.012, ux0 - 0.003, (uy0 + uy1) / 2, z - (cz1 - cz0 - 0.4) / 8, ['+u']);
@@ -596,11 +720,33 @@ function kitchen(zone, M) {
     const tall = 0.1 + 0.07 * hash(i + 191);
     const kind = i % 3;
     put(kind === 0 ? b.cans : kind === 1 ? b.jar : b.blue, new THREE.CylinderGeometry(0.04, 0.04, tall, 10), [x1 - 0.13, shelfY + 0.012 + tall / 2, z]);
+    put(b.chrome, new THREE.CylinderGeometry(0.042, 0.042, 0.015, 8), [x1 - 0.13, shelfY + 0.013 + tall, z]);
+  }
+  cube(b.steel, 0.27, 0.035, 2.63, x1 - 0.16, KF + 1.61, C.at[1] - 0.2, ['+v']);
+  cube(b.tubeGlow, 0.069, 0.01, 1.6, x1 - 0.26, KF + 1.587, C.at[1] - 0.1, ['+v']);
+  rod(b.chrome, [cx0 - 0.045, ctop - 0.17, sink.z - 0.24], [cx0 - 0.045, ctop - 0.17, sink.z + 0.22], 0.013, 8);
+  put(b.paper, cushion(0.025, 0.34, 0.29, 0.012), [cx0 - 0.063, ctop - 0.33, sink.z], [0, 0, 0.035]);
+  for (const z of [sink.z - 0.12, sink.z + 0.12]) {
+    cube(b.cabTop, 0.002, 0.28, 0.015, cx0 - 0.078, ctop - 0.335, z, ['+u']);
+  }
+  const rackZ = Math.min(cz1 - 0.27, sink.z + 0.57);
+  cube(b.steel, 0.36, 0.025, 0.29, C.at[0] - 0.045, ctop + 0.014, rackZ, ['-v']);
+  for (let i = 0; i < 6; i += 1) {
+    const at = rackZ - 0.116 + i * 0.046;
+    pipe(b.chrome, [[cx0 + 0.087, ctop + 0.028, at], [cx0 + 0.087, ctop + 0.16, at],
+      [cx1 - 0.09, ctop + 0.16, at], [cx1 - 0.09, ctop + 0.028, at]], 0.005, 5);
+  }
+  for (const z of [rackZ - 0.119, rackZ + 0.119]) {
+    rod(b.chrome, [cx0 + 0.085, ctop + 0.078, z], [cx1 - 0.085, ctop + 0.078, z], 0.008, 5);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    put(b.plateWhite, new THREE.CylinderGeometry(0.093 - i * 0.005, 0.093 - i * 0.005, 0.012, 14),
+      [C.at[0] - 0.046, ctop + 0.121, rackZ - 0.076 + i * 0.07], [PI / 2 - 0.22, 0, 0]);
   }
 
   // The white fridge in the starboard aft corner: rounded, its two doors and their handles, a few
   // magnets and a note.
-  const FR = LAYOUT.fridge;
+  const FR = galleyLocal(LAYOUT.fridge);
   const fh = 1.75;
   put(b.fridge, cushion(FR.half[0] * 2, fh, FR.half[1] * 2, 0.06), [FR.at[0], KF + fh / 2, FR.at[1]]);
   const ff = FR.at[1] + FR.half[1];
@@ -615,7 +761,7 @@ function kitchen(zone, M) {
 
   // The small table, a diner chair of chrome and red vinyl each side of it, and the plate of bell
   // peppers, green and red, lobed, each with its stem.
-  const KT = LAYOUT.kitchenTable;
+  const KT = galleyLocal(LAYOUT.kitchenTable);
   const tY = KF + 0.74;
   cube(b.formica, KT.half[0] * 2, 0.035, KT.half[1] * 2, KT.at[0], tY - 0.017, KT.at[1]);
   cube(b.chrome, KT.half[0] * 2 + 0.01, 0.025, KT.half[1] * 2 + 0.01, KT.at[0], tY - 0.045, KT.at[1], ['+v', '-v']);
@@ -664,16 +810,18 @@ function kitchen(zone, M) {
   }
 
   // The fluorescent tube in its housing.
-  const [lx, , lz] = TUBE_LAMP;
+  const [lampX, , lz] = TUBE_LAMP;
+  const lx = -lampX;
   cube(b.steel, 1.3, 0.05, 0.16, lx, KCEIL - 0.025, lz, ['+v']);
   put(b.tubeGlow, new THREE.CylinderGeometry(0.02, 0.02, 1.2, 8), [lx, KCEIL - 0.075, lz], [0, 0, PI / 2]);
   for (const dx of [-0.62, 0.62]) cube(b.dark, 0.03, 0.05, 0.06, lx + dx, KCEIL - 0.07, lz);
+  mirrorGalley(b);
   meshes(zone, b, M, 'kitchen');
 
   // The stove's flame: a flaring ring of blowtorch blue with a pale core, out until lit; steam off
   // the wok; the knob it is worked by.
   const flame = new THREE.Group();
-  flame.position.set(R.at[0], top + 0.03, R.at[1]);
+  flame.position.set(-R.at[0], top + 0.03, R.at[1]);
   flame.name = 'bebop-stove-flame';
   zone.add(flame);
   const blue = basic('#2F6BFF', { additive: true, opacity: 0.8, fog: false, side: THREE.DoubleSide });
@@ -688,9 +836,9 @@ function kitchen(zone, M) {
   flame.add(outer, inner, jets);
   flame.scale.setScalar(0.001);
   flame.visible = false;
-  const steam = Array.from({ length: 5 }, (_, i) => glow(zone, '#E6EEF0', 0.25 + 0.05 * i, R.at[0] + 0.05 * Math.sin(i * 2), wokY + 0.15, R.at[1] + 0.04 * Math.cos(i * 3), 0));
-  const halo = glow(zone, '#5C9CFF', 0.7, R.at[0], top + 0.08, R.at[1], 0);
-  hitBox(zone, 'bebop-stove', R.half[0] * 2, 0.4, 0.3, R.at[0], KF + 0.75, front);
+  const steam = Array.from({ length: 5 }, (_, i) => glow(zone, '#E6EEF0', 0.25 + 0.05 * i, -R.at[0] + 0.05 * Math.sin(i * 2), wokY + 0.15, R.at[1] + 0.04 * Math.cos(i * 3), 0));
+  const halo = glow(zone, '#5C9CFF', 0.7, -R.at[0], top + 0.08, R.at[1], 0);
+  hitBox(zone, 'bebop-stove', R.half[0] * 2, 0.4, 0.3, -R.at[0], KF + 0.75, front);
   return { flame, steam, halo, wokY, level: 0 };
 }
 
@@ -705,17 +853,25 @@ function shell(b) {
   plate(b.plate, box4(V.x[0], V.x[1], V.fore, LIP), PLATFORM, 1);
   plate(b.tiles, box4(V.x[0], V.x[1], LIP, V.aft), F, 1);
   plate(b.ceiling, box4(V.x[0], V.x[1], V.fore, V.aft), CEIL, -1);
-  for (const z of [-31.2, -34.0, -36.8, -39.6]) cube(b.beam, V.x[1] - V.x[0], 0.14, 0.22, (V.x[0] + V.x[1]) / 2, CEIL - 0.07, z, ['+v']);
-  roundDoorway(b.panels, b.roundFrame, { across: 'z', at: V.fore, from: V.x[0], to: V.x[1], low: PLATFORM, high: CEIL, facing: -1, mid: P.x, y: RD.y, r: RD.r });
-  wall(b.panels, { across: 'z', at: V.aft, from: V.x[0], to: V.x[1], low: F, high: CEIL, facing: 1 });
+  for (const z of [V.fore - 1.2, V.fore - 3.7, V.aft + 1.0]) {
+    cube(b.beam, V.x[1] - V.x[0], 0.11, 0.16, 0, CEIL - 0.055, z, ['+v']);
+  }
+  roundDoorway(b.panels, b.roundFrame, {
+    across: 'z', at: V.fore - 0.055, from: V.x[0], to: V.x[1], low: PLATFORM,
+    high: CEIL, facing: -1, mid: P.x, y: RD.y, r: RD.r, deep: 0.05, sides: 40,
+  });
+  const aftWall = [[V.x[0], F], [V.x[1], F], [V.x[1], CEIL], [V.x[0], CEIL]];
+  sheet(b.panels, aftWall, [hatchProfile(0.006)], (x, y) => [x, y, V.aft], [0, 0, 1]);
   wall(b.panels, { across: 'x', at: V.x[0], from: V.aft, to: V.fore, low: F, high: CEIL, facing: 1 });
   wall(b.panels, { across: 'x', at: V.x[1], from: V.aft, to: V.fore, low: F, high: CEIL, facing: -1 });
   // Pilasters up the side walls and a band along their heads.
   for (const [x, s] of [[V.x[0], 1], [V.x[1], -1]]) {
-    for (const z of [-30.9, -33.0, -35.2, -37.4, -39.6]) cube(b.trim, 0.06, CEIL - F, 0.24, x + s * 0.03, (CEIL + F) / 2, z, [s > 0 ? '-u' : '+u']);
+    for (const z of [-30.9, -33.0, -35.2, -37.4]) cube(b.trim, 0.06, CEIL - F, 0.11, x + s * 0.03, (CEIL + F) / 2, z, [s > 0 ? '-u' : '+u']);
     cube(b.trim, 0.05, 0.16, V.fore - V.aft, x + s * 0.025, CEIL - 0.08, (V.fore + V.aft) / 2, [s > 0 ? '-u' : '+u', '+v']);
   }
-  for (const x of [V.x[0] + 0.8, -1.0, V.x[1] - 0.2]) cube(b.trim, 0.24, CEIL - F, 0.06, x, (CEIL + F) / 2, V.aft + 0.03, ['-w']);
+  for (const x of [V.x[0] + 0.44, -1.3, V.x[1] - 0.22]) {
+    cube(b.trim, 0.11, CEIL - F, 0.06, x, (CEIL + F) / 2, V.aft + 0.03, ['-w']);
+  }
   cube(b.trim, V.x[1] - V.x[0], 0.16, 0.05, (V.x[0] + V.x[1]) / 2, CEIL - 0.08, V.aft + 0.025, ['-w', '+v']);
   // The platform's face, grey, its panel doors, and a kick plate at its foot.
   wall(b.cabinet, { across: 'z', at: LIP, from: V.x[0], to: V.x[1], low: F, high: PLATFORM, facing: -1 });
@@ -726,10 +882,28 @@ function shell(b) {
   }
   cube(b.dark, V.x[1] - V.x[0], 0.12, 0.01, (V.x[0] + V.x[1]) / 2, F + 0.06, LIP - 0.005, ['+w', '-v']);
   cube(b.dark, V.x[1] - V.x[0], 0.012, 0.012, (V.x[0] + V.x[1]) / 2, PLATFORM - 0.03, LIP - 0.006, ['+w']);
+
+  // Pressed steel panels break up the adjoining brown bulkhead behind the landing.
+  for (const [x0, x1, y0, y1, z0, z1] of [
+    [2.95, 3.13, 1.24, 3.33, V.aft, V.aft + 0.105],
+    [-3.11, -2.56, 0.53, 2.74, V.aft, V.aft + 0.12],
+  ]) {
+    const cut = 0.15;
+    const outline = [[x0, y0 + cut], [x0 + cut, y0], [x1, y0], [x1, y1 - cut], [x1 - cut, y1], [x0, y1]];
+    sheet(b.steelWall, outline, [], (x, y) => [x, y, z1], [0, 0, 1]);
+    for (let i = 0; i < outline.length; i += 1) {
+      const [x, y] = outline[i];
+      const [a, h] = outline[(i + 1) % outline.length];
+      rod(b.trim, [x, y, z1 + 0.003], [a, h, z1 + 0.003], 0.016, 4);
+    }
+    for (const y of [y0 + 0.24, y1 - 0.21]) {
+      rod(b.dark, [(x0 + x1) / 2, y, z1], [(x0 + x1) / 2, y, z1 + 0.01], 0.012, 6);
+      rod(b.trim, [x0 + 0.03, y, z0 + 0.01], [x0 + 0.03, y, z1], 0.014, 4);
+    }
+  }
 }
 
-// The four steps down from the platform at its starboard end: three dark steel treads falling aft,
-// each nosed over the one below, and the platform's own edge for the top step.
+// Two visible treads and the platform edge make the three rises into the pit.
 function steps(b) {
   const [sx0, sx1] = LS.x;
   const low = LS.top - (LS.risers - 1) * LS.run;
@@ -747,12 +921,29 @@ function steps(b) {
 function brassRail(b) {
   const z = V.edge + 0.12;
   for (const [a, c] of [[V.x[0] + 0.06, LS.x[0] - 0.05], [LS.x[1] + 0.05, V.x[1] - 0.06]]) {
-    pipe(b.brass, [[a, PLATFORM + 1.0, z - 0.06], [c, PLATFORM + 1.0, z - 0.06]], 0.03, 8);
-    pipe(b.brass, [[a, PLATFORM + 0.52, z - 0.06], [c, PLATFORM + 0.52, z - 0.06]], 0.018, 6);
+    const mid = (a + c) / 2;
+    put(b.brassEdge, cushion(c - a, 0.048, 0.10, 0.023), [mid, PLATFORM + 1.0, z - 0.062]);
+    cube(b.brass, c - a - 0.025, 0.025, 0.065, mid, PLATFORM + 0.971, z - 0.06, ['+v']);
+    rod(b.brassEdge, [a, PLATFORM + 0.51, z - 0.062], [c, PLATFORM + 0.51, z - 0.062], 0.012, 6);
     const n = Math.max(1, Math.round((c - a) / 1.0));
     for (let i = 0; i <= n; i += 1) {
       const x = a + ((c - a) * i) / n;
-      pipe(b.brass, [[x, PLATFORM, z], [x, PLATFORM + 0.4, z], [x, PLATFORM + 0.56, z - 0.06], [x, PLATFORM + 1.0, z - 0.06]], 0.022, 6);
+      kinkedPost(b.brass, x, PLATFORM, z, 0.96, 0.085);
+      cube(b.step, 0.129, 0.019, 0.117, x, PLATFORM + 0.01, z, ['-v']);
+    }
+  }
+}
+
+function kinkedPost(into, x, low, z, high, wide) {
+  const points = [[low, z], [low + high * 0.43, z], [low + high * 0.55, z - 0.06], [low + high, z - 0.06]];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [[y0, z0], [y1, z1]] = points.slice(i, i + 2);
+    for (const s of [-1, 1]) {
+      quad(into, [[x - wide / 2, y0, z0 + s * 0.024], [x + wide / 2, y0, z0 + s * 0.024],
+        [x + wide / 2, y1, z1 + s * 0.024], [x - wide / 2, y1, z1 + s * 0.024]], [0, 0, s]);
+      const edge = x + s * wide / 2;
+      quad(into, [[edge, y0, z0 - 0.024], [edge, y0, z0 + 0.024],
+        [edge, y1, z1 + 0.024], [edge, y1, z1 - 0.024]], [s, 0, 0]);
     }
   }
 }
@@ -760,53 +951,150 @@ function brassRail(b) {
 // A couch, `wide` across and `deep`, with `seats` cushions, its front toward `yaw`: a grey plinth,
 // a grey shell round its back and its ends, yellow seat and back cushions and rounded yellow arms
 // (frames 29 to 31).
-function sofa(b, [x, z], yaw, wide, deep, seats) {
+function sofa(b, [x, z], yaw, wide, deep, seats, arms = true) {
   const m = frameAt([x, F, z], yaw);
   const one = [1, 1, 1];
   const [hw, hd] = [wide / 2, deep / 2];
-  put(b.shell, new THREE.BoxGeometry(wide - 0.04, 0.2, deep - 0.08), [0, 0.1, -0.04], [0, 0, 0], one, m);
-  put(b.couchYellow, cushion(wide - 0.02, 0.86, 0.16, 0.07), [0, 0.43, -hd + 0.095], [0, 0, 0], one, m);
-  for (const s of [-1, 1]) put(b.couchYellow, cushion(0.1, 0.58, deep - 0.1, 0.04), [s * (hw - 0.05), 0.29, 0.05], [0, 0, 0], one, m);
-  const inside = wide - 0.52;
-  const each = inside / seats;
-  for (let i = 0; i < seats; i += 1) {
-    const cx = -inside / 2 + each * (i + 0.5);
-    put(b.couchYellow, cushion(each - 0.02, 0.2, deep - 0.22, 0.06), [cx, 0.32, 0.05], [0, 0, 0], one, m);
-    put(b.couchYellow, cushion(each - 0.02, 0.44, 0.2, 0.08), [cx, 0.62, -hd + 0.2], [-0.12, 0, 0], one, m);
+  put(b.shell, cushion(wide - 0.016, 0.25, deep - 0.035, 0.029), [0, 0.135, -0.012], [0, 0, 0], one, m);
+  put(b.shell, cushion(wide - 0.025, 0.8, 0.13, 0.055), [0, 0.435, -hd + 0.072], [-0.04, 0, 0], one, m);
+  const inset = arms ? 0.24 : 0.08;
+  put(b.couchShade, cushion(wide - inset * 2 + 0.028, 0.22, deep - 0.12, 0.064), [0, 0.3, 0.028], [0, 0, 0], one, m);
+  put(b.couchYellow, cushion(wide - inset * 2, 0.19, deep - 0.16, 0.075), [0, 0.35, 0.041], [0.04, 0, 0], one, m);
+  put(b.couchYellow, cushion(wide - inset * 1.05, 0.58, 0.22, 0.078), [0, 0.59, -hd + 0.17], [-0.12, 0, 0], one, m);
+  for (const s of [-1, 1]) {
+    if (arms) {
+      put(b.couchShade, cushion(0.24, 0.36, deep - 0.07, 0.065), [s * (hw - 0.13), 0.33, 0.016], [0, 0, 0], one, m);
+      put(b.couchYellow, cushion(0.26, 0.195, deep - 0.10, 0.086), [s * (hw - 0.138), 0.465, 0.022], [-0.06, 0, 0], one, m);
+    }
+    put(b.dark, new THREE.BoxGeometry(0.145, 0.07, 0.012), [s * (hw - 0.2), 0.137, hd - 0.024], [0, 0, 0], one, m);
+    put(b.steelWall, new THREE.BoxGeometry(0.092, 0.012, 0.005), [s * (hw - 0.2), 0.146, hd - 0.016], [0, 0, 0], one, m);
+    for (let i = 0; i < 3; i += 1) {
+      put(b.couchShade, new THREE.BoxGeometry(0.014, 0.003, 0.013),
+        [s * (hw - inset * 0.64 - i * 0.022), arms ? 0.557 - i * 0.002 : 0.431, hd - 0.17], [0.08, 0.2, -s * 0.14], one, m);
+    }
   }
-  for (const s of [-1, 1]) put(b.couchYellow, cushion(0.2, 0.34, deep - 0.12, 0.08), [s * (hw - 0.16), 0.4, 0.04], [0, 0, 0], one, m);
-  for (const s of [-1, 1]) put(b.black, new THREE.CylinderGeometry(0.02, 0.02, 0.01, 8), [s * (hw - 0.25), 0.1, hd - 0.075], [PI / 2, 0, 0], one, m);
+  for (let i = 1; i < seats; i += 1) {
+    const cx = (wide - inset * 2) * (i / seats - 0.5);
+    put(b.couchShade, new THREE.BoxGeometry(0.008, 0.003, deep * 0.42), [cx, 0.447, 0.13], [0.04, 0, 0], one, m);
+  }
 }
 
-// The long grey steel box table: a dark plinth, the body with its corners cut, the fore half of its
-// top raised a step, rivets along its foot and a panel let into its aft end (frames 30, 33); on it
-// a scatter of cards and two dice, a can, a mug and an ashtray.
-function table(b) {
-  const [cx, cz] = T.at;
+// A chamfered steel box, with the far end raised above the work surface.
+function table(b, zone) {
+  const [x, z] = T.at;
   const [hx, hz] = T.half;
-  const cut = 0.12;
-  const plan = (ix, z0, z1, ends = [true, true]) => [
-    [cx - ix, z0 + (ends[0] ? cut : 0)], [cx - ix + (ends[0] ? cut : 0), z0], [cx + ix - (ends[0] ? cut : 0), z0], [cx + ix, z0 + (ends[0] ? cut : 0)],
-    [cx + ix, z1 - (ends[1] ? cut : 0)], [cx + ix - (ends[1] ? cut : 0), z1], [cx - ix + (ends[1] ? cut : 0), z1], [cx - ix, z1 - (ends[1] ? cut : 0)],
+  const lower = T.top - 0.052;
+  const cut = 0.1;
+  const outline = (inset) => [
+    [x - hx + inset, z - hz + cut], [x - hx + cut, z - hz + inset],
+    [x + hx - cut, z - hz + inset], [x + hx - inset, z - hz + cut],
+    [x + hx - inset, z + hz - cut], [x + hx - cut, z + hz - inset],
+    [x - hx + cut, z + hz - inset], [x - hx + inset, z + hz - cut],
   ];
-  const body = T.top - 0.05;
-  prism(b.dark, plan(hx - 0.04, cz - hz + 0.04, cz + hz - 0.04), F, F + 0.07);
-  prism(b.tableGrey, plan(hx, cz - hz, cz + hz), F + 0.07, body);
-  prism(b.tableGrey, plan(hx, cz + 0.08, cz + hz, [false, true]), body, T.top);
+  prism(b.dark, outline(0.062), F, F + 0.074);
+  prism(b.tableGrey, outline(0.022), F + 0.074, lower - 0.044);
+  const rim = outline(0);
+  const bore = [x + 0.05, z - 0.27];
+  const hole = circle(0.045, 20, ...bore);
+  prism(b.tableEdge, rim, lower - 0.04, lower, [hole]);
+  const shoulder = [
+    [x + 0.23, z - hz], ...rim.slice(2, 6), [x + 0.23, z + hz],
+    [x + 0.23, z + 0.17], [x + 0.13, z + 0.12], [x + 0.13, z - 0.12],
+  ];
+  prism(b.tableGrey, shoulder, lower + 0.002, T.top);
+  put(b.dark, new THREE.CircleGeometry(0.046, 20), [bore[0], lower - 0.039, bore[1]], [-PI / 2, 0, 0]);
+  ring(b.shell, [bore[0], lower - 0.014, bore[1]], [[1, 0, 0], [0, 0, 1]], 0.046, { thick: 0.009, deep: 0.024, sides: 16 });
+
   for (const s of [-1, 1]) {
-    for (const dz of [-0.62, -0.2, 0.2, 0.62]) put(b.black, new THREE.CylinderGeometry(0.022, 0.022, 0.012, 8), [cx + s * (hx + 0.004), F + 0.15, cz + dz], [0, 0, PI / 2]);
+    const front = z + s * (hz - 0.019);
+    cube(b.shell, 0.46, 0.24, 0.013, x - 0.44, F + 0.22, front, [s > 0 ? '-w' : '+w']);
+    for (let i = 0; i < 5; i += 1) cube(b.dark, 0.32, 0.016, 0.01, x - 0.44, F + 0.147 + i * 0.035, front + s * 0.009, [s > 0 ? '-w' : '+w']);
+    for (const dx of [-0.75, 0.3, 0.74]) {
+      const y = lower - 0.026;
+      put(b.dark, new THREE.CylinderGeometry(0.016, 0.016, 0.011, 8), [x + dx, y, z + s * hz], [PI / 2, 0, 0]);
+    }
   }
-  const end = cz - hz - 0.004;
-  for (const [w, h, x, y] of [[0.012, 0.22, cx - 0.14, F + 0.25], [0.012, 0.22, cx + 0.14, F + 0.25], [0.29, 0.012, cx, F + 0.14]]) cube(b.black, w, h, 0.008, x, y, end, ['+w']);
-  // The cards and the dice on the lower half, the can, the mug and the ashtray on the raised one.
-  for (let i = 0; i < 7; i += 1) put(i % 3 ? b.paper : b.cardBack, new THREE.BoxGeometry(0.06, 0.003, 0.09), [cx - 0.2 + 0.4 * hash(i + 31), body + 0.002 + i * 0.0035, cz - 0.6 + 0.45 * hash(i + 41)], [0, hash(i + 51) * PI, 0]);
-  for (let i = 0; i < 2; i += 1) cube(b.paper, 0.022, 0.022, 0.022, cx + 0.18 + 0.05 * i, body + 0.011, cz - 0.3 + 0.04 * i, ['-v']);
-  put(b.red, new THREE.CylinderGeometry(0.033, 0.033, 0.12, 10), [cx + 0.2, T.top + 0.06, cz + 0.55]);
-  const cup = [cx - 0.22, T.top, cz + 0.4];
+  const end = x - hx + 0.008;
+  pipe(b.shell, [[end, F + 0.29, z - 0.2], [end - 0.008, F + 0.18, z - 0.2],
+    [end - 0.014, F + 0.14, z - 0.15], [end - 0.014, F + 0.14, z + 0.15],
+    [end - 0.008, F + 0.18, z + 0.2], [end, F + 0.29, z + 0.2]], 0.012, 6);
+
+  // Game pieces and cups remain around the computer, clear of the access bore.
+  for (let i = 0; i < 7; i += 1) {
+    put(i % 3 ? b.paper : b.cardBack, new THREE.BoxGeometry(0.056, 0.003, 0.086),
+      [x - 0.80 + 0.23 * hash(i + 31), lower + 0.002 + i * 0.0035, z - 0.27 + 0.23 * hash(i + 41)],
+      [0, hash(i + 51) * PI, 0]);
+  }
+  const tray = [x - 0.8, z + 0.205];
+  cube(b.woodRail, 0.243, 0.022, 0.26, tray[0], lower + 0.011, tray[1], ['-v']);
+  cube(b.leaf, 0.216, 0.004, 0.233, tray[0], lower + 0.024, tray[1], ['-v']);
+  for (const s of [-1, 1]) {
+    cube(b.woodRail, 0.016, 0.025, 0.26, tray[0] + s * 0.114, lower + 0.0325, tray[1], ['-v']);
+    cube(b.woodRail, 0.212, 0.025, 0.016, tray[0], lower + 0.0325, tray[1] + s * 0.122, ['-v']);
+  }
+  for (let i = 0; i < 2; i += 1) {
+    const dx = tray[0] - 0.032 + 0.065 * i;
+    const dz = tray[1] - 0.028 + 0.045 * i;
+    cube(b.paper, 0.025, 0.025, 0.025, dx, lower + 0.039, dz, ['-v']);
+    for (const [px, pz] of [[-1, -1], [1, 1]]) {
+      cube(b.dark, 0.004, 0.0012, 0.004, dx + px * 0.006, lower + 0.052, dz + pz * 0.006, ['-v']);
+    }
+  }
+  put(b.red, new THREE.CylinderGeometry(0.033, 0.033, 0.12, 10), [x + 0.71, T.top + 0.06, z + 0.18]);
+  put(b.chrome, new THREE.CylinderGeometry(0.032, 0.032, 0.005, 10), [x + 0.71, T.top + 0.122, z + 0.18]);
+  const cup = [x + 0.45, T.top, z + 0.22];
   put(b.mug, lathe([[0, 0], [0.038, 0], [0.042, 0.095], [0.036, 0.095], [0.034, 0.02], [0, 0.02]], 12), cup);
   put(b.mug, new THREE.TorusGeometry(0.026, 0.007, 4, 8, PI), [cup[0] - 0.045, cup[1] + 0.05, cup[2]], [0, 0, PI / 2]);
-  put(b.ashtray, lathe([[0, 0], [0.07, 0], [0.08, 0.03], [0.065, 0.03], [0.055, 0.012], [0, 0.012]], 12), [cx + 0.05, T.top, cz + 0.72]);
-  for (let i = 0; i < 2; i += 1) rod(b.butt, [cx + 0.05, T.top + 0.017, cz + 0.72], [cx + 0.05 + Math.cos(i * 2.2) * 0.07, T.top + 0.03, cz + 0.72 + Math.sin(i * 2.2) * 0.07], 0.005, 4);
+  const ash = [x + 0.8, T.top, z - 0.16];
+  put(b.ashtray, lathe([[0, 0], [0.067, 0], [0.077, 0.03], [0.064, 0.03], [0.052, 0.012], [0, 0.012]], 12), ash);
+  for (let i = 0; i < 2; i += 1) {
+    rod(b.butt, [ash[0], ash[1] + 0.017, ash[2]], [ash[0] + Math.cos(i * 2.2) * 0.065, ash[1] + 0.029, ash[2] + Math.sin(i * 2.2) * 0.065], 0.005, 4);
+  }
+  clamshell(b, zone, [x - 0.4, lower, z + 0.03]);
+}
+
+function clamshell(b, zone, [x, y, z]) {
+  const hingeZ = z + 0.135;
+  const lidY = y + 0.234;
+  const lidZ = hingeZ + 0.035;
+  const tilt = 0.22;
+  put(b.laptop, cushion(0.55, 0.074, 0.38, 0.018), [x, y + 0.041, z]);
+  cube(b.dark, 0.48, 0.013, 0.22, x, y + 0.077, z - 0.04, ['-v']);
+  for (let row = 0; row < 4; row += 1) for (let col = 0; col < 13; col += 1) {
+    cube(col % 5 === 0 ? b.shell : b.key, 0.023, 0.009, 0.022,
+      x - 0.213 + col * 0.032, y + 0.086, z + 0.03 - row * 0.033, ['-v']);
+  }
+  cube(b.key, 0.16, 0.008, 0.022, x - 0.051, y + 0.086, z - 0.1, ['-v']);
+  for (const s of [-1, 1]) {
+    rod(b.shell, [x + s * 0.16, y + 0.083, hingeZ], [x + s * 0.244, y + 0.083, hingeZ], 0.028, 10);
+    for (let i = 0; i < 5; i += 1) cube(b.dark, 0.002, 0.014, 0.011, x + s * 0.276, y + 0.038, z - 0.096 + i * 0.027);
+  }
+  put(b.laptop, cushion(0.55, 0.327, 0.047, 0.018), [x, lidY, lidZ], [tilt, PI, 0]);
+  for (const s of [-1, 1]) {
+    rod(b.brass, [x + s * 0.264, y + 0.09, hingeZ - 0.015], [x + s * 0.264, lidY + 0.15, lidZ + 0.032], 0.014, 6);
+  }
+  cube(b.pilot, 0.018, 0.007, 0.004, x + 0.21, y + 0.043, z - 0.19, ['+w']);
+  const display = sign(zone, 0.467, 0.245, (pen, w, h) => {
+    pen.fillStyle = '#151725';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#2F4060';
+    pen.fillRect(w * 0.02, h * 0.045, w * 0.96, h * 0.19);
+    line(pen, 'LOCAL INDEX', w, h, 0.063, 0.139, 0.75, 0.12, FACE, 700, '#CBDCEC');
+    for (let i = 0; i < 6; i += 1) {
+      const at = h * (0.28 + i * 0.102);
+      pen.fillStyle = i === 2 ? '#A0B6C8' : '#4B617B';
+      pen.fillRect(w * 0.055, at, w * (0.3 + hash(i + 672) * 0.17), h * 0.025);
+    }
+    pen.strokeStyle = '#596B8F';
+    pen.lineWidth = 1.5;
+    pen.strokeRect(w * 0.55, h * 0.29, w * 0.4, h * 0.58);
+    for (let i = 0; i < 18; i += 1) {
+      const tall = h * (0.09 + hash(i + 724) * 0.25);
+      pen.fillStyle = i % 3 ? '#875D64' : '#D49C82';
+      pen.fillRect(w * (0.57 + i * 0.02), h * 0.79 - tall, w * 0.011, tall);
+    }
+  }, { x, y: lidY + 0.005, z: lidZ - 0.028, rx: tilt, ry: PI, ppm: 740 });
+  display.name = 'bebop-portable-display';
 }
 
 // The TV: the tall dark-grey set, its back to the door (frames 29, 32, 34): a slot for a handle,
@@ -816,16 +1104,27 @@ function television(b) {
   put(b.tvGrey, cushion(TV.wide, TV.tall, TV.deep, 0.05), [TV.x, F + TV.tall / 2, TV.z]);
   const back = TV.z + TV.deep / 2;
   const face = TV.z - TV.deep / 2;
-  cube(b.black, 0.2, 0.075, 0.01, TV.x + 0.12, F + 1.0, back + 0.004, ['-w']);
-  cube(b.black, 0.05, 0.1, 0.01, TV.x - 0.27, F + 1.02, back + 0.004, ['-w']);
-  for (const [x, y, r] of [[TV.x + 0.24, F + 0.82, 0.035], [TV.x - 0.06, F + 0.56, 0.022]]) put(b.black, new THREE.CylinderGeometry(r, r, 0.01, 12), [x, y, back + 0.004], [PI / 2, 0, 0]);
+  cube(b.shell, 0.224, 0.086, 0.015, TV.x + 0.12, F + 0.83, back + 0.006, ['-w']);
+  cube(b.black, 0.177, 0.045, 0.008, TV.x + 0.12, F + 0.834, back + 0.018, ['-w']);
+  cube(b.black, 0.05, 0.10, 0.01, TV.x - 0.27, F + 0.79, back + 0.004, ['-w']);
+  for (const [x, y, r] of [[TV.x + 0.24, F + 0.70, 0.035], [TV.x - 0.06, F + 0.55, 0.022]]) {
+    put(b.black, new THREE.CylinderGeometry(r, r, 0.01, 12), [x, y, back + 0.004], [PI / 2, 0, 0]);
+  }
   const [hx, hy, hw, hh] = [TV.x - 0.12, F + 0.3, 0.3, 0.42];
   for (const [w, h, x, y] of [[hw, 0.014, hx, hy + hh / 2], [hw, 0.014, hx, hy - hh / 2], [0.014, hh, hx - hw / 2, hy], [0.014, hh, hx + hw / 2, hy]]) cube(b.black, w, h, 0.008, x, y, back + 0.003, ['-w']);
-  cube(b.black, SCREEN.w + 0.07, SCREEN.h + 0.07, 0.012, SCREEN.x, SCREEN.y, face - 0.004, ['+w']);
-  for (let i = 0; i < 4; i += 1) cube(b.dark, 0.07, 0.035, 0.012, TV.x - 0.27 + i * 0.09, F + 0.5, face - 0.005, ['+w']);
-  for (const x of [TV.x + 0.14, TV.x + 0.25]) put(b.black, new THREE.CylinderGeometry(0.026, 0.026, 0.03, 12), [x, F + 0.5, face - 0.014], [PI / 2, 0, 0]);
-  for (let i = 0; i < 6; i += 1) cube(b.black, 0.5, 0.012, 0.008, TV.x, F + 0.16 + i * 0.035, face - 0.003, ['+w']);
-  cube(b.pilot, 0.02, 0.012, 0.004, TV.x + 0.33, F + 0.6, face - 0.006, ['+w']);
+  put(b.shell, cushion(SCREEN.w + 0.094, SCREEN.h + 0.09, 0.045, 0.021), [SCREEN.x, SCREEN.y, face - 0.018]);
+  cube(b.black, SCREEN.w + 0.024, SCREEN.h + 0.021, 0.006, SCREEN.x, SCREEN.y, face - 0.044, ['+w', '-w']);
+  const lip = (w, h, x, y) => cube(b.dark, w, h, 0.013, x, y, face - 0.042, ['+w']);
+  for (const s of [-1, 1]) {
+    lip(SCREEN.w + 0.03, 0.014, SCREEN.x, SCREEN.y + s * (SCREEN.h / 2 + 0.007));
+    lip(0.014, SCREEN.h - 0.006, SCREEN.x + s * (SCREEN.w / 2 + 0.007), SCREEN.y);
+  }
+  for (let i = 0; i < 4; i += 1) cube(i ? b.black : b.shell, 0.058, 0.027, 0.014, TV.x - 0.25 + i * 0.077, F + 0.33, face - 0.012, ['+w']);
+  for (const x of [TV.x + 0.14, TV.x + 0.25]) {
+    put(b.shell, new THREE.CylinderGeometry(0.035, 0.041, 0.025, 12), [x, F + 0.33, face - 0.018], [PI / 2, 0, 0]);
+  }
+  for (let i = 0; i < 5; i += 1) cube(b.black, 0.51, 0.012, 0.008, TV.x - 0.04, F + 0.12 + i * 0.027, face - 0.006, ['+w']);
+  cube(b.pilot, 0.02, 0.012, 0.004, TV.x + 0.31, F + 0.23, face - 0.008, ['+w']);
 }
 
 // The built-in grey cabinets along both side walls, the height of the bonsai's tray: a top, door
@@ -860,8 +1159,8 @@ function fittings(b) {
   cube(b.tealGlow, 0.01, 0.46, 0.15, tx + 0.085, TEAL[1], TEAL[2], ['-u']);
   for (let i = 0; i < 4; i += 1) cube(b.dark, 0.012, 0.012, 0.17, tx + 0.092, TEAL[1] - 0.18 + i * 0.12, TEAL[2], ['-u']);
   const lights = [
-    ['x', V.x[0], -36.2, F + 2.7, 'lampYellow'], ['x', V.x[0], -38.5, F + 2.0, 'lampYellow'], ['x', V.x[0], -37.3, F + 1.35, 'lampBlue'],
-    ['x', V.x[1], -34.6, F + 2.6, 'lampYellow'], ['x', V.x[1], -32.0, F + 2.3, 'lampBlue'], ['z', V.aft, V.x[0] + 0.5, F + 2.4, 'lampYellow'], ['z', V.aft, V.x[0] + 0.25, F + 1.5, 'lampBlue'],
+    ['x', V.x[0], -36.2, F + 2.7, 'lampYellow'], ['x', V.x[0], -38.25, F + 2.0, 'lampYellow'], ['x', V.x[0], -37.3, F + 1.35, 'lampBlue'],
+    ['x', V.x[1], -34.6, F + 2.6, 'lampYellow'], ['x', V.x[1], -32.0, F + 2.3, 'lampBlue'], ['z', V.aft, V.x[0] + 0.73, F + 2.4, 'lampYellow'], ['z', V.aft, V.x[0] + 0.25, F + 1.5, 'lampBlue'],
   ];
   for (const [across, at, along, y, glowing] of lights) {
     const s = across === 'x' ? (at < 0 ? 1 : -1) : 1;
@@ -894,7 +1193,7 @@ function gallery(b) {
   }
   // The stringer up the open side, from the foot to the landing.
   const head = GS.foot + (GS.risers - 1) * GS.run;
-  const a = [GS.foot - 0.05, F - 0.05, STAIR_SIDE];
+  const a = [GS.foot + 0.08, F + 0.05, STAIR_SIDE];
   const c = [head, GALLERY - 0.12, STAIR_SIDE];
   const along = [c[0] - a[0], c[1] - a[1], 0];
   const long = Math.hypot(...along);
@@ -925,35 +1224,108 @@ function gallery(b) {
   // Joists under the deck, front to wall, and a beam along its front edge.
   for (let x = CORNER + 0.3; x < lx1 - 0.1; x += 0.55) cube(b.woodRail, 0.07, 0.1, LANDING_EDGE - zw - 0.04, x, GALLERY - 0.17, (LANDING_EDGE + zw) / 2 - 0.02, ['+v']);
   cube(b.trim, lx1 - CORNER, 0.1, 0.08, (CORNER + lx1) / 2, GALLERY - 0.17, LANDING_EDGE - 0.06, ['+v']);
-  // The wooden rail along the landing's front: kinked posts, a broad top rail and a middle one.
-  const rz = LANDING_EDGE - 0.05;
-  const n = 5;
-  for (let i = 0; i <= n; i += 1) {
-    const x = CORNER + ((lx1 - 0.04 - CORNER) * i) / n;
-    cube(b.woodRail, 0.1, 0.46, 0.07, x, GALLERY + 0.23, rz);
-    cube(b.woodRail, 0.1, 0.5, 0.06, x, GALLERY + 0.71, rz + 0.012);
+  // The broad cap and kinked posts make a continuous edge from the stair to the wall.
+  const rz = LANDING_EDGE - 0.028;
+  for (let i = 0; i <= 4; i += 1) {
+    const x = mix(CORNER + 0.035, lx1 - 0.085, i / 4);
+    kinkedPost(b.woodRail, x, GALLERY, rz + 0.045, 0.966, 0.14);
   }
-  cube(b.woodRail, lx1 - CORNER + 0.06, 0.06, 0.11, (CORNER + lx1) / 2, GALLERY + 0.98, rz + 0.01);
-  cube(b.woodRail, lx1 - CORNER, 0.05, 0.05, (CORNER + lx1) / 2, GALLERY + 0.5, rz + 0.012);
-  cube(b.woodRail, 0.06, 0.06, rz - STAIR_SIDE + 0.03, CORNER, GALLERY + 0.98, (rz + STAIR_SIDE) / 2);
-  cube(b.woodRail, 0.04, 0.05, rz - STAIR_SIDE, CORNER, GALLERY + 0.5, (rz + STAIR_SIDE) / 2);
+  cube(b.woodRail, lx1 - CORNER, 0.067, 0.133, (CORNER + lx1) / 2, GALLERY + 0.972, rz, ['-w']);
+  cube(b.brassEdge, lx1 - CORNER - 0.012, 0.012, 0.121, (CORNER + lx1) / 2, GALLERY + 1.009, rz);
+  cube(b.brass, lx1 - CORNER - 0.02, 0.028, 0.044, (CORNER + lx1) / 2, GALLERY + 0.5, rz + 0.013);
+  cube(b.woodRail, 0.062, 0.053, rz - STAIR_SIDE + 0.02, CORNER, GALLERY + 0.97, (rz + STAIR_SIDE) / 2);
+  cube(b.brass, 0.037, 0.023, rz - STAIR_SIDE, CORNER, GALLERY + 0.48, (rz + STAIR_SIDE) / 2);
+}
 
-  // The hatch: the octagonal frame, a dark plate behind it, the round door with its rim, three spokes
-  // and a hub, and a hinge block on its starboard side.
+function hatchProfile(offset = 0) {
+  const [x, y] = HATCH;
+  const half = HT.wide / 2 + offset;
+  const tall = HT.tall / 2 + offset;
+  const cut = 0.28 + offset * 0.55;
+  return [[-half + cut, -tall], [half - cut, -tall], [half, -tall + cut], [half, tall - cut],
+    [half - cut, tall], [-half + cut, tall], [-half, tall - cut], [-half, -tall + cut]]
+    .map(([u, v]) => [x + u, y + v]);
+}
+
+function hatchStep(into, inner, outer, front, back, facing = 1) {
+  for (let i = 0; i < inner.length; i += 1) {
+    const j = (i + 1) % inner.length;
+    const point = ([x, y], z) => [x, y, z];
+    quad(into, [point(inner[i], back), point(outer[i], front), point(outer[j], front), point(inner[j], back)], [0, 0, facing]);
+  }
+}
+
+function galleryHatch(zone, b, M) {
   const [hx, hy, hz] = HATCH;
-  const face = [[1, 0, 0], [0, 1, 0]];
-  sheet(b.doorDark, circle(0.82, 8, hx, hy, PI / 8), [], (p, q) => [p, q, hz + 0.012], [0, 0, 1]);
-  ring(b.hatchGrey, [hx, hy, hz + 0.06], face, 0.87, { thick: 0.2, deep: 0.1, sides: 8, turn: PI / 8 });
-  put(b.doorBlue, new THREE.CylinderGeometry(0.66, 0.66, 0.05, 24), [hx, hy, hz + 0.045], [PI / 2, 0, 0]);
-  ring(b.hatchGrey, [hx, hy, hz + 0.08], face, 0.57, { thick: 0.08, deep: 0.03, sides: 24 });
-  spokes(b.hatchGrey, [hx, hy, hz + 0.08], face, 0.56, { count: 3, thick: 0.07, hub: 0.17, turn: -PI / 2 });
-  cube(b.dark, 0.12, 0.34, 0.06, hx - 0.86, hy, hz + 0.08);
-  // The round lamp over it: its housing, the glowing disc and the cross over the disc.
-  const [lx, ly, lz] = [HT.lamp[0], HT.lamp[1], V.aft];
-  put(b.dark, new THREE.CylinderGeometry(0.2, 0.22, 0.06, 18), [lx, ly, lz + 0.03], [PI / 2, 0, 0]);
-  put(b.roundGlow, new THREE.CircleGeometry(0.16, 18), [lx, ly, lz + 0.062]);
-  cube(b.dark, 0.3, 0.025, 0.02, lx, ly, lz + 0.072);
-  cube(b.dark, 0.025, 0.3, 0.02, lx, ly, lz + 0.072);
+  const axes = [[1, 0, 0], [0, 1, 0]];
+  const opening = hatchProfile(-0.011);
+  const lip = hatchProfile(0.058);
+  const trim = hatchProfile(0.132);
+  const rear = hz - 1.06;
+  hatchStep(b.doorDark, lip, trim, hz + 0.013, hz + 0.10);
+  hatchStep(b.doorBlue, opening, lip, hz + 0.10, hz + 0.033);
+  const reverse = hz - 0.14;
+  hatchStep(b.doorDark, lip, trim, reverse, reverse - 0.05, -1);
+  hatchStep(b.doorBlue, opening, lip, reverse - 0.05, reverse + 0.015, -1);
+  const wall = [[hx - 1.6, hy - 1.33], [hx + 1.6, hy - 1.33], [hx + 1.6, hy + 1.3], [hx - 1.6, hy + 1.3]];
+  sheet(b.steelWall, wall, [trim], (x, y) => [x, y, reverse], [0, 0, -1]);
+  for (let i = 0; i < opening.length; i += 1) {
+    const [[x, y], [u, v]] = [opening[i], opening[(i + 1) % opening.length]];
+    const side = y < hy - 0.86 && v < hy - 0.86 ? b.steelWall : b.hatchGrey;
+    quad(side, [[x, y, hz + 0.033], [u, v, hz + 0.033], [u, v, rear], [x, y, rear]],
+      [hx - (x + u) / 2, hy - (y + v) / 2, 0]);
+  }
+  sheet(b.steelWall, opening, [], (x, y) => [x, y, rear], [0, 0, 1]);
+  cube(b.doorDark, 0.93, 0.77, 0.036, hx - 0.03, hy + 0.045, rear + 0.018, ['-w']);
+  for (let i = 0; i < 6; i += 1) {
+    cube(b.hatchGrey, 0.79, 0.023, 0.014, hx - 0.03, hy - 0.18 + i * 0.08, rear + 0.044, ['-w']);
+  }
+  cube(b.roundGlow, 0.61, 0.047, 0.031, hx - 0.015, hy + 0.625, rear + 0.046, ['-w']);
+  cube(b.lampYellow, 0.038, 0.13, 0.027, hx - 0.5, hy - 0.20, rear + 0.018, ['-w']);
+  for (const s of [-1, 1]) {
+    const x = hx + s * (HT.wide / 2 + 0.148);
+    pipe(b.doorBlue, [[x, hy - 0.36, hz + 0.025], [x, hy - 0.32, hz + 0.125],
+      [x, hy + 0.33, hz + 0.125], [x, hy + 0.36, hz + 0.025]], 0.027, 8);
+    for (const y of [hy - 0.36, hy + 0.36]) {
+      put(b.doorDark, new THREE.CylinderGeometry(0.045, 0.045, 0.039, 8), [x, y, hz + 0.027], [PI / 2, 0, 0]);
+    }
+    pipe(b.doorBlue, [[x, hy - 0.36, reverse], [x, hy - 0.32, reverse - 0.105],
+      [x, hy + 0.33, reverse - 0.105], [x, hy + 0.36, reverse]], 0.027, 8);
+  }
+
+  const pivot = new THREE.Group();
+  pivot.name = 'bebop-gallery-hatch';
+  const hinge = 0.65;
+  pivot.position.set(hx + hinge, hy, hz + 0.074);
+  zone.add(pivot);
+  const leaf = heaps(['doorDark', 'doorBlue', 'hatchGrey']);
+  const axis = -hinge;
+  put(leaf.doorDark, new THREE.CylinderGeometry(0.688, 0.688, 0.077, 32), [axis, 0, 0], [PI / 2, 0, 0]);
+  ring(leaf.doorBlue, [axis, 0, 0.052], axes, 0.696, { thick: 0.13, deep: 0.05, sides: 32 });
+  ring(leaf.doorBlue, [axis, 0, -0.049], axes, 0.696, { thick: 0.126, deep: 0.037, sides: 24 });
+  cube(leaf.doorBlue, 1.15, 0.134, 0.04, axis, 0, 0.064, ['-w']);
+  cube(leaf.doorBlue, 1.13, 0.135, 0.042, axis, 0, -0.06, ['+w']);
+  for (const s of [-1, 1]) {
+    cube(leaf.doorBlue, 0.096, 0.49, 0.039, axis, s * 0.305, 0.064, ['-w']);
+  }
+  ring(leaf.hatchGrey, [axis, 0, 0.096], axes, 0.158, { thick: 0.032, deep: 0.028, sides: 16 });
+  for (const a of [PI / 6, PI * 5 / 6, PI * 3 / 2]) {
+    rod(leaf.hatchGrey, [axis, 0, 0.095], [axis + Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0.095], 0.018, 5);
+  }
+  for (const y of [-0.34, 0.34]) {
+    rod(leaf.hatchGrey, [0.029, y - 0.093, 0], [0.029, y + 0.093, 0], 0.061, 8);
+    cube(b.doorBlue, 0.16, 0.10, 0.18, hx + hinge + 0.066, hy + y, hz - 0.001, ['+u']);
+  }
+  meshes(pivot, leaf, M, 'gallery-leaf');
+  merge(pivot, new Set(Object.values(M)));
+
+  const [lx, ly] = HT.lamp;
+  put(b.doorDark, new THREE.CylinderGeometry(0.129, 0.15, 0.098, 18), [lx, ly, hz + 0.049], [PI / 2, 0, 0]);
+  ring(b.doorBlue, [lx, ly, hz + 0.1], axes, 0.128, { thick: 0.027, deep: 0.028, sides: 18 });
+  put(b.roundGlow, new THREE.CircleGeometry(0.106, 18), [lx, ly, hz + 0.104]);
+  cube(b.doorBlue, 0.195, 0.012, 0.012, lx, ly, hz + 0.116);
+  cube(b.doorBlue, 0.012, 0.194, 0.012, lx, ly, hz + 0.119);
+  return pivot;
 }
 
 ///////////////
@@ -1176,6 +1548,19 @@ function wanted(pen, w, h, card) {
     pen.lineTo(x * w, h);
     pen.stroke();
   }
+  const fastener = (x, y, radius = 0.006) => {
+    pen.fillStyle = '#18172B';
+    pen.strokeStyle = '#968D9F';
+    pen.lineWidth = 1;
+    pen.beginPath();
+    pen.arc(x * w, y * h, h * radius, 0, TAU);
+    pen.fill();
+    pen.stroke();
+    pen.beginPath();
+    pen.moveTo(x * w - h * radius * 0.55, y * h + h * radius * 0.22);
+    pen.lineTo(x * w + h * radius * 0.55, y * h - h * radius * 0.22);
+    pen.stroke();
+  };
   // The keys down the left.
   plaque(pen, 0.012 * w, 0.03 * h, 0.1 * w, 0.1 * h, 6, '#45426A', '#8F8CB8');
   line(pen, 'NEXT', w, h, 0.062, 0.062, 0.085, 0.036, SERIF, 700, '#C9C6E8', 'center');
@@ -1255,6 +1640,8 @@ function wanted(pen, w, h, card) {
     line(pen, title, w, h, x + 0.015, 0.805, wide - 0.03, 0.032, FACE, 600, '#9C9AC0');
   };
   panel(0.13, 0.17, 'RETINA');
+  pen.fillStyle = '#121425';
+  pen.fillRect(0.143 * w, 0.827 * h, 0.143 * w, 0.135 * h);
   for (const [r, c] of [[0.065, '#1A2448'], [0.05, '#3F5FA8'], [0.033, '#24356A'], [0.014, '#0C1020']]) {
     pen.fillStyle = c;
     pen.beginPath();
@@ -1262,6 +1649,8 @@ function wanted(pen, w, h, card) {
     pen.fill();
   }
   panel(0.315, 0.29, 'VOICE PRINT');
+  pen.fillStyle = '#151323';
+  pen.fillRect(0.326 * w, 0.827 * h, 0.268 * w, 0.135 * h);
   for (let i = 0; i < 42; i += 1) {
     const x = (0.33 + i * 0.0063) * w;
     const tall = (0.015 + 0.055 * Math.abs(Math.sin(i * 0.55)) * (0.4 + 0.6 * hash(i + 911))) * h;
@@ -1269,6 +1658,8 @@ function wanted(pen, w, h, card) {
     pen.fillRect(x, 0.9 * h - tall, 0.0035 * w, tall * 2);
   }
   panel(0.625, 0.25, 'DNA FINGER PRINT');
+  pen.fillStyle = '#131727';
+  pen.fillRect(0.636 * w, 0.827 * h, 0.228 * w, 0.135 * h);
   for (let r = 0; r < 8; r += 1) {
     for (let i = 0; i < 6; i += 1) {
       if (hash(r * 7 + i * 3 + 401) < 0.35) continue;
@@ -1283,6 +1674,9 @@ function wanted(pen, w, h, card) {
     pen.arc(0.988 * w, y * h, 0.012 * w, 0, TAU);
     pen.fill();
   }
+  for (const [x, y] of [[0.145, 0.12], [0.525, 0.122], [0.145, 0.675], [0.525, 0.676],
+    [0.573, 0.05], [0.963, 0.05], [0.584, 0.345], [0.957, 0.348],
+    [0.577, 0.563], [0.962, 0.724], [0.144, 0.798], [0.33, 0.796], [0.858, 0.798]]) fastener(x, y);
   tube(pen, w, h);
 }
 
@@ -1302,7 +1696,7 @@ function tvScreen(zone) {
   screen.rotation.y = PI;
   screen.name = 'bebop-tv-screen';
   zone.add(screen);
-  const halo = glow(zone, '#A9B4FF', 1.2, SCREEN.x, SCREEN.y, SCREEN.z - 0.12, 0);
+  const halo = glow(zone, '#A9B4FF', 0.8, SCREEN.x, SCREEN.y, SCREEN.z - 0.055, 0);
   hitBox(zone, 'bebop-tv', TV.wide, TV.tall, TV.deep, TV.x, F + TV.tall / 2, TV.z);
   return { pen, size: [canvas.width, canvas.height], map, material, halo, showing: 0, drawn: 'off' };
 }
@@ -1343,20 +1737,23 @@ export function build({ zones }) {
   let before = triangles(cook);
   const stove = kitchen(cook, M);
   const lights = {
-    tube: lamp(cook, TUBE_LAMP, LAMPS.strip, { power: 4.2, reach: 8, decay: 1.3 }),
+    range: lamp(cook, [FLAME_LAMP[0], 1.47, K.z[1] + 0.48], '#FFE2AD', { power: 2.2, reach: 3, decay: 1.6 }),
     flame: lamp(cook, FLAME_LAMP, LAMPS.flame, { power: 0, reach: 4, decay: 1.6 }),
   };
   spent.kitchen = triangles(cook) - before;
 
   before = triangles(lounge);
-  const b = heaps(['plate', 'tiles', 'ceiling', 'beam', 'panels', 'trim', 'roundFrame', 'cabinet', 'cabTop', 'step', 'dark', 'black', 'brass', 'shell', 'couchYellow', 'tableGrey', 'paper', 'cardBack', 'red', 'mug', 'ashtray', 'butt', 'tvGrey', 'pilot', 'chrome', 'warmBulb', 'tealGlow', 'lampYellow', 'lampBlue']);
+  const b = heaps(['plate', 'tiles', 'ceiling', 'beam', 'panels', 'trim', 'roundFrame', 'cabinet',
+    'cabTop', 'step', 'dark', 'black', 'brass', 'brassEdge', 'shell', 'couchYellow', 'couchShade',
+    'tableGrey', 'tableEdge', 'steelWall', 'paper', 'cardBack', 'red', 'mug', 'ashtray', 'butt', 'woodRail', 'leaf',
+    'tvGrey', 'pilot', 'chrome', 'warmBulb', 'tealGlow', 'lampYellow', 'lampBlue', 'laptop', 'key']);
   shell(b);
   steps(b);
   brassRail(b);
-  sofa(b, LAYOUT.couch.at, PI / 2, LAYOUT.couch.half[1] * 2, LAYOUT.couch.half[0] * 2, 3);
-  sofa(b, LAYOUT.couch2.at, -PI / 2, LAYOUT.couch2.half[1] * 2, LAYOUT.couch2.half[0] * 2, 3);
-  sofa(b, LAYOUT.armchair.at, 0, LAYOUT.armchair.half[0] * 2, LAYOUT.armchair.half[1] * 2, 1);
-  table(b);
+  sofa(b, LAYOUT.couch.at, 0, LAYOUT.couch.half[0] * 2, LAYOUT.couch.half[1] * 2, 3);
+  sofa(b, LAYOUT.couch2.at, PI, LAYOUT.couch2.half[0] * 2, LAYOUT.couch2.half[1] * 2, 3);
+  sofa(b, LAYOUT.armchair.at, PI / 2, LAYOUT.armchair.half[1] * 2, LAYOUT.armchair.half[0] * 2, 1, false);
+  table(b, lounge);
   television(b);
   cabinets(b);
   fittings(b);
@@ -1364,28 +1761,33 @@ export function build({ zones }) {
   const tree = bonsai(lounge, M);
   const tv = tvScreen(lounge);
   hitBox(lounge, 'bebop-couch', LAYOUT.couch.half[0] * 2, 0.8, LAYOUT.couch.half[1] * 2, LAYOUT.couch.at[0], F + 0.4, LAYOUT.couch.at[1]);
-  glow(lounge, '#FFE2A8', 1.4, POOL[0], CEIL - 0.12, POOL[2], 0.35);
-  glow(lounge, '#6FE6D2', 0.9, TEAL[0] - 0.5, TEAL[1], TEAL[2], 0.4);
-  lights.pool = lamp(lounge, POOL, LAMPS.pool, { power: 13.0, reach: 6.5, decay: 1.5 });
-  lights.teal = lamp(lounge, TEAL, LAMPS.teal, { power: 5.0, reach: 8, decay: 1.3 });
-  lights.round = lamp(lounge, ROUND_LAMP, '#D8E8FF', { power: 4.0, reach: 8, decay: 1.3 });
+  glow(lounge, '#FFE2A8', 1.05, POOL[0], CEIL - 0.12, POOL[2], 0.2);
+  lights.pool = lamp(lounge, POOL, '#FFE5BC', { power: 18, reach: 7.5, decay: 1.43 });
+  lights.teal = lamp(lounge, TEAL, '#B2D9F3', { power: 10, reach: 8, decay: 1.26 });
+  lights.round = lamp(lounge, ROUND_LAMP, '#CBDDFF', { power: 7.1, reach: 6.6, decay: 1.27 });
   spent.living = triangles(lounge) - before;
 
   before = triangles(lounge);
-  const g = heaps(['woodRail', 'trim', 'mustard', 'hatchGrey', 'doorDark', 'doorBlue', 'dark', 'roundGlow']);
+  const g = heaps(['woodRail', 'trim', 'mustard', 'hatchGrey', 'doorDark', 'doorBlue', 'dark',
+    'roundGlow', 'lampYellow', 'steelWall', 'brass', 'brassEdge']);
   gallery(g);
+  const hatch = galleryHatch(lounge, g, M);
   meshes(lounge, g, M, 'gallery');
-  glow(lounge, '#DCEBFF', 0.8, HT.lamp[0], HT.lamp[1], V.aft + 0.1, 0.55);
+  glow(lounge, '#B6D8FF', 0.57, HT.lamp[0], HT.lamp[1], V.aft + 0.12, 0.21);
   spent.gallery = triangles(lounge) - before;
 
-  const fills = { pathway: fill(walk, 0.9, '#A8C0E8', '#1A2230'), living: fill(lounge, 0.55, '#6F86A4', '#3A3028'), kitchen: fill(cook, 1.1) };
+  const fills = {
+    pathway: fill(walk, 1.65, '#D9E3F0', '#635B49'),
+    living: fill(lounge, 1.08, '#B9CCD9', '#675D51'),
+    kitchen: fill(cook, 1.33, '#E6DDC7', '#746954'),
+  };
   // Join what never changes into a few meshes in each zone.
   const statics = new Set(Object.values(M));
   merge(walk, statics);
   merge(lounge, statics);
   merge(cook, statics);
 
-  return { spin, bonsai: tree, tv, stove, lights, fills, spent, last: null, stoveOn: false };
+  return { spin, bonsai: tree, tv, stove, hatch, lights, fills, spent, last: null, stoveOn: false };
 }
 
 ///////////////
@@ -1449,11 +1851,16 @@ export function idle(t, own, drive = {}) {
   const turning = ['jump', 'drop', 'orbit'].includes(drive.phase);
   own.spin.speed += ((turning ? SPIN : 0) - own.spin.speed) * Math.min(1, dt * 0.5);
   own.spin.group.rotation.z = (own.spin.group.rotation.z + own.spin.speed * dt) % TAU;
+  const feet = drive.feet;
+  const [hx, , hz] = HATCH;
+  const distance = feet ? Math.hypot(feet.x - hx, feet.z - hz) : Infinity;
+  const nearHatch = feet && feet.y >= GALLERY - 0.04 && distance < 1.28;
+  own.hatch.rotation.y = mix(own.hatch.rotation.y, nearHatch ? -0.76 : 0, Math.min(1, dt * 6));
   const tv = own.tv;
   const on = tv.showing !== 0;
   const flicker = 0.92 + 0.05 * Math.sin(t * 31) + 0.03 * Math.sin(t * 7.3);
   tv.material.color.setScalar(on ? flicker : 1);
-  tv.halo.material.opacity = on ? 0.3 * flicker : 0;
+  tv.halo.material.opacity = on ? 0.1 * flicker : 0;
   const s = own.stove;
   const lit = s.level;
   const roar = 0.85 + 0.1 * Math.sin(t * 23) + 0.05 * Math.sin(t * 61);
@@ -1462,7 +1869,7 @@ export function idle(t, own, drive = {}) {
   s.flame.scale.set(wide, Math.max(0.001, lit * roar), wide);
   s.flame.rotation.y = (t * 1.7) % TAU;
   s.halo.material.opacity = 0.5 * lit * roar;
-  own.lights.flame.intensity = 1.8 * lit * roar;
+  own.lights.flame.intensity = 2.6 * lit * roar;
   s.steam.forEach((puff, i) => {
     const f = (t * 0.22 + i / s.steam.length) % 1;
     puff.position.y = s.wokY + 0.12 + f * 0.6;

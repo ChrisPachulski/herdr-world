@@ -1,0 +1,404 @@
+// Matched shots of the Rocinante: one picture of our ship for each frame of the reference board
+// (refs/rocinante/board.md), the camera put where it best matches that frame's view. Outside, the
+// berthed hull is shot from the frame's angle and framing (the ship flies nose first, so the camera
+// is rolled to bring her long axis level where the frame has her level, and left upright for the
+// frames of her standing on her tail); the drive is lit for the burn frames. Inside, the owner
+// boards, stands where the frame's camera stands and looks where it looks; the seat views are
+// taken from the seat; the battle frames in the red battle light the drive's push brings on.
+// Then each pair is built: the reference frame left, ours right, both 600 px high, each half labelled.
+//
+//   PORT=<port> UNCAP=1 node run.mjs "" <worktree>/.claude/walks/p-rocinante.mjs <shots dir>
+//   ONLY=01,02,25 ...                                                   only those frames
+//   PAIRS=<dir> and OUT=<dir>                                           override the pairshots output
+//
+// Every picture is read off the canvas as the world is drawn, so no overlay is in it. A camera
+// given here takes over from the walker's for the moment of the shot only: in the hull's metres
+// (+y up the tower to the nose, +z the dorsal face, port -x) or the room's. If no bridge berths a
+// Rocinante, one is berthed in this page only (walk-with-berth.mjs) first.
+import path from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { kit, pair, frame } from './pairkit.mjs';
+
+const lane = process.env.LANE || path.resolve(import.meta.dirname, '../..');
+const rig = process.env.ROCI_RIG || path.resolve(lane, '..', 'rig');
+const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
+const { until, key, board, closePanel } = await rigModule('common.mjs');
+const { berth } = await rigModule('walk-with-berth.mjs');
+const { DECKS, HELM } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
+
+const SHIP = 'rocinante';
+const shipRoot = path.resolve(lane, '..');
+const PAIRS = process.env.PAIRS || path.join(shipRoot, 'pairshots');
+const OUT = process.env.OUT || path.join(PAIRS, 'ours');
+const REFS = process.env.REFS || path.resolve(shipRoot, '..', 'refs', SHIP);
+const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',').map((s) => s.padStart(2, '0'))) : null;
+const want = (nn) => !ONLY || ONLY.has(nn);
+const D = DECKS;
+
+// A camera in the hull's metres, rolled so the hull's axis lies level with the nose to the left or
+// right in the picture ('left' | 'right'), or left upright (null). `roll` turns it further, in radians.
+const norm = (v) => { const n = Math.hypot(...v); return v.map((x) => x / n); };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+function hullView({ eye, look, fov, nose = null, roll = 0, sky = null, near = null, orbit = false }) {
+  const f = norm([look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]]);
+  let up = null;
+  if (nose) {
+    const n = [0, 1, 0];
+    const perp = norm(n.map((x, i) => x - dot(n, f) * f[i]));
+    const r = nose === 'left' ? perp.map((x) => -x) : perp;
+    up = cross(r, f);
+    if (roll) {
+      const c = Math.cos(roll), s = Math.sin(roll);
+      const k = cross(f, up);
+      up = up.map((x, i) => x * c + k[i] * s);
+    }
+    up = [up[0], up[1], up[2]];
+  }
+  return { eye, look, fov, up: up ?? undefined, sky: sky ?? undefined, near: near ?? undefined, frame: orbit ? 'orbit' : 'hull' };
+}
+
+const SPACE = '#03040A';
+const DAY = '#9FB0BF';
+// The shots outside, in the hull's metres: the tail at y 0 (the drive bell under 2.3), the
+// engineering block to 7, the crew section to 14.6, the nose to 19.7; +z the dorsal face, -x port;
+// the airlock's door in the port flank at y 3.3 to 5.4.
+const DUSK = '#587A8C';
+const HULL = [
+  ['01', { eye: [19.5, 11, -6.0], look: [0, 12.4, 0], fov: 34, nose: 'left', roll: 0.24, sky: SPACE, season: 2 }],
+  ['02', { eye: [19, -0.6, -7.5], look: [0, 10.0, 0], fov: 41, nose: 'left', roll: -0.34, sky: SPACE, season: 2 }],
+  ['03', { eye: [8, -8, 8], look: [0, 6.5, 0], fov: 42, nose: 'right', roll: -0.1, sky: SPACE }],
+  ['04', { eye: [-37, 21, 11], look: [0, 3.3, 0.45], fov: 29, nose: 'left', roll: 0.19, sky: SPACE, ring: true }],
+  ['05', { eye: [10, 1.5, 10], look: [0, 5.2, 0], fov: 49, nose: 'left', roll: 0.7, sky: SPACE, vents: 0.85 }],
+  ['06', { eye: [26, 15, -8], look: [0, 8.9, 0], fov: 32, nose: 'right', roll: 0.14, sky: SPACE, burn: 1, planet: true }],
+  ['07', { eye: [-5.8, 11, -4.8], look: [0.10, 16.2, -0.32], fov: 52, nose: 'right', roll: -0.28, sky: DAY, clouds: true }],
+  ['08', { eye: [2.85, 21, -13.7], look: [0, 12.30, -0.8], fov: 47, nose: 'left', roll: -0.56, sky: DAY, clouds: true }],
+  ['09', { eye: [-2.5, 20, 13], look: [0, 8.7, 0.8], fov: 41, nose: 'left', roll: -0.66, sky: DAY, vents: 0.7, terrain: -48, clouds: true }],
+  ['26', { eye: [-9, 1, 10], look: [0, 3.5, 0], fov: 44, sky: SPACE, burn: 1 }],
+  ['38', { eye: [5.8, 12.8, 8], look: [0, 4.6, 1.2], fov: 44, nose: 'left', roll: 1.20, sky: SPACE, vents: 0.78 }],
+  ['12', { eye: [-3.9, 4.5, -2.1], look: [-1.32, 12.4, -1.15], fov: 58, sky: DAY, keepGround: true, terrain: -1 }],
+  ['14', { eye: [-15.8, 2.15, -20], look: [-2.75, 7.5, 0], fov: 43, sky: DUSK, keepGround: true, terrain: -0.63, doors: true }],
+  ['13', { eye: [-5.55, 5.14, 3.76], look: [-3.16, 4.48, 0.25], fov: 55, sky: DUSK, keepGround: true, terrain: -1, doors: true }],
+  ['17', { eye: [-5.30, 4.50, 0], look: [-2.3, 4.47, 0], fov: 61, sky: DUSK, keepGround: true, terrain: -1, doors: true }],
+];
+
+export default async ({ page, wait, press, stand, evalIn }) => {
+  await mkdir(OUT, { recursive: true });
+  const k = kit(page, { ship: SHIP });
+  const taken = [];
+
+  // A Rocinante to board: the bridge's, or one berthed in this page only.
+  await page.waitForFunction(() => !!window.herdrWorld?.sorties, null, { timeout: 60000 });
+  await wait(1500);
+  const berthed = await evalIn((id) => window.herdrWorld.sorties.list().some((s) => s.id === id && s.state === 'docked'), SHIP);
+  if (!berthed) {
+    await berth(page, SHIP);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
+    console.log('berthed a Rocinante in this page');
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // The room's camera: applied just before the frame is drawn, as the falcon's is.
+  await evalIn(async () => {
+    const world = window.herdrWorld;
+    const hull = await import('/world/ships/rocinante/hull.js');
+    const { vent } = await import('/world/ships/rocinante/drive.js');
+    window.__shipPhoto = (parts, shot) => {
+      hull.livery(parts, shot.season ?? 4);
+      if (shot.live) return;
+      hull.burn(parts, shot.burn ?? 0);
+      vent(parts, shot.vents ?? 0);
+      hull.doors(shot.doors ? 1 : 0, parts);
+    };
+    window.__shot = null;
+    const cam = world.camera;
+    const apply = () => {
+      const want = window.__shot;
+      if (!want) return;
+      cam.position.set(...want.at);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(cam.position.clone().set(...want.look));
+      if (want.fov && cam.fov !== want.fov) {
+        cam.fov = want.fov;
+        cam.updateProjectionMatrix();
+      }
+      cam.updateMatrixWorld();
+    };
+    const pre = world.voyage.prerender;
+    world.voyage.prerender = (r) => {
+      apply();
+      return pre.call(world.voyage, r);
+    };
+    const render = world.renderer.render.bind(world.renderer);
+    world.renderer.render = (scene, camera) => {
+      if (camera === cam && window.__shot) apply();
+      if (camera === cam && window.__hullShot) {
+        const craft = window.__hullShot.live ? world.pinOrbit : window.kitCraft;
+        if (craft) window.__shipPhoto(craft.userData.parts, window.__hullShot);
+      }
+      return render(scene, camera);
+    };
+    window.__hullShot = null;
+  });
+  // The dock she stands on and her legs put away, as she is in flight: for the frames of her in space.
+  const bare = (on) => evalIn(async (hide) => {
+    const { setGear } = await import('/world/ships/index.js');
+    const craft = window.kitCraft;
+    craft.traverse((o) => { if (o.userData.ground) o.visible = !hide; });
+    setGear(craft, hide ? 1 : 0);
+  }, on);
+  const aim = (s) => evalIn((x) => { window.__shot = x; }, s);
+  const free = () => evalIn(() => { window.__shot = null; });
+
+  // One frame's picture, the page set to the frame's own shape.
+  const size = async (nn) => {
+    const ref = frame(REFS, nn);
+    await k.size(ref ? ref.aspect : 16 / 9, 700);
+  };
+  const writePair = (nn, file) => console.log('pair', pair(nn, file, { refs: REFS, out: PAIRS, right: `ours ${nn}` }));
+  const capture = async (nn, deferPair = false) => {
+    const file = path.join(OUT, `${nn}.png`);
+    await k.snap(file);
+    taken.push(nn);
+    if (!deferPair) writePair(nn, file);
+    return file;
+  };
+
+  const snap = async (nn, settle = 650) => {
+    await size(nn);
+    await wait(settle);
+    return capture(nn);
+  };
+
+  // The room: board, the airlock deck.
+  console.log('board', JSON.stringify(await board(page, wait, SHIP)));
+  await k.hold();
+  await k.pin(null);                                       // the render wrap that reads the pictures
+  await evalIn(() => {
+    const drive = window.herdrWorld.voyage.drive();
+    Object.defineProperty(drive, 'cloister', { get: () => false, set: () => {}, configurable: true });
+  });
+  const inRoom = async (nn, { feet, at, look, fov = 60 }) => {
+    if (!want(nn)) return;
+    if (feet) await stand(feet, null);
+    await aim({ at, look, fov });
+    await snap(nn);
+    await free();
+  };
+  const needs = (list) => list.some(want);
+  if (want('18')) {
+    await stand([-3.36, 0, 0.10], 0);
+    await aim({ at: [-3.59, 1.56, 0.25], look: [-2.92, 1.57, 0.88], fov: 42 });
+    await size('18');
+    await press('airlock-outer-open');
+    await page.waitForFunction(() => window.herdrWorld.voyage.scene()
+      ?.getObjectByName('roci-airlock-status')?.userData.equalizing, null, { timeout: 8000, polling: 'raf' });
+    await wait(185);
+    await capture('18');
+    await free();
+  }
+  await inRoom('19', { feet: [-3.36, 0, 0.1], at: [-3.85, 1.72, 0.63], look: [-2.65, 2.04, -0.43], fov: 74 });
+  if (want('20')) {
+    await stand([-3.36, 0, 0.1], 0);
+    await aim({ at: [-3.68, 1.56, 0.09], look: [-0.81, 1.20, -0.15], fov: 68 });
+    await size('20');
+    await press('airlock-outer-close');
+    await press('airlock-inner-open');
+    await page.waitForFunction(() => {
+      const leaf = window.herdrWorld.voyage.scene()?.getObjectByName('roci-pressure-inner-starboard');
+      return leaf && leaf.position.z > leaf.userData.rest + 0.15 && leaf.position.z < leaf.userData.rest + 0.45;
+    }, null, { timeout: 8000, polling: 'raf' });
+    await capture('20');
+    await free();
+  }
+  await inRoom('22', { feet: 'airlock', at: [0.70, 1.94, -0.47], look: [0.75, 1.09, 2.07], fov: 66 });
+  if (needs(['21', '44', '45'])) {
+    await stand([2.4, 0, -1.30], 0);
+    await press('shop-down');
+    await until(page, (r) => r.zone === 'shop' && !r.going, 8000);
+    await inRoom('44', { feet: [0, -3.9, -0.85], at: [0.94, -2.31, -1.48], look: [-1.35, -2.25, 0.42], fov: 72 });
+    await inRoom('45', { feet: [0.8, -3.9, 0.24], at: [-0.24, -2.2, -0.25], look: [0.73, -2.64, 1.31], fov: 59 });
+    if (want('21')) {
+      await stand([1.1, -3.9, -0.88], 0);
+      await press('engineering-down');
+      await until(page, (r) => r.zone === 'engineering' && !r.going, 8000);
+      await inRoom('21', { at: [-1.94, -4.76, 1.54], look: [0.26, -5.38, -0.56], fov: 70 });
+    }
+  }
+
+  if (needs(HULL.map(([nn]) => nn))) {
+    await key(page, 'Escape');
+    await wait(800);
+    await until(page, (r) => !r.inRoom, 8000);
+    for (const [nn, s] of HULL) {
+      if (!want(nn)) continue;
+      const view = hullView(s);
+      if (!s.keepGround) await bare(true);
+      await k.clear(view);
+      await k.pin(view);
+      await evalIn(async (shot) => {
+        window.__hullShot = shot;
+        const { landingSite, gate, ilus, overcast } = await import('/world/ships/rocinante/approach.js');
+        const { hash } = await import('/world/ships/rocinante/kit.js');
+        const { THREE } = await import('/storyboard/rig.js');
+        const stage = new THREE.Group();
+        window.__photoScenery = stage;
+        window.kitCraft.add(stage);
+        if (shot.terrain !== undefined) {
+          const site = landingSite(stage);
+          if (shot.keepGround) site.scale.set(0.9, 0.07, 0.9);
+          site.position.y = shot.terrain;
+        }
+        if (shot.ring) {
+          const ring = gate(stage);
+          ring.position.set(36, -19, 1);
+          ring.lookAt(...shot.eye);
+          ring.scale.setScalar(0.51);
+        }
+        if (shot.planet) ilus(stage).position.set(-78, -76, -1);
+        if (shot.clouds) {
+          const cloud = overcast(stage);
+          cloud.scale.setScalar(0.076);
+          cloud.visible = true;
+        } else if (shot.sky === '#03040A') {
+          const stars = [];
+          for (let i = 0; i < 3300; i += 1) {
+            const y = 400 * (2 * hash(i * 3 + 40) - 1);
+            const angle = 2 * Math.PI * hash(i * 3 + 41);
+            const r = Math.sqrt(400 ** 2 - y ** 2);
+            stars.push(r * Math.cos(angle), y, r * Math.sin(angle));
+          }
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute('position', new THREE.Float32BufferAttribute(stars, 3));
+          stage.add(new THREE.Points(geometry, new THREE.PointsMaterial({ color: '#728194', size: 1.15, sizeAttenuation: false, depthWrite: false })));
+        }
+        stage.traverse((part) => part.layers.enable(31));
+      }, s);
+      await snap(nn, 500);
+      await evalIn(async () => {
+        const { disposeScenery } = await import('/world/ships/rocinante/approach.js');
+        disposeScenery(window.__photoScenery);
+        window.__hullShot = null;
+        window.__shipPhoto(window.kitCraft.userData.parts, {});
+      });
+      await k.restore();
+      if (!s.keepGround) await bare(false);
+    }
+    if (needs(['10', '11', '15', '16', '23', '24', '25', '27', '28', '29', '30', '31', '32', '33', '34', '35', '36', '37', '39', '40', '41', '42', '43'])) {
+      await evalIn(() => window.herdrWorld.voyage.drop('rocinante', 'galley'));
+      await until(page, (r) => r.inRoom && r.zone === 'galley', 8000);
+    }
+  }
+
+  const G = D.galley, C = D.cabins, M = D.medbay, O = D.ops, K = D.cockpit;
+  await inRoom('35', { feet: 'galley', at: [0.34, G + 1.22, 0.36], look: [-2.78, G + 1.26, 0.33], fov: 64 });
+  await inRoom('36', { feet: 'galley', at: [-1.31, G + 1.47, 0.54], look: [-3.66, G + 1.44, 0.33], fov: 59 });
+  await inRoom('37', { feet: 'galley', at: [-1.52, G + 1.43, 0.93], look: [-0.96, G + 1.45, 2.65], fov: 46 });
+  await inRoom('40', { feet: 'cabins', at: [-2.26, C + 1.45, 0.56], look: [-0.86, C + 1.37, 1.72], fov: 70 });
+  await inRoom('41', { feet: 'cabins', at: [-0.68, C + 1.51, 0.56], look: [-1.94, C + 1.31, 1.59], fov: 72 });
+  await inRoom('42', { feet: 'cabins', at: [2.85, C + 1.36, -0.40], look: [-2.0, C + 1.42, -0.46], fov: 61 });
+  await inRoom('39', { feet: 'medbay', at: [2.24, M + 1.40, 1.09], look: [-0.18, M + 1.28, -0.11], fov: 71 });
+  await inRoom('43', { feet: 'medbay', at: [1.71, M + 1.59, -0.49], look: [-0.37, M + 1.18, 1.24], fov: 68 });
+  await inRoom('23', { feet: 'ops', at: [0.13, O + 1.50, -1.28], look: [-1.93, O + 1.40, 0.22], fov: 60 });
+  await inRoom('24', { feet: 'ops', at: [0.65, O + 1.46, 1.76], look: [-0.24, O + 1.24, -0.29], fov: 79 });
+  await inRoom('25', { feet: 'ops', at: [0.0, O + 1.14, 1.83], look: [0, O + 2.12, -1.63], fov: 75 });
+  await inRoom('27', { feet: 'ops', at: [0.79, O + 1.55, -0.81], look: [-0.32, O + 1.22, 0.56], fov: 66 });
+  await inRoom('28', { feet: 'ops', at: [0.86, O + 2.55, -0.18], look: [-0.26, O + 0.48, -1.56], fov: 64 });
+  await inRoom('31', { feet: 'cockpit', at: [-0.27, K + 1.46, 1.27], look: [-0.05, K + 1.31, -0.78], fov: 51 });
+  await inRoom('34', { feet: 'cockpit', at: [1.36, K + 1.88, -0.46], look: [0.20, K + 1.59, 0.76], fov: 73 });
+  await inRoom('33', { feet: 'cockpit', at: HELM.eye, look: HELM.look, fov: 66 });
+  await inRoom('10', { feet: 'ops', at: [-1.52, O + 1.76, 1.37], look: [-1.32, O + 1.91, 2.58], fov: 41 });
+
+  // The launch and cargo shots use the actual controls, mirrored onto the orbit hull.
+  const liveHull = async (nn, shot, action) => {
+    await size(nn);
+    await key(page, 'KeyV');
+    await k.pin(hullView({ ...shot, orbit: true }));
+    await evalIn((data) => { window.__hullShot = { live: true, ...data }; }, shot);
+    await page.waitForFunction(() => !!window.herdrWorld.pinOrbit);
+    await action();
+    await capture(nn);
+    await evalIn(() => {
+      window.__shipPhoto(window.herdrWorld.pinOrbit.userData.parts, { live: true });
+      window.__hullShot = null;
+    });
+    await k.pin(null);
+    await key(page, 'KeyV');
+  };
+
+  if (needs(['11', '15', '16', '29', '30', '32'])) {
+    if (want('16')) {
+      await stand('cargo', 0);
+      await press('cargo-hatch');
+    }
+    await stand('cockpit', Math.PI);
+    await wait(500);
+    await press('cockpit-pilot');
+    await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin.sitting === 'cockpit-pilot');
+    await closePanel(page);
+    await press('cockpit-burn');
+    const phase = (name) => page.waitForFunction((target) => window.herdrWorld.voyage.drive().phase === target,
+      name, { timeout: 120000, polling: 20 });
+    if (needs(['29', '30', '32'])) {
+      await phase('jump');
+      await wait(1600);
+      await key(page, 'Escape');
+      await inRoom('32', { feet: 'cockpit', at: [-1.51, K + 1.62, 0.73], look: [-0.08, K + 1.49, -0.98], fov: 68 });
+      await inRoom('29', { feet: 'ops', at: [-0.71, O + 1.47, 0.76], look: [0, O + 2.06, -1.71], fov: 68 });
+      await inRoom('30', { feet: 'ops', at: [-0.67, O + 1.6, 1.42], look: [0.81, O + 1.31, -0.52], fov: 71 });
+    }
+    if (needs(['11', '15', '16'])) {
+      await phase('orbit');
+      await closePanel(page);
+    }
+    const parts = (part) => page.waitForFunction((name) => {
+      const value = window.herdrWorld.pinOrbit?.userData.parts?.[name];
+      return name === 'cargoLid' ? value?.rotation.x < -2 : value?.visible && value.position.z > 0.46;
+    }, part, { timeout: 8000, polling: 'raf' });
+    if (want('15')) {
+      await liveHull('15', { eye: [1.88, 14.70, -4.12], look: [-0.12, 15.32, -1.98], fov: 47, nose: 'right', roll: 0.21, season: 2 }, async () => {
+        await press('ops-pdc');
+        await parts('torpedo');
+      });
+    }
+    if (want('16')) {
+      await liveHull('16', { eye: [-0.10, 4.85, 5.15], look: [0.52, 6.66, 1.76], fov: 47 }, () => parts('cargoLid'));
+    }
+    if (want('11')) {
+      await stand('cockpit', Math.PI);
+      await aim({ at: HELM.eye, look: HELM.look, fov: 61 });
+      await size('11');
+      await press('cockpit-nav');
+      await phase('jump');
+      const descentAt = await evalIn(() => window.herdrWorld.voyage.drive().t + 8.78);
+      await page.waitForFunction((at) => window.herdrWorld.voyage.drive().t >= at, descentAt, { polling: 'raf' });
+      await k.snap(path.join(OUT, '11-descent-cameras.png'));
+      await free();
+      await page.waitForFunction(() => window.herdrWorld.voyage.report().watch === 'approach');
+      await wait(475);
+      const descent = await capture('11', true);
+      await page.waitForFunction(() => {
+        const wake = window.herdrWorld.voyage.scene()?.getObjectByName('epstein-descent-wake');
+        const gear = wake?.parent.children.find((piece) => piece.userData.gear);
+        return gear?.visible && gear.scale.x > 0.36;
+      }, null, { timeout: 8000, polling: 'raf' });
+      await k.snap(path.join(OUT, '11-gear-deploying.png'));
+      await phase('land');
+      await k.snap(path.join(OUT, '11-berth-settle.png'));
+      writePair('11', descent);
+      await phase('docked');
+      await closePanel(page);
+      const stillSeated = await evalIn(() => !!window.herdrWorld.voyage.report().cabin.sitting);
+      if (stillSeated) await key(page, 'Escape');
+      await key(page, 'Escape');
+      await until(page, (r) => !r.inRoom, 8000);
+      const berthView = hullView({ eye: [-14, 2.2, -20], look: [-1.8, 6.1, 0], fov: 48 });
+      await k.pin(berthView);
+      await k.snap(path.join(OUT, '11-berthed.png'));
+      await k.pin(null);
+    }
+  }
+  console.log('taken', taken.sort().join(','));
+};

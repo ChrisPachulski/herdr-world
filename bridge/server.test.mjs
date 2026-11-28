@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
+import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -545,4 +545,23 @@ test('the paste folder is made when it is not there yet', () => {
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+// 2026-11-27: one empty snapshot from a busy Herdr took a machine offline with every space on it,
+// and the owner in orbit was told the space was gone.
+test('one bad answer from a machine that just answered keeps its spaces and asks again soon', () => {
+  const rate = { local: 2000, remote: 4000, retry: 30000 };
+  const machine = { online: true, lastSeen: 100000, source: { kind: 'local' }, workspaces: [{ id: 'w4K' }] };
+  const after = failed(machine, 'Unexpected end of JSON input', 105000, rate);
+  assert.equal(after.online, undefined);
+  assert.equal(after.workspaces, undefined);
+  assert.equal(after.nextPoll, 107000);
+});
+
+test('a machine with no good answer for FLAKE ms goes offline and empties', () => {
+  const rate = { local: 2000, remote: 4000, retry: 30000 };
+  const machine = { online: true, lastSeen: 100000, source: { kind: 'remote' }, workspaces: [{ id: 'w4K' }] };
+  const after = failed(machine, 'no answer in time', 100000 + FLAKE, rate);
+  assert.deepEqual(after, { online: false, error: 'no answer in time', workspaces: [], nextPoll: 100000 + FLAKE + 30000 });
+  assert.equal(failed({ online: false, lastSeen: null }, 'down', 5, rate).online, false);
 });
