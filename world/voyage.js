@@ -265,19 +265,22 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
 
   // Put the ship and the camera on the path. `late` is how much of the arrival is still to
-  // come, from 1 to 0: the ship runs in from behind, drawn out long, and the camera closes up.
+  // come, from 1 to 0: the ship runs in from behind and the camera closes up.
   const offset = new THREE.Vector3();
   const gazeAt = new THREE.Vector3();
-  function ride(seconds, late = 0, swing = 0) {
+  function ride(seconds, late = 0, swing = 0, leaving = false) {
     const craft = ship.craft;
-    craft.position.copy(path.at).addScaledVector(path.heading, -900 * late ** 2);
-    craft.quaternion.copy(facing(path.heading, ship.upright));
+    const sublight = flightOf().hangarStyle === 'sublight';
+    const run = sublight ? (leaving ? 1 : -1) * ship.span * 9 : -900;
+    if (sublight) cruise();
+    else craft.quaternion.copy(facing(path.heading, ship.upright));
+    craft.position.copy(path.at).addScaledVector(path.heading, run * late ** 2);
     if (inside() && vanishes()) {
       tumble(craft, seconds);                       // the TARDIS hangs upright and turns slowly, as it does in space
       beacon(craft.userData.parts, seconds, 0.5);   // its lamp flashing slowly
     }
     else if (ship.spins) craft.rotateY(seconds * 1.3);
-    const stretch = 1 + 14 * late ** 3;
+    const stretch = sublight ? 1 : 1 + 14 * late ** 3;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
     // `swing` turns the camera round the ship about the path's axis, the view turning with it.
     offset.copy(path.gaze).multiplyScalar(-(6 + ship.span * 1.3) - 70 * late).addScaledVector(path.n, 1.2 + ship.span * 0.28);
@@ -881,7 +884,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         drive.flight = p;
         drive.shake = 0.35 * p * p;
         circle(dt);
-        ride(seconds, Math.max(0, (p - 0.45) / 0.55) ** 2);
+        ride(seconds, Math.max(0, (p - 0.45) / 0.55) ** 2, 0, true);
         if (p === 1) {
           ship.craft.scale.set(1, 1, 1);
           jump();
