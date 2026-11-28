@@ -36,10 +36,27 @@ export function thrust(drive = {}) {
 export function wash(drive = {}) {
   const phase = drive.phase ?? 'docked';
   if (phase !== 'lift' && phase !== 'land') return 0;
-  return 1 - clamp(drive.flight ?? 0);
+  const height = clamp(drive.flight ?? 0);
+  return Math.min(1, height / 0.14) * (1 - height);
 }
 
 // Every frame aboard: set the hull's engines to the burn, and its repulsors to the wash.
 export function engines(parts, drive = {}) {
   burn(parts, thrust(drive), wash(drive));
+}
+
+// The exterior spectator sees the same two drives when the hangar runs the actual sortie.
+export function exteriorBurn(parts, strength, state = 'docked', progress = 0, seconds = 0) {
+  const hull = parts?.ramp?.parent;
+  if (hull) hull.rotation.z = state === 'outbound' || state === 'inbound' ? 0.10 * Math.sin(seconds * 1.1) : 0;
+  if (state === 'docked') {
+    const ajar = parts?.ramp?.rotation.x > 0.02 ? 1 : 0;
+    engines(parts, { ajar });
+    return;
+  }
+  const phase = { lifting: 'lift', landing: 'land' }[state];
+  const flight = state === 'landing' ? 1 - progress : progress;
+  const away = state === 'jumping' || state === 'charging' || state === 'outbound' || state === 'arriving';
+  const level = away ? 1 : phase ? thrust({ phase, flight }) : restBurn + (1 - restBurn) * clamp(strength);
+  burn(parts, level, wash({ phase, flight }));
 }
