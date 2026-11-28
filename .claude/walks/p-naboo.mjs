@@ -1,110 +1,87 @@
-// Matched shots of the Naboo royal starship as it is: for each frame of the reference board
-// (refs/naboo/board.md), the camera put where it best matches that frame's view of our ship, and a
-// pair made of the frame (left) and our shot (right), the same height. Outside, the camera orbits
-// the berthed hull at the frame's angle, with whatever of the hangar stands in the line of sight
-// hidden; for a frame taken in flight the hangar is hidden altogether against the frame's sky and
-// the landing legs with it, as they fold away in flight. The ramp's frames are shot from the porch
-// once the ramp is down. Inside, the owner walks up the ramp, is stood in the room the frame was
-// taken in, and the camera is held where the frame's camera stands, looking where it looks; the
-// view out through the windscreen is shot in orbit.
-//
-//   PORT=<port> UNCAP=1 node run.mjs "" p-naboo.mjs <ours dir>
-//
-// ONLY=<n,n,...> shoots only those frames.
-//
-// The ship's own code is untouched; the camera is held by wrapping the page's render, in this page
-// only. If no bridge berths a Naboo starship, one is berthed in this page only (w-naboo.mjs). Pairs
-// go to PAIRS (default ../pairs beside this rig), the frames are read from REFS (default
-// ../../refs/naboo).
+// Reference-board cameras for the Naboo Royal Starship. Static views use the test berth.
+// Motion views follow the live sortie between the helm's takeoff and return controls.
+// ONLY=<frame,frame,...> selects a subset. REFS and PAIRS can override the input and output folders.
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { rep, walkTo, route, until, board, closePanel } from './common.mjs';
-import { docked } from './w-naboo.mjs';
+import { rep, until } from './common.mjs';
+import { docked, closePanel } from './w-naboo.mjs';
 
 const SHIP = 'naboo';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REFS = process.env.REFS || path.join(HERE, '..', '..', 'refs', SHIP);
 const PAIRS = process.env.PAIRS || path.join(HERE, '..', 'pairs');
-const { CAB_FLOOR: C, THRESHOLD } = await import(path.join(process.env.LANE, 'world/ships/naboo/plan.js'));
-const SILL = THRESHOLD.ship[2];
+const { TARGET_HELM } = await import(path.join(process.env.LANE, 'world/ships/naboo/plan.js'));
 const W = 1280;                                                     // the shots' size: the frames' 2.35 to 1
 const H = 545;
-const SPACE = '#050608';
 
-// Outside, in the hull's coordinates (+z the nose, +x port, the deck y = 0; the body from z -12.4
-// to 13.9, its roof 5.6 high at the dome; the nacelles' axes at x 6.2, y 3.55, z -0.9 to -9.75).
-// The board's "near side" is taken as port, so a profile with the nose to the left is shot from +x.
-// `sky` hides the hangar and sets the background, for a frame taken in flight, and folds the legs;
-// `up` is the camera's up for a view straight down.
+// Exterior camera points are in hull metres, with +z at the nose.
 const OUTSIDE = [
-  { n: '01', eye: [12, 9, 24], look: [0, 3.5, -1], fov: 40 },
-  { n: '02', eye: [6.5, 4.6, 17], look: [0.5, 3.6, 0], fov: 50 },
-  { n: '07', eye: [3.2, 1.0, -6], look: [-1.0, 2.6, 5], fov: 72 },
-  { n: '08', eye: [1.6, 6.3, -5.4], look: [0, 5.0, -1.5], fov: 55, sky: SPACE },
-  { n: '09', eye: [7.6, 0.35, 7.0], look: [1.8, 3.0, -2.5], fov: 52 },
-  { n: '10', eye: [26, -6, 4], look: [0, 3.6, -0.5], fov: 34, sky: '#A9C6E4' },
-  { n: '11', eye: [44, 6, 1], look: [0, 3.8, 1], fov: 34, sky: '#B4BCB2' },
-  { n: '12', eye: [-7, 9, -34], look: [0, 3.6, -5], fov: 30, sky: SPACE },
-  { n: '13', eye: [-34, 16, 38], look: [0, 3.6, 0], fov: 34, sky: SPACE },
-  { n: '14', eye: [0, 3.6, -44], look: [0, 3.6, 0], fov: 24, sky: SPACE },
+  { n: '05', eye: [19, 8.2, 19], look: [0, 2.3, 0.5], fov: 33 },
+  { n: '07', eye: [0, 25, 1], look: [0, 2.8, 1], fov: 41, up: [-1, 0, 0], sky: '#0A0C12' },
+  { n: '08', eye: [7.1, 3.1, 3.9], look: [4.65, 2.45, -1.9], fov: 51 },
+  { n: '09', eye: [3.4, 0.42, 5.65], look: [0.15, 2.12, -3.6], fov: 58 },
+  { n: '11', eye: [-0.8, 5.7, -4.5], look: [-4.25, 2.53, -4.85], fov: 55 },
 ];
 
-// Outside with the ramp down, shot from the porch once it has come down; the same coordinates.
 const RAMP = [
-  { n: '03', eye: [42, 1.8, 0.5], look: [0, 0.8, 0.5], fov: 38 },
-  { n: '04', eye: [30, 9, 0.5], look: [0, 2.6, 0.5], fov: 40 },
-  { n: '05', eye: [7, 36, 1], look: [0, 3, 1], fov: 46, up: [-1, 0, 0] },
-  { n: '06', eye: [8, 2.2, 7], look: [6.2, 3.55, -1], fov: 50 },
-  { n: '15', eye: [3.0, 0.4, 8.0], look: [0, 2.2, 3.5], fov: 60 },
-  { n: '16', eye: [2.8, 1.25, 11.0], look: [0, 1.3, 3.2], fov: 48 },
-  { n: '17', eye: [5.2, 1.3, 12.0], look: [0.8, 1.4, 3.8], fov: 56 },
+  { n: '01', eye: [24, 2.6, 0.6], look: [0, 1.97, 0.5], fov: 31 },
+  { n: '16', eye: [-3.25, 1.16, 9.4], look: [-0.35, 1.14, 3.3], fov: 48 },
+  { n: '17', eye: [-4.7, 1.23, 9.2], look: [-0.55, 1.12, 4.2], fov: 53 },
+  { n: '18', eye: [2.0, 0.55, 6.7], look: [0, 1.59, 1.8], fov: 56 },
 ];
 
-// Inside, in the room's coordinates (the main deck y = 0, the cockpit's floor C). `stand` is where
-// the feet are put, facing the way the shot looks, so the room's zones (the throne room through its
-// arch) are drawn as from there; `act` works a control first.
-// The cockpit's aft wall is at z 7.7 with the lift's doorway in it at x 2.3, the seats' eyes at z 11,
-// the pilot's to port (+x); the throne room runs from its doors at z -8 aft to the dais at z -16.
-const MISSING = {
-  '31': 'no crew console desks or curved corridor; nearest the tech station and the throne room arch',
-  '32': 'no console desk or lit closet; nearest the tech station',
-  '33': 'no console desk with its ceiling arm; nearest the tech station',
-  '34': 'no blue-lit panel bays; nearest the hyperdrive generator raised',
-  '35': 'no storage bay; nearest the royal cases in the hold',
-  '36': 'no storage bay; nearest the royal cases in the hold',
-  '37': 'no storage bay or pods; nearest the royal cases in the hold',
-  '38': 'no dim passage; nearest the throne room doors from the hold',
-  '39': 'no lift shaft room; nearest the droid elevator tubes, raised',
-};
+const OUTBOUND = [
+  { n: '03', state: 'lifting', t: 0.72, eye: [11.5, 4.9, 26], look: [0, 2.35, 1.9], fov: 33 },
+  { n: '04', state: 'lifting', t: 0.98, eye: [10, 1.05, 8.0], look: [0.7, 2.3, -2.9], fov: 56 },
+  { n: '10', state: 'lifting', t: 1.33, eye: [9, -1.9, 0.5], look: [0.5, 1.84, -3.6], fov: 57 },
+  { n: '12', state: 'lifting', t: 2.25, eye: [39, 3.3, -4.3], look: [0, 2.3, 0.7], fov: 24 },
+  { n: '13', state: 'outbound', t: 1.75, eye: [-51, 12, -6.6], look: [0, 2.4, 0.5], fov: 22 },
+  { n: '14', state: 'jumping', t: 0.045, eye: [5.0, 4.9, -35], look: [0, 2.45, -5.0], fov: 24 },
+  { n: '15', state: 'jumping', t: 0.25, eye: [12, 9.0, -59], look: [0, 2.65, -3.5], fov: 22 },
+];
+
+const INBOUND = [
+  { n: '06', state: 'landing', t: 0.96, eye: [14, 8.5, 25], look: [0, 2.4, 0.9], fov: 34 },
+  { n: '02', state: 'landing', t: 1.88, eye: [14, 10.4, 27], look: [0, 2.1, 1.1], fov: 32 },
+];
+
+// Inside, in the room's coordinates (the main deck y = 0 throughout: the cockpit, the lobby and the
+// throne room are aft of the ramp's head along the middle line, z falling toward the tail; the hold,
+// the hyperdrive bay, the corridor and the storage bay forward and to starboard, x falling). `stand`
+// is where the feet are put, facing the way the shot looks, so the room's zones are drawn as from
+// there; `act` works a control first.
 const INSIDE = [
-  { n: '18', stand: [0, C, 9.4], eye: [0.2, C + 1.5, 12.2], look: [0.9, C + 1.45, 7.7], fov: 62 },
-  { n: '19', stand: [0, C, 9.4], eye: [-0.3, C + 1.55, 12.15], look: [1.4, C + 1.5, 7.7], fov: 66 },
-  { n: '20', stand: [0, C, 9.4], eye: [0, C + 1.45, 12.3], look: [1.0, C + 1.3, 7.7], fov: 58 },
-  { n: '21', stand: [0, C, 9.4], eye: [-0.4, C + 1.4, 12.2], look: [1.4, C + 1.3, 7.7], fov: 56 },
-  { n: '22', stand: [0, C, 9.4], eye: [0.6, C + 1.35, 9.6], look: [-2.05, C + 0.9, 9.2], fov: 52 },
-  { n: '23', stand: [0, C, 9.4], eye: [0, C + 1.45, 12.55], look: [0.1, C + 1.05, 10.4], fov: 54 },
-  { n: '25', stand: [0, C, 9.4], eye: [0.25, C + 1.8, 10.2], look: [0.6, C + 1.7, 14], fov: 56 },
-  { n: '26', stand: [0, C, 9.4], part: 'naboo-scope', from: [0.05, 0.42, -0.3], fov: 40 },
-  { n: '27', stand: [0, 0, -12.5], eye: [1.6, 1.6, -15.4], look: [-0.4, 1.4, -8.0], fov: 62 },
-  { n: '29', stand: [0, 0, -12.5], eye: [0.0, 1.45, -13.2], look: [0, 1.35, -16.3], fov: 50 },
-  { n: '30', stand: [0, 0, -12.5], eye: [-2.4, 1.7, -14.2], look: [1.2, 2.1, -8.6], fov: 64 },
-  { n: '28', stand: [0, 0, -12.5], eye: [-2.6, 1.55, -9.4], look: [0.6, 1.2, -14.6], fov: 62, act: 'throne-holo', settle: 2600 },
-  { n: '31', stand: [0, 0, -1.5], eye: [1.6, 1.6, -1.2], look: [-2.4, 1.3, -7.6], fov: 60 },
-  { n: '32', stand: [0, 0, -1.5], eye: [0.4, 1.6, -1.6], look: [-3.15, 1.2, -4.6], fov: 58 },
-  { n: '33', stand: [0, 0, -1.5], eye: [-1.4, 1.5, -2.9], look: [-3.15, 1.2, -4.4], fov: 52 },
-  { n: '34', stand: [0, 0, -1.5], eye: [-0.2, 1.6, -2.0], look: [-2.15, 0.8, -4.2], fov: 54, act: 'hold-hyperdrive', settle: 4000 },
-  { n: '35', stand: [0, 0, -1.5], eye: [0.9, 1.6, -3.8], look: [-2.8, 0.7, -7.2], fov: 58 },
-  { n: '36', stand: [0, 0, -1.5], eye: [-1.2, 1.3, -5.6], look: [-2.8, 0.6, -7.2], fov: 50 },
-  { n: '37', stand: [0, 0, -1.5], eye: [-1.4, 1.0, -5.4], look: [-2.8, 0.4, -7.4], fov: 56 },
-  { n: '38', stand: [0, 0, -1.5], eye: [0.3, 1.65, -4.4], look: [0, 1.6, -8.0], fov: 54 },
-  { n: '39', stand: [0, 0, -1.5], eye: [0.95, 1.2, -2.0], look: [0, 2.8, -3.0], fov: 66, act: 'hold-droid-lift', settle: 5000 },
+  { n: '19', stand: [0, 0, -1.9], eye: [0, 1.4, 0.2], look: [0.4, 1.3, -4.1], fov: 62 },
+  { n: '20', stand: [0, 0, -1.9], eye: [-1.4, 1.35, 0.0], look: [0.3, 1.2, -3.2], fov: 55 },
+  { n: '21', stand: [0, 0, -1.9], eye: [0, 1.45, 0.3], look: [-1.0, 1.3, -4.0], fov: 58 },
+  { n: '22', stand: [0, 0, -1.9], eye: [0.15, 1.54, 0.92], look: [0.05, 1.02, -0.72], fov: 58 },
+  { n: '23', stand: [0, 0, -1.9], eye: [0.3, 1.4, -1.0], look: [0.8, 1.9, 1.7], fov: 54 },
+  { n: '25', stand: [0, 0, -1.9], eye: [0, 1.8, -2.2], look: [0.6, 1.7, 1.7], fov: 56 },
+  { n: '26', stand: [0, 0, -1.9], part: 'naboo-scope', from: [0.05, 0.42, -0.3], fov: 40 },
+  { n: '27', stand: [0, 0, -1.9], part: 'naboo-side-display', from: [-1.12, 0.17, -0.12], fov: 37 },
+  { n: '28', stand: [0, 0, -9.0], eye: [0, 1.6, -5.6], look: [0, 1.3, -12.0], fov: 62 },
+  { n: '29', stand: [0, 0, -9.0], eye: [1.6, 1.6, -11.0], look: [-0.4, 1.4, -5.5], fov: 62, doorPose: true },
+  { n: '30', stand: [0, 0, -9.0], eye: [-2.6, 1.55, -6.4], look: [0.6, 1.2, -10.6], fov: 62, act: 'throne-holo', settle: 2600 },
+  { n: '31', stand: [0, 0, -9.0], eye: [0, 1.45, -9.4], look: [0, 1.35, -12.0], fov: 52 },
+  { n: '32', stand: [0, 0, -9.0], eye: [-2.4, 1.7, -10.6], look: [1.2, 2.1, -6.4], fov: 64 },
+  { n: '33', stand: [-1.9, 0, 2.52], eye: [-0.67, 1.56, 2.06], look: [1.7, 1.30, 4.66], fov: 69 },
+  { n: '34', stand: [-2.9, 0, 6.1], eye: [-2.23, 1.54, 5.74], look: [-4.43, 1.28, 6.88], fov: 58 },
+  { n: '35', stand: [2.4, 0, 8.0], eye: [1.9, 1.5, 9.5], look: [3.4, 1.0, 5.5], fov: 48 },
+  { n: '36', stand: [-6.27, 0, 5.81], eye: [-6.29, 1.51, 5.85], look: [-2.08, 1.20, 7.28], fov: 61 },
+  { n: '37', stand: [-1.9, 0, 4.6], eye: [-1.9, 1.5, 4.6], look: [-4.9, 1.2, 4.6], fov: 66, act: 'hold-hyperdrive', settle: 4000 },
+  { n: '38', stand: [-4.1, 0, 4.6], eye: [-4.07, 1.60, 4.72], look: [-5.39, 1.21, 3.83], fov: 54, act: 'hold-hyperdrive', settle: 4000 },
+  { n: '39', stand: [-6.5, 0, 4.0], eye: [-5.0, 1.6, 5.0], look: [-7.5, 1.0, 2.0], fov: 62 },
+  { n: '40', stand: [-6.5, 0, 4.0], eye: [-6.96, 1.49, 4.15], look: [-6.70, 1.27, 5.65], fov: 64 },
+  { n: '41', stand: [-2.8, 0, 5.6], eye: [-2.0, 1.4, 9.0], look: [-3.3, 0.8, 7.3], fov: 50 },
+  { n: '42', stand: [-7.0, 0, -10.0], eye: [-6.14, 1.49, -10.81], look: [-8.12, 0.94, -9.71], fov: 65 },
+  { n: '43', stand: [-7.0, 0, -9.0], eye: [-7.37, 1.41, -9.67], look: [-6.25, 1.09, -8.87], fov: 62 },
 ];
 
 // Through the windscreen, in orbit, from behind the seats.
 const ORBIT = [
-  { n: '24', eye: [0.35, C + 1.5, 11.6], look: [1.5, C + 1.8, 16], fov: 56 },
+  { n: '24', eye: [0.35, 1.5, -0.9], look: [1.5, 1.8, 4.0], fov: 50 },
 ];
 
 // Hide every HTML overlay: only the world's canvas is in the picture.
@@ -119,21 +96,22 @@ const pin = (page, view) => page.evaluate(async (v) => {
   const w = window.herdrWorld;
   const { camera, renderer, voyage } = w;
   w.pinned = v;
-  // A frame taken in flight shows the engines at full burn, as they burn once the ship flies: the
-  // hull's own burn() is put on its parts before each picture, after the berth's idle has set them.
-  if (v?.burn != null && !w.nbBurn) {
-    const src = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/ships\/naboo\/hull\.js(\?|$)/.test(n));
-    if (src) w.nbBurn = (await import(src)).burn;
-  }
   if (w.pinWrapped) return;
   w.pinWrapped = true;
   const place = () => {
     const p = w.pinned;
     if (!p) return;
     const V = camera.position.constructor;
-    camera.position.set(...p.eye);
+    const eye = new V(...p.eye);
+    const look = new V(...p.look);
+    if (p.follow) {
+      const hull = w.nbCraft.userData.hull;
+      hull.localToWorld(eye);
+      hull.localToWorld(look);
+    }
+    camera.position.copy(eye);
     camera.up.set(...(p.up ?? [0, 1, 0]));
-    camera.lookAt(new V(...p.look));
+    camera.lookAt(look);
     camera.up.set(0, 1, 0);
     if (camera.fov !== p.fov) {
       camera.fov = p.fov;
@@ -148,34 +126,23 @@ const pin = (page, view) => page.evaluate(async (v) => {
   };
   const render = renderer.render.bind(renderer);
   renderer.render = (scene, cam) => {
-    if (cam === camera) place();
-    // Stood on the lowered ramp the owner counts as aboard and the world draws the rooms; a frame
-    // of the hull from outside draws the hangar's scene instead, the ramp down in it.
-    let shown = null;
-    if (cam === camera && w.pinned?.hangar && scene !== w.scene) {
-      scene = w.scene;
-      scene.traverse((o) => {
-        if (!shown && o.userData?.parts?.burns) shown = o;
-      });
-      const was = shown?.visible;
-      if (shown) shown.visible = true;
-      const done = render(scene, cam);
-      if (shown) shown.visible = was;
-      if (w.grab) {
-        const take = w.grab;
-        w.grab = null;
-        take(renderer.domElement.toDataURL('image/png'));
-      }
-      return done;
+    const motion = cam === camera ? w.nbMotion : null;
+    const next = motion?.views[0];
+    const track = next && w.sorties.track(motion.key);
+    const captureMotion = next && track?.state === next.state && track.t >= next.t;
+    if (captureMotion) w.pinned = { ...next, follow: true };
+    if (cam === camera) {
+      place();
+      // The hangar's own tick shows a sign or a fixture again between pictures: whatever was hidden for this view is hidden again before each draw.
+      if (w.pinned) for (const o of window.nbHidden ?? []) o.visible = false;
     }
-    if (cam === camera && w.pinned?.burn != null && w.nbBurn) {
-      let parts = null;
-      scene.traverse((o) => {
-        if (!parts && o.userData?.parts?.burns) parts = o.userData.parts;
-      });
-      if (parts) w.nbBurn(parts, w.pinned.burn, 0);
+    const done = render(captureMotion ? w.scene : scene, cam);
+    if (captureMotion) {
+      motion.files.push([next.n, renderer.domElement.toDataURL('image/png')]);
+      motion.views.shift();
+      w.pinned = null;
+      if (!motion.views.length) motion.done(motion.files);
     }
-    const done = render(scene, cam);
     // A picture asked for is read off the canvas straight after the world is drawn into it.
     if (cam === camera && w.grab) {
       const take = w.grab;
@@ -229,7 +196,7 @@ const clear = (page, view) => page.evaluate((v) => {
       window.nbHidden.push(o);
     }
     craft.traverse((o) => {
-      if ((o.userData.gear || o.userData.ground) && o.visible) {
+      if (((o.userData.gear && !v.legs) || o.userData.ground) && o.visible) {
         o.visible = false;
         window.nbHidden.push(o);
       }
@@ -294,7 +261,9 @@ const fromPart = (page, view) => page.evaluate((v) => {
   const o = window.herdrWorld.voyage.scene().getObjectByName(v.part);
   if (!o) return null;
   o.updateWorldMatrix(true, true);
-  const p = o.getWorldPosition(o.position.clone());
+  o.geometry?.computeBoundingBox();
+  const bounds = o.geometry?.boundingBox;
+  const p = bounds ? o.localToWorld(bounds.getCenter(o.position.clone())) : o.getWorldPosition(o.position.clone());
   return { eye: [p.x + v.from[0], p.y + v.from[1], p.z + v.from[2]], look: [p.x, p.y, p.z], fov: v.fov };
 }, view);
 
@@ -312,7 +281,7 @@ function font() {
 
 // The pair for frame `n`: the frame and our shot, both 600 px high, side by side, each labelled
 // over its top.
-function pair(n, ours, missing) {
+function pair(n, ours) {
   const frames = path.join(REFS, 'frames');
   const ref = readdirSync(frames).find((f) => f.startsWith(`${n}-`));
   if (!ref || !existsSync(ours)) return null;
@@ -323,7 +292,7 @@ function pair(n, ours, missing) {
   const name = ref.replace(/\.jpg$/, '');
   execFileSync('magick', [
     '(', path.join(frames, ref), '-resize', 'x600', ...label(`reference ${name}`), ')',
-    '(', ours, '-resize', 'x600', ...label(missing ? `ours ${n}: MISSING, ${missing}` : `ours ${n}`), ')',
+    '(', ours, '-resize', 'x600', ...label(`ours ${n}`), ')',
     '-background', '#111111', '+append', '-quality', '88', out,
   ]);
   return out;
@@ -336,41 +305,16 @@ async function snap(page, dir, n) {
     window.herdrWorld.grab = done;
     setTimeout(() => done(null), 20000);
   }));
+  return saveShot(data, dir, n);
+}
+
+function saveShot(data, dir, n) {
   if (!data) throw new Error(`FAILED: no frame drawn for ${n} in 20 s`);
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${n}.png`);
   writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
   console.log(`shot ${file}`);
   return file;
-}
-
-// Lower the ramp from the porch as the owner does, by walking up into it, and stop there once it is
-// down; how far down it came.
-async function lower(page) {
-  const sill = [0, SILL - 1.0];
-  const steer = () => page.evaluate(([tx, tz]) => {
-    const f = window.herdrWorld.voyage.drive().feet;
-    f.yaw = Math.atan2(-(tx - f.x), -(tz - f.z));
-  }, sill);
-  await steer();
-  await page.keyboard.down('KeyW');
-  const t0 = Date.now();
-  let r = await rep(page);
-  try {
-    while (r.ajar < 0.99 && r.where === 'porch' && Date.now() - t0 < 20000) {
-      await steer();
-      await page.waitForTimeout(100);
-      r = await rep(page);
-    }
-  } finally {
-    await page.keyboard.up('KeyW');
-  }
-  // Standing still at the porch, the ramp finishes coming down.
-  while (r.ajar < 0.99 && Date.now() - t0 < 30000) {
-    await page.waitForTimeout(200);
-    r = await rep(page);
-  }
-  return `${r.ajar} ${r.where} ${r.view}`;
 }
 
 // Only the frames named in ONLY (a comma list of numbers), when it is set.
@@ -385,11 +329,11 @@ export default async ({ page, wait, press, evalIn }) => {
   await page.click('#enter-go').catch(() => {});
   await page.setViewportSize({ width: W, height: H });
   await wait(1500);
-  const outside = async (views, hangar = false) => {
+  const outside = async (views) => {
     for (const view of views) {
       const v = await toWorld(page, view);
-      const hidden = await clear(page, { ...v, sky: view.sky ?? null });
-      await pin(page, { ...v, burn: view.sky ? 1 : null, hangar });
+      const hidden = await clear(page, { ...v, sky: view.sky ?? null, legs: !!view.legs });
+      await pin(page, v);
       await bare(page);
       await wait(1400);
       console.log(view.n, 'hid', hidden);
@@ -399,24 +343,44 @@ export default async ({ page, wait, press, evalIn }) => {
     await pin(page, null);
   };
 
-  // Outside, the ramp shut.
   await outside(wanted(OUTSIDE));
 
-  // On the porch, the ramp lowered by walking up into it, then shot with it down.
-  const boarded = await board(page, wait, SHIP);
-  console.log('board', JSON.stringify(boarded));
-  console.log('ramp', await lower(page));
-  await outside(wanted(RAMP), true);
+  if (wanted(RAMP).length) {
+    const posed = await evalIn((id) => {
+      const { sorties } = window.herdrWorld;
+      const berth = sorties.list().find((entry) => entry.id === id && entry.state === 'docked');
+      const { craft } = sorties.craft(berth.key);
+      const { parts, spec, paint } = craft.userData;
+      const fittings = craft.getObjectByName('naboo-ramp-photography') ?? new craft.constructor();
+      if (!fittings.parent) {
+        fittings.name = 'naboo-ramp-photography';
+        craft.add(fittings);
+        spec.cockpit(fittings, paint, parts);
+      }
+      spec.interior.doors(1, parts);
+      return berth.key;
+    }, SHIP);
+    await outside(wanted(RAMP));
+    await evalIn((key) => {
+      const { craft } = window.herdrWorld.sorties.craft(key);
+      const { parts, spec } = craft.userData;
+      spec.interior.doors(0, parts);
+      craft.getObjectByName('naboo-ramp-photography').removeFromParent();
+    }, posed);
+  }
 
-  // Inside: up the ramp as the owner walks it.
-  await walkTo(page, [0, 0, SILL - 1.0], { label: 'in', where: 'room' });
-  await route(page, [[0, 0, 4.4], [0, 0, 2.4], [0, 0, 1.0]], { label: 'up', tol: 0.3 });
-  console.log('aboard', JSON.stringify(await rep(page)));
+  const aboard = wanted(INSIDE).length || wanted(OUTBOUND).length || wanted(INBOUND).length || wanted(ORBIT).length;
+  if (aboard) {
+    const dropped = await evalIn((id) => window.herdrWorld.voyage.drop(id, 'hold'), SHIP);
+    const room = await until(page, (r) => r.ship === SHIP && r.where === 'room', 60000);
+    if (!dropped || room.timedOut) throw new Error('Unable to board the ship for photography');
+  }
   for (const view of wanted(INSIDE)) {
     await pin(page, null);
     const v0 = view.part ? null : view;
     const facing = v0 ? Math.atan2(-(v0.look[0] - v0.eye[0]), -(v0.look[2] - v0.eye[2])) : Math.PI;
     const went = await evalIn(([at, yaw]) => window.herdrWorld.voyage.goTo(at, yaw), [view.stand, facing]);
+    if (!went) throw new Error(`No walkable camera anchor for frame ${view.n}`);
     await wait(600);
     if (view.act) {
       await press(view.act);
@@ -427,43 +391,76 @@ export default async ({ page, wait, press, evalIn }) => {
       console.log(`  ${view.n}: no part ${view.part}`);
       continue;
     }
+    if (view.doorPose) {
+      await press('throne-doors');
+      await page.waitForFunction(() => {
+        const leaf = window.herdrWorld.voyage.scene().getObjectByName('naboo-throne-leaf-1');
+        return leaf.visible && leaf.position.x < 0.025;
+      }, null, { timeout: 5000 });
+    }
     await pin(page, v);
     await closePanel(page);
     await bare(page);
-    await wait(1200);
+    if (view.doorPose) {
+      await press('throne-doors');
+      await page.waitForFunction(() => {
+        const leaf = window.herdrWorld.voyage.scene().getObjectByName('naboo-throne-leaf-1');
+        return leaf.visible && leaf.position.x > 0.31;
+      }, null, { timeout: 5000 });
+    } else await wait(1200);
     console.log(view.n, 'stood', went, JSON.stringify((await rep(page)).zone));
     made.push([view.n, await snap(page, dir, view.n)]);
     if (view.act === 'throne-holo') await press(view.act);
   }
 
-  // Through the windscreen in orbit: sit at the helm, the hyperdrive levers, and home again.
   const orbit = wanted(ORBIT);
-  if (orbit.length) {
+  const outbound = wanted(OUTBOUND);
+  const inbound = wanted(INBOUND);
+  if (orbit.length || outbound.length || inbound.length) {
     await pin(page, null);
-    await evalIn(([at]) => window.herdrWorld.voyage.goTo(at, Math.PI), [[0.75, C, 10.3]]);
-    await wait(600);
-    await press('cockpit-helm');
-    await wait(1800);
+    const key = await evalIn((id) => {
+      const w = window.herdrWorld;
+      const berth = w.sorties.list().find((entry) => entry.id === id && entry.state === 'docked');
+      w.nbCraft = w.sorties.craft(berth.key).craft;
+      return berth.key;
+    }, SHIP);
+    const motion = async (views) => {
+      if (!views.length) return;
+      const files = await evalIn(({ key, views }) => new Promise((done) => {
+        window.herdrWorld.nbMotion = { key, views, files: [], done };
+        setTimeout(() => done(window.herdrWorld.nbMotion?.files ?? []), 60000);
+      }), { key, views });
+      await evalIn(() => { window.herdrWorld.nbMotion = null; });
+      for (const [n, data] of files) made.push([n, saveShot(data, dir, n)]);
+      if (files.length !== views.length) {
+        const missed = views.filter((v) => !files.some(([n]) => v.n === n));
+        throw new Error(`Missed sortie frames ${missed.map((v) => v.n).join(', ')}`);
+      }
+    };
+    if (!await evalIn((at) => window.herdrWorld.voyage.goTo(at, Math.PI), TARGET_HELM.stand)) throw new Error('Unable to place the pilot');
+    if (!await press('cockpit-helm')) throw new Error('Unable to sit at the helm');
+    const seated = await until(page, (r) => r.sitting === 'cockpit-helm', 10000);
+    if (seated.timedOut) throw new Error('The helm seat did not engage');
     await closePanel(page);
-    console.log('seated', (await rep(page)).sitting);
-    await press('cockpit-hyperdrive');
+    await bare(page);
+    if (!await press('cockpit-hyperdrive')) throw new Error('Unable to launch from the helm');
+    await motion(outbound);
     const there = await until(page, (r) => r.phase === 'orbit', 150000);
-    console.log('orbit', there.phase);
-    await wait(2500);
+    if (there.timedOut) throw new Error('The sortie did not reach orbit');
+
     for (const view of orbit) {
       await pin(page, view);
-      await closePanel(page);
-      await bare(page);
       await wait(1200);
       made.push([view.n, await snap(page, dir, view.n)]);
     }
     await pin(page, null);
-    await press('cockpit-home');
+    if (!await press('cockpit-home')) throw new Error('Unable to return from orbit');
+    await motion(inbound);
     const home = await until(page, (r) => r.phase === 'docked', 150000);
-    console.log('home', home.phase);
+    if (home.timedOut) throw new Error('The sortie did not land');
   }
 
   // The pairs.
-  for (const [n, file] of made.sort((a, b) => a[0].localeCompare(b[0]))) console.log('pair', pair(n, file, MISSING[n] ?? null));
+  for (const [n, file] of made.sort((a, b) => a[0].localeCompare(b[0]))) console.log('pair', pair(n, file));
   console.log('taken', made.map(([n]) => n).sort().join(','));
 };

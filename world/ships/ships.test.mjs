@@ -35,13 +35,13 @@ import { build as arwingHudBuild, idle as arwingHudIdle, repaint as arwingHudRep
 import { LAYOUT as ARWING_COCKPIT_LAYOUT } from './arwing/cockpit.js';
 import { fire as arwingFire, LASERS as ARWING_LASERS } from './arwing/kit.js';
 import naboo from './naboo.js';
-import { THRESHOLD as NABOO_DOOR, CAB_FLOOR as NABOO_CAB, rampY as nabooRampY } from './naboo/plan.js';
+import { THRESHOLD as NABOO_DOOR, TARGET_HELM as NABOO_HELM, TARGET_LIFTS as NABOO_LIFTS, TARGET_FITTINGS as NABOO_FIT, RAMP_ROOM as NABOO_RAMP, RAMP_WAY as NABOO_RAMP_WAY, rampY as nabooRampY } from './naboo/plan.js';
 import * as nabooThrone from './naboo/throne.js';
 import * as nabooRamp from './naboo/ramp.js';
 import { HOLE as NABOO_HOLE, HINGE_Y as NABOO_HINGE, DOWN as NABOO_DOWN } from './naboo/hull.js';
 import * as nabooHold from './naboo/hold.js';
+import * as nabooCorridor from './naboo/corridor.js';
 import * as nabooCockpit from './naboo/cockpit.js';
-import { HELM as NABOO_HELM } from './naboo/plan.js';
 
 const check = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check.mjs');
 
@@ -82,8 +82,8 @@ test('a stride crosses each floor join in both directions without stopping or sl
     ['Invisible jet sill to seat', invisiblejet.interior.plan, IJ_SILL, [0.30, 3.0], [0.22, 3.0]],
     ['Arwing sill pad', arwing.interior.plan, ARWING_DECK, [1.30, 2.35], [0.70, 2.35]],
     ['Naboo ramp head into the hold', naboo.interior.plan, 0, [0.3, 1.35], [0.3, 1.7]],
-    ['Naboo throne room sill', naboo.interior.plan, 0, [0.2, -7.7], [0.2, -8.3]],
-    ['Naboo lift car sill', naboo.interior.plan, 0, [2.3, 6.0], [2.3, 6.5]],
+    ['Naboo throne room sill', naboo.interior.plan, 0, [0.2, -5.1], [0.2, -5.7]],
+    ['Naboo lift car sill', naboo.interior.plan, 0, [-2.3, 2.9], [-2.9, 2.9]],
   ];
   const missed = [];
   for (const [name, plan, level, a, b] of joins) {
@@ -1471,9 +1471,10 @@ test("a boost shoves the Arwing's cockpit forward 5 cm round the eye and lets it
   arwingRest();
 });
 
-test('the Naboo lift sets the owner down on the cockpit deck going up and the main deck going down, by way of the car', () => {
+test('the Naboo lift sets the owner down on the lower stop going down and the main deck going up, by way of the car', () => {
   const plan = naboo.interior.plan;
-  for (const [id, zone, y, from] of [['hold-lift-up', 'cockpit', NABOO_CAB, 0], ['cockpit-lift-down', 'hold', 0, NABOO_CAB]]) {
+  const [high, low] = [NABOO_LIFTS.owner.upper[1], NABOO_LIFTS.owner.lower[1]];
+  for (const [id, zone, y, from] of [['hold-lift-up', 'lower-lift', low, high], ['cockpit-lift-down', 'hold', high, low]]) {
     const { to } = naboo.interior.controls.find((control) => control.id === id);
     const at = standAt(plan, to.at[0], to.at[2], to.at[1], true);
     assert.equal(at?.zone, zone, id);
@@ -1503,12 +1504,14 @@ function nabooThroneRoom() {
   const zone = new THREE.Group();
   return { zone, own: nabooThrone.build({ zones: { throne: zone } }) };
 }
-const nabooThroneLeaves = (own) => own.leaves.map(({ group }) => group.position.x);
+const nabooThroneLeaves = (own) => own.leaves.map((leaf) => leaf.position.x);
+// The z of the throne room's doorway, where its leaves meet.
+const NABOO_THRONE_DOOR = nabooThrone.DOORWAYS[0].at[2];
 
 test('the Naboo throne room doors rest open, shut when worked, and open again for feet walking up to them', () => {
   const { own } = nabooThroneRoom();
   const doors = nabooThrone.controls.find((control) => control.id === 'throne-doors');
-  const far = { feet: { x: 0, y: 0, z: -12.0 } };
+  const far = { feet: { x: 0, y: 0, z: NABOO_THRONE_DOOR - 4 } };
   let t = 0;
   const frames = (seconds, drive) => {
     for (const end = t + seconds; t < end; t += 1 / 30) nabooThrone.idle(t, own, typeof drive === 'function' ? drive(t) : drive);
@@ -1519,37 +1522,38 @@ test('the Naboo throne room doors rest open, shut when worked, and open again fo
   doors.move(0.5, own, { on: true, count: 1 });
   frames(1.5, far);
   assert.ok(nabooThroneLeaves(own).every((x) => Math.abs(x) < 1e-6), `the leaves meet once shut: ${nabooThroneLeaves(own)}`);
-  assert.equal(doors.tip(), 'Throne room doors: open');
+  assert.equal(doors.tip(own), 'Throne room doors: open');
   const start = t;
-  frames(2.6, (now) => ({ feet: { x: 0, y: 0, z: -12.0 + Math.min(3.3, (now - start) * 1.5) } }));
+  frames(2.6, (now) => ({ feet: { x: 0, y: 0, z: NABOO_THRONE_DOOR - 4 + Math.min(3.3, (now - start) * 1.5) } }));
   assert.ok(nabooThroneLeaves(own).every((x) => Math.abs(x) > 0.99), `the leaves open for feet walking up: ${nabooThroneLeaves(own)}`);
-  assert.equal(doors.tip(), 'Throne room doors: close');
+  assert.equal(doors.tip(own), 'Throne room doors: close');
 });
 
 test('the Naboo throne room doors are never shut on someone standing in the doorway', () => {
   const { own } = nabooThroneRoom();
   const doors = nabooThrone.controls.find((control) => control.id === 'throne-doors');
-  for (let t = 0; t < 0.5; t += 1 / 30) nabooThrone.idle(t, own, { feet: { x: 0.2, y: 0, z: -8.1 } });
+  const sill = { feet: { x: 0.2, y: 0, z: NABOO_THRONE_DOOR - 0.1 } };
+  for (let t = 0; t < 0.5; t += 1 / 30) nabooThrone.idle(t, own, sill);
   doors.move(0, own, { on: true, count: 1 });
-  for (let t = 0.5; t < 2; t += 1 / 30) nabooThrone.idle(t, own, { feet: { x: 0.2, y: 0, z: -8.1 } });
+  for (let t = 0.5; t < 2; t += 1 / 30) nabooThrone.idle(t, own, sill);
   assert.ok(nabooThroneLeaves(own).every((x) => Math.abs(x) > 0.99));
 });
 
 test('the Naboo transmission is drawn once at nothing before the room is first seen, so working the projector never stops the room', () => {
-  const { own } = nabooThroneRoom();
+  const { zone, own } = nabooThroneRoom();
   let t = 0;
   const frame = () => { nabooThrone.idle(t, own, {}); t += 1 / 30; };
   frame();
   const parts = [...own.holo.warm];
-  assert.equal(parts.length, 9, 'the rim, the beam, the halo, the robe and the arms, the robe and the arms in depth, and their outlines');
-  assert.ok(parts.every((part) => { let shown = true; for (let o = part; o && o !== own.holo.man.group.parent; o = o.parent) shown &&= o.visible; return shown; }), 'all of it drawn');
-  assert.ok([own.holo.ghost, own.holo.line, own.holo.beam.material, own.holo.halo.material, own.holo.rim.material].every((m) => m.opacity === 0), 'at nothing');
+  assert.equal(parts.length, 4, 'the rim, the halo, the transmission and its pass in depth');
+  assert.ok(parts.every((part) => { let shown = true; for (let o = part; o && o !== zone; o = o.parent) shown &&= o.visible; return shown; }), 'all of it drawn');
+  assert.ok([own.holo.halo.material, own.holo.rim.material].every((m) => m.opacity === 0) && own.holo.uniforms.power.value === 0, 'at nothing');
   assert.equal(own.holo.light.intensity, 0);
   for (const part of parts) part.onAfterRender();
   frame();
   assert.equal(own.holo.warm.size, 0);
-  assert.equal(own.holo.man.group.visible, false);
-  assert.equal(own.holo.beam.visible, false);
+  assert.equal(own.holo.figure.visible, false);
+  assert.equal(own.holo.halo.visible, false);
   assert.equal(own.holo.rim.visible, false);
 });
 
@@ -1566,16 +1570,17 @@ test('the Naboo holoprojector is dark until worked, raises the transmission, and
   for (const part of [...own.holo.warm]) part.onAfterRender();   // the room has been drawn once
   frames(1);
   assert.equal(own.holo.light.intensity, 0);
-  assert.equal(own.holo.man.group.visible, false);
+  assert.equal(own.holo.figure.visible, false);
   holo.move(0, own, { on: true, count: 1 });
   frames(1);
-  assert.ok(own.holo.man.group.visible && own.holo.man.group.scale.y > 0.2 && own.holo.man.group.scale.y < 0.95, 'it rises from the feet up');
+  assert.ok(own.holo.figure.visible && own.holo.figure.scale.y > 0.2 && own.holo.figure.scale.y < 0.95, 'it rises from the feet up');
   frames(1.5);
-  assert.ok(Math.abs(own.holo.man.group.scale.y - 1) < 1e-9 && own.holo.light.intensity > 0, 'life-size and lit');
-  assert.ok(own.holo.ghost.blending === THREE.NormalBlending && own.holo.ghost.alphaMap && own.holo.ghost.opacity > 0, 'blue over the pale room, not added to it');
+  assert.ok(Math.abs(own.holo.figure.scale.y - 1) < 1e-9 && own.holo.light.intensity > 0, 'life-size and lit');
+  const ghost = own.holo.signal.material;
+  assert.ok(ghost.blending === THREE.NormalBlending && ghost.transparent && own.holo.uniforms.power.value > 0, 'blue over the pale room, not added to it');
   holo.move(0, own, { on: false, count: 2 });
   frames(2.5);
-  assert.equal(own.holo.man.group.visible, false);
+  assert.equal(own.holo.figure.visible, false);
   assert.equal(own.holo.light.intensity, 0);
   frames(1, { cloister: true });
   const pulses = [];
@@ -1629,7 +1634,7 @@ test('the Naboo ramp swings down on the hull to rest its lip on the deck, its la
     assert.ok(strip.visible && rods.every((rod) => rod.visible), `lit and on its rams at ${ajar}`);
     for (const foot of feet) {
       const local = ramp.worldToLocal(foot.position.clone());
-      assert.ok(Math.abs(local.z - 4.0) < 0.02 && Math.abs(local.y + 0.06) < 0.02, `a ram's foot stays on the ramp at ${ajar}: ${local.toArray()}`);
+      assert.ok(Math.abs(local.z - 3.97) < 0.02 && Math.abs(local.y + 0.06) < 0.02, `a ram's foot stays on the ramp at ${ajar}: ${local.toArray()}`);
     }
   }
   assert.ok(Math.abs(ramp.rotation.x - NABOO_DOWN) < 1e-9);
@@ -1637,34 +1642,35 @@ test('the Naboo ramp swings down on the hull to rest its lip on the deck, its la
   assert.ok(Math.abs(lip.y) < 0.05, `its lip rests on the deck: ${lip.y}`);
 });
 
-test('the Naboo lift carries the owner in the car, both cars together under their feet, the doors behind shut and the far ones opening only on arrival', () => {
-  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
+test('the Naboo lift carries the owner in the car, both cars together under their feet, the doors shut behind them and opening again only on arrival', () => {
+  stubCanvas();
   const parts = naboo.interior.build(new THREE.Scene(), {});
   const own = parts.cockpit;
-  const up = naboo.interior.controls.find((control) => control.id === 'hold-lift-up');
-  assert.equal(up.to.how, 'climb', 'a climb: no veil over the page');
-  assert.ok(up.to.turn, 'the body comes round to the far doors on the way');
-  const ride = up.to.seconds / up.seconds;                                  // the share of the move the climb takes
-  const feet = { x: up.to.at[0], y: 0, z: up.to.at[2] };
+  const down = naboo.interior.controls.find((control) => control.id === 'hold-lift-up');
+  const [high, low] = [NABOO_LIFTS.owner.upper[1], NABOO_LIFTS.owner.lower[1]];
+  assert.equal(down.to.how, 'climb', 'a climb: no veil over the page');
+  assert.ok(down.to.turn, 'the body comes round to the doors on the way');
+  const ride = down.to.seconds / down.seconds;                              // the share of the move the climb takes
+  const feet = { x: down.to.at[0], y: high, z: down.to.at[2] };
   const drive = { phase: 'docked', feet, sessions: [] };
   const open = (car, end) => Math.abs(car.leaves[end][0].position.x);
   const step = (p, y = feet.y) => {
     feet.y = y;
-    up.move(p, parts, { on: true, count: 1 });
-    naboo.idle(p * up.seconds, {}, {}, parts, drive);
+    down.move(p, parts, { on: true, count: 1 });
+    naboo.idle(p * down.seconds, {}, {}, parts, drive);
     return own.cars.map((car) => ({ y: car.group.position.y, aft: open(car, 'aft'), fore: open(car, 'fore') }));
   };
-  assert.ok(step(0.001, 0)[0].aft > 0.4, 'the aft doors stand open as the ride begins');
-  for (const [p, y] of [[ride * 0.3, 0.4], [ride * 0.6, 1.3], [ride * 0.999, NABOO_CAB], [ride + (1 - ride) / 2, NABOO_CAB]]) {
+  assert.ok(step(0.001, high)[0].fore > 0.4, 'the doors stand open as the ride begins');
+  for (const [p, y] of [[ride * 0.3, -0.4], [ride * 0.6, -1.3], [ride * 0.999, low], [ride + (1 - ride) / 2, low]]) {
     const [hold, deck] = step(p, y);
     assert.deepEqual(hold, deck, 'the two cars stay together');
     if (p < ride) assert.ok(Math.abs(hold.y - y) < 1e-9, `the car's floor is under the feet at ${y}`);
   }
-  const rising = step(ride * 0.6, 1.3)[0];
-  assert.ok(rising.aft === 0 && rising.fore === 0, 'both doors shut while it climbs');
-  assert.equal(step(ride * 0.999, NABOO_CAB)[0].fore, 0, 'the forward doors are still shut as it arrives');
-  const there = step(1, NABOO_CAB);
-  assert.ok(there[1].fore > 0.4 && there[1].y === NABOO_CAB, 'and open once the car has arrived');
+  const sinking = step(ride * 0.6, -1.3)[0];
+  assert.ok(sinking.aft === 0 && sinking.fore === 0, 'its doors shut while it travels');
+  assert.equal(step(ride * 0.999, low)[0].fore, 0, 'the doors are still shut as it arrives');
+  const there = step(1, low);
+  assert.ok(there[1].fore > 0.4 && there[1].y === low, 'and open once the car has arrived');
 });
 
 test('every pane of the Naboo windscreen is a window', () => {
@@ -1697,7 +1703,7 @@ test('from the Naboo pilot\'s seat the yoke, the scope behind it and the hyperdr
     }
     return best?.id;
   };
-  assert.equal(struck('naboo-yoke-pilot-bar'), 'cockpit-yoke');
+  assert.equal(struck('naboo-yoke-frame'), 'cockpit-yoke');
   assert.equal(struck('naboo-scope'), 'cockpit-scope');
   assert.equal(struck('naboo-hyperdrive-levers'), 'cockpit-hyperdrive');
   for (const id of ['cockpit-helm', 'cockpit-copilot']) {
@@ -1709,12 +1715,12 @@ test('from the Naboo pilot\'s seat the yoke, the scope behind it and the hyperdr
 
 test('from the Naboo pilot\'s seat the glass of every pane is clear, nothing of the dash or the room standing across it', () => {
   stubCanvas();
-  const zones = { cockpit: new THREE.Group(), hold: new THREE.Group() };
+  const zones = { cockpit: new THREE.Group(), hold: new THREE.Group(), 'lower-lift': new THREE.Group() };
   nabooCockpit.build({ zones });
   zones.cockpit.updateMatrixWorld(true);
   const eye = new THREE.Vector3(...NABOO_HELM.eye);
   const solid = [];
-  zones.cockpit.traverse((child) => { if (child.isMesh && !child.isSprite && child.name !== 'naboo-cockpit-telltales') solid.push(child); });
+  zones.cockpit.traverse((child) => { if (child.isMesh && !child.isSprite) solid.push(child); });
   const panes = solid.filter((child) => child.name.startsWith('naboo-windscreen-'));
   assert.equal(panes.length, 6);
   // Every corner of each pane, drawn halfway in toward the pane's middle, is looked at: the mullions
@@ -1732,27 +1738,45 @@ test('from the Naboo pilot\'s seat the glass of every pane is clear, nothing of 
   }
 });
 
-test('the Naboo lift shaft stays inside its own walls: none of it reaches into the hold aft of the forward wall or into the cockpit forward of the deck\'s aft end', () => {
+test('the Naboo lift shaft stays inside its own walls: none of it rises through the main deck into the hold, or reaches past the car it carries', () => {
   stubCanvas();
-  const zones = { cockpit: new THREE.Group(), hold: new THREE.Group() };
+  const zones = { cockpit: new THREE.Group(), hold: new THREE.Group(), 'lower-lift': new THREE.Group() };
   nabooCockpit.build({ zones });
-  for (const [zone, name, ok] of [[zones.hold, 'hold', (z) => z > 6.2 - 1e-6], [zones.cockpit, 'cockpit', (z, y) => z < 7.7 + 1e-6 || y < NABOO_CAB + 1e-6]]) {
-    const shaft = zone.getObjectByName('naboo-lift-shaft');
-    const position = shaft.geometry.attributes.position;
-    for (let i = 0; i < position.count; i += 1) assert.ok(ok(position.getZ(i), position.getY(i)), `${name}: shaft at z ${position.getZ(i).toFixed(3)}, y ${position.getY(i).toFixed(3)}`);
+  const shaft = zones['lower-lift'].getObjectByName('naboo-lower-shaft');
+  const [x, , z] = NABOO_LIFTS.owner.upper;
+  const { r } = NABOO_FIT.hold.closet;
+  const position = shaft.geometry.attributes.position;
+  for (let i = 0; i < position.count; i += 1) {
+    const [px, py, pz] = [position.getX(i), shaft.position.y + position.getY(i), position.getZ(i)];
+    const at = `shaft at x ${px.toFixed(3)}, y ${py.toFixed(3)}, z ${pz.toFixed(3)}`;
+    assert.ok(py < 0, `under the main deck: ${at}`);
+    assert.ok(Math.abs(pz - z) < r + 0.05 && px > x - r - 0.05 && px < x + r + 0.25, `round the car: ${at}`);
   }
 });
 
-// The Naboo main hold's part, built alone with its zone, and a clock to run it through frames.
+// The Naboo main hold's part, built alone with its zones, and a clock to run it through frames.
 function nabooHoldPart() {
   stubCanvas();
-  const zone = new THREE.Group();
-  const own = nabooHold.build({ zones: { hold: zone } });
+  const zones = { hold: new THREE.Group(), hyperdrive: new THREE.Group() };
+  const own = nabooHold.build({ zones });
   let t = 0;
   const frames = (seconds, drive = {}) => {
     for (const end = t + seconds; t < end; t += 1 / 30) nabooHold.idle(t, own, drive);
   };
-  return { zone, own, frames };
+  return { zones, own, frames };
+}
+
+// The Naboo corridor's part (the aft lobby, the curved corridor, the storage bay, the astromech
+// bay and its lift), built alone with its zones, and a clock to run it through frames.
+function nabooCorridorPart() {
+  stubCanvas();
+  const zones = Object.fromEntries(['passage', 'corridor', 'storage', 'astromech', 'droid-lift'].map((id) => [id, new THREE.Group()]));
+  const own = nabooCorridor.build({ zones });
+  let t = 0;
+  const frames = (seconds, drive = {}) => {
+    for (const end = t + seconds; t < end; t += 1 / 30) nabooCorridor.idle(t, own, drive);
+  };
+  return { zones, own, frames };
 }
 
 test('the Naboo inside has every room\'s shaders made and pictures sent up once, the first time it is drawn to the screen, and not before', () => {
@@ -1774,76 +1798,71 @@ test('the Naboo inside has every room\'s shaders made and pictures sent up once,
   speck.onAfterRender(renderer(null), scene, eye);
   frame();
   assert.deepEqual(made, [[scene, eye]], 'the whole inside, every zone, from the eye that drew it');
-  const throneFloor = scene.getObjectByName('naboo-throne-stone');
-  assert.ok(sent.has(throneFloor.material.map), 'with the throne room\'s floor among the pictures sent up');
+  const wells = scene.getObjectByName('naboo-throne-room-sky');
+  assert.ok(sent.has(wells.material.map), 'with the throne room\'s light wells among the pictures sent up');
   assert.equal(scene.getObjectByName('naboo-warm'), undefined, 'and the speck is gone');
   frame();
   assert.equal(made.length, 1, 'once');
 });
 
-test('the Naboo droid elevator irises its hatches open, then raises the empty platform to the ceiling, and brings it all back', () => {
-  const { own, frames } = nabooHoldPart();
-  const lift = nabooHold.controls.find((control) => control.id === 'hold-droid-lift');
+test('the Naboo droid elevator raises its empty platform to the hull trench, and brings it back', () => {
+  const { own, frames } = nabooCorridorPart();
+  const lift = nabooCorridor.controls.find((control) => control.id === 'hold-droid-lift');
+  const platform = own.movement.platform;
+  const top = NABOO_LIFTS.droid.roof[1];
   frames(0.5);
-  assert.equal(own.lift.group.position.y, 0);
-  assert.equal(own.lift.state.open, 0);
-  assert.equal(lift.tip(), 'Droid elevator: raise the empty bay');
+  assert.equal(platform.position.y, 0);
+  assert.equal(lift.tip(own), 'Droid elevator: raise the empty platform');
   lift.move(0, own, { on: true, count: 1 });
-  frames(0.7);
-  assert.ok(own.lift.state.open > 0.9 && own.lift.group.position.y < 0.05, 'the hatches open before the platform moves');
-  frames(3.5);
-  const top = own.lift.group.position.y;
-  assert.ok(top > 2.6 && top + 0.08 < 3.0, `the platform stops just under the ceiling: ${top}`);
-  assert.equal(lift.tip(), 'Droid elevator: lower it');
+  frames(1.3);
+  assert.ok(platform.position.y > 0.05 && platform.position.y < top - 0.05, `it rises steadily: ${platform.position.y}`);
+  frames(2);
+  assert.ok(Math.abs(platform.position.y - top) < 1e-9, `the platform stops level with the trench: ${platform.position.y}`);
+  assert.equal(lift.tip(own), 'Droid elevator: lower the platform');
   lift.move(0, own, { on: false, count: 2 });
-  frames(4.3);
-  assert.equal(own.lift.group.position.y, 0);
-  assert.equal(own.lift.state.open, 0);
+  frames(3);
+  assert.equal(platform.position.y, 0);
 });
 
-test('the Naboo droid sockets stand empty in a row under the four hatches, and nothing on the platform passes outside a hatch', () => {
-  const { own } = nabooHoldPart();
-  const box = new THREE.Box3();
-  own.lift.group.updateMatrixWorld(true);
-  for (const child of own.lift.group.children) {
-    if (!child.isMesh || child.name.endsWith('-runner') || child.name.endsWith('-station') || child.name.endsWith('-under') || child.name.endsWith('-strip')) continue;
+test('the Naboo droid elevator\'s platform stands empty, and nothing on it passes outside its shaft', () => {
+  const { own } = nabooCorridorPart();
+  const { r } = NABOO_FIT.astromech.shaft;
+  let high = -Infinity;
+  own.movement.platform.traverse((child) => {
+    if (!child.isMesh) return;
     const position = child.geometry.attributes.position;
     for (let i = 0; i < position.count; i += 1) {
-      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
-      if (y < 0.17) continue;
-      const near = Math.min(...[-1.2, -2.4, -3.6, -4.8].map((hz) => Math.hypot(x, z - hz)));
-      assert.ok(near < 0.36, `${child.name} reaches ${near.toFixed(3)} m from a hatch's middle`);
+      const out = Math.hypot(position.getX(i), position.getZ(i));
+      assert.ok(out < r - 0.05, `${child.name} reaches ${out.toFixed(3)} m from the shaft's middle`);
+      high = Math.max(high, position.getY(i));
     }
-    box.expandByObject(child);
-  }
-  assert.ok(box.max.y < 1.2, 'the sockets are empty: nothing stands taller than a socket');
+  });
+  assert.ok(high < 0.05, `the platform is empty: nothing stands on it (${high.toFixed(3)} m)`);
 });
 
-test("the Naboo hyperdrive generator's hatch opens, the generator rises out of the deck glowing, and both go back", () => {
+test("the Naboo hyperdrive generator rises behind its guards glowing, and goes back", () => {
   const { own, frames } = nabooHoldPart();
   const hatch = nabooHold.controls.find((control) => control.id === 'hold-hyperdrive');
   frames(0.5);
   const cold = own.glow.intensity;
   const low = own.hyper.generator.position.y;
-  assert.ok(low + 0.2 + 0.2 < 0, `stowed, the generator is below the deck: ${low}`);
-  assert.ok(own.hyper.leaves.every((leaf) => leaf.rotation.z === 0), 'the hatch is shut');
+  assert.equal(low, 0, 'stowed at the foot of its travel');
   hatch.move(0, own, { on: true, count: 1 });
   frames(0.6);
-  assert.ok(own.hyper.leaves.every((leaf) => Math.abs(leaf.rotation.z) > 1.5) && own.hyper.generator.position.y < low + 0.2, 'the leaves swing up before it rises');
+  assert.ok(own.hyper.generator.position.y > low && own.hyper.generator.position.y < low + 0.5, 'it rises steadily');
   frames(2);
-  assert.ok(own.hyper.generator.position.y - 0.2 > 0.2, 'the generator is up, clear of the deck');
-  assert.ok(own.hyper.rams.every((ram) => Math.abs(ram.position.y + ram.scale.y / 2 - (own.hyper.generator.position.y - 0.37)) < 1e-6), 'its rams reach it');
-  assert.ok(own.glow.intensity > cold * 5, 'the station lamp comes up');
+  assert.ok(own.hyper.generator.position.y - low > 0.7, 'the generator is up its whole travel');
+  assert.ok(own.glow.intensity > cold * 1.25, 'the station lamp comes up');
   const core = own.hyper.core.color;
   assert.ok(core.b > 0.75 && core.b > core.r, `the core glows blue: ${core.getHexString()}`);
-  assert.equal(hatch.tip(), 'Hyperdrive generator: lower it into its hatch');
+  assert.equal(hatch.tip(own), 'Hyperdrive generator: lower it');
   hatch.move(0, own, { on: false, count: 2 });
   frames(2.4);
   assert.equal(own.hyper.generator.position.y, low);
-  assert.ok(own.hyper.leaves.every((leaf) => leaf.rotation.z === 0), 'shut again');
+  assert.ok(Math.abs(own.glow.intensity - cold) < 0.2 * cold, 'and the lamp goes back down');
 });
 
-test("the Naboo hold's ceiling lamps dip once as the ship lifts, and its socket tell-tales blink red while a session waits", () => {
+test("the Naboo hold's ceiling lamps dip once as the ship lifts, and the storage bay's tell-tales blink red while a session waits", () => {
   const { own, frames } = nabooHoldPart();
   frames(0.5, { phase: 'docked' });
   const full = own.lamps.map((lamp) => lamp.intensity);
@@ -1853,23 +1872,30 @@ test("the Naboo hold's ceiling lamps dip once as the ship lifts, and its socket 
     dips.push(own.lamps[0].intensity);
   }
   assert.ok(Math.min(...dips) < full[0] * 0.6 && Math.abs(dips.at(-1) - full[0]) < 1e-9, 'one dip, then full again');
+  const storage = nabooCorridorPart();
+  const rest = storage.own.telltales[0].material.color.getHexString();
   const reds = new Set();
   for (let k = 0; k < 12; k += 1) {
-    frames(0.1, { phase: 'docked', cloister: true });
-    reds.add(own.lift.colors.slice(0, 3).join());
+    storage.frames(0.1, { phase: 'docked', cloister: true });
+    reds.add(storage.own.telltales[0].material.color.getHexString());
   }
-  assert.ok(reds.size === 2, `the first tell-tale blinks: ${[...reds]}`);
-  frames(0.2, { phase: 'docked' });
-  assert.deepEqual([...own.lift.colors.slice(0, 3)].map((v) => +v.toFixed(3)), new THREE.Color('#FFB627').toArray().map((v) => +v.toFixed(3)), 'amber again');
+  assert.ok(reds.size === 2 && reds.has(rest), `the first tell-tale blinks: ${[...reds]}`);
+  storage.frames(0.2, { phase: 'docked' });
+  assert.equal(storage.own.telltales[0].material.color.getHexString(), rest, 'dark red again');
 });
 
-test("the Naboo hold bench seats the owner over the floor, and its elevator's post stands clear of the way up the ramp", () => {
+test("the Naboo hold bench seats the owner over the floor, and the ramp control's post stands clear of the way up the ramp", () => {
   const plan = naboo.interior.plan;
   const bench = nabooHold.controls.find((control) => control.id === 'hold-bench');
   const [x, y, z] = bench.seat.eye;
   const under = standAt(plan, x, z, y - 1.2, true);
   assert.ok(under && Math.abs(under.y) < 1e-9 && y - under.y > 0.8 && y - under.y < 1.6);
   assert.ok(standAt(plan, ...[bench.seat.stand[0], bench.seat.stand[2], 0], true));
-  assert.ok(!standAt(plan, 2.9, -2.5, 0, true), 'the bench itself is not walked on');
-  for (const at of [[0, 0.6], [0, 1.4], [1.2, -0.4], [-1.2, -0.4]]) assert.ok(standAt(plan, at[0], at[1], 0, true), `the deck is clear at ${at}`);
+  assert.ok(!standAt(plan, 2.42, 5.54, 0, true), 'the bench itself is not walked on');
+  const [px, , pz] = NABOO_RAMP_WAY.control;
+  assert.ok(!standAt(plan, px, pz, 0, true), 'nor is the post');
+  for (const at of [[0, NABOO_RAMP.head - 0.1], [0, NABOO_RAMP.head + 0.9], [1.25, NABOO_RAMP.head + 0.8], [-1.25, NABOO_RAMP.head + 0.8]]) {
+    const level = Math.abs(at[0]) < NABOO_RAMP.half ? nabooRampY(at[1]) : 0;
+    assert.ok(standAt(plan, at[0], at[1], level, true), `the way is clear at ${at}`);
+  }
 });

@@ -162,6 +162,9 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
   const view = new THREE.Matrix4();
   const box = new THREE.Box3();
   const corner = new THREE.Vector3();
+  const clipped = new THREE.Vector3();
+  const triangle = Array.from({ length: 3 }, () => new THREE.Vector3());
+  const glassView = new THREE.Matrix4();
   const place = new THREE.Vector3();
   const turn = new THREE.Quaternion();
   const grown = new THREE.Vector3();
@@ -186,16 +189,39 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
     let y0 = 1;
     let x1 = -1;
     let y1 = -1;
+    function coverPoint(point) {
+      corner.copy(point).applyMatrix4(camera.projectionMatrix);
+      x0 = Math.min(x0, corner.x);
+      y0 = Math.min(y0, corner.y);
+      x1 = Math.max(x1, corner.x);
+      y1 = Math.max(y1, corner.y);
+    }
     for (const mesh of list) {
+      if (mesh.userData.tightWindow) {
+        // A wraparound pane can straddle the camera. Clip its triangles at the
+        // near plane so its bounding box does not force a full hangar render.
+        const { index, attributes: { position } } = mesh.geometry;
+        const count = index?.count ?? position.count;
+        const near = -camera.near;
+        glassView.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+        for (let i = 0; i < count; i += 3) {
+          for (let j = 0; j < 3; j += 1) {
+            triangle[j].fromBufferAttribute(position, index ? index.getX(i + j) : i + j).applyMatrix4(glassView);
+          }
+          for (let j = 0; j < 3; j += 1) {
+            const a = triangle[j];
+            const b = triangle[(j + 1) % 3];
+            if (a.z <= near) coverPoint(a);
+            if ((a.z <= near) !== (b.z <= near)) coverPoint(clipped.copy(a).lerp(b, (near - a.z) / (b.z - a.z)));
+          }
+        }
+        continue;
+      }
       box.setFromObject(mesh);
       for (let i = 0; i < 8; i += 1) {
         corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(camera.matrixWorldInverse);
         if (corner.z > -camera.near) return null;
-        corner.applyMatrix4(camera.projectionMatrix);
-        x0 = Math.min(x0, corner.x);
-        y0 = Math.min(y0, corner.y);
-        x1 = Math.max(x1, corner.x);
-        y1 = Math.max(y1, corner.y);
+        coverPoint(corner);
       }
     }
     const left = Math.max(0, Math.floor(((Math.max(-1, x0) + 1) / 2) * w) - 2);
@@ -277,7 +303,8 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
         if (cut) eye.setViewOffset(w, h, rect[0], h - rect[1] - rect[3], rect[2], rect[3]);
         else eye.clearViewOffset();
         eye.updateProjectionMatrix();
-        if (!refresh || refresh(eye, outside.scene, settled, performance.now(), w, h)) {
+        const needed = !rect || cut || !seen.some((mesh) => mesh.userData.tightWindow);
+        if (needed && (!refresh || refresh(eye, outside.scene, settled, performance.now(), w, h))) {
           draw(renderer, outside, eye, live, rect, keepHull, cut);
         }
       }

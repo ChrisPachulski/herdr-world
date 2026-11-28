@@ -41,14 +41,15 @@ export const SHIPS = [kestrel, mule, lancer, halo, twinhull, anvil, tug, manta, 
 
 // One ship, ready to stand on a berth. The hull is a group of its own inside the craft, so it
 // can be hidden while the owner is aboard. `accent` recolours the trim, as a bay does;
-// without it the ship wears its own. What build() returns (its moving parts) is kept on
-// the craft for the boarding scene.
-export function buildShip(id, accent) {
+// without it the ship wears its own. `livery` selects a paint scheme on ships that offer one.
+// What build() returns (its moving parts) is kept on the craft for the boarding scene.
+export function buildShip(id, accent, { livery } = {}) {
   const spec = SHIPS.find((ship) => ship.id === id);
   const craft = new THREE.Group();
   const hull = new THREE.Group();
   craft.add(hull);
   const paint = kit(accent ?? spec.accent, spec.paint);
+  if (livery !== undefined) paint.livery = livery;
   const parts = spec.build(hull, paint) ?? {};
   craft.userData = { spec, hull, parts, paint };
   parts.poseGear?.(0);

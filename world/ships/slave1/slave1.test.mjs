@@ -12,6 +12,78 @@ import { APEX, TIP, BASE, CANOPY, DOOR, RAMP, LAYOUT, HELM, SECOND, BUNK, LADDER
 
 const plan = slave1.interior.plan;
 
+test('the live hangar departure lights the pad, holds level on early lift, and banks before it reaches upright', () => {
+  const { flight } = slave1.interior;
+  const parts = slave1.build(new THREE.Group(), kit(slave1.accent, slave1.paint));
+  const pose = (state, progress) => flight.hangar?.(parts, 1, { state, progress });
+  const beam = () => new THREE.Vector3(1, 0, 0).applyQuaternion(parts.body.quaternion);
+  const broadEnd = () => new THREE.Vector3(0, 0, 1).applyQuaternion(parts.body.quaternion);
+
+  pose('winding', 0.85);
+  assert.ok(parts.wash.visible, 'ignition lights the deck before the ship pitches');
+  pose('lifting', 0.1);
+  assert.ok(Math.abs(broadEnd().y) < 0.01);
+  assert.equal(parts.ramp.rotation.x, -RAMP.down);
+  assert.ok(parts.body.getObjectByName('low-lift-exhaust').visible, 'warm exhaust fills the gap below the level hull');
+  pose('lifting', 0.68);
+  assert.ok(Math.abs(beam().y) > 0.05, 'the wing beam is banked');
+  assert.ok(broadEnd().y > 0.25 && broadEnd().y < 0.95, 'the hull is still pitching');
+  assert.ok(parts.lowLiftExhaust.visible, 'the warm exhaust stays with the hull after the wash starts to fade');
+  assert.equal(parts.ramp.rotation.x, -RAMP.stow);
+  pose('lifting', 0.70);
+  const rear = new THREE.Vector3(0, -1, 0).applyQuaternion(parts.body.quaternion);
+  const berthView = new THREE.Vector3(0.64, 0.05, -0.77).normalize();
+  assert.ok(rear.dot(berthView) > 0.68, 'the rear engine plate faces the aisle during the bank');
+  assert.ok(broadEnd().y < 0.76, 'the side of the hull is still visible at the halfway bank');
+  pose('outbound', 0);
+  assert.ok(broadEnd().y > 0.999);
+  assert.ok(!parts.wash.visible, 'the wash stays with the berth');
+  assert.ok(!parts.body.getObjectByName('low-lift-exhaust').visible, 'the low exhaust fades with the deck wash');
+  pose('docked', 0);
+  assert.ok(Math.abs(broadEnd().y) < 0.01);
+  assert.equal(parts.ramp.rotation.x, -RAMP.down);
+});
+
+test('the wraparound glass keeps a cropped hangar pass when its surface crosses the near plane', async () => {
+  const { createWindows } = await import('../../outside.js');
+  const room = new THREE.Scene();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0.012, 0.012, -0.05, 0.2, 0.25, -1, -0.2, 0.25, -1], 3));
+  const pane = new THREE.Mesh(geometry);
+  pane.userData.outside = 'window';
+  pane.userData.tightWindow = true;
+  room.add(pane);
+  const windows = createWindows(room);
+  const camera = new THREE.PerspectiveCamera(68, 1280 / 800, 0.1);
+  camera.updateMatrixWorld();
+  let target = null;
+  const viewports = [];
+  const renderer = {
+    getDrawingBufferSize: (size) => size.set(1280, 800),
+    getRenderTarget: () => target,
+    setRenderTarget: (next) => { target = next; },
+    clear() {},
+    render() { viewports.push(target.viewport.toArray()); },
+  };
+  windows.render(renderer, camera, { scene: new THREE.Scene(), craft: new THREE.Group(), kind: 'hangar' }, new THREE.Matrix4());
+  assert.equal(viewports.length, 1);
+  const [, , width, height] = viewports[0];
+  assert.ok(width > 0 && width < 640);
+  assert.ok(height > 0 && height < 400);
+  assert.equal(target, null);
+  windows.dispose();
+});
+
+test('raising the gear stows the ramp clear of the deck and lowering it restores the boarding tread', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('slave1');
+  const { ramp } = craft.userData.parts;
+  setGear(craft, 1);
+  assert.ok(new THREE.Box3().setFromObject(ramp).min.y > 0.2);
+  setGear(craft, 0);
+  assert.equal(ramp.rotation.x, -RAMP.down);
+});
+
 // Whether a point is inside the hull's envelope: in the body under its dome, or in the fuselage
 // (down to the body where its sides run into it, else down to its underside), or under the
 // canopy's bulge.
@@ -315,4 +387,56 @@ test('walking at every wall, rail and doorway jamb keeps the eye 15 cm clear of 
     }
   }
   assert.deepEqual([...new Set(faults)].slice(0, 100), []);
+});
+
+test('the fleet factory selects livery independently for each Slave I', async () => {
+  const { buildShip } = await import('../index.js');
+  const jango = buildShip('slave1', undefined, { livery: 'jango' }).userData.parts;
+  const boba = buildShip('slave1').userData.parts;
+  assert.equal(jango.livery, 'jango');
+  assert.equal(boba.livery, 'boba');
+  assert.equal(jango.chargeCover.getObjectByName('charge-bay-cover').material, jango.skins.cover);
+  assert.notEqual(jango.skins.fuselage, boba.skins.fuselage);
+});
+
+test('the guarded arming control opens only the active ship’s magazine in orbit', () => {
+  const make = () => {
+    const hull = slave1.build(new THREE.Group(), kit(slave1.accent, slave1.paint));
+    const room = slave1.interior.build(new THREE.Scene());
+    return { hull, room };
+  };
+  const armed = make();
+  const safe = make();
+  const control = slave1.interior.controls.find(({ id }) => id === 'cockpit-seismic');
+  control.move(1, armed.room, { on: true });
+  slave1.idle(1, armed.hull, null, armed.room, { phase: 'docked' });
+  assert.equal(armed.hull.chargeCover.rotation.z, 0);
+  for (let t = 2; t <= 4; t += 0.05) {
+    slave1.idle(t, armed.hull, null, armed.room, { phase: 'orbit', outside: 'orbit' });
+    slave1.idle(t, safe.hull, null, safe.room, { phase: 'orbit', outside: 'orbit' });
+  }
+  assert.ok(armed.hull.chargeCover.rotation.z > 1.5);
+  assert.equal(safe.hull.chargeCover.rotation.z, 0);
+  slave1.idle(5, armed.hull, null, armed.room, { phase: 'docked' });
+  assert.equal(armed.hull.chargeCover.rotation.z, 0);
+});
+
+test('cage collision masks and seated eye poses belong to individual rooms', () => {
+  const sceneA = new THREE.Scene();
+  const roomA = slave1.interior.build(sceneA);
+  const cage = slave1.interior.controls.find(({ id }) => id === 'hold-cage');
+  cage.move(1, roomA, { on: true });
+  const sceneB = new THREE.Scene();
+  const roomB = slave1.interior.build(sceneB);
+  const mask = (scene) => scene.userData.floorplan.areas.find(({ id }) => id === 'hold').blocks
+    .find(({ at }) => at[0] === 1.6 && at[1] === 5.25);
+  assert.equal(mask(sceneA).low, Infinity);
+  assert.equal(mask(sceneB).low, undefined);
+  roomA.stand = 1;
+  const hull = slave1.build(new THREE.Group(), kit(slave1.accent, slave1.paint));
+  hull.hangarPhase = 'outbound';
+  slave1.idle(1, hull, null, roomA, { phase: 'orbit', outside: 'orbit' });
+  const helm = (scene) => scene.userData.controls.find(({ id }) => id === 'cockpit-seat').seat;
+  assert.deepEqual(helm(sceneA).eye, HELM.eye);
+  assert.notDeepEqual(helm(sceneB).eye, helm(sceneA).eye);
 });

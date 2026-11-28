@@ -14,22 +14,22 @@
 // It is flown from inside: the owner stays in the cockpit, and the hangar, the jump to hyperspace
 // and the system are seen through the canopy (interior.flight). Taking off, the hull swings up
 // from lying on its back face to standing on its tip, the broad end leading and its three
-// exhausts burning white-orange, while the cockpit, a level room the hull turns about, stays
-// level; landing, it swings back (slave1/flight.js).
+// exhausts burning white-orange. The walking deck stays level while the pilot's station rises
+// from its reclined attitude. Both motions reverse on landing (slave1/flight.js).
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, HELM, BUDGET } from './slave1/plan.js';
+import { THRESHOLD, HELM, ROOM_PLAN, CAGE_DOOR } from './slave1/plan.js';
 import * as hull from './slave1/hull.js';
 import * as gear from './slave1/gear.js';
 import * as hold from './slave1/hold.js';
 import * as cockpit from './slave1/cockpit.js';
-import { stance, create, afloat } from './slave1/flight.js';
+import { stance, create, afloat, hangar, orbitPose, magazinePose, HANGAR_BOUNDS, GEAR_TIMING } from './slave1/flight.js';
 import { doors } from './slave1/boarding.js';
 
 // Every part of the inside, built in this order.
 const inside = rooms([
   ['hold', hold],
   ['cockpit', cockpit],
-], { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+], ROOM_PLAN);
 
 // Where the pilot sits, and the one lamp that lights the cockpit: dim and cool, as the two white
 // strips in its roof light it (frame 27).
@@ -54,25 +54,48 @@ export default {
   // Where the pilot sits in the hull, for the view from the cockpit before anyone is inside.
   hullSeat: SEAT,
   seat: { eye: HELM.eye, look: HELM.look, light: SEAT.light },
-  cockpit: hold.cockpit,
+  cockpit: inside.cockpit,
   interior: {
-    build: inside.inside,
+    build(scene, mats) {
+      const parts = inside.inside(scene, mats);
+      scene.userData.floorplan = {
+        ...inside.plan,
+        areas: inside.plan.areas.map((area) => area.id === 'hold' ? {
+          ...area,
+          blocks: area.blocks.map((block) => {
+            if (block === CAGE_DOOR.shut) return parts.hold.cage.shut;
+            if (block === CAGE_DOOR.open) return parts.hold.cage.open;
+            return block;
+          }),
+        } : area),
+      };
+      scene.userData.controls = inside.controls.map((control) => {
+        const seat = parts.cockpit.seats[control.id];
+        return seat ? { ...control, seat } : control;
+      });
+      return parts;
+    },
     entry: 'walk',
     plan: inside.plan,
     controls: inside.controls,
-    doors: (ajar, parts, room) => doors(ajar, parts, room),
+    doors,
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },
     keepHull: true,
+    reuseBerthShadows: true,
     reveal: false,
-    flight: { view: 'windows', create },
+    flight: { view: 'windows', create, hangar, orbitPose, orbitBurn: orbitPose, hangarBounds: HANGAR_BOUNDS, gearTiming: GEAR_TIMING },
     monitor: { at: HELM.eye, reach: 6 },
   },
   // The swing, kept by the room through the whole flight, then every part of the inside; each
   // part reads how far the hull has swung from the room's `stand`.
-  idle(t, parts, fittings, inner, drive = {}) {
+  idle(t, parts, fittings, inner, drive = {}, outsideParts) {
     const k = stance(t, parts, drive, inner ?? parts);
     if (inner) inner.stand = k;
     inside.idle(t, inner, drive);
+    const inOrbit = drive.phase === 'orbit';
+    const armed = !!inner?.cockpit?.seismic;
+    magazinePose(parts, armed, t, inOrbit);
+    if (outsideParts && outsideParts !== parts) magazinePose(outsideParts, armed, t, inOrbit);
   },
 };
