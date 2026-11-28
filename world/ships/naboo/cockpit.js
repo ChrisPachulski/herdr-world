@@ -69,6 +69,9 @@ const PART = 0.7;
 const SHUT = 0.6;
 const TRIP = 3;
 const RIDE = TRIP + PART;
+// How far a car's doors stand open at rest: the hold's wide onto the hold, the lower stop's part
+// way onto the lit service recess facing them.
+const restOpen = (level) => (level === CAR_HIGH[1] ? 1 : 0.62);
 const liftFloor = (y) => ({ kind: 'circle', at: [CAR.x, CAR.z], r: 0.42, y });
 const rect = (at, half, y = FLOOR) => ({ kind: 'rect', at, half, y });
 const boxBounds = (x0, x1, z0, z1) => rect([(x0 + x1) / 2, (z0 + z1) / 2], [(x1 - x0) / 2, (z1 - z0) / 2]);
@@ -1175,7 +1178,7 @@ function windscreen(zone, h) {
   for (const [i, pane] of PANES.entries()) {
     const back = reveal(pane, 0, 0);
     const trim = reveal(pane, 0.062, 0.016);
-    const lip = reveal(pane, 0.074, 0.033);
+    const lip = reveal(pane, 0.074, 0.04);
     const root = reveal(pane, 0.007, 0.062);
     const loop = (points) => [...points, points[0]];
     ribbon(h.gasket, loop(back), loop(trim), () => IN);
@@ -1196,9 +1199,10 @@ function windscreen(zone, h) {
     }
   }
 
-  // Channeled spine in the set photo: recessed bands over the coaming and under the brow.
-  const from = windAt(0, 1.03, 0.116);
-  const to = windAt(0, 2.52, 0.116);
+  // Channeled spine in the set photo: recessed bands over the coaming and under the brow, kept
+  // near enough the glass that from the pilot's seat it hides only the mullion it stands on.
+  const from = windAt(0, 1.03, 0.075);
+  const to = windAt(0, 2.52, 0.075);
   const along = unit(sub(to, from));
   slab(h.ivory, lerp(from, to, 0.5), [RIGHT, along, IN], 0.16, Math.hypot(...sub(to, from)), 0.08, 0.035);
   for (const x of [-0.052, 0.052]) rod(h.trim, add(from, [x, 0, 0]), add(to, [x, 0, 0]), 0.012, 8);
@@ -1455,7 +1459,8 @@ function yoke(zone, h) {
   ring(grips, [0, -0.08, -0.03], AFT, 0.051, 0.075, 20);
   mesh(group, frame, finish.trim, 'naboo-yoke-frame');
   mesh(group, grips, finish.glove, 'naboo-yoke-grips');
-  hitBox(group, 'naboo-yoke-reach', 0.39, 0.27, 0.075, 0, 0.018, 0);
+  // Its reach stops at the grips' shoulders, so the scope beyond the hoop is pointed at over it.
+  hitBox(group, 'naboo-yoke-reach', 0.39, 0.24, 0.075, 0, 0.003, 0);
   return group;
 }
 
@@ -1535,7 +1540,7 @@ function lift(zones, materials) {
   const cars = [car(upper, CAR_HIGH[1]), car(lower, CAR_LOW[1])];
   for (const entry of cars) {
     entry.group.rotation.y = Math.PI / 2;
-    setCar(entry, entry.level, 0, entry.level === CAR_HIGH[1] ? 1 : 0.18);
+    setCar(entry, entry.level, 0, restOpen(entry.level));
   }
   const shaft = bin();
   const r = CAR.r + 0.02;
@@ -1737,14 +1742,14 @@ function ride(own, feet) {
   if (trip && trip.inAt === null && (!feet || Math.hypot(feet.x - CAR.x, feet.z - CAR.z) < CAR.inner)) trip.inAt = trip.p * RIDE;
   for (const entry of own.cars) {
     if (!trip) {
-      setCar(entry, entry.level, 0, entry.level === CAR_HIGH[1] ? 1 : 0);
+      setCar(entry, entry.level, 0, restOpen(entry.level));
       continue;
     }
     const [from, to] = trip.up ? [CAR_LOW[1], CAR_HIGH[1]] : [CAR_HIGH[1], CAR_LOW[1]];
     const gone = trip.p * RIDE;
     const carried = feet ? clamp(feet.y, CAR_LOW[1], CAR_HIGH[1]) : from + (to - from) * smooth(gone / TRIP);
-    const departure = trip.up ? 0 : trip.inAt === null ? 1 : 1 - smooth((gone - trip.inAt) / SHUT);
-    const arrival = (trip.up ? 1 : 0.62) * smooth((gone - TRIP) / PART);
+    const departure = restOpen(from) * (trip.inAt === null ? 1 : 1 - smooth((gone - trip.inAt) / SHUT));
+    const arrival = restOpen(to) * smooth((gone - TRIP) / PART);
     setCar(entry, gone < TRIP ? carried : to, 0, gone < TRIP ? departure : arrival);
   }
 }

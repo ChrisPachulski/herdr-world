@@ -587,7 +587,16 @@ function projection(zone) {
   depth.name = 'naboo-throne-hologram-depth';
   depth.renderOrder = 2;
   figure.add(depth);
-  return { rim, halo, light, figure, uniforms };
+  // Every part of the transmission is drawn once, at nothing, until the room is first drawn to the
+  // screen: naboo.js has the renderer make the shaders of only what is in view, so a transmission
+  // first shown when the projector is worked would stop the room while its shaders were made.
+  const warm = new Set([rim, halo, signal, depth]);
+  for (const part of warm) {
+    part.onAfterRender = (renderer) => {
+      if (!renderer?.getRenderTarget()) warm.delete(part);
+    };
+  }
+  return { rim, halo, light, figure, signal, uniforms, warm };
 }
 
 let finish;
@@ -731,17 +740,18 @@ function transmit(own, t, dt, drive) {
   const broken = hash(tick * 3.7 + 11) < 0.045 + 0.23 * (1 - level) + 0.2 * (drive.shake ?? 0);
   const power = broken ? 0.45 + 0.25 * hash(tick + 5) : 0.91 + 0.09 * hash(tick + 1);
   const shown = level > 0.001;
-  holo.figure.visible = shown;
+  const warming = holo.warm.size > 0;
+  holo.figure.visible = shown || warming;
   holo.figure.scale.y = Math.max(0.001, level);
   holo.figure.position.x = broken ? (hash(tick + 9) - 0.5) * 0.033 : 0;
   holo.figure.rotation.y = Math.PI * 0.84 + 0.04 * Math.sin(t * 0.47);
   holo.uniforms.power.value = power * Math.min(1, level * 1.7);
   holo.uniforms.time.value = t;
-  holo.halo.visible = shown;
+  holo.halo.visible = shown || warming;
   holo.halo.material.opacity = 0.23 * level * power;
   holo.light.intensity = 3.3 * level * power;
   holo.rim.material.opacity = drive.cloister ? 0.23 + 0.12 * Math.sin(t * 5.2) : 0.36 * level;
-  holo.rim.visible = holo.rim.material.opacity > 0.005;
+  holo.rim.visible = holo.rim.material.opacity > 0.005 || warming;
 }
 
 export function idle(t, own, drive = {}) {
