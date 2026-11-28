@@ -88,8 +88,11 @@ async function waitUntilAnswering(seconds) {
   return false;
 }
 
-function installMac(herdr, search) {
-  const body = `<?xml version="1.0" encoding="UTF-8"?>
+// The service runs as Interactive: a page waits on every call the bridge makes, and as
+// Background it was held to the lowest CPU priority on the machine (4 against 20), so a
+// busy Mac starved it and its reads of other machines timed out.
+function macPlist(herdr, search) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -109,17 +112,28 @@ function installMac(herdr, search) {
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>ProcessType</key><string>Background</string>
+  <key>ProcessType</key><string>Interactive</string>
   <key>StandardOutPath</key><string>${xml(log)}</string>
   <key>StandardErrorPath</key><string>${xml(log)}</string>
 </dict>
 </plist>
 `;
+}
+
+function installMac(herdr, search) {
+  return loadMac(macPlist(herdr, search));
+}
+
+function loadMac(body) {
   mkdirSync(agents, { recursive: true });
   mkdirSync(path.dirname(log), { recursive: true });
   launchctl('bootout', `${domain}/${LABEL}`);
   writeFileSync(plist, body);
-  return launchctl('bootstrap', domain, plist) !== null;
+  for (let tries = 0; tries < 20; tries++) {             // bootout returns before the old job is gone
+    if (launchctl('bootstrap', domain, plist) !== null) return true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  }
+  return false;
 }
 
 function installLinux(herdr, search) {
@@ -144,13 +158,17 @@ WantedBy=default.target
   return systemctl('daemon-reload') !== null && systemctl('enable', UNIT) !== null && systemctl('restart', UNIT) !== null;
 }
 
+function searchPath(herdr) {
+  return [...new Set([path.dirname(process.execPath), path.dirname(herdr), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(':');
+}
+
 async function install() {
   const herdr = findHerdr();
   if (!herdr) {
     console.error('FAILED: the herdr command was not found. Set HERDR_BIN to its full path and run this again.');
     process.exit(1);
   }
-  const search = [...new Set([path.dirname(process.execPath), path.dirname(herdr), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(':');
+  const search = searchPath(herdr);
   if (!(mac ? installMac(herdr, search) : installLinux(herdr, search))) {
     console.error(`FAILED: ${mac ? `launchctl would not load ${plist}` : `systemctl would not start ${unit}`}`);
     process.exit(1);
@@ -180,8 +198,20 @@ async function status() {
   console.log(`installed: ${existsSync(mac ? plist : unit) ? 'yes' : 'no'}  loaded: ${loaded() ? 'yes' : 'no'}  answering on port ${PORT}: ${await answering() ? 'yes' : 'no'}`);
 }
 
+// A restart also moves a Mac's service file to the ProcessType this copy writes, so update
+// carries it to every machine. The rest of the file (which node, which herdr) stays as installed.
+const PROCESS_TYPE = /(<key>ProcessType<\/key><string>)([^<]*)(<\/string>)/;
+
 async function restart() {
-  if ((mac ? launchctl('kickstart', '-k', `${domain}/${LABEL}`) : existsSync(unit) ? systemctl('restart', UNIT) : null) === null) {
+  const old = mac && existsSync(plist) ? readFileSync(plist, 'utf8') : '';
+  const kind = old.match(PROCESS_TYPE)?.[2];
+  if (kind && kind !== 'Interactive') {
+    if (!loadMac(old.replace(PROCESS_TYPE, '$1Interactive$3'))) {
+      console.error(`FAILED: launchctl would not load ${plist}`);
+      process.exit(1);
+    }
+    console.log(`PASS: rewrote ${plist}`);
+  } else if ((mac ? launchctl('kickstart', '-k', `${domain}/${LABEL}`) : existsSync(unit) ? systemctl('restart', UNIT) : null) === null) {
     console.error('FAILED: the login service is not installed here.');
     process.exit(1);
   }
