@@ -1,22 +1,21 @@
 // How the Ebon Hawk looks as it flies, on its own hull: the two engines' burn, a bright orange ring
-// round a darker core (44), idling down while the ramp is down and white-hot at full burn (03, 15);
-// the row of thin white landing jets firing straight down from the belly while it lifts off and
-// settles (16, 42); and the landing lamps put out once it is airborne (44: clean underneath). The
-// world folds the landing gear away itself (setGear). The hull builds the nozzles' fire and the jets
-// with fires() and jets() below, and hands their parts on from build; ebonhawk.js calls flying()
-// every frame while the owner is aboard. The jump itself, seen from the cockpit, is the Falcon's.
+// round a darker core, separate pale jets on ascent and descent, and the landing lamps at rest.
+// The world folds the gear. The jump includes the window view and a short astern departure.
 import { THREE, basic, glow } from '../../../storyboard/rig.js';
-import { BURN } from './kit.js';
+import { create as lightspeed } from '../falcon/lightspeed.js';
+import { BURN, hash } from './kit.js';
 import { FORM } from './plan.js';
 
 const IDLE = 0.15;                                  // the engines' glow, idling, with the ramp down
 const COLD = new THREE.Color(BURN.cold);
 const RING = new THREE.Color(BURN.ring);
-const HOT = new THREE.Color(BURN.hot);
+const clamp = (p) => Math.min(1, Math.max(0, p));
+const ease = (p) => p * p * (3 - 2 * p);
+const step = (p, from, to) => ease(clamp((p - from) / (to - from)));
 
 // The landing jets under the belly, [x, z]: a row along each side under the pods and the disc, and
 // under the cockpit block, as many as the side view shows (16) and spread across as from astern (42).
-export const JETS = [[8.15, 3.0], [-8.15, 3.0], [5.6, -4.5], [-5.6, -4.5], [0, 8.2], [2.8, -8.6], [-2.8, -8.6]];
+export const JETS = [[8.6, -2.7], [-8.6, -2.7], [5.9, -6.6], [-5.9, -6.6], [0, -9.1], [2.8, -8.6], [-2.8, -8.6]];
 const JET_GAP = 0.05;                               // how far short of the deck a jet stops
 
 // The belly's height in the hull at [x, z]: the pods' and the block's bottoms, else the disc's.
@@ -30,83 +29,199 @@ export function bellyAt(x, z) {
 }
 
 // The fire in each nozzle's mouth: a dark core, the bright ring round it, and the halo, facing aft
-// at `at` ([x, y, z] of the mouth's middle) with radius r. Returns what burn() changes.
+// around each throat ([x, y, z, yaw]) with radius r. Returns what burn() changes.
 export function fires(g, mouths, r) {
   const core = basic(BURN.core, { fog: false });
   const ring = basic(BURN.ring, { fog: false });
   const glows = [];
-  for (const [x, y, z] of mouths) {
+  for (const [x, y, z, yaw] of mouths) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.62, 24), core);
-    disc.position.set(x, y, z - 0.01);
-    disc.rotation.y = Math.PI;
+    disc.position.set(x + Math.sin(yaw) * 0.035, y, z + Math.cos(yaw) * 0.035);
+    disc.rotation.y = Math.PI + yaw;
     g.add(disc);
     const band = new THREE.Mesh(new THREE.RingGeometry(r * 0.6, r * 0.96, 32), ring);
-    band.position.set(x, y, z - 0.015);
-    band.rotation.y = Math.PI;
+    band.position.set(x - Math.sin(yaw) * 0.015, y, z - Math.cos(yaw) * 0.015);
+    band.rotation.y = Math.PI + yaw;
     g.add(band);
-    const halo = glow(g, BURN.ring, r * 3.4, x, y, z - 0.25, 0.7);
-    halo.userData.rest = 0.7;
+    const halo = glow(g, BURN.ring, r * 2.65, x, y, z - 0.25, 0.32);
+    halo.userData.rest = 0.32;
     glows.push(halo);
   }
   return { glows, core, ring };
 }
 
-// The landing jets: thin white cones from the belly down to just over the deck, hidden at rest.
-// Returns the group.
+// White at the vent, falling off before the tip. The same feather is shared by every plume.
+const plumeMap = new THREE.DataTexture(new Uint8Array(Array.from({ length: 16 }, (_, i) => [
+  255, 255, 255, Math.round(255 * (1 - i / 15) ** 0.65),
+]).flat()), 1, 16);
+plumeMap.magFilter = THREE.LinearFilter;
+plumeMap.needsUpdate = true;
+
 export function jets(g) {
   const group = new THREE.Group();
   group.name = 'ebonhawk-jets';
-  const flame = basic(BURN.jet, { opacity: 0.55, additive: true, fog: false });
-  for (const [x, z] of JETS) {
+  for (const [i, [x, z]] of JETS.entries()) {
     const y = bellyAt(x, z);
     const long = y - 0.02 - JET_GAP;
-    const shaft = new THREE.ConeGeometry(0.16, long, 10, 1, true);
-    shaft.rotateX(Math.PI);                       // the point down
+    const radius = 0.15 + 0.028 * hash(i);
+    const shaft = new THREE.CylinderGeometry(radius, 0.025, long, 8, 1, true);
+    shaft.translate(0, -long / 2, 0);
+    const flame = basic(BURN.jet, { opacity: 0.77, additive: true, fog: false, side: THREE.DoubleSide });
+    flame.map = plumeMap;
     const cone = new THREE.Mesh(shaft, flame);
-    cone.position.set(x, y - long / 2 - 0.02, z);
+    cone.position.set(x, y - 0.02, z);
     group.add(cone);
-    glow(group, BURN.jet, 0.9, x, y - 0.1, z, 0.6);
   }
   group.visible = false;
   g.add(group);
   return group;
 }
 
-// How bright the engines idle with the ramp `ajar` open: full while it is up, down to IDLE once
-// it is down.
-export const idling = (ajar) => 1 - (1 - IDLE) * Math.min(1, Math.max(0, ajar));
+// The berth burn drops further as the ramp opens.
+export const idling = (ajar) => 0.32 + (IDLE - 0.32) * clamp(ajar);
 
-// How bright the engines burn, 0 cold to 1 full: the halos at that share of their rest, the ring
-// from cold through orange to white-hot, the core a darker orange.
+// The hot outer annulus stays amber even at full thrust. The cooler inset stays darker.
 export function burn(parts, level) {
-  const k = Math.min(1, Math.max(0, level));
+  const k = clamp(level);
   for (const halo of parts?.glows ?? []) halo.material.opacity = halo.userData.rest * k;
-  if (parts?.ring) {
-    if (k < 0.8) parts.ring.color.copy(COLD).lerp(RING, 0.2 + k);
-    else parts.ring.color.copy(RING).lerp(HOT, (k - 0.8) * 2.5);
-  }
+  parts?.ring?.color.copy(COLD).lerp(RING, step(k, 0, 0.72));
   parts?.core?.color.set(BURN.core).multiplyScalar(0.35 + 0.65 * k);
+}
+
+function landingPlumes(parts, level, time) {
+  const row = parts?.jets;
+  if (!row) return;
+  row.userData.aboard = level > 0.01;
+  row.visible = row.userData.aboard;
+  for (const [i, cone] of row.children.entries()) {
+    const pulse = Math.sin(time * 29 + i * 2.4) * Math.sin(time * 17 - i);
+    cone.scale.y = 0.56 + 0.41 * level + 0.025 * pulse;
+    cone.material.opacity = (0.86 + 0.065 * pulse) * level;
+  }
+}
+
+function landingLamps(parts, level) {
+  for (const lamp of parts?.lamps ?? []) {
+    lamp.material.opacity = (lamp.userData.rest ?? 1) * level;
+    lamp.visible = level > 0.02;
+  }
+  for (const lens of parts?.emitters ?? []) {
+    lens.material.opacity = level;
+    lens.visible = level > 0.02;
+  }
+}
+
+// The sortie owns the hull animation while the viewer watches from the hangar.
+export function hangar(parts, level, { state, progress = 0 } = {}) {
+  const docked = state === 'docked';
+  const lift = state === 'lifting';
+  const land = state === 'landing';
+  const time = land ? 1 - progress : progress;
+  const plumes = lift || land ? step(time, 0, 0.09) * (1 - step(time, 0.78, 0.96)) : 0;
+  burn(parts, docked ? idling(0) : lift || land ? 0.25 + 0.35 * clamp(level) : level);
+  landingPlumes(parts, plumes, progress * 4);
+  landingLamps(parts, docked ? 1 : lift || land ? 1 - step(time, 0.06, 0.55) : 0);
+}
+
+export function orbitBurn(parts) {
+  burn(parts, 0.78);
+  landingPlumes(parts, 0, 0);
+  landingLamps(parts, 0);
 }
 
 // Each frame aboard: the landing jets fire while the ship lifts off its berth and while it settles
 // on it, flickering, and are out otherwise and in orbit; the landing lamps go out as it climbs.
 // `drive` is what the cabin is doing (contract.md, "Flying from inside").
 export function flying(parts, drive = {}) {
-  const flight = Math.min(1, Math.max(0, drive.flight ?? 0));
-  const lifting = ['lift', 'land'].includes(drive.phase) && drive.outside !== 'orbit' && flight < 0.85;
-  if (parts?.jets) {
-    parts.jets.userData.aboard = lifting;
-    parts.jets.visible = lifting || !!parts.jets.userData.lift;
-    if (lifting) {
-      const t = drive.t ?? 0;
-      parts.jets.children.forEach((cone, i) => {
-        if (cone.geometry?.type === 'ConeGeometry') cone.scale.set(1, 0.85 + 0.15 * Math.sin(t * 37 + i) * Math.sin(t * 23 + 2 * i), 1);
-      });
-    }
+  const flight = clamp(drive.flight ?? 0);
+  const inSpace = drive.outside === 'orbit' || drive.phase === 'orbit' || drive.phase === 'jump';
+  const lifting = ['lift', 'land'].includes(drive.phase) && !inSpace;
+  landingPlumes(parts, lifting ? step(flight, 0, 0.12) * (1 - step(flight, 0.65, 0.85)) : 0, drive.t ?? 0);
+  landingLamps(parts, inSpace ? 0 : 1 - flight);
+}
+
+// Keep the cockpit jump on both legs. On departure, briefly watch the hull accelerate away
+// from astern. The gap between the two scenes is handled by the voyage's existing cut.
+export function createJump({ craft, outbound = true } = {}) {
+  const tunnel = lightspeed();
+  const source = craft?.userData.hull;
+  if (!outbound || !source) return tunnel;
+
+  const { scene } = tunnel;
+  const windows = new THREE.Group();
+  windows.add(...scene.children);
+  scene.add(windows);
+  const chase = new THREE.Group();
+  chase.visible = false;
+  scene.add(chase);
+  const copy = source.clone();
+  copy.name = 'ebonhawk-jump-hull';
+  copy.rotation.y = Math.PI;
+  const stowed = [];
+  const landing = new Set([...(craft.userData.parts?.lamps ?? []), ...(craft.userData.parts?.emitters ?? [])]);
+  for (const [i, object] of source.children.entries()) if (landing.has(object)) stowed.push(copy.children[i]);
+  copy.traverse((object) => {
+    if (object.userData.gear || object.userData.ground || object.name === 'ebonhawk-jets') stowed.push(object);
+  });
+  for (const object of stowed) object.removeFromParent();
+  const ambient = new THREE.HemisphereLight('#A3B4CD', '#4D322B', 1.25);
+  const key = new THREE.DirectionalLight('#D4E3FF', 1.75);
+  key.position.set(-12, 20, 15);
+  chase.add(copy, ambient, key);
+
+  const points = new Float32Array(420 * 3);
+  for (let i = 0; i < points.length; i += 3) {
+    points[i] = (hash(i + 23) - 0.5) * 480;
+    points[i + 1] = (hash(i + 24) - 0.5) * 300;
+    points[i + 2] = -150 - hash(i + 25) * 520;
   }
-  for (const lamp of parts?.lamps ?? []) {
-    const rest = lamp.userData.rest ?? 1;
-    if (lamp.material) lamp.material.opacity = rest * (1 - flight);
-    lamp.visible = flight < 0.98;
-  }
+  const field = new THREE.BufferGeometry();
+  field.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  const stars = new THREE.PointsMaterial({ color: '#8E9AB6', size: 1.3, sizeAttenuation: false, fog: false });
+  chase.add(new THREE.Points(field, stars));
+  const flash = glow(chase, '#FFD184', 3, 0, 2.8, -3, 0);
+  const streak = glow(chase, '#A9C6FF', 1, 0, 2.8, -3, 0);
+  flash.name = 'ebonhawk-jump-flare';
+  streak.name = 'ebonhawk-jump-streak';
+  streak.scale.set(23, 0.27, 1);
+  let exteriorCamera = null;
+
+  return {
+    ...tunnel,
+    exterior(p, camera) {
+      exteriorCamera = p >= 0.09 && p < 0.50 ? camera : null;
+      if (!exteriorCamera) return false;
+      camera.position.set(0, 6.1, 38);
+      camera.lookAt(0, 2.8, -3);
+      return true;
+    },
+    frame(p, camera, leaving) {
+      const outside = !!exteriorCamera && camera === exteriorCamera;
+      chase.visible = outside;
+      windows.visible = !outside;
+      if (!outside) {
+        copy.visible = false;
+        flash.visible = streak.visible = false;
+        tunnel.frame(p, camera, leaving);
+        return;
+      }
+      const run = clamp((p - 0.12) / 0.17);
+      copy.visible = run < 1;
+      copy.position.set(0, 0, -125 * run ** 3);
+      copy.scale.setScalar(1 - 0.84 * run ** 3);
+      const pulse = step(p, 0.26, 0.31) * (1 - step(p, 0.405, 0.485));
+      flash.visible = streak.visible = pulse > 0.01;
+      flash.material.opacity = pulse;
+      streak.material.opacity = 0.72 * pulse;
+    },
+    dispose() {
+      chase.removeFromParent();
+      field.dispose();
+      stars.dispose();
+      key.dispose();
+      flash.material.dispose();
+      streak.material.dispose();
+      tunnel.dispose();
+    },
+  };
 }

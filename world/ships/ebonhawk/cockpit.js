@@ -1,46 +1,14 @@
-// The forward corridor, the communications room and the cockpit, as Knights of the Old Republic
-// shows them (19 to 24, 29, 38; the deck plan 17, rooms 1 and 2).
-//
-// The forward corridor runs straight forward from the main hold's round doorway, then doglegs to the
-// centre line and the cockpit's round doorway: dark plated walls leaning in to a narrow roof, a rib
-// frame in each straight run, white bar lamps down its roof, pipes along the lean, a cyan panel of
-// two linked circles and a small wall console with a purple screen (29).
-//
-// The communications room opens off its starboard side through a plain doorway (38): walls packed
-// with switchgear, the raked desk along the aft wall with its big blue screen and a seat before it,
-// a counter on the outboard wall and a flat desk on the forward wall, each with blue screens, a
-// lamp and a ribbed duct overhead.
-//
-// The cockpit at the bow (22): the glazed band round the front and sides, a long front window in a
-// six-sided frame (a transom across its middle, struts from it out to the corners above and
-// below, so the angled panes either side), an angled window in each cut corner of the bow and a big
-// window down each side; under the glass the wrap-round console with blue screens; the two front
-// seats with their dark red-brown backs at the consoles, the tall dark pedestal between them with
-// three amber bars on its back (19) and screens on its nose; two seats behind facing outboard, each
-// at a small desk; the galaxy map's wall bank to port as you come in, its screen the yellow-orange
-// spiral (23, 24); the free-standing console starboard aft (21); the overhead console over the
-// front window; ceiling coves with dark grilles either side of the flat roof.
-//
-// Working: the pilot's seat is the helm; the co-pilot's seat is sat in too; the hyperdrive levers on
-// the pilot's console take off and make the jump; the galaxy map plots the course home; the
-// pilot's inboard screen lists the sessions. In the jump the cockpit is washed in the tunnel's
-// blue-white.
-//
-// Everything is in the room's coordinates (plan.js): the deck at y = 0, the nose toward +z, port
-// (the pilot's left) toward +x. Small parts are gathered into heaps of kit.js's shared materials,
-// which ebonhawk.js joins into a few meshes; the screens and panels are one texture each, so all
-// of them draw in two calls.
-//
-//   AREAS and DOORWAYS     the areas of the floor plan it builds, and their doorways
-//   build({ zones })       builds into zones.cockpit and zones.comms and returns what idle moves
-//   controls               both front seats, the levers, the galaxy map, the sessions display
-//   idle(t, own, drive)    every frame aboard
+// The forward dogleg, communications room, and flight deck. The port navigation
+// bank previews destinations and plots the course home. The pilot's levers take
+// off and jump, and the inboard display shows sessions.
+// Coordinates and walkable limits come from plan.js. Meshes share the ship's
+// materials and the static instruments use two texture atlases.
 import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { SECONDS as JUMP, shine } from '../falcon/lightspeed.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, HELM, LAYOUT } from './plan.js';
 import {
-  LAMPS, DISPLAY, FACE, STATE, WORD, EMPTY, WORLDS, WORLD_INK, ranked, sessionKey, blink, hash, unit,
-  bin, quad, block, cube, rod, drum, mesh, meshes, hitBox, surfaces, ringDoor, ringShape, ringCut, circlePanel, barLamp,
+  LAMPS, DISPLAY, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit,
+  bin, quad, block, cube, rod, mesh, meshes, hitBox, surfaces, ringDoor, ringShape, ringCut, circlePanel, barLamp,
 } from './kit.js';
 
 const P = Math.PI;
@@ -114,24 +82,33 @@ const CON_PATH = [
   [SIDE_FRONT, CON_FROM], [SIDE_FRONT, CORNER_LINE - SIDE_FRONT], [CORNER_LINE - CON.z[0], CON.z[0]],
   [-(CORNER_LINE - CON.z[0]), CON.z[0]], [-SIDE_FRONT, CORNER_LINE - SIDE_FRONT], [-SIDE_FRONT, CON_FROM],
 ];
-const RAKE = [[0.03, 0.64], [0.26, 0.86]];          // the raked face, [depth, height] at its foot and head
-const CON_PROFILE = [[0.07, 0], [0.07, 0.1], [0, 0.12], [0, 0.6], RAKE[0], RAKE[1], [0.3, CON.top], [0.75, CON.top]];
+const RAKE = [[0.025, 0.55], [0.29, 0.86]];          // the raked face, [depth, height] at its foot and head
+const CON_PROFILE = [[0.14, 0], [0.14, 0.12], [0.1, 0.18], [0.1, 0.43], [0, 0.47], RAKE[0], RAKE[1], [0.34, CON.top], [0.75, CON.top]];
 
 // The pedestal between the front seats: the tall tower, and its nose on to the console, low at the
 // tower and raked up toward the glass, its screens facing the seats.
 const PED_Z = [PED.at[1] - PED.half[1] + 0.02, PED.at[1] + PED.half[1]];
-const TOWER = { half: PED.half[0] - 0.02, z: [PED_Z[0], 10.15], high: PED.high };
-const NOSE = { half: 0.24, low: 0.95, high: 1.3 };
+const TOWER = { half: PED.half[0] - 0.065, z: [PED_Z[0], 10.15], high: PED.high - 0.40 };
+const NOSE = { half: 0.24, low: 0.81, high: 1.18 };
 
 // The hyperdrive levers, on the pilot's console by the pedestal.
 const PIVOT = [0.56, CON.top, 11.15];
 const LEVER = { long: 0.2, apart: 0.04, rest: -0.35, thrown: 0.6, give: 0.25, swing: 0.9 };
 const GIVE = LEVER.rest + (LEVER.thrown - LEVER.rest) * LEVER.give;
 
-// The galaxy map's wall bank: its cabinet, the face its screens are set in, and the screens, two by
-// two, the spiral the lower forward one.
+// The port navigation bank has two upper instruments and a wider destination display below.
 const BANK = { front: MAP.at[0] - MAP.half[0], face: MAP.at[0] - MAP.half[0] + 0.1, z: [MAP.at[1] - MAP.half[1], MAP.at[1] + MAP.half[1]], ledge: 0.88, top: MAP.screens[1] };
-const BANK_SCREENS = { z: [[7.27, 7.72], [7.78, 8.23]], y: [[0.98, 1.43], [1.55, 2.0]] };
+const DESTINATION_DISPLAY = { z: 7.77, y: 1.23, w: 0.95, h: 0.55 };
+const DESTINATIONS = [
+  { id: 'taris', name: 'TARIS', at: [0.18, 0.27], colour: '#B49786', brief: ['Ruined city-world', 'Debris on approach'] },
+  { id: 'dantooine', name: 'DANTOOINE', at: [0.58, 0.19], colour: '#A5C879', brief: ['Temperate grasslands', 'Landing south of the ruins'] },
+  { id: 'tatooine', name: 'TATOOINE', at: [0.78, 0.45], colour: '#E3AF69', brief: ['Arid dune seas', 'Approach via Anchorhead'] },
+  { id: 'kashyyyk', name: 'KASHYYYK', at: [0.30, 0.53], colour: '#7E9F63', brief: ['High forest canopy', 'Use the raised platform'] },
+  { id: 'manaan', name: 'MANAAN', at: [0.53, 0.56], colour: '#79B8DB', brief: ['Ocean surface', 'Dock at Ahto City'] },
+  { id: 'korriban', name: 'KORRIBAN', at: [0.42, 0.32], colour: '#D29372', brief: ['Dry volcanic ridges', 'Dock at Dreshdae'] },
+];
+const HOME_MARKER = [0.86, 0.22];
+const HOME_KEY_Y = 0.922;
 
 const PHASE = { docked: 'DOCKED', lift: 'SUBLIGHT', jump: 'HYPERSPACE', drop: 'REVERSION', orbit: 'ORBIT', land: 'LANDING', vortex: 'HYPERSPACE' };
 const BLUE = new THREE.Color('#B8D2FF');
@@ -141,7 +118,7 @@ const BLUE = new THREE.Color('#B8D2FF');
 const DESK = { x: [COMMS.x[0], -0.6], z: [COMMS.z[0], COMMS.z[0] + 0.48], top: 0.76 };
 const COUNTER = { x: [COMMS.x[0], COMMS.x[0] + 0.28], z: [4.65, 5.55], top: 0.85 };
 const FLAT = { x: [-2.0, -1.35], z: [COMMS.z[1] - 0.4, COMMS.z[1]], top: 0.82 };
-const CHAIR = [-1.6, 4.2];
+const CHAIR = [-1.68, 4.12];
 const COMMS_BLOCKS = [
   { at: [(DESK.x[0] + DESK.x[1]) / 2, (DESK.z[0] + DESK.z[1]) / 2], half: [(DESK.x[1] - DESK.x[0]) / 2, (DESK.z[1] - DESK.z[0]) / 2 + 0.02] },
   { at: [(FLAT.x[0] + FLAT.x[1]) / 2, (FLAT.z[0] + FLAT.z[1]) / 2], half: [(FLAT.x[1] - FLAT.x[0]) / 2 + 0.05, (FLAT.z[1] - FLAT.z[0]) / 2 + 0.02] },
@@ -408,7 +385,8 @@ function scan(pen, w, h) {
 // level bars; lines of print; a waveform.
 function blueScreen(kind, seed) {
   return (pen, w, h) => {
-    glass(pen, w, h);
+    const luminous = kind === 'schematic' || kind === 'grid';
+    glass(pen, w, h, luminous ? '#064681' : '#102532', '#3D9BCE');
     const ink = 'rgba(120, 210, 255, 0.95)';
     const dim = 'rgba(90, 170, 240, 0.55)';
     pen.strokeStyle = ink;
@@ -530,7 +508,7 @@ function keypad(seed) {
   return (pen, w, h) => {
     pen.fillStyle = '#0A0D10';
     pen.fillRect(0, 0, w, h);
-    const palette = ['#5FC2FF', '#FF5A3D', '#FFB347', '#6DFFA8', '#E8F4FF'];
+    const palette = ['#6BC8FF', '#1E80CC', '#98DAED', '#5D849D', '#D1AE7A'];
     const [cols, rows] = [Math.round(w / 22), Math.round(h / 22)];
     const [cw, ch] = [w / cols, h / rows];
     for (let r = 0; r < rows; r += 1) {
@@ -566,96 +544,125 @@ function overhead(seed) {
   };
 }
 
-// The galaxy map (23, 24): the spiral in yellow and orange round a white core in a teal haze, the
-// voyage's worlds as small bodies, a ring round the one plotted and its name in a yellow bar; once
-// the course home is plotted, the ring on the hangar's world and HOME in the bar, the course drawn.
-function drawGalaxy(pen, w, h, view = {}) {
-  pen.fillStyle = '#020306';
-  pen.fillRect(0, 0, w, h);
-  const [cx, cy] = [w * 0.5, h * 0.42];
-  const tilt = -0.45;
-  const at = (a, d, flat = 0.55) => {
-    const [px, py] = [Math.cos(a) * d, Math.sin(a) * d * flat];
-    return [cx + px * Math.cos(tilt) - py * Math.sin(tilt), cy + px * Math.sin(tilt) + py * Math.cos(tilt)];
+// The destination graphic uses a tilted star field and an original chart layout.
+function drawGalaxy(pen, w, h, view) {
+  const selected = DESTINATIONS[view.selected];
+  const chartHeight = h * 0.68;
+  const [cx, cy] = [w * 0.51, h * 0.345];
+  const tilt = -0.55;
+  const at = (angle, radius) => {
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius * 0.49;
+    return [cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)];
   };
-  const haze = pen.createRadialGradient(cx + w * 0.12, cy, 0, cx + w * 0.12, cy, w * 0.55);
-  haze.addColorStop(0, 'rgba(60, 150, 140, 0.45)');
-  haze.addColorStop(1, 'rgba(10, 40, 50, 0)');
-  pen.fillStyle = haze;
+  pen.fillStyle = '#071521';
   pen.fillRect(0, 0, w, h);
+  pen.save();
+  pen.beginPath();
+  pen.rect(w * 0.018, h * 0.035, w * 0.964, chartHeight - h * 0.035);
+  pen.clip();
+  const sky = pen.createLinearGradient(0, 0, w, chartHeight);
+  sky.addColorStop(0, '#090F1B');
+  sky.addColorStop(0.55, '#0D2530');
+  sky.addColorStop(1, '#154346');
+  pen.fillStyle = sky;
+  pen.fillRect(0, 0, w, chartHeight);
+  for (let i = 0; i < 100; i += 1) {
+    pen.fillStyle = i % 5 ? '#6A8491' : '#DDE8E6';
+    pen.fillRect(w * hash(i * 23.6), chartHeight * hash(i * 16.1), i % 5 ? 1 : 2, i % 5 ? 1 : 2);
+  }
   pen.globalCompositeOperation = 'lighter';
-  const R = w * 0.46;
-  for (let arm = 0; arm < 2; arm += 1) {
-    for (let i = 0; i < 260; i += 1) {
-      const t = i / 260;
-      const a = arm * P + t * 3.4 * P + (hash(i + arm * 977) - 0.5) * 0.5;
-      const d = R * (0.08 + 0.9 * t) * (0.85 + 0.3 * hash(i * 3 + arm));
-      const [x, y] = at(a, d);
-      const size = w * (0.05 - 0.035 * t) * (0.6 + 0.6 * hash(i * 7 + arm));
-      const blob = pen.createRadialGradient(x, y, 0, x, y, size);
-      const warm = t < 0.35 ? '255, 226, 150' : t < 0.7 ? '255, 176, 70' : '220, 120, 50';
-      blob.addColorStop(0, `rgba(${warm}, ${0.22 - 0.1 * t})`);
-      blob.addColorStop(1, `rgba(${warm}, 0)`);
-      pen.fillStyle = blob;
-      pen.fillRect(x - size, y - size, 2 * size, 2 * size);
+  for (let arm = 0; arm < 3; arm += 1) {
+    for (let i = 0; i < 175; i += 1) {
+      const t = i / 175;
+      const seed = i + arm * 541;
+      const [x, y] = at(arm * TAU / 3 + t * 1.12 * TAU + (hash(seed * 9) - 0.5) * 0.48, w * (0.04 + t * 0.47) * (0.91 + 0.18 * hash(seed)));
+      const size = w * (0.043 - 0.025 * t) * (0.57 + 0.58 * hash(seed * 4));
+      const light = pen.createRadialGradient(x, y, 0, x, y, size);
+      const rgb = t < 0.34 ? '244, 213, 147' : t < 0.65 ? '218, 151, 70' : '83, 200, 194';
+      light.addColorStop(0, `rgba(${rgb}, ${0.125 - 0.047 * t})`);
+      light.addColorStop(1, `rgba(${rgb}, 0)`);
+      pen.fillStyle = light;
+      pen.fillRect(x - size, y - size, size * 2, size * 2);
     }
   }
-  const core = pen.createRadialGradient(cx, cy, 0, cx, cy, w * 0.14);
-  core.addColorStop(0, 'rgba(255, 255, 240, 1)');
-  core.addColorStop(0.35, 'rgba(255, 236, 170, 0.75)');
-  core.addColorStop(1, 'rgba(255, 190, 90, 0)');
+  const core = pen.createRadialGradient(cx, cy, 0, cx, cy, w * 0.085);
+  core.addColorStop(0, '#FFFCEF');
+  core.addColorStop(0.18, 'rgba(255, 235, 177, 0.85)');
+  core.addColorStop(1, 'rgba(255, 177, 64, 0)');
   pen.fillStyle = core;
-  pen.fillRect(0, 0, w, h);
+  pen.fillRect(0, 0, w, chartHeight);
   pen.globalCompositeOperation = 'source-over';
-  // Dust lanes along the arms.
-  pen.strokeStyle = 'rgba(60, 30, 10, 0.35)';
-  pen.lineWidth = Math.max(1.5, w * 0.008);
-  for (let arm = 0; arm < 2; arm += 1) {
+  for (let arm = 0; arm < 3; arm += 1) {
+    pen.strokeStyle = 'rgba(48, 39, 33, 0.29)';
+    pen.lineWidth = w * (0.004 + arm * 0.002);
     pen.beginPath();
-    for (let i = 0; i <= 40; i += 1) {
-      const t = 0.12 + (i / 40) * 0.7;
-      const [x, y] = at(arm * P + t * 3.4 * P + 0.25, R * (0.08 + 0.9 * t));
-      i ? pen.lineTo(x, y) : pen.moveTo(x, y);
+    for (let i = 0; i <= 64; i += 1) {
+      const t = 0.14 + i * 0.011;
+      const [x, y] = at(arm * TAU / 3 + t * 1.12 * TAU + 0.15, w * (0.04 + t * 0.47));
+      if (i) pen.lineTo(x, y);
+      else pen.moveTo(x, y);
     }
     pen.stroke();
   }
-  // The worlds, the plotted one ringed; the hangar's world, and the course, once home is plotted.
-  const tones = ['#D8743E', '#9AA39C', '#7A86C8', '#C8A070', '#B0B6BA'];
-  const placed = WORLDS.map(([name, u, v, kind], i) => [name, w * (0.08 + 0.84 * u), h * (0.08 + 0.66 * v), kind, i]);
-  for (const [, x, y, kind, i] of placed) dot(pen, x, y, Math.max(2.5, w * 0.012), kind === 'forge' ? '#FF7A4A' : tones[i % tones.length]);
-  const home = [w * 0.86, h * 0.14];
-  const plotted = view.home ? home : placed.find(([name]) => name === 'DANTOOINE')?.slice(1, 3) ?? home;
   if (view.home) {
-    pen.strokeStyle = '#FFD27A';
-    pen.setLineDash([w * 0.02, w * 0.014]);
-    pen.lineWidth = Math.max(2, w * 0.008);
+    pen.strokeStyle = '#FFDC89';
+    pen.lineWidth = w * 0.003;
+    pen.setLineDash([w * 0.014, w * 0.009]);
     pen.beginPath();
-    pen.moveTo(cx, cy);
-    pen.lineTo(...home);
+    pen.moveTo(...selected.at.map((v, i) => v * [w, h][i]));
+    pen.lineTo(HOME_MARKER[0] * w, HOME_MARKER[1] * h);
     pen.stroke();
     pen.setLineDash([]);
-    dot(pen, ...home, Math.max(3, w * 0.015), '#FFE6B0');
+    dot(pen, HOME_MARKER[0] * w, HOME_MARKER[1] * h, h * 0.026, '#FFDB88');
   }
-  pen.strokeStyle = 'rgba(200, 230, 255, 0.9)';
-  pen.lineWidth = Math.max(2, w * 0.008);
+  for (const [i, destination] of DESTINATIONS.entries()) {
+    const [x, y] = [w * destination.at[0], h * destination.at[1]];
+    const marked = i === view.selected;
+    pen.lineWidth = Math.max(1, h * 0.004);
+    pen.strokeStyle = marked ? '#FFF0AF' : '#81B5C5';
+    pen.fillStyle = '#09121B';
+    pen.beginPath();
+    pen.arc(x, y, h * (marked ? 0.035 : 0.025), 0, TAU);
+    pen.fill();
+    pen.stroke();
+    pen.fillStyle = destination.colour;
+    pen.fillRect(x - h * 0.009, y - h * 0.009, h * 0.018, h * 0.018);
+  }
+  pen.restore();
+
+  const label = (words, x, y, width, size, color, align = 'left') => {
+    text(pen, words, w * x, h * y, { font: fitFont(pen, words, w * width, Math.round(h * size), FACE, 700), align, color });
+  };
+  pen.fillStyle = '#204452';
+  pen.fillRect(w * 0.022, chartHeight, w * 0.956, Math.max(2, h * 0.006));
+  label(view.home ? 'HOME COURSE PLOTTED' : selected.name, 0.055, 0.768, 0.58, 0.086, '#FFD08A');
+  selected.brief.forEach((line, i) => label(line, 0.055, 0.831 + i * 0.046, 0.62, 0.041, '#AAD3DD'));
+  const [px, py, radius] = [w * 0.81, h * 0.784, h * 0.106];
+  pen.save();
   pen.beginPath();
-  pen.arc(plotted[0], plotted[1], w * 0.06, 0, TAU);
-  pen.stroke();
-  // The bar under the map with the name in it.
-  const [bx, by, bw, bh] = [w * 0.06, h * 0.8, w * 0.88, h * 0.12];
-  pen.fillStyle = '#0A1428';
-  pen.strokeStyle = '#F2D23A';
-  pen.lineWidth = Math.max(2, h * 0.012);
-  pen.beginPath();
-  pen.moveTo(bx + bh / 2, by);
-  pen.lineTo(bx + bw - bh / 2, by);
-  pen.arc(bx + bw - bh / 2, by + bh / 2, bh / 2, -P / 2, P / 2);
-  pen.lineTo(bx + bh / 2, by + bh);
-  pen.arc(bx + bh / 2, by + bh / 2, bh / 2, P / 2, 1.5 * P);
-  pen.fill();
-  pen.stroke();
-  const word = view.home ? 'HOME' : 'DANTOOINE';
-  text(pen, word, w / 2, by + bh * 0.72, { font: fitFont(pen, word, bw - bh * 1.4, Math.round(bh * 0.62), FACE, 700, 2), color: '#F2D23A', align: 'center', track: '2px' });
+  pen.arc(px, py, radius, 0, TAU);
+  pen.clip();
+  const planet = pen.createRadialGradient(px - radius * 0.45, py - radius * 0.44, 0, px, py, radius);
+  planet.addColorStop(0, '#EADCC3');
+  planet.addColorStop(0.46, selected.colour);
+  planet.addColorStop(1, '#0B141E');
+  pen.fillStyle = planet;
+  pen.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+  for (let i = 0; i < 6; i += 1) {
+    pen.strokeStyle = i % 2 ? 'rgba(44, 36, 32, 0.24)' : 'rgba(225, 215, 174, 0.19)';
+    pen.lineWidth = 1 + hash(i * 17) * 2;
+    pen.beginPath();
+    pen.ellipse(px, py + radius * (i / 3 - 0.84), radius * 1.2, radius * 0.2, -0.3, 0, TAU);
+    pen.stroke();
+  }
+  pen.restore();
+
+  pen.fillStyle = view.home ? '#474130' : '#1A3342';
+  pen.fillRect(w * 0.70, h * 0.875, w * 0.26, h * 0.095);
+  label('PLOT HOME', 0.83, 0.943, 0.24, 0.049, '#FFE0A2', 'center');
+  label('NAV / DESTINATION SURVEY', 0.055, 0.94, 0.62, 0.034, '#6B97A7');
+  scan(pen, w, h);
 }
 
 // The sessions, as the pilot's inboard screen lists them: across its top what the ship is doing;
@@ -796,65 +803,109 @@ function grille(pen, w, h) {
 
 // The galaxy map bank's face (23): a grey-blue frame round four screens, rows of small lamps under
 // each, a strip of red figures across the top.
-function bankFace(pen, w, h) {
-  pen.fillStyle = '#3A4650';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(255, 255, 255, 0.08)';
-  pen.fillRect(0, 0, w, 3);
-  pen.fillStyle = '#1C2328';
-  pen.fillRect(w * 0.48, 0, w * 0.04, h);
-  pen.fillRect(0, h * 0.49, w, h * 0.04);
-  for (const [fx, fy] of [[0.07, 0.565], [0.53, 0.565], [0.07, 0.085], [0.53, 0.085]]) {
-    pen.fillStyle = '#12181C';
-    pen.fillRect(w * (fx - 0.02), h * (fy - 0.015), w * 0.44, h * 0.42);
-    for (let i = 0; i < 9; i += 1) {
-      const lit = hash(fx * 31 + fy * 17 + i) > 0.35;
-      pen.fillStyle = lit ? (hash(i * 3 + fx * 7) > 0.6 ? '#FF4A30' : '#5FB8FF') : '#20262A';
-      pen.fillRect(w * (fx + 0.02 + i * 0.042), h * (fy + 0.375), w * 0.025, h * 0.012);
+function servicePlate(base, seed, grating = false) {
+  return (pen, w, h) => {
+    const metal = pen.createLinearGradient(0, 0, w, h);
+    metal.addColorStop(0, '#7C8989');
+    metal.addColorStop(0.16, base);
+    metal.addColorStop(0.91, base);
+    metal.addColorStop(1, '#324044');
+    pen.fillStyle = metal;
+    pen.fillRect(0, 0, w, h);
+    for (let i = 0; i < 560; i += 1) {
+      const k = seed + i * 13;
+      pen.fillStyle = i % 3 ? 'rgba(14, 23, 24, 0.13)' : 'rgba(192, 206, 200, 0.13)';
+      pen.fillRect(hash(k) * w, hash(k * 7) * h, 1 + hash(k * 3) * 3, 1 + hash(k * 4) * 2);
     }
-  }
+    pen.strokeStyle = '#344146';
+    pen.lineWidth = 2;
+    pen.strokeRect(w * 0.04, h * 0.055, w * 0.92, h * 0.89);
+    if (grating) {
+      for (let row = 0; row < 7; row += 1) {
+        for (let col = 0; col < 14; col += 1) {
+          const [x, y] = [w * (0.16 + col * 0.051), h * (0.20 + row * 0.087)];
+          pen.fillStyle = '#29363A';
+          pen.fillRect(x, y, w * 0.021, h * 0.046);
+          pen.fillStyle = '#778483';
+          pen.fillRect(x, y + h * 0.046, w * 0.021, 1);
+        }
+      }
+    } else {
+      pen.strokeRect(w * 0.19, h * 0.23, w * 0.64, h * 0.52);
+      pen.fillStyle = '#35474A';
+      pen.fillRect(w * 0.42, h * 0.24, w * 0.16, h * 0.026);
+      pen.fillStyle = '#829290';
+      pen.fillRect(w * 0.42, h * 0.266, w * 0.16, 1);
+    }
+    for (const x of [w * 0.079, w * 0.921]) for (const y of [h * 0.104, h * 0.896]) {
+      dot(pen, x, y, Math.max(2, h * 0.012), '#394346', false);
+    }
+  };
 }
 
 ///////////////
 // The seats
 ///////////////
 
-// A seat on a post, its back tall and dark red-brown in a grey frame (22): `at` [x, z] the floor
-// under the seated eye, `dir` the way it faces, `tall` the top of its back. The back's front face is
-// 0.2 m behind the eye at the cushion and leans back from there.
-function chair(b, at, dir, tall = 1.42) {
-  const r = cross(dir, Y);
-  const axes = [r, Y, dir];
-  const o = [at[0], 0, at[1]];
-  const p = (u, v, w) => add(add(add(o, r, u), Y, v), dir, w);
-  block(b.rib, p(0, 0.012, 0.02), axes, [0.22, 0.012, 0.24]);
-  rod(b.pipe, p(0, 0.02, 0.02), p(0, 0.37, 0.02), 0.055, 10);
-  const post = p(0, 0, 0.02);
-  drum(b.chrome, post[0], post[2], 0.09, 0.33, 0.37, 10);
-  block(b.door, p(0, 0.385, 0.05), axes, [0.25, 0.012, 0.24]);
-  block(b.leather, p(0, 0.44, 0.05), axes, [0.24, 0.045, 0.23]);
-  rod(b.leather, p(-0.24, 0.45, 0.28), p(0.24, 0.45, 0.28), 0.04, 8);
-  // The back, leaning back from its foot behind the cushion: the padding, the grey shell behind it,
-  // the red-brown panel on the shell's back, the side rails and the headrest.
-  const lean = 0.1;
-  const up = [Y[0] * Math.cos(lean) - dir[0] * Math.sin(lean), Math.cos(lean), Y[2] * Math.cos(lean) - dir[2] * Math.sin(lean)];
-  const fwd = unit(cross(up, r)).map((v) => -v);
-  const bx = [r, up, fwd];
-  const foot = p(0, 0.47, -0.2);
-  const long = tall - 0.47;
-  const on = (u, along, w) => add(add(add(foot, r, u), up, along), fwd, w);
-  block(b.leather, on(0, (long - 0.14) / 2, -0.055), bx, [0.23, (long - 0.14) / 2, 0.055]);
-  for (let k = 1; k < 4; k += 1) block(b.trim, on(0, (k * (long - 0.14)) / 4, -0.002), bx, [0.21, 0.008, 0.004]);
-  block(b.door, on(0, long / 2 - 0.02, -0.15), bx, [0.26, long / 2 - 0.02, 0.045]);
-  block(b.leather, on(0, long / 2 - 0.04, -0.198), bx, [0.2, long / 2 - 0.12, 0.005]);
-  for (const side of [-1, 1]) block(b.door, on(side * 0.255, (long - 0.1) / 2, -0.07), bx, [0.025, (long - 0.1) / 2, 0.075]);
-  block(b.leather, on(0, long - 0.07, -0.07), bx, [0.16, 0.07, 0.07]);
-  // The arms, each on a strut from the seat's pan.
+// A padded profile lofted through bevelled transverse sections. The narrow sections at
+// each end keep the edge highlights on the upholstery and leave the panel seams visible.
+function upholstery(into, point, sections) {
+  const ring = ([y, half, aft, fore]) => {
+    const c = Math.min(0.055, half / 3, (fore - aft) * 0.32);
+    return [
+      [-half + c, y, aft], [half - c, y, aft], [half, y, aft + c], [half, y, fore - c],
+      [half - c, y, fore], [-half + c, y, fore], [-half, y, fore - c], [-half, y, aft + c],
+    ];
+  };
+  const rings = sections.map(ring);
+  poly(into, rings[0].map((p) => point(...p)), [0, -1, 0]);
+  poly(into, rings.at(-1).map((p) => point(...p)), Y);
+  for (let i = 1; i < rings.length; i += 1) {
+    const [lo, hi] = [rings[i - 1], rings[i]];
+    for (let k = 0; k < lo.length; k += 1) {
+      const j = (k + 1) % lo.length;
+      const [x, y, z] = lo[k].map((v, d) => (v + lo[j][d]) / 2);
+      quad(into, [lo[k], hi[k], hi[j], lo[j]].map((p) => point(...p)), sub(point(x, y, z), point(0, y, (lo[0][2] + lo[4][2]) / 2)));
+    }
+  }
+}
+
+// Four low pilot chairs, with a cast carriage, a curved shell and separate lumbar and
+// head cushions. The forward pair leave the seated eye in front of the backrest.
+function chair(b, at, dir, tall = 1.25) {
+  const right = cross(dir, Y);
+  const axes = [right, Y, dir];
+  const p = (u, v, w) => add(add(add([at[0], 0, at[1]], right, u), Y, v), dir, w);
   for (const side of [-1, 1]) {
-    block(b.door, p(side * 0.3, 0.64, 0.02), axes, [0.032, 0.022, 0.19]);
-    block(b.leather, p(side * 0.3, 0.668, 0.02), axes, [0.03, 0.008, 0.17]);
-    block(b.rib, p(side * 0.3, 0.52, -0.08), axes, [0.015, 0.11, 0.015]);
-    block(b.rib, p(side * 0.3, 0.52, 0.12), axes, [0.015, 0.11, 0.015]);
+    block(b.gunmetal, p(side * 0.15, 0.035, 0.02), axes, [0.042, 0.035, 0.27], ['-v']);
+    bar(b.rib, p(side * 0.11, 0.06, -0.21), p(side * 0.18, 0.36, 0.06), 0.12, 0.065, dir);
+    rod(b.pipe, p(side * 0.18, 0.075, -0.05), p(side * 0.18, 0.33, 0.18), 0.024, 8);
+    block(b.chrome, p(side * 0.15, 0.078, 0.245), axes, [0.021, 0.012, 0.02]);
+  }
+  upholstery(b.gunmetal, p, [[0.31, 0.17, -0.22, 0.21], [0.36, 0.24, -0.24, 0.26], [0.40, 0.25, -0.23, 0.28]]);
+  upholstery(b.leather, p, [[0.40, 0.25, -0.19, 0.28], [0.46, 0.26, -0.19, 0.28], [0.495, 0.215, -0.16, 0.24]]);
+  upholstery(b.gunmetal, p, [
+    [0.38, 0.17, -0.29, -0.18], [0.56, 0.245, -0.30, -0.155], [0.77, 0.20, -0.31, -0.20],
+    [tall - 0.18, 0.245, -0.37, -0.24], [tall - 0.11, 0.195, -0.375, -0.24],
+  ]);
+  upholstery(b.leather, p, [
+    [0.46, 0.16, -0.215, -0.155], [0.57, 0.22, -0.24, -0.13], [0.75, 0.175, -0.25, -0.17],
+    [tall - 0.22, 0.22, -0.29, -0.19], [tall - 0.15, 0.17, -0.31, -0.22],
+  ]);
+  upholstery(b.leather, p, [
+    [0.47, 0.12, -0.32, -0.28], [0.60, 0.17, -0.33, -0.28], [0.77, 0.145, -0.34, -0.28],
+    [tall - 0.23, 0.18, -0.389, -0.33], [tall - 0.15, 0.15, -0.385, -0.33],
+  ]);
+  upholstery(b.leather, p, [
+    [tall - 0.17, 0.135, -0.37, -0.23], [tall - 0.13, 0.18, -0.39, -0.205],
+    [tall - 0.035, 0.17, -0.39, -0.205], [tall, 0.135, -0.365, -0.23],
+  ]);
+  for (const side of [-1, 1]) {
+    rod(b.gunmetal, p(side * 0.23, 0.39, -0.12), p(side * 0.29, 0.61, -0.015), 0.032, 8);
+    rod(b.gunmetal, p(side * 0.29, 0.61, -0.09), p(side * 0.29, 0.61, 0.20), 0.024, 8);
+    rod(b.leather, p(side * 0.29, 0.63, -0.075), p(side * 0.29, 0.63, 0.188), 0.034, 8);
+    bar(b.trim, p(side * 0.095, 0.53, -0.322), p(side * 0.11, tall - 0.25, -0.387), 0.023, 0.014, dir.map((v) => -v));
+    rod(b.pipe, p(side * 0.21, tall - 0.23, -0.352), p(side * 0.17, tall - 0.15, -0.367), 0.009, 6);
   }
 }
 
@@ -899,6 +950,20 @@ function buildCorridor(c, g, pl, zone, sheets) {
   // cockpit's, the walls' ends.
   const ribAt = [[[x0, HALL_FROM + 0.35], Z], [[(HALL_PATH[1][0] + HALL_PATH[2][0]) / 2, (HALL_PATH[1][1] + HALL_PATH[2][1]) / 2], [-1, 0, 1]]];
   for (const [at, along] of ribAt) rib(c.rib, at, [along[0], along[2]], HALL_PROFILE);
+  // Rust kick plates and a second conduit recess break up the view around the dogleg.
+  for (const side of [-1, 1]) {
+    const offset = side * (HALL.half - 0.018);
+    const section = [[offset, 0.14], [offset, 0.43]];
+    sweep(c.rust, HALL_PATH, side < 0 ? section : section.toReversed(), 1, (i) => side < 0 && i === 0);
+  }
+  for (const [from, to] of [[HALL_FROM, PASS.z[0] - 0.03], [PASS.z[1] + 0.03, stbdEnd]]) {
+    if (from < to) wall(c.rust, [stbd + 0.019, from], [stbd + 0.019, to], 0.14, 0.43, X);
+  }
+  const center = HALL_PATH[1];
+  for (const side of [-1, 1]) {
+    const lower = side * (HALL.half - 0.02);
+    bar(c.gunmetal, [center[0] + lower, 0.02, center[1] - 0.27], [center[0] + lower, 2.17, center[1] - 0.27], 0.07, 0.035, [-side, 0, 0]);
+  }
   // White bar lamps down the roof.
   const lampY = HALL.roof - 0.085;
   barLamp(c, [x0, lampY, 3.75], Z, 0.8);
@@ -959,74 +1024,126 @@ function buildComms(m, g, pl, sheets) {
   wall(m.rib, [PASS.x[0], PASS.z[1]], [PASS.x[1], PASS.z[1]], 0, PASS.high, [0, 0, -1]);
   plainDoor(m, PASS.x[0], PASS.x[1], PASS.z[0], PASS.z[1], PASS.high);
   cube(m.hazard, PASS.x[1] - PASS.x[0], 0.006, 0.08, (PASS.x[0] + PASS.x[1]) / 2, 0.003, DOOR['d-comms'].at[2], ['-v']);
-  // Ribs across the ceiling, a ribbed duct along its forward edge, the lamp under it (38).
-  for (const z of [3.95, 4.65, 5.35]) cube(m.rib, x1 - x0, 0.05, 0.08, (x0 + x1) / 2, roof - 0.025, z, ['+v']);
-  rod(m.pipe, [x0, 2.2, z1 - 0.2], [-1.25, 2.2, z1 - 0.2], 0.11, 10);
-  for (let k = 0; k < 6; k += 1) {
-    const x = x0 + 0.15 + k * 0.26;
-    rod(m.rib, [x - 0.025, 2.2, z1 - 0.2], [x + 0.025, 2.2, z1 - 0.2], 0.125, 10);
+  // The rust service channel runs down the aisle. The strip stays flush at the hatch.
+  for (const [z, width] of [[4.06, 0.32], [4.79, 0.32], [5.52, 0.32]]) {
+    cube(m.rust, width + 0.055, 0.009, 0.7, -0.92, 0.0045, z, ['-v']);
+    paste(pl, sheets.plate, 'grille', [-0.92, 0.009, z], X, [0, 0, -1], width - 0.032, 0.66);
   }
-  barLamp(m, [-1.25, roof - 0.085, 5.05], X, 0.7, 0.16);
-  // The raked desk along the aft wall: its cabinet, top, the raked board with the big blue screen
-  // and switch panels either side, keys on the top (38).
+  for (const z of [3.9, 4.66, 5.43]) {
+    paste(pl, sheets.plate, 'floorA', [-1.61, 0.003, z], X, [0, 0, -1], 0.91, 0.72);
+  }
+  // Raised switchgear trays and a bracketed coolant run across the aft ceiling.
+  for (const [x, name] of [[-1.82, 'gear1'], [-1.27, 'gear2'], [-0.71, 'gear1']]) {
+    cube(m.gunmetal, 0.49, 0.065, 1.26, x, roof - 0.035, 4.07, ['+v']);
+    paste(pl, sheets.plate, name, [x, roof - 0.069, 4.07], X, Z, 0.41, 1.16);
+    for (const edge of [-1, 1]) cube(m.rib, 0.03, 0.024, 1.34, x + edge * 0.24, roof - 0.068, 4.07);
+  }
+  for (const [y, z, radius, material] of [[2.235, 3.52, 0.09, m.pipe], [2.14, 3.47, 0.024, m.gunmetal], [2.095, 3.42, 0.022, m.pipe]]) {
+    rod(material, [x0 + 0.04, y, z], [x1 - 0.05, y, z], radius, 10);
+  }
+  for (const x of [-1.9, -1.35, -0.8]) {
+    cube(m.rust, 0.1, 0.19, 0.27, x, 2.305, 3.46, ['+v']);
+    rod(m.gunmetal, [x - 0.032, 2.235, 3.52], [x + 0.032, 2.235, 3.52], 0.102, 10);
+  }
+  barLamp(m, [-1.10, roof - 0.133, 4.87], Z, 0.46, 0.09);
+  // Backplane trays hold replaceable radio cards. The lower panel slopes over the keyboard.
   const [dx0, dx1] = DESK.x;
   const dmid = (dx0 + dx1) / 2;
   const dw = dx1 - dx0;
-  cube(m.panel, dw, DESK.top - 0.04, DESK.z[1] - z0 - 0.06, dmid, (DESK.top - 0.04) / 2, z0 + (DESK.z[1] - z0 - 0.06) / 2, ['-w', '-v']);
-  cube(m.rib, dw, 0.08, 0.02, dmid, 0.04, DESK.z[1] - 0.07, ['-w']);
-  cube(m.console, dw, 0.04, DESK.z[1] - z0, dmid, DESK.top - 0.02, (z0 + DESK.z[1]) / 2, ['-w']);
-  const rake = 0.3;
+  const deck = DESK.z[1];
+  for (const [x, width, name] of [[-1.83, 0.55, 'gear2'], [-1.17, 0.70, 'gear1'], [-0.59, 0.38, 'gear2']]) {
+    cube(m.gunmetal, width, 0.51, 0.064, x, 1.66, z0 + 0.031, ['-w']);
+    paste(pl, sheets.plate, name, [x, 1.66, z0 + 0.065], X, Y, width - 0.04, 0.44);
+    cube(m.rib, width + 0.016, 0.028, 0.045, x, 1.937, z0 + 0.047);
+  }
+  cube(m.gunmetal, dw, 0.075, deck - z0, dmid, DESK.top - 0.038, (z0 + deck) / 2, ['-w']);
+  for (const x of [dx0 + 0.16, dx1 - 0.13]) {
+    cube(m.panel, 0.23, DESK.top - 0.07, deck - z0 - 0.06, x, (DESK.top - 0.07) / 2, (z0 + deck) / 2, ['-v', '-w']);
+    paste(pl, sheets.plate, 'sidePlate', [x, 0.32, deck - 0.027], X, Y, 0.19, 0.52);
+    cube(m.rib, 0.245, 0.045, deck - z0 - 0.035, x, 0.025, (z0 + deck) / 2, ['-v']);
+  }
+  const rake = 0.63;
   const up = [0, Math.cos(rake), -Math.sin(rake)];
-  const out = [0, Math.sin(rake), Math.cos(rake)];
-  const board = [dmid, DESK.top + 0.42, z0 + 0.2];
-  block(m.console, board, [X, up, out], [dw / 2, 0.42, 0.03], ['-w']);
-  const boardFace = add(board, out, 0.03);
-  paste(g, sheets.glow, 'big', add(boardFace, X, -0.08), X, up, 0.72, 0.42);
-  paste(pl, sheets.plate, 'sw1', add(add(boardFace, X, 0.53), up, 0.0), X, up, 0.4, 0.7);
-  paste(pl, sheets.plate, 'sw2', add(add(boardFace, X, -0.62), up, 0.0), X, up, 0.24, 0.7);
-  paste(g, sheets.glow, 'redout', add(add(boardFace, X, -0.08), up, -0.3), X, up, 0.4, 0.1);
-  paste(g, sheets.glow, 'keys', [dmid - 0.1, DESK.top + 0.001, DESK.z[1] - 0.12], X, [0, 0, -1], 0.55, 0.12, 0.002);
-  paste(pl, sheets.plate, 'sw3', [dmid + 0.5, DESK.top + 0.001, DESK.z[1] - 0.14], X, [0, 0, -1], 0.4, 0.16, 0.002);
-  // The switchgear over it, and on the outboard and forward walls.
-  paste(pl, sheets.plate, 'gear1', [dmid, 1.98, z0 + 0.004], X, Y, dw, 0.62);
-  paste(pl, sheets.plate, 'gear2', [x0 + 0.004, 1.95, 4.25], [0, 0, -1], Y, 1.0, 0.75);
-  // The counter on the outboard wall, two blue screens over it.
+  const out = cross(X, up);
+  const board = [dmid + 0.27, DESK.top + 0.24, z0 + 0.23];
+  block(m.gunmetal, board, [X, up, out], [0.49, 0.305, 0.049]);
+  const boardFace = add(board, out, 0.051);
+  block(m.rib, add(boardFace, X, -0.07), [X, up, out], [0.31, 0.22, 0.014]);
+  paste(g, sheets.glow, 'big', add(add(boardFace, X, -0.07), out, 0.016), X, up, 0.57, 0.38);
+  paste(pl, sheets.plate, 'sw1', add(boardFace, X, 0.366), X, up, 0.18, 0.45);
+  paste(g, sheets.glow, 'keys2', add(add(boardFace, X, -0.07), up, -0.239), X, up, 0.54, 0.031);
+  const relay = [-1.95, 1.09, z0 + 0.25];
+  const relayUp = unit([0, 1, -0.12]);
+  const relayRight = unit([0.9, 0, -0.43]);
+  const relayNormal = unit(cross(relayRight, relayUp));
+  const trueUp = cross(relayNormal, relayRight);
+  const mast = add(relay, relayNormal, -0.095);
+  rod(m.pipe, [mast[0], DESK.top, mast[2]], [mast[0], 1.36, mast[2]], 0.037, 8);
+  for (const [d, name] of [[0, 'sch1'], [0.26, 'grid']]) {
+    const panel = add(relay, trueUp, d);
+    block(m.gunmetal, panel, [relayRight, trueUp, relayNormal], [0.145, 0.122, 0.042]);
+    block(m.pipe, add(panel, relayNormal, -0.055), [relayRight, trueUp, relayNormal], [0.045, 0.032, 0.046]);
+    paste(g, sheets.glow, name, add(panel, relayNormal, 0.044), relayRight, trueUp, 0.254, 0.183);
+    paste(g, sheets.glow, 'keys2', add(add(panel, trueUp, -0.104), relayNormal, 0.045), relayRight, trueUp, 0.23, 0.02);
+  }
+  paste(g, sheets.glow, 'keys2', [dmid, DESK.top + 0.002, deck - 0.06], X, [0, 0, -1], 0.56, 0.085);
+  cube(m.console, 0.41, 0.17, 0.046, dmid + 0.16, 0.654, deck - 0.025, ['-w']);
+  paste(pl, sheets.plate, 'sw3', [dmid + 0.16, 0.654, deck], X, Y, 0.37, 0.14);
+  paste(pl, sheets.plate, 'gear2', [x0 + 0.005, 1.64, 4.03], [0, 0, -1], Y, 0.97, 0.41);
+
+  // The outboard relay stack faces the passage. The forward station sits separately under it.
   const [cx0, cx1] = COUNTER.x;
   const [cz0, cz1] = COUNTER.z;
-  cube(m.panel, cx1 - cx0, COUNTER.top, cz1 - cz0, (cx0 + cx1) / 2, COUNTER.top / 2, (cz0 + cz1) / 2, ['-u', '-v']);
-  cube(m.console, cx1 - cx0 + 0.03, 0.03, cz1 - cz0 + 0.03, (cx0 + cx1) / 2 + 0.015, COUNTER.top + 0.015, (cz0 + cz1) / 2, ['-u']);
-  paste(pl, sheets.plate, 'sw3', [cx1 + 0.002, COUNTER.top * 0.55, (cz0 + cz1) / 2], [0, 0, -1], Y, cz1 - cz0 - 0.1, 0.5);
-  cube(m.rib, 0.04, 0.55, cz1 - cz0, x0 + 0.02, 1.4, (cz0 + cz1) / 2, ['-u']);
-  for (const [z, name] of [[cz0 + 0.24, 'sch3'], [cz1 - 0.24, 'lines2']]) paste(g, sheets.glow, name, [x0 + 0.042, 1.42, z], [0, 0, -1], Y, 0.4, 0.3);
-  paste(pl, sheets.plate, 'gear1', [x0 + 0.004, 2.0, (cz0 + cz1) / 2], [0, 0, -1], Y, cz1 - cz0, 0.6);
-  // The flat desk on the forward wall: two screens lying in its top, two upright on the wall.
+  const cz = (cz0 + cz1) / 2;
+  cube(m.panel, cx1 - cx0, COUNTER.top, cz1 - cz0, (cx0 + cx1) / 2, COUNTER.top / 2, cz, ['-u', '-v']);
+  cube(m.gunmetal, cx1 - cx0 + 0.03, 0.036, cz1 - cz0 + 0.03, (cx0 + cx1) / 2 + 0.015, COUNTER.top + 0.015, cz, ['-u']);
+  paste(pl, sheets.plate, 'sidePlate', [cx1 + 0.002, 0.46, cz], [0, 0, -1], Y, 0.84, 0.62);
+  for (const [y, name] of [[1.18, 'sch3'], [1.60, 'scope']]) {
+    cube(m.rib, 0.12, 0.39, 0.63, x0 + 0.06, y, cz, ['-u']);
+    paste(g, sheets.glow, name, [x0 + 0.122, y + 0.015, cz], [0, 0, -1], Y, 0.55, 0.30);
+    paste(g, sheets.glow, 'keys2', [x0 + 0.124, y - 0.163, cz], [0, 0, -1], Y, 0.52, 0.036);
+  }
+  for (const end of [-1, 1]) rod(m.pipe, [x0 + 0.096, 0.87, cz + end * 0.34], [x0 + 0.096, 1.83, cz + end * 0.34], 0.026, 8);
+
   const [fx0, fx1] = FLAT.x;
   const fmid = (fx0 + fx1) / 2;
-  cube(m.panel, fx1 - fx0, FLAT.top, FLAT.z[1] - FLAT.z[0], fmid, FLAT.top / 2, (FLAT.z[0] + FLAT.z[1]) / 2, ['+w', '-v']);
-  cube(m.console, fx1 - fx0 + 0.02, 0.03, FLAT.z[1] - FLAT.z[0] + 0.02, fmid, FLAT.top + 0.015, (FLAT.z[0] + FLAT.z[1]) / 2 - 0.01, ['+w']);
-  const tilt = unit([0, 0.25, 1]);
-  for (const [x, name] of [[fmid - 0.33, 'flat1'], [fmid + 0.3, 'flat2']]) paste(g, sheets.glow, name, [x, FLAT.top + 0.06, FLAT.z[0] + 0.2], [-1, 0, 0], tilt, 0.5, 0.26, 0.004);
-  for (const x of [fmid - 0.33, fmid + 0.3]) {
-    const board2 = [x, FLAT.top + 0.06, FLAT.z[0] + 0.2];
-    block(m.console, add(board2, cross([-1, 0, 0], tilt), -0.015), [[-1, 0, 0], tilt, cross([-1, 0, 0], tilt)], [0.27, 0.15, 0.012]);
-  }
-  cube(m.rib, fx1 - fx0, 0.5, 0.04, fmid, 1.45, z1 - 0.02, ['+w']);
-  for (const [x, name] of [[fmid - 0.32, 'sch1'], [fmid + 0.32, 'scope']]) paste(g, sheets.glow, name, [x, 1.45, z1 - 0.042], [-1, 0, 0], Y, 0.5, 0.36);
-  paste(pl, sheets.plate, 'gear2', [fmid - 0.05, 2.0, z1 - 0.004], [-1, 0, 0], Y, fx1 - fx0 + 0.1, 0.48);
-  // The seat at the raked desk, facing it.
-  chair(m, CHAIR, [0, 0, -1], 1.15);
+  const fz = (FLAT.z[0] + FLAT.z[1]) / 2;
+  cube(m.panel, fx1 - fx0, FLAT.top, FLAT.z[1] - FLAT.z[0], fmid, FLAT.top / 2, fz, ['+w', '-v']);
+  cube(m.gunmetal, fx1 - fx0 + 0.02, 0.03, FLAT.z[1] - FLAT.z[0] + 0.02, fmid, FLAT.top + 0.015, fz, ['+w']);
+  paste(pl, sheets.plate, 'sw2', [fmid, 0.45, FLAT.z[0] - 0.002], [-1, 0, 0], Y, fx1 - fx0 - 0.08, 0.54);
+  const fup = unit([0, 0.45, 1]);
+  const fOut = cross([-1, 0, 0], fup);
+  const ft = [fmid, FLAT.top + 0.10, fz];
+  block(m.rib, ft, [[-1, 0, 0], fup, fOut], [0.30, 0.14, 0.025]);
+  paste(g, sheets.glow, 'flat1', add(ft, fOut, 0.026), [-1, 0, 0], fup, 0.52, 0.22);
+  cube(m.rib, 0.61, 0.44, 0.07, fmid, 1.48, z1 - 0.035, ['+w']);
+  paste(g, sheets.glow, 'flat2', [fmid, 1.50, z1 - 0.072], [-1, 0, 0], Y, 0.53, 0.32);
+  paste(g, sheets.glow, 'keys2', [fmid, 1.298, z1 - 0.073], [-1, 0, 0], Y, 0.52, 0.04);
+  chair(m, CHAIR, [0, 0, -1], 1.10);
 }
 
 // The cockpit's shell: deck, walls round the glazed band, ceiling and coves, into `b`.
-function buildShell(b, g, pl, sheets) {
+function buildShell(b, pl, sheets) {
   const down = [0, -1, 0];
   // The deck: from the doorway's ring to the bow, its corners cut; a dark grating down the middle.
   quad(b.deck, [[-HALL.half, 0, HALL_TO], [HALL.half, 0, HALL_TO], [HALL.half, 0, REAR], [-HALL.half, 0, REAR]], Y);
   quad(b.deck, [[-HALF, 0, REAR], [HALF, 0, REAR], [HALF, 0, BOW.z], [-HALF, 0, BOW.z]], Y);
   poly(b.deck, [[-HALF, 0, BOW.z], [HALF, 0, BOW.z], [BOW.x, 0, FRONT], [-BOW.x, 0, FRONT]], Y);
-  cube(b.console, 0.56, 0.006, PED_Z[0] - REAR - 0.1, 0, 0.003, (REAR + PED_Z[0] - 0.1) / 2, ['-v']);
-  for (let k = 0; k < 10; k += 1) cube(b.rib, 0.5, 0.008, 0.035, 0, 0.006, REAR + 0.15 + k * 0.22, ['-v']);
-  for (const side of [-1, 1]) cube(b.rib, 0.02, 0.008, PED_Z[0] - REAR - 0.1, side * 0.29, 0.006, (REAR + PED_Z[0] - 0.1) / 2, ['-v']);
+  const trays = [[-0.61, REAR + 0.16, PED_Z[0] - 0.63, 0.32], [0.63, REAR + 0.29, PED_Z[0] - 0.45, 0.35], [-0.65, 9.74, 10.58, 0.25], [0.65, 9.79, 10.53, 0.25]];
+  paste(pl, sheets.plate, 'floorA', [0, 0.005, (REAR + PED_Z[0]) / 2], X, [0, 0, -1], 0.54, PED_Z[0] - REAR - 0.16);
+  for (const [x, z0, z1, width] of trays) {
+    const z = (z0 + z1) / 2;
+    cube(b.rib, width + 0.05, 0.007, z1 - z0 + 0.035, x, 0.0035, z, ['-v']);
+    paste(pl, sheets.plate, 'grille', [x, 0.007, z], X, [0, 0, -1], width, z1 - z0);
+  }
+  for (const side of [-1, 1]) {
+    for (const [z0, z1] of [[REAR + 0.02, 8.28], [8.3, 9.42], [9.44, 10.66]]) {
+      for (let col = 0; col < 2; col += 1) {
+        const x = side * (0.62 + col * 0.75);
+        paste(pl, sheets.plate, (col === 0 && z0 > 9 ? 'floorB' : 'floorA'), [x, 0.003, (z0 + z1) / 2], X, [0, 0, -1], 0.725, z1 - z0);
+      }
+    }
+  }
   // The side walls round their windows.
   for (const side of [-1, 1]) {
     const x = side * HALF;
@@ -1035,6 +1152,11 @@ function buildShell(b, g, pl, sheets) {
     wall(b.wall, [x, REAR], [x, BOW.z], HEAD, COVE.y, inward);
     wall(b.wall, [x, REAR], [x, SIDE_GLASS[0]], SILL, HEAD, inward);
     wall(b.wall, [x, SIDE_GLASS[1]], [x, BOW.z], SILL, HEAD, inward);
+    for (const [z0, z1] of [[8.56, 9.28], [9.30, 10.07], [10.09, 10.63]]) {
+      const z = (z0 + z1) / 2;
+      cube(b.gunmetal, 0.045, 0.38, z1 - z0, x - side * 0.024, 0.58, z, [side > 0 ? '+u' : '-u']);
+      paste(pl, sheets.plate, 'sidePlate', [x - side * 0.048, 0.58, z], [0, 0, side], Y, z1 - z0 - 0.045, 0.34);
+    }
     // The cut corner: below the sill, over the header up to the cove, and either side of its glass.
     const [ca, cb] = [[x, BOW.z], [side * BOW.x, FRONT]];
     const cin = [-side, 0, -1];
@@ -1045,7 +1167,9 @@ function buildShell(b, g, pl, sheets) {
     wall(b.wall, ca, along(inset), SILL, HEAD, cin);
     wall(b.wall, along(1 - inset), cb, SILL, HEAD, cin);
     // The rear wall either side of the doorway's collar.
-    quad(b.wall, [[side * CUT.half, 0, REAR], [x, 0, REAR], [x, COVE.y, REAR], [side * CUT.half, roofAt(CUT.half), REAR]], Z);
+    const jamb = CUT.half - 0.036;
+    quad(b.wall, [[side * jamb, 0, REAR], [x, 0, REAR], [x, COVE.y, REAR], [side * jamb, roofAt(jamb), REAR]], Z);
+    bar(b.rib, [side * jamb, 0, REAR], [side * jamb, roofAt(jamb), REAR], 0.09, 0.035, Z);
   }
   // The front wall under the sill, over the header and either side of the glass.
   wall(b.wall, [-BOW.x, FRONT], [BOW.x, FRONT], 0, SILL, [0, 0, -1]);
@@ -1067,9 +1191,16 @@ function buildShell(b, g, pl, sheets) {
     for (const z of [REAR + 0.1, 8.55, 10.45]) bar(b.rib, [side * COVE.x, ROOF, z], [side * HALF, COVE.y, z], 0.08, 0.04, cove);
     rod(b.rib, [side * COVE.x, ROOF - 0.012, REAR], [side * COVE.x, ROOF - 0.012, FRONT], 0.02, 6);
   }
-  // Plates let into the flat roof and a dark vent at its after end (22); no lamps hang in it.
-  for (const [z0, z1] of [[REAR + 0.05, 8.1], [8.2, 9.6], [9.7, 10.9]]) cube(b.panel, 2 * COVE.x - 0.3, 0.01, z1 - z0, 0, ROOF - 0.005, (z0 + z1) / 2, ['+v']);
-  paste(pl, sheets.plate, 'grille', [0, ROOF - 0.011, REAR + 0.55], X, Z, 0.9, 0.8, 0.002);
+  // A central equipment trunk and a vented service cover break up the ceiling.
+  const length = FRONT - REAR - 0.33;
+  const midZ = REAR + 0.1 + length / 2;
+  cube(b.gunmetal, 1.12, 0.055, length, 0, ROOF - 0.028, midZ, ['+v']);
+  for (const x of [-0.55, 0.55]) cube(b.rib, 0.055, 0.09, length, x, ROOF - 0.045, midZ, ['+v']);
+  for (const [i, z] of [7.78, 8.62, 9.48, 10.35].entries()) {
+    paste(pl, sheets.plate, i % 2 ? 'sidePlate' : 'grille', [-0.25, ROOF - 0.056, z], X, Z, 0.46, 0.74);
+    paste(pl, sheets.plate, 'floorA', [0.25, ROOF - 0.056, z], X, Z, 0.46, 0.74);
+    cube(b.rib, 1.03, 0.014, 0.025, 0, ROOF - 0.06, z - 0.39, ['+v']);
+  }
 }
 
 // The glazed band: the panes, open to what lies outside, and the frames round them, into `b`; the
@@ -1102,25 +1233,29 @@ function buildGlass(b, zone, panes, shades) {
   }
   // The frame (22): a sill ledge and a header beam round the whole band; the corner pillars; the
   // front window's transom and its four struts; the side windows' end posts.
-  const W = 0.08;
+  const framed = (a, end, normal, wide = 0.11, deep = 0.11) => {
+    bar(b.console, a, end, wide + 0.038, 0.024, normal);
+    bar(b.panel, add(a, normal, 0.012), add(end, normal, 0.012), wide, deep, normal);
+    bar(b.gunmetal, add(a, normal, deep * 0.5 + 0.017), add(end, normal, deep * 0.5 + 0.017), wide * 0.63, 0.014, normal);
+  };
   const fz = FRONT - 0.001;
-  for (const [a, bb, hint] of [
-    [[-FRONT_GLASS, SILL, fz], [FRONT_GLASS, SILL, fz], back],
-    [[-FRONT_GLASS, HEAD, fz], [FRONT_GLASS, HEAD, fz], back],
-    [[-TRANSOM.x, TRANSOM.y, fz], [TRANSOM.x, TRANSOM.y, fz], back],
-  ]) bar(b.rib, a, bb, W, 0.07, hint);
+  framed([-FRONT_GLASS, SILL, fz], [FRONT_GLASS, SILL, fz], back, 0.11, 0.20);
+  framed([-FRONT_GLASS, HEAD, fz], [FRONT_GLASS, HEAD, fz], back, 0.075, 0.18);
+  framed([-TRANSOM.x, TRANSOM.y, fz], [TRANSOM.x, TRANSOM.y, fz], back, 0.095, 0.085);
   for (const side of [-1, 1]) {
-    bar(b.rib, [side * TRANSOM.x, TRANSOM.y, fz], [side * TRANSOM.top, HEAD, fz], W, 0.06, back);
-    bar(b.rib, [side * TRANSOM.x, TRANSOM.y, fz], [side * FRONT_GLASS, SILL, fz], W, 0.06, back);
-    bar(b.rib, [side * (FRONT_GLASS + 0.05), SILL - 0.04, fz], [side * (FRONT_GLASS + 0.05), HEAD + 0.04, fz], 0.12, 0.1, back);
+    const stem = [side * TRANSOM.x, TRANSOM.y, fz];
+    framed(stem, [side * TRANSOM.top, HEAD, fz], back, 0.09, 0.08);
+    framed(stem, [side * FRONT_GLASS, SILL, fz], back, 0.09, 0.08);
     const x = side * HALF;
     const inward = [-side, 0, 0];
-    for (const y of [SILL, HEAD]) bar(b.rib, [x, y, SIDE_GLASS[0] - 0.04], [x, y, SIDE_GLASS[1] + 0.04], W, 0.07, inward);
-    for (const z of [SIDE_GLASS[0], SIDE_GLASS[1]]) bar(b.rib, [x, SILL - 0.04, z], [x, HEAD + 0.04, z], 0.12, 0.09, inward);
+    for (const y of [SILL, HEAD]) framed([x, y, SIDE_GLASS[0] - 0.04], [x, y, SIDE_GLASS[1] + 0.04], inward, 0.095, 0.11);
+    for (const z of [SIDE_GLASS[0], SIDE_GLASS[1]]) framed([x, SILL - 0.04, z], [x, HEAD + 0.04, z], inward, 0.12, 0.12);
     const [ca, cb] = [[x, BOW.z], [side * BOW.x, FRONT]];
     const cin = unit([-side, 0, -1]);
-    for (const y of [SILL, HEAD]) bar(b.rib, [ca[0], y, ca[1]], [cb[0], y, cb[1]], W, 0.07, cin);
-    for (const [px, pz] of [ca, cb]) bar(b.rib, [px, SILL - 0.04, pz], [px, HEAD + 0.04, pz], 0.16, 0.11, unit(add(cin, inward)));
+    for (const y of [SILL, HEAD]) framed([ca[0], y, ca[1]], [cb[0], y, cb[1]], cin, 0.11, 0.125);
+    for (const [px, pz] of [ca, cb]) framed([px, SILL - 0.04, pz], [px, HEAD + 0.04, pz], cin, 0.17, 0.12);
+    framed([ca[0] - side * 0.09, HEAD - 0.07, ca[1] + 0.09],
+      [cb[0] + side * 0.09, SILL + 0.34, cb[1] - 0.09], cin, 0.074, 0.074);
   }
   // The trim inside the glass along the sill: a dark ledge the consoles stand under.
   for (const side of [-1, 1]) cube(b.console, 0.04, 0.03, SIDE_GLASS[1] - SIDE_GLASS[0], side * (HALF - 0.02), SILL - 0.05, (SIDE_GLASS[0] + SIDE_GLASS[1]) / 2, [side > 0 ? '+u' : '-u']);
@@ -1128,10 +1263,11 @@ function buildGlass(b, zone, panes, shades) {
 
 // The wrap-round console, the pedestal, the overhead console and the levers, into `b`.
 function buildConsoles(b, g, pl, zone, sheets) {
-  sweep(b.console, CON_PATH, CON_PROFILE, -1);
+  sweep(b.gunmetal, CON_PATH, CON_PROFILE.slice(3), -1);
+  sweep(b.console, CON_PATH, CON_PROFILE.slice(0, 4), -1);
   // The lip along the top of the upright front, and a lit seam under the raked face.
   const lip = offsetPath(CON_PATH, 0.015);
-  for (let i = 0; i < lip.length - 1; i += 1) rod(b.rib, [lip[i][0], 0.615, lip[i][1]], [lip[i + 1][0], 0.615, lip[i + 1][1]], 0.018, 6);
+  for (let i = 0; i < lip.length - 1; i += 1) rod(b.rib, [lip[i][0], 0.48, lip[i][1]], [lip[i + 1][0], 0.48, lip[i + 1][1]], 0.018, 6);
   const seam = offsetPath(CON_PATH, -0.004);
   for (let i = 0; i < seam.length - 1; i += 1) {
     const [a, c] = [seam[i], seam[i + 1]];
@@ -1139,7 +1275,7 @@ function buildConsoles(b, g, pl, zone, sheets) {
     if (long < 0.3) continue;
     const t = unit([c[0] - a[0], 0, c[1] - a[1]]);
     const n = portward(a, c);
-    const mid = [(a[0] + c[0]) / 2, 0.56, (a[1] + c[1]) / 2];
+    const mid = [(a[0] + c[0]) / 2, 0.46, (a[1] + c[1]) / 2];
     block(b.blue, mid, [t, Y, [n[0], 0, n[1]]], [long / 2 - 0.12, 0.006, 0.003]);
   }
   // On the raked face: a run's position along it, `s` metres from its start, and the face there.
@@ -1157,27 +1293,57 @@ function buildConsoles(b, g, pl, zone, sheets) {
   const onTop = (run, s, d) => add(add([run.a[0], CON.top, run.a[1]], run.t, s), run.n, d);
   const front = runs[2];
   const xAt = (x) => front.a[0] - x;
-  // The screens: two before each front seat, the pilot's inboard one the sessions, the co-pilot's
-  // the flight; two on each side run, violet; dim and few at the pilot's outboard end.
-  const screens = [
-    [front, xAt(1.33), 'sch2', 0.36], [front, xAt(-1.33), 'bars', 0.36], [front, xAt(-0.78), null, 0.4],
-    [runs[0], 0.32, 'violet1', 0.28], [runs[0], 0.78, 'violet2', 0.28], [runs[4], 0.3, 'violet2', 0.28], [runs[4], 0.76, 'violet1', 0.28],
-  ];
-  for (const [run, s, name, w] of screens) {
-    if (!name) continue;
-    paste(g, sheets.glow, name, onRake(run, s, 0.5), run.t, rakeUp(run), w, 0.25, 0.004);
+  // Armoured instruments stand out from the raked apron. The two moving instruments
+  // share the same bezel and optical surface as the fixed ones.
+  const pod = (run, distance, width, name, height = 0.27) => {
+    const up = rakeUp(run);
+    const out = cross(run.t, up);
+    const center = onRake(run, distance, 0.52);
+    const point = (u, v, depth) => add(add(add(center, run.t, u), up, v), out, depth);
+    const rim = (w, h, depth) => {
+      const c = 0.038;
+      return [[-w, -h + c], [-w + c, -h], [w - c, -h], [w, -h + c],
+        [w, h - c], [w - c, h], [-w + c, h], [-w, h - c]].map(([u, v]) => point(u, v, depth));
+    };
+    const rear = rim(width / 2 + 0.06, height / 2 + 0.055, -0.035);
+    const bezel = rim(width / 2 + 0.045, height / 2 + 0.035, 0.052);
+    const inset = rim(width / 2 + 0.005, height / 2 + 0.005, 0.039);
+    for (let i = 0; i < rear.length; i += 1) {
+      const j = (i + 1) % rear.length;
+      const side = sub(inset[i], add(center, out, 0.039));
+      quad(b.panel, [rear[i], rear[j], bezel[j], bezel[i]], side);
+      quad(b.rib, [bezel[i], bezel[j], inset[j], inset[i]], out);
+    }
+    poly(b.console, inset, out);
+    if (name) paste(g, sheets.glow, name, add(center, out, 0.042), run.t, up, width, height);
+    for (const side of [-1, 1]) {
+      block(b.chrome, point(side * (width / 2 + 0.022), 0.02, 0.052), [run.t, up, out], [0.007, 0.012, 0.005]);
+    }
+    return add(center, out, 0.044);
+  };
+  for (const x of [1.34, -1.34]) pod(front, xAt(x), 0.36, x > 0 ? 'sch2' : 'bars');
+  for (const i of [0, 4]) for (const [j, d] of [0.17, 0.46, 0.76].entries()) {
+    pod(runs[i], d, 0.19, ['sch3', 'violet1', 'lines2'][j], 0.2);
+  }
+  for (const i of [1, 3]) {
+    const run = runs[i];
+    pod(run, 0.24, 0.29, 'grid', 0.2);
+    paste(g, sheets.glow, 'keys2', onTop(run, 0.25, 0.39), run.t, run.n, 0.34, 0.08);
   }
   const view = { phase: 'docked', sessions: [], empty: false };
-  const sessionsAt = onRake(front, xAt(0.78), 0.5);
+  const sessionsAt = pod(front, xAt(0.78), 0.39);
   const display = part(zone, 'ebonhawk-display', ...sessionsAt);
-  const sessions = face(display, 0.4, 0.25, (pen, w, h) => drawSessions(pen, w, h, view), [0, 0, 0], front.t, rakeUp(front), { lift: 0.005 });
-  hitBox(display, '', 0.44, 0.3, 0.06, 0, 0, 0);
-  const flight = face(zone, 0.4, 0.25, (pen, w, h) => drawFlight(pen, w, h, view), onRake(front, xAt(-0.78), 0.5), front.t, rakeUp(front), { lift: 0.005 });
-  // Bezels round the front screens, keys and lamps under them and on the top.
-  for (const x of [1.33, 0.78, -0.78, -1.33]) {
-    for (const k of [0.06, 0.94]) block(b.rib, add(onRake(front, xAt(x), k), cross(front.t, rakeUp(front)), 0.004), [front.t, rakeUp(front), cross(front.t, rakeUp(front))], [0.22, 0.012, 0.006]);
-    const calm = x > 1;
-    paste(calm ? pl : g, calm ? sheets.plate : sheets.glow, calm ? 'sw3' : 'keys', onTop(front, xAt(x), 0.12), front.t, front.n, 0.36, 0.08, 0.002);
+  const sessions = face(display, 0.39, 0.27, (pen, w, h) => drawSessions(pen, w, h, view), [0, 0, 0], front.t, rakeUp(front));
+  hitBox(display, '', 0.41, 0.26, 0.055, 0, 0, 0);
+  const flightAt = pod(front, xAt(-0.78), 0.39);
+  const flight = face(zone, 0.39, 0.27, (pen, w, h) => drawFlight(pen, w, h, view), flightAt, front.t, rakeUp(front));
+  for (const x of [1.34, 0.78, -0.78, -1.34]) {
+    paste(g, sheets.glow, 'keys2', onTop(front, xAt(x), 0.47), front.t, front.n, 0.39, 0.075);
+    paste(pl, sheets.plate, 'gear2', [x, 0.31, CON.z[0] + 0.093], front.t, Y, 0.46, 0.23);
+  }
+  for (const run of [runs[0], runs[1], runs[3], runs[4]]) {
+    const center = add(add([run.a[0], 0.32, run.a[1]], run.t, 0.28), run.n, 0.093);
+    paste(pl, sheets.plate, 'sw2', center, run.t, Y, 0.44, 0.2);
   }
   // Lamps along the top toward the glass, few and dim at the pilot's outboard end.
   const heaps = [b.amber, b.lampGreen, b.red, b.blinkA, b.blinkB, b.blue];
@@ -1192,24 +1358,35 @@ function buildConsoles(b, g, pl, zone, sheets) {
   block(b.caution, onTop(front, xAt(0.95), 0.36), [front.t, Y, front.n], [0.035, 0.008, 0.02]);
   // Switch panels lying in the top toward the glass.
   for (const [x, name] of [[1.15, 'sw2'], [0.62, 'sw1'], [-0.62, 'sw2'], [-1.15, 'sw1']]) paste(pl, sheets.plate, name, onTop(front, xAt(x), 0.52), front.t, front.n, 0.42, 0.2, 0.002);
-  // Grilles in the upright front, either side of the pedestal.
-  for (const x of [1.2, -1.2]) paste(pl, sheets.plate, 'grille', [x, 0.34, CON.z[0] - 0.001], [-1, 0, 0], Y, 0.5, 0.3, 0.001);
 
   // ---- The pedestal ----
   const [pz0, pz1] = PED_Z;
   const th = TOWER.half;
   const tower = [[TOWER.z[0], 0], [TOWER.z[1], 0], [TOWER.z[1], TOWER.high - 0.08], [TOWER.z[1] - 0.08, TOWER.high], [pz0 + 0.1, TOWER.high], [pz0, TOWER.high - 0.1]];
-  for (const side of [-1, 1]) poly(b.console, tower.map(([z, y]) => [side * th, y, z]), [side, 0, 0]);
+  for (const side of [-1, 1]) poly(b.panel, tower.map(([z, y]) => [side * th, y, z]), [side, 0, 0]);
   for (let i = 0; i < tower.length; i += 1) {
     const [[za, ya], [zb, yb]] = [tower[i], tower[(i + 1) % tower.length]];
     if (ya === 0 && yb === 0) continue;
-    quad(b.console, [[-th, ya, za], [th, ya, za], [th, yb, zb], [-th, yb, zb]], [0, -(zb - za), yb - ya]);
+    quad(b.panel, [[-th, ya, za], [th, ya, za], [th, yb, zb], [-th, yb, zb]], [0, -(zb - za), yb - ya]);
+  }
+  const capZ = (pz0 + 0.1 + TOWER.z[1] - 0.08) / 2;
+  for (const side of [-1, 1]) {
+    cube(b.rib, 0.225, 0.021, 0.43, side * 0.125, TOWER.high + 0.01, capZ, ['-v']);
+    paste(side > 0 ? g : pl, side > 0 ? sheets.glow : sheets.plate, side > 0 ? 'lines1' : 'sw2',
+      [side * 0.125, TOWER.high + 0.022, capZ], X, [0, 0, -1], 0.19, 0.37);
+    rod(b.gunmetal, [side * (th - 0.014), TOWER.high + 0.008, pz0 + 0.11],
+      [side * (th - 0.014), TOWER.high + 0.008, TOWER.z[1] - 0.10], 0.009, 6);
   }
   // Three amber bars across its back (19), a grille under them, panels down its sides.
-  for (let k = 0; k < 3; k += 1) cube(b.amber, 0.24, 0.035, 0.012, 0, 0.94 + k * 0.075, pz0 - 0.006);
-  paste(pl, sheets.plate, 'grille', [0, 0.45, pz0 - 0.002], [-1, 0, 0], Y, 0.4, 0.5, 0.001);
+  cube(b.console, 0.31, 0.20, 0.022, 0, 0.67, pz0 - 0.012, ['+w']);
+  for (let k = 0; k < 3; k += 1) cube(b.amber, 0.21, 0.021, 0.01, 0, 0.62 + k * 0.052, pz0 - 0.025);
   for (const side of [-1, 1]) {
-    paste(pl, sheets.plate, side > 0 ? 'ped1' : 'ped2', [side * (th + 0.002), 0.95, (TOWER.z[0] + TOWER.z[1]) / 2], [0, 0, -side], Y, TOWER.z[1] - TOWER.z[0] - 0.12, 0.6);
+    bar(b.rib, [side * (th - 0.018), 0.14, pz0], [side * (th - 0.018), TOWER.high - 0.12, pz0], 0.033, 0.032, [0, 0, -1]);
+    rod(b.gunmetal, [side * 0.16, 0.045, pz0 - 0.34], [side * 0.16, 0.045, pz0], 0.041, 8);
+  }
+  paste(pl, sheets.plate, 'grille', [0, 0.33, pz0 - 0.002], [-1, 0, 0], Y, 0.38, 0.37, 0.001);
+  for (const side of [-1, 1]) {
+    paste(pl, sheets.plate, side > 0 ? 'ped1' : 'ped2', [side * (th + 0.002), 0.65, (TOWER.z[0] + TOWER.z[1]) / 2], [0, 0, -side], Y, TOWER.z[1] - TOWER.z[0] - 0.12, 0.46);
     cube(b.rib, 0.012, 0.04, TOWER.z[1] - TOWER.z[0], side * (th + 0.006), 0.2, (TOWER.z[0] + TOWER.z[1]) / 2);
   }
   // Its nose on to the console: low at the tower, raked up toward the glass, screens on the rake
@@ -1275,26 +1452,26 @@ function buildBank(b, g, pl, zone, sheets) {
   paste(pl, sheets.plate, 'sw2', [BANK.front - 0.002, 0.5, zm], [0, 0, 1], Y, long - 0.12, 0.55);
   cube(b.console, HALF - BANK.front + 0.03, 0.04, long + 0.04, (HALF + BANK.front) / 2 - 0.015, BANK.ledge - 0.02, zm, ['+u']);
   cube(b.panel, HALF - BANK.face, BANK.top - BANK.ledge, long, (HALF + BANK.face) / 2, (BANK.top + BANK.ledge) / 2, zm, ['+u', '-v']);
-  paste(pl, sheets.plate, 'bank', [BANK.face - 0.002, (BANK.top + BANK.ledge) / 2, zm], [0, 0, 1], Y, long, BANK.top - BANK.ledge);
+  paste(pl, sheets.plate, 'sidePlate', [BANK.face - 0.002, (BANK.top + BANK.ledge) / 2, zm], [0, 0, 1], Y, long, BANK.top - BANK.ledge);
   cube(b.rib, 0.05, 0.05, long + 0.06, BANK.face - 0.01, BANK.top + 0.025, zm);
   for (const z of [z0 - 0.02, z1 + 0.02]) cube(b.rib, 0.06, BANK.top, 0.04, BANK.face - 0.0, BANK.top / 2, z);
-  // The screens: three blue, the lower forward one the spiral.
-  const names = [['navA', 'navB'], ['navC', null]];
-  for (let row = 0; row < 2; row += 1) {
-    for (let col = 0; col < 2; col += 1) {
-      const name = names[1 - row][col];
-      const [zs0, zs1] = BANK_SCREENS.z[col];
-      const [ys0, ys1] = BANK_SCREENS.y[row];
-      if (name) paste(g, sheets.glow, name, [BANK.face - 0.004, (ys0 + ys1) / 2, (zs0 + zs1) / 2], [0, 0, 1], Y, zs1 - zs0, ys1 - ys0);
-    }
+  const faceX = BANK.face - 0.016;
+  for (const [z, name] of [[zm - 0.248, 'navA'], [zm + 0.248, 'navB']]) {
+    cube(b.rib, 0.035, 0.425, 0.48, faceX + 0.016, 1.82, z, ['+u']);
+    paste(g, sheets.glow, name, [faceX - 0.004, 1.83, z], Z, Y, 0.43, 0.34);
+    paste(g, sheets.glow, 'keys2', [faceX - 0.005, 1.627, z], Z, Y, 0.41, 0.029);
   }
-  paste(g, sheets.glow, 'redout', [BANK.face - 0.004, BANK.top - 0.035, zm], [0, 0, 1], Y, long * 0.6, 0.05);
-  const [gz0, gz1] = BANK_SCREENS.z[1];
-  const [gy0, gy1] = BANK_SCREENS.y[0];
-  const navmap = part(zone, 'ebonhawk-navmap', BANK.face - 0.006, (gy0 + gy1) / 2, (gz0 + gz1) / 2);
-  const view = { home: false };
-  const galaxy = face(navmap, gz1 - gz0, gy1 - gy0, (pen, w, h) => drawGalaxy(pen, w, h, view), [0, 0, 0], [0, 0, 1], Y, { ppm: 720, lift: 0.0 });
-  hitBox(navmap, '', 0.06, gy1 - gy0 + 0.1, gz1 - gz0 + 0.1, 0.02, 0, 0);
+  const { z, y, w, h } = DESTINATION_DISPLAY;
+  cube(b.gunmetal, 0.035, h + 0.065, w + 0.065, faceX + 0.008, y, z, ['+u']);
+  const view = { home: false, selected: 1 };
+  const galaxy = face(zone, w, h, (pen, width, height) => drawGalaxy(pen, width, height, view), [faceX - 0.013, y, z], Z, Y, { ppm: 900 });
+  galaxy.name = 'ebonhawk-destination-screen';
+  const marker = (name, [u, v], width, height) => {
+    const target = part(zone, name, faceX - 0.025, y + (0.5 - v) * h, z + (u - 0.5) * w);
+    hitBox(target, '', 0.024, height, width, 0, 0, 0);
+  };
+  for (const destination of DESTINATIONS) marker(`ebonhawk-destination-${destination.id}`, destination.at, 0.065, 0.064);
+  marker('ebonhawk-navmap', [0.83, HOME_KEY_Y], w * 0.26, h * 0.095);
   // The narrow column of switches forward of it, to the side window.
   const col = { x: HALF - 0.1, z: [z1 + 0.04, SIDE_GLASS[0] - 0.02] };
   cube(b.panel, 0.1, BANK.top - 0.3, col.z[1] - col.z[0], col.x + 0.05, 0.3 + (BANK.top - 0.3) / 2, (col.z[0] + col.z[1]) / 2, ['+u']);
@@ -1308,7 +1485,7 @@ function buildBank(b, g, pl, zone, sheets) {
 function buildAft(b, g, pl, sheets) {
   for (const [x, z, facing] of LAYOUT.rearSeats) {
     const dir = [-Math.sin(facing), 0, -Math.cos(facing)];
-    chair(b, [x, z], dir, 1.3);
+    chair(b, [x, z], dir, 1.08);
     const side = Math.sign(x);
     const desk = { x: side * (HALF - 0.14), z: [z - 0.32, z + 0.32], top: 0.78 };
     cube(b.panel, 0.28, desk.top, desk.z[1] - desk.z[0], desk.x, desk.top / 2, z, [side > 0 ? '+u' : '-u', '-v']);
@@ -1344,7 +1521,11 @@ function buildAft(b, g, pl, sheets) {
   const rakeMid = [(box.x[1] + box.back) / 2, (box.low + box.high) / 2, az];
   const rakeLong = Math.hypot(box.x[1] - box.back, box.high - box.low);
   paste(g, sheets.glow, 'scope', rakeMid, [0, 0, -1], up, 2 * hz - 0.1, rakeLong - 0.08, 0.004);
-  block(b.rib, add(rakeMid, out, 0.006), [[0, 0, -1], up, out], [hz - 0.02, rakeLong / 2 - 0.02, 0.004]);
+  for (const edge of [-1, 1]) {
+    const rim = add(rakeMid, out, 0.009);
+    block(b.gunmetal, add(rim, Z, edge * (hz - 0.028)), [[0, 0, -1], up, out], [0.015, rakeLong / 2 - 0.02, 0.008]);
+    block(b.rib, add(rim, up, edge * (rakeLong / 2 - 0.026)), [[0, 0, -1], up, out], [hz - 0.025, 0.013, 0.008]);
+  }
   paste(g, sheets.glow, 'redout', [box.x[1] + 0.002, box.low - 0.12, az], [0, 0, -1], Y, 2 * hz - 0.12, 0.12);
   paste(g, sheets.glow, 'keys', [box.x[1] + 0.002, box.low - 0.3, az], [0, 0, -1], Y, 2 * hz - 0.12, 0.16);
   paste(pl, sheets.plate, 'grille', [box.x[1] + 0.002, 0.2, az], [0, 0, -1], Y, 2 * hz - 0.14, 0.18);
@@ -1363,8 +1544,8 @@ export function build({ zones }) {
       ['sch1', 256, 180, blueScreen('schematic', 3)], ['sch2', 256, 180, blueScreen('schematic', 17)], ['sch3', 256, 180, blueScreen('schematic', 29)],
       ['grid', 256, 180, blueScreen('grid', 5)], ['scope', 256, 180, blueScreen('grid', 41)], ['bars', 256, 180, blueScreen('bars', 7)],
       ['lines1', 256, 180, blueScreen('lines', 11)], ['lines2', 256, 180, blueScreen('lines', 23)],
-      ['navA', 256, 256, blueScreen('schematic', 51)], ['navB', 256, 256, blueScreen('grid', 61)], ['navC', 256, 256, blueScreen('wave', 71)],
-      ['violet1', 224, 200, violet(13)], ['violet2', 224, 200, violet(31)],
+      ['navA', 256, 256, blueScreen('schematic', 51)], ['navB', 256, 256, blueScreen('grid', 61)],
+      ['violet1', 224, 200, violet(13)],
       ['big', 512, 300, blueScreen('schematic', 83)], ['flat1', 384, 200, blueScreen('grid', 91)], ['flat2', 384, 200, blueScreen('bars', 97)],
       ['redout', 320, 96, readouts(5)], ['keys', 256, 96, keypad(9)], ['keys2', 320, 64, keypad(21)], ['tiny', 192, 144, violet(47)],
       ['over1', 416, 160, overhead(3)], ['over2', 416, 160, overhead(19)],
@@ -1373,7 +1554,10 @@ export function build({ zones }) {
       ['sw1', 256, 256, switchgear(101, '#3E4548')], ['sw2', 256, 256, switchgear(131, '#3A4144')], ['sw3', 256, 256, switchgear(151, '#363C3F')],
       ['ped1', 256, 256, switchgear(171, '#2E3436')], ['ped2', 256, 320, switchgear(191, '#30373A')],
       ['gear1', 512, 320, switchgear(211)], ['gear2', 512, 320, switchgear(241)],
-      ['grille', 256, 128, grille], ['bank', 384, 400, bankFace],
+      ['grille', 256, 128, grille],
+      ['floorA', 256, 256, servicePlate('#5C6666', 53)],
+      ['floorB', 256, 256, servicePlate('#556160', 31, true)],
+      ['sidePlate', 256, 170, servicePlate('#596365', 47)],
     ]),
   };
   const glowMaterial = new THREE.MeshBasicMaterial({ map: sheets.glow.map, toneMapped: false, fog: false });
@@ -1395,12 +1579,12 @@ export function build({ zones }) {
   // ---- The cockpit ----
   const panes = [];
   const shades = [];
-  buildShell(b, bg, bpl, sheets);
+  buildShell(b, bpl, sheets);
   buildGlass(b, zone, panes, shades);
   const fitted = buildConsoles(b, bg, bpl, zone, sheets);
   const bank = buildBank(b, bg, bpl, zone, sheets);
   buildAft(b, bg, bpl, sheets);
-  for (const [x, z] of [LAYOUT.pilot, LAYOUT.copilot]) chair(b, [x, z], Z, 1.42);
+  for (const [x, z] of [LAYOUT.pilot, LAYOUT.copilot]) chair(b, [x, z], Z);
   const pilot = part(zone, 'ebonhawk-seat-pilot', LAYOUT.pilot[0], 0, LAYOUT.pilot[1]);
   hitBox(pilot, '', 0.62, 1.42, 0.8, 0, 0.71, -0.05);
   const copilot = part(zone, 'ebonhawk-seat-copilot', LAYOUT.copilot[0], 0, LAYOUT.copilot[1]);
@@ -1428,12 +1612,12 @@ export function build({ zones }) {
     group.add(made);
     return { lamp: made, colour: new THREE.Color(colour), power };
   };
-  lamp(zone, LAMPS.white, 2.4, 5.5, LAMP_AT.corridor);
-  const seat = lamp(zone, LAMPS.seat, 3.2, 7.5, LAMP_AT.cockpit);
-  const wash = lamp(zone, '#86C2F0', 1.3, 3.2, LAMP_AT.panel);
-  lamp(commsZone, LAMPS.white, 2.2, 4.8, LAMP_AT.comms);
-  zone.add(new THREE.HemisphereLight('#C6CDD3', '#34363A', 0.5));
-  commsZone.add(new THREE.HemisphereLight('#C6CDD3', '#34363A', 0.4));
+  lamp(zone, '#C78F78', 1.18, 3.25, LAMP_AT.corridor);
+  const seat = lamp(zone, '#D7DFE0', 2.7, 6.5, [0, 2.1, LAMP_AT.cockpit[2] + 0.4]);
+  const wash = lamp(zone, '#91D6FF', 2.55, 3.15, [0, 1.20, LAMP_AT.panel[2]]);
+  lamp(commsZone, '#9AD8FA', 2.65, 3.45, [-1.19, 1.79, 4.20]);
+  zone.add(new THREE.HemisphereLight('#C7D2D5', '#54565B', 0.76));
+  commsZone.add(new THREE.HemisphereLight('#C7D2D5', '#44474B', 0.59));
 
   return {
     panes, shades,
@@ -1464,6 +1648,7 @@ export const controls = [
     kind: 'lever',
     act: 'depart',
     label: 'Hyperdrive levers: take off and make the jump',
+    tip: (_, drive) => drive?.phase === 'orbit' ? 'Already underway. Use Plot Home on the galaxy map to return.' : undefined,
     seconds: 0.4,
     // The push gives a quarter of their throw: the rest comes as the ship jumps (idle).
     move: (p, own) => {
@@ -1490,6 +1675,16 @@ export const controls = [
       plot.away = false;
     },
   },
+  ...DESTINATIONS.map(({ id, name }, selected) => ({
+    id: `cockpit-destination-${id}`,
+    part: `ebonhawk-destination-${id}`,
+    kind: 'screen',
+    label: `View ${name[0] + name.slice(1).toLowerCase()}`,
+    seconds: 0.2,
+    move: (p, own) => {
+      if (p === 1 && own) own.views.galaxy.selected = selected;
+    },
+  })),
   { id: 'cockpit-display', part: 'ebonhawk-display', kind: 'screen', act: 'sessions', label: 'Sessions display: every session', seconds: 0.4 },
 ];
 
@@ -1534,7 +1729,9 @@ export function idle(t, own, drive = {}) {
     if (plot.away ? phase === 'docked' : t - plot.at > 9) plot.at = null;
   }
   own.views.galaxy.home = plot.at !== null;
-  repaint(own.galaxy, own.views.galaxy.home ? 'home' : 'away', drawGalaxy, own.views.galaxy);
+  const chart = own.views.galaxy;
+  const chartKey = chart.home ? 'home' : 'away';
+  repaint(own.galaxy, chart.selected === 1 ? chartKey : `${chartKey}:${chart.selected}`, drawGalaxy, chart);
 
   // The sessions display when the sessions or the phase change, the flight display when the phase
   // does.
