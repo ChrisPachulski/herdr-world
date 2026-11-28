@@ -19,7 +19,7 @@ const { within, onStorey, standAt, walkStep } = await import('../../floorplan.js
 const { THREE } = await import('../../../storyboard/rig.js');
 const { default: naboo } = await import('../naboo.js');
 const { missedJoins } = await import('../testkit.mjs');
-const { HOLD, CORRIDOR, STORAGE, EYE, RAMP_WAY } = await import('./plan.js');
+const { EYE, RAMP_WAY } = await import('./plan.js');
 
 const plan = naboo.interior.plan;
 const T = plan.threshold;
@@ -48,9 +48,10 @@ function floorsNear(reach) {
 test('the main deck, the lift car and the cockpit over the ramp are not on its doorway\'s storey, so standing there never lowers the ramp', () => {
   const over = floorsNear(FAR_DOORS).filter(([id]) => id !== 'ramp');
   assert.ok(over.some(([id]) => id === 'hold'), 'the main deck comes within the ramp\'s reach beside its slot');
-  assert.ok(over.some(([id, x, , z]) => id === 'cockpit' && Math.hypot(x - T.room[0], z - T.room[2]) < NEAR_DOORS), 'the cockpit over the doorway comes within walking-up reach of it');
-  assert.ok(over.some(([id]) => id === 'lift') && over.some(([id]) => id === 'cockpit'), 'the lift car and the cockpit are within the ramp\'s reach in plan');
-  const counted = over.filter(([, , y]) => onStorey(T, y));
+  assert.ok(over.some(([id]) => id === 'lift'), 'the lift car is within the ramp\'s reach in plan');
+  assert.ok(Math.hypot(...[0, 1].map((i) => plan.areas.find((a) => a.id === 'cockpit').spawn.at[2 * i] - T.room[2 * i])) > NEAR_DOORS, 'the cockpit, on the main deck aft of the ramp\'s head, is beyond walking-up reach of the doorway');
+  const counted = over.filter(([id, , y]) => onStorey(T, y) && id !== 'lower-lift');       // the lower deck is under the doorway's sill; checked below
+  assert.ok(over.filter(([id]) => id === 'lower-lift').every(([, x, , z]) => Math.hypot(x - T.room[0], z - T.room[2]) > NEAR_DOORS), 'the lower lift landing is beyond walking-up reach, so standing there never lowers the ramp');
   assert.deepEqual(counted.slice(0, 5).map(([id, x, y, z]) => `${id} ${x.toFixed(1)}, ${y.toFixed(2)}, ${z.toFixed(1)}`), []);
 });
 
@@ -68,19 +69,21 @@ test('the ramp control at the ramp\'s head stands within the ramp\'s reach, so t
   assert.ok(far < T.far, `the control's stand is ${far.toFixed(2)} m from the doorway, past the ramp's reach of ${T.far} m`);
 });
 
-test('the passage, the curved corridor and the storage bay join the main deck through their doorways, both ways', () => {
-  const arch = HOLD.corridorArch;
-  const end = CORRIDOR.path.at(-1);
-  const bay = STORAGE.door.at;
+test('the cockpit, the passage, the curved corridor and the storage bay join the main deck through their doorways, both ways', () => {
+  const door = (id) => plan.doorways.find((d) => d.id === id).at;
+  const [hc, cc] = [door('hold-corridor'), door('corridor-storage')];
   assert.deepEqual(missedJoins([
-    ['hold to the passage', plan, 0, [0.6, HOLD.aft + 0.3], [0.6, HOLD.aft - 0.3]],
-    ['hold to the corridor', plan, 0, [arch.x + 0.4, arch.z], [arch.x - 0.4, arch.z]],
-    ['corridor to the storage bay', plan, 0, [end[0], bay[1] + 0.3], [end[0], bay[1] - 0.5]],
+    ['hold to the cockpit', plan, 0, [0, door('hold-cockpit')[2] + 0.3], [0, door('hold-cockpit')[2] - 0.3]],
+    ['cockpit to the passage', plan, 0, [0, door('cockpit-passage')[2] + 0.3], [0, door('cockpit-passage')[2] - 0.3]],
+    ['passage to the throne', plan, 0, [0, door('throne-doors')[2] + 0.3], [0, door('throne-doors')[2] - 0.3]],
+    ['hold to the corridor', plan, 0, [hc[0] + 0.4, hc[2]], [hc[0] - 0.4, hc[2]]],
+    ['corridor to the storage bay', plan, 0, [cc[0], cc[2] - 0.3], [cc[0], cc[2] + 0.3]],
+    ['hold to the hyperdrive bay', plan, 0, [door('hold-hyperdrive')[0] + 0.4, door('hold-hyperdrive')[2]], [door('hold-hyperdrive')[0] - 0.4, door('hold-hyperdrive')[2]]],
   ]), []);
   const zones = new Set(plan.areas.map((area) => area.zone ?? area.id));
   for (const zone of ['passage', 'corridor', 'storage']) assert.ok(zones.has(zone), `the plan has the ${zone} zone`);
   const doorways = new Set(plan.doorways.map((doorway) => doorway.between.slice().sort().join('|')));
-  for (const pair of [['hold', 'passage'], ['corridor', 'hold'], ['corridor', 'storage']]) assert.ok(doorways.has(pair.join('|')), `a doorway joins ${pair.join(' and ')}`);
+  for (const pair of [['hold', 'hyperdrive'], ['cockpit', 'hold'], ['cockpit', 'passage'], ['passage', 'throne'], ['corridor', 'hold'], ['corridor', 'storage']]) assert.ok(doorways.has(pair.join('|')), `a doorway joins ${pair.join(' and ')}`);
 });
 
 // The drawn inside, seen as the judges see it: every walkable point of the plan has a drawn floor
@@ -95,7 +98,9 @@ const drawn = new Map();
 for (const group of room.children) {
   if (!group.userData.zone) continue;
   const list = [];
-  group.traverse((o) => { if (o.isMesh && o.visible !== false && o.material?.visible !== false && !/hologram/.test(o.name)) list.push(o); });
+  group.traverse((o) => {
+    if (o.isMesh && o.visible !== false && o.material?.visible !== false && o.material?.colorWrite !== false && !/hologram/.test(o.name)) list.push(o);
+  });
   drawn.set(group.userData.zone, list);
 }
 const seenFrom = (area) => {
@@ -180,4 +185,93 @@ test('walking at every wall and jamb of the Naboo stops the eye clear of the dra
   }
   assert.ok(stops.size > 100, 'the walks end at many walls');
   assert.deepEqual(close.slice(0, 10), []);
+});
+
+test('the rework puts the helm between hold and throne on the same walkable deck', async () => {
+  const { TARGET_PLAN, TARGET_HELM } = await import('./plan.js');
+  const { reachable } = await import('../../floorplan.js');
+  const area = (id) => TARGET_PLAN.areas.find((entry) => entry.id === id);
+  const hold = area('hold').spawn.at;
+  const throne = area('throne').spawn.at;
+  assert.equal(hold[1], TARGET_HELM.stand[1]);
+  assert.equal(throne[1], TARGET_HELM.stand[1]);
+  assert.ok(hold[2] > TARGET_HELM.stand[2] && TARGET_HELM.stand[2] > throne[2]);
+  assert.deepEqual(missedJoins([
+    ['hold to cockpit', TARGET_PLAN, 0, [0, 1.95], [0, 1.45]],
+    ['cockpit to aft lobby', TARGET_PLAN, 0, [0, -3.85], [0, -4.35]],
+    ['aft lobby to throne', TARGET_PLAN, 0, [0, -5.15], [0, -5.65]],
+  ]), []);
+  const route = reachable(TARGET_PLAN, hold);
+  for (const id of ['ramp', 'cockpit', 'throne', 'storage', 'astromech', 'droid-lift']) {
+    assert.ok(route.reached(...area(id).spawn.at), id);
+  }
+});
+
+test('the outside flight uses the two ship drives and eases the wash to zero at both ends', async () => {
+  const { build } = naboo;
+  assert.equal(typeof naboo.interior.flight.burn, 'function');
+  const parts = build(new THREE.Group());
+  const burn = naboo.interior.flight.burn;
+  assert.equal(parts.burns.length, 2);
+  burn(parts, 0.7, 'lifting', 0.35);
+  assert.equal(parts.wash.pool.visible, true);
+  assert.equal(parts.burns[0].face.color.getHex(), parts.burns[1].face.color.getHex());
+  burn(parts, 1, 'jumping', 0.65);
+  assert.equal(parts.wash.pool.visible, false);
+  for (const engine of parts.burns) {
+    assert.ok(engine.face.color.b > engine.face.color.r);
+    assert.ok(engine.core.material.opacity < 0.25);
+  }
+  burn(parts, 0, 'docked', 0);
+  assert.equal(parts.wash.pool.visible, false);
+  assert.ok(parts.burns[0].face.color.r > parts.burns[0].face.color.b);
+});
+
+test('the live ramp portal has open sides and its lower tunnel surfaces stay within the belly', async () => {
+  const { GROW, toRoom } = await import('./plan.js');
+  const { under } = await import('./hull.js');
+  assert.equal(T.hollow.open, true);
+  assert.ok(T.hollow.deep < 1.1, 'the side of the opening spans only the short recess');
+  const mask = room.getObjectByName('naboo-ramp-portal-mask');
+  assert.equal(mask.material.colorWrite, false);
+  mask.onBeforeRender({ getRenderTarget: () => ({ texture: { name: 'outside-portal' } }) });
+  assert.equal(mask.material.depthWrite, true);
+  mask.onBeforeRender({ getRenderTarget: () => null });
+  assert.equal(mask.material.depthWrite, false);
+  const { position } = room.getObjectByName('naboo-ramp-tunnel').geometry.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i) / GROW;
+    const z = position.getZ(i) / GROW;
+    assert.ok(position.getY(i) >= toRoom([x, under(x, z), z])[1] - 0.01);
+  }
+});
+
+test('the exterior service platform reaches the same landing as the interior lift', async () => {
+  const { toShip } = await import('./plan.js');
+  const model = new THREE.Group();
+  const parts = naboo.build(model);
+  const scene = new THREE.Scene();
+  const inner = naboo.interior.build(scene);
+  const lift = inner.corridor.movement;
+  const control = naboo.interior.controls.find(({ id }) => id === 'hold-droid-lift');
+  control.move(1, inner, { on: true });
+  for (let i = 0; i <= 40; i += 1) naboo.idle(i / 10, parts, {}, inner);
+  const [x, y, z] = toShip(lift.platform.position.toArray());
+  const deck = model.getObjectByName('naboo-trench-bed');
+  assert.ok(parts.serviceLift, 'the exterior platform is animated');
+  assert.ok(Math.abs(parts.serviceLift.position.x - x) < 1e-6);
+  assert.ok(Math.abs(parts.serviceLift.position.z - z) < 1e-6);
+  assert.ok(Math.abs(parts.serviceLift.position.y - y) < 1e-6);
+  assert.ok(Math.abs(deck.geometry.attributes.position.getY(0) - y) < 0.025);
+});
+
+test('the helm yoke enters the default seated viewport', () => {
+  const helm = naboo.interior.controls.find(({ id }) => id === 'cockpit-helm').seat;
+  const reach = room.getObjectByName('naboo-yoke-reach');
+  const eye = new THREE.PerspectiveCamera(52, 1.6, 0.06, 50);
+  eye.position.set(...helm.eye);
+  eye.lookAt(new THREE.Vector3(...helm.look));
+  eye.updateMatrixWorld(true);
+  const projected = reach.getWorldPosition(new THREE.Vector3()).project(eye);
+  assert.ok(Math.abs(projected.x) < 0.9 && projected.y > -0.9 && projected.y < 0.1, `yoke at screen y=${projected.y.toFixed(2)}`);
 });

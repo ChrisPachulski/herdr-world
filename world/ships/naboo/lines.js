@@ -37,7 +37,7 @@ export const WING = { lead: [[2.8, 0.2], [4.0, -2.7]], trail: [[0.9, -8.1], [4.0
 // The bridge dome: a big smooth hump faired into the spine, half the ship's length back from the
 // nose, a fifth of the body long and rising well clear of it; five dark panes across its forward
 // face (frames 01, 02, 03).
-export const DOME = { from: 2.3, crest: -0.6, to: -3.4, half: 2.3, rise: 0.82, panes: { count: 5, z: 0.9, y: 3.78, wide: 0.42, tall: 0.34 } };
+export const DOME = { from: 3.0, crest: -0.58, to: -3.8, half: 2.3, rise: 0.66, panes: { count: 5, z: 0.9, y: 3.78, wide: 0.42, tall: 0.34 } };
 
 // The engine pods: front-heavy mirror bulbs on the wing ends, about as deep as the body at the dome
 // and in line with it, their undersides near the belly line, each closing at the front to a
@@ -50,3 +50,6 @@ export const POD_PROFILE = [[0.0, 0], [-0.15, 0.1], [-0.45, 0.38], [-0.9, 0.64],
 // the ramp's foot, to starboard of the way up it, and one under each pod (frames 02, 03, 16, 17).
 export const FEET = [[-1.45, 7.9], [POD.x, -3.9], [-POD.x, -3.9]];
 export const FOOT_R = 0.55;                         // how far round each foot the owner keeps clear
+
+export const ROOM_SCALE = 1.5;
+export const SERVICE_LIFT = { x: -3.88, z: -8.83 / ROOM_SCALE, radius: 0.39, deck: 2.21 };

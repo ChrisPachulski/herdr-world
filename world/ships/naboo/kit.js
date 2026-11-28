@@ -32,6 +32,24 @@ export const HULL = {
   iron: '#3F444B',
 };
 
+export const HULL_PAINT = { hull: HULL.hull, plate: HULL.plate, dark: HULL.dark, rough: 0.05, metal: 1 };
+
+let nozzle = null;
+export function nozzleFace() {
+  return nozzle ??= canvasTex(64, 64, (pen, w, h) => {
+    const r = w / 2;
+    const ring = pen.createRadialGradient(r, h / 2, 0, r, h / 2, r);
+    ring.addColorStop(0, '#121C33');
+    ring.addColorStop(0.7, '#17264A');
+    ring.addColorStop(0.79, '#305FD4');
+    ring.addColorStop(0.88, '#A4CDFF');
+    ring.addColorStop(0.96, '#82A8FE');
+    ring.addColorStop(1, '#203F98');
+    pen.fillStyle = ring;
+    pen.fillRect(0, 0, w, h);
+  });
+}
+
 // The lamps of the inside: the warm lamp at the ramp's head, the hold's cool ceiling lamps, the
 // droid bay, the hyperdrive's glow, the throne room's light pillars and its hologram, the cockpit's
 // overhead lamp and dash glow, and the lift car's lamp.
@@ -101,16 +119,37 @@ let land = null;
 const WHITE = new THREE.Color('#FFFFFF');
 function horizon(sky) {
   if (!land) {
-    const paint = canvasTex(64, 256, (pen, w, h) => {
+    const paint = canvasTex(512, 256, (pen, w, h) => {
       const fall = pen.createLinearGradient(0, 0, 0, h);
       fall.addColorStop(0, '#C8D0DA');
       fall.addColorStop(0.47, '#FFFFFF');
-      fall.addColorStop(0.5, '#5A5632');
-      fall.addColorStop(0.56, '#43432A');
-      fall.addColorStop(0.75, '#30321F');
-      fall.addColorStop(1, '#1E2014');
+      fall.addColorStop(0.5, '#857F68');
+      fall.addColorStop(0.56, '#655D4D');
+      fall.addColorStop(0.75, '#443C35');
+      fall.addColorStop(1, '#302D2E');
       pen.fillStyle = fall;
       pen.fillRect(0, 0, w, h);
+      for (let i = 0; i < 42; i += 1) {
+        const x = hash(i * 5 + 1) * w;
+        const y = h * (0.12 + 0.32 * hash(i * 5 + 2));
+        const r = 8 + 42 * hash(i * 5 + 3);
+        const haze = pen.createRadialGradient(x, y, 0, x, y, r);
+        haze.addColorStop(0, 'rgba(255, 250, 244, 0.57)');
+        haze.addColorStop(1, 'rgba(255, 250, 244, 0)');
+        pen.fillStyle = haze;
+        pen.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      for (let i = 0; i < 3; i += 1) {
+        pen.beginPath();
+        pen.moveTo(0, h * (0.51 + i * 0.056));
+        for (let x = 0; x <= w; x += 8) {
+          pen.lineTo(x, h * (0.51 + i * 0.056) + 6 * Math.sin(2 * Math.PI * x / w * (i + 3) + i));
+        }
+        pen.lineTo(w, h);
+        pen.lineTo(0, h);
+        pen.fillStyle = 'rgba(48, 45, 39, 0.17)';
+        pen.fill();
+      }
     });
     const glow = new THREE.MeshBasicMaterial({ map: paint, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false });
     land = new THREE.Mesh(new THREE.SphereGeometry(1500, 24, 16), glow);
@@ -132,6 +171,8 @@ export function liveSurroundings(g, materials, watch, centre, every = 90) {
   const spot = new THREE.Vector3();
   let count = 0;
   let busy = false;
+  let background;
+  let stage;
   const capture = (renderer, scene) => {
     const shown = g.visible;
     const shadows = renderer.shadowMap.autoUpdate;
@@ -148,11 +189,14 @@ export function liveSurroundings(g, materials, watch, centre, every = 90) {
       land.updateMatrixWorld();
       scene.add(land);
     }
-    camera.update(renderer, scene);
-    if (land) scene.remove(land);
-    renderer.shadowMap.autoUpdate = shadows;
-    g.visible = shown;
-    busy = false;
+    try {
+      camera.update(renderer, scene);
+    } finally {
+      if (land) scene.remove(land);
+      renderer.shadowMap.autoUpdate = shadows;
+      g.visible = shown;
+      busy = false;
+    }
     for (const m of materials) {
       if (m.envMap === target.texture) continue;
       m.envMap = target.texture;
@@ -164,7 +208,10 @@ export function liveSurroundings(g, materials, watch, centre, every = 90) {
   // only from a picture drawn straight to the screen.
   return (renderer, scene, eye, geometry, material) => {
     if (busy || material !== watch || !scene?.isScene || renderer.getRenderTarget() !== null) return;
-    if (count++ % every !== 0) return;
+    if (stage === scene && background === scene.background && count++ % every !== 0) return;
+    stage = scene;
+    background = scene.background;
+    count = count || 1;
     busy = true;
     queueMicrotask(() => capture(renderer, scene));
   };

@@ -18,7 +18,7 @@
 // Everything in the room is in the room's coordinates (plan.js): the main deck at y = 0.
 import { THREE, std, basic, canvasTex, sign, text } from '../../../storyboard/rig.js';
 import { HOLE, HINGE_Y, DOWN, RAMP, RAMP_HALF, RAMP_LAMPS, FLUSH, HOUSING_HALF, treadMaterial, rampTurn, over, under } from './hull.js';
-import { THRESHOLD, RAMP_ROOM, RAMP_WAY, HOLD_ROOF, GROW, rampY } from './plan.js';
+import { THRESHOLD, RAMP_ROOM, RAMP_WAY, GROW, rampY, toRoom } from './plan.js';
 import { bin, block, cube, quad, rod, mesh, hitBox, blink, roundel, openWall, fabric, TONE, GLOWS } from './kit.js';
 
 const HEAD = RAMP_WAY.head;                         // z where the tread meets the main deck
@@ -30,7 +30,7 @@ const FORE = RAMP_WAY.arch.z;                       // the hold's forward wall, 
 const ARCH = RAMP_WAY.arch;                         // the round-headed arch in it
 const TOP = ARCH.spring + ARCH.half;                // the arch's crown
 const LID = RAMP_WAY.tunnel.roof;                   // the tunnel's ceiling, under the cockpit's deck
-const MOUTH = FORE + 0.25;                          // where the tunnel's ceiling drops from the arch's head to LID
+const MOUTH = FORE + 0.27;                          // where the tunnel's ceiling drops from the arch's head to LID
 const CONTROL = RAMP_WAY.control;
 
 // Round the ramp control's post on the hold's deck, where the feet may not go.
@@ -107,9 +107,9 @@ function grille(pen, w, h) {
 // over the ramp shows its lamps in rows (frame 15). The material lights it faintly by itself, so the
 // bay reads dark but shaped from beside the ship, not as a black box.
 function tunnelPaint(pen, w, h) {
-  pen.fillStyle = '#2E3237';
+  pen.fillStyle = '#4D4B54';
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#5E646C';
+  pen.strokeStyle = '#797680';
   pen.lineWidth = 4;
   for (const [x0, x1] of [[0.04, 0.46], [0.54, 0.96]]) pen.strokeRect(x0 * w, 0.18 * h, (x1 - x0) * w, 0.6 * h);
   pen.fillStyle = '#3C4147';
@@ -160,47 +160,64 @@ function treadway(into) {
   cube(into.trim, 2 * WELL, 0.03, 0.08, 0, 0.0, HEAD + 0.04, ['-v']);
 }
 
-// The well the ramp comes up through, cut in the hold's floor: its two side walls in the hold's
-// grey-white bulkhead from the deck's edge down below the tread, a dark kick band along the tread,
-// a grey trim along the deck's edge, and the small riser at its aft end.
+// The well cut into the deck has nosing along its edges and a riser at the ramp head.
 function well(into) {
   for (const s of [-1, 1]) {
     const x = s * WELL;
-    quad(into.wall, [[x, rampY(AFT) - 0.1, AFT], [x, rampY(FORE) - 0.1, FORE], [x, 0, FORE], [x, 0, AFT]], [-s, 0, 0]);
-    quad(into.dark, [[x - s * 0.005, rampY(AFT) - 0.02, AFT], [x - s * 0.005, rampY(FORE) - 0.02, FORE], [x - s * 0.005, rampY(FORE) + 0.18, FORE], [x - s * 0.005, rampY(AFT) + 0.18, AFT]], [-s, 0, 0]);
     cube(into.trim, 0.06, 0.04, FORE - AFT, x - s * 0.03, -0.02, (AFT + FORE) / 2, ['+v']);
   }
   quad(into.wall, [[-WELL, 0, AFT], [WELL, 0, AFT], [WELL, rampY(AFT) - 0.08, AFT], [-WELL, rampY(AFT) - 0.08, AFT]], [0, 0, 1]);
 }
 
-// The tunnel from the hold's forward wall down to the doorway, under the cockpit's deck: dark
-// machinery walls and ceiling, unlit, ribbed across every metre and a half, so from beside the ship
-// the bay over the ramp reads dark (frames 03, 04, 16) and only the ramp's lamps show in it.
+// Dark machinery and ribs above the skin. The plank below the skin has open air on both sides.
+const liningBottom = (x, z) => toRoom([x / GROW, under(x / GROW, z / GROW), z / GROW])[1] + 0.015;
+
 function tunnel(into) {
   const end = RAMP_ROOM.door;                       // no further: past the doorway is open air beside the ramp
   for (const s of [-1, 1]) {
     const x = s * WELL;
     const along = (end - FORE) / 1.5;
-    quad(into.dark, [[x, rampY(FORE) - 0.1, FORE], [x, rampY(end) - 0.1, end], [x, LID, end], [x, LID, FORE]], [-s, 0, 0], [[0, 0], [along, 0], [along, 1], [0, 1]]);
+    quad(into.dark, [[x, liningBottom(x, FORE), FORE], [x, liningBottom(x, end), end], [x, LID, end], [x, LID, FORE]], [-s, 0, 0], [[0, 0], [along, 0], [along, 1], [0, 1]]);
     quad(into.dark, [[x, LID, FORE], [x, LID, MOUTH], [x, TOP + 0.05, MOUTH], [x, TOP + 0.05, FORE]], [-s, 0, 0]);
   }
   quad(into.dark, [[-WELL, LID, MOUTH], [WELL, LID, MOUTH], [WELL, LID, end], [-WELL, LID, end]], [0, -1, 0]);
   quad(into.dark, [[-WELL, TOP + 0.05, FORE], [WELL, TOP + 0.05, FORE], [WELL, TOP + 0.05, MOUTH], [-WELL, TOP + 0.05, MOUTH]], [0, -1, 0]);
   quad(into.dark, [[-WELL, LID, MOUTH], [WELL, LID, MOUTH], [WELL, TOP + 0.05, MOUTH], [-WELL, TOP + 0.05, MOUTH]], [0, 0, -1]);
   for (let z = MOUTH + 0.6; z < RAMP_ROOM.door - 0.3; z += 1.5) {
-    for (const s of [-1, 1]) block(into.rib, [s * (WELL - 0.05), (rampY(z) + LID) / 2, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.05, (LID - rampY(z)) / 2, 0.07], [s > 0 ? '+u' : '-u']);
+    const foot = liningBottom(WELL, z);
+    for (const s of [-1, 1]) block(into.rib, [s * (WELL - 0.05), (foot + LID) / 2, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.05, (LID - foot) / 2, 0.07], [s > 0 ? '+u' : '-u']);
     block(into.rib, [0, LID - 0.05, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [WELL, 0.05, 0.07], ['+v']);
   }
+}
+
+// The exterior portal must stop at the opening's sides and tread. These faces write depth in
+// that projection only, leaving the real hangar visible around the plank.
+function maskPortal(zone) {
+  const into = bin();
+  const z0 = HEAD;
+  const z1 = RAMP_ROOM.door;
+  const low = (z) => rampY(z) - 0.04;
+  for (const s of [-1, 1]) {
+    const x = s * WELL;
+    quad(into, [[x, low(z0), z0], [x, low(z1), z1], [x, liningBottom(x, z1), z1], [x, liningBottom(x, z0), z0]], [s, 0, 0]);
+  }
+  quad(into, [[-WELL, low(z0), z0], [WELL, low(z0), z0], [WELL, low(z1), z1], [-WELL, low(z1), z1]], [0, -1, 0]);
+  const depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+  const mask = mesh(zone, into, depth, 'naboo-ramp-portal-mask');
+  mask.renderOrder = -2;
+  mask.onBeforeRender = (renderer) => {
+    depth.depthWrite = renderer.getRenderTarget()?.texture.name === 'outside-portal';
+  };
 }
 
 // The hold's forward wall over the tunnel's mouth, round the round-headed arch the ramp comes up
 // through: grey-white bulkhead, the arch's reveal, and a plain white moulding standing proud round
 // its head and down its jambs. Faces aft, into the hold.
 function forward(into) {
-  openWall(into.bulkhead, { at: [0, 0, FORE], along: [1, 0, 0], facing: [0, 0, -1], half: ARCH.half, high: TOP, from: -WELL, to: WELL, top: HOLD_ROOF, depth: 0.15, sides: 16 });
+  openWall(into.bulkhead, { at: [0, 0, FORE], along: [1, 0, 0], facing: [0, 0, -1], half: ARCH.half, high: TOP, from: -WELL, to: WELL, top: TOP + 0.11, depth: 0.23, sides: 28 });
   const band = 0.07;
   const f = FORE - 0.025;
-  const n = 16;
+  const n = 28;
   for (let k = 0; k < n; k += 1) {
     const [a, b] = [k, k + 1].map((i) => (Math.PI * i) / n);
     const p = (t, r) => [Math.cos(t) * r, ARCH.spring + Math.sin(t) * r, f];
@@ -254,11 +271,12 @@ export function build({ zones }) {
   mesh(zone, kinds.trim, film.machinery, 'naboo-ramp-trim');
   mesh(zone, kinds.wall, film.bulkheadPlain, 'naboo-ramp-well');
   mesh(zone, kinds.dark, tunnelMaterial(), 'naboo-ramp-tunnel');
-  mesh(zone, kinds.rib, std('#2C2F34', { rough: 0.7, metal: 0.4 }), 'naboo-ramp-ribs');
+  mesh(zone, kinds.rib, std('#777478', { rough: 0.6, metal: 0.22 }), 'naboo-ramp-ribs');
   mesh(zone, kinds.bulkhead, film.bulkhead, 'naboo-ramp-arch-wall');
   mesh(zone, kinds.white, film.white, 'naboo-ramp-arch');
+  maskPortal(zone);
   // The lamp over the head of the ramp, that lights the way up from the hold.
-  const light = new THREE.PointLight(GLOWS.white, 3.2, 7, 1.6);
+  const light = new THREE.PointLight(GLOWS.white, 2.35, 5.4, 1.6);
   light.position.set(...RAMP_WAY.lamp);
   zone.add(light);
   return { ...own, light };
@@ -308,10 +326,10 @@ export function idle(t, own, drive = {}) {
 // What cockpit() hung round the opening, kept by the hull's parts they move with.
 const fittings = new WeakMap();
 
-const RAM = { mount: HOLE[0] + 4.2, foot: 4.0, side: 0.86 };            // where the rams meet the hull (a z) and the ramp (along it from the hinge)
-const SLEEVE = 0.8;                                                     // the ram's cylinder, the rod sliding out of it
-const PLATE = { from: HOLE[0] + 0.15, to: HOLE[0] + 2.35, out: 0.62 };  // the grilled side plates along the housing, and how far they reach out
-const FOLD = { shut: Math.PI / 2, open: -0.3 };                         // their turn: up against the housing's wall shut, out and a little down open
+const RAM = { mount: HOLE[0] + 3.05, foot: 3.97, side: 0.86 };            // where the rams meet the hull (a z) and the ramp (along it from the hinge)
+const SLEEVE = 0.69;                                                     // the ram's cylinder, the rod sliding out of it
+const PLATE = { from: HOLE[0] + 0.15, to: HOLE[0] + 1.24, out: 0.43 };  // the grilled side plates beside the hinge
+const FOLD = { shut: Math.PI / 2, open: -0.11 };                         // their turn: up against the housing's wall shut, out and a little down open
 
 // The point `down` metres along the ramp from its hinge, `across` to one side, in its slab just
 // under the tread, with the ramp turned `turn` on its hinge.
@@ -337,13 +355,20 @@ function fit(set, ajar) {
   }
   const open = Math.min(1, Math.max(0, ajar * 1.5));
   const eased = open * open * (3 - 2 * open);
-  for (const plate of set.plates) plate.group.rotation.z = plate.side * (FOLD.shut + (FOLD.open - FOLD.shut) * eased);
+  for (const plate of set.plates) {
+    plate.group.rotation.z = plate.side * (FOLD.shut + (FOLD.open - FOLD.shut) * eased);
+    plate.group.visible = ajar > 0.015;
+  }
 }
 
 // The ramp on the hull, lowered as the doors open: it swings down on its aft edge, its lamps light
 // once it is moving, the rams follow it and the housing's plates fold out.
 export function doors(ajar, parts) {
-  if (parts.ramp) parts.ramp.rotation.x = rampTurn(ajar);
+  if (parts.ramp) {
+    parts.ramp.rotation.x = rampTurn(ajar);
+    parts.ramp.visible = ajar > 0.015;
+  }
+  if (parts.closed) parts.closed.visible = ajar <= 0.015;
   if (parts.strip) parts.strip.visible = ajar > 0.02;
   const set = fittings.get(parts);
   if (set) fit(set, ajar);
@@ -351,7 +376,7 @@ export function doors(ajar, parts) {
 
 // The opening in the belly over the ramp, ahead of the doorway, lined so the inside of the hull
 // does not show through it: dark machinery grey and unlit, as the film's bay is from outside (frames
-// 03, 04), two dark ribs across its ceiling and two round lamps in it; the two rams from collars in
+// 16–18), two dark ribs across its ceiling and two round lamps in it; the two rams from collars in
 // the hull down to the ramp's sides; and the flat grilled plates hinged along the housing's lower
 // edges either side, which fold out as the ramp comes down (frame 15).
 export function cockpit(g, m, parts = {}) {
@@ -374,20 +399,27 @@ export function cockpit(g, m, parts = {}) {
   mesh(g, into.walls, lining, 'naboo-entry-walls');
   mesh(g, into.rib, rib, 'naboo-entry-ribs');
   mesh(g, into.lamp, basic(GLOWS.white, { fog: false }), 'naboo-entry-lamps');
+  const hingeBox = bin();
+  const hingePins = bin();
+  cube(hingeBox, 2.16, 0.19, 0.41, 0, HINGE_Y + 0.04, HOLE[0] + 0.06);
+  rod(hingePins, [-0.91, HINGE_Y + 0.014, HOLE[0]], [0.91, HINGE_Y + 0.014, HOLE[0]], 0.059, 12);
+  for (const s of [-1, 1]) rod(hingePins, [s * 0.83, HINGE_Y + 0.014, HOLE[0]], [s * 1.08, HINGE_Y + 0.014, HOLE[0]], 0.084, 12);
+  mesh(g, hingeBox, rib, 'naboo-ramp-hinge-box');
+  mesh(g, hingePins, steel, 'naboo-ramp-hinge-pins');
   const rams = [];
   for (const s of [-1, 1]) {
-    const top = new THREE.Vector3(s * RAM.side, under(RAM.side, RAM.mount) + 0.1, RAM.mount);
-    const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 8, 1, true), steel);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1, 10), steel);
-    const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), steel);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 10), steel);
+    const top = new THREE.Vector3(s * RAM.side, under(RAM.side, RAM.mount) + 0.035, RAM.mount);
+    const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 10, 1, true), steel);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.049, 1, 12), steel);
+    const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.10, 0.08), steel);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.082, 0.075, 12), steel);
     collar.position.copy(top);
     g.add(rodMesh, sleeve, clevis, collar);
     rams.push({ side: s, top, rod: rodMesh, sleeve, clevis });
   }
   // The grilled plates: each turns on a hinge along the housing's lower outer edge.
-  const grid = std('#FFFFFF', { rough: 0.6, metal: 0.4, flat: false, side: THREE.DoubleSide });
-  grid.map = canvasTex(64, 192, grille);
+  const grid = std('#FFFFFF', { rough: 0.56, metal: 0.28, flat: false, side: THREE.DoubleSide });
+  grid.map = canvasTex(64, 96, grille);
   const plates = [];
   for (const s of [-1, 1]) {
     const group = new THREE.Group();

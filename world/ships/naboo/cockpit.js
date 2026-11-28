@@ -1,246 +1,139 @@
-// The cockpit, and the lift that carries the owner up to it from the main hold, as The Phantom Menace
-// shows them (frames 18 to 26 and 32 of refs/naboo; design.md, "Cockpit and lift").
-//
-// The lift's car is the lit white cylindrical closet in the hold's forward wall to port of the ramp's
-// well (32): a white-lit cylinder with a round lamp in its ceiling, entered through the round-headed
-// doorway the hold builds, its door leaf curved like its wall and sliding round inside it. It rises
-// CAB_FLOOR to the cockpit's deck and there opens forward through the big round-headed arch in the
-// cockpit's back wall, so the arch shows the car's white-lit inside behind the pilots (18, 19, 20).
-//
-// The cockpit is lit deep red (18 to 23): a red wash on the back wall and the ceiling, a low red fill,
-// and white only from the slot lamps on the starboard wall, the car beyond the arch and the day
-// through the panes. Its walls are smooth white bulkheads curving over into the ceiling, crossed by
-// broad white ribs. Ahead, six tall narrow panes slant up and back overhead between broad white
-// frames ruled with panel lines, a light strip at their foot (24, 25); under them the dash carries a
-// row of orange-lit round and oval displays (25), and before the pilot the round orange-ringed scope
-// with its cyan line art, which also lists the space's sessions, green keys in white panels beside it
-// (26). The two forward seats are black, padded and high-backed with harness straps (18, 23), between
-// big white rounded console housings (18, 22); the pilot holds a half-round yoke (23); the two
-// hyperdrive levers stand on the centre console between the seats. Behind them a side station each
-// side, a white console with a black seat of its own (22). On the starboard wall a fan of white slot
-// lamps under a round orange gauge (18, 21); on the back wall, beside the arch, its curved leaf slid
-// aside with two slanted windows in it, and to starboard the deep red alcove under its stepped soffit,
-// its instrument counter over white drawers, small red and white lamps round it (18, 19, 20).
-//
-// The car is built twice, once in the hold's zone and once in the cockpit's, and both are moved
-// together: a climb keeps the zone it set off in until it arrives, so the owner rides up in the
-// hold's car and steps out of the cockpit's. Its inside is drawn already lit, unlit by the lamps of
-// either zone, so the two cars look the same wherever they are drawn.
-//
-// Everything is in the room's coordinates (plan.js): the main deck at y = 0, the cockpit's floor at
-// CAB_FLOOR, +x port, +z the nose.
+// The upper-deck bridge, under the hull dome. The set photograph supplies the six panes, four
+// seats and central spine. Frames 19–27 show the red side stations, aft arch and the instruments.
 import { THREE, std, basic, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
 import { SECONDS as JUMP, shine } from '../falcon/lightspeed.js';
-import { COCKPIT, HOLD, HELM, CAB_FLOOR } from './plan.js';
-import { bin, block, quad, rod, cube, mesh, hitBox, seatBlocks, surfaces, fabric, painted, unit, soften, roundHead, GLOWS, TONE, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink } from './kit.js';
+import { TARGET_AREAS, TARGET_DOORWAYS, TARGET_FITTINGS, TARGET_HELM, TARGET_LIFTS, LOWER_DECK_AREAS } from './plan.js';
+import { bin, block, quad, rod, cube, mesh, hitBox, surfaces, fabric, painted, unit, soften, roundHead, openWall, GLOWS, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink } from './kit.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
-const FLOOR = CAB_FLOOR;
-const rect = (at, half, extra = {}) => ({ kind: 'rect', at, half, ...extra });
+const HELM = TARGET_HELM;
+const FLOOR = HELM.stand[1];
+const FIT = TARGET_FITTINGS.cockpit;
+const UP = [0, 1, 0];
+const AFT = [0, 0, -1];
+const FORE = [0, 0, 1];
+const RIGHT = [1, 0, 0];
+const AXES = [RIGHT, UP, FORE];
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const smooth = (v) => {
   const k = clamp(v);
   return k * k * (3 - 2 * k);
 };
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const lerp = (a, b, k) => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k);
+const add = (a, b) => a.map((v, i) => v + b[i]);
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+const scale = (a, k) => a.map((v) => v * k);
+const lerp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 const spread = (from, to, count) => Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1));
-const UP = [0, 1, 0];
 
-///////////////
-// Measurements
-///////////////
-
-// The lift car: its middle over the deck, its outer and inner radius, the half width and height of
-// its two doorways (aft onto the hold, forward onto the cockpit), how tall it is inside and out. Each
-// doorway has one leaf curved like the wall, riding round just inside the car's wall, so an open leaf
-// stands in view beside the doorway as the film's does (18, 32): `fore` and `aft` are the radii the
-// two leaves ride at, `swing` how far round each slides to open, the aft one to port and the forward
-// one to starboard. The shaft
-// round the car, from a pit under the main deck to over the car at the cockpit, kept just inside the
-// hold's forward wall and the cockpit's back wall so it never stands proud of either.
-const CAR = { x: HOLD.closet.at[0], z: HOLD.closet.at[1], r: HOLD.closet.r, inner: HOLD.closet.r - 0.06, door: 0.45, high: 2.25, tall: 2.4, top: 2.5 };
-const LEAF = { fore: 0.645, aft: 0.65, swing: 92 * DEG, over: 2 * DEG };
-const SHAFT = { half: 0.74, low: -0.3, high: FLOOR + 2.6 };
-const CALL = [3.1, 1.2, 6.15];                      // the call panel in the hold, on its forward wall to port of the closet
-const PART = 0.7;                                   // seconds the far leaf takes to open
-const SHUT = 0.6;                                   // and the near one to close once the owner is in
-const TRIP = 3.0;                                   // seconds the ride takes, the climb's own
-const RIDE = TRIP + PART;                           // seconds the lift's controls move for
-
-// The cockpit: its back wall, its half width along z (flared aft round the arch, narrowing toward
-// the panes), the height its walls turn into the curved ceiling and the ceiling's crown. The panes
-// lie in one plane raked back RAKE from the sill, so the room's front, wherever a wall or the ceiling
-// meets it, is at windZ of its height; under the sill the front is upright at SILL.z.
-const AFT = COCKPIT.aft;
-const WIDTH = [[AFT, 3.1], [9.4, 2.6], [10.6, 2.6], [COCKPIT.fore, 1.95]];
-const SHOULDER = FLOOR + 1.75;
-const CROWN = FLOOR + 3.0;
-const SILL = { y: FLOOR + 0.95, z: 13.2 };
-const RAKE = Math.tan(48 * DEG);
-const SLANT = Math.sin(48 * DEG);
+const JOIN = TARGET_DOORWAYS.cockpit[0];
+const LOBBY = TARGET_DOORWAYS.corridor.find(({ id }) => id === 'cockpit-passage');
+const BACK = LOBBY.at[2];
+const ARCH = { half: LOBBY.span[0] / 2, high: LOBBY.span[1] };
+const SHOULDER = 1.58;
+const SILL = { y: 0.95, z: 1.03 };
+const RAKE = Math.tan(53 * DEG);
+const IN = unit([0, -1 / RAKE, -1]);
 const windZ = (y) => SILL.z - (y - SILL.y) / RAKE;
-const endZ = (y) => (y > SILL.y ? windZ(y) : SILL.z);
-const IN = unit([0, -1 / RAKE, -1]);                // the panes' plane, its face toward the room
-function halfAt(z) {
-  if (z <= WIDTH[0][0]) return WIDTH[0][1];
-  for (let i = 1; i < WIDTH.length; i += 1) {
-    const [[z0, h0], [z1, h1]] = [WIDTH[i - 1], WIDTH[i]];
-    if (z <= z1) return h0 + ((h1 - h0) * (z - z0)) / (z1 - z0);
-  }
-  return WIDTH.at(-1)[1];
-}
-
-// The room's section, [share of the half width, height], from the port foot of the wall up over the
-// crown to the starboard foot: upright walls to the shoulder, then a half ellipse over the top.
-const VAULT = 20;
-const ARC = Array.from({ length: VAULT + 1 }, (_, k) => {
-  const a = (Math.PI * k) / VAULT;
-  return [Math.cos(a), SHOULDER + (CROWN - SHOULDER) * Math.sin(a)];
-});
-const PROFILE = [[1, FLOOR], [1, SILL.y], ...ARC, [-1, SILL.y], [-1, FLOOR]];
-const onSection = ([cx, y], z) => [cx * halfAt(z), y, z];
-
-// How far out the wall is at z and height y, and its face toward the room there.
-function wallX(z, y) {
-  const h = halfAt(z);
-  if (y <= SHOULDER) return h;
-  const k = clamp((y - SHOULDER) / (CROWN - SHOULDER));
-  return h * Math.sqrt(1 - k * k);
-}
-function wallIn(side, z, y) {
-  if (y <= SHOULDER) return [-side, 0, 0];
-  const h = halfAt(z);
-  const R = CROWN - SHOULDER;
-  return scale(unit([(side * wallX(z, y)) / (h * h), (y - SHOULDER) / (R * R), 0]), -1);
-}
-
-// The windscreen's face, in the plane of the panes as [x, y]: its edge where the walls and the
-// ceiling meet it, closed along the sill. How high that edge is over x.
-const FACE_EDGE = PROFILE.filter(([, y]) => y >= SILL.y).map(([cx, y]) => [cx * halfAt(endZ(y)), y]);
-function edgeY(x) {
-  let best = SILL.y;
-  for (let i = 0; i < FACE_EDGE.length - 1; i += 1) {
-    const [[x0, y0], [x1, y1]] = [FACE_EDGE[i], FACE_EDGE[i + 1]];
-    if ((x - x0) * (x - x1) > 0 || x0 === x1) continue;
-    best = Math.max(best, y0 + ((y1 - y0) * (x - x0)) / (x1 - x0));
-  }
-  return best;
-}
-const windAt = (x, y, lift = 0) => add([x, y, windZ(y)], scale(IN, lift));
-
-// The six panes, tall and narrow between broad frames, from just over the sill (a light strip at
-// their foot) up to a hand under the face's edge.
-const PANE = { wide: 0.36, bar: 0.22, low: SILL.y + 0.07, head: 0.1, proud: 0.035 };
-const PANES = Array.from({ length: COCKPIT.panes }, (_, i) => {
-  const left = -(COCKPIT.panes * PANE.wide + (COCKPIT.panes - 1) * PANE.bar) / 2 + i * (PANE.wide + PANE.bar);
-  const x = [left, left + PANE.wide];
-  return { x, top: Math.min(edgeY(x[0]), edgeY(x[1])) - PANE.head };
-});
-
-// The dash under the panes: its deck slopes down from the coaming under the sill toward the seats.
-// `deckAt(x, t)` is on the deck's top, t from its front edge (0) to the coaming (1).
-const DECK = { front: [FLOOR + 0.74, 12.15], back: [FLOOR + 0.92, 13.15], thick: 0.08 };
-const DECK_N = unit([0, DECK.back[1] - DECK.front[1], -(DECK.back[0] - DECK.front[0])]);
-const deckAt = (x, t, lift = 0) => add([x, DECK.front[0] + (DECK.back[0] - DECK.front[0]) * t, DECK.front[1] + (DECK.back[1] - DECK.front[1]) * t], scale(DECK_N, DECK.thick / 2 + lift));
-const DECK_ALONG = unit([0, DECK.back[0] - DECK.front[0], DECK.back[1] - DECK.front[1]]);
-
-// The big round-headed arch in the back wall (COCKPIT.arch), its broad white frame, and how deep its
-// reveal runs back to the car.
-const ARCH = { ...COCKPIT.arch, frame: 0.24, proud: 0.1, back: 7.25 };
-
-// The red-lit alcove in the back wall to starboard of the arch (18, 19, 20): open from its counter
-// up to a top that falls toward the arch under the stepped soffit, `deep` back into the wall.
-const ALCOVE = { x: [-2.6, -0.62], low: FLOOR + 0.86, high: [FLOOR + 2.3, FLOOR + 1.95], deep: 0.55 };
-const alcoveTop = (x) => ALCOVE.high[0] + ((ALCOVE.high[1] - ALCOVE.high[0]) * (x - ALCOVE.x[0])) / (ALCOVE.x[1] - ALCOVE.x[0]);
-
-// The arch's curved leaf, slid aside and standing beside it on the back wall (19): round-headed,
-// bowed toward the room, two slanted windows in it.
-const DOOR = { x: 0.22, half: 0.5, high: 2.3, off: 0.04, bow: 0.07 };
-
-// The seats: the seated eye's [x, z] and how high it is over the floor.
-const SEATED = HELM.eye[1] - FLOOR;
-const SEATS = [
-  { at: COCKPIT.pilot, name: 'naboo-pilot-seat' },
-  { at: COCKPIT.copilot, name: 'naboo-copilot-seat' },
+const windAt = (x, y, inset = 0) => add([x, y, windZ(y)], scale(IN, inset));
+const CURVE = spread(0, Math.PI, 29);
+const section = (width, crown = FIT.roof) => [
+  [width, 0],
+  ...CURVE.map((a) => [width * Math.cos(a), SHOULDER + (crown - SHOULDER) * Math.sin(a)]),
+  [-width, 0],
 ];
+const PANE_TOPS = [2.12, 2.32, 2.44, 2.44, 2.32, 2.12];
+const PANES = PANE_TOPS.map((top, i) => {
+  const x = (i - (FIT.panes - 1) / 2) * 0.59;
+  return [[x - 0.225, 1.04], [x + 0.225, 1.04], [x * 0.98 + 0.195, top], [x * 0.98 - 0.195, top]];
+});
 
-// The console between the seats, running forward to the dash, and the hyperdrive levers on it:
-// leaning back toward the pilot at rest, pushed forward to the stop for the jump. The press gives a
-// third of the throw; the rest runs over `swing` seconds as the jump begins.
-const PED = { at: [COCKPIT.levers[0], 11.5], half: [0.19, 0.65], top: FLOOR + 0.72 };
-const LEVER = { rest: -0.4, thrown: 0.55, give: 1 / 3, swing: 0.9, at: [COCKPIT.levers[0], PED.top + 0.02, COCKPIT.levers[1]] };
+const SEATS = [...FIT.frontSeats.map((at) => ({ at, turn: 0 })), ...FIT.rearSeats.map((at) => ({ at, turn: Math.sign(at[0]) * 0.58 }))];
+const SEAT_PARTS = ['naboo-pilot-seat', 'naboo-copilot-seat'];
+const PED = { at: FIT.centerSpine, half: [0.18, 0.42], top: 0.71 };
+const LEVER = { rest: -0.4, thrown: 0.55, give: 1 / 3, swing: 0.9, at: [PED.at[0], PED.top + 0.02, PED.at[1] + 0.15] };
+const YOKE = { at: [HELM.eye[0], 0.89, HELM.eye[2] + 0.65], r: 0.18, tube: 0.022 };
+const SCOPE = { x: 0.60, t: 0.44, r: 0.195, rim: 0.224, raise: 0.10, lean: 0.64 };
+const DECK = { front: [0.73, 0.10], back: [0.94, 0.98], thick: 0.075 };
+const DECK_ALONG = unit([0, DECK.back[0] - DECK.front[0], DECK.back[1] - DECK.front[1]]);
+const DECK_N = cross(DECK_ALONG, RIGHT);
+const deckAt = (x, t, lift = 0) => add([x, ...lerp(DECK.front, DECK.back, t)], scale(DECK_N, DECK.thick / 2 + lift));
 
-// The pilot's half-round yoke on its column out of the dash, and the scope beyond it.
-const YOKE = { at: [COCKPIT.pilot[0], FLOOR + 0.72, 11.62], r: 0.26, tube: 0.036 };
-const SCOPE = { x: 0.9, t: 0.3, r: 0.2, rim: 0.255, raise: 0.11, lean: 0.35 };
+const CAR_HIGH = TARGET_LIFTS.owner.upper;
+const CAR_LOW = TARGET_LIFTS.owner.lower;
+const CAR = { x: CAR_HIGH[0], z: CAR_HIGH[2], r: TARGET_FITTINGS.hold.closet.r, inner: 0.67, door: 0.45, high: 2.25, tall: 2.4, top: 2.5 };
+const LEAF = { fore: 0.645, aft: 0.65, swing: 92 * DEG, over: 2 * DEG };
+const PART = 0.7;
+const SHUT = 0.6;
+const TRIP = 3;
+const RIDE = TRIP + PART;
+// How far a car's doors stand open at rest: the hold's wide onto the hold, the lower stop's part
+// way onto the lit service recess facing them.
+const restOpen = (level) => (level === CAR_HIGH[1] ? 1 : 0.62);
+const liftFloor = (y) => ({ kind: 'circle', at: [CAR.x, CAR.z], r: 0.42, y });
+const rect = (at, half, y = FLOOR) => ({ kind: 'rect', at, half, y });
+const boxBounds = (x0, x1, z0, z1) => rect([(x0 + x1) / 2, (z0 + z1) / 2], [(x1 - x0) / 2, (z1 - z0) / 2]);
 
-// The big white housings either side of the forward seats, outboard of them.
-const HOUSING = { x: 1.45, z: [10.8, 12.4], wide: 0.6, high: 0.92 };
-
-///////////////
-// The plan
-///////////////
-
+const FOOTPRINT = [
+  [-0.90, BACK], [0.90, BACK], [0.96, -3.66], [1.76, -3.62], [2.37, -3.04],
+  [2.51, -2.16], [2.51, -1.21], [2.39, -0.56], [1.84, 0.65], [-1.85, 0.65],
+  [-1.85, 1.17], [0.60, 1.17], [0.60, JOIN.at[2]], [-0.60, JOIN.at[2]],
+  [-0.60, 1.55], [-2.52, 1.55], [-2.52, -0.91], [-2.36, -1.04], [-2.35, -2.21],
+  [-2.27, -3.13], [-1.74, -3.62], [-0.96, -3.66],
+];
+const seatBlocks = ({ at: [x, z], turn }) => {
+  const yaw = -turn;
+  const at = (dx, dz) => [x + dx * Math.cos(turn) + dz * Math.sin(turn), z - dx * Math.sin(turn) + dz * Math.cos(turn)];
+  const rows = turn ? [[0, -0.035, 0.375, 0.435]]
+    : [[-0.16, 0, 0.15, 0.33], [0.16, 0, 0.15, 0.33], [0, -0.29, 0.35, 0.135], [0, 0.23, 0.31, 0.16]];
+  return rows.map(([dx, dz, w, d]) => ({ ...rect(at(dx, dz), [w, d]), turn: yaw }));
+};
+const target = TARGET_AREAS.cockpit[0];
 export const AREAS = [
   {
-    id: 'lift',
-    name: 'The lift',
-    zone: 'hold',
-    budget: 3000,
-    lights: 0,
-    spawn: { at: [CAR.x, 0, CAR.z], facing: Math.PI },
+    ...target,
     shapes: [
-      // The car's floor at the main deck, and its sill through the doorway out over the hold's deck.
-      { kind: 'circle', at: [CAR.x, CAR.z], r: 0.45, y: 0 },
-      rect([CAR.x, CAR.z - CAR.r - 0.03], [0.3, 0.36], { y: 0 }),
+      { kind: 'poly', points: FOOTPRINT, y: FLOOR },
+      rect([0, BACK], [0.83, 0.26]),
+    ],
+    blocks: [
+      ...SEATS.flatMap(seatBlocks),
+      rect(PED.at, [0.25, 0.47]),
+      boxBounds(-1.85, 1.84, 0.13, 0.67),
+      boxBounds(1.80, 2.62, 0.32, 0.76),
+      boxBounds(-2.03, -1.83, 0.73, 1.16),
+      boxBounds(2.20, 2.60, -1.85, -0.48),
+      boxBounds(-2.50, -2.21, -1.80, -0.89),
+      ...[-1, 1].flatMap((s) => [
+        rect([s * 2.38, -2.49], [0.43, 0.72]),
+        rect([s * 1.51, -3.85], [0.35, 0.22]),
+        rect([s * 1.66, -0.24], [0.32, 0.69]),
+      ]),
     ],
     anchors: {
-      car: { at: [CAR.x, 0, CAR.z], facing: Math.PI },
+      ...target.anchors,
+      navigator: { at: [0, FLOOR, -1.26], facing: Math.PI },
     },
   },
   {
-    id: 'cockpit',
-    name: 'Cockpit',
-    zone: 'cockpit',
-    budget: 29000,
-    lights: 4,
-    spawn: { at: [1.5, FLOOR, 8.2], facing: Math.PI },
+    ...TARGET_AREAS.hold.find(({ id }) => id === 'lift'),
+    zone: 'hold',
     shapes: [
-      // The car's floor at the cockpit's deck and the way out of it through the arch, as wide as
-      // the car's doorway less a hand each side; the deck between the side stations, kept 0.3 off
-      // the back wall (its leaf, the arch's frame and the alcove's counter stand proud of it) and
-      // off the side walls; the narrower deck forward between the housings, round the seats and
-      // the centre console.
-      { kind: 'circle', at: [CAR.x, CAR.z], r: 0.45, y: FLOOR },
-      rect([CAR.x, 7.675], [0.25, 0.375], { y: FLOOR }),
-      rect([0, 9.0], [2.35, 1.0], { y: FLOOR }),
-      rect([0, 10.6], [1.1, 0.7], { y: FLOOR }),
+      liftFloor(0),
+      rect([CAR.x + 0.52, CAR.z], [0.5, 0.27], 0),
     ],
-    blocks: [
-      ...SEATS.flatMap((seat) => seatBlocks(seat.at, 0.6, -1)),
-      ...SEATS.flatMap(({ at: [x, z] }) => [-1, 1].map((s) => rect([x + s * 0.07, z], [0.05, 0.05]))),   // the gap round each seated eye closed to a sliver 4 cm across, off the seat's column
-      rect(PED.at, PED.half),
-      ...COCKPIT.stations.map(([x, z]) => rect([x + Math.sign(x) * 0.17, z], [0.47, 0.65])),
-      ...COCKPIT.stations.map(([x, z]) => ({ at: [x - Math.sign(x) * 0.62, z], r: 0.44 })),
-    ],
-    anchors: {
-      helm: { at: HELM.stand, facing: Math.PI },
-      car: { at: [CAR.x, FLOOR, AFT - 0.3], facing: 0 },
-      navigator: { at: [1.0, FLOOR, 9.2], facing: -Math.PI / 2 },
-    },
+  },
+  {
+    ...LOWER_DECK_AREAS.find(({ id }) => id === 'lower-lift'),
+    budget: 3000,
+    zone: 'lower-lift',
+    shapes: [liftFloor(CAR_LOW[1])],
   },
 ];
-export const DOORWAYS = [];
 
-///////////////
-// Pieces
-///////////////
+export const DOORWAYS = TARGET_DOORWAYS.cockpit;
 
 // A strip of quads between two rows of points, each facing `facing(i)`.
 function ribbon(into, a, b, facing, uvs = null) {
@@ -284,7 +177,7 @@ function flat(into, outline, holes, place, facing, uv = (p) => p) {
 
 // A padded piece: a rounded slab w by h, d thick, about `c`, laid on the axes given (across, up,
 // and the way its face looks), its edges rolled.
-function padded(into, c, axes, w, h, d, r) {
+function slab(into, c, axes, w, h, d, r) {
   const shape = new THREE.Shape();
   const [x0, y0, x1, y1] = [-w / 2, -h / 2, w / 2, h / 2];
   shape.moveTo(x0 + r, y0);
@@ -296,8 +189,8 @@ function padded(into, c, axes, w, h, d, r) {
   shape.quadraticCurveTo(x0, y1, x0, y1 - r);
   shape.lineTo(x0, y0 + r);
   shape.quadraticCurveTo(x0, y0, x0 + r, y0);
-  const bevel = Math.min(r, d / 2) * 0.8;
-  let geometry = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, d - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.9, bevelSegments: 2, curveSegments: 4 });
+  const bevel = Math.min(r, d / 2) * 0.9;
+  let geometry = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, d - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.9, bevelSegments: 1, curveSegments: 3 });
   if (geometry.index) geometry = geometry.toNonIndexed();
   soften(geometry);
   const [u, v, n] = axes.map(unit);
@@ -346,10 +239,6 @@ function disc(into, c, across, up, rx, ry, sides, uvAt) {
     }
   }
 }
-
-///////////////
-// Painted already lit
-///////////////
 
 // The car is lit by its own lamp and nothing else, so its faces are painted as they look under it:
 // brighter up toward the lamp in the ceiling, falling off toward the floor and the edges.
@@ -622,12 +511,8 @@ const AT = {
   gauge: [0, 680, 160, 160],
   grille: [160, 680, 192, 96],
   readings: [352, 680, 192, 96],
+  sideScan: [0, 784, 464, 224],
 };
-// The red of the wash, deeper than the pink a white wall takes from the fill (18, 20), and the pale
-// day through the panes that keeps the consoles before them white (18, 21, 25).
-const WASH = '#B80A14';
-const DARK_METAL = new THREE.MeshStandardMaterial({ color: '#2A2D32', roughness: 0.35, metalness: 0.7 });
-const DAY = '#F6F0EC';
 const SOLID = { white: '#ECEEEE', dark: '#2A2D31', green: GLOWS.green, red: GLOWS.red, amber: '#FFB627', glow: '#F4F6FF', pink: '#FF6A88' };
 Object.keys(SOLID).forEach((key, i) => {
   AT[key] = [896 + (i % 4) * 32, 264 + Math.floor(i / 4) * 32, 28, 28];
@@ -650,7 +535,7 @@ function atlas(pen) {
       p.fillRect(0, 0, w, h);
     });
   }
-  for (const [key, draw] of [['wall', carWall], ['leaf', carLeaf], ['ceiling', carCeiling], ['floor', carFloor], ['outer', carOuter], ['ovalShip', orange('ship')], ['ovalGraph', orange('graph')], ['ovalBars', orange('bars')], ['radar', orange('radar')], ['gauge', gauge], ['grille', grille], ['readings', readings]]) paint(key, draw);
+  for (const [key, draw] of [['wall', carWall], ['leaf', carLeaf], ['ceiling', carCeiling], ['floor', carFloor], ['outer', carOuter], ['ovalShip', orange('ship')], ['ovalGraph', orange('graph')], ['ovalBars', orange('bars')], ['radar', orange('radar')], ['gauge', gauge], ['grille', grille], ['readings', readings], ['sideScan', sideScanPicture]]) paint(key, draw);
 }
 
 // The uv of a point of one part of the atlas, u across and v up it; of the four corners of a quad
@@ -682,38 +567,194 @@ function own() {
   // The frames between the panes catch the day through them, so they glow a little of their own and
   // read pale and ruled against the glass (24, 25), not as dark bars in the room's red.
   const frame = painted(framePanel, [256, 256], { rough: 0.45, metal: 0.05 });
-  frame.emissive = new THREE.Color('#8A8784');
+  frame.emissive = new THREE.Color('#C6CAD4');
   frame.emissiveMap = frame.map;
-  frame.emissiveIntensity = 0.55;
+  frame.emissiveIntensity = 0.25;
   // The alcove in the back wall is the reddest place aboard (18, 20): pale, and glowing red of its own
   // so it stays red however far the room's lamps reach into it.
-  const alcove = std('#D8D0CC', { rough: 0.6, metal: 0.02 });
-  alcove.emissive = new THREE.Color('#8E0C14');
-  alcove.emissiveIntensity = 0.7;
+  const alcove = std('#7F7B7F', { rough: 0.6, metal: 0.02 });
+  alcove.emissive = new THREE.Color('#681A19');
+  alcove.emissiveIntensity = 0.25;
   made = {
-    seat: std('#2C2D32', { rough: 0.36, metal: 0.18, flat: false }),
     atlas: new THREE.MeshBasicMaterial({ map: canvasTex(ATLAS, ATLAS, atlas), toneMapped: false, fog: false }),
     shaft: basic('#2A2E33', { fog: false, side: THREE.DoubleSide }),
     frame,
     strip: basic('#B8F2F4', { fog: false }),
     tell: basic('#FFB627', { fog: false }),
     alcove,
-    pane: basic('#A9A2A6', { fog: false }),
   };
   return made;
 }
 
-///////////////
-// The pilot's scope, and the sessions on it
-///////////////
+function sideScanPicture(pen, w, h) {
+  pen.fillStyle = '#2A0B21';
+  pen.fillRect(0, 0, w, h);
+  const route = (points, fill, stroke) => {
+    pen.beginPath();
+    points.forEach(([x, y], i) => pen[i ? 'lineTo' : 'moveTo'](x * w, y * h));
+    pen.closePath();
+    if (fill) {
+      pen.fillStyle = fill;
+      pen.fill();
+    }
+    pen.strokeStyle = stroke;
+    pen.stroke();
+  };
+  const stations = [];
+  for (let i = 0; i < 24; i += 1) {
+    const a = i * TAU / 24;
+    stations.push([0.5 + 0.43 * Math.cos(a), 0.55 + 0.29 * Math.sin(a), 0.18 + (i * 11 % 9) * 0.029, Math.sin(a)]);
+  }
+  pen.lineWidth = 1.35;
+  for (const [x, y, high, front] of stations.sort((a, b) => a[3] - b[3])) {
+    const phase = (y - 0.24) / 0.6;
+    const color = front > 0 ? 'rgba(155,88,208,0.34)' : 'rgba(246,116,43,0.34)';
+    const light = front > 0 ? '#9D61C3' : '#E39249';
+    const a = x - 0.023;
+    const b = x + 0.023;
+    const top = Math.max(0.13, y - high);
+    const lower = Math.min(0.91, y + 0.147);
+    route([[a, top], [b, top], [b, lower], [a, lower]], color, light);
+    route([[a, top], [a + 0.017, top - 0.047], [b + 0.017, top - 0.047], [b, top]], 'rgba(255,162,87,0.29)', light);
+    route([[b, top], [b + 0.017, top - 0.047], [b + 0.017, lower - 0.047], [b, lower]], 'rgba(111,47,149,0.41)', light);
+    if (phase < 0.3) continue;
+    route([[a, lower - 0.13], [b, lower - 0.13], [b, lower - 0.125], [a, lower - 0.125]], null, light);
+  }
+  const core = pen.createLinearGradient(w * 0.40, 0, w * 0.60, 0);
+  core.addColorStop(0, '#DA7234');
+  core.addColorStop(0.5, '#633249');
+  core.addColorStop(1, '#F18A36');
+  route([[0.405, 0.22], [0.59, 0.22], [0.59, 0.64], [0.56, 0.72], [0.445, 0.72], [0.405, 0.64]], core, '#E49D5D');
+  pen.fillStyle = '#FFB66C';
+  pen.beginPath();
+  pen.ellipse(w * 0.498, h * 0.216, w * 0.093, h * 0.052, 0, 0, TAU);
+  pen.fill();
+  pen.strokeStyle = '#FFC17D';
+  for (let i = 0; i < 8; i += 1) {
+    const y = h * (0.31 + i * 0.038);
+    pen.beginPath();
+    pen.moveTo(w * 0.456, y - 5);
+    pen.lineTo(w * 0.467, y);
+    pen.moveTo(w * 0.548, y - 5);
+    pen.lineTo(w * 0.537, y);
+    pen.stroke();
+  }
+  pen.beginPath();
+  pen.ellipse(w * 0.5, h * 0.36, w * 0.46, h * 0.242, 0, 0.07, Math.PI - 0.07);
+  pen.stroke();
+  route([[0.33, 1], [0.445, 0.77], [0.55, 0.77], [0.67, 1]], '#FBC193', '#FFDAAA');
+  route([[0.42, 0], [0.575, 0], [0.5, 0.12]], '#F9AA73', '#FFD4A4');
+}
+
+function scopeScan(pen, w, h) {
+  pen.fillStyle = '#101A22';
+  pen.fillRect(0, 0, w, h);
+  pen.save();
+  pen.scale(w / 512, h / 512);
+  pen.translate(256, 256);
+  const arc = (radius, a, b, color, width) => {
+    pen.strokeStyle = color;
+    pen.lineWidth = width;
+    pen.beginPath();
+    pen.arc(0, 0, radius, a * DEG, b * DEG);
+    pen.stroke();
+  };
+  arc(239, 0, 360, '#DE7434', 15);
+  arc(228, 0, 360, '#FFC480', 7);
+  arc(221, 0, 360, '#B97E55', 6);
+  for (const [a, b] of [[-168, -125], [-116, -97], [-83, -64], [-55, -11], [0, 54], [126, 180]]) arc(207, a, b, '#C06F42', 3.5);
+  for (const a of [-129, -92, -54]) arc(194, a - 4, a + 4, '#E5A35D', 29);
+  for (let i = 0; i < 68; i += 1) {
+    const a = i * TAU / 68;
+    const wide = i % 4 === 0;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    if (i > 10 && i < 24) continue;
+    scanLine(pen, [[c * 205, s * 205], [c * (wide ? 187 : 198), s * (wide ? 187 : 198)]], '#CE9472', wide ? 2.2 : 1.1);
+  }
+
+  // Blockade control ship in a broken crescent, with a separate globe, dorsal spire and raised modules.
+  const plan = (a, radius, y = 0) => [Math.cos(a) * radius, Math.sin(a) * radius * 0.39 + y];
+  for (let i = 0; i < 33; i += 1) {
+    const a = (109 + i * 10.8) * DEG;
+    const b = a + 10.8 * DEG;
+    if (i === 32) continue;
+    const outsideRadius = 162 + (i * 3 % 7);
+    const insideRadius = 82 + (i * 7 % 9);
+    const topA = plan(a, outsideRadius, 3);
+    const topB = plan(b, outsideRadius, 3);
+    const innerA = plan(a, insideRadius, -1);
+    const innerB = plan(b, insideRadius, -1);
+    const bottomA = plan(a, outsideRadius - 8, 24);
+    const bottomB = plan(b, outsideRadius - 8, 24);
+    const front = Math.sin((a + b) / 2) > 0;
+    scanFace(pen, [topA, topB, innerB, innerA], front ? '#277688' : '#164D5E', '#60AEBB');
+    scanFace(pen, front ? [topA, topB, bottomB, bottomA] : [innerA, innerB, plan(b, insideRadius + 8, 17), plan(a, insideRadius + 8, 17)], front ? '#195364' : '#103745', '#468798');
+    for (const radius of [111, 139, 150]) scanLine(pen, [plan(a, radius), plan(b, radius)], '#519AAB', 1.1);
+    if (i % 4 !== 0) continue;
+    const [x, y] = plan((a + b) / 2, 130);
+    scanFace(pen, [[x - 7, y - 2], [x - 3, y - 17], [x + 5, y - 19], [x + 9, y - 3]], '#2C8092', '#8BD5D3');
+  }
+  for (const x of [-16, -7, 8, 17]) scanLine(pen, [[x * 0.96, -96], [x * 0.72, -42]], '#427E94', 2.0);
+  scanFace(pen, [[-12, -31], [-6, -96], [2, -118], [11, -93], [14, -35]], '#225E74', '#7AC7D5');
+  scanLine(pen, [[0, -44], [0, -114]], '#A9F2EE', 2);
+  const globe = pen.createRadialGradient(-11, -30, 4, 0, -17, 39);
+  globe.addColorStop(0, '#6DC9D4');
+  globe.addColorStop(1, '#194357');
+  pen.fillStyle = globe;
+  pen.beginPath();
+  pen.arc(0, -13, 36, 0, TAU);
+  pen.fill();
+  pen.strokeStyle = '#6CB6BD';
+  pen.lineWidth = 1.7;
+  pen.stroke();
+  for (const r of [9, 20]) {
+    pen.beginPath();
+    pen.ellipse(0, -13, r, 36, -0.31, 0, TAU);
+    pen.stroke();
+  }
+  pen.beginPath();
+  pen.ellipse(0, -13, 35, 13, -0.31, 0, TAU);
+  pen.stroke();
+  for (const [s, p] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    scanLine(pen, [[s * 40, p * 37], [s * 102, p * 89], [s * 152, p * 89]], '#57C9D9', 3);
+  }
+  scanLine(pen, [[-218, 20], [218, 20]], 'rgba(229,172,107,0.65)', 1.6);
+
+  arc(170, 57, 123, '#DA8D5E', 14);
+  arc(200, 57, 123, '#386B7D', 17);
+  for (let a = 58; a < 124; a += 1.5) {
+    const p = a * DEG;
+    const [x, y] = [Math.cos(p), Math.sin(p)];
+    scanLine(pen, [[x * 181, y * 181], [x * 210, y * 210]], '#6BA2A2', 1);
+  }
+  pen.restore();
+}
+
+function scanLine(pen, points, color, width = 1.2) {
+  pen.beginPath();
+  points.forEach(([x, y], i) => pen[i ? 'lineTo' : 'moveTo'](x, y));
+  pen.strokeStyle = color;
+  pen.lineWidth = width;
+  pen.stroke();
+}
+
+function scanFace(pen, points, fill, edge) {
+  pen.beginPath();
+  points.forEach(([x, y], i) => pen[i ? 'lineTo' : 'moveTo'](x, y));
+  pen.closePath();
+  pen.fillStyle = fill;
+  pen.fill();
+  pen.strokeStyle = edge;
+  pen.lineWidth = 0.9;
+  pen.stroke();
+}
 
 const PHASE = { docked: 'DOCKED', lift: 'LIFTING OFF', jump: 'HYPERSPACE', drop: 'REALSPACE', land: 'LANDING', orbit: 'IN ORBIT' };
 const ORANGE = '#FF8A2A';
 const CYAN = '#6FF0FF';
 
-// The round scope (26): a dark face in an orange ring with tick marks round it, a cyan wire-frame of
-// a ship in its upper part, the space's sessions across its middle, whoever needs the owner first,
-// and in the lower sector the speed and what the ship is doing. Every line is kept inside the ring.
+// The session list replaces the scan when the owner works the scope.
 function scopeView(pen, w, h, view) {
   const [cx, cy, R] = [w / 2, h / 2, w / 2];
   pen.clearRect(0, 0, w, h);
@@ -850,10 +891,6 @@ function repaint(item, key, paint, view) {
   item.texture.needsUpdate = true;
 }
 
-///////////////
-// The lift car
-///////////////
-
 // One skin of the car's cylinder, radius r, from y0 to y1, round from angle a0 to a1 (0 is forward,
 // +x is a quarter turn round), facing in (inside) or out.
 function skin(into, r, y0, y1, a0, a1, steps, inward, key) {
@@ -871,10 +908,10 @@ function skin(into, r, y0, y1, a0, a1, steps, inward, key) {
 // The car, its floor at the group's origin, its middle over CAR: the two skins of its cylinder,
 // cut by the aft and forward doorways, its floor and its ceiling with the round lamp, painted as lit;
 // and the two curved leaves, each a group of its own that rides round between the skins.
-function car(parent, level, lamp) {
+function car(parent, level) {
   const o = own();
   const group = new THREE.Group();
-  group.name = `naboo-lift-car-${level ? 'deck' : 'hold'}`;
+  group.name = `naboo-lift-car-${level < 0 ? 'lower' : 'hold'}`;
   group.position.set(CAR.x, level, CAR.z);
   parent.add(group);
   const body = bin();
@@ -921,6 +958,9 @@ function car(parent, level, lamp) {
     solid(body, from, key);
   }
   mesh(group, body, o.atlas, 'naboo-car-inside');
+  if (level < 0) {
+    hitBox(group, 'naboo-lift-call-deck', 0.14, 0.32, 0.15, ...keyAt(plateA, 1.2, 0.034));
+  }
   // The leaves: one in each doorway, a curve of the wall a little wider than the doorway, its two
   // faces and its edges, built about its own middle so the group can ride round the axis.
   const leaves = { aft: [], fore: [] };
@@ -946,13 +986,7 @@ function car(parent, level, lamp) {
     mesh(leaf, faces, o.atlas, 'naboo-car-leaf');
     leaves[end > 0 ? 'fore' : 'aft'].push(leaf);
   }
-  let light = null;
-  if (lamp) {
-    light = new THREE.PointLight('#F2F6FF', 2.2, 4.5, 1.4);
-    light.position.set(0, T - 0.2, 0);
-    group.add(light);
-  }
-  return { group, leaves, level, light };
+  return { group, leaves, level };
 }
 
 // Set a car: how high its floor is, and how far open its aft and forward leaves are, 0 to 1. Each
@@ -970,604 +1004,618 @@ function setCar(entry, y, aft, fore) {
   }
 }
 
-// The shaft the car runs in, from the pit to over the cockpit, open where the decks meet it: the
-// hold's landing aft, the cockpit's forward. Dark, seen only past the car's doors while it moves. In
-// the cockpit its sides stop at the arch's reveal, so they never stand in what the arch shows.
-function shaft(into, deck) {
-  const [x0, z0, S, lo, hi] = [CAR.x, CAR.z, SHAFT.half, SHAFT.low, SHAFT.high];
-  const front = deck ? ARCH.back - z0 : S;
-  const wall = (sx, a, b, y0, y1) => quad(into, [[x0 + sx * S, y0, z0 + a], [x0 + sx * S, y0, z0 + b], [x0 + sx * S, y1, z0 + b], [x0 + sx * S, y1, z0 + a]], [-sx, 0, 0]);
-  const end = (sz, y0, y1) => quad(into, [[x0 - S, y0, z0 + sz * S], [x0 + S, y0, z0 + sz * S], [x0 + S, y1, z0 + sz * S], [x0 - S, y1, z0 + sz * S]], [0, 0, -sz]);
-  for (const sx of [-1, 1]) wall(sx, -S, front, lo, hi);
-  end(-1, lo, -0.15);
-  end(-1, CAR.top + 0.05, hi);
-  end(1, lo, FLOOR - 0.15);
-  quad(into, [[x0 - S, lo, z0 - S], [x0 + S, lo, z0 - S], [x0 + S, lo, z0 + S], [x0 - S, lo, z0 + S]], [0, 1, 0]);
-  quad(into, [[x0 - S, hi, z0 - S], [x0 + S, hi, z0 - S], [x0 + S, hi, z0 + S], [x0 - S, hi, z0 + S]], [0, -1, 0]);
-}
-
 // A lift's call panel at `at`, its face toward `out`: a white plate with its two lit keys, and the
 // unseen box that is pointed at to work it, named `name`.
 function callPanel(zone, heaps, name, at, out) {
   const across = unit(cross(UP, out));
   const axes = [across, UP, out];
-  block(heaps.white, add(at, scale(out, 0.012)), axes, [0.08, 0.14, 0.012]);
-  block(heaps.machinery, add(at, scale(out, 0.004)), axes, [0.095, 0.155, 0.004]);
+  block(heaps.ivory, add(at, scale(out, 0.012)), axes, [0.08, 0.14, 0.012]);
+  block(heaps.gasket, add(at, scale(out, 0.004)), axes, [0.095, 0.155, 0.004]);
   block(heaps.green, add(at, add([0, 0.055, 0], scale(out, 0.03))), axes, [0.03, 0.025, 0.006]);
   block(heaps.amber, add(at, add([0, -0.055, 0], scale(out, 0.03))), axes, [0.03, 0.025, 0.006]);
   return hitBox(zone, name, Math.abs(out[0]) > 0.5 ? 0.12 : 0.3, 0.42, Math.abs(out[0]) > 0.5 ? 0.3 : 0.12, ...add(at, scale(out, 0.04)));
 }
 
-///////////////
-// The room
-///////////////
+// Dark field tiles with pale inlaid checks and a curved threshold fan, as on the set floor.
+function deckFinish(pen, w, h) {
+  pen.fillStyle = '#28292D';
+  pen.fillRect(0, 0, w, h);
+  const [tileW, tileH] = [w / 9, h / 10];
+  for (let row = 0; row < 10; row += 1) {
+    for (let col = 0; col < 9; col += 1) {
+      const pale = (row < 3 && (row + col) % 2 === 0) || (row < 7 && (col === 1 || col === 7));
+      pen.fillStyle = pale ? ['#AAA6A0', '#B9B4AA'][(row + col / 2) % 2 > 0.5 ? 1 : 0] : ['#242528', '#2C2D32', '#35363A'][(col * 13 + row * 7) % 3];
+      pen.fillRect(col * tileW + 1, row * tileH + 1, tileW - 2, tileH - 2);
+    }
+  }
+  pen.lineWidth = 2;
+  pen.strokeStyle = '#A8A39C';
+  pen.beginPath();
+  pen.ellipse(w / 2, h * 0.015, w * 0.43, h * 0.15, 0, 0, Math.PI);
+  pen.stroke();
+}
 
-// The shell: the floor, the walls curving over into the ceiling as far forward as the panes' plane,
-// the upright front under the sill, and the back wall round the arch.
-function shell(heaps) {
-  const rows = spread(AFT, SILL.z, 20);
-  ribbon(heaps.floor, rows.map((z) => [halfAt(z), FLOOR, z]), rows.map((z) => [-halfAt(z), FLOOR, z]), () => UP);
-  const NZ = 16;
-  const grid = Array.from({ length: NZ + 1 }, (_, j) => PROFILE.map((p) => onSection(p, AFT + ((endZ(p[1]) - AFT) * j) / NZ)));
-  sheet(heaps.wall, grid, (q) => [-q[0], FLOOR + 1.2 - q[1], 0]);
-  const h = halfAt(SILL.z);
-  quad(heaps.white, [[-h, FLOOR, SILL.z], [h, FLOOR, SILL.z], [h, SILL.y, SILL.z], [-h, SILL.y, SILL.z]], [0, 0, -1]);
-  // The back wall, its outline the section at AFT with the arch cut up into it from the floor.
+const finish = {
+  ivory: std('#DCDADD', { rough: 0.47, metal: 0.07 }),
+  edge: std('#A9A5A2', { rough: 0.44, metal: 0.2 }),
+  seam: std('#555255', { rough: 0.58, metal: 0.2 }),
+  cushion: std('#2D2A2C', { rough: 0.46, metal: 0.04 }),
+  trim: std('#AEB3BB', { rough: 0.32, metal: 0.48 }),
+  gasket: std('#202A32', { rough: 0.54, metal: 0.06 }),
+  glove: std('#3F3C40', { rough: 0.53, metal: 0.07 }),
+};
+for (const key of ['ivory', 'edge', 'cushion', 'trim', 'gasket']) {
+  finish[key].emissive.copy(finish[key].color);
+  finish[key].emissiveIntensity = key === 'ivory' ? 0.12 : 0.07;
+}
+
+const MATERIALS = () => {
+  const f = fabric();
+  const o = own();
+  return {
+    ...finish, floor: painted(deckFinish, [896, 960], { rough: 0.53, metal: 0.05 }),
+    wall: f.white, frame: o.frame, lit: o.atlas, alcove: o.alcove, tell: o.tell,
+    lampWhite: f.lampWhite, red: f.lampRed, green: f.lampGreen,
+    amber: basic('#FF951F', { fog: false }), strip: o.strip,
+  };
+};
+
+function bins(materials) {
+  return Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
+}
+
+function fitted(group, batches, materials, name) {
+  for (const [key, heap] of Object.entries(batches)) {
+    if (heap.position.length) mesh(group, heap, materials[key], `naboo-${name}-${key}`);
+  }
+}
+
+function shell(h) {
   const outline = [
-    ...PROFILE.map(([cx, y]) => [cx * halfAt(AFT), y]),
-    ...roundHead(ARCH.half, ARCH.high, 16).slice().reverse().map(([u, v]) => [ARCH.x + u, FLOOR + v]),
+    [-1.17, BACK - 0.26], [1.17, BACK - 0.26], [1.83, -3.9], [2.62, -3.1],
+    [2.84, -2.15], [2.84, -0.4], [2.56, SILL.z], [0.83, SILL.z],
+    [0.83, JOIN.at[2]], [-2.68, JOIN.at[2]],
+    [-2.85, -1.25], [-2.74, -2.23], [-2.57, -3.25], [-1.84, -3.92],
   ];
-  const [a0, a1] = ALCOVE.x;
-  const hole = [[a0, ALCOVE.low], [a1, ALCOVE.low], [a1, alcoveTop(a1)], [a0, alcoveTop(a0)]];
-  flat(heaps.wall, outline, [hole], (u, v) => [u, v, AFT], [0, 0, 1]);
-}
+  flat(h.floor, outline, [], (x, z) => [x, FLOOR, z], UP, ([x, z]) => [(x + 2.84) / 5.68, (z - BACK + 0.26) / 6.24]);
 
-// The arch: its broad white frame standing proud of the back wall, its reveal running back to the
-// car, the floor of the reveal, and the panel that closes the reveal where the car does not fill it.
-function arch(heaps) {
-  const inner = roundHead(ARCH.half, ARCH.high, 16);
-  const outer = roundHead(ARCH.half + ARCH.frame, ARCH.high + ARCH.frame, 16);
-  const at = ([u, v], z) => [ARCH.x + u, FLOOR + v, z];
-  const front = AFT + ARCH.proud;
-  ribbon(heaps.white, outer.map((p) => at(p, front)), inner.map((p) => at(p, front)), () => [0, 0, 1]);
-  for (let i = 0; i < outer.length - 1; i += 1) {
-    const mid = [(outer[i][0] + outer[i + 1][0]) / 2, (outer[i][1] + outer[i + 1][1]) / 2];
-    const out = mid[1] > ARCH.high - ARCH.half + 1e-6 ? unit([mid[0], mid[1] - (ARCH.high - ARCH.half), 0]) : [Math.sign(mid[0]), 0, 0];
-    quad(heaps.white, [at(outer[i], AFT), at(outer[i + 1], AFT), at(outer[i + 1], front), at(outer[i], front)], out);
-    const midIn = [(inner[i][0] + inner[i + 1][0]) / 2, (inner[i][1] + inner[i + 1][1]) / 2];
-    const toward = midIn[1] > ARCH.high - ARCH.half + 1e-6 ? unit([-midIn[0], ARCH.high - ARCH.half - midIn[1], 0]) : [-Math.sign(midIn[0]), 0, 0];
-    quad(heaps.reveal, [at(inner[i], front), at(inner[i + 1], front), at(inner[i + 1], ARCH.back), at(inner[i], ARCH.back)], toward);
-  }
-  quad(heaps.reveal, [[ARCH.x - ARCH.half, FLOOR - 0.004, ARCH.back], [ARCH.x + ARCH.half, FLOOR - 0.004, ARCH.back], [ARCH.x + ARCH.half, FLOOR - 0.004, front], [ARCH.x - ARCH.half, FLOOR - 0.004, front]], UP);
-  // Where the car's curve leaves the reveal open at the back, to starboard: a panel at its back.
-  const edge = CAR.x - Math.sqrt(CAR.r * CAR.r - (ARCH.back - CAR.z) ** 2) + 0.01;
-  const head = inner.filter(([u]) => ARCH.x + u <= edge && u < 0).map(([u, v]) => [ARCH.x + u, FLOOR + v]);
-  const spring = FLOOR + ARCH.high - ARCH.half;
-  const topAt = spring + Math.sqrt(Math.max(0, ARCH.half ** 2 - (edge - ARCH.x) ** 2));
-  flat(heaps.reveal, [[ARCH.x - ARCH.half, FLOOR], [edge, FLOOR], [edge, topAt], ...head.reverse()], [], (u, v) => [u, v, ARCH.back], [0, 0, 1]);
-}
+  const sections = [[BACK, 1.95], [-3.52, 2.44], [-2.72, 2.77], [-1.8, 2.84], [-0.8, 2.85], [0.04, 2.84], [0.66, 2.71], [SILL.z, 2.53]];
+  const boundary = (x, y) => x < -1.85 ? SILL.z : y > SILL.y ? windZ(y) + 0.001 : SILL.z;
+  const rows = sections.map(([z, w]) => section(w).map(([x, y]) => [x < -1.85 && z > 0.04 ? x - 0.2 : x, y, Math.min(z, boundary(x, y))]));
+  sheet(h.wall, rows, ([x, y]) => [-x, 1.05 - y, 0]);
+  // The coaming below the panes ends short of the starboard access aisle.
+  const upper = section(2.53).slice(1, -1).map(([x, y]) => [Math.max(-1.86, x), y]);
+  const face = [[-1.86, SILL.y], [2.53, SILL.y], ...upper];
+  flat(h.frame, face, PANES, (x, y) => windAt(x, y), IN, ([x, y]) => [x * 1.4, y]);
+  quad(h.wall, [[-1.86, 0, SILL.z], [2.51, 0, SILL.z], [2.51, SILL.y, SILL.z], [-1.86, SILL.y, SILL.z]], AFT);
 
-// The windscreen: its face in the panes' plane, white and ruled, with the six panes cut out of it,
-// each a window to the view out; broad frames standing proud between and over them; and the light
-// strip along the foot of each pane.
-function windscreen(zone, heaps) {
-  const s = surfaces();
-  const holes = PANES.map(({ x, top }) => [[x[0], PANE.low], [x[1], PANE.low], [x[1], top], [x[0], top]]);
-  const outline = FACE_EDGE.slice();
-  flat(heaps.frame, outline, holes, (x, y) => windAt(x, y), IN, ([x, y]) => [x, (y - SILL.y) / SLANT]);
-  const panes = PANES.map(({ x, top }, i) => {
-    const pane = bin();
-    quad(pane, [windAt(x[0], PANE.low), windAt(x[1], PANE.low), windAt(x[1], top), windAt(x[0], top)], IN);
-    const glass = mesh(zone, pane, s.glass, `naboo-windscreen-${i}`);
-    glass.userData.outside = 'window';
-    return glass;
+  // The hold passage turns around the side of the forward console and behind the panes.
+  const returnZ = SILL.z - 0.035;
+  wallPanel(h.wall, [-2.77, 0.58], [-2.77, JOIN.at[2]], 2.45, RIGHT);
+  wallPanel(h.wall, [-1.86, 0.91], [-1.86, returnZ], 2.46, [-1, 0, 0]);
+  wallPanel(h.wall, [-1.86, returnZ], [0.83, returnZ], 2.46, FORE);
+  wallPanel(h.wall, [0.83, returnZ], [0.83, JOIN.at[2]], 2.46, [-1, 0, 0]);
+  openWall(h.ivory, {
+    at: JOIN.at, along: RIGHT, facing: AFT, half: JOIN.span[0] / 2, high: JOIN.span[1],
+    from: -2.77, to: 0.84, top: 2.46, depth: 0.05,
   });
-  // A frame bar: from x0 to x1, from y0 to y1 in the plane, standing `proud` toward the room.
-  const bar = (x0, x1, y0, y1) => {
-    const corners = (lift) => [windAt(x0, y0, lift), windAt(x1, y0, lift), windAt(x1, y1, lift), windAt(x0, y1, lift)];
-    const [b, f] = [corners(0), corners(PANE.proud)];
-    const len = (y1 - y0) / SLANT;
-    quad(heaps.frame, f, IN, [[x0, 0], [x1, 0], [x1, len], [x0, len]]);
-    const along = unit(sub(f[3], f[0]));
-    quad(heaps.frame, [b[0], b[3], f[3], f[0]], [-1, 0, 0], [[0, 0], [len, 0], [len, 0.03], [0, 0.03]]);
-    quad(heaps.frame, [b[1], f[1], f[2], b[2]], [1, 0, 0], [[0, 0], [0.03, 0], [0.03, len], [0, len]]);
-    quad(heaps.frame, [b[0], f[0], f[1], b[1]], scale(along, -1), [[0, 0], [0.03, 0], [0.03, 0.2], [0, 0.2]]);
-    quad(heaps.frame, [b[3], b[2], f[2], f[3]], along, [[0, 0], [0.2, 0], [0.2, 0.03], [0, 0.03]]);
-  };
-  for (let i = 0; i < PANES.length - 1; i += 1) bar(PANES[i].x[1], PANES[i + 1].x[0], SILL.y, Math.min(PANES[i].top, PANES[i + 1].top) + PANE.head * 0.6);
-  for (const end of [0, PANES.length - 1]) {
-    const { x, top } = PANES[end];
-    const outside = end ? [x[1], x[1] + PANE.bar * 0.6] : [x[0] - PANE.bar * 0.6, x[0]];
-    bar(outside[0], outside[1], SILL.y, top + PANE.head * 0.6);
-  }
-  for (const { x, top } of PANES) {
-    bar(x[0], x[1], top, top + PANE.head * 0.6);
-    quad(heaps.strip, [windAt(x[0], SILL.y + 0.014, 0.004), windAt(x[1], SILL.y + 0.014, 0.004), windAt(x[1], PANE.low - 0.012, 0.004), windAt(x[0], PANE.low - 0.012, 0.004)], IN);
-  }
-  return panes;
+  flat(h.wall, [[-2.77, 0.67], [-1.86, 0.67], [-1.86, returnZ], [0.83, returnZ], [0.83, JOIN.at[2]], [-2.77, JOIN.at[2]]],
+    [], (x, z) => [x, 2.46, z], [0, -1, 0]);
+  cube(h.ivory, 0.19, 0.04, 0.66, -2.24, 2.43, 1.07);
+  cube(h.lampWhite, 0.11, 0.014, 0.52, -2.24, 2.403, 1.07);
+
+  const rearSection = section(1.95);
+  const bulkhead = [...rearSection, ...roundHead(ARCH.half, ARCH.high, 32).reverse()];
+  flat(h.wall, bulkhead, [], (x, y) => [x, y, BACK], FORE);
+  aftArch(h);
+  for (const [z, w, breadth] of [[-3.25, 2.56, 0.28], [-1.97, 2.84, 0.26], [-0.74, 2.85, 0.18]]) cabinRib(h, z, w, breadth);
 }
 
-// The side walls either side of the panes, from the sill up into the curve of the ceiling: the same
-// broad white frames ruled with panel lines as round the panes (24, 25), so the windscreen's frame
-// runs on round its ends.
-function cheeks(heaps) {
-  for (const side of [-1, 1]) {
-    const heights = spread(SILL.y - 0.04, SHOULDER + 0.75, 4);
-    const grid = heights.map((y) => spread(0, 1, 4).map((k) => {
-      const z = 11.75 + (endZ(y) - 0.006 - 11.75) * k;
-      return { at: add([side * wallX(z, y), y, z], scale(wallIn(side, z, y), 0.012)), n: wallIn(side, z, y), uv: [z - 11.75, y - SILL.y] };
-    }));
-    // Mapped a metre of the frames' picture to a metre of wall, as the frames round the panes are.
-    for (let j = 0; j < grid.length - 1; j += 1) {
-      for (let i = 0; i < grid[0].length - 1; i += 1) {
-        const cell = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]];
-        quad(heaps.frame, cell.map((c) => c.at), cell.reduce((sum, c) => add(sum, c.n), [0, 0, 0]), cell.map((c) => c.uv), cell.map((c) => c.n));
-      }
+function wallPanel(heap, a, b, high, facing) {
+  quad(heap, [[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], high, b[1]], [a[0], high, a[1]]], facing);
+}
+
+function aftArch(h) {
+  const positions = (z, trim) => roundHead(ARCH.half + trim, ARCH.high + trim, 32).map(([x, y]) => [x, y, z]);
+  const reveal = positions(BACK - 0.24, 0);
+  const inner = positions(BACK + 0.01, 0);
+  const lip = positions(BACK + 0.17, 0.045);
+  const face = positions(BACK + 0.16, 0.18);
+  const outer = positions(BACK + 0.014, 0.25);
+  ribbon(h.ivory, outer, face, () => FORE);
+  ribbon(h.edge, face, lip, () => FORE);
+  ribbon(h.ivory, lip, inner, () => FORE);
+  const spring = ARCH.high - ARCH.half;
+  ribbon(h.ivory, inner, reveal, (i) => {
+    const [x, y] = lerp(inner[i], inner[i + 1], 0.5);
+    return unit([-x, Math.min(0, spring - y), 0]);
+  });
+  cube(h.trim, 2.29, 0.017, 0.39, 0, 0.007, BACK - 0.045);
+  for (const s of [-1, 1]) {
+    const start = [s * 1.20, 0.80, BACK + 0.174];
+    const stop = [s * 1.20, 1.43, BACK + 0.174];
+    rod(h.edge, start, stop, 0.045, 10);
+    rod(h.lampWhite, add(start, [0, 0.01, 0.025]), add(stop, [0, -0.01, 0.025]), 0.025, 10);
+  }
+
+  // The curved leaf is parked alongside the open arch. The working throne doors sit in the lobby.
+  const at = (u, v, lift = 0) => [1.52 + u, v, BACK + 0.022 + lift + 0.17 * (1 - (u / 0.36) ** 2)];
+  const head = roundHead(0.36, 2.15, 16);
+  const strip = spread(-0.36, 0.36, 13);
+  const top = (u) => 1.79 + Math.sqrt(Math.max(0, 0.36 ** 2 - u * u));
+  sheet(h.edge, [strip.map((u) => at(u, 0.02)), strip.map((u) => at(u, top(u)))], () => FORE);
+  ribbon(h.trim, head.map(([u, v]) => at(u, v)), head.map(([u, v]) => at(u, v, -0.025)), () => FORE);
+  for (const [a, b] of [[[0.15, 0.24], [0.08, 1.17]], [[0.08, 1.17], [-0.12, 1.48]], [[-0.12, 1.48], [-0.12, 1.88]]]) {
+    rod(h.seam, at(...a, 0.003), at(...b, 0.003), 0.006, 5);
+  }
+}
+
+function cabinRib(h, z, w, width) {
+  const profile = section(w);
+  const outer = profile.map(([x, y]) => [x, y, z]);
+  const inner = profile.map(([x, y]) => [x * 0.953, y - (y > SHOULDER ? 0.075 : 0), z]);
+  const front = (p, s) => [p[0], p[1], p[2] + s * width / 2];
+  for (const s of [-1, 1]) ribbon(h.edge, outer.map((p) => front(p, s)), inner.map((p) => front(p, s)), () => [0, 0, s]);
+  const inward = (i) => {
+    const [a, b] = [inner[i], inner[i + 1]];
+    return unit([-(b[1] - a[1]), b[0] - a[0], 0]);
+  };
+  ribbon(h.ivory, inner.map((p) => front(p, -1)), inner.map((p) => front(p, 1)), inward);
+  for (const i of [2, 4, 6, 9, 12, 15, 18, 21, 23]) {
+    const [a, b] = [inner[i], inner[i + 1]];
+    const n = inward(i);
+    const shaft = sub(b, a);
+    const c = add(lerp(a, b, 0.5), scale(n, 0.004));
+    const axes = [unit(shaft), FORE, n];
+    block(h.gasket, c, axes, [Math.hypot(...shaft) * 0.42, width * 0.21, 0.004]);
+    if (i % 3 === 0) block(h.lampWhite, add(c, scale(n, 0.005)), axes, [Math.hypot(...shaft) * 0.35, width * 0.13, 0.003]);
+  }
+}
+
+function windscreen(zone, h) {
+  const glass = surfaces().glass;
+  const reveal = (pane, inset, grow) => pane.map(([x, y], i) => windAt(x + (i === 0 || i === 3 ? -grow : grow), y + (i < 2 ? -grow : grow), inset));
+  for (const [i, pane] of PANES.entries()) {
+    const back = reveal(pane, 0, 0);
+    const trim = reveal(pane, 0.062, 0.016);
+    const lip = reveal(pane, 0.074, 0.04);
+    const root = reveal(pane, 0.007, 0.062);
+    const loop = (points) => [...points, points[0]];
+    ribbon(h.gasket, loop(back), loop(trim), () => IN);
+    ribbon(h.edge, loop(trim), loop(lip), () => IN);
+    ribbon(h.ivory, loop(lip), loop(root), () => IN);
+    const beam = bin();
+    quad(beam, back, IN);
+    const opening = mesh(zone, beam, glass, `naboo-windscreen-${i}`);
+    opening.userData.outside = 'window';
+    const [a, b] = [windAt(pane[0][0] + 0.015, 0.996, 0.066), windAt(pane[1][0] - 0.015, 0.996, 0.066)];
+    rod(h.strip, a, b, 0.016, 8);
+    if (i === PANES.length - 1) continue;
+    const x = (pane[1][0] + PANES[i + 1][0][0]) / 2;
+    const height = Math.min(pane[2][1], PANES[i + 1][2][1]);
+    for (const [bottom, top] of [[1.14, 1.50], [1.57, height - 0.08]]) {
+      const points = [[x - 0.027, bottom], [x + 0.027, bottom + 0.035], [x + 0.025, top], [x - 0.018, top - 0.025], [x - 0.027, bottom]];
+      for (let k = 1; k < points.length; k += 1) rod(h.seam, windAt(...points[k - 1], 0.014), windAt(...points[k], 0.014), 0.0027, 4);
     }
   }
-}
 
-// The broad white ribs across the ceiling (18, 19): a flat band following the section from low on
-// each wall over the crown, standing in from the shell; on the broad one by the back wall, long dark
-// slots set in its face at `slots` (points of its section, counted from the port foot).
-function rib(heaps, z, width = 0.16, depth = 0.07, slots = []) {
-  const profile = [[1, FLOOR + 0.55], [1, SILL.y], ...ARC, [-1, SILL.y], [-1, FLOOR + 0.55]];
-  const outer = profile.map((p) => onSection(p, z));
-  const normals = outer.map((p, i) => {
-    const [a, b] = [outer[Math.max(0, i - 1)], outer[Math.min(outer.length - 1, i + 1)]];
-    const t = sub(b, a);
-    const n = unit([t[1], -t[0], 0]);
-    return dot(n, [-p[0], FLOOR + 1.2 - p[1], 0]) >= 0 ? n : scale(n, -1);
-  });
-  const inner = outer.map((p, i) => add(p, scale(normals[i], depth)));
-  const shift = (list, dz) => list.map((p) => add(p, [0, 0, dz]));
-  const [w] = [width / 2];
-  for (let i = 0; i < outer.length - 1; i += 1) {
-    quad(heaps.white, [shift(inner, -w)[i], shift(inner, w)[i], shift(inner, w)[i + 1], shift(inner, -w)[i + 1]], normals[i], undefined, [normals[i], normals[i], normals[i + 1], normals[i + 1]]);
-    for (const side of [-1, 1]) quad(heaps.white, [shift(outer, side * w)[i], shift(outer, side * w)[i + 1], shift(inner, side * w)[i + 1], shift(inner, side * w)[i]], [0, 0, side]);
-  }
-  for (const i of slots) {
-    const along = unit(sub(inner[i + 1], inner[i]));
-    const n = unit(add(normals[i], normals[i + 1]));
-    block(heaps.machinery, add(lerp(inner[i], inner[i + 1], 0.5), scale(n, 0.003)), [along, [0, 0, 1], n], [Math.hypot(...sub(inner[i + 1], inner[i])) * 0.42, width * 0.18, 0.004]);
+  // Channeled spine in the set photo: recessed bands over the coaming and under the brow, kept
+  // near enough the glass that from the pilot's seat it hides only the mullion it stands on.
+  const from = windAt(0, 1.03, 0.075);
+  const to = windAt(0, 2.52, 0.075);
+  const along = unit(sub(to, from));
+  slab(h.ivory, lerp(from, to, 0.5), [RIGHT, along, IN], 0.16, Math.hypot(...sub(to, from)), 0.08, 0.035);
+  for (const x of [-0.052, 0.052]) rod(h.trim, add(from, [x, 0, 0]), add(to, [x, 0, 0]), 0.012, 8);
+  for (let i = 0; i < 6; i += 1) {
+    const c = lerp(from, to, 0.15 + i * 0.055);
+    block(h.edge, add(c, scale(IN, 0.045)), [RIGHT, along, IN], [0.046, 0.010, 0.005]);
   }
 }
 
-// A seat as the film's are (18, 22, 23): black, padded and high-backed, on a dark pedestal; the
-// cushion, the back leaning a little, the headrest, a side bolster each side of the back, a grey
-// shell behind it, and two harness straps down its face with silver buckles. [x, z] is under the
-// seated eye; `ahead` is the way the seated owner faces.
-function seat(heaps, x, z, ahead = [0, 0, 1]) {
-  const f = unit(ahead);
+function seat(h, { at: [x, z], turn }) {
+  const f = [Math.sin(turn), 0, Math.cos(turn)];
   const side = [f[2], 0, -f[0]];
-  const at = (l, y, s) => [x + f[0] * l + side[0] * s, FLOOR + y, z + f[2] * l + side[2] * s];
-  const axes = [side, UP, f];
-  block(heaps.machinery, at(0.02, 0.02, 0), axes, [0.21, 0.02, 0.21]);
-  rod(heaps.machinery, at(0.02, 0.04, 0), at(0.02, 0.37, 0), 0.055, 8);
-  block(heaps.machinery, at(0.06, 0.37, 0), axes, [0.22, 0.025, 0.2]);
-  padded(heaps.black, at(0.1, 0.45, 0), [side, f, UP], 0.54, 0.5, 0.12, 0.07);
-  const lean = 12 * DEG;
-  const n = unit(add(f, scale(UP, Math.tan(lean))));
-  const rise = unit(add(UP, scale(f, -Math.tan(lean))));
-  const foot = at(-0.2, 0.5, 0);
-  const back = add(foot, scale(rise, 0.42));
-  padded(heaps.black, back, [side, rise, n], 0.54, 0.84, 0.13, 0.08);
-  padded(heaps.black, add(foot, add(scale(rise, 0.98), scale(n, -0.01))), [side, rise, n], 0.36, 0.22, 0.12, 0.07);
-  for (const s of [-1, 1]) padded(heaps.black, add(back, add(scale(side, s * 0.27), scale(n, 0.05))), [n, rise, side], 0.16, 0.74, 0.08, 0.04);
-  block(heaps.machinery, add(back, scale(n, -0.075)), [side, rise, n], [0.22, 0.36, 0.01]);
+  const at = (u, y, v) => add([x, FLOOR + y, z], add(scale(side, u), scale(f, v)));
   for (const s of [-1, 1]) {
-    const head = add(back, add(add(scale(rise, 0.36), scale(side, s * 0.1)), scale(n, 0.068)));
-    const toe = add(at(0.12, 0.52, s * 0.06), [0, 0, 0]);
-    const along = unit(sub(head, toe));
-    const normal = unit(cross(side, along));
-    const face = dot(normal, f) > 0 ? normal : scale(normal, -1);
-    block(heaps.machinery, lerp(head, toe, 0.5), [side, along, face], [0.026, Math.hypot(...sub(head, toe)) / 2, 0.006]);
-    block(heaps.rail, add(lerp(head, toe, 0.35), scale(face, 0.006)), [side, along, face], [0.034, 0.025, 0.006]);
+    const u = s * 0.25;
+    block(h.gasket, at(u, 0.029, -0.02), [side, UP, f], [0.05, 0.03, 0.33]);
+    rod(h.trim, at(u, 0.057, -0.32), at(u, 0.057, 0.27), 0.026, 8);
+    rod(h.trim, at(u, 0.065, -0.22), at(u, 0.39, 0.03), 0.024, 8);
+    rod(h.edge, at(u, 0.065, 0.23), at(u, 0.39, 0.03), 0.02, 8);
+    rod(h.trim, at(u, 0.37, 0.03), at(u, 0.64, 0.22), 0.024, 8);
+    slab(h.glove, at(u, 0.65, 0.13), [side, f, UP], 0.10, 0.30, 0.055, 0.038);
+  }
+  slab(h.cushion, at(0, 0.46, 0.074), [side, f, UP], 0.56, 0.49, 0.13, 0.095);
+  const rise = unit(add(UP, scale(f, -0.135)));
+  const n = unit(add(f, scale(UP, 0.135)));
+  const heel = at(0, 0.49, -0.207);
+  const onBack = (u, v, depth) => add(heel, add(scale(side, u), add(scale(rise, v), scale(n, depth))));
+  const axes = [side, rise, n];
+  slab(h.trim, onBack(0, 0.37, -0.059), axes, 0.61, 0.76, 0.08, 0.15);
+  slab(h.glove, onBack(0, 0.37, -0.027), axes, 0.54, 0.69, 0.092, 0.13);
+  for (const [y, wide, high] of [[0.103, 0.48, 0.15], [0.274, 0.50, 0.17], [0.46, 0.52, 0.18], [0.64, 0.51, 0.18]]) {
+    slab(h.cushion, onBack(0, y, 0.033), axes, wide, high, 0.11, 0.074);
+  }
+  for (const s of [-1, 1]) {
+    slab(h.glove, onBack(s * 0.275, 0.365, 0.037), axes, 0.104, 0.69, 0.13, 0.05);
+    const [a, b] = [onBack(s * 0.16, 0.69, -0.074), onBack(s * 0.095, 0.2, -0.078)];
+    const along = unit(sub(a, b));
+    block(h.gasket, lerp(a, b, 0.5), [side, along, n], [0.023, Math.hypot(...sub(a, b)) / 2, 0.006]);
+    block(h.trim, add(lerp(a, b, 0.23), scale(n, -0.009)), [side, along, n], [0.028, 0.024, 0.005]);
   }
 }
 
-// The dash under the panes, from the coaming down to the seats and the floor; the big white housings
-// outboard of the forward seats; the centre console between them; the row of orange displays, the
-// scope's white bezel, the green keys in their white panels, the tell-tales along the coaming.
-function dash(zone, heaps) {
-  const width = 2 * halfAt(DECK.front[1]) + 0.2;
-  padded(heaps.white, deckAt(0, 0.5, -DECK.thick / 2), [[1, 0, 0], DECK_ALONG, DECK_N], width, Math.hypot(DECK.back[0] - DECK.front[0], DECK.back[1] - DECK.front[1]) + 0.04, DECK.thick, 0.04);
-  padded(heaps.white, [0, FLOOR + 0.36, DECK.front[1] + 0.05], [[1, 0, 0], UP, [0, 0, -1]], width - 0.3, 0.74, 0.1, 0.05);
-  // The housings: big rounded white pods outboard of the seats, a lower roll at their aft end.
-  for (const s of [-1, 1]) {
-    const [z0, z1] = HOUSING.z;
-    padded(heaps.white, [s * HOUSING.x, FLOOR + HOUSING.high / 2, (z0 + z1) / 2], [[0, 0, 1], UP, [s, 0, 0]], z1 - z0, HOUSING.high, HOUSING.wide, 0.28);
-    padded(heaps.white, [s * (HOUSING.x + 0.05), FLOOR + 0.3, z0 - 0.12], [[0, 0, 1], UP, [s, 0, 0]], 0.36, 0.6, HOUSING.wide - 0.1, 0.16);
-    // Keys along the housing's top: white wedges, some lit.
-    for (let i = 0; i < 4; i += 1) {
-      const c = [s * (HOUSING.x - 0.05), FLOOR + HOUSING.high + 0.01, z0 + 0.45 + i * 0.22];
-      block(heaps.white, c, [[1, 0, 0], UP, [0, 0, 1]], [0.09, 0.02, 0.06]);
-      block(heaps[['green', 'red', 'lampWhite', 'green'][i]], add(c, [0, 0.022, -0.02]), [[1, 0, 0], UP, [0, 0, 1]], [0.05, 0.004, 0.018]);
+function controlWell(h, at, axes, w, d) {
+  const [across, along, normal] = axes;
+  slab(h.edge, at, axes, w, d, 0.037, 0.035);
+  slab(h.gasket, add(at, scale(normal, 0.018)), axes, w - 0.035, d - 0.038, 0.022, 0.028);
+  for (let i = 0; i < 6; i += 1) {
+    const c = add(at, add(scale(across, (i - 2.5) * w * 0.127), add(scale(along, -d * 0.15), scale(normal, 0.029))));
+    block(h.ivory, c, axes, [w * 0.041, 0.028, 0.012]);
+    block(h[['green', 'amber', 'green', 'lampWhite', 'green', 'red'][i]], add(c, scale(normal, 0.013)), axes, [w * 0.026, 0.020, 0.003]);
+  }
+  for (const x of [-0.33, -0.15, 0.18, 0.37]) {
+    const c = add(at, add(scale(across, x * w), add(scale(along, d * 0.25), scale(normal, 0.032))));
+    rod(h.edge, c, add(c, scale(normal, 0.019)), 0.015, 8);
+    rod(h.trim, add(c, scale(normal, 0.019)), add(c, scale(normal, 0.035)), 0.007, 8);
+  }
+}
+
+function fairings(h) {
+  for (const side of [-1, 1]) {
+    const z = -0.19;
+    const x = side * (side < 0 ? 1.50 : 1.66);
+    const straight = [FORE, UP, [side, 0, 0]];
+    slab(h.edge, [x, 0.38, z], straight, 1.24, 0.72, 0.52, 0.16);
+    slab(h.ivory, [x, 0.67, z + 0.035], straight, 1.18, 0.52, 0.56, 0.22);
+    const inside = [x - side * 0.29, 0.66, z];
+    const out = [-side, 0, 0];
+    const axes = [[0, 0, side], UP, out];
+    slab(h.edge, inside, axes, 0.80, 0.30, 0.034, 0.09);
+    const insert = add(inside, scale(out, 0.019));
+    slab(h.ivory, insert, axes, 0.74, 0.24, 0.019, 0.075);
+    for (const [u, v] of [[-0.29, 0], [-0.15, 0], [0.14, 0.02], [0.28, 0.02]]) {
+      const p = add(insert, [0, v, u]);
+      rod(h.seam, p, add(p, [side * -0.017, 0, 0]), 0.017, 10);
+      rod(h.trim, add(p, scale(out, 0.015)), add(p, scale(out, 0.025)), 0.01, 8);
+    }
+    const pad = [x, 0.951, z + 0.1];
+    controlWell(h, pad, [FORE, RIGHT, UP], 0.66, 0.28);
+    rod(h.seam, [x + side * 0.07, 0.925, z - 0.38], [x - side * 0.12, 0.925, z - 0.47], 0.004, 6);
+    for (let i = 0; i < 5; i += 1) {
+      const p = [x + side * (i - 2) * 0.049, 0.51, z - 0.639];
+      block(h.gasket, p, AXES, [0.012, 0.057, 0.008]);
     }
   }
-  // The centre console between the seats.
-  const [px, pz] = PED.at;
-  padded(heaps.white, [px, (PED.top + FLOOR) / 2, pz], [[0, 0, 1], UP, [1, 0, 0]], 2 * PED.half[1], PED.top - FLOOR, 2 * PED.half[0], 0.07);
-  cube(heaps.machinery, 0.22, 0.012, 0.16, px, PED.top + 0.004, LEVER.at[2]);
-  // The displays, a row of orange ovals and a round one under the panes (25), each in a white
-  // bezel standing on the deck: [x, along the deck, width, height, the part of the atlas].
-  const tilt = (x, t, w, h, key, raise = 0.025) => {
-    const c = deckAt(x, t, raise);
-    const across = [-1, 0, 0];
-    const up = DECK_ALONG;
-    padded(heaps.white, deckAt(x, t, raise / 2), [across, up, DECK_N], w + 0.06, h + 0.06, raise + 0.01, Math.min(w, h) / 2 + 0.02);
-    disc(heaps.lit, add(c, scale(DECK_N, 0.016)), across, up, w / 2, h / 2, 24, (u, v) => uvOf(key, u, v));
-  };
-  tilt(1.45, 0.72, 0.3, 0.15, 'ovalShip');
-  tilt(0.3, 0.7, 0.42, 0.19, 'ovalGraph');
-  tilt(-0.35, 0.72, 0.3, 0.15, 'ovalBars');
-  tilt(-0.9, 0.6, 0.24, 0.24, 'radar', 0.05);
-  tilt(-1.45, 0.72, 0.28, 0.14, 'ovalShip');
-  // The scope's bezel (26): a thick white drum standing up out of the deck, its face leaning a little
-  // toward the pilot, a broad white ring round the glass.
+}
+
+function stations(h) {
+  for (const s of [-1, 1]) {
+    const x = s * 2.38;
+    const z = -2.52;
+    const inward = [-s, 0, 0];
+    const along = unit([s, 0.65, 0]);
+    const across = [0, 0, s];
+    const n = cross(across, along);
+    const rear = [x + s * 0.19, 1.33, z - 0.26];
+    slab(h.edge, rear, [across, UP, inward], 1.20, 0.78, 0.18, 0.11);
+    slab(h.alcove, add(rear, scale(inward, 0.096)), [across, UP, inward], 1.10, 0.67, 0.05, 0.08);
+    for (const [y, depth, wide] of [[0.37, 0.19, 1.17], [-0.31, 0.15, 1.15]]) {
+      slab(h.edge, add(rear, [inward[0] * 0.14, y, 0]), [across, UP, inward], wide, 0.08, depth, 0.036);
+    }
+    for (const end of [-1, 1]) {
+      slab(h.seam, add(rear, [inward[0] * 0.14, 0.015, end * 0.54]), [across, UP, inward], 0.061, 0.62, 0.154, 0.028);
+    }
+    slab(h.ivory, [x, 0.39, z], [across, UP, inward], 1.38, 0.78, 0.47, 0.14);
+    slab(h.edge, [x, 0.82, z + 0.02], [across, along, n], 1.34, 0.5, 0.09, 0.10);
+    controlWell(h, [x, 0.88, z + 0.12], [across, along, n], 0.91, 0.34);
+    picture(h.lit, 'grille', add(rear, add(scale(inward, 0.125), [0, 0.16, -0.22])), across, UP, 0.36, 0.17);
+    picture(h.lit, 'readings', add(rear, add(scale(inward, 0.127), [0, -0.10, 0.11])), across, UP, 0.38, 0.16);
+    for (const k of [-1, 0, 1]) {
+      const y = 0.49 + k * 0.15;
+      block(h.seam, [x - s * 0.266, y, z - 0.12], [across, UP, inward], [0.37, 0.008, 0.007]);
+      block(h.trim, [x - s * 0.277, y + 0.04, z + 0.06], [across, UP, inward], [0.06, 0.014, 0.009]);
+    }
+    // Red pool's visible lamp and small hardware at the shelf edge.
+    rod(h.trim, [s * 2.42, 1.08, z - 0.64], [s * 2.42, 1.22, z - 0.64], 0.035, 10);
+    rod(h.red, [s * 2.42, 1.21, z - 0.64], [s * 2.42, 1.25, z - 0.64], 0.026, 10);
+    for (let i = 0; i < 4; i += 1) rod(h.trim, [s * 2.51, 1.02, z + 0.36 + 0.07 * i], [s * 2.51, 1.08 + 0.022 * i, z + 0.36 + 0.07 * i], 0.018, 8);
+  }
+
+  const inward = [1, 0, 0];
+  const axes = [AFT, UP, inward];
+  slab(h.ivory, [-2.62, 1.45, -1.63], axes, 0.48, 1.28, 0.12, 0.08);
+  for (let i = 0; i < 8; i += 1) {
+    const z = -1.69 + i * 0.011;
+    const w = 0.31 - i * 0.018;
+    slab(h.edge, [-2.554, 0.93 + i * 0.135, z], axes, w + 0.034, 0.068, 0.016, 0.023);
+    slab(h.lampWhite, [-2.542, 0.93 + i * 0.135, z], axes, w, 0.048, 0.011, 0.02);
+  }
+  const gaugeAt = [-2.7, 1.58, -1.10];
+  rod(h.edge, add(gaugeAt, [-0.03, 0, 0]), add(gaugeAt, [0.04, 0, 0]), 0.175, 24);
+  ring(h.trim, add(gaugeAt, [0.043, 0, 0]), inward, 0.147, 0.172, 24);
+  disc(h.lit, add(gaugeAt, [0.041, 0, 0]), AFT, UP, 0.147, 0.147, 24, (u, v) => uvOf('gauge', u, v));
+  const root = [-2.49, 2.05, -1.28];
+  const tube = [-2.34, 1.95, -1.24];
+  rod(h.edge, root, tube, 0.026, 9);
+  rod(h.trim, tube, [-2.28, 1.85, -1.21], 0.053, 12);
+  rod(h.ivory, [-2.28, 1.85, -1.21], [-2.27, 1.83, -1.21], 0.061, 12);
+}
+
+function display(h, at, axes, rx, ry, key, rim) {
+  const [across, up, normal] = axes;
+  const outline = (grow, depth) => spread(0, TAU, 29).map((a) => (
+    add(at, add(scale(across, grow * rx * Math.cos(a)), add(scale(up, grow * ry * Math.sin(a)), scale(normal, depth))))
+  ));
+  ribbon(h.edge, outline(1.135, 0), outline(1.035, -rim / 2), () => normal);
+  ribbon(h.gasket, outline(1.035, -rim / 2), outline(1, -rim), () => normal);
+  disc(h.lit, add(at, scale(normal, -rim)), across, up, rx * 1.001, ry * 1.001, 28, (u, v) => uvOf(key, u, v));
+}
+
+function dash(h) {
+  const axes = [[-1, 0, 0], DECK_ALONG, DECK_N];
+  slab(h.edge, deckAt(0.035, 0.53, -0.105), axes, 3.71, 0.83, 0.11, 0.16);
+  slab(h.ivory, [0.03, 0.31, 0.74], [RIGHT, UP, AFT], 3.64, 0.74, 0.40, 0.15);
+  const displays = [
+    [-1.43, 0.77, 0.204, 0.098, 'ovalShip', 0.023],
+    [-0.92, 0.77, 0.151, 0.108, 'radar', 0.028],
+    [-0.46, 0.76, 0.229, 0.107, 'ovalGraph', 0.014],
+    [0.14, 0.77, 0.235, 0.111, 'ovalBars', 0.023],
+    [0.70, 0.81, 0.184, 0.093, 'ovalShip', 0.017],
+    [1.40, 0.75, 0.208, 0.098, 'ovalBars', 0.019],
+  ];
+  const length = Math.hypot(DECK.back[0] - DECK.front[0], DECK.back[1] - DECK.front[1]);
+  const cut = displays.map(([x, t, rx, ry]) => {
+    // The display seal is drawn with the same perimeter as the cut.
+    return spread(0, TAU, 29).slice(0, -1).map((a) => [x - 1.135 * rx * Math.cos(a), t + 1.135 * ry / length * Math.sin(a)]);
+  });
+  const face = [[-1.87, 0.10], [-1.73, 0.047], [1.62, 0.047], [1.88, 0.15],
+    [1.88, 0.86], [1.73, 1.003], [-1.68, 1.003], [-1.87, 0.89]];
+  flat(h.ivory, face, cut, (x, t) => deckAt(x, t, 0.009), DECK_N);
+  for (let i = 0; i < face.length; i += 1) {
+    const [a, b] = [face[i], face[(i + 1) % face.length]];
+    quad(h.edge, [deckAt(...a, -0.022), deckAt(...b, -0.022), deckAt(...b, 0.009), deckAt(...a, 0.009)],
+      unit(cross(sub(deckAt(...b), deckAt(...a)), DECK_N)));
+  }
+  for (const [x, t, rx, ry, key, rim] of displays) display(h, deckAt(x, t, 0.009), axes, rx, ry, key, rim);
+
+  for (const [x, w] of [[-1.27, 0.56], [-0.57, 0.51], [0.28, 0.40], [1.55, 0.43]]) {
+    controlWell(h, deckAt(x, 0.32, 0.023), axes, w, 0.245);
+  }
+  for (const s of [-1, 1]) {
+    const at = [s * 0.84, 0.46, 0.512];
+    slab(h.edge, at, [RIGHT, UP, AFT], 0.72, 0.22, 0.038, 0.054);
+    slab(h.gasket, add(at, [0, 0, -0.019]), [RIGHT, UP, AFT], 0.66, 0.17, 0.023, 0.043);
+    for (let i = 0; i < 14; i += 1) {
+      const x = at[0] + (i - 6.5) * 0.043;
+      cube(h.trim, 0.014, 0.092, 0.01, x, at[1], at[2] - 0.037);
+    }
+  }
+  for (let i = 0; i < 16; i += 1) {
+    const x = -1.65 + i * 0.22;
+    block(h.tell, deckAt(x, 0.98, 0.008), axes, [0.02, 0.012, 0.006]);
+  }
+
+  // Cap and lower pedestal carry the paired flight levers and the navigator's rotary.
+  const [px, z] = PED.at;
+  slab(h.edge, [px, 0.25, z], [FORE, UP, RIGHT], 0.86, 0.51, 0.40, 0.14);
+  slab(h.ivory, [px, 0.45, z], [FORE, UP, RIGHT], 0.80, 0.51, 0.35, 0.11);
+  slab(h.gasket, [px, PED.top, z + 0.05], [RIGHT, FORE, UP], 0.27, 0.64, 0.036, 0.07);
+  for (const side of [-1, 1]) {
+    rod(h.trim, [side * 0.153, PED.top + 0.01, z - 0.24], [side * 0.153, PED.top + 0.01, z + 0.26], 0.012, 8);
+    cube(h.green, 0.045, 0.011, 0.038, side * 0.098, PED.top + 0.023, z - 0.18);
+  }
+}
+
+function scope(zone, h) {
   const base = deckAt(SCOPE.x, SCOPE.t);
   const face = deckAt(SCOPE.x, SCOPE.t, SCOPE.raise);
   const toward = unit(sub(HELM.eye, face));
-  const n = unit(add(scale(DECK_N, 1 - SCOPE.lean), scale(toward, SCOPE.lean)));
-  const top = add(face, scale(n, 0.012));
-  rod(heaps.white, add(base, scale(n, -0.06)), top, SCOPE.rim, 28);
-  ring(heaps.white, top, n, SCOPE.r - 0.003, SCOPE.rim, 28);
-  ring(heaps.machinery, add(top, scale(n, -0.006)), n, SCOPE.r - 0.012, SCOPE.r - 0.002, 28);
-  // The green keys in their white panels, either side of the scope (26).
-  for (const [x, t] of [[0.52, 0.32], [1.3, 0.18]]) {
-    const c = deckAt(x, t, 0.035);
-    block(heaps.white, c, [[1, 0, 0], DECK_ALONG, DECK_N], [0.09, 0.07, 0.035]);
-    for (const dx of [-0.04, 0.04]) block(heaps.green, add(c, add([dx, 0, 0], scale(DECK_N, 0.037))), [[1, 0, 0], DECK_ALONG, DECK_N], [0.022, 0.04, 0.004]);
+  const n = unit(lerp(DECK_N, toward, SCOPE.lean));
+  const rim = add(face, scale(n, 0.018));
+  rod(h.edge, add(base, scale(n, -0.075)), rim, SCOPE.rim, 32);
+  ring(h.trim, rim, n, SCOPE.r + 0.012, SCOPE.rim, 36);
+  ring(h.gasket, add(rim, scale(n, -0.004)), n, SCOPE.r - 0.002, SCOPE.r + 0.012, 36);
+  const keys = [RIGHT, DECK_ALONG, DECK_N];
+  for (const x of [SCOPE.x - 0.34, SCOPE.x + 0.35]) {
+    const p = deckAt(x, 0.48, 0.015);
+    slab(h.edge, p, keys, 0.127, 0.149, 0.027, 0.026);
+    for (const delta of [-0.029, 0.029]) {
+      const key = add(p, [delta, 0, 0]);
+      block(h.ivory, add(key, scale(DECK_N, 0.018)), keys, [0.021, 0.043, 0.018]);
+      block(h.green, add(key, scale(DECK_N, 0.038)), keys, [0.010, 0.029, 0.003]);
+    }
   }
-  // Small keys across the copilot's side of the deck, and the red and amber lamps of the coaming.
-  for (let i = 0; i < 12; i += 1) {
-    const c = deckAt(-0.35 - (i % 6) * 0.17, 0.32 + Math.floor(i / 6) * 0.14, 0.012);
-    block(heaps[(i * 5) % 7 === 0 ? 'red' : (i * 3) % 4 === 0 ? 'green' : 'white'], c, [[1, 0, 0], DECK_ALONG, DECK_N], [0.045, 0.03, 0.012]);
-  }
-  for (let i = 0; i < 15; i += 1) {
-    const x = -1.4 + i * 0.2;
-    if (Math.abs(x - SCOPE.x) < 0.25) continue;
-    block(heaps.tell, deckAt(x, 0.94, 0.006), [[1, 0, 0], DECK_ALONG, DECK_N], [0.022, 0.014, 0.006]);
-  }
-  // The scope itself, painted again as the sessions and the flight change.
+
   const texture = canvasTex(512, 512, () => {});
   const screen = new THREE.Mesh(new THREE.CircleGeometry(SCOPE.r, 48), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
   screen.name = 'naboo-scope';
-  screen.position.set(...face);
+  screen.position.set(...add(rim, scale(n, -0.005)));
   screen.lookAt(new THREE.Vector3(...add(face, n)));
   zone.add(screen);
   return { screen, texture, shown: '' };
 }
 
-// The pilot's half-round yoke (23): its column out of the dash, and on a group the controls rock
-// the half wheel, its hub filling the lower part of it, and the two grips at its ends.
-function yoke(zone, heaps) {
-  const f = fabric();
+function yoke(zone, h) {
   const at = YOKE.at;
-  rod(heaps.machinery, [at[0], FLOOR + 0.6, DECK.front[1]], add(at, [0, 0, 0.03]), 0.035, 8);
+  rod(h.trim, add(at, [0, -0.14, 0.20]), add(at, [0, -0.03, 0.012]), 0.037, 10);
   const group = new THREE.Group();
   group.name = 'naboo-yoke-pilot';
   group.position.set(...at);
   zone.add(group);
-  const bar = bin();
+  const frame = bin();
   const grips = bin();
-  const round = spread(0, Math.PI, 15).map((a) => [Math.cos(a) * YOKE.r, Math.sin(a) * YOKE.r, 0]);
-  // The half wheel: one smooth bent tube.
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(YOKE.r, YOKE.tube, 10, 40, Math.PI), DARK_METAL);
-  wheel.name = 'naboo-yoke-pilot-wheel';
-  group.add(wheel);
-  // The hub: a flat half disc, front and back, inside the wheel.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < round.length - 1; i += 1) {
-      const [a, b] = [scale(round[i], 0.82), scale(round[i + 1], 0.82)];
-      const zz = side * 0.016;
-      const corners = [[0, 0, zz], [a[0], a[1], zz], [b[0], b[1], zz]];
-      const n = [0, 0, -side];
-      const order = dot(unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))), n) >= 0 ? [0, 1, 2] : [0, 2, 1];
-      for (const k of order) {
-        bar.position.push(...corners[k]);
-        bar.normal.push(...n);
-        bar.uv.push(0, 0);
-      }
-    }
+  const r = YOKE.r;
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(r, YOKE.tube, 9, 24, Math.PI), finish.trim);
+  hoop.rotation.z = Math.PI;
+  hoop.position.y = 0.045;
+  group.add(hoop);
+  for (const s of [-1, 1]) {
+    const z = -0.009;
+    rod(frame, [s * r * 0.95, 0.015, 0], [s * r * 0.95, 0.072, z], 0.022, 8);
+    rod(grips, [s * r * 0.95, 0.062, z], [s * r * 0.95, 0.151, z - 0.018], 0.026, 10);
   }
-  const span = new THREE.Mesh(new THREE.CylinderGeometry(YOKE.tube, YOKE.tube, 2 * YOKE.r, 12), DARK_METAL);
-  span.rotation.z = Math.PI / 2;
-  group.add(span);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.07, 20), DARK_METAL);
-  hub.rotation.x = Math.PI / 2;
-  hub.position.set(0, 0, 0.05);
-  group.add(hub);
-  for (const s of [-1, 1]) rod(grips, [s * YOKE.r, 0, 0], [s * (YOKE.r + 0.015), -0.12, -0.02], YOKE.tube, 8);
-  // The half wheel and its hub are dark metal (23); the grips are black.
-  mesh(group, bar, DARK_METAL, 'naboo-yoke-pilot-bar');
-  mesh(group, grips, f.black, 'naboo-yoke-pilot-grips');
-  hitBox(group, 'naboo-yoke-pilot-reach', 2 * YOKE.r + 0.08, YOKE.r + 0.06, 0.08, 0, YOKE.r / 2, 0);
-  for (const s of [-1, 1]) hitBox(group, 'naboo-yoke-pilot-grip', 0.08, 0.16, 0.08, s * (YOKE.r + 0.01), -0.05, -0.01);
+  rod(frame, [0, -0.08, 0.048], [0, -0.08, -0.028], 0.082, 20);
+  ring(grips, [0, -0.08, -0.03], AFT, 0.051, 0.075, 20);
+  mesh(group, frame, finish.trim, 'naboo-yoke-frame');
+  mesh(group, grips, finish.glove, 'naboo-yoke-grips');
+  // Its reach stops at the grips' shoulders, so the scope beyond the hoop is pointed at over it.
+  hitBox(group, 'naboo-yoke-reach', 0.39, 0.24, 0.075, 0, 0.003, 0);
   return group;
 }
 
-// The hyperdrive levers on the centre console, the two throttles forward of them that creep as the
-// ship flies, and the navigator's rotary on the console's aft face under its readout.
-function levers(zone, heaps) {
-  const s = surfaces();
-  const f = fabric();
-  const [px, pz] = PED.at;
-  const back = pz - PED.half[1];
-  const throttles = [-1, 1].map((side) => {
-    const lever = new THREE.Group();
-    lever.position.set(px + side * 0.08, PED.top + 0.01, 11.35);
-    zone.add(lever);
-    const arm = bin();
-    rod(arm, [0, 0, 0], [0, 0.14, 0], 0.012, 6);
-    cube(arm, 0.045, 0.035, 0.06, 0, 0.15, 0);
-    mesh(lever, arm, f.black, 'naboo-throttle');
-    cube(heaps.machinery, 0.03, 0.01, 0.26, px + side * 0.08, PED.top + 0.006, 11.85);
-    return lever;
+function levers(zone, h) {
+  const [x, z] = PED.at;
+  const throttle = [-1, 1].map((s) => {
+    const group = new THREE.Group();
+    group.position.set(s * 0.078, PED.top + 0.027, z - 0.13);
+    const arms = bin();
+    rod(arms, [0, 0, 0], [0, 0.055, 0], 0.012, 8);
+    rod(arms, [-0.021, 0.059, 0], [0.021, 0.059, 0], 0.015, 10);
+    mesh(group, arms, finish.edge, 'naboo-throttle');
+    zone.add(group);
+    return group;
   });
   const group = new THREE.Group();
   group.name = 'naboo-hyperdrive-levers';
   group.position.set(...LEVER.at);
   group.rotation.x = LEVER.rest;
   zone.add(group);
-  const arms = bin();
-  const knobs = bin();
-  for (const dx of [-0.05, 0.05]) {
-    rod(arms, [dx, 0, 0], [dx, 0.2, 0], 0.012, 10);
-    rod(knobs, [dx, 0.19, 0], [dx, 0.26, 0], 0.022, 14);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 10), f.black);
-    ball.position.set(dx, 0.265, 0);
-    group.add(ball);
+  const links = bin();
+  const grips = bin();
+  for (const s of [-1, 1]) {
+    const u = s * 0.062;
+    rod(links, [u, 0, 0], [u, 0.151, 0], 0.017, 10);
+    rod(grips, [u, 0.125, 0], [u, 0.184, 0], 0.029, 12);
+    rod(links, [u, 0.183, 0], [u, 0.193, 0], 0.025, 12);
+    block(h.trim, [u, PED.top + 0.025, LEVER.at[2]], AXES, [0.023, 0.013, 0.115]);
   }
-  rod(arms, [-0.08, 0, 0], [0.08, 0, 0], 0.02, 8);
-  mesh(group, arms, s.chrome, 'naboo-hyperdrive-arms');
-  mesh(group, knobs, f.black, 'naboo-hyperdrive-knobs');
-  hitBox(group, 'naboo-hyperdrive-reach', 0.3, 0.36, 0.24, 0, 0.16, 0);
+  mesh(group, links, finish.trim, 'naboo-hyperdrive-links');
+  mesh(group, grips, finish.glove, 'naboo-hyperdrive-grips');
+  hitBox(group, 'naboo-hyperdrive-reach', 0.24, 0.22, 0.16, 0, 0.093, 0);
+
+  const back = z - PED.half[1];
   const rotary = new THREE.Group();
   rotary.name = 'naboo-nav-rotary';
-  rotary.position.set(px, FLOOR + 0.45, back - 0.03);
+  const rotaryAt = [x + 0.125, PED.top + 0.023, back + 0.12];
+  rotary.position.set(...rotaryAt);
   zone.add(rotary);
-  const dial = bin();
-  rod(dial, [0, 0, 0], [0, 0, -0.03], 0.06, 16);
-  cube(dial, 0.016, 0.08, 0.012, 0, 0, -0.036);
-  mesh(rotary, dial, s.chrome, 'naboo-nav-dial');
-  hitBox(rotary, 'naboo-nav-reach', 0.24, 0.24, 0.14, 0, 0, -0.03);
-  const home = sign(zone, 0.18, 0.06, readout, { x: px, y: FLOOR + 0.6, z: back - 0.035, ry: Math.PI, ppm: 400, fog: false });
+  const turn = bin();
+  rod(turn, [0, 0, 0], [0, 0, -0.031], 0.061, 20);
+  cube(turn, 0.019, 0.082, 0.015, 0, 0, -0.036);
+  mesh(rotary, turn, finish.trim, 'naboo-nav-dial');
+  rotary.rotation.x = Math.PI / 3;
+  const rotaryTurn = new THREE.Group();
+  for (const child of [...rotary.children]) rotaryTurn.add(child);
+  rotary.add(rotaryTurn);
+  hitBox(rotary, 'naboo-nav-reach', 0.15, 0.15, 0.072, 0, 0, -0.02);
+  const home = sign(zone, 0.17, 0.066, readout, { x, y: PED.top + 0.026, z: back + 0.13, rx: -Math.PI / 2, ppm: 500, fog: false });
   home.name = 'naboo-nav-readout';
-  home.material.color.set('#2E3A33');
-  return { throttles, levers: group, rotary, home };
+  home.material.color.set('#52936D');
+  return { throttles: throttle, levers: group, rotary: rotaryTurn, home };
 }
 
-// The side stations behind the forward seats (22): a white console against the wall with a desk
-// sloping up toward it set with white keys and lit ones, a rounded white housing at each end of it,
-// and a black seat facing it. To port an orange display in the desk.
-function stations(heaps) {
-  for (const [x, z] of COCKPIT.stations) {
-    const s = Math.sign(x);
-    const wall = wallX(z, FLOOR + 0.5);
-    const inner = Math.abs(x) - 0.27;
-    padded(heaps.white, [s * (wall + inner) / 2, FLOOR + 0.39, z], [[0, 0, 1], UP, [s, 0, 0]], 1.2, 0.78, wall - inner + 0.1, 0.08);
-    const along = unit([s, 0.32, 0]);
-    const n = unit([-s * 0.32, 1, 0]);
-    const deskAt = (u, v, lift = 0) => add(add([s * inner, FLOOR + 0.8, z], scale(along, u)), add([0, 0, v], scale(n, lift)));
-    padded(heaps.white, deskAt(0.3, 0, 0.0), [[0, 0, 1], along, n], 1.16, 0.62, 0.05, 0.03);
-    for (let i = 0; i < 3; i += 1) {
-      for (let j = 0; j < 7; j += 1) {
-        if (s > 0 && i === 1 && j > 1 && j < 5) continue;
-        const kind = (i * 7 + j * 3) % 9 === 0 ? 'green' : (i + j * 2) % 7 === 0 ? 'red' : 'white';
-        block(heaps[kind], deskAt(0.14 + i * 0.13, -0.36 + j * 0.12, 0.03), [[0, 0, 1], along, n], [0.035, 0.035, 0.012]);
-      }
-    }
-    if (s > 0) disc(heaps.lit, deskAt(0.27, 0, 0.032), [0, 0, -1], along, 0.17, 0.065, 20, (u, v) => uvOf('ovalGraph', u, v));
-    for (const end of [-1, 1]) padded(heaps.white, [s * (wall - 0.2), FLOOR + 0.55, z + end * 0.53], [[0, 0, 1], UP, [s, 0, 0]], 0.18, 1.1, 0.4, 0.09);
-    seat(heaps, x - s * 0.62, z, [s, 0, 0]);
-  }
+function sideScan(zone, h) {
+  const center = [2.635, 1.49, -1.13];
+  const normal = unit([-1, 0.20, -0.06]);
+  const across = unit(cross(UP, normal));
+  const up = unit(cross(normal, across));
+  const axes = [across, up, normal];
+  slab(h.ivory, center, axes, 1.17, 0.66, 0.14, 0.21);
+  slab(h.edge, add(center, scale(normal, 0.053)), axes, 1.06, 0.55, 0.053, 0.18);
+  const outline = [[-.44, -.17], [-.49, -.095], [-.47, .10], [-.39, .177], [-.21, .216], [.22, .217], [.42, .17], [.46, .10], [.49, -.093], [.43, -.16], [.24, -.21], [-.25, -.21]];
+  const map = (points, amount, depth) => points.map(([u, v]) => add(center, add(scale(across, u * amount), add(scale(up, v * amount), scale(normal, depth)))));
+  const loop = (points) => [...points, points[0]];
+  ribbon(h.seam, loop(map(outline, 1.06, 0.118)), loop(map(outline, 1, 0.121)), () => normal);
+  ribbon(h.amber, loop(map(outline, 1, 0.122)), loop(map(outline, 0.945, 0.112)), () => normal);
+  ribbon(h.lampWhite, loop(map(outline, 0.964, 0.117)), loop(map(outline, 0.941, 0.113)), () => normal);
+  const screen = bin();
+  flat(screen, outline, [], (u, v) => map([[u, v]], 0.941, 0.101)[0], normal, ([u, v]) => uvOf('sideScan', (u + 0.49) / 0.98, (v + 0.22) / 0.44));
+  mesh(zone, screen, own().atlas, 'naboo-side-display');
 }
 
-// The starboard wall's props (18, 21): a raised white panel with the fan of white slot lamps set in
-// it, the round orange gauge over them, and the spot lamp on its stalk forward of them.
-function starboardWall(heaps) {
-  const { z: [z0, z1], low, high, count } = COCKPIT.slots;
-  const panelAt = (z, y, lift) => {
-    const p = [-wallX(z, y), y, z];
-    return add(p, scale(wallIn(-1, z, y), lift));
-  };
-  const rows = spread(FLOOR + low - 0.18, FLOOR + high + 0.2, 6).map((y) => spread(z0 - 0.15, z1 + 0.15, 6).map((z) => panelAt(z, y, 0.05)));
-  sheet(heaps.white, rows, (p) => wallIn(-1, p[2], p[1]));
-  for (const [ya, yb] of [[0, rows.length - 1]]) {
-    ribbon(heaps.white, rows[ya].map((p) => add(p, scale(wallIn(-1, p[2], p[1]), -0.05))), rows[ya], () => [0, -1, 0]);
-    ribbon(heaps.white, rows[yb], rows[yb].map((p) => add(p, scale(wallIn(-1, p[2], p[1]), -0.05))), () => UP);
+function lift(zones, materials) {
+  const upper = zones.hold;
+  const lower = zones['lower-lift'];
+  const cars = [car(upper, CAR_HIGH[1]), car(lower, CAR_LOW[1])];
+  for (const entry of cars) {
+    entry.group.rotation.y = Math.PI / 2;
+    setCar(entry, entry.level, 0, restOpen(entry.level));
   }
-  // The slots: a fan, each a dark recess with the lit slot in it, shorter toward the top.
-  const pivot = [z0 - 0.5, FLOOR + (low + high) / 2];
-  for (let i = 0; i < count; i += 1) {
-    const k = i / (count - 1);
-    const y = FLOOR + low + (high - low) * k;
-    const angle = (k - 0.5) * 10 * DEG;
-    const from = pivot[0] + 0.55 + 0.06 * Math.abs(k - 0.5);
-    const length = 0.4 - 0.18 * k;
-    const za = from;
-    const zb = from + length * Math.cos(angle);
-    const yb = y + length * Math.sin(angle) * 0.4;
-    const a = panelAt(za, y, 0.052);
-    const b = panelAt(zb, yb, 0.052);
-    const n = wallIn(-1, (za + zb) / 2, y);
-    const along = unit(sub(b, a));
-    const up = unit(cross(n, along));
-    const mid = lerp(a, b, 0.5);
-    block(heaps.machinery, mid, [along, up, n], [Math.hypot(...sub(b, a)) / 2 + 0.02, 0.028, 0.006]);
-    block(heaps.lampWhite, add(mid, scale(n, 0.007)), [along, up, n], [Math.hypot(...sub(b, a)) / 2, 0.016, 0.004]);
-  }
-  // The gauge, in a dark bezel.
-  const [, gy, gz] = COCKPIT.gauge.at;
-  const n = wallIn(-1, gz, gy);
-  const c = add([-wallX(gz, gy), gy, gz], scale(n, 0.05));
-  const across = unit(cross(UP, n));
-  const up = unit(cross(n, across));
-  rod(heaps.machinery, add(c, scale(n, -0.05)), c, COCKPIT.gauge.r + 0.025, 20);
-  ring(heaps.machinery, add(c, scale(n, 0.001)), n, COCKPIT.gauge.r - 0.002, COCKPIT.gauge.r + 0.025, 20);
-  disc(heaps.lit, add(c, scale(n, 0.002)), across, up, COCKPIT.gauge.r, COCKPIT.gauge.r, 24, (u, v) => uvOf('gauge', u, v));
-  // The spot lamp, a chrome can on a stalk, aimed down at the station.
-  const root = [-wallX(10.25, FLOOR + 2.35), FLOOR + 2.35, 10.25];
-  const can = add(root, [0.22, -0.05, -0.02]);
-  rod(heaps.rail, root, can, 0.015, 6);
-  const aim = unit([0.35, -1, -0.2]);
-  rod(heaps.chrome, add(can, scale(aim, -0.09)), add(can, scale(aim, 0.08)), 0.045, 12);
-  ring(heaps.lampWhite, add(can, scale(aim, 0.081)), aim, 0, 0.04, 12);
-}
-
-// The back wall beside the arch (18, 19, 20): the curved leaf slid aside, standing on the wall with
-// its two slanted windows; to starboard the deep red alcove, its stepped soffit falling toward the
-// arch, its counter over white drawers, the instruments on its back wall (a grille, small screens,
-// a pink-red lamp, small cases and lamps); small red and white lamps on the panels between.
-function backWall(heaps) {
-  // The leaf: round-headed, bowed out toward the room, standing a hand off the wall.
-  const spring = DOOR.high - DOOR.half;
-  const topOf = (u) => spring + Math.sqrt(Math.max(0, DOOR.half ** 2 - u ** 2));
-  const zOf = (u) => AFT + DOOR.off + DOOR.bow * (1 - (u / DOOR.half) ** 2);
-  const onLeaf = (u, v, lift = 0) => [DOOR.x + u, FLOOR + v, zOf(u) + lift];
-  const us = spread(-DOOR.half, DOOR.half, 11);
-  const rows = spread(0, 1, 10).map((k) => us.map((u) => onLeaf(u, topOf(u) * k)));
-  sheet(heaps.white, rows, () => [0, 0, 1]);
-  const edge = roundHead(DOOR.half, DOOR.high, 12);
-  ribbon(heaps.white, edge.map(([u, v]) => [DOOR.x + u, FLOOR + v, AFT]), edge.map(([u, v]) => onLeaf(u, v)), (i) => {
-    const [u, v] = [(edge[i][0] + edge[i + 1][0]) / 2, (edge[i][1] + edge[i + 1][1]) / 2];
-    return v > spring ? unit([u, v - spring, 0]) : [Math.sign(u), 0, 0];
-  });
-  // Its two narrow windows, slanting apart toward the top, pale with the light behind them, and the
-  // two seams rising from its foot to meet under its head.
+  const shaft = bin();
+  const r = CAR.r + 0.02;
   for (const s of [-1, 1]) {
-    const pane = [[0.18, 1.1], [0.3, 1.1], [0.41, 1.88], [0.29, 1.88]].map(([u, v]) => onLeaf(s * u, v, 0.008));
-    quad(heaps.pane, pane, [0, 0, 1]);
-    const [foot, head] = [[s * 0.33, 0.06], [s * 0.012, 2.12]];
-    const across = [0.006, 0];
-    quad(heaps.machinery, [onLeaf(foot[0] - across[0], foot[1], 0.004), onLeaf(foot[0] + across[0], foot[1], 0.004), onLeaf(head[0] + across[0], head[1], 0.004), onLeaf(head[0] - across[0], head[1], 0.004)], [0, 0, 1]);
+    wallPanel(shaft, [CAR.x - r, CAR.z + s * r], [CAR.x + r, CAR.z + s * r], 2.6, [0, 0, -s]);
   }
-  cube(heaps.machinery, 0.05, 0.07, 0.02, DOOR.x, FLOOR + 2.16, zOf(0) + 0.01);
-
-  // The alcove: its back, its sides and its sloping soffit, washed red; its counter.
-  const [a0, a1] = ALCOVE.x;
-  const back = AFT - ALCOVE.deep;
-  const [t0, t1] = [alcoveTop(a0), alcoveTop(a1)];
-  quad(heaps.alcove, [[a0, ALCOVE.low, back], [a1, ALCOVE.low, back], [a1, t1, back], [a0, t0, back]], [0, 0, 1]);
-  quad(heaps.alcove, [[a0, ALCOVE.low, back], [a0, ALCOVE.low, AFT], [a0, t0, AFT], [a0, t0, back]], [1, 0, 0]);
-  quad(heaps.alcove, [[a1, ALCOVE.low, AFT], [a1, ALCOVE.low, back], [a1, t1, back], [a1, t1, AFT]], [-1, 0, 0]);
-  const down = unit([t1 - t0, -(a1 - a0), 0]);              // the soffit's face, down into the alcove
-  quad(heaps.alcove, [[a0, t0, AFT], [a1, t1, AFT], [a1, t1, back], [a0, t0, back]], down);
-  // The soffit's steps: white slats across it, front to back, each hanging under it.
-  const slope = unit([a1 - a0, t1 - t0, 0]);
-  for (let i = 1; i < 7; i += 1) {
-    const x = a0 + ((a1 - a0) * i) / 7;
-    const c = [x, alcoveTop(x) - 0.04, AFT - ALCOVE.deep / 2];
-    block(heaps.white, c, [slope, cross([0, 0, 1], slope), [0, 0, 1]], [0.025, 0.04, ALCOVE.deep / 2 - 0.01]);
+  cube(shaft, r * 2, 0.10, r * 2, CAR.x, 2.65, CAR.z);
+  for (const s of [-1, 1]) {
+    block(shaft, [CAR.x, 1.71, CAR.z + s * (r - 0.024)], [RIGHT, UP, FORE], [0.58, 0.018, 0.024]);
   }
-  // The counter, standing out a little into the room, and white drawers under it.
-  cube(heaps.white, a1 - a0 + 0.1, 0.05, ALCOVE.deep + 0.12, (a0 + a1) / 2, ALCOVE.low - 0.02, AFT - ALCOVE.deep / 2 + 0.06);
-  for (let i = 0; i < 4; i += 1) {
-    for (const [y, h] of [[0.22, 0.34], [0.6, 0.3]]) {
-      const x = a0 + 0.04 + ((a1 - a0 - 0.08) * (i + 0.5)) / 4;
-      cube(heaps.white, (a1 - a0 - 0.08) / 4 - 0.03, h, 0.03, x, FLOOR + y, AFT + 0.015);
-      cube(heaps.machinery, 0.12, 0.018, 0.012, x, FLOOR + y + h / 2 - 0.05, AFT + 0.034);
-    }
-  }
-  // On the counter and the alcove's back: the grille and the small screens in white cases, the
-  // pink-red lamp, a row of green and red lamps, small white cases.
-  const z = back + 0.005;
-  const cy = ALCOVE.low + 0.55;
-  cube(heaps.white, 0.46, 0.26, 0.1, -2.12, cy + 0.18, back + 0.05);
-  picture(heaps.lit, 'grille', [-2.12, cy + 0.18, back + 0.101], [1, 0, 0], UP, 0.42, 0.21);
-  cube(heaps.white, 0.34, 0.2, 0.12, -1.45, cy + 0.12, back + 0.06);
-  picture(heaps.lit, 'readings', [-1.45, cy + 0.12, back + 0.121], [1, 0, 0], UP, 0.3, 0.15);
-  cube(heaps.white, 0.2, 0.18, 0.14, -0.92, ALCOVE.low + 0.09, back + 0.12);
-  ring(heaps.pink, [-0.92, ALCOVE.low + 0.11, back + 0.191], [0, 0, 1], 0, 0.05, 14);
-  for (let i = 0; i < 5; i += 1) ring(heaps[i % 2 ? 'red' : 'green'], [-1.65 + i * 0.07, ALCOVE.low + 0.25, z + 0.001], [0, 0, 1], 0, 0.013, 8);
-  for (let i = 0; i < 3; i += 1) cube(heaps.white, 0.13, 0.1 + 0.04 * i, 0.16, -2.45 + i * 0.17, ALCOVE.low + 0.05 + 0.02 * i, back + 0.2);
-  cube(heaps.machinery, a1 - a0 - 0.1, 0.02, 0.24, (a0 + a1) / 2, cy - 0.12, back + 0.12);
-  // Small red and white lamps on the wall's panels, round the alcove and the leaf.
-  for (const [x, y, kind] of [[-0.45, 1.55, 'red'], [-0.45, 1.72, 'lampWhite'], [-2.78, 1.3, 'red'], [-2.78, 1.95, 'lampWhite'], [-0.45, 2.3, 'red'], [-1.6, 2.42, 'lampWhite']]) ring(heaps[kind], [x, FLOOR + y, AFT + 0.004], [0, 0, 1], 0, 0.025, 10);
+  const end = CAR.x + r + 0.16;
+  wallPanel(shaft, [end, CAR.z - r], [end, CAR.z + r], 2.62, [-1, 0, 0]);
+  const lowerShaft = mesh(lower, shaft, own().shaft, 'naboo-lower-shaft');
+  lowerShaft.position.y = CAR_LOW[1];
+  const landing = bins(materials);
+  const service = bins(materials);
+  slab(service.edge, [end - 0.031, CAR_LOW[1] + 1.34, CAR.z], [FORE, UP, [-1, 0, 0]], 0.79, 2.12, 0.045, 0.22);
+  for (const s of [-1, 1]) cube(service.strip, 0.019, 1.23, 0.028, end - 0.064, CAR_LOW[1] + 1.45, CAR.z + s * 0.35);
+  fitted(lower, service, materials, 'lower-service-recess');
+  const out = [1, 0, 0];
+  callPanel(upper, landing, 'naboo-lift-call', [CAR.x + 0.74, 1.23, CAR.z - 0.61], out);
+  cube(landing.ivory, 0.63, 0.02, 0.60, CAR.x + 0.56, -0.007, CAR.z);
+  fitted(upper, landing, materials, 'upper-lift');
+  return cars;
 }
 
 export function build({ zones }) {
-  const s = surfaces();
-  const f = fabric();
-  const o = own();
   const zone = zones.cockpit;
-  const hold = zones.hold;
-  const heaps = { floor: bin(), wall: bin(), white: bin(), reveal: bin(), frame: bin(), black: bin(), machinery: bin(), rail: bin(), chrome: bin(), lampWhite: bin(), red: bin(), green: bin(), pink: bin(), amber: bin(), strip: bin(), lit: bin(), tell: bin(), alcove: bin(), pane: bin() };
-  shell(heaps);
-  arch(heaps);
-  const panes = windscreen(zone, heaps);
-  rib(heaps, 8.25, 0.34, 0.1, [5, 7, 9, 15, 17, 19]);
-  rib(heaps, 10.35, 0.18, 0.07);
-  cheeks(heaps);
-  const scope = dash(zone, heaps);
-  for (const at of SEATS) seat(heaps, at.at[0], at.at[1]);
-  const pilotYoke = yoke(zone, heaps);
-  const centre = levers(zone, heaps);
-  stations(heaps);
-  starboardWall(heaps);
-  backWall(heaps);
-  // The cockpit's own lift panel, on the starboard face of the arch's reveal, facing the car.
-  callPanel(zone, heaps, 'naboo-lift-call-deck', [ARCH.x - ARCH.half + 0.002, FLOOR + 1.2, 7.48], [1, 0, 0]);
-  // The master caution lamp on the coaming before the pilot.
-  const caution = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.02), basic('#3A0E0A', { fog: false }));
-  caution.position.set(...deckAt(COCKPIT.pilot[0], 0.95, 0.02));
-  caution.lookAt(new THREE.Vector3(...HELM.eye));
+  const materials = MATERIALS();
+  const bridge = bins(materials);
+  const helm = bins(materials);
+  const instruments = bins(materials);
+  shell(bridge);
+  windscreen(zone, bridge);
+  stations(bridge);
+  fairings(helm);
+  for (const entry of SEATS) seat(helm, entry);
+  for (const [i, [x, z]] of FIT.frontSeats.entries()) hitBox(zone, SEAT_PARTS[i], 0.61, 0.61, 0.46, x, 0.36, z + 0.05);
+  dash(helm);
+  const yokes = [yoke(zone, helm)];
+  const centre = levers(zone, helm);
+  const pilotScope = scope(zone, instruments);
+  sideScan(zone, instruments);
+  const caution = new THREE.Mesh(new THREE.BoxGeometry(0.073, 0.024, 0.017), basic('#3A0E0A', { fog: false }));
+  caution.position.set(...deckAt(HELM.eye[0], 0.95, 0.025));
   caution.name = 'naboo-caution';
   zone.add(caution);
-  // Each seat is pointed at by its cushion and arms, under the seated eye and clear of it, so from
-  // the seat the yoke, the scope and the levers before it are pointed at and not the seat itself.
-  for (const at of SEATS) hitBox(zone, at.name, 0.7, 0.75, 0.6, at.at[0], FLOOR + 0.375, at.at[1] - 0.05);
+  const tell = materials.tell.clone();
+  fitted(zone, bridge, materials, 'bridge');
+  fitted(zone, helm, { ...materials, tell }, 'helm');
+  fitted(zone, instruments, materials, 'instruments');
+  const cars = lift(zones, materials);
 
-  // The lift: the car in each zone, the shaft round each, and on the hold's side the call panel and
-  // a threshold plate from the hold's forward wall to the car.
-  const cars = [car(hold, 0, false), car(zone, FLOOR, true)];
-  const pit = { hold: bin(), deck: bin() };
-  shaft(pit.hold, false);
-  shaft(pit.deck, true);
-  mesh(hold, pit.hold, o.shaft, 'naboo-lift-shaft');
-  mesh(zone, pit.deck, o.shaft, 'naboo-lift-shaft');
-  const below = { white: bin(), machinery: bin(), green: bin(), amber: bin() };
-  callPanel(hold, below, 'naboo-lift-call', CALL, [0, 0, -1]);
-  const [sill0, sill1] = [HOLD.fore, CAR.z - Math.sqrt(CAR.r * CAR.r - CAR.door * CAR.door) + 0.02];
-  block(below.white, [CAR.x, 0.004, (sill0 + sill1) / 2], [[1, 0, 0], UP, [0, 0, 1]], [CAR.door + 0.05, 0.004, (sill1 - sill0) / 2]);
-  const lamps = { lampWhite: f.lampWhite, red: f.lampRed, green: f.lampGreen, pink: basic(SOLID.pink, { fog: false }), amber: basic(SOLID.amber, { fog: false }) };
-  for (const [name, heap] of Object.entries(below)) mesh(hold, heap, lamps[name] ?? f[name], `naboo-lift-landing-${name}`);
-  for (const entry of cars) setCar(entry, entry.level, entry.level ? 0 : 1, entry.level ? 1 : 0);
-
-  const material = { floor: f.slate, wall: f.bulkheadPlain, white: f.white, reveal: f.white, frame: o.frame, black: o.seat, machinery: f.machinery, rail: s.rail, chrome: s.chrome, strip: o.strip, lit: o.atlas, alcove: o.alcove, pane: o.pane, ...lamps };
-  for (const [name, heap] of Object.entries(heaps)) if (name !== 'tell') mesh(zone, heap, material[name], `naboo-cockpit-${name}`);
-  const tell = o.tell.clone();
-  mesh(zone, heaps.tell, tell, 'naboo-cockpit-telltales');
-
-  // The lamps: the red wash high on the back wall and the ceiling, the slot lamps' own white on
-  // the starboard wall and the station under them, the car's white through the arch, and the day's
-  // pale light over the dash from the panes.
-  const wash = new THREE.PointLight(WASH, 4.2, 5.5, 1.8);
-  wash.position.set(-0.2, FLOOR + 1.9, 8.1);
-  zone.add(wash);
-  const low = new THREE.PointLight('#F4F1EC', 0.7, 2.2, 1.8);
-  low.position.set(-1.75, FLOOR + 1.45, 9.3);
-  zone.add(low);
-  const day = new THREE.PointLight(DAY, 1.3, 3.0, 1.8);
-  day.position.set(0, FLOOR + 2.2, 12.2);
-  zone.add(day);
-
+  const light = (at, colour, power, reach) => {
+    const lamp = new THREE.PointLight(colour, power, reach, 1.65);
+    lamp.position.set(...at);
+    zone.add(lamp);
+    return { lamp, power, colour: new THREE.Color(colour) };
+  };
+  const lights = {
+    wash: light([-2.41, 1.15, -2.76], '#EF272C', 1.62, 1.7),
+    low: light([2.39, 1.18, -2.74], '#FF4734', 1.46, 1.65),
+    day: light([0.46, 2.07, -0.16], '#EDDFDB', 3.7, 4.8),
+    aft: light([0.03, 2.25, -3.98], '#F1E2DC', 2.6, 2.5),
+  };
+  repaint(pilotScope, 'scan', scopeScan, {});
   return {
     cars,
     trip: null,
-    panes,
-    scope,
-    yokes: [pilotYoke],
+    scope: pilotScope,
+    yokes,
     ...centre,
     caution,
     tell,
-    lights: {
-      wash: { lamp: wash, power: wash.intensity, colour: new THREE.Color(WASH) },
-      low: { lamp: low, power: low.intensity, colour: new THREE.Color('#F4F1EC') },
-      day: { lamp: day, power: day.intensity, colour: new THREE.Color(DAY) },
-      car: { lamp: cars[1].light, power: cars[1].light.intensity, colour: new THREE.Color('#F2F6FF') },
-    },
+    lights,
     angle: LEVER.rest,
     throwing: false,
     heldTill: -Infinity,
@@ -1578,15 +1626,10 @@ export function build({ zones }) {
     rock: 0,
     last: null,
     now: 0,
+    sessionsUntil: -Infinity,
   };
 }
 
-///////////////
-// Controls
-///////////////
-
-const CAR_LOW = [CAR.x, 0, CAR.z];
-const CAR_HIGH = [CAR.x, FLOOR, CAR.z];
 const GREEN = new THREE.Color('#6DFF9A');
 const AMBER = new THREE.Color('#FFB627');
 const HOME_LIT = new THREE.Color('#FFFFFF');
@@ -1610,20 +1653,20 @@ export const controls = [
     part: 'naboo-lift-call',
     kind: 'button',
     act: 'go',
-    label: 'Lift: up to the cockpit',
+    label: 'Lift: down to the lower deck',
     seconds: RIDE,
-    to: { at: CAR_HIGH, from: CAR_LOW, facing: Math.PI, seconds: TRIP, how: 'climb', turn: true, pitch: 0 },
-    move: riding(true),
+    to: { at: CAR_LOW, from: CAR_HIGH, facing: -Math.PI / 2, seconds: TRIP, how: 'climb', turn: true, pitch: 0 },
+    move: riding(false),
   },
   {
     id: 'cockpit-lift-down',
     part: 'naboo-lift-call-deck',
     kind: 'button',
     act: 'go',
-    label: 'Lift: down to the main hold',
+    label: 'Lift: up to the main hold',
     seconds: RIDE,
-    to: { at: CAR_LOW, from: CAR_HIGH, facing: 0, seconds: TRIP, how: 'climb', turn: true, pitch: 0 },
-    move: riding(false),
+    to: { at: CAR_HIGH, from: CAR_LOW, facing: -Math.PI / 2, seconds: TRIP, how: 'climb', turn: true, pitch: 0 },
+    move: riding(true),
   },
   {
     id: 'cockpit-helm',
@@ -1639,7 +1682,7 @@ export const controls = [
     kind: 'seat',
     act: 'sit',
     label: "Co-pilot's seat: sit down",
-    seat: { eye: [COCKPIT.copilot[0], FLOOR + SEATED, COCKPIT.copilot[1]], look: [COCKPIT.copilot[0], HELM.look[1], HELM.look[2]], stand: [COCKPIT.copilot[0], FLOOR, HELM.stand[2]] },
+    seat: { eye: [FIT.frontSeats[1][0], HELM.eye[1], FIT.frontSeats[1][1]], look: [FIT.frontSeats[1][0], HELM.look[1], HELM.look[2]], stand: [FIT.frontSeats[1][0], FLOOR, HELM.stand[2]] },
   },
   {
     id: 'cockpit-hyperdrive',
@@ -1677,6 +1720,9 @@ export const controls = [
     act: 'sessions',
     label: "Pilot's scope: every session",
     seconds: 0.4,
+    move: (p, own) => {
+      if (own && p < 0.1) own.sessionsUntil = own.now + 15;
+    },
   },
   {
     id: 'cockpit-yoke',
@@ -1690,30 +1736,21 @@ export const controls = [
   },
 ];
 
-///////////////
-// Every frame aboard
-///////////////
-
-// The two cars through a ride. Before the owner is in the car it waits at the deck they set off from
-// with its near leaf open; once in, its floor stays under their feet as the climb carries them, and
-// the leaf they came in by closes behind them over the first of the rise. Once it has arrived the far
-// leaf opens. At rest each car stands at its own deck, its own leaf open.
-const inCar = (feet) => Math.hypot(feet.x - CAR.x, feet.z - CAR.z) < CAR.inner;
+// Both zones carry the same car through the ride, including the start and end doors.
 function ride(own, feet) {
   const trip = own.trip;
-  if (trip && trip.inAt === null && (!feet || inCar(feet))) trip.inAt = trip.p * RIDE;
+  if (trip && trip.inAt === null && (!feet || Math.hypot(feet.x - CAR.x, feet.z - CAR.z) < CAR.inner)) trip.inAt = trip.p * RIDE;
   for (const entry of own.cars) {
     if (!trip) {
-      setCar(entry, entry.level, entry.level ? 0 : 1, entry.level ? 1 : 0);
+      setCar(entry, entry.level, 0, restOpen(entry.level));
       continue;
     }
-    const [from, to] = trip.up ? [0, FLOOR] : [FLOOR, 0];
+    const [from, to] = trip.up ? [CAR_LOW[1], CAR_HIGH[1]] : [CAR_HIGH[1], CAR_LOW[1]];
     const gone = trip.p * RIDE;
-    const carried = feet ? clamp(feet.y, 0, FLOOR) : from + (to - from) * smooth(gone / TRIP);
-    const y = gone < TRIP ? carried : to;           // the floor under the owner's feet
-    const near = trip.inAt === null ? 1 : 1 - smooth((gone - trip.inAt) / SHUT);
-    const far = smooth((gone - TRIP) / PART);
-    setCar(entry, y, trip.up ? near : far, trip.up ? far : near);
+    const carried = feet ? clamp(feet.y, CAR_LOW[1], CAR_HIGH[1]) : from + (to - from) * smooth(gone / TRIP);
+    const departure = restOpen(from) * (trip.inAt === null ? 1 : 1 - smooth((gone - trip.inAt) / SHUT));
+    const arrival = restOpen(to) * smooth((gone - TRIP) / PART);
+    setCar(entry, gone < TRIP ? carried : to, 0, gone < TRIP ? departure : arrival);
   }
 }
 
@@ -1753,10 +1790,14 @@ export function idle(t, own, drive = {}) {
     group.rotation.x = shake * 0.03 * Math.sin(t * 23);
   }
 
-  // The scope is painted again when the sessions, the phase or the speed change.
-  const speed = phase === 'docked' ? 0 : phase === 'jump' ? 9.99 : 0.92 * flight;
-  const view = { sessions: drive.sessions ?? [], empty: !!drive.empty, phase, speed };
-  repaint(own.scope, [sessionKey(drive), phase, Math.round(speed * 20)].join('|'), scopeView, view);
+  // Paint the scan at rest and show the legible session list when called up.
+  if (t < own.sessionsUntil) {
+    const speed = phase === 'docked' ? 0 : phase === 'jump' ? 9.99 : 0.92 * flight;
+    const view = { sessions: drive.sessions ?? [], empty: !!drive.empty, phase, speed };
+    repaint(own.scope, [sessionKey(drive), phase, Math.round(speed * 20)].join('|'), scopeView, view);
+  } else {
+    repaint(own.scope, 'scan', scopeScan, {});
+  }
 
   // The tell-tales: amber at rest, green in flight.
   own.tell.color.copy(AMBER).lerp(GREEN, phase === 'orbit' ? 1 : flying ? flight : 0);
@@ -1771,17 +1812,17 @@ export function idle(t, own, drive = {}) {
   // The master caution, flashing red while a session waits on the owner.
   own.caution.material.color.copy(blink(t, drive.cloister) ? CAUTION.lit : drive.cloister ? CAUTION.low : CAUTION.off);
 
-  // Light: the jump washes the cockpit toward its own blue-white through the panes, the red wash
-  // and the day over the dash with it, and a faint share reaches the car's lamp.
+  // The jump light reaches the dash, the side stations and the aft arch through the panes.
   const wash = phase === 'jump' ? shine(p) : null;
   const amount = wash?.amount ?? 0;
   if (wash) sky.set(wash.color);
   else sky.copy(SKY_REST);
-  const { wash: red, low, day, car: lamp } = own.lights;
+  const { wash: red, low, day, aft: lamp } = own.lights;
   // The red wash holds through the lift, the jump and orbit, as every red frame is taken in flight.
   red.lamp.intensity = red.power * (flying || phase === 'orbit' ? 1.15 : 1) + 1.5 * amount;
   red.lamp.color.copy(red.colour).lerp(sky, amount * 0.15);
-  low.lamp.color.copy(low.colour).lerp(sky, amount * 0.3);
+  low.lamp.intensity = low.power + 0.45 * amount;
+  low.lamp.color.copy(low.colour).lerp(sky, amount * 0.19);
   day.lamp.intensity = day.power + 0.8 * amount;
   day.lamp.color.copy(day.colour).lerp(sky, amount * 0.5);
   lamp.lamp.intensity = lamp.power * (1 + 0.3 * amount);
