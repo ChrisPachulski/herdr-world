@@ -25,9 +25,10 @@ const CAP = "\n\nBudget: finish in about 60 tool calls. If the job is not done b
 const D = S.dir
 const R = S.refs
 const H = S.ships
-// While an agent works it runs only the ship's own tests: the full suite takes 15 minutes or more
-// on the shared machine, and fleet.sh merge runs it before any merge anyway.
-const SHIP_TESTS = `cd ${D}/wt && node --test $(git ls-files --cached --others --exclude-standard world/ships/${S.id}/ | grep -E 'test\\.mjs$')`
+// While an agent works it runs only the ship's own tests: its folder's and ships.test.mjs, which holds
+// every ship's shared tests (about 90 s). The full suite takes 15 minutes or more on the shared
+// machine, and fleet.sh merge runs it before any merge anyway.
+const SHIP_TESTS = `cd ${D}/wt && node --test world/ships/ships.test.mjs $(git ls-files --cached --others --exclude-standard world/ships/${S.id}/ | grep -E 'test\\.mjs$')`
 const FULL_TESTS = `cd ${D}/wt && node --test $(git ls-files --cached --others --exclude-standard | grep -E 'test\\.mjs$')`
 const TESTS = `the ship's own tests green (\`${SHIP_TESTS}\`, the only tests to run while you work; the full suite, \`${FULL_TESTS}\`, runs once, as your last step, and only when \`git status --short\` shows a change outside world/ships/${S.id}/, world/ships/${S.id}.js, world/ships/sizes.json and .claude/walks/)`
 // A wall-clock limit for the Sonnet stages: past it, what is left goes to the next fix round.
