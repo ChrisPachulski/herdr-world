@@ -121,12 +121,19 @@ function macPlist(herdr, search) {
 }
 
 function installMac(herdr, search) {
-  const body = macPlist(herdr, search);
+  return loadMac(macPlist(herdr, search));
+}
+
+function loadMac(body) {
   mkdirSync(agents, { recursive: true });
   mkdirSync(path.dirname(log), { recursive: true });
   launchctl('bootout', `${domain}/${LABEL}`);
   writeFileSync(plist, body);
-  return launchctl('bootstrap', domain, plist) !== null;
+  for (let tries = 0; tries < 20; tries++) {             // bootout returns before the old job is gone
+    if (launchctl('bootstrap', domain, plist) !== null) return true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  }
+  return false;
 }
 
 function installLinux(herdr, search) {
@@ -191,12 +198,15 @@ async function status() {
   console.log(`installed: ${existsSync(mac ? plist : unit) ? 'yes' : 'no'}  loaded: ${loaded() ? 'yes' : 'no'}  answering on port ${PORT}: ${await answering() ? 'yes' : 'no'}`);
 }
 
-// A restart also rewrites a Mac's service file when this copy would write it differently,
-// so a change to it reaches every machine through update.
+// A restart also moves a Mac's service file to the ProcessType this copy writes, so update
+// carries it to every machine. The rest of the file (which node, which herdr) stays as installed.
+const PROCESS_TYPE = /(<key>ProcessType<\/key><string>)([^<]*)(<\/string>)/;
+
 async function restart() {
-  const herdr = mac && existsSync(plist) ? findHerdr() : null;
-  if (herdr && readFileSync(plist, 'utf8') !== macPlist(herdr, searchPath(herdr))) {
-    if (!installMac(herdr, searchPath(herdr))) {
+  const old = mac && existsSync(plist) ? readFileSync(plist, 'utf8') : '';
+  const kind = old.match(PROCESS_TYPE)?.[2];
+  if (kind && kind !== 'Interactive') {
+    if (!loadMac(old.replace(PROCESS_TYPE, '$1Interactive$3'))) {
       console.error(`FAILED: launchctl would not load ${plist}`);
       process.exit(1);
     }
