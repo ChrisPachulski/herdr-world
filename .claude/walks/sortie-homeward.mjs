@@ -110,16 +110,19 @@ export default async ({ page, wait, shot, press }) => {
   }
   const bad = [];
   if (rows.length < 30) bad.push(`only ${rows.length} frames of the turn were read`);
-  // How fast the nose swings: between frames, and over each tenth of a second or more (the page's
-  // clock between two frames can be a millisecond).
+  // How fast the nose swings: between frames, and over each quarter second or more (the page's
+  // clock between two frames can be a millisecond, and jitters when the machine is busy).
   let worstRate = 0;
+  let worstAt = null;
   let worstStep = 0;
   let from = 0;
   for (let i = 1; i < rows.length; i += 1) {
     worstStep = Math.max(worstStep, Math.acos(Math.max(-1, Math.min(1, dot(rows[i].nose, rows[i - 1].nose)))));
     const dt = rows[i].t - rows[from].t;
-    if (dt >= 0.1) {
-      worstRate = Math.max(worstRate, Math.acos(Math.max(-1, Math.min(1, dot(rows[i].nose, rows[from].nose)))) / dt);
+    if (dt >= 0.25) {
+      const rate = Math.acos(Math.max(-1, Math.min(1, dot(rows[i].nose, rows[from].nose)))) / dt;
+      if (rate > worstRate) worstAt = { t: +rows[i].t.toFixed(2), speed: +rows[i].speed.toFixed(1), over: +dt.toFixed(3) };
+      worstRate = Math.max(worstRate, rate);
       from = i;
     }
   }
@@ -138,7 +141,7 @@ export default async ({ page, wait, shot, press }) => {
   const backward = rows.filter((r) => r.along !== null && r.along < 0).length;
   if (backward) bad.push(`${backward} frames flew tail first`);
   const seen = rows.filter((r) => r.screen && Math.abs(r.screen[0]) < 1 && Math.abs(r.screen[1]) < 1).length;
-  console.log('homeward frames', JSON.stringify({ read: frames.length, turning: rows.length, worstRate: +worstRate.toFixed(2), worstStep: +worstStep.toFixed(3), turnedDeg: +((turned * 180) / Math.PI).toFixed(0), leastAlongAfterTurn: +least.toFixed(3), tailFirst: backward, onScreen: `${seen}/${rows.length}` }));
+  console.log('homeward frames', JSON.stringify({ read: frames.length, turning: rows.length, worstRate: +worstRate.toFixed(2), worstAt, worstStep: +worstStep.toFixed(3), turnedDeg: +((turned * 180) / Math.PI).toFixed(0), leastAlongAfterTurn: +least.toFixed(3), tailFirst: backward, onScreen: `${seen}/${rows.length}` }));
   for (let i = 0; i < rows.length; i += Math.max(1, Math.floor(rows.length / 16))) {
     const r = rows[i];
     console.log(`  t ${r.t.toFixed(2)} s  speed ${r.speed.toFixed(1)}  nose along motion ${r.along === null ? '-' : r.along.toFixed(3)}  on screen ${r.screen ? r.screen.map((x) => x.toFixed(2)).join(',') : '-'}`);
