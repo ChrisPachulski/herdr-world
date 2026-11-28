@@ -266,6 +266,19 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   const sideRoute = () => ship.spec.interior.plan.sideEntry;
   const sideLevel = () => sideRoute()?.level(ship.room.parts) ?? 0;
   const doorOpen = (door) => door === 'side' ? !!outside?.step && drive.phase === 'docked' && sideLevel() >= 0.97 : drive.ajar > PASS;
+  // A rising shutter keeps a fixed floor and needs more room than a swinging door.
+  const shutter = () => ship.spec.interior.plan?.threshold?.shutter;
+  const shutterClear = () => ship.spec.interior.plan.threshold.high * ease(drive.ajar) >= TALL + shutter().headroom;
+  function atShutter(x, z, y) {
+    const gate = shutter();
+    if (!gate) return false;
+    const { threshold, climb } = ship.spec.interior.plan;
+    const porch = ship.where === 'porch';
+    const sill = porch ? threshold.ship : threshold.room;
+    const scale = porch ? 1 : ship.map.scale;
+    const { out, across } = doorwayOf(sill, porch ? outShip() : outRoom(), x, z);
+    return Math.abs(y - sill[1]) <= climb && Math.abs(out) <= gate.depth * scale && Math.abs(across) < threshold.half * scale;
+  }
   // A ship flown with the owner kept in the room, the world outside seen through its windows.
   const windowed = () => ship?.spec.interior?.flight?.view === 'windows';
 
@@ -287,6 +300,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   function standing(x, z) {
     const interior = ship.spec.interior;
     const plan = interior.plan;
+    if (atShutter(x, z, feet.y) && !shutterClear()) return null;
     if (ship.where === 'porch') {
       const porch = plan.porch;
       if (porch.body) {
@@ -376,13 +390,16 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (!still) ship.doorsWanted = 0;
     if (far > (plan.threshold.far ?? FAR_DOORS)) ship.doorsWanted = 0;
     const was = drive.ajar;
-    drive.ajar = Math.min(1, Math.max(0, drive.ajar + (ship.doorsWanted ? 1 : -1) * (dt / SWING)));
+    const occupied = atShutter(feet.x, feet.z, feet.y);
+    const motion = ship.doorsWanted || (occupied && !shutterClear()) ? 1 : occupied ? 0 : -1;
+    drive.ajar = Math.min(1, Math.max(0, drive.ajar + motion * (dt / SWING)));
     if (drive.ajar !== was || ship.doorsShown !== drive.ajar) swing();
   }
 
   function swing() {
     ship.doorsShown = drive.ajar;
     const p = ease(drive.ajar);
+    drive.ajarShown = p;
     ship.spec.interior.doors?.(p, ship.parts, ship.room.parts);
     ship.porchPortal.mesh.visible = drive.ajar > 0;
     ship.room.portal.mesh.visible = drive.ajar > 0;
@@ -532,7 +549,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         // Through the doorway only onto a floor of the room within a step: under a shut ramp the
         // feet are below the room's floor, and there the doorway is a wall.
         const inside = map.toRoom([feet.x, feet.y, feet.z]);
-        if (!standAt(ship.spec.interior.plan, inside[0], inside[2], inside[1], drive.ajar > PASS)) {
+        if ((shutter() && !shutterClear()) || !standAt(ship.spec.interior.plan, inside[0], inside[2], inside[1], drive.ajar > PASS)) {
           put([was.x, was.y, was.z]);
           return null;
         }
@@ -545,6 +562,10 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const before = doorwayOf(threshold.room, outRoom(), was.x, was.z);
       const after = doorwayOf(threshold.room, outRoom(), feet.x, feet.z);
       if (before.out <= 0 && after.out > 0 && Math.abs(after.across) < threshold.half * map.scale && atDoorway(feet.y)) {
+        if (shutter() && !shutterClear()) {
+          put([was.x, was.y, was.z]);
+          return null;
+        }
         put(map.toShip([feet.x, feet.y, feet.z]));
         feet.yaw -= map.turn;
         goOutside();
