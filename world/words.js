@@ -103,6 +103,17 @@ export function clock(ms) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+// What a machine that is not answering says on its signs: that it is not set up, or that it is
+// not answering and when it was last seen, with the day when that was not today.
+export function darkLine(machine, now = Date.now()) {
+  if (machine.source === 'none') return 'NOT SET UP';
+  if (!machine.lastSeen) return 'NOT ANSWERING';
+  const seen = new Date(machine.lastSeen);
+  const today = new Date(now).toDateString() === seen.toDateString();
+  const day = today ? '' : `${seen.getDate()} ${seen.toLocaleString('en-GB', { month: 'short' }).toUpperCase()} `;
+  return `NOT ANSWERING  \u00b7  LAST SEEN ${day}${clock(machine.lastSeen)}`;
+}
+
 // Every agent in the fleet as one row, most urgent first: longest wait, then finished,
 // unsure, longest work, standing by.
 export function roster(state) {

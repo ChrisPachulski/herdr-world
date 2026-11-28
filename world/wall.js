@@ -7,7 +7,7 @@ import { THREE, std, basic, box, cyl, text, fitFont } from '../storyboard/rig.js
 import { T, FACE, HIGH } from './deck.js';
 
 const TAU = Math.PI * 2;
-import { STATE_LABEL, known, nameOf, sinceShort, clock, roster } from './words.js';
+import { STATE_LABEL, known, nameOf, sinceShort, clock, roster, darkLine } from './words.js';
 
 const ROWS = 6;                                    // few enough that each reads from the floor below
 const SPOTS = { hub: [0, 0], 'near-left': [-0.82, 0.34], 'near-right': [0.82, 0.34], 'far-left': [-0.62, -0.6], 'far-right': [0.62, -0.6] };
@@ -130,7 +130,7 @@ function drawList(g, state, now, x, y, w, rowH) {
     g.arc(x + rowH * 0.16, base - rowH * 0.2, rowH * 0.13, 0, 7);
     g.fill();
     text(g, machine.name, x + rowH * 0.5, base, { font: main, color: T.lineDim });
-    const said = machine.source === 'none' ? 'NOT SET UP' : machine.lastSeen ? `NO SIGNAL  ·  LAST SEEN ${clock(machine.lastSeen)}` : 'NO SIGNAL';
+    const said = darkLine(machine);
     text(g, said, x + w, base - 2, { font: doing, color: T.lineDim, align: 'right', track: '2px' });
     i += 1;
   }

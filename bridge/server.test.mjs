@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
+import { sessions, pair, adopt, applyClaims, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -590,10 +590,60 @@ test('one bad answer from a machine that just answered keeps its spaces and asks
   assert.equal(after.nextPoll, 107000);
 });
 
-test('a machine with no good answer for FLAKE ms goes offline and empties', () => {
+// 2026-11-28: at load 44 to 78 the Mac answered a machine's read in 3.7 s once and missed the
+// next, and machines that were up were counted offline. A slow read is not an offline machine.
+test('a machine stays online through slow reads until it has missed MISSES in a row and FLAKE ms have passed', () => {
   const rate = { local: 2000, remote: 4000, retry: 30000 };
-  const machine = { online: true, lastSeen: 100000, source: { kind: 'remote' }, workspaces: [{ id: 'w4K' }] };
+  const machine = { online: true, lastSeen: 100000, misses: 0, source: { kind: 'remote' }, workspaces: [{ id: 'w4K', agents: [{ key: 'deck/w4K:p1' }] }] };
+  // Long past FLAKE, but only one read has failed: it is still up, its picture as it was.
+  let now = 100000 + FLAKE * 3;
+  for (let read = 1; read < MISSES; read += 1) {
+    const after = failed(machine, 'no answer in time', now, rate);
+    assert.equal(after.online, undefined, `read ${read} took it offline`);
+    assert.equal(after.workspaces, undefined);
+    Object.assign(machine, after);
+    now += 24000;
+  }
+  assert.equal(machine.misses, MISSES - 1);
+  // Many misses in a row within FLAKE of its last answer keep it up too.
+  const quick = failed({ ...machine, misses: MISSES * 4 }, 'no answer in time', 100000 + FLAKE - 1, rate);
+  assert.equal(quick.online, undefined);
+});
+
+test('a machine offline after MISSES reads in a row past FLAKE keeps its spaces, with no sessions', () => {
+  const rate = { local: 2000, remote: 4000, retry: 30000 };
+  const machine = { online: true, lastSeen: 100000, misses: MISSES - 1, source: { kind: 'remote' }, workspaces: [{ id: 'w4K', label: 'Notes', ship: 'tie', latest: 'deck/w4K:p1', agents: [{ key: 'deck/w4K:p1' }] }] };
   const after = failed(machine, 'no answer in time', 100000 + FLAKE, rate);
-  assert.deepEqual(after, { online: false, error: 'no answer in time', workspaces: [], nextPoll: 100000 + FLAKE + 30000 });
+  assert.deepEqual(after, { online: false, error: 'no answer in time', misses: MISSES, workspaces: [{ id: 'w4K', label: 'Notes', ship: 'tie', latest: null, agents: [] }], nextPoll: 100000 + FLAKE + 30000 });
+  assert.equal(machine.workspaces[0].agents.length, 1, 'the last good picture is not changed in place');
   assert.equal(failed({ online: false, lastSeen: null }, 'down', 5, rate).online, false);
+});
+
+// 2026-11-28: eight ships held by machines that were not answering were drawn nowhere: not in a
+// bay, since the machine was sent with no spaces, and not in the stores, since it still held them.
+const KEPT = {
+  w1: { ship: 'tie', slot: 0, label: 'notes', system: 'notes' },
+  w2: { ship: 'bebop', slot: 3, label: 'site', system: 'site #2' },
+  w3: { ship: 'ranger', slot: 1, label: 'old', system: 'old', gone: true },
+  w4: { ship: null, slot: null, label: 'spare', system: 'spare' },
+  w5: { ship: 'tie', slot: 0, label: 'shared', system: 'shared' },
+};
+
+test('a machine that is not answering is drawn with every ship it holds, on its berths, and no other', () => {
+  const dark = darkSpaces([], KEPT);
+  assert.deepEqual(dark.map((space) => [space.id, space.ship, space.slot, space.system, space.agents.length, space.dark]), [
+    ['w1', 'tie', 0, 'notes', 0, true],
+    ['w2', 'bebop', 3, 'site #2', 0, true],
+    ['w5', 'tie', 0, 'shared', 0, true],
+  ]);
+  assert.deepEqual(new Set(dark.map((space) => space.ship)), new Set(holds(KEPT)));
+  assert.deepEqual(holds(KEPT).sort(), ['bebop', 'tie', 'tie']);
+});
+
+test('a dark machine\'s spaces keep the names and order they were last seen with', () => {
+  const seen = [{ id: 'w2', label: 'Site', system: 'site #2', custom: { sun: 1 } }, { id: 'w1', label: 'Notes' }];
+  const dark = darkSpaces(seen, KEPT);
+  assert.deepEqual(dark.map((space) => [space.id, space.label]), [['w2', 'Site'], ['w1', 'Notes'], ['w5', 'shared']]);
+  assert.deepEqual(dark[0].custom, { sun: 1 });
+  assert.deepEqual(darkSpaces([], undefined), []);
 });

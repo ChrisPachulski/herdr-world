@@ -4,7 +4,18 @@
 //   node --test world/words.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { strung, strand, nameOf, sharedTab } from './words.js';
+import { strung, strand, nameOf, sharedTab, darkLine, clock } from './words.js';
+
+// 2026-11-28: a machine that is not answering keeps its ships on its berths, dark, and its signs
+// say so and when it was last seen.
+test('a dark machine\'s signs say it is not answering and when it was last seen', () => {
+  const now = new Date(2026, 10, 28, 15, 30).getTime();
+  const seen = new Date(2026, 10, 28, 9, 5).getTime();
+  assert.equal(darkLine({ source: 'remote', lastSeen: seen }, now), `NOT ANSWERING  \u00b7  LAST SEEN ${clock(seen)}`);
+  assert.equal(darkLine({ source: 'remote', lastSeen: new Date(2026, 10, 26, 22, 40).getTime() }, now), 'NOT ANSWERING  \u00b7  LAST SEEN 26 NOV 22:40');
+  assert.equal(darkLine({ source: 'remote', lastSeen: null }, now), 'NOT ANSWERING');
+  assert.equal(darkLine({ source: 'none', lastSeen: seen }, now), 'NOT SET UP');
+});
 
 test('strung breaks only after a dot', () => {
   const line = strung(['Standing by 24 min+', 'tab 2', '', 'ctx 19%']);

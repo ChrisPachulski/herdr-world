@@ -52,6 +52,7 @@ const SOURCES_EVERY = 60000;                        // ms between re-reads of th
 const METER_EVERY = 45000;                          // ms before an agent's status line is read again
 const METER_GAP = 2500;                             // ms between two such reads on one machine
 const CALL_TIMEOUT = 10000;
+const POLL_TIMEOUT = 20000;                         // ms a machine's snapshot may take: a loaded Mac answers late, not never
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const ORIGINS = new Set([...HOSTS].map((host) => `http://${host}`));
@@ -138,6 +139,13 @@ const berthFile = path.join(keepDir, 'berths.json');
 // { name, seq, at, sig }. A label that is not the one kept here, nor Herdr's default, is the
 // owner's and is left alone (bridge/names.mjs).
 const nameFile = path.join(keepDir, 'names.json');
+// When each machine last answered, by id, so a machine that is not answering when the bridge
+// starts is still shown with the time it was last seen.
+const seenFile = path.join(keepDir, 'seen.json');
+for (const [id, at] of Object.entries(readJsonOr(seenFile, {}))) {
+  const machine = fleet.find((item) => item.id === id);
+  if (machine && Number.isFinite(at)) machine.lastSeen = at;
+}
 const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone } }
 // The fleet's ships, one pool for every machine. A fleet file written before the pool held a
 // list of ships under each machine; those lists together are the pool.
@@ -373,6 +381,40 @@ export function berthFor(ship, held, slots, sizes, want = null) {
 // read lately) outranks one berthed here by rule, and between equals the one listed first in
 // the fleet file keeps the ship. Every bridge applies the same rule, so all of them settle on
 // the same ships. With `except` null, `taken` is every ship any space holds.
+// The ships a machine's kept pairings hold: those of its spaces that have not gone. A machine
+// that is not answering is drawn with exactly these (darkSpaces), so a ship is never both
+// held and in the stores, nor drawn in two bays.
+export function holds(kept = {}) {
+  return Object.values(kept).filter((entry) => entry?.ship && !entry.gone).map((entry) => entry.ship);
+}
+
+// The spaces of a machine that is not answering, as the page is told of them: every space its
+// kept pairings hold a ship for, on the berth and with the sky kept, named as it was last seen
+// (`seen`, the workspaces of its last good answer, may be empty after a restart), with no
+// sessions, since what they are doing now is not known. In the order last seen, then kept.
+export function darkSpaces(seen, kept = {}) {
+  const order = (id) => {
+    const at = seen.findIndex((workspace) => workspace.id === id);
+    return at < 0 ? seen.length : at;
+  };
+  return Object.entries(kept)
+    .filter(([, entry]) => entry?.ship && !entry.gone)
+    .map(([id, entry], i) => ({ id, i, entry, was: seen.find((workspace) => workspace.id === id) }))
+    .sort((a, b) => order(a.id) - order(b.id) || a.i - b.i)
+    .map(({ id, entry, was }) => ({
+      id,
+      label: was?.label ?? entry.label ?? id,
+      shells: 0,
+      latest: null,
+      agents: [],
+      ship: entry.ship,
+      slot: Number.isInteger(entry.slot) ? entry.slot : null,
+      system: entry.system ?? was?.system ?? (entry.label ?? id),
+      custom: was?.custom ?? null,
+      dark: true,
+    }));
+}
+
 function heldElsewhere(except) {
   const taken = new Set();
   const yieldTo = new Set();
@@ -383,10 +425,9 @@ function heldElsewhere(except) {
   for (const [id, kept] of Object.entries(berths)) {
     if (id === except) continue;
     const machine = fleet.find((item) => item.id === id);
-    for (const entry of Object.values(kept)) {
-      if (!entry?.ship || entry.gone) continue;
-      taken.add(entry.ship);
-      if (outranks(machine)) yieldTo.add(entry.ship);
+    for (const ship of holds(kept)) {
+      taken.add(ship);
+      if (outranks(machine)) yieldTo.add(ship);
     }
   }
   for (const [ship, machine] of claims) {
@@ -696,6 +737,18 @@ function berth(machine) {
   save();
 }
 
+// Keep when each machine last answered, at most every SEEN_EVERY ms while it answers.
+const SEEN_EVERY = 60000;
+function saveSeen(machine, now) {
+  machine.seenSaved = now;
+  try {
+    mkdirSync(keepDir, { recursive: true });
+    writeFileSync(seenFile, `${JSON.stringify(Object.fromEntries(fleet.filter((item) => Number.isFinite(item.lastSeen)).map((item) => [item.id, item.lastSeen])), null, 2)}\n`);
+  } catch (error) {
+    console.error(`could not save ${seenFile}: ${error.message}`);
+  }
+}
+
 function save() {
   try {
     mkdirSync(path.dirname(berthFile), { recursive: true });
@@ -887,18 +940,25 @@ function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
 // answers a snapshot with nothing ("Unexpected end of JSON input") or not in time; on 2026-11-27,
 // with the Mac's load past 100, that came every few minutes for 11 to 88 s at a time. Each bad
 // answer emptied the machine of its spaces, and anyone in orbit round one was told it was gone.
-// Past FLAKE ms without a good answer the machine goes offline as before.
+// On 2026-11-28, at load 44 to 78, machines that answered a read in 3.7 s were still counted
+// offline. So a machine that answered stays as it was, its last good picture standing, until it
+// has failed MISSES reads in a row and FLAKE ms have passed since it last answered: a slow
+// machine is not an offline one. Then it goes offline. Its spaces stay, with no sessions, for
+// darkSpaces to draw dark in its bay; `misses` counts the reads in a row that failed.
 export const FLAKE = 60000;
+export const MISSES = 3;
 export function failed(machine, error, now, rate) {
-  if (machine.online && now - (machine.lastSeen ?? 0) < FLAKE) return { nextPoll: now + (machine.source?.kind === 'local' ? rate.local : rate.remote) };
-  return { online: false, error, workspaces: [], nextPoll: now + rate.retry };
+  const misses = (machine.misses ?? 0) + 1;
+  if (machine.online && (misses < MISSES || now - (machine.lastSeen ?? 0) < FLAKE)) return { misses, nextPoll: now + (machine.source?.kind === 'local' ? rate.local : rate.remote) };
+  const workspaces = (machine.workspaces ?? []).map((workspace) => ({ ...workspace, agents: [], latest: null }));
+  return { online: false, error, misses, workspaces, nextPoll: now + rate.retry };
 }
 
 async function poll(machine) {
   machine.busy = true;
   const now = Date.now();
   try {
-    const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine))).result.snapshot;
+    const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
     const fresh = !machine.polled;
     machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
       const { list, latest } = sessions(snapshot, workspace.workspace_id);
@@ -918,10 +978,17 @@ async function poll(machine) {
     machine.online = true;
     machine.polled = true;
     machine.lastSeen = now;
+    machine.misses = 0;
     machine.error = null;
+    if (now - (machine.seenSaved ?? 0) > SEEN_EVERY) saveSeen(machine, now);
     machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
   } catch (error) {
+    const was = machine.online;
     Object.assign(machine, failed(machine, reason(error), now, pace()));
+    if (was && !machine.online) {
+      console.error(`WARNING: ${machine.id} has not answered ${machine.misses} reads in a row since ${new Date(machine.lastSeen ?? now).toISOString()}; its ships stand dark until it does: ${machine.error}`);
+      saveSeen(machine, now);
+    }
   }
   machine.busy = false;
   publish();
@@ -1124,7 +1191,8 @@ function picture() {
       lastSeen: machine.lastSeen,
       error: machine.error,
       berthedBy: machine.source.kind === 'local' ? 'this bridge' : ownBridge(machine) && isFresh(told.get(machine.id)) ? 'its own bridge' : deputyFor(machine) ? `${deputyFor(machine).id}'s bridge, by rule` : 'this bridge, by rule',
-      workspaces: machine.workspaces.map(({ folder, ...workspace }) => ({
+      // A machine that is not answering keeps its spaces in its bay, dark, with no sessions.
+      workspaces: (machine.online ? machine.workspaces : darkSpaces(machine.workspaces, berths[machine.id]).map((workspace) => ({ ...workspace, custom: workspace.custom ?? config.systems?.[`${machine.id}/${workspace.system}`] ?? null }))).map(({ folder, ...workspace }) => ({
         ...workspace,
         agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: agent.status === 'blocked' ? dialogs.get(agent.key)?.dialog ?? agent.dialog : null })),
       })),
