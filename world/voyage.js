@@ -979,7 +979,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   const sideAt = new THREE.Vector3();
   function shotOf(craft, span) {
     if (craft.state === 'winding' || craft.state === 'lifting') return 'berth';
-    if (craft.state === 'charging' || craft.state === 'jumping') return craft.end && craft.toward ? 'ahead' : 'chase';
+    if (craft.state === 'charging' || craft.state === 'jumping') return craft.watchBurn === 'stern' || !craft.end || !craft.toward ? 'chase' : 'ahead';
     if (craft.state !== 'outbound') return 'home';
     if (!craft.mid || shot === 'chase') return 'chase';
     wayOut.copy(craft.end).sub(craft.home).setY(0).normalize();
@@ -1019,8 +1019,11 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // Close behind and a little to one side, near enough to stay inside the hall's walls.
       rate = 4;
       across.crossVectors(craft.dir, UP).normalize();
-      wantAt.copy(craft.at).addScaledVector(craft.dir, -(span * 1.1 + 11)).addScaledVector(across, span * 0.5 + 3.5).addScaledVector(UP, span * 0.2 + 3);
-      lookAt.copy(craft.at).addScaledVector(craft.dir, span * 0.5 + 6);
+      const burning = craft.watchBurn === 'stern' && (craft.state === 'charging' || craft.state === 'jumping');
+      const focus = burning ? craft.end : craft.at;
+      wantAt.copy(focus).addScaledVector(craft.dir, -(span * 1.1 + 11)).addScaledVector(across, span * 0.5 + 3.5).addScaledVector(UP, span * 0.2 + 3);
+      lookAt.copy(focus).addScaledVector(craft.dir, burning ? 0 : span * 0.5 + 6);
+      if (burning) lookAt.addScaledVector(UP, craft.size.y * 0.4);
     } else if (shot === 'ahead') {
       // Out in space ahead of it and to one side, looking back at it, the station behind; the
       // jump flashes it past.
@@ -1547,6 +1550,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (mode === 'aboard' && listing && inside() && Math.hypot((drive.feet?.x ?? 0) - monitor.at[0], (drive.feet?.z ?? 0) - monitor.at[2]) > monitor.reach && cabin.where() === 'room') list(false);
       rushed();
       if (mode === 'base' || mode === 'aboard') return;
+      if (cosmos && ship?.craft && drive.outside === 'orbit') {
+        flightOf()?.orbitEffects?.(seconds, ship.craft.userData.parts, drive);
+      }
       t += dt;
       if (rushing) {
         t += 1e4;
