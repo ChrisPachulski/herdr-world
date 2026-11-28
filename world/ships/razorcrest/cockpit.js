@@ -3,24 +3,23 @@
 // pilot looks out through, split into three by two upright bars leaning in toward its crown, a row
 // of amber lamps along its top, the big side panes and the small top panes behind it, the glass
 // open to what lies outside. The back wall of angular raised panels in charcoal, a row of small
-// white lamps across the ceiling at the back, round gauges in the roof over the front. The pilot's
-// seat in the middle at the front with its tall blocky headrest; behind it a maroon seat to port and
-// a grey padded one to starboard; the Child's pram, empty, floating at the pilot's right. Consoles
+// white lamps across the ceiling at the back, round gauges in the roof over the front. The central
+// helm has a stepped headrest, with two aft pads and a right-front perch behind the floating pram. Consoles
 // both sides with columns of amber and red lamps; at the pilot's right the throttle bank (three
 // levers, lit red and blue keys, rows of keys, a lit mesh grille) and the chrome ball knob on its
 // stalk; at his left the lever on a stalk; ahead and right the hooded nav screen, amber on maroon,
 // lavender grids in the jump, the small panel of red lamps, toggles and amber LEDs beside it; ahead
 // and left the scope that lists the sessions. A hatch in the floor beside the seat looks down into
-// the crawlspace of red cables and white point lamps under the cockpit; the ladder from the corridor
+// a service recess of red cables and warm caged lamps under the cockpit; the ladder from the corridor
 // comes up through a well behind the seat, with grips and a lit rim round it.
 //
 // Everything is in the room's coordinates (plan.js): the hold's deck at y = 0, the nose toward +z,
 // port (the pilot's left) toward +x. The many small parts are gathered into heaps of the shared
 // materials, which the entry joins into a few meshes.
-import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { THREE, std, basic, canvasTex, text, fitFont, glow } from '../../../storyboard/rig.js';
 import { glyphRow } from '../../../storyboard/looks/kit.js';
-import { COCKPIT, CANOPY, archY, LADDER, PILOT, FIT, seatBlocks } from './plan.js';
-import { LAMPS, DISPLAY, FACE, sessionList, sessionKey, blink, hash, unit, surfaces, bin, quad, block, cube, rod, mesh, hitBox } from './kit.js';
+import { COCKPIT, CANOPY, LADDER, PILOT, FIT, DASH_FACE, PORT_CONSOLE as PORT, THROTTLE_BANK as BANK, STARBOARD_CONSOLE as STAR } from './plan.js';
+import { LAMPS, DISPLAY, FACE, sessionList, sessionKey, blink, hash, unit, surfaces, painted, wallPlate, bin, quad, block, cube, rod, mesh, hitBox } from './kit.js';
 import { SECONDS as JUMP, shine } from './hyperspace.js';
 
 const TAU = Math.PI * 2;
@@ -35,6 +34,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const X = [1, 0, 0];
 const Y = [0, 1, 0];
 const Z = [0, 0, 1];
+const AFT = [0, 0, -1];
 
 ///////////////
 // Measurements
@@ -60,7 +60,7 @@ const ang = (i) => (i / N) * Math.PI;
 
 // The dash under the front glass: its aft face, its body down to `low`, the kick plate forward of
 // the pilot's legs.
-const DASH = { face: COCKPIT.dash.from + 0.02, low: F + 0.27, kick: FRONT - 0.05, top: SILL };
+const DASH = { face: DASH_FACE, low: F + 0.27, kick: FRONT - 0.05, top: SILL };
 
 // The ladder's well through the floor.
 const WELL = LADDER.well;
@@ -80,10 +80,8 @@ const OPEN = -1.5;
 // cabinet on the wall outboard of the crawlspace hatch. Starboard: the throttle bank at the pilot's
 // right, its shelf and the upright panel behind it, and outboard of it a cabinet running into the
 // dash, forward of the pram.
-const PORT = { x0: 0.45, x1: 0.68, z0: 9.05, z1: DASH.face, low: F + 0.3, top: F + 0.62 };
 const WALL = { x0: HATCH.x1 + 0.03, x1: HALF, z0: 8.85, z1: DASH.face, low: F + 0.25, top: F + 0.62 };
-const BANK = { x0: FIT.throttles[0] + 0.15, x1: FIT.throttles[0] - 0.3, z0: 9.45, z1: DASH.face, low: F + 0.35, shelf: F + 0.59, top: F + 0.77 };
-const STAR = { x0: BANK.x1, x1: -HALF, z0: 9.47, z1: DASH.face, low: F + 0.3, top: F + 0.62 };
+const PERCH = FIT.frontPerch;
 const LEVERS = [0.09, 0.17, 0.25].map((d) => FIT.throttles[0] - d);
 const PIVOT = { y: BANK.shelf, z: FIT.throttles[2] + 0.03 };
 const LEVER = { long: FIT.throttles[1] - BANK.shelf + 0.03, rest: -0.28, thrown: 0.45, full: 0.3, swing: 0.9 };
@@ -91,7 +89,7 @@ const LEVER = { long: FIT.throttles[1] - BANK.shelf + 0.03, rest: -0.28, thrown:
 // The ball knob on its stalk inboard of the throttle bank (frame 32). Taken, it rises off its stalk
 // and floats over into the pram, where it hovers; put back, it floats home.
 const KNOB = { at: FIT.knob, r: 0.0175, foot: F + 0.6 };
-const HOVER = [FIT.pram.at[0], FIT.pram.at[1] + 0.26, FIT.pram.at[2]];
+const HOVER = [FIT.pram.at[0], FIT.pram.at[1] + 0.19, FIT.pram.at[2] + 0.04];
 const FLOAT = { rise: 0.12, out: 1.8, back: 1.6, settle: 0.6 };
 const LIFT_U = 0.25;
 
@@ -111,56 +109,6 @@ const WHITE = new THREE.Color('#FFFFFF');
 const BLUE = new THREE.Color(LAMPS.jump);
 
 ///////////////
-// The floor plan
-///////////////
-
-// Where the feet may go: the eye, 1.7 m over them, is kept KEEP off every face (the walking
-// camera's near plane, 5 cm, and a little more), so under the dome's curve the floor walked stops
-// well inside the walls, and behind the pilot's seat clear of its tall headrest.
-const KEEP = 0.16;
-const WALK = 0.8;                                   // the feet's reach toward the walls
-const HEADREST = { half: 0.17, aft: 8.61 };         // the headrest's sides and back, as built
-export const AREAS = [
-  {
-    id: 'cockpit',
-    name: 'Cockpit',
-    zone: 'cockpit',
-    budget: 30000,
-    lights: 2,
-    spawn: { at: LADDER.head, facing: Math.PI },
-    shapes: [
-      {
-        kind: 'rect',
-        at: [0, (BACK + KEEP + 0.01 + DASH.face - 0.04) / 2],
-        half: [WALK, (DASH.face - 0.04 - BACK - KEEP - 0.01) / 2],
-        y: F,
-        holes: [
-          { kind: 'rect', at: WELL.at, half: WELL.half },
-          { kind: 'rect', at: [CRAWL.hatch[0], CRAWL.hatch[2]], half: CRAWL.half },
-        ],
-      },
-      // Under each seat behind, the floor its sitter's eye is over, fenced in by the seat's blocks.
-      ...FIT.rearSeats.map(([x, z]) => ({ kind: 'rect', at: [x, z], half: [0.12, 0.08], y: F })),
-    ],
-    blocks: [
-      ...seatBlocks([PILOT.eye[0], PILOT.eye[2]]),
-      { kind: 'rect', at: [0, HEADREST.aft - KEEP / 2 + 0.05], half: [HEADREST.half + KEEP, KEEP / 2 + 0.05] },        // the pilot's headrest
-      ...FIT.rearSeats.flatMap((seat) => seatBlocks(seat, 0.5)),
-      { kind: 'rect', at: [FIT.pram.at[0], FIT.pram.at[2]], half: [FIT.pram.across / 2, FIT.pram.across / 2] },
-      { kind: 'rect', at: [(PORT.x0 + PORT.x1) / 2, (PORT.z0 + PORT.z1) / 2], half: [(PORT.x1 - PORT.x0) / 2, (PORT.z1 - PORT.z0) / 2] },
-      { kind: 'rect', at: [(BANK.x0 + STAR.x1) / 2, (BANK.z0 + BANK.z1) / 2], half: [(BANK.x0 - STAR.x1) / 2, (BANK.z1 - BANK.z0) / 2] },
-      { kind: 'rect', at: [(KNOB.at[0] + BANK.x0) / 2 + 0.02, KNOB.at[2]], half: [0.07, 0.07] },
-    ],
-    anchors: {
-      helm: { at: PILOT.stand, facing: Math.PI },
-    },
-  },
-];
-export const DOORWAYS = [
-  { id: 'ladder-hatch', between: ['corridor', 'cockpit'], at: [0, F - 0.6, WELL.at[1]], span: [2 * WX, 1.2], facing: 0 },
-];
-
-///////////////
 // Pieces
 ///////////////
 
@@ -176,36 +124,66 @@ function skin(a, z, inset = 0) {
 }
 
 // One triangle into a heap, turned to face `facing`.
-function tri(into, a, b, c, facing) {
+function tri(into, a, b, c, facing, uv = [[0, 0], [1, 0], [1, 1]]) {
   const n = unit(cross(sub(b, a), sub(c, a)));
   const flip = n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] < 0;
-  for (const p of flip ? [a, c, b] : [a, b, c]) {
-    into.position.push(...p);
+  const points = [a, b, c];
+  for (const i of flip ? [0, 2, 1] : [0, 1, 2]) {
+    into.position.push(...points[i]);
     into.normal.push(...(flip ? n.map((v) => -v) : n));
-    into.uv.push(0, 0);
+    into.uv.push(...uv[i]);
   }
 }
 
-// A flat plate of a convex outline [[x, y], ...] standing proud of a wall at z by `deep` toward
-// +z, its edges square back to the wall.
-function relief(into, outline, z, deep) {
-  const front = outline.map(([x, y]) => [x, y, z + deep]);
-  const back = outline.map(([x, y]) => [x, y, z]);
-  for (let i = 1; i < front.length - 1; i += 1) tri(into, front[0], front[i], front[i + 1], Z);
+// A pressed panel with a bevel on both faces, in local coordinates.
+function pressed(into, outline, rear, front, bevel, at) {
   const mid = outline.reduce((sum, [x, y]) => [sum[0] + x / outline.length, sum[1] + y / outline.length], [0, 0]);
-  for (let i = 0; i < outline.length; i += 1) {
-    const j = (i + 1) % outline.length;
-    const out = [(outline[i][0] + outline[j][0]) / 2 - mid[0], (outline[i][1] + outline[j][1]) / 2 - mid[1], 0];
-    quad(into, [back[i], back[j], front[j], front[i]], out);
+  const rims = [[rear, bevel], [rear + bevel, 0], [front - bevel, 0], [front, bevel]].map(([z, inset]) => outline.map(([x, y]) => {
+    const [dx, dy] = unit([mid[0] - x, mid[1] - y, 0]);
+    return at([x + dx * inset, y + dy * inset, z]);
+  }));
+  const n = unit(sub(at(Z), at([0, 0, 0])));
+  const uv = outline.map(([x, y]) => [x * 2, y * 2]);
+  const faces = THREE.ShapeUtils.triangulateShape(outline.map(([x, y]) => new THREE.Vector2(x, y)), []);
+  for (const [ring, face] of [[rims[0], n.map((v) => -v)], [rims[3], n]]) {
+    for (const [a, b, c] of faces) tri(into, ring[a], ring[b], ring[c], face, [uv[a], uv[b], uv[c]]);
+  }
+  for (let r = 0; r < rims.length - 1; r += 1) {
+    for (let i = 0; i < outline.length; i += 1) {
+      const j = (i + 1) % outline.length;
+      const edge = outline[i].map((v, k) => (v + outline[j][k]) / 2);
+      const out = sub(at([...edge, 0]), at([...mid, 0]));
+      quad(into, [rims[r][i], rims[r][j], rims[r + 1][j], rims[r + 1][i]], out);
+    }
   }
 }
+
+const identity = (p) => p;
+const chamfer = (w, h, c) => [[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]];
 
 // A box along any three axes, half sizes along them.
 const slab = (into, c, axes, half) => block(into, c, axes, half);
 
 // A rod bent through points.
 function bent(into, points, r, sides = 6) {
-  for (let i = 0; i < points.length - 1; i += 1) rod(into, points[i], points[i + 1], r, sides);
+  const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const tube = new THREE.TubeGeometry(path, points.length * 3, r, sides, false);
+  append(into, tube);
+  tube.dispose();
+}
+
+function append(into, geometry, matrix = new THREE.Matrix4()) {
+  const { position, normal, uv } = geometry.attributes;
+  const frame = new THREE.Matrix3().getNormalMatrix(matrix);
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const index = geometry.index;
+  for (let i = 0; i < (index?.count ?? position.count); i += 1) {
+    const j = index ? index.getX(i) : i;
+    into.position.push(...p.fromBufferAttribute(position, j).applyMatrix4(matrix).toArray());
+    into.normal.push(...n.fromBufferAttribute(normal, j).applyNormalMatrix(frame).toArray());
+    into.uv.push(uv.getX(j), uv.getY(j));
+  }
 }
 
 // Turn an object so its x runs along `right` and its y along `up`.
@@ -708,101 +686,107 @@ export function knobAt(u) {
 // The seats
 ///////////////
 
-// The pilot's seat (frames 26, 27, 33): a pedestal and a swivel, the cushion, a wide back of
-// angular raised plates leaning a little back, bolsters, arms, and the tall blocky headrest in its
-// frame, the eye in front of it.
-function pilotSeat(b) {
-  const [x, , z] = PILOT.eye;
-  const lean = 0.08;
+// Seat shells carry their upholstery, webbing and rear access plates on a single tilted frame.
+function seatFrame(x, z, lean) {
   const up = [0, Math.cos(lean), -Math.sin(lean)];
-  const out = [0, Math.sin(lean), Math.cos(lean)];
-  const axes = [X, up, out];
-  const backAt = (along, off = 0, dx = 0) => add(add([x + dx, F + 0.47, z - 0.25], up, along), out, off);
-  cube(b.dark, 0.46, 0.04, 0.46, x, F + 0.02, z + 0.02);
-  rod(b.chrome, [x, F, z + 0.02], [x, F + 0.36, z + 0.02], 0.06, 10);
-  cube(b.dark, 0.44, 0.06, 0.4, x, F + 0.38, z + 0.05);
-  cube(b.pad, 0.56, 0.1, 0.46, x, F + 0.46, z + 0.06);
-  rod(b.pad, [x - 0.28, F + 0.47, z + 0.29], [x + 0.28, F + 0.47, z + 0.29], 0.05, 8);
-  slab(b.dark, backAt(0.42, -0.04), axes, [0.29, 0.44, 0.04]);
-  slab(b.pad, backAt(0.4, 0.015), axes, [0.25, 0.38, 0.03]);
-  for (const side of [-1, 1]) slab(b.pad, backAt(0.36, 0.03, side * 0.24), axes, [0.05, 0.32, 0.05]);
-  // The plates on its back, as frame 26 shows them from behind: a chevron over two angled panels.
+  const forward = [0, Math.sin(lean), Math.cos(lean)];
+  return ([a, b, c]) => add(add([x + a, F + 0.43, z], up, b), forward, c);
+}
+
+function seatBase(b, x, z, half, pad) {
+  pressed(b.raised, chamfer(half * 0.94, 0.225, 0.045), F + 0.012, F + 0.052, 0.014, ([a, c, y]) => [x + a, y, z + c]);
+  rod(b.pipe, [x, F + 0.04, z], [x, F + 0.36, z], 0.074, 12);
+  rod(b.dark, [x, F + 0.29, z], [x, F + 0.39, z], 0.107, 12);
   for (const side of [-1, 1]) {
-    const tilt = unit([side * Math.cos(0.5), Math.sin(0.5) * up[1], Math.sin(0.5) * up[2]]);
-    slab(b.raised, backAt(0.62, -0.09, side * 0.12), [tilt, cross(tilt, out).map((v) => -v), out], [0.14, 0.04, 0.012]);
-    slab(b.raised, backAt(0.32, -0.09, side * 0.15), axes, [0.1, 0.18, 0.012]);
-    slab(b.raised, backAt(0.08, -0.09, side * 0.15), axes, [0.1, 0.05, 0.012]);
+    cube(b.frame, 0.047, 0.038, 0.42, x + side * (half - 0.04), F + 0.365, z);
+    cube(b.chrome, 0.032, 0.028, 0.36, x + side * (half - 0.04), F + 0.348, z);
   }
-  // The headrest: tall and blocky, in a frame of its own.
-  slab(b.pad, backAt(1.06, -0.01), axes, [0.12, 0.2, 0.05]);
-  slab(b.dark, backAt(1.06, -0.07), axes, [0.145, 0.23, 0.015]);
-  slab(b.raised, backAt(1.27, -0.04), axes, [0.145, 0.025, 0.05]);
-  for (const side of [-1, 1]) {
-    slab(b.raised, backAt(1.06, -0.04, side * 0.135), axes, [0.02, 0.22, 0.05]);
-    slab(b.dark, backAt(0.86, -0.05, side * 0.1), axes, [0.025, 0.06, 0.02]);
-  }
-  // The arms.
-  for (const side of [-1, 1]) {
-    cube(b.pad, 0.07, 0.05, 0.34, x + side * 0.32, F + 0.66, z + 0.02);
-    cube(b.dark, 0.04, 0.17, 0.04, x + side * 0.32, F + 0.56, z + 0.14);
-    cube(b.dark, 0.04, 0.17, 0.04, x + side * 0.32, F + 0.56, z - 0.12);
+  pressed(pad, chamfer(half, 0.241, 0.042), F + 0.38, F + 0.486, 0.036, ([a, c, y]) => [x + a, y, z + c]);
+}
+
+function webbing(b, points, width) {
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [a, c] = points.slice(i, i + 2);
+    const out = unit(cross(sub(c, a), X));
+    const edge = (p, w) => add(p, X, w);
+    const corners = (left, right) => [edge(a, left), edge(c, left), edge(c, right), edge(a, right)];
+    const uv = [[0, i], [0, i + 1], [1, i + 1], [1, i]];
+    quad(b.strap, corners(-width / 2, width / 2), out, uv);
+    quad(b.strap, corners(-width / 2, width / 2), out.map((v) => -v), uv);
+    for (const side of [-1, 1]) {
+      const seam = side * width * 0.37;
+      const [p, q] = [a, c].map((p) => edge(p, seam));
+      rod(b.seam, p, q, 0.0018, 4);
+    }
   }
 }
 
-// A seat behind the pilot at [x, z], padded in `pad` (frames 25, 27, 28): a pedestal, the cushion,
-// a back leaning a little, its headrest; the port one in maroon channels, the starboard one in grey
-// padded rolls under a dark harness.
-function rearSeat(b, [x, z], pad, harness) {
-  const lean = 0.1;
-  const up = [0, Math.cos(lean), -Math.sin(lean)];
-  const out = [0, Math.sin(lean), Math.cos(lean)];
-  const axes = [X, up, out];
-  const backAt = (along, off = 0, dx = 0) => add(add([x + dx, F + 0.44, z - 0.24], up, along), out, off);
-  cube(b.dark, 0.36, 0.04, 0.36, x, F + 0.02, z);
-  rod(b.chrome, [x, F, z], [x, F + 0.34, z], 0.05, 8);
-  cube(pad, 0.5, 0.09, 0.42, x, F + 0.42, z + 0.02);
-  rod(pad, [x - 0.25, F + 0.43, z + 0.23], [x + 0.25, F + 0.43, z + 0.23], 0.045, 8);
-  slab(b.dark, backAt(0.36, -0.05), axes, [0.25, 0.38, 0.03]);
-  if (harness) {
-    for (let k = 0; k < 5; k += 1) slab(pad, backAt(0.08 + k * 0.145, 0.0), axes, [0.22, 0.06, 0.04]);
-    for (const side of [-1, 1]) rod(b.strap, backAt(0.66, 0.045, side * 0.14), backAt(0.36, 0.045, 0), 0.018, 4);
-    rod(b.strap, backAt(0.36, 0.045, 0), backAt(0.02, 0.045, 0), 0.018, 4);
-    slab(b.chrome, backAt(0.36, 0.06), axes, [0.03, 0.03, 0.01]);
-  } else {
-    for (let k = 0; k < 4; k += 1) slab(pad, backAt(0.36, 0.0, (k - 1.5) * 0.11), axes, [0.05, 0.34, 0.035]);
-    for (const side of [-1, 1]) slab(pad, backAt(0.34, 0.01, side * 0.22), axes, [0.035, 0.32, 0.05]);
+function roundCap(into, at, axis, r = 0.009) {
+  rod(into, at, add(at, axis, 0.005), r, 6);
+  const end = add(at, axis, 0.006);
+  const u = unit(cross(axis, Math.abs(axis[1]) > 0.9 ? X : Y));
+  const v = cross(axis, u);
+  for (let i = 0; i < 6; i += 1) {
+    const rim = (k) => add(add(end, u, r * Math.cos(k * TAU / 6)), v, r * Math.sin(k * TAU / 6));
+    tri(into, end, rim(i), rim(i + 1), axis);
   }
-  slab(pad, backAt(0.86, -0.02), axes, [0.15, 0.1, 0.045]);
-  slab(b.dark, backAt(0.86, -0.07), axes, [0.17, 0.12, 0.012]);
+}
+
+function pilotSeat(b) {
+  const [x, , z] = PILOT.eye;
+  const at = seatFrame(x, z - 0.224, 0.105);
+  seatBase(b, x, z + 0.04, 0.273, b.pad);
+  const shell = [[-0.21, -0.03], [0.21, -0.03], [0.255, 0.10], [0.255, 0.52], [0.296, 0.62], [0.29, 0.72], [0.20, 0.76], [-0.20, 0.76], [-0.29, 0.72], [-0.296, 0.62], [-0.255, 0.52], [-0.255, 0.10]];
+  pressed(b.seatMetal, shell, -0.09, 0.032, 0.022, at);
+  pressed(b.pad, [[-0.20, 0.01], [0.20, 0.01], [0.22, 0.13], [0.238, 0.59], [0.17, 0.714], [-0.17, 0.714], [-0.238, 0.59], [-0.22, 0.13]], 0.021, 0.105, 0.024, at);
+  for (let k = 0; k < 6; k += 1) {
+    const panelAt = ([a, y, d]) => at([a, y + 0.086 + k * 0.098, d]);
+    pressed(b.pad, chamfer(0.175 + k * 0.009, 0.046, 0.023), 0.095, 0.128, 0.014, panelAt);
+  }
+  for (const side of [-1, 1]) {
+    const mirrored = (p) => at([side * p[0], p[1], p[2]]);
+    pressed(b.seatMetal, [[0.08, 0.43], [0.23, 0.45], [0.28, 0.57], [0.29, 0.675], [0.24, 0.713], [0.08, 0.62]], -0.116, -0.074, 0.014, mirrored);
+    pressed(b.raised, [[0.027, 0.097], [0.186, 0.058], [0.233, 0.13], [0.223, 0.37], [0.055, 0.414], [0.025, 0.33]], -0.107, -0.083, 0.01, mirrored);
+    pressed(b.pad, [[0.18, 0.054], [0.246, 0.15], [0.271, 0.55], [0.244, 0.645], [0.19, 0.605]], 0.052, 0.145, 0.027, mirrored);
+    for (const [a, y] of [[0.214, 0.17], [0.259, 0.628]]) roundCap(b.pipe, mirrored([a, y, -0.106]), AFT);
+    webbing(b, [[0.115, 0.25, -0.117], [0.108, 0.39, -0.13], [0.142, 0.52, -0.13], [0.158, 0.691, -0.122],
+      [0.155, 0.77, -0.094], [0.149, 0.755, 0.07], [0.135, 0.65, 0.15], [0.09, 0.36, 0.148], [0.022, 0.19, 0.145]].map(mirrored), 0.044);
+    const arm = x + side * 0.292;
+    const armAt = ([a, c, y]) => [arm + a, y, z + c + 0.048];
+    pressed(b.pad, chamfer(0.033, 0.156, 0.02), F + 0.608, F + 0.674, 0.014, armAt);
+    rod(b.raised, [arm, F + 0.45, z - 0.12], [arm, F + 0.61, z - 0.09], 0.024, 8);
+    rod(b.pipe, [arm, F + 0.46, z + 0.12], [arm, F + 0.62, z + 0.15], 0.012, 8);
+  }
+  pressed(b.raised, [[-0.13, 0.715], [0.13, 0.715], [0.171, 0.796], [0.141, 0.973], [0.111, 0.995], [-0.111, 0.995], [-0.141, 0.973], [-0.171, 0.796]], -0.104, 0.068, 0.022, at);
+  pressed(b.seatMetal, [[-0.103, 0.76], [0.103, 0.76], [0.126, 0.79], [0.106, 0.941], [0.085, 0.961], [-0.085, 0.961], [-0.106, 0.941], [-0.126, 0.79]], -0.124, -0.096, 0.009, at);
+  pressed(b.pad, chamfer(0.132, 0.119, 0.029), 0.045, 0.124, 0.027, ([a, y, d]) => at([a, y + 0.872, d]));
+  pressed(b.pipe, chamfer(0.04, 0.025, 0.008), 0.137, 0.152, 0.005, ([a, y, d]) => at([a, y + 0.19, d]));
+}
+
+function passengerSeat(b, [x, z], pad, perch = false) {
+  const half = perch ? 0.225 : 0.246;
+  const at = seatFrame(x, z - 0.194, 0.09);
+  const height = perch ? 0.57 : 0.78;
+  seatBase(b, x, z, half, pad);
+  pressed(b.raised, [[-half, 0], [half, 0], [half, height - 0.16], [half - 0.052, height], [-half + 0.052, height], [-half, height - 0.16]], -0.077, 0.014, 0.02, at);
+  pressed(pad, chamfer(half - 0.015, height / 2 - 0.04, 0.07), 0.0, 0.066, 0.022, ([a, y, d]) => at([a, y + height / 2, d]));
+  for (let k = 0; k < 4; k += 1) {
+    pressed(pad, chamfer(half - 0.037, 0.066, 0.027), 0.05, 0.093, 0.018, ([a, y, d]) => at([a, y + height * (0.13 + k * 0.19), d]));
+  }
+  pressed(pad, chamfer(half * 0.78, 0.074, 0.025), -0.04, 0.092, 0.027, ([a, y, d]) => at([a, y + height - 0.02, d]));
+  for (const side of [-1, 1]) {
+    const rail = at([side * (half - 0.016), 0.17, -0.078]);
+    rod(b.pipe, rail, at([side * (half - 0.016), height - 0.16, -0.078]), 0.012, 6);
+    webbing(b, [[side * 0.135, height - 0.09, -0.09], [side * 0.15, height + 0.028, 0.065], [side * 0.12, height - 0.12, 0.104], [side * 0.047, 0.20, 0.108], [side * 0.02, 0.06, 0.096]].map(at), 0.032);
+  }
+  pressed(b.pipe, chamfer(0.033, 0.024, 0.008), 0.102, 0.12, 0.006, ([a, y, d]) => at([a, y + 0.18, d]));
 }
 
 ///////////////
 // build
 ///////////////
 
-export function build({ zones }) {
-  const zone = zones.cockpit;
-  const s = surfaces();
-  const look = {
-    glass: basic('#9DB0C2', { opacity: 0.05 }),
-    panel: std('#FFFFFF', { rough: 0.6, metal: 0.3, flat: false }),
-    pad: std('#5A5E62', { rough: 0.85 }),
-    lining: std('#B4AC9C', { rough: 0.95, flat: false }),
-    lidLining: std('#8E9194', { rough: 0.6, metal: 0.4, flat: false, side: THREE.BackSide }),
-    silver: std('#E4E8EC', { rough: 0.22, metal: 0.6, flat: false, emissive: '#2A2C2E', ei: 1 }),
-  };
-  const { map, glow } = atlases();
-  look.panel.map = map;
-  look.panel.emissiveMap = glow;
-  look.panel.emissive = new THREE.Color('#FFFFFF');
-  look.panel.emissiveIntensity = 1;
-  look.lining.side = THREE.BackSide;
-  const b = {
-    wall: bin(), dark: bin(), raised: bin(), frame: bin(), deck: bin(), pad: bin(), maroon: bin(), grey: bin(), strap: bin(),
-    chrome: bin(), pipe: bin(), grille: bin(), cable: bin(), panel: bin(), glass: bin(), amber: bin(), white: bin(), red: bin(),
-    strip: bin(),
-  };
-
+function buildCanopy(b) {
   // ---- The floor, round the well and the crawlspace hatch ----
   const floor = (x0, x1, z0, z1) => quad(b.deck, [[x0, F, z0], [x1, F, z0], [x1, F, z1], [x0, F, z1]], Y);
   floor(-HALF, HALF, BACK, W0);
@@ -820,13 +804,18 @@ export function build({ zones }) {
   }
   // The dome, aft to fore: solid behind the small top panes; the small top panes either side of
   // the spine; the big side panes from the sill nearly to the spine; then the front glass.
-  const glassAt = (row, i) => (row === 1 && ((i >= 8 && i < 11) || (i >= 13 && i < 16))) || (row === 2 && (i < 10 || i >= 14));
+  const glassAt = (row, i) => {
+    const fromSill = Math.min(i, N - i - 1);
+    return (row === 1 && fromSill >= 8 && fromSill < 11) || (row === 2 && fromSill >= 1 && fromSill < 9);
+  };
+  const pane = (id) => b.glass[id] ??= bin();
   const middle = [0, SILL + 0.3, 8.6];
-  [[BACK, TOPS], [TOPS, GLASS], [GLASS, ARCH]].forEach(([z0, z1], row) => {
+  [[BACK, TOPS, 0], [TOPS, 8.0, 1], [8.0, 8.18, 0], [8.18, GLASS, 1], [GLASS, ARCH, 2]].forEach(([z0, z1, row], band) => {
     for (let i = 0; i < N; i += 1) {
       const corners = [skin(ang(i), z0), skin(ang(i + 1), z0), skin(ang(i + 1), z1), skin(ang(i), z1)];
       const mid = corners.reduce((sum, p) => add(sum, p, 0.25), [0, 0, 0]);
-      quad(glassAt(row, i) ? b.glass : b.wall, corners, sub(middle, mid));
+      const side = i < N / 2 ? 'port' : 'starboard';
+      quad(glassAt(row, i) ? pane(`${side}-${band}`) : b.wall, corners, sub(middle, mid));
     }
   });
   const STEPS = 6;
@@ -835,18 +824,20 @@ export function build({ zones }) {
     for (let i = 0; i < N; i += 1) {
       const corners = [skin(ang(i), z0), skin(ang(i + 1), z0), skin(ang(i + 1), z1), skin(ang(i), z1)];
       const mid = corners.reduce((sum, p) => add(sum, p, 0.25), [0, 0, 0]);
-      quad(b.glass, corners, sub([0, SILL + 0.5, ARCH - 0.6], mid));
+      const section = i < 10 ? 'port' : i < 14 ? 'center' : 'starboard';
+      quad(pane(`bow-${section}`), corners, sub([0, SILL + 0.5, ARCH - 0.6], mid));
     }
   }
 
   // ---- The canopy's frame ----
-  // A frame round the section at z from step i0 to i1, `thick` deep into the bubble and `depth`
-  // along it.
-  const arc = (into, z, i0, i1, thick, depth) => {
+  const arc = (z, thick, depth, i0 = 0, i1 = N) => {
+    const profile = [[0, -0.5], [0.69, -0.5], [1, -0.31], [1, 0.31], [0.69, 0.5], [0, 0.5]];
+    const section = (i) => profile.map(([a, d]) => add(skin(ang(i), z, a * thick), Z, d * depth));
     for (let i = i0; i < i1; i += 1) {
-      const [p, q] = [skin(ang(i), z, thick / 2), skin(ang(i + 1), z, thick / 2)];
-      const along = sub(q, p);
-      slab(into, add(p, along, 0.5), [along, inward(ang(i + 0.5)), Z], [Math.hypot(...along) / 2 + thick * 0.18, thick / 2, depth / 2]);
+      const [p, q] = [section(i), section(i + 1)];
+      const radial = inward(ang(i + 0.5));
+      const normals = [AFT, add(radial, AFT), radial, add(radial, Z), Z];
+      normals.forEach((n, k) => quad(k === 1 || k === 3 ? b.edge : b.frame, [p[k], q[k], q[k + 1], p[k + 1]], n));
     }
   };
   // A frame along the dome at angle a, from z0 to z1.
@@ -854,15 +845,18 @@ export function build({ zones }) {
     const tangent = [-Math.sin(a) * HALF, Math.cos(a) * RISE, 0];
     slab(into, skin(a, (z0 + z1) / 2, thick / 2), [tangent, inward(a), Z], [wide / 2, thick / 2, (z1 - z0) / 2]);
   };
-  arc(b.frame, BACK + 0.04, 0, N, 0.07, 0.08);
-  arc(b.frame, TOPS, 0, N, 0.06, 0.08);
-  arc(b.frame, GLASS, 0, N, 0.08, 0.1);
-  arc(b.frame, 8.1, 8, 16, 0.04, 0.05);
-  arc(b.frame, ARCH, 0, N, 0.13, 0.16);
+  arc(BACK + 0.04, 0.064, 0.10);
+  arc(TOPS, 0.045, 0.08, 7, 17);
+  arc(8.09, 0.05, 0.16, 7, 17);
+  arc(GLASS, 0.065, 0.12);
+  arc(ARCH, 0.115, 0.26);
   for (const i of [8, 16]) rail(b.frame, ang(i), TOPS, GLASS, 0.06, 0.05);
   for (const i of [11, 13]) rail(b.frame, ang(i), TOPS, GLASS, 0.05, 0.05);
-  for (const i of [10, 14]) rail(b.frame, ang(i), GLASS, ARCH, 0.08, 0.06);
-  for (const side of [-1, 1]) cube(b.frame, 0.1, 0.06, ARCH - GLASS, side * (HALF - 0.05), SILL + 0.03, (GLASS + ARCH) / 2);
+  for (const i of [1, 9, 15, 23]) rail(b.frame, ang(i), GLASS, ARCH, 0.095, 0.058);
+  for (const side of [-1, 1]) {
+    cube(b.frame, 0.12, 0.068, ARCH - BACK, side * (HALF - 0.06), SILL + 0.026, (BACK + ARCH) / 2);
+    cube(b.edge, 0.028, 0.018, ARCH - BACK - 0.06, side * (HALF - 0.105), SILL + 0.066, (BACK + ARCH) / 2);
+  }
   // The spine's two pipes, from the back wall to the arch.
   for (const x of [-0.1, 0.1]) {
     const a = Math.acos(x / HALF);
@@ -871,21 +865,29 @@ export function build({ zones }) {
   // The two upright bars splitting the front into three (frames 33, 26): from the dash's top, a
   // little forward, leaning back and in to the arch's crown, wider at their feet.
   for (const side of [-1, 1]) {
-    const foot = [side * CANOPY.bars, DASH.top, ARCH + 0.62];
-    const head = [side * CANOPY.barsTop, SILL + archY(CANOPY.barsTop, HALF - 0.1, RISE - 0.13), ARCH + 0.02];
-    const along = sub(head, foot);
-    const n = unit(cross(along, X));
-    for (let k = 0; k < 4; k += 1) {
-      const [a, c] = [add(foot, along, k / 4), add(foot, along, (k + 1) / 4)];
-      const wide = 0.12 - 0.05 * ((k + 0.5) / 4);
-      slab(b.frame, add(a, sub(c, a), 0.5), [X, sub(c, a), n], [wide / 2, Math.hypot(...sub(c, a)) / 2 + 0.01, 0.04]);
+    const foot = [side * CANOPY.bars, DASH.top - 0.03, ARCH + 0.59];
+    const head = skin(Math.acos(side * CANOPY.barsTop / HALF), ARCH + 0.035, 0.055);
+    const points = [foot, add(foot, sub(head, foot), 0.37), add(foot, sub(head, foot), 0.74), head];
+    points[1][2] += 0.065;
+    points[2][2] += 0.08;
+    const rings = points.map((p, i) => chamfer(0.091 - i * 0.008, 0.051 - i * 0.003, 0.022).map(([x, z]) => add(p, [x, 0, z])));
+    for (let i = 0; i < rings.length - 1; i += 1) {
+      const [a, c] = rings.slice(i, i + 2);
+      a.forEach((p, k) => {
+        const j = (k + 1) % a.length;
+        const radial = sub(add(p, a[j]), add(points[i], points[i]));
+        quad(k % 2 ? b.edge : b.frame, [p, a[j], c[j], c[k]], radial);
+      });
     }
+    for (const a of [0.13, 0.24]) roundCap(b.pipe, [foot[0] + side * 0.035, foot[1] + a, foot[2] - a * 0.18 - 0.057], AFT, 0.007);
   }
   // The amber lamps along the arch's top (frames 26, 33): two boxes under its crown, a gap between
   // them, two rows of small lamps on their aft faces, a few white.
   for (const side of [-1, 1]) {
     const [x0, x1] = [side * LAMPBOX.from, side * LAMPBOX.to];
-    cube(b.dark, Math.abs(x1 - x0), LAMPBOX.high - LAMPBOX.low, LAMPBOX.z1 - LAMPBOX.z0, (x0 + x1) / 2, (LAMPBOX.low + LAMPBOX.high) / 2, (LAMPBOX.z0 + LAMPBOX.z1) / 2);
+    const bankAt = ([x, y, z]) => [x + (x0 + x1) / 2, y + (LAMPBOX.low + LAMPBOX.high) / 2, z];
+    pressed(b.frame, chamfer(Math.abs(x1 - x0) / 2, 0.052, 0.021), LAMPBOX.z0, LAMPBOX.z1, 0.014, bankAt);
+    bent(b.pipe, [[x0, LAMPBOX.low + 0.023, ARCH], [x0 + side * 0.06, LAMPBOX.low - 0.02, ARCH], [x1, LAMPBOX.low - 0.01, ARCH], [x1 + side * 0.09, LAMPBOX.high, ARCH]], 0.009, 6);
     for (let row = 0; row < 2; row += 1) {
       for (let k = 0; k < 8; k += 1) {
         if (hash(k * 1.7 + row * 5 + side) < 0.12) continue;
@@ -910,13 +912,49 @@ export function build({ zones }) {
     [[0.12, 2.32], [0.5, 2.32], [0.5, 2.88], [0.12, 2.95]],
   ];
   for (const side of [-1, 1]) {
-    for (const outline of PANELS) relief(b.raised, outline.map(([x, y]) => [side * x, y]), BACK, 0.03);
+    for (const [i, outline] of PANELS.entries()) {
+      const cx = outline.reduce((sum, [x]) => sum + x, 0) / outline.length;
+      const cy = outline.reduce((sum, [, y]) => sum + y, 0) / outline.length;
+      const contour = (xScale, yScale, z) => outline.map(([x, y]) => [side * (cx + (x - cx) * xScale), cy + (y - cy) * yScale, BACK + z]);
+      const base = contour(1, 1, 0.007);
+      const lip = contour(0.92, 0.93, i % 2 ? 0.084 : 0.103);
+      const well = contour(0.74, 0.79, 0.023);
+      for (let k = 0; k < base.length; k += 1) {
+        const j = (k + 1) % base.length;
+        quad(i % 2 ? b.raised : b.edge, [base[k], base[j], lip[j], lip[k]], Z);
+        quad(b.frame, [lip[k], lip[j], well[j], well[k]], Z);
+      }
+      for (let k = 1; k < well.length - 1; k += 1) tri(i % 2 ? b.dark : b.wall, well[0], well[k], well[k + 1], Z);
+    }
+    const lockerAt = ([x, y, d]) => [side * 1.05 + x, F + 1.42 + y, BACK + d];
+    pressed(b.raised, chamfer(0.115, 0.138, 0.035), 0.035, 0.125, 0.022, lockerAt);
+    pressed(b.edge, chamfer(0.077, 0.106, 0.018), 0.122, 0.143, 0.008, lockerAt);
+    rod(b.dark, lockerAt([0, 0.038, 0.144]), lockerAt([0, 0.038, 0.177]), 0.036, 12);
+    roundCap(b.pipe, lockerAt([0, 0.038, 0.177]), Z, 0.018);
+    for (const x of [-0.065, 0.065]) roundCap(b.dark, lockerAt([x, -0.077, 0.144]), Z, 0.009);
+    const recess = ([x, y, d]) => [side * (0.88 + x), F + 0.79 + y, BACK + d];
+    pressed(b.raised, chamfer(0.183, 0.166, 0.042), 0.018, 0.08, 0.024, recess);
+    pressed(b.dark, chamfer(0.144, 0.122, 0.032), 0.075, 0.087, 0.008, recess);
+    for (let k = 0; k < 4; k += 1) {
+      const [x, y, z] = recess([0, -0.072 + 0.045 * k, 0.093]);
+      cube(b.grille, 0.229 - 0.01 * k, 0.012, 0.014, x, y, z);
+    }
+    bent(b.pipe, [lockerAt([side * 0.09, -0.12, 0.12]), recess([0.29, 0.25, 0.13]),
+      recess([0.28, 0.08, 0.16]), recess([0.22, -0.14, 0.07])], 0.015, 6);
+    if (side > 0) {
+      const x = 1.13;
+      rod(b.raised, [x, 3.16, BACK + 0.081], [x, 3.63, BACK + 0.081], 0.095, 10);
+      for (const y of [3.24, 3.43, 3.62]) {
+        rod(b.pipe, [x, y - 0.02, BACK + 0.083], [x, y + 0.02, BACK + 0.083], 0.101, 10);
+        cube(b.edge, 0.043, 0.051, 0.03, x + 0.032, y, BACK + 0.176);
+      }
+    }
     // Lamp columns in the outer upper panel and the inner one: red and amber, a white one or two.
     for (let k = 0; k < 6; k += 1) {
-      cube(hash(k * 1.9 + side) > 0.65 ? b.red : b.amber, 0.025, 0.018, 0.008, side * 0.72, 3.2 + k * 0.07, BACK + 0.034);
-      if (k < 4) cube(hash(k * 2.7 + side) > 0.5 ? b.red : b.white, 0.025, 0.018, 0.008, side * 0.78, 3.27 + k * 0.07, BACK + 0.034);
+      cube(hash(k * 1.9 + side) > 0.65 ? b.red : b.amber, 0.025, 0.018, 0.008, side * 0.72, 3.2 + k * 0.07, BACK + 0.083);
+      if (k < 4) cube(hash(k * 2.7 + side) > 0.5 ? b.red : b.white, 0.025, 0.018, 0.008, side * 0.78, 3.27 + k * 0.07, BACK + 0.083);
     }
-    for (let k = 0; k < 3; k += 1) cube(b.white, 0.02, 0.04, 0.008, side * 0.3, 3.45 + k * 0.1, BACK + 0.034);
+    for (let k = 0; k < 3; k += 1) cube(b.white, 0.02, 0.04, 0.008, side * 0.3, 3.45 + k * 0.1, BACK + 0.102);
     // A small box on the outer lower panel, its face a column of lamps.
     cube(b.raised, 0.16, 0.2, 0.08, side * 1.24, 2.62, BACK + 0.07);
     face(b.panel, 'column', [side * 1.24, 2.62, BACK + 0.11], X, Y, 0.06, 0.18, 0.001);
@@ -925,8 +963,12 @@ export function build({ zones }) {
   // The ceiling's lamps at the back: nine small white ones in a dark strip under the crown.
   const strip = CROWN - 0.12;
   const reach = HALF * Math.sqrt(1 - ((strip - SILL) / RISE) ** 2);
-  cube(b.dark, 2 * reach - 0.04, 0.03, 0.15, 0, strip + 0.015, BACK + 0.2);
-  for (let k = 0; k < 9; k += 1) cube(b.white, 0.065, 0.012, 0.07, (k - 4) * 0.105, strip - 0.006, BACK + 0.2);
+  cube(b.raised, 2 * reach - 0.04, 0.034, 0.15, 0, strip + 0.015, BACK + 0.2);
+  for (let k = 0; k < 9; k += 1) {
+    const x = (k - 4) * 0.105;
+    cube(b.edge, 0.082, 0.021, 0.09, x, strip, BACK + 0.2);
+    cube(b.white, 0.062, 0.01, 0.07, x, strip - 0.012, BACK + 0.2);
+  }
 
   // ---- The side walls under the sill and the dome's solid sides aft ----
   for (const side of [-1, 1]) {
@@ -947,13 +989,22 @@ export function build({ zones }) {
       slab(b.raised, c, [tangent, n, Z], [wide / 2, 0.015, 0.5]);
       face(b.panel, 'column', add(c, n, 0.016), unit(cross(Z, n)), Z, Math.min(wide, 0.3), 0.85, 0.001);
     }
+    const panelX = side * 1.27;
+    for (let k = 0; k < 3; k += 1) {
+      const y = F + 0.68 + k * 0.16;
+      const z = BACK + 0.44 + k * 0.022;
+      rod(b.dark, [panelX, y, z], [panelX - side * 0.085, y, z], 0.063, 12);
+      roundCap(b.edge, [panelX - side * 0.085, y, z], [-side, 0, 0], 0.053);
+    }
   }
+}
 
+function buildConsoles(zone, b, look, s) {
   // ---- The dash ----
   // Its body from the arch forward under the glass, the space for the pilot's legs under it, its
   // aft face painted with keys and lamps, the strip of lamps along its top under the glass, and the
   // kick plate.
-  cube(b.dark, 2 * HALF, DASH.top - DASH.low, NOSE - DASH.face, 0, (DASH.top + DASH.low) / 2, (DASH.face + NOSE) / 2);
+  cube(b.wall, 2 * HALF, DASH.top - DASH.low, NOSE - DASH.face, 0, (DASH.top + DASH.low) / 2, (DASH.face + NOSE) / 2);
   face(b.panel, 'dash', [0, (DASH.top + DASH.low) / 2, DASH.face], [-1, 0, 0], Y, 2 * HALF - 0.02, DASH.top - DASH.low - 0.02, 0.002);
   cube(b.dark, 2 * HALF, DASH.low - F, NOSE - DASH.kick, 0, (DASH.low + F) / 2, (DASH.kick + NOSE) / 2);
   face(b.panel, 'kick', [0, (DASH.low + F) / 2, DASH.kick], [-1, 0, 0], Y, 0.7, DASH.low - F - 0.04, 0.002);
@@ -975,29 +1026,49 @@ export function build({ zones }) {
 
   // ---- The port consoles and the lever on its stalk (frame 28) ----
   for (const box of [PORT, WALL]) {
-    cube(b.dark, box.x1 - box.x0, box.top - box.low, box.z1 - box.z0, (box.x0 + box.x1) / 2, (box.top + box.low) / 2, (box.z0 + box.z1) / 2);
+    cube(b.wall, box.x1 - box.x0, box.top - box.low, box.z1 - box.z0, (box.x0 + box.x1) / 2, (box.top + box.low) / 2, (box.z0 + box.z1) / 2);
     face(b.panel, 'column', [(box.x0 + box.x1) / 2, box.top, (box.z0 + box.z1) / 2], [-1, 0, 0], Z, box.x1 - box.x0 - 0.03, box.z1 - box.z0 - 0.04, 0.002);
     face(b.panel, 'column', [box.x0, (box.top + box.low) / 2, (box.z0 + box.z1) / 2], [0, 0, 1], Y, Math.min(0.5, box.z1 - box.z0 - 0.04), box.top - box.low - 0.03, 0.002);
     cube(b.frame, 0.03, 0.03, box.z1 - box.z0, box.x0 + 0.015, box.top + 0.012, (box.z0 + box.z1) / 2);
   }
   const [sx, sy, sz] = FIT.stalk;
-  cube(b.raised, 0.08, 0.04, 0.12, sx, PORT.top + 0.02, sz);
-  rod(b.chrome, [sx, PORT.top + 0.03, sz], [sx, sy, sz], 0.012, 8);
-  rod(b.chrome, [sx - 0.06, sy, sz], [sx + 0.08, sy, sz], 0.018, 8);
-  cube(b.dark, 0.03, 0.03, 0.03, sx - 0.07, sy, sz);
+  cube(b.raised, 0.084, 0.035, 0.12, sx, PORT.top + 0.017, sz);
+  rod(b.pipe, [sx + 0.018, PORT.top + 0.025, sz + 0.028], [sx, sy, sz], 0.023, 10);
+  rod(b.edge, [sx - 0.067, sy, sz], [sx + 0.09, sy, sz], 0.023, 12);
+  rod(b.pipe, [sx - 0.038, sy, sz], [sx + 0.052, sy, sz], 0.025, 12);
+  for (const x of [sx - 0.052, sx + 0.065]) rod(b.dark, [x - 0.003, sy, sz], [x + 0.003, sy, sz], 0.024, 12);
+  roundCap(b.edge, [sx - 0.067, sy, sz], [-1, 0, 0], 0.02);
 
   // ---- The throttle bank at the pilot's right (frame 29) ----
   // Its cabinet, the shelf under the levers painted with keys, the upright panel behind with the
   // lit red and blue keys and the grille, and the cabinet outboard of it running into the dash.
   cube(b.dark, BANK.x0 - BANK.x1, BANK.shelf - BANK.low, BANK.z1 - BANK.z0, (BANK.x0 + BANK.x1) / 2, (BANK.shelf + BANK.low) / 2, (BANK.z0 + BANK.z1) / 2);
   face(b.panel, 'shelf', [(BANK.x0 + BANK.x1) / 2, BANK.shelf, (BANK.z0 + BANK.z1) / 2 - 0.02], [-1, 0, 0], Z, BANK.x0 - BANK.x1 - 0.03, BANK.z1 - BANK.z0 - 0.07, 0.002);
-  cube(b.dark, BANK.x0 - BANK.x1, BANK.top - BANK.shelf, 0.05, (BANK.x0 + BANK.x1) / 2, (BANK.top + BANK.shelf) / 2, BANK.z1 - 0.025);
-  face(b.panel, 'bank', [(BANK.x0 + BANK.x1) / 2, (BANK.top + BANK.shelf) / 2, BANK.z1 - 0.05], [-1, 0, 0], Y, BANK.x0 - BANK.x1 - 0.02, BANK.top - BANK.shelf - 0.02, 0.002);
-  cube(b.frame, BANK.x0 - BANK.x1 + 0.02, 0.025, 0.07, (BANK.x0 + BANK.x1) / 2, BANK.top + 0.012, BANK.z1 - 0.035);
+  const bankAt = ([x, y, z]) => [-0.626 - x, F + 0.704 + y * 0.94 + z * 0.34, BANK.z1 - 0.055 + y * 0.34 - z * 0.94];
+  const bankNormal = [0, 0.34, -0.94];
+  pressed(b.wall, chamfer(0.225, 0.102, 0.023), -0.062, 0.012, 0.014, bankAt);
+  pressed(b.dark, chamfer(0.192, 0.080, 0.018), 0.012, 0.019, 0.003, bankAt);
+  for (const offset of [-0.041, 0.038]) {
+    pressed(b.seatMetal, chamfer(0.174, 0.034, 0.011), 0.019, 0.025, 0.003, ([x, y, z]) => bankAt([x, y + offset, z]));
+  }
+  const toggleAt = ([x, y, z]) => bankAt([x - 0.098, y + 0.037, z + y * 0.26]);
+  pressed(b.dark, chamfer(0.029, 0.025, 0.008), 0.025, 0.041, 0.004, toggleAt);
+  pressed(b.edge, chamfer(0.021, 0.023, 0.007), 0.037, 0.056, 0.006, toggleAt);
+  for (let k = 0; k < 4; k += 1) {
+    const x = -0.027 + k * 0.035;
+    const socket = bankAt([x, 0.038, 0.024]);
+    roundCap(b.dark, socket, bankNormal, 0.011);
+    roundCap(b.red, add(socket, bankNormal, 0.005), bankNormal, 0.0065);
+    const knob = bankAt([x - 0.039, -0.041, 0.025]);
+    rod(b.raised, knob, add(knob, bankNormal, 0.012), 0.017, 10);
+    rod(b.pipe, add(knob, bankNormal, 0.012), add(knob, bankNormal, 0.018), 0.014, 10);
+    roundCap(b.edge, add(knob, bankNormal, 0.016), bankNormal, 0.009);
+  }
+  for (const x of [-0.202, 0.202]) for (const y of [-0.071, 0.071]) roundCap(b.edge, bankAt([x, y, 0.012]), bankNormal, 0.006);
+  face(b.panel, 'bank', [STAR.x1 + 0.31, (STAR.top + STAR.low) / 2, STAR.z0], [-1, 0, 0], Y, 0.52, STAR.top - STAR.low - 0.04, 0.004);
   face(b.panel, 'column', [BANK.x0, (BANK.shelf + BANK.low) / 2, (BANK.z0 + BANK.z1) / 2], [0, 0, -1], Y, 0.22, BANK.shelf - BANK.low - 0.03, 0.002);
   cube(b.dark, STAR.x0 - STAR.x1, STAR.top - STAR.low, STAR.z1 - STAR.z0, (STAR.x0 + STAR.x1) / 2, (STAR.top + STAR.low) / 2, (STAR.z0 + STAR.z1) / 2);
   face(b.panel, 'starTop', [(STAR.x0 + STAR.x1) / 2, STAR.top, (STAR.z0 + STAR.z1) / 2], [-1, 0, 0], Z, STAR.x0 - STAR.x1 - 0.04, STAR.z1 - STAR.z0 - 0.04, 0.002);
-  face(b.panel, 'column', [(STAR.x0 + STAR.x1) / 2, (STAR.top + STAR.low) / 2, STAR.z0], [-1, 0, 0], Y, 0.5, STAR.top - STAR.low - 0.03, 0.002);
   // The levers' collars on the shelf, and the three levers: the two inboard the sublight
   // throttles, the outboard the hyperdrive.
   for (const x of LEVERS) rod(b.chrome, [x, BANK.shelf, PIVOT.z], [x, BANK.shelf + 0.025, PIVOT.z], 0.022, 10);
@@ -1005,12 +1076,14 @@ export function build({ zones }) {
   const levers = LEVERS.map((x, i) => {
     const lever = part(throttle, `razorcrest-lever-${i}`, x - LEVERS[1], 0, 0);
     const heap = bin();
+    const grip = bin();
     const long = LEVER.long + (i === 2 ? 0.03 : 0);
     rod(heap, [0, 0, 0], [0, long * 0.6, 0], 0.014, 10);
     rod(heap, [0, long * 0.6, 0], [0, long - 0.02, -0.012], 0.019, 10);
-    rod(heap, [0, long - 0.03, -0.012], [0, long + 0.04, -0.03], 0.024, 12);
-    cube(heap, 0.05, 0.014, 0.05, 0, long + 0.045, -0.03);
-    mesh(lever, heap, s.leverMetal);
+    pressed(grip, chamfer(0.027, 0.038, 0.014), -0.053, 0.004, 0.016, ([x, y, z]) => [x, y + long + 0.018, z]);
+    for (const y of [long + 0.01, long + 0.025, long + 0.04]) cube(heap, 0.034, 0.004, 0.004, 0, y, -0.054);
+    mesh(lever, heap, s.pipe);
+    mesh(lever, grip, look.edge);
     return lever;
   });
   hitBox(throttle, '', 0.28, 0.22, 0.18, 0, 0.1, -0.02);
@@ -1027,40 +1100,54 @@ export function build({ zones }) {
   // ---- The hooded nav screen ahead and right (frame 30), and the panel beside it ----
   const eye = PILOT.eye;
   const navAt = FIT.nav.at;
-  const nav = faced(zone, 'razorcrest-nav', navAt, unit(sub(eye, navAt)));
+  const nav = faced(zone, 'razorcrest-nav', navAt, unit([0.09, 0.59, -0.8]));
+  nav.rotateZ(-0.085);
   const [nw, nh] = FIT.nav.size;
-  const navHeap = { dark: bin(), raised: bin(), chrome: bin() };
-  slab(navHeap.dark, [0, 0, -0.04], [X, Y, Z], [nw / 2 + 0.1, nh / 2 + 0.05, 0.035]);
+  const navHeap = { dark: bin(), raised: bin(), chrome: bin(), recess: bin() };
+  pressed(navHeap.dark, chamfer(nw / 2 + 0.103, nh / 2 + 0.062, 0.028), -0.081, -0.01, 0.016, identity);
+  for (let k = 0; k < 9; k += 1) cube(navHeap.raised, 0.038, 0.008, 0.006, (k - 4) * 0.041, nh / 2 - 0.034, -0.082);
   // The frame round the screen, the plates either side cut with steps as frame 30 shows them, and
   // a handle either side.
   for (const side of [-1, 1]) {
-    slab(navHeap.raised, [side * (nw / 2 + 0.05), 0, 0.006], [X, Y, Z], [0.05, nh / 2 + 0.03, 0.008]);
-    for (let k = 0; k < 4; k += 1) slab(navHeap.dark, [side * (nw / 2 + 0.04 + 0.012 * (k % 2)), nh * (0.33 - k * 0.22), 0.015], [X, Y, Z], [0.022, 0.018 + 0.01 * (k % 2), 0.003]);
+    const sidePlate = ([x, y, z]) => [x + side * (nw / 2 + 0.050), y, z];
+    pressed(navHeap.raised, chamfer(0.05, nh / 2 + 0.033, 0.012), -0.016, 0.017, 0.009, sidePlate);
+    pressed(navHeap.recess, [[-0.029, -0.12], [0.025, -0.12], [0.025, 0.018], [0.032, 0.033], [0.032, 0.116], [-0.029, 0.116]], 0.016, 0.023, 0.003, sidePlate);
+    for (let k = 0; k < 10; k += 1) cube(navHeap.dark, 0.012 + (k % 3) * 0.004, 0.0025, 0.002, side * (nw / 2 + 0.035 + (k % 3) * 0.018), nh * (0.31 - Math.floor(k / 3) * 0.19), 0.024);
+    for (const y of [-0.123, 0.123]) roundCap(navHeap.chrome, sidePlate([0, y, 0.018]), Z, 0.005);
     const hx = side * (nw / 2 + 0.115);
     bent(navHeap.chrome, [[hx - side * 0.02, nh * 0.3, 0.0], [hx, nh * 0.3, 0.02], [hx, -nh * 0.3, 0.02], [hx - side * 0.02, -nh * 0.3, 0.0]], 0.008, 6);
   }
-  slab(navHeap.raised, [0, nh / 2 + 0.025, 0.006], [X, Y, Z], [nw / 2 + 0.1, 0.025, 0.008]);
-  // The tab under it, and the hood over it reaching toward the pilot, its cheeks down its sides.
-  slab(navHeap.raised, [0, -nh / 2 - 0.035, 0.006], [X, Y, Z], [nw / 2 + 0.1, 0.02, 0.008]);
-  slab(navHeap.raised, [0, -nh / 2 - 0.07, 0.006], [X, Y, Z], [nw * 0.28, 0.03, 0.01]);
-  slab(navHeap.dark, [0, nh / 2 + 0.055, 0.06], [X, unit([0, 1, -0.25]), Z], [nw / 2 + 0.1, 0.008, 0.09]);
+  cube(navHeap.raised, nw + 0.2, 0.045, 0.036, 0, nh / 2 + 0.022, 0);
+  // The lower pull is an opening through its own tab. The four plates leave the opening clear.
+  const pullAt = ([x, y, z]) => [x, y - nh / 2, z];
+  const pull = [
+    [[-0.31, 0], [0.31, 0], [0.301, -0.029], [-0.301, -0.029]],
+    [[-0.135, -0.029], [-0.095, -0.029], [-0.074, -0.059], [-0.064, -0.088], [-0.102, -0.088]],
+    [[0.095, -0.029], [0.135, -0.029], [0.102, -0.088], [0.064, -0.088], [0.074, -0.059]],
+    [[-0.074, -0.059], [0.074, -0.059], [0.102, -0.088], [-0.102, -0.088]],
+  ];
+  pull.forEach((outline) => pressed(navHeap.raised, outline, -0.027, 0.014, 0.005, pullAt));
+  const hoodAt = ([x, d, y]) => [x, nh / 2 + 0.035 - d * 0.11 + y, d + 0.035];
+  pressed(navHeap.raised, chamfer(nw / 2 + 0.109, 0.091, 0.018), -0.008, 0.021, 0.009, hoodAt);
   for (const side of [-1, 1]) {
     const cx = side * (nw / 2 + 0.1);
     const cheek = [[cx, nh / 2 + 0.055, -0.02], [cx, nh / 2 + 0.055, 0.14], [cx, nh * 0.15, 0.02], [cx, nh * 0.15, -0.02]];
     quad(navHeap.dark, cheek, [-side, 0, 0]);
     quad(navHeap.dark, cheek, [side, 0, 0]);
   }
-  mesh(nav, navHeap.dark, s.charcoal);
-  mesh(nav, navHeap.raised, s.raised);
-  mesh(nav, navHeap.chrome, s.chrome);
+  mesh(nav, navHeap.dark, look.shell);
+  mesh(nav, navHeap.raised, look.navMetal);
+  mesh(nav, navHeap.recess, s.raised);
+  mesh(nav, navHeap.chrome, look.edge);
   const navScreen = display(nav, 'razorcrest-nav-screen', nw, nh, 900, 0, 0, 0.003);
   hitBox(nav, '', nw + 0.24, nh + 0.12, 0.2, 0, 0, 0.02);
   // The side panel: two red round lamps, toggles, amber LEDs.
   const sideAt = [navAt[0] - nw / 2 - 0.24, navAt[1] - 0.02, navAt[2] + 0.04];
-  const navSide = faced(zone, 'razorcrest-nav-side', sideAt, unit(sub(eye, sideAt)));
+  const navSide = faced(zone, 'razorcrest-nav-side', sideAt, unit([0.16, 0.55, -0.82]));
+  navSide.rotateZ(-0.04);
   const sideHeap = bin();
   slab(sideHeap, [0, 0, -0.03], [X, Y, Z], [0.08, 0.115, 0.03]);
-  mesh(navSide, sideHeap, s.charcoal);
+  mesh(navSide, sideHeap, look.shell);
   const sidePanel = bin();
   quad(sidePanel, [[-0.07, -0.1, 0.002], [0.07, -0.1, 0.002], [0.07, 0.1, 0.002], [-0.07, 0.1, 0.002]], Z, cellUv('navSide'));
   mesh(navSide, sidePanel, look.panel);
@@ -1071,6 +1158,15 @@ export function build({ zones }) {
     made.position.set((i ? 1 : -1) * 0.028, 0.06, 0.008);
     navSide.add(made);
   });
+  const navKeys = { dark: bin(), edge: bin(), amber: bin() };
+  for (const x of [-0.022, 0.025]) {
+    roundCap(navKeys.dark, [x, -0.028, 0.003], Z, 0.012);
+    rod(navKeys.edge, [x, -0.028, 0.007], [x, -0.019, 0.024], 0.004, 8);
+  }
+  for (let k = 0; k < 5; k += 1) roundCap(navKeys.amber, [(k - 2) * 0.025, -0.074, 0.002], Z, 0.004);
+  mesh(navSide, navKeys.dark, s.charcoal);
+  mesh(navSide, navKeys.edge, look.edge);
+  mesh(navSide, navKeys.amber, s.amberLamp);
 
   // ---- The scope ahead and left, listing the sessions ----
   const scopeAt = FIT.scope.at;
@@ -1083,10 +1179,27 @@ export function build({ zones }) {
     slab(scopeHeap.raised, [0, side * (ch / 2 + 0.018), 0.006], [X, Y, Z], [cw / 2 + 0.03, 0.012, 0.008]);
   }
   slab(scopeHeap.dark, [0, ch / 2 + 0.035, 0.04], [X, unit([0, 1, -0.2]), Z], [cw / 2 + 0.03, 0.006, 0.06]);
-  mesh(scopeGroup, scopeHeap.dark, s.charcoal);
-  mesh(scopeGroup, scopeHeap.raised, s.raised);
+  mesh(scopeGroup, scopeHeap.dark, look.shell);
+  mesh(scopeGroup, scopeHeap.raised, look.seatMetal);
   const scope = display(scopeGroup, 'razorcrest-scope-screen', cw, ch, 1000, 0, 0, 0.003);
   hitBox(scopeGroup, '', cw + 0.08, ch + 0.08, 0.12, 0, 0, 0.02);
+  const dialAt = ([x, y, z]) => [0.94 - x, F + 0.77 + y * 0.88 + z * 0.47, 9.55 + y * 0.47 - z * 0.88];
+  const dialNormal = [0, 0.47, -0.88];
+  pressed(b.wall, chamfer(0.221, 0.09, 0.026), -0.045, 0.006, 0.016, dialAt);
+  const dial = dialAt([-0.101, 0.007, 0.009]);
+  roundCap(b.edge, dial, dialNormal, 0.055);
+  for (let k = 0; k < 12; k += 1) {
+    const a = k * TAU / 12;
+    const at = dialAt([-0.101 + Math.cos(a) * 0.038, 0.007 + Math.sin(a) * 0.038, 0.017]);
+    roundCap(b.dark, at, dialNormal, 0.0027);
+  }
+  rod(b.red, dialAt([-0.102, -0.006, 0.018]), dialAt([-0.12, 0.034, 0.018]), 0.0024, 5);
+  for (let k = 0; k < 7; k += 1) {
+    const x = -0.008 + (k % 4) * 0.038;
+    const y = k > 3 ? -0.032 : 0.042;
+    roundCap(k === 3 ? b.amber : b.red, dialAt([x, y, 0.014]), dialNormal, 0.006);
+    rod(b.pipe, dialAt([x, y - 0.019, 0.01]), dialAt([x, y - 0.016, 0.021]), 0.004, 6);
+  }
 
   // ---- The roof over the front: the round gauges (frame 27) and the row of switches ----
   const roof = faced(zone, 'razorcrest-overhead', GAUGES.at, GAUGES.n);
@@ -1115,109 +1228,142 @@ export function build({ zones }) {
   const sticks = bin();
   for (let k = 0; k < 6; k += 1) rod(sticks, [-0.25 + k * 0.1, 0, 0], [-0.25 + k * 0.1, -0.035, 0], 0.0045, 5);
   mesh(switches, sticks, s.chrome);
+  return { levers, knob, switches, roofLamps, scope, navScreen, redLamps };
+}
 
+function buildSeating(zone, b, look, s) {
   // ---- The seats ----
   pilotSeat(b);
   const helm = part(zone, 'razorcrest-helm', PILOT.eye[0], F, PILOT.eye[2]);
-  hitBox(helm, '', 0.62, 0.7, 0.62, 0, 0.36, -0.05);
-  const rears = FIT.rearSeats.map((at, i) => {
-    rearSeat(b, at, i ? b.grey : b.maroon, !!i);
+  hitBox(helm, '', 0.57, 0.68, 0.55, 0, 0.34, -0.05);
+  hitBox(helm, '', 0.49, 0.47, 0.13, 0, 0.88, -0.33);
+  FIT.rearSeats.forEach((at, i) => {
+    passengerSeat(b, at, i ? b.grey : b.maroon);
     const seat = part(zone, i ? 'razorcrest-seat-starboard' : 'razorcrest-seat-port', at[0], F, at[1]);
     hitBox(seat, '', 0.52, 0.75, 0.5, 0, 0.38, -0.05);
-    return seat;
   });
+  passengerSeat(b, PERCH, b.maroon, true);
+  const perch = part(zone, 'razorcrest-passenger', PERCH[0], F, PERCH[1]);
+  hitBox(perch, '', 0.43, 0.94, 0.35, 0, 0.49, -0.02);
 
   // ---- The pram, empty, floating at the pilot's right (frame 28) ----
-  // A small egg of grey metal: its deep bowl lined in pale padding, the rim, the belly under it,
-  // and the lid of the same metal, a deep hood closed down over most of the bowl, open only at the
-  // front, on a hinge at its aft, outboard edge (frames 25, 28, 29).
   const pram = part(zone, 'razorcrest-pram', ...FIT.pram.at);
   const pr = FIT.pram.across / 2;
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(pr, 22, 10, 0, TAU, Math.PI / 2, Math.PI / 2), s.pramMetal);
-  bowl.scale.y = 0.95;
-  const lining = new THREE.Mesh(new THREE.SphereGeometry(pr * 0.93, 22, 8, 0, TAU, Math.PI / 2, Math.PI / 2), look.lining);
-  lining.scale.y = 0.88;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(pr * 0.97, 0.014, 6, 28), s.pramMetal);
-  rim.rotation.x = Math.PI / 2;
-  const belly = new THREE.Mesh(new THREE.CylinderGeometry(pr * 0.35, pr * 0.5, 0.06, 16), s.grille);
-  belly.position.y = -pr * 0.95 - 0.01;
-  const swing = 0.5;
-  const hinge = new THREE.Group();
-  hinge.position.set(-Math.sin(swing) * pr * 0.97, 0, -Math.cos(swing) * pr * 0.97);
-  hinge.rotation.y = swing;
-  const lidTurn = new THREE.Group();
-  lidTurn.rotation.x = -0.3;
-  hinge.add(lidTurn);
-  const lidCap = new THREE.SphereGeometry(pr, 22, 8, 0, TAU, 0, Math.PI / 2);
-  for (const material of [s.pramMetal, look.lidLining]) {
-    const made = new THREE.Mesh(lidCap, material);
-    made.scale.y = 0.95;
-    made.position.set(0, 0, pr * 0.97);
-    lidTurn.add(made);
+  const cradle = { hull: bin(), lip: bin(), trim: bin(), light: bin() };
+  const shellAt = new THREE.Matrix4().makeScale(1, 0.86, 1.13);
+  const pramHood = new THREE.Matrix4().makeRotationX(-0.83)
+    .multiply(new THREE.Matrix4().makeScale(1, 0.83, 1.09))
+    .setPosition(0, 0.034, -0.044);
+  const shell = (matrix, start, heap, radius) => {
+    const dome = new THREE.SphereGeometry(radius, 24, 10, 0, TAU, start, Math.PI / 2);
+    append(heap, dome, matrix);
+    dome.dispose();
+  };
+  const lining = bin();
+  const lid = bin();
+  shell(shellAt, Math.PI / 2, cradle.hull, pr);
+  shell(shellAt, Math.PI / 2, lining, pr * 0.91);
+  shell(pramHood, 0, cradle.hull, pr * 0.986);
+  shell(pramHood, 0, lid, pr * 0.927);
+  const lip = new THREE.TorusGeometry(pr * 0.95, 0.008, 6, 28);
+  lip.rotateX(Math.PI / 2);
+  append(cradle.lip, lip, shellAt);
+  append(cradle.lip, lip, pramHood);
+  lip.dispose();
+  for (const side of [-1, 1]) {
+    const x = side * (pr - 0.007);
+    rod(cradle.trim, [x, -0.009, -0.078], [x, -0.009, 0.028], 0.014, 8);
+    roundCap(cradle.lip, [x, -0.009, 0.027], Z, 0.01);
+    for (const z of [-0.056, 0.056]) {
+      const y = -0.12;
+      const podX = side * 0.058;
+      const at = ([x, a, b]) => [podX + x, b, z + a];
+      pressed(cradle.trim, chamfer(0.031, 0.044, 0.013), y - 0.038, y + 0.014, 0.009, at);
+      rod(cradle.lip, [podX, y - 0.032, z], [podX, y - 0.043, z], 0.021, 10);
+      roundCap(cradle.light, [podX, y - 0.04, z], [0, -1, 0], 0.009);
+    }
   }
-  // A band of small lamps round the bowl's front.
-  const pramBand = bin();
-  for (let k = 0; k < 6; k += 1) {
-    const a = 0.9 + k * 0.18;
-    cube(pramBand, 0.02, 0.012, 0.006, Math.cos(a) * pr * 0.99, -0.05, Math.sin(a) * pr * 0.99);
+  for (let k = 0; k < 4; k += 1) {
+    const x = (k - 1.5) * 0.019;
+    const z = Math.sqrt(1 - (x / pr) ** 2 - 0.12) * pr * 1.13;
+    cube(cradle.trim, 0.016, 0.009, 0.004, x, -0.043, z);
+    cube(cradle.light, 0.008, 0.004, 0.003, x, -0.043, z + 0.003);
   }
-  pram.add(bowl, lining, rim, belly, hinge);
-  mesh(pram, pramBand, s.amberLamp);
+  mesh(pram, cradle.hull, s.pramMetal);
+  mesh(pram, cradle.lip, look.edge);
+  mesh(pram, cradle.trim, s.raised);
+  mesh(pram, cradle.light, s.amberLamp);
+  mesh(pram, lining, look.lining);
+  mesh(pram, lid, look.lidLining);
+  return pram;
+}
 
-  // ---- The crawlspace hatch beside the seat, and the space under it (frame 43) ----
-  // The hatch's rim and its well down through the floor; its cover stands open, turned up about
-  // its outboard edge.
+function buildServiceRecess(zone, b, look) {
+  // ---- The service recess (generated 01) ----
   const { x0: hx0, x1: hx1, z0: hz0, z1: hz1 } = HATCH;
   for (const z of [hz0, hz1]) cube(b.raised, hx1 - hx0 + 0.06, 0.025, 0.03, (hx0 + hx1) / 2, F + 0.012, z + (z === hz0 ? -0.015 : 0.015));
   for (const x of [hx0, hx1]) cube(b.raised, 0.03, 0.025, hz1 - hz0, x + (x === hx0 ? -0.015 : 0.015), F + 0.012, (hz0 + hz1) / 2);
-  quad(b.dark, [[hx0, SPACE.high, hz0], [hx1, SPACE.high, hz0], [hx1, F, hz0], [hx0, F, hz0]], Z);
-  quad(b.dark, [[hx0, SPACE.high, hz1], [hx1, SPACE.high, hz1], [hx1, F, hz1], [hx0, F, hz1]], [0, 0, -1]);
-  quad(b.dark, [[hx0, SPACE.high, hz0], [hx0, SPACE.high, hz1], [hx0, F, hz1], [hx0, F, hz0]], X);
-  quad(b.dark, [[hx1, SPACE.high, hz0], [hx1, SPACE.high, hz1], [hx1, F, hz1], [hx1, F, hz0]], [-1, 0, 0]);
+  quad(b.service, [[hx0, SPACE.high, hz0], [hx1, SPACE.high, hz0], [hx1, F, hz0], [hx0, F, hz0]], Z);
+  quad(b.service, [[hx0, SPACE.high, hz1], [hx1, SPACE.high, hz1], [hx1, F, hz1], [hx0, F, hz1]], AFT);
+  quad(b.service, [[hx0, SPACE.high, hz0], [hx0, SPACE.high, hz1], [hx0, F, hz1], [hx0, F, hz0]], X);
+  quad(b.service, [[hx1, SPACE.high, hz0], [hx1, SPACE.high, hz1], [hx1, F, hz1], [hx1, F, hz0]], [-1, 0, 0]);
   const crawl = part(zone, 'razorcrest-crawl', hx1, F, (hz0 + hz1) / 2);
   const cover = new THREE.Group();
   crawl.add(cover);
-  const coverHeap = { plate: bin(), rib: bin() };
-  cube(coverHeap.plate, hx1 - hx0 - 0.01, 0.025, hz1 - hz0 - 0.01, -(hx1 - hx0) / 2, 0.0125, 0);
+  const coverHeap = { plate: bin(), rib: bin(), grip: bin() };
+  const coverAt = ([x, z, y]) => [x - (hx1 - hx0) / 2, y, z];
+  pressed(coverHeap.plate, chamfer((hx1 - hx0 - 0.01) / 2, (hz1 - hz0 - 0.01) / 2, 0.042), 0, 0.027, 0.008, coverAt);
   for (let k = 0; k < 3; k += 1) cube(coverHeap.rib, hx1 - hx0 - 0.08, 0.012, 0.03, -(hx1 - hx0) / 2, 0.03, -0.18 + k * 0.18);
-  cube(coverHeap.rib, 0.04, 0.02, 0.14, -(hx1 - hx0) + 0.06, 0.035, 0);
-  mesh(cover, coverHeap.plate, s.charcoal);
-  mesh(cover, coverHeap.rib, s.raised);
+  const pullX = -(hx1 - hx0) + 0.074;
+  bent(coverHeap.grip, [[pullX, 0.032, -0.082], [pullX, 0.059, -0.066], [pullX, 0.059, 0.066], [pullX, 0.032, 0.082]], 0.008, 8);
+  for (const z of [-0.19, 0.19]) rod(coverHeap.rib, [-0.018, 0.027, z - 0.034], [-0.018, 0.027, z + 0.034], 0.015, 10);
+  mesh(cover, coverHeap.plate, look.recess);
+  mesh(cover, coverHeap.rib, look.seatMetal);
+  mesh(cover, coverHeap.grip, look.edge);
   hitBox(crawl, '', hx1 - hx0 + 0.1, 0.25, hz1 - hz0 + 0.1, -(hx1 - hx0) / 2, 0.1, 0);
   // The space: a dark box packed with red cables running fore and aft and looping up toward the
   // hatch, grey conduits and boxes along its walls, white point lamps in rows, a grille.
   const { x0: c0, x1: c1, z0: d0, z1: d1, low, high } = SPACE;
-  quad(b.grille, [[c0, low, d0], [c1, low, d0], [c1, low, d1], [c0, low, d1]], Y);
-  quad(b.dark, [[c1, low, d0], [c1, high, d0], [c1, high, d1], [c1, low, d1]], [-1, 0, 0]);
-  quad(b.dark, [[c0, low, d0], [c0, high, d0], [c0, high, d1], [c0, low, d1]], X);
-  quad(b.dark, [[c0, low, d0], [c1, low, d0], [c1, high, d0], [c0, high, d0]], Z);
-  quad(b.dark, [[c0, low, d1], [c1, low, d1], [c1, high, d1], [c0, high, d1]], [0, 0, -1]);
-  // The cable mass hangs just under the hatch: thick runs fore and aft sagging between their ends,
-  // a few crossing near the eye, more lower down behind them.
-  for (let k = 0; k < 20; k += 1) {
-    const near = k < 12;
-    const x = near ? hx0 - 0.25 + (hx1 - hx0 + 0.5) * hash(k * 3.7 + 1) : c0 + 0.12 + (c1 - c0 - 0.24) * hash(k * 3.7 + 1);
-    const y = near ? high - 0.08 - 0.32 * hash(k * 1.3) : low + 0.3 + (high - low - 0.8) * hash(k * 1.3);
-    const r = near ? 0.03 + 0.025 * hash(k * 2.3) : 0.02 + 0.015 * hash(k * 2.3);
-    const sag = 0.12 + 0.25 * hash(k * 1.9);
-    const mid = (hz0 + hz1) / 2 + 0.3 * (hash(k * 5.3) - 0.5);
-    const cross = k % 4 === 1 ? 0.35 * (hash(k * 7.1) - 0.5) : 0;
-    const swerve = 0.18 * (hash(k * 8.3) - 0.5);
-    bent(b.cable, [[x - cross, y, d0 + 0.02], [x + swerve, y - sag * 0.6, mid - 0.45], [x + cross - swerve, y - sag, mid], [x - 0.05 + cross + swerve, y - sag * 0.6, mid + 0.4], [x - 0.02 + cross, y, d1 - 0.02]], r, 10);
+  quad(b.service, [[c0, low, d0], [c1, low, d0], [c1, low, d1], [c0, low, d1]], Y);
+  quad(b.service, [[c1, low, d0], [c1, high, d0], [c1, high, d1], [c1, low, d1]], [-1, 0, 0]);
+  quad(b.service, [[c0, low, d0], [c0, high, d0], [c0, high, d1], [c0, low, d1]], X);
+  quad(b.service, [[c0, low, d0], [c1, low, d0], [c1, high, d0], [c0, high, d0]], Z);
+  quad(b.service, [[c0, low, d1], [c1, low, d1], [c1, high, d1], [c0, high, d1]], AFT);
+  for (let k = 0; k < 9; k += 1) {
+    const x = hx0 - 0.37 + 0.083 * k;
+    const y = high - 0.28 - 0.22 * hash(k * 1.3);
+    const mid = (hz0 + hz1) / 2;
+    const swap = (k % 3 === 0 ? 0.38 : -0.12) * (1 - k * 0.12);
+    const r = 0.018 + 0.016 * hash(k * 2.3);
+    bent(k % 3 === 0 ? b.cable : b.cableDark,
+      [[x, high - 0.22, d0 + 0.04], [x + 0.03, y - 0.1, mid - 0.57], [x + swap, y - 0.26, mid], [x + swap * 0.83, y - 0.38, mid + 0.32], [x + swap, low + 0.22, d1 - 0.025]], r, 10);
   }
   for (let k = 0; k < 6; k += 1) rod(b.pipe, [c0 + 0.2 + k * 0.24, low + 0.02, d0 + 0.02], [c0 + 0.2 + k * 0.24, low + 0.02, d1 - 0.02], 0.022, 6);
-  for (const [x, z, w, h, d] of [[c1 - 0.15, 8.6, 0.28, 0.45, 0.5], [c1 - 0.12, 10.0, 0.22, 0.6, 0.4], [c0 + 0.2, 9.2, 0.35, 0.35, 0.7], [0.4, d1 - 0.12, 0.6, 0.8, 0.2]]) cube(b.raised, w, h, d, x, low + h / 2, z);
-  cube(b.grille, 0.02, 0.5, 0.6, c1 - 0.01, low + 0.9, 9.5);
-  // The dark conduit along the walls behind the cables, and the round point lamps, each a small
-  // disc facing up toward the hatch in a dim collar.
-  for (let k = 0; k < 3; k += 1) for (const x of [c0 + 0.06, c1 - 0.06]) rod(b.pipe, [x, low + 0.35 + k * 0.4, d0 + 0.02], [x, low + 0.35 + k * 0.4, d1 - 0.02], 0.05, 8);
-  const lamp = (into, x, y, z, r) => {
-    rod(b.dark, [x, y - 0.012, z], [x, y, z], r * 1.8, 12);
-    rod(into, [x, y, z], [x, y + 0.008, z], r, 12);
-  };
-  for (let k = 0; k < 14; k += 1) lamp(k % 5 === 2 ? b.amber : b.white, k % 2 ? c1 - 0.05 : c1 - 0.32, high - 0.15 - 0.6 * hash(k * 4.1), d0 + 0.2 + k * 0.15, 0.016);
-  for (let k = 0; k < 6; k += 1) lamp(b.white, hx0 - 0.15 + k * 0.12, high - 0.5 - 0.2 * hash(k * 2.9), hz0 - 0.1 + k * 0.1, 0.018);
+  for (const [x, z, w, h, d] of [[c1 - 0.15, 8.6, 0.27, 0.45, 0.5], [c1 - 0.12, 10.0, 0.22, 0.6, 0.4], [c0 + 0.2, 9.2, 0.35, 0.35, 0.7], [0.4, d1 - 0.12, 0.6, 0.8, 0.2]]) {
+    cube(b.seatMetal, w, h, d, x, low + h / 2, z);
+    for (let k = 0; k < 5; k += 1) cube(b.grille, w * 0.61, 0.012, 0.011, x, low + h - 0.06 - k * 0.032, z - d / 2);
+  }
+  for (const z of [d0 + 0.24, hz0 - 0.17, hz1 + 0.13]) {
+    const ribAt = ([x, y, d]) => [c1 - x, y, z + d];
+    pressed(b.warmBack, [[0, low], [0.14, low], [0.085, low + 0.28], [0.085, high - 0.16], [0.17, high], [0, high]], -0.038, 0.038, 0.014, ribAt);
+  }
+  for (let k = 0; k < 3; k += 1) for (const x of [c0 + 0.06, c1 - 0.10]) {
+    const y = low + 0.94 + k * 0.125;
+    rod(b.pipe, [x, y, d0 + 0.025], [x, y, d1 - 0.025], 0.03 + k * 0.003, 10);
+    for (const z of [d0 + 0.35, hz0 - 0.05, hz1 + 0.04]) rod(b.edge, [x, y, z - 0.016], [x, y, z + 0.016], 0.037 + k * 0.003, 10);
+  }
+  for (const [x, y, z] of [[c1 - 0.16, high - 0.38, hz0 + 0.12], [c1 - 0.14, high - 0.56, hz1 + 0.13], [hx0 - 0.23, high - 0.61, hz1 - 0.18]]) {
+    const at = [x, y, z];
+    const n = [-1, 0, 0];
+    roundCap(b.raised, at, n, 0.045);
+    roundCap(b.amber, add(at, n, 0.005), n, 0.031);
+    for (const d of [-0.016, 0.016]) rod(b.edge, [x - 0.015, y - 0.029, z + d], [x - 0.015, y + 0.029, z + d], 0.004, 6);
+    glow(zone, '#FFC47E', 0.18, x - 0.02, y, z, 0.34);
+  }
+  return cover;
+}
 
+function buildLadderHead(zone, b) {
   // ---- The ladder's head: the rim round the well, its collar down to the corridor, the grips ----
   for (const z of [W0, W1]) cube(b.raised, 2 * WX + 0.1, 0.03, 0.05, 0, F + 0.015, z + (z === W0 ? -0.025 : 0.025));
   for (const side of [-1, 1]) cube(b.raised, 0.05, 0.03, W1 - W0, side * (WX + 0.025), F + 0.015, WELL.at[1]);
@@ -1237,39 +1383,85 @@ export function build({ zones }) {
   for (let k = 0; k < 4; k += 1) cube(b.raised, 0.4, 0.02, 0.012, 0, F + 0.15 + k * 0.18, BACK + 0.07);
   const grips = part(zone, 'razorcrest-ladder-grips', 0, F, WELL.at[1]);
   hitBox(grips, '', 2 * WX + 0.08, 0.5, W1 - W0, 0, 0.2, 0);
+}
+
+export function build({ zones }) {
+  const zone = zones.cockpit;
+  const s = surfaces();
+  const look = {
+    glass: basic('#9DB0C2', { opacity: 0.05 }),
+    panel: std('#FFFFFF', { rough: 0.6, metal: 0.3, flat: false }),
+    shell: painted((pen, w, h) => wallPlate(pen, w, h, '#45494B'), [128, 128], { rough: 0.76, metal: 0.22, bump: 0.004, metre: true }),
+    edge: std('#646A6D', { rough: 0.63, metal: 0.25, emissive: '#22282B', ei: 0.3 }),
+    seatMetal: painted((pen, w, h) => wallPlate(pen, w, h, '#52565A'), [128, 128], { rough: 0.67, metal: 0.2, bump: 0.003, metre: true }),
+    navMetal: painted((pen, w, h) => wallPlate(pen, w, h, '#444A4E'), [128, 128], { rough: 0.94, metal: 0.16, bump: 0.006, metre: true }),
+    pad: std('#55504C', { rough: 0.91, metal: 0.03, emissive: '#302D2A', ei: 0.24 }),
+    lining: std('#928163', { rough: 0.95, flat: false, side: THREE.BackSide }),
+    lidLining: std('#575250', { rough: 0.88, flat: false, side: THREE.BackSide }),
+    strap: painted((pen, w, h) => {
+      pen.fillStyle = '#888075';
+      pen.fillRect(0, 0, w, h);
+      pen.fillStyle = '#5A544E';
+      for (let y = 0; y < h; y += 4) for (let x = (y % 8) / 2; x < w; x += 4) pen.fillRect(x, y, 2, 3);
+    }, [32, 32], { rough: 0.94, metal: 0, bump: 0.002 }),
+    seam: std('#ADA191', { rough: 0.9 }),
+    silver: std('#A9B0B3', { rough: 0.51, metal: 0.39, flat: false, emissive: '#252B2D' }),
+    cableDark: std('#6C2D25', { rough: 0.77, metal: 0.08, flat: false, emissive: '#3B1B14', ei: 0.64 }),
+    recess: painted((pen, w, h) => wallPlate(pen, w, h, '#584F43'), [128, 128], { rough: 0.78, metal: 0.18, bump: 0.006, metre: true }),
+    warmBack: std('#786B52', { rough: 0.82, emissive: '#594932', ei: 0.55 }),
+  };
+  const { map, glow: emissiveMap } = atlases();
+  look.panel.map = map;
+  look.panel.emissiveMap = emissiveMap;
+  look.panel.emissive = new THREE.Color('#FFFFFF');
+  look.panel.emissiveIntensity = 1;
+  const b = {
+    wall: bin(), dark: bin(), raised: bin(), frame: bin(), deck: bin(), pad: bin(), maroon: bin(), grey: bin(), strap: bin(),
+    chrome: bin(), pipe: bin(), grille: bin(), cable: bin(), panel: bin(), glass: {}, amber: bin(), white: bin(), red: bin(),
+    strip: bin(), edge: bin(), seatMetal: bin(), seam: bin(), cableDark: bin(), service: bin(), warmBack: bin(),
+  };
+
+  buildCanopy(b);
+  const consoles = buildConsoles(zone, b, look, s);
+  const pram = buildSeating(zone, b, look, s);
+  const cover = buildServiceRecess(zone, b, look);
+  buildLadderHead(zone, b);
 
   // ---- Into meshes, one for each material ----
   const panes = new THREE.Group();
   zone.add(panes);
-  const glass = mesh(panes, b.glass, look.glass, 'razorcrest-canopy');
-  glass.userData.outside = 'window';
+  // Give the window pass separate bounds for the side, roof and forward panes.
+  for (const [id, glass] of Object.entries(b.glass)) {
+    mesh(panes, glass, look.glass, `razorcrest-canopy-${id}`).userData.outside = 'window';
+  }
   for (const [into, material] of [
-    [b.wall, s.charcoal], [b.dark, s.charcoal], [b.raised, s.raised], [b.frame, s.frame], [b.deck, s.deck], [b.pad, look.pad], [b.maroon, s.maroon],
-    [b.grey, s.greyPad], [b.strap, s.strapping], [b.chrome, s.chrome], [b.pipe, s.pipe], [b.grille, s.grille], [b.cable, s.cable], [b.panel, look.panel],
-    [b.amber, s.amberLamp], [b.white, s.whiteKey], [b.red, s.redKey], [b.strip, s.whiteStrip],
+    [b.wall, look.shell], [b.dark, s.charcoal], [b.raised, s.raised], [b.frame, s.frame], [b.deck, s.deck], [b.pad, look.pad],
+    [b.maroon, s.maroon], [b.grey, s.greyPad], [b.strap, look.strap], [b.chrome, s.chrome], [b.pipe, s.pipe], [b.grille, s.grille],
+    [b.cable, s.cable], [b.panel, look.panel], [b.amber, s.amberLamp], [b.white, s.whiteKey], [b.red, s.redKey], [b.strip, s.whiteStrip],
+    [b.edge, look.edge], [b.seatMetal, look.seatMetal], [b.seam, look.seam], [b.cableDark, look.cableDark], [b.service, look.recess], [b.warmBack, look.warmBack],
   ]) mesh(zone, into, material);
 
   // ---- Light ----
-  // Two dim lamps: the ceiling's at the back, and the consoles' amber glow at the front.
+  // Two practical pools, with a pale front key to bring out the levers and the seat contours.
   const [backAt, glowAt] = FIT.cockpitLamps;
-  const ceiling = new THREE.PointLight(LAMPS.ceiling, 3.2, 4.6, 1.4);
-  ceiling.position.set(...backAt);
+  const ceiling = new THREE.PointLight('#D9E3E8', 4.3, 4.6, 1.4);
+  ceiling.position.set(backAt[0] + 0.49, backAt[1] - 0.22, backAt[2] + 0.24);
   zone.add(ceiling);
-  const glowColour = new THREE.Color(LAMPS.console).lerp(WHITE, 0.55);        // the consoles' amber, paled so the seat keeps its grey
-  const consoleGlow = new THREE.PointLight(glowColour, 1.1, 3.0, 1.4);
-  consoleGlow.position.set(...glowAt);
+  const glowColour = new THREE.Color(LAMPS.console).lerp(WHITE, 0.77);
+  const consoleGlow = new THREE.PointLight(glowColour, 3.0, 3.7, 1.4);
+  consoleGlow.position.set(glowAt[0] - 0.39, glowAt[1] - 0.20, glowAt[2] - 0.09);
   zone.add(consoleGlow);
 
   TAKEN.out = false;
   const own = {
-    levers, knob, pram, cover, switches, roofLamps, rears, panes, scope, navScreen, redLamps, panel: look.panel,
-    lights: { ceiling: { lamp: ceiling, colour: new THREE.Color(LAMPS.ceiling), power: 3.2 }, glow: { lamp: consoleGlow, colour: glowColour, power: 1.1 } },
-    last: null, now: 0, jumpAt: null, throwing: false, heldTill: -Infinity, angle: LEVER.rest, push: LEVER.rest, flipped: false, shownFlip: null,
+    ...consoles, pram, cover, panes, panel: look.panel,
+    lights: { ceiling: { lamp: ceiling, colour: ceiling.color.clone(), power: ceiling.intensity }, glow: { lamp: consoleGlow, colour: glowColour, power: consoleGlow.intensity } },
+    last: null, now: 0, jumpAt: null, angle: LEVER.rest, push: LEVER.rest, flipped: false, shownFlip: null,
     homeAt: null, homeAway: false, homeCount: 0, shut: false, ball: { u: 0, from: 0, to: 0, at: null, dur: 1, count: 0, spin: 0, settle: null },
   };
-  for (const lever of levers) lever.rotation.x = LEVER.rest;
+  for (const lever of consoles.levers) lever.rotation.x = LEVER.rest;
   cover.rotation.z = OPEN;
-  knob.position.set(...knobAt(0));
+  consoles.knob.position.set(...knobAt(0));
   return own;
 }
 
@@ -1278,6 +1470,13 @@ export function build({ zones }) {
 ///////////////
 
 const GIVE = LEVER.rest + (LEVER.thrown - LEVER.rest) * 0.3;
+const MANEUVER = {
+  lift: 'Engines spooling up',
+  jump: 'In hyperspace',
+  drop: 'Dropping out of hyperspace',
+  land: 'Landing',
+  orbit: 'In orbit',
+};
 
 const rearSeatControl = ([x, z], i) => ({
   id: i ? 'cockpit-seat-starboard' : 'cockpit-seat-port',
@@ -1285,7 +1484,7 @@ const rearSeatControl = ([x, z], i) => ({
   kind: 'seat',
   act: 'sit',
   label: i ? 'Seat behind the pilot, starboard: sit' : 'Seat behind the pilot, port: sit',
-  seat: { eye: [x, F + 1.1, z + 0.02], look: [x * 0.4, F + 0.95, z + 20], stand: [Math.sign(x) * 0.6, F, LADDER.head[2]] },
+  seat: { eye: [x, F + 1.15, z + 0.038], look: [-x * 5.7, F + 1.08, z + 18], stand: [Math.sign(x) * 0.6, F, LADDER.head[2]] },
 });
 
 export const controls = [
@@ -1300,27 +1499,34 @@ export const controls = [
   },
   ...FIT.rearSeats.map(rearSeatControl),
   {
+    id: 'cockpit-passenger',
+    part: 'razorcrest-passenger',
+    kind: 'seat',
+    act: 'sit',
+    label: 'Right-front passenger seat',
+    seat: { eye: [PERCH[0], F + 1.03, PERCH[1] + 0.02], look: [-0.22, F + 1.0, 29.05], stand: [-0.62, F, LADDER.head[2]] },
+  },
+  {
     id: 'cockpit-hyperdrive',
     part: 'razorcrest-hyperdrive',
     kind: 'lever',
     act: 'depart',
+    phase: 'docked',
     label: 'Throttles: take off and jump',
-    seconds: 0.4,
-    // The push only gives: the rest of the throw comes as the ship jumps (idle).
-    move: (p, own) => {
-      if (!own?.levers) return;
-      own.throwing = p < 1;
-      own.heldTill = own.now + 4;
-      own.angle = LEVER.rest + (GIVE - LEVER.rest) * (1 - (1 - p) ** 2);
-      own.levers[2].rotation.x = own.angle;
-    },
+    tip: (own, drive) => `Throttles: ${MANEUVER[drive?.phase]?.toLowerCase() ?? 'take off and jump'}`,
   },
   {
     id: 'cockpit-home',
     part: 'razorcrest-nav',
     kind: 'switch',
     act: 'home',
+    phase: 'orbit',
     label: 'Nav screen: set the course home',
+    tip: (own, drive) => {
+      const phase = drive?.phase;
+      const message = phase === 'orbit' ? 'set the course home' : MANEUVER[phase]?.toLowerCase() ?? 'docked';
+      return `Nav screen: ${message}`;
+    },
     seconds: 0.5,
     move: (p, own, state) => {
       if (!own || !state || state.count === own.homeCount) return;
@@ -1404,9 +1610,8 @@ export function idle(t, own, drive = {}) {
   // forward as the ship lifts and come back as it lands.
   if (phase === 'jump') {
     own.angle = GIVE + (LEVER.thrown - GIVE) * smooth((t - own.jumpAt) / LEVER.swing);
-    own.throwing = false;
-  } else if (!own.throwing) {
-    const want = phase === 'lift' || t < own.heldTill ? GIVE : LEVER.rest;
+  } else {
+    const want = phase === 'lift' ? GIVE : LEVER.rest;
     own.angle += (want - own.angle) * Math.min(1, dt * (phase === 'drop' ? 1.2 : 3));
   }
   own.levers[2].rotation.x = own.angle;
@@ -1446,11 +1651,11 @@ export function idle(t, own, drive = {}) {
   const sky = phase === 'jump' ? shine(p) : { amount: 0, color: LAMPS.jump };
   const blue = BLUE.set(sky.color);
   const { ceiling, glow } = own.lights;
-  ceiling.lamp.color.copy(ceiling.colour).lerp(blue, sky.amount);
-  ceiling.lamp.intensity = ceiling.power * (1 + 1.6 * sky.amount);
+  ceiling.lamp.color.copy(ceiling.colour).lerp(blue, sky.amount * 0.47);
+  ceiling.lamp.intensity = ceiling.power * (1 - 0.16 * sky.amount);
   glow.lamp.color.copy(glow.colour).lerp(blue, sky.amount * 0.7);
-  glow.lamp.intensity = glow.power * (1 + 0.5 * flight + 1.2 * sky.amount);
-  own.panel.emissive.copy(WHITE).lerp(blue, sky.amount * 0.6);
+  glow.lamp.intensity = glow.power * (1 + 0.32 * flight + 0.52 * sky.amount);
+  own.panel.emissive.copy(WHITE).lerp(blue, sky.amount * 0.19);
 
   // The ball knob: on its stalk, or on its way, or hovering over the pram and turning slowly
   // while it is taken; put back, it bobs on its stalk as it settles.

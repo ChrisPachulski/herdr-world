@@ -23,8 +23,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { digest, topicOf, meterOf } from '../world/screen.js';
@@ -469,6 +469,136 @@ function ssh(target, command, timeout = 15000) {
   });
 }
 
+// ---- images in a reply ----
+// An image the owner pastes or drops into a reply is written to a file on the machine its agent
+// runs on, and the file's path goes into the reply: Claude Code attaches an image whose path is
+// pasted into its prompt, and Codex opens one with its view_image tool. The files are kept under
+// the home folder there (PASTES), away from any project, and cleared out after PASTE_DAYS.
+export const IMAGE = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+export const PASTE_MAX = 10 * 1024 * 1024;           // bytes in one image
+export const PASTE_DAYS = 7;
+export const PASTE_NAME = /^paste-\d{8}-\d{6}-[0-9a-f]{6}\.(png|jpg|gif|webp)$/;
+const PASTES = ['.cache', 'herdr-world', 'pastes'];
+
+// What an image's first bytes say it is, whatever the browser called it, or null for anything else.
+export function sniff(bytes) {
+  const at = (from, to) => bytes.subarray(from, to).toString('latin1');
+  if (bytes.length >= 8 && at(0, 8) === '\x89PNG\r\n\x1a\n') return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 6 && (at(0, 6) === 'GIF87a' || at(0, 6) === 'GIF89a')) return 'image/gif';
+  if (bytes.length >= 12 && at(0, 4) === 'RIFF' && at(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+// A pasted image's file name: when it came, to the second, and six random hex digits.
+export function pasteName(type, when = new Date(), salt = crypto.randomBytes(3).toString('hex')) {
+  const two = (n) => String(n).padStart(2, '0');
+  const day = `${when.getFullYear()}${two(when.getMonth() + 1)}${two(when.getDate())}`;
+  const time = `${two(when.getHours())}${two(when.getMinutes())}${two(when.getSeconds())}`;
+  return `paste-${day}-${time}-${salt}.${IMAGE[type]}`;
+}
+
+// Keep an image on this machine in `folder`, first clearing out pastes older than PASTE_DAYS.
+// Gives the file's full path.
+export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTES), now = Date.now()) {
+  mkdirSync(folder, { recursive: true });
+  for (const entry of readdirSync(folder)) {
+    if (!PASTE_NAME.test(entry)) continue;
+    const file = path.join(folder, entry);
+    try {
+      if (now - statSync(file).mtimeMs > PASTE_DAYS * 86400000) unlinkSync(file);
+    } catch {
+      // gone already, or not ours to remove: it is left
+    }
+  }
+  const file = path.join(folder, name);
+  writeFileSync(file, bytes);
+  return file;
+}
+
+// Run a command over ssh with `bytes` on its standard input.
+function sshWrite(target, command, bytes, timeout = 60000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    let said = '';
+    const timer = setTimeout(() => child.kill(), timeout);
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.stderr.on('data', (chunk) => (said += chunk));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(out);
+      else reject(new Error((said.trim().split('\n').pop() || (signal ? 'no answer in time' : `ssh ended with ${code}`)).slice(0, 300)));
+    });
+    child.stdin.end(bytes);
+  });
+}
+
+// Leave an image on the machine `machine`: on this one directly, on another over ssh to the target
+// Herdr reaches it by. Gives the file's full path there.
+async function storePaste(machine, bytes, name) {
+  if (machine.source.kind === 'local') return keepPaste(bytes, name);
+  if (machine.source.kind !== 'remote' || !machine.source.target) throw new Error(`${machine.name} cannot be reached to leave the image there.`);
+  // find's -mtime +6 matches files a full seven days old or more.
+  const command = `d="$HOME/${PASTES.join('/')}"; mkdir -p "$d" && { find "$d" -type f -name 'paste-*' -mtime +${PASTE_DAYS - 1} -delete 2>/dev/null; cat > "$d/${name}"; } && printf '%s\\n' "$d/${name}"`;
+  const out = (await sshWrite(machine.source.target, command, bytes)).trim().split('\n').pop();
+  if (!out || !out.endsWith(`/${name}`)) throw new Error(`${machine.name} did not say where it put the image.`);
+  return out;
+}
+
+// The body of a request as bytes, or null when it runs past `max`.
+async function bytesOf(req, max) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+// POST /api/attach?machine=&pane=, the image itself as the body: kept on that agent's machine,
+// and its path given back for the reply.
+async function attach(req, res, url) {
+  const type = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (req.method !== 'POST' || !ORIGINS.has(req.headers.origin)) {
+    send(res, 403, { error: 'Not allowed.' });
+    return;
+  }
+  if (!IMAGE[type]) {
+    send(res, 415, { error: 'Only PNG, JPEG, GIF and WebP images can be sent.' });
+    return;
+  }
+  const { machine, agent } = find(url.searchParams.get('machine'), url.searchParams.get('pane'));
+  if (!agent) {
+    send(res, 404, { error: 'That agent is no longer there.' });
+    return;
+  }
+  const bytes = await bytesOf(req, PASTE_MAX);
+  if (!bytes) {
+    send(res, 413, { error: `That image is over ${PASTE_MAX / 1024 / 1024} MB.` });
+    return;
+  }
+  const kind = sniff(bytes);
+  if (!kind) {
+    send(res, 415, { error: 'That file is not a PNG, JPEG, GIF or WebP image.' });
+    return;
+  }
+  try {
+    const where = await storePaste(machine, bytes, pasteName(kind));
+    console.log(`kept a pasted image for ${machine.id}/${agent.pane} at ${where} (${bytes.length} bytes)`);
+    send(res, 200, { ok: true, path: where });
+  } catch (error) {
+    console.log(`FAILED: a pasted image for ${machine.id}/${agent.pane} was not kept: ${error.message}`);
+    send(res, 502, { error: `The image could not be left on ${machine.name}: ${error.message}` });
+  }
+}
+
 // Whether a machine's spaces are berthed by a bridge of its own that this one can reach.
 function ownBridge(machine) {
   return machine.bridge === true && machine.source.kind === 'remote' && Boolean(machine.source.target);
@@ -748,6 +878,17 @@ function entryOf(machine, snapshot, agent, tab, now, fresh) {
   return entry;
 }
 
+// How long a machine that answered stays as it was through bad answers. A busy Herdr now and then
+// answers a snapshot with nothing ("Unexpected end of JSON input") or not in time; on 2026-11-27,
+// with the Mac's load past 100, that came every few minutes for 11 to 88 s at a time. Each bad
+// answer emptied the machine of its spaces, and anyone in orbit round one was told it was gone.
+// Past FLAKE ms without a good answer the machine goes offline as before.
+export const FLAKE = 60000;
+export function failed(machine, error, now, rate) {
+  if (machine.online && now - (machine.lastSeen ?? 0) < FLAKE) return { nextPoll: now + (machine.source?.kind === 'local' ? rate.local : rate.remote) };
+  return { online: false, error, workspaces: [], nextPoll: now + rate.retry };
+}
+
 async function poll(machine) {
   machine.busy = true;
   const now = Date.now();
@@ -775,10 +916,7 @@ async function poll(machine) {
     machine.error = null;
     machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
   } catch (error) {
-    machine.online = false;
-    machine.error = reason(error);
-    machine.workspaces = [];
-    machine.nextPoll = now + pace().retry;
+    Object.assign(machine, failed(machine, reason(error), now, pace()));
   }
   machine.busy = false;
   publish();
@@ -1080,6 +1218,10 @@ async function api(req, res, url) {
     } catch (error) {
       send(res, 502, { error: reason(error) });
     }
+    return;
+  }
+  if (url.pathname === '/api/attach') {
+    await attach(req, res, url);
     return;
   }
   if (req.method !== 'POST' || !ORIGINS.has(req.headers.origin) || !(req.headers['content-type'] || '').startsWith('application/json')) {

@@ -16,24 +16,25 @@
 // and how the rooms, built at true size, line up with the hull, built at a quarter of it. It is
 // flown from the captain's chair: the ship lifts away level on its two nacelle flames and cruises
 // in the series' deep blue space, seen through the bridge's window (interior.flight).
-import { build as hull, engines } from './dodgers/hull.js';
+import { build as hull } from './dodgers/hull.js';
 import { rooms } from './stock.js';
-import { HULL, PADS, PORCH, HELM, BUDGET, VIEWSCREEN } from './dodgers/plan.js';
+import { INTERIOR, PIECES, PADS, HELM, VIEWSCREEN } from './dodgers/plan.js';
 import { PAL, PAINT } from './dodgers/kit.js';
 import * as transporter from './dodgers/beam.js';
 import * as bridge from './dodgers/cockpit.js';
 import * as consoles from './dodgers/panel.js';
 import * as decks from './dodgers/decks.js';
 import * as chambers from './dodgers/chambers.js';
-import { create as cruise } from './dodgers/flight.js';
+import * as flight from './dodgers/flight.js';
 
 // Every part of the inside, built in this order: the console builds into the bridge's zone.
+const part = (name, piece) => [name, { ...piece, ...PIECES[name] }];
 const inside = rooms([
-  ['bridge', bridge],
-  ['console', consoles],
-  ['decks', decks],
-  ['chambers', chambers],
-], { climb: 0.45, eye: 1.7, hull: HULL, pads: PADS, porch: PORCH, budget: BUDGET });
+  part('bridge', bridge),
+  part('console', consoles),
+  part('decks', decks),
+  part('chambers', chambers),
+], INTERIOR);
 
 export default {
   id: 'dodgers',
@@ -58,12 +59,10 @@ export default {
     helm: { at: HELM.eye },
     door: { at: PADS.room.at },
     reveal: false,
-    flight: { view: 'windows', create: cruise, dip: 0.1 },
+    flight: { view: 'windows', create: flight.create, burn: flight.burn, orbitPose: flight.orbitPose, dip: 0.1 },
     monitor: { at: VIEWSCREEN.at, reach: 6 },
   },
-  // The nacelles burn with what the ship is doing; then the inside.
   idle(t, parts, fittings, inner, drive = {}) {
-    engines(parts, drive, t);
     inside.idle(t, inner, drive);
   },
 };

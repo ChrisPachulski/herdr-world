@@ -1,14 +1,9 @@
 // The smuggling holds: two compartments hidden under the deck of the ring corridor, forward of the
 // cockpit's tube (plan.js, LAYOUT.smuggling), each under a wide deck plate that looks like any other
-// (frames 21 to 24). Worked, the two plates rise together a little and tilt up at a shallow angle on
-// their hinges by the inner wall, and the compartments show, their rims lit from below by lamp
-// strips under the deck and a group of round lamps on the inner wall: spice crates in the aft one,
-// a blaster with its kit in the forward one. Each is deep enough to stand in with head and
-// shoulders above the deck, as the crew do in the film. Pointing into an open compartment steps
-// down into it, and pointing at its rim from below climbs back out (act 'go'). Down in one, the
-// owner can crouch to hide (act 'sit'): the plates are pulled shut overhead and it goes dark but for
-// its lamps and the corridor's light in the slits round the plate; standing up pushes them open
-// again. While the plates are up the feet keep off their holes.
+// (frames 22 to 24). Each plate lifts and tilts on its hinge, revealing an under-deck strip lamp:
+// spice crates in the aft bay, a blaster with its kit in the forward one. Pointing into an open
+// compartment steps down into it with a low eye. Pointing at its rim climbs back out. Hiding
+// pulls its plate shut and dims its lamps, and standing up opens it again.
 //
 // This file lays the corridor's deck over that stretch itself, with the plates let into it, so
 // the deck and the plates match (ringDeckUV). The walls and the ceiling over it are the corridor's.
@@ -16,10 +11,10 @@
 // Everything is in the room's coordinates (plan.js): metres at true size, the corridor's deck at
 // y = 0, the saucer's middle at the origin, bearings atan2(x, z).
 import { surfaces } from './kit.js';
-import { ringDeckUV } from './ramp.js';
-import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
+import { ringDeckMaterial, ringDeckUV } from './ramp.js';
+import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { within } from '../../floorplan.js';
-import { RING, ring, SMUGGLING, PLATES, SMUGGLING_FLOOR, plateSpot, compartmentFloor, downAt, upAt, hideAt } from './plan.js';
+import { RING, ring, SMUGGLING, SMUGGLING_BAYS, PLATES, SMUGGLING_FLOOR, plateSpot, compartmentFloor, downAt, upAt, hideAt } from './plan.js';
 
 // The measures are plan.js's (SMUGGLING); how the plates move is this file's.
 const FROM = SMUGGLING.from;                        // the stretch of deck this file lays, aft end
@@ -68,7 +63,7 @@ function crateSide(paint, mark) {
       if (hash(i + 9) > 0.5) pen.fillRect(x, 41, 9, 3);
     }
     pen.fillRect(20, 56, 70, 4);
-    pen.fillStyle = '#C9A227';
+    pen.fillStyle = '#6D6552';
     pen.beginPath();
     pen.moveTo(w - 6, h - 30);
     pen.lineTo(w - 6, h - 6);
@@ -114,8 +109,7 @@ function holdWall() {
   });
 }
 
-// The plate's underside: bare grey steel with a cross of stiffeners stencilled on and a warning
-// band along its free edge, so it reads lifted against the dark hole (21).
+// The plate's underside: grey steel with recessed stiffeners and a polished free edge (22).
 function plateUnder() {
   return canvasTex(128, 96, (pen, w, h) => {
     pen.fillStyle = '#73777B';
@@ -127,15 +121,8 @@ function plateUnder() {
       pen.fillStyle = i % 3 ? 'rgba(34,36,39,0.24)' : 'rgba(194,198,201,0.19)';
       pen.fillRect(w * hash(i + 8), h * hash(i + 110), 2 + 6 * hash(i + 6), 1);
     }
-    pen.fillStyle = '#C9A227';
-    for (let x = -h; x < w; x += 16) {
-      pen.beginPath();
-      pen.moveTo(x, h);
-      pen.lineTo(x + 8, h);
-      pen.lineTo(x + 16, h - 8);
-      pen.lineTo(x + 8, h - 8);
-      pen.fill();
-    }
+    pen.fillStyle = '#9A9992';
+    pen.fillRect(0, h - 5, w, 2);
   });
 }
 
@@ -158,7 +145,7 @@ function heap(parent) {
       if (!piles.has(material)) piles.set(material, []);
       piles.get(material).push(piece);
     },
-    done() {
+    done(name = '') {
       for (const [material, pieces] of piles) {
         const count = pieces.reduce((sum, piece) => sum + piece.attributes.position.count, 0);
         const mapped = pieces.every((piece) => piece.attributes.uv);
@@ -177,7 +164,9 @@ function heap(parent) {
         geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
         geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
         if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        parent.add(new THREE.Mesh(geometry, material));
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.name = name;
+        parent.add(mesh);
       }
     },
   };
@@ -186,8 +175,28 @@ function heap(parent) {
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const ROUND = new THREE.CylinderGeometry(1, 1, 1, 10);
 const FINE = new THREE.CylinderGeometry(1, 1, 1, 6);
-const RIM = new THREE.RingGeometry(0.6, 1, 12);
 const DISC = new THREE.CircleGeometry(1, 10);
+const CYL_SHELL = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+const HATCH_COAMING = new THREE.LatheGeometry([
+  [0.427, -0.015], [0.435, 0.031], [0.414, 0.076], [0.376, 0.076], [0.344, 0.042],
+].map(([r, depth]) => new THREE.Vector2(r, depth)), 18).rotateX(Math.PI / 2);
+const PORTS = Array.from({ length: 7 }, (_, i) => {
+  const angle = (i - 3) * 0.47;
+  return [0.274 * Math.sin(angle), 0.274 * Math.cos(angle)];
+});
+const hatchFace = new THREE.Shape();
+hatchFace.absarc(0, 0, 0.367, 0, 2 * Math.PI, false);
+for (const [x, y] of PORTS) {
+  const cut = new THREE.Path();
+  cut.absarc(x, y, 0.044, 0, 2 * Math.PI, true);
+  hatchFace.holes.push(cut);
+}
+const HATCH_FACE = new THREE.ShapeGeometry(hatchFace, 4);
+const FLAT_HATCH = new THREE.CircleGeometry(0.367, 18);
+const PORT_SEAT = new THREE.LatheGeometry([[0.062, -0.013], [0.052, 0.037], [0.042, -0.024]]
+  .map(([r, y]) => new THREE.Vector2(r, y)), 8).rotateX(Math.PI / 2);
+const PORT_RIM = new THREE.RingGeometry(0.046, 0.054, 8);
+const PORT_GLASS = new THREE.ConeGeometry(1, 1, 8, 1, true).rotateX(Math.PI / 2);
 
 // A blaster pistol lying on its side, its barrel along +x: a heavy pistol with a long barrel, a
 // flared muzzle, a sight on top and the grip raked back. Built at the origin, then put by `at`.
@@ -233,9 +242,50 @@ const WELL = (() => {
   box.dispose();
   return geometry;
 })();
+const THROAT = WELL.clone();
+for (const name of ['position', 'normal', 'uv']) {
+  const attribute = THROAT.attributes[name];
+  const { array, itemSize } = attribute;
+  const walls = [...array.slice(0, 12 * itemSize), ...array.slice(18 * itemSize)];
+  THROAT.setAttribute(name, new THREE.Float32BufferAttribute(walls, itemSize));
+}
+
+function chamberShoulders([cx, cz], [hx, hz]) {
+  const rectangle = (x, z, u, v) => [[x - u, z - v], [x + u, z - v], [x + u, z + v], [x - u, z + v]];
+  const flat = ([x, z]) => new THREE.Vector2(x, z);
+  const shape = new THREE.Shape(rectangle(cx, cz, hx, hz).map(flat));
+  shape.holes.push(new THREE.Path(rectangle(0, 0, ALONG / 2 + 0.006, ACROSS / 2 + 0.006).map(flat)));
+  return new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2);
+}
+
+function compartmentHatch(pile, m, x, y, z, deep) {
+  pile.put(m.tin, HATCH_COAMING, [x, y, z]);
+  pile.put(m.case, deep ? HATCH_FACE : FLAT_HATCH, [x, y, z + 0.021]);
+  pile.put(m.socket, CUBE, [x, y - 0.07, z + 0.036], [0, 0, 0], [0.093, 0.145, 0.033]);
+  pile.put(m.steel, CUBE, [x, y - 0.07, z + 0.062], [0, 0, 0], [0.135, 0.025, 0.025]);
+  for (const side of [-1, 1]) {
+    pile.put(m.rim, CUBE, [x + side * 0.232, y - 0.096, z + 0.055], [0, 0, side * 0.16], [0.07, 0.168, 0.05]);
+    pile.put(m.tin, FINE, [x + side * 0.21, y - 0.242, z + 0.035], [Math.PI / 2, 0, 0], [0.022, 0.042, 0.022]);
+  }
+  for (const offset of [-0.052, -0.026, 0, 0.026, 0.052]) {
+    pile.put(m.socket, CUBE, [x + offset, y - 0.217, z + 0.025], [0, 0, 0], [0.012, 0.065, 0.016]);
+  }
+  for (const [u, v] of PORTS) {
+    if (deep) {
+      pile.put(m.tin, PORT_SEAT, [x + u, y + v, z + 0.034]);
+      pile.put(m.glass, PORT_GLASS, [x + u, y + v, z + 0.011], [0, 0, 0], [0.043, 0.043, 0.017]);
+    } else {
+      pile.put(m.socket, DISC, [x + u, y + v, z + 0.027], [0, 0, 0], [0.046, 0.046, 1]);
+    }
+    pile.put(m.ring, PORT_RIM, [x + u, y + v, z + (deep ? 0.071 : 0.045)]);
+  }
+  for (const side of [-1, 1]) {
+    pile.put(m.rib, CUBE, [x + side * 0.395, y - 0.025, z + 0.043], [0, 0, side * 0.12], [0.061, 0.143, 0.061]);
+  }
+}
 
 // A smooth deck plate sits between the slotted grilles (21, 22).
-function plateTop() {
+function plateTop(plate) {
   const [a, b] = [ALONG / 2 - SLIT, ACROSS / 2 - SLIT];
   const corners = [[-a, b], [a, b], [a, -b], [-a, -b]];
   const position = [];
@@ -243,7 +293,7 @@ function plateTop() {
   for (const k of [0, 1, 2, 0, 2, 3]) {
     const [u, v] = corners[k];
     position.push(u, 0, v + ACROSS / 2);
-    uv.push(u / ALONG + 0.5, v / ACROSS + 0.5);
+    uv.push(...ringDeckUV(...spot(plate, u, v)));
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
@@ -256,8 +306,7 @@ export function build({ zones }) {
   const zone = zones.ring;
   const shared = surfaces();
   const m = {
-    deck: shared.grating,
-    plate: std('#FFFFFF', { rough: 0.62, metal: 0.33 }),
+    deck: ringDeckMaterial(),
     under: std('#C7C6C2', { rough: 0.74, metal: 0.24, emissive: '#777C83', ei: 0.09 }),
     edge: std('#96989A', { rough: 0.62, metal: 0.35 }),
     rim: shared.frame.clone(),
@@ -265,7 +314,7 @@ export function build({ zones }) {
     rib: std('#55585D', { rough: 0.7, metal: 0.4 }),
     olive: std('#B1AC9E', { rough: 0.75, metal: 0.15 }),
     rust: std('#ABA29A', { rough: 0.75, metal: 0.15 }),
-    case: std('#666965', { rough: 0.69, metal: 0.12 }),
+    case: std('#A3AAA8', { rough: 0.71, metal: 0.12 }),
     tin: std('#8A8C8E', { rough: 0.5, metal: 0.6 }),
     spice: std('#82929D', { rough: 0.6, metal: 0.1 }),
     cloth: std('#5A2721', { rough: 1 }),
@@ -275,30 +324,17 @@ export function build({ zones }) {
     cell: std('#9A9DA2', { rough: 0.4, metal: 0.6 }),
     cap: std('#B5552F', { rough: 0.6 }),
     cable: std('#1A1A1C', { rough: 0.7 }),
-    strip: basic('#8795A6'),
-    ring: basic('#C6D2B1'),
+    strip: basic('#D4DBE2'),
+    ring: std('#B8AB65', { rough: 0.44, metal: 0.32, emissive: '#8D804F', ei: 0.36 }),
+    glass: std('#50616A', { rough: 0.18, metal: 0.26, emissive: '#3A555E', ei: 0.2, flat: false }),
     socket: std('#1E1F21', { rough: 0.6, metal: 0.3 }),
     slit: basic('#FFF1D6', { opacity: 0, additive: true }),
     hit: new THREE.MeshBasicMaterial({ visible: false }),
   };
   m.under.map = plateUnder();
   m.under.emissiveMap = m.under.map;
-  m.plate.map = canvasTex(192, 128, (pen, w, h) => {
-    pen.fillStyle = '#53575D';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#686D73';
-    pen.fillRect(5, 5, w - 10, h - 10);
-    for (let i = 0; i < 150; i += 1) {
-      pen.fillStyle = i % 3 ? 'rgba(38,41,44,0.12)' : 'rgba(193,197,198,0.15)';
-      pen.fillRect(w * hash(i + 22), h * hash(i + 104), 1 + 9 * hash(i + 42), 1);
-    }
-    pen.fillStyle = '#393C40';
-    pen.fillRect(w * 0.34, h * 0.12, w * 0.32, h * 0.066);
-    pen.fillStyle = '#808991';
-    pen.fillRect(w * 0.36, h * 0.121, w * 0.28, h * 0.025);
-  });
-  m.olive.map = crateSide('#5F6343', '#E2DCC4');
-  m.rust.map = crateSide('#7A4B2E', '#EDE2C8');
+  m.olive.map = crateSide('#737C7D', '#B2B6B4');
+  m.rust.map = crateSide('#656D70', '#A7AEAE');
   m.hold.map = holdWall();
   // What goes dark down in a compartment once the plates are shut over the owner: the corridor's
   // lamps light everything under the deck as well, so the walls and the cargo are dimmed instead.
@@ -335,41 +371,76 @@ export function build({ zones }) {
     frame.rotation.y = plate.bearing;
     zone.add(frame);
     const pile = heap(frame);
+    const { centre, half, tank } = SMUGGLING_BAYS[plate.id];
+    const [bx, bz] = centre;
+    const [hx, hz] = half;
+    const wide = plate.id === 'aft';
+    const upper = wide ? -0.14 : 0;
     // The compartment: four walls and a floor seen from inside, ribbed down its long sides and
     // across its floor, a steel lip round its mouth and a tab at each corner the plate rests on.
-    pile.put(m.hold, WELL, [0, -DEEP / 2, 0], [0, 0, 0], [ALONG + 0.012, DEEP, ACROSS + 0.012]);
+    const room = heap(frame);
+    room.put(m.hold, WELL, [bx, (upper - DEEP) / 2, bz], [0, 0, 0], [hx * 2, DEEP + upper, hz * 2]);
+    if (wide) {
+      pile.put(m.rib, chamberShoulders(centre, half), [0, upper, 0]);
+      pile.put(m.hold, THROAT, [0, upper / 2, 0], [0, 0, 0], [ALONG + 0.012, -upper, ACROSS + 0.012]);
+    }
+    room.done(`falcon-smuggling-bay-${plate.id}`);
     for (const side of [-1, 1]) {
-      for (const k of [-0.36, 0, 0.36]) pile.put(m.rib, CUBE, [k, -DEEP / 2, side * (ACROSS / 2 - 0.015)], [0, 0, 0], [0.05, DEEP, 0.03]);
-      pile.put(m.rib, CUBE, [0, -DEEP * 0.45, side * (ACROSS / 2 - 0.02)], [0, 0, 0], [ALONG, 0.05, 0.03]);
+      for (const k of [-0.55, 0.55]) pile.put(m.rib, CUBE, [bx + k, (upper - DEEP) / 2, bz + side * (hz - 0.015)], [0, 0, 0], [0.05, DEEP + upper, 0.03]);
+      pile.put(m.rib, CUBE, [bx, -DEEP * 0.45, bz + side * (hz - 0.02)], [0, 0, 0], [hx * 2, 0.05, 0.03]);
       for (const end of [-1, 1]) pile.put(m.rim, CUBE, [end * (ALONG / 2 - 0.05), -0.06, side * (ACROSS / 2 - 0.05)], [0, 0, 0], [0.1, 0.03, 0.1]);
-      pile.put(m.rim, CUBE, [0, -0.022, side * (ACROSS / 2 - 0.009)], [0, 0, 0], [ALONG, 0.036, 0.016]);
-      pile.put(m.rim, CUBE, [side * (ALONG / 2 - 0.009), -0.022, 0], [0, 0, 0], [0.016, 0.036, ACROSS]);
-      // The rim lit from below: a lamp strip under the lip down each long side and across each end,
-      // shining up the walls to the mouth (22, 24).
-      pile.put(m.strip, CUBE, [0, -0.088, side * (ACROSS / 2 - 0.022)], [0, 0, 0], [ALONG - 0.16, 0.011, 0.012]);
-      pile.put(m.strip, CUBE, [side * (ALONG / 2 - 0.022), -0.088, 0], [0, 0, 0], [0.012, 0.011, ACROSS - 0.16]);
+      pile.put(m.rim, CUBE, [0, -0.022, side * (ACROSS / 2 - 0.005)], [0, 0, 0], [ALONG + 0.018, 0.036, 0.034]);
+      pile.put(m.rim, CUBE, [side * (ALONG / 2 - 0.005), -0.022, 0], [0, 0, 0], [0.034, 0.036, ACROSS + 0.018]);
     }
     for (const k of [-0.25, 0.25]) pile.put(m.rib, CUBE, [0, -DEEP + 0.01, k], [0, 0, 0], [ALONG, 0.02, 0.05]);
-    // Pipes along the inner wall, a conduit along the outer one with its junction box, and the group
-    // of three round lamps on the inner wall (23).
-    for (const [y, r] of [[-0.42, 0.03], [-0.52, 0.022]]) pile.put(m.steel, ROUND, [0, y, -ACROSS / 2 + 0.06], [0, 0, Math.PI / 2], [r, ALONG - 0.02, r]);
-    pile.put(m.cable, ROUND, [0, -1.15, ACROSS / 2 - 0.05], [0, 0, Math.PI / 2], [0.02, ALONG - 0.02, 0.02]);
-    pile.put(m.rim, CUBE, [-0.05, -1.12, ACROSS / 2 - 0.06], [0, 0, 0], [0.16, 0.16, 0.08]);
-    pile.put(m.cap, CUBE, [-0.05, -1.07, ACROSS / 2 - 0.105], [0, 0, 0], [0.03, 0.03, 0.01]);
-    pile.put(m.rim, CUBE, [-0.32, -0.3, -ACROSS / 2 + 0.012], [0, 0, 0], [0.5, 0.16, 0.012]);
-    for (const k of [-1, 0, 1]) {
-      pile.put(m.socket, DISC, [-0.32 + k * 0.15, -0.3, -ACROSS / 2 + 0.02], [0, 0, 0], [0.055, 0.055, 1]);
-      pile.put(m.ring, RIM, [-0.32 + k * 0.15, -0.3, -ACROSS / 2 + 0.022], [0, 0, 0], [0.055, 0.055, 1]);
+    // Raised service runs and the small, warm portholes on the circular hatch (23, 24).
+    for (const [y, r, offset] of [[-0.265, 0.029, 0.15], [-0.376, 0.02, 0.098]]) {
+      const z = bz - hz + offset;
+      pile.put(m.steel, CYL_SHELL, [bx, y, z], [0, 0, Math.PI / 2], [r, hx * 1.89, r]);
+      for (const k of [-0.41, 0.46]) pile.put(m.tin, FINE, [bx + k, y, z], [0, 0, Math.PI / 2], [r * 1.45, 0.044, r * 1.45]);
     }
+    if (wide) {
+      const z = bz - hz + 0.11;
+      const x = bx - 0.77;
+      pile.put(m.cable, FINE, [x, -0.56, z], [0, 0, 0], [0.026, 0.36, 0.026]);
+      pile.put(m.cable, FINE, [x + 0.095, -0.408, z], [0, 0, 1.08], [0.026, 0.22, 0.026]);
+      pile.put(m.tin, CUBE, [x, -0.752, z - 0.01], [0, 0, 0], [0.098, 0.072, 0.063]);
+      for (const [i, offset] of [0, 0.079, 0.14].entries()) {
+        const run = new THREE.CatmullRomCurve3([
+          [bx - hx + 0.10, -0.24 - offset * 0.52, z + 0.16 + offset],
+          [bx - 0.57, -0.25 - offset * 0.52, z + 0.12 + offset],
+          [bx - 0.29, -0.29 - offset * 0.52, z + 0.025 + offset],
+          [bx + 0.52, -0.29 - offset * 0.52, z + 0.025 + offset],
+          [bx + 0.72, -0.43 - offset * 0.52, z + offset],
+          [bx + 0.72, -0.68 - offset * 0.52, z + offset],
+        ].map((p) => new THREE.Vector3(...p)));
+        pile.put(i === 1 ? m.tin : m.cable, new THREE.TubeGeometry(run, 7, 0.017, 4, false), [0, 0, 0]);
+      }
+    }
+    const wall = bz + hz;
+    pile.put(m.cable, ROUND, [bx, -1.15, wall - 0.04], [0, 0, Math.PI / 2], [0.02, 2 * hx - 0.07, 0.02]);
+    pile.put(m.rim, CUBE, [bx - 0.05, -1.12, wall - 0.06], [0, 0, 0], [0.16, 0.16, 0.08]);
+    pile.put(m.cap, CUBE, [bx - 0.05, -1.07, wall - 0.105], [0, 0, 0], [0.03, 0.03, 0.01]);
+    compartmentHatch(pile, m, bx - 0.17, -0.76, bz - hz + 0.024, wide);
+    pile.put(m.rib, CUBE, [bx, upper - 0.032, bz - hz + 0.24], [0, 0, 0], [0.74, 0.035, 0.095]);
+    pile.put(m.strip, CUBE, [bx, upper - 0.053, bz - hz + 0.24], [0, 0, 0], [0.68, 0.008, 0.067]);
     const floor = -DEEP + 0.02;
     if (plate.holds === 'spice') {
       // Spice: two low stacks against the forward wall, and a pale case against the aft wall.
-      pile.put(m.olive, CUBE, [0.46, floor + 0.2, -0.17], [0, 0.05, 0], [0.4, 0.4, 0.5]);
-      pile.put(m.rust, CUBE, [0.46, floor + 0.2, 0.25], [0, -0.06, 0], [0.38, 0.4, 0.36]);
-      pile.put(m.olive, CUBE, [0.48, floor + 0.55, -0.15], [0, 0.08, 0], [0.32, 0.30, 0.42]);
-      pile.put(m.rust, CUBE, [0.49, floor + 0.51, 0.25], [0, -0.1, 0], [0.31, 0.22, 0.28]);
-      pile.put(m.case, CUBE, [-0.59, floor + 0.13, 0.26], [0, 0.08, 0], [0.24, 0.26, 0.33]);
-      pile.put(m.rim, CUBE, [-0.59, floor + 0.265, 0.26], [0, 0.08, 0], [0.18, 0.012, 0.04]);
+      for (const [x, height, z, w, h, d] of [[0.46, 0.20, -0.17, 0.4, 0.4, 0.5], [0.46, 0.20, 0.25, 0.38, 0.4, 0.36],
+        [0.48, 0.54, -0.15, 0.32, 0.28, 0.42], [0.49, 0.51, 0.25, 0.31, 0.22, 0.28], [-0.59, 0.13, 0.26, 0.24, 0.26, 0.33]]) {
+        const y = floor + height;
+        pile.put(m.case, CUBE, [x, y, z], [0, 0, 0], [w, h, d]);
+        pile.put(m.tin, CUBE, [x, y + h * 0.5, z], [0, 0, 0], [w + 0.016, 0.025, d + 0.016]);
+        for (const s of [-1, 1]) {
+          pile.put(m.rim, CUBE, [x - w / 2, y + h * 0.28, z + s * d * 0.29], [0, 0, 0], [0.024, 0.064, 0.039]);
+          pile.put(m.steel, CUBE, [x - w / 2 - 0.011, y + h * 0.26, z + s * d * 0.29], [0, 0, 0], [0.017, 0.032, 0.025]);
+        }
+      }
+      const [x, z] = tank;
+      pile.put(m.tin, ROUND, [x, floor + 0.24, z], [0, 0, 0], [0.16, 0.48, 0.16]);
+      pile.put(m.rib, CYL_SHELL, [x, floor + 0.31, z], [0, 0, 0], [0.166, 0.043, 0.166]);
+      pile.put(m.steel, FINE, [x, floor + 0.48, z], [0, 0, 0], [0.051, 0.04, 0.051]);
       const top = floor + 0.62;
       pile.put(m.tin, ROUND, [0.49, top + 0.04, 0.25], [0, 0, 0], [0.08, 0.08, 0.08]);
       for (let i = 0; i < 7; i += 1) {
@@ -405,8 +476,8 @@ export function build({ zones }) {
     frame.add(slits);
     // What is pointed at: the open mouth from the deck to step down, the rim on the corridor's side
     // from below to climb out, and the compartment below the deck to crouch and hide, the whole of
-    // it, since standing in it the head cannot bow far enough to see its floor. Each is there only
-    // while it can be used.
+    // it down from below the lowered eye, since standing in it the head cannot bow far enough to see
+    // its floor. Each is there only while it can be used.
     const target = (name, size, at, parent = frame) => {
       const hit = new THREE.Mesh(CUBE, m.hit);
       hit.name = name;
@@ -417,7 +488,7 @@ export function build({ zones }) {
     };
     const down = target(`smuggling-down-${plate.id}`, [ALONG - 0.1, 0.3, ACROSS - 0.1], [0, -0.3, 0]);
     const up = target(`smuggling-up-${plate.id}`, [ALONG - 0.2, 0.2, 0.16], [0, -0.05, ACROSS / 2 - 0.06]);
-    const hide = target(`smuggling-hide-${plate.id}`, [ALONG - 0.24, DEEP - 0.25, ACROSS - 0.24], [0, -DEEP + (DEEP - 0.25) / 2, 0]);
+    const hide = target(`smuggling-hide-${plate.id}`, [hx * 2 - 0.24, DEEP - 0.5, hz * 2 - 0.24], [bx, -DEEP + (DEEP - 0.5) / 2, bz]);
     // The plate, on a hinge along its inner edge, a slit short of the hole all round: its top is the
     // deck's, its edges and underside bare steel, stiffened, with a grip to pull it shut from below.
     // It is pointed at by a lid that turns with it, there from the deck and while hiding under it,
@@ -427,7 +498,7 @@ export function build({ zones }) {
     hinge.position.set(0, 0, -ACROSS / 2);
     frame.add(hinge);
     const lid = target(`smuggling-plate-${plate.id}`, [ALONG - SLIT * 2, 0.06, ACROSS - SLIT * 2], [0, -0.02, ACROSS / 2], hinge);
-    hinge.add(new THREE.Mesh(plateTop(), m.plate));
+    hinge.add(new THREE.Mesh(plateTop(plate), m.deck));
     const slab = new THREE.Mesh(CUBE, [m.edge, m.edge, m.edge, m.under, m.edge, m.edge]);
     slab.scale.set(ALONG - SLIT * 2, 0.012, ACROSS - SLIT * 2);
     slab.position.set(0, -0.007, ACROSS / 2);
@@ -442,65 +513,55 @@ export function build({ zones }) {
     grip.scale.set(0.2, 0.025, 0.03);
     grip.position.set(-0.2, -0.036, ACROSS / 2 + 0.1);
     hinge.add(grip);
-    plates.push({ ...plate, hinge, lid, down, up, hide, slits, click: 0, holed: false });
+    plates.push({ ...plate, hinge, lid, down, up, hide, slits, click: 0, holed: false, open: 0, target: false });
   }
 
-  // The compartments' light: one, in the compartment the owner is in or the aft one, showing only
-  // while the plates are up or the owner is down in one; and a soft glow over each lit rim.
+  // The compartments share one point light, placed beneath the active bay's strip fixture.
   const light = new THREE.PointLight('#DAD4BF', 0, 2.25, 1.6);
   light.position.set(...ring(MID, RC, -0.9));
   zone.add(light);
-  const halos = PLATES.map((plate) => {
-    const [x, z] = spot(plate, 0, 0);
-    return glow(zone, '#D6C8AC', 0.78, x, -0.38, z, 0);
-  });
   FLOOR.holes.length = 0;
-  const own = { plates, light, halos, feet: null, dims, slit: m.slit, dark: 0, open: 0, target: false, hiding: false, last: null };
-  for (const plate of plates) pose(plate, own);
+  const own = { plates, light, feet: null, dims, slit: m.slit, dark: 0, active: plates[0], hiding: null, last: null };
+  for (const plate of plates) pose(plate, null, null);
   return own;
 }
 
 // Whether the owner's feet are down in a compartment, and which.
 const downIn = (own) => (own?.feet && own.feet.y < BELOW ? own.plates.find((plate) => within(inside(plate), own.feet.x, own.feet.z) || within(plate.hole, own.feet.x, own.feet.z)) ?? null : null);
 
-const standingOnPlate = ({ feet, open, plates }) => feet && feet.y > BELOW && open < 0.01
-  && plates.some((plate) => within(plate.hole, feet.x, feet.z));
+const standingOnPlate = ({ feet }, plate) => feet && feet.y > BELOW
+  && plate.open < 0.01 && within(plate.hole, feet.x, feet.z);
 
-// A plate as far up as the plates are: it rises off its tabs first, then tilts up on its hinge. The
-// ways to climb and to hide are shown only while they can be used: down while the plates are up
-// and the owner is on the deck, up while they are up and the owner stands below, and hiding while
-// the owner is down in this one. The plate itself is pointed at from the deck and while hiding.
-function pose(plate, own) {
-  const rise = Math.min(1, own.open / 0.2);
-  const swing = ease(Math.max(0, (own.open - 0.15) / 0.85));
+// The plate rises off its tabs, then tilts. Each interaction follows its own opening.
+function pose(plate, here, hiding) {
+  const rise = Math.min(1, plate.open / 0.2);
+  const swing = ease(Math.max(0, (plate.open - 0.15) / 0.85));
   plate.hinge.position.y = LIFT * rise;
   plate.hinge.rotation.x = -SWING * swing;
-  const below = !!own.feet && own.feet.y < BELOW;
-  const wide = own.open > 0.85;
-  plate.lid.visible = !below || own.hiding;
-  plate.down.visible = wide && !below;
-  plate.up.visible = wide && below && !own.hiding;
-  plate.hide.visible = below && downIn(own) === plate;
+  const wide = plate.open > 0.85;
+  plate.lid.visible = !here || hiding === plate;
+  plate.down.visible = wide && !here;
+  plate.up.visible = wide && here === plate && hiding !== plate;
+  plate.hide.visible = here === plate;
 }
 
-// A click sends both plates the other way, but not up while the owner stands on one, nor down on
-// the owner standing below with head and shoulders through the hole: to be shut in they crouch.
+// Keep the plate still while the owner is on it or walking in the bay underneath.
 function work(own, i, state) {
   const plate = own?.plates?.[i];
   if (!plate || state.count === plate.click) return;
   plate.click = state.count;
-  const feet = own.feet;
-  const standingIn = feet && feet.y < BELOW && !own.hiding && own.target;
-  if (!standingOnPlate(own) && !standingIn) own.target = !own.target;
+  if (standingOnPlate(own, plate) || (downIn(own) === plate && !own.hiding && plate.target)) return;
+  plate.target = !plate.target;
+  own.active = plate;
 }
 
-// What a plate is called, from where the owner is and which way the plates are.
-function plateTip(own) {
-  if (!own?.plates) return 'Loose deck plates: lift';
-  const up = own.target || own.open > 0.5;
-  if (downIn(own)) return up ? 'Deck plates: crouch down to pull them shut over you' : 'Deck plates: push them open';
-  if (standingOnPlate(own)) return 'Step off the deck plate to lift it';
-  return up ? 'Deck plates: drop them shut' : 'Loose deck plates: lift';
+function plateTip(own, i) {
+  const plate = own?.plates?.[i];
+  if (!plate) return 'Loose deck plate: lift';
+  const up = plate.target || plate.open > 0.5;
+  if (downIn(own) === plate) return up ? 'Deck plate: crouch to pull it shut' : 'Deck plate: push it open';
+  if (standingOnPlate(own, plate)) return 'Step off the deck plate to lift it';
+  return up ? 'Deck plate: drop it shut' : 'Loose deck plate: lift';
 }
 
 export const controls = PLATES.flatMap((plate, i) => [
@@ -508,8 +569,8 @@ export const controls = PLATES.flatMap((plate, i) => [
     id: `smuggling-${plate.id}`,
     part: `smuggling-plate-${plate.id}`,
     kind: 'panel',
-    label: 'Loose deck plates: lift',
-    tip: plateTip,
+    label: 'Loose deck plate: lift',
+    tip: (own) => plateTip(own, i),
     seconds: 0.4,
     move: (p, own, state) => work(own, i, state),
   },
@@ -534,46 +595,41 @@ export const controls = PLATES.flatMap((plate, i) => [
     part: `smuggling-hide-${plate.id}`,
     kind: 'seat',
     act: 'sit',
-    label: 'Crouch down and hide, the plates pulled shut over you',
+    label: 'Crouch down and hide under the deck plate',
     seat: { ...hideAt(plate), stand: downAt(plate) },
   },
 ]);
 
-// Every frame: the plates go the way they were last sent; crouching to hide shuts them and standing
-// up again opens them; while they are up, or going up, the feet keep off their holes; the ways to
-// climb and hide are shown as they can be used; the lamps come up with the plates and with the
-// owner below; and down in a compartment with the plates shut it is dark but for its lamps and the
-// slits.
+// Hiding shuts the active plate. Standing up opens it again and restores the exit.
 export function idle(t, own, drive = {}) {
   if (!own?.plates) return;
   own.feet = drive.feet ?? null;
   const step = own.last === null ? 0 : Math.min(0.1, Math.max(0, t - own.last));
   own.last = t;
   const here = downIn(own);
-  const hiding = !!drive.seated && !!here;
-  if (hiding && !own.hiding) own.target = false;
-  if (!hiding && own.hiding) own.target = true;
+  const hiding = drive.seated ? here : null;
+  if (own.hiding && own.hiding !== hiding) own.hiding.target = true;
+  if (hiding && own.hiding !== hiding) hiding.target = false;
   own.hiding = hiding;
-  own.open = Math.min(1, Math.max(0, own.open + (own.target ? 1 : -1) * (step / SECONDS)));
-  const up = own.target || own.open > 0.01;
   for (const plate of own.plates) {
+    plate.open = Math.min(1, Math.max(0, plate.open + (plate.target ? 1 : -1) * (step / SECONDS)));
+    const up = plate.target || plate.open > 0.01;
     if (up !== plate.holed) {
       if (up) FLOOR.holes.push(plate.hole);
       else FLOOR.holes.splice(FLOOR.holes.indexOf(plate.hole), 1);
       plate.holed = up;
     }
-    pose(plate, own);
+    pose(plate, here, hiding);
   }
-  const lit = here ?? own.plates[0];
+  const lit = here ?? own.active;
   const [x, z] = spot(lit, -0.36, 0.25);
   own.light.position.set(x, -0.41, z);
-  const shut = here ? 1 - Math.min(1, own.open * 4) : 0;
+  const shut = here ? 1 - Math.min(1, here.open * 4) : 0;
   own.dark += (shut - own.dark) * 0.15;
   const k = 1 - 0.8 * own.dark;
   for (const { material, base } of own.dims) material.color.copy(base).multiplyScalar(k);
   own.slit.opacity = 0.5 * own.dark;
   for (const plate of own.plates) plate.slits.visible = plate === here && own.dark > 0.02;
-  const on = Math.max(Math.min(1, own.open * 2), here ? 1 : 0);
-  own.light.intensity = (0.57 + 0.68 * own.dark) * on * (0.97 + 0.03 * Math.sin(t * 7.3));
-  for (const halo of own.halos) halo.material.opacity = 0.035 * Math.min(1, own.open * 2) * (1 - own.dark);
+  const on = here ? 1 : Math.min(1, lit.open * 2);
+  own.light.intensity = (1.16 + 0.52 * own.dark) * on * (0.97 + 0.03 * Math.sin(t * 7.3));
 }

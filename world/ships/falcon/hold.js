@@ -17,7 +17,8 @@
 //   build({ zones, mats, parts })   builds into zones.hold and returns what idle moves
 //   controls                        the controls in it
 //   idle(t, own, drive, all)        every frame aboard
-import { bin, block, cushion, fiveLamps, hash, lampFlicker, padHoop, quad, ribbedHose, soilAtFloor, surfaces } from './kit.js';
+import { bin, block, cushion, hash, lampFlicker, quad, ribbedHose, soilAtFloor, surfaces } from './kit.js';
+import { lensBank, paddedArch } from './ramp.js';
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
 import { HOLD, STATION_CHAIR, COUCH_SEAT, HOLD_FOOTPRINT } from './plan.js';
 
@@ -37,7 +38,7 @@ const C1 = TABLE_FACE + COUCH.half;
 // table's middle. A piece steps from a cell to the cells beside it round its ring, or in and out
 // across the rings; the middle touches all twelve of the inner ring.
 const FACE = HOLD.table.r;                          // the board's radius
-const RINGS = [0, 0.19, 0.36, 0.52];                // the radii the cells are bounded by, out to the rim of keys
+const RINGS = [0, 0.16, 0.31, 0.465];               // the radii the cells are bounded by, out to the rim of keys
 const TOP = 0.772;                                  // the board's face over the deck
 const cellAt = (c) => {
   if (c === 0) return [0, 0];
@@ -74,14 +75,14 @@ const KINDS = [
 ];
 // The owner starts with the four pieces nearest the couch, the ship across the board.
 const PIECES = [
-  { name: 'Kintan strider', kind: 0, side: 0, cell: 15, ink: '#8E9A3C' },
-  { name: 'Ghhhk', kind: 1, side: 0, cell: 14, ink: '#6E8A3E' },
-  { name: 'Houjix', kind: 2, side: 0, cell: 16, ink: '#A8903E' },
-  { name: "K'lor'slug", kind: 3, side: 0, cell: 17, ink: '#6E4C74' },
-  { name: 'Mantellian savrip', kind: 0, side: 1, cell: 21, ink: '#7A8A48' },
-  { name: 'Grimtaash', kind: 1, side: 1, cell: 22, ink: '#5C4A66' },
-  { name: "Ng'ok", kind: 2, side: 1, cell: 20, ink: '#9A8A42' },
-  { name: 'Monnok', kind: 3, side: 1, cell: 23, ink: '#58703E' },
+  { name: 'Kintan strider', kind: 0, side: 0, cell: 15, ink: '#BCA462' },
+  { name: 'Ghhhk', kind: 1, side: 0, cell: 14, ink: '#8C9555' },
+  { name: 'Houjix', kind: 2, side: 0, cell: 16, ink: '#9B865F' },
+  { name: "K'lor'slug", kind: 3, side: 0, cell: 17, ink: '#A85356' },
+  { name: 'Mantellian savrip', kind: 0, side: 1, cell: 21, ink: '#9A6F62' },
+  { name: 'Grimtaash', kind: 1, side: 1, cell: 22, ink: '#9A97AF' },
+  { name: "Ng'ok", kind: 2, side: 1, cell: 20, ink: '#86948B' },
+  { name: 'Monnok', kind: 3, side: 1, cell: 23, ink: '#B69877' },
 ];
 const SIDE_INK = ['#2C8FA8', '#B87428'];            // the colours of moves on the board
 const ON_BOARD = TOP + 0.004;                       // the height a piece stands at on the board
@@ -431,7 +432,7 @@ function consoleFace(pen, w, h) {
 // The engineering station's panel (31): black, lined in thin tan, with rows of white, orange and
 // purple lamps, purple and white squares, two round lamps, a white strip of dials, a recess for
 // the screen of sessions and a place for the round scope. The canvas is 2 m by 0.94 m.
-const STATION = { w: 2.0, h: 0.94, screen: [540, 150, 320, 220], scope: [800, 170] };  // the panel, and the screen's and the scope's places on its canvas, in pixels
+const STATION = { w: 2.0, h: 0.94, screen: [540, 154, 202, 139], scope: [800, 170] };  // the panel and its scope and readout, in pixels
 function stationPanel(pen, w, h) {
   pen.fillStyle = '#08090B';
   pen.fillRect(0, 0, w, h);
@@ -594,9 +595,9 @@ function paintBoard(pen, w, h, game) {
     const pale = cell === 0 ? false : ((cell - 1) % 12 + (cell <= 12 ? 1 : 0)) % 2 === 0;
     const [x, y] = cellAt(cell).map((v) => c + v * scale);
     const lit = pen.createRadialGradient(x, y, 0, x, y, (cell === 0 ? RINGS[1] : 0.13) * scale);
-    lit.addColorStop(0, pale ? '#5E6862' : '#343C42');
-    lit.addColorStop(0.6, pale ? '#46504C' : '#22282C');
-    lit.addColorStop(1, pale ? '#323A38' : '#121518');
+    lit.addColorStop(0, pale ? '#545359' : '#25242A');
+    lit.addColorStop(0.6, pale ? '#47474C' : '#1E1E23');
+    lit.addColorStop(1, pale ? '#38383D' : '#141419');
     cellPath(cell);
     pen.fillStyle = lit;
     pen.fill();
@@ -612,8 +613,8 @@ function paintBoard(pen, w, h, game) {
     if (piece.taken) continue;
     const [x, y] = cellAt(piece.cell).map((v) => c + v * scale);
     const light = pen.createRadialGradient(x, y, 0, x, y, scale * 0.104);
-    light.addColorStop(0, piece.side ? 'rgba(245,171,84,0.57)' : 'rgba(123,214,236,0.57)');
-    light.addColorStop(0.48, piece.side ? 'rgba(220,122,49,0.25)' : 'rgba(68,172,223,0.25)');
+    light.addColorStop(0, piece.side ? 'rgba(245,171,84,0.33)' : 'rgba(123,214,236,0.33)');
+    light.addColorStop(0.48, piece.side ? 'rgba(220,122,49,0.14)' : 'rgba(68,172,223,0.14)');
     light.addColorStop(1, 'rgba(100,145,175,0)');
     pen.fillStyle = light;
     pen.fillRect(x - 0.11 * scale, y - 0.11 * scale, 0.22 * scale, 0.22 * scale);
@@ -624,7 +625,8 @@ function paintBoard(pen, w, h, game) {
   pen.arc(c, c, RINGS[3] * scale + 2, 0, TAU, true);
   pen.fillStyle = '#1C1F22';
   pen.fill();
-  const ink = game.result ? KEY_INK[game.result] : SIDE_INK[game.phase === 'yours' || game.moving?.side === 0 ? 0 : 1];
+  const yours = game.phase === 'yours' || game.moving?.side === 0;
+  const ink = game.result ? KEY_INK[game.result] : yours ? '#42616A' : '#695843';
   for (let i = 0; i < 24; i += 1) {
     const [x, y] = P((RINGS[3] + FACE) / 2, ((i + 0.5) / 24) * TAU);
     pen.fillStyle = i % 2 && !game.result ? '#3A3F44' : ink;
@@ -757,12 +759,13 @@ function dimples(pen, w, h) {
 // and the tint of the projection distinguishes the two sides.
 function creature(index) {
   const shapes = [];
+  let pigment = 0;
   const part = (geometry, x, y, z, sx, sy, sz, rx = 0, rz = 0, ry = 0) => {
     const g = geometry.toNonIndexed();
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
-    shapes.push(g);
+    shapes.push({ geometry: g, pigment });
   };
-  const blob = new THREE.SphereGeometry(1, 9, 7);
+  const blob = new THREE.SphereGeometry(1, 8, 6);
   const hide = blob.clone();
   const skin = hide.attributes.position;
   for (let i = 0; i < skin.count; i += 1) {
@@ -876,10 +879,10 @@ function creature(index) {
     for (let k = 0; k < 4; k += 1) part(blob, 0, 0.085 + k * 0.011, 0.003, 0.018 + k * 0.002, 0.0036, 0.011);
     part(blob, 0, 0.142, -0.004, 0.012, 0.012, 0.012);
     for (const [x, z] of [[0, 0], [-0.01, 0.006], [0.01, 0.006]]) part(horn, x, 0.16, z, 0.003, 0.02, 0.003);
-    for (const s of [-1, 1]) {
-      part(limb, s * 0.012, 0.03, 0, 0.004, 0.065, 0.004, 0, s * 0.18);
-      part(limb, s * 0.026, s > 0 ? 0.14 : 0.075, -0.006, 0.003, 0.06, 0.003, 0, s * (s > 0 ? -0.5 : 0.4));
-    }
+    taper([[-0.009, 0.069, 0.008, 0.006], [-0.025, 0.04, -0.012, 0.004], [-0.024, 0.006, 0.004, 0.004], [-0.029, 0.005, -0.012, 0.002]], 5);
+    taper([[0.009, 0.067, 0.008, 0.006], [0.019, 0.03, 0.037, 0.004], [0.031, 0.008, 0.041, 0.003]], 5);
+    taper([[-0.015, 0.119, 0.005, 0.006], [-0.036, 0.094, 0.006, 0.004], [-0.055, 0.106, -0.023, 0.003]], 5);
+    taper([[0.019, 0.118, 0.004, 0.006], [0.039, 0.138, -0.012, 0.004], [0.035, 0.175, -0.014, 0.004]], 5);
   } else if (index === 6) {
     // Ng'ok: a heavy four-footed beast, a low head with two horns swept forward, a ridge down
     // its back.
@@ -888,7 +891,10 @@ function creature(index) {
     part(blob, 0, 0.088, 0.008, 0.006, 0.01, 0.06);
     for (const s of [-1, 1]) {
       part(horn, s * 0.014, 0.08, -0.064, 0.005, 0.034, 0.005, -1.1, s * -0.4);
-      for (const z of [-0.02, 0.036]) part(limb, s * 0.02, 0.02, z, 0.008, 0.04, 0.008);
+      taper([[s * 0.019, 0.062, -0.017, 0.014], [s * 0.041, 0.036, -0.023 + s * 0.012, 0.009],
+        [s * 0.049, 0.011, -0.047 + s * 0.012, 0.007], [s * 0.05, 0.008, -0.057 + s * 0.012, 0.004]], 5);
+      taper([[s * 0.02, 0.055, 0.038, 0.013], [s * 0.035, 0.028, 0.058, 0.009],
+        [s * 0.037, 0.009, 0.041, 0.007]], 5);
     }
   } else {
     // Monnok: a bulky upright brute, a great head with a crest, thick arms hanging, thick legs.
@@ -910,19 +916,42 @@ function creature(index) {
         [s * 0.052, 0.012, stride + 0.012, 0.008], [s * 0.058, 0.006, stride - 0.007, 0.003]]);
     }
   }
+  const faces = [[0, 0.128, -0.057, 0.01], [0, 0.044, -0.054, 0.01], [0, 0.086, -0.046, 0.022],
+    [0.005, 0.143, -0.029, 0.013], [0.015, 0.084, -0.067, 0.013], [0, 0.145, -0.013, 0.007],
+    [0, 0.069, -0.06, 0.012], [0.01, 0.15, -0.025, 0.011]];
+  const [fx, fy, fz, spread] = faces[index];
+  const detail = new THREE.SphereGeometry(1, 7, 4);
+  for (const side of [-1, 1]) {
+    pigment = -1;
+    part(detail, fx + side * spread, fy, fz, 0.006, 0.0047, 0.0047);
+    pigment = 1;
+    part(detail, fx + side * spread, fy, fz - 0.0033, 0.0025, 0.0024, 0.0018);
+    part(detail, fx + side * spread, fy + 0.006, fz + 0.001, 0.009, 0.004, 0.0048, 0, side * 0.26);
+    if (index === 0 || index === 2 || index === 4 || index === 7) {
+      pigment = -1;
+      part(detail, fx + side * spread * 0.55, fy - 0.009, fz - 0.004, 0.0036, 0.0025, 0.0023);
+      pigment = 1;
+      part(horn, fx + side * spread * 0.91, fy - 0.016, fz - 0.008, 0.0024, 0.009, 0.0028, 0.25, side * 0.34);
+    }
+  }
+  pigment = -1;
+  part(detail, fx, fy - 0.015, fz - (index === 4 ? 0.014 : 0.005), spread * 0.91, 0.0025, 0.0035, 0, -0.09);
+  detail.dispose();
   hide.dispose();
   blob.dispose();
   limb.dispose();
   horn.dispose();
   const scale = [1.17, 1.14, 1.23, 1.17, 1.22, 1.27, 1.25, 1.18][index];
   const normals = [];
-  const count = shapes.reduce((sum, g) => sum + g.attributes.position.count, 0);
+  const count = shapes.reduce((sum, { geometry }) => sum + geometry.attributes.position.count, 0);
   const position = new Float32Array(count * 3);
+  const marks = new Int8Array(count);
   let k = 0;
-  for (const g of shapes) {
+  for (const { geometry: g, pigment } of shapes) {
     g.scale(scale, scale, scale);
     position.set(g.attributes.position.array, k * 3);
     normals.push(...g.attributes.normal.array);
+    marks.fill(pigment, k / 3, (k + g.attributes.position.array.length) / 3);
     k += g.attributes.position.count;
     g.dispose();
   }
@@ -931,8 +960,8 @@ function creature(index) {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   const { ink, side } = PIECES[index];
   const trace = new THREE.Color(side === 0 ? '#52B8DE' : '#EF9A4C');
-  const body = new THREE.Color(ink).lerp(trace, 0.20);
-  const glint = body.clone().lerp(trace, 0.24);
+  const body = new THREE.Color(ink).lerp(trace, 0.09);
+  const glint = body.clone().lerp(trace, 0.12);
   const colours = new Float32Array(position.length);
   const tint = new THREE.Color();
   for (let i = 0; i < position.length; i += 3) {
@@ -941,21 +970,26 @@ function creature(index) {
     const coarse = Math.sin((120 + 39 * grain) * x + (35 + 25 * index) * y);
     const fine = Math.sin((171 + 38 * grain) * z - (117 + 21 * index) * y);
     const mottling = grain === 0 ? coarse * fine : grain === 1 ? Math.abs(coarse) * fine : 0.6 * coarse + 0.4 * fine;
-    const bands = Math.sin(410 * y);
-    tint.copy(body).lerp(trace, 0.12 + 0.055 * bands).multiplyScalar(0.81 + 0.34 * mottling + 0.045 * bands);
+    const mark = marks[i / 3];
+    tint.copy(body).lerp(trace, 0.045).multiplyScalar((0.83 + 0.36 * mottling) * (1 + mark * 0.6));
     tint.toArray(colours, i);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   const hologram = new THREE.MeshStandardMaterial({
-    vertexColors: true, emissive: glint, emissiveIntensity: 0.36, roughness: 0.86, transparent: true, opacity: 0.76,
+    vertexColors: true, emissive: glint, emissiveIntensity: 0.21, roughness: 0.84, transparent: true, opacity: 0.9,
   });
   hologram.onBeforeCompile = (shader) => {
     shader.vertexShader = 'varying vec3 projectionPoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nprojectionPoint = position;');
-    shader.fragmentShader = 'varying vec3 projectionPoint;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.fragmentShader = 'varying vec3 projectionPoint;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec3 grainPoint = projectionPoint * vec3(280.0, 355.0, 320.0);
+      float scales = sin(grainPoint.x + sin(grainPoint.z)) * sin(grainPoint.y + cos(grainPoint.x));
+      float folds = sin(grainPoint.y * 0.29 + sin(grainPoint.z * 0.43) * 2.4 + cos(grainPoint.x * 0.38));
+      diffuseColor.rgb *= 0.75 + 0.20 * smoothstep(-0.5, 0.4, scales) + 0.20 * folds;
+    `).replace('#include <opaque_fragment>', `
       float band = sin(projectionPoint.y * 960.0 + projectionPoint.z * 18.0);
-      diffuseColor.a *= mix(0.84, 1.0, smoothstep(-0.32, 0.4, band));
-      outgoingLight *= 0.92 + 0.09 * smoothstep(0.34, 0.9, band);
+      diffuseColor.a *= mix(0.975, 1.0, smoothstep(-0.32, 0.4, band));
       #include <opaque_fragment>
     `);
   };
@@ -1010,23 +1044,36 @@ export function build({ zones }) {
   const mapped = (map, o = {}) => new THREE.MeshStandardMaterial({ map, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0.15, side: o.side ?? both });
   const mat = {
     deck: mapped(tile(256, 256, deckPlate, 1.15, 0.82), { rough: 0.73, metal: 0.27 }),
-    grating: bumped(tile(256, 256, grating, 0.55), 1.2, { metal: 0.35, rough: 0.6 }),
+    grating: mapped(tile(256, 256, grating, 0.55), { metal: 0.25, rough: 0.69 }),
     dado: mapped(tile(512, 448, machinery, 1.2, DADO), { rough: 0.75, metal: 0.2 }),
     // Over the dado the walls are pipes, hose bundles and black panels to the ceiling, darker than
     // the dado; the pads are only round the doorway's arch (25, 29, 30).
     upper: (() => {
       const made = mapped(tile(512, 448, machinery, 1.2, HIGH - DADO - 0.05, DADO + 0.05), { rough: 0.8, metal: 0.25 });
-      made.color.set('#6A6C70');
+      made.color.set('#99948B');
       return made;
     })(),
     ceiling: mapped(tile(256, 256, ceilingPanels, 1.0), { rough: 0.9 }),
-    alcove: std('#292D33', { rough: 0.82, metal: 0.12, side: both }),
+    alcove: std('#43413F', { rough: 0.82, metal: 0.12, side: both }),
     strip: panel(tile(512, 160, controlStrip, 0.9, 0.28, DADO + 0.03), 0.6, { side: both }),
     seat: bumped(tile(128, 32, seatCushions, 1 / 9, 1), 0.4, { rough: 0.9, metal: 0 }),
-    couch: std('#65676B', { rough: 0.9, flat: false, side: both }),
+    couch: std('#78736D', { rough: 0.9, flat: false, side: both }),
+    upholstery: mapped(canvasTex(96, 96, (pen, w, h) => {
+      pen.fillStyle = '#A29A91';
+      pen.fillRect(0, 0, w, h);
+      const edge = pen.createRadialGradient(w * 0.5, h * 0.48, w * 0.15, w * 0.50, h * 0.50, w * 0.73);
+      edge.addColorStop(0, 'rgba(232,221,204,0.14)');
+      edge.addColorStop(1, 'rgba(45,35,33,0.37)');
+      pen.fillStyle = edge;
+      pen.fillRect(0, 0, w, h);
+      for (let i = 0; i < 470; i += 1) {
+        pen.fillStyle = i % 2 ? 'rgba(62,54,47,0.12)' : 'rgba(227,215,196,0.18)';
+        pen.fillRect(w * hash(i), h * hash(i + 540), 1 + 2 * hash(i + 23), 1);
+      }
+    }), { rough: 0.78, metal: 0 }),
     hoop: shared.cushion,
     lampPanel: shared.lampPanel,
-    doorLamp: basic('#DFE8ED'),
+    doorLamp: shared.doorLamp,
     rail: shared.frame,
     pipe: shared.pipe,
     conduit: shared.conduit,
@@ -1037,7 +1084,7 @@ export function build({ zones }) {
     grey: std('#5E6267', { rough: 0.75, metal: 0.2, side: both }),
     steel: std('#8C9196', { rough: 0.45, metal: 0.5, flat: false, side: both }),
     silver: std('#CDD1D4', { rough: 0.35, metal: 0.25, flat: false }),
-    hose: std('#2C2E31', { rough: 0.65, metal: 0.1, flat: false }),
+    hose: std('#595550', { rough: 0.68, metal: 0.08, flat: false }),
     helmet: std('#D9D5CA', { rough: 0.5, metal: 0.1, flat: false }),
     crate: std('#62665E', { rough: 0.85, side: both }),
     crateEdge: std('#3E423C', { rough: 0.8, metal: 0.2 }),
@@ -1053,6 +1100,9 @@ export function build({ zones }) {
     red: basic('#FF4A2E'),
     amber: basic('#FFA640'),
   };
+  mat.upholsteryWorn = mat.upholstery.clone();
+  mat.upholsteryWorn.color.set('#C4BEB3');
+  mat.upholsteryWorn.roughness = 0.95;
   mat.couchKeys = panel(canvasTex(64, 64, (pen, w, h) => {
     pen.fillStyle = '#0A0A0B';
     pen.fillRect(0, 0, w, h);
@@ -1065,15 +1115,28 @@ export function build({ zones }) {
   const doorLens = std('#3B3D42', { emissive: '#E8F0FF', ei: 1, rough: 0.85 });
 
   // Steel deck between the framed, removable grates and the two flush door sills.
-  const { outline, ringDoors } = HOLD_FOOTPRINT;
+  const { outline, ringDoors, platform } = HOLD_FOOTPRINT;
+  const [px, pz] = platform.at;
+  const [hw, hd] = platform.half;
+  const step = px - hw;
+  const wall = HOLD_FOOTPRINT.x[1];
+  const landing = [[step, pz - hd], [wall, pz - hd], [wall, pz + hd], [step, pz + hd]];
   const flat = (y, material) => {
     const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
+    if (y === 0) shape.holes.push(new THREE.Path(landing.map(([x, z]) => new THREE.Vector2(x === wall ? x - 0.003 : x, -z))));
     add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), material, 0, y, 0);
   };
   flat(0, mat.deck);
   flat(HIGH, mat.ceiling);
-  for (const [x, z, w, d] of [[2.66, 3.19, 1.32, 0.69], [2.99, 4.27, 1.18, 0.84],
-    [2.79, 5.41, 1.3, 0.76], [3.04, 6.18, 1.15, 0.42], [0.07, 6.36, 1.30, 0.58]]) {
+  const raisedDeck = new THREE.PlaneGeometry(wall - step, 2 * hd).rotateX(-Math.PI / 2);
+  add(raisedDeck, mat.deck, (wall + step) / 2, platform.rise, pz);
+  add(new THREE.BoxGeometry(wall - step, platform.rise, 2 * hd), mat.iron, (wall + step) / 2, platform.rise / 2 - 0.006, pz);
+  const nosing = platform.rise - 0.016;
+  add(new THREE.BoxGeometry(0.018, 0.024, 2 * hd), mat.steel, step, nosing, pz);
+  add(new THREE.BoxGeometry(wall - step, 0.024, 0.018), mat.steel, (wall + step) / 2, nosing, pz + hd);
+  for (const [x, z, w, d] of [[2.3, 3.86, 1.25, 0.65], [3.52, 3.86, 1.16, 0.65],
+    [2.3, 4.89, 1.25, 1.33], [3.5, 4.89, 1.12, 1.33], [2.3, 5.97, 1.25, 0.78],
+    [3.47, 5.97, 1.06, 0.78], [-0.04, 7.3, 1.08, 0.46]]) {
     add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat.iron, x, 0.003, z);
     const face = new THREE.PlaneGeometry(w - 0.085, d - 0.085).rotateX(-Math.PI / 2);
     const uv = face.attributes.uv;
@@ -1108,12 +1171,18 @@ export function build({ zones }) {
   for (let i = 0; i < outline.length; i += 1) {
     const a = outline[i];
     const b = outline[(i + 1) % outline.length];
-    const door = ringDoors.find(({ at }) => a[0] === at[0] && b[0] === at[0]);
+    // A ring door stands in this stretch of wall when its middle lies on it.
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dir = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+    const along = ([x, , z]) => (x - a[0]) * dir[0] + (z - a[1]) * dir[1];
+    const door = ringDoors.find(({ at }) => along(at) > 0 && along(at) < long
+      && Math.abs((at[0] - a[0]) * dir[1] - (at[2] - a[1]) * dir[0]) < 1e-3);
     if (door) {
       const half = door.span[0] / 2;
-      const dir = Math.sign(b[1] - a[1]);
-      bulkhead(a, [a[0], door.at[2] - dir * half], i);
-      bulkhead([a[0], door.at[2] + dir * half], b, i + 8);
+      const t = along(door.at);
+      const to = (s) => [a[0] + s * dir[0], a[1] + s * dir[1]];
+      bulkhead(a, to(t - half), i);
+      bulkhead(to(t + half), b, i + 8);
     } else bulkhead(a, b, i);
   }
 
@@ -1123,8 +1192,8 @@ export function build({ zones }) {
     const [x, , z] = door.at;
     const [half, tall] = [door.span[0] / 2, door.span[1]];
     const out = [-Math.sin(door.facing), 0, -Math.cos(door.facing)];
-    const across = [0, 0, 1];
-    const on = (s, y, d = 0) => [x + d * out[0], y, z + s];
+    const across = [Math.cos(door.facing), 0, -Math.sin(door.facing)];
+    const on = (s, y, d = 0) => [x + d * out[0] + s * across[0], y, z + d * out[2] + s * across[2]];
     const rise = tall - half;
     const curve = (r, n) => Array.from({ length: n + 1 }, (_, i) => {
       const a = -Math.PI / 2 + Math.PI * i / n;
@@ -1132,30 +1201,39 @@ export function build({ zones }) {
     });
     const profile = (r) => [[-r, 0], ...curve(r, 14), [r, 0]];
     const rim = profile(half);
-    const seat = profile(half + 0.195);
+    const seat = profile(half + 0.174);
     const metal = bin();
     const back = bin();
     for (let i = 1; i < rim.length; i += 1) {
       const [[a, ya], [b, yb]] = [rim[i - 1], rim[i]];
       const normal = [0, a === b ? 0 : -1, a === b ? -Math.sign(a) : 0];
-      quad(metal, [on(a, ya, -0.12), on(b, yb, -0.12), on(b, yb, 0.14), on(a, ya, 0.14)], normal);
+      quad(metal, [on(a * 1.044, ya, -0.066), on(b * 1.044, yb, -0.066), on(b, yb, 0.058), on(a, ya, 0.058)], normal);
       if (a !== b) quad(metal, [on(a, ya), on(b, yb), on(b, HIGH), on(a, HIGH)], out);
       const [[u, yu], [v, yv]] = seat.slice(i - 1, i + 1);
       quad(back, [on(a, ya, 0.068), on(b, yb, 0.068), on(v, yv, 0.068), on(u, yu, 0.068)], out);
     }
     add(fromBin(metal), mat.beam);
     add(fromBin(back), mat.iron);
-    const hoop = bin();
-    padHoop(hoop, on(0, 0, 0.09), across, out, { half, high: tall, deep: 0.25, thick: 0.16, count: 19 });
-    add(fromBin(hoop), mat.hoop);
+    const arch = { rib: bin(), hose: bin(), cushion: bin() };
+    paddedArch(arch, on(0, 0, 0.17), across, out, { half, high: tall, deep: 0.16, thick: 0.16, count: 19 });
+    add(fromBin(arch.cushion), mat.hoop);
+    add(fromBin(arch.rib), mat.iron);
+    add(fromBin(arch.hose), mat.hose);
     const hose = bin();
-    const edge = [[-1.02, 0.19], ...curve(1.02, 14), [1.02, 0.19]];
-    ribbedHose(hose, edge.map(([s, y]) => on(s, Math.min(y, HIGH - 0.08), 0.12)), 0.039, 0.17, 5);
+    for (const side of [-1, 1]) {
+      ribbedHose(hose, [[0.96, 0.29], [1.02, 0.21], [1.1, 0.17], [1.24, 0.17]]
+        .map(([s, y]) => on(side * s, y, 0.12)), 0.034, 0.12, 5);
+    }
     add(fromBin(hose), mat.hose);
-    const lamps = { panel: bin(), lens: bin() };
-    fiveLamps(lamps, on(0, tall + 0.22, 0.12), across, out);
-    add(fromBin(lamps.panel), mat.lampPanel);
+    const lamps = { lampPanel: bin(), lens: bin() };
+    lensBank(lamps, on(0, tall + 0.23, 0.13), across, [0, 1, 0], out, lamps.lens);
+    add(fromBin(lamps.lampPanel), mat.lampPanel);
     add(fromBin(lamps.lens), mat.doorLamp);
+    const sill = frame(x + out[0] * 0.27, 0, z, Math.atan2(out[0], out[2]));
+    add(new THREE.BoxGeometry(1.52, 0.025, 0.16), mat.iron, 0, 0.01, 0, 0, 0, sill);
+    for (const end of [-0.34, 0.34]) {
+      add(new THREE.BoxGeometry(0.62, 0.010, 0.036), mat.lamp, end, 0.026, -0.023, 0, 0, sill);
+    }
   }
 
   // Ceiling beams and lines across the bay, and the strip fixtures above the stowage racks.
@@ -1166,44 +1244,67 @@ export function build({ zones }) {
   for (const [x, radius, material] of [[2.4, 0.04, mat.pipe], [2.51, 0.025, mat.iron], [3.02, 0.053, mat.hose]]) {
     add(new THREE.CylinderGeometry(radius, radius, 5.14, 8, 1, true), material, x, HIGH - 0.15, 4.6, 0, Math.PI / 2);
   }
+  const services = bin();
+  for (const [x, z, dx] of [[0.36, 7.25, 0.31], [1.24, 6.85, 0.38], [4.21, 6.8, -0.68]]) {
+    ribbedHose(services, [[x + dx, HIGH - 0.11, z - 0.68], [x + 0.52 * dx, HIGH - 0.12, z - 0.06],
+      [x, HIGH - 0.33, z], [x, 1.76, z + 0.22], [x, 1.66, z + 0.28]], 0.038, 0.115, 6);
+  }
+  add(fromBin(services), mat.hose);
   const strip = (x, z, long, wide, lens = mat.lamp) => {
     add(new THREE.BoxGeometry(long + 0.08, 0.07, wide + 0.06), mat.dark, x, HIGH - 0.045, z);
     add(new THREE.BoxGeometry(long, 0.019, wide), lens, x, HIGH - 0.082, z);
   };
   for (const z of [3.19, 3.86, 4.48]) strip(4.0, z, 0.72, 0.16);
-  strip(-0.23, 5.64, 0.7, 0.16, doorLens);
+  strip(-0.23, 6.68, 0.7, 0.16, doorLens);
   strip(2.8, 4.84, 0.8, 0.15);
   strip(1.73, 2.88, 0.78, 0.14);
 
   const warning = new THREE.Mesh(new THREE.SphereGeometry(0.067, 10, 5, 0, TAU, Math.PI / 2, Math.PI / 2), basic('#3A0E0A'));
-  warning.position.set(-0.4, HIGH - 0.05, 5.52);
+  warning.position.set(-0.4, HIGH - 0.05, 6.56);
   zone.add(warning);
 
   // The dejarik table (26, 27, 28): a drum pedestal on a low plinth, a round top with a rolled
-  // silver rim and a row of blue lamps round its side, a little panel of keys on its front, and
+  // silver rim and a row of orange lamps round its side, a little panel of keys on its front, and
   // the chequered board set in the top.
   const [tx, tz] = TABLE_AT;
-  add(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 24), mat.dark, tx, 0.025, tz);
-  add(new THREE.CylinderGeometry(0.4, 0.42, 0.56, 24), mat.grey, tx, 0.33, tz);
-  add(new THREE.CylinderGeometry(0.415, 0.415, 0.06, 24), mat.dark, tx, 0.56, tz);
-  for (let i = 0; i < 16; i += 1) {
-    const [x, z] = pt((i / 16) * TAU, 0.405);
-    add(new THREE.BoxGeometry(0.03, 0.46, 0.02), mat.steel, tx + x, 0.3, tz + z, (i / 16) * TAU);
+  add(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 16), mat.dark, tx, 0.025, tz);
+  add(new THREE.CylinderGeometry(0.4, 0.42, 0.56, 16, 1, true), mat.grey, tx, 0.33, tz);
+  add(new THREE.CylinderGeometry(0.415, 0.415, 0.06, 16, 1, true), mat.dark, tx, 0.56, tz);
+  for (let i = 0; i < 12; i += 1) {
+    const [x, z] = pt((i / 12) * TAU, 0.405);
+    add(new THREE.BoxGeometry(0.03, 0.46, 0.02), mat.steel, tx + x, 0.3, tz + z, (i / 12) * TAU);
   }
-  const rolled = [[0.42, 0.6], [0.62, 0.64], [0.76, 0.68], [0.8, 0.71], [0.805, 0.735], [0.79, 0.76], [0.76, 0.772], [0.7, 0.777], [FACE + 0.005, TOP + 0.004], [FACE + 0.005, TOP - 0.01]];
-  add(turned(tx, tz, rolled, 0, TAU, 48), mat.steel);
+  const radius = HOLD.table.rim;
+  const rolled = [[0.41, 0.56], [0.52, 0.568], [0.586, 0.586], [0.586, 0.608], [0.613, 0.615],
+    [0.613, 0.644], [0.636, 0.652], [0.638, 0.668], [0.625, 0.674], [0.625, 0.725], [radius, 0.733]];
+  const upperLip = [[radius, 0.733], [0.648, 0.744], [0.634, 0.747],
+    [0.607, 0.756], [FACE + 0.005, TOP + 0.004], [FACE + 0.005, TOP - 0.006]];
+  add(turned(tx, tz, rolled, 0, TAU, 32), mat.iron);
+  add(turned(tx, tz, upperLip, 0, TAU, 36), mat.grey);
+  add(turned(tx, tz, [[0.587, 0.597], [0.601, 0.601], [0.601, 0.609]], 0, TAU, 32), mat.steel);
+  for (let i = 0; i < 16; i += 1) {
+    const a = i * TAU / 16;
+    const [x, z] = pt(a, 0.605);
+    add(new THREE.BoxGeometry(0.017, 0.032, 0.015), mat.iron, tx + x, 0.628, tz + z, a);
+  }
   for (let i = 0; i < 28; i += 1) {
     const a = ((i + 0.5) / 28) * TAU;
-    const [x, z] = pt(a, 0.806);
-    add(new THREE.BoxGeometry(0.022, 0.016, 0.01), mat.amber, tx + x, 0.722, tz + z, a);
+    const [x, z] = pt(a, radius - 0.020);
+    const [lx, lz] = pt(a, radius - 0.022);
+    add(new THREE.RingGeometry(0.018, 0.025, 7), mat.steel, tx + x, 0.702, tz + z, a);
+    add(new THREE.CircleGeometry(0.018, 7), mat.amber, tx + lx, 0.702, tz + lz, a);
+    if (i % 4 === 0) {
+      const [ax, az] = pt(a, radius - 0.004);
+      add(new THREE.BoxGeometry(0.044, 0.017, 0.016), mat.dark, tx + ax, 0.652, tz + az, a);
+    }
   }
   {
     const a = TABLE_FACE + Math.PI;
-    const [x, z] = pt(a, 0.79);
-    add(new THREE.BoxGeometry(0.36, 0.06, 0.05), mat.steel, tx + x, 0.705, tz + z, a);
+    const [x, z] = pt(a, radius - 0.016);
+    add(new THREE.BoxGeometry(0.31, 0.036, 0.038), mat.iron, tx + x, 0.666, tz + z, a);
     for (let k = 0; k < 5; k += 1) {
-      const [kx, kz] = pt(a, 0.818);
-      add(new THREE.BoxGeometry(0.03, 0.022, 0.01), k % 2 ? mat.red : mat.amber, tx + kx + (k - 2) * 0.06 * Math.cos(a), 0.708, tz + kz - (k - 2) * 0.06 * Math.sin(a), a);
+      const [kx, kz] = pt(a, radius + 0.007);
+      add(new THREE.BoxGeometry(0.022, 0.013, 0.012), k % 2 ? mat.red : mat.amber, tx + kx + (k - 2) * 0.05 * Math.cos(a), 0.666, tz + kz - (k - 2) * 0.05 * Math.sin(a), a);
     }
   }
   // The board's face, painted again whenever the game changes.
@@ -1228,7 +1329,7 @@ export function build({ zones }) {
     pad.name = `falcon-dejarik-cell-${cell}`;
     zone.add(pad);
   }
-  const rim = new THREE.Mesh(new THREE.RingGeometry(RINGS[3], 0.81, 24, 1).rotateX(-Math.PI / 2), unseen);
+  const rim = new THREE.Mesh(new THREE.RingGeometry(RINGS[3], radius, 24, 1).rotateX(-Math.PI / 2), unseen);
   rim.position.set(tx, TOP + 0.012, tz);
   rim.name = 'falcon-dejarik';
   zone.add(rim);
@@ -1241,7 +1342,7 @@ export function build({ zones }) {
   seat.name = 'falcon-couch';
   zone.add(seat);
   add(turned(tx, tz, [[COUCH.seat, 0.46], [COUCH.seat + 0.1, 1.0]], C0, C1, 32), mat.dark);
-  add(turned(tx, tz, [[COUCH.seat + 0.1, 1.0], [COUCH.seat + 0.1, 1.04], [COUCH.seat + 0.14, 1.075], [COUCH.back, 1.08], [COUCH.alcove, 1.08]], C0, C1, 40), mat.couch);
+  add(turned(tx, tz, [[COUCH.seat + 0.1, 1.0], [COUCH.seat + 0.1, 1.035], [COUCH.seat + 0.14, 1.059], [COUCH.back, 1.064], [COUCH.alcove, 1.067]], C0, C1, 36), mat.couch);
   // The wings at the couch's ends: a dark base, a padded slab rising to the back's height with a
   // rolled top and a padded face toward the seat, sweeping up from the front to the back.
   for (const a of [C0, C1]) {
@@ -1269,18 +1370,34 @@ export function build({ zones }) {
     add(new THREE.BoxGeometry(0.02, 0.077, long - 0.22), mat.dark, fx, 0.412, fz, a);
   }
   const upholstery = bin();
-  const panels = 11;
+  const wornPads = bin();
+  const seams = bin();
+  const panels = 10;
   for (let i = 0; i < panels; i += 1) {
     const a = C0 + (C1 - C0) * (i + 0.5) / panels;
     const across = [Math.cos(a), 0, -Math.sin(a)];
     const away = [Math.sin(a), 0, Math.cos(a)];
     const at = (r, y) => [tx + r * away[0], y, tz + r * away[2]];
-    const lean = 0.021 * Math.sin(i * 1.7);
-    for (const [y, r, h] of [[0.59, 1.287, 0.11], [0.856, 1.344, 0.143]]) {
+    const lean = 0.027 * Math.sin(i * 1.7);
+    const top = 0.868 + lean;
+    const bottom = 0.59 - lean * 0.62;
+    for (const [y, r, h] of [[bottom, 1.30, 0.112], [top, 1.354, 0.151]]) {
       const normal = [-away[0] * 0.973, 0.23, -away[2] * 0.973];
       const back = [away[0] * 0.23, 0.973, away[2] * 0.23];
-      cushion(upholstery, at(r + lean, y + lean * 0.75), [across, back, normal],
-        [0.171 + 0.009 * Math.sin(i * 2.1 + y), h + lean * 0.45, 0.076], true);
+      const axes = [across, back, normal];
+      const w = 0.181 + 0.009 * Math.sin(i * 2.1 + y);
+      cushion((i + Math.round(y * 4)) % 3 === 0 ? wornPads : upholstery, at(r + lean, y), axes,
+        [w, h + lean * 0.36, 0.058 + 0.016 * hash(i * 13 + y)], true);
+      const bend = (u, v) => at(r + lean - 0.052, y).map((p, d) => p + u * across[d] + v * back[d]);
+      for (const side of [-1, 1]) {
+        const stitch = [bend((w - 0.052) * side, -0.7 * h), bend((w - 0.034) * side, -0.46 * h),
+          bend((w - 0.035) * side, 0.52 * h), bend((w - 0.054) * side, 0.75 * h)];
+        for (let j = 1; j < stitch.length; j += 1) {
+          const p = stitch[j - 1], q = stitch[j];
+          const edge = 0.003;
+          quad(seams, [p, q, q.map((v, d) => v + edge * across[d]), p.map((v, d) => v + edge * across[d])], normal);
+        }
+      }
     }
     if (i % 2 === 1) {
       const [x, y, z] = at(1.287, 0.86);
@@ -1289,26 +1406,29 @@ export function build({ zones }) {
       add(new THREE.PlaneGeometry(0.054, 0.082), mat.couchKeys, fx, fy, fz, a + Math.PI);
     }
   }
-  add(fromBin(upholstery), mat.couch);
+  add(fromBin(upholstery), mat.upholstery);
+  add(fromBin(wornPads), mat.upholsteryWorn);
+  add(fromBin(seams), mat.couch);
 
   // The alcove the couch is built into: its curved wall over the couch's back with the control
   // strip along it, two white tube lamps over that, the moulded pads up to a soffit of
   // downlights, and dark machinery over the soffit to the ceiling.
   const [w0, w1] = [C0 - 0.06, C1 + 0.06];
-  const [back0, back1] = [TABLE_FACE - 0.60, TABLE_FACE + 0.62];
-  for (const [a0, a1, top] of [[w0, back0, 1.155], [back0, back1, 1.29], [back1, w1, 1.155]]) {
-    add(arc(tx, tz, COUCH.alcove, COUCH.alcove, a0, a1, 1.075, top, 10, 'inner'), mat.strip);
-    add(arc(tx, tz, COUCH.alcove - 0.02, COUCH.alcove, a0, a1, top, top + 0.017, 10, 'inner top'), mat.rail);
+  const [back0, back1] = [TABLE_FACE - 0.49, TABLE_FACE + 0.51];
+  for (const [a0, a1, top] of [[w0, back0, 1.125], [back0, back1, 1.235], [back1, w1, 1.125]]) {
+    add(arc(tx, tz, COUCH.alcove, COUCH.alcove, a0, a1, 1.065, top, 10, 'inner'), mat.strip);
+    add(arc(tx, tz, COUCH.alcove - 0.018, COUCH.alcove, a0, a1, top, top + 0.012, 10, 'inner top'), mat.rail);
   }
-  add(arc(tx, tz, COUCH.alcove + 0.03, COUCH.alcove + 0.03, back0, back1, 1.39, 2.02, 16, 'inner'), mat.alcove);
-  add(arc(tx, tz, COUCH.alcove - 0.12, COUCH.alcove + 0.03, back0, back1, 2.02, 2.12, 16, 'inner bottom'), mat.beam);
+  // The lamp valance sits above the standing view through the two doorways.
+  add(arc(tx, tz, COUCH.alcove + 0.03, COUCH.alcove + 0.03, back0, back1, 2.14, 2.22, 16, 'inner'), mat.alcove);
+  add(arc(tx, tz, COUCH.alcove - 0.045, COUCH.alcove + 0.03, back0, back1, 2.22, 2.26, 16, 'inner bottom'), mat.beam);
   for (let i = 0; i < 5; i += 1) {
     const a = back0 + (back1 - back0) * (i + 0.5) / 5;
     const [x, z] = pt(a, 1.542);
-    const bay = frame(tx + x, 1.58, tz + z, a + Math.PI);
-    add(new THREE.BoxGeometry(0.38, 0.23, 0.067), mat.beam, 0, 0, 0, 0, 0, bay);
-    for (let j = 0; j < 4; j += 1) add(new THREE.BoxGeometry(0.29, 0.016, 0.012), mat.dark, 0, (j - 1.5) * 0.042, 0.036, 0, 0, bay);
-    if (i % 3 === 1) add(new THREE.BoxGeometry(0.027, 0.016, 0.014), mat.amber, 0.15, 0.09, 0.035, 0, 0, bay);
+    const bay = frame(tx + x, 2.163, tz + z, a + Math.PI);
+    add(new THREE.BoxGeometry(0.29, 0.09, 0.052), mat.beam, 0, 0.018, 0, 0, 0, bay);
+    for (let j = 0; j < 2; j += 1) add(new THREE.BoxGeometry(0.22, 0.012, 0.012), mat.dark, 0, j * 0.034, 0.029, 0, 0, bay);
+    if (i % 3 === 1) add(new THREE.BoxGeometry(0.027, 0.016, 0.014), mat.amber, 0.15, 0.055, 0.035, 0, 0, bay);
   }
   // The two tube lamps (26), along the alcove's wall over the middle of the couch, each in dark
   // end caps on a shared bracket.
@@ -1317,25 +1437,25 @@ export function build({ zones }) {
     const [x, z] = pt(a, COUCH.alcove - 0.08);
     const lamp = new THREE.CylinderGeometry(0.045, 0.045, 0.46, 12);
     lamp.rotateZ(Math.PI / 2);
-    add(lamp, mat.tube, tx + x, 1.68, tz + z, a);
+    add(lamp, mat.tube, tx + x, 2.09, tz + z, a);
     for (const e of [-1, 1]) {
       const cap = new THREE.CylinderGeometry(0.056, 0.056, 0.05, 10);
       cap.rotateZ(Math.PI / 2);
-      add(cap, mat.dark, tx + x + e * 0.25 * Math.cos(a), 1.68, tz + z - e * 0.25 * Math.sin(a), a);
+      add(cap, mat.dark, tx + x + e * 0.25 * Math.cos(a), 2.09, tz + z - e * 0.25 * Math.sin(a), a);
     }
   }
   {
     const [x, z] = pt(TABLE_FACE, COUCH.alcove - 0.04);
-    add(new THREE.BoxGeometry(0.9, 0.05, 0.06), mat.dark, tx + x, 1.68, tz + z, TABLE_FACE);
+    add(new THREE.BoxGeometry(0.9, 0.036, 0.045), mat.dark, tx + x, 2.09, tz + z, TABLE_FACE);
   }
   for (const k of [-1, 0, 1]) {
     const a = TABLE_FACE + k * 0.44;
     const [x, z] = pt(a, COUCH.alcove - 0.09);
-    add(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 12), mat.warm, tx + x, 2.014, tz + z);
+    add(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 12), mat.warm, tx + x, 2.214, tz + z);
   }
 
   // The bench and practice helmet sit by the storage wall.
-  const bench = frame(HOLD.bench.at[0], 0, HOLD.bench.at[1], HOLD.bench.turn);
+  const bench = frame(HOLD.bench.at[0], platform.rise, HOLD.bench.at[1], HOLD.bench.turn);
   add(new THREE.BoxGeometry(0.68, 0.32, 0.52), mat.beam, 0, 0.16, 0, 0, 0, bench);
   add(new THREE.BoxGeometry(0.7, 0.13, 0.54), mat.couch, 0, 0.385, 0, 0, 0, bench);
   add(new THREE.BoxGeometry(0.68, 0.38, 0.19), mat.couch, 0, 0.64, -0.2, 0, 0, bench);
@@ -1412,7 +1532,7 @@ export function build({ zones }) {
   // and green screens, a hood along its back and a filler back to the wall.
   {
     const { at: [cx, cz], turn } = HOLD.console;
-    const cf = frame(cx, 0, cz, turn);
+    const cf = frame(cx, platform.rise, cz, turn);
     add(new THREE.BoxGeometry(1.36, 0.72, 0.5), mat.grey, 0, 0.4, 0, 0, 0, cf);
     add(new THREE.BoxGeometry(1.3, 0.08, 0.44), mat.dark, 0, 0.04, -0.02, 0, 0, cf);
     add(new THREE.BoxGeometry(1.4, 0.04, 0.06), mat.steel, 0, 0.75, 0.24, 0, 0, cf);
@@ -1455,6 +1575,18 @@ export function build({ zones }) {
       for (const y of [0.1, 0.47]) add(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14, 1, true), mat.steel, along, y, 0.34, 0, 0, cf);
       add(new THREE.CylinderGeometry(0.034, 0.034, 0.016, 8), mat.iron, along + 0.08, 0.599, 0.34, 0, 0, cf);
     }
+    const stack = frame(0.30, 0, -0.03, 0.16, 0, cf);
+    add(new THREE.CylinderGeometry(0.25, 0.28, 0.99, 16), mat.grey, 0, 0.52, 0, 0, 0, stack);
+    add(new THREE.CylinderGeometry(0.20, 0.25, 0.18, 16), mat.steel, 0, 1.105, 0, 0, 0, stack);
+    for (const y of [0.08, 0.26, 0.57, 0.98]) {
+      add(new THREE.CylinderGeometry(0.282 - y * 0.028, 0.282 - y * 0.028, 0.043, 16, 1, true), mat.iron, 0, y, 0, 0, 0, stack);
+    }
+    add(new THREE.CylinderGeometry(0.108, 0.116, 0.034, 12).rotateX(Math.PI / 2), mat.steel, 0, 0.78, 0.263, 0, 0, stack);
+    add(new THREE.CircleGeometry(0.092, 12), mat.dark, 0, 0.78, 0.282, 0, 0, stack);
+    for (let i = -2; i <= 2; i += 1) {
+      const y = i * 0.032;
+      add(new THREE.BoxGeometry(1.85 * Math.sqrt(0.087 ** 2 - y ** 2), 0.01, 0.008), mat.iron, 0, 0.78 + y, 0.287, 0, 0, stack);
+    }
   }
 
   // The engineering station (31), set into a bay in the aft bulkhead: the black panel of lamps
@@ -1471,9 +1603,8 @@ export function build({ zones }) {
     add(new THREE.BoxGeometry(0.24, 0.24, 0.019), mat.bronze, x, y, 0.075, 0, 0, st);
     const shroud = new THREE.LatheGeometry([[0.09, 0], [0.115, 0.023], [0.111, 0.076], [0.090, 0.072], [0.079, 0.019]].map(([r, d]) => new THREE.Vector2(r, d)), 20);
     add(shroud.rotateX(Math.PI / 2), mat.iron, x, y, 0.08, 0, 0, st);
-    const glass = new THREE.CylinderGeometry(0.076, 0.076, 0.014, 20);
-    glass.rotateX(Math.PI / 2);
-    add(glass, std('#52666D', { rough: 0.17, metal: 0.27, emissive: '#253B43', ei: 0.54, flat: false }), x, y, 0.091, 0, 0, st);
+    const glass = new THREE.SphereGeometry(1, 16, 6, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.079, 0.079, 0.037);
+    add(glass, std('#93A6A5', { rough: 0.23, metal: 0.16, emissive: '#465E5C', ei: 0.34, flat: false }), x, y, 0.096, 0, 0, st);
     for (const [dx, dy] of [[-0.085, 0.095], [0.085, 0.095], [-0.085, -0.095], [0.085, -0.095]]) add(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 6).rotateX(Math.PI / 2), mat.steel, x + dx, y + dy, 0.13, 0, 0, st);
     const knob = new THREE.CylinderGeometry(0.035, 0.035, 0.06, 12);
     knob.rotateX(Math.PI / 2);
@@ -1513,7 +1644,7 @@ export function build({ zones }) {
   const screenTexture = new THREE.CanvasTexture(screenCanvas);
   screenTexture.colorSpace = THREE.SRGBColorSpace;
   const [dw, dh] = [STATION.screen[2] / 512, STATION.screen[3] / 512];
-  const display = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false }));
+  const display = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), new THREE.MeshBasicMaterial({ map: screenTexture, color: '#607369', toneMapped: false }));
   {
     const [x, y] = panelAt(STATION.screen);
     display.applyMatrix4(frame(x, y, 0.075, 0, 0, st));
@@ -1619,9 +1750,9 @@ export function build({ zones }) {
   // cool by the doorway (it flickers with its strip) and cool white over the shelves.
   let flicker;
   const lamps = [
-    ['#E2E8F6', 3.4, 4.2, [tx + 0.5 * Math.sin(TABLE_FACE), 1.85, tz + 0.5 * Math.cos(TABLE_FACE)]],
+    ['#FFF0DB', 3.0, 4.2, [tx + 0.96 * Math.sin(TABLE_FACE), 1.84, tz + 0.96 * Math.cos(TABLE_FACE)]],
     ['#D2DCEA', 2.4, 3.8, new THREE.Vector3(0, 2.1, 1.1).applyMatrix4(st).toArray()],
-    ['#E2EAF6', 3.2, 4.8, [-0.28, 2.25, 5.67], doorLens],
+    ['#E2EAF6', 3.2, 4.8, [-0.28, 2.25, 6.71], doorLens],
     ['#DCE6F4', 3.6, 4.2, [3.76, 2.24, 4.03]],
   ];
   for (const [colour, power, reach, [x, y, z], lens] of lamps) {
@@ -1954,12 +2085,12 @@ function playTable(t, table) {
   // The banner bobs a little over the board.
   if (table.banner.visible) table.banner.position.y = 1.12 + 0.015 * Math.sin(t * 2);
   // The holograms flicker a little, as projected light does; the chosen piece glows brighter.
-  const flick = 0.77 + 0.045 * Math.sin(t * 23) + (Math.sin(t * 3.1) > 0.97 ? -0.12 : 0);
+  const flick = 0.89 + 0.025 * Math.sin(t * 23) + (Math.sin(t * 3.1) > 0.97 ? -0.04 : 0);
   table.pieces.forEach((entry, i) => {
     entry.hologram.opacity = flick;
-    entry.hologram.emissiveIntensity = i === table.selected ? 0.69 + 0.17 * Math.sin(t * 8) : 0.36;
+    entry.hologram.emissiveIntensity = i === table.selected ? 0.54 + 0.10 * Math.sin(t * 8) : 0.21;
   });
-  table.haze.material.opacity = 0.046 + 0.014 * Math.sin(t * 5.3);
+  table.haze.material.opacity = 0.026 + 0.009 * Math.sin(t * 5.3);
 }
 
 // The remote drifts in slow loops and turns; worked, it fires a little red bolt at the owner's

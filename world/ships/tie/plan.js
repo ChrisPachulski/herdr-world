@@ -1,7 +1,7 @@
 // The TIE fighter's floor plan: the ship's measurements, where the owner stands outside, the
 // doorway at the head of the boarding gantry, the two areas of the inside, and where every fitting
 // of the hull and the cockpit goes. Every file in this folder reads its measurements from here and
-// none changes them; tie.js puts the plan together. design.md, in the ship's working folder, says
+// none changes them; tie.js puts the plan together. design.md beside this file says
 // which frame of the films each number is read from.
 //
 // The hull is built at the TIE/ln's true size (Star Wars: Complete Vehicles: 7.2 m long, 6.7 m
@@ -78,7 +78,7 @@ export const MUZZLES = [-1, 1].map((side) => {
 });
 export const MUZZLE = { r: 0.05, collar: 0.085 };    // a muzzle's bore and the collar round it
 
-// The crown (14): the hatch lid nearly flush, a ring of dark slots round it, and a small raised
+// The crown (16): the hatch lid nearly flush, a ring of dark slots round it, and a small raised
 // panel of ribs on the upper flank either side, toward the after quarter.
 export const CROWN = {
   slots: 12,                                        // how many slots in the ring
@@ -89,7 +89,7 @@ export const CROWN = {
   ribs: { a: 2.05, b: 0.95, w: 0.34, h: 0.24, count: 5 },
 };
 
-// The after face (14): a raised round boss with a six-sided dark opening at its middle, nearly half
+// The after face (16): a raised round boss with a six-sided dark opening at its middle, nearly half
 // its width, and two small red lamps low on the ball under the boss's line. No engine glow is seen
 // from behind in any frame: the lamps are what glows, faintly, in flight.
 export const STERN = {
@@ -100,20 +100,21 @@ export const STERN = {
   lamp: 0.035,                                      // a lamp's radius
 };
 
-// The pylons (02, 07, 14): flat-plated wedges, deep where they leave the ball and tapering hard to
+// The pylons (02, 07, 16): flat-plated wedges, deep where they leave the ball and tapering hard to
 // the wing, low stepped plates on each near the ball and a short round cuff at the wing end.
 export const PYLON = {
   root: [1.50, 0.80],                               // [tall, deep] where it leaves the ball: 60 percent of the ball's height
-  tip: [0.46, 0.40],                                // and where it meets the cuff
+  tip: [0.34, 0.32],                                // the narrow neck where it meets the cuff
   from: 0.98,                                       // x where it leaves the ball's surface (inside the skin)
-  to: WX - PANEL / 2 - 0.30,                        // x where the cuff begins
+  to: 2.71,                                        // x where the full-width cuff begins
   block: { at: 1.58, size: [0.52, 0.12, 0.56] },    // the stepped plates near the ball: their middle's x and the lower one's [x, y, z] size
-  cuff: { r: 0.27, long: 0.30 },                    // the cuff, into the hub
+  cuff: { r: 0.325, long: 0.20 },                   // the cuff's flat, between its bevels
+  shoe: { at: 3.09, size: [0.24, 0.76, 0.70] },    // the larger fitting next to the wing
 };
 
 // The top hatch: the hole in the ball, the lid over it and its hinge along the forward edge, and
 // `open`, the lid's turn about x when open, up and a little forward. LIP is the height of the rim
-// the lid shuts on, on the ball's own curve, so the lid's dome carries the ball's round over the top (14).
+// the lid shuts on, on the ball's own curve (published plans and 03-gap).
 export const HATCH = { hole: 0.45, lid: 0.48, hinge: 0.48, open: 1.75 };
 export const LIP = CY + Math.sqrt(R * R - 0.25);   // on the ball's curve at the collar's 0.5 m, 5.69
 export const FLOOR = CY - 1.10;                     // the cockpit's floor plate, 3.42
@@ -150,7 +151,7 @@ export const ARM = { long: 2.3, outer: [1.08, 2.18], inner: [1.0, 2.1], out: [-1
 // sill box under the platform's forward edge, out of the way of the gantry's roofline. The slot
 // runs from z to z + slot.
 export const DOOR = { z: -4.00, wide: 1.0, high: 2.05, travel: -2.1, slot: 0.10 };
-// What holds the gantry up, as Imperial structure rather than scaffold (32, mood only): two solid
+// What holds the gantry up: two solid
 // panelled piers under the platform's sides, open between them so the ball's after face is seen
 // from astern, and a pair of braces from them under the housing's forward run. A pier is [x, z]
 // of its middle and its half sizes.
@@ -162,21 +163,20 @@ export const LEGS = PIERS.flatMap(({ at: [x, z], half: [, hz] }) => [[x, z - hz]
 // on the berth (no TIE/ln is seen landed in any frame, and it has no legs).
 export const CRADLE = { high: CY - RV, wide: 0.42, long: 2 * TOP + 0.4 };
 
-// When each part of the way in moves as the doors open (ajar 0 shut to 1 open): the arm runs out,
-// its seal lowers onto the hatch rim, the door slides down (fully open before the feet may pass at
-// 0.6, never before the arm is out), and the hatch lid swings up against the arm's front wall.
+// Run out the arm and seat its seal before uncovering the doorway. The same timing in reverse
+// shuts the door and clears the hatch lid before lifting the seal and retracting the arm.
 export const TIMING = {
-  arm: [0.0, 0.45],
-  seal: [0.40, 0.50],
-  door: [0.25, 0.58],
-  lid: [0.45, 0.85],
+  arm: [0.0, 0.31],
+  seal: [0.31, 0.41],
+  door: [0.41, 0.58],
+  lid: [0.41, 0.85],
 };
 
 ///////////////
 // The inside
 ///////////////
 
-// The seat at the helm: the eye 1.05 m over the floor plate and a metre behind the window's plane,
+// The seat at the helm: the eye 1.20 m over the floor plate and 1.22 m behind the window's plane,
 // level with the octagon's middle, looking out through it a little down.
 export const HELM = { eye: [0, CY + 0.10, -0.28], look: [0, CY - 0.55, 20] };
 // Where the ladders set the owner down, and the head of the ladder over the middle of the hatch,
@@ -187,6 +187,7 @@ export const LANDING = {
   top: [0, DECK, -0.02],                            // the ladder's head, over the hatch's middle
   foot: [0, FLOOR, 0.0],                            // its foot
 };
+export const LADDER_APPROACH = -2.15;               // open the interior lid on the approach from the housing
 // The pilot's seat. The ball is too low to stand in, so the climb down the ladder ends in it, and
 // getting up from it on the berth is the climb back up to the arm.
 export const CLIMB_UP = { at: LANDING.arm, from: LANDING.top, facing: 0, seconds: 3.5, how: 'climb' };
@@ -194,7 +195,7 @@ export const PILOT = { eye: HELM.eye, look: HELM.look, helm: true, stand: [0, FL
 // The status display on the pilot's right, low in the forward view, which the room's monitor is.
 export const STATUS = [-0.56, CY - 0.30, 0.30];
 
-// The cockpit's lining (21-25, 35): flat triangular plates between heavy frames, close round the
+// The cockpit's lining (21-25): flat triangular plates between heavy frames, close round the
 // pilot. Rings of eight corners on the sphere of radius RI at the polar angles `rings`, each ring
 // turned half a step (PI / 8) from the one before, so each band between two rings is sixteen
 // triangles, their middles at every PI / 8 of bearing. The first ring's corners are on the strut
@@ -211,7 +212,7 @@ export const LINING = {
 export const SEAT = { top: FLOOR + 0.44, z: -0.42, wide: 0.48, back: CY - 0.18 };
 // The rear hatch on the after wall (24): its middle, its opening and the rim of segmented bolted
 // plates round it out to the lining's last ring.
-export const REAR = { at: [0, CY, -RI * Math.cos(Math.asin(0.46 / RI))], r: 0.34, rim: 0.12, plates: 10 };
+export const REAR = { at: [0, CY, -RI * Math.cos(Math.asin(0.46 / RI))], r: 0.34, rim: 0.12 };
 // Fittings on the lining, each on the plate whose middle is at (a, b); no two share a plate.
 //   GLYPHS     black triangular panels low on both walls, lit with red glyphs (21-25); each is its
 //              plate, inset, `seed` picking its glyphs (bars, crosses, L shapes)
@@ -230,7 +231,7 @@ export const GLYPHS = [
   { a: 1.53, b: 5 * STEP, seed: 1 }, { a: 2.02, b: 5 * STEP, seed: 2 }, { a: 1.53, b: 6 * STEP, seed: 3 },
   { a: 1.53, b: -5 * STEP, seed: 4 }, { a: 2.02, b: -5 * STEP, seed: 5 }, { a: 1.53, b: -6 * STEP, seed: 6 },
 ];
-export const CANISTERS = [-1, 1].map((side) => ({ a: 2.02, b: side * 2 * STEP, count: 5, r: 0.032, long: 0.24, to: { a: 1.53, b: side * 4 * STEP } }));
+export const CANISTERS = [-1, 1].map((side) => ({ a: 2.02, b: side * 2 * STEP, count: 5, r: 0.032, long: 0.24 }));
 export const PANES = [{ a: 2.48, b: STEP }, { a: 2.48, b: -STEP }, { a: 2.48, b: 3 * STEP }, { a: 2.48, b: -3 * STEP }];
 export const LAMPS = [{ a: 2.48, b: 4 * STEP, color: '#FF2A1C' }, { a: 2.48, b: -4 * STEP, color: '#FFF0A8' }];
 export const GAUGES = [-1, 1].map((side) => ({ a: 2.02, b: side * 3 * STEP, r: 0.06, studs: { a: 2.02, b: side * 4 * STEP, count: 4 } }));
@@ -241,8 +242,8 @@ export const STALK = { box: [0.07, 0.11, 0.06], stalk: 0.012, lamp: 0.012 };
 // faint cool fill that reaches the window; red only near the glyph panels and canisters, from two
 // weak practicals low on the walls.
 export const LIGHT = {
-  fill: { color: '#8E9BAE', power: 1.3, reach: 2.9, decay: 1.3, at: [0, CY + 0.55, 0.10] },
-  practical: { color: '#FF2E1E', power: 0.6, reach: 1.1, decay: 1.6, at: [-1, 1].map((side) => [side * 0.80, CY - 0.50, -0.15]) },
+  fill: { color: '#B6C9E3', power: 2.05, reach: 2.8, decay: 1.55, at: [-0.27, CY + 0.77, -0.12] },
+  practical: { colors: ['#FF2A20', '#FF9C54'], power: 0.80, reach: 1.26, decay: 1.5, at: [[-0.60, CY - 0.06, -0.67], [0.64, CY - 0.29, -0.59]] },
   air: { sky: '#5C6676', ground: '#15171B', power: 0.34 },
 };
 
@@ -351,3 +352,8 @@ export const BUDGET = {
   seen: 27100,
 };
 export const HULL = { hull: 9200, gantry: 2600 };
+
+// Ownership of the walkable areas and their joins. The threshold above links the porch to tube.
+export const AREAS = { boarding: [TUBE], cockpit: [COCKPIT] };
+export const DOORWAYS = { cockpit: [HATCHWAY] };
+export const PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };

@@ -18,7 +18,7 @@ import { createRing } from './wall.js';
 import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
-import { tickBays } from './bays.js';
+import { tickBays, doorOpen } from './bays.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -45,7 +45,7 @@ const fleet = createFleet(deck, () => {
 crew = createCrew(scene, fleet, camera);
 let hud = null;
 let voyage = null;
-const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk());
+const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []));
 const podium = createPodium({ deck, renderer, camera, walker, seen: () => !voyage?.scene() });
 // The hangar is drawn with its glow; `?glow=0` draws it plain, to compare.
 const glowing = new URLSearchParams(window.location.search).get('glow') !== '0';
@@ -56,7 +56,7 @@ const sorties = createSorties(scene, fleet, {
   },
 });
 hud = createHud({ token, canvas, camera, walker, fleet, ships: () => sorties.list(), board: (key) => voyage.board(key), helm: (key) => voyage.helm(key), away: () => voyage.busy(), here: () => voyage.here(), stale: reloadSoon, podium, screen: () => voyage?.screen() ?? null });
-voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked) });
+voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked), hangar: { busy: () => fleet.towing() && !hud.busy(), rush: () => fleet.rush() } });
 
 // A ship whose space has closed is not taken back to the stores while it is out flying or
 // the owner is aboard it; it goes once it is home and empty.
@@ -198,7 +198,7 @@ function frame(now) {
   readyHangar(now);
   voyage.prerender(renderer);
   renderer.render(voyage.scene() ?? scene, camera);
-  podium.render();
+  podium.render(voyage.here()?.ship === 'tie');
   if (glowing && !voyage.scene() && !podium.mode()) glow.render();
 }
 

@@ -88,9 +88,14 @@ test('every area spawns on its own floor, and every doorway joins the two areas 
 });
 
 test("the transporter's pad is up two steps on its plinth, and the owner walks down off it toward the door", () => {
+  const [x, , z] = PADS.room.at;
+  assert.equal(standAt(plan, x + 1.26, z + 0.18, 0)?.y, 0.18, 'the broad approach wedge is a walkable lower tread');
+  const ramp = standAt(plan, x + 1.52, z, 0)?.y;
+  assert.ok(ramp > 0 && ramp < 0.18, 'the sloped face meets the floor between the level tread and the approach');
+  assert.equal(standAt(plan, x + 1.26, z + 0.70, 0)?.y, 0, 'the floor continues beside the wedge');
   assert.deepEqual(missedJoins([
     ['pad to its step', plan, PADS.room.at[1], [PADS.room.at[0], PADS.room.at[2]], [PADS.room.at[0] + 0.95, PADS.room.at[2]]],
-    ['step to the floor', plan, 0.18, [PADS.room.at[0] + 0.95, PADS.room.at[2]], [PADS.room.at[0] + 1.4, PADS.room.at[2]]],
+    ['step to the floor', plan, 0.18, [x + 0.95, z], [x + 1.55, z]],
   ]), []);
   assert.equal(PADS.room.facing, -Math.PI / 2, 'beamed in, the owner faces the door, toward +x');
 });
@@ -187,7 +192,7 @@ test('the beam washes the view only round the cut, hands its strength to the tra
 // The cruise
 ///////////////
 
-test('the cruise speeds up, holds and slows, both ways, with nothing in it but space and, outbound, the planet it runs to: no streaks and no tunnel', () => {
+test('the cruise brings in short speed streaks and fades them again in either direction', () => {
   for (const outbound of [true, false]) {
     const effect = create({ credits: ['one'], title: 'Somewhere', outbound });
     assert.equal(effect.seconds, outbound ? SECONDS.out : SECONDS.home);
@@ -197,7 +202,21 @@ test('the cruise speeds up, holds and slows, both ways, with nothing in it but s
     effect.scene.traverse((child) => {
       if (child.isMesh || child.isPoints) names.push(child.name);
     });
-    assert.deepEqual(names.sort(), outbound ? ['dodgers-planet', 'dodgers-space', 'dodgers-specks'] : ['dodgers-space', 'dodgers-specks']);
+    assert.deepEqual(names.sort(), outbound ? ['dodgers-planet', 'dodgers-space', 'dodgers-specks', 'dodgers-streaks'] : ['dodgers-space', 'dodgers-specks', 'dodgers-streaks']);
+    const streaks = effect.scene.getObjectByName('dodgers-streaks');
+    assert.ok(streaks?.isMesh);
+    effect.frame(0, camera);
+    assert.equal(streaks.visible, false);
+    effect.frame(0.5, camera);
+    assert.equal(streaks.visible, true);
+    const positions = streaks.geometry.getAttribute('position');
+    for (let i = 0; i < positions.count; i += 10) {
+      const length = positions.getZ(i + 2) - positions.getZ(i);
+      assert.ok(length > 0 && length < 6, 'each streak is short');
+      assert.ok(positions.getX(i + 1) > positions.getX(i) && positions.getY(i + 6) > positions.getY(i), 'each streak has width from either side');
+    }
+    effect.frame(1, camera);
+    assert.equal(streaks.visible, false);
     if (outbound) {
       const planet = effect.scene.getObjectByName('dodgers-planet');
       effect.frame(0.05, camera, true);
@@ -218,6 +237,17 @@ test('the cruise speeds up, holds and slows, both ways, with nothing in it but s
   assert.ok(pace(0) < pace(0.5) * 0.1 && pace(0.985) < pace(0.5) * 0.1, 'it sets off and arrives gently');
 });
 
+test('the sortie uses the two nacelles for burn and turns them off on arrival', () => {
+  const { parts } = hull();
+  const { burn } = dodgers.interior.flight;
+  assert.equal(typeof burn, 'function');
+  burn(parts, 0.45);
+  assert.equal(parts.nacelleFlames.length, 2);
+  assert.ok(parts.nacelleFlames.every((flame) => flame.visible));
+  burn(parts, 0);
+  assert.ok(parts.nacelleFlames.every((flame) => !flame.visible));
+});
+
 ///////////////
 // Probed as a judge probes it
 ///////////////
@@ -227,6 +257,11 @@ const NEAR = 0.1;                                   // the camera's near plane (
 const CELL = 0.25;
 const bounds = (shape) => {
   if (shape.kind === 'rect') return [shape.at[0] - shape.half[0], shape.at[0] + shape.half[0], shape.at[1] - shape.half[1], shape.at[1] + shape.half[1]];
+  if (shape.kind === 'poly') {
+    const x = shape.points.map(([px]) => px);
+    const z = shape.points.map(([, pz]) => pz);
+    return [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)];
+  }
   const r = shape.r ?? shape.r1;
   return [shape.at[0] - r, shape.at[0] + r, shape.at[1] - r, shape.at[1] + r];
 };
@@ -445,7 +480,7 @@ test('the hull is the series cruiser within 12,000 triangles: one dorsal fin, tw
   assert.equal(named_(g, 'dodgers-leg').length, 3);
 });
 
-test('the hull has no red material but the port navigation light, and carries no lettering', () => {
+test('only the dorsal beacon and port navigation light use red on the hull', () => {
   const { g } = hull();
   const reds = [];
   g.traverse((o) => {
@@ -455,7 +490,7 @@ test('the hull has no red material but the port navigation light, and carries no
       if (c && c.r > 0.5 && c.g < 0.3 * c.r && c.b < 0.3 * c.r && o.name !== 'dodgers-red-light') reds.push(o.name || '(unnamed)');
     }
   });
-  assert.deepEqual(reds, []);
+  assert.deepEqual(reds, ['dodgers-roof-beacon']);
 });
 
 test('each canopy carries three ovals, the aft ones lit; each flank carries six cream portholes and one navigation light, red to port and green to starboard', () => {
@@ -464,7 +499,10 @@ test('each canopy carries three ovals, the aft ones lit; each flank carries six 
   assert.equal(named_(g, 'dodgers-oval-aft').length, 3);
   for (const side of [1, -1]) {
     const flank = (name) => named_(g, name).filter((mesh) => Math.sign(worldX(mesh)) === side);
-    assert.equal(flank('dodgers-port').length, 6, `side ${side}`);
+    const ports = flank('dodgers-port');
+    assert.equal(ports.length, 6, `side ${side}`);
+    const z = ports.map((port) => port.getWorldPosition(new THREE.Vector3()).z).sort((a, b) => a - b);
+    assert.ok(z[3] - z[2] <= 1.2 * (z[1] - z[0]), 'the stagger reads as one group in profile');
     assert.equal(flank(side > 0 ? 'dodgers-red-light' : 'dodgers-green-light').length, 1, `side ${side}`);
     assert.equal(flank(side > 0 ? 'dodgers-green-light' : 'dodgers-red-light').length, 0, `side ${side}`);
   }
@@ -474,15 +512,45 @@ test('the nacelles burn only when the ship is not docked: dim bowls and no flame
   const { parts } = hull();
   engines(parts, { phase: 'docked' }, 1);
   assert.ok(parts.nacelleFlames.every((flame) => !flame.visible), 'no flame while docked');
+  assert.equal(parts.nacelleSpill.length, 2);
+  assert.ok(parts.nacelleSpill.every((halo) => !halo.visible), 'no spill while docked');
+  assert.equal(parts.nacelleAmber.length, 2);
+  assert.ok(parts.nacelleAmber.every((volume) => !volume.visible), 'no amber volume while docked');
   const dim = parts.nacelleGlow.color.getHex();
   for (const phase of ['lifting', 'flying']) {
     engines(parts, { phase, flight: phase === 'flying' ? 1 : 0 }, 2);
     assert.ok(parts.nacelleFlames.every((flame) => flame.visible), `${phase}: flame streams`);
+    assert.ok(parts.nacelleSpill.every((halo) => halo.visible), `${phase}: amber spill on both rims`);
+    assert.ok(parts.nacelleAmber.every((volume) => volume.visible), `${phase}: amber projects from both bowls`);
     assert.notEqual(parts.nacelleGlow.color.getHex(), dim, `${phase}: bowls lit`);
     for (const flame of parts.nacelleFlames) assert.ok(flame.scale.z >= 1.5 - 1e-9 && flame.scale.z <= 3 + 1e-9);
   }
   engines(parts, { phase: 'docked' }, 3);
   assert.ok(parts.nacelleFlames.every((flame) => !flame.visible));
+  assert.ok(parts.nacelleSpill.every((halo) => !halo.visible));
+  assert.ok(parts.nacelleAmber.every((volume) => !volume.visible));
+});
+
+test('an orbit pose powers only its own gear-up hull and briefly lights both turret trails', () => {
+  const first = hull().parts;
+  const second = hull().parts;
+  for (const parts of [first, second]) for (const gear of parts.landingGear) gear.visible = false;
+  const dim = second.nacelleGlow.color.getHex();
+  engines(first, { phase: 'orbit' }, 0);
+  assert.ok(first.turret.slide.visible);
+  assert.ok(second.nacelleFlames.every((flame) => !flame.visible));
+  assert.equal(second.nacelleGlow.color.getHex(), dim);
+  assert.equal(second.turret.slide.visible, false);
+  const { orbitPose } = dodgers.interior.flight;
+  orbitPose(first, { phase: 'orbit' }, 0);
+  assert.equal(first.turret.flash.visible, false);
+  orbitPose(first, { phase: 'orbit' }, 2.2);
+  assert.equal(first.turret.flash.visible, true);
+  orbitPose(second, { phase: 'orbit' }, 3);
+  engines(first, { phase: 'docked' }, 3);
+  assert.ok(second.turret.slide.visible);
+  assert.equal(second.turret.flash.visible, false);
+  assert.ok(second.nacelleFlames.every((flame) => flame.visible));
 });
 
 ///////////////
@@ -523,6 +591,19 @@ test("the bridge's rear door is shut while nobody is near and slides open as the
   assert.ok(own.leaves.every((leaf) => leaf.userData.open === 1), 'open from the passage side');
 });
 
+test('bridge glazing stops requesting outside views beyond the aft passage turn', () => {
+  const { scene, parts } = room();
+  const panes = [...named(scene, 'dodgers-window'), ...named(scene, 'dodgers-window-bay')];
+  assert.equal(panes.length, 3);
+  for (let i = 0; i < 8; i += 1) bridgeIdle(i / 10, parts.bridge, { zone: 'bridge' });
+  for (const [i, zone] of ['bridge', 'passage', 'portbay', 'briefing', 'core', 'cargo', 'transporter', 'bridge'].entries()) {
+    bridgeIdle(i + 1, parts.bridge, { zone });
+    assert.ok(panes.every((pane) => pane.visible === (zone === 'bridge')), zone);
+  }
+  bridgeIdle(9, parts.bridge, { zone: 'passage', feet: { x: 0, y: 0, z: -6.2 } });
+  assert.ok(panes.every((pane) => pane.visible), 'the bridge glazing remains live through its opening door');
+});
+
 test("the captain's chair back stands 1.78 m high behind the seated eye, clear of it, and the viewscreen hangs where the plan puts it", () => {
   const { scene } = room();
   const back = scene.getObjectByName('dodgers-chair-back');
@@ -534,6 +615,19 @@ test("the captain's chair back stands 1.78 m high behind the seated eye, clear o
   assert.ok(eyeY < box.max.y, 'the back rises behind the head');
   const at = scene.getObjectByName('dodgers-viewscreen').getWorldPosition(new THREE.Vector3());
   assert.ok(at.distanceTo(new THREE.Vector3(...VIEWSCREEN.at)) < 1e-6, `viewscreen at ${at.toArray()}`);
+});
+
+test('the picture tube switches between interference and communications in a session or under way', () => {
+  const { scene, parts } = room();
+  const picture = scene.getObjectByName('dodgers-viewscreen-picture');
+  const idle = picture.material.map;
+  dodgers.idle(0, {}, {}, parts, { screen: 'sessions' });
+  const link = picture.material.map;
+  assert.notEqual(idle, link);
+  dodgers.idle(1, {}, {}, parts, { screen: 'flight' });
+  assert.equal(picture.material.map, link);
+  dodgers.idle(2, {}, {}, parts, { screen: 'idle' });
+  assert.equal(picture.material.map, idle);
 });
 
 test("the Cadet's panel answers the latest session, and the bridge keeps within its part's triangles and lamps", () => {
@@ -600,23 +694,30 @@ test('pulling the take-off lever swings its handle and spins every dial on the c
   assert.ok(Math.abs(levers.depart.userData.inner.rotation.x - rest) < 1e-9, 'the handle is back');
 });
 
-test('the red button is a plain button that goes down and comes back up: no flag, as no frame shows one', () => {
+test('the red button deploys the Earth pennant and stows it on the next press', () => {
   const { scene, parts } = room();
   const button = controlOf('button');
   assert.equal(button.part, 'dodgers-red-button');
-  assert.equal(controlOf('flag'), undefined);
-  assert.equal(scene.getObjectByName('dodgers-flag'), undefined);
-  assert.equal(button.act, undefined, 'it does nothing else');
+  assert.equal(button.act, undefined, 'the pennant is local to the console');
+  const pennant = scene.getObjectByName('dodgers-earth-pennant');
+  assert.ok(pennant, 'the press raises an Earth pennant');
+  assert.equal(pennant.visible, false, 'stowed on entry');
   button.move(0.5, parts, { on: true, count: 1 });
   assert.ok(parts.console.button.position.y < -0.01, 'pressed down');
+  assert.ok(pennant.visible && pennant.scale.y > 0 && pennant.scale.y < 1, 'pennant rises during the press');
   button.move(1, parts, { on: true, count: 1 });
   assert.ok(Math.abs(parts.console.button.position.y) < 1e-9, 'back up');
+  assert.equal(pennant.scale.y, 1, 'the pennant stays up');
+  button.move(1, parts, { on: false, count: 2 });
+  assert.equal(pennant.visible, false, 'the next press stows it');
 });
 
 test("the captain's chair arms carry the take-off, home and radar controls, all within reach of the seated eye", () => {
   const { scene } = room();
   scene.updateMatrixWorld(true);
   const eye = new THREE.Vector3(...HELM.eye);
+  const targets = dodgers.interior.controls.map(({ part }) => scene.getObjectByName(part));
+  const ray = new THREE.Raycaster();
   for (const [id, act] of [['arm-take-off', 'depart'], ['arm-home', 'home'], ['arm-radar', 'scanner']]) {
     const control = controlOf(id);
     assert.equal(control?.act, act, id);
@@ -627,6 +728,11 @@ test("the captain's chair arms carry the take-off, home and radar controls, all 
     let inChair = false;
     part.traverseAncestors((a) => { if (a.name === 'dodgers-chair') inChair = true; });
     assert.equal(inChair, false, `${id} stands apart from the seat, so pointing at it is not taken for the seat`);
+    const button = part.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.024, 0));
+    ray.set(eye, button.sub(eye).normalize());
+    let aimed = ray.intersectObjects(targets, true)[0]?.object;
+    while (aimed && !targets.includes(aimed)) aimed = aimed.parent;
+    assert.equal(aimed?.name, part.name, `${id} can be pointed at from the seat`);
   }
 });
 

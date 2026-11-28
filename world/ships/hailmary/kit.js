@@ -226,17 +226,28 @@ export function tiled(w, h, draw, [mx, my] = [1, 1]) {
 // The airlock tube's lining (17): tall gold panels side by side, each with a darker seam and a
 // faint crinkle, over a metre of wall.
 function goldPanels(pen, w, h) {
-  pen.fillStyle = '#D9B56A';
+  pen.fillStyle = '#A87943';
   pen.fillRect(0, 0, w, h);
   const n = 5;
   for (let i = 0; i < n; i += 1) {
     const x = (i / n) * w;
-    for (let k = 0; k < 14; k += 1) {
-      pen.fillStyle = hash(i * 31 + k) > 0.5 ? 'rgba(255,240,200,0.18)' : 'rgba(90,60,20,0.16)';
-      pen.fillRect(x + hash(i * 7 + k) * (w / n), hash(k * 13 + i) * h, (w / n) * 0.2, h * 0.08);
+    for (let k = 0; k < 70; k += 1) {
+      const seed = i * 97 + k;
+      const u = x + hash(seed * 3) * w / n;
+      const v = hash(seed * 3 + 1) * h;
+      const length = 3 + 30 * hash(seed * 3 + 2);
+      pen.fillStyle = hash(seed * 7) > 0.5 ? 'rgba(255,214,142,0.22)' : 'rgba(63,36,18,0.23)';
+      pen.beginPath();
+      pen.moveTo(u, v);
+      pen.lineTo(u + 3, v + length * 0.54);
+      pen.lineTo(u - 1, v + length);
+      pen.closePath();
+      pen.fill();
     }
-    pen.fillStyle = '#6E5326';
+    pen.fillStyle = '#654726';
     pen.fillRect(x, 0, w * 0.012, h);
+    pen.fillStyle = '#C99A59';
+    pen.fillRect(x + w * 0.012, 0, w * 0.006, h);
   }
   pen.fillStyle = '#7A5C2A';
   pen.fillRect(0, 0, w, h * 0.02);
@@ -400,7 +411,11 @@ export function surfaces() {
   const consoleMap = tiled(512, 384, consoles, [1.2, 0.9]);
   shared = {
     lining: std(COLOURS.lining, { rough: 0.8 }),
-    gold: Object.assign(std('#FFF6E4', { rough: 0.45, metal: 0.35 }), { map: tiled(256, 256, goldPanels, [1, 1]) }),
+    gold: Object.assign(std('#FFF6E4', { rough: 0.52, metal: 0.32 }), { map: tiled(256, 256, goldPanels) }),
+    seal: std('#262523', { rough: 0.89 }),
+    viewport: basic('#C4DEE3', { opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }),
+    crystal: std('#2D2926', { rough: 0.44, metal: 0.25, side: THREE.DoubleSide }),
+    crystalEdge: std('#64594A', { rough: 0.58, metal: 0.28 }),
     console: Object.assign(std('#FFFFFF', { rough: 0.6, metal: 0.2, emissive: '#FFFFFF', ei: 0.55 }), { map: consoleMap, emissiveMap: consoleMap }),
     bezel: std(COLOURS.bezel, { rough: 0.55, metal: 0.4 }),
     rack: Object.assign(std('#FFFFFF', { rough: 0.7, metal: 0.25 }), { map: tiled(256, 256, racks, [1.2, 1.0]) }),
@@ -687,7 +702,13 @@ export function hatchTube(lining, ribs, y, { r = HATCH.r, sides = 24 } = {}) {
       const mid = (a + b) / 2;
       const q = r - 0.035;
       const p = (t, k) => [x + q * Math.sin(t), k, z + q * Math.cos(t)];
-      quad(ribs, [p(a, h - 0.025), p(b, h - 0.025), p(b, h + 0.025), p(a, h + 0.025)], [-Math.sin(mid), 0, -Math.cos(mid)]);
+      const inner = [-Math.sin(mid), 0, -Math.cos(mid)];
+      quad(ribs, [p(a, h - 0.025), p(b, h - 0.025), p(b, h + 0.025), p(a, h + 0.025)], inner);
+      for (const direction of [-1, 1]) {
+        const edge = h + direction * 0.025;
+        const back = (t) => [x + r * Math.sin(t), edge + direction * 0.012, z + r * Math.cos(t)];
+        quad(ribs, [p(a, edge), p(b, edge), back(b), back(a)], [inner[0], direction, inner[2]]);
+      }
     }
   }
 }

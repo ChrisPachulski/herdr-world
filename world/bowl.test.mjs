@@ -230,10 +230,11 @@ test('every berth can be walked to from the arrival point, the terrace ones up t
   }
 });
 
-test('a crew bay\'s door stands in its own machine\'s wedge, clear of every ramp, the stores lane and the floor ships before it, and no bay\'s things reach into the lane or onto another\'s', () => {
+test('every machine has a crew bay with its console, and its door stands in its own machine\'s wedge, clear of every ramp, the stores lane and the floor ships before it, and no bay\'s things reach into the lane or onto another\'s', () => {
   for (const docked of SETS) {
     const plan = B.planBowl(machinesOf(docked), footprint);
     const bays = B.baysOf(plan);
+    assert.equal(bays.length, plan.wedges.length, 'a machine has no crew bay door');
     const ships = plan.berths.filter((berth) => !berth.tier).map((berth) => B.rectOf(berth));
     const r0 = plan.terrace.r0;
     const things = bays.flatMap((bay) => bay.parts.map((part) => ({ bay, rect: B.bayRect(bay, part.u, part.v, part.hu, part.hv) })));
@@ -249,18 +250,13 @@ test('a crew bay\'s door stands in its own machine\'s wedge, clear of every ramp
       assert.ok(Math.abs(x) > B.STREET + 1 || z < B.CZ, `${bay.machine}'s door is in the stores lane`);
       const before = B.bayRect(bay, 0, -2.5, B.BAY.door / 2, 2.5);
       assert.ok(!ships.some((ship) => B.overlaps(ship, before)), `a ship stands before ${bay.machine}'s door`);
-      assert.ok(bay.parts.some((part) => part.name === 'console') || bays.length > 4, `${bay.machine}'s bay has no console`);
+      assert.ok(bay.parts.some((part) => part.name === 'console'), `${bay.machine}'s bay has no console`);
     }
     for (const a of things) {
       assert.ok(B.cornersOf(a.rect).every(([x, z]) => Math.abs(x) > B.STREET + 0.6 || z < B.CZ), `${a.bay.machine}'s things reach into the lane`);
       for (const b of things) if (a.bay !== b.bay) assert.ok(!B.overlaps(a.rect, b.rect), `${a.bay.machine}'s things stand on ${b.bay.machine}'s`);
     }
   }
-  // In the fleet as it stood on 2026-11-21, every machine has its bay and its console.
-  const plan = B.planBowl(machinesOf(STORYBOARD), footprint);
-  const bays = B.baysOf(plan);
-  assert.equal(bays.length, plan.wedges.length);
-  for (const bay of bays) assert.ok(bay.parts.some((part) => part.name === 'console'), `${bay.machine}'s console was left out`);
 });
 
 test('the crew gallery is walked into only through its doors, and all the way round it through the lane', () => {

@@ -4,16 +4,11 @@
 // together. The design every number here comes from is written out, with the frames each follows,
 // in the ship's design file.
 //
-// No canon length was found for the Arwing. The hull is scaled from its cockpit: the canopy's glass
-// is about 13% of the length across in plan (frame 03), and a single seat wants about 1.4 m of it,
-// so the ship is 12.1 m from nose to tail, 16.8 m across the wing tips (1.39 times the length,
-// frame 03) and 3.81 m to the tops of the blades. It lies flat on the deck on the blunt keels of its
-// two blades, as the second Arwing in the hangar frames does (21): no wheels, skids or legs. That
-// keeps the cockpit where it always was, the seated eye 3.08 m up, so the seat, the climbs and the
-// platform's deck keep their heights.
+// The hull is scaled from its single cockpit. In flight it is about 12.1 m from nose to tail
+// and 16.1 m across the tips. At the berth it stands on its Walker feet, with its sill at 4.26 m.
+// The seated eye is 3.08 m above the flight datum and follows the pod at the berth.
 //
-// The rooms are in the hull's own coordinates: scale 1, turn 0, so a point of the hull is the same
-// point of the room. Metres, +z the nose, +y up, the deck at y = 0, +x the pilot's left. A facing
+// Metres, +z the nose, +y up, the hangar deck at y = 0, +x the pilot's left. A facing
 // is a yaw: 0 looks toward -z (aft), PI looks toward +z (forward), PI / 2 looks toward -x.
 //
 // It is cockpit only, as the TIE fighter is (tie/plan.js). The way in: a green scissor-lift work
@@ -61,7 +56,7 @@ export const SPINE = 0.04;                          // how far the top's centre 
 // The cockpit well, open in the pod's top between sections 3 and 5: its half-width and its ends.
 export const WELL = { half: 0.66, z0: -1.00, z1: 1.45, y: 2.64 };
 // The bare grey metal cap over the nose's last stretch, from z to the tip (frames 03, 05).
-export const CAP = 6.90;
+export const CAP = 6.54;
 
 // The canopy, from its aft end at the tail fin to its front edge on the nose: z, half-width at the
 // sill, sill height, height of the flat top over the sill, and the top's half-width as a share of
@@ -70,12 +65,12 @@ export const CAP = 6.90;
 // trapezoid pane to the nose. Sections are five points (kit.js facets): the left sill, the top's
 // left edge, its middle, its right edge, the right sill.
 export const BUBBLE = [
-  [-2.25, 0.50, 2.62, 0.68, 0.70],
-  [-1.20, 0.64, 2.64, 0.69, 0.66],
-  [0.20, 0.72, 2.64, 0.70, 0.62],
-  [0.95, 0.70, 2.64, 0.68, 0.60],
-  [1.40, 0.55, 2.60, 0.38, 0.55],
-  [1.85, 0.32, 2.54, 0.02, 0.85],
+  [-2.25, 0.40, 2.62, 0.68, 0.72],
+  [-1.20, 0.52, 2.64, 0.69, 0.61],
+  [0.20, 0.65, 2.64, 0.70, 0.51],
+  [0.95, 0.52, 2.64, 0.68, 0.50],
+  [1.40, 0.35, 2.60, 0.38, 0.57],
+  [1.85, 0.20, 2.54, 0.02, 0.75],
 ];
 // The canopy's hinge, across its aft top where it meets the tail fin, and how far it swings up,
 // radians: the front lifts about 2.2 m and the aft foot swings forward and up, clear of the fin.
@@ -118,7 +113,7 @@ export const WINGS = {
   root: [2.30, 1.44],                               // x and middle height at the root
   bend: 0.55,                                       // middle height at the kink
   tip: [8.39, 0.95],                                // x and middle height at the tip
-  thick: [0.24, 0.10, 0.03],                        // at the root, the kink and the tip
+  thick: [0.29, 0.13, 0.03],                        // at the root, the kink and the tip
 };
 export function wingAt(x) {
   const { root, bend, tip, kink, thick } = WINGS;
@@ -137,17 +132,22 @@ export const TEETH = { at: [[4.05, -1.38], [4.75, -1.72], [5.40, -1.85]], size: 
 // crown, its root drawn from the pod's top and ending in a pointed spike aft (03, 04, 06): its
 // outline as [z, y], and its half-thickness at the root and at the top.
 export const TAILFIN = {
-  outline: [[-2.25, 2.60], [-2.32, 3.40], [-3.55, 3.28], [-4.62, 2.05], [-4.40, 1.80], [-3.40, 2.30]],
-  root: 0.42,
-  top: 0.07,
+  outline: [[-2.25, 2.60], [-2.32, 3.37], [-4.62, 3.48], [-4.16, 2.33], [-3.55, 1.88]],
+  root: 0.36,
+  top: 0.048,
 };
 // The engine: a small hexagonal outlet in a pale cowling on the pod's aft face, under the fin (28,
 // lineage; no Zero frame shows it), its middle, radius and depth, and the cowling's radius. In
 // flight a blue-white bloom bigger than the outlet hides the tail (10, 11, 12).
-export const OUTLET = { at: [0, 1.32, -4.40], r: 0.24, deep: 0.25, cowl: 0.32 };
-// The twin guns in the small dark opening at the foot of the nose (01, 16): x either side of the
-// middle, height and z of the muzzles. The bolts are fired from here.
+export const OUTLET = { at: [0, 1.32, -3.89], r: 0.24, deep: 0.25, cowl: 0.32 };
+// The nose recess and the in-flight launch point on each flank.
 export const GUN = { x: 0.12, y: 0.36, z: 7.22 };
+export const FIGHTER_MUZZLE = [2.03, 0.53, 4.28];
+export const WALKER_MUZZLE = [0, 1.767, 2.766];
+export const WALKER_FEET = [[-2.43, -0.06], [2.43, 0.45]];
+export const WALKER_RISE = 1.60;
+export const WALKER_CYCLE = 1.4;
+export const atBerth = ([x, y, z]) => [x, y + WALKER_RISE, z];
 // The small fairing under the pod (06): half-width, its ends, and how far under the belly it hangs.
 export const FAIRING = { half: 0.22, z0: -0.80, z1: 1.60, low: 0.06 };
 // The markings, plain shapes in the source's places and colours, never its emblem (02, 03, 04,
@@ -165,13 +165,14 @@ export const MARKS = {
 ///////////////
 
 // The eye 0.66 m over the seat pan, a little reclined, looking out over the nose.
-export const HELM = { eye: [0, 3.08, 0.35], look: [0, 2.88, 20.35] };
+export const FLIGHT_HELM = { eye: [0, 3.08, 0.35], look: [0, 2.88, 20.35] };
+export const HELM = { eye: atBerth(FLIGHT_HELM.eye), look: atBerth(FLIGHT_HELM.look) };
 
 ///////////////
 // The work platform (ground equipment, on the pilot's left)
 ///////////////
 
-export const DECK = 2.66;                           // the platform's deck: level with the cockpit sill
+export const DECK = 2.66 + WALKER_RISE;             // the stand and the sill share this elevation
 // The platform's deck: the padded lip from `lip` out over the nose's left shoulder, the lift's
 // closed service column under the deck from `inner` to its wall just past the gate, the deck out to
 // `outer` at the stair's head, z0 to z1 fore and aft; the guard rail's height, which stands only
@@ -181,12 +182,12 @@ export const STAND = { lip: 0.64, inner: 0.84, gate: 1.40, outer: 4.35, z0: 1.90
 // chassis from x0 to x1 and z0 to z1, the chassis's height, the deck's underside (its inboard part,
 // the rolled-out extension deck, reaches over the blade's low front ridge, which stays under 1.9 m
 // there), and the scissor stages (frames 21, 22).
-export const LIFT = { x0: 3.25, x1: 4.30, z0: 1.95, z1: 2.75, chassis: 0.35, under: 2.05, stages: 3 };
+export const LIFT = { x0: 3.25, x1: 4.30, z0: 1.95, z1: 2.75, chassis: 0.35, under: DECK - 0.61, stages: 3 };
 // The stair down the platform's outboard end to the deck: its band fore and aft, x of its foot on
 // the deck and of its head at the deck, and its risers.
-export const STAIR = { z0: 2.0, z1: 2.7, foot: 6.35, head: 4.35, risers: 8 };
-STAIR.rise = DECK / STAIR.risers;                        // 0.3325
-STAIR.tread = (STAIR.foot - STAIR.head) / STAIR.risers;  // 0.25
+export const STAIR = { z0: 2.0, z1: 2.7, foot: 7.60, head: STAND.outer, risers: 13 };
+STAIR.rise = DECK / STAIR.risers;
+STAIR.tread = (STAIR.foot - STAIR.head) / STAIR.risers;
 // The tread's height at x along the stair, which climbs inboard from its foot.
 export const stairY = (x) => Math.min(DECK, Math.max(0, Math.floor((STAIR.foot - x) / STAIR.tread + 1e-9) * STAIR.rise));
 // The platform's outboard corner posts, at the stair's head.
@@ -197,12 +198,12 @@ export const LEGS = [[4.28, 1.96], [4.28, 2.74]];
 ///////////////
 
 // The gate faces +x, out along the deck toward the stair (out, a bearing). Its frame stands 0.66 m
-// up inside the lift's closed service column: the box behind a doorway (portal.js) is then x 0.86
-// to 1.36, y 0.66 to 2.58 and z 1.93 to 2.77, all of it inside the column and the pod's flank under
+// above the flight datum in the lift's closed service column: the box behind the doorway is x 0.86
+// to 1.36, y 2.26 to 4.18 and z 1.93 to 2.77, inside the column and the pod's flank under
 // the deck, and is never seen. The feet cross x = 1.40 on the deck at DECK.
 export const THRESHOLD = {
-  ship: [STAND.gate, 0.66, 2.35],
-  room: [STAND.gate, 0.66, 2.35],
+  ship: atBerth([STAND.gate, 0.66, 2.35]),
+  room: atBerth([STAND.gate, 0.66, 2.35]),
   out: Math.PI / 2,
   turn: 0,
   scale: 1,
@@ -220,7 +221,7 @@ const facing = (from, to) => Math.atan2(-(to[0] - from[0]), -(to[2] - from[2]));
 
 // Where the climbs set the owner down, and the point over the rim each climb goes by (to.from):
 // on the seat pad, on the sill pad, and over the canopy's front corner.
-export const LANDING = { seat: [0, 1.50, 0.35], sill: [0.95, DECK, 2.35], over: [0.22, 2.30, 0.95] };
+export const LANDING = { seat: atBerth([0, 1.50, 0.35]), sill: [0.95, DECK, 2.35], over: atBerth([0.22, 2.30, 0.95]) };
 
 // The two areas, both drawn in one zone. The sill: the padded lip over the nose's left shoulder,
 // inboard of the gate; always floor, since the canopy it lies beside is not the way in, and the
@@ -245,7 +246,7 @@ export const SEAT = {
   id: 'seat',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 16500,
+  budget: 18500,
   lights: 2,
   spawn: { at: LANDING.seat, facing: Math.PI },
   shapes: [{ kind: 'rect', at: [0, 0.35], half: [0.10, 0.10], y: LANDING.seat[1] }],
@@ -258,7 +259,7 @@ export const SEAT = {
 export const GRAB = [0.60, 2.80, 1.75];
 export const HANDLE = [0.55, 2.78, 0.50];
 // The status screen, which the room's monitor is.
-export const STATUS = [-0.30, 2.80, 1.13];
+export const STATUS = atBerth([-0.30, 2.80, 1.13]);
 
 ///////////////
 // Outside
@@ -297,7 +298,7 @@ const SIDES = [STAIR.z0 - 0.05, STAIR.z1 + 0.05];
 const BLADE_Z = [BLADE.rows[0][0], BLADE.rows[BLADE.rows.length - 1][0]];
 export const PORCH = {
   stand: [3.6, 1.7, 13.0],
-  look: [0.3, 2.9, 0.8],
+  look: [0.3, 3.6, 0.8],
   floor(x, z, open = 0) {
     if (inGate(x, z)) return open >= 0.6 ? DECK : null;
     if (onTread(x, z)) return DECK;
@@ -323,6 +324,13 @@ export const PORCH = {
 // zones through its doorways may hold.
 export const BUDGET = {
   cockpit: 18000,                                   // the platform's sill and the cockpit: tub, consoles, seat, canopy, HUD, screens, the window
+  combat: 2000,                                     // shared cockpit zone, for target and impact effects
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 18000,
+  seen: 20000,
 };
+export const AREAS = {
+  cockpit: [SILL, SEAT],
+  combat: [],
+};
+export const DOORWAYS = { cockpit: [], combat: [] };
+export const PLAN = { climb: 0.45, eye: 1.58, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };

@@ -25,16 +25,67 @@ const SAMPLES = 4;                                  // smoothed edges, as the ca
 const PICTURE = [768, 432];                         // the screens' picture, in pixels
 const ONE = new THREE.Vector3(1, 1, 1);
 
+// Reuse a docked picture briefly while the view is stationary. A changed camera, projection,
+// drawable size or scene needs a fresh image even between timed refreshes.
+export function dockedPicture(interval) {
+  const pose = new THREE.Matrix4();
+  const projection = new THREE.Matrix4();
+  let previous = null;
+  let time = 0;
+  let width = 0;
+  let height = 0;
+  return (eye, scene, docked, now, w, h) => {
+    if (!docked) {
+      previous = null;
+      return true;
+    }
+    const samePose = pose.elements.every((value, i) => (
+      Math.abs(value - eye.matrixWorld.elements[i]) < (i >= 12 ? 0.004 : 0.0003)
+    ));
+    if (previous === scene && width === w && height === h && now - time < interval
+      && samePose && projection.equals(eye.projectionMatrix)) return false;
+    pose.copy(eye.matrixWorld);
+    projection.copy(eye.projectionMatrix);
+    previous = scene;
+    time = now;
+    width = w;
+    height = h;
+    return true;
+  };
+}
+
 const vertexShader = `
+#ifdef WINDOW_OPTICS
+varying vec3 glassNormal;
+varying vec3 glassEye;
+#endif
 void main() {
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 p = modelViewMatrix * vec4(position, 1.0);
+  #ifdef WINDOW_OPTICS
+  glassNormal = normalize(normalMatrix * normal);
+  glassEye = -p.xyz;
+  #endif
+  gl_Position = projectionMatrix * p;
 }`;
 
 const fragmentShader = `
 uniform sampler2D map;
 uniform vec2 size;
+#ifdef WINDOW_OPTICS
+uniform vec3 glassTint;
+uniform float glassDensity;
+varying vec3 glassNormal;
+varying vec3 glassEye;
+#endif
 void main() {
-  gl_FragColor = vec4(texture2D(map, gl_FragCoord.xy / size).rgb, 1.0);
+  vec3 view = texture2D(map, gl_FragCoord.xy / size).rgb;
+  #ifdef WINDOW_OPTICS
+  vec3 n = normalize(glassNormal);
+  float graze = pow(1.0 - abs(dot(n, normalize(glassEye))), 2.3);
+  float band = smoothstep(0.54, 0.66, abs(n.y)) * (1.0 - smoothstep(0.67, 0.83, abs(n.y)));
+  view = view * (1.0 - glassDensity - 0.19 * graze) + glassTint * (0.06 + 0.28 * graze + 0.09 * band);
+  #endif
+  gl_FragColor = vec4(view, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -46,7 +97,7 @@ function shown(object) {
 }
 
 // The windows and screens of a room's scene, or null when it has none.
-export function createWindows(scene) {
+export function createWindows(scene, { reuseBerthShadows = false, docked = null } = {}) {
   const panes = [];
   const screens = [];
   scene.traverse((child) => {
@@ -56,6 +107,8 @@ export function createWindows(scene) {
   });
   if (!panes.length && !screens.length) return null;
   const live = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: true, samples: SAMPLES });
+  live.texture.name = 'outside-window';
+  const refresh = docked && dockedPicture(docked.interval);
   const glass = new THREE.ShaderMaterial({
     uniforms: { map: { value: live.texture }, size: { value: new THREE.Vector2(1, 1) } },
     vertexShader,
@@ -64,8 +117,20 @@ export function createWindows(scene) {
   });
   const picture = new THREE.WebGLRenderTarget(...PICTURE, { type: THREE.HalfFloatType, depthBuffer: true, samples: SAMPLES });
   const screen = new THREE.MeshBasicMaterial({ map: picture.texture, fog: false });
+  const optics = panes.find((pane) => pane.userData.windowOptics)?.userData.windowOptics;
+  const tinted = optics && new THREE.ShaderMaterial({
+    defines: { WINDOW_OPTICS: 1 },
+    uniforms: {
+      ...glass.uniforms,
+      glassTint: { value: new THREE.Color(optics.tint) },
+      glassDensity: { value: optics.density },
+    },
+    vertexShader,
+    fragmentShader,
+    side: THREE.DoubleSide,
+  });
   for (const pane of panes) {
-    pane.material = glass;
+    pane.material = pane.userData.windowOptics ? tinted : glass;
     pane.renderOrder = -1;
   }
   // The screens of the main camera, and those of each named view with its own picture.
@@ -102,7 +167,10 @@ export function createWindows(scene) {
   const grown = new THREE.Vector3();
   const toOut = new THREE.Matrix4();
   const aim = new THREE.Matrix4();
+  const UP = new THREE.Vector3(0, 1, 0);
   const up = new THREE.Vector3();
+  const screenFrames = new WeakMap();
+  let berthScene;
 
   // Which of `list` are on show and in view from `camera`.
   function inView(list, camera) {
@@ -152,9 +220,25 @@ export function createWindows(scene) {
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.clear();
-    renderer.render(outside.scene, from);
-    renderer.setRenderTarget(before);
-    if (hull) hull.visible = was;
+    const shadows = renderer.shadowMap;
+    const reuse = shadows && reuseBerthShadows && outside.kind === 'hangar' && berthScene === outside.scene;
+    const refresh = shadows?.autoUpdate;
+    const dirty = shadows?.needsUpdate;
+    if (reuse) {
+      shadows.autoUpdate = false;
+      shadows.needsUpdate = false;
+    }
+    try {
+      renderer.render(outside.scene, from);
+      berthScene = outside.kind === 'hangar' ? outside.scene : null;
+    } finally {
+      if (reuse) {
+        shadows.autoUpdate = refresh;
+        shadows.needsUpdate = dirty;
+      }
+      renderer.setRenderTarget(before);
+      if (hull) hull.visible = was;
+    }
   }
 
   return {
@@ -165,7 +249,7 @@ export function createWindows(scene) {
     // into the hull's; `outside` is what lies outside now: { scene, craft, depth, before };
     // `ahead` is the ship's own camera for its screens, { at, look, fov } in the hull's
     // coordinates; `keepHull` leaves the hull on show in what the windows see.
-    render(renderer, camera, outside, shipFromRoom, ahead, keepHull) {
+    render(renderer, camera, outside, shipFromRoom, ahead, keepHull, settled = false) {
       if (!outside?.scene) return;
       outside.craft.updateWorldMatrix(true, false);
       const near = outside.depth?.near ?? 0.1;
@@ -173,8 +257,10 @@ export function createWindows(scene) {
       const seen = inView(panes, camera);
       if (seen.length) {
         renderer.getDrawingBufferSize(pixels);
-        const w = Math.max(4, Math.round(pixels.x));
-        const h = Math.max(4, Math.round(pixels.y));
+        const scale = settled && docked ? docked.scale : 1;
+        const w = Math.max(4, Math.round(pixels.x * scale));
+        const h = Math.max(4, Math.round(pixels.y * scale));
+        live.samples = settled && docked ? 2 : SAMPLES;
         if (live.width !== w || live.height !== h) live.setSize(w, h);
         glass.uniforms.size.value.copy(pixels);
         toOut.multiplyMatrices(outside.craft.matrixWorld, shipFromRoom);
@@ -191,11 +277,21 @@ export function createWindows(scene) {
         if (cut) eye.setViewOffset(w, h, rect[0], h - rect[1] - rect[3], rect[2], rect[3]);
         else eye.clearViewOffset();
         eye.updateProjectionMatrix();
-        draw(renderer, outside, eye, live, rect, keepHull, cut);
+        if (!refresh || refresh(eye, outside.scene, settled, performance.now(), w, h)) {
+          draw(renderer, outside, eye, live, rect, keepHull, cut);
+        }
       }
       // The ship's camera `from` { at, look, fov }, its picture drawn into `target`.
       const shoot = (from, target) => {
-        aim.lookAt(place.set(...from.at), corner.set(...from.look), up.set(...(from.up ?? [0, 1, 0])));
+        if (outside.kind === 'hangar' && from.hangarHz) {
+          const now = performance.now();
+          const last = screenFrames.get(target);
+          if (last?.craft === outside.craft && now - last.at < 1000 / from.hangarHz) return;
+          screenFrames.set(target, { craft: outside.craft, at: now });
+        } else {
+          screenFrames.delete(target);
+        }
+        aim.lookAt(place.set(...from.at), corner.set(...from.look), from.up ? up.set(...from.up) : UP);
         aim.setPosition(place);
         const recorded = from.recording?.();
         if (recorded) lens.matrixWorld.copy(aim);
@@ -232,6 +328,7 @@ export function createWindows(scene) {
       live.dispose();
       picture.dispose();
       glass.dispose();
+      tinted?.dispose();
       screen.dispose();
       for (const view of named.values()) {
         view.target.dispose();

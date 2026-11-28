@@ -1,96 +1,58 @@
-// Duck Dodgers' ship's transporter room, energy core and briefing room (stock.js, rooms), each
-// built from its frames on the reference board (design.md, "Transporter room", "Energy core",
-// "Briefing room").
-//
-// The transporter room (36): round and green-lit. At its back a stepped plinth carries the lit
-// round pad, and over the pad stands the tall glass bell with a lamp hanging inside its top, two
-// pipes rising in front of it from the floor to a bar of lit beads under the ceiling. Either side
-// stands a capsule column of glass bulbs, a lozenge at its foot, an oval in the middle and a round
-// bulb at the top with two arms up to the ceiling, lit beads in each; small posts with a wheel on
-// a stalk round them; two levers hang from a pipe overhead, the right one, as one faces the bell,
-// the beam's. Tall arched niches with shelves at either side, the walls banded.
-//
-// The bell: beam.js hands this part `beam` every frame of a beam, { energy, leaving, arrived,
-// done }. The bell comes down over the pad as the beam gathers, and the pad, the beads and the
-// bell's glass light with it; it rises clear as the beam thins and is clear when done. Between
-// beams it rests down on the plinth, as 36 shows it, and rises out of the way as the owner walks
-// up to the plinth. Raised, its upper body goes up into a round shaft in the ceiling (invention:
-// the frame shows it only down).
-//
-// The energy core (37): the glowing yellow-green crystal capsule held between two dark green
-// column ends at the floor and the ceiling, brass collars at its tips, a green wash, circuit
-// lines on the wall and a rail round it. The crystal pulses slowly; worked, it flares.
-//
-// The briefing room (34, 35): round and green, eight deep arched recesses lined with slats round
-// its wall, the double door with its curved relief in a riveted frame, a grille over it, small
-// grilles low on the wall, and the lectern in the middle, a slanted top on a column. The lectern
-// shows the sessions.
-//
-// Every door is a double door that slides apart as the owner comes near and shuts behind them, so
-// no room shows the hangar. Each door's opening is as wide as the passage that meets it, its jambs
-// kept clear of every floor walked; its leaves slide into the wall either side, out of every
-// floor. The doors are built open, and shut on the first frame with nobody near (none of the
-// frames shows these doors but the briefing room's; the others are invention in the rooms' own
-// colours).
-//
-// Every colour is mixed from PAL (kit.js); TONE below says which frame each was read from.
-import { THREE, glow, canvasTex, mix } from '../../../storyboard/rig.js';
-import { AREAS as PLAN, DOORWAYS as WAYS, TRANSPORTER, CORE, CARGO, BRIEFING, BRIEF_DOOR, PASSAGE, PORTBAY, CONTROL } from './plan.js';
-import { PAL, TAU, cel, lit, inked, pick, rod, ring, hash, clamp, smooth, speckle } from './kit.js';
+// The transporter, energy core and briefing room, from frames 34–37. The floor plan
+// supplies their connections and the pad and lectern positions.
+import { THREE, glow, canvasTex, mix, std } from '../../../storyboard/rig.js';
+import { AREAS as PLAN, DOORWAYS as WAYS, TRANSPORTER, TRANSPORTER_TREAD, TRANSPORTER_WEDGE, CORE, CARGO, BRIEFING, BRIEF_DOOR, PASSAGE, PORTBAY, CONTROL } from './plan.js';
+import { PAL, TAU, cel, lit, pick, rod, ring, hash, clamp, smooth } from './kit.js';
 
 export const AREAS = [PLAN.transporter, PLAN.core, PLAN.briefing];
 export const DOORWAYS = [WAYS.transporterDoor, WAYS.briefingDoors, WAYS.coreDoor];
 
 ///////////////
-// Tones, mixed from the palette
+// Chamber colors
 ///////////////
 
 const TONE = {
-  // The transporter room (36)
-  tWall: mix(PAL.transporterDeep, PAL.transporter, 0.5),            // the banded wall, in its green shade
-  tWallLit: mix(PAL.transporter, PAL.glass, 0.2),                   // the wall low down, where the pad's light reaches
-  tBand: mix(PAL.transporterDeep, PAL.ink, 0.25),                   // the bands and joints
-  tFloor: mix(PAL.transporterDeep, PAL.transporter, 0.62),          // the floor out by the wall
-  tFloorLit: mix(PAL.transporter, PAL.glass, 0.55),                 // the lit floor round the plinth
-  tCeiling: mix(PAL.transporterDeep, PAL.ink, 0.3),
-  tNiche: mix(PAL.transporterDeep, PAL.ink, 0.15),                  // the dark arched niches at either side
-  tStep: mix(PAL.transporter, PAL.glass, 0.3),                      // the plinth's step
-  tPadSide: mix(PAL.transporter, PAL.glass, 0.5),
-  pad: mix(PAL.cream, PAL.creamLit, 0.4),                           // the pad's top, at rest
-  padLit: mix(PAL.creamLit, PAL.white, 0.6),                        // the same, beaming
-  tPipe: mix(PAL.transporter, PAL.glass, 0.45),                     // the bell's pipes, teal glass
-  tDark: mix(PAL.transporterDeep, PAL.ink, 0.45),                   // the posts, the levers, the columns' feet
-  tWheel: mix(PAL.transporter, PAL.glass, 0.15),                    // the posts' wheels
-  rimEdge: mix(PAL.bead, PAL.yellow, 0.25),                         // the yellow-lime line round the glass
-  beadDim: mix(PAL.bead, PAL.transporter, 0.25),
-  lamp: mix(PAL.creamLit, PAL.yellow, 0.35),                        // the bulb hanging in the bell
-  // The energy core (37)
-  cWall: mix(PAL.coreWash, PAL.coreColumn, 0.18),                   // the yellow-green wall
-  cTrace: mix(PAL.coreWash, PAL.coreColumn, 0.55),                  // the circuit lines on it
-  cPad: mix(PAL.coreWash, PAL.coreGlow, 0.45),
-  cFloor: mix(PAL.coreColumn, PAL.coreWash, 0.35),
-  cFloorLit: mix(PAL.coreWash, PAL.coreGlow, 0.3),
-  cCeiling: mix(PAL.coreColumn, PAL.ink, 0.35),
-  cColumn: mix(PAL.coreColumn, PAL.ink, 0.4),                       // the dark green column ends
-  cCollar: mix(PAL.coreColumn, PAL.glass, 0.35),                    // their lighter collars
-  brass: mix(PAL.amber, PAL.cream, 0.45),                           // the crystal's brass tips
-  crystal: mix(PAL.yellow, PAL.coreGlow, 0.3),
-  crystalHot: mix(PAL.yellow, PAL.white, 0.6),
-  rail: mix(PAL.coreColumn, PAL.tealDeep, 0.4),
-  // The briefing room (34, 35)
-  bWall: mix(PAL.briefing, PAL.passage, 0.25),                      // the green wall
-  bWallFleck: mix(PAL.briefing, PAL.glass, 0.25),
-  bFloor: mix(PAL.briefingDeep, PAL.briefing, 0.35),
-  bSeam: mix(PAL.briefingDeep, PAL.ink, 0.35),
-  bCeiling: mix(PAL.briefingDeep, PAL.ink, 0.35),
-  bRecess: mix(PAL.briefingDeep, PAL.briefing, 0.55),               // the recesses' backs, in shade
-  bSlat: mix(PAL.briefing, PAL.glass, 0.3),                         // the slats' lit edges
-  bDoor: mix(PAL.briefing, PAL.screenGrey, 0.35),                   // the door's leaves
-  bRelief: mix(PAL.glass, PAL.bead, 0.35),                          // their relief catching the light (35)
-  bFrame: mix(PAL.briefingDeep, PAL.screenGrey, 0.5),               // the riveted metal frame round the door (34)
-  bGrille: mix(PAL.briefingDeep, PAL.ink, 0.5),
-  bLectern: mix(mix(PAL.briefing, PAL.passage, 0.25), PAL.ink, 0.12),  // the lectern, the room's own green-grey (35)
-  bLecternTop: mix(PAL.briefing, PAL.glass, 0.35),                  // its lit top
+  tWall: '#466B59',
+  tWallLit: '#628667',
+  tBand: '#35554C',
+  tFloor: '#304D49',
+  tFloorLit: '#58785C',
+  tCeiling: '#283D3F',
+  tNiche: '#31474A',
+  tStep: '#427859',
+  tPadSide: '#51794F',
+  pad: '#E5D997',
+  padLit: '#FFF2BC',
+  tPipe: '#5D9778',
+  tDark: '#314744',
+  tWheel: '#668C65',
+  rimEdge: '#D8E97E',
+  beadDim: '#BFCF63',
+  lamp: '#FFDE9E',
+  cWall: '#516A3B',
+  cTrace: '#344F31',
+  cPad: '#738456',
+  cFloor: '#30473C',
+  cFloorLit: '#5B7147',
+  cCeiling: '#283F38',
+  cColumn: '#164537',
+  cCollar: '#29694E',
+  brass: '#92894A',
+  crystal: '#C4C86A',
+  crystalHot: '#E3DF89',
+  bWall: '#478269',
+  bWallFleck: '#669580',
+  bFloor: '#2B4944',
+  bSeam: '#283F3F',
+  bCeiling: '#283E42',
+  bRecess: '#385F53',
+  bSlat: '#789689',
+  bDoor: '#4A7069',
+  bRelief: '#83A58B',
+  bFrame: '#5E7C74',
+  bGrille: '#2C4745',
+  bLectern: '#426658',
+  bLecternTop: '#789775',
 };
 
 ///////////////
@@ -104,7 +66,7 @@ const TONE = {
 // middle than the round wall's ends. Returns where the flat wall stands and which way it faces into
 // the room, the opening's half width and height, the flat wall's half width, and how far either
 // side of the bearing the round wall stops.
-const KEEP = 0.17;                                  // the eye's margin from a jamb or a wall
+const KEEP = 0.17;
 function doorAt(at, walk, wall, pass, bearing, high) {
   const half = pass + KEEP;
   const span = half + 0.2;
@@ -129,71 +91,59 @@ function doorAt(at, walk, wall, pass, bearing, high) {
 // arched niches either side. TRANSPORTER in plan.js holds the rest.
 const T = {
   at: TRANSPORTER.at,
-  walk: TRANSPORTER.r,
   wall: TRANSPORTER.r + 0.25,
   ceiling: TRANSPORTER.ceiling,
   pad: TRANSPORTER.pad,
-  shaft: { r: 0.85, top: 6.0 },                     // invention: where the raised bell goes
-  raise: 2.25,                                      // how far the bell rises clear of the pad
-  bar: 3.42,                                        // the beads' bar between the pipes' tops
-  overhead: 3.82,                                   // the pipe the levers hang from
-  levers: [[-12.45, -9.05], [-12.45, -6.85]],       // the right lever (the beam's, as one faces the bell), then the left
-  handle: 2.2,                                      // the height of a lever's round handle, clear of an eye on the step
-  niche: { half: 0.78, spring: 2.65, rise: 0.75, deep: 0.5, slats: 4 },
-  niches: [-0.3, -(Math.PI - 0.3)],                 // the niches' bearings about the room's middle
+  shaft: { r: 0.71, top: 5.1 },
+  raise: 2.31,
+  bar: 2.83,
+  overhead: 3.28,
+  levers: TRANSPORTER.pipes.map(([x, z]) => [x - 0.10, z + 0.11 * Math.sign(TRANSPORTER.pad[1] - z)]).reverse(),
+  handle: 2.08,
+  niche: { half: 0.78, spring: 2.59, rise: 0.57, deep: 0.22, slats: 3 },
+  niches: [-0.4, -(Math.PI - 0.4)],
 };
-T.door = doorAt(T.at, T.walk, T.wall, PASSAGE.cross.half[1], Math.PI / 2, WAYS.transporterDoor.span[1]);
-// The bell's outline as [radius, height over its rim], rim to top: a wide flared mouth, a tall
-// body narrowing a little, a rounded shoulder into a narrow neck, a bulb and a short stalk (36).
-const BELL = [[1.03, 0], [1.0, 0.05], [0.9, 0.2], [0.76, 0.45], [0.66, 0.8], [0.62, 1.3], [0.61, 1.8], [0.57, 2.05],
-  [0.46, 2.22], [0.28, 2.33], [0.18, 2.38], [0.17, 2.46], [0.27, 2.56], [0.31, 2.68], [0.26, 2.8], [0.14, 2.86],
-  [0.07, 2.88], [0.07, 3.1], [0, 3.1]];
-const BELL_LAMP = 2.15;                             // the lamp in the bell's top, over its rim
+T.door = doorAt(T.at, TRANSPORTER.r, T.wall, PASSAGE.cross.half[1], Math.PI / 2, WAYS.transporterDoor.span[1]);
 
-// The energy core: the wall beyond the floor walked; the door where the port bay passage meets it;
-// the crystal's middle and where its tips meet the column ends.
+// Rim to neck. The shoulder and skirt each turn back steeply enough to catch a second reflection.
+const BELL = [[0.67, 0], [0.81, 0.08], [0.88, 0.18], [0.87, 0.26], [0.78, 0.38],
+  [0.69, 0.5], [0.66, 0.64], [0.60, 1.22], [0.55, 1.87], [0.52, 2.01],
+  [0.43, 2.12], [0.24, 2.22], [0.15, 2.30], [0.13, 2.42], [0.15, 2.52]];
+const BELL_LAMP = 1.99;
+
 const C = {
   at: CORE.at,
-  walk: CORE.r,
-  wall: CORE.r + 0.2,
+  wall: CORE.r + 0.18,
   ceiling: CORE.ceiling,
-  mid: CORE.ceiling / 2,
-  tip: 0.78,
-  hold: Math.asin((CARGO.half[1] + 0.24) / (CORE.r + 0.2)),     // how far either side of due port the wall is open to the cargo hold, whose walls meet it
+  mid: 2.04,
+  capsule: [0.34, 1.42],
+  cargoHalf: CARGO.half[1] + 0.24,
 };
-C.door = doorAt(C.at, C.walk, C.wall, PORTBAY.half[0], 0, WAYS.coreDoor.span[1]);
+C.door = doorAt(C.at, CORE.r, C.wall, PORTBAY.half[0], 0, WAYS.coreDoor.span[1]);
+const cargoSill = C.at[0] - Math.sqrt(C.wall ** 2 - C.cargoHalf ** 2);
+C.cargo = {
+  at: [cargoSill - 0.12, C.at[1]],
+  bearing: -Math.PI / 2,
+  yaw: -Math.PI / 2,
+  half: CARGO.half[1] + KEEP,
+  high: WAYS.cargoDoor.span[1],
+  span: C.cargoHalf + 0.04,
+  back: 0.12,
+  gap: Math.asin(C.cargoHalf / C.wall),
+};
 
-// The briefing room: the wall beyond the floor walked; the door and the eight recesses, one each
-// in nine places round the wall; each recess's opening, arch, depth and slats; the cornice line.
 const B = {
   at: BRIEFING.at,
-  walk: BRIEFING.r,
   wall: BRIEFING.r + 0.2,
   ceiling: BRIEFING.ceiling,
-  recess: { half: 1.1, spring: 2.25, rise: 0.85, deep: 0.65, slats: 5 },
-  cornice: 3.25,
+  recess: { half: 1.19, spring: 2.17, rise: 0.59, deep: 0.16, slats: 4 },
+  cornice: 3.19,
 };
-B.door = doorAt(B.at, B.walk, B.wall, PLAN.briefing.shapes[1].half[1], Math.PI / 2, WAYS.briefingDoors.span[1]);
-// The door's flat wall stands no further out than the port bay passage's eye can bear: the passage's
-// floor begins 0.2 m beyond the round floor's edge, and a face within 15 cm of an eye there is too near.
-// The passage's wall stands in front of it with only an arched hole, no surround (decks.js).
-B.door.out = Math.min(B.door.out, BRIEF_DOOR.out);
-B.door.at = [B.at[0] + B.door.out * Math.sin(B.door.bearing), B.at[1] + B.door.out * Math.cos(B.door.bearing)];
+B.door = doorAt(B.at, BRIEFING.r, B.wall, PLAN.briefing.shapes[1].half[1], Math.PI / 2, WAYS.briefingDoors.span[1]);
+B.door.out = BRIEF_DOOR.out;
+B.door.at = [B.at[0] + B.door.out, B.at[1]];
 B.door.back = B.door.out - B.wall * Math.cos(B.door.gap);
 B.bearings = Array.from({ length: BRIEFING.recesses }, (_, i) => Math.PI / 2 + ((i + 1) * TAU) / (BRIEFING.recesses + 1));
-// The two recesses either side of the door lie toward the port bay passage, whose wall stands just
-// outside the room's: their back corners would cross it, so each is narrower and shallower, as far
-// as keeps its corners within X_MOST (the port bay's inboard wall less its margin). Invention.
-const X_MOST = 7.0;
-B.shape = (bearing) => {
-  const out = { half: B.recess.half, deep: B.recess.deep };
-  const reach = (h, d) => B.at[0] + (B.wall + d) * Math.sin(bearing) + h * Math.abs(Math.cos(bearing));
-  if (reach(out.half, out.deep) > X_MOST) {
-    out.half = 0.75;
-    out.deep = Math.max(0.1, Math.min(out.deep, (X_MOST - B.at[0] - out.half * Math.abs(Math.cos(bearing))) / Math.sin(bearing) - B.wall));
-  }
-  return out;
-};
 
 ///////////////
 // Small helpers
@@ -202,30 +152,57 @@ B.shape = (bearing) => {
 // Glass as the series paints it: almost clear, with a bright line where its surface turns away
 // from the eye. `shine` brightens the line, for the bell and the beads as the beam gathers.
 const GLASS_VERTEX = `
-varying vec3 vNormal;
-varying vec3 vView;
+varying vec3 normalAt;
+varying vec3 viewAt;
+varying float profileY;
 void main() {
   vec4 at = modelViewMatrix * vec4(position, 1.0);
-  vNormal = normalize(normalMatrix * normal);
-  vView = normalize(-at.xyz);
+  normalAt = normalize(normalMatrix * normal);
+  viewAt = normalize(-at.xyz);
+  profileY = position.y;
   gl_Position = projectionMatrix * at;
 }`;
+
 const GLASS_FRAGMENT = `
 uniform vec3 edge;
 uniform vec3 fill;
+uniform vec3 reflected;
+uniform vec3 skirt;
 uniform float body;
 uniform float shine;
-varying vec3 vNormal;
-varying vec3 vView;
+varying vec3 normalAt;
+varying vec3 viewAt;
+varying float profileY;
 void main() {
-  float side = 1.0 - abs(dot(normalize(vNormal), normalize(vView)));
-  float line = smoothstep(0.58, 0.88, side);
-  gl_FragColor = vec4(mix(fill, edge * shine, line), clamp(body + line * 0.9, 0.0, 1.0));
+  vec3 normal = normalize(normalAt);
+  vec3 view = normalize(viewAt);
+  float grazing = 1.0 - abs(dot(normal, view));
+  float front = gl_FrontFacing ? 1.0 : 0.0;
+  float lip = smoothstep(0.63, 0.98, grazing);
+  float fold = smoothstep(0.27, 0.77, grazing) * (1.0 - lip);
+  vec3 gloss = reflect(-view, normal);
+  float key = pow(max(0.0, dot(gloss, normalize(vec3(0.62, 0.68, 0.44)))), 21.0);
+  float rim = pow(max(0.0, dot(gloss, normalize(vec3(-0.81, 0.50, 0.27)))), 10.0);
+  vec3 color = mix(fill, reflected, fold * 0.85 + (1.0 - front) * 0.28);
+  vec3 rimColor = mix(reflected, edge, front);
+  rimColor = mix(rimColor, rimColor * skirt, (1.0 - smoothstep(0.17, 0.45, profileY)) * 0.91);
+  color = mix(color, rimColor, lip) * shine;
+  color += reflected * (key + rim * 0.35) * front;
+  float alpha = body * (0.48 + front * 0.52) + lip * 0.85 + fold * 0.22 + front * (key * 0.64 + rim * 0.25);
+  gl_FragColor = vec4(color, min(alpha, 0.96));
   #include <colorspace_fragment>
 }`;
-function glassy(edge, fill, body = 0.12) {
+
+function glassy(edge, fill, body = 0.12, reflected = '#73E7CF', skirt = null) {
   return new THREE.ShaderMaterial({
-    uniforms: { edge: { value: new THREE.Color(edge) }, fill: { value: new THREE.Color(fill) }, body: { value: body }, shine: { value: 1 } },
+    uniforms: {
+      edge: { value: new THREE.Color(edge) },
+      fill: { value: new THREE.Color(fill) },
+      reflected: { value: new THREE.Color(reflected) },
+      skirt: { value: skirt ? new THREE.Color(...skirt) : new THREE.Color(1, 1, 1) },
+      body: { value: body },
+      shine: { value: 1 },
+    },
     vertexShader: GLASS_VERTEX,
     fragmentShader: GLASS_FRAGMENT,
     transparent: true,
@@ -392,9 +369,9 @@ function drum(parent, rTop, rBottom, h, material, x, y, z, segments = 16, open =
 }
 
 // A thin tube through points: the ink line round an arch, a fork of light.
-function line3(parent, points, material, r, steps) {
+function line3(parent, points, material, r, steps, around = 3) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.1);
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, steps, r, 3, false), material);
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, steps, r, around, false), material);
   parent.add(mesh);
   return mesh;
 }
@@ -406,73 +383,56 @@ function line3(parent, points, material, r, steps) {
 // The fine grain the series paints its backgrounds with.
 function speckles(pen, w, h, color, density) {
   pen.fillStyle = color;
-  pen.globalAlpha = 0.35;
-  const count = Math.round(w * h * density * 0.02);
-  for (let i = 0; i < count; i += 1) pen.fillRect(Math.floor(hash(i * 2 + 7) * w), Math.floor(hash(i * 2 + 8) * h), 2, 2);
+  pen.globalAlpha = 0.19;
+  const count = Math.round(w * h * density * 0.18);
+  for (let i = 0; i < count; i += 1) pen.fillRect(Math.floor(hash(i * 2 + 7) * w), Math.floor(hash(i * 2 + 8) * h), 1, 1);
   pen.globalAlpha = 1;
 }
 
 // The transporter room's wall (36): green, lighter low down where the pad's light falls, broad
 // horizontal bands and the joints between its panels.
 function drawTransporterWall(pen, w, h) {
-  const fade = pen.createLinearGradient(0, 0, 0, h);
-  fade.addColorStop(0, TONE.tWall);
-  fade.addColorStop(0.55, TONE.tWall);
-  fade.addColorStop(1, TONE.tWallLit);
-  pen.fillStyle = fade;
+  const light = pen.createLinearGradient(0, 0, 0, h);
+  light.addColorStop(0, TONE.tWall);
+  light.addColorStop(0.62, TONE.tWall);
+  light.addColorStop(1, TONE.tWallLit);
+  pen.fillStyle = light;
   pen.fillRect(0, 0, w, h);
   pen.fillStyle = TONE.tBand;
-  for (const y of [0.14, 0.42, 0.7]) pen.fillRect(0, y * h, w, 4);
-  pen.globalAlpha = 0.5;
-  for (const y of [0.14, 0.42, 0.7]) pen.fillRect(0, y * h + 18, w, 2);
-  pen.globalAlpha = 1;
-  for (let x = 0; x < w; x += w / 2) pen.fillRect(x, 0.14 * h, 3, 0.56 * h);
-  speckles(pen, w, h, TONE.tWallLit, 0.05);
+  for (const y of [0.18, 0.44, 0.7]) pen.fillRect(0, y * h, w, 3);
+  pen.fillRect(0, 0, 2, h);
+  speckles(pen, w, h, TONE.tWallLit, 0.17);
+  speckles(pen, w, h, TONE.tBand, 0.11);
 }
 
-// The transporter room's floor from above (36): a pool of light round the plinth, ringed and cut
-// into big tiles by joints running out from it, darker out by the wall, and a lighter apron
-// before the step toward the door.
 function drawTransporterFloor(pen, w, h) {
   const size = T.wall * 2;
-  const px = (x) => ((x - (T.at[0] - T.wall)) / size) * w;
-  const pz = (z) => ((z - (T.at[1] - T.wall)) / size) * h;
   const k = w / size;
-  pen.fillStyle = TONE.tFloor;
-  pen.fillRect(0, 0, w, h);
-  const [cx, cz] = [px(T.pad[0] + 0.6), pz(T.pad[1])];
-  const pool = pen.createRadialGradient(cx, cz, 0.6 * k, cx, cz, 3.1 * k);
-  pool.addColorStop(0, TONE.tFloorLit);
-  pool.addColorStop(0.7, TONE.tFloorLit);
+  const cx = (T.pad[0] + 0.54 - T.at[0] + T.wall) * k;
+  const cz = h / 2;
+  const pool = pen.createRadialGradient(cx, cz, 0, cx, cz, 3.55 * k);
+  pool.addColorStop(0, mix(TONE.tFloorLit, PAL.bead, 0.25));
+  pool.addColorStop(0.47, TONE.tFloorLit);
+  pool.addColorStop(0.78, '#486B57');
   pool.addColorStop(1, TONE.tFloor);
   pen.fillStyle = pool;
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = TONE.tBand;
-  pen.lineWidth = 3;
-  for (const r of [1.55, 2.75]) {
+  pen.strokeStyle = '#395A4D';
+  pen.lineWidth = 2.5;
+  for (const radius of [1.57, 2.84]) {
     pen.beginPath();
-    pen.ellipse(cx, cz, r * k, r * k, 0, 0, TAU);
+    pen.ellipse(cx, cz, radius * k, radius * k, 0, 0, TAU);
     pen.stroke();
   }
-  pen.lineWidth = 2;
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i * TAU) / 12 + 0.13;
+  for (let i = 0; i < 10; i += 1) {
+    const a = (i * TAU) / 10 + 0.13;
     pen.beginPath();
-    pen.moveTo(cx + Math.sin(a) * 1.55 * k, cz + Math.cos(a) * 1.55 * k);
+    pen.moveTo(cx + Math.sin(a) * 1.57 * k, cz + Math.cos(a) * 1.57 * k);
     pen.lineTo(cx + Math.sin(a) * 6 * k, cz + Math.cos(a) * 6 * k);
     pen.stroke();
   }
-  pen.fillStyle = TONE.tStep;
-  pen.globalAlpha = 0.55;
-  pen.beginPath();
-  pen.moveTo(px(T.pad[0] + 1.1), pz(T.pad[1] - 0.55));
-  pen.lineTo(px(T.pad[0] + 1.5), pz(T.pad[1] - 0.75));
-  pen.lineTo(px(T.pad[0] + 1.5), pz(T.pad[1] + 0.75));
-  pen.lineTo(px(T.pad[0] + 1.1), pz(T.pad[1] + 0.55));
-  pen.closePath();
-  pen.fill();
-  pen.globalAlpha = 1;
-  speckles(pen, w, h, TONE.tFloorLit, 0.04);
+  speckles(pen, w, h, PAL.bead, 0.12);
+  speckles(pen, w, h, TONE.tBand, 0.19);
 }
 
 // A door's wall: the room's colour, the arch the door is set in and its ink outline, and over the
@@ -483,7 +443,7 @@ function drawDoorWall(base, shade, door, extra = null) {
     const sy = (y) => (1 - y / door.top) * h;
     pen.fillStyle = base;
     pen.fillRect(0, 0, w, h);
-    const crown = Math.min(door.top - 0.15, door.high + 0.75);
+    const crown = Math.min(door.top - 0.12, door.high + 0.46);
     const side = door.half + 0.12;
     pen.beginPath();
     pen.moveTo(sx(-side), sy(0));
@@ -496,7 +456,7 @@ function drawDoorWall(base, shade, door, extra = null) {
     pen.globalAlpha = 0.3;
     pen.fill();
     pen.globalAlpha = 1;
-    pen.strokeStyle = PAL.ink;
+    pen.strokeStyle = mix(shade, base, 0.28);
     pen.lineWidth = 4;
     pen.stroke();
     extra?.(pen, sx, sy);
@@ -529,14 +489,15 @@ function drawLeaf(base, light, shade, relief) {
         pen.rect(w * 0.14, h * 0.08, w * 0.72, h * 0.84);
       }
     };
-    pen.lineWidth = 6;
+    pen.lineWidth = 4;
     pen.strokeStyle = shade;
     pen.save();
-    pen.translate(3, 4);
+    pen.translate(2, 2);
     path();
     pen.stroke();
     pen.restore();
-    pen.strokeStyle = light;
+    pen.strokeStyle = mix(base, light, 0.54);
+    pen.lineWidth = 2;
     path();
     pen.stroke();
   };
@@ -555,118 +516,113 @@ function mirrored(draw) {
 // lines, each a pair of traces that steps at 45 degrees and ends in a pad.
 function drawCircuits(pen, w, h) {
   const fade = pen.createLinearGradient(0, 0, 0, h);
-  fade.addColorStop(0, TONE.cTrace);
-  fade.addColorStop(0.45, TONE.cWall);
-  fade.addColorStop(1, TONE.cTrace);
+  fade.addColorStop(0, '#3C5942');
+  fade.addColorStop(0.47, TONE.cWall);
+  fade.addColorStop(1, '#3C5542');
   pen.fillStyle = fade;
   pen.fillRect(0, 0, w, h);
-  pen.lineCap = 'round';
-  for (let i = 0; i < 14; i += 1) {
-    const y0 = h * (0.12 + 0.76 * hash(i * 3 + 1));
-    const x0 = w * hash(i * 3 + 2);
-    const run = w * (0.18 + 0.25 * hash(i * 3 + 3));
-    const drop = h * 0.08 * (hash(i + 40) > 0.5 ? 1 : -1);
-    for (const off of [0, 9]) {
-      pen.strokeStyle = TONE.cTrace;
-      pen.lineWidth = 4;
+  pen.lineJoin = 'round';
+  for (let i = 0; i < 6; i += 1) {
+    const y = (i + 0.6) * h / 6;
+    const start = w * (0.16 + 0.42 * hash(i + 44));
+    const step = i % 2 ? -27 : 21;
+    for (const [off, width, color] of [[0, 5, TONE.cTrace], [12, 2, TONE.cPad]]) {
+      pen.strokeStyle = color;
+      pen.lineWidth = width;
       pen.beginPath();
-      pen.moveTo(x0, y0 + off);
-      pen.lineTo(x0 + run * 0.45, y0 + off);
-      pen.lineTo(x0 + run * 0.45 + Math.abs(drop), y0 + drop + off);
-      pen.lineTo(x0 + run, y0 + drop + off);
+      pen.moveTo(0, y + off);
+      pen.lineTo(start, y + off);
+      pen.lineTo(start + 49, y + off + step);
+      pen.lineTo(start + 212, y + off + step);
+      pen.lineTo(start + 262, y + off);
+      pen.lineTo(w, y + off);
       pen.stroke();
     }
-    pen.fillStyle = TONE.cPad;
-    pen.fillRect(x0 + run - 4, y0 + drop - 5, 26, 18);
-    pen.strokeStyle = TONE.cTrace;
-    pen.lineWidth = 3;
-    pen.strokeRect(x0 + run - 4, y0 + drop - 5, 26, 18);
+    pen.fillStyle = mix(TONE.cPad, TONE.cTrace, 0.5);
+    pen.fillRect(start - 57, y - 5, 49, 9);
+    pen.fillRect(start + 276, y - 5, 25, 9);
   }
-  speckles(pen, w, h, TONE.cPad, 0.03);
+  speckles(pen, w, h, TONE.cPad, 0.11);
 }
 
-// The energy core's floor from above: lit round the crystal's foot, dark green out by the wall,
-// lines running out from a ring round the rail.
 function drawCoreFloor(pen, w, h) {
-  const glowing = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  glowing.addColorStop(0, TONE.cFloorLit);
-  glowing.addColorStop(0.45, TONE.cFloor);
-  glowing.addColorStop(1, mix(TONE.cFloor, PAL.ink, 0.3));
-  pen.fillStyle = glowing;
+  const pool = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  pool.addColorStop(0, TONE.cFloorLit);
+  pool.addColorStop(0.52, TONE.cFloor);
+  pool.addColorStop(1, '#273C36');
+  pen.fillStyle = pool;
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = mix(TONE.cFloor, PAL.ink, 0.35);
-  pen.lineWidth = 3;
-  for (let i = 0; i < 16; i += 1) {
-    const a = (i * TAU) / 16;
+  pen.strokeStyle = '#354D3F';
+  pen.lineWidth = 2;
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i * TAU) / 8;
     pen.beginPath();
-    pen.moveTo(w / 2 + Math.sin(a) * w * 0.2, h / 2 + Math.cos(a) * h * 0.2);
-    pen.lineTo(w / 2 + Math.sin(a) * w * 0.5, h / 2 + Math.cos(a) * h * 0.5);
-    pen.stroke();
-  }
-  pen.beginPath();
-  pen.ellipse(w / 2, h / 2, w * 0.2, h * 0.2, 0, 0, TAU);
-  pen.stroke();
-}
-
-// The core's rays: soft white spokes round a bright middle (37).
-function drawRays(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  pen.translate(w / 2, h / 2);
-  for (let i = 0; i < 40; i += 1) {
-    const a = (i * TAU) / 40 + hash(i) * 0.1;
-    const long = (0.25 + 0.25 * hash(i + 9)) * w;
-    const ray = pen.createLinearGradient(0, 0, Math.cos(a) * long, Math.sin(a) * long);
-    ray.addColorStop(0, 'rgba(255,255,255,0.9)');
-    ray.addColorStop(1, 'rgba(255,255,255,0)');
-    pen.strokeStyle = ray;
-    pen.lineWidth = 3 + 4 * hash(i + 20);
-    pen.beginPath();
-    pen.moveTo(Math.cos(a) * w * 0.06, Math.sin(a) * w * 0.06);
-    pen.lineTo(Math.cos(a) * long, Math.sin(a) * long);
+    pen.moveTo(w / 2 + Math.sin(a) * w * 0.16, h / 2 + Math.cos(a) * h * 0.16);
+    pen.lineTo(w / 2 + Math.sin(a) * w * 0.63, h / 2 + Math.cos(a) * h * 0.63);
     pen.stroke();
   }
 }
 
-// The briefing room's floor from above (35): dark green, its seams running in from the wall to a
-// ring round the middle.
+function drawCorona(pen, w, h) {
+  for (let i = 0; i < 62; i += 1) {
+    const angle = i * 2.39996;
+    const distance = w * (0.045 + 0.25 * hash(i * 3 + 8));
+    const r = w * (0.019 + 0.093 * hash(i * 3 + 9));
+    const x = w / 2 + Math.cos(angle) * distance;
+    const y = h / 2 + Math.sin(angle) * distance;
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(angle);
+    pen.scale(1.7, 0.51 + 0.42 * hash(i * 3 + 10));
+    const puff = pen.createRadialGradient(0, 0, 0, 0, 0, r);
+    puff.addColorStop(0, 'rgba(255,255,255,0.22)');
+    puff.addColorStop(0.35, 'rgba(255,255,255,0.12)');
+    puff.addColorStop(1, 'rgba(255,255,255,0)');
+    pen.fillStyle = puff;
+    pen.fillRect(-r, -r, r * 2, r * 2);
+    pen.restore();
+  }
+}
+
 function drawBriefingFloor(pen, w, h) {
-  const middle = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  middle.addColorStop(0, mix(TONE.bFloor, PAL.briefing, 0.35));
-  middle.addColorStop(1, TONE.bFloor);
-  pen.fillStyle = middle;
+  const pool = pen.createRadialGradient(w * 0.53, h * 0.51, 0, w * 0.53, h * 0.51, w * 0.49);
+  pool.addColorStop(0, '#658470');
+  pool.addColorStop(0.38, '#49665B');
+  pool.addColorStop(1, TONE.bFloor);
+  pen.fillStyle = pool;
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = TONE.bSeam;
-  pen.lineWidth = 3;
-  pen.beginPath();
-  pen.ellipse(w / 2, h / 2, w * 0.17, h * 0.17, 0, 0, TAU);
-  pen.stroke();
-  for (let i = 0; i < 9; i += 1) {
-    const a = (i * TAU) / 9 + Math.PI / 2 + TAU / 18;
+  pen.strokeStyle = '#46635A';
+  pen.lineWidth = 2;
+  for (const [a, b, c, d] of [[0, 0.4, 1, 0.45], [0, 0.69, 1, 0.78], [0.32, 0, 0.23, 1], [0.69, 0, 0.8, 1]]) {
     pen.beginPath();
-    pen.moveTo(w / 2 + Math.sin(a) * w * 0.17, h / 2 - Math.cos(a) * h * 0.17);
-    pen.lineTo(w / 2 + Math.sin(a) * w * 0.5, h / 2 - Math.cos(a) * h * 0.5);
+    pen.moveTo(a * w, b * h);
+    pen.lineTo(c * w, d * h);
     pen.stroke();
   }
-  speckles(pen, w, h, TONE.bWallFleck, 0.03);
+  speckles(pen, w, h, TONE.bWallFleck, 0.07);
 }
 
-// A recess's back and sides (35): dark green boards, a lit edge along each joint, darker toward
-// the top under the arch.
-function drawSlats(pen, w, h) {
-  pen.fillStyle = TONE.bRecess;
-  pen.fillRect(0, 0, w, h);
-  const shade = pen.createLinearGradient(0, 0, 0, h);
-  shade.addColorStop(0, 'rgba(0,0,0,0.3)');
-  shade.addColorStop(1, 'rgba(0,0,0,0)');
-  pen.fillStyle = shade;
-  pen.fillRect(0, 0, w, h);
-  for (let i = 1; i < 8; i += 1) {
-    const y = (i * h) / 8;
-    pen.fillStyle = TONE.bSeam;
-    pen.fillRect(0, y - 3, w, 4);
-    pen.fillStyle = TONE.bSlat;
-    pen.fillRect(0, y + 1, w, 2);
-  }
+function drawRecess(base, lip, slats, lipWidth = 1) {
+  return (pen, w, h) => {
+    const shade = pen.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, mix(base, TONE.bSeam, 0.55));
+    shade.addColorStop(0.72, base);
+    shade.addColorStop(1, mix(base, lip, 0.17));
+    pen.fillStyle = shade;
+    pen.fillRect(0, 0, w, h);
+    for (let i = 1; i <= slats; i += 1) {
+      const y = (i * h) / (slats + 1);
+      pen.fillStyle = mix(base, TONE.bSeam, 0.6);
+      pen.fillRect(0, y, w, 3);
+      const edge = pen.createLinearGradient(0, 0, w, 0);
+      edge.addColorStop(0, mix(base, lip, 0.38));
+      edge.addColorStop(0.62, lip);
+      edge.addColorStop(1, mix(base, lip, 0.48));
+      pen.fillStyle = edge;
+      pen.fillRect(0, y - lipWidth, w, lipWidth);
+    }
+    speckles(pen, w, h, lip, 0.1);
+  };
 }
 
 // A small low grille (34): a dark plate with horizontal slots in a metal frame.
@@ -757,70 +713,49 @@ function setDoor(door, open) {
   for (const leaf of door.leaves) leaf.position.x = leaf.userData.shut + leaf.userData.side * leaf.userData.slide * smooth(open);
 }
 
-// An arched recess let into a round wall at `bearing` about `at`: its opening `half` wide either
-// side, the arch springing at `spring` and rising `rise`, going `deep` back from the wall of
-// radius r. The wall over its arch up to `top`, its sides, its arched soffit, its back and floor,
-// `slats` ledges across the back and down the sides, and the arch's ink outline. In its frame +z
-// runs out from the room's middle through the recess.
-function recess(zone, { at, r, bearing, half, spring, rise, deep, top, slats, size, wallMat, insideMat, slatMat, inkMat }) {
+// A recessed, slatted panel. The arch and its shell share the same tessellation at the lip.
+function recess(zone, { at, r, bearing, half, spring, rise, deep, top, size, wallMat, backMat, trim }) {
   const group = new THREE.Group();
   group.position.set(at[0], 0, at[1]);
   group.rotation.y = bearing;
+  group.userData.bearing = bearing;
   zone.add(group);
-  const alpha = Math.asin(half / r);
-  const arch = (x) => spring + rise * Math.sqrt(Math.max(0, 1 - (x / half) ** 2));
+
   const front = (x) => Math.sqrt(r * r - x * x);
-  const N = 14;
-  // The wall over the arch, on the round, tiled as the room's wall is.
-  const over = [];
-  for (let i = 0; i < N; i += 1) {
-    const [p, q] = [-alpha + (2 * alpha * i) / N, -alpha + (2 * alpha * (i + 1)) / N];
-    const [xa, xb, za, zb] = [r * Math.sin(p), r * Math.sin(q), r * Math.cos(p), r * Math.cos(q)];
-    over.push([[xa, arch(xa), za], [xa, top, za], [xb, arch(xb), zb]], [[xb, arch(xb), zb], [xa, top, za], [xb, top, zb]]);
-  }
-  const onWall = (p) => [((bearing + Math.atan2(p[0], p[2])) * r) / size[0], p[1] / size[1]];
-  group.add(faces(over, (c) => [-c[0], 0, -c[2]], onWall, wallMat));
-  // Inside: the two sides, the soffit under the arch, the back and the recess's floor.
+  const crown = Array.from({ length: 17 }, (_, i) => {
+    const a = Math.PI * i / 16;
+    return [-half * Math.cos(a), spring + rise * Math.sin(a)];
+  });
+  const outline = [[-half, 0], ...crown, [half, 0]];
+  const yMax = spring + rise;
   const back = r + deep;
-  const zf = front(half);
-  const inside = [];
-  for (const s of [-1, 1]) {
-    const x = s * half;
-    inside.push([[x, 0, zf], [x, spring, zf], [x, 0, back]], [[x, spring, zf], [x, spring, back], [x, 0, back]]);
+  const over = [];
+  const sides = [];
+  const faceAt = ([x, y]) => [x, y, front(x)];
+  for (let i = 1; i < crown.length; i += 1) {
+    const a = faceAt(crown[i - 1]);
+    const b = faceAt(crown[i]);
+    const c = [a[0], top, a[2]];
+    const d = [b[0], top, b[2]];
+    over.push([a, c, b], [b, c, d]);
   }
-  for (let i = 0; i < N; i += 1) {
-    const [p, q] = [Math.PI * (i / N), Math.PI * ((i + 1) / N)];
-    const [xa, xb] = [half * Math.cos(p), half * Math.cos(q)];
-    const [ya, yb] = [spring + rise * Math.sin(p), spring + rise * Math.sin(q)];
-    inside.push([[xa, ya, front(xa)], [xb, yb, front(xb)], [xa, ya, back]], [[xb, yb, front(xb)], [xb, yb, back], [xa, ya, back]]);
-    inside.push([[xa, ya, back], [xb, yb, back], [0, spring, back]]);
+  for (let i = 0; i < outline.length; i += 1) {
+    const a = faceAt(outline[i]);
+    const b = faceAt(outline[(i + 1) % outline.length]);
+    const c = [a[0], a[1], back];
+    const d = [b[0], b[1], back];
+    sides.push([a, b, c], [b, d, c]);
   }
-  inside.push([[-half, 0, back], [half, 0, back], [half, spring, back]], [[-half, 0, back], [half, spring, back], [-half, spring, back]]);
-  const inward = (c) => {
-    if (c[2] > back - 0.001) return [0, 0, -1];
-    if (Math.abs(Math.abs(c[0]) - half) < 0.001) return [-Math.sign(c[0]), 0, 0];
-    return [-c[0], spring - c[1], 0];
-  };
-  group.add(faces(inside, inward, (p) => [(p[0] + p[2] - r) / 1.2, p[1] / 3.2], insideMat));
-  const sill = [[[-half, 0, zf], [half, 0, zf], [half, 0, back]], [[-half, 0, zf], [half, 0, back], [-half, 0, back]]];
-  group.add(faces(sill, () => [0, 1, 0], (p) => [p[0], p[2]], insideMat));
-  // Ledges across the back and down the sides.
-  for (let i = 0; i < slats; i += 1) {
-    const y = 0.5 + i * ((spring + rise * 0.55 - 0.5) / Math.max(1, slats - 1));
-    const wide = y > spring ? half * Math.sqrt(1 - ((y - spring) / rise) ** 2) : half;
-    block(group, wide * 2 - 0.02, 0.035, 0.05, slatMat, 0, y, back - 0.025);
-    if (y > spring) continue;
-    for (const s of [-1, 1]) block(group, 0.05, 0.035, back - zf - 0.05, slatMat, s * (half - 0.025), y, (back + zf) / 2 - 0.02);
-  }
-  // The arch's ink outline on the wall's face.
-  const outlinePoints = [[half, 0, zf - 0.006]];
-  for (let i = 0; i <= 16; i += 1) {
-    const x = half * Math.cos(Math.PI * (i / 16));
-    outlinePoints.push([x, arch(x), front(x) - 0.006]);
-  }
-  outlinePoints.push([-half, 0, zf - 0.006]);
-  line3(group, outlinePoints, inkMat, 0.014, 40);
-  group.userData = { bearing };
+  const onWall = ([x, y, z]) => [((bearing + Math.atan2(x, z)) * r) / size[0], y / size[1]];
+  group.add(faces(over, ([x, , z]) => [-x, 0, -z], onWall, wallMat));
+  group.add(faces(sides, ([x, y]) => [-x, y < 0.01 ? 1 : -1, 0], ([x, y]) => [x / (half * 2) + 0.5, y / yMax], trim));
+  const panel = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(-x, y))));
+  const { position, uv } = panel.attributes;
+  for (let i = 0; i < position.count; i += 1) uv.setXY(i, position.getX(i) / (2 * half) + 0.5, position.getY(i) / yMax);
+  const face = new THREE.Mesh(panel, backMat);
+  face.rotation.y = Math.PI;
+  face.position.z = back - 0.002;
+  group.add(face);
   return group;
 }
 
@@ -832,196 +767,207 @@ function transporterRoom(zone) {
   const own = { beads: [], glass: [], down: 0, cleared: true };
   const [cx, cz] = T.at;
   const [px, pz] = T.pad;
-  const door = T.door;
-  // The floor up to the door's wall; the ceiling, with the round shaft over the pad.
-  const outline = roundCut(T.at, T.wall + 0.02, doorCut(door, 0.05));
-  slab(zone, outline, 0, floorMaterial(PAL.white, canvasTex(1024, 1024, drawTransporterFloor)), { box: [cx - T.wall, cz - T.wall, T.wall * 2] });
-  const shaftHole = roundCut(T.pad, T.shaft.r, null, 28);
-  slab(zone, outline, T.ceiling, cel(TONE.tCeiling), { down: true, holes: [shaftHole] });
-  wall(zone, T.pad, T.shaft.r, T.ceiling, T.shaft.top, 0, TAU, cel(TONE.tNiche, { side: THREE.BackSide }), [2, 4], 28);
-  slab(zone, roundCut(T.pad, T.shaft.r + 0.02, null, 28), T.shaft.top, cel(TONE.tCeiling), { down: true });
-  ring(zone, T.shaft.r, 0.04, cel(TONE.tDark), px, T.ceiling - 0.02, pz, 4, 28).rotation.x = Math.PI / 2;
-  // The banded wall, broken at the door and at the two niches.
+  const { door, niche, shaft, wall: radius, ceiling } = T;
+  const outline = roundCut(T.at, radius + 0.02, doorCut(door, 0.05));
+  const shaftHole = roundCut(T.pad, shaft.r, null, 32);
+  const ceilingMat = cel(TONE.tCeiling);
   const wallMap = tile(512, 512, drawTransporterWall);
-  const niche = T.niche;
-  const nicheGap = Math.asin(niche.half / T.wall);
-  wallBetween(zone, T.at, T.wall, 0, T.ceiling, [[door.bearing - door.gap, door.bearing + door.gap], ...T.niches.map((b) => [b - nicheGap, b + nicheGap])], cel(PAL.white, { map: wallMap, side: THREE.BackSide }), [4, 4]);
-  const common = { at: T.at, r: T.wall, ...niche, top: T.ceiling, size: [4, 4], wallMat: cel(PAL.white, { map: wallMap, side: THREE.DoubleSide }), insideMat: cel(TONE.tNiche, { side: THREE.DoubleSide }), slatMat: cel(TONE.tWall), inkMat: lit(PAL.ink) };
-  for (const bearing of T.niches) recess(zone, { ...common, bearing });
-  // The door onto the cross passage: plain green leaves in a door wall with the room's arch.
-  own.door = doorway(zone, door, T.ceiling, {
+  const wallMat = cel(PAL.white, { map: wallMap, side: THREE.BackSide });
+  const size = [4.1, ceiling];
+  const nicheGap = Math.asin(niche.half / radius);
+  slab(zone, outline, 0, floorMaterial(PAL.white, canvasTex(1024, 1024, drawTransporterFloor)), { box: [cx - radius, cz - radius, radius * 2] });
+  slab(zone, outline, ceiling, ceilingMat, { down: true, holes: [shaftHole] });
+  wall(zone, T.pad, shaft.r, ceiling, shaft.top, 0, TAU, wallMat, size, 32);
+  slab(zone, shaftHole, shaft.top, ceilingMat, { down: true });
+  ring(zone, shaft.r, 0.038, cel('#39544C'), px, ceiling - 0.02, pz, 4, 28).rotation.x = Math.PI / 2;
+  wallBetween(zone, T.at, radius, 0, ceiling, [
+    [door.bearing - door.gap, door.bearing + door.gap],
+    ...T.niches.map((bearing) => [bearing - nicheGap, bearing + nicheGap]),
+  ], wallMat, size);
+  const backMat = cel(PAL.white, { map: canvasTex(192, 320, drawRecess(TONE.tNiche, TONE.tBand, niche.slats)) });
+  for (const bearing of T.niches) {
+    recess(zone, {
+      ...niche, bearing, at: T.at, r: radius, top: ceiling, size, backMat,
+      wallMat: cel(PAL.white, { map: wallMap }),
+      trim: cel('#3A554D', { side: THREE.DoubleSide }),
+    });
+  }
+  own.door = doorway(zone, door, ceiling, {
     base: TONE.tWall,
     wallDraw: (d) => drawDoorWall(TONE.tWall, TONE.tBand, d),
     leafDraws: [drawLeaf(TONE.tStep, TONE.tWallLit, TONE.tBand, false), drawLeaf(TONE.tStep, TONE.tWallLit, TONE.tBand, false)],
   });
 
-  // The plinth: the round step and its dark hoop, and the pad on it, lit by the beam.
-  inked(drum(zone, TRANSPORTER.step, TRANSPORTER.step, TRANSPORTER.rise[0], cel(TONE.tStep), px, 0, pz, 48), 0.015);
-  drum(zone, TRANSPORTER.step + 0.012, TRANSPORTER.step + 0.012, 0.05, lit(PAL.ink, { side: THREE.DoubleSide }), px, 0.07, pz, 48, true);
-  drum(zone, TRANSPORTER.disc, TRANSPORTER.disc, TRANSPORTER.rise[1] - TRANSPORTER.rise[0], cel(TONE.tPadSide), px, TRANSPORTER.rise[0], pz, 40);
+  const [step, pad] = TRANSPORTER.rise;
+  drum(zone, TRANSPORTER.step, TRANSPORTER.step, step, std(TONE.tStep), px, 0, pz, 40);
+  drum(zone, TRANSPORTER.step + 0.015, TRANSPORTER.step + 0.015, 0.031, std('#293E34'), px, step * 0.64, pz, 40, true);
+  drum(zone, TRANSPORTER.disc, TRANSPORTER.disc, pad - step, std(TONE.tPadSide), px, step, pz, 32);
+  plinthTread(zone, step);
   own.pad = lit(TONE.pad);
-  const top = new THREE.Mesh(new THREE.CircleGeometry(TRANSPORTER.disc - 0.08, 40).rotateX(-Math.PI / 2), own.pad);
-  top.position.set(px, TRANSPORTER.rise[1] + 0.004, pz);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(TRANSPORTER.disc - 0.09, 32).rotateX(-Math.PI / 2), own.pad);
+  top.position.set(px, pad + 0.004, pz);
   zone.add(top);
-  own.padGlow = glow(zone, PAL.bead, 2.2, px, TRANSPORTER.rise[1] + 0.25, pz, 0);
+  own.padGlow = glow(zone, TONE.lamp, 1.7, px, pad + 0.14, pz, 0);
 
-  // The bell, built raised (the owner may be standing on the pad), its lamp hanging in its top.
-  const bellGlass = glassy(TONE.rimEdge, PAL.glass, 0.1);
-  own.glass.push(bellGlass);
   const bell = new THREE.Group();
   bell.name = 'dodgers-transporter-bell';
-  bell.position.set(px, TRANSPORTER.rise[0] + T.raise, pz);
+  bell.position.set(px, step + T.raise, pz);
   zone.add(bell);
-  lathe(bell, BELL, bellGlass, 36);
-  rod(bell, [0, BELL_LAMP + 0.12, 0], [0, 2.86, 0], 0.008, lit(PAL.ink), 4);
-  lathe(bell, [[0, -0.02], [0.13, -0.02], [0.05, 0.08], [0, 0.09]], cel(TONE.tDark), 12, 0, BELL_LAMP + 0.06, 0);
-  own.bellLamp = lit(TONE.lamp);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), own.bellLamp);
-  bulb.position.y = BELL_LAMP;
-  bell.add(bulb);
-  own.bulb = glow(bell, TONE.lamp, 0.7, 0, BELL_LAMP - 0.02, 0, 0.6);
-  // The light that stands in the bell while the beam runs (the beam's look, in the room's green).
-  own.sheath = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 2.2, 28, 1, true), lit(PAL.limeLit, { additive: true, opacity: 0, side: THREE.DoubleSide }));
-  own.sheath.position.y = 1.1;
+  own.bell = bell;
+  const bellGlass = glassy(TONE.rimEdge, '#5AAB81', 0.15, '#73E7CF', [1.64, 1.15, 0.55]);
+  const columnGlass = glassy(TONE.rimEdge, '#65BA77', 0.11, '#8CE6BA');
+  own.glass.push(bellGlass, columnGlass);
+  lathe(bell, BELL, bellGlass, 30);
+  const innerGlass = glassy('#A0FFF2', '#64AEAD', 0.035, '#89F3F0');
+  own.glass.push(innerGlass);
+  const innerRim = lathe(bell, [[0.64, 0.024], [0.75, 0.14], [0.76, 0.25], [0.67, 0.39],
+    [0.566, 0.54], [0.53, 0.69], [0.485, 1.18], [0.449, 1.68], [0.427, 1.88],
+    [0.383, 1.995], [0.28, 2.055], [0.14, 2.09], [0.003, 2.09]], innerGlass, 24);
+  innerRim.renderOrder = 1;
+  ring(bell, 0.641, 0.014, lit('#91F1E7', { opacity: 0.67 }), 0, 0.024, 0, 4, 28).rotation.x = Math.PI / 2;
+  const metal = std(TONE.tDark, { rough: 0.58, metal: 0.1 });
+  rod(bell, [0, BELL_LAMP + 0.14, 0], [0, 2.52, 0], 0.008, metal, 5);
+  drum(bell, 0.035, 0.135, 0.107, metal, 0, BELL_LAMP + 0.03, 0, 16);
+  drum(bell, 0.132, 0.107, 0.025, lit('#D0C081'), 0, BELL_LAMP + 0.015, 0, 16);
+  egg(bell, [0.062, 0.064, 0.062], lit(TONE.lamp), 0, BELL_LAMP - 0.02, 0, 12, 8);
+  own.bulb = glow(bell, TONE.lamp, 0.51, 0, BELL_LAMP - 0.03, 0, 0.56);
+  own.sheath = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.64, 2.0, 20, 1, true), lit(PAL.limeLit, { additive: true, opacity: 0, side: THREE.DoubleSide }));
+  own.sheath.position.y = 1.13;
   own.sheath.visible = false;
   bell.add(own.sheath);
-  own.bell = bell;
 
-  // The two pipes in front of the bell, from the floor to the bar of lit beads under the ceiling.
-  const pipeMat = cel(TONE.tPipe);
-  const darkMat = cel(TONE.tDark);
-  own.beadMat = lit(TONE.beadDim);
+  const pipe = std(TONE.tPipe, { rough: 0.4, metal: 0.12, flat: false });
+  const wheel = std(TONE.tWheel, { rough: 0.57, metal: 0.1 });
+  const rail = std('#6A9D77');
   for (const [x, z] of TRANSPORTER.pipes) {
-    rod(zone, [x, 0, z], [x, T.bar, z], 0.055, pipeMat, 10);
-    drum(zone, 0.1, 0.11, 0.07, darkMat, x, 0, z, 12);
-    drum(zone, 0.075, 0.075, 0.1, darkMat, x, T.bar - 0.35, z, 12);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), pipeMat);
-    elbow.position.set(x, T.bar, z);
-    zone.add(elbow);
-    rod(zone, [x, T.bar, z], [x, T.ceiling, z], 0.04, pipeMat, 8);
+    const s = Math.sign(z - pz);
+    drum(zone, 0.071, 0.117, 0.067, metal, x, 0, z, 12);
+    rod(zone, [x, 0.063, z], [x, T.bar - 0.16, z], 0.047, pipe, 12);
+    rod(zone, [x + 0.033, 0.07, z], [x + 0.033, T.bar - 0.16, z], 0.008, rail, 5);
+    const elbow = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(x, T.bar - 0.16, z),
+      new THREE.Vector3(x, T.bar, z),
+      new THREE.Vector3(x, T.bar, z - s * 0.16),
+    );
+    zone.add(new THREE.Mesh(new THREE.TubeGeometry(elbow, 10, 0.047, 12, false), pipe));
+    rod(zone, [x, T.bar, z - s * 0.16], [x - 0.28, T.bar, pz + s * 0.73], 0.046, pipe, 10);
+    for (const offset of [0.2, 0.3]) ring(zone, 0.052, 0.012, metal, x, T.bar - offset, z, 4, 12).rotation.x = Math.PI / 2;
   }
-  const [[bx, bz0], [, bz1]] = TRANSPORTER.pipes;
-  rod(zone, [bx + 0.05, T.bar, bz0], [bx + 0.05, T.bar, bz1], 0.05, pipeMat, 10);
-  for (const dz of [-0.42, 0, 0.42]) {
-    const z = (bz0 + bz1) / 2 + dz;
-    ring(zone, 0.085, 0.018, darkMat, bx + 0.07, T.bar, z, 4, 16).rotation.y = Math.PI / 2;
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), own.beadMat);
-    bead.position.set(bx + 0.08, T.bar, z);
-    zone.add(bead);
-    own.beads.push(glow(zone, PAL.bead, 0.4, bx + 0.12, T.bar, z, 0.5));
+  own.beadMat = lit(TONE.beadDim);
+  const manifold = lathe(zone, [
+    [0, -0.76], [0.08, -0.74], [0.15, -0.62], [0.17, -0.45], [0.17, 0.45], [0.15, 0.62], [0.08, 0.74], [0, 0.76],
+  ], columnGlass, 20, px + 0.43, T.bar, pz);
+  manifold.rotation.x = Math.PI / 2;
+  rod(zone, [px + 0.43, T.bar, pz - 0.67], [px + 0.43, T.bar, pz + 0.67], 0.013, rail, 6);
+  for (const dz of [-0.44, 0, 0.44]) addBead(zone, own, px + 0.44, T.bar, pz + dz, dz === 0 ? 0.083 : 0.056);
+
+  own.columns = TRANSPORTER.columns.map((at) => capsuleColumn(zone, at, own, columnGlass, metal, rail));
+  const inner = TRANSPORTER.columns.map(([x, z]) => [x + 0.16, z + 0.36 * Math.sign(pz - z)]);
+  for (const [x, z] of [...TRANSPORTER.posts, ...inner]) post(zone, x, z, metal, wheel);
+
+  for (const [x, z] of T.levers) {
+    rod(zone, [x, T.overhead - 0.02, z], [x, ceiling, z], 0.033, metal, 7);
   }
-
-  // The capsule columns.
-  const columnGlass = glassy(TONE.rimEdge, PAL.glass, 0.13);
-  own.glass.push(columnGlass);
-  own.columns = TRANSPORTER.columns.map((at) => capsuleColumn(zone, at, { glass: columnGlass, dark: darkMat, bead: own.beadMat, beads: own.beads }));
-
-  // The small posts: one before each column's outer end (plan.js), one tucked by its inner end.
-  const wheelMat = cel(TONE.tWheel);
-  const inner = TRANSPORTER.columns.map(([x, z]) => [x + 0.3, z + 0.3 * Math.sign(pz - z)]);
-  for (const [x, z] of [...TRANSPORTER.posts, ...inner]) post(zone, x, z, darkMat, wheelMat);
-
-  // The pipe overhead and the two levers hanging from it. The right one, as one faces the bell,
-  // is the beam's: pull it, then stand on the pad.
-  const lx0 = T.levers[0][0];
-  const reach = Math.sqrt(T.wall ** 2 - (lx0 - cx) ** 2) - 0.05;
-  rod(zone, [lx0, T.overhead, cz - reach], [lx0, T.overhead, cz + reach], 0.05, darkMat, 10);
-  const zs = T.levers.map(([, z]) => z);
-  for (const z of [Math.min(...zs) - 0.6, (zs[0] + zs[1]) / 2, Math.max(...zs) + 0.6]) rod(zone, [lx0, T.overhead, z], [lx0, T.ceiling, z], 0.03, darkMat, 6);
-  own.levers = T.levers.map(([x, z]) => lever(zone, x, z, darkMat, wheelMat));
+  own.levers = T.levers.map(([x, z]) => lever(zone, x, z, metal, wheel));
+  const [lx, lz] = T.levers[0];
   const [qx, qz] = TRANSPORTER.pipes[1];
-  pick(zone, 'dodgers-transporter-lever', [[0.2, 0.9, 0.2, qx, 2.1, qz], [0.24, 1.5, 0.24, T.levers[0][0], 2.9, T.levers[0][1]]]);
+  pick(zone, 'dodgers-transporter-lever', [[0.19, 0.75, 0.19, qx, 1.9, qz], [0.24, 1.26, 0.24, lx, T.handle + 0.54, lz]]);
 
-  // Lights: the bell's lamp over the pad and a fill from the door's side, and a soft green sky.
-  own.key = new THREE.PointLight(mix(PAL.bead, PAL.white, 0.4), 6, 9, 1);
-  own.key.position.set(px + 0.6, 3.2, pz);
+  own.key = new THREE.PointLight('#FFE4A8', 3.1, 5.2, 1);
+  own.key.position.set(px + 0.25, 2.31, pz);
   zone.add(own.key);
-  const fill = new THREE.PointLight(mix(PAL.glass, PAL.white, 0.3), 2.5, 9, 1);
-  fill.position.set(cx + 1.6, 3.4, cz);
+  const fill = new THREE.PointLight('#B1E7A5', 4.3, 8, 1);
+  fill.position.set(cx - 0.15, 2.7, cz + 0.2);
   zone.add(fill);
-  zone.add(new THREE.HemisphereLight(mix(PAL.glass, PAL.white, 0.2), TONE.tCeiling, 0.55));
+  zone.add(new THREE.HemisphereLight('#C5DECB', '#647B59', 0.76));
   return own;
 }
 
-// A capsule column at [x, z] (36): a dark angled foot, a glass lozenge lying across it, a waist, a
-// tall glass oval, a neck with a small lens, a round glass bulb with a hub, spokes, two leaves and
-// a bead in it, and two glass arms up to the ceiling; lit beads in each. Its face looks at the
-// door (+x).
-function capsuleColumn(zone, [x, z], { glass, dark, bead, beads }) {
+// The slope widens toward the floor while both plinth treads stay level.
+function plinthTread(zone, top) {
+  const [, z] = T.pad;
+  const platform = TRANSPORTER_TREAD.map(([x, zz]) => [x, top + 0.002, zz]);
+  const toe = platform.map(([x, , zz]) => [x, 0, zz]);
+  const triangles = [];
+  for (const i of [0, 2]) {
+    triangles.push([toe[i], platform[i], toe[i + 1]], [toe[i + 1], platform[i], platform[i + 1]]);
+  }
+  const [left, frontLeft, frontRight, right] = TRANSPORTER_WEDGE.points.map(([x, zz]) => [x, TRANSPORTER_WEDGE.floor(x) + 0.002, zz]);
+  triangles.push([toe[1], left, frontLeft], [toe[2], frontRight, right]);
+  zone.add(faces(triangles, ([, , zz]) => [0, 0, Math.sign(zz - z)], () => [0, 0], std('#4B8667')));
+  const ramp = faces([[left, frontLeft, frontRight], [left, frontRight, right]], () => [0, 1, 0], () => [0, 0], std('#689D7A'));
+  ramp.name = 'dodgers-transporter-wedge';
+  zone.add(ramp);
+  slab(zone, TRANSPORTER_TREAD, top + 0.002, std('#78A383'));
+}
+
+function addBead(group, own, x, y, z, radius) {
+  egg(group, [radius, radius, radius], own.beadMat, x, y, z, 10, 6);
+  own.beads.push(glow(group, '#E9EE8A', radius * 4.6, x + 0.025, y, z, 0.45));
+}
+
+function capsuleColumn(zone, [x, z], own, glass, metal, wire) {
   const g = new THREE.Group();
   g.name = 'dodgers-capsule-column';
   g.position.set(x, 0, z);
   zone.add(g);
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * Math.SQRT2, 0.42 * Math.SQRT2, 0.2, 4, 1).rotateY(Math.PI / 4), dark);
-  foot.scale.set(0.42, 1, 1);
-  foot.position.y = 0.1;
-  g.add(foot);
-  inked(foot, 0.01);
-  const beadAt = (bx, by, bz, r) => {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), bead);
-    b.position.set(bx, by, bz);
-    g.add(b);
-    beads.push(glow(g, PAL.bead, r * 5, bx + 0.02, by, bz, 0.5));
-  };
-  const wire = lit(PAL.bead, { opacity: 0.7 });
-  const pale = cel(mix(PAL.bead, PAL.glass, 0.4));
-  // The lozenge.
-  egg(g, [0.22, 0.21, 0.53], glass, 0, 0.42, 0, 24, 12);
-  block(g, 0.012, 0.012, 0.8, wire, 0, 0.42, 0);
-  for (const bz of [-0.3, 0, 0.3]) beadAt(0, 0.42, bz, 0.055);
-  // The waist, the oval and its beads.
-  lathe(g, [[0.1, 0.6], [0.055, 0.67], [0.06, 0.72], [0.14, 0.76]], glass, 16);
-  egg(g, [0.265, 0.57, 0.265], glass, 0, 1.29, 0, 16, 10);
-  block(g, 0.012, 0.95, 0.012, wire, 0, 1.29, 0);
-  for (const by of [0.98, 1.29, 1.6]) beadAt(0, by, 0, 0.05);
-  // The neck and its small lens.
-  lathe(g, [[0.12, 1.84], [0.06, 1.9], [0.06, 1.97], [0.12, 2.0]], glass, 16);
-  egg(g, [0.17, 0.025, 0.17], cel(TONE.tWheel), 0, 1.93, 0, 14, 4);
-  // The top bulb and what is in it.
-  egg(g, [0.48, 0.48, 0.48], glass, 0, 2.47, 0, 20, 12);
-  ring(g, 0.13, 0.018, wire, 0, 2.47, 0, 4, 20).rotation.y = Math.PI / 2;
-  for (const a of [Math.PI / 2, Math.PI / 2 + TAU / 3, Math.PI / 2 - TAU / 3]) rod(g, [0, 2.47, 0], [0, 2.47 + 0.13 * Math.sin(a), 0.13 * Math.cos(a)], 0.008, wire, 4);
-  beadAt(0, 2.47, 0, 0.055);
-  beadAt(0, 2.86, 0, 0.04);
-  for (const s of [-1, 1]) egg(g, [0.02, 0.055, 0.13], pale, 0.05, 2.66, s * 0.22, 10, 6).rotation.x = s * 0.55;
-  egg(g, [0.02, 0.025, 0.16], pale, 0.05, 2.18, 0, 10, 4);
-  // The two arms up to the ceiling.
-  for (const s of [-1, 1]) {
-    rod(g, [0, 2.86, s * 0.24], [0, 3.35, s * 0.46], 0.045, glass, 10);
-    rod(g, [0, 3.35, s * 0.46], [0, T.ceiling, s * 0.58], 0.045, glass, 10);
+
+  const foot = drum(g, 0.4 * Math.SQRT2, 0.48 * Math.SQRT2, 0.17, metal, 0, 0, 0, 4);
+  foot.geometry.rotateY(Math.PI / 4);
+  foot.scale.x = 0.47;
+  const profile = [[0, 0.21], [0.17, 0.23], [0.31, 0.27], [0.42, 0.33], [0.40, 0.43],
+    [0.27, 0.49], [0.08, 0.54], [0.037, 0.61], [0.13, 0.67], [0.21, 0.78],
+    [0.24, 1.02], [0.22, 1.33], [0.17, 1.52], [0.045, 1.63], [0.041, 1.72],
+    [0.20, 1.76], [0.32, 1.86], [0.40, 2.00], [0.43, 2.17], [0.39, 2.35],
+    [0.30, 2.48], [0.16, 2.56], [0, 2.59]];
+  const shape = lathe(g, profile, glass, 23);
+  const p = shape.geometry.attributes.position;
+  for (let i = 0; i < p.count; i += 1) {
+    const widen = 1 - smooth((p.getY(i) - 0.49) / 0.18);
+    p.setXYZ(i, p.getX(i) * (1 - 0.48 * widen), p.getY(i), p.getZ(i) * (1 + 0.21 * widen));
   }
+  p.needsUpdate = true;
+  shape.geometry.computeVertexNormals();
+  rod(g, [0, 0.35, -0.45], [0, 0.35, 0.45], 0.012, wire, 6);
+  rod(g, [0, 0.37, 0], [0, 2.17, 0], 0.012, wire, 6);
+  for (const bz of [-0.39, 0, 0.39]) addBead(g, own, 0.035, 0.35, bz, bz === 0 ? 0.068 : 0.043);
+  for (const by of [0.96, 1.30]) addBead(g, own, 0.04, by, 0, 0.057);
+  ring(g, 0.139, 0.013, wire, 0.06, 2.17, 0, 4, 16).rotation.y = Math.PI / 2;
+  for (const a of [0.45, 0.45 + TAU / 3, 0.45 - TAU / 3]) {
+    rod(g, [0.06, 2.17, 0], [0.06, 2.17 + 0.22 * Math.sin(a), 0.22 * Math.cos(a)], 0.009, wire, 5);
+  }
+  addBead(g, own, 0.10, 2.17, 0, 0.067);
+  const paddle = std('#B5C983');
+  for (const s of [-1, 1]) {
+    egg(g, [0.013, 0.052, 0.114], paddle, 0.09, 2.35, s * 0.19, 10, 5).rotation.x = -s * 0.68;
+    line3(g, [[0, 2.42, s * 0.30], [0, 2.92, s * 0.47], [0, T.ceiling, s * 0.61]], glass, 0.044, 12, 8);
+  }
+  egg(g, [0.02, 0.023, 0.175], paddle, 0.1, 1.93, 0, 12, 4);
   return g;
 }
 
-// A small post (36): a thin pole on a foot, a wheel on its side, a knob and a spike on top.
-function post(zone, x, z, dark, wheel) {
-  drum(zone, 0.06, 0.08, 0.04, dark, x, 0, z, 10);
-  rod(zone, [x, 0, z], [x, 0.72, z], 0.022, dark, 6);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.035, 16).rotateZ(Math.PI / 2), wheel);
-  disc.position.set(x + 0.04, 0.42, z);
-  zone.add(disc);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 8).rotateZ(Math.PI / 2), dark);
-  hub.position.set(x + 0.06, 0.42, z);
-  zone.add(hub);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 6), wheel);
-  knob.position.set(x, 0.74, z);
-  zone.add(knob);
-  drum(zone, 0, 0.018, 0.12, dark, x, 0.77, z, 6);
+function post(zone, x, z, metal, wheel) {
+  drum(zone, 0.044, 0.066, 0.052, metal, x, 0, z, 10);
+  rod(zone, [x, 0.035, z], [x, 0.70, z], 0.023, wheel, 8);
+  const face = [x + 0.049, 0.35, z];
+  rod(zone, [x - 0.04, 0.35, z], [x + 0.06, 0.35, z], 0.108, metal, 16);
+  ring(zone, 0.086, 0.018, wheel, ...face, 5, 16).rotation.y = Math.PI / 2;
+  egg(zone, [0.025, 0.069, 0.069], std('#839D63'), x + 0.063, 0.35, z, 12, 8);
+  egg(zone, [0.045, 0.045, 0.045], wheel, x, 0.71, z, 10, 6);
 }
 
-// A lever hanging from the overhead pipe (36): a dark rod with two rings round it and a round
-// handle at its foot. Returns its group, which moves when pulled.
-function lever(zone, x, z, dark, light) {
+function lever(zone, x, z, metal, wheel) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   zone.add(g);
-  rod(g, [0, T.overhead, 0], [0, T.handle + 0.06, 0], 0.022, dark, 6);
-  for (const y of [3.3, 2.8]) ring(g, 0.1, 0.012, dark, 0, y, 0, 4, 18).rotation.x = Math.PI / 2;
-  ring(g, 0.055, 0.022, dark, 0, T.handle, 0, 6, 16).rotation.y = Math.PI / 2;
-  const inner = new THREE.Mesh(new THREE.CircleGeometry(0.04, 12), cel(light, { side: THREE.DoubleSide }));
-  inner.rotation.y = Math.PI / 2;
-  inner.position.set(0, T.handle, 0);
-  g.add(inner);
+  rod(g, [0, T.overhead, 0], [0, T.handle + 0.06, 0], 0.022, metal, 8);
+  for (const y of [T.handle + 0.42, T.handle + 1.04]) {
+    const collar = ring(g, 0.108, 0.014, metal, 0, y, 0, 4, 16);
+    collar.rotation.x = Math.PI / 2;
+    collar.scale.y = 0.56;
+  }
+  ring(g, 0.06, 0.022, metal, 0, T.handle, 0, 5, 16).rotation.y = Math.PI / 2;
+  egg(g, [0.019, 0.041, 0.041], wheel, 0, T.handle, 0, 10, 6);
   return g;
 }
 
@@ -1032,84 +978,101 @@ function lever(zone, x, z, dark, light) {
 function coreRoom(zone) {
   const own = { flare: 0 };
   const [cx, cz] = C.at;
-  const door = C.door;
-  const outline = roundCut(C.at, C.wall + 0.02, doorCut(door, 0.05));
-  slab(zone, outline, 0, floorMaterial(PAL.white, canvasTex(512, 512, drawCoreFloor)), { box: [cx - C.wall, cz - C.wall, C.wall * 2] });
-  slab(zone, outline, C.ceiling, cel(TONE.cCeiling), { down: true });
-  wallBetween(zone, C.at, C.wall, 0, C.ceiling, [[door.bearing - door.gap, door.bearing + door.gap], [-Math.PI / 2 - C.hold, -Math.PI / 2 + C.hold]], cel(PAL.white, { map: tile(1024, 512, drawCircuits), side: THREE.BackSide }), [7, 4]);
-  own.door = doorway(zone, door, C.ceiling, {
+  const { door, cargo, wall: radius, ceiling, mid } = C;
+  const [capRadius, length] = C.capsule;
+  const outline = roundCut(C.at, radius + 0.035, doorCut(door, 0.05));
+  const floor = canvasTex(512, 512, drawCoreFloor);
+  const circuits = tile(1024, 512, drawCircuits);
+  slab(zone, outline, 0, floorMaterial(PAL.white, floor), { box: [cx - radius, cz - radius, radius * 2] });
+  slab(zone, outline, ceiling, cel(TONE.cCeiling), { down: true });
+  wallBetween(zone, C.at, radius, 0, ceiling, [door, cargo].map(({ bearing, gap }) => [bearing - gap, bearing + gap]),
+    cel(PAL.white, { map: circuits, side: THREE.BackSide }), [7.3, ceiling]);
+  const frame = {
     base: TONE.cWall,
     wallDraw: (d) => drawDoorWall(TONE.cWall, TONE.cTrace, d),
-    leafDraws: [drawLeaf(TONE.cColumn, TONE.cCollar, PAL.ink, false), drawLeaf(TONE.cColumn, TONE.cCollar, PAL.ink, false)],
-  });
+    leafDraws: [drawLeaf(TONE.cColumn, TONE.cCollar, TONE.cTrace, false), drawLeaf(TONE.cColumn, TONE.cCollar, TONE.cTrace, false)],
+  };
+  own.door = doorway(zone, door, ceiling, frame);
+  own.cargo = doorway(zone, cargo, ceiling, { ...frame, leafZ: -0.045, leafSlide: 0.19 });
 
-  // The column ends, floor and ceiling: a broad foot, a cone, a collar, a ring and the brass tip.
-  const column = cel(TONE.cColumn);
-  const collar = cel(TONE.cCollar);
-  const brass = cel(TONE.brass);
-  const END = [[0.7, 0], [0.7, 0.2], [0.6, 0.24], [0.52, 0.3], [0.32, 0.5], [0.32, 0.54]];
-  for (const up of [false, true]) {
-    const at = (h) => (up ? C.ceiling - h : h);
-    const lowest = (h0, h1) => Math.min(at(h0), at(h1));
-    const profile = up ? END.map(([r, h]) => [r, C.ceiling - h]).reverse() : END;
-    inked(lathe(zone, profile, column, 32, cx, 0, cz), 0.015);
-    inked(drum(zone, 0.45, 0.45, 0.07, collar, cx, lowest(0.54, 0.61), cz, 28), 0.01);
-    drum(zone, 0.3, 0.3, 0.06, column, cx, lowest(0.61, 0.67), cz, 24);
-    drum(zone, 0.21, 0.24, 0.07, brass, cx, lowest(0.67, 0.74), cz, 20);
-    ring(zone, 0.2, 0.025, brass, cx, at(0.76), cz, 6, 20).rotation.x = Math.PI / 2;
-  }
-  // The crystal: a glass capsule pointed at both ends between the brass tips, the yellow crystal
-  // in it and forks of light round it, a halo and rays.
-  const [w, tall] = CORE.capsule;
-  const span = C.ceiling - 2 * C.tip;
-  const capsule = [];
-  for (let i = 0; i <= 16; i += 1) capsule.push([(w / 2) * Math.pow(Math.sin(Math.PI * (i / 16)), 0.75), C.tip + span * (i / 16)]);
-  own.glass = glassy(mix(PAL.coreGlow, PAL.white, 0.5), PAL.coreGlow, 0.18);
-  lathe(zone, capsule, own.glass, 32, cx, 0, cz);
+  const span = length / 2;
+  const lower = mid - span;
+  const upper = mid + span;
+  coreMount(zone, cx, cz, lower, 1);
+  coreMount(zone, cx, cz, upper, -1);
+  const profile = [[0.135, -1], [0.17, -0.95], [0.24, -0.84], [0.30, -0.64], [0.33, -0.36],
+    [capRadius, 0], [0.33, 0.36], [0.30, 0.64], [0.24, 0.84], [0.17, 0.95], [0.135, 1]];
+  own.glass = glassy('#F2F6AF', '#A9BE53', 0.18, '#D6E98D');
+  lathe(zone, profile.map(([r, y]) => [r, y * span]), own.glass, 32, cx, mid, cz);
+
   own.crystal = lit(TONE.crystal);
-  for (const [dx, dz, lean] of [[-0.07, 0, 0.08], [0.08, 0.03, -0.06], [0, -0.08, 0.04]]) {
-    const prism = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, tall * 0.42, 6), own.crystal);
-    prism.position.set(cx + dx, C.mid, cz + dz);
+  const filament = std('#C4CC6A', { rough: 0.42, emissive: '#524F16', ei: 0.48 });
+  for (const [dx, dz, lean, height] of [[-0.074, 0.044, 0.11, 0.72], [0.075, 0.015, -0.09, 0.79], [0, -0.077, 0.035, 0.85]]) {
+    const tall = length * height;
+    const prism = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.067, tall, 6), filament);
+    prism.position.set(cx + dx, mid, cz + dz);
     prism.rotation.z = lean;
     zone.add(prism);
+    egg(zone, [0.028, tall * 0.42, 0.028], own.crystal, cx + dx * 1.17, mid, cz + dz + 0.018, 8, 5).rotation.z = lean;
   }
-  const forkMat = lit(PAL.yellow, { additive: true, opacity: 0.8 });
-  own.forks = Array.from({ length: 7 }, (_, i) => {
-    const a = (i * TAU) / 7;
-    const points = [];
-    for (let j = 0; j <= 5; j += 1) {
-      const r = 0.12 + 0.18 * Math.sin((Math.PI * j) / 5) + 0.05 * hash(i * 7 + j);
-      const b = a + 0.5 * (hash(i * 11 + j) - 0.5);
-      points.push([cx + r * Math.sin(b), C.mid - 0.65 + j * 0.26, cz + r * Math.cos(b)]);
-    }
-    return line3(zone, points, forkMat, 0.006, 12);
+
+  const hot = lit('#FFF3A7', { additive: true, opacity: 0.9, depthWrite: false });
+  const pale = lit('#E5F397', { additive: true, opacity: 0.54, depthWrite: false });
+  own.forks = Array.from({ length: 6 }, (_, i) => {
+    const fork = new THREE.Group();
+    zone.add(fork);
+    const angle = i * TAU / 6;
+    const at = (y, r, a) => [cx + r * Math.cos(a), mid + y, cz + r * Math.sin(a)];
+    const points = Array.from({ length: 8 }, (_, j) => {
+      const y = span * (j / 3.5 - 1) * 0.9;
+      const r = 0.08 + 0.17 * Math.sin(Math.PI * j / 7) + 0.05 * hash(i * 7 + j);
+      return at(y, r, angle + 0.77 * (hash(i * 11 + j) - 0.5));
+    });
+    line3(fork, points, hot, 0.0065, 18);
+    line3(fork, [points[2], at(-span * 0.17, 0.28, angle + 0.38), at(span * 0.05, 0.20, angle + 0.72)], pale, 0.004, 7);
+    line3(fork, [points[4], at(span * 0.47, 0.26, angle - 0.3), at(span * 0.71, 0.16, angle - 0.49)], pale, 0.004, 7);
+    return fork;
   });
-  own.halo = glow(zone, PAL.coreGlow, 3.6, cx, C.mid, cz, 0.75);
-  own.core = glow(zone, PAL.white, 1.1, cx, C.mid, cz, 0.9);
-  own.rays = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(512, 512, drawRays), color: PAL.coreGlow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7, fog: false, toneMapped: false }));
-  own.rays.scale.set(3.4, 3.4, 1);
-  own.rays.position.set(cx, C.mid, cz);
-  zone.add(own.rays);
-  pick(zone, 'dodgers-core-crystal', [[w, span, w, cx, C.mid, cz]]);
 
-  // The rail round it: two rails on six posts.
-  const railMat = cel(TONE.rail);
-  for (const y of [0.55, 1.0]) ring(zone, CORE.rail, 0.03, railMat, cx, y, cz, 6, 48).rotation.x = Math.PI / 2;
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i * TAU) / 6 + TAU / 12;
-    const [x, z] = [cx + CORE.rail * Math.sin(a), cz + CORE.rail * Math.cos(a)];
-    rod(zone, [x, 0, z], [x, 1.0, z], 0.025, railMat, 6);
-  }
+  own.halo = glow(zone, '#D5F25F', 6.2, cx, mid, cz, 0.66);
+  own.glare = glow(zone, '#F6ED8E', 1.35, cx, mid, cz, 0.25);
+  own.corona = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: canvasTex(384, 384, drawCorona), color: '#D8F67B', blending: THREE.AdditiveBlending,
+    depthWrite: false, transparent: true, opacity: 0.61, fog: false, toneMapped: false,
+  }));
+  own.corona.scale.set(5.3, 4.9, 1);
+  own.corona.position.set(cx, mid, cz);
+  zone.add(own.corona);
+  pick(zone, 'dodgers-core-crystal', [[capRadius * 2, length, capRadius * 2, cx, mid, cz]]);
 
-  // Lights: the crystal's own, which pulses, and the green wash from overhead; a green sky.
-  own.heart = new THREE.PointLight(PAL.coreGlow, 7, 9, 1);
-  own.heart.position.set(cx, C.mid, cz);
+  // The service curb marks the existing exclusion radius and leaves the mount visible above it.
+  const rim = std('#395743', { rough: 0.74 });
+  lathe(zone, [[CORE.rail + 0.04, 0], [CORE.rail + 0.04, 0.17], [CORE.rail, 0.21],
+    [CORE.rail - 0.105, 0.21], [CORE.rail - 0.13, 0.17], [CORE.rail - 0.13, 0]], rim, 40, cx, 0, cz);
+  ring(zone, CORE.rail - 0.002, 0.012, std('#688669'), cx, 0.21, cz, 4, 40).rotation.x = Math.PI / 2;
+
+  own.heart = new THREE.PointLight('#E2F176', 9.4, 9.2, 1);
+  own.heart.position.set(cx, mid, cz);
   zone.add(own.heart);
-  const wash = new THREE.PointLight(PAL.coreWash, 2.5, 9, 1);
-  wash.position.set(cx, C.ceiling - 0.4, cz + 1.8);
+  const wash = new THREE.PointLight('#9CD8AE', 4.1, 8, 1);
+  wash.position.set(cx + 1.15, ceiling - 0.65, cz + 1.7);
   zone.add(wash);
-  zone.add(new THREE.HemisphereLight(mix(PAL.coreGlow, PAL.white, 0.2), TONE.cCeiling, 0.5));
+  zone.add(new THREE.HemisphereLight('#A8CBAE', '#5D6949', 0.87));
   return own;
+}
+
+function coreMount(zone, x, z, tip, sign) {
+  const build = (profile, color) => {
+    let points = profile.map(([r, fromTip]) => [r, tip - sign * fromTip]);
+    if (sign === 1) points = points.reverse();
+    lathe(zone, points, std(color, { rough: 0.59, metal: 0.09, flat: false }), 26, x, 0, z);
+  };
+  build([[0.17, -0.027], [0.19, 0], [0.192, 0.069], [0.18, 0.089], [0.175, 0.157]], TONE.brass);
+  build([[0.16, 0.13], [0.38, 0.14], [0.41, 0.17], [0.41, 0.205], [0.37, 0.24], [0.30, 0.25]], TONE.cCollar);
+  const reach = Math.max(1.26, sign === 1 ? tip : C.ceiling - tip);
+  build([[0.22, 0.21], [0.245, 0.33], [0.375, 0.56], [0.44, 0.59],
+    [0.48, 0.78], [0.48, 1.16], [0.55, 1.2], [0.55, reach]], TONE.cColumn);
+  build([[0.45, 0.59], [0.53, 0.62], [0.55, 0.65], [0.55, 0.77], [0.52, 0.80], [0.46, 0.80]], '#235E49');
 }
 
 ///////////////
@@ -1117,130 +1080,197 @@ function coreRoom(zone) {
 ///////////////
 
 function briefingRoom(zone) {
-  const own = {};
   const [cx, cz] = B.at;
-  const door = B.door;
-  slab(zone, roundCut(B.at, B.wall + 0.02, doorCut(door, 0)), 0, floorMaterial(PAL.white, canvasTex(1024, 1024, drawBriefingFloor)), { box: [cx - B.wall, cz - B.wall, B.wall * 2] });
-  // Under the door, out to where the port bay passage's floor begins.
-  const [x0, x1] = [door.at[0], PORTBAY.at[0] - PORTBAY.half[0] + 0.02];
+  const { door, wall: radius, ceiling, cornice } = B;
+  const floor = floorMaterial(PAL.white, canvasTex(1024, 1024, drawBriefingFloor));
+  const outline = roundCut(B.at, radius + 0.025, doorCut(door, 0));
+  slab(zone, outline, 0, floor, { box: [cx - radius, cz - radius, radius * 2] });
+  const x0 = door.at[0];
+  const x1 = PORTBAY.at[0] - PORTBAY.half[0] + 0.025;
   slab(zone, [[x0, cz - door.half], [x1, cz - door.half], [x1, cz + door.half], [x0, cz + door.half]], 0, floorMaterial(TONE.bFloor));
-  slab(zone, roundCut(B.at, B.wall + 0.02, doorCut(door, 0.05)), B.ceiling, cel(TONE.bCeiling), { down: true });
-  // The wall, broken at the door and the eight recesses.
-  const wallMap = speckle(TONE.bWall, TONE.bWallFleck, 1, 0.08);
-  const R = B.recess;
-  const gapOf = (b) => Math.asin(B.shape(b).half / B.wall);
-  wallBetween(zone, B.at, B.wall, 0, B.ceiling, [[door.bearing - door.gap, door.bearing + door.gap], ...B.bearings.map((b) => [b - gapOf(b), b + gapOf(b)])], cel(PAL.white, { map: wallMap, side: THREE.BackSide }), [2, 2]);
-  const common = { at: B.at, r: B.wall, ...R, top: B.ceiling, size: [2, 2], wallMat: cel(PAL.white, { map: wallMap, side: THREE.DoubleSide }), insideMat: cel(PAL.white, { map: tile(256, 512, drawSlats), side: THREE.DoubleSide }), slatMat: cel(TONE.bSlat), inkMat: lit(PAL.ink) };
-  own.recesses = B.bearings.map((bearing) => recess(zone, { ...common, ...B.shape(bearing), bearing }));
-  // The cornice line round the wall's top, over the arches (34), broken across the door's wall so
-  // it never runs out past that wall into the passage.
-  const corniceR = B.wall - 0.03;
-  const corniceGap = Math.max(door.gap + 0.05, Math.acos(Math.min(1, (PORTBAY.at[0] - PORTBAY.half[0] - 0.3 - B.at[0]) / corniceR)));
-  const cornice = new THREE.TorusGeometry(corniceR, 0.03, 4, 64, TAU - 2 * corniceGap).rotateZ(corniceGap).rotateX(Math.PI / 2);
-  const corniceLine = new THREE.Mesh(cornice, cel(TONE.bSeam));
-  corniceLine.position.set(cx, B.cornice, cz);
-  corniceLine.rotation.y = door.bearing - Math.PI / 2;
-  zone.add(corniceLine);
-  // A small low grille on the wall between each two arches (34).
+  slab(zone, roundCut(B.at, radius + 0.025, doorCut(door, 0.003)), ceiling, cel(TONE.bCeiling), { down: true });
+
+  const wallMap = tile(512, 512, drawBriefingWall);
+  const wallMat = cel(PAL.white, { map: wallMap, side: THREE.BackSide });
+  const size = [3.7, ceiling];
+  const bays = B.bearings.map((bearing, i) => ({
+    ...B.recess, bearing, half: i === 0 || i === B.bearings.length - 1 ? 0.99 : B.recess.half,
+  }));
+  const gaps = [[door.bearing - door.gap, door.bearing + door.gap]];
+  for (const bay of bays) {
+    const gap = Math.asin(bay.half / radius);
+    gaps.push([bay.bearing - gap, bay.bearing + gap]);
+  }
+  wallBetween(zone, B.at, radius, 0, ceiling, gaps, wallMat, size);
+  const slats = canvasTex(256, 384, drawRecess(TONE.bRecess, TONE.bSlat, B.recess.slats, 3));
+  const backMat = cel(PAL.white, { map: slats, emissive: '#394C49' });
+  backMat.emissiveMap = slats;
+  const recesses = bays.map((bay) => recess(zone, {
+    ...bay, at: B.at, r: radius, top: ceiling, size, backMat,
+    wallMat: cel(PAL.white, { map: wallMap }),
+    trim: std('#547468', { emissive: '#1E302C', ei: 0.3, side: THREE.DoubleSide }),
+  }));
+  const corniceR = radius - 0.028;
+  const gap = door.gap + 0.02;
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(corniceR, 0.013, 4, 56, TAU - 2 * gap).rotateZ(gap).rotateX(Math.PI / 2),
+    cel(TONE.bSeam));
+  seam.position.set(cx, cornice, cz);
+  zone.add(seam);
+
   const grilleMat = cel(PAL.white, { map: canvasTex(64, 96, drawGrille) });
-  for (const bearing of [door.bearing, ...B.bearings]) {
-    const a = bearing + Math.PI / (BRIEFING.recesses + 1);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.3), grilleMat);
-    plate.position.set(cx + (B.wall - 0.012) * Math.sin(a), 0.42, cz + (B.wall - 0.012) * Math.cos(a));
-    plate.rotation.y = a + Math.PI;
+  for (const [a, b] of gaps.map(([, end], i) => [end, gaps[(i + 1) % gaps.length][0]])) {
+    const bearing = (a + (b < a ? b + TAU : b)) / 2;
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.27), grilleMat);
+    plate.position.set(cx + (radius - 0.016) * Math.sin(bearing), 0.32, cz + (radius - 0.016) * Math.cos(bearing));
+    plate.rotation.y = bearing + Math.PI;
     zone.add(plate);
   }
-  // The double door, its leaves with the curved relief, in a riveted frame with the round grille
-  // over it (34, 35).
-  own.door = doorway(zone, door, B.ceiling, {
+
+  const leaf = drawLeaf(TONE.bDoor, TONE.bRelief, TONE.bSeam, true);
+  const leaves = doorway(zone, door, ceiling, {
     base: TONE.bWall,
-    leafSlide: 0.2,
-    leafZ: 0.035,                                   // the open leaves stand on the room's side: the port bay's eye must stay clear of them
-    returns: false,                                 // the port bay passage's own panel closes round the door, so no returns show past it
-    wallDraw: (d) => drawDoorWall(TONE.bWall, TONE.bSeam, d, (pen, sx, sy) => briefingFrame(pen, sx, sy, d)),
-    leafDraws: [drawLeaf(TONE.bDoor, TONE.bRelief, TONE.bSeam, true), mirrored(drawLeaf(TONE.bDoor, TONE.bRelief, TONE.bSeam, true))],
+    leafSlide: 0.13,
+    leafZ: 0.034,
+    returns: false,
+    wallDraw: (d) => drawDoorWall(TONE.bWall, TONE.bRecess, d, (pen, sx, sy) => briefingFrame(pen, sx, sy, d)),
+    leafDraws: [leaf, mirrored(leaf)],
     frame: (group) => {
-      // The frame stands a little proud of the wall round the opening.
-      const mat = cel(TONE.bFrame);
-      const [hw, hh] = [door.half, door.high];
-      const [fw, fh] = BRIEF_DOOR.frame;
-      for (const s of [-1, 1]) block(group, fw - hw, fh, 0.015, mat, s * ((fw + hw) / 2), fh / 2, 0.0075);
-      block(group, 2 * fw, fh - hh, 0.015, mat, 0, (fh + hh) / 2, 0.0075);
+      const [wide, high] = BRIEF_DOOR.frame;
+      const trim = std(TONE.bFrame, { rough: 0.69 });
+      const gasket = std(TONE.bSeam);
+      for (const s of [-1, 1]) {
+        block(group, 0.038, door.high + 0.006, 0.006, gasket, s * (door.half + 0.041), door.high / 2, 0.005);
+        block(group, 0.043, high, 0.006, trim, s * (wide - 0.021), high / 2, 0.005);
+        block(group, 0.065, ceiling, 0.039, cel(TONE.bWall), s * (door.span - 0.014), ceiling / 2, 0.023);
+      }
+      block(group, wide * 2, 0.035, 0.031, trim, 0, high - 0.013, 0.013);
     },
   });
 
-  // The lectern: a flat foot, a fluted column narrowing upward, a shelf, and the slanted top falling
-  // toward the reader, who stands on the door's side (35).
-  const [lx, lz] = BRIEFING.lectern;
-  const g = new THREE.Group();
-  g.name = 'dodgers-lectern-stand';
-  g.position.set(lx, 0, lz);
-  zone.add(g);
-  const dark = cel(TONE.bLectern);
-  inked(block(g, 0.6, 0.05, 0.6, dark, 0, 0.025, 0), 0.012);
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * Math.SQRT2, 0.22 * Math.SQRT2, 0.95, 4, 1).rotateY(Math.PI / 4), cel(PAL.white, { map: tile(256, 64, drawFlutes) }));
-  column.position.y = 0.05 + 0.475;
-  g.add(column);
-  inked(column, 0.012);
-  inked(block(g, 0.5, 0.05, 0.6, dark, 0, 1.025, 0), 0.01);
-  const topMat = cel(PAL.white, { map: canvasTex(192, 256, drawLectern) });
-  const board = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.86), [dark, dark, topMat, dark, dark, dark]);
-  board.position.set(0, 1.19, 0);
-  board.rotation.z = -0.22;
-  g.add(board);
-  inked(board, 0.012);
-  pick(zone, 'dodgers-lectern', [[0.7, 1.3, 0.9, lx, 0.65, lz]]);
-
-  // The light: one lamp under the middle of the ceiling, and a soft green sky.
-  const lamp = new THREE.PointLight(mix(PAL.briefing, PAL.white, 0.6), 7, 12, 1);
-  lamp.position.set(cx, B.ceiling - 0.4, cz);
+  briefingLectern(zone);
+  const lamp = new THREE.PointLight('#DBE9AF', 6.6, 5.3, 1.35);
+  lamp.position.set(cx - 0.68, 2.36, cz + 1.45);
   zone.add(lamp);
-  zone.add(new THREE.HemisphereLight(mix(PAL.glass, PAL.white, 0.2), TONE.bCeiling, 0.6));
-  return own;
+  zone.add(new THREE.HemisphereLight('#9DB9B7', '#5B7063', 0.56));
+  return { door: leaves, recesses };
 }
 
-// The briefing room door's riveted metal frame, drawn on its wall (34): a header plate with a row
-// of rivets and the round grille on it (35), and riveted posts either side.
+function drawBriefingWall(pen, w, h) {
+  const wash = pen.createLinearGradient(0, 0, 0, h);
+  wash.addColorStop(0, '#34594F');
+  wash.addColorStop(0.48, TONE.bWall);
+  wash.addColorStop(0.88, '#659877');
+  wash.addColorStop(1, '#517962');
+  pen.fillStyle = wash;
+  pen.fillRect(0, 0, w, h);
+  speckles(pen, w, h, '#92AF83', 0.16);
+  speckles(pen, w, h, '#355C50', 0.12);
+}
+
+function briefingLectern(zone) {
+  const [x, z] = BRIEFING.lectern;
+  const g = new THREE.Group();
+  g.name = 'dodgers-lectern-stand';
+  g.position.set(x, 0, z);
+  zone.add(g);
+  const body = std(TONE.bLectern, { rough: 0.69 });
+  const bevel = std('#82996D', { rough: 0.59 });
+  const shade = std('#334F48', { rough: 0.76 });
+  block(g, 0.59, 0.056, 0.68, shade, 0, 0.028, 0);
+  block(g, 0.55, 0.022, 0.64, bevel, 0, 0.064, 0);
+  const columnMat = std(PAL.white, { rough: 0.67 });
+  columnMat.map = tile(256, 64, drawFlutes);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.151 * Math.SQRT2, 0.235 * Math.SQRT2, 0.744, 4).rotateY(Math.PI / 4), columnMat);
+  column.position.y = 0.44;
+  g.add(column);
+  block(g, 0.52, 0.038, 0.95, bevel, 0, 0.82, 0);
+  const shell = [
+    [-0.245, 0.838, -0.35], [0.245, 0.838, -0.35], [0.245, 0.838, 0.35], [-0.245, 0.838, 0.35],
+    [-0.27, 1.145, -0.35], [0.27, 1.028, -0.35], [0.27, 1.028, 0.35], [-0.27, 1.145, 0.35],
+  ];
+  const fascia = std(PAL.white, { rough: 0.69 });
+  fascia.map = canvasTex(320, 112, (pen, w, h) => {
+    pen.fillStyle = TONE.bLectern;
+    pen.fillRect(0, 0, w, h);
+    pen.strokeStyle = '#29433D';
+    pen.lineWidth = 3;
+    pen.strokeRect(w * 0.10, h * 0.15, w * 0.8, h * 0.64);
+    pen.fillStyle = '#66836B';
+    pen.fillRect(w * 0.12, h * 0.17, w * 0.76, 2);
+    pen.fillStyle = '#8AA86E';
+    for (let i = 0; i < 3; i += 1) pen.fillRect(w * (0.72 + i * 0.058), h * 0.60, 4, 2);
+  });
+  for (let i = 0; i < 4; i += 1) {
+    const j = (i + 1) % 4;
+    const toward = [shell[i][0] + shell[j][0], 0, shell[i][2] + shell[j][2]];
+    g.add(faces([[shell[i], shell[j], shell[i + 4]], [shell[j], shell[j + 4], shell[i + 4]]],
+      () => toward, ([u, y, v]) => {
+        const wide = i % 2 === 1;
+        return [(wide ? v / 0.7 : u / 0.54) + 0.5, (y - 0.838) / (wide && i === 1 ? 0.19 : 0.307)];
+      }, i % 2 === 1 ? fascia : body));
+  }
+  const top = std(PAL.white, { rough: 0.68 });
+  top.map = canvasTex(192, 320, drawLectern);
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.043, 0.98), [bevel, bevel, top, shade, bevel, bevel]);
+  desk.position.set(0, 1.112, 0);
+  desk.rotation.z = -0.216;
+  g.add(desk);
+  pick(zone, 'dodgers-lectern', [[0.61, 1.17, 1.0, x, 0.58, z]]);
+}
+
 function briefingFrame(pen, sx, sy, d) {
-  const [left, right, head] = [-d.half - 0.14, d.half + 0.14, d.high + 0.42];
+  const [left, right, head] = [-d.half - 0.12, d.half + 0.12, d.high + 0.15];
   pen.fillStyle = TONE.bFrame;
-  pen.fillRect(sx(left), sy(head), sx(right) - sx(left), sy(d.high) - sy(head));
-  pen.fillRect(sx(left), sy(d.high), sx(-d.half) - sx(left), sy(0) - sy(d.high));
-  pen.fillRect(sx(d.half), sy(d.high), sx(right) - sx(d.half), sy(0) - sy(d.high));
-  pen.strokeStyle = PAL.ink;
-  pen.lineWidth = 3;
-  pen.strokeRect(sx(left), sy(head), sx(right) - sx(left), sy(0) - sy(head));
-  pen.fillStyle = mix(TONE.bFrame, PAL.ink, 0.4);
+  pen.beginPath();
+  pen.moveTo(sx(left), sy(0));
+  pen.lineTo(sx(left), sy(head));
+  pen.lineTo(sx(-0.36), sy(head));
+  pen.quadraticCurveTo(sx(0), sy(d.high + 0.74), sx(0.36), sy(head));
+  pen.lineTo(sx(right), sy(head));
+  pen.lineTo(sx(right), sy(0));
+  pen.fill();
+  pen.strokeStyle = TONE.bSeam;
+  pen.lineWidth = 2;
+  pen.stroke();
   const rivet = (x, y) => {
+    pen.fillStyle = '#89A58B';
     pen.beginPath();
-    pen.ellipse(x, y, 4, 4, 0, 0, TAU);
+    pen.arc(x, y + 1, 3.45, 0, TAU);
+    pen.fill();
+    pen.fillStyle = '#415F55';
+    pen.beginPath();
+    pen.arc(x, y, 2.8, 0, TAU);
     pen.fill();
   };
-  for (let k = 0; k <= 8; k += 1) rivet(sx(left + 0.07 + (k / 8) * (right - left - 0.14)), sy(head - 0.06));
-  for (const side of [-1, 1]) for (let k = 0; k < 6; k += 1) rivet(sx(side * (d.half + 0.07)), sy(0.2 + (k / 5) * (d.high - 0.3)));
-  const [gx, gy] = [sx(0), sy(d.high + 0.21)];
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i += 1) rivet(sx(s * (d.half + 0.071)), sy(0.17 + i * 0.51));
+    for (let i = 0; i < 3; i += 1) rivet(sx(s * (0.48 + i * 0.23)), sy(head - 0.065));
+  }
+
+  const [gx, gy] = [sx(0), sy(d.high + 0.315)];
+  pen.save();
+  pen.beginPath();
+  pen.ellipse(gx, gy, 27, 12, 0, 0, TAU);
   pen.fillStyle = TONE.bGrille;
-  pen.beginPath();
-  pen.ellipse(gx, gy, 34, 18, 0, 0, TAU);
   pen.fill();
-  pen.strokeStyle = TONE.bFrame;
-  pen.lineWidth = 2;
-  for (let k = -30; k <= 30; k += 8) {
-    pen.beginPath();
-    pen.moveTo(gx + k, gy - 17);
-    pen.lineTo(gx + k, gy + 17);
-    pen.stroke();
-  }
-  for (let k = -12; k <= 12; k += 8) {
-    pen.beginPath();
-    pen.moveTo(gx - 32, gy + k);
-    pen.lineTo(gx + 32, gy + k);
-    pen.stroke();
-  }
-  pen.strokeStyle = PAL.ink;
-  pen.lineWidth = 4;
+  pen.clip();
+  pen.strokeStyle = '#638477';
+  pen.lineWidth = 1.1;
   pen.beginPath();
-  pen.ellipse(gx, gy, 36, 20, 0, 0, TAU);
+  for (let k = -25; k <= 25; k += 6) {
+    pen.moveTo(gx + k - 3, gy - 13);
+    pen.lineTo(gx + k + 3, gy + 13);
+  }
+  for (let k = -10; k <= 10; k += 5) {
+    pen.moveTo(gx - 27, gy + k);
+    pen.lineTo(gx + 27, gy + k);
+  }
+  pen.stroke();
+  pen.restore();
+  pen.beginPath();
+  pen.ellipse(gx, gy, 27, 12, 0, 0, TAU);
+  pen.strokeStyle = '#3D5D53';
+  pen.lineWidth = 3;
   pen.stroke();
 }
 
@@ -1261,7 +1291,7 @@ export function build({ zones }) {
     columns: transporter.columns,
     recesses: briefing.recesses,
     crystalLight: core.heart,
-    doors: [transporter.door, briefing.door, core.door],
+    doors: [transporter.door, briefing.door, core.door, core.cargo],
     last: null,
   };
 }
@@ -1336,20 +1366,21 @@ export function idle(t, own, drive = {}) {
   tr.sheath.visible = energy > 0.01;
   tr.sheath.material.opacity = 0.3 * energy;
   tr.bulb.material.opacity = 0.5 + 0.4 * energy;
-  tr.key.intensity = 6 + 6 * energy;
+  tr.key.position.y = Math.min(2.8, tr.bell.position.y + BELL_LAMP);
+  tr.key.intensity = 3.1 + 4.7 * energy;
 
   // The crystal: a slow pulse, brighter when worked.
   const core = own.core;
   const beat = 0.5 + 0.5 * Math.sin(t * 1.7);
   const flare = core.flare ?? 0;
-  core.heart.intensity = 5 + 4 * beat + 8 * flare;
-  core.halo.material.opacity = 0.55 + 0.3 * beat + 0.15 * flare;
-  core.rays.material.opacity = 0.45 + 0.3 * beat + 0.25 * flare;
-  core.rays.material.rotation = t * 0.08;
-  core.core.material.opacity = 0.7 + 0.3 * beat;
+  core.heart.intensity = 8.0 + 3.2 * beat + 4.5 * flare;
+  core.halo.material.opacity = 0.54 + 0.19 * beat + 0.13 * flare;
+  core.corona.material.opacity = 0.55 + 0.21 * beat + 0.15 * flare;
+  core.corona.material.rotation = t * 0.028;
+  core.glare.material.opacity = 0.16 + 0.12 * beat + 0.12 * flare;
   core.crystal.color.set(TONE.crystal).lerp(new THREE.Color(TONE.crystalHot), clamp(0.3 * beat + 0.7 * flare));
-  core.glass.uniforms.shine.value = 1 + 0.4 * beat + flare;
-  core.forks.forEach((fork, i) => { fork.visible = Math.sin(t * 7 + i * 2.3) > -0.2 || flare > 0.3; });
+  core.glass.uniforms.shine.value = 1 + 0.20 * beat + 0.33 * flare;
+  core.forks.forEach((fork, i) => { fork.visible = Math.sin(t * 5 + i * 2.3) > -0.45 || flare > 0.3; });
 
   // The doors: open as the owner comes within reach of one, shut once they are away.
   for (const door of own.doors) {

@@ -666,6 +666,26 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     moving() {
       return new Set([...ships.values()].filter((ship) => ship.state !== 'docked').map((ship) => ship.id));
     },
+    // Whether the hangar is moving ships: towing them in or out of the stores, or gliding them to
+    // new berths. The owner can skip it (voyage.js, the Skip button; hud.js, Space on the deck).
+    towing() {
+      return phase !== 'idle' || !!tow?.busy();
+    },
+    // Skip the hangar's moves to their end: a glide lands every ship on its new berth, the tows
+    // run out, and what that sets going next (the new ships after the old have gone) runs out too.
+    rush() {
+      for (let round = 0; round < 6 && (phase !== 'idle' || tow?.busy()); round += 1) {
+        if (phase === 'sliding' && slide) {
+          const then = slide.then;
+          stepSlide(slide.seconds);
+          onChange();
+          if (then) then();
+        }
+        tow?.rush();
+        refresh(Date.now());
+      }
+      onChange();
+    },
     tick(seconds) {
       const dt = Math.min(0.1, Math.max(0, seconds - clockNow));
       clockNow = seconds;

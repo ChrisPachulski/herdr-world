@@ -7,25 +7,25 @@
     "below": 0
   },
   "arwing": {
-    "fore": 11.01,
-    "aft": 7.74,
+    "fore": 11,
+    "aft": 7.55,
     "half": 9.5,
-    "tall": 4.06,
-    "below": 0.28
+    "tall": 7.82,
+    "below": 0
   },
   "bebop": {
     "fore": 13.95,
     "aft": 12.4,
     "half": 7.7,
-    "tall": 7.1,
+    "tall": 8.61,
     "below": 0.17
   },
   "dodgers": {
-    "fore": 13.84,
-    "aft": 12.4,
+    "fore": 13.8,
+    "aft": 12.36,
     "half": 7.19,
-    "tall": 8.26,
-    "below": 0.02
+    "tall": 8.18,
+    "below": 0
   },
   "ebonhawk": {
     "fore": 11.8,
@@ -35,7 +35,7 @@
     "below": 0
   },
   "endurance": {
-    "fore": 7.26,
+    "fore": 6.84,
     "aft": 12.07,
     "half": 9.7,
     "tall": 19.7,
@@ -50,16 +50,16 @@
   },
   "falcon": {
     "fore": 13.85,
-    "aft": 12.39,
-    "half": 9.89,
-    "tall": 8.08,
+    "aft": 12.42,
+    "half": 9.77,
+    "tall": 7.79,
     "below": 0
   },
   "hailmary": {
     "fore": 5.3,
-    "aft": 3.09,
-    "half": 10.22,
-    "tall": 19.82,
+    "aft": 2.91,
+    "half": 10.2,
+    "tall": 19.81,
     "below": 0
   },
   "halo": {
@@ -113,9 +113,9 @@
   },
   "milano": {
     "fore": 12,
-    "aft": 6.05,
-    "half": 9.04,
-    "tall": 9.86,
+    "aft": 7.14,
+    "half": 9.35,
+    "tall": 9.89,
     "below": 0
   },
   "mule": {
@@ -147,10 +147,10 @@
     "below": 0
   },
   "razorcrest": {
-    "fore": 12.91,
-    "aft": 11.9,
+    "fore": 12.9,
+    "aft": 12.44,
     "half": 9,
-    "tall": 8.5,
+    "tall": 9.44,
     "below": 0
   },
   "rocinante": {
@@ -162,9 +162,9 @@
   },
   "serenity": {
     "fore": 14,
-    "aft": 16.1,
-    "half": 8.83,
-    "tall": 10.08,
+    "aft": 12.45,
+    "half": 8.31,
+    "tall": 9.29,
     "below": 0
   },
   "slave1": {

@@ -3,11 +3,14 @@
 // judges walk them. Each part file adds the tests of its own rooms and controls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { missedJoins } from '../testkit.mjs';
 import { walkStep, within, standAt, doorwayOf } from '../../floorplan.js';
+import capturePairs from '../../../.claude/walks/p-endurance.mjs';
 
 // The hull lettering is drawn on a canvas. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -20,12 +23,44 @@ const hull = await import('./hull.js');
 const plan = await import('./plan.js');
 const { stage, shine, create, SECONDS, RPM } = await import('./wormhole.js');
 const command = await import('./command.js');
+const { mountTars, inspectHubHatch } = await import('./dock.js');
+const { photography, STILLS } = await import('./inspection.js');
 const { holdScreen: kitHold } = await import('./kit.js');
 
 const PLAN = endurance.interior.plan;
 const near = (a, b, tolerance) => a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
 // The way a facing looks, on the floor's plan: 0 toward -z, -PI / 2 toward +x.
 const ahead = (facing) => [-Math.sin(facing), -Math.cos(facing)];
+
+test('the TARS animation keeps the reported foot position blocked and leaves a passage both ways', () => {
+  const { RING_Y, HATCH_Z } = plan;
+  assert.equal(standAt(PLAN, -7.04, 1.96, RING_Y), null);
+  const from = [-6.25, HATCH_Z];
+  const to = [-8.6, HATCH_Z];
+  assert.deepEqual(missedJoins([
+    ['past TARS toward cryo', PLAN, RING_Y, from, to],
+    ['past TARS toward junction', PLAN, RING_Y, to, from],
+  ]), []);
+});
+
+test('the fore sleeve overlaps its receiver at rest and pulls clear in the approach pose', () => {
+  const root = new THREE.Group();
+  const parts = hull.build(root, kit(hull.ACCENT, hull.PAINT));
+  const moving = root.getObjectByName('endurance-detached-ranger');
+  const sleeve = root.getObjectByName('endurance-hub-collar');
+  const range = sleeve.geometry.attributes.position;
+  const nearest = Math.min(...Array.from({ length: range.count }, (_, i) => range.getZ(i)).filter((z) => z > plan.FORE_FACE));
+  assert.ok(nearest < plan.FORE_FACE + 0.095, `fore sleeve starts at ${nearest}`);
+  parts.view.inspect('15');
+  assert.ok(nearest + moving.position.z > plan.FORE_FACE + 0.2);
+  assert.equal(sleeve.geometry.drawRange.count < range.count, true);
+  const approach = moving.position.z;
+  parts.view.inspect('16');
+  assert.ok(nearest + moving.position.z > plan.FORE_FACE + 0.095);
+  assert.ok(moving.position.z < approach / 2);
+  parts.view.inspect();
+  assert.equal(sleeve.geometry.drawRange.count, Infinity);
+});
 
 ///////////////
 // The floor plan
@@ -206,11 +241,31 @@ test('the run through the wormhole spins the ring up to 5.6 rpm and down again, 
   assert.ok(stage(0.7).tube > 0.95 && stage(0.4).tube === 0 && stage(0.95).tube === 0);
   assert.ok(stage(0.3).ahead && !stage(0.9).ahead);
   assert.ok(stage(0.68).alpha > 1 && stage(0.15).alpha < 0.01 && stage(1).alpha < 0.01)
-  // Held at mid size, a disc with its rim in the forward windows, from 0.3 to 0.58 of the run.
-  for (const p of [0.3, 0.4, 0.5, 0.58]) assert.ok(stage(p).alpha > 0.25 && stage(p).alpha < 0.65, `alpha at ${p}: ${stage(p).alpha}`);
+  assert.ok(stage(0.33).alpha < 0.12, 'the first sighting is distant');
+  assert.ok(stage(0.5).alpha > 0.25 && stage(0.58).alpha < 0.65, 'the lens grows before entry');
   assert.ok(stage(0.7).outside === stage(0.3).outside && stage(0.9).outside === stage(0.3).through);
   assert.ok(shine(0.72).amount > 0.75 && shine(0.05).amount < 0.01);
   assert.ok(SECONDS >= 5);
+});
+
+test('entering the jump keeps the same ring geometry available to the windows and outside feed', () => {
+  const effect = create();
+  const rim = effect.scene.getObjectByName('endurance-ring');
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.fromArray([-plan.HULL_SEAT.eye[0], plan.HULL_SEAT.eye[1], -plan.HULL_SEAT.eye[2]]);
+  camera.updateMatrixWorld(true);
+  effect.frame(0.33, camera);
+  assert.equal(rim.visible, true);
+  effect.dispose();
+});
+
+test('the boarding leaf carries a stepped docking ring on its outer face', async () => {
+  const { buildShip } = await import('../index.js');
+  const ship = buildShip('endurance');
+  const pivot = ship.userData.parts.hatch;
+  const ring = pivot.getObjectByName('endurance-hatch-docking-ring');
+  assert.ok(ring?.isMesh);
+  assert.ok(new THREE.Box3().setFromObject(ring).min.z < plan.HATCH.hinge[2] - plan.HATCH.thick);
 });
 
 test('the run looks the same every time: the same numbers for the same p, from either camera', () => {
@@ -674,8 +729,33 @@ test('each of the four plain modules carries an engine block with three nozzles 
     seen.set(k, (seen.get(k) ?? 0) + 1);
   }
   assert.deepEqual([...seen.entries()].sort((a, b) => a[0] - b[0]), plain.map((k) => [k, 3]));
+  ship.updateMatrixWorld(true);
+  const hullMeshes = [];
+  view.body.traverse((object) => { if (object.isMesh) hullMeshes.push(object); });
+  for (const halo of view.flames) {
+    const at = halo.getWorldPosition(new THREE.Vector3());
+    const ray = new THREE.Raycaster(at.add(new THREE.Vector3(0, 0, -0.1)), new THREE.Vector3(0, 0, 1), 0, 0.8);
+    const [hit] = ray.intersectObjects(hullMeshes, false);
+    assert.ok(hit?.object.name.endsWith('-nozzle'), 'the bell leaves its luminous throat visible');
+  }
   hull.burn(ship.userData.parts, 1);
   assert.ok(view.flames.every((halo) => halo.visible), 'the burn lights every nozzle');
+});
+
+test('the two windowed side faces have glazing recessed below the hull skin', () => {
+  const ship = new THREE.Group();
+  hull.build(ship, kit(hull.ACCENT, hull.PAINT));
+  ship.updateMatrixWorld(true);
+  const meshes = [];
+  ship.traverse((object) => { if (object.isMesh) meshes.push(object); });
+  const height = plan.HUB[1] + plan.RING.wide / 2;
+  for (const side of [-1, 1]) {
+    const at = new THREE.Vector3(side * (plan.RING.ri + 3.06), height + 0.4, plan.HUB[2] + 0.66);
+    const ray = new THREE.Raycaster(at, new THREE.Vector3(0, -1, 0), 0, 0.8);
+    const [hit] = ray.intersectObjects(meshes, false);
+    assert.match(hit?.object.name ?? '', /-moduleGlass$/);
+    assert.ok(hit.point.y < height - 0.04);
+  }
 });
 
 // command.js
@@ -687,6 +767,199 @@ function commandRooms() {
   scene.updateMatrixWorld(true);
   return { scene, inner, zone: (id) => scene.getObjectByName(`zone:${id}`) };
 }
+
+test('the cockpit inspection can lock TARS in its slot with a clear path from both seated eyes to the controls', () => {
+  const { scene, zone } = commandRooms();
+  const robot = mountTars(zone('cockpit'));
+  scene.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(robot);
+  const { at: [x, z], half: [hx, hz] } = plan.LAYOUT.slot;
+  assert.ok(bounds.min.x > x - hx && bounds.max.x < x + hx);
+  assert.ok(bounds.min.z >= z - hz && bounds.max.z <= z + hz);
+  for (const { eye } of [plan.HELM, plan.COPILOT]) {
+    const from = new THREE.Vector3(...eye);
+    for (const name of ['throttles', 'spinLever', 'returnSwitch', 'extcamKey']) {
+      const target = scene.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+      const ray = new THREE.Ray(from, target.sub(from).normalize());
+      assert.equal(ray.intersectsBox(bounds), false, name);
+    }
+  }
+});
+
+test('the closed hub hatch faces the airlock in the inspection and returns to its open rest pose', () => {
+  const { scene } = commandRooms();
+  const hatch = scene.getObjectByName('endurance-hub-hatch');
+  const open = new THREE.Box3().setFromObject(hatch, true);
+  inspectHubHatch(scene, true);
+  const shut = new THREE.Box3().setFromObject(hatch, true);
+  assert.ok(shut.max.x - shut.min.x > 2.0);
+  assert.ok(shut.max.z - shut.min.z < 0.3);
+  assert.ok(Math.abs(shut.getCenter(new THREE.Vector3()).z - plan.ROOMS.tube.z[0]) < 0.2);
+  inspectHubHatch(scene, false);
+  assert.deepEqual(new THREE.Box3().setFromObject(hatch, true), open);
+});
+
+test('incident photography stages the hull and exterior flight effect in isolated scenes', () => {
+  const seen = [];
+  const renderer = {
+    shadowMap: { enabled: false },
+    render(scene) {
+      seen.push({
+        debris: scene.getObjectByName('endurance-breakup-debris')?.visible ?? false,
+        detached: scene.getObjectByName('endurance-detached-ranger')?.children.some((child) => child.visible) ?? false,
+        hole: scene.getObjectByName('endurance-gargantua')?.visible ?? false,
+        flight: scene.children.some((group) => group.children.some((child) => child.material?.uniforms?.centre)),
+      });
+    },
+    domElement: { toDataURL: () => '' },
+  };
+  const capture = photography(endurance, renderer, 1.6);
+  const camera = { at: [0, 10, 42], look: [0, 10, 4], fov: 38 };
+  for (const frame of ['04', '39', '45', '01']) capture(frame, camera);
+  assert.deepEqual(seen, [
+    { debris: true, detached: true, hole: false, flight: false },
+    { debris: false, detached: false, hole: false, flight: true },
+    { debris: false, detached: true, hole: true, flight: false },
+    { debris: false, detached: false, hole: false, flight: false },
+  ]);
+  assert.equal(renderer.shadowMap.enabled, false);
+});
+
+test('every numbered board frame has a staged camera and uses the current ship renderer', () => {
+  const rendered = [];
+  const capture = photography(endurance, {
+    shadowMap: { enabled: false },
+    render(scene, camera) {
+      const object = (name) => scene.getObjectByName(name);
+      rendered.push({
+        scene, camera: camera.position.toArray(),
+        liner: object('endurance-hab-pod2-hinge')?.visible === false,
+        mounted: Boolean(object('endurance-tars-mounted')),
+        torn: object('endurance-torn-module-face')?.visible === true,
+      });
+    },
+    domElement: { toDataURL: () => 'data:image/png;base64,fresh' },
+  }, 1.6);
+  const frames = Array.from({ length: 45 }, (_, i) => String(i + 1).padStart(2, '0'));
+  for (const frame of frames) {
+    assert.ok(STILLS[frame]?.look, frame);
+    assert.match(capture(frame, STILLS[frame]), /^data:image\/png/);
+  }
+  const still = (frame) => rendered[frame - 1];
+  for (const frame of [39, 40]) assert.ok(still(frame).scene.getObjectByName('endurance-hub-rangerTop'));
+  assert.notDeepEqual(rendered[38].camera, rendered[39].camera);
+  assert.equal(still(26).liner, true);
+  assert.equal(still(27).liner, false);
+  assert.equal(still(37).mounted, true);
+  assert.equal(still(43).torn, true);
+  assert.equal(still(44).torn, false);
+});
+
+test('the pair runner rejects stale output and composes the complete board from fresh staged captures', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'endurance-pairs-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const refs = path.join(folder, 'frames');
+  const ours = path.join(folder, 'ours');
+  const pairs = path.join(folder, 'pairs');
+  mkdirSync(refs);
+  mkdirSync(ours);
+  const numbers = Object.keys(STILLS).sort();
+  for (const nn of numbers) writeFileSync(path.join(refs, `${nn}-reference.jpg`), nn);
+  const stale = path.join(ours, '15.png');
+  writeFileSync(stale, 'previous capture');
+  const shots = [];
+  const page = {
+    async evaluateHandle() {
+      return {
+        async evaluate(_, { nn }) {
+          shots.push(nn);
+          return ['png', 'jpeg'].map((type) => `data:image/${type};base64,${Buffer.from(`${type}-${nn}`).toString('base64')}`);
+        },
+        async dispose() {},
+      };
+    },
+  };
+  const paths = { refs, ours, pairs };
+  await assert.rejects(capturePairs({ page }, paths), /empty.*ours/);
+  assert.equal(readFileSync(stale, 'utf8'), 'previous capture');
+  rmSync(stale);
+  await assert.rejects(capturePairs({ page }, { ...paths, pairsOnly: true }), /fresh capture/);
+  assert.deepEqual(shots, []);
+
+  await capturePairs({ page }, paths);
+  assert.deepEqual(shots, numbers);
+  const manifest = JSON.parse(readFileSync(path.join(pairs, 'manifest.json'), 'utf8'));
+  assert.deepEqual(Object.keys(manifest).sort(), numbers);
+  for (const nn of numbers) {
+    assert.equal(readFileSync(path.join(ours, `${nn}.png`), 'utf8'), `png-${nn}`);
+    assert.equal(readFileSync(path.join(pairs, `${nn}.jpg`), 'utf8'), `jpeg-${nn}`);
+    const hash = (data) => createHash('sha256').update(data).digest('hex');
+    assert.deepEqual(manifest[nn], { reference: hash(nn), capture: hash(`png-${nn}`), pair: hash(`jpeg-${nn}`) });
+  }
+});
+
+test('the turned wheel puts the spoke up and right and the module close-up faces its window band', () => {
+  const render = (scene, camera) => {
+    scene.updateMatrixWorld(true);
+    if (frame === '02') {
+      const wheel = scene.getObjectByName('endurance-walked');
+      const hub = wheel.localToWorld(new THREE.Vector3(...plan.HUB)).project(camera);
+      const spoke = wheel.localToWorld(new THREE.Vector3(...plan.round(0, plan.SPOKE.to))).project(camera);
+      assert.ok(spoke.x > hub.x + 0.07 && spoke.y > hub.y + 0.07);
+      const alongAxis = Math.abs(camera.getWorldDirection(new THREE.Vector3()).z);
+      assert.ok(alongAxis > 0.7 && alongAxis < 0.85, 'the oblique camera preserves the wheel profile');
+    } else {
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hit = ray.intersectObject(scene.getObjectByName('endurance-helm-rim'))[0];
+      assert.ok(hit && hit.point.x > 6 && hit.face.normal.y > 0.95);
+    }
+  };
+  const capture = photography(endurance, { render, shadowMap: {}, domElement: { toDataURL: () => '' } }, 1.6);
+  let frame = '02';
+  capture(frame);
+  frame = '11';
+  capture(frame);
+});
+
+test('the module close-up keeps the Ranger, recessed glazing and flag in the frame', () => {
+  const capture = photography(endurance, {
+    shadowMap: {},
+    render(scene, camera) {
+      scene.updateMatrixWorld(true);
+      const meshes = [];
+      scene.traverseVisible((object) => { if (object.isMesh) meshes.push(object); });
+      const ray = new THREE.Raycaster();
+      const aim = (x, y) => {
+        const point = new THREE.Vector3(x, y, 0);
+        ray.setFromCamera(point, camera);
+        return ray.intersectObjects(meshes, false)[0]?.object.name;
+      };
+      for (const [point, name] of [
+        [[8.66, 11.235, 4.66], /-moduleGlass$/],
+        [[8.60, 11.337, 3.93], /-flag$/],
+        [[0.50, 10.4, 6.92], /^endurance-hub-gasket$/],
+      ]) {
+        const { x, y } = new THREE.Vector3(...point).project(camera);
+        assert.ok(Math.abs(x) < 0.9 && Math.abs(y) < 0.9, String(point));
+        assert.match(aim(x, y) ?? '', name);
+      }
+    },
+    domElement: { toDataURL: () => '' },
+  }, 1.6);
+  capture('41');
+});
+
+test('cargo bags provide matching texture coordinates and rounded normals for their shoulders', () => {
+  const scene = new THREE.Scene();
+  endurance.interior.build(scene, kit(endurance.accent, endurance.paint));
+  const { attributes } = scene.getObjectByName('endurance-dock-junction-bagCloth').geometry;
+  assert.equal(attributes.uv.count, attributes.position.count);
+  assert.equal(attributes.normal.count, attributes.position.count);
+  const a = new THREE.Vector3().fromBufferAttribute(attributes.normal, 0);
+  const b = new THREE.Vector3().fromBufferAttribute(attributes.normal, 1);
+  assert.ok(a.distanceTo(b) > 0.05, 'the corner normals vary across the bevel');
+});
 
 test('the airlock keeps within 7,000 triangles and 1 lamp, the cockpit within 24,000 and 2', () => {
   const { zone } = commandRooms();

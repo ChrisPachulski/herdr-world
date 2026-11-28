@@ -1,667 +1,854 @@
-// The ways in and between the Milano's decks: the belly hatch, the only way aboard the films show
-// (frame 18), and the ladder from the lounge up to the cockpit (frame 30).
-//
-// Outside, under the hull (outer): the round door in the belly, hinged at the tube's aft rim, swings
-// down; a ladder slides down out of the tube to the deck. A thick pale collar rings the tube's mouth
-// in the belly. Inside, the owner climbs it facing aft up through the white-lit tube and comes up
-// through the round hatch in the hatch bay's floor, through its thick pale stepped rim, the round
-// door standing up on its hinge behind them: its face ringed in concentric rings with brass arcs
-// and a wedge at top and bottom, its hinge barrel between two grille drums, before the eight-sided
-// bolted frame on the bay's forward bulkhead (18). The bay's walls are ribbed, its ceiling hung with
-// hoses and cables (19), and hydraulic struts stand on the wall either side of the blue hexagonal
-// door (36). The bay's aft wall is the starboard end of the lounge's forward wall, with the hex
-// door through it, which slides aside as the owner comes up to it. The middle of that wall carries
-// the ladder up through the hatch in the cockpit's floor (frame 27); its two controls carry the
-// owner up and down.
-//
-// It builds the forward wall's starboard end and middle (quarters.js builds its port end, with the
-// arch), the partition between the hatch bay and the quarters, and the bay itself.
-import { THREE, std, glow, sign, canvasTex, fitFont, text } from '../../../storyboard/rig.js';
+// The Milano's round belly hatch and boarding ladder (18), the hatch bay's service runs (19),
+// and the blue bulkhead door and ladder between decks (27, 30, 36). All fit the floors in plan.js.
+import { THREE, std, canvasTex, fitFont, glow, sign, text } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
-import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, HATCH, LADDER, BELLY, DECK, ROOF, COCKPIT, WAIST, WALL, FORE, BAY_END, QUARTERS_END, LAYOUT, CLIMB, STEP, tread, wallAt } from './plan.js';
-import { FACE, LAMP, lit, materials, bin, quad, cube, rod, pipe, mesh, ladder, squareLamp, hexagon } from './kit.js';
+import {
+  AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, HATCH, LADDER, BELLY, DECK, ROOF, COCKPIT,
+  WAIST, WALL, FORE, BAY_END, QUARTERS_END, LAYOUT, CLIMB, STEP, THRESHOLD, BOARDING_LANE, tread, wallAt,
+} from './plan.js';
+import { FACE, LAMP, lit, materials, bin, cube, hash, mesh, pipe, quad, rod, squareLamp } from './kit.js';
 
 export const AREAS = ALL_AREAS.ways;
 export const DOORWAYS = ALL_DOORWAYS.ways;
 
-const TAU = Math.PI * 2;
+const TAU = 2 * Math.PI;
 const [HX, HZ] = HATCH.at;
-const FOOT = [HX, 0, LADDER.foot];                  // the ladder's foot on the hangar deck
-const HEAD = [HX, DECK, LADDER.head];               // and its head at the bay's floor
-const RUN = Math.hypot(DECK, LADDER.foot - LADDER.head);
-const UPWARD = [0, DECK / RUN, (LADDER.head - LADDER.foot) / RUN];  // up the ladder
-const OUTER_SWING = Math.PI / 2 + 0.08;                             // the belly door hanging open
-const INNER_SWING = Math.PI / 2;                                    // the inner door standing up
 const HEX = LAYOUT.hex;
-const MIDDLE = 0.45;                                // half the forward wall's middle, where the ladder stands
-const SHIFT = 1.0;                                  // how far the hex door slides into the wall
-const NEAR_DOOR = 1.9;                              // the hex door opens for feet this near it
+const MIDDLE = 0.45;                               // the half-width of the forward wall's centre panel
+const SHIFT = 1.03;                                // the door slides toward the middle of the wall
+const NEAR_DOOR = 1.9;                             // metres from the door at which it opens
+const RIM_TOP = 0.11;                              // the collar above the floor
+const HEEL_TRAVEL = 0.4;                           // the hinge shroud retracts below the deck
+const LEAF = { r: 0.72, y: DECK + 0.27, z: HZ + 0.71, thick: LAYOUT.hatchDoor.thick };
+const SHAFT = LAYOUT.shaft;
+const LADDER_Z = LAYOUT.ladder.z;
+const RAIL = LAYOUT.ladder.half;
 
-// The inner door and what it stands on (frame 18).
-const DOOR = {
-  r: 0.72,                                          // the round door's radius
-  thick: LAYOUT.hatchDoor.thick,
-  hinge: [DECK + 0.33, HZ + 0.72],                  // [y, z] of the hinge barrel's axis, over the forward rim
-  frame: 0.9,                                       // the eight-sided frame's half-width across its flats
+const bins = (...keys) => Object.fromEntries(keys.map((key) => [key, bin()]));
+const flush = (group, parts, palette) => {
+  for (const [key, into] of Object.entries(parts)) mesh(group, into, palette[key]);
 };
-const RIM_TOP = 0.135;                              // the rim's top over the floor
 
-// The paint the hatch has that the rest of the ship does not: the pale rim, the door's face and its
-// brass, the drums' grille, the corrugated hoses, the hex door's darker surround.
-function paint(M) {
-  const double = (colour, rough, metal) => std(colour, { rough, metal, side: THREE.DoubleSide });
-  const grille = canvasTex(256, 128, (pen, w, h) => {
-    pen.fillStyle = '#A4A29C';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#26282B';
-    const [rows, cols] = [24, 9];
-    for (let i = 0; i < rows; i += 1) for (let j = 0; j < cols; j += 1) pen.fillRect((i + 0.2) * (w / rows), (j + 0.3) * (h / cols), 0.6 * (w / rows), 0.4 * (h / cols));
-  });
-  const ribbed = canvasTex(256, 16, (pen, w, h) => {
-    pen.fillStyle = '#8E8B84';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#3E3C38';
-    for (let i = 0; i < 32; i += 1) pen.fillRect(i * (w / 32), 0, 0.35 * (w / 32), h);
-  });
-  ribbed.wrapS = THREE.RepeatWrapping;
-  ribbed.repeat.set(6, 1);
-  return {
-    ...M,
-    rim: double('#C9C2B2', 0.6, 0.15),
-    face: double('#8D8A82', 0.5, 0.45),
-    brass: std('#9A7038', { rough: 0.45, metal: 0.55 }),
-    octagon: std('#5F5B53', { rough: 0.6, metal: 0.4 }),
-    grille: new THREE.MeshStandardMaterial({ map: grille, roughness: 0.4, metalness: 0.55, flatShading: true }),
-    hose: new THREE.MeshStandardMaterial({ map: ribbed, roughness: 0.55, metalness: 0.4 }),
-    surround: std('#233A60', { rough: 0.55, metal: 0.3 }),
-    lip: std('#4F74B4', { rough: 0.5, metal: 0.3 }),
-    bay: std('#5C5852', { rough: 0.65, metal: 0.35 }),
-  };
+function group(parent, name, at = [0, 0, 0], area) {
+  const made = new THREE.Group();
+  made.name = name;
+  made.position.set(...at);
+  if (area) made.userData.area = area;
+  parent.add(made);
+  return made;
 }
 
-///////////////
-// Shapes
-///////////////
+// Geometry drawn in room coordinates can be attached to a control with a local origin.
+function placed(parent, parts, palette) {
+  flush(parent, parts, palette);
+  for (const child of parent.children) child.position.copy(parent.position).negate();
+}
 
-// A surface turned round an axis, from a profile of [radius, height] points; its axis along y
-// through `at`, or turned by `turn` about x.
-function lathe(parent, profile, material, { at = [0, 0, 0], sides = 24, turn = 0, name = '' } = {}) {
-  const made = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), sides), material);
+function palette() {
+  const steel = (colour, metal = 0.28, emissive = colour, ei = 0.07) => std(colour, { rough: 0.66, metal, emissive, ei });
+  const wear = canvasTex(512, 128, (pen, w, h) => {
+    pen.fillStyle = '#EDEDEB';
+    pen.fillRect(0, 0, w, h);
+    for (let i = 0; i < 180; i += 1) {
+      pen.fillStyle = i % 3 ? 'rgba(56,58,45,0.09)' : 'rgba(255,255,244,0.23)';
+      pen.fillRect(hash(i, 1) * w, hash(i, 2) * h, 2 + hash(i, 3) * 15, 1 + hash(i, 4) * 2);
+    }
+  });
+  const rotor = canvasTex(256, 64, (pen, w, h) => {
+    pen.fillStyle = '#77776C';
+    pen.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 8) {
+      pen.fillStyle = '#292D30';
+      for (let y = 3; y < h - 4; y += 8) pen.fillRect(x + 2, y, 3, 5);
+      pen.fillStyle = '#9D9C8A';
+      pen.fillRect(x, 0, 1, h);
+    }
+  });
+  const ribbing = canvasTex(128, 32, (pen, w, h) => {
+    pen.fillStyle = '#6A6B61';
+    pen.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 8) {
+      pen.fillStyle = '#363C3D';
+      pen.fillRect(x, 0, 3, h);
+      pen.fillStyle = '#96978A';
+      pen.fillRect(x + 4, 0, 2, h);
+    }
+  });
+  ribbing.wrapS = THREE.RepeatWrapping;
+  ribbing.repeat.x = 5;
+
+  const M = {
+    ...materials(),
+    skin: steel('#454B4D'),
+    inner: steel('#535A59'),
+    panel: steel('#3C4548'),
+    seam: steel('#262D30', 0.15),
+    bracket: steel('#657070'),
+    shaft: steel('#566064', 0.24, '#4A5559', 0.26),
+    footwell: steel('#53585A', 0.25, '#525B61', 0.24),
+    alloy: steel('#93978D', 0.28, '#8D9488', 0.22),
+    tread: steel('#A3A69A', 0.2, '#A4AA9C', 0.26),
+    rim: steel('#939182', 0.22),
+    leaf: steel('#57594C'),
+    brass: steel('#80714E', 0.45),
+    jamb: steel('#324455', 0.23, '#344C64', 0.18),
+    blue: steel('#314B68', 0.22, '#394F6D', 0.28),
+    bevel: steel('#546777', 0.25, '#5A7182', 0.17),
+    pull: steel('#9BA5AC', 0.3, '#B1BBC0', 0.21),
+    copper: steel('#875F46'),
+    wire: steel('#596D80'),
+    grille: new THREE.MeshStandardMaterial({ map: rotor, roughness: 0.68, metalness: 0.27, emissive: '#747466', emissiveIntensity: 0.09 }),
+    corrugated: new THREE.MeshStandardMaterial({ map: ribbing, roughness: 0.66, metalness: 0.27, emissive: '#636A62', emissiveIntensity: 0.12 }),
+    white: lit('#D4DEDC'),
+    warm: lit(LAMP.square),
+    redLamp: lit(LAMP.red),
+  };
+  M.rim.map = wear;
+  M.leaf.map = wear;
+  return M;
+}
+
+function make(parent, geometry, material, at, name = '') {
+  const made = new THREE.Mesh(geometry, material);
   made.position.set(...at);
-  made.rotation.x = turn;
   made.name = name;
   parent.add(made);
   return made;
 }
 
-// A flat ring in the plane of the deck, facing up (1) or down (-1).
-function ringFlat(into, [x, y, z], r, outer, facing, sides = 24) {
-  for (let k = 0; k < sides; k += 1) {
-    const [a, b] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
-    const at = (radius, t) => [x + radius * Math.cos(t), y, z + radius * Math.sin(t)];
-    quad(into, [at(r, a), at(r, b), at(outer, b), at(outer, a)], [0, facing, 0]);
+// A turned profile. Material bands share its vertices, so the metal shades around the cylinder.
+function turned(parent, profile, surfaces, at, { sides = 24, turn = 0, name = '' } = {}) {
+  const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  const bands = profile.length - 1;
+  const index = geometry.getIndex();
+  const order = [];
+  for (let i = 0; i < surfaces.length; i += 1) {
+    const start = order.length;
+    for (let band = 0; band < bands; band += 1) {
+      if (profile[band][2] !== i) continue;
+      for (let side = 0; side < sides; side += 1) {
+        const k = (side * bands + band) * 6;
+        for (let j = 0; j < 6; j += 1) order.push(index.getX(k + j));
+      }
+    }
+    geometry.addGroup(start, order.length - start, i);
   }
-}
-
-// A band of a ring from angle a0 to a1, `point(r, a)` placing it, facing `facing`.
-function arc(into, point, r0, r1, a0, a1, sides, facing) {
-  for (let k = 0; k < sides; k += 1) {
-    const [a, b] = [a0 + ((a1 - a0) * k) / sides, a0 + ((a1 - a0) * (k + 1)) / sides];
-    quad(into, [point(r0, a), point(r0, b), point(r1, b), point(r1, a)], facing);
-  }
-}
-
-// A round bar along x from x0 to x1 at [y, z], with `sides` faces and its ends closed or not.
-function drum(parent, x0, x1, [y, z], r, material, sides = 12, open = false) {
-  const made = new THREE.Mesh(new THREE.CylinderGeometry(r, r, x1 - x0, sides, 1, open), material);
-  made.rotation.z = Math.PI / 2;
-  made.position.set((x0 + x1) / 2, y, z);
-  parent.add(made);
+  geometry.setIndex(order);
+  const made = make(parent, geometry, surfaces, at, name);
+  made.rotation.x = turn;
   return made;
 }
 
-// A flat strip from a to b, `wide` across and `deep` proud of the face it lies on, its face turned
-// toward `facing` and `across` the way it widens: the face and its two long sides.
-function strip(into, a, b, wide, deep, facing, across) {
-  const at = (p, s, d) => [0, 1, 2].map((i) => p[i] + across[i] * s * wide / 2 + facing[i] * d);
-  quad(into, [at(a, -1, deep), at(b, -1, deep), at(b, 1, deep), at(a, 1, deep)], facing);
-  quad(into, [at(a, -1, 0), at(b, -1, 0), at(b, -1, deep), at(a, -1, deep)], across.map((v) => -v));
-  quad(into, [at(a, 1, 0), at(b, 1, 0), at(b, 1, deep), at(a, 1, deep)], across);
+function outline(parent, points, z, depth, material, name = '') {
+  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  return make(parent, new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), material, [0, 0, z], name);
 }
 
-// A hydraulic strut from a to b: a dark cylinder with a collar, a chrome rod out of it, an eye at
-// each end.
-function strut(into, a, b) {
-  const at = (t) => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t);
-  pipe(into.dark, at(0.04), at(0.58), 0.042, 6);
-  pipe(into.machinery, at(0.54), at(0.6), 0.052, 6);
-  pipe(into.chrome, at(0.58), at(0.96), 0.019, 6);
-  cube(into.machinery, a, [0.07, 0.07, 0.07]);
-  cube(into.machinery, b, [0.07, 0.07, 0.07]);
-}
+const polar = (x, y, z, r, a) => [x + r * Math.sin(a), y, z + r * Math.cos(a)];
 
-// A cable hung between two points, sagging `sag` in the middle.
-function cable(into, a, b, sag, r = 0.012, pieces = 6) {
-  const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t];
-  for (let i = 0; i < pieces; i += 1) pipe(into, at(i / pieces), at((i + 1) / pieces), r, 4);
+function label(parent, content, w, h, at, pose = {}) {
+  return sign(parent, w, h, (pen, width, height) => {
+    pen.fillStyle = '#292F32';
+    pen.fillRect(0, 0, width, height);
+    pen.strokeStyle = '#777F7B';
+    pen.lineWidth = 2;
+    pen.strokeRect(2, 2, width - 4, height - 4);
+    text(pen, content, width / 2, height / 2, {
+      font: fitFont(pen, content, width * 0.8, height * 0.62, FACE, 700, 0),
+      color: '#D4D3C6', align: 'center', base: 'middle',
+    });
+  }, { x: at[0], y: at[1], z: at[2], ppm: 750, ...pose });
 }
 
 ///////////////
-// Outside: the belly hatch on the hull
+// The way aboard
 ///////////////
 
-// The ladder is walked on its bottom rungs, where the plan's tread rises 0.65 m a metre along from
-// the deck to a knee under the hatch; from the knee it climbs on steeply to the bay's floor. Its
-// rails and rungs are gathered in the two runs, and a non-slip strip between the rails runs just
-// under the rungs, so the feet have a drawn floor to stand on all the way to the knee.
 const KNEE = [HX, tread(STEP.to), STEP.to];
-const BASE = [HX, 0, STEP.from];
-const TOP = [HX, tread(STEP.to), STEP.to - 0.06];
-function ladderRuns(rails, rungs) {
-  const plate = bin();
-  const [x, drop] = [LADDER.half, 0.02];
-  for (const [a, b] of [[BASE, KNEE], [KNEE, TOP], [TOP, HEAD]]) {
-    ladder(rails, rungs, a, b, LADDER.half - 0.06, [0, 1], 0.28);
-    quad(plate, [[HX - x, a[1] - drop, a[2]], [HX + x, a[1] - drop, a[2]], [HX + x, b[1] - drop, b[2]], [HX - x, b[1] - drop, b[2]]], [0, 1, 0]);
+const LANDING = [HX, KNEE[1], KNEE[2] - 0.06];
+const FOOT = [HX, 0, STEP.from];
+const HEAD = [HX, DECK, LADDER.head + 0.045];
+
+// The sloping foot follows the walking floor. The steep run puts its rungs in the aft half of the
+// tube so they can be seen from below and held while facing aft. A recessed plate backs the treads.
+function boardingLadder(parent, M, exterior) {
+  const P = bins('bracket', 'tread', 'seam', 'brass');
+  const width = LADDER.half;
+  const span = (p, x, drop = 0) => [p[0] + x, p[1] - drop, p[2]];
+  const backing = (a, b) => quad(P.seam, [span(a, -width, 0.029), span(a, width, 0.029),
+    span(b, width, 0.029), span(b, -width, 0.029)], [0, 1, 0]);
+  for (const [a, b, count] of [[FOOT, KNEE, 4], [LANDING, HEAD, 6]]) {
+    const point = (t) => {
+      const y = a[1] + (b[1] - a[1]) * t;
+      const bow = a === LANDING ? 0.32 * Math.sin(t * Math.PI) ** 2 * between(t, 0.18, 0.5) : 0;
+      return [HX, y, a[2] + (b[2] - a[2]) * t + bow];
+    };
+    const rails = a === LANDING ? [a, point(0.33), point(0.66), b] : [a, b];
+    for (let i = 1; i < rails.length; i += 1) {
+      for (const side of [-1, 1]) {
+        const x = side * (width + 0.014);
+        rod(P.bracket, span(rails[i - 1], x, 0.02), span(rails[i], x, 0.02), 0.038);
+      }
+    }
+    if (a === FOOT) backing(a, b);
+    for (let i = 0; i < count; i += 1) {
+      const [, y, z] = point((i + 0.29) / count);
+      cube(P.tread, [HX, y - 0.015, z], [2 * width, 0.04, a === LANDING ? 0.081 : 0.055], ['+u', '-u']);
+    }
   }
-  return plate;
+  backing(KNEE, LANDING);
+  for (const side of [-1, 1]) cube(P.brass, [HX + side * 0.22, 0.051, STEP.from - 0.07], [0.08, 0.016, 0.07], ['-v']);
+  if (exterior) flush(parent, P, M);
+  else placed(parent, P, M);
 }
 
-// The belly door and the ladder, built into the hull; the white tube up through the belly and its
-// collar. Returns what doors() moves: { hatch, ladder }.
+// The small bands of white spill run down the wall between its dark seams. The sides retain their
+// shading, with a bevel above and below the short straight section through the hull.
+function shaftLining(parent, M, exterior) {
+  const y0 = BELLY - 0.019;
+  const y1 = DECK + 0.009;
+  const r = HATCH.r + 0.011;
+  const shell = make(parent, new THREE.CylinderGeometry(r, r, y1 - y0, exterior ? 16 : 28, 1, true),
+    M.inner.clone(), [HX, (y0 + y1) / 2, HZ], 'milano-belly-tube');
+  shell.material.side = THREE.BackSide;
+  shell.material.emissive.set('#626964');
+  shell.material.emissiveIntensity = 0.37;
+  shell.material.vertexColors = true;
+  const position = shell.geometry.attributes.position;
+  const spill = [];
+  for (let i = 0; i < position.count; i += 1) {
+    const light = position.getY(i) > 0 ? 1.0 : 0.50;
+    spill.push(light, light, light);
+  }
+  shell.geometry.setAttribute('color', new THREE.Float32BufferAttribute(spill, 3));
+  const P = bins('seam', 'white', 'alloy');
+  for (const angle of [-1.46, 1.46, -0.56, 0.56]) {
+    const lower = y0 + 0.025;
+    const upper = y1 - 0.04;
+    const facing = [-Math.sin(angle), 0, -Math.cos(angle)];
+    const strip = (into, radius, wide, lo, hi) => {
+      const a = angle - wide;
+      const b = angle + wide;
+      quad(into, [polar(HX, lo, HZ, radius, a), polar(HX, lo, HZ, radius, b),
+        polar(HX, hi, HZ, radius, b), polar(HX, hi, HZ, radius, a)], facing);
+    };
+    strip(P.seam, r - 0.013, 0.108, lower, upper);
+    strip(P.white, r - 0.016, 0.052, lower + 0.03, upper - 0.035);
+    strip(P.alloy, r - 0.017, 0.074, upper - 0.034, upper - 0.014);
+  }
+  mesh(parent, P.seam, M.seam);
+  mesh(parent, P.white, M.white, 'milano-tube-light-strips');
+  mesh(parent, P.alloy, M.alloy);
+}
+
 export function outer(g) {
-  const M = paint(materials());
-  const hatch = new THREE.Group();
-  hatch.position.set(HX, BELLY, LADDER.head);
-  g.add(hatch);
-  // The door: a round plate the belly's grey, ribbed on its outer face, its hinge barrels aft.
-  const plate = new THREE.Mesh(new THREE.CylinderGeometry(HATCH.r + 0.04, HATCH.r + 0.04, 0.06, 20), M.machinery);
-  plate.position.set(0, -0.03, HATCH.r);
-  hatch.add(plate);
+  const M = palette();
+  const door = group(g, 'milano-belly-hinge', [HX, BELLY, LADDER.head]);
+  make(door, new THREE.CylinderGeometry(HATCH.r + 0.016, HATCH.r + 0.016, 0.062, 16),
+    [M.alloy, M.inner, M.skin], [0, -0.032, HATCH.r], 'milano-belly-door');
   const ribs = bin();
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i / 6) * Math.PI;
-    const [dx, dz] = [Math.cos(a) * HATCH.r * 0.9, Math.sin(a) * HATCH.r * 0.9];
-    rod(ribs, [-dx, -0.07, HATCH.r - dz], [dx, -0.07, HATCH.r + dz], 0.04);
-  }
-  for (const side of [-1, 1]) pipe(ribs, [side * 0.42, -0.02, 0], [side * 0.18, -0.02, 0], 0.05, 6);
-  mesh(hatch, ribs, M.dark, 'milano-belly-door');
+  for (const x of [-0.29, 0, 0.29]) rod(ribs, [x, -0.071, 0.21], [x, -0.071, 0.89], 0.034);
+  mesh(door, ribs, M.bracket);
 
-  // The ladder, slid down out of the tube to the deck.
-  const steps = new THREE.Group();
-  g.add(steps);
-  const [rails, rungs] = [bin(), bin()];
-  const strip = ladderRuns(rails, rungs);
-  mesh(steps, rails, M.machinery, 'milano-belly-ladder');
-  mesh(steps, rungs, M.chrome);
-  mesh(steps, strip, M.machinery);
-
-  // The tube up through the belly, white and lit, seen from below; round its mouth a thick pale
-  // collar standing down out of the belly, the shut door seated inside its lip, bolted round off
-  // the way up to the ladder, which keeps the eye's height under it.
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(HATCH.r, HATCH.r, DECK - BELLY + 0.04, 24, 1, true), lit(LAMP.white));
-  tube.material.side = THREE.BackSide;
-  tube.position.set(HX, (DECK + BELLY) / 2, HZ);
-  tube.name = 'milano-belly-tube';
-  g.add(tube);
-  lathe(g, [[HATCH.r, 0.012], [0.63, 0.012], [0.63, -0.04], [0.66, -0.068], [0.86, -0.068], [0.92, -0.04], [0.96, 0.01]], M.rim, { at: [HX, BELLY, HZ], name: 'milano-belly-collar' });
-  const bolts = bin();
-  for (let i = 0; i < 8; i += 1) {
-    const a = ((i + 0.5) / 8) * TAU;
-    cube(bolts, [HX + 0.77 * Math.cos(a), BELLY - 0.08, HZ + 0.77 * Math.sin(a)], [0.045, 0.03, 0.045], ['+v']);
+  const steps = group(g, 'milano-belly-ladder');
+  boardingLadder(steps, M, true);
+  shaftLining(g, M, true);
+  const collar = turned(g, [
+    [0.55, 0.03, 2], [0.55, -0.036, 0], [0.59, -0.073, 1],
+    [0.69, -0.073, 1], [0.74, -0.013, 0], [0.78, 0.026],
+  ], [M.skin, M.alloy, M.bracket], [HX, BELLY, HZ], { sides: 20, name: 'milano-belly-collar' });
+  // Recess the forward arc into the skin above the lower-rung approach.
+  const vertices = collar.geometry.getAttribute('position');
+  const [sill] = BOARDING_LANE.z;
+  for (let i = 0; i < vertices.count; i += 1) {
+    const fore = between(HZ + vertices.getZ(i), sill - 0.16, sill - 0.08);
+    const across = 1 - between(Math.abs(vertices.getX(i)), BOARDING_LANE.half + 0.11, HATCH.rim);
+    vertices.setY(i, vertices.getY(i) + 0.105 * fore * across);
   }
-  mesh(g, bolts, M.dark);
-  doors(0, { hatch, ladder: steps });
-  return { hatch, ladder: steps };
+  collar.geometry.computeVertexNormals();
+  const P = bins('bracket', 'seam', 'skin');
+  for (const side of [-1, 1]) {
+    const x = HX + side * 0.38;
+    pipe(P.bracket, [x - 0.065, BELLY - 0.018, LADDER.head], [x + 0.065, BELLY - 0.018, LADDER.head], 0.048, 6);
+    rod(P.skin, [HX + side * 0.57, BELLY - 0.018, HZ + 0.48], [HX + side * 0.48, BELLY - 0.018, HZ + 1.47], 0.05);
+    for (const z of [HZ + 0.6, HZ + 1.23]) cube(P.seam, [HX + side * 0.58, BELLY - 0.027, z], [0.14, 0.02, 0.074], ['+v']);
+  }
+  flush(g, P, M);
+  doors(0, { hatch: door, ladder: steps });
+  return { hatch: door, ladder: steps };
 }
 
-// The hatch opened (0 shut to 1 open): the belly door swings down, then the ladder slides down out
-// of the tube; inside, the round door lifts to stand on its hinges. A hull is never left posed on
-// its berth: opening it puts the wings and pods as on the berth (milano.js passes `settle`).
 export function doors(ajar, parts = {}, room = null) {
   const swing = between(ajar, 0, 0.5);
   const drop = between(ajar, 0.4, 1);
-  if (parts.hatch) parts.hatch.rotation.x = OUTER_SWING * swing;
+  if (parts.hatch) parts.hatch.rotation.x = (Math.PI / 2 + 0.08) * swing;
   if (parts.ladder) {
     parts.ladder.visible = drop > 0.001;
-    parts.ladder.position.set(0, UPWARD[1] * RUN * (1 - drop), UPWARD[2] * RUN * (1 - drop));
+    parts.ladder.position.set(0, DECK * (1 - drop), (LADDER.head - LADDER.foot) * (1 - drop));
   }
   const own = room?.ways;
-  if (own?.door) own.door.rotation.x = INNER_SWING * between(ajar, 0, 0.6);
+  if (own?.door) own.door.rotation.x = (Math.PI / 2) * between(ajar, 0, 0.6);
+  if (own?.heel) own.heel.position.y = -HEEL_TRAVEL * (1 - between(ajar, 0.6, 0.86));
 }
 
-// Round the hull while boarding: the tube's white light spilling out of the belly.
 export function cockpit(g) {
-  glow(g, LAMP.white, 2.2, HX, BELLY - 0.1, HZ, 0.55);
+  for (const side of [-1, 1]) glow(g, '#D8E5DF', 0.7, HX + side * 0.38, BELLY - 0.035, HZ, 0.17);
   return {};
 }
 
-///////////////
-// Inside
-///////////////
-
-// A flat outline in the x-y plane, `holes` cut out of it, as a slab WALL thick across z at `z`.
-function slab(parent, outline, z, material, holes = [], name = '') {
-  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y))));
-  const made = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: WALL, bevelEnabled: false }), material);
-  made.position.z = z - WALL / 2;
-  made.name = name;
-  parent.add(made);
-  return made;
-}
-
-// A group named for a control, its middle at `at`, so the control is pointed at and reached there.
-function part(parent, name, at) {
-  const group = new THREE.Group();
-  group.name = name;
-  group.position.set(...at);
-  parent.add(group);
-  return group;
-}
-
-// What was gathered in the room's own coordinates, as a mesh in a group placed by part().
-function placed(group, into, material) {
-  const made = mesh(group, into, material);
-  if (made) made.position.copy(group.position).negate();
-  return made;
-}
-
-// The lining of the hull on one side between two stations, floor to ceiling, facing in.
-function lining(into, side, z0, z1) {
-  const ring = (z) => [DECK, WAIST, ROOF].map((y) => [side * wallAt(z, y), y, z]);
-  const [a, b] = [ring(z0), ring(z1)];
-  for (let i = 0; i < 2; i += 1) quad(into, [a[i], b[i], b[i + 1], a[i + 1]], [-side, 0, 0]);
-}
-
-// A rib up the lining on one side at z, standing `off` in from it, floor to ceiling.
-function rib(into, side, z, off = 0.05, t = 0.09) {
-  const ring = [DECK, WAIST, ROOF].map((y) => [side * (wallAt(z, y) - off), y, z]);
-  for (let i = 0; i < 2; i += 1) rod(into, ring[i], ring[i + 1], t);
-}
-
-// The tube up from the belly, its ladder, the hangar's deck below and the thick pale stepped rim
-// round the hole in the bay's floor (frame 18).
 function tube(hatch, M) {
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(HATCH.r, HATCH.r, DECK - BELLY + 0.06, 24, 1, true), lit(LAMP.white));
-  shaft.material.side = THREE.BackSide;
-  shaft.position.set(HX, (DECK + BELLY) / 2 - 0.02, HZ);
-  shaft.userData.area = 'tube';
-  hatch.add(shaft);
-  const steps = part(hatch, 'milano-hatch-ladder', [HX, DECK / 2, HZ]);
-  steps.userData.area = 'tube';
-  const [rails, rungs] = [bin(), bin()];
-  const strip = ladderRuns(rails, rungs);
-  placed(steps, rails, M.machinery);
-  placed(steps, rungs, M.chrome);
-  placed(steps, strip, M.machinery);
-  // The rim: thick and pale, standing up off the floor, stepped down inside to a ledge and then
-  // to the lit tube; a small plate on its top.
-  const ring = part(hatch, 'milano-hatch-rim', [HX, DECK, HZ]);
-  ring.userData.area = 'tube';
-  lathe(ring, [[0.85, -0.01], [0.84, 0.09], [0.8, RIM_TOP], [0.66, RIM_TOP], [0.64, 0.06], [0.58, 0.05], [HATCH.r, 0.02], [HATCH.r, -0.16]], M.rim, { sides: 28 });
-  const tag = sign(ring, 0.16, 0.05, (pen, w, h) => {
-    pen.fillStyle = '#3B3E42';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = '#9EA4A8';
-    pen.lineWidth = 2;
-    pen.strokeRect(2, 2, w - 4, h - 4);
-    const font = fitFont(pen, 'HATCH 2', w * 0.8, h * 0.62, FACE, 700, 1);
-    text(pen, 'HATCH 2', w / 2, h / 2 + 1, { font, color: '#D8D4C8', align: 'center', base: 'middle', track: '1px' });
-  }, { x: -0.72, y: RIM_TOP + 0.002, z: -0.12, rx: -Math.PI / 2, rz: Math.PI / 2 - 0.165, ppm: 900 });
-  tag.name = 'milano-hatch-tag';
-  // Down the tube, the hangar's deck under the ship, lit white by the tube so looking down it ends
-  // in light as in 18.
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 20), M.deck);
+  shaftLining(hatch, M, false);
+  boardingLadder(group(hatch, 'milano-hatch-ladder', [HX, DECK / 2, HZ]), M, false);
+  const liner = bins('white', 'alloy', 'bracket', 'shaft', 'footwell');
+  const profile = [[BELLY - 0.02, 0.57], [BELLY - 0.11, 0.64], [1.48, 0.66], [1.40, 0.70], [0.72, 0.80]];
+  for (let i = 0; i < 14; i += 1) {
+    const a = 1.30 + i * (TAU - 2.60) / 14;
+    const b = 1.30 + (i + 1) * (TAU - 2.60) / 14;
+    const face = [-Math.sin((a + b) / 2), 0.24, -Math.cos((a + b) / 2)];
+    for (let j = 1; j < profile.length; j += 1) {
+      const [hi, lo] = [profile[j - 1], profile[j]];
+      const p = ([y, r], angle) => polar(HX, y, HZ, r, angle);
+      quad(liner[['bracket', 'alloy', 'bracket', 'shaft'][j - 1]], [p(hi, a), p(hi, b), p(lo, b), p(lo, a)], face);
+    }
+    if (i % 3 !== 1) continue;
+    const stripe = ([y, r], angle) => polar(HX, y, HZ, r - 0.018, angle);
+    const hi = [BELLY - 0.125, 0.645];
+    const lo = [1.51, 0.66];
+    quad(liner.white, [stripe(hi, a + 0.05), stripe(hi, b - 0.05), stripe(lo, b - 0.05), stripe(lo, a + 0.05)], face);
+    const bottom = [0.76, 0.801];
+    const lip = [1.39, 0.705];
+    quad(liner.footwell, [stripe(lip, a + 0.037), stripe(lip, b - 0.037),
+      stripe(bottom, b - 0.037), stripe(bottom, a + 0.037)], face);
+  }
+  const spill = M.shaft.clone();
+  spill.vertexColors = true;
+  spill.emissiveIntensity = 0.31;
+  const lower = mesh(hatch, liner.shaft, spill, 'milano-shaft-lining');
+  const gradient = [];
+  for (let i = 1; i < liner.shaft.position.length; i += 3) {
+    const level = 0.54 + 0.46 * between(liner.shaft.position[i], 0.72, 1.4);
+    gradient.push(level * 0.91, level, level);
+  }
+  lower.geometry.setAttribute('color', new THREE.Float32BufferAttribute(gradient, 3));
+  const { shaft, ...fittings } = liner;
+  flush(hatch, fittings, M);
+  const ring = group(hatch, 'milano-hatch-rim', [HX, DECK, HZ]);
+  turned(ring, [
+    [0.797, -0.016, 0], [0.792, 0.045, 1], [0.764, 0.09, 0],
+    [0.754, 0.093, 2], [0.714, RIM_TOP, 2], [0.651, RIM_TOP, 0],
+    [0.629, 0.084, 1], [0.628, 0.074, 2], [0.594, 0.072, 2],
+    [0.574, 0.034, 0], [0.549, 0.023, 1], [0.549, -0.13],
+  ], [M.rim, M.skin, M.alloy], [0, 0, 0], { sides: 28, name: 'milano-collar-deck' });
+  const P = bins('seam', 'brass', 'alloy');
+  for (let i = 0; i < 10; i += 1) {
+    const a = (i / 10) * TAU;
+    cube(P.seam, polar(0, 0.1, 0, 0.736, a), [0.024, 0.012, 0.024], ['-v']);
+  }
+  for (const side of [-1, 1]) {
+    const [x, z] = [side * 0.255, -0.604];
+    pipe(P.alloy, [x, -0.025, z], [x, 0.115, z], 0.027, 6);
+    planeArrow(P.brass, x, RIM_TOP + 0.002, 0.64, side);
+  }
+  flush(ring, P, M);
+  label(ring, 'HATCH 2', 0.17, 0.048, [-0.688, RIM_TOP + 0.003, 0.025], { rx: -Math.PI / 2, rz: Math.PI / 2 });
+  const ground = make(hatch, new THREE.CircleGeometry(1.6, 16), M.footwell, [HX, 0.002, HZ + 0.3]);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(HX, 0.002, HZ + 0.3);
-  ground.userData.area = 'tube';
-  hatch.add(ground);
 }
 
-// The inner door: round, hinged at the forward rim; shut it lies over the hole, its face down, and
-// open it stands up with that face aft: concentric rings, two brass arcs either side of a wedge at
-// top and bottom, bolted round its edge (frame 18). Built standing in a group turned flat, so the
-// hinge's quarter turn stands it up.
-function door(hatch, M) {
-  const [hy, hz] = DOOR.hinge;
-  const hinge = new THREE.Group();
-  hinge.position.set(HX, hy, hz);
-  hatch.add(hinge);
-  const leaf = new THREE.Group();
+// Short chevrons on the approach edge point into the hatch, away from the ascending rider.
+function planeArrow(into, x, y, z, side) {
+  const a = [x + side * 0.055, y, z];
+  const b = [x + side * 0.013, y, z - 0.031];
+  const c = [x + side * 0.028, y, z - 0.04];
+  const d = [x + side * 0.070, y, z - 0.009];
+  quad(into, [a, b, c, d], [0, 1, 0]);
+}
+
+///////////////
+// The hatch bay
+///////////////
+
+// The leaf is built standing, then tipped flat around its forward hinge when the hatch is shut.
+// The rings and riveted wedges are on the face that comes into view when the leaf stands up.
+function innerLeaf(hatch, M) {
+  const hinge = group(hatch, 'milano-hatch-pivot', [HX, LEAF.y, LEAF.z]);
+  const leaf = group(hinge, 'milano-hatch-door');
   leaf.rotation.x = -Math.PI / 2;
-  hinge.add(leaf);
-  const [R, T, C] = [DOOR.r, DOOR.thick, DOOR.r];
-  const back = new THREE.Mesh(new THREE.CylinderGeometry(R, R, T, 28), M.machinery);
+  const { r, thick } = LEAF;
+  const back = make(leaf, new THREE.CylinderGeometry(r, r, thick, 20), M.skin, [0, r, -thick / 2]);
   back.rotation.x = Math.PI / 2;
-  back.position.set(0, C, -T / 2);
-  leaf.add(back);
-  lathe(leaf, [[R, 0], [R - 0.02, 0.05], [0.62, 0.05], [0.6, 0.02], [0.52, 0.02], [0.5, 0.045], [0.46, 0.045], [0.44, 0.02], [0.18, 0.02], [0.15, 0.06], [0, 0.06]], M.face, { at: [0, C, -T], turn: -Math.PI / 2, sides: 24, name: 'milano-hatch-door' });
-  const point = (h) => (r, a) => [r * Math.cos(a), C + r * Math.sin(a), -T - h];
-  const toward = [0, 0, -1];
-  const brass = bin();
-  for (const side of [0, Math.PI]) arc(brass, point(0.024), 0.25, 0.4, side - Math.PI / 2 + 0.36, side + Math.PI / 2 - 0.36, 12, toward);
-  mesh(leaf, brass, M.brass);
-  const parts = { pale: bin(), dark: bin() };
-  // The wedges, wide at the rim, narrow at the hub; their top faces and sides.
-  for (const a of [Math.PI / 2, -Math.PI / 2]) {
-    const [u, v] = [[Math.cos(a), Math.sin(a)], [-Math.sin(a), Math.cos(a)]];
-    const at = (r, w, h) => [r * u[0] + w * v[0], C + r * u[1] + w * v[1], -T - h];
-    const [r0, r1, w0, w1, h0, h1] = [0.17, 0.6, 0.065, 0.14, 0.02, 0.058];
-    quad(parts.pale, [at(r0, -w0, h1), at(r1, -w1, h1), at(r1, w1, h1), at(r0, w0, h1)], toward);
-    quad(parts.pale, [at(r0, -w0, h0), at(r1, -w1, h0), at(r1, -w1, h1), at(r0, -w0, h1)], [-v[0], -v[1], 0]);
-    quad(parts.pale, [at(r0, w0, h0), at(r1, w1, h0), at(r1, w1, h1), at(r0, w0, h1)], [v[0], v[1], 0]);
-    quad(parts.pale, [at(r1, -w1, h0), at(r1, w1, h0), at(r1, w1, h1), at(r1, -w1, h1)], [u[0], u[1], 0]);
+  turned(leaf, [
+    [r, 0, 0], [0.70, 0.024, 1], [0.641, 0.024, 1], [0.632, 0.012, 2],
+    [0.605, 0.012, 2], [0.589, 0.038, 1], [0.511, 0.038, 1],
+    [0.493, 0.015, 0], [0.361, 0.015, 0], [0.346, 0.028, 1],
+    [0.172, 0.028, 1], [0.155, 0.052, 0], [0, 0.052],
+  ], [M.leaf, M.rim, M.seam], [0, r, -thick], { sides: 20, turn: -Math.PI / 2 });
+
+  const P = bins('brass', 'bracket', 'seam', 'alloy');
+  const point = (radius, angle, depth) => [radius * Math.cos(angle), r + radius * Math.sin(angle), -thick - depth];
+  const aft = [0, 0, -1];
+  for (const side of [-1, 1]) {
+    const mid = side === 1 ? 0 : Math.PI;
+    for (let i = 0; i < 8; i += 1) {
+      const a = mid - 1.19 + (2.38 * i) / 8;
+      const b = a + 2.38 / 8;
+      quad(P.brass, [point(0.379, a, 0.019), point(0.477, a, 0.019),
+        point(0.477, b, 0.019), point(0.379, b, 0.019)], aft);
+      quad(P.seam, [point(0.403, a, 0.021), point(0.415, a, 0.021),
+        point(0.415, b, 0.021), point(0.403, b, 0.021)], aft);
+    }
+    const at = (x, d, lift) => [x, r + side * d, -thick - lift];
+    quad(P.bracket, [at(-0.066, 0.168, 0.06), at(-0.153, 0.61, 0.06),
+      at(0.153, 0.61, 0.06), at(0.066, 0.168, 0.06)], aft);
+    for (const s of [-1, 1]) {
+      quad(P.seam, [at(s * 0.066, 0.168, 0.029), at(s * 0.153, 0.61, 0.029),
+        at(s * 0.153, 0.61, 0.06), at(s * 0.066, 0.168, 0.06)], [s, 0, 0]);
+    }
+    cube(P.bracket, [side * 0.23, 0.018, -thick / 2], [0.145, 0.135, 0.147]);
   }
   for (let i = 0; i < 12; i += 1) {
-    const a = ((i + 0.5) / 12) * TAU;
-    cube(parts.dark, point(0.07)(0.66, a), [0.035, 0.035, 0.04], ['+w']);
+    const a = (i * TAU) / 12;
+    cube(P.seam, point(0.675, a, 0.027), [0.024, 0.024, 0.019], ['+w']);
+    const [x, y, z] = point(0.675, a, 0.039);
+    quad(P.alloy, [[x - 0.006, y - 0.003, z], [x + 0.006, y - 0.003, z],
+      [x + 0.006, y + 0.003, z], [x - 0.006, y + 0.003, z]], aft);
   }
-  // The knuckles round the barrel, and a grab bar across the back.
-  for (const side of [-1, 1]) cube(parts.dark, [side * 0.18, 0.03, -T / 2], [0.12, 0.17, 0.17]);
-  rod(parts.dark, [-0.25, C, 0.04], [0.25, C, 0.04], 0.035);
-  mesh(leaf, parts.pale, M.pale);
-  mesh(leaf, parts.dark, M.dark);
+  for (const side of [-1, 1]) rod(P.seam, [side * 0.2, r, 0.005], [side * 0.2, r, 0.049], 0.032);
+  pipe(P.bracket, [-0.21, r, 0.048], [0.21, r, 0.048], 0.023, 6);
+  flush(leaf, P, M);
   return hinge;
 }
 
-// What the door stands on and before (frame 18): the hinge barrel across the forward rim between
-// two grille drums, each on a pedestal; the eight-sided frame on the forward bulkhead, bolted round;
-// and a round bolted plate in the floor either side.
-function hinged(hatch, M, fixed) {
-  const [hy, hz] = DOOR.hinge;
-  drum(hatch, HX - 0.31, HX + 0.31, [hy, hz], 0.075, M.machinery, 12, true);
-  for (const x of [-0.07, 0.07]) pipe(fixed.dark, [HX + x - 0.015, hy, hz], [HX + x + 0.015, hy, hz], 0.085, 12);
+function hingeFittings(hatch, P, M) {
+  const { y, z, r } = LEAF;
+  const bearing = (at, width, radius, material) => {
+    const made = make(hatch, new THREE.CylinderGeometry(radius, radius, width, 10, 1, true), material, [HX + at, y, z]);
+    made.rotation.z = Math.PI / 2;
+  };
+  bearing(0, 0.64, 0.073, M.alloy);
   for (const side of [-1, 1]) {
-    const [inner, outerEnd] = [HX + side * 0.31, HX + side * 0.49];
-    drum(hatch, Math.min(inner, outerEnd), Math.max(inner, outerEnd), [hy, hz], 0.115, M.grille, 16, true);
-    for (const x of [inner, outerEnd]) pipe(fixed.machinery, [x - 0.015, hy, hz], [x + 0.015, hy, hz], 0.128, 12);
-    cube(fixed.dark, [HX + side * 0.4, (DECK + hy - 0.1) / 2, hz], [0.16, hy - 0.1 - DECK, 0.18]);
-    lathe(hatch, [[0.21, 0], [0.2, 0.015], [0.15, 0.015], [0.13, 0.03], [0.06, 0.03], [0.05, 0.045], [0, 0.045]], M.drum, { at: [HX + side * 0.95, DECK, hz - 0.1], sides: 14 });
-  }
-  // The frame on the bulkhead, its flats square to the floor and the walls, the door's middle at
-  // its middle.
-  const middle = DOOR.hinge[0] + DOOR.r;
-  const sides = 8;
-  const corner = (apothem, i) => {
-    const a = ((i + 0.5) / sides) * TAU;
-    const out = apothem / Math.cos(Math.PI / sides);
-    return [out * Math.cos(a), out * Math.sin(a)];
-  };
-  const shape = new THREE.Shape([...Array(sides)].map((_, i) => new THREE.Vector2(...corner(DOOR.frame - 0.03, i))));
-  const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.03, bevelSegments: 1 }), M.octagon);
-  const face = BAY_END - WALL / 2 - 0.07;
-  plate.position.set(HX, middle, face);
-  plate.name = 'milano-hatch-frame';
-  hatch.add(plate);
-  const border = bin();
-  for (let i = 0; i < sides; i += 1) {
-    const [a, b] = [corner(0.78, i), corner(0.78, i + 1)];
-    rod(border, [HX + a[0], middle + a[1], face - 0.03], [HX + b[0], middle + b[1], face - 0.03], 0.05);
-    const [p, q] = [corner(0.85, i), corner(0.85, i + 1)];
-    for (const t of [0.25, 0.75]) cube(fixed.dark, [HX + p[0] + (q[0] - p[0]) * t, middle + p[1] + (q[1] - p[1]) * t, face - 0.03], [0.045, 0.045, 0.05], ['+w']);
-  }
-  mesh(hatch, border, M.drum);
-  // The seat the door's face meets, a darker ring inside the border.
-  arc(fixed.dark, (r, a) => [HX + r * Math.cos(a), middle + r * Math.sin(a), face - 0.012], DOOR.r - 0.03, DOOR.r + 0.04, 0, TAU, 24, [0, 0, -1]);
-}
-
-// The ceiling under the cockpit, low and hung with corrugated hoses, cables and conduit, a slanted
-// panel by the partition (frame 19), and two square lamps.
-function ceiling(hatch, M, fixed) {
-  const inboard = -0.08;
-  quad(fixed.dark, [[-wallAt(FORE, ROOF), ROOF, FORE], [inboard, ROOF, FORE], [inboard, ROOF, BAY_END], [-wallAt(BAY_END, ROOF), ROOF, BAY_END]], [0, -1, 0]);
-  const hose = (points, r, segments, sides) => {
-    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-    const made = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, r, sides, false), M.hose);
-    hatch.add(made);
-    return made;
-  };
-  hose([[-0.12, ROOF - 0.06, 7.35], [-0.5, ROOF - 0.28, 6.95], [-1.15, ROOF - 0.36, 6.3], [-1.55, ROOF - 0.26, 5.55], [-1.6, ROOF - 0.08, 4.85]], 0.075, 20, 8);
-  hose([[-0.12, ROOF - 0.05, 6.9], [-0.42, ROOF - 0.22, 6.4], [-0.62, ROOF - 0.24, 5.6], [-0.4, ROOF - 0.08, 4.85]], 0.045, 14, 6);
-  // Cables, dark mostly, a few orange and blue.
-  const cables = [
-    [[-0.15, ROOF - 0.03, 7.3], [-1.3, ROOF - 0.03, 4.9], 0.22, fixed.dark],
-    [[-0.3, ROOF - 0.03, 7.35], [-1.0, ROOF - 0.03, 4.8], 0.3, fixed.edge],
-    [[-0.5, ROOF - 0.03, 7.4], [-1.8, ROOF - 0.03, 5.6], 0.18, fixed.dark],
-    [[-0.2, ROOF - 0.03, 6.2], [-1.6, ROOF - 0.03, 6.6], 0.2, fixed.harness],
-    [[-0.25, ROOF - 0.03, 5.4], [-0.9, ROOF - 0.03, 7.3], 0.26, fixed.dark],
-    [[-0.7, ROOF - 0.03, 4.8], [-1.7, ROOF - 0.03, 7.1], 0.16, fixed.edge],
-    [[-0.12, ROOF - 0.03, 5.0], [-1.45, ROOF - 0.03, 5.15], 0.14, fixed.dark],
-  ];
-  for (const [a, b, sag, into] of cables) cable(into, a, b, sag);
-  for (const x of [-0.35, -1.0, -1.65]) pipe(fixed.machinery, [x, ROOF - 0.05, FORE + 0.1], [x, ROOF - 0.05, BAY_END - 0.1], 0.035, 6);
-  for (const z of [5.3, 6.6]) cube(fixed.dark, [-0.95, ROOF - 0.045, z], [1.8, 0.05, 0.08]);
-  // The slanted panel, pale, hung off the partition.
-  const panel = [[inboard - 0.02, ROOF - 0.02, 5.75], [inboard - 0.02, ROOF - 0.02, 6.75], [-0.62, ROOF - 0.34, 6.75], [-0.62, ROOF - 0.34, 5.75]];
-  quad(fixed.pale, panel, [-0.5, -1, 0]);
-  rod(fixed.dark, panel[2], panel[3], 0.035);
-  // The lamps: square, warm, in dark housings.
-  const lamps = bin();
-  for (const z of [5.35, 6.45]) {
-    cube(fixed.dark, [-1.15, ROOF - 0.03, z], [0.34, 0.06, 0.34], ['+v']);
-    squareLamp(lamps, [-1.15, ROOF - 0.062, z], 0.24);
-  }
-  mesh(hatch, lamps, lit(LAMP.warm));
-}
-
-// The bay's walls: the hull's lining outboard and the partition from the quarters inboard, both
-// ribbed; the forward bulkhead; a strut on the lining (36).
-function walls(hatch, M, fixed) {
-  lining(fixed.bay, -1, FORE, 6.0);
-  lining(fixed.bay, -1, 6.0, BAY_END);
-  for (const z of [4.85, 5.75, 6.65, 7.4]) rib(fixed.metal, -1, z);
-  const seam = (y) => [FORE + 0.1, BAY_END - 0.1].map((z) => [-(wallAt(z, y) - 0.03), y, z]);
-  for (const y of [DECK + 0.55, WAIST]) rod(fixed.metal, ...seam(y), 0.04);
-  strut(fixed, [-(wallAt(6.0, DECK + 0.45) - 0.12), DECK + 0.45, 6.0], [-(wallAt(6.5, ROOF - 0.35) - 0.12), ROOF - 0.35, 6.5]);
-  // The partition, its bay face at x -0.08, ribbed, with a run of pipe along it.
-  cube(fixed.bay, [0, (DECK + ROOF) / 2, (FORE + QUARTERS_END) / 2], [WALL, ROOF - DECK, QUARTERS_END - FORE - WALL]);
-  for (const z of [5.1, 5.9, 6.7]) cube(fixed.metal, [-0.12, (DECK + ROOF) / 2, z], [0.08, ROOF - DECK, 0.1]);
-  for (const y of [DECK + 1.1, ROOF - 0.5]) pipe(fixed.machinery, [-0.16, y, FORE + 0.1], [-0.16, y, BAY_END - 0.1], 0.03, 6);
-  // The forward bulkhead.
-  slab(hatch, [[-wallAt(BAY_END, DECK), DECK], [-0.08, DECK], [-0.08, ROOF], [-wallAt(BAY_END, ROOF), ROOF], [-wallAt(BAY_END, WAIST), WAIST]], BAY_END, M.bay);
-  // The floor's edge out to the walls, a dark strip.
-  const edgeOf = (z) => -wallAt(z, DECK);
-  quad(fixed.dark, [[edgeOf(FORE), DECK - 0.002, FORE], [-0.2, DECK - 0.002, FORE], [-0.2, DECK - 0.002, BAY_END], [edgeOf(BAY_END), DECK - 0.002, BAY_END]], [0, 1, 0]);
-}
-
-// The switch box on the outboard wall that works the hatch, on an arm off a rib, with its lever,
-// its lamp and its plate.
-function switchBox(hatch, M, own, fixed) {
-  const [sx, sy, sz] = LAYOUT.hatchSwitch;
-  const wall = -wallAt(sz, sy);
-  cube(fixed.dark, [(sx + wall) / 2 - 0.03, sy, sz], [sx - wall - 0.06, 0.08, 0.08]);
-  pipe(fixed.machinery, [sx - 0.01, DECK, sz + 0.05], [sx - 0.01, sy - 0.15, sz + 0.05], 0.022, 6);
-  const box = new THREE.Group();
-  box.name = 'milano-hatch-switch';
-  box.position.set(sx, sy, sz);
-  hatch.add(box);
-  const body = bin();
-  cube(body, [0, 0, 0], [0.12, 0.3, 0.22]);
-  mesh(box, body, M.pale);
-  sign(box, 0.18, 0.12, (pen, w, h) => {
-    pen.fillStyle = '#34373B';
-    pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 6; i += 1) {
-      pen.fillStyle = i % 2 ? '#1E1F21' : '#C9A23A';
-      pen.beginPath();
-      pen.moveTo((i * w) / 6, h);
-      pen.lineTo(((i + 1) * w) / 6, h);
-      pen.lineTo(((i + 1) * w) / 6 - h * 0.18, h * 0.8);
-      pen.lineTo((i * w) / 6 - h * 0.18, h * 0.8);
-      pen.fill();
+    bearing(side * 0.385, 0.16, 0.102, M.grille);
+    for (const end of [-1, 1]) {
+      const x = HX + side * 0.385 + end * 0.08;
+      pipe(P.alloy, [x - 0.012, y, z], [x + 0.012, y, z], 0.108, 8);
     }
-    const font = fitFont(pen, 'HATCH', w * 0.56, h * 0.36, FACE, 700, 2);
-    text(pen, 'HATCH', w * 0.06, h * 0.36, { font, color: '#DAD5C8', base: 'middle', track: '2px' });
-    text(pen, 'OPEN / SHUT', w * 0.06, h * 0.62, { font: fitFont(pen, 'OPEN / SHUT', w * 0.6, h * 0.2, FACE, 700, 1), color: '#9EA6AC', base: 'middle' });
-  }, { x: 0.061, y: -0.05, z: -0.02, ry: Math.PI / 2, ppm: 700 });
-  const lever = bin();
-  cube(lever, [0.08, 0.04, 0.06], [0.06, 0.04, 0.12]);
-  own.lever = mesh(box, lever, M.dark);
-  own.lamp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: LAMP.amber, fog: false }));
-  own.lamp.position.set(0.07, 0.1, -0.06);
-  box.add(own.lamp);
+    cube(P.panel, [HX + side * 0.39, DECK + 0.087, z + 0.014], [0.16, 0.17, 0.155], ['-v']);
+    turned(hatch, [[0.181, 0, 0], [0.175, 0.022, 1], [0.141, 0.033, 0],
+      [0.080, 0.033, 1], [0.062, 0.043, 0], [0, 0.043]], [M.skin, M.rim],
+    [HX + side * 0.81, DECK + 0.004, z - 0.13], { sides: 9 });
+  }
+  const centre = y + r;
+  const outer = Array.from({ length: 8 }, (_, i) => {
+    const a = ((i + 0.5) * TAU) / 8;
+    return [HX + 0.92 * Math.cos(a), centre + 0.92 * Math.sin(a)];
+  });
+  const face = BAY_END - WALL / 2;
+  outline(hatch, outer, face - 0.075, 0.076, M.panel, 'milano-hatch-frame');
+  for (let i = 0; i < outer.length; i += 1) {
+    const [a, b] = [outer[i], outer[(i + 1) % outer.length]];
+    const edge = ([x, yy]) => [HX + (x - HX) * 0.939, centre + (yy - centre) * 0.939, face - 0.079];
+    rod(P.bracket, edge(a), edge(b), 0.027);
+    const x = 0.65 * a[0] + 0.35 * b[0];
+    const yy = 0.65 * a[1] + 0.35 * b[1];
+    cube(P.seam, [x, yy, face - 0.082], [0.026, 0.026, 0.018], ['+w']);
+  }
 }
 
-// The forward wall's starboard end, the bay's aft wall, with the hex door's opening: in the
-// lounge's zone, so it stands whenever the lounge is drawn. A dark blue surround on each face;
-// ribs and hydraulic struts either side between the door and the ladder (36). The door's leaf,
-// blue with a raised border, a vertical chrome handle and two red lamps under it on each face,
-// slides into the wall toward the ladder.
+// A deep, bevelled heel at the climbing opening meets the hinge saddle. It covers the view into
+// the hangar above the bay floor and leaves the lower opening clear along the boarding route.
+function hatchHeel(hatch, M) {
+  const P = bins('panel', 'bracket', 'skin', 'seam');
+  const z = THRESHOLD.room[2] + 0.016;
+  const width = 2 * THRESHOLD.half + 0.06;
+  cube(P.panel, [HX, DECK + 0.024, z], [width, 0.075, 0.054], ['+w']);
+  cube(P.skin, [HX, DECK + 0.012, (z + LEAF.z) / 2], [width, 0.03, LEAF.z - z], ['-v']);
+  for (const side of [-1, 1]) {
+    const x = HX + side * (THRESHOLD.half + 0.01);
+    rod(P.bracket, [x, DECK + 0.045, z - 0.024], [x, LEAF.y - 0.035, LEAF.z - 0.03], 0.048);
+    rod(P.seam, [x, DECK + 0.075, z + 0.026], [x, LEAF.y - 0.031, LEAF.z - 0.05], 0.022);
+  }
+  const heel = group(hatch, 'milano-hatch-heel', [0, -HEEL_TRAVEL, 0]);
+  flush(heel, P, M);
+  return heel;
+}
+
+function bayFloor(hatch, P, M) {
+  const walk = AREAS.find((area) => area.id === 'bay').shapes[0].points;
+  // The physical deck reaches the lining beyond the walker's wall clearance. The entire hatch
+  // circle has to lie inside this outline for the floor triangulation to cut it open.
+  const floor = new THREE.Shape(walk.map(([x, z]) => new THREE.Vector2(x < HX ? -wallAt(z, DECK) : x, z)));
+  floor.holes.push(new THREE.Path().absarc(HX, HZ, HATCH.rim, 0, TAU, true));
+  const deckGeometry = new THREE.ShapeGeometry(floor, 14);
+  deckGeometry.rotateX(Math.PI / 2);
+  const deck = make(hatch, deckGeometry, M.skin.clone(), [0, DECK, 0]);
+  deck.material.side = THREE.DoubleSide;
+  for (const z of [4.93, 5.39, 5.62]) {
+    const x = -wallAt(z, DECK) + 0.17;
+    const corners = [[x, DECK + 0.002, z - 0.01], [-0.16, DECK + 0.002, z - 0.01],
+      [-0.16, DECK + 0.002, z + 0.01], [x, DECK + 0.002, z + 0.01]];
+    quad(P.seam, corners, [0, 1, 0]);
+  }
+  for (const x of [-0.27, -2.18]) {
+    for (const z of [5.68, 6.15, 6.62, 7.09]) {
+      const out = -wallAt(z + 0.14, DECK);
+      if (x - 0.13 < out || Math.hypot(x - HX, z - HZ) < HATCH.rim + 0.18) continue;
+      cube(P.panel, [x, DECK + 0.009, z], [0.2, 0.015, 0.28], ['-v']);
+      for (const dz of [-0.08, 0, 0.08]) {
+        const zz = z + dz;
+        const y = DECK + 0.018;
+        quad(P.bracket, [[x - 0.08, y, zz - 0.01], [x + 0.08, y, zz - 0.01],
+          [x + 0.08, y, zz + 0.01], [x - 0.08, y, zz + 0.01]], [0, 1, 0]);
+      }
+    }
+  }
+}
+
+function strut(P, a, b) {
+  const at = (t) => a.map((v, i) => v + (b[i] - v) * t);
+  pipe(P.seam, at(0.02), at(0.6), 0.041, 5);
+  pipe(P.bracket, at(0.54), at(0.63), 0.049, 5);
+  pipe(P.pull, at(0.6), at(0.92), 0.017, 5);
+  pipe(P.bracket, at(0.88), at(0.95), 0.03, 5);
+  cube(P.panel, a, [0.09, 0.09, 0.08]);
+  cube(P.bracket, b, [0.086, 0.086, 0.08]);
+}
+
+function bayWalls(hatch, P, M) {
+  const stations = [FORE, 5.35, 6, 6.8, BAY_END];
+  const at = (y, z, d = 0) => [-wallAt(z, y) + d, y, z];
+  for (let i = 0; i < stations.length - 1; i += 1) {
+    const [a, b] = stations.slice(i, i + 2);
+    for (const [lo, hi] of [[DECK, WAIST], [WAIST, ROOF]]) {
+      const facing = [1, 0, 0];
+      quad(P.skin, [at(lo, a), at(lo, b), at(hi, b), at(hi, a)], facing);
+      quad(P.panel, [at(lo + 0.065, a + 0.043, 0.011), at(lo + 0.065, b - 0.043, 0.011),
+        at(hi - 0.062, b - 0.043, 0.011), at(hi - 0.062, a + 0.043, 0.011)], facing);
+      rod(P.bracket, at(lo, a, 0.022), at(hi, a, 0.022), 0.042);
+      const z = a + 0.08;
+      quad(P.bracket, [at(lo + 0.10, z - 0.019, 0.017), at(lo + 0.10, z + 0.019, 0.017),
+        at(lo + 0.126, z + 0.019, 0.017), at(lo + 0.126, z - 0.019, 0.017)], facing);
+    }
+    if (i % 2 === 0) {
+      const y = DECK + 0.77;
+      const z = (a + b) / 2;
+      quad(P.bracket, [at(y - 0.14, z - 0.175, 0.023), at(y - 0.14, z + 0.175, 0.023),
+        at(y + 0.14, z + 0.175, 0.023), at(y + 0.14, z - 0.175, 0.023)], [1, 0, 0]);
+      quad(P.seam, [at(y - 0.11, z - 0.14, 0.025), at(y - 0.11, z + 0.14, 0.025),
+        at(y + 0.11, z + 0.14, 0.025), at(y + 0.11, z - 0.14, 0.025)], [1, 0, 0]);
+      for (const dy of [-0.063, 0, 0.063]) rod(P.panel, at(y + dy, z - 0.12, 0.03), at(y + dy, z + 0.12, 0.03), 0.016);
+    }
+  }
+  for (const y of [DECK + 0.36, ROOF - 0.26]) {
+    for (let i = 0; i < stations.length - 1; i += 1) {
+      pipe(P.bracket, at(y, stations[i], 0.063), at(y, stations[i + 1], 0.063), 0.022, 6);
+    }
+  }
+  strut(P, at(DECK + 0.48, 6.13, 0.095), at(ROOF - 0.41, 6.52, 0.085));
+
+  const side = -WALL / 2;
+  cube(P.skin, [0, (DECK + ROOF) / 2, (FORE + QUARTERS_END) / 2],
+    [WALL, ROOF - DECK, QUARTERS_END - FORE - WALL]);
+  for (const z of [5.14, 5.83, 6.52, 7.21]) {
+    cube(P.bracket, [side - 0.024, (DECK + ROOF) / 2, z], [0.053, ROOF - DECK, 0.066], ['+u', '-v', '+v']);
+    cube(P.panel, [side - 0.009, DECK + 0.58, z + 0.25], [0.024, 0.65, 0.43], ['+u']);
+    for (const y of [DECK + 0.43, DECK + 0.54, DECK + 0.65]) {
+      cube(P.seam, [side - 0.025, y, z + 0.25], [0.013, 0.014, 0.35], ['+u']);
+    }
+  }
+  for (const y of [DECK + 1.12, ROOF - 0.57]) {
+    pipe(P.bracket, [side - 0.075, y, FORE + 0.14], [side - 0.075, y, BAY_END - 0.06], 0.031, 6);
+    for (const z of [5.14, 5.83, 6.52, 7.21]) {
+      pipe(P.skin, [side - 0.075, y, z - 0.03], [side - 0.075, y, z + 0.03], 0.041, 6);
+    }
+  }
+
+  outline(hatch, [[-wallAt(BAY_END, DECK), DECK], [side, DECK], [side, ROOF],
+    [-wallAt(BAY_END, ROOF), ROOF], [-wallAt(BAY_END, WAIST), WAIST]], BAY_END - WALL / 2, WALL, M.skin);
+  for (const x of [-1.96, -0.47]) {
+    rod(P.bracket, [x, DECK + 0.08, BAY_END - 0.1], [x, ROOF - 0.05, BAY_END - 0.1], 0.045);
+  }
+}
+
+function ceiling(hatch, P, M) {
+  const inboard = -WALL / 2;
+  const soffit = (x, z, y = ROOF) => [x, y, z];
+  quad(P.panel, [soffit(-wallAt(FORE, ROOF), FORE), soffit(inboard, FORE),
+    soffit(inboard, BAY_END), soffit(-wallAt(BAY_END, ROOF), BAY_END)], [0, -1, 0]);
+
+  const hose = (points, radius, material, segments = 7, sides = 4) => {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+    make(hatch, new THREE.TubeGeometry(curve, segments, radius, sides, false), material, [0, 0, 0]);
+  };
+  const elbows = [
+    [[-0.22, ROOF - 0.08, 5.41], [-0.53, ROOF - 0.23, 5.8],
+      [-0.91, ROOF - 0.31, 6.27], [-1.58, ROOF - 0.26, 6.79], [-1.87, ROOF - 0.10, 7.26]],
+    [[-0.15, ROOF - 0.09, 5.62], [-0.54, ROOF - 0.16, 6.14],
+      [-0.86, ROOF - 0.22, 6.73], [-1.45, ROOF - 0.10, 7.44]],
+  ];
+  for (const points of elbows) {
+    hose(points, 0.057, M.corrugated, 11, 7);
+    const [a, b] = points;
+    const end = a.map((v, i) => v + 0.18 * (b[i] - v));
+    pipe(P.bracket, a, end, 0.075, 8);
+  }
+  for (const [i, material] of [M.seam, M.copper, M.wire, M.bracket].entries()) {
+    const n = i * 0.04;
+    hose([[-0.29 - n, ROOF - 0.07, 5.42], [-0.69 - n, ROOF - 0.28, 5.92],
+      [-1.15 - n, ROOF - 0.34 + n / 3, 6.53], [-1.75 - n, ROOF - 0.22, 6.91],
+      [-1.94 - n, ROOF - 0.12, 7.2]], 0.012, material);
+  }
+
+  for (const z of [4.96, 5.38, 6.9, 7.45]) {
+    const width = wallAt(z, ROOF);
+    rod(P.skin, [-width + 0.025, ROOF - 0.033, z], [inboard, ROOF - 0.033, z], 0.061);
+  }
+  for (const x of [-0.18, -1.66, -1.8]) {
+    pipe(P.bracket, [x, ROOF - 0.073, FORE + 0.1], [x, ROOF - 0.073, BAY_END - 0.13], 0.023, 6);
+  }
+
+  // Angled service panel on the side of the bay, with a ventilated return and edge fasteners.
+  const a = (z) => soffit(-0.105, z, ROOF - 0.035);
+  const b = (z) => soffit(-0.52, z, ROOF - 0.295);
+  quad(P.skin, [a(5.55), a(6.77), b(6.77), b(5.55)], [0.5, -1, 0]);
+  rod(P.bracket, b(5.55), b(6.77), 0.062);
+  for (let i = 0; i < 5; i += 1) {
+    const z = 5.7 + i * 0.16;
+    rod(P.seam, [-0.21, ROOF - 0.105, z], [-0.42, ROOF - 0.237, z], 0.021);
+  }
+
+  for (const [x, z] of [[-1.37, 5.26], [-1.6, 7.14]]) {
+    cube(P.bracket, [x, ROOF - 0.056, z], [0.27, 0.094, 0.27], ['+v']);
+    cube(P.seam, [x, ROOF - 0.106, z], [0.225, 0.017, 0.225], ['+v']);
+    squareLamp(P.warm, [x, ROOF - 0.116, z], 0.164);
+  }
+}
+
+function switchBox(hatch, P, M, own) {
+  const [x, y, z] = LAYOUT.hatchSwitch;
+  const wall = -wallAt(z, y);
+  rod(P.bracket, [wall, y, z], [x, y, z], 0.071);
+  pipe(P.skin, [x - 0.033, DECK + 0.16, z], [x - 0.033, y - 0.13, z], 0.022, 6);
+  const box = group(hatch, 'milano-hatch-switch', [x, y, z]);
+  const parts = bins('bracket', 'seam', 'alloy', 'brass');
+  cube(parts.bracket, [0, 0, 0], [0.11, 0.29, 0.23]);
+  cube(parts.seam, [0.062, 0.014, 0], [0.023, 0.24, 0.196], ['-u']);
+  for (const dz of [-0.082, 0.082]) {
+    cube(parts.alloy, [0.076, 0.098, dz], [0.008, 0.025, 0.018], ['-u']);
+    cube(parts.brass, [0.077, -0.083, dz], [0.008, 0.018, 0.018], ['-u']);
+  }
+  cube(parts.brass, [0.078, 0.003, 0.025], [0.006, 0.07, 0.074], ['-u']);
+  flush(box, parts, M);
+  label(box, 'HATCH', 0.159, 0.041, [0.077, -0.056, 0.0], { ry: Math.PI / 2 });
+  const arm = bin();
+  rod(arm, [0, 0, 0], [0.063, 0.016, 0], 0.022);
+  cube(arm, [0.062, 0.021, 0], [0.043, 0.032, 0.06]);
+  own.lever = mesh(box, arm, M.alloy);
+  own.lever.position.set(0.079, 0.002, 0.025);
+  own.lamp = make(box, new THREE.BoxGeometry(0.016, 0.029, 0.034), lit(LAMP.amber), [0.078, 0.087, -0.02]);
+}
+
+function bay(hatch, M, own) {
+  const P = bins('skin', 'panel', 'seam', 'bracket', 'pull', 'alloy', 'warm');
+  bayFloor(hatch, P, M);
+  own.door = innerLeaf(hatch, M);
+  hingeFittings(hatch, P, M);
+  own.heel = hatchHeel(hatch, M);
+  bayWalls(hatch, P, M);
+  ceiling(hatch, P, M);
+  switchBox(hatch, P, M, own);
+  flush(hatch, P, M);
+}
+
+///////////////
+// The door to the lounge (36)
+///////////////
+
+const doorLine = (half, high, bottom = 0) => [
+  [-half + 0.16, bottom], [-half, bottom + 0.38], [-half, bottom + high - 0.38],
+  [-half + 0.24, bottom + high], [half - 0.24, bottom + high], [half, bottom + high - 0.38],
+  [half, bottom + 0.38], [half - 0.16, bottom],
+].map(([x, y]) => [HEX.x + x, DECK + y]);
+
+// A continuous jamb through the shoulder and heel angles. The outer stage covers the cut into
+// the bulkhead, the inner stage turns into the rebate, and the bottom remains a flush threshold.
+function border(into, a, b, za, zb, facing, close = false) {
+  const point = ([x, y], z) => [x, y, z];
+  for (let i = close ? 0 : 1; i < a.length; i += 1) {
+    const j = (i + a.length - 1) % a.length;
+    quad(into, [point(a[j], za), point(a[i], za), point(b[i], zb), point(b[j], zb)], facing);
+  }
+}
+
 function hexDoor(lounge, M, own) {
-  const wallFixed = { dark: bin(), chrome: bin(), metal: bin(), machinery: bin(), surround: bin(), lip: bin() };
-  const opening = hexagon(HEX.half, HEX.high).map(([x, y]) => [HEX.x + x, DECK + y]);
-  slab(lounge, [[-wallAt(FORE, DECK), DECK], [-MIDDLE, DECK], [-MIDDLE, ROOF], [-wallAt(FORE, ROOF), ROOF], [-wallAt(FORE, WAIST), WAIST]], FORE, M.metal, [opening]);
-  for (const dz of [-1, 1]) {
-    const z = FORE + dz * WALL / 2;
-    const facing = [0, 0, dz];
-    opening.forEach(([x, y], i) => {
-      if (i === 0) return;
-      const [nx, ny] = opening[(i + 1) % opening.length];
-      const along = [nx - x, ny - y];
-      const length = Math.hypot(...along);
-      const out = [along[1] / length, -along[0] / length];
-      const a = [x + out[0] * 0.1, y + out[1] * 0.1, z];
-      const b = [nx + out[0] * 0.1, ny + out[1] * 0.1, z];
-      const reach = [-along[0] / length * 0.06, -along[1] / length * 0.06];
-      strip(wallFixed.surround, [a[0] - reach[0], a[1] - reach[1], z], [b[0] + reach[0], b[1] + reach[1], z], 0.22, 0.035, facing, [out[0], out[1], 0]);
-      strip(wallFixed.lip, [x + out[0] * 0.012, y + out[1] * 0.012, z], [nx + out[0] * 0.012, ny + out[1] * 0.012, z], 0.025, 0.05, facing, [out[0], out[1], 0]);
-    });
-    // Ribs and struts on the wall between the door and the ladder.
-    const at = (x, y) => [x, y, z + dz * 0.06];
-    for (const x of [-1.12, -0.55]) strip(wallFixed.metal, [x, DECK, z], [x, ROOF, z], 0.08, 0.05, facing, [1, 0, 0]);
-    strut(wallFixed, at(-1.02, DECK + 0.4), at(-0.86, ROOF - 0.4));
-    strut(wallFixed, at(-0.8, DECK + 0.4), at(-0.64, ROOF - 0.4));
+  const P = bins('skin', 'panel', 'seam', 'bracket', 'pull', 'jamb', 'bevel');
+  const opening = doorLine(HEX.half, HEX.high);
+  const edge = doorLine(HEX.half + 0.14, HEX.high + 0.21);
+  const shoulder = doorLine(HEX.half + 0.095, HEX.high + 0.145);
+  const reveal = doorLine(HEX.half + 0.022, HEX.high + 0.027);
+  const wall = [[-wallAt(FORE, DECK), DECK], ...opening, [-MIDDLE, DECK], [-MIDDLE, ROOF],
+    [-wallAt(FORE, ROOF), ROOF], [-wallAt(FORE, WAIST), WAIST]];
+  outline(lounge, wall, FORE - WALL / 2, WALL, M.skin, 'milano-hex-bulkhead');
+  const [left, right] = [HEX.x - HEX.half, HEX.x + HEX.half];
+  const sill = DECK + 0.002;
+  quad(P.bracket, [[left, sill, FORE - 0.1], [right, sill, FORE - 0.1],
+    [right, sill, FORE + WALL / 2 + 0.25], [left, sill, FORE + WALL / 2 + 0.25]], [0, 1, 0]);
+  for (const side of [-1, 1]) {
+    const face = [0, 0, side];
+    const z = FORE + side * WALL / 2;
+    const at = (x, y, depth) => [x, DECK + y, z + side * depth];
+    border(P.bracket, edge, shoulder, z + side * 0.003, z + side * 0.077, face);
+    border(P.jamb, shoulder, reveal, z + side * 0.077, z + side * 0.081, face);
+    border(P.bevel, reveal, opening, z + side * 0.081, z, face);
+    for (const [x, y] of [[-0.555, 0.55], [-0.555, 1.34], [0.555, 0.55], [0.555, 1.34], [-0.18, 2.21], [0.18, 2.21]]) {
+      const dx = HEX.x + x;
+      quad(P.seam, [at(dx - 0.011, y - 0.011, 0.085), at(dx + 0.011, y - 0.011, 0.085),
+        at(dx + 0.011, y + 0.011, 0.085), at(dx - 0.011, y + 0.011, 0.085)], face);
+    }
+    for (const [x, t] of [[-1.10, -1], [-0.85, 1]]) {
+      strut(P, at(x, 0.42, 0.065), at(x + 0.115 * t, 2.32, 0.09));
+    }
+    const railX = -0.49;
+    rod(P.bracket, at(railX, 0.06, 0.027), at(railX, 2.45, 0.027), 0.035);
   }
-  const leaf = new THREE.Group();
-  lounge.add(leaf);
-  const leafShape = new THREE.Shape(hexagon(HEX.half + 0.03, HEX.high + 0.02).map(([x, y]) => new THREE.Vector2(x, y)));
-  const panel = new THREE.Mesh(new THREE.ExtrudeGeometry(leafShape, { depth: 0.06, bevelEnabled: false }), M.hex);
-  panel.position.set(HEX.x, DECK, FORE - 0.03);
-  leaf.add(panel);
-  const leafParts = { chrome: bin(), lip: bin(), dark: bin() };
-  const reds = bin();
-  const border = hexagon(HEX.half - 0.1, HEX.high - 0.22).map(([x, y]) => [HEX.x + x, DECK + 0.1 + y]);
-  for (const dz of [-1, 1]) {
-    const z = FORE + dz * 0.03;
-    const facing = [0, 0, dz];
-    border.forEach(([x, y], i) => {
-      const [nx, ny] = border[(i + 1) % border.length];
-      const length = Math.hypot(nx - x, ny - y);
-      strip(leafParts.lip, [x, y, z], [nx, ny, z], 0.05, 0.018, facing, [(ny - y) / length, -(nx - x) / length, 0]);
-    });
-    const face = (x, y, d = 0) => [HEX.x + x, DECK + y, z + dz * d];
-    for (const x of [-0.075, 0.075]) rod(leafParts.chrome, face(x, 0.86, 0.045), face(x, 1.5, 0.045), 0.024);
-    for (const y of [0.86, 1.5]) cube(leafParts.chrome, face(0, y, 0.022), [0.2, 0.05, 0.045], [dz > 0 ? '-w' : '+w']);
-    cube(leafParts.dark, face(0, 0.66, 0.012), [0.16, 0.08, 0.024]);
-    for (const x of [-0.035, 0.035]) cube(reds, face(x, 0.66, 0.028), [0.035, 0.035, 0.012]);
-    cube(leafParts.dark, face(0, 0.36, 0.008), [0.03, 0.2, 0.016]);
+
+  const leaf = group(lounge, 'milano-hex-door');
+  const depth = 0.092;
+  outline(leaf, doorLine(HEX.half + 0.025, HEX.high + 0.026), FORE - depth / 2, depth, M.blue);
+  const D = bins('bevel', 'seam', 'pull', 'redLamp', 'jamb', 'bracket');
+  const gasket = doorLine(HEX.half - 0.051, HEX.high - 0.285, 0.12);
+  const inset = doorLine(HEX.half - 0.088, HEX.high - 0.359, 0.157);
+  const cap = doorLine(HEX.half - 0.113, HEX.high - 0.426, 0.190);
+  for (const side of [-1, 1]) {
+    const z = FORE + side * depth / 2;
+    const face = [0, 0, side];
+    const at = (x, y, d = 0) => [HEX.x + x, DECK + y, z + side * d];
+    border(D.jamb, gasket, inset, z + side * 0.002, z + side * 0.019, face, true);
+    border(D.bevel, inset, cap, z + side * 0.019, z + side * 0.021, face, true);
+    cube(D.jamb, at(0, 1.025, 0.024), [0.203, 1.032, 0.019], [side < 0 ? '+w' : '-w']);
+    for (const x of [-0.106, 0.106]) {
+      rod(D.bracket, at(x, 0.50, 0.025), at(x, 1.55, 0.025), 0.022);
+      for (const y of [0.51, 1.53]) cube(D.bevel, at(x, y, 0.038), [0.034, 0.035, 0.02], [side < 0 ? '+w' : '-w']);
+    }
+    for (const y of [1.31, 1.39, 1.47]) {
+      quad(D.seam, [at(-0.075, y - 0.016, 0.036), at(0.075, y - 0.016, 0.036),
+        at(0.075, y + 0.016, 0.036), at(-0.075, y + 0.016, 0.036)], face);
+    }
+    for (const y of [0.86, 1.21]) pipe(D.bracket, at(0.008, y, 0.032), at(0.008, y, 0.078), 0.021, 6);
+    pipe(D.pull, at(0.008, 0.86, 0.078), at(0.008, 1.21, 0.078), 0.014, 8);
+    cube(D.seam, at(0, 0.73, 0.039), [0.075, 0.093, 0.026]);
+    for (const x of [-0.018, 0.018]) cube(D.redLamp, at(x, 0.745, 0.053), [0.014, 0.019, 0.011]);
+    for (const x of [-0.30, 0.30]) {
+      for (const y of [0.63, 1.43]) {
+        quad(D.bracket, [at(x - 0.014, y - 0.016, 0.01), at(x + 0.014, y - 0.016, 0.01),
+          at(x + 0.014, y + 0.016, 0.01), at(x - 0.014, y + 0.016, 0.01)], face);
+      }
+    }
   }
-  mesh(leaf, leafParts.chrome, M.chrome);
-  mesh(leaf, leafParts.lip, M.lip);
-  mesh(leaf, leafParts.dark, M.dark);
-  mesh(leaf, reds, lit(LAMP.red));
+  flush(lounge, P, M);
+  flush(leaf, D, M);
   own.leaf = leaf;
-  return wallFixed;
 }
 
-// The forward wall's middle, slatted on its lounge face (30), with the ladder up it to the hatch in
-// the ceiling, and the short shaft up through the ceiling to the cockpit's floor.
-function ladderWall(lounge, M, wallFixed) {
-  cube(wallFixed.metal, [0, (DECK + ROOF) / 2, FORE], [2 * MIDDLE, ROOF - DECK, WALL]);
-  for (const x of [-0.4, -0.24, 0.24, 0.4]) strip(wallFixed.machinery, [x, DECK, FORE - WALL / 2], [x, ROOF, FORE - WALL / 2], 0.045, 0.035, [0, 0, -1], [1, 0, 0]);
-  rod(wallFixed.dark, [-MIDDLE, ROOF - 0.12, FORE - WALL / 2 - 0.03], [MIDDLE, ROOF - 0.12, FORE - WALL / 2 - 0.03], 0.08);
-  const ladderGroup = part(lounge, 'milano-ladder', [0, (DECK + COCKPIT) / 2, LAYOUT.ladder.z]);
-  const [lr, lg] = [bin(), bin()];
-  ladder(lr, lg, [0, DECK + 0.05, LAYOUT.ladder.z], [0, COCKPIT + 0.05, LAYOUT.ladder.z], LAYOUT.ladder.half, [0, -1], 0.3);
-  placed(ladderGroup, lr, M.machinery);
-  placed(ladderGroup, lg, M.chrome);
-  const [z0, z1] = LAYOUT.shaft.z;
-  const h = LAYOUT.shaft.half;
-  const shaft = bin();
-  for (const [a, b, facing] of [[[-h, z0], [h, z0], [0, 0, 1]], [[h, z0], [h, z1], [-1, 0, 0]], [[-h, z1], [-h, z0], [1, 0, 0]]]) {
-    quad(shaft, [[a[0], ROOF, a[1]], [b[0], ROOF, b[1]], [b[0], COCKPIT, b[1]], [a[0], COCKPIT, a[1]]], facing);
+///////////////
+// The ladder between the decks (27, 30)
+///////////////
+
+function shaftWalls(into) {
+  const [a, b] = SHAFT.z;
+  const h = SHAFT.half;
+  const corners = [[-h, a], [h, a], [h, b], [-h, b]];
+  for (let i = 0; i < corners.length; i += 1) {
+    const [[x, z], [xx, zz]] = [corners[i], corners[(i + 1) % corners.length]];
+    quad(into, [[x, ROOF, z], [xx, ROOF, zz], [xx, COCKPIT, zz], [x, COCKPIT, z]],
+      [-(x + xx), 0, a + b - z - zz]);
   }
-  mesh(lounge, shaft, M.dark);
 }
 
-// In the cockpit's floor at its aft end, the hatch's rim and the ladder's grab rails standing up
-// through it (frame 27), and the dark shaft below.
-function floorHatch(cockpitZone, M) {
-  const [z0, z1] = LAYOUT.shaft.z;
-  const h = LAYOUT.shaft.half;
-  const top = part(cockpitZone, 'milano-floor-hatch', [0, COCKPIT, (z0 + z1) / 2]);
-  const frame = bin();
-  for (const [a, b] of [[[-h, z0], [h, z0]], [[h, z0], [h, z1]], [[h, z1], [-h, z1]], [[-h, z1], [-h, z0]]]) rod(frame, [a[0], COCKPIT + 0.02, a[1]], [b[0], COCKPIT + 0.02, b[1]], 0.08);
-  for (const side of [-1, 1]) rod(frame, [side * LAYOUT.ladder.half, COCKPIT, LAYOUT.ladder.z], [side * LAYOUT.ladder.half, COCKPIT + 0.85, LAYOUT.ladder.z], 0.05);
-  rod(frame, [-LAYOUT.ladder.half, COCKPIT + 0.85, LAYOUT.ladder.z], [LAYOUT.ladder.half, COCKPIT + 0.85, LAYOUT.ladder.z], 0.05);
-  placed(top, frame, M.machinery);
-  const well = bin();
-  for (const [a, b, facing] of [[[-h, z0], [h, z0], [0, 0, 1]], [[h, z0], [h, z1], [-1, 0, 0]], [[h, z1], [-h, z1], [0, 0, -1]], [[-h, z1], [-h, z0], [1, 0, 0]]]) {
-    quad(well, [[a[0], ROOF, a[1]], [b[0], ROOF, b[1]], [b[0], COCKPIT, b[1]], [a[0], COCKPIT, a[1]]], facing);
+function ladderWall(lounge, M) {
+  const P = bins('skin', 'panel', 'seam', 'bracket', 'alloy', 'warm');
+  const faceZ = FORE - WALL / 2;
+  cube(P.skin, [0, (DECK + ROOF) / 2, FORE], [2 * MIDDLE, ROOF - DECK, WALL]);
+  cube(P.seam, [0, (DECK + ROOF) / 2, faceZ - 0.012], [0.673, ROOF - DECK - 0.16, 0.024], ['+w']);
+  for (let i = 0; i < 18; i += 1) {
+    const y = DECK + 0.17 + i * 0.126;
+    const z = faceZ - 0.032;
+    quad(P.panel, [[-0.27, y, z], [0.27, y, z], [0.27, y + 0.081, z - 0.014],
+      [-0.27, y + 0.081, z - 0.014]], [0, 0, -1]);
   }
-  quad(well, [[-h, ROOF - 0.3, z0], [h, ROOF - 0.3, z0], [h, ROOF - 0.3, z1], [-h, ROOF - 0.3, z1]], [0, 1, 0]);
-  mesh(cockpitZone, well, M.dark);
+  for (const side of [-1, 1]) {
+    const x = side * (RAIL + 0.077);
+    rod(P.bracket, [x, DECK + 0.08, faceZ - 0.028], [x, ROOF - 0.07, faceZ - 0.028], 0.038);
+  }
+  const centre = group(lounge, 'milano-ladder', [0, (DECK + COCKPIT) / 2, LADDER_Z]);
+  const steps = bins('bracket', 'alloy', 'tread', 'seam');
+  for (const side of [-1, 1]) {
+    const x = side * RAIL;
+    rod(steps.bracket, [x, DECK + 0.023, LADDER_Z], [x, COCKPIT + 0.013, LADDER_Z], 0.04);
+    for (const y of [DECK + 0.24, DECK + 1.37, ROOF - 0.14]) {
+      cube(steps.seam, [x, y, LADDER_Z + 0.034], [0.074, 0.096, 0.11], ['+w']);
+      cube(steps.alloy, [x, y, LADDER_Z - 0.025], [0.034, 0.039, 0.014], ['+w']);
+    }
+  }
+  for (let i = 0; i < 9; i += 1) {
+    const y = DECK + 0.18 + i * 0.29;
+    pipe(steps.tread, [-RAIL, y, LADDER_Z - 0.013], [RAIL, y, LADDER_Z - 0.013], 0.018, 6);
+    cube(steps.seam, [0, y + 0.015, LADDER_Z - 0.015], [0.37, 0.008, 0.014], ['-v']);
+  }
+  placed(centre, steps, M);
+  shaftWalls(P.panel);
+  const [z0, z1] = SHAFT.z;
+  for (const x of [-SHAFT.half, SHAFT.half]) {
+    rod(P.bracket, [x, ROOF - 0.024, z0], [x, ROOF - 0.024, z1], 0.045);
+  }
+  rod(P.bracket, [-SHAFT.half, ROOF - 0.024, z0], [SHAFT.half, ROOF - 0.024, z0], 0.045);
+  squareLamp(P.warm, [0, ROOF - 0.048, z0 - 0.08], 0.076);
+  label(lounge, 'FLIGHT DECK', 0.249, 0.057, [0, ROOF - 0.1, faceZ - 0.047], { ry: Math.PI });
+  flush(lounge, P, M);
+}
+
+function floorHatch(cockpit, M) {
+  const [z0, z1] = SHAFT.z;
+  const [h, width] = [SHAFT.half, 0.057];
+  const top = group(cockpit, 'milano-floor-hatch', [0, COCKPIT, (z0 + z1) / 2]);
+  const P = bins('panel', 'alloy', 'bracket', 'tread');
+  for (const side of [-1, 1]) {
+    cube(P.alloy, [side * (h + width / 2), COCKPIT - 0.008, (z0 + z1) / 2], [width, 0.037, z1 - z0 + 2 * width], ['-v']);
+    pipe(P.bracket, [side * RAIL, ROOF - 0.055, LADDER_Z], [side * RAIL, COCKPIT + 0.205, LADDER_Z], 0.023, 6);
+    pipe(P.alloy, [side * RAIL, COCKPIT + 0.205, LADDER_Z], [side * (RAIL + 0.06), COCKPIT + 0.249, LADDER_Z + 0.048], 0.023, 6);
+  }
+  for (const z of [z0 - width / 2, z1 + width / 2]) {
+    cube(P.alloy, [0, COCKPIT - 0.008, z], [2 * h, 0.037, width], ['-v']);
+  }
+  shaftWalls(P.panel);
+  for (const y of [COCKPIT - 0.085, ROOF - 0.177]) {
+    pipe(P.tread, [-RAIL, y, LADDER_Z], [RAIL, y, LADDER_Z], 0.017, 6);
+  }
+  quad(P.panel, [[-h, ROOF - 0.46, z0], [h, ROOF - 0.46, z0],
+    [h, ROOF - 0.46, z1], [-h, ROOF - 0.46, z1]], [0, 1, 0]);
+  placed(top, P, M);
+  label(top, 'LOUNGE', 0.26, 0.043, [0, 0.014, (z1 - z0) / 2 + 0.026], { rx: -Math.PI / 2 });
 }
 
 export function build({ zones }) {
-  const M = paint(materials());
+  const M = palette();
   const own = { hexOpen: 0 };
-  const hatch = zones.hatch;
-  const lounge = zones.lounge;
-
-  // The bay's floor: grey plate round the hatch's rim.
-  const outline = AREAS.find((area) => area.id === 'bay').shapes[0].points.map(([x, z]) => [x, z]);
-  const floorShape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, z)));
-  const hole = new THREE.Path();
-  hole.absarc(HX, HZ, HATCH.rim, 0, Math.PI * 2, true);
-  floorShape.holes.push(hole);
-  const floorGeometry = new THREE.ShapeGeometry(floorShape);
-  floorGeometry.rotateX(Math.PI / 2);
-  const floor = new THREE.Mesh(floorGeometry, M.plate);
-  floor.position.y = DECK;
-  floor.material.side = THREE.DoubleSide;
-  hatch.add(floor);
-  const fixed = { metal: bin(), dark: bin(), pale: bin(), machinery: bin(), chrome: bin(), bay: bin(), edge: bin(), harness: bin() };
-  for (const z of [5.0, 5.55]) quad(fixed.dark, [[-0.2, DECK + 0.003, z - 0.012], [-0.2, DECK + 0.003, z + 0.012], [-wallAt(z, DECK) + 0.25, DECK + 0.003, z + 0.012], [-wallAt(z, DECK) + 0.25, DECK + 0.003, z - 0.012]], [0, 1, 0]);
-
-  tube(hatch, M);
-  own.door = door(hatch, M);
-  hinged(hatch, M, fixed);
-  walls(hatch, M, fixed);
-  ceiling(hatch, M, fixed);
-  switchBox(hatch, M, own, fixed);
-
-  // The lights: the tube's white glow up into the bay, lighting the door's face from below as in
-  // 18; and the bay's warm lamp under the ceiling.
-  const light = (colour, power, reach, decay, at, area) => {
-    const lamp = new THREE.PointLight(colour, power, reach, decay);
-    lamp.position.set(...at);
-    lamp.userData.area = area;
-    hatch.add(lamp);
-  };
-  light(LAMP.white, 3.6, 4.5, 1.5, [HX, DECK + 0.2, HZ], 'tube');
-  light(LAMP.warm, 6.5, 7.5, 1.3, [-1.05, ROOF - 0.5, 5.9], 'bay');
-
-  mesh(hatch, fixed.bay, M.bay);
-  mesh(hatch, fixed.metal, M.metal);
-  mesh(hatch, fixed.dark, M.dark);
-  mesh(hatch, fixed.pale, M.pale);
-  mesh(hatch, fixed.machinery, M.machinery);
-  mesh(hatch, fixed.chrome, M.chrome);
-  mesh(hatch, fixed.edge, M.edge);
-  mesh(hatch, fixed.harness, M.harness);
-
-  const wallFixed = hexDoor(lounge, M, own);
-  ladderWall(lounge, M, wallFixed);
-  mesh(lounge, wallFixed.metal, M.metal);
-  mesh(lounge, wallFixed.dark, M.dark);
-  mesh(lounge, wallFixed.machinery, M.machinery);
-  mesh(lounge, wallFixed.chrome, M.chrome);
-  mesh(lounge, wallFixed.surround, M.surround);
-  mesh(lounge, wallFixed.lip, M.lip);
-
+  const boarding = group(zones.hatch, 'milano-boarding-tube', [0, 0, 0], 'tube');
+  const hatchBay = group(zones.hatch, 'milano-hatch-bay', [0, 0, 0], 'bay');
+  const jamb = group(zones.lounge, 'milano-hex-jamb', [0, 0, 0], 'hex');
+  const deckLadder = group(zones.lounge, 'milano-deck-ladder', [0, 0, 0], 'ladder');
+  tube(boarding, M);
+  bay(hatchBay, M, own);
+  hexDoor(jamb, M, own);
+  ladderWall(deckLadder, M);
   floorHatch(zones.cockpit, M);
+
+  const light = (parent, colour, power, reach, at) => {
+    const lamp = new THREE.PointLight(colour, power, reach, 1.7);
+    lamp.position.set(...at);
+    parent.add(lamp);
+  };
+  light(boarding, '#E6F0E8', 3.25, 3.0, [HX - 0.08, BELLY + 0.05, HZ + 0.05]);
+  light(hatchBay, '#D9E4E8', 4.45, 5.5, [-0.79, ROOF - 0.68, 5.47]);
   return own;
 }
 

@@ -1,21 +1,16 @@
 // The control room, at the top of the stack, where the Hail Mary is flown from, as the film has it
-// (19 to 27): a horizontal drum on the airlock's axis, dark, lit by its own screens. Its curved walls
-// and its overhead are lined with real console panels, every one different, standing proud of the
-// drum at different depths: small cyan screens, blocks of amber-white back-lit keys, white key
-// grids, amber text screens, switch rows with red and amber lamps (19, 20, 23), between grey ring
-// frames that curve over the chair (21). A boxy screen hangs on an arm from the overhead (20). The
+// (19 to 27): a horizontal drum on the airlock's axis. Console cases stand proud of the drum
+// at varied depths between bolted ring frames, with amber-white key banks, smaller cyan displays,
+// and rows of toggles and warning lamps. A boxy monitor hangs on a cabled arm from the overhead. The
 // round inner hatch from the airlock is in its +z end, a ring of panels round its dark bolted ring
 // (lift.js builds the ring and its leaf). The pilot's chair stands in the middle facing the main
 // bank at its -z end: dark and high-backed, an orange harness, on an articulated scissor mount that
 // tilts it (21, 22), the joystick on its right arm (26). Rocky's faceted xenonite pod on its mount
 // beside it (23), and over the pod, on an arm, the round port at the pilot's right hand (22).
 //
-// The main bank (24, 25, 26): three large green screens at eye height, amber key blocks over them;
-// the middle one the forward camera, the left the ship's outline with its radiator crossbar and
-// course lines (NAVIGATION), the right a screen of curved scales. Under them the sloped flight
-// console: the course keys, the aft camera's screen, the range chart where the Beetles run off the
-// chart with "HAIL MARY" in its corner, two panels of round POWER TRANSFER buttons, the READY panel.
-// The camera screens carry the ship's camera lettering. MISSION is set into the -x console wall.
+// The bank puts the tall NAVIGATION screen beside the stacked READY and range charts, with the
+// forward camera and attitude scales to the right. The sloped desk carries the course keys, the
+// aft camera and the two POWER TRANSFER panels. MISSION is set into the -x console wall.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS     the control room (its doorways are the lift's and the lab's)
@@ -26,12 +21,12 @@
 //                          MISSION, the centrifuge's spin, the stick, the chair out of the
 //                          pointer's reach while it is sat in
 //   cockpit(g, m, parts)   nothing: the room is not seen from outside
-//   beetleStates(n, e)     the four probes' states after n presses, e seconds after the last
 //
 // Everything is in the room's coordinates (plan.js).
-import { THREE, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, drum, annulus, floorRing, pod, hitBox, lamp, titled, overlay, mission, twinScreen, holdScreen, circle, unit, hash, SCREEN, LAMPS, MONO } from './kit.js';
+import { THREE, std, basic, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, drum, annulus, floorRing, pod, hitBox, lamp, titled, mission, twinScreen, holdScreen, circle, unit, hash, SCREEN, LAMPS, MONO } from './kit.js';
 import { rocky } from './lab.js';
+import { AWAY, SPACING, beetleStates } from './beetle.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, DRUM, HATCH, HELM, LADDER, drumHalf, SCREEN as CAMERA, CAMERAS } from './plan.js';
 
 export const AREAS = PLAN_AREAS.control;
@@ -56,20 +51,17 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 // Measurements
 ///////////////
 
-const FOOT = Math.acos((AX - Y) / R);               // the drum's bearing where it meets the floor
-const WALL = 2.3;                                   // and where its walls give way to the overhead
-const BANK = LAYOUT.bank.z + LAYOUT.bank.deep;      // the bank's face
-const TOP = LAYOUT.bank.top;                        // the bank's top; the drum's end wall over it
-const RINGS = [BANK + 0.035, -0.6, 0.25, 1.1, 1.9, 2.55];  // the ring frames along the drum
-const RING = { wide: 0.07, deep: 0.085 };           // their section
-const END = DRUM.z[1] - 0.06;                       // the +z end wall, just inside the hatch's ring
+const FOOT = Math.acos((AX - Y) / R);                              // the drum's bearing where it meets the floor
+const WALL = 2.3;                                                  // and where its walls give way to the overhead
+const BANK = LAYOUT.bank.z + LAYOUT.bank.deep;                     // the bank's face
+const TOP = LAYOUT.bank.top;                                       // the bank's top and the end wall over it
+const RINGS = [BANK + 0.035, -0.6, 0.25, 1.1, 1.9, 2.55];          // the ring frames along the drum
+const RING = { wide: 0.07, deep: 0.085 };                          // their section
+const END = DRUM.z[1] - 0.06;                                      // the wall just inside the hatch's ring
 const DESK = { front: -1.1, low: 20.42, high: 20.7, half: 1.25 };  // the flight console's sloped top
 const BEETLES = ['JOHN', 'PAUL', 'GEORGE', 'RINGO'];
-const LOAD = 0.8;                                   // seconds a Beetle stands LOADED
-const FIRE = 1.6;                                   // and until its run off the chart begins
-const RUN = 4.2;                                    // and until it is away
-const SPIN = 9;                                     // seconds the centrifuge takes to spin up
-const HOLD = { berth: 8, flight: 15 };              // pictures a second a camera screen takes: on the berth, and off it
+const SPIN = 9;                                                    // seconds the centrifuge takes to spin up
+const HOLD = { berth: 8, flight: 15 };                             // pictures a second on the berth and in motion
 
 // The flight console's top, sloping up from its front edge back to the bank: up the slope, the way
 // its face looks, the turn about x that lays a screen on it, and a point `s` up the slope from the
@@ -124,7 +116,7 @@ function cap(into, c, n, r, sides = 8) {
 // in the overhead, the keyboard, the course keys and a plain grille.
 const ATLAS = { cols: 8, rows: 8, w: 256, h: 160 };
 const CELL = { amber: 48, skirt: 56, lamp: 60, keyboard: 61, course: 62, blank: 63 };
-const MIX = ['cyan', 'amber', 'white', 'mixed', 'crt', 'switch', 'cyan', 'amber', 'green', 'mixed'];
+const MIX = ['amber', 'switch', 'crt', 'switch', 'amber', 'mixed', 'cyan', 'white', 'amber', 'blank'];
 const kindOf = (k) => {
   if (k >= CELL.amber && k < CELL.skirt) return k % 2 ? 'crt' : 'amber';
   if (k >= CELL.skirt && k < CELL.lamp) return 'skirt';
@@ -135,8 +127,14 @@ const kindOf = (k) => {
 function keyRow(pen, x0, x1, y, kh, n, k, lit = '#FFE2A8') {
   const kw = (x1 - x0) / n;
   for (let i = 0; i < n; i += 1) {
-    pen.fillStyle = hash(k * 7 + i) > 0.3 ? lit : '#3E3122';
-    pen.fillRect(x0 + i * kw + 2, y, kw - 4, kh);
+    const left = x0 + i * kw;
+    const on = hash(k * 7 + i) > 0.37;
+    pen.fillStyle = '#080807';
+    pen.fillRect(left + 1, y - 1, kw - 2, kh + 2);
+    pen.fillStyle = on ? '#9C7447' : '#262625';
+    pen.fillRect(left + 2, y, kw - 4, kh);
+    pen.fillStyle = on ? lit : '#3B3932';
+    pen.fillRect(left + 3, y + 1, kw - 6, kh * 0.76);
   }
 }
 
@@ -145,8 +143,17 @@ function face(pen, x, y, w, h, k) {
   const r = (i) => hash(k * 31 + i);
   pen.fillStyle = '#0A0C0E';
   pen.fillRect(x, y, w, h);
-  pen.fillStyle = '#1C2024';
+  pen.fillStyle = '#151819';
   pen.fillRect(x + 4, y + 4, w - 8, h - 8);
+  pen.strokeStyle = '#44443D';
+  pen.lineWidth = 1;
+  pen.strokeRect(x + 4.5, y + 4.5, w - 9, h - 9);
+  for (const dx of [8, w - 8]) {
+    for (const dy of [8, h - 8]) {
+      pen.fillStyle = '#645E51';
+      pen.fillRect(x + dx - 2, y + dy - 2, 4, 4);
+    }
+  }
   const kind = kindOf(k);
   if (kind === 'cyan') {
     // One to three small cyan screens, each rows of data, a bar chart or a dial; keys under them.
@@ -187,26 +194,32 @@ function face(pen, x, y, w, h, k) {
     keyRow(pen, x + 8, x + w - 8, y + h * 0.76, h * 0.12, 7, k);
   } else if (kind === 'amber' || kind === 'white') {
     // A block of back-lit keys, a few dark, each lit one with its dark label line.
-    const cols = 4 + Math.floor(r(0) * 3);
-    const rows = 2 + Math.floor(r(1) * 3);
-    const [gx, gy] = [(w - 16) / cols, (h - 16) / rows];
-    const lit = kind === 'amber' ? ['#FFC874', '#FFE7B8'] : ['#E9EEF0', '#BFE3EA'];
-    for (let i = 0; i < cols; i += 1) {
-      for (let j = 0; j < rows; j += 1) {
-        const on = r(10 + i * 5 + j) > 0.22;
-        pen.fillStyle = on ? lit[r(60 + i * 5 + j) > 0.5 ? 1 : 0] : kind === 'amber' ? '#4E3A1E' : '#2C3236';
-        pen.fillRect(x + 8 + i * gx + 3, y + 8 + j * gy + 3, gx - 6, gy - 6);
-        if (on) {
-          pen.fillStyle = kind === 'amber' ? '#7A5420' : '#5A6870';
-          pen.fillRect(x + 8 + i * gx + gx * 0.25, y + 8 + j * gy + gy * 0.42, gx * 0.5, Math.max(2, gy * 0.1));
-        }
-      }
+    const split = k % 3 === 0 ? 0.7 : 0.57;
+    const cols = 5 + Math.floor(r(0) * 4);
+    const rows = 3 + Math.floor(r(1) * 3);
+    const lit = kind === 'amber' ? '#FFE0AA' : '#E1DFCE';
+    for (let j = 0; j < rows; j += 1) {
+      const dy = (h - 36) / rows;
+      keyRow(pen, x + 13, x + w * split, y + 16 + j * dy, dy * 0.63, cols, k + j, lit);
+    }
+    for (let j = 0; j < 2; j += 1) {
+      keyRow(pen, x + w * split + 8, x + w - 12, y + 19 + j * (h * 0.15), h * 0.10, 3, k + j + 12, '#F3BC78');
+    }
+    for (let j = 0; j < 3; j += 1) {
+      const sx = x + w * (split + 0.11) + j * w * 0.07;
+      pen.strokeStyle = '#BA9365';
+      pen.lineWidth = 2;
+      pen.beginPath();
+      pen.arc(sx, y + h * 0.67, h * 0.053, 0, TAU);
+      pen.stroke();
+      pen.fillStyle = '#5C5343';
+      pen.fillRect(sx - 4, y + h * 0.84, 8, 3);
     }
   } else if (kind === 'mixed') {
     // A small cyan data screen at the left, two columns of amber keys at the right.
-    pen.fillStyle = '#061E24';
+    pen.fillStyle = '#1B313A';
     pen.fillRect(x + 10, y + 12, w * 0.5, h - 24);
-    pen.fillStyle = '#6FE3F2';
+    pen.fillStyle = '#739DA7';
     for (let j = 0; j < 6; j += 1) pen.fillRect(x + 16, y + 18 + j * ((h - 36) / 6), (w * 0.5 - 14) * (0.35 + 0.55 * hash(k * 5 + j)), Math.max(2, h * 0.03));
     for (let i = 0; i < 2; i += 1) {
       for (let j = 0; j < 4; j += 1) {
@@ -228,26 +241,6 @@ function face(pen, x, y, w, h, k) {
         at += ww + 8;
       }
     }
-  } else if (kind === 'green') {
-    // A cyan chart screen: a grid and a plotted run of readings, each a dot.
-    pen.fillStyle = '#04161A';
-    pen.fillRect(x + 10, y + 10, w - 20, h - 20);
-    pen.strokeStyle = '#1D4F57';
-    pen.lineWidth = 1;
-    for (let i = 1; i < 6; i += 1) {
-      pen.beginPath();
-      pen.moveTo(x + 10 + i * ((w - 20) / 6), y + 10);
-      pen.lineTo(x + 10 + i * ((w - 20) / 6), y + h - 10);
-      pen.stroke();
-    }
-    pen.strokeStyle = '#6FE3F2';
-    pen.fillStyle = '#6FE3F2';
-    pen.lineWidth = 2;
-    const reading = (s) => [x + 14 + s * ((w - 28) / 8), y + h * (0.78 - 0.55 * hash(k * 13 + s) * (0.4 + s / 14))];
-    pen.beginPath();
-    for (let s = 0; s <= 8; s += 1) pen.lineTo(...reading(s));
-    pen.stroke();
-    for (let s = 0; s <= 8; s += 1) pen.fillRect(reading(s)[0] - 3, reading(s)[1] - 3, 6, 6);
   } else if (kind === 'switch') {
     // A white lit caption, a row of toggles, and red, amber and green lamps.
     pen.fillStyle = '#E8E4D8';
@@ -298,9 +291,13 @@ function face(pen, x, y, w, h, k) {
     keyRow(pen, x + 10, x + w - 10, y + h * 0.6, h * 0.14, 6, k, '#E9EEF0');
     keyRow(pen, x + 10, x + w - 10, y + h * 0.8, h * 0.1, 8, k + 3);
   } else {
-    // A plain grille.
-    pen.fillStyle = '#0E1012';
-    for (let j = 0; j < 8; j += 1) pen.fillRect(x + 12, y + 12 + j * ((h - 24) / 8), w - 24, 4);
+    pen.fillStyle = '#292B28';
+    pen.fillRect(x + 15, y + 20, w * 0.49, h - 40);
+    for (let j = 0; j < 8; j += 1) {
+      pen.fillStyle = '#090B0C';
+      pen.fillRect(x + 19, y + 25 + j * ((h - 48) / 8), w * 0.45, 4);
+    }
+    for (let j = 0; j < 3; j += 1) keyRow(pen, x + w * 0.60, x + w - 15, y + 26 + j * h * 0.23, h * 0.10, 4, k + j, '#8D7350');
   }
 }
 
@@ -311,7 +308,7 @@ function panelMaterial() {
   const map = canvasTex(ATLAS.cols * ATLAS.w, ATLAS.rows * ATLAS.h, (pen) => {
     for (let k = 0; k < ATLAS.cols * ATLAS.rows; k += 1) face(pen, (k % ATLAS.cols) * ATLAS.w, Math.floor(k / ATLAS.cols) * ATLAS.h, ATLAS.w, ATLAS.h, k);
   });
-  panelFaces = new THREE.MeshBasicMaterial({ map, color: '#D8D8D8', toneMapped: false, fog: false });
+  panelFaces = new THREE.MeshBasicMaterial({ map, color: '#E6DBCC', toneMapped: false, fog: false });
   return panelFaces;
 }
 
@@ -369,6 +366,32 @@ const RIGHT = [1, 0, 0];
 const UP = [0, 1, 0];
 const bankPanel = (faces, edge, x0, x1, y0, y1, d, k, z = BANK) => flatPanel(faces, edge, [(x0 + x1) / 2, (y0 + y1) / 2, z], RIGHT, UP, x1 - x0, y1 - y0, d, k);
 
+const PILOT_BANK = {
+  nav: { at: [-0.76, 21.09, BANK + 0.105], size: [0.57, 0.65] },
+  ready: { at: [-0.205, 21.27, BANK + 0.115], size: [0.41, 0.274] },
+  range: { at: [-0.205, 20.91, BANK + 0.115], size: [0.41, 0.274] },
+  forward: { at: [0.39, 21.08, BANK + 0.096], size: [0.62, 0.56] },
+  scales: { at: [1.006, 21.08, BANK + 0.085], size: [0.445, 0.56] },
+};
+
+function displayHousing(into, { at: [x, y, z], size: [w, h] }, keys = 8) {
+  const pad = 0.027;
+  const outer = w + pad * 2;
+  const depth = z - BANK + 0.01;
+  cube(into.dark, outer, h + 0.067, depth, x, y - 0.009, BANK + depth * 0.5 - 0.017);
+  for (const side of [-1, 1]) {
+    cube(into.bezel, pad, h + 0.024, 0.045, x + side * (w + pad) * 0.5, y, z - 0.010);
+    cube(into.mount, w, 0.014, 0.048, x, y + side * (h + 0.014) * 0.5, z - 0.01);
+    for (const end of [-1, 1]) {
+      cap(into.steel, [x + side * (w / 2 + 0.013), y + end * (h / 2 - 0.013), z + 0.013], [0, 0, 1], 0.004, 6);
+    }
+  }
+  const step = (w - 0.026) / keys;
+  for (let i = 0; i < keys; i += 1) {
+    cube(i % 3 === 0 ? into.warmKey : into.mount, step * 0.53, 0.014, 0.013, x - w * 0.5 + 0.013 + (i + 0.5) * step, y - h / 2 - 0.020, z);
+  }
+}
+
 // The drum's rows of panels, bearings from the floor up the +x wall and over to the top, mirrored
 // down the -x wall: the first a kick panel, then rows of mixed heights.
 function drumRows() {
@@ -386,7 +409,7 @@ function drumRows() {
 // across a bay, each its own depth, one in four with a hood over its top. Left out behind
 // MISSION's housing; made shallow, or left out, where the open inner hatch's leaf stands close.
 // The overhead lamp's diffuser takes the place of the panels over it.
-function liningPanels(faces, edge) {
+function liningPanels(faces, into) {
   const bays = RINGS.slice(1).map((z, i) => [RINGS[i] + RING.wide / 2 + 0.012, z - RING.wide / 2 - 0.012]);
   const [mx, my, mz] = LAYOUT.monitor;
   const lampZ = LAYOUT.lamps.control[1][1];
@@ -394,7 +417,7 @@ function liningPanels(faces, edge) {
   for (const row of drumRows()) {
     for (const [z0, z1] of bays) {
       seed += 1;
-      const n = row.skirt ? 2 : 1 + Math.floor(hash(seed * 3.7) * 3);
+      const n = row.skirt ? 2 : 2 + Math.floor(hash(seed * 3.7) * 2);
       const step = (z1 - z0 + 0.012) / n;
       for (let i = 0; i < n; i += 1) {
         const [za, zb] = [z0 + i * step, z0 + (i + 1) * step - 0.012];
@@ -402,15 +425,26 @@ function liningPanels(faces, edge) {
         if (mid[0] < mx + 0.2 && Math.abs(mid[1] - my) < 0.4 && Math.abs(mid[2] - mz) < 0.45) continue;
         const top = Math.abs((row.a0 + row.a1) / 2 - PI) < 0.2;
         const k = top && lampZ > za && lampZ < zb ? CELL.lamp : row.skirt ? CELL.skirt + ((seed + i) % 4) : Math.floor(hash(seed * 5.3 + i * 1.7) * CELL.amber);
-        const want = row.skirt || k === CELL.lamp ? 0.03 : 0.03 + 0.055 * hash(seed * 13.1 + i);
+        const want = row.skirt || k === CELL.lamp ? 0.03 : 0.045 + 0.121 * hash(seed * 13.1 + i);
         const clears = (d) => [row.a0, row.a1].every((a) => [za, zb].every((z) => leafGap(onDrum(a, R - d, z)) > 0.02));
         const d = [want, 0.04, 0.02, 0.008].find((v) => v <= want && clears(v));
         if (d === undefined) continue;
+        const edge = (seed + i) % 5 === 0 ? into.mount : into.bezel;
         drumPanel(faces, edge, row.a0, row.a1, za, zb, d, k);
-        if (!row.skirt && k !== CELL.lamp && hash(seed * 7.9 + i) > 0.74 && d === want && clears(d + 0.035)) {
+        if (!row.skirt && k !== CELL.lamp && hash(seed * 7.9 + i) > 0.62 && d === want && clears(d + 0.035)) {
           const lip = 0.016;
           const [ha, hb] = row.a0 < PI ? [row.a1 - lip, row.a1] : [row.a0, row.a0 + lip];
-          drumPanel(faces, edge, ha, hb, za, zb, d + 0.035, null);
+          drumPanel(faces, into.mount, ha, hb, za, zb, d + 0.035, null);
+        }
+        if (kindOf(k) === 'switch' && clears(d + 0.024)) {
+          const a = (row.a0 + row.a1) * 0.5;
+          const n = [-Math.sin(a), Math.cos(a), 0];
+          const up = [Math.cos(a), Math.sin(a), 0];
+          for (let j = 1; j <= 3; j += 1) {
+            const screw = onDrum(a + 0.025, R - d + 0.007, za + (zb - za) * j / 4);
+            block(into.mount, add(screw, n, 0.009), [[0, 0, 1], up, n], [0.011, 0.018, 0.01]);
+            rod(into.steel, add(screw, n, 0.015), add(add(screw, n, 0.029), up, j % 2 ? 0.009 : -0.009), 0.004, 5);
+          }
         }
       }
     }
@@ -419,8 +453,8 @@ function liningPanels(faces, edge) {
 
 // The ring frames over the drum, each a deep box section curving from the floor up the wall, over
 // and down the other side; made shallow where the open leaf stands close.
-function ringFrames(edge) {
-  const sides = 34;
+function ringFrames(into) {
+  const sides = 42;
   for (const z of RINGS) {
     const [z0, z1] = [z - RING.wide / 2, z + RING.wide / 2];
     for (let i = 0; i < sides; i += 1) {
@@ -429,9 +463,13 @@ function ringFrames(edge) {
       const d = [RING.deep, 0.05, 0.03].find(clears) ?? 0.015;
       const r = R - d;
       const mid = (a + b) / 2;
-      quad(edge, [onDrum(a, r, z0), onDrum(b, r, z0), onDrum(b, r, z1), onDrum(a, r, z1)], [-Math.sin(mid), Math.cos(mid), 0]);
-      if (z > BANK + 0.1) quad(edge, [onDrum(a, r, z0), onDrum(b, r, z0), onDrum(b, R, z0), onDrum(a, R, z0)], [0, 0, -1]);
-      quad(edge, [onDrum(a, r, z1), onDrum(b, r, z1), onDrum(b, R, z1), onDrum(a, R, z1)], [0, 0, 1]);
+      const inside = [-Math.sin(mid), Math.cos(mid), 0];
+      quad(into.mount, [onDrum(a, r, z0), onDrum(b, r, z0), onDrum(b, r, z1), onDrum(a, r, z1)], inside);
+      if (z > BANK + 0.1) quad(into.bezel, [onDrum(a, r, z0), onDrum(b, r, z0), onDrum(b, R, z0), onDrum(a, R, z0)], [0, 0, -1]);
+      quad(into.bezel, [onDrum(a, r, z1), onDrum(b, r, z1), onDrum(b, R, z1), onDrum(a, R, z1)], [0, 0, 1]);
+      if (d === RING.deep && i % 2 === 0) {
+        cap(into.steel, onDrum(mid, r - 0.004, z), inside, 0.006, 5);
+      }
     }
   }
 }
@@ -493,153 +531,183 @@ function line(pen, [ax, ay], [bx, by], dash = null) {
   pen.setLineDash([]);
 }
 
-// The navigation screen (24, 25): a dashed grid, the ship drawn as a long body with the radiator
-// crossbar across its aft end, the course lines running off it, labelled boxes down the right.
-// Homeward, the course to Sol drawn bright; a press of COURSE rings the screen in amber.
-function navFace(pen, w, h, { homeward = false, flash = false } = {}) {
-  titled(pen, w, h, '');
-  caption(pen, 'NAV  HM.01', w * 0.05, h * 0.1, w * 0.4, h * 0.05);
-  pen.strokeStyle = SCREEN.dim;
-  pen.lineWidth = Math.max(1, h * 0.004);
-  for (const fx of [0.25, 0.5, 0.75]) line(pen, [w * fx, h * 0.14], [w * fx, h * 0.86], [h * 0.015, h * 0.015]);
-  for (const fy of [0.3, 0.55, 0.8]) line(pen, [w * 0.05, h * fy], [w * 0.78, h * fy], [h * 0.015, h * 0.015]);
-  pen.strokeStyle = SCREEN.amber;
-  pen.lineWidth = Math.max(2, h * 0.006);
-  line(pen, [w * 0.06, h * 0.84], [w * 0.62, h * 0.35], [h * 0.02, h * 0.012]);
-  line(pen, [w * 0.62, h * 0.35], [w * 0.8, h * 0.12], [h * 0.02, h * 0.012]);
-  pen.save();
-  pen.translate(w * 0.42, h * 0.55);
-  pen.rotate(-0.62);
-  const [L, T] = [w * 0.42, h * 0.075];
-  pen.strokeStyle = SCREEN.green;
-  pen.lineWidth = Math.max(2, h * 0.006);
-  pen.strokeRect(-L * 0.3, -T / 2, L * 0.72, T);
-  for (const k of [-0.22, 0.22]) line(pen, [-L * 0.3, k * T], [L * 0.42, k * T]);
-  for (const k of [-0.05, 0.12, 0.28]) line(pen, [L * k, -T / 2], [L * k, T / 2]);
-  pen.strokeRect(L * 0.42, -T * 0.28, L * 0.14, T * 0.56);
-  pen.beginPath();
-  pen.moveTo(-L * 0.3, -T / 2);
-  pen.lineTo(-L * 0.42, -T * 0.18);
-  pen.lineTo(-L * 0.42, T * 0.18);
-  pen.lineTo(-L * 0.3, T / 2);
-  pen.stroke();
-  pen.strokeRect(-L * 0.47, -L * 0.36, L * 0.05, L * 0.72);
-  for (let k = -3; k <= 3; k += 1) line(pen, [-L * 0.47, k * L * 0.1], [-L * 0.42, k * L * 0.1]);
-  pen.restore();
-  if (homeward) {
-    pen.strokeStyle = SCREEN.amber;
-    pen.lineWidth = Math.max(3, h * 0.01);
-    line(pen, [w * 0.3, h * 0.66], [w * 0.1, h * 0.24]);
-    caption(pen, 'SOL', w * 0.1, h * 0.21, w * 0.15, h * 0.07, SCREEN.amber);
-  }
-  pen.strokeStyle = SCREEN.green;
-  pen.lineWidth = Math.max(1, h * 0.004);
-  ['A1', 'B2', '200.0', 'R 4.1'].forEach((label, i) => {
-    const [bx, by, bw, bh] = [w * 0.82, h * (0.3 + i * 0.11), w * 0.14, h * 0.075];
-    pen.strokeRect(bx, by, bw, bh);
-    text(pen, label, bx + bw / 2, by + bh / 2, { font: fitFont(pen, label, bw * 0.8, Math.round(bh * 0.7), MONO, 600), color: SCREEN.green, align: 'center', base: 'middle' });
-  });
-  for (let i = 0; i <= 12; i += 1) line(pen, [w * (0.06 + i * 0.06), h * 0.9], [w * (0.06 + i * 0.06), h * (i % 3 ? 0.88 : 0.86)]);
-  caption(pen, homeward ? 'COURSE  SOL' : 'COURSE  TAU CETI', w * 0.06, h * 0.95, w * 0.6, h * 0.05, homeward ? SCREEN.amber : SCREEN.green);
-  if (flash) {
-    pen.strokeStyle = SCREEN.amber;
-    pen.lineWidth = Math.max(3, h * 0.014);
-    pen.strokeRect(h * 0.02, h * 0.02, w - h * 0.04, h * 0.96);
-  }
-}
+const TRACE = '#D2DEC6';
+const DATA = '#A3B699';
 
-// The screen of curved scales (25): arcs ticked round a centre off the screen's left, needles out
-// from it, red limit lines, small lit keys down the left edge.
-function scalesFace(pen, w, h) {
-  titled(pen, w, h, '');
-  const [cx, cy] = [-w * 0.3, h * 0.52];
-  pen.strokeStyle = SCREEN.green;
-  pen.lineWidth = Math.max(2, h * 0.006);
-  for (const r of [w * 1.05, w * 1.2]) {
-    pen.beginPath();
-    pen.arc(cx, cy, r, -0.5, 0.5);
-    pen.stroke();
-    for (let i = -9; i <= 9; i += 1) {
-      const t = i * 0.05;
-      const r2 = r - (i % 3 === 0 ? h * 0.05 : h * 0.025);
-      line(pen, [cx + r * Math.cos(t), cy + r * Math.sin(t)], [cx + r2 * Math.cos(t), cy + r2 * Math.sin(t)]);
-    }
-  }
-  pen.strokeStyle = SCREEN.white;
-  pen.lineWidth = Math.max(2, h * 0.005);
-  for (const t of [-0.3, 0.04, 0.27]) line(pen, [cx + w * 0.45 * Math.cos(t), cy + w * 0.45 * Math.sin(t)], [cx + w * 1.18 * Math.cos(t), cy + w * 1.18 * Math.sin(t)]);
-  pen.strokeStyle = SCREEN.red;
-  for (const t of [-0.12, 0.18]) line(pen, [cx + w * 0.7 * Math.cos(t), cy + w * 0.7 * Math.sin(t)], [cx + w * 0.98 * Math.cos(t), cy + w * 0.98 * Math.sin(t)], [h * 0.02, h * 0.01]);
-  [SCREEN.green, SCREEN.amber, SCREEN.green, SCREEN.red, SCREEN.amber, SCREEN.green].forEach((colour, i) => {
-    pen.fillStyle = colour;
-    pen.fillRect(w * 0.05, h * (0.18 + i * 0.11), w * 0.07, h * 0.06);
-  });
-  caption(pen, 'ATT', w * 0.15, h * 0.1, w * 0.2, h * 0.05);
-  caption(pen, 'TRIM  0.42', w * 0.15, h * 0.93, w * 0.4, h * 0.05);
-}
-
-// The READY panel (26): white boxed keys and words on black, READY lit.
-function readyFace(pen, w, h) {
-  pen.fillStyle = '#050607';
+function plotGlass(pen, w, h, green) {
+  const wash = pen.createLinearGradient(0, 0, w * 0.35, h);
+  wash.addColorStop(0, green ? '#172320' : '#101618');
+  wash.addColorStop(0.72, green ? '#29392D' : '#172120');
+  wash.addColorStop(1, green ? '#394932' : '#222B23');
+  pen.fillStyle = wash;
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#E8EEF0';
-  pen.lineWidth = Math.max(1, h * 0.006);
-  const box = (x0, y0, x1, y1, words, lit = false) => {
-    pen.strokeRect(w * x0, h * y0, w * (x1 - x0), h * (y1 - y0));
-    if (lit) {
-      pen.fillStyle = '#E8EEF0';
-      pen.fillRect(w * x0 + 3, h * y0 + 3, w * (x1 - x0) - 6, h * (y1 - y0) - 6);
-    }
-    text(pen, words, (w * (x0 + x1)) / 2, (h * (y0 + y1)) / 2, { font: fitFont(pen, words, w * (x1 - x0) * 0.84, Math.round(h * (y1 - y0) * 0.62), MONO, 700), color: lit ? '#050607' : '#E8EEF0', align: 'center', base: 'middle' });
-  };
-  box(0.05, 0.05, 0.46, 0.15, 'AVIONICS');
-  box(0.54, 0.04, 0.95, 0.19, 'READY', true);
-  box(0.05, 0.24, 0.3, 0.34, 'OFF');
-  box(0.36, 0.24, 0.61, 0.34, 'OFF');
-  box(0.67, 0.24, 0.95, 0.34, 'A1');
-  box(0.05, 0.42, 0.42, 0.52, 'THRUST');
-  box(0.5, 0.42, 0.95, 0.52, '+100 S');
-  box(0.05, 0.6, 0.3, 0.7, 'B1');
-  box(0.36, 0.6, 0.61, 0.7, 'C1');
-  box(0.67, 0.6, 0.95, 0.7, 'ON');
-  box(0.05, 0.78, 0.42, 0.88, 'FLOW');
-  pen.fillStyle = '#9AA4A8';
-  for (let j = 0; j < 3; j += 1) pen.fillRect(w * 0.5, h * (0.79 + j * 0.04), w * (0.3 + 0.1 * hash(j)), Math.max(2, h * 0.015));
+  pen.fillStyle = 'rgba(0,0,0,0.08)';
+  for (let y = 2; y < h; y += 4) pen.fillRect(0, y, w, 1);
 }
 
-// The range chart (26), where the Beetles run: lines closing on a point at its left, the range arc at
-// its right, ALERT at the arc's ends; down the left the four Beetles and their states; a dot running
-// off the chart for the one launched; "HAIL MARY", the date and the time in its corner.
-const STATE_INK = { STOWED: SCREEN.dim, LOADED: SCREEN.amber, LAUNCH: SCREEN.green, AWAY: SCREEN.cyan };
-function rangeFace(pen, w, h, { states = BEETLES.map(() => 'STOWED'), dot = null } = {}) {
-  titled(pen, w, h, '');
-  const ink = SCREEN.caption;
-  caption(pen, 'RANGE', w * 0.05, h * 0.11, w * 0.25, h * 0.06);
-  caption(pen, 'HAIL MARY', w * 0.95, h * 0.1, w * 0.4, h * 0.065, ink, 'right');
-  caption(pen, '21 03 2032  22H 15M', w * 0.95, h * 0.165, w * 0.45, h * 0.045, SCREEN.dim, 'right');
-  const [ox, oy, r] = [w * 0.34, h * 0.58, w * 0.56];
-  pen.strokeStyle = ink;
-  pen.lineWidth = Math.max(1, h * 0.005);
+function traceHull(pen, size) {
+  const path = (points, close = false) => {
+    pen.beginPath();
+    for (const [x, y] of points) pen.lineTo(x * size, y * size);
+    if (close) pen.closePath();
+    pen.stroke();
+  };
+  pen.strokeStyle = TRACE;
+  pen.lineWidth = Math.max(1, size * 0.011);
+  for (const side of [-1, 1]) {
+    const y = (v) => v * side;
+    path([[-0.46, y(0.03)], [-0.32, y(0.105)], [-0.19, y(0.143)], [0.39, y(0.143)], [0.44, y(0.119)], [0.44, y(0.055)], [0.38, y(0.041)], [-0.2, y(0.04)], [-0.34, y(0.024)], [-0.46, y(0.014)]], true);
+    path([[-0.45, y(0.027)], [-0.29, y(0.071)], [-0.15, y(0.102)], [0.43, y(0.102)]]);
+    for (const x of [-0.21, -0.13, -0.045, 0.06, 0.22, 0.34, 0.40]) {
+      path([[x, y(0.043)], [x + 0.012, y(0.098)], [x, y(0.141)]]);
+    }
+    path([[-0.36, y(0.067)], [-0.36, y(0.81)], [-0.29, y(0.81)], [-0.29, y(0.086)]], true);
+    pen.lineWidth = Math.max(1, size * 0.004);
+    for (let j = 2; j <= 19; j += 1) path([[-0.36, y(j * 0.041)], [-0.29, y(j * 0.041)]]);
+    path([[-0.325, y(0.089)], [-0.325, y(0.81)]]);
+    pen.lineWidth = Math.max(1, size * 0.011);
+  }
+  path([[-0.48, -0.011], [0.46, -0.031], [0.48, -0.018], [0.48, 0.018], [0.46, 0.031], [-0.48, 0.011]], true);
+  for (const x of [-0.10, 0.02, 0.11, 0.18, 0.28, 0.38]) path([[x, -0.025], [x, 0.025]]);
+}
+
+// NAVIGATION, with the pale hull profile and the radiator crossbar in its own plotting grid.
+function navFace(pen, w, h, { homeward = false, flash = false, green = false } = {}) {
+  plotGlass(pen, w, h, green);
+  const x0 = w * 0.15, x1 = w * 0.88, y0 = h * 0.055, y1 = h * 0.91;
+  pen.strokeStyle = DATA;
+  pen.lineWidth = Math.max(1, h * 0.004);
+  pen.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  for (let i = 0; i <= 40; i += 1) {
+    const x = x0 + (x1 - x0) * i / 40, tick = h * (i % 5 === 0 ? 0.021 : 0.009);
+    line(pen, [x, y0], [x, y0 + tick]);
+    line(pen, [x, y1], [x, y1 - tick]);
+  }
+  for (const fx of [0.32, 0.51, 0.70]) line(pen, [w * fx, y0], [w * fx, y1], [h * 0.009, h * 0.009]);
+  for (const fy of [0.23, 0.47, 0.77]) line(pen, [x0, h * fy], [x1, h * fy], [h * 0.009, h * 0.009]);
+  const target = homeward ? [w * 0.23, h * 0.19] : [w * 0.83, h * 0.11];
+  pen.strokeStyle = '#D8CF73';
+  line(pen, [w * 0.20, h * 0.84], target, [h * 0.009, h * 0.013]);
+  line(pen, [x0, h * 0.69], [x1, h * 0.69], [h * 0.014, h * 0.009]);
   pen.beginPath();
-  pen.arc(ox, oy, r, -0.5, 0.5);
+  pen.arc(...target, h * 0.014, 0, TAU);
   pen.stroke();
-  for (const t of [-0.4, -0.2, 0, 0.2, 0.4]) line(pen, [ox, oy], [ox + r * Math.cos(t), oy + r * Math.sin(t)], t ? [h * 0.012, h * 0.01] : null);
-  for (let k = 1; k < 5; k += 1) line(pen, [ox + (r * k) / 5, oy - h * 0.015], [ox + (r * k) / 5, oy + h * 0.015]);
-  caption(pen, 'ALERT', w * 0.8, h * 0.26, w * 0.16, h * 0.045, SCREEN.amber, 'right');
-  caption(pen, 'ALERT', w * 0.8, h * 0.94, w * 0.16, h * 0.045, SCREEN.amber, 'right');
-  BEETLES.forEach((name, i) => {
-    const y = h * (0.32 + i * 0.16);
-    caption(pen, name, w * 0.05, y, w * 0.24, h * 0.06, ink);
-    caption(pen, states[i], w * 0.05, y + h * 0.065, w * 0.24, h * 0.05, STATE_INK[states[i]] ?? SCREEN.dim);
+
+  pen.save();
+  pen.translate(w * 0.51, h * 0.49);
+  pen.rotate(-0.13);
+  traceHull(pen, w * 0.42);
+  pen.restore();
+
+  caption(pen, 'NAVIGATION', w * 0.18, h * 0.124, w * 0.24, h * 0.035, TRACE);
+  caption(pen, 'HM.01', w * 0.18, h * 0.16, w * 0.12, h * 0.026, DATA);
+  caption(pen, '154.0187', w * 0.83, h * 0.44, w * 0.14, h * 0.027, TRACE, 'right');
+  caption(pen, '45.3321', w * 0.83, h * 0.51, w * 0.14, h * 0.027, DATA, 'right');
+  caption(pen, 'NOM', w * 0.32, h * 0.823, w * 0.13, h * 0.027, TRACE);
+  for (const [i, label] of ['8.11', '21.6', '48.0', '72.8'].entries()) {
+    pen.strokeStyle = DATA;
+    pen.strokeRect(w * 0.035, h * (0.38 + i * 0.065), w * 0.088, h * 0.042);
+    caption(pen, label, w * 0.08, h * (0.413 + i * 0.065), w * 0.073, h * 0.025, TRACE, 'center');
+  }
+  for (const [i, label] of ['RCS', 'MAN', 'AUTO', 'ABORT'].entries()) {
+    const y = h * (0.39 + i * 0.086);
+    pen.fillStyle = i === 3 ? '#A83C22' : '#515E53';
+    pen.fillRect(w * 0.903, y, w * 0.073, h * 0.05);
+    caption(pen, label, w * 0.94, y + h * 0.035, w * 0.066, h * 0.024, TRACE, 'center');
+  }
+  pen.strokeStyle = flash ? SCREEN.amber : DATA;
+  pen.strokeRect(w * 0.15, h * 0.926, w * 0.73, h * 0.053);
+  caption(pen, homeward ? 'COURSE   SOL / HOME' : 'COURSE   TAU CETI      0.920 C', w * 0.165, h * 0.964, w * 0.69, h * 0.027, homeward ? SCREEN.amber : TRACE);
+}
+
+// The three attitude traces against the graduated range arc.
+function scalesFace(pen, w, h, green = false) {
+  plotGlass(pen, w, h, green);
+  const y0 = h * 0.09, y1 = h * 0.88, cy = (y0 + y1) * 0.5, x0 = w * 0.225;
+  const arcX = (y) => w * (0.92 - 0.115 * ((y - cy) / (cy - y0)) ** 2);
+  pen.strokeStyle = DATA;
+  pen.lineWidth = Math.max(1, h * 0.005);
+  for (const x of [x0, w * 0.42, w * 0.60, w * 0.77]) line(pen, [x, y0], [x, y1], x === x0 ? null : [h * 0.012, h * 0.009]);
+  for (const y of [h * 0.33, h * 0.63]) line(pen, [x0, y], [arcX(y), y], [h * 0.013, h * 0.012]);
+  pen.strokeStyle = TRACE;
+  pen.beginPath();
+  pen.moveTo(arcX(y0), y0);
+  pen.quadraticCurveTo(w * 1.035, cy, arcX(y1), y1);
+  pen.stroke();
+  for (let i = 0; i <= 16; i += 1) {
+    const y = y0 + (y1 - y0) * i / 16, x = arcX(y);
+    line(pen, [x, y], [x - w * (i % 4 === 0 ? 0.035 : 0.017), y]);
+  }
+  for (const [a, b, label] of [[0.36, 0.19, 'ALERT'], [0.482, 0.47, 'NOM'], [0.59, 0.76, 'ALERT']]) {
+    line(pen, [x0, h * a], [arcX(h * b) - w * 0.035, h * b]);
+    caption(pen, label, w * 0.76, h * (b - 0.017), w * 0.13, h * 0.047, TRACE, 'right');
+  }
+  pen.beginPath();
+  pen.arc(w * 0.53, cy, h * 0.027, 0, TAU);
+  pen.stroke();
+  for (const [i, label] of ['ATT', 'TRIM', 'RCS', 'HOLD', 'CTRL', 'ABORT'].entries()) {
+    const y = h * (0.15 + i * 0.11);
+    pen.fillStyle = ['#839083', '#333D33', '#A39A38', '#516956', '#56624C', '#932C20'][i];
+    pen.fillRect(w * 0.045, y, w * 0.13, h * 0.078);
+    caption(pen, label, w * 0.11, y + h * 0.057, w * 0.106, h * 0.037, TRACE, 'center');
+  }
+  caption(pen, 'RANGE / ATTITUDE        0.42', x0, h * 0.963, w * 0.69, h * 0.048, TRACE);
+}
+
+// The avionics and thrust checklist above RANGE (26).
+function readyFace(pen, w, h, green = false) {
+  plotGlass(pen, w, h, green);
+  pen.strokeStyle = TRACE;
+  pen.lineWidth = Math.max(1, h * 0.007);
+  const box = (x, y, bw, bh, words, fill) => {
+    if (fill) {
+      pen.fillStyle = fill;
+      pen.fillRect(w * x, h * y, w * bw, h * bh);
+    }
+    pen.strokeRect(w * x, h * y, w * bw, h * bh);
+    caption(pen, words, w * (x + bw * 0.5), h * (y + bh * 0.68), w * bw * 0.88, h * bh * 0.59, TRACE, 'center');
+  };
+  box(0.025, 0.035, 0.95, 0.93, '');
+  box(0.053, 0.075, 0.36, 0.11, 'AVIONICS');
+  box(0.53, 0.075, 0.39, 0.13, 'READY');
+  box(0.062, 0.245, 0.226, 0.112, 'THRUST', '#444A40');
+  box(0.313, 0.245, 0.12, 0.112, 'CUT OFF');
+  box(0.062, 0.402, 0.226, 0.085, 'DRIVE SYNC', '#414B42');
+  box(0.313, 0.385, 0.12, 0.15, 'A');
+  box(0.062, 0.56, 0.226, 0.125, '+ 100.0');
+  box(0.062, 0.685, 0.226, 0.075, 'FLOW', '#414B42');
+  box(0.062, 0.825, 0.196, 0.095, 'RESET');
+  for (const [i, letter] of ['A', 'B', 'C'].entries()) {
+    const x = 0.515 + i * 0.145;
+    box(x, 0.245, 0.125, 0.096, 'OFF');
+    box(x, 0.385, 0.125, 0.13, `100% ${letter}`, '#29342D');
+    box(x, 0.548, 0.125, 0.104, 'ON', '#525A52');
+    box(x, 0.684, 0.125, 0.073, 'SYNC');
+  }
+  box(0.60, 0.819, 0.27, 0.101, 'SHUT DOWN');
+  caption(pen, 'THRUSTER STATUS', w * 0.32, h * 0.613, w * 0.17, h * 0.032, TRACE);
+  caption(pen, 'A / B / C   SYNC', w * 0.32, h * 0.688, w * 0.17, h * 0.032, TRACE);
+}
+
+// The four live launch statuses and the run over the separate range plot.
+const STATE_INK = { STOWED: DATA, LOADED: SCREEN.amber, LAUNCH: SCREEN.green, AWAY: SCREEN.cyan };
+function rangeFace(pen, w, h, { states = BEETLES.map(() => 'STOWED'), dot = null, green = false } = {}) {
+  scalesFace(pen, w, h, green);
+  pen.fillStyle = '#151E1B';
+  pen.fillRect(w * 0.035, h * 0.12, w * 0.161, h * 0.77);
+  caption(pen, 'BEETLES', w * 0.05, h * 0.205, w * 0.13, h * 0.045, TRACE);
+  states.forEach((state, i) => {
+    const y = h * (0.32 + i * 0.155);
+    caption(pen, `0${i + 1}`, w * 0.05, y, w * 0.115, h * 0.043, TRACE);
+    caption(pen, state, w * 0.05, y + h * 0.062, w * 0.13, h * 0.045, STATE_INK[state]);
   });
   if (dot !== null) {
-    const x = ox + dot * w * 0.7;
+    const end = Math.min(w * 0.95, w * (0.23 + 0.72 * dot));
     pen.strokeStyle = SCREEN.green;
-    pen.lineWidth = Math.max(2, h * 0.008);
-    line(pen, [ox, oy], [Math.min(w, x), oy]);
+    line(pen, [w * 0.225, h * 0.485], [end, h * 0.485]);
     pen.fillStyle = SCREEN.green;
     pen.beginPath();
-    pen.arc(x, oy, h * 0.025, 0, TAU);
+    pen.arc(end, h * 0.485, h * 0.023, 0, TAU);
     pen.fill();
   }
 }
@@ -696,28 +764,23 @@ function fugeFace(pen, w, h, { k = 0, turn = 0, word = 'LOCKED', warn = false } 
 
 // The two POWER TRANSFER panels (26), side by side: each a caption over two rows of round buttons
 // ringed in white light. `buttonAt` is a button's middle, as fractions of the panel across and down.
-const POWER = { w: 0.46, h: 0.3, rows: LAYOUT.power.rows, cols: 5 };
-const buttonAt = (half, row, col) => [half + 0.06 + col * 0.095, 0.44 + row * 0.33];
+const POWER = { w: 0.96, h: 0.21, rows: LAYOUT.power.rows, cols: 6 };
+const buttonAt = (half, row, col) => [half + 0.065 + col * 0.074, 0.40 + row * 0.34];
 function powerFace(pen, w, h) {
   pen.fillStyle = '#08090A';
   pen.fillRect(0, 0, w, h);
   for (const half of [0, 0.5]) {
     const [x0, pw] = [w * (half + 0.015), w * 0.47];
-    pen.strokeStyle = '#6A7076';
+    pen.strokeStyle = '#6C786A';
     pen.lineWidth = Math.max(1, h * 0.01);
     pen.strokeRect(x0, h * 0.03, pw, h * 0.94);
-    pen.fillStyle = '#1C2024';
-    pen.fillRect(x0 + 3, h * 0.05, pw - 6, h * 0.16);
-    text(pen, 'POWER TRANSFER', x0 + pw / 2, h * 0.13, { font: fitFont(pen, 'POWER TRANSFER', pw * 0.86, Math.round(h * 0.11), MONO, 700), color: '#F2F2EE', align: 'center', base: 'middle' });
+    caption(pen, 'POWER TRANSFER', x0 + pw / 2, h * 0.143, pw * 0.82, h * 0.098, '#F2E6CE', 'center');
+    pen.strokeStyle = '#ABA991';
+    line(pen, [x0 + 4, h * 0.57], [x0 + pw - 4, h * 0.57]);
     for (let row = 0; row < POWER.rows; row += 1) {
       for (let col = 0; col < POWER.cols; col += 1) {
         const [u, v] = buttonAt(half, row, col);
-        const r = Math.min(w * 0.04, h * 0.12);
-        pen.strokeStyle = '#F4F6F2';
-        pen.lineWidth = r * 0.38;
-        pen.beginPath();
-        pen.arc(u * w, v * h, r, 0, TAU);
-        pen.stroke();
+        caption(pen, String(row * POWER.cols + col + 1).padStart(2, '0'), u * w, (v + 0.15) * h, w * 0.034, h * 0.061, '#F2E6CE', 'center');
       }
     }
   }
@@ -767,6 +830,28 @@ function portFace(pen, w, h, { orbit = false } = {}) {
   pen.stroke();
 }
 
+function cameraFace(pen, w, h, [label, channel]) {
+  pen.fillStyle = 'rgba(8,11,10,0.85)';
+  pen.fillRect(0, 0, w, h * 0.12);
+  pen.fillRect(0, h * 0.79, w, h * 0.21);
+  const amber = '#DCB581';
+  pen.strokeStyle = 'rgba(216,174,114,0.68)';
+  pen.lineWidth = Math.max(1, h * 0.005);
+  pen.strokeRect(w * 0.035, h * 0.125, w * 0.93, h * 0.65);
+  for (const [x, direction] of [[0.064, 1], [0.936, -1]]) {
+    for (const [y, rise] of [[0.18, 1], [0.72, -1]]) {
+      line(pen, [w * x, h * (y + 0.042 * rise)], [w * x, h * y]);
+      line(pen, [w * x, h * y], [w * (x + direction * 0.039), h * y]);
+    }
+  }
+  caption(pen, label, w * 0.045, h * 0.087, w * 0.55, h * 0.058, TRACE);
+  caption(pen, channel, w * 0.955, h * 0.087, w * 0.22, h * 0.058, amber, 'right');
+  caption(pen, 'HAIL MARY   /   EXT CAMERA', w * 0.04, h * 0.87, w * 0.65, h * 0.05, amber);
+  caption(pen, '21 03 2032   22H 19M 08S', w * 0.04, h * 0.956, w * 0.62, h * 0.05, TRACE);
+  caption(pen, 'REC', w * 0.96, h * 0.87, w * 0.16, h * 0.05, '#F57958', 'right');
+  caption(pen, 'LINK  01', w * 0.96, h * 0.956, w * 0.23, h * 0.05, amber, 'right');
+}
+
 // A plane that shows a picture of the ship's cameras (world/outside.js), facing +z tipped back by
 // `tilt`, and the camera's lettering laid over it.
 function camera(zone, w, h, at, name, tilt, words) {
@@ -777,7 +862,7 @@ function camera(zone, w, h, at, name, tilt, words) {
   made.name = name;
   zone.add(made);
   const [x, y, z] = add(at, [0, Math.sin(tilt), Math.cos(tilt)], 0.005);
-  sign(zone, w, h, overlay(...words), { x, y, z, rx: -tilt, ppm: 900, transparent: true, fog: false });
+  sign(zone, w, h, (pen, pw, ph) => cameraFace(pen, pw, ph, words), { x, y, z, rx: -tilt, ppm: 900, transparent: true, fog: false });
   return made;
 }
 
@@ -788,71 +873,182 @@ function camera(zone, w, h, at, name, tilt, words) {
 // A box from a to b, `wide` across x and `thick` across the rest: a link of the chair's mount, an arm.
 function link(into, a, b, wide, thick) {
   const u = unit(sub(b, a));
-  const w = [1, 0, 0];
-  block(into, add(a, sub(b, a), 0.5), [u, cross(w, u), w], [Math.hypot(...sub(b, a)) / 2, thick / 2, wide / 2]);
+  const v = unit(cross(Math.abs(u[0]) < 0.95 ? RIGHT : UP, u));
+  const w = cross(u, v);
+  block(into, add(a, sub(b, a), 0.5), [u, v, w], [Math.hypot(...sub(b, a)) / 2, thick / 2, wide / 2]);
 }
 
-// The pilot's chair (21, 22): a base plate on the floor, an articulated scissor mount of grey links
-// on pins with the tilt ram between them, the carriage, the dark seat with its bolsters, the high
-// back reclined with its wings and headrest, the orange harness, the left armrest and on the right
-// the arm that carries the stick. All inside the plan's chair block.
-function chair(into, [cx, , cz]) {
-  const z = cz - 0.1;
-  cube(into.dark, 0.48, 0.04, 0.58, cx, Y + 0.02, z - 0.02);
-  for (const s of [-1, 1]) {
-    link(into.rib, [cx + s * 0.17, Y + 0.06, z - 0.27], [cx + s * 0.17, Y + 0.42, z + 0.22], 0.03, 0.09);
-    link(into.rib, [cx + s * 0.21, Y + 0.06, z + 0.22], [cx + s * 0.21, Y + 0.42, z - 0.24], 0.03, 0.09);
-    for (const [pz, py] of [[z - 0.27, Y + 0.06], [z + 0.22, Y + 0.06], [z + 0.22, Y + 0.42], [z - 0.24, Y + 0.42]]) rod(into.steel, [cx + s * 0.24, py, pz], [cx + s * 0.14, py, pz], 0.022, 6);
+// Thick pads with chamfered corners and a second rounded shoulder leading into each face.
+function cushion(into, c, axes, [width, height, depth], bevel) {
+  const [right, up, front] = axes;
+  const ring = (w, h, z) => {
+    const cut = Math.min(bevel, w * 0.3, h * 0.3);
+    return [[-w + cut, -h], [w - cut, -h], [w, -h + cut], [w, h - cut], [w - cut, h], [-w + cut, h], [-w, h - cut], [-w, -h + cut]]
+      .map(([x, y]) => add(add(add(c, right, x), up, y), front, z));
+  };
+  const rings = [
+    ring(width - bevel, height - bevel, -depth),
+    ring(width, height, -depth + bevel),
+    ring(width, height, depth - bevel),
+    ring(width - bevel, height - bevel, depth),
+  ];
+  for (let j = 0; j < rings.length - 1; j += 1) {
+    for (let i = 0; i < 8; i += 1) {
+      const next = (i + 1) % 8;
+      const corners = [rings[j][i], rings[j][next], rings[j + 1][next], rings[j + 1][i]];
+      const middle = add(corners[0], sub(corners[2], corners[0]), 0.5);
+      quad(into, corners, sub(middle, c));
+    }
   }
-  rod(into.steel, [cx - 0.25, Y + 0.24, z - 0.02], [cx + 0.25, Y + 0.24, z - 0.02], 0.028, 8);
-  rod(into.dark, [cx, Y + 0.05, z - 0.2], [cx, Y + 0.3, z + 0.08], 0.034, 8);
-  rod(into.steel, [cx, Y + 0.3, z + 0.08], [cx, Y + 0.42, z + 0.16], 0.02, 6);
-  cube(into.dark, 0.46, 0.05, 0.5, cx, Y + 0.45, z);
+  for (const [face, sign] of [[rings[0], -1], [rings[3], 1]]) {
+    for (let i = 1; i < 7; i += 1) triangle(into, face[0], face[i], face[i + 1], front.map((v) => v * sign));
+  }
+}
 
-  // The seat, its front a little higher than its back.
-  const up = unit([0, 1, 0.12]);
-  const fore = unit([0, -0.12, 1]);
-  block(into.seat, [cx, Y + 0.52, z], [[1, 0, 0], up, fore], [0.25, 0.05, 0.26]);
-  for (const s of [-1, 1]) block(into.seat, [cx + s * 0.22, Y + 0.59, z], [[1, 0, 0], up, fore], [0.04, 0.05, 0.24]);
+function triangle(into, a, b, c, facing) {
+  const n = unit(cross(sub(b, a), sub(c, a)));
+  const out = dot(n, facing) >= 0;
+  for (const p of out ? [a, b, c] : [a, c, b]) {
+    into.position.push(...p);
+    into.normal.push(...n.map((v) => out ? v : -v));
+    into.uv.push(0, 0);
+  }
+}
 
-  // The back, reclined, its wings and headrest.
+// Cast side plate, with real cut-outs and a different material on its cut edges.
+function tiltPlate(into, x, outline, holes, half) {
+  const uv = (rows) => rows.map(([z, y]) => new THREE.Vector2(z, y));
+  const p = (xx, [z, y]) => [xx, Y + y, z];
+  const all = [...outline, ...holes.flat()];
+  const faces = THREE.ShapeUtils.triangulateShape(uv(outline), holes.map(uv));
+  for (const side of [-1, 1]) {
+    for (const [i, j, k] of faces) {
+      const edge = x + side * half;
+      triangle(into.mount, p(edge, all[i]), p(edge, all[j]), p(edge, all[k]), [side, 0, 0]);
+    }
+  }
+  for (const loop of [outline, ...holes]) {
+    for (let i = 0; i < loop.length; i += 1) {
+      const a = loop[i], b = loop[(i + 1) % loop.length];
+      const n = loop === outline ? 1 : -1;
+      quad(into.steel, [p(x - half, a), p(x + half, a), p(x + half, b), p(x - half, b)], [0, n * (b[0] - a[0]), n * (a[1] - b[1])]);
+    }
+  }
+}
+
+function harness(into, path, width) {
+  for (let i = 1; i < path.length; i += 1) {
+    const a = path[i - 1], b = path[i];
+    const along = unit(sub(b, a));
+    const normal = unit(cross(along, RIGHT));
+    const across = cross(normal, along);
+    const center = add(a, sub(b, a), 0.5);
+    const length = Math.hypot(...sub(b, a)) * 0.5 + 0.004;
+    block(into.orange, center, [across, along, normal], [width * 0.5, length, 0.008]);
+    for (const side of [-1, 1]) {
+      const seam = add(add(center, across, side * width * 0.42), normal, 0.008);
+      block(into.webEdge, seam, [across, along, normal], [0.002, length, 0.002]);
+    }
+  }
+}
+
+function chair(into, [cx, , cz]) {
+  const z = cz - 0.10;
+  cube(into.dark, 0.53, 0.048, 0.68, cx, Y + 0.026, z);
+  const profile = (points) => points.map(([depth, height]) => [z + depth, height]);
+  for (const s of [-1, 1]) {
+    const x = cx + s * 0.205;
+    const fore = profile([[-0.32, 0.084], [-0.26, 0.045], [0.26, 0.05], [0.3, 0.13], [0.12, 0.32], [-0.16, 0.47], [-0.29, 0.4], [-0.12, 0.23]]);
+    const web = profile([[-0.23, 0.115], [-0.08, 0.16], [-0.18, 0.34], [-0.12, 0.36], [0.18, 0.15], [0.18, 0.11]]);
+    tiltPlate(into, x, fore, [web], 0.023);
+
+    const back = profile([[-0.2, 0.38], [0.14, 0.10], [0.26, 0.11], [0.246, 0.22], [0.08, 0.35], [-0.19, 0.47]]);
+    const slot = profile([[-0.083, 0.374], [0.164, 0.156], [0.179, 0.19], [0.04, 0.31]]);
+    tiltPlate(into, x + s * 0.053, back, [slot], 0.017);
+    for (const [depth, y, r] of [[-0.25, 0.105, 0.034], [0.235, 0.105, 0.03], [0.085, 0.30, 0.038], [-0.19, 0.413, 0.033]]) {
+      const tip = [x + s * 0.075, Y + y, z + depth];
+      rod(into.steel, [x - s * 0.03, tip[1], tip[2]], tip, r, 12);
+      cap(into.steel, tip, [s, 0, 0], r, 12);
+      cap(into.dark, add(tip, RIGHT, s * 0.001), [s, 0, 0], r * 0.45, 8);
+    }
+    cube(into.steel, 0.06, 0.036, 0.63, x, Y + 0.059, z);
+  }
+  for (const x of [cx - 0.083, cx + 0.083]) {
+    const foot = [x, Y + 0.08, z - 0.23];
+    const sleeve = [x, Y + 0.237, z - 0.03];
+    const pin = [x, Y + 0.453, z + 0.239];
+    rod(into.mount, foot, sleeve, 0.037, 12);
+    rod(into.steel, sleeve, pin, 0.018, 10);
+  }
+  cube(into.mount, 0.51, 0.065, 0.53, cx, Y + 0.466, z);
+
+  const up = unit([0, 1, 0.13]);
+  const heel = unit([0, -0.13, 1]);
+  const seatAxes = [RIGHT, heel, up];
+  cushion(into.seat, [cx, Y + 0.535, z - 0.022], seatAxes, [0.221, 0.252, 0.058], 0.024);
+  for (const s of [-1, 1]) {
+    cushion(into.seat, [cx + s * 0.21, Y + 0.582, z], seatAxes, [0.043, 0.229, 0.056], 0.018);
+    const edge = [cx + s * 0.225, Y + 0.636, z];
+    rod(into.seam, add(edge, heel, -0.185), add(edge, heel, 0.185), 0.0038, 5);
+  }
+
   const lean = 0.18;
   const rise = [0, Math.cos(lean), Math.sin(lean)];
   const front = [0, Math.sin(lean), -Math.cos(lean)];
-  const foot = [cx, Y + 0.54, cz + 0.15];
-  const along = (t, out = 0) => add(add(foot, rise, t), front, out);
-  const axes = [[1, 0, 0], rise, front];
-  block(into.seat, along(0.41), axes, [0.25, 0.41, 0.06]);
-  for (const s of [-1, 1]) block(into.seat, add(along(0.38, 0.06), [s * 0.235, 0, 0]), axes, [0.05, 0.36, 0.11]);
-  block(into.seat, along(0.92), axes, [0.15, 0.1, 0.055]);
-  for (const s of [-1, 1]) block(into.seat, add(along(0.92, 0.05), [s * 0.14, 0, 0]), axes, [0.04, 0.1, 0.085]);
-  // Light piping down the wings' fronts and round the headrest, so the back's form reads in the dark.
-  for (const s of [-1, 1]) rod(into.steel, add(along(0.04, 0.172), [s * 0.235, 0, 0]), add(along(0.74, 0.172), [s * 0.235, 0, 0]), 0.009, 4);
-  rod(into.steel, add(along(1.02, 0.056), [-0.15, 0, 0]), add(along(1.02, 0.056), [0.15, 0, 0]), 0.009, 4);
+  const foot = [cx, Y + 0.54, cz + 0.097];
+  const at = (x, y, d = 0) => add(add(add(foot, RIGHT, x), rise, y), front, d);
+  const axes = [RIGHT, rise, front];
+  cushion(into.mount, at(0, 0.40, -0.027), axes, [0.26, 0.44, 0.041], 0.022);
+  cushion(into.seat, at(0, 0.36, 0.025), axes, [0.188, 0.37, 0.060], 0.029);
+  cushion(into.seat, at(0, 0.945, 0.030), axes, [0.169, 0.133, 0.074], 0.028);
+  for (const s of [-1, 1]) {
+    cushion(into.seat, at(s * 0.216, 0.38, 0.066), axes, [0.044, 0.34, 0.078], 0.020);
+    cushion(into.seat, at(s * 0.157, 0.945, 0.057), axes, [0.034, 0.114, 0.078], 0.016);
+    rod(into.seam, at(s * 0.212, 0.08, 0.145), at(s * 0.212, 0.68, 0.145), 0.004, 5);
+    rod(into.seam, at(s * 0.151, 0.855, 0.136), at(s * 0.151, 1.025, 0.136), 0.003, 5);
+    block(into.mount, at(s * 0.217, 0.416, -0.084), axes, [0.042, 0.429, 0.041]);
+    block(into.steel, at(s * 0.226, 0.406, -0.13), axes, [0.012, 0.379, 0.009]);
+    const arch = [[0.06, -0.078], [0.19, -0.159], [0.355, -0.212], [0.53, -0.219], [0.685, -0.173], [0.81, -0.087]];
+    for (let i = 1; i < arch.length; i += 1) {
+      link(into.mount, at(s * 0.256, ...arch[i - 1]), at(s * 0.256, ...arch[i]), 0.034, 0.041);
+    }
+    for (let i = 0; i < 7; i += 1) cap(into.steel, at(s * 0.198, 0.097 + i * 0.102, -0.13), front.map((v) => -v), 0.005, 5);
+    for (const top of [0.11, 0.53]) {
+      rod(into.mount, at(s * 0.225, top, -0.132), at(s * 0.117, top + 0.18, -0.087), 0.020, 4);
+    }
+    block(into.steel, at(s * 0.083, 0.872, -0.015), axes, [0.012, 0.082, 0.012]);
+    harness(into, [
+      at(s * 0.117, 0.65, -0.086), at(s * 0.132, 0.79, -0.077), at(s * 0.135, 0.838, -0.017),
+      at(s * 0.133, 0.815, 0.076), at(s * 0.121, 0.698, 0.116), at(s * 0.10, 0.41, 0.103),
+      at(s * 0.072, 0.22, 0.113), [cx + s * 0.059, Y + 0.629, z - 0.10], [cx, Y + 0.61, z - 0.15],
+    ], 0.055);
+    const adjust = at(s * 0.104, 0.45, 0.112);
+    for (const y of [-0.017, 0.017]) block(into.steel, add(adjust, rise, y), axes, [0.027, 0.005, 0.006]);
+    for (const k of [-0.025, 0.025]) block(into.steel, add(adjust, RIGHT, k), axes, [0.004, 0.017, 0.006]);
 
-  // The back's rear face (24): a frame of grey rails and cross ribs that give it edges from behind,
-  // a spine rail, a harness reel box and the straps coming over the top to it.
-  for (const s of [-1, 1]) block(into.steel, add(along(0.41, -0.075), [s * 0.245, 0, 0]), axes, [0.014, 0.42, 0.016]);
-  for (const t of [0.02, 0.2, 0.38, 0.56, 0.74, 0.84]) block(into.rib, along(t, -0.08), axes, [0.25, 0.014, 0.02]);
-  block(into.steel, along(0.41, -0.085), axes, [0.02, 0.4, 0.016]);
-  block(into.dark, along(0.62, -0.1), axes, [0.1, 0.07, 0.03]);
-  block(into.steel, along(0.62, -0.13), axes, [0.1, 0.012, 0.01]);
-  for (const s of [-1, 1]) block(into.orange, add(along(0.85, -0.01), [s * 0.1, 0, 0]), axes, [0.045, 0.045, 0.085]);
+    const hip = [cx + s * 0.249, Y + 0.57, z + 0.085];
+    const buckle = [cx + s * 0.035, Y + 0.608, z - 0.151];
+    harness(into, [hip, [cx + s * 0.182, Y + 0.622, z - 0.005], buckle], 0.062);
+    block(into.mount, add(hip, RIGHT, s * 0.003), axes, [0.014, 0.040, 0.037]);
+    cap(into.steel, add(hip, RIGHT, s * 0.019), [s, 0, 0], 0.020, 10);
+  }
+  block(into.mount, at(0, 0.34, -0.096), axes, [0.127, 0.21, 0.029]);
+  for (const y of [0.185, 0.26, 0.335, 0.41, 0.485]) block(into.bezel, at(0, y, -0.128), axes, [0.108, 0.009, 0.011]);
+  block(into.dark, at(0, 0.707, -0.107), axes, [0.185, 0.034, 0.02]);
+  rod(into.steel, at(-0.174, 0.751, -0.098), at(0.174, 0.751, -0.098), 0.011, 8);
+  rod(into.mount, [cx, Y + 0.594, z - 0.15], [cx, Y + 0.625, z - 0.15], 0.040, 12);
+  cap(into.steel, [cx, Y + 0.625, z - 0.15], [0, 1, 0], 0.039, 12);
+  cap(into.dark, [cx, Y + 0.626, z - 0.15], [0, 1, 0], 0.022, 10);
 
-  // The orange harness: two shoulder straps down the back, the lap belt, the strap between, the buckle.
-  for (const s of [-1, 1]) block(into.orange, add(along(0.5, 0.074), [s * 0.1, 0, 0]), axes, [0.045, 0.34, 0.014]);
-  block(into.orange, along(0.62, 0.09), axes, [0.16, 0.035, 0.012]);
-  block(into.orange, [cx, Y + 0.6, z - 0.2], [[1, 0, 0], up, fore], [0.24, 0.014, 0.045]);
-  block(into.orange, [cx, Y + 0.585, z - 0.06], [[1, 0, 0], up, fore], [0.04, 0.012, 0.14]);
-  block(into.steel, [cx, Y + 0.62, z - 0.2], [[1, 0, 0], up, fore], [0.055, 0.016, 0.045]);
-  block(into.steel, along(0.62, 0.104), axes, [0.04, 0.03, 0.006]);
-
-  // The left armrest on its post; on the right the arm that carries the stick.
-  cube(into.seat, 0.07, 0.05, 0.4, cx - 0.29, Y + 0.72, z + 0.02);
-  rod(into.dark, [cx - 0.29, Y + 0.48, z + 0.1], [cx - 0.29, Y + 0.7, z + 0.1], 0.02, 6);
   const [sx, , sz] = LAYOUT.stick;
-  cube(into.dark, 0.26, 0.07, 0.4, sx - 0.08, Y + 0.63, sz + 0.12);
-  link(into.dark, [cx + 0.24, Y + 0.48, z + 0.05], [sx - 0.12, Y + 0.6, sz + 0.2], 0.04, 0.05);
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? cx - 0.277 : sx - 0.046;
+    link(into.mount, [x, Y + 0.49, z + 0.20], [x, Y + 0.69, z - 0.071], 0.065, 0.085);
+    rod(into.steel, [x - 0.044, Y + 0.665, z + 0.11], [x + 0.044, Y + 0.665, z + 0.11], 0.018, 8);
+    cushion(into.seat, [x, Y + 0.715, z + 0.028], seatAxes, [0.041, 0.147, 0.026], 0.014);
+  }
+  cube(into.mount, 0.17, 0.056, 0.145, sx - 0.01, Y + 0.632, sz);
+  cube(into.steel, 0.14, 0.012, 0.115, sx - 0.01, Y + 0.662, sz);
 }
 
 // The joystick on the right arm (26): its boot, shaft and grip, the red button on top. Built on its
@@ -862,25 +1058,125 @@ function stick(zone, mats) {
   const [x, , z] = LAYOUT.stick;
   group.position.set(x, Y + 0.665, z);
   zone.add(group);
-  const into = { seat: bin(), steel: bin(), dark: bin(), red: bin() };
-  rod(into.seat, [0, 0, 0], [0, 0.045, 0], 0.032, 8);
-  cap(into.seat, [0, 0.045, 0], [0, 1, 0], 0.032, 8);
-  rod(into.steel, [0, 0.04, 0], [0, 0.13, 0], 0.011, 6);
-  block(into.dark, [0, 0.19, 0.008], [[1, 0, 0], unit([0, 1, 0.15]), unit([0, -0.15, 1])], [0.024, 0.06, 0.03]);
-  cube(into.dark, 0.016, 0.03, 0.02, 0, 0.17, -0.03);
-  cube(into.red, 0.022, 0.012, 0.022, 0, 0.256, 0.012);
+  const into = { seat: bin(), steel: bin(), mount: bin(), dark: bin(), red: bin() };
+  for (let i = 0; i < 4; i += 1) {
+    const bottom = i * 0.011;
+    const radius = 0.043 - i * 0.005;
+    rod(i % 2 ? into.dark : into.mount, [0, bottom, 0], [0, bottom + 0.013, 0], radius, 12);
+    cap(into.mount, [0, bottom + 0.013, 0], [0, 1, 0], radius, 12);
+  }
+  rod(into.steel, [0, 0.042, 0], [0, 0.137, 0.003], 0.013, 10);
+  cushion(into.mount, [0, 0.188, 0.011], [RIGHT, unit([0, 1, 0.16]), unit([0, -0.16, 1])], [0.034, 0.064, 0.035], 0.015);
+  cushion(into.seat, [0, 0.223, -0.021], [RIGHT, UP, [0, 0, 1]], [0.033, 0.025, 0.012], 0.008);
+  cube(into.red, 0.017, 0.014, 0.019, -0.009, 0.251, 0.003);
+  for (const x of [-0.019, 0.018]) cap(into.steel, [x, 0.232, 0.046], [0, 0, 1], 0.005, 8);
   meshes(group, into, mats, 'stick');
   return group;
+}
+
+function articulatedMonitor(zone, into) {
+  const root = onDrum(2.41, R - RING.deep, RINGS[2]);
+  const elbow = [0.94, 21.84, 0.28];
+  const center = [0.63, 21.80, 0.31];
+  const n = unit([0.05, -0.22, -1]);
+  link(into.mount, root, elbow, 0.083, 0.072);
+  rod(into.mount, elbow, center, 0.038, 10);
+  rod(into.steel, add(elbow, [0, 0, -0.051]), add(elbow, [0, 0, 0.051]), 0.059, 12);
+  pipe(into.dark, [root, [1.12, 21.89, 0.30], add(elbow, [0, 0, 0.063]), add(center, [0, 0.07, 0.071])], 0.014, 6);
+  const right = unit(cross(UP, n));
+  const up = cross(n, right);
+  block(into.mount, center, [right, up, n], [0.226, 0.145, 0.060]);
+  block(into.bezel, add(center, n, -0.062), [right, up, n], [0.209, 0.128, 0.012]);
+  for (let i = -3; i <= 3; i += 1) {
+    const vent = add(add(add(center, n, -0.074), up, -0.067), right, i * 0.035);
+    block(into.dark, vent, [right, up, n], [0.011, 0.017, 0.004]);
+  }
+  for (const s of [-1, 1]) {
+    const anchor = add(add(center, right, s * 0.194), up, 0.108);
+    cap(into.steel, add(anchor, n, -0.076), n.map((v) => -v), 0.009, 8);
+    block(into.warmKey, add(add(center, n, -0.078), right, s * 0.15), [right, up, n], [0.024, 0.006, 0.005]);
+  }
+  const glass = add(center, n, 0.062);
+  const screen = panelScreen(zone, 0.394, 0.224, (pen, w, h) => {
+    plotGlass(pen, w, h, false);
+    pen.strokeStyle = '#A1B39A';
+    pen.strokeRect(w * 0.05, h * 0.11, w * 0.9, h * 0.75);
+    for (let i = 0; i < 16; i += 1) {
+      pen.fillStyle = i % 3 ? '#3D8999' : '#E3BA76';
+      pen.fillRect(w * (0.1 + i * 0.052), h * (0.71 - 0.39 * hash(i * 6)), w * 0.022, h * (0.1 + 0.19 * hash(i * 6)));
+    }
+    caption(pen, 'TELEMETRY / EXT LINK', w * 0.09, h * 0.23, w * 0.82, h * 0.085, TRACE);
+  }, glass, { ry: Math.atan2(n[0], n[2]), rx: -Math.asin(n[1]) });
+  screen.name = 'hm-articulated-monitor';
+}
+
+function controlPod(zone, mats) {
+  const [x, , z] = LAYOUT.pod.at;
+  const r = LAYOUT.pod.r;
+  const level = Y + 0.94;
+  const room = new THREE.Group();
+  room.name = 'hm-control-pod-assembly';
+  zone.add(room);
+  const glazing = mats.podGlass.clone();
+  glazing.opacity = 0.22;
+  glazing.emissive.set('#402613');
+  glazing.depthWrite = false;
+  const crystal = pod(room, [x, level, z], r, {
+    ...mats, podGlass: glazing, xedge: mats.podEdge, glint: mats.podLight,
+  }, { name: 'hm-control-pod' });
+  crystal.rotation.y = 0.27;
+  crystal.scale.y = 1.06;
+
+  const into = { shell: bin(), mount: bin(), bezel: bin(), steel: bin(), dark: bin(), podLight: bin() };
+  rocky(into, [x, z], level - 0.08, { s: 1.28, floor: level - r + 0.092, labDetail: true });
+  const pivot = [x + 0.32, Y + 0.28, z + 0.29];
+  cube(into.dark, 0.31, 0.045, 0.43, pivot[0], Y + 0.025, pivot[2] - 0.06);
+  const lower = [pivot[0], Y + 0.065, pivot[2]];
+  link(into.mount, lower, pivot, 0.16, 0.17);
+  rod(into.steel, add(pivot, RIGHT, -0.112), add(pivot, RIGHT, 0.112), 0.056, 14);
+  for (const s of [-1, 1]) {
+    const px = x + s * 0.235;
+    const backing = [px, level - 0.32, z + 0.31];
+    link(into.mount, add(pivot, [s * 0.04, 0, -0.02]), backing, 0.080, 0.086);
+    link(into.bezel, backing, [px, level + 0.28, z + 0.365], 0.068, 0.061);
+    link(into.mount, [px, level - 0.35, z - 0.19], backing, 0.074, 0.069);
+    link(into.steel, [px, level - 0.35, z - 0.21], [px, level - 0.23, z - 0.33], 0.027, 0.025);
+    for (const z0 of [z - 0.20, z + 0.25]) cap(into.steel, [px, level - 0.314, z0], [0, 1, 0], 0.012, 8);
+  }
+  rod(into.mount, [x - 0.28, level - 0.30, z + 0.30], [x + 0.28, level - 0.30, z + 0.30], 0.033, 10);
+  rod(into.podLight, [x - 0.19, level - 0.29, z - 0.295], [x + 0.16, level - 0.29, z - 0.295], 0.007, 6);
+  pipe(into.dark, [lower, [x + 0.30, Y + 0.16, z + 0.38], [x + 0.14, Y + 0.46, z + 0.42], [x, level - 0.28, z + 0.35]], 0.016, 7);
+  meshes(room, into, mats, 'control-pod');
+  return room;
 }
 
 ///////////////
 // Building
 ///////////////
 
-export function build({ zones }) {
+let controlSurfaces;
+function fittings() {
+  controlSurfaces ??= {
+    drumSkin: std('#222421', { rough: 0.82, metal: 0.08 }),
+    mount: std('#434440', { rough: 0.62, metal: 0.23, emissive: '#201E16', ei: 0.35 }),
+    seam: std('#888173', { rough: 0.9 }),
+    webEdge: std('#F49D56', { rough: 0.86, emissive: '#773006', ei: 0.55 }),
+    warmKey: basic('#FFE4B9', { fog: false }),
+    warning: basic('#EB472D', { fog: false }),
+    podEdge: std('#9F8459', { rough: 0.42, metal: 0.22, emissive: '#4E3518', ei: 0.52 }),
+    podLight: basic('#D6BC83', { fog: false }),
+    shell: std('#9A7F63', { rough: 0.92, emissive: '#3A2618', ei: 0.48 }),
+  };
+  return { ...surfaces(), ...controlSurfaces };
+}
+
+export function build({ scene, zones }) {
   const zone = zones.control;
-  const mats = surfaces();
-  const into = { console: bin(), floor: bin(), bezel: bin(), dark: bin(), seat: bin(), orange: bin(), rib: bin(), steel: bin(), shell: bin() };
+  const mats = fittings();
+  const into = {
+    floor: bin(), bezel: bin(), dark: bin(), seat: bin(), orange: bin(), rib: bin(), steel: bin(),
+    mount: bin(), seam: bin(), webEdge: bin(), warmKey: bin(), warning: bin(),
+  };
   const faces = bin();
 
   // The floor: the drum's chord, the ladder's hatch cut from it, its ring round the hatch.
@@ -894,10 +1190,10 @@ export function build({ zones }) {
   const lining = bin();
   drum(lining, AX, R, DRUM.z[0], DRUM.z[1], { a0: FOOT, a1: WALL, sides: 40 });
   drum(lining, AX, R, DRUM.z[0], DRUM.z[1], { a0: TAU - WALL, a1: TAU - FOOT, sides: 40 });
-  mesh(zone, lining, mats.console, 'hm-control-lining');
-  drum(into.console, AX, R, DRUM.z[0], DRUM.z[1], { a0: WALL, a1: TAU - WALL, sides: 40 });
-  ringFrames(into.bezel);
-  liningPanels(faces, into.bezel);
+  drum(into.dark, AX, R, DRUM.z[0], DRUM.z[1], { a0: WALL, a1: TAU - WALL, sides: 40 });
+  mesh(zone, lining, mats.drumSkin, 'hm-control-lining');
+  ringFrames(into);
+  liningPanels(faces, into);
   endWall(into, faces);
 
   // The main bank across the -z end: its face, the drum's end over it, and the flight console's
@@ -923,31 +1219,30 @@ export function build({ zones }) {
   rod(into.seat, [-D.half, D.low, D.front], [D.half, D.low, D.front], 0.026, 8);
   for (const s of [-1, 1]) bankPanel(faces, into.bezel, s > 0 ? D.half + 0.02 : -1.48, s > 0 ? 1.48 : -D.half - 0.02, Y + 0.2, D.high - 0.02, 0.03, 40 + s);
 
-  // The three screens at eye height: the forward camera in the middle, its lip round it; NAVIGATION
-  // at the left and the curved scales at the right, each in its housing. Panels between and beside.
-  const { main, navigation, scales } = LAYOUT;
-  const forward = camera(zone, ...main.size, main.at, 'hm-forward-camera', 0, ['HULL FORWARD', 'EXT.1']);
-  const [mw, mh] = main.size;
-  const lip = BANK + 0.055;
-  for (const [w, h, x, y] of [[mw + 0.08, 0.04, 0, mh / 2 + 0.02], [mw + 0.08, 0.04, 0, -mh / 2 - 0.02], [0.04, mh, mw / 2 + 0.02, 0], [0.04, mh, -mw / 2 - 0.02, 0]]) cube(into.bezel, w, h, lip - BANK, main.at[0] + x, main.at[1] + y, (BANK + lip) / 2, ['-w']);
-  const nav = panelScreen(zone, ...navigation.size, (pen, w, h) => navFace(pen, w, h), navigation.at);
+  // The tall course plot beside the stacked avionics and range displays, the forward viewer,
+  // and the dedicated attitude display.
+  const { nav: course, ready: checklist, range: distance, forward: viewer, scales: attitude } = PILOT_BANK;
+  for (const display of [course, checklist, distance, viewer, attitude]) displayHousing(into, display);
+  const nav = panelScreen(zone, ...course.size, navFace, course.at, { ppm: 950 });
   nav.name = 'hm-navigation';
-  panelScreen(zone, ...scales.size, scalesFace, scales.at);
-  for (const s of [navigation, scales]) {
-    const [w, h] = s.size;
-    const front = s.at[2] - 0.005;
-    cube(into.bezel, w + 0.08, h + 0.08, front - BANK, s.at[0], s.at[1], (BANK + front) / 2, ['-w']);
-    for (const [bw, bh, x, y] of [[w + 0.08, 0.035, 0, h / 2 + 0.0225], [w + 0.08, 0.035, 0, -h / 2 - 0.0225], [0.035, h + 0.01, w / 2 + 0.0225, 0], [0.035, h + 0.01, -w / 2 - 0.0225, 0]]) cube(into.bezel, bw, bh, 0.03, s.at[0] + x, s.at[1] + y, front + 0.015);
-  }
-  const eye = [main.at[1] - mh / 2 - 0.02, main.at[1] + mh / 2 + 0.02];
-  const gap = [mw / 2 + 0.045, Math.abs(navigation.at[0]) - navigation.size[0] / 2 - 0.045];
-  const outer = Math.abs(navigation.at[0]) + navigation.size[0] / 2 + 0.05;
-  const split = (eye[0] + eye[1]) / 2;
-  for (const s of [-1, 1]) {
-    const span = (a, b) => (s > 0 ? [a, b] : [-b, -a]);
-    bankPanel(faces, into.bezel, ...span(gap[0], gap[1]), eye[0], eye[1], 0.03, 13 + s);
-    bankPanel(faces, into.bezel, ...span(outer, drumHalf(split - 0.01) - 0.04), eye[0], split - 0.01, 0.04, 21 + s);
-    bankPanel(faces, into.bezel, ...span(outer, drumHalf(eye[1]) - 0.04), split + 0.01, eye[1], 0.04, 30 + s);
+  const ready = panelScreen(zone, ...checklist.size, readyFace, checklist.at, { ppm: 940 });
+  ready.name = 'hm-ready';
+  const range = panelScreen(zone, ...distance.size, rangeFace, distance.at, { ppm: 940 });
+  range.name = 'hm-range';
+  const scales = panelScreen(zone, ...attitude.size, scalesFace, attitude.at, { ppm: 850 });
+  scales.name = 'hm-attitude';
+  const forward = camera(zone, ...viewer.size, viewer.at, 'hm-forward-camera', 0, ['HULL FORWARD', 'EXT.1']);
+  const trajectory = panelScreen(zone, ...viewer.size, (pen, w, h) => navFace(pen, w, h, { green: true }),
+    add(viewer.at, [0, 0, 0.011]), { ppm: 880 });
+  trajectory.visible = false;
+  for (const [i, x] of [-1.26, 0.748, 1.322].entries()) {
+    const w = i === 1 ? 0.063 : 0.18;
+    bankPanel(faces, into.bezel, x - w / 2, x + w / 2, 20.78, 21.36, 0.052, [50, 63, 54][i]);
+    for (const [j, y] of [20.86, 20.99, 21.21].entries()) {
+      const lit = (i + j) % 3 === 0 || (i === 1 && j === 2);
+      cube(into.mount, 0.047, 0.036, 0.04, x, y, BANK + 0.060);
+      cube(lit ? into.warning : into.dark, 0.033, 0.019, 0.012, x, y, BANK + 0.083);
+    }
   }
 
   // The amber key blocks over the screens, hooded, with the Petrovascope's and the centrifuge's
@@ -969,29 +1264,34 @@ export function build({ zones }) {
     for (let i = 0; i + 1 < xs.length; i += 1) bankPanel(faces, into.bezel, xs[i] + 0.01, xs[i + 1] - 0.01, y0, y1, 0.035, CELL.amber + ((i + j * 3) % 8), far);
   });
 
-  // The flight console's top: the course keys, the aft camera, the range chart, the two POWER
-  // TRANSFER panels and their buttons, the READY panel; the keyboard along its front edge, and the
-  // lamp that blinks as a reply goes.
+  // Two six-by-two POWER TRANSFER groups on the slope. Each dark cap sits inside a physical
+  // back-lit collar, so the full circle remains on show from the seat.
   const S = SLOPE / 2;
-  const onDesk = (x, w, k = null) => flatPanel(faces, into.bezel, deskAt(x, S), RIGHT, UPHILL, w, 0.34, 0.02, k);
-  const px = LAYOUT.power.at[0];
-  onDesk(-0.97, 0.5, CELL.course);
-  onDesk(-0.42, 0.5);
-  onDesk(0.1, 0.46);
-  onDesk(px, POWER.w + 0.03);
-  onDesk(1.07, 0.3);
-  const aft = camera(zone, 0.44, 0.3, deskAt(-0.42, S, 0.024), 'hm-aft-camera', TILT, ['HULL AFT', 'EXT.2']);
+  const onDesk = (x, w, h, k = null) => flatPanel(faces, into.bezel, deskAt(x, S), RIGHT, UPHILL, w, h, 0.02, k);
+  const px = -0.43;
+  const courseKey = -1.07;
+  onDesk(courseKey, 0.30, 0.33, CELL.course);
+  onDesk(px, POWER.w + 0.024, 0.30, CELL.blank);
+  onDesk(0.48, 0.68, 0.34, CELL.blank);
+  onDesk(1.022, 0.33, 0.34, 12);
+  const aft = camera(zone, 0.63, 0.29, deskAt(0.48, S, 0.028), 'hm-aft-camera', TILT, ['HULL AFT', 'EXT.2']);
   aft.userData.view = 'aft';
-  const range = panelScreen(zone, 0.42, 0.3, (pen, w, h) => rangeFace(pen, w, h), deskAt(0.1, S, 0.024), { rx: -TILT });
-  panelScreen(zone, POWER.w, POWER.h, powerFace, deskAt(px, S, 0.024), { rx: -TILT });
-  panelScreen(zone, 0.26, 0.3, readyFace, deskAt(1.07, S, 0.024), { rx: -TILT });
+  panelScreen(zone, POWER.w, POWER.h, powerFace, deskAt(px, S + 0.019, 0.024), { rx: -TILT, ppm: 850 });
+  const bright = 0.025, key = 0.018;
   for (const side of [0, 0.5]) {
     for (let row = 0; row < POWER.rows; row += 1) {
       for (let col = 0; col < POWER.cols; col += 1) {
         const [u, v] = buttonAt(side, row, col);
-        const base = deskAt(px + (u - 0.5) * POWER.w, S + (0.5 - v) * POWER.h, 0.024);
-        rod(into.dark, base, add(base, FACING, 0.014), 0.012, 8);
-        cap(into.dark, add(base, FACING, 0.014), FACING, 0.012, 8);
+        const base = deskAt(px + (u - 0.5) * POWER.w, S + 0.019 + (0.5 - v) * POWER.h, 0.025);
+        const fascia = add(base, FACING, 0.008);
+        const button = add(base, FACING, 0.009);
+        rod(into.mount, base, fascia, bright, 16);
+        const rim = (i, r) => add(add(fascia, RIGHT, r * Math.cos(TAU * i / 16)), UPHILL, r * Math.sin(TAU * i / 16));
+        for (let i = 0; i < 16; i += 1) {
+          quad(into.warmKey, [rim(i, key), rim(i, bright), rim(i + 1, bright), rim(i + 1, key)], FACING);
+        }
+        cap(into.dark, button, FACING, key, 16);
+        cap(into.bezel, add(button, FACING, 0.0008), FACING, key * 0.73, 16);
       }
     }
   }
@@ -1010,35 +1310,23 @@ export function build({ zones }) {
   cube(into.bezel, 0.17, 0.5, 0.7, mx - 0.085, my, mz);
   for (const [h, d, y, z] of [[0.04, 0.7, 0.23, 0], [0.04, 0.7, -0.23, 0], [0.42, 0.04, 0, 0.33], [0.42, 0.04, 0, -0.33]]) cube(into.bezel, 0.03, h, d, mx + 0.015, my + y, mz + z);
 
-  // The round port at the pilot's right hand, over Rocky's pod, on an arm off the ring frame.
-  const [ox, oy, oz] = LAYOUT.port;
-  const port = sign(zone, 0.44, 0.44, (pen, w, h) => portFace(pen, w, h), { x: ox, y: oy, z: oz, ry: -PI / 2, ppm: 400, transparent: true, fog: false });
-  rod(into.dark, [ox + 0.004, oy, oz], [ox + 0.09, oy, oz], 0.21, 20);
-  const wallX = Math.sqrt((R - RING.deep) ** 2 - (oy - AX) ** 2);
-  cube(into.bezel, wallX - ox - 0.09, 0.07, 0.07, (wallX + ox + 0.09) / 2, oy, oz);
-  cube(into.dark, 0.09, 0.11, 0.11, ox + 0.12, oy, oz);
+  // The circular right-hand display clears the raised pod's roofline.
+  const [ox, , oz] = LAYOUT.port;
+  const oy = Y + 1.61;
+  const port = sign(zone, 0.44, 0.44, (pen, w, h) => portFace(pen, w, h), { x: ox, y: oy, z: oz, ry: -PI / 2, ppm: 600, transparent: true, fog: false });
+  const origin = [ox + 0.003, oy, oz];
+  rod(into.mount, origin, [ox + 0.128, oy, oz], 0.201, 28);
+  for (const offset of [0.009, 0.07, 0.115]) {
+    rod(into.bezel, [ox + offset, oy, oz], [ox + offset + 0.008, oy, oz], 0.206, 28);
+  }
+  const wall = [1.52, oy + 0.05, oz - 0.05];
+  rod(into.mount, [ox + 0.14, oy, oz], wall, 0.035, 9);
+  rod(into.steel, [ox + 0.146, oy - 0.049, oz], [ox + 0.146, oy + 0.049, oz], 0.027, 10);
 
-  // The boxy screen on its arm from the overhead (20), over the pod, turned down to the chair.
-  const root = onDrum(2.35, R - RING.deep, RINGS[2]);
-  const held = [0.7, 21.86, RINGS[2]];
-  link(into.bezel, root, add(held, [0.04, 0, 0]), 0.07, 0.07);
-  flatPanel(faces, into.bezel, held, [0, 0, 1], unit([-0.3, 1, 0]), 0.36, 0.22, 0.05, 3);
-
-  // The chair and its stick; Rocky's pod on its mount beside it.
+  articulatedMonitor(zone, into);
   chair(into, LAYOUT.chair);
   const lever = stick(zone, mats);
-  const [qx, qy, qz] = LAYOUT.pod.at;
-  const hold = Y + 0.12 + LAYOUT.pod.r;
-  pod(zone, [qx, hold, qz], LAYOUT.pod.r, mats, { name: 'hm-control-pod' });
-  rocky(into, [qx, qz], hold - 0.06, { s: 1.25, floor: hold - LAYOUT.pod.r + 0.06 });
-  cube(into.dark, 0.5, 0.03, 0.5, qx, Y + 0.015, qz);
-  rod(into.dark, [qx, Y + 0.03, qz], [qx, Y + 0.15, qz], 0.06, 10);
-  const cradle = Math.sqrt(LAYOUT.pod.r ** 2 - 0.3 ** 2);
-  for (let i = 0; i < 3; i += 1) {
-    const a = (i / 3) * TAU + 0.4;
-    rod(into.rib, [qx, Y + 0.15, qz], [qx + cradle * Math.sin(a), hold - 0.3, qz + cradle * Math.cos(a)], 0.018, 6);
-  }
-  pipe(into.rib, [...circle(cradle, 12, [qx, qz]), [qx, qz + cradle]].map(([x, z]) => [x, hold - 0.3, z]), 0.014, 5);
+  const podAssembly = controlPod(zone, mats);
   meshes(zone, into, mats, 'control');
   mesh(zone, faces, panelMaterial(), 'hm-control-panels');
 
@@ -1046,7 +1334,7 @@ export function build({ zones }) {
   const [cx, , cz] = LAYOUT.chair;
   const chairBox = hitBox(zone, 'hm-chair', 0.62, 1.3, 0.62, cx, Y + 0.65, cz);
   hitBox(zone, 'hm-throttle', 0.16, 0.32, 0.16, LAYOUT.stick[0], Y + 0.8, LAYOUT.stick[2]);
-  hitBox(zone, 'hm-nav-key', 0.5, 0.16, 0.34, ...deskAt(-0.97, S, 0.04));
+  hitBox(zone, 'hm-nav-key', 0.30, 0.16, 0.34, ...deskAt(courseKey, S, 0.04));
   hitBox(zone, 'hm-keyboard', 1.0, 0.12, 0.16, ...tray);
   hitBox(zone, 'hm-beetles', POWER.w, 0.16, 0.34, ...deskAt(px, S, 0.04));
   hitBox(zone, 'hm-petrovascope', small.w + 0.04, small.h + 0.04, 0.1, -0.5, small.y, BANK + 0.06);
@@ -1057,17 +1345,17 @@ export function build({ zones }) {
   // by the hatch, behind its diffuser. The room is lit by its screens and keys.
   const [[fx, fz], [bx, bz]] = LAYOUT.lamps.control;
   const lights = [
-    lamp(zone, [fx, TOP + 0.05, fz], '#A8F0C8', { power: 1.1, distance: 4.5, lens: false }),
-    lamp(zone, [bx, AX + R - 0.16, bz], LAMPS.warm, { power: 1.4, distance: 5, lens: false }),
+    lamp(zone, [fx + 0.55, AX + 0.59, fz - 0.44], '#A8E6BF', { power: 1.4, distance: 2.6, lens: false }),
+    lamp(zone, [bx - 0.62, AX + R - 0.38, bz - 0.98], '#FFD19B', { power: 3.0, distance: 2.75, lens: false }),
   ];
   for (const light of lights) light.userData.rest = light.position.toArray();
 
   return {
-    chairBox, board, lights, lever, nav, range, port, sent, petroScreen, fugeScreen,
-    bank: { forward, forwardHeld: twinScreen(forward), aft, aftHeld: twinScreen(aft) },
+    scene, chairBox, board, lights, lever, nav, ready, range, scales, port, sent, petroScreen, fugeScreen, podAssembly,
+    bank: { forward, forwardHeld: twinScreen(forward), aft, aftHeld: twinScreen(aft), trajectory },
     now: 0, last: null, phase: 'docked', sat: false, satAt: -Infinity,
     thrown: 0, thrownAt: -Infinity, navKey: -Infinity, homeward: false, wasOrbit: false,
-    beetle: { count: 0, at: -Infinity },
+    beetle: { count: 0, next: 0, starts: BEETLES.map(() => null), ages: BEETLES.map(() => null) },
     petro: { count: 0, at: -Infinity, sys: false },
     fuge: { count: 0, k: 0, mode: 'locked', flash: -Infinity, word: '', turn: 0 },
   };
@@ -1141,9 +1429,17 @@ export const controls = [
     part: 'hm-beetles',
     kind: 'button',
     label: 'Beetles: arm the next and launch',
+    tip: (own) => (own?.phase !== 'orbit' && own?.beetle.next
+      ? `Beetles: ${own.beetle.next} queued for orbit`
+      : 'Beetles: arm the next and launch'),
     seconds: 0.3,
     move: (p, own, state) => {
-      if (fresh(own, 'beetle', state)) own.beetle.at = own.now;
+      if (!own || own.beetle.count === state.count) return;
+      const launch = own.beetle;
+      const next = launch.next + state.count - launch.count;
+      if (next > BEETLES.length) launch.starts.fill(null);
+      launch.next = next % (BEETLES.length + 1);
+      launch.count = state.count;
     },
   },
   {
@@ -1182,14 +1478,18 @@ export const controls = [
 // Every frame
 ///////////////
 
-// The Beetles' states, `e` seconds after the last was armed by the `count`th press: those before it
-// away, it loaded, launched and running off the chart, the rest stowed; every fifth press stows all.
-export function beetleStates(count, e) {
-  const n = count % 5;
-  const states = BEETLES.map((_, i) => (i < n - 1 ? 'AWAY' : 'STOWED'));
-  if (n === 0) return { states, dot: null, cover: false, firing: false };
-  states[n - 1] = e < LOAD ? 'LOADED' : e < RUN ? 'LAUNCH' : 'AWAY';
-  return { states, dot: e >= FIRE && e < RUN ? (e - FIRE) / (RUN - FIRE) : null, cover: e < RUN, firing: e >= LOAD && e < RUN };
+// The clock starts in orbit. Launches armed under thrust wait for a shared departure sequence.
+function timeBeetles(launch, t, orbit, leavingOrbit) {
+  if (leavingOrbit) {
+    launch.next = 0;
+    launch.starts.fill(null);
+  }
+  for (let i = 0; i < launch.ages.length; i += 1) {
+    if (orbit && i < launch.next) {
+      launch.starts[i] ??= i ? Math.max(t, launch.starts[i - 1] + SPACING) : t;
+      launch.ages[i] = clamp(t - launch.starts[i], 0, AWAY);
+    } else launch.ages[i] = null;
+  }
 }
 
 // Every frame: the cameras aimed (out of the side on the berth, out of the nose once she flies) and
@@ -1203,6 +1503,7 @@ export function idle(t, own, drive = {}) {
   own.last = t;
   own.now = t;
   const phase = drive.phase ?? 'docked';
+  timeBeetles(own.beetle, t, phase === 'orbit', own.phase === 'orbit' && phase !== 'orbit');
   own.phase = phase;
   if (phase === 'orbit') own.wasOrbit = true;
   if (phase === 'docked') {
@@ -1210,13 +1511,19 @@ export function idle(t, own, drive = {}) {
     own.wasOrbit = false;
   } else if (own.wasOrbit && phase !== 'orbit') own.homeward = true;
 
-  // The cameras. While the hangar is in the picture each takes a new picture only HOLD times a
-  // second, the two staggered; out in the burn and in orbit the forward one takes one every frame.
+  // Stagger the exterior feeds over the hangar and keep the forward picture smooth during transit.
   const nose = phase !== 'docked';
-  const away = phase === 'jump' || phase === 'orbit' || (phase === 'drop' && !own.homeward);
+  const away = phase === 'jump' || (phase === 'drop' && !own.homeward);
+  const rate = nose ? HOLD.flight : HOLD.berth;
   Object.assign(CAMERA, nose ? CAMERAS.nose : CAMERAS.side);
-  holdScreen(own.bank.forward, own.bank.forwardHeld, t, away ? Infinity : nose ? HOLD.flight : HOLD.berth);
-  holdScreen(own.bank.aft, own.bank.aftHeld, t, nose ? HOLD.flight : HOLD.berth, 0.5);
+  const story = own.scene?.userData.hailmaryStory;
+  const flightPlots = story === 'control-flight';
+  own.bank.trajectory.visible = flightPlots;
+  own.bank.forwardHeld.visible = !flightPlots;
+  if (flightPlots) own.bank.forward.visible = false;
+  else holdScreen(own.bank.forward, own.bank.forwardHeld, t, away ? Infinity : rate);
+  holdScreen(own.bank.aft, own.bank.aftHeld, t, rate, 0.5);
+  const green = flightPlots || story === 'control' || phase === 'orbit';
 
   // MISSION: the space's sessions, listed while the monitor shows them.
   const listing = (drive.screen ?? 'idle') !== 'idle';
@@ -1226,16 +1533,18 @@ export function idle(t, own, drive = {}) {
 
   // The screens the controls change: the course, the Beetles' run, the Petrovascope, the port.
   const flash = t - own.navKey < 1.2;
-  repaint(own.nav, `${own.homeward}|${flash}`, (pen, w, h) => navFace(pen, w, h, { homeward: own.homeward, flash }));
-  const run = beetleStates(own.beetle.count, t - own.beetle.at);
+  repaint(own.nav, `${own.homeward}|${flash}|${green}`, (pen, w, h) => navFace(pen, w, h, { homeward: own.homeward, flash, green }));
+  repaint(own.ready, green, (pen, w, h) => readyFace(pen, w, h, green));
+  repaint(own.scales, green, (pen, w, h) => scalesFace(pen, w, h, green));
+  const run = beetleStates(own.beetle.ages);
   const dot = run.dot === null ? null : Math.round(run.dot * 40) / 40;
-  repaint(own.range, `${run.states.join()}|${dot}`, (pen, w, h) => rangeFace(pen, w, h, { states: run.states, dot }));
+  repaint(own.range, `${run.states.join()}|${dot}|${green}`, (pen, w, h) => rangeFace(pen, w, h, { states: run.states, dot, green }));
   repaint(own.petroScreen, `${own.petro.sys}`, (pen, w, h) => petroFace(pen, w, h, { sys: own.petro.sys }));
   repaint(own.port, `${phase === 'orbit'}`, (pen, w, h) => portFace(pen, w, h, { orbit: phase === 'orbit' }));
 
   // The centrifuge: it spins up in orbit only, and comes down by itself once the ship leaves orbit.
   const f = own.fuge;
-  if (phase !== 'orbit' && f.k > 0) f.mode = 'down';
+  if (phase !== 'orbit' && f.mode === 'up') f.mode = 'down';
   if (f.mode === 'up') f.k = clamp(f.k + dt / SPIN);
   else if (f.mode === 'down') f.k = clamp(f.k - (dt / SPIN) * (phase === 'orbit' ? 1.5 : 4));
   if (f.mode === 'down' && f.k === 0) f.mode = 'locked';

@@ -1,33 +1,10 @@
-// The observation room, the bottom of the stack, under the Medical Bay: the room of the film's
-// octagonal window (18) and of its OBSERVATION ROOM camera (44). A small padded room. Its +z wall
-// holds the eight-sided window, eight trapezoid panes round a round centre in a heavy dark frame,
-// set in a pale board between two posts, two round fittings over it and a ladder lying on its side
-// along the foot of that wall (18). A red-ringed hatch is sealed in its floor, silver rings stepping
-// down to a dark lid (44). On its -x wall hangs the wall tally, a whiteboard of numbered boxes in
-// marker running back and forth, day 28 boxed in red (44); on its -z wall white grid cabinets, the
-// red fire extinguisher, a teal panel of pictures and lockers; on its +x wall a rack of switch units
-// with cables, a round white fan, a blue padded bag, and a monitor showing the room's own camera
-// picture, lettered LOCATION OBSERVATION ROOM. The ladder comes down into it from the Medical Bay
-// through the ribbed tube at its +z end and stands on its floor. That frames 18 and 44 show one room
-// is read from the frames, not stated by them (design.md, the observation room).
-//
-// The window's panes are the OCTAGON camera's picture (plan.js CAMERAS, world/outside.js), taken a
-// few times a second and held between (kit twinScreen): a live window drew the whole hangar through
-// it every frame.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     the observation room; the hatch up to the Medical Bay
-//   build({ zones })       builds into zones.observation and returns what idle moves
-//   controls               the ladder up
-//   idle(t, own)           the window's picture, taken afresh RATE times a second
-//   cockpit(g, m, parts)   nothing: the room is not seen from outside
-//
-// Everything is in the room's coordinates (plan.js).
-import { THREE, std, sign, canvasTex, text } from '../../../storyboard/rig.js';
-import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, wall, room, annulus, band, hatchTube, ladder, floorRing, hitBox, lamp, circle, twinScreen, holdScreen, overlay, hash, LAMPS } from './kit.js';
-import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, CEILING, BOXES, HATCH, LADDER } from './plan.js';
+// The bottom deck: a toothed threshold framing the eight panes and the loose ladder (18), and
+// a red-ringed service hatch under the numbered tally (44). The two cameras hold their pictures
+// between frames. OCTAGON looks outside. CAM. 1 looks down into this room from its ceiling.
+import { THREE, std, basic, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, wall, room, annulus, band, hatchTube, ladder, floorRing, hitBox, lamp, circle, twinScreen, holdScreen, overlay, hash, tiled, LAMPS, MONO } from './kit.js';
+import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, CEILING, BOXES, HATCH, LADDER, REFERENCE_OPENINGS } from './plan.js';
 
-export const AREAS = PLAN_AREAS.observation;
 export const DOORWAYS = PLAN_DOORWAYS.observation;
 
 const PI = Math.PI;
@@ -35,28 +12,34 @@ const TAU = PI * 2;
 const Y = DECKS.observation;
 const TOP = CEILING.observation;
 const B = BOXES.observation;
-const RATE = 8;                                     // pictures a second the window takes
+const RATE = 8;
 const HAND = '"Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive';
+const APPROACH = { c: [-0.1, Y + 1.0], z: 0.105, r: REFERENCE_OPENINGS.observationApproach.reach + 0.035 };
+const CAMERA_SIZE = [384, 240];
+export const OBSERVATION_CAMERA = {
+  eye: [1.23, TOP - 0.14, -0.29],
+  look: [-0.46, Y + 0.78, -0.98],
+  up: [0.73, 0.61, -0.19],
+  fov: 84,
+};
+
+// The jambs reach either side of the broad, level sill. The feet clear the rim at eye height.
+const jambs = [[B.x[0], -0.68], [0.48, B.x[1]]].map(([x0, x1]) => ({
+  kind: 'rect', at: [(x0 + x1) / 2, APPROACH.z], half: [(x1 - x0) / 2, 0.255],
+}));
+export const AREAS = PLAN_AREAS.observation.map((area) => ({ ...area, blocks: [...area.blocks, ...jambs] }));
 
 ///////////////
 // The window's measures (18)
 ///////////////
 
 const [OX, OY, OZ] = LAYOUT.octagon.at;
-const R = LAYOUT.octagon.r;                         // the opening: its corners this far from its middle
-const PANE = OZ + 0.12;                             // the panes, set back in the wall's depth
-const FRAME = [                                     // the frame's section, [radius, z, facing] from the wall out and back in
-  [1.0, OZ - 0.01, [1, 0]],                         //   its outer edge, facing out
-  [1.0, OZ - 0.065, [0, -1]],                       //   its broad face
-  [0.9, OZ - 0.085, [-0.5, -1]],                    //   the bevel down to the opening
-  [0.84, OZ - 0.065, [-1, -0.4]],
-  [R, OZ - 0.01, [-1, 0]],                          //   the reveal back to the panes
-  [R, PANE, null],
-];
-const HUB = [0.26, 0.34];                           // the round centre's ring
-const MULLION = { half: 0.035, front: PANE - 0.065 };
-const POSTS = [OX - 1.07, OX + 1.07];               // the two posts either side of the window's board
-const FITTINGS = [[OX + 0.53, TOP - 0.18], [OX + 0.75, TOP - 0.18]];
+const R = LAYOUT.octagon.r + 0.075;
+const PANE = OZ + 0.13;
+const HUB = [0.275, 0.325];
+const MULLION = { half: 0.032, front: OZ + 0.025 };
+const POSTS = [OX - 1.08, OX + 1.06];
+const FITTINGS = [[OX - 0.74, TOP - 0.16], [OX - 0.55, TOP - 0.16]];
 
 // The octagon's corner i, `r` from its middle at depth z: a flat side at its top and at its foot.
 const corner = (i, r, z = OZ) => {
@@ -78,6 +61,7 @@ const AT = {
   fan: [728, 334, 190, 190],
   rack: [0, 528, 400, 496],
   locker: [408, 528, 214, 200],
+  extinguisher: [630, 536, 348, 132],
 };
 
 // A line in a marker's hand: through the points, each nudged a little, the same every time.
@@ -129,7 +113,11 @@ function tally(pen, [x0, y0, w, h]) {
     days.forEach((day, i) => {
       const cx = bx0 + (i + 0.5) * cw;
       if (i > 0) scrawl(pen, [[bx0 + i * cw + 7, top + 3], [bx0 + i * cw - 7, bottom - 3]], r * 31 + i);
-      text(pen, String(day), cx, (top + bottom) / 2 + 2, { font: `600 ${Math.round(rh * 0.42)}px ${HAND}`, color: '#1C1D21', align: 'center', base: 'middle' });
+      pen.save();
+      pen.translate(cx + (hash(day + 6) - 0.5) * 11, (top + bottom) / 2 + 1);
+      pen.rotate((hash(day + 90) - 0.5) * 0.34);
+      text(pen, String(day), 0, 0, { font: `${Math.round(rh * 0.48)}px ${HAND}`, color: '#272D29', align: 'center', base: 'middle' });
+      pen.restore();
       if (day === 28) {
         pen.strokeStyle = '#C42F27';
         pen.lineWidth = 3;
@@ -151,7 +139,7 @@ function tally(pen, [x0, y0, w, h]) {
       scrawl(pen, [[x - out * 0.3, ty - 8], [x, ty], [x - out * 0.35, ty + 6]], r * 7);
     }
   });
-  text(pen, 'Holiday', bx0 + 5.5 * ((bx1 - bx0) / 7), y0 + h / 2 + 1, { font: `600 15px ${HAND}`, color: '#C42F27', align: 'center', base: 'middle' });
+  text(pen, 'Holiday', bx0 + 5.5 * ((bx1 - bx0) / 7), panels[1][0] + 12, { font: `600 17px ${HAND}`, color: '#C42F27', align: 'center', base: 'middle' });
 }
 
 // White grid cabinet doors (44): a pale face ruled in a fine square grid, a seam round it.
@@ -196,9 +184,9 @@ function stickers(pen, [x0, y0, w, h]) {
   for (let j = 0; j < rows; j += 1) {
     for (let i = 0; i < cols; i += 1) {
       const k = j * cols + i;
-      const tilt = (hash(k + 5) - 0.5) * 0.12;
+      const tilt = (hash(k + 5) - 0.5) * 0.3;
       const [cx, cy] = [x0 + 10 + (i + 0.5) * cw, y0 + 8 + (j + 0.5) * ch];
-      const [pw, ph] = [cw * 0.84, ch * 0.84];
+      const [pw, ph] = [cw * (0.54 + hash(k + 14) * 0.36), ch * (0.51 + hash(k + 21) * 0.37)];
       pen.save();
       pen.translate(cx, cy);
       pen.rotate(tilt);
@@ -328,13 +316,18 @@ function rack(pen, [x0, y0, w, h]) {
   pen.fillRect(x0, y0, w * 0.05, h);
   pen.fillRect(x0 + w * 0.95, y0, w * 0.05, h);
   const units = [0.16, 0.22, 0.12, 0.2, 0.18];
+  const legends = ['VIDEO SELECT', 'CAMERA INPUT', 'ENCODER STATUS', 'MONITOR ROUTING', 'SERVICE INPUT'];
   let y = y0 + h * 0.03;
   units.forEach((part, u) => {
     const uh = h * part - 6;
     pen.fillStyle = u % 2 ? '#6B7176' : '#757B80';
     pen.fillRect(x0 + w * 0.07, y, w * 0.86, uh);
-    pen.fillStyle = '#E9EAE6';
-    pen.fillRect(x0 + w * 0.1, y + uh * 0.08, w * 0.3, Math.max(6, uh * 0.12));
+    pen.fillStyle = '#D4D7CE';
+    pen.fillRect(x0 + w * 0.1, y + uh * 0.08, w * 0.31, Math.max(8, uh * 0.14));
+    text(pen, legends[u], x0 + w * 0.112, y + uh * 0.16, {
+      font: fitFont(pen, legends[u], w * 0.28, Math.max(7, Math.round(uh * 0.1)), MONO, 600),
+      color: '#333A37', base: 'middle',
+    });
     const kind = u % 3;
     for (let i = 0; i < 8; i += 1) {
       const sx = x0 + w * (0.12 + i * 0.1);
@@ -376,40 +369,91 @@ function locker(pen, [x0, y0, w, h]) {
   pen.fillRect(x0 + w * 0.34, y0 + h * 0.34, w * 0.32, h * 0.02);
 }
 
-// The monitor's picture: the room's own camera looking down at its floor as 44 shows it, the tally
-// down its left side, the grid cabinets and the red extinguisher along its top, the red-ringed hatch
-// in the middle, the rack down its right; and over it the ship's camera lettering.
-function monitor(pen, w, h) {
+function extinguisherLabel(pen, [x, y, w, h]) {
+  pen.fillStyle = '#E1DFCF';
+  pen.fillRect(x, y, w, h);
+  text(pen, 'FIRE EXTINGUISHER', x + w / 2, y + h * 0.28, { font: fitFont(pen, 'FIRE EXTINGUISHER', w * 0.9, 24, MONO, 700), color: '#822F26', align: 'center', base: 'middle' });
+  pen.fillStyle = '#4E514C';
+  for (let i = 0; i < 4; i += 1) pen.fillRect(x + 22, y + h * (0.46 + i * 0.1), w * (0.56 + 0.31 * hash(i + 3)), 2);
+}
+
+function cameraLegend(pen, w, h) {
   overlay('OBSERVATION ROOM', '1')(pen, w, h);
-  pen.globalCompositeOperation = 'destination-over';
-  const [cx, cy] = [w * 0.62, h * 0.58];
-  const disc = (r, fill) => {
-    pen.fillStyle = fill;
+  const color = 'rgba(240,244,246,0.86)';
+  pen.clearRect(w * 0.043, h * 0.93, w * 0.56, h * 0.07);
+  text(pen, 'ENTRY.  HM - D.0062', w * 0.06, h * 0.98, { font: `600 ${Math.round(h * 0.033)}px ${MONO}`, color, base: 'bottom' });
+  pen.strokeStyle = color;
+  pen.lineWidth = h * 0.002;
+  for (const [label, cy] of [['R', 0.27], ['B', 0.315]]) {
     pen.beginPath();
-    pen.arc(cx, cy, r, 0, TAU);
-    pen.fill();
+    pen.arc(w * 0.927, h * cy, h * 0.015, 0, TAU);
+    pen.stroke();
+    text(pen, label, w * 0.927, h * cy, { font: `600 ${Math.round(h * 0.018)}px ${MONO}`, color, align: 'center', base: 'middle' });
+  }
+}
+
+// CAM. 1 draws the same geometry the owner walks through. Only the monitor schedules a capture.
+// The recording legend is a separate plane, so it can never appear inside its own picture.
+function surveillance(scene, zone, x, y, z, w, h) {
+  const camera = new THREE.PerspectiveCamera(OBSERVATION_CAMERA.fov, CAMERA_SIZE[0] / CAMERA_SIZE[1], 0.025, 8);
+  camera.position.set(...OBSERVATION_CAMERA.eye);
+  camera.up.set(...OBSERVATION_CAMERA.up);
+  camera.lookAt(...OBSERVATION_CAMERA.look);
+  const target = new THREE.WebGLRenderTarget(...CAMERA_SIZE, { type: THREE.HalfFloatType });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({
+    map: target.texture, color: '#D7E1D8', fog: false,
+  }));
+  screen.position.set(x, y, z);
+  screen.rotation.y = -PI / 2;
+  screen.name = 'hm-observation-monitor';
+  screen.material.addEventListener('dispose', () => target.dispose());
+  zone.add(screen);
+  const words = sign(zone, w, h, cameraLegend, { x: x - 0.001, y, z, ry: -PI / 2, ppm: 900, fog: false, transparent: true });
+  words.name = 'hm-observation-camera-legend';
+  const feed = { tick: 0, drawn: -1 };
+
+  const previous = scene.onBeforeRender;
+  const frustum = new THREE.Frustum();
+  const viewProjection = new THREE.Matrix4();
+  const bounds = new THREE.Sphere(screen.position.clone(), Math.hypot(w, h) / 2);
+  scene.onBeforeRender = function (renderer, root, view, currentTarget) {
+    if (view === camera) return;
+    previous.call(this, renderer, root, view, currentTarget);
+    if (!zone.visible || !screen.visible || feed.drawn === feed.tick || view.matrixWorld.elements[12] >= x) return;
+    viewProjection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(viewProjection);
+    bounds.center.setFromMatrixPosition(screen.matrixWorld);
+    if (!frustum.intersectsSphere(bounds)) return;
+    const face = renderer.getActiveCubeFace();
+    const level = renderer.getActiveMipmapLevel();
+    const xr = renderer.xr.enabled;
+    const shadows = renderer.shadowMap.autoUpdate;
+    const reset = renderer.info.autoReset;
+    const showWords = words.visible;
+    const hidden = scene.children.filter((child) => child !== zone && child.userData.zone && child.visible);
+    screen.visible = false;
+    words.visible = false;
+    for (const child of hidden) child.visible = false;
+    try {
+      renderer.xr.enabled = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.info.autoReset = false;
+      renderer.setRenderTarget(target);
+      if (!renderer.autoClear) renderer.clear();
+      renderer.render(scene, camera);
+      feed.drawn = feed.tick;
+    } finally {
+      renderer.setRenderTarget(currentTarget, face, level);
+      renderer.xr.enabled = xr;
+      renderer.shadowMap.autoUpdate = shadows;
+      renderer.info.autoReset = reset;
+      if (view.viewport !== undefined) renderer.state.viewport(view.viewport);
+      for (const child of hidden) child.visible = true;
+      screen.visible = true;
+      words.visible = showWords;
+    }
   };
-  disc(h * 0.15, '#06080A');
-  disc(h * 0.2, '#5C6368');
-  disc(h * 0.24, '#A7AFB3');
-  disc(h * 0.3, '#C5CBCE');
-  disc(h * 0.4, '#A63A2E');
-  pen.fillStyle = '#3C7C86';
-  pen.fillRect(w * 0.3, h * 0.08, w * 0.4, h * 0.14);
-  pen.fillStyle = '#C23A2E';
-  pen.fillRect(w * 0.38, h * 0.0, w * 0.18, h * 0.07);
-  pen.fillStyle = '#E2E4E0';
-  pen.fillRect(w * 0.22, 0, w * 0.6, h * 0.2);
-  pen.fillStyle = '#ECEDE8';
-  pen.fillRect(w * 0.06, h * 0.05, w * 0.18, h * 0.9);
-  pen.strokeStyle = '#3A3C40';
-  pen.lineWidth = 1.5;
-  for (let r = 0; r < 8; r += 1) pen.strokeRect(w * 0.08, h * (0.08 + r * 0.105), w * 0.14, h * 0.08);
-  pen.fillStyle = '#5E666C';
-  pen.fillRect(w * 0.86, 0, w * 0.14, h);
-  pen.fillStyle = '#B8BEB6';
-  pen.fillRect(0, 0, w, h);
-  pen.globalCompositeOperation = 'source-over';
+  return feed;
 }
 
 ///////////////
@@ -447,12 +491,13 @@ function roundDecal(into, c, right, n, r, at, sides = 20) {
 
 // A round wall standing round [x, z], radius r, from y0 down to y1, facing in: the throat of the
 // sealed hatch.
-function throat(into, [x, z], r, y0, y1, sides = 32) {
+function hatchCourse(into, [x, z], r0, y0, r1, y1, sides = 56) {
   for (let i = 0; i < sides; i += 1) {
     const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
     const mid = (a + b) / 2;
-    const p = (t, y) => [x + r * Math.sin(t), y, z + r * Math.cos(t)];
-    quad(into, [p(a, y1), p(b, y1), p(b, y0), p(a, y0)], [-Math.sin(mid), 0, -Math.cos(mid)]);
+    const p = (t, r, y) => [x + r * Math.sin(t), y, z + r * Math.cos(t)];
+    const facing = [(y1 - y0) * Math.sin(mid), r0 - r1, (y1 - y0) * Math.cos(mid)];
+    quad(into, [p(a, r0, y0), p(b, r0, y0), p(b, r1, y1), p(a, r1, y1)], facing, [[i / sides, 0], [(i + 1) / sides, 0], [(i + 1) / sides, 1], [i / sides, 1]]);
   }
 }
 
@@ -474,86 +519,207 @@ function inset(points, d) {
   });
 }
 
-// The window (18): the board between the posts, the heavy frame, the reveal back to the panes,
-// eight mullions from the round centre to the corners, a silver trim and a blue line round every
-// pane, the two round fittings over it, and the panes themselves, the held camera picture.
+// The two faces of the approach frame share a short toothed sleeve. The floor continues through it.
+function circularThreshold(into) {
+  const { c, z, r } = APPROACH;
+  const [x, y] = c;
+  const front = z - 0.105;
+  const back = z + 0.095;
+  const outer = r + 0.09;
+  const toe = Y - 0.09;
+  const sides = 48;
+  const sweep = Array.from({ length: sides + 1 }, (_, i) => (1.75 + (1.5 * i) / sides) * PI);
+  const spot = (radius, a, at) => [x + radius * Math.cos(a), y + radius * Math.sin(a), at];
+  const foot = ([px, , pz]) => [px, toe, pz];
+  const throat = sweep.map((a) => spot(outer, a, front));
+  const outline = [foot(throat[0]), ...throat, foot(throat.at(-1))];
+  const hole = outline.map(([px, py]) => [px - B.x[0], py]);
+  for (const [at, toward] of [[front, -1], [back, 1]]) {
+    wall(into.bulkhead, [B.x[0], at], [B.x[1], at], Y - 0.1, TOP, [x, at + toward], [hole], 3);
+    for (const [heap, lo, hi] of [[into.edge, r + 0.065, outer], [into.bulkhead, r + 0.018, r + 0.065], [into.edge, r, r + 0.018]]) {
+      const f = [0, 0, toward];
+      for (let i = 0; i < sides; i += 1) {
+        const [a, b] = [sweep[i], sweep[i + 1]];
+        quad(heap, [spot(lo, a, at), spot(hi, a, at), spot(hi, b, at), spot(lo, b, at)], f);
+      }
+      for (const a of [sweep[0], sweep.at(-1)]) {
+        const [low, high] = [spot(lo, a, at), spot(hi, a, at)];
+        quad(heap, [low, high, foot(high), foot(low)], f);
+      }
+    }
+  }
+  for (let i = 0; i < sides; i += 1) {
+    const [a, b] = [sweep[i], sweep[i + 1]];
+    const mid = (a + b) / 2;
+    quad(into.gasket, [spot(r, a, front), spot(r, b, front), spot(r, b, back), spot(r, a, back)], [-Math.cos(mid), -Math.sin(mid), 0]);
+  }
+  for (const a of [sweep[0], sweep.at(-1)]) {
+    const [low, high] = [spot(r, a, front), spot(r, a, back)];
+    quad(into.gasket, [low, high, foot(high), foot(low)], [-Math.cos(a), 0, 0]);
+  }
+  for (let i = 0; i < 84; i += 1) {
+    const a = (1.75 + (1.5 * (i + 0.5)) / 84) * PI;
+    const radial = [Math.cos(a), Math.sin(a), 0];
+    const along = [-radial[1], radial[0], 0];
+    block(into.teeth, [x + radial[0] * (r + 0.001), y + radial[1] * (r + 0.001), front + 0.045], [radial, along, [0, 0, 1]], [0.011, 0.009, 0.025], ['+u', '+w', '-w']);
+  }
+  // A shallow perforated panel over the right-hand cheek, with raised fastenings at its corners.
+  const [gx, gy] = [-1.33, Y + 0.83];
+  cube(into.edge, 0.44, 0.95, 0.045, gx, gy, front - 0.022, ['+w']);
+  cube(into.gasket, 0.4, 0.87, 0.013, gx, gy, front - 0.048, ['+w']);
+  for (let i = 0; i < 25; i += 1) cube(into.teeth, 0.388, 0.009, 0.012, gx, gy + (i - 12) * 0.033, front - 0.055, ['+w']);
+}
+
+// Pale machined flanges, rolled seals, and eight independently trimmed faces around the round hub.
 function octagonWindow(zone, into) {
-  const W = OZ - 0.01;
-  wall(into.trim, [POSTS[1] - 0.07, W], [POSTS[0] + 0.07, W], Y + 0.15, TOP - 0.06, [OX, 0], [octagon(R).map(([x, y]) => [POSTS[1] - 0.07 - x, y])]);
-  for (const y of [Y + 0.15, TOP - 0.06]) cube(into.rib, POSTS[1] - POSTS[0], 0.03, 0.035, OX, y, OZ - 0.025);
-  for (const x of POSTS) cube(into.trim, 0.14, TOP - Y, 0.07, x, (Y + TOP) / 2, OZ - 0.035, ['+w']);
-  for (let k = 0; k < FRAME.length - 1; k += 1) {
-    const [[r0, z0, facing], [r1, z1]] = [FRAME[k], FRAME[k + 1]];
-    const heap = r0 === R && r1 === R ? into.dark : into.bezel;
+  const profile = [
+    [1.105, OZ, into.warmMetal],
+    [1.06, OZ - 0.044, into.edge],
+    [1.027, OZ - 0.047, into.silver],
+    [0.942, OZ - 0.1, into.warmMetal],
+    [0.93, OZ - 0.055, into.gasket],
+    [0.914, OZ - 0.052, into.silver],
+    [R, PANE, null],
+  ];
+  for (let k = 0; k < profile.length - 1; k += 1) {
+    const [[r0, z0, heap], [r1, z1]] = [profile[k], profile[k + 1]];
     for (let i = 0; i < 8; i += 1) {
       const m = ((i + 1) / 8) * TAU;
-      const f = [facing[0] * Math.cos(m), facing[0] * Math.sin(m), facing[1]];
+      const f = [(z0 - z1) * Math.cos(m), (z0 - z1) * Math.sin(m), r1 - r0];
       quad(heap, [corner(i, r0, z0), corner(i + 1, r0, z0), corner(i + 1, r1, z1), corner(i, r1, z1)], f);
     }
   }
-  // The mullions and the round centre.
+  for (const x of POSTS) {
+    cube(into.warmMetal, 0.082, 2.03, 0.061, x, Y + 1.19, OZ - 0.042, ['+w']);
+    cube(into.windowLight, 0.023, 1.78, 0.009, x, Y + 1.22, OZ - 0.076, ['+w']);
+  }
   for (let i = 0; i < 8; i += 1) {
     const a = ((i + 0.5) / 8) * TAU;
     const [u, v] = [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a), Math.cos(a), 0]];
     const mid = (HUB[1] + R) / 2 - 0.01;
-    block(into.bezel, [OX + u[0] * mid, OY + u[1] * mid, (MULLION.front + PANE) / 2], [u, v, [0, 0, 1]], [(R - HUB[1]) / 2 + 0.02, MULLION.half, (PANE - MULLION.front) / 2], ['+w']);
+    const length = (R - HUB[1]) / 2 + 0.02;
+    block(into.silver, [OX + u[0] * mid, OY + u[1] * mid, (MULLION.front + PANE) / 2], [u, v, [0, 0, 1]], [length, MULLION.half, (PANE - MULLION.front) / 2], ['+w']);
+    for (const r of [0.42, 0.74, 0.81]) {
+      const [x, y] = corner(i, r);
+      annulus(into.teeth, [x, y], 0.003, 0.011, MULLION.front - 0.001, -1, 6);
+    }
   }
-  annulus(into.bezel, [OX, OY], HUB[0], HUB[1], MULLION.front, -1, 32);
-  band(into.bezel, [OX, OY], HUB[1], MULLION.front, PANE, { inward: false, sides: 32 });
-  band(into.dark, [OX, OY], HUB[0], MULLION.front, PANE, { inward: true, sides: 32 });
-  annulus(into.rail, [OX, OY], HUB[0] - 0.025, HUB[0], PANE - 0.006, -1, 32);
-  // Every pane's trim: silver, then a blue line inside it.
-  const z = PANE - 0.006;
+  annulus(into.silver, [OX, OY], HUB[0], HUB[1], MULLION.front, -1, 40);
+  band(into.warmMetal, [OX, OY], HUB[1], MULLION.front, PANE, { inward: false, sides: 40 });
+  band(into.gasket, [OX, OY], HUB[0], MULLION.front, PANE, { sides: 40 });
+  annulus(into.windowLight, [OX, OY], HUB[0] - 0.01, HUB[0], PANE - 0.015, -1, 40);
   for (let i = 0; i < 8; i += 1) {
-    const [a, b] = [((i + 0.5) / 8) * TAU, ((i + 1.5) / 8) * TAU];
-    const pane = [[OX + HUB[1] * Math.cos(a), OY + HUB[1] * Math.sin(a)], [OX + R * Math.cos(a), OY + R * Math.sin(a)], [OX + R * Math.cos(b), OY + R * Math.sin(b)], [OX + HUB[1] * Math.cos(b), OY + HUB[1] * Math.sin(b)]];
-    for (const [heap, d0, d1] of [[into.rail, MULLION.half, MULLION.half + 0.028], [into.blue, MULLION.half + 0.028, MULLION.half + 0.04]]) {
+    const pane = [corner(i, HUB[1]), corner(i, R), corner(i + 1, R), corner(i + 1, HUB[1])];
+    for (const [heap, d0, d1, z] of [
+      [into.silver, 0.019, 0.039, PANE - 0.024],
+      [into.windowLight, 0.039, 0.047, PANE - 0.026],
+      [into.blue, 0.047, 0.054, PANE - 0.019],
+    ]) {
       const [outer, inner] = [inset(pane, d0), inset(pane, d1)];
       for (let k = 0; k < 4; k += 1) quad(heap, [outer[k], outer[(k + 1) % 4], inner[(k + 1) % 4], inner[k]].map(([x, y]) => [x, y, z]), [0, 0, -1]);
     }
   }
-  // The two round fittings over the window, at its upper right.
   for (const [x, y] of FITTINGS) {
-    rod(into.bezel, [x, y, OZ - 0.01], [x, y, OZ - 0.06], 0.07, 12);
-    annulus(into.bezel, [x, y], 0.04, 0.07, OZ - 0.06, -1, 12);
-    annulus(into.dark, [x, y], 0, 0.04, OZ - 0.055, -1, 12);
+    cube(into.edge, 0.129, 0.119, 0.05, x, y, OZ - 0.025, ['+w']);
+    cube(into.warmMetal, 0.088, 0.08, 0.01, x, y, OZ - 0.054, ['+w']);
+    cube(into.silver, 0.05, 0.008, 0.002, x, y + 0.02, OZ - 0.06, ['+w']);
   }
-  // The panes: the OCTAGON camera's picture, its middle square, held between pictures as the
-  // control room's camera screens are.
   const shape = new THREE.CircleGeometry(R, 8, PI / 8);
-  const uv = shape.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setX(i, 0.5 + (uv.getX(i) - 0.5) * (9 / 16));
-  const pane = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: '#0A0E12' }));
+  const reflection = new THREE.Mesh(shape.clone(), new THREE.MeshBasicMaterial({
+    map: canvasTex(128, 128, (pen, w, h) => {
+      const sheen = pen.createLinearGradient(0, h, w * 0.55, 0);
+      sheen.addColorStop(0, 'rgba(186,169,139,0.28)');
+      sheen.addColorStop(0.36, 'rgba(166,164,151,0.24)');
+      sheen.addColorStop(0.63, 'rgba(222,210,180,0.48)');
+      sheen.addColorStop(1, 'rgba(165,178,170,0.32)');
+      pen.fillStyle = sheen;
+      pen.fillRect(0, 0, w, h);
+    }),
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  }));
+  const pane = new THREE.Mesh(shape, basic('#272A28', { fog: false }));
   pane.position.set(OX, OY, PANE);
   pane.rotation.y = PI;
   pane.userData.outside = 'screen';
   pane.userData.view = 'octagon';
   pane.name = 'hm-octagon';
   zone.add(pane);
+  reflection.position.copy(pane.position);
+  reflection.position.z -= 0.008;
+  reflection.rotation.y = PI;
+  reflection.name = 'hm-octagon-coating';
+  zone.add(reflection);
   return { pane, held: twinScreen(pane) };
 }
 
-// The ladder lying on its side along the foot of the window's wall (18): two rails, the rungs
-// standing between them.
+// The detached ladder rests on its side, with rubber feet, welded rungs and a stowage clasp.
 function lyingLadder(into) {
-  const [x0, x1, z] = [OX - 0.75, OX + 0.95, OZ - 0.06];
-  for (const y of [Y + 0.03, Y + 0.41]) cube(into.rail, x1 - x0, 0.045, 0.04, (x0 + x1) / 2, y, z);
-  for (let x = x0 + 0.1; x < x1; x += 0.28) cube(into.rail, 0.035, 0.34, 0.035, x, Y + 0.22, z);
+  const [x0, x1] = [-0.88, 1.43];
+  const [low, high] = [Y + 0.055, Y + 0.345];
+  const [z0, z1] = [OZ - 0.145, OZ - 0.08];
+  for (const [y, z] of [[low, z0], [high, z1]]) {
+    cube(into.silver, x1 - x0, 0.045, 0.053, (x0 + x1) / 2, y, z);
+    cube(into.warmMetal, x1 - x0 - 0.04, 0.008, 0.008, (x0 + x1) / 2, y + 0.015, z - 0.028, ['+w']);
+    for (const x of [x0, x1]) cube(into.edge, 0.065, 0.054, 0.064, x, y, z);
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const x = x0 + 0.13 + i * 0.29;
+    rod(into.silver, [x, low, z0], [x, high, z1], 0.015, 8);
+    rod(into.warmMetal, [x, low, z0], [x, low + 0.035, z0 + 0.009], 0.022, 8);
+  }
+  for (const x of [x0 + 0.21, x1 - 0.23]) {
+    cube(into.edge, 0.08, 0.041, 0.16, x, Y + 0.023, z0 + 0.016);
+    cube(into.warmMetal, 0.036, 0.101, 0.052, x, Y + 0.078, z0 - 0.028);
+  }
+  cube(into.red, 0.08, 0.084, 0.023, x1 - 0.46, Y + 0.11, z0 + 0.04);
 }
 
-// The sealed hatch in the floor (44): its broad red ring, a silver ring stepping down to a bolted
-// one, a second step, the dark throat and the lid at its foot with a cross on it.
-function sealedHatch(into) {
-  const { at: [hx, hz] } = LAYOUT.redHatch;
-  floorRing(into.red, [hx, hz], Y + 0.008, 0.5, 0.72, 1, { sides: 40 });
-  floorRing(into.rail, [hx, hz], Y + 0.004, 0.44, 0.5, 1, { sides: 40 });
-  throat(into.steel, [hx, hz], 0.44, Y + 0.004, Y - 0.06, 32);
-  floorRing(into.rib, [hx, hz], Y - 0.06, 0.36, 0.44, 1, { bolts: 16, boltInto: into.steel, sides: 32 });
-  throat(into.steel, [hx, hz], 0.36, Y - 0.06, Y - 0.14, 32);
-  floorRing(into.rail, [hx, hz], Y - 0.14, 0.3, 0.36, 1, { sides: 32 });
-  throat(into.dark, [hx, hz], 0.3, Y - 0.14, Y - 0.5, 24);
-  plate(into.dark, circle(0.3, 24, [hx, hz]), Y - 0.5, 1);
-  for (const a of [PI / 4, -PI / 4]) block(into.bezel, [hx, Y - 0.48, hz], [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], [0.27, 0.02, 0.03], ['-v']);
+// The sealed service throat (44), from the segmented red paint down through nested silver steps.
+function sealedHatch(zone, into, mats) {
+  const { at, inner, outer } = REFERENCE_OPENINGS.observationRed;
+  const [hx, hz] = at;
+  const collars = bin();
+  const profile = [
+    [outer, Y - 0.002, into.redRim],
+    [outer - 0.013, Y + 0.02, into.redRim],
+    [0.612, Y + 0.02, into.warmMetal],
+    [0.599, Y + 0.028, collars],
+    [0.574, Y + 0.026, into.gasket],
+    [0.569, Y + 0.039, collars],
+    [0.552, Y + 0.041, collars],
+    [0.534, Y + 0.006, into.gasket],
+    [0.527, Y - 0.015, collars],
+    [inner, Y - 0.049, collars],
+    [0.484, Y - 0.064, into.edge],
+    [0.477, Y - 0.11, collars],
+    [0.467, Y - 0.14, collars],
+    [0.449, Y - 0.149, into.gasket],
+    [0.446, Y - 0.22, into.edge],
+    [0.446, Y - 0.72, null],
+  ];
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    const [r0, y0, heap] = profile[i];
+    const [r1, y1] = profile[i + 1];
+    hatchCourse(heap, at, r0, y0, r1, y1);
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const a = (i / 18) * TAU;
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    const [rx, rz] = [hx + s * 0.552, hz + c * 0.552];
+    plate(into.edge, circle(0.011, 8, [rx, rz]), Y + 0.023);
+    plate(into.teeth, circle(0.005, 6, [rx, rz]), Y + 0.024);
+    if (i % 3 !== 0) continue;
+    block(into.edge, [hx + s * 0.577, Y + 0.03, hz + c * 0.577], [[c, 0, -s], [0, 1, 0], [s, 0, c]], [0.038, 0.006, 0.014], ['-v']);
+    block(into.silver, [hx + s * 0.56, Y + 0.035, hz + c * 0.56], [[c, 0, -s], [0, 1, 0], [s, 0, c]], [0.018, 0.009, 0.014], ['-v']);
+  }
+  plate(into.gasket, circle(0.446, 56, at), Y - 0.72);
+  hatchCourse(into.edge, at, 0.41, Y - 0.711, 0.38, Y - 0.711, 36);
+  for (const a of [PI / 4, -PI / 4]) {
+    block(into.edge, [hx, Y - 0.7, hz], [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], [0.35, 0.012, 0.025], ['-v']);
+  }
+  mesh(zone, collars, mats.silver, 'hm-observation-hatch-collars');
 }
 
 // The -z wall (44): white grid cabinets along its top, the red extinguisher on its brackets beside
@@ -562,27 +728,37 @@ function aftWall(into, panels) {
   const z = B.z[0];
   const n = [0, 0, 1];
   const right = [1, 0, 0];
-  for (const x of [-1.0, 0.0]) {
-    cube(into.white, 0.98, 0.5, 0.12, x, TOP - 0.3, z + 0.06, ['-w']);
-    decal(panels, [x, TOP - 0.3, z + 0.121], right, n, 0.96, 0.48, AT.grid);
+  for (const x of [-1.03, -0.03, 1.01]) {
+    cube(into.edge, 0.96, 0.49, 0.12, x, TOP - 0.29, z + 0.06, ['-w']);
+    cube(into.white, 0.924, 0.46, 0.027, x, TOP - 0.29, z + 0.115, ['-w']);
+    decal(panels, [x, TOP - 0.29, z + 0.13], right, n, 0.912, 0.448, AT.grid);
+    for (const offset of [-0.12, 0.12]) cube(into.teeth, 0.048, 0.012, 0.026, x + offset, TOP - 0.48, z + 0.143, ['-w']);
   }
-  // The extinguisher, lying along the wall on two brackets, its valve and hose at its +x end.
-  const [ex, ey, ez] = [0.95, TOP - 0.24, z + 0.11];
-  rod(into.red, [ex - 0.28, ey, ez], [ex + 0.22, ey, ez], 0.075, 12);
-  rod(into.dark, [ex + 0.22, ey, ez], [ex + 0.3, ey, ez], 0.04, 10);
-  pipe(into.dark, [[ex + 0.3, ey, ez], [ex + 0.36, ey - 0.06, ez], [ex + 0.36, ey - 0.2, ez + 0.02]], 0.012, 5);
-  rod(into.dark, [ex - 0.28, ey, ez], [ex - 0.3, ey, ez], 0.06, 12);
-  for (const x of [ex - 0.15, ex + 0.1]) cube(into.steel, 0.04, 0.2, 0.1, x, ey, z + 0.05);
-  // The pictures and the grid panel, flat on the wall.
-  cube(into.bezel, 1.44, 0.84, 0.03, -0.5, Y + 1.32, z + 0.015);
-  decal(panels, [-0.5, Y + 1.32, z + 0.031], right, n, 1.4, 0.8, AT.stickers);
-  cube(into.white, 0.9, 0.84, 0.03, 0.92, Y + 1.32, z + 0.015);
-  decal(panels, [0.92, Y + 1.32, z + 0.031], right, n, 0.88, 0.8, AT.grid);
-  // The lockers along its foot.
+  const [ex, ey, ez] = [0.22, TOP - 0.41, z + 0.233];
+  rod(into.red, [ex - 0.3, ey, ez], [ex + 0.23, ey, ez], 0.082, 14);
+  rod(into.silver, [ex + 0.22, ey, ez], [ex + 0.277, ey, ez], 0.077, 14);
+  rod(into.edge, [ex + 0.274, ey, ez], [ex + 0.33, ey, ez], 0.039, 10);
+  pipe(into.gasket, [[ex + 0.326, ey, ez], [ex + 0.366, ey - 0.025, ez + 0.012], [ex + 0.366, ey - 0.087, ez + 0.024], [ex + 0.313, ey - 0.125, ez + 0.023]], 0.012, 6);
+  rod(into.edge, [ex - 0.315, ey, ez], [ex - 0.28, ey, ez], 0.084, 14);
+  for (const x of [ex - 0.21, ex + 0.13]) {
+    cube(into.steel, 0.03, 0.17, 0.17, x, ey, ez - 0.1, ['-w']);
+    rod(into.gasket, [x - 0.015, ey, ez], [x + 0.015, ey, ez], 0.084, 14);
+  }
+  decal(panels, [ex - 0.035, ey + 0.004, ez + 0.083], right, n, 0.226, 0.072, AT.extinguisher);
+
+  cube(into.edge, 1.8, 0.67, 0.047, 0.08, Y + 1.43, z + 0.025);
+  decal(panels, [0.08, Y + 1.43, z + 0.05], right, n, 1.77, 0.64, AT.stickers);
+  cube(into.white, 0.59, 0.68, 0.042, 1.25, Y + 1.43, z + 0.024);
+  decal(panels, [1.25, Y + 1.43, z + 0.046], right, n, 0.56, 0.65, AT.grid);
+  const [fanX, fanY] = [1.27, TOP - 0.64];
+  rod(into.edge, [fanX, fanY, z + 0.045], [fanX, fanY, z + 0.077], 0.155, 18);
+  rod(into.silver, [fanX, fanY, z + 0.074], [fanX, fanY, z + 0.09], 0.146, 18);
+  roundDecal(panels, [fanX, fanY, z + 0.091], right, n, 0.147, AT.fan, 18);
   for (let i = 0; i < 4; i += 1) {
     const x = -1.2 + i * 0.8;
-    cube(into.white, 0.78, 0.7, 0.16, x, Y + 0.35, z + 0.08, ['-w', '-v']);
-    decal(panels, [x, Y + 0.35, z + 0.161], right, n, 0.76, 0.68, AT.locker);
+    cube(into.white, 0.772, 0.67, 0.132, x, Y + 0.335, z + 0.066, ['-w', '-v']);
+    decal(panels, [x, Y + 0.335, z + 0.133], right, n, 0.744, 0.64, AT.locker);
+    cube(into.edge, 0.13, 0.022, 0.013, x, Y + 0.54, z + 0.138, ['-w']);
   }
 }
 
@@ -590,7 +766,8 @@ function aftWall(into, panels) {
 // over the ladder's end.
 function tallyWall(into, panels) {
   const x = B.x[0];
-  const { z: [z0, z1], y: [y0, y1] } = LAYOUT.tally;
+  const { y: [y0, y1] } = LAYOUT.tally;
+  const [z0, z1] = [B.z[0] + 0.09, APPROACH.z - 0.16];
   const [cz, cy] = [(z0 + z1) / 2, (y0 + y1) / 2];
   cube(into.white, 0.02, y1 - y0, z1 - z0, x + 0.01, cy, cz);
   decal(panels, [x + 0.021, cy, cz], [0, 0, -1], [1, 0, 0], z1 - z0, y1 - y0, AT.tally);
@@ -602,67 +779,150 @@ function tallyWall(into, panels) {
   decal(panels, [x + 0.121, TOP - 0.3, 1.6], [0, 0, -1], [1, 0, 0], 1.18, 0.48, AT.grid);
 }
 
-// The +x wall (44): the rack of switch units with its cables, the round fan over it, the monitor and
+// The +x wall (44): the rack of switch units with its cables, the monitor and
 // the blue padded bag at its +z end.
-function rackWall(zone, into, panels) {
-  const x = B.x[1];
-  const [z0, z1, y0, y1] = [-1.4, 0.3, Y + 0.2, TOP - 0.1];
+function rackWall(scene, zone, into, panels) {
+  const x = B.x[1] + 0.06;
+  const [z0, z1, y0, y1] = [-1.44, -0.09, Y + 0.16, TOP - 0.12];
   const right = [0, 0, 1];
   const n = [-1, 0, 0];
   cube(into.rackFrame, 0.08, y1 - y0, z1 - z0, x - 0.04, (y0 + y1) / 2, (z0 + z1) / 2, ['+u']);
   decal(panels, [x - 0.081, (y0 + y1) / 2, (z0 + z1) / 2], right, n, z1 - z0 - 0.04, y1 - y0 - 0.04, AT.rack);
+  for (const z of [z0 + 0.043, z1 - 0.043]) {
+    cube(into.steel, 0.04, y1 - y0, 0.035, x - 0.09, (y0 + y1) / 2, z, ['+u']);
+    for (let i = 0; i < 9; i += 1) cube(into.teeth, 0.007, 0.015, 0.012, x - 0.113, y0 + 0.15 + i * 0.22, z, ['+u']);
+  }
+  for (const k of [0.06, 0.245, 0.45, 0.57, 0.79]) {
+    const y = y1 - (y1 - y0) * k;
+    cube(into.edge, 0.035, 0.016, z1 - z0 - 0.12, x - 0.093, y, (z0 + z1) / 2, ['+u']);
+  }
   // Cables looped down its face to the floor, and one along under the ceiling.
-  const cx = x - 0.07;
+  const cx = x - 0.139;
   pipe(into.dark, [[cx, y1 - 0.05, z0 + 0.2], [cx, Y + 1.4, z0 + 0.15], [cx, Y + 0.6, z0 + 0.3], [cx, Y + 0.08, z0 + 0.25]], 0.014, 5);
   pipe(into.blue, [[cx, y1 - 0.05, z0 + 0.35], [cx, Y + 1.2, z0 + 0.45], [cx, Y + 0.5, z0 + 0.4], [cx, Y + 0.08, z0 + 0.5]], 0.012, 5);
   pipe(into.red, [[cx, y1 - 0.05, z1 - 0.25], [cx, Y + 1.6, z1 - 0.15], [cx, Y + 0.9, z1 - 0.3]], 0.01, 5);
   pipe(into.dark, [[cx, y1 - 0.03, z0 + 0.2], [cx, TOP - 0.06, z1 + 0.2], [cx, TOP - 0.06, 1.2]], 0.014, 5);
-  // The fan.
-  const [fz, fy] = [0.75, TOP - 0.3];
-  rod(into.white, [x, fy, fz], [x - 0.07, fy, fz], 0.17, 18);
-  roundDecal(panels, [x - 0.071, fy, fz], right, n, 0.17, AT.fan, 18);
   // The monitor, on a short arm.
-  const [mz, my, mw, mh] = [1.25, Y + 1.45, 0.6, 0.38];
-  cube(into.bezel, 0.05, mh + 0.06, mw + 0.06, x - 0.045, my, mz);
-  cube(into.steel, 0.025, 0.04, 0.04, x - 0.0125, my, mz);
-  const screen = sign(zone, mw, mh, monitor, { x: x - 0.071, y: my, z: mz, ry: -PI / 2, ppm: 900, fog: false });
-  screen.name = 'hm-observation-monitor';
-  // The blue padded bag, strapped at its middle.
-  cube(into.blue, 0.18, 0.45, 0.75, x - 0.09, Y + 0.225, 1.82, ['+u', '-v']);
-  cube(into.dark, 0.19, 0.46, 0.05, x - 0.09, Y + 0.225, 1.82, ['+u', '-v']);
+  const [mz, my, mw, mh] = [0.88, Y + 1.45, 0.61, 0.38125];
+  cube(into.edge, 0.055, mh + 0.092, mw + 0.16, x - 0.103, my, mz + 0.039);
+  cube(into.steel, 0.082, 0.11, 0.095, x - 0.041, my, mz);
+  for (let i = 0; i < 5; i += 1) {
+    cube(into.gasket, 0.011, 0.039, 0.058, x - 0.135, my + (i - 2) * 0.067, mz + mw / 2 + 0.065, ['+u']);
+    cube(into.teeth, 0.013, 0.018, 0.042, x - 0.143, my + (i - 2) * 0.067, mz + mw / 2 + 0.065, ['+u']);
+  }
+  // The blue padded bag, with a raised seam, strap and clasp on its visible face.
+  const [px, py, pz] = [x - 0.15, Y + 0.227, -0.545];
+  cube(into.blue, 0.13, 0.37, 0.58, px, py, pz, ['+u', '-v']);
+  cube(into.blue, 0.088, 0.414, 0.63, px + 0.017, py, pz, ['+u', '-v']);
+  for (const z of [pz - 0.23, pz + 0.23]) rod(into.steel, [px - 0.066, py - 0.168, z], [px - 0.066, py + 0.168, z], 0.0045, 5);
+  cube(into.warmMetal, 0.014, 0.39, 0.036, px - 0.065, py, pz, ['+u']);
+  cube(into.edge, 0.022, 0.065, 0.068, px - 0.068, py + 0.062, pz, ['+u']);
+  return surveillance(scene, zone, x - 0.132, my, mz, mw, mh);
 }
 
-export function build({ zones }) {
-  const zone = zones.observation;
-  const mats = surfaces();
-  const into = { floor: bin(), ceiling: bin(), red: bin(), dark: bin(), rib: bin(), steel: bin(), rail: bin(), blue: bin(), white: bin(), bezel: bin(), rackFrame: bin(), lamp: bin() };
-  const [trim, tube, panels] = [bin(), bin(), bin()];
-  const box = [[B.x[0], B.z[0]], [B.x[1], B.z[0]], [B.x[1], B.z[1]], [B.x[0], B.z[1]]];
-  const { at: [hx, hz] } = LAYOUT.redHatch;
+function redPaint(pen, w, h) {
+  const falloff = pen.createLinearGradient(0, 0, 0, h);
+  falloff.addColorStop(0, '#803D35');
+  falloff.addColorStop(0.12, '#AC5B48');
+  falloff.addColorStop(0.38, '#A54637');
+  falloff.addColorStop(0.87, '#913F34');
+  falloff.addColorStop(1, '#612E27');
+  pen.fillStyle = falloff;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 8; i += 1) {
+    const x = (i * w) / 8;
+    pen.fillStyle = 'rgba(48,31,25,0.42)';
+    pen.fillRect(x, 0, 2, h);
+    pen.fillStyle = 'rgba(241,163,124,0.19)';
+    pen.fillRect(x + 2, 0, 1, h);
+  }
+  for (let i = 0; i < 800; i += 1) {
+    const n = i * 6;
+    pen.fillStyle = i % 3 ? 'rgba(56,25,18,0.10)' : 'rgba(245,211,169,0.19)';
+    pen.fillRect(hash(n) * w, hash(n + 1) * h, 1 + hash(n + 2) * 5, 1);
+  }
+}
 
-  // The floor round the sealed hatch, the ceiling with the ladder's hatch and its ring, rails along
-  // the ceiling, and the two lamps' lenses let into it.
-  plate(into.floor, box, Y, 1, [circle(0.72, 40, [hx, hz])]);
-  sealedHatch(into);
+function windowLining(pen, w, h) {
+  pen.fillStyle = '#B4A58C';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 4; i += 1) {
+    const x = (w * i) / 4;
+    const fill = pen.createLinearGradient(x, 0, x + w / 4, 0);
+    fill.addColorStop(0, '#8D806A');
+    fill.addColorStop(0.12, '#C2B297');
+    fill.addColorStop(0.72, '#BEB095');
+    fill.addColorStop(1, '#A5977F');
+    pen.fillStyle = fill;
+    pen.fillRect(x, 0, w / 4, h);
+    for (let j = 0; j < 25; j += 1) {
+      pen.fillStyle = 'rgba(231,216,184,0.25)';
+      pen.fillRect(x + 1, 2 + j * (h / 25), 2, h / 47);
+    }
+  }
+  for (let i = 0; i < 520; i += 1) {
+    pen.fillStyle = i % 2 ? 'rgba(93,80,59,0.08)' : 'rgba(240,228,203,0.12)';
+    pen.fillRect(w * hash(i * 4), h * hash(i * 4 + 1), 1 + 3 * hash(i * 4 + 2), 1);
+  }
+}
+
+function observationSurfaces() {
+  return {
+    ...surfaces(),
+    bulkhead: std('#393A36', { rough: 0.72, metal: 0.18, emissive: '#191A18', ei: 0.45 }),
+    gasket: std('#2E3432', { rough: 0.88, emissive: '#232723', ei: 0.39 }),
+    edge: std('#5C6564', { rough: 0.52, metal: 0.32, emissive: '#202724', ei: 0.48 }),
+    teeth: std('#9C9D8D', { rough: 0.48, metal: 0.2, emissive: '#5C5443', ei: 0.38 }),
+    silver: std('#BEC1B9', { rough: 0.43, metal: 0.24, emissive: '#464940', ei: 0.45 }),
+    warmMetal: std('#ACA08A', { rough: 0.48, metal: 0.22, emissive: '#564732', ei: 0.5 }),
+    windowLight: basic('#FFECD3', { fog: false }),
+    surround: Object.assign(std('#EFDEC4', { rough: 0.95, emissive: '#41331D', ei: 0.36 }), { map: tiled(256, 256, windowLining, [0.82, 0.42]) }),
+    redRim: Object.assign(std('#FFFFFF', { rough: 0.72, metal: 0.04, emissive: '#4F1A13', ei: 0.38 }), { map: canvasTex(768, 128, redPaint) }),
+  };
+}
+
+export function build({ scene, zones }) {
+  const zone = zones.observation;
+  const mats = observationSurfaces();
+  const into = {
+    floor: bin(), ceiling: bin(), red: bin(), dark: bin(), rib: bin(), steel: bin(), blue: bin(),
+    white: bin(), bezel: bin(), rackFrame: bin(), lamp: bin(), bulkhead: bin(), gasket: bin(),
+    edge: bin(), teeth: bin(), silver: bin(), warmMetal: bin(), windowLight: bin(), redRim: bin(),
+    surround: bin(),
+  };
+  const [tube, panels, lining] = [bin(), bin(), bin()];
+  const box = [[B.x[0], B.z[0]], [B.x[1], B.z[0]], [B.x[1], B.z[1]], [B.x[0], B.z[1]]];
+  const { at, outer } = REFERENCE_OPENINGS.observationRed;
+
+  plate(into.floor, box, Y, 1, [circle(outer, 56, at)]);
+  sealedHatch(zone, into, mats);
   plate(into.ceiling, box, TOP, -1, [circle(HATCH.r, 28, [HATCH.x, HATCH.z])]);
   floorRing(into.rib, [HATCH.x, HATCH.z], TOP - 0.004, HATCH.r, HATCH.r + 0.1, -1);
-  for (const x of [-1.15, 1.15]) cube(into.steel, 0.05, 0.012, B.z[1] - B.z[0] - 0.2, x, TOP - 0.006, (B.z[0] + B.z[1]) / 2, ['+v']);
-  const lights = [[...LAYOUT.lamps.observation[0], 3], [OX, OZ - 0.55, 1.6]];
-  for (const [x, z] of lights) {
-    plate(into.lamp, circle(0.12, 16, [x, z]), TOP - 0.012, -1);
-    floorRing(into.bezel, [x, z], TOP - 0.008, 0.12, 0.16, -1, { sides: 16 });
+  for (const x of [-1.15, 1.15]) cube(into.steel, 0.058, 0.024, B.z[1] - B.z[0] - 0.2, x, TOP - 0.012, (B.z[0] + B.z[1]) / 2, ['+v']);
+  const lights = [[0.01, -0.99, 7.2, '#E3E8DA', 3.9], [OX, OZ - 0.53, 6.2, '#FFCF91', 3.4]];
+  for (const [x, z, power, colour, distance] of lights) {
+    cube(into.edge, 0.27, 0.037, 0.61, x, TOP - 0.019, z, ['+v']);
+    cube(into.lamp, 0.194, 0.008, 0.526, x, TOP - 0.039, z, ['+v']);
+    lamp(zone, [x, TOP - 0.17, z], colour, { power, distance, decay: 1.6, lens: false });
   }
+  const camera = new THREE.Vector3(...OBSERVATION_CAMERA.eye);
+  const toward = new THREE.Vector3(...OBSERVATION_CAMERA.look).sub(camera).normalize();
+  const [cx, , cz] = OBSERVATION_CAMERA.eye;
+  cube(into.edge, 0.158, 0.07, 0.127, cx, TOP - 0.037, cz + 0.022, ['+v']);
+  rod(into.gasket, camera.clone().addScaledVector(toward, -0.066).toArray(), camera.clone().addScaledVector(toward, -0.023).toArray(), 0.035, 12);
 
-  // The padded walls, the octagon cut in the +z one.
-  const lining = bin();
-  room(lining, B, Y, TOP, { '+z': [octagon(R)] });
+  // The room's original walls and the warmer stitched panel facing the viewing threshold.
+  room(lining, B, Y, TOP, { '+z': [octagon(1.105)] });
   mesh(zone, lining, mats.quilt, 'hm-observation-lining');
-
-  const own = octagonWindow(zone, { ...into, trim });
+  wall(into.surround, [B.x[1] - 0.018, OZ - 0.007], [OX - 1.18, OZ - 0.007], Y + 0.012, TOP - 0.05, [OX, 0], [
+    octagon(1.105).map(([x, y]) => [B.x[1] - 0.018 - x, y]),
+  ]);
+  circularThreshold(into);
+  const own = octagonWindow(zone, into);
   lyingLadder(into);
   aftWall(into, panels);
   tallyWall(into, panels);
-  rackWall(zone, into, panels);
+  const feed = rackWall(scene, zone, into, panels);
 
   // The ladder up through the tube to the Medical Bay's floor, on the Medical Bay's blue rails,
   // its feet on the floor, stayed to the post behind it.
@@ -673,7 +933,6 @@ export function build({ zones }) {
   hatchTube(tube, into.rib, DECKS.dorm);
 
   meshes(zone, into, mats, 'observation');
-  mesh(zone, trim, mats.lining, 'hm-observation-trim');
   mesh(zone, tube, mats.ceiling, 'hm-observation-tube');
   const map = canvasTex(ATLAS, ATLAS, (pen) => {
     pen.fillStyle = '#D8D8D2';
@@ -684,21 +943,22 @@ export function build({ zones }) {
     fan(pen, AT.fan);
     rack(pen, AT.rack);
     locker(pen, AT.locker);
+    extinguisherLabel(pen, AT.extinguisher);
   });
   mesh(zone, panels, Object.assign(std('#FFFFFF', { rough: 0.75 }), { map }), 'hm-observation-panels');
   hitBox(zone, 'hm-ladder-observation-up', 0.8, 1.2, 0.4, HATCH.x, Y + 1.4, LAYOUT.ladder.rungs);
 
-  for (const [x, z, power] of lights) lamp(zone, [x, TOP - 0.1, z], LAMPS.warm, { power, distance: 5, lens: false });
-  return own;
+  return { ...own, feed };
 }
 
 export const controls = [
   { id: 'ladder-up-dorm', part: 'hm-ladder-observation-up', kind: 'ladder', act: 'go', label: 'Ladder: up to the Medical Bay', to: LADDER(DECKS.observation, DECKS.dorm).up },
 ];
 
-// Every frame: the window's picture, taken afresh a few times a second.
 export function idle(t, own) {
-  if (own?.pane) holdScreen(own.pane, own.held, t, RATE);
+  if (!own) return;
+  holdScreen(own.pane, own.held, t, RATE);
+  own.feed.tick = Math.floor(t * RATE);
 }
 
 export function cockpit() {

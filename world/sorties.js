@@ -11,7 +11,7 @@
 import { THREE, basic, glow, sign, text, fitFont } from '../storyboard/rig.js';
 import { SHIPS, stanceOf, setGear, leaveGround, takeGround } from './ships/index.js';
 import { T, FACE } from './deck.js';
-import { PLAZA, flightWay, flightSize, at as onRing, bearing } from './bowl.js';
+import { CZ, HALL, PLAZA, flightWay, flightSize, at as onRing, bearing } from './bowl.js';
 
 const WIND = 4;                                     // seconds a ship spools up on its berth, engines coming up
 const LIFT = 3.2;                                   // seconds to rise off a berth, or settle onto it
@@ -20,6 +20,7 @@ const JUMP = 0.6;                                   // seconds the jump itself t
 const REACH = 2600;                                 // metres covered in the jump
 const SPEED = 18;                                   // metres a second along the way out: unhurried, to be watched
 const CRUISE = [6, 12];                             // the least and most seconds the way out or in may take
+const ARTICULATION_TIME = { winding: WIND, lifting: LIFT, charging: CHARGE, arriving: JUMP, landing: LIFT };
 const TIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -60,7 +61,7 @@ export function createSorties(scene, fleet, { shadow }) {
   // The way out (bowl.js flightWay): straight up off the berth, round the plaza over the floor
   // tier's ships, out over the far side and through the mouth to the jump point.
   function route(ship) {
-    const way = flightWay(fleet.plan(), ship.home, ship.berth, flightSize(ship.reach, ship.upright));
+    const way = flightWay(fleet.plan(), ship.home, ship.berth, flightSize(ship.hangarBounds ?? ship.reach, ship.upright));
     const points = way.points.map(([x, y, z]) => new THREE.Vector3(x, y, z));
     return { up: points[0], curve: new THREE.CatmullRomCurve3(points, false, 'centripetal') };
   }
@@ -120,6 +121,7 @@ export function createSorties(scene, fleet, { shadow }) {
     ship.craft.scale.set(1, 1, 1);
     ship.flare.material.opacity = 0;
     ship.burn?.(ship.craft.userData.parts, 0);
+    ship.hangar?.(ship.craft.userData.parts, 0, { state: ship.state });
   }
 
   function dock(ship) {
@@ -132,6 +134,7 @@ export function createSorties(scene, fleet, { shadow }) {
     ship.at.copy(ship.home);
     setGear(ship.craft, 0);
     ship.burn?.(ship.craft.userData.parts, 0);
+    ship.hangar?.(ship.craft.userData.parts, 0, { state: ship.state });
     takeGround(ship.craft);
     if (ship.mark) drop(ship.mark);
     ship.mark = null;
@@ -192,15 +195,16 @@ export function createSorties(scene, fleet, { shadow }) {
       const upright = size.y > 10 && size.y > size.z * 1.2;
       const spec = SHIPS.find((ship) => ship.id === berth.id);
       const flare = glow(craft, '#BFE4FF', 5 + Math.min(size.x, 12) * 0.6, centre.x, upright ? -f.below - 0.4 : centre.y, upright ? centre.z : f.minZ - 0.4, 0);
-      const flight = spec?.interior?.flight;
-      const burn = flight?.burn;
-      flare.visible = !burn;                         // a ship can paint its own burn at the same intensity
+      const flight = spec?.interior?.flight ?? {};
+      const { burn, hangar, hangarBounds, hangarStyle } = flight;
+      const sublight = hangarStyle === 'sublight';
+      flare.visible = !sublight && !burn && !hangar;  // a ship can paint its own burn at the same intensity
       const ship = {
         key, machine: berth.machine, id: berth.id, name: spec?.name ?? berth.id, role: spec?.role ?? 'Ship', accent: spec?.accent ?? T.holo,
         vanish: spec?.depart?.style === 'vanish' ? spec.depart : null,
         craft, anchor, local: new THREE.Vector3(), at: new THREE.Vector3(), dir: new THREE.Vector3(),
-        size, reach, upright, flare, flareSize: flare.scale.x, burn,
-        stretch: flight?.stretch !== false, burst: flight?.burst !== false,
+        size, reach, upright, flare, flareSize: flare.scale.x, burn, watchBurn: spec?.interior?.flight?.watchBurn, hangar, hangarBounds, gearTiming: flight.gearTiming,
+        sublight, stretch: flight.stretch !== false, burst: flight.burst !== false,
         state: 'docked', path: null, toward: null, t: 0, mark: null, spin: (key.length * 37) % 6,
       };
       settle(ship, berth);
@@ -214,8 +218,10 @@ export function createSorties(scene, fleet, { shadow }) {
     const end = curve.getPointAt(1);
     const cruise = Math.min(CRUISE[1], Math.max(CRUISE[0], curve.getLength() / SPEED));
     ship.t += dt;
+    const state = ship.state;
     ship.flare.material.opacity = 0.75 + 0.25 * Math.sin(seconds * 40 + ship.spin);
     ship.flare.scale.setScalar(ship.flareSize);
+    let progress = 0;
     if (ship.vanish) {
       // It never leaves its berth: it fades from it, and later fades back.
       const p = Math.min(1, ship.t / ship.vanish.seconds);
@@ -240,30 +246,47 @@ export function createSorties(scene, fleet, { shadow }) {
     if (ship.state === 'winding') {
       // Spooling up: the engines brighten and the hull shivers and hops on its gear.
       const p = Math.min(1, ship.t / WIND);
-      const hop = Math.abs(Math.sin(p * Math.PI * 3)) * 0.35 * (1 - p * 0.4);
-      pose(ship, ship.home.clone().addScaledVector(UP, hop + Math.sin(seconds * 46) * 0.05 * p), ship.dock);
-      ship.flare.material.opacity = p * (0.7 + 0.3 * Math.sin(seconds * 30));
-      ship.flare.scale.setScalar(ship.flareSize * (0.5 + 1.1 * p));
+      progress = p;
+      if (ship.sublight) {
+        pose(ship, ship.home, ship.dock);
+        ship.flare.material.opacity = 0.35 * step(0, 1, p);
+      } else {
+        const hop = Math.abs(Math.sin(p * Math.PI * 3)) * 0.35 * (1 - p * 0.4);
+        pose(ship, ship.home.clone().addScaledVector(UP, hop + Math.sin(seconds * 46) * 0.05 * p), ship.dock);
+        ship.flare.material.opacity = p * (0.7 + 0.3 * Math.sin(seconds * 30));
+        ship.flare.scale.setScalar(ship.flareSize * (0.5 + 1.1 * p));
+      }
       if (p === 1) turnTo(ship, 'lifting');
     } else if (ship.state === 'lifting') {
       const p = Math.min(1, ship.t / LIFT);
+      progress = p;
       pose(ship, ship.home.clone().lerp(up, ease(p)), ship.dock);
-      setGear(ship.craft, step(0.15, 1, p));
+      setGear(ship.craft, step(...(ship.gearTiming?.retract ?? [0.15, 1]), p));
+      if (ship.sublight) ship.flare.material.opacity = 0.35 + 0.65 * step(0, 1, p);
       if (p === 1) turnTo(ship, 'outbound');
     } else if (ship.state === 'outbound') {
       const s = Math.min(1, ship.t / cruise);
       const p = 0.3 * s + 0.7 * s * s;
       pose(ship, curve.getPointAt(p), ship.dock.clone().slerp(facing(curve.getTangentAt(p), ship.upright), step(0, 0.22, s)));
       ship.dir.copy(curve.getTangentAt(p));
-      if (s === 1) turnTo(ship, 'charging');
+      if (ship.sublight) ship.flare.material.opacity = 1;
+      if (s === 1) {
+        if (ship.sublight) {
+          setAway(ship);
+          return;
+        }
+        turnTo(ship, 'charging');
+      }
     } else if (ship.state === 'charging') {
       const p = Math.min(1, ship.t / CHARGE);
+      progress = p;
       pose(ship, end, facing(curve.getTangentAt(1), ship.upright).slerp(facing(ship.toward, ship.upright), ease(p)));
       ship.dir.copy(ship.toward);
       ship.flare.scale.setScalar(ship.flareSize * (1 + 1.6 * p));
       if (p === 1) turnTo(ship, 'jumping');
     } else if (ship.state === 'jumping') {
       const p = Math.min(1, ship.t / JUMP);
+      progress = p;
       pose(ship, end.clone().addScaledVector(ship.toward, REACH * p ** 3), facing(ship.toward, ship.upright), ship.stretch ? 1 + 18 * p : 1);
       ship.flare.scale.setScalar(ship.flareSize * 2.6);
       if (p === 1) {
@@ -272,23 +295,41 @@ export function createSorties(scene, fleet, { shadow }) {
       }
     } else if (ship.state === 'arriving') {
       const p = Math.min(1, ship.t / JUMP);
+      progress = p;
       pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), ship.stretch ? 1 + 18 * (1 - p) : 1);
       if (p === 1) turnTo(ship, 'inbound');
     } else if (ship.state === 'inbound') {
       const s = Math.min(1, ship.t / cruise);
       const left = 1 - s;
       const p = 0.3 * left + 0.7 * left * left;
-      const along = facing(curve.getTangentAt(p).negate(), ship.upright);
-      pose(ship, curve.getPointAt(p), facing(ship.toward.clone().negate(), ship.upright).slerp(along, step(0, 0.12, s)).slerp(ship.dock, step(0.78, 1, s)));
+      const tangent = curve.getTangentAt(p).negate();
+      const along = facing(tangent, ship.upright);
+      const turn = ship.sublight ? along : facing(ship.toward.clone().negate(), ship.upright).slerp(along, step(0, 0.12, s));
+      pose(ship, curve.getPointAt(p), turn.slerp(ship.dock, step(0.78, 1, s)));
+      if (ship.sublight) {
+        ship.dir.copy(tangent);
+        ship.flare.material.opacity = 1 - 0.65 * step(0, 1, s);
+      }
       if (s === 1) turnTo(ship, 'landing');
     } else if (ship.state === 'landing') {
       const p = Math.min(1, ship.t / LIFT);
+      progress = p;
       pose(ship, up.clone().lerp(ship.home, ease(p)), ship.dock);
-      setGear(ship.craft, 1 - step(0, 0.75, p));
-      ship.flare.material.opacity *= 1 - p;
+      setGear(ship.craft, 1 - step(...(ship.gearTiming?.deploy ?? [0, 0.75]), p));
+      if (ship.sublight) ship.flare.material.opacity = 0.35 * (1 - step(0, 1, p));
+      else ship.flare.material.opacity *= 1 - p;
       if (p === 1) dock(ship);
     }
-    ship.burn?.(ship.craft.userData.parts, ship.flare.material.opacity);
+    ship.burn?.(ship.craft.userData.parts, ship.flare.material.opacity, ship.state === 'away' || ship.state === 'docked' ? 'docked' : state, progress, seconds);
+    if (ship.hangar && ship.state !== 'docked' && ship.state !== 'away') {
+      const duration = ARTICULATION_TIME[state];
+      const along = duration ? Math.min(1, ship.t / duration) : 0;
+      ship.hangar(ship.craft.userData.parts, ship.flare.material.opacity, {
+        state,
+        progress: state === ship.state ? along : 1,
+        clearance: CZ - HALL - ship.at.z - (ship.hangarBounds?.aft ?? ship.reach.aft),
+      });
+    }
   }
 
   return {
@@ -305,7 +346,7 @@ export function createSorties(scene, fleet, { shadow }) {
     // mouth while it is flying, or null.
     track(key) {
       const ship = ships.get(key);
-      return ship ? { state: ship.state, t: ship.t, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, end: ship.path?.curve.getPointAt(1) ?? null, mid: ship.path?.curve.getPointAt(0.3) ?? null, toward: ship.toward ?? null } : null;
+      return ship ? { state: ship.state, t: ship.t, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, watchBurn: ship.watchBurn, end: ship.path?.curve.getPointAt(1) ?? null, mid: ship.path?.curve.getPointAt(0.3) ?? null, toward: ship.toward ?? null } : null;
     },
     // Send a docked ship out. `place` is the space it has gone out for, painted on its empty berth.
     launch(key, place) {
@@ -339,10 +380,18 @@ export function createSorties(scene, fleet, { shadow }) {
       const ship = ships.get(key);
       if (!ship || ship.state !== 'away') return false;
       ship.path = route(ship);                        // its berth may have moved while it was away
-      turnTo(ship, 'arriving');
+      if (ship.sublight) {
+        const { curve } = ship.path;
+        ship.dir.copy(curve.getTangentAt(1)).negate();
+        pose(ship, curve.getPointAt(1), facing(ship.dir, ship.upright));
+        turnTo(ship, 'inbound');
+        ship.burn?.(ship.craft.userData.parts, 1);
+      } else {
+        turnTo(ship, 'arriving');
+      }
       setGear(ship.craft, 1);
       ship.craft.visible = true;
-      if (!ship.vanish && ship.burst) burst(ship.path.curve.getPointAt(1), ship.toward, ship.accent);
+      if (!ship.sublight && !ship.vanish && ship.burst) burst(ship.path.curve.getPointAt(1), ship.toward, ship.accent);
       return true;
     },
     tick(dt, seconds) {

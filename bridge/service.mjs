@@ -15,7 +15,10 @@
 //
 // A copy on another machine keeps the place it was copied from in
 // ~/.config/herdr-world/origin, as an rsync source such as someone@host:herdr-world/.
-// `update` reads that file; the machine holding the original has none.
+// `update` reads that file; the machine holding the original has none. It takes the
+// original's last commit (git archive over ssh), not its folder as it stands, so edits
+// still being made there stay there; a machine's own fleet.json and keep folder are left
+// alone. An original that is not a git checkout is copied as it stands, with a warning.
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -193,13 +196,36 @@ async function update() {
     process.exit(1);
   }
   const origin = readFileSync(originFile, 'utf8').trim();
+  const at = origin.indexOf(':');
+  const host = at > 0 ? origin.slice(0, at) : null;
+  const folder = (at > 0 ? origin.slice(at + 1) : origin).replace(/\/+$/, '') || '.';
+  const archive = ['git', '-C', folder, 'archive', '--format=tar', 'HEAD'];
+  let tar = null;
   try {
-    execFileSync('rsync', ['-a', '-e', 'ssh -o BatchMode=yes -o ConnectTimeout=10', '--exclude', '.git', '--exclude', '.impeccable', origin, `${root}${path.sep}`], { stdio: ['ignore', 'inherit', 'inherit'] });
+    tar = host
+      ? execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', host, archive.map((word) => `'${word.replace(/'/g, "'\\''")}'`).join(' ')], { maxBuffer: 1024 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+      : execFileSync(archive[0], archive.slice(1), { maxBuffer: 1024 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch {
-    console.error(`FAILED: could not copy from ${origin}`);
-    process.exit(1);
+    tar = null;                                       // not a git checkout there, or git is missing
   }
-  console.log(`PASS: copied from ${origin}`);
+  if (tar) {
+    try {
+      execFileSync('tar', ['-x', '-C', root], { input: tar, stdio: ['pipe', 'inherit', 'inherit'] });
+    } catch {
+      console.error(`FAILED: could not unpack the last commit of ${origin}`);
+      process.exit(1);
+    }
+    console.log(`PASS: copied the last commit of ${origin}`);
+  } else {
+    console.error(`WARNING: ${origin} is not a git checkout this machine can read, so it is copied as it stands, edits in progress included`);
+    try {
+      execFileSync('rsync', ['-a', '-e', 'ssh -o BatchMode=yes -o ConnectTimeout=10', '--exclude', '.git', '--exclude', '.impeccable', origin, `${root}${path.sep}`], { stdio: ['ignore', 'inherit', 'inherit'] });
+    } catch {
+      console.error(`FAILED: could not copy from ${origin}`);
+      process.exit(1);
+    }
+    console.log(`PASS: copied from ${origin}`);
+  }
   if ((mac || systemd) && loaded()) await restart();
 }
 

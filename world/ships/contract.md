@@ -378,7 +378,10 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   sets it past the control, or the doors the control opens shut again at once. A doorway whose room
   must never be seen from outside (the Arwing's open-air cockpit) may set its frame down inside
   the hull or a stand, below the floor the feet cross it on; they still cross it there, and the
-  check walks in from the porch's floor at its sill.
+  check walks in from the porch's floor at its sill. A rising shutter over a fixed floor can give
+  `shutter: { depth, headroom }`. In hull metres, `depth` is the distance either side of the
+  sill where the shutter blocks walking and holds when occupied. The shutter rises by `high`
+  times the eased door progress. It clears the standing camera by `headroom` before admitting a step.
 - Crossing a doorway of a hull built smaller than its rooms is seamless: just inside, the
   eye is as high and the pace as quick as just outside, both grown by `scale`, and over the
   first 2.5 m in they ease to the room's own.
@@ -527,6 +530,7 @@ any other ship is shown.
   shake,                                   // how hard the room shakes, 0 to 1
   kick,                                    // seconds since a control was last worked
   ajar,                                    // how open the doors are, 0 to 1
+  ajarShown,                               // eased opening for the drawn doors on a walk-in ship
   zone,                                    // the zone the owner is in
   feet,                                    // { x, y, z, yaw, pitch }: where the owner stands, y the floor
   seated,                                  // true while the owner sits in a seat of the room (act 'sit')
