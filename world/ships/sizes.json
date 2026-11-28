@@ -168,11 +168,11 @@
     "below": 0
   },
   "slave1": {
-    "fore": 13.1,
-    "aft": 11,
+    "fore": 10.6,
+    "aft": 11.01,
     "half": 10.5,
     "tall": 8.62,
-    "below": 4.65
+    "below": 0.31
   },
   "spindle": {
     "fore": 13.9,

@@ -10,5 +10,5 @@ import { settle } from './flight.js';
 // lays the hull flat, since a hull is never left standing on its berth.
 export function doors(ajar, parts = {}, room = null) {
   if (parts.door) parts.door.position.y = DOOR.lift * ajar;
-  if (ajar > 0) settle(parts, room);
+  if (ajar > 0 && (!parts.hangarPhase || parts.hangarPhase === 'docked')) settle(parts, room);
 }

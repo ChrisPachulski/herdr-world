@@ -62,11 +62,11 @@ function curve(xs, ys) {
 // hump of the landed profile, and down the tail it falls to the rim. The ramp runs down a channel
 // cut in the tail between two rounded lobes (RAMP.channel); the crest is the lobes'.
 export const BASE = 0.55;                           // the back plate over the deck
-export const RIM_TOP = 0.95;                        // the top of the hard rim
+export const RIM_TOP = 0.79;                        // the top of the hard rim
 export const RIM_IN = 0.35;                         // how far in from the rim the back plate stops
-const BODY_U = [0, 0.4, 1.2, 2.4, 4.0, 5.8, 7.8, 10.0, 12.6, 15.0, 17.0, 18.3, 18.9];
-const BODY_HALF = [0, 2.3, 3.6, 4.5, 5.0, 5.2, 5.1, 4.7, 3.9, 2.95, 2.25, 1.7, 0];
-const BODY_TOP = [RIM_TOP, 2.6, 4.1, 5.15, 5.45, 5.3, 4.9, 3.6, 2.6, 2.2, 1.75, 1.3, RIM_TOP];
+const BODY_U = [0, 0.4, 1.2, 2.4, 4.0, 5.8, 7.8, 10.0, 12.6, 15.0, 17.0, 18.3, 18.98];
+const BODY_HALF = [0, 2.56, 3.91, 4.77, 5.16, 5.34, 5.22, 4.7, 3.94, 3.05, 2.48, 1.87, 0];
+const BODY_TOP = [RIM_TOP, 2.65, 4.12, 5.13, 5.45, 5.3, 4.9, 3.6, 2.6, 2.2, 1.75, 1.3, RIM_TOP];
 export const BODY_END = BODY_U.at(-1);              // u of the tail's rim
 const bodyHalf = curve(BODY_U, BODY_HALF);
 const bodyTop = curve(BODY_U, BODY_TOP);
@@ -90,7 +90,7 @@ export function bodyTopAt(x, u) {
 // the tip it stands proud of the skirt with open air under it, its underside rising toward the
 // tip, which is cut off at a slant (TIP_FACE): a flat end face from its bottom edge up to its top.
 const FUSE_U = [2.8, 3.3, 4.2, 5.8, 8.0, 12.6, 17.0, 20.3, LONG];
-const FUSE_HALF = [0.95, 1.75, 2.15, 2.25, 2.05, 1.75, 1.45, 1.2, 1.08];
+const FUSE_HALF = [1.15, 1.83, 2.17, 2.25, 2.01, 1.72, 1.38, 0.94, 0.83];
 const FUSE_TOP = [5.0, 6.0, 6.7, 7.1, 7.2, 7.3, 7.4, 7.5, 7.55];
 const UNDER_U = [12.6, 15.0, 18.0, 20.3];
 const UNDER = [4.1, 4.4, 4.8, 5.3];
@@ -130,7 +130,7 @@ export const CANOPY = {
 // stay level, as flight.js turns them. The housing sits in a round-arched recess cut low in the
 // broad end's side (ARCH, frames 01, 02), which also holds the wing's piston and bent strut.
 export const WING = {
-  pivot: [4.7, 2.75, zAt(6.0)],                     // the pivot's middle, to port (mirror x for starboard)
+  pivot: [4.64, 2.60, zAt(6.0)],                    // the pivot's middle, to port (mirror x for starboard)
   ring: 2.0,                                        // the hemispherical housing's radius
   span: [5.3, 10.5],                                // the blade from here to its tip, out along x
   chord: 2.6,                                       // its depth along z, landed
@@ -158,11 +158,20 @@ export const ENGINES = {
   window: { u: 19.8, half: [0.32, 0.2] },           // the lit window on the fuselage's back
 };
 
+// Machinery pocket outside the walkable decks (09, 10, 38). Its mouth faces to port.
+export const CHARGE_BAY = {
+  u: 16.4,
+  y: 5.6,
+  span: [1.9, 1.35],
+  depth: 1.52,
+  drum: { radius: 0.177, length: 0.42, rows: 2 },
+};
+
 // The landing legs (frames 04-06): two splayed out to each side from the body to flat feet.
 // Each is built in its own leg() group and folds into its root.
 export const LEGS = [
-  { root: [4.3, 2.3, 1.0], foot: [7.2, 0, 1.0] },   // forward, to port (mirror x)
-  { root: [3.55, 2.0, -3.2], foot: [6.4, 0, -3.6] },  // aft, to port
+  { root: [4.22, 1.37, 1.23], foot: [6.55, 0, 0.94] },  // forward, to port (mirror x)
+  { root: [3.63, 1.25, -2.98], foot: [5.88, 0, -3.6] },  // aft, to port
 ];
 export const FOOT = 0.85;                           // a foot pad's radius
 
@@ -191,7 +200,7 @@ export const RAMP = {
   hinge: [0, DOOR.sill, DOOR.z],                    // the doorway's sill
   foot: DOOR.z - 6.4,                               // z of its foot on the deck
   down: Math.atan2(DOOR.sill, 6.4),                 // its slope, resting
-  stow: 0.13,                                       // its slope, closed up in flight: along the lobes' tops
+  stow: 0.166,                                      // its slope, closed up in flight: along the lobes' tops
   long: Math.hypot(DOOR.sill, 6.4),                 // the plate's length
   wide: 2.0,                                        // the plate's width
   half: 0.62,                                       // half the walkable tread, between the lamp strips
@@ -345,7 +354,7 @@ const HOLD_AREAS = [
   {
     id: 'ramp',
     name: 'The doorway',
-    zone: 'hold',
+    zone: 'ramp',
     budget: 3000,
     lights: 1,
     spawn: { at: [0, HOLD_Y, DOOR.z + 0.9], facing: Math.PI },
@@ -361,7 +370,7 @@ const HOLD_AREAS = [
   {
     id: 'passage',
     name: 'The passage',
-    zone: 'hold',
+    zone: 'passage',
     budget: 5000,
     lights: 1,
     spawn: { at: [0, HOLD_Y, 1.0], facing: Math.PI },
@@ -443,7 +452,10 @@ export const AREAS = { hold: HOLD_AREAS, cockpit: COCKPIT_AREAS };
 // it, and the hold is seen down it from behind the seats. Its sphere of sight is about the
 // cockpit's floor.
 export const DOORWAYS = {
-  hold: [],
+  hold: [
+    { id: 'vestibule-passage', between: ['ramp', 'passage'], at: [0, HOLD_Y, LAYOUT.passage.z[0]], span: [1.6, 1.7], facing: Math.PI },
+    { id: 'passage-hold', between: ['passage', 'hold'], at: [0, HOLD_Y, LAYOUT.hold.z[0]], span: [1.6, 1.7], facing: Math.PI },
+  ],
   cockpit: [{ id: 'hatch', between: ['hold', 'cockpit'], at: [LAYOUT.ladder.hatch.at[0], DECK - 0.7, LAYOUT.ladder.hatch.at[1]], span: [0.6, 1.4], facing: Math.PI }],
 };
 
@@ -456,7 +468,8 @@ export const BUDGET = {
   entry: 2500,                                      // what is built round the hull outside while boarding
   seen: 50000,
 };
-export const HULL_BUDGET = { hull: 7500, gear: 4500 };   // hull.js and gear.js, within the contract's 12,000
+export const HULL_BUDGET = { hull: 5900, gear: 6100 };   // hull skin, then the mechanisms and magazine
+export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
 
 ///////////////
 // The swing
@@ -464,11 +477,9 @@ export const HULL_BUDGET = { hull: 7500, gear: 4500 };   // hull.js and gear.js,
 
 // Slave I lands lying on its back face and flies standing on its tip, the broad end up and the
 // front face leading. Taking off, the hull pitches up a quarter turn about its beam, the broad end
-// rising first and the back face swinging toward the hangar's aisle with its engines lit, until it
-// stands; then, upright, it turns half round on itself to face the way it flies, the back face
-// passing round by starboard so a watcher on that side sees the engines swing toward them (24). Landing, it does
-// the same the other way. Its beam stays level all the while, so it is never seen rolled onto its
-// side. Both turns are about lines through C0, the middle of the cockpit, so the cockpit stays
+// rising first and the back face swinging toward the hangar's aisle with its engines lit. Pitch
+// and yaw overlap as the hull turns to face the way it flies, banking in the hangar (24) before
+// settling upright. Landing reverses the sequence. The turns pass through C0, so the cockpit stays
 // where it is while the hull swings round it; the cockpit is a level room that the hull turns
 // about. Swung all the way, the hull's +y (the front face) points along +z (the way it flies) and
 // its +z (the broad end) points up.
@@ -485,8 +496,8 @@ export const SWING = {
   rate: 0.36,                                       // the most of the swing made in a second
   pick: 1.5,                                        // how fast the swing gathers pace, a second
   from: 0.15,                                       // how far through lifting off the swing begins
-  pitch: 0.55,                                      // the pitch up is made over the swing's first part, to here
-  turn: 0.4,                                        // the turn to face forward, from here to the end
+  pitch: 0.99,                                      // leave part of the pitch for the end of the bank
+  turn: 0.50,                                       // the unbanked swing yaws after the halfway pitch
 };
 
 const smooth = (a, b, x) => {
@@ -496,15 +507,18 @@ const smooth = (a, b, x) => {
 
 const BEAM = new THREE.Vector3(1, 0, 0);
 const UPRIGHT = new THREE.Vector3(0, 1, 0);
+const LONG_AXIS = new THREE.Vector3(0, 0, 1);
 // How far through its pitch up, and through its turn to face forward, the hull is `k` of the way
 // through the swing, each 0 to 1.
 export const pitchOf = (k) => smooth(0, SWING.pitch, k);
 export const turnOf = (k) => smooth(SWING.turn, 1, k);
+export const bankOf = (k) => 0.48 * smooth(0.22, 0.52, k) * (1 - smooth(0.54, 0.94, k));
 
 // The hull's turn and place `k` of the way through the swing, 0 lying to 1 standing.
-export function standing(k) {
+export function standing(k, bank = 0, turn = turnOf(k)) {
   const pitch = new THREE.Quaternion().setFromAxisAngle(BEAM, (-Math.PI / 2) * pitchOf(k));
-  const quaternion = new THREE.Quaternion().setFromAxisAngle(UPRIGHT, -Math.PI * turnOf(k)).multiply(pitch);
+  const quaternion = new THREE.Quaternion().setFromAxisAngle(UPRIGHT, Math.PI * turn).multiply(pitch);
+  if (bank) quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(LONG_AXIS, bank));
   const position = C0.clone().sub(C0.clone().applyQuaternion(quaternion));
   return { quaternion, position };
 }
