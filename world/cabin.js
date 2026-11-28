@@ -322,6 +322,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (plan) {
       const at = standAt(plan, x, z, feet.y, plan.sideEntry ? doorOpen : drive.ajar > PASS);
       if (!at) return null;
+      if (interior.airlock && !interior.airlock.allows(ship.room.parts, x, at.y, z)) return null;
       // Seen from the doors, the way out ends at the doorway unless there is somewhere to step out to.
       const threshold = plan.threshold;
       if (threshold && walkIn() && !outside?.step) {
@@ -393,9 +394,12 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (!still) ship.doorsWanted = 0;
     if (far > (plan.threshold.far ?? FAR_DOORS)) ship.doorsWanted = 0;
     const was = drive.ajar;
+    const lock = ship.spec.interior.airlock;
     const occupied = atShutter(feet.x, feet.z, feet.y);
     const motion = ship.doorsWanted || (occupied && !shutterClear()) ? 1 : occupied ? 0 : -1;
-    drive.ajar = Math.min(1, Math.max(0, drive.ajar + motion * (dt / SWING)));
+    drive.ajar = lock
+      ? lock.advance(dt, ship.room.parts, { feet, where: ship.where, still, requested: !!ship.doorsWanted })
+      : Math.min(1, Math.max(0, drive.ajar + motion * (dt / SWING)));
     if (drive.ajar !== was || ship.doorsShown !== drive.ajar) swing();
   }
 
@@ -1470,6 +1474,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (ship) {
         const outsideParts = outside?.kind === 'orbit' ? outside.craft?.userData.parts : undefined;
         ship.spec.idle?.(seconds, ship.parts, ship.fittings, ship.room?.parts, drive, outsideParts);
+        const exterior = outside?.craft?.userData.parts;
+        if (exterior && exterior !== ship.parts) ship.spec.interior?.flight?.mirror?.(exterior, ship.room?.parts);
       }
       if (outside?.kind === 'orbit' && outside.craft) {
         ship?.spec.interior?.flight?.orbitPose?.(outside.craft.userData.parts, drive, seconds);

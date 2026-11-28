@@ -204,7 +204,7 @@ export function createSorties(scene, fleet, { shadow }) {
         vanish: spec?.depart?.style === 'vanish' ? spec.depart : null,
         craft, anchor, local: new THREE.Vector3(), at: new THREE.Vector3(), dir: new THREE.Vector3(),
         size, reach, upright, flare, flareSize: flare.scale.x, burn, watchBurn: spec?.interior?.flight?.watchBurn, hangar, hangarBounds, gearTiming: flight.gearTiming,
-        sublight,
+        sublight, stretch: flight.stretch !== false, burst: flight.burst !== false,
         state: 'docked', path: null, toward: null, t: 0, mark: null, spin: (key.length * 37) % 6,
       };
       settle(ship, berth);
@@ -287,16 +287,16 @@ export function createSorties(scene, fleet, { shadow }) {
     } else if (ship.state === 'jumping') {
       const p = Math.min(1, ship.t / JUMP);
       progress = p;
-      pose(ship, end.clone().addScaledVector(ship.toward, REACH * p ** 3), facing(ship.toward, ship.upright), 1 + 18 * p);
+      pose(ship, end.clone().addScaledVector(ship.toward, REACH * p ** 3), facing(ship.toward, ship.upright), ship.stretch ? 1 + 18 * p : 1);
       ship.flare.scale.setScalar(ship.flareSize * 2.6);
       if (p === 1) {
-        burst(end, ship.toward, ship.accent);
+        if (ship.burst) burst(end, ship.toward, ship.accent);
         setAway(ship);
       }
     } else if (ship.state === 'arriving') {
       const p = Math.min(1, ship.t / JUMP);
       progress = p;
-      pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), 1 + 18 * (1 - p));
+      pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), ship.stretch ? 1 + 18 * (1 - p) : 1);
       if (p === 1) turnTo(ship, 'inbound');
     } else if (ship.state === 'inbound') {
       const s = Math.min(1, ship.t / cruise);
@@ -391,7 +391,7 @@ export function createSorties(scene, fleet, { shadow }) {
       }
       setGear(ship.craft, 1);
       ship.craft.visible = true;
-      if (!ship.sublight && !ship.vanish) burst(ship.path.curve.getPointAt(1), ship.toward, ship.accent);
+      if (!ship.sublight && !ship.vanish && ship.burst) burst(ship.path.curve.getPointAt(1), ship.toward, ship.accent);
       return true;
     },
     tick(dt, seconds) {
