@@ -4,23 +4,20 @@
 // It is walked into up its ventral ramp. This file puts together the hull and the inside from the
 // files in naboo/ beside it, each of which builds one part; plan.js there is the floor plan every
 // part is placed by and how the rooms, built at true human measure, line up with the hull, built
-// at about a third of the true 76 m. The owner walks aft up the ramp into the main hold; aft from
-// it through the passage and the oval door to the throne room; out of its starboard side along the
-// curved corridor to the storage bay; and up the lift to the cockpit, where the pilot's seat is the
-// left of the two before the slanted panes. It is flown from inside: the owner stays aboard, and
-// the hangar, the jump to hyperspace and the system are seen through the panes (interior.flight).
-// design.md (herdr-ships/naboo) is the record each part was built to, frame by frame.
+// to berth scale. The hold, cockpit, aft lobby and throne room share the main deck. The hold's
+// curved corridor leads to storage and its cylindrical lift descends to the service landing.
+// The hull, room and cockpit window views share the flight sequence.
 import { THREE } from '../../storyboard/rig.js';
 import { build, SEAT } from './naboo/hull.js';
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, HELM, BUDGET } from './naboo/plan.js';
+import { THRESHOLD, TARGET_HELM as HELM, ROOM_PLAN, toShip } from './naboo/plan.js';
 import * as ramp from './naboo/ramp.js';
 import * as hold from './naboo/hold.js';
 import * as corridor from './naboo/corridor.js';
 import * as throne from './naboo/throne.js';
 import * as cockpit from './naboo/cockpit.js';
-import { create, engines } from './naboo/flight.js';
-import { surfaces, fabric } from './naboo/kit.js';
+import { create, engines, exteriorBurn } from './naboo/flight.js';
+import { surfaces, fabric, HULL_PAINT } from './naboo/kit.js';
 
 // Every part of the inside, built in this order.
 const inside = rooms([
@@ -29,7 +26,7 @@ const inside = rooms([
   ['corridor', corridor],
   ['throne', throne],
   ['cockpit', cockpit],
-], { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
+], ROOM_PLAN);
 
 // Every file builds its room in the shared materials of kit.js, each into heaps of plain triangles
 // that sit straight in a zone. Those of the materials that never change are joined, zone by zone,
@@ -97,8 +94,8 @@ const FILL = {
   passage: { power: 0.45, sky: '#DDE0E6', ground: '#34373C' },
   corridor: { power: 0.45, sky: '#DDE0E6', ground: '#34373C' },
   storage: { power: 0.55, sky: '#E2E4E8', ground: '#3A3D42' },
-  throne: { power: 0.9, sky: '#FFF1DC', ground: '#9A958C' },
-  cockpit: { power: 0.14, sky: '#A83038', ground: '#1E0608' },
+  throne: { power: 0.72, sky: '#FFF1DC', ground: '#9A958C' },
+  cockpit: { power: 0.31, sky: '#E6DADF', ground: '#383039' },
 };
 const FILL_RATE = 2.5;                              // how fast it follows the owner from room to room, per second
 const fill = { light: null, t: 0 };
@@ -238,7 +235,7 @@ export default {
   role: 'J-type 327 Nubian',
   after: 'the Naboo royal starship (Star Wars)',
   accent: '#C9D6E6',
-  paint: { hull: '#EEF1F5', plate: '#D3D8DF', dark: '#4C5159', rough: 0.05, metal: 1 },
+  paint: HULL_PAINT,
   build,
   // Where the pilot sits in the hull, for the view from the cockpit before anyone is inside.
   hullSeat: SEAT,
@@ -267,12 +264,16 @@ export default {
     hullInView: false,
     reveal: false,
     monitor: { at: HELM.eye, reach: 6 },
-    flight: { view: 'windows', create },
+    flight: { view: 'windows', create, burn: exteriorBurn, watchBurn: 'stern', stretch: false },
   },
   // The inside's own motion, and the engines: at rest on the berth, idling lower with the ramp
   // down, burning full as the ship flies.
   idle(t, parts, fittings, inner, drive = {}) {
     inside.idle(t, inner, drive);
+    const platform = inner?.corridor.movement.platform;
+    if (parts?.serviceLift && platform) {
+      parts.serviceLift.position.y = toShip(platform.position.toArray())[1];
+    }
     fillFor(t, drive.zone);
     warmUp(parts);
     engines(parts, drive);

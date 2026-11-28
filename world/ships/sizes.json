@@ -128,22 +128,22 @@
   "naboo": {
     "fore": 13.9,
     "aft": 12.2,
-    "half": 5.71,
-    "tall": 4.18,
+    "half": 5.98,
+    "tall": 4.02,
     "below": 0
   },
   "planetexpress": {
-    "fore": 11.29,
+    "fore": 10.35,
     "aft": 12.32,
-    "half": 2.84,
-    "tall": 8.67,
+    "half": 4.02,
+    "tall": 8.71,
     "below": 0
   },
   "ranger": {
-    "fore": 13.4,
-    "aft": 12,
-    "half": 7.85,
-    "tall": 4.76,
+    "fore": 11.6,
+    "aft": 11.62,
+    "half": 7.33,
+    "tall": 3.36,
     "below": 0
   },
   "razorcrest": {

@@ -1,165 +1,130 @@
-// The passage, the curved corridor and the storage bay, as The Phantom Menace shows them.
-//
-// The passage (frame 38): aft from the main hold through its round-headed doorway, short and dim,
-// grey-white bulkheads chamfered into a low ceiling over a dark slate floor. In each side wall a
-// deep alcove in a white moulded frame, louvred above and, low at its back, three tall white lit
-// panels; over the throne room's round-headed arch at its end the ceiling steps up into a coffer
-// round a round white lamp. The throne room's oval door in that arch is throne.js's.
-//
-// The corridor (frames 31, 35): out of the hold's starboard side through the big round-headed
-// arch, a rounded tube curving aft and outboard, flaring at each end into the white frame of the
-// opening it meets. White ribs curve over it every 0.9 m; between them a vertical slot lamp in each
-// wall over a grey dado panel, and diagonal slot lamps across the ceiling toward the bay. Its floor
-// is dark slate.
-//
-// The storage bay (frames 35, 36, 37): through a wide round-headed doorway at the corridor's end.
-// At its aft wall big grey spheres stand in a deep recess behind black cargo nets in a dark frame,
-// a tall white pilaster either side carrying a small lit panel, a pipe and valve in the corner and
-// a lit shelf by the port wall. A ribbed silver tank lies along the port wall with a black case and
-// a white box on it; black and silver cases, stacks of grey half-sphere pods, black-and-red pod bags
-// and stacked black crates stand round the walls; the side walls are padded grey, the floor dark
-// slate with white curved inlay. A red tell-tale on each pilaster blinks while a session waits.
-//
-// The frames show the corridor turning left out of the hold and the tank by the left-hand wall; the
-// plan (plan.js) turns it aft, to starboard, and lays the tank along the port wall, so here both
-// are the frames' mirror image. The lit panels stand at the back of their alcoves, as frame 38 has
-// them, ALCOVE.deep behind PASSAGE.panels.x. design.md (herdr-ships/naboo) is the record of each
-// room.
-//
-// Everything is in the room's coordinates (plan.js): the main deck at y = 0. Static parts are
-// gathered into one heap for each material; naboo.js joins the plain ones zone by zone.
-//
-// What this file gives, as every part of the inside does (stock.js, rooms):
-//   AREAS and DOORWAYS     the areas of the floor plan it builds
-//   build({ zones })       builds into zones.passage, zones.corridor and zones.storage
-//   controls               none
-//   idle(t, own, drive)    every frame aboard: the bay's tell-tales
+// Naboo's aft lobby, ribbed passage to storage, and empty astromech service bay.
+// The decorated openings follow the upper-deck plan and frames 19, 29, 34, 36 and 39–43.
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
-import { HOLD, PASSAGE, CORRIDOR, STORAGE, THRONE } from './plan.js';
-import { bin, quad, block, cube, rod, mesh, unit, painted, smoothPanel, fabric, roundHead, openWall, roundel, blink, TONE, GLOWS } from './kit.js';
+import { TARGET_AREAS, TARGET_DOORWAYS, TARGET_FITTINGS, TARGET_LIFTS } from './plan.js';
+import { bin, quad, block, cube, rod, mesh, hitBox, unit, fabric, roundHead, openWall, roundel, blink } from './kit.js';
 
 const TAU = Math.PI * 2;
-const rect = (at, half, extra = {}) => ({ kind: 'rect', at, half, ...extra });
-const CLEAR = 0.3;                                  // how near the walls the feet go
-const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+const UP = [0, 1, 0];
+const DOWN = [0, -1, 0];
+const EAST = [1, 0, 0];
+const NORTH = [0, 0, 1];
+const clamp = (v) => Math.min(1, Math.max(0, v));
 const ease = (v) => {
   const k = clamp(v);
   return k * k * (3 - 2 * k);
 };
 const lerp = (a, b, k) => a + (b - a) * k;
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const sub = (a, b) => a.map((v, i) => v - b[i]);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const along = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+const along = (a, d, k) => a.map((v, i) => v + d[i] * k);
+const reverse = (v) => v.map((x) => -x);
+const rect = (at, half) => ({ kind: 'rect', at, half, y: 0 });
+const path = (points, half) => ({ kind: 'path', points, half, y: 0 });
+const poly = (points) => ({ kind: 'poly', points, y: 0 });
+const flat = ([x, , z]) => [x, z];
+const deck = ([x, z], y = 0) => [x, y, z];
+const planned = Object.fromEntries(TARGET_AREAS.corridor.map((area) => [area.id, area]));
+const doors = Object.fromEntries([...TARGET_DOORWAYS.corridor, ...TARGET_DOORWAYS.throne].map((door) => [door.id, door]));
 
-// How deep hold.js runs the reveals of its openings into these rooms, behind its own walls: these
-// rooms start where those end.
-const HOLD_REVEAL = { aft: 0.15, side: 0.25 };
+const holdArch = doors['hold-corridor'];
+const storageDoor = doors['corridor-storage'];
+const lobbyFront = doors['cockpit-passage'];
+const lobbyBack = doors['throne-doors'].at[2];
+const lobbyFore = lobbyFront.at[2];
+const lobbyWidth = 1.43;
+const serviceEntry = doors['throne-astromech'];
+const shaftEntry = doors['astromech-lift'];
+const { shaft, cradles } = TARGET_FITTINGS.astromech;
 
-// The passage.
-const FORE = PASSAGE.fore - HOLD_REVEAL.aft;        // its forward end, behind the hold's aft wall and its reveal
-const WALL = PASSAGE.half;                          // its side walls, either side of the middle
-const COVE = 2.35;                                  // where they give way to the chamfered coves
-const FLAT = 0.75;                                  // the flat of the ceiling, either side of the middle
-const COFFER = { fore: -6.9, top: 3.0 };            // the ceiling stepped up over the throne room's arch, round its lamp
-const ALCOVE = { aft: -7.35, fore: -5.55, sill: 0.06, top: 2.2, round: 0.3, deep: 0.28 };  // the framed alcove in each side wall
-const RAILS = [1.5, 1.74, 1.98];                    // the heights of the round rails across each alcove's upper part
+const [mouthX, , mouthZ] = holdArch.at;
+const [doorX, , doorZ] = storageDoor.at;
+const throatZ = doorZ - 0.03;
+const bendRadius = mouthZ - throatZ;
+const straight = mouthX - 0.08 - (doorX + bendRadius);
+const run = straight + bendRadius * Math.PI / 2;
+const bodyHalf = 1.08;
+const startHalf = holdArch.span[0] / 2;
+const endHalf = storageDoor.span[0] / 2;
+const roomHalf = planned.storage.shapes[0].half[0];
+const roomDepth = 2 * planned.storage.shapes[0].half[1];
+const roomX = planned.storage.shapes[0].at[0];
+const storRoof = 2.8;
+const storBack = doorZ - roomDepth;
+const storWest = roomX - roomHalf;
+const storEast = roomX + roomHalf;
+const rackX = roomX + 0.63;
+const cargo = (x, depth) => [roomX + x, doorZ - depth];
+const hyperdrive = planned.storage.shapes[0].at[0] + 0.45;
 
-// The corridor: its profiles where it meets the hold's arch, along its body and where it meets the
-// bay's doorway, each its half width, its ceiling, where its walls turn over and how square its head.
-const MOUTH = { half: HOLD.corridorArch.half, roof: HOLD.corridorArch.high, spring: HOLD.corridorArch.high - HOLD.corridorArch.half, n: 2 };
-const BODY = { half: CORRIDOR.half, roof: CORRIDOR.roof, spring: 1.55, n: 3 };
-const DOOR = { half: STORAGE.door.half, roof: STORAGE.door.high, spring: STORAGE.door.high - STORAGE.door.half, n: 2 };
-const FLARE = 0.6;                                  // how far in from each end the tube flares to the opening
-const STEP = 0.15;                                  // the tube's rings, this far apart along its line
-const HEAD = 16;                                    // segments over the head of its profile
-const RIB = { wide: 0.16, inset: 0.07 };            // each rib's width along the line and how far it stands in
-const LEDGE = { top: 0.98, out: 0.1 };              // the ledge along each wall between the ribs, its top and how far it stands out
+function curveFrame(k) {
+  const distance = k * run;
+  if (distance <= straight) {
+    return { at: [mouthX - 0.08 - distance, 0, mouthZ], forward: [-1, 0, 0], side: NORTH };
+  }
+  // A circular turn with enough radius to keep the inner wall from crossing itself.
+  const angle = (distance - straight) / bendRadius;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return {
+    at: [doorX + bendRadius * (1 - s), 0, throatZ + bendRadius * c],
+    forward: [-c, 0, -s],
+    side: [-s, 0, c],
+  };
+}
 
-// The storage bay, its walls and the recess the spheres stand in behind the nets.
-const X0 = STORAGE.at[0] - STORAGE.half[0];         // the starboard wall
-const X1 = STORAGE.at[0] + STORAGE.half[0];         // the port wall
-const Z0 = STORAGE.at[1] - STORAGE.half[1];         // the aft wall
-const Z1 = STORAGE.at[1] + STORAGE.half[1];         // the forward wall, round the doorway
-const PAD_TOP = 2.5;                                // where the padded side walls give way to the coves
-const NET = { x0: STORAGE.at[0] - STORAGE.net.half, x1: STORAGE.at[0] + STORAGE.net.half, sill: 0.25, top: 0.25 + STORAGE.net.high, deep: 0.95 };
-const PILASTERS = [-1, 1].map((s) => STORAGE.at[0] + s * (STORAGE.net.half + 0.25));
-const HEADER = { deep: 0.36 };                      // the dark header over the nets, how far it stands out from the aft wall
-const NICHE = { x0: -4.72, x1: -4.32, y0: 0.95, y1: 1.75, deep: 0.22 };   // the lit shelf by the port wall
-const LAMPS = [[STORAGE.at[0], 2.5, -8.9], [STORAGE.at[0], 2.5, -6.7]];    // the bay's two ceiling lamps
+function tubeHalf(k) {
+  return bodyHalf + (startHalf - bodyHalf) * ease(1 - k * 5) + (endHalf - bodyHalf) * ease(1 - (1 - k) * 5);
+}
 
-// Where the props stand, [x, z] on the floor.
-const CRATES = [[X0 + 0.32, -6.35, 3], [X0 + 0.32, -7.1, 2]];             // stacked black crates, and how many high
-const LOOSE = [[-7.62, -6.25], [-7.62, -7.02]];                          // single half-sphere pods before them
-const STACKS = [-7.95, -8.7, -9.45].map((z) => [X0 + 0.4, z]);           // stacks of nested half-sphere pods
-const BAGS = [-5.0, -5.48, -5.96].map((x) => [x, -9.86]);                // black-and-red pod bags before the nets
-const UPRIGHT = [-6.52, -10.0];                                          // the black upright case with its red top
-const CHEST = [-7.28, -9.92];                                            // the black case with a silver box on it
-const PORT_CASES = [-4.55, -6.75];                                       // the silver cases forward of the tank
-
-///////////////
-// The plan
-///////////////
+const WALK_RINGS = Array.from({ length: 10 }, (_, i) => {
+  const k = i / 9;
+  const frame = curveFrame(k);
+  const half = tubeHalf(k) - 0.32;
+  return [-1, 1].map((s) => flat(along(frame.at, frame.side, s * half)));
+});
+const floorBoundary = (rings) => [...rings.map((ring) => ring[0]), ...rings.map((ring) => ring[1]).reverse()];
+const entranceFloor = rect([doorX - 0.24, doorZ - 0.1], [0.52, 0.24]);
+const storageFloor = {
+  ...rect([roomX, (doorZ + storBack) / 2], [roomHalf - 0.28, roomDepth / 2 - 0.3]),
+  holes: [rect([hyperdrive + 0.77, doorZ - 1.103], [1.02, 0.93])],
+};
+const servicePath = path([[-7.21, -10.6], [-7.28, -9.63], [-7.23, -8.83]], 0.45);
+const serviceLeft = rect([-6.67, -10.6], [0.72, 0.46]);
+const serviceLink = rect([-7.04, -8.83], [0.38, 0.29]);
+const shaftFloor = rect([-6.63, -8.83], [0.16, 0.26]);    // service platform is for astromechs
 
 export const AREAS = [
   {
-    id: 'passage',
-    name: 'Passage',
-    zone: 'passage',
-    budget: 6000,
-    lights: 1,
-    spawn: { at: [0, 0, PASSAGE.aft + 1.0], facing: 0 },
-    shapes: [rect([0, (PASSAGE.aft + PASSAGE.fore) / 2], [PASSAGE.half - CLEAR, (PASSAGE.fore - PASSAGE.aft) / 2], { y: 0 })],
-    anchors: {
-      throne: { at: [0, 0, PASSAGE.aft + 0.6], facing: 0 },
-    },
+    ...planned.passage, spawn: { at: [0, 0, (lobbyBack + lobbyFore) / 2], facing: 0 },
+    shapes: [rect([0, (lobbyBack + lobbyFore) / 2], [0.8, (lobbyFore - lobbyBack) / 2 + 0.08])],
+    anchors: { throne: { at: [0, 0, lobbyBack + 0.4], facing: 0 } },
   },
   {
-    id: 'corridor',
-    name: 'Corridor',
-    zone: 'corridor',
-    budget: 7000,
-    lights: 1,
-    spawn: { at: [CORRIDOR.path[1][0], 0, CORRIDOR.path[1][1]], facing: Math.PI / 2 },
-    shapes: [{ kind: 'path', points: CORRIDOR.path, half: CORRIDOR.half - CLEAR, y: 0 }],
-    anchors: {
-      storage: { at: [CORRIDOR.path.at(-1)[0], 0, CORRIDOR.path.at(-1)[1]], facing: 0 },
-    },
+    ...planned.corridor, spawn: { at: curveFrame(0.36).at, facing: Math.PI / 2 },
+    shapes: [poly(floorBoundary(WALK_RINGS))],
+    anchors: { storage: { at: curveFrame(0.88).at, facing: 0 } },
   },
   {
-    id: 'storage',
-    name: 'Storage bay',
-    zone: 'storage',
-    budget: 14000,
-    lights: 2,
-    spawn: { at: [STORAGE.door.at[0], 0, STORAGE.door.at[1] - 0.8], facing: 0 },
-    shapes: [rect([STORAGE.at[0], STORAGE.at[1] + 0.07], [STORAGE.half[0] - CLEAR, STORAGE.half[1] - CLEAR - 0.07], { y: 0 })],   // the aft wall's pilasters stand 0.26 out of it: the eye stops 0.18 short of them
-    // The props round the walls, which the feet go round.
+    ...planned.storage, spawn: { at: [doorX, 0, doorZ - 0.8], facing: 0 },
+    shapes: [storageFloor, entranceFloor],
     blocks: [
-      rect([-7.9, -6.7], [0.7, 0.75]),                                           // the crates and the pods before them
-      rect([X0 + 0.4, -8.7], [0.45, 1.15]),                                      // the stacks of pods
-      rect(STORAGE.tank.at, [STORAGE.tank.r + 0.1, STORAGE.tank.half + 0.07]),   // the tank
-      rect(PORT_CASES, [0.35, 0.6]),                                             // the silver cases forward of it
-      rect([-5.75, -9.875], [1.0, 0.275]),                                       // the bags and the upright case before the nets
-      rect(CHEST, [0.32, 0.25]),                                                 // the black case
+      rect(cargo(-roomHalf + 0.57, 1.4), [0.5, 1.12]),
+      rect(cargo(roomHalf - 0.54, 2.91), [0.49, 1.28]),
+      rect(cargo(0.05, roomDepth - 0.48), [roomHalf - 0.1, 0.49]),
     ],
-    anchors: {
-      nets: { at: [STORAGE.at[0], 0, STORAGE.net.z + 1.2], facing: 0 },
-    },
+    anchors: { nets: { at: [roomX - 0.21, 0, storBack + 1.45], facing: 0 } },
   },
+  {
+    ...planned.astromech, spawn: { at: deck([-7.05, -10.12]), facing: Math.PI },
+    shapes: [servicePath, serviceLeft, serviceLink],
+    blocks: cradles.map((at) => rect(at, [0.46, 0.53])),
+    anchors: { lift: { at: [-6.97, 0, -8.9], facing: -Math.PI / 2 } },
+  },
+  { ...planned['droid-lift'], spawn: { at: deck(shaftFloor.at), facing: -Math.PI / 2 }, shapes: [shaftFloor] },
 ];
 
-// Each opening between this part's rooms and the next, round-headed (kit.js, roundHead): `span` is
-// its width and height. The throne room's oval door is throne.js's.
-export const DOORWAYS = [
-  { id: 'hold-passage', between: ['hold', 'passage'], at: [0, 0, HOLD.aftArch.z], span: [2 * HOLD.aftArch.half, HOLD.aftArch.high], facing: 0 },
-  { id: 'hold-corridor', between: ['hold', 'corridor'], at: [HOLD.corridorArch.x, 0, HOLD.corridorArch.z], span: [2 * HOLD.corridorArch.half, HOLD.corridorArch.high], facing: Math.PI / 2 },
-  { id: 'corridor-storage', between: ['corridor', 'storage'], at: [STORAGE.door.at[0], 0, STORAGE.door.at[1]], span: [2 * STORAGE.door.half, STORAGE.door.high], facing: 0 },
-];
-
-///////////////
-// Shapes the kit has not got
-///////////////
+export const DOORWAYS = TARGET_DOORWAYS.corridor;
 
 // One triangle, its corners' normals given, wound to face `facing`; nothing when it has no area.
 function tri(into, a, b, c, normals, facing) {
@@ -309,591 +274,663 @@ function chest(heaps, [x, z], y0, [w, h, d], { handle = true } = {}) {
   block(heaps.trim, [x, y0 + h + 0.055, z], axes, [w * 0.18 + 0.012, 0.01, 0.02]);
 }
 
-///////////////
-// The painters and the materials only these rooms use
-///////////////
-
-// The back of a passage alcove (38): in shadow over its upper part, where the round rails run across
-// it, soft dark bands; a plain panel below where the lit panels stand.
-function louvres(pen, w, h) {
-  pen.fillStyle = '#3E3B48';
-  pen.fillRect(0, 0, w, h);
-  const foot = h * 0.44;
-  for (let y = h * 0.04; y < foot; y += h * 0.1) {
-    const band = pen.createLinearGradient(0, y, 0, y + h * 0.1);
-    band.addColorStop(0, 'rgba(20, 18, 26, 0.55)');
-    band.addColorStop(0.6, 'rgba(90, 86, 104, 0.25)');
-    band.addColorStop(1, 'rgba(20, 18, 26, 0.55)');
-    pen.fillStyle = band;
-    pen.fillRect(0, y, w, h * 0.1);
-  }
-  pen.fillStyle = '#5A5766';
-  pen.fillRect(w * 0.04, foot + h * 0.03, w * 0.92, h - foot - h * 0.06);
-  pen.fillStyle = 'rgba(40, 41, 46, 0.6)';
-  for (const k of [0.33, 0.66]) pen.fillRect(w * k, foot + h * 0.03, Math.max(1, w * 0.006), h - foot - h * 0.06);
-  pen.strokeStyle = 'rgba(40, 41, 46, 0.7)';
-  pen.lineWidth = Math.max(1, w * 0.006);
-  pen.strokeRect(w * 0.04, foot + h * 0.03, w * 0.92, h - foot - h * 0.06);
+// Surface colours carry a small diffuse bounce in the two service zones, where the rest of
+// the ship's fill does not reach.
+function finishColor(color, rough, metal = 0.05, bounce = 0.08) {
+  return std(color, { rough, metal, emissive: color, ei: bounce, flat: false });
 }
 
-// A tall lit panel low in a passage alcove (38): lavender-white, brightest down its middle, warming
-// toward a thin pink rim at its edges.
-function glowPanel(pen, w, h) {
-  const across = pen.createLinearGradient(0, 0, w, 0);
-  across.addColorStop(0, '#B79FB8');
-  across.addColorStop(0.12, '#DCD2EA');
-  across.addColorStop(0.5, '#F3F0FF');
-  across.addColorStop(0.88, '#DCD2EA');
-  across.addColorStop(1, '#B79FB8');
-  pen.fillStyle = across;
-  pen.fillRect(0, 0, w, h);
-  const down = pen.createLinearGradient(0, 0, 0, h);
-  down.addColorStop(0, 'rgba(150, 120, 150, 0.45)');
-  down.addColorStop(0.06, 'rgba(255, 255, 255, 0)');
-  down.addColorStop(0.94, 'rgba(255, 255, 255, 0)');
-  down.addColorStop(1, 'rgba(150, 120, 150, 0.45)');
-  pen.fillStyle = down;
-  pen.fillRect(0, 0, w, h);
+function netMaterial() {
+  const map = canvasTex(64, 64, (pen, w, h) => {
+    pen.clearRect(0, 0, w, h);
+    pen.fillStyle = '#24262D';
+    pen.fillRect(0, 0, 8, h);
+    pen.fillRect(0, 0, w, 8);
+    pen.fillStyle = '#63616A';
+    pen.fillRect(1, 0, 2, h);
+    pen.fillRect(0, 1, w, 2);
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const material = finishColor('#CECBD0', 0.87, 0);
+  material.map = map;
+  material.alphaTest = 0.42;
+  return material;
 }
 
-// One metre of the bay's padded grey wall (36): two upright pads, each bowed toward the room, dark
-// seams between them and a stitched seam across.
-function padding(pen, w, h) {
-  pen.fillStyle = '#918F95';
-  pen.fillRect(0, 0, w, h);
-  for (const x0 of [0, w / 2]) {
-    const bow = pen.createLinearGradient(x0, 0, x0 + w / 2, 0);
-    bow.addColorStop(0, 'rgba(40, 38, 44, 0.35)');
-    bow.addColorStop(0.25, 'rgba(255, 255, 255, 0.05)');
-    bow.addColorStop(0.5, 'rgba(255, 255, 255, 0.16)');
-    bow.addColorStop(0.75, 'rgba(255, 255, 255, 0.05)');
-    bow.addColorStop(1, 'rgba(40, 38, 44, 0.35)');
-    pen.fillStyle = bow;
-    pen.fillRect(x0, 0, w / 2, h);
-  }
-  pen.fillStyle = 'rgba(30, 28, 34, 0.75)';
-  pen.fillRect(0, 0, Math.max(1, w * 0.02), h);
-  pen.fillRect(w / 2, 0, Math.max(1, w * 0.02), h);
-  pen.fillStyle = 'rgba(30, 28, 34, 0.45)';
-  pen.fillRect(0, h * 0.5, w, Math.max(1, h * 0.012));
-}
-
-// The lit back of the recess behind the nets (35): pale, brightest at the top, ruled with upright
-// lines.
-function backdrop(pen, w, h) {
-  const light = pen.createLinearGradient(0, 0, 0, h);
-  light.addColorStop(0, '#D9DBE6');
-  light.addColorStop(1, '#9EA1AE');
-  pen.fillStyle = light;
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(90, 92, 104, 0.35)';
-  for (let x = w * 0.06; x < w; x += w * 0.065) pen.fillRect(x, 0, Math.max(1, w * 0.006), h);
-}
-
-// A cargo net's mesh: black cords on nothing, square, ten to the metre.
-function netting(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  pen.strokeStyle = '#000000';
-  pen.lineWidth = Math.max(2, w * 0.022);
-  pen.beginPath();
-  for (let k = 0; k <= 5; k += 1) {
-    pen.moveTo((w * k) / 5, 0);
-    pen.lineTo((w * k) / 5, h);
-    pen.moveTo(0, (h * k) / 5);
-    pen.lineTo(w, (h * k) / 5);
-  }
-  pen.stroke();
-}
-
-// A pilaster's small panel (35): a dark face in a grey bezel, a grid of tiny lamps and two short
-// level bars.
-function pilasterPanel(pen, w, h) {
-  pen.fillStyle = '#5E616A';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#16181D';
-  pen.fillRect(w * 0.1, h * 0.08, w * 0.8, h * 0.84);
-  const lamps = ['#FF4A3A', '#5BEA7A', '#F4F6FF', '#FF8A2A'];
-  for (let row = 0; row < 3; row += 1) {
-    for (let col = 0; col < 4; col += 1) {
-      pen.fillStyle = lamps[(row + col * 3) % 4];
-      pen.fillRect(w * (0.2 + col * 0.17), h * (0.16 + row * 0.12), w * 0.09, h * 0.06);
-    }
-  }
-  pen.fillStyle = '#2F333B';
-  pen.fillRect(w * 0.2, h * 0.58, w * 0.6, h * 0.08);
-  pen.fillRect(w * 0.2, h * 0.74, w * 0.6, h * 0.08);
-  pen.fillStyle = '#6FF0FF';
-  pen.fillRect(w * 0.2, h * 0.58, w * 0.38, h * 0.08);
-  pen.fillStyle = '#5BEA7A';
-  pen.fillRect(w * 0.2, h * 0.74, w * 0.5, h * 0.08);
-}
-
-let made = null;
-function stuff() {
-  if (made) return made;
-  const tile = (draw, size) => {
-    const picture = canvasTex(size[0], size[1], draw);
-    picture.wrapS = picture.wrapT = THREE.RepeatWrapping;
-    return picture;
+function finishes() {
+  const shared = fabric();
+  return {
+    slate: shared.slate,
+    inlay: finishColor('#89848A', 0.45, 0.15),
+    wall: finishColor('#A9A5A6', 0.53),
+    trim: finishColor('#CFC8C0', 0.44),
+    pale: finishColor('#DAD4CC', 0.47),
+    seal: finishColor('#474A53', 0.57, 0.18, 0.17),
+    liner: finishColor('#75737A', 0.58, 0.1),
+    recess: finishColor('#35353E', 0.67, 0.1, 0.18),
+    blueBack: finishColor('#788BA8', 0.58, 0.15, 0.4),
+    lens: shared.lampWhite,
+    frost: basic('#CBDEFA'),
+    gold: basic('#EFC579'),
+    red: finishColor('#924346', 0.56),
+    amber: shared.lampOrange,
+    steel: finishColor('#9D9EA5', 0.32, 0.38),
+    casing: finishColor('#53535E', 0.59, 0.17, 0.22),
+    rubber: finishColor('#373843', 0.8, 0.02, 0.28),
+    rail: finishColor('#656067', 0.52, 0.25, 0.18),
+    checkLight: finishColor('#B0AAA5', 0.48, 0.12, 0.2),
+    checkDark: finishColor('#34343C', 0.54, 0.1, 0.26),
+    warm: finishColor('#BCA899', 0.48, 0.1, 0.21),
+    net: netMaterial(),
   };
-  const net = std(TONE.black, { rough: 0.9, side: THREE.DoubleSide });
-  net.map = tile(netting, [128, 128]);
-  net.map.repeat.set(3, 3);
-  net.transparent = true;
-  net.depthWrite = false;
-  const back = basic('#FFFFFF');
-  back.map = tile(backdrop, [256, 192]);
-  const glow = basic('#FFFFFF');
-  glow.map = canvasTex(32, 96, glowPanel);
-  made = {
-    // The passage, dim and lavender (38).
-    louvre: painted(louvres, [256, 304], { rough: 0.6, metal: 0.1 }),
-    dimWall: painted((pen, w, h) => smoothPanel(pen, w, h, '#8E8A9C', 'rgba(52, 48, 64, 0.5)'), [128, 128], { rough: 0.6, metal: 0.05, metre: true }),
-    dimPlain: std('#8E8A9C', { rough: 0.6, metal: 0.05, flat: false }),
-    dimWhite: std('#B6B2C4', { rough: 0.45, metal: 0.05, flat: false }),
-    glow,
-    // The corridor, a lavender grey under its slot lamps (31).
-    tube: std('#B9B5C4', { rough: 0.55, metal: 0.05, flat: false }),
-    rib: std('#D3D0DC', { rough: 0.45, metal: 0.05, flat: false }),
-    // The storage bay (35, 36, 37).
-    padded: painted(padding, [128, 128], { rough: 0.85, metal: 0.02, metre: true }),
-    case: std('#474A53', { rough: 0.38, metal: 0.05 }),
-    caseTrim: std('#80848E', { rough: 0.4, metal: 0.1 }),
-    recess: std('#7E8086', { rough: 0.55, metal: 0.15, flat: false }),
-    dark: std('#4A4D53', { rough: 0.55, metal: 0.3, flat: false }),
-    grey: std('#8C8F95', { rough: 0.42, metal: 0.35, flat: false }),
-    sphere: std('#A7A8B8', { rough: 0.26, metal: 0.2, flat: false }),
-    shell: std('#D0D2D8', { rough: 0.35, metal: 0.1, flat: false }),
-    red: std('#A8212B', { rough: 0.55, metal: 0.05, flat: false }),
-    alu: std('#B3B7BD', { rough: 0.38, metal: 0.55, flat: false }),
-    net,
-    back,
-    niche: basic('#DCE0EA'),
-  };
-  return made;
 }
 
-// A heap for each name, and the meshes made of them once filled.
-const heaps = (names) => Object.fromEntries(names.map((name) => [name, bin()]));
-function finish(zone, into, materials, room) {
-  for (const [name, heap] of Object.entries(into)) mesh(zone, heap, materials[name], `naboo-${room}-${name}`);
+const heaps = (names) => Object.fromEntries(names.split(' ').map((name) => [name, bin()]));
+function finish(zone, into, mats, room) {
+  for (const [name, heap] of Object.entries(into)) mesh(zone, heap, mats[name], `naboo-${room}-${name}`);
 }
 
-// One point light, placed.
 function lamp(zone, color, power, reach, at) {
-  const light = new THREE.PointLight(color, power, reach, 1.4);
+  const light = new THREE.PointLight(color, power, reach, 1.65);
   light.position.set(...at);
   zone.add(light);
   return light;
 }
 
-///////////////
-// The passage
-///////////////
-
-// A side wall of the passage, port (s = 1) or starboard (s = -1): the bulkhead round its alcove, the
-// alcove's white frame and reveal, its louvred back and the three lit panels low in it.
-function passageWall(into, s) {
-  const side = wall([s * WALL, 0, 0], [0, 0, 1], [-s, 0, 0]);
-  const hole = roundRect(ALCOVE.aft, ALCOVE.fore, ALCOVE.sill, ALCOVE.top, ALCOVE.round);
-  pierced(into.bulkhead, side, [[PASSAGE.aft, 0], [FORE, 0], [FORE, COVE], [PASSAGE.aft, COVE]], [hole]);
-  moulding(into.white, side, hole, { wide: 0.09, proud: 0.04, deep: ALCOVE.deep, closed: true, reveal: into.bulkheadPlain });
-  const back = -ALCOVE.deep;
-  const uvs = s > 0 ? [[1, 0], [0, 0], [0, 1], [1, 1]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
-  plate(into.louvre, side, (ALCOVE.aft + ALCOVE.fore) / 2, (ALCOVE.sill + ALCOVE.top) / 2, ALCOVE.fore - ALCOVE.aft, ALCOVE.top - ALCOVE.sill, back, uvs);
-  const [pw, ph] = PASSAGE.panels.size;
-  const mid = PASSAGE.panels.foot + ph / 2;
-  for (const z of PASSAGE.panels.at) {
-    plate(into.dark, side, z, mid, pw + 0.07, ph + 0.07, back + 0.004);
-    plate(into.glow, side, z, mid, pw, ph, back + 0.008, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  }
-  // The round rails across the alcove's shadowed upper part (38), each in two brackets.
-  for (const y of RAILS) {
-    const [a, b] = [side.place([ALCOVE.aft + 0.12, y], back + 0.1), side.place([ALCOVE.fore - 0.12, y], back + 0.1)];
-    rod(into.bulkheadPlain, a, b, 0.055, 10);
-    for (const u of [ALCOVE.aft + 0.25, ALCOVE.fore - 0.25]) rod(into.dark, side.place([u, y], back), side.place([u, y], back + 0.1), 0.025, 6);
+function floor(into, boundary, height = 0, holes = []) {
+  const start = into.position.length;
+  pierced(into, {
+    facing: UP,
+    place: ([x, z]) => [x, height, z],
+  }, boundary, holes);
+  for (let i = start; i < into.position.length; i += 3) {
+    const uv = (i / 3) * 2;
+    into.uv[uv] = into.position[i];
+    into.uv[uv + 1] = into.position[i + 2];
   }
 }
 
-function passage(zone, fab, mine) {
-  const into = heaps(['bulkhead', 'bulkheadPlain', 'white', 'slate', 'dark', 'louvre', 'glow', 'lampWhite']);
-  const dim = { bulkhead: mine.dimWall, bulkheadPlain: mine.dimPlain, white: mine.dimWhite };
-  const [fore, aft, roof] = [FORE, PASSAGE.aft, PASSAGE.roof];
-  quad(into.slate, [[-WALL, 0, aft], [WALL, 0, aft], [WALL, 0, fore], [-WALL, 0, fore]], [0, 1, 0]);
-  for (const s of [-1, 1]) {
-    passageWall(into, s);
-    // The chamfered cove the length of the passage, and the coffer's side over the arch.
-    const n = unit([-s, -1, 0]);
-    quad(into.bulkheadPlain, [[s * WALL, COVE, aft], [s * WALL, COVE, fore], [s * FLAT, roof, fore], [s * FLAT, roof, aft]], n);
-    quad(into.bulkheadPlain, [[s * FLAT, roof, aft], [s * FLAT, roof, COFFER.fore], [s * FLAT, COFFER.top, COFFER.fore], [s * FLAT, COFFER.top, aft]], [-s, 0, 0]);
-    // A slot lamp in the cove near the hold's doorway (38).
-    const c = [(s * (WALL + FLAT)) / 2, (COVE + roof) / 2];
-    const d = [-s * Math.SQRT1_2, Math.SQRT1_2];
-    const at = (k, z) => along([c[0] + d[0] * k, c[1] + d[1] * k, z], n, 0.004);
-    quad(into.lampWhite, [at(-0.035, -5.4), at(0.035, -5.4), at(0.035, -4.85), at(-0.035, -4.85)], n);
+function seam(into, points, width = 0.018, y = 0.004) {
+  for (let i = 1; i < points.length; i += 1) {
+    const [a, b] = [points[i - 1], points[i]].map((at) => deck(at, y));
+    const side = unit(cross(UP, sub(b, a)));
+    quad(into, [along(a, side, -width / 2), along(b, side, -width / 2), along(b, side, width / 2), along(a, side, width / 2)], UP);
   }
-  // The flat of the ceiling, and the coffer stepped up over the throne room's arch round its lamp.
-  quad(into.bulkheadPlain, [[-FLAT, roof, COFFER.fore], [FLAT, roof, COFFER.fore], [FLAT, roof, fore], [-FLAT, roof, fore]], [0, -1, 0]);
-  quad(into.bulkheadPlain, [[-FLAT, COFFER.top, aft], [FLAT, COFFER.top, aft], [FLAT, COFFER.top, COFFER.fore], [-FLAT, COFFER.top, COFFER.fore]], [0, -1, 0]);
-  quad(into.bulkheadPlain, [[-FLAT, roof, COFFER.fore], [FLAT, roof, COFFER.fore], [FLAT, COFFER.top, COFFER.fore], [-FLAT, COFFER.top, COFFER.fore]], [0, 0, -1]);
-  roundel(into.white, [0, COFFER.top - 0.004, PASSAGE.lamp[2]], [0, -1, 0], 0.4, 24);
-  roundel(into.lampWhite, [0, COFFER.top - 0.01, PASSAGE.lamp[2]], [0, -1, 0], 0.3, 24);
-  // The passage's faces of the hold's aft wall and of the throne room's forward wall, each round its
-  // round-headed doorway in a white moulded frame.
-  openWall(into.bulkhead, { at: [0, 0, fore], along: [1, 0, 0], facing: [0, 0, -1], half: HOLD.aftArch.half, high: HOLD.aftArch.high, from: -WALL - 0.05, to: WALL + 0.05, top: roof + 0.05 });
-  moulding(into.white, wall([0, 0, fore], [1, 0, 0], [0, 0, -1]), roundHead(HOLD.aftArch.half, HOLD.aftArch.high), { wide: 0.1, proud: 0.05 });
-  openWall(into.bulkhead, { at: [0, 0, aft], along: [1, 0, 0], facing: [0, 0, 1], half: THRONE.arch.half, high: THRONE.arch.high, from: -WALL - 0.05, to: WALL + 0.05, top: COFFER.top + 0.05 });
-  moulding(into.white, wall([0, 0, aft], [1, 0, 0], [0, 0, 1]), roundHead(THRONE.arch.half, THRONE.arch.high), { wide: 0.1, proud: 0.05 });
-  finish(zone, into, { ...fab, ...mine, ...dim }, 'passage');
-  // The round lamp over the throne room's door: the passage's one light, dim and cool.
-  return { light: lamp(zone, '#C9BFEA', 1.0, 5, PASSAGE.lamp) };
 }
 
-///////////////
-// The corridor
-///////////////
-
-// Its middle line: one even curve along the plan's path (CORRIDOR.path, within 0.15 m of it), leaving
-// the back of the hold's arch square to the hold's wall and coming to the bay's doorway square to the
-// bay's wall. It bends no tighter than 1.76 m, so the tube's inner wall, 1.3 m out at its widest,
-// never folds over itself.
-const [MX, MZ] = [HOLD.corridorArch.x - HOLD_REVEAL.side, HOLD.corridorArch.z];
-const [DX, DZ] = STORAGE.door.at;
-const HANDLE = 1.5;                                 // how far each end of the curve runs straight on
-const LINE = new THREE.CubicBezierCurve3(new THREE.Vector3(MX, 0, MZ), new THREE.Vector3(MX - HANDLE, 0, MZ), new THREE.Vector3(DX, 0, DZ + HANDLE), new THREE.Vector3(DX, 0, DZ));
-const LENGTH = LINE.getLength();
-
-// Where the line is s along it, which way it runs there and the way across it.
-function frameAt(s) {
-  const k = clamp(s / LENGTH);
-  const p = LINE.getPointAt(k);
-  const d = LINE.getTangentAt(k);
-  const t = unit([d.x, 0, d.z]);
-  return { p: [p.x, 0, p.z], t, side: [t[2], 0, -t[0]] };
+function arch(into, at, across, facing, half, high, bounds, depth) {
+  const [from, to, top] = bounds;
+  const plane = wall(at, across, facing);
+  const rim = roundHead(half, high);
+  openWall(into.wall, { at, along: across, facing, half, high, from, to, top });
+  moulding(into.trim, plane, rim, { wide: 0.16, proud: 0.045 });
+  const seal = wall(along(at, facing, 0.047), across, facing);
+  moulding(into.seal, seal, rim, { wide: 0.043, proud: 0.013, deep: depth, reveal: into.liner });
+  return plane;
 }
 
-// The profile s along the line: the arch's at the hold, the body's along the middle, the doorway's
-// at the bay.
-function shapeAt(s) {
-  const blend = (a, b, k) => Object.fromEntries(Object.keys(a).map((key) => [key, lerp(a[key], b[key], ease(k))]));
-  if (s < FLARE) return blend(MOUTH, BODY, s / FLARE);
-  if (s > LENGTH - FLARE) return blend(BODY, DOOR, (s - (LENGTH - FLARE)) / FLARE);
-  return BODY;
-}
-
-// A profile's points, [u, v] across and up, from the right foot up the wall, over the head and down
-// the other wall, and the inward normal at each.
-function outline({ half, roof, spring, n }) {
-  const points = [[half, 0], [half, spring]];
-  for (let j = 1; j < HEAD; j += 1) {
-    const a = (Math.PI * j) / HEAD;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    points.push([half * Math.sign(c) * Math.abs(c) ** (2 / n), spring + (roof - spring) * Math.abs(s) ** (2 / n)]);
+function slits(frame, backing, light, u, v, size, slope) {
+  const [w, h] = size;
+  const at = (out) => ({ facing: frame.facing, place: (p) => frame.place(p, out) });
+  for (const [into, wide, high, out] of [[backing, w + 0.055, h + 0.06, 0.018], [light, w, h, 0.023]]) {
+    const inset = Math.min(wide / 3, 0.022);
+    const points = [
+      [-wide / 2, -high / 2 + inset], [-wide / 2 + inset, -high / 2], [wide / 2 - inset, -high / 2], [wide / 2, -high / 2 + inset],
+      [wide / 2, high / 2 - inset], [wide / 2 - inset, high / 2], [-wide / 2 + inset, high / 2], [-wide / 2, high / 2 - inset],
+    ];
+    const c = Math.cos(slope), s = Math.sin(slope);
+    pierced(into, at(out), points.map(([x, y]) => [u + x * c - y * s, v + x * s + y * c]));
   }
-  points.push([-half, spring], [-half, 0]);
-  const normals = points.map((_, i) => {
-    const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+}
+
+function lobby(zone, mats) {
+  const into = heaps('wall trim pale seal liner slate inlay lens recess steel');
+  const [fore, aft, w] = [lobbyFore, lobbyBack, lobbyWidth];
+  const [throneWide, archHeight] = doors['throne-doors'].span;
+  const roof = Math.max(archHeight + 0.14, 2.92);
+  floor(into.slate, [[-w, aft - 0.4], [w, aft - 0.4], [w, fore], [-w, fore]]);
+  for (const x of [-0.66, 0.66]) seam(into.inlay, [[x, aft], [x, fore]], 0.011);
+  for (const x of [-w, w]) {
+    const s = Math.sign(x);
+    const plane = wall([x, 0, 0], NORTH, [-s, 0, 0]);
+    plate(into.wall, plane, (aft + fore) / 2, roof / 2, fore - aft, roof, 0);
+    const mid = (aft + fore) / 2;
+    const panel = roundRect(mid - 0.48, mid + 0.48, 0.28, 2.39, 0.115, 4);
+    moulding(into.trim, plane, panel, { wide: 0.055, proud: 0.03, closed: true });
+    for (let i = 0; i < 3; i += 1) slits(plane, into.seal, into.lens, mid - 0.24 + i * 0.24, 0.75, [0.05, 0.65], 0.12);
+    for (let i = 0; i < 4; i += 1) plate(into.recess, plane, mid, 1.92 + 0.055 * i, 0.54, 0.016, 0.008);
+    quad(into.trim, [[x, roof - 0.24, aft], [x, roof - 0.24, fore], [s * 1.08, roof, fore], [s * 1.08, roof, aft]], unit([-s, -1, 0]));
+  }
+  quad(into.pale, [[-1.08, roof, aft], [-1.08, roof, fore], [1.08, roof, fore], [1.08, roof, aft]], DOWN);
+  const z = lerp(aft, fore, 0.30);
+  for (const [material, y, r] of [['seal', 2.64, 0.43], ['steel', 2.616, 0.391], ['lens', 2.603, 0.351]]) {
+    roundel(into[material], [0, y, z], DOWN, r, 28);
+    if (material === 'seal') rod(into.steel, [0, roof, z], [0, y, z], 0.16, 16);
+  }
+  const half = throneWide / 2;
+  arch(into, [0, 0, aft + 0.025], EAST, NORTH, half, archHeight, [-w, w, roof], 0.14);
+  const [frontWide, frontTall] = lobbyFront.span;
+  arch(into, [0, 0, fore - 0.06], EAST, reverse(NORTH), frontWide / 2, frontTall, [-w, w, roof], 0.12);
+  finish(zone, into, mats, 'aft-lobby');
+  lamp(zone, '#F6EAF0', 4.5, 4.6, [0, roof - 0.48, z]);
+}
+
+function tubeProfile(k) {
+  const half = tubeHalf(k);
+  const high = 2.68 + (holdArch.span[1] - 2.68) * ease(1 - k * 5) + (storageDoor.span[1] - 2.68) * ease(1 - (1 - k) * 5);
+  return roundHead(half, high, 14);
+}
+
+function tubeRing(k, inset = 0, lift = 0) {
+  const frame = curveFrame(k);
+  return tubeProfile(k).map(([u, v]) => {
+    const scale = 1 - inset / tubeHalf(k);
+    return along([frame.at[0], v * scale + lift, frame.at[2]], frame.side, u * scale);
   });
-  return { points, normals };
 }
 
-// A point of a profile laid at a frame of the line, `out` along the normal n; a profile's
-// direction laid the same way.
-const put = (f, [u, v], out = 0, n = [0, 0]) => [0, 1, 2].map((d) => f.p[d] + f.side[d] * (u + n[0] * out) + (d === 1 ? v + n[1] * out : 0));
-const turnOut = (f, [nu, nv]) => unit([f.side[0] * nu, nv, f.side[2] * nu]);
+function lining(into, a, b, facing, rounded = false) {
+  const mid = ([x, y, z]) => facing(x, y, z);
+  for (let i = 1; i < a.length; i += 1) {
+    const corners = [a[i - 1], a[i], b[i], b[i - 1]];
+    const normal = mid(corners.reduce((sum, p) => sum.map((v, j) => v + p[j] / 4), [0, 0, 0]));
+    quad(into, corners, normal, undefined, rounded ? corners.map(mid) : undefined);
+  }
+}
 
-// A patch on the corridor's wall from s0 to s1 along it and v0 to v1 up it, on the side `u` (+1
-// or -1), stood `out` off the wall; laid in short pieces so it follows the curve.
-function wallPatch(into, u, s0, s1, v0, v1, out) {
-  const pieces = Math.max(1, Math.ceil((s1 - s0) / 0.12));
-  const n = [-u, 0];
+function corridor(zone, mats) {
+  const into = heaps('wall trim pale slate inlay seal liner recess lens frost');
+  const pieces = 32;
+  const toCenter = (k) => {
+    const f = curveFrame(k);
+    return (x, y, z) => unit([f.at[0] - x, Math.min(0, 1.47 - y), f.at[2] - z]);
+  };
   for (let i = 0; i < pieces; i += 1) {
-    const [sa, sb] = [lerp(s0, s1, i / pieces), lerp(s0, s1, (i + 1) / pieces)];
-    const [fa, fb] = [frameAt(sa), frameAt(sb)];
-    const [ha, hb] = [shapeAt(sa).half, shapeAt(sb).half];
-    quad(into, [put(fa, [u * ha, v0], out, n), put(fb, [u * hb, v0], out, n), put(fb, [u * hb, v1], out, n), put(fa, [u * ha, v1], out, n)], turnOut(fa, n));
+    const [a, b] = [i / pieces, (i + 1) / pieces];
+    const [first, last] = [tubeRing(a), tubeRing(b)];
+    lining(into.wall, first, last, toCenter((a + b) / 2), true);
+    const fa = curveFrame(a), fb = curveFrame(b);
+    const pa = [first[0], first.at(-1)], pb = [last[0], last.at(-1)];
+    quad(into.slate, [pa[0], pa[1], pb[1], pb[0]], UP, [flat(pa[0]), flat(pa[1]), flat(pb[1]), flat(pb[0])]);
+    for (const s of [-1, 1]) seam(into.inlay, [flat(along(fa.at, fa.side, s * 0.55)), flat(along(fb.at, fb.side, s * 0.55))], 0.018);
+    if (i % 7 === 0) seam(into.liner, pa.map(flat), 0.017);
   }
-}
-
-// A ledge along the corridor's wall from s0 to s1 on the side `u`, its top at `v`: a flat top
-// standing `out` from the wall, a rounded nose and an underside sloping back into the wall (31).
-function ledge(into, u, s0, s1, v, out) {
-  const pieces = Math.max(1, Math.ceil((s1 - s0) / 0.12));
-  const n = [-u, 0];
-  const profile = [[0, 0], [out * 0.85, 0], [out, -0.03], [out, -0.07], [out * 0.8, -0.1], [0, -0.22]];
-  for (let i = 0; i < pieces; i += 1) {
-    const [sa, sb] = [lerp(s0, s1, i / pieces), lerp(s0, s1, (i + 1) / pieces)];
-    const [fa, fb] = [frameAt(sa), frameAt(sb)];
-    const [ha, hb] = [shapeAt(sa).half, shapeAt(sb).half];
-    for (let j = 0; j < profile.length - 1; j += 1) {
-      const [[o0, d0], [o1, d1]] = [profile[j], profile[j + 1]];
-      const face = turnOut(fa, [u * (d1 - d0), o1 - o0]);
-      quad(into, [put(fa, [u * ha, v + d0], o0, n), put(fb, [u * hb, v + d0], o0, n), put(fb, [u * hb, v + d1], o1, n), put(fa, [u * ha, v + d1], o1, n)], face);
-    }
+  seam(into.inlay, [tubeRing(0)[0], tubeRing(0).at(-1)].map(flat), 0.17);
+  for (const [k, w, d] of [[0.052, 0.042, 0.095], [0.25, 0.027, 0.067], [0.49, 0.032, 0.074], [0.72, 0.028, 0.075], [0.93, 0.025, 0.066]]) {
+    const [a, b] = [k - w / 2, k + w / 2];
+    const [outerA, outerB, innerA, innerB] = [tubeRing(a), tubeRing(b), tubeRing(a, d), tubeRing(b, d)];
+    lining(into.pale, innerA, innerB, toCenter(k), true);
+    lining(into.trim, outerA, innerA, () => reverse(curveFrame(a).forward));
+    lining(into.liner, innerB, outerB, () => curveFrame(b).forward);
   }
-}
-
-function corridor(zone, fab, mine) {
-  const into = heaps(['tube', 'rib', 'white', 'slate', 'recess', 'dark', 'lampWhite']);
-  // The tube and its floor, ring by ring; white where it flares into the frame of each opening.
-  const count = Math.ceil(LENGTH / STEP);
-  const rings = Array.from({ length: count + 1 }, (_, i) => {
-    const s = (LENGTH * i) / count;
-    return { s, f: frameAt(s), ...outline(shapeAt(s)) };
-  });
-  for (let i = 0; i < count; i += 1) {
-    const [a, b] = [rings[i], rings[i + 1]];
-    const mid = (a.s + b.s) / 2;
-    const heap = mid < FLARE || mid > LENGTH - FLARE ? into.white : into.tube;
-    for (let j = 0; j < a.points.length - 1; j += 1) {
-      const normals = [turnOut(a.f, a.normals[j]), turnOut(a.f, a.normals[j + 1]), turnOut(b.f, b.normals[j + 1]), turnOut(b.f, b.normals[j])];
-      const facing = normals.reduce((sum, n) => sum.map((x, d) => x + n[d]), [0, 0, 0]);
-      quad(heap, [put(a.f, a.points[j]), put(a.f, a.points[j + 1]), put(b.f, b.points[j + 1]), put(b.f, b.points[j])], facing, undefined, normals);
-    }
-    quad(into.slate, [put(a.f, a.points[0]), put(a.f, a.points.at(-1)), put(b.f, b.points.at(-1)), put(b.f, b.points[0])], [0, 1, 0]);
-  }
-  // The ribs, CORRIDOR.ribs apart along the body: white bands standing in from the tube.
-  const ribs = [];
-  for (let s = FLARE + CORRIDOR.ribs / 2; s < LENGTH - FLARE - 0.2; s += CORRIDOR.ribs) ribs.push(s);
-  for (const s of ribs) {
-    const { points, normals } = outline(shapeAt(s));
-    const inner = points.map(([u, v], j) => [u + normals[j][0] * RIB.inset, v + normals[j][1] * RIB.inset]);
-    const [f0, f1] = [frameAt(s - RIB.wide / 2), frameAt(s + RIB.wide / 2)];
-    for (let j = 0; j < points.length - 1; j += 1) {
-      const n = [turnOut(f0, normals[j]), turnOut(f0, normals[j + 1]), turnOut(f1, normals[j + 1]), turnOut(f1, normals[j])];
-      quad(into.rib, [put(f0, inner[j]), put(f0, inner[j + 1]), put(f1, inner[j + 1]), put(f1, inner[j])], n[0], undefined, n);
-      quad(into.rib, [put(f0, points[j]), put(f0, points[j + 1]), put(f0, inner[j + 1]), put(f0, inner[j])], f0.t.map((x) => -x));
-      quad(into.rib, [put(f1, points[j]), put(f1, points[j + 1]), put(f1, inner[j + 1]), put(f1, inner[j])], f1.t);
-    }
-  }
-  // Between the ribs: a slot lamp upright in each wall over a grey dado panel (31), and two diagonal
-  // slot lamps across the ceiling, running on toward the bay (35).
-  const stops = [FLARE, ...ribs, LENGTH - FLARE];
-  const tilt = (40 * Math.PI) / 180;
-  for (let i = 0; i < stops.length - 1; i += 1) {
-    const [a, b] = [stops[i] + RIB.wide / 2 + 0.06, stops[i + 1] - RIB.wide / 2 - 0.06];
-    if (b - a < 0.4) continue;
-    const mid = (a + b) / 2;
-    for (const u of [-1, 1]) {
-      wallPatch(into.recess, u, a, b, 0.16, 0.74, 0.006);
-      ledge(into.rib, u, a - 0.06, b + 0.06, LEDGE.top, LEDGE.out);
-      wallPatch(into.dark, u, mid - 0.075, mid + 0.075, 1.04, 1.66, 0.008);
-      wallPatch(into.lampWhite, u, mid - 0.026, mid + 0.026, 1.11, 1.59, 0.013);
-    }
-    const f = frameAt(mid);
-    const roof = shapeAt(mid).roof;
-    const run = unit([0, 1, 2].map((d) => Math.cos(tilt) * f.t[d] + Math.sin(tilt) * f.side[d]));
-    const across = unit([0, 1, 2].map((d) => -Math.sin(tilt) * f.t[d] + Math.cos(tilt) * f.side[d]));
-    for (const k of [-0.14, 0.14]) {
-      const c = along([f.p[0], roof, f.p[2]], f.t, k);
-      const slot = (heap, l, w, drop) => quad(heap, [-1, 1].flatMap((e) => [-1, 1].map((g) => along(along([c[0], c[1] - drop, c[2]], run, e * l), across, (e > 0 ? g : -g) * w))), [0, -1, 0]);
-      slot(into.dark, 0.34, 0.06, 0.008);
-      slot(into.lampWhite, 0.3, 0.026, 0.014);
-    }
-  }
-  finish(zone, into, { ...fab, ...mine }, 'corridor');
-  const middle = frameAt(LENGTH / 2);
-  return { light: lamp(zone, '#DCD5F2', 1.9, 7, [middle.p[0], 2.2, middle.p[2]]) };
-}
-
-///////////////
-// The storage bay
-///////////////
-
-// The walls, the ceiling and the floor: the padded side walls under chamfered coves, the bulkhead
-// round the doorway in a white frame, the aft wall round the deep recess behind the nets and the
-// lit shelf by the port wall.
-function bayShell(into) {
-  const roof = STORAGE.roof;
-  quad(into.slate, [[X0, 0, Z0], [X1, 0, Z0], [X1, 0, Z1 + 0.1], [X0, 0, Z1 + 0.1]], [0, 1, 0]);   // on through the doorway's reveal, so the floor meets the corridor's
-  for (const [x, s] of [[X0, 1], [X1, -1]]) {
-    const n = unit([s, -1, 0]);
-    quad(into.padded, [[x, 0, Z0], [x, 0, Z1], [x, PAD_TOP, Z1], [x, PAD_TOP, Z0]], [s, 0, 0]);
-    quad(into.bulkheadPlain, [[x, PAD_TOP, Z0], [x, PAD_TOP, Z1], [x + s * 0.3, roof, Z1], [x + s * 0.3, roof, Z0]], n);
-    cube(into.white, 0.04, 0.12, Z1 - Z0, x + s * 0.02, 0.06, (Z0 + Z1) / 2, [s > 0 ? '-u' : '+u', '-v']);
-    cube(into.white, 0.05, 0.06, Z1 - Z0, x + s * 0.025, PAD_TOP - 0.03, (Z0 + Z1) / 2, [s > 0 ? '-u' : '+u']);
-    // A slot lamp along each cove.
-    const c = [x + s * 0.15, PAD_TOP + 0.15];
-    const at = (k, z) => along([c[0] + s * Math.SQRT1_2 * k, c[1] + Math.SQRT1_2 * k, z], n, 0.004);
-    quad(into.lampWhite, [at(-0.03, -9.9), at(0.03, -9.9), at(0.03, -6.3), at(-0.03, -6.3)], n);
-  }
-  quad(into.bulkheadPlain, [[X0 + 0.3, roof, Z0], [X1 - 0.3, roof, Z0], [X1 - 0.3, roof, Z1], [X0 + 0.3, roof, Z1]], [0, -1, 0]);
-  for (const at of LAMPS) {
-    roundel(into.white, [at[0], roof - 0.004, at[2]], [0, -1, 0], 0.3, 24);
-    roundel(into.lampWhite, [at[0], roof - 0.01, at[2]], [0, -1, 0], 0.22, 24);
-  }
-  // The forward wall round the doorway from the corridor.
-  const dx = STORAGE.door.at[0];
-  openWall(into.bulkhead, { at: [dx, 0, Z1], along: [1, 0, 0], facing: [0, 0, -1], half: STORAGE.door.half, high: STORAGE.door.high, from: X0 - dx, to: X1 - dx, top: roof });
-  moulding(into.white, wall([dx, 0, Z1], [1, 0, 0], [0, 0, -1]), roundHead(STORAGE.door.half, STORAGE.door.high), { wide: 0.12, proud: 0.05 });
-  // The aft wall, round the recess behind the nets and the lit shelf.
-  const back = wall([0, 0, Z0], [1, 0, 0], [0, 0, 1]);
-  const opening = [[NET.x0, NET.sill], [NET.x1, NET.sill], [NET.x1, NET.top], [NET.x0, NET.top]];
-  const shelf = [[NICHE.x0, NICHE.y0], [NICHE.x1, NICHE.y0], [NICHE.x1, NICHE.y1], [NICHE.x0, NICHE.y1]];
-  pierced(into.bulkhead, back, [[X0, 0], [X1, 0], [X1, roof], [X0, roof]], [opening, shelf]);
-  moulding(into.dark, back, opening, { wide: 0.1, proud: 0.05, deep: NET.deep, closed: true, reveal: into.recess });
-  moulding(into.white, back, shelf, { wide: 0.05, proud: 0.03, deep: NICHE.deep, closed: true });
-  quad(into.back, [[NET.x0, NET.sill, Z0 - NET.deep], [NET.x1, NET.sill, Z0 - NET.deep], [NET.x1, NET.top, Z0 - NET.deep], [NET.x0, NET.top, Z0 - NET.deep]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  quad(into.niche, [[NICHE.x0, NICHE.y0, Z0 - NICHE.deep], [NICHE.x1, NICHE.y0, Z0 - NICHE.deep], [NICHE.x1, NICHE.y1, Z0 - NICHE.deep], [NICHE.x0, NICHE.y1, Z0 - NICHE.deep]], [0, 0, 1]);
-  cube(into.white, NICHE.x1 - NICHE.x0, 0.03, NICHE.deep, (NICHE.x0 + NICHE.x1) / 2, (NICHE.y0 + NICHE.y1) / 2, Z0 - NICHE.deep / 2, ['-w', '+w']);
-}
-
-// The aft wall's fittings: the grey spheres in the recess behind their two black nets and the
-// straps over them (35), the white pilasters either side with their panels, round fittings and
-// plinths, and the pipe and valve in the starboard corner.
-function netWall(zone, into) {
-  const r = STORAGE.net.spheres;
-  const z = Z0 - NET.deep / 2 - 0.02;
-  for (const [dx, y] of [[-0.58, NET.sill + r + 0.02], [0.58, NET.sill + r + 0.02], [-0.58, NET.sill + 3 * r + 0.06], [0.58, NET.sill + 3 * r + 0.06]]) {
-    lathe(into.sphere, [STORAGE.at[0] + dx, y, z], [0, 1, 0], ballRings(r, 12), 22);
-  }
-  const strap = NET.sill + 2 * r + 0.07;
-  const zn = Z0 - 0.025;
-  const wide = NET.x1 - NET.x0;
-  for (const [y0, y1] of [[NET.sill + 0.02, strap - 0.03], [strap + 0.03, NET.top - 0.02]]) {
-    quad(into.net, [[NET.x0, y0, zn], [NET.x1, y0, zn], [NET.x1, y1, zn], [NET.x0, y1, zn]], [0, 0, 1], [[0, y0], [wide, y0], [wide, y1], [0, y1]]);
-  }
-  cube(into.black, wide, 0.07, 0.04, STORAGE.at[0], strap, zn + 0.005);
-  for (const x of [STORAGE.at[0] - 0.6, STORAGE.at[0], STORAGE.at[0] + 0.6]) cube(into.black, 0.03, NET.top - NET.sill, 0.02, x, (NET.sill + NET.top) / 2, zn + 0.004, ['-w']);
-  const telltales = [];
-  PILASTERS.forEach((x, i) => {
-    const front = Z0 + 0.26;
-    cube(into.white, 0.34, STORAGE.roof, 0.26, x, STORAGE.roof / 2, Z0 + 0.13, ['-w', '+v', '-v']);
-    cube(into.dark, 0.42, 0.12, 0.32, x, 0.06, Z0 + 0.16, ['-w', '-v']);
-    for (const s of [-1, 1]) cube(into.recess, 0.035, 2.1, 0.01, x + s * 0.085, 1.45, front + 0.004, ['-w']);
-    plate(into.dark, wall([x, 0, front], [1, 0, 0], [0, 0, 1]), 0, 1.55, 0.26, 0.32, 0.006);
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.25), basic('#FFFFFF'));
-    panel.material.map = canvasTex(80, 100, pilasterPanel);
-    panel.position.set(x, 1.56, front + 0.012);
-    panel.name = `naboo-storage-panel-${i}`;
-    zone.add(panel);
-    const telltale = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.03), basic('#3A1414'));
-    telltale.position.set(x, 1.34, front + 0.012);
-    telltale.name = `naboo-storage-telltale-${i}`;
-    zone.add(telltale);
-    telltales.push(telltale);
-  });
-  // The dark header over the nets from pilaster to pilaster, and the pairs of round fittings under
-  // its ends, over each pilaster (35).
-  const [hx0, hx1] = [PILASTERS[0] - 0.22, PILASTERS[1] + 0.22];
-  const head = { y0: NET.top + 0.04, front: Z0 + HEADER.deep };
-  cube(into.dark, hx1 - hx0, STORAGE.roof - head.y0, HEADER.deep, (hx0 + hx1) / 2, (head.y0 + STORAGE.roof) / 2, Z0 + HEADER.deep / 2, ['-w', '+v']);
-  cube(into.recess, hx1 - hx0, 0.03, 0.01, (hx0 + hx1) / 2, head.y0 + 0.14, head.front + 0.004, ['-w']);
-  for (const x of PILASTERS) {
+  for (const k of [0.154, 0.366, 0.603, 0.811]) {
+    const { at, forward, side } = curveFrame(k);
     for (const s of [-1, 1]) {
-      const at = [x + s * 0.09, head.y0 + 0.2, head.front];
-      rod(into.black, at, [at[0], at[1], at[2] + 0.1], 0.055, 12);
-      roundel(into.grey, [at[0], at[1], at[2] + 0.1], [0, 0, 1], 0.055, 12);
-      roundel(into.dark, [at[0], at[1], at[2] + 0.102], [0, 0, 1], 0.025, 8);
+      const facing = side.map((v) => -s * v);
+      const base = along(at, side, s * (tubeHalf(k) - 0.075));
+      const panel = wall(base, forward, facing);
+      plate(into.liner, panel, 0, 0.47, 0.42, 0.58, 0);
+      plate(into.trim, panel, 0, 0.81, 0.47, 0.075, 0.035);
+      slits(panel, into.recess, into.frost, 0, 0.58, [0.039, 0.29], 0);
+      for (const h of [0.16, 0.23]) plate(into.seal, panel, 0, h, 0.33, 0.021, 0.021);
+    }
+    const head = tubeProfile(k).at(8)[1];
+    const lampAxis = unit(along(forward, side, 0.63));
+    const crosswise = unit(cross(UP, lampAxis));
+    const fixture = {
+      facing: DOWN,
+      place: ([u, v], out = 0) => along(along([at[0], head - 0.075 - out, at[2]], lampAxis, u), crosswise, v),
+    };
+    for (const y of [-0.137, 0, 0.137]) plate(into.lens, fixture, 0, y, 0.54, 0.044, 0.018);
+  }
+  finish(zone, into, mats, 'curved-corridor');
+  lamp(zone, '#D8D6F1', 4.6, 5.8, deck(flat(curveFrame(0.48).at), 2.17));
+}
+
+// Cabinets and cargo are kept along the walls, with the dark inlaid aisle clear between them.
+function cargoPod(into, center, axis, r, half, color = 'steel') {
+  const cap = (s) => ballRings(r, 4, s < 0 ? 0 : Math.PI / 2, s < 0 ? Math.PI / 2 : Math.PI)
+    .map(([rad, at]) => [rad, s * (half - r * 0.57) + at * 0.57]);
+  const bands = [-half * 0.53, half * 0.5].flatMap((at) => [[r, at - 0.033], [r + 0.012, at - 0.02], [r + 0.012, at + 0.02], [r, at + 0.033]]);
+  lathe(into[color], center, axis, [...cap(-1), ...bands, ...cap(1)], 16);
+  for (const side of [-1, 1]) {
+    const normal = unit(cross(UP, axis));
+    const long = along(center, axis, -half * 0.77);
+    const end = along(center, axis, half * 0.77);
+    const offset = side * (r + 0.004);
+    rod(into.seal, along(long, normal, offset), along(end, normal, offset), 0.012, 6);
+  }
+}
+
+function oval(u, v, w, h, count = 20) {
+  return Array.from({ length: count }, (_, i) => {
+    const a = i * TAU / count;
+    return [u + w * Math.cos(a), v + h * Math.sin(a)];
+  });
+}
+
+function storageLeaf(into, plane, u, v, hw, hh) {
+  const outer = oval(u, v, hw, hh, 28);
+  const leaf = oval(u, v, hw - 0.048, hh - 0.052, 28);
+  const bevel = wall(plane.place([0, 0], 0.027), EAST, plane.facing);
+  moulding(into.trim, plane, outer, { wide: 0.08, proud: 0.04, closed: true });
+  pierced(into.seal, { ...plane, place: (p) => plane.place(p, 0.012) }, outer, [leaf]);
+  pierced(into.liner, bevel, leaf);
+  plate(into.seal, plane, u, v, 0.012, (hh - 0.072) * 2, 0.03);
+  for (const s of [-1, 1]) {
+    slits(plane, into.seal, into.frost, u + s * hw * 0.53, v + 0.04, [0.058, hh * 0.61], s * -0.19);
+    const up = plane.place([u + s * hw * 0.76, v + 0.14], 0.065);
+    const low = plane.place([u + s * hw * 0.7, v - 0.065], 0.065);
+    rod(into.steel, low, up, 0.018, 10);
+  }
+}
+
+function storageShell(into) {
+  const w = storWest, e = storEast, back = storBack, front = doorZ;
+  floor(into.slate, [[w, back], [e, back], [e, front + 0.04], [w, front + 0.04]]);
+  const edge = (s) => [[doorX + s * 0.55, front], [roomX + s * 0.67, front - 0.46], [roomX + s * 0.78, front - 1.6], [roomX + s * 0.71, back]];
+  for (const s of [-1, 1]) {
+    seam(into.inlay, edge(s), 0.018);
+    seam(into.inlay, [[doorX + s * 0.11, front], [doorX + s * 0.25, front - 0.92], [roomX + s * 0.25, front - 1.4]], 0.012);
+  }
+  for (const depth of [0.16, 1.39, 2.5, 3.63]) seam(into.liner, [[w, front - depth], [e, front - depth]], 0.015);
+  seam(into.inlay, [[doorX - endHalf, front - 0.13], [doorX + endHalf, front - 0.13]], 0.085);
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? w : e;
+    const surface = wall([x, 0, 0], NORTH, [-s, 0, 0]);
+    plate(into.wall, surface, (front + back) / 2, 0.93, front - back, 1.86, 0);
+    const cove = Array.from({ length: 9 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      return { at: [x - s * 0.47 * (1 - Math.cos(a)), 1.86 + (storRoof - 1.86) * Math.sin(a)], normal: unit([-s * Math.cos(a), -Math.sin(a), 0]) };
+    });
+    for (let i = 1; i < cove.length; i += 1) {
+      const [a, b] = cove.slice(i - 1, i + 1);
+      const point = (p, z) => [...p.at, z];
+      quad(into.pale, [point(a, back), point(a, front), point(b, front), point(b, back)], a.normal,
+        undefined, [a.normal, a.normal, b.normal, b.normal]);
+    }
+    for (const center of [front - 1.08, front - 2.53, back + 0.75]) {
+      const rib = [[x, 0.06], ...cove.map(({ at }) => at)];
+      const yAt = (z, lift) => rib.map(([px, y]) => [px - s * lift, y, z]);
+      lining(into.trim, yAt(center - 0.052, 0.035), yAt(center + 0.052, 0.035), () => unit([-s, -0.24, 0]));
+      lining(into.liner, yAt(center - 0.052, 0), yAt(center - 0.052, 0.035), () => reverse(NORTH));
+      const profile = roundRect(center - 0.44, center + 0.44, 0.52, 1.43, 0.17, 4);
+      moulding(into.liner, surface, profile, { wide: 0.024, proud: 0.014, closed: true });
+      for (const off of [-0.065, 0, 0.065]) slits(surface, into.seal, into.frost, center + off, 1.49, [0.022, 0.245], -0.56);
     }
   }
-  const px = X0 + 0.35;
-  const pz = Z0 + 0.12;
-  rod(into.white, [px, 0, pz], [px, STORAGE.roof, pz], 0.045, 12);
-  cube(into.white, 0.16, 0.22, 0.14, px, 2.05, pz + 0.04);
-  rod(into.dark, [px, 2.05, pz + 0.1], [px, 2.05, pz + 0.17], 0.015, 8);
-  lathe(into.dark, [px, 2.05, pz + 0.17], [0, 0, 1], [[0.07, 0], [0.085, 0.012], [0.085, 0.024], [0.07, 0.036]], 16);
-  return telltales;
+  quad(into.wall, [[w + 0.47, storRoof, back], [w + 0.47, storRoof, front], [e - 0.47, storRoof, front], [e - 0.47, storRoof, back]], DOWN);
+  const doorHigh = storageDoor.span[1];
+  arch(into, [doorX, 0, front - 0.105], EAST, reverse(NORTH), endHalf, doorHigh, [w - doorX, e - doorX, storRoof], 0.05);
+  const throat = (half, high, z) => roundHead(half, high).map(([x, y]) => [doorX + x, y, z]);
+  const center = (x, y) => unit([doorX - x, Math.min(0, 1.38 - y), 0.17]);
+  lining(into.trim, throat(endHalf, doorHigh, front - 0.104), throat(endHalf - 0.045, doorHigh - 0.055, front - 0.035), center, true);
+  lining(into.seal, throat(endHalf - 0.045, doorHigh - 0.055, front - 0.018), throat(endHalf + 0.015, doorHigh + 0.018, front + 0.12), center, true);
+  // The curved leaf parks just out of the walkable opening, behind the starboard jamb.
+  const pocket = wall([doorX + endHalf - 0.11, 0, front + 0.06], EAST, reverse(NORTH));
+  const leaf = [[-0.08, 0.06], [0.17, 0.06], [0.17, 2.37], [0.02, 2.24], [-0.08, 1.85], [-0.15, 1.42], [-0.14, 0.62]];
+  pierced(into.liner, pocket, leaf);
+  moulding(into.trim, pocket, leaf, { wide: 0.025, proud: 0.01, closed: true });
+  slits(pocket, into.seal, into.frost, 0.005, 1.28, [0.039, 0.61], -0.12);
+  for (const s of [-1, 1]) {
+    const face = wall([doorX, 0, front - 0.098], EAST, reverse(NORTH));
+    for (let i = 0; i < 3; i += 1) slits(face, into.seal, into.lens, s * (endHalf + 0.23 + i * 0.095), 0.68 + i * 0.095, [0.027, 0.29], -s * 0.48);
+  }
+  for (const z of [front - 0.68, back + 1.08]) {
+    roundel(into.seal, [roomX, storRoof - 0.01, z], DOWN, 0.325, 24);
+    roundel(into.lens, [roomX, storRoof - 0.018, z], DOWN, 0.264, 24);
+  }
+  const rear = wall([0, 0, back], EAST, NORTH);
+  const clearance = 0.81;
+  const rack = roundRect(rackX - clearance, rackX + clearance, 0.37, 2.32, 0.1, 5);
+  pierced(into.wall, rear, [[w, 0], [e, 0], [e, storRoof], [w, storRoof]], [rack]);
+  moulding(into.recess, rear, rack, { wide: 0.06, proud: 0.035, deep: 0.67, closed: true, reveal: into.seal });
+  pierced(into.blueBack, { ...rear, place: (p) => rear.place(p, -0.67) }, rack);
+  plate(into.frost, rear, rackX, 2.283, 2 * clearance - 0.17, 0.035, -0.48);
+  storageLeaf(into, rear, roomX - roomHalf + 0.64, 1.31, 0.52, 1.23);
 }
 
-// The silver tank lying along the port wall (35, 36): ribbed with raised bands, domed at its ends,
-// on two dark cradles, with a black case and a white box on it.
-function tank(into) {
-  const { at: [x, z], r, half } = STORAGE.tank;
-  const y = r + 0.08;
-  const rings = ballRings(r, 5, 0, Math.PI / 2).map(([rr, h]) => [rr, -half + 0.16 + h * 0.5]);
-  for (const b of [-0.62, -0.42, -0.22, 0, 0.22, 0.42, 0.62]) rings.push([r, b - 0.05], [r + 0.016, b - 0.035], [r + 0.016, b + 0.035], [r, b + 0.05]);
-  rings.push(...ballRings(r, 5, Math.PI / 2, Math.PI).map(([rr, h]) => [rr, half - 0.16 + h * 0.5]));
-  lathe(into.silver, [x, y, z], [0, 0, 1], rings, 22);
-  for (const k of [-0.55, 0.55]) {
-    cube(into.dark, 2 * r * 0.85, 0.12, 0.12, x, 0.06, z + k * half, ['-v']);
-    cube(into.dark, 2 * r * 0.55, 0.12, 0.1, x, 0.17, z + k * half, ['-v']);
+// The storage lining steps around the hyperdrive banks between the two doorways.
+function storageBulkhead(into) {
+  const edge = [
+    [storEast, doorZ - 1.801], [hyperdrive + 0.11, doorZ - 1.8],
+    [hyperdrive, doorZ - 1.6], [hyperdrive, doorZ - 0.55],
+    [hyperdrive + 0.16, doorZ - 0.38], [storEast, doorZ - 0.36],
+  ];
+  for (let i = 1; i < edge.length; i += 1) {
+    const a = deck(edge[i - 1]), b = deck(edge[i]);
+    const across = unit(sub(b, a));
+    const facing = unit(cross(across, UP));
+    const length = Math.hypot(...sub(b, a));
+    const panel = wall(along(a, across, length / 2), across, facing);
+    plate(into.wall, panel, 0, storRoof / 2, length, storRoof, 0);
+    plate(into.seal, panel, 0, 0.123, length, 0.055, 0.015);
+    if (i !== 3) continue;
+    const inset = roundRect(-0.42, 0.42, 0.37, 1.82, 0.12, 4);
+    moulding(into.trim, panel, inset, { wide: 0.042, proud: 0.02, closed: true });
+    for (let row = 0; row < 5; row += 1) plate(into.liner, panel, 0, 1.48 + row * 0.046, 0.46, 0.017, 0.012);
+    slits(panel, into.seal, into.frost, 0, 0.74, [0.036, 0.25], 0);
   }
-  const top = y + r;
-  chest({ body: into.case, trim: into.caseTrim }, [x + 0.02, z - 0.35], top - 0.02, [0.42, 0.28, 0.5]);
-  chest({ body: into.white, trim: into.recess }, [x, z + 0.32], top - 0.02, [0.36, 0.2, 0.42], { handle: false });
 }
 
-// The props round the walls: stacked black crates by the doorway with half-sphere pods before them,
-// stacks of nested half-sphere pods along the starboard wall (37), the black-and-red pod bags and a
-// black upright case before the nets, a black case with a silver box on it, and silver cases
-// forward of the tank (35, 36).
-function props(into) {
-  const black = { body: into.case, trim: into.caseTrim };
-  const silver = { body: into.alu, trim: into.dark };
-  for (const [x, z, high] of CRATES) {
-    for (let k = 0; k < high; k += 1) chest(black, [x, z], k * 0.38, [0.6, 0.36, 0.68], { handle: k === high - 1 });
-  }
-  const R = STORAGE.pods.r;
-  const lip = (y) => [[R + 0.012, y], [R + 0.012, y + 0.03], [R, y + 0.045]];
-  const dome = (y) => [...lip(y), ...ballRings(R, 7, Math.PI / 2, Math.PI).slice(1).map(([rr, h]) => [rr, y + 0.05 + h])];
-  for (const [x, z] of LOOSE) lathe(into.shell, [x, 0, z], [0, 1, 0], dome(0), 20);
-  for (const [x, z] of STACKS) {
-    for (let k = 0; k < 3; k += 1) lathe(into.shell, [x, 0, z], [0, 1, 0], [...lip(k * 0.1), [R, k * 0.1 + 0.1]], 20);
-    lathe(into.shell, [x, 0, z], [0, 1, 0], dome(0.3), 20);
-    // Small red lamps on the rims of the lowest shells, toward the room (37).
-    for (const [k, a] of [[0, -0.35], [1, 0.3]]) {
-      const [cx, cz] = [x + Math.cos(a) * (R + 0.014), z + Math.sin(a) * (R + 0.014)];
-      block(into.lampRed, [cx, k * 0.1 + 0.015, cz], [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], [0.004, 0.012, 0.025], ['-u']);
+function cargoRack(into) {
+  const radius = 0.37;
+  const half = 0.78;
+  const shelf = storBack - 0.3;
+  for (const dx of [-0.43, 0.43]) {
+    for (const y of [0.87, 1.72]) {
+      const x = rackX + dx;
+      lathe(into.steel, [x, y, shelf - 0.005], UP, ballRings(radius, 9), 18);
+      lathe(into.rail, [x, y, shelf - 0.005], UP, [[radius + 0.002, -0.029], [radius + 0.008, 0], [radius + 0.002, 0.029]], 18);
     }
   }
-  for (const [x, z] of LOOSE) {
-    const a = 0.6;
-    block(into.lampRed, [x + Math.cos(a) * (R + 0.014), 0.015, z + Math.sin(a) * (R + 0.014)], [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], [0.004, 0.012, 0.025], ['-u']);
+  const netAt = (u, v, base, height) => [rackX + u * half, base + (v + 1) / 2 * height - 0.038 * (1 - u * u), storBack + 0.04 + (1 - u * u) * (0.02 + 0.07 * (1 - v * v))];
+  for (const base of [0.51, 1.39]) {
+    const height = 0.79;
+    for (let i = 0; i < 6; i += 1) {
+      const [u, v] = [-1 + i / 3, -1 + (i + 1) / 3];
+      for (let j = 0; j < 4; j += 1) {
+        const [a, b] = [-1 + j / 2, -1 + (j + 1) / 2];
+        quad(into.net, [netAt(u, a, base, height), netAt(v, a, base, height), netAt(v, b, base, height), netAt(u, b, base, height)], NORTH, [[i * 2, j * 2], [(i + 1) * 2, j * 2], [(i + 1) * 2, (j + 1) * 2], [i * 2, (j + 1) * 2]]);
+      }
+      for (const y of [-1, 1]) rod(into.rubber, netAt(u, y, base, height), netAt(v, y, base, height), 0.019, 6);
+    }
+    for (const side of [-1, 1]) {
+      for (const y of [-1, 1]) {
+        const p = netAt(side, y, base, height);
+        const out = [rackX + side * 0.84, p[1] + 0.035, storBack + 0.06];
+        rod(into.rail, p, out, 0.022, 8);
+      }
+    }
   }
-  for (const [i, [x, z]] of BAGS.entries()) {
-    const [r, tall] = [0.23, i === 1 ? 0.62 : 0.56];
-    const egg = (a0, a1, steps) => ballRings(r, steps, a0, a1).map(([rr, h]) => [rr, (h + r) * (tall / (2 * r))]);
-    lathe(into.case, [x, 0, z], [0, 1, 0], egg(0, Math.PI * 0.6, 6), 16);
-    lathe(into.grey, [x, 0, z], [0, 1, 0], egg(Math.PI * 0.6, Math.PI * 0.68, 1), 16);
-    lathe(into.red, [x, 0, z], [0, 1, 0], egg(Math.PI * 0.68, Math.PI, 5), 16);
+  for (const s of [-1, 1]) {
+    const at = [rackX + s * 0.911, 0, storBack + 0.072];
+    const side = wall(at, EAST, NORTH);
+    cube(into.trim, 0.126, 2.38, 0.115, at[0], 1.19, at[2] - 0.022);
+    plate(into.seal, side, 0, 1.5, 0.087, 0.57, 0.042);
+    for (const u of [-0.021, 0.02]) plate(into.steel, side, u, 1.57, 0.009, 0.31, 0.05);
+    rod(into.steel, [at[0], 2.4, at[2]], [at[0], 2.4, at[2] + 0.14], 0.049, 10);
+    roundel(into.seal, [at[0], 2.4, at[2] + 0.141], NORTH, 0.037, 12);
   }
-  const [ux, uz] = UPRIGHT;
-  cube(into.case, 0.4, 0.62, 0.3, ux, 0.31, uz, ['-v']);
-  cube(into.caseTrim, 0.44, 0.06, 0.34, ux, 0.05, uz, ['-v']);
-  cube(into.red, 0.34, 0.05, 0.24, ux, 0.645, uz);
-  cube(into.dark, 0.3, 0.3, 0.01, ux, 0.36, uz + 0.155, ['-w']);
-  chest(black, CHEST, 0, [0.55, 0.42, 0.4]);
-  chest(silver, [CHEST[0] + 0.02, CHEST[1] + 0.02], 0.44, [0.38, 0.22, 0.3]);
-  const [cx, cz] = PORT_CASES;
-  chest(silver, [cx, cz + 0.3], 0, [0.5, 0.36, 0.58], { handle: false });
-  chest(black, [cx, cz + 0.3], 0.38, [0.44, 0.28, 0.46]);
-  chest(silver, [cx, cz - 0.32], 0, [0.48, 0.32, 0.44]);
 }
 
-function storage(zone, fab, mine) {
-  const into = heaps(['bulkhead', 'bulkheadPlain', 'padded', 'white', 'slate', 'black', 'silver', 'alu', 'grey', 'sphere', 'shell', 'red', 'recess', 'dark', 'case', 'caseTrim', 'net', 'back', 'niche', 'lampWhite', 'lampRed']);
-  bayShell(into);
-  const telltales = netWall(zone, into);
-  tank(into);
-  props(into);
-  finish(zone, into, { ...fab, ...mine }, 'storage');
-  // The two ceiling lamps: one over the nets and the tank, one inside the doorway.
-  const lights = LAMPS.map((at) => lamp(zone, '#E8E3F6', 3.2, 7, at));
-  return { lights, telltales };
+function cargoProps(into) {
+  const darkCase = { body: into.casing, trim: into.rail };
+  const silverCase = { body: into.steel, trim: into.seal };
+
+  for (const [s, dz] of [[-1, 1.27], [1, 2.66]]) {
+    const at = cargo(s * (roomHalf - 0.48), dz);
+    cargoPod(into, deck(at, 0.38), NORTH, 0.355, 0.76);
+    cargoPod(into, deck([at[0] - s * 0.02, at[1] + 0.065], 1.03), NORTH, 0.305, 0.66);
+    for (const d of [-0.39, 0.39]) cube(into.rail, 0.56, 0.085, 0.14, at[0], 0.046, at[1] + d);
+  }
+  for (const [side, depth, count] of [[-1, 2.26, 3], [1, 3.55, 2], [1, 3.97, 1]]) {
+    const at = cargo(side * (roomHalf - 0.53), depth);
+    for (let i = 0; i < count; i += 1) chest(i === 2 ? silverCase : darkCase, at, i * 0.3, [0.56, 0.28, 0.42], { handle: i === count - 1 });
+  }
+  const at = cargo(-0.62, roomDepth - 0.45);
+  cargoPod(into, deck(at, 0.39), EAST, 0.325, 0.83);
+  chest(darkCase, [at[0] - 0.26, at[1]], 0.69, [0.42, 0.22, 0.36]);
+  chest(silverCase, [at[0] + 0.26, at[1]], 0.69, [0.42, 0.19, 0.34]);
+  for (const [x, depth, red, h] of [[0.72, 0.59, true, 0.59], [1.12, 0.47, false, 0.72], [1.52, 0.53, true, 0.55]]) {
+    const base = deck(cargo(x, roomDepth - depth));
+    const shell = ballRings(0.194, 10).map(([r, y]) => [r, h * (0.5 + y / 0.388)]);
+    lathe(into[red ? 'casing' : 'steel'], base, UP, shell, 14);
+    lathe(into[red ? 'red' : 'seal'], base, UP, shell.slice(6, 9).map(([r, y]) => [r + 0.006, y]), 14);
+    const [bx, , bz] = base;
+    rod(into.rail, [bx - 0.077, h - 0.052, bz + 0.065], [bx + 0.077, h - 0.052, bz + 0.065], 0.013, 8);
+  }
+  const c = cargo(-1.45, roomDepth - 0.53);
+  chest(darkCase, c, 0, [0.55, 0.3, 0.38]);
+  chest(silverCase, c, 0.3, [0.42, 0.24, 0.33]);
 }
 
-///////////////
-// Building
-///////////////
+function storage(zone, mats) {
+  const into = heaps('wall trim pale seal liner slate inlay recess lens frost gold red steel casing rubber rail blueBack net');
+  storageShell(into);
+  storageBulkhead(into);
+  cargoRack(into);
+  cargoProps(into);
+  finish(zone, into, mats, 'storage');
+  lamp(zone, '#DDDCEB', 6.1, 5.7, [roomX, 2.23, doorZ - 0.88]);
+  lamp(zone, '#D2DDFA', 5.7, 4.2, [rackX - 0.33, 2.19, storBack + 0.85]);
+  return [-1, 1].map((s) => {
+    const into = bin();
+    roundel(into, [rackX + s * 0.911 + 0.02, 1.37, storBack + 0.128], NORTH, 0.017, 8);
+    return mesh(zone, into, basic('#72393D'), 'naboo-storage-telltale');
+  });
+}
+
+
+const BAY_ROOF = 2.74;
+const BAY_OUTSIDE = [[-8.45, -11.55], [-8.78, -10.35], [-8.92, -9.19], [-8.5, -7.94]];
+const BAY_INSIDE = [[-6.02, -11.55], [-6.02, -9.65], [-6.58, -9.47], [-6.58, -7.94]];
+const BAY_PERIMETER = [...BAY_OUTSIDE, ...BAY_INSIDE.slice().reverse()];
+const liftControl = 'hold-droid-lift';
+const liftPart = 'naboo-astromech-lift-call';
+
+function curvedPanels(into) {
+  for (let i = 0; i < BAY_OUTSIDE.length - 1; i += 1) {
+    const a = deck(BAY_OUTSIDE[i]), b = deck(BAY_OUTSIDE[i + 1]);
+    const dir = unit(sub(b, a));
+    const inward = unit(cross(UP, dir));
+    const half = Math.hypot(...sub(b, a)) / 2;
+    const at = along(a, dir, half);
+    const frame = {
+      facing: unit(along(inward, UP, -0.32)),
+      place: ([u, v], out = 0) => along(along(along(at, dir, u), UP, v), inward, out + 0.68 * (v / BAY_ROOF) ** 1.6),
+      dir: ([u, v]) => unit(along(dir.map((x) => x * u), UP, v)),
+    };
+    const eyelid = roundRect(-half + 0.066, half - 0.066, 0.32, 2.43, 0.28, 6);
+    pierced(into.wall, frame, [[-half - 0.12, 0], [half + 0.12, 0], [half + 0.12, BAY_ROOF], [-half - 0.12, BAY_ROOF]], [eyelid]);
+    moulding(into.trim, frame, eyelid, { wide: 0.057, proud: 0.048, deep: 0.18, closed: true, reveal: into.rail });
+    pierced(into.liner, { ...frame, place: (p) => frame.place(p, -0.18) }, eyelid);
+    for (const y of [1.73, 1.94]) {
+      const left = frame.place([-half + 0.135, y], -0.11);
+      const right = frame.place([half - 0.135, y], -0.11);
+      rod(into.rubber, left, right, 0.064, 10);
+      for (const s of [-0.64, 0.64]) {
+        const center = frame.place([s * half, y], -0.11);
+        rod(into.rail, along(center, dir, -0.018), along(center, dir, 0.018), 0.07, 10);
+      }
+    }
+    for (const off of [-0.205, 0.205]) slits(frame, into.seal, into.frost, off, 1.20, [0.13, 0.71], -0.30);
+    plate(into.frost, frame, 0, 2.47, half * 1.37, 0.053, 0.011);
+    for (const y of [0.42, 0.62, 0.82]) {
+      const start = frame.place([-half + 0.06, y], 0.058);
+      const end = frame.place([half - 0.06, y], 0.058);
+      rod(into.rubber, start, end, 0.074, 10);
+      rod(into.rail, along(start, dir, 0.034), along(start, dir, 0.061), 0.08, 10);
+    }
+  }
+}
+
+function cradle(into, [x, z], index) {
+  const tangent = unit([0.13 * (index - 1), 0, 1]);
+  const inward = unit(cross(UP, tangent));
+  const center = [x, 0, z];
+  const at = (u, y, depth) => along(along(along(center, tangent, u), UP, y), inward, depth);
+  const axes = [tangent, UP, inward];
+  const box = (heap, u, y, depth, half) => block(into[heap], at(u, y, depth), axes, half);
+  box('seal', 0, 0.034, -0.035, [0.49, 0.035, 0.39]);
+  box('steel', 0, 0.076, -0.01, [0.457, 0.013, 0.36]);
+  box('casing', 0, 0.097, 0.034, [0.28, 0.014, 0.24]);
+  for (const sign of [-1, 1]) {
+    const s = sign * 0.37;
+    box('liner', s, 0.12, 0.03, [0.09, 0.022, 0.28]);
+    for (let i = 0; i < 4; i += 1) box('rail', s, 0.147, -0.13 + i * 0.091, [0.061, 0.008, 0.013]);
+    const base = at(s, 0.15, -0.23);
+    const joint = at(s, 0.84, -0.18);
+    const elbow = at(s * 0.92, 1.05, 0.08);
+    const tip = at(s * 0.77, 0.92, 0.27);
+    rod(into.steel, base, joint, 0.053, 10);
+    rod(into.casing, at(s, 0.23, -0.225), at(s, 0.62, -0.193), 0.083, 10);
+    rod(into.seal, joint, elbow, 0.063, 8);
+    rod(into.trim, elbow, tip, 0.066, 8);
+    const jaw = [
+      [s - 0.082, 0.82, -0.135], [s - 0.067, 1.075, 0.052], [s + 0.062, 1.075, 0.052],
+      [s + 0.093, 0.99, 0.12], [s + 0.075, 0.875, 0.215], [s - 0.066, 0.875, 0.215],
+    ];
+    for (let k = 1; k < jaw.length - 1; k += 1) {
+      const points = [jaw[0], jaw[k], jaw[k + 1]].map(([u, y, d]) => at(u, y, d));
+      tri(into.trim, ...points, [inward, inward, inward], inward);
+    }
+    for (const p of [joint, elbow, tip]) {
+      const front = along(p, tangent, sign * 0.075);
+      rod(into.steel, along(p, tangent, -sign * 0.07), front, 0.087, 10);
+      roundel(into.seal, along(front, tangent, sign * 0.002), tangent.map((v) => v * sign), 0.061, 12);
+      roundel(into.steel, along(front, tangent, sign * 0.004), tangent.map((v) => v * sign), 0.029, 8);
+    }
+    box('rubber', s * 0.72, 0.886, 0.278, [0.062, 0.032, 0.065]);
+    rod(into.steel, joint, at(s, 1.36, -0.18), 0.046, 10);
+    rod(into.rail, at(s, 1.03, -0.18), at(s, 1.31, -0.18), 0.065, 10);
+    rod(into.trim, at(s, 1.28, -0.18), at(s, 1.34, -0.18), 0.072, 10);
+  }
+  box('seal', 0, 0.73, -0.244, [0.19, 0.146, 0.045]);
+  box('steel', 0, 0.732, -0.191, [0.147, 0.092, 0.012]);
+  for (let i = 0; i < 4; i += 1) box('recess', -0.084 + i * 0.055, 0.738, -0.176, [0.012, 0.053, 0.01]);
+  box('gold', 0.14, 0.655, -0.173, [0.018, 0.014, 0.006]);
+}
+
+function checkerboard(into) {
+  const [x0, x1, z0, z1] = [-8.94, -6.02, -11.55, -7.94];
+  const tile = 0.43;
+  const clip = (points, a, b) => {
+    const side = ([x, z]) => (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]);
+    const clipped = [];
+    for (let i = 0; i < points.length; i += 1) {
+      const p = points[i], q = points[(i + 1) % points.length];
+      const [dp, dq] = [side(p), side(q)];
+      if (dp <= 0) clipped.push(p);
+      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) clipped.push(p.map((v, k) => lerp(v, q[k], dp / (dp - dq))));
+    }
+    return clipped;
+  };
+  // Clip the tiles to three deck panels, each following a straight bay segment.
+  const run = [
+    [...BAY_OUTSIDE.slice(0, 2), [-6.02, -10.35], BAY_INSIDE[0]],
+    [BAY_OUTSIDE[1], BAY_OUTSIDE[2], [-6.58, -9.19], BAY_INSIDE[2], BAY_INSIDE[1], [-6.02, -10.35]],
+    [BAY_OUTSIDE[2], BAY_OUTSIDE[3], BAY_INSIDE[3], [-6.58, -9.19]],
+  ];
+  floor(into.checkDark, BAY_PERIMETER, -0.012);
+  for (let i = 0; x0 + i * tile < x1; i += 1) {
+    for (let j = 0; z0 + j * tile < z1; j += 1) {
+      if ((i + j) % 2 === 0) continue;
+      const x = x0 + i * tile, z = z0 + j * tile;
+      for (const panel of run) {
+        let points = [[x, z], [x, z + tile], [x + tile, z + tile], [x + tile, z]];
+        for (let k = 0; k < panel.length; k += 1) points = clip(points, panel[k], panel[(k + 1) % panel.length]);
+        if (points.length >= 3) floor(into.checkLight, points, -0.008);
+      }
+    }
+  }
+  seam(into.inlay, [[-7.57, -11.48], [-7.7, -10.39], [-7.68, -9.49], [-7.52, -8.76], [-7.05, -8.16]], 0.022);
+}
+
+function bay(zone, mats) {
+  const into = heaps('wall trim pale seal liner recess lens frost gold steel casing rubber rail checkLight checkDark inlay');
+  checkerboard(into);
+  curvedPanels(into);
+  const roofEdge = BAY_OUTSIDE.map(([x, z]) => [x + 0.68, z]);
+  const top = [...roofEdge, ...BAY_INSIDE.slice().reverse()];
+  pierced(into.wall, { facing: DOWN, place: ([x, z]) => [x, BAY_ROOF, z] }, top);
+  for (const [a, b, facing] of [[BAY_OUTSIDE[0], BAY_INSIDE[0], NORTH], [BAY_OUTSIDE.at(-1), BAY_INSIDE.at(-1), reverse(NORTH)], [BAY_INSIDE[1], BAY_INSIDE[2], [-1, 0, 0]]]) {
+    quad(into.wall, [deck(a), deck(b), deck(b, BAY_ROOF), deck(a, BAY_ROOF)], facing);
+  }
+  const [entryX, , entryZ] = serviceEntry.at;
+  arch(into, [entryX, 0, entryZ], NORTH, [-1, 0, 0], serviceEntry.span[0] / 2, serviceEntry.span[1], [-0.95, 0.95, BAY_ROOF], 0.16);
+  const [x, , z] = shaftEntry.at;
+  const gate = arch(into, [x, 0, z], NORTH, [-1, 0, 0], 0.625, shaftEntry.span[1], [-0.642, 0.89, BAY_ROOF], 0.13);
+  floor(into.checkDark, [[x - 0.24, z - 0.48], [shaft.at[0], z - 0.48], [shaft.at[0], z + 0.48], [x - 0.24, z + 0.48]], -0.013);
+  for (const at of [[-7.14, -10.9], [-7.26, -9.74], [-7.02, -8.67]]) {
+    roundel(into.seal, deck(at, BAY_ROOF - 0.009), DOWN, 0.144, 16);
+    roundel(into.lens, deck(at, BAY_ROOF - 0.015), DOWN, 0.101, 16);
+  }
+  cradles.forEach((at, i) => cradle(into, at, i));
+  const at = gate.place([0.745, 1.48], 0.067);
+  const panel = wall(at, NORTH, [-1, 0, 0]);
+  roundel(into.recess, at, panel.facing, 0.102, 18);
+  roundel(into.steel, panel.place([0, 0], 0.006), panel.facing, 0.073, 18);
+  roundel(into.seal, panel.place([0, 0], 0.009), panel.facing, 0.045, 16);
+  for (const point of oval(0, 0, 0.058, 0.058, 6)) roundel(into.gold, panel.place(point, 0.012), panel.facing, 0.009, 6);
+  finish(zone, into, mats, 'astromech-bay');
+  lamp(zone, '#DDD6E4', 4.3, 5.3, [-7.28, 2.22, -9.56]);
+  return at;
+}
+
+function lift(zone, mats) {
+  const into = heaps('warm steel seal liner pale frost gold checkDark');
+  const [x, z] = shaft.at;
+  const top = 2.95;
+  const travel = TARGET_LIFTS.droid.roof[1];
+  const ringAt = (a, r, y) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
+  const stops = 28;
+  const start = -Math.PI * 0.73;
+  const span = Math.PI * 1.46;
+  for (let i = 0; i < stops; i += 1) {
+    const [a, b] = [start + i * span / stops, start + (i + 1) * span / stops];
+    const [baseA, baseB] = [ringAt(a, shaft.r, -0.055), ringAt(b, shaft.r, -0.055)];
+    const front = ringAt((a + b) / 2, shaft.r, 0);
+    const toward = unit([x - front[0], 0, z - front[2]]);
+    quad(into.warm, [baseA, baseB, deck(flat(baseB), top), deck(flat(baseA), top)], toward);
+    if (i % 2 === 0) {
+      const rib = ringAt((a + b) / 2, shaft.r - 0.026, 0);
+      const ribFace = wall(rib, unit(cross(UP, toward)), toward);
+      plate(into.steel, ribFace, 0, (top + 0.16) / 2, 0.038, top - 0.16, 0.002);
+      plate(into.frost, ribFace, 0, top - 0.31, 0.031, 0.53, 0.006);
+      for (const y of [0.39, 1.14, 1.87]) roundel(into.seal, ribFace.place([0, y], 0.009), toward, 0.018, 8);
+    }
+  }
+  roundel(into.checkDark, [x, -0.012, z], UP, shaft.r, 32);
+  const ceiling = oval(x, z, shaft.r, shaft.r, 40);
+  const skylight = oval(x, z, 0.57, 0.57, 40);
+  pierced(into.seal, { facing: DOWN, place: ([lx, lz]) => [lx, top, lz] }, ceiling, [skylight]);
+  roundel(into.frost, [x, top + 0.12, z], DOWN, 0.58, 32);
+  finish(zone, into, mats, 'astromech-lift');
+  lamp(zone, '#FFE3C7', 4.2, 4.0, [x, 2.60, z]);
+
+  const platform = new THREE.Group();
+  platform.name = 'naboo-astromech-platform';
+  platform.position.set(x, 0, z);
+  zone.add(platform);
+  const moving = heaps('steel seal pale checkDark gold');
+  lathe(moving.steel, [0, 0, 0], UP, [[0.556, -0.072], [0.583, -0.035], [0.583, 0.014], [0.565, 0.026]], 32);
+  roundel(moving.seal, [0, 0.024, 0], UP, 0.56, 32);
+  roundel(moving.pale, [0, 0.026, 0], UP, 0.446, 32);
+  roundel(moving.checkDark, [0, 0.029, 0], UP, 0.428, 32);
+  for (let i = 0; i < 8; i += 1) {
+    const a = i * TAU / 8;
+    roundel(moving.gold, [Math.cos(a) * 0.519, 0.027, Math.sin(a) * 0.519], UP, 0.016, 8);
+  }
+  finish(platform, moving, mats, 'lift-platform');
+  return { platform, travel, want: false, raised: 0, last: null };
+}
 
 export function build({ zones }) {
-  const fab = fabric();
-  const mine = stuff();
-  return {
-    passage: zones.passage ? passage(zones.passage, fab, mine) : null,
-    corridor: zones.corridor ? corridor(zones.corridor, fab, mine) : null,
-    storage: zones.storage ? storage(zones.storage, fab, mine) : null,
-  };
+  const mats = finishes();
+  lobby(zones.passage, mats);
+  corridor(zones.corridor, mats);
+  const telltales = storage(zones.storage, mats);
+  const at = bay(zones.astromech, mats);
+  const movement = lift(zones['droid-lift'], mats);
+  hitBox(zones.astromech, liftPart, 0.2, 0.28, 0.33, ...at);
+  return { telltales, movement };
 }
 
-export const controls = [];
+export const controls = [{
+  id: liftControl, part: liftPart, kind: 'lift', label: 'Droid elevator: raise the empty platform', seconds: 2.6,
+  tip: (own) => own?.movement.want ? 'Droid elevator: lower the platform' : 'Droid elevator: raise the empty platform',
+  move: (_, own, state) => { if (own?.movement) own.movement.want = state.on; },
+}];
 
-// The bay's red tell-tales: dark at rest, blinking while a session waits on the owner.
-const RED = new THREE.Color(GLOWS.red);
-const UNLIT = new THREE.Color('#3A1414');
 export function idle(t, own, drive = {}) {
-  for (const [i, telltale] of (own?.storage?.telltales ?? []).entries()) telltale.material.color.copy(blink(t, drive.cloister, i * 0.5) ? RED : UNLIT);
+  if (!own?.movement) return;
+  for (const [i, telltale] of own.telltales.entries()) {
+    telltale.material.color.set(blink(t, drive.cloister, i * 0.5) ? '#FF6461' : '#72393D');
+  }
+  const moving = own.movement;
+  const dt = moving.last === null ? 0 : Math.max(0, Math.min(0.1, t - moving.last));
+  moving.last = t;
+  moving.raised = clamp(moving.raised + (moving.want ? dt : -dt) / 2.6);
+  moving.platform.position.y = moving.travel * ease(moving.raised);
 }
