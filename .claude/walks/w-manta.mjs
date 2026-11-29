@@ -1,26 +1,28 @@
-// The Manta, walked with held keys as the owner takes it: from the deck off the starboard bow, F
-// to run the ladder out of the leading edge and tip the canopy up, up the ladder onto the wing,
+// The Manta, walked with held keys as the owner takes it. Boarding sets the owner down in the
+// cockpit well with the canopy shut (as it does on every walk-in ship), so first out the way in to
+// the deck off the starboard bow; there F stows the ladder and shuts the canopy, and F again runs
+// the ladder out of the leading edge and tips the canopy up; then up the ladder onto the wing,
 // up the walkway along the root to the boarding step, over the sill onto the console's step
 // plate, down onto the foot step and into the well; back through the hatch and down the companion
 // to the quarters, aft through both airlock hatches into the hold and back; up to the well, sit at
 // the helm, T to lift nose first off the berth with the engines spooling up, the burn, orbit,
 // home with the helm's control, stand, and out the way in, down the ladder to the deck.
-// Pictures at the ladder's foot, on the walkway, in the well, in the quarters, in the hold, in the
-// seat, lifting off and in orbit; frame counts on the walkway, in the hold and in the seat.
+// Pictures in the well on boarding, on the deck with the ladder stowed, at the ladder's foot, on
+// the walkway, in the well, in the quarters, in the hold, in the seat, lifting off and in orbit;
+// frame counts on the walkway, in the hold and in the seat.
 //
 //   BERTH=manta PORT=<port> UNCAP=1 node run.mjs "" w-manta.mjs <outdir>
 //
 // Every point is in the Manta's own coordinates (+z the nose, +x the port side), read from
 // world/ships/manta/plan.js in the lane, so the walk follows the plan as it changes.
 import path from 'node:path';
-import { rep, walkTo, route, until, key, legs, fps, board, closePanel, face, aim } from './common.mjs';
+import { rep, route, until, key, legs, fps, board, closePanel, face, aim } from './common.mjs';
 
 export const SHIP = 'manta';
 const P = await import(path.join(process.env.LANE, 'world/ships/manta/plan.js'));
 const { LADDER, WALKWAY, DOOR, STEP, COMPANION, AIRLOCK, HOLD, QUARTERS, DECK } = P;
 
 const out = (h, y = 0) => [LADDER.head[0] + LADDER.dir[0] * h, y, LADDER.head[1] + LADDER.dir[1] * h];
-const FOOT = out(LADDER.run + 0.45);                                // on the deck, square to the ladder's foot
 const UP_LADDER = [out(LADDER.run * 0.5), out(0.05), out(-0.2)];
 const UP_WALKWAY = [[WALKWAY.to[0] - 0.1, 0, WALKWAY.to[1]], [STEP.x[0] + 0.1, 0, DOOR[2]]];
 const OVER_SILL = [[DOOR[0], 0, DOOR[2]], [-0.75, 0, DOOR[2]], [-0.41, 0, 4.4], [-0.41, 0, 3.85], [-0.42, 0, 3.38], [0.28, 0, 3.4]];
@@ -88,11 +90,34 @@ export default async ({ page, wait, shot, press, point }) => {
     return leg(`control ${id} pointed at (${spot?.pointing ?? 'nothing'}) and worked`, { ok: ok && !!done });
   };
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  const rest = await parts(page);
-  await leg(`on the porch, the ladder stowed and the canopy down ${JSON.stringify(rest)}`, { ok: !!rest && Math.abs(rest.swing) < 0.01 && Math.abs(rest.canopy) < 0.01 }, 'porch');
-  await leg('to the foot of the ladder\'s place', await walkTo(page, FOOT, { label: 'foot' }), 'porch');
+  // Boarding lands in the well, the doors shut behind (boardingSpot in floorplan.js); the deck is
+  // reached the owner's way, out over the sill, down the walkway and the ladder.
+  const aboard = await parts(page);
+  await leg(`aboard in the well, the ladder stowed and the canopy down ${JSON.stringify(aboard)}`, { ok: !!aboard && Math.abs(aboard.swing) < 0.01 && Math.abs(aboard.canopy) < 0.01 }, 'cockpit');
+  await face(page, [-1.2, 3.4, 4.9], -0.2);
+  await wait(800);
+  await shot('manta-0-aboard');
   // Walking up to the doors facing them opens them by itself; F is pressed only if they are not
   // already on their way, since F toggles them.
+  const s0 = (await rep(page)).ajar;
+  await wait(400);
+  const s1 = (await rep(page)).ajar;
+  if (!(s1 > s0) && s1 < 1) await key(page, 'KeyF');
+  await until(page, (r) => r.ajar >= 1, 20000);
+  await leg('out over the sill onto the step', await route(page, OUT_OVER_SILL, { label: 'first out', where: 'porch', tol: 0.2 }), 'porch');
+  await leg('down the walkway', await route(page, DOWN_WALKWAY, { label: 'first walkway down', tol: 0.2 }), 'porch');
+  await leg('down the ladder to the deck, at its foot', await route(page, DOWN_LADDER, { label: 'first ladder down', tol: 0.25 }), 'porch');
+  // On the deck facing the doors: F stows the ladder and shuts the canopy.
+  await face(page, [DOOR[0], DOOR[1], DOOR[2]], null);
+  await wait(600);
+  if ((await rep(page)).ajar > 0) await key(page, 'KeyF');
+  await until(page, (r) => r.ajar <= 0, 20000);
+  await wait(300);
+  const rest = await parts(page);
+  await leg(`on the deck, F stows the ladder and shuts the canopy ${JSON.stringify(rest)}`, { ok: !!rest && (await rep(page)).ajar <= 0 && Math.abs(rest.swing) < 0.01 && Math.abs(rest.canopy) < 0.01 }, 'porch');
+  await shot('manta-0b-stowed');
+  // F runs them out again; F is pressed only if they are not already on their way, since F
+  // toggles them.
   const a0 = (await rep(page)).ajar;
   await wait(400);
   const a1 = (await rep(page)).ajar;
