@@ -42,10 +42,12 @@ export default async ({ page, wait, shot }) => {
     await closePanel(page);
     await wait(150);
     await shot(`${name}-seat-shutting`);
+    console.log(name, 'window closed', JSON.stringify(await rep(page)));
     await wait(2600);
     await shot(`${name}-seat-shut`);
     r = await rep(page);
-    need(r.ajar === 0, `${name}: the canopy is shut over the seat (${r.ajar})`);
+    console.log(name, 'settled', JSON.stringify(r));
+    need(r.ajar === 0 && r.sitting === 'wasp-seat', `${name}: the canopy is shut over the seated owner (${r.ajar}, ${r.sitting})`);
   };
   const out = async (name) => {
     await key(page, 'Escape');
@@ -67,6 +69,32 @@ export default async ({ page, wait, shot }) => {
   await page.evaluate((id) => window.herdrWorld.voyage.board(id), ship);
   await follow('far');
   await out('far');
+  // Out on the deck the owner stands inside the Wasp's own box, facing away from the doors
+  // (cabin.js exitPose), where F offers whatever lies beyond the box rather than the ship they
+  // stand in (hud.js): a few steps on, out of it, then turned round to the ship, as the owner
+  // would, before F.
+  const inBox = () => page.evaluate((id) => {
+    const { sorties, camera } = window.herdrWorld;
+    return !!sorties.list().find((s) => s.key === id)?.box?.containsPoint(camera.position);
+  }, ship);
+  await page.keyboard.down('KeyW');
+  for (let i = 0; i < 60 && (await inBox()); i += 1) await wait(50);
+  await wait(250);
+  await page.keyboard.up('KeyW');
+  console.log('near stepped out of the box', !(await inBox()));
+  await page.evaluate((id) => {
+    const { sorties, walker } = window.herdrWorld;
+    const craft = sorties.craft(id)?.craft;
+    if (!craft) return;
+    const v = craft.localToWorld(craft.position.clone().set(0, 1.2, 0.68));     // the pod's flank under the cockpit
+    const p = walker.position;
+    walker.face(Math.atan2(-(v.x - p.x), -(v.z - p.z)), Math.atan2(v.y - p.y, Math.hypot(v.x - p.x, v.z - p.z)));
+  }, ship);
+  await wait(400);
+  await shot('near-00-facing');
+  const faced = await page.evaluate(() => document.getElementById('target')?.textContent.trim() ?? '');
+  console.log('near facing', JSON.stringify(faced));
+  need(/wasp/i.test(faced), `near: turned round to the Wasp, F offered on it (${faced})`);
   await key(page, 'KeyF');
   await follow('near');
   await out('near');
