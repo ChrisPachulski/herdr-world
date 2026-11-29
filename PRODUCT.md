@@ -190,16 +190,16 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 - Take off (T) flies to one place: the system of the space berthed with the ship.
 - Every flight is a short film (owner's request, 2026-11-25), paced to be enjoyed, not
-  rushed (2026-11-26): about half a minute from spool-up to the jump, and about eleven
-  seconds dropping into orbit with the camera swinging round from ahead of the ship to
-  behind it. A Skip button (or Space) during any of it goes straight to the end: the helm
+  rushed (2026-11-26), but without dead air (2026-11-28): the rise off the berth takes a
+  second and a half, so it is about twenty seconds from spool-up to the jump. A Skip button (or Space) during any of it goes straight to the end: the helm
   in orbit going out, the ship on its berth coming home. The owner is taken outside
   to watch the ship wind up and lift from the plaza, pass a camera beside its way out,
   be chased out of the mouth, and hang in space with the station behind before it jumps; back
-  in the room for the ship's own jump through its windows; outside again to watch it drop
-  into its path round the planet; then back in, in orbit. Home is the same the other way,
-  ending with the ship settling on its berth, watched from the plaza, before the owner is
-  back in the seat. Each cut comes up out of black. The TARDIS keeps its own: fading from
+  in the room for the ship's own jump through its windows, and still in the room as it
+  comes out into its path round the planet, in orbit: no shot from outside there
+  (2026-11-28). Home is watched from outside the same way: pulling away from the planet,
+  in for the jump, then in through the mouth and settling on its berth, watched from the
+  plaza, before the owner is back in the seat. Each cut comes up out of black. The TARDIS keeps its own: fading from
   its berth and into orbit, and the time vortex between.
 - Every space has its own solar system, worked out by rule from its name as first seen
   (`world/systems.js`), so every machine shows the same sky and a rename keeps it.

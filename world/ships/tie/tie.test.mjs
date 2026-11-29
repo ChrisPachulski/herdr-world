@@ -248,7 +248,7 @@ test('the TIE scope offers the exterior view while in orbit', () => {
   assert.equal(scope.tip(null, { phase: 'orbit' }), scope.label);
 });
 
-test('orbit watches the full-scale TIE arrive and depart and the scope responds to a seated click', (t) => {
+test('the TIE comes into orbit seen from its cockpit, is watched full scale as it departs, and the scope responds to a seated click', (t) => {
   const { scene, craft, sorties, key } = dockedTie();
   const original = globalThis.document;
   const events = () => {
@@ -303,14 +303,22 @@ test('orbit watches the full-scale TIE arrive and depart and the scope responds 
     voyage.scene()?.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
   };
-  const runTo = (phase, watchedPhase) => {
+  // Frames of `watchedPhase` on the way to `phase`: watched from outside in orbit, or (`outside`
+  // false) seen from the cockpit with no shot from outside at all.
+  const runTo = (phase, watchedPhase, outside = true) => {
     let watched = 0;
     for (let i = 0; i < 1800; i += 1) {
       tick();
       const drive = voyage.drive();
       if (drive.phase === phase) return watched;
       assert.equal(craft.userData.parts.lid.rotation.x, 0, 'the crown stays sealed through the sortie');
-      if (drive.phase !== watchedPhase || voyage.report().watch !== 'orbit') continue;
+      if (drive.phase !== watchedPhase) continue;
+      if (!outside) {
+        assert.equal(voyage.report().watch, null, 'coming into orbit is seen from the cockpit, never from outside');
+        watched += 1;
+        continue;
+      }
+      if (voyage.report().watch !== 'orbit') continue;
       const watchedTie = voyage.scene().children.find((object) => object.userData.spec === tie);
       assert.ok(watchedTie, 'the exterior view contains the TIE');
       assert.deepEqual(watchedTie.scale.toArray(), [1, 1, 1]);
@@ -332,7 +340,8 @@ test('orbit watches the full-scale TIE arrive and depart and the scope responds 
   for (let i = 0; i < 300 && sorties.track(key).state === 'winding'; i += 1) tick();
   assert.equal(sorties.track(key).state, 'lifting');
   assert.equal(parts.lid.rotation.x, 0, 'the crown is sealed before lift');
-  assert.ok(runTo('orbit', 'drop') > 20);
+  assert.ok(runTo('orbit', 'drop', false) > 0, 'it steadies into orbit with the owner in the cockpit');
+  assert.equal(voyage.report().view, 'inside');
   const scope = voyage.scene().getObjectByName('tie-scanner');
   tick();
   const box = scope.children[0];
