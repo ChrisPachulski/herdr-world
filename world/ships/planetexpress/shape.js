@@ -188,6 +188,10 @@ export const AIRLOCK = { z: -0.2, a: angleAt(-0.2, C + 0.95), wide: 0.75, tall: 
 export const TIPS = [[-3.45, -7.7], [3.45, -7.7]];
 export const STRUTS = [[-1.25, -2.75], [1.25, 0.2]];
 export const FEET = [...STRUTS, ...TIPS];
+// The lower fins are fixed to the hull and fold nowhere: landed, each lies along the deck on its
+// lower edge, from its red tip forward (05: the edge level on the pad; 06, 12: the red tip on the
+// floor). Where the hull itself is on the deck, then, for the contract's check: a strip a fin.
+export const RESTS = TIPS.map(([x, z]) => ({ kind: 'rect', at: [x + Math.sign(x) * 0.165, z + 1.535], half: [0.345, 1.595] }));
 
 // Where the hull pivots as it tips nose up to take off (42): under the engine, at the fins' tips.
 export const PIVOT = [0, 0, -7.7];
