@@ -26,7 +26,10 @@ const TO_CORRIDOR = [[-2.4, 0, 2.9], [-1.9, 0, 2.5], [-1.9, 0, 3.4], [-1.9, 0, 4
 
 const TO_STORAGE = [CORRIDOR.anchors.storage.at, [-6.6, 0, 5.2], [-6.5, 0, 3.4]];
 const FROM_STORAGE = [[-6.6, 0, 5.2], [-5.75, 0, 6.55], [-4.6, 0, 6.92], [-3.6, 0, 6.9], [-3.0, 0, 6.3], [-2.8, 0, 5.6], [-1.9, 0, 4.6], [-1.9, 0, 3.4], [-1.9, 0, 2.3], [0, 0, 2.3], [0, 0, 1.6]];
-const TO_HELM = [[0, 0, 1.3], [-2.2, 0, 1.3], [-2.2, 0, -1.2], [0.75, 0, -1.23]];  // forward door of the cockpit, along its starboard strip beside the dash, to the helm
+// The cockpit's door from the hold is a strip 0.5 m wide for the feet (x -2.5 to -2.0, z 0.2 to 1.1),
+// taken closely (tol 0.12 where it is walked) down its middle.
+const DOOR_STRIP = [[-2.25, 0, 1.3], [-2.25, 0, -0.5], [-2.0, 0, -1.2]];
+const TO_HELM = [[0, 0, 1.3], ...DOOR_STRIP, [0.75, 0, -1.23]];                     // forward door of the cockpit, along its starboard strip beside the dash, to the helm
 const HELM_STAND = [0.75, 0, -1.23];
 const COPILOT_STAND = [-0.75, 0, -1.23];
 const NAV_STAND = [0, 0, -0.9];                                                     // aft of the pedestal, at the navigator's rotary
@@ -34,10 +37,11 @@ const TO_PASSAGE = [[0, 0, -2.4], [0, 0, -4.75]];
 const TO_THRONE = [[0, 0, -6.4], [0, 0, -8.0], [1.4, 0, -8.6], [1.4, 0, -9.0]];
 const TO_SEAT = [[1.4, 0, -10.4], [0, 0, -10.4], [0, 0.18, -11.0]];
 const TO_DROID = [[-5.3, 0, -10.6], [-7.0, 0, -10.6], [-7.0, 0, -9.6], [-7.0, 0, -9.0]];   // aft room of the throne room's port door, the astromech bay
-const BACK_TO_HOLD = [[-7.0, 0, -9.6], [-7.0, 0, -10.6], [-5.3, 0, -10.6], [0, 0, -8.0], [0, 0, -4.75], [0, 0, -2.4], [-2.2, 0, -1.2], [-2.2, 0, 1.3], [0, 0, 1.3], [0, 0, 1.6]];
+const BACK_TO_HOLD = [[-7.0, 0, -9.6], [-7.0, 0, -10.6], [-5.3, 0, -10.6], [0, 0, -8.0], [0, 0, -4.75], [0, 0, -2.4]];
+const BACK_THROUGH = [...DOOR_STRIP].reverse().concat([[0, 0, 1.3], [0, 0, 1.6]]);
 
-// The panel over the view, shut with Escape while it is shown. common.mjs's closePanel asks for an
-// offsetParent, which a fixed panel never has in headless Chromium, so it leaves it open over the cockpit.
+// The panel over the view, shut with Escape while it is shown, as the rig's own closePanel does; kept
+// here for the probe walks that import it with docked.
 export const closePanel = async (page) => {
   for (let k = 0; k < 3; k += 1) {
     const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
@@ -161,11 +165,14 @@ export default async ({ page, wait, shot, press, point, where }) => {
   await face(page, [-6.5, 1.2, 1.0], 0);
   await wait(600);
   await shot('naboo-6-storage');
-  await leg('back along the corridor to the hold', await route(page, FROM_STORAGE, { label: 'corridor back', tol: 0.4 }), 'hold');
+  // Round the well's aft end closely: a corner cut from the hold's starboard strip toward the ramp's
+  // head catches the post at the well's starboard edge (x -1.5 to -1.2, aft of z 2.55).
+  const back = await route(page, FROM_STORAGE.slice(0, -3), { label: 'corridor back', tol: 0.4 });
+  await leg('back along the corridor to the hold', back.ok ? await route(page, FROM_STORAGE.slice(-3), { label: 'well end', tol: 0.15 }) : back, 'hold');
 
   // The cockpit, on the main deck aft of the ramp's head: the helm worked from the seat, the flight,
   // the co-pilot's seat and the navigator's rotary.
-  await leg('into the cockpit to the pilot\'s seat', await route(page, TO_HELM, { label: 'helm', tol: 0.3 }), 'cockpit');
+  await leg('into the cockpit to the pilot\'s seat', await route(page, TO_HELM, { label: 'helm', tol: 0.12 }), 'cockpit');
   await face(page, [0.75, 1.0, 5.0], -0.3);
   await reach('cockpit-helm', 'naboo-pilot-seat');
   await wait(1500);
@@ -194,7 +201,17 @@ export default async ({ page, wait, shot, press, point, where }) => {
   await reach('cockpit-hyperdrive', 'naboo-hyperdrive-levers', { stand: false, must: true });
   const lift = await until(page, (r) => r.phase === 'lift' || r.phase === 'jump', 20000);
   console.log('take off', lift.phase);
-  await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
+  // Out of the hangar to the jump; the sortie's own state is logged while it lifts, so a ship that
+  // never leaves its berth says where it stuck.
+  for (let s = 0; s < 120; s += 10) {
+    const gone = await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 10000, polling: 20 }).then(() => true, () => false);
+    if (gone) break;
+    console.log('  lifting', s + 10, 's:', JSON.stringify(await page.evaluate(() => {
+      const s = window.herdrWorld.sorties.list().find((e) => e.id === 'naboo');
+      return { phase: window.herdrWorld.voyage.drive().phase, sortie: s ? { state: s.state, key: s.key } : null };
+    })));
+  }
+  await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 1000, polling: 20 });
   await wait(1400);
   await shot('naboo-8-jump');
   const orbit = await until(page, (r) => r.phase === 'orbit', 120000);
@@ -249,7 +266,8 @@ export default async ({ page, wait, shot, press, point, where }) => {
   await leg('astromech lift returned to the bay', { ok: await reach('hold-droid-lift', 'naboo-astromech-lift-call') });
   await wait(3000);
   await leg('onto the astromech lift platform', await route(page, [[-7.0, 0, -8.9], [-6.7, 0, -8.83]], { label: 'droid lift', tol: 0.2 }), 'droid-lift');
-  await leg('back through the throne room and the cockpit to the ramp head', await route(page, BACK_TO_HOLD, { label: 'back to head', tol: 0.3 }), 'hold');
+  const aft = await route(page, BACK_TO_HOLD, { label: 'back to head', tol: 0.3 });
+  await leg('back through the throne room and the cockpit to the ramp head', aft.ok ? await route(page, BACK_THROUGH, { label: 'cockpit door', tol: 0.12 }) : aft, 'ramp');
 
   // Down the tread and out: the ramp opens as the owner walks down to the doorway.
   await leg('down the tread toward the doorway', await walkTo(page, [0, 0, DOOR_Z - 1.6], { label: 'down tread', tol: 0.3 }), 'ramp');

@@ -27,8 +27,11 @@ const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
 
 const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
-export const GANTRY_DOWN = [[STAIR, 0, 0.8], [STAIR, 0, 2.0], [STAIR, 0, 5.5], [STAIR, 0, 6.6], [STAIR, 0, 8.9], [PORCH.stand[0], 0, PORCH.stand[2]]];
-export const GANTRY_UP = [[STAIR, 0, 8.9], [STAIR, 0, 6.6], [STAIR, 0, 2.0], [STAIR, 0, 0.5], [-3.6, 0, 0.1]];
+// The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
+// stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
+// foot's middle and where boarding stands the owner runs into the port one.
+export const GANTRY_DOWN = [[STAIR, 0, 0.8], [STAIR, 0, 2.0], [STAIR, 0, 5.5], [STAIR, 0, 6.6], [STAIR, 0, 8.9], [STAIR, 0, 9.9], [PORCH.stand[0], 0, PORCH.stand[2]]];
+export const GANTRY_UP = [[STAIR, 0, 9.9], [STAIR, 0, 8.9], [STAIR, 0, 6.6], [STAIR, 0, 2.0], [STAIR, 0, 0.5], [-3.6, 0, 0.1]];
 
 // A Rocinante berthed in this page when no bridge berths one (BERTH=rocinante does it before the
 // load, as run.mjs does; this does it after, with walk-with-berth.mjs).
@@ -193,6 +196,31 @@ export default async ({ page, wait, shot, press, point }) => {
     const r = await rise();
     return leg(label, { ok: !r.sitting });
   };
+  // A door button in the chamber, pointed at with the head turned from where the eye really is.
+  // The room is grown from the hull and comes back to the hull's measure near the outer doorway,
+  // the eye with it (cabin.js stature: about 2.2 m beside the buttons), so reach.mjs's aim, which
+  // takes the eye as 1.7 m over the feet, tilts the head up past the top row and off the view.
+  const button = async (id, part) => {
+    await page.evaluate((n) => {
+      const { voyage, camera } = window.herdrWorld;
+      const o = voyage.scene().getObjectByName(n);
+      o.updateWorldMatrix(true, true);
+      camera.updateMatrixWorld();
+      const v = o.getWorldPosition(o.position.clone());
+      const e = camera.getWorldPosition(camera.position.clone());
+      const f = voyage.drive().feet;
+      f.yaw = Math.atan2(-(v.x - e.x), -(v.z - e.z));
+      f.pitch = Math.atan2(v.y - e.y, Math.hypot(v.x - e.x, v.z - e.z));
+    }, part);
+    await wait(400);
+    let pointing = (await point(part))?.pointing ?? null;
+    for (let k = 0; k < 4 && pointing !== id; k += 1) {
+      await wait(250);
+      pointing = (await rep(page)).pointing;
+    }
+    await leg(`pointed at ${id} (${pointing})`, { ok: pointing === id });
+    return press(id);
+  };
   const work = async (id, part, pause = 1000) => {
     await reach(id, part);
     await wait(pause);
@@ -227,13 +255,14 @@ export default async ({ page, wait, shot, press, point }) => {
   await leaves(true, false);
   await to('through the inner doors into the chamber', [-3.12, 0.1], 'airlock');
   await to('beside the door buttons', [-2.95, 0.4], 'airlock');   // on the dorsal wall
-  await reach('airlock-inner-close', 'roci-airlock-inner-close');
+  await button('airlock-inner-close', 'roci-airlock-inner-close');
+  await shot('rocinante-1b-door-buttons');
   await leaves(false, false);
-  await reach('airlock-outer-open', 'roci-airlock-outer-open');
+  await button('airlock-outer-open', 'roci-airlock-outer-open');
   await leaves(false, true);
-  await reach('airlock-outer-close', 'roci-airlock-outer-close');
+  await button('airlock-outer-close', 'roci-airlock-outer-close');
   await leaves(false, false);
-  await reach('airlock-inner-open', 'roci-airlock-inner-open');
+  await button('airlock-inner-open', 'roci-airlock-inner-open');
   await leaves(false, false);
   await leaves(true, false);
   await leg('closed both pressure boundaries before opening the inner doors', { ok: true });

@@ -2,16 +2,18 @@
 // the well from the porch as the stair comes down, the stair from its foot, the bay from its aft end
 // looking forward at the ladder on the forward bulkhead (frame 20), the hatch over the ladder from
 // below (frame 22), the stair's lever, the light switch worked off and on, a door and its placard, and
-// the stair from its head. Walked in as the owner walks in; the frame rate read once in the bay.
+// the stair from its head. Boarding sets the owner just inside, at the stair head (contract.md,
+// Walking in), so out down the stair onto the porch first, F there to send it up and again to
+// bring it down, and back in up it as the owner walks in; the frame rate read once in the bay.
 // Every measure is twinhull/plan.js's, read from the lane the bridge serves.
 //
 //   BERTH=twinhull PORT=<port> UNCAP=1 node run.mjs "" s-twinhull-ramp.mjs <outdir>
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { rep, walkTo, route, until, fps, board, face } from './common.mjs';
+import { rep, walkTo, route, until, key, fps, board, face } from './common.mjs';
 
 const P = await import(pathToFileURL(path.join(process.env.LANE, 'world/ships/twinhull/plan.js')).href);
-const { STAIR, SILL, LAYOUT, MAIN, CEIL, EYE } = P;
+const { STAIR, SILL, LAYOUT, MAIN, CEIL, EYE, PORCH } = P;
 const [LX, LZ] = LAYOUT.ladder.at;
 const D = LAYOUT.doors.z;
 
@@ -24,17 +26,28 @@ export default async ({ page, wait, shot, press, point }) => {
     return shot(name);
   };
   console.log('board', JSON.stringify(await board(page, wait, 'twinhull')));
+  // Out the owner's way: down the stair until the feet cross onto the porch, on to where the porch
+  // is stood on, and back past the reach at which walking up lowers the stair by itself (4.2 m from
+  // the sill), so it stays as F leaves it while it is watched.
+  console.log('out', JSON.stringify(await walkTo(page, [0, 0, PORCH.stand[2]], { label: 'out', where: 'porch' })));
+  console.log('back', JSON.stringify(await walkTo(page, [0, 0, SILL[2] + 5.6], { label: 'back', tol: 0.3 })));
+  // The stair stays down behind the owner (threshold.far), so F on the porch sends it up.
   await face(page, [0, MAIN, STAIR.hinge[2]]);
+  await key(page, 'KeyF');
+  const shut = await until(page, (r) => r.ajar <= 0.001, 20000);
+  console.log('shut', JSON.stringify({ ajar: shut.ajar, where: shut.where, timedOut: !!shut.timedOut }));
   await wait(1000);
   await shot('ramp-1-porch-shut');
-  console.log('foot', JSON.stringify(await walkTo(page, [0, 0, STAIR.foot + 0.6], { label: 'foot' })));
+  // F again from the same spot brings it down, watched from the porch as it comes.
   await face(page, [0, MAIN + 0.4, STAIR.hinge[2]]);
+  await key(page, 'KeyF');
   await until(page, (r) => r.ajar >= 0.45, 20000);
   await shot('ramp-2-porch-lowering');
   await until(page, (r) => r.ajar >= 0.999, 20000);
   await wait(600);
   await shot('ramp-3-porch-down');
   console.log('ajar', (await rep(page)).ajar);
+  console.log('foot', JSON.stringify(await walkTo(page, [0, 0, STAIR.foot + 0.6], { label: 'foot' })));
   await face(page, [0, MAIN + 1.0, STAIR.hinge[2]], 0.3);
   await wait(1500);
   await shot('ramp-4-stair-foot');

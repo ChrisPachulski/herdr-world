@@ -1,13 +1,14 @@
-// The Mule's core, checked in the browser: berthed in this page, boarded onto the porch under the
-// nose, the crew stair lowered with F and climbed on foot through the hatch to the landing, the
-// pilot's seat taken, T to take off (the lift thrusters, the mains, the burn, orbit) and home with
-// the dock control, the hoist worked from the load station with P2 seen through the aft window,
+// The Mule's core, checked in the browser: berthed in this page, boarded onto the landing just
+// inside the hatch, out down the crew stair F lowers to the deck under the nose and climbed on foot
+// again through the hatch to the landing, the pilot's seat taken, T to take off (the lift
+// thrusters, the mains, the burn, orbit) and home with the dock control pointed at from the seat,
+// the hoist pointed at and worked from the load station with P2 seen through the aft window,
 // then each area of the plan in turn with a shot and, in the spine, the frame rate, triangles and
 // draw calls (compare the Falcon's corridor, f-falcon-mule.mjs).
 //
 //   BERTH=mule PORT=<port> UNCAP=1 node run.mjs "" c-mule.mjs <outdir>
-import { fps } from './common.mjs';
-import { docked } from './w-mule.mjs';
+import { fps, closePanel, face } from './common.mjs';
+import { docked, aboard, outToDeck, pointFrom, helmWindow } from './w-mule.mjs';
 import { route, until, key } from './walk.mjs';
 
 const SHIP = 'mule';
@@ -27,12 +28,14 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
     console.log(ok ? 'ok  ' : 'FAIL', label, JSON.stringify(info));
   };
   console.log('berthed in this page', JSON.stringify(await docked(page, SHIP)));
-  await wait(2000);
-  await page.click('#enter-go').catch(() => {});
-  await wait(800);
-  console.log('drop', await page.evaluate((id) => window.herdrWorld.voyage.drop(id), SHIP));
-  await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin?.where === 'porch', null, { timeout: 150000 });
+  const on = await aboard(page, SHIP);
   await wait(1500);
+  leg('aboard on the landing just inside the hatch, the stair stowed', !on.timedOut && on.where === 'room' && on.ajar < 0.05, on);
+  await shot('mule-0-aboard');
+  const out = await outToDeck(page);
+  leg('out down the stair F lowers to the deck under the nose', !!out.ok, { step: out.step, at: out.at, where: out.where });
+  await face(page, [0, 1.6, 10.0], null);
+  await wait(800);
   await shot('mule-1-porch');
 
   // The way aboard on foot: F lowers the stair, the owner climbs it facing aft and steps off onto
@@ -63,7 +66,8 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   await wait(1500);
   const seated = await where();
   leg('sat at the helm', !!seated?.sitting, { sitting: seated?.sitting });
-  await page.keyboard.press('Escape');
+  const shut = await helmWindow(page);
+  leg('the session window put away, still seated', shut.down && !!(await where())?.sitting, shut);
   await wait(800);
   await shot('mule-4-helm');
   await fps(page, 'Mule: seated at the helm');
@@ -80,7 +84,10 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   const orbit = await until(page, (r) => r.phase === 'orbit', 120000);
   leg('the burn, then orbit', orbit.phase === 'orbit', { phase: orbit.phase });
   await wait(1500);
+  await closePanel(page);
   await shot('mule-5-orbit');
+  const dock = await pointFrom(page, wait, where, 'mule-dock');
+  leg('the dock control pointed at from the seat', dock.pointing === 'mule-dock', { pointing: dock.pointing, screen: dock.screen });
   await press('mule-dock');
   const home = await until(page, (r) => r.phase === 'docked', 150000);
   leg('home with the dock control, docked', home.phase === 'docked', { phase: home.phase });
@@ -94,17 +101,21 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   await wait(1500);
   await shot('mule-6-load-seat');
   await fps(page, 'Mule: load station seat');
-  await press('mule-hoist');
-  await wait(10000);
-  const drop = await page.evaluate(() => {
+  const p2 = () => page.evaluate(() => {
     let low = null;
     window.herdrWorld.scene.traverse((o) => {
       if (o.userData?.mulePod === 'P2') low = o.position.y;
     });
     return low;
   });
+  const hung = await p2();
+  const lever = await pointFrom(page, wait, where, 'mule-hoist');
+  leg('the hoist lever pointed at from the load seat', lever.pointing === 'mule-hoist', { pointing: lever.pointing, screen: lever.screen });
+  await press('mule-hoist');
+  await wait(10000);
+  const drop = await p2();
   await shot('mule-6-hoist-down');
-  leg('the hoist lever worked at the load station', !!bay, { p2: drop });
+  leg('the hoist lever worked at the load station, P2 lowered', !!bay && hung !== null && drop !== null && hung - drop > 1.0, { hung, p2: drop });
   await press('mule-hoist');
   await wait(800);
   await getUp();

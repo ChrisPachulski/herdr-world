@@ -11,8 +11,8 @@
 import path from 'node:path';
 import { rep, walkTo, route, until, key, legs, board, face, aim, fps } from './common.mjs';
 
-// The seat's card is a fixed-position grid, which has no offsetParent, so the rig's closePanel never
-// sees it open; this one reads the panel's own hidden flag. Escape closes the card and keeps the seat.
+// The seat's card, shut with Escape while it is shown (it keeps the seat), as the rig's own closePanel
+// does; kept here for the probe walks that import it with docked and reacher.
 export const closePanel = async (page) => {
   for (let k = 0; k < 3; k += 1) {
     const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden; });
@@ -333,14 +333,29 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('down the companionway into the hold', await route(page, DOWN_COMPANION, { label: 'down', tol: 0.3 }), 'hold');
   // Walking up to the doors opens them; shut them with the button, then open them with it again.
   // The doors may still be sliding from the owner's approach: let them settle before the button is used.
-  await until(page, (r) => r.ajar <= 0.01 || r.ajar >= 0.99, 8000);
+  // The doors' travel is logged every half second with the page's frame rate, so a slow swing
+  // shows whether the doors or the page were slow.
+  const travel = async (done, ms) => {
+    const seen = [];
+    const t0 = Date.now();
+    let r = await rep(page);
+    while (!done(r) && Date.now() - t0 < ms) {
+      await wait(500);
+      r = await rep(page);
+      seen.push(r.ajar);
+    }
+    console.log(`  doors over ${((Date.now() - t0) / 1000).toFixed(1)} s: ${seen.join(' ')}`);
+    return r;
+  };
+  await fps(page, 'Planet Express: cargo hold after the flight');
+  await travel((r) => r.ajar <= 0.01 || r.ajar >= 0.99, 8000);
   if ((await rep(page)).ajar > 0.5) {
     await worked('door button shuts the stair doors again', 'stair-door', 'pe-stair-button');
-    const again = await until(page, (r) => r.ajar <= 0.01, 8000);
+    const again = await travel((r) => r.ajar <= 0.01, 20000);
     await leg(`stair doors shut again (${again.ajar})`, { ok: again.ajar <= 0.01 });
   }
   await worked('door button opens the stair doors', 'stair-door', 'pe-stair-button');
-  const open = await until(page, (r) => r.ajar >= 0.99, 8000);
+  const open = await travel((r) => r.ajar >= 0.99, 20000);
   await leg(`stair doors open (${open.ajar})`, { ok: open.ajar >= 0.99 });
   await leg('out through the doors and down the stair', await walkTo(page, UNDER_NOSE, { label: 'out', where: 'porch' }), 'porch');
   await leg('off the stair', await walkTo(page, UNDER_NOSE, { label: 'off' }), 'porch');

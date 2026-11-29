@@ -10,16 +10,60 @@
 //   BERTH=twinhull PORT=<port> UNCAP=1 node run.mjs "" w-twinhull.mjs <outdir>
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { rep, walkTo, route, until, key, legs, fps, closePanel, face } from './common.mjs';
+import { rep, walkTo, route, until, key, legs, fps, closePanel, face, aim } from './common.mjs';
 
 const P = await import(pathToFileURL(path.join(process.env.LANE, 'world/ships/twinhull/plan.js')).href);
 const { STAIR, SILL, LAYOUT, PORCH } = P;
 const D = LAYOUT.doors.z;                                                // the bay's side doors
 const [LX, LZ] = LAYOUT.ladder.at;
 
-export default async ({ page, wait, shot, press }) => {
+export default async ({ page, wait, shot, press, point }) => {
   const { leg, sum } = legs(page, 'twinhull');
-  const climb = async (label, id, zone) => {
+  // A control is found the way the owner finds it: the session window put away, the head turned to
+  // its part and the pointer on it, the room's hover naming that control. Then it is worked. A part
+  // whose geometry is built in place (the nav display) has its origin at the room's, so the head and
+  // the pointer go to the middle of what is drawn of it.
+  const middle = (part) => page.evaluate((n) => {
+    const o = window.herdrWorld.voyage.scene().getObjectByName(n);
+    if (!o) return null;
+    const V = window.herdrWorld.camera.position.constructor;
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    o.updateWorldMatrix(true, true);
+    o.traverse((m) => {
+      if (!m.geometry) return;
+      m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox;
+      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+        const v = new V(x, y, z).applyMatrix4(m.matrixWorld);
+        [v.x, v.y, v.z].forEach((c, i) => { lo[i] = Math.min(lo[i], c); hi[i] = Math.max(hi[i], c); });
+      }
+    });
+    return lo[0] === Infinity ? null : lo.map((v, i) => (v + hi[i]) / 2);
+  }, part);
+  const reach = async (id, part) => {
+    await closePanel(page);
+    const c = await middle(part);
+    if (c) await face(page, c); else await aim(page, part);
+    await wait(300);
+    const at = c ? await page.evaluate((w) => {
+      const { camera } = window.herdrWorld;
+      const v = new camera.position.constructor(...w).project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return { at: w, screen: null };
+      const box = document.getElementById('view').getBoundingClientRect();
+      return { at: w, screen: [box.left + ((v.x + 1) / 2) * box.width, box.top + ((1 - v.y) / 2) * box.height] };
+    }, c) : await point(part);
+    if (c && at.screen) {
+      await page.mouse.move(at.screen[0], at.screen[1]);
+      await wait(200);
+      at.pointing = (await rep(page)).pointing;
+    }
+    const got = at?.pointing?.id ?? at?.pointing ?? null;
+    console.log(`  pointing ${id}:`, JSON.stringify(got), JSON.stringify(at?.at?.map((v) => +v.toFixed(2))), at?.screen ? '' : 'part off screen');
+    return leg(`point ${id}`, { ok: got === id });
+  };
+  const climb = async (label, id, part, zone) => {
+    await reach(id, part);
     await press(id);
     const r = await until(page, (x) => x.zone === zone && !x.going, 20000);
     return leg(label, { ok: r.zone === zone && !r.timedOut });
@@ -60,13 +104,14 @@ export default async ({ page, wait, shot, press }) => {
   await shot('twinhull-5-middeck');
   await leg('back out into the bay', await route(page, [[-3.8, 0, D], [-2.9, 0, D], [-1.4, 0, D]], { label: 'middeck out', tol: 0.3 }), 'bay');
   await leg('round the well to the ladder', await route(page, [[1.35, 0, -1.0], [1.35, 0, 2.4], [LX, 0, LZ - 0.6]], { label: 'ladder', tol: 0.3 }), 'bay');
-  await climb('up the ladder through the floor hatch', 'bay-ladder', 'pod');
+  await climb('up the ladder through the floor hatch', 'bay-ladder', 'twinhull-ladder', 'pod');
   await face(page, [0, P.POD + 1.2, 6.5], 0);
   await wait(900);
   await shot('twinhull-6-flightdeck');
   await fps(page, 'Twinhull: flight deck under the canopy');
   await leg('back to the aft station', await route(page, [[-0.3, 0, 1.6], [0, 0, 0.3]], { label: 'aft', tol: 0.3 }), 'aftstation');
   await leg('forward to the flight deck', await route(page, [[-0.3, 0, 1.8], [-0.6, 0, 2.7]], { label: 'fore', tol: 0.3 }), 'flightdeck');
+  await reach('pod-pilot', 'twinhull-pilot-seat');
   await press('pod-pilot');
   await wait(1800);
   const seated = await rep(page);
@@ -86,6 +131,7 @@ export default async ({ page, wait, shot, press }) => {
   await wait(2500);
   await closePanel(page);
   await shot('twinhull-9-orbit');
+  await reach('pod-home', 'twinhull-nav');
   await press('pod-home');
   const docked = await until(page, (r) => r.phase === 'docked', 180000);
   await leg('home with the nav control, docked', { ok: docked.phase === 'docked' });
@@ -95,8 +141,9 @@ export default async ({ page, wait, shot, press }) => {
   await wait(800);
   await leg('stood up', { ok: !(await rep(page)).sitting });
   await leg('to the hatch', await walkTo(page, [LX - 0.2, 0, LZ - 0.75], { label: 'hatch', tol: 0.3 }), 'flightdeck');
-  await climb('down the ladder to the bay', 'pod-hatch', 'bay');
+  await climb('down the ladder to the bay', 'pod-hatch', 'twinhull-hatch', 'bay');
   await leg('round the well to the stair lever', await route(page, [[1.35, 0, 2.4], [1.35, 0, -1.6]], { label: 'lever', tol: 0.3 }), 'bay');
+  await reach('bay-ramp', 'twinhull-ramp-lever');
   await press('bay-ramp');
   const lowered = await until(page, (r) => r.ajar >= 0.999, 20000);
   await leg(`the stair lowered with its lever (${lowered.ajar})`, { ok: lowered.ajar >= 0.999 });

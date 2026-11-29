@@ -1,12 +1,15 @@
 // The Mule, a cargo hauler with a crew stair and a floor plan of seven areas, walked with held keys
-// the way the owner walks it: dropped under the nose, F lowers the crew stair, up the treads and
-// through the hatch to the landing (the hatch lever worked there), the flight deck by the port
+// the way the owner walks it: boarding sets the owner down on the landing just inside the hatch,
+// the stair stowed (as it does on every walk-in ship), so first F lowers the stair and the owner
+// walks down it out to the deck under the nose; there F stows it and F again lowers it, then up
+// the treads and through the hatch to the landing (the hatch lever worked there), the flight deck by the port
 // aisle, the crew room, the ladder down to the load station and systems bay (the load seat and the
 // hoist, the systems seat), the ladder up again, the neck stair into the spine passage, the drop
 // trunk down into pod P1 and up again, the engine bay, and all the way forward to the pilot's
 // seat. From the seat the controls are pointed at as the owner would, T takes off, the burn,
 // orbit, the dock control flies home, and the owner stands, walks back through the ship and down
-// the stair to the deck again. docked() is also imported by the other Mule walks.
+// the stair to the deck again. docked(), aboard(), outToDeck(), pointFrom() and helmWindow() are
+// also imported by the other Mule walks.
 //
 //   PORT=<port> UNCAP=1 BERTH=mule node run.mjs "" w-mule.mjs <outdir>
 import { legs, rep, route, walkTo, until, key, fps, closePanel, face } from './common.mjs';
@@ -114,7 +117,7 @@ async function headTo(page, wait, part) {
 }
 // Look to a control from a seat and point the mouse at it as the owner would; the head turns back
 // after. Gives where the part is, its place on screen and what the room says is pointed at.
-async function pointFrom(page, wait, where, part) {
+export async function pointFrom(page, wait, where, part) {
   const turned = await headTo(page, wait, part);
   const spot = await spotOf(page, part);
   let screen = null;
@@ -128,6 +131,47 @@ async function pointFrom(page, wait, where, part) {
   await drag(page, [-turned.moved[0], -turned.moved[1]]);
   await wait(250);
   return { at: spot?.at ?? null, screen, pointing, moved: turned.moved };
+}
+
+// Boarding as the owner does it, with F on the docked ship: the drop sets them down inside, on the
+// landing just inside the hatch with the stair stowed (boardingSpot in floorplan.js), or on the
+// porch for a ship that still boards outside. Gives where they stood and how far open the stair was.
+export async function aboard(page, ship = SHIP) {
+  await page.waitForTimeout(2000);
+  await page.click('#enter-go').catch(() => {});
+  await page.waitForTimeout(800);
+  const boarded = await page.evaluate((id) => window.herdrWorld.voyage.drop(id), ship);
+  const r = await until(page, (x) => x.ship === ship && (x.where === 'room' || x.where === 'porch') && !x.beaming, 150000);
+  return { boarded, where: r.where, zone: r.zone, ajar: r.ajar ?? 0, feet: r.feet, timedOut: !!r.timedOut };
+}
+
+// From the landing out to the deck under the nose, the owner's way: facing the hatch, F lowers the
+// stair (walking up to it facing it may already have it on its way, and F toggles it, so F is
+// pressed only when it is not moving), then down through the hatch onto the treads and off the
+// foot onto the deck clear of it.
+export async function outToDeck(page) {
+  const a0 = (await rep(page)).ajar ?? 0;
+  await page.waitForTimeout(400);
+  const a1 = (await rep(page)).ajar ?? 0;
+  if (!(a1 > a0) && a1 < 1) await key(page, 'KeyF');
+  const open = await until(page, (r) => (r.ajar ?? 0) > 0.99, 30000);
+  if (open.timedOut) return { ok: false, step: 'stair lowered from the landing', ajar: open.ajar };
+  const hatch = await route(page, [[0, 0, 10.0]], { tol: 0.3, label: 'out', where: 'porch' });
+  if (!hatch.ok) return { ...hatch, step: 'through the hatch' };
+  const deck = await route(page, [[0, 0, 10.5], [0, 0, 11.7], [0, 0, 13.0]], { tol: 0.3, label: 'out deck' });
+  const r = await rep(page);
+  return { ...deck, step: 'down to the deck', ok: !!deck.ok && r.where === 'porch' && Math.abs(r.feet?.[1] ?? 1) < 0.05 && (r.feet?.[2] ?? 0) > 12.5 };
+}
+
+// Sitting at the helm opens the latest session's window over the whole view (voyage.js onSit),
+// once the seat's session is fetched; the owner puts it away with Esc (hud.js), which leaves them
+// seated. It is waited for a moment first, so the Esc is not spent standing up instead.
+export async function helmWindow(page) {
+  const up = () => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
+  let was = false;
+  for (let i = 0; i < 12 && !(was = await up()); i += 1) await page.waitForTimeout(250);
+  await closePanel(page);
+  return { was, down: !(await up()) };
 }
 
 const AREAS = ['well', 'cab', 'crew', 'lower', 'spine', 'pod', 'engine'];
@@ -147,18 +191,27 @@ export default async ({ page, wait, shot, press, look, where }) => {
   };
   const ajar = async () => (await where())?.ajar ?? 0;
   console.log('berthed in this page', JSON.stringify(await docked(page, SHIP)));
-  await wait(2000);
-  await page.click('#enter-go').catch(() => {});
-  await wait(800);
-  console.log('drop', await page.evaluate((id) => window.herdrWorld.voyage.drop(id), SHIP));
-  await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin?.where === 'porch', null, { timeout: 150000 });
+  const on = await aboard(page, SHIP);
+  console.log('board', JSON.stringify(on));
   await wait(1200);
-  await leg('porch under the nose', { ok: true }, 'porch');
+  await leg(`aboard on the landing, the stair stowed (ajar ${(+on.ajar).toFixed(2)})`, { ok: !on.timedOut && on.where === 'room' && on.ajar < 0.05 }, 'well');
+  await shot('mule-0-aboard');
+
+  // Out the way in, to the deck under the nose.
+  const out = await outToDeck(page);
+  await leg(`out: F lowers the stair, down it through the hatch to the deck under the nose (${out.step})`, out, 'porch');
+  await face(page, [0, 1.6, 10.0], null);
+  await wait(800);
   await shot('mule-1-porch');
 
-  // The way aboard: F lowers the stair, the owner climbs it and steps off onto the landing.
-  if ((await ajar()) < 0.05) await page.keyboard.press('KeyF');
-  await page.waitForFunction(() => (window.herdrWorld.voyage.report().cabin?.ajar ?? 0) > 0.99, null, { timeout: 30000 });
+  // On the deck facing the stair: F stows it, and F lowers it again.
+  if ((await ajar()) > 0.05) await key(page, 'KeyF');
+  await until(page, (r) => (r.ajar ?? 1) < 0.01, 30000);
+  await wait(300);
+  await leg('on the deck, F stows the crew stair', { ok: (await ajar()) < 0.01 }, 'porch');
+  await shot('mule-1-stair-stowed');
+  if ((await ajar()) < 0.05) await key(page, 'KeyF');
+  await until(page, (r) => (r.ajar ?? 0) > 0.99, 30000);
   await wait(600);
   await leg('the crew stair lowered with F', { ok: (await ajar()) > 0.99 }, 'porch');
   await look([0, 3.0, 9.6]);
@@ -236,7 +289,9 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await ctl('down the drop trunk into pod P1', 'mule-trunk-down', 'pod');
   await look([1.65, 2.6, 0.6]);
   await shot('mule-8-pod');
-  await leg('round the pod', await route(page, [[1.4, 0, 1.4], [1.65, 0, 3.2], [1.65, 0, 1.0], [1.25, 0, 2.35]], { tol: 0.3, label: 'pod round' }), 'pod');
+  // Round the pod by its aisle, between the troop seats and the two pallets (hold.js), aft to the
+  // back wall, forward to the end door's opening in front of the pallets, and back to the ladder.
+  await leg('round the pod', await route(page, [[1.3, 0, 1.0], [1.3, 0, 3.7], [2.3, 0, 3.75], [1.3, 0, 3.7], [1.25, 0, 2.35]], { tol: 0.3, label: 'pod round' }), 'pod');
   await ctl('up the drop trunk to the spine', 'mule-trunk-up', 'spine');
   await leg('aft along the passage to the engine bay', await route(page, [[0, 0, -3], [0, 0, -7.4], [0, 0, -9.2]], { tol: 0.3, label: 'engine' }), 'engine');
   await look([0, 5.6, -10.4]);
@@ -245,13 +300,16 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await leg('down the neck stair to the crew room and the landing', await route(page, [[0, 0, 5.4], [0, 0, 7.0], [0, 0, 8.2], [0, 0, 8.75]], { tol: 0.3, label: 'back' }), 'well');
 
   // The helm: the seat, the controls pointed at, the flight and home.
-  await leg('up the port aisle to the pilot\'s seat', await route(page, [[1.0, 0, 9.8], [1.25, 0, 10.55]], { tol: 0.3, label: 'aisle 2' }), 'cab');
+  // Along the landing to the port aisle first: straight across from the middle, the line to the
+  // aisle runs over the open stair's top tread, and down the shaft.
+  await leg('up the port aisle to the pilot\'s seat', await route(page, [[1.0, 0, 8.8], [1.0, 0, 9.8], [1.25, 0, 10.55]], { tol: 0.3, label: 'aisle 2' }), 'cab');
   await press('mule-seat');
   await wait(1500);
   await leg('sat at the helm', { ok: !!(await where())?.sitting }, 'cab');
   const sess = await page.evaluate(() => { const d = window.herdrWorld.voyage.drive(); return { empty: d.empty, sessions: (d.sessions ?? []).length }; });
   console.log('sessions on board', JSON.stringify(sess));
-  await closePanel(page);
+  console.log('helm window put away', JSON.stringify(await helmWindow(page)));
+  await leg('still seated with the window put away', { ok: !!(await where())?.sitting }, 'cab');
   await wait(800);
   for (const id of ['mule-throttle', 'mule-dock', 'mule-status']) {
     const at = await pointFrom(page, wait, where, id);
