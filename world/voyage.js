@@ -33,7 +33,7 @@
 // works that system out from the space's seed and cosmos.js draws it.
 import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
-import { createCabin, helmKey } from './cabin.js';
+import { createCabin, helmKey, helmCall } from './cabin.js';
 import { systemOf, seedOf } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
@@ -105,6 +105,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   let view = 'inside';                              // for a ship flown from inside, in orbit: 'inside' its room or 'outside', following it
   let listing = false;                              // the room's list of sessions is on show, by the monitor
   let helmBound = false;                            // boarded from the deck with H: on arrival, to work at once
+  let helmAsked = null;                             // when N or H was pressed at a moment that only put the helm off, by the page's clock; null when none waits
   let lens = 62;                                    // the camera's field of view before the vortex took it
   let watch = null;                                 // where the ship is watched from outside: berth, hangar, jump or orbit
   let cutAt = -1;                                   // when the view last cut between the room and outside, by the page's clock; -1 once it is up
@@ -592,13 +593,31 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   // latest session's window come up as they do on sitting there. A ship with no helm (the
   // TARDIS) takes them to its console and lists the sessions on its monitor. Sitting at the
   // helm already, or with a window open (where N is the next that needs the owner), it does nothing.
-  const canHelm = () => (mode === 'aboard' || mode === 'orbit' || flownFromRoom()) && inside() && view === 'inside' && !watch && cabin.seated() && !cabin.carried() && (helmed() ? !cabin.sitting()?.helm : !listing);
+  // Pressed while a beam, a dip, a lift or the boarding fade is under way, it is kept and done as
+  // soon as that is over (helmCall in cabin.js says which moments only put it off).
+  const helmNow = (age = 0) => helmCall({
+    open: (mode === 'aboard' || mode === 'orbit' || flownFromRoom()) && inside() && view === 'inside' && !panelOpen() && !cabin.leaving(),
+    there: helmed() ? !!cabin.sitting()?.helm : listing,
+    held: !cabin.seated() || cabin.carried() || cabin.beaming() || !!watch,
+    age,
+  });
+  const canHelm = () => helmNow() === 'go';
   // In a flight seen through the windows the owner is free to walk or sit (contract.md), so the
   // helm is gone to then too, while the view is in the room and not out watching the ship; the
   // TARDIS's room goes out to the vortex.
   const flownFromRoom = () => windowed() && ['lift', 'jump', 'drop', 'land'].includes(mode);
   function toHelm() {
-    if (canHelm()) cabin.toHelm(() => helmed() || atWork());
+    helmAsked = null;
+    const call = helmNow();
+    if (call === 'go') cabin.toHelm(() => helmed() || atWork());
+    else if (call === 'wait') helmAsked = performance.now();
+  }
+  // Each frame while a press waits: go once the moment has passed, or let it lapse.
+  function settleHelm() {
+    const call = helmNow((performance.now() - helmAsked) / 1000);
+    if (call === 'wait') return;
+    helmAsked = null;
+    if (call === 'go') cabin.toHelm(() => helmed() || atWork());
   }
   function atWork() {
     list(true);
@@ -1403,11 +1422,15 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
   window.addEventListener('keydown', (event) => {
     if (mode === 'base' || panelOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Esc after N or H: the owner has changed their mind, so a press still waiting is let go.
+    if (event.code === 'Escape') helmAsked = null;
     const digit = /^(?:Digit|Numpad)[1-9]$/.test(event.code) ? Number(event.code.slice(-1)) - 1 : -1;
     if (mode === 'aboard') {
       if (typing(event.target)) return;
       if (!cabin.seated()) {
         if (['Space', 'Enter', 'Escape'].includes(event.code)) cabin.skip();
+        // N or H in the fade of boarding is kept for when it clears.
+        else if (helmKey(event) && !event.defaultPrevented) toHelm();
         else return;
       } else if (event.code === 'Escape') {
         escaped = performance.now();
@@ -1429,7 +1452,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (typing(event.target)) return;
       if (event.code === 'Escape') cabin.rise();
       else if (['Space', 'Enter'].includes(event.code) && skippable()) skipAhead();
-      else if (helmKey(event) && !event.defaultPrevented && canHelm()) toHelm();
+      else if (helmKey(event) && !event.defaultPrevented) toHelm();
       else return;
     } else if (mode === 'lift' || mode === 'vanishing' || mode === 'vortex' || mode === 'appearing' || mode === 'land') {
       if (typing(event.target) || !['Space', 'Enter', 'Escape'].includes(event.code)) return;
@@ -1439,7 +1462,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (event.code === 'KeyB' || event.code === 'Backspace' || event.code === 'Home') home();
       else if (event.code === 'Escape' && inside() && view === 'inside' && cabin.rise()) show('');
       else if (event.code === 'KeyV' && inside()) lookOut(view === 'inside');
-      else if (helmKey(event) && !event.defaultPrevented && canHelm()) toHelm();
+      else if (helmKey(event) && !event.defaultPrevented) toHelm();
       else if (digit >= 0) visit(digit);
       else if (['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight'].includes(event.code)) held.add(event.code);
       else return;
@@ -1565,6 +1588,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       drive.draft = text?.value ? text.value : null;
       drive.typed = text ? text.value.length : null;
       cabin.tick(dt, seconds);
+      if (helmAsked !== null) settleHelm();
       cutFrame();                                   // a cut's black lifts whatever the ship is doing now
       // The list shown by a room's monitor goes when the owner walks away from it.
       const monitor = specOf()?.interior?.monitor ?? { at: [0, 0, 0], reach: 6 };

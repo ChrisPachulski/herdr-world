@@ -75,6 +75,19 @@ const smooth = (p) => p * p * (3 - 2 * p);
 // to whoever needs them, and H. Shift N is a new space, and a key held with Cmd, Ctrl or Alt is the browser's.
 export const helmKey = (event) => !event.metaKey && !event.ctrlKey && !event.altKey && (event.code === 'KeyH' || (event.code === 'KeyN' && !event.shiftKey));
 
+// What such a press comes to at a given moment: 'go' to the helm now; 'wait' while something that
+// ends of itself puts it off (`held`: the fade of boarding, a beam, a lift, a ladder or the dip to
+// the helm, the view out watching the ship leave), for up to HELD seconds after the press (`age`),
+// and then go; 'drop' where it is not done at all (`open` false: out of the ship or on the way
+// out, a window open, the view outside, the TARDIS's room gone out to the vortex), at the helm
+// already (`there`), or once the press is older than that, when going would come as a surprise.
+export const HELD = 8;
+export function helmCall({ open, there, held, age = 0 }) {
+  if (!open || there) return 'drop';
+  if (held) return age <= HELD ? 'wait' : 'drop';
+  return 'go';
+}
+
 // Where the owner is put to work a ship with a room: the helm's seat, the one it is flown from,
 // and the spot beside it, facing it; or, for a ship flown from anywhere in its room (the TARDIS),
 // no seat and where its first room starts, by the console. N and H aboard go there.
@@ -1294,6 +1307,10 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     },
     // Whether the owner is on the way somewhere in the room, carried by a lift, a ladder or toHelm.
     carried: () => !!ship?.going,
+    // Whether a beam is under way, to the room or back to the hangar.
+    beaming: () => !!ship?.beaming,
+    // Whether the owner is on the way out of the ship.
+    leaving: () => mode === 'leaving',
     // Work a control by its id, as a click on it would.
     press(id) {
       const entry = ship?.room?.controls.find((item) => item.control.id === id);
