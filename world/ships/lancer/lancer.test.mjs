@@ -262,7 +262,6 @@ test('walking at any wall or jamb stops the eye clear of every drawn face and th
   for (const feet of stops.values()) {
     const eye = [feet.x, feet.y + 1.7, feet.z];
     // The deck is the hangar's, not the ship's: only what the ship draws (above the deck, or near the hull) is probed.
-    if (Math.abs(feet.y - LANDING.seat[1]) < 0.01 && Math.abs(feet.x) < 0.2) continue;   // the seat pad: see its own test
     if (feet.y < 0.01 && (Math.abs(feet.x) > 9 || feet.z > 14 || feet.z < -12)) continue;
     const under = first([feet.x, feet.y + 0.5, feet.z], [0, -1, 0], 3);
     if (feet.y > 0.01 && (!under || Math.abs(under.point.y - feet.y) > FLOOR_TOL)) bad.push(`feet (${feet.x.toFixed(2)}, ${feet.y.toFixed(2)}, ${feet.z.toFixed(2)}) stand on ${under ? under.point.y.toFixed(2) : 'nothing drawn'}`);
@@ -276,11 +275,10 @@ test('walking at any wall or jamb stops the eye clear of every drawn face and th
   assert.deepEqual(bad, [], `${bad.length} of ${stops.size} stops fail`);
 });
 
-// OPEN: the seat pad stands 0.32 m under the tub's drawn floor and the seat's own body lies between (the
-// pad is the Arwing's device: a floor whose standing eye is 0.14 m over the seated one, reached only by the
-// climbs). A ray from half a metre over it hits the seat, not a floor. Left for a fresh pass: a drawn
-// well under the seat, or a pad at a drawn height.
-test('a ray straight down from half a metre over the seat pad hits a drawn floor at the pad height', { todo: 'the seat pad has no drawn floor under it' }, async () => {
+// The seat pad is the Arwing's device: a floor whose standing eye is 0.10 m over the seated one, reached
+// only by the climbs. It is the floor of a well drawn under the seat (plan.js PIT), and the seat's bucket,
+// cross member and gun all end above the half metre over it.
+test('a ray straight down from half a metre over the seat pad hits a drawn floor at the pad height', async () => {
   const { first } = await probe();
   const bad = grid().filter((point) => point[3] === 'seat').filter(([x, z, y]) => {
     const hit = first([x, y + 0.5, z], [0, -1, 0], 3);

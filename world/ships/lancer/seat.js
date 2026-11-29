@@ -45,7 +45,7 @@ const BEAM = { inner: 0.218, outer: 0.232 };  // the side beams, either side, in
 const BOX = { from: 0.90, deep: SEAT.headbox.deep, half: SEAT.headbox.half };                    // the headbox, from along 0.90 to TOP
 const PAN = { back: 2.08, front: SEAT.pan.front, top: SEAT.pan.top, under: 1.97, half: 0.218 };  // the bucket and its cushion
 const RAIL = { x: SEAT.rails[1], out: -0.13, from: -0.40, to: 1.16 };                            // the guide rails
-const GUN = { out: -0.155, from: -0.38, to: 0.94, r: 0.034 };                                    // the catapult gun between them
+const GUN = { out: -0.155, from: -0.215, to: 0.94, r: 0.034 };                                   // the catapult gun between them, its foot on the cross member
 const DROGUE = { x: 0.212, out: -0.11, from: 0.60, to: 0.94 };                                   // the drogue gun up the headbox's port side
 const HELMET = { at: [0.42, 2.86, 1.66], yaw: -0.52, r: 0.125 };                                 // on the left sill, aft of the canopy handle
 const KNEE = { at: [-0.118, 2.272, 2.41], yaw: 0.10, w: 0.15, long: 0.23 };                      // the kneeboard, on the right thigh bolster
@@ -455,9 +455,10 @@ export function build({ zones }) {
     const plate = new THREE.ExtrudeGeometry(outline, { depth: BEAM.outer - BEAM.inner, bevelEnabled: false });
     b.add(plate, M.beam, side > 0 ? BEAM.outer : -BEAM.inner, 0, 0, -Math.PI / 2);
   }
-  // The back plate behind the cushions, and the cross member low between the beams.
+  // The back plate behind the cushions, and the cross member low between the beams, behind the
+  // bucket's foot: it and the gun's foot on it stay over the headroom of the pad in the well (PIT).
   b.put(new THREE.BoxGeometry(BOX.half * 2 - 0.02, 1.05, 0.04), M.frame, onBack(0, 0.42, -0.07));
-  b.put(new THREE.BoxGeometry(BEAM.inner * 2, 0.05, 0.10), M.frame, onBack(0, -0.28, -0.12));
+  b.put(new THREE.BoxGeometry(BEAM.inner * 2, 0.05, 0.10), M.frame, onBack(0, -0.19, -0.12));
 
   // The guide rails behind the back, the catapult gun between them with its collars and its
   // cartridge head under the headbox, and the slippers that run on the rails.
