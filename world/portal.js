@@ -7,6 +7,11 @@
 // shows that picture at the pixel it covers on screen, so it reads true from any angle and
 // stays whole as the eye passes into it. Only the part of the picture the doorway covers on
 // screen is drawn, so a doorway seen small costs little.
+//
+// There is a picture only from before the doorway. From past its face (a room whose floor runs
+// on beside the doorway, as the Wasp's wing walk does) the box has nothing to show, and it is
+// taken off show until there is a picture again: left on, it would show the last picture it had,
+// or none, at whatever pixels it covered.
 import { THREE } from '../storyboard/rig.js';
 import { dockedPicture } from './outside.js';
 
@@ -120,7 +125,9 @@ export function createPortal(width, height, hollow = null, docked = null) {
     // the owner's world into the other scene's, and may grow or shrink it (a hull built under
     // true size); the eye there keeps its place and its turn but not the change of size, which
     // leaves the picture as it is. `door` is the doorway's face in the other scene: a point on
-    // it and the way into that scene. `near` and `far` suit that scene.
+    // it and the way into that scene. `near` and `far` suit that scene. True when the box has a
+    // picture for this frame, and then it is on show; false, and off show, when the eye is past
+    // the doorway. A caller that wants it on show even so says so after the call.
     render(renderer, scene, camera, toThere, door, near = 0.05, far = 4000, settled = false) {
       renderer.getDrawingBufferSize(pixels);
       const scale = settled && docked ? docked.scale : SCALE;
@@ -146,7 +153,12 @@ export function createPortal(width, height, hollow = null, docked = null) {
       normal.copy(door.into);
       point.copy(door.at);
       plane.setFromNormalAndCoplanarPoint(normal, point).applyMatrix4(eye.matrixWorldInverse);
-      if (plane.constant > -0.002) return false;   // the eye is on the far side already; nothing to draw
+      // The eye is on the far side already: nothing to draw, and nothing to show.
+      if (plane.constant > -0.002) {
+        mesh.visible = false;
+        return false;
+      }
+      mesh.visible = true;
       clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
       const e = eye.projectionMatrix.elements;
       q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
