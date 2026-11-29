@@ -857,6 +857,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     mode = 'jump';
     t = 0;
     drive.phase = 'jump';
+    drive.jump = 0;
   }
 
   // Out of the effect: into the path round the planet, or into the hangar to fly in to the berth.
@@ -873,6 +874,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     mode = 'drop';
     t = 0;
     drive.phase = 'drop';
+    drive.jump = null;
     // Home, it is watched from outside flying in to its berth. Out, the owner stays in the room:
     // back in it if the jump ended in a shot from outside, and either way out of black.
     if (!outbound) watchOut('hangar');
@@ -977,6 +979,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       }
     } else if (mode === 'jump') {
       jumped = Math.min(1, t / effect.seconds);
+      drive.jump = jumped;                          // the ship's instruments keep step with what its windows show
       drive.flight = 1;
       drive.shake = 0.12;
       if (jumped === 1) {

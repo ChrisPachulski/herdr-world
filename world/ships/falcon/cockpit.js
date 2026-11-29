@@ -32,7 +32,7 @@ import { timing } from '../stock.js';
 import { AX, AY, GROW, POD_R, POD_BACK, CONE as HULL_CONE, TIP as HULL_TIP, toRoom,
   RING, COCKPIT, CANOPY_CHIN, POD_SIDE_ANGLES, POD_SIDE_AFT, POD_SIDE_FRONT, POD_SIDE_SPLIT, coneTaper, TUBE_PATH, SEATS, SEATED_EYE, HELM,
   AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS } from './plan.js';
-import { SECONDS as JUMP, shine } from './lightspeed.js';
+import { reading, readout } from '../../hyperdrive.js';
 
 const TAU = Math.PI * 2;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -653,11 +653,10 @@ function stripMaterials() {
 // The displays
 ///////////////
 
-const PHASE = { docked: 'DOCKED', lift: 'LIFTING OFF', jump: 'HYPERSPACE', drop: 'REALSPACE', land: 'LANDING', orbit: 'IN ORBIT' };
 const HUE = { blocked: '#FF5A36', done: '#6DFFA8', unknown: '#FFB627', working: '#7CCBFF', idle: '#A8B4BE' };
 const WORD = { blocked: 'NEEDS YOU', done: 'FINISHED', unknown: 'UNKNOWN', working: 'WORKING', idle: 'STANDING BY' };
 const PHOSPHOR = '#86FFB8';
-const SKY = new THREE.Color(shine(0).color);        // the light of hyperspace
+const SKY = new THREE.Color();                      // the light of hyperspace, as the shared hyperdrive gives it
 const PLOT = 2.6;                                   // seconds the navicomputer's figures run
 
 // Lines across a screen, as on a tube.
@@ -680,7 +679,6 @@ function drawSessions(pen, w, h, view) {
   pen.fillStyle = 'rgba(134,255,184,0.14)';
   pen.fillRect(0, 0, w, 52 * u);
   text(pen, 'SESSIONS', 18 * u, 38 * u, { font: `700 ${Math.round(32 * u)}px ${FACE}`, color: PHOSPHOR, track: `${Math.round(3 * u)}px` });
-  text(pen, PHASE[view.phase] ?? 'DOCKED', w - 18 * u, 38 * u, { font: `600 ${Math.round(26 * u)}px ${FACE}`, color: '#CFFFE0', align: 'right', track: `${Math.round(2 * u)}px` });
   if (view.empty) {
     const words = 'No space yet: press Shift N';
     text(pen, words, w / 2, h * 0.58, { font: fitFont(pen, words, w * 0.9, Math.round(44 * u), FACE, 700, 1), color: '#E8FFF0', align: 'center' });
@@ -725,14 +723,27 @@ function drawSessions(pen, w, h, view) {
   scan(pen, w, h);
 }
 
-// The pilot's display: where the ship is. Docked, the grid of the bay running away to the middle,
-// its cross-hair following the yoke; lifting off, the course out of the bay and the ship's dot
-// along it; in the jump, the grid's lines streaking out; dropping out or in orbit, the planet, its
-// ring and the ship going round; and the navicomputer's figures and course while it runs them.
+// The pilot's display: where the ship is, over the hyperdrive's readout, which every Star Wars
+// ship shows alike (world/hyperdrive.js) and which takes the whole display through the jump.
+// Docked, the grid of the bay running away to the middle, its cross-hair following the yoke;
+// lifting off, the course out of the bay and the ship's dot along it; dropping out or in orbit,
+// the planet, its ring and the ship going round; and the navicomputer's figures and course while
+// it runs them, with what it is doing noted on the readout.
+const READOUT = 0.3;                                // the part of the display's height the readout takes, at its foot
 function drawNav(pen, w, h, view) {
   pen.fillStyle = '#020806';
   pen.fillRect(0, 0, w, h);
   if (view.dark) return;
+  if (view.now.phase === 'jump' && view.plot === null) {
+    readout(pen, 0, 0, w, h, view.now);
+    scan(pen, w, h);
+    return;
+  }
+  const band = Math.round(h * READOUT);
+  const fit = 0.86;                                 // the picture, drawn smaller to stand clear of the readout
+  pen.save();
+  pen.translate((w * (1 - fit)) / 2, 0);
+  pen.scale(fit, fit);
   const cx = w / 2;
   const cy = h * 0.44;
   const line = (points, colour, width = 2) => {
@@ -749,7 +760,7 @@ function drawNav(pen, w, h, view) {
     pen.fill();
   };
   const phase = view.phase;
-  let word = PHASE[phase] ?? 'DOCKED';
+  let note = '';
   const step = Math.floor(view.t * 2);
   if (view.plot !== null) {
     // Figures down the left, and the course drawn out across the right as they run.
@@ -768,7 +779,7 @@ function drawNav(pen, w, h, view) {
     line(course, '#FFB23A', 2.5);
     dot(w * 0.56, h * 0.72, 5, PHOSPHOR);
     if (reach === 1) dot(w * 0.92, h * 0.4, 7, '#FFB23A');
-    word = view.plotting === 'HOME' ? 'COURSE: HOME' : 'COMPUTING';
+    note = view.plotting === 'HOME' ? 'COURSE: HOME' : 'COMPUTING';
   } else if (phase === 'orbit' || (phase === 'drop' && view.outside === 'orbit') || (phase === 'lift' && view.outside === 'orbit')) {
     const r = h * 0.22;
     const px = w * 0.42;
@@ -791,14 +802,6 @@ function drawNav(pen, w, h, view) {
     pen.stroke();
     pen.setLineDash([]);
     dot(px + Math.cos(a) * ox, cy + Math.sin(a) * oy, 6, '#FFB23A');
-  } else if (phase === 'jump') {
-    // The grid's lines torn out into streaks from the middle.
-    for (let i = 0; i < 40; i += 1) {
-      const a = hash(i * 3.1) * TAU;
-      const from = (0.08 + hash(i + step * 0.37) * 0.3) * w * 0.5;
-      const long = (0.2 + hash(i * 5.7 + step) * 0.5) * w * 0.5;
-      line([[cx + Math.cos(a) * from, cy + Math.sin(a) * from * 0.8], [cx + Math.cos(a) * (from + long), cy + Math.sin(a) * (from + long) * 0.8]], i % 4 ? 'rgba(200,230,255,0.8)' : PHOSPHOR, 2);
-    }
   } else if (phase === 'lift' || phase === 'drop' || phase === 'land') {
     // The bay seen from above: its walls, the mouth at the top, and the course out of it or in.
     const bay = [w * 0.3, h * 0.16, w * 0.4, h * 0.62];
@@ -837,7 +840,8 @@ function drawNav(pen, w, h, view) {
     pen.lineTo(sx, sy + 14);
     pen.stroke();
   }
-  text(pen, word, cx, h - 14, { font: fitFont(pen, word, w * 0.9, 30, FACE, 700, 2), color: PHOSPHOR, align: 'center', track: '2px' });
+  pen.restore();
+  readout(pen, 0, h - band, w, band, view.now, note);
   scan(pen, w, h);
 }
 
@@ -2145,10 +2149,8 @@ export function idle(t, own, drive = {}) {
   const flying = ['lift', 'jump', 'drop'].includes(phase);
   const alarm = !!drive.cloister;
 
-  // The jump: when it began, and how far through it the ship is.
-  if (phase === 'jump' && own.jumpAt === null) own.jumpAt = t;
-  if (phase !== 'jump') own.jumpAt = null;
-  const p = own.jumpAt === null ? 0 : Math.min(1, (t - own.jumpAt) / JUMP);
+  // The hyperdrive: what it is doing, how far through the jump the ship is, and the jump's light.
+  const now = reading(own, drive, t);
 
   // The levers: given while the ship spools up or flies out, thrown to the stop as the jump begins
   // (the throw runs SWING seconds, so they reach the stop as the stars stretch), held there until
@@ -2190,9 +2192,10 @@ export function idle(t, own, drive = {}) {
   // The overhead switches' lamps: as many lit as the row has stepped through, amber, once thrown.
   own.steps.forEach((lamp, k) => lamp.material.color.set(own.flipped && k < own.stepped ? '#FFB23A' : '#3A1410'));
 
-  // Light: the jump lights the cockpit from outside, the flashes most (falcon/lightspeed.js); the
-  // panel's glow pulses red while a session waits; everything dies with a thump.
-  const sky = phase === 'jump' ? shine(p) : { amount: 0 };
+  // Light: the jump lights the cockpit from outside, the flashes most (the shared hyperdrive's
+  // light); the panel's glow pulses red while a session waits; everything dies with a thump.
+  const sky = now.sky;
+  SKY.set(sky.color);
   const { canopy, panel, roof, aft } = own.lights;
   canopy.lamp.intensity = canopy.power + 2.2 * sky.amount;
   canopy.lamp.color.copy(canopy.colour).lerp(SKY, sky.amount);
@@ -2209,10 +2212,10 @@ export function idle(t, own, drive = {}) {
   // the co-pilot's when the deflectors change.
   const sessions = drive.sessions ?? [];
   const plotting = t - own.plotAt < PLOT;
-  const view = { phase, sessions, empty: !!drive.empty, t, stick: own.stick, plot: plotting ? (t - own.plotAt) / PLOT : null, plotting: own.plotting, outside: drive.outside, flight: drive.flight ?? 0, mode: own.shieldMode, dark: power < 0.5 };
-  repaint(own.middle, JSON.stringify([phase, view.empty, power > 0.5, sessions.map((entry) => [entry.key, entry.name, entry.status])]), drawSessions, view);
+  const view = { phase, now, sessions, empty: !!drive.empty, t, stick: own.stick, plot: plotting ? (t - own.plotAt) / PLOT : null, plotting: own.plotting, outside: drive.outside, flight: drive.flight ?? 0, mode: own.shieldMode, dark: power < 0.5 };
+  repaint(own.middle, JSON.stringify([view.empty, power > 0.5, sessions.map((entry) => [entry.key, entry.name, entry.status])]), drawSessions, view);
   const moving = ['orbit', 'lift', 'drop', 'jump', 'land'].includes(phase);
   const stick = own.stick.map((v) => Math.round(v * 8)).join();
-  repaint(own.nav, [phase, power > 0.5, plotting ? Math.floor(t * 8) : '', moving ? Math.floor(t * 2) : '', stick].join('|'), drawNav, view);
+  repaint(own.nav, [now.key, power > 0.5, plotting ? Math.floor(t * 8) : '', moving && phase !== 'jump' ? Math.floor(t * 2) : '', stick].join('|'), drawNav, view);
   repaint(own.shields, [phase === 'docked' ? 'docked' : 'away', own.shieldMode, power > 0.5].join('|'), drawShields, view);
 }

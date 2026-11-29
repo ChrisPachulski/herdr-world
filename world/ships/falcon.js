@@ -8,7 +8,7 @@
 // hangar, the jump to lightspeed and the system are seen through the canopy (interior.flight).
 // flight.js lights the sublight drive and vents the steam as the ship lifts and lands, and flares
 // the drive for the jump seen from outside. The jump is the one every Star Wars ship makes, The
-// Phantom Menace's, which lightspeed.js holds for all of them.
+// Phantom Menace's, which world/hyperdrive.js holds for all of them.
 import { build as hull } from './falcon/hull.js';
 import * as flight from './falcon/flight.js';
 import { rooms } from './stock.js';
@@ -20,7 +20,7 @@ import * as hold from './falcon/hold.js';
 import * as turrets from './falcon/turrets.js';
 import * as smuggling from './falcon/smuggling.js';
 import * as quarters from './falcon/quarters.js';
-import { create as lightspeed } from './falcon/lightspeed.js';
+import { create as lightspeed } from '../hyperdrive.js';
 
 // Every part of the inside, built in this order, each with the areas and doorways the plan gives
 // it.
