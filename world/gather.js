@@ -25,7 +25,7 @@ export const GATHER = {
   patience: 64,                                     // this many
   restless: 3,                                      // changes of place, its root standing still, after which a mesh is left out for good
   budget: 4,                                        // milliseconds of gathering in one pass (always at least one set)
-  idle: 120,                                        // passes a set is kept without being asked for
+  idle: 120,                                        // passes a set is kept without being asked for (looked for every so many passes)
 };
 
 const SKIP = new Set(['uuid', 'name', 'version', 'userData', '_listeners', 'onBeforeCompile', 'customProgramCacheKey']);
@@ -543,12 +543,13 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
             for (const [material, same] of read) if (!same) likes.delete(material);
             if (stale) { drop(set); set.members = []; set.steady = 0; }
           }
-          if (pass - set.asked > GATHER.idle) { drop(set); sets.delete(set.key); }
           break;
         }
         k += 1;
       }
     }
+    // Sets no longer asked for (their meshes gone: a ship taken away, the hall laid out again) are let go.
+    if (pass % GATHER.idle === 0) for (const set of [...sets.values()]) if (pass - set.asked > GATHER.idle) { drop(set); sets.delete(set.key); }
     stats.sets = sets.size;
     stats.ms = +(performance.now() - t0).toFixed(2);
   }

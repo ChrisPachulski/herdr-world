@@ -360,6 +360,24 @@ test('what cannot be gathered is told why and drawn by itself; see-through meshe
   }
 });
 
+test('sets whose meshes are gone are let go after GATHER.idle passes, their gathered meshes with them', () => {
+  const { scene, gather, passes } = hall();
+  const paint = new THREE.MeshStandardMaterial();
+  const ship = new THREE.Group();
+  ship.userData.spec = { id: 'tug' };
+  ship.add(box(paint), box(paint, [2, 0, 0]));
+  scene.add(ship, box(paint, [0, -5, 0]), box(paint, [4, -5, 0]));
+  assert.equal(passes(G.GATHER.steady + 1).shown.length, 2);
+  const held = () => gather.group.children.reduce((n, under) => n + under.children.length, 0);
+  assert.equal(held(), 2);
+  scene.remove(ship);                               // towed away to the stores
+  assert.equal(passes(3).shown.length, 1);
+  assert.equal(gather.sets.size, 2, 'let go at once: a ship hidden for a moment would be laid again');
+  passes(2 * G.GATHER.idle);
+  assert.equal(gather.sets.size, 1);
+  assert.equal(held(), 1, 'its gathered mesh was left behind');
+});
+
 test('a pass lays one set at least, and no more once its time is spent: the rest are drawn mesh by mesh until their turn', () => {
   const { scene, gather, pass, passes } = hall();
   const maps = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({ map: new THREE.Texture() }));
