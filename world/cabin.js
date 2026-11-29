@@ -45,7 +45,7 @@ const WALK = 5.5;                                   // metres a second on foot i
 const STROLL = 5.5;                                 // metres a second on foot before a ship's doors: the room's own pace, so the step aboard keeps it
 const TALL = 1.7;                                   // eye height on foot inside a room
 const TURN = 1.8;                                   // radians a second for Q and E
-const SWING = 1.6;                                  // seconds for a pair of doors to swing fully open or shut
+const SWING = 1.6;                                  // seconds for a pair of doors to swing fully open or shut, unless the plan's threshold says (swing)
 const NEAR_DOORS = 2.8;                             // metres from the doorway at which walking up to it opens the doors, unless the plan's threshold says (near)
 const NEAR_PORCH = 4.2;                             // the same from outside: the first step toward them from where the owner is set down
 const PASS = 0.6;                                   // how far open the doors must be for the feet to go through
@@ -408,7 +408,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const motion = ship.doorsWanted || (occupied && !shutterClear()) ? 1 : occupied ? 0 : -1;
     drive.ajar = lock
       ? lock.advance(dt, ship.room.parts, { feet, where: ship.where, still, requested: !!ship.doorsWanted })
-      : Math.min(1, Math.max(0, drive.ajar + motion * (dt / SWING)));
+      : Math.min(1, Math.max(0, drive.ajar + motion * (dt / (plan.threshold.swing ?? SWING))));
     if (drive.ajar !== was || ship.doorsShown !== drive.ajar) swing();
   }
 

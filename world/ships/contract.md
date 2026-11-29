@@ -332,9 +332,9 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
     anchors: { name: { at: [x, y, z], facing } },
   }],
   doorways: [{ id, between: [a, b], at: [x, y, z], span: [wide, tall], facing }],
-  threshold: { ship, room, half, high, out, turn, scale, hollow, storey, far, near },  // walked into
-  hull: { ship, room, turn, scale },                                                   // beamed into
-  pads: { hangar: { at, r, facing }, room: { at, r, facing } },                        // beamed into
+  threshold: { ship, room, half, high, out, turn, scale, hollow, storey, far, near, swing },  // walked into
+  hull: { ship, room, turn, scale },                                                          // beamed into
+  pads: { hangar: { at, r, facing }, room: { at, r, facing } },                               // beamed into
   porch: { stand, look, floor(x, z, open), body: { half }, blocks, via, away, hint },
   budget: { <piece>: triangles, ..., seen },
 }
@@ -379,14 +379,16 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   door control stands further off than that (the Naboo starship's, at the head of its ramp)
   sets it past the control, or the doors the control opens shut again at once. `near` is how far
   from the doorway in plan walking up toward it, facing it, opens the doors, 2.8 m when left
-  out; a ship whose doors are walked at from further off than their swing takes (the TARDIS's,
-  up the ramp from the platform) sets it further, so they stand open before the feet reach them. A doorway whose room
-  must never be seen from outside (the Arwing's open-air cockpit) may set its frame down inside
-  the hull or a stand, below the floor the feet cross it on; they still cross it there, and the
-  check walks in from the porch's floor at its sill. A rising shutter over a fixed floor can give
-  `shutter: { depth, headroom }`. In hull metres, `depth` is the distance either side of the
-  sill where the shutter blocks walking and holds when occupied. The shutter rises by `high`
-  times the eased door progress. It clears the standing camera by `headroom` before admitting a step.
+  out, and `swing` the seconds they take to swing fully open or shut, 1.6 when left out; a
+  ship whose doors are walked at from further off, or faster than they swing (the TARDIS's, up
+  the ramp from the platform), sets them so the doors stand open before the feet reach them. A
+  doorway whose room must never be seen from outside (the Arwing's open-air cockpit) may set
+  its frame down inside the hull or a stand, below the floor the feet cross it on; they still
+  cross it there, and the check walks in from the porch's floor at its sill. A rising shutter
+  over a fixed floor can give `shutter: { depth, headroom }`. In hull metres, `depth` is the
+  distance either side of the sill where the shutter blocks walking and holds when occupied. The
+  shutter rises by `high` times the eased door progress. It clears the standing camera by
+  `headroom` before admitting a step.
 - Crossing a doorway of a hull built smaller than its rooms is seamless: just inside, the
   eye is as high and the pace as quick as just outside, both grown by `scale`, and over the
   first 2.5 m in they ease to the room's own.

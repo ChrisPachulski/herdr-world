@@ -6,7 +6,7 @@
 // open on their own as the owner comes to them. A chandelier hangs round the column.
 import { THREE, std, basic, canvasTex } from '../../../../storyboard/rig.js';
 import { TAU, heap, tube as bend } from '../kit.js';
-import { LEVEL, WARDROBE, VALET, PLAN, tollAt } from '../plan.js';
+import { LEVEL, WARDROBE, VALET, PLAN, CORRIDOR, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
 
 const [CX, CZ] = WARDROBE.at;
@@ -15,7 +15,8 @@ const TOP = LEVEL + WARDROBE.tall;                  // the ceiling
 const UP = WARDROBE.gallery;                        // the gallery's floor
 const DOOR = Math.PI / 2;                           // the door, toward the corridor
 const GAP = Math.asin(1.6 / R);                     // half the door's opening in the wall, as an angle
-const LINTEL = 2.8;                                 // how high the opening in the wall goes
+// How high the opening in the wall goes: over the crown of the corridor's round, whose arch the doors fill.
+const LINTEL = CORRIDOR.axis + CORRIDOR.radius + 0.2;
 const MIRROR = Math.PI + 0.78;                      // the dressing corner: mirror, dress form and screen
 const RAIL = 5.1;                                   // the clothes rails, from the middle
 const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];

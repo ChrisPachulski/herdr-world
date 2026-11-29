@@ -54,6 +54,14 @@ test('the doorway is the right-hand door alone, from the middle of the face to i
   assert.ok(Math.abs(THRESHOLD.room[0] - x * THRESHOLD.scale) < 1e-9, 'inside at the prop\'s size, the box\'s middle on the room\'s, so the doorway lines up');
 });
 
+// The cabin opens the doors as the owner walks up to them from THRESHOLD.near off, at 5.5 m a
+// second (world/cabin.js WALK), and swings them in THRESHOLD.swing seconds.
+test('walked up to from the platform, the doors stand all but fully open before the feet reach them', () => {
+  const doorway = Math.hypot(THRESHOLD.room[0], THRESHOLD.room[2]);
+  assert.ok(THRESHOLD.near > doorway - 1.5, 'walking at them from the console\'s rail opens them');
+  assert.ok(THRESHOLD.near / 5.5 / THRESHOLD.swing >= 0.95, `${Math.round((100 * THRESHOLD.near) / 5.5 / THRESHOLD.swing)}% of their swing by the time the feet arrive`);
+});
+
 test('only the right-hand door swings open; the left one, with the notice, stays shut', () => {
   const g = new THREE.Group();
   const parts = build(g);

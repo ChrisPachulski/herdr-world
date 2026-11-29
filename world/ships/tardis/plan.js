@@ -196,7 +196,8 @@ export const THRESHOLD = {
   high: 3.76,
   scale: GROW,
   hollow: { wide: 2 * (0.55 * SIZE - DOOR_X), high: 4.06, deep: 2.26 },
-  near: 4.2,                                        // walking up from the platform's edge opens the doors: wide open before the feet reach them
+  near: 5.0,                                        // walking up from the platform toward the doors opens them,
+  swing: 0.9,                                       // and quickly: at a walk they stand open before the feet reach them
 };
 // How far a length in the box's metres at the doorway runs in the room's.
 const IN = (d) => d * GROW;
@@ -395,11 +396,12 @@ export const AREAS = [
       // so feet that come at it a little to one side slide in rather than stop against the shut
       // door's side.
       { kind: 'rect', at: [THRESHOLD.room[0], (DOORS_Z - 0.25 + DOORS_Z + IN(0.55)) / 2], half: [DOOR_HALF, (IN(0.55) + 0.25) / 2], y: LANDING, door: true },
-      // The funnel stops short of the shut left leaf's inside face and of the jambs, so the eye
-      // never comes nearer a drawn face than the camera's near plane and its margin (tardis.test.mjs).
+      // The funnel takes in feet that come at the doorway as much as a stride to either side of it,
+      // and stops short of the shut left leaf's inside face and of the jambs, so the eye never
+      // comes nearer a drawn face than the camera's near plane and its margin (tardis.test.mjs).
       { kind: 'poly', points: [
-        [THRESHOLD.room[0] - DOOR_HALF - IN(0.18), DOORS_Z - 0.26], [THRESHOLD.room[0] + DOOR_HALF + IN(0.18), DOORS_Z - 0.26],
-        [THRESHOLD.room[0] + DOOR_HALF, DOORS_Z - 0.22], [THRESHOLD.room[0] - DOOR_HALF, DOORS_Z - 0.22],
+        [THRESHOLD.room[0] - DOOR_HALF - IN(0.6), DOORS_Z - 0.26], [THRESHOLD.room[0] + DOOR_HALF + IN(0.6), DOORS_Z - 0.26],
+        [THRESHOLD.room[0] + DOOR_HALF, DOORS_Z - IN(0.2)], [THRESHOLD.room[0] - DOOR_HALF, DOORS_Z - IN(0.2)],
       ], y: LANDING },
       // The landing over the ladder's head, the stair round the wall from it, and the gallery.
       { kind: 'ring', at: [0, 0], r0: PERCH.r0, r1: PERCH.r1, a0: PERCH.end, a1: CLIMB.foot + 0.02, y: PERCH.y },
