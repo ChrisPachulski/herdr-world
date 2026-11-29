@@ -85,12 +85,10 @@ export function solidOfHull(craft, local, turn = null) {
   return { c: [centre.x, centre.y, centre.z], u, e };
 }
 
-// Fly the ships of a layout (`only`: those ids, or every one) out of the hangar and home, one at
-// a time with the rest on their berths. `watch(sample)` is handed every frame of every flight:
-// { id, berth, state, t, solid (the hull in the world, one box), solids (the same, a box for
-// each part turned its own way), at, nose, upright, craft, plan, field }.
-// Gives the layout. A ship's own sign, projection and beacon count from the moment it moves off.
-export function flyLayout(docked, watch, { only = null, home = true, dt = 1 / 60 } = {}) {
+// A layout stood in a hall of its own: every ship of `docked` on its berth, and the sorties.js
+// that flies them. Gives { plan, placed (each berth's ship: { machine, id, craft, anchor, berth }),
+// sorties }.
+export function standLayout(docked) {
   const plan = B.planBowl(machinesOf(docked), footprint);
   const scene = new THREE.Scene();
   const placed = plan.berths.map((berth) => {
@@ -108,7 +106,16 @@ export function flyLayout(docked, watch, { only = null, home = true, dt = 1 / 60
     return { machine: berth.machine, id: berth.id, craft, anchor, berth, still: true };
   });
   const fleet = { plan: () => plan, berths: () => placed };
-  const sorties = createSorties(scene, fleet, { shadow: () => {} });
+  return { plan, placed, sorties: createSorties(scene, fleet, { shadow: () => {} }) };
+}
+
+// Fly the ships of a layout (`only`: those ids, or every one) out of the hangar and home, one at
+// a time with the rest on their berths. `watch(sample)` is handed every frame of every flight:
+// { id, berth, state, t, solid (the hull in the world, one box), solids (the same, a box for
+// each part turned its own way), at, nose, upright, craft, plan, field }.
+// Gives the layout. A ship's own sign, projection and beacon count from the moment it moves off.
+export function flyLayout(docked, watch, { only = null, home = true, dt = 1 / 60 } = {}) {
+  const { plan, placed, sorties } = standLayout(docked);
   sorties.tick(0, 0);
   for (const entry of placed) {
     if (only && !only.includes(entry.id)) continue;
