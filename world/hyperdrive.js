@@ -1,7 +1,19 @@
-// The jump to hyperspace for every Star Wars ship with a hyperdrive, as The Phantom Menace shows it:
-// what lies outside the ship from the moment it jumps until it drops out at the other end
-// (interior.flight, contract.md, "Flying from inside"), and the same jump seen from outside, the
-// drives flaring as the ship streaks away (jumpFlare and lightJump, at the end of this file).
+// The hyperdrive of every Star Wars ship that has one: one jump, one light and one readout for the
+// whole universe, kept here where no ship owns it. A ship places them (which panes are windows,
+// which lamps the light reaches, which screen the readout is drawn on) and builds none of its own.
+//
+//   create, stage, SECONDS     the jump as The Phantom Menace shows it: what lies outside the ship
+//                              from the moment it jumps until it drops out at the other end
+//                              (interior.flight, contract.md, "Flying from inside")
+//   shine                      the light the jump throws into a room that looks out on it
+//   reading, readout, word     the cockpit's hyperdrive readout: what the drive is doing, in the
+//                              same words, type and colours aboard every ship, on the ship's own screen
+//   jumpFlare, lightJump       the same jump seen from outside, the drives flaring as the ship
+//                              streaks away
+//
+// A drive is as sound as any other unless the ship says so: `drive`, wherever it is taken here, is
+// { seconds, stutter }: how long the jump plays, if not SECONDS, and where a tired drive falters,
+// { at: [p, ...], long } (the moments, 0 to 1 through the jump, and the seconds each dip lasts).
 //
 // Inside. A full, still field of stars; the stars stretch into thin lines that reach out past the
 // edges of the view; a white flash, a four-pointed star with a long violet streak across it, as
@@ -14,7 +26,7 @@
 // carried along with the eye that looks at it, so the lines always run out from straight ahead.
 // What it looks like depends on p alone: the stars are placed by a hash of their number, and each
 // picture only sets a few numbers the shaders read.
-import { THREE, canvasTex, glow } from '../../../storyboard/rig.js';
+import { THREE, canvasTex, glow, text, fitFont } from '../storyboard/rig.js';
 
 const STARS = 700;                                  // the stars that stretch into lines
 const FIELD = 1500;                                 // the still stars spread over the view ahead
@@ -51,10 +63,22 @@ const ease = (a, b, x) => {
 };
 const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
 
+// How far a drive falters at p, 0 to 1: nothing for a sound one; a tired one dips at each moment
+// of its stutter and catches again.
+function falter(p, drive) {
+  const stutter = drive?.stutter;
+  if (!stutter) return 0;
+  const dip = stutter.long / (drive.seconds ?? SECONDS);
+  let most = 0;
+  for (const at of stutter.at) most = Math.max(most, bump(at, at + dip / 2, at + dip, p));
+  return most;
+}
+
 // Where the jump is at p (0 to 1): how long the lines have grown (0 points, 1 their longest),
 // how far the stars have come toward the ship, how far the lines have gathered in round it, how
-// much of hyperspace shows, and how bright the flash is, going and at the drop.
-export function stage(p) {
+// much of hyperspace shows, how bright the flash is, going and at the drop, and how far the
+// drive is faltering (`stall`, nothing unless `drive` has a stutter).
+export function stage(p, drive = null) {
   const stretch = ease(0.06, 0.22, p) * (1 - ease(0.85, 0.895, p));
   // The stars set off slowly, race through hyperspace and stop dead at the drop: the distance
   // come is the area under that pace, worked out piece by piece.
@@ -74,14 +98,14 @@ export function stage(p) {
   const pull = ease(0.2, 0.34, p) * (1 - ease(0.84, 0.88, p));
   const tunnel = ease(0.21, 0.32, p) * (1 - ease(0.845, 0.875, p));
   const flash = bump(0.2, 0.235, 0.29, p) + 0.8 * bump(0.835, 0.858, 0.89, p);
-  return { stretch, travel, pull, tunnel, flash };
+  return { stretch, travel, pull, tunnel, flash, stall: falter(p, drive) };
 }
 
 // How the jump lights a room that looks out on it: how bright, and in what colour. Hyperspace
-// itself is dark; the flashes are what light a room.
-export function shine(p) {
-  const { stretch, tunnel, flash } = stage(clamp(p));
-  return { amount: Math.min(1, 0.12 * stretch + 0.28 * tunnel + 0.7 * flash), color: LIGHT };
+// itself is dark; the flashes are what light a room; a faltering drive dims it.
+export function shine(p, drive = null) {
+  const { stretch, tunnel, flash, stall } = stage(clamp(p), drive);
+  return { amount: Math.min(1, 0.12 * stretch + 0.28 * tunnel + 0.7 * flash) * (1 - 0.6 * stall), color: LIGHT };
 }
 
 const streakVertex = `
@@ -231,12 +255,10 @@ function flashSprite(map, color) {
   return sprite;
 }
 
-// The jump seen from inside. options.falter, if given, is how far the drive falters at p (0 to
-// 1): hyperspace dims and the still stars show through it as ghosts (the Razor Crest's tired drive,
-// razorcrest/hyperspace.js). options.seconds is how long it plays, if not SECONDS. The engine's own
-// options are not read.
-export function create(options = {}) {
-  const falter = options.falter ?? (() => 0);
+// The jump seen from inside. `drive` is the ship's drive, if it is not a sound one that jumps in
+// SECONDS: while it falters, hyperspace dims and the still stars show through it as ghosts (the
+// Razor Crest's tired drive). The engine's own options, handed on by a ship, are not read.
+export function create(drive = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#020106');
   const carried = new THREE.Group();
@@ -325,13 +347,13 @@ export function create(options = {}) {
   const at = new THREE.Vector3();
   return {
     scene,
-    seconds: options.seconds ?? SECONDS,
+    seconds: drive?.seconds ?? SECONDS,
     depth: { near: 0.1, far: LONG + 100 },
     // p runs 0 to 1 through the jump. Only numbers are set here; the shaders draw the rest.
     frame(p, camera) {
       const q = clamp(p);
-      const now = stage(q);
-      const stall = clamp(falter(q));
+      const now = stage(q, drive);
+      const stall = clamp(now.stall);
       if (camera) carried.position.copy(at.setFromMatrixPosition(camera.matrixWorld));
       const u = streaks.material.uniforms;
       u.travel.value = now.travel;
@@ -365,6 +387,154 @@ export function create(options = {}) {
       across.material.dispose();
     },
   };
+}
+
+///////////////
+// The readout
+///////////////
+
+// The cockpit's hyperdrive readout: one instrument, the same aboard every Star Wars ship, drawn on
+// whichever of the ship's screens it is given. It says what the drive is doing in a word, large,
+// over a bar of the power held in the drive, on its own dark ground, so it reads the same on a
+// green tube, a red one or a blue one. Its colours are the films': amber at sublight, as the
+// orange displays of the Naboo starship's console are (frames 25 to 27 of its board); the pale
+// violet of hyperspace through the jump, as the Razor Crest's nav screen turns lavender for it
+// (frame 34 of its board); green once the ship is safely in orbit. Through the jump it shows the
+// jump itself: the lines streaking out, the white flash with the violet streak across it as the
+// ship goes and again as it drops out, and a mark running along the bar as the jump runs.
+export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
+const WORDS = { docked: 'DOCKED', lift: 'LIFTING OFF', jump: 'HYPERSPACE', drop: 'REALSPACE', land: 'LANDING', orbit: 'IN ORBIT' };
+const AMBER = '#FFB23A';
+const INK = { docked: '#C3C9DC', lift: AMBER, jump: '#F2F0FF', drop: AMBER, land: AMBER, orbit: '#7DF7AE' };
+const GROUND = '#05060D';
+const CAPTION = '#8F92B8';
+const CELLS = 12;                                   // the bar's cells
+const BEAT = 12;                                    // times a second the readout is drawn again while it moves
+const TAU = Math.PI * 2;
+
+// What the drive is doing, in the readout's word for it.
+export const word = (phase) => WORDS[phase] ?? WORDS.docked;
+
+// What the hyperdrive is doing now, for a cockpit to light itself and draw its readout by. It is
+// asked for each frame aboard with the cockpit's own record (the moment the jump began is kept on
+// it, as `jumpAt`), what the engine hands the ship's idle (contract.md, `drive`), the time in
+// seconds, and the ship's drive if it is not a sound one. It gives back the phase, how far through
+// the jump the ship is (`p`, 0 to 1), how far into flight (`flight`), the word, the light the
+// jump throws into the room (`sky`: { amount, color }, nothing outside the jump), and a `key`
+// that changes whenever the readout would be drawn differently. How far through the jump is the
+// engine's own measure when it gives one (`jump`, how far what the windows show has run), so the
+// light and the readout keep step with the windows however the frames fall; else it is counted
+// from the frame the jump began.
+export function reading(own, engine = {}, t = 0, drive = null) {
+  const phase = engine.phase in WORDS ? engine.phase : 'docked';
+  if (phase !== 'jump') own.jumpAt = null;
+  else if ((own.jumpAt ?? null) === null) own.jumpAt = t;
+  const seconds = drive?.seconds ?? SECONDS;
+  const p = phase !== 'jump' ? 0 : Number.isFinite(engine.jump) ? clamp(engine.jump) : Math.min(1, (t - own.jumpAt) / seconds);
+  const flight = clamp(engine.flight ?? 0);
+  const moving = phase === 'jump' ? Math.floor(p * seconds * BEAT) : phase === 'lift' || phase === 'land' ? Math.round(flight * CELLS) : 0;
+  return { phase, p, flight, word: word(phase), sky: phase === 'jump' ? shine(p, drive) : { amount: 0, color: LIGHT }, drive, key: `${phase}:${moving}` };
+}
+
+// Draw the readout on a screen: `pen` is the screen's canvas, x, y, w and h the part of it the
+// ship gives the readout, and `now` what reading() gave (or { phase, p, flight } alone). `note`,
+// if the ship has one, is a few words of its own by the caption or over the bar (COURSE: HOME). A part much
+// wider than it is tall gets the word and the bar side by side; any other, the caption, the word
+// and the bar one over the other.
+export function readout(pen, x, y, w, h, now = {}, note = '') {
+  const phase = now.phase in WORDS ? now.phase : 'docked';
+  const ink = INK[phase];
+  const jump = phase === 'jump' ? stage(clamp(now.p ?? 0), now.drive) : null;
+  const strip = h < 0.42 * w;
+  const pad = 0.07 * Math.min(w, h);
+  pen.save();
+  pen.beginPath();
+  pen.rect(x, y, w, h);
+  pen.clip();
+  pen.globalAlpha = 1;
+  pen.fillStyle = GROUND;
+  pen.fillRect(x, y, w, h);
+
+  // Through the jump: hyperspace behind the word. The lines run out from the middle, long as the
+  // stars stretch and short dashes once they have gathered in; the flash whitens the whole face.
+  if (jump) {
+    const calm = 1 - 0.6 * jump.stall;
+    pen.fillStyle = `rgba(52, 44, 150, ${(0.4 * jump.tunnel * calm).toFixed(3)})`;
+    pen.fillRect(x, y, w, h);
+    const [cx, cy] = [x + w / 2, y + h / 2];
+    const reach = Math.hypot(w, h) / 2;
+    pen.lineWidth = Math.max(1, Math.min(w, h) * 0.014);
+    pen.lineCap = 'butt';
+    for (let i = 0; i < 30; i += 1) {
+      const a = hash(i * 3 + 501) * TAU;
+      const run = (hash(i * 3 + 502) + (jump.travel / 700) * (0.5 + hash(i * 3 + 503))) % 1;
+      const from = (0.1 + 0.9 * run) * reach;
+      const long = (0.02 + (0.5 - 0.32 * jump.pull) * jump.stretch * (0.4 + 0.6 * hash(i * 7 + 504))) * reach;
+      const light = (0.4 + 0.6 * hash(i * 5 + 505)) * (0.35 + 0.65 * jump.stretch) * calm;
+      pen.strokeStyle = `rgba(${Math.round(LINE[0] * 255 + 60)}, ${Math.round(LINE[1] * 255 + 60)}, 255, ${light.toFixed(3)})`;
+      pen.beginPath();
+      pen.moveTo(cx + Math.cos(a) * from, cy + Math.sin(a) * from);
+      pen.lineTo(cx + Math.cos(a) * (from + long), cy + Math.sin(a) * (from + long));
+      pen.stroke();
+    }
+    if (jump.flash > 0.01) {
+      const flash = Math.min(1, jump.flash);
+      pen.fillStyle = `rgba(246, 244, 255, ${(0.42 * flash).toFixed(3)})`;
+      pen.fillRect(x, y, w, h);
+      const streak = pen.createLinearGradient(x, 0, x + w, 0);
+      streak.addColorStop(0, 'rgba(138, 120, 255, 0)');
+      streak.addColorStop(0.5, `rgba(190, 180, 255, ${(0.95 * flash).toFixed(3)})`);
+      streak.addColorStop(1, 'rgba(138, 120, 255, 0)');
+      pen.fillStyle = streak;
+      const thick = Math.max(2, h * 0.035);
+      pen.fillRect(x, cy - thick / 2, w, thick);
+    }
+  }
+
+  // The bar: the power held in the drive. Empty on the berth; filling as the ship lifts; full
+  // through the jump, a mark running along it as the jump runs; full and settling as it drops
+  // out; a few cells standing by in orbit; emptying as the ship lands.
+  const lit = phase === 'jump' || phase === 'drop' ? CELLS : phase === 'orbit' ? 3 : phase === 'docked' ? 0 : Math.round(clamp(now.flight ?? 0) * CELLS);
+  const mark = jump ? Math.min(CELLS - 1, Math.floor(clamp(now.p ?? 0) * CELLS)) : -1;
+  const bar = strip
+    ? { x: x + w * 0.64, y: y + h * 0.36, w: w * 0.36 - pad, h: h * 0.28 }
+    : { x: x + pad, y: y + h - pad - h * 0.1, w: w - 2 * pad, h: h * 0.1 };
+  const cell = bar.w / CELLS;
+  for (let i = 0; i < CELLS; i += 1) {
+    pen.globalAlpha = i === mark ? 1 : i < lit ? (phase === 'drop' ? 0.5 : jump ? 0.55 * (1 - 0.6 * jump.stall) : 0.9) : 0.16;
+    pen.fillStyle = i === mark ? '#FFFFFF' : i < lit ? ink : CAPTION;
+    pen.fillRect(bar.x + i * cell, bar.y, Math.max(1, cell * 0.72), bar.h);
+  }
+  pen.globalAlpha = 1;
+
+  // The word, and over it the caption and the ship's note. Through the jump the word stands on a
+  // darker band of its own, so the lines and the flash behind never take it.
+  const band = (top, tall, wide) => {
+    if (!jump) return;
+    pen.fillStyle = 'rgba(5, 6, 13, 0.5)';
+    pen.fillRect(x, top, wide, tall);
+  };
+  if (strip) {
+    const size = Math.round(h * 0.56);
+    band(y, h, w * 0.64 - pad);
+    text(pen, WORDS[phase], x + pad, y + h / 2, { font: fitFont(pen, WORDS[phase], w * 0.64 - 3 * pad, size, FACE, 700, 1), color: ink, base: 'middle', track: '1px' });
+    if (note) text(pen, note, bar.x + bar.w, bar.y - h * 0.08, { font: fitFont(pen, note, bar.w, Math.max(8, Math.round(h * 0.2)), FACE, 700, 0), color: ink, align: 'right' });
+  } else {
+    const small = Math.max(8, Math.round(h * 0.12));
+    const top = y + pad + small;
+    text(pen, 'HYPERDRIVE', x + pad, top, { font: fitFont(pen, 'HYPERDRIVE', (w - 2 * pad) * (note ? 0.5 : 1), small, FACE, 600, 2), color: CAPTION, track: '2px' });
+    if (note) text(pen, note, x + w - pad, top, { font: fitFont(pen, note, (w - 2 * pad) * 0.46, small, FACE, 700, 1), color: ink, align: 'right', track: '1px' });
+    const size = Math.round(h * 0.36);
+    const middle = (top + bar.y) / 2;
+    band(middle - size * 0.6, size * 1.2, w);
+    text(pen, WORDS[phase], x + w / 2, middle, { font: fitFont(pen, WORDS[phase], w - 2 * pad, size, FACE, 700, 2), color: ink, align: 'center', base: 'middle', track: '2px' });
+  }
+  pen.strokeStyle = ink;
+  pen.globalAlpha = 0.4;
+  pen.lineWidth = Math.max(1, Math.min(w, h) * 0.01);
+  pen.strokeRect(x + pen.lineWidth / 2, y + pen.lineWidth / 2, w - pen.lineWidth, h - pen.lineWidth);
+  pen.globalAlpha = 1;
+  pen.restore();
 }
 
 ///////////////

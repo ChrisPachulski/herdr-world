@@ -7,18 +7,18 @@
 // true size. The way aboard is ramp.js's on both sides of the hull: the ramp, its rams and its
 // steam outside, the doorway inside. It is flown from inside: the owner stays aboard, and the
 // hangar, the jump to hyperspace and the system are seen through the canopy (interior.flight).
-// The jump is the one every Star Wars ship with a hyperdrive makes, The Phantom Menace's, with the
-// Crest's own stutter over it (razorcrest/hyperspace.js); from outside its nozzles flare for it.
+// The jump is the one every Star Wars ship with a hyperdrive makes, The Phantom Menace's
+// (world/hyperdrive.js), played on the Crest's own tired drive, which stutters halfway through
+// (HYPERDRIVE in plan.js); from outside its nozzles flare for it.
 // The port hatch opens from the alcove lever or from the porch and both leaves follow it in idle.
 import * as hull from './razorcrest/hull.js';
 import { rooms } from './stock.js';
-import { THRESHOLD, PORCH, SIDE_ENTRY, PILOT, SEAT, FIT, BUDGET, AREAS, DOORWAYS, EYE } from './razorcrest/plan.js';
+import { THRESHOLD, PORCH, SIDE_ENTRY, PILOT, SEAT, FIT, BUDGET, AREAS, DOORWAYS, EYE, ENGINE, HYPERDRIVE } from './razorcrest/plan.js';
 import * as ramp from './razorcrest/ramp.js';
 import * as cockpit from './razorcrest/cockpit.js';
 import * as hold from './razorcrest/hold.js';
 import * as bunk from './razorcrest/bunk.js';
-import { create as hyperspace, flare } from './razorcrest/hyperspace.js';
-import { lightJump } from './falcon/lightspeed.js';
+import { create as hyperspace, jumpFlare, lightJump } from '../hyperdrive.js';
 import { HULL, mergeRooms } from './razorcrest/kit.js';
 
 // Every part of the inside, built in this order.
@@ -29,6 +29,13 @@ const inside = rooms([
   part('hold', hold),
   part('bunk', bunk),
 ], { climb: 0.45, eye: EYE, threshold: THRESHOLD, porch: PORCH, sideEntry: SIDE_ENTRY, budget: BUDGET });
+
+// The jump seen from outside, built onto the hull: the two nozzles flaring to blue-white rings as
+// every Star Wars ship's drives do, the flash over the hull's middle (lightJump lights it).
+function flare(g) {
+  const engines = [-1, 1].map((side) => [side * ENGINE.x, ENGINE.y, ENGINE.exit, 1.19]);
+  return jumpFlare(g, { engines, centre: [0, ENGINE.y - 1, 0], span: 22 });
+}
 
 // The hull, and the ramp, its rams and vents that ramp.js hangs on it, at rest, and the jump's
 // flare on the nozzles.
@@ -93,7 +100,7 @@ export default {
     monitor: { at: [FIT.ladderBox.at[0], 0, FIT.ladderBox.at[2]], reach: 4.5 },
     flight: {
       view: 'windows',
-      create: hyperspace,
+      create: () => hyperspace(HYPERDRIVE),
       // The engines' burn as the hangar's sortie hands it, and the jump's flare for what it is doing.
       burn: (parts, level, state, progress) => {
         hull.burn(parts, level, state);

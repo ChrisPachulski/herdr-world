@@ -11,15 +11,13 @@
 // (frames 03, 06).
 //
 // The jump. No frame shows this ship jump; it makes the one every Star Wars ship with a hyperdrive
-// makes, The Phantom Menace's (falcon/lightspeed.js, read and never edited), so the whole universe
+// makes, The Phantom Menace's (world/hyperdrive.js, read and never edited), so the whole universe
 // has one hyperspace: through the canopy, and from outside the three exhausts flaring blue-white as
 // it streaks away (flare, and hangar below).
 import { THREE } from '../../../storyboard/rig.js';
 import { SWING, RAMP, ENGINES, swingTarget, standing, pitchOf, bankOf, zAt } from './plan.js';
 import { ENGINE } from './kit.js';
-import { create as lightspeed, shine, stage, SECONDS, jumpFlare, lightJump } from '../falcon/lightspeed.js';
-
-export { shine, stage, SECONDS };
+import { create as lightspeed, jumpFlare, lightJump } from '../../hyperdrive.js';
 
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
 const smooth = (a, b, x) => {

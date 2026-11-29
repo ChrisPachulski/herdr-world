@@ -2,13 +2,26 @@
 // control at the panel worked from the seat by pointing at it, take off with the flight controls (the
 // swing to upright, the jump, orbit), the scope's look outside, home with the nav computer, then stood up
 // and down the ladder. Cockpit areas and the helm seat are plan.js's.
-import { rep, walkTo, route, until, key, legs, fps, board, closePanel, face, aim } from './common.mjs';
+import { rep, walkTo, route, until, key, legs, fps, board, face } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
 
 const HOLD = 1.5;
 const DECK = 4.5;
 const at = (x, z, y = 0) => [x, y, z];
 const LADDER_FOOT = at(-0.8, 2.2, HOLD);
+
+// The window over the view is fixed-position, so offsetParent is null for it open or shut; its own
+// hidden flag and display say whether it is up. Esc shuts it (the shared closePanel in common.mjs
+// reads offsetParent and so never sees it open).
+const closePanel = async (page) => {
+  for (let k = 0; k < 3; k += 1) {
+    const open = await page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
+    if (!open) break;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await page.evaluate(() => document.activeElement?.blur?.());
+};
 
 export default async ({ page, wait, shot, press, point }) => {
   // The berth: a page-only one unless a bridge already berths a Slave I (walk-with-berth.mjs).
@@ -44,22 +57,43 @@ export default async ({ page, wait, shot, press, point }) => {
     }
     const middle = o.getWorldPosition(o.position.clone());
     add(middle);
-    const p = middle.project(camera);
-    return { out, dir: [p.x, p.y] };
+    // A part behind the head projects mirrored, so the way to turn is read in the camera's own axes.
+    const local = middle.clone().applyMatrix4(camera.matrixWorldInverse);
+    const p = middle.clone().project(camera);
+    const behind = local.z > -0.05;
+    return { out, dir: behind ? [Math.sign(local.x || 1) * 3, Math.sign(local.y) * 3] : [p.x, p.y] };
   }, name);
   const hunt = async (where, id) => {
     let got = null;
     for (const [x, y] of where.slice(0, 30)) {
       await page.mouse.move(x, y);
       got = (await until(page, (r) => r.pointing === id, 800, 90)).pointing;
-      if (got === id) return { ok: true, got };
+      if (got === id) return { ok: true, got, at: [x, y] };
     }
     return { ok: false, got };
   };
-  const reach = async (part, id) => {
+  // aim() looks at a part's origin, which for a part fitted into the room is the room's own origin; look at the middle of its meshes instead.
+  const aimAt = (part) => page.evaluate((n) => {
+    const o = window.herdrWorld.voyage.scene().getObjectByName(n);
+    if (!o) return null;
+    o.updateWorldMatrix(true, true);
+    let box = null;
+    o.traverse((c) => {
+      if (!c.isMesh) return;
+      c.geometry.computeBoundingBox();
+      const b = c.geometry.boundingBox.clone().applyMatrix4(c.matrixWorld);
+      box = box ? box.union(b) : b;
+    });
+    const v = box ? box.getCenter(o.position.clone()) : o.getWorldPosition(o.position.clone());
+    const f = window.herdrWorld.voyage.drive().feet;
+    f.yaw = Math.atan2(-(v.x - f.x), -(v.z - f.z));
+    f.pitch = Math.atan2(v.y - (f.y + 1.7), Math.hypot(v.x - f.x, v.z - f.z));
+    return [v.x, v.y, v.z];
+  }, part);
+  const reach = async (part, id, keep = false) => {
     const seated = !!(await rep(page)).sitting;
-    if (!seated) {
-      await aim(page, part);
+    if (!seated && !keep) {
+      await aimAt(part);
       await wait(400);
     }
     let found = { ok: false, got: null };
@@ -71,12 +105,13 @@ export default async ({ page, wait, shot, press, point }) => {
       const ex = Math.abs(dir[0]) > 0.55 ? Math.sign(dir[0]) : 0;
       const ey = Math.abs(dir[1]) > 0.55 ? Math.sign(dir[1]) : (out.length ? 0 : -1);
       if (!ex && !ey) break;
+      // A push at the edge of the view turns the head fast; a short one for a part nearly in view, so the head does not overshoot.
       await page.mouse.move(640 + ex * 637, 400 - ey * 397);
-      await wait(1000);
+      await wait(Math.round(250 + 400 * Math.min(1, Math.max(Math.abs(dir[0]), Math.abs(dir[1])) / 1.5)));
       await page.mouse.move(800, 300);
     }
     console.log(`${found.ok ? 'POINTED' : 'NOT POINTED'}  ${part} -> ${found.got ?? 'nothing'} (want ${id})`);
-    await press(id);
+    if (found.ok) await page.mouse.click(...found.at);
     await wait(700);
     return found.ok;
   };

@@ -3,19 +3,17 @@
 // (interior.flight, contract.md, "Flying from inside").
 //
 // The jump. It is The Phantom Menace's, this ship's own film, and every Star Wars ship with a
-// hyperdrive makes it: one hyperspace for the whole universe, kept in falcon/lightspeed.js, read
-// and never edited. This file hands it on, hands the rooms the light the jump throws on them
-// (shine), and builds and lights the jump seen from outside on the two drives (flare, exteriorBurn):
+// hyperdrive makes it: one hyperspace for the whole universe, kept in world/hyperdrive.js, read
+// and never edited. This file hands it on, and builds and lights the jump seen from outside on
+// the two drives (flare, exteriorBurn):
 // the blue rings of frames 14 and 15 flaring, and the white flash as the ship streaks away.
 //
 // The engines. Their stern glows are at rest on the berth, a pale pink-white, dimmer with the ramp
 // down, and rise to full as the ship flies (thrust). As it lifts off and as it sets down, the
 // repulsors throw a violet wash on the deck under the belly and the pods (wash); the hull draws it
 // (hull.js, burn, its third argument).
-import { create as lightspeed, shine, stage, SECONDS, jumpFlare, lightJump } from '../falcon/lightspeed.js';
+import { create as lightspeed, jumpFlare, lightJump } from '../../hyperdrive.js';
 import { burn, restBurn } from './hull.js';
-
-export { shine, stage, SECONDS };
 
 // What is seen through the windscreen from the jump to the drop: every Star Wars ship's jump, as it is.
 export const create = (options) => lightspeed(options);

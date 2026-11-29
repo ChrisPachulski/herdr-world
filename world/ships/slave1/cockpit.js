@@ -4,7 +4,7 @@
 import { THREE, std, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, DECK, LAYOUT, HELM, SECOND, LADDER, pitchOf } from './plan.js';
 import { LAMP, FACE, lit, hash, surfaces, barReadout, bin, quad, block, cube, bar, lampRow, mesh, unit } from './kit.js';
-import { SECONDS as JUMP, shine } from './flight.js';
+import { reading, readout } from '../../hyperdrive.js';
 
 export const AREAS = ALL_AREAS.cockpit;
 export const DOORWAYS = ALL_DOORWAYS.cockpit;
@@ -377,7 +377,7 @@ function drawFace(ppm) {
 
 const HUE = { blocked: '#FFF06A', done: '#FFC8A8', unknown: '#FFA040', working: '#FFE0B8', idle: '#E8A090' };
 const WORD = { blocked: 'NEEDS YOU', done: 'FINISHED', unknown: 'UNKNOWN', working: 'WORKING', idle: 'STANDING BY' };
-const BLUE = new THREE.Color('#B8D2FF');            // the light of hyperspace
+const BLUE = new THREE.Color();                     // the light of hyperspace, as the shared hyperdrive gives it
 const WARM = new THREE.Color('#FFAA6F');            // light rising from the berth during departure
 const BANNER = 3;                                   // seconds a message stays on a screen
 const SETTLED = 0.015;                              // how near lying or standing the swing reads as there
@@ -412,9 +412,10 @@ function outline(pen, cx, cy, size, k, colour) {
 }
 
 // The tall red display on the starboard wall (frames 26, 31): the ship's outline as it swings, over
-// a level line that never moves, then the space's sessions, each with its state and how much of its
-// context it has used, or how to start a space; a course plotted, for a moment; bright across the
-// top while a session waits on the owner.
+// a level line that never moves; under it the hyperdrive's readout, which every Star Wars ship
+// shows alike (world/hyperdrive.js); then the space's sessions, each with its state and how much
+// of its context it has used, or how to start a space; a course plotted, for a moment; bright
+// across the top while a session waits on the owner.
 function drawWall(pen, w, h, view) {
   const u = w / 384;
   const g = pen.createLinearGradient(0, 0, 0, h);
@@ -435,7 +436,7 @@ function drawWall(pen, w, h, view) {
   pen.fillStyle = 'rgba(255, 160, 64, 0.65)';
   pen.fillRect(30 * u, top + tall / 2 - u, w - 60 * u, 2 * u);
   outline(pen, w / 2, top + tall / 2, 230 * u, view.k, LAMP.yellow);
-  for (let k = 0; k < 3; k += 1) barReadout(pen, 30 * u, top + tall + (18 + 30 * k) * u, w - 60 * u, 20 * u, [0.8, 0.55, 0.35][k], 12);
+  readout(pen, 24 * u, top + tall + 12 * u, w - 48 * u, 92 * u, view.now);
   const list = top + tall + 116 * u;
   pen.fillStyle = '#FF5A3A';
   pen.fillRect(18 * u, list - 8 * u, w - 36 * u, 3 * u);
@@ -1405,7 +1406,7 @@ export const controls = [
 // hull swings, and its sessions; the scope's contacts and the seismic charge; the comms. The scope
 // sweeps; the warning lamp flashes while a session waits; the key strip stands at a glow on the pad
 // and comes up as the ship spools; the red wash pulses with the alarm; and the jump washes the pod
-// blue-white.
+// with the shared hyperdrive's light.
 export function idle(t, own, drive = {}, all = {}) {
   if (!own?.lights) return;
   own.now = t;
@@ -1419,10 +1420,8 @@ export function idle(t, own, drive = {}, all = {}) {
     for (const [id, seat] of Object.entries(own.seats)) Object.assign(seat, seatAt(id, pitch));
   }
 
-  // The jump: when it began and how far through it the ship is.
-  if (phase === 'jump' && own.jumpAt === null) own.jumpAt = t;
-  if (phase !== 'jump') own.jumpAt = null;
-  const p = own.jumpAt === null ? 0 : Math.min(1, (t - own.jumpAt) / JUMP);
+  // The hyperdrive: what it is doing, how far through the jump the ship is, and the jump's light.
+  const now = reading(own, drive, t);
 
   // The scope sweeps, quicker in flight.
   if (own.sweep) own.sweep.rotation.z = -t * (flying ? 2.2 : 1.1);
@@ -1452,8 +1451,9 @@ export function idle(t, own, drive = {}, all = {}) {
   }
 
   // Light: the red wash brighter in flight and pulsing while a session waits; the jump lights the
-  // pod from outside, blue-white in the tunnel.
-  const sky = phase === 'jump' ? shine(p) : { amount: 0 };
+  // pod from outside, in the shared hyperdrive's light.
+  const sky = now.sky;
+  BLUE.set(sky.color);
   const { roof, wash } = own.lights;
   const pulse = alarm ? 0.5 + 0.5 * Math.sin(t * 2.4 * TAU) : 0;
   const departure = phase === 'lift' && drive.outside === 'hangar' ? spool : 0;
@@ -1468,8 +1468,8 @@ export function idle(t, own, drive = {}, all = {}) {
   const banner = t - own.plotAt < BANNER ? 'HOME' : '';
   const turning = k > SETTLED && k < 1 - SETTLED;
   const shownK = turning ? Math.round(k * 60) / 60 : k < 0.5 ? 0 : 1;
-  const view = { sessions, empty: !!drive.empty, alarm, banner, k: shownK, out: phase !== 'docked', seismic: armed ? 'armed' : t - own.seismicAt < BANNER ? 'safe' : '' };
-  repaint(own.wall, JSON.stringify([shownK, view.empty, alarm, banner, sessions.map((entry) => [entry.key, entry.name, entry.status, Number.isFinite(entry.ctx) ? Math.round(entry.ctx) : null])]), drawWall, view);
+  const view = { now, sessions, empty: !!drive.empty, alarm, banner, k: shownK, out: phase !== 'docked', seismic: armed ? 'armed' : t - own.seismicAt < BANNER ? 'safe' : '' };
+  repaint(own.wall, JSON.stringify([now.key, shownK, view.empty, alarm, banner, sessions.map((entry) => [entry.key, entry.name, entry.status, Number.isFinite(entry.ctx) ? Math.round(entry.ctx) : null])]), drawWall, view);
   repaint(own.scope, [view.seismic, view.out].join('|'), drawScope, view);
   const waiting = alarm ? (sessions.find((entry) => entry.status === 'blocked')?.name ?? '') : '';
   const open = t - own.openAt < BANNER;
