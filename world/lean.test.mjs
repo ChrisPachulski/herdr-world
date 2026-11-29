@@ -20,7 +20,7 @@ const pen = new Proxy({}, {
 });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen }), addEventListener() {} };
 const { THREE } = await import('../storyboard/rig.js');
-await import('./bays.js');                            // first: baykit.js and deck.js import each other, and the world comes in by deck.js
+await import('./bays.js');                          // first: baykit.js and deck.js import each other, and the world comes in by deck.js
 const { buildStation } = await import('./station.js');
 const { readRegion, regionFrustum, mayCover, MARGIN, CUT, reach, cutTransmission, cutting } = await import('./transmission.js');
 const { warpUniforms } = await import('./warp.js');

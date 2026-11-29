@@ -517,7 +517,7 @@ async function warp(page) {
       for (let i = 0; i < 4; i += 1) {
         k += 1;
         camera.position.copy(walker.position);
-        camera.position.x += (k % 5) * 0.01;      // a step aside, so the pass is drawn again
+        camera.position.x += (k % 5) * 0.01;        // a step aside, so the pass is drawn again
         camera.updateMatrix();
         camera.updateMatrixWorld(true);
         gl.finish();
@@ -602,7 +602,7 @@ async function debug(page) {
 }
 
 export default async (ctx) => {
-  ctx.page.setDefaultTimeout(5000);                // every long wait here names its own; the rig's optional clicks give up soon
+  ctx.page.setDefaultTimeout(5000);                 // every long wait here names its own; the rig's optional clicks give up soon
   mkdirSync(OUT, { recursive: true });
   await berthAll(ctx.page, [...new Set([...JOBS.map((job) => job.ship), ...EXTRA].filter(Boolean))]);
   const failed = [];
