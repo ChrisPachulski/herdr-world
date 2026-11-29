@@ -199,24 +199,30 @@ function questionPanel(info) {
 // The projection over a berth, in the berth's own coordinates (its +z toward the plaza): the
 // panel at (x, y, z), its emitter on the floor at `foot`, two fine lines from the emitter to the
 // panel's lower corners, and a beacon on a post at `beacon` whose beam reaches the roof.
+// The light of it, which writes no depth (the panel, its glows and lines, the beacon's beam), is
+// in two groups of its own, given back for the gallery's glass to draw into its probes.
 function hologram(parent, info, x, y, z, foot, beacon, roof, pulses) {
-  sign(parent, HOLO.w, HOLO.h, questionPanel(info), { x, y, z, ppm: 130, transparent: true, fog: false, double: true });
-  glow(parent, T.holo, 12, x, y, z - 0.4, 0.25);
+  const light = new THREE.Group();
+  const beam = new THREE.Group();
+  parent.add(light, beam);
+  sign(light, HOLO.w, HOLO.h, questionPanel(info), { x, y, z, ppm: 130, transparent: true, fog: false, double: true });
+  glow(light, T.holo, 12, x, y, z - 0.4, 0.25);
   cyl(parent, 0.45, 0.55, 0.22, std(T.dark), foot[0], 0.11, foot[1], 12);
   cyl(parent, 0.3, 0.3, 0.06, basic(T.holo, { fog: false }), foot[0], 0.25, foot[1], 12, false);
-  glow(parent, T.holo, 2.2, foot[0], 0.4, foot[1], 0.9);
+  glow(light, T.holo, 2.2, foot[0], 0.4, foot[1], 0.9);
   const from = new THREE.Vector3(foot[0], 0.3, foot[1]);
   const low = y - HOLO.h / 2;
-  parent.add(new THREE.LineSegments(
+  light.add(new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints([from, new THREE.Vector3(x - HOLO.w / 2, low, z), from, new THREE.Vector3(x + HOLO.w / 2, low, z)]),
     new THREE.LineBasicMaterial({ color: T.holo, transparent: true, opacity: 0.4, fog: false }),
   ));
   const [bx, bz] = beacon;
   cyl(parent, 0.08, 0.1, 4.2, std(T.dark), bx, 2.1, bz, 8);
   ball(parent, 0.28, basic(T.alert, { fog: false }), bx, 4.4, bz, 12, 8, false);
-  cyl(parent, 0.1, 0.1, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.3, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
-  cyl(parent, 0.5, 0.5, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.06, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
-  pulses.push({ sprite: glow(parent, T.alert, 9, bx, 4.4, bz + 0.2, 1), size: 9, rate: info.stale ? 7 : 3 });
+  cyl(beam, 0.1, 0.1, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.3, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
+  cyl(beam, 0.5, 0.5, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.06, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
+  pulses.push({ sprite: glow(beam, T.alert, 9, bx, 4.4, bz + 0.2, 1), size: 9, rate: info.stale ? 7 : 3 });
+  return [{ root: light, solid: true }, { root: beam }];
 }
 
 // A berth's sign: the space berthed with the ship, the ship's name, and a lamp for each of the
@@ -319,6 +325,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   let entries = [];
   let spaces = [];
   let pulses = [];
+  let holograms = [];                               // the light of each projection over a berth, for the gallery's glass (mirror.js)
   let wedgeLive = null;                             // the machines' boards and strips
   const aside = new Set();                          // ships whose berth's question stands aside while they rise off it or settle on it
   let liveKey = '';
@@ -587,7 +594,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
 
   // Each berth's sign and projection, and each machine's board.
   function draw(now) {
-    const out = { entries: [], spaces: [], pulses: [] };
+    const out = { entries: [], spaces: [], pulses: [], holograms: [] };
     for (const ship of ships.values()) {
       if (ship.live) {
         release(ship.live);
@@ -644,7 +651,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       holo.visible = !aside.has(ship.key);
       live.add(holo);
       ship.holo = holo;
-      hologram(holo, {
+      out.holograms.push(...hologram(holo, {
         stale: now - first.agent.since > STALE,
         waited: waitedLine(first.agent, now),
         name: nameOf(first.agent),
@@ -653,7 +660,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
         question: dialog ? dialog.question || 'Open it to read its screen.' : 'Reading its screen…',
         options: dialog ? (dialog.options.length ? dialog.options : (dialog.choices ?? []).map((choice) => ({ key: choice.on ? '›' : '', label: choice.label }))) : [],
         more: waiting.length - 1,
-      }, mid, HOLO.y, holoZ, foot, beacon, HIGH - berth.y, out.pulses);
+      }, mid, HOLO.y, holoZ, foot, beacon, HIGH - berth.y, out.pulses));
       ship.anchor.updateMatrixWorld(true);
       first.holo = true;
       first.sign = {
@@ -690,6 +697,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     entries = out.entries;
     spaces = out.spaces;
     pulses = out.pulses;
+    holograms = out.holograms;
   }
 
   function refresh(now) {
@@ -764,6 +772,13 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
         refresh(Date.now());
       }
       for (const pulse of pulses) pulse.sprite.scale.setScalar(pulse.size * (1 + 0.22 * Math.sin(seconds * pulse.rate)));
+    },
+    // The projections' light over the berths, as groups that write no depth: the gallery's glass
+    // draws them into its probes, their solid parts with depth (mirror.js mirrorHolograms).
+    // Only those standing: a berth's projection steps aside (hidden) while its ship rises off it or
+    // settles on it, and the glass must not reflect what is not there.
+    holograms() {
+      return holograms.filter((unit) => { for (let at = unit.root; at; at = at.parent) if (!at.visible) return false; return true; });
     },
     entries() {
       return entries;
