@@ -170,11 +170,15 @@ test('Enterprise arriving shuttle crosses the open stern and clears out before d
   assert.ok(escort.visible && escort.position.z > 13.65);
   enterprise.interior.flight.hangar(parts, 0.8, { state: 'lifting', progress: 1 });
   const liftExit = escort.position.clone();
-  enterprise.interior.flight.hangar(parts, 0.8, { state: 'outbound', progress: 0, clearance: 40 });
-  assert.ok(escort.position.distanceTo(liftExit) < 0.001);
-  enterprise.interior.flight.hangar(parts, 0.8, { state: 'outbound', progress: 0, clearance: 24 });
+  // In the hall it holds off the bow, inside the hull's hangar bounds; out past the mouth it banks away.
+  for (const clearance of [40, 24, 0]) {
+    enterprise.interior.flight.hangar(parts, 0.8, { state: 'outbound', progress: 0, clearance });
+    assert.ok(escort.visible && escort.position.distanceTo(liftExit) < 0.001);
+  }
+  assert.ok(liftExit.z < enterprise.interior.flight.hangarBounds.fore);
+  enterprise.interior.flight.hangar(parts, 0.8, { state: 'outbound', progress: 0, clearance: -16 });
   assert.ok(escort.visible && escort.position.x > liftExit.x && escort.position.z > liftExit.z);
-  enterprise.interior.flight.hangar(parts, 0.8, { state: 'outbound', progress: 0, clearance: -5 });
+  enterprise.interior.flight.hangar(parts, 0.8, { state: 'outbound', progress: 0, clearance: -40 });
   assert.equal(escort.visible, false);
   enterprise.interior.flight.burn(parts, 0);
   assert.equal(escort.visible, false);

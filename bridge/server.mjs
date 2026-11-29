@@ -14,7 +14,8 @@
 // Every machine's spaces are berthed by the bridge on that machine, where one runs (`bridge`
 // in fleet.json). The other bridges read its pairings over ssh, the link Herdr itself uses,
 // and a ship picked for a new space on another machine's page is sent to it as a claim.
-// Where no such bridge answers, a bridge berths that machine's spaces by its own rule.
+// Where no such bridge answers, a bridge berths that machine's spaces by its own rule, and a
+// machine with no bridge of its own has its claims sent to the bridge that berths it instead.
 //
 // Environment: PORT (default 4180), HERDR_BIN (default "herdr"), HERDR_WORLD_FLEET (another
 // fleet file to read in place of fleet.json, for looking at ships that are not docked),
@@ -24,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { digest, topicOf, meterOf } from '../world/screen.js';
@@ -52,6 +53,7 @@ const SOURCES_EVERY = 60000;                        // ms between re-reads of th
 const METER_EVERY = 45000;                          // ms before an agent's status line is read again
 const METER_GAP = 2500;                             // ms between two such reads on one machine
 const CALL_TIMEOUT = 10000;
+const POLL_TIMEOUT = 20000;                         // ms a machine's snapshot may take: a loaded Mac answers late, not never
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const ORIGINS = new Set([...HOSTS].map((host) => `http://${host}`));
@@ -138,6 +140,13 @@ const berthFile = path.join(keepDir, 'berths.json');
 // { name, seq, at, sig }. A label that is not the one kept here, nor Herdr's default, is the
 // owner's and is left alone (bridge/names.mjs).
 const nameFile = path.join(keepDir, 'names.json');
+// When each machine last answered, by id, so a machine that is not answering when the bridge
+// starts is still shown with the time it was last seen.
+const seenFile = path.join(keepDir, 'seen.json');
+for (const [id, at] of Object.entries(readJsonOr(seenFile, {}))) {
+  const machine = fleet.find((item) => item.id === id);
+  if (machine && Number.isFinite(at)) machine.lastSeen = at;
+}
 const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone } }
 // The fleet's ships, one pool for every machine. A fleet file written before the pool held a
 // list of ships under each machine; those lists together are the pool.
@@ -373,6 +382,40 @@ export function berthFor(ship, held, slots, sizes, want = null) {
 // read lately) outranks one berthed here by rule, and between equals the one listed first in
 // the fleet file keeps the ship. Every bridge applies the same rule, so all of them settle on
 // the same ships. With `except` null, `taken` is every ship any space holds.
+// The ships a machine's kept pairings hold: those of its spaces that have not gone. A machine
+// that is not answering is drawn with exactly these (darkSpaces), so a ship is never both
+// held and in the stores, nor drawn in two bays.
+export function holds(kept = {}) {
+  return Object.values(kept).filter((entry) => entry?.ship && !entry.gone).map((entry) => entry.ship);
+}
+
+// The spaces of a machine that is not answering, as the page is told of them: every space its
+// kept pairings hold a ship for, on the berth and with the sky kept, named as it was last seen
+// (`seen`, the workspaces of its last good answer, may be empty after a restart), with no
+// sessions, since what they are doing now is not known. In the order last seen, then kept.
+export function darkSpaces(seen, kept = {}) {
+  const order = (id) => {
+    const at = seen.findIndex((workspace) => workspace.id === id);
+    return at < 0 ? seen.length : at;
+  };
+  return Object.entries(kept)
+    .filter(([, entry]) => entry?.ship && !entry.gone)
+    .map(([id, entry], i) => ({ id, i, entry, was: seen.find((workspace) => workspace.id === id) }))
+    .sort((a, b) => order(a.id) - order(b.id) || a.i - b.i)
+    .map(({ id, entry, was }) => ({
+      id,
+      label: was?.label ?? entry.label ?? id,
+      shells: 0,
+      latest: null,
+      agents: [],
+      ship: entry.ship,
+      slot: Number.isInteger(entry.slot) ? entry.slot : null,
+      system: entry.system ?? was?.system ?? (entry.label ?? id),
+      custom: was?.custom ?? null,
+      dark: true,
+    }));
+}
+
 function heldElsewhere(except) {
   const taken = new Set();
   const yieldTo = new Set();
@@ -383,10 +426,9 @@ function heldElsewhere(except) {
   for (const [id, kept] of Object.entries(berths)) {
     if (id === except) continue;
     const machine = fleet.find((item) => item.id === id);
-    for (const entry of Object.values(kept)) {
-      if (!entry?.ship || entry.gone) continue;
-      taken.add(entry.ship);
-      if (outranks(machine)) yieldTo.add(entry.ship);
+    for (const ship of holds(kept)) {
+      taken.add(ship);
+      if (outranks(machine)) yieldTo.add(ship);
     }
   }
   for (const [ship, machine] of claims) {
@@ -426,8 +468,16 @@ export function adopt(kept, told, ids, ships, held = {}) {
   }
 }
 
-// Give the ships other bridges have claimed for new spaces on this machine. A claim is
-// { workspace, ship, slot, at }, `slot` the berth the other bridge chose. One is taken
+// Of the claims left here, those for one machine this bridge berths. A claim names the machine
+// its space is on, or names none and is for this bridge's own machine (`local`), as a claim
+// from the bridge of a machine that has one always is. A machine with no bridge of its own
+// has its claims sent to the bridge that berths it, so they arrive here naming it.
+export function claimsFor(claims, id, local) {
+  return claims.filter((claim) => (claim.machine ?? (local ? id : null)) === id);
+}
+
+// Give the ships other bridges have claimed for new spaces on a machine. A claim is
+// { workspace, ship, slot, at, machine? }, `slot` the berth the other bridge chose. One is taken
 // when its space is here, the ship is in the fleet and no other space here holds it; it
 // keeps the berth it was claimed with if no other ship here stands there, and is given one
 // by pair() if not. One is dropped when it is taken, refused, or has waited longer than
@@ -444,13 +494,15 @@ export function applyClaims(kept, claims, ids, ships, now = Date.now()) {
   });
 }
 
-// The claims other bridges have left here, each in a file of its own.
+// The claims other bridges have left here, each in a file of its own. A claim for a machine
+// with no bridge of its own is filed as machine--workspace, which no workspace id can be.
 function readClaims() {
   try {
     return readdirSync(claimDir).filter((name) => name.endsWith('.json')).flatMap((name) => {
       try {
         const claim = JSON.parse(readFileSync(path.join(claimDir, name), 'utf8'));
-        return ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
+        const named = claim.machine === undefined || (typeof claim.machine === 'string' && ID.test(claim.machine));
+        return named && ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
       } catch {
         return [];
       }
@@ -618,7 +670,7 @@ function deputyFor(machine) {
 async function readTold(machine) {
   machine.telling = true;
   try {
-    const read = JSON.parse(await ssh(machine.source.target, 'cat ~/.config/herdr-world/berths.json'));
+    const read = JSON.parse(await ssh(machine.source.target, 'cat ~/.config/herdr-world/berths.json', POLL_TIMEOUT));
     const was = told.get(machine.id);
     told.set(machine.id, { at: Date.now(), kept: read[machine.id] ?? {}, all: read });
     if (!was) console.log(`reading ${machine.id}'s pairings from its own bridge`);
@@ -633,17 +685,22 @@ async function readTold(machine) {
   publish();
 }
 
-// Ask another machine's bridge to berth a new space there with the ship the owner picked,
-// on the berth this bridge chose for it.
+// Ask the bridge that berths another machine to berth a new space there with the ship the owner
+// picked, on the berth this bridge chose for it: the machine's own bridge, or for a machine
+// with none, the deputy whose pairings this bridge shows for it.
 async function sendClaim(machine, workspace, ship, slot) {
-  if (!ownBridge(machine) || !ID.test(workspace) || !ID.test(ship)) return;
+  const keeper = ownBridge(machine) ? machine : deputyFor(machine);
+  if (!keeper || !ID.test(machine.id) || !ID.test(workspace) || !ID.test(ship)) return;
+  const through = keeper === machine ? null : machine.id;
   claimed.set(`${machine.id}/${workspace}`, { ship, at: Date.now() });
-  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now() });
+  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now(), ...(through && { machine: through }) });
+  const file = through ? `${through}--${workspace}` : workspace;
+  const whose = through ? `${keeper.id}'s bridge, which berths it` : `${machine.id}'s own bridge`;
   try {
-    await ssh(machine.source.target, `mkdir -p ~/.config/herdr-world/claims && printf '%s\n' '${body}' > ~/.config/herdr-world/claims/${workspace}.json`);
-    console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${machine.id}'s own bridge`);
+    await ssh(keeper.source.target, `mkdir -p ~/.config/herdr-world/claims && printf '%s\n' '${body}' > ~/.config/herdr-world/claims/${file}.json`);
+    console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${whose}`);
   } catch (error) {
-    console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with its own bridge, so it may berth that space elsewhere: ${error.message}`);
+    console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with ${whose}, so it may berth that space elsewhere: ${error.message}`);
   }
   machine.nextTold = Date.now() + 5000;
 }
@@ -653,8 +710,9 @@ function berth(machine) {
   const kept = (berths[machine.id] ??= Object.create(null));
   const before = JSON.stringify(kept);
   const ids = machine.workspaces.map((workspace) => workspace.id);
-  if (machine.source.kind === 'local') {
-    for (const { claim, done } of applyClaims(kept, readClaims(), ids, POOL)) {
+  const local = machine.source.kind === 'local';
+  if (local || (machine.bridge !== true && !deputyFor(machine))) {
+    for (const { claim, done } of applyClaims(kept, claimsFor(readClaims(), machine.id, local), ids, POOL)) {
       if (done === 'waiting') continue;
       if (done !== 'expired') console.log(`${done === 'taken' ? 'took' : 'refused'} a claim of ${claim.ship} for ${machine.id}/${claim.workspace}`);
       try {
@@ -664,18 +722,35 @@ function berth(machine) {
       }
     }
   }
+  // A claim for a machine this bridge does not berth is never applied here; it is cleared
+  // once it is twice as old as any claim is kept waiting.
+  if (local) {
+    for (const claim of readClaims()) {
+      if (Date.now() - claim.at <= 2 * CLAIM_LIFE) continue;
+      try {
+        unlinkSync(path.join(claimDir, claim.file));
+      } catch {
+        // Gone already.
+      }
+    }
+  }
   const theirs = told.get(machine.id);
-  if (ownBridge(machine) && isFresh(theirs)) {
+  const heldFor = (told) => {
     const held = {};
     for (const [key, claim] of claimed) {
       const [owner, id] = key.split('/');
       if (owner !== machine.id) continue;
-      if (Date.now() - claim.at > CLAIM_LIFE || theirs.kept[id]?.ship === claim.ship) claimed.delete(key);
+      if (Date.now() - claim.at > CLAIM_LIFE || told[id]?.ship === claim.ship) claimed.delete(key);
       else held[id] = claim.ship;
     }
-    adopt(kept, theirs.kept, ids, POOL, held);
-  } else if (deputyFor(machine)) {
-    adopt(kept, told.get(deputyFor(machine).id).all?.[machine.id] ?? {}, ids, POOL);
+    return held;
+  };
+  const deputy = deputyFor(machine);
+  if (ownBridge(machine) && isFresh(theirs)) {
+    adopt(kept, theirs.kept, ids, POOL, heldFor(theirs.kept));
+  } else if (deputy) {
+    const said = told.get(deputy.id).all?.[machine.id] ?? {};
+    adopt(kept, said, ids, POOL, heldFor(said));
   }
   const { taken, yieldTo } = heldElsewhere(machine.id);
   pair(POOL, machine.workspaces, kept, KNOWN, { taken, yieldTo, slots: bayOf(machine), sizes: SIZES }).forEach((ship, i) => {
@@ -696,10 +771,30 @@ function berth(machine) {
   save();
 }
 
+// Write one of the bridge's own files whole: into a file beside it, then moved over it, so
+// another bridge reading it over ssh never finds it half written.
+function keepFile(file, text) {
+  const part = `${file}.${process.pid}.part`;
+  writeFileSync(part, text);
+  renameSync(part, file);
+}
+
+// Keep when each machine last answered, at most every SEEN_EVERY ms while it answers.
+const SEEN_EVERY = 60000;
+function saveSeen(machine, now) {
+  machine.seenSaved = now;
+  try {
+    mkdirSync(keepDir, { recursive: true });
+    keepFile(seenFile, `${JSON.stringify(Object.fromEntries(fleet.filter((item) => Number.isFinite(item.lastSeen)).map((item) => [item.id, item.lastSeen])), null, 2)}\n`);
+  } catch (error) {
+    console.error(`could not save ${seenFile}: ${error.message}`);
+  }
+}
+
 function save() {
   try {
     mkdirSync(path.dirname(berthFile), { recursive: true });
-    writeFileSync(berthFile, `${JSON.stringify(berths, null, 2)}\n`);
+    keepFile(berthFile, `${JSON.stringify(berths, null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${berthFile}: ${error.message}`);
   }
@@ -777,18 +872,22 @@ export function parseDialog(screen) {
   return { question, options: found, choices: [], context, tail };
 }
 
-// One workspace's agents in the order of Herdr's tab bar, each with the tab it is in, and
-// the pane of the one whose state changed last. Herdr numbers every state change on a
-// machine, so the highest number belongs to the session that was worked in last. A tab's
-// place in Herdr's list is its place in the tab bar, and a tab nobody has named is
-// labelled with that place.
+// One workspace's agents in the order of Herdr's tab bar, each with the tab it is in (and
+// whether other agents share it), the label on its pane if it has one, and the pane of the
+// one whose state changed last. Herdr numbers every state change on a machine, so the
+// highest number belongs to the session that was worked in last. A tab's place in Herdr's
+// list is its place in the tab bar, and a tab nobody has named is labelled with that place.
 export function sessions(snapshot, workspaceId) {
   const tabs = (snapshot.tabs ?? []).filter((tab) => tab.workspace_id === workspaceId);
-  const list = snapshot.agents
-    .filter((agent) => agent.workspace_id === workspaceId)
+  const here = snapshot.agents.filter((agent) => agent.workspace_id === workspaceId);
+  const list = here
     .map((agent, i) => ({ agent, i, at: tabs.findIndex((tab) => tab.tab_id === agent.tab_id) }))
     .sort((a, b) => (a.at < 0 ? tabs.length : a.at) - (b.at < 0 ? tabs.length : b.at) || a.i - b.i)
-    .map(({ agent, at }) => ({ agent, tab: at < 0 ? null : { id: tabs[at].tab_id, place: at + 1, label: tabs[at].label || String(at + 1), named: !!tabs[at].label && tabs[at].label !== String(at + 1) } }));
+    .map(({ agent, at }) => ({
+      agent,
+      label: (snapshot.panes ?? []).find((pane) => pane.pane_id === agent.pane_id)?.label || null,
+      tab: at < 0 ? null : { id: tabs[at].tab_id, place: at + 1, label: tabs[at].label || String(at + 1), named: !!tabs[at].label && tabs[at].label !== String(at + 1), shared: here.filter((other) => other.tab_id === tabs[at].tab_id).length > 1 },
+    }));
   const last = list.reduce((best, item) => (!best || (item.agent.state_change_seq ?? 0) > (best.agent.state_change_seq ?? 0) ? item : best), null);
   return { list, latest: last ? last.agent.pane_id : null };
 }
@@ -842,7 +941,7 @@ async function readDialog(machine, agent, seq) {
 
 // One agent as the page is told about it. `fresh` is true on the first look at a machine,
 // when how long an agent has been in its state can only be a floor.
-function entryOf(machine, snapshot, agent, tab, now, fresh) {
+function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
   const key = `${machine.id}/${agent.pane_id}`;
   const was = held.get(key);
   if (!was) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: fresh });
@@ -854,6 +953,7 @@ function entryOf(machine, snapshot, agent, tab, now, fresh) {
     name: agent.name || null,
     kind: agent.agent || 'agent',
     title: agent.terminal_title_stripped || '',
+    label,
     status: agent.agent_status,
     folder: home(agent.cwd),
     focused: !!agent.focused,
@@ -882,18 +982,25 @@ function entryOf(machine, snapshot, agent, tab, now, fresh) {
 // answers a snapshot with nothing ("Unexpected end of JSON input") or not in time; on 2026-11-27,
 // with the Mac's load past 100, that came every few minutes for 11 to 88 s at a time. Each bad
 // answer emptied the machine of its spaces, and anyone in orbit round one was told it was gone.
-// Past FLAKE ms without a good answer the machine goes offline as before.
+// On 2026-11-28, at load 44 to 78, machines that answered a read in 3.7 s were still counted
+// offline. So a machine that answered stays as it was, its last good picture standing, until it
+// has failed MISSES reads in a row and FLAKE ms have passed since it last answered: a slow
+// machine is not an offline one. Then it goes offline. Its spaces stay, with no sessions, for
+// darkSpaces to draw dark in its bay; `misses` counts the reads in a row that failed.
 export const FLAKE = 60000;
+export const MISSES = 3;
 export function failed(machine, error, now, rate) {
-  if (machine.online && now - (machine.lastSeen ?? 0) < FLAKE) return { nextPoll: now + (machine.source?.kind === 'local' ? rate.local : rate.remote) };
-  return { online: false, error, workspaces: [], nextPoll: now + rate.retry };
+  const misses = (machine.misses ?? 0) + 1;
+  if (machine.online && (misses < MISSES || now - (machine.lastSeen ?? 0) < FLAKE)) return { misses, nextPoll: now + (machine.source?.kind === 'local' ? rate.local : rate.remote) };
+  const workspaces = (machine.workspaces ?? []).map((workspace) => ({ ...workspace, agents: [], latest: null }));
+  return { online: false, error, misses, workspaces, nextPoll: now + rate.retry };
 }
 
 async function poll(machine) {
   machine.busy = true;
   const now = Date.now();
   try {
-    const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine))).result.snapshot;
+    const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
     const fresh = !machine.polled;
     machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
       const { list, latest } = sessions(snapshot, workspace.workspace_id);
@@ -903,7 +1010,7 @@ async function poll(machine) {
         shells: snapshot.panes.filter((pane) => pane.workspace_id === workspace.workspace_id && !pane.agent).length,
         folder: snapshot.panes.find((pane) => pane.workspace_id === workspace.workspace_id && pane.cwd)?.cwd ?? '',
         latest: latest ? `${machine.id}/${latest}` : null,
-        agents: list.map(({ agent, tab }) => entryOf(machine, snapshot, agent, tab, now, fresh)),
+        agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh)),
       };
     });
     berth(machine);
@@ -913,10 +1020,17 @@ async function poll(machine) {
     machine.online = true;
     machine.polled = true;
     machine.lastSeen = now;
+    machine.misses = 0;
     machine.error = null;
+    if (now - (machine.seenSaved ?? 0) > SEEN_EVERY) saveSeen(machine, now);
     machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
   } catch (error) {
+    const was = machine.online;
     Object.assign(machine, failed(machine, reason(error), now, pace()));
+    if (was && !machine.online) {
+      console.error(`WARNING: ${machine.id} has not answered ${machine.misses} reads in a row since ${new Date(machine.lastSeen ?? now).toISOString()}; its ships stand dark until it does: ${machine.error}`);
+      saveSeen(machine, now);
+    }
   }
   machine.busy = false;
   publish();
@@ -1037,9 +1151,10 @@ async function startSpace(res, body) {
   send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked' });
 }
 
-// Rename a space (its Herdr workspace) or a session (the Herdr tab it is in). A space keeps
-// its ship and its sky through a rename, since both are kept by the workspace's id. A tab
-// keeps its name for as long as it is there, whatever the agent in it calls itself.
+// Rename a space (its Herdr workspace) or a session (the Herdr tab it is in, or its pane when
+// other sessions share the tab). A space keeps its ship and its sky through a rename, since
+// both are kept by the workspace's id. A tab or pane keeps its name for as long as it is
+// there, whatever the agent in it calls itself.
 async function rename(res, body) {
   const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
   // A blank name hands the name back: Herdr's default goes back on, and the namer names it again.
@@ -1060,7 +1175,8 @@ async function rename(res, body) {
     return;
   }
   const fallback = space ? spaceName(space.folder) || space.id : '';
-  const args = space ? ['workspace', 'rename', space.id, name || fallback] : ['tab', 'rename', agent.tab.id, name];
+  const byPane = !space && agent.tab.shared;
+  const args = space ? ['workspace', 'rename', space.id, name || fallback] : byPane ? ['pane', 'rename', agent.pane, ...(blank ? ['--clear'] : [name])] : ['tab', 'rename', agent.tab.id, name];
   try {
     await run(args, label(machine), 20000);
   } catch (error) {
@@ -1068,7 +1184,7 @@ async function rename(res, body) {
     return;
   }
   if (blank) {
-    given.delete(space ? `${machine.id}/space/${space.id}` : `${machine.id}/tab/${agent.tab.id}`);
+    given.delete(space ? `${machine.id}/space/${space.id}` : byPane ? `${machine.id}/pane/${agent.pane}` : `${machine.id}/tab/${agent.tab.id}`);
     saveNames();
   }
   console.log(`${blank ? 'handed back the name of' : 'renamed'} ${space ? `the space ${machine.id}/${space.id}` : `the session at ${machine.id}/${agent.pane}`}${blank ? '' : ` (${name.length} characters)`}`);
@@ -1117,7 +1233,8 @@ function picture() {
       lastSeen: machine.lastSeen,
       error: machine.error,
       berthedBy: machine.source.kind === 'local' ? 'this bridge' : ownBridge(machine) && isFresh(told.get(machine.id)) ? 'its own bridge' : deputyFor(machine) ? `${deputyFor(machine).id}'s bridge, by rule` : 'this bridge, by rule',
-      workspaces: machine.workspaces.map(({ folder, ...workspace }) => ({
+      // A machine that is not answering keeps its spaces in its bay, dark, with no sessions.
+      workspaces: (machine.online ? machine.workspaces : darkSpaces(machine.workspaces, berths[machine.id]).map((workspace) => ({ ...workspace, custom: workspace.custom ?? config.systems?.[`${machine.id}/${workspace.system}`] ?? null }))).map(({ folder, ...workspace }) => ({
         ...workspace,
         agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: agent.status === 'blocked' ? dialogs.get(agent.key)?.dialog ?? agent.dialog : null })),
       })),
@@ -1436,7 +1553,7 @@ const nameOnly = process.env.HERDR_WORLD_NAMES_ONLY ? new Set(process.env.HERDR_
 function saveNames() {
   try {
     mkdirSync(path.dirname(nameFile), { recursive: true });
-    writeFileSync(nameFile, `${JSON.stringify(Object.fromEntries(given), null, 2)}\n`);
+    keepFile(nameFile, `${JSON.stringify(Object.fromEntries(given), null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${nameFile}: ${error.message}`);
   }
@@ -1453,9 +1570,18 @@ function namesHere(machine) {
   return first?.source.kind === 'local';
 }
 
-// What a session goes by on the page: its tab's name, else the agent's own title.
+// What a session goes by on the page: its pane's label, else its tab's name (unless the tab
+// is shared), else the agent's own title.
 function shownName(agent) {
-  return (agent.tab && !defaultTab(agent.tab.label) && agent.tab.label) || agent.title || '';
+  return agent.label || (agent.tab && !agent.tab.shared && !defaultTab(agent.tab.label) && agent.tab.label) || agent.title || '';
+}
+
+// The sessions a name must differ from: a tab's, those of the other tabs; a pane's, its
+// tab-mates first and then those of the other tabs. `mates` is the tab-mates alone.
+function neighbours(workspace, agent, byPane) {
+  const mates = byPane ? workspace.agents.filter((item) => item.pane !== agent.pane && item.tab?.id === agent.tab?.id) : [];
+  const rest = workspace.agents.filter((item) => item.tab?.id !== agent.tab?.id);
+  return { mates: mates.map(shownName).filter(Boolean), others: [...mates, ...rest].map(shownName).filter(Boolean) };
 }
 
 // The next thing to name: a session that is due, else a space. Null when nothing is.
@@ -1466,11 +1592,19 @@ function nextToName(now) {
       if (nameOnly && !nameOnly.has(`${machine.id}/${workspace.id}`)) continue;
       const seen = new Set();
       for (const agent of workspace.agents) {
-        if (!agent.tab?.id || seen.has(agent.tab.id)) continue;
-        seen.add(agent.tab.id);
-        const key = `${machine.id}/tab/${agent.tab.id}`;
-        const entry = given.get(key);
-        if (mayName(agent.tab.label, entry?.name, defaultTab(agent.tab.label)) && due(entry, agent, now)) return { kind: 'session', machine, workspace, agent, key };
+        if (!agent.tab?.id) continue;
+        if (!seen.has(agent.tab.id)) {
+          seen.add(agent.tab.id);
+          const key = `${machine.id}/tab/${agent.tab.id}`;
+          const entry = given.get(key);
+          if (mayName(agent.tab.label, entry?.name, defaultTab(agent.tab.label)) && due(entry, agent, now)) return { kind: 'session', machine, workspace, agent, key };
+        }
+        // Sessions that share a tab cannot be told apart by it: each is named by its pane.
+        if (agent.tab.shared) {
+          const key = `${machine.id}/pane/${agent.pane}`;
+          const entry = given.get(key);
+          if (mayName(agent.label, entry?.name, !agent.label) && due(entry, agent, now)) return { kind: 'pane', machine, workspace, agent, key };
+        }
       }
     }
   }
@@ -1491,9 +1625,9 @@ function nextToName(now) {
   return null;
 }
 
-// Forget names for tabs and spaces a machine no longer has.
+// Forget names for tabs, panes and spaces a machine no longer has.
 function pruneNames(machine) {
-  const here = new Set(machine.workspaces.flatMap((workspace) => [`${machine.id}/space/${workspace.id}`, ...workspace.agents.filter((agent) => agent.tab?.id).map((agent) => `${machine.id}/tab/${agent.tab.id}`)]));
+  const here = new Set(machine.workspaces.flatMap((workspace) => [`${machine.id}/space/${workspace.id}`, ...workspace.agents.filter((agent) => agent.tab?.id).map((agent) => `${machine.id}/tab/${agent.tab.id}`), ...workspace.agents.map((agent) => `${machine.id}/pane/${agent.pane}`)]));
   let changed = false;
   for (const key of given.keys()) {
     if (key.startsWith(`${machine.id}/`) && !here.has(key)) {
@@ -1504,13 +1638,17 @@ function pruneNames(machine) {
   if (changed) saveNames();
 }
 
-// The label a session's tab or a space carries now, as the last poll saw it.
+// The label a session's tab or pane, or a space, carries now, as the last poll saw it.
 function labelNow(job) {
   const workspace = job.machine.workspaces.find((item) => item.id === job.workspace.id);
   if (!workspace) return null;
   if (job.kind === 'space') return { label: workspace.label, isDefault: defaultSpace(workspace.label, workspace.folder), workspace };
+  if (job.kind === 'pane') {
+    const agent = workspace.agents.find((item) => item.pane === job.agent.pane);
+    return agent ? { label: agent.label ?? '', isDefault: !agent.label, workspace, agent } : null;
+  }
   const agent = workspace.agents.find((item) => item.tab?.id === job.agent.tab.id);
-  return agent ? { label: agent.tab.label, isDefault: defaultTab(agent.tab.label), workspace } : null;
+  return agent ? { label: agent.tab.label, isDefault: defaultTab(agent.tab.label), workspace, agent } : null;
 }
 
 async function nameNext() {
@@ -1527,10 +1665,11 @@ async function nameNext() {
   const looked = (name) => given.set(job.key, { name, seq: job.agent?.seq ?? null, at: Date.now(), sig: job.sig ?? null });
   try {
     let prompt;
-    if (job.kind === 'session') {
+    if (job.kind !== 'space') {
       const screen = await run(['agent', 'read', job.agent.pane, '--source', 'recent', '--lines', '200'], label(job.machine));
-      const others = job.workspace.agents.filter((agent) => agent.tab?.id !== job.agent.tab.id).map(shownName).filter(Boolean);
-      prompt = sessionPrompt({ folder: job.agent.folder, title: job.agent.title, others, current: entry?.name ?? '', screen: screenText(screen) });
+      const { mates, others } = neighbours(job.workspace, job.agent, job.kind === 'pane');
+      const tab = job.agent.tab.named ? job.agent.tab.label : '';
+      prompt = sessionPrompt({ folder: job.agent.folder, title: job.agent.title, others, current: entry?.name ?? '', screen: screenText(screen), mates, tab });
     } else {
       const others = job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label);
       prompt = spacePrompt({ folder: home(job.workspace.folder), sessions: job.names, others, current: entry?.name ?? '' });
@@ -1540,14 +1679,14 @@ async function nameNext() {
     // An answer that is no name (four words, say) is asked for once more, with the reason.
     if (!reply && said.trim()) reply = tidyName(await askModel(`${prompt}\n\nYour answer "${said.trim().split('\n').pop().slice(0, 60)}" is not two or three words of letters and digits. Answer again.`));
     const now2 = labelNow(job);
-    const others = job.kind === 'space' ? job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label) : (now2?.workspace.agents ?? []).filter((agent) => agent.tab?.id !== job.agent.tab.id).map(shownName);
+    const others = job.kind === 'space' ? job.machine.workspaces.filter((workspace) => workspace.id !== job.workspace.id).map((workspace) => workspace.label) : now2 ? neighbours(now2.workspace, now2.agent, job.kind === 'pane').others : [];
     const clash = others.some((other) => other.toLowerCase() === reply.toLowerCase());
     if (!now2 || !mayName(now2.label, entry?.name, now2.isDefault)) {
       // Renamed by the owner, or gone, while the model thought: leave it.
     } else if (!reply || reply === 'NONE' || reply === 'KEEP' || clash || reply === now2.label) {
       looked(entry?.name ?? null);
     } else {
-      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, reply] : ['tab', 'rename', job.agent.tab.id, reply], label(job.machine), 20000);
+      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, reply] : job.kind === 'pane' ? ['pane', 'rename', job.agent.pane, reply] : ['tab', 'rename', job.agent.tab.id, reply], label(job.machine), 20000);
       looked(reply);
       console.log(`named ${where} (${reply.split(' ').length} words)`);
       job.machine.namedAt = Date.now();

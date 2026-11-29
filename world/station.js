@@ -7,7 +7,7 @@
 // Nothing stands where the hangar's ships fly out: they leave by the mouth, toward -z; all of
 // this lies the other way and to the sides. Everything moves by the clock.
 import { THREE, std, canvasTex } from '../storyboard/rig.js';
-import { NEAR, CZ, DOOR } from './bowl.js';
+import { NEAR, CZ, DOOR, DOCK_ARMS } from './bowl.js';
 import { TAU, seeded } from './heavens.js';
 import { softDot } from './sky.js';
 
@@ -17,7 +17,7 @@ const HUB = new THREE.Vector3(0, 118, BACK + 310);  // the habitat ring's hub
 const RING = { r: 175, tube: 12, spin: 150 };       // spin: seconds for one turn
 const WING = { from: 205, to: 480, wide: 74, gap: 6, panels: 4 };
 const TOWER = { r: 10, top: 132, z: BACK - 10 };
-const ARMS = [-1, 1].map((side) => ({ side, root: new THREE.Vector3(side * 74, 16, CZ + 24), tip: new THREE.Vector3(side * 280, 70, CZ + 70) }));
+const ARMS = DOCK_ARMS.map(({ side, root, tip }) => ({ side, root: new THREE.Vector3(...root), tip: new THREE.Vector3(...tip) }));
 
 // A hull's skin: plates with seams and rows of small windows; `lit` draws only the windows.
 function hull(lit, seed, rows = 5) {

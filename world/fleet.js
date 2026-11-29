@@ -13,12 +13,66 @@ import { glyphRow } from '../storyboard/looks/kit.js';
 import { SHIPS, buildShip } from './ships/index.js';
 import { T, FACE } from './deck.js';
 import { HIGH, RISE, HOLO, SIGN_H, SIGN_FOOT, CZ, ORDER, planBowl, signOf, holoOf, visitOf, frontOf, lookout, walkPlan, towWay, rectOf, at, carryOf, topsOf } from './bowl.js';
-import { RANK, STALE, LONG, known, nameOf, topicLine, waitedLine, clock } from './words.js';
+import { RANK, STALE, LONG, known, nameOf, topicLine, waitedLine, clock, darkLine } from './words.js';
+import { boardOf, NAME_BOARD } from './clutter.js';
 
 const SLIDE = 2.4;                                  // seconds the ships take to glide to new berths
 const SHIFT = 3.6;                                  // seconds, for one that changes tier and is lifted over the rest
 // A projection's ground, dark enough to read against the lights.
 const FILL = 'rgba(9,30,54,0.9)';
+const DIM = '#4A4F5A';                              // a dark machine's stripe and lights
+
+// A lamp put out: a copy of a material that gives light (drawn at full light, or glowing) at a
+// tenth of it, or the material itself when it gives none.
+function unlit(material) {
+  if (material.isMeshBasicMaterial || material.isLineBasicMaterial) {
+    const out = material.clone();
+    out.color.multiplyScalar(0.1);
+    if (material.blending === THREE.AdditiveBlending) out.opacity *= 0.1;
+    return out;
+  }
+  if (material.emissive && material.emissiveIntensity > 0 && (material.emissiveMap || material.emissive.getHex() !== 0)) {
+    const out = material.clone();
+    out.emissiveIntensity = 0;
+    return out;
+  }
+  return material;
+}
+
+// Put a ship's lights out, or on again: a ship whose machine is not answering stands dark on its
+// berth. Each material that gives light is swapped for an unlit copy, glows and lights are put
+// out, and on again puts back what was there.
+export function darken(craft, dark) {
+  if (!craft || !!craft.userData.dark === dark) return;
+  craft.userData.dark = dark;
+  craft.traverse((child) => {
+    if (child.isSprite || child.isLight) {
+      if (dark) {
+        child.userData.lit = child.isSprite ? child.visible : child.intensity;
+        if (child.isSprite) child.visible = false;
+        else child.intensity = 0;
+      } else if ('lit' in child.userData) {
+        if (child.isSprite) child.visible = child.userData.lit;
+        else child.intensity = child.userData.lit;
+        delete child.userData.lit;
+      }
+      return;
+    }
+    if (!child.isMesh && !child.isLineSegments && !child.isLine) return;
+    if (dark) {
+      const was = [].concat(child.material);
+      const now = was.map(unlit);
+      if (now.every((material, i) => material === was[i])) return;
+      child.userData.litMaterial = child.material;
+      child.material = Array.isArray(child.material) ? now : now[0];
+    } else if (child.userData.litMaterial) {
+      const was = [].concat(child.userData.litMaterial);
+      for (const material of [].concat(child.material)) if (!was.includes(material)) material.dispose();
+      child.material = child.userData.litMaterial;
+      delete child.userData.litMaterial;
+    }
+  });
+}
 
 function release(group) {
   group.traverse((child) => {
@@ -69,9 +123,7 @@ function hazardStrip(parent, width, x, y, z, turn) {
 // A machine's name board, hung from the roof behind its wedge, over its tallest ship.
 function nameBoard(parent, machine, count, w, h, x, y, z, turn) {
   const lit = machine.online;
-  const status = lit
-    ? `${count} SESSION${count === 1 ? '' : 'S'}`
-    : machine.source === 'none' ? 'NOT SET UP' : machine.lastSeen ? `NO SIGNAL  ·  LAST SEEN ${clock(machine.lastSeen)}` : 'NO SIGNAL';
+  const status = lit ? `${count} SESSION${count === 1 ? '' : 'S'}` : darkLine(machine);
   const board = new THREE.Group();
   board.position.set(x, y, z);
   board.rotation.y = turn;
@@ -178,10 +230,13 @@ function hologram(parent, info, x, y, z, foot, beacon, roof, pulses) {
 // or hangs on brackets from the terrace's edge before a terrace one, its lower edge at `low`. In
 // the berth's own coordinates, its face toward the plaza (+z). Gives back the face, for hud.js.
 function gateSign(parent, machine, berth, x, z, w, low, hung, tilt = 0) {
-  const sessions = berth.workspaces.flatMap((workspace) => workspace.agents);
+  // A machine that is not answering: its sign is dimmed, says so and when it was last seen,
+  // and lights no lamps, since what its sessions are doing is not known.
+  const dark = !machine.online;
+  const sessions = dark ? [] : berth.workspaces.flatMap((workspace) => workspace.agents);
   const worst = sessions.length ? sessions.map((agent) => known(agent.status)).sort((a, b) => RANK[a] - RANK[b])[0] : 'idle';
   const title = berth.workspaces.map((workspace) => workspace.label).join('  +  ').toUpperCase();
-  const under = `${berth.spec.name.toUpperCase()}${berth.tier ? '  ·  TERRACE' : ''}`;
+  const under = dark ? `${berth.spec.name.toUpperCase()}  ·  ${darkLine(machine)}` : `${berth.spec.name.toUpperCase()}${berth.tier ? '  ·  TERRACE' : ''}`;
   // The face leans back about its lower edge, on a plate turned with it.
   const plate = new THREE.Group();
   plate.position.set(x, low, z);
@@ -195,15 +250,15 @@ function gateSign(parent, machine, berth, x, z, w, low, hung, tilt = 0) {
     // A low plinth under it, as deep as it leans, with a light along its front.
     const deep = SIGN_H * Math.sin(tilt);
     box(parent, w + 0.5, SIGN_FOOT + 0.05, deep + 0.35, std('#1A1F26', { rough: 0.5, metal: 0.4 }), x, (SIGN_FOOT + 0.05) / 2, z - deep / 2 - 0.05, false);
-    box(parent, w + 0.5, 0.05, 0.05, basic(machine.accent, { fog: false }), x, SIGN_FOOT * 0.55, z + 0.14, false);
+    box(parent, w + 0.5, 0.05, 0.05, basic(dark ? DIM : machine.accent, { fog: false }), x, SIGN_FOOT * 0.55, z + 0.14, false);
   }
   return sign(plate, w, SIGN_H, (g, cw, ch) => {
     g.fillStyle = T.signBg;
     g.fillRect(0, 0, cw, ch);
-    g.fillStyle = T.visor[worst];
+    g.fillStyle = dark ? DIM : T.visor[worst];
     g.fillRect(0, 0, cw * 0.018, ch);
-    text(g, title, cw * 0.04, ch * 0.5, { font: fitFont(g, title, cw * 0.92, Math.round(ch * 0.42), FACE, 700, 4), color: '#FFFFFF', track: '4px' });
-    text(g, under, cw * 0.04, ch * 0.86, { font: fitFont(g, under, cw * 0.55, Math.round(ch * 0.24), FACE, 700, 3), color: machine.accent, track: '3px' });
+    text(g, title, cw * 0.04, ch * 0.5, { font: fitFont(g, title, cw * 0.92, Math.round(ch * 0.42), FACE, 700, 4), color: dark ? '#6A7280' : '#FFFFFF', track: '4px' });
+    text(g, under, cw * 0.04, ch * 0.86, { font: fitFont(g, under, dark ? cw * 0.92 : cw * 0.55, Math.round(ch * 0.24), FACE, 700, 3), color: dark ? '#8A93A0' : machine.accent, track: '3px' });
     // One lamp to a session, at the right, most pressing first.
     const lamps = sessions.map((agent) => known(agent.status)).sort((a, b) => RANK[a] - RANK[b]).slice(0, 14);
     lamps.forEach((status, i) => {
@@ -220,10 +275,10 @@ function gateSign(parent, machine, berth, x, z, w, low, hung, tilt = 0) {
   }, { x: 0, y: SIGN_H / 2, z: 0, ppm: 90, fog: false });
 }
 
-// The ships a machine's spaces hold, in berth order.
-function wanted(machine) {
+// The ships a machine's spaces hold, in berth order: ship id -> berth. A machine that is not
+// answering is sent with the spaces it held when last seen, and its ships stay on their berths.
+export function wanted(machine) {
   const out = new Map();
-  if (!machine.online) return out;
   for (const workspace of machine.workspaces) {
     if (!workspace.ship || out.has(workspace.ship) || !SHIPS.some((ship) => ship.id === workspace.ship)) continue;
     out.set(workspace.ship, Number.isInteger(workspace.slot) ? workspace.slot : out.size);
@@ -272,6 +327,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   let pulses = [];
   let holograms = [];                               // the light of each projection over a berth, for the gallery's glass (mirror.js)
   let wedgeLive = null;                             // the machines' boards and strips
+  const aside = new Set();                          // ships whose berth's question stands aside while they rise off it or settle on it
   let liveKey = '';
   let dressKey = '';
 
@@ -297,7 +353,9 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       hull.position.copy(keep[0]);
       hull.quaternion.copy(keep[1]);
       keep[2]?.add(hull);
-      feet.set(id, { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, top: b.max.y, below: Math.max(0, -b.min.y) });
+      // `tail`: how far aft it reaches as it flies through the hangar (its flight's hangarBounds).
+      const flying = SHIPS.find((spec) => spec.id === id)?.interior?.flight?.hangarBounds;
+      feet.set(id, { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, top: b.max.y, below: Math.max(0, -b.min.y), tail: Math.max(-b.min.z, flying?.aft ?? 0) });
       if (!craft) release(hull);
     }
     return feet.get(id);
@@ -440,10 +498,11 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       if (!ORDER.includes(machine.slot)) continue;
       for (const id of wanted(machine).keys()) want.set(`${machine.id}:${id}`, { machine: machine.id, id });
     }
-    // A machine gone dark takes its ships with it at once.
+    // A machine gone from the fleet, or from the deck, takes its ships with it at once. One that
+    // is not answering keeps them, dark (draw).
     for (const ship of [...ships.values()]) {
       const machine = latest.machines.find((entry) => entry.id === ship.machine);
-      if (!machine?.online || !ORDER.includes(machine.slot)) {
+      if (!machine || !ORDER.includes(machine.slot)) {
         forget(ship);
         changed = true;
       }
@@ -541,6 +600,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
         release(ship.live);
         ship.live = null;
       }
+      darken(ship.craft, !latest.machines.find((entry) => entry.id === ship.machine)?.online);
       if (ship.state !== 'docked') continue;
       const berth = berthOf(ship);
       const machine = latest.machines.find((entry) => entry.id === ship.machine);
@@ -587,7 +647,11 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       const lip = f.maxZ + 0.75;
       const foot = berth.tier ? [mid + s.w / 2 + 0.9, lip] : [mid, nose + 1.7];
       const beacon = berth.tier ? [mid - s.w / 2 - 0.9, lip] : [mid + HOLO.w / 2 + 0.9, nose + 1.1];
-      out.holograms.push(...hologram(live, {
+      const holo = new THREE.Group();
+      holo.visible = !aside.has(ship.key);
+      live.add(holo);
+      ship.holo = holo;
+      out.holograms.push(...hologram(holo, {
         stale: now - first.agent.since > STALE,
         waited: waitedLine(first.agent, now),
         name: nameOf(first.agent),
@@ -616,12 +680,9 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       const machine = latest.machines.find((entry) => entry.id === wedge.machine);
       if (!machine) continue;
       const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
-      const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
-      const back = mine.length ? Math.max(...mine.map((berth) => Math.hypot(berth.x, berth.z - CZ) - berth.foot.minZ)) + 3 : plan.r[1] + 4;
       const agents = machine.workspaces.flatMap((workspace) => workspace.agents);
-      const y = mine.length ? Math.max(RISE + 9, wedge.top + 4.5) : RISE + 7;
-      const [x, z] = at(mid, back);
-      nameBoard(wedgeLive, machine, agents.length, 22, 3.6, x, y, z, mid + Math.PI);
+      const board = boardOf(plan, wedge);
+      nameBoard(wedgeLive, machine, agents.length, NAME_BOARD.w, NAME_BOARD.h, board.x, board.y, board.z, board.turn);
       if (!machine.online) {
         const [hx, hz] = at(mid, plan.r0 - 2);
         hazardStrip(wedgeLive, Math.max(6, (wedge.arc[1] - wedge.arc[0]) * plan.r0 - 2), hx, 0, hz, mid);
@@ -714,8 +775,10 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     },
     // The projections' light over the berths, as groups that write no depth: the gallery's glass
     // draws them into its probes, their solid parts with depth (mirror.js mirrorHolograms).
+    // Only those standing: a berth's projection steps aside (hidden) while its ship rises off it or
+    // settles on it, and the glass must not reflect what is not there.
     holograms() {
-      return holograms;
+      return holograms.filter((unit) => { for (let at = unit.root; at; at = at.parent) if (!at.visible) return false; return true; });
     },
     entries() {
       return entries;
@@ -753,6 +816,14 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     },
     // Every docked ship, its berth and the machine it belongs to, for sorties.js. A ship being
     // towed or gliding to another berth is not one.
+    // While a ship rises off its berth or settles onto it (`on`), the question over the berth
+    // and its beacon stand aside, so nothing stands before the ship as it is watched.
+    aside(key, on) {
+      if (on) aside.add(key);
+      else aside.delete(key);
+      const ship = ships.get(key);
+      if (ship?.holo) ship.holo.visible = !on;
+    },
     berths() {
       return [...ships.values()].filter((ship) => ship.state === 'docked').map((ship) => ({ machine: ship.machine, id: ship.id, craft: ship.craft, anchor: ship.anchor, berth: berthOf(ship), still: phase !== 'sliding' || !slide?.from.has(ship) }));
     },

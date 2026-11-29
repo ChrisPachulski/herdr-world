@@ -1250,6 +1250,7 @@ export function build(g, m) {
   pods(ship, materials, power);
   const escort = shuttleModel(ship, materials, 'enterprise-departure-escort');
   escort.visible = false;
+  escort.userData.apart = true;                     // it flies its own way off the hull
   escort.scale.set(3.9, 3.4, 4.2);
   power.escort = escort;
   return { ...berth(g, materials, m), power };

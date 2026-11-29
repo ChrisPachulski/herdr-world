@@ -14,6 +14,8 @@ import { hullMap, within } from '../../floorplan.js';
 export const SCALE = 0.09;
 export const BOW = 13.65;
 export const LEVEL = 7.8;
+// The hull at rest and the departure escort holding off its bow, while it flies in the hall.
+export const HANGAR_BOUNDS = { half: 6, below: 0.8, tall: LEVEL + 2.7, aft: 12.2, fore: BOW + 6.6 };
 export const CORE = BOW - 63.5 * SCALE;
 export const PAD = [8.2, 0, 11.4];
 export const STAND = [10.1, 0, 12.4];

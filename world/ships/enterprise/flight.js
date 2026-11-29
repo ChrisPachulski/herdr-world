@@ -55,18 +55,17 @@ export function shuttleApproach(parts, seconds, phase) {
   bay.arrival.rotation.y = pose.turn;
 }
 
-// The escort accelerates ahead during lift, then banks away to starboard during the exterior leg.
+// The escort accelerates ahead during lift, holds off the bow while the ship is in the hall (in its
+// hangar bounds), then banks away to starboard once the ship is out past the mouth.
 export function hangar(parts, _level, { state, progress, clearance }) {
   const escort = parts?.power?.escort;
   if (!escort) return;
   const lift = state === 'lifting';
-  if (state !== 'outbound') delete escort.userData.launchClearance;
   if (!lift && state !== 'outbound') {
     escort.visible = false;
     return;
   }
-  if (state === 'outbound') escort.userData.launchClearance ??= clearance;
-  const p = lift ? progress : Math.min(1, Math.abs(clearance - escort.userData.launchClearance) / 36);
+  const p = lift ? progress : Math.min(1, Math.max(0, -clearance) / 36);
   escort.visible = p < 1 || lift;
   if (!escort.visible) return;
   const turn = p * p;

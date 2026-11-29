@@ -28,7 +28,7 @@
 import { THREE, glow } from '../storyboard/rig.js';
 import { stockSeat, stockBoarding, stockCockpit } from './ships/stock.js';
 import { createEdgeLook } from './edgelook.js';
-import { standAt, walkStep, placeAt, seenFrom, hullMap, doorwayOf, within, onStorey, boardingSpot } from './floorplan.js';
+import { standAt, walkStep, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, within, onStorey, boardingSpot } from './floorplan.js';
 import { createPortal } from './portal.js';
 import { createWindows } from './outside.js';
 
@@ -220,19 +220,19 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     return room;
   }
 
-  // Which zones to draw from a camera standing in `zone`: that one and those seen through its
-  // doorways. Then light them from the pool: every lamp of the zone the eye is in first, then
-  // the nearest of the rest.
+  // Which zones to draw from a camera standing in `zone`, and in each of `also`: those and the
+  // ones seen through their doorways. Then light them from the pool: every lamp of the zone the
+  // eye is in first, then the nearest of the rest.
   const sight = new THREE.Frustum();
   const sightBox = new THREE.Sphere();
   const viewing = new THREE.Matrix4();
   const lampAt = new THREE.Vector3();
-  function frame(room, zone, view) {
+  function frame(room, zone, view, also = []) {
     if (!room.zones.size) return;
     viewing.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
     sight.setFromProjectionMatrix(viewing);
     const sees = (doorway) => sight.intersectsSphere(sightBox.set(lampAt.set(doorway.at[0], doorway.at[1] + doorway.span[1] / 2, doorway.at[2]), Math.hypot(...doorway.span) / 2));
-    const drawn = room.plan ? seenFrom(room.plan, zone, sees) : new Set(room.zones.keys());
+    const drawn = room.plan ? seenFrom(room.plan, [zone, ...also], sees) : new Set(room.zones.keys());
     for (const [id, group] of room.zones) group.visible = drawn.has(id);
     const eyeAt = new THREE.Vector3().setFromMatrixPosition(view.matrixWorld);
     const lit = room.lamps.filter((entry) => drawn.has(entry.zone));
@@ -251,6 +251,15 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       light.decay = entry.light.decay;
     });
     room.zone = zone;
+  }
+
+  // The room from the owner's own eye, in every zone whose floor the feet are on. Across a
+  // doorway two areas' floors overlap, and ship.zone is the first one's: the Falcon's tube runs on
+  // under the cockpit's first metre, and there, looking forward with the doorway behind, the
+  // cockpit itself was left undrawn and the whole view went black.
+  function frameHere() {
+    const plan = ship.room.plan;
+    frame(ship.room, ship.zone, camera, plan ? zonesAt(plan, feet.x, feet.z, feet.y, plan.sideEntry ? doorOpen : drive.ajar > PASS) : []);
   }
 
   // ---- on foot: the porch outside the doors, and the room ----
@@ -462,7 +471,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (ship.sitting && walkIn()) doorsFollow(dt);
       place(seconds);
       camera.updateMatrixWorld();
-      if (ship.room.plan && ship.where === 'room') frame(ship.room, ship.zone, camera);
+      if (ship.room.plan && ship.where === 'room') frameHere();
       return null;
     }
     feet.yaw += lean.yaw + turning;
@@ -496,7 +505,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (ship.where === 'room') reveal(dt);
     place(seconds);
     camera.updateMatrixWorld();
-    if (ship.room.plan && ship.where === 'room') frame(ship.room, ship.zone, camera);
+    if (ship.room.plan && ship.where === 'room') frameHere();
     if (onFoot()) {
       if (ship.where === 'porch' && Math.hypot(feet.x, feet.z) > ship.spec.interior.plan.porch.away) return 'away';
       return null;
@@ -956,7 +965,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     }
     place(0);
     camera.updateMatrixWorld();
-    if (ship.where === 'room') frame(ship.room, ship.zone, camera);
+    if (ship.where === 'room') frameHere();
     onSeated();
     if (helm) sitDown(helm);                        // after onSeated, which clears the screen the seat brings up
   }
@@ -1395,7 +1404,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         ship.porchPortal.mesh.visible = portalShown;
         if (outside.craft.userData.hull) outside.craft.userData.hull.visible = hullShown;
         camera.updateMatrixWorld();
-        frame(room, ship.zone, camera);
+        frameHere();
       }
     },
     tick(dt, seconds) {
@@ -1423,7 +1432,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         if (ship.inRoom || ship.where === 'porch') {
           if (!steering) {
             camera.updateMatrixWorld();
-            if (ship.room.plan && ship.where === 'room') frame(ship.room, ship.zone, camera);
+            if (ship.room.plan && ship.where === 'room') frameHere();
           } else {
             const gone = stroll(dt, seconds);
             if (gone === 'out') {

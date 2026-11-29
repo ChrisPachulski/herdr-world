@@ -14,6 +14,9 @@ export const meta = {
 
 const S = args
 const D = S.dir
+// Suites go through the machine's heavy-job runner (one at a time on the machine, lane = the ship); its
+// last line gives the run, exit, verdict and log, and the same command again picks up a run in progress.
+const HEAVY = `bash ~/.claude/tools/heavy/heavy suite --lane ${S.id} --no-stream`
 const CTX = `
 You are working on ONE ship in herdr-world, a three.js world. Ship: ${S.name} (id \`${S.id}\`), modelled on ${S.after}.
 Owner's request: give it "the same unique individualized treatment" the TARDIS, Millennium Falcon and USS Enterprise got. Owner: "I want to stay as faithful to the actual spaceships as possible."
@@ -33,7 +36,7 @@ Hard rules:
 - No sound. No droids standing in front of ships. Faithful to the source: right silhouette, proportions, colours, markings, the rooms and props that make it this ship.
 - Code style: match the existing files. No emojis. Inline comments in a block aligned to one column. Paths built at runtime, never hardcoded user names.
 - Browser checks: start your own bridge only as \`cd ${D}/wt && PORT=${S.port} HERDR_WORLD_KEEP=${D}/keep node bridge/server.mjs\` in the background, record its pid, and kill it when you finish. Run the rig with \`cd ${D}/rig && PORT=${S.port} UNCAP=1 node run.mjs "" <steps.mjs> <outdir>\`. Never POST to /api/keys, /api/prompt, /api/open or /api/close (the rig refuses non-GET anyway). Never press a digit followed by Enter, never Enter in a reply box. At most one headless browser at a time. The bridge may berth no ${S.name}: run with BERTH=${S.id} for a browser-local berth (rig/README.md), which steps aside if a bridge already berths it; otherwise as rig/walk-with-berth.mjs does for the Falcon.
-- Quality bar: check.mjs PASS for the ship (triangle and light budgets), all tests green (\`cd ${D}/wt && node --test $(git ls-files --cached --others --exclude-standard | grep -E 'test\\.mjs$')\`), and frame rate within 10% of the Falcon's corridor in the same rig.
+- Quality bar: check.mjs PASS for the ship (triangle and light budgets), all tests green (\`cd ${D}/wt && ${HEAVY}\`: exit 0 and verdict pass or known-todo), and frame rate within 10% of the Falcon's corridor in the same rig.
 `
 
 const ShipSpec = `

@@ -21,7 +21,9 @@ const BEND = { x: -1.04, y: 0.78, r: 1.67 };
 const FOOT = BEND.x - BEND.r;
 const PORTS = H.ports.map(([, , z]) => z).sort((a, b) => a - b);
 const RIBS = [H.z0 + 0.19, ...PORTS.slice(1).map((z, k) => (z + PORTS[k]) / 2), H.z1 - 0.15];
-const PORT_Y = 1.6;
+// The portholes' mount on the curve, set so their glass, 0.033 in along the curve's normal, has its
+// middle at the hull's own porthole height (LAYOUT.hall.ports; shape.js PORTS).
+const PORT_Y = (H.ports[0][1] - (0.033 * BEND.y) / BEND.r) / (1 - 0.033 / BEND.r);
 const GAPS = [[LAYOUT.lounge.door[2], 1.2], [LAYOUT.galley.door[2], 1.0]]
   .map(([z, wide]) => [z - wide / 2 - 0.055, z + wide / 2 + 0.055]);
 const BANK = { z0: 3.18, divide: 3.79, z1: 4.64, front: WALL - 0.105 };

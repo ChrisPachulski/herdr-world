@@ -2,14 +2,14 @@
 // seat post, as the owner walks round it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { standAt, walkStep } from '../../floorplan.js';
+import { standAt, walkStep, seenFrom, zonesAt } from '../../floorplan.js';
 import { missedJoins } from '../testkit.mjs';
 
 // The hull lettering is drawn on a canvas. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
 
 const { default: falcon } = await import('../falcon.js');
-const { DOWN, HOLD_FOOTPRINT, HOLD_JOINS, LAYOUT, LIFT, PLATES, RAMP, RAMP_LONG, SIDE, SMUGGLING, THRESHOLD, overRamp, plateSpot, toRoom, rampPoint } = await import('./plan.js');
+const { COCKPIT, DOWN, HOLD_FOOTPRINT, HOLD_JOINS, LAYOUT, LIFT, PLATES, RAMP, RAMP_LONG, SIDE, SMUGGLING, THRESHOLD, overRamp, plateSpot, toRoom, rampPoint } = await import('./plan.js');
 const { idle: updateSmuggling } = await import('./smuggling.js');
 
 const PLAN = falcon.interior.plan;
@@ -454,4 +454,18 @@ test('the hold leaves a standing sightline between the two padded entrances', ()
   const surfaces = drawn.filter((o) => o.material.visible !== false);
   const hit = shoot(eye, ray, Math.hypot(...ray) - 0.1, surfaces);
   assert.ok(!hit, `the opening is hidden by ${hit?.object.name || hit?.object.material.name || hit?.object.type} at ${hit?.point.toArray()}`);
+});
+
+// The tube's floor runs on under the cockpit's first metre, so standAt names the tube there. One
+// step forward from behind the seats, the doorway behind the eye, drew nothing at all (2026-11-28).
+test('everywhere on the cockpit floor behind the seats the cockpit is drawn, with the doorway out of view', () => {
+  for (let z = COCKPIT.back + 0.32; z <= 12.4; z += 0.05) {
+    for (let dx = -0.4; dx <= 0.4; dx += 0.1) {
+      const x = COCKPIT.cx + dx;
+      const feet = standAt(PLAN, x, z, 0);
+      if (!feet) continue;
+      const drawn = seenFrom(PLAN, [feet.zone, ...zonesAt(PLAN, x, z, 0)], () => false);
+      assert.ok(drawn.has('cockpit'), `standing at ${[x, z].map((v) => v.toFixed(2))} (zone ${feet.zone}) the cockpit is not drawn`);
+    }
+  }
 });

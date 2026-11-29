@@ -64,6 +64,28 @@ test('a prompt for a named session offers KEEP, and one for a new session does n
   assert.doesNotMatch(sessionPrompt({ ...base, current: '' }), /KEEP/);
 });
 
+test('a prompt for a session in a shared tab names the tab and its tab-mates, once', () => {
+  const base = { folder: '~/code', title: '', screen: 'x', current: '' };
+  const prompt = sessionPrompt({ ...base, mates: ['Merge Lancer', 'Merge Falcon'], others: ['Merge Lancer', 'Merge Falcon', 'Docs Sweep'], tab: 'Fleet Ship Merges' });
+  assert.match(prompt, /It shares the tab Fleet Ship Merges with: Merge Lancer; Merge Falcon\./);
+  assert.match(prompt, /does that its tab-mates do not/);
+  assert.match(prompt, /must differ from: Docs Sweep\n/);
+  assert.match(sessionPrompt({ ...base, mates: ['Merge Lancer'], others: ['Merge Lancer'] }), /It shares its tab with: Merge Lancer/);
+  assert.doesNotMatch(sessionPrompt({ ...base, mates: ['Merge Lancer'], others: ['Merge Lancer'] }), /Other sessions/);
+});
+
+test('a prompt with no tab-mates is the one a session alone in its tab always had', () => {
+  const prompt = sessionPrompt({ folder: '~/code', title: 'x', others: ['Docs Sweep'], current: '', screen: 'y' });
+  assert.doesNotMatch(prompt, /shares/);
+  assert.match(prompt, /must differ from: Docs Sweep/);
+});
+
+test('a pane with no label is the namer to name, and one the owner labelled is not', () => {
+  assert.ok(mayName(undefined, undefined, !undefined));
+  assert.ok(mayName('Merge Lancer', 'Merge Lancer', false));
+  assert.ok(!mayName('Merge Lancer', undefined, false));
+});
+
 test("the model runs clear of the Herdr pane and Claude session the bridge came from", () => {
   const env = quietEnv({ PATH: '/bin', HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1', HERDR_WORLD_KEEP: '/k', CLAUDECODE: '1', HOME: '/h' });
   assert.deepEqual(Object.keys(env).sort(), ['HERDR_WORLD_KEEP', 'HOME', 'PATH']);

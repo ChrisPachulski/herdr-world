@@ -27,10 +27,13 @@ const R = S.refs
 const H = S.ships
 // While an agent works it runs only the ship's own tests: its folder's and ships.test.mjs, which holds
 // every ship's shared tests (about 90 s). The full suite takes 15 minutes or more on the shared
-// machine, and fleet.sh merge runs it before any merge anyway.
-const SHIP_TESTS = `cd ${D}/wt && node --test world/ships/ships.test.mjs $(git ls-files --cached --others --exclude-standard world/ships/${S.id}/ | grep -E 'test\\.mjs$')`
-const FULL_TESTS = `cd ${D}/wt && node --test $(git ls-files --cached --others --exclude-standard | grep -E 'test\\.mjs$')`
-const TESTS = `the ship's own tests green (\`${SHIP_TESTS}\`, the only tests to run while you work; the full suite, \`${FULL_TESTS}\`, runs once, as your last step, and only when \`git status --short\` shows a change outside world/ships/${S.id}/, world/ships/${S.id}.js, world/ships/sizes.json and .claude/walks/)`
+// machine, and fleet.sh merge runs it before any merge anyway. Both go through the machine's heavy-job
+// runner (one suite at a time on the machine, queued by priority, lane = the ship); its last line gives the
+// run, exit, verdict and log, and the same command again attaches to a run in progress or reuses it.
+const HEAVY = `bash ~/.claude/tools/heavy/heavy suite --lane ${S.id} --no-stream`
+const SHIP_TESTS = `cd ${D}/wt && ${HEAVY} -- world/ships/ships.test.mjs $(git ls-files --cached --others --exclude-standard world/ships/${S.id}/ | grep -E 'test\\.mjs$')`
+const FULL_TESTS = `cd ${D}/wt && ${HEAVY}`
+const TESTS = `the ship's own tests green (green: heavy's last line says exit 0 and verdict pass or known-todo; if the call times out, run the same command again and it picks the run up; \`${SHIP_TESTS}\`, the only tests to run while you work; the full suite, \`${FULL_TESTS}\`, runs once, as your last step, and only when \`git status --short\` shows a change outside world/ships/${S.id}/, world/ships/${S.id}.js, world/ships/sizes.json and .claude/walks/)`
 // A wall-clock limit for the Sonnet stages: past it, what is left goes to the next fix round.
 const TIMEBOX = (min) => `\n\nTime limit: run \`date\` first and return within ${min} minutes of it. Give any one failure two attempts at most; then leave it, name it in problems with its failing line, and move on: the fix round after the judges takes it. At the limit, stop and return what you have.`
 // An original design has no source to match: its references are real craft of its kind, and it is

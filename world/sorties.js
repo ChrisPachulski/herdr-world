@@ -1,7 +1,7 @@
 // Sorties: flies a docked ship out of the hangar and back in. voyage.js decides when; this
-// file only knows how a ship winds up, lifts, flies round the plaza over the floor tier's ships
-// and out through the mouth in the far wall (bowl.js lays the way), jumps, and later comes home
-// and settles on its berth. A ship whose own file
+// file only knows how a ship winds up, lifts, flies out through the mouth in the far wall
+// (airway.js lays the way, clear of everything in the hall), jumps, and later comes home, turns
+// where it hovers over its berth and settles on it. A ship whose own file
 // says it departs by vanishing fades from its berth instead, and fades back onto it. As a
 // ship lifts its landing gear folds away, and whatever it stood on that is not its own (a
 // cradle, a gantry) stays on the berth until it is home.
@@ -11,17 +11,20 @@
 import { THREE, basic, glow, sign, text, fitFont } from '../storyboard/rig.js';
 import { SHIPS, stanceOf, setGear, leaveGround, takeGround } from './ships/index.js';
 import { T, FACE } from './deck.js';
-import { CZ, HALL, PLAZA, flightWay, flightSize, at as onRing, bearing } from './bowl.js';
+import { CZ, HALL, PLAZA, at as onRing, bearing } from './bowl.js';
+import { hullOf, facing, outAlong, inAlong, outTurn, inTurn, hoverIn } from './airway.js';
+import { createRoutes, NOW, SOON, LATER } from './routes.js';
+import { hullPieces } from './hullbox.js';
+import { sightField } from './hangareye.js';
 
 const WIND = 4;                                     // seconds a ship spools up on its berth, engines coming up
-const LIFT = 3.2;                                   // seconds to rise off a berth, or settle onto it
+const LIFT = 3.2;                                   // the least seconds to rise off a berth, or settle onto it
+const CLIMB = 4;                                    // metres a second a ship rises off its berth at, or settles at, at the most
 const CHARGE = 2.4;                                 // seconds it hangs out past the mouth, steadying, before the jump
 const JUMP = 0.6;                                   // seconds the jump itself takes
 const REACH = 2600;                                 // metres covered in the jump
 const SPEED = 18;                                   // metres a second along the way out: unhurried, to be watched
 const CRUISE = [6, 12];                             // the least and most seconds the way out or in may take
-const ARTICULATION_TIME = { winding: WIND, lifting: LIFT, charging: CHARGE, arriving: JUMP, landing: LIFT };
-const TIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const UP = new THREE.Vector3(0, 1, 0);
 
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
@@ -29,16 +32,21 @@ const step = (from, to, p) => {
   const k = Math.min(1, Math.max(0, (p - from) / (to - from)));
   return k * k * (3 - 2 * k);
 };
+// What a ship does on its own berth: its berth's question and beacon stand aside meanwhile.
+const BERTH_WORK = new Set(['winding', 'lifting', 'landing']);
 const turnTo = (ship, state) => {
   ship.state = state;
   ship.t = 0;
 };
 
-// The rotation that points a hull's nose along `dir`. An upright ship's nose is its top.
-export function facing(dir, upright) {
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.asin(Math.min(1, Math.max(-1, dir.y))), Math.atan2(dir.x, dir.z), 0, 'YXZ'));
-  return upright ? q.multiply(TIP) : q;
-}
+// Seconds a ship takes to rise off its berth to the height it flies at, or to settle from it.
+const liftOf = (ship) => Math.max(LIFT, ship.path.rise / CLIMB);
+// Seconds each part of a flight takes, for a ship that moves its own parts as it goes: settling
+// takes in turning round where it hovers and easing back over its berth. Each is found only for
+// the part it is in: winding up, the way may not be laid yet.
+const settleOf = (ship) => ship.path.turnIn + ship.path.backTime + liftOf(ship);
+const TIMES = { winding: () => WIND, lifting: liftOf, charging: () => CHARGE, arriving: () => JUMP, landing: settleOf };
+const timeOf = (ship, state) => TIMES[state]?.(ship);
 
 export function createSorties(scene, fleet, { shadow }) {
   const ships = new Map();                          // berth key -> ship
@@ -58,12 +66,56 @@ export function createSorties(scene, fleet, { shadow }) {
     object.removeFromParent();
   }
 
-  // The way out (bowl.js flightWay): straight up off the berth, round the plaza over the floor
-  // tier's ships, out over the far side and through the mouth to the jump point.
-  function route(ship) {
-    const way = flightWay(fleet.plan(), ship.home, ship.berth, flightSize(ship.hangarBounds ?? ship.reach, ship.upright));
-    const points = way.points.map(([x, y, z]) => new THREE.Vector3(x, y, z));
-    return { up: points[0], curve: new THREE.CatmullRomCurve3(points, false, 'centripetal') };
+  // The way out and home (airway.js): straight up off the berth, then nose first clear of
+  // everything in the hall and through the mouth to the jump point. It is laid off the page's
+  // thread for the layout now (routes.js), as much as it is `want`ed; `now` lays it at once if it
+  // is not ready.
+  const routes = createRoutes();
+  const stamps = new WeakMap();                     // a layout -> the number it is kept under
+  let laidIn = 0;
+  // How far the hull reaches as its own parts move while it rises off its berth: at each share
+  // of the rise, its parts' boxes in its own coordinates ([share, [[turn, min, max]]], hullbox.js
+  // hullPieces). Found once, as it starts to wind up on its berth: its flight's hangar hook posed
+  // through the lift, then back at rest for the wind-up to take on from.
+  function liftPoses(ship) {
+    if (ship.liftPoses || !ship.hangar) return;
+    const parts = ship.craft.userData.parts;
+    ship.liftPoses = [];
+    for (let k = 0; k <= 10; k += 1) {
+      ship.hangar(parts, 1, { state: 'lifting', progress: k / 10, clearance: Infinity });
+      const pieces = hullPieces(ship.craft).map(({ turn, box }) => [turn.toArray(), box.min.toArray(), box.max.toArray()]);
+      ship.liftPoses.push([ease(k / 10), pieces]);
+    }
+    ship.hangar(parts, 0, { state: 'winding', progress: 0, clearance: Infinity });
+  }
+  // What can stand between a camera and the ship in its hangar, for watching it (hangareye.js):
+  // its berth's question and beacon not while they stand aside.
+  function sightOf(ship) {
+    const plan = fleet.plan();
+    if (ship.sight?.plan !== plan) ship.sight = { plan, all: sightField(plan, ship.berth), aside: sightField(plan, ship.berth, { aside: true }) };
+    return { field: ship.aside ? ship.sight.aside : ship.sight.all, wall: plan.wall };
+  }
+  function route(ship, { now = false, want = NOW } = {}) {
+    const plan = fleet.plan();
+    if (!stamps.has(plan)) {
+      laidIn += 1;
+      stamps.set(plan, laidIn);
+      routes.keepOnly(laidIn);
+    }
+    const key = `${stamps.get(plan)}:${ship.key}`;
+    if (!now && want !== NOW && routes.known(key)) return routes.get(key);
+    const ask = { home: ship.home, dock: ship.dock, own: ship.berth, hull: hullOf(ship.berth.foot, ship.hangarBounds), upright: ship.upright, lifting: ship.liftPoses ?? [] };
+    if (now) return routes.now(key, plan, ask);
+    routes.ask(key, plan, ask, want);
+    return routes.get(key);
+  }
+  // Its way laid before it is wanted: while it is away, the way home; while it is on its berth,
+  // the way out, once its berth is where the layout now has it and nothing about the way waits
+  // on its taking off (its own moving parts, found then).
+  function layAhead(ship) {
+    if (!fleet.plan().berths.includes(ship.berth)) return;
+    if (ship.state === 'away') route(ship, { want: SOON });
+    else if (ship.state === 'docked' && (!ship.hangar || ship.liftPoses)) route(ship, { want: LATER });
   }
 
   // Where the launch is watched from: the plaza in front of the berth, a little above the ship's
@@ -214,9 +266,10 @@ export function createSorties(scene, fleet, { shadow }) {
   }
 
   function fly(ship, dt, seconds) {
-    const { curve, up } = ship.path;
-    const end = curve.getPointAt(1);
-    const cruise = Math.min(CRUISE[1], Math.max(CRUISE[0], curve.getLength() / SPEED));
+    const curve = ship.path?.curve;                 // none yet while it spools up waiting for its way
+    const up = ship.path?.up;
+    const end = curve?.getPointAt(1);
+    const cruise = curve ? Math.min(CRUISE[1], Math.max(CRUISE[0], curve.getLength() / SPEED)) : CRUISE[0];
     ship.t += dt;
     const state = ship.state;
     ship.flare.material.opacity = 0.75 + 0.25 * Math.sin(seconds * 40 + ship.spin);
@@ -256,9 +309,11 @@ export function createSorties(scene, fleet, { shadow }) {
         ship.flare.material.opacity = p * (0.7 + 0.3 * Math.sin(seconds * 30));
         ship.flare.scale.setScalar(ship.flareSize * (0.5 + 1.1 * p));
       }
-      if (p === 1) turnTo(ship, 'lifting');
+      ship.path ??= route(ship);
+      if (p === 1 && ship.path) turnTo(ship, 'lifting');
     } else if (ship.state === 'lifting') {
-      const p = Math.min(1, ship.t / LIFT);
+      // Straight up to the height it flies at.
+      const p = Math.min(1, ship.t / liftOf(ship));
       progress = p;
       pose(ship, ship.home.clone().lerp(up, ease(p)), ship.dock);
       setGear(ship.craft, step(...(ship.gearTiming?.retract ?? [0.15, 1]), p));
@@ -266,8 +321,8 @@ export function createSorties(scene, fleet, { shadow }) {
       if (p === 1) turnTo(ship, 'outbound');
     } else if (ship.state === 'outbound') {
       const s = Math.min(1, ship.t / cruise);
-      const p = 0.3 * s + 0.7 * s * s;
-      pose(ship, curve.getPointAt(p), ship.dock.clone().slerp(facing(curve.getTangentAt(p), ship.upright), step(0, 0.22, s)));
+      const p = outAlong(s);
+      pose(ship, curve.getPointAt(p), outTurn(ship.path, p, ship.upright));
       ship.dir.copy(curve.getTangentAt(p));
       if (ship.sublight) ship.flare.material.opacity = 1;
       if (s === 1) {
@@ -299,30 +354,34 @@ export function createSorties(scene, fleet, { shadow }) {
       pose(ship, end.clone().addScaledVector(ship.toward, REACH * (1 - p) ** 3), facing(ship.toward.clone().negate(), ship.upright), ship.stretch ? 1 + 18 * (1 - p) : 1);
       if (p === 1) turnTo(ship, 'inbound');
     } else if (ship.state === 'inbound') {
+      // Nose first back along the way, easing to a hover where it turns round.
       const s = Math.min(1, ship.t / cruise);
-      const left = 1 - s;
-      const p = 0.3 * left + 0.7 * left * left;
-      const tangent = curve.getTangentAt(p).negate();
-      const along = facing(tangent, ship.upright);
+      const p = ship.path.rest + (1 - ship.path.rest) * inAlong(s);
+      const along = inTurn(ship.path, p, ship.upright);
       const turn = ship.sublight ? along : facing(ship.toward.clone().negate(), ship.upright).slerp(along, step(0, 0.12, s));
-      pose(ship, curve.getPointAt(p), turn.slerp(ship.dock, step(0.78, 1, s)));
-      if (ship.sublight) {
-        ship.dir.copy(tangent);
-        ship.flare.material.opacity = 1 - 0.65 * step(0, 1, s);
-      }
+      pose(ship, curve.getPointAt(p), turn);
+      ship.dir.copy(curve.getTangentAt(p)).negate();
+      if (ship.sublight) ship.flare.material.opacity = 1 - 0.65 * step(0, 1, s);
       if (s === 1) turnTo(ship, 'landing');
     } else if (ship.state === 'landing') {
-      const p = Math.min(1, ship.t / LIFT);
-      progress = p;
-      pose(ship, up.clone().lerp(ship.home, ease(p)), ship.dock);
+      // Round where it hovers until its nose points the way its berth faces, eased back over
+      // its berth, and down onto it.
+      const { turnIn, backTime, rest } = ship.path;
+      const lift = liftOf(ship);
+      const k = Math.min(1, ship.t / turnIn);
+      const b = backTime ? Math.min(1, Math.max(0, (ship.t - turnIn) / backTime)) : 1;
+      const p = Math.min(1, Math.max(0, (ship.t - turnIn - backTime) / lift));
+      progress = Math.min(1, ship.t / settleOf(ship));
+      const over = b < 1 ? curve.getPointAt(rest * (1 - step(0, 1, b))) : up;
+      pose(ship, over.clone().lerp(ship.home, ease(p)), k < 1 ? hoverIn(ship.path, ease(k)) : ship.dock);
       setGear(ship.craft, 1 - step(...(ship.gearTiming?.deploy ?? [0, 0.75]), p));
       if (ship.sublight) ship.flare.material.opacity = 0.35 * (1 - step(0, 1, p));
       else ship.flare.material.opacity *= 1 - p;
-      if (p === 1) dock(ship);
+      if (progress === 1) dock(ship);
     }
     ship.burn?.(ship.craft.userData.parts, ship.flare.material.opacity, ship.state === 'away' || ship.state === 'docked' ? 'docked' : state, progress, seconds);
     if (ship.hangar && ship.state !== 'docked' && ship.state !== 'away') {
-      const duration = ARTICULATION_TIME[state];
+      const duration = timeOf(ship, state);
       const along = duration ? Math.min(1, ship.t / duration) : 0;
       ship.hangar(ship.craft.userData.parts, ship.flare.material.opacity, {
         state,
@@ -346,14 +405,15 @@ export function createSorties(scene, fleet, { shadow }) {
     // mouth while it is flying, or null.
     track(key) {
       const ship = ships.get(key);
-      return ship ? { state: ship.state, t: ship.t, at: ship.at, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, watchBurn: ship.watchBurn, end: ship.path?.curve.getPointAt(1) ?? null, mid: ship.path?.curve.getPointAt(0.3) ?? null, toward: ship.toward ?? null } : null;
+      return ship ? { state: ship.state, t: ship.t, at: ship.at, clear: ship.path?.clear ?? null, path: ship.path ?? null, dir: ship.dir, home: ship.home, forward: ship.forward, size: ship.size, upright: ship.upright, vanish: !!ship.vanish, watch: ship.watch, watchBurn: ship.watchBurn, end: ship.path?.curve.getPointAt(1) ?? null, mid: ship.path?.curve.getPointAt(0.3) ?? null, toward: ship.toward ?? null, sight: () => sightOf(ship) } : null;
     },
     // Send a docked ship out. `place` is the space it has gone out for, painted on its empty berth.
     launch(key, place) {
       enrol();
       const ship = ships.get(key);
       if (!ship || ship.state !== 'docked') return false;
-      ship.path = route(ship);
+      liftPoses(ship);
+      ship.path = route(ship);                      // null until it is laid; the ship spools up meanwhile
       // Away beyond the mouth, a little to the side it left from and a little up.
       ship.toward = new THREE.Vector3(Math.sign(ship.home.x || 1) * 0.12, 0.1, -1).normalize();
       ship.dir.copy(ship.forward);
@@ -379,7 +439,7 @@ export function createSorties(scene, fleet, { shadow }) {
     recall(key) {
       const ship = ships.get(key);
       if (!ship || ship.state !== 'away') return false;
-      ship.path = route(ship);                        // its berth may have moved while it was away
+      ship.path = route(ship, { now: true });       // laid while it was away, should its berth have moved
       if (ship.sublight) {
         const { curve } = ship.path;
         ship.dir.copy(curve.getTangentAt(1)).negate();
@@ -402,6 +462,12 @@ export function createSorties(scene, fleet, { shadow }) {
       }
       let moving = false;
       for (const ship of ships.values()) {
+        const working = BERTH_WORK.has(ship.state);
+        if (working !== !!ship.aside) {
+          ship.aside = working;
+          fleet.aside?.(ship.key, working);
+        }
+        layAhead(ship);
         if (ship.state === 'docked' || ship.state === 'away') continue;
         fly(ship, dt, seconds);
         moving = true;

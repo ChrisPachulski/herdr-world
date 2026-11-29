@@ -44,7 +44,7 @@ export const EMIT = 1.95;                           // the top of the podium's e
 export const WALL = { y: DOOR.h + 9.5, z: NEAR - 2, w: 34, h: 12 };  // its face's middle: the hall's wall curves away behind its ends
 // The fleet board's ring over the podium (wall.js): the band's middle, its height and its lean.
 export const SUN = new THREE.Vector3(-0.86, 0.35, -0.2).normalize();   // the far sun's direction: it lights the giant outside and the hangar within
-export const BOARD = { y: 25, h: 7, lean: 0.4, faces: 4, width: 1728 };     // its foot clear over the tallest projection and its name board
+export { BOARD } from './bowl.js';
 
 const TAU = Math.PI * 2;
 const HAZARD = '#E0B22A';

@@ -44,6 +44,11 @@ export const RAMP = { half: 3, run: 30, aisle: 0.8 };   // each bay's grand ramp
 export const CLIMB = 0.7;                           // the highest step the feet take on the hangar floor
 export const HALO = { y: HIGH - 7, r: 13, tube: 0.55 };   // the truss hung over the podium
 export const CLEAR = 1.5;                           // metres a flying hull keeps over anything it passes
+// The station's two docking arms (station.js): trusses from the hall's flanks, just outside its
+// widest glass, climbing away to their docks.
+export const DOCK_ARMS = [-1, 1].map((side) => ({ side, root: [side * 122.7, 16, -88 + 39.8], tip: [side * 280, 70, -88 + 70] }));
+// The fleet board's ring over the podium (wall.js, deck.js): the band's middle, its height and its lean.
+export const BOARD = { y: 25, h: 7, lean: 0.4, faces: 4, width: 1728 };     // its foot clear over the tallest projection and its name board
 
 const TAU = Math.PI * 2;
 const AISLE = 2 * (RAMP.half + RAMP.aisle);       // the floor kept clear up a bay's middle for its ramp, at the floor tier's noses
@@ -483,72 +488,3 @@ export function towWay(plan, berth, size) {
   return stops;
 }
 
-///////////////
-// A ship's way out of the hangar
-///////////////
-
-// How a hull takes up the air as it flies: how far it reaches along the way and to either side,
-// and below and above its origin. A ship that stands upright flies tipped onto its back, nose
-// first, so its height runs along the way.
-export function flightSize(size, upright) {
-  return upright
-    ? { along: size.tall, side: size.half, below: Math.max(size.fore, size.aft), above: Math.max(size.fore, size.aft) }
-    : { along: Math.max(size.fore, size.aft), side: size.half, below: size.below ?? 0, above: size.tall };
-}
-
-// The least height for a hull's origin at (x, z), flying along `heading`, to keep CLEAR over
-// every docked ship but its own (`own`) and over the terrace.
-function needAt(plan, own, fly, x, z, heading) {
-  const body = { kind: 'rect', at: [x, z], half: [fly.side + 0.5, fly.along + 0.5], turn: heading };
-  let need = 0;
-  for (const berth of plan.berths) {
-    if (berth === own) continue;
-    if (overlaps(body, rectOf(berth))) need = Math.max(need, berth.y + berth.foot.top);
-  }
-  const reach = Math.hypot(fly.side, fly.along) + 0.5;
-  if (radius(x, z) + reach > plan.terrace.r0 && Math.abs(x) + reach > STREET) need = Math.max(need, RISE);
-  return need + CLEAR + fly.below;
-}
-
-// The way a ship takes off: straight up off its berth, in toward the plaza and round it above
-// the floor tier's ships and outside the truss over the podium, then out over the far side and
-// through the mouth, climbing to keep clear of whatever is under it, and away. Gives
-// { points: [[x, y, z]] for its origin, the first straight over its berth; lift, how high it
-// rises off its berth before it moves off }. `home` is { x, y, z }, `own` its berth in the plan
-// and `fly` flightSize().
-export function flightWay(plan, home, own, fly) {
-  const phi = bearing(home.x, home.z);
-  const far = Math.PI;
-  const reach = Math.hypot(fly.side, fly.along);
-  const ring = Math.max(HALO.r + HALO.tube + reach + 1, plan.r0 - 4);
-  const flat = [[home.x, home.z]];
-  const r = radius(home.x, home.z);
-  if (r - ring > 2) flat.push(at(phi, ring));
-  const turn = far - phi;
-  const n = Math.ceil(Math.abs(turn) / 0.22);
-  for (let i = 1; i <= n; i += 1) flat.push(at(phi + (turn * i) / n, ring));
-  for (let rr = ring + 12; rr < HALL - 4; rr += 12) flat.push(at(far, rr));
-  flat.push(at(far, HALL - 2), at(far, HALL + 12), at(far, HALL + 150));
-  // The height over each point: what it must clear on the legs either side of it, never lower
-  // than the point before (it climbs as it goes), and over the mouth's sill once it is near it.
-  const heights = [];
-  let alt = home.y + 3;
-  for (let i = 0; i < flat.length; i += 1) {
-    const [x, z] = flat[i];
-    const prev = flat[Math.max(0, i - 1)];
-    const next = flat[Math.min(flat.length - 1, i + 1)];
-    let need = 0;
-    for (const [ax, az, bx, bz] of [[prev[0], prev[1], x, z], [x, z, next[0], next[1]]]) {
-      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
-      const heading = Math.atan2(bx - ax, bz - az) || 0;
-      for (let k = 0; k <= steps; k += 1) need = Math.max(need, needAt(plan, own, fly, ax + ((bx - ax) * k) / steps, az + ((bz - az) * k) / steps, heading));
-    }
-    if (radius(x, z) > HALL - reach - 4) need = Math.max(need, MOUTH.low + CLEAR + fly.below);
-    alt = Math.max(alt, need);
-    heights.push(alt);
-  }
-  // It rises straight off its berth to the height it first flies at.
-  if (heights.length > 1) heights[0] = heights[1];
-  const points = flat.map(([x, z], i) => [x, heights[i], z]);
-  return { points, lift: heights[0] - home.y };
-}
