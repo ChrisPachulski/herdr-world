@@ -97,7 +97,16 @@ test('the part of the view a transmissive mesh reads holds every point its rays 
   const region = readRegion([{ object: ball, geometry: ball.geometry, material: glass }], camera, 1280, 800);
   assert.ok(region);
   const [x0, y0, x1, y1] = region;
-  assert.ok(x1 - x0 < 0.5 && y1 - y0 < 0.5, 'a ball off to the side reads a small part of the view');
+  assert.ok(x1 - x0 < 1 && y1 - y0 < 1, 'a ball off to the side reads a small part of the view');
+  // With nothing allowed for the glass turning on screen it is the ball, its thickness and
+  // MARGIN; what is allowed for widens it by reach()'s pixels each way and no more.
+  const allowed = CUT.turn;
+  CUT.turn = 0;
+  const tight = readRegion([{ object: ball, geometry: ball.geometry, material: glass }], camera, 1280, 800);
+  CUT.turn = allowed;
+  assert.ok(tight[2] - tight[0] < 0.3 && tight[3] - tight[1] < 0.4);
+  const wider = reach(glass, 1280) - MARGIN;
+  assert.ok(Math.abs((x1 - x0) - (tight[2] - tight[0]) - (4 * wider) / 1280) < 1e-9 && Math.abs((y1 - y0) - (tight[3] - tight[1]) - (4 * wider) / 800) < 1e-9);
   // Any point of the ball, moved by a ray as long as the glass is thick in any direction, lands
   // inside, short of the margin.
   const p = new THREE.Vector3();
