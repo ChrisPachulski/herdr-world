@@ -88,6 +88,20 @@ test('every doorway on the main deck can be stridden through both ways, its door
   assert.deepEqual(missedJoins(joins), []);
 });
 
+test('walking out of the hold through the open stair doors crosses the doorway at any stride a frame takes', async () => {
+  const { standAt, walkStep } = await import('../../floorplan.js');
+  const [x, y, z] = plan.threshold.room;
+  const stuck = [];
+  for (const stride of [0.05, 0.1, 0.2, 0.275]) {       // 5.5 m/s for up to the 0.05 s a frame is held to
+    for (let k = 0; k < 20; k += 1) {
+      const from = { x, y, z: z - (stride * k) / 20 };  // from the doorway itself to a stride short of it
+      const feet = walkStep(from, 0, stride, (px, pz) => standAt(plan, px, pz, y, true), plan);
+      if (!feet || feet.z <= z) stuck.push(`stride ${stride} from ${from.z.toFixed(3)}`);
+    }
+  }
+  assert.deepEqual(stuck, []);
+});
+
 test('each doorway joins the two areas it names: one side of it is on each', () => {
   const area = (id) => plan.areas.find((a) => a.id === id);
   const on = (a, x, z) => a.shapes.some((shape) => {
