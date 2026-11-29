@@ -23,7 +23,7 @@ const { default: heron } = await import('../heron.js');
 const plan = await import('./plan.js');
 const { create } = await import('./burn.js');
 
-const { DECKS, LAYOUT, STATE, PORCH, CAGE, GROW, THRESHOLD, HALF, CORNER, GLASS, toRoom, halfAt, reachAt, course, flightState } = plan;
+const { DECKS, LAYOUT, STATE, PORCH, CAGE, GROW, THRESHOLD, OVERRUN, HALF, CORNER, GLASS, toRoom, toShip, halfAt, reachAt, course, flightState } = plan;
 const rooms = heron.interior.plan;
 const controls = heron.interior.controls;
 const C = LAYOUT.cage;
@@ -65,6 +65,37 @@ test("Heron's cage gate can be walked out through only while it is open, and not
   assert.equal(standAt(rooms, x, 0, DECKS.cage, false), null);
   assert.equal(standAt(rooms, x, 0, DECKS.cage, true)?.area, 'lift');
   assert.equal(standAt(rooms, x, 0, DECKS.mid, true), null, 'no way out of the cage at the hatch');
+});
+
+// The walk stuck here: the strip ran 5 mm past the gate, and a stride with no floor under it is not
+// taken, so a stride out crossed only when it happened to land in those 5 mm, and the feet stood at
+// the open gate (w-heron, 2026-11-29). Every stride out, of any length up to the longest a frame
+// takes (4.2 m/s over a frame held to 0.05 s), from anywhere on the strip, must land past the gate,
+// on the porch's floor, and none past the shut gate.
+test("Heron's cage gate is crossed by every stride out, from anywhere on its strip, at any frame rate", () => {
+  assert.ok(OVERRUN > 4.2 * 0.05, 'the overrun is longer than the longest stride');
+  const standing = (x, z) => standAt(rooms, x, z, DECKS.cage, true);
+  const onPorch = (x, y, z) => {
+    const [hx, hy, hz] = toShip([x, y, z]);
+    const at = PORCH.floor(hx, hz, 1);
+    return at !== null && at !== undefined && Math.abs(at - hy) <= rooms.climb + 1e-6;
+  };
+  const stuck = [];
+  for (const z of [-0.3, 0, 0.3]) {
+    for (const turn of [-0.35, 0, 0.35]) {
+      for (let x = C.gate + 0.2; x >= C.gate - 1e-9; x -= 0.0025) {
+        for (let stride = 0.01; stride <= 0.21 + 1e-9; stride += 0.01) {
+          const [dx, dz] = [-stride * Math.cos(turn), stride * Math.sin(turn)];
+          const out = walkStep({ x, y: DECKS.cage, z }, dx, dz, standing, rooms);
+          // A stride that ends short of the gate is still under way; one refused past it is stuck.
+          if (x + dx < C.gate && !(out && out.x < C.gate)) stuck.push(`z ${z} x ${x.toFixed(4)} stride ${stride.toFixed(2)} turn ${turn}`);
+          else if (out && out.x < C.gate && !onPorch(out.x, out.y, out.z)) stuck.push(`z ${z} x ${x.toFixed(4)} stride ${stride.toFixed(2)} turn ${turn}: off the porch`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(stuck.slice(0, 10), [], `${stuck.length} strides refused at the gate`);
+  assert.equal(standAt(rooms, C.gate - 0.1, 0, DECKS.cage, false), null, 'no floor past the shut gate');
 });
 
 test('Heron has one helm seat, a depart and a home control, and no two controls share an id', () => {
@@ -915,7 +946,10 @@ test("Heron's floors are drawn under the feet, the eye keeps clear of every draw
   const STEP = 0.1;
   const NEAR = 0.1 + 0.05;
   const key = (x, z, y) => `${Math.round(x / STEP)},${Math.round(z / STEP)},${Math.round(y * 20)}`;
-  // Every point the feet reach on the grid, from each area's spawn and from the top of the ride.
+  // Every point the feet reach on the grid, from each area's spawn and from the top of the ride. The
+  // strip's overrun past the gate is the porch's to stand on: a stride onto it crosses the sill, so
+  // it is left out.
+  const pastGate = (x, y) => Math.abs(y - DECKS.cage) < 1e-6 && x < C.gate;
   const seen = new Map();
   const queue = [];
   const starts = [...rooms.areas.map((area) => area.spawn.at), rooms.areas.find((area) => area.id === 'lift').anchors.top.at];
@@ -935,7 +969,7 @@ test("Heron's floors are drawn under the feet, the eye keeps clear of every draw
         if (!di && !dj) continue;
         const [x, z] = [p.x + di * STEP, p.z + dj * STEP];
         const at = standAt(rooms, x, z, p.y, true);
-        if (!at || seen.has(key(x, z, at.y))) continue;
+        if (!at || pastGate(x, at.y) || seen.has(key(x, z, at.y))) continue;
         const next = { x, z, y: at.y, area: at.area };
         seen.set(key(x, z, at.y), next);
         queue.push(next);
