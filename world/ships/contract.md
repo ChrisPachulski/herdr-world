@@ -332,9 +332,9 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
     anchors: { name: { at: [x, y, z], facing } },
   }],
   doorways: [{ id, between: [a, b], at: [x, y, z], span: [wide, tall], facing }],
-  threshold: { ship, room, half, high, out, turn, scale, hollow, storey, far },   // walked into
-  hull: { ship, room, turn, scale },                                              // beamed into
-  pads: { hangar: { at, r, facing }, room: { at, r, facing } },                   // beamed into
+  threshold: { ship, room, half, high, out, turn, scale, hollow, storey, far, near },  // walked into
+  hull: { ship, room, turn, scale },                                                   // beamed into
+  pads: { hangar: { at, r, facing }, room: { at, r, facing } },                        // beamed into
   porch: { stand, look, floor(x, z, open), body: { half }, blocks, via, away, hint },
   budget: { <piece>: triangles, ..., seen },
 }
@@ -377,7 +377,10 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   `onStorey` in world/floorplan.js is the test. `far` is how far from the doorway in plan
   the owner walks before the doors swing shut behind them, 7 m when left out; a ship whose
   door control stands further off than that (the Naboo starship's, at the head of its ramp)
-  sets it past the control, or the doors the control opens shut again at once. A doorway whose room
+  sets it past the control, or the doors the control opens shut again at once. `near` is how far
+  from the doorway in plan walking up toward it, facing it, opens the doors, 2.8 m when left
+  out; a ship whose doors are walked at from further off than their swing takes (the TARDIS's,
+  up the ramp from the platform) sets it further, so they stand open before the feet reach them. A doorway whose room
   must never be seen from outside (the Arwing's open-air cockpit) may set its frame down inside
   the hull or a stand, below the floor the feet cross it on; they still cross it there, and the
   check walks in from the porch's floor at its sill. A rising shutter over a fixed floor can give

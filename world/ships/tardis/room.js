@@ -9,7 +9,7 @@
 // at home and a saturated hazy teal in flight. The floors are deck.js's, the struts coral.js's.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { TAU, heap, cable, roundel, crustSkin, merge } from './kit.js';
-import { PIT, LANDING, WALL, EAVE, CROWN, CANOPY, BACK, BAY, BULKHEAD as FLAT, PERCH, LADDER, THRESHOLD, LEAN, domeAt, domeY } from './plan.js';
+import { PIT, LANDING, WALL, EAVE, CROWN, CANOPY, BACK, BAY, BULKHEAD as FLAT, PERCH, LADDER, THRESHOLD, LEAN, CORRIDOR, domeAt, domeY } from './plan.js';
 import * as coralPart from './coral.js';
 
 // The wall: 24 panels round, a broad rib between each two. Panel k lies between ribs k and k + 1
@@ -32,9 +32,23 @@ const FLATS = 0.21;                                               // half a roun
 const OVER = 0.2;                                                 // how far a frame may stand over the eave, where the wall is still near upright
 const SPAN = ROW;                                                  // the rows up the lean, along the dome in metres
 const REACH = 1.5;                                                // the lean's rows stop this far (from the middle) short of the canopy
-// The wall's corners at the corridor's mouth: a plain round-topped opening the corridor's size,
-// and how deep its dark reveal runs back.
-const MOUTH = { half: 1.05, spring: PIT + 1.4, deep: 0.6 };
+// The corridor's mouth: the corridor's own round (plan.js CORRIDOR) cut through the wall at BACK,
+// across the back panel and into the panel either side of it, so the corridor's whole width
+// walks straight through; a dark reveal runs back from the wall to where the corridor starts.
+// A leaf in the wall's own finish closes it, seen only from the room, so from across the room
+// the wall reads unbroken as the source's does (43, 21, 26, 16); it slides up into the wall as
+// the owner comes within `near` of the mouth, and down again once they are away.
+const MOUTH = { start: WALL - 0.05, near: 3.8, speed: 4.5 };      // where the corridor starts, from the middle; how near opens it; how fast it slides (its height a second)
+const TUBE = { r: CORRIDOR.radius, axis: PIT + CORRIDOR.axis, foot: Math.sqrt(CORRIDOR.radius ** 2 - CORRIDOR.axis ** 2) };
+const TUBE_TOP = TUBE.axis + TUBE.r;                              // the mouth's crown
+// The mouth at `x` across from its middle: its round's top, and under it the floor or its round's
+// lower side; null where it does not reach.
+const mouthTop = (x) => (Math.abs(x) < TUBE.r ? TUBE.axis + Math.sqrt(TUBE.r ** 2 - x * x) : null);
+const mouthFoot = (x) => (Math.abs(x) <= TUBE.foot ? PIT - 0.05 : TUBE.axis - Math.sqrt(Math.max(0, TUBE.r ** 2 - x * x)));
+// How far across from the mouth's middle a point [x, y, z] stands, and the point `x` across and
+// `s` out from the middle along BACK.
+const acrossOf = (p) => p[0] * Math.cos(BACK) - p[2] * Math.sin(BACK);
+const mouthAt = (x, y, s) => [Math.sin(BACK) * s + Math.cos(BACK) * x, y, Math.cos(BACK) * s - Math.sin(BACK) * x];
 // The wall round the doors, which box.js builds a bulkhead for: its face, half its width, how far
 // from the middle the panels keep clear of the doors' frame, and the doors' top.
 const BULKHEAD = { face: FLAT.face, half: FLAT.half, clear: 0.8, over: THRESHOLD.room[1] + THRESHOLD.high * THRESHOLD.scale + 0.05, side: 1.185 };
@@ -286,7 +300,7 @@ function walls(room, mats) {
   const lenses = [mats.lens, mats.lens.clone(), mats.lens.clone(), mats.lens.clone()];
   const bayLens = mats.lens.clone();
   bayLens.color.multiplyScalar(0.4);
-  const sheets = { panel: sheet(), rib: sheet(), band: sheet() };
+  const sheets = { panel: sheet(), rib: sheet(), band: sheet(), leaf: sheet(), reveal: sheet() };
   const marks = heap(room);
   const bars = heap(room);
   const frame = roundel(LENS);
@@ -319,26 +333,27 @@ function walls(room, mats) {
     if (Math.abs(middle) < doorEdge) return;
     const { wide, at, inward, mid } = facet(a0, a1);
     const bottom = PIT - 0.05;
-    const back = Math.abs(wrap(middle - BACK)) < 0.01;
+    const back = Math.abs(wrap(middle - BACK)) < 3 * HALF;             // the back panel and the two either side, which the mouth cuts
     const uv = (u, y) => [u + wide / 2, y];
-    if (back) mouth(room, sheets, wide, at, inward, bottom, uv);
+    if (back) mouth(sheets, wide, at, inward, bottom, uv);
     else sheets.panel.face(inward, at(-wide / 2, bottom), at(wide / 2, bottom), at(wide / 2, EAVE), at(-wide / 2, EAVE), uv(-wide / 2, bottom), uv(wide / 2, bottom), uv(wide / 2, EAVE), uv(-wide / 2, EAVE));
     COLS.forEach(({ u, rise }, c) => {
       rowsOf(rise, ROW0, EAVE + OVER - FLATS).forEach((y, row) => {
-        if (back && y - FLATS < MOUTH.spring + MOUTH.half + 0.6) return;
+        if (back && nearMouth(at(u, y), y)) return;
         if (k === ladder && Math.abs(u - uOn(LADDER.a, a0, a1)) < 0.55 && y < PERCH.y + 1.3) return;
         if (Math.abs(wrap(mid + (u / wide) * (a1 - a0))) < doorEdge + 0.06) return;  // behind the flat wall's end: never half a roundel at the join (13, 14)
         flatPut(at(u, y, 0.002 + 0.003 * ((row + c) % 2)), mid + Math.PI, y);
       });
     });
     // The dark band round the wall, and on it a pair of bars of bulbs at some bearings.
-    if (!back) {
+    const span = bandSpan(at, wide, back);
+    if (span) {
       const y0 = BAND.y - BAND.tall / 2;
       const y1 = BAND.y + BAND.tall / 2;
-      const w = wide / 2 - RIB.half;
-      sheets.band.face(inward, at(-w, y0, BAND.deep), at(w, y0, BAND.deep), at(w, y1, BAND.deep), at(-w, y1, BAND.deep));
-      sheets.band.face([0, 1, 0], at(-w, y1, 0), at(w, y1, 0), at(w, y1, BAND.deep), at(-w, y1, BAND.deep));
-      sheets.band.face([0, -1, 0], at(-w, y0, 0), at(w, y0, 0), at(w, y0, BAND.deep), at(-w, y0, BAND.deep));
+      const [w0, w] = span;
+      sheets.band.face(inward, at(w0, y0, BAND.deep), at(w, y0, BAND.deep), at(w, y1, BAND.deep), at(w0, y1, BAND.deep));
+      sheets.band.face([0, 1, 0], at(w0, y1, 0), at(w, y1, 0), at(w, y1, BAND.deep), at(w0, y1, BAND.deep));
+      sheets.band.face([0, -1, 0], at(w0, y0, 0), at(w, y0, 0), at(w, y0, BAND.deep), at(w0, y0, BAND.deep));
       if (BARS.panels.includes(k)) {
         for (const side of [-1, 1]) {
           const centre = side * (BARS.gap / 2 + (BARS.across * BARS.bulbs) / 2);
@@ -377,7 +392,9 @@ function walls(room, mats) {
     const down = [-Math.sin(a), 0, -Math.cos(a)];
     const line = [];
     if (wallFoot !== null) {
-      const ground = Math.abs(wrap(a - BACK)) < 0.2 ? MOUTH.spring + Math.sqrt(MOUTH.half ** 2 - Math.min(MOUTH.half, WALL * Math.abs(Math.sin(wrap(a - BACK)))) ** 2) : wallFoot;
+      // A rib over the mouth stands on its round, as high as the round is under the rib's nearer edge.
+      const off = Math.abs(wrap(a - BACK)) < Math.PI / 2 ? Math.max(0, WALL * Math.abs(Math.sin(wrap(a - BACK))) - RIB.half) : Infinity;
+      const ground = mouthTop(off) ?? wallFoot;
       line.push([polar(a, WALL, Math.max(wallFoot, ground)), down, t]);
     }
     if (inBay(a)) {
@@ -433,8 +450,11 @@ function walls(room, mats) {
   sheets.panel.mesh(room, mats.panel);
   sheets.rib.mesh(room, mats.rib);
   sheets.band.mesh(room, mats.band);
+  sheets.reveal.mesh(room, basic('#050302', { side: THREE.DoubleSide }));
+  const leaf = sheets.leaf.mesh(room, mats.panel);
+  leaf.name = 'tardis-mouth-leaf';
   const dome = vault(room, mats);
-  return { lenses: [...lenses, bayLens].map((material) => ({ material, base: material.color.clone() })), dome };
+  return { lenses: [...lenses, bayLens].map((material) => ({ material, base: material.color.clone() })), dome, leaf };
 }
 
 // A point `L` metres up the dome from the eave: its distance from the middle, height, and the
@@ -525,38 +545,67 @@ function cheekRoundels(flatPut) {
   }
 }
 
-// The panel the corridor opens through: the panel round a plain round-topped opening, and the
-// opening's dark reveal running back into the wall.
-function mouth(room, sheets, wide, at, inward, bottom, uvOf) {
-  const edge = [[-MOUTH.half, bottom]];
-  for (let i = 0; i <= 12; i += 1) {
-    const a = Math.PI - (i / 12) * Math.PI;
-    edge.push([MOUTH.half * Math.cos(a), MOUTH.spring + MOUTH.half * Math.sin(a)]);
+// Whether a roundel at [x, y, z] (y its middle) would touch the corridor's mouth, or stand within
+// a hand of its edge.
+function nearMouth(p, y) {
+  const top = mouthTop(Math.max(0, Math.abs(acrossOf(p)) - FLATS - 0.12));
+  return top !== null && y - FLATS - 0.12 < top;
+}
+
+// The stretch of the dark band across a panel, as [from, to] across it, or null: on a panel the
+// mouth cuts, only the part clear of the mouth's round at the band's foot.
+function bandSpan(at, wide, cut) {
+  const w = wide / 2 - RIB.half;
+  if (!cut) return [-w, w];
+  const y0 = BAND.y - BAND.tall / 2;
+  const clear = Math.sqrt(Math.max(0, TUBE.r ** 2 - Math.max(0, y0 - TUBE.axis) ** 2)) + 0.05;
+  const [xa, xb] = [acrossOf(at(-w, y0)), acrossOf(at(w, y0))];
+  const out = [Math.abs(xa) >= clear, Math.abs(xb) >= clear];
+  if (out[0] && out[1] && Math.sign(xa) === Math.sign(xb)) return [-w, w];
+  if (!out[0] && !out[1]) return null;
+  const end = out[0] ? xa : xb;
+  const cross = -w + ((Math.sign(end) * clear - xa) / (xb - xa)) * 2 * w;
+  return out[0] ? [-w, cross] : [cross, w];
+}
+
+// A panel the corridor's mouth cuts through: the panel round the mouth, laid as upright strips
+// over it and under its round's lower sides, and plain strips clear of it; this panel's part of
+// the mouth's dark reveal, from the panel back to where the corridor starts, and of the floor
+// under it; and its part of the leaf that closes the mouth, hung just behind the panel's face
+// and facing into the room only.
+function mouth(sheets, wide, at, inward, bottom, uvOf) {
+  const x0 = acrossOf(at(0, 0));
+  const k = acrossOf(at(1, 0)) - x0;
+  const uOf = (x) => (x - x0) / k;
+  const us = new Set();
+  for (let i = 0; i <= 24; i += 1) us.add(-wide / 2 + (wide * i) / 24);
+  for (const x of [-TUBE.r, -TUBE.foot, TUBE.foot, TUBE.r]) {
+    const u = uOf(x);
+    if (u > -wide / 2 && u < wide / 2) us.add(u);
   }
-  edge.push([MOUTH.half, bottom]);
-  const outline = [[-wide / 2, bottom], ...edge, [wide / 2, bottom], [wide / 2, EAVE], [-wide / 2, EAVE]];
-  const contour = outline.map(([u, y]) => new THREE.Vector2(u, y));
-  for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(contour, [])) {
-    const [p, q, r] = [outline[a], outline[b], outline[d]];
-    sheets.panel.toward(inward, at(p[0], p[1]), at(q[0], q[1]), at(r[0], r[1]), uvOf(...p), uvOf(...q), uvOf(...r));
+  const cuts = [...us].sort((p, q) => p - q);
+  const back = (x, y) => mouthAt(x, y, MOUTH.start + 0.02);
+  const quad = (target, n, ua, ub, ya0, ya1, yb0, yb1, d = 0) => target.face(n, at(ua, ya0, d), at(ub, yb0, d), at(ub, yb1, d), at(ua, ya1, d), uvOf(ua, ya0), uvOf(ub, yb0), uvOf(ub, yb1), uvOf(ua, ya1));
+  for (let i = 0; i < cuts.length - 1; i += 1) {
+    const [ua, ub] = [cuts[i], cuts[i + 1]];
+    const [xa, xb] = [x0 + k * ua, x0 + k * ub];
+    const mid = (xa + xb) / 2;
+    if (mouthTop(mid) === null) {
+      quad(sheets.panel, inward, ua, ub, bottom, EAVE, bottom, EAVE);
+      continue;
+    }
+    // Over the mouth, under its round's lower side, and the leaf between.
+    const [ta, tb] = [mouthTop(xa) ?? mouthFoot(xa), mouthTop(xb) ?? mouthFoot(xb)];
+    const [fa, fb] = [mouthFoot(xa), mouthFoot(xb)];
+    quad(sheets.panel, inward, ua, ub, ta, EAVE, tb, EAVE);
+    if (Math.abs(mid) > TUBE.foot) quad(sheets.panel, inward, ua, ub, bottom, fa, bottom, fb);
+    quad(sheets.leaf, inward, ua, ub, fa, ta, fb, tb, -0.03);
+    // The reveal along the round over the mouth and under its lower sides, and the floor across its foot.
+    const edge = (ya, yb) => sheets.reveal.face(inward, at(ua, ya, 0.002), at(ub, yb, 0.002), back(xb, yb), back(xa, ya));
+    edge(ta, tb);
+    if (Math.abs(mid) > TUBE.foot) edge(fa, fb);
+    else sheets.reveal.face([0, 1, 0], at(ua, PIT + 0.003, 0.002), at(ub, PIT + 0.003, 0.002), back(xb, PIT + 0.003), back(xa, PIT + 0.003));
   }
-  const reveal = sheet();
-  for (let i = 0; i < edge.length - 1; i += 1) {
-    const [u0, y0] = edge[i];
-    const [u1, y1] = edge[i + 1];
-    const a = at(u0, y0, 0.002);
-    const b = at(u1, y1, 0.002);
-    const c = at(u1, y1, -MOUTH.deep);
-    const d = at(u0, y0, -MOUTH.deep);
-    reveal.face(inward, a, b, c, d);
-    reveal.face(inward.map((x) => -x), a, d, c, b);
-  }
-  reveal.mesh(room, basic('#050302'));
-  // A leaf in the wall's own finish hung just behind its face, facing into the room only: from
-  // the room the wall reads unbroken, as the source's has no opening (43, 21, 26, 16); from the
-  // corridor it is not drawn, and it stands on no floor, so the way through is kept.
-  const far = edge.map(([u, y]) => [at(u, y, -0.03), uvOf(u, y)]);
-  for (let i = 1; i < far.length - 1; i += 1) sheets.panel.toward(inward, far[0][0], far[i][0], far[i + 1][0], far[0][1], far[i][1], far[i + 1][1]);
 }
 
 // The dome: the panels carrying on up from the eave between the ribs, bronze-gold in the same
@@ -772,7 +821,7 @@ export function build({ scene, zones, mats }) {
   doorsEnd.position.set(...polar(0, 4.6, -0.5));
   room.add(doorsEnd);
   pools.push({ light: doorsEnd, base: doorsEnd.intensity });
-  const { lenses, dome: shell } = walls(room, mats);
+  const { lenses, dome: shell, leaf } = walls(room, mats);
   const { dome, collar } = shell;
   const coral = { skins: [] };                    // the struts are coral.js's (plan.js STRUTS)
   fittings(room, mats);
@@ -786,6 +835,7 @@ export function build({ scene, zones, mats }) {
     air: { light: air, level: AIR.console, t: null, sky: air.color.clone(), ground: air.groundColor.clone() },
     fog: scene.fog, haze: scene.fog.color.clone(),
     shine: 1, away: 0, wash: 0, last: null,
+    mouth: { leaf, open: 0 },
   };
 }
 
@@ -878,6 +928,13 @@ export function idle(t, parts, drive = {}, all = {}) {
   air.light.color.copy(air.sky).lerp(GREEN, wash);
   air.light.groundColor.copy(air.ground).lerp(DEEP, wash);
   // The haze: the fog's colour turns saturated teal and its density rises, eased, in the console room.
+  // The leaf over the corridor's mouth slides up into the wall while the owner is near it.
+  const feet = drive.feet;
+  const by = feet ? Math.hypot(feet.x - Math.sin(BACK) * WALL, feet.z - Math.cos(BACK) * WALL) : Infinity;
+  const mouth = parts.mouth;
+  mouth.open = Math.min(1, Math.max(0, mouth.open + (by < MOUTH.near ? 1 : -1) * dt * MOUTH.speed / (TUBE_TOP - PIT)));
+  mouth.leaf.position.y = (TUBE_TOP - PIT + 0.1) * (mouth.open * mouth.open * (3 - 2 * mouth.open));
+  mouth.leaf.visible = mouth.open < 1;
   parts.fog.color.copy(parts.haze).lerp(HAZE, wash);
   const mist = here ? FOG.rest + (FOG.flight - FOG.rest) * wash : FOG.rest;
   parts.fog.density += (mist - parts.fog.density) * Math.min(1, dt * 2.5);

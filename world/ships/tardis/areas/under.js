@@ -604,12 +604,19 @@ function overhead(room, mats, pile, look) {
     pile.put(look.halo, spill, polar(a, 5.9, CEIL - 0.03));
   }
   // The platform's underside: a six-sided dish, its corners at 30 degrees and every 60 from there
-  // as the console's are, ribbed, piped, with a lit seam, riveted hatches and glowing vents.
+  // as the console's are, ribbed, piped, with a lit seam, riveted hatches and glowing vents. The
+  // face the stair comes down under is left open to the platform's dark underside, so a head
+  // going down the stair passes under the platform's edge with room to spare.
   const turn = Math.PI / 6;
   const foot = 1.75;                                // the dish's bottom, from the middle
   const drop = 0.6;                                 // how far the dish hangs below the platform
   const reach = (y) => foot + ((DISH - foot) * (y - (PIT - drop))) / drop;
-  pile.put(look.dish, new THREE.CylinderGeometry(DISH, foot, drop, 6, 1, true), [0, PIT - drop / 2, 0], [0, turn, 0]);
+  const open = turn + Math.PI / 6 + (Math.PI / 3) * Math.round((STAIR - turn - Math.PI / 6) / (Math.PI / 3));  // the middle of the face over the stair
+  const shut = (b) => Math.abs(Math.atan2(Math.sin(b - open), Math.cos(b - open))) > 0.1;
+  const dish = new THREE.CylinderGeometry(DISH, foot, drop, 5, 1, true, open + Math.PI / 6, (TAU * 5) / 6);
+  const plates = dish.attributes.uv;
+  for (let i = 0; i < plates.count; i += 1) plates.setX(i, (plates.getX(i) * 5) / 6);  // its picture is six faces round: keep each face's one
+  pile.put(look.dish, dish, [0, PIT - drop / 2, 0]);
   pile.put(mats.bronze, new THREE.CircleGeometry(foot, 6).rotateX(Math.PI / 2), [0, PIT - drop, 0]);
   const edge = Math.atan2(drop, DISH - foot);
   const face = Math.atan2(drop, (DISH - foot) * Math.cos(turn));
@@ -617,12 +624,16 @@ function overhead(room, mats, pile, look) {
     const a = turn + (k * TAU) / 6;
     pile.put(mats.copper, new THREE.BoxGeometry(0.12, 0.08, Math.hypot(DISH - foot, drop) + 0.05), polar(a, (DISH + foot) / 2, PIT - drop / 2 - 0.05), [-edge, a, 0, 'YXZ']);
     const b = a + turn;
+    if (!shut(b)) continue;
     const r = 3.0;
     const y = PIT - drop + (drop * (r / Math.cos(turn) - foot)) / (DISH - foot);
     pile.put(mats.iron, new THREE.BoxGeometry(0.95, 0.03, 0.62), polar(b, r, y - 0.035), [-face, b, 0, 'YXZ']);
     for (const sx of [-0.4, 0.4]) pile.put(mats.brass, new THREE.SphereGeometry(0.03, 5, 3), polar(b + sx / r, r, y - 0.06));
   }
-  pile.put(look.seam, new THREE.TorusGeometry(reach(PIT - 0.3) + 0.004, 0.012, 3, 6).rotateX(Math.PI / 2), [0, PIT - 0.3, 0]);
+  for (let k = 0; k < 6; k += 1) {
+    const a = turn + (k * TAU) / 6;
+    if (shut(a + turn)) pile.bar(look.seam, polar(a, reach(PIT - 0.3) + 0.004, PIT - 0.3), polar(a + TAU / 6, reach(PIT - 0.3) + 0.004, PIT - 0.3), 0.012, 3);
+  }
   for (let k = 0; k < 6; k += 1) {
     const a = turn + (k * TAU) / 6 + 0.14;
     pile.bar(mats.copper, polar(a, foot + 0.12, PIT - drop), polar(a, DISH - 0.25, PIT - 0.08), 0.035, 6);

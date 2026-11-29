@@ -18,7 +18,8 @@ globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContex
 const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, floorsAt } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS } = await import('./plan.js');
+const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, CORRIDOR, UPPER, WALL, BACK } = await import('./plan.js');
+const roomPart = await import('./room.js');
 const { HATCH } = await import('./deck.js');
 const { build, swing } = await import('./box.js');
 
@@ -268,6 +269,8 @@ async function inside() {
   // The doorway is walked only with the doors open (standAt's `open`, world/cabin.js PASS), and
   // the probes below walk it open, so the inside is probed with them swung in as the walker meets them.
   spec.interior.doors(1, {}, inner);
+  // The leaf over the corridor's mouth slides up as the owner comes near it, so it is probed open.
+  openMouth(inner);
   scene.updateMatrixWorld(true);
   // Solid faces only: what writes depth and is not a faint glow.
   const solid = [];
@@ -354,6 +357,11 @@ async function inside() {
   return drawn;
 }
 
+// Stand the owner at the corridor's mouth for a few seconds of the room's idle, so its leaf slides up.
+function openMouth(inner) {
+  for (let i = 0; i <= 40; i += 1) roomPart.idle(i * 0.1, inner.room, { feet: { x: 0, y: PIT, z: -(WALL - 0.6) } }, inner);
+}
+
 // The bounds of a plan shape in x and z.
 function boundsOf(shape) {
   const [cx, cz] = shape.at ?? [0, 0];
@@ -406,13 +414,12 @@ test('a ray straight down from half a metre over every walkable spot of the plan
   }
   console.log(`probe: ${count} spots, ${off} off the plan by 5 cm or more but within 55 cm, ${count - off} within 5 cm or holes`);
   assert.ok(count > 1000, 'the grid covers the plan');
-  // Holes still open: four spots at the south corridor's two corners (the zero room's end and the
-  // spur's start, past the drawn tube); the most it may have, so that none grows.
-  const known = { south: 4 };
+  // No hole is let stand: the corridors' floors end where their drawn tubes do.
+  const known = {};
   assert.deepEqual([...gaps].filter(([area, list]) => list.length > (known[area] ?? 0)).map(([area, list]) => `${area}: ${list.length} of them, such as ${list.slice(0, 4).join('; ')}`), []);
 });
 
-test('walking at every wall, rail and doorway jamb of the console room stops the eye clear of the drawn faces, with the feet still before the wall', async () => {
+test('walking at every wall, rail and doorway jamb of the console room and the corridors stops the eye clear of the drawn faces, with the feet still before the wall', async () => {
   const { cast } = await inside();
   const eight = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
   const rays = [];
@@ -422,7 +429,7 @@ test('walking at every wall, rail and doorway jamb of the console room stops the
   rays.push(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
   const found = new Map();
   let edges = 0;
-  for (const spot of spots(0.25, ['console'])) {
+  for (const spot of spots(0.25, ['console', 'hall', 'west', 'east', 'loopWest', 'loopEast', 'south'])) {
     for (const [dx, dz] of eight) {
       const here = standAt(PLAN, spot.x + dx * 0.2, spot.z + dz * 0.2, spot.y, true);
       if (here) continue;
@@ -609,6 +616,105 @@ test('a stride crosses the console room\'s older floor joins both ways', () => {
       ['port platform ramp', PLAN, 0, [0.70, 3.028], [0.7265, 3.0127]],
       ['starboard platform ramp', PLAN, 0, [-0.70, 3.028], [-0.7265, 3.0127]],
       ['grating stair head', PLAN, PIT, polar(STAIR, WELL.head + 0.25), polar(STAIR, WELL.head - 0.05)],
-      ['west spur landing', PLAN, 1.4, [-28.1340, -38.7729], [-28.1742, -38.7369]],
+      ['west spur landing', PLAN, 1.4, [-27.4760, -39.7680], [-27.4440, -39.7920]],
   ]), []);
+});
+
+// The corridors are walked side to side as well as along: at every point down their middles, at
+// least 2.4 m of floor across, and the round wall well clear of the walker at the knee, the waist and
+// the eye.
+test('every corridor is at least 2.4 m wide to walk, its walls further off at every height', async () => {
+  const { cast } = await inside();
+  const narrow = [];
+  for (const [name, points] of Object.entries(HALLS)) {
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const [a, b] = [points[i], points[i + 1]];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+      const across = [-u[1], u[0]];
+      for (let d = 1.0; d < length - 1.0; d += 0.5) {
+        const [x, z] = [a[0] + u[0] * d, a[1] + u[1] * d];
+        const stand = standAt(PLAN, x, z, LEVEL, true);
+        if (!stand) continue;
+        const reach = (k) => {
+          let w = 0;
+          while (w < 3 && standAt(PLAN, x + across[0] * k * (w + 0.02), z + across[1] * k * (w + 0.02), stand.y, true)) w += 0.02;
+          return w;
+        };
+        const walk = reach(1) + reach(-1);
+        if (walk < 2.4) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): ${walk.toFixed(2)} m to walk`);
+        for (const up of [0.4, 1.0, PLAN.eye]) {
+          const wall = [1, -1].map((k) => cast(new THREE.Vector3(x, stand.y + up, z), new THREE.Vector3(across[0] * k, 0, across[1] * k), 5)?.distance ?? 5);
+          if (wall[0] + wall[1] < walk + 0.5) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): walls ${(wall[0] + wall[1]).toFixed(2)} m apart at ${up} m`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(narrow, []);
+});
+
+// No step of any stair, and no landing, brings a drawn face down within a head's height of the
+// eye: the back steps, the iron stair round the wall, the stair down under the grating, and the
+// stair at the end of the west spur with its landing.
+test('every stair and landing has a head\'s room over the eye', async () => {
+  const { cast } = await inside();
+  const HEAD = 0.45;
+  const stair = (spot) => (spot.area === 'console' && spot.ramp && Math.abs(spot.x) <= STEPS.half && spot.z <= STEPS.top && spot.z >= STEPS.bottom)
+    || (spot.area === 'console' && spot.ramp && Math.hypot(spot.x, spot.z) > CLIMB.r0 - 0.01)
+    || (spot.area === 'under' && spot.y > UNDER + 0.01)
+    || (spot.area === 'loopWest' && spot.y > LEVEL + 0.01);
+  const low = [];
+  let count = 0;
+  for (const spot of spots(0.1, ['console', 'under', 'loopWest'])) {
+    if (!stair(spot)) continue;
+    count += 1;
+    const hit = cast(new THREE.Vector3(spot.x, spot.y + PLAN.eye, spot.z), new THREE.Vector3(0, 1, 0), HEAD);
+    if (hit) low.push(`${spot.area} (${spot.x.toFixed(2)}, ${spot.y.toFixed(2)}, ${spot.z.toFixed(2)}): ${hit.distance.toFixed(2)} m over the eye`);
+  }
+  assert.ok(count > 500, `the stairs are probed (${count} spots)`);
+  assert.deepEqual(low.slice(0, 8), []);
+});
+
+// The rooms behind the corridors' doors are placed by plan.js's CLOSETS, the doors by corridors.js:
+// each room's doorway is where its door is hung.
+test('every door let into a corridor stands where plan.js puts the room behind it', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const inner = spec.interior.build(new THREE.Scene());
+  for (const [id, c] of Object.entries(CLOSETS)) {
+    const e = inner.corridors.rooms[`tardis-door-${id}`].frame.elements;
+    assert.ok(Math.hypot(e[12] - c.at[0], e[14] - c.at[1]) < 0.01, `${id}: hung at (${e[12].toFixed(3)}, ${e[14].toFixed(3)}), plan.js says (${c.at})`);
+    assert.ok(Math.hypot(-e[8] - c.in[0], -e[10] - c.in[1]) < 0.01, `${id}: opens toward (${(-e[8]).toFixed(3)}, ${(-e[10]).toFixed(3)}), plan.js says (${c.in})`);
+  }
+});
+
+// The corridor's mouth is the corridor's own round, its walkable floor clear of its sides; seen
+// from across the room the wall reads unbroken, and its leaf slides up out of the way as the owner
+// comes near and down again once they are away.
+test('the corridor\'s mouth is as wide as the corridor, and its leaf opens as the owner comes near', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const inner = spec.interior.build(new THREE.Scene());
+  const mouth = inner.room.mouth;
+  const idle = (t, z) => roomPart.idle(t, inner.room, { feet: { x: 0, y: PIT, z } }, inner);
+  for (let i = 0; i <= 20; i += 1) idle(i * 0.1, 3);
+  assert.equal(mouth.open, 0, 'shut while the owner is across the room');
+  assert.ok(mouth.leaf.visible && mouth.leaf.position.y === 0, 'the leaf closes the mouth');
+  for (let i = 21; i <= 40; i += 1) idle(i * 0.1, -(WALL - 2.5));
+  assert.equal(mouth.open, 1, 'open by the time the owner, walking, reaches it');
+  assert.ok(!mouth.leaf.visible, 'the leaf is out of sight');
+  for (let i = 41; i <= 80; i += 1) idle(i * 0.1, 3);
+  assert.equal(mouth.open, 0, 'shut again behind the owner');
+  // Walked straight at from the console's middle at the cabin's 5.5 m a second, the leaf's foot is
+  // a head over the eye by the time the eye reaches it.
+  const foot = Math.min(...mouth.leaf.geometry.attributes.position.array.filter((v, k) => k % 3 === 1));
+  let t = 9;
+  for (let z = 0; z > -(WALL - 0.05); z -= 5.5 / 60) {
+    t += 1 / 60;
+    idle(t, z);
+  }
+  assert.ok(foot + mouth.leaf.position.y > PIT + PLAN.eye + 0.2 || !mouth.leaf.visible, `the leaf's foot is ${(foot + mouth.leaf.position.y - PIT).toFixed(2)} m up as the owner reaches it`);
+  // The floor through the mouth: the corridor's walkable width, from the pit's edge to the corridor.
+  for (const x of [-CORRIDOR.half + 0.01, 0, CORRIDOR.half - 0.01]) {
+    for (let z = -(WALL - 0.9); z >= -(WALL + 0.9); z -= 0.1) assert.ok(standAt(PLAN, x, z, PIT, true), `floor through the mouth at (${x}, ${z.toFixed(1)})`);
+  }
+  assert.ok(BACK === Math.PI, 'the corridor leaves the room straight across from the doors');
 });

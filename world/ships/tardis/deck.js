@@ -468,14 +468,15 @@ function pit(room, mats, pitFloors, pile, glare) {
     }
   }
   merge(room, strips, basic('#FFD8A8', { opacity: 0.32, additive: true, fog: false, depthWrite: false })).renderOrder = 2;
-  // The coaming round the well, on its two sides and its foot.
+  // The coaming round the well, on its two sides. Its foot, under the platform's edge, is left
+  // open: a head going down the stair passes through there.
   const turn = [0, STAIR, 0];
   const mid = (WELL.head + WELL_TOP) / 2;
   const onWell = (r, w, y) => [r * Math.sin(STAIR) + w * Math.cos(STAIR), y, r * Math.cos(STAIR) - w * Math.sin(STAIR)];
   for (const sx of [-1, 1]) pile.put(mats.iron, new THREE.BoxGeometry(0.12, 0.14, WELL.head - WELL_TOP + 0.2), onWell(mid, sx * (WELL.half + 0.06), PIT + 0.05), turn);
-  pile.put(mats.iron, new THREE.BoxGeometry(2 * WELL.half + 0.24, 0.14, 0.12), onWell(WELL_TOP - 0.06, 0, PIT + 0.05), turn);
-  // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down.
-  for (const [a0, a1] of [[0.62, 1.6], [1.9, 2.8], [3.35, 3.9], [4.62 - TAU, 5.5 - TAU]]) {
+  // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down; they
+  // stop short of the corridor's mouth either side, clear of the way through it.
+  for (const [a0, a1] of [[0.62, 1.6], [1.9, 2.8], [3.48, 3.9], [4.62 - TAU, 5.5 - TAU]]) {
     arc(pile, mats.rust, WALL - 0.3, a0, a1, PIT + 0.13, 0.11, 6);
     arc(pile, mats.iron, WALL - 0.58, a0 + 0.04, a1 - 0.04, PIT + 0.07, 0.05, 4);
     for (let a = a0 + 0.12; a < a1; a += 0.3) pile.put(mats.iron, new THREE.BoxGeometry(0.06, 0.28, 0.5), at(a, WALL - 0.44, PIT + 0.12), [0, a, 0]);
