@@ -109,6 +109,21 @@ test('walking straight on at any pace goes from the deck up the stair the moment
   }
 });
 
+test('a stride at any pace from the last tread outside lands on a tread past the sill, so the doorway takes the feet in', () => {
+  const half = plan.threshold.half;
+  for (const stride of [0.04, 0.09, 0.275]) {
+    for (let z = SILL[2] + 0.001; z < SILL[2] + stride; z += 0.002) {
+      const y = plan.porch.floor(0, z, 1);
+      const next = plan.porch.floor(0, z - stride, 1);
+      assert.ok(next !== null && Math.abs(next - y) <= plan.climb, `a stride of ${stride} from ${z.toFixed(3)} is stopped at the sill`);
+      assert.ok(standAt(plan, 0, z - stride, next, true), `the room has the tread at ${(z - stride).toFixed(3)}`);
+    }
+  }
+  assert.equal(plan.porch.floor(half + 0.02, SILL[2] - 0.1, 1), null, 'not past the sill beside the doorway');
+  assert.equal(plan.porch.floor(0, SILL[2] - 0.1, 0.5), null, 'not past the sill until the stair is down');
+  assert.equal(plan.porch.floor(0, SILL[2] - 2 * STAIR.going - 0.05, 1), null, 'no further in than a stride');
+});
+
 test('boarding says nothing on arrival, F on the porch only lowers the stair, and the owner is set down astern facing her', () => {
   assert.equal(plan.porch.hint, false, 'false shows no plate at all; a string or null shows one');
   assert.equal(plan.porch.opensOnly, true);

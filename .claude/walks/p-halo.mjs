@@ -5,27 +5,28 @@
 //
 // Outside, the camera stands where the frame's camera stood round the berthed hull, at rest or
 // with the ladder out and the canopy up as F leaves them (posed in this page only). Inside, the
-// owner is walked up the ladder and in (as w-halo.mjs does) and the camera put where the frame's
-// camera stood (beside the sill, over the seat, the canopy up); the seat views are the real seat,
-// the head turned with Q and E and the cursor at an edge. The frames of craft in flight are
+// owner boards as F boards them, straight into the seat under the shut canopy (interior.boardingArea
+// in halo.js), puts the seat's session window away with Esc, and stands up (Esc again lifts the
+// canopy, as w-halo.mjs does); the camera is put where the frame's camera stood (beside the sill,
+// over the seat, the canopy up). Then they sit again: the seat views are the real seat, the head
+// turned with Q and E and the cursor at an edge. The frames of craft in flight are
 // taken off the real take-off, the ship held still a moment while it hangs over its berth,
 // and in orbit. Every camera is given in the ship's own metres: nose toward +z, port +x.
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
-import { rep, walkTo, until, key, board, closePanel } from './common.mjs';
+import { rep, until, key, board, closePanel } from './common.mjs';
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'halo';
 const HOME = os.homedir();
 const REFS = process.env.REFS || path.join(HOME, 'herdr-ships', 'refs', SHIP, 'frames');
 const PAIRS = process.env.PAIRS || path.join(HOME, 'herdr-ships', SHIP, 'pairs');
-const { LADDER, SILL, THRESHOLD } = await import(path.join(process.env.LANE, 'world/ships/halo/plan.js'));
-const Z = THRESHOLD.ship[2];
+const { HELM } = await import(path.join(process.env.LANE, 'world/ships/halo/plan.js'));
 
-// kind: 'rest' or 'open' (outside, the hull posed), 'hold' (walked in, the canopy up, the camera
-// put), 'seat' (the seat, head yaw left-positive and
+// kind: 'rest' or 'open' (outside, the hull posed), 'hold' (stood up in the tub, the canopy up,
+// the camera put), 'seat' (the seat, head yaw left-positive and
 // pitch), 'lift' (over the berth in the take-off), 'orbit'. `ours` names what our shot shows;
 // `missing` says what of the frame our ship has nothing of.
 const FRAMES = [
@@ -161,6 +162,18 @@ export default async ({ page, wait, shot, press }) => {
     w.camera.fov = ff.fov;
     w.camera.updateProjectionMatrix();
   }, [shipKey, f]);
+  // Sitting at the helm brings up the latest session's window over the view (voyage.js onSit),
+  // once the seat's session is fetched: it is waited for, then put away with Esc, since T and the
+  // head's keys do nothing while it is up.
+  const windowUp = () => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
+  const seated = async (label) => {
+    const sat = await until(page, (r) => r.sitting === 'halo-seat', 15000);
+    if (sat.timedOut) throw new Error(`${label}: not in the helm seat: ${JSON.stringify(sat)}`);
+    let up = false;
+    for (let i = 0; i < 16 && !(up = await windowUp()); i += 1) await wait(250);
+    await closePanel(page);
+    console.log(`${label}: in the seat, window ${up ? 'put away' : 'never came up'}, now ${(await windowUp()) ? 'still up' : 'down'}`);
+  };
   let ours = null;                                  // the folder the shots go to
   const take = async (f) => {
     ours = path.dirname(await shot(f.n));
@@ -190,21 +203,12 @@ export default async ({ page, wait, shot, press }) => {
   const flights = FRAMES.filter((f) => (f.kind === 'lift' || f.kind === 'orbit') && want(f));
   if (holds.length || seats.length || flights.length) {
     await board(page, wait, 'halo');
-    await key(page, 'KeyF');
-    await until(page, (r) => r.ajar >= 0.99, 20000);
-    await walkTo(page, [LADDER.foot + 0.5, 0, Z], { label: 'foot', tol: 0.15 });
-    await walkTo(page, [LADDER.foot - 1.0, 0, Z], { label: 'onto the ladder', tol: 0.2 });
-    await walkTo(page, [LADDER.head - 0.2, 0, Z], { label: 'climb', tol: 0.1 });
-    for (let i = 0; i < 12; i += 1) {
-      const r = await rep(page);
-      if (Math.abs(r.feet[1] - SILL) < 0.05 || r.where === 'room') break;
-      await page.evaluate(() => { window.herdrWorld.voyage.drive().feet.yaw = Math.PI / 2; });
-      await page.keyboard.down('KeyW');
-      await page.waitForTimeout(40);
-      await page.keyboard.up('KeyW');
-      await wait(150);
-    }
-    await walkTo(page, [0.3, 0, Z], { label: 'in', where: 'room', tol: 0.2 });
+    await seated('boarded');
+    // Up from the seat: the canopy lifts and the ladder runs out, and the owner stands in the tub.
+    await key(page, 'Escape');
+    const rose = await until(page, (r) => !r.sitting && r.ajar >= 0.99, 20000);
+    if (rose.timedOut) throw new Error(`did not stand up with the canopy lifted: ${JSON.stringify(rose)}`);
+    const stood = rose.feet;
     await wait(900);
     for (const f of holds) {
       await put(f);
@@ -222,23 +226,26 @@ export default async ({ page, wait, shot, press }) => {
       await shot('wide-tub');
       await clearCam();
     }
-    // Sit at the helm: Esc shuts the latest session's window the seat opens.
+    // Back where they stood up, and down into the seat again; the canopy stays up until T shuts it.
+    await put({ at: [stood[0], stood[1] + 1.7, stood[2]], look: [0, stood[1], 3], fov: await page.evaluate(() => window.herdrWorld.__fov) });
+    await wait(300);
     await press('halo-seat');
-    await until(page, (r) => r.sitting === 'halo-seat', 15000);
-    await wait(1500);
-    await closePanel(page);
+    await seated('sat again');
     await wait(500);
   }
 
   // ---- the seat ----
-  // The head's yaw (left positive) and pitch in the ship's frame, read off the camera.
-  const head = () => page.evaluate(() => {
+  // The head's yaw (left positive) and pitch in the ship's frame, read off the camera. Seated in the
+  // room the camera stands at the helm's eye in the hull's own coordinates (as put() above uses
+  // them), so the turn of the hull on its berth, which differs from berth to berth, is taken off only
+  // when the camera is out in the hangar's.
+  const head = () => page.evaluate((eye) => {
     const w = window.herdrWorld;
     const Q = w.camera.quaternion.constructor;
     const d = w.camera.getWorldDirection(new w.camera.position.constructor());
-    d.applyQuaternion(w.__halo.getWorldQuaternion(new Q()).invert());
+    if (w.camera.position.distanceTo(new w.camera.position.constructor(...eye)) > 0.5) d.applyQuaternion(w.__halo.getWorldQuaternion(new Q()).invert());
     return { yaw: Math.atan2(d.x, d.z), pitch: Math.asin(Math.max(-1, Math.min(1, d.y))) };
-  });
+  }, HELM.eye);
   const steer = async (yaw, pitch) => {
     for (let i = 0; i < 40; i += 1) {
       const h = await head();
@@ -255,6 +262,10 @@ export default async ({ page, wait, shot, press }) => {
     }
     return head();
   };
+  if (seats.length || flights.length) {
+    const eye = await page.evaluate(() => window.herdrWorld.camera.position.toArray().map((v) => +v.toFixed(2)));
+    console.log(`seated: eye ${JSON.stringify(eye)}, head ${JSON.stringify(await head())}, ajar ${(await rep(page)).ajar}`);
+  }
   for (const f of seats) {
     const h = await steer(f.yaw, f.pitch);
     console.log(`seat ${f.n} head ${JSON.stringify({ yaw: +h.yaw.toFixed(2), pitch: +h.pitch.toFixed(2) })}`);
@@ -266,6 +277,8 @@ export default async ({ page, wait, shot, press }) => {
   if (flights.length) {
     await steer(0, 0);
     await key(page, 'KeyT');
+    const off = await until(page, (r) => r.phase === 'lift', 20000, 100);
+    if (off.timedOut) throw new Error(`T did not take off: ${JSON.stringify(off)}`);
     const lift = flights.filter((f) => f.kind === 'lift');
     if (lift.length) {
       // Hold the ship still a moment once it hangs a few metres over its berth.
@@ -292,12 +305,21 @@ export default async ({ page, wait, shot, press }) => {
     if (orbit.length) {
       await until(page, (r) => r.phase === 'orbit', 120000, 200);
       await wait(2000);
+      await closePanel(page);
+      // From inside, orbit is seen through the canopy: V looks out, where the ship is drawn in the
+      // system and the camera can be put round it; V again looks back in.
+      await key(page, 'KeyV');
+      const out = await until(page, (r) => r.view === 'outside', 10000);
+      if (out.timedOut) throw new Error(`V did not look out in orbit: ${JSON.stringify(out)}`);
+      await wait(1000);
       for (const f of orbit) {
         await setCam({ ...f, orbit: true });
         await wait(600);
         await take(f);
       }
       await clearCam();
+      await key(page, 'KeyV');
+      await until(page, (r) => r.view === 'inside', 10000);
       await press('halo-home');
       await until(page, (r) => r.phase === 'docked', 120000, 200);
     }

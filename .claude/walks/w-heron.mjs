@@ -1,16 +1,18 @@
-// The Heron, walked in as the owner walks it (plan.js, design.md): from the porch into the lift cage
-// through its gate, up the side in the cage, along the gangway through the crew hatch into the
-// airlock, through the inner hatch onto the mid deck, down the ladder to the equipment bay and back,
-// up to the flight deck, into the helm seat; T takes off, the burn, orbit, home; then up out of the
-// seat, down the ladder, out through the airlock and the hatch, down in the cage and out of its gate
-// onto the deck. Pictures at the porch, at the top of the ride, on each deck and from the seat.
+// The Heron, walked in as the owner walks it (plan.js, design.md): boarding sets the owner down in
+// the lift cage at the deck (boardingSpot in floorplan.js), so first out of its gate onto the porch
+// the way in, then back into the cage through its gate, up the side in the cage, along the gangway
+// through the crew hatch into the airlock, through the inner hatch onto the mid deck, down the
+// ladder to the equipment bay and back, up to the flight deck, into the helm seat; T takes off, the
+// burn, orbit, home; then up out of the seat, down the ladder, out through the airlock and the
+// hatch, down in the cage and out of its gate onto the deck. Pictures on boarding, at the
+// porch, at the top of the ride, on each deck and from the seat.
 //
 //   BERTH=heron PORT=<port> UNCAP=1 node run.mjs "" w-heron.mjs <outdir>
 import path from 'node:path';
 import { rep, walkTo, route, until, key, legs, fps, board, closePanel, face } from './common.mjs';
 
 const plan = await import(path.join(process.env.LANE, 'world/ships/heron/plan.js'));
-const { DECKS, LAYOUT, CAGE, FACE, SILL } = plan;
+const { DECKS, LAYOUT, CAGE, FACE, SILL, PORCH } = plan;
 const C = LAYOUT.cage;
 const L = LAYOUT.ladder;
 const near = (y) => (r) => Array.isArray(r.feet) && Math.abs(r.feet[1] - y) < 0.3 && !r.going;
@@ -112,7 +114,15 @@ export default async ({ page, wait, shot, press, point, look, stand, where }) =>
     return leg(label, { ok: !r.timedOut }, zone);
   };
   console.log('board', JSON.stringify(await board(page, wait, 'heron')));
-  await leg('porch (the way in)', { ok: true }, 'porch');
+  // Boarding leaves the feet in the cage at the deck, the gate shut behind; walking up to it opens
+  // it, and the owner walks out onto the deck to where the porch's view up the side is (PORCH.stand).
+  await leg('aboard in the cage at the deck', { ok: (await rep(page)).where === 'room' }, 'lift');
+  await face(page, [C.gate - 2.0, 1.7, 0], 0);
+  await wait(900);
+  await shot('heron-0-aboard');
+  const out = await walkTo(page, [C.gate - 1.0, 0, 0], { label: 'first out', where: 'porch' });
+  const onPorch = out.ok ? await walkTo(page, [PORCH.stand[0], 0, PORCH.stand[2]], { label: 'porch', tol: 0.3 }) : out;
+  await leg('porch (the way in), out of the gate onto the deck', onPorch, 'porch');
   await face(page, [-FACE, SILL + 1.0, 0]);
   await wait(1500);
   await shot('heron-1-porch');

@@ -459,8 +459,10 @@ export const HOLD = {
       points: [[-1.8, -0.9], [-2.05, 0.0], [-2.3, 2.0], [-2.3, 4.6], [-2.0, FORE - 0.18], [2.0, FORE - 0.18], [2.3, 4.6], [2.3, 2.0], [2.05, 0.0], [1.8, -0.9]],
       holes: [{ kind: 'rect', at: [0, (UNDER - 1.0) / 2], half: [COMPANION.half + 0.25, (UNDER + 1.0) / 2] }],
     },
-    // the way up to the doors and through them, between the jambs: for the feet while the doors are open
-    { kind: 'rect', at: [0, FORE - 0.28], half: [DOOR.half * GROW - 0.15, 0.35], y: HOLD_Y, door: true, sill: 0 },
+    // the way up to the doors and through them, between the jambs: for the feet while the doors are open,
+    // on 0.3 m past the doorway over the stair's top tread outside, more than the longest stride a slow
+    // frame takes (5.5 m/s for the 0.05 s a frame is held to), so walking out always lands a step across
+    { kind: 'rect', at: [0, FORE - 0.165], half: [DOOR.half * GROW - 0.15, 0.465], y: HOLD_Y, door: true, sill: 0 },
     // the companionway
     { kind: 'rect', at: [0, (COMPANION.foot + COMPANION.head - 0.02) / 2], half: [COMPANION.half, (COMPANION.foot - COMPANION.head + 0.02) / 2], floor: (x, z) => stepY(z) },
   ],

@@ -1,5 +1,5 @@
-// The Wasp's way aboard. F, a click or B on the Wasp is a short dip to dark and the owner stands
-// just inside (cabin.js, boardingSpot in floorplan.js). The climb kept here (plan.porch.aboard,
+// The Wasp's way aboard. F, a click or B on the Wasp is a short dip to dark and the owner sits in
+// the seat, the canopy shut (interior.boardingArea in wasp.js). The climb kept here (plan.porch.aboard,
 // ABOARD: to the ladder with the canopy rising, up the treads, over the sill and into the seat,
 // the canopy coming down over them) is no longer played. On foot the same doors (interior.doors) are worked by walking up the ladder, by F or by
 // the canopy lever. As they open (ajar 0 shut to 1 open), the small door at the RESCUE arrow on the port flank

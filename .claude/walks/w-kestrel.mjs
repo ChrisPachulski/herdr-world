@@ -1,12 +1,15 @@
-// The Kestrel, walked with held keys: from the porch off the +x bow round to the foot of the
-// ladder ahead of the wing, the ladder lowered (F, or walking up to it) as the canopy swings over,
-// up its rungs onto the wing, inboard along the walkway, up the two kick steps onto the sill,
-// through the open side of the canopy onto the coaming and down onto the seat cushion; over the
-// rail into the seat by the grab handle (pointed at), the seat taken; from the seat the map, the
-// radio, the scanner, the ladder switch and the canopy lever (opened and shut again); the
-// throttles to take off, the climb out to space, orbit, the nav switch home; stand up, the climb
-// out onto the sill, back down the kick steps, the walkway and the ladder onto the deck. The berth
-// is this page's own (BERTH=kestrel).
+// The Kestrel, walked with held keys. Boarding sets the owner down just inside, on the coaming with
+// the canopy shut (as it does on every walk-in ship), so first out the way in: the canopy swung
+// over and the ladder lowered from inside, out onto the sill landing, down the kick steps, the
+// walkway and the ladder to its foot, where F stows the ladder and lowers the canopy, and on to the
+// porch off the +x bow. From there round to the foot of the ladder ahead of the wing, the ladder
+// lowered (F, or walking up to it) as the canopy swings over, up its rungs onto the wing, inboard
+// along the walkway, up the two kick steps onto the sill, through the open side of the canopy onto
+// the coaming and down onto the seat cushion; over the rail into the seat by the grab handle
+// (pointed at), the seat taken; from the seat the map, the radio, the scanner, the ladder switch
+// and the canopy lever (opened and shut again); the throttles to take off, the climb out to space,
+// orbit, the nav switch home; stand up, the climb out onto the sill, back down the kick steps, the
+// walkway and the ladder onto the deck. The berth is this page's own (BERTH=kestrel).
 //
 //   BERTH=kestrel PORT=<port> UNCAP=1 node run.mjs "" w-kestrel.mjs <outdir>
 import path from 'node:path';
@@ -14,7 +17,7 @@ import { rep, walkTo, route, until, key, legs, board, closePanel, face, aim, fps
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'kestrel';
-const { LADDER, KICK, RAIL, PAD, SEATS, LANDING, HOLD } = await import(path.join(process.env.LANE, 'world/ships/kestrel/plan.js'));
+const { LADDER, KICK, RAIL, PAD, SEATS, LANDING, HOLD, PORCH } = await import(path.join(process.env.LANE, 'world/ships/kestrel/plan.js'));
 const KX = (KICK[0].x[0] + KICK[0].x[1]) / 2;                                  // the kick steps' middle line, x
 const FOOT = [LADDER.x, 0, LADDER.foot + 0.6];                                 // on the deck before the ladder's feet
 const ROUND = [[4.2, 0, 4.0], FOOT];                                           // from the porch round to it, ahead of the wing
@@ -25,6 +28,19 @@ const LEDGE = [1.0, RAIL, 2.15];                                              //
 const SILLSTRIP = LANDING.sill;                                                // on the coaming, inside the doorway
 const CUSHION = [SEATS.x, SEATS.pan + 0.05, (SEATS.z[0] + SEATS.z[1]) / 2];  // standing on the left seat
 const HOLDAT = [0, HOLD.floor, -1.0];                                          // in the hold
+const PORCH_AT = [PORCH.stand[0], 0, PORCH.stand[2]];                          // where the porch stands, off the +x bow
+// Whether the session window (#panel) is up over the view.
+const windowUp = (page) => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
+// From inside, facing out of the doorway: walking up to the doors facing them opens them by
+// itself, so F is pressed only if they have not started to move, since F toggles them; then the
+// whole opening is waited for (the way out is there to walk only once it is open).
+async function unshut(page) {
+  await face(page, [LADDER.x, 1.2, LADDER.head], null);
+  const s0 = (await rep(page)).ajar;
+  const moving = await until(page, (r) => r.ajar >= 1 || r.ajar > s0 + 0.01, 2500);
+  if (moving.timedOut) await key(page, 'KeyF');
+  return until(page, (r) => r.ajar >= 0.99, 30000);
+}
 const DOWN = [KICKS[1], KICKS[0], [KX, 0, LADDER.head - 0.2], [LADDER.x, 0, LADDER.head - 0.15], [LADDER.x, 0, (LADDER.foot + LADDER.head) / 2], [LADDER.x, 0, LADDER.foot + 0.05], FOOT];
 
 // A Kestrel berthed in this page, unless some bridge berths one already (walk-with-berth.mjs):
@@ -182,12 +198,21 @@ export default async ({ page, wait, shot, press, point }) => {
     await wait(400);
     return leg(label, { ok: !r.timedOut }, area);
   };
+  // Sitting at the helm opens the latest session's window over the whole view (voyage.js onSit),
+  // once the seat's session is fetched; the owner puts it away with Esc, which leaves them seated.
+  const windowAway = async () => {
+    let up = false;
+    for (let i = 0; i < 12 && !(up = await windowUp(page)); i += 1) await wait(250);
+    await closePanel(page);
+    return { was: up, down: !(await windowUp(page)) };
+  };
   const reseat = async () => {
     await closePanel(page);
     await wait(300);
     if (!(await rep(page)).sitting) {
       await press('kestrel-seat-left');
       await until(page, (r) => !!r.sitting, 15000);
+      await windowAway();
     }
     return rep(page);
   };
@@ -203,7 +228,23 @@ export default async ({ page, wait, shot, press, point }) => {
   };
 
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch (the way in)', { ok: true }, 'porch');
+  // Out the way in first.
+  const aboard = await rep(page);
+  await leg(`aboard on the coaming inside the doorway (ajar ${aboard.ajar})`, { ok: aboard.where === 'room' }, 'sill');
+  await face(page, [LADDER.x, 1.2, LADDER.head], null);
+  await wait(800);
+  await shot('kestrel-0-aboard');
+  const opened = await unshut(page);
+  await leg(`the canopy swings over and the ladder comes down, from inside (${opened.ajar})`, { ok: opened.ajar >= 0.99 });
+  await leg('out onto the sill landing', await walkTo(page, LEDGE, { label: 'first out', where: 'porch', tol: 0.15 }), 'porch');
+  await leg('down the kick steps, the walkway and the ladder to its foot', await route(page, DOWN, { label: 'first down', tol: 0.3 }), 'porch');
+  // On the deck at the ladder's foot, facing it: F stows the ladder and lowers the canopy.
+  await face(page, [LADDER.x, 1.2, LADDER.head], null);
+  await wait(600);
+  if ((await rep(page)).ajar > 0) await key(page, 'KeyF');
+  const stowed = await until(page, (r) => r.ajar <= 0, 30000);
+  await leg(`at the ladder's foot, F stows the ladder and lowers the canopy (${stowed.ajar})`, { ok: stowed.ajar <= 0 }, 'porch');
+  await leg('porch (the way in), off the +x bow', await walkTo(page, PORCH_AT, { label: 'porch', tol: 0.3 }), 'porch');
   await face(page, [1.2, 2.5, 2.2], null);
   await wait(800);
   await shot('kestrel-1-porch');
@@ -239,7 +280,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await until(page, (r) => !!r.sitting, 15000);
   const seated = await rep(page);
   await leg(`sat in the left seat (${seated.sitting})`, { ok: seated.sitting === 'kestrel-seat-left' });
-  await closePanel(page);
+  console.log('helm window put away:', JSON.stringify(await windowAway()));
   await wait(2600);
   await shot('kestrel-5-seat');
   await fps(page, 'Kestrel: seated, canopy down');
@@ -304,7 +345,9 @@ export default async ({ page, wait, shot, press, point }) => {
   // Out over the rail onto the coaming, out through the canopy's side, down the way up.
   await reach('kestrel-climb-out', 'kestrel-climb-out');
   await climb('out over the rail onto the coaming', 'sill');
-  await until(page, (r) => r.ajar >= 0.99, 8000);
+  // The canopy stays shut in flight and is shut on landing: facing out of the doorway opens it.
+  const reopened = await unshut(page);
+  await leg(`the canopy swings over and the ladder comes down again, from the coaming (${reopened.ajar})`, { ok: reopened.ajar >= 0.99 });
   await leg('out onto the sill landing', await walkTo(page, LEDGE, { label: 'out', where: 'porch', tol: 0.15 }), 'porch');
   await leg('down the kick steps, the walkway and the ladder', await route(page, DOWN, { label: 'down', tol: 0.3 }), 'porch');
   const last = await rep(page);

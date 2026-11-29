@@ -5,9 +5,10 @@
 // A slim pod deepest at the one seat, a waist behind the cockpit narrowing into a tail boom with
 // one fin, a one-piece canopy hinged along its back edge, and a cross beam behind the cockpit
 // swept forward to an engine nacelle at each end, the yellow on its cowls and fin earning the name.
-// F, a click or B on it is a short dip to dark and the owner stands just inside (cabin.js,
-// boardingSpot in floorplan.js); the climb up the short hook-on ladder on the port side, canopy
-// lifting on its back hinge, is kept in wasp/boarding.js but no longer played.
+// F, a click or B on it is a short dip to dark and the owner sits in the one seat with the canopy
+// shut over them (interior.boardingArea): standing anywhere in the tub with the canopy down would
+// put the head through it. The climb up the short hook-on ladder on the port side, canopy lifting
+// on its back hinge, is kept in wasp/boarding.js but no longer played.
 // Aft of the sill a step down leads onto the wing walk, where the avionics hatch behind the seat
 // opens, and out along the beam to the port engine, whose cowl lifts. This file puts together the hull and the inside from the files in wasp/ beside it;
 // plan.js there is the floor plan every part is placed by, in the hull's own coordinates. It is
@@ -53,6 +54,8 @@ export default {
     controls: inside.controls,
     // The release, the latches and the canopy on the hull, and the canopy in the room with them.
     doors: (ajar, parts, room) => doors(ajar, parts, room),
+    // Boarded straight into the seat, the canopy shut: standing on the seat pan would put the head through it.
+    boardingArea: () => 'helm',
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },
     keepHull: true,

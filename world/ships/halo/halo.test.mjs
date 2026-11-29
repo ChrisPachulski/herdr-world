@@ -123,6 +123,19 @@ test("the Halo's tub: the sill strip and the seat cushion join by a step, and th
   assert.ok(skin(0.55, 1.4).top > SILL - 0.06, 'the spine is as high as the sill at the canopy rail');
 });
 
+// Boarding sets the owner down just inside unless the ship names an area; with the canopy shut the
+// floors inside are the ledge and the seat cushion, and the standing eye on either is above the
+// shut canopy's crown. Seated, the eye is under it.
+test('F boards straight into the helm seat, under the shut canopy, never standing on the ledge', () => {
+  assert.equal(halo.interior.boardingArea?.([0, 0, 0]), 'helm');
+  for (const [name, floor] of [['the ledge', SILL], ['the seat cushion', SEAT_PAN]]) {
+    assert.ok(floor + plan.eye > CANOPY.crown, `standing on ${name}, the eye is above the shut canopy`);
+  }
+  assert.ok(HELM.eye[1] < CANOPY.crown - 0.2, 'seated, the eye is well under the shut canopy');
+  const helm = halo.interior.controls.find((control) => control.act === 'sit' && control.seat.helm);
+  assert.ok(helm?.seat.open, 'getting up from the seat lifts the canopy, so the owner stands clear of it');
+});
+
 test("each part of the Halo's hull keeps to its budget, and the whole to the contract's 12,000", () => {
   const g = new THREE.Group();
   const parts = {};

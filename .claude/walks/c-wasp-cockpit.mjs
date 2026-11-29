@@ -1,17 +1,17 @@
 // The Wasp's cockpit shot for the comparison pairs and the sight checks: berthed and boarded as
-// w-wasp.mjs does, up the ladder onto the sill and into the seat. From the seat: every control is
-// pointed at and must answer with its own id, the panel dark and then lit by the master, the head
-// turned left and right to the intakes, and the same views again with the canopy's glass hidden
-// (design.md section 10: the dark discs). Then the eye is moved to each reference frame's camera
-// place, in the room's own coordinates, and the frame's shot taken with the overlays hidden; the
-// pairs are made afterwards with magick from <outdir>/f<n>.png. The frame rate is measured once,
-// seated with the master on.
+// w-wasp.mjs does, out and back up the ladder onto the sill, onto the seat pan and into the seat
+// with H. From the seat: the panel dark and then lit by the master, the head turned left and right
+// to the intakes, and the same views again with the canopy's glass hidden (design.md section 10:
+// the dark discs). Then the eye is moved to each reference frame's camera place, in the room's own
+// coordinates, and the frame's shot taken with the overlays hidden; the pairs are made afterwards
+// with magick from <outdir>/f<n>.png. Last, every control is pointed at with the head turned to it
+// and must answer with its own id. The frame rate is measured once, seated with the master on.
 //
 //   LANE=<worktree> PORT=<port> UNCAP=1 node run.mjs "" c-wasp-cockpit.mjs <outdir>
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { walkTo, rep, fps, closePanel } from './common.mjs';
-import { docked, seat, ashore } from './w-wasp.mjs';
+import { walkTo, rep, fps, closePanel, key, until } from './common.mjs';
+import { docked, seat, ashore, headTo } from './w-wasp.mjs';
 
 const SHIP = 'wasp';
 const plan = await import(pathToFileURL(path.join(process.env.LANE, 'world/ships/wasp/plan.js')).href);
@@ -62,21 +62,14 @@ export default async ({ page, wait, shot, point }) => {
   console.log('up', JSON.stringify(await walkTo(page, [0.42, SILL, mid], { label: 'up', where: 'room' })));
   console.log('sill', JSON.stringify(await walkTo(page, [0.42, SILL, mid], { label: 'sill' })));
   console.log('pan', JSON.stringify(await walkTo(page, [0, SEAT_PAN, 0.48], { label: 'pan', tol: 0.15 })));
-  await page.evaluate(() => window.herdrWorld.voyage.press('wasp-seat'));
-  await wait(1800);
+  await key(page, 'KeyH');                          // H aboard: to the helm and into its seat
+  await until(page, (r) => !!r.sitting, 8000);
+  await page.waitForFunction(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; }, null, { timeout: 5000 }).catch(() => {});
   const seated = await rep(page);
-  console.log('seated', !!seated.sitting);
+  console.log(`${seated.sitting ? 'PASS' : 'FAIL'} seated with H from the seat pan (${seated.sitting})`);
   await closePanel(page);
   await wait(900);
   await shot('c-1-seat-dark');
-
-  // Each control from the seat, pointed at with the mouse.
-  for (const id of REACHED) {
-    const got = await point(id);
-    const ok = got?.pointing === id;
-    console.log(`${ok ? 'PASS' : 'FAIL'} point ${id}: ${got?.pointing ?? 'nothing'}${got?.screen ? '' : ' (off screen)'}`);
-  }
-  await page.mouse.move(640, 400);
 
   // The master on, then the panel lit.
   await page.evaluate(() => window.herdrWorld.voyage.press('wasp-master'));
@@ -104,31 +97,50 @@ export default async ({ page, wait, shot, point }) => {
   await hide(false);
   await turnHead('KeyQ', 620);
 
-  // The reference frames' views: the seat's eye moved for each and put back after.
+  // The reference frames' views: the seat's eye moved for each and put back after. The seat sat
+  // in is the plan's SEATED (the seat control's), the very object the page's module holds.
+  const seatTo = (to) => page.evaluate(async (p) => {
+    const { SEATED } = await import('/world/ships/wasp/plan.js');
+    const { camera } = window.herdrWorld;
+    const was = { eye: SEATED.eye, look: SEATED.look, fov: camera.fov };
+    if (p) {
+      SEATED.eye = p.eye;
+      SEATED.look = p.look;
+      camera.fov = p.fov;
+      camera.updateProjectionMatrix();
+    }
+    return was;
+  }, to);
+  const kept = await seatTo(null);
   await page.setViewportSize({ width: 960, height: 720 });
   for (const [n, [eye, look, fov]] of Object.entries(FRAMES)) {
-    await page.evaluate(([e, l, f]) => {
-      const { voyage, camera } = window.herdrWorld;
-      const seat = voyage.sitting();
-      if (!seat.kept) seat.kept = { eye: seat.eye, look: seat.look, fov: camera.fov };
-      seat.eye = e;
-      seat.look = l;
-      camera.fov = f;
-      camera.updateProjectionMatrix();
-    }, [eye, look, fov]);
+    await seatTo({ eye, look, fov });
     await wait(700);
+    const off = await page.evaluate((e) => window.herdrWorld.camera.position.distanceTo({ x: e[0], y: e[1], z: e[2] }), eye);
+    if (off > 0.05) console.log(`FAIL frame ${n}: the eye is ${off.toFixed(2)} m from the frame's camera place`);
     await bare(`f${n}`);
   }
-  await page.evaluate(() => {
-    const { voyage, camera } = window.herdrWorld;
-    const seat = voyage.sitting();
-    seat.eye = seat.kept.eye;
-    seat.look = seat.kept.look;
-    camera.fov = seat.kept.fov;
-    camera.updateProjectionMatrix();
-    delete seat.kept;
-  });
+  await seatTo(kept);
   await page.setViewportSize({ width: 1280, height: 800 });
   await wait(600);
   await shot('c-8-seat-again');
+
+  // Each control from the seat, pointed at with the mouse, the head turned to it as the owner turns
+  // it (last, so the views above are taken with the head where the seat faces).
+  for (const id of REACHED) {
+    const left = await headTo(page, id);
+    const got = await point(id);
+    const ok = got?.pointing === id;
+    const off = left ? ` ${left.yaw.toFixed(2)},${left.pitch.toFixed(2)} rad off the middle` : ' not found';
+    console.log(`${ok ? 'PASS' : 'FAIL'} point ${id}: ${got?.pointing ?? 'nothing'}${got?.screen ? '' : ' (off screen)'}${ok ? '' : off}`);
+    // The canopy stood open from the climb in: the lever, once pointed at, is pulled to bring it
+    // down, so the lock on its rail is where the owner reaches for it.
+    if (id === 'wasp-canopy-lever' && ok) {
+      await page.mouse.down();
+      await page.mouse.up();
+      const shut = await until(page, (r) => r.ajar === 0, 8000);
+      console.log(`${shut.ajar === 0 ? 'PASS' : 'FAIL'} the canopy lever, clicked, shuts the canopy (${shut.ajar})`);
+    }
+  }
+  await page.mouse.move(640, 400);
 };

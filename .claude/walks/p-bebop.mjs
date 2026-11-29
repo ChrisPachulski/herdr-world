@@ -12,7 +12,9 @@
 // view is from Jet's seat at the helm, and the gate frames from it in the jump.
 //
 // The berth is made in this page before it loads, as walk-with-berth.mjs does. Python's Pillow
-// (python3 -I) builds the pairs, as ImageMagick is not on every machine. SHIP_DIR (default ~/herdr-ships/bebop) and REFS (default
+// (python3 -I) builds the pairs, as ImageMagick is not on every machine. -I leaves the user's own
+// site-packages off the path, where pip install --user puts Pillow, so the script appends that
+// folder after the standard library's when Pillow is not found without it. SHIP_DIR (default ~/herdr-ships/bebop) and REFS (default
 // ~/herdr-ships/refs/bebop) say where the pairs go and where the frames are.
 import path from 'node:path';
 import os from 'node:os';
@@ -323,8 +325,12 @@ export default async ({ page, wait, stand, look, press, evalIn }) => {
   const font = ['/System/Library/Fonts/Supplemental/Arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].find(existsSync) ?? '';
   // One pair: both halves 600 high, a 34 px strip over each with its label, side by side.
   const MAKE = [
-    'import sys',
-    'from PIL import Image, ImageDraw, ImageFont',
+    'import site, sys',
+    'try:',
+    '    from PIL import Image, ImageDraw, ImageFont',
+    'except ImportError:',
+    '    sys.path.append(site.getusersitepackages())',
+    '    from PIL import Image, ImageDraw, ImageFont',
     'ref, ours, out, font, l1, l2 = sys.argv[1:7]',
     'f = ImageFont.truetype(font, 20) if font else ImageFont.load_default()',
     'def half(path, label):',
