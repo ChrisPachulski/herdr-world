@@ -66,9 +66,27 @@ const LURCH = { side: 0.16, drop: 0.07, roll: 0.07, lasts: 1.6, land: 0.6 };
 const BLEND = 2.5;                                  // metres in from a doorway over which a room grown from its hull comes to its own measure
 const STILL = 1.4;                                  // seconds of standing still on a pad that work it
 const GO = 1.2;                                     // seconds a lift or a ladder takes, when its control does not say
+const HELM = 2 * BOARD;                             // seconds of the dip to the helm (N or H aboard): dark and clear again as quick as boarding
 const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'];
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const smooth = (p) => p * p * (3 - 2 * p);
+
+// The keys that take the owner aboard straight to the helm (voyage.js): N, as on the deck it goes
+// to whoever needs them, and H. Shift N is a new space, and a key held with Cmd, Ctrl or Alt is the browser's.
+export const helmKey = (event) => !event.metaKey && !event.ctrlKey && !event.altKey && (event.code === 'KeyH' || (event.code === 'KeyN' && !event.shiftKey));
+
+// Where the owner is put to work a ship with a room: the helm's seat, the one it is flown from,
+// and the spot beside it, facing it; or, for a ship flown from anywhere in its room (the TARDIS),
+// no seat and where its first room starts, by the console. N and H aboard go there.
+export function workAt(interior) {
+  const seat = (interior.controls ?? []).find((control) => control.act === 'sit' && control.seat?.helm)?.seat ?? null;
+  if (!seat?.stand) {
+    const { spawn } = interior.plan.areas[0];
+    return { seat, at: spawn.at, facing: spawn.facing };
+  }
+  const [x, , z] = seat.stand;
+  return { seat, at: seat.stand, facing: Math.atan2(-(seat.look[0] - x), -(seat.look[2] - z)) };
+}
 
 function release(group) {
   group.traverse((child) => {
@@ -785,16 +803,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     return (ship?.spec.interior?.controls ?? []).find((control) => control.act === 'sit' && control.seat?.helm)?.seat ?? null;
   }
 
-  // Where the owner stands to work the ship: beside the helm, facing it, or where its first room
-  // starts for a ship with none.
   function workSpot() {
-    const seat = helmSeat();
-    if (!seat?.stand) {
-      const { spawn } = ship.spec.interior.plan.areas[0];
-      return { at: spawn.at, facing: spawn.facing };
-    }
-    const [x, , z] = seat.stand;
-    return { at: seat.stand, facing: Math.atan2(-(seat.look[0] - x), -(seat.look[2] - z)) };
+    return workAt(ship.spec.interior);
   }
 
   function goInside() {
@@ -1280,7 +1290,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (seat && ship.sitting?.seat === seat) return false;
       if (ship.sitting) rise(true);                 // up from another seat, without its ladder or canopy
       const { at, facing } = workSpot();
-      return goBy({ at, facing, sit: seat, how: 'dip', inside: true, done });
+      return goBy({ at, facing, sit: seat, how: 'dip', seconds: HELM, inside: true, done });
     },
     // Whether the owner is on the way somewhere in the room, carried by a lift, a ladder or toHelm.
     carried: () => !!ship?.going,

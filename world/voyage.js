@@ -33,7 +33,7 @@
 // works that system out from the space's seed and cosmos.js draws it.
 import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
-import { createCabin } from './cabin.js';
+import { createCabin, helmKey } from './cabin.js';
 import { systemOf, seedOf } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
@@ -588,10 +588,15 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     return true;
   }
 
-  // H aboard: straight to the helm, wherever in the ship the owner is, and its card and the
+  // N or H aboard: straight to the helm, wherever in the ship the owner is, and its card and the
   // latest session's window come up as they do on sitting there. A ship with no helm (the
-  // TARDIS) takes them to its console and lists the sessions on its monitor.
-  const canHelm = () => (mode === 'aboard' || mode === 'orbit') && inside() && view === 'inside' && cabin.seated() && !cabin.carried() && (helmed() ? !cabin.sitting()?.helm : !listing);
+  // TARDIS) takes them to its console and lists the sessions on its monitor. Sitting at the
+  // helm already, or with a window open (where N is the next that needs the owner), it does nothing.
+  const canHelm = () => (mode === 'aboard' || mode === 'orbit' || flownFromRoom()) && inside() && view === 'inside' && !watch && cabin.seated() && !cabin.carried() && (helmed() ? !cabin.sitting()?.helm : !listing);
+  // In a flight seen through the windows the owner is free to walk or sit (contract.md), so the
+  // helm is gone to then too, while the view is in the room and not out watching the ship; the
+  // TARDIS's room goes out to the vortex.
+  const flownFromRoom = () => windowed() && ['lift', 'jump', 'drop', 'land'].includes(mode);
   function toHelm() {
     if (canHelm()) cabin.toHelm(() => helmed() || atWork());
   }
@@ -1350,7 +1355,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     porch: {
       title: 'Outside the doors',
       tools: [
-        { id: 'to-helm', name: 'To the helm', key: 'H', icon: 'helm', act: toHelm, when: canHelm },
+        { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm },
         { id: 'get-out', name: 'Back to the deck', key: 'Esc', icon: 'exit', act: () => cabin.leave(), power: true },
       ],
       keys: [{ title: 'Outside the doors', rows: [['W A S D', 'Walk: in through the doors, or away'], LOOK, MOUSE, ['F / Click', 'Open the doors, or beam from the pad'], ['Esc', 'Back to the deck']] }],
@@ -1359,7 +1364,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       title: 'In the seat',
       tools: [
         { id: 'take-off', name: 'Take off', key: 'T', icon: 'takeOff', act: takeOffNow, when: canTakeOff },
-        { id: 'to-helm', name: 'To the helm', key: 'H', icon: 'helm', act: toHelm, when: canHelm },
+        { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm },
         { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => !panelOpen() },
         { id: 'get-out', name: 'Get out', key: 'Esc', icon: 'exit', act: getOut, power: true },
       ],
@@ -1369,7 +1374,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       title: 'On foot aboard',
       tools: [
         { id: 'take-off', name: 'Take off', key: 'T', icon: 'takeOff', act: takeOffNow, when: canTakeOff },
-        { id: 'to-helm', name: 'To the helm', key: 'H', icon: 'helm', act: toHelm, when: canHelm },
+        { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm },
         { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => !panelOpen() },
         { id: 'get-out', name: 'Step outside', key: 'Esc', icon: 'exit', act: () => cabin.leave(), power: true },
       ],
@@ -1378,13 +1383,13 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     orbit: {
       title: 'In orbit',
       tools: [
-        { id: 'to-helm', name: 'To the helm', key: 'H', icon: 'helm', act: toHelm, when: canHelm },
+        { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm },
         { id: 'look-out', name: 'Look out, or back in', key: 'V', icon: 'eye', act: () => lookOut(view === 'inside'), when: inside },
         { id: 'home', name: 'Back to base', key: 'B', icon: 'home', act: () => home(), power: true },
       ],
       keys: [{ title: 'In orbit', rows: [['1 – 9', 'Fly to that session: the planet is the first, the moons the rest'], LOOK, MOUSE, ['Backspace / Home', 'Back to base, as B does'], ['Esc', 'Get up from the seat, in a ship with a room']] }],
     },
-    flight: { title: 'In flight', tools: [{ ...SKIP, when: skippable }], keys: [{ title: 'In flight', rows: [['Space / Enter', 'Skip to the end: in orbit, or home on the berth'], ['Esc', 'Skip to the end, or get up from a seat in a ship with a room']] }] },
+    flight: { title: 'In flight', tools: [{ ...SKIP, when: skippable }, { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm }], keys: [{ title: 'In flight', rows: [['Space / Enter', 'Skip to the end: in orbit, or home on the berth'], ['Esc', 'Skip to the end, or get up from a seat in a ship with a room']] }] },
   };
   function screen() {
     if (mode === 'base') return null;
@@ -1409,7 +1414,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         getOut();
       } else if (event.code === 'KeyT') {
         takeOffNow();
-      } else if (event.code === 'KeyH') {
+      } else if (helmKey(event) && !event.defaultPrevented) {
         toHelm();
       } else if (digit >= 0) {
         [...el('cockpit-spaces').querySelectorAll('ol button')][digit]?.click();
@@ -1424,6 +1429,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (typing(event.target)) return;
       if (event.code === 'Escape') cabin.rise();
       else if (['Space', 'Enter'].includes(event.code) && skippable()) skipAhead();
+      else if (helmKey(event) && !event.defaultPrevented && canHelm()) toHelm();
       else return;
     } else if (mode === 'lift' || mode === 'vanishing' || mode === 'vortex' || mode === 'appearing' || mode === 'land') {
       if (typing(event.target) || !['Space', 'Enter', 'Escape'].includes(event.code)) return;
@@ -1433,7 +1439,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (event.code === 'KeyB' || event.code === 'Backspace' || event.code === 'Home') home();
       else if (event.code === 'Escape' && inside() && view === 'inside' && cabin.rise()) show('');
       else if (event.code === 'KeyV' && inside()) lookOut(view === 'inside');
-      else if (event.code === 'KeyH' && canHelm()) toHelm();
+      else if (helmKey(event) && !event.defaultPrevented && canHelm()) toHelm();
       else if (digit >= 0) visit(digit);
       else if (['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight'].includes(event.code)) held.add(event.code);
       else return;
