@@ -7,7 +7,7 @@
 // Agent names and screen text come from terminals, so they are only ever set as text.
 import { THREE } from '../storyboard/rig.js';
 import { CZ as HUB_Z, DAIS } from './deck.js';
-import { STATE_LABEL, known, nameOf, tabOf, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand } from './words.js';
+import { STATE_LABEL, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
 import { digest, topicOf, meterOf } from './screen.js';
 import { createFounder } from './founder.js';
 import { createCorner } from './corner.js';
@@ -385,15 +385,23 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       label.dataset.status = asking ? 'blocked' : 'ship';
       label.append(craft.name);
       const berthed = space?.workspaces.length ? space.workspaces.map((workspace) => workspace.label).join(' + ') : craft.role;
+      // A ship whose machine is not answering stands dark and cannot be boarded.
+      const home = state?.machines.find((machine) => machine.id === craft.machine);
+      if (home && !home.online) {
+        label.dataset.status = 'ship';
+        rest.textContent = `  ·  ${berthed}  ·  dark: ${home.name} ${darkLine(home).toLowerCase()}`;
+        label.append(rest);
+        return;
+      }
       const count = sessions.length ? `  ·  ${sessions.length} session${sessions.length === 1 ? '' : 's'}${asking ? `, ${asking} need${asking === 1 ? 's' : ''} you` : ''}` : '';
       rest.textContent = `  ·  ${berthed}${count}  ·  board  `;
     }
     const key = document.createElement('kbd');
     key.textContent = 'F';
     label.append(rest, key);
-    if (best && craft) {
+    if (craft && (best || fleet.spaces().find((item) => item.berth === craft.key)?.entries.length)) {
       const also = document.createElement('span');
-      also.textContent = '  \u00b7  answer  ';
+      also.textContent = best ? '  \u00b7  answer  ' : '  \u00b7  open  ';
       const other = document.createElement('kbd');
       other.textContent = 'N';
       label.append(also, other);
@@ -1024,6 +1032,30 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     else if (facingPodium) newSpace();
   }
 
+  // N on the deck: what is faced first, then the next that needs the owner. A waiting
+  // session's projection is answered; a crew bay's console opens its machine's most urgent
+  // session; a ship (its hull or its sign) is walked up to and its session opened, the one
+  // that needs the owner longest or else its first. A ship with no sessions, or nothing
+  // faced, goes on to the next that needs the owner.
+  function answer() {
+    paintFacing(Date.now());                        // the dot may have moved since the prompt was painted
+    if (facing) visit(facing);
+    else if (facingBay) {
+      const key = bayLead(state, facingBay.machine);
+      if (key) {
+        el('target').hidden = true;
+        openPanel(key, true);
+      } else toast(`No sessions are open on ${facingBay.name}`);
+    } else if (facingShip && shipLead(facingShip.key)) visit(shipLead(facingShip.key), true);
+    else nextNeed();
+  }
+
+  // The session N opens on a ship: the one of its sessions that has needed the owner longest,
+  // or else the first of them; null when no space is berthed with it.
+  function shipLead(key) {
+    return needing().find((entry) => entry.space.berth === key) ?? fleet.spaces().find((item) => item.berth === key)?.entries[0] ?? null;
+  }
+
   // H: straight to the helm of the ship faced, or else of the docked ship B would board.
   function helmAboard() {
     paintFacing(Date.now());
@@ -1089,8 +1121,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (capture) canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 
-  // Rename the open session (its Herdr tab) or its space (its Herdr workspace). The name is
-  // edited where it stands; Enter saves it and Esc puts the old one back.
+  // Rename the open session (its Herdr tab, or its pane when the tab holds several) or its
+  // space (its Herdr workspace). The name is edited where it stands; Enter saves it and Esc
+  // puts the old one back.
   function startRename(kind) {
     const found = lookup(openKey);
     if (!found || naming) return;
@@ -1340,7 +1373,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     ],
     keys: [
       { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
-      { title: 'Going places', rows: [['N / Tab', 'Answer the waiting agent you face, or go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
+      { title: 'Going places', rows: [['N', 'Open the waiting agent, ship or crew bay console you face, or else the next that needs you'], ['Tab', 'Go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
     ],
     meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
   };
@@ -1367,7 +1400,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       if (!found) return [['Bridge', bridgeLine()]];
       const { machine, workspace, agent } = found;
       const folder = workspace.folder || agent.folder || '';
-      return [['Where', [machine.name, workspace.label, tabOf(agent), agent.kind, agent.pane].filter(Boolean).join('  ·  ')], ...(folder ? [['Folder', folder]] : []), ['Bridge', bridgeLine()]];
+      return [['Where', [machine.name, workspace.label, tabOf(agent), sharedTab(agent), agent.name && agent.name !== nameOf(agent) ? agent.name : '', agent.kind, agent.pane].filter(Boolean).join('  ·  ')], ...(folder ? [['Folder', folder]] : []), ['Bridge', bridgeLine()]];
     },
   };
 
@@ -1478,10 +1511,12 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       boardNearest();
     } else if (event.code === 'KeyH') {
       helmAboard();
-    } else if (event.code === 'KeyN' || event.code === 'Tab') {
+    } else if (event.code === 'KeyN') {
       event.preventDefault();
-      if (facing) visit(facing);                    // the question under the dot before any other
-      else nextNeed();
+      answer();
+    } else if (event.code === 'Tab') {
+      event.preventDefault();
+      nextNeed();
     } else if (/^Digit[1-5]$/.test(event.code)) {
       travel(Number(event.code.slice(5)) - 1);
     } else if ((event.code === 'Space' || event.code === 'Enter') && !typing(event.target) && fleet.towing()) {

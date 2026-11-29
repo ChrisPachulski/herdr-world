@@ -1,15 +1,16 @@
 // Names for sessions and spaces, chosen by a model from what each is doing, so the owner
 // need not keep naming them. Every bridge names the sessions and spaces of the machines it
 // looks after (its own, and those with no bridge of their own whose deputy it is, as
-// berthing has it), and writes the names into Herdr itself as tab and workspace labels.
+// berthing has it), and writes the names into Herdr itself as tab, pane and workspace
+// labels: a session is named by its tab, or by its pane when other sessions share the tab.
 //
 // A name is two or three words in Title Case, letters and digits only. A session is named
 // once it has done something, and looked at again only when it has moved on and half an
 // hour has passed; it is renamed only when the model judges its topic has changed. A space
 // is named from its sessions. A label the owner gave by hand is never touched: the bridge
 // keeps a ledger of the names it gave, and anything else that is not Herdr's own default
-// (a tab's number, a workspace's folder name) is the owner's. Renaming to nothing in
-// herdr-world hands a name back.
+// (a tab's number, a workspace's folder name, a pane with no label) is the owner's. Renaming
+// to nothing in herdr-world hands a name back.
 //
 // The model is Claude Haiku, run headless on the bridge's machine with the owner's settings
 // left out (no hooks, plugins or MCP servers) and no tools: it only reads and answers.
@@ -82,12 +83,16 @@ export function screenText(screen) {
   return text.length > SCREEN ? text.slice(-SCREEN) : text;
 }
 
-export function sessionPrompt({ folder, title, others, current, screen }) {
+// `mates` (optional) is the shown names of the sessions in the same tab, and `tab` that tab's
+// name, if it has one; a session in a shared tab is named for what it does that they do not.
+export function sessionPrompt({ folder, title, others, current, screen, mates = [], tab = '' }) {
+  const rest = others.filter((other) => !mates.includes(other));
   return [
     `Name this session.`,
     `Folder: ${folder || 'unknown'}`,
     title ? `The agent's own title for it: ${title}` : '',
-    others.length ? `Other sessions in the same workspace, which this name must differ from: ${others.join('; ')}` : '',
+    mates.length ? `It shares ${tab ? `the tab ${tab}` : 'its tab'} with: ${mates.join('; ')}. Its name must say what this session does that its tab-mates do not.` : '',
+    rest.length ? `Other sessions in the same workspace, which this name must differ from: ${rest.join('; ')}` : '',
     current ? `Its current name: ${current}. If that still fits what the session is doing now, reply KEEP.` : '',
     `If the screen does not yet show what the session is about, reply NONE.`,
     '',

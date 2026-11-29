@@ -36,11 +36,18 @@ const TEST = 1.0;                                   // the lamp test's length, s
 const WARM = 1.2;                                   // the screens warming up, s
 
 // The pedestal between the front seats, its top and the docking panel on it.
-const PED = { half: 0.22, top: 2.46, aft: 9.12, fore: 10.0 };
+const PED = { half: 0.22, top: 2.46, aft: 9.12, fore: 10.0, row: 9.525 };
 const DOCK = { at: [0, PED.top + 0.002, 9.53], w: 0.42, h: 0.2 };
-const DETACH = [0.11, 9.525];                       // the guarded DETACH toggle, x and z
-const AUTO = [-0.09, 9.525];                        // the AUTO-DOCK button
 const CLAMPS = [0.0, 9.6];                          // the CLAMPS lamp
+// The center tower's face, and low on it on the commander's side the plate of docking switches,
+// where the pilots in 36 and 41 have their switch rows and the helm seat sees and reaches them:
+// the plate's middle at room x and v up the tower, its controls laid out as on a desk, x across
+// the room, y out of the plate and z up it.
+const TOWER = { at: [0, 1.90, 3.13], tilt: 0.09 };
+const SWITCHES = { x: 0.185, v: -0.43, w: 0.18, h: 0.17 };
+const DETACH = [0.044, -0.014];                     // the guarded DETACH toggle, x and z on the plate
+const AUTO = [-0.04, -0.014];                       // the AUTO-DOCK button
+const CAP = 0.018;                                  // the AUTO-DOCK cap's top over the plate
 // The docking screen at the pedestal's fore end, leaning back to the pilots.
 const SCREEN_FACE = { at: [0, 2.545, 9.632], tilt: 0.467, w: 0.2, h: 0.12 };
 
@@ -320,13 +327,25 @@ function drawKeys(pen, w, h) {
   stencil(pen, 'DATA ENTRY', w / 2, h * 0.09, h * 0.09);
 }
 
-// The docking panel's plate: its legend, the hazard stripes round the DETACH guard's base.
+// The docking panel's plate on the pedestal: its legend, the CLAMPS lamp's and the MAN socket.
 function drawDockPlate(pen, cw, ch) {
   const X = (x) => (0.5 - x / DOCK.w) * cw;
   const Z = (z) => (0.5 - (z - DOCK.at[2]) / DOCK.h) * ch;
   const M = (m) => (m * cw) / DOCK.w;
   plate(pen, 0, 0, cw, ch, '#4A4F56');
   stencil(pen, 'DOCKING', X(0), Z(9.615), M(0.018));
+  stencil(pen, 'CLAMPS', X(CLAMPS[0]), Z(CLAMPS[1] - 0.04), M(0.012));
+  stencil(pen, 'MAN', X(-0.17), Z(9.5), M(0.012));
+  socket(pen, X(-0.17), Z(9.47), M(0.012));
+}
+
+// The docking switches' plate on the tower: the hazard stripes round the DETACH guard's base,
+// and each switch's legend over it, clear of the hand controller seen from the helm seat.
+function drawSwitchPlate(pen, cw, ch) {
+  const X = (x) => (0.5 - x / SWITCHES.w) * cw;
+  const Z = (z) => (0.5 - z / SWITCHES.h) * ch;
+  const M = (m) => (m * cw) / SWITCHES.w;
+  plate(pen, 0, 0, cw, ch, '#4A4F56');
   const [dx, dz] = DETACH;
   pen.save();
   pen.beginPath();
@@ -343,11 +362,8 @@ function drawDockPlate(pen, cw, ch) {
     pen.fill();
   }
   pen.restore();
-  stencil(pen, 'DETACH', X(dx), Z(dz - 0.063), M(0.014));
-  stencil(pen, 'AUTO-DOCK', X(AUTO[0]), Z(AUTO[1] - 0.063), M(0.014));
-  stencil(pen, 'CLAMPS', X(CLAMPS[0]), Z(CLAMPS[1] - 0.04), M(0.012));
-  stencil(pen, 'MAN', X(-0.17), Z(9.5), M(0.012));
-  socket(pen, X(-0.17), Z(9.47), M(0.012));
+  stencil(pen, 'DETACH', X(dx), Z(dz + 0.064), M(0.013));
+  stencil(pen, 'AUTO-DOCK', X(AUTO[0]), Z(AUTO[1] + 0.064), M(0.013));
 }
 
 // A small lamp's legend, lit.
@@ -543,7 +559,18 @@ function buildPowerBank(still, zone, m, position) {
   return bank;
 }
 
-function buildDocking(still, zone, m) {
+// A group on the tower's face at the switch plate's middle, turned so its x runs across the room,
+// its y out of the plate and its z up it, as the pedestal's top is laid out.
+function switchPlate(parent) {
+  const tower = mount(parent, TOWER);
+  const group = new THREE.Group();
+  group.position.set(...on(SWITCHES.x, SWITCHES.v, 0.004));
+  group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+  tower.add(group);
+  return group;
+}
+
+function buildDocking(still, zone, m, room) {
   // The pedestal between the front seats: the keyboard, the docking panel and its screen, the
   // two hand controllers either side, and the manual docking placard on its back.
   box(still, PED.half * 2, 0.168, 0.044, m.deep, 0, PED.top - 0.082, PED.aft + 0.022, false);
@@ -564,26 +591,32 @@ function buildDocking(still, zone, m) {
   const dockLive = mount(zone, SCREEN_FACE);
   const dockScreen = display(dockLive, SCREEN_FACE.w, SCREEN_FACE.h, 1500, 0, 0, 0.002);
 
-  // The DETACH toggle under its red-and-black striped guard, hinged at its fore edge.
+  // The switch plate on the tower, and on it the DETACH toggle under its red-and-black striped
+  // guard, hinged at its top edge.
+  const plateStill = switchPlate(room.still);
+  const plateLive = switchPlate(room.zone);
+  box(plateStill, SWITCHES.w + 0.012, 0.012, SWITCHES.h + 0.012, m.edge, 0, -0.004, 0, false);
+  sign(plateStill, SWITCHES.w, SWITCHES.h, drawSwitchPlate, { x: 0, y: 0.0025, z: 0, rx: -Math.PI / 2, rz: Math.PI, ppm: 1200, fog: false });
   const guardHinge = new THREE.Group();
-  guardHinge.position.set(DETACH[0], PED.top + 0.068, DETACH[1] + 0.0375);
-  zone.add(guardHinge);
+  guardHinge.position.set(DETACH[0], 0.068, DETACH[1] + 0.0375);
+  plateLive.add(guardHinge);
   const stripes = std('#FFFFFF', { rough: 0.6 });
   stripes.map = canvasTex(64, 64, drawStripes);
   box(guardHinge, 0.052, 0.006, 0.075, stripes, 0, 0, -0.0375, false);
   for (const side of [-1, 1]) box(guardHinge, 0.005, 0.064, 0.075, stripes, side * 0.0235, -0.032, -0.0375, false);
-  cyl(still, 0.005, 0.005, 0.06, m.frame, DETACH[0], PED.top + 0.068, DETACH[1] + 0.0375, 6, false).rotation.z = Math.PI / 2;
-  const detachBat = toggle(zone, DETACH[0], PED.top + 0.002, DETACH[1], -Math.PI / 2, m);
+  cyl(plateStill, 0.005, 0.005, 0.06, m.frame, DETACH[0], 0.068, DETACH[1] + 0.0375, 6, false).rotation.z = Math.PI / 2;
+  const detachBat = toggle(plateLive, DETACH[0], 0.004, DETACH[1], -Math.PI / 2, m);
   detachBat.rotation.x = 0.4;
-  reach(zone, 'ranger-detach', 0.07, 0.09, 0.1, DETACH[0], PED.top + 0.04, DETACH[1]);
+  reach(plateLive, 'ranger-detach', 0.07, 0.09, 0.1, DETACH[0], 0.04, DETACH[1]);
 
-  // The AUTO-DOCK push-button, and the CLAMPS lamp: LOCKED green, RELEASE amber.
-  box(still, 0.056, 0.014, 0.056, m.trim, AUTO[0], PED.top + 0.007, AUTO[1], false);
+  // The AUTO-DOCK push-button beside it, and on the pedestal the CLAMPS lamp: LOCKED green,
+  // RELEASE amber.
+  box(plateStill, 0.056, 0.014, 0.056, m.trim, AUTO[0], 0.007, AUTO[1], false);
   const capMat = painted(0.044, 0.044, 1400, drawLegend('AUTO\nDOCK', '#FFFFFF'));
-  const cap = box(zone, 0.044, 0.012, 0.044, m.edge, AUTO[0], PED.top + 0.018, AUTO[1], false);
+  const cap = box(plateLive, 0.044, 0.012, 0.044, m.edge, AUTO[0], CAP, AUTO[1], false);
   const capTop = face(cap, 0.044, 0.044, capMat, 0, 0.0065, 0);
   capTop.rotation.set(-Math.PI / 2, 0, Math.PI);
-  reach(zone, 'ranger-autodock', 0.07, 0.05, 0.07, AUTO[0], PED.top + 0.02, AUTO[1]);
+  reach(plateLive, 'ranger-autodock', 0.07, 0.05, 0.07, AUTO[0], 0.02, AUTO[1]);
   const clampSign = (words, tone) => {
     const mesh = face(zone, 0.07, 0.026, painted(0.07, 0.026, 1400, drawLegend(words, tone)), CLAMPS[0], PED.top + 0.004, CLAMPS[1]);
     mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
@@ -737,7 +770,7 @@ export const controls = [
     seconds: 0.4,
     move: (p, own, state) => {
       if (!own?.auto) return;
-      own.auto.cap.position.y = PED.top + 0.018 - 0.004 * Math.sin(Math.PI * p);
+      own.auto.cap.position.y = CAP - 0.004 * Math.sin(Math.PI * p);
       if (!state || state.count === own.auto.count) return;
       own.auto.count = state.count;
       own.auto.at = own.now;
@@ -1380,7 +1413,7 @@ function pilotBank(still, zone, m, side, shared) {
     box(lower, 0.034, 0.031, 0.013, i % 3 ? m.red : m.amber, (i - 2.5) * 0.045, 0.0, 0.007, false);
   }
   if (side < 0) {
-    const comm = buildComms(mid, m, { knob: [-0.219, -0.054], ptt: [-0.318, -0.054], msg: [-0.219, 0.025], tx: [-0.318, 0.025] });
+    const comm = buildComms(mid, m, { knob: [-0.219, -0.054], ptt: [-0.318, 0.025], msg: [-0.219, 0.025], tx: [-0.318, -0.054] });
     const { comms, ...state } = comm;
     comms.attach(reach(live, 'ranger-comms-crt', 0.207, 0.231, 0.061, -0.266, 0, 0.044));
     shared.comm = state;
@@ -1403,9 +1436,8 @@ function pilotBank(still, zone, m, side, shared) {
 }
 
 function centerStack(still, zone, m, shared) {
-  const pose = { at: [0, 1.90, 3.13], tilt: 0.09 };
-  const panel = mount(still, pose);
-  const live = mount(zone, pose);
+  const panel = mount(still, TOWER);
+  const live = mount(zone, TOWER);
   softBox(panel, 0.59, 1.32, 0.45, 0.036, m.deep, 0, -0.035, -0.244, 0.012);
   for (const side of [-1, 1]) {
     box(panel, 0.029, 1.29, 0.044, m.edge, side * 0.293, -0.04, -0.016, false);
@@ -1438,7 +1470,9 @@ function centerStack(still, zone, m, shared) {
   };
   const matrix = { all: warnings(true), live: warnings(false) };
   matrix.all.visible = false;
-  for (const x of [-0.19, 0.0, 0.19]) {
+  // Signal panels in the middle and on the co-pilot's side; the commander's side holds the
+  // docking switches (buildDocking).
+  for (const x of [0.0, 0.19]) {
     face(panel, 0.164, 0.13, painted(0.164, 0.13, 850, drawKeysAndRelays('SIGNAL', Math.round(x * 10) + 2)), x, -0.455, 0.002);
     for (let i = 0; i < 3; i += 1) box(panel, 0.019, 0.012, 0.012, m.amber, x + (i - 1) * 0.034, -0.416, 0.012, false);
   }
@@ -1462,11 +1496,11 @@ function centerStack(still, zone, m, shared) {
   const bank = buildPowerBank(still, zone, m, { at: [0, 2.53, 2.90], tilt: -0.78 });
   const controlsStill = new THREE.Group();
   const controlsLive = new THREE.Group();
-  controlsStill.position.set(0, 1.35 - PED.top, 2.77 - DETACH[1]);
+  controlsStill.position.set(0, 1.35 - PED.top, 2.77 - PED.row);
   controlsLive.position.copy(controlsStill.position);
   still.add(controlsStill);
   zone.add(controlsLive);
-  const docking = buildDocking(controlsStill, controlsLive, m);
+  const docking = buildDocking(controlsStill, controlsLive, m, { still, zone });
   const aft = PED.aft + controlsLive.position.z;
   const fore = PED.fore + controlsLive.position.z;
   for (const side of [-1, 1]) {

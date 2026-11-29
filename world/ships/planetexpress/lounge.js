@@ -589,6 +589,29 @@ function bluePassage(kit, M, x, z, half) {
   }
 }
 
+// The hull's portholes seen from inside (06, 15): each at the height and station of the hull's own
+// (plan.js LAYOUT), straight inboard of it across the lining, on a wall at `x` facing inboard. A
+// flange, a rim, the reveal and a live pane, as the hall has them (corridor.js); a wall in the
+// way is cut to `cut` round each.
+const PORT = { flange: 0.374, rim: [0.265, 0.349], glass: 0.271, cut: 0.28 };
+function portholes(zone, kit, list, x, m, name) {
+  const group = new THREE.Group();
+  group.name = name;
+  zone.add(group);
+  for (const [, y, z] of list) {
+    kit.add(new THREE.CylinderGeometry(PORT.flange - 0.022, PORT.flange, 0.048, 24, 1, true).rotateZ(Math.PI / 2), m.flange, x - 0.018, y, z);
+    kit.add(new THREE.RingGeometry(...PORT.rim, 24).rotateY(-Math.PI / 2), m.rim, x - 0.045, y, z);
+    kit.add(new THREE.CylinderGeometry(PORT.glass - 0.008, PORT.glass + 0.016, 0.04, 24, 1, true).rotateZ(-Math.PI / 2), m.edge, x - 0.027, y, z);
+    const pane = new THREE.Mesh(new THREE.CircleGeometry(PORT.glass, 24), basic('#2E4952'));
+    pane.position.set(x - 0.033, y, z);
+    pane.rotation.y = -Math.PI / 2;
+    pane.name = `${name}-pane`;
+    pane.userData.outside = 'window';
+    group.add(pane);
+  }
+  return group;
+}
+
 function gameRoom(zone, M) {
   const kit = batch();
   const inner = L.x0 + WALL;
@@ -609,6 +632,7 @@ function gameRoom(zone, M) {
     blueWall(kit, M, [ax, 0, az + side * (half + reach / 2)], reach, 3, -Math.PI / 2);
   }
   bluePassage(kit, M, ax, az, half);
+  const ports = portholes(zone, kit, L.portholes, ax - 0.075, { flange: M.strut, rim: M.panelGasket, edge: M.baseEdge }, 'pe-game-ports');
   kit.add(BOX(0.22, GAME.ceil - 2.29, half * 2 + 0.1), M.pillar, ax - 0.07, (GAME.ceil + 2.29) / 2, az);
   kit.add(BOX(0.026, 0.32, 0.16), M.panelGasket, ax - 0.08, 1.53, az + half + 0.13);
   kit.add(new THREE.PlaneGeometry(0.14, 0.29), M.switches, ax - 0.095, 1.53, az + half + 0.13, -Math.PI / 2);
@@ -662,31 +686,18 @@ function gameRoom(zone, M) {
   const game = boardGame(zone, M);
   addLight(zone, '#DBEFFF', 1.45, 5.6, [1.83, GAME.ceil - 0.22, az]);
   const doorway = slidingDoor(zone, M, { name: 'lounge-door', x: L.x0, z: door.z, wide: door.wide, high: door.high, room: 1, run: -1, travel: 0.95, pad: 1, block: DOOR_BLOCKS.lounge });
-  return { game, doorway, seat: benches[0] };
+  return { game, doorway, seat: benches[0], ports };
 }
 
 ///////////////
 // The galley
 ///////////////
 
-function roundedWindow(outline, half, low, high, radius) {
-  outline.moveTo(-half + radius, low);
-  outline.lineTo(half - radius, low);
-  outline.quadraticCurveTo(half, low, half, low + radius);
-  outline.lineTo(half, high - radius);
-  outline.quadraticCurveTo(half, high, half - radius, high);
-  outline.lineTo(-half + radius, high);
-  outline.quadraticCurveTo(-half, high, -half, high - radius);
-  outline.lineTo(-half, low + radius);
-  outline.quadraticCurveTo(-half, low, -half + radius, low);
-  return outline;
-}
-
 function galley(zone, M) {
   const kit = batch();
   const inner = G.x0 + WALL;
-  const [x, sill, z] = REFIT.galley.window.at;
-  const [wide, high] = REFIT.galley.window.span;
+  const x = G.x1;                                   // the outboard wall, against the hull's lining
+  const z = G.table[2];
   const door = { z: G.door[2], wide: 1, high: 2.2 };
   const ceil = 2.38;
   const eave = 1.94;
@@ -704,28 +715,14 @@ function galley(zone, M) {
   }
   const bay = new THREE.Shape();
   bay.moveTo(z0 - z, 0).lineTo(z1 - z, 0).lineTo(z1 - z, eave).lineTo(z0 - z, eave).closePath();
-  bay.holes.push(roundedWindow(new THREE.Path(), wide / 2 + 0.05, sill - 0.05, sill + high + 0.05, 0.11));
+  for (const [, py, pz] of G.portholes) bay.holes.push(new THREE.Path().absarc(pz - z, py, PORT.cut, 0, Math.PI * 2, true));
   kit.add(new THREE.ShapeGeometry(bay, 6), M.messWall, x, 0, z, -Math.PI / 2);
   const slope = Math.atan2(0.14, ceil - eave);
   kit.add(BOX(z1 - z0, Math.hypot(ceil - eave, 0.14) + 0.016, 0.06), M.tanRim, x - 0.07, (ceil + eave) / 2, (z0 + z1) / 2, -Math.PI / 2, slope);
   kit.add(BOX(0.047, 0.095, z1 - z0), M.messEdge, x - 0.037, 0.17, (z0 + z1) / 2);
 
-  // A deep olive reveal and a pale gasket surround one live pane.
-  const opening = roundedWindow(new THREE.Path(), wide / 2, 0, high, 0.066);
-  for (const [border, depth, offset, mat] of [[0.08, 0.14, 0.018, M.messFrame], [0.023, 0.018, -0.004, M.tanRim]]) {
-    const rim = roundedWindow(new THREE.Shape(), wide / 2 + border, -border, high + border, 0.066 + border);
-    rim.holes.push(opening);
-    kit.add(new THREE.ExtrudeGeometry(rim, { depth, bevelEnabled: false, curveSegments: 5 }), mat, x + offset, sill, z, -Math.PI / 2);
-  }
-  const glass = roundedWindow(new THREE.Shape(), wide / 2 + 0.002, -0.002, high + 0.002, 0.066);
-  const window = new THREE.Mesh(new THREE.ShapeGeometry(glass, 5), basic('#2E4952'));
-  window.position.set(x + 0.017, sill, z);
-  window.rotation.y = -Math.PI / 2;
-  window.name = 'galley-window';
-  window.userData.outside = 'window';
-  window.userData.windowOptics = { tint: '#92D7DD', density: 0.08 };
-  zone.add(window);
-  kit.add(BOX(0.12, 0.027, wide + 0.1), M.messFrame, x - 0.096, sill - 0.056, z);
+  // The hull's two portholes over the table (39: the diners' window on the hull's side).
+  const ports = portholes(zone, kit, G.portholes, x, { flange: M.messFrame, rim: M.tanRim, edge: M.windowGasket }, 'pe-galley-ports');
   const mint = '#A4EBCD';
   kit.add(cushion(1.34, 1.72, 0.051, 0.12, 0.014), M.messFrame, 1.84, ceil - 0.027, tz, 0, Math.PI / 2);
   kit.add(cushion(1.22, 1.59, 0.018, 0.103, 0.007), lit(mint), 1.84, ceil - 0.054, tz, 0, Math.PI / 2);
@@ -783,7 +780,7 @@ function galley(zone, M) {
   kit.done(zone);
   addLight(zone, '#DAFCE5', 1.22, 5.2, [1.72, ceil - 0.26, tz]);
   const doorway = slidingDoor(zone, M, { name: 'galley-door', x: G.x0, z: door.z, wide: door.wide, high: door.high, room: 1, run: 1, travel: 0.78, pad: -1, block: DOOR_BLOCKS.galley });
-  return { doorway };
+  return { doorway, ports };
 }
 
 ///////////////

@@ -8,9 +8,17 @@ export function known(status) {
   return status in RANK ? status : 'unknown';
 }
 
-// A session's name: the one the owner gave its tab, or else what the agent calls itself.
+// A session's name: the label on its pane, else the one the owner gave its tab (unless the
+// tab holds several sessions, when it would name them all alike), else what the agent calls
+// itself.
 export function nameOf(agent) {
-  return (agent.tab?.named && agent.tab.label) || agent.name || agent.title || agent.kind;
+  return agent.label || (agent.tab?.named && !agent.tab.shared && agent.tab.label) || agent.name || agent.title || agent.kind;
+}
+
+// The name of a tab that several sessions share, when it has one: it says where they are, not
+// what any of them is doing. '' for a session alone in its tab.
+export function sharedTab(agent) {
+  return agent.tab?.shared && agent.tab.named ? agent.tab.label : '';
 }
 
 // The tab a session is in, by its place in Herdr's tab bar. Its name, if the owner gave it
@@ -93,6 +101,17 @@ export function sinceShort(agent, now) {
 export function clock(ms) {
   const date = new Date(ms);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+// What a machine that is not answering says on its signs: that it is not set up, or that it is
+// not answering and when it was last seen, with the day when that was not today.
+export function darkLine(machine, now = Date.now()) {
+  if (machine.source === 'none') return 'NOT SET UP';
+  if (!machine.lastSeen) return 'NOT ANSWERING';
+  const seen = new Date(machine.lastSeen);
+  const today = new Date(now).toDateString() === seen.toDateString();
+  const day = today ? '' : `${seen.getDate()} ${seen.toLocaleString('en-GB', { month: 'short' }).toUpperCase()} `;
+  return `NOT ANSWERING  \u00b7  LAST SEEN ${day}${clock(machine.lastSeen)}`;
 }
 
 // Every agent in the fleet as one row, most urgent first: longest wait, then finished,
