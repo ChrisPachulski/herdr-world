@@ -23,9 +23,10 @@
 // 'windows': the Falcon, the Enterprise) keeps the owner in the room, free to walk or sit, and
 // cuts away to watch the ship from outside where it is worth seeing. Going out, the owner is
 // taken out onto the plaza to watch it wind up, lift, fly out through the mouth and jump (lift);
-// back in the room, its own flight effect is what lies outside the windows (jump); out again to
-// watch it drop into its path round the planet (drop); then back in, in orbit. Home is the same
-// the other way: out to watch it pull away from the planet, in for the jump, out to watch it come
+// back in the room, its own flight effect is what lies outside the windows (jump); and still in
+// the room as it steadies on its path round the planet, the system coming up out of black beyond
+// the windows (drop), into orbit: no shot from outside there (owner, 2026-11-28). Home is watched
+// from outside: out to watch it pull away from the planet, in for the jump, out to watch it come
 // in through the mouth and settle on its berth (drop, land), and in once it is down. Each cut
 // comes up out of black. In orbit its way in (a ramp, a pad) cannot be used.
 //
@@ -52,7 +53,8 @@ const LIFT = 2.0;                                   // seconds the room heaves b
 const LAND = 1.6;                                   // seconds it takes to settle once the view is back in the room
 const LATE = 0.15;                                  // seconds the view is out before the box starts to fade in
 const BLOOM = { into: 0.4, out: 0.45 };             // seconds the view takes to go white-gold before a cut, and to come out of it after one
-const DROP = 11;                                    // seconds it is watched from outside coming out of its jump into its path round the planet, and going round
+const DROP = 11;                                    // seconds a ship with no room is watched from outside coming out of its jump into its path round the planet, and going round
+const SETTLE = 1.5;                                 // seconds a ship seen through its windows takes to steady on that path after its jump, the owner in the room
 const SWING = 2.2;                                  // radians the camera swings round a ship arriving in orbit, from ahead of it to behind
 const CUT = 0.45;                                   // seconds a cut between the room and outside takes to come up out of black
 const GOLD = '255,242,214';                         // the light the vortex opens and closes in (vortex.js's veil)
@@ -871,7 +873,11 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     mode = 'drop';
     t = 0;
     drive.phase = 'drop';
-    watchOut(outbound ? 'orbit' : 'hangar');
+    // Home, it is watched from outside flying in to its berth. Out, the owner stays in the room:
+    // back in it if the jump ended in a shot from outside, and either way out of black.
+    if (!outbound) watchOut('hangar');
+    else if (watch) watchIn();
+    else cutAt = performance.now();
   }
 
   // A windowed ship on its path round the body it is with: nose along the path, its top away
@@ -993,16 +999,14 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       }
     } else if (mode === 'drop') {
       if (outbound) {
-        // Watched from outside: out of the jump and into its path, then once round a little.
-        const p = Math.min(1, t / DROP);
+        // Seen from the room: out of the jump and steadying on its path round the planet.
+        const p = Math.min(1, t / SETTLE);
         drive.flight = 1 - p;
         drive.shake = 0.4 * (1 - p) ** 2;
         circle(dt);
-        ride(seconds, 1 - out(Math.min(1, t / ARRIVE)), SWING * (1 - ease(p)));
+        cruise();
         flightOf().arrivalBurn?.(ship.craft.userData.parts, p);
         if (p === 1) {
-          watchIn();
-          cruise();
           mode = 'orbit';
           drive.phase = 'orbit';
           drive.flight = 0;

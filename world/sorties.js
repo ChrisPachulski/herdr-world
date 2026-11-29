@@ -19,8 +19,9 @@ import { hullPieces } from './hullbox.js';
 import { sightField } from './hangareye.js';
 
 const WIND = 4;                                     // seconds a ship spools up on its berth, engines coming up
-const LIFT = 3.2;                                   // the least seconds to rise off a berth, or settle onto it
-const CLIMB = 4;                                    // metres a second a ship rises off its berth at, or settles at, at the most
+const RISE = 1.5;                                   // seconds a ship takes to rise off its berth to the height it flies at: brisk (owner, 2026-11-28)
+const LIFT = 3.2;                                   // the least seconds to settle onto a berth
+const CLIMB = 4;                                    // metres a second a ship settles onto its berth at, at the most
 const CHARGE = 2.4;                                 // seconds it hangs out past the mouth, steadying, before the jump
 const JUMP = 0.6;                                   // seconds the jump itself takes
 const REACH = 2600;                                 // metres covered in the jump
@@ -40,13 +41,14 @@ const turnTo = (ship, state) => {
   ship.t = 0;
 };
 
-// Seconds a ship takes to rise off its berth to the height it flies at, or to settle from it.
-const liftOf = (ship) => Math.max(LIFT, ship.path.rise / CLIMB);
+// Seconds a ship takes to settle onto its berth from the height it flies at. Rising off it
+// takes RISE whatever the height.
+const sinkOf = (ship) => Math.max(LIFT, ship.path.rise / CLIMB);
 // Seconds each part of a flight takes, for a ship that moves its own parts as it goes: settling
 // takes in turning round where it hovers and easing back over its berth. Each is found only for
 // the part it is in: winding up, the way may not be laid yet.
-const settleOf = (ship) => ship.path.turnIn + ship.path.backTime + liftOf(ship);
-const TIMES = { winding: () => WIND, lifting: liftOf, charging: () => CHARGE, arriving: () => JUMP, landing: settleOf };
+const settleOf = (ship) => ship.path.turnIn + ship.path.backTime + sinkOf(ship);
+const TIMES = { winding: () => WIND, lifting: () => RISE, charging: () => CHARGE, arriving: () => JUMP, landing: settleOf };
 const timeOf = (ship, state) => TIMES[state]?.(ship);
 
 export function createSorties(scene, fleet, { shadow }) {
@@ -313,7 +315,7 @@ export function createSorties(scene, fleet, { shadow }) {
       if (p === 1 && ship.path) turnTo(ship, 'lifting');
     } else if (ship.state === 'lifting') {
       // Straight up to the height it flies at.
-      const p = Math.min(1, ship.t / liftOf(ship));
+      const p = Math.min(1, ship.t / RISE);
       progress = p;
       pose(ship, ship.home.clone().lerp(up, ease(p)), ship.dock);
       setGear(ship.craft, step(...(ship.gearTiming?.retract ?? [0.15, 1]), p));
@@ -367,7 +369,7 @@ export function createSorties(scene, fleet, { shadow }) {
       // Round where it hovers until its nose points the way its berth faces, eased back over
       // its berth, and down onto it.
       const { turnIn, backTime, rest } = ship.path;
-      const lift = liftOf(ship);
+      const lift = sinkOf(ship);
       const k = Math.min(1, ship.t / turnIn);
       const b = backTime ? Math.min(1, Math.max(0, (ship.t - turnIn) / backTime)) : 1;
       const p = Math.min(1, Math.max(0, (ship.t - turnIn - backTime) / lift));
