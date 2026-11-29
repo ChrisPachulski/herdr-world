@@ -239,7 +239,9 @@ function doors(room, mats) {
     leaf.userData.k = k;
     leaf.add(new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(half.map(([p, q]) => new THREE.Vector2(p, q))), { depth: 0.04, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -0.02), pale));
     for (const side of [1, -1]) {
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20, k < 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI), light);
+      // Each half of the seal on its own leaf, front and back: the back's is turned to face the
+      // corridor, so it is drawn from the other side of its middle.
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20, (k < 0) === (side > 0) ? Math.PI / 2 : -Math.PI / 2, Math.PI), light);
       disc.position.set(0, 1.35, side * 0.025);
       if (side < 0) disc.rotation.y = Math.PI;
       leaf.add(disc);

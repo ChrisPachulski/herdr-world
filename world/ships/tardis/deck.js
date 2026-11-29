@@ -386,7 +386,7 @@ function platform(room, mats, floors, pile, glare) {
   merge(room, teal, basic('#1E9C80', { fog: false, side: THREE.DoubleSide }));
   // The dark under the boxes.
   const dark = basic('#050403');
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(DECK, 48).rotateX(-Math.PI / 2), dark);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(DECK - 0.06, 48).rotateX(-Math.PI / 2), dark);  // a little in from the edge, clear of a head going down the stair under it
   floor.position.y = LOW - 0.04;
   room.add(floor);
   // The edge stays open: the lower floor and its light strips show past it, between the legs (16, 22).
@@ -410,27 +410,28 @@ function platform(room, mats, floors, pile, glare) {
 function pit(room, mats, pitFloors, pile, glare) {
   const shape = new THREE.Shape();
   shape.absarc(0, 0, WALL_FOOT + 0.12, 0, TAU, false);
-  // The platform and the hole under the walkway, as one cut (in the shape's x, -z).
-  const join = Math.sqrt((DECK - 0.02) ** 2 - HOLE.z0 ** 2);
+  // The platform, the well's mouth and the hole under the walkway, as one cut (in the shape's x,
+  // -z), so no sliver of floor is left across the well where it meets the platform's edge.
+  const edge = DECK - 0.02;
+  const join = Math.sqrt(edge ** 2 - HOLE.z0 ** 2);
   const cut = new THREE.Path();
   const from = Math.atan2(join, HOLE.z0);
+  const reach = Math.asin(WELL.half / edge);        // the bearings either side of the stair where the well's sides meet the edge
+  const onWell = (r, w, y = 0) => [r * Math.sin(STAIR) + w * Math.cos(STAIR), y, r * Math.cos(STAIR) - w * Math.sin(STAIR)];
+  const round = [];
+  let past = false;
   for (let i = 0; i <= 72; i += 1) {
     const a = from + ((TAU - 2 * from) * i) / 72;
-    const p = at(a, DECK - 0.02, 0);
-    if (i) cut.lineTo(p[0], -p[2]);
-    else cut.moveTo(p[0], -p[2]);
+    if (Math.abs(a - STAIR) < reach) continue;
+    if (a > STAIR && !past) {
+      round.push(at(STAIR - reach, edge, 0), onWell(WELL.head, -WELL.half), onWell(WELL.head, WELL.half), at(STAIR + reach, edge, 0));
+      past = true;
+    }
+    round.push(at(a, edge, 0));
   }
+  round.forEach((p, i) => (i ? cut.lineTo(p[0], -p[2]) : cut.moveTo(p[0], -p[2])));
   for (const [x, z] of [[-HOLE.x, HOLE.z0], [-HOLE.x, HOLE.z1], [HOLE.x, HOLE.z1], [HOLE.x, HOLE.z0]]) cut.lineTo(x, -z);
   shape.holes.push(cut);
-  const well = new THREE.Path();
-  const side = [Math.cos(STAIR), -Math.sin(STAIR)];
-  [[WELL_TOP, -WELL.half], [WELL.head, -WELL.half], [WELL.head, WELL.half], [WELL_TOP, WELL.half]].forEach(([r, w], i) => {
-    const x = r * Math.sin(STAIR) + w * side[0];
-    const z = r * Math.cos(STAIR) + w * side[1];
-    if (i) well.lineTo(x, -z);
-    else well.moveTo(x, -z);
-  });
-  shape.holes.push(well);
   const ground = new THREE.ShapeGeometry(shape, 48).rotateX(-Math.PI / 2);
   pitFloors.push(ground.clone().translate(0, PIT, 0));
   const below = basic('#FFFFFF', { fog: false });
@@ -455,7 +456,8 @@ function pit(room, mats, pitFloors, pile, glare) {
     let skip = false;
     for (let k = 0; k <= 8; k += 1) {
       const [px, , pz] = at(a, r0 + ((r1 - r0) * k) / 8, 0);
-      if (inHole(px, pz) || (Math.abs(Math.atan2(px, pz) - STAIR) < 0.32 && Math.hypot(px, pz) < WELL.head + 0.4)) skip = true;
+      const off = Math.atan2(px, pz) - STAIR;      // the bearing's turn off the stair's, taken the short way round
+      if (inHole(px, pz) || (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.32 && Math.hypot(px, pz) < WELL.head + 0.4)) skip = true;
     }
     if (skip || inHole(cx, cz)) continue;
     pile.put(mats.under, new THREE.BoxGeometry(0.2, 0.03, r1 - r0), [cx, PIT - 0.07, cz], [0, a, 0]);
@@ -472,7 +474,6 @@ function pit(room, mats, pitFloors, pile, glare) {
   // open: a head going down the stair passes through there.
   const turn = [0, STAIR, 0];
   const mid = (WELL.head + WELL_TOP) / 2;
-  const onWell = (r, w, y) => [r * Math.sin(STAIR) + w * Math.cos(STAIR), y, r * Math.cos(STAIR) - w * Math.sin(STAIR)];
   for (const sx of [-1, 1]) pile.put(mats.iron, new THREE.BoxGeometry(0.12, 0.14, WELL.head - WELL_TOP + 0.2), onWell(mid, sx * (WELL.half + 0.06), PIT + 0.05), turn);
   // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down; they
   // stop short of the corridor's mouth either side, clear of the way through it.

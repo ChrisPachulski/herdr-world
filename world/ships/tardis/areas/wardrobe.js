@@ -18,7 +18,7 @@ const GAP = Math.asin(1.6 / R);                     // half the door's opening i
 // How high the opening in the wall goes: over the crown of the corridor's round, whose arch the doors fill.
 const LINTEL = CORRIDOR.axis + CORRIDOR.radius + 0.2;
 const MIRROR = Math.PI + 0.78;                      // the dressing corner: mirror, dress form and screen
-const RAIL = 5.1;                                   // the clothes rails, from the middle
+const RAIL = WARDROBE.rail;                         // the clothes rails, from the middle
 const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 
 // The dress form by the mirror, where it stands and which way it faces; `onForm` gives a point
@@ -647,7 +647,10 @@ function valet(room, mats) {
 
 function stair(room, pile, mats, iron) {
   const steps = 24;
-  const [r0, r1] = [WARDROBE.column, 1.86];
+  const [r0, r1] = [WARDROBE.column, WARDROBE.stair];
+  // The handrail stops where the bridge to the gallery leaves the stair's side.
+  const top = WARDROBE.a0 + WARDROBE.turn - 0.12;
+  const open = top - Math.asin(WARDROBE.bridge / (r1 - 0.06));
   const sweep = WARDROBE.turn / steps;
   const rail = [];
   for (let i = 0; i < steps; i += 1) {
@@ -658,46 +661,49 @@ function stair(room, pile, mats, iron) {
     const nose = new THREE.BoxGeometry(0.05, 0.04, r1 - r0);
     pile.put(mats.brass, nose, at(a, (r0 + r1) / 2, y), [0, a, 0]);
     const post = new THREE.CylinderGeometry(0.012, 0.012, 0.92, 4);
-    pile.put(iron, post, at(a + sweep / 2, r1 - 0.06, y + 0.46));
+    if (a + sweep / 2 < open) pile.put(iron, post, at(a + sweep / 2, r1 - 0.06, y + 0.46));
   }
   for (let i = 0; i <= 48; i += 1) {
-    const a = WARDROBE.a0 + (i / 48) * WARDROBE.turn;
-    rail.push(at(a, r1 - 0.06, LEVEL + (UP - LEVEL) * Math.min(1, (i / 48) * (1 + 1 / steps)) + 0.95));
+    const a = WARDROBE.a0 + (i / 48) * (open - WARDROBE.a0);
+    rail.push(at(a, r1 - 0.06, LEVEL + (UP - LEVEL) * Math.min(1, ((a - WARDROBE.a0) / WARDROBE.turn) * (1 + 1 / steps)) + 0.95));
   }
   bend(room, rail, 0.025, mats.brass, 72, 5);
   const column = new THREE.CylinderGeometry(WARDROBE.column, WARDROBE.column, TOP - LEVEL, 14, 1, true);
   pile.put(mats.brass, column, [CX, (TOP + LEVEL) / 2, CZ]);
   for (const y of [LEVEL + 0.1, UP + 0.05, TOP - 0.3]) pile.put(mats.bronze, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 14), [CX, y, CZ]);
   // The bridge from the top step to the gallery.
-  const top = WARDROBE.a0 + WARDROBE.turn - 0.12;
-  pile.put(iron, new THREE.BoxGeometry(1.24, 0.06, 2.0), at(top, 2.65, UP - 0.03), [0, top, 0]);
+  // It runs from the treads to the gallery's edge, its rails stopping there.
+  const span = [r1 - 0.21, WARDROBE.inner - 0.05];
+  const mid = (span[0] + span[1]) / 2;
+  pile.put(iron, new THREE.BoxGeometry(WARDROBE.bridge * 2 + 0.04, 0.06, span[1] - span[0] + 0.1), at(top, mid, UP - 0.03), [0, top, 0]);
   for (const k of [-1, 1]) {
-    const across = [Math.cos(top) * 0.6 * k, -Math.sin(top) * 0.6 * k];
-    const c = at(top, 2.65, UP + 0.95);
-    pile.put(mats.brass, new THREE.BoxGeometry(0.04, 0.04, 2.0), [c[0] + across[0], c[1], c[2] + across[1]], [0, top, 0]);
+    const across = [Math.cos(top) * WARDROBE.bridge * k, -Math.sin(top) * WARDROBE.bridge * k];
+    const c = at(top, mid, UP + 0.95);
+    pile.put(mats.brass, new THREE.BoxGeometry(0.04, 0.04, span[1] - span[0]), [c[0] + across[0], c[1], c[2] + across[1]], [0, top, 0]);
   }
 }
 
 function gallery(room, pile, mats, floor) {
-  const deck = new THREE.Mesh(new THREE.RingGeometry(3.5, R, 72, 1).rotateX(-Math.PI / 2), floor);
+  const IN = WARDROBE.inner;
+  const deck = new THREE.Mesh(new THREE.RingGeometry(IN, R, 72, 1).rotateX(-Math.PI / 2), floor);
   deck.position.set(CX, UP, CZ);
   room.add(deck);
-  const under = new THREE.RingGeometry(3.5, R, 72, 1).rotateX(Math.PI / 2);
+  const under = new THREE.RingGeometry(IN, R, 72, 1).rotateX(Math.PI / 2);
   pile.put(mats.drum, under, [CX, UP - 0.22, CZ]);
-  const fascia = new THREE.CylinderGeometry(3.5, 3.5, 0.22, 72, 1, true);
+  const fascia = new THREE.CylinderGeometry(IN, IN, 0.22, 72, 1, true);
   pile.put(mats.bronze, fascia, [CX, UP - 0.11, CZ]);
-  const inner = new THREE.CylinderGeometry(3.49, 3.49, 0.22, 72, 1, true);
+  const inner = new THREE.CylinderGeometry(IN - 0.01, IN - 0.01, 0.22, 72, 1, true);
   pile.put(mats.bronze, inner.scale(-1, 1, 1), [CX, UP - 0.11, CZ]);
   // The railing, open where the bridge comes in.
   const top = WARDROBE.a0 + WARDROBE.turn - 0.12;
-  const gap = 0.2;
+  const gap = (WARDROBE.bridge + 0.1) / (IN + 0.05);
   const from = top + gap;
   const sweep = TAU - 2 * gap;
   for (const [h, r] of [[0.95, 0.03], [0.12, 0.02]]) {
-    const ring = new THREE.TorusGeometry(3.55, r, 3, 48, sweep).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + from + sweep);
+    const ring = new THREE.TorusGeometry(IN + 0.05, r, 3, 48, sweep).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + from + sweep);
     pile.put(mats.brass, ring, [CX, UP + h, CZ]);
   }
-  for (let a = from; a < from + sweep; a += 0.1) pile.put(mats.iron, new THREE.BoxGeometry(0.022, 0.83, 0.022), at(a, 3.55, UP + 0.53), [0, a, 0]);
+  for (let a = from; a < from + sweep; a += 0.1) pile.put(mats.iron, new THREE.BoxGeometry(0.022, 0.83, 0.022), at(a, IN + 0.05, UP + 0.53), [0, a, 0]);
 }
 
 // The double doors from the corridor, in a frame of the corridor's own round. Each leaf turns

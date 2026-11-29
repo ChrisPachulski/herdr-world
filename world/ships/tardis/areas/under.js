@@ -6,13 +6,14 @@
 // struts; and a mechanic's creeper left by the roots.
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral, grated } from '../kit.js';
-import { PIT, DECK, STAIR, UNDER, WELL, STRUTS, AREAS, toll } from '../plan.js';
+import { PIT, DECK, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
 
 const CEIL = PIT - 0.05;                            // the underside of the grating
 const ROOM = 6.9;                                   // the round wall down here, from the middle
 const DISH = 4.3;                                   // the platform's underside reaches this far out
 const GAP = 0.32;                                   // half the gap in the wall's pipes, in radians, where the stairs come down
 const KEEP = AREAS.find((entry) => entry.id === 'under').anchors;
+const HANG = UNDER + PLAN.eye + CLEAR;              // nothing overhead hangs lower: the eye's height and its clearance (plan.js)
 
 const polar = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
 const jit = (i, k = 0) => {
@@ -711,11 +712,10 @@ function roots(room, mats, pile, look) {
   }
   // The cage of coral: roots from the dish, swelling out round the heart and gripping the floor,
   // then running off across it.
-  for (let k = 0; k < 7; k += 1) {
-    const a = (k / 7) * TAU + 0.18;
-    const twist = k % 2 ? 0.3 : -0.3;
-    const path = [[1.75, UNDER - 0.05, 0], [1.4, UNDER + 0.45, 0.25], [1.5, UNDER + 1.15, 0.5], [1.62, UNDER + 1.8, 0.75], [1.45, PIT - 0.62, 1]];
-    pile.grow(k % 3 ? mats.coralDark : mats.coral, path.map(([r, y, s]) => polar(a + twist * s, r, y)), 0.2, 0.11, 24, 8, k * 1.9);
+  for (let k = 0; k < CAGE.roots; k += 1) {
+    const a = (k / CAGE.roots) * TAU + CAGE.from;
+    const twist = k % 2 ? CAGE.twist : -CAGE.twist;
+    pile.grow(k % 3 ? mats.coralDark : mats.coral, CAGE.path.map(([r, h, s]) => polar(a + twist * s, r, UNDER + h)), 0.2, 0.11, 24, 8, k * 1.9);
   }
   for (let k = 0; k < 9; k += 1) {
     const a = (k / 9) * TAU + 0.5 + jit(k) * 0.3;
@@ -742,13 +742,19 @@ function cables(room, pile, look) {
     const out = jit(i, 1) > 0.5 ? 6.5 : 5.4;
     const b = a + (jit(i, 2) - 0.5) * 0.5;
     if (Math.abs(b - STAIR) < 0.3 || Math.abs(a - STAIR) < 0.25) continue;
+    // Each loop sags as far as it would, short of where it would hang over HANG.
+    const headroom = (p, q, thick) => Math.min(p[1], q[1]) - HANG - thick;
     const from = polar(a, DISH - 0.25, PIT - 0.08);
     const to = polar(b, out, CEIL - 0.2);
-    pile.cable(kinds[i % 4], sagging(from, to, 0.35 + jit(i, 3) * 0.3), 0.025 + jit(i, 4) * 0.02);
-    if (i % 3 === 0) pile.cable(kinds[(i + 1) % 4], sagging(polar(a + 0.04, DISH - 0.3, PIT - 0.1), polar(b + 0.05, out, CEIL - 0.2), 0.45 + jit(i, 5) * 0.3), 0.018);
+    const thick = 0.025 + jit(i, 4) * 0.02;
+    pile.cable(kinds[i % 4], sagging(from, to, Math.min(0.35 + jit(i, 3) * 0.3, headroom(from, to, thick))), thick);
+    if (i % 3 === 0) {
+      const [p, q] = [polar(a + 0.04, DISH - 0.3, PIT - 0.1), polar(b + 0.05, out, CEIL - 0.2)];
+      pile.cable(kinds[(i + 1) % 4], sagging(p, q, Math.min(0.45 + jit(i, 5) * 0.3, headroom(p, q, 0.018))), 0.018);
+    }
   }
   // From the collar down and away across the floor to the wall, in three bundles.
-  for (const [n, a0] of [[4, 0.72], [3, 2.75], [3, 5.35]]) {
+  for (const [n, a0] of BUNDLES) {
     for (let j = 0; j < n; j += 1) {
       const a = a0 + j * 0.09;
       const lift = 0.03 + j * 0.035;
@@ -759,7 +765,7 @@ function cables(room, pile, look) {
   }
   // The dangling ones: each hangs from a joist and swings about where it is hung.
   const hung = [];
-  for (const [a, r, drop] of [[0.2, 5.0, 0.95], [1.9, 5.9, 0.75], [3.05, 4.9, 1.0], [5.0, 5.4, 0.85], [5.85, 6.0, 0.6]]) {
+  for (const [a, r, drop] of DANGLING) {
     const at = polar(a, r, CEIL - 0.22);
     const pivot = new THREE.Group();
     pivot.position.set(...at);
@@ -1115,8 +1121,7 @@ function spares(room, mats, pile, look) {
   for (let k = 0; k < 6; k += 1) pile.put(k % 2 ? look.amberGlass : look.greenGlass, new THREE.CylinderGeometry(0.05, 0.05, 0.16, 8), [-0.75 + k * 0.12, 2.38, 0.05]);
   pile.at(null);
   // Crates, a spare length of rotor glass in a cradle and a coil of heavy cable, by the far wall.
-  const crates = [[1.12, 6.5, 0, 0.7, 0.1], [1.2, 6.5, 0.7, 0.55, -0.2], [1.27, 6.45, 0, 0.6, 0.3], [1.0, 6.3, 0, 0.5, 0.5]];
-  for (const [a, r, y, s, turn] of crates) pile.put(look.crate, new THREE.BoxGeometry(s, s, s), polar(a, r, UNDER + y + s / 2), [0, a + turn, 0]);
+  for (const [a, r, y, s, turn] of CRATES) pile.put(look.crate, new THREE.BoxGeometry(s, s, s), polar(a, r, UNDER + y + s / 2), [0, a + turn, 0]);
   pile.at(spot(1.55, 5.75));
   for (const sx of [-0.8, 0.8]) pile.put(mats.iron, new THREE.BoxGeometry(0.1, 0.3, 0.5), [sx, 0.15, 0]);
   pile.put(look.tube, new THREE.CylinderGeometry(0.32, 0.32, 2.2, 18, 1, true).rotateZ(Math.PI / 2), [0, 0.62, 0]);
@@ -1202,7 +1207,7 @@ function creeper(room, mats, look) {
 // The lamp hung on its flex from a joist, in a wire cage, by the fuse board. It swings in flight.
 function hangingLamp(room, mats, look) {
   const pivot = new THREE.Group();
-  pivot.position.set(...polar(5.55, 5.9, CEIL - 0.22));
+  pivot.position.set(...polar(...HUNG_LAMP, CEIL - 0.22));
   room.add(pivot);
   const drop = 0.32;
   const bits = stack(pivot);

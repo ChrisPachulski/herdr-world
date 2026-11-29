@@ -502,11 +502,13 @@ function tube(at, points, o = {}) {
     if (i === 0 || i === line.length - 1) return;
     if (st.corner) {
       const pts = [];
-      for (let j = 0; j <= 8; j += 1) {
-        const a = SPREAD - (2 * SPREAD * j) / 8;
-        pts.push([st.x + st.side[0] * R * 0.97 * Math.sin(a), st.y + A + R * 0.97 * Math.cos(a), st.z + st.side[1] * R * 0.97 * Math.sin(a)]);
+      for (let j = 0; j <= 16; j += 1) {
+        const a = SPREAD - (2 * SPREAD * j) / 16;
+        pts.push([st.x + st.side[0] * R * Math.sin(a), st.y + A + R * Math.cos(a), st.z + st.side[1] * R * Math.sin(a)]);
       }
-      coral(at.group, pts, 0.15, 0.1, at.mats.coral, 12, 5, i * 1.7 + st.x);
+      // Half sunk in the wall, close along it and slim, so even its flared foot stands CLEAR of the walk
+      // at the body's height.
+      coral(at.group, pts, 0.1, 0.08, at.mats.coral, 12, 5, i * 1.7 + st.x);
       return;
     }
     if (bays.some((b) => Math.abs(st.along - b.at) < (b.half ?? 0.85) + 0.3)) return;
@@ -544,7 +546,7 @@ function bay(at, line, b) {
   const where = [x + out[0] * PLANE, y, z + out[1] * PLANE];
   const look = [-out[0], -out[1]];
   const w = b.w ?? 1.1;
-  const t = b.t ?? 2.05;
+  const t = b.t ?? 2.2;
   const hole = outline('door', w, t);
   face(at, where, look, half, LINTEL, hole);
   // The ends of the bay, from its face back to the round wall.
@@ -690,15 +692,16 @@ function crossing(at, centre, entries, o = {}) {
     };
     at.walls.flat([[c.p[0], y + tall, c.p[1]], [d.p[0], y + tall, d.p[1]], apex], under.map((v) => v / ul), slope, 0.45);
   });
-  // A coral rib up each corner and over the vault to the lamp, one where two corners meet.
+  // A coral rib up each corner and over the vault to the lamp, one where two corners meet, `inset`
+  // in from the corner toward the middle and `girth` round at its foot before it flares.
   const ribbed = corners.filter((c, i) => corners.findIndex((other) => Math.hypot(other.p[0] - c.p[0], other.p[1] - c.p[1]) < 0.1) === i);
   ribbed.forEach((c, i) => {
     const toward = [centre[0] - c.p[0], centre[1] - c.p[1]];
     const tl = Math.hypot(...toward);
-    const k = 0.12 / tl;
+    const k = (o.inset ?? 0.12) / tl;
     const p = [c.p[0] + toward[0] * k, c.p[1] + toward[1] * k];
     const lerp = (u, lift) => [p[0] + (apex[0] - p[0]) * u, y + tall + rise * u - lift, p[1] + (apex[2] - p[1]) * u];
-    coral(at.group, [[p[0], y, p[1]], [p[0] + toward[0] * 0.02, y + tall * 0.5, p[1] + toward[1] * 0.02], [p[0], y + tall - 0.05, p[1]], lerp(0.45, 0.12), lerp(0.85, 0.1)], 0.16, 0.06, i % 2 ? at.mats.coral : at.mats.coralDark, 12, 5, i * 2.3 + centre[0]);
+    coral(at.group, [[p[0], y, p[1]], [p[0] + toward[0] * 0.02, y + tall * 0.5, p[1] + toward[1] * 0.02], [p[0], y + tall - 0.05, p[1]], lerp(0.45, 0.12), lerp(0.85, 0.1)], o.girth ?? 0.16, 0.06, i % 2 ? at.mats.coral : at.mats.coralDark, 12, 5, i * 2.3 + centre[0]);
   });
   // The lamp where the ribs meet, and a seal let into the floor.
   const boss = new THREE.SphereGeometry(0.22, 10, 6);
@@ -1231,12 +1234,24 @@ function glassWalk(room, at, c) {
   const roof = new THREE.Mesh(new THREE.PlaneGeometry(wall * 2, long).rotateX(Math.PI / 2), pane);
   roof.position.set(0, tall, mid);
   room.add(roof);
-  // The night outside the glass: a shell round the walk, and the way on lit at the far end.
+  // The night outside the glass: a shell round the walk, and the way on lit at the far end. The
+  // shell's face across the door's plane has the doorway cut out of it, so the owner walks through
+  // the doorway and not through the night, and looking back from the walk sees the corridor.
   const night = basic('#FFFFFF', { side: THREE.BackSide });
   night.map = canvasTex(256, 128, (pen, w, h) => starry(pen, w, h, 51, '#04061C', '#120C34'));
-  const shell = new THREE.Mesh(new THREE.BoxGeometry(wall * 2 + 5, tall + 5, long + 3), night);
+  const box = new THREE.BoxGeometry(wall * 2 + 5, tall + 5, long + 3);
+  const across = box.groups[4];
+  box.setIndex([...box.index.array].filter((_, i) => i < across.start || i >= across.start + across.count));
+  box.clearGroups();
+  const shell = new THREE.Mesh(box, night);
   shell.position.set(0, tall / 2, mid - 1.0);
   room.add(shell);
+  const [sx, sy] = [wall + 2.5, tall / 2 + (tall + 5) / 2];
+  const cut = new THREE.Shape([[-sx, -2.5], [sx, -2.5], [sx, sy], [-sx, sy]].map(([p, q]) => new THREE.Vector2(p, q)));
+  cut.holes.push(new THREE.Path(outline('door', c.w, c.t).map(([p, q]) => new THREE.Vector2(p, q))));
+  const doorway = new THREE.Mesh(new THREE.ShapeGeometry(cut, 4), night);
+  doorway.position.z = mid - 1.0 + (long + 3) / 2;
+  room.add(doorway);
   const onward = basic('#FFFFFF');
   onward.map = canvasTex(64, 128, (pen, w, h) => {
     const g = pen.createRadialGradient(w / 2, h * 0.55, 2, w / 2, h * 0.55, h * 0.6);
@@ -1403,13 +1418,13 @@ const FILL = {
     pile.put(lit('#6A7A8A', '#202830', 0.5), new THREE.BoxGeometry(0.34, 0.03, 1.1), [half - 0.16, 0.85, -1.2], [0, 0, 0.05]);
     pile.put(dark, new THREE.CylinderGeometry(0.015, 0.015, 0.85, 5), [half - 0.16, 0.42, -0.9]);
     pile.put(dark, new THREE.CylinderGeometry(0.015, 0.015, 0.85, 5), [half - 0.16, 0.42, -1.5]);
-    // A line across the room with shirts pegged along it, over head height.
-    pile.put(lit('#E8E0D0', '#4A4640', 0.5), new THREE.CylinderGeometry(0.008, 0.008, half * 2 - 0.1, 5).rotateZ(Math.PI / 2), [0, 2.38, -1.5]);
+    // A line across the room with shirts pegged along it, their hems over head height.
+    pile.put(lit('#E8E0D0', '#4A4640', 0.5), new THREE.CylinderGeometry(0.008, 0.008, half * 2 - 0.1, 5).rotateZ(Math.PI / 2), [0, 2.58, -1.5]);
     ['#FFFFFF', '#3A6AB0', '#C8402E', '#E8D8B0', '#F4F0E8'].forEach((color, k) => {
       const shirt = lit(color, color, 0.5, { side: THREE.DoubleSide });
-      pile.put(shirt, new THREE.PlaneGeometry(0.32, 0.4), [-0.9 + k * 0.44, 2.16, -1.5]);
-      pile.put(shirt, new THREE.PlaneGeometry(0.14, 0.2), [-0.9 + k * 0.44 - 0.2, 2.26, -1.5], [0, 0, 0.5]);
-      pile.put(shirt, new THREE.PlaneGeometry(0.14, 0.2), [-0.9 + k * 0.44 + 0.2, 2.26, -1.5], [0, 0, -0.5]);
+      pile.put(shirt, new THREE.PlaneGeometry(0.32, 0.4), [-0.9 + k * 0.44, 2.36, -1.5]);
+      pile.put(shirt, new THREE.PlaneGeometry(0.14, 0.2), [-0.9 + k * 0.44 - 0.2, 2.46, -1.5], [0, 0, 0.5]);
+      pile.put(shirt, new THREE.PlaneGeometry(0.14, 0.2), [-0.9 + k * 0.44 + 0.2, 2.46, -1.5], [0, 0, -0.5]);
     });
     pile.done();
   },
@@ -1669,7 +1684,7 @@ export function build({ zones, mats }) {
     { id: 'w', from: [-1.4, -16.4], toward: [-5, -17.6], d: 2.0, signs: ['WARDROBE'] },
     { id: 'e', from: [1.4, -16.4], toward: [5, -17.6], d: 2.0, signs: ['LIBRARY', 'SWIMMING POOL'] },
     { id: 's', from: [0, -16], toward: [0, -20], d: 2.4, half: 1.8, hole: outline('arch', 3.0) },
-  ], { seal: 0 });
+  ], { seal: 0, inset: 0, girth: 0.14 });  // its ribs stand slim in its corners, clear of the corridors west and east beside them
   tube(hall, [[0, -(WALL - 0.05)], hub.n.q]);
   tube(hall, [hub.s.q, ahead(hub.s.q, hub.s.u, 0.5)], { bright: 0.8 });
   railing(hall, [0, LEVEL, hub.s.q[1] - 0.42], [0, 1], 1.4);
@@ -1789,7 +1804,7 @@ export function build({ zones, mats }) {
     { id: 's', from: bend, toward: HALLS.southSpur.at(-1), d: 2.35, signs: ['CLOISTER ROOM'] },
   ], { seal: 3 });
   tube(loopEast, [ce.s.q, [14, -27], cb.ne.q], { bays: [{ at: 2.0, side: 1, id: 'greenhouse', name: 'GREENHOUSE' }] });
-  tube(loopEast, [cb.w.q, cs.e.q], { bays: [{ at: 1.2, side: -1, id: 'kitchen', name: 'BOOT CUPBOARD', w: 0.9, t: 2.0 }] });
+  tube(loopEast, [cb.w.q, cs.e.q], { bays: [{ at: 1.2, side: -1, id: 'kitchen', name: 'BOOT CUPBOARD' }] });
   // One lamp down the loop's straight; the bend's crossing lights the rest.
   for (const [x, z] of [[14, -23.6]]) {
     const lamp = new THREE.PointLight(lampTint(x, z), 1.4, 10, 1);
