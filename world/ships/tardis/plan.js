@@ -142,24 +142,50 @@ const spiralY = (x, z) => {
 };
 const topOfStair = WARDROBE.a0 + WARDROBE.turn;
 
-export const LIBRARY = { at: [27.5, -24], half: [8, 7], tall: 6.5, deck: LEVEL + 3.2 };
-// The stair up to the library's gallery, just inside the south gallery's edge: it rises toward -x
-// from `foot` to `head`, onto the west gallery.
-export const SHELFSTAIR = { at: [22.6, -29.4], half: [2.1, 0.5], foot: 24.6, head: 20.6 };
+export const LIBRARY = { at: [27.5, -24], half: [8, 7], tall: 6.5, deck: LEVEL + 3.2, ledge: 1.6, deep: 0.42, clear: 0.35 };
+// `ledge` is how far the gallery reaches out from the walls and `deep` how deep the shelves are;
+// `clear` is how far every drawn face keeps from the walker: the camera's near plane and half a
+// body's width. KEEP is how far the floor keeps from the walls: the shelves, the 2 cm their uprights
+// and the brass of the Encyclopedia's case stand proud of them, and that.
+const KEEP = LIBRARY.deep + 0.05 + LIBRARY.clear;
+// The stair up to the library's gallery, against the south gallery's edge: it rises toward -x
+// from `foot` to `head`, onto the west gallery at its edge.
+const SHELFHEAD = LIBRARY.at[0] - LIBRARY.half[0] + LIBRARY.ledge;
+export const SHELFSTAIR = { at: [SHELFHEAD + 2, LIBRARY.at[1] - LIBRARY.half[1] + LIBRARY.ledge + 0.65], half: [2.1, 0.65], foot: SHELFHEAD + 4, head: SHELFHEAD };
 const shelfY = (x) => LEVEL + (LIBRARY.deck - LEVEL) * Math.min(1, Math.max(0, (SHELFSTAIR.foot - x) / (SHELFSTAIR.foot - SHELFSTAIR.head)));
-// The gallery's walkable strip, 0.45 m to 1.05 m out from each wall.
+// The stair's walkable band: clear of the gallery's edge on its wall side, whose rail stands 6 cm
+// proud of it, and of its own handrail and newel, 12 cm in from its open side. It runs on over the
+// west gallery's edge, through the gap in its balustrade.
+const shelfWay = () => {
+  const z0 = SHELFSTAIR.at[1] - SHELFSTAIR.half[1] + 0.06 + LIBRARY.clear;
+  const z1 = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.12 - LIBRARY.clear;
+  const x0 = LIBRARY.at[0] - LIBRARY.half[0] + KEEP;
+  return { kind: 'rect', at: [(x0 + SHELFSTAIR.foot) / 2, (z0 + z1) / 2], half: [(SHELFSTAIR.foot - x0) / 2, (z1 - z0) / 2], floor: (x) => shelfY(x) };
+};
+// The gallery's walkable strip along each wall, KEEP out from the shelves to clear of the
+// balustrade on its edge, whose posts and rail stand 6 cm proud of it.
 const galleries = () => {
   const [cx, cz] = LIBRARY.at;
   const [hx, hz] = LIBRARY.half;
-  const mid = 0.75;
-  const half = 0.3;
+  const inner = LIBRARY.ledge - 0.06 - LIBRARY.clear;
+  const mid = (KEEP + inner) / 2;
+  const half = (inner - KEEP) / 2;
   return [
-    { kind: 'rect', at: [cx - hx + mid, cz], half: [half, hz - 0.45], y: LIBRARY.deck },
-    { kind: 'rect', at: [cx + hx - mid, cz], half: [half, hz - 0.45], y: LIBRARY.deck },
-    { kind: 'rect', at: [cx, cz - hz + mid], half: [hx - 0.45, half], y: LIBRARY.deck },
-    { kind: 'rect', at: [cx, cz + hz - mid], half: [hx - 0.45, half], y: LIBRARY.deck },
+    { kind: 'rect', at: [cx - hx + mid, cz], half: [half, hz - KEEP], y: LIBRARY.deck },
+    { kind: 'rect', at: [cx + hx - mid, cz], half: [half, hz - KEEP], y: LIBRARY.deck },
+    { kind: 'rect', at: [cx, cz - hz + mid], half: [hx - KEEP, half], y: LIBRARY.deck },
+    { kind: 'rect', at: [cx, cz + hz - mid], half: [hx - KEEP, half], y: LIBRARY.deck },
   ];
 };
+// The furniture the library draws from here: the three stacks down the aisle to the pool, each a
+// double run of shelves, standing off the south wall so the stair's foot opens on the way along it,
+// and the reading table.
+export const STACKS = [26, 29.5, 33].map((x) => ({ at: [x, -26.35], half: [0.45, 1.7] }));
+export const TABLE = { at: [29.5, -21], half: [2.2, 0.8] };
+// What the feet keep from: each piece of furniture grown by the clearance all round.
+// Each stands on the library's floor, and keeps the feet only there, not on the gallery over it.
+const FLOOR = LEVEL + 0.5;
+const kept = ({ at, half }, more = [0, 0]) => ({ at, half: [half[0] + more[0] + LIBRARY.clear, half[1] + more[1] + LIBRARY.clear], high: FLOOR });
 export const POOL = { at: [27.5, -39], half: [8, 7.5], water: { at: [27.5, -40], half: [5, 4] }, tall: 5.5 };
 // Down into the water and along its floor: the surface, the floor at the shallow west end and at
 // the deep east end, and the steps in the north-west corner, from the deck to the shallow floor.
@@ -593,35 +619,39 @@ export const AREAS = [
     spawn: { at: [21.5, LEVEL, -20], facing: -Math.PI / 2 },
     shapes: [
       {
-        kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - 0.45, LIBRARY.half[1] - 0.45], y: LEVEL,
-        // Cut away under the stair, but for its first step, so the feet take to it.
-        holes: [{ kind: 'rect', at: [(SHELFSTAIR.head - 0.1 + SHELFSTAIR.foot - 0.05) / 2, SHELFSTAIR.at[1]], half: [(SHELFSTAIR.foot - 0.05 - SHELFSTAIR.head + 0.1) / 2, SHELFSTAIR.half[1]] }],
+        kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - KEEP, LIBRARY.half[1] - KEEP], y: LEVEL,
+        // Cut away under the stair to its foot, and from beside its open side, whose string stands
+        // 15 cm proud, out to the clearance.
+        holes: [{ kind: 'rect', at: [(LIBRARY.at[0] - LIBRARY.half[0] + SHELFSTAIR.foot) / 2, LIBRARY.at[1] - LIBRARY.half[1]], half: [(SHELFSTAIR.foot - LIBRARY.at[0] + LIBRARY.half[0]) / 2, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.15 + LIBRARY.clear - LIBRARY.at[1] + LIBRARY.half[1]] }],
       },
-      { kind: 'rect', at: SHELFSTAIR.at, half: SHELFSTAIR.half, floor: (x) => shelfY(x) },
+      shelfWay(),
       ...galleries(),
-      { kind: 'rect', at: [LIBRARY.at[0] - LIBRARY.half[0] + 0.1, -20], half: [0.6, 0.85], y: LEVEL },
-      { kind: 'rect', at: [LIBRARY.at[0], LIBRARY.at[1] - LIBRARY.half[1]], half: [1.2, 1.0], y: LEVEL },
+      // The ways in from the corridor and through to the pool, clear of their arches' jambs and,
+      // at the eye, of their round heads.
+      { kind: 'rect', at: [LIBRARY.at[0] - LIBRARY.half[0] + (KEEP - 0.4) / 2, -20], half: [(KEEP + 0.6) / 2, 0.6], y: LEVEL },
+      { kind: 'rect', at: [LIBRARY.at[0], LIBRARY.at[1] - LIBRARY.half[1]], half: [1.0, 1.0], y: LEVEL },
     ],
     blocks: [
-      { at: [26, -27.5], half: [0.45, 2.0] },
-      { at: [29.5, -27.5], half: [0.45, 2.0] },
-      { at: [33, -27.5], half: [0.45, 2.0] },
-      { at: [29.5, -21], half: [2.2, 0.8] },      // the reading table; library.js builds it from this block
-      { at: [29.5, -19.85], half: [2.0, 0.35] },  // the chairs on its north side
-      { at: [29.5, -22.15], half: [2.0, 0.35] },  // and on its south side
-      { at: [33.55, -19.85], half: [0.5, 0.5] },  // the fireside armchairs
-      { at: [33.55, -22.15], half: [0.5, 0.5] },
-      { at: [32.65, -21], half: [0.3, 0.3] },     // the side table between them
-      { at: [23.6, -18.7], half: [1.75, 0.3] },   // the ladder's foot, over the stretch it rolls
+      // The stacks: their caps and end panels stand 6 to 8 cm proud, the plate and lamp on each
+      // north end 21 cm.
+      ...STACKS.map((stack) => ({ ...kept(stack, [0.06, 0.15]), at: [stack.at[0], stack.at[1] + 0.07] })),
+      // The stair's newel post.
+      { at: [SHELFSTAIR.foot - 0.04, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.05], half: [0.05 + LIBRARY.clear, 0.05 + LIBRARY.clear], high: FLOOR },
+      kept(TABLE, [0, 0.6]),                                                                    // the table with its chairs, pushed back from its sides
+      { at: [33.55, -19.85], r: 0.65 + LIBRARY.clear, high: FLOOR },                            // the fireside armchairs (library.js fireside)
+      { at: [33.55, -22.15], r: 0.65 + LIBRARY.clear, high: FLOOR },
+      { at: [32.9, -21], r: 0.26 + LIBRARY.clear, high: FLOOR },                                // the side table between them
+      { at: [35.125, -21], half: [0.375 + LIBRARY.clear, 0.95 + LIBRARY.clear], high: FLOOR },  // the fire's surround and mantel
+      { at: [23.6, -19.1], half: [1.8 + LIBRARY.clear, 0.45 + LIBRARY.clear], high: FLOOR },    // the ladder, over the stretch it rolls, foot to rail
       // The reading stand in the gallery's far corner.
-      { at: [34.8, -17.75], half: [0.22, 0.22], low: LIBRARY.deck - 0.5, high: LIBRARY.deck + 0.5 },
+      { at: [34.8, -17.75], r: 0.25 + LIBRARY.clear, low: LIBRARY.deck - 0.5, high: LIBRARY.deck + 0.5 },
     ],
     anchors: {
       door: { at: [LIBRARY.at[0] - LIBRARY.half[0], LEVEL, -20], facing: -Math.PI / 2 },
       reading: { at: [29.5, LEVEL, -21], facing: 0 },
       journal: { at: [29.5, LEVEL + 0.85, -21], facing: 0 },
       toPool: { at: [LIBRARY.at[0], LEVEL, LIBRARY.at[1] - LIBRARY.half[1]], facing: 0 },
-      gallery: { at: [20.25, LIBRARY.deck, -26], facing: 0 },
+      gallery: { at: [LIBRARY.at[0] - LIBRARY.half[0] + (KEEP + LIBRARY.ledge - 0.06 - LIBRARY.clear) / 2, LIBRARY.deck, -26], facing: 0 },
       diary: { at: [34.8, LIBRARY.deck + 1.06, -17.75], facing: Math.atan2(34.8 - LIBRARY.at[0], -17.75 - LIBRARY.at[1]) },
     },
   },

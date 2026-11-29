@@ -18,7 +18,7 @@ globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContex
 const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, floorsAt } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, CORRIDOR, UPPER, WALL, BACK } = await import('./plan.js');
+const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, CORRIDOR, UPPER, WALL, BACK, LIBRARY, SHELFSTAIR } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const { HATCH } = await import('./deck.js');
 const { build, swing } = await import('./box.js');
@@ -681,6 +681,124 @@ test('every stair and landing has a head\'s room over the eye', async () => {
   }
   assert.ok(count > 500, `the stairs are probed (${count} spots)`);
   assert.deepEqual(low.slice(0, 8), []);
+});
+
+// The library is walked everywhere its floors are, the gallery and its stair too: no drawn face
+// comes within the camera's near plane and half a body's width of the eye, nor of the body from
+// half a metre over the feet up to the eye, at any spot the walker can stand.
+test('nowhere in the library does a shelf, a rail or a piece of furniture come within 35 cm of the eye or the body', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  spec.interior.doors(1, {}, inner);
+  scene.updateMatrixWorld(true);
+  const CLEAR = LIBRARY.clear;
+  assert.ok(CLEAR >= NEAR + 0.25, 'the clearance is the near plane and half a body at least');
+  const [x0, x1, z0, z1] = [LIBRARY.at[0] - LIBRARY.half[0] - 1.5, LIBRARY.at[0] + LIBRARY.half[0] + 1, LIBRARY.at[1] - LIBRARY.half[1] - 1.5, LIBRARY.at[1] + LIBRARY.half[1] + 1];
+  // Every solid triangle round the library, binned on a half-metre grid.
+  const bin = 0.5;
+  const cells = new Map();
+  const corner = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  scene.traverse((child) => {
+    const m = Array.isArray(child.material) ? child.material[0] : child.material;
+    if (!child.isMesh || !m || m.visible === false || m.depthWrite === false || (m.transparent && m.opacity < 0.5)) return;
+    const position = child.geometry.attributes.position;
+    const index = child.geometry.index;
+    const faces = index ? index.count / 3 : position.count / 3;
+    const matrices = [];
+    if (child.isInstancedMesh) {
+      for (let i = 0; i < child.count; i += 1) matrices.push(new THREE.Matrix4().fromArray(child.instanceMatrix.array, i * 16).premultiply(child.matrixWorld));
+    } else matrices.push(child.matrixWorld);
+    for (const matrix of matrices) {
+      for (let f = 0; f < faces; f += 1) {
+        for (let k = 0; k < 3; k += 1) corner[k].fromBufferAttribute(position, index ? index.getX(f * 3 + k) : f * 3 + k).applyMatrix4(matrix);
+        const xs = corner.map((c) => c.x);
+        const zs = corner.map((c) => c.z);
+        if (Math.max(...xs) < x0 || Math.min(...xs) > x1 || Math.max(...zs) < z0 || Math.min(...zs) > z1) continue;
+        const tri = new THREE.Triangle(corner[0].clone(), corner[1].clone(), corner[2].clone());
+        for (let i = Math.floor(Math.min(...xs) / bin); i <= Math.floor(Math.max(...xs) / bin); i += 1) {
+          for (let j = Math.floor(Math.min(...zs) / bin); j <= Math.floor(Math.max(...zs) / bin); j += 1) {
+            const key = `${i},${j}`;
+            if (!cells.has(key)) cells.set(key, []);
+            cells.get(key).push(tri);
+          }
+        }
+      }
+    }
+  });
+  // The part of a triangle between two heights, as a polygon.
+  const slab = (t, lo, hi) => {
+    let poly = [t.a, t.b, t.c].map((p) => [p.x, p.y, p.z]);
+    for (const [limit, keep] of [[lo, (y) => y >= lo], [hi, (y) => y <= hi]]) {
+      const next = [];
+      for (let i = 0; i < poly.length && poly.length; i += 1) {
+        const p = poly[i];
+        const q = poly[(i + 1) % poly.length];
+        if (keep(p[1])) next.push(p);
+        if (keep(p[1]) !== keep(q[1])) {
+          const s = (limit - p[1]) / (q[1] - p[1]);
+          next.push([p[0] + s * (q[0] - p[0]), limit, p[2] + s * (q[2] - p[2])]);
+        }
+      }
+      poly = next;
+    }
+    return poly;
+  };
+  // How far (x, z) is from a polygon seen from above: nothing inside it, else from its nearest edge.
+  const flat = (poly, x, z) => {
+    let best = Infinity;
+    let sign = 0;
+    let inside = poly.length > 2;
+    for (let i = 0; i < poly.length; i += 1) {
+      const p = poly[i];
+      const q = poly[(i + 1) % poly.length];
+      const ex = q[0] - p[0];
+      const ez = q[2] - p[2];
+      const length = ex * ex + ez * ez;
+      const s = length > 1e-12 ? Math.max(0, Math.min(1, ((x - p[0]) * ex + (z - p[2]) * ez) / length)) : 0;
+      best = Math.min(best, Math.hypot(p[0] + s * ex - x, p[2] + s * ez - z));
+      const cross = ex * (z - p[2]) - ez * (x - p[0]);
+      if (Math.abs(cross) > 1e-12) {
+        if (sign === 0) sign = Math.sign(cross);
+        else if (Math.sign(cross) !== sign) inside = false;
+      }
+    }
+    return inside && sign !== 0 ? 0 : best;
+  };
+  const close = new THREE.Vector3();
+  const near = [];
+  let count = 0;
+  for (const spot of spots(SPOT, ['library'])) {
+    count += 1;
+    const eye = new THREE.Vector3(spot.x, spot.y + PLAN.eye, spot.z);
+    let least = Infinity;
+    const seen = new Set();
+    for (let i = Math.floor((spot.x - CLEAR) / bin); i <= Math.floor((spot.x + CLEAR) / bin); i += 1) {
+      for (let j = Math.floor((spot.z - CLEAR) / bin); j <= Math.floor((spot.z + CLEAR) / bin); j += 1) {
+        for (const tri of cells.get(`${i},${j}`) ?? []) {
+          if (seen.has(tri)) continue;
+          seen.add(tri);
+          least = Math.min(least, tri.closestPointToPoint(eye, close).distanceTo(eye));
+          const part = slab(tri, spot.y + 0.5, spot.y + PLAN.eye);
+          if (part.length) least = Math.min(least, flat(part, spot.x, spot.z));
+        }
+      }
+    }
+    if (least < CLEAR) near.push(`(${spot.x.toFixed(1)}, ${spot.y.toFixed(2)}, ${spot.z.toFixed(1)}): ${least.toFixed(3)} m`);
+  }
+  assert.ok(count > 10000, `the library is probed (${count} spots)`);
+  assert.deepEqual(near.slice(0, 8), [], `${near.length} spots too close`);
+});
+
+// And it is walked through: in from the corridor past the table and down the aisle to the pool's
+// arch, and from the aisle along the south wall to the stair's foot, up the stair and round the
+// gallery.
+test('walk in from the corridor to the pool\'s arch, and up the library\'s stair round the gallery', () => {
+  const deck = LIBRARY.deck;
+  const way = (SHELFSTAIR.at[1] + SHELFSTAIR.half[1]) - 0.12 - LIBRARY.clear - 0.1;  // on the stair's walkable band
+  const step = SHELFSTAIR.foot - 0.2;
+  walkThereAndBack([[18.8, LEVEL, -20], [20.6, LEVEL, -20], [22.5, LEVEL, -21.5], [24.5, LEVEL, -23.6], [26.5, LEVEL, -23.6], [28, LEVEL, -26], [28, LEVEL, -29.6], [27.5, LEVEL, -31.6]]);
+  walkThereAndBack([[28, LEVEL, -29.6], [SHELFSTAIR.foot + 0.2, LEVEL, way], [step, LEVEL + (deck - LEVEL) * 0.2 / (SHELFSTAIR.foot - SHELFSTAIR.head), way], [SHELFSTAIR.head, deck, way], [20.5, deck, way], [20.5, deck, -18], [30, deck, -18], [34.33, deck, -18.17], [34.5, deck, -25], [34.5, deck, -29.95], [21, deck, -29.95]]);
 });
 
 // The rooms behind the corridors' doors are placed by plan.js's CLOSETS, the doors by corridors.js:
