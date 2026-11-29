@@ -161,6 +161,14 @@ test('boarding runs on from the ladder\'s foot into the helm seat with no stop, 
   }
 });
 
+// Boarding sets the owner down just inside unless the ship names an area; with the canopy shut the
+// only floor inside is the seat pan, where the standing eye is above the shut canopy's crown.
+test('F boards straight into the helm seat, never standing in the tub under the shut canopy', () => {
+  assert.equal(wasp.interior.boardingArea?.([0, 0, 0]), 'helm');
+  assert.ok(SEAT_PAN + plan.eye > Math.max(...BUBBLE.map(([, , sill, crown]) => sill + crown)), 'standing on the seat pan, the eye is above the shut canopy');
+  assert.ok(ABOARD.seat.helm, 'the seat boarded into is the helm');
+});
+
 test('getting up stands the owner on the sill, clear of the canopy as it swings', () => {
   assert.ok(standAt(plan, STAND[0], STAND[2], STAND[1], true));
   assert.ok(STAND[0] < THRESHOLD.ship[0], 'inboard of the doorway, so a step to port goes out through it');

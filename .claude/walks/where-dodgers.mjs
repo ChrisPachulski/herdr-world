@@ -1,6 +1,8 @@
-// Where Duck Dodgers' hull and the camera are in the world the moment boarding stands the owner on
-// the deck pad, before standing still beams them in; then the view turned to the nearest hull.
-//   BERTH=dodgers PORT=4788 UNCAP=1 node run.mjs "" <this file> <out>
+// Where Duck Dodgers' hull and the camera are in the world with the owner on the hangar's deck pad,
+// before standing still beams them in; then the view turned to the nearest hull. Boarding beams the
+// owner straight into the transporter room (contract.md "Beaming in"), so the walk drops them onto
+// the deck pad as ?drop=dodgers:porch does, the way out there that is not walked.
+//   BERTH=dodgers PORT=<port> UNCAP=1 node run.mjs "" <this file> <out>
 import { until } from './common.mjs';
 
 export default async ({ page, wait, shot, evalIn }) => {
@@ -8,8 +10,9 @@ export default async ({ page, wait, shot, evalIn }) => {
   await wait(2000);
   await page.click('#enter-go').catch(() => {});
   await wait(500);
-  await evalIn(() => window.herdrWorld.voyage.drop('dodgers'));
-  await until(page, (r) => r.where === 'porch', 150000);
+  if (!(await evalIn(() => window.herdrWorld.voyage.drop('dodgers', 'porch')))) throw new Error('FAILED: no docked Duck Dodgers to drop onto');
+  const pad = await until(page, (r) => r.where === 'porch', 20000);
+  if (pad.timedOut) throw new Error(`FAILED: not on the deck pad (${pad.where})`);
   // Step a little so the pad is not worked while looking.
   await page.keyboard.down('KeyS');
   await wait(450);
@@ -31,6 +34,8 @@ export default async ({ page, wait, shot, evalIn }) => {
     return { bodies, camera: c.toArray().map((n) => +n.toFixed(2)), where: window.herdrWorld.voyage.report().cabin.where };
   });
   console.log('seen', JSON.stringify(seen));
+  if (seen.where !== 'porch') throw new Error(`FAILED: beamed off the deck pad while looking (${seen.where})`);
+  if (!seen.bodies.some((b) => b.shown)) throw new Error('FAILED: no Duck Dodgers hull is drawn');
   await shot('f01-just-off-the-pad');
   const near = seen.bodies.sort((a, b) => Math.hypot(a.at[0] - seen.camera[0], a.at[2] - seen.camera[2]) - Math.hypot(b.at[0] - seen.camera[0], b.at[2] - seen.camera[2]))[0];
   if (near) {

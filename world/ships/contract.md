@@ -234,10 +234,15 @@ From `./stock.js`:
   the scene.
 
 A file imports only from those three places, `../../storyboard/looks/kit.js`,
-`../floorplan.js` and its own folder, with one exception: a ship that jumps to
-hyperspace may borrow the shared Star Wars jump, `create`, `shine`, `stage` and `SECONDS`, and
-the same jump seen from outside, `jumpFlare` and `lightJump`, from `./falcon/lightspeed.js`, so
-ships in one universe jump the same way. It borrows the file as it is and never edits it.
+`../floorplan.js` and its own folder, with one exception: a Star Wars ship with a hyperdrive
+takes its hyperdrive from `../hyperdrive.js`, the one module no ship owns. It holds the jump seen
+through the windows (`create`, `stage`, `SECONDS`), the light the jump throws into a room
+(`shine`), the cockpit's hyperdrive readout (`reading`, `readout`, `word`, `FACE`) and the same
+jump seen from outside (`jumpFlare`, `lightJump`), so ships in one universe jump, are lit and
+read the same way. A ship places them: which panes are windows, which lamps the light reaches,
+which screen the readout is drawn on. It builds none of its own: no jump, no colour for
+hyperspace and no table of the readout's words in its file or folder (`world/hyperdrive.test.mjs`
+refuses one). It borrows the file as it is and never edits it.
 
 ## Rules
 
@@ -494,11 +499,31 @@ flight: {
 }
 ```
 
-The flight effect is a module of the ship's own (falcon/lightspeed.js, enterprise/warp.js):
+The flight effect is a module of the ship's own (enterprise/warp.js) or, for a Star Wars ship
+with a hyperdrive, the shared one (`../hyperdrive.js`, which no ship owns):
 `create()` returns `{ scene, seconds, depth: { near, far }, frame(p, camera, outbound),
 dispose() }`. `scene` is drawn in its own coordinates, the ship at the origin with its nose
 toward -z; `frame` is called with `p` from 0 to 1 over `seconds`, before each picture taken of
 it, with the camera it is taken from.
+
+A Star Wars ship with a hyperdrive takes what its cockpit shows of the flight from the shared
+module too, so every one of them reads and is lit alike. Each frame, in its idle, the cockpit asks
+
+```js
+const now = reading(own, drive, t, hyperdrive);   // own: the cockpit's record (the jump's start is kept on it as jumpAt);
+                                                  // drive: as handed to idle; hyperdrive, optional: the ship's own drive,
+                                                  // { seconds, stutter: { at: [p, ...], long } }, if it is not a sound one
+```
+
+and gets `{ phase, p, flight, word, sky, key, drive }`: how far through the jump it is (`p`, the
+engine's own `drive.jump`, so the cockpit keeps step with what its windows show), the
+readout's word for what the drive is doing (DOCKED, LIFTING OFF, HYPERSPACE, REALSPACE, LANDING,
+IN ORBIT), and the jump's light, `sky: { amount, color }`, which the ship lays on its own lamps.
+`readout(pen, x, y, w, h, now, note)` draws the hyperdrive's readout into the part of one of the
+ship's own screens it is given; the ship draws it again whenever `now.key` changes, and may add a
+few words of its own as `note` (COURSE: HOME). `create(hyperdrive)` is the same jump for the
+windows. The ship's part is where the screen sits, its frame and its glass, and which lamps the
+light reaches.
 
 With `'outside'` (the TARDIS, and any ship that gives no `flight`) the room stays on screen:
 it heaves for 2 s (`drive.phase` `'lift'`), the view goes out to the time vortex
@@ -534,6 +559,7 @@ any other ship is shown.
   t,                                       // seconds
   phase,                                   // 'docked', 'lift', 'vortex' or 'jump', 'drop', 'land' or 'orbit'
   flight,                                  // 0 at rest to 1 in flight, rising in lift and falling in land
+  jump,                                    // through a jump seen from the room: how far the flight effect has run, 0 to 1; else null
   shake,                                   // how hard the room shakes, 0 to 1
   kick,                                    // seconds since a control was last worked
   ajar,                                    // how open the doors are, 0 to 1

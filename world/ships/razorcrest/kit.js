@@ -41,7 +41,7 @@ export const HULL = {
 // The lamps: the hold's round lamps and the pools they throw, the white strip lamps over the
 // doorway, the alcove and the hammock, the freezing chamber at rest and while it freezes and the
 // green strip on its frame, the bunk's reading lamp, the cockpit's ceiling lamps and its amber
-// console glow, the jump's pale blue-white wash, the nose's red lamps, and the engines' burn: a
+// console glow, the nose's red lamps, and the engines' burn: a
 // white-hot core in a warm halo, a ring of orange-white lamps round each nozzle, and the white rim
 // of light round each intake in flight (frames 11, 22, 23).
 export const LAMPS = {
@@ -53,7 +53,6 @@ export const LAMPS = {
   bunk: '#FFD9A6',
   overhead: '#F2EEE4',
   console: '#E8A33A',
-  jump: '#A6C3F0',
   strip: '#F2F4F0',
   nose: '#FF3A2A',
   core: '#FFF8EC',

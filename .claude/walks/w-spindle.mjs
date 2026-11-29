@@ -1,10 +1,11 @@
-// Spindle, the archive ship, walked as the owner meets it: from the porch under the needle nose,
-// the pad lowering on its three threads as the owner faces it, onto it, up the lift with the eye open into the
-// vestibule, the stair and the flight deck, the helm seat and standing up, the archive aisle and
-// through the aft hatch to the core room, back to the pad, down to the deck and off its front edge.
-// Pictures at each step and the frame rate in the vestibule and the archive. When no bridge berths
-// a Spindle, run it with BERTH=spindle (run.mjs berths one in the page); berthHere below does the
-// same for the pairs script.
+// Spindle, the archive ship, walked as the owner meets it: boarding sets the owner down on the pad
+// at the deck (contract.md, Walking in), so out off its front edge to the porch under the needle
+// nose first, the pad lowering on its three threads as the owner faces it, back onto it, up the
+// lift with the eye open into the vestibule, the stair and the flight deck, the helm seat and
+// standing up, the archive aisle and through the aft hatch to the core room, back to the pad, down
+// to the deck and off its front edge. Pictures at each step and the frame rate in the vestibule and
+// the archive. When no bridge berths a Spindle, run it with BERTH=spindle (run.mjs berths one in
+// the page); berthHere below does the same for the pairs script.
 //
 //   BERTH=spindle PORT=<port> UNCAP=1 node run.mjs "" w-spindle.mjs <outdir>
 import { rep, walkTo, route, until, key, legs, board, face, aim, fps, closePanel } from './common.mjs';
@@ -124,7 +125,13 @@ export default async ({ page, wait, shot, press, point }) => {
     return out;
   });
   console.log('board', JSON.stringify(await board(page, wait, 'spindle')));
-  await leg('porch', { ok: true }, 'porch');
+  // Boarding stands the owner on the pad at the deck, so out off its front edge the owner's way:
+  // the walk ends where the feet cross onto the porch, then on to where the porch is stood on
+  // (PORCH.stand, in the hull's own metres once outside).
+  const out = await walkTo(page, [0, 0, 9.5], { label: 'out to the porch', where: 'porch' });
+  const stand = out.ok ? await walkTo(page, [0, 0, 8.15], { label: 'porch stand', tol: 0.3 }) : out;
+  const porch = await rep(page);
+  await leg('porch, walked out off the pad', { ...stand, ok: !!out.ok && !!stand.ok && porch.where === 'porch' }, 'porch');
   await wait(800);
   await shot('c01-porch');
   // Standing at the porch facing the pad lowers it by itself (cabin.js doorsFollow; F would now

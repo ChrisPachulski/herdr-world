@@ -478,6 +478,11 @@ export const BUDGET = {
 // How long the jump to hyperspace plays, seconds.
 export const JUMP = 6.5;
 
+// The Crest's hyperdrive, as the shared jump takes it (world/hyperdrive.js): old and 63 % efficient,
+// it stutters halfway through. Twice, about a tenth of a second each, hyperspace dims and ghost
+// stars show through it before the drive catches again.
+export const HYPERDRIVE = { seconds: JUMP, stutter: { at: [0.552, 0.584], long: 0.1 } };
+
 
 ///////////////
 // Walkable areas and visible connections

@@ -1,8 +1,9 @@
 // The Hail Mary, walked with held keys on the rebuilt floor plan (design.md): berthed in this page,
-// boarded to the porch at the gantry's foot, in through the lift car's gate, up the gantry in the car,
-// over the sill into the airlock tube, through the round inner hatch into the control room's drum and
-// round it, down the one ladder to the lab and down its length to the xenonite, down to the Medical
-// Bay and along its berths, lying on Grace's bed, down to the observation room and its octagonal
+// boarded into the lift car at the gantry's foot (boardingSpot in floorplan.js), out of its gate to
+// the porch the way in and back in through the gate, up the gantry in the car, over the sill into
+// the airlock tube, through the round inner hatch into the control room's drum and round it, down
+// the one ladder to the lab and down its length to the xenonite, down to the Medical Bay and along
+// its berths, lying on Grace's bed, down to the observation room and its octagonal
 // window, back up all three ladders, sat at the helm, the burn, orbit, home, stood up, and back out
 // the airlock, down the gantry and out through the gate. Every control is worked once; ladders and the
 // lift are worked by their controls (act 'go', a climb), as the owner works them. The frame rate is
@@ -38,6 +39,33 @@ const closePanel = async (page) => {
     await page.waitForTimeout(500);
   }
   await page.evaluate(() => document.activeElement?.blur?.());
+};
+
+// Short steps onto a spot a walk overshoots: at 5.5 m/s the feet cover a quarter metre in the time a
+// held W takes to come up, and at a low frame rate a walk turns back past its waypoint and stops
+// beyond it. Each step holds W for most of the way left, timed in the page by frames, toward the
+// spot, until the feet are within `tol` of it (as w-anvil.mjs does).
+const nudge = async (page, target, { tol = 0.1, label = '' } = {}) => {
+  for (let i = 0; i < 40; i += 1) {
+    const left = await page.evaluate(([tx, tz]) => { const f = window.herdrWorld.voyage.drive().feet; return Math.hypot(tx - f.x, tz - f.z); }, [target[0], target[2]]);
+    if (left < tol) {
+      const r = await rep(page);
+      return { ok: true, at: r.feet, where: r.where };
+    }
+    await page.evaluate(async ([tx, tz, ms]) => {
+      const f = window.herdrWorld.voyage.drive().feet;
+      f.yaw = Math.atan2(-(tx - f.x), -(tz - f.z));
+      const press = (type) => document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyW', key: 'w', bubbles: true }));
+      press('keydown');
+      const t0 = performance.now();
+      do await new Promise((done) => requestAnimationFrame(done)); while (performance.now() - t0 < ms);
+      press('keyup');
+    }, [target[0], target[2], Math.min(250, (0.7 * left * 1000) / 5.5)]);
+    await page.waitForTimeout(60);
+  }
+  const r = await rep(page);
+  console.log(`  nudge ${label} STOPPED at ${JSON.stringify(r.feet)} (target ${JSON.stringify(target)})`);
+  return { ok: false, at: r.feet, where: r.where };
 };
 
 // From a seat the head turns only by a mouse drag on the canvas (cabin.js: mousedown sets dragging,
@@ -133,7 +161,14 @@ export default async ({ page, wait, shot: capture, press, point }) => {
   const head = (y) => [HEAD[0], y, HEAD[1]];
 
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('boarded at the gantry\'s foot, in the lift car', { ok: true }, 'lift');
+  await leg('boarded at the gantry\'s foot, in the lift car', { ok: (await rep(page)).where === 'room' }, 'lift');
+  await face(page, [0, 1.7, 9.0], 0);
+  await wait(900);
+  await shot('hm-0-aboard');
+  // Boarding leaves the feet in the car, the gate shut behind; walking up to it opens it, and the
+  // owner walks out past the step plate to where the porch's view up the gantry is (PORCH.stand).
+  const out = await walkTo(page, [0, CAR, 7.6], { label: 'first out', where: 'porch' });
+  await leg('out of the gate onto the porch, the way in', out.ok ? await walkTo(page, [0.8, 0, 8.0], { label: 'porch', tol: 0.3 }) : out, 'porch');
   await face(page, [0, 9, 0], 0.3);
   await wait(900);
   await shot('hm-1-porch');
@@ -174,9 +209,15 @@ export default async ({ page, wait, shot: capture, press, point }) => {
   ], { label: 'ribbed bore', tol: 0.16 }), 'lab');
   await face(page, [0.15, 17.45, -2.6]);
   await shot('hm-lab-bore');
-  await leg('back out of the bore to the layout selector', await route(page, [
-    [-0.17, 16.575, -4.61], [-0.18, LAB, -4.35], [-0.36, LAB, -3.34], [-0.34, LAB, -1.96],
-  ], { label: 'bore return', tol: 0.16 }), 'lab');
+  // The selector sets the pod down only where it would not stand on the owner (lab.js: the pod's
+  // block, r 0.68 round [0.22, -2.50]), so the owner stands in the aisle forward of its footprint.
+  const back = await route(page, [
+    [-0.17, 16.575, -4.61], [-0.18, LAB, -4.35], [-0.36, LAB, -3.34], [-0.4, LAB, -2.0],
+  ], { label: 'bore return', tol: 0.16 });
+  const clear = back.ok ? await nudge(page, [-0.4, LAB, -1.7], { label: 'clear of the pod' }) : back;
+  const at = (await rep(page)).feet;
+  const off = Math.hypot(at[0] - 0.22, at[2] + 2.5);
+  await leg(`back out of the bore to the layout selector, clear of the pod's place (${off.toFixed(2)} m off its middle)`, { ok: !!clear.ok && off > 0.75 }, 'lab');
   await usePointed('hm-lab-layout', 'lab-layout');
   await page.waitForFunction(() => window.herdrWorld.voyage.scene().getObjectByName('hm-lab-pod')?.visible);
   await leg('layout selector exposes the pod', { ok: true }, 'lab');

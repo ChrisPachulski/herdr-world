@@ -1,11 +1,11 @@
 // How the Ebon Hawk looks as it flies, on its own hull: the two engines' burn, a bright orange ring
 // round a darker core, separate pale jets on ascent and descent, and the landing lamps at rest.
 // The world folds the gear. The jump is the one every Star Wars ship with a hyperdrive makes, The
-// Phantom Menace's (falcon/lightspeed.js): through the windows, and from outside the two engines
+// Phantom Menace's (world/hyperdrive.js): through the windows, and from outside the two engines
 // flaring to blue-white rings and the white flash as the ship streaks away, in the hangar's sortie
 // and in the short astern departure the window jump opens with.
 import { THREE, basic, glow } from '../../../storyboard/rig.js';
-import { create as lightspeed, jumpFlare, lightJump } from '../falcon/lightspeed.js';
+import { create as lightspeed, jumpFlare, lightJump } from '../../hyperdrive.js';
 import { BURN, hash } from './kit.js';
 import { FORM } from './plan.js';
 
@@ -186,7 +186,7 @@ export function createJump({ craft, outbound = true } = {}) {
   const stars = new THREE.PointsMaterial({ color: '#8E9AB6', size: 1.3, sizeAttenuation: false, fog: false });
   chase.add(new THREE.Points(field, stars));
   // The flash it leaves at the point it went, white with a violet streak across it, as every
-  // Star Wars ship's jump flashes (falcon/lightspeed.js); its drives flare on the copy (lightJump).
+  // Star Wars ship's jump flashes (world/hyperdrive.js); its drives flare on the copy (lightJump).
   const flash = glow(chase, '#F6F4FF', 3, 0, 2.8, -3, 0);
   const streak = glow(chase, '#8A78FF', 1, 0, 2.8, -3, 0);
   const flare = copy.getObjectByName('jump-flare');

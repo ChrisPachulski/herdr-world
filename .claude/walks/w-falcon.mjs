@@ -439,6 +439,7 @@ export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   console.log('sessions on board', JSON.stringify(ses));
   await closePanel(page);
   await wait(900);
+  await leg('the session window put away, the view clear', { ok: await page.evaluate(() => !!document.getElementById('panel')?.hidden) && !!(await sitting()) });
   await shot('falcon-9-helm-seated');
   await fps(page, 'Falcon: seated at the helm');
   await work('hyperspace levers: jump', 'falcon-lever', 'cockpit-hyperspace', { settle: 300 });

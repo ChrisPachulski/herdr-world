@@ -12,12 +12,15 @@
 // ring towers over the spine; a ladder slides out of a bay in the spine's port flank and its six
 // nested sections telescope down to the deck. They climb it, look back over the spine through the
 // ring from the top rung, the canopy (hinged on its back lower edge) lifts, and they step across
-// the sill step, in over the sill and down into the seat; the canopy closes over them. This file
-// puts together the hull and the cockpit from the files in halo/ beside it; plan.js there is the
-// floor plan every part is placed by, in the hull's own coordinates. It is flown from the seat:
-// the lift jets under the ring's pods raise it off the berth, its ring engines and main engine
-// burn it out of the hangar, and the run to the planet is seen through the canopy
-// (interior.flight), the Halo's own nose in view all the way.
+// the sill step, in over the sill and down into the seat; the canopy closes over them. F, a click
+// or B on it from the deck is a short dip to dark and the owner sits in the seat with the canopy
+// shut over them (interior.boardingArea): standing on the ledge or the seat cushion, the only floors
+// inside, would put the head through the shut canopy. This file puts together the hull and the
+// cockpit from the files in halo/ beside it; plan.js there is the floor plan every part is placed
+// by, in the hull's own coordinates. It is flown from the seat: the lift jets under the ring's pods
+// raise it off the berth, its ring engines and main engine burn it out of the hangar, and the run
+// to the planet is seen through the canopy (interior.flight), the Halo's own nose in view all the
+// way.
 import { rooms } from './stock.js';
 import { THRESHOLD, PORCH, HELM, BUDGET, STATUS } from './halo/plan.js';
 import { PAL, PAINT } from './halo/kit.js';
@@ -72,6 +75,8 @@ export default {
       boarding.shine(ajar, parts);
       for (const part of OUTSIDE) part.swing?.(ajar, parts, room);
     },
+    // Boarded straight into the seat, the canopy shut: standing on the ledge or the cushion would put the head through it.
+    boardingArea: () => 'helm',
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },
     keepHull: true,

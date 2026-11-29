@@ -22,6 +22,7 @@ const now = (page) => page.evaluate(() => {
   return {
     ms: Math.round(performance.now()),
     mode: r.mode,
+    ship: r.ship ?? null,
     cabin: r.cabin?.mode,
     where: r.cabin?.where,
     feet: r.cabin?.feet?.map((v) => +v.toFixed(2)),
@@ -33,19 +34,62 @@ const now = (page) => page.evaluate(() => {
   };
 });
 
-// Put the walker on the deck at a point of the ship's berth, looking at her.
+// Step onto the deck before her bow where nothing stands between the eye and her, as the owner
+// steps round a neighbour to face her: the berths are the live bridge's, so whoever is berthed
+// beside her changes. Of the spots on rings round her front, the one nearest the usual spot off
+// her starboard bow whose feet and line of sight are clear of every other docked hull (its box,
+// a metre wider); the prompt and F are then checked as they come.
 const stand = (page, from) => page.evaluate(([at]) => {
   const { sorties, walker } = window.herdrWorld;
-  const found = sorties.list().find((entry) => entry.id === 'twinhull' && entry.state === 'docked');
+  const ships = sorties.list().filter((entry) => entry.state === 'docked' && entry.box);
+  const found = ships.find((entry) => entry.id === 'twinhull');
   if (!found) return null;
   const { craft } = sorties.craft(found.key);
   const Vector3 = walker.position.constructor;
   craft.updateWorldMatrix(true, false);
-  walker.go(craft.localToWorld(new Vector3(...at)), craft.localToWorld(new Vector3(0, 4, 4)), 0);
-  return found.key;
+  const aim = craft.localToWorld(new Vector3(0, 4, 4));
+  const others = ships.filter((entry) => entry !== found).map((entry) => ({ id: entry.id, box: entry.box.clone().expandByScalar(1) }));
+  const own = found.box.clone().expandByScalar(1);
+  const spots = [];
+  for (let r = 12; r <= 24; r += 3) {
+    for (let deg = -110; deg <= 110; deg += 10) {
+      const a = (deg * Math.PI) / 180;
+      spots.push([-r * Math.sin(a), at[1], r * Math.cos(a)]);
+    }
+  }
+  spots.sort((p, q) => Math.hypot(p[0] - at[0], p[2] - at[2]) - Math.hypot(q[0] - at[0], q[2] - at[2]));
+  for (const local of spots) {
+    const eye = craft.localToWorld(new Vector3(...local));
+    if (own.containsPoint(eye)) continue;
+    const span = aim.clone().sub(eye);
+    const far = span.length();
+    span.normalize();
+    const blocked = others.find(({ box }) => {
+      if (box.containsPoint(eye)) return true;
+      // Slab test of the segment from the eye to her against the box.
+      let lo = 0;
+      let hi = far;
+      for (const axis of ['x', 'y', 'z']) {
+        if (Math.abs(span[axis]) < 1e-9) {
+          if (eye[axis] < box.min[axis] || eye[axis] > box.max[axis]) return false;
+          continue;
+        }
+        const t1 = (box.min[axis] - eye[axis]) / span[axis];
+        const t2 = (box.max[axis] - eye[axis]) / span[axis];
+        lo = Math.max(lo, Math.min(t1, t2));
+        hi = Math.min(hi, Math.max(t1, t2));
+        if (lo > hi) return false;
+      }
+      return true;
+    });
+    if (blocked) continue;
+    walker.go(eye, aim, 0);
+    return { key: found.key, local, near: others.filter(({ box }) => box.distanceToPoint(eye) < 15).map(({ id }) => id) };
+  }
+  return { key: found.key, local: null };
 }, [from]);
 
-const LOOKING = [-10, 2.3, 11];                  // off her starboard bow, clear of the ship berthed ahead of her
+const LOOKING = [-10, 2.3, 11];                  // off her starboard bow, where she was looked at when nothing stood there
 const INSIDE_MS = 1500;                          // F to inside: a 0.2 s dip plus the frames around it
 
 export default async ({ page, wait, shot }) => {
@@ -60,7 +104,9 @@ export default async ({ page, wait, shot }) => {
   };
 
   // Look at her and press F: just inside, without stopping on the porch or being told to do anything.
-  console.log('berth', await stand(page, LOOKING));
+  const stood = await stand(page, LOOKING);
+  console.log('berth', JSON.stringify(stood));
+  if (!stood?.local) console.log('FAILED: no spot before her bow has a clear line of sight to her');
   await wait(1200);
   await shot('entry-1-looking');
   const from = await now(page);
@@ -82,6 +128,7 @@ export default async ({ page, wait, shot }) => {
   }
   expect('looking at her names her', /twinhull/i.test(from.target));
   expect(`inside on F alone (${aboard ? aboard.ms - from.ms : '-'} ms)`, !!aboard && aboard.ms - from.ms <= INSIDE_MS);
+  expect(`F boarded her, not another ship (${aboard?.ship})`, /twinhull/i.test(aboard?.ship ?? ''));
   expect('never stopped outside on the way in', !outside);
   expect('nothing on screen tells them to press F', !told);
   await shot('entry-2-inside');
