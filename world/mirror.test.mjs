@@ -457,7 +457,16 @@ function layGlass() {
   return { scene, inner };
 }
 
-test('the glass takes its probes again when the eye moves past its step, when the view turns to glass no probe covers, and while something in the hall moves, and not otherwise', () => {
+// The probes are the glass's way without the warp (MIRROR.warp false): these checks take them so.
+function probesOnly(check) {
+  return () => {
+    const warp = M.MIRROR.warp;
+    M.MIRROR.warp = false;
+    try { check(); } finally { M.MIRROR.warp = warp; }
+  };
+}
+
+test('the glass takes its probes again when the eye moves past its step, when the view turns to glass no probe covers, and while something in the hall moves, and not otherwise', probesOnly(() => {
   const { renderer, drawn } = stubRenderer();
   const { scene } = layGlass();
   M.mirrorHolograms(() => []);
@@ -526,9 +535,9 @@ test('the glass takes its probes again when the eye moves past its step, when th
   set((frame) => frame <= 1);
   set();
   still('stopped again: no probes');
-});
+}));
 
-test('while a probe is drawn the holograms\' solid parts write depth, their glows and the holograms not solid do not, and all are put back after; the inner sheet is left out', () => {
+test('while a probe is drawn the holograms\' solid parts write depth, their glows and the holograms not solid do not, and all are put back after; the inner sheet is left out', probesOnly(() => {
   // The projections over a berth, as fleet.js gives them: their panels and lines in a unit marked
   // solid, writing no depth in the owner's view; their glows (sprites) among them; and the beams,
   // a unit not marked solid. And a unit drawn by its owner (the podium's ship on show).
@@ -567,4 +576,96 @@ test('while a probe is drawn the holograms\' solid parts write depth, their glow
   }
   assert.equal(drawnBy.length, seen.length, 'the unit its owner draws was not drawn into each probe');
   drawnBy.forEach((d, k) => assert.equal(d.camera, seen[k].camera, 'the owner\'s unit was drawn with another camera than the probe\'s'));
+}));
+
+// A renderer for the warp pass: what is drawn where, and the state it is left in.
+function warpRenderer(onRender = () => {}) {
+  let target = null;
+  const clear = new THREE.Color(0x123456);
+  let alpha = 1;
+  const setMaterial = () => {};
+  const renderer = {
+    isWebGLRenderer: false,
+    coordinateSystem: THREE.WebGLCoordinateSystem,
+    autoClear: false,
+    clippingPlanes: [],
+    xr: { enabled: true },
+    state: { setMaterial },
+    info: { render: { calls: 0, triangles: 0 } },
+    getRenderTarget: () => target,
+    setRenderTarget(made) { target = made; },
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    initRenderTarget() {},
+    clear() {},
+    clearDepth() {},
+    getClearColor: (into) => into.copy(clear),
+    getClearAlpha: () => alpha,
+    setClearColor(color, a = 1) { clear.set(color); alpha = a; },
+    getDrawingBufferSize: (into) => into.set(PIXELS, 1000),
+    render: (scene, camera) => onRender(scene, camera, target),
+  };
+  return { renderer, setMaterial };
+}
+
+test('the warp draws its picture of the hall at once, then every few frames while the eye moves and fewer while all is still, and leaves the hall as it found it', () => {
+  const { scene, inner } = layGlass();
+  M.mirrorHolograms(() => []);
+  // A wall of the hall in front of the glass, one-sided, with a big face the pass cuts finer.
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 8), new THREE.MeshStandardMaterial());
+  wall.position.set(0, 4, -20);
+  wall.updateMatrixWorld(true);
+  // Tall ribs drawn as copies of one box (three's instancing): cut finer as any face.
+  const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 40, 0.3), new THREE.MeshStandardMaterial(), 3);
+  for (let k = 0; k < 3; k += 1) ribs.setMatrixAt(k, new THREE.Matrix4().makeTranslation(-6 + 6 * k, 20, -24));
+  ribs.updateMatrixWorld(true);
+  const ribBox = ribs.geometry;
+  const sky = new THREE.Color(0x0a0b0c);
+  scene.add(wall, ribs);
+  scene.background = sky;
+  const passes = [];
+  const { renderer, setMaterial } = warpRenderer((drawn, camera, target) => {
+    if (drawn !== scene) return;
+    passes.push({ background: drawn.background, inner: inner.visible, geometry: wall.geometry, ribs: ribs.geometry, culled: wall.frustumCulled, target, flipped: renderer.state.setMaterial !== setMaterial });
+  });
+  const camera = owner(V(4, 2.3, -28), V(0, 2.8, -40));
+  const geometry = wall.geometry;
+  const tick = (moving = false) => M.tickMirror(renderer, scene, camera, 0, moving);
+  const warp = M.MIRROR.warp;
+  M.MIRROR.warp = true;
+  try {
+    assert.ok(tick(), 'no picture at first');
+    assert.equal(passes.length, 1);
+    const [pass] = passes;
+    assert.equal(pass.background, null, 'the sky was drawn into the picture behind the hall');
+    assert.equal(pass.inner, false, 'the inner sheet was drawn into the picture');
+    assert.notEqual(pass.geometry, geometry, 'the wall was drawn uncut');
+    assert.notEqual(pass.ribs, ribBox, 'the ribs were drawn uncut');
+    assert.equal(ribs.geometry, ribBox, 'the ribs were left cut');
+    assert.equal(pass.culled, false, 'the wall was left to the eye\'s own view to cull');
+    assert.ok(pass.target && !pass.target.isWebGLCubeRenderTarget, 'the picture was not drawn into its own target');
+    assert.ok(pass.flipped, 'the faces were not turned over');
+    // Put back as it was.
+    assert.equal(scene.background, sky);
+    assert.equal(inner.visible, true);
+    assert.equal(wall.geometry, geometry);
+    assert.equal(wall.frustumCulled, true);
+    assert.equal(renderer.state.setMaterial, setMaterial);
+    assert.equal(renderer.getRenderTarget(), null);
+    assert.equal(renderer.xr.enabled, true);
+    assert.equal(renderer.autoClear, false);
+    assert.equal(renderer.getClearColor(new THREE.Color()).getHex(), 0x123456);
+    // All still: again only every MIRROR.warpIdle frames.
+    const frames = (step, count) => { const drew = []; for (let k = 1; k <= count; k += 1) { step(); if (tick()) drew.push(k); } return drew; };
+    assert.deepEqual(frames(() => {}, 2 * M.MIRROR.warpIdle), [M.MIRROR.warpIdle, 2 * M.MIRROR.warpIdle], 'still');
+    // The eye walking: every MIRROR.warpEvery frames.
+    const walk = () => { camera.position.x += 0.15; camera.updateMatrixWorld(true); };
+    const moving = frames(walk, 4 * M.MIRROR.warpEvery);
+    assert.deepEqual(moving, Array.from({ length: 4 }, (_, k) => (k + 1) * M.MIRROR.warpEvery), 'walking');
+    // The glass laid again: at once.
+    M.mirrorGlass({ meshes: [], line, top: TOP, hide: [inner] });
+    assert.ok(tick(), 'the glass laid again, and no new picture');
+  } finally {
+    M.MIRROR.warp = warp;
+  }
 });
