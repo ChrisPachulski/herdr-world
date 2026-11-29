@@ -235,9 +235,9 @@ From `./stock.js`:
 
 A file imports only from those three places, `../../storyboard/looks/kit.js`,
 `../floorplan.js` and its own folder, with one exception: a ship that jumps to
-hyperspace may borrow the Falcon's jump, `create`, `shine`, `stage` and `SECONDS` from
-`./falcon/lightspeed.js`, so ships in one universe jump the same way. It borrows the file as
-it is and never edits it.
+hyperspace may borrow the shared Star Wars jump, `create`, `shine`, `stage` and `SECONDS`, and
+the same jump seen from outside, `jumpFlare` and `lightJump`, from `./falcon/lightspeed.js`, so
+ships in one universe jump the same way. It borrows the file as it is and never edits it.
 
 ## Rules
 

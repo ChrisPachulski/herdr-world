@@ -10,12 +10,14 @@
 // larger as it lifts, and throwing a warm wash over the deck under the hull while it is near it
 // (frames 03, 06).
 //
-// The jump. No frame shows this ship jump; it borrows the Falcon's (falcon/lightspeed.js, read and
-// never edited), so two ships in one universe make one hyperspace.
+// The jump. No frame shows this ship jump; it makes the one every Star Wars ship with a hyperdrive
+// makes, The Phantom Menace's (falcon/lightspeed.js, read and never edited), so the whole universe
+// has one hyperspace: through the canopy, and from outside the three exhausts flaring blue-white as
+// it streaks away (flare, and hangar below).
 import { THREE } from '../../../storyboard/rig.js';
-import { SWING, RAMP, swingTarget, standing, pitchOf, bankOf } from './plan.js';
+import { SWING, RAMP, ENGINES, swingTarget, standing, pitchOf, bankOf, zAt } from './plan.js';
 import { ENGINE } from './kit.js';
-import { create as lightspeed, shine, stage, SECONDS } from '../falcon/lightspeed.js';
+import { create as lightspeed, shine, stage, SECONDS, jumpFlare, lightJump } from '../falcon/lightspeed.js';
 
 export { shine, stage, SECONDS };
 
@@ -189,6 +191,7 @@ export function hangar(parts, brightness, { state, progress = 0 }) {
   upright(parts.body, swing);
   stow(parts, ramp);
   burn(parts, level, wash);
+  lightJump(parts.jump, state, p);
   if (parts.magazine?.level) magazinePose(parts, false, 0);
 }
 
@@ -280,5 +283,16 @@ export function stance(t, parts, drive = {}, keep = parts) {
 // The jump
 ///////////////
 
-// What is seen through the canopy from the jump to the drop: the Falcon's lightspeed, as it is.
+// What is seen through the canopy from the jump to the drop: every Star Wars ship's jump, as it is.
 export const create = (options) => lightspeed(options);
+
+// The jump's flare on the back face, in the hull's own coordinates, facing out of it as the
+// exhausts do: a ring at each round nozzle, halos along the slot, the flash over the hull's middle.
+export function flare(g) {
+  const { slot, nozzles } = ENGINES;
+  const engines = [
+    ...[-1, 1].map((side) => [side * nozzles.x, 0.14, zAt(nozzles.u), nozzles.r]),
+    ...[-0.6, 0, 0.6].map((k) => [k * slot.half, 0.085, zAt(slot.u), slot.wide, false]),
+  ];
+  return jumpFlare(g, { engines, aft: [0, -1, 0], centre: [0, 2.5, zAt(9)], span: 21 });
+}
