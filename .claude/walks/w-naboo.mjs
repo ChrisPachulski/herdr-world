@@ -25,11 +25,14 @@ const LIFT_CAR = [-3.15, 0, 2.9];                                               
 const TO_CORRIDOR = [[-2.4, 0, 2.9], [-1.9, 0, 2.5], [-1.9, 0, 3.4], [-1.9, 0, 4.6], [-2.8, 0, 5.6], [-3.0, 0, 6.3], [-3.6, 0, 6.9], CORRIDOR.spawn.at];
 
 const TO_STORAGE = [CORRIDOR.anchors.storage.at, [-6.6, 0, 5.2], [-6.5, 0, 3.4]];
-const FROM_STORAGE = [[-6.6, 0, 5.2], [-5.75, 0, 6.55], [-4.6, 0, 6.92], [-3.6, 0, 6.9], [-3.0, 0, 6.3], [-2.8, 0, 5.6], [-1.9, 0, 4.6], [-1.9, 0, 3.4], [-1.9, 0, 2.3], [0, 0, 2.3], [0, 0, 1.6]];
+const FROM_STORAGE = [[-6.6, 0, 5.2], [-5.75, 0, 6.55], [-4.6, 0, 6.92], [-3.6, 0, 6.9], [-3.0, 0, 6.3], [-2.8, 0, 5.6], [-1.9, 0, 4.6], [-1.9, 0, 3.4], [-1.9, 0, 2.3]];
+// The hold's floor stops at the ramp's well: the ramp's head (x 0, z 1.3 to 1.7) is the ramp's and
+// the cockpit's, so a walk back to the hold ends on the hold's own deck, by the well's aft end.
 // The cockpit's door from the hold is a strip 0.5 m wide for the feet (x -2.5 to -2.0, z 0.2 to 1.1),
-// taken closely (tol 0.12 where it is walked) down its middle.
-const DOOR_STRIP = [[-2.25, 0, 1.3], [-2.25, 0, -0.5], [-2.0, 0, -1.2]];
-const TO_HELM = [[0, 0, 1.3], ...DOOR_STRIP, [0.75, 0, -1.23]];                     // forward door of the cockpit, along its starboard strip beside the dash, to the helm
+// reached from the ramp's head along a strip 0.38 m deep (z 1.17 to 1.55); both are taken down their
+// middles, each turn stood on exactly (snug below), so no stride carries the feet into a jamb.
+const DOOR_STRIP = [[-2.25, 0, 1.36], [-2.25, 0, -0.5], [-2.0, 0, -1.2]];
+const TO_HELM = [[0, 0, 2.3], [0, 0, 1.36], ...DOOR_STRIP, [0.75, 0, -1.23]];       // round the well's aft end, onto the ramp's head, the cockpit's forward door, along its starboard strip beside the dash, to the helm
 const HELM_STAND = [0.75, 0, -1.23];
 const COPILOT_STAND = [-0.75, 0, -1.23];
 const NAV_STAND = [0, 0, -0.9];                                                     // aft of the pedestal, at the navigator's rotary
@@ -38,7 +41,7 @@ const TO_THRONE = [[0, 0, -6.4], [0, 0, -8.0], [1.4, 0, -8.6], [1.4, 0, -9.0]];
 const TO_SEAT = [[1.4, 0, -10.4], [0, 0, -10.4], [0, 0.18, -11.0]];
 const TO_DROID = [[-5.3, 0, -10.6], [-7.0, 0, -10.6], [-7.0, 0, -9.6], [-7.0, 0, -9.0]];   // aft room of the throne room's port door, the astromech bay
 const BACK_TO_HOLD = [[-7.0, 0, -9.6], [-7.0, 0, -10.6], [-5.3, 0, -10.6], [0, 0, -8.0], [0, 0, -4.75], [0, 0, -2.4]];
-const BACK_THROUGH = [...DOOR_STRIP].reverse().concat([[0, 0, 1.3], [0, 0, 1.6]]);
+const BACK_THROUGH = [...DOOR_STRIP].reverse().concat([[0, 0, 1.36], [0, 0, 1.9]]);   // out of the cockpit's door onto the ramp's head, clear of the cockpit's floor
 
 // The panel over the view, shut with Escape while it is shown, as the rig's own closePanel does; kept
 // here for the probe walks that import it with docked.
@@ -51,6 +54,43 @@ export const closePanel = async (page) => {
   }
   await page.evaluate(() => document.activeElement?.blur?.());
 };
+
+// Walking runs at 5.5 m/s and the page is read only every few strides, so a tight waypoint can be
+// passed by a quarter metre before W is let go. Each step here holds W for most of the way left,
+// timed in the page by frames, toward the spot, until the feet are within `tol` of it.
+async function nudge(page, target, { tol = 0.08, label = '' } = {}) {
+  for (let i = 0; i < 40; i += 1) {
+    const left = await page.evaluate(([tx, tz]) => { const f = window.herdrWorld.voyage.drive().feet; return Math.hypot(tx - f.x, tz - f.z); }, [target[0], target[2]]);
+    if (left < tol) {
+      const r = await rep(page);
+      return { ok: true, at: r.feet, where: r.where };
+    }
+    await page.evaluate(async ([tx, tz, ms]) => {
+      const f = window.herdrWorld.voyage.drive().feet;
+      f.yaw = Math.atan2(-(tx - f.x), -(tz - f.z));
+      const press = (type) => document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyW', key: 'w', bubbles: true }));
+      press('keydown');
+      const t0 = performance.now();
+      do await new Promise((done) => requestAnimationFrame(done)); while (performance.now() - t0 < ms);
+      press('keyup');
+    }, [target[0], target[2], Math.min(250, (0.7 * left * 1000) / 5.5)]);
+    await page.waitForTimeout(60);
+  }
+  const r = await rep(page);
+  console.log(`  nudge ${label} STOPPED at ${JSON.stringify(r.feet)} (target ${JSON.stringify(target)})`);
+  return { ok: false, at: r.feet, where: r.where };
+}
+
+// A route walked to each waypoint, then stood on it exactly before turning for the next.
+async function snug(page, points, { tol = 0.12, label = '' } = {}) {
+  for (const [i, p] of points.entries()) {
+    const got = await walkTo(page, p, { tol, label: `${label}#${i}` });
+    const on = got.ok ? await nudge(page, p, { label: `${label}#${i}` }) : got;
+    if (!on.ok) return on;
+  }
+  const r = await rep(page);
+  return { ok: true, at: r.feet, where: r.where };
+}
 
 // A Naboo starship docked on some berth: the bridge's, or one berthed in this page only.
 export async function docked(page, wait) {
@@ -165,14 +205,14 @@ export default async ({ page, wait, shot, press, point, where }) => {
   await face(page, [-6.5, 1.2, 1.0], 0);
   await wait(600);
   await shot('naboo-6-storage');
-  // Round the well's aft end closely: a corner cut from the hold's starboard strip toward the ramp's
-  // head catches the post at the well's starboard edge (x -1.5 to -1.2, aft of z 2.55).
+  // Down the hold's starboard strip to its deck by the well's aft end, each turn stood on: a corner
+  // cut toward the ramp's head catches the post at the well's starboard edge (x -1.5 to -1.2, aft of z 2.55).
   const back = await route(page, FROM_STORAGE.slice(0, -3), { label: 'corridor back', tol: 0.4 });
-  await leg('back along the corridor to the hold', back.ok ? await route(page, FROM_STORAGE.slice(-3), { label: 'well end', tol: 0.15 }) : back, 'hold');
+  await leg('back along the corridor to the hold', back.ok ? await snug(page, FROM_STORAGE.slice(-3), { label: 'well end', tol: 0.15 }) : back, 'hold');
 
   // The cockpit, on the main deck aft of the ramp's head: the helm worked from the seat, the flight,
   // the co-pilot's seat and the navigator's rotary.
-  await leg('into the cockpit to the pilot\'s seat', await route(page, TO_HELM, { label: 'helm', tol: 0.12 }), 'cockpit');
+  await leg('into the cockpit to the pilot\'s seat', await snug(page, TO_HELM, { label: 'helm' }), 'cockpit');
   await face(page, [0.75, 1.0, 5.0], -0.3);
   await reach('cockpit-helm', 'naboo-pilot-seat');
   await wait(1500);
@@ -265,9 +305,11 @@ export default async ({ page, wait, shot, press, point, where }) => {
   await wait(3000);
   await leg('astromech lift returned to the bay', { ok: await reach('hold-droid-lift', 'naboo-astromech-lift-call') });
   await wait(3000);
-  await leg('onto the astromech lift platform', await route(page, [[-7.0, 0, -8.9], [-6.7, 0, -8.83]], { label: 'droid lift', tol: 0.2 }), 'droid-lift');
+  // The platform's floor is a strip 0.32 m across (x -6.79 to -6.47) past the bay's own: stood on in its middle.
+  const deckEnd = await route(page, [[-7.0, 0, -8.9]], { label: 'droid lift', tol: 0.2 });
+  await leg('onto the astromech lift platform', deckEnd.ok ? await snug(page, [[-6.63, 0, -8.83]], { label: 'droid lift', tol: 0.2 }) : deckEnd, 'droid-lift');
   const aft = await route(page, BACK_TO_HOLD, { label: 'back to head', tol: 0.3 });
-  await leg('back through the throne room and the cockpit to the ramp head', aft.ok ? await route(page, BACK_THROUGH, { label: 'cockpit door', tol: 0.12 }) : aft, 'ramp');
+  await leg('back through the throne room and the cockpit to the ramp head', aft.ok ? await snug(page, BACK_THROUGH, { label: 'cockpit door' }) : aft, 'ramp');
 
   // Down the tread and out: the ramp opens as the owner walks down to the doorway.
   await leg('down the tread toward the doorway', await walkTo(page, [0, 0, DOOR_Z - 1.6], { label: 'down tread', tol: 0.3 }), 'ramp');

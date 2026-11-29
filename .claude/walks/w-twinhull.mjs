@@ -86,7 +86,9 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(2500);
   console.log('at the foot', JSON.stringify(await rep(page)));
   await shot('twinhull-2-stair-foot');
-  await leg('up the stair through the doorway', await walkTo(page, [0, 0, SILL[2] - 0.3], { label: 'up', where: 'room' }), 'stair');
+  // Through the doorway only by crossing it: a waypoint short enough that standing outside the sill
+  // never counts as being through.
+  await leg('up the stair through the doorway', await walkTo(page, [0, 0, SILL[2] - 0.3], { label: 'up', where: 'room', tol: 0.1 }), 'room');
   await leg('up the stair onto the bay floor', await route(page, [[0, 0, STAIR.hinge[2] + 0.2], [0, 0, -1.8]], { label: 'head', tol: 0.3 }), 'bay');
   await face(page, [0, P.MAIN + 1.2, 3.5], 0);
   await wait(900);

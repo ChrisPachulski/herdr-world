@@ -201,9 +201,15 @@ export default async ({ page, wait, shot, press, point, where }) => {
   const lift = await until(page, (r) => r.phase === 'lift' || r.phase === 'jump', 30000);
   console.log('take off', lift.phase);
   await page.waitForFunction(() => window.herdrWorld.voyage.drive().phase === 'jump', null, { timeout: 120000, polling: 20 });
+  const jumpAt = Date.now();
   await wait(1150);
-  await shot('razorcrest-5-jump');
-  for (const [name, x, y] of [['port-high', -1800, -1000], ['port-low', 0, 1000], ['starboard-low', 1800, 0], ['starboard-high', 0, -1000]]) {
+  // The head turned to each corner of the canopy in the jump, each look read the moment it is made.
+  // The jump lasts plan.js's JUMP (6.5 s) and a picture takes one to two and a half seconds on a
+  // loaded machine, so the four looks are made one after another and pictured afterwards: with a
+  // picture between each look, the last look fell after the drop on a slow run.
+  const corners = [['port-high', -1800, -1000], ['port-low', 0, 1000], ['starboard-low', 1800, 0], ['starboard-high', 0, -1000]];
+  const phaseNow = () => page.evaluate(() => window.herdrWorld.voyage.drive().phase);
+  for (const [name, x, y] of corners) {
     await lookBy(x, y);
     await wait(70);
     const view = await page.evaluate(() => {
@@ -211,13 +217,32 @@ export default async ({ page, wait, shot, press, point, where }) => {
       const direction = camera.getWorldDirection(camera.position.clone()).toArray();
       return { phase: voyage.drive().phase, direction };
     });
-    console.log('jump view', name, JSON.stringify(view));
+    console.log('jump view', name, `${((Date.now() - jumpAt) / 1000).toFixed(2)} s in`, JSON.stringify(view));
     const [across, vertical] = view.direction;
     const yaw = name.startsWith('port') ? across : -across;
     const pitch = name.endsWith('high') ? vertical : -vertical;
     await leg(`jump look ${name}`, { ok: view.phase === 'jump' && yaw > 0.4 && pitch > 0.65 });
-    await shot(`razorcrest-jump-${name}`);
   }
+  // The pictures: the throttles in the jump, then each corner, each kept only if the jump was still
+  // on both before and after it was taken; a corner the jump out ran out of time for is pictured in
+  // the jump home.
+  const pictured = new Set();
+  const picture = async (out) => {
+    for (const [name, x, y] of corners) {
+      if (pictured.has(name)) continue;
+      await lookBy(x, y);
+      await wait(70);
+      if ((await phaseNow()) !== 'jump') break;
+      await shot(`razorcrest-jump-${name}`);
+      if ((await phaseNow()) !== 'jump') break;
+      pictured.add(name);
+    }
+    console.log(`jump pictures (${out}): ${[...pictured].join(', ') || 'none'}`);
+  };
+  const lever = await centre('razorcrest-hyperdrive');
+  if (lever) await turnTo(lever);
+  await shot('razorcrest-5-jump');
+  await picture('out');
   const orbit = await until(page, (r) => r.phase === 'orbit', 120000);
   await leg('take off, the jump, orbit', { ok: orbit.phase === 'orbit' });
   await wait(2500);
@@ -226,6 +251,7 @@ export default async ({ page, wait, shot, press, point, where }) => {
   await work('the nav screen, home', 'cockpit-home', 'razorcrest-nav');
   const jump = await until(page, (r) => r.phase === 'jump', 60000);
   console.log('home jump', jump.phase);
+  if (jump.phase === 'jump' && pictured.size < corners.length) await picture('home');
   const docked = await until(page, (r) => r.phase === 'docked', 150000);
   await leg('home with the nav screen, docked', { ok: docked.phase === 'docked' });
   await wait(2000);

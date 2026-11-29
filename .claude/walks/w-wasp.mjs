@@ -80,6 +80,35 @@ export async function headTo(page, part) {
   return at;
 }
 
+// Aft along the sill until its aft edge stops the feet, W held facing straight aft, as the owner
+// walks it. The doorway spans the sill but for its last strip (THRESHOLD.half about its middle),
+// so a step outboard from anywhere forward of that strip is a step out onto the ladder's head,
+// where there is nothing aft to stand on. Gives { ok } when the feet are aft of the doorway.
+export async function aftEdge(page) {
+  let was = null;
+  await page.evaluate(() => { window.herdrWorld.voyage.drive().feet.yaw = 0; });
+  await page.keyboard.down('KeyW');
+  try {
+    for (let i = 0; i < 40; i += 1) {
+      await page.waitForTimeout(100);
+      const z = await page.evaluate(() => {
+        const f = window.herdrWorld.voyage.drive().feet;
+        f.yaw = 0;                                                  // straight aft, so the edge is met head on and not slid along
+        return f.z;
+      });
+      if (was !== null && Math.abs(z - was) < 0.002) break;
+      was = z;
+    }
+  } finally {
+    await page.keyboard.up('KeyW');
+  }
+  await page.waitForTimeout(200);
+  const r = await rep(page);
+  const ok = r.where === 'room' && r.feet[2] < THRESHOLD.room[2] - THRESHOLD.half;
+  if (!ok) console.log(`  aft edge STOPPED at ${JSON.stringify(r.feet)} where ${r.where}`);
+  return { ok, at: r.feet, where: r.where };
+}
+
 // Board, which ends in the seat and never on the porch. Gives { seated, porch }.
 export async function seat(page) {
   await page.click('#enter-go').catch(() => {});
@@ -152,7 +181,12 @@ export default async ({ page, wait, shot, press, point }) => {
   const sp = await point('wasp-seat');
   await leg(`the seat pointed at from the sill (${sp?.pointing ?? 'nothing'})`, { ok: sp?.pointing === 'wasp-seat' }, 'cockpit');
   await page.mouse.move(640, 400);
-  await leg('down aft onto the wing walk', await route(page, [[0.5, SILL, 0.22], [0.88, SILL, 0.22], [0.88, WALK_Y, 0.05], [1.05, WALK_Y, -0.45]], { label: 'walk', tol: 0.12 }), 'wingwalk');
+  // Aft to the sill's aft edge, outboard along it onto the ladder's head, then down aft onto the
+  // strake: a waypoint short of the edge left the feet in the doorway's span, and the step
+  // outboard from there went out onto the ladder (2026-11-29).
+  const edge = await aftEdge(page);
+  const onWalk = edge.ok ? await route(page, [[0.90, SILL, 0.20], [0.88, WALK_Y, 0.05], [1.05, WALK_Y, -0.45]], { label: 'walk', tol: 0.12 }) : edge;
+  await leg('down aft onto the wing walk', onWalk, 'wingwalk');
   await aim(page, 'wasp-hatch');
   await wait(200);
   const hp = await point('wasp-hatch');
