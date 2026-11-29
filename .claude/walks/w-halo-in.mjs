@@ -1,10 +1,11 @@
 // The Halo walked into, with held keys, as the owner takes it: it is berthed in this page when the
-// bridge berths none (BERTH=halo). Boarding sets the owner down just inside, on the ledge under the
-// canopy rail with the doors shut (boardingSpot in floorplan.js), so first out the way in: F runs
-// out the ladder and lifts the canopy, out over the sill onto the step, down the ladder and out to
-// the porch off the port bow; there F stows the ladder and shuts the canopy, and F again runs it out
-// and lifts it. Then to the ladder's foot, up it to the sill step, a look back over the spine
-// through the ring, in over the sill, the seat pointed at from the ledge and sat in, T to take off,
+// bridge berths none (BERTH=halo). Boarding seats the owner at the helm with the canopy shut over
+// them (interior.boardingArea in halo.js), the eye under the glass, so first out the way in: Esc
+// stands them up on the seat cushion and the canopy lifts and the ladder runs out, out over the
+// sill onto the step, down the ladder and out to the porch off the port bow; there F stows the
+// ladder and shuts the canopy, and F again runs it out and lifts it. Then to the ladder's foot, up
+// it to the sill step, a look back over the spine through the ring, in over the sill, the seat
+// pointed at from the ledge and sat in, T to take off,
 // the burn to orbit, the return switch on the left console found from the seat by turning the head
 // and pointing, home, stand up and climb back down. Pictures at each stage for the contact set.
 //
@@ -12,7 +13,7 @@
 import { rep, walkTo, until, key, legs, fps, board, face, closePanel } from './common.mjs';
 import path from 'node:path';
 
-const { LADDER, SILL, THRESHOLD, PORCH } = await import(path.join(process.env.LANE, 'world/ships/halo/plan.js'));
+const { LADDER, SILL, THRESHOLD, PORCH, CANOPY } = await import(path.join(process.env.LANE, 'world/ships/halo/plan.js'));
 const Z = THRESHOLD.ship[2];
 
 // The middle of what a named part draws, and where that is on screen (null off it): a part's
@@ -83,16 +84,55 @@ async function doors(page, wait, want) {
   return until(page, (r) => (want ? r.ajar >= 0.99 : r.ajar <= 0.01), 20000);
 }
 
+// A held key at 5.5 m/s carries the feet about a quarter metre on after W is let go, past the
+// ledge and tongue (0.56 m across) and down onto the seat cushion. Each step holds W for most of
+// the way left, timed in the page by frames, toward the spot, until the feet are within `tol` of it.
+async function nudge(page, target, { tol = 0.08, label = '' } = {}) {
+  for (let i = 0; i < 40; i += 1) {
+    const left = await page.evaluate(([tx, tz]) => { const f = window.herdrWorld.voyage.drive().feet; return Math.hypot(tx - f.x, tz - f.z); }, [target[0], target[2]]);
+    if (left < tol) {
+      const r = await rep(page);
+      return { ok: true, at: r.feet, where: r.where };
+    }
+    await page.evaluate(async ([tx, tz, ms]) => {
+      const f = window.herdrWorld.voyage.drive().feet;
+      f.yaw = Math.atan2(-(tx - f.x), -(tz - f.z));
+      const press = (type) => document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyW', key: 'w', bubbles: true }));
+      press('keydown');
+      const t0 = performance.now();
+      do await new Promise((done) => requestAnimationFrame(done)); while (performance.now() - t0 < ms);
+      press('keyup');
+    }, [target[0], target[2], Math.min(250, (0.7 * left * 1000) / 5.5)]);
+    await page.waitForTimeout(60);
+  }
+  const r = await rep(page);
+  console.log(`  nudge ${label} STOPPED at ${JSON.stringify(r.feet)} (target ${JSON.stringify(target)})`);
+  return { ok: false, at: r.feet, where: r.where };
+}
+
 export default async ({ page, wait, shot, press }) => {
   const { leg, sum } = legs(page, 'halo');
   console.log('board', JSON.stringify(await board(page, wait, 'halo')));
-  const aboard = await rep(page);
-  await leg(`aboard on the ledge inside, the canopy shut (ajar ${aboard.ajar})`, { ok: aboard.where === 'room' && aboard.ajar <= 0.01 }, 'cockpit');
-  await face(page, [0, SILL - 0.2, 2.4]);
+  // Boarded into the helm seat, whose latest session's window comes up over the view (voyage.js
+  // onSit): it is waited for and put away with Esc before anything else.
+  const seated = await until(page, (r) => r.sitting === 'halo-seat', 15000);
+  let up0 = false;
+  for (let i = 0; i < 12 && !(up0 = await windowUp(page)); i += 1) await wait(250);
+  await closePanel(page);
   await wait(800);
+  const aboard = await rep(page);
+  // The eye in the hull's own coordinates (the room's are the same), against the shut canopy over
+  // the tub: its crown, and its rails either side.
+  const eye = await page.evaluate(() => { const { camera } = window.herdrWorld; camera.updateMatrixWorld(); const v = camera.getWorldPosition(camera.position.clone()); return [v.x, v.y, v.z]; });
+  console.log('aboard', JSON.stringify({ seated: !seated.timedOut, window: up0, eye, crown: CANOPY.crown, ajar: aboard.ajar }));
+  const under = eye[1] > SILL && eye[1] < CANOPY.crown && Math.abs(eye[0]) < CANOPY.rail && eye[2] > CANOPY.hinge[2] && eye[2] < CANOPY.front;
+  await leg(`aboard in the helm seat, the eye under the shut canopy (sitting ${aboard.sitting}, eye at ${eye[1].toFixed(2)} under the crown at ${CANOPY.crown}, ajar ${aboard.ajar})`, { ok: aboard.sitting === 'halo-seat' && aboard.where === 'room' && aboard.ajar <= 0.01 && under }, 'cockpit');
   await shot('halo-0-aboard');
-  const lifted = await doors(page, wait, true);
-  await leg('F from inside runs out the ladder and lifts the canopy', { ok: !lifted.timedOut });
+  // Esc stands the owner up on the seat cushion; getting up lifts the canopy and runs out the ladder.
+  await key(page, 'Escape');
+  const rose = await until(page, (r) => !r.sitting, 15000);
+  const lifted = await until(page, (r) => r.ajar >= 0.99, 20000);
+  await leg('stood up from the seat, the canopy lifted and the ladder run out', { ok: !rose.timedOut && !lifted.timedOut }, 'cockpit');
   await leg('out over the sill onto the step', await walkTo(page, [LADDER.head - 0.1, 0, Z], { label: 'first out', where: 'porch', tol: 0.2 }), 'porch');
   await leg('down the ladder to the deck', await walkTo(page, [LADDER.foot + 0.8, 0, Z], { label: 'first down' }));
   await leg('out to the porch off the port bow', await walkTo(page, [PORCH.stand[0], 0, PORCH.stand[2]], { label: 'porch' }), 'porch');
@@ -133,7 +173,10 @@ export default async ({ page, wait, shot, press }) => {
   await face(page, [0, SILL - 0.4, 1.6]);
   await wait(600);
   await shot('halo-5-into-the-tub');
-  await leg('in over the sill', await walkTo(page, [0.3, 0, Z], { label: 'in', where: 'room', tol: 0.2 }), 'cockpit');
+  // In over the sill onto the ledge and tongue, still at sill height: a step further is the cushion.
+  const inside = await nudge(page, [0.4, SILL, Z], { tol: 0.1, label: 'in' });
+  const ledge = await rep(page);
+  await leg(`in over the sill onto the ledge (feet ${JSON.stringify(ledge.feet)})`, { ok: inside.ok && ledge.where === 'room' && Math.abs(ledge.feet[1] - SILL) < 0.05 }, 'cockpit');
   // From the ledge the seat is a step down beside the feet: the head tipped down onto it and the
   // mouse put on it must point at the seat before it is sat in.
   await face(page, [0, SILL - 0.3, 1.15], -0.9);
