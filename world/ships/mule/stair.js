@@ -89,8 +89,12 @@ function buildStair(parent, k) {
     const tread = new THREE.Group();
     tread.position.set(0, ly, lz);
     pivot.add(tread);
-    box(tread, STAIR.half * 2, 0.04, STAIR.going + 0.02, k.tread, 0, 0, -0.01, false);   // out to the nosing line and back under the tread above, so no crack opens between treads where the plan's floor changes height
-    box(tread, STAIR.half * 2, 0.042, 0.05, nosing, 0, 0.001, STAIR.going / 2 - 0.03, false);
+    // The plate runs back under the tread above, and the nosing out to a hair short of the nosing
+    // line (on the line itself the plan's floor is already the tread below), so no crack opens between
+    // treads where the plan's floor changes height. The nosing stands 2 mm proud of the plate above
+    // and below and 5 mm in front, so its stripes show from the deck as from the landing.
+    box(tread, STAIR.half * 2, 0.04, STAIR.going + 0.015, k.tread, 0, 0, -0.0125, false);
+    box(tread, STAIR.half * 2, 0.044, 0.05, nosing, 0, 0, STAIR.going / 2 - 0.0251, false);
     box(tread, 0.03, 0.08, STAIR.going - 0.01, k.steel, -STAIR.half - 0.02, -0.02, 0, false);
     box(tread, 0.03, 0.08, STAIR.going - 0.01, k.steel, STAIR.half + 0.02, -0.02, 0, false);
     treads.push(tread);
