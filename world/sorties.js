@@ -8,18 +8,20 @@
 //
 // A ship never leaves its berth's group, so the fleet still owns it: it is moved in the berth's
 // own coordinates and hidden while it is away.
-import { THREE, basic, glow, sign, text, fitFont } from '../storyboard/rig.js';
+import { THREE, basic, glow } from '../storyboard/rig.js';
 import { SHIPS, stanceOf, setGear, leaveGround, takeGround } from './ships/index.js';
-import { T, FACE } from './deck.js';
-import { CZ, HALL, PLAZA, at as onRing, bearing } from './bowl.js';
+import { T } from './deck.js';
+import { CZ, HALL, PLAZA, BANNER, at as onRing, bearing } from './bowl.js';
+import { createBanner, bannerStand } from './upright.js';
 import { hullOf, facing, outAlong, inAlong, outTurn, inTurn, hoverIn } from './airway.js';
 import { createRoutes, NOW, SOON, LATER } from './routes.js';
 import { hullPieces } from './hullbox.js';
 import { sightField } from './hangareye.js';
 
 const WIND = 4;                                     // seconds a ship spools up on its berth, engines coming up
-const LIFT = 3.2;                                   // the least seconds to rise off a berth, or settle onto it
-const CLIMB = 4;                                    // metres a second a ship rises off its berth at, or settles at, at the most
+const RISE = 1.5;                                   // seconds a ship takes to rise off its berth to the height it flies at: brisk (owner, 2026-11-28)
+const LIFT = 3.2;                                   // the least seconds to settle onto a berth
+const CLIMB = 4;                                    // metres a second a ship settles onto its berth at, at the most
 const CHARGE = 2.4;                                 // seconds it hangs out past the mouth, steadying, before the jump
 const JUMP = 0.6;                                   // seconds the jump itself takes
 const REACH = 2600;                                 // metres covered in the jump
@@ -39,13 +41,14 @@ const turnTo = (ship, state) => {
   ship.t = 0;
 };
 
-// Seconds a ship takes to rise off its berth to the height it flies at, or to settle from it.
-const liftOf = (ship) => Math.max(LIFT, ship.path.rise / CLIMB);
+// Seconds a ship takes to settle onto its berth from the height it flies at. Rising off it
+// takes RISE whatever the height.
+const sinkOf = (ship) => Math.max(LIFT, ship.path.rise / CLIMB);
 // Seconds each part of a flight takes, for a ship that moves its own parts as it goes: settling
 // takes in turning round where it hovers and easing back over its berth. Each is found only for
 // the part it is in: winding up, the way may not be laid yet.
-const settleOf = (ship) => ship.path.turnIn + ship.path.backTime + liftOf(ship);
-const TIMES = { winding: () => WIND, lifting: liftOf, charging: () => CHARGE, arriving: () => JUMP, landing: settleOf };
+const settleOf = (ship) => ship.path.turnIn + ship.path.backTime + sinkOf(ship);
+const TIMES = { winding: () => WIND, lifting: () => RISE, charging: () => CHARGE, arriving: () => JUMP, landing: settleOf };
 const timeOf = (ship, state) => TIMES[state]?.(ship);
 
 export function createSorties(scene, fleet, { shadow }) {
@@ -134,19 +137,19 @@ export function createSorties(scene, fleet, { shadow }) {
     else ship.craft.scale.set(1, 1, stretch);
   }
 
+  // The empty berth's name while its ship is away: upright on the berth where the hull stood, as
+  // every name in the hall is (upright.js), so it is read from across the hall.
   function berthMark(ship, place) {
     if (ship.mark) drop(ship.mark);
     const mark = new THREE.Group();
     mark.position.copy(ship.home);
-    mark.position.y += 0.04;
     mark.quaternion.copy(ship.dock);
-    const line = `${ship.name.toUpperCase()}  ·  IN ORBIT  ·  ${place.toUpperCase()}`;
-    sign(mark, 15, 1.5, (g, w, h) => {
-      g.strokeStyle = T.holo;
-      g.lineWidth = 6;
-      g.strokeRect(3, 3, w - 6, h - 6);
-      text(g, line, w / 2, h * 0.7, { font: fitFont(g, line, w * 0.92, Math.round(h * 0.56), FACE, 700, 4), color: T.holo, align: 'center', track: '4px' });
-    }, { rx: -Math.PI / 2, ppm: 40, transparent: true, fog: false });
+    const holder = createBanner(mark, {
+      y: BANNER.foot, w: BANNER.w * 1.3, h: BANNER.h * 1.3, ppm: 200,
+      grow: { seen: 22, least: 1, most: BANNER.most },
+      face: { name: ship.name.toUpperCase(), under: `IN ORBIT  ·  ${place.toUpperCase()}`, accent: T.holo },
+    });
+    bannerStand(holder, BANNER.foot);
     scene.add(mark);
     ship.mark = mark;
   }
@@ -218,7 +221,6 @@ export function createSorties(scene, fleet, { shadow }) {
     }
     if (ship.mark) {
       ship.mark.position.copy(ship.home);
-      ship.mark.position.y += 0.04;
       ship.mark.quaternion.copy(ship.dock);
     }
   }
@@ -313,7 +315,7 @@ export function createSorties(scene, fleet, { shadow }) {
       if (p === 1 && ship.path) turnTo(ship, 'lifting');
     } else if (ship.state === 'lifting') {
       // Straight up to the height it flies at.
-      const p = Math.min(1, ship.t / liftOf(ship));
+      const p = Math.min(1, ship.t / RISE);
       progress = p;
       pose(ship, ship.home.clone().lerp(up, ease(p)), ship.dock);
       setGear(ship.craft, step(...(ship.gearTiming?.retract ?? [0.15, 1]), p));
@@ -367,7 +369,7 @@ export function createSorties(scene, fleet, { shadow }) {
       // Round where it hovers until its nose points the way its berth faces, eased back over
       // its berth, and down onto it.
       const { turnIn, backTime, rest } = ship.path;
-      const lift = liftOf(ship);
+      const lift = sinkOf(ship);
       const k = Math.min(1, ship.t / turnIn);
       const b = backTime ? Math.min(1, Math.max(0, (ship.t - turnIn) / backTime)) : 1;
       const p = Math.min(1, Math.max(0, (ship.t - turnIn - backTime) / lift));

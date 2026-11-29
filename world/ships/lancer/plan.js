@@ -288,6 +288,10 @@ export const HELM = { eye: [0, 3.02, 2.03], look: [0, 2.86, 22.03] };
 // forward bulkhead behind the pedals, the inner half-width of its walls and the sill rail's inner
 // and outer edge.
 export const TUB = { floor: 1.86, under: 1.78, rear: 1.42, front: 3.30, wall: 0.54, rail: [0.52, 0.60] };
+// The well sunk under the seat, the seat pad's floor: its floor height, its half-width and its rear end
+// behind the seated eye (it runs forward to the step up to the heel floor). Nothing of the seat hangs
+// into it: the seat's cross member and the catapult gun's foot (seat.js) end above the pad's headroom.
+export const PIT = { floor: 1.425, half: 0.15, rear: 1.97 };
 // The side consoles: their top, inner and outer edge either side, and their run in z.
 export const CONSOLE = { top: 2.46, inner: 0.24, outer: 0.53, z: [1.85, 2.72] };
 // The main panel: the screens' face in z, its height, its half-width and how far it leans back; the
@@ -336,14 +340,14 @@ export const THRESHOLD = {
 export const facing = (from, to) => Math.atan2(-(to[0] - from[0]), -(to[2] - from[2]));
 
 // Where the climbs set the owner down, and the point over the console each climb goes by (to.from):
-// on the sill beside the seat, in the seat (a pad whose standing eye is 0.14 m over the seated one,
-// as the Arwing's), and standing over the left console with a hand on the grab handle.
-export const LANDING = { sill: [0.48, SILL, LADDER.mid], seat: [0, 1.46, 2.20], over: [0.32, 2.42, 2.36] };
+// on the sill beside the seat, in the seat (a pad in the well drawn under it, whose standing eye is 0.10 m
+// over the seated one), and standing over the left console with a hand on the grab handle.
+export const LANDING = { sill: [0.48, SILL, LADDER.mid], seat: [0, 1.425, 2.20], over: [0.32, 2.42, 2.36] };
 
 // The two areas, both drawn in one zone. The sill: the step plate and the port sill rail inboard of
 // the doorway, standing at sill height as a pilot does before stepping into the seat; a strip of it
 // past the doorway is floor only while the doors are open, so the feet step out level onto the
-// plate. The seat: the pad under the eye, reached only by the climbs (1.34 m under the sill is not
+// plate. The seat: the pad under the eye, reached only by the climbs (1.38 m under the sill is not
 // a step).
 export const SILL_AREA = {
   id: 'sill',
@@ -365,7 +369,7 @@ export const SEAT_AREA = {
   budget: 16500,
   lights: 2,
   spawn: { at: LANDING.seat, facing: Math.PI },
-  shapes: [{ kind: 'rect', at: [0, 2.22], half: [0.16, 0.24], y: LANDING.seat[1] }],
+  shapes: [{ kind: 'rect', at: [0, 2.23], half: [0.14, 0.23], y: LANDING.seat[1] }],
   anchors: { seat: { at: LANDING.seat, facing: Math.PI } },
 };
 

@@ -1,20 +1,19 @@
 // The live part of the deck: the docked ships, each on its own berth round the plaza (bowl.js
 // lays them out), and each machine's wedge of the ring. A ship stands for the space berthed with
-// it: a sign on legs before its nose names the space and carries a lamp for each of its
-// sessions, and a session that is waiting on the owner raises a projection over the sign.
+// it: its name stands upright beside the nose (upright.js) with a lamp for each of its
+// sessions, and a session that is waiting on the owner raises a projection over the nose.
 // Only the ships that hold a space are out; the rest of the fleet waits in the stores behind the
 // plaza. Once the page has seen the fleet, a ship that comes out is brought from the stores by
-// droids (tow.js) and its sign goes up when it has docked, and a ship whose space has closed is
+// droids (tow.js) and its name goes up when it has docked, and a ship whose space has closed is
 // taken back in. The fleet is laid out afresh when the ships docked change: one change at a
 // time, ships taken in first, then the ships that stay glide to their new berths, then the new
 // ones are brought out. sorties.js flies the ships.
 import { THREE, std, basic, box, cyl, ball, sign, glow, text, fitFont, wrap, canvasTex } from '../storyboard/rig.js';
-import { glyphRow } from '../storyboard/looks/kit.js';
 import { SHIPS, buildShip } from './ships/index.js';
 import { T, FACE } from './deck.js';
-import { HIGH, RISE, HOLO, SIGN_H, SIGN_FOOT, CZ, ORDER, planBowl, signOf, holoOf, visitOf, frontOf, lookout, walkPlan, towWay, rectOf, at, carryOf, topsOf } from './bowl.js';
+import { HIGH, RISE, HOLO, BANNER, MAST, CZ, ORDER, planBowl, foreOf, bannerOf, mastOf, holoOf, visitOf, frontOf, lookout, walkPlan, towWay, rectOf, at, carryOf, topsOf } from './bowl.js';
 import { RANK, STALE, LONG, known, nameOf, topicLine, waitedLine, clock, darkLine } from './words.js';
-import { boardOf, NAME_BOARD } from './clutter.js';
+import { createBanner, bannerStand, bannerRod } from './upright.js';
 
 const SLIDE = 2.4;                                  // seconds the ships take to glide to new berths
 const SHIFT = 3.6;                                  // seconds, for one that changes tier and is lifted over the rest
@@ -120,26 +119,19 @@ function hazardStrip(parent, width, x, y, z, turn) {
   parent.add(strip);
 }
 
-// A machine's name board, hung from the roof behind its wedge, over its tallest ship.
-function nameBoard(parent, machine, count, w, h, x, y, z, turn) {
+// A machine's name, upright on a banner hung from the roof behind its wedge over its tallest ship
+// (bowl.js mastOf): its name, how many sessions it has or that it is not answering, and a red line
+// round it while one of them waits on the owner. It turns to the eye and grows with its distance,
+// as the fleet board does, so it reads from anywhere in the hall.
+function machineBanner(parent, machine, count, waiting, place) {
   const lit = machine.online;
   const status = lit ? `${count} SESSION${count === 1 ? '' : 'S'}` : darkLine(machine);
-  const board = new THREE.Group();
-  board.position.set(x, y, z);
-  board.rotation.y = turn;
-  parent.add(board);
-  sign(board, w, h, (g, cw, ch) => {
-    g.fillStyle = T.signBg;
-    g.fillRect(0, 0, cw, ch);
-    g.fillStyle = lit ? machine.accent : '#4A4F5A';
-    g.fillRect(0, 0, cw * 0.025, ch);
-    g.fillRect(0, ch - ch * 0.05, cw, ch * 0.05);
-    text(g, machine.name, cw * 0.05, ch * 0.62, { font: fitFont(g, machine.name, cw * 0.55, Math.round(ch * 0.6), FACE, 700, 5), color: lit ? '#FFFFFF' : '#6A7280', track: '5px' });
-    text(g, status, cw * 0.975, ch * 0.6, { font: fitFont(g, status, cw * 0.36, Math.round(ch * 0.3), FACE, 700, 3), color: lit ? machine.accent : '#8A93A0', align: 'right', track: '3px' });
-    glyphRow(g, cw * 0.05, ch * 0.78, 26, 8, lit ? '#8FA6C0' : '#4A4F5A', machine.name.length);
-  }, { z: 0.16, ppm: 46, fog: false });
-  box(board, w + 0.4, h + 0.4, 0.2, std(T.dark), 0, 0, 0);
-  for (const side of [-0.4, 0.4]) cyl(board, 0.05, 0.05, HIGH - y - h / 2, std(T.dark), side * w, (HIGH - y) / 2 + h / 4, 0, 6, false);
+  const holder = createBanner(parent, {
+    x: place.x, y: place.foot, z: place.z, w: MAST.w, h: MAST.h, ppm: 100,
+    grow: { seen: 40, least: 1, most: MAST.most },
+    face: { name: machine.name.toUpperCase(), under: status, accent: lit ? machine.accent : DIM, alert: lit && waiting, dark: !lit },
+  });
+  bannerRod(holder, MAST.h, HIGH - place.foot);
 }
 
 // What a waiting agent is asking, drawn as a projection.
@@ -199,74 +191,52 @@ function questionPanel(info) {
 // The projection over a berth, in the berth's own coordinates (its +z toward the plaza): the
 // panel at (x, y, z), its emitter on the floor at `foot`, two fine lines from the emitter to the
 // panel's lower corners, and a beacon on a post at `beacon` whose beam reaches the roof.
+// The light of it, which writes no depth (the panel, its glows and lines, the beacon's beam), is
+// in two groups of its own, given back for the gallery's glass to draw into its probes.
 function hologram(parent, info, x, y, z, foot, beacon, roof, pulses) {
-  sign(parent, HOLO.w, HOLO.h, questionPanel(info), { x, y, z, ppm: 130, transparent: true, fog: false, double: true });
-  glow(parent, T.holo, 12, x, y, z - 0.4, 0.25);
+  const light = new THREE.Group();
+  const beam = new THREE.Group();
+  parent.add(light, beam);
+  sign(light, HOLO.w, HOLO.h, questionPanel(info), { x, y, z, ppm: 130, transparent: true, fog: false, double: true });
+  glow(light, T.holo, 12, x, y, z - 0.4, 0.25);
   cyl(parent, 0.45, 0.55, 0.22, std(T.dark), foot[0], 0.11, foot[1], 12);
   cyl(parent, 0.3, 0.3, 0.06, basic(T.holo, { fog: false }), foot[0], 0.25, foot[1], 12, false);
-  glow(parent, T.holo, 2.2, foot[0], 0.4, foot[1], 0.9);
+  glow(light, T.holo, 2.2, foot[0], 0.4, foot[1], 0.9);
   const from = new THREE.Vector3(foot[0], 0.3, foot[1]);
   const low = y - HOLO.h / 2;
-  parent.add(new THREE.LineSegments(
+  light.add(new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints([from, new THREE.Vector3(x - HOLO.w / 2, low, z), from, new THREE.Vector3(x + HOLO.w / 2, low, z)]),
     new THREE.LineBasicMaterial({ color: T.holo, transparent: true, opacity: 0.4, fog: false }),
   ));
   const [bx, bz] = beacon;
   cyl(parent, 0.08, 0.1, 4.2, std(T.dark), bx, 2.1, bz, 8);
   ball(parent, 0.28, basic(T.alert, { fog: false }), bx, 4.4, bz, 12, 8, false);
-  cyl(parent, 0.1, 0.1, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.3, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
-  cyl(parent, 0.5, 0.5, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.06, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
-  pulses.push({ sprite: glow(parent, T.alert, 9, bx, 4.4, bz + 0.2, 1), size: 9, rate: info.stale ? 7 : 3 });
+  cyl(beam, 0.1, 0.1, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.3, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
+  cyl(beam, 0.5, 0.5, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.06, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
+  pulses.push({ sprite: glow(beam, T.alert, 9, bx, 4.4, bz + 0.2, 1), size: 9, rate: info.stale ? 7 : 3 });
+  return [{ root: light, solid: true }, { root: beam }];
 }
 
-// A berth's sign: the space berthed with the ship, the ship's name, and a lamp for each of the
-// space's sessions in the colour of its state. It stands on two legs before a floor-tier nose,
-// or hangs on brackets from the terrace's edge before a terrace one, its lower edge at `low`. In
-// the berth's own coordinates, its face toward the plaza (+z). Gives back the face, for hud.js.
-function gateSign(parent, machine, berth, x, z, w, low, hung, tilt = 0) {
-  // A machine that is not answering: its sign is dimmed, says so and when it was last seen,
-  // and lights no lamps, since what its sessions are doing is not known.
+// A berth's name: the space berthed with the ship, the ship's name under it, and a lamp for each
+// of the space's sessions in the colour of its state, upright beside the nose on a short stand
+// (bowl.js bannerOf), at (x, z) in the berth's own coordinates. It turns to the eye and grows a
+// little with its distance. Gives back its holder, whose place gives the space its box (hud.js).
+function spaceBanner(parent, machine, berth, x, z) {
+  // A machine that is not answering: its name is dimmed, says so and when it was last seen, and
+  // lights no lamps, since what its sessions are doing is not known.
   const dark = !machine.online;
   const sessions = dark ? [] : berth.workspaces.flatMap((workspace) => workspace.agents);
-  const worst = sessions.length ? sessions.map((agent) => known(agent.status)).sort((a, b) => RANK[a] - RANK[b])[0] : 'idle';
+  const states = sessions.map((agent) => known(agent.status)).sort((a, b) => RANK[a] - RANK[b]);
+  const worst = states[0] ?? 'idle';
   const title = berth.workspaces.map((workspace) => workspace.label).join('  +  ').toUpperCase();
-  const under = dark ? `${berth.spec.name.toUpperCase()}  ·  ${darkLine(machine)}` : `${berth.spec.name.toUpperCase()}${berth.tier ? '  ·  TERRACE' : ''}`;
-  // The face leans back about its lower edge, on a plate turned with it.
-  const plate = new THREE.Group();
-  plate.position.set(x, low, z);
-  plate.rotation.x = -tilt;
-  parent.add(plate);
-  box(plate, w + 0.3, SIGN_H + 0.3, 0.16, std(T.dark), 0, SIGN_H / 2, -0.1, false);
-  if (hung) {
-    // Brackets over the terrace's edge, back to the floor of the terrace.
-    for (const side of [-0.42, 0.42]) box(parent, 0.14, 0.14, 0.75, std(T.dark), x + side * w, low + SIGN_H + 0.2, z - 0.42, false);
-  } else {
-    // A low plinth under it, as deep as it leans, with a light along its front.
-    const deep = SIGN_H * Math.sin(tilt);
-    box(parent, w + 0.5, SIGN_FOOT + 0.05, deep + 0.35, std('#1A1F26', { rough: 0.5, metal: 0.4 }), x, (SIGN_FOOT + 0.05) / 2, z - deep / 2 - 0.05, false);
-    box(parent, w + 0.5, 0.05, 0.05, basic(dark ? DIM : machine.accent, { fog: false }), x, SIGN_FOOT * 0.55, z + 0.14, false);
-  }
-  return sign(plate, w, SIGN_H, (g, cw, ch) => {
-    g.fillStyle = T.signBg;
-    g.fillRect(0, 0, cw, ch);
-    g.fillStyle = dark ? DIM : T.visor[worst];
-    g.fillRect(0, 0, cw * 0.018, ch);
-    text(g, title, cw * 0.04, ch * 0.5, { font: fitFont(g, title, cw * 0.92, Math.round(ch * 0.42), FACE, 700, 4), color: dark ? '#6A7280' : '#FFFFFF', track: '4px' });
-    text(g, under, cw * 0.04, ch * 0.86, { font: fitFont(g, under, dark ? cw * 0.92 : cw * 0.55, Math.round(ch * 0.24), FACE, 700, 3), color: dark ? '#8A93A0' : machine.accent, track: '3px' });
-    // One lamp to a session, at the right, most pressing first.
-    const lamps = sessions.map((agent) => known(agent.status)).sort((a, b) => RANK[a] - RANK[b]).slice(0, 14);
-    lamps.forEach((status, i) => {
-      g.fillStyle = T.visor[status];
-      g.beginPath();
-      g.arc(cw * 0.965 - i * ch * 0.26, ch * 0.78, ch * 0.085, 0, 7);
-      g.fill();
-    });
-    if (worst === 'blocked') {
-      g.strokeStyle = T.alert;
-      g.lineWidth = ch * 0.06;
-      g.strokeRect(ch * 0.03, ch * 0.03, cw - ch * 0.06, ch - ch * 0.06);
-    }
-  }, { x: 0, y: SIGN_H / 2, z: 0, ppm: 90, fog: false });
+  const under = dark ? `${berth.spec.name.toUpperCase()}  ·  ${darkLine(machine)}` : berth.spec.name.toUpperCase();
+  const holder = createBanner(parent, {
+    x, y: BANNER.foot, z, w: BANNER.w, h: BANNER.h, ppm: 240,
+    grow: { seen: 22, least: 1, most: BANNER.most },
+    face: { name: title, under, accent: dark ? DIM : machine.accent, stripe: dark ? DIM : T.visor[worst], lamps: states.map((status) => T.visor[status]), alert: worst === 'blocked', dark },
+  });
+  bannerStand(holder, BANNER.foot);
+  return holder;
 }
 
 // The ships a machine's spaces hold, in berth order: ship id -> berth. A machine that is not
@@ -319,6 +289,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   let entries = [];
   let spaces = [];
   let pulses = [];
+  let holograms = [];                               // the light of each projection over a berth, for the gallery's glass (mirror.js)
   let wedgeLive = null;                             // the machines' boards and strips
   const aside = new Set();                          // ships whose berth's question stands aside while they rise off it or settle on it
   let liveKey = '';
@@ -585,9 +556,9 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     return changed;
   }
 
-  // Each berth's sign and projection, and each machine's board.
+  // Each berth's name and projection, and each machine's name.
   function draw(now) {
-    const out = { entries: [], spaces: [], pulses: [] };
+    const out = { entries: [], spaces: [], pulses: [], holograms: [] };
     for (const ship of ships.values()) {
       if (ship.live) {
         release(ship.live);
@@ -599,18 +570,21 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       const machine = latest.machines.find((entry) => entry.id === ship.machine);
       if (!berth || !machine) continue;
       const workspaces = machine.workspaces.filter((workspace) => workspace.ship === ship.id);
-      // A berth with no space has no sign: its ship can still be boarded by facing its hull.
+      // A berth with no space has no name: its ship can still be boarded by facing its hull.
       if (!workspaces.length) continue;
       const live = new THREE.Group();
       ship.anchor.add(live);
       ship.live = live;
       const f = berth.foot;
       const mid = (f.minX + f.maxX) / 2;
-      const s = signOf(berth);
-      const nose = f.maxZ + (berth.nose - s.r);     // the sign's place along the berth, from its origin
-      const face = gateSign(live, machine, { spec: SHIPS.find((spec) => spec.id === ship.id), workspaces, tier: berth.tier }, mid, nose, s.w, s.low - berth.y, s.hung, s.tilt);
+      const s = foreOf(berth);
+      const nose = f.maxZ + (berth.nose - s.r);     // the floor before the nose, along the berth, from its origin
+      const named = bannerOf(berth);
+      const banner = spaceBanner(live, machine, { spec: SHIPS.find((spec) => spec.id === ship.id), workspaces }, ...named.local);
       ship.anchor.updateMatrixWorld(true);
-      const space = { machine, berth: ship.key, ship: SHIPS.find((spec) => spec.id === ship.id), workspaces, entries: [], box: new THREE.Box3().setFromObject(face).expandByScalar(0.3), tier: berth.tier };
+      const base = banner.getWorldPosition(new THREE.Vector3());
+      const box = new THREE.Box3(new THREE.Vector3(base.x - BANNER.w / 2, base.y, base.z - BANNER.w / 2), new THREE.Vector3(base.x + BANNER.w / 2, base.y + BANNER.h, base.z + BANNER.w / 2)).expandByScalar(0.3);
+      const space = { machine, berth: ship.key, ship: SHIPS.find((spec) => spec.id === ship.id), workspaces, entries: [], box, tier: berth.tier };
       out.spaces.push(space);
       const waiting = [];
       const h = holoOf(berth);
@@ -644,7 +618,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       holo.visible = !aside.has(ship.key);
       live.add(holo);
       ship.holo = holo;
-      hologram(holo, {
+      out.holograms.push(...hologram(holo, {
         stale: now - first.agent.since > STALE,
         waited: waitedLine(first.agent, now),
         name: nameOf(first.agent),
@@ -653,7 +627,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
         question: dialog ? dialog.question || 'Open it to read its screen.' : 'Reading its screen…',
         options: dialog ? (dialog.options.length ? dialog.options : (dialog.choices ?? []).map((choice) => ({ key: choice.on ? '›' : '', label: choice.label }))) : [],
         more: waiting.length - 1,
-      }, mid, HOLO.y, holoZ, foot, beacon, HIGH - berth.y, out.pulses);
+      }, mid, HOLO.y, holoZ, foot, beacon, HIGH - berth.y, out.pulses));
       ship.anchor.updateMatrixWorld(true);
       first.holo = true;
       first.sign = {
@@ -664,7 +638,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
         h: HOLO.h,
       };
     }
-    // Each machine's board, hung behind its wedge over its tallest ship, and a dark wedge's
+    // Each machine's banner, hung behind its wedge over its tallest ship, and a dark wedge's
     // hazard strip.
     if (wedgeLive) release(wedgeLive);
     wedgeLive = new THREE.Group();
@@ -674,8 +648,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       if (!machine) continue;
       const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
       const agents = machine.workspaces.flatMap((workspace) => workspace.agents);
-      const board = boardOf(plan, wedge);
-      nameBoard(wedgeLive, machine, agents.length, NAME_BOARD.w, NAME_BOARD.h, board.x, board.y, board.z, board.turn);
+      machineBanner(wedgeLive, machine, agents.length, agents.some((agent) => agent.status === 'blocked'), mastOf(plan, wedge));
       if (!machine.online) {
         const [hx, hz] = at(mid, plan.r0 - 2);
         hazardStrip(wedgeLive, Math.max(6, (wedge.arc[1] - wedge.arc[0]) * plan.r0 - 2), hx, 0, hz, mid);
@@ -690,6 +663,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     entries = out.entries;
     spaces = out.spaces;
     pulses = out.pulses;
+    holograms = out.holograms;
   }
 
   function refresh(now) {
@@ -765,10 +739,17 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       }
       for (const pulse of pulses) pulse.sprite.scale.setScalar(pulse.size * (1 + 0.22 * Math.sin(seconds * pulse.rate)));
     },
+    // The projections' light over the berths, as groups that write no depth: the gallery's glass
+    // draws them into its probes, their solid parts with depth (mirror.js mirrorHolograms).
+    // Only those standing: a berth's projection steps aside (hidden) while its ship rises off it or
+    // settles on it, and the glass must not reflect what is not there.
+    holograms() {
+      return holograms.filter((unit) => { for (let at = unit.root; at; at = at.parent) if (!at.visible) return false; return true; });
+    },
     entries() {
       return entries;
     },
-    // Every berth with a space: the spaces and sessions berthed there, and its sign as a box in the world.
+    // Every berth with a space: the spaces and sessions berthed there, and its name as a box in the world.
     spaces() {
       return spaces;
     },
@@ -779,15 +760,15 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     walk() {
       return walk;
     },
-    // Floor that is taken on the floor tier, for crew.js: each floor-tier hull and its sign, as
-    // rectangles turned as they stand (floorplan.js rects); `ship` marks a hull.
+    // Floor that is taken on the floor tier, for crew.js: each floor-tier hull and its name's
+    // stand, as rectangles turned as they stand (floorplan.js rects); `ship` marks a hull.
     blocks() {
       const low = plan.berths.filter((berth) => berth.tier === 0);
       return [
         ...low.map((berth) => ({ ...rectOf(berth), ship: true })),
         ...low.map((berth) => {
-          const s = signOf(berth);
-          return { kind: 'rect', at: s.foot.at, half: s.foot.half, turn: s.face, ship: false };
+          const named = bannerOf(berth);
+          return { kind: 'rect', at: named.stand.at, half: named.stand.half, turn: berth.yaw, ship: false };
         }),
       ];
     },

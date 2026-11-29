@@ -53,11 +53,16 @@ typed in the world goes to that pane or is refused with the reason.
 ### The hangar
 
 - A round hall: the ship podium in the middle of a plaza, the fleet round it nose in on
-  two tiers, each machine a wedge under its own name board. Only ships that hold a space
-  are out; the rest wait in the stores, under the fleet wall of machines and urgent sessions.
-- A sign before each ship names its space and ship, with a lamp for each session in its
-  state's colour: needs you, finished, unsure, working, standing by. A waiting session
-  raises a projection over the sign with its question and answers; after ten minutes it
+  two tiers, each machine a wedge under its own name, upright on a banner hung behind it.
+  Only ships that hold a space are out; the rest wait in the stores, under the fleet wall of
+  machines and urgent sessions.
+- A banner upright beside each ship's nose names its space and ship, with a lamp for each
+  session in its state's colour: needs you, finished, unsure, working, standing by. Every
+  name in the hall, a machine's or a space's, stands upright the way the fleet board does
+  (owner's request, 2026-11-28): tall and narrow, the name running up it, turned to the
+  owner, grown with distance and drawn over hulls, droids and props, so it never takes
+  walking room or the view of a ship and is always seen. A waiting session
+  raises a projection over the nose with its question and answers; after ten minutes it
   says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
   seen.
 - The hall is sleek and open (owner's request, 2026-11-25): the glass wall has one slim
@@ -65,14 +70,14 @@ typed in the world goes to that pane or is refused with the reason.
   20 slim ribs and nothing hung from them, with one lit rim round its open eye (since
   2026-11-26). Every machine with ships has a grand ramp up to its terrace,
   splitting its floor ships either side, between low glass rails lit in the machine's
-  colour, with a few lit chevrons flat on it pointing up and its name on the floor at the
+  colour, with a few lit chevrons flat on it pointing up and the way up on the floor at the
   foot. Berths are marked with a fine line; no corner brackets and no wedge tints.
 - A crew gallery runs all the way round under the terrace, behind its whole face (owner's
   request, 2026-11-26), so the owner can walk the full loop, crossing the stores lane
   through a door at each end. Its glass is one-way: a dark mirror of the hall from the
   plaza, clear from inside, where the hangar is seen through it; it is solid only where a
   ramp leans on it. Each machine has its own stretch, its crew bay, with a sliding door in
-  from the plaza beside its ramp (no cut), its name over the door, benches and racks of
+  from the plaza beside its ramp (no cut), its name upright beside the door, benches and racks of
   parts along the back wall, and a thruster in a cradle under a hoist. A console by the
   glass lists the machine's sessions, most urgent first; F on it opens the first.
 - The hangar is one end of a station: behind the stores rise its tower and the spine to a
@@ -115,6 +120,10 @@ typed in the world goes to that pane or is refused with the reason.
   helm; aboard, from any room, a dip to dark and they are sitting there. The card and the
   latest session's window come up as on sitting down. The TARDIS, flown from anywhere in
   its console room, puts the owner by the console with its monitor listing the sessions.
+- Aboard any ship, N does the same as H (owner's call, 2026-11-28: "pressing N should
+  immediately take you to the pilot chair for work"), from any room, the porch, orbit, or
+  a flight seen through the windows; the dip to dark lasts under half a second. With a
+  window open N is still the next that needs the owner, and in the seat it does nothing.
 
 ### The session window
 
@@ -181,16 +190,16 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 - Take off (T) flies to one place: the system of the space berthed with the ship.
 - Every flight is a short film (owner's request, 2026-11-25), paced to be enjoyed, not
-  rushed (2026-11-26): about half a minute from spool-up to the jump, and about eleven
-  seconds dropping into orbit with the camera swinging round from ahead of the ship to
-  behind it. A Skip button (or Space) during any of it goes straight to the end: the helm
+  rushed (2026-11-26), but without dead air (2026-11-28): the rise off the berth takes a
+  second and a half, so it is about twenty seconds from spool-up to the jump. A Skip button (or Space) during any of it goes straight to the end: the helm
   in orbit going out, the ship on its berth coming home. The owner is taken outside
   to watch the ship wind up and lift from the plaza, pass a camera beside its way out,
   be chased out of the mouth, and hang in space with the station behind before it jumps; back
-  in the room for the ship's own jump through its windows; outside again to watch it drop
-  into its path round the planet; then back in, in orbit. Home is the same the other way,
-  ending with the ship settling on its berth, watched from the plaza, before the owner is
-  back in the seat. Each cut comes up out of black. The TARDIS keeps its own: fading from
+  in the room for the ship's own jump through its windows, and still in the room as it
+  comes out into its path round the planet, in orbit: no shot from outside there
+  (2026-11-28). Home is watched from outside the same way: pulling away from the planet,
+  in for the jump, then in through the mouth and settling on its berth, watched from the
+  plaza, before the owner is back in the seat. Each cut comes up out of black. The TARDIS keeps its own: fading from
   its berth and into orbit, and the time vortex between.
 - Every space has its own solar system, worked out by rule from its name as first seen
   (`world/systems.js`), so every machine shows the same sky and a rename keeps it.

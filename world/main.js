@@ -19,7 +19,8 @@ import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
 import { tickBays, doorOpen } from './bays.js';
-import { mirrorExtra } from './mirror.js';
+import { mirrorHolograms } from './mirror.js';
+import { seeBanners, LABELS } from './upright.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -34,6 +35,8 @@ renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is reb
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
+// The names upright over the hall (upright.js) are seen only in the main view.
+camera.layers.enable(LABELS);
 const deck = buildDeck(scene, renderer);
 const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
 const eyeAt = new THREE.Vector3();                // the eye's place in the world, for the ring's size
@@ -48,7 +51,13 @@ let hud = null;
 let voyage = null;
 const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []));
 const podium = createPodium({ deck, renderer, camera, walker, seen: () => !voyage?.scene() });
-mirrorExtra((gl, view) => podium.reflect(view, gl.getRenderTarget()?.viewport.w ?? window.innerHeight));   // the ship on show over the podium, in the gallery's glass
+// The holograms the gallery's glass reflects: the projections over the berths, the podium's beams
+// and the ship on show over it, drawn into the glass's probes with their depth (mirror.js).
+const podiumBeams = { root: deck.podium.beams };   // the emitter's beams up to the ship on show
+mirrorHolograms(() => {
+  const ship = podium.hologram(renderer.getPixelRatio() * window.innerHeight);
+  return [...fleet.holograms(), podiumBeams, ...(ship ? [ship] : [])];
+});
 // The hangar is drawn with its glow; `?glow=0` draws it plain, to compare.
 const glowing = new URLSearchParams(window.location.search).get('glow') !== '0';
 const glow = createGlow(renderer);
@@ -183,7 +192,10 @@ function frame(now) {
       crew = null;
     }
   }
-  if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state });
+  // Ships moving in the hall (towed, sliding to new berths, flying): the glass takes its probes again.
+  const flying = sorties.list().some((ship) => ship.state !== 'docked' && ship.state !== 'away');
+  const moving = fleet.towing() || flying;
+  if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   sorties.tick(dt, now / 1000);
   if (tow.tick(dt, now / 1000)) renderer.shadowMap.needsUpdate = true;
   podium.tick(now / 1000, dt);
@@ -199,6 +211,7 @@ function frame(now) {
   readyFaced(now);
   readyHangar(now);
   voyage.prerender(renderer);
+  if (!voyage.scene()) seeBanners(camera, fleet.plan(), !voyage.flying() && !flying, wall.object);
   renderer.render(voyage.scene() ?? scene, camera);
   podium.render(voyage.here()?.ship === 'tie');
   if (glowing && !voyage.scene() && !podium.mode()) glow.render();

@@ -5,7 +5,7 @@
 // The doors slide apart as the owner comes to them.
 import { THREE, std, basic, canvasTex } from '../../../../storyboard/rig.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
-import { LEVEL, ZERO, AREAS, tollAt } from '../plan.js';
+import { LEVEL, ZERO, AREAS, tollAt, CORRIDOR } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { hash, bundle } from './wardrobe.js';
 
@@ -17,7 +17,8 @@ const BASE = LEVEL + WALL - Math.sqrt(DOME * DOME - R * R);
 const RIM = Math.asin(R / DOME);                    // the dome's foot, as an angle from its top
 const EYE = 0.2;                                    // the oculus, as an angle from the dome's top
 const GAP = Math.asin(1.6 / R);                     // half the door's opening in the wall
-const LINTEL = 2.8;                                 // how high the opening in the wall goes
+// How high the opening in the wall goes: over the crown of the corridor's round, whose arch it frames.
+const LINTEL = CORRIDOR.axis + CORRIDOR.radius + 0.2;
 const FIELD = 1.25;                                 // the zero field's radius
 const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 const anchors = AREAS.find((entry) => entry.id === 'zero').anchors;
@@ -238,7 +239,9 @@ function doors(room, mats) {
     leaf.userData.k = k;
     leaf.add(new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(half.map(([p, q]) => new THREE.Vector2(p, q))), { depth: 0.04, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -0.02), pale));
     for (const side of [1, -1]) {
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20, k < 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI), light);
+      // Each half of the seal on its own leaf, front and back: the back's is turned to face the
+      // corridor, so it is drawn from the other side of its middle.
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20, (k < 0) === (side > 0) ? Math.PI / 2 : -Math.PI / 2, Math.PI), light);
       disc.position.set(0, 1.35, side * 0.025);
       if (side < 0) disc.rotation.y = Math.PI;
       leaf.add(disc);

@@ -141,7 +141,8 @@ test('from the arrival point every ship of the storyboard fleet is in sight, ten
     placed.set(berth, craft);
   }
   // What else stands between: the terrace's face, the dais's steps and its emitter column, and
-  // every berth's sign on its legs.
+  // every berth's name upright beside its nose, at the largest it grows to (drawn over the hulls,
+  // so it hides what is behind it).
   const solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const occluders = [];
   const face = new THREE.Mesh(new THREE.CylinderGeometry(plan.terrace.r0, plan.terrace.r0, B.RISE, 96, 1, true), solid);
@@ -156,11 +157,11 @@ test('from the arrival point every ship of the storyboard fleet is in sight, ten
   column.position.set(0, 0.9 + 0.525, B.CZ);
   occluders.push(column);
   for (const berth of plan.berths) {
-    const sign = B.signOf(berth);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(sign.w, sign.h, 0.2), solid);
-    board.position.set(sign.x, sign.low + sign.h / 2, sign.z);
-    board.rotation.y = sign.face;
-    occluders.push(board);
+    const name = B.bannerOf(berth);
+    const [w, h] = [name.w * B.BANNER.most, name.h * B.BANNER.most];
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), solid);
+    banner.position.set(name.at[0], name.foot + h / 2, name.at[1]);
+    occluders.push(banner);
   }
   for (const item of occluders) scene.add(item);
   scene.updateMatrixWorld(true);
@@ -213,7 +214,7 @@ test('every berth can be walked to from the arrival point, the terrace ones up t
       });
       assert.ok(round.some(([x, z]) => reached(x, berth.y, z)), `${berth.id} on tier ${berth.tier} cannot be walked to`);
       // And the spot before its nose, where the owner stands to board it: on the terrace's edge
-      // for a terrace berth, whose sign hangs below that edge and leaves it open.
+      // for a terrace berth.
       const front = B.frontOf(berth, berth.tier ? 1 : 3.2);
       assert.ok(reached(front.x, berth.y, front.z), `the spot before ${berth.id}'s nose on tier ${berth.tier} cannot be walked to`);
     }

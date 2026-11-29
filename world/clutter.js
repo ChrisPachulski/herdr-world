@@ -8,29 +8,19 @@
 // round it or under it), `see` that it can be seen through (glass), `panel` that it is a board,
 // sign or screen that must never cross a camera's view of a ship.
 //
+// The names upright over the hall (upright.js: each berth's, each machine's, with their stands and
+// rods) are not here: they stand aside while any ship flies, so no flight meets them and no camera
+// following a ship has one in its view.
+//
 // Not here, on purpose: light that is not solid (the beams of waiting berths' beacons, the shaft
 // over the podium, glows), what lies flat on the floor (paint, rings, chevrons), the droids on the
 // floor (below anything a ship flies at), and ships being towed (they move; tow.js keeps to its
 // own ring and the short way round from the stores).
-import { CZ, HIGH, RISE, NEAR, STREET, DOOR, MOUTH, LIP, HOLO, DOCK_ARMS, at, bearing, radius, widthOf, lengthOf, rectOf, signOf, holoOf, galleryOf, BAY, BOARD } from './bowl.js';
+import { CZ, HIGH, RISE, NEAR, STREET, DOOR, MOUTH, LIP, HOLO, DOCK_ARMS, at, bearing, radius, widthOf, lengthOf, rectOf, foreOf, holoOf, galleryOf, BAY, BOARD } from './bowl.js';
 
 const TAU = Math.PI * 2;
 export const GLASS_RIBS = 20;                       // the wall's posts, one under each of the dome's ribs (deck.js GLASS.ribs)
 export const MOUTH_JAMB = 0.5;                      // the lit jamb up each side of the mouth
-
-// A machine's name board, hung from the roof behind its wedge over its tallest ship (fleet.js
-// nameBoard), behind where its ships' tails reach as they fly (a footprint's `tail`), so each can
-// rise straight up off its berth: its middle, its height, the bearing it faces from, its width
-// and height, and its two cables' places along it.
-export const NAME_BOARD = { w: 22, h: 3.6, frame: 0.2, deep: 0.2, cable: 0.4 };
-export function boardOf(plan, wedge) {
-  const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
-  const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
-  const back = mine.length ? Math.max(...mine.map((berth) => Math.hypot(berth.x, berth.z - CZ) + Math.max(-berth.foot.minZ, berth.foot.tail ?? 0))) + 3 : plan.r[1] + 4;
-  const y = mine.length ? Math.max(RISE + 9, wedge.top + 4.5) : RISE + 7;
-  const [x, z] = at(mid, back);
-  return { x, y, z, phi: mid, turn: mid + Math.PI, back, w: NAME_BOARD.w, h: NAME_BOARD.h };
-}
 
 // The fleet board's ring over the podium (wall.js createRing with deck.js BOARD): it grows with
 // the eye's distance up to `most` of its built size from its foot, with a rod from its top to the
@@ -86,17 +76,10 @@ export function clutterOf(plan, { own = null } = {}) {
     out.push(onRect(`ship ${berth.machine}:${berth.id}`, 'ship', rectOf(berth), berth.y - berth.foot.below, berth.y + berth.foot.top));
   }
 
-  // Every berth's sign and the projection over it (a projection only while a session there is
-  // waiting; taken as always there). A floor sign leans back on a plinth before the nose; a
-  // terrace one hangs from the terrace's edge on brackets.
+  // The projection over every berth (only while a session there is waiting; taken as always
+  // there), its emitter's lines and its beacon, set out from the floor before the nose.
   for (const berth of plan.berths) {
-    const sign = signOf(berth);
-    if (sign.hung) {
-      const [x, z] = at(berth.phi, sign.r);
-      out.push(box(`sign ${berth.id}`, 'sign', x, (sign.low - 0.1 + berth.y) / 2, z, sign.w / 2 + 0.2, (berth.y - sign.low + 0.1) / 2, 0.45, berth.phi, { panel: true }));
-    } else {
-      out.push(box(`sign ${berth.id}`, 'sign', sign.foot.at[0], berth.y + 0.65, sign.foot.at[1], sign.foot.half[0] + 0.05, 0.65, sign.foot.half[1], berth.phi, { panel: true }));
-    }
+    const fore = foreOf(berth);
     const holo = holoOf(berth);
     out.push(box(`projection ${berth.id}`, 'projection', holo.x, holo.y, holo.z, HOLO.w / 2, HOLO.h / 2, 0.1, berth.phi, { panel: true }));
     // Its emitter and the beacon's post, on the floor before the nose (fleet.js hologram).
@@ -105,27 +88,13 @@ export function clutterOf(plan, { own = null } = {}) {
     const c = Math.cos(berth.yaw);
     const s = Math.sin(berth.yaw);
     const local = (lx, lz) => [berth.x + lx * c + lz * s, berth.z - lx * s + lz * c];
-    const nose = f.maxZ + (berth.nose - sign.r);
-    const beacon = berth.tier ? local(mid - sign.w / 2 - 0.9, f.maxZ + 0.75) : local(mid + HOLO.w / 2 + 0.9, nose + 1.1);
+    const nose = f.maxZ + (berth.nose - fore.r);
+    const beacon = berth.tier ? local(mid - fore.w / 2 - 0.9, f.maxZ + 0.75) : local(mid + HOLO.w / 2 + 0.9, nose + 1.1);
     out.push(box(`beacon ${berth.id}`, 'beacon', beacon[0], berth.y + 2.35, beacon[1], 0.3, 2.35, 0.3, berth.phi));
     // The fine lines from the emitter to the panel's lower corners: a thin sheet under the panel.
-    const foot = berth.tier ? local(mid + sign.w / 2 + 0.9, f.maxZ + 0.75) : local(mid, nose + 1.7);
+    const foot = berth.tier ? local(mid + fore.w / 2 + 0.9, f.maxZ + 0.75) : local(mid, nose + 1.7);
     const low = berth.y + HOLO.y - HOLO.h / 2;
     out.push(box(`emitter ${berth.id}`, 'projection', (foot[0] + holo.x) / 2, (berth.y + low) / 2, (foot[1] + holo.z) / 2, HOLO.w / 2 + 0.3, (low - berth.y) / 2, Math.max(0.3, Math.hypot(foot[0] - holo.x, foot[1] - holo.z) / 2), berth.phi));
-  }
-
-  // Each machine's name board, hung from the roof, and its two cables.
-  for (const wedge of plan.wedges) {
-    const b = boardOf(plan, wedge);
-    const half = (NAME_BOARD.w + 2 * NAME_BOARD.frame) / 2;
-    out.push(box(`board ${wedge.machine}`, 'board', b.x, b.y, b.z, half, (NAME_BOARD.h + 2 * NAME_BOARD.frame) / 2, NAME_BOARD.deep / 2 + 0.08, b.turn, { hung: true, panel: true }));
-    for (const side of [-1, 1]) {
-      const along = side * NAME_BOARD.cable * NAME_BOARD.w;
-      const cx = b.x + along * Math.cos(b.turn);
-      const cz = b.z - along * Math.sin(b.turn);
-      const y0 = b.y + NAME_BOARD.h / 2;
-      out.push(box(`cable ${wedge.machine}`, 'cable', cx, (y0 + HIGH) / 2, cz, 0.06, (HIGH - y0) / 2, 0.06, b.turn, { hung: true }));
-    }
   }
 
   // The podium: its dais and emitter column, and the stores ship turning over it (hidden while

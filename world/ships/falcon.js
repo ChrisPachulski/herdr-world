@@ -6,7 +6,9 @@
 // is placed by, every area and doorway of it, and how the rooms, built at true size, line up with
 // the hull, built at three quarters. It is flown from inside: the owner stays in the room, and the
 // hangar, the jump to lightspeed and the system are seen through the canopy (interior.flight).
-// flight.js lights the sublight drive and vents the steam as the ship lifts and lands.
+// flight.js lights the sublight drive and vents the steam as the ship lifts and lands, and flares
+// the drive for the jump seen from outside. The jump is the one every Star Wars ship makes, The
+// Phantom Menace's, which lightspeed.js holds for all of them.
 import { build as hull } from './falcon/hull.js';
 import * as flight from './falcon/flight.js';
 import { rooms } from './stock.js';
@@ -62,7 +64,7 @@ export default {
     door: { at: ROOM_PLAN.threshold.room },
     keepHull: true,
     reveal: false,
-    flight: { view: 'windows', create: (options) => lightspeed({ ...options, look: 'falcon' }), burn: flight.burn },
+    flight: { view: 'windows', create: lightspeed, burn: flight.burn, watchBurn: 'stern', stretch: false, burst: false },
   },
   idle(t, parts, fittings, inner, drive = {}) {
     flight.idle(t, parts, drive);

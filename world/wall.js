@@ -247,6 +247,8 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
 
   return {
     radius: r,
+    // The ring's group in the scene: the names upright over the hall are drawn behind it (upright.js).
+    object: holder,
     // Ease the ring toward the size `eye` wants, `dt` seconds after the last frame; at once when first called.
     fit(eye, dt) {
       const want = wanted(eye);

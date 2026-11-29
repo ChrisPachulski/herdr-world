@@ -141,7 +141,7 @@ export default async ({ page, wait, shot, press, point }) => {
   // the HUD's glass is in the middle of the picture.
   const hudAt = () => page.evaluate(() => {
     const { voyage, camera } = window.herdrWorld;
-    const o = voyage.scene()?.getObjectByName('lancer-hud');
+    const o = voyage.scene()?.getObjectByName('lancer-hud');   // no scene of the ship's while the take-off is watched from the hangar
     if (!o) return null;
     o.updateWorldMatrix(true, true);
     camera.updateMatrixWorld(true);
@@ -201,6 +201,9 @@ export default async ({ page, wait, shot, press, point }) => {
   };
 
   if (process.env.BERTH !== SHIP) console.log('berthed in this page', JSON.stringify(await docked(page)));
+  // A boarding puts the owner aboard on the port sill, the canopy shut behind them (cabin.js
+  // stepAboard). The walk in starts from the porch, so first out the way in: the canopy opened from
+  // the sill, over the doorway and down the ladder, folded away at its foot, and off to the porch.
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
   // Out the way in first.
   const aboard = await rep(page);

@@ -1,7 +1,10 @@
 // Checks on the crew gallery as bays.js builds it over the storyboard's layout: nothing it puts
 // below head height stands on floor the owner may walk (bowl.js walkPlan), so the walk that
-// c7f8604 opened (walker.test.mjs) is never walked through anything; and every pane the mirror
-// reads is flat, faces the plaza and stands just past the gallery's face.
+// c7f8604 opened (walker.test.mjs) is never walked through anything. And its glass: one smooth
+// sheet along glassLine, its pieces meeting with no step and no facet, facing the plaza (and the
+// lane, along the lane ends); every sheet the mirror reads carrying its outer material, its
+// normals the line's own; and nothing of the gallery standing proud of the glass on the plaza's
+// side, under head height, so the face has no frames or mullions.
 //
 //   node --test world/bays.test.mjs
 import test from 'node:test';
@@ -25,9 +28,10 @@ globalThis.window = { addEventListener() {}, innerWidth: 1280, innerHeight: 800,
 const { THREE } = await import('../storyboard/rig.js');
 const { buildShip } = await import('./ships/index.js');
 const B = await import('./bowl.js');
+const { baysOf } = B;
 const { standAt } = await import('./floorplan.js');
-const { buildBays } = await import('./bays.js');
-const { mirrorReport } = await import('./mirror.js');
+const { buildBays, glassLine } = await import('./bays.js');
+const { mirrorReport, mirrorMaterials } = await import('./mirror.js');
 
 // The storyboard's machines and the ships docked on 2026-11-21, as world/walker.test.mjs has them.
 const STORYBOARD = {
@@ -51,16 +55,17 @@ root.updateMatrixWorld(true);
 
 const HEAD = 2.4;                                   // metres: the owner's eye is at 2.3, so nothing under this may be in the way
 const PAINT = 0.06;                                 // what lies lower than this on the floor is paint, a plate or a lamp's pool
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not within ${tol} of ${b}`);
 
 // Points along every triangle of every mesh under root, in the world: its corners, its middle
 // and every "step" metres along its edges.
-function* pointsOf(object, step = 0.15) {
+function* pointsOf(object, step = 0.15, keep = () => true) {
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const c = new THREE.Vector3();
   const along = new THREE.Vector3();
   for (const mesh of object.children.flatMap(function all(o) { return [o, ...o.children.flatMap(all)]; })) {
-    if (!mesh.isMesh) continue;
+    if (!mesh.isMesh || !keep(mesh)) continue;
     const position = mesh.geometry.attributes.position;
     const index = mesh.geometry.index;
     const count = index ? index.count : position.count;
@@ -93,21 +98,138 @@ test('nothing in the crew gallery under head height stands on floor the owner ma
   assert.deepEqual(spots.slice(0, 12), [], `${found.length} points of the gallery, at ${spots.length} places, stand where the owner walks`);
 });
 
-test('every pane the mirror reads is flat, upright and faces out of the gallery: the face\'s to the plaza, standing just past its edge; the lane ends\' across the lane', () => {
-  const { panes } = mirrorReport();
-  const { r0 } = B.galleryOf(plan);
-  assert.ok(panes.length > 20, `only ${panes.length} panes`);
-  for (const pane of panes) {
-    const [x, , z] = pane.c;
-    assert.ok(Math.abs(pane.n[1]) < 1e-6, 'a pane leans');
-    if (Math.abs(pane.n[0]) > 0.999 && Math.abs(x) < B.STREET + 1) {
-      assert.ok(pane.n[0] * x < 0, 'a lane end\'s pane faces into the gallery, not the lane');
-      continue;
-    }
-    const out = [x, z - B.CZ];
-    const r = Math.hypot(...out);
-    assert.ok(r > r0 + 0.05 && r < r0 + 0.7, `a pane stands at ${r.toFixed(2)} m, not just past the plaza's edge at ${r0.toFixed(2)} m`);
-    const facing = -(pane.n[0] * out[0] + pane.n[2] * out[1]) / r;
-    assert.ok(facing > 0.99, `a pane faces ${facing.toFixed(3)} toward the plaza, not straight at it`);
+const line = glassLine(plan);
+const hall = [0, B.CZ];  // the hall's middle in plan, on the plaza's side of all the glass
+const degrees = (a, b) => (Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / Math.hypot(...a) / Math.hypot(...b)))) * 180) / Math.PI;
+
+test('the glass is one smooth line: its pieces meet with no step and no turn, and nowhere along it does it turn a corner', () => {
+  assert.equal(line.pieces.length, 5, 'a lane end, a corner, the face, a corner, a lane end');
+  near(line.pieces.reduce((sum, piece) => sum + piece.long, 0), line.length, 1e-9, 'its length');
+  for (let i = 0; i + 1 < line.pieces.length; i += 1) {
+    const [x0, z0, nx0, nz0] = line.pieces[i].at(line.pieces[i].long);
+    const [x1, z1, nx1, nz1] = line.pieces[i + 1].at(0);
+    assert.ok(Math.hypot(x1 - x0, z1 - z0) < 0.001, `pieces ${i} and ${i + 1} meet ${(Math.hypot(x1 - x0, z1 - z0) * 1000).toFixed(2)} mm apart`);
+    assert.ok(degrees([nx0, nz0], [nx1, nz1]) < 0.5, `pieces ${i} and ${i + 1} meet at a corner of ${degrees([nx0, nz0], [nx1, nz1]).toFixed(2)} degrees`);
+    near(line.pieces[i + 1].s0, line.pieces[i].s0 + line.pieces[i].long, 1e-9, 'where a piece begins along the line');
   }
+  // Every 5 mm along the whole line: each step as long as asked (no jump), its normal level, of
+  // unit length and square to the way the line runs, turning less than half a degree a step.
+  const step = 0.005;
+  let [px, pz, pnx, pnz] = line.at(0);
+  for (let s = step; s <= line.length + 1e-9; s += step) {
+    const [x, z, nx, nz] = line.at(s);
+    const long = Math.hypot(x - px, z - pz);
+    assert.ok(Math.abs(long - step) < 1e-4, `a step of ${(long * 1000).toFixed(2)} mm at ${s.toFixed(3)} m`);
+    near(Math.hypot(nx, nz), 1, 1e-9, 'its normal\'s length');
+    assert.ok(Math.abs(((x - px) * nx + (z - pz) * nz) / long) < 0.005, `the normal is not square to the line at ${s.toFixed(3)} m`);
+    assert.ok(degrees([pnx, pnz], [nx, nz]) < 0.5, `the glass turns ${degrees([pnx, pnz], [nx, nz]).toFixed(2)} degrees in 5 mm at ${s.toFixed(3)} m`);
+    [px, pz, pnx, pnz] = [x, z, nx, nz];
+  }
+});
+
+test('the glass faces the plaza all along the face and round the corners, and the lane along the lane ends', () => {
+  const { r0 } = B.galleryOf(plan);
+  near(line.R, r0 + 0.2, 1e-9, 'the face stands 20 cm past the plaza\'s edge');
+  const n = Math.ceil(line.length / 0.1);
+  for (let i = 0; i <= n; i += 1) {
+    const s = (line.length * i) / n;
+    const [x, z, nx, nz] = line.at(s);
+    const piece = line.pieces.findIndex((item) => s <= item.s0 + item.long + 1e-9);
+    // The side the mirror takes for the eye's (mirror.js planProbes: the eye in front of the
+    // glass's normal): the hall's middle is on it everywhere.
+    assert.ok((hall[0] - x) * nx + (hall[1] - z) * nz > 0, `the glass ${s.toFixed(1)} m along faces away from the hall`);
+    if (piece === 2) {
+      assert.ok(degrees([nx, nz], [hall[0] - x, hall[1] - z]) < 0.01, `the face ${s.toFixed(1)} m along does not face the hall's middle`);
+      near(Math.hypot(x - hall[0], z - hall[1]), line.R, 1e-6, 'the face\'s radius');
+    } else if (piece === 0 || piece === 4) {
+      assert.ok(Math.abs(nx) === 1 && nz === 0 && nx * x < 0, `a lane end ${s.toFixed(1)} m along does not face across the lane`);
+      assert.ok(Math.abs(Math.abs(x) - B.STREET) < 1, 'a lane end stands away from the lane\'s side');
+    }
+  }
+});
+
+// The line sampled every centimetre, kept by the half-metre square of plan it falls in, and the
+// nearest of those samples to a point in plan (null if none within half a metre).
+const CELL = 0.5;
+const samples = new Map();
+for (let i = 0, n = Math.ceil(line.length / 0.01); i <= n; i += 1) {
+  const s = (line.length * i) / n;
+  const [x, z, nx, nz] = line.at(s);
+  const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+  if (!samples.has(key)) samples.set(key, []);
+  samples.get(key).push({ s, x, z, nx, nz });
+}
+function nearest(x, z) {
+  let best = null;
+  let far = CELL;
+  const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+  for (let i = -1; i <= 1; i += 1) {
+    for (let j = -1; j <= 1; j += 1) {
+      for (const q of samples.get(`${cx + i},${cz + j}`) ?? []) {
+        const d = Math.hypot(q.x - x, q.z - z);
+        if (d < far) [best, far] = [q, d];
+      }
+    }
+  }
+  return best;
+}
+const { outer, inner } = mirrorMaterials(null);
+const materialsOf = (mesh) => [].concat(mesh.material);
+const sheets = [];
+root.traverse((object) => {
+  if (object.isMesh && materialsOf(object).includes(outer)) sheets.push(object);
+});
+
+test('every sheet the mirror reads carries its outer material and stands on the glass\'s line, its normals the line\'s own there', () => {
+  const doors = baysOf(plan).length + 2;
+  assert.equal(sheets.length, 1 + 2 * doors, 'the sheet and two leaves for each door');
+  assert.equal(mirrorReport().glass, sheets.length, 'the mirror was given other sheets than those built with its material');
+  assert.equal(mirrorReport().length, line.length, 'the mirror was given another line');
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const turn = new THREE.Matrix3();
+  let looked = 0;
+  for (const sheet of sheets) {
+    assert.ok(materialsOf(sheet).every((material) => material === outer), 'a sheet the mirror reads has another material too');
+    turn.getNormalMatrix(sheet.matrixWorld);
+    const { position, normal } = sheet.geometry.attributes;
+    for (let i = 0; i < position.count; i += 1) {
+      p.fromBufferAttribute(position, i).applyMatrix4(sheet.matrixWorld);
+      n.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize();
+      const q = nearest(p.x, p.z);
+      assert.ok(q, `a vertex of the glass at ${p.x.toFixed(2)}, ${p.z.toFixed(2)} is off its line`);
+      // The sheet on the line; the doors' leaves 3 cm behind it, so they slide behind it.
+      const behind = -((p.x - q.x) * q.nx + (p.z - q.z) * q.nz);
+      assert.ok(Math.abs(behind) < 0.006 || Math.abs(behind - 0.03) < 0.006, `a vertex of the glass stands ${(behind * 100).toFixed(1)} cm behind its line`);
+      assert.ok(Math.abs(n.y) < 1e-6 && degrees([n.x, n.z], [q.nx, q.nz]) < 0.5, `a vertex's normal is ${degrees([n.x, n.z], [q.nx, q.nz]).toFixed(2)} degrees off the line's at ${q.s.toFixed(2)} m`);
+      looked += 1;
+    }
+  }
+  assert.ok(looked > 1000, `only ${looked} vertices of glass`);
+});
+
+test('nothing of the gallery stands proud of the glass on the plaza\'s side under head height: no frames, posts or mullions on its face', () => {
+  // What may lie in front of the glass: the lettering over each door, laid 2 cm out on the glass
+  // (doorSign, well over head height, so it is not looked at here), the floor and the paint and
+  // hazard plates on it (under PAINT), and nothing else. The doors' leaves, jambs, heads, rails and
+  // the sill all stand behind it; where the gallery's floor and shell are cut at the lane they stand
+  // behind the lane ends' glass too.
+  const outside = root.children[1];
+  const proud = [];
+  let looked = 0;
+  for (const { mesh, p } of pointsOf(root, 0.1, (mesh) => !materialsOf(mesh).some((material) => material === outer || material === inner))) {
+    if (p.y < PAINT || p.y > HEAD) continue;
+    let up = mesh;
+    while (up && up !== outside) up = up.parent;
+    if (up === outside) continue;
+    const q = nearest(p.x, p.z);
+    if (!q) continue;
+    looked += 1;
+    const out = (p.x - q.x) * q.nx + (p.z - q.z) * q.nz;
+    // A point past either end of the line is beside the glass, not in front of it.
+    const along = Math.abs((p.x - q.x) * q.nz - (p.z - q.z) * q.nx);
+    if (out > 1e-4 && out <= 0.05 && along < 0.02) proud.push(`${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)} (${(out * 100).toFixed(1)} cm out, ${q.s.toFixed(1)} m along)`);
+  }
+  assert.ok(looked > 1000, `only ${looked} points near the glass looked at`);
+  assert.deepEqual(proud.slice(0, 12), [], `${proud.length} points of the gallery stand proud of the glass`);
 });

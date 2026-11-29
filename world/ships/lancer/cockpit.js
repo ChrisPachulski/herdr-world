@@ -26,7 +26,7 @@
 import { THREE, std, basic, box, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { between, hinge } from '../stock.js';
 import {
-  SILL_AREA, SEAT_AREA, HELM, HINGE, OPEN, TIMING, TUB, CONSOLE, PANEL, GLARE, HUD, THROTTLE, STICK,
+  SILL_AREA, SEAT_AREA, HELM, HINGE, OPEN, TIMING, TUB, PIT, CONSOLE, PANEL, GLARE, HUD, THROTTLE, STICK,
   CANOPY_HANDLE, GRAB, HANDLE, STATUS, LANDING, LAMP, GEAR_LEVER, MIRRORS, SILL, CANOPY, LADDER,
 } from './plan.js';
 import {
@@ -792,9 +792,19 @@ function sideConsole(b, R, A, side) {
 function tub(b, R, A) {
   const long = TUB.front - TUB.rear;
   const mid = (TUB.front + TUB.rear) / 2;
-  const step = SEAT_AREA.shapes[0].at[1] + SEAT_AREA.shapes[0].half[1];   // where the seat's well ends and the heel floor begins
+  const step = SEAT_AREA.shapes[0].at[1] + SEAT_AREA.shapes[0].half[1] + 0.03;   // where the seat's well ends and the heel floor begins, a pace past the pad's edge
   b.add(new THREE.BoxGeometry(TUB.wall * 2, 0.04, TUB.front - step), R.floor, 0, TUB.floor - 0.02, (TUB.front + step) / 2);
-  b.add(new THREE.BoxGeometry(TUB.wall * 2, 0.04, step - TUB.rear), R.floor, 0, TUB.under - 0.02, (step + TUB.rear) / 2);
+  // The floor under the seat is open over the well, which sinks to the pad the owner stands on when they climb in.
+  const wide = TUB.wall - PIT.half;
+  const lap = step - 0.01;
+  b.add(new THREE.BoxGeometry(TUB.wall * 2, 0.04, PIT.rear - TUB.rear), R.floor, 0, TUB.under - 0.02, (PIT.rear + TUB.rear) / 2);
+  for (const side of [-1, 1]) {
+    b.add(new THREE.BoxGeometry(wide, 0.04, step - PIT.rear), R.floor, side * (TUB.wall + PIT.half) / 2, TUB.under - 0.02, (step + PIT.rear) / 2);
+    b.add(new THREE.BoxGeometry(0.02, TUB.under - PIT.floor, lap - PIT.rear), R.floor, side * PIT.half, (TUB.under + PIT.floor) / 2, (lap + PIT.rear) / 2);
+  }
+  b.add(new THREE.BoxGeometry(PIT.half * 2, 0.04, lap - PIT.rear), R.floor, 0, PIT.floor - 0.02, (lap + PIT.rear) / 2);
+  b.add(new THREE.BoxGeometry(PIT.half * 2, TUB.under - PIT.floor, 0.02), R.floor, 0, (TUB.under + PIT.floor) / 2, PIT.rear);
+  b.add(new THREE.BoxGeometry(PIT.half * 2, TUB.under - PIT.floor, 0.02), R.floor, 0, (TUB.under + PIT.floor) / 2, lap);
   b.add(new THREE.BoxGeometry(TUB.wall * 2, TUB.floor - TUB.under, 0.02), R.floor, 0, (TUB.floor + TUB.under) / 2, step);
   const runs = [CANOPY[0][0] + 0.04, CANOPY[CANOPY.length - 1][0] - 0.02];
   const rail = TUB.rail[1] - TUB.rail[0];
@@ -1432,7 +1442,12 @@ export function outside(g) {
   const dark = std(TONE.glare, { rough: 0.95 });
   const grey = std(TONE.console, { rough: 0.7 });
   const run = [CANOPY[0][0] + 0.03, 3.36];
-  box(g, TUB.wall * 2 + 0.04, SILL - TUB.floor, run[1] - run[0], lining, 0, (SILL + TUB.floor) / 2 - 0.01, (run[0] + run[1]) / 2, false);
+  // The lining is open over the well under the seat, so what lies between the seat and the pad is not a floor.
+  const hold = [PIT.rear, SEAT_AREA.shapes[0].at[1] + SEAT_AREA.shapes[0].half[1] + 0.02];
+  const tall = [SILL - TUB.floor, (SILL + TUB.floor) / 2 - 0.01];
+  box(g, TUB.wall * 2 + 0.04, tall[0], hold[0] - run[0], lining, 0, tall[1], (run[0] + hold[0]) / 2, false);
+  box(g, TUB.wall * 2 + 0.04, tall[0], run[1] - hold[1], lining, 0, tall[1], (hold[1] + run[1]) / 2, false);
+  for (const side of [-1, 1]) box(g, TUB.wall + 0.02 - PIT.half, tall[0], hold[1] - hold[0], lining, side * (TUB.wall + 0.02 + PIT.half) / 2, tall[1], (hold[0] + hold[1]) / 2, false);
   const rows = screenRows(1);
   const pts = [];
   for (let i = 0; i + 1 < rows.length; i += 1) {

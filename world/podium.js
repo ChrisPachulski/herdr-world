@@ -146,6 +146,7 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
   let idleOn = null;                                // the stores ship on show, or null
   let idleAngle = 0;
   let idleSpan = IDLE_SIZE;                         // metres to one of the stores ship's lengths
+  let idleHigh = 1;                                 // its height, in its lengths
   let board = null;                                 // its name board over the projection
   const boardHolder = new THREE.Group();
   deck.podium.group.add(boardHolder);
@@ -303,6 +304,7 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
     }
     if (!spec) return;
     const high = box().max.y - box().min.y;
+    idleHigh = high;
     idleSpan = IDLE_SIZE / Math.max(1, high);
     const y = EMIT_Y + idleSpan * (LIFT + high) + 2.4;
     const name = spec.name.toUpperCase();
@@ -670,11 +672,17 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
     },
     // Drawn after the world: on the deck into it, keeping its depth; on the stage over the
     // world dimmed. Then the glow over either.
-    // The ship on show drawn into the hall's mirror (mirror.js) as the owner's view draws it with
-    // the sheet shut, seen by `view` in a picture `pixels` high.
-    reflect(view, pixels) {
-      if (mode || !seen() || shown || !projector.current()) return;
-      drawIdle(view, pixels);
+    // The ship on show as the hall's glass reflects it (mirror.js mirrorHolograms): the scene it
+    // is drawn from, a sphere round it there, and how it is drawn, as the owner's view draws it
+    // with the sheet shut, in a picture `pixels` high. Null while none is on show over the podium.
+    hologram(pixels) {
+      if (mode || !seen() || shown || !projector.current()) return null;
+      const half = (idleSpan * (LIFT + idleHigh)) / 2;
+      return {
+        root: holo,
+        sphere: new THREE.Sphere(new THREE.Vector3(0, EMIT_Y + half, HUB_Z), Math.hypot(idleSpan * 0.75, half) + 0.5),
+        draw: (gl, view) => drawIdle(view, pixels),
+      };
     },
     render(occludeBackEdges = false) {
       if (!mode) {

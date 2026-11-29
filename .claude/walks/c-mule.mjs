@@ -8,7 +8,7 @@
 //
 //   BERTH=mule PORT=<port> UNCAP=1 node run.mjs "" c-mule.mjs <outdir>
 import { fps, closePanel, face } from './common.mjs';
-import { docked, aboard, outToDeck, pointFrom, helmWindow } from './w-mule.mjs';
+import { docked, path, PORT_AISLE, aboard, outToDeck, pointFrom, helmWindow } from './w-mule.mjs';
 import { route, until, key } from './walk.mjs';
 
 const SHIP = 'mule';
@@ -49,7 +49,7 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   const climbed = await route(page, [[0, 0, 11.7], [0, 0, 10.3]], { tol: 0.3, label: 'stair' });
   await wait(200);
   await shot('mule-2-stair-climbing');
-  const up = await route(page, [[0, 0, 9.2], [0, 0, 8.75]], { tol: 0.3, label: 'hatch' });
+  const up = await route(page, [[0, 0, 9.2], [0, 0, 8.9]], { tol: 0.3, label: 'hatch' });
   const top = await where();
   leg('climbed the stair through the hatch onto the landing', climbed.ok && up.ok && top?.zone === 'cab', { feet: top?.feet, zone: top?.zone, where: top?.where });
   await look([0.8, 4.4, 12]);
@@ -60,7 +60,7 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   await shot('mule-2-hatch-down');
 
   // The helm: the pilot's seat, the view out, the take-off and home.
-  const aisle = await route(page, [[1.0, 0, 8.8], [1.0, 0, 9.8], [1.25, 0, 10.55]], { tol: 0.3, label: 'aisle' });
+  const aisle = await path(page, PORT_AISLE, { tol: 0.3, label: 'aisle' });
   leg('walked up the port aisle beside the shaft to the pilot\'s seat', aisle.ok, { at: aisle.at });
   await press('mule-seat');
   await wait(1500);

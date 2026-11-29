@@ -991,6 +991,7 @@ export function build({ zones }) {
   const shaftSide = SHAFT.half + 0.05;
   const shaftFore = SHAFT.z1 + 0.05;
   for (const s of [-1, 1]) floor.add([[s * shaftSide, DECK, SHAFT.z0], [s * HALF, DECK, SHAFT.z0], [s * HALF, DECK, shaftFore], [s * shaftSide, DECK, shaftFore]], down, tile);
+  for (const s of [-1, 1]) floor.add([[s * shaftSide, DECK - 0.002, SHAFT.z0 - 0.05], [s * HALF, DECK - 0.002, SHAFT.z0 - 0.05], [s * HALF, DECK - 0.002, SHAFT.z0 + 0.05], [s * shaftSide, DECK - 0.002, SHAFT.z0 + 0.05]], down, tile);   // under the landing's edge, so no crack shows where the aisle's plate meets it
   floor.add([[-HALF, DECK, shaftFore], [HALF, DECK, shaftFore], [HALF, DECK, PANEL], [-HALF, DECK, PANEL]], down, tile);
   floor.add([[-HALF, DECK, PANEL], [HALF, DECK, PANEL], [chin(1, 1)[0], DECK, NOSE], [chin(-1, 1)[0], DECK, NOSE]], down, tile);
   floor.mesh(fixed, k.tread);

@@ -2,8 +2,9 @@
 // the way the owner walks it: boarding sets the owner down on the landing just inside the hatch,
 // the stair stowed (as it does on every walk-in ship), so first F lowers the stair and the owner
 // walks down it out to the deck under the nose; there F stows it and F again lowers it, then up
-// the treads and through the hatch to the landing (the hatch lever worked there), the flight deck by the port
-// aisle, the crew room, the ladder down to the load station and systems bay (the load seat and the
+// the treads and through the hatch to the landing (the hatch lever worked there), the flight deck
+// up the port aisle, back across the landing and up the starboard aisle to the co-pilot's seat,
+// the crew room, the ladder down to the load station and systems bay (the load seat and the
 // hoist, the systems seat), the ladder up again, the neck stair into the spine passage, the drop
 // trunk down into pod P1 and up again, the engine bay, and all the way forward to the pilot's
 // seat. From the seat the controls are pointed at as the owner would, T takes off, the burn,
@@ -15,6 +16,30 @@
 import { legs, rep, route, walkTo, until, key, fps, closePanel, face } from './common.mjs';
 
 const SHIP = 'mule';
+
+// A route as route() walks it, each waypoint walked to in turn, where a waypoint may give its own
+// tolerance as a fourth number: a tight one where the feet must be on the landing's 0.1 m strip,
+// or in an aisle's mouth, before the next waypoint turns them, since a stride that meets a strip's
+// edge nearly head on stops there instead of sliding along it. Also used by w-mule-hull.mjs.
+export async function path(page, points, opts = {}) {
+  for (const [i, [x, y, z, tol]] of points.entries()) {
+    const got = await walkTo(page, [x, y, z], { ...opts, tol: tol ?? opts.tol, label: `${opts.label ?? ''}#${i}` });
+    if (!got.ok) return got;
+  }
+  const r = await rep(page);
+  return { ok: true, at: r.feet, where: r.where };
+}
+// Up the port aisle from the landing to the pilot's stand: along the landing to the aisle's mouth,
+// then up it.
+export const PORT_AISLE = [[0.4, 0, 8.78, 0.1], [1.05, 0, 8.75, 0.15], [1.05, 0, 9.8], [1.2, 0, 10.55, 0.15]];
+// Out of an aisle onto the landing and a step along it inboard: walked straight across from the
+// aisle's foot, the feet drifted back up into the starboard aisle and met its inboard edge head on
+// (run 20261129-040007-c45f, stopped at x -0.85, z 8.85). The middle of the landing, where the
+// shaft's mouth opens off it forward and the crew door aft, is crossed in one straight walk between
+// those two inboard points, with no waypoint inside it to turn at.
+const OFF_PORT = [[1.0, 0, 8.75, 0.04], [0.6, 0, 8.75, 0.1]];
+const OFF_STARBOARD = [[-1.0, 0, 8.75, 0.04], [-0.6, 0, 8.75, 0.1]];
+const ACROSS_TO_STARBOARD = [[-0.6, 0, 8.75, 0.1]];
 
 // A ship berthed in this page, on this machine's bay, lending the sessions of a live space
 // (BERTH_FROM, else the first with sessions, as walk-with-berth.mjs does), so T has somewhere to fly. The same ship
@@ -217,7 +242,7 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await look([0, 3.0, 9.6]);
   await shot('mule-2-stair-down');
   await leg('up the stair to the hatch', await route(page, [[0, 0, 11.7], [0, 0, 10.3]], { tol: 0.3, label: 'stair' }), 'porch');
-  await leg('through the hatch onto the landing', await route(page, [[0, 0, 9.2], [0, 0, 8.75]], { tol: 0.3, label: 'hatch' }), 'well');
+  await leg('through the hatch onto the landing', await route(page, [[0, 0, 9.2], [0, 0, 8.9]], { tol: 0.3, label: 'hatch' }), 'well');
   await look([0, 2.0, 9.8], -0.9);
   await shot('mule-3-hatch-from-landing');
 
@@ -229,9 +254,11 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await page.waitForFunction(() => (window.herdrWorld.voyage.report().cabin?.ajar ?? 0) > 0.99, null, { timeout: 30000 }).catch(() => {});
   await leg('the hatch lever stows the stair and lowers it again', { ok: shut < 0.05 && (await ajar()) > 0.99 }, 'well');
 
-  // The flight deck by the port aisle, and the seats' view.
-  await leg('up the port aisle to the pilot\'s seat', await route(page, [[1.0, 0, 8.8], [1.0, 0, 9.8], [1.25, 0, 10.55]], { tol: 0.3, label: 'aisle' }), 'cab');
-  await leg('across behind the seats to the starboard aisle and back', await route(page, [[0, 0, 10.5], [-1.25, 0, 10.55], [-1.0, 0, 9.8], [-1.0, 0, 8.8], [0, 0, 8.75]], { tol: 0.3, label: 'cab round' }), 'well');
+  // The flight deck: up the port aisle to the pilot's stand, and since nothing is walked behind
+  // the seats, back down it, across the landing and up the starboard aisle to the co-pilot's.
+  await leg('up the port aisle to the pilot\'s seat', await path(page, PORT_AISLE, { tol: 0.3, label: 'aisle' }), 'cab');
+  await leg('back down the port aisle, across the landing and up the starboard aisle to the co-pilot\'s seat', await path(page, [[1.05, 0, 9.8], ...OFF_PORT, ...ACROSS_TO_STARBOARD, [-1.05, 0, 8.75, 0.15], [-1.05, 0, 9.8], [-1.2, 0, 10.55, 0.15]], { tol: 0.3, label: 'cab round' }), 'cab');
+  await leg('back down the starboard aisle to the landing', await path(page, [[-1.05, 0, 9.8], ...OFF_STARBOARD, [0, 0, 8.75]], { tol: 0.3, label: 'cab back' }), 'well');
   await look([0, 4.3, 11.9]);
   await shot('mule-4-landing-forward');
 
@@ -239,7 +266,7 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await leg('through the door aft into the crew room', await route(page, [[0, 0, 8.2], [0, 0, 7.4]], { tol: 0.3, label: 'door' }), 'crew');
   await look([1.0, 4.3, 7.1]);
   await shot('mule-5-crew-bunks');
-  await leg('round the galley and bunks', await route(page, [[-0.1, 0, 6.6], [0.2, 0, 6.0], [0, 0, 7.4]], { tol: 0.3, label: 'crew round' }), 'crew');
+  await leg('round the galley and bunks', await route(page, [[-0.1, 0, 6.6], [0.2, 0, 6.0], [0.05, 0, 6.3], [0, 0, 7.4]], { tol: 0.3, label: 'crew round' }), 'crew');
   await leg('to the floor hatch', await route(page, [[-0.2, 0, 7.85]], { tol: 0.25, label: 'to hole' }), 'crew');
   await look([-0.85, 3.5, 7.85], -0.8);
   await shot('mule-5-crew-hole');
@@ -250,7 +277,7 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await fps(page, 'Mule: load station and systems bay (standing)');
 
   // The load station: sit, work the hoist (pointed at from the seat), watch P2 go down and up.
-  await leg('to the load seat', await route(page, [[0, 0, 7.05]], { tol: 0.25, label: 'to load' }), 'lower');
+  await leg('to the load seat', await route(page, [[-0.2, 0, 7.85], [-0.2, 0, 7.3], [0, 0, 7.05]], { tol: 0.25, label: 'to load' }), 'lower');
   await press('mule-seat-load');
   await wait(1500);
   await leg('sat at the load seat', { ok: !!(await where())?.sitting }, 'lower');
@@ -274,7 +301,7 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await leg('sat at the systems station', { ok: !!(await where())?.sitting }, 'lower');
   await shot('mule-6-systems-seat');
   await getUp();
-  await leg('to the ladder\'s foot', await route(page, [[-0.5, 0, 7.4], [-0.85, 0, 7.5]], { tol: 0.25, label: 'to foot' }), 'lower');
+  await leg('to the ladder\'s foot', await route(page, [[-0.2, 0, 7.9], [-0.85, 0, 7.9]], { tol: 0.25, label: 'to foot' }), 'lower');
   await ctl('up the ladder to the crew room', 'mule-ladder-up', 'crew');
 
   // The spine: the neck stair, the passage, the drop trunk into P1 and back, the engine bay.
@@ -289,20 +316,16 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await ctl('down the drop trunk into pod P1', 'mule-trunk-down', 'pod');
   await look([1.65, 2.6, 0.6]);
   await shot('mule-8-pod');
-  // Round the pod by its aisle, between the troop seats and the two pallets (hold.js), aft to the
-  // back wall, forward to the end door's opening in front of the pallets, and back to the ladder.
-  await leg('round the pod', await route(page, [[1.3, 0, 1.0], [1.3, 0, 3.7], [2.3, 0, 3.75], [1.3, 0, 3.7], [1.25, 0, 2.35]], { tol: 0.3, label: 'pod round' }), 'pod');
+  await leg('round the pod', await path(page, [[1.3, 0, 1.45], [1.3, 0, 3.2], [1.65, 0, 3.65], [1.4, 0, 3.2, 0.1], [1.45, 0, 1.5], [1.25, 0, 2.35]], { tol: 0.3, label: 'pod round' }), 'pod');
   await ctl('up the drop trunk to the spine', 'mule-trunk-up', 'spine');
-  await leg('aft along the passage to the engine bay', await route(page, [[0, 0, -3], [0, 0, -7.4], [0, 0, -9.2]], { tol: 0.3, label: 'engine' }), 'engine');
+  await leg('aft along the passage to the engine bay', await route(page, [[0, 0, -3], [0, 0, -7.4], [0, 0, -9.1]], { tol: 0.3, label: 'engine' }), 'engine');
   await look([0, 5.6, -10.4]);
   await shot('mule-9-engine');
   await leg('back forward along the passage', await route(page, [[0, 0, -7.4], [0, 0, 3.5], [0, 0, 4.6]], { tol: 0.3, label: 'forward' }), 'spine');
   await leg('down the neck stair to the crew room and the landing', await route(page, [[0, 0, 5.4], [0, 0, 7.0], [0, 0, 8.2], [0, 0, 8.75]], { tol: 0.3, label: 'back' }), 'well');
 
   // The helm: the seat, the controls pointed at, the flight and home.
-  // Along the landing to the port aisle first: straight across from the middle, the line to the
-  // aisle runs over the open stair's top tread, and down the shaft.
-  await leg('up the port aisle to the pilot\'s seat', await route(page, [[1.0, 0, 8.8], [1.0, 0, 9.8], [1.25, 0, 10.55]], { tol: 0.3, label: 'aisle 2' }), 'cab');
+  await leg('up the port aisle to the pilot\'s seat', await path(page, PORT_AISLE, { tol: 0.3, label: 'aisle 2' }), 'cab');
   await press('mule-seat');
   await wait(1500);
   await leg('sat at the helm', { ok: !!(await where())?.sitting }, 'cab');
@@ -342,7 +365,7 @@ export default async ({ page, wait, shot, press, look, where }) => {
   await leg('stood up from the helm', { ok: !(await where())?.sitting }, 'cab');
 
   // Out again: back to the landing, down the stair to the deck.
-  await leg('back to the landing', await route(page, [[1.0, 0, 9.8], [1.0, 0, 8.8], [0, 0, 8.75]], { tol: 0.3, label: 'out 1' }), 'well');
+  await leg('back to the landing', await path(page, [[1.05, 0, 9.8], ...OFF_PORT, [0, 0, 8.75]], { tol: 0.3, label: 'out 1' }), 'well');
   if ((await ajar()) < 0.99) await press('mule-hatch');
   await page.waitForFunction(() => (window.herdrWorld.voyage.report().cabin?.ajar ?? 0) > 0.99, null, { timeout: 30000 }).catch(() => {});
   await leg('through the hatch out onto the stair', await route(page, [[0, 0, 10.0]], { tol: 0.3, label: 'down', where: 'porch' }), 'porch');

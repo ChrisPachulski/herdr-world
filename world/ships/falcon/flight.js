@@ -5,10 +5,13 @@
 // While the gear is half folded steam bursts out under the
 // belly round the legs (13, 14). Both follow the gear, which the hangar's flight folds and unfolds as the
 // ship lifts and lands (world/sorties.js), so they show to anyone watching the ship fly, owner
-// aboard or not; aboard, idle below also brings the drive up with the flight's own measure.
+// aboard or not; aboard, idle below also brings the drive up with the flight's own measure. For
+// the jump, seen from outside, the stern flares blue-white as every Star Wars ship's drives do
+// (lightspeed.js, jumpFlare): halos along the band and no rings, since the drive is a band.
 //
 // In the hull's coordinates (plan.js).
 import { THREE, basic, canvasTex, glow } from '../../../storyboard/rig.js';
+import { jumpFlare, lightJump } from './lightspeed.js';
 import { MID, ZC, RIM, DRIVE, LEGS, bellyAt } from './plan.js';
 
 const LIT = new THREE.Color('#BFEAFF');
@@ -123,7 +126,12 @@ export function build(g, parts, doors) {
     updateMatrixWorld(force);
   };
   light(state);
-  return { burn: state };
+  // The jump's flare: five halos along the band, the flash over the saucer's middle.
+  const drive = [-1, -0.5, 0, 0.5, 1].map((k) => {
+    const a = Math.PI + k * DRIVE.half * 0.9;
+    return [RIM * Math.sin(a), MID, ZC + RIM * Math.cos(a), 1.1, false];
+  });
+  return { burn: state, jump: jumpFlare(g, { engines: drive, centre: [0, MID + 0.6, ZC], span: 19 }) };
 }
 
 // The ramp swings shut as the gear folds and follows the latest door request once the gear is down.
@@ -162,10 +170,12 @@ function light(state) {
   }
 }
 
-// The hangar flight spools the stern drive before the landing gear moves.
-export function burn(parts, strength) {
+// The hangar flight spools the stern drive before the landing gear moves, and flares it for the
+// jump (world/sorties.js hands on what it is doing, `state`, and how far through that it is).
+export function burn(parts, strength, state, progress) {
   parts.burn.exterior = Math.min(1, Math.max(0, strength));
   light(parts.burn);
+  lightJump(parts.jump, state, progress);
 }
 
 export function requestRamp(ajar, parts) {

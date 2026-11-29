@@ -234,7 +234,7 @@ test("the Mule's crew room and lower bay keep to their triangles, lights and dra
 test("the Mule's crew room is walked from its door past the drawers to the ladder hole and the stair aft", () => {
   assert.deepEqual(missedJoins([
     ['door to ladder hole', plan, FLOOR.crew, [0, 8.3], [-0.3, 7.85]],
-    ['door past the drawers to the stair', plan, FLOOR.crew, [0.2, 8.3], [0.2, 5.75]],
+    ['door past the drawers to the stair', plan, FLOOR.crew, [0.0, 8.3], [0.0, 5.75]],
   ]), []);
 });
 
@@ -445,10 +445,7 @@ for (const ajar of [0, 1]) {
   const drawn = drawnAboard(ajar);
   const points = footing(ajar);
 
-  // TODO(verify pass 2026-11-22): both probes find real gaps in the built ship, listed in the
-  // verifier's return (a floor not drawn under the shaft walls, tread plate and rollers off the
-  // plan's height, props within 15 cm of the eye). `todo` keeps them run and reported until fixed.
-  test(`with the Mule's hatch ${state}, a drawn floor lies within 5 cm under every 10 cm of floor the plan walks`, { todo: 'the probe finds gaps: see the verifier return' }, () => {
+  test(`with the Mule's hatch ${state}, a drawn floor lies within 5 cm under every 10 cm of floor the plan walks`, () => {
     assert.ok(points.length > 1000, `${points.length} points`);
     assert.ok(points.filter((point) => point.reached).length > 0.9 * points.length, 'nearly all of it is walked to');
     const missed = [];
@@ -459,7 +456,7 @@ for (const ajar of [0, 1]) {
     assert.deepEqual(missed, []);
   });
 
-  test(`with the Mule's hatch ${state}, walking at every wall and jamb keeps the eye past the near plane and the feet on drawn floor`, { todo: 'the probe finds gaps: see the verifier return' }, () => {
+  test(`with the Mule's hatch ${state}, walking at every wall and jamb keeps the eye past the near plane and the feet on drawn floor`, () => {
     const tight = [];
     const through = [];
     for (const point of points) {

@@ -45,8 +45,8 @@ const WALK = 5.5;                                   // metres a second on foot i
 const STROLL = 5.5;                                 // metres a second on foot before a ship's doors: the room's own pace, so the step aboard keeps it
 const TALL = 1.7;                                   // eye height on foot inside a room
 const TURN = 1.8;                                   // radians a second for Q and E
-const SWING = 1.6;                                  // seconds for a pair of doors to swing fully open or shut
-const NEAR_DOORS = 2.8;                             // metres from the doorway at which walking up to it opens the doors
+const SWING = 1.6;                                  // seconds for a pair of doors to swing fully open or shut, unless the plan's threshold says (swing)
+const NEAR_DOORS = 2.8;                             // metres from the doorway at which walking up to it opens the doors, unless the plan's threshold says (near)
 const NEAR_PORCH = 4.2;                             // the same from outside: the first step toward them from where the owner is set down
 const PASS = 0.6;                                   // how far open the doors must be for the feet to go through
 const FAR_DOORS = 7;                                // metres from it at which they swing shut again behind the owner
@@ -66,9 +66,40 @@ const LURCH = { side: 0.16, drop: 0.07, roll: 0.07, lasts: 1.6, land: 0.6 };
 const BLEND = 2.5;                                  // metres in from a doorway over which a room grown from its hull comes to its own measure
 const STILL = 1.4;                                  // seconds of standing still on a pad that work it
 const GO = 1.2;                                     // seconds a lift or a ladder takes, when its control does not say
+const HELM = 2 * BOARD;                             // seconds of the dip to the helm (N or H aboard): dark and clear again as quick as boarding
 const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'];
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const smooth = (p) => p * p * (3 - 2 * p);
+
+// The keys that take the owner aboard straight to the helm (voyage.js): N, as on the deck it goes
+// to whoever needs them, and H. Shift N is a new space, and a key held with Cmd, Ctrl or Alt is the browser's.
+export const helmKey = (event) => !event.metaKey && !event.ctrlKey && !event.altKey && (event.code === 'KeyH' || (event.code === 'KeyN' && !event.shiftKey));
+
+// What such a press comes to at a given moment: 'go' to the helm now; 'wait' while something that
+// ends of itself puts it off (`held`: the fade of boarding, a beam, a lift, a ladder or the dip to
+// the helm, the view out watching the ship leave), for up to HELD seconds after the press (`age`),
+// and then go; 'drop' where it is not done at all (`open` false: out of the ship or on the way
+// out, a window open, the view outside, the TARDIS's room gone out to the vortex), at the helm
+// already (`there`), or once the press is older than that, when going would come as a surprise.
+export const HELD = 8;
+export function helmCall({ open, there, held, age = 0 }) {
+  if (!open || there) return 'drop';
+  if (held) return age <= HELD ? 'wait' : 'drop';
+  return 'go';
+}
+
+// Where the owner is put to work a ship with a room: the helm's seat, the one it is flown from,
+// and the spot beside it, facing it; or, for a ship flown from anywhere in its room (the TARDIS),
+// no seat and where its first room starts, by the console. N and H aboard go there.
+export function workAt(interior) {
+  const seat = (interior.controls ?? []).find((control) => control.act === 'sit' && control.seat?.helm)?.seat ?? null;
+  if (!seat?.stand) {
+    const { spawn } = interior.plan.areas[0];
+    return { seat, at: spawn.at, facing: spawn.facing };
+  }
+  const [x, , z] = seat.stand;
+  return { seat, at: seat.stand, facing: Math.atan2(-(seat.look[0] - x), -(seat.look[2] - z)) };
+}
 
 function release(group) {
   group.traverse((child) => {
@@ -397,7 +428,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const toward = ship.where === 'porch' ? Math.cos(feet.yaw - outShip()) : -Math.cos(feet.yaw - outRoom());  // 1 when facing the doors square on
     // The doors stay shut in flight, and in orbit for a ship that keeps its way in shut out there.
     const still = drive.phase === 'docked' || (drive.phase === 'orbit' && !windowed());
-    const near = far < (ship.where === 'porch' ? NEAR_PORCH : NEAR_DOORS) && toward > 0.45 && still && (ship.where === 'porch' || atDoorway(feet.y));
+    const near = far < (ship.where === 'porch' ? NEAR_PORCH : plan.threshold.near ?? NEAR_DOORS) && toward > 0.45 && still && (ship.where === 'porch' || atDoorway(feet.y));
     if (near && !ship.nearDoors) ship.doorsWanted = 1;
     ship.nearDoors = near;
     if (!still) ship.doorsWanted = 0;
@@ -408,7 +439,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const motion = ship.doorsWanted || (occupied && !shutterClear()) ? 1 : occupied ? 0 : -1;
     drive.ajar = lock
       ? lock.advance(dt, ship.room.parts, { feet, where: ship.where, still, requested: !!ship.doorsWanted })
-      : Math.min(1, Math.max(0, drive.ajar + motion * (dt / SWING)));
+      : Math.min(1, Math.max(0, drive.ajar + motion * (dt / (plan.threshold.swing ?? SWING))));
     if (drive.ajar !== was || ship.doorsShown !== drive.ajar) swing();
   }
 
@@ -785,16 +816,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     return (ship?.spec.interior?.controls ?? []).find((control) => control.act === 'sit' && control.seat?.helm)?.seat ?? null;
   }
 
-  // Where the owner stands to work the ship: beside the helm, facing it, or where its first room
-  // starts for a ship with none.
   function workSpot() {
-    const seat = helmSeat();
-    if (!seat?.stand) {
-      const { spawn } = ship.spec.interior.plan.areas[0];
-      return { at: spawn.at, facing: spawn.facing };
-    }
-    const [x, , z] = seat.stand;
-    return { at: seat.stand, facing: Math.atan2(-(seat.look[0] - x), -(seat.look[2] - z)) };
+    return workAt(ship.spec.interior);
   }
 
   function goInside() {
@@ -1280,10 +1303,14 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (seat && ship.sitting?.seat === seat) return false;
       if (ship.sitting) rise(true);                 // up from another seat, without its ladder or canopy
       const { at, facing } = workSpot();
-      return goBy({ at, facing, sit: seat, how: 'dip', inside: true, done });
+      return goBy({ at, facing, sit: seat, how: 'dip', seconds: HELM, inside: true, done });
     },
     // Whether the owner is on the way somewhere in the room, carried by a lift, a ladder or toHelm.
     carried: () => !!ship?.going,
+    // Whether a beam is under way, to the room or back to the hangar.
+    beaming: () => !!ship?.beaming,
+    // Whether the owner is on the way out of the ship.
+    leaving: () => mode === 'leaving',
     // Work a control by its id, as a click on it would.
     press(id) {
       const entry = ship?.room?.controls.find((item) => item.control.id === id);

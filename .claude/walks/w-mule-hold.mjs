@@ -15,6 +15,10 @@ export default async ({ page, wait, shot, where, stand, press }) => {
   await wait(2000);
   await page.click('#enter-go').catch(() => {});
   await wait(800);
+  // Aboard first: stand() puts the feet in a room only once the owner is in the ship.
+  console.log('drop', await page.evaluate((id) => window.herdrWorld.voyage.drop(id, 'spine'), SHIP));
+  await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin?.zone === 'spine', null, { timeout: 150000 });
+  await wait(1500);
   const legs = [];
   const leg = (label, ok, info = {}) => {
     legs.push({ label, ok });
@@ -55,12 +59,15 @@ export default async ({ page, wait, shot, where, stand, press }) => {
   const z = (await where())?.zone;
   leg('down the trunk into pod P1', !!down && z === 'pod', { zone: z });
   await view('pod-aft', 1.65, 3.7, 0, 0);
-  await view('pod-fore', 1.65, 0.9, Math.PI, 0);
-  await view('pod-door', 1.65, 1.2, Math.PI, 0.0);
-  await view('pod-seats', 2.4, 2.4, Math.PI / 2, 0.05);
-  await view('pod-racks', 1.1, 2.4, -Math.PI / 2, 0.1);
-  await view('pod-ladder', 2.0, 2.35, -Math.PI / 2, 0.5);
-  await view('pod-up', 1.6, 2.5, 0, 0.9);
+  // The pod's floor is the aisle between the troop seats and the pallets now: the views that stood
+  // off it (aft of the aisle, among the pallets, at the ladder's foot) stand at the nearest point of
+  // it, facing as they did.
+  await view('pod-fore', 1.45, 1.35, Math.PI, 0);
+  await view('pod-door', 1.45, 1.8, Math.PI, 0.0);
+  await view('pod-seats', 1.45, 2.4, Math.PI / 2, 0.05);
+  await view('pod-racks', 1.2, 2.4, -Math.PI / 2, 0.1);
+  await view('pod-ladder', 1.45, 2.35, -Math.PI / 2, 0.5);
+  await view('pod-up', 1.45, 2.5, 0, 0.9);
 
   const inEng = await stand('engine');
   await wait(2500);
@@ -69,7 +76,7 @@ export default async ({ page, wait, shot, where, stand, press }) => {
   await view('engine-pump', 0.7, -8.4, 0.6, -0.1);
   await view('engine-left', -0.7, -9.2, Math.PI / 2, 0);
   await view('engine-right', 0.7, -9.2, -Math.PI / 2, 0);
-  await view('engine-back', 0, -10.2, Math.PI, 0);
+  await view('engine-back', 0, -9.15, Math.PI, 0);                  // the bay's floor ends at z -9.2 now
   await view('engine-up', 0, -8.8, 0, 0.7);
   const bad = legs.filter((one) => !one.ok);
   console.log(bad.length ? `WALK FAILED: ${bad.map((one) => one.label).join('; ')}` : `WALK PASSED (${legs.length} legs)`);

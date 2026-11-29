@@ -557,6 +557,26 @@ function riser(r, h, n = Math.round(r * 5)) {
   return new THREE.MeshStandardMaterial({ map, emissiveMap: glowMap, emissive: '#FFFFFF', emissiveIntensity: 1.4, roughness: 0.5, metalness: 0.55, envMap: SHINE, envMapIntensity: 0.8 });
 }
 
+// Geometries of positions and normals (and their indices) joined into one.
+function joined(parts) {
+  const position = [];
+  const normal = [];
+  const index = [];
+  let base = 0;
+  for (const part of parts) {
+    position.push(...part.attributes.position.array);
+    normal.push(...part.attributes.normal.array);
+    for (const i of part.index.array) index.push(base + i);
+    base += part.attributes.position.count;
+    part.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  out.setIndex(index);
+  return out;
+}
+
 function buildPodium(scene) {
   const g = new THREE.Group();
   g.position.set(0, 0, CZ);
@@ -639,6 +659,7 @@ function buildPodium(scene) {
   const lensLit = basic('#F4FCFF', { fog: false });
   const bezel = basic('#8FD6FF', { fog: false });
   const beamMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const shafts = [];
   for (let i = 0; i < 8; i += 1) {
     const a = ((i + 0.5) / 8) * TAU;
     const head = new THREE.Vector3(Math.sin(a) * EMITTER_R, 0.95, Math.cos(a) * EMITTER_R);
@@ -652,12 +673,16 @@ function buildPodium(scene) {
     lens.position.copy(head).setY(0.946);
     g.add(lens);
     const length = head.distanceTo(aim);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.22, length, 16, 1, true), beamMat);
-    beam.position.copy(head).lerp(aim, 0.5);
-    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim.clone().sub(head).normalize());
-    beam.renderOrder = 3;
-    g.add(beam);
+    const shaft = new THREE.CylinderGeometry(0.55, 0.22, length, 16, 1, true);
+    shaft.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim.clone().sub(head).normalize()));
+    shaft.translate(...head.clone().lerp(aim, 0.5).toArray());
+    shafts.push(shaft);
   }
+  // The eight beams as one mesh: light that writes no depth, which the gallery's glass draws into
+  // its reflection itself (mirror.js mirrorHolograms), in one draw.
+  const beams = new THREE.Mesh(joined(shafts), beamMat);
+  beams.renderOrder = 3;
+  g.add(beams);
   const wash = new THREE.PointLight(T.holo, 14, 12, 1.8);
   wash.position.set(0, 1.5, 0);
   g.add(wash);
@@ -671,7 +696,7 @@ function buildPodium(scene) {
   spot.target.position.set(0, 0, 0);
   g.add(spot, spot.target);
   shaft(g, 12.5, 10.2, HALO.y - 1, 0.2, '#9CC8F0');
-  return { group: g, lens, pool, spot };
+  return { group: g, lens, pool, spot, beams };
 }
 
 // The terrace round the hall, 7 m up, from just in front of the terrace tier to the wall: its
@@ -903,17 +928,18 @@ function buildTerrace(plan, wedges) {
     // The threshold at the top, lit, and the landing plate it meets.
     box(holder, 0.25, 0.03, half * 2, basic(accent, { fog: false }), run - 0.15, RISE + 0.03, 0, false);
     g.add(holder);
-    // The floor before its foot: the bay's name and the way up.
+    // The floor before its foot: the way up. The bay's name stands upright over its wedge (fleet.js).
     const [mx, mz] = at(ramp.phi, ramp.from - 2);
-    const mark = floorWords(g, `↑  ${(wedge?.name ?? 'TERRACE').toUpperCase()}  TERRACE`, 6.2, 0.85, accent, mx, 0.04, mz, ramp.phi + Math.PI);
+    const mark = floorWords(g, '↑  TERRACE', 4.4, 0.85, accent, mx, 0.04, mz, ramp.phi + Math.PI);
     mark.material.opacity = 0.9;
   }
-  // Each machine's wedge: a lit line at the plaza's edge, and a tow path from the podium's ring to it.
+  // Each machine's wedge: a lit line at the plaza's edge, and a tow path from the podium's ring to
+  // it. Its name stands upright over the wedge (fleet.js), not on the floor.
   for (const wedge of wedges) {
     const tint = wedge.lit ? wedge.accent : '#6A6230';
     band(g, plan.r0 - 1.2, plan.r0 - 0.7, wedge.arc[0], wedge.arc[1], wedge.hot ? T.alert : tint, wedge.lit ? 0.75 : 0.4, 0.035).position.z = CZ;
     const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
-    const nameR = Math.max(19.6, (17.5 + plan.r0 - 2.4) / 2);   // between the ring of stores ships' names and the berths' signs
+    const nameR = Math.max(19.6, (17.5 + plan.r0 - 2.4) / 2);   // where its tow path ends: past the ring of stores ships' names, short of the berths
     const dashes = [];
     for (const off of [-1.4, 1.4]) {
       for (let r = 15; r < nameR - 1.2; r += 1.4) {
@@ -923,9 +949,6 @@ function buildTerrace(plan, wedges) {
     }
     const dash = many(g, new THREE.BoxGeometry(0.16, 0.01, 0.7), basic(tint, { opacity: 0.8, fog: false }), dashes);
     dash.renderOrder = 1;
-    const name = `›  ${wedge.name.toUpperCase()}  ›`;
-    const [cx, cz] = at(mid, nameR);
-    floorWords(g, name, 7.2, 1.0, tint, cx, 0.05, cz, mid + Math.PI / 2 + (Math.cos(mid) > 0 ? Math.PI : 0));
   }
   return g;
 }
