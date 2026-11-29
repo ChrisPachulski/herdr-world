@@ -25,7 +25,9 @@
 // probes with their depth, so the walk finds each where it stands and every point of the glass
 // shows it where a true mirror does. From inside the gallery the glass is all but clear.
 import { THREE } from '../storyboard/rig.js';
-import { patchChunks, hookMaterial, warpUniforms, lineTexture, warpTarget, finer, drawMap, WARP } from './warp.js';
+import { patchChunks, hookMaterial, ownShader, warpUniforms, lineTexture, warpTarget, finer, drawMap, WARP } from './warp.js';
+import { createGather, GATHER } from './gather.js';
+import { LEAN } from './lean.js';
 
 patchChunks();
 
@@ -36,10 +38,11 @@ export const MIRROR = {
   warp: true,                                       // the glass drawn from one picture of the hall moved into it (warp.js), taken
   warpEvery: 2,                                     // every this many frames while the eye moves (the glass reads the last one where it stood), and
   warpIdle: 4,                                      // every this many while it is still (for what moves in the hall)
-  warpLeast: 2,                                     // pixels: what would show smaller than this in the glass is left out
+  warpLeast: 2,                                     // pixels: a thing drawn by itself that would show smaller than this in the glass is left out
   warpCull: true,                                   // checks: false draws all of the hall in the pass,
   warpFull: false,                                  // true finds every point's spot by the full search (no map),
   warpLoose: false,                                 // true keeps what has no spot on the glass (shows what the pass cuts)
+  warpClear: LEAN,                                  // a hull of glass (three's transmission) is drawn clear in the pass, with its shine: no second drawing of the hall for it
   probes: 24,                                       // probes, at most, at once
   spread: 3.0,                                      // metres, at most, across one probe's points' mirror images of the eye
   close: 0.3,                                       // and at most this share of the eye's distance from the glass there (near glass, near
@@ -962,7 +965,7 @@ function skyOf(renderer, scene, background) {
   }
   return sky.target.texture;
 }
-export const warpStats = { unseen: [], cut: 0, culled: 0, drawn: 0, triangles: 0, ms: {} };
+export const warpStats = { unseen: [], cut: 0, culled: 0, drawn: 0, triangles: 0, ms: {}, gather: {} };
 // What the glass can show this frame: the hall seen through each stretch of it in view from the
 // eye's mirror image there (the probes' fields, planned but not drawn), each widened a little.
 const fields = [];
@@ -996,6 +999,65 @@ function canShow(object) {
   for (const field of fields) if (field.intersectsSphere(ball)) return true;
   return false;
 }
+// A hull of glass as the pass draws it. three shows such a material what lies behind it from a
+// second drawing of everything solid, read where the hull stands on the screen: in this pass,
+// where every point is moved, that place is not where the hull is drawn, and the second drawing
+// doubled the pass. So here it is clear glass: what the picture holds behind it shows as it is,
+// and the hull adds its shine (its reflections and its film) to it.
+const clears = new WeakMap();
+function clearOf(material) {
+  let twin = clears.get(material);
+  if (!twin) {
+    hookMaterial(material);
+    twin = material.clone();
+    twin.transmission = 0;
+    twin.color.setRGB(0, 0, 0);
+    twin.blending = THREE.AdditiveBlending;
+    twin.onBeforeCompile = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    twin.customProgramCacheKey = () => key;
+    hookMaterial(twin);
+    clears.set(material, twin);
+  }
+  twin.opacity = material.opacity;
+  twin.visible = material.visible;
+  return twin;
+}
+// The hall's still meshes, gathered for the pass (gather.js).
+export const gather = createGather({ cutOf: (object) => cutOf(object), hook: hookMaterial, own: ownShader });
+const gone = [];
+const clad = [];
+let culled = 0;
+// A thing the pass draws by itself: left out if the glass cannot show it or it cannot be moved,
+// its faces cut finer if they need it.
+function loose(object) {
+  const material = object.material;
+  if (MIRROR.warpCull && (object.isMesh || object.isLine || object.isPoints || object.isSprite) && !object.children.length && !canShow(object)) { unseen.push(object); culled += 1; if (object.frustumCulled) turned.push(object); return; }
+  if (material) {
+    if (Array.isArray(material)) { for (const each of material) if (!hookMaterial(each)) { unseen.push(object); break; } }
+    else if (!hookMaterial(material)) unseen.push(object);
+    else if (MIRROR.warpClear && material.transmission > 0 && object.isMesh) { clad.push([object, material]); object.material = clearOf(material); }
+  }
+  if (object.frustumCulled) turned.push(object);
+  if (object.isMesh && !object.isSkinnedMesh && !object.isBatchedMesh && object.geometry) {
+    const made = cutOf(object);
+    if (made) swapped.push([object, object.geometry, made]);
+  }
+}
+// Down through all that is shown: each mesh either taken to be drawn gathered with the rest of
+// its root (a ship, or the hall for all that is no ship's) or drawn by itself. "order" is the
+// group order three sorts by.
+function walk(object, root, order) {
+  if (!object.visible) return;
+  if (object.isGroup) order = object.renderOrder;
+  if (root !== null && object.userData.spec) root = gather.rootOf(object);
+  if (object.material || object.isMesh || object.isLine || object.isPoints || object.isSprite) {
+    if (root === null || !gather.take(object, root, order)) loose(object);
+  }
+  const children = object.children;
+  for (let i = 0, n = children.length; i < n; i += 1) walk(children[i], root, order);
+}
+const showGathered = (mesh) => !MIRROR.warpCull || canShow(mesh);
 function drawWarp(renderer, scene, camera, from) {
   const warp = state.warp;
   const u = warpUniforms;
@@ -1011,35 +1073,33 @@ function drawWarp(renderer, scene, camera, from) {
   focal = screen.y / (2 * Math.tan(((camera.fov ?? 60) * Math.PI) / 360));
   seenThrough(eye, view, screen.x);
   const t1 = performance.now();
-  let culled = 0;
-  scene.traverse((object) => {
-    if (!object.visible) return;
-    if (MIRROR.warpCull && (object.isMesh || object.isLine || object.isPoints || object.isSprite) && !object.children.length && !canShow(object)) { unseen.push(object); culled += 1; if (object.frustumCulled) turned.push(object); return; }
-    if (object.material) {
-      for (const material of [].concat(object.material)) {
-        if (!hookMaterial(material)) { unseen.push(object); break; }
-      }
-    }
-    if (object.frustumCulled) turned.push(object);
-    if (object.isMesh && !object.isSkinnedMesh && !object.isBatchedMesh && object.geometry) {
-      const made = cutOf(object);
-      if (made) swapped.push([object, object.geometry, made]);
-    }
-  });
+  const units = state.holograms().filter((unit) => unit?.root);
+  for (const unit of units) unit.root.traverse((object) => { if (object.material) for (const material of [].concat(object.material)) hookMaterial(material); });
+  const solid = units.filter((unit) => unit.solid).reduce((set, unit) => solidOf(unit.root, set), new Set());
+  const hidden = state.hide.filter((group) => group.visible);
+  for (const group of hidden) group.visible = false;
+  culled = 0;
+  gone.length = 0;
+  clad.length = 0;
+  gather.begin(solid);                              // the holograms' solid materials are changed one by one below: each keeps its own draw
+  walk(scene, GATHER.on ? gather.rootOf(scene) : null, 0);
+  gather.settle(showGathered, loose, gone);
   warpStats.culled = culled;
+  warpStats.gather = { ...gather.stats };
   warpStats.unseen = unseen.filter((object) => object.material && ![].concat(object.material).every((material) => hookMaterial(material))).map((object) => [].concat(object.material).map((material) => material.name || material.type).join('+') + ':' + (object.name || object.parent?.name || ''));
   warpStats.cut = swapped.length;
   for (const [object, , made] of swapped) object.geometry = made;
   const t2 = performance.now();
-  const units = state.holograms().filter((unit) => unit?.root);
-  for (const unit of units) unit.root.traverse((object) => { if (object.material) for (const material of [].concat(object.material)) hookMaterial(material); });
-  const solid = [...units.filter((unit) => unit.solid).reduce((set, unit) => solidOf(unit.root, set), new Set())];
-  const light = solid.map((material) => [material, material.depthWrite]);
+  const light = [...solid].map((material) => [material, material.depthWrite]);
   for (const [material] of light) material.depthWrite = true;
   for (const object of turned) object.frustumCulled = false;
   for (const object of unseen) object.visible = false;
-  const hidden = state.hide.filter((group) => group.visible);
-  for (const group of hidden) group.visible = false;
+  for (const object of gone) object.visible = false;
+  scene.add(gather.group);
+  // The shadows wait for the owner's own view: drawn here they would be cast by what this pass shows.
+  const shadows = renderer.shadowMap;
+  const shadowsDue = !!shadows?.needsUpdate;
+  if (shadowsDue) shadows.needsUpdate = false;
   const background = scene.background;
   scene.background = null;
   const before = renderer.getRenderTarget();
@@ -1077,6 +1137,10 @@ function drawWarp(renderer, scene, camera, from) {
   renderer.setRenderTarget(before);
   renderer.xr.enabled = xr;
   scene.background = background;
+  if (shadowsDue) shadows.needsUpdate = true;
+  scene.remove(gather.group);
+  for (const [object, material] of clad) object.material = material;
+  for (const object of gone) object.visible = true;
   for (const group of hidden) group.visible = true;
   for (const object of unseen) object.visible = true;
   for (const object of turned) object.frustumCulled = true;
