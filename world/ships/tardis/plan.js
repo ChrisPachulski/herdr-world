@@ -209,19 +209,18 @@ const fieldY = (x, z) => {
 // own coordinates is the same point in the room once THRESHOLD.room minus THRESHOLD.ship is
 // added, grown by GROW. The opening is `half` either side of the middle and `high` above the sill,
 // in the box's metres; the box's middle lands on the room's x = 0.
-// Only the right-hand door opens, as in the series (frames 04 and 12): the left one, with the
-// notice on it, stays shut. So the doorway is the right door's half of the front, its middle
-// DOOR_X to the right of the box's middle seen from outside (+x), and `half` is that door's width
-// over two. `hollow` is the room seen behind it from outside, kept inside the box's walls.
-export const DOOR_X = 0.26 * SIZE;                  // the middle of the right door's opening, from the middle of the face
+// Both doors open, so the owner walks through the whole front between the posts, not the one
+// door's half of it the series shows (frames 04 and 12): the doorway's middle is the box's middle,
+// and `half` is one door's width. `hollow` is the room seen behind it from outside, kept inside
+// the box's walls.
 export const DOORS_Z = 6.0;                         // the plane the doors close in, inside
 export const THRESHOLD = {
-  ship: [DOOR_X, 0.24, 1.2],
-  room: [DOOR_X * GROW, LANDING, DOORS_Z],
-  half: 0.26 * SIZE,
+  ship: [0, 0.24, 1.2],
+  room: [0, LANDING, DOORS_Z],
+  half: 0.52 * SIZE,
   high: 3.76,
   scale: GROW,
-  hollow: { wide: 2 * (0.55 * SIZE - DOOR_X), high: 4.06, deep: 2.26 },
+  hollow: { wide: 2 * 0.55 * SIZE, high: 4.06, deep: 2.26 },
   near: 5.0,                                        // walking up from the platform toward the doors opens them,
   swing: 0.9,                                       // and quickly: at a walk they stand open before the feet reach them
 };
@@ -234,8 +233,8 @@ const DOOR_HALF = IN(THRESHOLD.half - 0.42);        // half the doorway's floor 
 // facing the doors; the floor round the box (the hangar deck and the plinth); the box's
 // footprint, which cannot be walked through; and how far away walking gets the owner out.
 export const PORCH = {
-  stand: [DOOR_X, 1.7, 5.6],
-  look: [DOOR_X, 3.0, 0],
+  stand: [0, 1.7, 5.6],
+  look: [0, 3.0, 0],
   floor: (x, z) => (Math.abs(x) < 1.44 && Math.abs(z) < 1.44 ? 0.24 : Math.abs(x) < 1.5 && Math.abs(z) < 1.5 ? 0.1 : 0),
   body: { half: [1.5, 1.5] },
   away: 10,
@@ -416,14 +415,14 @@ export const AREAS = [
         [RAMP_HALF, HEAD + 0.55], [-RAMP_HALF, HEAD + 0.55], [-RAMP_HALF, FOOT],
       ], floor: (x, z) => rampY(z) },
       { kind: 'rect', at: [0, (HEAD + 0.3 + DOORS_Z - 0.25) / 2], half: [LAND - 0.3, (DOORS_Z - 0.25 - HEAD - 0.3) / 2], y: LANDING },
-      // The doorway's own floor: only the right door's half of the opening, and a little inside
+      // The doorway's own floor: the opening between both doors' hinges, a little inside
       // what the porch lets the feet through outside (world/cabin.js: half less 0.25), so feet
       // that cross it always land where they can walk on. The landing narrows to it in a funnel,
-      // so feet that come at it a little to one side slide in rather than stop against the shut
-      // door's side.
+      // so feet that come at it a little to one side slide in rather than stop against a leaf's
+      // edge.
       { kind: 'rect', at: [THRESHOLD.room[0], (DOORS_Z - 0.25 + DOORS_Z + IN(0.55)) / 2], half: [DOOR_HALF, (IN(0.55) + 0.25) / 2], y: LANDING, door: true },
       // The funnel takes in feet that come at the doorway as much as a stride to either side of it,
-      // and stops short of the shut left leaf's inside face and of the jambs, so the eye never
+      // and stops short of the open leaves and of the jambs, so the eye never
       // comes nearer a drawn face than the camera's near plane and its margin (tardis.test.mjs).
       { kind: 'poly', points: [
         [THRESHOLD.room[0] - DOOR_HALF - IN(0.6), DOORS_Z - 0.26], [THRESHOLD.room[0] + DOOR_HALF + IN(0.6), DOORS_Z - 0.26],
@@ -450,9 +449,9 @@ export const AREAS = [
     blocks: [
       { at: [0, 0], r: 1.3 },
       { at: COAT, r: 0.42 },
-      // The right door's leaf where it stands open against the landing (box.js swing): the feet
-      // keep the eye's clearance off its face, and the doorway's floor beside it stays clear.
-      { at: [0.575, 5.745], half: [0.2, 0.42], turn: 2.963 },
+      // Both leaves where they stand open against the landing (box.js swing): the feet keep the
+      // eye's clearance off their faces, and the doorway's floor between them stays clear.
+      ...[-1, 1].map((side) => ({ at: [side * 0.575, 5.745], half: [0.23, 0.42], turn: side * 2.963 })),
       ...bench(),
       ...struts(),
     ],

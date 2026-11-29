@@ -47,11 +47,15 @@ function walkThereAndBack([start, ...on]) {
   }
 }
 
-test('the doorway is the right-hand door alone, from the middle of the face to its post', () => {
+test('the doorway is both doors, from post to post across the face', () => {
   const [x] = THRESHOLD.ship;
-  assert.ok(Math.abs(x - THRESHOLD.half) < 1e-9, 'its left edge is the middle of the face');
-  assert.ok(Math.abs(x + THRESHOLD.half - 0.52 * SIZE) < 1e-9, 'its right edge is the post');
+  assert.ok(Math.abs(x) < 1e-9, 'its middle is the middle of the face');
+  assert.ok(Math.abs(x + THRESHOLD.half - 0.52 * SIZE) < 1e-9, 'its right edge is the right post');
+  assert.ok(Math.abs(x - THRESHOLD.half + 0.52 * SIZE) < 1e-9, 'its left edge is the left post');
   assert.ok(Math.abs(THRESHOLD.room[0] - x * THRESHOLD.scale) < 1e-9, 'inside at the prop\'s size, the box\'s middle on the room\'s, so the doorway lines up');
+  // The doorway's own floor inside spans both doors' halves, to either side of the middle.
+  const doorway = PLAN.areas.find((area) => area.id === 'console').shapes.find((shape) => shape.door);
+  assert.ok(doorway.half[0] > 0.25 && Math.abs(doorway.at[0]) < 1e-9, `the floor through it is ${(2 * doorway.half[0]).toFixed(2)} m wide about the middle`);
 });
 
 // The cabin opens the doors as the owner walks up to them from THRESHOLD.near off, at 5.5 m a
@@ -62,12 +66,17 @@ test('walked up to from the platform, the doors stand all but fully open before 
   assert.ok(THRESHOLD.near / 5.5 / THRESHOLD.swing >= 0.95, `${Math.round((100 * THRESHOLD.near) / 5.5 / THRESHOLD.swing)}% of their swing by the time the feet arrive`);
 });
 
-test('only the right-hand door swings open; the left one, with the notice, stays shut', () => {
-  const g = new THREE.Group();
-  const parts = build(g);
-  swing(1, parts, null);
-  assert.ok(parts.right.rotation.y < -1, 'the right door swings in');
-  assert.equal(parts.left.rotation.y, 0);
+test('both doors swing open together, the left the mirror of the right, outside and in the room', async () => {
+  const parts = build(new THREE.Group());
+  const spec = (await import('../tardis.js')).default;
+  const inner = spec.interior.build(new THREE.Scene());
+  swing(1, parts, inner.doors);
+  for (const pair of [parts, inner.doors]) {
+    assert.ok(pair.right.rotation.y < -1, 'the right door swings in');
+    assert.ok(Math.abs(pair.left.rotation.y + pair.right.rotation.y) < 1e-9, 'the left door swings in as far, the other way');
+  }
+  swing(0, parts, inner.doors);
+  for (const pair of [parts, inner.doors]) assert.ok(pair.left.rotation.y === 0 && pair.right.rotation.y === 0, 'shut, both stand closed');
 });
 
 test('the box is lit as it flies and dull on its berth', () => {
