@@ -115,6 +115,10 @@ typed in the world goes to that pane or is refused with the reason.
   helm; aboard, from any room, a dip to dark and they are sitting there. The card and the
   latest session's window come up as on sitting down. The TARDIS, flown from anywhere in
   its console room, puts the owner by the console with its monitor listing the sessions.
+- Aboard any ship, N does the same as H (owner's call, 2026-11-28: "pressing N should
+  immediately take you to the pilot chair for work"), from any room, the porch, orbit, or
+  a flight seen through the windows; the dip to dark lasts under half a second. With a
+  window open N is still the next that needs the owner, and in the seat it does nothing.
 
 ### The session window
 

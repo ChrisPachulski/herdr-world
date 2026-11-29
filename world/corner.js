@@ -107,7 +107,7 @@ export function createCorner({ typing }) {
     made.type = 'button';
     made.className = tool.power ? 'corner-power' : '';
     made.setAttribute('aria-label', tool.name);
-    made.setAttribute('aria-keyshortcuts', tool.key.replace(/ /g, '+'));
+    made.setAttribute('aria-keyshortcuts', tool.key.split(' / ').map((key) => key.replace(/ /g, '+')).join(' '));  // 'N / H' is either key
     const tip = document.createElement('span');
     tip.className = 'corner-tip';
     tip.append(tool.name, ' ', caps(tool.key));
