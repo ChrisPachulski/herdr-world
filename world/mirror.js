@@ -25,11 +25,21 @@
 // probes with their depth, so the walk finds each where it stands and every point of the glass
 // shows it where a true mirror does. From inside the gallery the glass is all but clear.
 import { THREE } from '../storyboard/rig.js';
+import { patchChunks, hookMaterial, warpUniforms, lineTexture, warpTarget, finer, drawMap, WARP } from './warp.js';
+
+patchChunks();
 
 export const MIRROR = {
   atlas: 2048,                                      // pixels across the texture the probes are kept in
   pad: 4,                                           // pixels of margin round each probe in it
   most: 1024,                                       // pixels, at most, across one probe
+  warp: true,                                       // the glass drawn from one picture of the hall moved into it (warp.js), taken
+  warpEvery: 2,                                     // every this many frames while the eye moves (the glass reads the last one where it stood), and
+  warpIdle: 4,                                      // every this many while it is still (for what moves in the hall)
+  warpLeast: 2,                                     // pixels: what would show smaller than this in the glass is left out
+  warpCull: true,                                   // checks: false draws all of the hall in the pass,
+  warpFull: false,                                  // true finds every point's spot by the full search (no map),
+  warpLoose: false,                                 // true keeps what has no spot on the glass (shows what the pass cuts)
   probes: 24,                                       // probes, at most, at once
   spread: 3.0,                                      // metres, at most, across one probe's points' mirror images of the eye
   close: 0.3,                                       // and at most this share of the eye's distance from the glass there (near glass, near
@@ -513,6 +523,13 @@ function outerMaterial() {
         uSize: { value: new THREE.Vector2(MIRROR.atlas, MIRROR.atlas) },
         uReady: { value: 0 },
         uRaw: { value: 0 },
+        uWarp: { value: null },
+        uWarpView: { value: new THREE.Matrix4() },
+        uWarpSize: { value: new THREE.Vector2(1, 1) },
+        uWarpOn: { value: 0 },
+        uSelf: { value: 0 },
+        uSky: { value: null },
+        uSkyOn: { value: 0 },
         uF0: { value: MIRROR.f0 },
         uF90: { value: MIRROR.f90 },
         uTint: { value: new THREE.Color(...MIRROR.tint) },
@@ -522,6 +539,13 @@ function outerMaterial() {
     vertexShader: glassVertex,
     fragmentShader: `${walkGlsl}
       uniform float uRaw;
+      uniform sampler2D uWarp;
+      uniform mat4 uWarpView;
+      uniform vec2 uWarpSize;
+      uniform float uWarpOn;
+      uniform float uSelf;
+      uniform samplerCube uSky;
+      uniform float uSkyOn;
       uniform float uF0;
       uniform float uF90;
       uniform vec3 uTint;
@@ -535,9 +559,29 @@ function outerMaterial() {
         vec3 R = reflect(V, N);
         vec2 uv = vec2(0.0);
         float found = 0.0;
+        vec3 warpSeen = vec3(-1.0);
         int shownK = -1;
         float shownHidden = 0.0;
-        if (uReady > 0.5) {
+        if (uWarpOn > 0.5 && uSelf < 0.5) {
+          // The hall moved into the glass (warp.js): read where this point of the glass stood in the
+          // picture, taken this frame or a frame or two before.
+          vec4 then = uWarpView * vec4(vWorld, 1.0);
+          vec2 cell = clamp((then.xy / then.w * 0.5 + 0.5) * uWarpSize, vec2(0.0), uWarpSize - 1.0);
+          vec4 w = texelFetch(uWarp, ivec2(cell), 0);
+          found = 1.0;
+          uv = vec2(0.0);
+          shownK = 0;
+          // Where nothing of the hall was met, the sky in the reflected direction as three draws it
+          // (edges blend the two): its cube round the eye, then tone mapped and encoded.
+          if (w.a < 0.999 && uSkyOn > 0.5) {
+            vec3 sky = textureCube(uSky, R).rgb;
+            #ifdef TONE_MAPPING
+              sky = toneMapping(sky);
+            #endif
+            w.rgb += (1.0 - w.a) * sRGBTransferOETF(vec4(sky, 1.0)).rgb;
+          }
+          warpSeen = w.rgb;
+        } else if (uReady > 0.5 && uWarpOn < 0.5) {
           // This point's own mirror image of the eye: its probe is the one taken nearest it. Glass
           // no probe holds (the far side of the hall seen in a probe) shows no reflection.
           vec3 own = cameraPosition - 2.0 * dot(cameraPosition - vWorld, N) * N;
@@ -566,7 +610,7 @@ function outerMaterial() {
         float lod = spread > 256.0 ? 0.0 : clamp(0.5 * log2(max(spread, 1.0)), 0.0, 2.0);
         // The probes hold the hall as the screen shows it (tone mapped and encoded), so light that
         // adds sums there as it does on the screen: taken back to linear to be dimmed and tinted.
-        vec3 seen = textureLod(uColor, uv, lod).rgb * found;
+        vec3 seen = (warpSeen.x >= 0.0 ? warpSeen : textureLod(uColor, uv, lod).rgb) * found;
         vec3 lit = sRGBTransferEOTF(vec4(seen, 1.0)).rgb;
         float cosine = clamp(dot(-V, N), 0.0, 1.0);
         float fresnel = uF0 + (uF90 - uF0) * pow(1.0 - cosine, 5.0);
@@ -639,6 +683,7 @@ const state = {
   camera: new THREE.PerspectiveCamera(90, 1, MIRROR.near, MIRROR.far),
   holograms: () => [],                              // the holograms the glass reflects (mirrorHolograms)
   stirred: false,                                   // something in the hall moved since the probes shown (or being taken) were begun
+  warp: null,                                       // { target, line, of, fresh, frames }: the picture the glass reads, its line, when due
   // The one clipping plane, always set: far below everything but while a probe is drawn.
   cut: new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6),
 };
@@ -667,6 +712,7 @@ export function mirrorGlass({ meshes = [], line = null, top = 0, hide = [] } = {
   state.top = top;
   state.hide = hide;
   state.shown = state.shown && { ...state.shown, eye: new THREE.Vector3(1e9, 0, 0) };
+  if (state.warp) state.warp.fresh = false;
 }
 
 // The holograms the glass reflects: "list()" gives each as { root, solid, draw }, "root" what it
@@ -827,6 +873,261 @@ const eye = new THREE.Vector3();
 const view = new THREE.Matrix4();
 const facing = new THREE.Quaternion();
 const screen = new THREE.Vector2();
+
+// The glass's stretch in view this frame, in texels of its line: [first, last], or null when none
+// of it faces the eye inside the view.
+const corner = new THREE.Vector4();
+function inView(eye, view) {
+  const line = state.line;
+  const n = Math.ceil(line.length / 0.25);
+  let lo = Infinity;
+  let hi = -Infinity;
+  let left = 1;
+  let right = -1;
+  let low = 1;
+  let high = -1;
+  for (let i = 0; i <= n; i += 1) {
+    const s = (line.length * i) / n;
+    const [x, z, nx, nz] = line.at(s);
+    if ((eye.x - x) * nx + (eye.z - z) * nz <= 0.02) continue;
+    // Up close the glass runs off the screen above and below: its height level with the eye too.
+    for (const k of [Math.min(Math.max(eye.y / state.top, 0), 1), 0, 0.25, 0.5, 0.75, 1]) {
+      corner.set(x, state.top * k, z, 1).applyMatrix4(view);
+      if (corner.w <= 0.01 || Math.abs(corner.x / corner.w) > 1.05 || Math.abs(corner.y / corner.w) > 1.05) continue;
+      lo = Math.min(lo, s);
+      hi = Math.max(hi, s);
+      for (const k2 of [0, 1]) {
+        corner.set(x, state.top * k2, z, 1).applyMatrix4(view);
+        if (corner.w <= 0.01) { left = -1; right = 1; low = -1; high = 1; continue; }
+        left = Math.min(left, corner.x / corner.w);
+        right = Math.max(right, corner.x / corner.w);
+        low = Math.min(low, corner.y / corner.w);
+        high = Math.max(high, corner.y / corner.w);
+      }
+      break;
+    }
+  }
+  if (lo > hi) return null;
+  // The glass's place on the screen, a few pixels wide of it, for the pass to keep to.
+  const px = (v, size) => Math.round(Math.min(Math.max((v * 0.5 + 0.5) * size, 0), size));
+  state.glassRect = [Math.max(0, px(left, screen.x) - 8), Math.max(0, px(low, screen.y) - 8), Math.min(screen.x, px(right, screen.x) + 8), Math.min(screen.y, px(high, screen.y) + 8)];
+  return [Math.max(0, lo - WARP.margin) / WARP.texel, Math.min(line.length, hi + WARP.margin) / WARP.texel];
+}
+
+// The whole hall drawn into the glass's picture from the eye, each point moved to where the glass
+// shows it (warp.js). The glass itself shows only its dark there, the inner sheet is left out,
+// what cannot be moved is left out, and the holograms write their depth as in a probe. Mirroring
+// turns faces over, so each is drawn from its other side.
+const turned = [];
+const unseen = [];
+const swapped = [];
+// Each mesh's cut geometry for the pass (finer), made once for it: false when it needs none.
+const cuts = new WeakMap();
+const middle = new THREE.Vector3();
+function cutOf(object) {
+  // Kept per object: a geometry shared by several (one rib drawn many times) is cut for where
+  // and how large each one stands.
+  let kept = cuts.get(object);
+  if (!kept || kept[0] !== object.geometry) {
+    const at = state.line ? state.line.at(state.line.length / 2) : [0, 0];
+    middle.set(at[0], 0, at[1]);
+    // Fine near the glass, coarser far off: 2.5 m, or 4 per cent of the way from the glass's middle.
+    // Copies set by instance are cut to the finest, as where each stands is not known here.
+    const limit = object.isInstancedMesh ? () => 2.5 : (p) => Math.max(2.5, 0.04 * p.distanceTo(middle));
+    kept = [object.geometry, finer(object.geometry, object.matrixWorld, limit) || false];
+    cuts.set(object, kept);
+  }
+  return kept[1];
+}
+const sky = { target: null, camera: null, room: new THREE.Scene(), key: '' };
+function skyOf(renderer, scene, background) {
+  if (!sky.target) {
+    sky.target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false });
+    sky.camera = new THREE.CubeCamera(0.1, 10, sky.target);
+  }
+  const clear = renderer.getClearColor(new THREE.Color());
+  const turn = scene.backgroundRotation;
+  const key = [background?.isColor ? background.getHexString() : (background?.uuid ?? 'none'), background?.version, turn.x, turn.y, turn.z, scene.backgroundIntensity, scene.backgroundBlurriness, clear.getHexString(), renderer.getClearAlpha()].join(':');
+  if (key !== sky.key) {
+    sky.key = key;
+    sky.room.background = background;
+    sky.room.backgroundRotation.copy(turn);
+    sky.room.backgroundIntensity = scene.backgroundIntensity;
+    sky.room.backgroundBlurriness = scene.backgroundBlurriness;
+    // Each face cleared first, as the screen is, whatever the owner's own clearing.
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = true;
+    sky.camera.update(renderer, sky.room);
+    renderer.autoClear = autoClear;
+  }
+  return sky.target.texture;
+}
+export const warpStats = { unseen: [], cut: 0, culled: 0, drawn: 0, triangles: 0, ms: {} };
+// What the glass can show this frame: the hall seen through each stretch of it in view from the
+// eye's mirror image there (the probes' fields, planned but not drawn), each widened a little.
+const fields = [];
+const ball = new THREE.Sphere();
+function seenThrough(eyeAt, viewOf, pixels) {
+  fields.length = 0;
+  const widen = MIRROR.widen;
+  MIRROR.widen = 1.02;
+  const planned = planProbes(eyeAt, viewOf, state.line, state.top, pixels);
+  MIRROR.widen = widen;
+  for (const probe of planned) {
+    const [l, r, b, t] = probe.span;
+    const grow = 0.05 * Math.max(r - l, t - b) + 0.02;
+    const cam = probeCamera(probe.from, probe.axis ?? probe.n, [l - grow, r + grow, b - grow, t + grow], probe.near);
+    fields.push(new THREE.Frustum().setFromProjectionMatrix(cam.viewProjection));
+  }
+  return fields;
+}
+let focal = 1000;
+function canShow(object) {
+  const geometry = object.geometry;
+  if (!geometry) return true;
+  // Copies set by instance are bounded all together (three keeps their sphere on the object).
+  const owner = object.isInstancedMesh || object.isBatchedMesh ? object : geometry;
+  if (!owner.boundingSphere) owner.computeBoundingSphere();
+  if (!owner.boundingSphere) return true;
+  ball.copy(owner.boundingSphere).applyMatrix4(object.matrixWorld);
+  // The glass shows nothing larger than half again its size seen straight (the way round is
+  // never shorter than the straight one; the hollow glass enlarges at most so much near the eye).
+  if (!object.isPoints && (1.5 * ball.radius * focal) / Math.max(0.1, ball.center.distanceTo(eye)) < MIRROR.warpLeast) return false;
+  for (const field of fields) if (field.intersectsSphere(ball)) return true;
+  return false;
+}
+function drawWarp(renderer, scene, camera, from) {
+  const warp = state.warp;
+  const u = warpUniforms;
+  u.uMirrorLine.value = warp.line.texture;
+  u.uMirrorWin.value.set(from[0], from[1], warp.line.count, MIRROR.warpFull ? 1 : 0);
+  drawMap(renderer, eye);
+  const outer = state.materials.outer.uniforms;
+  turned.length = 0;
+  unseen.length = 0;
+  swapped.length = 0;
+  const t0 = performance.now();
+  renderer.getDrawingBufferSize(screen);
+  focal = screen.y / (2 * Math.tan(((camera.fov ?? 60) * Math.PI) / 360));
+  seenThrough(eye, view, screen.x);
+  const t1 = performance.now();
+  let culled = 0;
+  scene.traverse((object) => {
+    if (!object.visible) return;
+    if (MIRROR.warpCull && (object.isMesh || object.isLine || object.isPoints || object.isSprite) && !object.children.length && !canShow(object)) { unseen.push(object); culled += 1; if (object.frustumCulled) turned.push(object); return; }
+    if (object.material) {
+      for (const material of [].concat(object.material)) {
+        if (!hookMaterial(material)) { unseen.push(object); break; }
+      }
+    }
+    if (object.frustumCulled) turned.push(object);
+    if (object.isMesh && !object.isSkinnedMesh && !object.isBatchedMesh && object.geometry) {
+      const made = cutOf(object);
+      if (made) swapped.push([object, object.geometry, made]);
+    }
+  });
+  warpStats.culled = culled;
+  warpStats.unseen = unseen.filter((object) => object.material && ![].concat(object.material).every((material) => hookMaterial(material))).map((object) => [].concat(object.material).map((material) => material.name || material.type).join('+') + ':' + (object.name || object.parent?.name || ''));
+  warpStats.cut = swapped.length;
+  for (const [object, , made] of swapped) object.geometry = made;
+  const t2 = performance.now();
+  const units = state.holograms().filter((unit) => unit?.root);
+  for (const unit of units) unit.root.traverse((object) => { if (object.material) for (const material of [].concat(object.material)) hookMaterial(material); });
+  const solid = [...units.filter((unit) => unit.solid).reduce((set, unit) => solidOf(unit.root, set), new Set())];
+  const light = solid.map((material) => [material, material.depthWrite]);
+  for (const [material] of light) material.depthWrite = true;
+  for (const object of turned) object.frustumCulled = false;
+  for (const object of unseen) object.visible = false;
+  const hidden = state.hide.filter((group) => group.visible);
+  for (const group of hidden) group.visible = false;
+  const background = scene.background;
+  scene.background = null;
+  const before = renderer.getRenderTarget();
+  const xr = renderer.xr.enabled;
+  renderer.xr.enabled = false;
+  const clear = renderer.getClearColor(new THREE.Color());
+  const alpha = renderer.getClearAlpha();
+  renderer.setClearColor(0x000000, 0);
+  const rendererState = renderer.state;
+  const setMaterial = rendererState.setMaterial;
+  rendererState.setMaterial = (material, frontFaceCW) => setMaterial(material, !frontFaceCW);
+  u.uMirrorOn.value = MIRROR.warpLoose ? 2 : 1;
+  outer.uSelf.value = 1;
+  const keep = outer.uWarp.value;
+  outer.uWarp.value = null;
+  const [x0, y0, x1, y1] = state.glassRect;
+  warp.target.scissor.set(x0, y0, x1 - x0, y1 - y0);
+  warp.target.scissorTest = true;
+  renderer.setRenderTarget(warp.target);
+  renderer.clear();
+  const t3 = performance.now();
+  renderer.render(scene, camera);
+  const t4 = performance.now();
+  warpStats.ms = { plan: +(t1 - t0).toFixed(2), walk: +(t2 - t1).toFixed(2), setup: +(t3 - t2).toFixed(2), render: +(t4 - t3).toFixed(2) };
+  warpStats.drawn = renderer.info.render.calls;
+  warpStats.triangles = renderer.info.render.triangles;
+  for (const unit of units) unit.draw?.(renderer, camera);
+  outer.uWarp.value = warp.target.texture ?? keep;
+  outer.uWarpView.value.copy(view);
+  outer.uWarpSize.value.set(warp.target.width, warp.target.height);
+  outer.uSelf.value = 0;
+  u.uMirrorOn.value = 0;
+  rendererState.setMaterial = setMaterial;
+  renderer.setClearColor(clear, alpha);
+  renderer.setRenderTarget(before);
+  renderer.xr.enabled = xr;
+  scene.background = background;
+  for (const group of hidden) group.visible = true;
+  for (const object of unseen) object.visible = true;
+  for (const object of turned) object.frustumCulled = true;
+  for (const [object, geometry] of swapped) object.geometry = geometry;
+  for (const [material, write] of light) material.depthWrite = write;
+  // The sky, for where the glass shows nothing of the hall: three's own background (a cube, a colour
+  // or the clear), drawn by three into a cube round the eye, so it reads in any direction as three
+  // draws it on the screen.
+  outer.uSky.value = skyOf(renderer, scene, background);
+  outer.uSkyOn.value = 1;
+}
+
+// Each frame with MIRROR.warp: the picture drawn again every MIRROR.warpEvery frames while the eye
+// moves or turns or the hall stirs (the glass reads the last one where it stood between), every
+// MIRROR.warpIdle while all is still, and at once when the screen or the glass changes. Gives
+// whether it was drawn.
+const seenView = new THREE.Matrix4();
+function tickWarp(renderer, scene, camera) {
+  renderer.getDrawingBufferSize(screen);
+  let warp = state.warp;
+  if (!warp) warp = state.warp = { target: null, line: null, of: null };
+  if (!warp.target || warp.target.width !== screen.x || warp.target.height !== screen.y) {
+    warp.target?.dispose();
+    warp.target = warpTarget(screen.x, screen.y);
+    warp.fresh = false;
+  }
+  if (warp.of !== state.line) {
+    warp.line?.texture.dispose();
+    warp.line = lineTexture(state.line);
+    warp.of = state.line;
+    warp.fresh = false;
+  }
+  camera.updateMatrixWorld();
+  camera.getWorldPosition(eye);
+  view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const outer = state.materials.outer.uniforms;
+  outer.uWarpOn.value = 1;
+  warp.frames = (warp.frames ?? 0) + 1;
+  const still = seenView.equals(view) && !state.stirred;
+  // Drawn when due: every warpEvery frames while anything changes, every warpIdle while all is
+  // still (droids walk, holograms turn), and at once when there is none yet.
+  if (warp.fresh && warp.frames < (still ? MIRROR.warpIdle : MIRROR.warpEvery)) return false;
+  const from = inView(eye, view);
+  state.stirred = false;
+  seenView.copy(view);
+  warp.fresh = true;
+  warp.frames = 0;
+  if (!from) return false;
+  drawWarp(renderer, scene, camera, from);
+  return true;
+}
 // Each frame, before the world is drawn: plan the probes if they are due, and take the next few
 // of those being taken. "camera" is the owner's eye; "moving" that something in the hall moves.
 // Gives whether a probe was drawn.
@@ -834,6 +1135,8 @@ export function tickMirror(renderer, scene, camera, seconds, moving = false) {
   if (moving) state.stirred = true;
   if (!renderer || !state.line || !state.materials) return false;
   cutting(renderer);
+  if (MIRROR.warp) return tickWarp(renderer, scene, camera);
+  state.materials.outer.uniforms.uWarpOn.value = 0;
   if (!state.targets) {
     state.targets = [target(), target()];
     state.scratch = scratch();
