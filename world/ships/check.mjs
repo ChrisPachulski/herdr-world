@@ -54,7 +54,7 @@ function measure(root, seen = false) {
 }
 
 // What a ship's files may import besides their own folder.
-const SHARED = ['storyboard/rig.js', 'storyboard/shipkit.js', 'storyboard/looks/kit.js', 'world/ships/stock.js', 'world/floorplan.js', 'world/ships/falcon/lightspeed.js'].map((file) => path.join(here, '..', '..', file));
+const SHARED = ['storyboard/rig.js', 'storyboard/shipkit.js', 'storyboard/looks/kit.js', 'world/ships/stock.js', 'world/floorplan.js', 'world/hyperdrive.js'].map((file) => path.join(here, '..', '..', file));
 
 // The ship's file and every script in its folder, if it has one.
 async function sourcesOf(id) {
@@ -308,7 +308,7 @@ async function check(spec) {
     for (const hit of source.matchAll(/from '([^']+)'/g)) {
       const target = path.resolve(path.dirname(file), hit[1]);
       const own = target.startsWith(path.join(here, spec.id) + path.sep);
-      need(SHARED.includes(target) || own, `${named} imports only the rig, the ship kit, the looks kit, stock.js, floorplan.js, the Falcon's lightspeed and the ship's own folder (found ${hit[1]})`);
+      need(SHARED.includes(target) || own, `${named} imports only the rig, the ship kit, the looks kit, stock.js, floorplan.js, the shared hyperdrive and the ship's own folder (found ${hit[1]})`);
     }
   }
 

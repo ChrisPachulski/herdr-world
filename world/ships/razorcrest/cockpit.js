@@ -18,9 +18,9 @@
 // materials, which the entry joins into a few meshes.
 import { THREE, std, basic, canvasTex, text, fitFont, glow } from '../../../storyboard/rig.js';
 import { glyphRow } from '../../../storyboard/looks/kit.js';
-import { COCKPIT, CANOPY, LADDER, PILOT, FIT, DASH_FACE, PORT_CONSOLE as PORT, THROTTLE_BANK as BANK, STARBOARD_CONSOLE as STAR } from './plan.js';
+import { COCKPIT, CANOPY, LADDER, PILOT, FIT, DASH_FACE, PORT_CONSOLE as PORT, THROTTLE_BANK as BANK, STARBOARD_CONSOLE as STAR, HYPERDRIVE } from './plan.js';
 import { LAMPS, DISPLAY, FACE, sessionList, sessionKey, blink, hash, unit, surfaces, painted, wallPlate, bin, quad, block, cube, rod, mesh, hitBox } from './kit.js';
-import { SECONDS as JUMP, shine } from './hyperspace.js';
+import { reading, readout, word } from '../../hyperdrive.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -106,7 +106,7 @@ const AMBER = '#F0A63A';
 const RED = '#FF3A2A';
 const DIM_RED = '#3A0E0A';
 const WHITE = new THREE.Color('#FFFFFF');
-const BLUE = new THREE.Color(LAMPS.jump);
+const BLUE = new THREE.Color();                     // the light of hyperspace, as the shared hyperdrive gives it
 
 ///////////////
 // Pieces
@@ -321,8 +321,8 @@ function toggles(pen, x, y, n, gap, size, seed) {
   }
 }
 
-// A readout of amber figures behind dark glass.
-function readout(pen, x, y, w, h, words) {
+// A window of amber figures behind dark glass.
+function figures(pen, x, y, w, h, words) {
   pen.fillStyle = '#1A0806';
   pen.fillRect(x, y, w, h);
   pen.strokeStyle = '#4A4F54';
@@ -350,7 +350,7 @@ const PAINT = {
       pen.lineWidth = 3;
       pen.strokeRect(x0, h * 0.12, w * 0.15, h * 0.76);
       if (k === 2 || k === 3) {
-        readout(pen, x0 + w * 0.012, h * 0.2, w * 0.06, h * 0.22, ['0471', '12.6'][k - 2]);
+        figures(pen, x0 + w * 0.012, h * 0.2, w * 0.06, h * 0.22, ['0471', '12.6'][k - 2]);
         lampColumn(pen, x0 + w * 0.09, h * 0.24, 2, h * 0.2, h * 0.045, 20 + k);
         for (let j = 0; j < 5; j += 1) key(pen, x0 + w * (0.012 + j * 0.026), h * 0.6, w * 0.018, h * 0.16, [AMBER, '#EDEDE6', RED][j % 3], hash(30 + k * 5 + j) > 0.4);
       } else {
@@ -538,11 +538,18 @@ function face(into, cell, c, right, up, w, h, lift = 0.003) {
 // over a list of targets, and the planet as a wireframe globe in a broken ring of its range, with
 // brackets and markers round its edges. With the course set for home, the top entry reads HOME and
 // the globe's target is lit. In the jump (frame 34) it shows two perspective grids in lavender, one
-// over the other, running toward the gap between them.
+// over the other, running toward the gap between them. Along its foot runs the hyperdrive's
+// readout, which every Star Wars ship shows alike (world/hyperdrive.js).
+const READOUT = 0.24;                               // the part of the screen's height the readout takes, at its foot
 function drawNav(pen, w, h, view) {
   const ink = DISPLAY.ink;
   pen.fillStyle = DISPLAY.back;
   pen.fillRect(0, 0, w, h);
+  const band = Math.round(h * READOUT);
+  const fit = 1 - READOUT;                          // the screen's own picture, drawn smaller over the readout
+  pen.save();
+  pen.translate((w * (1 - fit)) / 2, 0);
+  pen.scale(fit, fit);
   const u = h / 100;
   pen.strokeStyle = view.jump === null ? ink : DISPLAY.grid;
   pen.fillStyle = pen.strokeStyle;
@@ -583,7 +590,7 @@ function drawNav(pen, w, h, view) {
       pen.stroke();
     }
     // The entries over the targets: the course at the top.
-    const rows = view.home ? ['HOME', 'PLOTTED'] : [view.orbit ? 'ORBIT' : 'DOCKED', 'COURSE'];
+    const rows = view.home ? ['HOME', 'PLOTTED'] : ['COURSE', 'NOT SET'];
     rows.forEach((word, i) => {
       pen.fillStyle = !i && view.home ? 'rgba(240, 166, 58, 0.5)' : 'rgba(240, 166, 58, 0.2)';
       pen.fillRect(w * 0.3, (6 + i * 11) * u, w * 0.24, 8.5 * u);
@@ -630,6 +637,8 @@ function drawNav(pen, w, h, view) {
     pen.arc(cx - r * 0.12, cy + r * 0.12, 3.4 * u, 0, TAU);
     pen.stroke();
   }
+  pen.restore();
+  readout(pen, 0, h - band, w, band, view.now);
   pen.fillStyle = 'rgba(0, 0, 0, 0.16)';
   for (let y = 0; y < h; y += 3) pen.fillRect(0, y, w, 1);
 }
@@ -1470,13 +1479,9 @@ export function build({ zones }) {
 ///////////////
 
 const GIVE = LEVER.rest + (LEVER.thrown - LEVER.rest) * 0.3;
-const MANEUVER = {
-  lift: 'Engines spooling up',
-  jump: 'In hyperspace',
-  drop: 'Dropping out of hyperspace',
-  land: 'Landing',
-  orbit: 'In orbit',
-};
+// What a flight control says while the ship is under way: what the hyperdrive is doing, in the
+// readout's own word for it (world/hyperdrive.js).
+const underway = (drive) => (drive?.phase && drive.phase !== 'docked' ? word(drive.phase).toLowerCase() : null);
 
 const rearSeatControl = ([x, z], i) => ({
   id: i ? 'cockpit-seat-starboard' : 'cockpit-seat-port',
@@ -1513,7 +1518,7 @@ export const controls = [
     act: 'depart',
     phase: 'docked',
     label: 'Throttles: take off and jump',
-    tip: (own, drive) => `Throttles: ${MANEUVER[drive?.phase]?.toLowerCase() ?? 'take off and jump'}`,
+    tip: (own, drive) => `Throttles: ${underway(drive) ?? 'take off and jump'}`,
   },
   {
     id: 'cockpit-home',
@@ -1523,8 +1528,7 @@ export const controls = [
     phase: 'orbit',
     label: 'Nav screen: set the course home',
     tip: (own, drive) => {
-      const phase = drive?.phase;
-      const message = phase === 'orbit' ? 'set the course home' : MANEUVER[phase]?.toLowerCase() ?? 'docked';
+      const message = drive?.phase === 'orbit' ? 'set the course home' : underway(drive) ?? word('docked').toLowerCase();
       return `Nav screen: ${message}`;
     },
     seconds: 0.5,
@@ -1600,10 +1604,9 @@ export function idle(t, own, drive = {}) {
   // The canopy's glass is on show only from the cockpit, and on the way up the ladder into it.
   own.panes.visible = !drive.zone || drive.zone === 'cockpit' || (drive.feet?.y ?? 0) > 1.0;
 
-  // The jump: when it began, and how far through it the ship is.
-  if (phase === 'jump' && own.jumpAt === null) own.jumpAt = t;
-  if (phase !== 'jump') own.jumpAt = null;
-  const p = own.jumpAt === null ? 0 : Math.min(1, (t - own.jumpAt) / JUMP);
+  // The hyperdrive: what it is doing, how far through the jump the ship is, and the jump's light,
+  // dimmed while this ship's tired drive falters.
+  const now = reading(own, drive, t, HYPERDRIVE);
 
   // The hyperdrive lever: given while the ship spools up or lifts, thrown to the stop as the jump
   // begins, held there through it, and eased back once the ship drops out. The two throttles creep
@@ -1627,14 +1630,14 @@ export function idle(t, own, drive = {}) {
   repaint(own.scope, sessionKey(drive), drawScope, drive);
 
   // The nav screen: the grids through the jump, else the planet and the course, HOME lit from the
-  // turn of the control until the ship is home, or a while.
+  // turn of the control until the ship is home, or a while; the hyperdrive's readout along its foot.
   if (own.homeAt !== null) {
     if (phase !== 'docked' && phase !== 'orbit') own.homeAway = true;
     if (own.homeAway ? phase === 'docked' : t - own.homeAt > 6) own.homeAt = null;
   }
   const home = own.homeAt !== null;
   const run = phase === 'jump' ? (Math.floor(t * 14) % 36) / 4 : null;
-  repaint(own.navScreen, `${home}|${phase === 'orbit'}|${run}`, drawNav, { home, orbit: phase === 'orbit', jump: run });
+  repaint(own.navScreen, `${home}|${now.key}|${run}`, drawNav, { home, jump: run, now });
 
   // Lamps: the two red lamps by the nav screen blink in turn, quicker in flight, both while a
   // session waits on the owner; the slanted lamps under the gauges as the roof row was thrown.
@@ -1647,8 +1650,8 @@ export function idle(t, own, drive = {}) {
     own.roofLamps.forEach((made, k) => made.material.color.set(own.flipped ? (k % 2 ? AMBER : '#EDEDE6') : k === 2 ? AMBER : '#4A4A44'));
   }
 
-  // Light: the jump washes the cockpit, its lamps and its panels, with the tunnel's pale blue.
-  const sky = phase === 'jump' ? shine(p) : { amount: 0, color: LAMPS.jump };
+  // Light: the jump washes the cockpit, its lamps and its panels, with the shared hyperdrive's light.
+  const sky = now.sky;
   const blue = BLUE.set(sky.color);
   const { ceiling, glow } = own.lights;
   ceiling.lamp.color.copy(ceiling.colour).lerp(blue, sky.amount * 0.47);

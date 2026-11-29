@@ -4,7 +4,7 @@
 // Coordinates and walkable limits come from plan.js. Meshes share the ship's
 // materials and the static instruments use two texture atlases.
 import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { SECONDS as JUMP, shine } from '../falcon/lightspeed.js';
+import { reading, readout } from '../../hyperdrive.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, HELM, LAYOUT } from './plan.js';
 import {
   LAMPS, DISPLAY, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit,
@@ -110,8 +110,7 @@ const DESTINATIONS = [
 const HOME_MARKER = [0.86, 0.22];
 const HOME_KEY_Y = 0.922;
 
-const PHASE = { docked: 'DOCKED', lift: 'SUBLIGHT', jump: 'HYPERSPACE', drop: 'REVERSION', orbit: 'ORBIT', land: 'LANDING', vortex: 'HYPERSPACE' };
-const BLUE = new THREE.Color('#B8D2FF');
+const SKY = new THREE.Color();                      // the light of hyperspace, as the shared hyperdrive gives it
 
 // The comms room's furniture, and the blocks that keep the feet off it: the raked desk along the
 // aft wall, the counter on the outboard wall, the flat desk on the forward wall, the seat.
@@ -665,17 +664,13 @@ function drawGalaxy(pen, w, h, view) {
   scan(pen, w, h);
 }
 
-// The sessions, as the pilot's inboard screen lists them: across its top what the ship is doing;
-// each session in its state's colour, whoever needs the owner first.
+// The sessions, as the pilot's inboard screen lists them: across its top the hyperdrive's readout,
+// which every Star Wars ship shows alike (world/hyperdrive.js), where the pilot reads it from the
+// seat; under it each session in its state's colour, whoever needs the owner first.
 function drawSessions(pen, w, h, view) {
-  const jump = view.phase === 'jump' || view.phase === 'vortex';
   glass(pen, w, h);
-  const bh = h * 0.2;
-  pen.fillStyle = jump ? 'rgba(170, 205, 255, 0.3)' : 'rgba(79, 168, 255, 0.18)';
-  pen.fillRect(0, 0, w, bh);
-  text(pen, 'SESSIONS', w * 0.04, bh * 0.72, { font: fitFont(pen, 'SESSIONS', w * 0.42, Math.round(bh * 0.6), FACE, 700, 1), color: DISPLAY.ink, track: '1px' });
-  const word = PHASE[view.phase] ?? 'DOCKED';
-  text(pen, word, w * 0.96, bh * 0.72, { font: fitFont(pen, word, w * 0.48, Math.round(bh * 0.6), FACE, 700, 1), color: jump ? '#E2EEFF' : DISPLAY.amber, align: 'right', track: '1px' });
+  const bh = h * 0.22;
+  readout(pen, 0, 0, w, bh, view.now);
   const list = ranked(view.sessions);
   const [x0, room, top] = [w * 0.06, w * 0.88, bh + h * 0.04];
   if (view.empty) {
@@ -702,30 +697,9 @@ function drawSessions(pen, w, h, view) {
   scan(pen, w, h);
 }
 
-// The co-pilot's flight display: what the ship is doing, large, an attitude line and the engines'
-// levels.
+// The co-pilot's flight display: the same readout, the whole screen its own.
 function drawFlight(pen, w, h, view) {
-  const flying = view.phase !== 'docked';
-  const jump = view.phase === 'jump' || view.phase === 'vortex';
-  glass(pen, w, h);
-  const word = PHASE[view.phase] ?? 'DOCKED';
-  text(pen, 'FLIGHT', w * 0.05, h * 0.18, { font: fitFont(pen, 'FLIGHT', w * 0.4, Math.round(h * 0.13), FACE, 700, 1), color: DISPLAY.ink, track: '1px' });
-  text(pen, word, w * 0.05, h * 0.46, { font: fitFont(pen, word, w * 0.56, Math.round(h * 0.22), FACE, 700, 1), color: jump ? '#E2EEFF' : DISPLAY.amber, track: '1px' });
-  const [ax, ay, r] = [w * 0.8, h * 0.36, h * 0.24];
-  pen.strokeStyle = 'rgba(120, 210, 255, 0.9)';
-  pen.lineWidth = Math.max(1.5, w * 0.008);
-  pen.beginPath();
-  pen.arc(ax, ay, r, 0, TAU);
-  pen.moveTo(ax - r, ay + (flying ? r * 0.15 : 0));
-  pen.lineTo(ax + r, ay - (flying ? r * 0.15 : 0));
-  pen.stroke();
-  for (let i = 0; i < 6; i += 1) {
-    const level = flying ? 0.75 + 0.2 * hash(i + 3) : 0.15 + 0.15 * hash(i + 3);
-    pen.fillStyle = 'rgba(70, 150, 230, 0.25)';
-    pen.fillRect(w * (0.06 + i * 0.1), h * 0.62, w * 0.07, h * 0.3);
-    pen.fillStyle = level > 0.85 ? '#FFB347' : '#5FC2FF';
-    pen.fillRect(w * (0.06 + i * 0.1), h * (0.92 - 0.3 * level), w * 0.07, h * 0.3 * level);
-  }
+  readout(pen, 0, 0, w, h, view.now);
   scan(pen, w, h);
 }
 
@@ -1330,7 +1304,7 @@ function buildConsoles(b, g, pl, zone, sheets) {
     pod(run, 0.24, 0.29, 'grid', 0.2);
     paste(g, sheets.glow, 'keys2', onTop(run, 0.25, 0.39), run.t, run.n, 0.34, 0.08);
   }
-  const view = { phase: 'docked', sessions: [], empty: false };
+  const view = { now: { phase: 'docked' }, sessions: [], empty: false };
   const sessionsAt = pod(front, xAt(0.78), 0.39);
   const display = part(zone, 'ebonhawk-display', ...sessionsAt);
   const sessions = face(display, 0.39, 0.27, (pen, w, h) => drawSessions(pen, w, h, view), [0, 0, 0], front.t, rakeUp(front));
@@ -1623,7 +1597,7 @@ export function build({ zones }) {
     panes, shades,
     levers: fitted.levers,
     sessions: { mesh: fitted.sessions, shown: '' },
-    flight: { mesh: fitted.flight, shown: 'docked' },
+    flight: { mesh: fitted.flight, shown: '' },
     galaxy: { mesh: bank.galaxy, shown: 'away' },
     views: { sessions: fitted.view, galaxy: bank.view },
     lamps,
@@ -1706,10 +1680,8 @@ export function idle(t, own, drive = {}) {
   for (const pane of own.panes) pane.visible = !away;
   for (const shade of own.shades) shade.visible = away;
 
-  // The jump: when it began, and how far through it the ship is.
-  if (phase === 'jump' && own.jumpAt === null) own.jumpAt = t;
-  if (phase !== 'jump') own.jumpAt = null;
-  const p = own.jumpAt === null ? 0 : Math.min(1, (t - own.jumpAt) / JUMP);
+  // The hyperdrive: what it is doing, how far through the jump the ship is, and the jump's light.
+  const now = reading(own, drive, t);
 
   // The hyperdrive levers: given while the ship spools up or lifts, thrown to the stop as the jump
   // begins, held there until it drops out, and eased back to rest after.
@@ -1733,14 +1705,14 @@ export function idle(t, own, drive = {}) {
   const chartKey = chart.home ? 'home' : 'away';
   repaint(own.galaxy, chart.selected === 1 ? chartKey : `${chartKey}:${chart.selected}`, drawGalaxy, chart);
 
-  // The sessions display when the sessions or the phase change, the flight display when the phase
-  // does.
+  // The sessions display and the co-pilot's flight display, drawn again when the sessions change
+  // or the hyperdrive's readout would be drawn differently.
   const view = own.views.sessions;
-  view.phase = phase;
+  view.now = now;
   view.sessions = drive.sessions ?? [];
   view.empty = !!drive.empty;
-  repaint(own.sessions, `${phase}|${sessionKey(drive)}`, drawSessions, view);
-  repaint(own.flight, phase, drawFlight, view);
+  repaint(own.sessions, `${now.key}|${sessionKey(drive)}`, drawSessions, view);
+  repaint(own.flight, now.key, drawFlight, view);
 
   // Lamps: two sets blinking in turn, quicker in flight; the master caution blinking while a
   // session waits on the owner.
@@ -1749,11 +1721,11 @@ export function idle(t, own, drive = {}) {
   own.lamps.blinkB.color.set(beat ? '#2E2410' : '#E8A33A');
   own.lamps.caution.color.set(blink(t, !!drive.cloister) ? '#FF2A1A' : drive.cloister ? '#5A120C' : '#3A0E0A');
 
-  // Light: the jump washes the cockpit with the tunnel's blue-white; the screens' blue glows a
-  // little brighter in flight.
-  const sky = phase === 'jump' ? shine(p) : { amount: 0, color: '#B8D2FF' };
+  // Light: the jump washes the cockpit with the shared hyperdrive's light; the screens' blue glows
+  // a little brighter in flight.
+  const sky = now.sky;
   const { seat, wash } = own.lights;
-  seat.lamp.color.copy(seat.colour).lerp(BLUE.set(sky.color), sky.amount);
+  seat.lamp.color.copy(seat.colour).lerp(SKY.set(sky.color), sky.amount);
   seat.lamp.intensity = seat.power * (1 + 1.2 * sky.amount);
   wash.lamp.intensity = wash.power * (1 + 0.5 * flight);
 }

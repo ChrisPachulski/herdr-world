@@ -7,11 +7,11 @@
 // ship lifts and lands (world/sorties.js), so they show to anyone watching the ship fly, owner
 // aboard or not; aboard, idle below also brings the drive up with the flight's own measure. For
 // the jump, seen from outside, the stern flares blue-white as every Star Wars ship's drives do
-// (lightspeed.js, jumpFlare): halos along the band and no rings, since the drive is a band.
+// (world/hyperdrive.js, jumpFlare): halos along the band and no rings, since the drive is a band.
 //
 // In the hull's coordinates (plan.js).
 import { THREE, basic, canvasTex, glow } from '../../../storyboard/rig.js';
-import { jumpFlare, lightJump } from './lightspeed.js';
+import { jumpFlare, lightJump } from '../../hyperdrive.js';
 import { MID, ZC, RIM, DRIVE, LEGS, bellyAt } from './plan.js';
 
 const LIT = new THREE.Color('#BFEAFF');

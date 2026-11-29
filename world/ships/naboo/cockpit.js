@@ -1,7 +1,7 @@
 // The upper-deck bridge, under the hull dome. The set photograph supplies the six panes, four
 // seats and central spine. Frames 19–27 show the red side stations, aft arch and the instruments.
 import { THREE, std, basic, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
-import { SECONDS as JUMP, shine } from '../falcon/lightspeed.js';
+import { reading, readout } from '../../hyperdrive.js';
 import { TARGET_AREAS, TARGET_DOORWAYS, TARGET_FITTINGS, TARGET_HELM, TARGET_LIFTS, LOWER_DECK_AREAS } from './plan.js';
 import { bin, block, quad, rod, cube, mesh, hitBox, surfaces, fabric, painted, unit, soften, roundHead, openWall, GLOWS, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink } from './kit.js';
 
@@ -488,7 +488,7 @@ function framePanel(pen, w, h) {
 }
 
 // The lit word over the navigator's rotary.
-function readout(pen, w, h) {
+function homeWord(pen, w, h) {
   pen.fillStyle = '#0B1A14';
   pen.fillRect(0, 0, w, h);
   text(pen, 'HOME', w / 2, h * 0.74, { font: fitFont(pen, 'HOME', w * 0.84, Math.round(h * 0.7), FACE, 700, 2), color: '#9CFFB8', align: 'center', track: '2px' });
@@ -646,7 +646,13 @@ function sideScanPicture(pen, w, h) {
   route([[0.42, 0], [0.575, 0], [0.5, 0.12]], '#F9AA73', '#FFD4A4');
 }
 
-function scopeScan(pen, w, h) {
+// The hyperdrive's readout, which every Star Wars ship shows alike (world/hyperdrive.js), in the
+// lower sector of the pilot's scope, under whatever the scope is showing.
+function driveSector(pen, w, h, now) {
+  readout(pen, w * 0.254, h * 0.707, w * 0.492, h * 0.129, now);
+}
+
+function scopeScan(pen, w, h, view) {
   pen.fillStyle = '#101A22';
   pen.fillRect(0, 0, w, h);
   pen.save();
@@ -720,15 +726,8 @@ function scopeScan(pen, w, h) {
     scanLine(pen, [[s * 40, p * 37], [s * 102, p * 89], [s * 152, p * 89]], '#57C9D9', 3);
   }
   scanLine(pen, [[-218, 20], [218, 20]], 'rgba(229,172,107,0.65)', 1.6);
-
-  arc(170, 57, 123, '#DA8D5E', 14);
-  arc(200, 57, 123, '#386B7D', 17);
-  for (let a = 58; a < 124; a += 1.5) {
-    const p = a * DEG;
-    const [x, y] = [Math.cos(p), Math.sin(p)];
-    scanLine(pen, [[x * 181, y * 181], [x * 210, y * 210]], '#6BA2A2', 1);
-  }
   pen.restore();
+  driveSector(pen, w, h, view.now);
 }
 
 function scanLine(pen, points, color, width = 1.2) {
@@ -750,11 +749,11 @@ function scanFace(pen, points, fill, edge) {
   pen.stroke();
 }
 
-const PHASE = { docked: 'DOCKED', lift: 'LIFTING OFF', jump: 'HYPERSPACE', drop: 'REALSPACE', land: 'LANDING', orbit: 'IN ORBIT' };
 const ORANGE = '#FF8A2A';
 const CYAN = '#6FF0FF';
 
-// The session list replaces the scan when the owner works the scope.
+// The session list replaces the scan when the owner works the scope; the hyperdrive's readout
+// keeps the lower sector.
 function scopeView(pen, w, h, view) {
   const [cx, cy, R] = [w / 2, h / 2, w / 2];
   pen.clearRect(0, 0, w, h);
@@ -858,27 +857,8 @@ function scopeView(pen, w, h, view) {
     }));
     if (view.sessions.length > shown.length) text(pen, `+ ${view.sessions.length - shown.length} MORE`, cx, rowAt(3) + line * 0.55, { font: fitFont(pen, `+ ${view.sessions.length - shown.length} MORE`, R * 0.5, Math.round(R * 0.06), FACE, 600, 0), color: CYAN, align: 'center' });
   }
-  // The lower sector: a band of bars, the speed and the phase in it.
-  pen.fillStyle = '#1C2628';
-  pen.beginPath();
-  pen.arc(cx, cy, R * 0.83, 58 * DEG, 122 * DEG);
-  pen.arc(cx, cy, R * 0.56, 122 * DEG, 58 * DEG, true);
-  pen.closePath();
-  pen.fill();
-  pen.strokeStyle = ORANGE;
-  pen.lineWidth = Math.max(2, R * 0.014);
-  pen.stroke();
-  pen.fillStyle = '#9FB4B8';
-  // The bars along the sector's inner edge, the speed and the phase in the clear band under them.
-  for (let i = 0; i < 13; i += 1) {
-    const a = (64 + i * 4.3) * DEG;
-    pen.fillRect(cx + Math.cos(a) * R * 0.6 - 1.5, cy + Math.sin(a) * R * 0.6, 3, R * 0.05);
-  }
-  const speed = `SUB ${view.speed.toFixed(2)}`;
-  text(pen, speed, cx, cy + R * 0.72, { font: fitFont(pen, speed, R * 0.44, Math.round(R * 0.07), FACE, 700, 1), color: ORANGE, align: 'center', track: '1px' });
-  const phase = PHASE[view.phase] ?? 'DOCKED';
-  text(pen, phase, cx, cy + R * 0.8, { font: fitFont(pen, phase, R * 0.34, Math.round(R * 0.055), FACE, 600, 1), color: '#DCEFF8', align: 'center', track: '1px' });
   pen.restore();
+  driveSector(pen, w, h, view.now);
 }
 
 function repaint(item, key, paint, view) {
@@ -1509,7 +1489,7 @@ function levers(zone, h) {
   for (const child of [...rotary.children]) rotaryTurn.add(child);
   rotary.add(rotaryTurn);
   hitBox(rotary, 'naboo-nav-reach', 0.15, 0.15, 0.072, 0, 0, -0.02);
-  const home = sign(zone, 0.17, 0.066, readout, { x, y: PED.top + 0.026, z: back + 0.13, rx: -Math.PI / 2, ppm: 500, fog: false });
+  const home = sign(zone, 0.17, 0.066, homeWord, { x, y: PED.top + 0.026, z: back + 0.13, rx: -Math.PI / 2, ppm: 500, fog: false });
   home.name = 'naboo-nav-readout';
   home.material.color.set('#52936D');
   return { throttles: throttle, levers: group, rotary: rotaryTurn, home };
@@ -1606,7 +1586,7 @@ export function build({ zones }) {
     day: light([0.46, 2.07, -0.16], '#EDDFDB', 3.7, 4.8),
     aft: light([0.03, 2.25, -3.98], '#F1E2DC', 2.6, 2.5),
   };
-  repaint(pilotScope, 'scan', scopeScan, {});
+  repaint(pilotScope, 'scan', scopeScan, {});         // the readout comes with the first frame aboard
   return {
     cars,
     trip: null,
@@ -1635,8 +1615,7 @@ const AMBER = new THREE.Color('#FFB627');
 const HOME_LIT = new THREE.Color('#FFFFFF');
 const HOME_DARK = new THREE.Color('#2E3A33');
 const CAUTION = { lit: new THREE.Color('#FF2A1A'), low: new THREE.Color('#5A120C'), off: new THREE.Color('#3A0E0A') };
-const SKY_REST = new THREE.Color('#B8D2FF');
-const sky = new THREE.Color();
+const sky = new THREE.Color();                      // the light of hyperspace, as the shared hyperdrive gives it
 
 // A ride: idle moves the cars while it lasts (see `ride` below). It is a climb, the car carrying the
 // owner up or down its shaft with the view held, the body coming round to the far doorway on the way
@@ -1764,10 +1743,8 @@ export function idle(t, own, drive = {}) {
   const flying = ['lift', 'jump', 'drop', 'land'].includes(phase);
   ride(own, drive.feet);
 
-  // The jump: when it began and how far through it the ship is.
-  if (phase === 'jump' && own.jumpAt === null) own.jumpAt = t;
-  if (phase !== 'jump') own.jumpAt = null;
-  const p = own.jumpAt === null ? 0 : Math.min(1, (t - own.jumpAt) / JUMP);
+  // The hyperdrive: what it is doing, how far through the jump the ship is, and the jump's light.
+  const now = reading(own, drive, t);
 
   // The hyperdrive levers: given a third by the push and held there through the take-off, run
   // forward to the stop as the jump begins, held there through it, and eased back once out.
@@ -1790,13 +1767,12 @@ export function idle(t, own, drive = {}) {
     group.rotation.x = shake * 0.03 * Math.sin(t * 23);
   }
 
-  // Paint the scan at rest and show the legible session list when called up.
+  // Paint the scan at rest and show the legible session list when called up, the hyperdrive's
+  // readout under either, drawn again as it changes.
   if (t < own.sessionsUntil) {
-    const speed = phase === 'docked' ? 0 : phase === 'jump' ? 9.99 : 0.92 * flight;
-    const view = { sessions: drive.sessions ?? [], empty: !!drive.empty, phase, speed };
-    repaint(own.scope, [sessionKey(drive), phase, Math.round(speed * 20)].join('|'), scopeView, view);
+    repaint(own.scope, [sessionKey(drive), now.key].join('|'), scopeView, { sessions: drive.sessions ?? [], empty: !!drive.empty, now });
   } else {
-    repaint(own.scope, 'scan', scopeScan, {});
+    repaint(own.scope, `scan|${now.key}`, scopeScan, { now });
   }
 
   // The tell-tales: amber at rest, green in flight.
@@ -1813,10 +1789,8 @@ export function idle(t, own, drive = {}) {
   own.caution.material.color.copy(blink(t, drive.cloister) ? CAUTION.lit : drive.cloister ? CAUTION.low : CAUTION.off);
 
   // The jump light reaches the dash, the side stations and the aft arch through the panes.
-  const wash = phase === 'jump' ? shine(p) : null;
-  const amount = wash?.amount ?? 0;
-  if (wash) sky.set(wash.color);
-  else sky.copy(SKY_REST);
+  const amount = now.sky.amount;
+  sky.set(now.sky.color);
   const { wash: red, low, day, aft: lamp } = own.lights;
   // The red wash holds through the lift, the jump and orbit, as every red frame is taken in flight.
   red.lamp.intensity = red.power * (flying || phase === 'orbit' ? 1.15 : 1) + 1.5 * amount;
