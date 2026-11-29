@@ -1,28 +1,42 @@
-// The jump to lightspeed, as seen through the Falcon's canopy: what lies outside the ship from the
-// moment it jumps until it drops out at the other end (interior.flight, contract.md, "Flight").
-// The stars ahead stretch into lines that reach out past the edges of the view, the lines pull in
-// round the ship into the bright blue-white tunnel of hyperspace, which streams past, mottled and
-// turning, deep blue at first and whiter as it goes, its white heart opening toward the end; and
-// at the far end everything snaps back to stars. Before the stretch and after the drop the sky is
-// a full, still field of stars all over the view ahead, not only the few the lines grow from.
+// The jump to hyperspace for every Star Wars ship with a hyperdrive, as The Phantom Menace shows it:
+// what lies outside the ship from the moment it jumps until it drops out at the other end
+// (interior.flight, contract.md, "Flying from inside"), and the same jump seen from outside, the
+// drives flaring as the ship streaks away (jumpFlare and lightJump, at the end of this file).
+//
+// Inside. A full, still field of stars; the stars stretch into thin lines that reach out past the
+// edges of the view; a white flash, a four-pointed star with a long violet streak across it, as
+// the ship goes; then hyperspace as the film shows it (00:29:34, frame 14 of the Naboo starship's
+// board): no glowing tube, but a near-black sky streaming with dense, fine, pale violet lines,
+// gathered in round the ship and racing past it. At the far end the same flash marks the drop
+// (00:29:35), the lines shrink back to points and the stars stand still again.
 //
 // It is drawn in its own coordinates: the ship at the origin, its nose toward -z. Everything is
 // carried along with the eye that looks at it, so the lines always run out from straight ahead.
 // What it looks like depends on p alone: the stars are placed by a hash of their number, and each
 // picture only sets a few numbers the shaders read.
-import { THREE } from '../../../storyboard/rig.js';
+import { THREE, canvasTex, glow } from '../../../storyboard/rig.js';
 
-const STARS = 700;
+const STARS = 1100;
 const FIELD = 1500;                                 // the still stars spread over the view ahead
 const SKY = 600;                                    // and how far off they are
 export const SECONDS = 6;
 const NEAR = 4;                                     // the nearest a star lies ahead, metres
 const DEEP = 900;                                   // and how far beyond that they reach
 const WIDE = 140;                                   // the furthest a star lies off the line ahead
-const TUBE = 26;                                    // the tunnel's radius
-const LONG = 2600;                                  // and its length
-const REACH = 700;                                  // the longest a line grows
+const TUBE = 26;                                    // the radius the lines gather in to, in hyperspace
+const LONG = 2600;                                  // and how far ahead they run
+const REACH = 520;                                  // the longest a line grows
 const RUN = 5200;                                   // how far the stars come at full speed, over the jump
+const GLINT = 700;                                  // how far ahead the flash blooms
+
+// The film's colours: the lines a pale violet on a near-black sky (frame 14), the drives' rings a
+// deep blue going white at the heart, the flash white with a violet streak across it (01:36:52).
+const LINE = [0.74, 0.72, 1.0];
+const LIGHT = '#B4B2FF';                            // what hyperspace throws on a room that looks out on it
+const RING = new THREE.Color('#5472EB');
+const HOT = new THREE.Color('#DCE4FF');
+const FLASH = '#F6F4FF';
+const STREAK = '#8A78FF';
 
 // A fixed scatter: the same number every time for the same i.
 const hash = (i) => {
@@ -36,24 +50,14 @@ const ease = (a, b, x) => {
 };
 const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
 
-// Two looks. The default one is borrowed by other ships (ebonhawk, slave1, naboo) and stays as it
-// is. The Falcon's own (look 'falcon', A New Hope and The Empire Strikes Back): bluer, softer
-// lines that fold into the tunnel sooner, with the flash at the fold coming earlier to match.
-const LOOKS = {
-  plain: { pull: [0.2, 0.36], tunnel: [0.22, 0.34], flash: [0.23, 0.265, 0.31], tint: [0.86, 0.91, 1.0], shine: '#B8D2FF' },
-  falcon: { pull: [0.14, 0.29], tunnel: [0.15, 0.27], flash: [0.16, 0.2, 0.25], tint: [0.74, 0.85, 1.0], shine: '#B9BDFF' },
-};
-const lookOf = (look) => LOOKS[look] ?? LOOKS.plain;
-
 // Where the jump is at p (0 to 1): how long the lines have grown (0 points, 1 their longest),
-// how far the stars have come toward the ship, how far the lines have pulled in to the tunnel's
-// wall, how much of the tunnel shows, and how white the view is washed.
-export function stage(p, look = 'plain') {
-  const at = lookOf(look);
-  const stretch = ease(0.06, 0.25, p) * (1 - ease(0.85, 0.895, p));
-  // The stars set off slowly, race through the tunnel and stop dead at the drop: the distance
+// how far the stars have come toward the ship, how far the lines have gathered in round it, how
+// much of hyperspace shows, and how bright the flash is, going and at the drop.
+export function stage(p) {
+  const stretch = ease(0.06, 0.22, p) * (1 - ease(0.85, 0.895, p));
+  // The stars set off slowly, race through hyperspace and stop dead at the drop: the distance
   // come is the area under that pace, worked out piece by piece.
-  const go = [0.06, 0.3, 0.85, 0.9];
+  const go = [0.06, 0.28, 0.85, 0.9];
   const ramp = (x, a, b) => {
     const k = clamp((x - a) / (b - a));
     return (b - a) * k * k * k * (1 - k / 2);
@@ -66,16 +70,17 @@ export function stage(p, look = 'plain') {
     come += (go[3] - go[2]) * (k - k * k / 2);
   }
   const travel = (RUN * come) / full;
-  const pull = ease(...at.pull, p) * (1 - ease(0.84, 0.88, p));
-  const tunnel = ease(...at.tunnel, p) * (1 - ease(0.845, 0.875, p));
-  const flash = 0.5 * bump(...at.flash, p) + 0.25 * bump(0.835, 0.86, 0.885, p);
+  const pull = ease(0.2, 0.34, p) * (1 - ease(0.84, 0.88, p));
+  const tunnel = ease(0.21, 0.32, p) * (1 - ease(0.845, 0.875, p));
+  const flash = bump(0.2, 0.235, 0.29, p) + 0.8 * bump(0.835, 0.858, 0.89, p);
   return { stretch, travel, pull, tunnel, flash };
 }
 
-// How the jump lights a room that looks out on it: how bright, and in what colour.
-export function shine(p, look = 'plain') {
-  const { stretch, tunnel, flash } = stage(p, look);
-  return { amount: Math.min(1, 0.15 * stretch + 0.75 * tunnel + flash), color: lookOf(look).shine };
+// How the jump lights a room that looks out on it: how bright, and in what colour. Hyperspace
+// itself is dark; the flashes are what light a room.
+export function shine(p) {
+  const { stretch, tunnel, flash } = stage(clamp(p));
+  return { amount: Math.min(1, 0.12 * stretch + 0.28 * tunnel + 0.7 * flash), color: LIGHT };
 }
 
 const streakVertex = `
@@ -86,30 +91,36 @@ uniform float stretch;
 uniform float pull;
 varying float vLight;
 varying float vEnd;
+varying float vEdge;
 void main() {
   float ahead = mod(star.z * ${DEEP.toFixed(1)} - travel, ${DEEP.toFixed(1)});
   float far = -(${NEAR.toFixed(1)} + ahead);
-  float r = mix(star.y, ${TUBE.toFixed(1)} * (0.82 + 0.3 * star.w), pull);
-  float grow = max(0.004 * ahead, stretch * (0.35 + 0.65 * star.w) * ${REACH.toFixed(1)});
+  float r = mix(star.y, ${TUBE.toFixed(1)} * (0.6 + 0.7 * star.w), pull);
+  float grow = max(0.004 * ahead, stretch * (0.3 + 0.7 * star.w) * ${REACH.toFixed(1)});
   float z = corner.y > 0.5 ? min(far + grow, -0.6) : far;
   vec2 out_ = vec2(cos(star.x), sin(star.x));
   vec2 side = vec2(-out_.y, out_.x);
-  float wide = 0.0016 * -z + 0.004;
+  float wide = 0.0014 * -z + 0.004;
   vec3 at = vec3(out_ * r + side * corner.x * wide, z);
-  vLight = (0.55 + 0.45 * star.w) * (1.0 - smoothstep(0.55, 1.0, ahead / ${DEEP.toFixed(1)}));
+  vLight = (0.35 + 0.65 * star.w * star.w) * (1.0 - smoothstep(0.55, 1.0, ahead / ${DEEP.toFixed(1)}));
   vEnd = corner.y;
+  vEdge = corner.x;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
 }`;
 
 const streakFragment = `
 uniform float stretch;
 uniform float bright;
+uniform float dim;
 uniform vec3 tint;
 varying float vLight;
 varying float vEnd;
+varying float vEdge;
 void main() {
-  float tail = mix(1.0, 0.55, vEnd * stretch) * smoothstep(0.0, 0.08, stretch);
-  gl_FragColor = vec4(tint * vLight * tail * bright, 1.0);
+  float tail = mix(1.0, 0.35, vEnd * stretch) * smoothstep(0.0, 0.08, stretch);
+  float edge = 1.0 - smoothstep(0.3, 1.0, abs(vEdge));
+  vec3 colour = mix(tint, vec3(0.9, 0.92, 1.0), 0.6 * (1.0 - stretch));
+  gl_FragColor = vec4(colour * vLight * tail * edge * bright * (1.0 - 0.6 * dim), 1.0);
 }`;
 
 const tunnelVertex = `
@@ -119,107 +130,116 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-// The tunnel's wall: long mottled streaks of blue and white running along it, brightening to white
-// toward the far end, where it closes to a point straight ahead. The noise wraps round the wall.
-// The streaks spiral and the whole wall rolls slowly; a larger, slower mottle lies over them; the
-// colour runs from deep blue at the start toward white, the wall keeping its blue to the end while
-// more of its streaks turn white and the whole of it grows brighter; and the white heart ahead
-// opens about three times wider over the last part, so the drop is seen coming. p is how far
-// through the jump it is.
+// Hyperspace round the ship: the finer, fainter lines behind the near ones, on a near-black wall.
+// The wall is cut into narrow lanes round it, and each lane carries dashes of light of its own
+// length and brightness that race toward the eye; perspective draws them in to the point ahead.
+// Its uv runs 1 at the far end to 0 at the near one, and round it.
 const tunnelFragment = `
 uniform float shift;
 uniform float tunnel;
 uniform float flash;
-uniform float p;
-uniform float heart;
+uniform float dim;
+uniform vec3 tint;
 varying vec2 vAt;
-float cell(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+float cell(float n) {
+  return fract(sin(n * 127.1 + 17.3) * 43758.5453);
 }
-float noise(vec2 p, float round_) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float x0 = mod(i.x, round_);
-  float x1 = mod(i.x + 1.0, round_);
-  float a = cell(vec2(x0, i.y));
-  float b = cell(vec2(x1, i.y));
-  float c = cell(vec2(x0, i.y + 1.0));
-  float d = cell(vec2(x1, i.y + 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+float lanes(float x, float along, float count, float pace, float seed) {
+  float lane = floor(x * count);
+  float across = abs(fract(x * count) - 0.5) * 2.0;
+  float soft = max(fwidth(x * count) * 2.0, 0.05);
+  float line = 1.0 - smoothstep(0.18, 0.18 + soft, across);
+  float a = cell(lane + seed);
+  float b = cell(lane * 1.7 + seed + 3.1);
+  float dash = fract(along * (2.0 + 5.0 * a) + shift * pace * (0.7 + 0.6 * b) + b);
+  float lit = smoothstep(0.0, 0.03, dash) * (1.0 - smoothstep(0.25 + 0.4 * a, 0.3 + 0.4 * a, dash));
+  return line * lit * (0.15 + 0.85 * b * b);
 }
 void main() {
   float along = 1.0 - vAt.y;
-  vec3 white = vec3(0.95, 0.97, 1.0);
-  float x = fract(vAt.x + along * (0.6 + 1.2 * p) + p * 0.45);
-  float n = 0.55 * noise(vec2(x * 36.0, along * 9.0 + shift), 36.0) + 0.3 * noise(vec2(x * 96.0, along * 40.0 + shift * 2.3), 96.0) + 0.15 * noise(vec2(x * 160.0, along * 120.0 + shift * 4.0), 160.0);
-  float mottle = noise(vec2(fract(x + p * 0.2) * 8.0, along * 2.5 + shift * 0.18), 8.0);
-  n = n * (0.7 + 0.6 * mottle);
-  vec3 deep = vec3(0.01, 0.035, 0.2);
-  vec3 blue = vec3(0.08, 0.26, 0.85);
-  vec3 bright = vec3(0.5, 0.72, 1.0);
-  float late = smoothstep(0.3, 0.84, p);
-  vec3 colour = mix(deep, blue, smoothstep(0.25 - 0.08 * late, 0.6 - 0.1 * late, n));
-  colour = mix(colour, bright, smoothstep(0.6 - 0.1 * late, 0.82 - 0.1 * late, n));
-  colour = mix(colour, white, smoothstep(0.86 - 0.16 * late, 0.97 - 0.12 * late, n));
-  colour *= 1.0 + 0.35 * late;
-  colour = mix(colour * vec3(0.55, 0.7, 1.0), colour, smoothstep(0.24, 0.45, p));
-  colour += vec3(0.75, 0.88, 1.0) * smoothstep(heart * 0.06, heart, vAt.y * ${LONG.toFixed(1)}) * 1.1;
-  gl_FragColor = vec4(colour * tunnel + vec3(0.68, 0.75, 1.0) * flash, 1.0);
+  float n = lanes(vAt.x, along, 260.0, 1.0, 0.0) + 0.6 * lanes(fract(vAt.x + 0.37), along, 420.0, 1.3, 91.0);
+  vec3 colour = vec3(0.008, 0.007, 0.02) + tint * n * 0.55;
+  colour += vec3(0.05, 0.045, 0.12) * smoothstep(0.55, 1.0, vAt.y);
+  gl_FragColor = vec4(colour * tunnel * (1.0 - 0.6 * dim) + vec3(0.8, 0.78, 1.0) * 0.3 * flash, 1.0);
 }`;
 
-// The Falcon's cloud continues across the axis so fine folds remain visible in the centre pane.
-const cloudVertex = `
-varying vec3 vRay;
-void main() {
-  vRay = position;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-
-const cloudFragment = `
-uniform float shift;
-uniform float tunnel;
-uniform float flash;
-varying vec3 vRay;
-float lattice(vec2 p) {
-  vec3 k = fract(vec3(p.xyx) * 0.1031);
-  k += dot(k, k.yzx + 33.33);
-  return fract((k.x + k.y) * k.z);
+// The flash's two pictures, white, coloured by their material: a four-pointed star with a bright
+// heart, and a long thin streak, brightest in its middle. Drawn once and shared.
+let pictures = null;
+function flashPictures() {
+  if (pictures) return pictures;
+  const star = canvasTex(256, 256, (pen, w, h) => {
+    pen.translate(w / 2, h / 2);
+    for (const [turn, long, thick] of [[0, 0.5, 5], [Math.PI / 2, 0.42, 5], [Math.PI / 4, 0.18, 3], [-Math.PI / 4, 0.18, 3]]) {
+      pen.save();
+      pen.rotate(turn);
+      const fade = pen.createLinearGradient(-w * long, 0, w * long, 0);
+      fade.addColorStop(0, 'rgba(255,255,255,0)');
+      fade.addColorStop(0.5, 'rgba(255,255,255,1)');
+      fade.addColorStop(1, 'rgba(255,255,255,0)');
+      pen.fillStyle = fade;
+      pen.beginPath();
+      pen.moveTo(-w * long, 0);
+      pen.lineTo(0, -thick);
+      pen.lineTo(w * long, 0);
+      pen.lineTo(0, thick);
+      pen.closePath();
+      pen.fill();
+      pen.restore();
+    }
+    const heart = pen.createRadialGradient(0, 0, 0, 0, 0, w * 0.22);
+    heart.addColorStop(0, 'rgba(255,255,255,1)');
+    heart.addColorStop(0.3, 'rgba(255,255,255,0.55)');
+    heart.addColorStop(1, 'rgba(255,255,255,0)');
+    pen.fillStyle = heart;
+    pen.fillRect(-w / 2, -h / 2, w, h);
+  });
+  const streak = canvasTex(512, 32, (pen, w, h) => {
+    for (let y = 0; y < h; y += 1) {
+      const k = 1 - Math.abs((y + 0.5) / h - 0.5) * 2;
+      const fade = pen.createLinearGradient(0, 0, w, 0);
+      fade.addColorStop(0, 'rgba(255,255,255,0)');
+      fade.addColorStop(0.35, `rgba(255,255,255,${0.35 * k ** 3})`);
+      fade.addColorStop(0.5, `rgba(255,255,255,${k ** 3})`);
+      fade.addColorStop(0.65, `rgba(255,255,255,${0.35 * k ** 3})`);
+      fade.addColorStop(1, 'rgba(255,255,255,0)');
+      pen.fillStyle = fade;
+      pen.fillRect(0, y, w, 1);
+    }
+  });
+  // A drive's ring: a band of light round a dark heart, soft at both edges.
+  const ring = canvasTex(128, 128, (pen, w, h) => {
+    const band = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    band.addColorStop(0, 'rgba(255,255,255,0)');
+    band.addColorStop(0.42, 'rgba(255,255,255,0.05)');
+    band.addColorStop(0.62, 'rgba(255,255,255,1)');
+    band.addColorStop(0.86, 'rgba(255,255,255,0.85)');
+    band.addColorStop(1, 'rgba(255,255,255,0)');
+    pen.fillStyle = band;
+    pen.fillRect(0, 0, w, h);
+  });
+  pictures = { star, streak, ring };
+  return pictures;
 }
-float cloud(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(lattice(i), lattice(i + vec2(1.0, 0.0)), u.x),
-             mix(lattice(i + vec2(0.0, 1.0)), lattice(i + vec2(1.0, 1.0)), u.x), u.y);
+function flashSprite(map, color) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, toneMapped: false }));
+  sprite.renderOrder = 3;
+  sprite.frustumCulled = false;
+  sprite.visible = false;
+  return sprite;
 }
-void main() {
-  vec3 ray = normalize(vRay);
-  float travel = shift * 0.21;
-  vec2 q = ray.xy / (0.69 + 0.31 * abs(ray.z));
-  vec2 drift = vec2(travel * 0.12, -travel * 0.18);
-  vec2 twist = vec2(cloud(q * 3.9 + drift), cloud(q.yx * 4.7 - drift + 13.3));
-  vec2 warped = q * (5.8 + dot(q, q) * 3.6) + twist * 1.65 + drift;
-  float mass = cloud(warped);
-  float grain = cloud(warped * 2.43 + vec2(travel * 0.35, -travel * 0.23));
-  float thread = cloud(warped * vec2(4.8, 3.6) + 1.5 * grain + vec2(0.0, travel));
-  float density = 0.37 * mass + 0.36 * grain + 0.27 * thread;
-  vec3 violet = mix(vec3(0.16, 0.18, 0.39), vec3(0.27, 0.19, 0.48), twist.y);
-  vec3 colour = mix(vec3(0.075, 0.083, 0.24), violet, smoothstep(0.18, 0.53, density));
-  colour = mix(colour, vec3(0.34, 0.41, 0.66), 0.64 * smoothstep(0.46, 0.82, density));
-  float fold = smoothstep(0.63, 0.79, density + 0.09 * thread) * smoothstep(0.46, 0.71, grain);
-  colour += vec3(0.086, 0.11, 0.20) * fold;
-  gl_FragColor = vec4(colour * tunnel + vec3(0.92, 0.96, 1.0) * flash, 1.0);
-}`;
 
-// options.look picks the look (LOOKS above); the engine's own options are not read.
+// The jump seen from inside. options.falter, if given, is how far the drive falters at p (0 to
+// 1): hyperspace dims and the still stars show through it as ghosts (the Razor Crest's tired drive,
+// razorcrest/hyperspace.js). options.seconds is how long it plays, if not SECONDS. The engine's own
+// options are not read.
 export function create(options = {}) {
-  const look = options.look ?? 'plain';
-  const falcon = look === 'falcon';
+  const falter = options.falter ?? (() => 0);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#000004');
+  scene.background = new THREE.Color('#020106');
   const carried = new THREE.Group();
   scene.add(carried);
+  const tint = new THREE.Vector3(...LINE);
 
   // The stars: one long thin quad each, from the star back toward the eye.
   const star = new Float32Array(STARS * 4 * 4);
@@ -239,7 +259,7 @@ export function create(options = {}) {
   lines.setAttribute('corner', new THREE.BufferAttribute(corner, 2));
   lines.setIndex(new THREE.BufferAttribute(index, 1));
   const streaks = new THREE.Mesh(lines, new THREE.ShaderMaterial({
-    uniforms: { travel: { value: 0 }, stretch: { value: 0 }, pull: { value: 0 }, bright: { value: 1 }, tint: { value: new THREE.Vector3(...lookOf(look).tint) } },
+    uniforms: { travel: { value: 0 }, stretch: { value: 0 }, pull: { value: 0 }, bright: { value: 1 }, dim: { value: 0 }, tint: { value: tint } },
     vertexShader: streakVertex,
     fragmentShader: streakFragment,
     transparent: true,
@@ -252,14 +272,15 @@ export function create(options = {}) {
   streaks.renderOrder = 1;
   carried.add(streaks);
 
-  // The tunnel: an open tube round the line ahead, seen from inside, from just behind the eye to
-  // far ahead. Its uv runs 1 at the far end to 0 at the near one.
-  const wall = falcon ? new THREE.SphereGeometry(80, 24, 12) : new THREE.CylinderGeometry(TUBE, TUBE, LONG, 48, 1, true);
-  if (!falcon) wall.rotateX(-Math.PI / 2).translate(0, 0, -LONG / 2 + 2);
+  // Hyperspace's wall: an open tube round the line ahead, seen from inside, from just behind the
+  // eye to far ahead.
+  const wall = new THREE.CylinderGeometry(TUBE, TUBE, LONG, 64, 1, true);
+  wall.rotateX(-Math.PI / 2);
+  wall.translate(0, 0, -LONG / 2 + 2);
   const tube = new THREE.Mesh(wall, new THREE.ShaderMaterial({
-    uniforms: { shift: { value: 0 }, tunnel: { value: 0 }, flash: { value: 0 }, p: { value: 0 }, heart: { value: 320 } },
-    vertexShader: falcon ? cloudVertex : tunnelVertex,
-    fragmentShader: falcon ? cloudFragment : tunnelFragment,
+    uniforms: { shift: { value: 0 }, tunnel: { value: 0 }, flash: { value: 0 }, dim: { value: 0 }, tint: { value: tint } },
+    vertexShader: tunnelVertex,
+    fragmentShader: tunnelFragment,
     transparent: true,
     depthWrite: false,
     depthTest: false,
@@ -269,11 +290,15 @@ export function create(options = {}) {
   tube.frustumCulled = false;
   tube.renderOrder = 0;
   carried.add(tube);
-  // Its far end, where it closes to a point of white light straight ahead.
-  const core = new THREE.Mesh(new THREE.CircleGeometry(TUBE, 48), new THREE.MeshBasicMaterial({ color: '#DCEAFF', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
-  core.position.z = -LONG + 2;
-  core.frustumCulled = false;
-  carried.add(core);
+
+  // The flash, straight ahead: the four-pointed star and the violet streak across the view.
+  const { star: starPicture, streak: streakPicture } = flashPictures();
+  const glint = flashSprite(starPicture, FLASH);
+  const across = flashSprite(streakPicture, STREAK);
+  glint.position.z = -GLINT;
+  across.position.z = -GLINT;
+  glint.material.rotation = 0.22;
+  carried.add(glint, across);
 
   // The still sky: stars spread evenly over the half of the sky ahead, each a point a pixel or two
   // across. They show while the lines are short and fade as they grow.
@@ -285,7 +310,7 @@ export function create(options = {}) {
     const off = Math.sqrt(1 - ahead * ahead);
     spread.set([off * Math.cos(round) * SKY, off * Math.sin(round) * SKY, -ahead * SKY], i * 3);
     const k = 0.35 + 0.65 * hash(i * 3 + 7003) ** 2;
-    shades.set([k * 0.9, k * 0.94, k], i * 3);
+    shades.set([k * 0.9, k * 0.9, k], i * 3);
   }
   const field = new THREE.BufferGeometry();
   field.setAttribute('position', new THREE.BufferAttribute(spread, 3));
@@ -298,38 +323,166 @@ export function create(options = {}) {
   const at = new THREE.Vector3();
   return {
     scene,
-    seconds: SECONDS,
+    seconds: options.seconds ?? SECONDS,
     depth: { near: 0.1, far: LONG + 100 },
     // p runs 0 to 1 through the jump. Only numbers are set here; the shaders draw the rest.
     frame(p, camera) {
-      const now = stage(Math.min(1, Math.max(0, p)), look);
+      const q = clamp(p);
+      const now = stage(q);
+      const stall = clamp(falter(q));
       if (camera) carried.position.copy(at.setFromMatrixPosition(camera.matrixWorld));
       const u = streaks.material.uniforms;
       u.travel.value = now.travel;
       u.stretch.value = now.stretch;
       u.pull.value = now.pull;
-      u.bright.value = falcon ? (1 - now.tunnel) ** 2 : 1 - 0.7 * now.tunnel;
+      u.dim.value = stall;
       const w = tube.material.uniforms;
       w.shift.value = now.travel / 160;
       w.tunnel.value = now.tunnel;
       w.flash.value = now.flash;
-      w.p.value = Math.min(1, Math.max(0, p));
-      w.heart.value = 320 - 215 * Math.min(1, Math.max(0, (p - 0.6) / 0.24));
-      still.material.opacity = 1 - Math.min(1, now.stretch / 0.3);
+      w.dim.value = stall;
+      tube.visible = now.tunnel > 0.001 || now.flash > 0.001;
+      still.material.opacity = Math.max(1 - Math.min(1, now.stretch / 0.3), 0.55 * stall);
       still.visible = still.material.opacity > 0.001;
-      tube.visible = now.tunnel > 0.001;
-      core.material.opacity = now.tunnel;
-      core.visible = !falcon && tube.visible;
+      const flash = clamp(now.flash);
+      glint.visible = across.visible = flash > 0.002;
+      glint.material.opacity = flash;
+      glint.scale.setScalar(GLINT * (0.12 + 0.3 * flash));
+      across.material.opacity = 0.85 * flash;
+      across.scale.set(GLINT * (1.2 + 2.4 * flash), GLINT * 0.05, 1);
     },
     dispose() {
       lines.dispose();
       field.dispose();
       still.material.dispose();
       wall.dispose();
-      core.geometry.dispose();
       streaks.material.dispose();
       tube.material.dispose();
-      core.material.dispose();
+      glint.material.dispose();
+      across.material.dispose();
     },
   };
+}
+
+///////////////
+// The jump from outside
+///////////////
+
+// The jump as it is watched from outside, in the hangar's sortie (world/sorties.js): the same for
+// every Star Wars ship with a hyperdrive. As it steadies past the hangar's mouth its drives flare
+// to blue rings going white at the heart, each in a blue halo (frames 14 and 15 of the Naboo
+// starship's board); as it streaks away a white four-pointed star blooms at its middle with a
+// long violet streak across the view, and shrinks with it to a point (01:36:52). Coming back, the
+// same flash marks the drop out of hyperspace, and the rings fade to the ship's own burn.
+//
+// jumpFlare builds it onto a hull, off, in the hull's coordinates: `engines` is each drive's
+// mouth, [x, y, z, r], or [x, y, z, r, false] for a part of a slot or a band rather than a round
+// mouth (the Falcon's band), which shows only its halo; `aft` the way the mouths face, [0, 0, -1]
+// (astern) if not given; `centre` where the flash blooms, the middle of the drives if not given;
+// `span` about the ship's length, metres. It returns the group, which lightJump lights.
+const FLARES = new WeakMap();                       // a flare's group -> what lightJump changes
+const AWAY = 0.001;                                 // the scale of a part of a flare that is out
+export function jumpFlare(g, { engines, aft = [0, 0, -1], centre = null, span = 20 }) {
+  const group = new THREE.Group();
+  group.name = 'jump-flare';
+  const back = new THREE.Vector3(...aft).normalize();
+  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), back);
+  const { ring: band, star, streak } = flashPictures();
+  // Each part waits, shrunk to a point, at a mouth or the middle, so a flare that is out leaves
+  // the hull's size as it was (world/ships/sizes.mjs, the tow); lit, it stands just clear of the
+  // mouth (`out`), so the nozzle never hides it.
+  const place = (part, at, out, role, size) => {
+    part.position.set(...at);
+    part.scale.setScalar(AWAY);
+    Object.assign(part.userData, { jump: role, at, out: back.clone().multiplyScalar(out).toArray(), size });
+  };
+  for (const [x, y, z, r, round = true] of engines) {
+    if (round) {
+      // One square, the ring drawn on it, so a flare costs the hull two triangles a drive.
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(r * 2.2, r * 2.2), new THREE.MeshBasicMaterial({ map: band, color: RING.clone(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+      ring.quaternion.copy(turn);
+      place(ring, [x, y, z], 0.06, 'ring', 1);
+      group.add(ring);
+    }
+    const halo = glow(group, RING.clone(), 1, x, y, z, 0);
+    halo.material.fog = false;
+    place(halo, [x, y, z], 0.2, 'halo', r * 5);
+  }
+  const middle = centre ?? engines.reduce((sum, [x, y, z]) => sum.map((v, k) => v + [x, y, z][k] / engines.length), [0, 0, 0]);
+  for (const [map, color, role] of [[star, FLASH, 'star'], [streak, STREAK, 'streak']]) {
+    const sprite = flashSprite(map, color);
+    place(sprite, middle, 0, role, span);
+    group.add(sprite);
+  }
+  group.visible = false;
+  g.add(group);
+  return group;
+}
+
+// What a flare's group holds, found once by the names its parts carry, so a copy of a hull (its
+// group cloned with it) is lit as well as the hull it was built on.
+function flareOf(group) {
+  if (!FLARES.has(group)) {
+    const own = { rings: [], halos: [], star: null, streak: null, all: [] };
+    for (const child of group.children) {
+      const role = child.userData.jump;
+      if (!role) continue;
+      own.all.push(child);
+      if (role === 'ring') own.rings.push(child);
+      else if (role === 'halo') own.halos.push(child);
+      else own[role] = child;
+    }
+    FLARES.set(group, own);
+  }
+  return FLARES.get(group);
+}
+
+// Light a flare (from jumpFlare) for what the sortie is doing: `state` and `progress` as
+// world/sorties.js hands them to a ship's burn or hangar hook. Anything but charging, jumping and
+// arriving puts it out.
+export function lightJump(group, state, progress = 0) {
+  if (!group) return;
+  const p = clamp(progress);
+  let drive = 0;
+  let flash = 0;
+  if (state === 'charging') drive = ease(0.05, 0.9, p);
+  else if (state === 'jumping') {
+    drive = 1;
+    flash = bump(0, 0.14, 0.6, p);
+  } else if (state === 'arriving') {
+    drive = 1 - ease(0.65, 1, p);
+    flash = bump(0.45, 0.72, 1, p);
+  }
+  const lit = drive > 0.002 || flash > 0.002;
+  const own = flareOf(group);
+  // Out, or lit: every part back at its mouth and shrunk away, or stood clear of it.
+  if (lit !== group.visible) {
+    for (const part of own.all) {
+      const { at, out } = part.userData;
+      part.position.set(...at);
+      if (lit) part.position.add(new THREE.Vector3(...out));
+      else part.scale.setScalar(AWAY);
+    }
+  }
+  group.visible = lit;
+  if (!lit) return;
+  for (const ring of own.rings) {
+    ring.material.color.copy(RING).lerp(HOT, 0.2 * drive + 0.5 * flash);
+    ring.material.opacity = drive;
+    ring.scale.setScalar(1);
+  }
+  for (const halo of own.halos) {
+    halo.material.opacity = 0.9 * drive;
+    halo.scale.setScalar(halo.userData.size * (0.55 + 0.6 * drive + 0.8 * flash));
+  }
+  if (own.star) {
+    own.star.visible = flash > 0.002;
+    own.star.material.opacity = flash;
+    own.star.scale.setScalar(own.star.userData.size * (0.3 + 1.2 * flash));
+  }
+  if (own.streak) {
+    own.streak.visible = flash > 0.002;
+    own.streak.material.opacity = 0.9 * flash;
+    own.streak.scale.set(own.streak.userData.size * (2 + 6 * flash), own.streak.userData.size * 0.18, 1);
+  }
 }

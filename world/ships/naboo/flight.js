@@ -2,22 +2,30 @@
 // gear folding as it goes, and jumps to hyperspace, seen through the cockpit's windscreen
 // (interior.flight, contract.md, "Flying from inside").
 //
-// The jump. It jumps as the Falcon does, through the same stretch of stars into the same
-// blue-white tunnel, so two ships in one universe make one hyperspace. The effect is the Falcon's
-// own (falcon/lightspeed.js), read and never edited; this file only hands it on, and hands the
-// rooms the light the jump throws on them (shine).
+// The jump. It is The Phantom Menace's, this ship's own film, and every Star Wars ship with a
+// hyperdrive makes it: one hyperspace for the whole universe, kept in falcon/lightspeed.js, read
+// and never edited. This file hands it on, hands the rooms the light the jump throws on them
+// (shine), and builds and lights the jump seen from outside on the two drives (flare, exteriorBurn):
+// the blue rings of frames 14 and 15 flaring, and the white flash as the ship streaks away.
 //
 // The engines. Their stern glows are at rest on the berth, a pale pink-white, dimmer with the ramp
 // down, and rise to full as the ship flies (thrust). As it lifts off and as it sets down, the
 // repulsors throw a violet wash on the deck under the belly and the pods (wash); the hull draws it
 // (hull.js, burn, its third argument).
-import { create as lightspeed, shine, stage, SECONDS } from '../falcon/lightspeed.js';
+import { create as lightspeed, shine, stage, SECONDS, jumpFlare, lightJump } from '../falcon/lightspeed.js';
 import { burn, restBurn } from './hull.js';
 
 export { shine, stage, SECONDS };
 
-// What is seen through the windscreen from the jump to the drop: the Falcon's lightspeed, as it is.
+// What is seen through the windscreen from the jump to the drop: every Star Wars ship's jump, as it is.
 export const create = (options) => lightspeed(options);
+
+// The jump's flare on the two drives, at the stern of each pod where its igniter ring is, the flash
+// between them over the middle of the hull. `parts` is what the hull's build returned.
+export function flare(g, parts) {
+  const engines = parts.burns.map(({ tip }) => [tip.position.x, tip.position.y, tip.position.z, 0.42]);
+  return jumpFlare(g, { engines, centre: [0, engines[0][1] + 0.4, -3.5], span: 24 });
+}
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
@@ -59,4 +67,5 @@ export function exteriorBurn(parts, strength, state = 'docked', progress = 0, se
   const away = state === 'jumping' || state === 'charging' || state === 'outbound' || state === 'arriving';
   const level = away ? 1 : phase ? thrust({ phase, flight }) : restBurn + (1 - restBurn) * clamp(strength);
   burn(parts, level, wash({ phase, flight }));
+  lightJump(parts.jump, state, progress);
 }

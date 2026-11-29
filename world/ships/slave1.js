@@ -22,7 +22,7 @@ import * as hull from './slave1/hull.js';
 import * as gear from './slave1/gear.js';
 import * as hold from './slave1/hold.js';
 import * as cockpit from './slave1/cockpit.js';
-import { stance, create, afloat, hangar, orbitPose, magazinePose, HANGAR_BOUNDS, GEAR_TIMING } from './slave1/flight.js';
+import { stance, create, afloat, hangar, flare, orbitPose, magazinePose, HANGAR_BOUNDS, GEAR_TIMING } from './slave1/flight.js';
 import { doors } from './slave1/boarding.js';
 
 // Every part of the inside, built in this order.
@@ -35,12 +35,13 @@ const inside = rooms([
 // strips in its roof light it (frame 27).
 const SEAT = { eye: HELM.eye, look: HELM.look, light: { color: '#DDE2EA', intensity: 0.7 } };
 
-// The hull: the skin (hull.js), then what is fitted to it (gear.js), into the same group. The
-// parts the swing, the doors and the burn move are both files' together.
+// The hull: the skin (hull.js), then what is fitted to it (gear.js), into the same group, and the
+// jump's flare on the exhausts (flight.js). The parts the swing, the doors and the burn move are
+// all of theirs together.
 function build(g, m) {
   const skin = hull.build(g, m) ?? {};
   const fitted = gear.build(g, m, skin) ?? {};
-  return afloat(g, { ...skin, ...fitted, body: g });
+  return afloat(g, { ...skin, ...fitted, body: g, jump: flare(g) });
 }
 
 export default {
@@ -84,7 +85,7 @@ export default {
     keepHull: true,
     reuseBerthShadows: true,
     reveal: false,
-    flight: { view: 'windows', create, hangar, orbitPose, orbitBurn: orbitPose, hangarBounds: HANGAR_BOUNDS, gearTiming: GEAR_TIMING },
+    flight: { view: 'windows', create, hangar, orbitPose, orbitBurn: orbitPose, hangarBounds: HANGAR_BOUNDS, gearTiming: GEAR_TIMING, watchBurn: 'stern', stretch: false, burst: false },
     monitor: { at: HELM.eye, reach: 6 },
   },
   // The swing, kept by the room through the whole flight, then every part of the inside; each

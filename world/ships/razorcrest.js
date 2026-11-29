@@ -7,6 +7,8 @@
 // true size. The way aboard is ramp.js's on both sides of the hull: the ramp, its rams and its
 // steam outside, the doorway inside. It is flown from inside: the owner stays aboard, and the
 // hangar, the jump to hyperspace and the system are seen through the canopy (interior.flight).
+// The jump is the one every Star Wars ship with a hyperdrive makes, The Phantom Menace's, with the
+// Crest's own stutter over it (razorcrest/hyperspace.js); from outside its nozzles flare for it.
 // The port hatch opens from the alcove lever or from the porch and both leaves follow it in idle.
 import * as hull from './razorcrest/hull.js';
 import { rooms } from './stock.js';
@@ -15,7 +17,8 @@ import * as ramp from './razorcrest/ramp.js';
 import * as cockpit from './razorcrest/cockpit.js';
 import * as hold from './razorcrest/hold.js';
 import * as bunk from './razorcrest/bunk.js';
-import { create as hyperspace } from './razorcrest/hyperspace.js';
+import { create as hyperspace, flare } from './razorcrest/hyperspace.js';
+import { lightJump } from './falcon/lightspeed.js';
 import { HULL, mergeRooms } from './razorcrest/kit.js';
 
 // Every part of the inside, built in this order.
@@ -27,10 +30,12 @@ const inside = rooms([
   part('bunk', bunk),
 ], { climb: 0.45, eye: EYE, threshold: THRESHOLD, porch: PORCH, sideEntry: SIDE_ENTRY, budget: BUDGET });
 
-// The hull, and the ramp, its rams and vents that ramp.js hangs on it, at rest.
+// The hull, and the ramp, its rams and vents that ramp.js hangs on it, at rest, and the jump's
+// flare on the nozzles.
 function build(g, m) {
   const parts = hull.build(g, m);
   Object.assign(parts, ramp.outside(g, m));
+  parts.jump = flare(g);
   return parts;
 }
 
@@ -89,7 +94,14 @@ export default {
     flight: {
       view: 'windows',
       create: hyperspace,
-      burn: hull.burn,
+      // The engines' burn as the hangar's sortie hands it, and the jump's flare for what it is doing.
+      burn: (parts, level, state, progress) => {
+        hull.burn(parts, level, state);
+        lightJump(parts.jump, state, progress);
+      },
+      watchBurn: 'stern',
+      stretch: false,
+      burst: false,
       orbitBurn: (parts) => hull.burn(parts, 0.66, 1),
       gearTiming: { retract: [0.28, 0.93], deploy: [0.04, 0.68] },
     },

@@ -657,7 +657,7 @@ const PHASE = { docked: 'DOCKED', lift: 'LIFTING OFF', jump: 'HYPERSPACE', drop:
 const HUE = { blocked: '#FF5A36', done: '#6DFFA8', unknown: '#FFB627', working: '#7CCBFF', idle: '#A8B4BE' };
 const WORD = { blocked: 'NEEDS YOU', done: 'FINISHED', unknown: 'UNKNOWN', working: 'WORKING', idle: 'STANDING BY' };
 const PHOSPHOR = '#86FFB8';
-const SKY = new THREE.Color(shine(0, 'falcon').color);  // the light of the Falcon's hyperspace
+const SKY = new THREE.Color(shine(0).color);        // the light of hyperspace
 const PLOT = 2.6;                                   // seconds the navicomputer's figures run
 
 // Lines across a screen, as on a tube.
@@ -2190,9 +2190,9 @@ export function idle(t, own, drive = {}) {
   // The overhead switches' lamps: as many lit as the row has stepped through, amber, once thrown.
   own.steps.forEach((lamp, k) => lamp.material.color.set(own.flipped && k < own.stepped ? '#FFB23A' : '#3A1410'));
 
-  // Light: the jump lights the cockpit from outside in the Falcon's own blue-white (45); the
+  // Light: the jump lights the cockpit from outside, the flashes most (falcon/lightspeed.js); the
   // panel's glow pulses red while a session waits; everything dies with a thump.
-  const sky = phase === 'jump' ? shine(p, 'falcon') : { amount: 0 };
+  const sky = phase === 'jump' ? shine(p) : { amount: 0 };
   const { canopy, panel, roof, aft } = own.lights;
   canopy.lamp.intensity = canopy.power + 2.2 * sky.amount;
   canopy.lamp.color.copy(canopy.colour).lerp(SKY, sky.amount);

@@ -6,9 +6,10 @@
 // part is placed by and how the rooms, built at true human measure, line up with the hull, built
 // to berth scale. The hold, cockpit, aft lobby and throne room share the main deck. The hold's
 // curved corridor leads to storage and its cylindrical lift descends to the service landing.
-// The hull, room and cockpit window views share the flight sequence.
+// The hull, room and cockpit window views share the flight sequence. The jump to hyperspace is
+// this ship's own film's, The Phantom Menace's, which every Star Wars ship makes (naboo/flight.js).
 import { THREE } from '../../storyboard/rig.js';
-import { build, SEAT } from './naboo/hull.js';
+import { build as hull, SEAT } from './naboo/hull.js';
 import { rooms } from './stock.js';
 import { THRESHOLD, TARGET_HELM as HELM, ROOM_PLAN, toShip } from './naboo/plan.js';
 import * as ramp from './naboo/ramp.js';
@@ -16,7 +17,7 @@ import * as hold from './naboo/hold.js';
 import * as corridor from './naboo/corridor.js';
 import * as throne from './naboo/throne.js';
 import * as cockpit from './naboo/cockpit.js';
-import { create, engines, exteriorBurn } from './naboo/flight.js';
+import { create, engines, exteriorBurn, flare } from './naboo/flight.js';
 import { surfaces, fabric, HULL_PAINT } from './naboo/kit.js';
 
 // Every part of the inside, built in this order.
@@ -27,6 +28,13 @@ const inside = rooms([
   ['throne', throne],
   ['cockpit', cockpit],
 ], ROOM_PLAN);
+
+// The hull, and the jump's flare on its two drives (flight.js).
+function build(g, m) {
+  const parts = hull(g, m);
+  parts.jump = flare(g, parts);
+  return parts;
+}
 
 // Every file builds its room in the shared materials of kit.js, each into heaps of plain triangles
 // that sit straight in a zone. Those of the materials that never change are joined, zone by zone,
@@ -264,7 +272,7 @@ export default {
     hullInView: false,
     reveal: false,
     monitor: { at: HELM.eye, reach: 6 },
-    flight: { view: 'windows', create, burn: exteriorBurn, watchBurn: 'stern', stretch: false },
+    flight: { view: 'windows', create, burn: exteriorBurn, watchBurn: 'stern', stretch: false, burst: false },
   },
   // The inside's own motion, and the engines: at rest on the berth, idling lower with the ramp
   // down, burning full as the ship flies.
