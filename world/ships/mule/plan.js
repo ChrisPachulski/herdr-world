@@ -120,6 +120,10 @@ export const HOIST = { pod: 'P2', drop: POD.belly, seconds: 9 };
 // sill is the pod's floor inside; the leaves are hinged at x0 and x1 and fold back against the
 // pod's flanks.
 export const P1_DOOR = { z: PODS[0].fore, x0: 0.6, x1: 2.7, y0: FLOOR.pod, y1: FLOOR.pod + 2.0 };
+// The two netted pallets on P1's roller tracks, where the walked-in hold (hold.js) stands them and
+// where the hold seen through the open end door (cargo.js) stands the same two: one place each.
+export const PALLET = { w: 1.0, l: 1.1, h: 1.0 };
+export const PALLETS = [{ x: 2.1, z: 1.65 }, { x: 2.1, z: 2.8 }];
 
 // The four landing legs: braced trusses from the neck and the spine's sides out past the pod
 // rows to a twin-wheel bogie on the deck, and the point in the hull each folds into.
@@ -165,6 +169,7 @@ export const STAIR = {
   rise: FLOOR.cab / 10,                             // 0.35
   going: 0.2,
   half: 0.4,                                        // half the treads' width
+  walk: 0.25,                                       // half the strip of them the feet climb: the eye stays clear of the shaft's cubbies (0.14 proud of its walls) and of the rails
   rail: 0.47,                                       // the rails' half spacing
 };
 STAIR.foot = STAIR.hinge[2] + STAIR.risers * STAIR.going;          // 11.1: where its nosing line meets the deck
@@ -179,8 +184,8 @@ export function stairY(z) {
 
 // The hatch in the belly the stair climbs through, and the shaft over it, walled up to the
 // cab's ceiling on both sides and forward, open aft onto the landing.
-export const HATCH = { z0: STAIR.hinge[2], z1: 10.4, half: 0.55 };
-export const SHAFT = { z0: HATCH.z0, z1: 10.45, half: HATCH.half, top: CEILING.cab };
+export const HATCH = { z0: STAIR.hinge[2], z1: 10.45, half: 0.55 };
+export const SHAFT = { z0: HATCH.z0, z1: HATCH.z1, half: HATCH.half, top: CEILING.cab };
 
 // When each part of the way in moves as the doors open (ajar 0 shut to 1 open): the stair cracks
 // down on its latches with a puff from the seal, swings down, its rails rise, and the foot pad
@@ -214,8 +219,8 @@ export const THRESHOLD = {
 // The seats. The pilot's is the helm, to port; the co-pilot's to starboard, the pedestal between
 // them. The load station faces aft at its window; the systems station faces the port wall.
 export const SEATS = {
-  pilot: { at: [0.8, FLOOR.cab, 11.15], eye: [0.8, 4.72, 11.05], look: [0.8, 4.25, 31.05], stand: [1.25, FLOOR.cab, 10.55] },
-  copilot: { at: [-0.8, FLOOR.cab, 11.15], eye: [-0.8, 4.72, 11.05], look: [-0.8, 4.25, 31.05], stand: [-1.25, FLOOR.cab, 10.55] },
+  pilot: { at: [0.8, FLOOR.cab, 11.15], eye: [0.8, 4.72, 11.05], look: [0.8, 4.25, 31.05], stand: [1.2, FLOOR.cab, 10.55] },
+  copilot: { at: [-0.8, FLOOR.cab, 11.15], eye: [-0.8, 4.72, 11.05], look: [-0.8, 4.25, 31.05], stand: [-1.2, FLOOR.cab, 10.55] },
   load: { at: [0, FLOOR.lower, 6.4], eye: [0, 2.45, 6.45], look: [0, 2.0, -13.55], stand: [0, FLOOR.lower, 7.05] },
   systems: { at: [0.55, FLOOR.lower, 7.55], eye: [0.5, 2.45, 7.55], look: [20.5, 2.2, 7.55], stand: [0.0, FLOOR.lower, 7.55] },
 };
@@ -258,10 +263,24 @@ export function seatBlocks([x, , z], facing = Math.PI) {
   ];
 }
 
+// How far the feet keep from what is drawn. The camera's near plane is 0.1 m, so every walkable
+// shape below is cut back from the walls and fittings drawn round it until the eye stands 0.15 m or
+// more from each of them at its own height (mule.test.mjs probes it); the body keeps PAD from the low
+// fittings, wider than half a stride so no stride steps through one.
+export const PAD = 0.1;
+// A walkable rectangle by its edges [x0, x1] and [z0, z1], and its mirror about the keel.
+const rect = (x0, x1, z0, z1, y, more = {}) => ({ kind: 'rect', at: [(x0 + x1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (z1 - z0) / 2], y, ...more });
+const mirrored = (x0, x1, z0, z1, y) => [rect(x0, x1, z0, z1, y), rect(-x1, -x0, z0, z1, y)];
+// A seat's pocket: a gap too small for a stride, where its seated eye is over the floor, fenced
+// round by seatBlocks so the feet never walk into it.
+const pocket = ([x, , z], y, grow = 0.04) => rect(x - grow, x + grow, z - grow, z + grow, y);
+
 // The landing at the top of the stair and the top tread: the stair part's. The top tread's shape
 // runs on a little past the doorway plane, as the Falcon's ramp does, so the stride that crosses
 // the doorway on the way out lands on room floor and carries the feet out onto the treads below.
 const PAST = 0.15;                                  // how far the top tread's shape runs past the doorway
+export const LIP = 0.004;                           // how far the landing's plate runs on over the hatch's aft edge: the feet stand on the top tread from there, never on the plate's bare edge
+const CREW_DOOR = { z0: CAB.aft - 0.05 };           // the door aft from the landing: its strip starts where the crew room's floor ends
 export const WELL = {
   id: 'well',
   name: 'Hatch landing',
@@ -270,9 +289,11 @@ export const WELL = {
   lights: 1,
   spawn: { at: [0, FLOOR.cab, 8.75], facing: Math.PI },
   shapes: [
-    { kind: 'rect', at: [0, 8.8], half: [1.45, 0.3], y: FLOOR.cab },                                     // the landing
-    { kind: 'rect', at: [0, CAB.aft], half: [0.4, 0.07], y: FLOOR.cab },                                 // the sill of the door aft to the crew room
-    { kind: 'rect', at: [0, (HATCH.z0 + THRESHOLD.room[2] + PAST) / 2], half: [STAIR.half, (STAIR.going + PAST) / 2], y: THRESHOLD.room[1], door: true },  // the top tread, while the stair is down
+    rect(-1.15, 1.15, 8.7, 8.8, FLOOR.cab),                                                              // the landing across the cab's back, clear of the walls and the hatch's posts
+    rect(-0.3, 0.3, 8.8, HATCH.z0 + LIP, FLOOR.cab),                                                     // up to the shaft's mouth, between its walls
+    rect(-0.24, 0.1, CREW_DOOR.z0, 8.7, FLOOR.cab),                                                      // the way through the door aft to the crew room, between its jambs and clear of its leaf
+    // the top tread, while the stair is down, and the treads it runs on over past the doorway
+    rect(-STAIR.walk, STAIR.walk, HATCH.z0 + LIP, THRESHOLD.room[2] + PAST, THRESHOLD.room[1], { door: true, floor: (x, z) => stairY(z) }),
   ],
   blocks: [],
   anchors: {
@@ -280,19 +301,22 @@ export const WELL = {
   },
 };
 
-// The flight deck: the aisles either side of the shaft, the walk across behind the seats, the
-// two seats and the pedestal between them, the panel ahead.
+// The flight deck: the aisles either side of the shaft, each up to its seat's back, and the two
+// seats, the pedestal between them and the panel ahead. Nothing is walked behind the seats: the
+// shaft's forward wall and the seats' backs leave the eye no room there, so the way from one aisle
+// to the other is back across the landing.
 export const CABIN = {
   id: 'cab',
   name: 'Flight deck',
   zone: 'cab',
   budget: 26000,
   lights: 2,
-  spawn: { at: [0, FLOOR.cab, 10.6], facing: Math.PI },
+  spawn: { at: [1.05, FLOOR.cab, 9.8], facing: Math.PI },
   shapes: [
-    { kind: 'rect', at: [1.025, (SHAFT.z0 + SHAFT.z1) / 2], half: [0.425, (SHAFT.z1 - SHAFT.z0) / 2], y: FLOOR.cab },   // the port aisle beside the shaft
-    { kind: 'rect', at: [-1.025, (SHAFT.z0 + SHAFT.z1) / 2], half: [0.425, (SHAFT.z1 - SHAFT.z0) / 2], y: FLOOR.cab },  // the starboard aisle
-    { kind: 'rect', at: [0, 11.15], half: [1.45, 0.7], y: FLOOR.cab },                                   // behind the seats and between them, up to the panel
+    ...mirrored(0.85, 1.2, 8.8, 9.15, FLOOR.cab),                                                        // the aisles either side of the shaft, between its posts' wall and the cab's, from the landing
+    ...mirrored(0.85, 1.225, 9.15, 10.65, FLOOR.cab),                                                    // on past the shaft to the seats' backs, out to where each seat is got into from
+    pocket(SEATS.pilot.eye, FLOOR.cab),                                                                  // the two seats' pockets, where the seated eye is over the floor
+    pocket(SEATS.copilot.eye, FLOOR.cab),
   ],
   blocks: [
     ...seatBlocks(SEATS.pilot.at),
@@ -313,9 +337,12 @@ export const CREW = {
   zone: 'crew',
   budget: 10000,
   lights: 2,
-  spawn: { at: [0, FLOOR.crew, 7.0], facing: 0 },
+  spawn: { at: [-0.2, FLOOR.crew, 7.0], facing: 0 },
   shapes: [
-    { kind: 'rect', at: [0, 7.025], half: [1.3, 1.375], y: FLOOR.crew, holes: [{ kind: 'rect', ...LADDERS.lower.hole }] },   // z 5.65 to 8.4
+    rect(-0.65, 0.25, 5.9, 7.45, FLOOR.crew),                                                            // the aisle between the galley and the bunks
+    rect(-0.45, 0.3, 7.45, 8.1, FLOOR.crew),                                                             // on to the floor hatch's edge and the door
+    rect(-0.24, 0.1, 8.1, CAB.aft - 0.05, FLOOR.crew),                                                   // through the door to the landing, between its jambs
+    rect(-0.3, 0.3, NECK_STAIR.z1, 5.9, FLOOR.crew),                                                     // and aft to the stair up into the spine
   ],
   blocks: [
     { kind: 'rect', at: [0.95, 7.1], half: [0.4, 1.0] },                                                 // the bunks
@@ -323,7 +350,7 @@ export const CREW = {
     { kind: 'rect', at: [0.94, 5.87], half: [0.36, 0.2] },                                               // the drawers and the cupboard aft of the bunks
   ],
   anchors: {
-    bunks: { at: [0.3, FLOOR.crew, 7.1], facing: -Math.PI / 2 },
+    bunks: { at: [0.2, FLOOR.crew, 7.1], facing: -Math.PI / 2 },
     table: { at: [-0.4, FLOOR.crew, 6.7], facing: Math.PI / 2 },
     ladder: { at: LADDERS.lower.top, facing: Math.PI / 2 },
   },
@@ -337,9 +364,16 @@ export const BAY = {
   zone: 'lower',
   budget: 14000,
   lights: 2,
-  spawn: { at: [-0.3, FLOOR.lower, 7.6], facing: 0 },
+  spawn: { at: LADDERS.lower.bottom, facing: 0 },                                                        // at the ladder's foot, facing it
   shapes: [
-    { kind: 'rect', at: [0, 7.0], half: [1.25, 1.25], y: FLOOR.lower },
+    rect(-1.05, 0.0, 7.75, 8.05, FLOOR.lower),                                                           // along the forward bulkhead, in front of the ladder's foot
+    rect(-0.45, 0.0, 7.2, 7.75, FLOOR.lower),                                                            // down beside the ladder to the systems station's stand
+    rect(-1.05, 1.0, 6.9, 7.2, FLOOR.lower),                                                             // across behind the load seat
+    rect(0.0, 1.0, 7.9, 8.05, FLOOR.lower),                                                              // along the forward bulkhead to the systems desk
+    rect(-1.05, -0.6, 6.0, 6.9, FLOOR.lower),                                                            // aft down the starboard wall beside the load seat
+    rect(0.6, 1.0, 6.0, 6.9, FLOOR.lower),                                                               // and down the port side
+    pocket(SEATS.load.eye, FLOOR.lower),                                                                 // the two seats' pockets
+    pocket(SEATS.systems.eye, FLOOR.lower),
   ],
   blocks: [
     ...seatBlocks(SEATS.load.at, 0),
@@ -363,8 +397,9 @@ export const SPINE_HALL = {
   lights: 3,
   spawn: { at: [0, FLOOR.spine, 3.5], facing: 0 },
   shapes: [
-    { kind: 'rect', at: [0, (NECK_STAIR.z0 + NECK_STAIR.z1) / 2], half: [NECK_STAIR.half, (NECK_STAIR.z1 - NECK_STAIR.z0) / 2], floor: (x, z) => neckY(z) },
-    { kind: 'rect', at: [0, -1.55], half: [0.95, 6.3], y: FLOOR.spine, holes: [{ kind: 'rect', ...LADDERS.pod.hole }] },
+    rect(-0.3, 0.3, NECK_STAIR.z0, NECK_STAIR.z1, 0, { floor: (x, z) => neckY(z) }),                     // up the stair between its cheeks
+    // between the frames, round the drop trunk's hatch
+    rect(-0.7, 0.7, -7.5, NECK_STAIR.z0, FLOOR.spine, { holes: [{ kind: 'rect', at: LADDERS.pod.hole.at, half: LADDERS.pod.hole.half.map((h) => h + PAD) }] }),
   ],
   blocks: [],
   anchors: {
@@ -384,7 +419,10 @@ export const POD_HOLD = {
   lights: 2,
   spawn: { at: [1.4, FLOOR.pod, 2.0], facing: 0 },
   shapes: [
-    { kind: 'rect', at: [1.65, 2.35], half: [1.15, 1.7], y: FLOOR.pod },
+    rect(0.9, 1.5, 1.3, 1.85, FLOOR.pod),                                                                // the aisle between the troop seats and the pallets, aft of the ladder's foot
+    rect(1.15, 1.5, 1.85, 2.8, FLOOR.pod),                                                               // by the ladder's foot
+    rect(0.9, 1.5, 2.8, 3.45, FLOOR.pod),                                                                // and forward of it
+    rect(0.9, 2.4, 3.45, 3.85, FLOOR.pod),                                                               // across the forward end, in front of the pallets, to the open door
   ],
   blocks: [],
   anchors: {
@@ -402,12 +440,12 @@ export const ENGINE = {
   lights: 1,
   spawn: { at: [0, FLOOR.spine, -8.4], facing: 0 },
   shapes: [
-    { kind: 'rect', at: [0, -9.2], half: [1.05, 1.25], y: FLOOR.spine },
-    { kind: 'rect', at: [0, -7.9], half: [0.4, 0.07], y: FLOOR.spine },                                   // the sill of its door
+    rect(-0.75, 0.75, -9.2, -8.15, FLOOR.spine),
+    rect(-0.2, 0.2, -8.15, -7.5, FLOOR.spine),                                                           // through the door, between its jambs, to the passage
   ],
   blocks: [],
   anchors: {
-    centre: { at: [0, FLOOR.spine, -9.6], facing: 0 },
+    centre: { at: [0, FLOOR.spine, -9.1], facing: 0 },
   },
 };
 
@@ -455,7 +493,7 @@ export const GROUND = {
 // deck either side of it under its rails while it is down); the lower bay, the pod rows, the
 // legs and the ground kit, which the feet go round. The treads run on past the doorway onto the
 // top tread, so the step up onto it is taken on the porch and carries the feet across the sill.
-const onStair = (x, z) => Math.abs(x) <= STAIR.half && z >= STAIR.hinge[2] && z < STAIR.foot;
+const onStair = (x, z) => Math.abs(x) <= STAIR.half && z >= STAIR.hinge[2] + LIP && z < STAIR.foot;
 const besideStair = (x, z) => Math.abs(x) > STAIR.half && Math.abs(x) <= STAIR.rail + 0.15 && z >= STAIR.hinge[2] && z < STAIR.foot;
 const block = (at, half) => ({ kind: 'rect', at, half, high: 1 });
 export const PORCH = {
@@ -463,7 +501,7 @@ export const PORCH = {
   look: [0, 2.9, STAIR.hinge[2] + 0.4],
   floor(x, z, open = 0) {
     if (onStair(x, z)) {
-      if (open >= TIMING.walk) return stairY(z);
+      if (open >= TIMING.walk) return Math.abs(x) <= STAIR.walk ? stairY(z) : null;
       if (open > 0.03) return null;
       return 0;
     }

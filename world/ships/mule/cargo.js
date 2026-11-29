@@ -14,7 +14,7 @@
 // {group, y0, drop, hoist, hang}; hoist(parts, p) lowers P2 and calls hang().
 import { THREE, std, box, cyl, sign, glow, text, fitFont } from '../../../storyboard/rig.js';
 import { leg, ground } from '../stock.js';
-import { POD, PODS, BEAMS, LEGS, GROUND, SPINE, HOIST, TRUNK, P1_DOOR } from './plan.js';
+import { POD, PODS, PALLET, PALLETS, BEAMS, LEGS, GROUND, SPINE, HOIST, TRUNK, P1_DOOR } from './plan.js';
 import { PAL, POD_PAINT, STENCIL, tube, bake, lit, hash } from './kit.js';
 
 const HANG = { x: 1.0, z: POD.l / 2 + 0.08 };                       // where a pod's hangers take it: in from the flank, just past each end, under the strongback
@@ -237,10 +237,10 @@ function holdInside(group, paint, lamps) {
   for (const sx of [-1, 1]) box(group, 0.02, POD.h - 0.3, length, paint(wall), sx * (POD.w / 2 - 0.13), POD.h / 2, (front + back) / 2, false);
   box(group, POD.w - 0.3, POD.h - 0.3, 0.02, paint(shade(wall, -0.12)), 0, POD.h / 2, back, false);
   box(group, POD.w - 0.3, 0.02, length, paint(shade(wall, 0.04)), 0, POD.h - 0.14, (front + back) / 2, false);
-  for (const [dz, wide] of [[-0.55, 1.0], [0.5, 0.8]]) {
-    box(group, wide + 0.25, 0.7, 0.9, paint(PAL.wrap), cx - 0.15, 0.52, dz, false);
-    box(group, 0.04, 0.72, 0.92, paint(PAL.net), cx - 0.15 - wide / 4, 0.52, dz, false);
-    box(group, 0.04, 0.72, 0.92, paint(PAL.net), cx - 0.15 + wide / 4, 0.52, dz, false);
+  for (const { x, z } of PALLETS) {                                  // the two loads stand where hold.js stands its pallets, so the hold looks the same from either side
+    const [lx, lz] = [x - PODS[0].x, z - PODS[0].z];
+    box(group, PALLET.w, 0.7, PALLET.l, paint(PAL.wrap), lx, 0.52, lz, false);
+    for (const s of [-1, 1]) box(group, 0.04, 0.72, PALLET.l - 0.02, paint(PAL.net), lx + s * (PALLET.w / 4), 0.52, lz, false);
   }
   box(group, 0.14, 0.04, length, lamps, cx, POD.h - 0.18, (front + back) / 2, false);
   const door = glow(group, PAL.glow, 2.6, cx, POD.h * 0.5, POD.l / 2 + 0.25, 0.5);

@@ -301,6 +301,7 @@ function crewShell(g, m, k) {
   box(g, ROOM.x * 2, 0.08, hz - hb - ROOM.z0, m.floor, 0, F - 0.04, (hz - hb + ROOM.z0) / 2, false);
   box(g, hx - ha + ROOM.x, 0.08, hb * 2, m.floor, (-ROOM.x + hx - ha) / 2, F - 0.04, hz, false);
   box(g, ROOM.x - (hx + ha), 0.08, hb * 2, m.floor, (ROOM.x + hx + ha) / 2, F - 0.04, hz, false);
+  box(g, DOOR.half * 2 + 0.1, 0.08, CAB.aft + 0.05 - ROOM.z1 + 0.05, m.floor, 0, F - 0.042, (ROOM.z1 - 0.05 + CAB.aft + 0.05) / 2, false);   // the sill across the doorway, under the floor's edge and the landing's, so no crack shows between them
   for (const z of [6.4, 7.1]) box(g, ROOM.x * 2, 0.004, 0.012, k.frame, 0, F + 0.002, z, false);
   box(g, 0.012, 0.004, ROOM.z1 - ROOM.z0, k.frame, -0.1, F + 0.002, (ROOM.z0 + ROOM.z1) / 2, false);
   hazard(g, 1.0, 0.1, { x: 0, y: F + 0.004, z: ROOM.z0 + 0.05, rx: -Math.PI / 2 });
@@ -316,7 +317,7 @@ function crewShell(g, m, k) {
     box(g, ROOM.x - 0.6, 0.1, 0.03, k.trim, s * (0.58 + (ROOM.x - 0.6) / 2), F + 0.05, ROOM.z0 + 0.015, false);
     box(g, ROOM.x - 0.6, 0.05, 0.03, k.trim, s * (0.58 + (ROOM.x - 0.6) / 2), C - 0.04, ROOM.z0 + 0.015, false);
   }
-  box(g, 1.16, 0.06, 0.06, k.frame, 0, C - 0.03, ROOM.z0 + 0.03, false);
+  box(g, 1.16, 0.02, 0.06, k.frame, 0, C - 0.01, ROOM.z0 + 0.03, false);   // a trim under the ceiling: the stair's first tread is under it, so the eye must clear it
   stencil(g, 'TO SPINE AND HOLD', 0.05, { color: PAL.stencil, at: { x: -0.92, y: F + 1.95, z: ROOM.z0 + 0.004 } });
   // The ceiling: inset panels framed in wood either side of the strip lamp.
   for (const s of [-1, 1]) {

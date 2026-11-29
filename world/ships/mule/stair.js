@@ -18,7 +18,7 @@
 // together (doors). Everything is in the hull's own coordinates (plan.js).
 import { THREE, std, box, cyl, glow, sign, text, canvasTex } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
-import { WELL, DOORS, STAIR, HATCH, SHAFT, FLOOR, CAB, TIMING, CEILING } from './plan.js';
+import { WELL, DOORS, STAIR, HATCH, SHAFT, FLOOR, CAB, TIMING, CEILING, LIP } from './plan.js';
 import { PAL, STENCIL, mats, lit, tube, hazard, stencil, decal, lamp, bake } from './kit.js';
 
 export const AREAS = [WELL];
@@ -89,7 +89,7 @@ function buildStair(parent, k) {
     const tread = new THREE.Group();
     tread.position.set(0, ly, lz);
     pivot.add(tread);
-    box(tread, STAIR.half * 2, 0.04, STAIR.going - 0.01, k.tread, 0, 0, 0, false);
+    box(tread, STAIR.half * 2, 0.04, STAIR.going + 0.02, k.tread, 0, 0, -0.01, false);   // out to the nosing line and back under the tread above, so no crack opens between treads where the plan's floor changes height
     box(tread, STAIR.half * 2, 0.042, 0.05, nosing, 0, 0.001, STAIR.going / 2 - 0.03, false);
     box(tread, 0.03, 0.08, STAIR.going - 0.01, k.steel, -STAIR.half - 0.02, -0.02, 0, false);
     box(tread, 0.03, 0.08, STAIR.going - 0.01, k.steel, STAIR.half + 0.02, -0.02, 0, false);
@@ -116,12 +116,12 @@ function buildStair(parent, k) {
   }
   // The foot pad, hinged at the stringers' foot: rubber on a steel plate, STEP on it.
   const pad = new THREE.Group();
-  const [py, pz] = local(0.05, STAIR.foot - 0.05);
+  const [py, pz] = local(0.0355, STAIR.foot - 0.05);                // a plate no thicker than the feet may step on: its top within 5 cm of the deck
   pad.position.set(0, py, pz);
   pivot.add(pad);
-  box(pad, 1.0, 0.04, 0.4, k.steel, 0, 0, 0, false);
-  box(pad, 0.96, 0.03, 0.36, k.rubber, 0, -0.03, 0, false);
-  stencil(pad, 'STEP', 0.08, { color: PAL.hazard, at: { x: 0, y: 0.022, z: 0, rx: -Math.PI / 2 } });
+  box(pad, 1.0, 0.025, 0.4, k.steel, 0, 0, 0, false);
+  box(pad, 0.96, 0.02, 0.36, k.rubber, 0, -0.0225, 0, false);
+  stencil(pad, 'STEP', 0.08, { color: PAL.hazard, at: { x: 0, y: 0.0145, z: 0, rx: -Math.PI / 2 } });
   // The gas struts from the belly to the stringers, one each side, set each frame.
   const struts = [-1, 1].map((side) => ({
     from: new THREE.Vector3(side * 0.42, HY - 0.12, HZ - 0.25),
@@ -314,7 +314,7 @@ export function build({ zones }) {
   const z0 = CAB.aft;
   const z1 = HATCH.z0;
   const half = CAB.half - CAB.wall;
-  box(fixed, half * 2, 0.08, z1 - z0, m.floor, 0, FLOOR.cab - 0.04, (z0 + z1) / 2, false);
+  box(fixed, half * 2, 0.08, z1 - z0 + LIP, m.floor, 0, FLOOR.cab - 0.04, (z0 + z1 + LIP) / 2, false);
   box(fixed, SHAFT.half * 2, FLOOR.cab - CAB.belly, 0.04, m.trim, 0, (FLOOR.cab + CAB.belly) / 2, z1 - 0.02, false);
   hazard(fixed, SHAFT.half * 2 + 0.1, 0.12, { x: 0, y: FLOOR.cab + 0.002, z: z1 - 0.07, rx: -Math.PI / 2 });
   // Grab bars up the shaft's aft corners, to pull up by.
