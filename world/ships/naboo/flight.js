@@ -23,7 +23,7 @@ export const create = (options) => lightspeed(options);
 // The jump's flare on the two drives, at the stern of each pod where its igniter ring is, the flash
 // between them over the middle of the hull. `parts` is what the hull's build returned.
 export function flare(g, parts) {
-  const engines = parts.burns.map(({ tip }) => [tip.position.x, tip.position.y, tip.position.z, 0.42]);
+  const engines = parts.burns.map(({ tip }) => [tip.position.x, tip.position.y, tip.position.z, 0.7]);
   return jumpFlare(g, { engines, centre: [0, engines[0][1] + 0.4, -3.5], span: 24 });
 }
 

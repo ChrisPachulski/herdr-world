@@ -16,7 +16,7 @@
 // picture only sets a few numbers the shaders read.
 import { THREE, canvasTex, glow } from '../../../storyboard/rig.js';
 
-const STARS = 1100;
+const STARS = 700;                                  // the stars that stretch into lines
 const FIELD = 1500;                                 // the still stars spread over the view ahead
 const SKY = 600;                                    // and how far off they are
 export const SECONDS = 6;
@@ -25,15 +25,16 @@ const DEEP = 900;                                   // and how far beyond that t
 const WIDE = 140;                                   // the furthest a star lies off the line ahead
 const TUBE = 26;                                    // the radius the lines gather in to, in hyperspace
 const LONG = 2600;                                  // and how far ahead they run
-const REACH = 520;                                  // the longest a line grows
+const REACH = 520;                                  // the longest a line grows, as the ship goes
+const DASH = 70;                                    // and the longest it runs in hyperspace, a dash
 const RUN = 5200;                                   // how far the stars come at full speed, over the jump
 const GLINT = 700;                                  // how far ahead the flash blooms
 
 // The film's colours: the lines a pale violet on a near-black sky (frame 14), the drives' rings a
 // deep blue going white at the heart, the flash white with a violet streak across it (01:36:52).
-const LINE = [0.74, 0.72, 1.0];
+const LINE = [0.5, 0.48, 1.0];
 const LIGHT = '#B4B2FF';                            // what hyperspace throws on a room that looks out on it
-const RING = new THREE.Color('#5472EB');
+const RING = new THREE.Color('#3F5CFF');
 const HOT = new THREE.Color('#DCE4FF');
 const FLASH = '#F6F4FF';
 const STREAK = '#8A78FF';
@@ -95,12 +96,12 @@ varying float vEdge;
 void main() {
   float ahead = mod(star.z * ${DEEP.toFixed(1)} - travel, ${DEEP.toFixed(1)});
   float far = -(${NEAR.toFixed(1)} + ahead);
-  float r = mix(star.y, ${TUBE.toFixed(1)} * (0.6 + 0.7 * star.w), pull);
-  float grow = max(0.004 * ahead, stretch * (0.3 + 0.7 * star.w) * ${REACH.toFixed(1)});
+  float r = mix(star.y, ${TUBE.toFixed(1)} * (0.3 + star.w), pull);
+  float grow = max(0.004 * ahead, stretch * (0.3 + 0.7 * star.w) * mix(${REACH.toFixed(1)}, ${DASH.toFixed(1)}, pull));
   float z = corner.y > 0.5 ? min(far + grow, -0.6) : far;
   vec2 out_ = vec2(cos(star.x), sin(star.x));
   vec2 side = vec2(-out_.y, out_.x);
-  float wide = 0.0014 * -z + 0.004;
+  float wide = 0.001 * -z + 0.003;
   vec3 at = vec3(out_ * r + side * corner.x * wide, z);
   vLight = (0.35 + 0.65 * star.w * star.w) * (1.0 - smoothstep(0.55, 1.0, ahead / ${DEEP.toFixed(1)}));
   vEnd = corner.y;
@@ -157,10 +158,11 @@ float lanes(float x, float along, float count, float pace, float seed) {
 }
 void main() {
   float along = 1.0 - vAt.y;
-  float n = lanes(vAt.x, along, 260.0, 1.0, 0.0) + 0.6 * lanes(fract(vAt.x + 0.37), along, 420.0, 1.3, 91.0);
-  vec3 colour = vec3(0.008, 0.007, 0.02) + tint * n * 0.55;
-  colour += vec3(0.05, 0.045, 0.12) * smoothstep(0.55, 1.0, vAt.y);
-  gl_FragColor = vec4(colour * tunnel * (1.0 - 0.6 * dim) + vec3(0.8, 0.78, 1.0) * 0.3 * flash, 1.0);
+  float n = lanes(vAt.x, along, 180.0, 1.0, 0.0) + 0.5 * lanes(fract(vAt.x + 0.37), along, 300.0, 1.3, 91.0);
+  // Far off, the lanes run too close together to tell apart: they fade before they blur to grey.
+  n *= 1.0 - smoothstep(0.25, 0.8, vAt.y);
+  vec3 colour = vec3(0.006, 0.005, 0.016) + tint * n * 0.3;
+  gl_FragColor = vec4(colour * tunnel * (1.0 - 0.6 * dim) + vec3(0.8, 0.78, 1.0) * 0.08 * flash, 1.0);
 }`;
 
 // The flash's two pictures, white, coloured by their material: a four-pointed star with a bright
@@ -336,6 +338,7 @@ export function create(options = {}) {
       u.stretch.value = now.stretch;
       u.pull.value = now.pull;
       u.dim.value = stall;
+      u.bright.value = 0.85 * (1 - 0.45 * now.tunnel);
       const w = tube.material.uniforms;
       w.shift.value = now.travel / 160;
       w.tunnel.value = now.tunnel;
@@ -467,7 +470,7 @@ export function lightJump(group, state, progress = 0) {
   group.visible = lit;
   if (!lit) return;
   for (const ring of own.rings) {
-    ring.material.color.copy(RING).lerp(HOT, 0.2 * drive + 0.5 * flash);
+    ring.material.color.copy(RING).lerp(HOT, 0.1 * drive + 0.5 * flash);
     ring.material.opacity = drive;
     ring.scale.setScalar(1);
   }
