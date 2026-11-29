@@ -9,8 +9,10 @@
 // margin, is read, and a solid thing wholly outside it is skipped in that pass: what the eye sees
 // is the same, and a jet far off across the hangar no longer costs the whole hangar drawn twice.
 //
-// The curved glass's own pass (warp.js) is left whole: it draws every point moved to where the
-// glass shows it, so where a thing stands no longer says where it is drawn.
+// The curved glass's own pass (warp.js) is not cut this way: it draws every point moved to where
+// the glass shows it, so where a thing stands no longer says where it is drawn. Drawn lean, that
+// pass has no transmission pass at all (mirror.js draws a hull of glass clear there); drawn as
+// before (`?lean=0`), its transmission pass is left whole.
 import { THREE } from '../storyboard/rig.js';
 import { LEAN } from './lean.js';
 import { warpUniforms } from './warp.js';

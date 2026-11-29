@@ -669,3 +669,78 @@ test('the warp draws its picture of the hall at once, then every few frames whil
     M.MIRROR.warp = warp;
   }
 });
+
+test('the pass draws the hall\'s still meshes gathered and a hull of glass clear, keeps the shadows for the owner\'s own view, and leaves the hall as it found it', async () => {
+  const { GATHER } = await import('./gather.js');
+  const { scene } = layGlass();
+  M.mirrorHolograms(() => []);
+  M.gather.clear();
+  const paint = new THREE.MeshStandardMaterial();
+  const crates = [0, 1, 2].map((k) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), paint);
+    crate.position.set(-3 + 3 * k, 0.5, -20);
+    return crate;
+  });
+  // A hull of glass: three shows it the hall behind it from a second drawing of everything solid.
+  const glass = new THREE.MeshPhysicalMaterial({ transmission: 1, transparent: true, opacity: 0.6, color: '#E6ECFF' });
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), glass);
+  hull.position.set(6, 2, -22);
+  scene.add(...crates, hull);
+  scene.updateMatrixWorld(true);
+  const passes = [];
+  const { renderer } = warpRenderer((drawn) => {
+    if (drawn !== scene) return;
+    const gathered = [];
+    scene.traverse((object) => { if (object.isMesh && object.name === 'gathered' && object.visible) gathered.push(object); });
+    passes.push({ crates: crates.map((crate) => crate.visible), gathered, hull: hull.material, shadows: renderer.shadowMap.needsUpdate });
+  });
+  renderer.shadowMap = { needsUpdate: true };
+  const camera = owner(V(4, 2.3, -28), V(0, 2.8, -40));
+  const tick = () => M.tickMirror(renderer, scene, camera, 0, true);
+  const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, cull: M.MIRROR.warpCull, clear: M.MIRROR.warpClear, on: GATHER.on };
+  Object.assign(M.MIRROR, { warp: true, warpIdle: 1, warpEvery: 1, warpCull: false, warpClear: true });
+  GATHER.on = true;
+  try {
+    for (let k = 0; k < GATHER.steady + 2; k += 1) assert.ok(tick(), 'no picture at pass ' + k);
+    // First drawn one by one; once they have stood still, as one mesh in their place.
+    assert.deepEqual(passes[0].crates, [true, true, true]);
+    assert.equal(passes[0].gathered.length, 0);
+    const last = passes[passes.length - 1];
+    assert.deepEqual(last.crates, [false, false, false], 'the crates were drawn as well as their gathered mesh');
+    assert.equal(last.gathered.length, 1);
+    assert.equal(last.gathered[0].material, paint);
+    assert.equal(last.gathered[0].geometry.index.count / 3, 36);
+    assert.equal(M.warpStats.gather.hidden, 3);
+    for (const pass of passes) {
+      // The hull is clear glass in the pass: nothing three would draw the hall a second time for.
+      assert.notEqual(pass.hull, glass);
+      assert.equal(pass.hull.transmission, 0);
+      assert.equal(pass.hull.blending, THREE.AdditiveBlending);
+      assert.equal(pass.hull.opacity, 0.6);
+      assert.equal(pass.hull.color.getHex(), 0x000000);
+      assert.equal(pass.shadows, false, 'the shadows were left for this pass to draw');
+    }
+    // Put back as it was.
+    assert.ok(crates.every((crate) => crate.visible));
+    assert.equal(hull.material, glass);
+    assert.equal(glass.transmission, 1);
+    assert.equal(renderer.shadowMap.needsUpdate, true, 'the shadows are no longer due for the owner\'s view');
+    assert.equal(scene.getObjectByName('gathered'), undefined, 'the gathered meshes were left in the hall');
+    // The hull's strength follows its own material.
+    glass.opacity = 0.2;
+    tick();
+    assert.equal(passes[passes.length - 1].hull.opacity, 0.2);
+    // Drawn as before, to compare (?lean=0): every mesh by itself, the hull as three draws it.
+    GATHER.on = false;
+    M.MIRROR.warpClear = false;
+    tick();
+    const plain = passes[passes.length - 1];
+    assert.deepEqual(plain.crates, [true, true, true]);
+    assert.equal(plain.gathered.length, 0);
+    assert.equal(plain.hull, glass);
+  } finally {
+    Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, warpCull: kept.cull, warpClear: kept.clear });
+    GATHER.on = kept.on;
+    M.gather.clear();
+  }
+});
