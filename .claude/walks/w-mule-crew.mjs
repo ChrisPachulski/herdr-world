@@ -29,7 +29,7 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   await wait(2000);
   await page.click('#enter-go').catch(() => {});
   await wait(800);
-  await page.evaluate((id) => window.herdrWorld.voyage.drop(id), SHIP);
+  await page.evaluate((id) => window.herdrWorld.voyage.drop(id, 'porch'), SHIP);
   await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin?.where === 'porch', null, { timeout: 150000 });
   await wait(1000);
 

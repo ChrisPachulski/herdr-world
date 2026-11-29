@@ -13,10 +13,11 @@
 // warm glow.
 import { THREE, std, basic, box, cyl, glow, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { ground } from '../stock.js';
-import { CAB, CAB_PROFILE, GLAZING, NECK, LOWER, SPINE, MAINS, LIFTS, LAMPS, HATCH, BEAMS, onFace, onChin } from './plan.js';
+import { CAB, CAB_PROFILE, CEILING, GLAZING, NECK, LOWER, SPINE, MAINS, LIFTS, LAMPS, HATCH, BEAMS, onFace, onChin } from './plan.js';
 import { PAL, STENCIL, hash, nozzle, tube, run, bake } from './kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const CREW_DOOR_HOLE = { half: 0.5, top: CEILING.crew };            // the crew room's door through the neck's front face: its frame's width, up to the room's ceiling
 const PORT = 1;                                     // +x is port
 const RIBS = Array.from({ length: 11 }, (_, i) => SPINE.fore - 0.75 - i * 1.4);   // the spine's frames, z of each
 
@@ -57,6 +58,37 @@ function slab(w, h, d, x, y, z) {
   const geo = new THREE.BoxGeometry(w, h, d);
   geo.translate(x, y, z);
   return { geo };
+}
+
+// A closed block like box(), its end faces cut for the rooms inside it: `fore` and `aft` give a
+// hole [x0, x1, y0, y1] through that face, or 'open' for no face at all. Where a room's doorway or a
+// passage runs through a block, the face across it is not drawn: the owner's eye would be on it.
+function block(parent, material, [x0, x1, y0, y1, z0, z1], { fore, aft } = {}) {
+  const pos = [];
+  // A rectangle of corners a, b, c, d wound to look toward `out` (an axis vector).
+  const rectOf = (a, b, c, d, out) => {
+    const n = new THREE.Vector3().crossVectors(V(...b).sub(V(...a)), V(...c).sub(V(...a)));
+    const [p, q] = n.dot(V(...out)) > 0 ? [[a, b, c], [a, c, d]] : [[a, c, b], [a, d, c]];
+    pos.push(...p.flat(), ...q.flat());
+  };
+  const end = (z, out, hole) => {
+    if (hole === 'open') return;
+    const cuts = hole ? [[x0, hole[0], y0, y1], [hole[1], x1, y0, y1], [hole[0], hole[1], y0, hole[2]], [hole[0], hole[1], hole[3], y1]] : [[x0, x1, y0, y1]];
+    for (const [a0, a1, b0, b1] of cuts) if (a1 > a0 && b1 > b0) rectOf([a0, b0, z], [a1, b0, z], [a1, b1, z], [a0, b1, z], out);
+  };
+  end(z1, [0, 0, 1], fore);
+  end(z0, [0, 0, -1], aft);
+  rectOf([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0]);
+  rectOf([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0]);
+  rectOf([x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [-1, 0, 0]);
+  rectOf([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [1, 0, 0]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
 }
 
 // A flat quad as a placed geometry, its four corners in order, looking away from `inward`; with
@@ -745,10 +777,16 @@ export function build(g, hm0) {
     box(body, 0.02, 0.32, CAB.brow[0] - CAB.aft, hm.band, s * (CAB.half + 0.01), 4.05, (CAB.aft + CAB.brow[0]) / 2, false);
     box(body, 0.02, 0.32, SPINE.fore - SPINE.aft, hm.band, s * (SPINE.half + 0.01), 6.3, (SPINE.fore + SPINE.aft) / 2, false);
   }
-  // The neck, the lower bay under it, the spine.
-  box(body, NECK.half * 2, NECK.top - NECK.under, NECK.fore - NECK.aft, hm.paint, 0, (NECK.top + NECK.under) / 2, (NECK.fore + NECK.aft) / 2, true);
+  // The neck, the lower bay under it, the spine. The crew room's door and the spine passage run
+  // through the neck's end faces and the spine's fore face, so those are cut where they run: the
+  // neck's front face over the cab's roof and its back face outside the spine's section are what is
+  // seen from outside, and stay.
+  block(body, hm.paint, [-NECK.half, NECK.half, NECK.under, NECK.top, NECK.aft, NECK.fore], {
+    fore: [-CREW_DOOR_HOLE.half, CREW_DOOR_HOLE.half, NECK.under, CREW_DOOR_HOLE.top],
+    aft: [-SPINE.half, SPINE.half, SPINE.under, SPINE.top],
+  });
   box(body, LOWER.half * 2, LOWER.top - LOWER.belly, LOWER.fore - LOWER.aft, hm.panel, 0, (LOWER.top + LOWER.belly) / 2, (LOWER.fore + LOWER.aft) / 2, true);
-  box(body, SPINE.half * 2, SPINE.top - SPINE.under, SPINE.fore - SPINE.aft, hm.paint, 0, (SPINE.top + SPINE.under) / 2, (SPINE.fore + SPINE.aft) / 2, true);
+  block(body, hm.paint, [-SPINE.half, SPINE.half, SPINE.under, SPINE.top, SPINE.aft, SPINE.fore], { fore: 'open' });
   spineFlanks(body, hm, halos, new THREE.MeshBasicMaterial({ color: PAL.glow, toneMapped: false }));
   spineRoof(body, hm);
   spineAft(body, hm, halos);
@@ -764,14 +802,20 @@ export function build(g, hm0) {
   ], under));
 
   // The floods: four under the spine along the slot, two pairs under the cab's belly.
+  // The pair by the hatch pool no wider than the belly beside it: the stair comes down through the
+  // hatch between them, and a pool across it would hang over the treads.
   const floods = [];
+  const reach = new Map();
   for (const z of [2.35, -1.65, -5.65, -9.5]) floods.push([0, SPINE.under - 0.04, z]);
-  for (const [x, z] of [[1.15, 9.5], [-1.15, 9.5], [0.8, 12.1], [-0.8, 12.1]]) floods.push([x, CAB.belly - 0.04, z]);
+  for (const [x, z, r] of [[1.15, 9.5, 0.55], [-1.15, 9.5, 0.55], [0.8, 12.1, 1.0], [-0.8, 12.1, 1.0]]) {
+    floods.push([x, CAB.belly - 0.04, z]);
+    reach.set(floods[floods.length - 1], r);
+  }
   const spill = [];
   for (const at of floods) {
     floodLamp(body, hm, at, 'down');
     halos.small.push([[at[0], at[1] - 0.1, at[2]], PAL.lamp, 0.9]);
-    spill.push([[at[0], at[1] - 0.075, at[2]], [0, -1, 0], at[1] > 4 ? 1.3 : 1.0, 0.55]);
+    spill.push([[at[0], at[1] - 0.075, at[2]], [0, -1, 0], reach.get(at) ?? 1.3, 0.55]);
   }
   pools(g, spill, '#FFE2B0');
 

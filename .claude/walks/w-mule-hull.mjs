@@ -8,7 +8,7 @@
 // (run from the rig folder, where common.mjs and walk.mjs are). The outside pairs are p-mule.mjs
 // with ONLY=01,03,05.
 import { fps } from './common.mjs';
-import { docked } from './w-mule.mjs';
+import { docked, path, PORT_AISLE } from './w-mule.mjs';
 import { route } from './walk.mjs';
 
 const SHIP = 'mule';
@@ -18,7 +18,7 @@ export default async ({ page, wait, shot, where, look, pitchTo, press }) => {
   await wait(2000);
   await page.click('#enter-go').catch(() => {});
   await wait(800);
-  await page.evaluate((id) => window.herdrWorld.voyage.drop(id), SHIP);
+  await page.evaluate((id) => window.herdrWorld.voyage.drop(id, 'porch'), SHIP);
   await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin?.where === 'porch', null, { timeout: 150000 });
   await wait(1500);
   await shot('hull-1-porch');
@@ -36,8 +36,8 @@ export default async ({ page, wait, shot, where, look, pitchTo, press }) => {
   await page.waitForFunction(() => (window.herdrWorld.voyage.report().cabin?.ajar ?? 0) > 0.99, null, { timeout: 30000 }).catch(() => {});
   await wait(1000);
   await route(page, [[0, 0, 11.7], [0, 0, 10.3]], { tol: 0.3, label: 'stair' });
-  await route(page, [[0, 0, 9.2], [0, 0, 8.75]], { tol: 0.3, label: 'hatch' });
-  await route(page, [[1.0, 0, 8.8], [1.0, 0, 9.8], [1.25, 0, 10.55]], { tol: 0.3, label: 'aisle' });
+  await route(page, [[0, 0, 9.2], [0, 0, 8.9]], { tol: 0.3, label: 'hatch' });
+  await path(page, PORT_AISLE, { tol: 0.3, label: 'aisle' });
   await press('mule-seat');
   await wait(1500);
   await page.keyboard.press('Escape');

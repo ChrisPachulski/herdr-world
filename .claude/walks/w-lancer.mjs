@@ -1,11 +1,12 @@
-// The Lancer, walked with held keys: from the porch abeam the port side to the ladder's foot, the
-// canopy opened, up the ladder onto the step plate and the port sill, down into the seat by the
-// grab handle on the windscreen arch (pointed at on the sill), the seat taken (pointed at), and from
-// the seat the right screen, the radar and the comm; the throttle to take off, the run to the
-// system, orbit, the recall switch home (each pointed at from the seat), stand up, out onto the sill
-// by the sill handle (pointed at from the seat pad), over the doorway, down the ladder and off onto
-// the deck. The berth is this page's own when no bridge berths a Lancer: run.mjs makes it with
-// BERTH=lancer, or this walk does without it.
+// The Lancer, walked with held keys: boarded onto the port sill, out over the doorway and down the
+// ladder to the porch abeam the port side; from there to the ladder's foot, the canopy open, up the
+// ladder onto the step plate and the port sill, down into the seat by the grab handle on the
+// windscreen arch (pointed at on the sill), the seat taken (pointed at), and from the seat the
+// right screen, the radar and the comm; the throttle to take off, the run to the system, orbit, the
+// recall switch home (each pointed at from the seat), stand up, out onto the sill by the sill
+// handle (pointed at from the seat pad), over the doorway, down the ladder and off onto the deck.
+// The berth is this page's own when no bridge berths a Lancer: run.mjs makes it with BERTH=lancer,
+// or this walk does without it.
 //
 //   BERTH=lancer PORT=<port> UNCAP=1 node run.mjs "" w-lancer.mjs <outdir>
 //
@@ -115,7 +116,7 @@ export default async ({ page, wait, shot, press, point }) => {
   // the HUD's glass is in the middle of the picture.
   const hudAt = () => page.evaluate(() => {
     const { voyage, camera } = window.herdrWorld;
-    const o = voyage.scene().getObjectByName('lancer-hud');
+    const o = voyage.scene()?.getObjectByName('lancer-hud');   // no scene of the ship's while the take-off is watched from the hangar
     if (!o) return null;
     o.updateWorldMatrix(true, true);
     camera.updateMatrixWorld(true);
@@ -155,8 +156,20 @@ export default async ({ page, wait, shot, press, point }) => {
   };
 
   if (process.env.BERTH !== SHIP) console.log('berthed in this page', JSON.stringify(await docked(page)));
+  // A boarding puts the owner aboard on the port sill, the canopy shut behind them (cabin.js
+  // stepAboard). The walk in starts from the porch, so first out over the doorway and down the
+  // ladder to it, the canopy opened with F if it has not opened as the owner came to the doorway.
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch (the way in)', { ok: true }, 'porch');
+  await leg('aboard on the port sill', { ok: true }, 'sill');
+  let raised = await until(page, (r) => r.ajar >= 0.99, 3000);
+  if (raised.ajar < 0.99) {
+    await key(page, 'KeyF');
+    raised = await until(page, (r) => r.ajar >= 0.99, 10000);
+  }
+  await leg(`the canopy up from inside (${raised.ajar})`, { ok: raised.ajar >= 0.99 });
+  await leg('out over the doorway onto the step plate', await walkTo(page, PLATE, { label: 'first out', tol: 0.15 }));
+  await leg('down the ladder to the deck', await route(page, DOWN, { label: 'first down', tol: 0.3 }), 'porch');
+  await leg('off to the porch (the way in)', await walkTo(page, OFF, { label: 'porch' }), 'porch');
   await face(page, PORCH.look, null);
   await wait(800);
   await shot('lancer-1-porch');
@@ -247,15 +260,17 @@ export default async ({ page, wait, shot, press, point }) => {
     console.log('pair', pair(n, path.join(out, 'lancer-4b-seat-shut.png'), { refs: REFS, out: PAIRS, right: `ours ${n}: ${note} (the walker's seated view)` }));
   }
 
-  // The throttle through the gate: take off, the run, orbit; the recall switch home. Each phase
-  // shot from the seat looking ahead through the HUD.
+  // The throttle through the gate: take off, the run, orbit; the recall switch home. The take-off is
+  // watched from the hangar, as every ship's is (voyage.js watchOut); the burn and the orbit are shot
+  // from the seat looking ahead through the HUD.
   await reach('lancer-throttle', 'lancer-throttle', { stand: false });
   const lift = await until(page, (r) => r.phase === 'lift' || r.phase === 'jump', 30000);
   console.log('take off', lift.phase);
   await wait(1200);
-  console.log('view at rest after the throttle', JSON.stringify(await hudAt()));
+  const watched = await page.evaluate(() => window.herdrWorld.voyage.report().watch);
   await shot('lancer-5a-lift-rest');
-  await leg('looking ahead at the lift', { ok: await ahead() });
+  await leg(`the take-off watched from the hangar (${watched})`, { ok: watched === 'hangar' });
+  await wait(2000);
   await shot('lancer-5-lift');
   const burnt = await until(page, (r) => r.phase === 'jump' || r.phase === 'vortex', 120000);
   console.log('burn', burnt.phase);

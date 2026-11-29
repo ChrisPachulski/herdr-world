@@ -7,7 +7,7 @@
 //
 //   BERTH=mule PORT=<port> UNCAP=1 node run.mjs "" c-mule.mjs <outdir>
 import { fps } from './common.mjs';
-import { docked } from './w-mule.mjs';
+import { docked, path, PORT_AISLE } from './w-mule.mjs';
 import { route, until, key } from './walk.mjs';
 
 const SHIP = 'mule';
@@ -30,7 +30,8 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   await wait(2000);
   await page.click('#enter-go').catch(() => {});
   await wait(800);
-  console.log('drop', await page.evaluate((id) => window.herdrWorld.voyage.drop(id), SHIP));
+  // A drop with no area steps the owner aboard, so the porch is asked for by name.
+  console.log('drop', await page.evaluate((id) => window.herdrWorld.voyage.drop(id, 'porch'), SHIP));
   await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin?.where === 'porch', null, { timeout: 150000 });
   await wait(1500);
   await shot('mule-1-porch');
@@ -46,7 +47,7 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   const climbed = await route(page, [[0, 0, 11.7], [0, 0, 10.3]], { tol: 0.3, label: 'stair' });
   await wait(200);
   await shot('mule-2-stair-climbing');
-  const up = await route(page, [[0, 0, 9.2], [0, 0, 8.75]], { tol: 0.3, label: 'hatch' });
+  const up = await route(page, [[0, 0, 9.2], [0, 0, 8.9]], { tol: 0.3, label: 'hatch' });
   const top = await where();
   leg('climbed the stair through the hatch onto the landing', climbed.ok && up.ok && top?.zone === 'cab', { feet: top?.feet, zone: top?.zone, where: top?.where });
   await look([0.8, 4.4, 12]);
@@ -57,7 +58,7 @@ export default async ({ page, wait, shot, where, look, stand, press }) => {
   await shot('mule-2-hatch-down');
 
   // The helm: the pilot's seat, the view out, the take-off and home.
-  const aisle = await route(page, [[1.0, 0, 8.8], [1.0, 0, 9.8], [1.25, 0, 10.55]], { tol: 0.3, label: 'aisle' });
+  const aisle = await path(page, PORT_AISLE, { tol: 0.3, label: 'aisle' });
   leg('walked up the port aisle beside the shaft to the pilot\'s seat', aisle.ok, { at: aisle.at });
   await press('mule-seat');
   await wait(1500);

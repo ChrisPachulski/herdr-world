@@ -17,8 +17,9 @@ export default async ({ page, wait, shot, where, press, look, stand }) => {
   console.log('drop', await page.evaluate((id) => window.herdrWorld.voyage.drop(id, 'cab'), SHIP));
   await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin?.zone === 'cab', null, { timeout: 150000 });
   await wait(1500);
-  // On foot, from behind the seats, looking forward and at each side.
-  await stand([0, 3.5, 9.6], Math.PI);
+  // On foot, from the port aisle behind the pilot's seat (nothing is walked behind the seats, and
+  // [0, 3.5, 9.6] is over the shaft), looking forward and at each side.
+  await stand([1.05, 3.5, 10.5], Math.PI);
   await wait(600);
   await look([0, 4.4, 12.5], 0);
   await wait(500);

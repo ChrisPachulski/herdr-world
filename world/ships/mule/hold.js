@@ -26,7 +26,7 @@
 // Everything is in the hull's own coordinates (plan.js). Fixed meshes are joined by finish
 // (bake); the drop trunk's lid and rails and P1's ladder are the two controls' parts.
 import { THREE, std, box, cyl, ball, sign, text, fitFont } from '../../../storyboard/rig.js';
-import { SPINE_HALL, POD_HOLD, ENGINE, DOORS, FLOOR, CEILING, LADDERS, NECK_STAIR, PODS, P1_DOOR, neckY } from './plan.js';
+import { SPINE_HALL, POD_HOLD, ENGINE, DOORS, FLOOR, CEILING, LADDERS, NECK_STAIR, PODS, PALLET, PALLETS, P1_DOOR, neckY } from './plan.js';
 import { PAL, STENCIL, mats, tube, run, stencil, stripLamp, ladder, rack, lamp, gauge, toggles, hash, bake, canvasTex } from './kit.js';
 
 ///////////////
@@ -55,8 +55,6 @@ const DOOR = { half: 0.42, high: 2.05, z: -7.9 };   // the engine bay's pressure
 // P1 inside its hull pod, the forward end's opening, the pallets and the seats.
 const POD = { x0: 0.5, x1: 2.8, z0: 0.65, z1: 4.05 };
 const OPEN = { x0: 0.6, x1: 2.7, high: 2.0 };
-const PALLETS = [{ x: 2.1, z: 1.65 }, { x: 2.1, z: 2.8 }];
-const PALLET = { w: 1.0, l: 1.1, h: 1.0 };
 const SEATS = [0.98, 1.35, 1.72];
 
 // The engine bay and the turbopump's middle.
@@ -610,8 +608,8 @@ function pod(zone, k, p) {
   // them, a blue and a yellow guide line along the aisle.
   box(fixed, x1 - x0, 0.08, z1 - z0, k.floor, (x0 + x1) / 2, y0 - 0.04, (z0 + z1) / 2, false);
   for (const rx of [1.85, 2.35]) {
-    for (const s of [-1, 1]) box(fixed, 0.03, 0.05, z1 - z0 - 0.1, k.iron, rx + s * 0.07, y0 + 0.025, (z0 + z1) / 2, false);
-    for (let z = z0 + 0.15; z < z1 - 0.08; z += 0.21) cyl(fixed, 0.034, 0.034, 0.11, k.steel, rx, y0 + 0.05, z, 8, false).rotation.z = Math.PI / 2;
+    for (const s of [-1, 1]) box(fixed, 0.03, 0.04, z1 - z0 - 0.1, k.iron, rx + s * 0.07, y0 + 0.02, (z0 + z1) / 2, false);
+    for (let z = z0 + 0.15; z < z1 - 0.08; z += 0.21) cyl(fixed, 0.03, 0.03, 0.11, k.steel, rx, y0 + 0.017, z, 8, false).rotation.z = Math.PI / 2;   // sunk in the plate, so the feet stand on a floor within 5 cm of its height
   }
   for (const tx of [1.45, 2.1, 2.66]) {
     box(fixed, 0.06, 0.012, z1 - z0 - 0.1, k.trim, tx, y0 + 0.006, (z0 + z1) / 2, false);
