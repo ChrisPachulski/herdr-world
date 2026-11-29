@@ -223,6 +223,41 @@ test('the ladder sets the owner down on the flight deck going up and on the bay 
   assert.equal(standAt(plan, LADDER.down.at[0], LADDER.down.at[2], MAIN, true).area, 'bay');
 });
 
+test("each of the Twinhull's seats has the pod's floor under its eye at a sitting height, and the feet cannot walk in under the jump seat", () => {
+  for (const control of controls.filter((c) => c.act === 'sit')) {
+    const [ex, ey, ez] = control.seat.eye;
+    const under = standAt(plan, ex, ez, ey - 1.2, true);
+    assert.ok(under, `${control.id}: a floor of the plan lies under the seated eye`);
+    assert.ok(ey - under.y >= 0.8 && ey - under.y <= 1.6, `${control.id}: the eye is 0.8 to 1.6 m over it (${(ey - under.y).toFixed(2)})`);
+  }
+  const { JUMP } = P;
+  const [ex, ey, ez] = JUMP.eye;
+  const under = standAt(plan, ex, ez, POD, true);
+  assert.equal(under.area, 'aftstation');
+  assert.ok(Math.abs(ey - under.y - 1.15) < 1e-9, 'the jump seat is sat in 1.15 m over the aft station');
+  const aft = plan.areas.find((area) => area.id === 'aftstation');
+  const sat = aft.shapes.find((shape) => shape.seat);
+  assert.ok(sat, 'the floor under the jump seat is marked as sat over');
+  // Nothing of it can be stood on but the hole round the eye.
+  const open = [];
+  for (let x = sat.at[0] - sat.half[0]; x <= sat.at[0] + sat.half[0] + 1e-9; x += 0.01) {
+    for (let z = sat.at[1] - sat.half[1]; z <= sat.at[1] + sat.half[1] + 1e-9; z += 0.01) if (standAt(plan, x, z, POD, true)) open.push([x, z]);
+  }
+  assert.ok(open.length > 0 && open.every(([x, z]) => Math.hypot(x - ex, z - ez) < 0.1), `only the hole round the eye is open (${open.length} points)`);
+  // Walked at from where the seat stands the owner up, in strides of 5 cm: the feet stop where the
+  // walked floor always stopped, 0.75 m off the middle line.
+  const standing = (x, z) => standAt(plan, x, z, POD, true);
+  for (const z of [ez - 0.2, ez, ez + 0.2]) {
+    const feet = { x: JUMP.stand[0], y: POD, z };
+    for (let n = 0; n < 40; n += 1) {
+      const step = walkStep(feet, -0.05, 0, standing, plan);
+      if (!step) break;
+      Object.assign(feet, { x: step.x, z: step.z });
+    }
+    assert.ok(feet.x >= -0.75 - 1e-6, `at z ${z.toFixed(1)} the feet stop at the walked floor's edge (x ${feet.x.toFixed(3)})`);
+  }
+});
+
 test("the Twinhull's controls all have their parts, with one helm seat, one way out, one way home and the stair", () => {
   const scene = new THREE.Scene();
   twinhull.interior.build(scene, kit(twinhull.accent, twinhull.paint));
@@ -816,7 +851,7 @@ function floorGrid() {
     for (let x = Math.ceil(box[0] * 10) / 10; x <= box[2]; x += 0.1) {
       for (let z = Math.ceil(box[1] * 10) / 10; z <= box[3]; z += 0.1) {
         for (const floor of floorsAt(opened, x, z, true)) {
-          if (floor.area !== area) continue;
+          if (floor.area !== area || floor.shape.seat) continue;  // a floor under a seat is sat over, not walked
           const stand = standAt(opened, x, z, floor.y, true);
           if (stand && Math.abs(stand.y - floor.y) < 1e-6) points.push([x, z, floor.y, area.id]);
         }

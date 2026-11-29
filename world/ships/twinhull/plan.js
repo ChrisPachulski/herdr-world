@@ -447,6 +447,8 @@ const M = LAYOUT.middeck;
 const G = LAYOUT.galley;
 const BAY_X = B.x - OFF;                                    // how far the bay floor reaches either side
 const WALL_X = BRIDGE.inner;                                // the hulls' inner walls, between the bay and the hull rooms
+// The jump seat's footprint, folded down: x0, x1, z0, z1.
+const JUMP_SEAT = [JUMP.eye[0] - 0.35, JUMP.eye[0] + 0.15, JUMP.eye[2] - 0.3, JUMP.eye[2] + 0.3];
 const EYE_CLEAR = 0.75;                                     // the pod's floors stop here either side under its lining: the wall panels stand 1.0 out at eye height
 const BINS = 0.62;                                          // the hull rooms' floors stop this far off the skin: the bins and lockers stand 0.42 out at eye height
 const BODY = 0.12;                                          // clearance for a walker's centre around projecting fittings
@@ -529,11 +531,17 @@ export const AREAS = {
       budget: 10000,
       lights: 0,
       spawn: { at: [0, POD, -0.6], facing: 0 },
-      shapes: [{ ...podFloor(LAYOUT.aftWall + OFF, 1.25, 0.3, 8, () => EYE_CLEAR), y: POD }],
+      // The pod's floor runs on out to the wall under the jump seat, where its seated eye is. That
+      // part is sat over, never walked (`seat: true`): the seat's blocks cover all of it but the hole
+      // round the eye, reaching 1 cm past it on every side, and the walked floor stops 0.1 m short.
+      shapes: [
+        { ...podFloor(LAYOUT.aftWall + OFF, 1.25, 0.3, 8, () => EYE_CLEAR), y: POD },
+        { ...box(JUMP_SEAT[0] + 0.01, JUMP_SEAT[1] - 0.01, JUMP_SEAT[2] + 0.01, JUMP_SEAT[3] - 0.01), y: POD, seat: true },
+      ],
       blocks: [
         rect(LAYOUT.aftDesk.at, LAYOUT.aftDesk.half),
         ...LAYOUT.lockers.map((locker) => rect(locker.at, locker.half)),
-        ...pierced(JUMP.eye[0] - 0.35, JUMP.eye[0] + 0.15, JUMP.eye[2] - 0.3, JUMP.eye[2] + 0.3, [JUMP.eye[0], JUMP.eye[2]]),  // the jump seat, folded down, round where its eye is
+        ...pierced(...JUMP_SEAT, [JUMP.eye[0], JUMP.eye[2]]),  // the jump seat, folded down, round where its eye is
       ],
       anchors: {
         desk: { at: [0, POD, -0.85], facing: 0 },
