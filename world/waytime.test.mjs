@@ -12,7 +12,8 @@ const { FLYING, berthedIn, layTimed } = await import('./waytime.mjs');
 const { STORYBOARD, BAYS } = await import('./flightkit.mjs');
 
 // Milliseconds a way may take to lay: sorties.js WIND, the seconds a ship spools up before it
-// lifts. Measured on a busy machine the slowest takes about a quarter of it (2026-11-29).
+// lifts. On a busy machine the slowest of these took about half a second, an eighth of it
+// (2026-11-29).
 const BUDGET = 4000;
 const RUNS = 3;
 
