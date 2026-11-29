@@ -928,17 +928,18 @@ function buildTerrace(plan, wedges) {
     // The threshold at the top, lit, and the landing plate it meets.
     box(holder, 0.25, 0.03, half * 2, basic(accent, { fog: false }), run - 0.15, RISE + 0.03, 0, false);
     g.add(holder);
-    // The floor before its foot: the bay's name and the way up.
+    // The floor before its foot: the way up. The bay's name stands upright over its wedge (fleet.js).
     const [mx, mz] = at(ramp.phi, ramp.from - 2);
-    const mark = floorWords(g, `↑  ${(wedge?.name ?? 'TERRACE').toUpperCase()}  TERRACE`, 6.2, 0.85, accent, mx, 0.04, mz, ramp.phi + Math.PI);
+    const mark = floorWords(g, '↑  TERRACE', 4.4, 0.85, accent, mx, 0.04, mz, ramp.phi + Math.PI);
     mark.material.opacity = 0.9;
   }
-  // Each machine's wedge: a lit line at the plaza's edge, and a tow path from the podium's ring to it.
+  // Each machine's wedge: a lit line at the plaza's edge, and a tow path from the podium's ring to
+  // it. Its name stands upright over the wedge (fleet.js), not on the floor.
   for (const wedge of wedges) {
     const tint = wedge.lit ? wedge.accent : '#6A6230';
     band(g, plan.r0 - 1.2, plan.r0 - 0.7, wedge.arc[0], wedge.arc[1], wedge.hot ? T.alert : tint, wedge.lit ? 0.75 : 0.4, 0.035).position.z = CZ;
     const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
-    const nameR = Math.max(19.6, (17.5 + plan.r0 - 2.4) / 2);   // between the ring of stores ships' names and the berths' signs
+    const nameR = Math.max(19.6, (17.5 + plan.r0 - 2.4) / 2);   // where its tow path ends: past the ring of stores ships' names, short of the berths
     const dashes = [];
     for (const off of [-1.4, 1.4]) {
       for (let r = 15; r < nameR - 1.2; r += 1.4) {
@@ -948,9 +949,6 @@ function buildTerrace(plan, wedges) {
     }
     const dash = many(g, new THREE.BoxGeometry(0.16, 0.01, 0.7), basic(tint, { opacity: 0.8, fog: false }), dashes);
     dash.renderOrder = 1;
-    const name = `›  ${wedge.name.toUpperCase()}  ›`;
-    const [cx, cz] = at(mid, nameR);
-    floorWords(g, name, 7.2, 1.0, tint, cx, 0.05, cz, mid + Math.PI / 2 + (Math.cos(mid) > 0 ? Math.PI : 0));
   }
   return g;
 }

@@ -20,6 +20,7 @@ import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
 import { tickBays, doorOpen } from './bays.js';
 import { mirrorHolograms } from './mirror.js';
+import { seeBanners, LABELS } from './upright.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -34,6 +35,8 @@ renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is reb
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
+// The names upright over the hall (upright.js) are seen only in the main view.
+camera.layers.enable(LABELS);
 const deck = buildDeck(scene, renderer);
 const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
 const eyeAt = new THREE.Vector3();                // the eye's place in the world, for the ring's size
@@ -190,7 +193,8 @@ function frame(now) {
     }
   }
   // Ships moving in the hall (towed, sliding to new berths, flying): the glass takes its probes again.
-  const moving = fleet.towing() || sorties.list().some((ship) => ship.state !== 'docked' && ship.state !== 'away');
+  const flying = sorties.list().some((ship) => ship.state !== 'docked' && ship.state !== 'away');
+  const moving = fleet.towing() || flying;
   if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   sorties.tick(dt, now / 1000);
   if (tow.tick(dt, now / 1000)) renderer.shadowMap.needsUpdate = true;
@@ -207,6 +211,7 @@ function frame(now) {
   readyFaced(now);
   readyHangar(now);
   voyage.prerender(renderer);
+  if (!voyage.scene()) seeBanners(camera, fleet.plan(), !voyage.flying() && !flying, wall.object);
   renderer.render(voyage.scene() ?? scene, camera);
   podium.render(voyage.here()?.ship === 'tie');
   if (glowing && !voyage.scene() && !podium.mode()) glow.render();

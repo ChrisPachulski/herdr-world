@@ -1053,5 +1053,5 @@ export function build(g, m) {
       row.visible = row.userData.lift || !!row.userData.aboard;
     };
   }
-  return { ramp: swing, spill, strips, glows: fire.glows, ring: fire.ring, core: fire.core, jets: row, ...lights };
+  return { ramp: swing, spill, strips, glows: fire.glows, ring: fire.ring, core: fire.core, jump: fire.jump, jets: row, ...lights };
 }

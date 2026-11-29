@@ -280,26 +280,43 @@ export const BAY_WORK = [
   { u: 5.0, v: 6.6, lu: 5.0, lv: 8.0 },
 ];
 
-// Where a berth's sign stands: in front of a floor-tier nose, leaning back on a low plinth like
-// a placard, so the eye looks over it at the ship; for a terrace-tier one, hung upright on the
-// terrace's face below its edge, so the walk along the edge stays open. Its width suits the ship.
-// In the world: the middle of its lower edge (x, z), the floor of its berth (y), its lower edge's
-// height (low), how far it leans back (tilt), the bearing its face looks along (toward the
-// middle), whether it is hung, and the floor it takes (foot: middle and half sizes).
-export const SIGN_H = 1.25;                         // a sign's height, along its face
-export const SIGN_FOOT = 0.25;                      // how high a floor sign's lower edge stands off its floor
-export const SIGN_TILT = 0.85;                      // radians a floor sign leans back from upright
-export const SIGN_HANG = 0.3;                       // how far a hung sign's top is under the terrace's edge
-export function signOf(berth) {
+// The floor before a berth's nose that a waiting session's projection is set out on (fleet.js):
+// for a floor-tier ship, before its nose; for a terrace-tier one, the terrace's edge before it.
+// Its width suits the ship (the projection's emitter and beacon stand off its ends), and `r` is
+// how far it is from the hall's middle.
+export function foreOf(berth) {
   const w = Math.min(8.4, Math.max(4.6, widthOf(berth.foot) * 0.72));
   const hung = berth.tier > 0;
-  const tilt = hung ? 0 : SIGN_TILT;
   const r = hung ? berth.nose - LIP - 0.3 : berth.nose - 2.4;
-  const [x, z] = at(berth.phi, r);
-  const low = hung ? berth.y - SIGN_HANG - SIGN_H : berth.y + SIGN_FOOT;
-  const deep = SIGN_H * Math.sin(tilt);
-  const foot = { at: at(berth.phi, r + deep / 2), half: [w / 2 + 0.2, deep / 2 + 0.45] };
-  return { x, z, y: berth.y, low, tilt, w, h: SIGN_H, face: berth.phi + Math.PI, r, hung, foot };
+  return { w, r, hung };
+}
+
+// Where a berth's name stands (upright.js): upright beside its nose, just off the hull's side on
+// the side away from a floor-tier ship's beacon, on a short stand on its own floor, so it takes
+// no floor before the nose and no width across the ship. In the berth's own frame (`local`, x and
+// z), in the world (`at`), its foot's height (`foot`) and the floor its stand takes (`stand`).
+export const BANNER = { w: 1, h: 3.6, foot: 0.4, off: 0.75, back: 0.3, most: 1.7 };   // metres: across, up, its foot over the floor, its edge off the hull's side, behind the nose; the most it grows to
+export function bannerOf(berth) {
+  const f = berth.foot;
+  const lx = f.minX - BANNER.off - BANNER.w / 2;
+  const lz = f.maxZ - BANNER.back;
+  const c = Math.cos(berth.yaw);
+  const s = Math.sin(berth.yaw);
+  const at = [berth.x + lx * c + lz * s, berth.z - lx * s + lz * c];
+  return { local: [lx, lz], at, y: berth.y, foot: berth.y + BANNER.foot, w: BANNER.w, h: BANNER.h, stand: { at, half: [0.3, 0.3] } };
+}
+
+// A machine's name (upright.js), hung from the roof behind its wedge over its tallest ship, behind
+// where its ships' tails reach as they fly, so each can rise straight up off its berth: its middle
+// (x, z), the height of its foot, and the bearing it is on. Its size is MAST's, at the least.
+export const MAST = { w: 2.6, h: 10, most: 1.8 };   // metres across and up, at the size it is built; the most it grows to
+export function mastOf(plan, wedge) {
+  const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
+  const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
+  const back = mine.length ? Math.max(...mine.map((berth) => Math.hypot(berth.x, berth.z - CZ) + Math.max(-berth.foot.minZ, berth.foot.tail ?? 0))) + 3 : plan.r[1] + 4;
+  const foot = mine.length ? Math.max(RISE + 7.2, wedge.top + 2.7) : RISE + 5.2;
+  const [x, z] = at(mid, back);
+  return { x, z, foot, phi: mid };
 }
 
 // Where a waiting session's projection hangs over a berth: just in front of the nose, over its
@@ -365,7 +382,7 @@ export const laneRect = (from, to = NEAR - 0.5, half = STREET) => ({ kind: 'rect
 
 // The floor the owner walks, as a floorplan.js plan: the floor tier, the stores lane through
 // the terrace, the terrace, the ramps between them, and what the feet keep off (the dais, every
-// docked hull on its own tier, the berths' signs). `extra` adds blocks.
+// docked hull on its own tier, the stands of the berths' names). `extra` adds blocks.
 export function walkPlan(plan, extra = []) {
   const { terrace, ramps } = plan;
   const centre = [0, CZ];
@@ -379,9 +396,9 @@ export function walkPlan(plan, extra = []) {
   const blocks = [
     { kind: 'circle', at: centre, r: KEEP, low: -1, high: 3 },
     ...plan.berths.map((berth) => ({ ...rectOf(berth, 0.6), low: berth.y - 1, high: berth.y + 3 })),
-    ...plan.berths.filter((berth) => !berth.tier).map((berth) => {
-      const sign = signOf(berth);
-      return { kind: 'rect', at: sign.foot.at, half: sign.foot.half, turn: sign.face, low: berth.y - 1, high: berth.y + 3 };
+    ...plan.berths.map((berth) => {
+      const name = bannerOf(berth);
+      return { kind: 'rect', at: name.stand.at, half: name.stand.half, turn: berth.yaw, low: berth.y - 1, high: berth.y + 3 };
     }),
     // Each ramp's parapets, either side of its deck, from the floor to over the terrace.
     ...ramps.flatMap((ramp) => {

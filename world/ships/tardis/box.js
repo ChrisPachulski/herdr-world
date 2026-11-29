@@ -8,7 +8,7 @@ import { FACE, heap } from './kit.js';
 import { SIZE, THRESHOLD, PIT, EAVE, HEAD, BULKHEAD } from './plan.js';
 
 export const OPEN = 1.4;                            // how far each door swings in, in radians
-const INNER_OPEN = 1.75;                            // the room's right leaf swings further, back past square, clear of the way in
+const INNER_OPEN = 1.75;                            // the room's leaves swing further, back past square, clear of the way in
 const DOOR = 0.52;                                  // from the middle of a face to the post on either side
 // The rails across a leaf, foot to head, at the prop's size: three equal sunk panels under a
 // portrait window 0.43 tall (frames 01, 03, 06, 10).
@@ -545,7 +545,7 @@ export function innerDoors(scene, mats) {
   const size = SIZE * scale;                        // inside, the doors are at the prop's own size
   const half = THRESHOLD.half * scale;
   const top = room[1] + THRESHOLD.high * scale;
-  const gap = DOOR * size;                          // half the box's front: both doors stand in the opening, one of them shut
+  const gap = DOOR * size;                          // half the box's front: both doors stand in the opening
   const band = room[1] - scale * ship[1] + 2.43;     // the back of the sign band over the doors, where the roundels' band over them ends
   const wall = [PIT, Math.max(EAVE, band + 0.26)];  // the bulkhead's foot and top: up past the band, not at the eave (13, 14)
   const across = BULKHEAD.half;                     // half its width: the flat wall, meeting the round wall at both ends
@@ -560,7 +560,7 @@ export function innerDoors(scene, mats) {
   // its reversed lit words and the bulbs at its foot read from the platform and the landing (14, 34).
   const reveal = 0.14;
   const face = back - 0.125 - reveal / 2;
-  const jamb = 0.88 * size + 0.08;                  // the jambs' middles: clear of the surround and of the open leaf
+  const jamb = 0.88 * size + 0.08;                  // the jambs' middles: clear of the surround and of the open leaves
   const head = band - 2.43 + 2.58 * size;            // the surround's top, in the room
   for (const sx of [-1, 1]) box(scene, 0.14, head - room[1], reveal, mats.rib, sx * jamb, (room[1] + head) / 2, face);
   const inner = new THREE.Group();
@@ -664,14 +664,15 @@ export function idle(t, parts, drive = {}) {
   doors.lit.material.opacity = doors.open * doors.strength;
 }
 
-// The doors `ajar` open, 0 shut to 1 wide: only the right-hand door opens, inward, and the left
-// one, with the notice, stays shut (frames 04, 12). The box's own swings into the box and the
-// one in the room into the room the same way. `inner` is what inside() returned.
+// The doors `ajar` open, 0 shut to 1 wide: both swing inward, the left one with its notice the
+// mirror of the right, so the owner walks through the whole front. The box's own swing into the
+// box and the ones in the room into the room the same way. `inner` is what inside() returned.
 export function swing(ajar, parts, inner) {
   for (const pair of [parts, inner]) {
     if (!pair?.left) continue;
-    pair.right.rotation.y = -(pair === inner ? INNER_OPEN : OPEN) * ajar;
-    pair.left.rotation.y = 0;
+    const open = (pair === inner ? INNER_OPEN : OPEN) * ajar;
+    pair.right.rotation.y = -open;
+    pair.left.rotation.y = open;
   }
   if (!inner?.lit) return;
   inner.open = ajar;

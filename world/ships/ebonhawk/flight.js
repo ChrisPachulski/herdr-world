@@ -1,8 +1,11 @@
 // How the Ebon Hawk looks as it flies, on its own hull: the two engines' burn, a bright orange ring
 // round a darker core, separate pale jets on ascent and descent, and the landing lamps at rest.
-// The world folds the gear. The jump includes the window view and a short astern departure.
+// The world folds the gear. The jump is the one every Star Wars ship with a hyperdrive makes, The
+// Phantom Menace's (falcon/lightspeed.js): through the windows, and from outside the two engines
+// flaring to blue-white rings and the white flash as the ship streaks away, in the hangar's sortie
+// and in the short astern departure the window jump opens with.
 import { THREE, basic, glow } from '../../../storyboard/rig.js';
-import { create as lightspeed } from '../falcon/lightspeed.js';
+import { create as lightspeed, jumpFlare, lightJump } from '../falcon/lightspeed.js';
 import { BURN, hash } from './kit.js';
 import { FORM } from './plan.js';
 
@@ -29,7 +32,8 @@ export function bellyAt(x, z) {
 }
 
 // The fire in each nozzle's mouth: a dark core, the bright ring round it, and the halo, facing aft
-// around each throat ([x, y, z, yaw]) with radius r. Returns what burn() changes.
+// around each throat ([x, y, z, yaw]) with radius r; and the jump's flare on the same mouths.
+// Returns what burn() changes, and the flare (`jump`).
 export function fires(g, mouths, r) {
   const core = basic(BURN.core, { fog: false });
   const ring = basic(BURN.ring, { fog: false });
@@ -47,7 +51,8 @@ export function fires(g, mouths, r) {
     halo.userData.rest = 0.32;
     glows.push(halo);
   }
-  return { glows, core, ring };
+  const jump = jumpFlare(g, { engines: mouths.map(([x, y, z]) => [x, y, z, r * 1.05]), centre: [0, mouths[0][1] + 0.8, mouths[0][2] + 6], span: 20 });
+  return { glows, core, ring, jump };
 }
 
 // White at the vent, falling off before the tip. The same feather is shared by every plume.
@@ -121,6 +126,7 @@ export function hangar(parts, level, { state, progress = 0 } = {}) {
   burn(parts, docked ? idling(0) : lift || land ? 0.25 + 0.35 * clamp(level) : level);
   landingPlumes(parts, plumes, progress * 4);
   landingLamps(parts, docked ? 1 : lift || land ? 1 - step(time, 0.06, 0.55) : 0);
+  lightJump(parts?.jump, state, progress);
 }
 
 export function orbitBurn(parts) {
@@ -179,8 +185,11 @@ export function createJump({ craft, outbound = true } = {}) {
   field.setAttribute('position', new THREE.BufferAttribute(points, 3));
   const stars = new THREE.PointsMaterial({ color: '#8E9AB6', size: 1.3, sizeAttenuation: false, fog: false });
   chase.add(new THREE.Points(field, stars));
-  const flash = glow(chase, '#FFD184', 3, 0, 2.8, -3, 0);
-  const streak = glow(chase, '#A9C6FF', 1, 0, 2.8, -3, 0);
+  // The flash it leaves at the point it went, white with a violet streak across it, as every
+  // Star Wars ship's jump flashes (falcon/lightspeed.js); its drives flare on the copy (lightJump).
+  const flash = glow(chase, '#F6F4FF', 3, 0, 2.8, -3, 0);
+  const streak = glow(chase, '#8A78FF', 1, 0, 2.8, -3, 0);
+  const flare = copy.getObjectByName('jump-flare');
   flash.name = 'ebonhawk-jump-flare';
   streak.name = 'ebonhawk-jump-streak';
   streak.scale.set(23, 0.27, 1);
@@ -207,6 +216,7 @@ export function createJump({ craft, outbound = true } = {}) {
       }
       const run = clamp((p - 0.12) / 0.17);
       copy.visible = run < 1;
+      lightJump(flare, p < 0.12 ? 'charging' : 'jumping', p < 0.12 ? clamp((p - 0.09) / 0.03) : run);
       copy.position.set(0, 0, -125 * run ** 3);
       copy.scale.setScalar(1 - 0.84 * run ** 3);
       const pulse = step(p, 0.26, 0.31) * (1 - step(p, 0.405, 0.485));

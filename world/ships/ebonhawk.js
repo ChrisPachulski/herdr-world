@@ -6,7 +6,8 @@
 // block (ramp.js). This file puts together the hull and the inside from the files in ebonhawk/
 // beside it, each of which builds one part; plan.js there is the floor plan every part is placed by
 // and how the rooms line up with the hull. The ship stays walkable from the ramp to the helm,
-// and flight adds a brief astern departure before the jump plays through the windows.
+// and flight adds a brief astern departure before the jump plays through the windows. The jump is
+// the one every Star Wars ship with a hyperdrive makes, The Phantom Menace's (ebonhawk/flight.js).
 import { THREE } from '../../storyboard/rig.js';
 import { build, SEAT } from './ebonhawk/hull.js';
 import { doors } from './ebonhawk/ramp.js';
@@ -130,7 +131,9 @@ export default {
     flight: {
       view: 'windows', create: createJump, chase: true, hangar, orbitBurn, dip: 0.1,
       gearTiming: { retract: [0.16, 0.68] },
+      watchBurn: 'stern',
       stretch: false,
+      burst: false,
       dockedPicture: { interval: 110, scale: 0.85, portalZone: 'hold' },
     },
   },

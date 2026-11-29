@@ -53,11 +53,16 @@ typed in the world goes to that pane or is refused with the reason.
 ### The hangar
 
 - A round hall: the ship podium in the middle of a plaza, the fleet round it nose in on
-  two tiers, each machine a wedge under its own name board. Only ships that hold a space
-  are out; the rest wait in the stores, under the fleet wall of machines and urgent sessions.
-- A sign before each ship names its space and ship, with a lamp for each session in its
-  state's colour: needs you, finished, unsure, working, standing by. A waiting session
-  raises a projection over the sign with its question and answers; after ten minutes it
+  two tiers, each machine a wedge under its own name, upright on a banner hung behind it.
+  Only ships that hold a space are out; the rest wait in the stores, under the fleet wall of
+  machines and urgent sessions.
+- A banner upright beside each ship's nose names its space and ship, with a lamp for each
+  session in its state's colour: needs you, finished, unsure, working, standing by. Every
+  name in the hall, a machine's or a space's, stands upright the way the fleet board does
+  (owner's request, 2026-11-28): tall and narrow, the name running up it, turned to the
+  owner, grown with distance and drawn over hulls, droids and props, so it never takes
+  walking room or the view of a ship and is always seen. A waiting session
+  raises a projection over the nose with its question and answers; after ten minutes it
   says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
   seen.
 - The hall is sleek and open (owner's request, 2026-11-25): the glass wall has one slim
@@ -65,14 +70,14 @@ typed in the world goes to that pane or is refused with the reason.
   20 slim ribs and nothing hung from them, with one lit rim round its open eye (since
   2026-11-26). Every machine with ships has a grand ramp up to its terrace,
   splitting its floor ships either side, between low glass rails lit in the machine's
-  colour, with a few lit chevrons flat on it pointing up and its name on the floor at the
+  colour, with a few lit chevrons flat on it pointing up and the way up on the floor at the
   foot. Berths are marked with a fine line; no corner brackets and no wedge tints.
 - A crew gallery runs all the way round under the terrace, behind its whole face (owner's
   request, 2026-11-26), so the owner can walk the full loop, crossing the stores lane
   through a door at each end. Its glass is one-way: a dark mirror of the hall from the
   plaza, clear from inside, where the hangar is seen through it; it is solid only where a
   ramp leans on it. Each machine has its own stretch, its crew bay, with a sliding door in
-  from the plaza beside its ramp (no cut), its name over the door, benches and racks of
+  from the plaza beside its ramp (no cut), its name upright beside the door, benches and racks of
   parts along the back wall, and a thruster in a cradle under a hoist. A console by the
   glass lists the machine's sessions, most urgent first; F on it opens the first.
 - The hangar is one end of a station: behind the stores rise its tower and the spine to a
@@ -115,6 +120,10 @@ typed in the world goes to that pane or is refused with the reason.
   helm; aboard, from any room, a dip to dark and they are sitting there. The card and the
   latest session's window come up as on sitting down. The TARDIS, flown from anywhere in
   its console room, puts the owner by the console with its monitor listing the sessions.
+- Aboard any ship, N does the same as H (owner's call, 2026-11-28: "pressing N should
+  immediately take you to the pilot chair for work"), from any room, the porch, orbit, or
+  a flight seen through the windows; the dip to dark lasts under half a second. With a
+  window open N is still the next that needs the owner, and in the seat it does nothing.
 
 ### The session window
 

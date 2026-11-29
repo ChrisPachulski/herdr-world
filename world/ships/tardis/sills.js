@@ -3,7 +3,7 @@
 // begins is never left undrawn. The console room's doorway into the box has one too.
 import { THREE } from '../../../storyboard/rig.js';
 import { heap } from './kit.js';
-import { CORRIDOR, DOORWAYS, THRESHOLD, DOOR_X, LANDING } from './plan.js';
+import { CORRIDOR, DOORWAYS, THRESHOLD, LANDING } from './plan.js';
 
 const DEPTH = 0.5;                                  // how far along the way through a doorway the plate runs
 const THICK = 0.03;                                 // the plate's thickness, its top level with the floor
@@ -20,7 +20,7 @@ export function build({ zones, mats }) {
     const turn = way.facing + Math.PI;
     pileOf(way.between[0]).put(mats.iron, new THREE.BoxGeometry(Math.min(way.span[0], CORRIDOR.half * 2), THICK, DEPTH), [way.at[0], way.at[1] - THICK / 2, way.at[2]], [0, turn, 0]);
   }
-  pileOf('console').put(mats.iron, new THREE.BoxGeometry(THRESHOLD.half * 2 - 0.5, THICK, 0.8), [DOOR_X, LANDING - THICK / 2, 9.85]);
+  pileOf('console').put(mats.iron, new THREE.BoxGeometry(THRESHOLD.half * 2 - 0.5, THICK, 0.8), [THRESHOLD.ship[0], LANDING - THICK / 2, 9.85]);
   for (const pile of piles.values()) pile.done();
   return {};
 }
