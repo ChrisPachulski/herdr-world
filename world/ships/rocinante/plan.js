@@ -461,12 +461,16 @@ export const DOORWAYS = {
 // In the hull's coordinates. The deck, the berth ramp and the platform at the sill's
 // height; and the strip through the doorway, on past the sill so a stride can cross it, there
 // only once the doors are well apart. The hull, its
-// legs and the dock's columns stand in the way on the deck. Boarding brings the owner to stand a
-// few steps from the ramp's foot, looking up it at the airlock and the hull over it.
+// legs and the dock's columns stand in the way on the deck. The porch's own spot (`stand`) is on
+// the gangway, 3 m before the outer doors and square on to them, as the contract has it: the
+// doors are 3.3 m up at the head of a 9 m ramp that runs beside the hull, and from the deck at
+// its foot they are 11 m off, behind the ramp's rails. Getting out sets the owner down on the
+// deck (`exit`), a few steps from the ramp's foot.
 const { platform: PF } = GANTRY;
 export const PORCH = {
-  stand: [GANTRY.x[0] - 0.7, EYE, GANTRY.foot + 0.7],
-  look: [SILL[0] - 0.85, DOOR.y0 + 0.9, 0.4],
+  stand: [SILL[0] - 3.0, PF.y + EYE, 0],
+  look: [SILL[0], DOOR.y0 + 1.25, 0],
+  exit: [GANTRY.x[0] - 0.7, EYE, GANTRY.foot + 0.7],
   floor(x, z, open = 0) {
     if (x >= GANTRY.x[0] && x <= GANTRY.x[1] && z > GANTRY.head && z <= GANTRY.foot + 0.34) return approachY(z);
     if (x >= PF.x[0] && x <= GANTRY.x[1] && z >= 0.74 && z <= PF.z[1]) return PF.y;

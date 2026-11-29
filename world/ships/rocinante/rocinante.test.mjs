@@ -73,6 +73,33 @@ test("Rocinante's airlock floor is not there while its doors are shut", () => {
   assert.equal(standAt(opened, -4.05, 0, 0)?.area, 'airlock');
 });
 
+test("Rocinante's porch stands the owner on the gangway 3 m before the airlock doors, and getting out sets them down on the deck by the ramp's foot", () => {
+  const { threshold, porch } = plan;
+  const fenced = (x, z, y) => porch.blocks.some((b) => y >= (b.low ?? -Infinity) && y <= (b.high ?? Infinity) && within(b, x, z));
+  const [x, y, z] = porch.stand;
+  const before = doorwayOf(threshold.ship, threshold.out, x, z);
+  assert.ok(Math.abs(before.out - 3) < 0.25, `the stand is 3 m before the doors (${before.out.toFixed(2)})`);
+  assert.ok(Math.abs(before.across) < threshold.half, `and square on to the doorway (${before.across.toFixed(2)} across)`);
+  assert.equal(porch.floor(x, z, 0), GANTRY.platform.y, 'on the gangway, at the sill\'s height');
+  assert.ok(Math.abs(y - GANTRY.platform.y - plan.eye) < 1e-9, 'with the eye a standing height over it');
+  assert.ok(!fenced(x, z, GANTRY.platform.y), 'clear of the rails and the collar');
+  // The doors are what it looks at, and the gangway is floor all the way to them once they are open.
+  const sight = doorwayOf(threshold.ship, threshold.out, porch.look[0], porch.look[2]);
+  assert.ok(Math.abs(sight.out) < 0.01 && Math.abs(sight.across) < threshold.half, 'it looks at the doorway');
+  assert.ok(porch.look[1] > threshold.ship[1] && porch.look[1] < threshold.ship[1] + threshold.high, 'between its sill and its head');
+  for (let k = 0; k <= 20; k += 1) {
+    const at = x + ((threshold.ship[0] - x) * k) / 20;
+    assert.equal(porch.floor(at, z, 1), GANTRY.platform.y, `floor at x ${at.toFixed(2)}`);
+    assert.ok(!fenced(at, z, GANTRY.platform.y), `nothing in the way at x ${at.toFixed(2)}`);
+  }
+  // Getting out: on the deck, off the ramp's foot and to port of it, clear of the newel posts.
+  const [ex, ey, ez] = porch.exit;
+  assert.equal(porch.floor(ex, ez, 0), 0, 'the exit is on the deck');
+  assert.ok(Math.abs(ey - plan.eye) < 1e-9, 'at a standing eye');
+  assert.ok(ez > GANTRY.foot && ex < GANTRY.x[0], 'past the ramp\'s foot, to port of it');
+  assert.ok(!fenced(ex, ez, 0), 'clear of every block');
+});
+
 test('A continuous outward stride from the chamber crosses onto the docked gangway', () => {
   const { threshold, porch } = plan;
   const map = hullMap(plan);
