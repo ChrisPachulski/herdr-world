@@ -14,9 +14,9 @@ export const meta = {
 
 const S = args
 const D = S.dir
-// Suites go through the machine's heavy-job runner (one at a time on this Mac, lane = the ship); its
+// Suites go through the machine's heavy-job runner (one at a time on the machine, lane = the ship); its
 // last line gives the run, exit, verdict and log, and the same command again picks up a run in progress.
-const HEAVY = `bash ${S.ships ?? D.replace(/\/[^/]+\/?$/, '')}/heavy/heavy suite --lane ${S.id} --no-stream`
+const HEAVY = `bash ~/.claude/tools/heavy/heavy suite --lane ${S.id} --no-stream`
 const CTX = `
 You are working on ONE ship in herdr-world, a three.js world. Ship: ${S.name} (id \`${S.id}\`), modelled on ${S.after}.
 Owner's request: give it "the same unique individualized treatment" the TARDIS, Millennium Falcon and USS Enterprise got. Owner: "I want to stay as faithful to the actual spaceships as possible."
