@@ -119,29 +119,56 @@ export const turnTime = (angle) => Math.max(LEAST_TURN, angle / YAW);
 // Heights a hull can be at
 ///////////////
 
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
 // A hull's box in the world as a clutter.js solid, its origin at `p` (x, z; its height 0) and
-// turned by `q`.
+// turned by `q`. One is kept and filled again for each hull tried: it is done with before the next.
 const turned = new THREE.Matrix4();
+const HULL = { c: [0, 0, 0], u: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], e: [0, 0, 0] };
 function hullSolid(x, z, q, hull) {
   turned.makeRotationFromQuaternion(q);
   const m = turned.elements;
-  const u = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
-  const lc = [(hull.min.x + hull.max.x) / 2, (hull.min.y + hull.max.y) / 2, (hull.min.z + hull.max.z) / 2];
-  const e = [(hull.max.x - hull.min.x) / 2, (hull.max.y - hull.min.y) / 2, (hull.max.z - hull.min.z) / 2];
-  const c = [x, 0, z];
-  for (let k = 0; k < 3; k += 1) for (let j = 0; j < 3; j += 1) c[j] += u[k][j] * lc[k];
-  return { c, u, e };
+  const { c, u, e } = HULL;
+  c[0] = x;
+  c[1] = 0;
+  c[2] = z;
+  for (let k = 0; k < 3; k += 1) {
+    const axis = k === 0 ? 'x' : k === 1 ? 'y' : 'z';
+    const lc = (hull.min[axis] + hull.max[axis]) / 2;
+    e[k] = (hull.max[axis] - hull.min[axis]) / 2;
+    for (let j = 0; j < 3; j += 1) {
+      u[k][j] = m[k * 4 + j];
+      c[j] += u[k][j] * lc;
+    }
+  }
+  return HULL;
 }
 
 // The heights of `a`'s origin (a hull at height 0) at which it comes within `margin` of `b`, as
 // [lo, hi], or null if at none. Along each of the fifteen axes that part two boxes (each box's
 // faces and every pair of their edges, R the turn between them), `a` is within reach of `b` over
-// one span of heights; the heights within reach along all of them.
+// one span of heights; the heights within reach along all of them. `b`'s faces are tried first:
+// two of a hall solid's stand upright, and part the boxes at every height or at none, so most
+// solids a hull is nowhere near are done with there.
 const R = new Float64Array(9);
 const AR = new Float64Array(9);
-export function blockedHeights(a, b, margin) {
+let LO = 0;
+let HI = 0;
+// One axis: `s` the gap between the boxes' middles along it, `reach` how near they may come,
+// `ny` how far up it points. False when the boxes are apart along it at every height left.
+function along(s, reach, ny) {
+  if (Math.abs(ny) < 1e-9) return Math.abs(s) <= reach;
+  let y0 = (s - reach) / ny;
+  let y1 = (s + reach) / ny;
+  if (y0 > y1) {
+    const swap = y0;
+    y0 = y1;
+    y1 = swap;
+  }
+  if (y0 > LO) LO = y0;
+  if (y1 < HI) HI = y1;
+  return LO <= HI;
+}
+// Whether there are such heights: they are left in LO and HI.
+function reaches(a, b, margin) {
   const au = a.u;
   const bu = b.u;
   const ae = a.e;
@@ -149,35 +176,22 @@ export function blockedHeights(a, b, margin) {
   const dx = b.c[0] - a.c[0];
   const dy = b.c[1] - a.c[1];
   const dz = b.c[2] - a.c[2];
-  for (let i = 0; i < 3; i += 1) {
-    for (let j = 0; j < 3; j += 1) {
-      const r = au[i][0] * bu[j][0] + au[i][1] * bu[j][1] + au[i][2] * bu[j][2];
+  LO = -Infinity;
+  HI = Infinity;
+  for (let j = 0; j < 3; j += 1) {
+    const n = bu[j];
+    for (let i = 0; i < 3; i += 1) {
+      const r = au[i][0] * n[0] + au[i][1] * n[1] + au[i][2] * n[2];
       R[i * 3 + j] = r;
       AR[i * 3 + j] = Math.abs(r);
     }
+    const reach = ae[0] * AR[j] + ae[1] * AR[3 + j] + ae[2] * AR[6 + j] + be[j] + margin;
+    if (!along(dx * n[0] + dy * n[1] + dz * n[2], reach, n[1])) return false;
   }
-  let lo = -Infinity;
-  let hi = Infinity;
-  // One axis: `s` the gap between the boxes' middles along it, `reach` how near they may come,
-  // `ny` how far up it points. False when the boxes are apart along it at every height.
-  const along = (s, reach, ny) => {
-    if (Math.abs(ny) < 1e-9) return Math.abs(s) <= reach;
-    let y0 = (s - reach) / ny;
-    let y1 = (s + reach) / ny;
-    if (y0 > y1) [y0, y1] = [y1, y0];
-    if (y0 > lo) lo = y0;
-    if (y1 < hi) hi = y1;
-    return lo <= hi;
-  };
   for (let i = 0; i < 3; i += 1) {
     const n = au[i];
     const reach = ae[i] + be[0] * AR[i * 3] + be[1] * AR[i * 3 + 1] + be[2] * AR[i * 3 + 2] + margin;
-    if (!along(dx * n[0] + dy * n[1] + dz * n[2], reach, n[1])) return null;
-  }
-  for (let j = 0; j < 3; j += 1) {
-    const n = bu[j];
-    const reach = ae[0] * AR[j] + ae[1] * AR[3 + j] + ae[2] * AR[6 + j] + be[j] + margin;
-    if (!along(dx * n[0] + dy * n[1] + dz * n[2], reach, n[1])) return null;
+    if (!along(dx * n[0] + dy * n[1] + dz * n[2], reach, n[1])) return false;
   }
   for (let i = 0; i < 3; i += 1) {
     const p = au[i];
@@ -193,13 +207,15 @@ export function blockedHeights(a, b, margin) {
       const j1 = (j + 1) % 3;
       const j2 = (j + 2) % 3;
       const reach = (ae[i1] * AR[i2 * 3 + j] + ae[i2] * AR[i1 * 3 + j] + be[j1] * AR[i * 3 + j2] + be[j2] * AR[i * 3 + j1]) / l + margin;
-      if (!along((dx * nx + dy * ny + dz * nz) / l, reach, ny / l)) return null;
+      if (!along((dx * nx + dy * ny + dz * nz) / l, reach, ny / l)) return false;
     }
   }
-  return [lo, hi];
+  return true;
 }
+export const blockedHeights = (a, b, margin) => (reaches(a, b, margin) ? [LO, HI] : null);
 
 // The hall's solids, filed by squares of the floor for finding those near a point.
+const squareOf = (i, j) => i * 4096 + j;
 export function fieldOf(plan, own) {
   const items = clutterOf(plan, { own });
   const solids = items.map((item) => {
@@ -210,7 +226,7 @@ export function fieldOf(plan, own) {
   for (const entry of solids) {
     for (let i = Math.floor(entry.bounds.lo[0] / CELL); i <= Math.floor(entry.bounds.hi[0] / CELL); i += 1) {
       for (let j = Math.floor(entry.bounds.lo[2] / CELL); j <= Math.floor(entry.bounds.hi[2] / CELL); j += 1) {
-        const key = `${i},${j}`;
+        const key = squareOf(i, j);
         if (!cells.has(key)) cells.set(key, []);
         cells.get(key).push(entry);
       }
@@ -227,24 +243,24 @@ export function blockAt(field, x, z, q, hull, margin, out, own = true) {
   const tall = Math.abs(a.u[0][1]) * a.e[0] + Math.abs(a.u[1][1]) * a.e[1] + Math.abs(a.u[2][1]) * a.e[2];
   const below = tall - a.c[1];
   const above = tall + a.c[1];
-  const lo = [Infinity, Infinity];
-  const hi = [-Infinity, -Infinity];
-  for (let k = 0; k < 3; k += 2) {
-    const reach = Math.abs(a.u[0][k]) * a.e[0] + Math.abs(a.u[1][k]) * a.e[1] + Math.abs(a.u[2][k]) * a.e[2];
-    lo[k / 2] = a.c[k] - reach - margin;
-    hi[k / 2] = a.c[k] + reach + margin;
-  }
+  const reachX = Math.abs(a.u[0][0]) * a.e[0] + Math.abs(a.u[1][0]) * a.e[1] + Math.abs(a.u[2][0]) * a.e[2];
+  const reachZ = Math.abs(a.u[0][2]) * a.e[0] + Math.abs(a.u[1][2]) * a.e[1] + Math.abs(a.u[2][2]) * a.e[2];
+  const loX = a.c[0] - reachX - margin;
+  const hiX = a.c[0] + reachX + margin;
+  const loZ = a.c[2] - reachZ - margin;
+  const hiZ = a.c[2] + reachZ + margin;
   field.stamp += 1;
-  for (let i = Math.floor(lo[0] / CELL); i <= Math.floor(hi[0] / CELL); i += 1) {
-    for (let j = Math.floor(lo[1] / CELL); j <= Math.floor(hi[1] / CELL); j += 1) {
-      for (const entry of field.cells.get(`${i},${j}`) ?? []) {
+  for (let i = Math.floor(loX / CELL); i <= Math.floor(hiX / CELL); i += 1) {
+    for (let j = Math.floor(loZ / CELL); j <= Math.floor(hiZ / CELL); j += 1) {
+      const filed = field.cells.get(squareOf(i, j));
+      if (!filed) continue;
+      for (const entry of filed) {
         if (entry.seen === field.stamp) continue;
         entry.seen = field.stamp;
         if (!own && entry.mine) continue;
         const o = entry.bounds;
-        if (o.lo[0] > hi[0] || o.hi[0] < lo[0] || o.lo[2] > hi[1] || o.hi[2] < lo[1]) continue;
-        const span = blockedHeights(a, entry.solid, margin);
-        if (span) out.push([span[0], span[1], entry.solid.item.name]);
+        if (o.lo[0] > hiX || o.hi[0] < loX || o.lo[2] > hiZ || o.hi[2] < loZ) continue;
+        if (reaches(a, entry.solid, margin)) out.push([LO, HI, entry.solid.item.name]);
       }
     }
   }
@@ -319,30 +335,34 @@ export const BACK_SPEED = 1.5;                      // metres a second a hull ea
 // (at `home`) to a height `rises` allows. Gives { heights, cost } or null.
 function profileOf(rows, floor, top, rises, home) {
   const bins = Math.max(1, Math.floor((top - floor) / BIN) + 1);
-  const free = rows.map((row) => {
-    const f = new Uint8Array(bins);
+  const count = rows.length;
+  const free = new Uint8Array(count * bins);           // whether each height is clear, one point of the way after another
+  for (let i = 0; i < count; i += 1) {
+    const row = rows[i];
+    const at = i * bins;
     for (let j = 0; j < bins; j += 1) {
       const y = floor + j * BIN;
-      f[j] = y >= row.least + SLACK && y <= row.most - SLACK ? 1 : 0;
+      free[at + j] = y >= row.least + SLACK && y <= row.most - SLACK ? 1 : 0;
     }
     for (const [lo, hi] of row.spans) {
       const j0 = Math.max(0, Math.ceil((lo - SLACK - floor) / BIN));
       const j1 = Math.min(bins - 1, Math.floor((hi + SLACK - floor) / BIN));
-      for (let j = j0; j <= j1; j += 1) f[j] = 0;
+      for (let j = j0; j <= j1; j += 1) free[at + j] = 0;
     }
-    return f;
-  });
+  }
   const k = Math.max(1, Math.floor((SLOPE * STEP) / BIN));
   let cost = new Float64Array(bins).fill(Infinity);
-  const from = rows.map(() => new Int16Array(bins).fill(-1));
+  let next = new Float64Array(bins);
+  const from = new Int16Array(count * bins).fill(-1);  // the height each was come to from, at the point before
   for (let j = 0; j < bins; j += 1) {
     const y = floor + j * BIN;
-    if (free[0][j] && rises(y)) cost[j] = RISE_COST * (y - home);
+    if (free[j] && rises(y)) cost[j] = RISE_COST * (y - home);
   }
-  for (let i = 1; i < rows.length; i += 1) {
-    const next = new Float64Array(bins).fill(Infinity);
+  for (let i = 1; i < count; i += 1) {
+    const at = i * bins;
+    next.fill(Infinity);
     for (let j = 0; j < bins; j += 1) {
-      if (!free[i][j]) continue;
+      if (!free[at + j]) continue;
       let low = Infinity;
       let pick = -1;
       for (let d = -k; d <= k; d += 1) {
@@ -356,18 +376,20 @@ function profileOf(rows, floor, top, rises, home) {
       }
       if (pick < 0) continue;
       next[j] = low + LOW_COST * (floor + j * BIN) * STEP;
-      from[i][j] = pick;
+      from[at + j] = pick;
     }
+    const swap = cost;
     cost = next;
+    next = swap;
   }
   let end = -1;
   for (let j = 0; j < bins; j += 1) if (cost[j] < Infinity && (end < 0 || cost[j] < cost[end])) end = j;
   if (end < 0) return null;
-  const heights = new Array(rows.length);
+  const heights = new Array(count);
   let j = end;
-  for (let i = rows.length - 1; i >= 0; i -= 1) {
+  for (let i = count - 1; i >= 0; i -= 1) {
     heights[i] = floor + j * BIN;
-    j = from[i][j];
+    j = from[i * bins + j];
   }
   return { heights, cost: cost[end] };
 }
@@ -403,10 +425,13 @@ class Way extends THREE.Curve {
     const t3 = t2 * t;
     return (2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h * ms[k] + (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h * ms[k + 1];
   }
+  // The height at a share `t` of the way.
+  heightAt(t) {
+    return this.height(Math.min(1, Math.max(0, t)) * this.length);
+  }
   getPoint(t, target = new THREE.Vector3()) {
-    const u = Math.min(1, Math.max(0, t));
-    this.flat.getPointAt(u, target);
-    target.y = this.height(u * this.length);
+    this.flat.getPointAt(Math.min(1, Math.max(0, t)), target);
+    target.y = this.heightAt(t);
     return target;
   }
   getPointAt(u, target) {
@@ -537,15 +562,26 @@ export function wayFor(plan, { home, dock, own, hull, upright, lifting = [], fie
         break;
       }
     }
-    if (shut) {
+    // What its heights cost at the least, wherever it turns round: laid against only what the hull
+    // flying out must keep clear of, which every laying below must too. With no such heights, or
+    // none that could cost less than the best way found, the shape is done with.
+    const floor = shut ? null : profileOf(out.map((row) => row.out ?? row.even), least, HIGH, rises, home.y);
+    if (!floor || (best && shape.cost + floor.cost >= best.cost)) {
       explain?.({ ...shape, back: null, rows: out, height: null });
       continue;
     }
+    // Past the berth the hull is tried again as far as it reaches either way, turned as the shape
+    // over the floor turns it: what it cannot be at there hangs on no height laid, so each such
+    // point is found once for the shape (`far`), whatever the heights tried and wherever it turns
+    // round.
+    const far = [];
     // Where on its way in it turns round: as near its berth as the turn is clear; from there it
     // eases back along the curve as it stands on its berth. The heights are laid, then the hull is tried along the curve through them as it
     // will fly it, nose up as it climbs, and any point it would not clear is laid again.
     for (const back of BACKS) {
       if (back > Math.min(0.4 * length, (points.length - 1) * STEP)) break;
+      // Turning round this far in, or further, it could not cost less than the best way found.
+      if (best && shape.cost + floor.cost + BACK_COST * back >= best.cost) break;
       const at = Math.min(points.length - 1, Math.round(back / STEP));
       const rest = back / length;
       const restWay = { curve: shape.curve, dock, rest };
@@ -570,9 +606,29 @@ export function wayFor(plan, { home, dock, own, hull, upright, lifting = [], fie
       }
       rows[at].spans.push(...turning);
       let laid = null;
+      let before = null;
+      const missed = [];
+      const same = () => laid.heights.every((y, i) => y === before[i]);
       for (let round = 0; round < 6; round += 1) {
         laid = profileOf(rows, least, HIGH, rises, home.y);
+        // The same heights as the round before fail where those did: what was missed is between
+        // two of the heights the curve is laid through, and laying against it at the nearest point
+        // moved neither. It is laid against at every point from the one to the other, so the
+        // curve between them keeps out of it. Still the same heights, and they always will be.
+        if (laid && before && same()) {
+          for (const { from, to, spans, l, m } of missed) {
+            for (let i = from; i <= to; i += 1) {
+              rows[i].spans.push(...spans);
+              rows[i].least = Math.max(rows[i].least, l);
+              rows[i].most = Math.min(rows[i].most, m);
+            }
+          }
+          laid = profileOf(rows, least, HIGH, rises, home.y);
+          if (laid && same()) laid = null;
+        }
         if (!laid) break;
+        before = laid.heights;
+        missed.length = 0;
         const curve = new Way(shape.curve, laid.heights, length / n);
         const way = { curve, dock, rest: back / curve.getLength() };
         let ok = true;
@@ -581,21 +637,35 @@ export function wayFor(plan, { home, dock, own, hull, upright, lifting = [], fie
         // against at the nearest point.
         const rowStep = length / n;
         const last = (points.length - 1) * rowStep;
-        for (let a = 0; a <= last + 1e-6; a += FINE) {
-          const i = Math.min(points.length - 1, Math.round(a / rowStep));
+        let k = 0;
+        for (let a = 0; a <= last + 1e-6; a += FINE, k += 1) {
+          const row = rows[Math.min(points.length - 1, Math.round(a / rowStep))];
           const p = a / length;
-          const point = curve.getPointAt(p);
-          const box = rows[i].box;
-          const turns = box === 'even' ? [[outTurn(flatWay, p, upright), even]] : box === 'eased' ? [[outTurn(way, p, upright), hull], [dock, hull]] : [[outTurn(way, p, upright), hull], [inTurn(way, p, upright), hull]];
-          for (const [q, box_] of turns) {
-            const spans = [];
-            const [l, m] = blockAt(field, point.x, point.z, q, box_, marginAt(span, a) + LEEWAY, spans);
-            if (point.y < l + LEEWAY || point.y > m - LEEWAY || spans.some(([lo, hi]) => point.y >= lo - LEEWAY && point.y <= hi + LEEWAY)) {
-              ok = false;
-              rows[i].spans.push(...spans);
-              rows[i].least = Math.max(rows[i].least, l);
-              rows[i].most = Math.min(rows[i].most, m);
+          const from = Math.min(points.length - 1, Math.floor(a / rowStep / KNOT) * KNOT);
+          // At the height `y`, within what it cannot be at there (`spans`, and under `l` or over `m`)?
+          const tried = (y, spans, l, m) => {
+            if (y >= l + LEEWAY && y <= m - LEEWAY && !spans.some(([lo, hi]) => y >= lo - LEEWAY && y <= hi + LEEWAY)) return;
+            ok = false;
+            row.spans.push(...spans);
+            row.least = Math.max(row.least, l);
+            row.most = Math.min(row.most, m);
+            missed.push({ from, to: Math.min(points.length - 1, from + KNOT), spans, l, m });
+          };
+          if (row.box === 'even') {
+            if (!far[k]) {
+              const point = shape.curve.getPointAt(Math.min(1, Math.max(0, p)));
+              const spans = [];
+              const [l, m] = blockAt(field, point.x, point.z, outTurn(flatWay, p, upright), even, marginAt(span, a) + LEEWAY, spans);
+              far[k] = { spans, l, m };
             }
+            tried(curve.heightAt(p), far[k].spans, far[k].l, far[k].m);
+            continue;
+          }
+          const point = curve.getPointAt(p);
+          for (const q of [outTurn(way, p, upright), row.box === 'eased' ? dock : inTurn(way, p, upright)]) {
+            const spans = [];
+            const [l, m] = blockAt(field, point.x, point.z, q, hull, marginAt(span, a) + LEEWAY, spans);
+            tried(point.y, spans, l, m);
           }
         }
         if (ok) break;
