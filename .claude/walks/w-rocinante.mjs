@@ -29,8 +29,9 @@ const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
 // The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
 // stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
-// foot's middle and where boarding stands the owner runs into the port one.
-export const GANTRY_DOWN = [[STAIR, 0, 0.8], [STAIR, 0, 2.0], [STAIR, 0, 5.5], [STAIR, 0, 6.6], [STAIR, 0, 8.9], [STAIR, 0, 9.9], [PORCH.stand[0], 0, PORCH.stand[2]]];
+// foot's middle and where getting out sets the owner down (PORCH.exit) runs into the port one.
+const OFF = PORCH.exit ?? PORCH.stand;
+export const GANTRY_DOWN = [[STAIR, 0, 0.8], [STAIR, 0, 2.0], [STAIR, 0, 5.5], [STAIR, 0, 6.6], [STAIR, 0, 8.9], [STAIR, 0, 9.9], [OFF[0], 0, OFF[2]]];
 export const GANTRY_UP = [[STAIR, 0, 9.9], [STAIR, 0, 8.9], [STAIR, 0, 6.6], [STAIR, 0, 2.0], [STAIR, 0, 0.5], [-3.6, 0, 0.1]];
 
 // A Rocinante berthed in this page when no bridge berths one (BERTH=rocinante does it before the

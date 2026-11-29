@@ -385,6 +385,38 @@ test('the TIE seat and floor fit inside the ball', () => {
   assert.equal(COCKPIT.budget, BUDGET.cockpit + BUDGET.fittings);
 });
 
+test('the TIE pilot sits over the cockpit floor, 1.2 m up, and the feet cannot walk in under the seat', () => {
+  const plan = tie.interior.plan;
+  const { seat } = tie.interior.controls.find((control) => control.id === 'tie-seat');
+  const [ex, ey, ez] = seat.eye;
+  const under = standAt(plan, ex, ez, ey - 1.2, true);
+  assert.ok(under, 'a floor of the plan lies under the seated eye');
+  assert.equal(under.area, 'cockpit');
+  assert.ok(Math.abs(ey - under.y - 1.2) < 1e-9, `the eye is 1.2 m over it (${(ey - under.y).toFixed(2)})`);
+  const [plate, sat] = COCKPIT.shapes;
+  assert.equal(sat.seat, true, 'the floor under the seat is marked as sat over');
+  const chord = Math.sqrt(RI * RI - (FLOOR - CY) ** 2);
+  assert.ok(Math.hypot(sat.half[0], Math.abs(sat.at[1]) + sat.half[1]) < chord, 'the floor under the seat within the ball at its height');
+  // Nothing of it can be stood on but the gap round the eye, and that gap is cut off from the plate.
+  const open = [];
+  for (let x = sat.at[0] - sat.half[0]; x <= sat.at[0] + sat.half[0] + 1e-9; x += 0.01) {
+    for (let z = sat.at[1] - sat.half[1]; z <= sat.at[1] + sat.half[1] + 1e-9; z += 0.01) if (standAt(plan, x, z, FLOOR, true)) open.push([x, z]);
+  }
+  assert.ok(open.length > 0 && open.every(([x, z]) => Math.hypot(x - ex, z - ez) < 0.1), `only the gap round the eye is open (${open.length} points)`);
+  assert.ok(sat.at[1] + sat.half[1] < plate.at[1] - plate.half[1], 'it stops short of the plate the feet stand on');
+  // Walked at from across the plate in strides of 5 cm: the feet stop at the plate's own aft edge.
+  const standing = (x, z) => standAt(plan, x, z, FLOOR, true);
+  for (const x of [-0.2, -0.1, 0, 0.1, 0.2]) {
+    const feet = { x, y: FLOOR, z: plate.at[1] };
+    for (let n = 0; n < 20; n += 1) {
+      const step = walkStep(feet, 0, -0.05, standing, plan);
+      if (!step) break;
+      Object.assign(feet, { x: step.x, z: step.z });
+    }
+    assert.ok(feet.z >= plate.at[1] - plate.half[1] - 1e-6, `from x ${x} the feet stop at the plate's aft edge (z ${feet.z.toFixed(3)})`);
+  }
+});
+
 ///////////////
 // The drawn ship against the plan, the way in open: every triangle the eye or the feet can meet, kept
 // in a grid of half-metre cells. The room is the tube and the ball; outside it is the hull and the
@@ -526,11 +558,13 @@ function porchPoints() {
   return points.filter(([x, z]) => outside(x, z) && PLAN.porch.floor(x, z, 1) > 0.05);   // the deck at the stair's foot is the hangar's
 }
 // The room's walkable floor on a 10 cm grid: every point of every shape the plan stands the feet on,
-// doorway strip included, inside the doorway's plane.
+// doorway strip included, inside the doorway's plane. The floor under the seat is sat over, not
+// walked (plan.js `seat: true`): the seat is what is drawn over it.
 function roomPoints() {
   const points = [];
   for (const area of PLAN.areas) {
     for (const shape of area.shapes) {
+      if (shape.seat) continue;
       const [cx, cz] = shape.at;
       const [hx, hz] = shape.half;
       for (let i = Math.ceil((cx - hx) * 10 - 1e-6); i <= Math.floor((cx + hx) * 10 + 1e-6); i += 1) {
@@ -564,7 +598,7 @@ test('a ray down from half a metre over every walkable point of the TIE meets a 
 test('walking the TIE at every wall, rail and doorway jamb keeps the eye clear of what is drawn and never takes the eye or a knee through it', () => {
   const { room, hull } = opened();
   const starts = [];
-  for (const shape of PLAN.areas.flatMap((area) => area.shapes)) {
+  for (const shape of PLAN.areas.flatMap((area) => area.shapes).filter((entry) => !entry.seat)) {
     const [cx, cz] = shape.at;
     const [hx, hz] = shape.half;
     for (let x = cx - hx + 0.05; x <= cx + hx - 0.05 + 1e-9; x += 0.2) for (let z = cz - hz + 0.05; z <= cz + hz - 0.05 + 1e-9; z += 0.2) starts.push(['room', x, z, shape.y]);

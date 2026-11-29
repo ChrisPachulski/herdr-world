@@ -282,6 +282,14 @@ export const TUBE = {
     hatch: { at: [0, DECK, -0.70], facing: Math.PI },
   },
 };
+// The floor plate runs on aft under the pilot's seat (cockpit.js lays the deck out to the ball's
+// lining), and the seated eye is over that part of it. The feet never stand there: the seat blocks
+// it, all but a gap round the eye, its blocks reaching 1 cm past that floor on every side, and
+// stop 1 cm short of the plate the feet do stand on. `seat: true` marks a floor that is sat over,
+// not walked.
+const UNDER_SEAT = { x: 0.24, z: [-0.40, -0.13], gap: 0.06, inset: 0.01 };
+const strip = (x0, x1, z0, z1) => ({ kind: 'rect', at: [(x0 + x1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (z1 - z0) / 2] });
+const [EX, , EZ] = HELM.eye;
 export const COCKPIT = {
   id: 'cockpit',
   name: 'Cockpit',
@@ -290,7 +298,16 @@ export const COCKPIT = {
   budget: 20100,
   lights: 3,
   spawn: { at: LANDING.floor, facing: Math.PI },
-  shapes: [{ kind: 'rect', at: [0, 0.02], half: [0.24, 0.14], y: FLOOR }],
+  shapes: [
+    { kind: 'rect', at: [0, 0.02], half: [0.24, 0.14], y: FLOOR },
+    { ...strip(-UNDER_SEAT.x + UNDER_SEAT.inset, UNDER_SEAT.x - UNDER_SEAT.inset, UNDER_SEAT.z[0] + UNDER_SEAT.inset, UNDER_SEAT.z[1] - UNDER_SEAT.inset), y: FLOOR, seat: true },
+  ],
+  blocks: [
+    strip(-UNDER_SEAT.x, UNDER_SEAT.x, UNDER_SEAT.z[0], EZ - UNDER_SEAT.gap),
+    strip(-UNDER_SEAT.x, UNDER_SEAT.x, EZ + UNDER_SEAT.gap, UNDER_SEAT.z[1]),
+    strip(-UNDER_SEAT.x, EX - UNDER_SEAT.gap, EZ - UNDER_SEAT.gap, EZ + UNDER_SEAT.gap),
+    strip(EX + UNDER_SEAT.gap, UNDER_SEAT.x, EZ - UNDER_SEAT.gap, EZ + UNDER_SEAT.gap),
+  ],
   anchors: {
     seat: { at: [0, FLOOR, 0.1], facing: Math.PI },
   },

@@ -202,7 +202,9 @@ export function patchChunks() {
   C.clipping_planes_fragment = discardLine + '\n' + C.clipping_planes_fragment;
   const place = 'gl_Position = projectionMatrix * mvPosition;';
   if (!C.project_vertex.includes(place)) throw new Error('warp: three project_vertex changed');
-  C.project_vertex = C.project_vertex.replace(place, 'float mirrorPath;\ngl_Position = projectionMatrix * mirrorWarp( mvPosition, mirrorPath );\n#define MIRROR_PATH');
+  // Only where the pass's declarations came in with the clipping planes' (MIRROR_DECL): three's sky
+  // box and its shadow catcher place their points here and declare none, and would not compile.
+  C.project_vertex = C.project_vertex.replace(place, '#ifdef MIRROR_DECL\nfloat mirrorPath;\ngl_Position = projectionMatrix * mirrorWarp( mvPosition, mirrorPath );\n#define MIRROR_PATH\n#else\n' + place + '\n#endif');
   C.fog_vertex = '#ifdef USE_FOG\n#ifdef MIRROR_PATH\nvFogDepth = uMirrorOn > 0.5 ? mirrorPath : - mvPosition.z;\n#else\nvFogDepth = - mvPosition.z;\n#endif\n#endif';
   const view = 'vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition );';
   if (!C.lights_fragment_begin.includes(view)) throw new Error('warp: three lights_fragment_begin changed');

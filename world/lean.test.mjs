@@ -32,7 +32,7 @@ test('drawing lean is the default, and ?lean=0 is the only way out of it', () =>
 
 test("leanStation draws the station's frame in a handful of meshes, the wheel and the shuttles as they were", () => {
   const scene = new THREE.Scene();
-  const { group } = buildStation(scene);
+  const { group } = buildStation(scene, { lean: true });
   const { group: plain } = buildStation(new THREE.Scene(), { lean: false });
   const count = (root, keep) => {
     let meshes = 0;
@@ -217,11 +217,12 @@ test('in the transmission pass only what the glass can read is drawn; the view i
     try {
       made.render(scene, camera);
     } finally {
-      cutting.on = true;
+      cutting.on = true;                              // left on for the next draw: each case below turns off what it compares
       warpUniforms.uMirrorOn.value = 0;
     }
     return made.drawn;
   };
+  cutting.on = true;                                // these checks are of the cut itself, whatever the page's default
   const lean = draw();
   assert.deepEqual(names(lean, 'pass'), ['behind']);
   assert.deepEqual(names(lean, 'view'), ['behind', 'left', 'glass']);
