@@ -10,6 +10,8 @@ import { THREE, std, canvasTex } from '../storyboard/rig.js';
 import { NEAR, CZ, DOOR, DOCK_ARMS } from './bowl.js';
 import { TAU, seeded } from './heavens.js';
 import { softDot } from './sky.js';
+import { merge } from './baykit.js';
+import { LEAN } from './lean.js';
 
 const BACK = NEAR + DOOR.deep + 3;                  // the stores' back wall
 const ROOF = DOOR.h + 20.5;                         // the stores block's roof
@@ -109,7 +111,7 @@ function truss(parent, a, b, span, bay, material) {
   }
 }
 
-export function buildStation(scene) {
+export function buildStation(scene, { lean = LEAN } = {}) {
   const g = new THREE.Group();
   g.name = 'station';
   scene.add(g);
@@ -150,6 +152,7 @@ export function buildStation(scene) {
 
   // The habitat ring on its spokes, turning about the spine.
   const wheel = new THREE.Group();
+  wheel.userData.keep = true;                       // it turns: left out of leanStation's merge
   wheel.position.copy(HUB);
   g.add(wheel);
   const ringSkin = skin(31, 4, [60, 1]);
@@ -169,7 +172,8 @@ export function buildStation(scene) {
   // Solar wings either side of the hub, in panels on a mast.
   const cellMap = cells();
   for (const s of [-1, 1]) {
-    beam(g, HUB.clone().add(new THREE.Vector3(s * 22, 0, 0)), HUB.clone().add(new THREE.Vector3(s * WING.to, 0, 0)), 2.2, frame);
+    const mast = beam(g, HUB.clone().add(new THREE.Vector3(s * 22, 0, 0)), HUB.clone().add(new THREE.Vector3(s * WING.to, 0, 0)), 2.2, frame);
+    mast.userData.keep = true;                      // it runs through the panels' plane: merged, the line where it meets them would tip
     const each = (WING.to - WING.from - WING.gap * (WING.panels - 1)) / WING.panels;
     for (let k = 0; k < WING.panels; k += 1) {
       const x0 = WING.from + k * (each + WING.gap);
@@ -250,6 +254,7 @@ export function buildStation(scene) {
     strobe.frustumCulled = false;
     craft.add(strobe);
     craft.name = `shuttle ${i}`;
+    craft.userData.keep = true;                     // it flies: left out of leanStation's merge
     g.add(craft);
     return { craft, strobe, loop };
   });
@@ -271,5 +276,17 @@ export function buildStation(scene) {
     }
   }
   tick(Date.now() / 1000);
+  if (lean) leanStation(g);
   return { tick, group: g };
+}
+
+// The station's fixed frame (its tower, spine, arms and their trusses, hundreds of beams) merged
+// into one mesh per material (baykit.js merge), leaving the turning wheel and the shuttles as they
+// are: the same triangles in a handful of draws instead of hundreds. A mesh alone in its material
+// gains nothing by it and is left too, as it was drawn.
+export function leanStation(group) {
+  const users = new Map();
+  group.traverse((o) => { if (o.isMesh) users.set(o.material, (users.get(o.material) ?? 0) + 1); });
+  group.traverse((o) => { if (o.isMesh && users.get(o.material) === 1) o.userData.keep = true; });
+  return merge(group);
 }
