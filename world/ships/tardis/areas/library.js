@@ -5,7 +5,7 @@
 // by the door.
 import { THREE, std, basic, canvasTex, sign, glow, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, heap, gallifreyan, drawRoundels } from '../kit.js';
-import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, tollAt } from '../plan.js';
+import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, tollAt } from '../plan.js';
 
 const [CX, CZ] = LIBRARY.at;
 const X0 = CX - LIBRARY.half[0];                    // the west wall, with the door from the corridor
@@ -14,14 +14,12 @@ const Z0 = CZ - LIBRARY.half[1];                    // the south wall, with the 
 const Z1 = CZ + LIBRARY.half[1];                    // the north wall
 const TOP = LEVEL + LIBRARY.tall;                   // the ceiling
 const DECK = LEVEL + 3.2;                           // the gallery's floor
-const LEDGE = 1.1;                                  // how far the gallery reaches out from the walls
-const DEEP = 0.42;                                  // how deep the shelves are
+const LEDGE = LIBRARY.ledge;                        // how far the gallery reaches out from the walls
+const DEEP = LIBRARY.deep;                          // how deep the shelves are
 const BAY = 0.95;                                   // the widest a bay of shelves is
 const AREA = AREAS.find((entry) => entry.id === 'library');
 const DOOR = DOORWAYS.find((entry) => entry.id === 'library').at;  // the way in from the east corridor
 const ARCH = DOORWAYS.find((entry) => entry.id === 'pool').at;     // the way through to the pool
-const TABLE = AREA.blocks.find((block) => block.half[0] > block.half[1]);
-const STACKS = AREA.blocks.filter((block) => block.half[1] > block.half[0]);
 const BOARD = LEVEL + 0.85;                         // the reading table's top, where the journal lies
 const FIRE = [X1, TABLE.at[1]];                     // the fireplace, in the east wall in line with the table
 const ENTRY = { half: 1.0, spring: 1.6 };           // the arch in from the corridor: half its width, where its round head starts
@@ -841,7 +839,7 @@ function fireside(room, pile, m) {
     const at = [fx - 1.95, fz + side * 1.15];
     armchair(pile, m, at, Math.atan2(fx - 0.4 - at[0], fz - at[1]));
   }
-  const stand = [fx - 2.85, fz];
+  const stand = [fx - 2.6, fz];
   pile.put(m.oak, new THREE.CylinderGeometry(0.26, 0.26, 0.04, 16), [stand[0], LEVEL + 0.58, stand[1]]);
   pile.put(m.oak, POST, [stand[0], LEVEL + 0.29, stand[1]], [0, 0, 0], [0.04, 0.56, 0.04]);
   pile.put(m.oak, new THREE.CylinderGeometry(0.06, 0.2, 0.05, 12), [stand[0], LEVEL + 0.03, stand[1]]);

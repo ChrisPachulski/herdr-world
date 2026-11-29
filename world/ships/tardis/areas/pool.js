@@ -9,7 +9,7 @@
 // light off it plays harder over the tiles.
 import { THREE, std, basic, canvasTex, sign, glow, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, heap, gallifreyan } from '../kit.js';
-import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, PLAN, tollAt } from '../plan.js';
+import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, LADDERS, PLAN, tollAt } from '../plan.js';
 import { dice, arched, PASS } from './library.js';
 
 const [CX, CZ] = POOL.at;
@@ -704,7 +704,7 @@ function basin(room, pile, glare, m) {
 // Brass ladders down into the water from the north side, each a pair of rails arching over the
 // lip and three treads under the water.
 function ladders(pile, m) {
-  for (const x of [WATER.x0 + 1.6, WATER.x1 - 1.6]) {
+  for (const x of LADDERS) {
     for (const side of [-1, 1]) {
       const px = x + side * 0.26;
       const curve = new THREE.CatmullRomCurve3([[px, LEVEL, WATER.z1 + 0.42], [px, LEVEL + 0.72, WATER.z1 + 0.3], [px, LEVEL + 0.86, WATER.z1 + 0.05], [px, LEVEL + 0.55, WATER.z1 - 0.12], [px, LEVEL - 0.1, WATER.z1 - 0.16], [px, SURFACE - 1.0, WATER.z1 - 0.16]].map((p) => new THREE.Vector3(...p)));
@@ -720,18 +720,21 @@ function steps(pile, glare, m) {
   const [x0, x1] = BATH.steps.x;
   const start = WATER.z1;
   const tread = (start - BATH.steps.z[1]) / 5;
-  const rise = (LEVEL - BATH.shallow) / 6;
+  // The treads come down to the floor at their open side, where it lies lowest under them, so the
+  // foot of the stair is no taller than a step.
+  const foot = floorAt(x1);
+  const rise = (LEVEL - foot) / 6;
   for (let k = 1; k <= 5; k += 1) {
     const top = LEVEL - rise * k;
     const z = start - tread * (k - 0.5);
-    const bottom = SHALLOW - 0.2;
+    const bottom = foot - 0.2;
     const block = new THREE.BoxGeometry(x1 - x0, top - bottom, tread).translate((x0 + x1) / 2, (top + bottom) / 2, z);
     glare.put(m.caustic, block.clone(), [0, 0, 0]);
     pile.put(m.pooltile, block, [0, 0, 0]);
     pile.put(m.lane, CUBE, [(x0 + x1) / 2, top + 0.003, z + tread / 2 - 0.05], [0, 0, 0], [x1 - x0, 0.008, 0.08]);
   }
   const x = x1 + 0.05;
-  const rail = [[x, LEVEL, BATH.steps.z[0] + 0.15], [x, LEVEL + 0.9, BATH.steps.z[0] - 0.05], [x, LEVEL + 0.9 - rise, start - tread * 0.5], [x, BATH.shallow + 0.95, BATH.steps.z[1] + tread * 0.5], [x, BATH.shallow + 0.95, BATH.steps.z[1] - 0.1], [x, BATH.shallow, BATH.steps.z[1] - 0.15]];
+  const rail = [[x, LEVEL, BATH.steps.z[0] + 0.15], [x, LEVEL + 0.9, BATH.steps.z[0] - 0.05], [x, LEVEL + 0.9 - rise, start - tread * 0.5], [x, floorAt(x) + 0.95, BATH.steps.z[1] + tread * 0.5], [x, floorAt(x) + 0.95, BATH.steps.z[1] - 0.1], [x, floorAt(x), BATH.steps.z[1] - 0.15]];
   const curve = new THREE.CatmullRomCurve3(rail.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.1);
   pile.put(m.brass, new THREE.TubeGeometry(curve, 24, 0.022, 6, false), [0, 0, 0]);
 }
@@ -748,8 +751,9 @@ function springboard(room, pile, m) {
   for (const side of [-1, 1]) pile.put(m.iron, CUBE, [base[0] - 1.1, LEVEL + 0.22, base[1] + side * 0.27], [0, 0, side * 0.12], [0.06, 0.46, 0.06]);
   pile.put(m.iron, CUBE, [base[0] - 1.1, LEVEL + 0.02, base[1]], [0, 0, 0], [0.4, 0.04, 0.62]);
   pile.put(m.brass, POST.clone().rotateX(Math.PI / 2), [base[0] - 1.1, LEVEL + 0.47, base[1]], [0, 0, 0], [0.06, 0.06, 0.62]);
-  for (const side of [-1, 1]) strut(pile, m.brass, [base[0] - 0.2, LEVEL, base[1] + side * 0.45], [base[0] - 0.2, LEVEL + 1.0, base[1] + side * 0.32], 0.03, 0.03, POST);
-  for (const side of [-1, 1]) strut(pile, m.brass, [base[0] - 0.2, LEVEL + 1.0, base[1] + side * 0.32], [base[0] - 1.4, LEVEL + 0.95, base[1] + side * 0.3], 0.03, 0.03, POST);
+  // The handrails' posts stand forward of the step up, so it is climbed clear of them.
+  for (const side of [-1, 1]) strut(pile, m.brass, [base[0] - 0.6, LEVEL, base[1] + side * 0.45], [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], 0.03, 0.03, POST);
+  for (const side of [-1, 1]) strut(pile, m.brass, [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], [base[0] - 1.8, LEVEL + 0.95, base[1] + side * 0.3], 0.03, 0.03, POST);
   pile.put(m.stone, CUBE, [MOUNT.at[0], LEVEL + 0.14, MOUNT.at[1]], [0, 0, 0], [MOUNT.half[0] * 2, 0.28, MOUNT.half[1] * 2]);
   pile.put(m.mat, CUBE, [MOUNT.at[0], LEVEL + 0.283, MOUNT.at[1]], [0, 0, 0], [MOUNT.half[0] * 2 - 0.06, 0.006, MOUNT.half[1] * 2 - 0.06]);
   const board = new THREE.Group();
@@ -784,13 +788,14 @@ function fittings(room, pile, m) {
       pile.put(k % 2 ? m.towelBlue : m.towel, CUBE, [bench[0] + dx + k * 0.02, LEVEL + 0.5 + k * 0.07, bench[1] + 0.02], [0, 0.05 * k, 0], [0.45, 0.07, 0.32]);
     }
   }
-  // Palms in brass pots in the corners.
+  // Palms in brass pots in the corners, their crowns high enough that the fronds' tips droop to
+  // over the eye.
   const frond = new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, drawFrond), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8, emissive: '#22401A', emissiveIntensity: 0.7 });
   const fronds = [];
   for (const [x, z] of [[X0 + 0.45, Z1 - 0.45], [X1 - 0.45, Z1 - 0.45], [X0 + 0.45, Z0 + 0.45], [X1 - 0.45, Z0 + 0.45]]) {
     pile.put(m.brass, new THREE.CylinderGeometry(0.28, 0.2, 0.5, 14), [x, LEVEL + 0.25, z]);
     pile.put(m.soil, new THREE.CylinderGeometry(0.26, 0.26, 0.02, 14), [x, LEVEL + 0.48, z]);
-    for (let k = 0; k < 4; k += 1) pile.put(m.trunk, new THREE.CylinderGeometry(0.07 - k * 0.005, 0.1 - k * 0.006, 0.36, 7), [x, LEVEL + 0.65 + k * 0.33, z], [0, k, 0.04 * (k % 2 ? 1 : -1)]);
+    for (let k = 0; k < 6; k += 1) pile.put(m.trunk, new THREE.CylinderGeometry(0.07 - k * 0.004, 0.1 - k * 0.005, 0.38, 7), [x, LEVEL + 0.65 + k * 0.35, z], [0, k, 0.04 * (k % 2 ? 1 : -1)]);
     for (let k = 0; k < 11; k += 1) {
       const a = (k / 11) * TAU + x;
       const leaf = new THREE.PlaneGeometry(0.75, 1.7, 1, 6);
@@ -801,7 +806,7 @@ function fittings(room, pile, m) {
         points.setZ(i, -0.55 * (along / 1.7) ** 2 * 1.7);
       }
       leaf.computeVertexNormals();
-      leaf.rotateX(-0.75 - (k % 3) * 0.25).rotateY(a).translate(x, LEVEL + 1.95 - (k % 2) * 0.1, z);
+      leaf.rotateX(-0.75 - (k % 3) * 0.25).rotateY(a).translate(x, LEVEL + 2.7 - (k % 2) * 0.1, z);
       fronds.push(leaf);
     }
   }
