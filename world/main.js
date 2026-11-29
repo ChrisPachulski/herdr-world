@@ -21,6 +21,7 @@ import { createHud } from './hud.js';
 import { tickBays, doorOpen } from './bays.js';
 import { mirrorHolograms } from './mirror.js';
 import { seeBanners, LABELS } from './upright.js';
+import { cutTransmission } from './transmission.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -32,6 +33,7 @@ renderer.toneMappingExposure = 1.2;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is rebuilt and while a ship is flying
+cutTransmission(renderer);                          // what is seen through glass is drawn again only where the glass reads it
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
