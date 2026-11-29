@@ -23,6 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const { THREE } = await import('../../storyboard/rig.js');
 const { SHIPS, buildShip, stanceOf, setGear, takeGround } = await import('./index.js');
 const { stockSeat } = await import('./stock.js');
+const { lowPoints } = await import('./lowest.mjs');
 const { standAt, reachable, seenFrom, zoneOf, doorwayOf, hullMap, within: inside } = await import('../floorplan.js');
 
 const LIMIT = { half: 11, fore: 14, aft: -12.5, tall: 20, hull: 12000, cockpit: 10000, room: 90000 };
@@ -340,13 +341,23 @@ async function check(spec) {
     need(stance.gear.length + stance.ground.length > 0, "something is marked as landing gear (leg) or as ground equipment (ground), or the file says gear: 'none'");
   }
   if (stance.gear.length + stance.ground.length > 0) {
-    // In flight: the gear up, the ground equipment left behind. Nothing should still hang down to the deck.
+    // In flight: the gear up, the ground equipment left behind. Nothing should still hang down to the
+    // deck, but the hull itself where the file says the ship stands on it beside its gear (rests).
+    const rests = spec.gear === 'none' ? [] : spec.rests ?? [];
+    need(Array.isArray(rests) && rests.every((rest) => Array.isArray(rest?.at) && rest.at.length === 2 && rest.at.every((value) => Number.isFinite(value))), 'rests gives shapes with at as [x, z], in the hull');
     setGear(craft, 1);
     for (const item of stance.ground) item.object.visible = false;
     const flying = measure(hull, true);
+    const low = rests.length ? lowPoints(THREE, hull, rests) : null;
     setGear(craft, 0);
     takeGround(craft);
-    if (flying.bounds.min.y < 0.2 && spec.gear !== 'none') say('WARNING', `with the gear up and the ground equipment left behind, something still reaches down to y = ${flying.bounds.min.y.toFixed(2)}: is a leg, a pad or a stand unmarked?`);
+    if (!low) {
+      if (flying.bounds.min.y < 0.2 && spec.gear !== 'none') say('WARNING', `with the gear up and the ground equipment left behind, something still reaches down to y = ${flying.bounds.min.y.toFixed(2)}: is a leg, a pad or a stand unmarked?`);
+    } else {
+      // The hull is on the deck at every rest it names, and nowhere but at them.
+      rests.forEach((rest, i) => need(low.rests[i] !== null && low.rests[i] < 0.05, `the hull stands on the deck at the rest at ${rest.at.map((value) => value.toFixed(2)).join(', ')} (${low.rests[i] === null ? 'nothing of it comes within 0.2 m of the deck there' : `its lowest point there is y = ${low.rests[i].toFixed(2)}`})`));
+      if (low.stray) say('WARNING', `with the gear up and the ground equipment left behind, something off the hull's rests still reaches down to y = ${low.stray.y.toFixed(2)} at ${low.stray.at.map((value) => value.toFixed(2)).join(', ')}: is a leg, a pad or a stand unmarked?`);
+    }
   }
 
   // ---- the seat ----

@@ -46,11 +46,30 @@ import * as nabooCockpit from './naboo/cockpit.js';
 
 const check = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check.mjs');
 
+// The check over the whole stable, run once for the tests that read it.
+let checked = null;
+const stable = () => (checked ??= spawnSync(process.execPath, [check], { encoding: 'utf8' }));
+
 test('every ship in the stable keeps the contract', () => {
-  const run = spawnSync(process.execPath, [check], { encoding: 'utf8' });
+  const run = stable();
   const failed = run.stdout.split('\n').filter((line) => line.includes('FAIL'));
   assert.deepEqual(failed, [], run.stdout);
   assert.equal(run.status, 0, run.stderr);
+});
+
+// Each of these drew a warning once: the Twinhull's jump seat and the TIE's seat had no floor of
+// the plan under the eye, the Rocinante's porch stood the owner 5.6 m out from its doors' plane,
+// and the Planet Express ship's fixed fins were taken for a leg left unmarked.
+test('the Twinhull, the Rocinante, the TIE and the Planet Express ship draw no warning from the contract check', () => {
+  const lines = stable().stdout.split('\n');
+  for (const id of ['twinhull', 'rocinante', 'tie', 'planetexpress']) {
+    const from = lines.indexOf(id);
+    assert.ok(from >= 0, `${id} is checked`);
+    const own = [];
+    for (let i = from + 1; i < lines.length && lines[i].startsWith('  '); i += 1) own.push(lines[i].trim());
+    assert.ok(own.some((line) => line.startsWith('PASS')), `${id} passes: ${own.join(' | ')}`);
+    assert.deepEqual(own.filter((line) => line.startsWith('WARNING')), [], id);
+  }
 });
 
 test('sizes.json, which the bridge berths ships by, matches the ships as built', () => {

@@ -496,3 +496,35 @@ test('every door block of the plan is driven by a door the rooms build', () => {
   assert.deepEqual([x, z], [P.LAYOUT.bridge.arch.x, P.LAYOUT.bridge.arch.z], 'the bridge\'s is in its arched door (21, 24)');
   assert.equal(room.bridge.door.block, P.DOOR_BLOCKS.bridge, 'and is the one the bridge door drives');
 });
+
+// The two lower fins are fixed to the hull (05, 06, 12): landed, the ship stands on them and on the
+// struts and stair that fold. The contract's check is told so (rests), and finds nothing else low.
+test('the Planet Express ship stands on its two fixed lower fins: with the gear up, nothing else of the hull reaches the deck', async () => {
+  const { buildShip, stanceOf, setGear } = await import('../index.js');
+  const { lowPoints } = await import('../lowest.mjs');
+  const { within: over } = await import('../../floorplan.js');
+  const { RESTS, TIPS } = await import('./shape.js');
+  assert.equal(ship.rests, RESTS, 'the ship names its rests');
+  assert.equal(RESTS.length, TIPS.length);
+  TIPS.forEach(([x, z], i) => assert.ok(over(RESTS[i], x, z), `the fin tip at ${x}, ${z} is in its rest`));
+  const craft = buildShip('planetexpress');
+  const { hull } = craft.userData;
+  const stance = stanceOf(craft);
+  setGear(craft, 1);
+  for (const item of stance.ground) item.object.visible = false;
+  const flying = lowPoints(THREE, hull, RESTS);
+  assert.equal(flying.stray, null, `nothing off the fins reaches the deck (${JSON.stringify(flying.stray)})`);
+  flying.rests.forEach((y, i) => assert.ok(y !== null && y < 0.05, `the fin at ${RESTS[i].at} is on the deck (${y})`));
+  // Without the rests named, the fins are what is found on the deck: they are why the check warned.
+  const unnamed = lowPoints(THREE, hull, []);
+  assert.ok(unnamed.stray && unnamed.stray.y < 0.05 && RESTS.some((rest) => over(rest, ...unnamed.stray.at)), 'unnamed, a fin is what reaches the deck');
+  // A rest named where no fin stands is not reached, and the fin it missed is still found.
+  const moved = RESTS.map((rest) => ({ ...rest, at: [rest.at[0], rest.at[1] + 6] }));
+  const missed = lowPoints(THREE, hull, moved);
+  assert.deepEqual(missed.rests, [null, null], 'a rest in the wrong place has no hull on it');
+  assert.ok(missed.stray, 'and the fins are found off it');
+  // The legs that fold are not hidden by the rests: gear down, the struts and the stair are found.
+  setGear(craft, 0);
+  const landed = lowPoints(THREE, hull, RESTS);
+  assert.ok(landed.stray && landed.stray.y < 0.05, 'gear down, the struts and the stair reach the deck off the rests');
+});

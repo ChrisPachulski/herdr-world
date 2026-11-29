@@ -18,6 +18,7 @@ import { rooms } from './stock.js';
 import { THRESHOLD, HELM, MONITOR, HULL_SEAT, ROOM_PLAN } from './planetexpress/plan.js';
 import { HULL_PAINT, PAL } from './planetexpress/kit.js';
 import { buildLaunch, FLIGHT } from './planetexpress/flight.js';
+import { RESTS } from './planetexpress/shape.js';
 import * as stair from './planetexpress/stair.js';
 import * as helm from './planetexpress/helm.js';
 import * as hold from './planetexpress/hold.js';
@@ -43,6 +44,8 @@ export default {
   accent: PAL.bumper,
   paint: HULL_PAINT,
   build: (g, m) => buildLaunch(g, hull(g, m)),
+  // The two lower fins are part of the hull and stand on the deck beside the struts and the stair.
+  rests: RESTS,
   // Where the captain sits in the hull, for the view from the bridge before anyone is inside.
   hullSeat: HULL_SEAT,
   seat: { eye: HELM.eye, look: HELM.look, light: HULL_SEAT.light },
