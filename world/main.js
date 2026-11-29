@@ -19,7 +19,7 @@ import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
 import { tickBays, doorOpen } from './bays.js';
-import { mirrorExtra } from './mirror.js';
+import { mirrorHolograms } from './mirror.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -48,7 +48,13 @@ let hud = null;
 let voyage = null;
 const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []));
 const podium = createPodium({ deck, renderer, camera, walker, seen: () => !voyage?.scene() });
-mirrorExtra((gl, view) => podium.reflect(view, gl.getRenderTarget()?.viewport.w ?? window.innerHeight));   // the ship on show over the podium, in the gallery's glass
+// The holograms the gallery's glass reflects: the projections over the berths, the podium's beams
+// and the ship on show over it, drawn into the glass's probes with their depth (mirror.js).
+const podiumBeams = { root: deck.podium.beams };   // the emitter's beams up to the ship on show
+mirrorHolograms(() => {
+  const ship = podium.hologram(renderer.getPixelRatio() * window.innerHeight);
+  return [...fleet.holograms(), podiumBeams, ...(ship ? [ship] : [])];
+});
 // The hangar is drawn with its glow; `?glow=0` draws it plain, to compare.
 const glowing = new URLSearchParams(window.location.search).get('glow') !== '0';
 const glow = createGlow(renderer);
@@ -183,7 +189,9 @@ function frame(now) {
       crew = null;
     }
   }
-  if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state });
+  // Ships moving in the hall (towed, sliding to new berths, flying): the glass takes its probes again.
+  const moving = fleet.towing() || sorties.list().some((ship) => ship.state !== 'docked' && ship.state !== 'away');
+  if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   sorties.tick(dt, now / 1000);
   if (tow.tick(dt, now / 1000)) renderer.shadowMap.needsUpdate = true;
   podium.tick(now / 1000, dt);

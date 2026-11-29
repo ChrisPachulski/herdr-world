@@ -1,69 +1,61 @@
 // The crew gallery's one-way glass, as the plaza sees it: a dark mirror that reflects the hall
-// where a real mirror would put it. Every pane is flat, so what it shows the eye is the hall seen
-// from the eye's mirror image across the pane's plane. That picture is taken here, with its
-// depth, from the mirror image of the eye across the pane the owner faces, and each pane's
-// glass finds what it reflects in it by walking its reflected ray through that depth. For the
-// faced pane the answer is exact (its reflected rays all start at the capture's point); for its
-// neighbours the depth puts each thing where it stands, so nothing swims as the owner walks;
-// only what the capture's point could not see is guessed.
+// where a true mirror would put it. The glass is one smooth curved sheet (bays.js glassLine), so
+// every point of it is a mirror of its own: what it shows the eye is the hall seen from the eye's
+// mirror image across the glass's tangent plane at that point, and that image moves along the
+// glass as the point does. The reflection is taken here as a few probes along the glass the owner
+// can see: each a picture of the hall with its depth, from the eye's mirror image across the
+// glass at the probe's middle, through the stretch of glass it serves. Each pixel of the glass
+// works out its own mirror image of the eye, reads the probe whose picture was taken nearest to
+// it, and walks its own reflected ray through that probe's depth to what it meets. Where its ray
+// passes behind something that probe could not see past, it walks the next nearest probe too,
+// taken from the other side. So every point shows what a true mirror there shows for the eye where
+// it is now: the walk puts each thing where it stands as the eye moves, and only what no probe
+// saw is guessed.
 //
-// The capture is five views from that point, kept in one colour and depth texture: one straight
-// through the pane, and the hall-side halves of the four round it (behind the pane is never
-// reflected). It is taken again only when the owner has moved or turned to another pane (a ship
-// towed past while the owner stands still is not followed: a capture costs a whole hall drawn),
-// one view a frame into a second texture, which takes over once all five are in. Each view is
-// drawn with 4x multisampling into a scratch the size of one view, then copied into place, so
-// only that one scratch carries the samples. The gallery itself (bays.js) is left out of the
-// capture: the glass reflects the plaza's side, and the frames proud of it, seen edge-on from
-// the capture's point, would cut thin false walls into every ray that passes behind them. From
-// inside the gallery the glass is all but clear.
+// The probes are planned from the eye and the view: along the glass seen (and a margin round the
+// view, so a small turn needs nothing new), as many as keep each pixel within MIRROR.spread
+// metres of its probe's point, each as many pixels as it covers on the screen. They are taken
+// again when the owner has moved MIRROR.move metres, when the view turns to glass no probe covers,
+// and while something in the hall moves (a ship towed, sliding to a new berth, taking off), never
+// on a timer: a few probes a frame into a second texture, which takes over once all are in.
+//
+// The gallery and its glass are in the probes (the far glass shows its own reflection, as a
+// true mirror's would); the inner sheet, which faces the gallery, is not. The holograms (the
+// projections over the berths, the podium's ship on show and its beams) are drawn into the
+// probes with their depth, so the walk finds each where it stands and every point of the glass
+// shows it where a true mirror does. From inside the gallery the glass is all but clear.
 import { THREE } from '../storyboard/rig.js';
 
 export const MIRROR = {
-  face: 1024,                                       // pixels across a capture view, edge to edge
-  pad: 8,                                           // pixels of margin round each view, so filtering never reads past its edge
-  near: 0.1,                                        // metres: the capture's near and far planes
-  far: 1500,
-  move: 0.4,                                        // metres the mirror image of the eye moves before the capture is taken again
-  cone: 1.05,                                       // radians off the view's middle within which a pane counts as faced
-  steps: 26,                                        // samples along a reflected ray, then
-  refine: 8,                                        // secant steps where it meets the hall
+  atlas: 2048,                                      // pixels across the texture the probes are kept in
+  pad: 4,                                           // pixels of margin round each probe in it
+  most: 1024,                                       // pixels, at most, across one probe
+  probes: 24,                                       // probes, at most, at once
+  spread: 3.0,                                      // metres, at most, across one probe's points' mirror images of the eye
+  close: 0.3,                                       // and at most this share of the eye's distance from the glass there (near glass, near
+                                                    // things in it: a step aside shows more)
+  column: 0.5,                                      // metres along the glass between the points the probes are planned on
+  widen: 1.3,                                       // how far past the view's edges the probes reach, as a share of its half-width
+  quality: 1.0,                                     // probe pixels for each screen pixel of the glass
+  budget: 600000,                                   // probe pixels drawn in one frame, at most (always at least one probe), and
+  each: 1,                                          // probes drawn in one frame, at most
+  near: 0.05,                                       // metres: the nearest a probe's near plane comes
+  far: 4000,
+  move: 0.4,                                        // metres the eye moves before the probes are taken again
+  drift: 0.04,                                      // and, farther out, this share of the eye's distance from the glass (a probe's depth
+                                                    // keeps its picture true for a step aside; the farther the hall, the longer the step)
+  steps: 20,                                        // samples along a reflected ray, then
+  refine: 6,                                        // secant steps where it meets the hall
   f0: 0.32,                                         // the glass's reflectance face-on, and
   f90: 0.94,                                        // at grazing (Schlick's Fresnel between them)
   tint: [0.86, 0.93, 1.0],                          // the coating's cool cast on what it reflects
   base: [0.0035, 0.005, 0.0075],                    // the dark room behind the glass, faintly through it
 };
 
-// The five views of a capture in a pane's own frame (right, up, n: n out of the pane toward the
-// hall): which way each looks, which way is up in it, and the share of its field it covers, as
-// [left, right, bottom, top] tangents. The four round the middle keep only the half toward n.
-const VIEWS = [
-  { look: 'n', up: 'up', span: [-1, 1, -1, 1] },
-  { look: 'right', up: 'up', span: [0, 1, -1, 1] },
-  { look: '-right', up: 'up', span: [-1, 0, -1, 1] },
-  { look: 'up', up: 'n', span: [-1, 1, 0, 1] },
-  { look: '-up', up: 'n', span: [-1, 1, 0, 1] },
-];
-
-// Where each view lies in the capture texture, in pixels [x, y, w, h], and the texture's size,
-// for views "size" pixels across with "pad" pixels of margin, all at the same pixels per tangent.
-export function atlasOf(size = MIRROR.face, pad = MIRROR.pad) {
-  const half = size / 2 + pad;
-  const rects = [
-    [0, 0, size, size],
-    [size, 0, half, size],
-    [size + half, 0, half, size],
-    [size + 2 * half, 0, size, half],
-    [size + 2 * half, half, size, half],
-  ];
-  return { rects, w: 2 * size + 2 * half, h: size + 2 * pad, size, pad };
-}
-
 const vec = (a) => (a.isVector3 ? a.clone() : new THREE.Vector3(a[0], a[1], a[2]));
-const pick = (frame, name) => (name[0] === '-' ? frame[name.slice(1)].clone().negate() : frame[name].clone());
 
-// A pane's frame from its normal n (out toward the hall): right and up in its plane, up as near
-// the world's up as it can be.
+// A frame for the glass's normal n (out of the glass toward the hall): right and up across it, up
+// as near the world's up as it can be.
 export function frameOf(n) {
   const N = vec(n).normalize();
   const worldUp = Math.abs(N.y) > 0.95 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
@@ -80,45 +72,31 @@ export function mirrorPoint(p, on, n) {
   return P.sub(N.multiplyScalar(2 * d));
 }
 
-// Which of a capture's views holds the direction d from its point, in the frame's terms.
-export function viewOf(d, frame) {
-  const D = vec(d);
-  const a = D.dot(frame.right);
-  const b = D.dot(frame.up);
-  const c = D.dot(frame.n);
-  if (c >= Math.abs(a) && c >= Math.abs(b)) return 0;
-  if (Math.abs(a) >= Math.abs(b)) return a > 0 ? 1 : 2;
-  return b > 0 ? 3 : 4;
+// A probe's camera: at "from", looking level along n (out through the glass into the hall), its field
+// [left, right, bottom, top] in tangents, and near and far. The same matrix draws the probe and
+// looks it up, so the two always agree.
+export function probeCamera(from, n, span, near, far = MIRROR.far) {
+  const { up } = frameOf(n);
+  const look = vec(n).normalize();
+  const right = new THREE.Vector3().crossVectors(look, up).normalize();
+  const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, look.clone().negate()));
+  const [l, r, b, t] = span;
+  const projection = new THREE.Matrix4().makePerspective(l * near, r * near, t * near, b * near, near, far);
+  const inverse = new THREE.Matrix4().compose(vec(from), turn, new THREE.Vector3(1, 1, 1)).invert();
+  return { turn, right, up, look, projection, viewProjection: projection.clone().multiply(inverse) };
 }
 
-// Each view's camera for a capture at "from" in "frame": its turn (a quaternion), its projection
-// (margins included) and its place in the texture. The same matrices draw the views and look
-// them up, so the two always agree.
-export function viewsOf(from, frame, atlas = atlasOf(), near = MIRROR.near, far = MIRROR.far) {
-  const F = vec(from);
-  const unit = (atlas.size - 2 * atlas.pad) / 2;    // pixels per unit of tangent
-  const m = atlas.pad / unit;                       // the margin, in tangents
-  return VIEWS.map((view, i) => {
-    const look = pick(frame, view.look);
-    const up = pick(frame, view.up);
-    const right = new THREE.Vector3().crossVectors(look, up).normalize();
-    const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, look.clone().negate()));
-    const [l, r, b, t] = view.span;
-    const projection = new THREE.Matrix4().makePerspective((l - m) * near, (r + m) * near, (t + m) * near, (b - m) * near, near, far);
-    const inverse = new THREE.Matrix4().compose(F, turn, new THREE.Vector3(1, 1, 1)).invert();
-    return { turn, projection, viewProjection: projection.clone().multiply(inverse), rect: atlas.rects[i] };
-  });
-}
-
-// Where the world point p falls in a capture: the texture's uv and the point's depth along that
-// view's line of sight. The shader does the same.
-export function lookUp(p, from, frame, views, atlas = atlasOf()) {
+// Where the world point p falls in a probe: the texture's uv (clamped to the probe's place, "rect"
+// [x, y, w, h] in uv), whether it is inside the probe's field and no deeper than its reach, and its
+// depth along the probe's line of sight. The shader does the same.
+export function lookUp(p, probe) {
   const P = vec(p);
-  const i = viewOf(P.clone().sub(vec(from)), frame);
-  const c = new THREE.Vector4(P.x, P.y, P.z, 1).applyMatrix4(views[i].viewProjection);
-  const [x, y, w, h] = views[i].rect;
-  const ndc = [c.x, c.y].map((v) => Math.min(1, Math.max(-1, v / Math.max(c.w, 1e-4))));
-  return { view: i, uv: [(x + (ndc[0] * 0.5 + 0.5) * w) / atlas.w, (y + (ndc[1] * 0.5 + 0.5) * h) / atlas.h], depth: c.w };
+  const c = new THREE.Vector4(P.x, P.y, P.z, 1).applyMatrix4(probe.viewProjection);
+  const w = Math.max(c.w, 1e-4);
+  const inside = c.w > 0 && c.w <= (probe.reach ?? Infinity) && Math.abs(c.x / w) <= 1 && Math.abs(c.y / w) <= 1;
+  const ndc = [c.x, c.y].map((v) => Math.min(1, Math.max(-1, v / w)));
+  const [x, y, rw, rh] = probe.rect;
+  return { uv: [x + (ndc[0] * 0.5 + 0.5) * rw, y + (ndc[1] * 0.5 + 0.5) * rh], depth: c.w, inside };
 }
 
 // The k-th sample's distance along a reflected ray: from 6 cm to 900 m, closer together near.
@@ -128,31 +106,33 @@ export const stepAt = (k, steps = MIRROR.steps) => 0.06 * Math.pow(15000, k / (s
 export const thickness = (t) => 0.12 + 0.05 * t;
 
 // The gap the walk carries on by: the depth held less the ray's own, except that a ray further
-// behind what the capture shows than that thing's thickness has gone past it (behind a post, a
+// behind what the probe shows than that thing's thickness has gone past it (behind a post, a
 // rail, a sign), and counts as clear. Going behind at all from clear is still a crossing to look
 // at; this only says whether the ray was clear before the next one.
 export const seenGap = (real, t) => (real < -thickness(t) ? 2 * thickness(t) : real);
 
-// What a reflected ray from s along r meets, found as the shader finds it: samples further and
-// further along it until it passes behind the depth the capture holds there (depthAt(uv, view)),
-// then secant steps onto that surface (Illinois's: an end kept twice has its gap halved, so the
-// steps close in even across the seam between two views, where the gap jumps). A capture holds only the front of each thing, so a ray
-// that only passes behind something thin (a post, a rail) is told by the gap that is left after
-// the steps: onto a real surface it closes, behind an edge it stays wide, and the walk goes on.
-// A ray that ends the walk behind something (under the floor, past a grazed edge) is taken to
-// meet the first thing it went behind. What shows nearer than the ray where it leaves the glass
-// stands beside it, not on it: nothing counts until the ray is first clear of it. Gives the distance along the ray and the uv to read.
-export function march(s, r, depthAt, from, frame, views, atlas = atlasOf(), steps = MIRROR.steps, refine = MIRROR.refine) {
+// What a reflected ray from s along r meets, found as the shader finds it in one probe: samples
+// further and further along it until it passes behind the depth the probe holds there
+// (depthAt(uv)), then secant steps onto that surface (Illinois's: an end kept twice has its gap
+// halved). A probe holds only the front of each thing, so a ray that only passes behind something
+// thin (a post, a rail) is told by the gap that is left after the steps: onto a real surface it
+// closes, behind an edge it stays wide, and the walk goes on. A ray that ends the walk behind
+// something is taken to meet the first thing it went behind. What shows nearer than the ray where
+// it leaves the glass stands beside it, not on it: nothing counts until the ray is first clear of
+// it. Gives the distance along the ray, the uv to read, and whether the ray went behind something
+// the probe could not see past before it met what it met ("hidden": another probe may see it).
+export function march(s, r, depthAt, probe, steps = MIRROR.steps, refine = MIRROR.refine) {
   const S = vec(s);
   const R = vec(r).normalize();
   const gap = (t) => {
-    const hit = lookUp(S.clone().addScaledVector(R, t), from, frame, views, atlas);
-    const real = depthAt(hit.uv, hit.view) - hit.depth;
+    const hit = lookUp(S.clone().addScaledVector(R, t), probe);
+    const real = depthAt(hit.uv) - hit.depth;
     return { real, gap: seenGap(real, t), uv: hit.uv };
   };
   let t0 = 0;
   let g0 = gap(0);
   let first = null;
+  let hidden = false;
   let clear = g0.gap >= 0;
   for (let k = 0; k < steps; k += 1) {
     const t = stepAt(k, steps);
@@ -177,57 +157,360 @@ export function march(s, r, depthAt, from, frame, views, atlas = atlasOf(), step
         }
       }
       const at = a + ((b - a) * fa) / (fa - fb);
-      if (Math.min(ra, -rb) < thickness(at)) return { t: at, uv, hit: true };
-      first ??= { t: at, uv, hit: true };
+      if (Math.min(ra, -rb) < thickness(at)) return { t: at, uv, hit: true, hidden };
+      first ??= { t: at, uv, hit: true, hidden: true };
+      hidden = true;
     } else if (g.gap < 0) {
-      return { t, uv: g.uv, hit: true };
+      return { t, uv: g.uv, hit: true, hidden };
+    } else if (g.real < -thickness(t)) {
+      hidden = true;
     }
     t0 = t;
     g0 = g;
   }
   if (g0.real < 0 && first) return first;
-  return { t: Infinity, uv: g0.uv, hit: false };
+  return { t: Infinity, uv: g0.uv, hit: false, hidden };
 }
 
-// The pane the eye faces: of those whose mirror side is toward it and whose middle is within
-// MIRROR.cone of where it looks, the nearest the middle of the view (a little for nearness too);
-// null if none is. "panes" are { c, n }; "look" is a unit vector.
-export function facedPane(eye, look, panes) {
-  let best = null;
-  let bestScore = Infinity;
-  panes.forEach((pane, i) => {
-    const to = new THREE.Vector3().subVectors(vec(pane.c), vec(eye));
-    const far = to.length();
-    if (far < 1e-3 || vec(pane.n).dot(to) > -0.05) return;
-    const off = Math.acos(Math.min(1, Math.max(-1, to.dot(vec(look)) / far)));
-    if (off > MIRROR.cone) return;
-    const score = off + far * 0.002;
-    if (score < bestScore) {
-      bestScore = score;
-      best = i;
+// Which probe a point s of the glass with normal n reads, for the eye at "eye", as the shader
+// picks it: of the probes whose field holds s within their reach, the one whose point is nearest
+// s's own mirror image of the eye, and the next nearest (null if none).
+export function pickProbe(s, n, eye, probes) {
+  const own = mirrorPoint(eye, s, n);
+  const ranked = probes.map((probe, i) => ({ i, d: probe.from.distanceTo(own), inside: lookUp(s, probe).inside })).filter((p) => p.inside).sort((a, b) => a.d - b.d);
+  return [ranked[0]?.i ?? null, ranked[1]?.i ?? null];
+}
+
+// The probes for the eye at "eye" seeing through "view" (its projection times its inverse world
+// matrix) a picture "pixels" wide: along the glass's line (bays.js glassLine), every
+// MIRROR.column metres, the stretches of glass that face the eye and lie in the view widened by
+// MIRROR.widen, cut into runs over which a point's mirror image of the eye moves at most "spread"
+// metres, and at most MIRROR.close of the eye's distance from that glass (and that cover at most
+// MIRROR.most pixels across). Each probe is taken from the eye's
+// mirror image across the glass at its run's middle, through the run, with a margin for the rays
+// of the run's other points, which leave from mirror images up to "spread" away. Gives each
+// probe's point, normal, field (tangents), near plane and size in pixels, and its run [s0, s1].
+export function planProbes(eye, view, line, top, pixels, spread = MIRROR.spread) {
+  const E = vec(eye);
+  const rows = [0, 0.25, 0.5, 0.75, 1].map((k) => k * top);
+  const cols = [];
+  const n = Math.max(2, Math.ceil(line.length / MIRROR.column));
+  const clip = new THREE.Vector4();
+  for (let i = 0; i <= n; i += 1) {
+    const s = (line.length * i) / n;
+    const [x, z, nx, nz] = line.at(s);
+    const normal = new THREE.Vector3(nx, 0, nz);
+    const P = new THREE.Vector3(x, 0, z);
+    const facing = (E.x - x) * nx + (E.z - z) * nz;
+    let seen = false;
+    let lo = Infinity;
+    let hi = -Infinity;
+    if (facing > 0.02) {
+      const ndc = rows.map((y) => {
+        clip.set(x, y, z, 1).applyMatrix4(view);
+        return clip.w > 0.01 ? [clip.x / clip.w, clip.y / clip.w] : null;
+      });
+      // Seen if a point of the column is in the widened view, or the column crosses it top to
+      // bottom (the eye close to the glass).
+      const w = MIRROR.widen;
+      for (const p of ndc) {
+        if (!p) continue;
+        if (Math.abs(p[0]) <= w && Math.abs(p[1]) <= w) seen = true;
+        lo = Math.min(lo, p[0]);
+        hi = Math.max(hi, p[0]);
+      }
+      const ys = ndc.filter(Boolean).map((p) => p[1]);
+      if (!seen && ndc.every(Boolean) && Math.abs(ndc[2][0]) <= w && Math.min(...ys) < -w && Math.max(...ys) > w) seen = true;
     }
-  });
-  return best;
+    cols.push({ s, P, normal, seen, lo, hi, image: seen ? mirrorPoint(E, P, normal) : null, away: Math.hypot(E.x - x, E.z - z) });
+  }
+  const plan = (reach) => {
+    const runs = [];
+    let run = null;
+    for (const col of cols) {
+      if (!col.seen) {
+        run = null;
+        continue;
+      }
+      const wide = run ? (Math.max(run.hi, col.hi) - Math.min(run.lo, col.lo)) * 0.5 * pixels * MIRROR.quality : 0;
+      const limit = Math.min(reach, (reach / spread) * MIRROR.close * Math.min(col.away, run ? run.cols[0].away : Infinity));
+      if (!run || col.image.distanceTo(run.cols[0].image) > limit || wide > MIRROR.most * 0.8) {
+        run = { cols: [], lo: Infinity, hi: -Infinity };
+        runs.push(run);
+      }
+      run.cols.push(col);
+      run.lo = Math.min(run.lo, col.lo);
+      run.hi = Math.max(run.hi, col.hi);
+    }
+    return runs;
+  };
+  let reach = spread;
+  let runs = plan(reach);
+  while (runs.length > MIRROR.probes) {
+    reach *= 1.3;
+    runs = plan(reach);
+  }
+  // A run whose glass the probe's point would see wider than its field can hold (the eye close to
+  // the glass) is cut in two, and again, so no glass is left out of every field.
+  const make = (cols) => {
+    const run = { cols, lo: Math.min(...cols.map((col) => col.lo)), hi: Math.max(...cols.map((col) => col.hi)) };
+    const mid = run.cols[Math.floor((run.cols.length - 1) / 2)];
+    const from = mirrorPoint(E, mid.P, mid.normal);
+    // It looks level at its run's middle: straight through the glass where the eye faces it, and
+    // turned along it where the eye sees it at a slant, so its field holds glass seen at a slant.
+    const axis = new THREE.Vector3(mid.P.x - from.x, 0, mid.P.z - from.z).normalize();
+    const cam = probeCamera(from, axis, [-1, 1, -1, 1], 1);
+    // The run's glass, and half a column past each end, seen from the probe's point.
+    const s0 = Math.max(0, run.cols[0].s - MIRROR.column / 2);
+    const s1 = Math.min(line.length, run.cols[run.cols.length - 1].s + MIRROR.column / 2);
+    let [l, r, b, t] = [Infinity, -Infinity, Infinity, -Infinity];
+    let nearest = Infinity;
+    let farthest = 0;
+    let close = Infinity;
+    let off = 0;
+    const k = 8;
+    for (let i = 0; i <= k; i += 1) {
+      const [x, z, nx, nz] = line.at(s0 + ((s1 - s0) * i) / k);
+      off = Math.max(off, mirrorPoint(E, new THREE.Vector3(x, 0, z), new THREE.Vector3(nx, 0, nz)).distanceTo(from));
+      for (const y of rows) {
+        const q = new THREE.Vector3(x, y, z).sub(from);
+        const depth = q.dot(cam.look);
+        if (depth < 0.01) continue;
+        const u = q.dot(cam.right) / depth;
+        const v = q.dot(cam.up) / depth;
+        [l, r, b, t] = [Math.min(l, u), Math.max(r, u), Math.min(b, v), Math.max(t, v)];
+        nearest = Math.min(nearest, depth);
+        farthest = Math.max(farthest, depth);
+        close = Math.min(close, Math.hypot(E.x - x, E.y - y, E.z - z));
+      }
+    }
+    // The margin: a ray from a point whose mirror image is "off" from the probe's point turns
+    // off/close away from the probe's line through that point, at most.
+    const drift = off / Math.max(close, 0.5) + 0.03;
+    const across = Math.max(Math.abs(l), Math.abs(r));
+    const tall = Math.max(Math.abs(b), Math.abs(t));
+    const mx = drift * (1 + across * across);
+    const my = (0.35 * drift + 0.02) * (1 + tall * tall);
+    const cap = (v) => Math.max(-2.5, Math.min(2.5, v));
+    const span = [cap(l - mx), cap(r + mx), cap(b - my), cap(t + my)];
+    // As many pixels to a tangent as the screen gives the run (the eye sees the run as wide as
+    // the probe's point does), at MIRROR.quality, within MIRROR.most; a run off the screen's edge
+    // (there for a turn) as much as its part on the screen.
+    const shown = Math.max(0.03, Math.min(run.hi, 1) - Math.max(run.lo, -1));
+    const perTangent = (shown * 0.5 * pixels * MIRROR.quality) / Math.max(r - l, 1e-3);
+    let w = (span[1] - span[0]) * perTangent;
+    let h = (span[3] - span[2]) * perTangent;
+    const shrink = Math.min(1, MIRROR.most / Math.max(w, h));
+    w = Math.max(16, Math.round(w * shrink));
+    h = Math.max(16, Math.round(h * shrink));
+    // Its reach: the glass it serves lies no deeper than this in it; glass deeper in its field (the
+    // far side of the hall) is not its to serve.
+    const reach = farthest * 1.15 + 0.5;
+    const over = l - mx < -2.5 || r + mx > 2.5;   // wider across than the field's cap holds
+    return { from, c: mid.P.clone(), n: mid.normal.clone(), axis, span, near: Math.max(MIRROR.near, nearest * 0.5), reach, size: [w, h], run: [s0, s1], off, over };
+  };
+  const probes = [];
+  const queue = runs.map((run) => run.cols);
+  while (queue.length) {
+    const cols = queue.shift();
+    const probe = make(cols);
+    if (probe.over && cols.length > 1 && probes.length + queue.length + 2 <= MIRROR.probes) {
+      const half = Math.ceil(cols.length / 2);
+      queue.unshift(cols.slice(0, half), cols.slice(half));
+      continue;
+    }
+    delete probe.over;
+    probes.push(probe);
+  }
+  return probes;
 }
 
-// The glass's outer face: reads the capture as above, then lays it on the dark glass with the
-// coating's tint and Fresnel. For checks, uRaw 1 shows the reflection alone and 2 a flat marker
-// colour, to tell which pixels are glass.
+// Places in a square texture "size" pixels across for probes of the sizes given, in rows, with
+// "pad" pixels round each: [x, y] for each, or null if they do not fit.
+export function packProbes(sizes, size = MIRROR.atlas, pad = MIRROR.pad) {
+  const order = sizes.map((s, i) => i).sort((a, b) => sizes[b][1] - sizes[a][1]);
+  const at = [];
+  let x = 0;
+  let y = 0;
+  let row = 0;
+  for (const i of order) {
+    const [w, h] = sizes[i];
+    if (x + w + 2 * pad > size) {
+      x = 0;
+      y += row;
+      row = 0;
+    }
+    if (w + 2 * pad > size || y + h + 2 * pad > size) return null;
+    at[i] = [x + pad, y + pad];
+    x += w + 2 * pad;
+    row = Math.max(row, h + 2 * pad);
+  }
+  return at;
+}
+
+// Probes planned and placed: sizes shrunk until they all fit in the texture, and each given its
+// camera and its place in it (in pixels, and in uv as "rect").
+export function layProbes(planned, size = MIRROR.atlas) {
+  let scale = 1;
+  let places = null;
+  let sizes = planned.map((p) => p.size);
+  for (let k = 0; k < 20; k += 1) {
+    sizes = planned.map((p) => p.size.map((v) => Math.max(16, Math.floor(v * scale))));
+    places = packProbes(sizes, size);
+    if (places) break;
+    scale *= 0.85;
+  }
+  if (!places) return [];
+  return planned.map((p, i) => {
+    const cam = probeCamera(p.from, p.axis ?? p.n, p.span, p.near);
+    const [w, h] = sizes[i];
+    const [x, y] = places[i];
+    return { ...p, ...cam, size: [w, h], pixel: [x, y, w, h], rect: [x / size, y / size, w / size, h / size] };
+  });
+}
+
+// The walk through one probe, in GLSL, as march() above does it.
+const walkGlsl = /* glsl */ `#define STEPS ${MIRROR.steps}
+  #define REFINE ${MIRROR.refine}
+  #define PROBES ${MIRROR.probes}
+  uniform sampler2D uColor;
+  uniform sampler2D uDepth;
+  uniform mat4 uView[PROBES];
+  uniform vec4 uRect[PROBES];
+  uniform vec4 uFrom[PROBES];
+  uniform vec2 uClip[PROBES];
+  uniform int uCount;
+  uniform vec2 uSize;
+  uniform float uReady;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  #include <common>
+
+  // Probe k's uv for a world point, and the point's depth along that probe's line of sight.
+  vec3 lookUp(int k, vec3 p) {
+    vec4 c = uView[k] * vec4(p, 1.0);
+    vec2 ndc = clamp(c.xy / max(c.w, 1e-4), -1.0, 1.0);
+    vec4 rect = uRect[k];
+    return vec3(rect.xy + (ndc * 0.5 + 0.5) * rect.zw, c.w);
+  }
+  float depthAt(int k, vec2 uv) {
+    float z = texture2D(uDepth, uv).x * 2.0 - 1.0;
+    float n = uClip[k].x;
+    float f = uClip[k].y;
+    return 2.0 * n * f / (f + n - z * (f - n));
+  }
+  float stepAt(int i) {
+    return 0.06 * pow(15000.0, float(i) / float(STEPS - 1));
+  }
+  float thickness(float t) {
+    return 0.12 + 0.05 * t;
+  }
+  float seenGap(float real, float t) {
+    return real < -thickness(t) ? 2.0 * thickness(t) : real;
+  }
+  // From s on the glass along the reflected ray r, in probe k: the uv to read, whether the ray
+  // went behind something the probe could not see past first, and the distance along the ray to
+  // what it meets, or -1 if it meets nothing.
+  float walk(int k, vec3 s, vec3 r, out vec2 uv, out float hidden) {
+    float t0 = 0.0;
+    vec3 l0 = lookUp(k, s);
+    float real = depthAt(k, l0.xy) - l0.z;
+    float g0 = seenGap(real, 0.0);
+    uv = l0.xy;
+    hidden = 0.0;
+    vec2 first = vec2(-1.0);
+    float firstAt = -1.0;
+    bool clear = g0 >= 0.0;
+    for (int i = 0; i < STEPS; i++) {
+      float t = stepAt(i);
+      vec3 l = lookUp(k, s + r * t);
+      real = depthAt(k, l.xy) - l.z;
+      float g = seenGap(real, t);
+      uv = l.xy;
+      if (!clear) {
+        clear = g >= 0.0;
+      } else if (real < 0.0 && g0 >= 0.0) {
+        float a = t0;
+        float fa = g0;
+        float b = t;
+        float fb = real;
+        vec2 found = uv;
+        float ra = fa;
+        float rb = fb;
+        float side = 0.0;
+        for (int j = 0; j < REFINE; j++) {
+          float m = a + (b - a) * fa / (fa - fb);
+          vec3 lm = lookUp(k, s + r * m);
+          float gm = depthAt(k, lm.xy) - lm.z;
+          found = lm.xy;
+          if (gm > 0.0) { a = m; fa = gm; ra = gm; if (side > 0.0) fb *= 0.5; side = 1.0; }
+          else { b = m; fb = gm; rb = gm; if (side < 0.0) fa *= 0.5; side = -1.0; }
+        }
+        float at = a + (b - a) * fa / (fa - fb);
+        if (min(ra, -rb) < thickness(at)) { uv = found; return at; }
+        if (first.x < 0.0) { first = found; firstAt = at; }
+        hidden = 1.0;
+      } else if (g < 0.0) {
+        return t;
+      } else if (real < -thickness(t)) {
+        hidden = 1.0;
+      }
+      t0 = t;
+      g0 = g;
+    }
+    if (real < 0.0 && first.x >= 0.0) { uv = first; hidden = 1.0; return firstAt; }
+    return -1.0;
+  }
+  // The probe a point s of the glass reads, for its own mirror image of the eye "own": of those
+  // whose field holds s within its reach (uFrom's w), the one taken nearest that image (-1 if none
+  // does), and the next nearest in "next" (-1 if none).
+  int pick(vec3 s, vec3 own, out int next) {
+    float best = 1e9;
+    float second = 1e9;
+    int found = -1;
+    next = -1;
+    for (int k = 0; k < PROBES; k++) {
+      if (k >= uCount) break;
+      vec4 c = uView[k] * vec4(s, 1.0);
+      vec2 ndc = c.xy / max(c.w, 1e-4);
+      if (c.w <= 0.0 || c.w > uFrom[k].w || max(abs(ndc.x), abs(ndc.y)) > 1.0) continue;
+      float d = distance(uFrom[k].xyz, own);
+      if (d < best) { second = best; next = found; best = d; found = k; }
+      else if (d < second) { second = d; next = k; }
+    }
+    return found;
+  }
+`;
+
+const glassVertex = /* glsl */ `varying vec3 vWorld;
+  varying vec3 vNormal;
+  #include <fog_pars_vertex>
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 mvPosition = viewMatrix * world;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+
+// The glass's outer face: each pixel picks its probe and walks its reflected ray through it as
+// above, reads what it meets once, then lays it on the dark glass with the coating's tint and
+// Fresnel. For checks, uRaw 1 shows the reflection alone and 2 a flat marker colour, to tell which
+// pixels are glass.
 function outerMaterial() {
-  const atlas = atlasOf();
   return new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
         uColor: { value: null },
         uDepth: { value: null },
-        uView: { value: Array.from({ length: 5 }, () => new THREE.Matrix4()) },
-        uRect: { value: atlas.rects.map(([x, y, w, h]) => new THREE.Vector4(x / atlas.w, y / atlas.h, w / atlas.w, h / atlas.h)) },
-        uFrom: { value: new THREE.Vector3() },
-        uRight: { value: new THREE.Vector3(1, 0, 0) },
-        uUp: { value: new THREE.Vector3(0, 1, 0) },
-        uN: { value: new THREE.Vector3(0, 0, 1) },
-        uSize: { value: new THREE.Vector2(atlas.w, atlas.h) },
+        uView: { value: Array.from({ length: MIRROR.probes }, () => new THREE.Matrix4()) },
+        uRect: { value: Array.from({ length: MIRROR.probes }, () => new THREE.Vector4()) },
+        uFrom: { value: Array.from({ length: MIRROR.probes }, () => new THREE.Vector4()) },
+        uClip: { value: Array.from({ length: MIRROR.probes }, () => new THREE.Vector2(MIRROR.near, MIRROR.far)) },
+        uCount: { value: 0 },
+        uSize: { value: new THREE.Vector2(MIRROR.atlas, MIRROR.atlas) },
         uReady: { value: 0 },
         uRaw: { value: 0 },
         uF0: { value: MIRROR.f0 },
@@ -236,70 +519,14 @@ function outerMaterial() {
         uBase: { value: new THREE.Color(...MIRROR.base) },
       },
     ]),
-    vertexShader: `varying vec3 vWorld;
-      varying vec3 vNormal;
-      #include <fog_pars_vertex>
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorld = world.xyz;
-        vNormal = normalize(mat3(modelMatrix) * normal);
-        vec4 mvPosition = viewMatrix * world;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `#define STEPS ${MIRROR.steps}
-      #define REFINE ${MIRROR.refine}
-      uniform sampler2D uColor;
-      uniform sampler2D uDepth;
-      uniform mat4 uView[5];
-      uniform vec4 uRect[5];
-      uniform vec3 uFrom;
-      uniform vec3 uRight;
-      uniform vec3 uUp;
-      uniform vec3 uN;
-      uniform vec2 uSize;
-      uniform float uReady;
+    vertexShader: glassVertex,
+    fragmentShader: `${walkGlsl}
       uniform float uRaw;
       uniform float uF0;
       uniform float uF90;
       uniform vec3 uTint;
       uniform vec3 uBase;
-      varying vec3 vWorld;
-      varying vec3 vNormal;
-      #include <common>
       #include <fog_pars_fragment>
-      const float NEAR = ${MIRROR.near.toFixed(3)};
-      const float FAR = ${MIRROR.far.toFixed(1)};
-
-      int viewOf(vec3 d) {
-        float a = dot(d, uRight);
-        float b = dot(d, uUp);
-        float c = dot(d, uN);
-        if (c >= abs(a) && c >= abs(b)) return 0;
-        if (abs(a) >= abs(b)) return a > 0.0 ? 1 : 2;
-        return b > 0.0 ? 3 : 4;
-      }
-      // The capture's uv for a world point, and the point's depth along that view.
-      vec3 lookUp(vec3 p) {
-        int i = viewOf(p - uFrom);
-        vec4 c = uView[i] * vec4(p, 1.0);
-        vec2 ndc = clamp(c.xy / max(c.w, 1e-4), -1.0, 1.0);
-        vec4 rect = uRect[i];
-        return vec3(rect.xy + (ndc * 0.5 + 0.5) * rect.zw, c.w);
-      }
-      float depthAt(vec2 uv) {
-        float z = texture2D(uDepth, uv).x * 2.0 - 1.0;
-        return 2.0 * NEAR * FAR / (FAR + NEAR - z * (FAR - NEAR));
-      }
-      float stepAt(int k) {
-        return 0.06 * pow(15000.0, float(k) / float(STEPS - 1));
-      }
-      float thickness(float t) {
-        return 0.12 + 0.05 * t;
-      }
-      float seenGap(float real, float t) {
-        return real < -thickness(t) ? 2.0 * thickness(t) : real;
-      }
 
       void main() {
         vec3 V = normalize(vWorld - cameraPosition);
@@ -307,71 +534,59 @@ function outerMaterial() {
         if (dot(N, V) > 0.0) N = -N;
         vec3 R = reflect(V, N);
         vec2 uv = vec2(0.0);
+        float found = 0.0;
+        int shownK = -1;
+        float shownHidden = 0.0;
         if (uReady > 0.5) {
-          float t0 = 0.0;
-          vec3 l0 = lookUp(vWorld);
-          float real = depthAt(l0.xy) - l0.z;
-          float g0 = seenGap(real, 0.0);
-          uv = l0.xy;
-          vec2 first = vec2(-1.0);
-          // The ray starts on glass the owner sees, so nothing is truly in front of it there: what
-          // the capture shows nearer at its first steps stands beside it (a sill, a post), not on
-          // it. Nothing counts until the ray is first seen clear of it.
-          bool clear = g0 >= 0.0;
-          bool met = false;
-          for (int k = 0; k < STEPS; k++) {
-            float t = stepAt(k);
-            vec3 l = lookUp(vWorld + R * t);
-            real = depthAt(l.xy) - l.z;
-            float g = seenGap(real, t);
-            uv = l.xy;
-            if (!clear) {
-              clear = g >= 0.0;
-            } else if (real < 0.0 && g0 >= 0.0) {
-              float a = t0;
-              float fa = g0;
-              float b = t;
-              float fb = real;
-              vec2 found = uv;
-              float ra = fa;
-              float rb = fb;
-              float side = 0.0;
-              for (int j = 0; j < REFINE; j++) {
-                float m = a + (b - a) * fa / (fa - fb);
-                vec3 lm = lookUp(vWorld + R * m);
-                float gm = depthAt(lm.xy) - lm.z;
-                found = lm.xy;
-                if (gm > 0.0) { a = m; fa = gm; ra = gm; if (side > 0.0) fb *= 0.5; side = 1.0; }
-                else { b = m; fb = gm; rb = gm; if (side < 0.0) fa *= 0.5; side = -1.0; }
-              }
-              float at = a + (b - a) * fa / (fa - fb);
-              if (min(ra, -rb) < thickness(at)) { uv = found; met = true; break; }
-              if (first.x < 0.0) first = found;
-            } else if (g < 0.0) {
-              met = true;
-              break;
+          // This point's own mirror image of the eye: its probe is the one taken nearest it. Glass
+          // no probe holds (the far side of the hall seen in a probe) shows no reflection.
+          vec3 own = cameraPosition - 2.0 * dot(cameraPosition - vWorld, N) * N;
+          int next;
+          int k = pick(vWorld, own, next);
+          if (k >= 0) {
+            found = 1.0;
+            float hidden;
+            walk(k, vWorld, R, uv, hidden);
+            shownK = k;
+            shownHidden = hidden;
+            if (hidden > 0.5 && next >= 0) {
+              vec2 other;
+              float hiddenToo;
+              walk(next, vWorld, R, other, hiddenToo);
+              if (hiddenToo < 0.5) { uv = other; shownK = next; shownHidden = 0.5; }
             }
-            t0 = t;
-            g0 = g;
           }
-          if (!met && real < 0.0 && first.x >= 0.0) uv = first;
         }
         // Read once, outside the walk, at the detail the uv's own spread on the screen asks for.
         vec2 dx = dFdx(uv) * uSize;
         vec2 dy = dFdy(uv) * uSize;
         float spread = max(dot(dx, dx), dot(dy, dy));
-        // A jump of more than 16 texels to the next pixel is a seam between views or an edge
-        // met, not a far-off surface: read there at full detail rather than blur across it.
-        float lod = spread > 256.0 ? 0.0 : clamp(0.5 * log2(max(spread, 1.0)), 0.0, 3.0);
-        vec3 seen = textureLod(uColor, uv, lod).rgb * uReady;
+        // A jump of more than 16 texels to the next pixel is a change of probe or an edge met,
+        // not a far-off surface: read there at full detail rather than blur across it.
+        float lod = spread > 256.0 ? 0.0 : clamp(0.5 * log2(max(spread, 1.0)), 0.0, 2.0);
+        // The probes hold the hall as the screen shows it (tone mapped and encoded), so light that
+        // adds sums there as it does on the screen: taken back to linear to be dimmed and tinted.
+        vec3 seen = textureLod(uColor, uv, lod).rgb * found;
+        vec3 lit = sRGBTransferEOTF(vec4(seen, 1.0)).rgb;
         float cosine = clamp(dot(-V, N), 0.0, 1.0);
         float fresnel = uF0 + (uF90 - uF0) * pow(1.0 - cosine, 5.0);
-        vec3 colour = mix(uBase + seen * uTint * fresnel, seen, uRaw);
-        gl_FragColor = vec4(colour, 1.0);
-        #include <tonemapping_fragment>
+        // The glass's own dark is fogged for the way from the eye to it; what it reflects already
+        // carries the fog of its whole way, from the eye's mirror image.
+        gl_FragColor = vec4(uBase, 1.0);
         #include <colorspace_fragment>
         #include <fog_fragment>
+        vec3 dark = sRGBTransferEOTF(gl_FragColor).rgb;
+        gl_FragColor = sRGBTransferOETF(vec4(dark + lit * uTint * fresnel, 1.0));
+        if (uRaw > 0.5) gl_FragColor = vec4(seen, 1.0);
         if (uRaw > 1.5) gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0);
+        // For checks: 3 shows which probe each pixel read (a colour each, black for none) and how
+        // it was found (bright: in its nearest probe; dim: behind something there, read in the
+        // next; darker still: behind something in both).
+        if (uRaw > 2.5) {
+          float h = float(shownK) * 0.618034;
+          vec3 hue = clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+          gl_FragColor = vec4(shownK < 0 ? vec3(0.0) : hue * (1.0 - 0.6 * shownHidden), 1.0);
+        }
       }`,
     fog: true,
   });
@@ -385,46 +600,52 @@ function innerMaterial(shine) {
 }
 
 // The one mirror of the hall, kept for the page's life: the gallery is built again whenever the
-// fleet is laid out, and gives its panes and what to leave out of the capture each time.
-const atlas = atlasOf();
+// fleet is laid out, and gives its glass and what to leave out of the probes each time.
 function target() {
-  return new THREE.WebGLRenderTarget(atlas.w, atlas.h, {
+  return new THREE.WebGLRenderTarget(MIRROR.atlas, MIRROR.atlas, {
     type: THREE.HalfFloatType,
     depthBuffer: true,
-    depthTexture: new THREE.DepthTexture(atlas.w, atlas.h, THREE.UnsignedIntType),
+    depthTexture: new THREE.DepthTexture(MIRROR.atlas, MIRROR.atlas, THREE.UnsignedIntType),
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
   });
 }
 function scratch() {
-  const made = new THREE.WebGLRenderTarget(atlas.size, atlas.size, {
+  const made = new THREE.WebGLRenderTarget(MIRROR.most, MIRROR.most, {
     type: THREE.HalfFloatType,
     depthBuffer: true,
-    depthTexture: new THREE.DepthTexture(atlas.size, atlas.size, THREE.UnsignedIntType),
+    depthTexture: new THREE.DepthTexture(MIRROR.most, MIRROR.most, THREE.UnsignedIntType),
     generateMipmaps: false,
     samples: 4,
   });
   made.scissorTest = true;
+  // Drawn as the screen is drawn: tone mapped and encoded (three.js does both for the screen and
+  // for a target marked as an XR one only), so the probe holds the hall as the screen shows it.
+  made.isXRRenderTarget = true;
+  made.texture.colorSpace = THREE.SRGBColorSpace;
   return made;
 }
 const state = {
-  panes: [],                                        // each outer pane's mesh: a flat plane whose +z faces the hall
-  hide: [],                                         // what the capture leaves out: the gallery behind the glass
+  meshes: [],                                       // the outer glass's meshes: the sheet and the doors' leaves
+  line: null,                                       // the glass's line in plan (bays.js glassLine), and
+  top: 0,                                           // its height
+  hide: [],                                         // what the probes leave out: the inner sheet, which faces the gallery
   targets: null,                                    // [shown, being taken], made on first use
-  scratch: null,                                    // where each view is drawn, multisampled, before it is copied into place
-  shown: null,                                      // the capture the glass reads: { from, frame, at, pane }
-  taking: null,                                     // the capture being taken: { from, frame, plane, views, view, pane, at }
+  scratch: null,                                    // where each probe is drawn, multisampled, before it is copied into place
+  shown: null,                                      // the probes the glass reads: { probes, eye, at }
+  taking: null,                                     // the probes being taken: { probes, next, eye, at }
   materials: null,                                  // { outer, inner }
   camera: new THREE.PerspectiveCamera(90, 1, MIRROR.near, MIRROR.far),
-  extra: null,                                      // (renderer, camera): what main.js draws after the world, as the podium's projection
-  // The one clipping plane, always set: far below everything but while a capture is drawn.
+  holograms: () => [],                              // the holograms the glass reflects (mirrorHolograms)
+  stirred: false,                                   // something in the hall moved since the probes shown (or being taken) were begun
+  // The one clipping plane, always set: far below everything but while a probe is drawn.
   cut: new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6),
 };
 
-// The renderer always has exactly one clipping plane, so the capture's cut never changes how
-// many it has: a change would make every material in the hall switch to another shader. Out of
-// a capture the plane lies far under the floor and cuts nothing.
+// The renderer always has exactly one clipping plane, so a probe's cut never changes how many it
+// has: a change would make every material in the hall switch to another shader. Out of a probe
+// the plane lies far under the floor and cuts nothing.
 function cutting(renderer) {
   if (renderer.clippingPlanes.length !== 1 || renderer.clippingPlanes[0] !== state.cut) renderer.clippingPlanes = [state.cut];
 }
@@ -438,69 +659,88 @@ export function mirrorMaterials(shine) {
   return state.materials;
 }
 
-// The gallery gives its outer panes and the groups the capture leaves out.
-export function mirrorPanes(meshes, hide = []) {
-  state.panes = meshes;
+// The gallery gives its glass: the outer meshes, the line it stands on in plan and its height,
+// and what the probes leave out. The probes are planned afresh for it.
+export function mirrorGlass({ meshes = [], line = null, top = 0, hide = [] } = {}) {
+  state.meshes = meshes;
+  state.line = line;
+  state.top = top;
   state.hide = hide;
-  if (state.shown) state.shown.pane = null;
+  state.shown = state.shown && { ...state.shown, eye: new THREE.Vector3(1e9, 0, 0) };
 }
 
-// What is drawn after the world into the owner's view, drawn into each capture view too.
-export function mirrorExtra(draw) {
-  state.extra = draw;
-}
-
-// A pane's middle, normal and size in the world now (a door's leaves slide).
-function paneNow(mesh) {
-  mesh.updateWorldMatrix(true, false);
-  const c = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld);
-  const n = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld);
-  const p = mesh.geometry.parameters;
-  return { c, n, w: p.width, h: p.height };
+// The holograms the glass reflects: "list()" gives each as { root, solid, draw }, "root" what it
+// is drawn from, "solid" for the projections over the berths, whose panels and lines write no depth
+// in the owner's view but do in a probe, so the walk finds each where it stands, and
+// "draw(renderer, camera)" when it is drawn by its owner rather than as part of the hall (the
+// podium's ship on show, which keeps its own depth). Beams and glows stay without depth: light
+// through the air, as the hall has them.
+export function mirrorHolograms(list) {
+  state.holograms = list;
 }
 
 function swapIn() {
   const [shown, taken] = state.targets;
   state.targets = [taken, shown];
-  const { from, frame, views, pane, at } = state.taking;
-  state.shown = { from, frame, pane, at };
+  const { probes, eye, at, gap } = state.taking;
+  state.shown = { probes, eye, at, gap };
   const u = state.materials.outer.uniforms;
   u.uColor.value = taken.texture;
   u.uDepth.value = taken.depthTexture;
-  views.forEach((view, i) => u.uView.value[i].copy(view.viewProjection));
-  u.uFrom.value.copy(from);
-  u.uRight.value.copy(frame.right);
-  u.uUp.value.copy(frame.up);
-  u.uN.value.copy(frame.n);
-  u.uReady.value = 1;
+  probes.forEach((probe, k) => {
+    u.uView.value[k].copy(probe.viewProjection);
+    u.uRect.value[k].set(...probe.rect);
+    u.uFrom.value[k].set(probe.from.x, probe.from.y, probe.from.z, probe.reach);
+    u.uClip.value[k].set(probe.near, MIRROR.far);
+  });
+  u.uCount.value = probes.length;
+  u.uReady.value = probes.length ? 1 : 0;
   state.taking = null;
+}
+
+// The materials of a hologram's flat panels and fine lines under "root", each once: what a probe
+// gives depth, so the walk finds them where they stand. Its glows (sprites) are left as they are.
+function solidOf(root, into) {
+  root.traverse((object) => {
+    if (!object.material || object.isSprite || !(object.isMesh || object.isLineSegments)) return;
+    for (const material of [].concat(object.material)) into.add(material);
+  });
+  return into;
 }
 
 const region = new THREE.Box2();
 const spot = new THREE.Vector2();
-// One view of a capture into "into", the gallery hidden and all behind the pane cut away: drawn
-// into the scratch, then its colour and depth copied to the view's place.
-function drawView(renderer, scene, job, into) {
-  const view = job.views[job.view];
-  const [x, y, w, h] = view.rect;
+// One probe into "into": the inner sheet hidden, all behind the glass's plane at the probe's
+// middle cut away, and the holograms writing their depth. Drawn into the scratch, then its colour
+// and depth copied to the probe's place.
+function drawProbe(renderer, scene, probe, into, job) {
+  const [x, y, w, h] = probe.pixel;
   const cam = state.camera;
-  cam.position.copy(job.from);
-  cam.quaternion.copy(view.turn);
+  cam.position.copy(probe.from);
+  cam.quaternion.copy(probe.turn);
   cam.updateMatrixWorld(true);
-  cam.projectionMatrix.copy(view.projection);
-  cam.projectionMatrixInverse.copy(view.projection).invert();
+  cam.projectionMatrix.copy(probe.projection);
+  cam.projectionMatrixInverse.copy(probe.projection).invert();
   const hidden = state.hide.filter((group) => group.visible);
   for (const group of hidden) group.visible = false;
+  // The holograms and their solid materials are gathered once for the whole set of probes.
+  if (!job.units) {
+    job.units = state.holograms().filter((unit) => unit?.root);
+    job.solid = [...job.units.filter((unit) => unit.solid).reduce((set, unit) => solidOf(unit.root, set), new Set())];
+  }
+  const units = job.units;
+  const light = job.solid.map((material) => [material, material.depthWrite]);
+  for (const [material] of light) material.depthWrite = true;
   const before = renderer.getRenderTarget();
   const xr = renderer.xr.enabled;
   renderer.xr.enabled = false;
-  cutAway(job.plane);
+  cutAway(new THREE.Plane().setFromNormalAndCoplanarPoint(probe.n, probe.c));
   const pad = state.scratch;
   pad.viewport.set(0, 0, w, h);
   pad.scissor.set(0, 0, w, h);
   renderer.setRenderTarget(pad);
   renderer.render(scene, cam);
-  if (state.extra) state.extra(renderer, cam);
+  for (const unit of units) unit.draw?.(renderer, cam);
   renderer.setRenderTarget(before);
   region.min.set(0, 0);
   region.max.set(w, h);
@@ -509,93 +749,170 @@ function drawView(renderer, scene, job, into) {
   renderer.copyTextureToTexture(pad.depthTexture, into.depthTexture, region, spot);
   cutAway();
   renderer.xr.enabled = xr;
+  for (const [material, write] of light) material.depthWrite = write;
   for (const group of hidden) group.visible = true;
 }
 
+// Whether every point of the glass in the eye's view lies in some probe's field, sampled every
+// metre and a half along the glass at three heights.
+const sample = new THREE.Vector4();
+function covered(probes, eye, view) {
+  const line = state.line;
+  const n = Math.ceil(line.length / 1.5);
+  for (let i = 0; i <= n; i += 1) {
+    const [x, z, nx, nz] = line.at((line.length * i) / n);
+    if ((eye.x - x) * nx + (eye.z - z) * nz <= 0.02) continue;
+    for (const k of [0.1, 0.5, 0.9]) {
+      const y = state.top * k;
+      sample.set(x, y, z, 1).applyMatrix4(view);
+      if (sample.w <= 0.01 || Math.abs(sample.x / sample.w) > 1 || Math.abs(sample.y / sample.w) > 1) continue;
+      const p = new THREE.Vector3(x, y, z);
+      if (!probes.some((probe) => lookUp(p, probe).inside)) return false;
+    }
+  }
+  return true;
+}
+
+// On a turn alone the probes shown stay true (the eye has not moved past its step), so a set
+// taken for it keeps them, copied as they are, and draws only the probes "planned" for glass none
+// of them covers (sampled along each run at three heights). Empty when nothing is new; null when
+// the kept and the new together are too many or do not fit at their sizes: then a whole set is
+// taken.
+function extend(shown, planned, size = MIRROR.atlas) {
+  const line = state.line;
+  const held = (probe) => {
+    for (let i = 0; i <= 6; i += 1) {
+      const [x, z] = line.at(probe.run[0] + ((probe.run[1] - probe.run[0]) * i) / 6);
+      for (const k of [0.1, 0.5, 0.9]) {
+        const p = new THREE.Vector3(x, state.top * k, z);
+        if (!shown.probes.some((old) => lookUp(p, old).inside)) return false;
+      }
+    }
+    return true;
+  };
+  const same = (a, b) => Math.abs(a.run[0] - b.run[0]) < 0.05 && Math.abs(a.run[1] - b.run[1]) < 0.05 && a.from.distanceTo(b.from) < 0.05;
+  const added = planned.filter((probe) => !held(probe) && !shown.probes.some((old) => same(old, probe)));
+  if (!added.length) return [];
+  const all = [...shown.probes, ...added];
+  if (all.length > MIRROR.probes) return null;
+  // The kept keep their sizes; the new are shrunk until all fit.
+  let sizes = null;
+  let places = null;
+  for (let k = 0, scale = 1; k < 12 && !places; k += 1, scale *= 0.85) {
+    sizes = all.map((probe, i) => (i < shown.probes.length ? probe.size : probe.size.map((v) => Math.max(16, Math.floor(v * scale)))));
+    places = packProbes(sizes, size);
+  }
+  if (!places) return null;
+  return all.map((probe, i) => {
+    const [x, y] = places[i];
+    const [w, h] = sizes[i];
+    const kept = i < shown.probes.length;
+    const cam = kept ? {} : probeCamera(probe.from, probe.axis ?? probe.n, probe.span, probe.near);
+    return { ...probe, ...cam, size: [w, h], old: kept ? probe.pixel : null, pixel: [x, y, w, h], rect: [x / size, y / size, w / size, h / size] };
+  });
+}
+
+// A kept probe copied from the set shown into its place in the set being taken.
+function copyProbe(renderer, probe) {
+  const [x0, y0, w, h] = probe.old;
+  const [from, into] = state.targets;
+  region.min.set(x0, y0);
+  region.max.set(x0 + w, y0 + h);
+  spot.set(probe.pixel[0], probe.pixel[1]);
+  renderer.copyTextureToTexture(from.texture, into.texture, region, spot);
+  renderer.copyTextureToTexture(from.depthTexture, into.depthTexture, region, spot);
+}
+
 const eye = new THREE.Vector3();
-const look = new THREE.Vector3();
-// Each frame, before the world is drawn: find the pane faced, and take the next view of a capture
-// if one is due. "camera" is the owner's eye. Gives whether a view was drawn.
-export function tickMirror(renderer, scene, camera, seconds) {
-  if (!renderer || !state.panes.length || !state.materials) return false;
+const view = new THREE.Matrix4();
+const facing = new THREE.Quaternion();
+const screen = new THREE.Vector2();
+// Each frame, before the world is drawn: plan the probes if they are due, and take the next few
+// of those being taken. "camera" is the owner's eye; "moving" that something in the hall moves.
+// Gives whether a probe was drawn.
+export function tickMirror(renderer, scene, camera, seconds, moving = false) {
+  if (moving) state.stirred = true;
+  if (!renderer || !state.line || !state.materials) return false;
   cutting(renderer);
   if (!state.targets) {
     state.targets = [target(), target()];
     state.scratch = scratch();
     for (const made of state.targets) renderer.initRenderTarget(made);
   }
+  let planned = null;
   if (!state.taking) {
+    camera.updateMatrixWorld();
     camera.getWorldPosition(eye);
-    camera.getWorldDirection(look);
-    const panes = state.panes.map(paneNow);
-    const i = facedPane(eye, look, panes);
-    if (i === null) return false;
-    const pane = panes[i];
-    const from = mirrorPoint(eye, pane.c, pane.n);
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const shown = state.shown;
-    const due = !shown || shown.pane !== i || shown.from.distanceTo(from) > MIRROR.move;
-    if (!due) return false;
-    const frame = frameOf(pane.n);
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(pane.n, pane.c);
-    state.taking = { from, frame, plane, views: viewsOf(from, frame, atlas), view: 0, pane: i, at: seconds };
+    // Taken again when the owner has moved, when the view has turned to glass no probe covers,
+    // and when something in the hall has moved since the probes shown were begun (a ship towed,
+    // sliding to a new berth, taking off): one set after another while it moves, and one more
+    // once it has stopped. Each probe sees the whole hall through its stretch of glass, so
+    // whatever moves there is in its view. On a turn alone the probes shown are kept and only
+    // those for the glass newly in view are drawn (extend).
+    const step = Math.max(MIRROR.move, MIRROR.drift * (shown?.gap ?? 0));
+    // Coverage is asked again only once the view has turned a degree since it was last found whole.
+    camera.getWorldQuaternion(facing);
+    const turned = !state.facing || state.facing.angleTo(facing) > 0.0175;
+    const moved = !shown || shown.eye.distanceTo(eye) > step || state.stirred;
+    const bare = !moved && turned && !covered(shown.probes, eye, view);
+    if (!moved && !bare && turned) state.facing = facing.clone();
+    if (!moved && !bare) return false;
+    renderer.getDrawingBufferSize(screen);
+    planned = planProbes(eye, view, state.line, state.top, screen.x);
+    const grown = bare ? extend(shown, planned) : null;
+    if (grown && !grown.length) {
+      state.facing = facing.clone();
+      return false;
+    }
+    state.stirred = false;
+    state.facing = null;
+    if (grown) state.taking = { probes: grown, next: 0, eye: shown.eye.clone(), at: seconds, gap: shown.gap };
   }
-  drawView(renderer, scene, state.taking, state.targets[1]);
-  state.taking.view += 1;
-  if (state.taking.view === VIEWS.length) swapIn();
+  if (!state.taking) {
+    const probes = layProbes(planned);
+    // The eye's distance from the nearest glass a probe serves (its point, the eye's mirror image
+    // there, lies as far from the glass's middle point as the eye does).
+    const gap = probes.reduce((least, probe) => Math.min(least, probe.from.distanceTo(probe.c)), Infinity);
+    state.taking = { probes, next: 0, eye: eye.clone(), at: seconds, gap: Number.isFinite(gap) ? gap : 0 };
+    if (!probes.length) {
+      swapIn();
+      return false;
+    }
+  }
+  const job = state.taking;
+  let drawn = 0;
+  let count = 0;
+  while (job.next < job.probes.length && count < MIRROR.each && (count === 0 || drawn < MIRROR.budget)) {
+    const probe = job.probes[job.next];
+    job.next += 1;
+    if (probe.old) {
+      copyProbe(renderer, probe);
+      continue;
+    }
+    drawProbe(renderer, scene, probe, state.targets[1], job);
+    drawn += probe.size[0] * probe.size[1];
+    count += 1;
+  }
+  if (job.next === job.probes.length) swapIn();
   return true;
 }
 
-// For checks from outside: the outer panes now, which one the shown capture was taken for, and
-// from where.
+// For checks from outside: the probes shown (their points, the glass's point and normal at their
+// middle, their fields and sizes, the stretch of glass each serves, and how far the farthest of
+// its points' mirror images of the eye lies from its point), when and from where they were taken,
+// and whether more are being taken.
 export function mirrorReport() {
+  const shown = state.shown;
   return {
-    panes: state.panes.map(paneNow).map((p) => ({ c: p.c.toArray(), n: p.n.toArray(), w: p.w, h: p.h })),
-    shown: state.shown && { from: state.shown.from.toArray(), pane: state.shown.pane, at: state.shown.at },
+    glass: state.meshes.length,
+    length: state.line?.length ?? 0,
+    shown: shown && {
+      at: shown.at,
+      eye: shown.eye.toArray(),
+      probes: shown.probes.map((p) => ({ from: p.from.toArray(), c: p.c.toArray(), n: p.n.toArray(), span: p.span, size: p.size, run: p.run, off: p.off })),
+    },
     taking: !!state.taking,
   };
-}
-
-// For checks from outside: the true mirror image in pane "index" from the eye of "camera" (the
-// world drawn from the eye mirrored across the pane's plane, all behind the plane cut away; it
-// comes out left for right), and this glass from the same eye, its reflection alone (uRaw) and as
-// the owner sees it. Each as a PNG data URL of the canvas, with the pane's corners on the canvas.
-export function mirrorTruth(renderer, scene, camera, index) {
-  const pane = paneNow(state.panes[index]);
-  const canvas = renderer.domElement;
-  const at = camera.getWorldPosition(new THREE.Vector3());
-  const ahead = camera.getWorldDirection(new THREE.Vector3());
-  const up = new THREE.Vector3(0, 1, 0).transformDirection(camera.matrixWorld);
-  const flip = (v) => v.clone().sub(pane.n.clone().multiplyScalar(2 * v.dot(pane.n)));
-  const twin = camera.clone();
-  twin.position.copy(mirrorPoint(at, pane.c, pane.n));
-  twin.up.copy(flip(up));
-  twin.lookAt(twin.position.clone().add(flip(ahead)));
-  twin.updateMatrixWorld(true);
-  cutting(renderer);
-  const draw = (cam) => {
-    renderer.render(scene, cam);
-    if (state.extra) state.extra(renderer, cam);
-    return canvas.toDataURL('image/png');
-  };
-  renderer.setRenderTarget(null);
-  cutAway(new THREE.Plane().setFromNormalAndCoplanarPoint(pane.n, pane.c));
-  const truth = draw(twin);
-  cutAway();
-  const u = state.materials.outer.uniforms;
-  u.uRaw.value = 1;
-  const raw = draw(camera);
-  // The mask: the marker colour on this pane alone, so what is in front of it still hides it.
-  u.uRaw.value = 2;
-  const others = state.panes.filter((mesh) => mesh !== state.panes[index] && mesh.visible);
-  others.forEach((mesh) => { mesh.visible = false; });
-  const mask = draw(camera);
-  others.forEach((mesh) => { mesh.visible = true; });
-  u.uRaw.value = 0;
-  const seen = draw(camera);
-  const frame = frameOf(pane.n);
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
-    const p = pane.c.clone().addScaledVector(frame.right, (a * pane.w) / 2).addScaledVector(frame.up, (b * pane.h) / 2).project(camera);
-    return [((p.x + 1) / 2) * canvas.width, ((1 - p.y) / 2) * canvas.height];
-  });
-  return { truth, raw, mask, seen, corners, from: state.shown ? state.shown.from.toArray() : null, faced: state.shown ? state.shown.pane : null };
 }
