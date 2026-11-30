@@ -16,9 +16,9 @@ const pen = new Proxy({}, {
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 
 const { THREE } = await import('../../../storyboard/rig.js');
-const { standAt, walkStep, floorsAt, onStorey } = await import('../../floorplan.js');
+const { standAt, walkStep, floorsAt, onStorey, seenFrom } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, CORRIDOR, UPPER, WALL, BACK, LIBRARY, SHELFSTAIR, CLEAR, WARDROBE, ZERO } = await import('./plan.js');
+const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -288,7 +288,8 @@ async function inside() {
   // The doorway is walked only with the doors open (standAt's `open`, world/cabin.js PASS), and
   // the probes below walk it open, so the inside is probed with them swung in as the walker meets them.
   spec.interior.doors(1, {}, inner);
-  // The leaf over the corridor's mouth slides up as the owner comes near it, so it is probed open.
+  // The hidden leaf over the way into the corridors gives to feet pressed against it, and the way
+  // through is probed with it out of the way.
   openMouth(inner);
   scene.updateMatrixWorld(true);
   // Solid faces only: what writes depth and is not a faint glow.
@@ -376,9 +377,11 @@ async function inside() {
   return drawn;
 }
 
-// Stand the owner at the corridor's mouth for a few seconds of the room's idle, so its leaf slides up.
+// Hold the owner against the hidden leaf for a few seconds of the room's idle, so it gives and slides
+// up out of the way.
 function openMouth(inner) {
-  for (let i = 0; i <= 40; i += 1) roomPart.idle(i * 0.1, inner.room, { feet: { x: 0, y: PIT, z: -(WALL - 0.6) } }, inner);
+  for (let i = 0; i <= 40; i += 1) roomPart.idle(i * 0.1, inner.room, { feet: { x: 0, y: PIT, z: -MOUTH.stop } }, inner);
+  assert.equal(inner.room.mouth.open, 1, 'the leaf has given');
 }
 
 // The bounds of a plan shape in x and z.
@@ -396,8 +399,8 @@ function* spots(step, only = null, latched = false) {
     if (only && !only.includes(area.id)) continue;
     for (const shape of area.shapes) {
       // The rooms behind the corridors' doors are floors only while a door stands open; their own
-      // tests walk them with the doors open.
-      if (shape.latch && !latched) continue;
+      // tests walk them with the doors open. The way through the hidden leaf is walked once it has given.
+      if (shape.latch && !latched && !(shape.latch === 'mouth' && LATCH.mouth === 1)) continue;
       const [x0, x1, z0, z1] = boundsOf(shape);
       for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) {
         for (let z = Math.ceil(z0 / step) * step; z <= z1; z += step) {
@@ -623,29 +626,31 @@ test('walk from the platform down both TARDIS stairs and back up to the platform
   const round = (STRUTS[0].r + STRUTS[0].girth + WELL.head + 0.35) / 2;
   walkDownAndBack([
     [0.26, 0, STEPS.top + 0.5], [0, PIT, STEPS.bottom - 0.3],
-    [-1.05, PIT, STEPS.bottom - 0.45], polar(3.5, round + 0.2, PIT), polar(3.8, round, PIT),
+    [-(STEPS.half + 0.55), PIT, STEPS.bottom - 0.58], polar(3.5, round + 0.2, PIT), polar(3.8, round, PIT),
     polar(3.85, WELL.head + 0.25, PIT), polar(3.95, WELL.head + 0.52, PIT), polar(STAIR, WELL.head + 0.5, PIT),
     polar(STAIR, WELL.head + 0.25, PIT), polar(STAIR, WELL.foot - 0.4, UNDER),
   ]);
 });
 
 test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
-  walkDownAndBack([[23.2, -1.2, -35.3], [23.2, -2.441, -38]]);
+  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.at[1] + 3.7], [POOL.at[0] - 4.3, -2.441, POOL.at[1] + 1]]);
 });
 
+// A point of the west spur's stair and landing: `d` on from the spur's end up the stair, `side` along the landing's turn.
+const upperAt = (d, side) => [HALLS.westSpur[2][0] + UPPER.u[0] * d + UPPER.on[0] * side, HALLS.westSpur[2][1] + UPPER.u[1] * d + UPPER.on[1] * side];
 test('a stride crosses the console room\'s older floor joins both ways', () => {
   assert.deepEqual(missedJoins([
       ['port platform ramp', PLAN, 0, [0.6676, 2.8926], [0.6941, 2.8773]],
       ['starboard platform ramp', PLAN, 0, [-0.6676, 2.8926], [-0.6941, 2.8773]],
       ['grating stair head', PLAN, PIT, polar(STAIR, WELL.head + 0.25), polar(STAIR, WELL.head - 0.05)],
-      ['west spur landing', PLAN, 1.4, [-27.4760, -39.7680], [-27.4440, -39.7920]],
+      ['west spur landing', PLAN, LEVEL + UPPER.rise, upperAt(6.15 + CORRIDOR.radius + 0.05 - 0.7, CORRIDOR.half - 0.02), upperAt(6.15 + CORRIDOR.radius + 0.05 - 0.7, CORRIDOR.half + 0.02)],
   ]), []);
 });
 
 // The corridors are walked side to side as well as along: at every point down their middles, at
-// least 2.4 m of floor across, and the round wall well clear of the walker at the knee, the waist and
-// the eye.
-test('every corridor is at least 2.4 m wide to walk, its walls further off at every height', async () => {
+// least 3.9 m of floor across, half as much again as the 2.6 m they were first walked at, and the
+// round wall well clear of the walker at the knee, the waist and the eye.
+test('every corridor is at least 3.9 m wide to walk, its walls further off at every height', async () => {
   const { cast } = await inside();
   const narrow = [];
   for (const [name, points] of Object.entries(HALLS)) {
@@ -664,9 +669,9 @@ test('every corridor is at least 2.4 m wide to walk, its walls further off at ev
           return w;
         };
         const walk = reach(1) + reach(-1);
-        if (walk < 2.4) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): ${walk.toFixed(2)} m to walk`);
+        if (walk < 3.9) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): ${walk.toFixed(2)} m to walk`);
         for (const up of [0.4, 1.0, PLAN.eye]) {
-          const wall = [1, -1].map((k) => cast(new THREE.Vector3(x, stand.y + up, z), new THREE.Vector3(across[0] * k, 0, across[1] * k), 5)?.distance ?? 5);
+          const wall = [1, -1].map((k) => cast(new THREE.Vector3(x, stand.y + up, z), new THREE.Vector3(across[0] * k, 0, across[1] * k), 6)?.distance ?? 6);
           if (wall[0] + wall[1] < walk + 0.5) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): walls ${(wall[0] + wall[1]).toFixed(2)} m apart at ${up} m`);
         }
       }
@@ -857,8 +862,10 @@ test('walk in from the corridor to the pool\'s arch, and up the library\'s stair
   const deck = LIBRARY.deck;
   const way = (SHELFSTAIR.at[1] + SHELFSTAIR.half[1]) - 0.12 - LIBRARY.clear - 0.1;  // on the stair's walkable band
   const step = SHELFSTAIR.foot - 0.2;
-  walkThereAndBack([[18.8, LEVEL, -20], [20.6, LEVEL, -20], [22.5, LEVEL, -21.5], [24.5, LEVEL, -23.6], [26.5, LEVEL, -23.6], [28, LEVEL, -26], [28, LEVEL, -29.6], [27.5, LEVEL, -31.6]]);
-  walkThereAndBack([[28, LEVEL, -29.6], [SHELFSTAIR.foot + 0.2, LEVEL, way], [step, LEVEL + (deck - LEVEL) * 0.2 / (SHELFSTAIR.foot - SHELFSTAIR.head), way], [SHELFSTAIR.head, deck, way], [20.5, deck, way], [20.5, deck, -18], [30, deck, -18], [34.33, deck, -18.17], [34.5, deck, -25], [34.5, deck, -29.95], [21, deck, -29.95]]);
+  // Each point is given from the library's middle.
+  const at = (x, y, z) => [LIBRARY.at[0] + x, y, LIBRARY.at[1] + z];
+  walkThereAndBack([at(-8.7, LEVEL, 4), at(-6.9, LEVEL, 4), at(-5, LEVEL, 2.5), at(-3, LEVEL, 0.4), at(-1, LEVEL, 0.4), at(0.5, LEVEL, -2), at(0.5, LEVEL, -5.6), at(0, LEVEL, -7.6)]);
+  walkThereAndBack([at(0.5, LEVEL, -5.6), [SHELFSTAIR.foot + 0.2, LEVEL, way], [step, LEVEL + (deck - LEVEL) * 0.2 / (SHELFSTAIR.foot - SHELFSTAIR.head), way], [SHELFSTAIR.head, deck, way], [at(-7, 0, 0)[0], deck, way], at(-7, deck, 6), at(2.5, deck, 6), at(6.83, deck, 5.83), at(7, deck, -1), at(7, deck, -5.95), at(-6.5, deck, -5.95)]);
 });
 
 // The rooms behind the corridors' doors are placed by plan.js's CLOSETS, the doors by corridors.js:
@@ -873,34 +880,179 @@ test('every door let into a corridor stands where plan.js puts the room behind i
   }
 });
 
-// The corridor's mouth is the corridor's own round, its walkable floor clear of its sides; seen
-// from across the room the wall reads unbroken, and its leaf slides up out of the way as the owner
-// comes near and down again once they are away.
-test('the corridor\'s mouth is as wide as the corridor, and its leaf opens as the owner comes near', async () => {
+// The way into the corridors is hidden. With the owner anywhere in the console room, the stretch of
+// wall across from the doors is drawn as every other stretch is: seen from the room's middle, each
+// point of it stands exactly where the same point of a plain panel stands, in the same finish,
+// panel, rib, band and roundel alike. Nothing behind it is drawn or lit, and nothing offers it.
+test('the way into the corridors reads as the room\'s own wall: the same faces in the same places, nothing drawn behind it, nothing offering it', async () => {
   const spec = (await import('../tardis.js')).default;
-  const inner = spec.interior.build(new THREE.Scene());
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  for (let i = 0; i <= 20; i += 1) roomPart.idle(i * 0.1, inner.room, { feet: { x: 0, y: 0, z: 2 } }, inner);
+  scene.updateMatrixWorld(true);
   const mouth = inner.room.mouth;
-  const idle = (t, z) => roomPart.idle(t, inner.room, { feet: { x: 0, y: PIT, z } }, inner);
-  for (let i = 0; i <= 20; i += 1) idle(i * 0.1, 3);
-  assert.equal(mouth.open, 0, 'shut while the owner is across the room');
-  assert.ok(mouth.leaf.visible && mouth.leaf.position.y === 0, 'the leaf closes the mouth');
-  for (let i = 21; i <= 40; i += 1) idle(i * 0.1, -(WALL - 2.5));
-  assert.equal(mouth.open, 1, 'open by the time the owner, walking, reaches it');
-  assert.ok(!mouth.leaf.visible, 'the leaf is out of sight');
-  for (let i = 41; i <= 80; i += 1) idle(i * 0.1, 3);
+  assert.equal(mouth.open, 0, 'shut');
+  assert.ok(mouth.leaf.visible && mouth.leaf.position.lengthSq() === 0, 'the leaf stands in the wall\'s own place');
+  // Only the wall: the room's own meshes that write depth, and nothing that stands in the pit before it.
+  const zone = scene.getObjectByName('zone:console');
+  const solid = [];
+  zone.traverse((child) => {
+    const m = Array.isArray(child.material) ? child.material[0] : child.material;
+    if (child.isMesh && m && m.depthWrite !== false && !(m.transparent && m.opacity < 0.5)) solid.push(child);
+  });
+  const caster = new THREE.Raycaster();
+  const seen = (bearing, y) => {
+    const out = new THREE.Vector3(Math.sin(bearing), 0, Math.cos(bearing));
+    caster.set(out.clone().multiplyScalar(WALL - 0.75).setY(y), out);
+    caster.far = 1.5;
+    const hit = caster.intersectObjects(solid, false)[0];
+    if (!hit) return null;
+    let part = hit.object;
+    while (part && part !== mouth.leaf) part = part.parent;
+    return { far: hit.distance, finish: hit.object.material, leaf: !!part };
+  };
+  // Panels 10, 11 and 12 are the leaf's; panel 6, a quarter of the way round, is plain wall, with no
+  // pipes at its foot. Every half degree across each, at heights from knee to the arch's crown.
+  const PANEL = Math.PI / 12;
+  const plain = 7 * PANEL;
+  const differs = [];
+  let count = 0;
+  let onLeaf = 0;
+  for (const middle of [11 * PANEL, 12 * PANEL, 13 * PANEL]) {
+    for (let off = -7.25; off <= 7.25; off += 0.5) {
+      for (let y = PIT + 0.45; y < PIT + MOUTH.crown + 0.6; y += 0.07) {
+        const [here, there] = [seen(middle + (off * Math.PI) / 180, y), seen(plain + (off * Math.PI) / 180, y)];
+        count += 1;
+        if (here?.leaf) onLeaf += 1;
+        if (!here || !there || Math.abs(here.far - there.far) > 0.001 || here.finish !== there.finish) {
+          differs.push(`${((middle * 180) / Math.PI + off).toFixed(1)} degrees round, ${(y - PIT).toFixed(2)} m up: ${here ? `${here.far.toFixed(3)} m` : 'nothing'} against the plain wall's ${there ? `${there.far.toFixed(3)} m` : 'nothing'}${here && there && here.finish !== there.finish ? ', in another finish' : ''}`);
+        }
+      }
+    }
+  }
+  assert.ok(count > 3000 && onLeaf > count / 2, `the leaf itself is what is looked at (${onLeaf} of ${count} sights)`);
+  assert.deepEqual(differs.slice(0, 8), [], `${differs.length} of ${count} sights of the leaf differ from the plain wall`);
+  // Nothing behind it is drawn, so none of its lamps light the room; and nothing points the owner at it.
+  assert.deepEqual([...seenFrom(PLAN, 'console')].filter((zoneId) => !['console', 'under'].includes(zoneId)), [], 'from the console room only it and the space under its grating are drawn');
+  for (const control of spec.interior.controls) {
+    let part = scene.getObjectByName(control.part) ?? null;
+    while (part && part !== mouth.leaf) part = part.parent;
+    assert.ok(!part && !/mouth|leaf/.test(`${control.id} ${control.part}`), `no control is the leaf's: ${control.id}`);
+  }
+});
+
+// It gives only to feet pressed against it. Standing before it does nothing, however near; a walk
+// round the pit behind the back steps goes by, even leaning on the wall all the way; a walk straight
+// into it is held a moment and then let through. Behind the owner it shuts; coming back down the
+// corridor it opens ahead of them, and once they are back in the room it shuts and is wall again.
+test('the hidden leaf gives only to feet pressed against it, lets them through, and shuts and hides again behind them', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  const mouth = inner.room.mouth;
+  let now = 0;
+  let feet = { x: 0, y: 0, z: 2 };
+  const tick = (dt = 1 / 60) => {
+    now += dt;
+    roomPart.idle(now, inner.room, { feet: { ...feet }, where: 'room' }, inner);
+  };
+  const stay = (seconds) => {
+    for (let i = 0; i < seconds * 60; i += 1) tick();
+  };
+  // Hold W along `heading` ([x, z], a unit) for `seconds`, as the cabin walks: 5.5 m a second, the plan as it is that frame.
+  const walk = (heading, seconds, each = () => {}) => {
+    for (let i = 0; i < seconds * 60; i += 1) {
+      const h = typeof heading === 'function' ? heading(feet) : heading;
+      const standing = (x, z) => standAt(PLAN, x, z, feet.y);
+      feet = walkStep(feet, (h[0] * 5.5) / 60, (h[1] * 5.5) / 60, standing, PLAN) ?? feet;
+      tick();
+      each(feet);
+    }
+  };
+  const put = (x, y, z) => {
+    feet = { x, y, z };
+    tick();
+  };
+  stay(1);
+  assert.equal(mouth.open, 0, 'shut with the owner on the platform');
+  // Never from a distance: a metre off, half a metre, a hand's breadth outside where it is pressed.
+  for (const short of [3, 1, 0.5, MOUTH.press + 0.05]) {
+    put(0, PIT, -(MOUTH.stop - short));
+    stay(3);
+    assert.equal(mouth.open, 0, `shut with the owner standing ${short} m short of it`);
+    assert.ok(!standAt(PLAN, 0, -(WALL + 0.2), PIT), 'and no floor through the wall');
+  }
+  // Round the pit behind the back steps, leaning into the wall all the way: by too quickly to count.
+  let leaned = 0;
+  for (const turn of [1, -1]) {
+    put(...[Math.sin(BACK - turn * 0.75) * (WALL - 0.7), PIT, Math.cos(BACK - turn * 0.75) * (WALL - 0.7)]);
+    walk((f) => {
+      const r = Math.hypot(f.x, f.z);
+      const [ox, oz] = [f.x / r, f.z / r];
+      return [0.866 * turn * oz + 0.5 * ox, -0.866 * turn * ox + 0.5 * oz];
+    }, 1.7, (f) => {
+      if (Math.hypot(f.x, f.z) >= mouthStop(f.x) - MOUTH.press && Math.abs(f.x) < MOUTH.walk) leaned += 1;
+      assert.equal(mouth.open, 0, `shut as the owner walks round past it at (${f.x.toFixed(2)}, ${f.z.toFixed(2)})`);
+    });
+    assert.ok(Math.sign(feet.x) === -turn * Math.sign(Math.sin(BACK - 0.75)) || Math.abs(feet.x) > MOUTH.walk, 'the walk went on round past it');
+  }
+  assert.ok(leaned > 10, `the walk round leaned on the leaf itself (${leaned} strides)`);
+  // Straight into it from the foot of the back steps: held, then through.
+  put(0, PIT, STEPS.bottom - 0.2);
+  walk([0, -1], 0.3);
+  assert.ok(-feet.z <= MOUTH.stop + 1e-6 && -feet.z > MOUTH.stop - MOUTH.press && mouth.open === 0, `the wall holds the feet at first (at ${feet.z.toFixed(2)})`);
+  walk([0, -1], 1.5);
+  assert.equal(mouth.open, 1, 'it gives to feet pressed against it');
+  assert.ok(!mouth.leaf.visible, 'and is out of sight');
+  assert.equal(standAt(PLAN, feet.x, feet.z, feet.y)?.area, 'hall', `and the feet are through, in the corridor (at ${feet.z.toFixed(2)})`);
+  assert.ok(seenFrom(PLAN, 'console').has('hall'), 'the corridor is seen through it while it is open');
+  // On down the corridor: it shuts behind.
+  walk([0, -1], 3);
   assert.equal(mouth.open, 0, 'shut again behind the owner');
-  // Walked straight at from the console's middle at the cabin's 5.5 m a second, the leaf's foot is
-  // a head over the eye by the time the eye reaches it.
-  const foot = Math.min(...mouth.leaf.geometry.attributes.position.array.filter((v, k) => k % 3 === 1));
-  let t = 9;
-  for (let z = 0; z > -(WALL - 0.05); z -= 5.5 / 60) {
-    t += 1 / 60;
-    idle(t, z);
-  }
-  assert.ok(foot + mouth.leaf.position.y > PIT + PLAN.eye + 0.2 || !mouth.leaf.visible, `the leaf's foot is ${(foot + mouth.leaf.position.y - PIT).toFixed(2)} m up as the owner reaches it`);
-  // The floor through the mouth: the corridor's walkable width, from the pit's edge to the corridor.
-  for (const x of [-CORRIDOR.half + 0.01, 0, CORRIDOR.half - 0.01]) {
-    for (let z = -(WALL - 0.9); z >= -(WALL + 0.9); z -= 0.1) assert.ok(standAt(PLAN, x, z, PIT, true), `floor through the mouth at (${x}, ${z.toFixed(1)})`);
-  }
+  // Back: it opens ahead of them, they walk through into the room and on, and it shuts and is wall again.
+  const far = -feet.z;
+  let slowed = 0;
+  walk([0, 1], (far - 5.2) / 5.5, (f) => {
+    if (-f.z < WALL + MOUTH.deep + 0.4) assert.ok(mouth.open > 0.6, `open before the owner reaches it coming back (at ${f.z.toFixed(2)})`);
+    if (-f.z < far - 0.2 && -f.z > 5.4 && Math.abs(-f.z - slowed) < 1e-9) assert.fail(`the walk back is stopped at ${f.z.toFixed(2)}`);
+    slowed = -f.z;
+  });
+  assert.equal(standAt(PLAN, feet.x, feet.z, feet.y)?.area, 'console', `back in the console room (at ${feet.z.toFixed(2)})`);
+  assert.ok(far > 20, `from well down the corridor (${far.toFixed(1)} m)`);
+  // Up the back steps onto the platform.
+  walk([0, 1], 0.7);
+  assert.ok(feet.y > PIT + 0.5, `up the steps (at ${feet.z.toFixed(2)}, ${feet.y.toFixed(2)})`);
+  stay(2);
+  assert.equal(mouth.open, 0, 'shut once the owner is back in the room');
+  assert.ok(mouth.leaf.visible && mouth.leaf.position.lengthSq() === 0, 'the leaf is back in the wall\'s place');
+  assert.ok(!seenFrom(PLAN, 'console').has('hall'), 'and the corridor is not drawn');
+  // A slanting walk into it gives too, and it stays open while the owner stands in the way through.
+  put(-0.3, PIT, STEPS.bottom - 0.3);
+  walk([0.34, -0.94], 2.4);
+  assert.equal(standAt(PLAN, feet.x, feet.z, feet.y)?.area, 'hall', 'through on a slant');
+  put(0, PIT, -(WALL + 0.1));
+  stay(4);
+  assert.equal(mouth.open, 1, 'open while the owner stands in the way through');
   assert.ok(BACK === Math.PI, 'the corridor leaves the room straight across from the doors');
+});
+
+// The corridor from the console room is two and a half times the 9.6 m it was first built, and
+// everything past it has moved with it: the hub, and round it the corridors' first layout, grown.
+test('the corridor from the console room is 24 m to the hub, two and a half times its first length', () => {
+  const [from, hub] = HALLS.hall;
+  assert.ok(Math.abs(from[1] - hub[1] - 2.5 * 9.6) < 1e-9 && from[0] === 0 && hub[0] === 0, `the corridor runs ${(from[1] - hub[1]).toFixed(2)} m`);
+  assert.ok(Math.abs(from[1] + WALL + 0.2) < 1e-9, 'from just behind the console room\'s wall');
+  assert.deepEqual(hub, HUB);
+  // Walked: from behind the leaf to the hub's middle, floor all the way and none of it another corridor's.
+  let walked = 0;
+  for (let z = -(WALL + MOUTH.deep + CLEAR + 0.01); z > hub[1]; z -= 0.1) {
+    assert.equal(standAt(PLAN, 0, z, LEVEL)?.area, 'hall', `floor at z ${z.toFixed(1)}`);
+    walked += 0.1;
+  }
+  assert.ok(walked > 23, `${walked.toFixed(1)} m of it walked`);
+  // The hub's corridors leave it where the first layout's did, grown about it.
+  assert.deepEqual(HALLS.west[0], laid(-1.4, -16.4));
+  assert.deepEqual(laid(0, -16), HUB);
+  assert.equal(GROWN, 1.5);
+  assert.ok(Math.abs(HALL.long - 24) < 1e-9);
 });

@@ -11,7 +11,7 @@
 // that way, and a chart at the hub shows the whole of it. The doors are locked.
 import { THREE, std, basic, canvasTex, text, fitFont, glow } from '../../../../storyboard/rig.js';
 import { TAU, FACE, coral, merge, heap, roundel, gallifreyan, grated, ring, disc, drawRoundel, said } from '../kit.js';
-import { LEVEL, CORRIDOR, BACK, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, UPPER, CLOSETS, LATCH, ROOM_HALF, DOOR_PLANE, tollAt } from '../plan.js';
+import { LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, ROOM_HALF, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
@@ -22,15 +22,17 @@ const LINTEL = A + Math.sqrt(R * R - PLANE * PLANE);  // where that face meets t
 const END = { half: R + 0.25, tall: A + R + 0.3 };    // a flat face across a corridor's end or a crossing's mouth: past the round wall, over its crown
 const TILE = [2.4, 2.081];                            // metres of wall one roundel tile covers, round and along: the console room's pitch
 const PROFILE = 22;                                   // flat faces round the corridor's wall
+const G = GROWN;                                      // the corridors' first layout, grown about its hub (plan.js laid)
+const EVERY = 0.8 * G;                                // metres between a corridor's rings
 
 ///////////////
 // Light
 ///////////////
 
 // Where the corridors' light changes: [x, z, colour, reach in metres, strength]. Every wall,
-// floor and lamp glass takes its glow from the sum of these where it stands.
-const GLOWS = [
-  [0, -WALL, '#FFB060', 7, 1.0],                    // the mouth: the console room's amber
+// floor and lamp glass takes its glow from the sum of these where it stands. FIRST is given in
+// the corridors' first layout and stands where plan.js's `laid` puts it.
+const FIRST = [
   [0, -16, '#FFC27A', 5, 0.9],                      // the hub over the shaft
   [0, -25, '#FF9448', 9, 0.45],                     // the shaft
   [-8, -18.8, '#FF8A3C', 6, 0.9],                   // west: deepening orange
@@ -51,6 +53,12 @@ const GLOWS = [
   [0, -34.5, '#FFB890', 4.5, 0.8],                  // the far crossing
   [0, -40, '#D4CCFF', 4.5, 1.0],                    // toward the zero room: pale
   [11.5, -42.5, '#FF3A2A', 5, 0.9],                 // the cloister room: red
+].map(([x, z, color, reach, strength]) => [...laid(x, z), color, reach * G, strength]);
+const GLOWS = [
+  [0, -WALL, '#FFB060', 7, 1.0],                    // the mouth: the console room's amber
+  [0, -WALL - 9, '#FFB868', 8, 0.95],               // and on down the long corridor to the hub
+  [0, HUB[1] + 8, '#FFBE72', 8, 0.9],
+  ...FIRST,
 ].map(([x, z, color, reach, strength]) => ({ x, z, color: new THREE.Color(color), reach, strength }));
 const BASE = new THREE.Color('#5A3A20').multiplyScalar(0.8);
 
@@ -339,10 +347,17 @@ function finish(at) {
 
 // The edge of an opening in a flat face, as [across, up] from its left foot over the top to its
 // right foot: 'tube' the corridor's own round, 'arch' that round cut to `w` wide, 'door' a
-// round-headed door `w` wide and `t` tall.
+// round-headed door `w` wide and `t` tall, 'mouth' the way through the console room's wall.
 export function outline(kind, w = 2, t = 2.2) {
   const points = [];
-  if (kind === 'tube') {
+  if (kind === 'mouth') {
+    // The way through the console room's wall (plan.js MOUTH): a round-headed arch under the eave.
+    const reach = Math.acos(-MOUTH.axis / MOUTH.r);
+    for (let j = 0; j <= 20; j += 1) {
+      const a = -reach + (2 * reach * j) / 20;
+      points.push([MOUTH.r * Math.sin(a), Math.max(0, MOUTH.axis + MOUTH.r * Math.cos(a))]);
+    }
+  } else if (kind === 'tube') {
     for (let j = 0; j <= PROFILE; j += 1) {
       const a = -SPREAD + (2 * SPREAD * j) / PROFILE;
       points.push([R * Math.sin(a), A + R * Math.cos(a)]);
@@ -407,7 +422,7 @@ function reveal(at, where, look, hole, deep, material) {
 // distances along that must have a point of their own. No point between two corners comes
 // nearer a corner than the mitre's inside reaches back from it, so no ring stands across the
 // inside of a turn.
-function stations(points, breaks = [], every = 0.8) {
+function stations(points, breaks = [], every = EVERY) {
   const out = [];
   let run = 0;
   // How far the round wall's mitre at point j reaches back along each straight on the inside of the turn.
@@ -662,7 +677,7 @@ function crossing(at, centre, entries, o = {}) {
       band.matrixAutoUpdate = false;
       band.matrix.copy(standing([q[0] - u[0] * 0.012, y, q[1] - u[1] * 0.012], [-u[0], -u[1]]));
       at.group.add(band);
-      plate(band, at.kit, e.signs, [0, A + R + 0.07, 0], 1.04);
+      plate(band, at.kit, e.signs, [0, A + R + 0.07, 0], 1.04 * G);
     }
   }
   ring.sort((a, b) => a.at - b.at);
@@ -728,7 +743,7 @@ function crossing(at, centre, entries, o = {}) {
 // The shaft in the middle of the loop: a well of roundels dropping out of sight and climbing out
 // of sight, crossed by walkways far below and far above, with the mouths of other corridors in
 // its walls. It is seen from the balcony off the hub.
-const SHAFT = { at: [0, -24.5], r: 5.6, gap: R + 0.05, sill: A + R + 0.2 };  // its middle, its round wall, and the half width and height of the balcony's opening in it
+const SHAFT = { at: laid(0, -24.5), r: 5.6 * G, gap: R + 0.05, sill: A + R + 0.2 };  // its middle, its round wall, and the half width and height of the balcony's opening in it
 function shaft(at) {
   const [cx, cz] = SHAFT.at;
   const r = SHAFT.r;
@@ -1541,7 +1556,7 @@ const FILL = {
 
 // The plan of the corridors and rooms, engraved on brass, drawn from the plan itself so it can
 // never be wrong. Seen from the hub looking away from the console: +x to the right, -z up.
-const MAP = { x: [-35, 41], z: [-51, 13], px: 9 };
+const MAP = { x: [-46, 50], z: [-80, 9], px: 7 };
 function engraving() {
   const w = (MAP.x[1] - MAP.x[0]) * MAP.px;
   const h = (MAP.z[1] - MAP.z[0]) * MAP.px;
@@ -1614,7 +1629,7 @@ function engraving() {
 
 // The chart on its lectern by the hub's balcony, slanted toward the owner, with a light that
 // shows where they stand. Returns what idle moves.
-const CHART = { at: [0.72, -17.45], wide: 0.76, slant: 0.62, high: 1.02 };
+const CHART = { at: LECTERN_AT, wide: 0.76, slant: 0.62, high: 1.02 };
 function chart(at) {
   const lectern = new THREE.Group();
   lectern.position.set(CHART.at[0], LEVEL, CHART.at[1]);
@@ -1679,78 +1694,85 @@ export function build({ zones, mats }) {
   const south = zoneOf('south');
 
   // The hub at the end of the corridor from the console room, open on the shaft.
-  const hub = crossing(hall, [0, -16], [
-    { id: 'n', from: [0, -16], toward: HALLS.hall[0], d: 1.9, signs: ['CONSOLE ROOM'] },
-    { id: 'w', from: [-1.4, -16.4], toward: [-5, -17.6], d: 2.0, signs: ['WARDROBE'] },
-    { id: 'e', from: [1.4, -16.4], toward: [5, -17.6], d: 2.0, signs: ['LIBRARY', 'SWIMMING POOL'] },
-    { id: 's', from: [0, -16], toward: [0, -20], d: 2.4, half: 1.8, hole: outline('arch', 3.0) },
+  const hub = crossing(hall, HUB, [
+    { id: 'n', from: HUB, toward: HALLS.hall[0], d: 1.9 * G, signs: ['CONSOLE ROOM'] },
+    { id: 'w', from: HALLS.west[0], toward: HALLS.west[1], d: 2.0 * G, signs: ['WARDROBE'] },
+    { id: 'e', from: HALLS.east[0], toward: HALLS.east[1], d: 2.0 * G, signs: ['LIBRARY', 'SWIMMING POOL'] },
+    { id: 's', from: HUB, toward: laid(0, -20), d: 2.4 * G, half: 1.8 * G, hole: outline('arch', 3.0 * G) },
   ], { seal: 0, inset: 0, girth: 0.14 });  // its ribs stand slim in its corners, clear of the corridors west and east beside them
-  tube(hall, [[0, -(WALL - 0.05)], hub.n.q]);
-  tube(hall, [hub.s.q, ahead(hub.s.q, hub.s.u, 0.5)], { bright: 0.8 });
-  railing(hall, [0, LEVEL, hub.s.q[1] - 0.42], [0, 1], 1.4);
+  // The corridor from the console room starts MOUTH.deep behind that room's wall, at a face of its
+  // own with the way through the wall cut in it: seen from the corridor, the console room at its end.
+  const start = -(WALL + MOUTH.deep);
+  tube(hall, [[0, start], hub.n.q]);
+  face(hall, [0, LEVEL, start], [0, -1], END.half, END.tall, outline('mouth'));
+  tube(hall, [hub.s.q, ahead(hub.s.q, hub.s.u, 0.5 * G)], { bright: 0.8 });
+  railing(hall, [0, LEVEL, hub.s.q[1] - 0.42], [0, 1], 1.4 * G);
   shaft(hall);
   parts.chart = chart(hall);
-  const hallLamp = new THREE.PointLight(lampTint(0, -12.5), 1.4, 10, 1);
-  hallLamp.position.set(0, LEVEL + 2.2, -12.6);
+  const hallLamp = new THREE.PointLight(lampTint(0, (start + HUB[1]) / 2), 1.6, 16, 1);
+  hallLamp.position.set(0, LEVEL + 3.2, (start + HUB[1]) / 2);
   zones.hall.add(hallLamp);
   hall.lamps.push(hallLamp);
 
   // West: from the hub to the crossing, the wardrobe beyond it, the loop south from it.
-  const cw = crossing(west, [-14, -20], [
-    { id: 'e', from: [-14, -20], toward: [-10, -20], d: 2.35, signs: ['CONSOLE ROOM'] },
-    { id: 'w', from: [-14, -20], toward: HALLS.west.at(-1), d: 2.35, signs: ['WARDROBE'] },
-    { id: 's', from: [-14, -20], toward: [-14, -27], d: 2.35, signs: ['ZERO ROOM', 'UPPER CORRIDORS'] },
-    { id: 'n', from: [-14, -20], toward: [-14, -15], d: 2.35, hole: outline('door', 1.2, 2.2) },
+  const westAt = HALLS.west[3];
+  const cw = crossing(west, westAt, [
+    { id: 'e', from: westAt, toward: HALLS.west[2], d: 2.35 * G, signs: ['CONSOLE ROOM'] },
+    { id: 'w', from: westAt, toward: HALLS.west.at(-1), d: 2.35 * G, signs: ['WARDROBE'] },
+    { id: 's', from: westAt, toward: HALLS.loopWest[1], d: 2.35 * G, signs: ['ZERO ROOM', 'UPPER CORRIDORS'] },
+    { id: 'n', from: westAt, toward: laid(-14, -15), d: 2.35 * G, hole: outline('door', 1.2, 2.2) },
   ], { seal: 1 });
   parts.doors.push(door(west, [cw.n.q[0], LEVEL, cw.n.q[1]], [0, -1], 1.2, 2.2, { id: 'art', name: 'ART GALLERY' }));
-  tube(west, [hub.w.q, [-5, -17.6], [-10, -20], cw.e.q], { bays: [{ at: 3.4, side: -1, id: 'sickbay', name: 'SICK BAY' }, { at: 6.0, side: 1, id: 'observatory', name: 'OBSERVATORY' }] });
+  tube(west, [hub.w.q, HALLS.west[1], HALLS.west[2], cw.e.q], { bays: [{ at: 3.4 * G, side: -1, id: 'sickbay', name: 'SICK BAY' }, { at: 6.0 * G, side: 1, id: 'observatory', name: 'OBSERVATORY' }] });
   const wardrobeDoor = HALLS.west.at(-1);
   tube(west, [cw.w.q, wardrobeDoor]);
-  face(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], END.half, END.tall, outline('arch', 2.0));
-  reveal(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], outline('arch', 2.0), 0.32, mats.bronze);
-  const westLamp = new THREE.PointLight(lampTint(-7, -18.6), 1.4, 10, 1);
-  westLamp.position.set(-7, LEVEL + 2.2, -18.6);
+  face(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], END.half, END.tall, outline('door', 2.0, ARCH.tall));
+  reveal(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], outline('door', 2.0, ARCH.tall), 0.32, mats.bronze);
+  const westLamp = new THREE.PointLight(lampTint(...laid(-7, -18.6)), 1.4, 10 * G, 1);
+  westLamp.position.set(laid(-7, -18.6)[0], LEVEL + 3.2, laid(-7, -18.6)[1]);
   zones.west.add(westLamp);
   west.lamps.push(westLamp);
 
   // East: from the hub to the crossing, the library beyond it, the spur north to the glass
   // door and the corridor that goes on behind it, the loop south.
-  const spurFrom = [10, -20];
-  const ce = crossing(east, [12, -19.6], [
-    { id: 'w', from: spurFrom, toward: [5, -17.6], d: 2.7, signs: ['CONSOLE ROOM'] },
-    { id: 'n', from: spurFrom, toward: [12, -14], d: 2.7 },
-    { id: 's', from: [14, -20], toward: [14, -27], d: 2.35, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
-    { id: 'e', from: [14, -20], toward: HALLS.east.at(-1), d: 2.35, signs: ['LIBRARY', 'SWIMMING POOL'] },
+  const spurFrom = HALLS.eastSpur[0];
+  const eastAt = HALLS.east[3];
+  const ce = crossing(east, laid(12, -19.6), [
+    { id: 'w', from: spurFrom, toward: HALLS.east[1], d: 2.7 * G, signs: ['CONSOLE ROOM'] },
+    { id: 'n', from: spurFrom, toward: HALLS.eastSpur[1], d: 2.7 * G },
+    { id: 's', from: eastAt, toward: HALLS.loopEast[1], d: 2.35 * G, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
+    { id: 'e', from: eastAt, toward: HALLS.east.at(-1), d: 2.35 * G, signs: ['LIBRARY', 'SWIMMING POOL'] },
   ], { seal: 2 });
-  tube(east, [hub.e.q, [5, -17.6], ce.w.q], { bays: [{ at: 3.2, side: 1, id: 'bathroom', name: 'BATHROOM' }] });
+  tube(east, [hub.e.q, HALLS.east[1], ce.w.q], { bays: [{ at: 3.2 * G, side: 1, id: 'bathroom', name: 'BATHROOM' }] });
   const libraryDoor = HALLS.east.at(-1);
   tube(east, [ce.e.q, libraryDoor]);
-  face(east, [libraryDoor[0], LEVEL, libraryDoor[1]], [-1, 0], END.half, END.tall, outline('arch', 2.0));
+  face(east, [libraryDoor[0], LEVEL, libraryDoor[1]], [-1, 0], END.half, END.tall, outline('door', 2.0, ARCH.tall));
   const glassAt = HALLS.eastSpur.at(-1);
   const spurU = unit(HALLS.eastSpur.at(-2), glassAt);
   const glass = CLOSETS.glass;
-  tube(east, [ce.n.q, [12, -14], glassAt], { bays: [{ at: 6.91, side: -1, id: 'reconfiguration', name: 'ARCHITECTURAL RECONFIGURATION', w: 1.0 }] });
+  tube(east, [ce.n.q, HALLS.eastSpur[1], glassAt], { bays: [{ at: 6.91 * G, side: -1, id: 'reconfiguration', name: 'ARCHITECTURAL RECONFIGURATION', w: 1.0 }] });
   parts.doors.push(ending(east, [glassAt[0], LEVEL, glassAt[1]], [-spurU[0], -spurU[1]], 'door', { id: 'glass', w: glass.w, t: glass.t, panes: true, material: kit.iron }));
   // Behind the glass, the corridor goes on further than anyone will walk.
   const far = ahead(glassAt, spurU, 0.14);
   const beyond = ahead(far, spurU, 46);
-  tube(east, [far, beyond], { every: 4, bright: 1.1 });
+  tube(east, [far, beyond], { every: 4 * G, bright: 1.1 });
   face(east, [beyond[0], LEVEL, beyond[1]], [-spurU[0], -spurU[1]], END.half, END.tall, null, 0.8);
-  const eastLamp = new THREE.PointLight(lampTint(15.5, -12), 1.6, 10, 1);
-  eastLamp.position.set(15.5, LEVEL + 2.2, -12);
+  const eastLamp = new THREE.PointLight(lampTint(...laid(15.5, -12)), 1.6, 10 * G, 1);
+  eastLamp.position.set(laid(15.5, -12)[0], LEVEL + 3.2, laid(15.5, -12)[1]);
   zones.east.add(eastLamp);
   east.lamps.push(eastLamp);
 
   // The west loop: south from the west crossing to the bend where the spur leaves for the stair.
-  const cl = crossing(loopWest, [-14, -27], [
-    { id: 'n', from: [-14, -27], toward: [-14, -20.6], d: 2.1, signs: ['WARDROBE', 'CONSOLE ROOM'] },
-    { id: 'se', from: [-14, -27], toward: [-9, -32], d: 2.1, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
-    { id: 'w', from: [-14, -27], toward: [-21, -29], d: 2.1, signs: ['UPPER CORRIDORS'] },
+  const loopAt = HALLS.loopWest[1];
+  const cl = crossing(loopWest, loopAt, [
+    { id: 'n', from: loopAt, toward: HALLS.loopWest[0], d: 2.1 * G, signs: ['WARDROBE', 'CONSOLE ROOM'] },
+    { id: 'se', from: loopAt, toward: HALLS.loopWest[2], d: 2.1 * G, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
+    { id: 'w', from: loopAt, toward: HALLS.westSpur[1], d: 2.1 * G, signs: ['UPPER CORRIDORS'] },
   ], { seal: 3 });
-  tube(loopWest, [cw.s.q, cl.n.q], { bays: [{ at: 1.275, side: 1, id: 'squash', name: 'SQUASH COURT' }] });
+  tube(loopWest, [cw.s.q, cl.n.q], { bays: [{ at: 1.275 * G, side: 1, id: 'squash', name: 'SQUASH COURT' }] });
   const stairU = UPPER.u;
   const gateAt = UPPER.gate;
-  tube(loopWest, [cl.w.q, [-21, -29], gateAt], { bays: [{ at: 2.7, side: -1, id: 'laundry', name: 'LAUNDRY' }] });
+  tube(loopWest, [cl.w.q, HALLS.westSpur[1], gateAt], { bays: [{ at: 2.7 * G, side: -1, id: 'laundry', name: 'LAUNDRY' }] });
   ending(loopWest, [gateAt[0], LEVEL, gateAt[1]], [-stairU[0], -stairU[1]], 'gate');
   // The stair beyond the gate, climbing to a level landing that runs on a corridor's half floor
   // past the last step, where it turns away toward the cold light: its walls and roof turn clear
@@ -1786,29 +1808,29 @@ export function build({ zones, mats }) {
   stairLamp.position.set(landing[0], LEVEL + 4.6, landing[1]);
   zones.loopWest.add(stairLamp);
   loopWest.lamps.push(stairLamp);
-  const loopWestBend = [-9, -32];
+  const loopWestBend = HALLS.loopWest[2];
 
   // The far crossing, where both loops come in and the corridor leaves for the zero room.
-  const cs = crossing(south, [0, -34.6], [
-    { id: 'w', from: [-1.2, -33.8], toward: [-9, -32], d: 1.3, signs: ['WARDROBE'] },
-    { id: 'e', from: [1.2, -33.8], toward: [9, -32], d: 1.3, signs: ['LIBRARY', 'CLOISTER ROOM'] },
-    { id: 's', from: HALLS.south[0], toward: HALLS.south.at(-1), d: 2.0, signs: ['ZERO ROOM'] },
+  const cs = crossing(south, HALLS.south[0], [
+    { id: 'w', from: HALLS.loopWest[3], toward: HALLS.loopWest[2], d: 1.3 * G, signs: ['WARDROBE'] },
+    { id: 'e', from: HALLS.loopEast[3], toward: HALLS.loopEast[2], d: 1.3 * G, signs: ['LIBRARY', 'CLOISTER ROOM'] },
+    { id: 's', from: HALLS.south[0], toward: HALLS.south.at(-1), d: 2.0 * G, signs: ['ZERO ROOM'] },
   ], { seal: 1, rise: 1.6 });
-  tube(loopWest, [cl.se.q, loopWestBend, cs.w.q], { bays: [{ at: 2.9, side: 1, id: 'secondary', name: 'SECONDARY CONSOLE ROOM', material: kit.oak, w: 1.3, t: 2.15 }] });
+  tube(loopWest, [cl.se.q, loopWestBend, cs.w.q], { bays: [{ at: 2.9 * G, side: 1, id: 'secondary', name: 'SECONDARY CONSOLE ROOM', material: kit.oak, w: 1.3, t: 2.15 }] });
   // The east loop: south from the east crossing to the bend where the spur leaves for the
   // cloister room, and on in to the far crossing.
   const bend = HALLS.southSpur[0];
   const cb = crossing(loopEast, bend, [
-    { id: 'ne', from: bend, toward: [14, -27], d: 2.35, signs: ['LIBRARY', 'CONSOLE ROOM'] },
-    { id: 'w', from: bend, toward: [1.2, -33.8], d: 2.35, signs: ['ZERO ROOM', 'WARDROBE'] },
-    { id: 's', from: bend, toward: HALLS.southSpur.at(-1), d: 2.35, signs: ['CLOISTER ROOM'] },
+    { id: 'ne', from: bend, toward: HALLS.loopEast[1], d: 2.35 * G, signs: ['LIBRARY', 'CONSOLE ROOM'] },
+    { id: 'w', from: bend, toward: HALLS.loopEast[3], d: 2.35 * G, signs: ['ZERO ROOM', 'WARDROBE'] },
+    { id: 's', from: bend, toward: HALLS.southSpur.at(-1), d: 2.35 * G, signs: ['CLOISTER ROOM'] },
   ], { seal: 3 });
-  tube(loopEast, [ce.s.q, [14, -27], cb.ne.q], { bays: [{ at: 2.0, side: 1, id: 'greenhouse', name: 'GREENHOUSE' }] });
-  tube(loopEast, [cb.w.q, cs.e.q], { bays: [{ at: 1.2, side: -1, id: 'kitchen', name: 'BOOT CUPBOARD' }] });
+  tube(loopEast, [ce.s.q, HALLS.loopEast[1], cb.ne.q], { bays: [{ at: 2.0 * G, side: 1, id: 'greenhouse', name: 'GREENHOUSE' }] });
+  tube(loopEast, [cb.w.q, cs.e.q], { bays: [{ at: 1.2 * G, side: -1, id: 'kitchen', name: 'BOOT CUPBOARD' }] });
   // One lamp down the loop's straight; the bend's crossing lights the rest.
-  for (const [x, z] of [[14, -23.6]]) {
-    const lamp = new THREE.PointLight(lampTint(x, z), 1.4, 10, 1);
-    lamp.position.set(x, LEVEL + 2.2, z);
+  for (const [x, z] of [laid(14, -23.6)]) {
+    const lamp = new THREE.PointLight(lampTint(x, z), 1.4, 10 * G, 1);
+    lamp.position.set(x, LEVEL + 3.2, z);
     zones.loopEast.add(lamp);
     loopEast.lamps.push(lamp);
   }
@@ -1816,11 +1838,11 @@ export function build({ zones, mats }) {
   // South to the zero room, and the spur to the cloister room.
   const zeroDoor = HALLS.south.at(-1);
   tube(south, [cs.s.q, zeroDoor]);
-  face(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('arch', 1.6));
-  reveal(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], outline('arch', 1.6), 0.32, mats.bronze);
+  face(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('door', 1.6, ARCH.tall));
+  reveal(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], outline('door', 1.6, ARCH.tall), 0.32, mats.bronze);
   const cloisterAt = HALLS.southSpur.at(-1);
   const cloisterU = unit(bend, cloisterAt);
-  tube(south, [cb.s.q, cloisterAt], { bays: [{ at: 4.0, side: -1, id: 'starcharts', name: 'STAR CHARTS', w: 1.0 }] });
+  tube(south, [cb.s.q, cloisterAt], { bays: [{ at: 4.0 * G, side: -1, id: 'starcharts', name: 'STAR CHARTS', w: 1.0 }] });
   parts.cloister = ending(south, [cloisterAt[0], LEVEL, cloisterAt[1]], [-cloisterU[0], -cloisterU[1]], 'door', { id: 'cloister', name: 'CLOISTER ROOM', w: 1.4, t: 2.4, material: kit.oak, glow: '#FF5040' });
   parts.doors.push(parts.cloister);
   const under = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.05), basic('#FF2A1A', { additive: true, opacity: 0.0 }));

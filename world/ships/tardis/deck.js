@@ -25,7 +25,7 @@ const TROUGH = PIT - 0.45;                          // the floor of the hole und
 const HOLE = { ...OPENING, z1: FACE };              // the hole in the pit under the walkway (plan.js)
 const RAIL = { r: DECK - 0.08, top: 1.0, mid: 0.55, pipe: 0.025, post: 0.018 };  // the pipe's and the uprights' radii: 5 cm pipe on slim uprights (39, 44)
 // The platform's rails, in three sections (frames 14, 16, 21): bearings from, to.
-const SECTIONS = [[0.35, 1.4], [1.9, 2.9]];
+const SECTIONS = [[0.35, 1.4], [1.9, Math.PI - Math.asin((STEPS.half - 0.02) / RAIL.r)]];  // the second ends at the back steps' rail
 // Runs of yellow foam on the top pipe: section, the bearing the run starts at, how many rolls.
 const FOAM = [[0, 0.38, 4], [0, 0.96, 5], [1, 1.98, 5], [1, 2.45, 4]];
 const TREADS = 6;                                   // the open stair's treads, 0.175 m apart
@@ -475,9 +475,10 @@ function pit(room, mats, pitFloors, pile, glare) {
   const turn = [0, STAIR, 0];
   const mid = (WELL.head + WELL_TOP) / 2;
   for (const sx of [-1, 1]) pile.put(mats.iron, new THREE.BoxGeometry(0.12, 0.14, WELL.head - WELL_TOP + 0.2), onWell(mid, sx * (WELL.half + 0.06), PIT + 0.05), turn);
-  // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down; they
-  // stop short of the corridor's mouth either side, clear of the way through it.
-  for (const [a0, a1] of [[0.62, 1.6], [1.9, 2.8], [3.48, 3.9], [4.62 - TAU, 5.5 - TAU]]) {
+  // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down, in
+  // runs with gaps between them; the gap across from the doors is where the pit's floor runs on to
+  // the wall (plan.js MOUTH).
+  for (const [a0, a1] of [[0.62, 1.6], [1.9, 2.66], [3.62, 3.9], [4.62 - TAU, 5.5 - TAU]]) {
     arc(pile, mats.rust, WALL - 0.3, a0, a1, PIT + 0.13, 0.11, 6);
     arc(pile, mats.iron, WALL - 0.58, a0 + 0.04, a1 - 0.04, PIT + 0.07, 0.05, 4);
     for (let a = a0 + 0.12; a < a1; a += 0.3) pile.put(mats.iron, new THREE.BoxGeometry(0.06, 0.28, 0.5), at(a, WALL - 0.44, PIT + 0.12), [0, a, 0]);

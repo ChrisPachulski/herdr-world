@@ -5,7 +5,7 @@
 // The doors slide apart as the owner comes to them.
 import { THREE, std, basic, canvasTex } from '../../../../storyboard/rig.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
-import { LEVEL, ZERO, AREAS, tollAt, CORRIDOR } from '../plan.js';
+import { LEVEL, ZERO, AREAS, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { hash, bundle } from './wardrobe.js';
 
@@ -17,8 +17,8 @@ const BASE = LEVEL + WALL - Math.sqrt(DOME * DOME - R * R);
 const RIM = Math.asin(R / DOME);                    // the dome's foot, as an angle from its top
 const EYE = 0.2;                                    // the oculus, as an angle from the dome's top
 const GAP = Math.asin(1.6 / R);                     // half the door's opening in the wall
-// How high the opening in the wall goes: over the crown of the corridor's round, whose arch it frames.
-const LINTEL = CORRIDOR.axis + CORRIDOR.radius + 0.2;
+// How high the opening in the wall goes: over the crown of the round-headed doorway it frames.
+const LINTEL = ARCH.tall + 0.2;
 const FIELD = 1.25;                                 // the zero field's radius
 const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 const anchors = AREAS.find((entry) => entry.id === 'zero').anchors;
@@ -211,7 +211,7 @@ function dome(room, pile, mats) {
 function doors(room, mats) {
   const look = [0, -1];
   const z = CZ + R - 0.27;
-  const hole = outline('arch', 1.6);
+  const hole = outline('door', 1.6, ARCH.tall);
   const frame = new THREE.Shape([[1.6, 0], [1.6, LINTEL], [-1.6, LINTEL], [-1.6, 0], ...hole].map(([p, q]) => new THREE.Vector2(p, q)));
   const plate = new THREE.Mesh(new THREE.ShapeGeometry(frame, 1), std('#D8D0C0', { rough: 0.85, flat: false }));
   plate.matrixAutoUpdate = false;

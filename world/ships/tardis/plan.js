@@ -73,7 +73,7 @@ export const STAIR = 4.2;                           // the stairs down under the
 export const rampY = (z) => LANDING * Math.min(1, Math.max(0, (z - FOOT) / (HEAD - FOOT)));
 
 // The steps down from the back of the platform to the pit, toward the corridor.
-export const STEPS = { half: 0.85, top: -DECK, bottom: -5.0 };
+export const STEPS = { half: 1.15, top: -DECK, bottom: -4.8 };  // as wide as the two struts that flank their head allow, and short of the wall across from the doors by a walk round behind their foot
 const PLATFORM = DECK - 0.18 - CLEAR;               // walkable radius inside the platform rail and the foam rolls on it (deck.js RAIL)
 const RAMP_HALF = WIDE - 0.08 - CLEAR;              // clear width either side between the ramp rails
 const RAMP_JOIN = Math.sqrt(PLATFORM ** 2 - WIDE ** 2) - 0.05;
@@ -82,9 +82,6 @@ const STEP_SIDE = STEPS.half + 0.06 + CLEAR;        // and the pit's floor besid
 // Beside the back steps, under their stringers and rails (deck.js), and clear of the rails out
 // past their feet.
 const besideSteps = [-1, 1].map((sx) => ({ kind: 'rect', at: [sx * (STEP_HALF + STEP_SIDE) / 2, (STEPS.top + STEPS.bottom - 0.04 - CLEAR) / 2], half: [(STEP_SIDE - STEP_HALF) / 2, (STEPS.top - STEPS.bottom + 0.04 + CLEAR) / 2] }));
-// The back steps' rails end in the pit on uprights at their foot (deck.js), the top pipe's end 3.3 cm
-// round; the corridor's floor, which reaches back to the steps, keeps clear of them.
-const RAIL_ENDS = [-1, 1].map((sx) => ({ kind: 'circle', at: [sx * (STEPS.half - 0.02), STEPS.bottom], r: 0.033 + CLEAR }));
 // The flat head overlaps the round deck across the whole tread, including beside the rails.
 const STEP_HEAD = -Math.sqrt(PLATFORM ** 2 - STEP_HALF ** 2) + 0.01;
 const STEP_FOOT = STEPS.bottom - 0.1;
@@ -93,7 +90,10 @@ const stepY = (z) => PIT * Math.min(1, Math.max(0, (STEPS.top - z) / (STEPS.top 
 // is more than a step above it, and then the stair cannot be climbed. So the floor under each stair
 // is cut away from its top down to where it is TREAD above the floor, and the feet take to it there.
 const TREAD = 0.2;
-const STEPS_CUT = STEPS.top - (STEPS.top - STEPS.bottom) * (1 - TREAD / -PIT);
+// The back steps are steep, their treads close over the pit's floor at their foot: under them the
+// floor is cut further down, to where the stair is 12 cm over it, so a body standing there is clear
+// of the tread at its waist.
+const STEPS_CUT = STEPS.top - (STEPS.top - STEPS.bottom) * (1 - 0.12 / -PIT);
 
 // The open iron stair round the wall on the left as you walk in (frames 15, 44; design.md 3a).
 // The iron ladder on the wall deep in on the left (frames 21, 30) goes from the pit floor up to
@@ -164,12 +164,66 @@ export const HOLE = { x: LAND + 0.2, z0: DECK - 0.1 };
 
 // The corridors: round-walled, at the level of the pit.
 export const LEVEL = PIT;
-export const CORRIDOR = { half: 1.3, radius: 2.0, axis: 1.2, clear: CLEAR };  // half the walkable width; the round wall's radius, its middle that high above the floor; how far short of a face across it a corridor's floor stops
+export const CORRIDOR = { half: 2.0, radius: 3.0, axis: 1.8, clear: CLEAR };  // half the walkable width; the round wall's radius, its middle that high above the floor; how far short of a face across it a corridor's floor stops
+// The corridors were first laid out for a 4 m round, about a hub at (0, -16), 9.6 m down the
+// corridor from the console room. They are walked half as wide again now, so the whole web of them
+// is drawn GROWN times as large about its hub, and the hub stands two and a half times as far down
+// its corridor. `laid` gives where a point of that first layout stands now: every corridor,
+// crossing, door and anchor past the hub is placed through it, and each room hangs from the end of
+// the corridor that leads to it.
+export const GROWN = 1.5;
+export const HALL = { from: -(WALL + 0.2), long: 2.5 * 9.6 };  // the corridor from the console room: where its length is measured from, and its length to the hub
+export const HUB = [0, HALL.from - HALL.long];
+export const laid = (x, z) => [x * GROWN, HUB[1] + (z + 16) * GROWN];
+// A side door stood 1.66 m out from its corridor's middle in that first layout (the round wall's
+// chord and the leaf's set-back); `laidDoor` gives where the same door's leaf stands now, as far
+// along its corridor in proportion and DOOR_PLANE + 0.1 out from its middle.
+const laidDoor = (at, into, out) => {
+  const c = laid(at[0] - into[0] * 1.66, at[1] - into[1] * 1.66);
+  return [c[0] + into[0] * out, c[1] + into[1] * out];
+};
+// The ends of the corridors to the wardrobe, the library and the zero room, at their doors.
+const WEST_END = laid(-18.45, -20);
+const EAST_END = laid(19.45, -20);
+const SOUTH_END = laid(0, -40.45);
+
+// The way into the corridors is hidden. The stretch of the console room's wall straight across
+// from the doors is a leaf in the wall's own finish, ribs, band and roundels and all, and from the
+// room nothing tells it from the wall either side. It gives only to feet pressed against it for a
+// moment (room.js): it sinks back and slides up, and the corridor is there behind it. `half` and
+// `crown` are the opening's half width at the floor and its height, a round-headed arch that
+// stays under the eave; `deep` how far back the corridor starts behind the wall; `walk` half the
+// walkable way through; `stop` how far from the room's middle the pit's floor runs on toward the
+// leaf, where the wall holds the feet; `press` how near that the feet must be held (a walk head-on
+// at a wall stops within one stride of it, world/floorplan.js STRIDE), `slow` the
+// most they may be moving (metres a second: a walk along the wall goes by faster) and `hold` for
+// how long, before it gives; `linger` how far inside the wall the owner keeps it open by standing
+// near; `near` how near it opens to one coming back down the corridor.
+export const MOUTH = (() => {
+  const [half, crown] = [2.45, 3.35];
+  const r = (half * half + crown * crown) / (2 * crown);
+  return { half, crown, r, axis: crown - r, deep: 0.5, walk: 1.95, stop: WALL - 0.5, press: 0.14, slow: 2.75, hold: 0.4, linger: 1.3, near: 6.0, recede: 0.34, seconds: 1.1 };
+})();
+// Where the wall holds feet `x` across from the leaf's middle, from the room's middle: the pit's
+// floor bows out before the leaf, from the pit's own edge either side of the way through to
+// MOUTH.stop at its middle, in one round with no step in it, so a walk round the pit that leans on
+// the wall slides on past. `BOW` is that round: its middle, toward the leaf, and its radius.
+const BOW = (() => {
+  const edge = WALL - 0.65;                         // the pit's own edge (PIT_EDGE)
+  const z1 = Math.sqrt(edge ** 2 - MOUTH.walk ** 2);
+  const c = (MOUTH.stop ** 2 - MOUTH.walk ** 2 - z1 ** 2) / (2 * (MOUTH.stop - z1));
+  return { c, r: MOUTH.stop - c };
+})();
+export const mouthStop = (x) => (Math.abs(x) < MOUTH.walk ? Math.hypot(x, BOW.c + Math.sqrt(BOW.r ** 2 - x * x)) : WALL - 0.65);
+// The opening's height at `x` across from its middle, over the pit's floor; null beside it.
+export const mouthOver = (x) => (Math.abs(x) < MOUTH.r ? Math.max(0, MOUTH.axis + Math.sqrt(MOUTH.r ** 2 - x * x)) : null);
+// And its sill there: the floor across its foot, or its round's lower side where it bulges past its foot.
+export const mouthUnder = (x) => (Math.abs(x) <= MOUTH.half ? 0 : Math.max(0, MOUTH.axis - Math.sqrt(Math.max(0, MOUTH.r ** 2 - x * x))));
 
 // The wardrobe: a tall round room with a spiral stair round a column to a gallery.
 // `stair` is its treads' outer radius, `inner` the gallery's inner edge, `bridge` half the bridge's
 // width from the stair's head to the gallery, between its rails, and `rail` the clothes rails' radius.
-export const WARDROBE = { at: [-24, -20], r: 5.5, tall: 9, gallery: LEVEL + 3.6, column: 0.42, stair: 1.86, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 3.1, bridge: 0.8, rail: 5.1 };
+export const WARDROBE = { at: [WEST_END[0] - 0.05 - 5.5, WEST_END[1]], r: 5.5, tall: 9, gallery: LEVEL + 3.6, column: 0.42, stair: 1.86, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 3.1, bridge: 0.8, rail: 5.1 };
 // How far in from the walls the clothes reach: the rails less the widest hem, a frock's.
 const HEMS = WARDROBE.rail - 0.41;
 // The rail of five outfits to try on, standing free beside the mirror: its middle at angle `a`
@@ -183,7 +237,7 @@ const spiralY = (x, z) => {
 };
 const topOfStair = WARDROBE.a0 + WARDROBE.turn;
 
-export const LIBRARY = { at: [27.5, -24], half: [8, 7], tall: 6.5, deck: LEVEL + 3.2, ledge: 1.6, deep: 0.42, clear: CLEAR };
+export const LIBRARY = { at: [EAST_END[0] + 0.05 + 8, EAST_END[1] - 4], half: [8, 7], tall: 6.5, deck: LEVEL + 3.2, ledge: 1.6, deep: 0.42, clear: CLEAR };
 // `ledge` is how far the gallery reaches out from the walls and `deep` how deep the shelves are;
 // `clear` is how far every drawn face keeps from the walker: the camera's near plane and half a
 // body's width. KEEP is how far the floor keeps from the walls: the shelves, the 2 cm their uprights
@@ -221,16 +275,16 @@ const galleries = () => {
 // The furniture the library draws from here: the three stacks down the aisle to the pool, each a
 // double run of shelves, standing off the south wall so the stair's foot opens on the way along it,
 // and the reading table.
-export const STACKS = [26, 29.5, 33].map((x) => ({ at: [x, -26.35], half: [0.45, 1.7] }));
-export const TABLE = { at: [29.5, -21], half: [2.2, 0.8] };
+export const STACKS = [-1.5, 2, 5.5].map((x) => ({ at: [LIBRARY.at[0] + x, LIBRARY.at[1] - 2.35], half: [0.45, 1.7] }));
+export const TABLE = { at: [LIBRARY.at[0] + 2, LIBRARY.at[1] + 3], half: [2.2, 0.8] };
 // What the feet keep from: each piece of furniture grown by the clearance all round.
 // Each stands on the library's floor, and keeps the feet only there, not on the gallery over it.
 const FLOOR = LEVEL + 0.5;
 const kept = ({ at, half }, more = [0, 0]) => ({ at, half: [half[0] + more[0] + LIBRARY.clear, half[1] + more[1] + LIBRARY.clear], high: FLOOR });
-export const POOL = { at: [27.5, -39], half: [8, 7.5], water: { at: [27.5, -40], half: [5, 4] }, tall: 5.5 };
+export const POOL = { at: [LIBRARY.at[0], LIBRARY.at[1] - 15], half: [8, 7.5], water: { at: [LIBRARY.at[0], LIBRARY.at[1] - 16], half: [5, 4] }, tall: 5.5 };
 // Down into the water and along its floor: the surface, the floor at the shallow west end and at
 // the deep east end, and the steps in the north-west corner, from the deck to the shallow floor.
-export const BATH = { surface: LEVEL - 0.15, shallow: LEVEL - 1.15, deep: LEVEL - 2.45, steps: { x: [22.5, 24.1], z: [-35.7, -37.4] } };
+export const BATH = { surface: LEVEL - 0.15, shallow: LEVEL - 1.15, deep: LEVEL - 2.45, steps: { x: [POOL.at[0] - 5, POOL.at[0] - 3.4], z: [POOL.at[1] + 3.3, POOL.at[1] + 1.6] } };
 const bathY = (x) => BATH.shallow + (BATH.deep - BATH.shallow) * (x - (POOL.water.at[0] - POOL.water.half[0])) / (POOL.water.half[0] * 2);
 // Down the treads (pool.js steps), which start at the water's edge and come down in six equal rises
 // to the floor at their open side, where it lies lowest; the feet go down through the middle of
@@ -247,9 +301,9 @@ const poolSteps = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[
 const stepsFoot = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[1]) / 2], half: [(BATH.steps.x[1] - BATH.steps.x[0] + 0.02) / 2 + 0.07 + CLEAR, (BATH.steps.z[0] - BATH.steps.z[1]) / 2 + 0.17 + CLEAR] };
 // The springboard: its back end at `back`, its tip over the water, its top, and how it bows: where
 // the feet stand `d` from the back it dips by bow * d * d.
-export const BOARD = { back: 35.0, tip: 31.6, top: LEVEL + 0.59, bow: 0.012, half: 0.26 };
+export const BOARD = { back: POOL.at[0] + 7.5, tip: POOL.at[0] + 4.1, top: LEVEL + 0.59, bow: 0.012, half: 0.26 };
 export const MOUNT = { kind: 'rect', at: [BOARD.back - 0.15, POOL.water.at[1] - BOARD.half - 0.27], half: [0.2, 0.27] };
-export const ZERO = { at: [0, -45.5], r: 5, field: 1.17, lift: 0.8 };
+export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift: 0.8 };
 // The zero field holds whoever walks into it up off the floor, highest at its middle.
 const fieldY = (x, z) => {
   const u = Math.min(1, Math.hypot(x - ZERO.at[0], z - ZERO.at[1]) / ZERO.field);
@@ -331,21 +385,20 @@ const DUCK = [POOL.water.at[0] + 1.6, POOL.water.at[1] + 0.8];
 // The corridors, as the lines down their middles. Each list is one zone's stretch. A corridor
 // that ends at a face across it (the doors to the wardrobe, the library and the zero room, the
 // glass door and the cloister room's) has the face as its last point.
-const END_AT = { wardrobe: WARDROBE.at[0] + WARDROBE.r + 0.05, library: LIBRARY.at[0] - LIBRARY.half[0] - 0.05, zero: ZERO.at[1] + ZERO.r + 0.05 };
 const past = (a, b, d) => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
   return [b[0] + ((b[0] - a[0]) / l) * d, b[1] + ((b[1] - a[1]) / l) * d];
 };
 export const HALLS = {
-  hall: [P(0, -(WALL + 0.2)), P(0, -16)],           // its rounded end reaches back through the mouth into the pit, to the foot of the steps
-  west: [P(-1.4, -16.4), P(-5, -17.6), P(-10, -20), P(-14, -20), P(END_AT.wardrobe, -20)],
-  east: [P(1.4, -16.4), P(5, -17.6), P(10, -20), P(14, -20), P(END_AT.library, -20)],
-  eastSpur: [P(10, -20), P(12, -14), past(P(12, -14), P(17, -11), 1.15)],
-  loopWest: [P(-14, -20.6), P(-14, -27), P(-9, -32), P(-1.2, -33.8)],
-  westSpur: [P(-14, -27), P(-21, -29), P(-24, -33)],
-  loopEast: [P(14, -20.6), P(14, -27), P(9, -32), P(1.2, -33.8)],
-  south: [P(0, -34.6), P(0, END_AT.zero)],
-  southSpur: [P(9, -32), past(P(9, -32), P(12, -42.3), 1.2)],  // off the east loop's bend to the cloister room's door
+  hall: [P(0, HALL.from), HUB],                     // from behind the hidden leaf to the hub
+  west: [laid(-1.4, -16.4), laid(-5, -17.6), laid(-10, -20), laid(-14, -20), WEST_END],
+  east: [laid(1.4, -16.4), laid(5, -17.6), laid(10, -20), laid(14, -20), EAST_END],
+  eastSpur: [laid(10, -20), laid(12, -14), past(laid(12, -14), laid(17, -11), 1.15)],
+  loopWest: [laid(-14, -20.6), laid(-14, -27), laid(-9, -32), laid(-1.2, -33.8)],
+  westSpur: [laid(-14, -27), laid(-21, -29), laid(-24, -33)],
+  loopEast: [laid(14, -20.6), laid(14, -27), laid(9, -32), laid(1.2, -33.8)],
+  south: [laid(0, -34.6), SOUTH_END],
+  southSpur: [laid(9, -32), past(laid(9, -32), laid(12, -42.3), 1.2)],  // off the east loop's bend to the cloister room's door
 };
 const SPUR_END = past(HALLS.southSpur[0], HALLS.southSpur[1], -1.0);  // a metre short of the cloister room's door
 // A corridor's walkable floor along `points`. One that ends at a face (`end`) stops CORRIDOR.clear
@@ -406,7 +459,7 @@ const upperY = (x, z) => {
 };
 
 // Where two straights of a corridor meet, a coral rib stands round its wall along the mitre
-// (corridors.js tube), its middle 1.85 m out from the corner at the body's height, as far again as
+// (corridors.js tube), its middle 15 cm in from the round wall at the body's height, as far again as
 // the mitre stretches. Slim and half sunk in the wall, it keeps clear of a walk on the level; at the
 // west spur's stair head the feet come up beneath its foot from the steps below, so the walk there
 // keeps 85 cm short of its middle and 76 cm to either side of it on the right going along, where it
@@ -420,7 +473,7 @@ const ribsAt = (points, ...corners) => corners.flatMap((k) => {
   const stretch = Math.hypot(...mitre) / (mitre[0] * side[0] + mitre[1] * side[1]);
   const m = mitre.map((v) => v / Math.hypot(...mitre));
   return [[1, 0.85, 0.4], [-1, 0.65, 0.2]].map(([s, short, half]) => {
-    const from = (1.85 - short) * stretch;
+    const from = (CORRIDOR.radius - 0.15 - short) * stretch;
     const to = CORRIDOR.radius * stretch;
     const at = [b[0] + m[0] * s * (from + to) / 2, b[1] + m[1] * s * (from + to) / 2];
     return { at, half: [half + CLEAR, (to - from) / 2], turn: Math.atan2(m[0], m[1]) };
@@ -449,19 +502,27 @@ const vaultRib = (centre, from, toward, d, half, side, inset = 0.12, girth = 0.1
 // it, so the feet never pass a shut door and are never left on a floor that has gone.
 export const DOOR_PLANE = Math.sqrt(CORRIDOR.radius ** 2 - CORRIDOR.axis ** 2) - 0.04;
 export const LATCH = {};
+// Each side door is given as it stood in the first layout (laidDoor); the art gallery's is in the
+// west crossing's north face, which stands GROWN times as far from the crossing's middle now, and
+// the glass door stands across the end of the east spur.
+const OUT = DOOR_PLANE + 0.1;
+const SPUR_U = [HALLS.eastSpur[2][0] - HALLS.eastSpur[1][0], HALLS.eastSpur[2][1] - HALLS.eastSpur[1][1]].map((v, _, all) => v / Math.hypot(...all));
 export const CLOSETS = {
-  art: { hall: 'west', at: [-14.0, -17.55], in: [0, 1], w: 1.2, t: 2.2, deep: 2.6, from: -1.25 },
-  sickbay: { hall: 'west', at: [-7.166, -16.798], in: [-0.433, 0.902], w: 1.1, t: 2.2, deep: 2.6 },
-  observatory: { hall: 'west', at: [-8.073, -20.916], in: [0.433, -0.902], w: 1.1, t: 2.2, deep: 2.6 },
-  bathroom: { hall: 'east', at: [6.985, -16.712], in: [0.433, 0.902], w: 1.1, t: 2.2, deep: 2.6 },
-  reconfiguration: { hall: 'east', at: [15.671, -13.733], in: [0.514, -0.857], w: 1.0, t: 2.2, deep: 2.6 },
-  glass: { hall: 'east', at: [18.072, -10.357], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, wide: 1.4 },
-  squash: { hall: 'loopWest', at: [-12.34, -23.625], in: [1, 0], w: 1.1, t: 2.2, deep: 2.6 },
-  laundry: { hall: 'loopWest', at: [-19.071, -26.723], in: [-0.275, 0.962], w: 1.1, t: 2.2, deep: 2.6 },
-  greenhouse: { hall: 'loopEast', at: [15.66, -24.35], in: [1, 0], w: 1.1, t: 2.2, deep: 2.6 },
-  kitchen: { hall: 'loopEast', at: [5.168, -31.181], in: [-0.225, 0.974], w: 1.1, t: 2.2, deep: 2.2 },
-  starcharts: { hall: 'south', at: [9.182, -38.561], in: [-0.96, -0.28], w: 1.0, t: 2.2, deep: 2.6 },
+  art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, deep: 2.6, from: -1.25 },
+  sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, deep: 2.6 },
+  observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, deep: 2.6 },
+  bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, deep: 2.6 },
+  reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, deep: 2.6 },
+  glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, wide: 1.4 },
+  squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, deep: 2.6 },
+  laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, deep: 2.6 },
+  greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, deep: 2.6 },
+  kitchen: { hall: 'loopEast', at: laidDoor([5.168, -31.181], [-0.225, 0.974], OUT), in: [-0.225, 0.974], w: 1.1, t: 2.2, deep: 2.2 },
+  starcharts: { hall: 'south', at: laidDoor([9.182, -38.561], [-0.96, -0.28], OUT), in: [-0.96, -0.28], w: 1.0, t: 2.2, deep: 2.6 },
 };
+// The round-headed doorways from the corridors into the wardrobe, the library and the zero room: how
+// high their crowns stand, whatever the corridor's own round.
+export const ARCH = { tall: 3.2 };
 export const ROOM_HALF = 0.95;                      // a room's walls stand 30 cm further out (corridors.js)
 const FRONT = 0.5;                                  // where a room's throat ends and the room begins (corridors.js)
 const SHUT_Y = LEVEL + 40;                          // a floor no foot reaches: the room behind a shut door
@@ -531,17 +592,24 @@ const FACE_HALF = 0.85;
 const bayHoles = (hall) => [...Object.entries(CLOSETS).filter(([id, c]) => c.hall === hall && id !== 'art' && id !== 'glass').map(([, c]) => c), ...(hall === 'loopWest' ? [SECONDARY] : [])]
   .map((c) => ({ kind: 'rect', at: local(c, 0, (-0.1 - CLEAR) / 2), half: [FACE_HALF + CLEAR, (0.1 + CLEAR) / 2], turn: Math.atan2(c.in[0], c.in[1]) }));
 const facing = (hall) => (shape) => ({ ...shape, holes: [...(shape.holes ?? []), ...bayHoles(hall)] });
-const SECONDARY = { at: [-9.291, -29.362], in: [Math.SQRT1_2, Math.SQRT1_2] };
+const SECONDARY = { at: laidDoor([-9.291, -29.362], [Math.SQRT1_2, Math.SQRT1_2], OUT), in: [Math.SQRT1_2, Math.SQRT1_2] };
 
 // The chart's lectern by the hub's balcony (corridors.js CHART), round its slanted board.
-const LECTERN = { at: [0.72, -17.45], r: 0.5 + CLEAR };
+export const LECTERN_AT = laid(0.72, -17.45);
+const LECTERN = { at: LECTERN_AT, r: 0.5 + CLEAR };
 // The slim ribs in the corners of the hub's face over the shaft, which the corridors west and east
 // start beside, and the one where the east crossing's faces north and east meet, its corridor going by.
-const HUB_RIBS = [-1, 1].map((s) => vaultRib([0, -16], [0, -16], [0, -20], 2.4, 1.8, s, 0, 0.14));
-const EAST_RIB = vaultRib([12, -19.6], [10, -20], [12, -14], 2.7, CORRIDOR.radius + 0.25, -1);
+const HUB_RIBS = [-1, 1].map((s) => vaultRib(HUB, HUB, laid(0, -20), 2.4 * GROWN, 1.8 * GROWN, s, 0, 0.14));
+const EAST_RIB = vaultRib(laid(12, -19.6), laid(10, -20), laid(12, -14), 2.7 * GROWN, CORRIDOR.radius + 0.25, -1);
 // The stair gate's two leaves (corridors.js ending), swung flat back along the stair's walls from
-// hinges 14 cm past the arch and 1.57 m either side of its middle, 85 cm long.
-const GATE_LEAVES = [-1, 1].map((s) => ({ at: stairAt(1.15 + 0.14 + 0.42, s * 1.57), half: [0.02 + CLEAR, 0.43 + CLEAR], turn: Math.atan2(STAIR_U[0], STAIR_U[1]) }));
+// hinges 14 cm past the arch and 3 cm in from the floor's edge either side of its middle, 85 cm long.
+const GATE_LEAVES = [-1, 1].map((s) => ({ at: stairAt(1.15 + 0.14 + 0.42, s * (Math.sqrt(CORRIDOR.radius ** 2 - CORRIDOR.axis ** 2) - 0.03)), half: [0.02 + CLEAR, 0.43 + CLEAR], turn: Math.atan2(STAIR_U[0], STAIR_U[1]) }));
+
+// Where the corridor from the console room starts to be walked: clear of the face its mouth is cut in.
+// The way through the wall reaches back from there over the bowed floor before the leaf, to just
+// behind the cut beside the back steps.
+const HALL_START = -(WALL + MOUTH.deep + CLEAR);
+const THROUGH = STEPS.bottom - 0.04 - CLEAR - 0.05;
 
 // Every area. `zone` is what is drawn together; `budget` is the most triangles its zone may
 // hold; `lights` the most point lights it may hold. `spawn` is where a quick visit drops the
@@ -595,6 +663,12 @@ export const AREAS = [
           ...besideSteps,
         ],
       },
+      // Before the hidden leaf the pipes along the wall's foot leave off too, and the pit's floor runs
+      // on to where the wall holds the feet: the stretch a walk into the wall presses against.
+      { kind: 'poly', points: [
+        ...Array.from({ length: 17 }, (_, k) => -MOUTH.walk + (MOUTH.walk * k) / 8).map((x) => [x, -(BOW.c + Math.sqrt(BOW.r ** 2 - x * x))]),
+        ...Array.from({ length: 17 }, (_, k) => MOUTH.walk - (MOUTH.walk * k) / 8).map((x) => [x, -Math.sqrt((PIT_EDGE - 0.08) ** 2 - x * x)]),
+      ], y: PIT },
       // Behind the well's head the pipes along the wall's foot leave off (deck.js pit), and the grating
       // is walked on 13 cm further out, short of the wall's fittings, round behind the rails' heads
       // onto the top tread.
@@ -679,44 +753,51 @@ export const AREAS = [
     origin: [0, LEVEL, -WALL],
     budget: 9000,
     lights: 2,
-    spawn: { at: [0, LEVEL, -12.5], facing: 0 },
-    // Through the corridor's mouth from the pit, clear of its sides, and round the hub short of its faces.
-    shapes: [...hallway(HALLS.hall).map((s) => ({ ...s, holes: RAIL_ENDS })), { kind: 'rect', at: [0, -(PIT_EDGE + WALL + 0.6) / 2], half: [CORRIDOR.half, (WALL + 0.6 - PIT_EDGE) / 2 + 0.25], y: LEVEL, holes: besideSteps }, { kind: 'circle', at: [0, -16], r: 2.0, y: LEVEL }],
+    spawn: { at: [0, LEVEL, HALL.from - HALL.long / 2], facing: 0 },
+    shapes: [
+      // The corridor, from clear of the face its mouth is cut in to the hub, and round the hub short
+      // of its faces.
+      { kind: 'rect', at: [0, (HALL_START + HUB[1]) / 2], half: [CORRIDOR.half, (HALL_START - HUB[1]) / 2], y: LEVEL },
+      { kind: 'circle', at: HUB, r: 2.0 * GROWN, y: LEVEL },
+      // Through the wall, from where it holds the feet to the corridor: there only while the leaf
+      // is out of the way (room.js sets LATCH.mouth as it moves).
+      { kind: 'rect', at: [0, (THROUGH + HALL_START - 0.1) / 2], half: [MOUTH.walk, (THROUGH - HALL_START + 0.1) / 2], floor: latched('mouth'), latch: 'mouth' },
+    ],
     blocks: [LECTERN],
-    anchors: { junction: { at: [0, LEVEL, -16], facing: 0 } },
+    anchors: { junction: { at: [HUB[0], LEVEL, HUB[1]], facing: 0 } },
   },
   {
     id: 'west',
     name: 'West corridor',
     zone: 'west',
-    origin: [-1.4, LEVEL, -16.4],
+    origin: [HALLS.west[0][0], LEVEL, HALLS.west[0][1]],
     budget: 9000,
     lights: 2,
-    spawn: { at: [-10, LEVEL, -20], facing: Math.PI / 2 },
+    spawn: { at: [HALLS.west[2][0], LEVEL, HALLS.west[2][1]], facing: Math.PI / 2 },
     shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, 1.0 - 0.02 - CLEAR), ...closets('west')],
     blocks: [...furnished('west'), HUB_RIBS[0]],
-    anchors: { junction: { at: [-14, LEVEL, -20], facing: Math.PI / 2 }, cricket: { at: [-7.5, LEVEL, -19.5], facing: 0 } },
+    anchors: { junction: { at: [HALLS.west[3][0], LEVEL, HALLS.west[3][1]], facing: Math.PI / 2 }, cricket: { at: [laid(-7.5, -19.5)[0], LEVEL, laid(-7.5, -19.5)[1]], facing: 0 } },
   },
   {
     id: 'east',
     name: 'East corridor',
     zone: 'east',
-    origin: [1.4, LEVEL, -16.4],
+    origin: [HALLS.east[0][0], LEVEL, HALLS.east[0][1]],
     budget: 9000,
     lights: 2,
-    spawn: { at: [10, LEVEL, -20], facing: -Math.PI / 2 },
+    spawn: { at: [HALLS.east[2][0], LEVEL, HALLS.east[2][1]], facing: -Math.PI / 2 },
     shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, 1.0 - 0.02 - CLEAR), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...closets('east')],
     blocks: [...furnished('east'), LECTERN, HUB_RIBS[1], EAST_RIB],
-    anchors: { junction: { at: [14, LEVEL, -20], facing: -Math.PI / 2 }, spurEnd: { at: [17, LEVEL, -11], facing: -Math.PI / 2 } },
+    anchors: { junction: { at: [HALLS.east[3][0], LEVEL, HALLS.east[3][1]], facing: -Math.PI / 2 }, spurEnd: { at: [laid(17, -11)[0], LEVEL, laid(17, -11)[1]], facing: -Math.PI / 2 } },
   },
   {
     id: 'loopWest',
     name: 'West loop',
     zone: 'loopWest',
-    origin: [-14, LEVEL, -20.6],
+    origin: [HALLS.loopWest[0][0], LEVEL, HALLS.loopWest[0][1]],
     budget: 9000,
     lights: 2,
-    spawn: { at: [-14, LEVEL, -25], facing: 0 },
+    spawn: { at: [laid(-14, -25)[0], LEVEL, laid(-14, -25)[1]], facing: 0 },
     shapes: [
       ...hallway(HALLS.loopWest).map(facing('loopWest')),
       ...hallway(HALLS.westSpur).map(facing('loopWest')),
@@ -732,7 +813,7 @@ export const AREAS = [
       ...ribsAt([UPPER.gate, UPPER.foot, UPPER.head, UPPER.turn, UPPER.end], 2),
     ],
     anchors: {
-      spurEnd: { at: [-24, LEVEL, -33], facing: Math.PI },
+      spurEnd: { at: [HALLS.westSpur[2][0], LEVEL, HALLS.westSpur[2][1]], facing: Math.PI },
       stairTop: { at: [stairAt(TURN_AT, 3.3)[0], LEVEL + UPPER.rise, stairAt(TURN_AT, 3.3)[1]], facing: Math.atan2(-UPPER.on[0], -UPPER.on[1]) },
     },
   },
@@ -740,10 +821,10 @@ export const AREAS = [
     id: 'loopEast',
     name: 'East loop',
     zone: 'loopEast',
-    origin: [14, LEVEL, -20.6],
+    origin: [HALLS.loopEast[0][0], LEVEL, HALLS.loopEast[0][1]],
     budget: 9000,
     lights: 2,
-    spawn: { at: [14, LEVEL, -25], facing: 0 },
+    spawn: { at: [laid(14, -25)[0], LEVEL, laid(14, -25)[1]], facing: 0 },
     shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...closets('loopEast')],
     blocks: [...furnished('loopEast')],
     anchors: {},
@@ -752,13 +833,13 @@ export const AREAS = [
     id: 'south',
     name: 'South corridor',
     zone: 'south',
-    origin: [0, LEVEL, -34.6],
+    origin: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]],
     budget: 9000,
     lights: 2,
-    spawn: { at: [0, LEVEL, -37], facing: 0 },
-    shapes: [...hallway(HALLS.south, true), through(HALLS.south, 0.8 - 0.02 - CLEAR), { kind: 'circle', at: [0, -34.6], r: 1.65, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
+    spawn: { at: [0, LEVEL, laid(0, -37)[1]], facing: 0 },
+    shapes: [...hallway(HALLS.south, true), through(HALLS.south, 0.8 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
     blocks: [...furnished('south')],
-    anchors: { junction: { at: [0, LEVEL, -34.6], facing: 0 }, spurEnd: { at: [SPUR_END[0], LEVEL, SPUR_END[1]], facing: Math.atan2(HALLS.southSpur[1][0] - HALLS.southSpur[0][0], HALLS.southSpur[1][1] - HALLS.southSpur[0][1]) + Math.PI } },
+    anchors: { junction: { at: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]], facing: 0 }, spurEnd: { at: [SPUR_END[0], LEVEL, SPUR_END[1]], facing: Math.atan2(HALLS.southSpur[1][0] - HALLS.southSpur[0][0], HALLS.southSpur[1][1] - HALLS.southSpur[0][1]) + Math.PI } },
   },
   {
     id: 'wardrobe',
@@ -767,7 +848,7 @@ export const AREAS = [
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
     budget: 31000,                                  // the wardrobe file's 27,500, the scarf, the hat and what the dress form holds
     lights: 3,
-    spawn: { at: [-20.2, LEVEL, -20], facing: Math.PI / 2 },
+    spawn: { at: [WARDROBE.at[0] + 3.8, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
     shapes: [
       // The stair between its column (and the collar round it at the gallery) and its handrail, the
       // bridge from its head between the bridge's rails, and the gallery between its railing and the
@@ -790,7 +871,7 @@ export const AREAS = [
       // The doors' leaves, standing open into the room.
       ...[-1, 1].map((k) => ({ at: [WARDROBE.at[0] + WARDROBE.r - 1.1, WARDROBE.at[1] + k * 0.94], half: [0.8, 0.42] })),
       // The scarf on its hook in the gallery, and the hat.
-      { at: [-27.8, -17.6], r: 0.35 + CLEAR, low: 2, high: 3 },
+      { at: [WARDROBE.at[0] - 3.8, WARDROBE.at[1] + 2.4], r: 0.35 + CLEAR, low: 2, high: 3 },
       // The rail of outfits, and what hangs on it.
       { at: valetAt(0), half: [VALET.long / 2 + 0.35 + CLEAR, 0.3 + CLEAR], turn: VALET.a, high: 1 },
       // The cheval mirror on its feet, and the dress form in its coat.
@@ -812,7 +893,7 @@ export const AREAS = [
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
     budget: 30000,
     lights: 3,
-    spawn: { at: [21.5, LEVEL, -20], facing: -Math.PI / 2 },
+    spawn: { at: [LIBRARY.at[0] - 6, LEVEL, LIBRARY.at[1] + 4], facing: -Math.PI / 2 },
     shapes: [
       {
         kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - KEEP, LIBRARY.half[1] - KEEP], y: LEVEL,
@@ -824,7 +905,7 @@ export const AREAS = [
       ...galleries(),
       // The ways in from the corridor and through to the pool, clear of their arches' jambs and,
       // at the eye, of their round heads.
-      { kind: 'rect', at: [LIBRARY.at[0] - LIBRARY.half[0] + (KEEP - 0.4) / 2, -20], half: [(KEEP + 0.6) / 2, 0.6], y: LEVEL },
+      { kind: 'rect', at: [LIBRARY.at[0] - LIBRARY.half[0] + (KEEP - 0.4) / 2, EAST_END[1]], half: [(KEEP + 0.6) / 2, 0.6], y: LEVEL },
       { kind: 'rect', at: [LIBRARY.at[0], LIBRARY.at[1] - LIBRARY.half[1]], half: [1.0, 1.0], y: LEVEL },
     ],
     blocks: [
@@ -834,21 +915,21 @@ export const AREAS = [
       // The stair's newel post.
       { at: [SHELFSTAIR.foot - 0.04, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.05], half: [0.05 + LIBRARY.clear, 0.05 + LIBRARY.clear], high: FLOOR },
       kept(TABLE, [0, 0.6]),                                                                    // the table with its chairs, pushed back from its sides
-      { at: [33.55, -19.85], r: 0.65 + LIBRARY.clear, high: FLOOR },                            // the fireside armchairs (library.js fireside)
-      { at: [33.55, -22.15], r: 0.65 + LIBRARY.clear, high: FLOOR },
-      { at: [32.9, -21], r: 0.26 + LIBRARY.clear, high: FLOOR },                                // the side table between them
-      { at: [35.125, -21], half: [0.375 + LIBRARY.clear, 0.95 + LIBRARY.clear], high: FLOOR },  // the fire's surround and mantel
-      { at: [23.6, -19.1], half: [1.8 + LIBRARY.clear, 0.45 + LIBRARY.clear], high: FLOOR },    // the ladder, over the stretch it rolls, foot to rail
+      { at: [LIBRARY.at[0] + 6.05, LIBRARY.at[1] + 4.15], r: 0.65 + LIBRARY.clear, high: FLOOR },                            // the fireside armchairs (library.js fireside)
+      { at: [LIBRARY.at[0] + 6.05, LIBRARY.at[1] + 1.85], r: 0.65 + LIBRARY.clear, high: FLOOR },
+      { at: [LIBRARY.at[0] + 5.4, LIBRARY.at[1] + 3], r: 0.26 + LIBRARY.clear, high: FLOOR },                                // the side table between them
+      { at: [LIBRARY.at[0] + 7.625, LIBRARY.at[1] + 3], half: [0.375 + LIBRARY.clear, 0.95 + LIBRARY.clear], high: FLOOR },  // the fire's surround and mantel
+      { at: [LIBRARY.at[0] - 3.9, LIBRARY.at[1] + 4.9], half: [1.8 + LIBRARY.clear, 0.45 + LIBRARY.clear], high: FLOOR },    // the ladder, over the stretch it rolls, foot to rail
       // The reading stand in the gallery's far corner.
-      { at: [34.8, -17.75], r: 0.25 + LIBRARY.clear, low: LIBRARY.deck - 0.5, high: LIBRARY.deck + 0.5 },
+      { at: [LIBRARY.at[0] + 7.3, LIBRARY.at[1] + 6.25], r: 0.25 + LIBRARY.clear, low: LIBRARY.deck - 0.5, high: LIBRARY.deck + 0.5 },
     ],
     anchors: {
-      door: { at: [LIBRARY.at[0] - LIBRARY.half[0], LEVEL, -20], facing: -Math.PI / 2 },
-      reading: { at: [29.5, LEVEL, -21], facing: 0 },
-      journal: { at: [29.5, LEVEL + 0.85, -21], facing: 0 },
+      door: { at: [LIBRARY.at[0] - LIBRARY.half[0], LEVEL, EAST_END[1]], facing: -Math.PI / 2 },
+      reading: { at: [TABLE.at[0], LEVEL, TABLE.at[1]], facing: 0 },
+      journal: { at: [TABLE.at[0], LEVEL + 0.85, TABLE.at[1]], facing: 0 },
       toPool: { at: [LIBRARY.at[0], LEVEL, LIBRARY.at[1] - LIBRARY.half[1]], facing: 0 },
-      gallery: { at: [LIBRARY.at[0] - LIBRARY.half[0] + (KEEP + LIBRARY.ledge - 0.06 - LIBRARY.clear) / 2, LIBRARY.deck, -26], facing: 0 },
-      diary: { at: [34.8, LIBRARY.deck + 1.06, -17.75], facing: Math.atan2(34.8 - LIBRARY.at[0], -17.75 - LIBRARY.at[1]) },
+      gallery: { at: [LIBRARY.at[0] - LIBRARY.half[0] + (KEEP + LIBRARY.ledge - 0.06 - LIBRARY.clear) / 2, LIBRARY.deck, LIBRARY.at[1] - 2], facing: 0 },
+      diary: { at: [LIBRARY.at[0] + 7.3, LIBRARY.deck + 1.06, LIBRARY.at[1] + 6.25], facing: Math.atan2(7.3, 6.25) },
     },
   },
   {
@@ -858,7 +939,7 @@ export const AREAS = [
     origin: [POOL.at[0], LEVEL, POOL.at[1]],
     budget: 22000,
     lights: 3,
-    spawn: { at: [POOL.at[0], LEVEL, -33], facing: 0 },
+    spawn: { at: [POOL.at[0], LEVEL, POOL.at[1] + 6], facing: 0 },
     shapes: [
       // The deck, clear of the pilasters, the life ring and the clock on the walls.
       { kind: 'rect', at: POOL.at, half: [POOL.half[0] - 0.16 - CLEAR, POOL.half[1] - 0.16 - CLEAR], y: LEVEL, holes: [{ kind: 'rect', at: POOL.water.at, half: [POOL.water.half[0] + 0.3, POOL.water.half[1] + 0.3] }, MOUNT] },
@@ -874,7 +955,7 @@ export const AREAS = [
     ],
     blocks: [
       // On the deck, the springboard with its rails and their posts, but for the step up onto it.
-      { at: [33.9, POOL.water.at[1]], half: [1.15, MOUNT.half[1] * 2 + BOARD.half], high: LEVEL + 0.15 },
+      { at: [POOL.at[0] + 6.4, POOL.water.at[1]], half: [1.15, MOUNT.half[1] * 2 + BOARD.half], high: LEVEL + 0.15 },
       // The palms' pots, one in each corner.
       ...pots(),
       // The bench under the mosaic, and the towels on it.
@@ -903,7 +984,7 @@ export const AREAS = [
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
     budget: 16000,
     lights: 2,
-    spawn: { at: [0, LEVEL, -42], facing: 0 },
+    spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
       // The floor, clear of the round window's brass rim on the wall and of the flat wall the doors
       // are framed in.
@@ -956,17 +1037,20 @@ const TUBE = [2 * CORRIDOR.radius, CORRIDOR.axis + CORRIDOR.radius];  // a corri
 // `facing` from the first area into the second. A zone is drawn when the owner can see into it
 // through a doorway from the zone they are in.
 export const DOORWAYS = [
-  { id: 'corridor', between: ['console', 'hall'], at: [0, PIT, -WALL], span: [2 * CORRIDOR.radius, CORRIDOR.axis + CORRIDOR.radius], facing: 0 },
+  // The hidden leaf's: the corridor is seen from the console room only while the leaf is out of
+  // its place (floorplan.js seenFrom asks `seen`), and the console room from the corridor always:
+  // the leaf is drawn from the room's side only.
+  { id: 'corridor', between: ['console', 'hall'], at: [0, PIT, -WALL], span: [2 * MOUTH.r, MOUTH.crown], facing: 0, seen: (from) => from !== 'console' || (LATCH.mouth ?? 0) > 0 },
   { id: 'well', between: ['console', 'under'], at: down((WELL.head + WELL.foot) / 2, (PIT + UNDER) / 2), span: [2.3, 3.0], facing: STAIR + Math.PI },
-  { id: 'hall-west', between: ['hall', 'west'], at: [-1.6, LEVEL, -16.4], span: TUBE, facing: Math.PI / 2 },
-  { id: 'hall-east', between: ['hall', 'east'], at: [1.6, LEVEL, -16.4], span: TUBE, facing: -Math.PI / 2 },
-  { id: 'west-loop', between: ['west', 'loopWest'], at: [-14, LEVEL, -21], span: TUBE, facing: 0 },
-  { id: 'east-loop', between: ['east', 'loopEast'], at: [14, LEVEL, -21], span: TUBE, facing: 0 },
-  { id: 'loop-south-west', between: ['loopWest', 'south'], at: [-1.4, LEVEL, -33.8], span: TUBE, facing: -Math.PI / 2 },
-  { id: 'loop-south-east', between: ['loopEast', 'south'], at: [1.4, LEVEL, -33.8], span: TUBE, facing: Math.PI / 2 },
+  { id: 'hall-west', between: ['hall', 'west'], at: [laid(-1.6, -16.4)[0], LEVEL, laid(-1.6, -16.4)[1]], span: TUBE, facing: Math.PI / 2 },
+  { id: 'hall-east', between: ['hall', 'east'], at: [laid(1.6, -16.4)[0], LEVEL, laid(1.6, -16.4)[1]], span: TUBE, facing: -Math.PI / 2 },
+  { id: 'west-loop', between: ['west', 'loopWest'], at: [laid(-14, -21)[0], LEVEL, laid(-14, -21)[1]], span: TUBE, facing: 0 },
+  { id: 'east-loop', between: ['east', 'loopEast'], at: [laid(14, -21)[0], LEVEL, laid(14, -21)[1]], span: TUBE, facing: 0 },
+  { id: 'loop-south-west', between: ['loopWest', 'south'], at: [laid(-1.4, -33.8)[0], LEVEL, laid(-1.4, -33.8)[1]], span: TUBE, facing: -Math.PI / 2 },
+  { id: 'loop-south-east', between: ['loopEast', 'south'], at: [laid(1.4, -33.8)[0], LEVEL, laid(1.4, -33.8)[1]], span: TUBE, facing: Math.PI / 2 },
   { id: 'bend-south', between: ['loopEast', 'south'], at: [HALLS.southSpur[0][0], LEVEL, HALLS.southSpur[0][1]], span: TUBE, facing: Math.atan2(HALLS.southSpur[0][0] - HALLS.southSpur[1][0], HALLS.southSpur[0][1] - HALLS.southSpur[1][1]) },
   { id: 'wardrobe', between: ['west', 'wardrobe'], at: [WARDROBE.at[0] + WARDROBE.r, LEVEL, WARDROBE.at[1]], span: [2.0, 2.6], facing: Math.PI / 2 },
-  { id: 'library', between: ['east', 'library'], at: [LIBRARY.at[0] - LIBRARY.half[0], LEVEL, -20], span: [2.2, 2.8], facing: -Math.PI / 2 },
+  { id: 'library', between: ['east', 'library'], at: [LIBRARY.at[0] - LIBRARY.half[0], LEVEL, EAST_END[1]], span: [2.2, 2.8], facing: -Math.PI / 2 },
   { id: 'pool', between: ['library', 'pool'], at: [LIBRARY.at[0], LEVEL, LIBRARY.at[1] - LIBRARY.half[1]], span: [3.0, 3.0], facing: 0 },
   { id: 'grating', between: ['console', 'under'], at: [0, UNDER, 0], span: [2 * UNDER_R, 2.8], facing: 0 },
   { id: 'zero', between: ['south', 'zero'], at: [0, LEVEL, ZERO.at[1] + ZERO.r], span: [1.8, 2.6], facing: 0 },
@@ -994,5 +1078,13 @@ export const BUDGET = {
   seen: 165000,
 };
 
+// The hidden way into the corridors is no floor the feet can simply walk: it is there only once
+// the leaf has given (MOUTH). To a walk that tries every floor with the doors open, the check's
+// from the doors to every area and back, it is a way of being carried, as a ladder is: from
+// before the leaf to behind it, and back.
+const BEFORE_LEAF = [0, PIT, -(MOUTH.stop - 0.1)];
+const BEHIND_LEAF = [0, LEVEL, HALL_START - 0.4];
+export const LINKS = [{ at: BEFORE_LEAF, reach: 0.5, to: BEHIND_LEAF }, { at: BEHIND_LEAF, reach: 0.5, to: BEFORE_LEAF }];
+
 // trueScale: the box is the TARDIS's true size; only its rooms are built smaller than it (world/holofacts.js).
-export const PLAN = { climb: 0.45, eye: 1.7, areas: AREAS, doorways: DOORWAYS, threshold: THRESHOLD, porch: PORCH, budget: BUDGET, trueScale: 1 };
+export const PLAN = { climb: 0.45, eye: 1.7, areas: AREAS, doorways: DOORWAYS, threshold: THRESHOLD, porch: PORCH, budget: BUDGET, links: LINKS, trueScale: 1 };
