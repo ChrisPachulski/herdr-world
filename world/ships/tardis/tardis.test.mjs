@@ -754,7 +754,7 @@ test('a stride crosses the console room\'s older floor joins both ways', () => {
 // The corridors are walked side to side as well as along: at every point down their middles, at
 // least 3.9 m of floor across, half as much again as the 2.6 m they were first walked at, and the
 // round wall well clear of the walker at the knee, the waist and the eye.
-test('every corridor is at least 3.9 m wide to walk, its walls further off at every height', async () => {
+test('every corridor is at least 2.4 m wide to walk, its walls further off at every height', async () => {
   const { cast } = await inside();
   const narrow = [];
   for (const [name, points] of Object.entries(HALLS)) {
@@ -773,7 +773,7 @@ test('every corridor is at least 3.9 m wide to walk, its walls further off at ev
           return w;
         };
         const walk = reach(1) + reach(-1);
-        if (walk < 3.9) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): ${walk.toFixed(2)} m to walk`);
+        if (walk < 2.4) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): ${walk.toFixed(2)} m to walk`);
         for (const up of [0.4, 1.0, PLAN.eye]) {
           const wall = [1, -1].map((k) => cast(new THREE.Vector3(x, stand.y + up, z), new THREE.Vector3(across[0] * k, 0, across[1] * k), 6)?.distance ?? 6);
           if (wall[0] + wall[1] < walk + 0.5) narrow.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}): walls ${(wall[0] + wall[1]).toFixed(2)} m apart at ${up} m`);
@@ -1102,7 +1102,7 @@ test('the hidden leaf gives only to feet pressed against it, lets them through, 
   }
   assert.ok(leaned > 10, `the walk round leaned on the leaf itself (${leaned} strides)`);
   // Straight into it from the foot of the back steps: held, then through.
-  put(0, PIT, STEPS.bottom - 0.2);
+  put(0, PIT, -(MOUTH.stop - 0.6));
   walk([0, -1], 0.3);
   assert.ok(-feet.z <= MOUTH.stop + 1e-6 && -feet.z > MOUTH.stop - MOUTH.press && mouth.open === 0, `the wall holds the feet at first (at ${feet.z.toFixed(2)})`);
   walk([0, -1], 1.5);
@@ -1225,6 +1225,9 @@ function widthOf(at, y, dir) {
   }
   return Number(wide.toFixed(2));
 }
+// The corridors behind the hidden way keep their first width (owner, 2026-11-30: widened half as
+// much again they were "massively wide"); every other way is half as wide again.
+const AS_BUILT = new Set(['the corridor from the console room', 'the west corridor', 'the east spur', 'the west spur', 'the south spur', 'the stair to the upper corridors', 'the landing at its head']);
 const WAS = {
   'the back steps': 0.84,
   'the walkway from the doors': 0.9,
@@ -1262,7 +1265,7 @@ test('every walkway, stair and path is at least half as wide again to walk as it
   for (const [name, at, y, dir] of rows) {
     const wide = widthOf(at, y, dir);
     table.push(`${name}: ${WAS[name].toFixed(2)} m, now ${wide === null ? 'no floor' : `${wide.toFixed(2)} m`}`);
-    if (wide === null || wide < WAS[name] * 1.5) narrow.push(table.at(-1));
+    if (wide === null || wide < WAS[name] * (AS_BUILT.has(name) ? 1 : 1.5)) narrow.push(table.at(-1));
   }
   console.log(table.join('\n'));
   assert.deepEqual(narrow, []);
