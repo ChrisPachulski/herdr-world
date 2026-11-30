@@ -348,7 +348,7 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   threshold: { ship, room, half, high, walk, out, turn, scale, hollow, storey, far, near, swing },  // walked into
   hull: { ship, room, turn, scale },                                                          // beamed into
   pads: { hangar: { at, r, facing }, room: { at, r, facing } },                               // beamed into
-  porch: { stand, look, floor(x, z, open), body: { half }, blocks, via, away, hint },
+  porch: { stand, look, floor(x, z, open), body: { half, sill }, blocks, via, away, hint },
   budget: { <piece>: triangles, ..., seen },
 }
 ```

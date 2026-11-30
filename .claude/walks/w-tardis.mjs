@@ -204,9 +204,11 @@ export default async ({ page, wait, shot, press, point, evalIn }) => {
   await face(page, [0, 3.0, 0], 0.1);
   await wait(800);
   await shot('tardis-1-porch');
-  // In a little off the doorway's middle. (Further off, at 0.52 m, the feet are let onto the sill
-  // and no further: the doorway's floor inside is narrower than the porch's way onto it.)
-  await leg('through the doors onto the landing', await walkTo(page, P(0.2, 0.3), { label: 'in', where: 'room' }), 'console');
+  // In well off the doorway's middle, square on: the way up to the sill draws the feet in to where
+  // the floor inside is, between the open leaves. (Once the feet were let onto the sill 0.52 m
+  // off the middle and no further.)
+  await leg('to one side of the doorway', await walkTo(page, P(0.7, 3.4), { label: 'aside' }), 'porch');
+  await leg('through the doors onto the landing, from 0.7 m off the doorway\'s middle', await walkTo(page, P(0.7, 0.3), { label: 'in', where: 'room' }), 'console');
   await wait(1200);
   byZone = await zoneOf();
   console.log('controls by zone', JSON.stringify(Object.fromEntries(Object.entries(byZone).map(([z, l]) => [z, l.length]))));

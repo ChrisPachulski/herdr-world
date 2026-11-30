@@ -16,9 +16,9 @@ const pen = new Proxy({}, {
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 
 const { THREE } = await import('../../../storyboard/rig.js');
-const { standAt, walkStep, floorsAt, onStorey, seenFrom } = await import('../../floorplan.js');
+const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -58,6 +58,71 @@ test('the doorway is both doors, from post to post across the face', () => {
   // The doorway's own floor inside spans both doors' halves, to either side of the middle.
   const doorway = PLAN.areas.find((area) => area.id === 'console').shapes.find((shape) => shape.door);
   assert.ok(doorway.half[0] > 0.25 && Math.abs(doorway.at[0]) < 1e-9, `the floor through it is ${(2 * doorway.half[0]).toFixed(2)} m wide about the middle`);
+});
+
+// Walk at the open doors from the deck as the cabin walks (world/cabin.js): strides on the porch
+// by porchAt, cut at the doorway by walkThrough, and across the sill into the room wherever
+// the room has a floor for the feet. Returns where the feet stopped and why, or null once they are
+// on the landing past the leaves.
+function walkInFrom(x0, bearing, stride) {
+  const map = hullMap(PLAN);
+  const [sx, , sz] = THRESHOLD.ship;
+  const toRoom = (at) => { const [x, y, z] = map.toRoom([at.x, at.y, at.z]); return { x, y, z }; };
+  const door = { at: THRESHOLD.ship, bearing: 0, half: walkedHalf(THRESHOLD), way: -1, lands: (at) => { const r = toRoom(at); return !!standAt(PLAN, r.x, r.z, r.y, true); } };
+  // Start 1.4 m before the sill, on the line that reaches it x0 to one side at this bearing.
+  let feet = { x: sx + x0 + 1.4 * Math.tan(bearing), z: sz + 1.4 };
+  feet.y = PLAN.porch.floor(feet.x, feet.z);
+  let dx = -Math.sin(bearing) * stride, dz = -Math.cos(bearing) * stride;
+  let where = 'porch';
+  for (let strides = 0; strides < 600; strides += 1) {
+    const was = feet;
+    if (where === 'porch') {
+      const step = walkThrough(feet, dx, dz, (x, z) => porchAt(PLAN, x, z, feet.y, true, 1), null, [door]);
+      if (!step) return `stopped on the porch ${(feet.x - sx).toFixed(2)} m off the middle, ${(feet.z - sz).toFixed(2)} m before the sill`;
+      feet = { x: step.x, y: step.y, z: step.z };
+      const before = doorwayOf(door.at, 0, was.x, was.z), after = doorwayOf(door.at, 0, feet.x, feet.z);
+      if (after.out < 0 && !(before.out >= 0 && Math.abs(after.across) < door.half)) return `walked ${(-after.out).toFixed(2)} m past the sill without stepping in, ${after.across.toFixed(2)} m off the middle`;
+      if (after.out < 0) {
+        const inside = toRoom(feet);
+        if (!standAt(PLAN, inside.x, inside.z, inside.y, true)) return `no floor inside for feet ${after.across.toFixed(2)} m off the middle`;
+        feet = inside;
+        where = 'room';
+        dx *= THRESHOLD.scale;                      // the room is at the box's measure at the doorway, and the stride with it
+        dz *= THRESHOLD.scale;
+      }
+      continue;
+    }
+    if (feet.z < DOORS_Z - 0.75) return null;
+    const step = walkStep(feet, dx, dz, (x, z) => standAt(PLAN, x, z, feet.y, true), PLAN);
+    if (!step) return `stopped inside at (${feet.x.toFixed(2)}, ${feet.z.toFixed(2)})`;
+    feet = { x: step.x, y: step.y, z: step.z };
+  }
+  return `still walking at (${feet.x.toFixed(2)}, ${feet.z.toFixed(2)}) ${where === 'porch' ? 'on the porch' : 'inside'}`;
+}
+
+// On main the porch let the feet up to the sill 0.79 m either side of the middle and the floor
+// inside took them only 0.52 m either side: further off, they stood on the sill and stopped.
+test('walking at the open doors anywhere across the doorway goes in, square on or at a slant, and nowhere are the feet let onto the sill and stopped', () => {
+  const reach = THRESHOLD.half - 0.25;              // how far off the middle the porch lets the feet into the doorway (world/floorplan.js porchAt)
+  const stopped = [];
+  let count = 0;
+  for (const stride of [0.1, 5.5 / 160]) {
+    for (const bearing of [0, 0.35, -0.35]) {
+      for (let x0 = -reach + 0.01; x0 < reach; x0 += 0.02) {
+        count += 1;
+        const why = walkInFrom(x0, bearing, stride);
+        if (why) stopped.push(`${x0.toFixed(2)} m off the middle${bearing ? ` at ${bearing} rad` : ''}, ${(stride * 100).toFixed(1)} cm strides: ${why}`);
+      }
+    }
+  }
+  assert.ok(count > 400, 'the doorway is walked at across its whole width');
+  assert.deepEqual(stopped.slice(0, 6), [], `${stopped.length} of ${count} walks in stopped`);
+  // The porch lets the feet across the sill as wide as the floor just inside it is, between the
+  // leaves standing open, and no wider.
+  let floor = 0;
+  while (standAt(PLAN, THRESHOLD.room[0] + floor + 0.001, DOORS_Z - 0.0005, LANDING, true) && standAt(PLAN, THRESHOLD.room[0] - floor - 0.001, DOORS_Z - 0.0005, LANDING, true)) floor += 0.001;
+  const sill = PLAN.porch.body.sill * THRESHOLD.scale;
+  assert.ok(sill <= floor && sill > floor - 0.01, `the feet cross the sill ${sill.toFixed(3)} m either side of the middle in the room's measure, and the floor there is ${floor.toFixed(3)} m`);
 });
 
 // The cabin opens the doors as the owner walks up to them from THRESHOLD.near off, at 5.5 m a
