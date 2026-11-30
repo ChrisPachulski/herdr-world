@@ -1,10 +1,12 @@
-// The Invisible Jet, walked with held keys. Boarding sets the owner down just inside, on the sill
-// strip by the doorway with the canopy shut (as it does on every walk-in ship), so first out the
-// way in: the canopy swings up, out onto the landing, down the ladder to its foot, where F stows
+// The Invisible Jet, walked with held keys. Boarding seats the owner in the pilot's seat with the
+// canopy shut over them (interior.boardingArea in invisiblejet.js), the eye under the glass, so
+// first out the way in: Esc stands them up on the seat pan and the canopy swings up and the ladder
+// unfolds, up onto the sill strip, out onto the landing, down the ladder to its foot, where F stows
 // the ladder and lowers the canopy, and on to the porch off the port bow. From there round to the
 // foot of the boarding ladder, the ladder found (F, or walking up to it) as the canopy swings up,
 // up its treads onto the landing over the sill, through the open side of the canopy onto the sill
-// strip, down onto the seat pan, the seat taken (pointed at); from the seat the panel screen, the
+// strip, down onto the seat pan, the seat taken (pointed at), the canopy coming down as they sit
+// (and in each seat after it); from the seat the panel screen, the
 // mental radio, the radar scope, the visibility switch and the canopy handle (opened and shut
 // again); the throttle to take off, the burn, orbit, the autopilot home (each pointed at from the
 // seat), stand up, out over the sill and down the ladder onto the deck. The berth is this page's
@@ -15,7 +17,7 @@ import path from 'node:path';
 import { rep, walkTo, route, until, key, legs, board, closePanel, face, aim, fps } from './common.mjs';
 
 const SHIP = 'invisiblejet';
-const { LADDER, LANDING, SILL, SEAT_PAN, COCKPIT } = await import(path.join(process.env.LANE, 'world/ships/invisiblejet/plan.js'));
+const { LADDER, LANDING, SILL, SEAT_PAN, COCKPIT, canopyAt } = await import(path.join(process.env.LANE, 'world/ships/invisiblejet/plan.js'));
 const MID = (LADDER.z0 + LADDER.z1) / 2;                                   // the ladder's middle line, z
 const FOOT = [LADDER.foot + 0.7, 0, MID];                                  // on the deck at the ladder's foot
 const ROUND = [[4.0, 0, 4.4], FOOT];                                       // from the porch round to it, clear of the main leg
@@ -25,20 +27,10 @@ const SILLSTRIP = [0.4, SILL, COCKPIT.anchors.seat.at[2]];                 // on
 const PAN = COCKPIT.anchors.seat.at;                                       // on the seat pan
 const DOWN = [[LADDER.head + 0.05, 0, MID], [(LADDER.foot + LADDER.head) / 2, 0, MID], [LADDER.foot - 0.05, 0, MID], FOOT];
 const OFF = [4.4, 0, 4.8];                                                 // off the ladder's foot onto the deck
+const HEAD = 0.12;                                                         // the top of the head over the eye
 
 // Whether the session window (#panel) is up over the view.
 const windowUp = (page) => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
-
-// From inside, facing out of the doorway: walking up to the doors facing them opens them by
-// itself, so F is pressed only if they have not started to move, since F toggles them; then the
-// whole opening is waited for (the way out is there to walk only once it is open).
-async function unshut(page) {
-  await face(page, [LADDER.foot, 1.6, MID], null);
-  const s0 = (await rep(page)).ajar;
-  const moving = await until(page, (r) => r.ajar >= 1 || r.ajar > s0 + 0.01, 2500);
-  if (moving.timedOut) await key(page, 'KeyF');
-  return until(page, (r) => r.ajar >= 0.99, 30000);
-}
 
 // An Invisible Jet berthed in this page, on this machine's bay, lending the sessions of a live
 // space (BERTH_FROM, else the first with sessions, as walk-with-berth.mjs does), so the throttle has somewhere to
@@ -254,14 +246,26 @@ export default async ({ page, wait, shot, press, point }) => {
 
   console.log('berthed in this page', JSON.stringify(await docked(page)));
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  // Out the way in first.
-  const aboard = await rep(page);
-  await leg(`aboard on the sill strip by the doorway (ajar ${aboard.ajar})`, { ok: aboard.where === 'room' }, 'cockpit');
-  await face(page, [LADDER.foot, 1.6, MID], null);
+  // Boarded into the pilot's seat, whose latest session's window comes up over the view (voyage.js
+  // onSit): it is waited for and put away with Esc before anything else.
+  const onSeat = await until(page, (r) => r.sitting === 'ij-seat', 15000);
+  console.log('helm window put away:', JSON.stringify(await windowAway()));
   await wait(800);
+  const aboard = await rep(page);
+  // The eye in the hull's own coordinates (the room's are the same), against the shut canopy: a
+  // head under its glass straight over the eye, inside it at the rail.
+  const eye = await page.evaluate(() => { const { camera } = window.herdrWorld; camera.updateMatrixWorld(); const v = camera.getWorldPosition(camera.position.clone()); return [v.x, v.y, v.z]; });
+  const { half, top: crown } = canopyAt(eye[2]);
+  const over = Math.abs(eye[0]) < half ? SILL + (crown - SILL) * Math.sqrt(1 - (eye[0] / half) ** 2) : SILL;
+  const under = eye[1] > SILL && eye[1] < over - HEAD;
+  console.log('aboard', JSON.stringify({ seated: !onSeat.timedOut, eye, over, ajar: aboard.ajar }));
+  await leg(`aboard in the pilot's seat, the eye under the shut canopy (sitting ${aboard.sitting}, eye at ${eye[1].toFixed(2)} under the glass at ${over.toFixed(2)}, ajar ${aboard.ajar})`, { ok: aboard.sitting === 'ij-seat' && aboard.where === 'room' && aboard.ajar <= 0.01 && under }, 'cockpit');
   await shot('invisiblejet-0-aboard');
-  const opened = await unshut(page);
-  await leg(`the canopy swings up and the ladder unfolds, from inside (${opened.ajar})`, { ok: opened.ajar >= 0.99 });
+  // Esc stands the owner up on the seat pan; getting up swings the canopy up and unfolds the ladder.
+  const up0 = await rise();
+  const opened = await until(page, (r) => r.ajar >= 0.99, 30000);
+  await leg(`stood up from the seat, the canopy swung up and the ladder unfolded (${opened.ajar})`, { ok: !up0.sitting && opened.ajar >= 0.99 }, 'cockpit');
+  await leg('up onto the sill strip', await walkTo(page, SILLSTRIP, { label: 'first sill', tol: 0.12 }), 'cockpit');
   await leg('out onto the landing', await walkTo(page, LAND, { label: 'first out', where: 'porch', tol: 0.15 }), 'porch');
   await leg('down the ladder to its foot', await route(page, DOWN, { label: 'first down', tol: 0.3 }), 'porch');
   // On the deck at the ladder's foot, facing the jet: F stows the ladder and lowers the canopy.

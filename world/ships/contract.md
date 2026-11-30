@@ -501,7 +501,12 @@ Boarding never stops outside: F on the ship is a 0.2 s dip to dark and the owner
 inside, at the first area's `spawn` when that is within 4 m of the doors, else a step in from
 the sill, else at the spawn nearest the doors, each only where there is floor with the doors
 shut; failing all of those, at the first area's spawn (`boardingSpot` in floorplan.js). So
-put that spawn just inside, facing in, on a floor.
+put that spawn just inside, facing in, on a floor. A ship where standing just inside would put
+the head through something shut over it, as a canopy is, gives `interior.boardingArea(at)`:
+called with where the owner stood outside, in the hull's coordinates, it returns `'helm'` to
+seat them in the helm seat with the doors shut, or an area's id to stand them at its spawn
+(the Wasp, the Halo, the Lancer and the Invisible Jet board into the helm; world/canopy.test.mjs
+holds every canopy ship to it).
 Nothing may wait, prompt or ask on the way in, and one Esc gets out. From the porch (reached
 by walking out, or `?drop=<ship>:porch`), F, a click or walking up to the doors opens
 them, and the room is drawn live through the doorway (world/portal.js); the owner walks

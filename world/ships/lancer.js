@@ -7,7 +7,10 @@
 // aft edge, the boarding ladder slides out of its well, hooks its step plate over the sill and
 // telescopes down to the deck, and the canopy swings up and over on its starboard hinge. The owner
 // climbs the ladder, crosses the open side of the canopy onto the port sill, takes the grab handle
-// on the windscreen arch and climbs down into the one seat; the canopy comes down over them.
+// on the windscreen arch and climbs down into the one seat; the canopy comes down over them. F, a
+// click or B on it from the deck is a short dip to dark and the owner sits in the seat with the
+// canopy shut over them (interior.boardingArea): standing on the sill, just inside the doorway,
+// would put the head through the shut canopy.
 //
 // This file puts together the hull and the cockpit from the files in lancer/ beside it, each of
 // which builds one part; plan.js there is the floor plan and the measurements every part is placed
@@ -66,6 +69,8 @@ export default {
       boarding.doors(ajar, parts?.boarding);
       cockpit.doors?.(ajar, room?.cockpit, parts);
     },
+    // Boarded straight into the seat, the canopy shut: standing on the sill would put the head through it.
+    boardingArea: () => 'helm',
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },
     keepHull: true,
