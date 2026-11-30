@@ -45,7 +45,7 @@ export const PIT = -1.2;
 export const LANDING = 0.35;
 export const FOOT = 3.35;                           // where the ramp leaves the platform
 export const HEAD = 4.7;                            // where it meets the landing
-export const WIDE = 0.9;                            // half the ramp's width
+export const WIDE = 1.2;                            // half the ramp's width, its stringers clear of the two struts either side of its foot
 export const LAND = 1.35;                           // half the landing's width
 export const DECK = 3.5;                            // the platform's edge, from the middle
 export const WALL = 6.2;                            // the room's wall at its foot, from its middle
@@ -105,8 +105,9 @@ const STEPS_CUT = STEPS.top - (STEPS.top - STEPS.bottom) * (1 - 0.12 / -PIT);
 // is too low over the wall for a walkway under it, so over them the wall stands upright as a tall
 // bay, BAY, to `top` and its roof runs on in from there to the canopy's rim at `crown`, finished as
 // the dome is, so the space over the stair reads as the dome, never a flat dark slab, and one on
-// the gallery looks out level under it across the whole room (design.md 3a).
-export const PERCH = { y: 1.7, r0: 5.15, r1: 5.9, end: -1.95 };
+// the gallery looks out level under it across the whole room (design.md 3a). Their inner edge r0
+// comes in toward the room's middle as far as the struts and their limbs under them allow.
+export const PERCH = { y: 1.7, r0: 4.6, r1: 5.9, end: -1.95 };
 export const CLIMB = { foot: -1.42, head: -0.8, r0: PERCH.r0, r1: PERCH.r1 };
 export const GALLERY = { y: 2.6, r0: PERCH.r0, r1: PERCH.r1, end: -0.27 };  // low enough that the eye on it sees under the bay's roof edge to the far dome
 export const climbY = (x, z) => PERCH.y + (GALLERY.y - PERCH.y) * Math.min(1, Math.max(0, (Math.atan2(x, z) - CLIMB.foot) / (CLIMB.head - CLIMB.foot)));
@@ -121,7 +122,14 @@ export const ladderAt = (r, y) => [r * Math.sin(LADDER.a), y, r * Math.cos(LADDE
 // r = WELL.head, running in under the platform's edge to its foot at r = WELL.foot on the floor
 // below, by the roots under the console.
 export const UNDER = -4.0;                          // the floor beneath the console room
-export const WELL = { head: 4.95, foot: 2.3, half: 0.9 };
+// `half` is half the opening in the pit's floor, as wide as the struts either side of its head
+// allow; the treads run `step` either side of the stair's middle on stringers `stringer` out,
+// which carry the handrails; the rail round the well's mouth stands `rail` out and the shaft's
+// walls `wall` out (deck.js, under.js).
+export const WELL = (() => {
+  const half = 1.05;
+  return { head: 4.95, foot: 2.3, half, step: half - 0.05, stringer: half - 0.025, rail: half + 0.15, wall: half + 0.22 };
+})();
 const along = (r, side = 0) => [r * Math.sin(STAIR) + side * Math.cos(STAIR), r * Math.cos(STAIR) - side * Math.sin(STAIR)];
 const down = (r, y) => [r * Math.sin(STAIR), y, r * Math.cos(STAIR)];
 export const UNDER_R = 6.9 - 0.38 - CLEAR;          // the walkable floor under the grating, inside the valve wheels on its round wall (under.js)
@@ -140,15 +148,15 @@ export const DANGLING = [[0.2, 5.0, 0.95], [1.9, 5.9, 0.75], [3.05, 4.9, 1.0], [
 export const HUNG_LAMP = [5.55, 5.9];
 export const CRATES = [[1.12, 6.5, 0, 0.7, 0.1], [1.2, 6.5, 0.7, 0.55, -0.2], [1.27, 6.45, 0, 0.6, 0.3], [1.0, 6.3, 0, 0.5, 0.5]];
 const STAIR_FOOT = WELL.foot - 0.03 - CLEAR;        // the floor down under keeps this far off the foot of the stairs' rails
-const WELL_SIDE = WELL.half + 0.18 + CLEAR;         // clearance beside the shaft and off its rails (under.js)
+const WELL_SIDE = WELL.rail + 0.03 + CLEAR;         // clearance beside the shaft and off its rails (under.js)
 const WELL_END = WELL.head + 0.03 + CLEAR;          // how far the top tread runs on past the stair's head, off the rails' heads
-const WELL_TREAD = 0.76 - 0.025 - CLEAR;            // half the walk down the steps, inside their handrails (under.js)
+const WELL_TREAD = WELL.stringer - 0.025 - CLEAR;   // half the walk down the steps, inside their handrails (under.js)
 // The cut in the pit's floor round the well (under.js): beside the shaft and off the rails along its
 // sides as far as the stair's head, and round the ends of those rails and of the stair's handrails
 // there, so the feet come round behind the head onto the top tread.
 const WELL_CUT = [
   { kind: 'rect', at: along((WELL.head + 0.03 + WELL.foot) / 2), half: [WELL_SIDE, (WELL.head + 0.03 - WELL.foot) / 2], turn: STAIR },
-  ...[-1.05, -0.76, 0.76, 1.05].map((side) => ({ kind: 'circle', at: along(WELL.head, side), r: 0.03 + CLEAR })),
+  ...[-WELL.rail, -WELL.stringer, WELL.stringer, WELL.rail].map((side) => ({ kind: 'circle', at: along(WELL.head, side), r: 0.03 + CLEAR })),
 ];
 const wellY = (x, z) => {
   const r = x * Math.sin(STAIR) + z * Math.cos(STAIR);
@@ -715,7 +723,7 @@ export const AREAS = [
       {
         kind: 'circle', at: [0, 0], r: UNDER_R, y: UNDER,
         // Round the stairs, off their stringers and rails from their foot up.
-        holes: [{ kind: 'rect', at: along((STAIR_FOOT + WELL.head + 0.2) / 2), half: [0.86 + CLEAR, (WELL.head + 0.2 - STAIR_FOOT) / 2], turn: STAIR }],
+        holes: [{ kind: 'rect', at: along((STAIR_FOOT + WELL.head + 0.2) / 2), half: [WELL.stringer + 0.04 + CLEAR, (WELL.head + 0.2 - STAIR_FOOT) / 2], turn: STAIR }],
       },
     ],
     blocks: [
@@ -1041,7 +1049,7 @@ export const DOORWAYS = [
   // its place (floorplan.js seenFrom asks `seen`), and the console room from the corridor always:
   // the leaf is drawn from the room's side only.
   { id: 'corridor', between: ['console', 'hall'], at: [0, PIT, -WALL], span: [2 * MOUTH.r, MOUTH.crown], facing: 0, seen: (from) => from !== 'console' || (LATCH.mouth ?? 0) > 0 },
-  { id: 'well', between: ['console', 'under'], at: down((WELL.head + WELL.foot) / 2, (PIT + UNDER) / 2), span: [2.3, 3.0], facing: STAIR + Math.PI },
+  { id: 'well', between: ['console', 'under'], at: down((WELL.head + WELL.foot) / 2, (PIT + UNDER) / 2), span: [2 * (WELL.half + 0.25), 3.0], facing: STAIR + Math.PI },
   { id: 'hall-west', between: ['hall', 'west'], at: [laid(-1.6, -16.4)[0], LEVEL, laid(-1.6, -16.4)[1]], span: TUBE, facing: Math.PI / 2 },
   { id: 'hall-east', between: ['hall', 'east'], at: [laid(1.6, -16.4)[0], LEVEL, laid(1.6, -16.4)[1]], span: TUBE, facing: -Math.PI / 2 },
   { id: 'west-loop', between: ['west', 'loopWest'], at: [laid(-14, -21)[0], LEVEL, laid(-14, -21)[1]], span: TUBE, facing: 0 },
