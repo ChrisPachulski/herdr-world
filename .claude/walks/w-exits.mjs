@@ -3,8 +3,8 @@
 //
 //   The Tug    Esc from the cab sets the owner down on the deck facing the Tug, F offered on it.
 //   The Wasp   the sessions list brought up at the seat is put away once the owner is down on the
-//              porch; a plain walk off the sill reaches the wing walk; and out on the deck, turned
-//              to the Wasp, F is offered on the Wasp and not on the ship behind it.
+//              porch; the sill beside the ladder leads outboard to the wing walk; and out on the
+//              deck, turned to the Wasp, F is offered on the Wasp and not on the ship behind it.
 //   The Halo   sitting down again after standing up shuts the canopy and stows the ladder; and with
 //              the canopy opened from the seat, take-off starts only once both are shut.
 //
@@ -141,15 +141,18 @@ export default async ({ page, wait, shot, press }) => {
   await key(page, 'Escape');
   const up = await until(page, (r) => !r.sitting && r.ajar === 1, 20000);
   console.log('WASP stood', JSON.stringify({ sitting: up.sitting, ajar: up.ajar, feet: up.feet, card: await cardUp(page) }));
-  // Off the sill onto the wing walk the plain way: from the middle of the sill plate, aft and
-  // outboard to the head platform's aft end, and down onto the strake.
-  await walkTo(page, [0.56, SILL, 0.50], { label: 'sill', tol: 0.1, timeout: 15000 });
-  await page.evaluate(() => { const f = window.herdrWorld.voyage.drive().feet; f.yaw = Math.PI / 4; f.pitch = -0.5; });
-  await wait(500);
+  // Off the sill onto the wing walk by the part of the sill beside the ladder that was a wall: the
+  // feet set down 0.14 m forward of the sill plate's aft edge (8 cm of it led through), then walked
+  // with held keys outboard onto the head platform and down aft onto the strake.
+  const beside = WASP.SILL_PLATE.z0 + 0.14;
+  await page.evaluate(([at, facing]) => window.herdrWorld.voyage.goTo(at, facing), [[0.56, SILL, beside], -Math.PI / 2]);
+  await wait(300);
+  await page.evaluate(() => { window.herdrWorld.voyage.drive().feet.pitch = -0.5; });
+  await wait(300);
   await shot('exits-2-wasp-sill-aft');
-  const strip = await route(page, [[0.88, SILL, 0.30], [0.92, WALK_Y, 0.02], [1.05, WALK_Y, -0.45]], { label: 'strip', tol: 0.1, timeout: 15000 });
+  const strip = await route(page, [[0.90, SILL, beside], [0.92, WALK_Y, 0.02], [1.05, WALK_Y, -0.45]], { label: 'strip', tol: 0.1, timeout: 15000 });
   const onWalk = await rep(page);
-  need(strip.ok && onWalk.where === 'room' && Math.abs(onWalk.feet[1] - WALK_Y) < 0.05, `a plain walk off the Wasp's sill reaches the wing walk (${JSON.stringify(onWalk.feet)}, ${onWalk.where})`);
+  need(strip.ok && onWalk.where === 'room' && Math.abs(onWalk.feet[1] - WALK_Y) < 0.05, `0.14 m forward of the aft edge of the Wasp's sill, a step outboard leads on to the wing walk (${JSON.stringify(onWalk.feet)}, ${onWalk.where})`);
   // Back onto the sill if the walk left it, and down the ladder to the porch.
   if (onWalk.where === 'room') await route(page, [[0.92, WALK_Y, 0.02], [0.90, SILL, 0.24], [0.56, SILL, mid]], { label: 'back', tol: 0.1, timeout: 15000 });
   if ((await rep(page)).where === 'room') await walkTo(page, [LADDER.foot + 0.4, 0, mid], { label: 'down', where: 'porch', timeout: 20000 });
