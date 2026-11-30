@@ -476,50 +476,58 @@ function stairs(scene, mats, step) {
   const z0 = WELL.foot;
   const z1 = WELL.head;
   const deep = 0.3;                                 // how far the well's walls reach below the pit floor
-  const count = Math.round((PIT - UNDER) / 0.2);
+  const count = Math.round((PIT - UNDER) / WELL.rise);
+  const rise = (PIT - UNDER) / count;
   const run = (z1 - z0) / count;
+  const slope = (z) => UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER);  // the stair's line, through the middle of every tread
   const pile = stack(well);
   // The head of the well: a plate from the top step out under the grating's lip, which the feet walk on.
-  pile.put(step, new THREE.BoxGeometry(1.5, 0.05, run * 0.5 + 0.13), [0, PIT - 0.035, z1 + 0.065 - run * 0.25]);
+  pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run * 0.5 + 0.13), [0, PIT - 0.035, z1 + 0.065 - run * 0.25]);
   for (let i = 0; i < count - 1; i += 1) {
-    const y = PIT - 0.2 * (i + 1);
+    const y = PIT - rise * (i + 1);
     const z = z1 - (i + 1) * run;
-    pile.put(step, new THREE.BoxGeometry(1.5, 0.05, run + 0.03), [0, y - 0.025, z]);
-    pile.put(mats.iron, new THREE.BoxGeometry(1.5, 0.2, 0.02), [0, y + 0.1, z + run / 2]);
-    pile.put(mats.brass, new THREE.BoxGeometry(1.5, 0.03, 0.04), [0, y + 0.01, z + run / 2 - 0.02]);
+    pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run + 0.03), [0, y - 0.025, z]);
+    pile.put(mats.iron, new THREE.BoxGeometry(2 * WELL.step, rise, 0.02), [0, y + rise / 2, z + run / 2]);
+    pile.put(mats.brass, new THREE.BoxGeometry(2 * WELL.step, 0.03, 0.04), [0, y + 0.01, z + run / 2 - 0.02]);
   }
   const fall = -Math.atan2(PIT - UNDER, z1 - z0);
   const length = Math.hypot(PIT - UNDER, z1 - z0);
-  for (const sx of [-0.8, 0.8]) {
+  // The stringers either side, the handrails over them on their balusters from the newel posts up,
+  // and iron legs under them. Below the newels the stair's foot is open to either side (plan.js WELL).
+  const newel = WELL.newel;
+  const held = Math.hypot(PIT - slope(newel), z1 - newel);
+  for (const sx of [-WELL.stringer, WELL.stringer]) {
     pile.put(mats.iron, new THREE.BoxGeometry(0.05, 0.3, length), [sx, (PIT + UNDER) / 2 - 0.15, (z0 + z1) / 2], [fall, 0, 0]);
-    pile.put(mats.brass, new THREE.CylinderGeometry(0.025, 0.025, length, 6).rotateX(Math.PI / 2), [sx * 0.95, (PIT + UNDER) / 2 + 0.95, (z0 + z1) / 2], [fall, 0, 0]);
-    for (const z of [z0 + 0.9, z0 + 1.9]) {
+    pile.put(mats.brass, new THREE.CylinderGeometry(0.025, 0.025, held, 6).rotateX(Math.PI / 2), [sx, slope((newel + z1) / 2) + 0.95, (newel + z1) / 2], [fall, 0, 0]);
+    pile.bar(mats.brass, [sx, slope(newel), newel], [sx, slope(newel) + 1.0, newel], 0.03);
+    pile.put(mats.brass, new THREE.SphereGeometry(0.045, 8, 6), [sx, slope(newel) + 1.02, newel]);
+    for (const z of [z0 + (z1 - z0) * 0.34, z0 + (z1 - z0) * 0.72]) {
       const top = UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER) - 0.32;
       pile.put(mats.iron, new THREE.BoxGeometry(0.07, top - UNDER, 0.07), [sx, (top + UNDER) / 2, z]);
       pile.put(mats.iron, new THREE.BoxGeometry(0.16, 0.03, 0.16), [sx, UNDER + 0.015, z]);
     }
-    for (let k = 0; k <= 4; k += 1) {
-      const z = z0 + 0.15 + k * ((z1 - z0 - 0.3) / 4);
-      const y = UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER);
-      pile.bar(mats.brass, [sx * 0.95, y + 0.05, z], [sx * 0.95, y + 0.95, z], 0.018);
+    for (let k = 1; k <= 4; k += 1) {
+      const z = newel + k * ((z1 - 0.15 - newel) / 4);
+      pile.bar(mats.brass, [sx, slope(z), z], [sx, slope(z) + 0.95, z], 0.018);
     }
   }
   // The well's mouth, lit warm from the level below, its outer faces dark.
   const mid = (z0 + z1) / 2;
   for (const sx of [-1, 1]) {
-    sign(well, z1 - z0, deep, drawWell, { x: sx * 1.12, y: PIT - deep / 2, z: mid, ry: -sx * Math.PI / 2, ppm: 40 });
-    pile.put(mats.bronze, new THREE.PlaneGeometry(z1 - z0, deep), [sx * 1.13, PIT - deep / 2, mid], [0, sx * Math.PI / 2, 0]);
+    sign(well, z1 - z0, deep, drawWell, { x: sx * WELL.wall, y: PIT - deep / 2, z: mid, ry: -sx * Math.PI / 2, ppm: 40 });
+    pile.put(mats.bronze, new THREE.PlaneGeometry(z1 - z0, deep), [sx * (WELL.wall + 0.01), PIT - deep / 2, mid], [0, sx * Math.PI / 2, 0]);
   }
-  sign(well, 2.24, deep, drawWell, { y: PIT - deep / 2, z: z1, ry: Math.PI, ppm: 40 });
-  pile.put(mats.bronze, new THREE.BoxGeometry(2.3, deep, 0.12), [0, PIT - deep / 2, z0 - 0.06]);
-  for (let k = 0; k < 7; k += 1) pile.put(mats.brass, new THREE.SphereGeometry(0.018, 5, 3), [-0.99 + k * 0.33, PIT - deep / 2, z0 + 0.005]);
+  sign(well, 2 * WELL.wall, deep, drawWell, { y: PIT - deep / 2, z: z1, ry: Math.PI, ppm: 40 });
+  pile.put(mats.bronze, new THREE.BoxGeometry(2 * WELL.wall + 0.06, deep, 0.12), [0, PIT - deep / 2, z0 - 0.06]);
+  const studs = WELL.wall - 0.13;                   // the bolts along the foot's lintel, either side of the middle
+  for (let k = 0; k < 7; k += 1) pile.put(mats.brass, new THREE.SphereGeometry(0.018, 5, 3), [-studs + (k * studs) / 3, PIT - deep / 2, z0 + 0.005]);
   pile.done();
   // The rail along the well's two sides, from where it comes out from under the platform's drum
   // to its head; its inner end is open, where the stairs go on down under the platform, and a
   // little in from the cut's edges, clear of the feet that walk along them.
   const top = PIT + 0.95;
   const r0 = Math.max(z0, DECK + 0.4);
-  for (const sx of [-1.05, 1.05]) {
+  for (const sx of [-WELL.rail, WELL.rail]) {
     for (const z of [r0, (r0 + z1) / 2, z1]) rod(well, [sx, PIT, z], [sx, top, z], 0.025, mats.brass);
     rod(well, [sx, top, r0], [sx, top, z1], 0.03, mats.brass);
     rod(well, [sx, PIT + 0.5, r0], [sx, PIT + 0.5, z1], 0.018, mats.brass);
@@ -578,12 +586,12 @@ function overhead(room, mats, pile, look) {
   ceiling.position.y = CEIL;
   ceiling.renderOrder = -1;
   room.add(ceiling);
-  // Radial joists, clear of the stairs, and two ring beams, open where the stairs come down.
+  // Radial joists, clear of the stairs' shaft, and two ring beams, open where the stairs come down.
   const web = new THREE.BoxGeometry(0.03, 0.22, ROOM - DISH);
   const flange = new THREE.BoxGeometry(0.14, 0.025, ROOM - DISH);
   for (let k = 0; k < 24; k += 1) {
     const a = (k / 24) * TAU;
-    if (Math.abs(a - STAIR) < 0.2) continue;
+    if (Math.abs(a - STAIR) < Math.asin((WELL.wall + 0.07) / DISH)) continue;
     const at = (y) => polar(a, (ROOM + DISH) / 2, y);
     pile.put(mats.iron, k % 2 ? flange : web, at(k % 2 ? CEIL - 0.03 : CEIL - 0.11), [0, a, 0]);
     if (k % 2 === 0) pile.put(mats.iron, flange, at(CEIL - 0.22), [0, a, 0]);

@@ -5,7 +5,7 @@
 // by the door.
 import { THREE, std, basic, canvasTex, sign, glow, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, heap, gallifreyan, drawRoundels } from '../kit.js';
-import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, tollAt } from '../plan.js';
+import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, SHELFLADDER, tollAt } from '../plan.js';
 
 const [CX, CZ] = LIBRARY.at;
 const X0 = CX - LIBRARY.half[0];                    // the west wall, with the door from the corridor
@@ -22,8 +22,8 @@ const DOOR = DOORWAYS.find((entry) => entry.id === 'library').at;  // the way in
 const ARCH = DOORWAYS.find((entry) => entry.id === 'pool').at;     // the way through to the pool
 const BOARD = LEVEL + 0.85;                         // the reading table's top, where the journal lies
 const FIRE = [X1, TABLE.at[1]];                     // the fireplace, in the east wall in line with the table
-const ENTRY = { half: 1.0, spring: 1.6 };           // the arch in from the corridor: half its width, where its round head starts
-export const PASS = { half: 1.4, spring: 1.55 };    // the arch through to the pool
+const ENTRY = LIBRARY.entry;                        // the arch in from the corridor: half its width, where its round head starts
+export const PASS = LIBRARY.pass;                   // the arch through to the pool
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const POST = new THREE.CylinderGeometry(1, 1, 1, 8);
 const up = new THREE.Vector3(0, 1, 0);
@@ -605,11 +605,14 @@ function gallery(pile, m) {
       if (k % 9 === 0) pile.put(m.wood, CUBE, [at[0], DECK + 0.5, at[1]], [0, 0, 0], [0.09, 1.0, 0.09]);
       else pile.put(m.brass, POST, [at[0], DECK + 0.52, at[1]], [0, 0, 0], [0.014, 0.82, 0.014]);
     }
-    // Brackets under the gallery, from the shelves to its edge.
+    // Brackets under the gallery, from the shelves to its edge, but where an arch is cut in the
+    // shelves under it.
     const brackets = Math.round(long / 1.9);
     const out = [-dir[1], dir[0]];                  // from the edge toward the wall
     for (let k = 0; k <= brackets; k += 1) {
       const at = [a[0] + dir[0] * (long * k) / brackets, a[1] + dir[1] * (long * k) / brackets];
+      if (side === 3 && Math.abs(at[1] - DOOR[2]) < ENTRY.half + 0.25) continue;
+      if (side === 2 && Math.abs(at[0] - ARCH[0]) < PASS.half + 0.25) continue;
       const reach = LEDGE - DEEP;
       strut(pile, m.wood, [at[0] + out[0] * reach, DECK - 0.75, at[1] + out[1] * reach], [at[0] + out[0] * 0.04, DECK - thick, at[1] + out[1] * 0.04], 0.07, 0.07);
     }
@@ -619,7 +622,7 @@ function gallery(pile, m) {
 }
 
 // A library ladder that hangs from the brass rail on the gallery's edge and rolls along it.
-const LADDER = { x: [X0 + 2.6, X0 + 5.6], z: Z1 - LEDGE - 0.1, run: 0.78 };
+const LADDER = SHELFLADDER;
 function ladder(room, m) {
   const group = new THREE.Group();
   group.name = 'tardis-library-ladder';

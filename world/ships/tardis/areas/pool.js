@@ -29,7 +29,8 @@ const DEEPEST = SURFACE - 2.3;                      // and at the east end, unde
 const LIP = 0.3;                                    // the coping round the water
 const ARCH = DOORWAYS.find((entry) => entry.id === 'pool').at;
 const GAP = Z1 - ARCH[2];                           // between the library's wall and the pool's, negative: the arch's depth
-const RIBS = [-3, -2, -1, 0, 1, 2, 3].map((k) => CX + k * 2.4);
+// The vault's ribs, evenly along the long walls, the outermost 80 cm in from the end walls.
+const RIBS = [-3, -2, -1, 0, 1, 2, 3].map((k) => CX + (k * (POOL.half[0] - 0.8)) / 3);
 const SKY = 1.4;                                    // half the width of the glass along the crown
 // The thermal windows in the end walls: half their width, their sill, and how far inside the
 // vault their heads keep.
@@ -390,7 +391,7 @@ function waterMaterial(lamps) {
         float shade = 0.75 + 0.25 * smoothstep(FLOOR, SPRING, h.y);
         if (t == tc) {
           float rib = 1.0 - smoothstep(0.05, 0.1, abs(mod(h.x - RIBS.x + RIBS.y * 0.5, RIBS.y) - RIBS.y * 0.5));
-          vec3 c = vec3(0.70, 0.67, 0.58) * (0.6 + 0.4 * smoothstep(MIDZ - 7.0, MIDZ, h.z) * smoothstep(MIDZ + 7.0, MIDZ, h.z));
+          vec3 c = vec3(0.70, 0.67, 0.58) * (0.6 + 0.4 * smoothstep(MIDZ - ${f(POOL.half[1] - 0.5)}, MIDZ, h.z) * smoothstep(MIDZ + ${f(POOL.half[1] - 0.5)}, MIDZ, h.z));
           if (abs(h.z - MIDZ) < SKY && h.x > RIBS.x && h.x < ROOM.z - (RIBS.x - ROOM.x)) c = stars(h.xz);
           return mix(c, vec3(0.55, 0.42, 0.22), rib);
         }
@@ -448,7 +449,7 @@ function waterMaterial(lamps) {
           glints += tints[i] * s;
           shine += s;
         }
-        vec3 body = mix(vec3(0.10, 0.62, 0.66), vec3(0.03, 0.30, 0.42), smoothstep(ROOM.x + 3.0, ROOM.z - 3.0, seen.x));
+        vec3 body = mix(vec3(0.10, 0.62, 0.66), vec3(0.03, 0.30, 0.42), smoothstep(${f(WATER.x0)}, ${f(WATER.x1)}, seen.x));
         vec3 color = mix(body, shown, max(fresnel, 0.12)) + glints;
         float alpha = clamp(mix(0.42, 0.97, fresnel) + shine * 0.5, 0.0, 1.0);
         gl_FragColor = vec4(color, alpha);
@@ -667,7 +668,8 @@ function hall(room, pile, glare, m) {
 }
 
 // The pool itself: tiled sides and a floor that slopes to the deep end, the lines along it, the
-// Gallifreyan seal laid in its floor, and lamps set in its long sides under the water.
+// Gallifreyan seal laid in its floor, and lamps set in its long sides under the water, the outer
+// ones just past where the ladders stand.
 function basin(room, pile, glare, m) {
   const { x0, x1, z0, z1 } = WATER;
   const top = LEVEL;
@@ -692,7 +694,7 @@ function basin(room, pile, glare, m) {
   seal.position.set(POOL.water.at[0], floorAt(POOL.water.at[0]) + 0.012, POOL.water.at[1]);
   seal.rotation.z = -fall;
   room.add(seal);
-  for (const x of [x0 + 2.5, (x0 + x1) / 2, x1 - 2.5]) {
+  for (const x of [LADDERS[0] + 0.1, (x0 + x1) / 2, LADDERS[1] - 0.1]) {
     for (const [z, n] of [[z1, -1], [z0, 1]]) {
       pile.put(m.underlamp, new THREE.CylinderGeometry(0.16, 0.16, 0.02, 16).rotateX(Math.PI / 2), [x, SURFACE - 0.55, z + n * 0.01]);
       pile.put(m.halo, new THREE.PlaneGeometry(1.1, 1.1).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55, z + n * 0.025]);
@@ -898,7 +900,7 @@ export function build({ zones, mats }) {
   water.position.set(POOL.water.at[0], SURFACE, POOL.water.at[1]);
   water.renderOrder = 2;
   room.add(water);
-  for (const x of [X0 + 2.4, X1 - 2.4]) glow(room, '#BFF4FF', 2.2, x, SURFACE - 0.5, POOL.water.at[1], 0.18);
+  for (const x of [WATER.x0 - 0.6, WATER.x1 + 0.6]) glow(room, '#BFF4FF', 2.2, x, SURFACE - 0.5, POOL.water.at[1], 0.18);
   // Round the eye when it is under the water: the hall seen through it, tinted.
   const tint = new THREE.MeshBasicMaterial({ color: '#7FD0C8', blending: THREE.MultiplyBlending, premultipliedAlpha: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, fog: false, toneMapped: false });
   const wet = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), tint);

@@ -28,8 +28,10 @@ const LIMB = [
 ];
 const FROM = 7;
 // The two limbs over the walkway, strut 0's toward strut 5 and 5's toward 0, lean on past half
-// way and cross in a big X over it, above head height, then run on into the dome (44, 19).
-const CROSS = [0, 0.14, 0.36, 0.66, 0.96, 1.2, 1.34, 1.42, 1.48, 1.52];
+// way and cross in a big X over it, above head height, then run on into the dome (44, 19). They
+// rise steeply at first, so they lean out over the walkway only above the eye of one walking it
+// at its edge (plan.js WIDE).
+const CROSS = [0, 0.1, 0.28, 0.6, 0.96, 1.2, 1.34, 1.42, 1.48, 1.52];
 const crossing = (i, side) => (i === 0 && side < 0) || (i === STRUTS.length - 1 && side > 0);
 // The ceiling over a point: the dome's, or over the stair the bay's roof, which leans in from the
 // wall's top to the canopy's rim (room.js), so a limb in the bay runs on into the roof too.
