@@ -379,7 +379,12 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   ramp). `half` and `high` are the opening's half width and height in the hull's metres.
   `hollow: { wide, high, deep, rise }` is the space behind the doorway that shows the room from
   outside, when the hull is not a box the doorway is cut in the front of. An optional
-  `rise` lifts the back of the hollow's floor to follow a ramp. `storey: true`
+  `rise` lifts the back of the hollow's floor to follow a ramp. `mouth: { wide, high, deep }`
+  is the box past the doorway that shows the hangar from inside the room, when the way out is
+  not an upright opening in a wall: left out, it is the opening itself, half a metre deep. The
+  Mule's doorway stands across the head of its stair inside a shaft the room builds too, and
+  its way out is the hatch in the belly, so its mouth is that hatch at the level of the top
+  tread; without it the doorway's picture stood over the room's own shaft. `storey: true`
   says a floor of the plan runs on over or under the doorway (the Planet Express ship's
   main deck over its hold's doors): only feet within `high`, grown by `scale`, of the
   doorway's own floor go out through it or open its doors by walking up. Where a floor over
