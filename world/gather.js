@@ -117,7 +117,10 @@ const normalTo = new THREE.Matrix3();
 // Meshes laid into one, each where it stands: "parts" are [geometry, matrixWorld, finish] (finish
 // the eight values of finishOf, or null), "origin" the place the new mesh will stand, so its
 // corners are kept near it. Corners are taken to the world, normals and tangents turned with them,
-// faces turned back over where a mesh is mirrored; uvs and colours go as they are.
+// faces turned back over where a mesh is mirrored; uvs and colours go as they are. The new
+// geometry's userData.parts tells each mesh's own stretch of it: { n, start, count } in the index
+// and "ball", its bounds in plan where it stands (x, z, radius for each), so a drawing that can
+// show only some of the meshes draws only their stretches (mirror.js drawWarp).
 export function lay(parts, origin = new THREE.Vector3()) {
   let corners = 0;
   let indices = 0;
@@ -134,10 +137,13 @@ export function lay(parts, origin = new THREE.Vector3()) {
   const glow = finished ? new Float32Array(corners * 3) : null;
   const finishes = finished ? new Float32Array(corners * 2) : null;
   const index = corners > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+  const stretches = { n: parts.length, start: new Uint32Array(parts.length), count: new Uint32Array(parts.length), ball: new Float32Array(parts.length * 3) };
   let at = 0;
   let put = 0;
+  let part = 0;
   for (const [geometry, matrix, finish] of parts) {
     const count = geometry.attributes.position.count;
+    const from = put;
     normalTo.getNormalMatrix(matrix);
     names.forEach((name, k) => {
       const a = geometry.attributes[name];
@@ -181,6 +187,14 @@ export function lay(parts, origin = new THREE.Vector3()) {
       put += 3;
     }
     at += count;
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    corner.copy(geometry.boundingSphere.center).applyMatrix4(matrix);
+    stretches.start[part] = from;
+    stretches.count[part] = put - from;
+    stretches.ball[part * 3] = corner.x;
+    stretches.ball[part * 3 + 1] = corner.z;
+    stretches.ball[part * 3 + 2] = geometry.boundingSphere.radius * matrix.getMaxScaleOnAxis();
+    part += 1;
   }
   const made = new THREE.BufferGeometry();
   names.forEach((name, k) => made.setAttribute(name, new THREE.BufferAttribute(data[k], sizes[k])));
@@ -191,6 +205,7 @@ export function lay(parts, origin = new THREE.Vector3()) {
   }
   made.setIndex(new THREE.BufferAttribute(put === index.length ? index : index.slice(0, put), 1));
   made.computeBoundingSphere();
+  made.userData.parts = stretches;
   return made;
 }
 

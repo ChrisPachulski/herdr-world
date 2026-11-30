@@ -22,7 +22,8 @@ const NAMES = {
   mirrorPath: /\bfloat\s+mirrorPath\s*;/,
   uMirrorOn: /\buniform\s+float\s+uMirrorOn\s*;/,
   uMirrorMap: /\buniform\s+sampler2D\s+uMirrorMap\s*;/,
-  vMirrorOk: /\bvarying\s+float\s+vMirrorOk\s*;/,
+  vMirrorOk: /\bvarying\s+vec2\s+vMirrorOk\s*;/,
+  uMirrorPick: /\buniform\s+vec4\s+uMirrorPick\s*;/,
   vMirrorEye: /\bvarying\s+vec3\s+vMirrorEye\s*;/,
   vMirrorSeer: /\bvarying\s+vec3\s+vMirrorSeer\s*;/,
 };
@@ -85,7 +86,7 @@ test('the reader follows the pass\'s own switches and no others', () => {
   assert.deepEqual(undeclared('#define MIRROR_DECL\n#ifdef MIRROR_DECL\nx = uMirrorOn;\n#else\ny = 1.0;\n#endif'), ['uMirrorOn']);
   assert.deepEqual(undeclared('#ifdef USE_FOG\nx = uMirrorOn;\n#endif'), ['uMirrorOn'], 'a branch on three\'s own switch is read');
   assert.deepEqual(undeclared('uniform float uMirrorOn; // uMirrorOn\nx = uMirrorOn;'), []);
-  assert.deepEqual(undeclared('// vMirrorOk is how far\nvarying float vMirrorOk;'), [], 'a comment is not a use');
+  assert.deepEqual(undeclared('// vMirrorOk is how far\nvarying vec2 vMirrorOk;'), [], 'a comment is not a use');
 });
 
 test('every shader of three\'s own declares what the warp\'s patches make it use', () => {

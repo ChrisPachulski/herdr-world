@@ -25,7 +25,7 @@
 // probes with their depth, so the walk finds each where it stands and every point of the glass
 // shows it where a true mirror does. From inside the gallery the glass is all but clear.
 import { THREE } from '../storyboard/rig.js';
-import { patchChunks, hookMaterial, ownShader, warpUniforms, lineTexture, warpTarget, finer, drawMap, WARP } from './warp.js';
+import { patchChunks, hookMaterial, ownShader, warpUniforms, lineTexture, warpTarget, finer, drawMap, PICK_NONE, splitSpots, lineDepth, hollow, WARP } from './warp.js';
 import { createGather, GATHER } from './gather.js';
 import { LEAN } from './lean.js';
 
@@ -43,6 +43,10 @@ export const MIRROR = {
   warpFull: false,                                  // true finds every point's spot by the full search (no map),
   warpLoose: false,                                 // true keeps what has no spot on the glass (shows what the pass cuts)
   warpClear: LEAN,                                  // a hull of glass (three's transmission) is drawn clear in the pass, with its shine: no second drawing of the hall for it
+  second: true,                                     // what the hollow glass shows more than once is drawn each time it shows (warp.js); false draws each point once, at its shortest way, as before
+  secondOnly: null,                                 // checks: 0, 1, 2 or 3 draws that one of the pass's drawings alone (warp.js PICK_NONE)
+  secondPace: 1.5,                                  // a pass with further drawings is drawn this many times as seldom (it costs about twice one without): every third frame while the eye moves
+  secondTimed: false,                               // true waits for each drawing to be done and times it (warpStats.second.each)
   probes: 24,                                       // probes, at most, at once
   spread: 3.0,                                      // metres, at most, across one probe's points' mirror images of the eye
   close: 0.3,                                       // and at most this share of the eye's distance from the glass there (near glass, near
@@ -687,6 +691,7 @@ const state = {
   holograms: () => [],                              // the holograms the glass reflects (mirrorHolograms)
   stirred: false,                                   // something in the hall moved since the probes shown (or being taken) were begun
   warp: null,                                       // { target, line, of, fresh, frames }: the picture the glass reads, its line, when due
+  glassSeen: null,                                  // [first, last] metres along the line of the glass in view (inView)
   // The one clipping plane, always set: far below everything but while a probe is drawn.
   cut: new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6),
 };
@@ -914,6 +919,7 @@ function inView(eye, view) {
   // The glass's place on the screen, a few pixels wide of it, for the pass to keep to.
   const px = (v, size) => Math.round(Math.min(Math.max((v * 0.5 + 0.5) * size, 0), size));
   state.glassRect = [Math.max(0, px(left, screen.x) - 8), Math.max(0, px(low, screen.y) - 8), Math.min(screen.x, px(right, screen.x) + 8), Math.min(screen.y, px(high, screen.y) + 8)];
+  state.glassSeen = [lo, hi];
   return [Math.max(0, lo - WARP.margin) / WARP.texel, Math.min(line.length, hi + WARP.margin) / WARP.texel];
 }
 
@@ -927,21 +933,33 @@ const swapped = [];
 // Each mesh's cut geometry for the pass (finer), made once for it: false when it needs none.
 const cuts = new WeakMap();
 const middle = new THREE.Vector3();
+const depthOf = { line: null, at: null };  // how far in front of the glass's line a place stands (warp.js lineDepth), for the line laid
+// The bands a face is cut into in front of the glass (warp.js finer), metres from it: a quarter
+// of a metre deep at its foot, each a quarter deeper than it is far, out to 8 m.
+const BANDS = [];
+for (let d = 0.25; d < 9; d += 0.25 + 0.25 * d) BANDS.push(+d.toFixed(2));
 function cutOf(object) {
   // Kept per object: a geometry shared by several (one rib drawn many times) is cut for where
   // and how large each one stands.
   let kept = cuts.get(object);
-  if (!kept || kept[0] !== object.geometry) {
+  if (!kept || kept[0] !== object.geometry || kept[2] !== state.line) {
     const at = state.line ? state.line.at(state.line.length / 2) : [0, 0];
     middle.set(at[0], 0, at[1]);
-    // Fine near the glass, coarser far off: 2.5 m, or 4 per cent of the way from the glass's middle.
-    // Copies set by instance are cut to the finest, as where each stands is not known here.
-    const limit = object.isInstancedMesh ? () => 2.5 : (p) => Math.max(2.5, 0.04 * p.distanceTo(middle));
-    kept = [object.geometry, finer(object.geometry, object.matrixWorld, limit) || false];
+    if (depthOf.line !== state.line) { depthOf.line = state.line; depthOf.at = lineDepth(state.line); }
+    const depth = object.isInstancedMesh ? null : depthOf.at;
+    // 2.5 m, or 4 per cent of the way from the glass's middle far off; and in front of the glass
+    // in bands along it (BANDS). Copies set by instance are cut to 2.5 m and not along the
+    // glass's line, as where each stands is not known here.
+    const far = (p) => Math.max(2.5, 0.04 * p.distanceTo(middle));
+    const limit = object.isInstancedMesh ? () => 2.5 : far;
+    kept = [object.geometry, finer(object.geometry, object.matrixWorld, limit, depth, BANDS) || false, state.line];
     cuts.set(object, kept);
   }
   return kept[1];
 }
+// For checks: a mesh's geometry as the pass draws it (its faces cut finer and along the glass's
+// line), or false when it is drawn as it is.
+export const warpCut = (object) => cutOf(object);
 const sky = { target: null, camera: null, room: new THREE.Scene(), key: '' };
 function skyOf(renderer, scene, background) {
   if (!sky.target) {
@@ -965,7 +983,7 @@ function skyOf(renderer, scene, background) {
   }
   return sky.target.texture;
 }
-export const warpStats = { unseen: [], cut: 0, culled: 0, drawn: 0, triangles: 0, ms: {}, gather: {} };
+export const warpStats = { unseen: [], cut: 0, culled: 0, drawn: 0, triangles: 0, ms: {}, gather: {}, second: { drawings: 0, drawn: 0, shown: 0, triangles: 0, cull: 0, each: [] } };
 // What the glass can show this frame: the hall seen through each stretch of it in view from the
 // eye's mirror image there (the probes' fields, planned but not drawn), each widened a little.
 const fields = [];
@@ -985,14 +1003,166 @@ function seenThrough(eyeAt, viewOf, pixels) {
   return fields;
 }
 let focal = 1000;
-function canShow(object) {
+// A thing's bounds where it stands, into "ball": false when it has none.
+function ballOf(object) {
   const geometry = object.geometry;
-  if (!geometry) return true;
+  if (!geometry) return false;
   // Copies set by instance are bounded all together (three keeps their sphere on the object).
   const owner = object.isInstancedMesh || object.isBatchedMesh ? object : geometry;
   if (!owner.boundingSphere) owner.computeBoundingSphere();
-  if (!owner.boundingSphere) return true;
+  if (!owner.boundingSphere) return false;
   ball.copy(owner.boundingSphere).applyMatrix4(object.matrixWorld);
+  return true;
+}
+// What each of the pass's drawings can show, so that each draws only that. A drawing places a
+// point at a turning spot in its own stretch of glass (and WARP.overlap past it), and the drawing
+// of the spot left over at one where the way is longest. So a thing shows in a stretch only if
+// the turn changes sign for it there, and in the left-over drawing only if the turn falls through
+// nothing somewhere. Asked at spots along the glass in the window (laySeen), a thing by its bounds
+// in plan, which make the turn that much less sure at each spot. The answer is a set of bits:
+// 1 the stretch about the eye, 2 the stretch past it, 4 the stretch before it, 8 the spot left over.
+// Three things more are known of the glass at each spot. Only an arc hollow toward the hall has
+// a spot left over. An arc that bulges toward the hall (a corner of the gallery) shows the hall
+// squeezed as narrow as the arc is tight: a thing that would show narrower there than
+// MIRROR.warpLeast pixels is left out, as the pass leaves out what is too small to see. And the
+// eye's line of sight turned at a spot of a hollow arc runs on as a chord of it, never further
+// from the glass than the chord is deep ("reach"): what stands wholly further off has no turning
+// spot there, however wide its bounds, and only its middle is asked.
+const SEEN = 64;
+const seenAt = { n: 0, s: new Float32Array(SEEN), x: new Float32Array(SEEN), z: new Float32Array(SEEN), tx: new Float32Array(SEEN), tz: new Float32Array(SEEN), own: new Float32Array(SEEN), off: new Float32Array(SEEN), bulge: new Float32Array(SEEN), reach: new Float32Array(SEEN), hollow: new Uint8Array(SEEN), lo: [0, 0, 0], hi: [0, 0, 0], asked: 15 };
+const bends = new WeakMap();
+function laySeen(split, from) {
+  const line = state.line;
+  const a = from[0] * WARP.texel;
+  const b = from[1] * WARP.texel;
+  seenAt.lo = [split[0] - WARP.overlap, split[1] - WARP.overlap, -Infinity];
+  seenAt.hi = [split[1] + WARP.overlap, Infinity, split[0] + WARP.overlap];
+  seenAt.n = 0;
+  if (!(b > a)) return;
+  let pieces = bends.get(line);
+  if (!pieces) bends.set(line, pieces = (line.pieces ?? []).map((piece) => ({ from: piece.s0, to: piece.s0 + piece.long, r: piece.r ?? 0, hollow: hollow(piece), bulge: piece.r && !hollow(piece) ? piece.r : 0 })));
+  const n = Math.min(SEEN, Math.max(2, Math.ceil((b - a) / 1.5) + 1));
+  for (let k = 0; k < n; k += 1) {
+    const s = a + ((b - a) * k) / (n - 1);
+    const [x, z, nx, nz] = line.at(s);
+    if (nx * (eye.x - x) + nz * (eye.z - z) <= 0) continue;  // glass the eye is behind shows it nothing
+    const i = seenAt.n;
+    const away = Math.hypot(eye.x - x, eye.z - z) || 1;
+    const piece = pieces.find((each) => s >= each.from && s <= each.to);
+    seenAt.hollow[i] = piece?.hollow ? 1 : 0;
+    seenAt.bulge[i] = piece?.bulge ?? 0;
+    // The chord's depth, and a quarter more and a metre: the spots asked stand apart.
+    const square = (nx * (eye.x - x) + nz * (eye.z - z)) / away;
+    seenAt.reach[i] = piece?.hollow ? 1.25 * piece.r * (1 - Math.sqrt(Math.max(0, 1 - square * square))) + 1 : Infinity;
+    seenAt.off[i] = away;
+    seenAt.s[i] = s;
+    seenAt.x[i] = x;
+    seenAt.z[i] = z;
+    seenAt.tx[i] = nz;
+    seenAt.tz[i] = -nx;
+    seenAt.own[i] = (nz * (eye.x - x) - nx * (eye.z - z)) / away;
+    seenAt.n += 1;
+  }
+}
+// Bounds in plan, asked at every "step"th spot and the last. Between two spots asked the turn
+// changes sign if it is not above nothing at one and not below it at the other: the turning spot
+// lies between them, in every stretch that reaches there. "size": the radius of the whole thing
+// these bounds are part of, which is what must be wide enough to see in a bulging arc; "far":
+// metres from the glass's line to the nearest of the bounds.
+function seen(x, z, radius, step, size = radius, far = 0) {
+  const q = seenAt;
+  const last = q.n - 1;
+  let bits = 0;
+  let was = 0;
+  let wasAt = 0;
+  let above = false;
+  for (let i = 0; i <= last; i = i < last ? Math.min(last, i + step) : i + 1) {
+    const now = turnAt(i, x, z, radius, far);
+    if (now === 4) return 15;
+    if (!now) continue;
+    const away = turnAway;
+    if (((was & 1) && (now & 2)) || ((was & 2) && (now & 1))) {
+      // Between spots asked far apart: closed in on, to the two spots it lies between.
+      let a = wasAt;
+      let b = i;
+      let atA = was;
+      let atB = now;
+      while (b - a > 1) {
+        const m = (a + b) >> 1;
+        const mid = turnAt(m, x, z, radius, far);
+        if (!mid || mid === 4) break;
+        if (((atA & 1) && (mid & 2)) || ((atA & 2) && (mid & 1))) { b = m; atB = mid; } else if (((mid & 1) && (atB & 2)) || ((mid & 2) && (atB & 1))) { a = m; atA = mid; } else break;
+      }
+      const bulge = Math.max(q.bulge[a], q.bulge[b]);
+      if (!bulge || (size * bulge * focal) / (q.off[i] * away) >= MIRROR.warpLeast) {
+        for (let r = 0; r < 3; r += 1) if (q.s[b] >= q.lo[r] && q.s[a] <= q.hi[r]) bits |= 1 << r;
+      }
+    }
+    if (!q.hollow[i]) above = false;
+    else {
+      if (above && (now & 1)) bits |= 8;
+      if (now & 2) above = true;
+    }
+    if ((bits & q.asked) === q.asked) return bits;
+    was = now;
+    wasAt = i;
+  }
+  return bits;
+}
+// The turn for bounds in plan at the "i"th spot: 1 if it may be below nothing there, 2 if above,
+// 3 either; 0 when all of the thing is behind the glass there, 4 when it reaches the spot itself.
+let turnAway = 1;
+function turnAt(i, x, z, radius, far) {
+  const q = seenAt;
+  const dx = x - q.x[i];
+  const dz = z - q.z[i];
+  const away = Math.sqrt(dx * dx + dz * dz);
+  turnAway = away;
+  if (away <= radius) return 4;
+  if (q.tx[i] * dz - q.tz[i] * dx < -radius) return 0;
+  const g = q.own[i] + (q.tx[i] * dx + q.tz[i] * dz) / away;
+  const unsure = far > q.reach[i] ? 0 : radius / away + 0.03;
+  return (g <= unsure ? 1 : 0) | (g >= -unsure ? 2 : 0);
+}
+function seenOf(object) {
+  if (!ballOf(object)) return 15;
+  const depth = depthOf.line === state.line ? depthOf.at : null;
+  return seen(ball.center.x, ball.center.z, ball.radius, 1, ball.radius, depth ? Math.abs(depth(ball.center.x, ball.center.z)) - ball.radius : 0);
+}
+// The same for each mesh laid into a gathered one (gather.js lay keeps each one's stretch of it
+// and its bounds), into parts.seen. One far from the glass is asked at fewer spots: the turn
+// changes along the glass as slowly as the thing is far.
+function seenParts(parts, size) {
+  if (parts.line !== state.line) {
+    const depth = depthOf.line === state.line ? depthOf.at : null;
+    parts.step = new Uint8Array(parts.n);
+    parts.seen = new Uint8Array(parts.n);
+    parts.far = new Float32Array(parts.n);
+    for (let i = 0; i < parts.n; i += 1) {
+      const far = depth ? Math.abs(depth(parts.ball[i * 3], parts.ball[i * 3 + 1])) - parts.ball[i * 3 + 2] : 0;
+      parts.far[i] = far;
+      parts.step[i] = Math.max(1, Math.min(8, Math.floor(far / 6)));
+    }
+    parts.line = state.line;
+  }
+  for (let i = 0; i < parts.n; i += 1) parts.seen[i] = seen(parts.ball[i * 3], parts.ball[i * 3 + 1], parts.ball[i * 3 + 2], parts.step[i], size, parts.far[i]);
+}
+// Of a gathered mesh, the stretches a drawing ("bit") can show: null when all of it; else the
+// runs to draw, as groups for three, none of them when nothing of it shows.
+function runsOf(parts, bit) {
+  const runs = [];
+  let open = null;
+  let kept = 0;
+  for (let i = 0; i < parts.n; i += 1) {
+    if (!(parts.seen[i] & bit)) { open = null; continue; }
+    kept += 1;
+    if (open && open.start + open.count === parts.start[i]) open.count += parts.count[i];
+    else runs.push(open = { start: parts.start[i], count: parts.count[i], materialIndex: 0 });
+  }
+  return kept === parts.n ? null : runs;
+}
+function canShow(object) {
+  if (!ballOf(object)) return true;
   // The glass shows nothing larger than half again its size seen straight (the way round is
   // never shorter than the straight one; the hollow glass enlarges at most so much near the eye).
   if (!object.isPoints && (1.5 * ball.radius * focal) / Math.max(0.1, ball.center.distanceTo(eye)) < MIRROR.warpLeast) return false;
@@ -1027,6 +1197,12 @@ function clearOf(material) {
 export const gather = createGather({ cutOf: (object) => cutOf(object), hook: hookMaterial, own: ownShader });
 const gone = [];
 const clad = [];
+const drawnAlone = [];     // what the pass draws by itself, and
+const drawnGathered = [];  // the gathered meshes it draws: asked again for each further drawing
+const held = [];
+const aloneSeen = [];      // what each of drawnAlone can show in (seen's bits)
+const none = [];
+const inPart = [];         // gathered meshes drawn in part in a drawing: [mesh, its material, its groups]
 let culled = 0;
 // A thing the pass draws by itself: left out if the glass cannot show it or it cannot be moved,
 // its faces cut finer if they need it.
@@ -1034,9 +1210,11 @@ function loose(object) {
   const material = object.material;
   if (MIRROR.warpCull && (object.isMesh || object.isLine || object.isPoints || object.isSprite) && !object.children.length && !canShow(object)) { unseen.push(object); culled += 1; if (object.frustumCulled) turned.push(object); return; }
   if (material) {
+    const left = unseen.length;
     if (Array.isArray(material)) { for (const each of material) if (!hookMaterial(each)) { unseen.push(object); break; } }
     else if (!hookMaterial(material)) unseen.push(object);
     else if (MIRROR.warpClear && material.transmission > 0 && object.isMesh) { clad.push([object, material]); object.material = clearOf(material); }
+    if (unseen.length === left) drawnAlone.push(object);
   }
   if (object.frustumCulled) turned.push(object);
   if (object.isMesh && !object.isSkinnedMesh && !object.isBatchedMesh && object.geometry) {
@@ -1057,13 +1235,16 @@ function walk(object, root, order) {
   const children = object.children;
   for (let i = 0, n = children.length; i < n; i += 1) walk(children[i], root, order);
 }
-const showGathered = (mesh) => !MIRROR.warpCull || canShow(mesh);
+const showGathered = (mesh) => {
+  if (MIRROR.warpCull && !canShow(mesh)) return false;
+  drawnGathered.push(mesh);
+  return true;
+};
 function drawWarp(renderer, scene, camera, from) {
   const warp = state.warp;
   const u = warpUniforms;
   u.uMirrorLine.value = warp.line.texture;
   u.uMirrorWin.value.set(from[0], from[1], warp.line.count, MIRROR.warpFull ? 1 : 0);
-  drawMap(renderer, eye);
   const outer = state.materials.outer.uniforms;
   turned.length = 0;
   unseen.length = 0;
@@ -1081,6 +1262,14 @@ function drawWarp(renderer, scene, camera, from) {
   culled = 0;
   gone.length = 0;
   clad.length = 0;
+  drawnAlone.length = 0;
+  drawnGathered.length = 0;
+  // Every part of the hall where it stands now, before any is cut or asked what the glass shows
+  // of it: three sets each part's place only as it draws, and a part first met here in the frame
+  // it was added (the hall's floor, when the fleet is laid) would be cut for the wrong place.
+  const autoUpdate = scene.matrixWorldAutoUpdate;
+  if (autoUpdate) scene.updateMatrixWorld();
+  scene.matrixWorldAutoUpdate = false;
   gather.begin(solid);                              // the holograms' solid materials are changed one by one below: each keeps its own draw
   walk(scene, GATHER.on ? gather.rootOf(scene) : null, 0);
   gather.settle(showGathered, loose, gone);
@@ -1110,7 +1299,7 @@ function drawWarp(renderer, scene, camera, from) {
   renderer.setClearColor(0x000000, 0);
   const rendererState = renderer.state;
   const setMaterial = rendererState.setMaterial;
-  rendererState.setMaterial = (material, frontFaceCW) => setMaterial(material, !frontFaceCW);
+  const turnedOver = (material, frontFaceCW) => setMaterial(material, !frontFaceCW);
   u.uMirrorOn.value = MIRROR.warpLoose ? 2 : 1;
   outer.uSelf.value = 1;
   const keep = outer.uWarp.value;
@@ -1118,14 +1307,122 @@ function drawWarp(renderer, scene, camera, from) {
   const [x0, y0, x1, y1] = state.glassRect;
   warp.target.scissor.set(x0, y0, x1 - x0, y1 - y0);
   warp.target.scissorTest = true;
+  const autoClear = renderer.autoClear;
+  renderer.autoClear = false;
+  const t3 = performance.now();
+  // The drawings, all into the one picture with its one depth (each point's depth is the length
+  // of its whole way, so of two things on one line of sight the nearer shows whichever drawing
+  // placed it). Where a stretch of glass past the one about the eye is in view (splitSpots): the
+  // turning spot left over, then the one in each such stretch, then the one in the stretch about
+  // the eye, each drawn only of what it can show (laySeen). What is drawn further along a line of
+  // sight is drawn first, so what is see-through lies over it. Where the path is longest the
+  // picture is turned round once more: its faces are not turned over.
+  const split = MIRROR.second ? splitSpots(state.line, eye.x, eye.z) : [-1e9, 1e9];
+  let ends = split.map((s) => (Math.abs(s) < 1e8 ? s / WARP.texel : s));
+  const drawings = [];
+  if (MIRROR.second && state.glassSeen) {
+    const sides = [];
+    if (split[1] < state.glassSeen[1]) sides.push(1);
+    if (split[0] > state.glassSeen[0]) sides.push(2);
+    if (sides.length) drawings.push({ pick: 3, side: sides[0], turned: false });
+    for (const side of sides) drawings.push({ pick: side, side, turned: true });
+  }
+  drawings.push({ pick: 0, side: 0, turned: true });
+  // With no glass past the stretch about the eye in view there is one drawing, and it is made as
+  // it ever was, the glass not parted: what it would leave to the others is out of view.
+  const parted = drawings.length > 1;
+  if (!parted) ends = [PICK_NONE[0], PICK_NONE[1]];
+  // What each drawing can show of all the pass draws, asked once for them all.
+  const culling = parted && MIRROR.warpCull;
+  const t30 = performance.now();
+  if (culling) {
+    laySeen(split, from);
+    // The drawings of this pass: no more is asked of a thing once all of them show it.
+    seenAt.asked = drawings.reduce((bits, drawing) => bits | [1, 2, 4, 8][drawing.pick], 0);
+    aloneSeen.length = 0;
+    for (const object of drawnAlone) aloneSeen.push(object.visible ? seenOf(object) : 0);
+    for (const mesh of drawnGathered) {
+      if (!mesh.visible) continue;
+      const parts = mesh.geometry.userData.parts;
+      if (parts) seenParts(parts, ballOf(mesh) ? ball.radius : Infinity);
+      else mesh.userData.seen = seenOf(mesh);
+    }
+  }
+  const asked = performance.now() - t30;
+  // Each drawing's map of where a point lands, all before the picture is begun: the picture is
+  // multisampled, and leaving it between drawings would have it resolved and taken up again each time.
+  drawings.forEach((drawing, slot) => {
+    u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
+    drawing.map = drawMap(renderer, eye, slot);
+  });
   renderer.setRenderTarget(warp.target);
   renderer.clear();
-  const t3 = performance.now();
-  renderer.render(scene, camera);
-  const t4 = performance.now();
-  warpStats.ms = { plan: +(t1 - t0).toFixed(2), walk: +(t2 - t1).toFixed(2), setup: +(t3 - t2).toFixed(2), render: +(t4 - t3).toFixed(2) };
-  warpStats.drawn = renderer.info.render.calls;
-  warpStats.triangles = renderer.info.render.triangles;
+  // three resolves a multisampled picture as each drawing ends and then tells the GL its samples
+  // need not be kept; the next drawing here goes on from them, so until the last they are kept.
+  const gl = drawings.length > 1 ? renderer.getContext?.() : null;
+  if (gl?.invalidateFramebuffer) gl.invalidateFramebuffer = () => {};
+  const timed = MIRROR.secondTimed ? renderer.getContext?.() : null;
+  if (timed) timed.finish();
+  const second = { drawings: drawings.length - 1, drawn: 0, shown: 0, triangles: 0, cull: asked, each: [] };
+  const info = renderer.info;
+  let drawn = 0;
+  let triangles = 0;
+  let t4 = performance.now();
+  const t35 = t4;
+  for (const drawing of drawings) {
+    if (MIRROR.secondOnly !== null && drawing.pick !== MIRROR.secondOnly && !(MIRROR.secondOnly === 1 && drawing.pick === 2)) continue;
+    const began = performance.now();
+    u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
+    u.uMirrorMap.value = drawing.map;
+    rendererState.setMaterial = drawing.turned ? turnedOver : setMaterial;
+    held.length = 0;
+    inPart.length = 0;
+    if (culling) {
+      // Only what this drawing can show: a thing drawn by itself whole or not at all, a gathered
+      // mesh by the stretches of it that can.
+      const bit = [1, 2, 4, 8][drawing.pick];
+      drawnAlone.forEach((object, i) => {
+        if (!object.visible) return;
+        if (aloneSeen[i] & bit) { if (drawing.pick) second.shown += 1; return; }
+        object.visible = false;
+        held.push(object);
+      });
+      for (const mesh of drawnGathered) {
+        if (!mesh.visible) continue;
+        const parts = mesh.geometry.userData.parts;
+        const runs = parts ? runsOf(parts, bit) : (mesh.userData.seen & bit) ? null : none;
+        if (runs && !runs.length) { mesh.visible = false; held.push(mesh); continue; }
+        if (drawing.pick) second.shown += 1;
+        if (!runs) continue;
+        inPart.push([mesh, mesh.material, mesh.geometry.groups]);
+        mesh.geometry.groups = runs;
+        mesh.material = [mesh.material];
+      }
+      second.cull += performance.now() - began;
+    }
+    if (gl?.invalidateFramebuffer && drawing === drawings[drawings.length - 1]) delete gl.invalidateFramebuffer;
+    // Counted for this drawing alone, whether three counts by the drawing or by the frame (main.js).
+    const calls = info.autoReset ? 0 : info.render.calls;
+    const faces = info.autoReset ? 0 : info.render.triangles;
+    renderer.render(scene, camera);
+    for (const object of held) object.visible = true;
+    for (const [mesh, material, groups] of inPart) { mesh.material = material; mesh.geometry.groups = groups; }
+    if (timed) timed.finish();
+    const mine = { pick: drawing.pick, side: drawing.side, drawn: info.render.calls - calls, triangles: info.render.triangles - faces, ms: +(performance.now() - began).toFixed(2) };
+    drawn += mine.drawn;
+    triangles += mine.triangles;
+    second.each.push(mine);
+    if (drawing.side) { second.drawn += mine.drawn; second.triangles += mine.triangles; t4 = performance.now(); }
+  }
+  if (gl && Object.hasOwn(gl, 'invalidateFramebuffer')) delete gl.invalidateFramebuffer;
+  second.cull = +second.cull.toFixed(2);
+  scene.matrixWorldAutoUpdate = autoUpdate;
+  renderer.autoClear = autoClear;
+  const t5 = performance.now();
+  warpStats.ms = { plan: +(t1 - t0).toFixed(2), walk: +(t2 - t1).toFixed(2), setup: +(t3 - t2).toFixed(2), maps: +(t35 - t3).toFixed(2), render: +(t5 - t3).toFixed(2), second: +(t4 - t35).toFixed(2) };
+  warpStats.drawn = drawn;
+  warpStats.triangles = triangles;
+  warpStats.second = second;
   for (const unit of units) unit.draw?.(renderer, camera);
   outer.uWarp.value = warp.target.texture ?? keep;
   outer.uWarpView.value.copy(view);
@@ -1181,8 +1478,10 @@ function tickWarp(renderer, scene, camera) {
   warp.frames = (warp.frames ?? 0) + 1;
   const still = seenView.equals(view) && !state.stirred;
   // Drawn when due: every warpEvery frames while anything changes, every warpIdle while all is
-  // still (droids walk, holograms turn), and at once when there is none yet.
-  if (warp.fresh && warp.frames < (still ? MIRROR.warpIdle : MIRROR.warpEvery)) return false;
+  // still (droids walk, holograms turn), and at once when there is none yet; secondPace times as
+  // seldom while the last pass drew the hall more than once.
+  const pace = MIRROR.second && warpStats.second.drawings > 0 ? MIRROR.secondPace : 1;
+  if (warp.fresh && warp.frames < Math.round((still ? MIRROR.warpIdle : MIRROR.warpEvery) * pace)) return false;
   const from = inView(eye, view);
   state.stirred = false;
   seenView.copy(view);

@@ -415,3 +415,30 @@ test('materials the pass changes one by one keep a draw each; everything let go 
   assert.equal(passes(G.GATHER.steady + 1).shown.length, 1);
   assert.ok(gather.stats.builds > builds);
 });
+
+test('a laid mesh tells each mesh\'s own stretch of it and its bounds in plan, so a drawing can draw some of them', () => {
+  const a = new THREE.BoxGeometry(1, 1, 1);
+  const b = new THREE.BoxGeometry(2, 2, 2);
+  const made = G.lay([
+    [a, new THREE.Matrix4().makeTranslation(10, 0, -4), null],
+    [b, new THREE.Matrix4().makeTranslation(-30, 5, 7).multiply(new THREE.Matrix4().makeScale(3, 3, 3)), null],
+  ], new THREE.Vector3(1, 2, 3));
+  const parts = made.userData.parts;
+  assert.equal(parts.n, 2);
+  assert.deepEqual(Array.from(parts.start), [0, a.index.count]);
+  assert.deepEqual(Array.from(parts.count), [a.index.count, b.index.count]);
+  assert.equal(parts.start[1] + parts.count[1], made.index.count, 'the stretches do not cover the mesh');
+  // Where each stands in the world (not about the laid mesh's own place), its radius with its scale.
+  near(parts.ball[0], 10, 1e-6, 'the first one\'s x');
+  near(parts.ball[1], -4, 1e-6, 'the first one\'s z');
+  near(parts.ball[2], Math.sqrt(3) / 2, 1e-6, 'the first one\'s radius');
+  near(parts.ball[3], -30, 1e-6, 'the second one\'s x');
+  near(parts.ball[4], 7, 1e-6, 'the second one\'s z');
+  near(parts.ball[5], 3 * Math.sqrt(3), 1e-5, 'the second one\'s radius');
+  // Each stretch's corners are that mesh's own.
+  const position = made.attributes.position;
+  for (let i = parts.start[1]; i < parts.start[1] + parts.count[1]; i += 1) {
+    const x = position.getX(made.index.getX(i)) + 1;
+    assert.ok(x < -26.9 && x > -33.1, 'a corner of the first mesh in the second one\'s stretch: x ' + x);
+  }
+});
