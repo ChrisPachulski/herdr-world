@@ -301,16 +301,25 @@ export const BLEND = 2.5;                           // metres in from a doorway 
 // Where the feet may go on the porch of a ship walked into, coming from a floor at height
 // `from`: { y, zone } or null. Round a hull that is a box with its doorway in the front
 // (porch.body) the feet keep out of the box but for the doorway's own width, up to 0.6 m in, while
-// `pass` says the doors are open far enough to go through. Round any other hull they go a step at
-// a time over the porch's floor, told how far `open` the doors are, clear of its blocks; `side`
-// is the floor a side way in gives there in place of the porch's (undefined where it gives none).
+// `pass` says the doors are open far enough to go through. Where the room's floor inside is
+// narrower than that (porch.body.sill, half its width at the sill in the hull's metres), the way up
+// to the doorway narrows from the doorway's width, where the box's footprint begins, to the floor's
+// at the sill: feet that come at the doorway to one side of it slide in to where the floor inside
+// is, and none are let onto the sill where they could not step off it. Round any other hull they
+// go a step at a time over the porch's floor, told how far `open` the doors are, clear of its
+// blocks; `side` is the floor a side way in gives there in place of the porch's (undefined where
+// it gives none).
 export function porchAt(plan, x, z, from, pass = true, open = 1, side = undefined) {
   const { porch } = plan;
   if (porch.body) {
     const { half, ship } = plan.threshold;
     const body = porch.body.half;
     const inBox = Math.abs(x) < body[0] + 0.3 && Math.abs(z) < body[1] + 0.3;
-    if (inBox && !(pass && Math.abs(x - ship[0]) < half - 0.25 && z > ship[2] - 0.6)) return null;
+    const wide = half - 0.25;
+    const sill = Math.min(wide, porch.body.sill ?? wide);
+    const mouth = body[1] + 0.3 - ship[2];
+    const through = sill + (wide - sill) * Math.min(1, Math.max(0, (z - ship[2]) / mouth));
+    if (inBox && !(pass && Math.abs(x - ship[0]) < through && z > ship[2] - 0.6)) return null;
     return { y: porch.floor(x, z), zone: null };
   }
   const y = side === undefined ? porch.floor(x, z, open) : side;
