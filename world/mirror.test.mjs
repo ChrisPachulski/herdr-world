@@ -22,6 +22,7 @@ const pen = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen }) };
 const { THREE } = await import('../storyboard/rig.js');
 const M = await import('./mirror.js');
+const W = await import('./warp.js');
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not within ${tol} of ${b}`);
@@ -578,6 +579,14 @@ test('while a probe is drawn the holograms\' solid parts write depth, their glow
   drawnBy.forEach((d, k) => assert.equal(d.camera, seen[k].camera, 'the owner\'s unit was drawn with another camera than the probe\'s'));
 }));
 
+// Gathering held off (each mesh drawn by itself, so whether it is drawn is its own to read), and put back.
+const { GATHER } = await import('./gather.js');
+function GATHER_ON() {
+  const on = GATHER.on;
+  GATHER.on = false;
+  return { back() { GATHER.on = on; } };
+}
+
 // A renderer for the warp pass: what is drawn where, and the state it is left in.
 function warpRenderer(onRender = () => {}) {
   let target = null;
@@ -741,6 +750,143 @@ test('the pass draws the hall\'s still meshes gathered and a hull of glass clear
   } finally {
     Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, warpCull: kept.cull, warpClear: kept.clear });
     GATHER.on = kept.on;
+    M.gather.clear();
+  }
+});
+
+test('seen along the hollow glass from close by, the pass draws the hall three times into its one picture: the turned picture and the far stretch\'s first, of what can show there alone, then all of it; and once as before otherwise', () => {
+  // The glass as one hollow arc (bays.js glassLine gives its pieces): parted for an eye near it.
+  const hollow = { ...line, pieces: [{ s0: 0, long: line.length, r: R, at: line.at }] };
+  const materials = M.mirrorMaterials(null);
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(3, 3.4), materials.outer);
+  const scene = new THREE.Scene();
+  scene.add(sheet);
+  M.mirrorGlass({ meshes: [sheet], line: hollow, top: TOP, hide: [] });
+  M.mirrorHolograms(() => []);
+  M.gather.clear();
+  const at = (a, r, y) => V(r * Math.sin(a), y, r * Math.cos(a));
+  // One crate out in the hall, one by the wall 30 m along it from the eye.
+  const out = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+  out.position.copy(at(Math.PI + 0.3, 20, 1));
+  const along = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  along.position.copy(at(Math.PI + 0.75, R - 1, 0.5));
+  scene.add(out, along);
+  scene.updateMatrixWorld(true);
+  const passes = [];
+  const { renderer, setMaterial } = warpRenderer((drawn, camera, target) => {
+    if (drawn !== scene) return;
+    const pick = W.warpUniforms.uMirrorPick.value;
+    passes.push({ pick: pick.toArray(), out: out.visible, along: along.visible, turned: renderer.state.setMaterial !== setMaterial, target, clear: renderer.autoClear, on: W.warpUniforms.uMirrorOn.value });
+  });
+  renderer.autoClear = true;
+  const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, second: M.MIRROR.second, least: M.MIRROR.warpLeast, pace: M.MIRROR.secondPace };
+  Object.assign(M.MIRROR, { warp: true, warpIdle: 1, warpEvery: 1, second: true, warpLeast: 0, secondPace: 1 });
+  const gather = GATHER_ON();
+  try {
+    // 2 m from the wall, looking along it: the glass past the parting is in view.
+    const eyeAt = at(Math.PI, R - 2, 2.3);
+    const camera = owner(eyeAt, at(Math.PI + 0.8, R, 2.5));
+    const split = W.splitSpots(hollow, eyeAt.x, eyeAt.z);
+    const foot = R * (Math.PI - a0);
+    const open = R * Math.acos((R - 2) / R);
+    near(split[0], foot - open, 1e-6, 'the parting before the eye');
+    near(split[1], foot + open, 1e-6, 'the parting past the eye');
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true), 'no picture');
+    assert.equal(passes.length, 3, 'drawings of the hall');
+    const [turnedPicture, far, all] = passes;
+    assert.deepEqual(passes.map((pass) => pass.pick[2]), [3, 1, 0], 'which turning spot each drawing places a point at');
+    for (const pass of passes) {
+      near(pass.pick[0], split[0] / W.WARP.texel, 1e-2, 'the parting, in texels');
+      near(pass.pick[1], split[1] / W.WARP.texel, 1e-2, 'the parting, in texels');
+      assert.equal(pass.pick[3], 1);
+      assert.equal(pass.target, passes[0].target, 'the drawings went into different pictures');
+      assert.equal(pass.clear, false, 'a drawing cleared the ones before it');
+      assert.equal(pass.on, 1);
+    }
+    // Where the path is longest the picture is turned round once more: faces as they are.
+    assert.deepEqual(passes.map((pass) => pass.turned), [false, true, true]);
+    // Only what can turn past the parting is drawn there: the crate by the wall, not the one out in the hall.
+    assert.deepEqual([turnedPicture.along, far.along, all.along], [true, true, true], 'the crate by the wall');
+    assert.deepEqual([turnedPicture.out, far.out, all.out], [false, false, true], 'the crate out in the hall');
+    assert.deepEqual(M.warpStats.second.drawings, 2);
+    // Put back as it was.
+    assert.ok(out.visible && along.visible);
+    assert.equal(renderer.autoClear, true);
+    assert.equal(renderer.state.setMaterial, setMaterial);
+    assert.equal(scene.matrixWorldAutoUpdate, true);
+    assert.equal(W.warpUniforms.uMirrorOn.value, 0);
+    // Such a pass costs about twice one drawing: it is drawn half again as seldom, every third
+    // frame while the eye moves and not every second.
+    Object.assign(M.MIRROR, { warpEvery: 2, secondPace: 1.5 });
+    assert.deepEqual([1, 2, 3].map(() => M.tickMirror(renderer, scene, camera, 0, true)), [false, false, true], 'the pace of a pass with further drawings');
+    Object.assign(M.MIRROR, { warpEvery: 1, secondPace: 1 });
+    // Looking straight at the wall from the same place: the glass past the parting is out of view.
+    passes.length = 0;
+    const straight = owner(eyeAt, at(Math.PI, R, 2.5));
+    assert.ok(M.tickMirror(renderer, scene, straight, 0, true));
+    // One drawing, made as it ever was: the glass not parted.
+    assert.deepEqual(passes.map((pass) => pass.pick), [[-1e9, 1e9, 0, 0]]);
+    assert.equal(M.warpStats.second.drawings, 0);
+    // As before, to compare: one drawing, each point at its shortest way, the glass not parted.
+    passes.length = 0;
+    M.MIRROR.second = false;
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
+    assert.deepEqual(passes.map((pass) => pass.pick), [[-1e9, 1e9, 0, 0]]);
+    assert.deepEqual(passes.map((pass) => pass.turned), [true]);
+  } finally {
+    Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, second: kept.second, warpLeast: kept.least, secondPace: kept.pace });
+    gather.back();
+    M.gather.clear();
+  }
+});
+
+test('a mesh first met in the frame it was added is cut where it stands: its faces across the glass\'s line cut along it', () => {
+  const hollow = { ...line, pieces: [{ s0: 0, long: line.length, r: R, at: line.at }] };
+  const materials = M.mirrorMaterials(null);
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(3, 3.4), materials.outer);
+  const scene = new THREE.Scene();
+  scene.add(sheet);
+  M.mirrorGlass({ meshes: [sheet], line: hollow, top: TOP, hide: [] });
+  M.mirrorHolograms(() => []);
+  // The hall's floor as it is made: a disc lying in its own plane, turned flat and moved under the
+  // hall, reaching out past the glass. Its place in the world has not been worked out yet.
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 12, 24), new THREE.MeshStandardMaterial());
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  const drawn = [];
+  const { renderer } = warpRenderer((seen) => { if (seen === scene) drawn.push(floor.geometry); });
+  const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, cull: M.MIRROR.warpCull };
+  Object.assign(M.MIRROR, { warp: true, warpIdle: 1, warpEvery: 1, warpCull: false });
+  const gather = GATHER_ON();
+  try {
+    const camera = owner(V(0, 2.3, -(R - 6)), V(0, 2.5, -R));
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true), 'no picture');
+    const cut = drawn[drawn.length - 1];
+    assert.notEqual(cut, floor.geometry, 'the floor was drawn uncut');
+    const depth = W.lineDepth(hollow);
+    const position = cut.attributes.position;
+    const index = cut.index;
+    let across = 0;
+    let longest = 0;
+    let nearGlass = 0;
+    const corner = (i) => new THREE.Vector3().fromBufferAttribute(position, index.getX(i)).applyMatrix4(floor.matrixWorld);
+    for (let i = 0; i + 2 < index.count; i += 3) {
+      const face = [corner(i), corner(i + 1), corner(i + 2)];
+      // Only before the glass the eye faces: past the line's ends there is no glass to cut along.
+      if (face.some((p) => p.z > -20)) continue;
+      const depths = face.map((p) => depth(p.x, p.z));
+      if (Math.min(...depths) < -0.05 && Math.max(...depths) > 0.05) across += 1;
+      longest = Math.max(longest, face[0].distanceTo(face[1]), face[1].distanceTo(face[2]), face[2].distanceTo(face[0]));
+      // By the glass: in bands along it, each short toward it.
+      if (Math.min(...depths) > 0 && Math.max(...depths) < 0.6) { nearGlass += 1; assert.ok(Math.max(...depths) - Math.min(...depths) < 0.4, 'a face by the glass ' + (Math.max(...depths) - Math.min(...depths)) + ' m deep'); }
+    }
+    assert.equal(across, 0, 'faces left across the glass\'s line');
+    assert.ok(longest <= 2.5 + 1e-6, 'a face ' + longest + ' m long');
+    assert.ok(nearGlass > 50, 'no faces by the glass: ' + nearGlass);
+    assert.equal(scene.matrixWorldAutoUpdate, true);
+  } finally {
+    Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, warpCull: kept.cull });
+    gather.back();
     M.gather.clear();
   }
 });
