@@ -40,8 +40,9 @@ const POINTER = new Set(['ramp-control', 'smuggling-aft', 'smuggling-fore', 'tur
 
 export default async ({ page, wait, shot, press, point, where, evalIn }) => {
   // A Falcon to board: the bridge's, or one berthed in this page only.
-  await page.waitForFunction(() => !!window.herdrWorld?.sorties, null, { timeout: 60000 });
-  await wait(1500);
+  // The fleet as the bridge first sent it whole (the rig's pin marks that message), not a set wait.
+  await page.waitForFunction(() => window.__rigPin?.at !== null, null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.herdrWorld?.sorties?.list().length > 0, null, { timeout: 5000 }).catch(() => {});
   if (!(await evalIn(() => window.herdrWorld.sorties.list().some((s) => s.id === 'falcon')))) {
     await berth(page, 'falcon');
     await page.reload({ waitUntil: 'load' });

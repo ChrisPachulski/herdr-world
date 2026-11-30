@@ -42,9 +42,9 @@ export default async ({ page, wait, shot }) => {
   page.setDefaultTimeout(5000);                     // every long wait here names its own
   await page.waitForFunction(() => window.herdrWorld?.fleet?.plan?.()?.terrace, null, { timeout: 90000 });
   await page.waitForFunction(() => window.herdrWorld.sorties.list().some((s) => s.state === 'docked'), null, { timeout: 120000 });
-  await wait(3000);
+  await wait(1200);                                 // main.js compiles the hangar a second after the ships stand
   await page.click('#enter-go').catch(() => {});
-  await wait(800);
+  await wait(300);
   // Each bay's door stands in the glass: the way is laid in the bay's own frame (u along the glass,
   // v in through the door), as the BAYS walk's is, on the line before the door, which is kept clear.
   const ROUTE = [['far', 0, -12, true], ['near', 0, -3.2, true], ['out', 0, -9, true]];
