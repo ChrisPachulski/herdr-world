@@ -476,33 +476,39 @@ function stairs(scene, mats, step) {
   const z0 = WELL.foot;
   const z1 = WELL.head;
   const deep = 0.3;                                 // how far the well's walls reach below the pit floor
-  const count = Math.round((PIT - UNDER) / 0.2);
+  const count = Math.round((PIT - UNDER) / WELL.rise);
+  const rise = (PIT - UNDER) / count;
   const run = (z1 - z0) / count;
+  const slope = (z) => UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER);  // the stair's line, through the middle of every tread
   const pile = stack(well);
   // The head of the well: a plate from the top step out under the grating's lip, which the feet walk on.
   pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run * 0.5 + 0.13), [0, PIT - 0.035, z1 + 0.065 - run * 0.25]);
   for (let i = 0; i < count - 1; i += 1) {
-    const y = PIT - 0.2 * (i + 1);
+    const y = PIT - rise * (i + 1);
     const z = z1 - (i + 1) * run;
     pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run + 0.03), [0, y - 0.025, z]);
-    pile.put(mats.iron, new THREE.BoxGeometry(2 * WELL.step, 0.2, 0.02), [0, y + 0.1, z + run / 2]);
+    pile.put(mats.iron, new THREE.BoxGeometry(2 * WELL.step, rise, 0.02), [0, y + rise / 2, z + run / 2]);
     pile.put(mats.brass, new THREE.BoxGeometry(2 * WELL.step, 0.03, 0.04), [0, y + 0.01, z + run / 2 - 0.02]);
   }
   const fall = -Math.atan2(PIT - UNDER, z1 - z0);
   const length = Math.hypot(PIT - UNDER, z1 - z0);
-  // The stringers either side, the handrails over them on their balusters, and iron legs under them.
+  // The stringers either side, the handrails over them on their balusters from the newel posts up,
+  // and iron legs under them. Below the newels the stair's foot is open to either side (plan.js WELL).
+  const newel = WELL.newel;
+  const held = Math.hypot(PIT - slope(newel), z1 - newel);
   for (const sx of [-WELL.stringer, WELL.stringer]) {
     pile.put(mats.iron, new THREE.BoxGeometry(0.05, 0.3, length), [sx, (PIT + UNDER) / 2 - 0.15, (z0 + z1) / 2], [fall, 0, 0]);
-    pile.put(mats.brass, new THREE.CylinderGeometry(0.025, 0.025, length, 6).rotateX(Math.PI / 2), [sx, (PIT + UNDER) / 2 + 0.95, (z0 + z1) / 2], [fall, 0, 0]);
-    for (const z of [z0 + 0.9, z0 + 1.9]) {
+    pile.put(mats.brass, new THREE.CylinderGeometry(0.025, 0.025, held, 6).rotateX(Math.PI / 2), [sx, slope((newel + z1) / 2) + 0.95, (newel + z1) / 2], [fall, 0, 0]);
+    pile.bar(mats.brass, [sx, slope(newel), newel], [sx, slope(newel) + 1.0, newel], 0.03);
+    pile.put(mats.brass, new THREE.SphereGeometry(0.045, 8, 6), [sx, slope(newel) + 1.02, newel]);
+    for (const z of [z0 + (z1 - z0) * 0.34, z0 + (z1 - z0) * 0.72]) {
       const top = UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER) - 0.32;
       pile.put(mats.iron, new THREE.BoxGeometry(0.07, top - UNDER, 0.07), [sx, (top + UNDER) / 2, z]);
       pile.put(mats.iron, new THREE.BoxGeometry(0.16, 0.03, 0.16), [sx, UNDER + 0.015, z]);
     }
-    for (let k = 0; k <= 4; k += 1) {
-      const z = z0 + 0.15 + k * ((z1 - z0 - 0.3) / 4);
-      const y = UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER);
-      pile.bar(mats.brass, [sx, y, z], [sx, y + 0.95, z], 0.018);
+    for (let k = 1; k <= 4; k += 1) {
+      const z = newel + k * ((z1 - 0.15 - newel) / 4);
+      pile.bar(mats.brass, [sx, slope(z), z], [sx, slope(z) + 0.95, z], 0.018);
     }
   }
   // The well's mouth, lit warm from the level below, its outer faces dark.

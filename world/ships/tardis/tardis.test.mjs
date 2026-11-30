@@ -632,6 +632,31 @@ test('walk from the platform down both TARDIS stairs and back up to the platform
   ]);
 });
 
+// The floor under the grating is walked from the foot of its stair, round the stair's foot either
+// side between it and the cage's roots, to the workbench, the hammock and the tool chest by the far
+// wall, and to nearly all the rest of it.
+test('from the foot of the stair under the grating the floor down there can be walked to the workbench, the hammock and the tools', async () => {
+  const { reachable } = await import('../../floorplan.js');
+  const under = PLAN.areas.find((area) => area.id === 'under');
+  const walked = reachable(PLAN, under.anchors.foot.at, 0.1);
+  for (const name of ['workbench', 'hammock', 'tools']) {
+    const [x, y, z] = under.anchors[name].at;
+    assert.ok(standAt(PLAN, x, z, y, true), `there is floor to stand on at the ${name}`);
+    assert.ok(walked.reached(x, y, z), `the ${name} is walked to from the stair's foot`);
+  }
+  let floor = 0;
+  let reached = 0;
+  for (let x = -7; x <= 7; x += 0.2) {
+    for (let z = -7; z <= 7; z += 0.2) {
+      const stand = standAt(PLAN, x, z, UNDER, true);
+      if (!stand || stand.area !== 'under' || Math.abs(stand.y - UNDER) > 0.01) continue;
+      floor += 1;
+      if (walked.reached(x, UNDER, z)) reached += 1;
+    }
+  }
+  assert.ok(reached >= 0.95 * floor, `${reached} of the floor's ${floor} spots are walked to`);
+});
+
 test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
   walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.at[1] + 3.7], [POOL.at[0] - 4.3, -2.441, POOL.at[1] + 1]]);
 });

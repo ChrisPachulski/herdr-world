@@ -120,15 +120,22 @@ export const ladderAt = (r, y) => [r * Math.sin(LADDER.a), y, r * Math.cos(LADDE
 
 // The stairs under the grating: a well in the pit floor along STAIR, its head in the pit at
 // r = WELL.head, running in under the platform's edge to its foot at r = WELL.foot on the floor
-// below, by the roots under the console.
+// below, by the roots under the console. The stair is as steep as a body going down it allows:
+// the nosing of a tread rises half a riser over the line of the stair, and no tread may stand
+// within the body's reach of the walker higher than its 50 cm from the feet (tardis.test.mjs).
+// Its foot is open to either side: the handrails start at their newel posts only where the treads
+// stand 0.4 m over the floor, so the floor runs on round the stair's foot between it and the roots,
+// out to the rest of the floor down there.
 export const UNDER = -4.0;                          // the floor beneath the console room
 // `half` is half the opening in the pit's floor, as wide as the struts either side of its head
 // allow; the treads run `step` either side of the stair's middle on stringers `stringer` out,
 // which carry the handrails; the rail round the well's mouth stands `rail` out and the shaft's
-// walls `wall` out (deck.js, under.js).
+// walls `wall` out (deck.js, under.js). `rise` is each riser's height and `newel` how far out
+// from the middle the handrails start.
 export const WELL = (() => {
-  const half = 1.05;
-  return { head: 4.95, foot: 2.3, half, step: half - 0.05, stringer: half - 0.025, rail: half + 0.15, wall: half + 0.22 };
+  const [half, head, foot] = [1.05, 4.95, 2.45];
+  const newel = foot + ((head - foot) * 0.4) / (PIT - UNDER);
+  return { head, foot, half, step: half - 0.05, stringer: half - 0.025, rail: half + 0.15, wall: half + 0.22, rise: 0.175, newel };
 })();
 const along = (r, side = 0) => [r * Math.sin(STAIR) + side * Math.cos(STAIR), r * Math.cos(STAIR) - side * Math.sin(STAIR)];
 const down = (r, y) => [r * Math.sin(STAIR), y, r * Math.cos(STAIR)];
@@ -147,7 +154,8 @@ export const BUNDLES = [[4, 0.72], [3, 2.75], [3, 5.35]];
 export const DANGLING = [[0.2, 5.0, 0.95], [1.9, 5.9, 0.75], [3.05, 4.9, 1.0], [5.0, 5.4, 0.85], [5.85, 6.0, 0.6]];
 export const HUNG_LAMP = [5.55, 5.9];
 export const CRATES = [[1.12, 6.5, 0, 0.7, 0.1], [1.2, 6.5, 0.7, 0.55, -0.2], [1.27, 6.45, 0, 0.6, 0.3], [1.0, 6.3, 0, 0.5, 0.5]];
-const STAIR_FOOT = WELL.foot - 0.03 - CLEAR;        // the floor down under keeps this far off the foot of the stairs' rails
+const STAIR_FOOT = WELL.foot - 0.03 - CLEAR;        // the stair's walk runs on this far onto the floor past its foot
+const RAILS_FOOT = WELL.newel - 0.05 - CLEAR;       // the floor down under keeps this far off the handrails' newel posts and their caps
 const WELL_SIDE = WELL.rail + 0.03 + CLEAR;         // clearance beside the shaft and off its rails (under.js)
 const WELL_END = WELL.head + 0.03 + CLEAR;          // how far the top tread runs on past the stair's head, off the rails' heads
 const WELL_TREAD = WELL.stringer - 0.025 - CLEAR;   // half the walk down the steps, inside their handrails (under.js)
@@ -722,8 +730,8 @@ export const AREAS = [
       { kind: 'rect', at: along((WELL.head + 0.05 + STAIR_FOOT - 0.1) / 2), half: [WELL_TREAD, (WELL.head + 0.05 - STAIR_FOOT + 0.1) / 2], turn: STAIR, floor: wellY },
       {
         kind: 'circle', at: [0, 0], r: UNDER_R, y: UNDER,
-        // Round the stairs, off their stringers and rails from their foot up.
-        holes: [{ kind: 'rect', at: along((STAIR_FOOT + WELL.head + 0.2) / 2), half: [WELL.stringer + 0.04 + CLEAR, (WELL.head + 0.2 - STAIR_FOOT) / 2], turn: STAIR }],
+        // Round the stairs, off their stringers and handrails from the handrails' newels up.
+        holes: [{ kind: 'rect', at: along((RAILS_FOOT + WELL.head + 0.2) / 2), half: [WELL.stringer + 0.04 + CLEAR, (WELL.head + 0.2 - RAILS_FOOT) / 2], turn: STAIR }],
       },
     ],
     blocks: [
@@ -749,9 +757,10 @@ export const AREAS = [
     anchors: {
       roots: { at: [0, UNDER, 0], facing: 0 },
       foot: { at: down(WELL.foot, UNDER), facing: STAIR + Math.PI },
-      workbench: { at: [4.9 * Math.sin(2.3), UNDER, 4.9 * Math.cos(2.3)], facing: 2.3 + Math.PI },
-      hammock: { at: [4.6 * Math.sin(0.6), UNDER, 4.6 * Math.cos(0.6)], facing: 0.6 + Math.PI },
-      tools: { at: [5.3 * Math.sin(2.85), UNDER, 5.3 * Math.cos(2.85)], facing: 2.85 + Math.PI },
+      // Where the owner stands at each, on the floor just before it.
+      workbench: { at: [4.2 * Math.sin(2.3), UNDER, 4.2 * Math.cos(2.3)], facing: 2.3 + Math.PI },
+      hammock: { at: [4.2 * Math.sin(0.6), UNDER, 4.2 * Math.cos(0.6)], facing: 0.6 + Math.PI },
+      tools: { at: [4.85 * Math.sin(2.85), UNDER, 4.85 * Math.cos(2.85)], facing: 2.85 + Math.PI },
     },
   },
   {
