@@ -1230,7 +1230,8 @@ function walk(object, root, order) {
   if (object.isGroup) order = object.renderOrder;
   if (root !== null && object.userData.spec) root = gather.rootOf(object);
   if (object.material || object.isMesh || object.isLine || object.isPoints || object.isSprite) {
-    if (root === null || !gather.take(object, root, order)) loose(object);
+    // Only layer-0 renderables belong in the reflection (hall banners live on LABELS, layer 2).
+    if ((object.layers.mask & 1) && (root === null || !gather.take(object, root, order))) loose(object);
   }
   const children = object.children;
   for (let i = 0, n = children.length; i < n; i += 1) walk(children[i], root, order);
@@ -1358,6 +1359,8 @@ function stepWarp(renderer, scene) {
   const before = renderer.getRenderTarget();
   const xr = renderer.xr.enabled;
   renderer.xr.enabled = false;
+  const camLayers = camera.layers.mask;
+  camera.layers.mask &= 1;                          // reflections draw layer 0 only, never main-view overlays like LABELS
   const clear = renderer.getClearColor(new THREE.Color());
   const alpha = renderer.getClearAlpha();
   renderer.setClearColor(0x000000, 0);
@@ -1479,6 +1482,7 @@ function stepWarp(renderer, scene) {
   rendererState.setMaterial = setMaterial;
   renderer.setClearColor(clear, alpha);
   renderer.setRenderTarget(before);
+  camera.layers.mask = camLayers;
   renderer.xr.enabled = xr;
   scene.background = background;
   if (shadowsDue) shadows.needsUpdate = true;

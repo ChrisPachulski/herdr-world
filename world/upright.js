@@ -1,15 +1,13 @@
-// Upright names: the one way the hall shows a machine's or a space's name. Each stands on its
-// end as a tall, narrow banner, the name running up it, drawn as the fleet board over the podium
-// is drawn (wall.js): the same lettering on the same dark ground, a lit rim at its top and its
-// foot. It stands beside a ship's nose, hangs high behind a machine's wedge or over a bay's door,
-// so it takes no floor that is walked and no width across the view of a ship. In the open hall it
-// turns about its upright to face the eye wherever the eye is, grows with the eye's distance as the
-// fleet board does (held at its foot), and is drawn over the hulls, droids and props, so nothing
-// stands between it and the eye. Under the terrace (in the crew gallery) and in the stores it is
-// drawn as anything else is, so it is not seen through their walls. It is drawn only in the main
-// view (the LABELS layer), not into the gallery glass's reflections, and it stands aside, with
-// its stand or rod, while any ship is flying, so it is never in a flight's way or between a
-// camera and the ship it follows (clutter.js leaves it out).
+// Hall banners: the one way the hall shows a machine's, a space's, or a crew bay's name. Each
+// hangs level (horizontal, wider than tall), drawn as the fleet board over the podium is drawn
+// (wall.js): the same lettering on the same dark ground, a lit rim along its top and foot, and its
+// state or machine stripe down the left edge. A space's banner hangs over the middle of its ship,
+// a machine's banner hangs high behind its wedge over its ships and their banners, and a crew
+// bay's banner hangs level over its door and on its back wall. In the open hall it turns about its
+// upright to face the eye wherever the eye is, grows with the eye's distance as the fleet board
+// does (held at its foot), and is drawn solid and depth-tested so banners never flicker or sort
+// through hulls. It is drawn only in the main view (the LABELS layer), not into the gallery
+// glass's reflections.
 import { THREE, canvasTex, text, fitFont, std, box, cyl } from '../storyboard/rig.js';
 import { CZ, RISE, NEAR, STREET } from './bowl.js';
 import { T, FACE } from './deck.js';

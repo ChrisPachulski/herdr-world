@@ -452,3 +452,15 @@ test('in front of the glass a face is cut in bands along it, short toward the gl
   const whole = new THREE.Vector3().crossVectors(new THREE.Vector3(...rim([x0, z0])).setZ(rim([x0, z0])[2] + 88), new THREE.Vector3(...rim([x1, z1])).setZ(rim([x1, z1])[2] + 88)).length() / 2;
   near(area, whole, 0.15, 'the face\'s area (but the hair left out along the line)');
 });
+
+test('patched built-in shaders carry valid non-null warp sampler uniforms so unhooked draws never collide with shadow samplers on unit 0', () => {
+  W.patchChunks();
+  assert.ok(W.warpUniforms.uMirrorMap.value?.isTexture, 'uMirrorMap starts with a texture');
+  assert.ok(W.warpUniforms.uMirrorLine.value?.isTexture, 'uMirrorLine starts with a texture');
+  for (const name of ['standard', 'physical', 'basic', 'lambert', 'phong', 'sprite']) {
+    const uniforms = THREE.ShaderLib[name].uniforms;
+    assert.ok(uniforms.uMirrorMap?.value?.isTexture, `${name} missing uMirrorMap texture`);
+    assert.ok(uniforms.uMirrorLine?.value?.isTexture, `${name} missing uMirrorLine texture`);
+    assert.equal(uniforms.uMirrorOn?.value, 0, `${name} uMirrorOn defaults off`);
+  }
+});

@@ -354,3 +354,19 @@ test('a ship on a terrace berth stands on the terrace, and its gear and ground e
     near(back.max, rest.max, `${id} is home where it stood (high corner)`);
   }
 });
+
+test('every machine banner hangs cleanly above the grown ship banners in its wedge and below the roof', () => {
+  for (const docked of [STORYBOARD, SETS[SETS.length - 1]]) {
+    const plan = B.planBowl(machinesOf(docked), footprint);
+    for (const wedge of plan.wedges) {
+      const mast = B.mastOf(plan, wedge);
+      const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
+      const shipBannerTop = mine.length ? Math.max(...mine.map((berth) => {
+        const b = B.bannerOf(berth);
+        return b.foot + b.h * B.BANNER.most;
+      })) : 0;
+      assert.ok(mast.foot >= shipBannerTop + 3.5, `${wedge.machine} mast foot ${mast.foot.toFixed(1)} too close to ship banner top ${shipBannerTop.toFixed(1)}`);
+      assert.ok(mast.foot + B.MAST.h * B.MAST.most <= B.HIGH - 0.5, `${wedge.machine} mast top ${(mast.foot + B.MAST.h * B.MAST.most).toFixed(1)} clips roof ${B.HIGH}`);
+    }
+  }
+});

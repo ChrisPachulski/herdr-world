@@ -45,11 +45,20 @@ export const WARP = {
 // one before its near end, 3 the one left over. With no parting, the whole glass is one stretch.
 export const PICK_NONE = [-1e9, 1e9, 0];
 
+// A 1x1 dummy texture so uMirrorMap and uMirrorLine always bind valid 2D samplers before the first
+// warp pass (leaving them null or absent from ShaderLib leaves WebGL2 sampler units at 0, colliding
+// with directionalShadowMap[0] and triggering GL_INVALID_OPERATION on unhooked draws).
+const dummyTex = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
+dummyTex.minFilter = THREE.NearestFilter;
+dummyTex.magFilter = THREE.NearestFilter;
+dummyTex.generateMipmaps = false;
+dummyTex.needsUpdate = true;
+
 // Shared by every hooked material: one switch and one set of values for the whole pass.
 export const warpUniforms = {
   uMirrorOn: { value: 0 },
-  uMirrorMap: { value: null },
-  uMirrorLine: { value: null },
+  uMirrorMap: { value: dummyTex },
+  uMirrorLine: { value: dummyTex },
   uMirrorWin: { value: new THREE.Vector4() },                                   // first and last texel of the glass in view, texels in all
   uMirrorPick: { value: new THREE.Vector4(PICK_NONE[0], PICK_NONE[1], 0, 0) },  // the stretch about the eye, which spot this drawing places a point at, and whether a point with none is placed where its spot closed up
 };
@@ -414,6 +423,22 @@ export function patchChunks() {
   const middle = 'vec4 mvPosition = modelViewMatrix[ 3 ];';
   if (!sprite.vertexShader.includes(middle)) throw new Error('warp: three sprite changed');
   sprite.vertexShader = sprite.vertexShader.replace(middle, middle + '\nfloat mirrorPath;\nmvPosition = mirrorWarp( mvPosition, mirrorPath );\n#define MIRROR_PATH');
+  // Every built-in shader that receives the warp declarations also gets its own default uniforms
+  // holding the plain dummy DataTexture (never the live warpUniforms object, whose uMirrorMap
+  // becomes a render-target texture that UniformsUtils.clone warns on), so materials drawn before
+  // hookMaterial (startup, cabins) bind valid 2D textures instead of unit 0.
+  const defaults = {
+    uMirrorOn: { value: 0 },
+    uMirrorMap: { value: dummyTex },
+    uMirrorLine: { value: dummyTex },
+    uMirrorWin: { value: new THREE.Vector4() },
+    uMirrorPick: { value: new THREE.Vector4(PICK_NONE[0], PICK_NONE[1], 0, 0) },
+  };
+  for (const lib of Object.values(THREE.ShaderLib)) {
+    if (lib.vertexShader?.includes('clipping_planes_pars_vertex') && lib.uniforms) {
+      Object.assign(lib.uniforms, defaults);
+    }
+  }
 }
 
 // A shader of the hall's own: the move put in where it places a vertex (in view space), and the

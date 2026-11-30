@@ -924,3 +924,41 @@ test('a mesh first met in the frame it was added is cut where it stands: its fac
     M.gather.clear();
   }
 });
+
+test('the warp pass never draws or cuts meshes on other camera layers (such as hall banners on LABELS) and restores the camera\'s layers', () => {
+  const hollow = { ...line, pieces: [{ s0: 0, long: line.length, r: R, at: line.at }] };
+  const materials = M.mirrorMaterials(null);
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(3, 3.4), materials.outer);
+  const scene = new THREE.Scene();
+  scene.add(sheet);
+  M.mirrorGlass({ meshes: [sheet], line: hollow, top: TOP, hide: [] });
+  M.mirrorHolograms(() => []);
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.6), new THREE.MeshBasicMaterial());
+  banner.layers.set(2);
+  banner.position.set(0, 12, -R + 10);
+  scene.add(banner);
+  const seenMasks = [];
+  const seenGeoms = [];
+  const { renderer } = warpRenderer((seen, cam) => {
+    if (seen === scene) {
+      seenMasks.push(cam.layers.mask);
+      seenGeoms.push(banner.geometry);
+    }
+  });
+  const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, cull: M.MIRROR.warpCull };
+  Object.assign(M.MIRROR, { warp: true, warpIdle: 1, warpEvery: 1, warpCull: false });
+  const gather = GATHER_ON();
+  try {
+    const camera = owner(V(0, 2.3, -(R - 6)), V(0, 2.5, -R));
+    camera.layers.enable(2);
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true), 'no picture');
+    assert.ok(seenMasks.length > 0, 'no scene draw recorded');
+    for (const mask of seenMasks) assert.equal(mask & (1 << 2), 0, 'layer 2 stayed enabled during warp pass');
+    for (const geom of seenGeoms) assert.equal(geom, banner.geometry, 'layer 2 banner geometry was cut by warp pass');
+    assert.equal(camera.layers.mask & (1 << 2), 1 << 2, 'camera layer 2 was not restored after warp pass');
+  } finally {
+    Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, warpCull: kept.cull });
+    gather.back();
+    M.gather.clear();
+  }
+});
