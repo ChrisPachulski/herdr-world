@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { ready, boardIn } from './w-tardis.mjs';
 
 const PLAN = await import(pathToFileURL(path.join(process.env.LANE, 'world', 'ships', 'tardis', 'plan.js')).href);
-const { PIT, WALL, STEPS, LEVEL, HALLS } = PLAN;
+const { PIT, WALL, STEPS, LEVEL, HALLS, MOUTH } = PLAN;
 const [FROM, HUB] = HALLS.hall;
 const LONG = FROM[1] - HUB[1];                      // the corridor's length, mouth to hub
 const on = (k) => FROM[1] - LONG * k;               // a point k of the way down it
@@ -39,4 +39,34 @@ export default async ({ page, wait, shot, stand, look }) => {
     await wait(2200);
     await shot(name);
   }
+  // The hidden leaf giving to a walk into it (a plan with no MOUTH has no such leaf): from the foot
+  // of the back steps, W held at the wall; the leaf part way up, the way open, the look back from
+  // the corridor, and the wall again once the owner has walked back into the room.
+  if (!MOUTH) return;
+  const leaf = () => page.evaluate(() => {
+    const l = window.herdrWorld.voyage.scene().getObjectByName('tardis-mouth-leaf');
+    return { shown: l.visible, moved: Number(l.position.length().toFixed(2)) };
+  });
+  await stand([0, PIT, STEPS.bottom - 0.3], 0);
+  await look([0, PIT + 1.6, -WALL]);
+  await wait(1500);
+  console.log('before the walk into it', JSON.stringify(await leaf()));
+  await shot('11-leaf-shut-close');
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => window.herdrWorld.voyage.scene().getObjectByName('tardis-mouth-leaf').position.y > 1.2, null, { timeout: 15000, polling: 16 });
+  await page.keyboard.up('KeyW');
+  console.log('giving', JSON.stringify(await leaf()));
+  await shot('12-leaf-giving');
+  await page.waitForFunction(() => !window.herdrWorld.voyage.scene().getObjectByName('tardis-mouth-leaf').visible, null, { timeout: 15000, polling: 50 });
+  await wait(300);
+  await shot('13-way-open');
+  await stand([0, LEVEL, -(WALL + MOUTH.deep + 3)], 0);
+  await look([0, LEVEL + 1.5, 0]);
+  await wait(1200);
+  await shot('14-looking-back');
+  await stand([3.4, PIT, -3.2], 0);
+  await look([0, PIT + 1.5, -WALL]);
+  await wait(3000);
+  console.log('after the owner is back in the room', JSON.stringify(await leaf()));
+  await shot('15-wall-again');
 };

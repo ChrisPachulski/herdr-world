@@ -1175,28 +1175,6 @@ const WAS = {
   'the pool\'s steps': 0.79,
   'the way into the zero room': 0.82,
 };
-// Ways not yet widened; none is left when the work is done.
-const PENDING = new Set([
-  'the walkway from the doors',
-  'the landing over the ladder',
-  'the stair round the wall',
-  'the gallery over the doors',
-  'the stair under the grating',
-  'the way into the wardrobe',
-  'the wardrobe\'s stair',
-  'the bridge from its head',
-  'the wardrobe\'s gallery',
-  'the way into the library',
-  'the library\'s gallery',
-  'the library\'s stair',
-  'the arch to the pool',
-  'the pool\'s walk, west',
-  'the pool\'s walk, east',
-  'the pool\'s walk, north',
-  'the pool\'s walk, south',
-  'the pool\'s steps',
-  'the way into the zero room',
-]);
 test('every walkway, stair and path is at least half as wide again to walk as it was first built', async () => {
   const narrow = [];
   const table = [];
@@ -1205,7 +1183,6 @@ test('every walkway, stair and path is at least half as wide again to walk as it
   for (const [name, at, y, dir] of rows) {
     const wide = widthOf(at, y, dir);
     table.push(`${name}: ${WAS[name].toFixed(2)} m, now ${wide === null ? 'no floor' : `${wide.toFixed(2)} m`}`);
-    if (PENDING.has(name)) continue;
     if (wide === null || wide < WAS[name] * 1.5) narrow.push(table.at(-1));
   }
   console.log(table.join('\n'));
