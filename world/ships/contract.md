@@ -343,7 +343,8 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
     blocks: [ ... ],                       // where the feet may not go
     anchors: { name: { at: [x, y, z], facing } },
   }],
-  doorways: [{ id, between: [a, b], at: [x, y, z], span: [wide, tall], facing }],
+  doorways: [{ id, between: [a, b], at: [x, y, z], span: [wide, tall], facing, seen(from, to) }],
+  links: [{ at: [x, y, z], reach, to: [x, y, z] }],
   threshold: { ship, room, half, high, out, turn, scale, hollow, storey, far, near, swing },  // walked into
   hull: { ship, room, turn, scale },                                                          // beamed into
   pads: { hangar: { at, r, facing }, room: { at, r, facing } },                               // beamed into
@@ -367,7 +368,13 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   is in every zone whose floor is under the feet (zonesAt in world/floorplan.js). The point
   lights of the zones drawn share a pool of 10: every lamp of the zone the owner is in
   first, then the nearest of the rest. So a zone's lights are kept few and placed where
-  they count.
+  they count. A doorway may carry `seen(from, to)`, its own word on whether zone `to` shows
+  through it from zone `from` just now: a way that is shut and hidden shows nothing, so
+  nothing behind it is drawn or lit (the TARDIS's hidden way into its corridors).
+- `links` are ways from one place to another that are not floors walked with the doors
+  open: when a walk reaches a floor within `reach` of `at` it goes on from `to`. The check
+  that every area can be walked to from the doors, and the doors back from every area,
+  takes them with each lift and ladder (`reachable` in world/floorplan.js).
 - The hull and the room line up by `threshold` (walked into) or `hull` (beamed into): a
   point `p` of the hull is the point `room + scale * Ry(turn) * (p - ship)` of the room
   (`hullMap` in world/floorplan.js). `scale` is 1 and `turn` 0 when left out. With both so
