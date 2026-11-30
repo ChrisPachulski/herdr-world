@@ -238,13 +238,43 @@ export const mouthUnder = (x) => (Math.abs(x) <= MOUTH.half ? 0 : Math.max(0, MO
 
 // The wardrobe: a tall round room with a spiral stair round a column to a gallery.
 // `stair` is its treads' outer radius, `inner` the gallery's inner edge, `bridge` half the bridge's
-// width from the stair's head to the gallery, between its rails, and `rail` the clothes rails' radius.
-export const WARDROBE = { at: [WEST_END[0] - 0.05 - 5.5, WEST_END[1]], r: 5.5, tall: 9, gallery: LEVEL + 3.6, column: 0.42, stair: 1.86, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 3.1, bridge: 0.8, rail: 5.1 };
+// width from the stair's head to the gallery, between its rails, and `rail` the clothes rails' radius,
+// 40 cm in from the wall. `door` is the doorway's width from the corridor, and `swing` how far each
+// of its two leaves turns open into the room. The stair, the bridge, the gallery and the way in are
+// each walked about twice as wide as they were first built, and the room is a metre wider round
+// to hold them; its middle stands that much further from the corridor's end.
+export const WARDROBE = (() => {
+  const r = 6.5;
+  return { at: [WEST_END[0] - 0.05 - r, WEST_END[1]], r, tall: 9, gallery: LEVEL + 3.6, column: 0.42, stair: 2.45, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 3.4, bridge: 1.1, rail: r - 0.4, door: 3.0, swing: 1.45 };
+})();
 // How far in from the walls the clothes reach: the rails less the widest hem, a frock's.
 const HEMS = WARDROBE.rail - 0.41;
+// A point `r` out from the room's middle at angle `a` round it.
+const inWardrobe = (a, r) => [WARDROBE.at[0] + r * Math.sin(a), WARDROBE.at[1] + r * Math.cos(a)];
+// The dressing corner, each piece where it stands from the wall: the cheval mirror and the dress
+// form beside it, at their angles round the room and their distances out from its middle. The scarf
+// and the hat stand on the gallery at angle `a`, a metre in from the wall.
+export const DRESSING = { mirror: { a: Math.PI + 0.78, r: WARDROBE.r - 0.78 }, form: { a: Math.PI + 1.1, r: WARDROBE.r - 0.9 } };
+export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
+// The bridge's walk: from over the stair's top treads, 21 cm in from their walkable edge, to on over
+// the gallery's.
+const BRIDGE_WAY = [WARDROBE.stair - 0.09 - CLEAR - 0.21, WARDROBE.inner + 0.5];
+// Past the stair's top step the bridge's drawn floor starts square across it, 26 cm in from the
+// treads' outer edge (wardrobe.js stair): the walk there keeps beyond that line out to its sides.
+const BRIDGE_FROM = Math.hypot(WARDROBE.stair - 0.26, WARDROBE.bridge - 0.02 - CLEAR) + 0.02;
+// The doors' leaves (wardrobe.js doors) each hang at the frame's edge 33 cm in from the wall's line
+// and turn `swing` into the room: where each one's free edge stands then, along the way in and out
+// from its middle, and how far either side of the way in the walk keeps clear of their faces.
+const LEAF = WARDROBE.door / 2;
+const LEAF_OPEN = { x: WARDROBE.r - 0.33 - LEAF * Math.sin(WARDROBE.swing), z: LEAF * (1 - Math.cos(WARDROBE.swing)) };
+const LEAF_KEEP = LEAF_OPEN.z - 0.035 - 0.01 - CLEAR;
+// Where the scarf's stand, the dress form and the middle of the stair's foot stand on the floor.
+const SCARF_AT = inWardrobe(SCARF_STAND.a, SCARF_STAND.r);
+const FORM_AT = inWardrobe(DRESSING.form.a, DRESSING.form.r);
+const SPIRAL_FOOT = inWardrobe(WARDROBE.a0, (WARDROBE.column + 0.01 + WARDROBE.stair) / 2);
 // The rail of five outfits to try on, standing free beside the mirror: its middle at angle `a`
 // round the room and `r` out, `long` metres along.
-export const VALET = { a: Math.PI + 1.68, r: 3.95, long: 2.0 };
+export const VALET = { a: Math.PI + 1.68, r: WARDROBE.r - 1.55, long: 2.0 };
 const valetAt = (k) => [WARDROBE.at[0] + VALET.r * Math.sin(VALET.a) + k * Math.cos(VALET.a), WARDROBE.at[1] + VALET.r * Math.cos(VALET.a) - k * Math.sin(VALET.a)];
 const spiralY = (x, z) => {
   let a = Math.atan2(x - WARDROBE.at[0], z - WARDROBE.at[1]) - WARDROBE.a0;
@@ -791,7 +821,7 @@ export const AREAS = [
     budget: 9000,
     lights: 2,
     spawn: { at: [HALLS.west[2][0], LEVEL, HALLS.west[2][1]], facing: Math.PI / 2 },
-    shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, 1.0 - 0.02 - CLEAR), ...closets('west')],
+    shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), ...closets('west')],
     blocks: [...furnished('west'), HUB_RIBS[0]],
     anchors: { junction: { at: [HALLS.west[3][0], LEVEL, HALLS.west[3][1]], facing: Math.PI / 2 }, cricket: { at: [laid(-7.5, -19.5)[0], LEVEL, laid(-7.5, -19.5)[1]], facing: 0 } },
   },
@@ -863,16 +893,16 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 31000,                                  // the wardrobe file's 27,500, the scarf, the hat and what the dress form holds
+    budget: 34000,                                  // the wardrobe file's 30,500, the scarf, the hat and what the dress form holds
     lights: 3,
-    spawn: { at: [WARDROBE.at[0] + 3.8, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
+    spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
     shapes: [
       // The stair between its column (and the collar round it at the gallery) and its handrail, the
       // bridge from its head between the bridge's rails, and the gallery between its railing and the
       // clothes.
       { kind: 'ring', at: WARDROBE.at, r0: WARDROBE.column + 0.1 + CLEAR, r1: WARDROBE.stair - 0.09 - CLEAR, a0: WARDROBE.a0, a1: WARDROBE.a0 + WARDROBE.turn, floor: spiralY },
-      // Past the stair's top step the bridge's floor is drawn only from its inner end out.
-      { kind: 'rect', at: [WARDROBE.at[0] + 2.4 * Math.sin(topOfStair - 0.12), WARDROBE.at[1] + 2.4 * Math.cos(topOfStair - 0.12)], half: [WARDROBE.bridge - 0.02 - CLEAR, 1.2], turn: topOfStair - 0.12, y: WARDROBE.gallery, holes: [{ kind: 'ring', at: WARDROBE.at, r0: 0, r1: WARDROBE.stair - 0.21, a0: topOfStair, a1: topOfStair + 1 }] },
+      // Past the stair's top step the bridge's floor is drawn only from its inner end out (BRIDGE_FROM).
+      { kind: 'rect', at: inWardrobe(topOfStair - 0.12, (BRIDGE_WAY[0] + BRIDGE_WAY[1]) / 2), half: [WARDROBE.bridge - 0.02 - CLEAR, (BRIDGE_WAY[1] - BRIDGE_WAY[0]) / 2], turn: topOfStair - 0.12, y: WARDROBE.gallery, holes: [{ kind: 'ring', at: WARDROBE.at, r0: 0, r1: BRIDGE_FROM, a0: topOfStair, a1: topOfStair + 1 }] },
       { kind: 'ring', at: WARDROBE.at, r0: WARDROBE.inner + 0.08 + CLEAR, r1: HEMS - CLEAR, y: WARDROBE.gallery },
       // The floor between the clothes and, past the stair's foot, out from under its treads.
       { kind: 'circle', at: WARDROBE.at, r: HEMS - CLEAR, y: LEVEL, holes: [
@@ -880,27 +910,28 @@ export const AREAS = [
         { kind: 'ring', at: WARDROBE.at, r0: WARDROBE.stair - 0.09 - CLEAR, r1: WARDROBE.stair + 0.02 + CLEAR, a0: WARDROBE.a0 - 0.2, a1: WARDROBE.a0 },  // by the handrail's foot
       ] },
       // In through the doors, clear of their open leaves.
-      { kind: 'rect', at: [WARDROBE.at[0] + WARDROBE.r - 0.6, WARDROBE.at[1]], half: [1.0, 0.5], y: LEVEL },
+      { kind: 'rect', at: [WARDROBE.at[0] + WARDROBE.r - 0.6, WARDROBE.at[1]], half: [1.0, LEAF_KEEP], y: LEVEL },
     ],
     blocks: [
       // The column, and the collars round it.
       { at: WARDROBE.at, r: WARDROBE.column + 0.1 + CLEAR },
-      // The doors' leaves, standing open into the room.
-      ...[-1, 1].map((k) => ({ at: [WARDROBE.at[0] + WARDROBE.r - 1.1, WARDROBE.at[1] + k * 0.94], half: [0.8, 0.42] })),
+      // The doors' leaves, standing open into the room: from 40 cm past their free edges to the frame,
+      // and from the walk between them to 42 cm past their hinges.
+      ...[-1, 1].map((k) => ({ at: [WARDROBE.at[0] + (LEAF_OPEN.x - 0.4 + WARDROBE.r - 0.3) / 2, WARDROBE.at[1] + k * (LEAF_KEEP + LEAF + 0.42) / 2], half: [(WARDROBE.r - 0.3 - LEAF_OPEN.x + 0.4) / 2, (LEAF + 0.42 - LEAF_KEEP) / 2] })),
       // The scarf on its hook in the gallery, and the hat.
-      { at: [WARDROBE.at[0] - 3.8, WARDROBE.at[1] + 2.4], r: 0.35 + CLEAR, low: 2, high: 3 },
+      { at: SCARF_AT, r: 0.35 + CLEAR, low: 2, high: 3 },
       // The rail of outfits, and what hangs on it.
       { at: valetAt(0), half: [VALET.long / 2 + 0.35 + CLEAR, 0.3 + CLEAR], turn: VALET.a, high: 1 },
       // The cheval mirror on its feet, and the dress form in its coat.
-      { at: [WARDROBE.at[0] + 4.72 * Math.sin(Math.PI + 0.78), WARDROBE.at[1] + 4.72 * Math.cos(Math.PI + 0.78)], r: 0.65 + CLEAR, high: 1 },
-      { at: [WARDROBE.at[0] + 4.6 * Math.sin(Math.PI + 1.1), WARDROBE.at[1] + 4.6 * Math.cos(Math.PI + 1.1)], r: 0.32 + CLEAR, high: 1 },
+      { at: inWardrobe(DRESSING.mirror.a, DRESSING.mirror.r), r: 0.65 + CLEAR, high: 1 },
+      { at: FORM_AT, r: 0.32 + CLEAR, high: 1 },
     ],
     anchors: {
       door: { at: [WARDROBE.at[0] + WARDROBE.r, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
-      stairFoot: { at: [WARDROBE.at[0] + 1.15 * Math.sin(WARDROBE.a0), LEVEL, WARDROBE.at[1] + 1.15 * Math.cos(WARDROBE.a0)], facing: 0 },
-      gallery: { at: [WARDROBE.at[0], WARDROBE.gallery, WARDROBE.at[1] - 4.2], facing: Math.PI },
-      scarf: { at: [WARDROBE.at[0] - 3.8, WARDROBE.gallery + 1.2, WARDROBE.at[1] + 2.4], facing: -Math.PI / 2 },
-      form: { at: [WARDROBE.at[0] + 4.6 * Math.sin(Math.PI + 1.1), LEVEL + 1.15, WARDROBE.at[1] + 4.6 * Math.cos(Math.PI + 1.1)], facing: 1.1 },  // the dress form by the mirror
+      stairFoot: { at: [SPIRAL_FOOT[0], LEVEL, SPIRAL_FOOT[1]], facing: 0 },
+      gallery: { at: [WARDROBE.at[0], WARDROBE.gallery, WARDROBE.at[1] - (WARDROBE.r - 1.3)], facing: Math.PI },
+      scarf: { at: [SCARF_AT[0], WARDROBE.gallery + 1.2, SCARF_AT[1]], facing: -Math.PI / 2 },
+      form: { at: [FORM_AT[0], LEVEL + 1.15, FORM_AT[1]], facing: 1.1 },  // the dress form by the mirror
     },
   },
   {
@@ -1066,7 +1097,7 @@ export const DOORWAYS = [
   { id: 'loop-south-west', between: ['loopWest', 'south'], at: [laid(-1.4, -33.8)[0], LEVEL, laid(-1.4, -33.8)[1]], span: TUBE, facing: -Math.PI / 2 },
   { id: 'loop-south-east', between: ['loopEast', 'south'], at: [laid(1.4, -33.8)[0], LEVEL, laid(1.4, -33.8)[1]], span: TUBE, facing: Math.PI / 2 },
   { id: 'bend-south', between: ['loopEast', 'south'], at: [HALLS.southSpur[0][0], LEVEL, HALLS.southSpur[0][1]], span: TUBE, facing: Math.atan2(HALLS.southSpur[0][0] - HALLS.southSpur[1][0], HALLS.southSpur[0][1] - HALLS.southSpur[1][1]) },
-  { id: 'wardrobe', between: ['west', 'wardrobe'], at: [WARDROBE.at[0] + WARDROBE.r, LEVEL, WARDROBE.at[1]], span: [2.0, 2.6], facing: Math.PI / 2 },
+  { id: 'wardrobe', between: ['west', 'wardrobe'], at: [WARDROBE.at[0] + WARDROBE.r, LEVEL, WARDROBE.at[1]], span: [WARDROBE.door, 2.6], facing: Math.PI / 2 },
   { id: 'library', between: ['east', 'library'], at: [LIBRARY.at[0] - LIBRARY.half[0], LEVEL, EAST_END[1]], span: [2.2, 2.8], facing: -Math.PI / 2 },
   { id: 'pool', between: ['library', 'pool'], at: [LIBRARY.at[0], LEVEL, LIBRARY.at[1] - LIBRARY.half[1]], span: [3.0, 3.0], facing: 0 },
   { id: 'grating', between: ['console', 'under'], at: [0, UNDER, 0], span: [2 * UNDER_R, 2.8], facing: 0 },
@@ -1087,7 +1118,7 @@ export const BUDGET = {
   console: 42000,
   eggs: 8000,
   corridors: 60000,
-  wardrobe: 27500,
+  wardrobe: 30500,                                  // the clothes, shelves and shoes all round a wall a metre further out
   library: 30000,
   pool: 22000,
   zero: 16000,

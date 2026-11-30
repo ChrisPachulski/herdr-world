@@ -1726,8 +1726,8 @@ export function build({ zones, mats }) {
   tube(west, [hub.w.q, HALLS.west[1], HALLS.west[2], cw.e.q], { bays: [{ at: 3.4 * G, side: -1, id: 'sickbay', name: 'SICK BAY' }, { at: 6.0 * G, side: 1, id: 'observatory', name: 'OBSERVATORY' }] });
   const wardrobeDoor = HALLS.west.at(-1);
   tube(west, [cw.w.q, wardrobeDoor]);
-  face(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], END.half, END.tall, outline('door', 2.0, ARCH.tall));
-  reveal(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], outline('door', 2.0, ARCH.tall), 0.32, mats.bronze);
+  face(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], END.half, END.tall, outline('door', WARDROBE.door, ARCH.tall));
+  reveal(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], outline('door', WARDROBE.door, ARCH.tall), 0.32, mats.bronze);
   const westLamp = new THREE.PointLight(lampTint(...laid(-7, -18.6)), 1.4, 10 * G, 1);
   westLamp.position.set(laid(-7, -18.6)[0], LEVEL + 3.2, laid(-7, -18.6)[1]);
   zones.west.add(westLamp);
