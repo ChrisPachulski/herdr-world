@@ -45,7 +45,7 @@ export const MIRROR = {
   warpClear: LEAN,                                  // a hull of glass (three's transmission) is drawn clear in the pass, with its shine: no second drawing of the hall for it
   second: true,                                     // what the hollow glass shows more than once is drawn each time it shows (warp.js); false draws each point once, at its shortest way, as before
   secondOnly: null,                                 // checks: 0, 1, 2 or 3 draws that one of the pass's drawings alone (warp.js PICK_NONE)
-  secondPace: 1.5,                                  // a pass with further drawings is drawn this many times as seldom (it costs about twice one without): every third frame while the eye moves
+  secondSpread: true,                               // a pass with further drawings is made a drawing a frame, and shown when whole; false makes it all in one frame
   secondTimed: false,                               // true waits for each drawing to be done and times it (warpStats.second.each)
   probes: 24,                                       // probes, at most, at once
   spread: 3.0,                                      // metres, at most, across one probe's points' mirror images of the eye
@@ -1240,12 +1240,18 @@ const showGathered = (mesh) => {
   drawnGathered.push(mesh);
   return true;
 };
+// A pass in the making. One with a single drawing is made in the frame it is begun. One with
+// further drawings is made a drawing a frame (MIRROR.secondSpread), from where the eye stood when
+// it was begun: made all in one frame, such a pass held that frame twice as long as its
+// neighbours. The picture is multisampled, and what the glass reads is its resolved copy: the
+// drawings gather in the samples, and the copy is made only when the last is drawn, so the glass
+// shows the last whole picture until then.
+let job = null;
 function drawWarp(renderer, scene, camera, from) {
   const warp = state.warp;
   const u = warpUniforms;
   u.uMirrorLine.value = warp.line.texture;
   u.uMirrorWin.value.set(from[0], from[1], warp.line.count, MIRROR.warpFull ? 1 : 0);
-  const outer = state.materials.outer.uniforms;
   turned.length = 0;
   unseen.length = 0;
   swapped.length = 0;
@@ -1273,43 +1279,15 @@ function drawWarp(renderer, scene, camera, from) {
   gather.begin(solid);                              // the holograms' solid materials are changed one by one below: each keeps its own draw
   walk(scene, GATHER.on ? gather.rootOf(scene) : null, 0);
   gather.settle(showGathered, loose, gone);
+  scene.matrixWorldAutoUpdate = autoUpdate;
+  // As found, until a drawing is made (dress).
+  for (const group of hidden) group.visible = true;
+  for (const [object, material] of clad) object.material = material;
   warpStats.culled = culled;
   warpStats.gather = { ...gather.stats };
   warpStats.unseen = unseen.filter((object) => object.material && ![].concat(object.material).every((material) => hookMaterial(material))).map((object) => [].concat(object.material).map((material) => material.name || material.type).join('+') + ':' + (object.name || object.parent?.name || ''));
   warpStats.cut = swapped.length;
-  for (const [object, , made] of swapped) object.geometry = made;
   const t2 = performance.now();
-  const light = [...solid].map((material) => [material, material.depthWrite]);
-  for (const [material] of light) material.depthWrite = true;
-  for (const object of turned) object.frustumCulled = false;
-  for (const object of unseen) object.visible = false;
-  for (const object of gone) object.visible = false;
-  scene.add(gather.group);
-  // The shadows wait for the owner's own view: drawn here they would be cast by what this pass shows.
-  const shadows = renderer.shadowMap;
-  const shadowsDue = !!shadows?.needsUpdate;
-  if (shadowsDue) shadows.needsUpdate = false;
-  const background = scene.background;
-  scene.background = null;
-  const before = renderer.getRenderTarget();
-  const xr = renderer.xr.enabled;
-  renderer.xr.enabled = false;
-  const clear = renderer.getClearColor(new THREE.Color());
-  const alpha = renderer.getClearAlpha();
-  renderer.setClearColor(0x000000, 0);
-  const rendererState = renderer.state;
-  const setMaterial = rendererState.setMaterial;
-  const turnedOver = (material, frontFaceCW) => setMaterial(material, !frontFaceCW);
-  u.uMirrorOn.value = MIRROR.warpLoose ? 2 : 1;
-  outer.uSelf.value = 1;
-  const keep = outer.uWarp.value;
-  outer.uWarp.value = null;
-  const [x0, y0, x1, y1] = state.glassRect;
-  warp.target.scissor.set(x0, y0, x1 - x0, y1 - y0);
-  warp.target.scissorTest = true;
-  const autoClear = renderer.autoClear;
-  renderer.autoClear = false;
-  const t3 = performance.now();
   // The drawings, all into the one picture with its one depth (each point's depth is the length
   // of its whole way, so of two things on one line of sight the nearer shows whichever drawing
   // placed it). Where a stretch of glass past the one about the eye is in view (splitSpots): the
@@ -1332,44 +1310,117 @@ function drawWarp(renderer, scene, camera, from) {
   // it ever was, the glass not parted: what it would leave to the others is out of view.
   const parted = drawings.length > 1;
   if (!parted) ends = [PICK_NONE[0], PICK_NONE[1]];
-  // What each drawing can show of all the pass draws, asked once for them all.
-  const culling = parted && MIRROR.warpCull;
-  const t30 = performance.now();
-  if (culling) {
-    laySeen(split, from);
-    // The drawings of this pass: no more is asked of a thing once all of them show it.
-    seenAt.asked = drawings.reduce((bits, drawing) => bits | [1, 2, 4, 8][drawing.pick], 0);
-    aloneSeen.length = 0;
-    for (const object of drawnAlone) aloneSeen.push(object.visible ? seenOf(object) : 0);
-    for (const mesh of drawnGathered) {
-      if (!mesh.visible) continue;
-      const parts = mesh.geometry.userData.parts;
-      if (parts) seenParts(parts, ballOf(mesh) ? ball.radius : Infinity);
-      else mesh.userData.seen = seenOf(mesh);
+  const spread = parted && MIRROR.secondSpread;
+  let seer = camera;
+  if (spread) {
+    seer = camera.clone(false);
+    seer.matrixAutoUpdate = false;
+    seer.matrixWorldAutoUpdate = false;
+  }
+  job = {
+    camera: seer, eye: eye.clone(), view: view.clone(), from, win: u.uMirrorWin.value.toArray(), rect: state.glassRect.slice(),
+    units, hidden, light: [...solid].map((material) => [material, material.depthWrite]),
+    split, ends, drawings, parted, spread, culling: parted && MIRROR.warpCull, next: 0,
+    ms: { plan: t1 - t0, walk: t2 - t1, setup: 0, maps: 0, render: 0, second: 0 }, drawn: 0, triangles: 0,
+    second: { drawings: drawings.length - 1, drawn: 0, shown: 0, triangles: 0, cull: 0, each: [] },
+  };
+  stepWarp(renderer, scene);
+}
+// The next drawing of the pass in the making (all of them, when it is made in one frame): the hall
+// dressed as the pass draws it, the drawing made, and the hall left as found.
+function stepWarp(renderer, scene) {
+  const warp = state.warp;
+  const u = warpUniforms;
+  const outer = state.materials.outer.uniforms;
+  const { camera, drawings, parted, ends, culling, second } = job;
+  const first = job.next === 0;
+  const t2 = performance.now();
+  eye.copy(job.eye);
+  view.copy(job.view);
+  u.uMirrorLine.value = warp.line.texture;
+  u.uMirrorWin.value.fromArray(job.win);
+  for (const group of job.hidden) group.visible = false;
+  for (const [object, , made] of swapped) object.geometry = made;
+  for (const [material] of job.light) material.depthWrite = true;
+  for (const object of turned) object.frustumCulled = false;
+  for (const object of unseen) object.visible = false;
+  for (const object of gone) object.visible = false;
+  for (const [object, material] of clad) object.material = clearOf(material);
+  const autoUpdate = scene.matrixWorldAutoUpdate;
+  scene.matrixWorldAutoUpdate = false;              // every part of the hall stands where the pass found it
+  scene.add(gather.group);
+  // The shadows wait for the owner's own view: drawn here they would be cast by what this pass shows.
+  const shadows = renderer.shadowMap;
+  const shadowsDue = !!shadows?.needsUpdate;
+  if (shadowsDue) shadows.needsUpdate = false;
+  const background = scene.background;
+  scene.background = null;
+  const before = renderer.getRenderTarget();
+  const xr = renderer.xr.enabled;
+  renderer.xr.enabled = false;
+  const clear = renderer.getClearColor(new THREE.Color());
+  const alpha = renderer.getClearAlpha();
+  renderer.setClearColor(0x000000, 0);
+  const rendererState = renderer.state;
+  const setMaterial = rendererState.setMaterial;
+  const turnedOver = (material, frontFaceCW) => setMaterial(material, !frontFaceCW);
+  u.uMirrorOn.value = MIRROR.warpLoose ? 2 : 1;
+  outer.uSelf.value = 1;
+  const keep = outer.uWarp.value;
+  outer.uWarp.value = null;
+  const target = warp.target;
+  const autoClear = renderer.autoClear;
+  renderer.autoClear = false;
+  const t3 = performance.now();
+  if (first) {
+    const [x0, y0, x1, y1] = job.rect;
+    target.scissor.set(x0, y0, x1 - x0, y1 - y0);
+    target.scissorTest = true;
+    // What each drawing can show of all the pass draws, asked once for them all.
+    if (culling) {
+      laySeen(job.split, job.from);
+      // The drawings of this pass: no more is asked of a thing once all of them show it.
+      seenAt.asked = drawings.reduce((bits, drawing) => bits | [1, 2, 4, 8][drawing.pick], 0);
+      aloneSeen.length = 0;
+      for (const object of drawnAlone) aloneSeen.push(object.visible ? seenOf(object) : 0);
+      for (const mesh of drawnGathered) {
+        if (!mesh.visible) continue;
+        const parts = mesh.geometry.userData.parts;
+        if (parts) seenParts(parts, ballOf(mesh) ? ball.radius : Infinity);
+        else mesh.userData.seen = seenOf(mesh);
+      }
+      second.cull = performance.now() - t3;
+    }
+    // Each drawing's map of where a point lands, all before the picture is begun.
+    drawings.forEach((drawing, slot) => {
+      u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
+      drawing.map = drawMap(renderer, eye, slot);
+    });
+    renderer.setRenderTarget(target);
+    renderer.clear();
+  } else renderer.setRenderTarget(target);
+  // three resolves a multisampled picture as each drawing ends (copies its samples to what the
+  // glass reads) and then tells the GL the samples need not be kept. Until the last drawing
+  // neither is let through for this picture: the next drawing goes on from the samples, and the
+  // glass goes on reading the last whole picture.
+  const gl = parted ? renderer.getContext?.() : null;
+  const samples = gl ? renderer.properties?.get(target)?.__webglMultisampledFramebuffer : null;
+  const kept = [];
+  if (samples) {
+    for (const name of ['blitFramebuffer', 'invalidateFramebuffer']) {
+      const real = gl[name];
+      gl[name] = (...args) => { if (gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) !== samples) real.apply(gl, args); };
+      kept.push(name);
     }
   }
-  const asked = performance.now() - t30;
-  // Each drawing's map of where a point lands, all before the picture is begun: the picture is
-  // multisampled, and leaving it between drawings would have it resolved and taken up again each time.
-  drawings.forEach((drawing, slot) => {
-    u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
-    drawing.map = drawMap(renderer, eye, slot);
-  });
-  renderer.setRenderTarget(warp.target);
-  renderer.clear();
-  // three resolves a multisampled picture as each drawing ends and then tells the GL its samples
-  // need not be kept; the next drawing here goes on from them, so until the last they are kept.
-  const gl = drawings.length > 1 ? renderer.getContext?.() : null;
-  if (gl?.invalidateFramebuffer) gl.invalidateFramebuffer = () => {};
+  const release = () => { while (kept.length) delete gl[kept.pop()]; };
   const timed = MIRROR.secondTimed ? renderer.getContext?.() : null;
   if (timed) timed.finish();
-  const second = { drawings: drawings.length - 1, drawn: 0, shown: 0, triangles: 0, cull: asked, each: [] };
   const info = renderer.info;
-  let drawn = 0;
-  let triangles = 0;
-  let t4 = performance.now();
-  const t35 = t4;
-  for (const drawing of drawings) {
+  const t35 = performance.now();
+  if (first) job.ms.maps = t35 - t3;
+  for (const until = job.spread ? job.next + 1 : drawings.length; job.next < until; job.next += 1) {
+    const drawing = drawings[job.next];
     if (MIRROR.secondOnly !== null && drawing.pick !== MIRROR.secondOnly && !(MIRROR.secondOnly === 1 && drawing.pick === 2)) continue;
     const began = performance.now();
     u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
@@ -1400,7 +1451,7 @@ function drawWarp(renderer, scene, camera, from) {
       }
       second.cull += performance.now() - began;
     }
-    if (gl?.invalidateFramebuffer && drawing === drawings[drawings.length - 1]) delete gl.invalidateFramebuffer;
+    if (job.next === drawings.length - 1) release();
     // Counted for this drawing alone, whether three counts by the drawing or by the frame (main.js).
     const calls = info.autoReset ? 0 : info.render.calls;
     const faces = info.autoReset ? 0 : info.render.triangles;
@@ -1409,24 +1460,20 @@ function drawWarp(renderer, scene, camera, from) {
     for (const [mesh, material, groups] of inPart) { mesh.material = material; mesh.geometry.groups = groups; }
     if (timed) timed.finish();
     const mine = { pick: drawing.pick, side: drawing.side, drawn: info.render.calls - calls, triangles: info.render.triangles - faces, ms: +(performance.now() - began).toFixed(2) };
-    drawn += mine.drawn;
-    triangles += mine.triangles;
+    job.drawn += mine.drawn;
+    job.triangles += mine.triangles;
     second.each.push(mine);
-    if (drawing.side) { second.drawn += mine.drawn; second.triangles += mine.triangles; t4 = performance.now(); }
+    if (drawing.side) { second.drawn += mine.drawn; second.triangles += mine.triangles; job.ms.second += performance.now() - began; }
   }
-  if (gl && Object.hasOwn(gl, 'invalidateFramebuffer')) delete gl.invalidateFramebuffer;
-  second.cull = +second.cull.toFixed(2);
+  release();
+  const done = job.next >= drawings.length;
+  if (done) for (const unit of job.units) unit.draw?.(renderer, camera);
+  job.ms.setup += t3 - t2;
+  job.ms.render += performance.now() - t3;
+  // The hall as it was found.
   scene.matrixWorldAutoUpdate = autoUpdate;
   renderer.autoClear = autoClear;
-  const t5 = performance.now();
-  warpStats.ms = { plan: +(t1 - t0).toFixed(2), walk: +(t2 - t1).toFixed(2), setup: +(t3 - t2).toFixed(2), maps: +(t35 - t3).toFixed(2), render: +(t5 - t3).toFixed(2), second: +(t4 - t35).toFixed(2) };
-  warpStats.drawn = drawn;
-  warpStats.triangles = triangles;
-  warpStats.second = second;
-  for (const unit of units) unit.draw?.(renderer, camera);
-  outer.uWarp.value = warp.target.texture ?? keep;
-  outer.uWarpView.value.copy(view);
-  outer.uWarpSize.value.set(warp.target.width, warp.target.height);
+  outer.uWarp.value = keep;
   outer.uSelf.value = 0;
   u.uMirrorOn.value = 0;
   rendererState.setMaterial = setMaterial;
@@ -1438,16 +1485,27 @@ function drawWarp(renderer, scene, camera, from) {
   scene.remove(gather.group);
   for (const [object, material] of clad) object.material = material;
   for (const object of gone) object.visible = true;
-  for (const group of hidden) group.visible = true;
+  for (const group of job.hidden) group.visible = true;
   for (const object of unseen) object.visible = true;
   for (const object of turned) object.frustumCulled = true;
   for (const [object, geometry] of swapped) object.geometry = geometry;
-  for (const [material, write] of light) material.depthWrite = write;
+  for (const [material, write] of job.light) material.depthWrite = write;
+  if (!done) return;
+  // The picture is whole: the glass shows it from now on, as seen from where the pass was begun.
+  second.cull = +second.cull.toFixed(2);
+  warpStats.ms = Object.fromEntries(Object.entries(job.ms).map(([key, value]) => [key, +value.toFixed(2)]));
+  warpStats.drawn = job.drawn;
+  warpStats.triangles = job.triangles;
+  warpStats.second = second;
+  outer.uWarp.value = warp.target.texture ?? keep;
+  outer.uWarpView.value.copy(job.view);
+  outer.uWarpSize.value.set(warp.target.width, warp.target.height);
   // The sky, for where the glass shows nothing of the hall: three's own background (a cube, a colour
   // or the clear), drawn by three into a cube round the eye, so it reads in any direction as three
   // draws it on the screen.
   outer.uSky.value = skyOf(renderer, scene, background);
   outer.uSkyOn.value = 1;
+  job = null;
 }
 
 // Each frame with MIRROR.warp: the picture drawn again every MIRROR.warpEvery frames while the eye
@@ -1463,12 +1521,14 @@ function tickWarp(renderer, scene, camera) {
     warp.target?.dispose();
     warp.target = warpTarget(screen.x, screen.y);
     warp.fresh = false;
+    job = null;
   }
   if (warp.of !== state.line) {
     warp.line?.texture.dispose();
     warp.line = lineTexture(state.line);
     warp.of = state.line;
     warp.fresh = false;
+    job = null;
   }
   camera.updateMatrixWorld();
   camera.getWorldPosition(eye);
@@ -1476,12 +1536,15 @@ function tickWarp(renderer, scene, camera) {
   const outer = state.materials.outer.uniforms;
   outer.uWarpOn.value = 1;
   warp.frames = (warp.frames ?? 0) + 1;
+  // A pass in the making goes on: its next drawing.
+  if (job) {
+    stepWarp(renderer, scene);
+    return true;
+  }
   const still = seenView.equals(view) && !state.stirred;
   // Drawn when due: every warpEvery frames while anything changes, every warpIdle while all is
-  // still (droids walk, holograms turn), and at once when there is none yet; secondPace times as
-  // seldom while the last pass drew the hall more than once.
-  const pace = MIRROR.second && warpStats.second.drawings > 0 ? MIRROR.secondPace : 1;
-  if (warp.fresh && warp.frames < Math.round((still ? MIRROR.warpIdle : MIRROR.warpEvery) * pace)) return false;
+  // still (droids walk, holograms turn), and at once when there is none yet.
+  if (warp.fresh && warp.frames < (still ? MIRROR.warpIdle : MIRROR.warpEvery)) return false;
   const from = inView(eye, view);
   state.stirred = false;
   seenView.copy(view);

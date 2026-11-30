@@ -773,14 +773,19 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
   scene.add(out, along);
   scene.updateMatrixWorld(true);
   const passes = [];
+  const through = [];
   const { renderer, setMaterial } = warpRenderer((drawn, camera, target) => {
+    // As three does when a drawing ends: the picture copied for who reads it, its samples let go.
+    const g = renderer.getContext?.();
+    const from = through.length;
+    if (g?.blitFramebuffer) { g.blitFramebuffer(); g.invalidateFramebuffer(); }
     if (drawn !== scene) return;
     const pick = W.warpUniforms.uMirrorPick.value;
-    passes.push({ pick: pick.toArray(), out: out.visible, along: along.visible, turned: renderer.state.setMaterial !== setMaterial, target, clear: renderer.autoClear, on: W.warpUniforms.uMirrorOn.value });
+    passes.push({ pick: pick.toArray(), out: out.visible, along: along.visible, turned: renderer.state.setMaterial !== setMaterial, target, camera, clear: renderer.autoClear, on: W.warpUniforms.uMirrorOn.value, through: through.slice(from) });
   });
   renderer.autoClear = true;
-  const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, second: M.MIRROR.second, least: M.MIRROR.warpLeast, pace: M.MIRROR.secondPace };
-  Object.assign(M.MIRROR, { warp: true, warpIdle: 1, warpEvery: 1, second: true, warpLeast: 0, secondPace: 1 });
+  const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, second: M.MIRROR.second, least: M.MIRROR.warpLeast, spread: M.MIRROR.secondSpread };
+  Object.assign(M.MIRROR, { warp: true, warpIdle: 1, warpEvery: 1, second: true, warpLeast: 0, secondSpread: false });
   const gather = GATHER_ON();
   try {
     // 2 m from the wall, looking along it: the glass past the parting is in view.
@@ -815,11 +820,40 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
     assert.equal(renderer.state.setMaterial, setMaterial);
     assert.equal(scene.matrixWorldAutoUpdate, true);
     assert.equal(W.warpUniforms.uMirrorOn.value, 0);
-    // Such a pass costs about twice one drawing: it is drawn half again as seldom, every third
-    // frame while the eye moves and not every second.
-    Object.assign(M.MIRROR, { warpEvery: 2, secondPace: 1.5 });
-    assert.deepEqual([1, 2, 3].map(() => M.tickMirror(renderer, scene, camera, 0, true)), [false, false, true], 'the pace of a pass with further drawings');
-    Object.assign(M.MIRROR, { warpEvery: 1, secondPace: 1 });
+    // As the page makes such a pass: a drawing a frame, all from where the eye stood when it was
+    // begun. The drawings gather in the picture's samples; the copy the glass reads is made (as
+    // three makes it when a drawing ends, here by the stand-in renderer) only with the last.
+    const glass = materials.outer.uniforms;
+    const shown = passes[0].target;
+    assert.equal(glass.uWarp.value, shown.texture);
+    const FB = {};
+    const gl = Object.create({ READ_FRAMEBUFFER_BINDING: 1, getParameter: () => FB, blitFramebuffer: () => through.push('copy'), invalidateFramebuffer: () => through.push('let go') });
+    renderer.getContext = () => gl;
+    renderer.properties = { get: () => ({ __webglMultisampledFramebuffer: FB }) };
+    M.MIRROR.secondSpread = true;
+    passes.length = 0;
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
+    assert.deepEqual(passes.map((pass) => pass.pick[2]), [3], 'the first frame\'s drawing');
+    assert.deepEqual(passes[0].through, [], 'the picture was copied for the glass before it was whole');
+    assert.ok(out.visible && along.visible, 'the hall was not left as found between two drawings');
+    assert.equal(renderer.state.setMaterial, setMaterial);
+    assert.equal(W.warpUniforms.uMirrorOn.value, 0);
+    const moved = owner(at(Math.PI + 0.05, R - 3, 2.3), at(Math.PI + 0.7, R, 2.5));
+    assert.ok(M.tickMirror(renderer, scene, moved, 0, true));
+    assert.ok(M.tickMirror(renderer, scene, moved, 0, true));
+    assert.deepEqual(passes.map((pass) => pass.pick[2]), [3, 1, 0], 'a drawing a frame');
+    assert.deepEqual(passes.map((pass) => pass.through), [[], [], ['copy', 'let go']], 'the copy for the glass is made with the last drawing only');
+    assert.ok(!Object.hasOwn(gl, 'blitFramebuffer') && !Object.hasOwn(gl, 'invalidateFramebuffer'), 'the GL was not left as found');
+    for (const pass of passes) {
+      assert.equal(pass.target, shown, 'the drawings went into different pictures');
+      assert.ok(new THREE.Vector3().setFromMatrixPosition(pass.camera.matrixWorld).distanceTo(eyeAt) < 1e-9, 'a drawing made from where the eye has moved to');
+    }
+    assert.deepEqual([passes[0].out, passes[1].out, passes[2].out], [false, false, true], 'the crate out in the hall, a drawing a frame');
+    assert.equal(glass.uWarp.value, shown.texture);
+    near(glass.uWarpView.value.elements[12], viewOf(camera).elements[12], 1e-9, 'the picture is read as seen from where the pass was begun');
+    assert.ok(out.visible && along.visible);
+    assert.equal(scene.matrixWorldAutoUpdate, true);
+    M.MIRROR.secondSpread = false;
     // Looking straight at the wall from the same place: the glass past the parting is out of view.
     passes.length = 0;
     const straight = owner(eyeAt, at(Math.PI, R, 2.5));
@@ -834,7 +868,7 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
     assert.deepEqual(passes.map((pass) => pass.pick), [[-1e9, 1e9, 0, 0]]);
     assert.deepEqual(passes.map((pass) => pass.turned), [true]);
   } finally {
-    Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, second: kept.second, warpLeast: kept.least, secondPace: kept.pace });
+    Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, second: kept.second, warpLeast: kept.least, secondSpread: kept.spread });
     gather.back();
     M.gather.clear();
   }
