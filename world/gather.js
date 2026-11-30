@@ -26,6 +26,8 @@ export const GATHER = {
   restless: 3,                                      // changes of place, its root standing still, after which a mesh is left out for good
   budget: 4,                                        // milliseconds of gathering in one pass (always at least one set)
   idle: 120,                                        // passes a set is kept without being asked for (looked for every so many passes)
+  wide: 30,                                         // metres: a mesh of greater radius than this is laid in chunks, its faces sorted by where they stand, each chunk of
+  cell: 12,                                         // this many metres square in plan (a drawing that shows only part of the hall then draws only those chunks of it)
 };
 
 const SKIP = new Set(['uuid', 'name', 'version', 'userData', '_listeners', 'onBeforeCompile', 'customProgramCacheKey']);
@@ -120,8 +122,11 @@ const normalTo = new THREE.Matrix3();
 // faces turned back over where a mesh is mirrored; uvs and colours go as they are. The new
 // geometry's userData.parts tells each mesh's own stretch of it: { n, start, count } in the index
 // and "ball", its bounds in plan where it stands (x, z, radius for each), so a drawing that can
-// show only some of the meshes draws only their stretches (mirror.js drawWarp).
-export function lay(parts, origin = new THREE.Vector3()) {
+// show only some of the meshes draws only their stretches (mirror.js drawWarp). A mesh wider than
+// GATHER.wide (a floor, a ring of the hall) gets a stretch for each square of GATHER.cell metres it
+// has faces in, its faces sorted so; "chunk" false leaves its faces in their order (see-through
+// faces are drawn in it).
+export function lay(parts, origin = new THREE.Vector3(), chunk = true) {
   let corners = 0;
   let indices = 0;
   for (const [geometry] of parts) {
@@ -137,10 +142,11 @@ export function lay(parts, origin = new THREE.Vector3()) {
   const glow = finished ? new Float32Array(corners * 3) : null;
   const finishes = finished ? new Float32Array(corners * 2) : null;
   const index = corners > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
-  const stretches = { n: parts.length, start: new Uint32Array(parts.length), count: new Uint32Array(parts.length), ball: new Float32Array(parts.length * 3) };
+  const starts = [];
+  const counts = [];
+  const balls = [];
   let at = 0;
   let put = 0;
-  let part = 0;
   for (const [geometry, matrix, finish] of parts) {
     const count = geometry.attributes.position.count;
     const from = put;
@@ -189,13 +195,49 @@ export function lay(parts, origin = new THREE.Vector3()) {
     at += count;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     corner.copy(geometry.boundingSphere.center).applyMatrix4(matrix);
-    stretches.start[part] = from;
-    stretches.count[part] = put - from;
-    stretches.ball[part * 3] = corner.x;
-    stretches.ball[part * 3 + 1] = corner.z;
-    stretches.ball[part * 3 + 2] = geometry.boundingSphere.radius * matrix.getMaxScaleOnAxis();
-    part += 1;
+    const radius = geometry.boundingSphere.radius * matrix.getMaxScaleOnAxis();
+    if (!chunk || radius <= GATHER.wide) {
+      starts.push(from);
+      counts.push(put - from);
+      balls.push(corner.x, corner.z, radius);
+      continue;
+    }
+    // Its faces by the square their middle stands in, then written back square by square.
+    const place = data[names.indexOf('position')];
+    const cells = new Map();
+    for (let i = from; i < put; i += 3) {
+      const a = index[i] * 3;
+      const b = index[i + 1] * 3;
+      const c = index[i + 2] * 3;
+      const x = (place[a] + place[b] + place[c]) / 3 + origin.x;
+      const z = (place[a + 2] + place[b + 2] + place[c + 2]) / 3 + origin.z;
+      const key = (Math.floor(x / GATHER.cell) + 4096) * 8192 + Math.floor(z / GATHER.cell) + 4096;
+      let list = cells.get(key);
+      if (!list) cells.set(key, list = []);
+      list.push(index[i], index[i + 1], index[i + 2]);
+    }
+    let next = from;
+    for (const list of cells.values()) {
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let z0 = Infinity;
+      let z1 = -Infinity;
+      for (let j = 0; j < list.length; j += 1) {
+        const x = place[list[j] * 3] + origin.x;
+        const z = place[list[j] * 3 + 2] + origin.z;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+        index[next + j] = list[j];
+      }
+      starts.push(next);
+      counts.push(list.length);
+      balls.push((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2);
+      next += list.length;
+    }
   }
+  const stretches = { n: starts.length, start: Uint32Array.from(starts), count: Uint32Array.from(counts), ball: Float32Array.from(balls) };
   const made = new THREE.BufferGeometry();
   names.forEach((name, k) => made.setAttribute(name, new THREE.BufferAttribute(data[k], sizes[k])));
   if (finished) {
@@ -457,7 +499,7 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
         set.twins.push(material);
       }
       hook(material);
-      const mesh = new THREE.Mesh(lay(parts, origin), material);
+      const mesh = new THREE.Mesh(lay(parts, origin, !first.material.transparent), material);
       mesh.name = 'gathered';
       mesh.position.copy(origin);
       mesh.matrixAutoUpdate = false;

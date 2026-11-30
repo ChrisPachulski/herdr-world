@@ -33,7 +33,7 @@ export const WARP = {
   far: 9000,                                        // farthest reach from the eye
   samples: 4,                                       // the picture's multisampling
   overlap: 8,                                       // metres past its own stretch of glass that a drawing still finds a point's spot, to end against the next drawing there
-  ghost: 0.25,                                      // how far from turning (the turn's own measure) a point with no spot is still placed, where its spot closed up
+  ghost: 1.0,                                       // how far from turning (the turn's own measure) a point with no spot is still placed, where its spot closed up
   seam: 0.02,                                       // the cut's measure for each texel a spot lies inside its drawing's stretch
   jump: 0.05,                                       // the most the turn may be either side of a turning spot once closed in on: more is a jump of sign, where the point stands at the glass itself
   close: 0.05,                                      // the turn within which, at a sample of the search, two turning spots between samples are looked for (and one just closed up is taken for the picture's end)
@@ -209,15 +209,17 @@ vec3 mirrorFind( vec2 e, vec2 p ) {
       if ( sel < 0 || better ) { best = way; bestKind = kind; sel = i; }
     }
     if ( sel < 0 && near >= 0 ) {
-      // None in its own stretch: the one just past its end, unless a turning spot has only just
-      // closed up inside it (the picture ends there, not at the stretch's end).
-      bool closed = false;
+      // None in its own stretch: the one just past its end, unless a turning spot closed up inside
+      // the stretch and the point is nearer to turning there than its spot is to the stretch (by
+      // the cut each gives it). The picture then ends where the spot closed up: placed past the
+      // stretch's end instead, a face across that edge was drawn out to the other picture's place.
+      float shut = 1e20;
       for ( int i = 1; i < MIRROR_SCAN - 1; i ++ ) {
         float f = xs[ i ];
-        if ( face[ i ] * face[ i - 1 ] * face[ i + 1 ] < 0.5 || f < reach.z || f > reach.w || abs( g[ i ] ) >= MIRROR_CLOSE ) continue;
-        if ( ( g[ i ] < 0.0 && g[ i ] > g[ i - 1 ] && g[ i ] >= g[ i + 1 ] ) || ( g[ i ] > 0.0 && g[ i ] < g[ i - 1 ] && g[ i ] <= g[ i + 1 ] ) ) closed = true;
+        if ( face[ i ] * face[ i - 1 ] * face[ i + 1 ] < 0.5 || f < reach.z || f > reach.w || abs( g[ i ] ) >= shut ) continue;
+        if ( ( g[ i ] < 0.0 && g[ i ] > g[ i - 1 ] && g[ i ] >= g[ i + 1 ] ) || ( g[ i ] > 0.0 && g[ i ] < g[ i - 1 ] && g[ i ] <= g[ i + 1 ] ) ) shut = abs( g[ i ] );
       }
-      if ( ! closed ) sel = near;
+      if ( shut > by * MIRROR_SEAM ) sel = near;
     }
   }
   if ( sel >= 0 ) {
@@ -602,14 +604,15 @@ export function turnSpot(line, e, p, win, pick = PICK_NONE, soft = true) {
       const better = soft && kind !== bestKind ? kind > bestKind : w < best;
       if (sel < 0 || better) { best = w; bestKind = kind; sel = i; }
     }
-    // None in its own stretch: the one just past its end, unless a turning spot has only just
-    // closed up inside it (the picture ends there, not at the stretch's end).
+    // None in its own stretch: the one just past its end, unless a turning spot closed up inside
+    // the stretch and the point is nearer to turning there than its spot is to the stretch (by
+    // the cut each gives it): the picture ends where the spot closed up.
     if (sel < 0 && near >= 0) {
-      let closed = false;
+      let shut = 1e20;
       for (let i = 1; i < n - 1; i += 1) {
-        if (ok[i] && ok[i - 1] && ok[i + 1] && xs[i] >= inLo && xs[i] <= inHi && Math.abs(g[i]) < WARP.close && bump(i)) closed = true;
+        if (ok[i] && ok[i - 1] && ok[i + 1] && xs[i] >= inLo && xs[i] <= inHi && Math.abs(g[i]) < shut && bump(i)) shut = Math.abs(g[i]);
       }
-      if (!closed) sel = near;
+      if (shut > by * WARP.seam) sel = near;
     }
   }
   // The most h reaches between a and b, closed in on by thirds.

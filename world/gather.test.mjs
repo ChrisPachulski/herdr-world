@@ -442,3 +442,39 @@ test('a laid mesh tells each mesh\'s own stretch of it and its bounds in plan, s
     assert.ok(x < -26.9 && x > -33.1, 'a corner of the first mesh in the second one\'s stretch: x ' + x);
   }
 });
+
+test('a mesh wider than GATHER.wide is laid in chunks, its faces sorted by the square they stand in', () => {
+  const floor = new THREE.PlaneGeometry(100, 100, 20, 20).rotateX(-Math.PI / 2);
+  const crate = new THREE.BoxGeometry(1, 1, 1);
+  const at = new THREE.Matrix4().makeTranslation(7, 0, -3);
+  const made = G.lay([[crate, new THREE.Matrix4(), null], [floor, at, null]], new THREE.Vector3(2, 0, 2));
+  const parts = made.userData.parts;
+  assert.ok(parts.n > 40, 'chunks: ' + (parts.n - 1));
+  assert.equal(parts.count[0], crate.index.count, 'the crate is one stretch');
+  // The stretches follow one another and cover the mesh; every face of the floor is in one.
+  let next = 0;
+  for (let i = 0; i < parts.n; i += 1) { assert.equal(parts.start[i], next); next += parts.count[i]; }
+  assert.equal(next, made.index.count);
+  assert.equal(made.index.count, crate.index.count + floor.index.count);
+  const position = made.attributes.position;
+  let widest = 0;
+  for (let i = 1; i < parts.n; i += 1) {
+    const [x, z, r] = [parts.ball[i * 3], parts.ball[i * 3 + 1], parts.ball[i * 3 + 2]];
+    widest = Math.max(widest, r);
+    for (let k = parts.start[i]; k < parts.start[i] + parts.count[i]; k += 1) {
+      const v = made.index.getX(k);
+      assert.ok(Math.hypot(position.getX(v) + 2 - x, position.getZ(v) + 2 - z) <= r + 1e-4, 'a corner outside its chunk\'s bounds');
+    }
+  }
+  assert.ok(widest < G.GATHER.cell * 1.5, 'a chunk ' + widest + ' m in radius');
+  // The floor's faces all there, each once: its area is whole.
+  let area = 0;
+  const p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let k = parts.start[1]; k < made.index.count; k += 3) {
+    for (let c = 0; c < 3; c += 1) p[c].fromBufferAttribute(position, made.index.getX(k + c));
+    area += p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0])).length() / 2;
+  }
+  near(area, 10000, 1e-2, 'the floor\'s area');
+  // See-through faces keep their order: one stretch.
+  assert.equal(G.lay([[floor, at, null]], new THREE.Vector3(), false).userData.parts.n, 1);
+});
