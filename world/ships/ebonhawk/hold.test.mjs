@@ -163,10 +163,24 @@ test('the hold zone keeps to the budgets: each area its triangles, four lamps in
   assert.equal(lights, hold.AREAS.reduce((sum, area) => sum + area.lights, 0));
 });
 
-test('the ramp passage, the main hold, the arms and the storage are walked: floor underfoot, the eye clear, no wall walked through', () => {
-  const got = walkedRoom(['ramp', 'hold', 'arms', 'storage'], { ready: (inner) => hold.idle(0, inner.hold, { ajar: 1 }) });
-  assert.ok(got.points > 1000, `${got.points} points`);
-  assert.deepEqual(got.floors, []);
-  assert.deepEqual(got.eyes, []);
-  assert.deepEqual(got.crossed, []);
+// The ramp passage, the main hold, the arms and the storage are walked an area at a time, a walk
+// from one stopping anywhere in the four: floor underfoot, the eye clear, no wall walked through.
+const HOLD = ['ramp', 'hold', 'arms', 'storage'];
+const ready = (inner) => hold.idle(0, inner.hold, { ajar: 1 });
+const walkedHold = new Map();
+const walkHold = (id) => {
+  if (!walkedHold.has(id)) walkedHold.set(id, walkedRoom(HOLD, { ready, from: [id] }));
+  return walkedHold.get(id);
+};
+for (const [id, name] of [['ramp', 'the ramp passage is'], ['hold', 'the main hold is'], ['arms', 'the arms are'], ['storage', 'the storage is']]) {
+  test(`${name} walked: floor underfoot, the eye clear, no wall walked through`, () => {
+    const got = walkHold(id);
+    assert.deepEqual(got.floors, []);
+    assert.deepEqual(got.eyes, []);
+    assert.deepEqual(got.crossed, []);
+  });
+}
+test('the ramp passage, the main hold, the arms and the storage have more than 1000 points walked', () => {
+  const points = HOLD.reduce((sum, id) => sum + walkHold(id).points, 0);
+  assert.ok(points > 1000, `${points} points`);
 });

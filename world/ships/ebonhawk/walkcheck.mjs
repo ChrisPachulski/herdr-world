@@ -25,8 +25,16 @@ const CELL = 0.25;
 // Every triangle the room draws, in the room, bucketed by CELL cells of x and z, with the doors
 // open and the ramp down; and the lowered ramp. `skip(mesh)` leaves a mesh out (a sliding leaf
 // that slides into its wall as the feet come near); `ready(inner)` sets the room's parts as they
-// stand with the ramp down.
+// stand with the ramp down. Built once for each skip and ready, however many checks walk it.
+const built = [];
 function drawn(skip, ready) {
+  const kept = built.find((each) => each.skip === skip && each.ready === ready);
+  if (kept) return kept.near;
+  const near = build(skip, ready);
+  built.push({ skip, ready, near });
+  return near;
+}
+function build(skip, ready) {
   const m = kit(ebonhawk.accent, ebonhawk.paint);
   const scene = new THREE.Scene();
   const inner = ebonhawk.interior.build(scene, m);
@@ -90,8 +98,13 @@ function through(t, p, q) {
 
 // Every point of a 10 cm grid the feet can get to: on a floor of the plan with the doors open,
 // clear of the blocks, and reached a stride at a time from a spawn or the doorway. The pockets no
-// walk reaches (the gap round a seated eye, inside the seat's blocks) are left out.
+// walk reaches (the gap round a seated eye, inside the seat's blocks) are left out. Found once.
+let found = null;
 function walkable() {
+  found ??= reach();
+  return found;
+}
+function reach() {
   const xs = [], zs = [];
   for (const area of PLAN.areas) for (const shape of area.shapes) {
     const r = shape.kind === 'poly' ? 0 : shape.kind === 'path' ? shape.half : shape.r ?? shape.r1 ?? Math.hypot(...shape.half);
@@ -134,10 +147,12 @@ function walkable() {
 }
 
 // The three checks over the walkable points of `ids` (area ids). Returns the number of points
-// checked and, for each check, up to `most` of what failed.
-export function walkedRoom(ids, { skip, ready, most = 10 } = {}) {
+// checked and, for each check, up to `most` of what failed. `from` (some of `ids`) checks only
+// the points of those areas and walks only from them, the eye where a walk stops still checked
+// anywhere in `ids`, so a big room can be checked an area at a time.
+export function walkedRoom(ids, { skip, ready, most = 10, from = ids } = {}) {
   const near = drawn(skip, ready);
-  const points = walkable().filter((p) => ids.includes(p.area));
+  const points = walkable().filter((p) => from.includes(p.area));
   const where = (p) => `${p.area} [${p.x}, ${p.z}]`;
   // A line straight down from 0.5 m over the plan's height strikes a drawn floor within 5 cm of it.
   const floors = [];
