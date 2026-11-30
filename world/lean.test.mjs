@@ -26,8 +26,8 @@ const { readRegion, regionFrustum, mayCover, MARGIN, CUT, reach, cutTransmission
 const { warpUniforms } = await import('./warp.js');
 const { LEAN } = await import('./lean.js');
 
-test('drawing lean is off by default until the white sky it was seen with is found, and ?lean=1 turns it on', () => {
-  assert.equal(LEAN, false);
+test('drawing lean is the default, and ?lean=0 is the only way out of it', () => {
+  assert.equal(LEAN, true);
 });
 
 test("leanStation draws the station's frame in a handful of meshes, the wheel and the shuttles as they were", () => {
@@ -222,7 +222,7 @@ test('in the transmission pass only what the glass can read is drawn; the view i
     }
     return made.drawn;
   };
-  cutting.on = true;                                // lean is off by default (lean.js); these checks are of the cut itself
+  cutting.on = true;                                // these checks are of the cut itself, whatever the page's default
   const lean = draw();
   assert.deepEqual(names(lean, 'pass'), ['behind']);
   assert.deepEqual(names(lean, 'view'), ['behind', 'left', 'glass']);

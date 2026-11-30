@@ -118,4 +118,9 @@ test('the materials the pass can draw take its values; one it cannot draw is tol
   assert.equal(before, 1, 'its own step before compiling was lost');
   assert.equal(shader.uniforms.uMirrorWin, W.warpUniforms.uMirrorWin);
   assert.equal(W.hookMaterial(standard), true, 'asked again');
+  // A material that came with a step of its own is known as such; a plain one is not.
+  assert.equal(W.ownShader(standard), true);
+  const plain = new THREE.MeshStandardMaterial();
+  assert.equal(W.hookMaterial(plain), true);
+  assert.equal(W.ownShader(plain), false);
 });

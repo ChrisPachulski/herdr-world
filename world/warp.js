@@ -202,7 +202,9 @@ export function patchChunks() {
   C.clipping_planes_fragment = discardLine + '\n' + C.clipping_planes_fragment;
   const place = 'gl_Position = projectionMatrix * mvPosition;';
   if (!C.project_vertex.includes(place)) throw new Error('warp: three project_vertex changed');
-  C.project_vertex = C.project_vertex.replace(place, 'float mirrorPath;\ngl_Position = projectionMatrix * mirrorWarp( mvPosition, mirrorPath );\n#define MIRROR_PATH');
+  // Only where the pass's declarations came in with the clipping planes' (MIRROR_DECL): three's sky
+  // box and its shadow catcher place their points here and declare none, and would not compile.
+  C.project_vertex = C.project_vertex.replace(place, '#ifdef MIRROR_DECL\nfloat mirrorPath;\ngl_Position = projectionMatrix * mirrorWarp( mvPosition, mirrorPath );\n#define MIRROR_PATH\n#else\n' + place + '\n#endif');
   C.fog_vertex = '#ifdef USE_FOG\n#ifdef MIRROR_PATH\nvFogDepth = uMirrorOn > 0.5 ? mirrorPath : - mvPosition.z;\n#else\nvFogDepth = - mvPosition.z;\n#endif\n#endif';
   const view = 'vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition );';
   if (!C.lights_fragment_begin.includes(view)) throw new Error('warp: three lights_fragment_begin changed');
@@ -230,6 +232,7 @@ export function warpShader(vertex, fragment) {
 // Each material once: the shared values given to it, and a shader of its own made able to move.
 // Gives whether it can draw in the pass.
 const hooked = new WeakMap();
+const owned = new WeakSet();
 export function hookMaterial(material) {
   const known = hooked.get(material);
   if (known !== undefined) return known;
@@ -247,6 +250,7 @@ export function hookMaterial(material) {
   } else {
     const key = material.customProgramCacheKey();
     const before = material.onBeforeCompile;
+    if (before !== THREE.Material.prototype.onBeforeCompile) owned.add(material);
     material.onBeforeCompile = function (shader, renderer) {
       before.call(this, shader, renderer);
       Object.assign(shader.uniforms, warpUniforms);
@@ -256,6 +260,12 @@ export function hookMaterial(material) {
   }
   hooked.set(material, able);
   return able;
+}
+
+// Whether a material hooked here came with a step of its own before compiling: its shader may then
+// place or shade by more than three's own does.
+export function ownShader(material) {
+  return owned.has(material);
 }
 
 // The glass's line, sampled every WARP.texel metres: x, z and its normal toward the hall.
