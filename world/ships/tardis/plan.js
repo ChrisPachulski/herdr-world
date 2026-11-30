@@ -48,7 +48,7 @@ export const HEAD = 4.7;                            // where it meets the landin
 export const WIDE = 1.2;                            // half the ramp's width, its stringers clear of the two struts either side of its foot
 export const LAND = 1.35;                           // half the landing's width
 export const DECK = 3.5;                            // the platform's edge, from the middle
-export const WALL = 6.2;                            // the room's wall at its foot, from its middle
+export const WALL = 7.7;                            // the room's wall at its foot, from its middle: 1.5 m further out than first built, so every walk round the pit and along the wall is wide (owner, 2026-11-30)
 export const EAVE = 2.3;                            // where the upright wall starts to lean in, over the platform
 export const CROWN = 4.3;                           // where the rotor's housing meets the canopy
 export const CANOPY = { y: CROWN + 0.2, r: 1.1 };   // the cream ceiling disc round the rotor's top, little wider than its collar: the dome closes on its rim (20, 44)
@@ -107,12 +107,12 @@ const STEPS_CUT = STEPS.top - (STEPS.top - STEPS.bottom) * (1 - 0.12 / -PIT);
 // the dome is, so the space over the stair reads as the dome, never a flat dark slab, and one on
 // the gallery looks out level under it across the whole room (design.md 3a). Their inner edge r0
 // comes in toward the room's middle as far as the struts and their limbs under them allow.
-export const PERCH = { y: 1.7, r0: 4.6, r1: 5.9, end: -1.95 };
+export const PERCH = { y: 1.7, r0: 4.6, r1: WALL - 0.3, end: -1.95 };
 export const CLIMB = { foot: -1.42, head: -0.8, r0: PERCH.r0, r1: PERCH.r1 };
 export const GALLERY = { y: 2.6, r0: PERCH.r0, r1: PERCH.r1, end: -0.27 };  // low enough that the eye on it sees under the bay's roof edge to the far dome
 export const climbY = (x, z) => PERCH.y + (GALLERY.y - PERCH.y) * Math.min(1, Math.max(0, (Math.atan2(x, z) - CLIMB.foot) / (CLIMB.head - CLIMB.foot)));
 export const BAY = { a0: PERCH.end - 0.06, a1: GALLERY.end + 0.06, r: PERCH.r0 - 0.1, top: GALLERY.y + 2.5, crown: CANOPY.y + 0.03 };
-export const LADDER = { a: -1.75, wall: WALL - 0.1, foot: 5.3, head: 5.6 };
+export const LADDER = { a: -1.75, wall: WALL - 0.1, foot: WALL - 0.9, head: WALL - 0.6 };
 // The walkable band of the landing, the stair and the gallery: off the rail over the inner
 // stringer (deck.js), and off the ladder's rungs where it stands up through the landing.
 const STAIRWAY = [PERCH.r0 - 0.06 + 0.02 + CLEAR, LADDER.wall - 0.02 - 0.03 - CLEAR];
@@ -185,7 +185,7 @@ export const HOLE = { x: LAND + 0.2, z0: DECK - 0.1 };
 
 // The corridors: round-walled, at the level of the pit.
 export const LEVEL = PIT;
-export const CORRIDOR = { half: 2.0, radius: 3.0, axis: 1.8, clear: CLEAR };  // half the walkable width; the round wall's radius, its middle that high above the floor; how far short of a face across it a corridor's floor stops
+export const CORRIDOR = { half: 1.3, radius: 2.0, axis: 1.2, clear: CLEAR };  // half the walkable width; the round wall's radius, its middle that high above the floor; how far short of a face across it a corridor's floor stops
 // The corridors were first laid out for a 4 m round, about a hub at (0, -16), 9.6 m down the
 // corridor from the console room. They are walked half as wide again now, so the whole web of them
 // is drawn GROWN times as large about its hub, and the hub stands two and a half times as far down
@@ -221,9 +221,9 @@ const SOUTH_END = laid(0, -40.45);
 // how long, before it gives; `linger` how far inside the wall the owner keeps it open by standing
 // near; `near` how near it opens to one coming back down the corridor.
 export const MOUTH = (() => {
-  const [half, crown] = [2.45, 3.35];
+  const [half, crown] = [1.65, 3.2];
   const r = (half * half + crown * crown) / (2 * crown);
-  return { half, crown, r, axis: crown - r, deep: 0.5, walk: 1.95, stop: WALL - 0.5, press: 0.3, slow: 2.75, hold: 0.2, linger: 1.3, near: 6.0, recede: 0.34, seconds: 1.1 };
+  return { half, crown, r, axis: crown - r, deep: 0.5, walk: 1.3, stop: WALL - 0.5, press: 0.3, slow: 2.75, hold: 0.2, linger: 1.3, near: 6.0, recede: 0.34, seconds: 1.1 };
 })();
 // Where the wall holds feet `x` across from the leaf's middle, from the room's middle: the pit's
 // floor bows out before the leaf, from the pit's own edge either side of the way through to
@@ -398,7 +398,7 @@ const fieldY = (x, z) => {
 // door's half of it the series shows (frames 04 and 12): the doorway's middle is the box's middle,
 // and `half` is one door's width. `hollow` is the room seen behind it from outside, kept inside
 // the box's walls.
-export const DOORS_Z = 6.0;                         // the plane the doors close in, inside
+export const DOORS_Z = WALL - 0.2;                  // the plane the doors close in, inside
 export const THRESHOLD = {
   ship: [0, 0.24, 1.2],
   room: [0, LANDING, DOORS_Z],
@@ -406,7 +406,7 @@ export const THRESHOLD = {
   high: 3.76,
   scale: GROW,
   hollow: { wide: 2 * 0.55 * SIZE, high: 4.06, deep: 2.26 },
-  near: 5.0,                                        // walking up from the platform toward the doors opens them,
+  near: 6.5,                                        // walking up from the platform toward the doors opens them,
   swing: 0.9,                                       // and quickly: at a walk they stand open before the feet reach them
 };
 // How far a length in the box's metres at the doorway runs in the room's.
@@ -430,7 +430,7 @@ export const PORCH = {
 
 export const SEAT = { eye: [0, 1.7, 1.75], look: [0, 1.7, -5], light: { color: '#FFD6A0', intensity: 1 } };
 export const BENCH = [1.72, -0.78];                 // the jump seat, a step from the console to the right of the helm (frames 21, 26)
-export const COAT = [1.15, 5.7];                    // the coat stand, bare, against the wall right of the doors (frame 34)
+export const COAT = [1.15, DOORS_Z - 0.3];          // the coat stand, bare, against the wall right of the doors (frame 34)
 // The flat wall round the doors, which the landing meets: its face (the inner doors' bulkhead
 // stands on it), and half its width, where it meets the round wall.
 export const BULKHEAD = { face: DOORS_Z + 0.035, half: Math.sqrt(WALL ** 2 - (DOORS_Z + 0.035) ** 2) };
@@ -704,7 +704,7 @@ export const AREAS = [
     name: 'Console room',
     zone: 'console',
     origin: [0, 0, 0],
-    budget: 120000,
+    budget: 126000,                                 // 120,000 before the room grew 1.24 times wider (owner, 2026-11-30)
     lights: 9,
     spawn: { at: [0, 0, SEAT.eye[2]], facing: 0 },
     shapes: [
@@ -767,9 +767,9 @@ export const AREAS = [
       { at: COAT, r: 0.42 },
       // Both leaves where they stand open against the landing (box.js swing): the feet keep the
       // eye's clearance off their faces, and the doorway's floor between them stays clear.
-      ...[-1, 1].map((side) => ({ at: [side * 0.575, 5.745], half: [0.3, 0.52], turn: side * 2.963 })),
+      ...[-1, 1].map((side) => ({ at: [side * 0.575, DOORS_Z - 0.255], half: [0.3, 0.52], turn: side * 2.963 })),
       // and round each leaf's free edge, where it stands out into the landing.
-      ...[-1, 1].map((side) => ({ at: [side * 0.57, 5.48], r: 0.28 })),
+      ...[-1, 1].map((side) => ({ at: [side * 0.57, DOORS_Z - 0.52], r: 0.28 })),
       ...bench(),
       ...struts(),
     ],
@@ -1151,7 +1151,7 @@ export const DOORWAYS = [
 // every file to its line and every zone to its area's budget, and no zone together with the
 // zones next to it may hold more than `seen` (design.md, "Budgets").
 export const BUDGET = {
-  room: 36000,                                      // the shell: wall, finned roundels, the bay over the stair, dome, canopy, lamp band, cables, the mouth
+  room: 43000,                                      // (36,000 before the wall went out to 7.7 m) the shell: wall, finned roundels, the bay over the stair, dome, canopy, lamp band, cables, the mouth
   coral: 14000,                                     // the six coral struts and their limbs, crossing into the X and diamonds
   deck: 20000,                                      // the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
   doors: 3000,

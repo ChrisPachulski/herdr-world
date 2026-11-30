@@ -1698,7 +1698,7 @@ export function build({ zones, mats }) {
     { id: 'n', from: HUB, toward: HALLS.hall[0], d: 1.9 * G, signs: ['CONSOLE ROOM'] },
     { id: 'w', from: HALLS.west[0], toward: HALLS.west[1], d: 2.0 * G, signs: ['WARDROBE'] },
     { id: 'e', from: HALLS.east[0], toward: HALLS.east[1], d: 2.0 * G, signs: ['LIBRARY', 'SWIMMING POOL'] },
-    { id: 's', from: HUB, toward: laid(0, -20), d: 2.4 * G, half: 1.8 * G, hole: outline('arch', 3.0 * G) },
+    { id: 's', from: HUB, toward: laid(0, -20), d: 2.4 * G, half: 1.8 * G, hole: outline('arch', 1.5 * R) },   // three quarters of the corridor's round across, as first built
   ], { seal: 0, inset: 0, girth: 0.14 });  // its ribs stand slim in its corners, clear of the corridors west and east beside them
   // The corridor from the console room starts MOUTH.deep behind that room's wall, at a face of its
   // own with the way through the wall cut in it: seen from the corridor, the console room at its end.
