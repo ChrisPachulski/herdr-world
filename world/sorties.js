@@ -12,7 +12,7 @@ import { THREE, basic, glow } from '../storyboard/rig.js';
 import { SHIPS, stanceOf, setGear, leaveGround, takeGround } from './ships/index.js';
 import { T } from './deck.js';
 import { CZ, HALL, PLAZA, BANNER, at as onRing, bearing } from './bowl.js';
-import { createBanner, bannerStand } from './upright.js';
+import { createBanner } from './upright.js';
 import { hullOf, facing, outAlong, inAlong, outTurn, inTurn, hoverIn } from './airway.js';
 import { createRoutes, NOW, SOON, LATER } from './routes.js';
 import { hullPieces } from './hullbox.js';
@@ -145,11 +145,10 @@ export function createSorties(scene, fleet, { shadow }) {
     mark.position.copy(ship.home);
     mark.quaternion.copy(ship.dock);
     const holder = createBanner(mark, {
-      y: BANNER.foot, w: BANNER.w * 1.3, h: BANNER.h * 1.3, ppm: 200,
+      y: (ship.size?.y ?? 4) + BANNER.lift, w: BANNER.w * 1.3, h: BANNER.h * 1.3, ppm: 200,
       grow: { seen: 22, least: 1, most: BANNER.most },
       face: { name: ship.name.toUpperCase(), under: `IN ORBIT  ·  ${place.toUpperCase()}`, accent: T.holo },
     });
-    bannerStand(holder, BANNER.foot);
     scene.add(mark);
     ship.mark = mark;
   }

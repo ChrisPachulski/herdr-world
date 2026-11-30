@@ -291,25 +291,25 @@ export function foreOf(berth) {
   return { w, r, hung };
 }
 
-// Where a berth's name stands (upright.js): upright beside its nose, just off the hull's side on
-// the side away from a floor-tier ship's beacon, on a short stand on its own floor, so it takes
-// no floor before the nose and no width across the ship. In the berth's own frame (`local`, x and
-// z), in the world (`at`), its foot's height (`foot`) and the floor its stand takes (`stand`).
-export const BANNER = { w: 1, h: 3.6, foot: 0.4, off: 0.75, back: 0.3, most: 1.7 };   // metres: across, up, its foot over the floor, its edge off the hull's side, behind the nose; the most it grows to
+// Where a berth's name hangs (upright.js): a level banner over the middle of its ship, `lift`
+// metres over the hull's top, so it takes no floor and reads over the ship from across the hall
+// (owner, 2026-11-30: "horizontal, not vertical, and above the ships and machines"). In the
+// berth's own frame (`local`, x and z), in the world (`at`), and its foot's height (`foot`).
+export const BANNER = { w: 3.6, h: 1, lift: 2, most: 1.7 };   // metres: across, up, its foot over the hull's top; the most it grows to
 export function bannerOf(berth) {
   const f = berth.foot;
-  const lx = f.minX - BANNER.off - BANNER.w / 2;
-  const lz = f.maxZ - BANNER.back;
+  const lx = (f.minX + f.maxX) / 2;
+  const lz = (f.minZ + f.maxZ) / 2;
   const c = Math.cos(berth.yaw);
   const s = Math.sin(berth.yaw);
   const at = [berth.x + lx * c + lz * s, berth.z - lx * s + lz * c];
-  return { local: [lx, lz], at, y: berth.y, foot: berth.y + BANNER.foot, w: BANNER.w, h: BANNER.h, stand: { at, half: [0.3, 0.3] } };
+  return { local: [lx, lz], at, y: berth.y, foot: berth.y + f.top + BANNER.lift, lift: f.top + BANNER.lift, w: BANNER.w, h: BANNER.h };
 }
 
 // A machine's name (upright.js), hung from the roof behind its wedge over its tallest ship, behind
 // where its ships' tails reach as they fly, so each can rise straight up off its berth: its middle
 // (x, z), the height of its foot, and the bearing it is on. Its size is MAST's, at the least.
-export const MAST = { w: 2.6, h: 10, most: 1.8 };   // metres across and up, at the size it is built; the most it grows to
+export const MAST = { w: 10, h: 2.6, most: 1.8 };   // metres across and up, at the size it is built: a level banner; the most it grows to
 export function mastOf(plan, wedge) {
   const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
   const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
@@ -396,10 +396,6 @@ export function walkPlan(plan, extra = []) {
   const blocks = [
     { kind: 'circle', at: centre, r: KEEP, low: -1, high: 3 },
     ...plan.berths.map((berth) => ({ ...rectOf(berth, 0.6), low: berth.y - 1, high: berth.y + 3 })),
-    ...plan.berths.map((berth) => {
-      const name = bannerOf(berth);
-      return { kind: 'rect', at: name.stand.at, half: name.stand.half, turn: berth.yaw, low: berth.y - 1, high: berth.y + 3 };
-    }),
     // Each ramp's parapets, either side of its deck, from the floor to over the terrace.
     ...ramps.flatMap((ramp) => {
       const deck = rampRect(ramp, 0.6);

@@ -141,8 +141,8 @@ test('from the arrival point every ship of the storyboard fleet is in sight, ten
     placed.set(berth, craft);
   }
   // What else stands between: the terrace's face, the dais's steps and its emitter column, and
-  // every berth's name upright beside its nose, at the largest it grows to (drawn over the hulls,
-  // so it hides what is behind it).
+  // every berth's name hung level over its ship, at the largest it grows to, turned to the eye as
+  // it is drawn (a flat sign, so it hides what is behind it and no more).
   const solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const occluders = [];
   const face = new THREE.Mesh(new THREE.CylinderGeometry(plan.terrace.r0, plan.terrace.r0, B.RISE, 96, 1, true), solid);
@@ -159,8 +159,9 @@ test('from the arrival point every ship of the storyboard fleet is in sight, ten
   for (const berth of plan.berths) {
     const name = B.bannerOf(berth);
     const [w, h] = [name.w * B.BANNER.most, name.h * B.BANNER.most];
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), solid);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), solid);
     banner.position.set(name.at[0], name.foot + h / 2, name.at[1]);
+    banner.rotation.y = Math.atan2(B.START.x - name.at[0], B.START.z - name.at[1]);
     occluders.push(banner);
   }
   for (const item of occluders) scene.add(item);

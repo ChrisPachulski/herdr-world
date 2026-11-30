@@ -298,10 +298,12 @@ function doorway(parent, line, s, mats, inside, curved, glass) {
 const DOOR_NAME = { w: 0.8, gap: 0.3, foot: 0.45, head: 0.2 };  // metres: across, off the jamb, its foot over the floor, under the glass's head
 const WALL_NAME = { w: 0.9, foot: 3.65 };                         // metres: the bay's name on its back wall, across and its foot over the racks
 function doorSign(parent, line, s, side, face) {
-  const from = BAY.door / 2 + 0.17 + DOOR_NAME.gap;  // the jamb's outer edge, and the gap off it
-  const [a, c] = side > 0 ? [s + from, s + from + DOOR_NAME.w] : [s - from - DOOR_NAME.w, s - from];
-  const h = GLASS_TOP - DOOR_NAME.head - DOOR_NAME.foot;
-  const sign = new THREE.Mesh(band(line, a, c, DOOR_NAME.foot, DOOR_NAME.foot + h, { off: -0.02 }), bannerMaterial([DOOR_NAME.w, h], 200, face, { onTop: false, side: THREE.FrontSide }));
+  // Level over the doorway, the width of the opening and its jambs, between its head and the glass's.
+  const half = BAY.door / 2 + 0.17;
+  const [a, c] = [s - half, s + half];
+  const foot = DOOR_H + 0.3;
+  const h = Math.min(0.9, GLASS_TOP - DOOR_NAME.head - foot);
+  const sign = new THREE.Mesh(band(line, a, c, foot, foot + h, { off: -0.02 }), bannerMaterial([c - a, h], 200, face, { onTop: false, side: THREE.FrontSide }));
   parent.add(sign);
 }
 
@@ -966,9 +968,10 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     });
     // The bay's name upright on the back wall over the racks, as every name in the hall is.
     const wallSign = holder(all, bay, -0.1, BAY.d - 0.2);
-    const tall = BAY.h - 0.3 - WALL_NAME.foot;
-    face(wallSign, WALL_NAME.w, tall, bannerMaterial([WALL_NAME.w, tall], 200, { name: name.toUpperCase(), under: `BAY ${String(index + 1).padStart(2, '0')}`, accent }, { onTop: false, side: THREE.FrontSide }), 0, WALL_NAME.foot + tall / 2, 0).userData.keep = true;
-    box(wallSign, WALL_NAME.w + 0.1, tall + 0.1, 0.05, base.dark, 0, WALL_NAME.foot + tall / 2, 0.03, false);
+    const tall = Math.min(0.9, BAY.h - 0.3 - WALL_NAME.foot);
+    const wide = 3.4;
+    face(wallSign, wide, tall, bannerMaterial([wide, tall], 200, { name: name.toUpperCase(), under: `BAY ${String(index + 1).padStart(2, '0')}`, accent }, { onTop: false, side: THREE.FrontSide }), 0, WALL_NAME.foot + tall / 2, 0).userData.keep = true;
+    box(wallSign, wide + 0.1, tall + 0.1, 0.05, base.dark, 0, WALL_NAME.foot + tall / 2, 0.03, false);
     // Where the droids work, and the walk's line past the door.
     for (const work of BAY_WORK) station(all, bay, work, mats);
     return { bay, name, accent, screen, screenCanvas, screenTex };
