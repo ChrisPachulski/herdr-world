@@ -1056,3 +1056,133 @@ test('the corridor from the console room is 24 m to the hub, two and a half time
   assert.equal(GROWN, 1.5);
   assert.ok(Math.abs(HALL.long - 24) < 1e-9);
 });
+
+// Every walkway, stair and path of the ship is walked at least half as wide again as it was first
+// built. `ways` gives a spot on each, the height of its floor there and the way across it; WAS is
+// how wide each was to walk as first built (main at 1427456), measured as widthOf measures it now.
+const ways = (P) => {
+  const { PIT, LEVEL, LANDING, STEPS, FOOT, HEAD, PERCH, CLIMB, GALLERY, WELL, STAIR, UNDER, HALLS, UPPER, CORRIDOR, LIBRARY, SHELFSTAIR, POOL, BATH, WARDROBE, ZERO } = P;
+  const polar = (a, r) => [r * Math.sin(a), r * Math.cos(a)];
+  const mid = (a, b, k = 0.5) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const unit = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const turn = ([x, z]) => [-z, x];
+  const R = (CLIMB.r0 + CLIMB.r1) / 2;
+  const radial = (a) => [Math.sin(a), Math.cos(a)];
+  const up = (d, s = 0) => [HALLS.westSpur[2][0] + UPPER.u[0] * d + UPPER.on[0] * s, HALLS.westSpur[2][1] + UPPER.u[1] * d + UPPER.on[1] * s];
+  const W = WARDROBE.at;
+  const wa = WARDROBE.a0 + WARDROBE.turn / 2;
+  const top = WARDROBE.a0 + WARDROBE.turn;
+  const hallMid = mid(HALLS.hall[0], HALLS.hall[1]);
+  return [
+    ['the back steps', [0, (STEPS.top + STEPS.bottom) / 2], PIT / 2, [1, 0]],
+    ['the walkway from the doors', [0, (FOOT + HEAD) / 2], LANDING / 2, [1, 0]],
+    ['the landing over the ladder', polar((PERCH.end + CLIMB.foot) / 2, R), PERCH.y, radial((PERCH.end + CLIMB.foot) / 2)],
+    ['the stair round the wall', polar((CLIMB.foot + CLIMB.head) / 2, R), (PERCH.y + GALLERY.y) / 2, radial((CLIMB.foot + CLIMB.head) / 2)],
+    ['the gallery over the doors', polar((CLIMB.head + GALLERY.end) / 2, R), GALLERY.y, radial((CLIMB.head + GALLERY.end) / 2)],
+    ['the stair under the grating', polar(STAIR, (WELL.head + WELL.foot) / 2), (PIT + UNDER) / 2, [Math.cos(STAIR), -Math.sin(STAIR)]],
+    ['the corridor from the console room', hallMid, LEVEL, [1, 0]],
+    ['the west corridor', mid(HALLS.west[1], HALLS.west[2]), LEVEL, turn(unit(HALLS.west[1], HALLS.west[2]))],
+    ['the east spur', mid(HALLS.eastSpur[0], HALLS.eastSpur[1]), LEVEL, turn(unit(HALLS.eastSpur[0], HALLS.eastSpur[1]))],
+    ['the west spur', mid(HALLS.westSpur[0], HALLS.westSpur[1], 0.7), LEVEL, turn(unit(HALLS.westSpur[0], HALLS.westSpur[1]))],
+    ['the south spur', mid(HALLS.southSpur[0], HALLS.southSpur[1], 0.6), LEVEL, turn(unit(HALLS.southSpur[0], HALLS.southSpur[1]))],
+    ['the stair to the upper corridors', up(4.15), LEVEL + UPPER.rise / 2, UPPER.on],
+    ['the landing at its head', up(6.15 + CORRIDOR.radius + 0.05, 2.0), LEVEL + UPPER.rise, UPPER.u],
+    ['the way into the wardrobe', [W[0] + WARDROBE.r, W[1]], LEVEL, [0, 1]],
+    ['the wardrobe\'s stair', [W[0] + 1.2 * Math.sin(wa), W[1] + 1.2 * Math.cos(wa)], (LEVEL + WARDROBE.gallery) / 2, radial(wa)],
+    ['the bridge from its head', [W[0] + 2.5 * Math.sin(top - 0.12), W[1] + 2.5 * Math.cos(top - 0.12)], WARDROBE.gallery, [Math.cos(top - 0.12), -Math.sin(top - 0.12)]],
+    ['the wardrobe\'s gallery', [W[0], W[1] - (WARDROBE.inner + WARDROBE.rail) / 2], WARDROBE.gallery, [0, 1]],
+    ['the way into the library', [LIBRARY.at[0] - LIBRARY.half[0], HALLS.east.at(-1)[1]], LEVEL, [0, 1]],
+    ['the library\'s gallery', [LIBRARY.at[0] - LIBRARY.half[0] + LIBRARY.ledge / 2 + 0.2, LIBRARY.at[1] + 1], LIBRARY.deck, [1, 0]],
+    ['the library\'s stair', [(SHELFSTAIR.foot + SHELFSTAIR.head) / 2, SHELFSTAIR.at[1]], (LEVEL + LIBRARY.deck) / 2, [0, 1]],
+    ['the arch to the pool', [LIBRARY.at[0], LIBRARY.at[1] - LIBRARY.half[1]], LEVEL, [1, 0]],
+    ['the pool\'s walk, west', [(POOL.at[0] - POOL.half[0] + POOL.water.at[0] - POOL.water.half[0]) / 2, POOL.water.at[1] - 2], LEVEL, [1, 0]],
+    ['the pool\'s walk, east', [(POOL.at[0] + POOL.half[0] + POOL.water.at[0] + POOL.water.half[0]) / 2, POOL.water.at[1] + 3], LEVEL, [1, 0]],
+    ['the pool\'s walk, north', [POOL.at[0] + 3.5, (POOL.at[1] + POOL.half[1] + POOL.water.at[1] + POOL.water.half[1]) / 2], LEVEL, [0, 1]],
+    ['the pool\'s walk, south', [POOL.at[0] - 2.5, (POOL.at[1] - POOL.half[1] + POOL.water.at[1] - POOL.water.half[1]) / 2], LEVEL, [0, 1]],
+    ['the pool\'s steps', [(BATH.steps.x[0] + BATH.steps.x[1]) / 2, (BATH.steps.z[0] + BATH.steps.z[1]) / 2], (LEVEL + BATH.shallow) / 2, [1, 0]],
+    ['the way into the zero room', [ZERO.at[0], ZERO.at[1] + ZERO.r], LEVEL, [1, 0]],
+  ];
+};
+// How wide the floor under `at` nearest height `y` is to walk, across `dir`: as far each way as
+// the feet can go, a centimetre a pace.
+function widthOf(at, y, dir) {
+  const floors = floorsAt(PLAN, at[0], at[1], true);
+  if (!floors.length) return null;
+  const here = floors.reduce((best, f) => (Math.abs(f.y - y) < Math.abs(best.y - y) ? f : best));
+  let wide = 0;
+  for (const k of [1, -1]) {
+    let h = here.y;
+    for (let d = 0.01; d < 12; d += 0.01) {
+      const next = standAt(PLAN, at[0] + dir[0] * k * d, at[1] + dir[1] * k * d, h, true);
+      if (!next) break;
+      h = next.y;
+      wide += 0.01;
+    }
+  }
+  return Number(wide.toFixed(2));
+}
+const WAS = {
+  'the back steps': 0.84,
+  'the walkway from the doors': 0.9,
+  'the landing over the ladder': 0.21,
+  'the stair round the wall': 0.21,
+  'the gallery over the doors': 0.21,
+  'the stair under the grating': 0.74,
+  'the corridor from the console room': 2.58,
+  'the west corridor': 2.49,
+  'the east spur': 2.58,
+  'the west spur': 2.48,
+  'the south spur': 2.48,
+  'the stair to the upper corridors': 2.59,
+  'the landing at its head': 2.39,
+  'the way into the wardrobe': 1.22,
+  'the wardrobe\'s stair': 0.52,
+  'the bridge from its head': 0.83,
+  'the wardrobe\'s gallery': 0.78,
+  'the way into the library': 1.22,
+  'the library\'s gallery': 0.33,
+  'the library\'s stair': 0.39,
+  'the arch to the pool': 2,
+  'the pool\'s walk, west': 2.17,
+  'the pool\'s walk, east': 2.16,
+  'the pool\'s walk, north': 3.66,
+  'the pool\'s walk, south': 1.66,
+  'the pool\'s steps': 0.79,
+  'the way into the zero room': 0.82,
+};
+// Ways not yet widened; none is left when the work is done.
+const PENDING = new Set([
+  'the walkway from the doors',
+  'the landing over the ladder',
+  'the stair round the wall',
+  'the gallery over the doors',
+  'the stair under the grating',
+  'the way into the wardrobe',
+  'the wardrobe\'s stair',
+  'the bridge from its head',
+  'the wardrobe\'s gallery',
+  'the way into the library',
+  'the library\'s gallery',
+  'the library\'s stair',
+  'the arch to the pool',
+  'the pool\'s walk, west',
+  'the pool\'s walk, east',
+  'the pool\'s walk, north',
+  'the pool\'s walk, south',
+  'the pool\'s steps',
+  'the way into the zero room',
+]);
+test('every walkway, stair and path is at least half as wide again to walk as it was first built', async () => {
+  const narrow = [];
+  const table = [];
+  const rows = ways(await import('./plan.js'));
+  assert.deepEqual(rows.map(([name]) => name), Object.keys(WAS), 'every way has its first width');
+  for (const [name, at, y, dir] of rows) {
+    const wide = widthOf(at, y, dir);
+    table.push(`${name}: ${WAS[name].toFixed(2)} m, now ${wide === null ? 'no floor' : `${wide.toFixed(2)} m`}`);
+    if (PENDING.has(name)) continue;
+    if (wide === null || wide < WAS[name] * 1.5) narrow.push(table.at(-1));
+  }
+  console.log(table.join('\n'));
+  assert.deepEqual(narrow, []);
+});
