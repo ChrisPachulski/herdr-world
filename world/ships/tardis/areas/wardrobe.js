@@ -6,7 +6,7 @@
 // open on their own as the owner comes to them. A chandelier hangs round the column.
 import { THREE, std, basic, canvasTex } from '../../../../storyboard/rig.js';
 import { TAU, heap, tube as bend } from '../kit.js';
-import { LEVEL, WARDROBE, VALET, PLAN, CORRIDOR, tollAt } from '../plan.js';
+import { LEVEL, WARDROBE, VALET, DRESSING, SCARF_STAND, PLAN, ARCH, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
 
 const [CX, CZ] = WARDROBE.at;
@@ -14,17 +14,22 @@ const R = WARDROBE.r;
 const TOP = LEVEL + WARDROBE.tall;                  // the ceiling
 const UP = WARDROBE.gallery;                        // the gallery's floor
 const DOOR = Math.PI / 2;                           // the door, toward the corridor
-const GAP = Math.asin(1.6 / R);                     // half the door's opening in the wall, as an angle
-// How high the opening in the wall goes: over the crown of the corridor's round, whose arch the doors fill.
-const LINTEL = CORRIDOR.axis + CORRIDOR.radius + 0.2;
-const MIRROR = Math.PI + 0.78;                      // the dressing corner: mirror, dress form and screen
+const LEAF = WARDROBE.door / 2;                     // each of the two leaves' width, half the doorway's
+// The frame's half width across the wall: as wide as the wall's round lets it stand flat 27 cm in from
+// the wall's line and still meet the wall at its edges.
+const FRAME = LEAF + 0.22;
+const GAP = Math.asin(FRAME / R);                   // half the door's opening in the wall, as an angle
+// How high the opening in the wall goes: over the crown of the round-headed doorway the doors fill.
+const LINTEL = ARCH.tall + 0.2;
+const MIRROR = DRESSING.mirror.a;                   // the dressing corner: mirror, dress form and screen
 const RAIL = WARDROBE.rail;                         // the clothes rails, from the middle
+const SHELF = R - 0.3;                              // the hats, hat boxes and shoes on their shelves
 const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 
 // The dress form by the mirror, where it stands and which way it faces; `onForm` gives a point
 // of its own coordinates (across, up, out of its front) in the room's, and the coat's pick box.
-const FORM_AT = at(MIRROR + 0.32, 4.6, LEVEL);
-const FORM_TURN = MIRROR + 0.32 + Math.PI + 0.4;
+const FORM_AT = at(DRESSING.form.a, DRESSING.form.r, LEVEL);
+const FORM_TURN = DRESSING.form.a + Math.PI + 0.4;
 const onForm = (x, y, z) => [FORM_AT[0] + x * Math.cos(FORM_TURN) + z * Math.sin(FORM_TURN), FORM_AT[1] + y, FORM_AT[2] - x * Math.sin(FORM_TURN) + z * Math.cos(FORM_TURN)];
 const COAT_R = [[0.62, 0.27], [0.85, 0.24], [1.15, 0.21], [1.42, 0.23], [1.56, 0.25]];   // the coat's radius up its length
 const coatR = (y) => {
@@ -231,9 +236,9 @@ const HATS = [
 ];
 function hats(cloth, a0, a1, y, seed) {
   let n = 0;
-  for (let a = a0 + 0.06; a < a1 - 0.05; a += 0.68 / 5.2) {
+  for (let a = a0 + 0.06; a < a1 - 0.05; a += 0.68 / SHELF) {
     const [kind, paint] = HATS[Math.floor(hash(seed + n * 1.7) * HATS.length)];
-    const m = place(a, 5.2, y, a + hash(n + seed) * 1.5);
+    const m = place(a, SHELF, y, a + hash(n + seed) * 1.5);
     const crown = { top: [0.11, 0.12, 0.2], bowler: [0.11, 0.1, 0.12], fez: [0.07, 0.09, 0.13], panama: [0.11, 0.11, 0.1], deerstalker: [0.11, 0.11, 0.11], boater: [0.11, 0.11, 0.07], wide: [0.11, 0.12, 0.11], beret: [0.13, 0.13, 0.04], cap: [0.11, 0.11, 0.07] }[kind];
     const brim = { top: 0.17, bowler: 0.16, fez: 0, panama: 0.2, deerstalker: 0.13, boater: 0.18, wide: 0.27, beret: 0, cap: 0.13 }[kind];
     const top = new THREE.CylinderGeometry(crown[0], crown[1], crown[2], 7, 1).translate(0, crown[2] / 2 + 0.01, 0);
@@ -247,10 +252,10 @@ function hats(cloth, a0, a1, y, seed) {
 const BOXES = ['#C8A878', '#5A2A2A', '#2A3A4A', '#D8D0C0', '#3A4A2A', '#8A5A3A'];
 function hatboxes(cloth, a0, a1, y, seed) {
   let n = 0;
-  for (let a = a0 + 0.08; a < a1 - 0.06; a += 0.62 / 5.2) {
+  for (let a = a0 + 0.08; a < a1 - 0.06; a += 0.62 / SHELF) {
     const r = 0.17 + 0.06 * hash(seed + n);
     const h = 0.18 + 0.1 * hash(seed + n * 3);
-    cloth.add(new THREE.CylinderGeometry(r, r, h, 8, 1).translate(0, h / 2, 0), place(a, 5.2, y, a), BOXES[Math.floor(hash(seed + n * 5) * BOXES.length)]);
+    cloth.add(new THREE.CylinderGeometry(r, r, h, 8, 1).translate(0, h / 2, 0), place(a, SHELF, y, a), BOXES[Math.floor(hash(seed + n * 5) * BOXES.length)]);
     n += 1;
   }
 }
@@ -260,18 +265,18 @@ const SHOES = ['#1A1410', '#3A2414', '#5A3A22', '#141414', '#7A1E1E', '#2A2A2A',
 function shoes(cloth, pile, mats, a0, a1, seed) {
   const segs = Math.max(4, Math.round((a1 - a0) * 12));
   for (const y of [LEVEL + 0.05, LEVEL + 0.27]) {
-    const shelf = new THREE.RingGeometry(5.05, R, segs, 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
+    const shelf = new THREE.RingGeometry(R - 0.45, R, segs, 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
     pile.put(mats.drum, shelf, [CX, y, CZ]);
-    const lip = new THREE.TorusGeometry(5.05, 0.015, 3, segs, a1 - a0).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + a1);
+    const lip = new THREE.TorusGeometry(R - 0.45, 0.015, 3, segs, a1 - a0).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + a1);
     pile.put(mats.brass, lip, [CX, y + 0.02, CZ]);
   }
   let n = 0;
-  for (let a = a0 + 0.05; a < a1 - 0.04; a += 0.3 / 5.2) {
+  for (let a = a0 + 0.05; a < a1 - 0.04; a += 0.3 / SHELF) {
     const y = n % 2 ? LEVEL + 0.27 : LEVEL + 0.05;
     const converse = (seed + n) % 23 === 0;
     const paint = converse ? ((seed + n) % 2 ? '#E8E2D2' : '#9A1A1A') : SHOES[Math.floor(hash(seed + n * 2.3) * SHOES.length)];
     for (const side of [-0.055, 0.055]) {
-      const m = place(a + side / 5.2, 5.22, y + 0.045, a);
+      const m = place(a + side / SHELF, R - 0.28, y + 0.045, a);
       cloth.add(new THREE.BoxGeometry(0.09, 0.08, 0.26), m, paint);
       if (converse) cloth.add(new THREE.BoxGeometry(0.095, 0.025, 0.27).translate(0, -0.03, 0.005), m, '#F4F0E6');
     }
@@ -369,7 +374,7 @@ function cheval(room, mats, frameMat) {
   const shape = new THREE.Shape(hole.map(([p, q]) => new THREE.Vector2(p, q - t / 2)));
   const stand = new THREE.Group();
   stand.matrixAutoUpdate = false;
-  const r = 4.72;
+  const r = DRESSING.mirror.r;
   const a = MIRROR;
   const face = Math.atan2(CX + 1.2 - at(a, r, 0)[0], CZ + 0.8 - at(a, r, 0)[2]);
   stand.matrix.copy(standing(at(a, r, LEVEL), [Math.sin(face), Math.cos(face)]));
@@ -406,9 +411,8 @@ function cheval(room, mats, frameMat) {
 // screen beside it.
 function dressing(room, mats) {
   const form = new THREE.Group();
-  const spot = at(MIRROR + 0.32, 4.6, LEVEL);
-  form.position.set(...spot);
-  form.rotation.y = MIRROR + 0.32 + Math.PI + 0.4;
+  form.position.set(...FORM_AT);
+  form.rotation.y = FORM_TURN;
   room.add(form);
   const lathe = (profile, material, segs = 14) => {
     const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segs), material);
@@ -464,7 +468,7 @@ function dressing(room, mats) {
     form.add(leg);
   }
   const screen = new THREE.Group();
-  screen.position.set(...at(MIRROR - 0.42, 4.95, LEVEL));
+  screen.position.set(...at(MIRROR - 0.42, R - 0.55, LEVEL));
   screen.rotation.y = MIRROR - 0.42;
   room.add(screen);
   const silk = canvasTex(64, 128, (pen) => {
@@ -672,14 +676,15 @@ function stair(room, pile, mats, iron) {
   pile.put(mats.brass, column, [CX, (TOP + LEVEL) / 2, CZ]);
   for (const y of [LEVEL + 0.1, UP + 0.05, TOP - 0.3]) pile.put(mats.bronze, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 14), [CX, y, CZ]);
   // The bridge from the top step to the gallery.
-  // It runs from the treads to the gallery's edge, its rails stopping there.
+  // It runs from the treads to the gallery's edge, its rails as far as the gallery's railing.
   const span = [r1 - 0.21, WARDROBE.inner - 0.05];
   const mid = (span[0] + span[1]) / 2;
+  const reach = Math.sqrt((WARDROBE.inner + 0.05) ** 2 - WARDROBE.bridge ** 2);
   pile.put(iron, new THREE.BoxGeometry(WARDROBE.bridge * 2 + 0.04, 0.06, span[1] - span[0] + 0.1), at(top, mid, UP - 0.03), [0, top, 0]);
   for (const k of [-1, 1]) {
     const across = [Math.cos(top) * WARDROBE.bridge * k, -Math.sin(top) * WARDROBE.bridge * k];
-    const c = at(top, mid, UP + 0.95);
-    pile.put(mats.brass, new THREE.BoxGeometry(0.04, 0.04, span[1] - span[0]), [c[0] + across[0], c[1], c[2] + across[1]], [0, top, 0]);
+    const c = at(top, (span[0] + reach) / 2, UP + 0.95);
+    pile.put(mats.brass, new THREE.BoxGeometry(0.04, 0.04, reach - span[0]), [c[0] + across[0], c[1], c[2] + across[1]], [0, top, 0]);
   }
 }
 
@@ -711,8 +716,8 @@ function gallery(room, pile, mats, floor) {
 function doors(room, mats, oak) {
   const x = CX + R - 0.27;
   const look = [-1, 0];
-  const hole = outline('arch', 2.0);
-  const frame = new THREE.Shape([[1.6, 0], [1.6, LINTEL], [-1.6, LINTEL], [-1.6, 0], ...hole].map(([p, q]) => new THREE.Vector2(p, q)));
+  const hole = outline('door', WARDROBE.door, ARCH.tall);
+  const frame = new THREE.Shape([[FRAME, 0], [FRAME, LINTEL], [-FRAME, LINTEL], [-FRAME, 0], ...hole].map(([p, q]) => new THREE.Vector2(p, q)));
   const plate = new THREE.Mesh(new THREE.ShapeGeometry(frame, 1), mats.drum);
   plate.matrixAutoUpdate = false;
   plate.matrix.copy(standing([x, LEVEL, CZ], look));
@@ -722,20 +727,20 @@ function doors(room, mats, oak) {
     const half = hole.filter(([p]) => p * k >= -0.001).map(([p, q]) => [p, q]);
     if (k < 0) half.push([0, 0]);
     else half.unshift([0, 0]);
-    const shape = new THREE.Shape(half.map(([p, q]) => new THREE.Vector2(p - k, q)));
+    const shape = new THREE.Shape(half.map(([p, q]) => new THREE.Vector2(p - k * LEAF, q)));
     const leaf = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -0.025), oak);
     const hinge = new THREE.Group();
     hinge.matrixAutoUpdate = false;
-    hinge.userData.base = standing([x - 0.06, LEVEL, CZ], look).multiply(new THREE.Matrix4().makeTranslation(k, 0, 0));
+    hinge.userData.base = standing([x - 0.06, LEVEL, CZ], look).multiply(new THREE.Matrix4().makeTranslation(k * LEAF, 0, 0));
     hinge.matrix.copy(hinge.userData.base);
     hinge.add(leaf);
     for (const h of [0.5, 1.6]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.04, 0.07), mats.brass);
-      band.position.set(-k * 0.5, h, 0);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.8 * LEAF, 0.04, 0.07), mats.brass);
+      band.position.set(-k * LEAF / 2, h, 0);
       hinge.add(band);
     }
     const glow = new THREE.Mesh(new THREE.CircleGeometry(0.09, 14), basic('#E8A858'));
-    glow.position.set(-k * 0.5, 2.0, 0.03);
+    glow.position.set(-k * LEAF / 2, 2.0, 0.03);
     hinge.add(glow);
     const back = glow.clone();
     back.position.z = -0.03;
@@ -751,7 +756,7 @@ function doors(room, mats, oak) {
 function swing(leaves, open) {
   const ease = open * open * (3 - 2 * open);
   for (const { hinge, k } of leaves) {
-    hinge.matrix.copy(hinge.userData.base).multiply(new THREE.Matrix4().makeRotationY(k * ease * 1.45));
+    hinge.matrix.copy(hinge.userData.base).multiply(new THREE.Matrix4().makeRotationY(k * ease * WARDROBE.swing));
     hinge.matrixWorldNeedsUpdate = true;
   }
 }
@@ -771,7 +776,7 @@ export function build({ zones, mats }) {
   const ground = new THREE.Mesh(new THREE.CircleGeometry(R, 48).rotateX(-Math.PI / 2), boards('#4A2E1A'));
   ground.position.set(CX, LEVEL + 0.003, CZ);
   room.add(ground);
-  const rug = new THREE.Mesh(new THREE.RingGeometry(2.1, 3.6, 48).rotateX(-Math.PI / 2), std('#5A1E22', { rough: 1 }));
+  const rug = new THREE.Mesh(new THREE.RingGeometry(WARDROBE.stair + 0.24, WARDROBE.stair + 1.74, 48).rotateX(-Math.PI / 2), std('#5A1E22', { rough: 1 }));
   rug.position.set(CX, LEVEL + 0.008, CZ);
   room.add(rug);
   const ceiling = new THREE.Mesh(new THREE.CircleGeometry(R, 48).rotateX(Math.PI / 2), wood);
@@ -789,28 +794,28 @@ export function build({ zones, mats }) {
     hats(cloth, a0, a1, LEVEL + 2.35, a0 * 31);
     shoes(cloth, pile, mats, a0, a1, Math.round(a0 * 10));
     for (const y of [LEVEL + 2.33, LEVEL + 3.05]) {
-      const ledge = new THREE.RingGeometry(4.95, R, Math.round((a1 - a0) * 12), 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
+      const ledge = new THREE.RingGeometry(R - 0.55, R, Math.round((a1 - a0) * 12), 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
       pile.put(mats.drum, ledge, [CX, y, CZ]);
     }
     hatboxes(cloth, a0, a1, LEVEL + 3.06, a0 * 57);
   }
-  const scarf = Math.atan2(-3.8, 2.4) + TAU;
+  const scarf = SCARF_STAND.a + TAU;
   const galleryArcs = [[scarf + 0.24 - TAU, scarf - 0.24]];
   for (const [a0, a1] of galleryArcs) {
     rack(cloth, pile, mats, a0, a1, UP + 1.85, 1.25, 900 + a0, 0.09);
     rack(cloth, pile, mats, a0, a1, UP + 3.75, 1.3, 1700 + a0, 0.13);
     hats(cloth, a0, a1, UP + 4.65, 77);
-    const ledge = new THREE.RingGeometry(4.95, R, 64, 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
+    const ledge = new THREE.RingGeometry(R - 0.55, R, 64, 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
     pile.put(mats.drum, ledge, [CX, UP + 4.64, CZ]);
   }
   const hook = new THREE.TorusGeometry(0.06, 0.012, 4, 10, Math.PI);
-  pile.put(mats.brass, hook, at(scarf, 5.42, UP + 1.55), [0, scarf + Math.PI / 2, Math.PI]);
+  pile.put(mats.brass, hook, at(scarf, R - 0.08, UP + 1.55), [0, scarf + Math.PI / 2, Math.PI]);
   cloth.done(room, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true, side: THREE.DoubleSide }));
 
   // The rolling ladder up to the high rail.
   const ladder = MIRROR - Math.PI + 0.5;
-  for (const k of [-0.25, 0.25]) pile.put(mats.drum, new THREE.BoxGeometry(0.05, 3.9, 0.05), at(ladder + k / 4.75, 4.75, UP + 1.95), [0, ladder, 0]);
-  for (let i = 0; i < 11; i += 1) pile.put(mats.brass, new THREE.CylinderGeometry(0.015, 0.015, 0.5, 5).rotateZ(Math.PI / 2), at(ladder, 4.75, UP + 0.2 + i * 0.35), [0, ladder, 0]);
+  for (const k of [-0.25, 0.25]) pile.put(mats.drum, new THREE.BoxGeometry(0.05, 3.9, 0.05), at(ladder + k / (R - 0.75), R - 0.75, UP + 1.95), [0, ladder, 0]);
+  for (let i = 0; i < 11; i += 1) pile.put(mats.brass, new THREE.CylinderGeometry(0.015, 0.015, 0.5, 5).rotateZ(Math.PI / 2), at(ladder, R - 0.75, UP + 0.2 + i * 0.35), [0, ladder, 0]);
 
   // The chandelier round the column, and the lamps under the gallery.
   const glass = basic('#FFE2A8');
@@ -823,8 +828,8 @@ export function build({ zones, mats }) {
   }
   for (let i = 0; i < 10; i += 1) {
     const a = DOOR + 0.6 + (i / 10) * (TAU - 1.2);
-    pile.put(glass, new THREE.OctahedronGeometry(0.065), at(a, 5.3, UP - 0.45));
-    pile.put(mats.brass, new THREE.CylinderGeometry(0.1, 0.03, 0.12, 6), at(a, 5.36, UP - 0.36));
+    pile.put(glass, new THREE.OctahedronGeometry(0.065), at(a, R - 0.2, UP - 0.45));
+    pile.put(mats.brass, new THREE.CylinderGeometry(0.1, 0.03, 0.12, 6), at(a, R - 0.14, UP - 0.36));
   }
   pile.done();
 
@@ -837,8 +842,8 @@ export function build({ zones, mats }) {
 
   const lamps = [
     ['#FFD8A0', 3.2, 16, [CX, TOP - 2.4, CZ]],
-    ['#FFC890', 2.2, 10, at(MIRROR, 3.0, LEVEL + 2.6)],
-    ['#FFD2A0', 1.8, 10, at(MIRROR - Math.PI + 0.3, 4.2, UP + 2.4)],
+    ['#FFC890', 2.2, 10, at(MIRROR, R - 2.5, LEVEL + 2.6)],
+    ['#FFD2A0', 1.8, 10, at(MIRROR - Math.PI + 0.3, R - 1.3, UP + 2.4)],
   ];
   const lit = lamps.map(([color, intensity, reach, where]) => {
     const lamp = new THREE.PointLight(color, intensity, reach, 1);

@@ -34,7 +34,7 @@ const arc = (a0, a1, r, step = 0.3) => {
   return out;
 };
 const stair = [CLIMB.foot + 0.06, (2 * CLIMB.foot + CLIMB.head) / 3, (CLIMB.foot + 2 * CLIMB.head) / 3, CLIMB.head - 0.05].map((a) => polar(a, R));
-const below = [P(0, STEPS.bottom - 0.3), P(-1.0, STEPS.bottom - 0.35)];   // off the back steps' foot, clear of the cut beside them
+const below = [P(0, STEPS.bottom - 0.3), P(-(STEPS.half + 0.55), STEPS.bottom - 0.58)];   // off the back steps' foot, clear of the cut beside them, between it and the wall
 // Round the pit's outer edge past the well's head (its cut reaches WELL.head + 0.12) to the ladder.
 const toLadder = [...arc(3.5, 3.85, ROUND), polar(3.85, WELL.head + 0.25), polar(4.06, WELL.head + 0.25), polar(STAIR, WELL.head + 0.25), polar(STAIR + 0.18, WELL.head + 0.3), polar(LADDER - 0.12, 5.3), polar(LADDER, PLAN.LADDER.foot)];
 const ajar = (page) => page.evaluate(() => window.herdrWorld.voyage.drive().ajar);

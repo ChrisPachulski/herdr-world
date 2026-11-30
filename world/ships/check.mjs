@@ -113,12 +113,13 @@ function planned(room, within, built, need, say) {
     if (!standAt(plan, start[0], start[2], start[1], true) && Number.isFinite(sill)) start[1] = hullMap(plan).toRoom([sx, sill, sz])[1];
   }
   const where = beamed ? 'the pad' : 'the doors';
-  // A lift or a ladder carries the owner from beside its control to where it goes.
-  const links = (room.controls ?? []).filter((control) => control.act === 'go' && finite(control.to?.at)).map((control) => {
+  // A lift or a ladder carries the owner from beside its control to where it goes; so does any
+  // other way the plan names that is not a floor walked with the doors open (`plan.links`).
+  const links = [...(plan.links ?? []), ...(room.controls ?? []).filter((control) => control.act === 'go' && finite(control.to?.at)).map((control) => {
     const part = within.getObjectByName(control.part);
     const at = part ? part.getWorldPosition(new THREE.Vector3()).toArray() : control.to.at;
     return { at, reach: 3.4, to: control.to.at };
-  });
+  })];
   if (start && need(!!standAt(plan, start[0], start[2], start[1], true), beamed ? 'the floor is there on the pad in the room' : 'the floor runs right up to the doors inside')) {
     const walked = reachable(plan, start, 0.3, links);
     const missed = plan.areas.filter((area) => !walked.reached(...area.spawn.at)).map((area) => area.id);

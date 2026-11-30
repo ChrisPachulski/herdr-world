@@ -1,7 +1,8 @@
 // The TARDIS on the merged branch, walked with held keys: from the porch through the police
 // box's doors onto the landing, down the ramp to the platform, round the console, down the back
 // steps into the pit, round to the stair under the grating and down it, round the space below
-// and back up, then out along the corridors: the west corridor to the wardrobe, the west loop and
+// and back up; then the way into the corridors, which is hidden in the wall across from the doors
+// and found by walking into it, and out along them: the west corridor to the wardrobe, the west loop and
 // the stair at the end of its spur, the south corridor to the zero room and down its spur, the
 // east loop, the east corridor and its spur, the library and its gallery stair, the pool deck,
 // and all the way back to the console. Every control is worked once, in the zone it stands in;
@@ -21,7 +22,7 @@ import { rep, walkTo, route, until, key, polar, legs, fps, closePanel, face, aim
 // The console room's measures, read from the plan of the worktree the bridge serves (run.mjs sets
 // LANE), so the walk follows the layout as it changes. plan.js imports nothing.
 const PLAN = await import(pathToFileURL(path.join(process.env.LANE, 'world', 'ships', 'tardis', 'plan.js')).href);
-const { PIT, STAIR, LANDING, CLIMB, LADDER: { a: LADDER }, PERCH: { y: PERCH }, GALLERY: { end: GALLERY_END }, WELL, STRUTS, STEPS, SEAT, HEAD: RAMP_HEAD, DOORS_Z } = PLAN;
+const { PIT, STAIR, LANDING, CLIMB, LADDER: { a: LADDER }, PERCH: { y: PERCH }, GALLERY: { end: GALLERY_END }, WELL, STRUTS, STEPS, SEAT, HEAD: RAMP_HEAD, DOORS_Z, WALL, MOUTH, HALLS, HUB, CORRIDOR, UPPER, CLOSETS, LIBRARY, SHELFSTAIR, POOL, CLEAR, laid } = PLAN;
 const R = (CLIMB.r0 + CLIMB.r1) / 2;                // the middle of the landing over the ladder, the stair and the gallery
 // Round the pit outside the struts, halfway between their girth and the well's head.
 const ROUND = (STRUTS[0].r + STRUTS[0].girth + WELL.head + 0.35) / 2;
@@ -37,13 +38,42 @@ const arc = (a0, a1, r, step = 0.3) => {
 // Round a centre [cx, cz] at radius r from bearing a0 to a1.
 const about = (c, a0, a1, r, step = 0.35) => arc(a0, a1, r, step).map(([x, , z]) => [c[0] + x, 0, c[1] + z]);
 
+// A point of the corridors' first layout, where plan.js's `laid` stands it now.
+const L = (x, z) => P(...laid(x, z));
 // The stair at the end of the west spur (plan.js UPPER): up toward -x and -z, the landing turning right.
-const SPUR = [-24, -33];
-const UP = [-0.6, -0.8];
-const ON = [0.8, -0.6];
+const SPUR = HALLS.westSpur[2];
+const UP = UPPER.u;
+const ON = UPPER.on;
 const stairAt = (d, side = 0) => [SPUR[0] + UP[0] * d + ON[0] * side, 0, SPUR[1] + UP[1] * d + ON[1] * side];
-const WARDROBE = [-24, -20];
-const ZERO = [0, -45.5];
+const TURN = 6.15 + CORRIDOR.radius + 0.05;         // where the stair's landing turns
+const WARDROBE = PLAN.WARDROBE.at;
+const ZERO = PLAN.ZERO.at;
+// Round the wardrobe between its stair and its clothes.
+const DRESS = (PLAN.WARDROBE.stair + 0.45 + PLAN.WARDROBE.rail - 0.41 - CLEAR) / 2;
+const wardrobeDoor = P(HALLS.west.at(-1)[0] + 0.4, HALLS.west.at(-1)[1]);   // in the west corridor, before the wardrobe's doorway
+const zeroDoor = P(ZERO[0], ZERO[1] + PLAN.ZERO.r - 0.15);
+// Points of the library and the pool, from their middles.
+const lib = (x, z) => P(LIBRARY.at[0] + x, LIBRARY.at[1] + z);
+const pool = (x, z) => P(POOL.at[0] + x, POOL.at[1] + z);
+const libraryDoor = P(HALLS.east.at(-1)[0] - 0.4, HALLS.east.at(-1)[1]);     // in the east corridor, before the library's doorway
+const archZ = LIBRARY.at[1] - LIBRARY.half[1];      // the arch between the library and the pool
+// The library's stair, up its walkable band's middle from its foot to its head, and the gallery it comes onto.
+const stairZ = SHELFSTAIR.at[1] - 0.03;
+const galleryX = LIBRARY.at[0] - LIBRARY.half[0] + (LIBRARY.deep + 0.05 + LIBRARY.ledge - 0.06) / 2;
+// The south spur to the cloister room's door: a point along it from the bend.
+const spurAt = (d) => {
+  const [a, b] = HALLS.southSpur;
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return P(a[0] + ((b[0] - a[0]) / l) * d, a[1] + ((b[1] - a[1]) / l) * d);
+};
+const SPUR_LONG = Math.hypot(HALLS.southSpur[1][0] - HALLS.southSpur[0][0], HALLS.southSpur[1][1] - HALLS.southSpur[0][1]);
+// The hidden leaf over the way into the corridors, as the page has it: shut or open, in its
+// place or not, and whether the corridor behind it is drawn.
+const leafNow = (page) => page.evaluate(() => {
+  const scene = window.herdrWorld.voyage.scene();
+  const leaf = scene.getObjectByName('tardis-mouth-leaf');
+  return { there: !!leaf, shown: !!leaf?.visible, moved: leaf ? Number(leaf.position.length().toFixed(3)) : null, corridor: !!scene.getObjectByName('zone:hall')?.visible };
+});
 
 // A TARDIS that can fly, in this page only, before it loads. If no bridge berths one, one is
 // berthed on this machine's bay as walk-with-berth.mjs does; if one is berthed with a space that
@@ -174,7 +204,9 @@ export default async ({ page, wait, shot, press, point, evalIn }) => {
   await face(page, [0, 3.0, 0], 0.1);
   await wait(800);
   await shot('tardis-1-porch');
-  await leg('through the doors onto the landing', await walkTo(page, P(0.52, 0.3), { label: 'in', where: 'room' }), 'console');
+  // In a little off the doorway's middle. (Further off, at 0.52 m, the feet are let onto the sill
+  // and no further: the doorway's floor inside is narrower than the porch's way onto it.)
+  await leg('through the doors onto the landing', await walkTo(page, P(0.2, 0.3), { label: 'in', where: 'room' }), 'console');
   await wait(1200);
   byZone = await zoneOf();
   console.log('controls by zone', JSON.stringify(Object.fromEntries(Object.entries(byZone).map(([z, l]) => [z, l.length]))));
@@ -192,7 +224,7 @@ export default async ({ page, wait, shot, press, point, evalIn }) => {
   };
   // The stair climbs from its landing over the ladder, deep in on the left, back toward the doors
   // to the gallery over the doors' end (design.md 3a): seen overhead at the upper left from here.
-  await leg('across the landing to the ramp head', await route(page, [P(-0.8, RAMP_HEAD + 0.55, LANDING), P(0, RAMP_HEAD + 0.4, LANDING)], { label: 'landing', tol: 0.3 }), 'console');
+  await leg('across the landing to the ramp head', await route(page, [P(-0.8, RAMP_HEAD + 0.3, LANDING), P(0, RAMP_HEAD + 0.3, LANDING)], { label: 'landing', tol: 0.3 }), 'console');
   await face(page, [-3.2, 2.6, 2.0], 0.05);
   await wait(800);
   await shot('tardis-1a-stair-overhead');
@@ -202,12 +234,13 @@ export default async ({ page, wait, shot, press, point, evalIn }) => {
   await shot('tardis-2-platform');
   await fps(page, 'TARDIS: console room, the platform looking past the rotor');
   await leg('round the console by its left side', await route(page, arc(0, -Math.PI, 2.0), { label: 'round' }), 'console');
-  // Down the back steps, then clear of the cut beside them before turning round the pit.
-  const below = [P(0, STEPS.bottom - 0.3), P(-1.0, STEPS.bottom - 0.35)];
+  // Down the back steps, then clear of the cut beside them, between their foot and the wall,
+  // before turning round the pit.
+  const below = [P(0, STEPS.bottom - 0.3), P(-(STEPS.half + 0.55), STEPS.bottom - 0.58)];
   await leg('down the back steps into the pit', await route(page, [P(0, STEPS.top + 0.6), ...below], { label: 'steps' }), 'console');
   // The well's cut reaches to WELL.head + 0.12 and the pit a little past it: the stair's head is
   // come at round the pit's outer edge.
-  const HEAD = [polar(3.85, WELL.head + 0.25), polar(4.06, WELL.head + 0.25), polar(STAIR, WELL.head + 0.25)];
+  const HEAD = [polar(3.85, WELL.head + 0.25), polar(3.96, WELL.head + 0.63), polar(STAIR, WELL.head + 0.55), polar(STAIR, WELL.head + 0.25)];
   await leg('round the pit to the head of the stair down', await route(page, [...arc(3.5, 3.85, ROUND), ...HEAD], { label: 'pit', tol: 0.25 }), 'console');
   await leg('down the stair under the grating', await route(page, [polar(STAIR, WELL.head - 0.6), polar(STAIR, (WELL.head + WELL.foot) / 2), polar(STAIR, WELL.foot - 0.4)], { label: 'down', tol: 0.3 }), 'under');
   // Off the stair's foot to one side, clear of the well's cut, and round the far way.
@@ -231,51 +264,78 @@ export default async ({ page, wait, shot, press, point, evalIn }) => {
   await leg('back down the stair to the ladder head', await route(page, [polar(CLIMB.head + 0.12, R), ...stair.slice().reverse(), polar(LADDER + 0.12, R)], { label: 'down', tol: 0.3 }), 'console');
   await leg('down the ladder to the pit', await climb('tardis-ladder-head', 'ladder-down', (r) => Math.abs(r.feet[1] - PIT) < 0.05), 'console');
   await leg('back round the pit to the well head', await route(page, [polar(LADDER - 0.12, 5.3), polar(STAIR + 0.18, WELL.head + 0.3), polar(STAIR, WELL.head + 0.25)], { label: 'from ladder', tol: 0.25 }), 'console');
-  await leg('round the pit to the corridor mouth', await route(page, [...HEAD.slice().reverse().slice(1), ...arc(3.85, 3.5, ROUND), ...below.slice().reverse()], { label: 'pit back', tol: 0.25 }), 'console');
+  await leg('round the pit to behind the back steps', await route(page, [polar(STAIR, WELL.head + 0.55), ...HEAD.slice(0, 2).reverse(), ...arc(3.85, 3.5, ROUND), ...below.slice().reverse()], { label: 'pit back', tol: 0.25 }), 'console');
+
+  // The way into the corridors is hidden in the wall across from the doors. From the foot of the
+  // back steps it is wall: the leaf in its place, nothing behind it drawn. Standing before it does
+  // nothing; a walk into it is held a moment, and then it gives and the feet are through.
+  await face(page, [0, PIT + 1.5, -WALL], null);
+  await wait(1500);
+  const shutAt = await leafNow(page);
+  console.log('  the wall before it is walked into', JSON.stringify(shutAt));
+  await shot('tardis-3a-hidden-wall');
+  await leg('the way into the corridors is hidden: the leaf in the wall\'s place, no corridor drawn', { ok: shutAt.there && shutAt.shown && shutAt.moved === 0 && !shutAt.corridor }, 'console');
+  const started = Date.now();
+  const into = await walkTo(page, P(0, -(WALL + MOUTH.deep + 2.5)), { label: 'into the wall', tol: 0.3 });
+  console.log(`  walked into the wall and through in ${((Date.now() - started) / 1000).toFixed(1)} s`, JSON.stringify(await leafNow(page)));
+  await leg('found the hidden way by walking into the wall, and through', into, 'hall');
+  await shot('tardis-3b-through');
 
   // The corridors, at the pit's level.
-  await leg('up the corridor from the console room', await route(page, [P(0, -11), P(0, -13.5), P(0, -15.8)], { label: 'hall' }), 'hall');
+  await leg('down the long corridor to the hub', await route(page, [P(0, (HALLS.hall[0][1] + HUB[1]) / 2), P(0, HUB[1] + 3), P(0, HUB[1] + 0.2)], { label: 'hall' }), 'hall');
+  const behind = await leafNow(page);
+  await leg('the leaf shut again behind the owner', { ok: behind.shown && behind.moved === 0 });
   await workZone('hall');
-  await leg('into the west corridor', await route(page, [P(-1.4, -16.4), P(-5, -17.6), P(-10, -20)], { label: 'west' }), 'west');
+  await leg('into the west corridor', await route(page, [L(-1.4, -16.4), L(-5, -17.6), L(-10, -20)], { label: 'west' }), 'west');
   await workZone('west');
-  await leg('on to the wardrobe door', await route(page, [P(-14, -20), P(-18.8, -20)], { label: 'west on' }), 'west');
-  await leg('into the wardrobe', await walkTo(page, P(-20.8, -20), { label: 'wardrobe' }), 'wardrobe');
-  await leg('round the wardrobe to the mirror and the rail', await route(page, about(WARDROBE, Math.PI / 2, 3.9, 3.2), { label: 'wardrobe round' }), 'wardrobe');
+  await leg('on to the wardrobe door', await route(page, [L(-14, -20), wardrobeDoor], { label: 'west on' }), 'west');
+  await leg('into the wardrobe', await walkTo(page, P(WARDROBE[0] + DRESS, WARDROBE[1]), { label: 'wardrobe' }), 'wardrobe');
+  await leg('round the wardrobe to the mirror and the rail', await route(page, about(WARDROBE, Math.PI / 2, 3.9, DRESS), { label: 'wardrobe round' }), 'wardrobe');
   await workZone('wardrobe');
-  await leg('back out of the wardrobe', await route(page, [...about(WARDROBE, 3.9, Math.PI / 2, 3.2), P(-18.8, -20), P(-14, -20)], { label: 'wardrobe out' }), 'west');
-  await leg('down the west loop', await route(page, [P(-14, -21), P(-14, -27)], { label: 'loop west' }), 'loopWest');
+  await leg('back out of the wardrobe', await route(page, [...about(WARDROBE, 3.9, Math.PI / 2, DRESS), wardrobeDoor, L(-14, -20)], { label: 'wardrobe out' }), 'west');
+  await leg('down the west loop', await route(page, [L(-14, -21), L(-14, -27)], { label: 'loop west' }), 'loopWest');
   await workZone('loopWest');
-  await leg('along the west spur to the stair', await route(page, [P(-21, -29), P(SPUR[0], SPUR[1])], { label: 'spur' }), 'loopWest');
-  await leg('up the stair to the landing', await route(page, [stairAt(1.6), stairAt(4.0), stairAt(6.0), stairAt(6.15, 1.9)], { label: 'stair up', tol: 0.35 }), 'loopWest');
-  // The landing overlaps the stair's head on the side it turns to: back onto the head, then down
-  // the far side of the treads, clear of the landing's edge 0.65 m above them.
-  await leg('back down the stair', await route(page, [stairAt(6.2, -0.1), stairAt(5.0, -0.25), stairAt(3.0, -0.25)], { label: 'stair down', tol: 0.2 }), 'loopWest');
-  await leg('back along the spur', await route(page, [stairAt(1.6), P(SPUR[0], SPUR[1]), P(-21, -29), P(-14, -27)], { label: 'spur back', tol: 0.35 }), 'loopWest');
-  await leg('round the west loop to the south corridor', await route(page, [P(-9, -32), P(-1.2, -33.8), P(0, -34)], { label: 'loop west on' }), 'south');
+  await leg('along the west spur to the stair', await route(page, [L(-21, -29), P(SPUR[0], SPUR[1])], { label: 'spur' }), 'loopWest');
+  await leg('up the stair to the landing', await route(page, [stairAt(1.6), stairAt(4.0), stairAt(6.4), stairAt(TURN, 2.4)], { label: 'stair up', tol: 0.35 }), 'loopWest');
+  // Back onto the stair's head from the landing, and down its middle.
+  await leg('back down the stair', await route(page, [stairAt(TURN - 1.2, 0), stairAt(5.0, 0), stairAt(3.0, 0)], { label: 'stair down', tol: 0.3 }), 'loopWest');
+  await leg('back along the spur', await route(page, [stairAt(1.6), P(SPUR[0], SPUR[1]), L(-21, -29), L(-14, -27)], { label: 'spur back', tol: 0.35 }), 'loopWest');
+  await leg('round the west loop to the south corridor', await route(page, [L(-9, -32), L(-1.2, -33.8), L(0, -34.4)], { label: 'loop west on' }), 'south');
   await workZone('south');
-  await leg('down the south corridor to the zero room', await route(page, [P(0, -36), P(0, -40.6), P(0, -42.3)], { label: 'south' }), 'zero');
-  await leg('round the zero room', await route(page, [P(2.6, -44), P(2.9, -47), P(1.2, -48.6), P(2.9, -47), P(2.6, -44), P(0, -42.3)], { label: 'zero' }), 'zero');
+  await leg('down the south corridor to the zero room', await route(page, [L(0, -36), zeroDoor, P(ZERO[0], ZERO[1] + 3.2)], { label: 'south' }), 'zero');
+  await leg('round the zero room', await route(page, [[2.6, 1.5], [2.9, -1.5], [1.2, -3.1], [2.9, -1.5], [2.6, 1.5], [0, 3.2]].map(([x, z]) => P(ZERO[0] + x, ZERO[1] + z)), { label: 'zero' }), 'zero');
   await workZone('zero');
-  await leg('back up to the south corridor', await walkTo(page, P(0, -39), { label: 'zero out' }), 'south');
-  await leg('down the south spur and back', await route(page, [P(0, -36), P(8, -38), P(12, -43), P(8, -38), P(0, -36), P(0, -34)], { label: 'south spur' }), 'south');
-  await leg('round the east loop', await route(page, [P(1.2, -33.8), P(9, -32), P(14, -27), P(14, -21)], { label: 'loop east' }), 'loopEast');
+  await leg('back up to the south corridor', await route(page, [zeroDoor, L(0, -37)], { label: 'zero out' }), 'south');
+  // Up to the far crossing, out along the east loop to its bend, and down the spur to the cloister
+  // room's door and back.
+  await leg('to the east loop\'s bend', await route(page, [L(0, -34.6), L(1.2, -33.8), L(9, -32)], { label: 'to bend' }), 'loopEast');
+  await leg('down the south spur to the cloister room\'s door', await route(page, [spurAt(SPUR_LONG * 0.5), spurAt(SPUR_LONG - 1.6)], { label: 'south spur' }), 'south');
+  await leg('back up the spur', await route(page, [spurAt(SPUR_LONG * 0.5), L(9, -32)], { label: 'south spur back' }), 'loopEast');
+  await leg('round the east loop', await route(page, [L(14, -27), L(14, -21)], { label: 'loop east' }), 'loopEast');
   await workZone('loopEast');
-  await leg('into the east corridor and up its spur', await route(page, [P(14, -20), P(10, -20), P(12, -14), P(17, -11)], { label: 'east spur' }), 'east');
+  await leg('into the east corridor and up its spur', await route(page, [L(14, -20), L(10, -20), L(12, -14), L(17, -11)], { label: 'east spur' }), 'east');
   await workZone('east');
-  await leg('back down the spur and on to the library door', await route(page, [P(12, -14), P(10, -20), P(14, -20), P(19.8, -20)], { label: 'east' }), 'east');
-  await leg('into the library', await walkTo(page, P(21.5, -20), { label: 'library' }), 'library');
-  await leg('between the table and the shelves', await route(page, [P(25, -23.6), P(27.6, -24.2)], { label: 'library in' }), 'library');
+  await leg('back down the spur and on to the library door', await route(page, [L(12, -14), L(10, -20), L(14, -20), libraryDoor], { label: 'east' }), 'east');
+  await leg('into the library', await walkTo(page, lib(-6, 4), { label: 'library' }), 'library');
+  await leg('between the table and the shelves', await route(page, [lib(-2.5, 0.4), lib(0.1, -0.2)], { label: 'library in' }), 'library');
   await workZone('library');
-  // Round the end of the first bookcase (x 25.55 to 26.45, down to z -29.5) to the stair's foot.
-  await leg('up the gallery stair', await route(page, [P(27.6, -30.1), P(25.0, -30.1), P(24.9, -29.4), P(21.2, -29.4), P(20.25, -28.6), P(20.25, -24)], { label: 'gallery', tol: 0.3 }), 'library');
-  await leg('back down the gallery stair', await route(page, [P(20.25, -28.6), P(21.2, -29.4), P(24.9, -29.4), P(25.0, -30.1), P(27.6, -30.1), P(27.6, -28.8)], { label: 'gallery down', tol: 0.3 }), 'library');
-  await leg('through to the pool', await route(page, [P(27.6, -31), P(27.5, -33.4)], { label: 'pool' }), 'pool');
-  await leg('along the pool deck', await route(page, [P(23.5, -33.4), P(31.5, -33.4), P(27.5, -33.4)], { label: 'pool deck' }), 'pool');
+  // Down the aisle between the stacks, along the south wall past the first bookcase's end to the
+  // stair's foot, up the stair to the west gallery and along it.
+  await leg('up the gallery stair', await route(page, [lib(0.1, -4.6), P(SHELFSTAIR.foot + 0.9, stairZ), P(SHELFSTAIR.foot - 0.6, stairZ), P(SHELFSTAIR.head + 0.5, stairZ), P(galleryX, stairZ), P(galleryX, LIBRARY.at[1])], { label: 'gallery', tol: 0.3 }), 'library');
+  await leg('back down the gallery stair', await route(page, [P(galleryX, stairZ), P(SHELFSTAIR.head + 0.5, stairZ), P(SHELFSTAIR.foot - 0.6, stairZ), P(SHELFSTAIR.foot + 0.9, stairZ), lib(0.1, -4.6)], { label: 'gallery down', tol: 0.3 }), 'library');
+  await leg('through to the pool', await route(page, [P(LIBRARY.at[0], archZ + 0.6), pool(0, POOL.half[1] - 1.9)], { label: 'pool' }), 'pool');
+  await leg('along the pool deck', await route(page, [pool(-4, POOL.half[1] - 1.9), pool(4, POOL.half[1] - 1.9), pool(0, POOL.half[1] - 1.9)], { label: 'pool deck' }), 'pool');
   await workZone('pool');
-  await leg('back through the library', await route(page, [P(27.6, -31), P(27.6, -28.8), P(27.6, -24.2), P(25, -23.6), P(21.5, -20), P(19.8, -20)], { label: 'library out' }), 'east');
-  await leg('back along the east corridor', await route(page, [P(14, -20), P(10, -20), P(5, -17.6), P(1.4, -16.4), P(0, -15.8)], { label: 'east back' }), 'hall');
-  await leg('down the corridor to the console room', await route(page, [P(0, -13), P(0, -7.0), P(0, STEPS.bottom + 0.2)], { label: 'hall back' }), 'console');
+  await leg('back through the library', await route(page, [P(LIBRARY.at[0], archZ + 0.6), lib(0.1, -4.6), lib(0.1, -0.2), lib(-2.5, 0.4), lib(-6, 4), libraryDoor], { label: 'library out' }), 'east');
+  await leg('back along the east corridor', await route(page, [L(14, -20), L(10, -20), L(5, -17.6), L(1.4, -16.4), P(0, HUB[1] + 0.2)], { label: 'east back' }), 'hall');
+  // Back down the long corridor: the leaf opens ahead of the owner, and the way through it brings
+  // them out before the foot of the back steps.
+  await leg('down the corridor to the console room', await route(page, [P(0, (HALLS.hall[0][1] + HUB[1]) / 2), P(0, -(WALL + 1.5)), P(0, STEPS.bottom - 0.25)], { label: 'hall back' }), 'console');
   await leg('up the back steps onto the platform', await route(page, [P(0, STEPS.bottom + 0.2), P(0, STEPS.top + 0.6)], { label: 'steps up' }), 'console');
+  await wait(1800);
+  const hidden = await leafNow(page);
+  console.log('  the wall once the owner is back on the platform', JSON.stringify(hidden));
+  await leg('the way shut and hidden again: the leaf back in the wall\'s place, no corridor drawn', { ok: hidden.shown && hidden.moved === 0 && !hidden.corridor });
   await leg('round the console\'s left side to the helm', await route(page, [...arc(-Math.PI, -0.3, 2.0), P(0, HELM)], { label: 'to helm' }), 'console');
 
   // At the helm: every control but the lever, the handbrake and the scanner, then the coat on

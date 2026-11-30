@@ -7,7 +7,7 @@
 // plan.js. The design this follows is written out in the ship's design file.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { TAU, heap, merge, cable, coil } from './kit.js';
-import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, HOLE as OPENING } from './plan.js';
+import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, HOLE as OPENING } from './plan.js';
 
 const FACE = BULKHEAD.face;                         // the flat wall round the doors, which the landing meets
 const WALL_FOOT = WALL - 0.02;                      // where brackets meet the wall
@@ -25,12 +25,12 @@ const TROUGH = PIT - 0.45;                          // the floor of the hole und
 const HOLE = { ...OPENING, z1: FACE };              // the hole in the pit under the walkway (plan.js)
 const RAIL = { r: DECK - 0.08, top: 1.0, mid: 0.55, pipe: 0.025, post: 0.018 };  // the pipe's and the uprights' radii: 5 cm pipe on slim uprights (39, 44)
 // The platform's rails, in three sections (frames 14, 16, 21): bearings from, to.
-const SECTIONS = [[0.35, 1.4], [1.9, 2.9]];
+const SECTIONS = [[Math.asin((WIDE + 0.27) / RAIL.r), 1.4], [1.9, Math.PI - Math.asin((STEPS.half - 0.02) / RAIL.r)]];  // the first starts beside the walkway's rail, the second ends at the back steps'
 // Runs of yellow foam on the top pipe: section, the bearing the run starts at, how many rolls.
-const FOAM = [[0, 0.38, 4], [0, 0.96, 5], [1, 1.98, 5], [1, 2.45, 4]];
+const FOAM = [[0, SECTIONS[0][0] + 0.03, 4], [0, 0.96, 5], [1, 1.98, 5], [1, 2.45, 4]];
 const TREADS = 6;                                   // the open stair's treads, 0.175 m apart
 // The hole in the landing the ladder comes up through: either side of the ladder, and how far in.
-export const HATCH = { half: 0.36 / (LADDER.head + 0.05), r0: PERCH.r0 + 0.1, r1: PERCH.r1 };      // r0 follows the landing (design.md)
+export const HATCH = { half: 0.36 / (LADDER.head + 0.05), r0: LADDER.head - 0.35, r1: PERCH.r1 };  // as far in from the ladder as the eye needs to come up through it
 const HELM = [SEAT.eye[0], SEAT.eye[2]];             // where the pilot stands at the console, on the floor
 const WELL_TOP = Math.max(WELL.foot, DECK + 0.02);  // where the well's cut in the pit starts: under the platform there is no pit
 
@@ -39,6 +39,15 @@ const hash = (n) => {
   return s - Math.floor(s);
 };
 const at = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
+// A point [x, y, z] under the platform as [x, z], moved out sideways to the well's wall if it falls
+// in the well's mouth.
+const offWell = ([x, , z]) => {
+  const along = x * Math.sin(STAIR) + z * Math.cos(STAIR);
+  const side = x * Math.cos(STAIR) - z * Math.sin(STAIR);
+  if (Math.abs(side) >= WELL.wall || along < WELL.foot || along > WELL.head) return [x, z];
+  const out = Math.sign(side) * WELL.wall;
+  return [along * Math.sin(STAIR) + out * Math.cos(STAIR), along * Math.cos(STAIR) - out * Math.sin(STAIR)];
+};
 const across = (a) => [Math.cos(a), 0, -Math.sin(a)];  // along the round, toward lower bearings
 const plus = (p, d, k = 1) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
 
@@ -344,8 +353,9 @@ function platform(room, mats, floors, pile, glare) {
       beam(pile, mats.iron, at(a + s0, DECK - 0.15, -0.09), at(a + s1, RING + 0.12, -0.09), 0.05, 0.12);
       beam(pile, mats.iron, at(a + s1, DECK - 0.15, -0.09), at(a + s0, RING + 0.12, -0.09), 0.05, 0.12);
     }
-    // Legs under the edge down to the pit.
-    post(pile, mats.iron, ...at(a + bay / 2, DECK - 0.25, 0).filter((_, k) => k !== 1), TROUGH, -0.24, 0.12, a + bay / 2);
+    // Legs under the edge down to the pit; one that would come down in the well's mouth stands
+    // beside it instead, in line with the shaft's wall, clear of a body going down the stair.
+    post(pile, mats.iron, ...offWell(at(a + bay / 2, DECK - 0.25, 0)), TROUGH, -0.24, 0.12, a + bay / 2);
   }
   // The two lighter rings across the outer bays are drawn coarser: under the mesh no one sees their facets.
   for (const [r, thick, per] of [[1.15, 0.06, 14], [RING, 0.07, 14], [RING + (DECK - RING) / 3, 0.05, 8], [RING + (2 * (DECK - RING)) / 3, 0.05, 8], [DECK - 0.04, 0.08, 14]]) pile.put(mats.iron, new THREE.TorusGeometry(r, thick, 4, Math.round(r * per)).rotateX(Math.PI / 2), [0, -0.1, 0]);
@@ -475,9 +485,10 @@ function pit(room, mats, pitFloors, pile, glare) {
   const turn = [0, STAIR, 0];
   const mid = (WELL.head + WELL_TOP) / 2;
   for (const sx of [-1, 1]) pile.put(mats.iron, new THREE.BoxGeometry(0.12, 0.14, WELL.head - WELL_TOP + 0.2), onWell(mid, sx * (WELL.half + 0.06), PIT + 0.05), turn);
-  // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down; they
-  // stop short of the corridor's mouth either side, clear of the way through it.
-  for (const [a0, a1] of [[0.62, 1.6], [1.9, 2.8], [3.48, 3.9], [4.62 - TAU, 5.5 - TAU]]) {
+  // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down, in
+  // runs with gaps between them; the gap across from the doors is where the pit's floor runs on to
+  // the wall (plan.js MOUTH), and the gap behind the well's head is where it is walked round (PIPES).
+  for (const [a0, a1] of PIPES) {
     arc(pile, mats.rust, WALL - 0.3, a0, a1, PIT + 0.13, 0.11, 6);
     arc(pile, mats.iron, WALL - 0.58, a0 + 0.04, a1 - 0.04, PIT + 0.07, 0.05, 4);
     for (let a = a0 + 0.12; a < a1; a += 0.3) pile.put(mats.iron, new THREE.BoxGeometry(0.06, 0.28, 0.5), at(a, WALL - 0.44, PIT + 0.12), [0, a, 0]);
@@ -739,7 +750,7 @@ function clutter(room, mats, pile) {
   for (let i = 0; i < 8; i += 1) {
     const z = 4.5 + 0.55 * i;
     const sx = i % 2 ? 1 : -1;
-    const top = [sx * (WIDE - 0.1), rampY(z) - 0.2, z];
+    const top = [sx * (LAND - 0.55), rampY(z) - 0.2, z];
     hang(pile, mats.rubber, cable(loose, top, [sx * (1.6 + 0.8 * hash(i)), y + 0.03, z + 0.6], 0.25, 0.035, mats.rubber, 10));
   }
   // Coiled hoses lying on the floor.

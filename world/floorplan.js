@@ -400,7 +400,8 @@ export function zonesAt(plan, x, z, y, open = false) {
 // The zones drawn when the owner is in `zone` (or in each of a list of zones): that one, and
 // those seen through its doorways, up to `depth` doorways deep. The plan can set the default
 // with `sightDepth`. `sees(doorway)` says whether a doorway is in view; without it
-// every doorway is.
+// every doorway is. A doorway may carry `seen(from, to)`, its own word on whether `to` shows
+// through it from `from` just now: a way that is shut and hidden shows nothing.
 export function seenFrom(plan, zone, sees = () => true, depth = plan.sightDepth ?? 2) {
   const shown = new Set([zone].flat());
   let edge = [...shown];
@@ -410,6 +411,7 @@ export function seenFrom(plan, zone, sees = () => true, depth = plan.sightDepth 
       const [a, b] = doorway.between.map((id) => zoneOf(plan, id));
       for (const [from, to] of [[a, b], [b, a]]) {
         if (!edge.includes(from) || shown.has(to) || !sees(doorway)) continue;
+        if (doorway.seen && !doorway.seen(from, to)) continue;
         shown.add(to);
         next.push(to);
       }
