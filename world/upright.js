@@ -5,9 +5,10 @@
 // a machine's banner hangs high behind its wedge over its ships and their banners, and a crew
 // bay's banner hangs level over its door and on its back wall. In the open hall it turns about its
 // upright to face the eye wherever the eye is, grows with the eye's distance as the fleet board
-// does (held at its foot), and is drawn solid and depth-tested so banners never flicker or sort
-// through hulls. It is drawn only in the main view (the LABELS layer), not into the gallery
-// glass's reflections.
+// does (held at its foot), and is drawn solid and depth-tested in its own overlay pass
+// (renderBanners) so hulls, ramps and mullions never occlude it while banners still depth-sort
+// cleanly against each other and behind the fleet board ring without flickering. It is drawn only
+// in the main view (the LABELS layer), not into the gallery glass's reflections.
 import { THREE, canvasTex, text, fitFont, std, box, cyl } from '../storyboard/rig.js';
 import { CZ, RISE, NEAR, STREET } from './bowl.js';
 import { T, FACE } from './deck.js';
@@ -189,15 +190,12 @@ export function inOpenHall(position, plan) {
   return !(position.y < RISE - 0.1 && r > plan.terrace.r0 - 0.2 && !lane);
 }
 
-// Each frame, before the world is drawn: show the banners or stand them aside (`shown`), and draw
-// them over what stands before them while the eye is in the open hall, as anything else otherwise.
-// One farther from the eye than the fleet board's ring (`ring`, its group) and seen where the ring
-// is, is drawn behind the ring as anything else is, so no name ever covers the board.
-export function seeBanners(camera, plan, shown = true, ring = null) {
+// Each frame, before the world is drawn: show the banners or stand them aside (`shown`), and say
+// whether they should be drawn in the dedicated open-hall overlay pass (renderBanners) so hulls,
+// ramps and mullions never occlude them while still depth-sorting banners cleanly against one
+// another and behind the fleet board ring.
+export function seeBanners(camera, plan, shown = true) {
   eye.setFromMatrixPosition(camera.matrixWorld);
-  const open = !!plan && inOpenHall(eye, plan);
-  const board = open && ring ? screenRect(corners(spread.setFromObject(ring)), camera) : null;
-  const boardAt = board ? spread.getCenter(mid).distanceTo(eye) : 0;
   for (const unit of live) {
     let root = unit.holder;
     while (root.parent) root = root.parent;
@@ -206,41 +204,61 @@ export function seeBanners(camera, plan, shown = true, ring = null) {
       continue;
     }
     unit.holder.visible = shown;
-    const material = unit.mesh.material;
-    let test = !(material.userData.onTop && open);
-    if (!test && board) {
-      const geometry = unit.mesh.geometry;
-      if (!geometry.boundingBox) geometry.computeBoundingBox();
-      const box = spread.copy(geometry.boundingBox).applyMatrix4(unit.mesh.matrixWorld);
-      const own = screenRect(corners(box), camera);
-      const behind = box.getCenter(mid).distanceTo(eye) > boardAt;
-      test = behind && !!own && own[0] < board[2] && own[2] > board[0] && own[1] < board[3] && own[3] > board[1];
+  }
+  return shown && !!plan && inOpenHall(eye, plan);
+}
+
+const MASK = 3;                                     // temporary camera layer used to seed occluder depth for renderBanners
+const depthMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, depthTest: true, side: THREE.DoubleSide, fog: false });
+const masked = [];
+
+function collectMasks(node) {
+  if (!node || !node.visible) return;
+  if (node.isMesh) {
+    masked.push([node, node.layers.mask]);
+    node.layers.enable(MASK);
+  }
+  const children = node.children;
+  for (let i = 0, n = children.length; i < n; i += 1) collectMasks(children[i]);
+}
+
+// Draw all open-hall banners (layer LABELS) in a dedicated depth-cleared pass over the hangar so
+// ships, ramps and pillars never cut across them. Any visible meshes in `occluders` (the fleet
+// board ring, waiting-question panels, podium nameplate) seed the cleared depth buffer first
+// depth-only, so banners behind them are clipped smoothly without binary depthTest flickering,
+// and banners depth-test cleanly against each other with zero transparent-sort jitter.
+export function renderBanners(renderer, scene, camera, occluders = []) {
+  const autoClear = renderer.autoClear;
+  const autoUpdate = scene.matrixWorldAutoUpdate;
+  const background = scene.background;
+  const override = scene.overrideMaterial;
+  const camLayers = camera.layers.mask;
+  const shadows = renderer.shadowMap;
+  const shadowsDue = !!shadows?.needsUpdate;
+  masked.length = 0;
+  try {
+    if (shadowsDue) shadows.needsUpdate = false;
+    renderer.autoClear = false;
+    scene.matrixWorldAutoUpdate = false;
+    scene.background = null;
+    renderer.clearDepth();
+    for (const root of occluders) collectMasks(root);
+    if (masked.length) {
+      camera.layers.set(MASK);
+      scene.overrideMaterial = depthMask;
+      renderer.render(scene, camera);
+      scene.overrideMaterial = override;
     }
-    if (material.depthTest !== test) material.depthTest = test;
+    camera.layers.set(LABELS);
+    renderer.render(scene, camera);
+  } finally {
+    for (let i = 0; i < masked.length; i += 1) masked[i][0].layers.mask = masked[i][1];
+    masked.length = 0;
+    scene.overrideMaterial = override;
+    scene.background = background;
+    scene.matrixWorldAutoUpdate = autoUpdate;
+    camera.layers.mask = camLayers;
+    renderer.autoClear = autoClear;
+    if (shadowsDue) shadows.needsUpdate = true;
   }
-}
-
-const spread = new THREE.Box3();
-const mid = new THREE.Vector3();
-const points = Array.from({ length: 8 }, () => new THREE.Vector3());
-const seen = new THREE.Vector3();
-function corners(box) {
-  for (let i = 0; i < 8; i += 1) points[i].set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
-  return points;
-}
-
-// The rectangle a set of points covers on the screen, [x0, y0, x1, y1] from -1 to 1; null when
-// any of them is behind the eye.
-function screenRect(list, camera) {
-  const rect = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const point of list) {
-    const p = seen.copy(point).applyMatrix4(camera.matrixWorldInverse);
-    if (p.z > -camera.near) return null;
-    p.applyMatrix4(camera.projectionMatrix);
-    rect[0] = Math.min(rect[0], p.x);
-    rect[1] = Math.min(rect[1], p.y);
-    rect[2] = Math.max(rect[2], p.x);
-    rect[3] = Math.max(rect[3], p.y);
-  }
-  return rect;
 }

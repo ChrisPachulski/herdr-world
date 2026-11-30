@@ -1174,11 +1174,12 @@ function canShow(object) {
 // where every point is moved, that place is not where the hull is drawn, and the second drawing
 // doubled the pass. So here it is clear glass: what the picture holds behind it shows as it is,
 // and the hull adds its shine (its reflections and its film) to it.
+let warpRenderer = null;
 const clears = new WeakMap();
 function clearOf(material) {
   let twin = clears.get(material);
   if (!twin) {
-    hookMaterial(material);
+    hookMaterial(material, warpRenderer);
     twin = material.clone();
     twin.transmission = 0;
     twin.color.setRGB(0, 0, 0);
@@ -1186,7 +1187,7 @@ function clearOf(material) {
     twin.onBeforeCompile = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
     twin.customProgramCacheKey = () => key;
-    hookMaterial(twin);
+    hookMaterial(twin, warpRenderer);
     clears.set(material, twin);
   }
   twin.opacity = material.opacity;
@@ -1194,7 +1195,7 @@ function clearOf(material) {
   return twin;
 }
 // The hall's still meshes, gathered for the pass (gather.js).
-export const gather = createGather({ cutOf: (object) => cutOf(object), hook: hookMaterial, own: ownShader });
+export const gather = createGather({ cutOf: (object) => cutOf(object), hook: (material) => hookMaterial(material, warpRenderer), own: ownShader });
 const gone = [];
 const clad = [];
 const drawnAlone = [];     // what the pass draws by itself, and
@@ -1211,8 +1212,8 @@ function loose(object) {
   if (MIRROR.warpCull && (object.isMesh || object.isLine || object.isPoints || object.isSprite) && !object.children.length && !canShow(object)) { unseen.push(object); culled += 1; if (object.frustumCulled) turned.push(object); return; }
   if (material) {
     const left = unseen.length;
-    if (Array.isArray(material)) { for (const each of material) if (!hookMaterial(each)) { unseen.push(object); break; } }
-    else if (!hookMaterial(material)) unseen.push(object);
+    if (Array.isArray(material)) { for (const each of material) if (!hookMaterial(each, warpRenderer)) { unseen.push(object); break; } }
+    else if (!hookMaterial(material, warpRenderer)) unseen.push(object);
     else if (MIRROR.warpClear && material.transmission > 0 && object.isMesh) { clad.push([object, material]); object.material = clearOf(material); }
     if (unseen.length === left) drawnAlone.push(object);
   }
@@ -1249,6 +1250,7 @@ const showGathered = (mesh) => {
 // shows the last whole picture until then.
 let job = null;
 function drawWarp(renderer, scene, camera, from) {
+  warpRenderer = renderer;
   const warp = state.warp;
   const u = warpUniforms;
   u.uMirrorLine.value = warp.line.texture;
@@ -1262,7 +1264,7 @@ function drawWarp(renderer, scene, camera, from) {
   seenThrough(eye, view, screen.x);
   const t1 = performance.now();
   const units = state.holograms().filter((unit) => unit?.root);
-  for (const unit of units) unit.root.traverse((object) => { if (object.material) for (const material of [].concat(object.material)) hookMaterial(material); });
+  for (const unit of units) unit.root.traverse((object) => { if (object.material) for (const material of [].concat(object.material)) hookMaterial(material, renderer); });
   const solid = units.filter((unit) => unit.solid).reduce((set, unit) => solidOf(unit.root, set), new Set());
   const hidden = state.hide.filter((group) => group.visible);
   for (const group of hidden) group.visible = false;
@@ -1330,6 +1332,7 @@ function drawWarp(renderer, scene, camera, from) {
 // The next drawing of the pass in the making (all of them, when it is made in one frame): the hall
 // dressed as the pass draws it, the drawing made, and the hall left as found.
 function stepWarp(renderer, scene) {
+  warpRenderer = renderer;
   const warp = state.warp;
   const u = warpUniforms;
   const outer = state.materials.outer.uniforms;
@@ -1375,125 +1378,137 @@ function stepWarp(renderer, scene) {
   const autoClear = renderer.autoClear;
   renderer.autoClear = false;
   const t3 = performance.now();
-  if (first) {
-    const [x0, y0, x1, y1] = job.rect;
-    target.scissor.set(x0, y0, x1 - x0, y1 - y0);
-    target.scissorTest = true;
-    // What each drawing can show of all the pass draws, asked once for them all.
-    if (culling) {
-      laySeen(job.split, job.from);
-      // The drawings of this pass: no more is asked of a thing once all of them show it.
-      seenAt.asked = drawings.reduce((bits, drawing) => bits | [1, 2, 4, 8][drawing.pick], 0);
-      aloneSeen.length = 0;
-      for (const object of drawnAlone) aloneSeen.push(object.visible ? seenOf(object) : 0);
-      for (const mesh of drawnGathered) {
-        if (!mesh.visible) continue;
-        const parts = mesh.geometry.userData.parts;
-        if (parts) seenParts(parts, ballOf(mesh) ? ball.radius : Infinity);
-        else mesh.userData.seen = seenOf(mesh);
-      }
-      second.cull = performance.now() - t3;
-    }
-    // Each drawing's map of where a point lands, all before the picture is begun.
-    drawings.forEach((drawing, slot) => {
-      u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
-      drawing.map = drawMap(renderer, eye, slot);
-    });
-    renderer.setRenderTarget(target);
-    renderer.clear();
-  } else renderer.setRenderTarget(target);
-  // three resolves a multisampled picture as each drawing ends (copies its samples to what the
-  // glass reads) and then tells the GL the samples need not be kept. Until the last drawing
-  // neither is let through for this picture: the next drawing goes on from the samples, and the
-  // glass goes on reading the last whole picture.
   const gl = parted ? renderer.getContext?.() : null;
-  const samples = gl ? renderer.properties?.get(target)?.__webglMultisampledFramebuffer : null;
   const kept = [];
-  if (samples) {
-    for (const name of ['blitFramebuffer', 'invalidateFramebuffer']) {
-      const real = gl[name];
-      gl[name] = (...args) => { if (gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) !== samples) real.apply(gl, args); };
-      kept.push(name);
-    }
-  }
   const release = () => { while (kept.length) delete gl[kept.pop()]; };
-  const timed = MIRROR.secondTimed ? renderer.getContext?.() : null;
-  if (timed) timed.finish();
-  const info = renderer.info;
-  const t35 = performance.now();
-  if (first) job.ms.maps = t35 - t3;
-  for (const until = job.spread ? job.next + 1 : drawings.length; job.next < until; job.next += 1) {
-    const drawing = drawings[job.next];
-    if (MIRROR.secondOnly !== null && drawing.pick !== MIRROR.secondOnly && !(MIRROR.secondOnly === 1 && drawing.pick === 2)) continue;
-    const began = performance.now();
-    u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
-    u.uMirrorMap.value = drawing.map;
-    rendererState.setMaterial = drawing.turned ? turnedOver : setMaterial;
-    held.length = 0;
-    inPart.length = 0;
-    if (culling) {
-      // Only what this drawing can show: a thing drawn by itself whole or not at all, a gathered
-      // mesh by the stretches of it that can.
-      const bit = [1, 2, 4, 8][drawing.pick];
-      drawnAlone.forEach((object, i) => {
-        if (!object.visible) return;
-        if (aloneSeen[i] & bit) { if (drawing.pick) second.shown += 1; return; }
-        object.visible = false;
-        held.push(object);
-      });
-      for (const mesh of drawnGathered) {
-        if (!mesh.visible) continue;
-        const parts = mesh.geometry.userData.parts;
-        const runs = parts ? runsOf(parts, bit) : (mesh.userData.seen & bit) ? null : none;
-        if (runs && !runs.length) { mesh.visible = false; held.push(mesh); continue; }
-        if (drawing.pick) second.shown += 1;
-        if (!runs) continue;
-        inPart.push([mesh, mesh.material, mesh.geometry.groups]);
-        mesh.geometry.groups = runs;
-        mesh.material = [mesh.material];
+  let done = false;
+  let failed = false;
+  try {
+    if (first) {
+      const [x0, y0, x1, y1] = job.rect;
+      target.scissor.set(x0, y0, x1 - x0, y1 - y0);
+      target.scissorTest = true;
+      // What each drawing can show of all the pass draws, asked once for them all.
+      if (culling) {
+        laySeen(job.split, job.from);
+        // The drawings of this pass: no more is asked of a thing once all of them show it.
+        seenAt.asked = drawings.reduce((bits, drawing) => bits | [1, 2, 4, 8][drawing.pick], 0);
+        aloneSeen.length = 0;
+        for (const object of drawnAlone) aloneSeen.push(object.visible ? seenOf(object) : 0);
+        for (const mesh of drawnGathered) {
+          if (!mesh.visible) continue;
+          const parts = mesh.geometry.userData.parts;
+          if (parts) seenParts(parts, ballOf(mesh) ? ball.radius : Infinity);
+          else mesh.userData.seen = seenOf(mesh);
+        }
+        second.cull = performance.now() - t3;
       }
-      second.cull += performance.now() - began;
+      // Each drawing's map of where a point lands, all before the picture is begun.
+      drawings.forEach((drawing, slot) => {
+        u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
+        drawing.map = drawMap(renderer, eye, slot);
+      });
+      renderer.setRenderTarget(target);
+      renderer.clear();
+    } else renderer.setRenderTarget(target);
+    // three resolves a multisampled picture as each drawing ends (copies its samples to what the
+    // glass reads) and then tells the GL the samples need not be kept. Until the last drawing
+    // neither is let through for this picture: the next drawing goes on from the samples, and the
+    // glass goes on reading the last whole picture.
+    const samples = gl ? renderer.properties?.get(target)?.__webglMultisampledFramebuffer : null;
+    if (samples) {
+      for (const name of ['blitFramebuffer', 'invalidateFramebuffer']) {
+        const real = gl[name];
+        gl[name] = (...args) => { if (gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) !== samples) real.apply(gl, args); };
+        kept.push(name);
+      }
     }
-    if (job.next === drawings.length - 1) release();
-    // Counted for this drawing alone, whether three counts by the drawing or by the frame (main.js).
-    const calls = info.autoReset ? 0 : info.render.calls;
-    const faces = info.autoReset ? 0 : info.render.triangles;
-    renderer.render(scene, camera);
-    for (const object of held) object.visible = true;
-    for (const [mesh, material, groups] of inPart) { mesh.material = material; mesh.geometry.groups = groups; }
+    const timed = MIRROR.secondTimed ? renderer.getContext?.() : null;
     if (timed) timed.finish();
-    const mine = { pick: drawing.pick, side: drawing.side, drawn: info.render.calls - calls, triangles: info.render.triangles - faces, ms: +(performance.now() - began).toFixed(2) };
-    job.drawn += mine.drawn;
-    job.triangles += mine.triangles;
-    second.each.push(mine);
-    if (drawing.side) { second.drawn += mine.drawn; second.triangles += mine.triangles; job.ms.second += performance.now() - began; }
+    const info = renderer.info;
+    const t35 = performance.now();
+    if (first) job.ms.maps = t35 - t3;
+    for (const until = job.spread ? job.next + 1 : drawings.length; job.next < until; job.next += 1) {
+      const drawing = drawings[job.next];
+      if (MIRROR.secondOnly !== null && drawing.pick !== MIRROR.secondOnly && !(MIRROR.secondOnly === 1 && drawing.pick === 2)) continue;
+      const began = performance.now();
+      u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
+      u.uMirrorMap.value = drawing.map;
+      rendererState.setMaterial = drawing.turned ? turnedOver : setMaterial;
+      held.length = 0;
+      inPart.length = 0;
+      if (culling) {
+        // Only what this drawing can show: a thing drawn by itself whole or not at all, a gathered
+        // mesh by the stretches of it that can.
+        const bit = [1, 2, 4, 8][drawing.pick];
+        drawnAlone.forEach((object, i) => {
+          if (!object.visible) return;
+          if (aloneSeen[i] & bit) { if (drawing.pick) second.shown += 1; return; }
+          object.visible = false;
+          held.push(object);
+        });
+        for (const mesh of drawnGathered) {
+          if (!mesh.visible) continue;
+          const parts = mesh.geometry.userData.parts;
+          const runs = parts ? runsOf(parts, bit) : (mesh.userData.seen & bit) ? null : none;
+          if (runs && !runs.length) { mesh.visible = false; held.push(mesh); continue; }
+          if (drawing.pick) second.shown += 1;
+          if (!runs) continue;
+          inPart.push([mesh, mesh.material, mesh.geometry.groups]);
+          mesh.geometry.groups = runs;
+          mesh.material = [mesh.material];
+        }
+        second.cull += performance.now() - began;
+      }
+      if (job.next === drawings.length - 1) release();
+      // Counted for this drawing alone, whether three counts by the drawing or by the frame (main.js).
+      const calls = info.autoReset ? 0 : info.render.calls;
+      const faces = info.autoReset ? 0 : info.render.triangles;
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        for (const object of held) object.visible = true;
+        for (const [mesh, material, groups] of inPart) { mesh.material = material; mesh.geometry.groups = groups; }
+      }
+      if (timed) timed.finish();
+      const mine = { pick: drawing.pick, side: drawing.side, drawn: info.render.calls - calls, triangles: info.render.triangles - faces, ms: +(performance.now() - began).toFixed(2) };
+      job.drawn += mine.drawn;
+      job.triangles += mine.triangles;
+      second.each.push(mine);
+      if (drawing.side) { second.drawn += mine.drawn; second.triangles += mine.triangles; job.ms.second += performance.now() - began; }
+    }
+    done = job.next >= drawings.length;
+    if (done) for (const unit of job.units) unit.draw?.(renderer, camera);
+    job.ms.setup += t3 - t2;
+    job.ms.render += performance.now() - t3;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    release();
+    // The hall as it was found.
+    scene.matrixWorldAutoUpdate = autoUpdate;
+    renderer.autoClear = autoClear;
+    outer.uWarp.value = keep;
+    outer.uSelf.value = 0;
+    u.uMirrorOn.value = 0;
+    rendererState.setMaterial = setMaterial;
+    renderer.setClearColor(clear, alpha);
+    renderer.setRenderTarget(before);
+    camera.layers.mask = camLayers;
+    renderer.xr.enabled = xr;
+    scene.background = background;
+    if (shadowsDue) shadows.needsUpdate = true;
+    scene.remove(gather.group);
+    for (const [object, material] of clad) object.material = material;
+    for (const object of gone) object.visible = true;
+    for (const group of job.hidden) group.visible = true;
+    for (const object of unseen) object.visible = true;
+    for (const object of turned) object.frustumCulled = true;
+    for (const [object, geometry] of swapped) object.geometry = geometry;
+    for (const [material, write] of job.light) material.depthWrite = write;
+    if (failed) job = null;
   }
-  release();
-  const done = job.next >= drawings.length;
-  if (done) for (const unit of job.units) unit.draw?.(renderer, camera);
-  job.ms.setup += t3 - t2;
-  job.ms.render += performance.now() - t3;
-  // The hall as it was found.
-  scene.matrixWorldAutoUpdate = autoUpdate;
-  renderer.autoClear = autoClear;
-  outer.uWarp.value = keep;
-  outer.uSelf.value = 0;
-  u.uMirrorOn.value = 0;
-  rendererState.setMaterial = setMaterial;
-  renderer.setClearColor(clear, alpha);
-  renderer.setRenderTarget(before);
-  camera.layers.mask = camLayers;
-  renderer.xr.enabled = xr;
-  scene.background = background;
-  if (shadowsDue) shadows.needsUpdate = true;
-  scene.remove(gather.group);
-  for (const [object, material] of clad) object.material = material;
-  for (const object of gone) object.visible = true;
-  for (const group of job.hidden) group.visible = true;
-  for (const object of unseen) object.visible = true;
-  for (const object of turned) object.frustumCulled = true;
-  for (const [object, geometry] of swapped) object.geometry = geometry;
-  for (const [material, write] of job.light) material.depthWrite = write;
   if (!done) return;
   // The picture is whole: the glass shows it from now on, as seen from where the pass was begun.
   second.cull = +second.cull.toFixed(2);

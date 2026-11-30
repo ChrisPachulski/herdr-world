@@ -464,3 +464,24 @@ test('patched built-in shaders carry valid non-null warp sampler uniforms so unh
     assert.equal(uniforms.uMirrorOn?.value, 0, `${name} uMirrorOn defaults off`);
   }
 });
+
+test('hookMaterial rebinds live warpUniforms on materials that were already compiled before hookMaterial ran', () => {
+  W.patchChunks();
+  const mat = new THREE.MeshBasicMaterial();
+  // Simulate Three.js having compiled the material before hookMaterial ran: renderer.properties
+  // holds cloned default uniforms and a cached uniformsList.
+  const props = { uniforms: { uMirrorOn: { value: 0 }, uMirrorMap: { value: null } }, uniformsList: ['cached'] };
+  const renderer = { properties: { get: (m) => (m === mat ? props : null) } };
+  assert.equal(W.hookMaterial(mat, renderer), true);
+  assert.equal(props.uniforms.uMirrorOn, W.warpUniforms.uMirrorOn, 'pre-compiled material kept stale uMirrorOn');
+  assert.equal(props.uniforms.uMirrorMap, W.warpUniforms.uMirrorMap, 'pre-compiled material kept stale uMirrorMap');
+  assert.equal(props.uniformsList, null, 'cached uniformsList was not invalidated');
+  // Calling hookMaterial again (e.g. material hooked before compile, then passed renderer later) also heals stale props.
+  const mat2 = new THREE.MeshStandardMaterial();
+  assert.equal(W.hookMaterial(mat2), true);
+  const props2 = { uniforms: { uMirrorOn: { value: 0 } }, uniformsList: ['cached'] };
+  const renderer2 = { properties: { get: (m) => (m === mat2 ? props2 : null) } };
+  assert.equal(W.hookMaterial(mat2, renderer2), true);
+  assert.equal(props2.uniforms.uMirrorOn, W.warpUniforms.uMirrorOn, 'second call did not heal stale uMirrorOn');
+  assert.equal(props2.uniformsList, null, 'second call did not invalidate cached uniformsList');
+});

@@ -455,35 +455,45 @@ export function warpShader(vertex, fragment) {
 }
 
 // Each material once: the shared values given to it, and a shader of its own made able to move.
-// Gives whether it can draw in the pass.
+// When `renderer` is given and three already compiled the material before it was hooked (so
+// three's program cache early-out skips onBeforeCompile), rebind the live warpUniforms onto its
+// cached properties and clear uniformsList. Gives whether it can draw in the pass.
 const hooked = new WeakMap();
 const owned = new WeakSet();
-export function hookMaterial(material) {
-  const known = hooked.get(material);
-  if (known !== undefined) return known;
-  let able = true;
-  if (material.isRawShaderMaterial) able = false;
-  else if (material.isShaderMaterial) {
-    const made = warpShader(material.vertexShader, material.fragmentShader);
-    if (!made) able = false;
-    else {
-      material.vertexShader = made.vertex;
-      material.fragmentShader = made.fragment;
-      Object.assign(material.uniforms, warpUniforms);
+export function hookMaterial(material, renderer = null) {
+  let able = hooked.get(material);
+  if (able === undefined) {
+    able = true;
+    if (material.isRawShaderMaterial) able = false;
+    else if (material.isShaderMaterial) {
+      const made = warpShader(material.vertexShader, material.fragmentShader);
+      if (!made) able = false;
+      else {
+        material.vertexShader = made.vertex;
+        material.fragmentShader = made.fragment;
+        Object.assign(material.uniforms, warpUniforms);
+        material.needsUpdate = true;
+      }
+    } else {
+      const key = material.customProgramCacheKey();
+      const before = material.onBeforeCompile;
+      if (before !== THREE.Material.prototype.onBeforeCompile) owned.add(material);
+      material.onBeforeCompile = function (shader, activeRenderer) {
+        before.call(this, shader, activeRenderer);
+        Object.assign(shader.uniforms, warpUniforms);
+      };
+      material.customProgramCacheKey = () => key;
       material.needsUpdate = true;
     }
-  } else {
-    const key = material.customProgramCacheKey();
-    const before = material.onBeforeCompile;
-    if (before !== THREE.Material.prototype.onBeforeCompile) owned.add(material);
-    material.onBeforeCompile = function (shader, renderer) {
-      before.call(this, shader, renderer);
-      Object.assign(shader.uniforms, warpUniforms);
-    };
-    material.customProgramCacheKey = () => key;
-    material.needsUpdate = true;
+    hooked.set(material, able);
   }
-  hooked.set(material, able);
+  if (able && renderer?.properties && !material.isShaderMaterial) {
+    const props = renderer.properties.get(material);
+    if (props?.uniforms && props.uniforms.uMirrorOn !== warpUniforms.uMirrorOn) {
+      Object.assign(props.uniforms, warpUniforms);
+      props.uniformsList = null;
+    }
+  }
   return able;
 }
 

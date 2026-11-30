@@ -962,3 +962,40 @@ test('the warp pass never draws or cuts meshes on other camera layers (such as h
     M.gather.clear();
   }
 });
+
+test('if the warp pass throws mid-draw, uMirrorOn and all scene/camera/renderer state are restored cleanly', () => {
+  const hollow = { ...line, pieces: [{ s0: 0, long: line.length, r: R, at: line.at }] };
+  const materials = M.mirrorMaterials(null);
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(3, 3.4), materials.outer);
+  const prop = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+  prop.position.set(0, 1, -R + 8);
+  const scene = new THREE.Scene();
+  scene.add(sheet, prop);
+  M.mirrorGlass({ meshes: [sheet], line: hollow, top: TOP, hide: [] });
+  M.mirrorHolograms(() => []);
+  const { renderer } = warpRenderer((seen) => {
+    if (seen === scene) throw new Error('simulated draw failure');
+  });
+  renderer.autoClear = true;
+  const setMaterial = renderer.state.setMaterial;
+  const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, cull: M.MIRROR.warpCull };
+  Object.assign(M.MIRROR, { warp: true, warpIdle: 1, warpEvery: 1, warpCull: false });
+  const gather = GATHER_ON();
+  try {
+    const camera = owner(V(0, 2.3, -(R - 6)), V(0, 2.5, -R));
+    camera.layers.enable(2);
+    assert.throws(() => M.tickMirror(renderer, scene, camera, 0, true), /simulated draw failure/);
+    assert.equal(W.warpUniforms.uMirrorOn.value, 0, 'uMirrorOn stayed stuck on after throw');
+    assert.equal(materials.outer.uniforms.uSelf.value, 0, 'uSelf stayed stuck on after throw');
+    assert.equal(camera.layers.mask & (1 << 2), 1 << 2, 'camera layer 2 was not restored after throw');
+    assert.equal(scene.matrixWorldAutoUpdate, true, 'scene.matrixWorldAutoUpdate was not restored');
+    assert.equal(renderer.autoClear, true, 'renderer.autoClear was not restored');
+    assert.equal(renderer.state.setMaterial, setMaterial, 'renderer.state.setMaterial was not restored');
+    assert.equal(prop.visible, true, 'prop visibility was not restored');
+    assert.ok(!scene.children.includes(M.gather.group), 'gather.group stayed attached to scene');
+  } finally {
+    Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, warpCull: kept.cull });
+    gather.back();
+    M.gather.clear();
+  }
+});

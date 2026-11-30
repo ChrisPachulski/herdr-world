@@ -20,7 +20,7 @@ import { createWalker } from './walker.js';
 import { createHud } from './hud.js';
 import { tickBays, doorOpen } from './bays.js';
 import { mirrorHolograms } from './mirror.js';
-import { seeBanners, LABELS } from './upright.js';
+import { seeBanners, renderBanners, LABELS } from './upright.js';
 import { cutTransmission } from './transmission.js';
 import { FRAME } from './floorplan.js';
 
@@ -214,9 +214,13 @@ function frame(now) {
   readyFaced(now);
   readyHangar(now);
   voyage.prerender(renderer);
-  if (!voyage.scene()) seeBanners(camera, fleet.plan(), !voyage.flying(), wall.object);   // shown while ships come and go: hiding them for every sortie made every name blink
+  const overlay = !voyage.scene() && !podium.mode() && seeBanners(camera, fleet.plan(), !voyage.flying());   // shown while ships come and go: hiding them for every sortie made every name blink
+  if (overlay) camera.layers.disable(LABELS);
+  else camera.layers.enable(LABELS);
   renderer.render(voyage.scene() ?? scene, camera);
+  camera.layers.enable(LABELS);
   podium.render(voyage.here()?.ship === 'tie');
+  if (overlay) renderBanners(renderer, scene, camera, [wall.object, podium.board(), ...fleet.holograms().filter((unit) => unit.solid).map((unit) => unit.root)]);
   if (glowing && !voyage.scene() && !podium.mode()) glow.render();
 }
 

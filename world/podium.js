@@ -684,6 +684,10 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
         draw: (gl, view) => drawIdle(view, pixels),
       };
     },
+    // The nameplate over the idle podium ship, so open-hall banners behind it do not cover it.
+    board() {
+      return boardHolder;
+    },
     render(occludeBackEdges = false) {
       if (!mode) {
         // Sheet shut: the stores ship on show stands over the podium in the world, kept in its

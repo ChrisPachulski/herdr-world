@@ -358,14 +358,24 @@ test('a ship on a terrace berth stands on the terrace, and its gear and ground e
 test('every machine banner hangs cleanly above the grown ship banners in its wedge and below the roof', () => {
   for (const docked of [STORYBOARD, SETS[SETS.length - 1]]) {
     const plan = B.planBowl(machinesOf(docked), footprint);
+    const viewR = Math.max(0, plan.r0 - 12);
+    const roofCap = B.HIGH - B.MAST.h * B.MAST.most - 1;
     for (const wedge of plan.wedges) {
       const mast = B.mastOf(plan, wedge);
       const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
+      const back = Math.hypot(mast.x, mast.z - B.CZ);
       const shipBannerTop = mine.length ? Math.max(...mine.map((berth) => {
         const b = B.bannerOf(berth);
         return b.foot + b.h * B.BANNER.most;
       })) : 0;
+      const sightNeed = mine.length ? Math.max(...mine.map((berth) => {
+        const b = B.bannerOf(berth);
+        const rb = Math.hypot(b.at[0], b.at[1] - B.CZ);
+        const tb = b.foot + b.h * B.BANNER.most;
+        return B.EYE + (tb - B.EYE) * ((back - viewR) / Math.max(1, rb - viewR)) + 2;
+      })) : 0;
       assert.ok(mast.foot >= shipBannerTop + 3.5, `${wedge.machine} mast foot ${mast.foot.toFixed(1)} too close to ship banner top ${shipBannerTop.toFixed(1)}`);
+      assert.ok(mast.foot >= Math.min(roofCap, sightNeed) - 1e-6, `${wedge.machine} mast foot ${mast.foot.toFixed(1)} falls below plaza sightline ${sightNeed.toFixed(1)}`);
       assert.ok(mast.foot + B.MAST.h * B.MAST.most <= B.HIGH - 0.5, `${wedge.machine} mast top ${(mast.foot + B.MAST.h * B.MAST.most).toFixed(1)} clips roof ${B.HIGH}`);
     }
   }

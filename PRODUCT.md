@@ -60,7 +60,8 @@ typed in the world goes to that pane or is refused with the reason.
   session in its state's colour: needs you, finished, unsure, working, standing by. Every
   name in the hall, a machine's or a space's, hangs level (owner's request, 2026-11-30):
   wide and readable across the hall, turned to face the owner, grown with distance and drawn
-  solid and depth-tested so it never takes floor room, blocks a hull, or flickers. A waiting
+  solid in an open-hall overlay pass over ships and hulls—depth-tested against each other and
+  behind the fleet board ring—so every name stays readable without flickering. A waiting
   session raises a projection over the nose with its question and answers; after ten minutes
   it says "WAITING TOO LONG". A machine that does not answer is dark, with when it was last
   seen.

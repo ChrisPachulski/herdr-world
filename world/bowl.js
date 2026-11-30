@@ -315,10 +315,17 @@ export function mastOf(plan, wedge) {
   const mine = plan.berths.filter((berth) => berth.machine === wedge.machine);
   const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
   const back = mine.length ? Math.max(...mine.map((berth) => Math.hypot(berth.x, berth.z - CZ) + Math.max(-berth.foot.minZ, berth.foot.tail ?? 0))) + 3 : plan.r[1] + 4;
-  // Clear of every grown ship banner in the wedge (berth.y + f.top + BANNER.lift + BANNER.h * most)
-  // with vertical breathing room so floor-level sightlines do not stack ship names over machine names.
+  // Clear every grown ship banner in the wedge both vertically and along the floor-level sightline
+  // from the plaza so tall terrace ships' banners never stack across the machine name behind them.
+  const viewR = Math.max(0, plan.r0 - 12);
   const highest = mine.length ? Math.max(...mine.map((berth) => bannerOf(berth).foot + BANNER.h * BANNER.most)) : 0;
-  const foot = Math.min(HIGH - MAST.h * MAST.most - 1, mine.length ? Math.max(RISE + 14, highest + 4.5) : RISE + 14);
+  const sight = mine.length ? Math.max(...mine.map((berth) => {
+    const b = bannerOf(berth);
+    const rb = Math.hypot(b.at[0], b.at[1] - CZ);
+    const tb = b.foot + BANNER.h * BANNER.most;
+    return EYE + (tb - EYE) * ((back - viewR) / Math.max(1, rb - viewR)) + 2;
+  })) : 0;
+  const foot = Math.min(HIGH - MAST.h * MAST.most - 1, mine.length ? Math.max(RISE + 14, highest + 4.5, sight) : RISE + 14);
   const [x, z] = at(mid, back);
   return { x, z, foot, phi: mid };
 }
