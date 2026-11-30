@@ -19,7 +19,7 @@ import * as library from './tardis/areas/library.js';
 import * as pool from './tardis/areas/pool.js';
 import * as under from './tardis/areas/under.js';
 import { materials } from './tardis/kit.js';
-import { SEAT, AREAS, DOORWAYS, THRESHOLD, PORCH, BUDGET, PLAN } from './tardis/plan.js';
+import { SEAT, AREAS, DOORWAYS, THRESHOLD, PORCH, BUDGET, LINKS, PLAN } from './tardis/plan.js';
 
 // Every part of the inside, built in this order. Each builds into the zones of the plan and
 // returns what its idle moves, kept under its own name. The whole floor plan is in plan.js; the
@@ -39,7 +39,7 @@ const inside = rooms([
   ['library', library],
   ['pool', pool],
   ['eggs', eggs],
-], { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET, trueScale: PLAN.trueScale });
+], { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET, links: LINKS, trueScale: PLAN.trueScale });
 
 export default {
   id: 'tardis',

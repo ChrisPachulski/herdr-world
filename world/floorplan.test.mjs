@@ -46,6 +46,15 @@ test('the zones drawn reach through doorways no deeper than asked', () => {
   assert.deepEqual([...seenFrom(plan, 'low', () => false, 2)], ['low']);
 });
 
+test('a doorway that says nothing shows through it one way is not drawn through that way', () => {
+  let open = false;
+  const hidden = { ...plan, doorways: [{ ...plan.doorways[0], seen: (from) => from !== 'low' || open }, plan.doorways[1]] };
+  assert.deepEqual([...seenFrom(hidden, 'low', () => true, 2)], ['low'], 'nothing past the shut way');
+  assert.deepEqual([...seenFrom(hidden, 'step', () => true, 2)].sort(), ['high', 'low', 'step'], 'and everything from behind it');
+  open = true;
+  assert.deepEqual([...seenFrom(hidden, 'low', () => true, 2)].sort(), ['high', 'low', 'step'], 'and through it once it is open');
+});
+
 test('where two areas overlap past a doorway the feet are in both zones, and both are drawn with the doorway out of view', () => {
   const seam = {
     climb: 0.45,
@@ -64,14 +73,15 @@ test('where two areas overlap past a doorway the feet are in both zones, and bot
 
 test('every area of the TARDIS can be walked to from just inside its doors', () => {
   const [x, y, z] = PLAN.threshold.room;
-  const walked = reachable(PLAN, [x, y, z - 0.6]);
+  // The way into its corridors is hidden behind a leaf that gives to pressed feet: the plan's link.
+  const walked = reachable(PLAN, [x, y, z - 0.6], 0.3, PLAN.links);
   const missed = PLAN.areas.filter((area) => !walked.reached(...area.spawn.at)).map((area) => area.id);
   assert.deepEqual(missed, []);
 });
 
 test('from every area of the TARDIS the doors can be walked back to', () => {
   const [x, y, z] = PLAN.threshold.room;
-  const trapped = PLAN.areas.filter((area) => !reachable(PLAN, area.spawn.at).reached(x, y, z - 0.6)).map((area) => area.id);
+  const trapped = PLAN.areas.filter((area) => !reachable(PLAN, area.spawn.at, 0.3, PLAN.links).reached(x, y, z - 0.6)).map((area) => area.id);
   assert.deepEqual(trapped, []);
 });
 

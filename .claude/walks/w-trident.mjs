@@ -1,5 +1,8 @@
-// The Trident, walked with held keys: from where boarding leaves the owner in the slot between the
-// port and middle prongs, up the ladder as the hatch opens, across the porch into the airlock,
+// The Trident, walked with held keys. Boarding sets the owner down inside, in the airlock behind the
+// crew hatch with the hatch shut (as it does on every walk-in ship), so first out the way in: the
+// hatch opened from inside, out over the porch and down the ladder into the slot between the port
+// and middle prongs. From there off the port bow and back, up the ladder as the hatch opens, across
+// the porch into the airlock,
 // through the inner hatch into the survey bay, into the galley, aft through the bay's hatch to the
 // crew quarters and into each booth, back to the bay's forward end, up the ladder into the dome,
 // sit at the helm, then back down and out the way it came. Pictures at the way in, in each room and
@@ -7,12 +10,23 @@
 //
 //   PORT=<port> UNCAP=1 BERTH=trident node run.mjs "" w-trident.mjs <outdir>
 import path from 'node:path';
-import { walkTo, route, until, legs, fps, board, face } from './common.mjs';
+import { rep, walkTo, route, until, key, legs, fps, board, face } from './common.mjs';
 
 const SHIP = 'trident';
 const P = await import(path.join(process.env.LANE, 'world/ships/trident/plan.js'));
 const { HATCH, LADDER, BLOCK, LAYOUT } = P;
 const X = HATCH.x;
+const OUT = [[X, 0, BLOCK.front + 0.3], [X, 0, LADDER.foot + 0.4], [X, 0, 1.5]];  // over the porch, down the ladder and into the slot
+// From inside, facing out of the hatch: walking up to the doors facing them opens them by itself,
+// so F is pressed only if they have not started to move, since F toggles them; then the whole
+// opening is waited for (the porch and the ladder bear weight only once they are out and down).
+async function unshut(page) {
+  await face(page, [X, HATCH.sill + 1.2, 0], null);
+  const s0 = (await rep(page)).ajar;
+  const moving = await until(page, (r) => r.ajar >= 1 || r.ajar > s0 + 0.01, 2500);
+  if (moving.timedOut) await key(page, 'KeyF');
+  return until(page, (r) => r.ajar >= 0.99, 30000);
+}
 
 export default async ({ page, wait, shot, press, point }) => {
   const { leg, sum } = legs(page, SHIP);
@@ -22,7 +36,10 @@ export default async ({ page, wait, shot, press, point }) => {
     return leg(label, { ok: r.zone === zone && !r.timedOut });
   };
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  await leg('porch (the way in)', { ok: true }, 'porch');
+  await leg('aboard in the airlock, behind the crew hatch', { ok: true }, 'airlock');
+  const opened = await unshut(page);
+  await leg(`the hatch opens, the porch slides out and the ladder comes down, from inside (${opened.ajar})`, { ok: opened.ajar >= 0.99 });
+  await leg('out over the porch and down the ladder into the slot (the way in)', await route(page, OUT, { label: 'first out' }), 'porch');
   await leg('off the port bow', await walkTo(page, [5.5, 0, 9.5], { label: 'bow' }));
   await face(page, [0, 3.2, -4], 0);
   await wait(800);
@@ -71,6 +88,6 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(1200);
   await climb('climb back down to the bay', 'trident-ladder-down', 'bay');
   await leg('forward through the inner hatch to the airlock', await route(page, [[0.9, 0, -5.4], [LAYOUT.inner.x, 0, -5.0], [LAYOUT.inner.x, 0, -4.2], [X, 0, -3.2]], { label: 'airlock' }), 'airlock');
-  await leg('out over the porch and down the ladder', await route(page, [[X, 0, BLOCK.front + 0.3], [X, 0, LADDER.foot + 0.4], [X, 0, 1.5]], { label: 'out' }));
+  await leg('out over the porch and down the ladder', await route(page, OUT, { label: 'out' }));
   sum(['airlock', 'bay', 'galley', 'bunks', 'dome']);
 };

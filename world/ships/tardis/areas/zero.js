@@ -5,7 +5,7 @@
 // The doors slide apart as the owner comes to them.
 import { THREE, std, basic, canvasTex } from '../../../../storyboard/rig.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
-import { LEVEL, ZERO, AREAS, tollAt, CORRIDOR } from '../plan.js';
+import { LEVEL, ZERO, AREAS, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { hash, bundle } from './wardrobe.js';
 
@@ -16,9 +16,10 @@ const DOME = 6.5;                                   // the radius of the dome's 
 const BASE = LEVEL + WALL - Math.sqrt(DOME * DOME - R * R);
 const RIM = Math.asin(R / DOME);                    // the dome's foot, as an angle from its top
 const EYE = 0.2;                                    // the oculus, as an angle from the dome's top
-const GAP = Math.asin(1.6 / R);                     // half the door's opening in the wall
-// How high the opening in the wall goes: over the crown of the corridor's round, whose arch it frames.
-const LINTEL = CORRIDOR.axis + CORRIDOR.radius + 0.2;
+const PLATE = 1.6;                                  // half the flat wall the doors are framed in, out to where the round wall meets it
+const GAP = Math.asin(PLATE / R);                   // half the opening in the round wall the flat wall fills
+// How high the opening in the wall goes: over the crown of the round-headed doorway it frames.
+const LINTEL = ARCH.tall + 0.2;
 const FIELD = 1.25;                                 // the zero field's radius
 const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 const anchors = AREAS.find((entry) => entry.id === 'zero').anchors;
@@ -211,8 +212,8 @@ function dome(room, pile, mats) {
 function doors(room, mats) {
   const look = [0, -1];
   const z = CZ + R - 0.27;
-  const hole = outline('arch', 1.6);
-  const frame = new THREE.Shape([[1.6, 0], [1.6, LINTEL], [-1.6, LINTEL], [-1.6, 0], ...hole].map(([p, q]) => new THREE.Vector2(p, q)));
+  const hole = outline('door', ZERO.door, ARCH.tall);
+  const frame = new THREE.Shape([[PLATE, 0], [PLATE, LINTEL], [-PLATE, LINTEL], [-PLATE, 0], ...hole].map(([p, q]) => new THREE.Vector2(p, q)));
   const plate = new THREE.Mesh(new THREE.ShapeGeometry(frame, 1), std('#D8D0C0', { rough: 0.85, flat: false }));
   plate.matrixAutoUpdate = false;
   plate.matrix.copy(standing([CX, LEVEL, z], look));
@@ -262,7 +263,7 @@ function doors(room, mats) {
 function slide(leaves, open) {
   const ease = open * open * (3 - 2 * open);
   for (const leaf of leaves) {
-    leaf.matrix.copy(leaf.userData.base).multiply(new THREE.Matrix4().makeTranslation(leaf.userData.k * ease * 0.82, 0, 0));
+    leaf.matrix.copy(leaf.userData.base).multiply(new THREE.Matrix4().makeTranslation(leaf.userData.k * ease * (ZERO.door / 2 + 0.02), 0, 0));
     leaf.matrixWorldNeedsUpdate = true;
   }
 }
