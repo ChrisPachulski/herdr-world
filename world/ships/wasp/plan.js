@@ -195,9 +195,13 @@ export const STATUS = [-0.24, 1.50, 1.20];
 
 // ---- the doorway ----
 // The doorway is the open side of the raised canopy, facing port (out, a bearing) over the ladder's
-// head. `hollow` is the space under the raised canopy behind it. Its span, z 0.26 to 1.10, ends
-// just forward of the sill strip's aft edge (0.20), so the step aft and outboard onto the wing walk,
-// round the raised canopy's front, is beside the doorway and never through it.
+// head. `hollow` is the space under the raised canopy behind it. The opening spans z 0.26 to 1.10.
+// The ladder under it is 0.60 m wide, and only over the ladder is there a tread to step out onto,
+// so that is the part of the doorway the feet go through (`walk`, z 0.38 to 0.98). Past the
+// ladder's sides the head platform is the room's own floor, and the step aft and outboard onto
+// the wing walk, round the raised canopy's front, is beside the way out and never through it:
+// the 0.20 m of sill from the plate's aft edge (0.18) to the ladder. With the whole opening taken
+// for the way out, those sides were walls and 8 cm of that was left.
 export const THRESHOLD = {
   ship: [LANDING.x0, SILL, 0.68],
   room: [LANDING.x0, SILL, 0.68],
@@ -205,6 +209,7 @@ export const THRESHOLD = {
   turn: 0,
   scale: 1,
   half: 0.42,
+  walk: (LADDER.z1 - LADDER.z0) / 2,
   high: 2.0,
   hollow: { wide: 0.6, high: 1.0, deep: 0.6 },
 };
