@@ -35,6 +35,10 @@ const SHIP_TESTS = `cd ${D}/wt && ${HEAVY} -- world/ships/ships.test.mjs $(git l
 const FULL_TESTS = `cd ${D}/wt && ${HEAVY}`
 const TESTS = `the ship's own tests green (green: heavy's last line says exit 0 and verdict pass or known-todo; if the call times out, run the same command again and it picks the run up; \`${SHIP_TESTS}\`, the only tests to run while you work; the full suite, \`${FULL_TESTS}\`, runs once, as your last step, and only when \`git status --short\` shows a change outside world/ships/${S.id}/, world/ships/${S.id}.js, world/ships/sizes.json and .claude/walks/)`
 // A wall-clock limit for the Sonnet stages: past it, what is left goes to the next fix round.
+// A walk is green on more than its own lines: the rig's run.mjs also fails a run (exit 1, a FAILED:
+// line each) for a shader that did not compile or link and for anything the page wrote with
+// console.error, since what such a shader should draw is simply missing and no leg notices.
+const WALK_GREEN = `WALK PASSED, AREAS MISSED: none, no FAILED: line, and heavy's last line for the run says exit 0 and verdict pass. A FAILED: line that names a shader program or a console.error is never the walk's fault: fix it where this ship's own code causes it, report it in problems where it does not, and never change the walk to hide it`
 const TIMEBOX = (min) => `\n\nTime limit: run \`date\` first and return within ${min} minutes of it. Give any one failure two attempts at most; then leave it, name it in problems with its failing line, and move on: the fix round after the judges takes it. At the limit, stop and return what you have.`
 // An original design has no source to match: its references are real craft of its kind, and it is
 // held to the TARDIS's standard instead of to a film.
@@ -187,7 +191,7 @@ const CONCEPTS = S.original
   ? `\nGenerated concept references in ${GEN}/ (concepts.md lists them) are the quality bar for finish and detail; the references of real craft still decide what is believable.`
   : `\nGenerated fill-ins in ${GEN}/ (concepts.md lists them) show views the source lacks; the frames win wherever they differ.`
 
-const rerun = `rerun check.mjs, the ship's tests (${TESTS}), the walk ${D}/rig/w-${S.id}.mjs (WALK PASSED, AREAS MISSED: none; it must pass as \`node run.mjs "" w-${S.id}.mjs <out>\`), and the pairs script ${D}/rig/p-${S.id}.mjs, rebuilding every pair in ${D}/pairs/ and the room screenshots; copy w-${S.id}.mjs and p-${S.id}.mjs into ${D}/wt/.claude/walks/`
+const rerun = `rerun check.mjs, the ship's tests (${TESTS}), the walk ${D}/rig/w-${S.id}.mjs (${WALK_GREEN}; it must pass as \`node run.mjs "" w-${S.id}.mjs <out>\`), and the pairs script ${D}/rig/p-${S.id}.mjs, rebuilding every pair in ${D}/pairs/ and the room screenshots; copy w-${S.id}.mjs and p-${S.id}.mjs into ${D}/wt/.claude/walks/`
 
 phase('References')
 const refs = await agent(`${CTX}${ShipSpec}
@@ -252,7 +256,7 @@ phase('Verify')
 const verify1 = await agent(`${CTX}
 The rework is built (design ${D}/design.md). Your job: VERIFY end to end and integrate.
 1. Run check.mjs for ${S.id} and the ship's tests; fix integration breaks between the part files (smallest change).
-2. Update ${D}/rig/w-${S.id}.mjs for the new plan (every area, every control, the flight, out again) and run it; require WALK PASSED and AREAS MISSED: none. Fix ship geometry (never loosen the walk's tolerances) until it passes.
+2. Update ${D}/rig/w-${S.id}.mjs for the new plan (every area, every control, the flight, out again) and run it; require ${WALK_GREEN}. Fix ship geometry (never loosen the walk's tolerances) until it passes.
 3. Probe the built ship headless as the judges do: on a 10 cm grid over every walkable polygon of the plan, including doorways and stair heads, a ray straight down from 0.5 m must hit a drawn floor within 5 cm of the plan's height; walking toward each wall and doorway jamb stops the eye at least the camera's near plane plus 5 cm from any drawn face, and never lets the feet past a wall into undrawn space. Fix every gap, and keep the probe as a test in the ship's own test file.
 4. Update ${D}/rig/p-${S.id}.mjs for the new plan and rebuild every pair in ${D}/pairs/; also shoot one wide view per area into ${D}/shots/. Read them all. Record fps for the largest area and the Falcon corridor in the same run, once, with draw calls and triangles.
 5. Copy w-${S.id}.mjs and p-${S.id}.mjs into ${D}/wt/.claude/walks/.
@@ -279,7 +283,7 @@ const walked = async (v, label) => {
   log(`${S.id}: ${label} returned without a passing walk; walking it to the end`)
   const w = await agent(`${CTX}
 The last stage of ${S.name} (${label}) returned without a passing full walk on its final code. Its report: ${JSON.stringify({ walkPassed: v.walkPassed, areasMissed: v.areasMissed, problems: v.problems }).slice(0, 4000)}
-Change nothing visual. Run ${D}/rig/w-${S.id}.mjs to the end on the current code. For each failing leg decide whether the ship or the walk is wrong (a straight route through furniture an owner would walk around is the walk's fault: add the waypoint) and fix that one, then rerun the whole walk until WALK PASSED and AREAS MISSED: none; rerun check.mjs and the tests if you changed ship code; copy the walk into ${D}/wt/.claude/walks/. Tests: ${TESTS}. Return the structured result, with the last stage's pairs and screenshots.${CAP}${TIMEBOX(60)}`, { label: `walk:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
+Change nothing visual. Run ${D}/rig/w-${S.id}.mjs to the end on the current code. For each failing leg decide whether the ship or the walk is wrong (a straight route through furniture an owner would walk around is the walk's fault: add the waypoint) and fix that one, then rerun the whole walk until it is green (${WALK_GREEN}); rerun check.mjs and the tests if you changed ship code; copy the walk into ${D}/wt/.claude/walks/. Tests: ${TESTS}. Return the structured result, with the last stage's pairs and screenshots.${CAP}${TIMEBOX(60)}`, { label: `walk:${S.id}`, phase: 'Fix', schema: VERIFY_SCHEMA, model: 'sonnet' })
   return w ? { ...v, ...w, pairs: v.pairs, screenshots: v.screenshots, sharedFilesTouched: [...(v.sharedFilesTouched ?? []), ...(w.sharedFilesTouched ?? [])] } : v
 }
 
