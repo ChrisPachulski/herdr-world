@@ -73,7 +73,7 @@ export const STAIR = 4.2;                           // the stairs down under the
 export const rampY = (z) => LANDING * Math.min(1, Math.max(0, (z - FOOT) / (HEAD - FOOT)));
 
 // The steps down from the back of the platform to the pit, toward the corridor.
-export const STEPS = { half: 1.15, top: -DECK, bottom: -4.8 };  // as wide as the two struts that flank their head allow, and short of the wall across from the doors by a walk round behind their foot
+export const STEPS = { half: 1.45, top: -DECK, bottom: -4.7 };   // 1.7 times as wide as first built (0.85), the two struts that flank their head stood out to let them by, and short of the wall across from the doors by a walk round behind their foot
 const PLATFORM = DECK - 0.18 - CLEAR;               // walkable radius inside the platform rail and the foam rolls on it (deck.js RAIL)
 const RAMP_HALF = WIDE - 0.08 - CLEAR;              // clear width either side between the ramp rails
 const RAMP_JOIN = Math.sqrt(PLATFORM ** 2 - WIDE ** 2) - 0.05;
@@ -170,7 +170,7 @@ const WELL_CUT = [
 // across from the doors, where the pit's floor runs on to the wall (MOUTH), and one behind the
 // well's head, as far to either side of the stair as the rails round its mouth reach and a walk
 // round their heads needs.
-export const PIPES = [[0.62, 1.6], [1.9, 2.66], [3.62, STAIR - 0.42], [STAIR + 0.42 - 2 * Math.PI, 5.5 - 2 * Math.PI]];
+export const PIPES = [[0.62, 1.6], [1.9, 2.58], [3.7, STAIR - 0.42], [STAIR + 0.42 - 2 * Math.PI, 5.5 - 2 * Math.PI]];
 const wellY = (x, z) => {
   const r = x * Math.sin(STAIR) + z * Math.cos(STAIR);
   return UNDER + (PIT - UNDER) * Math.min(1, Math.max(0, (r - WELL.foot) / (WELL.head - WELL.foot)));
@@ -223,7 +223,7 @@ const SOUTH_END = laid(0, -40.45);
 export const MOUTH = (() => {
   const [half, crown] = [2.45, 3.35];
   const r = (half * half + crown * crown) / (2 * crown);
-  return { half, crown, r, axis: crown - r, deep: 0.5, walk: 1.95, stop: WALL - 0.5, press: 0.14, slow: 2.75, hold: 0.4, linger: 1.3, near: 6.0, recede: 0.34, seconds: 1.1 };
+  return { half, crown, r, axis: crown - r, deep: 0.5, walk: 1.95, stop: WALL - 0.5, press: 0.3, slow: 2.75, hold: 0.2, linger: 1.3, near: 6.0, recede: 0.34, seconds: 1.1 };
 })();
 // Where the wall holds feet `x` across from the leaf's middle, from the room's middle: the pit's
 // floor bows out before the leaf, from the pit's own edge either side of the way through to
@@ -448,7 +448,7 @@ const bench = () => {
 // in the pit, which the plan keeps the owner out of. Their limbs rise inward over the platform,
 // crossing into an X and diamonds, to the canopy's rim. The bearings are not even: the set's
 // struts are not mirrored.
-export const STRUTS = [0.5, 1.6, 2.68, 3.62, 4.66, 5.78].map((a) => ({ a, r: 4.05, girth: 0.55 }));
+export const STRUTS = [0.5, 1.6, 2.6, 3.7, 4.66, 5.78].map((a) => ({ a, r: 4.05, girth: 0.55 }));
 const struts = () => STRUTS.map(({ a, r, girth }) => ({ at: [r * Math.sin(a), r * Math.cos(a)], r: girth + CLEAR }));
 
 const P = (x, z) => [x, z];

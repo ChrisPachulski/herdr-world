@@ -691,7 +691,7 @@ test('walk from the platform down both TARDIS stairs and back up to the platform
   const round = (STRUTS[0].r + STRUTS[0].girth + WELL.head + 0.35) / 2;
   walkDownAndBack([
     [0.26, 0, STEPS.top + 0.5], [0, PIT, STEPS.bottom - 0.3],
-    [-(STEPS.half + 0.55), PIT, STEPS.bottom - 0.58], polar(3.5, round + 0.2, PIT), polar(3.8, round, PIT),
+    [-(STEPS.half + 0.35), PIT, STEPS.bottom - 0.5], polar(3.55, round + 0.2, PIT), polar(3.8, round, PIT),
     polar(3.85, WELL.head + 0.25, PIT), polar(3.96, WELL.head + 0.58, PIT), polar(STAIR, WELL.head + 0.5, PIT),
     polar(STAIR, WELL.head + 0.25, PIT), polar(STAIR, WELL.foot - 0.4, UNDER),
   ]);
