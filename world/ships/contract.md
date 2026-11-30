@@ -409,6 +409,22 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
 - Crossing a doorway of a hull built smaller than its rooms is seamless: just inside, the
   eye is as high and the pace as quick as just outside, both grown by `scale`, and over the
   first 2.5 m in they ease to the room's own.
+- Through a doorway. The owner changes floors when a stride sets the feet down past the
+  doorway's plane, within its width: out of the room onto the porch, in from the porch onto the
+  room. So the room's floor (its door strip, with the doors open) runs on past the plane going
+  out, the porch's runs on past it coming in, and each has the other's under it there. A
+  millimetre past is enough, and nothing need be as deep as a stride: a frame's walk is taken in
+  strides of at most 0.1 m, and a stride that passes a doorway is cut just past its plane
+  (`walkThrough` in world/floorplan.js), where a whole stride with no floor under its end was
+  once refused and stopped the owner at an open door on a slow frame (the Heron's gate, the
+  Planet Express ship's stair doors, the Twinhull's stair). No stride goes through a doorway onto
+  no floor: where the porch's floor is narrower than the doorway (a ladder's head under a
+  canopy), the rest of the doorway is a wall. The check walks out and in through the doors and
+  any way in at the side, doors open (`doorStrides` in world/ships/doorways.mjs), at frames from
+  the slowest the world moves by (0.05 s, a 0.275 m stride) down to a thousandth of a second,
+  from places across the doorway's width. It fails a ship no walk gets through, a walk refused
+  where another from the same place got through, and a walk that leaves the owner where no step
+  can be taken.
 - `porch` is the hull from outside: where getting out sets the owner down (`stand`, eye
   height included, about 3 m before the doors, or on the pad); what they look at; the
   floor round the hull, told how far open the doors are (`open`, 0 to 1), which returns

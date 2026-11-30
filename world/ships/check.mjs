@@ -24,7 +24,8 @@ const { THREE } = await import('../../storyboard/rig.js');
 const { SHIPS, buildShip, stanceOf, setGear, takeGround } = await import('./index.js');
 const { stockSeat } = await import('./stock.js');
 const { lowPoints } = await import('./lowest.mjs');
-const { standAt, reachable, seenFrom, zoneOf, doorwayOf, hullMap, within: inside } = await import('../floorplan.js');
+const { standAt, reachable, seenFrom, zoneOf, doorwayOf, hullMap, within: inside, STROLL } = await import('../floorplan.js');
+const { doorStrides, FRAMES } = await import('./doorways.mjs');
 
 const LIMIT = { half: 11, fore: 14, aft: -12.5, tall: 20, hull: 12000, cockpit: 10000, room: 90000 };
 const STEP = 1 / 30;
@@ -290,6 +291,27 @@ function walkEntry(spec, outside, hull, parts, need, say) {
   }
 }
 
+// The doors of a ship walked into, and its way in at the side: with them open the owner walks out
+// and in through each, and a stride of any length a frame takes goes through wherever another does.
+// A floor that runs on past a doorway for less than a stride once stopped the owner at an open
+// door on a slow frame; see contract.md, "Through a doorway".
+function strides(room, built, need, say) {
+  let rows = [];
+  try {
+    rows = doorStrides(room, built);
+  } catch (error) {
+    say('FAIL', `walking the doorways threw: ${error.message}`);
+    return;
+  }
+  const [short, long] = [Math.min(...FRAMES), Math.max(...FRAMES)].map((seconds) => (STROLL * seconds).toFixed(3));
+  for (const row of rows) {
+    const doors = row.way === 'side' ? 'the way in at the side' : 'the doors';
+    if (!need(row.through > 0, `the owner can walk ${row.going} through ${doors} with them open`)) continue;
+    const wrong = row.first ? `${row.refused} of ${row.walks} walks were refused where another from the same place went through and ${row.stranded} left the owner where no step can be taken, first a ${row.first.stride} m stride ${row.first.across} m off the doorway's middle` : `all ${row.through} walks did`;
+    need(!row.refused && !row.stranded, `a stride of any length a frame takes, ${short} to ${long} m, goes ${row.going} through ${doors} wherever another does (${wrong})`);
+  }
+}
+
 async function check(spec) {
   const lines = [];
   const say = (kind, words) => lines.push(`${kind}: ${words}`);
@@ -503,6 +525,7 @@ async function check(spec) {
         need(made.meshes >= rich && made.triangles <= limit && !made.broken, `the room is built with at least ${rich} meshes and has at most ${limit} triangles (${made.meshes} meshes, ${made.triangles} triangles)`);
         need(span(seat.eye, room.helm.at) < 3, 'the seat is at the helm');
         if (room.plan) planned(room, within, built, need, say);
+        if (room.entry === 'walk' && room.plan?.threshold && room.plan.porch) strides(room, built, need, say);
       } catch (error) {
         say('FAIL', `interior.build() threw: ${error.message}`);
       }
