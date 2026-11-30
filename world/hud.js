@@ -13,6 +13,7 @@ import { createFounder } from './founder.js';
 import { createCorner } from './corner.js';
 import { SHIPS } from './ships/index.js';
 import { bayConsoles, bayLead } from './bays.js';
+import { shipReach, createSight, REACH } from './facing.js';
 
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
@@ -50,6 +51,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   const toward = new THREE.Vector3();
   const hit = new THREE.Vector3();
   const ray = new THREE.Ray();
+  const struck = createSight(() => performance.now() / 1000);  // the hull of a ship whose box the owner stands in, asked a few times a second
   let state = null;
   let live = false;
   let started = false;
@@ -288,10 +290,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     }
     for (const ship of docked) {
       // Standing within a ship's box, just got out of it, the line leaves the box whichever way
-      // it points: that is not facing the ship.
-      if (ship.box.containsPoint(camera.position) || !ray.intersectBox(ship.box, hit)) continue;
-      const reach = hit.distanceTo(camera.position);
-      if (reach < 110) strike(reach, ship);
+      // it points: there the ship is faced only when the line strikes its hull (facing.js).
+      const reach = shipReach(ray, ship, REACH, struck);
+      if (reach !== null) strike(reach, ship);
     }
     for (const space of fleet.spaces()) {
       if (!ray.intersectBox(space.box, hit)) continue;

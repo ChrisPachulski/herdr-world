@@ -115,6 +115,10 @@ typed in the world goes to that pane or is refused with the reason.
   Esc steps outside.
 - Sitting at the helm shows the seat's card (Take off, the sessions, "New session here")
   and opens the latest session's window. A ship with no space offers to start one.
+- Getting out sets the owner down on the deck beside the ship; turned to it, F boards it
+  again, though they stand inside its outline. Sitting down under a canopy shuts it, and
+  take-off first shuts whatever stands open (the canopy, the ramp, the ladder) and leaves
+  the berth once it is shut (since 2026-11-29).
 - H, or the wheel button in the corner, goes straight to the helm (since 2026-11-24): from
   the deck it boards the ship faced, or the one B would board, and sits the owner at its
   helm; aboard, from any room, a dip to dark and they are sitting there. The card and the

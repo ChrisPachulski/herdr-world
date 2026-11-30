@@ -2,7 +2,7 @@
 // between them, taken a frame at a time as world/cabin.js takes it (its stroll, cross and
 // crossSide), with the doors open and the ship docked. The contract check walks every doorway
 // with it at every stride a frame can take, and a ship's own tests can too.
-import { standAt, walkStep, walkThrough, porchAt, grownAt, hullMap, doorwayOf, onStorey, WALK, STROLL, FRAME, STRIDE } from '../floorplan.js';
+import { standAt, walkStep, walkThrough, porchAt, grownAt, hullMap, doorwayOf, onStorey, walkedHalf, WALK, STROLL, FRAME, STRIDE } from '../floorplan.js';
 
 // The frames walked: the slowest the world moves by, then quicker ones, down to a stride of a few
 // millimetres. Each is tried from several starts, so its strides fall differently on the doorway.
@@ -43,7 +43,7 @@ export function footing(interior, parts = null, walked = interior.plan) {
   }
 
   // The two ways through: the doors, and the way in at the side of a ship that has one.
-  const ways = [{ name: 'doors', ship: threshold.ship, room: threshold.room, out: outShip, half: threshold.half }];
+  const ways = [{ name: 'doors', ship: threshold.ship, room: threshold.room, out: outShip, half: walkedHalf(threshold) }];
   if (side) ways.push({ name: 'side', ship: side.ship, room: side.room, out: side.out, half: side.half, side: true });
 
   // The doorways a stride could take the feet through from where they stand, for walkThrough.
@@ -70,7 +70,7 @@ export function footing(interior, parts = null, walked = interior.plan) {
       doors.push({
         at: inside ? threshold.room : threshold.ship,
         bearing: inside ? outRoom : outShip,
-        half: threshold.half * (inside ? map.scale : 1),
+        half: walkedHalf(threshold) * (inside ? map.scale : 1),
         way: inside ? 1 : -1,
         lands: (at) => {
           if (inside) {
@@ -116,7 +116,7 @@ export function footing(interior, parts = null, walked = interior.plan) {
     if (!inside) {
       const before = doorwayOf(threshold.ship, outShip, was.x, was.z);
       const after = doorwayOf(threshold.ship, outShip, feet.x, feet.z);
-      if (!(before.out >= 0 && after.out < 0 && Math.abs(after.across) < threshold.half)) return false;
+      if (!(before.out >= 0 && after.out < 0 && Math.abs(after.across) < walkedHalf(threshold))) return false;
       const to = map.toRoom([feet.x, feet.y, feet.z]);
       if (!standAt(plan, to[0], to[2], to[1], true)) {
         Object.assign(feet, { x: was.x, y: was.y, z: was.z });
@@ -127,7 +127,7 @@ export function footing(interior, parts = null, walked = interior.plan) {
     }
     const before = doorwayOf(threshold.room, outRoom, was.x, was.z);
     const after = doorwayOf(threshold.room, outRoom, feet.x, feet.z);
-    if (!(before.out <= 0 && after.out > 0 && Math.abs(after.across) < threshold.half * map.scale && atDoorway(feet.y))) return false;
+    if (!(before.out <= 0 && after.out > 0 && Math.abs(after.across) < walkedHalf(threshold) * map.scale && atDoorway(feet.y))) return false;
     put('porch', map.toShip([feet.x, feet.y, feet.z]), -map.turn);
     return true;
   }

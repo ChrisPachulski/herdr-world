@@ -394,9 +394,10 @@ export function createSorties(scene, fleet, { shadow }) {
   }
 
   return {
-    // Every ship that can be boarded: its name, where its berth is, and what it is doing.
+    // Every ship that can be boarded: its name, where its berth is, what it is doing, and its
+    // box and its hull for telling whether it is faced (facing.js).
     list() {
-      return [...ships.values()].map((ship) => ({ key: ship.key, id: ship.id, name: ship.name, role: ship.role, machine: ship.machine, state: ship.state, home: ship.home, tall: ship.size.y, box: ship.box }));
+      return [...ships.values()].map((ship) => ({ key: ship.key, id: ship.id, name: ship.name, role: ship.role, machine: ship.machine, state: ship.state, home: ship.home, tall: ship.size.y, box: ship.box, hull: ship.craft.userData.hull }));
     },
     // A docked ship's own model, for the cabin to board. Nothing while it is flying or away.
     craft(key) {

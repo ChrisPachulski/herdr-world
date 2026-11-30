@@ -28,7 +28,7 @@
 import { THREE, glow } from '../storyboard/rig.js';
 import { stockSeat, stockBoarding, stockCockpit } from './ships/stock.js';
 import { createEdgeLook } from './edgelook.js';
-import { standAt, walkThrough, porchAt, grownAt, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, onStorey, boardingSpot, WALK, STROLL, STRIDE } from './floorplan.js';
+import { standAt, walkThrough, porchAt, grownAt, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, onStorey, walkedHalf, boardingSpot, WALK, STROLL, STRIDE } from './floorplan.js';
 import { createPortal } from './portal.js';
 import { createWindows } from './outside.js';
 
@@ -83,6 +83,25 @@ export function helmCall({ open, there, held, age = 0 }) {
   if (!open || there) return 'drop';
   if (held) return age <= HELD ? 'wait' : 'drop';
   return 'go';
+}
+
+// Whether the list of sessions a room's monitor brought up stays up: only while the owner is in
+// the room and within the monitor's reach of it ({ at, reach }, the feet in the room's
+// coordinates). Out on the porch it goes, however near the hull's monitor the porch is: the
+// Wasp's porch is 2.9 m from its panel, inside the 3 m its list is read from.
+export function listKept({ where, feet, monitor }) {
+  if (where !== 'room') return false;
+  return Math.hypot((feet?.x ?? 0) - monitor.at[0], (feet?.z ?? 0) - monitor.at[2]) <= monitor.reach;
+}
+
+// What taking off from the berth comes to at a given moment, for a ship flown with the owner in
+// its room: 'go' once everything that opens with its doors is shut (`shut`: the doors, the
+// canopy, the ramp, the ladder), 'wait' while they are still coming in, for up to CLOSING seconds
+// after take-off was asked for (`age`), and then 'go' whatever they are doing, so the key is
+// never dead.
+export const CLOSING = 12;
+export function departCall({ shut, age = 0 }) {
+  return shut || age > CLOSING ? 'go' : 'wait';
 }
 
 // The doorway's box in a room, which shows what lies outside from inside (world/portal.js): the
@@ -359,7 +378,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const threshold = plan.threshold;
       if (threshold && walkIn() && !outside?.step) {
         const d = doorwayOf(threshold.room, outRoom(), x, z);
-        if (Math.abs(d.across) < threshold.half * ship.map.scale && d.out > -0.3 && atDoorway(at.y)) return null;
+        if (Math.abs(d.across) < walkedHalf(threshold) * ship.map.scale && d.out > -0.3 && atDoorway(at.y)) return null;
       }
       return at;
     }
@@ -405,7 +424,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       doors.push({
         at: inside ? threshold.room : threshold.ship,
         bearing: inside ? outRoom() : outShip(),
-        half: threshold.half * (inside ? map.scale : 1),
+        half: walkedHalf(threshold) * (inside ? map.scale : 1),
         way: inside ? 1 : -1,
         lands: (at, wide = false) => {
           if (!wide && shutter() && !shutterClear()) return false;
@@ -644,7 +663,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (ship.where === 'porch') {
       const before = doorwayOf(threshold.ship, outShip(), was.x, was.z);
       const after = doorwayOf(threshold.ship, outShip(), feet.x, feet.z);
-      if (before.out >= 0 && after.out < 0 && Math.abs(after.across) < threshold.half) {
+      if (before.out >= 0 && after.out < 0 && Math.abs(after.across) < walkedHalf(threshold)) {
         // Through the doorway only onto a floor of the room within a step: under a shut ramp the
         // feet are below the room's floor, and there the doorway is a wall.
         const inside = map.toRoom([feet.x, feet.y, feet.z]);
@@ -660,7 +679,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     } else if (ship.where === 'room' && outside?.step) {
       const before = doorwayOf(threshold.room, outRoom(), was.x, was.z);
       const after = doorwayOf(threshold.room, outRoom(), feet.x, feet.z);
-      if (before.out <= 0 && after.out > 0 && Math.abs(after.across) < threshold.half * map.scale && atDoorway(feet.y)) {
+      if (before.out <= 0 && after.out > 0 && Math.abs(after.across) < walkedHalf(threshold) * map.scale && atDoorway(feet.y)) {
         if (shutter() && !shutterClear()) {
           put([was.x, was.y, was.z]);
           return null;
@@ -761,8 +780,11 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   }
 
   // Sit in a seat of the room: { eye, look, helm }. Esc, or working the seat again, gets up.
+  // A seat under a canopy (seat.open) shuts it over the owner as they sit, as getting up opens it:
+  // boarded straight into the seat it is shut already, and sitting down again leaves it no other way.
   function sitDown(seat) {
     ship.sitting = { seat, from: { x: feet.x, y: feet.y, z: feet.z, yaw: feet.yaw } };
+    if (seat.open && walkIn()) ship.doorsWanted = 0;
     if (seat.fov) setFov(seat.fov);
     if (seat.compactCard) sizeSeatCard(true);
     head.yaw = 0;
@@ -1081,7 +1103,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   }
 
   // Where the owner stands on the deck on getting out of a room or a seat: on the porch's spot
-  // before the doors, looking out from them, or at the porch's `exit` if it gives one. Null, to
+  // before the doors, looking out from them, or at the porch's `exit` if it gives one. A porch
+  // that gives `exitLook`, a point of the hull, has them look at that from there whichever way
+  // they came (`fixed`): a spot off the bow or astern has no doors to look out from. Null, to
   // be back where they boarded, for a ship with no porch and for a porch up a stand or a ramp:
   // the deck under that is inside the stand or the hull.
   function exitPose() {
@@ -1093,7 +1117,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const at = ship.craft.localToWorld(new THREE.Vector3(...stand));
     const out = ship.spec.interior.plan.threshold?.out ?? 0;  // a ship beamed into has no doorway
     const way = new THREE.Vector3(Math.sin(out), 0, Math.cos(out)).transformDirection(ship.craft.matrixWorld);
-    return { stand: at, look: at.clone().addScaledVector(way, 12).setY(at.y + TALL) };
+    if (porch.exitLook) return { stand: at, look: ship.craft.localToWorld(new THREE.Vector3(...porch.exitLook)), fixed: true };
+    return { stand: at, look: at.clone().addScaledVector(way, 12).setY(at.y + TALL), fixed: false };
   }
 
   // Put the ship back as it stood: hull on show, moving parts at rest, cockpit gone.
@@ -1390,6 +1415,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     doors(open) {
       if (ship && walkIn()) ship.doorsWanted = open ? 1 : 0;
     },
+    // Whether everything that opens with the doors is shut: the doors, the canopy, the ramp, the
+    // ladder. A ship beamed into has none.
+    shut: () => !ship || !walkIn() || drive.ajar <= 0,
     // Whether this ship keeps the owner in the room while it flies, the world outside seen
     // through its windows and on its screens.
     windowed: () => !!ship && windowed(),
