@@ -1746,7 +1746,7 @@ export function build({ zones, mats }) {
   tube(east, [hub.e.q, HALLS.east[1], ce.w.q], { bays: [{ at: 3.2 * G, side: 1, id: 'bathroom', name: 'BATHROOM' }] });
   const libraryDoor = HALLS.east.at(-1);
   tube(east, [ce.e.q, libraryDoor]);
-  face(east, [libraryDoor[0], LEVEL, libraryDoor[1]], [-1, 0], END.half, END.tall, outline('door', 2.0, ARCH.tall));
+  face(east, [libraryDoor[0], LEVEL, libraryDoor[1]], [-1, 0], END.half, END.tall, outline('door', 2 * LIBRARY.entry.half, LIBRARY.entry.spring + LIBRARY.entry.half));
   const glassAt = HALLS.eastSpur.at(-1);
   const spurU = unit(HALLS.eastSpur.at(-2), glassAt);
   const glass = CLOSETS.glass;
