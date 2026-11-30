@@ -42,7 +42,10 @@ const BUNK = 5.5;                                    // the captain's bunk
 const RAMP_FOOT = [0, 0, 7.4];                      // hull: just off the ramp's lip
 const RAMP_UP = [[0, 0, 5.2], [0, 0, 3.6]];         // hull: up the tread to the sill
 const INTO_BAY = [[0, 0, -0.6], [0, 0, -2.2]];      // room: through the inner doors
-const OUT_BAY = [[0, 0, -1.0], [0, 0, 0.2]];        // room: to the sill, the porch past it
+// The way out is aimed 0.6 m past the sill, so the 0.3 m about the mark lies wholly past the doorway
+// and the walk ends where the feet cross onto the ramp. At 0.2 m the last 0.1 m inside the bay was
+// already within reach of the mark, and feet read there ended the leg still in the bay.
+const OUT_BAY = [[0, 0, -1.0], [0, 0, 0.6]];        // room: to the sill, the porch past it
 const DOWN_RAMP = [[0, 0, 3.4], [0, 0, 5.2], [0, 0, 7.4], [0, 0, 8.6]];
 
 // Serenity docked on this page: the bridge's, or one berthed in this page only.
