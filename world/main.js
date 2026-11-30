@@ -22,6 +22,7 @@ import { tickBays, doorOpen } from './bays.js';
 import { mirrorHolograms } from './mirror.js';
 import { seeBanners, LABELS } from './upright.js';
 import { cutTransmission } from './transmission.js';
+import { FRAME } from './floorplan.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
@@ -181,7 +182,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);                     // asked for first, so a frame that fails cannot stop the next one
   renderer.info.reset();
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(FRAME, (now - last) / 1000);
   last = now;
   if (!voyage.flying()) walker.update(dt);
   fleet.tick(now / 1000);

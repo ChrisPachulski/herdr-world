@@ -283,6 +283,92 @@ export function walkStep(feet, dx, dz, standing, plan) {
   return null;
 }
 
+// ---- on foot about a ship: its porch, its room and the doorways between them ----
+
+export const WALK = 5.5;                            // metres a second on foot inside a room
+export const STROLL = 5.5;                          // metres a second on foot before a ship's doors: the room's own pace, so the step aboard keeps it
+export const FRAME = 0.05;                          // seconds: the longest frame the world moves by at once (main.js), so the longest stride is a pace times this
+export const STRIDE = 0.1;                          // metres: the longest stride taken in one piece; a longer frame's walk is taken in several, as quicker frames would take it
+export const OVERSTEP = 0.001;                      // metres past a doorway's plane that a stride cut at the doorway sets the feet down
+export const BLEND = 2.5;                           // metres in from a doorway over which a room grown from its hull comes to its own measure
+
+// Where the feet may go on the porch of a ship walked into, coming from a floor at height
+// `from`: { y, zone } or null. Round a hull that is a box with its doorway in the front
+// (porch.body) the feet keep out of the box but for the doorway's own width, up to 0.6 m in, while
+// `pass` says the doors are open far enough to go through. Round any other hull they go a step at
+// a time over the porch's floor, told how far `open` the doors are, clear of its blocks; `side`
+// is the floor a side way in gives there in place of the porch's (undefined where it gives none).
+export function porchAt(plan, x, z, from, pass = true, open = 1, side = undefined) {
+  const { porch } = plan;
+  if (porch.body) {
+    const { half, ship } = plan.threshold;
+    const body = porch.body.half;
+    const inBox = Math.abs(x) < body[0] + 0.3 && Math.abs(z) < body[1] + 0.3;
+    if (inBox && !(pass && Math.abs(x - ship[0]) < half - 0.25 && z > ship[2] - 0.6)) return null;
+    return { y: porch.floor(x, z), zone: null };
+  }
+  const y = side === undefined ? porch.floor(x, z, open) : side;
+  if (y === null || y === undefined || Math.abs(y - from) > plan.climb + 1e-6 || blocked(porch, x, z, y)) return null;
+  return { y, zone: null };
+}
+
+// How far a room grown from its hull is from its own measure at (x, y, z): 1 for a room the size
+// of its hull and anywhere off the doorway's storey, and near the doorway the hull's measure
+// (`map.scale`), coming to 1 over BLEND metres in. `bearing` is the way out in the room.
+export function grownAt(threshold, map, bearing, x, y, z) {
+  if (map.scale === 1) return 1;
+  const d = doorwayOf(threshold.room, bearing, x, z);
+  if (Math.abs(d.across) > threshold.half * map.scale + 1 || d.out < -BLEND || d.out > 0.1 || !onStorey(threshold, y, map.scale)) return 1;
+  const p = Math.min(1, Math.max(0, -d.out) / BLEND);
+  return map.scale + (1 - map.scale) * p * p * (3 - 2 * p);
+}
+
+// A doorway as a stride meets it: { at, bearing, half, way, lands }. `at` and `bearing` are as
+// doorwayOf has them, in the coordinates the feet are walking in, and `half` is half its width
+// there. `way` is 1 when a stride through it goes out and -1 when it comes in. `lands(feet)` says
+// whether feet set down at { x, y, z } past its plane have a floor under them on the far side.
+
+// Whether feet that walked from `was` to `now` went through the doorway.
+export function wentThrough(door, was, now) {
+  const before = doorwayOf(door.at, door.bearing, was.x, was.z);
+  const after = doorwayOf(door.at, door.bearing, now.x, now.z);
+  return before.out * door.way <= 0 && after.out * door.way > 0 && Math.abs(after.across) < door.half;
+}
+
+// How much of a stride from (x, z) by (dx, dz) sets the feet down `over` metres past the doorway's
+// plane, within its width: a fraction of the stride, or null when the stride does not start
+// before the plane and end further past it than that.
+export function strideOver(door, x, z, dx, dz, over = OVERSTEP) {
+  const a = doorwayOf(door.at, door.bearing, x, z);
+  const b = doorwayOf(door.at, door.bearing, x + dx, z + dz);
+  const from = a.out * door.way;
+  const to = b.out * door.way;
+  if (from > 0 || to <= over) return null;
+  const t = (over - from) / (to - from);
+  return Math.abs(a.across + (b.across - a.across) * t) < door.half ? t : null;
+}
+
+// A stride from feet by (dx, dz) where `doors` lead to another floor: walkStep, but for a stride
+// that passes a doorway. The feet change floors only when they are set down past the doorway's
+// plane, and a stride with no floor under its end is not taken, so a floor that runs on past the
+// plane for less than the stride (a door's strip, a sill) once stopped the owner at an open
+// door. Such a stride is cut just past the plane, where both floors are, and the result says
+// how much of it was taken (`cut`, a fraction); the rest is walked on the far floor. No stride
+// takes the feet through a doorway onto no floor.
+export function walkThrough(feet, dx, dz, standing, plan, doors = []) {
+  const whole = walkStep(feet, dx, dz, standing, plan);
+  const straight = (step, t) => !!step && Math.hypot(step.x - feet.x - dx * t, step.z - feet.z - dz * t) < 1e-9;
+  for (const door of doors) {
+    const t = strideOver(door, feet.x, feet.z, dx, dz);
+    if (t === null) continue;
+    if (straight(whole, 1) && wentThrough(door, feet, whole) && door.lands(whole)) return whole;
+    const part = walkStep(feet, dx * t, dz * t, standing, plan);
+    if (straight(part, t) && door.lands(part)) return { ...part, cut: t };
+  }
+  if (whole && doors.some((door) => wentThrough(door, feet, whole) && !door.lands(whole))) return null;
+  return whole;
+}
+
 // The floor nearest height `near` at (x, z), however far: for putting the owner down somewhere.
 export function placeAt(plan, x, z, near, open = false) {
   let best = null;
