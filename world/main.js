@@ -214,7 +214,7 @@ function frame(now) {
   readyFaced(now);
   readyHangar(now);
   voyage.prerender(renderer);
-  if (!voyage.scene()) seeBanners(camera, fleet.plan(), !voyage.flying() && !flying, wall.object);
+  if (!voyage.scene()) seeBanners(camera, fleet.plan(), !voyage.flying(), wall.object);   // shown while ships come and go: hiding them for every sortie made every name blink
   renderer.render(voyage.scene() ?? scene, camera);
   podium.render(voyage.here()?.ship === 'tie');
   if (glowing && !voyage.scene() && !podium.mode()) glow.render();

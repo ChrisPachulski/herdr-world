@@ -28,7 +28,49 @@ const held = new THREE.Quaternion();
 // colour (the accent, unless given) down the side the letters' tops face, and round it all a red
 // line when someone there is waiting on the owner (`alert`). A `dark` one (a machine that is not
 // answering) is greyed.
-export function paintBanner(g, w, h, { name, under = '', accent = T.line, stripe = accent, lamps = [], alert = false, dark = false }) {
+export function paintBanner(g, w, h, face) {
+  if (w >= h) return paintLevel(g, w, h, face);
+  paintStanding(g, w, h, face);
+}
+
+// A level banner (w the longer): the name across it, large, `under` small in the accent below it,
+// the lamps at its right end, the stripe of colour down its left end, the lit rims along its top
+// and foot, and the red line round it when someone there is waiting on the owner.
+function paintLevel(g, w, h, { name, under = '', accent = T.line, stripe = accent, lamps = [], alert = false, dark = false }) {
+  g.fillStyle = T.wallBg;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = T.wallScan;
+  for (let y = 0; y < h; y += 5) g.fillRect(0, y, w, 2);
+  const rim = Math.max(4, Math.round(h * 0.05));
+  g.fillStyle = dark ? T.lineDim : T.trim;
+  g.fillRect(0, 0, w, rim);
+  g.fillRect(0, h - rim, w, rim);
+  const band = Math.max(4, Math.round(h * 0.06));
+  g.fillStyle = dark ? T.lineDim : stripe;
+  g.fillRect(rim, rim, band, h - rim * 2);
+  const pad = rim + band + h * 0.14;
+  const lampR = h * 0.07;
+  const lampGap = h * 0.2;
+  const shown = lamps.slice(0, Math.max(0, Math.floor((w * 0.3) / lampGap)));
+  const lampRoom = shown.length ? shown.length * lampGap + h * 0.08 : 0;
+  shown.forEach((colour, i) => {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.arc(w - pad - lampR - i * lampGap, h / 2, lampR, 0, Math.PI * 2);
+    g.fill();
+  });
+  const room = w - pad * 2 - lampRoom;
+  text(g, name, pad, under ? h * 0.52 : h * 0.64, { font: fitFont(g, name, room, Math.round(h * (under ? 0.42 : 0.5)), FACE, 700, 4), color: dark ? '#6A7280' : T.wallInk, track: '4px' });
+  if (under) text(g, under, pad, h * 0.82, { font: fitFont(g, under, room, Math.round(h * 0.18), FACE, 700, 3), color: dark ? '#8A93A0' : accent, track: '3px' });
+  if (alert) {
+    g.strokeStyle = T.alert;
+    g.lineWidth = Math.max(4, h * 0.05);
+    g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, w - g.lineWidth, h - g.lineWidth);
+  }
+}
+
+// A standing banner (h the longer), the name running up it as on a book's spine.
+function paintStanding(g, w, h, { name, under = '', accent = T.line, stripe = accent, lamps = [], alert = false, dark = false }) {
   g.fillStyle = T.wallBg;
   g.fillRect(0, 0, w, h);
   g.fillStyle = T.wallScan;
@@ -78,9 +120,11 @@ export function paintBanner(g, w, h, { name, under = '', accent = T.line, stripe
 
 // A banner's face as a material: `size` [w, h] metres at `ppm` pixels a metre. `onTop`: drawn
 // over what stands before it in the open hall (see seeBanners).
-export function bannerMaterial(size, ppm, face, { onTop = true, side = THREE.DoubleSide } = {}) {
+// Every banner is solid and depth-tested as anything else is unless `onTop`: one drawn see-through
+// over the rest was sorted against the others each frame and flickered as the eye moved.
+export function bannerMaterial(size, ppm, face, { onTop = false, side = THREE.DoubleSide } = {}) {
   const map = canvasTex(Math.round(size[0] * ppm), Math.round(size[1] * ppm), (g, w, h) => paintBanner(g, w, h, face));
-  const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: !onTop, toneMapped: false, fog: false, side });
+  const material = new THREE.MeshBasicMaterial({ map, transparent: onTop, depthWrite: !onTop, depthTest: !onTop, toneMapped: false, fog: false, side });
   material.userData.onTop = onTop;
   return material;
 }
@@ -89,7 +133,7 @@ export function bannerMaterial(size, ppm, face, { onTop = true, side = THREE.Dou
 // from it, turning to face the eye. `grow`: { seen, least, most }, its size in step with the eye's
 // distance (metres to the size it is built at), held between `least` and `most` of it; or none.
 // Gives back the group (`.userData.banner` the mesh).
-export function createBanner(parent, { x = 0, y = 0, z = 0, w, h, ppm = 200, face, grow = null, onTop = true }) {
+export function createBanner(parent, { x = 0, y = 0, z = 0, w, h, ppm = 200, face, grow = null, onTop = false }) {
   const holder = new THREE.Group();
   holder.position.set(x, y, z);
   holder.userData.keep = true;                      // never merged into a bay's still geometry (baykit.js merge)

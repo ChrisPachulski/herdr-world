@@ -13,7 +13,7 @@ import { SHIPS, buildShip } from './ships/index.js';
 import { T, FACE } from './deck.js';
 import { HIGH, RISE, HOLO, BANNER, MAST, CZ, ORDER, planBowl, foreOf, bannerOf, mastOf, holoOf, visitOf, frontOf, lookout, walkPlan, towWay, rectOf, at, carryOf, topsOf } from './bowl.js';
 import { RANK, STALE, LONG, known, nameOf, topicLine, waitedLine, clock, darkLine } from './words.js';
-import { createBanner, bannerStand, bannerRod } from './upright.js';
+import { createBanner, bannerRod } from './upright.js';
 
 const SLIDE = 2.4;                                  // seconds the ships take to glide to new berths
 const SHIFT = 3.6;                                  // seconds, for one that changes tier and is lifted over the rest
@@ -221,7 +221,7 @@ function hologram(parent, info, x, y, z, foot, beacon, roof, pulses) {
 // of the space's sessions in the colour of its state, upright beside the nose on a short stand
 // (bowl.js bannerOf), at (x, z) in the berth's own coordinates. It turns to the eye and grows a
 // little with its distance. Gives back its holder, whose place gives the space its box (hud.js).
-function spaceBanner(parent, machine, berth, x, z) {
+function spaceBanner(parent, machine, berth, x, z, y) {
   // A machine that is not answering: its name is dimmed, says so and when it was last seen, and
   // lights no lamps, since what its sessions are doing is not known.
   const dark = !machine.online;
@@ -231,11 +231,10 @@ function spaceBanner(parent, machine, berth, x, z) {
   const title = berth.workspaces.map((workspace) => workspace.label).join('  +  ').toUpperCase();
   const under = dark ? `${berth.spec.name.toUpperCase()}  ·  ${darkLine(machine)}` : berth.spec.name.toUpperCase();
   const holder = createBanner(parent, {
-    x, y: BANNER.foot, z, w: BANNER.w, h: BANNER.h, ppm: 240,
+    x, y, z, w: BANNER.w, h: BANNER.h, ppm: 240,
     grow: { seen: 22, least: 1, most: BANNER.most },
     face: { name: title, under, accent: dark ? DIM : machine.accent, stripe: dark ? DIM : T.visor[worst], lamps: states.map((status) => T.visor[status]), alert: worst === 'blocked', dark },
   });
-  bannerStand(holder, BANNER.foot);
   return holder;
 }
 
@@ -580,7 +579,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       const s = foreOf(berth);
       const nose = f.maxZ + (berth.nose - s.r);     // the floor before the nose, along the berth, from its origin
       const named = bannerOf(berth);
-      const banner = spaceBanner(live, machine, { spec: SHIPS.find((spec) => spec.id === ship.id), workspaces }, ...named.local);
+      const banner = spaceBanner(live, machine, { spec: SHIPS.find((spec) => spec.id === ship.id), workspaces }, ...named.local, named.lift);
       ship.anchor.updateMatrixWorld(true);
       const base = banner.getWorldPosition(new THREE.Vector3());
       const box = new THREE.Box3(new THREE.Vector3(base.x - BANNER.w / 2, base.y, base.z - BANNER.w / 2), new THREE.Vector3(base.x + BANNER.w / 2, base.y + BANNER.h, base.z + BANNER.w / 2)).expandByScalar(0.3);
@@ -766,10 +765,6 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
       const low = plan.berths.filter((berth) => berth.tier === 0);
       return [
         ...low.map((berth) => ({ ...rectOf(berth), ship: true })),
-        ...low.map((berth) => {
-          const named = bannerOf(berth);
-          return { kind: 'rect', at: named.stand.at, half: named.stand.half, turn: berth.yaw, ship: false };
-        }),
       ];
     },
     // Places worth stopping at on the floor tier, for crew.js: before each floor-tier nose.
