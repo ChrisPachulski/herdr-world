@@ -542,9 +542,10 @@ const upperY = (x, z) => {
   return LEVEL + UPPER.rise * Math.min(1, Math.max(0, d / UPPER.run));
 };
 
-// Where two straights of a corridor meet, a coral rib stands round its wall along the mitre
-// (corridors.js tube), its middle 15 cm in from the round wall at the body's height, as far again as
-// the mitre stretches. Slim and half sunk in the wall, it keeps clear of a walk on the level; at the
+// Where two straights of a corridor meet, the walls meet in a mitre (corridors.js tube; a coral rib
+// stood along it until the corridors took the frames of "The Doctor's Wife"). The walk keeps the
+// rib's room there, 15 cm in from the first round wall at the body's height, as far again as the
+// mitre stretches. It keeps clear of a walk on the level; at the
 // west spur's stair head the feet come up beneath its foot from the steps below, so the walk there
 // keeps 85 cm short of its middle and 76 cm to either side of it on the right going along, where it
 // flares from the floor, and 65 cm short and 56 cm to either side on the left, where it thins.

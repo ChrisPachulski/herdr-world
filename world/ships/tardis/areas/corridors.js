@@ -1,4 +1,5 @@
-// The corridors out of the console room: round-walled tubes lined with roundels, running from
+// The corridors out of the console room: long hexagons of pale board through thick frames, as in
+// "The Doctor's Wife" (frames 46-52), running from
 // the arch across from the doors to the wardrobe, the library and the zero room. They branch at
 // vaulted crossings held up by coral, loop round a shaft that drops out of sight below and climbs
 // out of sight above, and pass doors to rooms that are not there: the observatory, the squash
@@ -10,18 +11,27 @@
 // tolls red out along every wall and lamp. Brass plates over each crossing's mouths say what lies
 // that way, and a chart at the hub shows the whole of it. The doors are locked.
 import { THREE, std, basic, canvasTex, text, fitFont, glow } from '../../../../storyboard/rig.js';
-import { TAU, FACE, coral, merge, heap, roundel, gallifreyan, grated, ring, disc, drawRoundel, said } from '../kit.js';
+import { TAU, FACE, coral, merge, heap, roundel, gallifreyan, ring, disc, said } from '../kit.js';
 import { LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, ROOM_HALF, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
-const SPREAD = Math.acos(-A / R);                     // from the crown to where the round wall meets the floor
-const FLOOR = R * Math.sin(SPREAD);                   // half the floor's width between the walls
+const SPREAD = Math.acos(-A / R);                     // from the crown to where the first round wall met the floor
+const FLOOR = R * Math.sin(SPREAD);                   // half the floor's width between the walls: the round wall's, kept
 const PLANE = DOOR_PLANE;                             // how far out a door's face stands from the middle
-const LINTEL = A + Math.sqrt(R * R - PLANE * PLANE);  // where that face meets the round wall overhead
-const END = { half: R + 0.25, tall: A + R + 0.3 };    // a flat face across a corridor's end or a crossing's mouth: past the round wall, over its crown
-const TILE = [2.4, 2.081];                            // metres of wall one roundel tile covers, round and along: the console room's pitch
-const PROFILE = 22;                                   // flat faces round the corridor's wall
+// The corridors' cross-section (46, 47, 48): a long hexagon. From the floor the walls lean out to a
+// waist a little under half its height, then lean back in to a flat ceiling about as wide as the
+// floor; 46 and 47 put the waist at about a standing woman's hip, the ceiling a head and a half over
+// her. Read against her it is about 3.0 m across at the waist, 1.8 m across the floor and 2.3 m
+// tall; here it is walked wider, so the floor keeps its first width (the round wall's foot) and the
+// rest is grown in the same proportion, and the ceiling stands high enough over a side door's face.
+const WAIST = [2.05, 1.1];                            // the waist: how far out from the middle, how high
+const ROOF = [1.35, 3.05];                            // a ceiling corner
+// Where a side door's face meets the upper wall, and the walls round from the left foot, split there.
+const LINTEL = WAIST[1] + ((WAIST[0] - PLANE) / (WAIST[0] - ROOF[0])) * (ROOF[1] - WAIST[1]);
+const HEX = [[-FLOOR, 0], [-WAIST[0], WAIST[1]], [-PLANE, LINTEL], [-ROOF[0], ROOF[1]], [ROOF[0], ROOF[1]], [PLANE, LINTEL], [WAIST[0], WAIST[1]], [FLOOR, 0]];
+const END = { half: R + 0.25, tall: A + R + 0.3 };    // a flat face across a corridor's end or a crossing's mouth: past the walls, over the ceiling
+const TILE = [2.4, 2.4];                              // metres of wall one board tile covers, round and along
 const G = GROWN;                                      // the corridors' first layout, grown about its hub (plan.js laid)
 const EVERY = 0.8 * G;                                // metres between a corridor's rings
 
@@ -56,11 +66,11 @@ const FIRST = [
 ].map(([x, z, color, reach, strength]) => [...laid(x, z), color, reach * G, strength]);
 const GLOWS = [
   [0, -WALL, '#FFB060', 7, 1.0],                    // the mouth: the console room's amber
-  [0, -WALL - 9, '#FFB868', 8, 0.95],               // and on down the long corridor to the hub
-  [0, HUB[1] + 8, '#FFBE72', 8, 0.9],
+  [0, -WALL - 9, '#D8F2CC', 8, 0.95],               // and on down the long corridor to the hub: the frames' pale green-white (46, 47, 48)
+  [0, HUB[1] + 8, '#C8EEC0', 8, 0.9],
   ...FIRST,
 ].map(([x, z, color, reach, strength]) => ({ x, z, color: new THREE.Color(color), reach, strength }));
-const BASE = new THREE.Color('#5A3A20').multiplyScalar(0.8);
+const BASE = new THREE.Color('#6A7468').multiplyScalar(0.8);  // the corridors' own dim grey-green between the lamps (46, 49, 52)
 
 // The colour of the corridors' own light at (x, z).
 export function tintAt(x, z, out = new THREE.Color()) {
@@ -114,28 +124,19 @@ export function glowing(material) {
 // Surfaces
 ///////////////
 
-// The roundel wall as three canvases of one tile: its colour, its glow and its relief. The console
-// room's wall carried on (17, 33, 41): finned black hexagonal frames round ringed lenses, set in
-// straight rows and columns in crusted bronze, about one in eleven a dark plate.
-function roundelTile() {
+// The corridors' wall as three canvases of one tile, TILE metres square: its colour, its glow and
+// its relief. Pale grey-white board (46, 49, 50) carrying big dull ochre discs about half a metre
+// across and small ochre plates, a seam where one board meets the next. No lamp is in it: the
+// corridors' lamps are fittings of their own (tube), as few as the frames show.
+function hallTile() {
   const w = 512;
-  const h = 444;
-  const r = 50;                                       // to a frame's corners, in pixels
-  const cells = [];
-  for (let row = 0; row < 4; row += 1) {
-    for (let col = 0; col < 4; col += 1) cells.push([col * 128 + 64, row * 111 + 55.5, (col * 3 + row * 5) % 11 === 4]);
-  }
+  const h = 512;
+  const px = w / TILE[0];                             // pixels to a metre
+  const discs = [[0.55, 0.62, 0.27], [1.75, 1.78, 0.25], [1.95, 0.48, 0.17]];
+  const plates = [[1.35, 1.0], [0.42, 1.8], [1.05, 2.22]];
   const speck = (i) => {
     const v = Math.sin(i * 12.9898) * 43758.5453;
     return v - Math.floor(v);
-  };
-  const hexagon = (pen, x, y, s) => {
-    pen.beginPath();
-    for (let k = 0; k <= 6; k += 1) {
-      const a = Math.PI / 6 + (k * Math.PI) / 3;
-      if (k) pen.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
-      else pen.moveTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
-    }
   };
   const paint = (draw) => {
     const texture = canvasTex(w, h, draw);
@@ -143,49 +144,75 @@ function roundelTile() {
     texture.wrapT = THREE.RepeatWrapping;
     return texture;
   };
+  const each = (pen, disc0, plate0, seam) => {
+    if (seam) {
+      pen.fillStyle = seam;
+      pen.fillRect(0, 0, w, 4);
+      pen.fillRect(0, 0, 4, h);
+      pen.fillRect(w / 2 - 2, 0, 3, h);
+    }
+    for (const [x, y, r] of discs) {
+      pen.fillStyle = disc0;
+      disc(pen, x * px, y * px, r * px);
+    }
+    for (const [x, y] of plates) {
+      pen.fillStyle = plate0;
+      pen.fillRect(x * px - 0.12 * px, y * px - 0.07 * px, 0.24 * px, 0.14 * px);
+    }
+  };
   const map = paint((pen) => {
-    pen.fillStyle = '#6E5028';
+    pen.fillStyle = '#CACBC4';
     pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1600; i += 1) {
-      pen.fillStyle = speck(i * 0.71) > 0.55 ? 'rgba(150,116,64,0.35)' : 'rgba(40,26,10,0.4)';
-      pen.fillRect(speck(i * 1.7) * w, speck(i * 3.3) * h, 1 + 1.5 * speck(i * 5.1), 1 + 1.5 * speck(i * 6.3));
+    for (let i = 0; i < 1400; i += 1) {
+      pen.fillStyle = speck(i * 0.71) > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(70,74,68,0.14)';
+      pen.fillRect(speck(i * 1.7) * w, speck(i * 3.3) * h, 1 + 2 * speck(i * 5.1), 1 + 2 * speck(i * 6.3));
     }
-    for (const [x, y, plate] of cells) drawRoundel(pen, x, y, r, plate);
+    each(pen, '#8E6E30', '#C89A3A', 'rgba(84,86,80,0.6)');
   });
-  // Only the lenses glow, soft to their rim; the bronze and the frames keep a trace of the light.
+  // The board gives back the corridors' light evenly; the discs and plates a little less.
   const emissive = paint((pen) => {
-    pen.fillStyle = '#0C0A08';
+    pen.fillStyle = '#707070';
     pen.fillRect(0, 0, w, h);
-    for (const [x, y, plate] of cells) {
-      if (plate) continue;
-      const lit = pen.createRadialGradient(x, y, 0, x, y, r * 0.52);
-      lit.addColorStop(0, '#FFFFFF');
-      lit.addColorStop(0.45, '#D8D8D8');
-      lit.addColorStop(0.85, '#6A6A6A');
-      lit.addColorStop(1, '#1A1A1A');
-      pen.fillStyle = lit;
-      disc(pen, x, y, r * 0.52);
-    }
+    each(pen, '#383838', '#585858', '#404040');
   });
   const bump = paint((pen) => {
-    pen.fillStyle = '#606060';
+    pen.fillStyle = '#808080';
     pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1200; i += 1) {
-      pen.fillStyle = speck(i * 2.3) > 0.5 ? '#6C6C6C' : '#545454';
-      pen.fillRect(speck(i * 4.1) * w, speck(i * 7.7) * h, 2, 2);
-    }
-    for (const [x, y] of cells) {
-      hexagon(pen, x, y, r * 1.08);
-      pen.fillStyle = '#E0E0E0';
-      pen.fill();
-      const dish = pen.createRadialGradient(x, y, 0, x, y, r * 0.54);
-      dish.addColorStop(0, '#303030');
-      dish.addColorStop(1, '#808080');
-      pen.fillStyle = dish;
-      disc(pen, x, y, r * 0.54);
-    }
+    each(pen, '#747474', '#A8A8A8', '#3A3A3A');
   });
   return { map, emissive, bump };
+}
+
+// The corridors' floor: smooth pale grey, mottled (46, 48), a tile 2 m square.
+function hallFloor() {
+  const speck = (i) => {
+    const v = Math.sin(i * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const texture = canvasTex(256, 256, (pen) => {
+    pen.fillStyle = '#9A9C96';
+    pen.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i += 1) {
+      pen.fillStyle = speck(i * 0.37) > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(40,42,38,0.12)';
+      pen.fillRect(speck(i * 1.3) * 256, speck(i * 2.9) * 256, 2 + 5 * speck(i * 4.7), 2 + 5 * speck(i * 5.9));
+    }
+  });
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(0.5, 0.5);
+  return texture;
+}
+
+// A pool of white light thrown on the floor by an overhead lamp (46, 48, 52).
+function poolTex() {
+  return canvasTex(128, 128, (pen) => {
+    const lit = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
+    lit.addColorStop(0, 'rgba(255,255,255,1)');
+    lit.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    lit.addColorStop(1, 'rgba(255,255,255,0)');
+    pen.fillStyle = lit;
+    pen.fillRect(0, 0, 128, 128);
+  });
 }
 
 // Brass name plates, every one on one canvas, a row each.
@@ -248,20 +275,28 @@ function seals() {
 
 // Everything the corridors, the wardrobe and the zero room share.
 function surfaces() {
-  const tile = roundelTile();
-  const wall = glowing(std('#B8A894', { rough: 0.55, metal: 0.25, flat: false, emissive: '#FFFFFF', ei: 0.5 }));
+  const tile = hallTile();
+  const wall = glowing(std('#E4E4DC', { rough: 0.7, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.85 }));
   wall.map = tile.map;
   wall.emissiveMap = tile.emissive;
   wall.bumpMap = tile.bump;
-  wall.bumpScale = 2.5;
-  const floor = glowing(grated(1, 1, '#6E5E4C', '#FFFFFF', 0.22));
+  wall.bumpScale = 1.5;
+  const ground = hallFloor();
+  const floor = glowing(std('#FFFFFF', { rough: 0.8, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.55 }));
+  floor.map = ground;
+  floor.emissiveMap = ground;
   const glass = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const dark = basic('#0A0604');
   const pane = new THREE.MeshStandardMaterial({ color: '#9FE8E0', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.22, depthWrite: false });
   const iron = std('#1E1A18', { rough: 0.5, metal: 0.4 });
   const oak = std('#5A341A', { rough: 0.7 });
   const pale = std('#D8D0C2', { rough: 0.8 });
-  return { tile, wall, floor, glass, dark, pane, iron, oak, pale, plates: plates(), seals: seals() };
+  // The frames' board and their ochre plates and fittings, lit a little of themselves as the walls are.
+  const frame = std('#D6D6CE', { rough: 0.7, metal: 0.05, emissive: '#9EA49A', ei: 0.45 });
+  const ochre = std('#C0923A', { rough: 0.6, metal: 0.2, emissive: '#6A4E1A', ei: 0.5 });
+  const pool = basic('#F4FFF0', { additive: true, opacity: 0.32 });
+  pool.map = poolTex();
+  return { tile, wall, floor, glass, dark, pane, iron, oak, pale, frame, ochre, pool, plates: plates(), seals: seals() };
 }
 
 ///////////////
@@ -271,7 +306,7 @@ function surfaces() {
 // One mesh built a triangle at a time, each vertex taking its glow from where it stands. `name`
 // is the attribute the glow is written to: 'glow' for a glowing standard material, 'color' for
 // lamp glass.
-function sheet(name = 'glow') {
+function sheet(name = 'glow', fixed = null) {
   const position = [];
   const normal = [];
   const uv = [];
@@ -283,7 +318,8 @@ function sheet(name = 'glow') {
       position.push(p[0], p[1], p[2]);
       normal.push(n[0], n[1], n[2]);
       uv.push(t[0], t[1]);
-      tintAt(p[0], p[2], tint);
+      if (fixed) tint.set(fixed);
+      else tintAt(p[0], p[2], tint);
       glow.push(tint.r * bright, tint.g * bright, tint.b * bright);
       return position.length / 3 - 1;
     },
@@ -331,13 +367,14 @@ function sheet(name = 'glow') {
 
 // What one zone is built into: its group and a sheet or heap for each material.
 function place(group, mats, kit) {
-  return { group, mats, kit, walls: sheet(), floor: sheet(), glass: sheet('color'), seal: [], pile: heap(group), lamps: [] };
+  return { group, mats, kit, walls: sheet(), floor: sheet(), glass: sheet('color'), green: sheet('color', GREEN), seal: [], pile: heap(group), lamps: [] };
 }
 
 function finish(at) {
   at.walls.done(at.group, at.kit.wall);
   at.floor.done(at.group, at.kit.floor);
   at.glass.done(at.group, at.kit.glass);
+  at.green.done(at.group, at.kit.glass);
   at.pile.done();
 }
 
@@ -346,7 +383,7 @@ function finish(at) {
 ///////////////
 
 // The edge of an opening in a flat face, as [across, up] from its left foot over the top to its
-// right foot: 'tube' the corridor's own round, 'arch' that round cut to `w` wide, 'door' a
+// right foot: 'tube' the corridor's own hexagon, 'arch' that hexagon cut to `w` wide, 'door' a
 // round-headed door `w` wide and `t` tall, 'mouth' the way through the console room's wall.
 export function outline(kind, w = 2, t = 2.2) {
   const points = [];
@@ -358,18 +395,12 @@ export function outline(kind, w = 2, t = 2.2) {
       points.push([MOUTH.r * Math.sin(a), Math.max(0, MOUTH.axis + MOUTH.r * Math.cos(a))]);
     }
   } else if (kind === 'tube') {
-    for (let j = 0; j <= PROFILE; j += 1) {
-      const a = -SPREAD + (2 * SPREAD * j) / PROFILE;
-      points.push([R * Math.sin(a), A + R * Math.cos(a)]);
-    }
+    for (const [i, p] of HEX.entries()) if (i !== 2 && i !== 5) points.push([...p]);
   } else if (kind === 'arch') {
-    const c = Math.asin(w / 2 / R);
-    points.push([-w / 2, 0]);
-    for (let j = 0; j <= 16; j += 1) {
-      const a = -c + (2 * c * j) / 16;
-      points.push([R * Math.sin(a), A + R * Math.cos(a)]);
-    }
-    points.push([w / 2, 0]);
+    const top = (x) => (x <= ROOF[0] ? ROOF[1] : WAIST[1] + ((WAIST[0] - x) / (WAIST[0] - ROOF[0])) * (ROOF[1] - WAIST[1]));
+    points.push([-w / 2, 0], [-w / 2, top(w / 2)]);
+    if (w / 2 > ROOF[0]) points.push([-ROOF[0], ROOF[1]], [ROOF[0], ROOF[1]]);
+    points.push([w / 2, top(w / 2)], [w / 2, 0]);
   } else {
     points.push([-w / 2, 0]);
     for (let j = 0; j <= 12; j += 1) {
@@ -466,43 +497,118 @@ function stations(points, breaks = [], every = EVERY) {
   return out;
 }
 
-const RIB = new THREE.TorusGeometry(R - 0.03, 0.045, 3, 14, 2 * SPREAD).rotateZ(Math.PI / 2 - SPREAD);
-const LAMP = new THREE.CircleGeometry(0.13, 10).rotateX(Math.PI / 2);
+// The frames the corridors run through (46, 47, 48): a thick band of pale board round the walls and
+// ceiling, open at the floor, standing DEEP along the corridor and BAND in from the walls, with
+// small ochre plates along its faces (46, 49, 50). One stands every other point down a corridor.
+// The film's bands stand further in; these keep 35 cm clear of a head at the walk's edge.
+const BAND = 0.09;
+const DEEP = 0.36;
+const GREEN = '#9CFF8C';                              // the lamps low in the walls (46, 47, 49): pale green
+const inward = (a, b) => {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+};
+// The hexagon's corners brought `inset` in from its walls, the feet staying on the floor.
+function inset(by) {
+  const outer = outline('tube');
+  return outer.map((p, j) => {
+    const prev = outer[j - 1];
+    const next = outer[j + 1];
+    if (!prev || !next) {
+      const [a, b] = prev ? [prev, p] : [p, next];
+      const n = inward(a, b);
+      const d = [b[0] - a[0], b[1] - a[1]];
+      const k = (0 - (a[1] + n[1] * by)) / d[1];
+      return [a[0] + n[0] * by + d[0] * k, 0];
+    }
+    const n0 = inward(prev, p);
+    const n1 = inward(p, next);
+    const m = [n0[0] + n1[0], n0[1] + n1[1]];
+    const s = by / (m[0] * n0[0] + m[1] * n0[1]);
+    return [p[0] + m[0] * s, p[1] + m[1] * s];
+  });
+}
+const FRAME = (() => {
+  const outer = outline('tube');
+  const inner = inset(BAND);
+  const shape = new THREE.Shape([...outer, ...inner.slice().reverse()].map(([x, y]) => new THREE.Vector2(x, y)));
+  return new THREE.ExtrudeGeometry(shape, { depth: DEEP, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -DEEP / 2);
+})();
+// The ochre plates on both faces of a frame, along the middle of its band: two up each upper wall,
+// two across the ceiling, one on each lower wall.
+const PLATES = (() => {
+  const outer = outline('tube');
+  const inner = inset(BAND);
+  const mid = outer.map((p, j) => [(p[0] + inner[j][0]) / 2, (p[1] + inner[j][1]) / 2]);
+  const at = [[0, 0.5], [1, 0.3], [1, 0.7], [2, 0.25], [2, 0.75], [3, 0.3], [3, 0.7], [4, 0.5]];
+  const pieces = [];
+  for (const side of [-1, 1]) {
+    for (const [e, u] of at) {
+      const a = mid[e];
+      const b = mid[e + 1];
+      const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const plate = new THREE.PlaneGeometry(0.24, 0.12);
+      if (side < 0) plate.rotateY(Math.PI);
+      plate.rotateZ(angle);
+      pieces.push(plate.translate(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, side * (DEEP / 2 + 0.004)).toNonIndexed());
+    }
+  }
+  const position = [];
+  const normal = [];
+  for (const piece of pieces) {
+    position.push(...piece.attributes.position.array);
+    normal.push(...piece.attributes.normal.array);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  return geometry;
+})();
+// The fittings between the frames: a round lens in an ochre hexagon on the ceiling (49, 51), and
+// a green lens in a smaller one low in each lower wall (46, 47, 48, 49).
+const LENS = new THREE.CircleGeometry(0.17, 12).rotateX(Math.PI / 2);
+const HOOD = new THREE.RingGeometry(0.18, 0.3, 6, 1).rotateX(Math.PI / 2);
+const LOW = new THREE.CircleGeometry(0.09, 10).scale(1, 1.3, 1);
+const LOW_HOOD = new THREE.RingGeometry(0.13, 0.2, 6, 1);
+const SPILL = new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2);
 
-// A round-walled corridor along `points` ([x, z] or [x, z, y]). Options: `bays`, doors let into
-// its side ({ at, side: 1 right or -1 left, ... } see bay()); `ribs`, metres between brass ribs;
-// `start` and `end`, a way across to lay the first or last ring along, for a corridor that meets
-// a slanting face; `floor: false` to leave its floor to steps.
+// A corridor along `points` ([x, z] or [x, z, y]), its walls the long hexagon of HEX. Options:
+// `bays`, doors let into its side ({ at, side: 1 right or -1 left, ... } see bay()); `start`
+// and `end`, a way across to lay the first or last ring along, for a corridor that meets a
+// slanting face; `floor: false` to leave its floor to steps.
 function tube(at, points, o = {}) {
   const bays = o.bays ?? [];
   const line = stations(points, bays.flatMap((b) => [b.at - (b.half ?? 0.85), b.at + (b.half ?? 0.85)]), o.every);
   if (o.start) line[0].side = o.start;
   if (o.end) line[line.length - 1].side = o.end;
   const bright = o.bright ?? 1;
+  // Each wall a flat face of its own: two points of its own on every ring, round the hexagon.
+  const round = [];
+  let run = 0;
+  for (let j = 0; j < HEX.length - 1; j += 1) {
+    const [a, b] = [HEX[j], HEX[j + 1]];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    round.push({ a, b, n: inward(a, b), u: [run, run + length] });
+    run += length;
+  }
   const ids = line.map((st) => {
     const sl = Math.hypot(...st.side);
-    const ring = [];
-    for (let j = 0; j <= PROFILE; j += 1) {
-      const a = -SPREAD + (2 * SPREAD * j) / PROFILE;
-      const s = R * Math.sin(a);
-      const h = A + R * Math.cos(a);
+    return round.map((wall) => [wall.a, wall.b].map(([s, h], k) => {
       const p = [st.x + st.side[0] * s, st.y + h, st.z + st.side[1] * s];
-      const n = [(-st.side[0] / sl) * Math.sin(a), -Math.cos(a), (-st.side[1] / sl) * Math.sin(a)];
-      ring.push(at.walls.vertex(p, n, [(R * (a + SPREAD)) / TILE[0], st.along / TILE[1]], bright * (0.45 + 0.55 * (h / (A + R)))));
-    }
-    return ring;
+      const n = [(st.side[0] / sl) * wall.n[0], wall.n[1], (st.side[1] / sl) * wall.n[0]];
+      return at.walls.vertex(p, n, [wall.u[k] / TILE[0], st.along / TILE[1]], bright * (0.6 + 0.4 * (h / ROOF[1])));
+    }));
   });
   for (let i = 0; i < line.length - 1; i += 1) {
     const mid = (line[i].along + line[i + 1].along) / 2;
-    for (let j = 0; j < PROFILE; j += 1) {
-      const a0 = -SPREAD + (2 * SPREAD * j) / PROFILE;
-      const a1 = -SPREAD + (2 * SPREAD * (j + 1)) / PROFILE;
-      const s = Math.sin((a0 + a1) / 2);
-      const beyond = Math.min(Math.abs(Math.sin(a0)), Math.abs(Math.sin(a1))) * R >= PLANE - 0.01 && Math.sin(a0) * Math.sin(a1) > 0;
-      if (beyond && bays.some((b) => Math.abs(mid - b.at) < (b.half ?? 0.85) && Math.sign(s) === b.side)) continue;
-      at.walls.tri(ids[i][j], ids[i + 1][j], ids[i][j + 1]);
-      at.walls.tri(ids[i][j + 1], ids[i + 1][j], ids[i + 1][j + 1]);
-    }
+    round.forEach((wall, j) => {
+      const beyond = Math.min(Math.abs(wall.a[0]), Math.abs(wall.b[0])) >= PLANE - 0.01 && wall.a[0] * wall.b[0] > 0;
+      if (beyond && bays.some((b) => Math.abs(mid - b.at) < (b.half ?? 0.85) && Math.sign(wall.a[0]) === b.side)) return;
+      const [p0, p1] = ids[i][j];
+      const [q0, q1] = ids[i + 1][j];
+      at.walls.tri(p0, q0, p1);
+      at.walls.tri(p1, q0, q1);
+    });
   }
   if (o.floor !== false) {
     const edge = line.map((st) => [-1, 1].map((k) => at.floor.vertex([st.x + st.side[0] * FLOOR * k, st.y + 0.005, st.z + st.side[1] * FLOOR * k], [0, 1, 0], [FLOOR * k, st.along], 0.9)));
@@ -511,27 +617,33 @@ function tube(at, points, o = {}) {
       at.floor.tri(edge[i][1], edge[i + 1][1], edge[i + 1][0]);
     }
   }
-  // Brass ribs every other point on a straight, coral at the corners, a lamp between the ribs.
-  const brass = at.mats.brass;
+  // A frame every other point on a straight, none at a corner, where the walls simply meet in a
+  // mitre (50); between the frames the fittings, and the pool of light the ceiling's throws.
+  const kit = at.kit;
   line.forEach((st, i) => {
-    if (i === 0 || i === line.length - 1) return;
-    if (st.corner) {
-      const pts = [];
-      for (let j = 0; j <= 16; j += 1) {
-        const a = SPREAD - (2 * SPREAD * j) / 16;
-        pts.push([st.x + st.side[0] * R * Math.sin(a), st.y + A + R * Math.cos(a), st.z + st.side[1] * R * Math.sin(a)]);
-      }
-      // Half sunk in the wall, close along it and slim, so even its flared foot stands CLEAR of the walk
-      // at the body's height.
-      coral(at.group, pts, 0.1, 0.08, at.mats.coral, 12, 5, i * 1.7 + st.x);
+    if (i === 0 || i === line.length - 1 || st.corner) return;
+    if (bays.some((b) => Math.abs(st.along - b.at) < (b.half ?? 0.85) + 0.3)) return;
+    const sl = Math.hypot(...st.side);
+    if (i % 2 === 0) {
+      const turn = Math.atan2(-st.side[1], st.side[0]);
+      at.pile.put(kit.frame, FRAME, [st.x, st.y, st.z], [0, turn, 0]);
+      at.pile.put(kit.ochre, PLATES, [st.x, st.y, st.z], [0, turn, 0]);
       return;
     }
-    if (bays.some((b) => Math.abs(st.along - b.at) < (b.half ?? 0.85) + 0.3)) return;
-    const turn = Math.atan2(st.ahead[0], st.ahead[1]);
-    if (i % 2 === 0) at.pile.put(brass, RIB, [st.x, st.y + A, st.z], [0, turn, 0]);
-    else {
-      const glass = LAMP.clone().applyMatrix4(new THREE.Matrix4().setPosition(st.x, st.y + A + R - 0.04, st.z));
-      at.glass.add(glass, new THREE.Matrix4(), 2.2);
+    at.glass.add(LENS.clone(), new THREE.Matrix4().setPosition(st.x, st.y + ROOF[1] - 0.012, st.z), 2.0);
+    at.pile.put(kit.ochre, HOOD, [st.x, st.y + ROOF[1] - 0.006, st.z]);
+    if (o.floor !== false) at.pile.put(kit.pool, SPILL, [st.x, st.y + 0.012, st.z]);
+    const across = new THREE.Vector3(st.side[0] / sl, 0, st.side[1] / sl);
+    const slant = Math.hypot(WAIST[0] - FLOOR, WAIST[1]);
+    for (const k of [-1, 1]) {
+      const wall = round[k < 0 ? 0 : round.length - 1];
+      const face = across.clone().multiplyScalar(wall.n[0]).add(new THREE.Vector3(0, wall.n[1], 0)).normalize();
+      const up = across.clone().multiplyScalar((k * (WAIST[0] - FLOOR)) / slant).add(new THREE.Vector3(0, WAIST[1] / slant, 0));
+      const side = new THREE.Vector3().crossVectors(up, face);
+      const s = (k * (FLOOR + WAIST[0])) / 2;
+      const m = new THREE.Matrix4().makeBasis(side, up, face).setPosition(st.x + across.x * s + face.x * 0.01, st.y + WAIST[1] / 2 + face.y * 0.01, st.z + across.z * s + face.z * 0.01);
+      at.green.add(LOW.clone(), m, 1.6);
+      at.pile.put(kit.ochre, LOW_HOOD.clone().applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.004))), [0, 0, 0]);
     }
   });
   for (const b of bays) bay(at, line, b);
@@ -551,7 +663,7 @@ function pose(line, along) {
   return null;
 }
 
-// A door let into a corridor's side: a flat face across the round wall's bulge with a door in
+// A door let into a corridor's side: a flat face across the walls' bulge at the waist with a door in
 // it, set back in its frame, with a name plate. `kind` 'door' is shut, and rattles when tried.
 function bay(at, line, b) {
   const half = b.half ?? 0.85;
@@ -564,15 +676,10 @@ function bay(at, line, b) {
   const t = b.t ?? 2.2;
   const hole = outline('door', w, t);
   face(at, where, look, half, LINTEL, hole);
-  // The ends of the bay, from its face back to the round wall.
+  // The ends of the bay, from its face back to the walls.
   for (const k of [-1, 1]) {
     const c = [x + ahead[0] * half * k, y, z + ahead[1] * half * k];
-    const pts = [[c[0] + out[0] * PLANE, c[1], c[2] + out[1] * PLANE], [c[0] + out[0] * FLOOR, c[1], c[2] + out[1] * FLOOR]];
-    for (let j = 1; j <= 8; j += 1) {
-      const a = SPREAD - ((SPREAD - Math.asin(PLANE / R)) * j) / 8;
-      const s = R * Math.sin(a);
-      pts.push([c[0] + out[0] * s, c[1] + A + R * Math.cos(a), c[2] + out[1] * s]);
-    }
+    const pts = [[PLANE, 0], [FLOOR, 0], WAIST, [PLANE, LINTEL]].map(([s, h]) => [c[0] + out[0] * s, c[1] + h, c[2] + out[1] * s]);
     at.walls.flat(pts, [ahead[0] * k, 0, ahead[1] * k], (p) => [(p[0] + p[2]) / TILE[0], p[1] / TILE[1]]);
   }
   door(at, where, look, w, t, b);
@@ -774,10 +881,10 @@ function shaft(at) {
     const n = [-Math.sin(a), -Math.cos(a)];
     const where = [cx + r * Math.sin(a) + n[0] * 0.03, LEVEL + h, cz + r * Math.cos(a) + n[1] * 0.03];
     const m = standing(where, n);
-    const inner = outline('tube').filter((p, i) => i % 2 === 0).map(([p, q]) => new THREE.Vector2(p * 0.9, q * 0.9 + 0.06));
+    const inner = outline('tube').map(([p, q]) => new THREE.Vector2(p * 0.9, q * 0.9 + 0.06));
     const dark = new THREE.ShapeGeometry(new THREE.Shape(inner), 1).applyMatrix4(m);
     at.pile.put(at.kit.dark, dark, [0, 0, 0]);
-    const rim = new THREE.Shape(outline('tube').filter((p, i) => i % 2 === 0).map(([p, q]) => new THREE.Vector2(p, q)));
+    const rim = new THREE.Shape(outline('tube').map(([p, q]) => new THREE.Vector2(p, q)));
     rim.holes.push(new THREE.Path(inner));
     at.glass.add(new THREE.ShapeGeometry(rim, 1), m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.005)), 1.4 * fade(h));
   }
