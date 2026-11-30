@@ -417,9 +417,10 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   strides of at most 0.1 m, and a stride that passes a doorway is cut just past its plane
   (`walkThrough` in world/floorplan.js), where a whole stride with no floor under its end was
   once refused and stopped the owner at an open door on a slow frame (the Heron's gate, the
-  Planet Express ship's stair doors, the Twinhull's stair). No stride goes through a doorway onto
-  no floor: where the porch's floor is narrower than the doorway (a ladder's head under a
-  canopy), the rest of the doorway is a wall. The check walks out and in through the doors and
+  Planet Express ship's stair doors, the Twinhull's stair). No stride goes through a doorway to
+  where no floor comes even with the doors fully open: where the porch's floor is narrower than
+  the doorway (a ladder's head under a canopy), the rest of the doorway is a wall. Ahead of a
+  ramp still coming down the owner steps out as before and waits on it. The check walks out and in through the doors and
   any way in at the side, doors open (`doorStrides` in world/ships/doorways.mjs), at frames from
   the slowest the world moves by (0.05 s, a 0.275 m stride) down to a thousandth of a second,
   from places across the doorway's width. It fails a ship no walk gets through, a walk refused

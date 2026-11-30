@@ -344,15 +344,15 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   }
 
   // Where feet at height y, on the porch or in the room, may go, and the floor there: { y, zone }
-  // or null.
-  function standingIn(where, x, z, y) {
+  // or null. With `wide`, where they could go with every door fully open.
+  function standingIn(where, x, z, y, wide = false) {
     const interior = ship.spec.interior;
     const plan = ship.room?.plan ?? interior.plan;
-    if (atShutter(x, z, y, where) && !shutterClear()) return null;
+    if (!wide && atShutter(x, z, y, where) && !shutterClear()) return null;
     // The porch: round a box, or over its own floor a step at a time (porchAt in floorplan.js).
-    if (where === 'porch') return porchAt(plan, x, z, y, drive.ajar > PASS, ease(drive.ajar), plan.porch.body ? undefined : sideRoute()?.floor(x, z, sideLevel()));
+    if (where === 'porch') return porchAt(plan, x, z, y, wide || drive.ajar > PASS, wide ? 1 : ease(drive.ajar), plan.porch.body ? undefined : sideRoute()?.floor(x, z, wide ? 1 : sideLevel()));
     if (plan) {
-      const at = standAt(plan, x, z, y, plan.sideEntry ? doorOpen : drive.ajar > PASS);
+      const at = standAt(plan, x, z, y, wide || (plan.sideEntry ? doorOpen : drive.ajar > PASS));
       if (!at) return null;
       if (interior.airlock && !interior.airlock.allows(ship.room.parts, x, at.y, z)) return null;
       // Seen from the doors, the way out ends at the doorway unless there is somewhere to step out to.
@@ -375,7 +375,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // The doorways a stride from where the feet stand could take them through, as walkThrough in
   // floorplan.js wants them: the way in at the side when it is open, and the doors. Each says
   // whether feet set down past it have a floor under them on the far side, by what cross and
-  // crossSide go on to ask.
+  // crossSide go on to ask, and with `wide` whether they would with the doors fully open.
   const NO_DOORS = [];
   function doorsHere() {
     if (!walkIn()) return NO_DOORS;
@@ -391,13 +391,13 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         bearing: side.out + (inside ? map.turn : 0),
         half: side.half * (inside ? map.scale : 1),
         way: inside ? 1 : -1,
-        lands: (at) => {
+        lands: (at, wide = false) => {
           if (inside) {
             const [x, y, z] = map.toShip([at.x, at.y, at.z]);
-            return !!standingIn('porch', x, z, side.floor(x, z, sideLevel()) ?? y);
+            return !!standingIn('porch', x, z, side.floor(x, z, wide ? 1 : sideLevel()) ?? y, wide);
           }
           const [x, y, z] = map.toRoom([at.x, at.y, at.z]);
-          return !!standAt(plan, x, z, y, doorOpen);
+          return !!standAt(plan, x, z, y, wide || doorOpen);
         },
       });
     }
@@ -407,14 +407,14 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         bearing: inside ? outRoom() : outShip(),
         half: threshold.half * (inside ? map.scale : 1),
         way: inside ? 1 : -1,
-        lands: (at) => {
-          if (shutter() && !shutterClear()) return false;
+        lands: (at, wide = false) => {
+          if (!wide && shutter() && !shutterClear()) return false;
           if (inside) {
             const [x, y, z] = map.toShip([at.x, at.y, at.z]);
-            return !!standingIn('porch', x, z, y);
+            return !!standingIn('porch', x, z, y, wide);
           }
           const [x, y, z] = map.toRoom([at.x, at.y, at.z]);
-          return !!standAt(plan, x, z, y, drive.ajar > PASS);
+          return !!standAt(plan, x, z, y, wide || drive.ajar > PASS);
         },
       });
     }

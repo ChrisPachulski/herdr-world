@@ -68,6 +68,16 @@ test('no stride goes through a doorway onto no floor', () => {
   assert.ok(walkThrough({ x: 0.9, y: 0, z: -0.1 }, 0, 0.275, standing, room, [door]), 'and beside it, outside its width');
 });
 
+test('a stride goes through a doorway ahead of a floor that is still coming, as it always did', () => {
+  // A ramp on its way down: no floor past the doorway yet, and one once the doors are fully open.
+  const { room, standing } = pair(0.4);
+  const door = { at: [0, 0, 0], bearing: 0, half: 0.6, way: 1, lands: (feet, wide = false) => wide };
+  const step = walkThrough({ x: 0, y: 0, z: -0.1 }, 0, 0.275, standing, room, [door]);
+  assert.ok(step && Math.abs(step.z - 0.175) < 1e-9 && step.cut === undefined, 'the whole stride, uncut');
+  const thin = pair(0.07);
+  assert.equal(walkThrough({ x: 0, y: 0, z: -0.1 }, 0, 0.275, thin.standing, thin.room, [door]), null, 'and past a thin strip the feet wait for the floor before the cut stride is taken');
+});
+
 test('strideOver gives the part of a stride that ends just past the plane, within the doorway only', () => {
   const door = { at: [0, 0, 0], bearing: 0, half: 0.6, way: 1 };
   assert.ok(Math.abs(strideOver(door, 0, -0.2, 0, 0.4) - (0.2 + OVERSTEP) / 0.4) < 1e-12);

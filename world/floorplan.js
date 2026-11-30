@@ -326,7 +326,9 @@ export function grownAt(threshold, map, bearing, x, y, z) {
 // A doorway as a stride meets it: { at, bearing, half, way, lands }. `at` and `bearing` are as
 // doorwayOf has them, in the coordinates the feet are walking in, and `half` is half its width
 // there. `way` is 1 when a stride through it goes out and -1 when it comes in. `lands(feet)` says
-// whether feet set down at { x, y, z } past its plane have a floor under them on the far side.
+// whether feet set down at { x, y, z } past its plane have a floor under them on the far side now,
+// and `lands(feet, true)` whether they would with the doors fully open (a ramp still coming down
+// has none yet).
 
 // Whether feet that walked from `was` to `now` went through the doorway.
 export function wentThrough(door, was, now) {
@@ -354,7 +356,7 @@ export function strideOver(door, x, z, dx, dz, over = OVERSTEP) {
 // plane for less than the stride (a door's strip, a sill) once stopped the owner at an open
 // door. Such a stride is cut just past the plane, where both floors are, and the result says
 // how much of it was taken (`cut`, a fraction); the rest is walked on the far floor. No stride
-// takes the feet through a doorway onto no floor.
+// takes the feet through a doorway to where no floor comes even with the doors fully open.
 export function walkThrough(feet, dx, dz, standing, plan, doors = []) {
   const whole = walkStep(feet, dx, dz, standing, plan);
   const straight = (step, t) => !!step && Math.hypot(step.x - feet.x - dx * t, step.z - feet.z - dz * t) < 1e-9;
@@ -365,7 +367,7 @@ export function walkThrough(feet, dx, dz, standing, plan, doors = []) {
     const part = walkStep(feet, dx * t, dz * t, standing, plan);
     if (straight(part, t) && door.lands(part)) return { ...part, cut: t };
   }
-  if (whole && doors.some((door) => wentThrough(door, feet, whole) && !door.lands(whole))) return null;
+  if (whole && doors.some((door) => wentThrough(door, feet, whole) && !door.lands(whole, true))) return null;
   return whole;
 }
 
