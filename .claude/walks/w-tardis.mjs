@@ -240,7 +240,7 @@ export default async ({ page, wait, shot, press, point, evalIn }) => {
   await leg('down the back steps into the pit', await route(page, [P(0, STEPS.top + 0.6), ...below], { label: 'steps' }), 'console');
   // The well's cut reaches to WELL.head + 0.12 and the pit a little past it: the stair's head is
   // come at round the pit's outer edge.
-  const HEAD = [polar(3.85, WELL.head + 0.25), polar(4.06, WELL.head + 0.25), polar(STAIR, WELL.head + 0.25)];
+  const HEAD = [polar(3.85, WELL.head + 0.25), polar(3.96, WELL.head + 0.63), polar(STAIR, WELL.head + 0.55), polar(STAIR, WELL.head + 0.25)];
   await leg('round the pit to the head of the stair down', await route(page, [...arc(3.5, 3.85, ROUND), ...HEAD], { label: 'pit', tol: 0.25 }), 'console');
   await leg('down the stair under the grating', await route(page, [polar(STAIR, WELL.head - 0.6), polar(STAIR, (WELL.head + WELL.foot) / 2), polar(STAIR, WELL.foot - 0.4)], { label: 'down', tol: 0.3 }), 'under');
   // Off the stair's foot to one side, clear of the well's cut, and round the far way.
@@ -264,7 +264,7 @@ export default async ({ page, wait, shot, press, point, evalIn }) => {
   await leg('back down the stair to the ladder head', await route(page, [polar(CLIMB.head + 0.12, R), ...stair.slice().reverse(), polar(LADDER + 0.12, R)], { label: 'down', tol: 0.3 }), 'console');
   await leg('down the ladder to the pit', await climb('tardis-ladder-head', 'ladder-down', (r) => Math.abs(r.feet[1] - PIT) < 0.05), 'console');
   await leg('back round the pit to the well head', await route(page, [polar(LADDER - 0.12, 5.3), polar(STAIR + 0.18, WELL.head + 0.3), polar(STAIR, WELL.head + 0.25)], { label: 'from ladder', tol: 0.25 }), 'console');
-  await leg('round the pit to behind the back steps', await route(page, [...HEAD.slice().reverse().slice(1), ...arc(3.85, 3.5, ROUND), ...below.slice().reverse()], { label: 'pit back', tol: 0.25 }), 'console');
+  await leg('round the pit to behind the back steps', await route(page, [polar(STAIR, WELL.head + 0.55), ...HEAD.slice(0, 2).reverse(), ...arc(3.85, 3.5, ROUND), ...below.slice().reverse()], { label: 'pit back', tol: 0.25 }), 'console');
 
   // The way into the corridors is hidden in the wall across from the doors. From the foot of the
   // back steps it is wall: the leaf in its place, nothing behind it drawn. Standing before it does

@@ -166,6 +166,11 @@ const WELL_CUT = [
   { kind: 'rect', at: along((WELL.head + 0.03 + WELL.foot) / 2), half: [WELL_SIDE, (WELL.head + 0.03 - WELL.foot) / 2], turn: STAIR },
   ...[-WELL.rail, -WELL.stringer, WELL.stringer, WELL.rail].map((side) => ({ kind: 'circle', at: along(WELL.head, side), r: 0.03 + CLEAR })),
 ];
+// The pipes along the foot of the wall (deck.js), in runs by bearing with gaps between them: one
+// across from the doors, where the pit's floor runs on to the wall (MOUTH), and one behind the
+// well's head, as far to either side of the stair as the rails round its mouth reach and a walk
+// round their heads needs.
+export const PIPES = [[0.62, 1.6], [1.9, 2.66], [3.62, STAIR - 0.42], [STAIR + 0.42 - 2 * Math.PI, 5.5 - 2 * Math.PI]];
 const wellY = (x, z) => {
   const r = x * Math.sin(STAIR) + z * Math.cos(STAIR);
   return UNDER + (PIT - UNDER) * Math.min(1, Math.max(0, (r - WELL.foot) / (WELL.head - WELL.foot)));
@@ -747,8 +752,9 @@ export const AREAS = [
       ], y: PIT },
       // Behind the well's head the pipes along the wall's foot leave off (deck.js pit), and the grating
       // is walked on 13 cm further out, short of the wall's fittings, round behind the rails' heads
-      // onto the top tread.
-      { kind: 'ring', at: [0, 0], r0: PIT_EDGE - 0.1, r1: PIT_EDGE + 0.13, a0: 3.9 + 0.08, a1: 4.62 - 0.08, y: PIT },
+      // onto the top tread: past the head of the rail on either side, so the walk round the pit is
+      // not pinched between a rail's head and the pipes.
+      { kind: 'ring', at: [0, 0], r0: PIT_EDGE - 0.1, r1: PIT_EDGE + 0.13, a0: PIPES[2][1] + 0.08, a1: PIPES[3][0] + 2 * Math.PI - 0.08, y: PIT },
       // The top tread, level with the pit, from the stair's head to the end of the cut.
       { kind: 'rect', at: along((WELL.head - 0.03 + WELL_END + 0.02) / 2), half: [WELL_TREAD, (WELL_END + 0.05 - WELL.head) / 2], turn: STAIR, y: PIT },
     ],

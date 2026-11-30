@@ -632,6 +632,20 @@ test('walk from the platform down both TARDIS stairs and back up to the platform
   ]);
 });
 
+// Round the pit behind the well's head the feet have at least 18 cm of floor to choose from at
+// every bearing, between the heads of the rails round the well's mouth and the pipes along the
+// wall's foot: a walk from the ladder back round to the back steps is not held in a slot there.
+test('the walk round the pit behind the well is not pinched between the rails round its mouth and the pipes at the wall', () => {
+  for (let a = STAIR - 0.7; a <= STAIR + 0.5; a += 0.01) {
+    let wide = 0;
+    for (let r = WELL.head - 0.6; r <= WALL; r += 0.01) {
+      const at = standAt(PLAN, r * Math.sin(a), r * Math.cos(a), PIT, true);
+      if (at && Math.abs(at.y - PIT) < 0.01) wide += 0.01;
+    }
+    assert.ok(wide >= 0.18, `${wide.toFixed(2)} m of floor for the feet round the pit at bearing ${a.toFixed(2)}`);
+  }
+});
+
 // The floor under the grating is walked from the foot of its stair, round the stair's foot either
 // side between it and the cage's roots, to the workbench, the hammock and the tool chest by the far
 // wall, and to nearly all the rest of it.
