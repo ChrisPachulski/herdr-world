@@ -1838,8 +1838,8 @@ export function build({ zones, mats }) {
   // South to the zero room, and the spur to the cloister room.
   const zeroDoor = HALLS.south.at(-1);
   tube(south, [cs.s.q, zeroDoor]);
-  face(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('door', 1.6, ARCH.tall));
-  reveal(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], outline('door', 1.6, ARCH.tall), 0.32, mats.bronze);
+  face(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('door', ZERO.door, ARCH.tall));
+  reveal(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], outline('door', ZERO.door, ARCH.tall), 0.32, mats.bronze);
   const cloisterAt = HALLS.southSpur.at(-1);
   const cloisterU = unit(bend, cloisterAt);
   tube(south, [cb.s.q, cloisterAt], { bays: [{ at: 4.0 * G, side: -1, id: 'starcharts', name: 'STAR CHARTS', w: 1.0 }] });

@@ -658,7 +658,7 @@ test('from the foot of the stair under the grating the floor down there can be w
 });
 
 test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
-  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.at[1] + 3.7], [POOL.at[0] - 4.3, -2.441, POOL.at[1] + 1]]);
+  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.water.at[1] + 4.7], [POOL.at[0] - 4.3, -2.441, POOL.water.at[1] + 2]]);
 });
 
 // A point of the west spur's stair and landing: `d` on from the spur's end up the stair, `side` along the landing's turn.

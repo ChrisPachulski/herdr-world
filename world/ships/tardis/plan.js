@@ -345,10 +345,20 @@ export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.a
 // Each stands on the library's floor, and keeps the feet only there, not on the gallery over it.
 const FLOOR = LEVEL + 0.5;
 const kept = ({ at, half }, more = [0, 0]) => ({ at, half: [half[0] + more[0] + LIBRARY.clear, half[1] + more[1] + LIBRARY.clear], high: FLOOR });
-export const POOL = { at: [LIBRARY.at[0], LIBRARY.at[1] - 15], half: [8, 7.5], water: { at: [LIBRARY.at[0], LIBRARY.at[1] - 16], half: [5, 4] }, tall: 5.5 };
+// The pool hall hangs under the library: its north wall stands the arch's depth, half a metre,
+// past the library's south wall, and the hall runs on south from there. POOL_DECK is how far the
+// deck runs from the north wall to the water, which lies toward the hall's south end, so the walk
+// round it is widest on the side the owner comes in by.
+const POOL_NORTH = LIBRARY.at[1] - LIBRARY.half[1] - 0.5;
+const POOL_HALF = [10, 9.5];
+const POOL_DECK = 7.25;
+export const POOL = { at: [LIBRARY.at[0], POOL_NORTH - POOL_HALF[1]], half: POOL_HALF, water: { at: [LIBRARY.at[0], POOL_NORTH - POOL_DECK - 4], half: [5, 4] }, tall: 5.5 };
 // Down into the water and along its floor: the surface, the floor at the shallow west end and at
-// the deep east end, and the steps in the north-west corner, from the deck to the shallow floor.
-export const BATH = { surface: LEVEL - 0.15, shallow: LEVEL - 1.15, deep: LEVEL - 2.45, steps: { x: [POOL.at[0] - 5, POOL.at[0] - 3.4], z: [POOL.at[1] + 3.3, POOL.at[1] + 1.6] } };
+// the deep east end, and the steps in the north-west corner, from the deck to the shallow floor:
+// 2.4 m wide from the water's west side, and from the coping's lip 1.7 m in along it.
+const WATER_W = POOL.water.at[0] - POOL.water.half[0];
+const WATER_N = POOL.water.at[1] + POOL.water.half[1];
+export const BATH = { surface: LEVEL - 0.15, shallow: LEVEL - 1.15, deep: LEVEL - 2.45, steps: { x: [WATER_W, WATER_W + 2.4], z: [WATER_N + 0.3, WATER_N - 1.4] } };
 const bathY = (x) => BATH.shallow + (BATH.deep - BATH.shallow) * (x - (POOL.water.at[0] - POOL.water.half[0])) / (POOL.water.half[0] * 2);
 // Down the treads (pool.js steps), which start at the water's edge and come down in six equal rises
 // to the floor at their open side, where it lies lowest; the feet go down through the middle of
@@ -367,7 +377,7 @@ const stepsFoot = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[
 // the feet stand `d` from the back it dips by bow * d * d.
 export const BOARD = { back: POOL.at[0] + 7.5, tip: POOL.at[0] + 4.1, top: LEVEL + 0.59, bow: 0.012, half: 0.26 };
 export const MOUNT = { kind: 'rect', at: [BOARD.back - 0.15, POOL.water.at[1] - BOARD.half - 0.27], half: [0.2, 0.27] };
-export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift: 0.8 };
+export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift: 0.8, door: 2.4 };  // `door`: the doorway's width from the south corridor
 // The zero field holds whoever walks into it up off the floor, highest at its middle.
 const fieldY = (x, z) => {
   const u = Math.min(1, Math.hypot(x - ZERO.at[0], z - ZERO.at[1]) / ZERO.field);
@@ -441,9 +451,11 @@ const byWall = (a, r, x, z) => [(r - z) * Math.sin(a) - x * Math.cos(a), (r - z)
 
 // The pool hall's four palms stand in brass pots in its corners.
 const pots = () => [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({ at: [POOL.at[0] + sx * (POOL.half[0] - 0.45), POOL.at[1] + sz * (POOL.half[1] - 0.45)], r: 0.28 + CLEAR, high: LEVEL + 0.15 })));
-// The brass ladders into the water on its north side (pool.js), and where the duck drifts round.
-// The west one stands past the steps' handrail, clear of the walk down them.
-export const LADDERS = [POOL.water.at[0] - POOL.water.half[0] + 2.4, POOL.water.at[0] + POOL.water.half[0] - 2.4];
+// The brass ladders into the water on its north side (pool.js), each as far in from its end of the
+// water, and where the duck drifts round. The west one stands past the steps' handrail, clear of
+// the walk down them.
+const LADDER_IN = BATH.steps.x[1] - BATH.steps.x[0] + 0.8;
+export const LADDERS = [POOL.water.at[0] - POOL.water.half[0] + LADDER_IN, POOL.water.at[0] + POOL.water.half[0] - LADDER_IN];
 const DUCK = [POOL.water.at[0] + 1.6, POOL.water.at[1] + 0.8];
 
 // The corridors, as the lines down their middles. Each list is one zone's stretch. A corridor
@@ -902,7 +914,7 @@ export const AREAS = [
     budget: 9000,
     lights: 2,
     spawn: { at: [0, LEVEL, laid(0, -37)[1]], facing: 0 },
-    shapes: [...hallway(HALLS.south, true), through(HALLS.south, 0.8 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
+    shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
     blocks: [...furnished('south')],
     anchors: { junction: { at: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]], facing: 0 }, spurEnd: { at: [SPUR_END[0], LEVEL, SPUR_END[1]], facing: Math.atan2(HALLS.southSpur[1][0] - HALLS.southSpur[0][0], HALLS.southSpur[1][1] - HALLS.southSpur[0][1]) + Math.PI } },
   },
@@ -1021,8 +1033,10 @@ export const AREAS = [
       { ...MOUNT, y: LEVEL + 0.3 },                                 // the step up onto the board
     ],
     blocks: [
-      // On the deck, the springboard with its rails and their posts, but for the step up onto it.
-      { at: [POOL.at[0] + 6.4, POOL.water.at[1]], half: [1.15, MOUNT.half[1] * 2 + BOARD.half], high: LEVEL + 0.15 },
+      // On the deck, the springboard with its rails and their posts, but for the step up onto it,
+      // and the walk behind it kept clear of its plinth, whose foot stands 12 cm past the board's
+      // back end.
+      { at: [(POOL.at[0] + 5.25 + BOARD.back + 0.12 + CLEAR) / 2, POOL.water.at[1]], half: [(BOARD.back + 0.12 + CLEAR - POOL.at[0] - 5.25) / 2, MOUNT.half[1] * 2 + BOARD.half], high: LEVEL + 0.15 },
       // The palms' pots, one in each corner.
       ...pots(),
       // The bench under the mosaic, and the towels on it.
@@ -1058,7 +1072,7 @@ export const AREAS = [
       { kind: 'circle', at: ZERO.at, r: ZERO.r - 0.12 - CLEAR, y: LEVEL, holes: [{ kind: 'circle', at: ZERO.at, r: ZERO.field }, { kind: 'rect', at: [0, ZERO.at[1] + ZERO.r], half: [2.0, 0.27 + CLEAR] }] },
       { kind: 'circle', at: ZERO.at, r: ZERO.field, floor: fieldY },
       // In through the doorway, clear of its jambs.
-      { kind: 'rect', at: [0, ZERO.at[1] + ZERO.r - 0.1], half: [0.8 - 0.02 - CLEAR, 0.85], y: LEVEL },
+      { kind: 'rect', at: [0, ZERO.at[1] + ZERO.r - 0.1], half: [ZERO.door / 2 - 0.02 - CLEAR, 0.85], y: LEVEL },
     ],
     blocks: [
       // The four-poster, its long side along x, and its posts.
@@ -1120,7 +1134,7 @@ export const DOORWAYS = [
   { id: 'library', between: ['east', 'library'], at: [LIBRARY.at[0] - LIBRARY.half[0], LEVEL, EAST_END[1]], span: [2 * LIBRARY.entry.half, LIBRARY.entry.spring + LIBRARY.entry.half], facing: -Math.PI / 2 },
   { id: 'pool', between: ['library', 'pool'], at: [LIBRARY.at[0], LEVEL, LIBRARY.at[1] - LIBRARY.half[1]], span: [2 * LIBRARY.pass.half, LIBRARY.pass.spring + LIBRARY.pass.half], facing: 0 },
   { id: 'grating', between: ['console', 'under'], at: [0, UNDER, 0], span: [2 * UNDER_R, 2.8], facing: 0 },
-  { id: 'zero', between: ['south', 'zero'], at: [0, LEVEL, ZERO.at[1] + ZERO.r], span: [1.8, 2.6], facing: 0 },
+  { id: 'zero', between: ['south', 'zero'], at: [0, LEVEL, ZERO.at[1] + ZERO.r], span: [ZERO.door + 0.2, 2.6], facing: 0 },
 ];
 
 // Each builder file and the most triangles it may add, all zones together. The check holds
