@@ -13,8 +13,9 @@ const ACROSS = 12;                                  // the walks at a doorway ar
 
 // The feet about a ship walked into: { where: 'porch' or 'room', x, y, z, yaw }, walking the way
 // they face (yaw as cabin.js has it: 0 looks toward -z). `parts` is what the room's build
-// returned, for a ship whose airlock says where the feet may go.
-export function footing(interior, parts = null) {
+// returned, for a ship whose airlock says where the feet may go, and `walked` the plan the feet
+// walk when the room's build gives its own (userData.floorplan); the doorway is the ship's.
+export function footing(interior, parts = null, walked = interior.plan) {
   const plan = interior.plan;
   const { threshold } = plan;
   const map = hullMap(plan);
@@ -25,8 +26,8 @@ export function footing(interior, parts = null) {
   const atDoorway = (y) => onStorey(threshold, y, map.scale);
 
   function standingIn(where, x, z, y) {
-    if (where === 'porch') return porchAt(plan, x, z, y, true, 1, plan.porch.body ? undefined : side?.floor(x, z, 1));
-    const at = standAt(plan, x, z, y, open);
+    if (where === 'porch') return porchAt(walked, x, z, y, true, 1, walked.porch.body ? undefined : side?.floor(x, z, 1));
+    const at = standAt(walked, x, z, y, open);
     if (!at) return null;
     if (interior.airlock && parts && !interior.airlock.allows(parts, x, at.y, z)) return null;
     return at;
@@ -143,7 +144,7 @@ export function footing(interior, parts = null) {
       const dx = -Math.sin(feet.yaw) * speed * part;
       const dz = -Math.cos(feet.yaw) * speed * part;
       const standing = (x, z) => standingIn(feet.where, x, z, feet.y);
-      const floor = feet.where === 'room' ? plan : null;
+      const floor = feet.where === 'room' ? walked : null;
       const step = whole ? walkStep(feet, dx, dz, standing, floor) : walkThrough(feet, dx, dz, standing, floor, doorsFrom(feet));
       if (!step) break;
       Object.assign(feet, { x: step.x, y: step.y, z: step.z });
@@ -159,7 +160,7 @@ export function footing(interior, parts = null) {
     const standing = (x, z) => standingIn(feet.where, x, z, feet.y);
     for (let k = 0; k < 16; k += 1) {
       const a = (k / 16) * Math.PI * 2;
-      if (walkStep(feet, Math.sin(a) * 0.02, Math.cos(a) * 0.02, standing, feet.where === 'room' ? plan : null)) return true;
+      if (walkStep(feet, Math.sin(a) * 0.02, Math.cos(a) * 0.02, standing, feet.where === 'room' ? walked : null)) return true;
     }
     return false;
   }
@@ -207,9 +208,10 @@ export function footing(interior, parts = null) {
 // across its width. Each row is { way, going, across, through, refused, stranded, first }: how many
 // places across it were walked, how many walks went through, how many were refused where another
 // walk from the same place went through, how many left the owner where no step can be taken, and
-// the first walk that went wrong. `whole` walks as the world did before strides were cut.
-export function doorStrides(interior, parts = null, whole = false) {
-  const feet = footing(interior, parts);
+// the first walk that went wrong. `whole` walks as the world did before strides were cut, and
+// `walked` is the plan the feet walk, as footing has it.
+export function doorStrides(interior, parts = null, whole = false, walked = interior.plan) {
+  const feet = footing(interior, parts, walked);
   const rows = [];
   for (const way of feet.ways) {
     for (const going of ['out', 'in']) {

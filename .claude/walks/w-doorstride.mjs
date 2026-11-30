@@ -130,30 +130,41 @@ export default async ({ page, wait }) => {
       await pace(page, GAP);
       await wait(600);
       const slow = await gapOf(page);
+      // Out and in by turns, each walk from the side the owner is on. When the walks one way run
+      // out, the first of them is walked again, uncounted, to bring the owner back for the rest.
+      const todo = { out: walks.filter((walk) => walk.going === 'out'), in: walks.filter((walk) => walk.going === 'in') };
+      const back = { out: todo.out[0], in: todo.in[0] };
       let through = 0;
       let refusedBefore = 0;
       const stopped = [];
-      for (const walk of walks) {
-        const from = walk.going === 'out' ? 'room' : 'porch';
-        const here = await rep(page);
-        if (here.where !== from) {
-          stopped.push(`${walk.going} ${walk.share} ${walk.far}: the owner is on the ${here.where}, not the ${from}`);
-          continue;
+      for (let turns = 0; (todo.out.length || todo.in.length) && turns < 3 * walks.length; turns += 1) {
+        const here = (await rep(page)).where;
+        const going = here === 'room' ? 'out' : 'in';
+        const counted = todo[going].length > 0;
+        const walk = counted ? todo[going].shift() : back[going];
+        if (!walk) {
+          stopped.push(`no walk ${going} to come back by, with ${todo.out.length + todo.in.length} walks left`);
+          break;
         }
         await put(page, walk.start);
         await wait(120);
-        const got = await hold(page, from);
+        const got = await hold(page, here);
+        await wait(120);
+        if (!counted) {
+          if (got.through) continue;
+          stopped.push(`the walk ${going} to come back by stopped, with ${todo.out.length + todo.in.length} walks left`);
+          break;
+        }
         walked += 1;
         if (walk.whole !== 'through') refusedBefore += 1;
         if (got.through) through += 1;
         else stopped.push(`${walk.going} from ${walk.far} m, ${walk.share} of the half width off the middle: stopped at ${JSON.stringify((got.feet ?? []).map((v) => +(+v).toFixed(3)))}`);
-        await wait(120);
       }
       const frames = await gapOf(page);
       await pace(page, 0);
-      const line = `${ship}: ${through} of ${walks.length} walks through the doors with frames ${frames ?? slow} ms apart (${refusedBefore} of them refused by one stride a frame)`;
-      if (stopped.length || !(frames >= 50)) fail(`${line}; ${stopped.slice(0, 4).join('; ')}${frames >= 50 ? '' : '; the frames were not held to 50 ms'}`);
-      else console.log(`REACHED  ${line}`);
+      const line = `${through} of ${walks.length} walks through the doors with frames ${frames ?? slow} ms apart (${refusedBefore} of them refused by one stride a frame)`;
+      if (stopped.length || through !== walks.length || !(frames >= 50)) fail(`${line}; ${stopped.slice(0, 4).join('; ')}${frames >= 50 ? '' : '; the frames were not held to 50 ms'}`);
+      else console.log(`REACHED  ${ship}: ${line}`);
     } catch (error) {
       fail(String(error.message).split('\n')[0]);
       await pace(page, 0).catch(() => {});

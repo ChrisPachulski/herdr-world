@@ -295,10 +295,10 @@ function walkEntry(spec, outside, hull, parts, need, say) {
 // and in through each, and a stride of any length a frame takes goes through wherever another does.
 // A floor that runs on past a doorway for less than a stride once stopped the owner at an open
 // door on a slow frame; see contract.md, "Through a doorway".
-function strides(room, built, need, say) {
+function strides(room, built, walked, need, say) {
   let rows = [];
   try {
-    rows = doorStrides(room, built);
+    rows = doorStrides(room, built, false, walked);
   } catch (error) {
     say('FAIL', `walking the doorways threw: ${error.message}`);
     return;
@@ -525,7 +525,7 @@ async function check(spec) {
         need(made.meshes >= rich && made.triangles <= limit && !made.broken, `the room is built with at least ${rich} meshes and has at most ${limit} triangles (${made.meshes} meshes, ${made.triangles} triangles)`);
         need(span(seat.eye, room.helm.at) < 3, 'the seat is at the helm');
         if (room.plan) planned(room, within, built, need, say);
-        if (room.entry === 'walk' && room.plan?.threshold && room.plan.porch) strides(room, built, need, say);
+        if (room.entry === 'walk' && room.plan?.threshold && room.plan.porch) strides(room, built, within.userData.floorplan ?? room.plan, need, say);
       } catch (error) {
         say('FAIL', `interior.build() threw: ${error.message}`);
       }
