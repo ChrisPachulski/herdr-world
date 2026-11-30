@@ -17,7 +17,7 @@ import { rep, walkTo, route, until, key, legs, board, closePanel, face, aim, fps
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'kestrel';
-const { LADDER, KICK, RAIL, PAD, SEATS, LANDING, HOLD, PORCH } = await import(path.join(process.env.LANE, 'world/ships/kestrel/plan.js'));
+const { LADDER, KICK, RAIL, PAD, SEATS, LANDING, HOLD, PORCH, COCKPIT_AREA } = await import(path.join(process.env.LANE, 'world/ships/kestrel/plan.js'));
 const KX = (KICK[0].x[0] + KICK[0].x[1]) / 2;                                  // the kick steps' middle line, x
 const FOOT = [LADDER.x, 0, LADDER.foot + 0.6];                                 // on the deck before the ladder's feet
 const ROUND = [[4.2, 0, 4.0], FOOT];                                           // from the porch round to it, ahead of the wing
@@ -25,9 +25,29 @@ const UP = [[LADDER.x, 0, LADDER.foot - 0.05], [LADDER.x, 0, (LADDER.foot + LADD
 const WALK = [[2.2, 0, LADDER.head - 0.2], [KX, 0, LADDER.head - 0.2]];       // inboard along the walkway
 const KICKS = [[KX, 0, (KICK[0].z[0] + KICK[0].z[1]) / 2], [KX, 0, (KICK[1].z[0] + KICK[1].z[1]) / 2]];
 const LEDGE = [1.0, RAIL, 2.15];                                              // on the sill landing outside the doorway
+// Going out, the walk is aimed past the landing at the upper kick step on the same line, and ends
+// where the feet cross onto the porch. The landing is 0.24 m deep and the walk reads the feet every
+// 0.3 m or so (0.275 m a frame on a slow one), so a target on the landing itself is passed between
+// two readings and the turn back to it walks in through the doorway again; and within 0.15 m of it
+// is also 3 cm inside the doorway, still in the room.
+const OUTTO = [KX, 0, LEDGE[2]];
 const SILLSTRIP = LANDING.sill;                                                // on the coaming, inside the doorway
 const CUSHION = [SEATS.x, SEATS.pan + 0.05, (SEATS.z[0] + SEATS.z[1]) / 2];  // standing on the left seat
 const HOLDAT = [0, HOLD.floor, -1.0];                                          // in the hold
+// The forward end of the aisle between the seats (the cockpit's third shape). Coming forward from
+// the hold the walk goes to this end before it turns to the seat: the strip before the seats is
+// 0.11 m deep and the aisle 0.18 m wide, so a turn made short of the strip walks into its corner
+// and stops. The end is a wall, so the feet cannot pass it and turn back down the aisle, and
+// within 0.1 m of it they stand on the strip.
+const AISLE = COCKPIT_AREA.shapes[2];
+const AISLE_END = [0, PAD, AISLE.at[1] + AISLE.half[1]];
+// Going aft from the seat, the walk comes to the aisle's line along the strip and then aims at a
+// place in the aisle a quarter metre aft of the strip, not at the hatch: the walk is read every
+// 0.3 m or so and may stop anywhere along the strip, and from 3 cm beside the aisle a heading at
+// the hatch meets the strip's edge within 10 degrees of square on, which the engine takes for a
+// wall and stops at. Aimed this near, the heading is 15 degrees off square or more from anywhere
+// on the strip, and the feet slide along the edge into the aisle.
+const AISLE_IN = [0, PAD, AISLE.at[1] + AISLE.half[1] - 0.35];
 const PORCH_AT = [PORCH.stand[0], 0, PORCH.stand[2]];                          // where the porch stands, off the +x bow
 // Whether the session window (#panel) is up over the view.
 const windowUp = (page) => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
@@ -41,7 +61,19 @@ async function unshut(page) {
   if (moving.timedOut) await key(page, 'KeyF');
   return until(page, (r) => r.ajar >= 0.99, 30000);
 }
-const DOWN = [KICKS[1], KICKS[0], [KX, 0, LADDER.head - 0.2], [LADDER.x, 0, LADDER.head - 0.15], [LADDER.x, 0, (LADDER.foot + LADDER.head) / 2], [LADDER.x, 0, LADDER.foot + 0.05], FOOT];
+// The way down. The landing is two steps over the lower kick step and the upper kick step two over
+// the walkway, so each must be left by the next one down, and a walk that has passed a waypoint
+// turns back at it for a frame (0.275 m on a slow one, most of a kick step). So the upper step is
+// walked onto at its outboard edge, where the feet cannot pass (no floor beyond it) and 0.15 m
+// about it is all on that step; and from there the walk goes straight aft over the lower step to
+// a place on the walkway more than a frame's stride clear of the steps.
+const ONKICK = [KICK[1].x[1], 0, (KICK[1].z[0] + KICK[1].z[1]) / 2];
+const OFFKICK = [KICK[1].x[1] - 0.07, 0, KICK[0].z[0] - 0.44];
+const RUNGS = [[LADDER.x, 0, LADDER.head - 0.15], [LADDER.x, 0, (LADDER.foot + LADDER.head) / 2], [LADDER.x, 0, LADDER.foot + 0.05], FOOT];
+async function descend(page, label) {
+  const kick = await walkTo(page, ONKICK, { label: `${label} kick`, tol: 0.15 });
+  return kick.ok ? route(page, [OFFKICK, ...RUNGS], { label, tol: 0.3 }) : kick;
+}
 
 // A Kestrel berthed in this page, unless some bridge berths one already (walk-with-berth.mjs):
 // the page is loaded again with the berth in place. Gives the berthed ship's key. p-kestrel.mjs
@@ -236,8 +268,8 @@ export default async ({ page, wait, shot, press, point }) => {
   await shot('kestrel-0-aboard');
   const opened = await unshut(page);
   await leg(`the canopy swings over and the ladder comes down, from inside (${opened.ajar})`, { ok: opened.ajar >= 0.99 });
-  await leg('out onto the sill landing', await walkTo(page, LEDGE, { label: 'first out', where: 'porch', tol: 0.15 }), 'porch');
-  await leg('down the kick steps, the walkway and the ladder to its foot', await route(page, DOWN, { label: 'first down', tol: 0.3 }), 'porch');
+  await leg('out onto the sill landing', await walkTo(page, OUTTO, { label: 'first out', where: 'porch', tol: 0.15 }), 'porch');
+  await leg('down the kick steps, the walkway and the ladder to its foot', await descend(page, 'first down'), 'porch');
   // On the deck at the ladder's foot, facing it: F stows the ladder and lowers the canopy.
   await face(page, [LADDER.x, 1.2, LADDER.head], null);
   await wait(600);
@@ -335,12 +367,15 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('stood up from the seat', { ok: !stood.sitting }, 'cockpit');
 
   // Back through the hatch into the hold and out again.
-  await leg('aft along the aisle through the hatch into the hold', await route(page, [[0, PAD, 2.25], [0, PAD, 1.5], [0, HOLD.floor, 0.9], HOLDAT], { label: 'hold', tol: 0.04 }), 'hold');
+  await leg('aft along the aisle through the hatch into the hold', await route(page, [[0, PAD, 2.25], AISLE_IN, [0, PAD, 1.5], [0, HOLD.floor, 0.9], HOLDAT], { label: 'hold', tol: 0.04 }), 'hold');
   await face(page, [0, 2.4, -4.0], null);
   await wait(600);
   await shot('kestrel-10-hold');
   await fps(page, 'Kestrel: in the hold');
-  await leg('forward again to the seats', await route(page, [[0, HOLD.floor, 0.9], [0, PAD, 1.6], [0, PAD, 2.25], LANDING.left], { label: 'fore', tol: 0.15 }), 'cockpit');
+  let fore = await route(page, [[0, HOLD.floor, 0.9], [0, PAD, 1.6]], { label: 'fore', tol: 0.15 });
+  if (fore.ok) fore = await walkTo(page, AISLE_END, { label: 'fore end', tol: 0.1 });
+  if (fore.ok) fore = await walkTo(page, LANDING.left, { label: 'fore seat', tol: 0.15 });
+  await leg('forward again to the seats', fore, 'cockpit');
 
   // Out over the rail onto the coaming, out through the canopy's side, down the way up.
   await reach('kestrel-climb-out', 'kestrel-climb-out');
@@ -348,8 +383,8 @@ export default async ({ page, wait, shot, press, point }) => {
   // The canopy stays shut in flight and is shut on landing: facing out of the doorway opens it.
   const reopened = await unshut(page);
   await leg(`the canopy swings over and the ladder comes down again, from the coaming (${reopened.ajar})`, { ok: reopened.ajar >= 0.99 });
-  await leg('out onto the sill landing', await walkTo(page, LEDGE, { label: 'out', where: 'porch', tol: 0.15 }), 'porch');
-  await leg('down the kick steps, the walkway and the ladder', await route(page, DOWN, { label: 'down', tol: 0.3 }), 'porch');
+  await leg('out onto the sill landing', await walkTo(page, OUTTO, { label: 'out', where: 'porch', tol: 0.15 }), 'porch');
+  await leg('down the kick steps, the walkway and the ladder', await descend(page, 'down'), 'porch');
   const last = await rep(page);
   await leg(`on the deck (${last.feet?.[1]})`, { ok: Math.abs(last.feet?.[1] ?? 1) < 0.05 });
   console.log('final', JSON.stringify(last));
