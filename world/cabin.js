@@ -88,6 +88,21 @@ export function helmCall({ open, there, held, age = 0 }) {
   return 'go';
 }
 
+// The doorway's box in a room, which shows what lies outside from inside (world/portal.js): the
+// opening itself, half a metre deep past the doorway's face. A plan whose way out is not an
+// upright opening in a wall gives the box that fills the real one as `threshold.mouth`
+// ({ wide, high, deep }, in the hull's metres: the Mule's hatch at the head of its stair), so
+// the picture never stands over the room's own walls past the doorway. `map` is the plan's
+// hullMap; `picture` the ship's docked picture, if it keeps one.
+export function roomDoorway(threshold, map, picture = null) {
+  const mouth = threshold.mouth ?? null;
+  const into = (threshold.out ?? 0) + map.turn;
+  const portal = createPortal((mouth?.wide ?? threshold.half * 2) * map.scale, (mouth?.high ?? threshold.high) * map.scale, mouth ? { deep: mouth.deep * map.scale } : null, picture);
+  portal.mesh.position.set(threshold.room[0] + 0.04 * Math.sin(into), threshold.room[1], threshold.room[2] + 0.04 * Math.cos(into));
+  portal.mesh.rotation.y = into + Math.PI;
+  return portal;
+}
+
 // Where the owner is put to work a ship with a room: the helm's seat, the one it is flown from,
 // and the spot beside it, facing it; or, for a ship flown from anywhere in its room (the TARDIS),
 // no seat and where its first room starts, by the console. N and H aboard go there.
@@ -1178,11 +1193,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
             cabin.add(ship.sidePortal.mesh);
           }
           if (!room.portal) {
-            const into = outRoom();
             const picture = ship.spec.interior.flight?.dockedPicture;
-            room.portal = createPortal(threshold.half * 2 * map.scale, threshold.high * map.scale, null, picture);
-            room.portal.mesh.position.set(threshold.room[0] + 0.04 * Math.sin(into), threshold.room[1], threshold.room[2] + 0.04 * Math.cos(into));
-            room.portal.mesh.rotation.y = into + Math.PI;
+            room.portal = roomDoorway(threshold, map, picture);
             const portalZone = room.zones.get(picture?.portalZone);
             (portalZone ?? room.scene).add(room.portal.mesh);
           }
