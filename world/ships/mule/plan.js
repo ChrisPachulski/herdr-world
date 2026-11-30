@@ -200,7 +200,10 @@ export const TIMING = {
 
 // The doorway: across the stair at the forward edge of its top tread, where the feet step from
 // the treads into the room, facing out down the stair. `hollow` is the landing behind it, inside
-// the cab's shell. The top tread is the room's; the treads below it are the porch's.
+// the cab's shell. The top tread is the room's; the treads below it are the porch's. `mouth` is
+// what shows the hangar from the room: the hatch itself, from the top tread forward between the
+// shaft's walls and no higher than the tread, so the shaft above it, built in the room as on the
+// hull, is seen from the landing as the room's own and not as the hull's through the doorway.
 export const THRESHOLD = {
   ship: [0, 9 * STAIR.rise, STAIR.hinge[2] + STAIR.going],
   room: [0, 9 * STAIR.rise, STAIR.hinge[2] + STAIR.going],
@@ -210,6 +213,7 @@ export const THRESHOLD = {
   half: 0.45,
   high: 2.1,
   hollow: { wide: 1.1, high: 2.25, deep: 0.75 },
+  mouth: { wide: 2 * HATCH.half + 0.04, high: 0.01, deep: HATCH.z1 - STAIR.hinge[2] - STAIR.going },
 };
 
 ///////////////

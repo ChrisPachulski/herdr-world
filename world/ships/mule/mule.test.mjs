@@ -4,7 +4,8 @@
 //   node --test world/ships/mule/mule.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { standAt, walkStep } from '../../floorplan.js';
+import { standAt, walkStep, hullMap } from '../../floorplan.js';
+import { roomDoorway } from '../../cabin.js';
 import { missedJoins } from '../testkit.mjs';
 import { THREE } from '../../../storyboard/rig.js';
 import { kit } from '../../../storyboard/shipkit.js';
@@ -55,6 +56,47 @@ test("the Mule's stair is walked on only once it is down, and each riser is a st
   assert.ok(STAIR.rise <= plan.climb, 'each riser is a step');
   assert.equal(stairY(THRESHOLD.ship[2] - 0.05), THRESHOLD.ship[1], 'the top tread is the doorway sill');
   assert.ok(FLOOR.cab - THRESHOLD.room[1] <= plan.climb, 'from the top tread up onto the landing is a step');
+});
+
+// The shaft over the hatch is built in the room as on the hull, and the doorway stands across the
+// stair inside it. The doorway's picture shows the hull's shaft, lit as the hull is, so wherever its
+// box stood over the room's shaft a grey sheet hung across the shaft's mouth.
+test("from the landing and the crew room the doorway's picture fills the hatch and stands over none of the shaft", () => {
+  const portal = roomDoorway(THRESHOLD, hullMap(plan));
+  portal.mesh.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  const meets = (eye, to) => {
+    const way = new THREE.Vector3(...to).sub(new THREE.Vector3(...eye));
+    ray.set(new THREE.Vector3(...eye), way.clone().normalize());
+    ray.far = way.length();
+    return ray.intersectObject(portal.mesh).length > 0;
+  };
+  const EYE = 1.7;
+  const eyes = { landing: [0, FLOOR.cab + EYE, 8.75], 'crew room': [-0.2, FLOOR.crew + EYE, 7.0] };
+  for (const [where, eye] of Object.entries(eyes)) {
+    // Down through the hatch to the opening in the belly: every line of sight that clears the
+    // landing's edge meets the box, so the stair and the deck under it are in the picture.
+    let down = 0;
+    for (const x of [-0.4, 0, 0.4]) {
+      for (const z of [9.5, 9.8, 10.1, 10.4]) {
+        const to = [x, CAB.belly, z];
+        // Not those the landing's edge and the top tread stand in the way of.
+        const k = (eye[1] - FLOOR.cab) / (eye[1] - to[1]);
+        if (eye[2] + k * (to[2] - eye[2]) < HATCH.z0 + 0.3) continue;
+        down += 1;
+        assert.ok(meets(eye, to), `from the ${where}, the hatch at x ${x}, z ${z} is not in the doorway's picture`);
+      }
+    }
+    assert.ok(down >= 3, `from the ${where} ${down} lines of sight go down the hatch`);
+    // The shaft above the landing's floor, its forward wall and its side walls: the room's own.
+    for (const y of [FLOOR.cab + 0.1, FLOOR.cab + 0.9, FLOOR.cab + 1.7]) {
+      for (const x of [-0.4, 0, 0.4]) assert.ok(!meets(eye, [x, y, HATCH.z1 - 0.01]), `from the ${where}, the doorway's box stands over the shaft's forward wall at x ${x}, y ${y.toFixed(2)}`);
+      for (const side of [-1, 1]) {
+        for (const z of [9.5, 9.9, 10.3]) assert.ok(!meets(eye, [side * (HATCH.half - 0.01), y, z]), `from the ${where}, the doorway's box stands over the shaft's side wall at z ${z}, y ${y.toFixed(2)}`);
+      }
+    }
+  }
+  portal.dispose();
 });
 
 test("the Mule's stair is climbed on the porch from the deck right across the sill, a step at a time", () => {
