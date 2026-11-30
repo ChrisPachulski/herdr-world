@@ -17,7 +17,7 @@ import { rep, walkTo, route, until, key, legs, board, closePanel, face, aim, fps
 import { berth } from './walk-with-berth.mjs';
 
 const SHIP = 'kestrel';
-const { LADDER, KICK, RAIL, PAD, SEATS, LANDING, HOLD, PORCH } = await import(path.join(process.env.LANE, 'world/ships/kestrel/plan.js'));
+const { LADDER, KICK, RAIL, PAD, SEATS, LANDING, HOLD, PORCH, COCKPIT_AREA } = await import(path.join(process.env.LANE, 'world/ships/kestrel/plan.js'));
 const KX = (KICK[0].x[0] + KICK[0].x[1]) / 2;                                  // the kick steps' middle line, x
 const FOOT = [LADDER.x, 0, LADDER.foot + 0.6];                                 // on the deck before the ladder's feet
 const ROUND = [[4.2, 0, 4.0], FOOT];                                           // from the porch round to it, ahead of the wing
@@ -34,6 +34,13 @@ const OUTTO = [KX, 0, LEDGE[2]];
 const SILLSTRIP = LANDING.sill;                                                // on the coaming, inside the doorway
 const CUSHION = [SEATS.x, SEATS.pan + 0.05, (SEATS.z[0] + SEATS.z[1]) / 2];  // standing on the left seat
 const HOLDAT = [0, HOLD.floor, -1.0];                                          // in the hold
+// The forward end of the aisle between the seats (the cockpit's third shape). Coming forward from
+// the hold the walk goes to this end before it turns to the seat: the strip before the seats is
+// 0.11 m deep and the aisle 0.18 m wide, so a turn made short of the strip walks into its corner
+// and stops. The end is a wall, so the feet cannot pass it and turn back down the aisle, and
+// within 0.1 m of it they stand on the strip.
+const AISLE = COCKPIT_AREA.shapes[2];
+const AISLE_END = [0, PAD, AISLE.at[1] + AISLE.half[1]];
 const PORCH_AT = [PORCH.stand[0], 0, PORCH.stand[2]];                          // where the porch stands, off the +x bow
 // Whether the session window (#panel) is up over the view.
 const windowUp = (page) => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
@@ -358,7 +365,10 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(600);
   await shot('kestrel-10-hold');
   await fps(page, 'Kestrel: in the hold');
-  await leg('forward again to the seats', await route(page, [[0, HOLD.floor, 0.9], [0, PAD, 1.6], [0, PAD, 2.25], LANDING.left], { label: 'fore', tol: 0.15 }), 'cockpit');
+  let fore = await route(page, [[0, HOLD.floor, 0.9], [0, PAD, 1.6]], { label: 'fore', tol: 0.15 });
+  if (fore.ok) fore = await walkTo(page, AISLE_END, { label: 'fore end', tol: 0.1 });
+  if (fore.ok) fore = await walkTo(page, LANDING.left, { label: 'fore seat', tol: 0.15 });
+  await leg('forward again to the seats', fore, 'cockpit');
 
   // Out over the rail onto the coaming, out through the canopy's side, down the way up.
   await reach('kestrel-climb-out', 'kestrel-climb-out');
