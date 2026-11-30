@@ -34,7 +34,7 @@
 // works that system out from the space's seed and cosmos.js draws it.
 import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
-import { createCabin, helmKey, helmCall } from './cabin.js';
+import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from './cabin.js';
 import { systemOf, seedOf } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
@@ -108,6 +108,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   let listing = false;                              // the room's list of sessions is on show, by the monitor
   let helmBound = false;                            // boarded from the deck with H: on arrival, to work at once
   let helmAsked = null;                             // when N or H was pressed at a moment that only put the helm off, by the page's clock; null when none waits
+  let closing = null;                               // a take-off asked for with the doors still open: { id, at }, the space and when, by the page's clock; null when none waits
   let lens = 62;                                    // the camera's field of view before the vortex took it
   let watch = null;                                 // where the ship is watched from outside: berth, hangar, jump or orbit
   let cutAt = -1;                                   // when the view last cut between the room and outside, by the page's clock; -1 once it is up
@@ -184,12 +185,14 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       toast('');
       // Walked or stepped off the porch: carry on from there. Out of a room or a seat: stand
       // outside the doors, facing back the way they came (the walker has stood where F was
-      // pressed all the while), or out from the doors when that was right here.
+      // pressed all the while), or out from the doors when that was right here; a porch that
+      // says what to face from where it sets them down (`fixed`, cabin.js exitPose) has its way.
+      closing = null;
       if (how === 'walked') {
         walker.take(camera);
       } else if (out) {
         const came = walker.position.clone().setY(out.look.y);
-        walker.go(out.stand, Math.hypot(came.x - out.stand.x, came.z - out.stand.z) > 3 ? came : out.look, 0);
+        walker.go(out.stand, !out.fixed && Math.hypot(came.x - out.stand.x, came.z - out.stand.z) > 3 ? came : out.look, 0);
       }
       walker.update(0);                             // the deck's view from this frame, not the room's
     },
@@ -621,6 +624,17 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     helmAsked = null;
     if (call === 'go') cabin.toHelm(() => helmed() || atWork());
   }
+  // Each frame while a take-off waits on the doors: go once they are shut, and let it lapse if
+  // the owner has got up from the helm or the ship is no longer on its berth to leave.
+  function settleDeparture() {
+    const { id, at } = closing;
+    if (mode !== 'aboard' || !cabin.seated() || (helmed() && !cabin.sitting()?.helm)) {
+      closing = null;
+      return;
+    }
+    depart(id);
+    if (closing && performance.now() - at > (CLOSING + 1) * 1000) closing = null;   // its space went meanwhile: nothing left to take off for
+  }
   function atWork() {
     list(true);
     const key = latestKey();
@@ -635,6 +649,14 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // Flown from inside: the owner stays in the room, which takes off round them. The box
       // fades from its berth once the view is out there to watch it go.
       if (cabin.where() !== 'room' || sorties.track(shipKey)?.state !== 'docked') return;
+      // A ship that flies off its berth shuts what stands open first, and leaves once it is shut:
+      // the canopy down and the ladder in, the ramp up (settleDeparture).
+      if (windowed() && departCall({ shut: cabin.shut(), age: closing?.id === id ? (performance.now() - closing.at) / 1000 : 0 }) === 'wait') {
+        if (closing?.id !== id) closing = { id, at: performance.now() };
+        cabin.doors(false);
+        return;
+      }
+      closing = null;
     } else {
       cabin.stow();
       if (!sorties.launch(shipKey, found.workspace.label)) {
@@ -1598,8 +1620,10 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (helmAsked !== null) settleHelm();
       cutFrame();                                   // a cut's black lifts whatever the ship is doing now
       // The list shown by a room's monitor goes when the owner walks away from it.
+      // And when they step out onto the porch, however near the hull's monitor that is.
       const monitor = specOf()?.interior?.monitor ?? { at: [0, 0, 0], reach: 6 };
-      if (mode === 'aboard' && listing && inside() && Math.hypot((drive.feet?.x ?? 0) - monitor.at[0], (drive.feet?.z ?? 0) - monitor.at[2]) > monitor.reach && cabin.where() === 'room') list(false);
+      if (mode === 'aboard' && listing && inside() && cabin.where() && !listKept({ where: cabin.where(), feet: drive.feet, monitor })) list(false);
+      if (closing) settleDeparture();
       rushed();
       if (mode === 'base' || mode === 'aboard') return;
       if (cosmos && ship?.craft && drive.outside === 'orbit') {

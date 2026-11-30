@@ -226,6 +226,7 @@ function walkEntry(spec, outside, hull, parts, need, say) {
   const box = outside.bounds;
   if (!beamed) {
     need(finite(threshold.ship) && finite(threshold.room) && threshold.half > 0.4 && threshold.high > 1.9, 'the threshold gives the doorway outside and in as [x, y, z], half its width and its height');
+    need(threshold.walk === undefined || (threshold.walk > 0.25 && threshold.walk <= threshold.half), 'the part of the doorway that is walked through (threshold.walk) is no wider than the doorway and wide enough to walk');
     need(typeof room.doors === 'function', 'interior gives doors(ajar, parts, room) to swing the doors');
     if (finite(threshold.ship)) need(box.clone().expandByScalar(0.6).containsPoint(new THREE.Vector3(...threshold.ship)), `the doorway outside is on or in the hull (it is at ${threshold.ship.map((v) => v.toFixed(2)).join(', ')})`);
   } else {

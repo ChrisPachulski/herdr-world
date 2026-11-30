@@ -9,15 +9,18 @@
 // patches flashing back for an instant: the polished dark grey, the dark radome and probe, the
 // long low canopy over two seats side by side, the red serial 0889. The canopy swings up on its
 // rear hinge and the boarding ladder folds out of the port flank, a step appearing; the owner
-// climbs onto the rail, steps down onto the cushions and sits in the right seat, the pilot's,
-// with the stick; the left is Diana's. Seated, the outline fades again and the owner sits in
-// mid-air, the two seats, the column between them, the panel and its hoods plainly there and
-// nothing round them, the hangar floor straight through the floor. The switch on the centre
-// console, INVISIBLE ON as it stands, makes the whole jet appear, coming back solid out of
-// glinting mottled patches; thrown again, it breaks up and is gone. Taking off, a jet made solid
-// vanishes anyway on the roll, as Diana's does, and comes back solid only as it settles on its
-// berth. It is flown from inside: the take-off roll, the city and the fireworks, the climb
-// through the cloud and the stars above it are seen through the canopy (interior.flight).
+// climbs onto the rail, steps down onto the cushions and sits in the right seat, the pilot's, with
+// the stick; the left is Diana's. F, a click or B on it from the deck is a short dip to dark and
+// the owner sits in the pilot's seat with the canopy shut over them (interior.boardingArea):
+// standing on the rail, just inside the doorway, would put the head through the shut canopy.
+// Seated, the outline fades again and the owner sits in mid-air, the two seats, the column between
+// them, the panel and its hoods plainly there and nothing round them, the hangar floor straight
+// through the floor. The switch on the centre console, INVISIBLE ON as it stands, makes the whole
+// jet appear, coming back solid out of glinting mottled patches; thrown again, it breaks up and is
+// gone. Taking off, a jet made solid vanishes anyway on the roll, as Diana's does, and comes back
+// solid only as it settles on its berth. It is flown from inside: the take-off roll, the city and
+// the fireworks, the climb through the cloud and the stars above it are seen through the canopy
+// (interior.flight).
 //
 // This file puts together the hull and the cockpit from the files in invisiblejet/ beside it;
 // plan.js there is the floor plan every part is placed by, in the hull's own coordinates.
@@ -170,6 +173,8 @@ export default {
       doors(ajar, parts);
       for (const [name, piece] of PIECES) piece.doors?.(ajar, room?.[name], parts);
     },
+    // Boarded straight into the pilot's seat, the canopy shut: standing on the rail would put the head through it.
+    boardingArea: () => 'helm',
     helm: { at: HELM.eye },
     door: { at: [THRESHOLD.room[0], SILL, THRESHOLD.room[2]] },
     keepHull: true,

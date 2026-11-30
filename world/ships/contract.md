@@ -345,7 +345,7 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   }],
   doorways: [{ id, between: [a, b], at: [x, y, z], span: [wide, tall], facing, seen(from, to) }],
   links: [{ at: [x, y, z], reach, to: [x, y, z] }],
-  threshold: { ship, room, half, high, out, turn, scale, hollow, storey, far, near, swing },  // walked into
+  threshold: { ship, room, half, high, walk, out, turn, scale, hollow, storey, far, near, swing },  // walked into
   hull: { ship, room, turn, scale },                                                          // beamed into
   pads: { hangar: { at, r, facing }, room: { at, r, facing } },                               // beamed into
   porch: { stand, look, floor(x, z, open), body: { half }, blocks, via, away, hint },
@@ -384,6 +384,10 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   `threshold.room` the same point in the room. `out` is the bearing the doorway faces out
   of the hull (atan2(x, z): 0 toward +z, the TARDIS's doors; the Falcon's faces down its
   ramp). `half` and `high` are the opening's half width and height in the hull's metres.
+  `walk`, where the floor outside is narrower than the opening over it, is half the width of
+  the part the feet go through, about the same middle (the Wasp's 0.60 m ladder under the
+  0.84 m open side of its canopy); past it the doorway's plane is nothing to the feet, which
+  keep to the floor they are on. Left out, the whole opening is walked through.
   `hollow: { wide, high, deep, rise }` is the space behind the doorway that shows the room from
   outside, when the hull is not a box the doorway is cut in the front of. An optional
   `rise` lifts the back of the hollow's floor to follow a ramp. `mouth: { wide, high, deep }`
@@ -441,7 +445,11 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
   feet go round as a box; a hull they walk under gives `blocks` instead (circles and rects,
   such as the landing legs). `via` is no longer used (it led the walk up), as points
   in the hull. `exit` is where Esc sets the owner down on the deck,
-  if not `stand`. `hint` is no longer shown: boarding says nothing.
+  if not `stand`. From either they face back the way they came, or out from the doors when
+  that was right there; `exitLook`, a point of the hull, is what they face instead from a spot
+  with no doors to look out from (the Tug's, off its bow; the Twinhull's, astern), whichever
+  way they came. The spot may be inside the hull's own box (it is on nearly every ship): the
+  ship is offered for F there when the dot is on its hull (world/facing.js). `hint` is no longer shown: boarding says nothing.
 - `pads` (beamed into): the pad on the hangar deck, in the hull's coordinates, with `at`
   on the porch's floor; and the pad in the room, on a floor of the plan. `r` is how near
   its middle the feet must be to stand on it; `facing` is which way the owner looks when
@@ -466,7 +474,10 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
 - `tip(parts)`, when given, is shown in place of `label` and says what the control holds now
   (the TV's programme, how many sprigs are left); `parts` is what `build` returned.
 - `act` is what it does besides moving: `'depart'` takes off (asking which space when
-  several are berthed), `'home'` flies home, `'sessions'` shows the list of sessions,
+  several are berthed; a ship flown from its room first shuts whatever stands open with its
+  doors, the canopy, the ramp and the ladder, and leaves its berth once they are shut, waiting
+  12 s at most), `'home'` flies home, `'sessions'` shows the list of sessions (up while the owner is in the room within
+  `monitor.reach` of `monitor.at`, and put away on the porch),
   `'reply'` opens the reply box of the open or latest session (nothing is sent until the
   owner sends it), `'scanner'` looks outside in orbit, `'doors'` opens or shuts them,
   `'beam'` beams the owner from the pad in the room back to the hangar, `'sit'` sits them
@@ -475,7 +486,8 @@ own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built
 - `seat: { eye, look, helm, stand, open }` (act `'sit'`): the eye and what it looks at, in the
   room; the owner looks round from there as from any seat, and Esc or working the seat
   again stands them up, at `stand` if given or where they stood. `open: true` is a seat under
-  a canopy: standing up opens the doors on the berth, and is refused in flight and in orbit.
+  a canopy: standing up opens the doors on the berth, and is refused in flight and in orbit;
+  sitting down in it shuts them over the owner.
   `helm: true` makes it the seat the ship is flown from: sitting there shows the seat's card (the spaces and their
   sessions, Take off, New session here, or New space for a ship with none), and a ship with
   such a seat takes off with T only from it.
@@ -496,7 +508,12 @@ Boarding never stops outside: F on the ship is a 0.2 s dip to dark and the owner
 inside, at the first area's `spawn` when that is within 4 m of the doors, else a step in from
 the sill, else at the spawn nearest the doors, each only where there is floor with the doors
 shut; failing all of those, at the first area's spawn (`boardingSpot` in floorplan.js). So
-put that spawn just inside, facing in, on a floor.
+put that spawn just inside, facing in, on a floor. A ship where standing just inside would put
+the head through something shut over it, as a canopy is, gives `interior.boardingArea(at)`:
+called with where the owner stood outside, in the hull's coordinates, it returns `'helm'` to
+seat them in the helm seat with the doors shut, or an area's id to stand them at its spawn
+(the Wasp, the Halo, the Lancer and the Invisible Jet board into the helm; world/canopy.test.mjs
+holds every canopy ship to it).
 Nothing may wait, prompt or ask on the way in, and one Esc gets out. From the porch (reached
 by walking out, or `?drop=<ship>:porch`), F, a click or walking up to the doors opens
 them, and the room is drawn live through the doorway (world/portal.js); the owner walks

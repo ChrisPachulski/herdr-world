@@ -324,6 +324,7 @@ export const PORCH = {
   hint: false,      // nothing said: the stair coming down before them says it
   opensOnly: true,  // F here only lowers the stair, never raises one coming down (the bay lever raises it)
   exit: EXIT,                                       // where Esc sets the owner down on the deck, astern (cabin.js exitPose)
+  exitLook: [0, EYE + 0.9, SILL[2]],                // and what they face from there, whichever way they came: up the tunnel, the stair's head
 };
 
 ///////////////

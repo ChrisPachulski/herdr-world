@@ -1,15 +1,17 @@
-// The Lancer, walked with held keys. Boarding sets the owner down just inside, on the port sill
-// with the canopy shut (as it does on every walk-in ship), so first out the way in: the canopy
-// opened from the sill, out over the doorway onto the step plate, down the ladder to its foot,
-// where F folds the ladder away and lowers the canopy, and back to the porch abeam the port side.
-// From there to the ladder's foot, the canopy opened, up the ladder onto the step plate and the
-// port sill, down into the seat by the grab handle on the windscreen arch (pointed at on the sill),
-// the seat taken (pointed at), and from the seat the right screen, the radar and the comm; the
-// throttle to take off (the lift watched from the hangar), the run to the system, orbit, the recall
-// switch home (each pointed at from the seat), stand up, out onto the sill by the sill handle
-// (pointed at from the seat pad), over the doorway, down the ladder and off onto the deck. The
-// berth is this page's own when no bridge berths a Lancer: run.mjs makes it with BERTH=lancer, or
-// this walk does without it.
+// The Lancer, walked with held keys. Boarding seats the owner at the helm with the canopy shut over
+// them (interior.boardingArea in lancer.js), the eye under the glass, so first out the way in: Esc
+// stands them up on the seat pad and the canopy swings up and the ladder runs down, out onto the
+// port sill by the sill handle (pointed at), over the doorway onto the step plate, down the ladder
+// to its foot, where F folds the ladder away and lowers the canopy, and back to the porch abeam the
+// port side. From there to the ladder's foot, the canopy opened, up the ladder onto the step plate
+// and the port sill, down into the seat by the grab handle on the windscreen arch (pointed at on the
+// sill), the seat taken (pointed at), the canopy coming down as they sit, and from the seat the
+// right screen, the radar, the comm and the canopy handle (opened and shut again); the throttle to
+// take off (the lift watched from the hangar), the run to the system, orbit, the recall switch home
+// (each pointed at from the seat), stand up, out onto the sill by the sill handle (pointed at from
+// the seat pad), over the doorway, down the ladder and off onto the deck. The berth is this page's
+// own when no bridge berths a Lancer: run.mjs makes it with BERTH=lancer, or this walk does without
+// it.
 //
 //   BERTH=lancer PORT=<port> UNCAP=1 node run.mjs "" w-lancer.mjs <outdir>
 //
@@ -23,13 +25,23 @@ import { pair } from './pairkit.mjs';
 import { fileURLToPath } from 'node:url';
 
 const SHIP = 'lancer';
-const { SILL, LADDER, THRESHOLD, LANDING, PORCH } = await import(path.join(process.env.LANE, 'world/ships/lancer/plan.js'));
+const { SILL, LADDER, THRESHOLD, LANDING, PORCH, CANOPY, glassHalf } = await import(path.join(process.env.LANE, 'world/ships/lancer/plan.js'));
 const MID = LADDER.mid;                                             // the ladder's middle line, z
 const FOOT = [LADDER.foot + 0.4, 0, MID];                           // on the deck at the ladder's foot
 const UP = [[LADDER.foot - 0.1, 0, MID], [(LADDER.foot + LADDER.head) / 2, 0, MID], [LADDER.head + 0.3, 0, MID]];
 const PLATE = [THRESHOLD.room[0], SILL, MID];                       // on the step plate at the doorway
 const DOWN = [[LADDER.head + 0.1, 0, MID], [(LADDER.foot + LADDER.head) / 2, 0, MID], [LADDER.foot + 0.3, 0, MID], FOOT];
 const OFF = [PORCH.stand[0], 0, MID];
+const HEAD = 0.12;                                                  // the top of the head over the eye
+// The shut canopy's crown at z along it, between its rows (0 outside it).
+const crownAt = (z) => {
+  for (let i = 0; i < CANOPY.length - 1; i += 1) {
+    const [z0, , c0] = CANOPY[i];
+    const [z1, , c1] = CANOPY[i + 1];
+    if (z >= z0 && z <= z1) return c0 + ((c1 - c0) * (z - z0)) / (z1 - z0);
+  }
+  return 0;
+};
 // Whether the session window (#panel) is up over the view.
 const windowUp = (page) => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
 // From inside, facing out of the doorway: walking up to the doors facing them opens them by
@@ -201,18 +213,30 @@ export default async ({ page, wait, shot, press, point }) => {
   };
 
   if (process.env.BERTH !== SHIP) console.log('berthed in this page', JSON.stringify(await docked(page)));
-  // A boarding puts the owner aboard on the port sill, the canopy shut behind them (cabin.js
-  // stepAboard). The walk in starts from the porch, so first out the way in: the canopy opened from
-  // the sill, over the doorway and down the ladder, folded away at its foot, and off to the porch.
+  // A boarding seats the owner at the helm, the canopy shut over them (interior.boardingArea). The
+  // walk in starts from the porch, so first out the way in: up out of the seat, the canopy swinging
+  // up, out onto the sill, over the doorway and down the ladder, folded away at its foot, and off to
+  // the porch. The seat's latest session's window comes up over the view (voyage.js onSit): it is
+  // waited for and put away with Esc before anything else.
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
-  // Out the way in first.
-  const aboard = await rep(page);
-  await leg(`aboard on the port sill (ajar ${aboard.ajar})`, { ok: aboard.where === 'room' }, 'sill');
-  await face(page, [FOOT[0], 1.6, MID], null);
+  const onSeat = await until(page, (r) => r.sitting === 'lancer-seat', 15000);
+  console.log('helm window put away:', JSON.stringify(await windowAway()));
   await wait(800);
+  const aboard = await rep(page);
+  // The eye in the hull's own coordinates (the room's are the same), against the shut canopy over
+  // the tub: under its crown by a head, inside its rails, between its arches.
+  const eye = await page.evaluate(() => { const { camera } = window.herdrWorld; camera.updateMatrixWorld(); const v = camera.getWorldPosition(camera.position.clone()); return [v.x, v.y, v.z]; });
+  const crown = crownAt(eye[2]);
+  const under = eye[1] > SILL && eye[1] < crown - HEAD && Math.abs(eye[0]) < glassHalf(eye[2]);
+  console.log('aboard', JSON.stringify({ seated: !onSeat.timedOut, eye, crown, ajar: aboard.ajar }));
+  await leg(`aboard in the helm seat, the eye under the shut canopy (sitting ${aboard.sitting}, eye at ${eye[1].toFixed(2)} under the crown at ${crown.toFixed(2)}, ajar ${aboard.ajar})`, { ok: aboard.sitting === 'lancer-seat' && aboard.where === 'room' && aboard.ajar <= 0.01 && under }, 'seat');
   await shot('lancer-0-aboard');
-  const opened = await unshut(page);
-  await leg(`the canopy swings up and the ladder runs down, from the sill (${opened.ajar})`, { ok: opened.ajar >= 0.99 });
+  // Esc stands the owner up on the seat pad; getting up swings the canopy up and runs the ladder down.
+  const up0 = await rise();
+  const opened = await until(page, (r) => r.ajar >= 0.99, 30000);
+  await leg(`stood up from the seat, the canopy swung up and the ladder run down (${opened.ajar})`, { ok: !up0.sitting && opened.ajar >= 0.99 }, 'seat');
+  await reach('lancer-climb-out', 'lancer-rail-handle');
+  await climb('out onto the sill by the sill handle', 'sill');
   await leg('out over the doorway onto the step plate', await walkTo(page, [LADDER.head + 0.1, SILL, MID], { label: 'first out', where: 'porch', tol: 0.15 }), 'porch');
   await leg('down the ladder to its foot', await route(page, DOWN, { label: 'first down', tol: 0.3 }), 'porch');
   // On the deck at the ladder's foot, facing the cockpit: F folds the ladder away and lowers the canopy.
@@ -275,9 +299,9 @@ export default async ({ page, wait, shot, press, point }) => {
   const ses = await page.evaluate(() => { const d = window.herdrWorld.voyage.drive(); return { empty: d.empty, sessions: (d.sessions ?? []).length }; });
   console.log('sessions on board', JSON.stringify(ses));
   await closePanel(page);
-  await wait(900);
-  await shot('lancer-4-seat');
-  await fps(page, 'Lancer: seated, canopy open');
+  // Sitting in a seat under a canopy shuts it, as getting up opens it.
+  const down = await until(page, (r) => r.ajar <= 0.01, 15000);
+  await leg(`the canopy comes down as she sits (ajar ${down.ajar})`, { ok: down.ajar <= 0.01 });
 
   // From the seat: each screen and the comm pointed at where it is drawn.
   await reach('lancer-status', 'lancer-status', { stand: false });
@@ -292,8 +316,16 @@ export default async ({ page, wait, shot, press, point }) => {
   const back = await reseat();
   await leg(`in the seat after the screens and the comm (${back.sitting}, ${back.vmode})`, { ok: back.sitting === 'lancer-seat' });
 
-  // The canopy handle on the left sill, pointed at from the seat: the canopy comes down, the sill
-  // step folds into the wall with the ladder, and the seat is shot shut in, looking ahead.
+  // The canopy handle on the left sill, pointed at from the seat: the canopy swings up and the seat
+  // is shot open; worked again, the canopy comes down, the sill step folds into the wall with the
+  // ladder, and the seat is shot shut in, looking ahead.
+  await reach('lancer-canopy', 'lancer-canopy-handle', { stand: false });
+  const raised = await until(page, (r) => r.ajar >= 0.99, 8000);
+  await leg(`canopy opened from the seat by its handle (ajar ${raised.ajar})`, { ok: raised.ajar >= 0.99 });
+  await reseat();
+  await wait(900);
+  await shot('lancer-4-seat');
+  await fps(page, 'Lancer: seated, canopy open');
   await reach('lancer-canopy', 'lancer-canopy-handle', { stand: false });
   const shut = await until(page, (r) => r.ajar <= 0.01, 8000);
   await leg(`canopy shut from the seat by its handle (ajar ${shut.ajar})`, { ok: shut.ajar <= 0.01 });
@@ -348,7 +380,7 @@ export default async ({ page, wait, shot, press, point }) => {
   // Out onto the sill by the sill handle, over the doorway, down the ladder and off.
   await reach('lancer-climb-out', 'lancer-rail-handle');
   await climb('out onto the sill by the sill handle', 'sill');
-  // The canopy was shut from the seat: facing out of the doorway opens it again.
+  // Getting up swung the canopy up again; facing out of the doorway, F is pressed only if it has not.
   const again = await unshut(page);
   await leg(`the canopy swings up and the ladder runs down again, from the sill (${again.ajar})`, { ok: again.ajar >= 0.99 });
   await leg('over the doorway onto the step plate', await walkTo(page, PLATE, { label: 'out', tol: 0.15 }));
