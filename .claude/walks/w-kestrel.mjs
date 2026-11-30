@@ -41,6 +41,13 @@ const HOLDAT = [0, HOLD.floor, -1.0];                                          /
 // within 0.1 m of it they stand on the strip.
 const AISLE = COCKPIT_AREA.shapes[2];
 const AISLE_END = [0, PAD, AISLE.at[1] + AISLE.half[1]];
+// Going aft from the seat, the walk comes to the aisle's line along the strip and then aims at a
+// place in the aisle a quarter metre aft of the strip, not at the hatch: the walk is read every
+// 0.3 m or so and may stop anywhere along the strip, and from 3 cm beside the aisle a heading at
+// the hatch meets the strip's edge within 10 degrees of square on, which the engine takes for a
+// wall and stops at. Aimed this near, the heading is 15 degrees off square or more from anywhere
+// on the strip, and the feet slide along the edge into the aisle.
+const AISLE_IN = [0, PAD, AISLE.at[1] + AISLE.half[1] - 0.35];
 const PORCH_AT = [PORCH.stand[0], 0, PORCH.stand[2]];                          // where the porch stands, off the +x bow
 // Whether the session window (#panel) is up over the view.
 const windowUp = (page) => page.evaluate(() => { const p = document.getElementById('panel'); return !!p && !p.hidden && getComputedStyle(p).display !== 'none'; });
@@ -360,7 +367,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('stood up from the seat', { ok: !stood.sitting }, 'cockpit');
 
   // Back through the hatch into the hold and out again.
-  await leg('aft along the aisle through the hatch into the hold', await route(page, [[0, PAD, 2.25], [0, PAD, 1.5], [0, HOLD.floor, 0.9], HOLDAT], { label: 'hold', tol: 0.04 }), 'hold');
+  await leg('aft along the aisle through the hatch into the hold', await route(page, [[0, PAD, 2.25], AISLE_IN, [0, PAD, 1.5], [0, HOLD.floor, 0.9], HOLDAT], { label: 'hold', tol: 0.04 }), 'hold');
   await face(page, [0, 2.4, -4.0], null);
   await wait(600);
   await shot('kestrel-10-hold');
