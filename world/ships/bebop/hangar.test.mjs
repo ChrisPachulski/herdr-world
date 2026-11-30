@@ -13,7 +13,7 @@ const { default: bebop } = await import('../bebop.js');
 const hull = await import('./hull.js');
 const plan = await import('./plan.js');
 const hangar = await import('./hangar.js');
-const { floorsDrawn, clearOfWalls, flickers } = await import('./testroom.mjs');
+const { floorsDrawn, clearOfWalls, flickers, HANGAR_BANDS } = await import('./testroom.mjs');
 const paint = () => kit(hull.ACCENT, hull.PAINT);
 
 function bay() {
@@ -132,8 +132,19 @@ test('a floor is drawn under every walkable point of the hangar, the catwalk and
   assert.deepEqual(floorsDrawn(['hangar', 'catwalk', 'airlock']), []);
 });
 
-test('walking the hangar, the catwalk and the airlock keeps the eye clear of every wall, rail and jamb', () => {
-  assert.deepEqual(clearOfWalls(['hangar', 'catwalk', 'airlock']), []);
+// Walking the hangar a band at a time, then the catwalk and the airlock.
+for (const [where, band] of HANGAR_BANDS) {
+  test(`walking the hangar ${where} keeps the eye clear of every wall, rail and jamb`, () => {
+    assert.deepEqual(clearOfWalls(['hangar'], band), []);
+  });
+}
+
+test('walking the catwalk keeps the eye clear of every wall, rail and jamb', () => {
+  assert.deepEqual(clearOfWalls(['catwalk']), []);
+});
+
+test('walking the airlock keeps the eye clear of every wall, rail and jamb', () => {
+  assert.deepEqual(clearOfWalls(['airlock']), []);
 });
 
 test('no two meshes of the hangar or the airlock draw faces in one plane over each other', () => {

@@ -441,6 +441,14 @@ export function reachable(plan, start, step = 0.3, links = []) {
   const areas = new Set();
   const cells = new Map();
   const queue = [];
+  // Each cell is stepped onto from up to eight neighbours, most often all on one floor: where
+  // the feet land from a height is worked out once.
+  const landed = new Map();
+  const land = (i, j, y) => {
+    const k = `${i},${j},${y}`;
+    if (!landed.has(k)) landed.set(k, standAt(plan, i * step, j * step, y, true));
+    return landed.get(k);
+  };
   const begin = (point) => {
     const first = standAt(plan, point[0], point[2], point[1], true);
     if (!first) return;
@@ -457,7 +465,7 @@ export function reachable(plan, start, step = 0.3, links = []) {
     while (queue.length) {
       const [i, j, y] = queue.pop();
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const at = standAt(plan, (i + di) * step, (j + dj) * step, y, true);
+        const at = land(i + di, j + dj, y);
         if (!at) continue;
         const k = key(i + di, j + dj, at.y);
         if (seen.has(k)) continue;
