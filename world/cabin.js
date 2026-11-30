@@ -28,7 +28,7 @@
 import { THREE, glow } from '../storyboard/rig.js';
 import { stockSeat, stockBoarding, stockCockpit } from './ships/stock.js';
 import { createEdgeLook } from './edgelook.js';
-import { standAt, walkStep, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, within, onStorey, boardingSpot } from './floorplan.js';
+import { standAt, walkThrough, porchAt, grownAt, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, onStorey, boardingSpot, WALK, STROLL, STRIDE } from './floorplan.js';
 import { createPortal } from './portal.js';
 import { createWindows } from './outside.js';
 
@@ -41,8 +41,6 @@ const LAMP = 1.2;                                   // the cockpit lamp's streng
 const FLOOD = 0.9;                                  // the berth floods' strength while a ship is being boarded
 const DOOR = 1.3;                                   // metres from a room's door at which the owner walks out through it
 const REACH = { yaw: 1.9, pitch: 0.95 };            // how far the head turns in a seat, in radians
-const WALK = 5.5;                                   // metres a second on foot inside a room
-const STROLL = 5.5;                                 // metres a second on foot before a ship's doors: the room's own pace, so the step aboard keeps it
 const TALL = 1.7;                                   // eye height on foot inside a room
 const TURN = 1.8;                                   // radians a second for Q and E
 const SWING = 1.6;                                  // seconds for a pair of doors to swing fully open or shut, unless the plan's threshold says (swing)
@@ -63,7 +61,6 @@ const REVEAL = { wider: 10, rise: 0.9, settle: 2.6, lift: 0.12, up: 1.0, level: 
 // throw as the lever goes (and a smaller one as the room comes to rest), dying away over `lasts`.
 const SHAKE = { side: 0.08, up: 0.08, roll: 0.012, sway: 0.05, hz: 0.4 };
 const LURCH = { side: 0.16, drop: 0.07, roll: 0.07, lasts: 1.6, land: 0.6 };
-const BLEND = 2.5;                                  // metres in from a doorway over which a room grown from its hull comes to its own measure
 const STILL = 1.4;                                  // seconds of standing still on a pad that work it
 const GO = 1.2;                                     // seconds a lift or a ladder takes, when its control does not say
 const HELM = 2 * BOARD;                             // seconds of the dip to the helm (N or H aboard): dark and clear again as quick as boarding
@@ -325,11 +322,11 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // A rising shutter keeps a fixed floor and needs more room than a swinging door.
   const shutter = () => ship.spec.interior.plan?.threshold?.shutter;
   const shutterClear = () => ship.spec.interior.plan.threshold.high * ease(drive.ajar) >= TALL + shutter().headroom;
-  function atShutter(x, z, y) {
+  function atShutter(x, z, y, where = ship.where) {
     const gate = shutter();
     if (!gate) return false;
     const { threshold, climb } = ship.spec.interior.plan;
-    const porch = ship.where === 'porch';
+    const porch = where === 'porch';
     const sill = porch ? threshold.ship : threshold.room;
     const scale = porch ? 1 : ship.map.scale;
     const { out, across } = doorwayOf(sill, porch ? outShip() : outRoom(), x, z);
@@ -343,39 +340,19 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   function stature() {
     const map = ship.map;
     if (!map || map.scale === 1 || ship.where !== 'room' || !walkIn()) return 1;
-    const { threshold } = ship.spec.interior.plan;
-    const d = doorwayOf(threshold.room, outRoom(), feet.x, feet.z);
-    if (Math.abs(d.across) > threshold.half * map.scale + 1 || d.out < -BLEND || d.out > 0.1 || !atDoorway(feet.y)) return 1;
-    return map.scale + (1 - map.scale) * smooth(Math.min(1, Math.max(0, -d.out) / BLEND));
+    return grownAt(ship.spec.interior.plan.threshold, map, outRoom(), feet.x, feet.y, feet.z);
   }
 
-  // Whether (x, z) on the porch is inside a block standing on a floor at height y.
-  const fenced = (blocks, x, z, y) => (blocks ?? []).some((block) => y >= (block.low ?? -Infinity) && y <= (block.high ?? Infinity) && within(block, x, z));
-
-  // Where the feet may go, and the floor there: { y, zone } or null.
-  function standing(x, z) {
+  // Where feet at height y, on the porch or in the room, may go, and the floor there: { y, zone }
+  // or null. With `wide`, where they could go with every door fully open.
+  function standingIn(where, x, z, y, wide = false) {
     const interior = ship.spec.interior;
     const plan = ship.room?.plan ?? interior.plan;
-    if (atShutter(x, z, feet.y) && !shutterClear()) return null;
-    if (ship.where === 'porch') {
-      const porch = plan.porch;
-      if (porch.body) {
-        const { half } = plan.threshold;
-        const plane = plan.threshold.ship[2];
-        const body = porch.body.half;
-        const inBox = Math.abs(x) < body[0] + 0.3 && Math.abs(z) < body[1] + 0.3;
-        if (inBox && !(drive.ajar > PASS && Math.abs(x - plan.threshold.ship[0]) < half - 0.25 && z > plane - 0.6)) return null;
-        return { y: porch.floor(x, z), zone: null };
-      }
-      // A porch with no box to go round: its floor (null where the feet may not go, told how far
-      // open the doors are), a step at a time, clear of every block.
-      const side = sideRoute()?.floor(x, z, sideLevel());
-      const y = side === undefined ? porch.floor(x, z, ease(drive.ajar)) : side;
-      if (y === null || y === undefined || Math.abs(y - feet.y) > plan.climb + 1e-6 || fenced(porch.blocks, x, z, y)) return null;
-      return { y, zone: null };
-    }
+    if (!wide && atShutter(x, z, y, where) && !shutterClear()) return null;
+    // The porch: round a box, or over its own floor a step at a time (porchAt in floorplan.js).
+    if (where === 'porch') return porchAt(plan, x, z, y, wide || drive.ajar > PASS, wide ? 1 : ease(drive.ajar), plan.porch.body ? undefined : sideRoute()?.floor(x, z, wide ? 1 : sideLevel()));
     if (plan) {
-      const at = standAt(plan, x, z, feet.y, plan.sideEntry ? doorOpen : drive.ajar > PASS);
+      const at = standAt(plan, x, z, y, wide || (plan.sideEntry ? doorOpen : drive.ajar > PASS));
       if (!at) return null;
       if (interior.airlock && !interior.airlock.allows(ship.room.parts, x, at.y, z)) return null;
       // Seen from the doors, the way out ends at the doorway unless there is somewhere to step out to.
@@ -391,6 +368,57 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (Math.hypot(x - cx, z - cz) > walk.radius) return null;
     if ((walk.blocks ?? []).some((block) => Math.hypot(x - block.at[0], z - block.at[1]) < block.r)) return null;
     return { y: walk.floor ? walk.floor(x, z) : 0, zone: null };
+  }
+  // Where the feet may go from where they stand.
+  const standing = (x, z) => standingIn(ship.where, x, z, feet.y);
+
+  // The doorways a stride from where the feet stand could take them through, as walkThrough in
+  // floorplan.js wants them: the way in at the side when it is open, and the doors. Each says
+  // whether feet set down past it have a floor under them on the far side, by what cross and
+  // crossSide go on to ask, and with `wide` whether they would with the doors fully open.
+  const NO_DOORS = [];
+  function doorsHere() {
+    if (!walkIn()) return NO_DOORS;
+    const plan = ship.spec.interior.plan;
+    const { threshold } = plan;
+    const map = ship.map;
+    const inside = ship.where === 'room';
+    const doors = [];
+    const side = sideRoute();
+    if (side && doorOpen('side') && Math.abs(feet.y - (inside ? side.room : side.ship)[1]) <= side.storey) {
+      doors.push({
+        at: inside ? side.room : side.ship,
+        bearing: side.out + (inside ? map.turn : 0),
+        half: side.half * (inside ? map.scale : 1),
+        way: inside ? 1 : -1,
+        lands: (at, wide = false) => {
+          if (inside) {
+            const [x, y, z] = map.toShip([at.x, at.y, at.z]);
+            return !!standingIn('porch', x, z, side.floor(x, z, wide ? 1 : sideLevel()) ?? y, wide);
+          }
+          const [x, y, z] = map.toRoom([at.x, at.y, at.z]);
+          return !!standAt(plan, x, z, y, wide || doorOpen);
+        },
+      });
+    }
+    if (inside ? outside?.step && atDoorway(feet.y) : true) {
+      doors.push({
+        at: inside ? threshold.room : threshold.ship,
+        bearing: inside ? outRoom() : outShip(),
+        half: threshold.half * (inside ? map.scale : 1),
+        way: inside ? 1 : -1,
+        lands: (at, wide = false) => {
+          if (!wide && shutter() && !shutterClear()) return false;
+          if (inside) {
+            const [x, y, z] = map.toShip([at.x, at.y, at.z]);
+            return !!standingIn('porch', x, z, y, wide);
+          }
+          const [x, y, z] = map.toRoom([at.x, at.y, at.z]);
+          return !!standAt(plan, x, z, y, wide || drive.ajar > PASS);
+        },
+      });
+    }
+    return doors;
   }
 
   // Put the camera where the feet are: in the room, or outside in the hangar about the box.
@@ -525,27 +553,36 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const across = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
     const was = { x: feet.x, y: feet.y, z: feet.z };
-    if (ahead || across) {
+    // A frame's walk is taken in strides no longer than STRIDE, each as a quick frame would take
+    // it: its own pace, its own floor and its own step across a doorway. So a slow frame climbs
+    // every stair and goes through every door a quick one does. A stride that passes a doorway is
+    // cut just past it (walkThrough in floorplan.js), and the rest of the frame is walked on the
+    // far side.
+    for (let left = ahead || across ? dt : 0, strides = 0; left > 1e-9 && strides < 32; strides += 1) {
+      const from = { x: feet.x, y: feet.y, z: feet.z, where: ship.where };
       // In a room grown from its hull the pace comes up from the porch's, in the hull's measure,
       // to the room's own over the first metres in from the doorway.
       const grown = ship.where === 'room' && ship.map && ship.map.scale !== 1 ? stature() : 1;
       const k = grown === 1 ? 1 : (grown - ship.map.scale) / (1 - ship.map.scale);
       const walking = grown === 1 ? WALK : STROLL * ship.map.scale + (WALK - STROLL * ship.map.scale) * k;
-      const pace = ((ship.where === 'porch' ? STROLL : walking) * dt) / Math.hypot(ahead, across);
+      const speed = ship.where === 'porch' ? STROLL : walking;
+      const part = Math.min(left, STRIDE / speed);
+      const pace = (speed * part) / Math.hypot(ahead, across);
       const dx = (-Math.sin(feet.yaw) * ahead + Math.cos(feet.yaw) * across) * pace;
       const dz = (-Math.cos(feet.yaw) * ahead - Math.sin(feet.yaw) * across) * pace;
-      const step = walkStep(feet, dx, dz, standing, ship.where === 'room' ? ship.room.plan : null);
-      if (step) {
-        feet.x = step.x;
-        feet.z = step.z;
-        feet.y = step.y;
-        if (step.zone) ship.zone = step.zone;
-      }
+      const step = walkThrough(feet, dx, dz, standing, ship.where === 'room' ? ship.room.plan : null, doorsHere());
+      if (!step) break;
+      feet.x = step.x;
+      feet.z = step.z;
+      feet.y = step.y;
+      if (step.zone) ship.zone = step.zone;
+      left -= part * (step.cut ?? 1);
+      if (walkIn() && !crossSide(from)) cross(from);
+      if (ship.where === from.where && feet.x === from.x && feet.z === from.z) break;  // turned back at the doorway
     }
     if (walkIn()) {
       doorsFollow(dt);
       sideDoorsFollow();
-      if (!crossSide(was)) cross(was);
     }
     if (beamIn()) pads(dt, was);
     if (ship.where === 'room') reveal(dt);

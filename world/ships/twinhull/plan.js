@@ -304,9 +304,9 @@ export const PORCH = {
   floor(x, z, open = 0) {
     if (Math.abs(x) <= STAIR.skirt + 0.04) {
       // Behind the doorway, under the stair's high end: never walked, but for the treads a stride
-      // past the sill within the doorway once the stair is down. A stride (up to 0.275 m, at the
-      // slowest frame) that ends past the sill must end on a tread for the doorway to take the feet
-      // into the room; the sill's own centimetre alone stopped the owner there more often than not.
+      // past the sill within the doorway once the stair is down. A stride up the stair is set down
+      // on them past the sill for the doorway to take the feet into the room: whole, or cut just
+      // past the sill (walkThrough in world/floorplan.js).
       const past = open >= DOWN && Math.abs(x) < THRESHOLD.half && z >= SILL[2] - 2 * STAIR.going;
       if (z >= STAIR.hinge[2] - 0.3 && z < SILL[2] - 0.01) return past ? stepY(z) : null;
       if (z >= SILL[2] - 0.01 && z <= STAIR.foot + 0.05) {

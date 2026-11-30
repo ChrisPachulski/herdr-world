@@ -360,10 +360,10 @@ const INNER = { ...rect(LAYOUT.airlock.wall[0] - 0.3, LAYOUT.airlock.wall[1] + 0
 // The cage's floor inside its posts and its shut gate; the strip in the gate, walked only while it is
 // open, on past the gate by OVERRUN so a stride out crosses it.
 const CAGEWALK = { x: [C.gate + 0.23, C.x[1] - 0.3], z: C.z - 0.22 };
-// How far the gate's strip runs on past the sill. A stride out must land on a floor of the room past
-// the sill to cross to the porch (a stride with no floor under it is not taken at all), so the strip
-// is longer than the longest stride: 4.2 m/s at the doorway (the porch's pace, grown) over a frame
-// held to 0.05 s, 0.21 m. The feet never stop on it, since past the sill they are on the porch.
+// How far the gate's strip runs on past the sill. A stride out is set down on it past the sill to
+// cross to the porch: whole where the strip is long enough for it, and otherwise cut just past the
+// sill (walkThrough in world/floorplan.js). The feet never stop on it, since past the sill they are
+// on the porch.
 export const OVERRUN = 0.25;
 const CALL = { at: [LAYOUT.callBox[0], LAYOUT.callBox[2]], r: 0.16 + PAD };
 

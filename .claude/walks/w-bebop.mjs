@@ -162,6 +162,9 @@ export default async ({ page, wait, shot, press, point }) => {
 
   // The gate control on the face wall: shut the gate and roll it up again.
   await go('to the gate control', [[-1.2, 0, -1.0], [-2.3, 0, -1.0]], 'hangar');
+  // The gate rolls up at the owner's first step toward it, and its control shuts a gate that is
+  // over half up and opens one that is under: it is let finish rolling up before it is worked.
+  await until(page, (r) => r.ajar > 0.95, 10000);
   await work('hangar-gate', 'bebop-gate-box', 'hangar', 2200);
   const shut = await rep(page);
   await press('hangar-gate');
