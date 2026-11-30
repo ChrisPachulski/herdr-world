@@ -54,6 +54,12 @@ export function doorwayOf(at, bearing, x, z) {
 // the room where it is a number, for a doorway taller than the floors over it are high (the Naboo
 // starship's, at the foot of a ramp rising through a well in the deck). Every height is at a
 // doorway not so marked.
+// Half the width of the part of a walked-in doorway that the feet go through, in the hull's
+// metres: the whole opening (`half`), or `walk` where the plan says the floor outside is narrower
+// than the opening over it (the Wasp's 0.60 m ladder under the 0.84 m open side of its canopy).
+// Past that part the doorway's plane is nothing to the feet: they keep to whichever floor they are on.
+export const walkedHalf = (threshold) => threshold.walk ?? threshold.half;
+
 export function onStorey(threshold, y, scale = threshold.scale ?? 1) {
   const { storey } = threshold;
   if (!storey) return true;
