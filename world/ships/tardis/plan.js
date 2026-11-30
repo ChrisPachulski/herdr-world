@@ -416,12 +416,15 @@ const DOOR_HALF = IN(THRESHOLD.half - 0.52);        // half the doorway's floor 
 
 // Outside, in the box's own coordinates: where boarding brings the owner to stand, eye height,
 // facing the doors; the floor round the box (the hangar deck and the plinth); the box's
-// footprint, which cannot be walked through; and how far away walking gets the owner out.
+// footprint, which cannot be walked through, with how far either side of the doorway's middle
+// the feet are let across the sill (`sill`: between the leaves standing open inside, where the
+// room has a floor for them; tardis.test.mjs holds it to that floor); and how far away walking
+// gets the owner out.
 export const PORCH = {
   stand: [0, 1.7, 5.6],
   look: [0, 3.0, 0],
   floor: (x, z) => (Math.abs(x) < 1.44 && Math.abs(z) < 1.44 ? 0.24 : Math.abs(x) < 1.5 && Math.abs(z) < 1.5 ? 0.1 : 0),
-  body: { half: [1.5, 1.5] },
+  body: { half: [1.5, 1.5], sill: 0.44 },
   away: 10,
 };
 
@@ -714,11 +717,12 @@ export const AREAS = [
       // The landing, inside its rails.
       // The landing, inside its rails and off the fittings on the wall round the doors.
       { kind: 'rect', at: [0, (HEAD + 0.08 + CLEAR + DOORS_Z - 0.4) / 2], half: [LAND - 0.08 - CLEAR, (DOORS_Z - 0.4 - HEAD - 0.08 - CLEAR) / 2], y: LANDING },
-      // The doorway's own floor: the opening between both doors' hinges, a little inside
-      // what the porch lets the feet through outside (world/cabin.js: half less 0.25), so feet
-      // that cross it always land where they can walk on. The landing narrows to it in a funnel,
-      // so feet that come at it a little to one side slide in rather than stop against a leaf's
-      // edge.
+      // The doorway's own floor, between the leaves standing open (their blocks, below, take
+      // its edges at the sill). The porch lets the feet across the sill no wider than is left of
+      // it there (PORCH.body.sill), and draws feet that come at the doorway further to one side
+      // in to it, so feet that cross always land where they can walk on. The landing narrows to
+      // it in a funnel too, so feet that come at it a little to one side from inside slide in
+      // rather than stop against a leaf's edge.
       { kind: 'rect', at: [THRESHOLD.room[0], (DOORS_Z - 0.25 + DOORS_Z + IN(0.55)) / 2], half: [DOOR_HALF, (IN(0.55) + 0.25) / 2], y: LANDING, door: true },
       // The funnel takes in feet that come at the doorway as much as a stride to either side of it,
       // and stops short of the open leaves and of the jambs, so the eye never
