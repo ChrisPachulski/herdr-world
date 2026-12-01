@@ -482,6 +482,9 @@ const strides = (point, plan) => {
   return ends;
 };
 
+// The most points one part of a wall walk takes.
+const BAND = 400;
+
 for (const ajar of [0, 1]) {
   const state = ajar ? 'open' : 'shut';
   const drawn = drawnAboard(ajar);
@@ -498,26 +501,44 @@ for (const ajar of [0, 1]) {
     assert.deepEqual(missed, []);
   });
 
-  test(`with the Mule's hatch ${state}, walking at every wall and jamb keeps the eye past the near plane and the feet on drawn floor`, () => {
-    const tight = [];
-    const through = [];
-    for (const point of points) {
-      for (const end of [point, ...strides(point, plan)]) {
-        const eye = new THREE.Vector3(end.x, end.y + plan.eye, end.z);
-        const near = drawn.clear(eye, NEAR + 0.05);
-        if (near.name) tight.push(`${point.where} (${end.x.toFixed(2)}, ${end.z.toFixed(2)}): ${near.name} ${near.d.toFixed(3)} m from the eye`);
-        if (!end.moved || !point.reached) continue;
-        const at = drawn.floor(end.x, end.y, end.z);
-        if (at === null || Math.abs(at - end.y) > 0.05) through.push(`${point.where} (${end.x.toFixed(2)}, ${end.z.toFixed(2)}): no drawn floor`);
-        const level = Math.max(point.y, end.y);
-        for (const lift of [0.3, 1.0]) {
-          const wall = drawn.crosses(new THREE.Vector3(point.x, level + lift, point.z), new THREE.Vector3(end.x, level + lift, end.z));
-          if (wall) through.push(`${point.where} (${point.x.toFixed(2)}, ${point.z.toFixed(2)}) to (${end.x.toFixed(2)}, ${end.z.toFixed(2)}): through ${wall.name} at ${lift} m, (${wall.at.toArray().map((v) => v.toFixed(2)).join(', ')})`);
+  // The points cut into the parts the wall walk is taken in: an area at a time, a big area in
+  // bands of at most BAND points in the order they were laid down, so no one part runs long.
+  const parts = [];
+  const byArea = new Map();
+  for (const point of points) byArea.set(point.where, [...(byArea.get(point.where) ?? []), point]);
+  for (const [where, some] of byArea) {
+    const n = Math.ceil(some.length / BAND);
+    for (let i = 0; i < n; i += 1) parts.push({ name: n > 1 ? `${where}, band ${i + 1} of ${n}` : where, points: some.slice(i * BAND, (i + 1) * BAND) });
+  }
+
+  test(`with the Mule's hatch ${state}, the wall walk's parts take every point the plan walks exactly once`, () => {
+    assert.equal(parts.reduce((sum, part) => sum + part.points.length, 0), points.length);
+    assert.equal(new Set(parts.flatMap((part) => part.points)).size, points.length);
+  });
+
+  for (const part of parts) {
+    test(`with the Mule's hatch ${state}, walking at every wall and jamb in ${part.name} keeps the eye past the near plane and the feet on drawn floor`, () => {
+      const tight = [];
+      const through = [];
+      for (const point of part.points) {
+        for (const end of [point, ...strides(point, plan)]) {
+          const eye = new THREE.Vector3(end.x, end.y + plan.eye, end.z);
+          const near = drawn.clear(eye, NEAR + 0.05);
+          if (near.name) tight.push(`${point.where} (${end.x.toFixed(2)}, ${end.z.toFixed(2)}): ${near.name} ${near.d.toFixed(3)} m from the eye`);
+          if (!end.moved || !point.reached) continue;
+          const at = drawn.floor(end.x, end.y, end.z);
+          if (at === null || Math.abs(at - end.y) > 0.05) through.push(`${point.where} (${end.x.toFixed(2)}, ${end.z.toFixed(2)}): no drawn floor`);
+          const level = Math.max(point.y, end.y);
+          for (const lift of [0.3, 1.0]) {
+            const wall = drawn.crosses(new THREE.Vector3(point.x, level + lift, point.z), new THREE.Vector3(end.x, level + lift, end.z));
+            if (wall) through.push(`${point.where} (${point.x.toFixed(2)}, ${point.z.toFixed(2)}) to (${end.x.toFixed(2)}, ${end.z.toFixed(2)}): through ${wall.name} at ${lift} m, (${wall.at.toArray().map((v) => v.toFixed(2)).join(', ')})`);
+          }
         }
       }
-    }
-    assert.deepEqual(tight.slice(0, 20), [], `${tight.length} places too near the eye`);
-    assert.deepEqual(through.slice(0, 80), [], `${through.length} strides past a wall`);
-  });
+      assert.deepEqual(tight.slice(0, 20), [], `${tight.length} places too near the eye`);
+      assert.deepEqual(through.slice(0, 80), [], `${through.length} strides past a wall`);
+    });
+  }
+
 }
 
