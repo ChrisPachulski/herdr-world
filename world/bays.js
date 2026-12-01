@@ -27,7 +27,8 @@ import { T, FACE } from './deck.js';
 import { STATE_LABEL, nameOf, roster, sinceShort } from './words.js';
 import { mirrorMaterials, mirrorGlass, tickMirror } from './mirror.js';
 import { bannerMaterial } from './upright.js';
-import { HAZARD, WALL_TEX, ceilingPanels, crate, floorPlates, hazard, keys, merge, pegboard, plate, pool, readout, ringPiece, seeded, stencil, thrusterSkin, wallBand, wallPanels } from './baykit.js';
+import { CRATE_CELL, HAZARD, WALL_TEX, ceilingPanels, crateNumbers, dataPlate, floorPlates, hazard, merge, pegboard, plate, pool, readout, ringPiece, seeded, stencil, wallBand, wallPanels } from './baykit.js';
+import { finish, paint as painted, piece } from './blender/models.js';
 
 const TAU = Math.PI * 2;
 export const GLASS_TOP = 5.6;                       // metres: the glass's head; the terrace's face runs over it
@@ -307,266 +308,118 @@ function doorSign(parent, line, s, side, face) {
   parent.add(sign);
 }
 
-// A rack of shelving against the back wall: perforated uprights braced across each end, beams
-// in safety orange with a label at each slot, steel decks, crates and bins, and its sign on top.
+// A rack of shelving against the back wall (bay.glb 'rack'), stocked shelf by shelf with the
+// set's crates and bins by the seeded dice, each crate's stencilled number drawn on the flat place
+// its front leaves, and the rack's sign on the case over it.
+const STOCK = [                                     // bay.glb's crates and bins: width, height, how far back its front's flat place is
+  { name: 'crate_a', w: 0.4, h: 0.26, front: -0.28 },
+  { name: 'crate_b', w: 0.55, h: 0.34, front: -0.27 },
+  { name: 'crate_c', w: 0.7, h: 0.42, front: -0.265 },
+  { name: 'crate_d', w: 0.8, h: 0.6, front: -0.265 },
+  { name: 'crate_e', w: 0.36, h: 0.5, front: -0.28 },
+  { name: 'crate_f', w: 0.62, h: 0.24, front: -0.27 },
+  { name: 'bin_a', w: 0.4, h: 0.3 },
+  { name: 'bin_b', w: 0.6, h: 0.3 },
+];
+const SHELVES = [0.175, 1.025, 1.875, 2.725];       // the shelves' tops, as bay/measures.py has them
+const SHELF = 1.5;                                  // metres either side of the middle a shelf is clear
 function rack(g, part, mats, seed, sign) {
-  const w = part.hu * 2;
-  const d = part.hv * 2;
-  const h = part.h;
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      box(g, 0.08, h, 0.07, mats.upright, sx * (w / 2 - 0.04), h / 2, sz * (d / 2 - 0.035), false);
-      box(g, 0.16, 0.02, 0.14, mats.frame, sx * (w / 2 - 0.04), 0.01, sz * (d / 2 - 0.05), false);
-    }
-    for (let k = 0; k < 4; k += 1) {
-      const y0 = 0.25 + k * 0.8;
-      const brace = box(g, 0.025, Math.hypot(0.8, d - 0.1), 0.025, mats.frame, sx * (w / 2 - 0.04), y0 + 0.4, 0, false);
-      brace.rotation.x = (k % 2 ? 1 : -1) * Math.atan2(d - 0.1, 0.8);
-    }
-  }
+  g.add(painted(piece('bay', 'rack'), { ...mats.models, accent: mats.accent }));
   const rand = seeded(seed);
-  for (let k = 0; k < 4; k += 1) {
-    const y = 0.15 + k * 0.85;
-    for (const sz of [-1, 1]) box(g, w - 0.08, 0.1, 0.05, mats.beam, 0, y - 0.04, sz * (d / 2 - 0.035), false);
-    box(g, w - 0.1, 0.025, d - 0.08, mats.deck, 0, y + 0.0125, 0, false);
-    for (let x = -w / 2 + 0.35; x < w / 2 - 0.2; x += 0.55) box(g, 0.14, 0.05, 0.006, mats.label, x, y - 0.04, -d / 2 + 0.006, false);
-    for (let x = -w / 2 + 0.2; x < w / 2 - 0.3;) {
-      const cw = 0.32 + rand() * 0.5;
-      const ch = 0.22 + rand() * 0.42;
-      const roll = rand();
-      if (roll < 0.62) box(g, cw, ch, d * 0.8, [mats.crate, mats.crate12, mats.crate23, mats.crateWarm][Math.floor(rand() * 4)], x + cw / 2, y + 0.025 + ch / 2, 0, false);
-      else if (roll < 0.86) {
-        // An open bin: its back and sides, its low front with a label, and the parts showing over it.
-        const bh = Math.min(0.32, ch);
-        box(g, cw, bh, d * 0.75, mats.bin, x + cw / 2, y + 0.025 + bh / 2, 0.02, false);
-        box(g, cw * 0.4, 0.06, 0.006, mats.label, x + cw / 2, y + 0.025 + bh * 0.55, 0.02 - d * 0.375 - 0.004, false);
-        for (let p = 0; p < 3; p += 1) cyl(g, 0.035, 0.035, 0.12, mats.tool, x + cw * (0.25 + p * 0.25), y + 0.025 + bh + 0.03, -0.05 + p * 0.05, 8, false).rotation.z = 0.4 * p;
+  for (const y of SHELVES) {
+    for (let x = -SHELF;;) {
+      if (rand() < 0.14) x += 0.1 + rand() * 0.25;   // now and then a gap
+      const item = STOCK[Math.floor(rand() * STOCK.length)];
+      if (x + item.w > SHELF) break;
+      const thing = painted(piece('bay', item.name), mats.models);
+      thing.position.set(x + item.w / 2, y, 0);
+      g.add(thing);
+      if (item.front) {
+        // The number, as wide as the flat place allows at the stencil's own shape.
+        const w = Math.min(item.w * 0.6, item.h * 0.45 * CRATE_CELL.aspect);
+        crateNumber(g, Math.floor(rand() * CRATE_CELL.count), w, x + item.w / 2, y + item.h / 2, item.front - 0.003, mats.crateNumbers);
       }
-      x += cw + 0.08;
+      x += item.w + 0.04;
     }
   }
-  face(g, w * 0.7, 0.24, sign, 0, h + 0.17, -d / 2 + 0.02);
-  box(g, w * 0.72, 0.28, 0.06, mats.case, 0, h + 0.17, -d / 2 + 0.06, false);
-  box(g, w, 0.035, 0.035, mats.accent, 0, h + 0.02, -d / 2, false);
+  face(g, 2.24, 0.24, sign, 0, 3.57, -0.332);
 }
 
-// A bench along the back wall: legs and a low shelf, a pedestal of drawers, a worktop edged in the
-// machine's colour, a vice, work on it and a diagnostic screen, the tool board on the wall over
-// it with its sign, and a lamp on an arm over the top with its pool of light. +x along the wall,
-// +z to the wall.
+// A crate's stencilled number: one cell of the numbers' sheet (baykit.js crateNumbers) on a face w
+// wide, its middle at (x, y, z), facing -z.
+function crateNumber(parent, n, w, x, y, z, material) {
+  const geometry = new THREE.PlaneGeometry(w, w / CRATE_CELL.aspect);
+  const uv = geometry.attributes.uv;
+  const [cx, cy] = [(n % CRATE_CELL.cols) / CRATE_CELL.cols, 1 - (Math.floor(n / CRATE_CELL.cols) + 1) / CRATE_CELL.rows];
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, cx + uv.getX(i) / CRATE_CELL.cols, cy + uv.getY(i) / CRATE_CELL.rows);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.rotation.y = Math.PI;
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+}
+
+// A bench along the back wall (bay.glb 'bench', built for the right-hand end and mirrored for the
+// left): the drawn tool board, its sign and the diagnostic screen on the flat places it leaves,
+// and its lamp's pool on the top and the floor. +x along the wall, +z to the wall.
 function bench(g, part, mats, sign, screen, side) {
-  const L = part.hu * 2;
-  const D = part.hv * 2;
-  const h = part.h;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.07, h - 0.06, 0.07, mats.frame, sx * (L / 2 - 0.06), (h - 0.06) / 2, sz * (D / 2 - 0.06), false);
-  box(g, L - 0.14, 0.03, D - 0.16, mats.body, 0, 0.2, 0, false);
-  for (const sz of [-1, 1]) box(g, L - 0.12, 0.06, 0.04, mats.frame, 0, 0.2, sz * (D / 2 - 0.06), false);
-  const px = side * (L / 2 - 0.38);
-  box(g, 0.64, h - 0.14, D - 0.1, mats.body, px, (h - 0.14) / 2 + 0.02, 0, false);
-  for (let k = 0; k < 4; k += 1) {
-    const y = 0.1 + k * 0.2;
-    box(g, 0.58, 0.17, 0.02, mats.case, px, y + 0.09, -D / 2 + 0.04, false);
-    box(g, 0.24, 0.022, 0.03, mats.tool, px, y + 0.15, -D / 2 + 0.02, false);
-  }
-  box(g, L, 0.06, D, mats.top, 0, h - 0.03, 0, false);
-  box(g, L, 0.03, 0.02, mats.accent, 0, h - 0.04, -D / 2 - 0.01, false);
-  box(g, L, 0.14, 0.03, mats.frame, 0, h + 0.07, D / 2 - 0.015, false);
-  // The vice at the other end from the drawers.
-  const vx = -side * (L / 2 - 0.28);
-  box(g, 0.18, 0.12, 0.24, mats.nozzle, vx, h + 0.06, -D / 2 + 0.18, false);
-  for (const dz of [-0.07, 0.07]) box(g, 0.22, 0.11, 0.035, mats.case, vx, h + 0.17, -D / 2 + 0.18 + dz, false);
-  cyl(g, 0.018, 0.018, 0.42, mats.tool, vx, h + 0.1, -D / 2 - 0.02, 8, false).rotation.x = Math.PI / 2;
-  cyl(g, 0.012, 0.012, 0.3, mats.tool, vx, h + 0.1, -D / 2 - 0.22, 6, false).rotation.z = Math.PI / 2;
-  // The work: an actuator half stripped, a coil of cable, a case, a tray of fittings.
-  cyl(g, 0.07, 0.07, 0.42, mats.hullPlain, 0.1 * side, h + 0.08, -0.05, 16, false).rotation.z = Math.PI / 2;
-  cyl(g, 0.045, 0.045, 0.2, mats.toolWarm, 0.1 * side + 0.3, h + 0.08, -0.05, 12, false).rotation.z = Math.PI / 2;
-  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 18), mats.cable);
-  coil.rotation.x = Math.PI / 2;
-  coil.position.set(-0.45 * side, h + 0.025, 0.15);
-  g.add(coil);
-  box(g, 0.36, 0.2, 0.26, mats.case, 0.55 * side, h + 0.1, 0.12, false);
-  box(g, 0.4, 0.04, 0.26, mats.frame, -0.1 * side, h + 0.02, 0.22, false);
-  for (let k = 0; k < 6; k += 1) cyl(g, 0.02, 0.02, 0.03, k % 2 ? mats.tool : mats.toolWarm, -0.1 * side - 0.15 + k * 0.06, h + 0.055, 0.22, 6, false);
-  // The diagnostic screen on its stand at the back of the top.
-  box(g, 0.05, 0.3, 0.05, mats.frame, 0.6 * side - 0.55 * side, h + 0.15, D / 2 - 0.12, false);
-  const glass = face(g, 0.52, 0.32, screen, 0.05 * side, h + 0.42, D / 2 - 0.16);
+  const model = painted(piece('bay', 'bench'), { ...mats.models, accent: mats.accent, lamp: mats.warmLamp });
+  model.scale.x = side;
+  g.add(model);
+  const glass = face(g, 0.52, 0.32, screen, 0.05 * side, 1.37, 0.337);
   glass.rotation.x = 0.18;
-  box(g, 0.56, 0.36, 0.03, mats.frame, 0.05 * side, h + 0.42, D / 2 - 0.13, false).rotation.x = -0.18;
-  // The tool board, framed, with its tools, and the bench's sign over it.
-  const by = h + 0.95;
-  face(g, L - 0.1, 1.25, mats.pegboard, 0, by, D / 2 + 0.17);
-  for (const sx of [-1, 1]) box(g, 0.05, 1.33, 0.05, mats.frame, sx * (L / 2 - 0.05), by, D / 2 + 0.18, false);
-  for (const sy of [-1, 1]) box(g, L - 0.05, 0.05, 0.05, mats.frame, 0, by + sy * 0.64, D / 2 + 0.18, false);
-  for (let k = 0; k < 9; k += 1) {
-    const x = -L / 2 + 0.05 + (L - 0.1) * ((70 + k * 105) / 1024);
-    const tall = (150 + (k % 3) * 50) / 512 * 1.25;
-    box(g, 0.05, tall * 0.9, 0.025, k % 3 === 1 ? mats.toolWarm : mats.tool, x, by + 0.62 - (110 / 512) * 1.25 - tall * 0.45, D / 2 + 0.15, false);
-  }
-  face(g, L * 0.55, 0.22, sign, 0, by + 0.82, D / 2 + 0.17);
-  box(g, L * 0.57, 0.26, 0.04, mats.case, 0, by + 0.82, D / 2 + 0.19, false);
-  // The lamp: an arm out from the board's head and a long shade over the top, lit under.
-  const ly = by + 0.95;
-  box(g, 0.05, 0.05, 0.55, mats.frame, 0, ly, D / 2 - 0.08, false);
-  box(g, L * 0.7, 0.07, 0.16, mats.case, 0, ly - 0.03, -0.02, false);
-  box(g, L * 0.66, 0.012, 0.11, mats.warmLamp, 0, ly - 0.07, -0.02, false);
-  flat(g, L + 0.2, D + 0.1, mats.warmPool, 0, h + 0.004, 0);
-  flat(g, L + 1.2, 1.9, mats.warmPoolFloor, 0, 0.026, -D / 2 - 0.8);
+  face(g, 2.5, 1.25, mats.pegboard, 0, 1.9, 0.667);
+  face(g, 1.43, 0.22, sign, 0, 2.72, 0.667);
+  flat(g, part.hu * 2 + 0.2, part.hv * 2 + 0.1, mats.warmPool, 0, part.h + 0.004, 0);
+  flat(g, part.hu * 2 + 1.2, 1.9, mats.warmPoolFloor, 0, 0.026, -part.hv - 0.8);
 }
 
-// The cradle: a thruster lying in two saddles on a low plinth edged in hazard paint, strapped
-// down, its service panel off and its works lit inside, a diagnostic unit wired to it, under a
-// hoist that runs on a beam from the glass to the back wall and holds it in slings. +x along the
-// gallery, +z to the back wall.
-function cradle(g, part, mats, h, v, signTex, screen) {
+// The cradle (bay.glb 'cradle', 'thruster' and 'hoist', all on the cradle's origin): the thruster
+// lying in two saddles on a low plinth, strapped down, its service panel off and leaning on the
+// plinth, a diagnostic unit wired to it, under a hoist that runs on a beam from the glass to the
+// back wall and holds it in slings from its lugs. Drawn on the flat places the models leave: the
+// plinth's hazard edge and its sign, the unit's screen, the beam's load tag and its striped ends,
+// and the thruster's data plate. +x along the gallery, +z to the back wall.
+function cradle(g, part, mats, v, signTex, screen) {
   const W = part.hu * 2;
   const D = part.hv * 2;
-  box(g, W, 0.25, D, mats.body, 0, 0.125, 0, false);
+  g.add(painted(piece('bay', 'cradle'), { ...mats.models, accent: mats.accent, lamp: mats.coolLamp }));
+  g.add(painted(piece('bay', 'thruster'), { ...mats.models, accent: mats.accent, lamp: mats.glow }));
+  g.add(painted(piece('bay', 'hoist'), { ...mats.models, accent: mats.accent, lamp: mats.coolLamp }));
   for (const [w, d, x, z, turn] of [[W, 0.09, 0, -D / 2 - 0.001, 0], [W, 0.09, 0, D / 2 + 0.001, Math.PI], [D, 0.09, -W / 2 - 0.001, 0, -Math.PI / 2], [D, 0.09, W / 2 + 0.001, 0, Math.PI / 2]]) {
-    const stripe = face(g, w, d, mats.hazard, x, 0.2, z, turn);
+    const stripe = face(g, w, d, mats.hazard, x, 0.19, z, turn);
     const uv = stripe.geometry.attributes.uv;
     for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * (w / 0.5));
   }
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(g, 0.06, 0.08, 0.06, mats.nozzle, sx * (W / 2 - 0.1), 0.28, sz * (D / 2 - 0.1), 10, false);
-  face(g, 1.5, 0.1, signTex, -0.5, 0.09, -D / 2 - 0.004, Math.PI);
-  // The saddles: a block, two pads leaning in to hold the barrel, rubber on them, and the strap.
-  for (const s of [-1, 1]) {
-    const x = s * 0.78;
-    box(g, 0.24, 0.42, D * 0.72, mats.frame, x, 0.46, 0, false);
-    for (const sz of [-1, 1]) {
-      const pad = box(g, 0.26, 0.42, 0.12, mats.frame, x, 0.78, sz * 0.5, false);
-      pad.rotation.x = sz * 0.75;
-      const rubber = box(g, 0.27, 0.3, 0.03, mats.rubber, x, 0.8, sz * 0.44, false);
-      rubber.rotation.x = sz * 0.75;
-    }
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.645, 0.012, 4, 28, Math.PI), mats.strap);
-    strap.rotation.y = Math.PI / 2;
-    strap.scale.set(1, 1, 3);
-    strap.position.set(x, 1.15, 0);
-    g.add(strap);
-    box(g, 0.09, 0.08, 0.07, mats.toolWarm, x, 0.62, -0.66, false);
-  }
-  // The thruster, lying along the gallery, its nozzle to +x.
-  const body = new THREE.Group();
-  body.position.set(-0.12, 1.15, 0);              // its nozzle's bell kept inside the cradle's floor
-  body.rotation.z = Math.PI / 2;
-  g.add(body);
-  cyl(body, 0.62, 0.62, 2.2, mats.hull, 0, 0, 0, 32, false);
-  cyl(body, 0.68, 0.62, 0.18, mats.frame, 0, 1.0, 0, 32, false);
-  cyl(body, 0.56, 0.6, 0.12, mats.nozzle, 0, 1.15, 0, 32, false);
-  for (let k = 0; k < 3; k += 1) cyl(body, 0.42 - k * 0.12, 0.42 - k * 0.12, 0.02, k % 2 ? mats.frame : mats.nozzle, 0, 1.22 + k * 0.01, 0, 24, false);   // the intake's grille
-  cyl(body, 0.5, 0.78, 0.7, mats.nozzle, 0, -1.45, 0, 32, false);
-  const throat = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.72, 0.66, 32, 1, true), mats.heat);
-  throat.position.set(0, -1.46, 0);
-  body.add(throat);
-  cyl(body, 0.4, 0.4, 0.04, mats.heat, 0, -1.2, 0, 24, false);
-  const gimbal = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.05, 8, 32), mats.frame);
-  gimbal.rotation.x = Math.PI / 2;
-  gimbal.position.y = -1.12;
-  body.add(gimbal);
-  for (const y of [-0.5, 0.2, 0.7]) cyl(body, 0.64, 0.64, 0.05, mats.frame, 0, y, 0, 32, false);
-  for (const a of [0.6, 2.2, 4.0]) {
-    const rod = cyl(body, 0.025, 0.025, 0.5, mats.tool, Math.cos(a) * 0.6, -1.0, Math.sin(a) * 0.6, 8, false);
-    rod.rotation.x = Math.sin(a) * 0.35;
-    rod.rotation.z = -Math.cos(a) * 0.35;
-  }
-  // Fuel lines along the barrel's top, clamped at each ring.
-  for (const k of [-1, 1]) {
-    cyl(body, 0.03, 0.03, 1.9, k > 0 ? mats.toolWarm : mats.tool, 0.65, 0, k * 0.16, 10, false);
-  }
-  // The service bay: a dark opening in its frame, the works inside it (a run of pipes and a
-  // bundle of lines across, a valve block) and a work light strip along its top edge.
-  box(g, 0.5, 0.36, 0.01, mats.dark, 0.15, 1.2, -0.63, false);
-  box(g, 0.46, 0.015, 0.012, mats.glow, 0.15, 1.36, -0.637, false);
-  for (const y of [1.0, 1.4]) box(g, 0.6, 0.05, 0.04, mats.frame, 0.15, y, -0.645, false);
-  for (const x of [-0.13, 0.43]) box(g, 0.05, 0.45, 0.04, mats.frame, x, 1.2, -0.645, false);
-  for (const [y, r, m] of [[1.08, 0.022, mats.tool], [1.15, 0.016, mats.toolWarm], [1.21, 0.022, mats.tool], [1.27, 0.012, mats.cableBlue]]) cyl(g, r, r, 0.46, m, 0.15, y, -0.645, 8, false).rotation.z = Math.PI / 2;
-  box(g, 0.08, 0.1, 0.05, mats.case, 0.3, 1.15, -0.65, false);
-  box(g, 0.9, 0.04, 0.6, mats.hullPlain, 0.2, 0.35, -(part.hv - 0.05), false).rotation.x = 0.2;
-  // The diagnostic unit on the plinth's corner, wired to the bay.
-  box(g, 0.42, 0.5, 0.32, mats.case, -W / 2 + 0.3, 0.5, -D / 2 + 0.25, false);
-  face(g, 0.36, 0.22, screen, -W / 2 + 0.3, 0.68, -D / 2 + 0.085).rotation.x = -0.35;
-  const lead = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-W / 2 + 0.3, 0.45, -D / 2 + 0.4), new THREE.Vector3(-0.6, 0.35, -0.55), new THREE.Vector3(-0.1, 0.8, -0.72), new THREE.Vector3(0.1, 1.05, -0.62)]), 20, 0.018, 6), mats.cable);
-  g.add(lead);
-  // The hoist: an I-beam on hangers from the glass to the back wall, its ends striped, a trolley
-  // and a hoist block over the thruster, the chain down to a spreader and slings round the barrel.
+  face(g, 1.5, 0.1, signTex, -0.5, 0.09, -D / 2 - 0.002, Math.PI);
+  face(g, 0.36, 0.22, screen, -W / 2 + 0.3, 0.68, -D / 2 + 0.085).rotation.x = 0.35;
+  face(g, 0.22, 0.1, mats.dataPlate, -0.98, 1.466, -0.549).rotation.x = Math.PI / 6;
+  box(g, 0.9, 0.04, 0.6, mats.models.hull, 0.2, 0.35, -(part.hv - 0.05), false).rotation.x = 0.2;   // the service panel, off
   const run = BAY.d - 0.9;
   const mid = BAY.d / 2 - v + 0.15;
-  box(g, 0.03, 0.26, run, mats.beam, 0, HOIST_Y, mid, false);
-  for (const y of [HOIST_Y + 0.13, HOIST_Y - 0.13]) box(g, 0.2, 0.025, run, mats.beam, 0, y, mid, false);
-  for (const z of [mid - run / 2 + 0.05, mid + run / 2 - 0.05]) box(g, 0.24, 0.3, 0.06, mats.dark, 0, HOIST_Y, z, false);
-  for (const z of [mid - run / 2 + 0.3, mid, mid + run / 2 - 0.6]) cyl(g, 0.02, 0.02, h - HOIST_Y - 0.15, mats.frame, 0, (h + HOIST_Y) / 2 + 0.06, z, 6, false);
-  for (const s of [-1, 1]) {
-    const tag = face(g, 0.5, 0.12, mats.hoistTag, s * 0.0155, HOIST_Y, mid - run / 2 + 1.2, s > 0 ? Math.PI / 2 : -Math.PI / 2);
-    tag.position.x = s * 0.016;
-  }
+  for (const s of [-1, 1]) face(g, 0.5, 0.12, mats.hoistTag, s * 0.016, HOIST_Y, mid - run / 2 + 1.2, s > 0 ? Math.PI / 2 : -Math.PI / 2);
   for (const z of [mid - run / 2 + 0.25, mid + run / 2 - 0.25]) {
-    for (const s of [-1, 1]) {
-      const stripe = face(g, 0.36, 0.2, mats.hazard, s * 0.017, HOIST_Y, z, s > 0 ? Math.PI / 2 : -Math.PI / 2);
-      stripe.position.x = s * 0.017;
-    }
-  }
-  box(g, 0.34, 0.12, 0.42, mats.case, 0, HOIST_Y - 0.21, 0, false);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(g, 0.05, 0.05, 0.04, mats.dark, sx * 0.13, HOIST_Y - 0.1, sz * 0.14, 10, false).rotation.z = Math.PI / 2;
-  box(g, 0.38, 0.42, 0.34, mats.beamDark, 0, HOIST_Y - 0.5, 0, false);
-  cyl(g, 0.12, 0.12, 0.3, mats.case, 0.26, HOIST_Y - 0.48, 0, 14, false).rotation.z = Math.PI / 2;
-  box(g, 0.06, 0.03, 0.01, mats.accent, 0, HOIST_Y - 0.42, -0.176, false);
-  const hookY = 2.55;
-  for (const sx of [-0.04, 0.04]) cyl(g, 0.012, 0.012, HOIST_Y - 0.71 - hookY, mats.chain, sx, (HOIST_Y - 0.71 + hookY) / 2, 0, 6, false);
-  box(g, 0.16, 0.2, 0.12, mats.beam, 0, hookY - 0.05, 0, false);
-  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 6, 14, Math.PI * 1.4), mats.nozzle);
-  hook.position.set(0, hookY - 0.24, 0);
-  hook.rotation.z = Math.PI * 0.8;
-  g.add(hook);
-  box(g, 1.8, 0.08, 0.08, mats.beam, 0, hookY - 0.36, 0, false);
-  for (const x of [-0.72, 0.72]) {
-    const sling = cyl(g, 0.008, 0.008, hookY - 0.36 - 1.8, mats.strap, x, (hookY - 0.36 + 1.8) / 2, 0, 6, false);
-    sling.scale.z = 4;
-  }
-  // The floodlights on the beam either side of the trolley, and their pool round the cradle.
-  for (const z of [-1.3, 1.3]) {
-    box(g, 0.32, 0.12, 0.22, mats.case, 0, HOIST_Y - 0.2, z, false);
-    box(g, 0.28, 0.01, 0.18, mats.coolLamp, 0, HOIST_Y - 0.265, z, false);
+    for (const s of [-1, 1]) face(g, 0.36, 0.2, mats.hazard, s * 0.017, HOIST_Y, z, s > 0 ? Math.PI / 2 : -Math.PI / 2);
   }
   flat(g, W + 2.4, D + 2.0, mats.coolPool, 0, 0.024, 0);
 }
 
-// The console by the glass: two pedestals and a modesty panel on a kick plinth, a sloped top with
-// a lit key deck and a lip of the machine's colour, the screen standing on its glass-side edge
-// facing into the gallery (so the owner reads it with the hangar beyond it), on a stand, with a
-// small readout either side, and its lamp's pool.
+// The console by the glass (bay.glb 'console': pedestals, the sloped top with its keys, the
+// screen's housing and the readouts' stands), its screen standing on its glass-side edge facing
+// into the gallery (so the owner reads it with the hangar beyond it), a small readout either side,
+// and its lamp's pool.
 function desk(g, part, mats, screenTex, readoutTex) {
   const W = part.hu * 2;
   const D = part.hv * 2;
   const h = part.h;
-  box(g, W - 0.12, 0.08, D - 0.3, mats.dark, 0, 0.04, -0.1, false);
-  for (const s of [-1, 1]) {
-    box(g, 0.62, h - 0.18, D - 0.22, mats.body, s * (W / 2 - 0.36), (h - 0.18) / 2 + 0.08, -0.1, false);
-    for (const y of [0.3, 0.6]) box(g, 0.5, 0.012, 0.01, mats.dark, s * (W / 2 - 0.36), y, D / 2 - 0.205, false);
-    for (let k = 0; k < 5; k += 1) box(g, 0.4, 0.012, 0.01, mats.dark, s * (W / 2 - 0.36), 0.72 + k * 0.04, D / 2 - 0.205, false);
-  }
-  box(g, W - 1.4, h - 0.35, 0.04, mats.body, 0, (h - 0.35) / 2 + 0.2, 0.1, false);
-  const top = box(g, W + 0.1, 0.06, D + 0.1, mats.top, 0, h, 0, false);
-  top.rotation.x = 0.12;
-  const deck = face(g, W - 0.8, 0.34, mats.keys, 0, h + 0.012, D / 2 - 0.3, 0);
-  deck.rotation.set(-Math.PI / 2 + 0.12, 0, 0);
-  box(g, W - 0.2, 0.025, 0.05, mats.accent, 0, h + 0.01, part.hv + 0.03, false);
+  g.add(painted(piece('bay', 'console'), { ...mats.models, top: mats.models.wiped, accent: mats.accent, lamp: mats.lamp }));
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
   screen.position.set(0, h + 0.15 + (SCREEN.h / 2) * Math.cos(SCREEN.tilt), -part.hv + 0.25 - (SCREEN.h / 2) * Math.sin(SCREEN.tilt));
   screen.rotation.x = -SCREEN.tilt;
   screen.userData.keep = true;
   g.add(screen);
-  const tilt = new THREE.Vector3(1, 0, 0);
-  const back = box(g, SCREEN.w + 0.12, SCREEN.h + 0.12, 0.06, mats.frame, 0, 0, 0, false);
-  back.position.copy(screen.position).add(new THREE.Vector3(0, 0, -0.04).applyAxisAngle(tilt, -SCREEN.tilt));
-  back.rotation.x = -SCREEN.tilt;
-  const bezel = box(g, SCREEN.w + 0.12, 0.04, 0.03, mats.accent, 0, 0, 0, false);
-  bezel.position.copy(screen.position).add(new THREE.Vector3(0, -SCREEN.h / 2 - 0.04, 0.0).applyAxisAngle(tilt, -SCREEN.tilt));
-  bezel.rotation.x = -SCREEN.tilt;
-  box(g, 0.3, 0.5, 0.08, mats.frame, 0, h + 0.22, -part.hv + 0.05, false);
   for (const s of [-1, 1]) {
     const side = face(g, 0.42, 0.26, readoutTex, s * (W / 2 - 0.2), h + 0.24, -0.05, 0);
     side.rotation.set(-0.5, -s * 0.35, 0, 'YXZ');
-    box(g, 0.05, 0.2, 0.05, mats.frame, s * (W / 2 - 0.2), h + 0.08, -0.12, false);
   }
   flat(g, W + 1.0, 1.6, mats.coolPoolDim, 0, 0.025, D / 2 + 0.7);
   return screen;
@@ -622,8 +475,39 @@ function materials(shine) {
   const glass = mirrorMaterials(shine);
   const lit = (map, o = {}) => new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false, ...o });
   const light = (color, opacity) => new THREE.MeshBasicMaterial({ map: pool(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const model = (color, rough, metal, o = {}) => finish(color, shine, { rough, metal, ...o });
+  const heat = model('#1C1A1A', 0.45, 0.9);
+  heat.emissive = new THREE.Color('#FF7A2A');        // the nozzle's metal, still a little warm
+  heat.emissiveIntensity = 0.02;
   const paint = (color, opacity = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.1, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   return {
+    // bay.glb's paints by name (bay/measures.py PAINTS), as the gallery's own where it has the same
+    // thing; its accent and its lit paints are each bay's and each thing's (bench, cradle, console).
+    models: {
+      body: model('#2A313B', 0.55, 0.5, { mirror: 0.7 }),
+      frame: model('#3A424D', 0.45, 0.65),
+      case: model('#4A525E', 0.45, 0.5),
+      top: model('#6E7682', 0.35, 0.7, { tile: 0.35 }),
+      wiped: model('#4A515B', 0.35, 0.7, { plain: true }),  // the console's top, kept clean
+      dark: model('#15191F', 0.7, 0.3, { plain: true }),
+      steel: model('#A7B0BB', 0.3, 1, { mirror: 1.2 }),
+      brass: model('#C08A3A', 0.35, 1),
+      yellow: model(HAZARD, 0.5, 0.2),
+      blue: model('#3D5A78', 0.45, 0.5),
+      rubber: model('#141619', 0.9, 0, { plain: true }),
+      strap: model('#D9781E', 0.8, 0.05),
+      sling: model('#2F8C48', 0.8, 0.05),
+      hull: model('#DDE1E6', 0.42, 0.35),
+      heat,
+      glass: model('#05070A', 0.05, 0, { mirror: 1.4, plain: true }),
+      crate_grey: model('#7D8796', 0.6, 0.25),
+      crate_green: model('#6F7D62', 0.6, 0.15),
+      crate_tan: model('#B88A48', 0.6, 0.1),
+      crate_blue: model('#3E6A8E', 0.55, 0.15),
+      label: model('#DDE4EC', 0.6, 0, { glow: 0.25, plain: true }),
+    },
+    crateNumbers: new THREE.MeshStandardMaterial({ map: crateNumbers(), transparent: true, depthWrite: false, roughness: 0.8, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1 }),
+    dataPlate: new THREE.MeshStandardMaterial({ map: dataPlate(), roughness: 0.5, metalness: 0.4, envMap: shine, envMapIntensity: 0.6 }),
     mirror: glass.outer,
     clear: glass.inner,
     wall: steel('#1F252E', 0.6, 0.45, THREE.DoubleSide),
@@ -632,33 +516,14 @@ function materials(shine) {
     ceiling: new THREE.MeshStandardMaterial({ map: ceilingMap, roughness: 0.85, metalness: 0.3 }),
     frame: steel('#2E3640', 0.4, 0.7),
     post: smooth('#39424E', { roughness: 0.3, metalness: 0.8 }),
-    upright: steel('#3D5A78', 0.45, 0.5),
-    beam: steel('#E0A91C', 0.45, 0.35),
-    beamDark: steel('#A87A12', 0.5, 0.4),
     deck: steel('#2C333C', 0.5, 0.6),
     body: steel('#2A313B', 0.55, 0.5),
-    top: steel('#3A434F', 0.35, 0.6),
     dark: steel('#14181E', 0.6, 0.5),
-    hull: smooth('#FFFFFF', { map: thrusterSkin(), roughness: 0.42 }),
-    hullPlain: steel('#AEB6C2', 0.4, 0.6),
-    nozzle: smooth('#3B3F46', { roughness: 0.3, metalness: 0.85 }),
-    heat: new THREE.MeshStandardMaterial({ color: '#1C1410', emissive: '#FF7A2A', emissiveIntensity: 0.35, roughness: 0.6, metalness: 0.7, side: THREE.DoubleSide }),
-    crate: new THREE.MeshStandardMaterial({ map: crate(7), color: '#7D8796', roughness: 0.7, metalness: 0.25 }),
-    crate12: new THREE.MeshStandardMaterial({ map: crate(12), color: '#6F8299', roughness: 0.7, metalness: 0.25 }),
-    crate23: new THREE.MeshStandardMaterial({ map: crate(23), color: '#7E8A7A', roughness: 0.72, metalness: 0.2 }),
-    crateWarm: new THREE.MeshStandardMaterial({ map: crate(31), color: '#B88A48', roughness: 0.7, metalness: 0.2 }),
-    bin: steel('#3E6A8E', 0.6, 0.2),
-    label: basic('#DDE4EC', { fog: false, toneMapped: false }),
     tool: steel('#8FA0B4', 0.35, 0.8),
-    toolWarm: steel('#C08A3A', 0.45, 0.5),
     case: steel('#3C4450', 0.5, 0.5),
-    rubber: steel('#121417', 0.9, 0.0),
-    strap: steel('#D9A21E', 0.8, 0.05),
     cable: steel('#1A1D22', 0.7, 0.1),
     cableBlue: steel('#2F5F8F', 0.6, 0.1),
-    chain: steel('#7B828C', 0.35, 0.9),
     pegboard: new THREE.MeshStandardMaterial({ map: pegboard(), roughness: 0.75, metalness: 0.3 }),
-    keys: lit(keys()),
     hazard: new THREE.MeshStandardMaterial({ map: hazard(), roughness: 0.7, metalness: 0.15, polygonOffset: true, polygonOffsetFactor: -1 }),
     hoistTag: lit(plate('swl', 512, 128, HAZARD, [['SWL 2 T  ·  HOIST 1', 72, '#F2F5F8', 'center']], { bar: 'under' })),
     paint: paint('#C9D1DB', 0.55),
@@ -955,7 +820,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
       else if (part.name === 'rack-left') rack(g2, part, mats, 4049 + index * 97, mats.rackA);
       else if (part.name === 'rack-right') rack(g2, part, mats, 5051 + index * 89, mats.rackB);
       else if (part.name === 'cradle') {
-        cradle(g2, part, mats, BAY.h, part.v, mats.cradleSign, mats.readout2);
+        cradle(g2, part, mats, part.v, mats.cradleSign, mats.readout2);
         // Its zone on the floor: a box of hazard paint round it, the words on the walk's side.
         const zone = holder(all, bay, part.u, part.v);
         const [hu, hv] = [part.hu + 0.35, part.hv + 0.35];

@@ -94,7 +94,7 @@ def top(stand):
     a('bench', 'top', slab(L, 0.06, D, 0, H - 0.03, 0, 0.007))                                # the worktop
     a('bench', 'accent', slab(L + 0.01, 0.036, 0.022, 0, H - 0.032, FRONT - 0.006, 0.006))    # its edge strip
     a('bench', 'frame', slab(L, 0.15, 0.03, 0, H + 0.07, D / 2 - 0.02, 0.006))                # the backsplash
-    a('bench', 'frame', slab(L, 0.018, 0.05, 0, H + 0.146, D / 2 - 0.03, 0.004))             # its capping
+    a('bench', 'frame', slab(L, 0.018, 0.046, 0, H + 0.146, D / 2 - 0.03, 0.004))            # its capping, its back short of the backsplash's
     for x in (-1.0, -0.4, 0.3, 0.95):                                                          # a power strip in the backsplash
         a('bench', 'dark', slab(0.07, 0.05, 0.012, x, H + 0.07, D / 2 - 0.038, 0.004))
         a('bench', 'accent' if x > 0 else 'lamp', slab(0.008, 0.008, 0.008, x + 0.025, H + 0.088, D / 2 - 0.045, 0.002))
@@ -207,7 +207,7 @@ def board(stand):
         a('bench', 'frame', slab(0.05, 1.36, 0.06, sx * 1.278, BOARD_Y, z, 0.006))
         a('bench', 'frame', slab(0.07, 0.03, 0.08, sx * 1.278, BOARD_Y - 0.69, z + 0.0, 0.004))   # its feet on the backsplash
     for sy in (-1, 1):
-        a('bench', 'frame', slab(2.62, 0.05, 0.06, 0, BOARD_Y + sy * 0.653, z, 0.006))
+        a('bench', 'frame', slab(2.53, 0.05, 0.052, 0, BOARD_Y + sy * 0.653, z, 0.006))    # inside the posts, shallower than they are
     # The sign's back plate, 5 mm behind its face, and a lip round it.
     a('bench', 'case', slab(1.5, 0.28, 0.03, 0, 2.72, BOARD_Z + 0.02, 0.006))
     for sy in (-1, 1):

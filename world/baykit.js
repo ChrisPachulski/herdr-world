@@ -259,31 +259,6 @@ export function pegboard() {
     g.fillRect(0, 0, 1024, 512);
     g.fillStyle = '#0D1014';
     for (let y = 14; y < 512; y += 22) for (let x = 14; x < 1024; x += 22) g.fillRect(x - 2, y - 2, 4, 4);
-    g.strokeStyle = 'rgba(214,226,240,0.35)';
-    g.lineWidth = 3;
-    for (let k = 0; k < 9; k += 1) {
-      const x = 70 + k * 105;
-      const tall = 150 + (k % 3) * 50;
-      g.beginPath();
-      if (k % 3 === 0) {                            // a spanner
-        g.moveTo(x, 120);
-        g.lineTo(x, 120 + tall);
-        g.arc(x, 110, 18, 0.4 * Math.PI, 2.6 * Math.PI);
-      } else if (k % 3 === 1) {                     // a driver
-        g.rect(x - 9, 110, 18, 60);
-        g.moveTo(x, 170);
-        g.lineTo(x, 110 + tall);
-      } else {                                      // pliers
-        g.moveTo(x - 14, 110);
-        g.lineTo(x, 190);
-        g.lineTo(x + 14, 110);
-        g.moveTo(x, 190);
-        g.lineTo(x - 8, 110 + tall);
-        g.moveTo(x, 190);
-        g.lineTo(x + 8, 110 + tall);
-      }
-      g.stroke();
-    }
     g.fillStyle = '#0B0E12';
     g.fillRect(0, 470, 1024, 42);
     text(g, 'RETURN EVERY TOOL TO ITS OUTLINE', 30, 500, { font: `700 26px ${FACE}`, color: '#8FA6C0', track: '3px' });
@@ -291,77 +266,41 @@ export function pegboard() {
   }));
 }
 
-// The side of a crate or bin: a pressed frame, a stencilled number and a label with a barcode, in
-// greys a material's colour tints.
-export function crate(number = 7) {
-  return once('crate:' + number, () => canvasTex(256, 256, (g) => {
-    const rand = seeded(17 + number);
-    g.fillStyle = '#B9BEC6';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#8E949D';
-    g.fillRect(0, 0, 256, 14);
-    g.fillRect(0, 242, 256, 14);
-    g.fillRect(0, 0, 14, 256);
-    g.fillRect(242, 0, 14, 256);
-    g.strokeStyle = '#9AA0A8';
-    g.lineWidth = 6;
-    g.beginPath();
-    g.moveTo(14, 14);
-    g.lineTo(242, 242);
-    g.stroke();
-    g.fillStyle = '#ECEEF1';
-    g.fillRect(38, 150, 120, 70);
-    g.fillStyle = '#20242A';
-    for (let x = 46; x < 150; x += 3 + Math.floor(rand() * 4)) g.fillRect(x, 186, 1 + Math.floor(rand() * 2), 26);
-    text(g, 'P-' + String(1000 + Math.floor(rand() * 8999)), 46, 176, { font: `700 20px ${FACE}`, color: '#20242A' });
-    text(g, String(number).padStart(2, '0'), 150, 120, { font: `700 84px ${FACE}`, color: 'rgba(40,44,50,0.55)', align: 'center' });
-    wear(g, 256, 256, rand, { blots: 8, scratches: 20, dark: 0.25, light: 0.15 });
+// The crates' stencilled numbers, one sheet of cells (CRATE_CELL) so every crate's number shares
+// a material: each cell a two-figure number in worn white paint over a small part code, clear
+// round them, for the flat place a crate's front leaves.
+export const CRATE_CELL = { cols: 8, rows: 4, count: 32, aspect: 1.6 };   // cells across and down, and each cell's width over its height
+export function crateNumbers() {
+  return once('crateNumbers', () => canvasTex(1280, 400, (g) => {
+    const rand = seeded(17);
+    const [w, h] = [1280 / CRATE_CELL.cols, 400 / CRATE_CELL.rows];
+    g.clearRect(0, 0, 1280, 400);
+    for (let i = 0; i < CRATE_CELL.count; i += 1) {
+      const [x, y] = [(i % CRATE_CELL.cols) * w, Math.floor(i / CRATE_CELL.cols) * h];
+      const n = 1 + Math.floor(rand() * 98);
+      text(g, String(n).padStart(2, '0'), x + w / 2, y + h * 0.66, { font: `700 60px ${FACE}`, color: 'rgba(232,236,240,0.9)', align: 'center', track: '4px' });
+      text(g, 'P-' + String(1000 + Math.floor(rand() * 8999)), x + w / 2, y + h * 0.9, { font: `700 14px ${FACE}`, color: 'rgba(232,236,240,0.7)', align: 'center', track: '2px' });
+      g.save();                                     // the paint worn through in places
+      g.globalCompositeOperation = 'destination-out';
+      for (let s = 0; s < 18; s += 1) g.fillRect(x + rand() * w, y + rand() * h, 1 + rand() * 4, 1 + rand() * 2);
+      g.restore();
+    }
   }));
 }
 
-// The thruster's skin round its barrel: plates with seams and rows of rivets, a stencil, and the
-// heat's blueing toward the nozzle end (the texture's bottom).
-export function thrusterSkin() {
-  return once('thruster', () => canvasTex(1024, 256, (g) => {
+// The thruster's data plate, on the flat place its model leaves on the barrel: its name, its
+// mark and the warning the old skin carried.
+export function dataPlate() {
+  return once('dataPlate', () => canvasTex(256, 116, (g) => {
     const rand = seeded(23);
-    g.fillStyle = '#C3C9D1';
-    g.fillRect(0, 0, 1024, 256);
-    for (let x = 0; x < 1024; x += 128) {
-      g.fillStyle = 'rgba(0,0,0,0.35)';
-      g.fillRect(x, 0, 2, 256);
-      for (let y = 8; y < 256; y += 14) {
-        g.fillStyle = 'rgba(60,66,76,0.5)';
-        g.beginPath();
-        g.arc(x + 7, y, 1.8, 0, TAU);
-        g.fill();
-      }
-    }
-    for (const y of [64, 160]) {
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.fillRect(0, y, 1024, 2);
-    }
-    const heat = g.createLinearGradient(0, 150, 0, 256);
-    heat.addColorStop(0, 'rgba(90,110,180,0)');
-    heat.addColorStop(0.6, 'rgba(110,90,170,0.25)');
-    heat.addColorStop(1, 'rgba(160,110,60,0.35)');
-    g.fillStyle = heat;
-    g.fillRect(0, 150, 1024, 106);
-    text(g, 'MAIN DRIVE  THR-7  DO NOT STEP', 300, 104, { font: `700 15px ${FACE}`, color: 'rgba(30,34,40,0.75)', track: '2px' });
-    wear(g, 1024, 256, rand, { blots: 20, scratches: 40, dark: 0.18, light: 0.2 });
-  }));
-}
-
-// The console's keyboard deck: rows of keys with faint legends, lit from inside (an emissive map).
-export function keys() {
-  return once('keys', () => canvasTex(512, 160, (g) => {
-    g.fillStyle = '#000000';
-    g.fillRect(0, 0, 512, 160);
-    for (let row = 0; row < 4; row += 1) {
-      for (let k = 0; k < 14; k += 1) {
-        g.fillStyle = row === 3 && k > 3 && k < 10 ? 'rgba(120,180,230,0.18)' : 'rgba(120,180,230,0.32)';
-        g.fillRect(14 + k * 34 + row * 6, 14 + row * 34, 28, 26);
-      }
-    }
+    g.fillStyle = '#C9CED5';
+    g.fillRect(0, 0, 256, 116);
+    g.fillStyle = '#2A3038';
+    g.fillRect(0, 0, 256, 26);
+    text(g, 'MAIN DRIVE', 128, 20, { font: `700 18px ${FACE}`, color: '#E8ECF0', align: 'center', track: '3px' });
+    text(g, 'THR-7', 128, 66, { font: `700 38px ${FACE}`, color: '#1E232A', align: 'center', track: '4px' });
+    text(g, 'DO NOT STEP', 128, 100, { font: `700 18px ${FACE}`, color: '#8A2A22', align: 'center', track: '3px' });
+    wear(g, 256, 116, rand, { blots: 4, scratches: 10, dark: 0.15, light: 0.1 });
   }));
 }
 
@@ -521,7 +460,16 @@ export function merge(root) {
   root.traverse((object) => {
     if (!object.isMesh || object.isInstancedMesh || Array.isArray(object.material) || kept(object)) return;
     const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
-    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld));
+    const matrix = new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld);
+    geometry.applyMatrix4(matrix);
+    if (matrix.determinant() < 0) {                 // mirrored: each triangle's corners the other way round, so it still faces out
+      for (const attribute of Object.values(geometry.attributes)) {
+        const [a, n] = [attribute.array, attribute.itemSize];
+        for (let t = 0; t < attribute.count; t += 3) {
+          for (let c = 0; c < n; c += 1) [a[(t + 1) * n + c], a[(t + 2) * n + c]] = [a[(t + 2) * n + c], a[(t + 1) * n + c]];
+        }
+      }
+    }
     if (!lists.has(object.material)) lists.set(object.material, { list: [], order: object.renderOrder, shadow: object.receiveShadow });
     lists.get(object.material).list.push(geometry);
     gone.push(object);
@@ -544,9 +492,13 @@ export function merge(root) {
     const position = new Float32Array(count * 3);
     const normal = new Float32Array(count * 3);
     const uv = new Float32Array(count * 2);
+    const shaded = list.some((g) => g.attributes.color);   // a model's baked shade (models.js), white where a piece has none
+    const color = shaded ? new Float32Array(count * 3).fill(1) : null;
     let at = 0;
     for (const g of list) {
       position.set(g.attributes.position.array, at * 3);
+      const shade = shaded && g.attributes.color;
+      for (let i = 0; shade && i < shade.count; i += 1) color.set([shade.getX(i), shade.getY(i), shade.getZ(i)], (at + i) * 3);
       if (g.attributes.normal) normal.set(g.attributes.normal.array, at * 3);
       if (g.attributes.uv) uv.set(g.attributes.uv.array, at * 2);
       at += g.attributes.position.count;
@@ -556,6 +508,7 @@ export function merge(root) {
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (shaded) geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.renderOrder = order;
