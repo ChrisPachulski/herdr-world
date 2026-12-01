@@ -207,6 +207,18 @@ def dock(P, m, rng):
         prof += [(9.0, yb - 0.55), (9.35, yb - 0.3), (9.35, yb + 0.3), (9.0, yb + 0.55)]
     prof += [(9.0, 33.0), (8.4, 34.0), (7.6, 34.5), (0, 34.5)]
     put('hull', kit.lathe(prof, 36))
+    # The inboard end, seen from the hall down the arm: a hub boss with a hatch, and ribs out
+    # over the dome to a dark band where it meets the barrel.
+    put('hull_light', kit.cylinder(3.0, 0.8, (0, -7.5, 0), 'y', 24, 0.15))
+    put('hull_dark', kit.cylinder(1.6, 0.4, (0, -8.0, 0), 'y', 16, 0.08))
+    put('hull_dark', kit.lathe([(8.3, -6.3), (9.15, -5.6), (9.15, -5.1), (8.6, -6.1)], 36, closed=True))
+    ribs = bmesh.new()
+    for k in range(12):
+        nr, tg = ring_frame(math.tau * k / 12, 1)
+        along = (nr * 4.9 + Y * 1.2).normalized()
+        out = (nr * 1.2 - Y * 4.9).normalized()
+        block(ribs, nr * 6.0 + Y * -6.6 + out * 0.15, tg, along, out, 0.3, 2.6, 0.25)
+    put('frame', ribs, 20.0)
     # Lighter plates on the lower half of each bay.
     for yc in (1.5, 9.5, 17.5, 25.5):
         for u0, u1 in ((math.radians(100), math.radians(175)), (math.radians(185), math.radians(260))):

@@ -102,6 +102,7 @@ def build(stand):
     for side in (-1, 1):
         hatch_x = (0.6, 2) if side > 0 else (-2, -0.6)
         add('frame', plate(0.03, (hatch_x[0], -0.55, 0.2), (hatch_x[1], 0.55, 1.6), 0.03), 20)
+        add('accent', plate(0.04, (hatch_x[0], -0.12, 0.2), (hatch_x[1], 0.08, 1.6)), 20)  # the stripe carried over the hatch
         add('dark', kit.box(0.08, 0.08, 0.36, at=(side * 1.33, 0.25, 1.35), bevel=0.02))   # the hatch's handle well
         for y in (-0.38, 0.38):                                                           # its hinges
             add('frame', kit.cylinder(0.05, 0.16, at=(side * 1.33, y, 0.18), axis='y', segments=10, bevel=0.01))

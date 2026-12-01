@@ -170,7 +170,7 @@ def build(stand):
         a = k * math.tau / M.SPOKES
         S = lambda r: H + radial(a) * r
         rod('hull', S(17.0), S(160.0), spoke_r, 14, bevel=0.3)
-        rod('hull_dark', S(16.0), S(31.0), 8.0, 16, r2=spoke_r, bevel=0.3)        # flare into the drum
+        rod('hull_dark', S(16.0), S(24.0), spoke_r * 1.35, 16, r2=spoke_r, bevel=0.3)  # a slim flare into the drum
         rod('hull_dark', S(147.0), S(166.4), spoke_r, 16, r2=7.0, bevel=0.3)      # flare into the roof
         for r in range(40, 141, 20):                                              # ring frames
             rod('hull_dark', S(r - 0.6), S(r + 0.6), 4.5, 14, bevel=0.25)
