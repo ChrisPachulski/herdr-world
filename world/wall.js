@@ -4,6 +4,7 @@
 // laid three times round the ring. It grows with the owner's distance from the podium, so it
 // reads about as large from the far terrace as from the plaza, its foot held where it hangs.
 import { THREE, std, basic, box, cyl, text, fitFont } from '../storyboard/rig.js';
+import { displayTexture } from './displays.js';
 import { T, FACE, HIGH } from './deck.js';
 
 const TAU = Math.PI * 2;
@@ -171,13 +172,8 @@ function drawBoard(g, cw, ch, state, now, live) {
 // the top by `lean` radians, its faces turned a little down to the floor; a dark lining inside,
 // a lit rim round the top and the foot, a rib at each seam, and three rods to the roof.
 export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, width = 2304, height = 720, least = 0.75, most = 1.8, seen = 40 } = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const g = canvas.getContext('2d');
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  const texture = displayTexture(width, height);
+  const g = texture.image.getContext('2d');
   texture.wrapS = THREE.RepeatWrapping;
   const r = (faces * h * (width / height)) / TAU;   // the band's radius at its middle
   const holder = new THREE.Group();
@@ -227,7 +223,6 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
 
   const foot = -outer.tall / 2;
   let size = 0;
-  let fitted = false;                              // sized for an eye yet
   // Set the ring to `scale` of its built size, its foot where it was built, the rods meeting its top.
   function grow(scale) {
     size = scale;
@@ -249,15 +244,13 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
     radius: r,
     // The ring's group in the scene: the names upright over the hall are drawn behind it (upright.js).
     object: holder,
-    // Ease the ring toward the size `eye` wants, `dt` seconds after the last frame; at once when first called.
-    fit(eye, dt) {
-      const want = wanted(eye);
-      const next = fitted ? size + (want - size) * (1 - Math.exp(-dt * 3)) : want;
-      fitted = true;
-      if (Math.abs(next - size) > 1e-4) grow(next);
+    // Fit the ring to the same camera position used by both views this frame.
+    fit(eye) {
+      const next = wanted(eye);
+      if (next !== size) grow(next);
     },
     draw(state, now, live) {
-      drawBoard(g, canvas.width, canvas.height, state, now, live);
+      drawBoard(g, width, height, state, now, live);
       texture.needsUpdate = true;
     },
   };

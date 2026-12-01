@@ -1,3 +1,7 @@
+// By default the gallery reflects the hall by warping its geometry (warp.js). A new camera pose
+// gets a complete, multisampled reflection in the same frame. The optional probe renderer below
+// reconstructs reflected rays from views of the hall and their depths.
+//
 // The crew gallery's one-way glass, as the plaza sees it: a dark mirror that reflects the hall
 // where a true mirror would put it. The glass is one smooth curved sheet (bays.js glassLine), so
 // every point of it is a mirror of its own: what it shows the eye is the hall seen from the eye's
@@ -28,6 +32,9 @@ import { THREE } from '../storyboard/rig.js';
 import { patchChunks, hookMaterial, ownShader, warpUniforms, lineTexture, warpTarget, finer, drawMap, PICK_NONE, splitSpots, lineDepth, hollow, WARP } from './warp.js';
 import { createGather, GATHER } from './gather.js';
 import { LEAN } from './lean.js';
+import { LABELS } from './displays.js';
+
+const reflectionLayers = 1 | (1 << LABELS);
 
 patchChunks();
 
@@ -36,7 +43,7 @@ export const MIRROR = {
   pad: 4,                                           // pixels of margin round each probe in it
   most: 1024,                                       // pixels, at most, across one probe
   warp: true,                                       // the glass drawn from one picture of the hall moved into it (warp.js), taken
-  warpEvery: 2,                                     // every this many frames while the eye moves (the glass reads the last one where it stood), and
+  warpEvery: 2,                                     // every this many frames while the hall moves under a stationary eye, and
   warpIdle: 4,                                      // every this many while it is still (for what moves in the hall)
   warpLeast: 2,                                     // pixels: a thing drawn by itself that would show smaller than this in the glass is left out
   warpCull: true,                                   // checks: false draws all of the hall in the pass,
@@ -45,7 +52,7 @@ export const MIRROR = {
   warpClear: LEAN,                                  // a hull of glass (three's transmission) is drawn clear in the pass, with its shine: no second drawing of the hall for it
   second: true,                                     // what the hollow glass shows more than once is drawn each time it shows (warp.js); false draws each point once, at its shortest way, as before
   secondOnly: null,                                 // checks: 0, 1, 2 or 3 draws that one of the pass's drawings alone (warp.js PICK_NONE)
-  secondSpread: true,                               // a pass with further drawings is made a drawing a frame, and shown when whole; false makes it all in one frame
+  secondSpread: true,                               // spread stationary refreshes over several frames once the current view is on the glass
   secondTimed: false,                               // true waits for each drawing to be done and times it (warpStats.second.each)
   probes: 24,                                       // probes, at most, at once
   spread: 3.0,                                      // metres, at most, across one probe's points' mirror images of the eye
@@ -537,6 +544,8 @@ function outerMaterial() {
         uSelf: { value: 0 },
         uSky: { value: null },
         uSkyOn: { value: 0 },
+        uSkyRotation: { value: new THREE.Matrix3() },
+        uSkyIntensity: { value: 1 },
         uF0: { value: MIRROR.f0 },
         uF90: { value: MIRROR.f90 },
         uTint: { value: new THREE.Color(...MIRROR.tint) },
@@ -553,6 +562,8 @@ function outerMaterial() {
       uniform float uSelf;
       uniform samplerCube uSky;
       uniform float uSkyOn;
+      uniform mat3 uSkyRotation;
+      uniform float uSkyIntensity;
       uniform float uF0;
       uniform float uF90;
       uniform vec3 uTint;
@@ -571,7 +582,7 @@ function outerMaterial() {
         float shownHidden = 0.0;
         if (uWarpOn > 0.5 && uSelf < 0.5) {
           // The hall moved into the glass (warp.js): read where this point of the glass stood in the
-          // picture, taken this frame or a frame or two before.
+          // picture taken for the current camera pose.
           vec4 then = uWarpView * vec4(vWorld, 1.0);
           vec2 cell = clamp((then.xy / then.w * 0.5 + 0.5) * uWarpSize, vec2(0.0), uWarpSize - 1.0);
           vec4 w = texelFetch(uWarp, ivec2(cell), 0);
@@ -581,7 +592,7 @@ function outerMaterial() {
           // Where nothing of the hall was met, the sky in the reflected direction as three draws it
           // (edges blend the two): its cube round the eye, then tone mapped and encoded.
           if (w.a < 0.999 && uSkyOn > 0.5) {
-            vec3 sky = textureCube(uSky, R).rgb;
+            vec3 sky = textureCube(uSky, uSkyRotation * R).rgb * uSkyIntensity;
             #ifdef TONE_MAPPING
               sky = toneMapping(sky);
             #endif
@@ -691,7 +702,6 @@ const state = {
   holograms: () => [],                              // the holograms the glass reflects (mirrorHolograms)
   stirred: false,                                   // something in the hall moved since the probes shown (or being taken) were begun
   warp: null,                                       // { target, line, of, fresh, frames }: the picture the glass reads, its line, when due
-  glassSeen: null,                                  // [first, last] metres along the line of the glass in view (inView)
   // The one clipping plane, always set: far below everything but while a probe is drawn.
   cut: new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6),
 };
@@ -770,6 +780,7 @@ const spot = new THREE.Vector2();
 function drawProbe(renderer, scene, probe, into, job) {
   const [x, y, w, h] = probe.pixel;
   const cam = state.camera;
+  cam.layers.mask = reflectionLayers;
   cam.position.copy(probe.from);
   cam.quaternion.copy(probe.turn);
   cam.updateMatrixWorld(true);
@@ -882,28 +893,28 @@ const view = new THREE.Matrix4();
 const facing = new THREE.Quaternion();
 const screen = new THREE.Vector2();
 
-// The glass's stretch in view this frame, in texels of its line: [first, last], or null when none
-// of it faces the eye inside the view.
+// The visible stretches, in metres along the glass, and their combined bounds on screen.
 const corner = new THREE.Vector4();
 function inView(eye, view) {
-  const line = state.line;
-  const n = Math.ceil(line.length / 0.25);
-  let lo = Infinity;
-  let hi = -Infinity;
+  const heights = [Math.min(Math.max(eye.y, 0), state.top), 0, state.top * 0.25, state.top * 0.5, state.top * 0.75, state.top];
+  const stretches = [];
+  let stretch;
   let left = 1;
   let right = -1;
   let low = 1;
   let high = -1;
-  for (let i = 0; i <= n; i += 1) {
-    const s = (line.length * i) / n;
-    const [x, z, nx, nz] = line.at(s);
+  for (const [s, x, z, nx, nz] of state.warp.columns) {
     if ((eye.x - x) * nx + (eye.z - z) * nz <= 0.02) continue;
     // Up close the glass runs off the screen above and below: its height level with the eye too.
-    for (const k of [Math.min(Math.max(eye.y / state.top, 0), 1), 0, 0.25, 0.5, 0.75, 1]) {
-      corner.set(x, state.top * k, z, 1).applyMatrix4(view);
+    for (const y of heights) {
+      corner.set(x, y, z, 1).applyMatrix4(view);
       if (corner.w <= 0.01 || Math.abs(corner.x / corner.w) > 1.05 || Math.abs(corner.y / corner.w) > 1.05) continue;
-      lo = Math.min(lo, s);
-      hi = Math.max(hi, s);
+      // Keep a gap along the glass when the two search margins do not meet.
+      if (!stretch || s - stretch.hi > 2 * WARP.margin) {
+        stretch = { lo: s, hi: s };
+        stretches.push(stretch);
+      }
+      stretch.hi = s;
       for (const k2 of [0, 1]) {
         corner.set(x, state.top * k2, z, 1).applyMatrix4(view);
         if (corner.w <= 0.01) { left = -1; right = 1; low = -1; high = 1; continue; }
@@ -915,12 +926,11 @@ function inView(eye, view) {
       break;
     }
   }
-  if (lo > hi) return null;
+  if (!stretches.length) return null;
   // The glass's place on the screen, a few pixels wide of it, for the pass to keep to.
   const px = (v, size) => Math.round(Math.min(Math.max((v * 0.5 + 0.5) * size, 0), size));
   state.glassRect = [Math.max(0, px(left, screen.x) - 8), Math.max(0, px(low, screen.y) - 8), Math.min(screen.x, px(right, screen.x) + 8), Math.min(screen.y, px(high, screen.y) + 8)];
-  state.glassSeen = [lo, hi];
-  return [Math.max(0, lo - WARP.margin) / WARP.texel, Math.min(line.length, hi + WARP.margin) / WARP.texel];
+  return stretches;
 }
 
 // The whole hall drawn into the glass's picture from the eye, each point moved to where the glass
@@ -961,7 +971,17 @@ function cutOf(object) {
 // line), or false when it is drawn as it is.
 export const warpCut = (object) => cutOf(object);
 const sky = { target: null, camera: null, room: new THREE.Scene(), key: '' };
+const skyRotation = new THREE.Matrix4();
 function skyOf(renderer, scene, background) {
+  const outer = state.materials.outer.uniforms;
+  if (background?.isCubeTexture && background.isRenderTargetTexture && !scene.backgroundBlurriness) {
+    // The hangar already baked this sky into a cube. Turn the lookup as the main camera does.
+    outer.uSkyRotation.value.setFromMatrix4(skyRotation.makeRotationFromEuler(scene.backgroundRotation)).transpose();
+    outer.uSkyIntensity.value = scene.backgroundIntensity;
+    return background;
+  }
+  outer.uSkyRotation.value.identity();
+  outer.uSkyIntensity.value = 1;
   if (!sky.target) {
     sky.target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false });
     sky.camera = new THREE.CubeCamera(0.1, 10, sky.target);
@@ -1231,8 +1251,8 @@ function walk(object, root, order) {
   if (object.isGroup) order = object.renderOrder;
   if (root !== null && object.userData.spec) root = gather.rootOf(object);
   if (object.material || object.isMesh || object.isLine || object.isPoints || object.isSprite) {
-    // Only layer-0 renderables belong in the reflection (hall banners live on LABELS, layer 2).
-    if ((object.layers.mask & 1) && (root === null || !gather.take(object, root, order))) loose(object);
+    // Billboards turn and grow for the current view, so keep their transforms out of static batches.
+    if ((object.layers.mask & reflectionLayers) && (root === null || object.layers.isEnabled(LABELS) || !gather.take(object, root, order))) loose(object);
   }
   const children = object.children;
   for (let i = 0, n = children.length; i < n; i += 1) walk(children[i], root, order);
@@ -1242,19 +1262,15 @@ const showGathered = (mesh) => {
   drawnGathered.push(mesh);
   return true;
 };
-// A pass in the making. One with a single drawing is made in the frame it is begun. One with
-// further drawings is made a drawing a frame (MIRROR.secondSpread), from where the eye stood when
-// it was begun: made all in one frame, such a pass held that frame twice as long as its
-// neighbours. The picture is multisampled, and what the glass reads is its resolved copy: the
-// drawings gather in the samples, and the copy is made only when the last is drawn, so the glass
-// shows the last whole picture until then.
+// All drawings for a new view share one frame and one depth buffer. An idle refresh
+// can accumulate in the multisample buffer while the glass reads its last resolved copy.
 let job = null;
-function drawWarp(renderer, scene, camera, from) {
+function drawWarp(renderer, scene, camera, stretches, refresh) {
   warpRenderer = renderer;
   const warp = state.warp;
   const u = warpUniforms;
   u.uMirrorLine.value = warp.line.texture;
-  u.uMirrorWin.value.set(from[0], from[1], warp.line.count, MIRROR.warpFull ? 1 : 0);
+  u.uMirrorWin.value.set(0, 0, warp.line.count, MIRROR.warpFull ? 1 : 0);
   turned.length = 0;
   unseen.length = 0;
   swapped.length = 0;
@@ -1299,21 +1315,33 @@ function drawWarp(renderer, scene, camera, from) {
   // sight is drawn first, so what is see-through lies over it. Where the path is longest the
   // picture is turned round once more: its faces are not turned over.
   const split = MIRROR.second ? splitSpots(state.line, eye.x, eye.z) : [-1e9, 1e9];
-  let ends = split.map((s) => (Math.abs(s) < 1e8 ? s / WARP.texel : s));
   const drawings = [];
-  if (MIRROR.second && state.glassSeen) {
+  for (const { lo, hi } of stretches) {
+    const from = [Math.max(0, lo - WARP.margin) / WARP.texel, Math.min(state.line.length, hi + WARP.margin) / WARP.texel];
     const sides = [];
-    if (split[1] < state.glassSeen[1]) sides.push(1);
-    if (split[0] > state.glassSeen[0]) sides.push(2);
-    if (sides.length) drawings.push({ pick: 3, side: sides[0], turned: false });
-    for (const side of sides) drawings.push({ pick: side, side, turned: true });
+    if (split[1] < hi) sides.push(1);
+    if (split[0] > lo) sides.push(2);
+    const parted = sides.length > 0;
+    const ends = parted ? split.map((s) => Math.abs(s) < 1e8 ? s / WARP.texel : s) : PICK_NONE;
+    const range = { from, ends, parted, cull: parted && MIRROR.warpCull, asked: 0 };
+    if (parted) {
+      drawings.push({ range, pick: 3, side: sides[0], turned: false });
+      range.asked |= 8;
+    }
+    for (const side of sides) {
+      drawings.push({ range, pick: side, side, turned: true });
+      range.asked |= 1 << side;
+    }
+    // A disconnected stretch may lie wholly beyond the primary image's search.
+    // Skip its empty map and scene draw while keeping the image at that end of the glass.
+    if (from[0] * WARP.texel <= split[1] + WARP.overlap && from[1] * WARP.texel >= split[0] - WARP.overlap) {
+      drawings.push({ range, pick: 0, side: 0, turned: true });
+      range.asked |= 1;
+    }
+    drawings[drawings.length - 1].lastInRange = true;
   }
-  drawings.push({ pick: 0, side: 0, turned: true });
-  // With no glass past the stretch about the eye in view there is one drawing, and it is made as
-  // it ever was, the glass not parted: what it would leave to the others is out of view.
-  const parted = drawings.length > 1;
-  if (!parted) ends = [PICK_NONE[0], PICK_NONE[1]];
-  const spread = parted && MIRROR.secondSpread;
+  const spread = refresh && drawings.length > 1 && MIRROR.secondSpread && MIRROR.secondOnly === null
+    && renderer.capabilities?.maxSamples !== 0 && !renderer.extensions?.has('WEBGL_multisampled_render_to_texture');
   let seer = camera;
   if (spread) {
     seer = camera.clone(false);
@@ -1321,14 +1349,20 @@ function drawWarp(renderer, scene, camera, from) {
     seer.matrixWorldAutoUpdate = false;
   }
   job = {
-    camera: seer, eye: eye.clone(), view: view.clone(), from, win: u.uMirrorWin.value.toArray(), rect: state.glassRect.slice(),
+    camera: seer, eye: eye.clone(), view: view.clone(), win: u.uMirrorWin.value.toArray(), rect: state.glassRect.slice(),
     units, hidden, light: [...solid].map((material) => [material, material.depthWrite]),
-    split, ends, drawings, parted, spread, culling: parted && MIRROR.warpCull, next: 0,
+    split, drawings, spread, next: 0,
     ms: { plan: t1 - t0, walk: t2 - t1, setup: 0, maps: 0, render: 0, second: 0 }, drawn: 0, triangles: 0,
     second: { drawings: drawings.length - 1, drawn: 0, shown: 0, triangles: 0, cull: 0, each: [] },
   };
   stepWarp(renderer, scene);
 }
+function setWarpWindow(uniforms, { range, pick }) {
+  uniforms.uMirrorWin.value.x = range.from[0];
+  uniforms.uMirrorWin.value.y = range.from[1];
+  uniforms.uMirrorPick.value.set(range.ends[0], range.ends[1], pick, range.parted ? 1 : 0);
+}
+
 // The next drawing of the pass in the making (all of them, when it is made in one frame): the hall
 // dressed as the pass draws it, the drawing made, and the hall left as found.
 function stepWarp(renderer, scene) {
@@ -1336,7 +1370,7 @@ function stepWarp(renderer, scene) {
   const warp = state.warp;
   const u = warpUniforms;
   const outer = state.materials.outer.uniforms;
-  const { camera, drawings, parted, ends, culling, second } = job;
+  const { camera, drawings, second } = job;
   const first = job.next === 0;
   const t2 = performance.now();
   eye.copy(job.eye);
@@ -1363,7 +1397,7 @@ function stepWarp(renderer, scene) {
   const xr = renderer.xr.enabled;
   renderer.xr.enabled = false;
   const camLayers = camera.layers.mask;
-  camera.layers.mask &= 1;                          // reflections draw layer 0 only, never main-view overlays like LABELS
+  camera.layers.mask = reflectionLayers;
   const clear = renderer.getClearColor(new THREE.Color());
   const alpha = renderer.getClearAlpha();
   renderer.setClearColor(0x000000, 0);
@@ -1378,51 +1412,21 @@ function stepWarp(renderer, scene) {
   const autoClear = renderer.autoClear;
   renderer.autoClear = false;
   const t3 = performance.now();
-  const gl = parted ? renderer.getContext?.() : null;
-  const kept = [];
-  const release = () => { while (kept.length) delete gl[kept.pop()]; };
   let done = false;
   let failed = false;
   try {
     if (first) {
+      // Each drawing's map of where a point lands, all before the picture is begun.
+      drawings.forEach((drawing, slot) => {
+        setWarpWindow(u, drawing);
+        drawing.map = drawMap(renderer, eye, slot);
+      });
       const [x0, y0, x1, y1] = job.rect;
       target.scissor.set(x0, y0, x1 - x0, y1 - y0);
       target.scissorTest = true;
-      // What each drawing can show of all the pass draws, asked once for them all.
-      if (culling) {
-        laySeen(job.split, job.from);
-        // The drawings of this pass: no more is asked of a thing once all of them show it.
-        seenAt.asked = drawings.reduce((bits, drawing) => bits | [1, 2, 4, 8][drawing.pick], 0);
-        aloneSeen.length = 0;
-        for (const object of drawnAlone) aloneSeen.push(object.visible ? seenOf(object) : 0);
-        for (const mesh of drawnGathered) {
-          if (!mesh.visible) continue;
-          const parts = mesh.geometry.userData.parts;
-          if (parts) seenParts(parts, ballOf(mesh) ? ball.radius : Infinity);
-          else mesh.userData.seen = seenOf(mesh);
-        }
-        second.cull = performance.now() - t3;
-      }
-      // Each drawing's map of where a point lands, all before the picture is begun.
-      drawings.forEach((drawing, slot) => {
-        u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
-        drawing.map = drawMap(renderer, eye, slot);
-      });
       renderer.setRenderTarget(target);
       renderer.clear();
     } else renderer.setRenderTarget(target);
-    // three resolves a multisampled picture as each drawing ends (copies its samples to what the
-    // glass reads) and then tells the GL the samples need not be kept. Until the last drawing
-    // neither is let through for this picture: the next drawing goes on from the samples, and the
-    // glass goes on reading the last whole picture.
-    const samples = gl ? renderer.properties?.get(target)?.__webglMultisampledFramebuffer : null;
-    if (samples) {
-      for (const name of ['blitFramebuffer', 'invalidateFramebuffer']) {
-        const real = gl[name];
-        gl[name] = (...args) => { if (gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) !== samples) real.apply(gl, args); };
-        kept.push(name);
-      }
-    }
     const timed = MIRROR.secondTimed ? renderer.getContext?.() : null;
     if (timed) timed.finish();
     const info = renderer.info;
@@ -1432,12 +1436,26 @@ function stepWarp(renderer, scene) {
       const drawing = drawings[job.next];
       if (MIRROR.secondOnly !== null && drawing.pick !== MIRROR.secondOnly && !(MIRROR.secondOnly === 1 && drawing.pick === 2)) continue;
       const began = performance.now();
-      u.uMirrorPick.value.set(ends[0], ends[1], drawing.pick, parted ? 1 : 0);
+      setWarpWindow(u, drawing);
+      const { range } = drawing;
+      if (range.cull && job.culledRange !== range) {
+        laySeen(job.split, range.from);
+        seenAt.asked = range.asked;
+        aloneSeen.length = 0;
+        for (const object of drawnAlone) aloneSeen.push(object.visible ? seenOf(object) : 0);
+        for (const mesh of drawnGathered) {
+          if (!mesh.visible) continue;
+          const parts = mesh.geometry.userData.parts;
+          if (parts) seenParts(parts, ballOf(mesh) ? ball.radius : Infinity);
+          else mesh.userData.seen = seenOf(mesh);
+        }
+        job.culledRange = range;
+      }
       u.uMirrorMap.value = drawing.map;
       rendererState.setMaterial = drawing.turned ? turnedOver : setMaterial;
       held.length = 0;
       inPart.length = 0;
-      if (culling) {
+      if (range.cull) {
         // Only what this drawing can show: a thing drawn by itself whole or not at all, a gathered
         // mesh by the stretches of it that can.
         const bit = [1, 2, 4, 8][drawing.pick];
@@ -1455,12 +1473,25 @@ function stepWarp(renderer, scene) {
           if (drawing.pick) second.shown += 1;
           if (!runs) continue;
           inPart.push([mesh, mesh.material, mesh.geometry.groups]);
-          mesh.geometry.groups = runs;
-          mesh.material = [mesh.material];
+          if (mesh.material.transparent || mesh.material.wireframe) {
+            mesh.geometry.groups = runs;
+            mesh.material = [mesh.material];
+          } else {
+            // All these triangles share the same opaque material. Submit their original
+            // index ranges together, in order, without copying the geometry or changing detail.
+            mesh._multiDrawStarts ??= new Int32Array(parts.n);
+            mesh._multiDrawCounts ??= new Int32Array(parts.n);
+            const stride = mesh.geometry.index.array.BYTES_PER_ELEMENT;
+            for (let i = 0; i < runs.length; i += 1) {
+              mesh._multiDrawStarts[i] = runs[i].start * stride;
+              mesh._multiDrawCounts[i] = runs[i].count;
+            }
+            mesh._multiDrawCount = runs.length;
+          }
         }
         second.cull += performance.now() - began;
       }
-      if (job.next === drawings.length - 1) release();
+      target.resolveColorBuffer = job.next === drawings.length - 1 || MIRROR.secondOnly !== null;
       // Counted for this drawing alone, whether three counts by the drawing or by the frame (main.js).
       const calls = info.autoReset ? 0 : info.render.calls;
       const faces = info.autoReset ? 0 : info.render.triangles;
@@ -1468,24 +1499,28 @@ function stepWarp(renderer, scene) {
         renderer.render(scene, camera);
       } finally {
         for (const object of held) object.visible = true;
-        for (const [mesh, material, groups] of inPart) { mesh.material = material; mesh.geometry.groups = groups; }
+        for (const [mesh, material, groups] of inPart) {
+          mesh._multiDrawCount = 0;
+          mesh.material = material;
+          mesh.geometry.groups = groups;
+        }
       }
       if (timed) timed.finish();
       const mine = { pick: drawing.pick, side: drawing.side, drawn: info.render.calls - calls, triangles: info.render.triangles - faces, ms: +(performance.now() - began).toFixed(2) };
       job.drawn += mine.drawn;
       job.triangles += mine.triangles;
       second.each.push(mine);
+      if (drawing.lastInRange || MIRROR.secondOnly !== null) for (const unit of job.units) unit.draw?.(renderer, camera);
       if (drawing.side) { second.drawn += mine.drawn; second.triangles += mine.triangles; job.ms.second += performance.now() - began; }
     }
     done = job.next >= drawings.length;
-    if (done) for (const unit of job.units) unit.draw?.(renderer, camera);
     job.ms.setup += t3 - t2;
     job.ms.render += performance.now() - t3;
   } catch (error) {
     failed = true;
     throw error;
   } finally {
-    release();
+    target.resolveColorBuffer = true;
     // The hall as it was found.
     scene.matrixWorldAutoUpdate = autoUpdate;
     renderer.autoClear = autoClear;
@@ -1519,18 +1554,14 @@ function stepWarp(renderer, scene) {
   outer.uWarp.value = warp.target.texture ?? keep;
   outer.uWarpView.value.copy(job.view);
   outer.uWarpSize.value.set(warp.target.width, warp.target.height);
-  // The sky, for where the glass shows nothing of the hall: three's own background (a cube, a colour
-  // or the clear), drawn by three into a cube round the eye, so it reads in any direction as three
-  // draws it on the screen.
+  // Where the glass shows open sky, sample the hall's background in the reflected direction.
   outer.uSky.value = skyOf(renderer, scene, background);
   outer.uSkyOn.value = 1;
   job = null;
 }
 
-// Each frame with MIRROR.warp: the picture drawn again every MIRROR.warpEvery frames while the eye
-// moves or turns or the hall stirs (the glass reads the last one where it stood between), every
-// MIRROR.warpIdle while all is still, and at once when the screen or the glass changes. Gives
-// whether it was drawn.
+// The visible glass must be complete for this view before the main scene draws. Only a
+// refresh of a picture already shown from this camera can be shared across frames.
 const seenView = new THREE.Matrix4();
 function tickWarp(renderer, scene, camera) {
   renderer.getDrawingBufferSize(screen);
@@ -1545,6 +1576,11 @@ function tickWarp(renderer, scene, camera) {
   if (warp.of !== state.line) {
     warp.line?.texture.dispose();
     warp.line = lineTexture(state.line);
+    const n = Math.max(1, Math.ceil(state.line.length / 0.25));
+    warp.columns = Array.from({ length: n + 1 }, (_, i) => {
+      const s = state.line.length * i / n;
+      return [s, ...state.line.at(s)];
+    });
     warp.of = state.line;
     warp.fresh = false;
     job = null;
@@ -1555,23 +1591,21 @@ function tickWarp(renderer, scene, camera) {
   const outer = state.materials.outer.uniforms;
   outer.uWarpOn.value = 1;
   warp.frames = (warp.frames ?? 0) + 1;
-  // A pass in the making goes on: its next drawing.
-  if (job) {
+  const refresh = warp.fresh && seenView.equals(view);
+  if (job && refresh) {
     stepWarp(renderer, scene);
     return true;
   }
-  const still = seenView.equals(view) && !state.stirred;
-  // Drawn when due: every warpEvery frames while anything changes, every warpIdle while all is
-  // still (droids walk, holograms turn), and at once when there is none yet.
-  if (warp.fresh && warp.frames < (still ? MIRROR.warpIdle : MIRROR.warpEvery)) return false;
-  const from = inView(eye, view);
+  job = null;
+  if (refresh && warp.frames < (state.stirred ? MIRROR.warpEvery : MIRROR.warpIdle)) return false;
+  const stretches = inView(eye, view);
   state.stirred = false;
+  warp.fresh = false;
+  warp.frames = 0;
+  if (stretches) drawWarp(renderer, scene, camera, stretches, refresh);
   seenView.copy(view);
   warp.fresh = true;
-  warp.frames = 0;
-  if (!from) return false;
-  drawWarp(renderer, scene, camera, from);
-  return true;
+  return !!stretches;
 }
 // Each frame, before the world is drawn: plan the probes if they are due, and take the next few
 // of those being taken. "camera" is the owner's eye; "moving" that something in the hall moves.
