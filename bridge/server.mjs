@@ -28,7 +28,7 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { digest, topicOf, meterOf } from '../world/screen.js';
+import { digest, topicOf, meterOf, plainOf } from '../world/screen.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1327,11 +1327,17 @@ async function api(req, res, url) {
     }
     const lines = Math.min(200, Math.max(20, Number(url.searchParams.get('lines')) || 60));
     // Herdr cannot scroll back through a waiting agent's history, so read what is on its screen.
-    const read = (source) => run(['agent', 'read', agent.pane, '--source', source, '--lines', String(lines)], label(machine));
+    const read = (source, ...more) => run(['agent', 'read', agent.pane, '--source', source, '--lines', String(lines), ...more], label(machine));
+    // With the terminal's styling where Herdr gives it, so the window can show a heading, bold,
+    // code and a quotation as the terminal does; `text` is the same screen without it.
+    const styled = async (source) => {
+      const ansi = await read(source, '--format', 'ansi').catch(() => null);
+      return ansi?.includes('\x1b') ? { text: plainOf(ansi), ansi } : { text: plainOf(ansi ?? await read(source)) };
+    };
     try {
-      const text = agent.status === 'blocked' ? await read('visible') : await read('recent-unwrapped').catch(() => read('visible'));
-      keepMeter(agent, text);
-      send(res, 200, { text });
+      const out = agent.status === 'blocked' ? await styled('visible') : await styled('recent-unwrapped').catch(() => styled('visible'));
+      keepMeter(agent, out.text);
+      send(res, 200, out);
     } catch (error) {
       send(res, 502, { error: reason(error) });
     }

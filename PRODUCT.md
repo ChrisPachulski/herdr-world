@@ -152,6 +152,11 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   this page sent it, and what it is for ("Goal: ..." or "You last asked: ..."). The
   conversation follows as prose, the terminal's furniture left out. There is no raw
   screen view.
+- The conversation keeps the layout the agent's terminal gives it (owner, 2026-12-01: "it
+  should mirror this viewport"): a table is a table, with its head and each cell's words
+  whole; a heading is a heading; bold, code and a quotation are shown as the agent styled
+  them; and Claude Code's own grey notes ("Thought for 15s") are dimmed. The bridge reads
+  the screen with its styling for this.
 - The reply box names where the reply goes. Ctrl C stops a working agent (the page sends
   it Esc). The agent's status line heads the window's Systems page.
 - Images go with a reply (since 2026-11-25): pasted into the reply box or dropped on the
