@@ -18,8 +18,8 @@
 // carried along with the eye that looks at it. What it looks like depends on p alone: the stars and
 // streaks are placed by a hash of their number, and each picture only sets a few numbers the shaders
 // read.
-import { THREE } from '../../../storyboard/rig.js';
-import { build as buildHull, burn } from './hull.js';
+import { THREE, canvasTex } from '../../../storyboard/rig.js';
+import { burn } from './hull.js';
 
 export const SECONDS = { out: 14, home: 14 };
 const FILM = 10;                                                                              // the gate film's own length, seconds: the approach, the lane and the exit
@@ -37,7 +37,7 @@ const PLANET = { at: 3000, from: 0.012, to: 0.55, dip: 0.08 };                  
 const FACING = new THREE.Vector3(0, 0, 1);                                                    // a square's face, before it is turned to the eye
 const SUN = new THREE.Vector3(0.62, 0.42, 0.66).normalize();                                  // the system's star, behind her and up to the right
 const GIANT = { at: 2500, way: new THREE.Vector3(-0.62, 0.3, -1).normalize(), from: 0.1, to: 0.3 }; // the ringed gas giant beyond the exit gate, coming home
-const STATION = { at: 1500, y: -0.02, from: 0.02, to: 0.16 };                                // the station dead ahead: how far off it is drawn, and its angular size at first and last
+const STATION = { at: 600, y: -0.02, from: 0.012, to: 0.12 };                                // the station's hangar mouth dead ahead: how far off it is drawn, and its angular half width at first and last
 const WATCH = 0.8;                                                                            // from this p of the way home she is seen from outside
 const LANE = { lines: 6, from: 40, to: 1750, every: 14, r: 150, dot: 1.6 };                    // the beacons' dotted lines: how many, from and to how far before the gate, a dot every `every`, how far out, a dot's size
 
@@ -335,6 +335,9 @@ void main() {
 }`;
 const worldFragment = `
 uniform vec3 sun;
+uniform vec3 light;
+uniform sampler2D map;
+uniform float mapped;
 uniform vec3 pole;
 uniform vec3 low;
 uniform vec3 high;
@@ -352,11 +355,15 @@ void main() {
   vec3 n = normalize(vRight * vAt.x + vUp * vAt.y + vOut * facing);
   float day = smoothstep(-0.08, 0.35, dot(n, sun));
   float lat = dot(n, pole);
-  float side = dot(n, normalize(cross(pole, vec3(0.0, 0.0, 1.0)) + 0.001));
+  vec3 east = normalize(cross(pole, vec3(0.0, 0.0, 1.0)) + vec3(0.001));
+  float side = dot(n, east);
   float band = 0.5 + 0.5 * sin(lat * bands + 1.7 * sin(lat * 3.1 + side * 2.3));
   vec3 colour = mix(low, high, band);
+  float lon = atan(side, dot(n, cross(pole, east)));
+  vec2 at = vec2(lon / 6.2831853 + 0.5, asin(clamp(lat, -1.0, 1.0)) / 3.14159265 + 0.5);
+  colour = mix(colour, texture2D(map, at).rgb, mapped);
   float rim = pow(1.0 - facing, 3.0);
-  gl_FragColor = vec4((colour * (0.03 + 0.97 * day) + haze * rim * day) * bright, 1.0);
+  gl_FragColor = vec4((colour * (0.03 + 0.97 * day) + haze * rim * day) * light * bright, 1.0);
 }`;
 
 ///////////////
@@ -567,7 +574,24 @@ const glowing = (uniforms, vertexShader, fragmentShader) => new THREE.ShaderMate
   toneMapped: false,
 });
 
-export function create({ outbound = true } = {}) {
+// The planet's look from the system she flies to or from (systems.js, as cosmos.js paints it): a gas
+// world's clouds in its own hue, a solid one's painted map; its air, and the light of the system's
+// first star. Without a system, a blue banded world in white light.
+const hsl = (h, s, l) => new THREE.Color().setHSL((((h % 360) + 360) % 360) / 360, s, l);
+const GAS = new Set(['banded', 'storm', 'haze']);
+const AIR_HUE = { ocean: 205, garden: 200, lava: 20 };
+function lookOf(system) {
+  const body = system?.planet;
+  const light = new THREE.Color(system?.suns?.[0]?.color ?? '#FFFFFF');
+  const top = Math.max(light.r, light.g, light.b, 1e-3);
+  light.multiplyScalar(1 / top);
+  if (!body) return { low: new THREE.Color('#3B5A78'), high: new THREE.Color('#A9B7A0'), haze: new THREE.Color('#9CC4FF'), light, map: null };
+  const haze = hsl(AIR_HUE[body.kind] ?? body.hue, 0.8, 0.68);
+  if (GAS.has(body.kind)) return { low: hsl(body.hue + 15, 0.42, 0.38), high: hsl(body.hue - 12, 0.3, 0.72), haze, light, map: null, solid: null };
+  return { low: hsl(body.hue, 0.4, 0.3), high: hsl(body.hue, 0.3, 0.6), haze, light, map: null, solid: body };
+}
+
+export function create({ outbound = true, system = null } = {}) {
   const seconds = secondsOf(outbound);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLOURS.space);
@@ -633,55 +657,87 @@ export function create({ outbound = true } = {}) {
   carried.add(wash);
 
   // Beyond the gates: the planet (the destination going out, the one left behind coming home); the
-  // ringed gas giant and the station, coming home. Each is drawn at a fixed distance and scaled to
-  // the size it shows, so it stays inside the far plane however far off it stands.
+  // ringed gas giant and the station, coming home. The planet and the giant are drawn at a fixed
+  // distance and scaled to the size they show, so they stay inside the far plane.
   const beyond = new THREE.Group();
   carried.add(beyond);
   const ball = new THREE.PlaneGeometry(2, 2);
-  const globe = (low, high, haze, bands, pole) => new THREE.ShaderMaterial({
-    uniforms: { sun: { value: SUN.clone() }, pole: { value: new THREE.Vector3(...pole).normalize() }, low: { value: new THREE.Color(low) }, high: { value: new THREE.Color(high) }, haze: { value: new THREE.Color(haze) }, bands: { value: bands }, bright: { value: 1 } },
+  const globe = ({ low, high, haze, light, map }, bands, pole) => new THREE.ShaderMaterial({
+    uniforms: { sun: { value: SUN.clone() }, light: { value: light }, map: { value: map }, mapped: { value: map ? 1 : 0 }, pole: { value: new THREE.Vector3(...pole).normalize() }, low: { value: low }, high: { value: high }, haze: { value: haze }, bands: { value: bands }, bright: { value: 1 } },
     vertexShader: worldVertex,
     fragmentShader: worldFragment,
     toneMapped: false,
   });
-  const planetMaterial = globe('#3B5A78', '#A9B7A0', '#9CC4FF', 9, [0.2, 1, 0.3]);
+  const world = lookOf(system);
+  const planetMaterial = globe(world, 9, [0.2, 1, 0.3]);
   const planet = new THREE.Mesh(ball, planetMaterial);
-  const giantMaterial = globe('#5E7A98', '#C8D8E8', '#BFD8F0', 22, [-0.25, 1, 0.35]);
+  const giantMaterial = globe({ low: new THREE.Color('#5E7A98'), high: new THREE.Color('#C8D8E8'), haze: new THREE.Color('#BFD8F0'), light: new THREE.Color('#FFFFFF'), map: null }, 22, [-0.25, 1, 0.35]);
   const giant = new THREE.Mesh(ball, giantMaterial);
   const hoop = new THREE.RingGeometry(1.35, 2.3, 64, 1);
   const hoopMaterial = new THREE.MeshBasicMaterial({ color: '#CFE9E4', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
   const rings = new THREE.Mesh(hoop, hoopMaterial);
   rings.rotation.set(-Math.PI / 2 + 0.35, 0, 0.25);
-  // The station, one unit to the hub's half width: a hub whose face holds the hangar mouth, a wheel
-  // of plating round it on four spokes, its face toward her (+z).
-  const hull = [[2.4, 1.6, 2.2, [0, 0, 0], 0, '#4A4C52'], [1.9, 0.5, 0.4, [0, 1.05, 0.7], 0, '#5A5C62'], [1.9, 0.5, 0.4, [0, -1.05, 0.7], 0, '#3A3C42']];
-  for (let i = 0; i < 4; i += 1) girder(hull, [0, 0], [Math.cos(i * Math.PI / 2 + Math.PI / 4) * 4.2, Math.sin(i * Math.PI / 2 + Math.PI / 4) * 4.2], -0.4, 0.3, '#55575C');
-  for (let i = 0; i < 16; i += 1) {
-    const a = (i / 16) * Math.PI * 2;
-    hull.push([1.8, 0.55, 0.9, [Math.cos(a) * 4.4, Math.sin(a) * 4.4, -0.4], a + Math.PI / 2, i % 2 ? '#4E5056' : '#62646A']);
-  }
-  for (const side of [-1, 1]) hull.push([5.5, 1.7, 0.12, [side * 8.2, 0, -0.4], 0, '#1E2A4A']);
-  const stationGeometry = boxes(hull);
-  const stationMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  const station = new THREE.Group();
-  station.add(new THREE.Mesh(stationGeometry, stationMaterial));
-  const mouthMaterial = new THREE.MeshBasicMaterial({ color: '#FFD9A6', transparent: true, toneMapped: false });
-  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.7), mouthMaterial);
-  mouth.position.z = 1.12;
+
+  // The station (station.js) round the hangar's hall, whose mouth (bowl.js) faces her: the hall's
+  // shell, the warm glow of the mouth, and the station built round it once its module has come.
+  // In the station's own metres, turned so the mouth faces +z.
+  // The world's own modules (systems.js, bowl.js, station.js, the ships) come in once the film is
+  // made; what needs them is drawn from then on, and `ready` says when.
+  const home = new THREE.Group();
+  home.rotation.y = Math.PI;
+  home.visible = false;
+  beyond.add(planet, giant, rings, home);
+  const made = [];
+  let hall = null;
+  let station = null;
+  let hull = null;
+  let gone = false;
+  const mouthMaterial = new THREE.MeshBasicMaterial({ color: '#FFD9A6', transparent: true, side: THREE.DoubleSide, toneMapped: false });
   const haloMaterial = glowing({ glow: { value: 0 }, tint: { value: 0.2 } }, glowVertex, glowFragment);
-  const halo = new THREE.Mesh(end.geometry, haloMaterial);
-  halo.scale.set(6, 4, 1);
-  halo.position.z = 1.2;
-  station.add(mouth, halo);
-  beyond.add(planet, giant, rings, station);
+  const loading = Promise.all([
+    import('../../systems.js'),
+    import('../../bowl.js'),
+    outbound ? null : import('../../bays.js').then(() => import('../../station.js')),
+    outbound ? null : import('../index.js'),
+  ]).then(([systems, bowl, stations, ships]) => {
+    if (gone) return;
+    if (world.solid) {
+      world.map = canvasTex(512, 256, (g, w, h) => systems.paintWorld(g, w, h, world.solid));
+      planetMaterial.uniforms.map.value = world.map;
+      planetMaterial.uniforms.mapped.value = 1;
+    }
+    if (outbound) return;
+    // The hall's shell, its mouth (bowl.js) and the glow of it, in the station's own metres; the
+    // station built round it; lit by the home sun.
+    const { MOUTH, CZ, HALL, NEAR, HIGH } = bowl;
+    hall = { z: CZ - HALL, y: (MOUTH.low + MOUTH.high) / 2, half: MOUTH.half };
+    const shellGeometry = new THREE.BoxGeometry(HALL * 2, HIGH, NEAR - hall.z);
+    shellGeometry.translate(0, HIGH / 2, (NEAR + hall.z) / 2);
+    const shellMaterial = new THREE.MeshStandardMaterial({ color: '#4A505A', roughness: 0.6, metalness: 0.6 });
+    const shell = new THREE.Mesh(shellGeometry, shellMaterial);
+    const opening = new THREE.PlaneGeometry(MOUTH.half * 2, MOUTH.high - MOUTH.low);
+    const mouth = new THREE.Mesh(opening, mouthMaterial);
+    mouth.position.set(0, hall.y, hall.z - 0.5);
+    const halo = new THREE.Mesh(end.geometry, haloMaterial);
+    halo.scale.set(MOUTH.half * 5, (MOUTH.high - MOUTH.low) * 4, 1);
+    halo.position.set(0, hall.y, hall.z - 1);
+    const homeSun = new THREE.DirectionalLight('#FFF4E0', 2.4);
+    homeSun.position.set(-SUN.x, SUN.y, -SUN.z).multiplyScalar(1000);
+    const homeSky = new THREE.HemisphereLight('#C8D2E0', '#1A1E24', 0.7);
+    home.add(shell, mouth, halo, homeSun, homeSky);
+    made.push(shellGeometry, shellMaterial, opening);
+    station = stations.buildStation(home);
+    hull = ships;
+  });
 
   // The Bebop herself, for the last stretch home seen from outside: built when it is first asked
-  // for, with lights of her own (the rest of the scene draws itself unlit).
+  // for, flown as the engine flies her (gear up, nothing of the berth, the port rail up and the
+  // masts down), with lights of her own (the rest of the scene draws itself unlit).
   let arrival = null;
   const own = new THREE.Vector3();
   function arrive() {
-    const group = new THREE.Group();
-    const parts = buildHull(group) ?? {};
+    const group = hull.buildShip('bebop');
+    const parts = group.userData.parts;
     const body = new THREE.Box3().setFromObject(group);
     const long = Math.max(1, body.max.z - body.min.z);
     group.rotation.y = Math.PI;
@@ -691,6 +747,12 @@ export function create({ outbound = true } = {}) {
     scene.add(group, sky, key);
     arrival = { group, parts, long, lights: [sky, key] };
     return arrival;
+  }
+  function underway({ group, parts }) {
+    hull.setGear(group, 1);
+    hull.hideGround(group);
+    if (parts.portRail) parts.portRail.visible = true;
+    if (parts.masts) parts.masts.visible = false;
   }
 
   const at = new THREE.Vector3();
@@ -753,7 +815,7 @@ export function create({ outbound = true } = {}) {
     }
     giant.visible = now.station > 0.001;
     rings.visible = giant.visible;
-    station.visible = giant.visible;
+    home.visible = giant.visible && !!hall;
     if (giant.visible) {
       const grow = ease(0, 1, now.dock);
       const size = GIANT.from + (GIANT.to - GIANT.from) * grow;
@@ -765,10 +827,13 @@ export function create({ outbound = true } = {}) {
       rings.visible = true;
       giantMaterial.uniforms.bright.value = now.station;
       hoopMaterial.opacity = 0.55 * now.station;
-      const near = STATION.from * (STATION.to / STATION.from) ** grow;
-      station.position.set(0, STATION.y * STATION.at, -STATION.at);
-      station.scale.setScalar(STATION.at * Math.tan(near) / 2.4);
-      stationMaterial.color.setScalar(now.station);
+      const half = STATION.from * (STATION.to / STATION.from) ** grow;
+      if (hall) {
+        const k = (STATION.at * Math.tan(half)) / hall.half;
+        home.scale.setScalar(k);
+        home.position.set(0, STATION.y * STATION.at - k * hall.y, -STATION.at + k * hall.z);
+        station.tick(now.t);
+      }
       mouthMaterial.opacity = now.station * (0.5 + 0.5 * grow);
       haloMaterial.uniforms.glow.value = now.station * (0.9 + 1.6 * grow);
     }
@@ -783,8 +848,9 @@ export function create({ outbound = true } = {}) {
     // The last stretch home, from outside: the camera stands off her starboard bow as she comes out
     // of the exit gate's white disc, and turns with her as she passes toward the station.
     observe(p, camera) {
-      if (outbound || p < WATCH || !camera) return false;
+      if (outbound || p < WATCH || !camera || !hull) return false;
       const { group, parts, long } = arrival ?? arrive();
+      underway(arrival);
       const u = clamp((p - WATCH) / (1 - WATCH));
       const gateAt = -long * 1.2;
       own.set(0, 0, gateAt - long * (0.4 + 7 * u * (0.7 + 0.3 * u)));
@@ -833,9 +899,19 @@ export function create({ outbound = true } = {}) {
       giantMaterial.dispose();
       hoop.dispose();
       hoopMaterial.dispose();
-      stationGeometry.dispose();
-      stationMaterial.dispose();
-      mouth.geometry.dispose();
+      gone = true;
+      for (const thing of made) thing.dispose();
+      world.map?.dispose();
+      if (station) {
+        station.group.traverse((child) => {
+          child.geometry?.dispose();
+          for (const material of [child.material ?? []].flat()) {
+            material.map?.dispose();
+            material.dispose();
+          }
+        });
+        station = null;
+      }
       mouthMaterial.dispose();
       haloMaterial.dispose();
       if (arrival) {
@@ -847,6 +923,8 @@ export function create({ outbound = true } = {}) {
         arrival = null;
       }
     },
+    // Resolves once what the way home draws (the station, her hull) has come.
+    ready: loading,
     // What observe has built, for checking: the Bebop's hull while it stands in the scene.
     get arrival() {
       return arrival?.group ?? null;

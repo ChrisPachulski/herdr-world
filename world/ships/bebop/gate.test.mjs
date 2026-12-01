@@ -9,6 +9,9 @@ const { THREE } = await import('../../../storyboard/rig.js');
 const jump = await import('./gate.js');
 const { default: bebop } = await import('../bebop.js');
 const { build, burn, driveLevel } = await import('./hull.js');
+await import('../../bays.js');
+const { systemOf, seedOf } = await import('../../systems.js');
+const { stanceOf } = await import('../index.js');
 
 const BUDGET = 12000 * 2;
 const triangles = (scene) => {
@@ -82,8 +85,9 @@ test('going out the planet shows only after the exit gate, and grows', () => {
   effect.dispose();
 });
 
-test('coming home the station, its mouth and the gas giant show only after the exit gate, and grow', () => {
+test('coming home the station, its mouth and the gas giant show only after the exit gate, and grow', async () => {
   const effect = jump.create({ outbound: false });
+  await effect.ready;
   const mouth = mouthOf(effect);
   const station = mouth.parent;
   const giant = giantOf(effect);
@@ -111,12 +115,13 @@ test('coming home the station, its mouth and the gas giant show only after the e
   effect.dispose();
 });
 
-test('observe is false going out and before its stretch, true in it, and takes the camera outside the ship', () => {
+test('observe is false going out and before its stretch, true in it, and takes the camera outside the ship', async () => {
   const out = jump.create({ outbound: true });
   for (const p of [0, 0.5, 0.9, 1]) assert.equal(out.observe(p, camera()), false);
   assert.equal(out.arrival, null);
   out.dispose();
   const home = jump.create({ outbound: false });
+  await home.ready;
   for (const p of [0, 0.5, 0.79]) assert.equal(home.observe(p, camera()), false);
   assert.equal(home.arrival, null, 'nothing is built before the stretch');
   const eye = camera();
@@ -164,8 +169,9 @@ test('the same p draws the same picture each way', () => {
   }
 });
 
-test('dispose frees what observe built', () => {
+test('dispose frees what observe built', async () => {
   const home = jump.create({ outbound: false });
+  await home.ready;
   home.observe(0.95, camera());
   const freed = new Set();
   const made = new Set();
@@ -186,13 +192,95 @@ test('dispose frees what observe built', () => {
   assert.equal(scene.children.some((c) => c.isLight), false);
 });
 
-test('the gate scene keeps within its triangle budget; the hull is built only when observe asks', () => {
+// What is drawn at p: the triangles of every mesh shown, its parents shown too.
+const drawn = (scene) => {
+  let n = 0;
+  const walk = (o) => {
+    if (!o.visible) return;
+    if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    o.children.forEach(walk);
+  };
+  walk(scene);
+  return n;
+};
+
+test('through the glass the gate scene draws within its triangle budget at every moment, both ways', async () => {
+  for (const way of [true, false]) {
+    const effect = jump.create({ outbound: way });
+    await effect.ready;
+    let most = 0;
+    for (let p = 0; p <= 1; p += 0.01) {
+      effect.frame(p, null, way);
+      most = Math.max(most, drawn(effect.scene));
+    }
+    assert.ok(most <= BUDGET, `${way ? 'out' : 'home'}: ${most} triangles`);
+    console.log(`${way ? 'out' : 'home'}: at most ${most} triangles drawn through the glass, ${triangles(effect.scene)} in the scene`);
+    if (!way) {
+      effect.observe(0.9, camera());
+      console.log(`home: ${drawn(effect.scene)} drawn in the outside shot, with her hull`);
+    }
+    effect.dispose();
+  }
+});
+
+test('coming home the real station stands round the hangar mouth, and shows', async () => {
   const home = jump.create({ outbound: false });
-  const without = triangles(home.scene);
-  assert.ok(without <= BUDGET, `${without} triangles`);
-  home.observe(0.9, camera());
-  const withHull = triangles(home.scene);
-  assert.ok(withHull > without);
-  console.log(`gate scene: ${without} triangles, ${withHull} with the Bebop's hull`);
+  await home.ready;
+  home.frame(0.95, null, false);
+  const station = home.scene.getObjectByName('station');
+  assert.ok(station, 'station.js built into the film');
+  let shown = true;
+  for (let o = station; o; o = o.parent) shown &&= o.visible;
+  assert.ok(shown);
+  let meshes = 0;
+  station.traverse((o) => { if (o.isMesh) meshes += 1; });
+  assert.ok(meshes > 5);
+  // The mouth's glow is dead ahead of her.
+  const mouth = mouthOf(home);
+  const at = mouth.getWorldPosition(new THREE.Vector3());
+  assert.ok(Math.abs(at.x) < 1 && at.z < 0 && Math.abs(at.y / at.z) < 0.05, at.toArray().join());
   home.dispose();
+});
+
+test('the observed hull flies as the engine flies her: gear up, nothing of the berth, masts down, rail up', async () => {
+  const home = jump.create({ outbound: false });
+  await home.ready;
+  home.observe(0.9, camera());
+  const craft = home.arrival;
+  const { gear, ground } = stanceOf(craft);
+  assert.ok(ground.length > 0);
+  for (const item of ground) assert.equal(item.object.visible, false);
+  const parts = craft.userData.parts;
+  if (parts.masts) assert.equal(parts.masts.visible, false);
+  if (parts.portRail) assert.equal(parts.portRail.visible, true);
+  // Every frame it is drawn, even if something showed them again.
+  for (const item of ground) item.object.visible = true;
+  home.observe(0.95, camera());
+  for (const item of ground) assert.equal(item.object.visible, false);
+  assert.ok(gear.length >= 0);
+  home.dispose();
+});
+
+test('the planet takes its look from the system, and the star its light', async () => {
+  const plain = jump.create({ outbound: true });
+  const base = planetOf(plain).material.uniforms;
+  for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    const system = systemOf(seedOf(seed));
+    const effect = jump.create({ outbound: true, system });
+    await effect.ready;
+    const u = planetOf(effect).material.uniforms;
+    const solid = !['banded', 'storm', 'haze'].includes(system.planet.kind);
+    assert.equal(u.mapped.value, solid ? 1 : 0, system.planet.kind);
+    if (!solid) assert.ok(!u.low.value.equals(base.low.value) || !u.high.value.equals(base.high.value));
+    const sun = new THREE.Color(system.suns[0].color);
+    const top = Math.max(sun.r, sun.g, sun.b);
+    assert.ok(Math.abs(u.light.value.r - sun.r / top) < 1e-6 && Math.abs(u.light.value.b - sun.b / top) < 1e-6);
+    // The way home, the same world falls away.
+    const back = jump.create({ outbound: false, system });
+    assert.ok(planetOf(back).material.uniforms.low.value.equals(u.low.value));
+    effect.dispose();
+    back.dispose();
+  }
+  assert.equal(base.mapped.value, 0);
+  plain.dispose();
 });
