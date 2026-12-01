@@ -145,13 +145,15 @@ function patch(pen, x, y, r, seed) {
 // coat, a few faint panel seams, irregular hard-edged worn areas showing the grey primer
 // and the off-white under it (`patches` of them), grime run one way down the tile (top to bottom)
 // and soot from the bottom edge. `o` gives { base, panel, chips: [colours], stain, soot (0 to 1),
-// patches, seed, px, size }: `size` is how many metres the tile covers, `px` its pixels. Everything
-// drawn near an edge is drawn again across it, so the tile has no seams.
+// patches, seed, px, size, panels, flecks }: `size` is how many metres the tile covers, `px` its
+// pixels; panels false leaves out the drawn panel seams and their edge chips (a hull whose seams are
+// modelled), `flecks` is how many specks. Everything drawn near an edge is drawn again across it, so
+// the tile has no seams.
 const worn = new Map();
 export function wornPaint(o) {
   const key = JSON.stringify(o);
   if (worn.has(key)) return worn.get(key);
-  const { base, panel = base, chips = [PAINT.chip, PAINT.bone], stain = null, streaks = 5, soot = 0, patches = 4, seed = 1, px = 1024, size = 8, wear = 1, surface = false } = o;
+  const { base, panel = base, chips = [PAINT.chip, PAINT.bone], stain = null, streaks = 5, soot = 0, patches = 4, seed = 1, px = 1024, size = 8, wear = 1, surface = false, panels = true, flecks = 2600 } = o;
   const map = canvasTex(px, px, (pen, w, h) => {
     const m = w / size;                             // pixels a metre
     const wrap = (draw) => {
@@ -165,7 +167,7 @@ export function wornPaint(o) {
     pen.fillStyle = base;
     pen.fillRect(0, 0, w, h);
     // Machined seams, edge abrasion and fasteners share the same positions in the paint and relief.
-    for (let i = 0; i < size * 0.9; i += 1) {
+    for (let i = 0; panels && i < size * 0.9; i += 1) {
       const pw = m * (1.2 + 2.4 * hash(seed + i, 1));
       const ph = m * (0.8 + 1.6 * hash(seed + i, 2));
       const x = w * hash(seed + i, 3);
@@ -237,7 +239,7 @@ export function wornPaint(o) {
       });
     }
     pen.globalAlpha = 1;
-    for (let i = 0; i < 2600; i += 1) {
+    for (let i = 0; i < flecks; i += 1) {
       pen.fillStyle = i % 2 ? 'rgba(193,182,164,0.09)' : 'rgba(5,10,14,0.16)';
       const fleck = 1 + 2.4 * hash(i, seed + 63);
       pen.fillRect(w * hash(i, seed + 51), h * hash(i, seed + 52), fleck, fleck * 0.6);
@@ -267,11 +269,15 @@ export const LIVERIES = {
 };
 
 const skinSets = new Map();
-export function hullSkins(livery = 'boba') {
-  const key = livery === 'jango' ? 'jango' : 'boba';
+// model: the skins for the Blender hull (hull.js), whose seams are modelled: no drawn panel seams or
+// their chips, few specks, and fewer, larger worn areas, as the hard-edged ones of frames 01 and 36.
+export function hullSkins(livery = 'boba', { model = false } = {}) {
+  const coat = livery === 'jango' ? 'jango' : 'boba';
+  const key = coat + (model ? ':model' : '');
   if (skinSets.has(key)) return skinSets.get(key);
-  const paint = LIVERIES[key];
-  const painted = (o, rough = 0.85, metal = 0.05, relief = false) => {
+  const paint = LIVERIES[coat];
+  const painted = (given, rough = 0.85, metal = 0.05, relief = false) => {
+    const o = model ? { ...given, panels: false, flecks: 300, patches: Math.max(2, Math.round((given.patches ?? 4) * 0.6)), wear: (given.wear ?? 1) * 1.7 } : given;
     const material = std('#FFFFFF', { rough, metal, flat: false });
     material.map = wornPaint(o);
     if (relief) {
