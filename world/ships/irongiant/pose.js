@@ -78,6 +78,7 @@ const FLY_AT = { eat: [-F * (ARM[0] - 0.3), ARM[1] + UPPER + FORE - 0.12, 0.3] }
 const FLY_HAND = { eat: [new THREE.Vector3(F, 0, 0), new THREE.Vector3(0, 1, 0.05)] };
 const FLY_FOOT = 0.12;                              // the soles face straight back along him, toes a little down, the flames trailing
 const FLY_HEAD = 0.25;                              // how far short of level ahead his head looks, down between the shoulders
+const FLY_UP = 0.6;                                 // the least he is reckoned over for that: standing, he looks up
 const GRAB_PALM = new THREE.Vector3(0, -1, 0);
 const LIFT = handFrame(-F, new THREE.Vector3(F * 0.35, 0.8, -0.45), new THREE.Vector3(F * 0.6, 0.25, 0.75));
 const SHOW = [new THREE.Vector3(F * 1, 0, -0.35), new THREE.Vector3(F * 0.1, 1, 0.25)];   // presenting the S: the palm toward it, fingers up
@@ -110,6 +111,8 @@ const ANKLE_DOWN = [0.75, KNEE_Z - Math.sqrt(SHIN * SHIN - (0.75 - KNEE_Y) ** 2)
 //           the hand has gone there from hanging
 //   grip    0 to 1: his right fingers close round the owner in his palm
 //   fly     0 to 1: going over into flight about the shoulder under the owner, legs together
+//   lean    0 to 1: how far of that is his body going over (fly when left out); 0 where the
+//           hull he is drawn in is turned into the flight round him instead (a sortie in the hall)
 //   burn    0 to 1: how long the foot rockets' flames are; their light flickers on the deck
 //   space   0 to 1: away from the hangar's lights, his steel keeps a little light of its own and
 //           takes a soft light from a sky round him, brighter above than below
@@ -130,7 +133,8 @@ export function pose(b, state = {}) {
   const bow = smooth(clamp((k - 0.1) / 0.9));
   const hy = mix(HIP, KNEEL[0], down);
   const hz = mix(0, KNEEL[1], down);
-  b.pivot.rotation.set(FLY.lean * fly, 0, 0);
+  const lean = state.lean === undefined ? fly : smooth(clamp(state.lean));
+  b.pivot.rotation.set(FLY.lean * lean, 0, 0);
   b.pelvis.position.set(0, hy, hz);
   const stretch = HIP - (THIGH + SHIN) * 0.999;
   const ankleY = mix(stretch, ANKLE_DOWN[0], back) + 1.2 * Math.sin(Math.PI * back);
@@ -289,7 +293,10 @@ export function pose(b, state = {}) {
   const react = clamp(Math.max(state.nod ?? 0, state.flare ?? 0));
   pitch += 0.12 * clamp(state.nod ?? 0);
   // Flying, his head looks ahead along the flight, down between the shoulders (38, 45).
-  pitch = mix(pitch, -(FLY.lean - FLY_HEAD), fly);
+  // How far over he is: his own lean and however far the hull he is drawn in is tipped. Upright on
+  // the deck as he lifts, he looks up the way he will go.
+  const over = FLY.lean * lean + Math.acos(clamp(b.root.matrixWorld.elements[5], -1, 1));
+  pitch = mix(pitch, -(Math.max(over, FLY_UP) - FLY_HEAD), fly);
   yaw *= 1 - fly;
   // The head cocks to one side as he glances at the owner and when he nods, and his jaw drops a
   // little when he reacts (04, 07).

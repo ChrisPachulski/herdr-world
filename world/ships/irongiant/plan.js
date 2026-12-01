@@ -262,8 +262,8 @@ export const HULL = { ship: [0, 0, 0], room: [0, 0, 0] };
 // Beamed in, as a carry rather than a transporter: both pads are the middle of his palm, so the
 // beam moves the owner nowhere and only changes which scene is drawn, under his fingers closing.
 export const PADS = {
-  hangar: { at: PAD, r: 0.4, facing: 0 },
-  room: { at: PAD, r: 0.4, facing: 0, pitch: 1.0 },                // set in his palm looking up into his face
+  hangar: { at: PAD, r: 0.4, facing: Math.PI },                       // set down facing out over the bay, not into his chest
+  room: { at: PAD, r: 0.4, facing: -1.52, pitch: 0.8 },             // set in his palm looking up into his face, which kneeling is over the palm's thumb side (2.8 m off, 0.8 rad up)
 };
 
 // The scrap heap on his left, a corner of Dean's scrapyard (20, 21, 22, 29): a sprawling mound of
@@ -329,11 +329,16 @@ export const TIMING = {
   breathe: 5.2,
 };
 
+// The way the seat looks, as a facing: a carry that ends at the seat ends facing it, so sitting
+// does not swing the view; and one that starts facing him (0) turns the short way, which is past
+// his chest and face (+x), not out over the bay.
+export const SEAT_YAW = Math.atan2(-(SEAT.look[0] - SEAT.eye[0]), -(SEAT.look[2] - SEAT.eye[2]));
+
 // Boarded by the beam, the owner is set in his palm and he carries them up at once: his fingers
 // close as they look up into his face, the hand rises beside his head while they turn to the bay,
 // and they are set sitting on his shoulder, the seat, looking down over the hangar. One
 // press of F plays all of it; the cabin runs `then` as the beam ends (cabin.js, beaming).
-PADS.room.then = { at: SPOT, from: RAISED, facing: Math.PI, turn: true, pitch: -0.3, tilt: 0.15, seconds: 4.5, how: 'climb', sit: { eye: SEAT.eye, look: SEAT.look, helm: true, stand: SEAT.stand, hold: 3 } };
+PADS.room.then = { at: SPOT, from: RAISED, facing: SEAT_YAW, turn: true, pitch: -0.3, tilt: 0.35, seconds: 4.5, how: 'climb', sit: { eye: SEAT.eye, look: SEAT.look, helm: true, stand: SEAT.stand, hold: 3 } };
 
 // The hull's triangles, part by part (hull.js counts what each part's build adds): the contract
 // allows 12,000 in all.

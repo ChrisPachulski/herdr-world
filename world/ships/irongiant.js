@@ -58,7 +58,9 @@ export default {
     keepHull: true,
     hullInView: true,
     reveal: false,
-    flight: { view: 'windows', create: burn, hull: true, dip: 0.08 },
+    // He flies out of the hall and back on his own rockets, with no jump at its mouth: out of sight
+    // past it he is in the burn, and home he comes in from there (sorties.js, sublight).
+    flight: { view: 'windows', create: burn, hull: true, dip: 0.08, hangarStyle: 'sublight' },
     monitor: { at: STATUS, reach: 3 },
   },
   // What he does with the owner on him is worked out by the carry; on his own he stands, breathes,
