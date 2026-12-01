@@ -1,7 +1,7 @@
 // Endurance exterior. The twelve modules and single docking spine follow plan.js. The
 // berth, orbit and inspection cameras use the same shells, ports and docked craft.
 import { THREE, basic, box, glow, canvasTex } from '../../../storyboard/rig.js';
-import { ground } from '../stock.js';
+import { read, hull as model, grounded } from '../hullglb.js';
 import { HUB, RING, PLAIN, SPOKE, HUBBOX, AFT_FACE, FORE_FACE, RANGER, RANGERS, LANDERS, SILL, WALKED, round } from './plan.js';
 import { outline } from './boarding.js';
 import { hash, bin, quad, block, mesh } from './kit.js';
@@ -732,6 +732,7 @@ function materials() {
     charcoal: lit('#505A61', { rough: 0.72, metal: 0.2, more: { map: T.plates } }),
     scales: lit('#858D91', { rough: 0.67, metal: 0.15, more: { map: T.scales, bumpMap: T.scales, bumpScale: 0.06 } }),
     pod: lit('#75848C', { rough: 0.62, metal: 0.15, more: { map: T.plates } }),
+    ribs: T.panelRibs,
     darkRibbed: lit('#55595E', { rough: 0.55, metal: 0.3, more: { normalMap: T.panelRibs, normalScale: new THREE.Vector2(0.6, 0.6) } }),
     fittings: lit('#FFFFFF', { rough: 0.6, more: { map: T.fittings } }),
     rangerBody: lit('#454E55', { rough: 0.65, metal: 0.1, more: { map: T.plates } }),
@@ -1390,10 +1391,11 @@ function spun(view, angle) {
 // each (12).
 const COLD = new THREE.Color('#1E1F24');
 const HOT = new THREE.Color('#EEE8FF');
+const LINER = new THREE.Color('#8E91A3');            // the bells' liner at rest: pale, so the bowls show (08, 12, 13)
 function fire(view, k) {
   view.burn = k;
   view.nozzle.color.copy(COLD).lerp(HOT, k);
-  view.bell.color.copy(COLD).lerp(HOT, k * 0.90);
+  view.bell.color.copy(LINER).lerp(HOT, k * 0.90);
   for (const halo of view.flames) {
     halo.material.opacity = 0.56 * k;
     halo.visible = k > 0.01;
@@ -1618,6 +1620,7 @@ function tornSkin(group, materials) {
   }
   const patch = new THREE.Group();
   patch.name = 'endurance-torn-module-face';
+  patch.position.set(-HUB[0], -HUB[1], 0);    // the module's node stands on the wheel's axis
   mesh(patch, shell, materials.striped, 'endurance-riven-skin').receiveShadow = true;
   mesh(patch, metal, materials.chineEdge, 'endurance-exposed-bracing').receiveShadow = true;
   group.add(patch);
@@ -1625,7 +1628,7 @@ function tornSkin(group, materials) {
 }
 
 function inspection(view, lostModule, intact, severedJoints, detached, materials) {
-  const offset = new THREE.Vector3(...round(BREAK_DEGREES, 7.5));
+  const offset = new THREE.Vector3(...round(BREAK_DEGREES, 7.5)).sub(new THREE.Vector3(HUB[0], HUB[1], 0));
   const skin = lostModule.getObjectByName('endurance-drifting-module-striped');
   const hubAt = new THREE.Vector3(HUB[0], HUB[1], 0);
   const tilt = new THREE.Quaternion();
@@ -1705,12 +1708,16 @@ function inspection(view, lostModule, intact, severedJoints, detached, materials
         if (!range.ghost) {
           const geometry = new THREE.BufferGeometry();
           for (const [name, attribute] of Object.entries(source.geometry.attributes)) geometry.setAttribute(name, attribute);
+          geometry.setIndex(source.geometry.index);
           geometry.setDrawRange(start, end - start);
           const ghost = new THREE.Mesh(geometry, source.material);
           ghost.name = `${source.name}-detached`;
           ghost.castShadow = source.castShadow;
           ghost.receiveShadow = source.receiveShadow;
-          detached.group.add(ghost);
+          ghost.position.copy(source.position);
+          ghost.quaternion.copy(source.quaternion);
+          ghost.scale.copy(source.scale);
+          (range.holder ?? detached.group).add(ghost);
           range.ghost = ghost;
         }
         if (shot !== '03') source.geometry.setDrawRange(0, start);
@@ -1733,95 +1740,209 @@ function inspection(view, lostModule, intact, severedJoints, detached, materials
   };
 }
 
+// The hull as Blender models it (blender/ in this folder writes hull.glb): every model paint drawn
+// with the ship's own material for it, the worked skins, plates, stencils and glass laid on the
+// model's metre UVs; the wheel is the node the page spins, the fore craft, the drifting module and
+// the hatch are nodes on their own pivots.
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
+const PAINTED = [];                                 // each mesh's paint name, in the order the model is walked
+model(new THREE.Group(), BYTES, new Proxy({}, { get: (_, name) => Object.assign(new THREE.MeshBasicMaterial(), { name }) })).root.traverse((child) => {
+  if (child.isMesh) PAINTED.push(child.material.name);
+});
+const NAMES = { ring: 'ring', walked: 'walked', helm_rim: 'helm-rim', drifting: 'drifting-module', joints_gap: 'breakup-joints', hub: 'hub', ranger_fore: 'fore' };
+
+// A pictured material laid by the metre: its pictures repeat once every w by h metres.
+function metric(material, w, h) {
+  const made = material.clone();
+  for (const key of ['map', 'bumpMap', 'emissiveMap', 'normalMap']) {
+    if (!material[key]) continue;
+    made[key] = material[key].clone();
+    made[key].wrapS = made[key].wrapT = THREE.RepeatWrapping;
+    made[key].repeat.set(1 / w, 1 / h);
+    made[key].needsUpdate = true;
+  }
+  return made;
+}
+
+// Each paint of the model and the ship's material for it (measures.py PAINTS).
+function paintsOf(M, m) {
+  // The modules' skin: the warm plates picture and frame 11's fine ribbing, with no windows, bands or
+  // hatch drawn on it; the model carries those as its own pieces.
+  const ribbed = () => {
+    const made = M.white.clone();
+    made.normalMap = M.ribs.clone();
+    made.normalMap.wrapS = made.normalMap.wrapT = THREE.RepeatWrapping;
+    made.normalMap.repeat.set(1 / 0.26, 1);
+    made.normalMap.needsUpdate = true;
+    made.normalScale = new THREE.Vector2(0.35, 0.35);
+    return made;
+  };
+  const charcoal = M.charcoal.clone();
+  charcoal.color.set('#6A747B');
+  return {
+    skin: ribbed(),
+    skin2: ribbed(),
+    seam: { color: SEAM, rough: 0.7 },
+    strip: { color: STRIP, rough: 0.6, metal: 0.1 },
+    pane: { color: PANE, rough: 0.58, metal: 0.08 },
+    glass: { color: GLASS, kind: 'glass' },
+    lit_window: { color: '#A7C5D7', kind: 'lamp', bright: 0.62 },
+    glass_module: M.moduleGlass,
+    flag: M.flag,
+    white: M.white,
+    grey: M.grey,
+    dark: M.dark,
+    charcoal,
+    seam_dark: { color: '#3A4147', rough: 0.75 },
+    scales: M.scales,
+    pod: M.pod,
+    chine: M.chineEdge,
+    ribbed: M.darkRibbed,
+    fitting: M.fittings,
+    ranger_body: M.rangerBody,
+    ranger_top: metric(M.rangerTop, CRAFT_SHEET.length, CRAFT_SHEET.y),
+    stern: M.stern,
+    collar: M.collar,
+    gasket: M.gasket,
+    reveal: M.reveal,
+    glass_ranger: M.rangerGlass,
+    lit_glass: M.litGlass,
+    nozzle: M.nozzle,
+    bell: M.bell,
+    ranger_nozzle: M.rangerNozzle,
+    lamp_red: M.lamp,
+    leaf: { color: '#3E4247', rough: 0.55, metal: 0.25 },
+    ring_metal: { color: '#8C959A', rough: 0.45, metal: 0.6, kind: 'metal' },
+    gantry: { color: '#8C9196', rough: 0.7, metal: 0.3 },
+    tread: { color: '#5E6368', rough: 0.85, metal: 0.2 },
+    cradle: m.dark,
+  };
+}
+
+// Today's names for the model's paints, so each mesh is called as the code-built one was.
+const HEAPS = { skin: 'striped', skin2: 'plain', chine: 'chineEdge', ribbed: 'darkRibbed', fitting: 'fittings', ranger_body: 'rangerBody', ranger_top: 'rangerTop', glass_ranger: 'rangerGlass', lit_glass: 'litGlass', glass_module: 'moduleGlass', ranger_nozzle: 'rangerNozzle', lamp_red: 'lamp' };
+
+// The flag's patch: its UVs stretched to the whole picture.
+function flagged(made) {
+  const uv = made.geometry.attributes.uv;
+  if (!uv) return;
+  made.geometry = made.geometry.clone();
+  const at = made.geometry.attributes.uv;
+  let [u0, v0, u1, v1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < at.count; i += 1) {
+    u0 = Math.min(u0, at.getX(i)); u1 = Math.max(u1, at.getX(i));
+    v0 = Math.min(v0, at.getY(i)); v1 = Math.max(v1, at.getY(i));
+  }
+  for (let i = 0; i < at.count; i += 1) at.setXY(i, (at.getX(i) - u0) / ((u1 - u0) || 1), (at.getY(i) - v0) / ((v1 - v0) || 1));
+}
+
+// The fittings' picture holds three kinds side by side. Each disc of a 'fitting' mesh (the joints'
+// end faces, the stubs' cell faces, the hub's ports) takes the third of its kind, (j + aft) % 3 as
+// joints.py gives, with joint j by its angle round the hub.
+function fitted(made) {
+  const geometry = made.geometry.clone();
+  made.geometry = geometry;
+  const at = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  const index = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: at.count }, (_, i) => i);
+  const key = (i) => [at.getX(i), at.getY(i), at.getZ(i)].map((v) => Math.round(v * 1000)).join();
+  const root = new Map();
+  const find = (k) => { while (root.get(k) !== k) k = root.get(k); return k; };
+  for (let i = 0; i < at.count; i += 1) if (!root.has(key(i))) root.set(key(i), key(i));
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t], index[t + 1], index[t + 2]].map((i) => find(key(i)));
+    root.set(b, a);
+    root.set(find(c), a);
+  }
+  const groups = new Map();
+  for (let i = 0; i < at.count; i += 1) {
+    const k = find(key(i));
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(i);
+  }
+  for (const members of groups.values()) {
+    const c = [0, 0, 0];
+    for (const i of members) { c[0] += at.getX(i) / members.length; c[1] += at.getY(i) / members.length; c[2] += at.getZ(i) / members.length; }
+    const extent = [0, 1, 2].map((d) => Math.max(...members.map((i) => Math.abs([at.getX(i), at.getY(i), at.getZ(i)][d] - c[d]))));
+    const flat = extent.indexOf(Math.min(...extent));                    // the axis the disc faces
+    const [p, q] = [0, 1, 2].filter((d) => d !== flat);
+    const r = Math.max(extent[p], extent[q]) || 1;
+    const deg = ((Math.atan2(c[0] - HUB[0], HUB[1] - c[1]) / DEG) + 360) % 360;
+    const aft = c[2] < HUB[2] ? 1 : 0;
+    const kind = (Math.floor(deg / 30) + aft) % 3;
+    for (const i of members) {
+      const v = [at.getX(i), at.getY(i), at.getZ(i)];
+      uv.setXY(i, (kind + 0.5 + 0.48 * (v[p] - c[p]) / r) / 3, 0.5 + 0.48 * (v[q] - c[q]) / r);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
 export function build(g, m) {
   const M = materials();
-  const spin = new THREE.Group();
-  spin.position.set(HUB[0], HUB[1], 0);
-  g.add(spin);
-  const body = new THREE.Group();
+  const made = model(g, BYTES, paintsOf(M, m));
+  const { nodes } = made;
+  const spin = nodes.wheel;
+  const body = new THREE.Group();                   // the ship's own coordinates, turning with the wheel
+  body.name = 'endurance-body';
   body.position.set(-HUB[0], -HUB[1], 0);
   spin.add(body);
-
-  const groupOf = (name) => {
-    const group = new THREE.Group();
-    group.name = `endurance-${name}`;
-    body.add(group);
-    return group;
-  };
-  const ring = groupOf('ring');
-  const walked = groupOf('walked');
-  const helm = groupOf('helm-rim');
-  const drifting = groupOf('drifting-module');
-  const jointGap = groupOf('breakup-joints');
-  const core = groupOf('hub');
-  const collarSide = groupOf('detached-ranger');
-  const heapsOf = () => Object.fromEntries(Object.keys(M).map((name) => [name, bin()]));
-  const baskets = new Map([ring, walked, helm, drifting, jointGap, core].map((group) => [group, heapsOf()]));
-  const triangles = () => [...baskets.values()].reduce((sum, heaps) => sum
-    + Object.values(heaps).reduce((n, into) => n + into.position.length / 9, 0), 0);
-  const spent = {};
-  let engineTriangles = 0;
-  const jets = [];
-  let intact;
-  const acrossHelm = (k) => k >= 2 && k <= 4;
-  for (let k = 0; k < 12; k += 1) {
-    const group = k === BREAK_MODULE ? drifting : WALKED.has(k) ? walked : acrossHelm(k) ? helm : ring;
-    const heaps = baskets.get(group);
-    const faceStart = module(heaps, k);
-    if (k === BREAK_MODULE) intact = faceStart;
-    if (PLAIN.has(k)) {
-      const shell = triangles();
-      jets.push(...engine(heaps, k));
-      engineTriangles += triangles() - shell;
-    }
-  }
-  const AIRLOCKS = new Set([1, 4, 7, 10]);
-  for (let j = 0; j < 12; j += 1) {
-    const next = (j + 1) % 12;
-    const group = j === 3 || j === 4 ? jointGap : WALKED.has(j) && WALKED.has(next) ? walked : acrossHelm(j) ? helm : ring;
-    joint(baskets.get(group), j, AIRLOCKS.has(j));
-  }
-  spent.ring = triangles() - engineTriangles;
-  spent.engineBurn = engineTriangles;
-  const hubs = baskets.get(core);
-  spoke(hubs, core);
-  hub(hubs);
-  const counted = triangles();
-  spent.hubAndSpoke = counted - spent.ring - spent.engineBurn;
-  landers(hubs);
-  ranger(hubs, 0);
-  const detachable = Object.fromEntries(Object.entries(hubs).map(([name, into]) => [name, into.position.length / 3]));
-  ranger(hubs, 1);
+  // Every mesh called by its node and today's name for its paint, as the code-built ones were; the
+  // flag's picture stretched over its patch.
+  const used = {};
+  let n = 0;
+  made.root.traverse((child) => {
+    if (!child.isMesh) return;
+    const paint = PAINTED[n++];
+    used[child.material.uuid] = child.material;
+    if (paint === 'flag') flagged(child);
+    if (paint === 'fitting') fitted(child);
+    const node = ['hatch', ...Object.keys(NAMES)].find((key) => nodes[key] === child.parent);
+    if (NAMES[node]) child.name = 'endurance-' + NAMES[node] + '-' + (HEAPS[paint] ?? paint);
+    if (node === 'hatch') child.name = paint === 'ring_metal' ? 'endurance-hatch-docking-ring' : 'endurance-hatch-leaf';
+  });
+  for (const [node, name] of Object.entries(NAMES)) nodes[node].name = 'endurance-' + name;
+  const ring = nodes.ring;
+  const walked = nodes.walked;
+  const helm = nodes.helm_rim;
+  const drifting = nodes.drifting;
+  const jointGap = nodes.joints_gap;
+  const core = nodes.hub;
+  const fore = nodes.ranger_fore;
+  const collarSide = new THREE.Group();
+  collarSide.name = 'endurance-detached-ranger';
+  spin.add(collarSide);
+  const holder = new THREE.Group();
+  holder.position.copy(fore.position);
+  holder.quaternion.copy(fore.quaternion);
+  collarSide.add(holder);
   const ranges = [];
-  spent.dockedCraft = triangles() - counted;
-  for (const [group, heaps] of baskets) {
-    for (const [name, into] of Object.entries(heaps)) {
-      const made = mesh(group, into, M[name], `endurance-${group.name.slice(10)}-${name}`);
-      if (!made) continue;
-      made.castShadow = made.receiveShadow = !['nozzle', 'bell', 'rangerNozzle', 'lamp', 'flag'].includes(name);
-      const end = into.position.length / 3;
-      if (group === core && detachable[name] < end) ranges.push({ source: made, start: detachable[name], end });
-    }
-  }
+  fore.traverse((child) => {
+    if (child.isMesh) ranges.push({ source: child, start: 0, end: (child.geometry.index ?? child.geometry.attributes.position).count, holder });
+  });
+  const hatch = nodes.hatch;
+  hatch.name = 'endurance-hatch-hinge';
+  const { cradle, gantry } = grounded(made, ['cradle', 'gantry']);
+  cradle.name = 'endurance-cradle';
+  gantry.name = 'endurance-gantry';
+
+  // The red lamp at the spoke's head and its halo; a glow over each of the twelve nozzles.
+  const lamp = glow(body, '#FF3B30', 0.39, 0.16, 7.28, 4.5, 0.76);
+  lamp.name = 'endurance-spoke-lamp';
+  const scratch = Object.fromEntries(Object.keys(M).map((name) => [name, bin()]));
+  const jets = [];
+  for (const k of PLAIN) jets.push(...engine(scratch, k));
   const flames = jets.map((at) => {
-    const halo = glow(core, '#D9CCFF', 1.12, ...at, 0);
+    const halo = glow(body, '#D9CCFF', 1.12, ...at, 0);
     halo.name = 'endurance-flame';
     halo.visible = false;
     return halo;
   });
-
-  const cradle = ground(g);
-  cradle.name = 'endurance-cradle';
-  box(cradle, 2.4, HUB[1] - RING.ro, 0.85, m.dark, 0, (HUB[1] - RING.ro) / 2, HUB[2]);
-  for (const s of [-1, 1]) {
-    const { out, along } = frame(s * 30);
-    const at = add(add(HUB, times(out, RING.ro + 0.07)), times(along, -s * 0.4));
-    const saddle = box(cradle, 1.4, 0.14, 1.0, m.dark, at[0], at[1], at[2]);
-    saddle.rotation.z = (s * Math.PI) / 6;
-    box(cradle, 0.4, at[1], 0.8, m.dark, at[0], at[1] / 2, at[2]);
-  }
-  spent.cradle = 60;
-  spent.orbitLighting = 0;
+  let triangles = 0;
+  made.root.traverse((child) => {
+    if (child.isMesh) triangles += (child.geometry.index ?? child.geometry.attributes.position).count / 3;
+  });
+  const spent = { hull: triangles, orbitLighting: 0 };
   const view = {
     root: g, spin, body, cradle, within: null, still: new THREE.Matrix4(), spun: [], frame: -1,
     camera: -1, inside: false, angle: 0, last: null, turning: false, burn: 0, nozzle: M.nozzle,
@@ -1829,14 +1950,21 @@ export function build(g, m) {
   };
   watched(ring, view, false);
   watched(core, view, false);
+  watched(fore, view, false);
+  watched(collarSide, view, false);
   watched(walked, view, true);
   for (const group of [helm, drifting, jointGap]) watched(group, view, false, true);
   fire(view, 0);
   if (FLOWN.out) {
-    view.lamps = orbitLighting(g, M);
+    view.lamps = orbitLighting(g, { ...M, ...used });
     FLOWN.built.add(view);
     g.add(gargantua());
   }
-  view.inspect = inspection(view, drifting, intact, [jointGap], { ranges, group: collarSide }, M);
-  return { view, body };
+  const inspect = inspection(view, drifting, Infinity, [jointGap], { ranges, group: collarSide }, M);
+  holder.visible = false;
+  view.inspect = (shot) => {
+    inspect(shot);
+    holder.visible = holder.children.some((child) => child.visible);  // the craft's copy shows only when it has pulled away
+  };
+  return { view, body, hatch };
 }

@@ -47,9 +47,12 @@ test('the fore sleeve overlaps its receiver at rest and pulls clear in the appro
   const root = new THREE.Group();
   const parts = hull.build(root, kit(hull.ACCENT, hull.PAINT));
   const moving = root.getObjectByName('endurance-detached-ranger');
-  const sleeve = root.getObjectByName('endurance-hub-collar');
+  // The sleeve is the fore craft's own collar, its vertices on the craft's pivot: read in the ship's.
+  const sleeve = root.getObjectByName('endurance-fore-collar');
+  root.updateMatrixWorld(true);
   const range = sleeve.geometry.attributes.position;
-  const nearest = Math.min(...Array.from({ length: range.count }, (_, i) => range.getZ(i)).filter((z) => z > plan.FORE_FACE));
+  const point = new THREE.Vector3();
+  const nearest = Math.min(...Array.from({ length: range.count }, (_, i) => point.fromBufferAttribute(range, i).applyMatrix4(sleeve.matrixWorld).z).filter((z) => z > plan.FORE_FACE));
   assert.ok(nearest < plan.FORE_FACE + 0.095, `fore sleeve starts at ${nearest}`);
   parts.view.inspect('15');
   assert.ok(nearest + moving.position.z > plan.FORE_FACE + 0.2);
@@ -705,7 +708,9 @@ test('the hub carries two Rangers, the second facing fore, and two Landers, one 
     return found[0];
   };
   assert.equal(hubMesh('landerTop'), undefined, 'no white craft skin is built');
-  const top = new THREE.Box3().setFromObject(hubMesh('rangerTop'));
+  ship.updateMatrixWorld(true);
+  const foreTop = ship.getObjectByName('endurance-fore-rangerTop');         // the fore Ranger is its own node
+  const top = new THREE.Box3().setFromObject(hubMesh('rangerTop')).union(new THREE.Box3().setFromObject(foreTop));
   assert.ok(top.min.z < plan.RANGERS[0].belly && top.max.z > plan.RANGERS[1].belly, 'a Ranger top on each side of the hub');
   for (const L of plan.LANDERS) {
     const box = new THREE.Box3().setFromObject(hubMesh('pod'));
@@ -731,7 +736,7 @@ test('each of the four plain modules carries an engine block with three nozzles 
   assert.deepEqual([...seen.entries()].sort((a, b) => a[0] - b[0]), plain.map((k) => [k, 3]));
   ship.updateMatrixWorld(true);
   const hullMeshes = [];
-  view.body.traverse((object) => { if (object.isMesh) hullMeshes.push(object); });
+  view.spin.traverse((object) => { if (object.isMesh && object.name.startsWith('endurance-')) hullMeshes.push(object); });
   for (const halo of view.flames) {
     const at = halo.getWorldPosition(new THREE.Vector3());
     const ray = new THREE.Raycaster(at.add(new THREE.Vector3(0, 0, -0.1)), new THREE.Vector3(0, 0, 1), 0, 0.8);
@@ -938,7 +943,7 @@ test('the module close-up keeps the Ranger, recessed glazing and flag in the fra
       for (const [point, name] of [
         [[8.66, 11.235, 4.66], /-moduleGlass$/],
         [[8.60, 11.337, 3.93], /-flag$/],
-        [[0.50, 10.4, 6.92], /^endurance-hub-gasket$/],
+        [[0.50, 10.4, 6.92], /^endurance-fore-(gasket|rangerTop)$/],
       ]) {
         const { x, y } = new THREE.Vector3(...point).project(camera);
         assert.ok(Math.abs(x) < 0.9 && Math.abs(y) < 0.9, String(point));
