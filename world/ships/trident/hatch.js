@@ -440,97 +440,37 @@ function unlatch(door, k) {
 // tread plate and rail and the ladder hung from its front edge, the amber lamp over the hatch and
 // the floodlight over the porch. Everything moving is at rest shut: the leaf home, the porch in,
 // the ladder folded under it out of sight, the floodlight dark.
-export function outside(g, m) {
+// The way in on the model (hull.js): the hatch's leaf hung on its hinge, the amber lamp's glow and
+// the porch flood's lit beam, and the tread picture on the model's porch. The frame, the lamp's
+// hood, the flood's head, the porch and the ladder are the model's own nodes: the porch built out,
+// the ladder down.
+export function outside(g, m, nodes) {
   const p = paints();
-  const { frame: black, handle } = surfaces();
-  const fixed = new THREE.Group();
-  g.add(fixed);
   const top = DECK.main + HATCH.high;
-  frame(fixed, HATCH.half * 2, HATCH.high, HATCH.corner, 0.07, 0.04, black, HATCH.x, CY, BLOCK.front);
-  for (const y of [2.3, 3.4]) {
-    for (const s of [-1, 1]) rod(fixed, [HATCH.x + HATCH.half, y + s * 0.11, BLOCK.front], [HATCH.x + HATCH.half, y + s * 0.19, BLOCK.front], 0.024, p.metal, 8);
-    box(fixed, 0.07, 0.36, 0.012, black, HATCH.x + HATCH.half + 0.055, y, BLOCK.front + 0.046, false);
-  }
   const door = leaf(g, { edge: m.hull, rim: m.plate });
-
-  // The amber lamp over the hatch that shows the way in, under its hood.
-  box(fixed, 0.34, 0.08, 0.06, black, HATCH.x, top + 0.12, BLOCK.front + 0.03, false);
-  box(fixed, 0.38, 0.016, 0.1, black, HATCH.x, top + 0.168, BLOCK.front + 0.05, false);
-  box(fixed, 0.28, 0.05, 0.02, lit(LAMPS.amber), HATCH.x, top + 0.12, BLOCK.front + 0.066, false);
-  glow(fixed, LAMPS.amber, 0.8, HATCH.x, top + 0.12, BLOCK.front + 0.12, 0.6);
-
-  // The porch floodlight on the bulkhead beside it, tilted down at the porch: lit while the doors
-  // are open.
-  const fx = HATCH.x + 0.33;
-  box(fixed, 0.05, 0.05, 0.1, black, fx, top + 0.37, BLOCK.front + 0.05, false);
+  glow(g, LAMPS.amber, 0.8, HATCH.x, top + 0.12, BLOCK.front + 0.12, 0.6);
   const head = new THREE.Group();
-  head.position.set(fx, top + 0.31, BLOCK.front + 0.1);
+  head.position.set(HATCH.x + 0.33, top + 0.31, BLOCK.front + 0.1);
   head.rotation.x = -0.55;
-  fixed.add(head);
-  box(head, 0.18, 0.08, 0.14, m.dark, 0, 0, 0, false);
-  box(head, 0.2, 0.012, 0.16, black, 0, 0.046, 0, false);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), p.glass);
-  lens.position.set(0, -0.041, 0);
-  lens.rotation.x = PI / 2;
-  head.add(lens);
+  g.add(head);
   const flood = new THREE.Group();
   flood.userData.moves = true;
   head.add(flood);
-  const beam = new THREE.Mesh(new THREE.CircleGeometry(0.058, 12), lit(LAMPS.strip));
+  const beam = new THREE.Mesh(new THREE.CircleGeometry(0.058, 24), lit(LAMPS.strip));
   beam.position.set(0, -0.043, 0);
   beam.rotation.x = PI / 2;
   flood.add(beam);
   glow(flood, LAMPS.strip, 0.9, 0, -0.1, 0.02, 0.55);
-  join(fixed);
-
-  // The porch: a landing with a diamond tread plate and a yellow nosing, sliding out of the
-  // bulkhead under the sill on two channels, a rail along its inboard side and a grab post at its
-  // outboard front corner, clear of the open leaf.
-  const porch = new THREE.Group();
-  g.add(porch);
+  const { porch, ladder } = nodes;
+  porch.userData.rest = porch.position.z;
+  porch.userData.moves = true;
+  ladder.userData.moves = true;
   const [x0, x1] = PORCH_DECK.x;
   const [z0, z1] = PORCH_DECK.z;
-  const y = PORCH_DECK.y;
-  const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-  box(porch, x1 - x0, 0.06, z1 - z0, m.plate, mx, y - 0.03, mz, false);
   const tread = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.02, z1 - z0 - 0.02), p.tread);
   tread.rotation.x = -PI / 2;
-  tread.position.set(mx, y + 0.001, mz);
+  tread.position.set((x0 + x1) / 2 - porch.position.x, PORCH_DECK.y + 0.004 - porch.position.y, (z0 + z1) / 2 - porch.position.z);
   porch.add(tread);
-  box(porch, x1 - x0 - 0.02, 0.006, 0.05, handle, mx, y + 0.004, z1 - 0.035, false);
-  for (const x of [x0 + 0.015, x1 - 0.015]) box(porch, 0.03, 0.1, z1 - z0, m.dark, x, y - 0.08, mz, false);
-  for (const x of [mx - 0.2, mx + 0.2]) box(porch, 0.05, 0.05, z1 - z0 - 0.06, m.dark, x, y - 0.085, mz, false);
-  const rx = x0 + 0.03;
-  for (const z of [z0 + 0.1, z1 - 0.06]) {
-    rod(porch, [rx, y, z], [rx, y + 1.0, z], 0.018, handle);
-    box(porch, 0.06, 0.012, 0.06, m.dark, rx, y + 0.006, z, false);
-  }
-  rod(porch, [rx, y + 1.0, z0 + 0.1], [rx, y + 1.0, z1 - 0.06], 0.018, handle);
-  rod(porch, [rx, y + 0.5, z0 + 0.1], [rx, y + 0.5, z1 - 0.06], 0.014, handle);
-  const gx = x1 - 0.1;
-  rod(porch, [gx, y, z1 - 0.06], [gx, y + 1.0, z1 - 0.06], 0.018, handle);
-  rod(porch, [gx, y + 1.0, z1 - 0.06], [gx, y + 1.0, z1 - 0.3], 0.018, handle);
-  box(porch, 0.06, 0.012, 0.06, m.dark, gx, y + 0.006, z1 - 0.06, false);
-
-  // The ladder, hung on the porch's front edge: built as it stands once down, its rails from the
-  // deck to the porch, round rungs at rungAt(k) in the middle of their treads, foot pads and
-  // brackets at its head; then folded up under the porch.
-  const pivot = [(LADDER.x[0] + LADDER.x[1]) / 2, PORCH_DECK.y - 0.08, LADDER.head];
-  const ladder = hinge(porch, ...pivot);
-  ladder.userData.moves = true;
-  const local = ([x, yy, z]) => [x - pivot[0], yy - pivot[1], z - pivot[2]];
-  for (const x of LADDER.x) {
-    bar(ladder, local([x, 0.02, LADDER.foot]), local([x, PORCH_DECK.y - 0.06, LADDER.head]), 0.032, m.accent);
-    box(ladder, 0.08, 0.02, 0.14, m.dark, ...local([x, 0.01, LADDER.foot]), false);
-    box(ladder, 0.05, 0.06, 0.06, m.dark, ...local([x, PORCH_DECK.y - 0.08, LADDER.head + 0.02]), false);
-  }
-  for (let k = 1; k < LADDER.risers; k += 1) {
-    const [z, yy] = rungAt(k);
-    rod(ladder, local([LADDER.x[0], yy - 0.017, z]), local([LADDER.x[1], yy - 0.017, z]), 0.017, m.plate);
-  }
-  join(ladder);
-  join(porch);
-
   const parts = { door, porch, ladder, flood, state: { ajar: -1 } };
   doors(0, parts);
   return parts;
@@ -553,7 +493,7 @@ export function doors(ajar, parts, room) {
   parts.door.rotation.y = swing;
   unlatch(parts.door, latch);
   const out = between(ajar, ...TIMING.porch);
-  parts.porch.position.z = STOW.porch * (1 - out);
+  parts.porch.position.z = (parts.porch.userData.rest ?? 0) + STOW.porch * (1 - out);
   parts.porch.visible = out > 0.001;
   parts.ladder.rotation.x = STOW.ladder * (1 - between(ajar, ...TIMING.ladder));
   if (parts.flood) parts.flood.visible = ajar > 0.001;
