@@ -242,7 +242,8 @@ From `./stock.js`:
   the scene.
 
 A file imports only from those three places, `../../storyboard/looks/kit.js`,
-`../floorplan.js` and its own folder, with one exception: a Star Wars ship with a hyperdrive
+`../floorplan.js`, the two .glb readers `./glb.js` and `./hullglb.js` (see "A hull modelled
+in Blender") and its own folder, with one exception: a Star Wars ship with a hyperdrive
 takes its hyperdrive from `../hyperdrive.js`, the one module no ship owns. It holds the jump seen
 through the windows (`create`, `stage`, `SECONDS`), the light the jump throws into a room
 (`shine`), the cockpit's hyperdrive readout (`reading`, `readout`, `word`, `FACE`) and the same
@@ -263,6 +264,62 @@ refuses one). It borrows the file as it is and never edits it.
   two ships built at once never edit the same test file. Floor joins are checked there with
   `missedJoins(joins)` from `testkit.mjs` (rows as in the joins test of `ships.test.mjs`;
   it returns the joins a stride failed to cross, empty when all pass).
+
+## A hull modelled in Blender
+
+A ship's hull may be modelled in Blender instead of put together in code: a Python script in
+the ship's folder writes `<id>/hull.glb`, and the ship's `build(g, m)` reads it with
+`./hullglb.js`. How to write the script, and what the model must hold, is in
+`world/ships/blender/README.md`. In short: a tree of named nodes, each on the pivot it turns
+about (ramp, canopy, doors and each landing leg its own node), one material name for each piece,
+UVs in metres, and the shade the hull casts on itself baked onto its vertices.
+
+    import { read, hull, legs, grounded } from './hullglb.js';
+
+    const BYTES = await read(new URL('./<id>/hull.glb', import.meta.url));
+
+    function build(g, m) {
+      const made = hull(g, BYTES, {
+        hull: m.hull,                                   // a material the ship has: drawn as it is
+        trim: m.accent,
+        steel: { color: '#8A9099', kind: 'metal' },     // or a short description
+        canopy: { color: '#0B1118', kind: 'glass' },
+        nav: { color: '#FF3B30', kind: 'lamp' },
+      });
+      legs(made, { gear_nose: [0, 1.2, 4.0], gear_main: null });
+      grounded(made, ['chocks']);
+      return { ramp: made.nodes.ramp, canopy: made.nodes.canopy };
+    }
+
+- `read(url)` gives the bytes, once, as the ship's module loads (fetched in the browser,
+  from disk under node).
+- `hull(g, bytes, paints, { scale, tile, wear })` fills `g` and gives back
+  `{ root, nodes }`, every named node by its name. Each material name in the model is drawn
+  as `paints` says: one of the ship's materials (`m.hull`, `m.plate`, `m.dark`,
+  `m.accent`, `m.glass`), or `{ color, rough, metal, kind }` with `kind` one of
+  `paint`, `metal` (satin), `glass` (dark, a soft sheen), `lamp` and `dark`, with the
+  hangar in its shine. A plain lit material of the ship's is drawn in its own colour,
+  roughness and metal the same way; a see-through, pictured or unlit one (a lamp) is drawn
+  exactly as it is. A name with no paint is drawn as `paints.other` (plain grey if there is
+  none) and is reported once in the browser's console. Lamps and glass cast no shadow;
+  everything else casts and takes them.
+- Wear: `clean` by default, an even paint with faint tone shifts and fine specks at a ship's
+  scale (`tile` metres a tile, 1 unless given); the shade baked in Blender is the grime.
+  `wear: 'worn'` (on `hull()`'s options or on one paint) gives the droids' heavier grime
+  and chips; `'none'` none at all.
+- Glass the owner sees through (a canopy over the seats): `{ kind: 'glass', clear: true,
+  color, opacity }`, a tint, 0.15 opaque unless given; or pass the ship's own see-through
+  material (`m.glass`, or `basic(color, { opacity })`), which is kept as it is.
+- Lamps: `{ kind: 'lamp', color, bright }`, toned as the rest of the scene is; `bright` is
+  0.75 unless given, lower to dim it. A lamp that must burn untoned is the ship's own
+  material (`basic(color, { fog: false })` with `toneMapped = false`), passed as it is.
+- Moving parts are the nodes themselves: turn and move them about their own pivots, as a
+  part hung on `hinge()` is.
+- `legs(made, names or { name: into })` puts each landing leg's node in a `leg()` group,
+  `into` the point in the ship's coordinates it folds into; `grounded(made, names)` puts
+  each node of ground equipment in a `ground()` group (see "What it stands on").
+- Such a hull may have up to 45,000 triangles: the check gives it that limit when the ship's
+  folder holds `hull.glb`. Everything else in this contract holds as for any hull.
 
 ## A ship with a room inside
 

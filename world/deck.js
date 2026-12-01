@@ -7,6 +7,7 @@
 // wall.js draws the fleet wall; tow.js opens the doors and brings ships out through them.
 import { THREE, std, basic, box, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
 import { mirrored } from './droids/model.js';
+import { mirrored as hullsMirrored } from './ships/hullglb.js';
 import { piece, paint, finish, lamp } from './blender/models.js';
 import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
@@ -276,6 +277,7 @@ function floorWords(parent, words, w, h, color, x, y, z, turn) {
 export function buildDeck(scene, renderer = null) {
   if (renderer && !SHINE) SHINE = makeShine(renderer);
   mirrored(SHINE);                                  // the crew's droids show the hangar in their metal too
+  hullsMirrored(SHINE);                             // and so do the hulls modelled in Blender
   scene.fog = new THREE.FogExp2('#0C1018', 0.0019);
   scene.add(new THREE.HemisphereLight('#C4D0E6', '#2A2F38', 1.45));
   const key = sun(scene, '#BFD6FF', 1.5, [SUN.x * 447, SUN.y * 447, CZ + SUN.z * 447], [0, 0, CZ], HALL + 6);   // from the sun seen outside
