@@ -28,9 +28,11 @@ const inside = rooms([
   part('fittings', fittings),
 ], PLAN);
 
-// The hull, and the gantry and cradles it stands in, with the way in shut.
-function build(g, m) {
-  const parts = { ...hull.build(g, m), ...gantry(g, m) };
+// The hull as Blender models it (tie/hull.glb), and the gantry and cradles it stands in taken
+// from the same model as ground equipment, with the way in shut.
+function build(g) {
+  const { made, ...flying } = hull.build(g);
+  const parts = { ...flying, ...gantry(g, made) };
   boarding.doors(0, parts);
   return parts;
 }
