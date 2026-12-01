@@ -20,6 +20,7 @@
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
 import { nav } from '../../../storyboard/shipkit.js';
 import { hinge, leg } from '../stock.js';
+import { legs } from '../hullglb.js';
 import { POD, GEAR, BEAM, SPONSON, sectionAt } from './plan.js';
 import { bin, quad, cube, rod, mesh, unit, painted, hash, FACE } from './kit.js';
 
@@ -239,6 +240,44 @@ const COLLAR = [[0.52, -0.8], [0.52, -1.0], [0.3, -1.02]];  // [radius, x] about
 const STENCIL = { z: -1.15, r: 0.912, w: 0.6, h: 0.13, lean: Math.atan2(0.08, 0.7) };
 
 // One pod on its pivot at `side` (1 port, -1 starboard). Returns { pod, fan, plume, light, core, hot, side }.
+// A pod from the model: its node on end at rest, its fan; the plume, the core, the glow, the nav
+// lamp's glow and the stencil hung in a group turned to the level frame, as today's pod has them.
+function modelPod(made, mats, side) {
+  const name = side > 0 ? 'port' : 'starboard';
+  const node = made.nodes['pod_' + name];
+  const fan = made.nodes['fan_' + name];
+  const pivot = new THREE.Group();
+  pivot.name = `anvil-pod-${name}`;
+  pivot.rotation.x = POD.up;
+  node.add(pivot);
+  const hot = new THREE.Mesh(new THREE.CircleGeometry(0.49, 24), basic(COLD.clone(), { fog: false }));
+  hot.position.set(0, 0, NOZZLE[NOZZLE.length - 1][1] - 0.03);
+  hot.rotation.y = Math.PI;
+  hot.name = `${pivot.name}-throat`;
+  pivot.add(hot);
+  const exit = NOZZLE[2][1];
+  const cone = (r, long, opacity) => {
+    const shape = new THREE.Mesh(new THREE.CylinderGeometry(0.04, r, long, 12, 1, true), basic(PLUME, { additive: true, opacity, fog: false, side: THREE.DoubleSide }));
+    shape.geometry.translate(0, long / 2, 0);
+    shape.rotation.x = -Math.PI / 2;
+    shape.position.set(0, 0, exit);
+    pivot.add(shape);
+    return shape;
+  };
+  const plume = cone(0.52, 3.2, 0.38);
+  const core = cone(0.3, 2.0, 0.7);
+  const light = glow(pivot, PLUME, 2.4, 0, 0, exit - 0.35, 0);
+  glow(pivot, side > 0 ? '#FF4B3E' : '#52FF8A', 1.1, side * (POD.r + 0.02), 0, 0.4, 0.9);   // as nav() lights today's pod
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(STENCIL.w, STENCIL.h), mats.stencil);
+  const normal = new THREE.Vector3(side * Math.cos(STENCIL.lean), 0, -Math.sin(STENCIL.lean));
+  const up = new THREE.Vector3(side * Math.sin(STENCIL.lean), 0, Math.cos(STENCIL.lean));
+  plate.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up.clone().cross(normal), up, normal));
+  plate.position.set(side * (STENCIL.r + 0.012), 0, STENCIL.z);
+  plate.name = `${pivot.name}-stencil`;
+  pivot.add(plate);
+  return { pod: node, fan, plume, light, core, hot, side, model: true };
+}
+
 function pod(g, mats, side) {
   const pivot = hinge(g, side * POD.x, POD.y, POD.z);
   pivot.name = `anvil-pod-${side > 0 ? 'port' : 'starboard'}`;
@@ -407,7 +446,7 @@ function bay(g, statics, mats, x, [z0, z1], [y0, y1], half) {
 const OPEN = Math.PI / 2 - 0.14;
 function swing(doors, left) {
   const k = smooth(left / 0.25);
-  for (const { door, way } of doors) door.rotation.z = way * OPEN * k;
+  for (const { door, way, model } of doors) door.rotation.z = way * OPEN * (model ? k - 1 : k);
 }
 
 ///////////////
@@ -447,8 +486,29 @@ function washRing(g, inner, outer, seed, lift) {
 // Build
 ///////////////
 
-export function drive(g, m) {
+export function drive(g, m, made = null) {
   const mats = materials(m);
+  if (made) {
+    const pods = [modelPod(made, mats, 1), modelPod(made, mats, -1)];
+    const keel = (z) => sectionAt(z).keel[0];
+    const [nx, nz] = GEAR.nose;
+    const into = { gear_nose: [nx, keel(nz) + 0.12, nz + (BAY.fore - BAY.aft) / 2] };
+    for (const [x, z] of GEAR.main) into[x > 0 ? 'gear_port' : 'gear_starboard'] = [x, SPONSON.low + 0.12, z + (BAY.fore - BAY.aft) / 2];
+    const groups = legs(made, into);
+    const doorsOf = (name) => [['a', 1], ['b', -1]].map(([k, way]) => ({ door: made.nodes[`bay_${name}_${k}`], way, model: true }));
+    const gear = [{ leg: groups.gear_nose, doors: doorsOf('nose') }];
+    for (const [x] of GEAR.main) {
+      const name = x > 0 ? 'port' : 'starboard';
+      gear.push({ leg: groups['gear_' + name], doors: doorsOf(name) });
+    }
+    const wash = washRing(g, 2.6, 9.5, 11, 0.04);
+    const swirl = washRing(g, 4.2, 8.2, 29, 0.06);
+    for (const { doors } of gear) swing(doors, 1);
+    const parts = { pods, gear, wash, swirl };
+    tilt(parts, POD.up);
+    spool(parts, 0, 0);
+    return parts;
+  }
   const pods = [pod(g, mats, 1), pod(g, mats, -1)];
 
   const statics = { hull: bin(), well: bin(), red: bin() };
@@ -488,7 +548,7 @@ export function drive(g, m) {
 
 // Both pods turned to `angle` about their pivots: POD.up on end, 0 level.
 export function tilt(parts, angle) {
-  for (const { pod: pivot } of parts?.pods ?? []) pivot.rotation.x = angle;
+  for (const { pod: pivot, model } of parts?.pods ?? []) pivot.rotation.x = model ? angle - POD.up : angle;
 }
 
 // The pods' fans, nozzles and plumes at drive `level` 0 (dark and still, parked) to 1 (full),
@@ -499,8 +559,9 @@ export function spool(parts, level, t, wash = 0) {
   const on = k > 0.02;
   const dt = parts ? Math.min(0.1, Math.max(0, t - (parts.spunAt ?? t))) : 0;
   if (parts) parts.spunAt = t;
-  for (const { fan, plume, core, light, hot, side = 1 } of parts?.pods ?? []) {
-    fan.rotation.z = (fan.rotation.z + side * 40 * k * dt) % (Math.PI * 2);
+  for (const { fan, plume, core, light, hot, side = 1, model } of parts?.pods ?? []) {
+    const axis = model ? 'y' : 'z';
+    fan.rotation[axis] = (fan.rotation[axis] + side * 40 * k * dt) % (Math.PI * 2);
     plume.visible = on;
     plume.material.opacity = 0.32 * k;
     plume.scale.set(0.8 + 0.2 * k, 0.25 + 0.85 * k, 0.8 + 0.2 * k);

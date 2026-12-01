@@ -4,6 +4,7 @@
 // effect. Each part's own behaviour is tested beside it, in anvil/<part>.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { missedJoins } from '../testkit.mjs';
 import { walkStep, within, standAt, floorsAt } from '../../floorplan.js';
 
@@ -18,6 +19,19 @@ const hull = await import('./hull.js');
 const { stern } = await import('./ramp.js');
 const { drive } = await import('./drive.js');
 const { create } = await import('./burn.js');
+
+// The model's budget and its parts' shares, as blender/measures.py gives them; what the page adds
+// over the model (markings, glows, struts, signs) spends what the shares keep back.
+const MEASURES = readFileSync(new URL('./blender/measures.py', import.meta.url), 'utf8');
+const BUDGET = Number(MEASURES.match(/^BUDGET = (\d+)/m)[1]);
+const KEPT = BUDGET - [...MEASURES.match(/^SHARES = \{([^}]*)\}/m)[1].matchAll(/:\s*(\d+)/g)].reduce((sum, [, n]) => sum + Number(n), 0);
+const modelOf = (root) => {
+  let found = null;
+  root.traverse((child) => {
+    if (child.name === 'hull.glb') found = child;
+  });
+  return found;
+};
 
 const PLAN = anvil.interior.plan;
 const near = (a, b, tolerance) => a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
@@ -190,18 +204,16 @@ test('the pods stand on end and are dark on the berth, lie level through the boo
   assert.ok(lamp('52ff8a').x < 0, 'green to starboard');
 });
 
+// Rewritten for the hull modelled in Blender: the hull is the model, its budget and shares in
+// blender/measures.py, so the whole keeps to that budget and the page's own additions to the share
+// the parts keep back (the code-built builders' shares no longer describe what is drawn).
 test("the hull keeps to its budget, each builder to its share", () => {
   const whole = new THREE.Group();
   hull.build(whole, paint());
-  const aft = new THREE.Group();
-  stern(aft, paint());
-  const pods = new THREE.Group();
-  drive(pods, paint());
-  const [all, sterns, drives] = [triangles(whole), triangles(aft), triangles(pods)];
-  assert.ok(all <= 12000, `the hull has ${all}`);
-  assert.ok(sterns <= plan.HULL_BUDGET.stern, `the stern has ${sterns}`);
-  assert.ok(drives <= plan.HULL_BUDGET.drive, `the drive has ${drives}`);
-  assert.ok(all - sterns - drives <= plan.HULL_BUDGET.body, `the body has ${all - sterns - drives}`);
+  const [all, model] = [triangles(whole), triangles(modelOf(whole))];
+  assert.ok(all <= BUDGET, `the hull has ${all}, its budget ${BUDGET}`);
+  assert.ok(model > 0, 'the hull is drawn from the model');
+  assert.ok(all - model <= KEPT, `the page adds ${all - model} to the model, its share ${KEPT}`);
 });
 
 test('the flight effect draws the same picture for the same p, and gives back what it made', () => {

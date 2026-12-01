@@ -33,6 +33,7 @@ import { OUTER, NOSE_TIP, SILL_Z, DECK, UP, STERN, BEAM, GLAZING, FLANK, DOORS, 
 import { FACE, hash, unit } from './kit.js';
 import { stern } from './ramp.js';
 import { drive } from './drive.js';
+import { read, hull } from '../hullglb.js';
 
 export const PAINT = { hull: '#8A8F86', plate: '#787D74', dark: '#2F3331', rough: 0.78, metal: 0.05 };
 export const ACCENT = '#8C9A3E';
@@ -169,9 +170,6 @@ const beamUV = (x, f) => [beamCol(x) / SKIN.w, 1 - beamRow(f) / SKIN.h];
 // On the flank, between the chine and the shoulder, s is the height plus this.
 const FLANK_S = 0.98;
 
-// The body's frame stations, where its panel lines run round it.
-const FRAMES = [-12.0, -11.3, -10.4, -9.6, -8.9, -8.2, -7.4, -6.6, -5.9, -5.2, -4.4, -3.6, -2.8, -1.9, -1.0, -0.1, 0.9, 1.9, 2.9, 3.95, 4.9, 5.5, 6.45, 7.05, 7.55];
-
 function seam(pen, x0, y0, x1, y1, width = 2.2, ink = 0.5) {
   pen.strokeStyle = `rgba(22, 24, 20, ${ink})`;
   pen.lineWidth = width;
@@ -250,18 +248,8 @@ function paintSkin(pen, w, h) {
     pen.fillStyle = hash(i * 11.3) > 0.5 ? `rgba(255, 255, 250, ${0.05 + 0.06 * hash(i)})` : `rgba(20, 22, 18, ${0.04 + 0.06 * hash(i)})`;
     pen.fillRect(colOf(z), rowOf(s), colOf(z + long) - colOf(z), rowOf(s - tall) - rowOf(s));
   }
-  // The frames round the body, the stringer seams along it, the rivet rows on both.
-  const [top, bottom] = [rowOf(SKIN.s), rowOf(-SKIN.s)];
-  for (const z of FRAMES) {
-    seam(pen, colOf(z), top, colOf(z), bottom);
-    rivets(pen, colOf(z) + 5, top, colOf(z) + 5, bottom);
-  }
-  for (const s of [0.8, 1.6, 2.23, 2.95, 3.65, 4.33, 5.3, 6.1, 6.7]) {
-    for (const side of [-1, 1]) {
-      seam(pen, colOf(-12.2), rowOf(side * s), colOf(7.8), rowOf(side * s), 2, 0.4);
-      if (s > 2 && s < 5) rivets(pen, colOf(-12.2), rowOf(side * s) + 4, colOf(7.8), rowOf(side * s) + 4, 12);
-    }
-  }
+  // The body's frames and stringers are the model's own seams (blender/body.py, stern.py), so the
+  // canvas draws no lines of its own along them: two sets would cross.
   // Access panels: low on the flanks over the gear and the avionics, on the hump, the tail cone.
   const panels = [
     [-1.4, 2.0, 0.7, 0.4], [-2.5, 2.6, 0.5, 0.35], [2.4, 2.1, 0.8, 0.45], [3.3, 2.7, 0.5, 0.5], [5.9, 2.3, 0.4, 0.3],
@@ -744,7 +732,9 @@ export function slideDoors(parts, open = {}) {
   for (const [name, leaf] of Object.entries(parts?.doors ?? {})) {
     const { out, along } = slideOf(open[name] ?? 0);
     const door = DOORS[name];
-    leaf.position.set(door.side * out, 0, door.way * along);
+    const rest = leaf.userData.rest;
+    if (rest) leaf.position.set(rest.x + door.side * out, rest.y, rest.z + door.way * along);
+    else leaf.position.set(door.side * out, 0, door.way * along);
   }
 }
 
@@ -929,7 +919,20 @@ function finFace(y) {
 // A marking laid on four corners (the picture's lower left, lower right, upper right, upper left),
 // from a region of the livery, facing `facing`; `from` and `to` take a share of the region.
 function decal(into, points, region, facing, from = 0, to = 1) {
-  face(into, points, facing, { uvs: regionUV(region, from, to) });
+  sheet(into, points, regionUV(region, from, to), facing);
+}
+
+// Four corners and their uv cut into cells about `cell` metres on a side, so the marking can be
+// draped over the model's curved skin (drape()) without cutting through it.
+function sheet(into, points, uvs, facing, cell = 0.3) {
+  const [a, b] = [Math.max(1, Math.ceil(Math.hypot(...sub(points[1], points[0])) / cell)), Math.max(1, Math.ceil(Math.hypot(...sub(points[3], points[0])) / cell))];
+  const at2 = (list, i, j) => mix(mix(list[0], list[1], i / a), mix(list[3], list[2], i / a), j / b);
+  for (let i = 0; i < a; i += 1) {
+    for (let j = 0; j < b; j += 1) {
+      const corners4 = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      face(into, corners4.map(([p, q]) => at2(points, p, q)), facing, { uvs: corners4.map(([p, q]) => at2(uvs, p, q)) });
+    }
+  }
 }
 
 // A marking on a facet of the body between z `fore` and `aft` and `t0` to `t1` across it, reading
@@ -985,7 +988,7 @@ function livery(into) {
     const v = (y) => lerp(uv[0][1], uv[2][1], (y - ys[0]) / (ys[2] - ys[0]));
     for (let k = 0; k < 2; k += 1) {
       const [ya, yb] = [ys[k], ys[k + 1]];
-      face(into, [row(left, ya), row(right, ya), row(right, yb), row(left, yb)], [side, 0, 0], { uvs: [[uv[0][0], v(ya)], [uv[1][0], v(ya)], [uv[1][0], v(yb)], [uv[0][0], v(yb)]] });
+      sheet(into, [row(left, ya), row(right, ya), row(right, yb), row(left, yb)], [[uv[0][0], v(ya)], [uv[1][0], v(ya)], [uv[1][0], v(yb)], [uv[0][0], v(yb)]], [side, 0, 0]);
     }
     // The olive stripe down the flank, sweeping up the tail.
     const lower = [];
@@ -1031,7 +1034,7 @@ function livery(into) {
     const [t0, t1] = facet.name === 'roof' ? [0.02, 0.98] : [0.45, 1];
     for (const [za, zb] of [[6.5, 7.05], [7.05, 7.5]]) {
       const cell = [[za, t0], [zb, t0], [zb, t1], [za, t1]].map(([z, t]) => onSkin(bodyRing, facet, z, t, { lift: 0.006 }));
-      face(into, cell.map((c) => c.p), cell[0].normal, { uvs: regionUV('glare') });
+      sheet(into, cell.map((c) => c.p), regionUV('glare'), cell[0].normal);
     }
   }
   for (const side of [-1, 1]) {
@@ -1226,82 +1229,256 @@ export function lamps(parts, t, state = {}) {
 // Build
 ///////////////
 
+// The model: hull.glb, written by the Blender scripts in ./blender (measures.py names its nodes and
+// paints). Read once as the module loads.
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
+
+// The hazard edging round each side door's opening, laid on the skin.
+function doorEdging(decals) {
+  for (const door of Object.values(DOORS)) {
+    const [z0, z1] = door.z;
+    const [y0, y1] = [LEAF.low, DECK + door.high];
+    const side = door.side;
+    const e = { lift: 0.008, gap: 0.035, wide: 0.06 };
+    const xs = side * (halfAt((z0 + z1) / 2, (y0 + y1) / 2) + e.lift);
+    const strip = (points, long) => decal(decals, points, long > 1.3 ? 'hazardLong' : 'hazardShort', [side, 0, 0]);
+    strip([[xs, y1 + e.gap, z0 - e.gap - e.wide], [xs, y1 + e.gap, z1 + e.gap + e.wide], [xs, y1 + e.gap + e.wide, z1 + e.gap + e.wide], [xs, y1 + e.gap + e.wide, z0 - e.gap - e.wide]], z1 - z0);
+    for (const [za, zb] of [[z0 - e.gap - e.wide, z0 - e.gap], [z1 + e.gap, z1 + e.gap + e.wide]]) strip([[xs, y0, za], [xs, y1 + e.gap, za], [xs, y1 + e.gap, zb], [xs, y0, zb]], y1 - y0);
+  }
+}
+
+
+// The worked skin's uv, from where each point of the model is: the canvas is laid out by z and the
+// distance round today's section (the body, its sponsons and the root fairing), by span and the
+// way round the aerofoil (the beam), and as the fins and the tailplane always took it. A triangle
+// across the roof's middle takes the side of its middle, so no triangle spans the whole canvas.
+const MOVING = /^(door_|ramp|upper_door|pod_|gear_|bay_|through)/;
+function arcOf(x, y, z) {
+  const ring = ringOfZ(z).slice(0, 4);
+  const path = [[0, ring[0][1]], ...ring, [0, ring[3][1]]];
+  const ax = Math.abs(x);
+  let [best, s, run] = [Infinity, 0, 0];
+  for (let i = 0; i < path.length - 1; i += 1) {
+    const [[x0, y0], [x1, y1]] = [path[i], path[i + 1]];
+    const long = Math.hypot(x1 - x0, y1 - y0);
+    const k = long ? Math.min(1, Math.max(0, ((ax - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / (long * long))) : 0;
+    const d = Math.hypot(ax - lerp(x0, x1, k), y - lerp(y0, y1, k));
+    if (d < best) [best, s] = [d, run + k * long];
+    run += long;
+  }
+  return s;
+}
+function uvAt([x, y, z]) {
+  const side = x >= 0 ? 1 : -1;
+  if (Math.abs(Math.abs(x) - STAB.half) < 0.35 && y > FIN.low - 0.05 && z < FIN.root[0] + 0.1 && (y > STAB.y + 0.2 || y < STAB.y - 0.2)) return skinUV(z, side * (5.4 + (y - FIN.low) * 0.4));
+  if (z <= STAB.z[0] + 0.05 && z >= STAB.z[1] - 0.25 && Math.abs(y - STAB.y) <= 0.2 && Math.abs(x) <= STAB.half + 0.4) return skinUV(z, 6.6 - x * 0.08);
+  if (Math.abs(x) > 1.5 && z >= BEAM.z[0] - 0.1 && z <= BEAM.z[1] + 0.1 && y >= BEAM.y[0] - 0.15 && y <= BEAM.y[1] + 0.2) {
+    const f = Math.min(1, Math.max(0, (BEAM.z[1] - z) / CHORD));
+    return beamUV(x, roundOf([f, y >= BEAM_MID ? 1 : -1]));
+  }
+  return skinUV(z, side * arcOf(x, y, z));
+}
+const SKINNED = new WeakMap();
+function skinned(g, model, materials) {
+  g.updateMatrixWorld(true);
+  const toShip = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const p = new THREE.Vector3();
+  model.root.traverse((child) => {
+    if (!child.isMesh || !materials.includes(child.material)) return;
+    if (SKINNED.has(child.geometry)) {
+      child.geometry = SKINNED.get(child.geometry);
+      return;
+    }
+    const before = child.geometry;
+    const geometry = before.index ? before.toNonIndexed() : before.clone();
+    const m = new THREE.Matrix4().multiplyMatrices(toShip, child.matrixWorld);
+    const pos = geometry.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i += 3) {
+      const corners3 = [0, 1, 2].map((k) => p.fromBufferAttribute(pos, i + k).applyMatrix4(m).toArray());
+      const mid = corners3.reduce((sum, c) => add(sum, c, 1 / 3), [0, 0, 0]);
+      corners3.forEach((c, k) => {
+        const [u, v] = uvAt(Math.abs(c[0]) < 0.6 && Math.sign(c[0]) !== Math.sign(mid[0]) ? [Math.sign(mid[0]) * 1e-4, c[1], c[2]] : c);
+        uv[(i + k) * 2] = u;
+        uv[(i + k) * 2 + 1] = v;
+      });
+    }
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    SKINNED.set(before, geometry);
+    child.geometry = geometry;
+  });
+}
+
+// The markings laid on the model's skin: every corner of every marking moved to the nearest point
+// of the skin that does not move, `lift` metres out along that face, its normal the face's. The
+// markings were placed on today's faceted section; the model's rounder skin stands out of it.
+function drape(g, model, decals, materials, lift = 0.01) {
+  g.updateMatrixWorld(true);
+  const toShip = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const CELL = 0.5;
+  const key = (x, y, z) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`;
+  const grid = new Map();
+  const v = new THREE.Vector3();
+  model.root.traverse((child) => {
+    if (!child.isMesh || !materials.includes(child.material)) return;
+    for (let o = child; o && o !== model.root; o = o.parent) if (MOVING.test(o.name)) return;
+    const m = new THREE.Matrix4().multiplyMatrices(toShip, child.matrixWorld);
+    const geometry = child.geometry;
+    const pos = geometry.attributes.position;
+    const index = geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let i = 0; i < count; i += 3) {
+      const tri = new THREE.Triangle(...[0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m)));
+      const box = new THREE.Box3().setFromPoints([tri.a, tri.b, tri.c]);
+      for (let x = Math.floor(box.min.x / CELL); x <= Math.floor(box.max.x / CELL); x += 1) {
+        for (let y = Math.floor(box.min.y / CELL); y <= Math.floor(box.max.y / CELL); y += 1) {
+          for (let z = Math.floor(box.min.z / CELL); z <= Math.floor(box.max.z / CELL); z += 1) {
+            const k = `${x},${y},${z}`;
+            if (!grid.has(k)) grid.set(k, []);
+            grid.get(k).push(tri);
+          }
+        }
+      }
+    }
+  });
+  const near = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  for (let i = 0; i < decals.position.length; i += 3) {
+    const at3 = v.fromArray(decals.position, i);
+    let [best, hit, n] = [0.45, null, null];
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dz = -1; dz <= 1; dz += 1) {
+          for (const tri of grid.get(key(at3.x + dx * CELL, at3.y + dy * CELL, at3.z + dz * CELL)) ?? []) {
+            tri.closestPointToPoint(at3, near);
+            const d = near.distanceTo(at3);
+            if (d < best) {
+              tri.getNormal(normal);
+              const was = new THREE.Vector3().fromArray(decals.normal, i);
+              if (normal.dot(was) < 0.2) continue;                // a face turned away: the far side of a fin, a jamb
+              [best, hit, n] = [d, near.clone(), normal.clone()];
+            }
+          }
+        }
+      }
+    }
+    if (!hit) continue;
+    hit.addScaledVector(n, lift);
+    [decals.position[i], decals.position[i + 1], decals.position[i + 2]] = [hit.x, hit.y, hit.z];
+    [decals.normal[i], decals.normal[i + 1], decals.normal[i + 2]] = [n.x, n.y, n.z];
+  }
+}
+
 export function build(g, m) {
   const map = texture('skin', SKIN.w, SKIN.h, paintSkin);
   const painted = (base) => {
     const material = base.clone();
-    material.map = map;
+    material.map = map.clone();
+    material.map.wrapS = THREE.RepeatWrapping;
+    material.map.wrapT = THREE.RepeatWrapping;
+    material.map.repeat.set(1, 1);                   // the uv is the canvas's own: skinned() lays it from position
+    material.map.needsUpdate = true;
     material.flatShading = false;
     // A little light of its own, through the skin's own lines, so the faces turned from the hangar's
     // lamps (the starboard flank, the belly, the tail's underside over the doorway) keep their form.
-    material.emissive.copy(material.color).multiplyScalar(0.22);
-    material.emissiveMap = map;
+    material.emissive.copy(material.color).multiplyScalar(0.08);
+    material.emissiveMap = material.map;
     return material;
   };
-  const mats = {
-    hull: painted(m.hull),
-    plate: painted(m.plate),
-    trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.2, flatShading: true }),
-    round: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25, flatShading: false }),
-    glass: std('#1C2C34', { rough: 0.06, metal: 0.35, opacity: 0.42, flat: false }),
-    window: std('#10181C', { rough: 0.1, metal: 0.5 }),
-    livery: new THREE.MeshStandardMaterial({ map: texture('livery', DECAL.w, DECAL.h, paintLivery), transparent: true, alphaTest: 0.04, depthWrite: false, roughness: 0.8, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-  };
-  const heaps = { hull: heap(), plate: heap(), trim: heap(), round: heap(), glass: heap(), window: heap(), livery: heap() };
+  const skinHull = painted(m.hull);
+  const skinPlate = painted(m.plate);
+  const beaconLens = basic('#4A1410', { fog: false });
+  const tailLamp = basic(WHITE, { fog: false });
+  const screens = new THREE.MeshBasicMaterial({ map: texture('screens', 512, 96, paintScreens), toneMapped: false });
+  const tread = std('#33362F', { rough: 0.95, metal: 0.1 });
+  tread.emissive.set('#4C4C42');
+  tread.emissiveIntensity = 0;
+  const primer = std('#6F7A68', { rough: 0.8, metal: 0.1 });
+  primer.emissive.set('#6F7A68');
+  primer.emissiveIntensity = 0;
+  const rib = std('#5A6157', { rough: 0.7, metal: 0.35 });
+  rib.emissive.set('#5A6157');
+  rib.emissiveIntensity = 0;
+  const flood = basic('#4A463C');
+  const throat = basic('#121516', { fog: false });
+  const glass = std('#1C2C34', { rough: 0.06, metal: 0.35, opacity: 0.42, flat: false });
+  const model = hull(g, BYTES, {
+    hull: skinHull,
+    plate: skinPlate,
+    seam: { color: '#535650', kind: 'paint', rough: 0.8 },
+    seam_plate: { color: '#484B46', kind: 'paint', rough: 0.8 },
+    tone: { color: '#7C8079', kind: 'paint', rough: 0.8 },
+    dark: m.dark ?? { color: PAINT.dark, kind: 'paint', rough: 0.7 },
+    frame: { color: '#1E2221', kind: 'paint', rough: 0.6, metal: 0.2 },
+    seal: { color: '#3C413E', kind: 'dark' },
+    black: { color: '#151716', kind: 'dark' },
+    accent: { color: ACCENT, kind: 'paint', rough: 0.7 },
+    glass,
+    window: { color: '#10181C', kind: 'glass' },
+    red: { color: '#B0261E', kind: 'paint', rough: 0.6 },
+    white: { color: '#E4E1D6', kind: 'paint', rough: 0.6 },
+    metal: { color: '#A2A7A3', kind: 'metal', rough: 0.4 },
+    grey: { color: '#80857F', kind: 'metal', rough: 0.45, metal: 0.25 },
+    lens: { color: '#0F161B', kind: 'glass' },
+    clear: { color: '#C3CDD0', kind: 'lamp', bright: 0.45 },
+    tread,
+    pod_dark: { color: '#2C2E2D', kind: 'metal', rough: 0.5, metal: 0.45 },
+    casing: { color: '#9A9E98', kind: 'metal', rough: 0.45, metal: 0.35 },
+    chrome: { color: '#E4E8E8', kind: 'metal', rough: 0.18, metal: 0.9 },
+    tyre: { color: '#2E3031', kind: 'dark', rough: 0.82 },
+    hub: { color: '#B4B8B4', kind: 'metal', rough: 0.45, metal: 0.35 },
+    well: { color: '#4A4E4A', kind: 'dark', rough: 0.8 },
+    primer,
+    rib,
+    pipe: { color: '#8A8E86', kind: 'metal', rough: 0.5, metal: 0.4 },
+    steel: { color: '#B9BDB4', kind: 'metal', rough: 0.3, metal: 0.75 },
+    deck_wall: { color: '#3E4442', kind: 'paint', rough: 0.8, wear: 'none' },
+    deck_panel: { color: '#2B2F2F', kind: 'paint', rough: 0.8, wear: 'none' },
+    deck_shield: { color: '#151717', kind: 'dark' },
+    deck_seat: { color: '#5A5A52', kind: 'paint', rough: 0.9, wear: 'none' },
+    lit_screens: screens,
+    throat,
+    flood,
+    beacon: beaconLens,
+    lamp_tail: tailLamp,
+    lamp_port: basic('#FF4B3E', { fog: false }),
+    lamp_starboard: basic('#52FF8A', { fog: false }),
+    other: m.hull,
+  });
 
-  // The body and the nose, from the sill forward, cut under the glazing; the nose's tip.
-  skin(heaps, bodyRing, OUTER.map(([z]) => z), { cut: true });
-  tip(heaps.hull, bodyRing, OUTER[OUTER.length - 1][0], NOSE_TIP, [0, 0.15, 1], unit([0, 0.3, 1]));
-  // The body's aft face under the sill, behind the ramp's hinge, and the corners where the stern's
-  // flanks rise off the belly's.
-  const aft = bodyRing(SILL_Z);
-  const sternAft = sternRing(SILL_Z);
-  face(heaps.trim, [[-aft[0][0], aft[0][1], SILL_Z], [aft[0][0], aft[0][1], SILL_Z], [aft[0][0], DECK, SILL_Z], [-aft[0][0], DECK, SILL_Z]], [0, 0, -1]);
-  for (const side of [-1, 1]) face(heaps.trim, [[side * aft[0][0], aft[0][1], SILL_Z], [side * aft[1][0], aft[1][1], SILL_Z], [side * sternAft[0][0], sternAft[0][1], SILL_Z]], [0, 0, -1]);
+  skinned(g, model, [skinHull, skinPlate]);
 
-  // The tail: from the sill to the upper door's hinge the flanks and the roof, the flanks down to
-  // the shut ramp's edge, framed along it; aft of the hinge the closed cone, its underside sweeping
-  // up to the tailplane, its end, and its fore face closing the stern well's head.
-  const sternZ = Array.from({ length: 7 }, (_, i) => lerp(SILL_Z, STERN.end, i / 6)).reverse();
-  skin(heaps, sternRing, sternZ, { closed: false });
-  skin(heaps, coneRing, [-12.0, -10.4, STERN.end]);
-  tip(heaps.plate, coneRing, -12.0, [0, 4.18, -12.28], [0, 0, -1], [0, 0, -1]);
-  lid(heaps.trim, coneRing(STERN.end).map(([x, y]) => [x, y, STERN.end - 0.002]), [0, 0, 1], () => [0.5, 0.5]);
-  for (const side of [-1, 1]) {
-    const [low, high] = sternRing(STERN.end);
-    rodIn(heaps.trim, [side * low[0], low[1], STERN.end], [side * high[0], STERN.top, STERN.end], 0.03, INK.dark, 4);
-    pipeIn(heaps.trim, sternZ.map((z) => [side * RAMP.wide / 2, rampLine(z) + 0.01, z]), 0.025, INK.dark, 4);
-  }
+  // The model's skin, its glazing and the mock flight deck under the names today's hull gives them,
+  // which the ship's tests and the page find them by.
+  const names = new Map([[skinHull, 'anvil-hull-hull'], [skinPlate, 'anvil-hull-plate'], [glass, 'anvil-hull-glass']]);
+  model.root.traverse((child) => {
+    if (child.isMesh && names.has(child.material)) child.name = names.get(child.material);
+  });
 
-  // The glass and the windows, the sponsons, the beam and its fairing, the tail surfaces, the chin
-  // ball, the probe, the fittings on top and under the belly; the markings over them.
-  glazing(heaps.glass, heaps.trim);
-  flankWindows(heaps.window, heaps.trim);
-  sponsons(heaps.plate, heaps.trim);
-  beam(heaps.hull, heaps.plate);
-  fairing(heaps.hull);
-  tail(heaps.hull, heaps.plate);
-  chin(heaps.trim, heaps.round);
-  probe(heaps.round);
-  topAndBelly(heaps.trim, heaps.round);
-  livery(heaps.livery);
+  // The livery, drawn over the model's skin: names, numbers, stripes, stencils, the door edging.
+  const decals = heap();
+  livery(decals);
+  doorEdging(decals);
+  drape(g, model, decals, [skinHull, skinPlate]);
+  const liveryMat = new THREE.MeshStandardMaterial({ map: texture('livery', DECAL.w, DECAL.h, paintLivery), transparent: true, alphaTest: 0.04, depthWrite: false, roughness: 0.8, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  made(g, decals, liveryMat, 'anvil-hull-livery', false);
 
-  const doors = sideDoors(g, mats, heaps.trim, heaps.livery);
-  for (const [name, into] of Object.entries(heaps)) made(g, into, mats[name], `anvil-hull-${name}`, !['glass', 'livery'].includes(name));
-
-  // The lamps: the tail's white lamp, the red beacon on the port fin's tip.
-  const tailLamp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 4), basic(WHITE, { fog: false }));
-  tailLamp.position.set(0, 4.18, -12.34);
-  g.add(tailLamp);
+  // The lamps' glows: the tail's white lamp, the red beacon on the port fin's tip.
   glow(g, WHITE, 0.9, 0, 4.18, -12.4, 0.8);
-  const lens = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 5), basic('#4A1410', { fog: false }));
-  lens.position.set(STAB.half, FIN.high + 0.08, -11.7);
-  lens.name = 'anvil-beacon';
-  g.add(lens);
   const halo = glow(g, RED, 1.6, STAB.half, FIN.high + 0.08, -11.7, 0.9);
   halo.visible = false;
 
-  const parts = { doors, through: through(g), beacon: { lens, halo }, ...stern(g, m), ...drive(g, m) };
+  // Each door node rides in a leaf at the origin, so slideDoors() sets the leaf's offset from shut.
+  const doors = {};
+  for (const [name, node] of [['crew', model.nodes.door_crew], ['jump', model.nodes.door_jump]]) {
+    const leaf = new THREE.Group();
+    leaf.name = `anvil-door-${name}-slide`;
+    node.parent.add(leaf);
+    leaf.add(node);
+    doors[name] = leaf;
+  }
+  model.nodes.through.name = 'anvil-through';
+  const parts = { doors, through: model.nodes.through, beacon: { lens: { material: beaconLens, position: halo.position.clone() }, halo }, ...stern(g, m, model, { tread, primer, rib, flood }), ...drive(g, m, model, throat) };
   slideDoors(parts, {});
   return parts;
 }

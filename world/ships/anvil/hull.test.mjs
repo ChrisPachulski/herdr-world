@@ -4,6 +4,7 @@
 // while the drive runs, and the stern's flanks close down to the shut ramp's edge.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 // The skin, the livery and the screens are drawn on canvases. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -15,6 +16,19 @@ const plan = await import('./plan.js');
 const hull = await import('./hull.js');
 const { stern } = await import('./ramp.js');
 const { drive } = await import('./drive.js');
+
+// The model's budget and its parts' shares, as blender/measures.py gives them; what the page adds
+// over the model (markings, glows, struts, signs) spends what the shares keep back.
+const MEASURES = readFileSync(new URL('./blender/measures.py', import.meta.url), 'utf8');
+const BUDGET = Number(MEASURES.match(/^BUDGET = (\d+)/m)[1]);
+const KEPT = BUDGET - [...MEASURES.match(/^SHARES = \{([^}]*)\}/m)[1].matchAll(/:\s*(\d+)/g)].reduce((sum, [, n]) => sum + Number(n), 0);
+const modelOf = (root) => {
+  let found = null;
+  root.traverse((child) => {
+    if (child.name === 'hull.glb') found = child;
+  });
+  return found;
+};
 
 const paint = () => kit(anvil.accent, anvil.paint);
 const triangles = (root) => {
@@ -52,14 +66,13 @@ const paneMiddle = (pane) => {
   return { middle, normal };
 };
 
+// Rewritten for the hull modelled in Blender: the body is the model's, its share in
+// blender/measures.py; what hull.js lays over it (the livery, the glows) keeps to the share kept back.
 test("the body keeps to its own share of the hull's triangles", () => {
   const { g } = built();
-  const [aft, pods] = [new THREE.Group(), new THREE.Group()];
-  stern(aft, paint());
-  drive(pods, paint());
-  const body = triangles(g) - triangles(aft) - triangles(pods);
-  assert.ok(body <= plan.HULL_BUDGET.body, `the body has ${body}`);
-  assert.ok(triangles(g) <= 12000, `the hull has ${triangles(g)}`);
+  const model = triangles(modelOf(g));
+  assert.ok(triangles(g) - model <= KEPT, `the page adds ${triangles(g) - model}`);
+  assert.ok(triangles(g) <= BUDGET, `the hull has ${triangles(g)}`);
 });
 
 test('every point, normal and texture place the hull builds is a finite number', () => {
