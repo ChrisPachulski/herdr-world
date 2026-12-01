@@ -435,9 +435,16 @@ test('nothing in the folder draws on chance or the clock', () => {
 // plan's height; and walking at every wall, rail and doorway jamb keeps the eye at least the camera's
 // near plane (0.1) and 5 cm clear of every drawn face, never lets the feet through a wall into undrawn
 // space. The parts test their own rooms in their own files; this is the whole of it.
-const { floorsDrawn, clearOfWalls, HANGAR_BANDS } = await import('./testroom.mjs');
+const { floorsDrawn, clearOfWalls, wallStarts, inBand, HANGAR_BANDS } = await import('./testroom.mjs');
 test('a floor is drawn under every walkable point of every area, within 5 cm of the plan', () => assert.deepEqual(floorsDrawn(), []));
 // Walking at the walls, an area at a time, and the hangar a band at a time: together every area.
+test('the hangar bands take in every start of the hangar wall walk exactly once', () => {
+  const starts = wallStarts(['hangar']);
+  const perBand = HANGAR_BANDS.map(([, band]) => starts.filter(([, z]) => inBand(z, band)).length);
+  for (const [x, z] of starts) assert.equal(HANGAR_BANDS.filter(([, band]) => inBand(z, band)).length, 1, `start [${x}, ${z}] lies in one band`);
+  assert.equal(perBand.reduce((sum, n) => sum + n, 0), starts.length);
+  assert.ok(perBand.every((n) => n > 0), `every band walks from a start: ${perBand.join(', ')}`);
+});
 for (const [where, band] of HANGAR_BANDS) {
   test(`walking at every wall and doorway jamb of the hangar ${where} keeps the eye 15 cm clear of what is drawn and the feet in drawn space`, () => assert.deepEqual(clearOfWalls(['hangar'], band), []));
 }

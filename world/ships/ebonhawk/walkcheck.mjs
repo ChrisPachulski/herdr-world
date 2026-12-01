@@ -135,6 +135,10 @@ function reach() {
     const p = queue.pop();
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const [x, z] = [snap(p.x + dx / 10), snap(p.z + dz / 10)];
+      // A step that lands on its neighbour lands at the height standAt gives there; a neighbour with
+      // no floor in reach, or already reached at that height, is not walked to again.
+      const there = standAt(PLAN, x, z, p.y, true);
+      if (!there || reached.has(points.get(key(x, z, there.y)))) continue;
       const next = walkStep({ x: p.x, y: p.y, z: p.z }, x - p.x, z - p.z, (px, pz) => standAt(PLAN, px, pz, p.y, true), PLAN);
       const q = next && Math.hypot(next.x - x, next.z - z) < 1e-6 ? points.get(key(x, z, next.y)) : null;
       if (q && !reached.has(q)) {
@@ -144,6 +148,12 @@ function reach() {
     }
   }
   return [...reached];
+}
+
+// How many walkable points the areas `ids` have: the points walkedRoom() checks for them, found
+// without building the room.
+export function walkablePoints(ids) {
+  return walkable().filter((p) => ids.includes(p.area)).length;
 }
 
 // The three checks over the walkable points of `ids` (area ids). Returns the number of points

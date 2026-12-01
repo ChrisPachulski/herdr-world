@@ -286,17 +286,39 @@ function cells() {
   return found;
 }
 
-test('a ray straight down from half a metre meets a drawn floor within 5 cm of the plan, over every walkable cell', () => {
-  const meshes = drawn();
-  const missed = [];
-  const spots = cells();
+// The room and the walkable cells the floor ray is shot over, built once and shared by its parts below.
+let floorRoom;
+let floorCells;
+const FLOOR_ROOM = () => (floorRoom ??= drawn());
+const FLOOR_CELLS = () => (floorCells ??= cells());
+// The floor ray's parts, a test each: the bay in halves either side of z = -1.2, then the rest of
+// the plan. Every cell falls in exactly one part.
+const FLOOR_PARTS = [
+  ['the bay at z < -1.2', ({ area, z }) => area === 'bay' && z < -1.2],
+  ['the bay at z >= -1.2', ({ area, z }) => area === 'bay' && z >= -1.2],
+  ['the ramp, the side doors, the stair and the flight deck', ({ area }) => area !== 'bay'],
+];
+
+test('the floor ray\'s parts take every walkable cell exactly once, over 1500 of them', () => {
+  const spots = FLOOR_CELLS();
   assert.ok(spots.length > 1500, `${spots.length} cells`);
-  for (const { x, z, y, area } of spots) {
-    const hit = floorBelow(meshes, x, y, z);
-    if (!hit || Math.abs(hit.point.y - y) > 0.05) missed.push(`${area} ${x},${z}: plan ${y.toFixed(2)}, drawn ${hit ? hit.point.y.toFixed(2) : 'nothing'}`);
-  }
-  assert.deepEqual(missed.slice(0, 20), [], `${missed.length} cells without a drawn floor`);
+  const twice = spots.filter((cell) => FLOOR_PARTS.filter(([, part]) => part(cell)).length !== 1);
+  assert.deepEqual(twice, []);
+  const counts = FLOOR_PARTS.map(([, part]) => spots.filter(part).length);
+  assert.equal(counts.reduce((sum, n) => sum + n, 0), spots.length);
 });
+
+for (const [name, part] of FLOOR_PARTS) {
+  test(`a ray straight down from half a metre meets a drawn floor within 5 cm of the plan, over every walkable cell: ${name}`, () => {
+    const meshes = FLOOR_ROOM();
+    const missed = [];
+    for (const { x, z, y, area } of FLOOR_CELLS().filter(part)) {
+      const hit = floorBelow(meshes, x, y, z);
+      if (!hit || Math.abs(hit.point.y - y) > 0.05) missed.push(`${area} ${x},${z}: plan ${y.toFixed(2)}, drawn ${hit ? hit.point.y.toFixed(2) : 'nothing'}`);
+    }
+    assert.deepEqual(missed.slice(0, 20), [], `${missed.length} cells without a drawn floor`);
+  });
+}
 
 test('walking at a wall or a jamb stops the eye short of its face, and the feet never pass it into undrawn space', () => {
   const meshes = drawn();
