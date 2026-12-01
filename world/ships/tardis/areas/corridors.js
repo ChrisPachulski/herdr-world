@@ -66,11 +66,11 @@ const FIRST = [
 ].map(([x, z, color, reach, strength]) => [...laid(x, z), color, reach * G, strength]);
 const GLOWS = [
   [0, -WALL, '#FFB060', 7, 1.0],                    // the mouth: the console room's amber
-  [0, -WALL - 9, '#D8F2CC', 8, 0.95],               // and on down the long corridor to the hub: the frames' pale green-white (46, 47, 48)
-  [0, HUB[1] + 8, '#C8EEC0', 8, 0.9],
+  [0, -WALL - 9, '#9CC4A0', 8, 0.75],               // and on down the long corridor to the hub: the frames' pale green-white (46, 47, 48)
+  [0, HUB[1] + 8, '#94BE98', 8, 0.7],
   ...FIRST,
 ].map(([x, z, color, reach, strength]) => ({ x, z, color: new THREE.Color(color), reach, strength }));
-const BASE = new THREE.Color('#6A7468').multiplyScalar(0.8);  // the corridors' own dim grey-green between the lamps (46, 49, 52)
+const BASE = new THREE.Color('#4A5A4C').multiplyScalar(0.7);  // the corridors' own dim grey-green between the lamps (46, 49, 52)
 
 // The colour of the corridors' own light at (x, z).
 export function tintAt(x, z, out = new THREE.Color()) {
@@ -161,13 +161,13 @@ function hallTile() {
     }
   };
   const map = paint((pen) => {
-    pen.fillStyle = '#CACBC4';
+    pen.fillStyle = '#7C887C';                    // the board's grey-green under the corridors' green light (46, 48)
     pen.fillRect(0, 0, w, h);
     for (let i = 0; i < 1400; i += 1) {
       pen.fillStyle = speck(i * 0.71) > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(70,74,68,0.14)';
       pen.fillRect(speck(i * 1.7) * w, speck(i * 3.3) * h, 1 + 2 * speck(i * 5.1), 1 + 2 * speck(i * 6.3));
     }
-    each(pen, '#8E6E30', '#C89A3A', 'rgba(84,86,80,0.6)');
+    each(pen, '#5A4824', '#7A6230', 'rgba(52,58,50,0.6)');
   });
   // The board gives back the corridors' light evenly; the discs and plates a little less.
   const emissive = paint((pen) => {
@@ -190,7 +190,7 @@ function hallFloor() {
     return v - Math.floor(v);
   };
   const texture = canvasTex(256, 256, (pen) => {
-    pen.fillStyle = '#9A9C96';
+    pen.fillStyle = '#5C665C';
     pen.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 900; i += 1) {
       pen.fillStyle = speck(i * 0.37) > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(40,42,38,0.12)';
@@ -276,13 +276,13 @@ function seals() {
 // Everything the corridors, the wardrobe and the zero room share.
 function surfaces() {
   const tile = hallTile();
-  const wall = glowing(std('#E4E4DC', { rough: 0.7, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.85 }));
+  const wall = glowing(std('#A8B4A6', { rough: 0.7, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.32 }));
   wall.map = tile.map;
   wall.emissiveMap = tile.emissive;
   wall.bumpMap = tile.bump;
   wall.bumpScale = 1.5;
   const ground = hallFloor();
-  const floor = glowing(std('#FFFFFF', { rough: 0.8, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.55 }));
+  const floor = glowing(std('#9AA49A', { rough: 0.8, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.3 }));
   floor.map = ground;
   floor.emissiveMap = ground;
   const glass = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -292,8 +292,8 @@ function surfaces() {
   const oak = std('#5A341A', { rough: 0.7 });
   const pale = std('#D8D0C2', { rough: 0.8 });
   // The frames' board and their ochre plates and fittings, lit a little of themselves as the walls are.
-  const frame = std('#D6D6CE', { rough: 0.7, metal: 0.05, emissive: '#9EA49A', ei: 0.45 });
-  const ochre = std('#C0923A', { rough: 0.6, metal: 0.2, emissive: '#6A4E1A', ei: 0.5 });
+  const frame = std('#8E9A8E', { rough: 0.7, metal: 0.05, emissive: '#4C5E4E', ei: 0.4 });
+  const ochre = std('#8C6A2C', { rough: 0.6, metal: 0.2, emissive: '#4A3812', ei: 0.4 });
   const pool = basic('#F4FFF0', { additive: true, opacity: 0.32 });
   pool.map = poolTex();
   return { tile, wall, floor, glass, dark, pane, iron, oak, pale, frame, ochre, pool, plates: plates(), seals: seals() };
