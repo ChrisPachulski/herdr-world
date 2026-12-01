@@ -41,7 +41,8 @@ PAINTS = {
     'yellow': ((0.80, 0.60, 0.08), 0.5, 0.2),       # safety yellow: the hoist, shelf beams, guards
     'blue': ((0.10, 0.22, 0.42), 0.5, 0.3),         # the racks' uprights
     'rubber': ((0.03, 0.03, 0.035), 0.9, 0.0),      # pads, tyres, grips, cable
-    'strap': ((0.75, 0.45, 0.10), 0.8, 0.0),        # webbing slings and straps
+    'strap': ((0.75, 0.45, 0.10), 0.8, 0.0),        # the cradle's ratchet straps, orange webbing
+    'sling': ((0.16, 0.46, 0.22), 0.8, 0.0),        # the hoist's lifting slings, in the green of a 2 t sling
     'hull': ((0.80, 0.82, 0.84), 0.4, 0.5),         # the thruster's white enamelled skin
     'heat': ((0.16, 0.11, 0.09), 0.5, 0.9),         # heat-stained nozzle metal
     'accent': ((0.20, 0.70, 0.95), 0.4, 0.3),       # trim in the machine's own colour (the page sets it)

@@ -12,8 +12,9 @@
 #   hoist:  the I-beam along z from HOIST_Z[0] to HOIST_Z[1] at HOIST_Y on three hanger rods from
 #           the ceiling, end stops, a trolley on the lower flange over the origin, the electric
 #           chain hoist under it, two falls of chain to the hook block at HOOK_Y, the hook with its
-#           safety latch, a spreader bar at y = 2.19 with shackles, two choker slings round the
-#           barrel at x = +-0.72, and two floodlights hung from the beam at z = -1.3 and 1.3.
+#           safety latch, a spreader bar at y = 2.19 with shackles, two green slings down to
+#           the thruster's lifting lugs at x = +-0.72 (green, so they read apart from the orange
+#           ratchet straps), and two floodlights hung from the beam at z = -1.3 and 1.3.
 #
 # For the page:
 #   - the plinth's four side faces are flat and plain from y = 0.036 to 0.246 (the hazard stripe
@@ -126,7 +127,7 @@ def saddle(stand, M, x):
     stand.add('cradle', 'frame', kit.box(0.4, 0.024, 1.3, at=(x, 0.262, 0), bevel=0.006))   # base plate, bolted down
     for side in (-1, 1):                                                    # the pedestal's two side plates, lightened
         plate = kit.extrude([(-0.6, 0.255), (0.6, 0.255), (0.47, 0.522), (-0.47, 0.522)], 0.022, bevel=0.004, plane='zy', at=(x + side * 0.1, 0, 0))
-        holes = kit.join(*[kit.cylinder(0.065, 0.06, at=(x + side * 0.1, 0.39, z), axis='x', segments=12, bevel=0.0) for z in (-0.22, 0.22)])
+        holes = kit.join(*[kit.cylinder(0.065, 0.06, at=(x + side * 0.1, 0.39, z), axis='x', segments=8, bevel=0.0) for z in (-0.22, 0.22)])
         stand.add('cradle', 'frame', kit.carve(plate, holes))
     for z in (-0.44, 0.44):                                                 # stiffeners between them
         stand.add('cradle', 'frame', kit.box(0.19, 0.25, 0.018, at=(x, 0.395, z), bevel=0.003))
@@ -134,16 +135,16 @@ def saddle(stand, M, x):
     for zs in (-1, 1):
         arm = kit.extrude(
             [(z, y) for z, y in arc(0.648, 0.42, 1.08, 6, cy)] + [(z, y) for z, y in arc(0.76, 1.08, 0.66, 4, cy)] + [(0.33, 0.538), (0.264, 0.538)],
-            0.02, bevel=0.004, plane='zy')
+            0.02, bevel=0.0, plane='zy')
         arms = kit.join(kit.move(kit.copy(arm), x - 0.05, 0, 0), kit.move(arm, x + 0.05, 0, 0))
         pad = band(R - 0.003, 0.652, 0.45, 1.05, 6, 0.15, x, cy)
-        pivot = kit.cylinder(0.04, 0.12, at=(x, 0.585, 0.36), axis='x', segments=10, bevel=0.004)
-        lugs = kit.join(*[kit.box(0.016, 0.09, 0.1, at=(x + s * 0.078, 0.575, 0.36), bevel=0.003) for s in (-1, 1)])
-        pin = kit.cylinder(0.018, 0.2, at=(x, 0.585, 0.36), axis='x', segments=8, bevel=0.003)
-        tie = kit.cylinder(0.012, 0.14, at=(x, cy - 0.7 * math.cos(1.0), 0.7 * math.sin(1.0)), axis='x', segments=8, bevel=0.002)
-        jack = kit.cylinder(0.016, 0.15, at=(x, 0.612, 0.6), segments=6, bevel=0.002)
+        pivot = kit.cylinder(0.04, 0.12, at=(x, 0.585, 0.36), axis='x', segments=8, bevel=0.0)
+        lugs = kit.join(*[kit.box(0.016, 0.09, 0.1, at=(x + s * 0.078, 0.575, 0.36), bevel=0.0) for s in (-1, 1)])
+        pin = kit.cylinder(0.018, 0.2, at=(x, 0.585, 0.36), axis='x', segments=8, bevel=0.0)
+        tie = kit.cylinder(0.012, 0.14, at=(x, cy - 0.7 * math.cos(1.0), 0.7 * math.sin(1.0)), axis='x', segments=6, bevel=0.0)
+        jack = kit.cylinder(0.016, 0.15, at=(x, 0.612, 0.6), segments=6, bevel=0.0)
         nut = hexnut(0.028, 0.024, (x, 0.58, 0.6))
-        seat = kit.box(0.12, 0.03, 0.06, at=(x, 0.69, 0.6), bevel=0.004)
+        seat = kit.box(0.12, 0.03, 0.06, at=(x, 0.69, 0.6), bevel=0.0)
         for mat, b in (('frame', arms), ('rubber', pad), ('frame', pivot), ('frame', lugs), ('steel', pin), ('steel', tie),
                        ('steel', jack), ('steel', nut), ('frame', seat)):
             if zs < 0:
@@ -223,25 +224,25 @@ def beam(stand, M):
                (fw / 2, h / 2), (-fw / 2, h / 2), (-fw / 2, h / 2 - ft), (-tw / 2, h / 2 - ft), (-tw / 2, -h / 2 + ft), (-fw / 2, -h / 2 + ft)]
     stand.add('hoist', 'yellow', kit.extrude(section, run, bevel=0.003, plane='xy', at=(0, y, mid)))
     for z, inward in ((z0, 1), (z1, -1)):                                   # end stops: a welded cap, stop blocks and bumpers on the lower flange
-        stand.add('hoist', 'yellow', kit.box(0.22, 0.3, 0.016, at=(0, y, z - inward * 0.006), bevel=0.004))
+        stand.add('hoist', 'yellow', kit.box(0.22, 0.3, 0.016, at=(0, y, z - inward * 0.006), bevel=0.0))
         for sx in (-0.075, 0.075):
-            stand.add('hoist', 'dark', kit.box(0.03, 0.06, 0.07, at=(sx, y - h / 2 + ft + 0.028, z + inward * 0.1), bevel=0.005))
-            stand.add('hoist', 'rubber', kit.cylinder(0.022, 0.04, at=(sx, y - h / 2 + ft + 0.03, z + inward * 0.15), axis='z', segments=8, bevel=0.005))
+            stand.add('hoist', 'dark', kit.box(0.03, 0.06, 0.07, at=(sx, y - h / 2 + ft + 0.028, z + inward * 0.1), bevel=0.0))
+            stand.add('hoist', 'rubber', kit.cylinder(0.022, 0.04, at=(sx, y - h / 2 + ft + 0.03, z + inward * 0.15), axis='z', segments=8, bevel=0.0))
     top = y + h / 2
     ceil = M.BAY_H
     for z in (z0 + 0.3, mid, z1 - 0.6):                                     # hangers: ceiling plate, clevis, rod with turnbuckle, clevis, flange clamp
-        stand.add('hoist', 'frame', kit.box(0.22, 0.03, 0.22, at=(0, ceil, z), bevel=0.005))
+        stand.add('hoist', 'frame', kit.box(0.22, 0.03, 0.22, at=(0, ceil, z), bevel=0.0))
         for yc in (ceil - 0.05, top + 0.045):
-            stand.add('hoist', 'frame', kit.join(*[kit.box(0.012, 0.07, 0.06, at=(s * 0.017, yc, z), bevel=0.003) for s in (-1, 1)]))
+            stand.add('hoist', 'frame', kit.join(*[kit.box(0.012, 0.07, 0.06, at=(s * 0.017, yc, z), bevel=0.0) for s in (-1, 1)]))
             stand.add('hoist', 'steel', kit.cylinder(0.008, 0.056, at=(0, yc, z), axis='x', segments=6, bevel=0.0))
-            stand.add('hoist', 'steel', kit.cylinder(0.02, 0.02, at=(0, yc, z), axis='x', segments=8, bevel=0.003))
+            stand.add('hoist', 'steel', kit.cylinder(0.02, 0.02, at=(0, yc, z), axis='x', segments=8, bevel=0.0))
         rod_lo, rod_hi = top + 0.06, ceil - 0.065
         stand.add('hoist', 'steel', kit.cylinder(0.011, rod_hi - rod_lo, at=(0, (rod_lo + rod_hi) / 2, z), segments=6, bevel=0.0))
         tm = (rod_lo + rod_hi) / 2
-        stand.add('hoist', 'steel', kit.cylinder(0.02, 0.12, at=(0, tm, z), segments=6, bevel=0.004))
-        stand.add('hoist', 'frame', kit.box(0.26, 0.02, 0.12, at=(0, top + 0.008, z), bevel=0.004))
+        stand.add('hoist', 'steel', kit.cylinder(0.02, 0.12, at=(0, tm, z), segments=6, bevel=0.0))
+        stand.add('hoist', 'frame', kit.box(0.26, 0.02, 0.12, at=(0, top + 0.008, z), bevel=0.0))
         for s in (-1, 1):
-            stand.add('hoist', 'frame', kit.box(0.025, 0.05, 0.12, at=(s * 0.112, top - 0.012, z), bevel=0.004))
+            stand.add('hoist', 'frame', kit.box(0.025, 0.05, 0.12, at=(s * 0.112, top - 0.012, z), bevel=0.0))
 
 
 def trolley(stand, M):
@@ -286,12 +287,12 @@ def hoist_block(stand, M):
 
 def chain(stand, M):
     top, low = M.HOIST_Y - 0.72, M.HOOK_Y + 0.11
-    pitch = 0.07
+    pitch = 0.09
     links = []
     for fx in (-0.06, 0.06):
         n = int((top - low) / pitch)
         for i in range(n):
-            link = torus(0.026, 0.008, 4, 3)
+            link = torus(0.033, 0.009, 4, 3)
             kit.turn(link, 'x', 90)
             kit.scale(link, y=1.75)
             if i % 2:
@@ -346,11 +347,11 @@ def slings(stand, M):
     R, cy = M.THRUSTER_R, M.THRUSTER_Y
     for s in (-1, 1):
         x = s * 0.72
-        stand.add('hoist', 'strap', ring_x(R + 0.0012, R + 0.01, 0.07, x, cy, 28))
-        stand.add('hoist', 'strap', kit.box(0.08, 0.026, 0.11, at=(x, cy + R + 0.018, 0), bevel=0.006))
-        leg = [(x - 0.035, cy + R + 0.02), (x + 0.035, cy + R + 0.02), (s * 0.85 + 0.035, 2.13), (s * 0.85 - 0.035, 2.13)]
-        stand.add('hoist', 'strap', kit.extrude(leg, 0.012, bevel=0.002, plane='xy'))
-        stand.add('hoist', 'strap', kit.cylinder(0.02, 0.07, at=(s * 0.85, 2.125, 0), axis='x', segments=8, bevel=0.005))
+        lug = cy + 0.72                                                     # the thruster's lifting lug's eye, where the sling's lower eye hangs
+        stand.add('hoist', 'sling', kit.cylinder(0.03, 0.05, at=(x, lug, 0), axis='z', segments=8, bevel=0.004))
+        leg = [(x - 0.03, lug + 0.02), (x + 0.03, lug + 0.02), (s * 0.85 + 0.035, 2.13), (s * 0.85 - 0.035, 2.13)]
+        stand.add('hoist', 'sling', kit.extrude(leg, 0.014, bevel=0.002, plane='xy'))
+        stand.add('hoist', 'sling', kit.cylinder(0.02, 0.07, at=(s * 0.85, 2.125, 0), axis='x', segments=8, bevel=0.005))
 
 
 def floodlight(stand, M, z):
