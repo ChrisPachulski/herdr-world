@@ -147,7 +147,7 @@ test("each part of the Halo's hull keeps to its budget, and the whole to the con
     spent[name] = triangles(g) - before;
   }
   for (const [name, used] of Object.entries(spent)) assert.ok(used <= HULL[name], `${name} has ${used} triangles, at most ${HULL[name]}`);
-  assert.ok(triangles(g) <= 12000, `the hull has ${triangles(g)} triangles`);
+  assert.ok(triangles(g) <= 45000, `the hull has ${triangles(g)} triangles`);  // hull.glb in the folder: the contract's 45,000
 });
 
 test('with its gear up the Halo hangs well clear of the deck, and its nav lamps are on the right sides', () => {

@@ -114,33 +114,9 @@ function ladder(g, s) {
 
 export function outside(g, m, parts) {
   const mats = surfaces();
-  // ---- the canopy's hinge, on its back lower edge; canopy.js builds the canopy on it ----
-  const canopy = hinge(g, ...CANOPY.hinge);
-  canopy.name = 'halo-canopy-hinge';
-
-  // ---- the bay in the port flank, under the sill: its dark opening and its door ----
-  const z0 = BAY.z0;
-  const z1 = BAY.z1;
-  const rows = 7;
-  const edge = (z, out) => Array.from({ length: rows }, (_, i) => {
-    const y = BAY.top - ((BAY.top - BAY.bottom) * i) / (rows - 1);
-    return [flankX(y, z) + out, y, z];
-  });
-  // The opening: a dark patch on the skin, hidden by the door until it swings open.
-  const hole = loft([edge(z1, 0.006), edge(z0, 0.006)], mats.graphite, { closed: false });
-  hole.castShadow = false;
-  g.add(hole);
-  // The door: the same patch of skin, a hair proud, on a hinge along its forward edge, swinging
-  // out and forward.
-  const pivot = hinge(g, flankX(AXIS, z1) + 0.012, 0, z1);
-  const shape = [edge(z1, 0.012), edge(z0, 0.012)].map((ring) => ring.map(([x, y, z]) => [x - pivot.position.x, y, z - z1]));
-  const door = loft(shape, m.hull, { closed: false });
-  pivot.add(door);
-  // Its seam, a dark line round it.
-  const seam = lit('#1C2026');
-  for (const ring of shape) for (let i = 0; i < rows - 1; i += 1) rod(pivot, ring[i], ring[i + 1], 0.006, seam, 4);
-  rod(pivot, shape[0][0], shape[1][0], 0.006, seam, 4);
-  rod(pivot, shape[0][rows - 1], shape[1][rows - 1], 0.006, seam, 4);
+  // The canopy's hinge and the bay door are the model's own nodes (model.js).
+  const canopy = parts.canopy;
+  const pivot = parts.bay;
 
   // ---- the ladder ----
   const s = slant();
@@ -168,15 +144,6 @@ export function outside(g, m, parts) {
   tongue.add(slab, lip);
   tongue.visible = false;
   g.add(tongue);
-
-  // ---- grab handles on the shoulder either side of the doorway ----
-  for (const z of [THRESHOLD.ship[2] - THRESHOLD.half - 0.08, THRESHOLD.ship[2] + THRESHOLD.half + 0.08]) {
-    const x = 0.74;
-    const y = SILL - 0.04;
-    rod(g, [x, y, z - 0.09], [x + 0.02, y + 0.11, z - 0.07], 0.012, mats.chrome, 6);
-    rod(g, [x + 0.02, y + 0.11, z - 0.07], [x + 0.02, y + 0.11, z + 0.07], 0.012, mats.chrome, 6);
-    rod(g, [x + 0.02, y + 0.11, z + 0.07], [x, y, z + 0.09], 0.012, mats.chrome, 6);
-  }
 
   const own = {
     canopy,

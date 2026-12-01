@@ -462,34 +462,10 @@ function lay(mesh, a, b, long) {
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 }
 
+// The shell, its frame, hinge and turtledeck are the model's (model.js), its glass the model's
+// 'glass' paint; kept here is the code-built stay, laid as the shell swings.
 export function outside(g, m, parts) {
-  const mats = surfaces();
-  const shell = parts.canopy;
-  // ---- the glazing: tinted, seen from outside, and from inside too once the shell is up ----
-  const glazing = mats.glazing.clone();
-  glazing.depthWrite = false;
-  const glass = skin(0, AFT, 10, 1, glazing, { t0: -SIDE, t1: SIDE });
-  glass.renderOrder = 1;
-  shell.add(glass);
-  // ---- the metal: the back and the sill band under the glass, the hull's paint outside and the
-  // quilted lining inside ----
-  metal(shell, m.hull, 10, 1, 1);
-  // ---- the frame: rails, the windscreen's posts, the bow and the aft arch, a little proud ----
-  frame(shell, m.dark, 1, { rail: 6, arch: 12, post: 2 }, null, 0.5);
-  // ---- inside the shell: the latches, the bow's grab handle and mirrors ----
-  latches(shell, [1.2, 2.5], 0, false);
-  handle(shell, mats.gear, 4, 5, 0.04);
-  bowMirrors(shell, 0.04, [0.13, 0.075]);
-  // ---- the hinge: a knuckle across it on the hull, a bracket each side, an arm up into the back ----
-  for (const side of [-1, 1]) {
-    const x = side * 0.46;
-    rod(shell, [x, 0.015, 0], [x, 0.09, 0.42], 0.016, mats.steel, 4);
-    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.08), mats.steel);
-    bracket.position.set(x, SILL + 0.02, CANOPY.hinge[2] - 0.03);
-    g.add(bracket);
-  }
-  rod(g, [-0.5, SILL + 0.015, CANOPY.hinge[2]], [0.5, SILL + 0.015, CANOPY.hinge[2]], 0.018, mats.steel, 5);
-  turtledeck(g, m);
+  const glazing = parts.glazing;
   const own = { glazing, ...stay(g), open: false };
   swing(0, { canopyShell: own });
   return { canopyShell: own };

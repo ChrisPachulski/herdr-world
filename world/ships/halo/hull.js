@@ -39,8 +39,10 @@ const GLARE = '#30353B';                            // the anti-glare panel
 const LINE = 'rgba(52, 60, 68, 0.5)';               // panel lines
 const RIVET = 'rgba(52, 60, 68, 0.42)';             // rivet heads
 const STRIP = '#A8D8FF';                            // the chines' lit strips
-const LENS = '#FFF1D6';                             // the landing lamps' lenses
-const BEACON = '#FF3B30';                           // the belly beacon
+export const LENS = '#FFF1D6';                             // the landing lamps' lenses
+export const BEACON = '#FF3B30';                           // the belly beacon
+// A landing lamp's axis, down and ahead and a little out to its own side (measures.py's).
+export const LAMP_WAY = (x) => new THREE.Vector3(Math.sign(x) * 0.12, -0.78, 0.60).normalize();
 
 // The stations the spine is lofted through, nose to stern: close over the ogive and the boat-tail
 // where the section turns, and at the two ends of the tub's opening, which is cut between them.
@@ -690,16 +692,15 @@ function nose(add, mats) {
   }
 }
 
-// The two landing lamps under the nose, aimed down and ahead: a dark bezel, the lit lens, and a
-// glow that comes up as the ship lifts and lands.
-function landing(g, add, mats) {
+// The glows of the two landing lamps under the nose, aimed down and ahead, that come up as the
+// ship lifts and lands: each stands off the model's lens face (model.js raiseLamps() gives where
+// it ended; measures.py LANDING_LAMPS, 0.02 up, if not), clear of the bezel round it.
+function landing(g, faces) {
   const glows = [];
-  for (const [x, y, z] of LANDING_LAMPS) {
-    const way = new THREE.Vector3(Math.sign(x) * 0.12, -0.78, 0.60).normalize();
-    const at = new THREE.Vector3(x, Math.min(y, skin(x, z).bottom) + 0.01, z);
-    add(new THREE.CylinderGeometry(0.068, 0.068, 0.05, 10, 1, true), mats.graphite, standing(at, way));
-    add(new THREE.CircleGeometry(0.052, 10).rotateX(-Math.PI / 2), lit(LENS), standing(at.clone().addScaledVector(way, 0.012), way));
-    const sprite = glow(g, LENS, 0.55, ...at.clone().addScaledVector(way, 0.06).toArray(), 0.32);
+  for (const [n, [x, y, z]] of LANDING_LAMPS.entries()) {
+    const way = LAMP_WAY(x);
+    const at = faces?.[n] ?? new THREE.Vector3(x, y + 0.02, z).addScaledVector(way, 0.006);
+    const sprite = glow(g, LENS, 0.55, ...at.clone().addScaledVector(way, 0.05).toArray(), 0.32);
     sprite.userData.rest = { size: 0.55, opacity: 0.32 };
     glows.push(sprite);
   }
@@ -838,21 +839,43 @@ function noseLeg(g, mats) {
 // The hull
 ///////////////
 
-export function outside(g) {
+// The spine's drawn skin, for the model's 'spine' paint (model.js).
+export const spinePaint = () => paint();
+
+// The spine drawing's uv for a mesh of the model: round the section by girth from the angle a
+// (from the top toward port) and along the spine by station from the nose, as the code-built
+// spine had it. The drawing's two ends meet on the belly's centreline, so the mesh is split into
+// loose triangles first and a vertex on that line takes the end of the side its triangle lies on:
+// no face across the seam squeezes the whole drawing into a sliver.
+export function spineUV(geometry) {
+  if (geometry.index) {
+    const loose = geometry.toNonIndexed();
+    for (const name of Object.keys(loose.attributes)) geometry.setAttribute(name, loose.attributes[name]);
+    geometry.setIndex(null);
+  }
+  const p = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  for (let t = 0; t < p.count; t += 3) {
+    const side = Math.sign(p.getX(t) + p.getX(t + 1) + p.getX(t + 2)) || 1;  // the triangle's side of the centreline
+    for (let i = t; i < t + 3; i += 1) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      const at = station(clamp(z, STERN.mount, NOSE.tip));
+      const dy = y - at.cy;
+      const s = (Math.abs(x) < 1e-4 ? side * 1e-6 : Math.sign(x)) * Math.min(1, Math.abs(x) / at.w) ** (at.n / 2);
+      const c = Math.sign(dy) * Math.min(1, Math.abs(dy) / (dy >= 0 ? at.up : at.down)) ** (at.n / 2);
+      uv.setXY(i, at.u(Math.atan2(s, c)), (NOSE.tip - z) / SPAN);
+    }
+  }
+}
+
+// The spine and everything on it are the model's (model.js); kept here are the lamps' glows, their
+// lenses now in the model, and the spine's mesh the engines lay their soot on.
+export function outside(g, m, parts = {}) {
   const mats = surfaces();
-  const material = paint();
-  const body = spine(material);
-  g.add(body);
-  const kit = batch();
-  for (const s of [1, -1]) chine(kit.add, material, s);
-  nose(kit.add, mats);
-  const landingLamps = landing(g, kit.add, mats);
-  const bellyBeacon = underside(g, kit.add, mats);
-  mount(kit.add, mats);
-  liner(kit.add, mats);
-  for (const mesh of kit.done(g)) mesh.castShadow = mesh.material === material || mesh.material === mats.steel || mesh.material === mats.hull;
-  noseLeg(g, mats);
-  return { spine: body, landingLamps, bellyBeacon };
+  const scrap = batch();                            // the beacon's code-built housing, never added: the model has it
+  const landingLamps = landing(g, parts.lampFaces);
+  const bellyBeacon = underside(g, scrap.add, mats);
+  return { spine: parts.spine, landingLamps, bellyBeacon };
 }
 
 // The landing lamps come up as the ship lifts and lands, stay half up in flight and rest dim on the
