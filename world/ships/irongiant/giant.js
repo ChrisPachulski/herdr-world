@@ -20,7 +20,7 @@
 //   hand open toward it, saying nothing. His hanging hand takes them down again, and he kneels to
 //   set them on the deck.
 import { THREE } from '../../../storyboard/rig.js';
-import { HAND, SHOULDER_AREA, PAD, RAISED, SPOT, SEAT, SH_Y, PALM_Y, TIP, TIMING, FINGERS, THUMB, SKULL, S_MARK, HIP, WAIST, HOLD, HOLD_SIZE, RIDE, SIDE } from './plan.js';
+import { HAND, SHOULDER_AREA, PAD, RAISED, SPOT, SEAT, SEAT_YAW, SH_Y, PALM_Y, TIP, TIMING, FINGERS, THUMB, SKULL, S_MARK, HIP, WAIST, HOLD, HOLD_SIZE, RIDE, SIDE } from './plan.js';
 import { sky, clamp, ease, aimAt, aim } from './kit.js';
 import { joints, jointAt, frameOf, inShip, pose, palmTop } from './hull.js';
 
@@ -194,6 +194,16 @@ function flightOf(drive) {
   }
 }
 
+// Whether his body goes over into the flight itself (1) or stands straight in a hull that the flight
+// turns (0). In the hall and on the way home from orbit he is flown as every upright hull is, tipped
+// head first along his way and stood up again over his berth (airway.js, turns.js), so his own lean
+// on top of that would fly him feet first. Out in the burn and on his path round the planet he is
+// held level, and leans over himself.
+function leanOf(drive) {
+  const phase = drive.phase ?? 'docked';
+  return phase === 'jump' || phase === 'vortex' || phase === 'orbit' || (phase === 'drop' && drive.outside === 'orbit') ? 1 : 0;
+}
+
 export function idle(t, own, drive = {}) {
   if (!own) return;
   const feet = drive.feet ?? { x: 0, y: 0, z: 0 };
@@ -227,6 +237,10 @@ export function idle(t, own, drive = {}) {
 
   if (place === 'porch') {
     own.carry = null;
+    // Set straight in his palm as the visit begins (boarded from the launcher, or the page come
+    // back to), he is down on his knees with the hand laid open already, as if they had walked up
+    // to him; the arrival's fade covers it.
+    if (t - own.boarded < 1.5 && Math.hypot(feet.x - PAD[0], feet.z - PAD[2]) < 1.2 && Math.abs(feet.y - PALM_Y) < 0.3) own.kneel = 1;
     // He kneels while the owner is near his fingertips (and from the moment they come to him),
     // and stands once they have been further off for a while.
     const near = t - own.boarded < 4 || Math.hypot(feet.x - TIPS[0], feet.z - TIPS[1]) < TIMING.near;
@@ -245,7 +259,10 @@ export function idle(t, own, drive = {}) {
     const to = own.carry.from < (PALM_Y + SH_Y) / 2 ? SH_Y : PALM_Y;
     const gone = clamp(Math.abs(feet.y - own.carry.from) / Math.abs(to - own.carry.from));
     own.hand.copy(at).addScaledVector(own.carry.off, 1 - gone);
-    own.kneel = 1 - k;
+    // His hips follow the hand up or down, never faster than he kneels or stands of himself, so a
+    // carry begun before he is all the way down carries on from where he is.
+    const most = dt / Math.min(TIMING.kneel, TIMING.stand) * 1.5;
+    own.kneel += clamp(1 - k - own.kneel, -most, most);
     state.kneel = own.kneel;
     state.palm = { at: own.hand.toArray(), w: 1 };
     own.landed = t;
@@ -283,8 +300,11 @@ export function idle(t, own, drive = {}) {
   }
 
   // Flight, and the nod when asked to fly; his eyes brighten as he nods, and as he first sees the
-  // owner come to him.
+  // owner come to him. His lean comes and goes over a second, as the hull turns under him.
   Object.assign(state, flightOf(drive));
+  const lean = leanOf(drive);
+  own.lean = gap || own.lean === undefined ? lean : own.lean + (lean - own.lean) * (1 - Math.exp(-dt * 2.5));
+  state.lean = Math.min(own.lean, state.fly);
   // Away from the hangar's lights his steel keeps a light of its own, in the burn and in orbit.
   const away = drive.phase === 'jump' || drive.phase === 'vortex' || (drive.outside === 'orbit' && drive.phase !== 'land');
   own.space += ((away ? 1 : 0) - own.space) * (1 - Math.exp(-dt * 3));
@@ -380,7 +400,7 @@ export const controls = [
     act: 'go',
     label: 'His hand: hold on, and he lifts you to his shoulder',
     seconds: 0.4,
-    to: { at: SPOT, from: RAISED, facing: Math.PI, pitch: -0.08, seconds: TIMING.carry, how: 'climb' },
+    to: { at: SPOT, from: RAISED, facing: SEAT_YAW, turn: true, pitch: -0.08, seconds: TIMING.carry, how: 'climb' },
   },
   {
     id: 'ig-step-off',
@@ -407,7 +427,7 @@ export const controls = [
     act: 'go',
     label: 'His hand: climb in, and he sets you down',
     seconds: 0.4,
-    to: { at: PAD, from: RAISED, facing: 0, pitch: -0.25, seconds: TIMING.carry, how: 'climb' },
+    to: { at: PAD, from: RAISED, facing: Math.PI, turn: true, pitch: -0.25, seconds: TIMING.carry, how: 'climb' },
   },
   {
     id: 'ig-fly',
