@@ -91,7 +91,7 @@ export function buildNeighbours(scene, { frame, year }) {
     const body = { kind: world.kind, hue: world.hue, seed: world.id };
     const material = world.kind === 'banded' || world.kind === 'storm' || world.kind === 'haze'
       ? gasMaterial(light, { ...cloudsOf(world), air: `hsl(${world.hue}, 70%, 70%)`, seed: world.a, moons: 1 })
-      : groundMaterial(light, { map: canvasTex(1024, 512, (g, w, h) => paintWorld(g, w, h, body)), air: world.kind === 'garden' ? '#7FB8FF' : world.kind === 'lava' ? '#FF8A4A' : '#D8B08A', thick: world.kind === 'garden' ? 0.9 : 0.35, wet: world.kind === 'garden' ? 1 : 0, molten: world.kind === 'lava' ? 1 : 0, clouds: world.kind === 'garden' ? 0.7 : world.kind === 'desert' ? 0.08 : 0, cities: world.kind === 'garden' ? 1 : 0, seed: world.a * 7, rough: 0.8, pits: world.kind === 'ice' ? 0.6 : 0.3, moons: 1 });
+      : groundMaterial(light, { map: canvasTex(1024, 512, (g, w, h) => paintWorld(g, w, h, body)), air: world.kind === 'garden' ? '#7FB8FF' : world.kind === 'lava' ? '#FF8A4A' : '#D8B08A', thick: world.kind === 'garden' ? 0.9 : 0.35, wet: world.kind === 'garden' ? 1 : 0, molten: world.kind === 'lava' ? 1 : 0, clouds: world.kind === 'garden' ? 0.7 : world.kind === 'desert' ? 0.08 : 0, cities: world.kind === 'garden' ? 1 : 0, seed: world.a * 7, rough: 0.8, pits: world.kind === 'ice' ? 0.6 : 0.3, moons: 1, terrain: world.kind });
     const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), material);
     globe.renderOrder = -8;
     const holder = new THREE.Group();

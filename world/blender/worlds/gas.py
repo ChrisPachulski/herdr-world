@@ -156,7 +156,7 @@ def save(pixels):
     scene.view_settings.view_transform = 'Standard'
     scene.render.image_settings.file_format = 'WEBP'
     scene.render.image_settings.color_mode = 'RGB'
-    scene.render.image_settings.quality = int(os.environ.get('GAS_QUALITY', '88'))
+    scene.render.image_settings.quality = int(os.environ.get('GAS_QUALITY', '82'))
     image.save_render(OUT, scene=scene)
 
 

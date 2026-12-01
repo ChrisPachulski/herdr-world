@@ -108,6 +108,7 @@ function surfaceOf(body, light, { moon = false, wide = 2048 } = {}) {
     seed: (seedOf(body.seed) % 1000) / 61,
     moon,
     moons: SHADOWS,
+    terrain: body.kind,
   });
 }
 
