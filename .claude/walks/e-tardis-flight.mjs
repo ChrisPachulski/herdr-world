@@ -13,7 +13,7 @@ import { walkTo, route, until, key, legs, board, closePanel, face, aim } from '.
 // The measures read from the plan of the worktree the bridge serves (run.mjs sets LANE).
 const PLAN = await import(pathToFileURL(path.join(process.env.LANE, 'world', 'ships', 'tardis', 'plan.js')).href);
 const P = (x, z, y = 0) => [x, y, z];
-const DOOR_X = PLAN.DOOR_X;                         // the middle of the right-hand door's opening, in the box's metres
+const DOOR_X = PLAN.THRESHOLD.ship[0] + PLAN.THRESHOLD.half / 2;   // the middle of the right-hand door's opening, half of the doorway (both doors) to the right, in the box's metres
 
 // Point at a part from where the feet stand and work it with F; false when the pointer names
 // something else.

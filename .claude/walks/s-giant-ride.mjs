@@ -115,8 +115,10 @@ export default async ({ page, wait, evalIn, press }) => {
   console.log('on the shoulder', up.zone);
   await hold(3000);
   await mark('4-seat');
-  await press('ig-shoulder');
-  await waitFor((r) => r.sitting === 'ig-shoulder', 8000);
+  // Boarded by the beam, the carry already sits the owner on the shoulder; a click on its hand-hold
+  // there would stand them up again.
+  if (!(await rep(page)).sitting) await press('ig-shoulder');
+  await waitFor((r) => !!r.sitting, 8000);
   await closePanel(page);
   await hold(3000);
   await mark('5-takeoff');
