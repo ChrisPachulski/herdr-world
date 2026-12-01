@@ -66,8 +66,8 @@ test('the belly is open over the hatch and the legs are marked as gear', () => {
   const { body } = milanoHull();
   body.updateMatrixWorld(true);
   const ray = new THREE.Raycaster(new THREE.Vector3(HATCH.at[0], 0.3, HATCH.at[1]), new THREE.Vector3(0, 1, 0), 0, 1.6);
-  const belly = body.getObjectByName('milano-belly');
-  const hits = ray.intersectObject(belly, false);
+  const belly = body.getObjectByName('milano-exterior');
+  const hits = ray.intersectObject(belly, true);
   assert.equal(hits.length, 0, 'a belly face over the hatch');
   let gear = 0;
   body.traverse((o) => { if (o.userData.gear) gear += 1; });
