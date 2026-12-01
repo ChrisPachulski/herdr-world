@@ -203,8 +203,9 @@ export function floorsDrawn(ids) {
 
 // Walking from every part of the areas, and through every doorway that opens on one of them, at
 // every wall, rail and doorway jamb keeps the eye 15 cm clear of what is drawn and never takes the eye
-// or a knee through it.
-export function clearOfWalls(ids) {
+// or a knee through it. A band [z0, z1) walks only from the starts that far fore and aft, so a big
+// room is walked in parts; each start is walked once a run, however many checks take it in.
+export function clearOfWalls(ids, band) {
   const drawn = drawnRoom();
   const reach = walkable();
   const starts = [];
@@ -219,26 +220,48 @@ export function clearOfWalls(ids) {
   }
   const faults = [];
   for (const [sx, sz, sy] of starts) {
-    const first = standAt(PLAN, sx, sz, sy, true);
-    if (!first || outside(sx, sz) || !reach(Math.round(sx * 10) / 10, Math.round(sz * 10) / 10, first.y)) continue;
-    for (let way = 0; way < 16; way += 1) {
-      const [dx, dz] = [Math.sin((way / 16) * Math.PI * 2) * 0.06, Math.cos((way / 16) * Math.PI * 2) * 0.06];
-      const feet = { x: sx, y: first.y, z: sz };
-      for (let n = 0, stuck = 0; n < 160 && stuck < 2; n += 1) {
-        const step = walkStep(feet, dx, dz, (px, pz) => standAt(PLAN, px, pz, feet.y, true), PLAN);
-        if (!step || Math.hypot(step.x - feet.x, step.z - feet.z) < 1e-4) { stuck += 1; continue; }
-        if (outside(step.x, step.z)) break;
-        const crossed = firstHit(drawn, [feet.x, eyeAt(feet.x, feet.y, feet.z), feet.z], [step.x, eyeAt(step.x, step.y, step.z), step.z])
-          ?? firstHit(drawn, [feet.x, feet.y + 0.5, feet.z], [step.x, step.y + 0.5, step.z]);
-        if (crossed) { faults.push(`through ${crossed.tri.name} at [${step.x.toFixed(2)}, ${step.y.toFixed(2)}, ${step.z.toFixed(2)}]`); break; }
-        Object.assign(feet, { x: step.x, y: step.y, z: step.z });
-      }
-      const eye = [feet.x, eyeAt(feet.x, feet.y, feet.z), feet.z];
-      const clear = clearance(drawn, eye);
-      if (clear < 0.15) faults.push(`eye ${clear.toFixed(3)} m from a face at [${eye.map((x) => x.toFixed(2)).join(', ')}]`);
-    }
+    if (band && !(sz >= band[0] && sz < band[1])) continue;
+    const key = `${sx},${sz},${sy}`;
+    if (!walkedFrom.has(key)) walkedFrom.set(key, walkFrom(drawn, reach, sx, sz, sy));
+    faults.push(...walkedFrom.get(key));
   }
   return faults.slice(0, 20);
+}
+
+// The hangar, the biggest room, in bands in from its gate, for clearOfWalls to walk a band at a time:
+// [where, band].
+export const HANGAR_BANDS = [
+  ['within 4 m of the gate', [-4, Infinity]],
+  ['4 to 8 m in from the gate', [-8, -4]],
+  ['8 to 12 m in from the gate', [-12, -8]],
+  ['12 to 16 m in from the gate', [-16, -12]],
+  ['16 to 18 m in from the gate', [-18, -16]],
+  ['past 18 m in from the gate, at its far wall and its doorways', [-Infinity, -18]],
+];
+
+// The faults met walking 16 ways from one start, kept by start.
+const walkedFrom = new Map();
+function walkFrom(drawn, reach, sx, sz, sy) {
+  const faults = [];
+  const first = standAt(PLAN, sx, sz, sy, true);
+  if (!first || outside(sx, sz) || !reach(Math.round(sx * 10) / 10, Math.round(sz * 10) / 10, first.y)) return faults;
+  for (let way = 0; way < 16; way += 1) {
+    const [dx, dz] = [Math.sin((way / 16) * Math.PI * 2) * 0.06, Math.cos((way / 16) * Math.PI * 2) * 0.06];
+    const feet = { x: sx, y: first.y, z: sz };
+    for (let n = 0, stuck = 0; n < 160 && stuck < 2; n += 1) {
+      const step = walkStep(feet, dx, dz, (px, pz) => standAt(PLAN, px, pz, feet.y, true), PLAN);
+      if (!step || Math.hypot(step.x - feet.x, step.z - feet.z) < 1e-4) { stuck += 1; continue; }
+      if (outside(step.x, step.z)) break;
+      const crossed = firstHit(drawn, [feet.x, eyeAt(feet.x, feet.y, feet.z), feet.z], [step.x, eyeAt(step.x, step.y, step.z), step.z])
+        ?? firstHit(drawn, [feet.x, feet.y + 0.5, feet.z], [step.x, step.y + 0.5, step.z]);
+      if (crossed) { faults.push(`through ${crossed.tri.name} at [${step.x.toFixed(2)}, ${step.y.toFixed(2)}, ${step.z.toFixed(2)}]`); break; }
+      Object.assign(feet, { x: step.x, y: step.y, z: step.z });
+    }
+    const eye = [feet.x, eyeAt(feet.x, feet.y, feet.z), feet.z];
+    const clear = clearance(drawn, eye);
+    if (clear < 0.15) faults.push(`eye ${clear.toFixed(3)} m from a face at [${eye.map((x) => x.toFixed(2)).join(', ')}]`);
+  }
+  return faults;
 }
 
 // Every flat, square-to-the-room face drawn, by the mesh it is in: [mesh, axis, side, plane, corners in

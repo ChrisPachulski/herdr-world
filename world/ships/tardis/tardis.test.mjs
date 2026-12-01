@@ -506,9 +506,15 @@ test('a ray straight down from half a metre over every walkable spot of the plan
   assert.deepEqual([...gaps].filter(([area, list]) => list.length > (known[area] ?? 0)).map(([area, list]) => `${area}: ${list.length} of them, such as ${list.slice(0, 4).join('; ')}`), []);
 });
 
-test('walking at every wall, rail and doorway jamb of the console room and the corridors stops the eye clear of the drawn faces, with the feet still before the wall', async () => {
+// Walking at every wall, rail and doorway jamb of the console room and the corridors, one area to a
+// test, and the console room a sixth of it at a time by bearing from the doors, so that none runs long:
+// the eye stops clear of the drawn faces, with the feet still before the wall.
+const WALKED = ['console', 'hall', 'west', 'east', 'loopWest', 'loopEast', 'south'];
+const SIXTHS = [-180, -120, -60, 0, 60, 120, 180];
+const bearing = (spot) => (Math.atan2(spot.x, spot.z) * 180) / Math.PI;
+const EIGHT = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
+async function walkAtEdges(id, keep = () => true, part = id) {
   const { cast } = await inside();
-  const eight = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
   const rays = [];
   for (let k = 0; k < 12; k += 1) {
     for (const pitch of [-0.6, 0, 0.6]) rays.push(new THREE.Vector3(Math.cos(pitch) * Math.sin((k * Math.PI) / 6), Math.sin(pitch), Math.cos(pitch) * Math.cos((k * Math.PI) / 6)));
@@ -516,8 +522,9 @@ test('walking at every wall, rail and doorway jamb of the console room and the c
   rays.push(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
   const found = new Map();
   let edges = 0;
-  for (const spot of spots(0.25, ['console', 'hall', 'west', 'east', 'loopWest', 'loopEast', 'south'])) {
-    for (const [dx, dz] of eight) {
+  for (const spot of spots(0.25, [id])) {
+    if (!keep(spot)) continue;
+    for (const [dx, dz] of EIGHT) {
       const here = standAt(PLAN, spot.x + dx * 0.2, spot.z + dz * 0.2, spot.y, true);
       if (here) continue;
       edges += 1;
@@ -551,8 +558,22 @@ test('walking at every wall, rail and doorway jamb of the console room and the c
       }
     }
   }
-  assert.ok(edges > 100, 'the plan has edges to walk at');
+  assert.ok(edges > 0, `${part} has edges to walk at`);
   assert.deepEqual([...found].map(([area, list]) => `${area}: ${list.length} of them, such as ${list.slice(0, 4).join('; ')}`), []);
+}
+for (let k = 0; k < 6; k += 1) {
+  const [from, to] = [SIXTHS[k], SIXTHS[k + 1]];
+  const keep = (spot) => bearing(spot) >= from && (bearing(spot) < to || to === 180);
+  test(`walking at every wall, rail and doorway jamb of the console room between bearings ${from}° and ${to}° from the doors stops the eye clear of the drawn faces, with the feet still before the wall`, () => walkAtEdges('console', keep, `the console room between bearings ${from}° and ${to}°`));
+}
+for (const id of WALKED.slice(1)) {
+  const area = PLAN.areas.find((a) => a.id === id);
+  test(`walking at every wall, rail and doorway jamb of the ${area.name.toLowerCase()} stops the eye clear of the drawn faces, with the feet still before the wall`, () => walkAtEdges(id));
+}
+test('the console room and the corridors have more than 100 edges to walk at', () => {
+  let edges = 0;
+  for (const spot of spots(0.25, WALKED)) for (const [dx, dz] of EIGHT) if (!standAt(PLAN, spot.x + dx * 0.2, spot.z + dz * 0.2, spot.y, true)) edges += 1;
+  assert.ok(edges > 100, 'the plan has edges to walk at');
 });
 
 // A corridor door gives only to what the owner carries: empty-handed, every one rattles and stays
@@ -988,15 +1009,16 @@ test('every door let into a corridor stands where plan.js puts the room behind i
 // wall across from the doors is drawn as every other stretch is: seen from the room's middle, each
 // point of it stands exactly where the same point of a plain panel stands, in the same finish,
 // panel, rib, band and roundel alike. Nothing behind it is drawn or lit, and nothing offers it.
-test('the way into the corridors reads as the room\'s own wall: the same faces in the same places, nothing drawn behind it, nothing offering it', async () => {
+// The room with the hidden leaf shut, built once for the tests of the way into the corridors.
+let shutRoom = null;
+async function shut() {
+  if (shutRoom) return shutRoom;
   const spec = (await import('../tardis.js')).default;
   const scene = new THREE.Scene();
   const inner = spec.interior.build(scene);
   for (let i = 0; i <= 20; i += 1) roomPart.idle(i * 0.1, inner.room, { feet: { x: 0, y: 0, z: 2 } }, inner);
   scene.updateMatrixWorld(true);
   const mouth = inner.room.mouth;
-  assert.equal(mouth.open, 0, 'shut');
-  assert.ok(mouth.leaf.visible && mouth.leaf.position.lengthSq() === 0, 'the leaf stands in the wall\'s own place');
   // Only the wall: the room's own meshes that write depth, and nothing that stands in the pit before it.
   const zone = scene.getObjectByName('zone:console');
   const solid = [];
@@ -1015,27 +1037,14 @@ test('the way into the corridors reads as the room\'s own wall: the same faces i
     while (part && part !== mouth.leaf) part = part.parent;
     return { far: hit.distance, finish: hit.object.material, leaf: !!part };
   };
-  // Panels 10, 11 and 12 are the leaf's; panel 6, a quarter of the way round, is plain wall, with no
-  // pipes at its foot. Every half degree across each, at heights from knee to the arch's crown.
-  const PANEL = Math.PI / 12;
-  const plain = 7 * PANEL;
-  const differs = [];
-  let count = 0;
-  let onLeaf = 0;
-  for (const middle of [11 * PANEL, 12 * PANEL, 13 * PANEL]) {
-    for (let off = -7.25; off <= 7.25; off += 0.5) {
-      for (let y = PIT + 0.45; y < PIT + MOUTH.crown + 0.6; y += 0.07) {
-        const [here, there] = [seen(middle + (off * Math.PI) / 180, y), seen(plain + (off * Math.PI) / 180, y)];
-        count += 1;
-        if (here?.leaf) onLeaf += 1;
-        if (!here || !there || Math.abs(here.far - there.far) > 0.001 || here.finish !== there.finish) {
-          differs.push(`${((middle * 180) / Math.PI + off).toFixed(1)} degrees round, ${(y - PIT).toFixed(2)} m up: ${here ? `${here.far.toFixed(3)} m` : 'nothing'} against the plain wall's ${there ? `${there.far.toFixed(3)} m` : 'nothing'}${here && there && here.finish !== there.finish ? ', in another finish' : ''}`);
-        }
-      }
-    }
-  }
-  assert.ok(count > 3000 && onLeaf > count / 2, `the leaf itself is what is looked at (${onLeaf} of ${count} sights)`);
-  assert.deepEqual(differs.slice(0, 8), [], `${differs.length} of ${count} sights of the leaf differ from the plain wall`);
+  shutRoom = { spec, scene, mouth, seen };
+  return shutRoom;
+}
+
+test('the way into the corridors is shut in the wall\'s own place, nothing drawn behind it, nothing offering it', async () => {
+  const { spec, scene, mouth } = await shut();
+  assert.equal(mouth.open, 0, 'shut');
+  assert.ok(mouth.leaf.visible && mouth.leaf.position.lengthSq() === 0, 'the leaf stands in the wall\'s own place');
   // Nothing behind it is drawn, so none of its lamps light the room; and nothing points the owner at it.
   assert.deepEqual([...seenFrom(PLAN, 'console')].filter((zoneId) => !['console', 'under'].includes(zoneId)), [], 'from the console room only it and the space under its grating are drawn');
   for (const control of spec.interior.controls) {
@@ -1043,6 +1052,49 @@ test('the way into the corridors reads as the room\'s own wall: the same faces i
     while (part && part !== mouth.leaf) part = part.parent;
     assert.ok(!part && !/mouth|leaf/.test(`${control.id} ${control.part}`), `no control is the leaf's: ${control.id}`);
   }
+});
+
+// Panels 10, 11 and 12 are the leaf's; panel 6, a quarter of the way round, is plain wall, with no
+// pipes at its foot. Every half degree across each, at heights from knee to the arch's crown, one
+// leaf panel to a test, each panel's sights kept for the count over all three.
+const PANEL = Math.PI / 12;
+const sighted = new Map();
+async function sightsAcross(panel) {
+  if (sighted.has(panel)) return sighted.get(panel);
+  const { seen } = await shut();
+  const middle = (panel + 1) * PANEL;
+  const plain = 7 * PANEL;
+  const differs = [];
+  let count = 0;
+  let onLeaf = 0;
+  for (let off = -7.25; off <= 7.25; off += 0.5) {
+    for (let y = PIT + 0.45; y < PIT + MOUTH.crown + 0.6; y += 0.07) {
+      const [here, there] = [seen(middle + (off * Math.PI) / 180, y), seen(plain + (off * Math.PI) / 180, y)];
+      count += 1;
+      if (here?.leaf) onLeaf += 1;
+      if (!here || !there || Math.abs(here.far - there.far) > 0.001 || here.finish !== there.finish) {
+        differs.push(`${((middle * 180) / Math.PI + off).toFixed(1)} degrees round, ${(y - PIT).toFixed(2)} m up: ${here ? `${here.far.toFixed(3)} m` : 'nothing'} against the plain wall's ${there ? `${there.far.toFixed(3)} m` : 'nothing'}${here && there && here.finish !== there.finish ? ', in another finish' : ''}`);
+      }
+    }
+  }
+  sighted.set(panel, { count, onLeaf, differs });
+  return sighted.get(panel);
+}
+for (const panel of [10, 11, 12]) {
+  test(`the way into the corridors reads as the room's own wall across panel ${panel}: the same faces in the same places as on plain panel 6`, async () => {
+    const { count, differs } = await sightsAcross(panel);
+    assert.deepEqual(differs.slice(0, 8), [], `${differs.length} of ${count} sights of the leaf across panel ${panel} differ from the plain wall`);
+  });
+}
+test('across the three panels of the way into the corridors, the leaf itself is what is looked at', async () => {
+  let count = 0;
+  let onLeaf = 0;
+  for (const panel of [10, 11, 12]) {
+    const sights = await sightsAcross(panel);
+    count += sights.count;
+    onLeaf += sights.onLeaf;
+  }
+  assert.ok(count > 3000 && onLeaf > count / 2, `the leaf itself is what is looked at (${onLeaf} of ${count} sights)`);
 });
 
 // It gives only to feet pressed against it. Standing before it does nothing, however near; a walk

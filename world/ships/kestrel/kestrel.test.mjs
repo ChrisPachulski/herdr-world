@@ -12,7 +12,7 @@ import { PORCH, LADDER, WALKWAY, KICK, SILL, RAIL, PAD, HOLD, LANDING, WALK_FROM
 import { motion, rest, track, opened, ladderOut, canopyTurn, inRoom } from './kit.js';
 import { ladder, ladderFoot } from './boarding.js';
 import { create, engines, level, height, plasma, SECONDS } from './burn.js';
-import { scene, floorGaps, wallGaps } from './probe.mjs';
+import { scene, floorGaps, wallGaps, walks } from './probe.mjs';
 
 // The hull lettering is drawn on a canvas. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -166,9 +166,32 @@ test("the Kestrel's flight climbs out to space and falls home through re-entry",
 // plan (10 cm grid, doorways and the step to the hatch included) meets a drawn floor within 5 cm of the
 // plan's height; walking every way into every wall and jamb keeps the eye the camera's near plane and
 // 5 cm from any drawn face and never takes the feet through a drawn solid at knee height. probe.mjs
-// holds the rays; run it alone to list the gaps.
-test('the Kestrel is drawn wherever the plan says the owner can stand, and the plan stops them clear of every wall', { timeout: 600000 }, () => {
-  const { meshes, hullMeshes } = scene();
-  assert.deepEqual(floorGaps(meshes, hullMeshes), []);
-  assert.deepEqual(wallGaps(meshes), []);
+// holds the rays; run it alone to list the gaps. The ship is built once and the walks are taken once
+// for all the tests below, which look at a part each: the floors, then the walks from the sill, the
+// cockpit and the hold's fore and aft halves (2 m aft of the plan's middle).
+let built;
+const drawn = () => (built ??= scene());
+const WALLS = [
+  ['sill', ({ area }) => area === 'sill'],
+  ['cockpit', ({ area }) => area === 'cockpit'],
+  ['hold, its fore half by the hatch', ({ area, z }) => area === 'hold' && z >= -2],
+  ['hold, its aft half to the aft wall', ({ area, z }) => area === 'hold' && z < -2],
+];
+
+test('the Kestrel is drawn under every cell of the plan the owner can stand on', () => {
+  const { meshes, hullMeshes } = drawn();
+  assert.deepEqual(floorGaps(meshes, hullMeshes), [], 'cells of the plan with no drawn floor under them');
 });
+
+test("the Kestrel's wall walks are each looked at by exactly one of the tests that follow", () => {
+  for (const walk of walks()) {
+    const parts = WALLS.filter(([, only]) => only(walk)).map(([part]) => part);
+    assert.equal(parts.length, 1, `the walk from ${walk.area} (${walk.x}, ${walk.z}) heading ${walk.yaw.toFixed(2)} is looked at by ${parts.length} parts: ${parts.join(', ')}`);
+  }
+});
+
+for (const [part, only] of WALLS) {
+  test(`walking into every wall from the Kestrel's ${part}, the plan stops the owner clear of it`, () => {
+    assert.deepEqual(wallGaps(drawn().meshes, 0.3, only), [], `walls the plan lets the owner's eye or feet into, walking from the ${part}`);
+  });
+}

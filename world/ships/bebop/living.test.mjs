@@ -118,9 +118,11 @@ test('a floor is drawn under every walkable point of the pathway, the kitchen, t
   assert.deepEqual(floorsDrawn(['pathway', 'kitchen', 'living', 'gallery']), []);
 });
 
-test('walking the pathway, the kitchen, the living room and the gallery keeps the eye clear of what is drawn', () => {
-  assert.deepEqual(clearOfWalls(['pathway', 'kitchen', 'living', 'gallery']), []);
-});
+for (const [id, name] of [['pathway', 'the pathway'], ['kitchen', 'the kitchen'], ['living', 'the living room'], ['gallery', 'the gallery']]) {
+  test(`walking ${name} keeps the eye clear of what is drawn`, () => {
+    assert.deepEqual(clearOfWalls([id]), []);
+  });
+}
 
 test('no two meshes of the pathway, the kitchen or the living room draw faces in one plane over each other', () => {
   assert.deepEqual(flickers(['pathway', 'kitchen', 'living']), []);

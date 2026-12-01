@@ -43,26 +43,33 @@ import { HOLE as NABOO_HOLE, HINGE_Y as NABOO_HINGE, DOWN as NABOO_DOWN } from '
 import * as nabooHold from './naboo/hold.js';
 import * as nabooCorridor from './naboo/corridor.js';
 import * as nabooCockpit from './naboo/cockpit.js';
+import { SHIPS } from './index.js';
 
 const check = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check.mjs');
 
-// The check over the whole stable, run once for the tests that read it.
-let checked = null;
-const stable = () => (checked ??= spawnSync(process.execPath, [check], { encoding: 'utf8' }));
+// The check of one ship, run once for the tests that read it. Each ship of the stable is
+// checked in a test of its own, so that no one test runs the whole stable.
+const checked = new Map();
+const contract = (id) => {
+  if (!checked.has(id)) checked.set(id, spawnSync(process.execPath, [check, id], { encoding: 'utf8' }));
+  return checked.get(id);
+};
 
-test('every ship in the stable keeps the contract', () => {
-  const run = stable();
-  const failed = run.stdout.split('\n').filter((line) => line.includes('FAIL'));
-  assert.deepEqual(failed, [], run.stdout);
-  assert.equal(run.status, 0, run.stderr);
-});
+for (const ship of SHIPS) {
+  test(`${ship.name} keeps the contract`, () => {
+    const run = contract(ship.id);
+    const failed = run.stdout.split('\n').filter((line) => line.includes('FAIL'));
+    assert.deepEqual(failed, [], run.stdout);
+    assert.equal(run.status, 0, run.stderr);
+  });
+}
 
 // Each of these drew a warning once: the Twinhull's jump seat and the TIE's seat had no floor of
 // the plan under the eye, the Rocinante's porch stood the owner 5.6 m out from its doors' plane,
 // and the Planet Express ship's fixed fins were taken for a leg left unmarked.
 test('the Twinhull, the Rocinante, the TIE and the Planet Express ship draw no warning from the contract check', () => {
-  const lines = stable().stdout.split('\n');
   for (const id of ['twinhull', 'rocinante', 'tie', 'planetexpress']) {
+    const lines = contract(id).stdout.split('\n');
     const from = lines.indexOf(id);
     assert.ok(from >= 0, `${id} is checked`);
     const own = [];
