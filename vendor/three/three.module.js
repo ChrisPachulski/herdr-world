@@ -13156,6 +13156,10 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	function updateMultisampleRenderTarget( renderTarget ) {
 
+		// A pass can accumulate several scene draws in the samples before resolving its attachments.
+		if ( renderTarget.resolveColorBuffer === false && ! ( renderTarget.depthBuffer && renderTarget.resolveDepthBuffer ) &&
+			! ( renderTarget.stencilBuffer && renderTarget.resolveStencilBuffer ) ) return;
+
 		if ( renderTarget.samples > 0 ) {
 
 			if ( useMultisampledRTT( renderTarget ) === false ) {
@@ -17139,7 +17143,8 @@ class WebGLRenderer {
 
 			}
 
-			if ( object.isBatchedMesh ) {
+			// A plain mesh may also submit disjoint index ranges sharing one material and transform.
+			if ( object.isBatchedMesh || object._multiDrawCount > 0 ) {
 
 				if ( ! extensions.get( 'WEBGL_multi_draw' ) ) {
 
@@ -17147,10 +17152,10 @@ class WebGLRenderer {
 					const counts = object._multiDrawCounts;
 					const drawCount = object._multiDrawCount;
 					const bytesPerElement = index ? attributes.get( index ).bytesPerElement : 1;
-					const uniforms = properties.get( material ).currentProgram.getUniforms();
+					const uniforms = object.isBatchedMesh ? properties.get( material ).currentProgram.getUniforms() : null;
 					for ( let i = 0; i < drawCount; i ++ ) {
 
-						uniforms.setValue( _gl, '_gl_DrawID', i );
+						if ( uniforms ) uniforms.setValue( _gl, '_gl_DrawID', i );
 						renderer.render( starts[ i ] / bytesPerElement, counts[ i ] );
 
 					}

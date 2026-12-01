@@ -107,14 +107,26 @@ vec4 mirrorReach() {
   else if ( uMirrorPick.z < 2.5 ) own.y = uMirrorPick.x;
   return vec4( max( uMirrorWin.x, own.x - MIRROR_OVER ), min( uMirrorWin.y, own.y + MIRROR_OVER ), own );
 }
-// The most "way" times the turn reaches between a and b, closed in on by thirds.
-float mirrorMost( float a, float b, float way, vec2 e, vec2 p ) {
+// A golden-section search reuses one turn sample at each step.
+float mirrorPeak( float a, float b, float way, vec2 e, vec2 p ) {
+  const float ratio = 0.618033989;
+  float left = mix( b, a, ratio );
+  float right = mix( a, b, ratio );
+  float leftTurn = way * mirrorTurnAt( left, e, p );
+  float rightTurn = way * mirrorTurnAt( right, e, p );
   for ( int k = 0; k < 10; k ++ ) {
-    float m1 = a + ( b - a ) / 3.0;
-    float m2 = b - ( b - a ) / 3.0;
-    if ( way * mirrorTurnAt( m1, e, p ) < way * mirrorTurnAt( m2, e, p ) ) a = m1; else b = m2;
+    if ( leftTurn < rightTurn ) {
+      a = left; left = right; leftTurn = rightTurn;
+      right = mix( a, b, ratio ); rightTurn = way * mirrorTurnAt( right, e, p );
+    } else {
+      b = right; right = left; rightTurn = leftTurn;
+      left = mix( b, a, ratio ); leftTurn = way * mirrorTurnAt( left, e, p );
+    }
   }
-  return way * mirrorTurnAt( 0.5 * ( a + b ), e, p );
+  return 0.5 * ( a + b );
+}
+float mirrorMost( float a, float b, float way, vec2 e, vec2 p ) {
+  return way * mirrorTurnAt( mirrorPeak( a, b, way, e, p ), e, p );
 }
 // The full search, along the glass this drawing searches: the spots where the path turns as a
 // mirror turns it, and of them the one this drawing places the point at. In its own stretch that
@@ -162,14 +174,7 @@ vec3 mirrorFind( vec2 e, vec2 p ) {
   }
   if ( pairAt > 0 ) {
     float way = g[ pairAt ] < 0.0 ? 1.0 : - 1.0;
-    float a = xs[ pairAt - 1 ];
-    float b = xs[ pairAt + 1 ];
-    for ( int k = 0; k < 10; k ++ ) {
-      float m1 = a + ( b - a ) / 3.0;
-      float m2 = b - ( b - a ) / 3.0;
-      if ( way * mirrorTurnAt( m1, e, p ) < way * mirrorTurnAt( m2, e, p ) ) a = m1; else b = m2;
-    }
-    float m = 0.5 * ( a + b );
+    float m = mirrorPeak( xs[ pairAt - 1 ], xs[ pairAt + 1 ], way, e, p );
     float gm = mirrorTurnAt( m, e, p );
     if ( way * gm > 0.0 ) { xs[ pairAt ] = m; g[ pairAt ] = gm; }
   }
@@ -583,16 +588,32 @@ export function turnSpot(line, e, p, win, pick = PICK_NONE, soft = true) {
     pairAt = i;
     pairTurn = Math.abs(g[i]);
   }
+  const peak = (a, b, way) => {
+    const ratio = (Math.sqrt(5) - 1) / 2;
+    let left = b - ratio * (b - a);
+    let right = a + ratio * (b - a);
+    let leftTurn = way * turn(left);
+    let rightTurn = way * turn(right);
+    for (let k = 0; k < 10; k += 1) {
+      if (leftTurn < rightTurn) {
+        a = left;
+        left = right;
+        leftTurn = rightTurn;
+        right = a + ratio * (b - a);
+        rightTurn = way * turn(right);
+      } else {
+        b = right;
+        right = left;
+        rightTurn = leftTurn;
+        left = b - ratio * (b - a);
+        leftTurn = way * turn(left);
+      }
+    }
+    return 0.5 * (a + b);
+  };
   if (pairAt > 0) {
     const toward = g[pairAt] < 0 ? 1 : -1;
-    let a = xs[pairAt - 1];
-    let b = xs[pairAt + 1];
-    for (let k = 0; k < 10; k += 1) {
-      const m1 = a + (b - a) / 3;
-      const m2 = b - (b - a) / 3;
-      if (toward * turn(m1) < toward * turn(m2)) a = m1; else b = m2;
-    }
-    const m = 0.5 * (a + b);
+    const m = peak(xs[pairAt - 1], xs[pairAt + 1], toward);
     const gm = turn(m);
     if (toward * gm > 0) { xs[pairAt] = m; g[pairAt] = gm; }
   }
@@ -650,15 +671,7 @@ export function turnSpot(line, e, p, win, pick = PICK_NONE, soft = true) {
       if (shut > by * WARP.seam) sel = near;
     }
   }
-  // The most h reaches between a and b, closed in on by thirds.
-  const most = (h, a, b) => {
-    for (let k = 0; k < 10; k += 1) {
-      const m1 = a + (b - a) / 3;
-      const m2 = b - (b - a) / 3;
-      if (h(m1) < h(m2)) a = m1; else b = m2;
-    }
-    return h(0.5 * (a + b));
-  };
+  const most = (way, a, b) => way * turn(peak(a, b, way));
   if (sel >= 0) {
     let a = xs[sel - 1];
     let b = xs[sel];
@@ -681,8 +694,8 @@ export function turnSpot(line, e, p, win, pick = PICK_NONE, soft = true) {
       for (let j = sel; j < n && ok[j] && kind * g[j] > 0; j += 1) if (kind * g[j] > kind * g[up]) up = j;
       let down = sel - 1;
       for (let j = sel - 1; j >= 0 && ok[j] && kind * g[j] < 0; j -= 1) if (kind * g[j] < kind * g[down]) down = j;
-      const above = most((s) => kind * turn(s), Math.max(f, xs[Math.max(up - 1, 0)]), xs[Math.min(up + 1, n - 1)]);
-      const below = most((s) => -kind * turn(s), xs[Math.max(down - 1, 0)], Math.min(f, xs[Math.min(down + 1, n - 1)]));
+      const above = most(kind, Math.max(f, xs[Math.max(up - 1, 0)]), xs[Math.min(up + 1, n - 1)]);
+      const below = most(-kind, xs[Math.max(down - 1, 0)], Math.min(f, xs[Math.min(down + 1, n - 1)]));
       return [f, Math.min(above, below), kind];
     }
   }
@@ -699,7 +712,7 @@ export function turnSpot(line, e, p, win, pick = PICK_NONE, soft = true) {
   if (ghost < 0) return none;
   const fg = xs[ghost];
   const sign = g[ghost] < 0 ? 1 : -1;
-  const far = -most((s) => sign * turn(s), xs[Math.max(ghost - 1, 0)], xs[Math.min(ghost + 1, n - 1)]);
+  const far = -most(sign, xs[Math.max(ghost - 1, 0)], xs[Math.min(ghost + 1, n - 1)]);
   if (far > WARP.ghost) return none;
   return [fg, -Math.max(far, 0), 0];
 }
@@ -769,7 +782,7 @@ export function lineTexture(line) {
 }
 
 export function warpTarget(w, h) {
-  const made = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, samples: WARP.samples });
+  const made = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, resolveDepthBuffer: false, samples: WARP.samples });
   // Drawn as the screen is drawn: tone mapped and encoded, as the probes were.
   made.isXRRenderTarget = true;
   made.texture.colorSpace = THREE.SRGBColorSpace;
@@ -895,11 +908,16 @@ export function finer(geometry, matrixWorld, limit, depth = null, levels = null)
   // to "done": the part nearer the glass than a line is done with, the part past it goes on to
   // the next line.
   const slice = (p, q, r, from, done) => {
+    const dp = deep(p);
+    const dq = deep(q);
+    const dr = deep(r);
+    const near = Math.min(dp, dq, dr);
+    const far = Math.max(dp, dq, dr);
     for (let k = from; k < levels.length; k += 1) {
       const level = levels[k];
-      const d = [deep(p) - level, deep(q) - level, deep(r) - level];
-      if (Math.max(d[0], d[1], d[2]) < 1e-4) break;
-      if (Math.min(d[0], d[1], d[2]) > -1e-4) continue;
+      if (far - level < 1e-4) break;
+      if (near - level > -1e-4) continue;
+      const d = [dp - level, dq - level, dr - level];
       cut = true;
       const side = d.map((v) => (v > 1e-4 ? 1 : v < -1e-4 ? -1 : 0));
       const on = side.indexOf(0);

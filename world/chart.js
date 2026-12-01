@@ -4,7 +4,8 @@
 // the belt, the giant the hangar goes round marked as here, and which way the red companion
 // lies. Beside it, the worlds by name and what each is like, and how to find them among the
 // stars. Orbits are spaced by the logarithm of their size so the inner worlds do not crowd.
-import { THREE, text, fitFont, canvasTex } from '../storyboard/rig.js';
+import { THREE, text, fitFont } from '../storyboard/rig.js';
+import { displayTexture } from './displays.js';
 import { T, FACE } from './deck.js';
 import { WORLDS, BELT, COMPANION, SUN_NAME, helio, homeAt } from './sky.js';
 import { TAU, seeded } from './heavens.js';
@@ -107,13 +108,6 @@ function draw(g, seconds, sunAtOf, year) {
       text(g, world.name, lx, ly, { font, color: T.wallSub, align: 'left', track: '2px' });
     }
     if (world.home) {
-      // Here: a pulse round the giant and a leader out to the words.
-      const pulse = (seconds % 2) / 2;
-      g.strokeStyle = `rgba(255,182,39,${(1 - pulse) * 0.9})`;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(x, y, size + 6 + pulse * 26, 0, TAU);
-      g.stroke();
       // The leader runs toward the diagram's middle, so the words stay inside it.
       const out = x > cx ? -1 : 1;
       const up = y > cy ? -1 : 1;
@@ -173,30 +167,53 @@ function draw(g, seconds, sunAtOf, year) {
   });
   text(g, 'To find a world in the sky: it keeps to the sun\'s path, never twinkles,', lx, H - 64, { font: `500 22px ${FACE}`, color: T.wallSub, align: 'left', track: '1px' });
   text(g, 'and creeps along against the stars from one minute to the next.', lx, H - 36, { font: `500 22px ${FACE}`, color: T.wallSub, align: 'left', track: '1px' });
+  return where(home);
 }
 
 // Hang the chart at (x, y, z) facing -z; `sunAt(seconds)` is the sun's longitude from space.js.
 export function buildChart(parent, { x, y, z, sunAt, year }) {
-  let shownAt = -Infinity;
-  const map = canvasTex(PX[0], PX[1], (g) => draw(g, Date.now() / 1000, sunAt, year));
+  let shownAt = Date.now() / 1000;
+  let home;
+  const paint = (g) => { home = draw(g, shownAt, sunAt, year); };
+  const map = displayTexture(PX[0], PX[1], paint);
   const g = map.image.getContext('2d');
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(CHART.w, CHART.h), new THREE.MeshBasicMaterial({ map, fog: false, toneMapped: false }));
+  const pulse = new THREE.Vector4(home[0], home[1], 17, 0);
+  const material = new THREE.MeshBasicMaterial({ map, fog: false, toneMapped: false });
+  // Animate the locator on the face each frame without repainting the map and legend.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.chartPulse = { value: pulse };
+    shader.fragmentShader = 'uniform vec4 chartPulse;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec2 chartPixel = vec2(vMapUv.x, 1.0 - vMapUv.y) * vec2(${PX[0]}.0, ${PX[1]}.0);
+      float distanceToRing = length(chartPixel - chartPulse.xy) - chartPulse.z;
+      float aa = max(fwidth(distanceToRing) * 0.5, 0.5);
+      float line = smoothstep(-1.5 - aa, -1.5 + aa, distanceToRing) - smoothstep(1.5 - aa, 1.5 + aa, distanceToRing);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.468, 0.0203), line * chartPulse.w);
+    `);
+  };
+  const panel = new THREE.Group();
+  parent.add(panel);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(CHART.w, CHART.h), material);
   screen.position.set(x, y, z);
   screen.rotation.y = Math.PI;
   screen.name = 'system chart';
-  parent.add(screen);
+  panel.add(screen);
   const bezel = new THREE.Mesh(new THREE.BoxGeometry(CHART.w + 0.8, CHART.h + 0.8, 0.4), new THREE.MeshStandardMaterial({ color: '#1A1F26', roughness: 0.5, metalness: 0.6, fog: false }));
   bezel.position.set(x, y, z + 0.25);
-  parent.add(bezel);
+  panel.add(bezel);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(CHART.w + 0.8, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: T.holo, fog: false, toneMapped: false }));
   lip.position.set(x, y + CHART.h / 2 + 0.46, z);
-  parent.add(lip);
+  panel.add(lip);
   return {
+    object: panel,
     tick(seconds) {
-      if (seconds - shownAt < 1) return;              // once a second: the pulse and the worlds' creep
-      shownAt = seconds;
-      draw(g, seconds, sunAt, year);
-      map.needsUpdate = true;
+      if (Math.abs(seconds - shownAt) >= 1) {
+        shownAt = seconds;
+        paint(g);
+        map.needsUpdate = true;
+      }
+      const phase = (seconds % 2) / 2;
+      pulse.set(home[0], home[1], 17 + phase * 26, (1 - phase) * 0.9);
     },
   };
 }

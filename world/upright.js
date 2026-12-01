@@ -7,13 +7,14 @@
 // upright to face the eye wherever the eye is, grows with the eye's distance as the fleet board
 // does (held at its foot), and is drawn solid and depth-tested in its own overlay pass
 // (renderBanners) so hulls, ramps and mullions never occlude it while banners still depth-sort
-// cleanly against each other and behind the fleet board ring without flickering. It is drawn only
-// in the main view (the LABELS layer), not into the gallery glass's reflections.
-import { THREE, canvasTex, text, fitFont, std, box, cyl } from '../storyboard/rig.js';
+// cleanly against each other and behind the fleet board ring without flickering. It is drawn
+// in that overlay in the main view. The gallery glass reflects it at its place in the hall.
+import { THREE, text, fitFont, std, box, cyl } from '../storyboard/rig.js';
 import { CZ, RISE, NEAR, STREET } from './bowl.js';
 import { T, FACE } from './deck.js';
+import { displayTexture, LABELS } from './displays.js';
 
-export const LABELS = 2;                            // the camera layer the banners are drawn on
+export { LABELS };
 const UP = new THREE.Vector3(0, 1, 0);
 const live = new Set();                             // every banner that turns to the eye: its mesh and how it grows
 const eye = new THREE.Vector3();
@@ -122,7 +123,7 @@ function paintStanding(g, w, h, { name, under = '', accent = T.line, stripe = ac
 // Every banner is solid and depth-tested as anything else is unless `onTop`: one drawn see-through
 // over the rest was sorted against the others each frame and flickered as the eye moved.
 export function bannerMaterial(size, ppm, face, { onTop = false, side = THREE.DoubleSide } = {}) {
-  const map = canvasTex(Math.round(size[0] * ppm), Math.round(size[1] * ppm), (g, w, h) => paintBanner(g, w, h, face));
+  const map = displayTexture(Math.round(size[0] * ppm), Math.round(size[1] * ppm), (g, w, h) => paintBanner(g, w, h, face));
   const material = new THREE.MeshBasicMaterial({ map, transparent: onTop, depthWrite: !onTop, depthTest: !onTop, toneMapped: false, fog: false, side });
   material.userData.onTop = onTop;
   return material;
@@ -147,17 +148,14 @@ export function createBanner(parent, { x = 0, y = 0, z = 0, w, h, ppm = 200, fac
   mesh.receiveShadow = false;
   holder.add(mesh);
   holder.userData.banner = mesh;
-  const unit = { mesh, holder, h, grow };
-  mesh.onBeforeRender = (renderer, scene, camera) => faceEye(unit, camera);
-  live.add(unit);
+  live.add({ mesh, holder, h, grow });
   return holder;
 }
 
 // Turn a banner to face the camera about its own upright, and size it for the camera's distance.
-// Runs as it is drawn, after the world's matrices are set and before its own is used.
-function faceEye(unit, camera) {
+// Set once from the owner so the mirror and the main view see the same physical sign.
+function faceEye(unit) {
   const { mesh, holder, h, grow } = unit;
-  eye.setFromMatrixPosition(camera.matrixWorld);
   holder.getWorldPosition(at);
   const yaw = Math.atan2(eye.x - at.x, eye.z - at.z);
   holder.getWorldQuaternion(held).invert();
@@ -193,9 +191,9 @@ export function inOpenHall(position, plan) {
 // Each frame, before the world is drawn: show the banners or stand them aside (`shown`), and say
 // whether they should be drawn in the dedicated open-hall overlay pass (renderBanners) so hulls,
 // ramps and mullions never occlude them while still depth-sorting banners cleanly against one
-// another and behind the fleet board ring.
+// another and behind the fleet board and system chart.
 export function seeBanners(camera, plan, shown = true) {
-  eye.setFromMatrixPosition(camera.matrixWorld);
+  camera.getWorldPosition(eye);
   for (const unit of live) {
     let root = unit.holder;
     while (root.parent) root = root.parent;
@@ -204,6 +202,7 @@ export function seeBanners(camera, plan, shown = true) {
       continue;
     }
     unit.holder.visible = shown;
+    if (shown) faceEye(unit);
   }
   return shown && !!plan && inOpenHall(eye, plan);
 }
