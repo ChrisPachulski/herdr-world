@@ -2031,7 +2031,7 @@ export function idle(t, own, drive = {}) {
 
   // The gate's light through the glass washes the bridge.
   own.jumped = phase === 'jump' ? own.jumped + Math.min(FRAME, step) : 0;
-  const sky = phase === 'jump' ? shine(Math.min(1, own.jumped / JUMP)) : { amount: 0, color: LAMPS.gate };
+  const sky = phase === 'jump' ? shine(drive.jump ?? Math.min(1, own.jumped / JUMP.out)) : { amount: 0, color: LAMPS.gate };
   TINT.set(sky.color);
   for (const [i, { lamp: light, colour, power }] of own.lights.entries()) {
     light.color.copy(colour).lerp(TINT, sky.amount * (i === 2 ? 0.35 : 0.7));

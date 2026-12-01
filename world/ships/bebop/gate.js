@@ -7,15 +7,22 @@
 // swirl floods the glass in a white flash; then she is in the lane: black, the stars still faint
 // behind, dense yellow streaks of light streaming past. At the far end the exit gate opens dead ahead
 // as a white disc with the yellow streaks bursting out round it, the glass flashes once more, and she
-// is out among the stars. Home plays the same order.
+// is out among the stars. Going out, the destination's planet is there ahead, lit from its star's
+// side, swelling until it sits where her path round it will show it. Coming home she makes for the
+// gate with the planet she leaves falling away under the glass, runs the same lane, and beyond the
+// exit gate the ringed gas giant and the station stand ahead, its hangar mouth a warm glow that grows
+// dead ahead; the last stretch home is seen from outside, the Bebop herself coming out of the gate's
+// white disc toward the station (observe).
 //
 // It is drawn in its own coordinates: the ship at the origin, her nose toward -z. Everything is
 // carried along with the eye that looks at it. What it looks like depends on p alone: the stars and
 // streaks are placed by a hash of their number, and each picture only sets a few numbers the shaders
 // read.
 import { THREE } from '../../../storyboard/rig.js';
+import { build as buildHull, burn } from './hull.js';
 
-export const SECONDS = 10;
+export const SECONDS = { out: 14, home: 14 };
+const FILM = 10;                                                                              // the gate film's own length, seconds: the approach, the lane and the exit
 const RING = { far: 1800, near: 80, outer: 58, inner: 53, segments: 32, deep: 4 };              // the gate: how far ahead at first and at the brink, its ring
 const TUBE = { r: 40, rings: 40, gap: 120, band: 4, sides: 24, panels: 8 };                    // gate space's tunnel, its faint banded rings and the panels round each
 const LONG = TUBE.rings * TUBE.gap;                                                           // how far the tunnel's rings reach ahead
@@ -26,6 +33,12 @@ const STREAKS = 2600;                                                           
 const STARS = 1600;                                                                           // the still field of stars
 const SKY = 5000;                                                                             // and how far off they are
 const EXIT = { y: 0, from: 690, to: -90 };                                                    // the exit gate, still ahead at peak flash
+const PLANET = { at: 3000, from: 0.012, to: 0.55, dip: 0.08 };                                   // the planet ahead: how far off it is drawn, its angular radius at first and last, its edge over the line ahead at the last (flight.dip)
+const FACING = new THREE.Vector3(0, 0, 1);                                                    // a square's face, before it is turned to the eye
+const SUN = new THREE.Vector3(0.62, 0.42, 0.66).normalize();                                  // the system's star, behind her and up to the right
+const GIANT = { at: 2500, way: new THREE.Vector3(-0.62, 0.3, -1).normalize(), from: 0.1, to: 0.3 }; // the ringed gas giant beyond the exit gate, coming home
+const STATION = { at: 1500, y: -0.02, from: 0.006, to: 0.5 };                                // the station dead ahead: how far off it is drawn, and its angular size at first and last
+const WATCH = 0.8;                                                                            // from this p of the way home she is seen from outside
 const LANE = { lines: 6, from: 40, to: 1750, every: 14, r: 150, dot: 1.6 };                    // the beacons' dotted lines: how many, from and to how far before the gate, a dot every `every`, how far out, a dot's size
 
 // The gate's yellow girders; its rim's olive-yellow modules and their dark collars; the dark wires
@@ -62,32 +75,47 @@ function closing(q) {
 // how bright its swirl is; `flash`, how white the view is washed; `tunnel`, how much of gate space
 // shows; `travel`, how far its rings and streaks have come; `roll`, how far it has rolled; `tint`, how
 // far its gold has run toward pale yellow; `exit` and `out`, how far ahead the exit gate is and
-// how much of it shows; `stars`, how much of the still field shows. Outbound and home are the same.
+// how much of it shows; `stars`, how much of the still field shows. `planet` and `arrive`, going out,
+// how much the destination shows and how far it has swollen; `leave`, coming home, how far the
+// planet left behind has fallen away; `station` and `dock`, coming home, how much the station shows
+// and how far it has grown. `t` is the time into the film, seconds. The gate film runs the same
+// seconds both ways; the two ways differ before it (home) and after it.
+export const secondsOf = (outbound = true) => (outbound ? SECONDS.out : SECONDS.home);
 export function stage(p, outbound = true) {
-  const q = clamp(p);
+  const t = clamp(p) * secondsOf(outbound);
+  const q = t / FILM;
   const k = clamp((q - 0.08) / 0.22);
   const approach = ease(0.08, 0.3, q) * (1 - ease(0.32, 0.36, q));
   const entry = closing(q);
-  const chase = SECONDS * (0.05 * q + 0.3 * k * k * k);
+  const chase = FILM * (0.05 * q + 0.3 * k * k * k);
   const membrane = ease(0.08, 0.28, q) * (1 - ease(0.315, 0.34, q));
   const burst = bump(0.8, 0.845, 0.868, q);
   const flash = 0.9 * bump(0.3, 0.316, 0.345, q) + 0.69 * bump(0.819, 0.845, 0.869, q);
   const tunnel = ease(0.31, 0.35, q) * (1 - ease(0.8, 0.845, q));
   const travel = RUN * clamp((q - 0.31) / 0.54);
-  const roll = 0.2 * SECONDS * q;
+  const roll = 0.2 * t;
   const tint = clamp((q - 0.34) / 0.48);
   const exit = EXIT.from + (EXIT.to - EXIT.from) * clamp((q - 0.8) / 0.073);
   const out = ease(0.78, 0.81, q) * (1 - ease(0.86, 0.88, q));
   const stars = clamp(1 - 0.7 * ease(0.3, 0.34, q) + 0.7 * ease(0.84, 0.88, q));
-  return { approach, entry, chase, membrane, flash, tunnel, travel, roll, tint, exit, out, burst, stars, outbound };
+  const after = clamp((q - 0.87) / (secondsOf(outbound) / FILM - 0.87));
+  const planet = outbound ? ease(0.86, 0.92, q) : 1 - ease(0.04, 0.16, q);
+  const arrive = outbound ? after : 0;
+  const leave = outbound ? 0 : ease(0, 0.16, q);
+  const station = outbound ? 0 : ease(0.86, 0.94, q);
+  const dock = outbound ? 0 : after;
+  return { t, approach, entry, chase, membrane, flash, tunnel, travel, roll, tint, exit, out, burst, stars, planet, arrive, leave, station, dock, outbound };
 }
 
 // How the jump lights a room that looks out on it: how bright, and in what colour.
-export function shine(p) {
-  const { approach, tunnel, flash, burst } = stage(p);
+// Going out the planet's day side adds a little cool light at the end; coming home the hangar mouth
+// a little warm light.
+export function shine(p, outbound = true) {
+  const { approach, tunnel, flash, burst, planet, arrive, station, dock } = stage(p, outbound);
+  const world = outbound ? 0.12 * planet * arrive : 0.15 * station * dock * dock;
   return {
-    amount: Math.min(1, 0.15 * approach + 0.45 * tunnel + flash + 0.4 * burst),
-    color: flash > 0.08 ? '#FFE9AD' : '#F2D36B',
+    amount: Math.min(1, 0.15 * approach + 0.45 * tunnel + flash + 0.4 * burst + world),
+    color: flash > 0.08 ? '#FFE9AD' : world > 0.02 ? (outbound ? '#DCE6F2' : '#FFD9A6') : '#F2D36B',
     flash: Math.max(flash, burst),
   };
 }
@@ -287,6 +315,48 @@ void main() {
   float streaks = rays(a, r, 146.0, 3.1, 1.0) + 0.65 * rays(a, r, 103.0, 4.6, 213.0);
   float bloom = exp(-max(0.0, r - 0.17) * 8.4) * (1.0 - smoothstep(0.64, 1.0, r));
   gl_FragColor = vec4(vec3(1.0, 0.76, 0.30) * (streaks * edge * 1.55 + bloom * 1.22) * burst, 1.0);
+}`;
+
+// A planet or the gas giant: a sphere lit from the system's star, banded in two colours across its
+// latitudes, its night side dark and a thin haze at the lit limb.
+// It is drawn on a square turned to face the eye, the sphere's face worked out over the disc inside
+// it, so its edge is round however near it comes.
+const worldVertex = `
+varying vec2 vAt;
+varying vec3 vRight;
+varying vec3 vUp;
+varying vec3 vOut;
+void main() {
+  vAt = uv * 2.0 - 1.0;
+  vRight = normalize(mat3(modelMatrix) * vec3(1.0, 0.0, 0.0));
+  vUp = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
+  vOut = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const worldFragment = `
+uniform vec3 sun;
+uniform vec3 pole;
+uniform vec3 low;
+uniform vec3 high;
+uniform vec3 haze;
+uniform float bands;
+uniform float bright;
+varying vec2 vAt;
+varying vec3 vRight;
+varying vec3 vUp;
+varying vec3 vOut;
+void main() {
+  float r2 = dot(vAt, vAt);
+  if (r2 > 1.0) discard;
+  float facing = sqrt(1.0 - r2);
+  vec3 n = normalize(vRight * vAt.x + vUp * vAt.y + vOut * facing);
+  float day = smoothstep(-0.08, 0.35, dot(n, sun));
+  float lat = dot(n, pole);
+  float side = dot(n, normalize(cross(pole, vec3(0.0, 0.0, 1.0)) + 0.001));
+  float band = 0.5 + 0.5 * sin(lat * bands + 1.7 * sin(lat * 3.1 + side * 2.3));
+  vec3 colour = mix(low, high, band);
+  float rim = pow(1.0 - facing, 3.0);
+  gl_FragColor = vec4((colour * (0.03 + 0.97 * day) + haze * rim * day) * bright, 1.0);
 }`;
 
 ///////////////
@@ -498,6 +568,7 @@ const glowing = (uniforms, vertexShader, fragmentShader) => new THREE.ShaderMate
 });
 
 export function create({ outbound = true } = {}) {
+  const seconds = secondsOf(outbound);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLOURS.space);
   const carried = new THREE.Group();
@@ -561,54 +632,179 @@ export function create({ outbound = true } = {}) {
   wash.frustumCulled = false;
   carried.add(wash);
 
+  // Beyond the gates: the planet (the destination going out, the one left behind coming home); the
+  // ringed gas giant and the station, coming home. Each is drawn at a fixed distance and scaled to
+  // the size it shows, so it stays inside the far plane however far off it stands.
+  const beyond = new THREE.Group();
+  carried.add(beyond);
+  const ball = new THREE.PlaneGeometry(2, 2);
+  const globe = (low, high, haze, bands, pole) => new THREE.ShaderMaterial({
+    uniforms: { sun: { value: SUN.clone() }, pole: { value: new THREE.Vector3(...pole).normalize() }, low: { value: new THREE.Color(low) }, high: { value: new THREE.Color(high) }, haze: { value: new THREE.Color(haze) }, bands: { value: bands }, bright: { value: 1 } },
+    vertexShader: worldVertex,
+    fragmentShader: worldFragment,
+    toneMapped: false,
+  });
+  const planetMaterial = globe('#3B5A78', '#A9B7A0', '#9CC4FF', 9, [0.2, 1, 0.3]);
+  const planet = new THREE.Mesh(ball, planetMaterial);
+  const giantMaterial = globe('#8A6A4A', '#D8C098', '#F0D8B0', 22, [-0.25, 1, 0.35]);
+  const giant = new THREE.Mesh(ball, giantMaterial);
+  const hoop = new THREE.RingGeometry(1.35, 2.25, 64, 1);
+  const hoopMaterial = new THREE.MeshBasicMaterial({ color: '#B8A27E', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+  const rings = new THREE.Mesh(hoop, hoopMaterial);
+  rings.rotation.set(-Math.PI / 2 + 0.35, 0, 0.25);
+  // The station, one unit to the hub's half width: a hub whose face holds the hangar mouth, a wheel
+  // of plating round it on four spokes, its face toward her (+z).
+  const hull = [[2.4, 1.6, 2.2, [0, 0, 0], 0, '#4A4C52'], [1.9, 0.5, 0.4, [0, 1.05, 0.7], 0, '#5A5C62'], [1.9, 0.5, 0.4, [0, -1.05, 0.7], 0, '#3A3C42']];
+  for (let i = 0; i < 4; i += 1) girder(hull, [0, 0], [Math.cos(i * Math.PI / 2 + Math.PI / 4) * 4.2, Math.sin(i * Math.PI / 2 + Math.PI / 4) * 4.2], -0.4, 0.3, '#55575C');
+  for (let i = 0; i < 16; i += 1) {
+    const a = (i / 16) * Math.PI * 2;
+    hull.push([1.8, 0.55, 0.9, [Math.cos(a) * 4.4, Math.sin(a) * 4.4, -0.4], a + Math.PI / 2, i % 2 ? '#4E5056' : '#62646A']);
+  }
+  const stationGeometry = boxes(hull);
+  const stationMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const station = new THREE.Group();
+  station.add(new THREE.Mesh(stationGeometry, stationMaterial));
+  const mouthMaterial = new THREE.MeshBasicMaterial({ color: '#FFD9A6', transparent: true, toneMapped: false });
+  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.7), mouthMaterial);
+  mouth.position.z = 1.12;
+  const haloMaterial = glowing({ glow: { value: 0 }, tint: { value: 0.2 } }, glowVertex, glowFragment);
+  const halo = new THREE.Mesh(end.geometry, haloMaterial);
+  halo.scale.set(5, 3.2, 1);
+  halo.position.z = 1.2;
+  station.add(mouth, halo);
+  beyond.add(planet, giant, rings, station);
+
+  // The Bebop herself, for the last stretch home seen from outside: built when it is first asked
+  // for, with lights of her own (the rest of the scene draws itself unlit).
+  let arrival = null;
+  const own = new THREE.Vector3();
+  function arrive() {
+    const group = new THREE.Group();
+    const parts = buildHull(group) ?? {};
+    const body = new THREE.Box3().setFromObject(group);
+    const long = Math.max(1, body.max.z - body.min.z);
+    group.rotation.y = Math.PI;
+    const sky = new THREE.HemisphereLight('#C8D2E0', '#1A1E24', 1.2);
+    const key = new THREE.DirectionalLight('#FFF2DC', 2.2);
+    key.position.copy(SUN).multiplyScalar(100);
+    scene.add(group, sky, key);
+    arrival = { group, parts, long, lights: [sky, key] };
+    return arrival;
+  }
+
   const at = new THREE.Vector3();
+  const look = new THREE.Vector3();
   const space = new THREE.Color(COLOURS.space);
   const gold = new THREE.Color(COLOURS.gold);
   const pale = new THREE.Color(COLOURS.pale);
   const gateSpace = new THREE.Color();
+  function draw(p, camera, way = outbound) {
+    const now = stage(p, way);
+    if (arrival) arrival.group.visible = false;
+    if (camera) carried.position.copy(at.setFromMatrixPosition(camera.matrixWorld));
+    else carried.position.set(0, 0, 0);
+    entry.position.set(0, 0, -now.entry);
+    entry.visible = now.entry > -200;
+    exit.position.set(0, EXIT.y, -now.exit);
+    const flare = 1 + 0.27 * now.burst;
+    exit.scale.set(flare, flare, 1);
+    exit.visible = now.out > 0.001;
+    lamps.material.uniforms.chase.value = now.chase;
+    entrySheen.uniforms.glow.value = now.membrane;
+    entrySheen.uniforms.phase.value = now.t;
+    exitSheen.uniforms.glow.value = 1.2 * now.out;
+    exitSheen.uniforms.white.value = 1;
+    exitSheen.uniforms.phase.value = now.t;
+    tube.travel.value = now.travel;
+    tube.roll.value = now.roll;
+    tube.tunnel.value = now.tunnel;
+    tube.tint.value = now.tint;
+    bands.visible = now.tunnel > 0.001;
+    streaks.visible = bands.visible;
+    wall.visible = bands.visible;
+    scene.background.copy(space).lerp(gateSpace.copy(gold).lerp(pale, now.tint), now.tunnel);
+    const open = 260 + 420 * now.tint * now.tint;
+    end.scale.set(open, open, 1);
+    glowMaterial.uniforms.glow.value = (0.25 + 0.35 * now.tint) * now.tunnel;
+    glowMaterial.uniforms.tint.value = now.tint;
+    end.visible = bands.visible;
+    burst.visible = now.burst > 0.001 && now.exit > 1;
+    burst.position.set(0, EXIT.y, -now.exit + 0.1);
+    burstMaterial.uniforms.burst.value = now.burst;
+    burstMaterial.uniforms.phase.value = now.t;
+    still.material.opacity = now.stars;
+    still.visible = now.stars > 0.001;
+    wash.material.opacity = now.flash * (1 - 0.62 * now.burst);
+    wash.visible = now.flash > 0.001;
+    // Beyond the gates.
+    beyond.visible = now.planet > 0.001 || now.station > 0.001;
+    planet.visible = now.planet > 0.001;
+    if (planet.visible) {
+      // Going out: dead ahead and swelling, its edge kept PLANET.dip over the line ahead, so at the
+      // last it sits where her path round it shows it. Coming home: under the glass, falling away.
+      const size = way ? PLANET.from * (PLANET.to / PLANET.from) ** ease(0, 1, now.arrive) : PLANET.to;
+      const down = way ? PLANET.dip - size : PLANET.dip - size - 1.4 * now.leave;
+      look.set(0, Math.sin(down), -Math.cos(down)).multiplyScalar(PLANET.at);
+      planet.position.copy(look);
+      planet.quaternion.setFromUnitVectors(FACING, look.normalize().negate());
+      planet.scale.setScalar(PLANET.at * Math.tan(size));
+      planetMaterial.uniforms.bright.value = now.planet;
+    }
+    giant.visible = now.station > 0.001;
+    rings.visible = giant.visible;
+    station.visible = giant.visible;
+    if (giant.visible) {
+      const grow = ease(0, 1, now.dock);
+      const size = GIANT.from + (GIANT.to - GIANT.from) * grow;
+      giant.position.copy(GIANT.way).multiplyScalar(GIANT.at);
+      giant.quaternion.setFromUnitVectors(FACING, look.copy(GIANT.way).negate());
+      giant.scale.setScalar(GIANT.at * Math.tan(size));
+      rings.position.copy(giant.position);
+      rings.scale.copy(giant.scale);
+      rings.visible = true;
+      giantMaterial.uniforms.bright.value = now.station;
+      hoopMaterial.opacity = 0.55 * now.station;
+      const near = STATION.from * (STATION.to / STATION.from) ** grow;
+      station.position.set(0, STATION.y * STATION.at, -STATION.at);
+      station.scale.setScalar(STATION.at * Math.tan(near) / 2.4);
+      stationMaterial.color.setScalar(now.station);
+      mouthMaterial.opacity = now.station * (0.5 + 0.5 * grow);
+      haloMaterial.uniforms.glow.value = now.station * (0.4 + 1.2 * grow);
+    }
+  }
+
   return {
     scene,
-    seconds: SECONDS,
+    seconds,
     depth: { near: 0.1, far: SKY * 1.2 },
     // p runs 0 to 1 through the jump. Only numbers are set here; the shaders draw the rest.
-    frame(p, camera, way = outbound) {
-      const now = stage(p, way);
-      const q = clamp(p);
-      if (camera) carried.position.copy(at.setFromMatrixPosition(camera.matrixWorld));
-      else carried.position.set(0, 0, 0);
-      entry.position.set(0, 0, -now.entry);
-      entry.visible = now.entry > -200;
-      exit.position.set(0, EXIT.y, -now.exit);
-      const flare = 1 + 0.27 * now.burst;
-      exit.scale.set(flare, flare, 1);
-      exit.visible = now.out > 0.001;
-      lamps.material.uniforms.chase.value = now.chase;
-      entrySheen.uniforms.glow.value = now.membrane;
-      entrySheen.uniforms.phase.value = q * SECONDS;
-      exitSheen.uniforms.glow.value = 1.2 * now.out;
-      exitSheen.uniforms.white.value = 1;
-      exitSheen.uniforms.phase.value = q * SECONDS;
-      tube.travel.value = now.travel;
-      tube.roll.value = now.roll;
-      tube.tunnel.value = now.tunnel;
-      tube.tint.value = now.tint;
-      bands.visible = now.tunnel > 0.001;
-      streaks.visible = bands.visible;
-      wall.visible = bands.visible;
-      scene.background.copy(space).lerp(gateSpace.copy(gold).lerp(pale, now.tint), now.tunnel);
-      const open = 260 + 420 * now.tint * now.tint;
-      end.scale.set(open, open, 1);
-      glowMaterial.uniforms.glow.value = (0.25 + 0.35 * now.tint) * now.tunnel;
-      glowMaterial.uniforms.tint.value = now.tint;
-      end.visible = bands.visible;
-      burst.visible = now.burst > 0.001 && now.exit > 1;
-      burst.position.set(0, EXIT.y, -now.exit + 0.1);
-      burstMaterial.uniforms.burst.value = now.burst;
-      burstMaterial.uniforms.phase.value = q * SECONDS;
-      still.material.opacity = now.stars;
-      still.visible = now.stars > 0.001;
-      wash.material.opacity = now.flash * (1 - 0.62 * now.burst);
-      wash.visible = now.flash > 0.001;
+    frame: draw,
+    // The last stretch home, from outside: the camera stands off her starboard bow as she comes out
+    // of the exit gate's white disc, and turns with her as she passes toward the station.
+    observe(p, camera) {
+      if (outbound || p < WATCH || !camera) return false;
+      const { group, parts, long } = arrival ?? arrive();
+      const u = clamp((p - WATCH) / (1 - WATCH));
+      const gateAt = -long * 1.2;
+      own.set(0, 0, gateAt - long * (0.4 + 7 * u * (0.7 + 0.3 * u)));
+      group.position.copy(own);
+      camera.position.set(long * 1.6, long * 0.45, gateAt - long * 4.2);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(own.x, own.y, own.z + long * 0.3);
+      camera.far = SKY * 1.2;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      draw(p, camera, false);
+      group.visible = true;
+      // The exit gate stands where she came out of it, its disc still white behind her.
+      exit.position.set(0, 0, gateAt).sub(carried.position);
+      exit.scale.set(1, 1, 1);
+      exit.visible = u < 0.85;
+      exitSheen.uniforms.glow.value = 1.1 * (1 - ease(0.5, 0.85, u));
+      burst.visible = false;
+      wash.visible = false;
+      burn(parts, 0.85 - 0.35 * u);
+      return true;
     },
     dispose() {
       frame.geometry.dispose();
@@ -631,6 +827,28 @@ export function create({ outbound = true } = {}) {
       still.material.dispose();
       wash.geometry.dispose();
       wash.material.dispose();
+      ball.dispose();
+      planetMaterial.dispose();
+      giantMaterial.dispose();
+      hoop.dispose();
+      hoopMaterial.dispose();
+      stationGeometry.dispose();
+      stationMaterial.dispose();
+      mouth.geometry.dispose();
+      mouthMaterial.dispose();
+      haloMaterial.dispose();
+      if (arrival) {
+        scene.remove(arrival.group, ...arrival.lights);
+        arrival.group.traverse((child) => {
+          child.geometry?.dispose();
+          for (const material of [child.material ?? []].flat()) material.dispose();
+        });
+        arrival = null;
+      }
+    },
+    // What observe has built, for checking: the Bebop's hull while it stands in the scene.
+    get arrival() {
+      return arrival?.group ?? null;
     },
   };
 }

@@ -12,7 +12,7 @@
 // rooms, built at GROW times the hull, line up with it. She is flown from inside: the owner stays
 // aboard, and the hangar, the hyperspace gate jump and the system are seen through the bridge's
 // glass (interior.flight).
-import { build, doors as gateDoors, drive as driveHull, PAINT, ACCENT } from './bebop/hull.js';
+import { build, doors as gateDoors, drive as driveHull, burn, PAINT, ACCENT } from './bebop/hull.js';
 import { rooms } from './stock.js';
 import { THRESHOLD, PORCH, HELM, HULL_SEAT, BUDGET, MONITOR, CLIMB, EYE } from './bebop/plan.js';
 import * as hangar from './bebop/hangar.js';
@@ -30,13 +30,16 @@ const inside = rooms([
 
 // Only the bridge of the ship being flown receives the gate scene's light.
 let lightInFlight;
-function createJump(options) {
+function createJump(options = {}) {
   const effect = gateJump(options);
   return {
     ...effect,
-    frame(p, camera, outbound) {
+    frame(p, camera, outbound = options.outbound ?? true) {
       effect.frame(p, camera, outbound);
-      lightInFlight?.(shine(p));
+      lightInFlight?.(shine(p, outbound));
+    },
+    get arrival() {
+      return effect.arrival;
     },
     dispose() {
       lightInFlight?.();
@@ -86,7 +89,8 @@ export default {
     monitor: { at: MONITOR, reach: 6 },
     // Flown through the bridge's glass: her own flight deck and bow in what it shows, and the
     // hyperspace gate ahead, its lane and the far side.
-    flight: { view: 'windows', create: createJump, hull: true, dip: 0.08 },
+    // Out of the gate and steadying on her path: her four nozzles' braking burn dying away.
+    flight: { view: 'windows', create: createJump, hull: true, dip: 0.08, arrivalBurn: (parts, progress) => burn(parts, 0.9 * (1 - Math.min(1, Math.max(0, progress))) ** 2) },
   },
   // The inside's own motion; and the hull's, by what the ship is doing: the gate, the nozzles' glow
   // and the exhaust beams at a burn, the fin-tip lamps.
