@@ -161,7 +161,9 @@ export default async ({ page, wait, shot, press, point }) => {
   await go('onto the hangar floor', [[0, 0, -1.2]], 'hangar');
 
   // The gate control on the face wall: shut the gate and roll it up again.
-  await go('to the gate control', [[-1.2, 0, -1.0], [-2.3, 0, -1.0]], 'hangar');
+  // Worked from 3.45 m off the sill's middle, so that with a stride's overshoot or a tol short the
+  // feet stand past the 2.8 m within which facing the doors asks them open again (cabin.js NEAR_DOORS).
+  await go('to the gate control', [[-1.2, 0, -1.0], [-3.3, 0, -1.0]], 'hangar');
   // The gate rolls up at the owner's first step toward it, and its control shuts a gate that is
   // over half up and opens one that is under: it is let finish rolling up before it is worked.
   await until(page, (r) => r.ajar > 0.95, 10000);
