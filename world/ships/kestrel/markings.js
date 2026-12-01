@@ -650,7 +650,7 @@ function smoothNormals(geometry) {
   normal.needsUpdate = true;
 }
 export function build(g, m, parts = {}) {
-  const moving = new Set([parts.canopy, parts.cargo, ...(parts.doors ?? [])].filter(Boolean));
+  const moving = new Set([parts.canopy, parts.cargo, ...(parts.doors ?? []), ...(parts.swung ?? [])].filter(Boolean));
   const sk = skinOf(g, [g], moving);
   sk.tiles = hit(sk, [0, 0.3, -1.8], [0, 1, 0], 3)?.material ?? null;
   const ink = (gen) => (darkAt(sk, gen) ? LIGHT : INK);
@@ -884,7 +884,8 @@ export function build(g, m, parts = {}) {
 // LADDER on the ladder bay's door, which the way aboard builds after the markings: laid on the
 // door's underside the first time the door is there to lay it on, upright as the door hangs open.
 function ladderMark(marks) {
-  const door = marks.bay?.()?.children.find((child) => child.isMesh);
+  const bay = marks.bay?.();
+  const door = bay?.isMesh ? bay : bay?.children.find((child) => child.isMesh);
   if (!door) return null;
   door.geometry.computeBoundingBox();
   const under = door.geometry.boundingBox.min.y;

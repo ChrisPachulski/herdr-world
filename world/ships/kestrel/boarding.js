@@ -41,7 +41,10 @@ const span = (k, [a, b]) => smooth(clamp((k - a) / (b - a)));
 // Outside
 ///////////////
 
-export function outside(g, m) {
+// With `made` (the Blender hull, hullglb.js) the ladder, its bay door, the kick steps and the wing's
+// grab handle are the model's nodes on their pivots, and only the walkway and the rail's grab
+// handle are built here.
+export function outside(g, m, made = null) {
   const rail = std(PAL.ladder, { rough: 0.5, metal: 0.2 });
   const tread = std('#1C1E21', { rough: 0.95 });
   const steel = std(PAL.metal, { rough: 0.4, metal: 0.6 });
@@ -156,7 +159,12 @@ export function outside(g, m) {
   hk.add(new THREE.BoxGeometry(0.03, 0.03, 0.27), rail, 0, -0.01, 0);
   hk.done(handle, false);
 
-  const parts = { ladder: swing, lower, bay, kicks, handle, stays };
+  let parts = { ladder: swing, lower, bay, kicks, handle, stays };
+  if (made) {
+    for (const built of [swing, bay, ...kicks, handle]) g.remove(built);
+    const { nodes } = made;
+    parts = { ladder: nodes.ladder, lower: nodes.ladder_lower, bay: nodes.ladder_bay, kicks: [nodes.kick_0, nodes.kick_1], handle: nodes.grip, stays: [] };
+  }
   ladder(parts, 0);
   return parts;
 }

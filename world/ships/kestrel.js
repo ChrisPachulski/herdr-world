@@ -15,7 +15,8 @@
 // the files in kestrel/ beside it; plan.js there is the floor plan every part is placed by, in the
 // hull's own coordinates, and design.md the design they are built to. It is flown from the seat:
 // the climb out through the sky into space is seen round the canopy (interior.flight).
-import { build as hull, canopy, cargo, gear } from './kestrel/hull.js';
+import { build as hull, canopy, cargo, gear, tiling } from './kestrel/hull.js';
+import { read, hull as model } from './hullglb.js';
 import { build as markings, idle as lamps } from './kestrel/markings.js';
 import { outside, ladder } from './kestrel/boarding.js';
 import { rooms } from './stock.js';
@@ -26,6 +27,32 @@ import * as cockpit from './kestrel/cockpit.js';
 import * as hold from './kestrel/hold.js';
 import { create as burn, engines } from './kestrel/burn.js';
 
+// The hull as Blender models it (kestrel/blender/, world/ships/blender/README.md), read once.
+const BYTES = await read(new URL('./kestrel/hull.glb', import.meta.url));
+
+// How each of the model's material names is drawn: the ship's own materials and today's colours
+// (kestrel/kit.js PAL); the heat shield in today's lit tile grid, the canopy see-through.
+function paints(m) {
+  return {
+    hull: m.hull,
+    plate: m.plate,
+    accent: m.accent,
+    shield: tiling(1 / 0.6),
+    grout: { color: PAL.tile, kind: 'dark' },
+    seam: { color: '#2A2F35', kind: 'paint' },
+    glare: { color: PAL.glare, kind: 'paint', rough: 0.8 },
+    dark: { color: PAL.dark, kind: 'dark' },
+    tyre: { color: '#1A1C1E', kind: 'dark' },
+    glass: { kind: 'glass', clear: true, color: PAL.glass, opacity: 0.2 },
+    metal: { color: PAL.metal, kind: 'metal', rough: 0.38 },
+    bright: { color: '#E2E6EA', kind: 'metal', rough: 0.25 },
+    heat: { color: '#7A6F66', kind: 'metal', rough: 0.45 },
+    soot: { color: '#0E0D0C', kind: 'dark' },
+    structure: { color: PAL.structure, kind: 'paint', rough: 0.7 },
+    yellow: { color: PAL.ladder, kind: 'paint', rough: 0.5 },
+  };
+}
+
 // Every part of the inside, built in this order.
 const inside = rooms([
   ['boarding', boarding],
@@ -35,9 +62,12 @@ const inside = rooms([
 
 // The hull from outside: the airframe, its markings and lamps, and the way aboard.
 function build(g, m) {
-  const parts = hull(g, m);
+  const made = model(g, BYTES, paints(m));
+  const { ladder: way, ladder_bay: bay, kick_0: k0, kick_1: k1, grip } = made.nodes;
+  const parts = hull(g, m, made);
+  parts.swung = [way, bay, k0, k1, grip];          // moving, so no decal is cast on them
   parts.marks = markings(g, m, parts);
-  parts.boarding = outside(g, m, parts);
+  parts.boarding = outside(g, m, made);
   return parts;
 }
 

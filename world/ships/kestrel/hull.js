@@ -18,7 +18,9 @@
 //                            doors    the gear doors, each a hinge group (gear())
 //                            stay     the canopy's stay rod, set by canopy()
 //                            strut    the cargo door's gas strut, set by cargo()
-//   build(g, m)            the airframe, the landing gear and the lift jets' blast on the deck
+//   build(g, m, made)      the airframe, the landing gear and the lift jets' blast on the deck; with
+//                          `made` (the Blender hull, hullglb.js) only the tub, the seats and the
+//                          engines' lit parts, the moving parts and legs being the model's nodes
 //                          (engine.blast, in a ground() group); returns the parts, with
 //                          legs { nose, mains }: the leg() groups, which fold
 //   canopy(parts)          the canopy at the turn kit.js motion gives it
@@ -30,6 +32,7 @@
 // below and says so.
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
 import { hinge, leg, ground } from '../stock.js';
+import { legs } from '../hullglb.js';
 import { PAL, batch, canopyTurn, smooth, clamp, pool, hash } from './kit.js';
 import {
   BODY, NOSE, TAIL, PITOT, sectionAt, WING, leAt, teAt, wingTop, wingThick, GLOVE, INTAKE, TRUNK, NACELLE, NOZZLE,
@@ -530,27 +533,11 @@ function finReach(side, z) {
 // The ship
 ///////////////
 
-export function airframe(g, m, look = {}) {
-  const smoothed = (material) => {
-    const copy = material.clone();
-    copy.flatShading = false;
-    return copy;
-  };
-  const skin = smoothed(m.hull);
-  const accent = smoothed(m.accent);
-  const plate = smoothed(m.plate);
-  const dark = std(PAL.dark, { rough: 0.6, metal: 0.2, flat: false });
-  const frame = std('#1E2226', { rough: 0.5, metal: 0.4, flat: false });
-  const duct = std('#060708', { rough: 1, flat: false });
-  const metal = std(PAL.metal, { rough: 0.35, metal: 0.65 });
-  const bare = metal;
-  const struct = std(PAL.structure, { rough: 0.75, metal: 0.2, flat: false });
-  const line = proud(std('#2A2F35', { rough: 0.7, flat: false }));
-  const sunk = proud(std('#1C2024', { rough: 0.9, flat: false }));
-  const glass = look.glass ?? std('#41697D', { rough: 0.03, metal: 0.55, opacity: 0.46, flat: false });
-  // The heat-shield tiles: a grid of dark tiles, each a shade of its own, in dark seams with a
-  // worn light edge on each tile, so the underside reads as tiles and never as a void even with
-  // only the deck's light under it (frames 14, 10).
+// The heat-shield tiles: a grid of dark tiles, each a shade of its own, in dark seams with a worn
+// light edge on each tile, so the underside reads as tiles and never as a void even with only the
+// deck's light under it (frames 14, 10). `repeat` is the picture's repeats a uv unit: 1 for the
+// code-built skin (its uv already in TILE), 1 / TILE for the Blender hull's uv in metres.
+export function tiling(repeat = 1) {
   const tiles = decorated(PAL.shield, painted(256, 256, (pen) => {
     pen.fillStyle = PAL.tile;
     pen.fillRect(0, 0, 256, 256);
@@ -569,6 +556,36 @@ export function airframe(g, m, look = {}) {
     tiles.emissiveMap = tiles.map;
     tiles.emissiveIntensity = 0.5;
   }
+  if (tiles.map && repeat !== 1) {
+    tiles.map = tiles.map.clone();
+    tiles.map.repeat.set(repeat, repeat);
+    tiles.map.needsUpdate = true;
+    tiles.emissiveMap = tiles.map;
+  }
+  return tiles;
+}
+
+// look.model: the Blender hull (hull.glb) draws the skin, so only the tub and the seats seen
+// through the canopy, and the engines' lit parts, are built here.
+export function airframe(g, m, look = {}) {
+  const smoothed = (material) => {
+    const copy = material.clone();
+    copy.flatShading = false;
+    return copy;
+  };
+  const skin = smoothed(m.hull);
+  const accent = smoothed(m.accent);
+  const plate = smoothed(m.plate);
+  const dark = std(PAL.dark, { rough: 0.6, metal: 0.2, flat: false });
+  const frame = std('#1E2226', { rough: 0.5, metal: 0.4, flat: false });
+  const duct = std('#060708', { rough: 1, flat: false });
+  const metal = std(PAL.metal, { rough: 0.35, metal: 0.65 });
+  const bare = metal;
+  const struct = std(PAL.structure, { rough: 0.75, metal: 0.2, flat: false });
+  const line = proud(std('#2A2F35', { rough: 0.7, flat: false }));
+  const sunk = proud(std('#1C2024', { rough: 0.9, flat: false }));
+  const glass = look.glass ?? std('#41697D', { rough: 0.03, metal: 0.55, opacity: 0.46, flat: false });
+  const tiles = tiling();
   // An access panel: its outline and a row of fasteners round it.
   const panelTex = painted(128, 128, (pen) => {
     pen.clearRect(0, 0, 128, 128);
@@ -610,6 +627,13 @@ export function airframe(g, m, look = {}) {
     pen.strokeRect(69, 5, 54, 54);
   }), { rough: 0.55, metal: 0.05 });
   const kit = batch();
+  let shown = !look.model;                          // false: what kit gets is the model's, and is not drawn
+  if (look.model) {
+    const { add, put, bar } = kit;
+    kit.add = (...a) => (shown ? add(...a) : undefined);
+    kit.put = (...a) => (shown ? put(...a) : undefined);
+    kit.bar = (...a) => (shown ? bar(...a) : undefined);
+  }
 
   // The body: the upper skin in three bands, so the chine is a crease, and the heat-shield
   // underside below a line just under the widest one. Open over the cockpit and at the cargo door.
@@ -656,6 +680,7 @@ export function airframe(g, m, look = {}) {
     kit.add(new THREE.ShapeGeometry(shape).rotateY(turn), material, 0, 0, z + (turn ? -0.002 : 0.002));
   }
 
+  shown = true;
   // The tub, so the hull is never seen through from outside: its floor and walls, the panel's
   // back under the black glare shield, and the two seats with their cushions, headboxes, straps
   // and firing handles, which read through the glass (frames 26, 28, 29). All of it a little
@@ -681,6 +706,8 @@ export function airframe(g, m, look = {}) {
     kit.add(new THREE.BoxGeometry(0.05, 0.1, 0.03), struct, x, SEATS.pan + 0.04, SEATS.z[1] - 0.04);
   });
 
+  shown = !look.model;
+
   // The pitot on the nose's tip: its stepped base and the 0.42 m probe, not a gun (frames 07, 09).
   const [pr, pl] = PITOT.base;
   const [qr, ql] = PITOT.probe;
@@ -705,7 +732,7 @@ export function airframe(g, m, look = {}) {
   };
   const screen = new THREE.Mesh(grid(screenAt, range(0, Math.PI, 14), range(0, 1, 3), { want: () => [0, 1, 0.6] }), glass);
   screen.castShadow = false;
-  g.add(screen);
+  if (!look.model) g.add(screen);                  // the model has its own windscreen
   kit.add(tube(range(0, Math.PI, 10).map((u) => add(screenAt(u, 0), [0, 0, 0.025])), 0.06, 0.05, [0, 0, 1]), frame);
   kit.add(tube(range(0, Math.PI, 10).map((u) => add(screenAt(u, 1), [0, 0.006, -0.01])), 0.035, 0.03, [0, 0.8, 0.6]), frame);
   for (const u of [0, Math.PI]) kit.add(tube(range(0, 1, 3).map((v) => screenAt(u, v)), 0.05, 0.05, [0, 1, 0]), frame);
@@ -1167,11 +1194,31 @@ function strut(g, m, spec, side) {
   return foot;
 }
 
-export function build(g, m) {
-  const parts = airframe(g, m);
+// The hull drawn from the Blender model (`made`, hullglb.js hull()): the code builds only the tub,
+// the seats and the engines' lit parts; the canopy, the cargo door and the gear doors are the
+// model's nodes on their pivots, and its legs fold into their wells (hullglb.js legs()).
+const DOOR_OPEN = { door_nose_l: 0.47, door_nose_r: -0.47, door_main_l: 0.48, door_main_r: -0.48 };
+function modelled(g, m, made) {
+  const parts = airframe(g, m, { model: true });
+  for (const built of [parts.canopy, parts.cargo, ...parts.doors]) g.remove(built);
+  parts.canopy = made.nodes.canopy;
+  parts.cargo = made.nodes.cargo;
+  parts.doors = Object.entries(DOOR_OPEN).map(([name, k]) => {
+    const door = made.nodes[name];
+    door.userData.open = Math.PI * k;
+    return door;
+  });
+  const [wx, wy, wz] = GEAR.main.well;
+  const feet = legs(made, { gear_nose: GEAR.nose.well, gear_left: [wx, wy, wz], gear_right: [-wx, wy, wz] });
+  parts.legs = { nose: feet.gear_nose, mains: [feet.gear_right, feet.gear_left] };
+  return parts;
+}
+
+export function build(g, m, made = null) {
+  const parts = made ? modelled(g, m, made) : airframe(g, m);
   // The lift jets' blast on the deck under the hold, which stays on the berth as the ship lifts.
   parts.engine.blast = pool(ground(g), PAL.plume, 3.2, 0, 0.03, -2.5);
-  parts.legs = { nose: strut(g, m, GEAR.nose, 0), mains: [-1, 1].map((side) => strut(g, m, GEAR.main, side)) };
+  parts.legs ??= { nose: strut(g, m, GEAR.nose, 0), mains: [-1, 1].map((side) => strut(g, m, GEAR.main, side)) };
   canopy(parts);
   cargo(parts, 0);
   gear(parts, { phase: 'docked' });
