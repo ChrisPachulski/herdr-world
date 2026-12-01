@@ -7,6 +7,7 @@
 // each going round at the speed its distance gives it. space.js lays out the hangar's
 // system from these, cosmos.js each voyage's.
 import { THREE } from '../storyboard/rig.js';
+import { has, piece } from './blender/models.js';
 
 export const TAU = Math.PI * 2;
 
@@ -304,29 +305,41 @@ float height(vec3 p, float rough, float pits) {
 
 // ---- the ground's baked structure ----
 
-// Craters, basins and lines baked in Blender by world/blender/worlds/ground.py: R the height
-// (GROUND_SPAN radians of the unit sphere from black to white), G the albedo (maria dark, fresh
-// rims and rays bright), B lines (lineae, chaos, fissures, rilles). One picture serves every solid
-// world and moon; like the gas map, its uniforms are shared, so it reaches every material when it
-// loads. Until then, and under node, `groundMapped` is 0 and the ground is drawn from noise alone.
+// Craters, basins and lines baked in Blender by world/blender/worlds/ground.py, as two maps:
+// ground-height.webp the height alone (GROUND_SPAN radians of the unit sphere from black to
+// white), so the slope taken from it carries nothing else (packed beside the lines, lossy WebP
+// leaked them into it as relief); ground-marks.webp R the albedo (maria dark, fresh rims and rays
+// bright) and G the lines (lineae, chaos, fissures, rilles). One pair serves every solid world and
+// moon; like the gas map, the uniforms are shared, so the maps reach every material when both
+// have loaded. Until then, and under node, `groundMapped` is 0 and the ground is drawn from
+// noise alone.
 const GROUND_SPAN = 0.04;
 const GROUND_MAP = {
-  groundMap: { value: null },
+  groundHeight: { value: null },
+  groundMarks: { value: null },
   groundMapped: { value: 0 },
 };
 function groundMap() {
-  if (GROUND_MAP.groundMap.value) return GROUND_MAP;
-  const blank = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1);
-  blank.needsUpdate = true;
-  GROUND_MAP.groundMap.value = blank;
+  if (GROUND_MAP.groundHeight.value) return GROUND_MAP;
+  const blank = (rgb) => {
+    const texture = new THREE.DataTexture(new Uint8Array([...rgb, 255]), 1, 1);
+    texture.needsUpdate = true;
+    return texture;
+  };
+  GROUND_MAP.groundHeight.value = blank([128, 128, 128]);
+  GROUND_MAP.groundMarks.value = blank([128, 0, 0]);
   if (typeof document === 'undefined') return GROUND_MAP;
-  new THREE.TextureLoader().load(new URL('./blender/ground.webp', import.meta.url).href, (texture) => {
-    texture.colorSpace = THREE.NoColorSpace;  // structure, not colour
-    texture.wrapS = THREE.RepeatWrapping;     // a world's face is turned round in longitude
-    texture.anisotropy = 8;
-    GROUND_MAP.groundMap.value = texture;
-    GROUND_MAP.groundMapped.value = 1;
-  });
+  let loaded = 0;
+  for (const [name, key] of [['ground-height', 'groundHeight'], ['ground-marks', 'groundMarks']]) {
+    new THREE.TextureLoader().load(new URL('./blender/' + name + '.webp', import.meta.url).href, (texture) => {
+      texture.colorSpace = THREE.NoColorSpace;  // structure, not colour
+      texture.wrapS = THREE.RepeatWrapping;     // a world's face is turned round in longitude
+      texture.anisotropy = 8;
+      GROUND_MAP[key].value = texture;
+      loaded += 1;
+      if (loaded === 2) GROUND_MAP.groundMapped.value = 1;
+    });
+  }
   return GROUND_MAP;
 }
 
@@ -346,7 +359,7 @@ function faceOf(seed) {
 // The baked ground at the point o (unit, the body's own frame) whose sphere uv is uvIn: its rgb,
 // and in `grad` the height's slope in the world, from three samples a texel or a pixel apart.
 const GROUND = `
-uniform sampler2D groundMap; uniform float groundMapped; uniform vec3 face;
+uniform sampler2D groundHeight; uniform sampler2D groundMarks; uniform float groundMapped; uniform vec3 face;
 varying vec3 vEast; varying vec3 vNorth;
 vec2 groundUv(vec2 uvIn) {
   vec2 uv = vec2(uvIn.x + face.x, clamp(0.5 + (uvIn.y - 0.5) * face.z, 0.001, 0.999));
@@ -356,9 +369,10 @@ vec2 groundUv(vec2 uvIn) {
 vec3 groundAt(vec2 uvIn, vec3 o, out vec3 grad) {
   vec2 uv = groundUv(uvIn);
   vec2 px = clamp(fwidth(uvIn), vec2(2.5 / 4096.0, 2.5 / 2048.0), vec2(0.004));
-  vec3 g0 = texture2D(groundMap, uv).rgb;
-  float he = texture2D(groundMap, uv + vec2(px.x, 0.0)).r;
-  float hn = texture2D(groundMap, groundUv(uvIn + vec2(0.0, px.y))).r;
+  vec2 marks = texture2D(groundMarks, uv).rg;
+  vec3 g0 = vec3(texture2D(groundHeight, uv).r, marks);
+  float he = texture2D(groundHeight, uv + vec2(px.x, 0.0)).r;
+  float hn = texture2D(groundHeight, groundUv(uvIn + vec2(0.0, px.y))).r;
   float across = max(sqrt(max(1.0 - o.y * o.y, 0.0)), 0.05);
   float ge = (he - g0.r) * ${GROUND_SPAN.toFixed(3)} / (px.x * 6.2831853 * across);
   float gn = (hn - g0.r) * ${GROUND_SPAN.toFixed(3)} / (px.y * 3.1415927);
@@ -439,7 +453,8 @@ void main() {
   vec2 uv = vec2(vUv.x + face.x, clamp(0.5 + (vUv.y - 0.5) * face.z, 0.0, 1.0));
   if (face.y > 0.5) uv.y = 1.0 - uv.y;
   vec3 baked = texture2D(gasMap, uv).rgb;
-  belts = mix(belts, baked.r, mapped);
+  float wild = clamp(turb, 0.0, 1.0);                                              // a calm world keeps its smooth belts
+  belts = mix(belts, mix(belts, baked.r, wild), mapped);
   hue = mix(hue, clamp(hue + 0.6 * (baked.g - 0.5), 0.0, 1.0), mapped);
   vec3 cloud = mix(mix(deep, mid, hue), pale, smoothstep(mix(0.25, 0.1, mapped), 1.0, belts));
   cloud *= mix(0.9 + 0.2 * fbm(s * vec3(4.0, 30.0, 4.0) + 7.0), 0.72 + 0.5 * baked.g, mapped);
@@ -448,7 +463,8 @@ void main() {
   vec3 q = o - at * dot(o, at);
   float eddy = fbm(o * 30.0 + seed) * 0.4;
   float storm = exp(-(pow(q.y / 0.05, 2.0) + pow(length(q - vec3(0.0, q.y, 0.0)) / 0.12, 2.0)) * (1.0 - eddy)) * step(0.0, dot(o, at));
-  storm = mix(storm, baked.b * clamp(0.45 + 0.7 * baked.g, 0.0, 1.0), mapped);   // the fine threads run through the storms too
+  float keep = smoothstep(0.42, 0.62, noise(o * 2.6 + seed * 13.0));            // which of the baked storms this world has: its own few
+  storm = mix(storm, baked.b * clamp(0.45 + 0.7 * baked.g, 0.0, 1.0) * keep * wild, mapped);   // the fine threads run through the storms too
   cloud = mix(cloud, stormColor, storm * 0.8);
   cloud = mix(cloud, deep * 0.6, smoothstep(0.78, 0.97, abs(lat)));
   vec3 n = normalize(vNormal);
@@ -466,15 +482,15 @@ void main() {
 }
 
 // How each kind of world wears the baked ground: use = (relief, albedo, lines, glow), the lines'
-// tint, mountain ranges along the lines (living worlds), and how far the painted map's own
-// scrawl is smoothed away (ice, whose cracks are the baked lineae instead).
+// tint, mountain ranges along the lines (living worlds), how far the painted map's own scrawl
+// is smoothed away (ice, whose cracks are the baked lineae instead), and seas of dunes (desert).
 const TERRAIN = {
-  rocky: { use: [1, 1, 0.2, 0], line: [0.85, 0.85, 0.85], belts: 0, calm: 0 },
-  ice: { use: [0.15, 0.1, 1, 0], line: [0.6, 0.4, 0.3], belts: 0, calm: 1 },
-  lava: { use: [0.35, 0.3, 1, 1], line: [0.18, 0.12, 0.08], belts: 0, calm: 0 },
-  desert: { use: [0.5, 0.45, 0.12, 0], line: [0.8, 0.74, 0.68], belts: 0, calm: 0 },
-  ocean: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0 },
-  garden: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0 },
+  rocky: { use: [1, 1, 0.2, 0], line: [0.85, 0.85, 0.85], belts: 0, calm: 0, dunes: 0 },
+  ice: { use: [0.15, 0.1, 1, 0], line: [0.6, 0.4, 0.3], belts: 0, calm: 1, dunes: 0 },
+  lava: { use: [0.35, 0.3, 1, 1], line: [0.18, 0.12, 0.08], belts: 0, calm: 0, dunes: 0 },
+  desert: { use: [0.5, 0.45, 0.12, 0], line: [0.8, 0.74, 0.68], belts: 0, calm: 0, dunes: 1 },
+  ocean: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0, dunes: 0 },
+  garden: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0, dunes: 0 },
 };
 
 // A solid world drawn from its painted map, its shapes roughened into coasts and its ground
@@ -509,6 +525,7 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       lineTint: { value: new THREE.Color(...wear.line) },
       belts: { value: wear.belts },
       calm: { value: wear.calm },
+      dunes: { value: wear.dunes },
     },
     vertexShader: `
 varying vec2 vUv; varying vec3 vT1; varying vec3 vT2; varying vec3 vEast; varying vec3 vNorth;
@@ -520,7 +537,7 @@ ${BODY_VERTEX.replace('void main() {', `void main() {
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
 uniform float rough; uniform float pits; uniform float cities;
-uniform vec4 wear; uniform vec3 lineTint; uniform float belts; uniform float calm;
+uniform vec4 wear; uniform vec3 lineTint; uniform float belts; uniform float calm; uniform float dunes;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
 ${NOISE}
 ${SHADE(moons)}
@@ -545,7 +562,7 @@ void main() {
   // gathered along the old sutures the lines mark, the plains between them lower.
   vec3 grad;
   vec3 gm = groundAt(vUv, vObj, grad);
-  float range = mix(1.0, 0.35 + 1.8 * smoothstep(0.01, 0.1, texture2D(groundMap, groundUv(vUv), 4.0).b), belts * groundMapped);
+  float range = mix(1.0, 0.35 + 1.8 * smoothstep(0.01, 0.1, texture2D(groundMarks, groundUv(vUv), 4.0).g), belts * groundMapped);
   float e = 0.0016;
   float h0 = height(o, rough, pits) * land * range;
   float h1 = height(o + e * vT1, rough, pits) * land * range;
@@ -553,6 +570,14 @@ void main() {
   vec3 slope = ((h1 - h0) * vT1 + (h2 - h0) * vT2) / e;
   ground *= mix(0.72 + 0.6 * h0 + 0.2 * fine, 0.9 + 0.1 * fine, sea0);
   ground *= mix(1.0, 0.15 + 1.7 * gm.g, wear.y * land);
+  // A desert's seas of dunes: long crests across the wind, bent by it, in the lowlands.
+  float erg = dunes * smoothstep(0.5, 0.62, fbm(o * 2.4 + 6.0)) * smoothstep(0.56, 0.44, gm.r);
+  float crest = pow(0.5 + 0.5 * sin(dot(o, vec3(0.35, 1.0, 0.25)) * 260.0 + 7.0 * fbm(o * 6.0)), 3.0);
+  ground *= 1.0 - erg * (0.1 - 0.22 * crest);
+  // A lava world's calderas: the floors of its craters, where the ground stands below its
+  // surroundings, hold lava lakes that glow.
+  float sunk = texture2D(groundHeight, groundUv(vUv), 5.0).r - gm.r;
+  float caldera = wear.w * molten * groundMapped * smoothstep(0.025, 0.06, sunk) * smoothstep(0.45, 0.6, noise(o * 9.0 + 3.0));   // only some craters are live
   ground = mix(ground, ground * lineTint, clamp(gm.b * wear.z * land, 0.0, 1.0));
   vec3 n = normalize(vNormal);
   vec3 nb = normalize(n - 0.05 * slope * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
@@ -583,7 +608,7 @@ void main() {
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
     + air * sunColor * rim * thick * 0.35 * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
     + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0))
-    + vec3(1.0, 0.42, 0.1) * smoothstep(0.6, 0.95, gm.b) * wear.w * molten * 0.7 * (1.0 - smoothstep(0.0, 0.35, length(lit)))   // the fissures' own glow, seen on the night side
+    + vec3(1.0, 0.42, 0.1) * (smoothstep(0.6, 0.95, gm.b) * wear.w * molten * 0.7 + caldera) * (1.0 - smoothstep(0.0, 0.35, length(lit)))   // the fissures' and calderas' own glow, plainest on the night side
     + night;
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -784,16 +809,40 @@ export function rockGeometry(rand, detail = 2) {
   return geometry;
 }
 
+// The six rocks modelled in Blender (world/blender/craft/rocks.py: rock_1 .. rock_6 of craft.glb,
+// each about a unit ball, the shade of its hollows baked onto its vertices), as geometry in the
+// rock's own frame, read once and shared by every swarm. Null when craft.glb is not built.
+let ROCKS;
+function blenderRocks() {
+  if (ROCKS !== undefined) return ROCKS;
+  ROCKS = null;
+  if (!has('craft')) return ROCKS;
+  ROCKS = [1, 2, 3, 4, 5, 6].map((k) => {
+    const node = piece('craft', 'rock_' + k);
+    node.updateMatrixWorld(true);
+    let shape = null;
+    node.traverse((child) => { if (child.isMesh && !shape) shape = child.geometry.clone().applyMatrix4(child.matrixWorld); });
+    return shape;
+  });
+  if (ROCKS.some((shape) => !shape)) ROCKS = null;
+  return ROCKS;
+}
+
 // A swarm of rocks round a world's middle, each on its own circle: `ring(rand)` says where a
 // rock goes round ({ far, lift, tilt }) and `size(rand)` how big it is; each goes round at the
 // speed its distance gives it (Kepler: the period as the distance to the power 1.5, so `rate`
-// radians a second at distance `at`), and tumbles slowly. Returns the group and its tick.
+// radians a second at distance `at`), and tumbles slowly. The rocks are Blender's six, taken in
+// turn, each instanced once per shape, their baked shade multiplied into each rock's colour;
+// without craft.glb, `variants` noise-pushed balls. Returns the group and its tick.
 export function rockSwarm({ count, seed, ring, size, rate, at, colors, variants = 4 }) {
   const rand = seeded(seed);
   const group = new THREE.Group();
-  const shapes = Array.from({ length: variants }, () => rockGeometry(rand, 3));
-  const material = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.96, metalness: 0, fog: false });
-  const per = Math.ceil(count / variants);
+  const modelled = blenderRocks();
+  const own = modelled ? [] : Array.from({ length: variants }, () => rockGeometry(rand, 3));
+  if (modelled) for (let k = 0; k < variants * 38; k += 1) rand();   // the draws rockGeometry would have made, so every orbit stays where it was
+  const shapes = modelled ?? own;
+  const material = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.96, metalness: 0, fog: false, vertexColors: !!modelled });
+  const per = Math.ceil(count / shapes.length);
   const meshes = shapes.map((shape) => {
     const mesh = new THREE.InstancedMesh(shape, material, per);
     mesh.frustumCulled = false;
@@ -804,8 +853,8 @@ export function rockSwarm({ count, seed, ring, size, rate, at, colors, variants 
   const rocks = [];
   for (let i = 0; i < count; i += 1) {
     const where = ring(rand);
-    const mesh = meshes[i % variants];
-    const slot = Math.floor(i / variants);
+    const mesh = meshes[i % shapes.length];
+    const slot = Math.floor(i / shapes.length);
     const big = size(rand);
     color.set(colors[Math.floor(rand() * colors.length)]).multiplyScalar(0.75 + rand() * 0.45);
     mesh.setColorAt(slot, color);
@@ -841,7 +890,7 @@ export function rockSwarm({ count, seed, ring, size, rate, at, colors, variants 
     group,
     tick,
     dispose() {
-      for (const shape of shapes) shape.dispose();
+      for (const shape of own) shape.dispose();                 // Blender's rocks are shared by every swarm: kept
       material.dispose();
       for (const mesh of meshes) mesh.dispose();
     },

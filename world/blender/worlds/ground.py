@@ -1,13 +1,14 @@
 # The ground of a solid world or a moon, baked as structure for world/heavens.js groundMaterial and
 # rockMaterial to colour and light. Run headless:
 #   Blender --background --factory-startup --python world/blender/worlds/ground.py
-# Writes world/blender/ground.webp, an equirectangular map laid out as three's SphereGeometry lays
-# its uv (u round from -x toward +z, v from the south pole up), whose channels are:
-#   R  height: 0.5 the datum, HEIGHT_SPAN radians of the unit sphere from black to white: impact
+# Writes world/blender/ground-height.webp (R = G = B the height) and ground-marks.webp (R the
+# albedo, G the lines), equirectangular maps laid out as three's SphereGeometry lays
+# its uv (u round from -x toward +z, v from the south pole up), which hold:
+#   height (ground-height): 0.5 the datum, HEIGHT_SPAN radians of the unit sphere from black to white: impact
 #      basins and their rings, highlands, crater bowls, rims, terraces and central peaks, scarps
-#   G  albedo: 0.5 plain ground, darker for the maria that flooded the basins, brighter for fresh
+#   albedo (ground-marks R): 0.5 plain ground, darker for the maria that flooded the basins, brighter for fresh
 #      rims, ejecta blankets and rays
-#   B  lines: long lineae with their branches, chaos terrain's broken blocks, rilles; ice worlds
+#   lines (ground-marks G): long lineae with their branches, chaos terrain's broken blocks, rilles; ice worlds
 #      draw them as cracks, lava worlds as glowing fissures, cratered moons hardly at all
 # Craters come in every size from a power law, in order of age: the oldest are worn soft and are
 # buried by the basins' lava, the youngest are sharp and throw rays across what lies under them.
@@ -20,7 +21,6 @@ import numpy as np
 import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(os.path.dirname(HERE), 'ground.webp')
 WIDE = int(os.environ.get('GROUND_WIDE', '4096'))
 HIGH = WIDE // 2
 RAYED = 0.006                                                          # the youngest craters by age, the few that still throw rays
@@ -292,23 +292,39 @@ def unit_mix(a, b, t):
     return v / np.linalg.norm(v)
 
 
-def save(H, G, B):
-    img = np.ones((HIGH, WIDE, 4), np.float32)
-    img[..., 0] = np.clip(0.5 + H / HEIGHT_SPAN, 0, 1)
-    img[..., 1] = G
-    img[..., 2] = B
-    image = bpy.data.images.new('ground', WIDE, HIGH, alpha=False)
-    image.colorspace_settings.name = 'Non-Color'                       # data, not colour: no transform on save
+def write(name, rgb, quality):
+    """One map as WebP: data, not colour, so no transform on save."""
+    high, wide = rgb.shape[:2]
+    img = np.ones((high, wide, 4), np.float32)
+    img[..., :3] = rgb
+    image = bpy.data.images.new(name, wide, high, alpha=False)
+    image.colorspace_settings.name = 'Non-Color'
     image.pixels.foreach_set(img.ravel())
     scene = bpy.context.scene
     scene.view_settings.view_transform = 'Standard'
     scene.render.image_settings.file_format = 'WEBP'
     scene.render.image_settings.color_mode = 'RGB'
-    scene.render.image_settings.quality = int(os.environ.get('GROUND_QUALITY', '80'))
-    image.save_render(OUT, scene=scene)
-    return img
+    scene.render.image_settings.quality = quality
+    out = os.path.join(os.path.dirname(HERE), name + '.webp')
+    image.save_render(out, scene=scene)
+    return out
+
+
+def save(H, G, B):
+    """Two maps, because lossy WebP keeps brightness sharp and colour only at half size: lines
+    packed beside the height in one picture leaked into it, and the slope the page takes from
+    the height drew every line and chaos block as relief. The height goes alone, grey in all
+    three channels, so nothing rides with it; albedo and lines share the other."""
+    quality = int(os.environ.get('GROUND_QUALITY', '80'))
+    height = np.clip(0.5 + H / HEIGHT_SPAN, 0, 1)
+    a = write('ground-height', np.repeat(height[..., None], 3, -1), quality)
+    b = write('ground-marks', np.stack([G, B, np.zeros_like(G)], -1), quality)
+    return height, a, b
 
 
 H, G, B = bake()
-img = save(H, G, B)
-print('ground map', OUT, os.path.getsize(OUT), 'bytes', 'R', float(img[..., 0].mean()), 'min', float(img[..., 0].min()), 'max', float(img[..., 0].max()), 'G', float(G.mean()), 'B', float(B.mean()))
+height, a, b = save(H, G, B)
+print('ground maps', a, os.path.getsize(a), 'bytes;', b, os.path.getsize(b), 'bytes; height', float(height.mean()), 'albedo', float(G.mean()), 'lines', float(B.mean()))
+if os.environ.get('GROUND_CHECK'):                                    # keep the true height and lines, to measure what the WebP coding does to them
+    np.save(os.path.join(os.environ['GROUND_CHECK'], 'height.npy'), height.astype(np.float32))
+    np.save(os.path.join(os.environ['GROUND_CHECK'], 'lines.npy'), B.astype(np.float32))
