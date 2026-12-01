@@ -181,7 +181,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await work('hangar-harpoon', 'bebop-hammerhead-claw', 'hangar', 3000);
 
   // Spike's cockpit in the Swordfish II, and out again beside it.
-  await go('to the Swordfish II\'s boarding step', [[-0.9, 0, -5.2]], 'hangar');
+  await go('to the Swordfish II\'s boarding step', [[-0.75, 0, -5.65]], 'hangar');
   await sit('hangar-swordfish', 'bebop-swordfish-canopy', 'hangar');
   await wait(1200);
   await rise('out of the Swordfish II');
