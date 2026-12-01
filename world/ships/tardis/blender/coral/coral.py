@@ -1,12 +1,12 @@
 # The console room's coral struts and the console's six coral legs, grown on in Blender. The first
-# TARDIS's (coral.js, console.js), exported from the game as they are built, are subdivided and
+# inside's own (tardis/coral.js, tardis/console.js), exported from the game as they are built, are subdivided and
 # given long tendons, grooves and swellings by layered displacement, as the frames show the set's
 # coral (16, 19, 39). That detailed coral is then baked onto a copy cut back to about the first
 # build's triangles, so the room keeps its budget (plan.js): its tendons as a normal map and its
 # crevices as an occlusion map, both on a second uv. Displacement only ever pushes in, so every
 # strut stays inside the girth plan.js keeps clear.
 #
-#   Blender --background --factory-startup --python world/ships/tardis2/coral/coral.py -- <coral-src.json>
+#   Blender --background --factory-startup --python world/ships/tardis/blender/coral/coral.py -- <coral-src.json>
 #
 # coral-src.json comes from the rig's x-coral.mjs: each piece's world matrix, position, uv, colour
 # and index. Writes coral.glb (sand, coral, dark, leg0 to leg5), coral-normal.jpg and coral-ao.jpg.

@@ -3,8 +3,8 @@
 // Blender's unwrap, with the crazing, the chips and the grime baked into a colour map and the
 // cracks into a normal map. The plates keep the first build's material, its glow and its flight
 // wash, with the new maps in place of the drawn one.
-import { THREE } from '../../../../storyboard/rig.js';
-import { parse } from '../../glb.js';
+import { THREE } from '../../../../../storyboard/rig.js';
+import { parse } from '../../../glb.js';
 
 const MODEL = new URL('./saucers.glb', import.meta.url);
 const ONDISK = MODEL.protocol === 'file:';

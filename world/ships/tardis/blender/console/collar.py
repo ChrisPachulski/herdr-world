@@ -4,7 +4,7 @@
 # made procedurally and baked into pictures. Run headless; writes collar.glb, collar-color.jpg and
 # collar-normal.jpg beside it:
 #
-#   Blender --background --factory-startup --python world/ships/tardis2/console/collar.py
+#   Blender --background --factory-startup --python world/ships/tardis/blender/console/collar.py
 import math, os
 import bmesh, bpy
 import numpy as np

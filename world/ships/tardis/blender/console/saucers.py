@@ -1,10 +1,10 @@
-# The time rotor's two saucers, their paint crazed in Blender: the first TARDIS's two lens-edged
+# The time rotor's two saucers, their paint crazed in Blender: tardis/console.js's two lens-edged
 # plates (console.js rotorColumn), exported from the game as they are built and kept as they are,
 # triangle for triangle, so the room keeps its budget; Blender gives them their own unwrap and
 # bakes onto it the pale green-grey paint crazed all over in fine cracks, chipped and grimed toward
 # the rim, as a colour map with the cracks' shade in it and a normal map for the cracks (31, 45).
 #
-#   Blender --background --factory-startup --python world/ships/tardis2/console/saucers.py -- <console-src.json>
+#   Blender --background --factory-startup --python world/ships/tardis/blender/console/saucers.py -- <console-src.json>
 #
 # console-src.json comes from the rig's x-pieces.mjs. Writes saucers.glb (saucer0, the lower, and
 # saucer1), saucers-color.jpg and saucers-normal.jpg beside this file.

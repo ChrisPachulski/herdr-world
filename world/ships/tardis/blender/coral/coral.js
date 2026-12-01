@@ -1,11 +1,11 @@
 // The console room's coral struts and the console's six legs as Blender grows them on (coral.py
-// beside this file writes coral.glb and its two maps): the first TARDIS's coral given the set's long
+// beside this file writes coral.glb and its two maps): the inside's own coral given the set's long
 // tendons and swellings, baked onto pieces about as light as the first build's, so the room keeps
 // its budget. Each piece keeps the first build's material, so the room's light, its flight wash and
 // the coral's own glow go on as before; the tendons come from the normal map, the crevices' shade
 // from the occlusion map, which darkens the coral's own glow there too.
-import { THREE } from '../../../../storyboard/rig.js';
-import { parse } from '../../glb.js';
+import { THREE } from '../../../../../storyboard/rig.js';
+import { parse } from '../../../glb.js';
 
 const MODEL = new URL('./coral.glb', import.meta.url);
 const ONDISK = MODEL.protocol === 'file:';

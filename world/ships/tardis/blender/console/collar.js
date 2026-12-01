@@ -1,9 +1,10 @@
 // The console's collar as Blender models it (collar.py beside this file writes collar.glb and its
-// pictures): the same profile as the first TARDIS's, but with its 108 slots cut in as real recesses
-// and its paint cracked and grimed in Blender. It takes the place of the first collar's lathe and
-// keeps that collar's material, so the room's light and glow fall on it as before.
-import { THREE } from '../../../../storyboard/rig.js';
-import { parse } from '../../glb.js';
+// pictures): its 108 slots cut in, its grooves scored and its paint cracked and grimed in Blender,
+// all baked onto tardis/console.js's own collar profile at twice its faces round. It takes the
+// place of that collar's lathe and keeps its material, so the room's light and glow fall on it as
+// before.
+import { THREE } from '../../../../../storyboard/rig.js';
+import { parse } from '../../../glb.js';
 
 const MODEL = new URL('./collar.glb', import.meta.url);
 const ONDISK = MODEL.protocol === 'file:';

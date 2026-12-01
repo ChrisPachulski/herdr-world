@@ -19,6 +19,7 @@ import * as library from './tardis/areas/library.js';
 import * as pool from './tardis/areas/pool.js';
 import * as under from './tardis/areas/under.js';
 import { materials } from './tardis/kit.js';
+import { grow } from './tardis/blender/index.js';
 import { SEAT, AREAS, DOORWAYS, THRESHOLD, PORCH, BUDGET, LINKS, PLAN } from './tardis/plan.js';
 
 // Every part of the inside, built in this order. Each builds into the zones of the plan and
@@ -52,7 +53,11 @@ export default {
   seat: SEAT,
   cockpit: entry.cockpit,
   interior: {
-    build: (scene) => inside.inside(scene, materials()),
+    build(scene) {
+      const inner = inside.inside(scene, materials());
+      grow(scene);                                  // the coral, the collar and the saucers Blender builds over the first ones
+      return inner;
+    },
     entry: 'walk',
     plan: inside.plan,
     controls: inside.controls,
