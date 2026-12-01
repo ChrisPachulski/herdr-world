@@ -724,7 +724,7 @@ function finGlow(g) {
 function equipment(g, mats) {
   const kit = ground(g);
   kit.name = 'hn-engine-ground';
-  const bins = { blast: bin(), hazard: bin(), steel: bin(), head: bin(), hose: bin(), metal: bin(), plinth: bin(), cart: bin(), tyre: bin(), dark: bin(), ring: bin() };
+  const bins = { blast: bin(), hazard: bin(), steel: bin(), head: bin(), hose: bin(), metal: bin(), plinth: bin(), cart: bin(), tyre: bin(), dark: bin() };
 
   // The blast plate under the bell.
   const B = ENGINE.blast;
@@ -802,15 +802,25 @@ function equipment(g, mats) {
   rod(bins.dark, [cx, C.wheel + 0.06, cz + C.long / 2 + 0.05], [cx, 0.05, cz + C.long / 2 + 0.75], 0.025, 4);
   pipe(bins.hose, [[cx - C.wide / 2, 0.4, cz - 0.3], [cx - C.wide / 2 - 0.2, 0.03, cz - 0.4], [mx + 0.9, 0.03, mz + 0.5], [mx + 0.3, 0.1, mz + 0.25]], 0.03, 4);
 
-  // The keep-out ring painted round the ship.
-  heap(bins.ring, lathe([[RING.r[1], RING.y], [RING.r[0], RING.y]], 40));
   heaps(kit, bins, mats, true);
-  for (const name of ['blast', 'hazard', 'ring']) {
+  for (const name of ['blast', 'hazard']) {
     const flat = kit.getObjectByName(`hn-engine-${name}`);
     if (flat) flat.castShadow = false;
   }
+  markings(kit, mats);
+  return { kit, arm };
+}
 
-  // The control face on the cart's +z end, and the stencils on the deck inside the ring.
+// What is painted on the berth and the cart whichever way the equipment is built: the keep-out
+// ring round the ship, the KEEP OUT stencils on the deck inside it, and the cart's control face on
+// its +z end.
+function markings(kit, mats) {
+  const ring = bin();
+  heap(ring, lathe([[RING.r[1], RING.y], [RING.r[0], RING.y]], 40));
+  const made = mesh(kit, ring, mats.ring, 'hn-engine-ring');
+  if (made) made.castShadow = false;
+  const C = CART;
+  const [cx, , cz] = C.at;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.36), new THREE.MeshStandardMaterial({ map: canvasTex(336, 216, cartFace), roughness: 0.6 }));
   face.name = 'hn-engine-cart-face';
   face.position.set(cx, C.wheel + 0.11 + C.high / 2, cz + C.long / 2 - 0.095);
@@ -824,7 +834,6 @@ function equipment(g, mats) {
     sign.rotation.set(-PI / 2, 0, a);
     kit.add(sign);
   }
-  return { kit, arm };
 }
 
 // Soft blobs, drawn as points in one call: `n` of them `size` across (about that in metres at the
@@ -930,17 +939,145 @@ function throws(g, gimbal) {
   return own;
 }
 
-export function build(g, m) {
+// How the engine end's material names in the hull's model are painted (hull.js build takes them):
+// the base plate and the bell's inside in the materials burn lights, the rest as today's.
+let painted = null;
+export function paints(m) {
+  if (painted?.m === m) return painted.made;
   const mats = statics(m);
-  const { gimbal, inside, base } = engineEnd(g, mats);
-  const own = throws(g, gimbal);
-  own.gimbal = gimbal;
-  own.inside = inside;
-  own.base = base;
-  own.injector = piece(gimbal, new THREE.CircleGeometry(BELL.r[0], 14).rotateX(PI / 2), glowing(textures().hot, '#FFD8A0'), 'injector-glow', 0, 0.025, 0);
-  const { kit, arm } = equipment(g, mats);
-  own.ground = kit;
-  own.arm = arm;
+  const tex = textures();
+  const baseMap = tex.base.clone();
+  baseMap.repeat.set(1 / 4.1, 1 / 4.1);
+  baseMap.offset.set(0.5, 0.5);
+  baseMap.needsUpdate = true;
+  const made = {
+    heat: mats.bellOut, injector: mats.injector, nozzle: mats.nozzle, blast: mats.blast, hazard: mats.hazard,
+    yellow: mats.cart, steel: mats.steel, hose: mats.hose, tyre: mats.tyre, plinth: mats.plinth,
+    base: new THREE.MeshStandardMaterial({ map: baseMap, roughness: 0.45, metalness: 0.55, emissive: '#FF8A3C', emissiveMap: baseMap, emissiveIntensity: 0 }),
+    bell_in: new THREE.MeshStandardMaterial({ map: tex.bellIn, emissive: '#FF9A50', emissiveMap: tex.bellGlow, emissiveIntensity: 0, roughness: 0.7, metalness: 0.3 }),
+  };
+  painted = { m, made };
+  return made;
+}
+
+// The engine end's pictures laid on the model's meshes as today's lathes and facets lay them: each
+// mesh drawn in `material` under the model gets the uv `place` gives each corner from its point
+// and normal in the ship's metres, [u, v]; a u that goes round (u 0 to 1 by bearing) is carried on
+// past 1 across the triangles that straddle the turn, and a corner on the axis takes its others'.
+const ROUND = new Set();  // pictures already set to repeat round
+function laid(model, material, place, round = false) {
+  model.root.updateMatrixWorld(true);
+  const toShip = new THREE.Matrix4();
+  const turn = new THREE.Matrix3();
+  const meshes = [];
+  model.root.traverse((child) => { if (child.isMesh && child.material === material) meshes.push(child); });
+  if (round && material.map && !ROUND.has(material.map)) {
+    ROUND.add(material.map);
+    material.map.wrapS = THREE.RepeatWrapping;
+    material.map.needsUpdate = true;
+  }
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (const child of meshes) {
+    toShip.copy(model.root.matrixWorld).invert().multiply(child.matrixWorld);
+    turn.getNormalMatrix(toShip);
+    const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+    const p = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const uv = new Float32Array(p.count * 2);
+    const axial = new Uint8Array(p.count);
+    for (let k = 0; k < p.count; k += 1) {
+      v.fromBufferAttribute(p, k).applyMatrix4(toShip);
+      n.set(0, 1, 0);
+      if (normal) n.fromBufferAttribute(normal, k).applyMatrix3(turn).normalize();
+      const [a, b] = place(v, n);
+      uv[k * 2] = a;
+      uv[k * 2 + 1] = b;
+      axial[k] = Math.hypot(v.x, v.z) < 1e-4 ? 1 : 0;
+    }
+    if (round) {
+      for (let t = 0; t + 2 < p.count; t += 3) {
+        const ks = [t, t + 1, t + 2];
+        const off = ks.filter((k) => !axial[k]);
+        if (!off.length) continue;
+        const lo = Math.min(...off.map((k) => uv[k * 2]));
+        for (const k of off) if (uv[k * 2] - lo > 0.5) uv[k * 2] -= 1;
+        const mean = off.reduce((s, k) => s + uv[k * 2], 0) / off.length;
+        for (const k of ks) if (axial[k]) uv[k * 2] = mean;
+      }
+    }
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    child.geometry = geometry;
+  }
+}
+
+// The three pictures the model's engine end and berth wear (aft.py says where each lies): the
+// bell's outside from its exit (v 0) to the collar over the throat (v 1), round by bearing; the
+// blast plate round by bearing, its bevelled rim in the lower half of the picture and its top from
+// the rim to the middle in the upper; each chock's slope and back across its width and up, its
+// sides along it and up.
+const AROUND = (v) => Math.atan2(v.x, v.z) / TAU + 0.5;
+const PLATE = { top: 1.7, rim: 1.76 };                      // the blast plate's flat top and its bevelled edge, radius
+const CHOCKS = { r: [4.87, 5.11], wide: 0.5, high: 0.15 };  // a chock's slope, from aft.py
+function relay(model, p) {
+  const [yExit, yTop] = [BELL.exit, BELL.throat + 0.05];
+  laid(model, p.heat, (v) => [AROUND(v), clamp((v.y - yExit) / (yTop - yExit))], true);
+  laid(model, p.blast, (v) => {
+    const r = Math.hypot(v.x, v.z);
+    const k = r > PLATE.top ? 0.5 * clamp((PLATE.rim - r) / (PLATE.rim - PLATE.top)) : 0.5 + 0.5 * (1 - r / PLATE.top);
+    return [AROUND(v), k];
+  }, true);
+  laid(model, p.hazard, (v, n) => {
+    const a = FINS.bearings.reduce((best, b) => (Math.cos(Math.atan2(v.x, v.z) - b) > Math.cos(Math.atan2(v.x, v.z) - best) ? b : best));
+    const out = [Math.sin(a), Math.cos(a)];
+    const r = v.x * out[0] + v.z * out[1];
+    const s = v.x * out[1] - v.z * out[0];
+    const along = (r - CHOCKS.r[0]) / (CHOCKS.r[1] - CHOCKS.r[0]);
+    const across = s / CHOCKS.wide + 0.5;
+    const up = v.y / CHOCKS.high;
+    if (Math.abs(n.x * out[1] - n.z * out[0]) > 0.7) return [along, up];
+    if (n.y < 0.3 && n.x * out[0] + n.z * out[1] > 0.7) return [across, up];
+    return [across, along];
+  });
+}
+
+// The first mesh under `node` drawn in `material`.
+function paintedIn(node, material) {
+  let found = null;
+  node.traverse((child) => { if (!found && child.isMesh && child.material === material) found = child; });
+  return found;
+}
+
+export function build(g, m) {
+  const model = g.userData.model;
+  const own = {};
+  if (model) {
+    // The engine end and the ground equipment are the model's: the bell's node is the gimbal, the
+    // ground node goes in a ground() group straight in g, so it stays on the berth.
+    const p = paints(m);
+    own.gimbal = model.nodes.bell;
+    own.inside = paintedIn(model.nodes.bell, p.bell_in);
+    own.base = paintedIn(model.nodes.engine, p.base);
+    Object.assign(own, throws(g, own.gimbal));
+    const kit = ground(g);
+    kit.name = 'hn-engine-ground';
+    kit.add(model.nodes.ground);
+    markings(kit, statics(m));
+    relay(model, p);
+    own.ground = kit;
+    own.arm = model.nodes.arm;
+  } else {
+    const mats = statics(m);
+    const { gimbal, inside, base } = engineEnd(g, mats);
+    Object.assign(own, throws(g, gimbal));
+    own.gimbal = gimbal;
+    own.inside = inside;
+    own.base = base;
+    const { kit, arm } = equipment(g, statics(m));
+    own.ground = kit;
+    own.arm = arm;
+  }
+  own.injector = piece(own.gimbal, new THREE.CircleGeometry(BELL.r[0], 14).rotateX(PI / 2), glowing(textures().hot, '#FFD8A0'), 'injector-glow', 0, 0.025, 0);
   own.phase = 'docked';                                              // the phase burn last saw, and when the ship was last berthed
   own.home = -Infinity;
   return own;
