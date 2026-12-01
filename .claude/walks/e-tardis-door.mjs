@@ -18,7 +18,7 @@ import { rep, walkTo, route, until, key, polar, legs, board, face, aim } from '.
 const PLAN = await import(pathToFileURL(path.join(process.env.LANE, 'world', 'ships', 'tardis', 'plan.js')).href);
 const P = (x, z, y = 0) => [x, y, z];
 const { CLIMB, LANDING, HEAD, FOOT, DOORS_Z, WALL, PIT, STAIR, WELL, STRUTS, STEPS, SEAT } = PLAN;
-const DOOR_X = PLAN.DOOR_X;                         // the middle of the right-hand door's opening, in the box's metres
+const DOOR_X = PLAN.THRESHOLD.ship[0] + PLAN.THRESHOLD.half / 2;   // the middle of the right-hand door's opening, half of the doorway (both doors) to the right, in the box's metres
 const INSIDE_X = PLAN.THRESHOLD.room[0];            // the same in the room's metres
 const R = (CLIMB.r0 + CLIMB.r1) / 2;                // the middle of the ladder's landing, the stair and the gallery
 const LADDER = PLAN.LADDER.a;                       // the ladder's bearing
