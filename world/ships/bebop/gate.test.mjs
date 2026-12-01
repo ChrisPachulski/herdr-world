@@ -10,8 +10,20 @@ const jump = await import('./gate.js');
 const { default: bebop } = await import('../bebop.js');
 const { build, burn, driveLevel } = await import('./hull.js');
 await import('../../bays.js');
-const { systemOf, seedOf } = await import('../../systems.js');
-const { stanceOf } = await import('../index.js');
+const { systemOf, seedOf, paintWorld } = await import('../../systems.js');
+const { stanceOf, setGear, hideGround } = await import('../index.js');
+const { buildStation } = await import('../../station.js');
+const { MOUTH, CZ, HALL, NEAR, HIGH } = await import('../../bowl.js');
+// The world's kit, as voyage.js hands it to a flight effect.
+const kit = {
+  buildStation,
+  hall: { mouth: { half: MOUTH.half, low: MOUTH.low, high: MOUTH.high }, z: CZ - HALL, near: NEAR, half: HALL, high: HIGH },
+  paintWorld,
+  fly(craft) {
+    setGear(craft, 1);
+    hideGround(craft);
+  },
+};
 
 const BUDGET = 12000 * 2;
 const triangles = (scene) => {
@@ -46,7 +58,7 @@ const camera = () => new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 100);
 test('each way has its own film and its own length', () => {
   assert.ok(jump.SECONDS.out > 10 && jump.SECONDS.home > 10);
   const out = jump.create({ outbound: true });
-  const home = jump.create({ outbound: false });
+  const home = jump.create({ outbound: false, home: kit });
   assert.equal(out.seconds, jump.SECONDS.out);
   assert.equal(home.seconds, jump.SECONDS.home);
   for (const p of [0.02, 0.9, 1]) assert.notEqual(read(out, p, true), read(home, p, false), `p ${p}`);
@@ -86,8 +98,7 @@ test('going out the planet shows only after the exit gate, and grows', () => {
 });
 
 test('coming home the station, its mouth and the gas giant show only after the exit gate, and grow', async () => {
-  const effect = jump.create({ outbound: false });
-  await effect.ready;
+  const effect = jump.create({ outbound: false, home: kit });
   const mouth = mouthOf(effect);
   const station = mouth.parent;
   const giant = giantOf(effect);
@@ -120,8 +131,7 @@ test('observe is false going out and before its stretch, true in it, and takes t
   for (const p of [0, 0.5, 0.9, 1]) assert.equal(out.observe(p, camera()), false);
   assert.equal(out.arrival, null);
   out.dispose();
-  const home = jump.create({ outbound: false });
-  await home.ready;
+  const home = jump.create({ outbound: false, home: kit });
   for (const p of [0, 0.5, 0.79]) assert.equal(home.observe(p, camera()), false);
   assert.equal(home.arrival, null, 'nothing is built before the stretch');
   const eye = camera();
@@ -161,8 +171,8 @@ test('the arrival burn runs from the jump\'s full burn down to orbit\'s steady o
 
 test('the same p draws the same picture each way', () => {
   for (const way of [true, false]) {
-    const a = jump.create({ outbound: way });
-    const b = jump.create({ outbound: way });
+    const a = jump.create({ outbound: way, home: kit });
+    const b = jump.create({ outbound: way, home: kit });
     for (const p of [0.95, 0.05, 0.5, 0.7, 1, 0.3]) assert.equal(read(a, p, way), read(b, p, way));
     a.dispose();
     b.dispose();
@@ -170,8 +180,7 @@ test('the same p draws the same picture each way', () => {
 });
 
 test('dispose frees what observe built', async () => {
-  const home = jump.create({ outbound: false });
-  await home.ready;
+  const home = jump.create({ outbound: false, home: kit });
   home.observe(0.95, camera());
   const freed = new Set();
   const made = new Set();
@@ -206,8 +215,7 @@ const drawn = (scene) => {
 
 test('through the glass the gate scene draws within its triangle budget at every moment, both ways', async () => {
   for (const way of [true, false]) {
-    const effect = jump.create({ outbound: way });
-    await effect.ready;
+    const effect = jump.create({ outbound: way, home: kit });
     let most = 0;
     for (let p = 0; p <= 1; p += 0.01) {
       effect.frame(p, null, way);
@@ -224,8 +232,7 @@ test('through the glass the gate scene draws within its triangle budget at every
 });
 
 test('coming home the real station stands round the hangar mouth, and shows', async () => {
-  const home = jump.create({ outbound: false });
-  await home.ready;
+  const home = jump.create({ outbound: false, home: kit });
   home.frame(0.95, null, false);
   const station = home.scene.getObjectByName('station');
   assert.ok(station, 'station.js built into the film');
@@ -243,8 +250,7 @@ test('coming home the real station stands round the hangar mouth, and shows', as
 });
 
 test('the observed hull flies as the engine flies her: gear up, nothing of the berth, masts down, rail up', async () => {
-  const home = jump.create({ outbound: false });
-  await home.ready;
+  const home = jump.create({ outbound: false, home: kit });
   home.observe(0.9, camera());
   const craft = home.arrival;
   const { gear, ground } = stanceOf(craft);
@@ -266,8 +272,7 @@ test('the planet takes its look from the system, and the star its light', async 
   const base = planetOf(plain).material.uniforms;
   for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
     const system = systemOf(seedOf(seed));
-    const effect = jump.create({ outbound: true, system });
-    await effect.ready;
+    const effect = jump.create({ outbound: true, system, home: kit });
     const u = planetOf(effect).material.uniforms;
     const solid = !['banded', 'storm', 'haze'].includes(system.planet.kind);
     assert.equal(u.mapped.value, solid ? 1 : 0, system.planet.kind);
@@ -276,11 +281,28 @@ test('the planet takes its look from the system, and the star its light', async 
     const top = Math.max(sun.r, sun.g, sun.b);
     assert.ok(Math.abs(u.light.value.r - sun.r / top) < 1e-6 && Math.abs(u.light.value.b - sun.b / top) < 1e-6);
     // The way home, the same world falls away.
-    const back = jump.create({ outbound: false, system });
+    const back = jump.create({ outbound: false, system, home: kit });
     assert.ok(planetOf(back).material.uniforms.low.value.equals(u.low.value));
     effect.dispose();
     back.dispose();
   }
   assert.equal(base.mapped.value, 0);
   plain.dispose();
+});
+
+test('a bare create() draws both ways with no station and no throw: a blue planet, the mouth glow alone', () => {
+  for (const way of [true, false]) {
+    const effect = jump.create({ outbound: way });
+    for (let p = 0; p <= 1; p += 0.05) effect.frame(p, null, way);
+    assert.equal(effect.scene.getObjectByName('station'), undefined);
+    assert.equal(planetOf(effect).material.uniforms.mapped.value, 0);
+    if (!way) {
+      effect.frame(0.95, null, false);
+      const mouth = mouthOf(effect);
+      assert.ok(mouth && mouth.parent.visible && mouth.material.opacity > 0.5);
+      assert.equal(effect.observe(0.9, camera()), true);
+      for (const item of stanceOf(effect.arrival).ground) assert.equal(item.object.visible, false);
+    }
+    effect.dispose();
+  }
 });
