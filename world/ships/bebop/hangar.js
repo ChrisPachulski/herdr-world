@@ -2045,8 +2045,8 @@ export function build({ zones }) {
 
   // The bank lights the parked fighter. A lower lamp reaches the tug and the
   // catwalk rail, while the blue work lights carry through the open gate.
-  lamp(zone, [-4.18, 5.75, -6.68], '#FFEFDC', { power: 43, reach: 13, decay: 1.45 });
-  lamp(zone, [1.05, 4.6, -5.85], '#CFDEFF', { power: 21, reach: 13, decay: 1.55 });
+  lamp(zone, [SF.at[0] - 0.88, 5.75, SF.at[1] + 0.92], '#FFEFDC', { power: 43, reach: 13, decay: 1.45 });
+  lamp(zone, [HH.at[0] - 1.85, 4.6, HH.at[1] + 2.7], '#CFDEFF', { power: 21, reach: 13, decay: 1.55 });
   lamp(zone, [-3.05, 3.35, -1.7], '#C4D9FF', { power: 17, reach: 11, decay: 1.55 });
   const fills = { hangar: fill(zone, 0.79, '#B7B8AE', '#77715D'), airlock: fill(lock, 0.86, '#D5D9EE', '#9A858C') };
 
