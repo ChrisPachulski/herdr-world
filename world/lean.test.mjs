@@ -30,7 +30,7 @@ test('drawing lean is the default, and ?lean=0 is the only way out of it', () =>
   assert.equal(LEAN, true);
 });
 
-test("leanStation draws the station's frame in a handful of meshes, the wheel and the shuttles as they were", () => {
+test("leanStation draws the station's frame and its wheel in one mesh per paint, and the shuttles instanced", () => {
   const scene = new THREE.Scene();
   const { group } = buildStation(scene, { lean: true });
   const { group: plain } = buildStation(new THREE.Scene(), { lean: false });
@@ -44,12 +44,12 @@ test("leanStation draws the station's frame in a handful of meshes, the wheel an
     });
     return { meshes, tris };
   };
-  const wheel = group.children.find((o) => o.userData.keep && o.isGroup && !o.name);
-  const shuttles = group.children.filter((o) => o.name.startsWith('shuttle'));
-  assert.ok(wheel && shuttles.length === 5);
+  const wheel = group.getObjectByName('wheel');
+  const shuttles = group.children.filter((o) => o.name.startsWith('shuttle '));
+  assert.ok(wheel && wheel.userData.keep && shuttles.length === 5);
   const after = count(group);
   const before = count(plain);
-  assert.ok(after.meshes * 4 < before.meshes, `the frame is merged (${before.meshes} meshes, now ${after.meshes})`);
+  assert.ok(after.meshes * 1.5 < before.meshes, `the frame is merged (${before.meshes} meshes, now ${after.meshes})`);
   assert.equal(after.tris, before.tris, 'the same triangles');
   // And where they were: the fixed frame has the same area in all, within the same bounds (the
   // merge keeps places to a float's worth, far out as the station is).
@@ -75,9 +75,16 @@ test("leanStation draws the station's frame in a handful of meshes, the wheel an
   const now = measure(group);
   assert.ok(Math.abs(now.area - was.area) < was.area * 1e-5, `the same area drawn (${was.area} m2, now ${now.area})`);
   assert.ok(now.box.min.distanceTo(was.box.min) < 0.01 && now.box.max.distanceTo(was.box.max) < 0.01, 'within the same bounds');
-  for (const s of shuttles) assert.equal(s.children.filter((o) => o.isMesh).length, 4);
-  const turning = (root) => count(root.children.find((o) => o.userData.keep && o.isGroup && !o.name));
-  assert.deepEqual(turning(group), turning(plain), 'the wheel keeps its own meshes, to turn');
+  const paints = (root) => new Set(root.children.filter((o) => o.isMesh).map((o) => o.material)).size;
+  const frame = group.children.filter((o) => o.isMesh);
+  assert.equal(frame.length, paints(group), 'the fixed frame: one mesh per paint');
+  assert.ok(frame.every((o) => o.geometry.attributes.color), "the merged frame keeps Blender's baked shade");
+  const turning = (root) => count(root.getObjectByName('wheel'));
+  assert.equal(turning(group).tris, turning(plain).tris, 'the wheel keeps its triangles');
+  assert.equal(turning(group).meshes, paints(wheel), 'the wheel: one mesh per paint, turning on its own');
+  const fleet = group.getObjectByName('shuttles');
+  assert.ok(fleet.children.length && fleet.children.every((o) => o.isInstancedMesh && o.count === 5), 'the five shuttles share one model, instanced');
+  for (const s of shuttles) assert.equal(s.children.filter((o) => o.isMesh).length, 0);
 });
 
 // A camera at the origin looking down -z, 1280 by 800, and a glass ball off to the right.

@@ -121,9 +121,9 @@ def build(stand):
     def riser_skip(r):
         return lambda a: any(near(a, b, 2.0 / r) for b in risers)
 
-    # The lowest module: a flared plinth on the roof, four decks of windows, a shoulder up to
-    # the middle module with tanks on it.
-    bands1 = [50.0, 53.5, 57.0, 60.5]
+    # The lowest module: a flared plinth on the roof, three decks of windows between two plated
+    # belts, a shoulder up to the middle module with tanks on it.
+    bands1 = [50.5, 54.0, 61.0]
     p1 = hull(r1, l1y0, l1y1, bands1,
               [(0, l1y0), (r1 + 1.6, l1y0), (r1 + 1.6, l1y0 + 0.8), (r1 + 0.6, l1y0 + 1.8), (r1, l1y0 + 2.6)],
               [(r1, 63.2), (r1 - 0.6, l1y1), (0, l1y1)])
@@ -170,6 +170,8 @@ def build(stand):
             add('hull_light' if light else 'hull_dark',
                 kit.shell(kit.on_cylinder(r), u0, u1, v0, v1, depth=0.35 if light else 0.2, sink=0.3, chamfer=0.15, nu=2, nv=1))
     belt(r3, 110.0, 118.0, 14, 0.05)
+    belt(r1, 45.6, 48.4, 16, 0.02)
+    belt(r1, 56.0, 59.0, 16, 0.2)
 
     # Girdling collars where the decks change.
     for r, y in ((r1, 63.4), (r2, 80.8), (r2, 91.2), (r3, 95.6), (r3, 118.9)):
