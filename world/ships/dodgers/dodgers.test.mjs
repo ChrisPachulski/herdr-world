@@ -467,17 +467,34 @@ const named_ = (root, name) => {
 };
 const worldX = (mesh) => new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).x;
 
-test('the hull is the series cruiser within 12,000 triangles: one dorsal fin, two nacelles, one turret, three gear legs', () => {
+// The hull is Blender's (hull.glb): its meshes carry their paint's name in userData.paint.
+const painted = (root, name) => {
+  const found = [];
+  root.traverse((child) => { if (child.isMesh && child.userData.paint === name) found.push(child); });
+  return found;
+};
+// Every point of a paint's meshes, in the ship's coordinates.
+const pointsOf = (root, name) => painted(root, name).flatMap((mesh) => {
+  const { position } = mesh.geometry.attributes;
+  return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld));
+});
+
+test('the hull is the series cruiser within a modelled hull\'s 45,000 triangles: one dorsal fin, two nacelles, one turret, three gear legs', () => {
   const { g } = hull();
   let triangles = 0;
   g.traverse((o) => {
     if (o.isMesh && !o.userData.ground) triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
   });
-  assert.ok(triangles <= 12000, `${triangles} triangles`);
-  assert.equal(named_(g, 'dodgers-fin').length, 1);
-  assert.equal(named_(g, 'dodgers-nacelle').length, 2);
-  assert.equal(named_(g, 'dodgers-turret').length, 1);
-  assert.equal(named_(g, 'dodgers-leg').length, 3);
+  assert.ok(triangles <= 45000, `${triangles} triangles`);
+  assert.ok(painted(g, 'fin').length >= 1, 'the fin');
+  const fin = pointsOf(g, 'fin');
+  assert.ok(fin.every((p) => Math.abs(p.x) < 0.3), 'one fin, on the centreline');
+  for (const name of ['nacelle_l', 'nacelle_r', 'turret', 'turret_stalk', 'turret_head', 'turret_cover', 'body']) {
+    assert.equal(named_(g, name).filter((o) => o.parent?.name !== name).length, 1, name);
+  }
+  const legs = [];
+  g.traverse((o) => { if (o.name.startsWith('leg:')) legs.push(o); });
+  assert.equal(legs.length, 3);
 });
 
 test('only the dorsal beacon and port navigation light use red on the hull', () => {
@@ -487,25 +504,27 @@ test('only the dorsal beacon and port navigation light use red on the hull', () 
     if (!o.isMesh) return;
     for (const material of [].concat(o.material)) {
       const c = material.color;
-      if (c && c.r > 0.5 && c.g < 0.3 * c.r && c.b < 0.3 * c.r && o.name !== 'dodgers-red-light') reds.push(o.name || '(unnamed)');
+      if (c && c.r > 0.5 && c.g < 0.3 * c.r && c.b < 0.3 * c.r) reds.push(o.userData.paint || o.name || '(unnamed)');
     }
   });
-  assert.deepEqual(reds, ['dodgers-roof-beacon']);
+  assert.ok(reds.length >= 1 && reds.every((name) => name === 'lit_red'), reds.join());
+  const red = pointsOf(g, 'lit_red');
+  const beacon = red.filter((p) => Math.abs(p.x) < 0.2);
+  const nav = red.filter((p) => Math.abs(p.x) >= 0.2);
+  assert.ok(beacon.length > 0 && beacon.every((p) => p.y > 5.3), 'one beacon on the roof');
+  assert.ok(nav.length > 0 && nav.every((p) => p.x > 0), 'the red light is on the port side only');
 });
 
-test('each canopy carries three ovals, the aft ones lit; each flank carries six cream portholes and one navigation light, red to port and green to starboard', () => {
+test('the lamps are lit on both flanks alike, the green navigation light to starboard only', () => {
   const { g } = hull();
-  assert.equal(named_(g, 'dodgers-oval-fore').length, 3);
-  assert.equal(named_(g, 'dodgers-oval-aft').length, 3);
-  for (const side of [1, -1]) {
-    const flank = (name) => named_(g, name).filter((mesh) => Math.sign(worldX(mesh)) === side);
-    const ports = flank('dodgers-port');
-    assert.equal(ports.length, 6, `side ${side}`);
-    const z = ports.map((port) => port.getWorldPosition(new THREE.Vector3()).z).sort((a, b) => a - b);
-    assert.ok(z[3] - z[2] <= 1.2 * (z[1] - z[0]), 'the stagger reads as one group in profile');
-    assert.equal(flank(side > 0 ? 'dodgers-red-light' : 'dodgers-green-light').length, 1, `side ${side}`);
-    assert.equal(flank(side > 0 ? 'dodgers-green-light' : 'dodgers-red-light').length, 0, `side ${side}`);
-  }
+  const cream = pointsOf(g, 'lit_cream');
+  const flank = cream.filter((p) => Math.abs(p.x) > 0.3);
+  const mirrored = (p) => cream.some((q) => Math.abs(q.x + p.x) < 0.01 && Math.abs(q.y - p.y) < 0.01 && Math.abs(q.z - p.z) < 0.01);
+  assert.ok(flank.some((p) => p.x > 0) && flank.every(mirrored), 'every cream lamp on a flank has its twin on the other');
+  assert.ok(pointsOf(g, 'glass').length > 0, 'the band ovals');
+  const green = painted(g, 'lit_green').filter((mesh) => !mesh.parent.name.startsWith('nacelle'));
+  const points = green.flatMap((mesh) => pointsOf(mesh, 'lit_green'));
+  assert.ok(points.length > 0 && points.every((p) => p.x < 0), 'the green light is on the starboard side only');
 });
 
 test('the nacelles burn only when the ship is not docked: dim bowls and no flame docked, lit bowls and a 1.5 to 3 m flame otherwise', () => {

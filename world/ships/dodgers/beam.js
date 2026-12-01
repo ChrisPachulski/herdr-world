@@ -26,15 +26,19 @@ const TALL = 2.6;                                   // the column's height over 
 ///////////////
 
 // The pad, in the hull's coordinates: a low teal disc with a lit lime ring set in its top, and the
-// column of light standing on it, out until a beam. Returns the parts the beam moves.
-export function pad(g) {
-  const base = new THREE.Group();
+// column of light standing on it, out until a beam. `model` is the pad as Blender models it (the
+// hull's node pad, already in its ground group); with none the disc is drawn here. Returns the
+// parts the beam moves.
+export function pad(g, m, model = null) {
+  const base = model ?? new THREE.Group();
   base.name = 'dodgers-deck-pad';
-  base.position.set(DECK_PAD.at[0], 0, DECK_PAD.at[2]);
-  ground(g).add(base);
-  cyl(base, DECK_PAD.r, DECK_PAD.r + 0.04, DECK_PAD.top, cel(PAL.tealDeep), 0, DECK_PAD.top / 2, 0, 40, false);
-  const face = cyl(base, DECK_PAD.r - 0.14, DECK_PAD.r - 0.14, 0.004, cel(PAL.floor), 0, DECK_PAD.top + 0.002, 0, 40, false);
-  face.name = 'dodgers-deck-pad-face';
+  if (!model) {
+    base.position.set(DECK_PAD.at[0], 0, DECK_PAD.at[2]);
+    ground(g).add(base);
+    cyl(base, DECK_PAD.r, DECK_PAD.r + 0.04, DECK_PAD.top, cel(PAL.tealDeep), 0, DECK_PAD.top / 2, 0, 40, false);
+    const face = cyl(base, DECK_PAD.r - 0.14, DECK_PAD.r - 0.14, 0.004, cel(PAL.floor), 0, DECK_PAD.top + 0.002, 0, 40, false);
+    face.name = 'dodgers-deck-pad-face';
+  }
   const halo = new THREE.Mesh(new THREE.RingGeometry(DECK_PAD.r - 0.14, DECK_PAD.r - 0.05, 40).rotateX(-Math.PI / 2), lit(PAL.lime, { opacity: 0.55 }));
   halo.position.y = DECK_PAD.top + 0.006;
   base.add(halo);
