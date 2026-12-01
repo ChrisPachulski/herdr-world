@@ -233,7 +233,7 @@ export const COUCH = { eye: [-1.6, LOUNGE + 0.95, -36.9], look: [1.6, LOUNGE + 0
 
 // Spike's cockpit in the Swordfish II: its floor (a seat of its own, never walked to), the eye in the
 // round pod, looking forward out of the gate, and where the owner stands up beside it in the aisle.
-export const SWORDFISH_SEAT = { floor: 1.6, eye: [-3.3, 2.75, -5.2], look: [-3.3, 2.55, 16.0], stand: [-0.9, HANGAR, -5.2] };
+export const SWORDFISH_SEAT = { floor: 1.6, eye: [-3.15, 2.75, -5.65], look: [-3.15, 2.55, 16.0], stand: [-0.75, HANGAR, -5.65] };
 
 // A seat's blocks: its back, its cushion and its arms round a gap where the seated eye is, so the eye
 // is over the floor though the feet cannot walk into the seat. `at` is [x, z] of the eye; `facing`
@@ -305,12 +305,24 @@ const NEW = {
   under: { x: [-3.1, 3.1], z: [0, -6.0], low: BRIDGE - 0.15 },                                  // the bridge's underside over the forward end
   gate: { half: GATE.half * GROW, high: (GATE.high - GATE.low) * GROW },                        // the gate from inside
   gateBox: [-3.7, 1.3, -0.15],                                                                   // the gate's grey control box on the face wall, starboard of the gate
-  swordfish: { at: [-3.3, -7.6], half: [2.0, 5.85], facing: Math.PI, nose: -1.75 },              // Spike's Swordfish II, nose to the gate, wings folded up over it
-  hammerhead: { at: [2.9, -8.55], half: [2.0, 4.6], facing: Math.PI, nose: -3.95 },              // Jet's Hammerhead, nose to the gate, beside the catwalk
-  harpoon: [2.9, 2.2, -5.15],                                                                    // the root of its claw arm, folded along its flank at rest
-  redtail: { at: [-3.3, -16.7], half: [1.4, 2.4], facing: Math.PI },                             // Faye's Redtail, behind the Swordfish
-  bank: { at: [-3.75, 6.04, -7.48], ranks: [5, 5, 4], pitch: 0.62 },                                // the overhead bank of 14 round lamps, aft of the bridge housing
-  hangarLamps: [[-1.4, 6.9, -7.4], [-1.4, 6.9, -10.0], [-6.0, 3.6, -12.4]],                     // two under the bank, the hanging lamp in the ladder corner; a fourth is free
+  // Each craft's `parts` are what is drawn of it under head height, as x and z spans about its `at`:
+  // its blocks are these, SPARE wider. The Swordfish's part marked `seat` holds Spike's cockpit.
+  swordfish: { at: [-3.15, -8.05], facing: Math.PI, parts: [                                    // Spike's Swordfish II, nose to the gate, wings folded up over it
+    { x: [-0.44, 0.44], z: [3.52, 5.85] },                                                       // the red nose
+    { x: [-1.31, 1.31], z: [-0.49, 3.53], seat: true },                                          // the pod, the folded wings' roots and the gear
+    { x: [-0.70, 0.70], z: [-1.03, -0.49] },                                                     // the engine block
+  ] },
+  hammerhead: { at: [2.9, -7.75], facing: Math.PI, parts: [                                     // Jet's Hammerhead, nose to the gate, beside the catwalk
+    { x: [-0.91, 0.91], z: [3.05, 4.51] },                                                       // the amber bubble and its collar
+    { x: [-1.94, 1.94], z: [-3.54, 3.06] },                                                      // the hull, the pods and the claw arm
+    { x: [-0.67, 0.67], z: [-4.07, -3.53] },                                                     // the tail
+  ] },
+  harpoon: [2.9, 2.2, -4.35],                                                                    // the root of its claw arm, folded along its flank at rest
+  redtail: { at: [-3.0, -15.95], facing: Math.PI, parts: [                                      // Faye's Redtail, behind the Swordfish
+    { x: [-1.30, 1.30], z: [-2.21, 2.31] },                                                      // the body and its wings
+  ] },
+  bank: { at: [-3.6, 6.04, -7.93], ranks: [5, 5, 4], pitch: 0.62 },                                // the overhead bank of 14 round lamps over the Swordfish, aft of the bridge housing
+  hangarLamps: [[-1.25, 6.9, -7.85], [-1.25, 6.9, -10.45], [-6.0, 3.6, -12.4]],                 // two under the bank, the hanging lamp in the ladder corner; a fourth is free
   bench: { at: [-6.4, -3.6], half: [0.3, 1.0], top: 0.85, ein: [-6.4, 0.85, -3.9] },            // the grey workbench on the starboard wall, Ein lying on it
   drums: { at: [-6.35, -1.6], r: 0.36 },                                                          // the rusty drum forward of it
   ladder: { at: [-6.95, -12.4], top: 5.2 },                                                       // the steel ladder up the curved starboard wall to a hatch
@@ -388,6 +400,8 @@ const rect = (at, half) => ({ kind: 'rect', at, half });
 const hold = (at, half) => rect(at, half.map((h) => h + SPARE));
 // A block round a thing drawn from x0 to x1 and z0 to z1.
 const spans = ({ x, z }) => hold([(x[0] + x[1]) / 2, (z[0] + z[1]) / 2], [Math.abs(x[1] - x[0]) / 2, Math.abs(z[0] - z[1]) / 2]);
+// A craft's parts in the room: each drawn x and z span moved to where the craft stands.
+export const craftParts = ({ at: [ax, az], parts }) => parts.map(({ x, z, seat }) => ({ x: x.map((v) => ax + v), z: z.map((v) => az + v), seat: !!seat }));
 
 // A block from x0 to x1 and z0 to z1 with a hole `g` either side of a seated eye at [ex, ez] in it,
 // as four blocks round the hole: the eye is over the floor though the feet cannot reach it.
@@ -467,9 +481,9 @@ export const AREAS = {
         { ...rect([SWORDFISH_SEAT.eye[0], SWORDFISH_SEAT.eye[2]], [0.3, 0.3]), y: SWORDFISH_SEAT.floor },
       ],
       blocks: [
-        ...pierced(SF.at[0] - SF.half[0], SF.at[0] + SF.half[0], SF.at[1] - SF.half[1], SF.at[1] + SF.half[1], [SWORDFISH_SEAT.eye[0], SWORDFISH_SEAT.eye[2]]),
-        hold(NEW.hammerhead.at, NEW.hammerhead.half),
-        hold(NEW.redtail.at, NEW.redtail.half),
+        ...craftParts(SF).flatMap((p) => (p.seat ? pierced(p.x[0], p.x[1], p.z[0], p.z[1], [SWORDFISH_SEAT.eye[0], SWORDFISH_SEAT.eye[2]]) : [spans(p)])),
+        ...craftParts(NEW.hammerhead).map(spans),
+        ...craftParts(NEW.redtail).map(spans),
         hold(NEW.bench.at, NEW.bench.half),
         { at: NEW.drums.at, r: NEW.drums.r + SPARE },
         hold(NEW.crate.at, NEW.crate.half),

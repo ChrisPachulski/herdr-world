@@ -161,12 +161,15 @@ export default async ({ page, wait, shot, press, point }) => {
   await go('onto the hangar floor', [[0, 0, -1.2]], 'hangar');
 
   // The gate control on the face wall: shut the gate and roll it up again.
-  await go('to the gate control', [[-1.2, 0, -1.0], [-2.3, 0, -1.0]], 'hangar');
+  // Worked from 3.45 m off the sill's middle, so that with a stride's overshoot or a tol short the
+  // feet stand past the 2.8 m within which facing the doors asks them open again (cabin.js NEAR_DOORS).
+  await go('to the gate control', [[-1.2, 0, -1.0], [-3.3, 0, -1.0]], 'hangar');
   // The gate rolls up at the owner's first step toward it, and its control shuts a gate that is
   // over half up and opens one that is under: it is let finish rolling up before it is worked.
   await until(page, (r) => r.ajar > 0.95, 10000);
   await work('hangar-gate', 'bebop-gate-box', 'hangar', 2200);
-  const shut = await rep(page);
+  // The control opens a gate under half up and shuts one over: it is let roll down past half first.
+  const shut = await until(page, (r) => r.ajar < 0.5, 10000);
   await press('hangar-gate');
   const reopened = await until(page, (r) => r.ajar > 0.95, 10000);
   await leg(`the gate shut (${(+shut.ajar).toFixed(2)}) and up again (${(+reopened.ajar).toFixed(2)})`, { ok: shut.ajar < 0.5 && reopened.ajar > 0.95 });
@@ -181,7 +184,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await work('hangar-harpoon', 'bebop-hammerhead-claw', 'hangar', 3000);
 
   // Spike's cockpit in the Swordfish II, and out again beside it.
-  await go('to the Swordfish II\'s boarding step', [[-0.9, 0, -5.2]], 'hangar');
+  await go('to the Swordfish II\'s boarding step', [[-0.75, 0, -5.65]], 'hangar');
   await sit('hangar-swordfish', 'bebop-swordfish-canopy', 'hangar');
   await wait(1200);
   await rise('out of the Swordfish II');
