@@ -9,5 +9,8 @@ export default {
   id: 'tardis2',
   name: 'TARDIS (Blender)',
   version: 'tardis',
+  // Written out here, not only spread from tardis.js: the bridge reads each ship file for `after`
+  // to tell a ship modelled on something from an original (knownShips in bridge/server.mjs).
+  after: 'the TARDIS of the tenth Doctor (Doctor Who)',
   build,
 };
