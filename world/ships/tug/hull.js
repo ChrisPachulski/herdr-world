@@ -1129,7 +1129,7 @@ export function build(g, m) {
   for (const mesh of [...merged, ...legs.flat()]) {
     if (mesh.material.isMeshStandardMaterial && !mesh.material.transparent) mesh.castShadow = mesh.receiveShadow = true;
   }
-  return { beacon, nav, floods, tally };
+  return { beacon, nav, floods, tally, mats };
 }
 
 // Every frame: the beacon on the mast flashes twice every two seconds.
