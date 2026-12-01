@@ -107,6 +107,17 @@ typed in the world goes to that pane or is refused with the reason.
   stiff steps with its hands held before it. Most often they go to a job, beside a docked
   ship or at a bay's bench or thruster, and work there for a while with an arm out and a
   spark at its tip; they go in and out of the bays' doors.
+- Built in Blender (since 2026-11-30, the owner's request; `world/blender`, with the droids' own
+  kit): what stands in a crew bay (the thruster in its cradle under the hoist, the benches, the
+  racks and their crates, the console), the ship podium, the face and great door of the ship
+  stores, the tow's two lifters, the station outside the glass (its tower, spine, habitat wheel,
+  solar wings and docking arms) with its shuttles, and the rocks of every belt. Each is a model
+  with bevelled edges and its own shade baked in, painted by the page; the page keeps what is
+  light or drawn on them (signs, screens, stripes, numbers, glows, beams). The gas giants' cloud
+  tops and the moons' and solid worlds' ground are read from maps of structure baked in Blender
+  (`world/blender/worlds`): each world keeps its own colours and shows its own face of the map,
+  by its seed. The hall's shell (its glass, posts, ribs, rails, ramps and terrace) stays as
+  drawn: sleek and open, as the owner asked on 2026-11-25.
 
 ### Boarding and the rooms aboard
 

@@ -5,14 +5,16 @@
 // machines' wedges move with the fleet, so they are built by dress() whenever fleet.js lays the
 // fleet out again. Nothing in this file depends on live data. fleet.js stands the ships;
 // wall.js draws the fleet wall; tow.js opens the doors and brings ships out through them.
-import { THREE, std, basic, box, cyl, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
+import { THREE, std, basic, box, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
 import { mirrored } from './droids/model.js';
+import { piece, paint, finish, lamp } from './blender/models.js';
 import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
 import { buildStation } from './station.js';
 import { buildChart } from './chart.js';
 import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, rectOf } from './bowl.js';
 import { buildBays, GLASS_TOP } from './bays.js';
+import { hallPaints } from './blender/hall/paints.js';
 
 const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 20 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
 
@@ -486,30 +488,37 @@ function buildSkin(wall) {
   return g;
 }
 
-// The stores' own block out beyond the glass: the door's face, as wide as the doorway and its
-// jambs and as high as the fleet wall once stood over it, and the
-// block's sides and roof round the stores room.
+// The stores' own block out beyond the glass: its face (hall.glb's 'stores', world/blender/hall/
+// stores.py: the portal round the doorway with its hazard bands, lamps and beacons, the
+// buttresses at its corners and the field the system chart hangs on), as wide as the doorway and
+// its jambs and as high as the fleet wall once stood over it; the block's sides and roof round
+// the stores room; and a pocket beside each side for a leaf to slide into.
 function buildStoresBlock(parent) {
   const face = WALL.y + WALL.h / 2 + 5;
   const wide = DOOR.w + 16;
   const back = DOOR.deep + 3;
   const shell = std('#1E242D', { rough: 0.65, metal: 0.45 });
-  box(parent, wide, face - DOOR.h - 1.2, 1.6, shell, 0, (face + DOOR.h + 1.2) / 2, NEAR + 0.4, false);
+  const front = paint(piece('hall', 'stores'), hallPaints(SHINE, 9));
+  front.position.set(0, 0, NEAR);
+  front.traverse((child) => {
+    child.receiveShadow = child.isMesh;
+  });
+  parent.add(front);
+  const pocket = DOOR.w / 2 + 0.4 + DOOR.w / 2 + 0.6 - wide / 2;   // how far an open leaf reaches past the block's side
   for (const side of [-1, 1]) {
-    box(parent, (wide - DOOR.w) / 2 - 2.5, face, 1.6, shell, side * (DOOR.w / 2 + 2.5 + ((wide - DOOR.w) / 2 - 2.5) / 2), face / 2, NEAR + 0.4, false);
+    box(parent, pocket, DOOR.h + 1.6, 2.2, shell, side * (wide / 2 + pocket / 2), (DOOR.h + 1.6) / 2, NEAR + 0.45, false);
     box(parent, 1.2, face, back, shell, side * (wide / 2 - 0.6), face / 2, NEAR + back / 2, false);
     for (let y = 6; y < face - 2; y += 6) box(parent, 0.18, 0.18, back - 2, basic('#7FA6CF', { fog: false }), side * (wide / 2 + 0.05), y, NEAR + back / 2, false);
   }
   box(parent, wide, 1.2, back, shell, 0, face, NEAR + back / 2, false);
   box(parent, wide, face, 1.2, shell, 0, face / 2, NEAR + back, false);
-  box(parent, wide + 0.4, 0.3, 0.3, basic('#BFE0FF', { fog: false }), 0, face + 0.75, NEAR - 0.45, false);
 }
 
 // The stores lane: from the plaza's rim to the doorway, edged in hazard stripes, its name on the
 // floor, and a row of floor lights down its middle.
 function buildLane(scene, streaks) {
   const from = CZ + PLAZA - 3;
-  const to = NEAR - 1;
+  const to = NEAR - 2.3;                            // the doorway's steel threshold (stores.py) starts 2.2 m out
   const length = to - from;
   const map = stripes(Math.round(length / 2.4));
   const edge = new THREE.MeshStandardMaterial({ map, roughness: 0.7, color: '#9A9A9A' });
@@ -525,39 +534,6 @@ function buildLane(scene, streaks) {
   many(scene, new THREE.BoxGeometry(0.35, 0.03, 2.2), basic('#FFD27A', { fog: false }), dots);
   for (let z = from + 20; z < to - 10; z += 28) streaks.add(0, z, '#FFD27A', 16, 0.12, 2);
   floorWords(scene, 'SHIP STORES   ↓   PODIUM', 14, 1.6, HAZARD, 0, 0.04, CZ + PLAZA + 3, 0);
-}
-
-// The ship podium: a polished plaza with rings of light and a dial round its rim, a three-step
-// dais lipped with light, the emitter column with its lens where hologram.js projects the ship,
-// light pucks round the dais's foot, its sign, and a halo hung overhead on cables, lit
-// underneath, with a spotlight and a faint shaft down onto the dais.
-// A step's face round the dais: dark steel panels between ribs, each with a lit slot, so the
-// tiers read as built things in the hall's light rather than flat discs. `n` panels round it.
-function riser(r, h, n = Math.round(r * 5)) {
-  const W = 256;
-  const H = 64;
-  const draw = (g, lit) => {
-    g.fillStyle = lit ? '#000000' : '#1A1F26';
-    g.fillRect(0, 0, W, H);
-    if (!lit) {
-      g.fillStyle = '#20262F';
-      g.fillRect(6, 6, W - 12, H - 12);
-      g.fillStyle = '#0D1015';                     // the ribs between panels
-      g.fillRect(0, 0, 6, H);
-      g.fillRect(W - 6, 0, 6, H);
-      g.fillStyle = 'rgba(170,200,235,0.10)';
-      g.fillRect(6, 6, W - 12, 2);
-    }
-    g.fillStyle = lit ? '#7CCBFF' : '#3A6E96';     // the lit slot
-    g.fillRect(W * 0.18, H * 0.44, W * 0.64, H * 0.12);
-  };
-  const map = canvasTex(W, H, (g) => draw(g, false));
-  const glowMap = canvasTex(W, H, (g) => draw(g, true));
-  for (const m of [map, glowMap]) {
-    m.wrapS = THREE.RepeatWrapping;
-    m.repeat.set(n, 1);
-  }
-  return new THREE.MeshStandardMaterial({ map, emissiveMap: glowMap, emissive: '#FFFFFF', emissiveIntensity: 1.4, roughness: 0.5, metalness: 0.55, envMap: SHINE, envMapIntensity: 0.8 });
 }
 
 // Geometries of positions and normals (and their indices) joined into one.
@@ -578,6 +554,31 @@ function joined(parts) {
   out.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   out.setIndex(index);
   return out;
+}
+
+// The ship podium: a polished plaza with rings of light and a dial round its rim, a three-step
+// dais lit along its treads and risers, the emitter column with its lens where hologram.js
+// projects the ship, its projector heads and their beams, its sign, and a spotlight and a faint
+// shaft down onto the dais from the dome's eye.
+// The dais and its column as Blender models them (hall.glb 'podium'), painted to stand in the
+// plaza: polished plating and bright steel that mirror the hangar (the deck's SHINE), the lit
+// paints in the hall's own blue.
+function podiumModel() {
+  const metal = (color, rough, metalness, mirror) => finish(color, SHINE, { rough, metal: metalness, mirror });
+  const model = paint(piece('hall', 'podium'), {
+    plate: metal('#1E2631', 0.3, 0.6, 1.2),         // the risers' panels: dark and polished, as the plaza floor
+    plate_light: finish('#3A4350', SHINE, { rough: 0.35, metal: 0.55, mirror: 1.2, plain: true }),   // the treads: polished clean, as the plaza floor
+    frame: metal('#2A313C', 0.45, 0.7, 1),          // the column's ribs and fins, the heads' barrels and yokes
+    steel: metal('#AEB3BA', 0.25, 1, 1.3),          // the nosings, bezels, collar and latches
+    dark: finish('#07090C', SHINE, { rough: 0.8, plain: true }),
+    glass: finish('#03050A', SHINE, { rough: 0.05, mirror: 1.6, plain: true }),
+    lamp: lamp(T.line),                             // the risers' step lights and the column's windows
+    trim: lamp(T.holo),                             // the lines in the treads' channels and the collar's ring
+  });
+  model.traverse((child) => {
+    if (child.isMesh) child.receiveShadow = true;
+  });
+  return model;
 }
 
 function buildPodium(scene) {
@@ -602,41 +603,19 @@ function buildPodium(scene) {
   many(g, new THREE.BoxGeometry(0.12, 0.01, 1.6), basic(T.holo, { opacity: 0.8, fog: false }), ticks[0]);
   many(g, new THREE.BoxGeometry(0.12, 0.01, 0.7), basic(T.holo, { opacity: 0.4, fog: false }), ticks[1]);
 
-  // The dais: three steps, each lipped with light, the emitter column on the top one.
-  const step = new THREE.MeshStandardMaterial({ color: '#3A4350', roughness: 0.35, metalness: 0.55, envMap: SHINE, envMapIntensity: 1.2 });
-  for (const [r, top] of [[DAIS, 0.3], [8.2, 0.6], [5.6, 0.9]]) {
-    const tier = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.15, top, 128), [riser(r, top), step, step]);
-    tier.position.y = top / 2;
-    tier.receiveShadow = true;
-    g.add(tier);
-    ring(g, r - 0.12, top + 0.01, T.holo, 0.05, 0.9);
-  }
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.6, EMIT - 0.9, 64), riser(2.4, EMIT - 0.9, 24));
-  column.position.y = 0.9 + (EMIT - 0.9) / 2;
-  g.add(column);
-  const lens = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.05, 64), basic(T.holo, { opacity: 0.95, fog: false }));
-  lens.position.y = EMIT + 0.02;
+  // The dais and its emitter column, modelled in Blender (world/blender/hall/podium.py): three
+  // tiers of polished plating with steel nosings, lit trim set in their channels and lit step
+  // lights in their risers, the column with its collar and lens well, and the projector heads on
+  // the top tier. It shows the hangar in its metal as the plaza floor round it does.
+  g.add(podiumModel());
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.95, 0.05, 64), basic(T.holo, { opacity: 0.95, fog: false }));
+  lens.position.y = EMIT + 0.02;                    // inside the collar's steel rim, over the well
   g.add(lens);
   for (const r of [1.4, 0.7]) ring(g, r, EMIT + 0.06, '#E8F6FF', 0.035, 0.9);
   const pool = new THREE.PointLight(T.holo, 30, 22, 1.6);
   pool.position.set(0, EMIT + 3, 0);
   g.add(pool);
-  // Seams across each step's top, lit faintly, and across the plaza from the dais to the dial.
-  const seams = [];
-  for (const [r0, r1, top, n] of [[8.35, DAIS - 0.25, 0.305, 32], [5.75, 8.05, 0.605, 24], [2.75, 5.45, 0.905, 16]]) {
-    for (let i = 0; i < n; i += 1) {
-      const a = ((i + 0.5) / n) * TAU;
-      const r = (r0 + r1) / 2;
-      seams.push([Math.sin(a) * r, top, Math.cos(a) * r, a, r1 - r0]);
-    }
-  }
-  const seam = basic(T.holo, { opacity: 0.32, fog: false });
-  for (const [x, y, z, a, length] of seams) {
-    const line = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, length), seam);
-    line.position.set(x, y, z);
-    line.rotation.y = a;
-    g.add(line);
-  }
+  // Rays across the plaza from the dais to the dial.
   const rays = [];
   for (let i = 0; i < 48; i += 1) {
     const a = (i / 48) * TAU;
@@ -645,42 +624,45 @@ function buildPodium(scene) {
   many(g, new THREE.BoxGeometry(0.035, 0.005, 9), basic('#5C7EA6', { opacity: 0.45, fog: false }), rays);
   ring(g, 11.4, 0.04, T.holo, 0.035, 0.7);
 
-  // The projector: an emitter ring let into the top step, lit from within, and eight lenses set
-  // flush in it, each throwing a beam up to the ship's underside, so the projection rises out of
-  // light and nothing dark stands between the eye and it. A glass band either side of the ring
-  // glows with it, and a low light from the ring washes the dais's steps.
-  const EMITTER_R = 4.5;                            // the ring's radius, on the top step
+  // The projector: the model's eight heads stand on a dark glass race let into the top step, each
+  // throwing a beam from its lit lens up to the ship's underside, so the projection rises out of
+  // light. The race glows from within, a glass band either side of it glows with it, and a low
+  // light from it washes the dais's steps.
+  const EMITTER_R = 4.5;                            // the race's radius, on the top step (podium.py EMITTER_R)
   const glass = new THREE.Mesh(new THREE.RingGeometry(EMITTER_R - 0.85, EMITTER_R + 0.85, 128), new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   glass.rotation.x = -Math.PI / 2;
   glass.position.y = 0.912;
   g.add(glass);
-  const core = new THREE.Mesh(new THREE.TorusGeometry(EMITTER_R, 0.11, 12, 160), basic('#DDF4FF', { fog: false }));
+  const core = new THREE.Mesh(new THREE.TorusGeometry(EMITTER_R, 0.06, 8, 160), basic('#DDF4FF', { fog: false }));
   core.rotation.x = Math.PI / 2;
-  core.position.y = 0.93;
+  core.position.y = 0.9;                            // lying in the race's glass, under the heads' pedestals
   g.add(core);
   for (const [r, opacity] of [[EMITTER_R - 0.55, 0.75], [EMITTER_R + 0.55, 0.75]]) ring(g, r, 0.92, T.holo, 0.03, opacity);
-  const lensLit = basic('#F4FCFF', { fog: false });
-  const bezel = basic('#8FD6FF', { fog: false });
   const beamMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // Each head's barrel turns about a pivot over the race, tipped toward the middle as podium.py
+  // tips it; its lens face is LENS along that axis.
+  const PIVOT = 0.93;                               // the barrel's pivot height (podium.py cy)
+  const LENS = 0.195;                               // from the pivot to just over the lens's steel bezel
+  const tilt = Math.atan2(EMITTER_R - 1.4, EMIT + 2.6 - 0.95);
   const shafts = [];
+  const faces = [];
   for (let i = 0; i < 8; i += 1) {
     const a = ((i + 0.5) / 8) * TAU;
-    const head = new THREE.Vector3(Math.sin(a) * EMITTER_R, 0.95, Math.cos(a) * EMITTER_R);
+    const out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+    const axis = new THREE.Vector3(0, Math.cos(tilt), 0).addScaledVector(out, -Math.sin(tilt));
+    const head = out.clone().multiplyScalar(EMITTER_R).setY(PIVOT).addScaledVector(axis, LENS);
     const aim = new THREE.Vector3(Math.sin(a) * 1.4, EMIT + 2.6, Math.cos(a) * 1.4);
-    const rim = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), bezel);
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.copy(head).setY(0.94);
-    g.add(rim);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24), lensLit);
-    lens.rotation.x = -Math.PI / 2;
-    lens.position.copy(head).setY(0.946);
-    g.add(lens);
+    const face = new THREE.CircleGeometry(0.2, 16);
+    face.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis));
+    face.translate(...head.toArray());
+    faces.push(face);
     const length = head.distanceTo(aim);
     const shaft = new THREE.CylinderGeometry(0.55, 0.22, length, 16, 1, true);
     shaft.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim.clone().sub(head).normalize()));
     shaft.translate(...head.clone().lerp(aim, 0.5).toArray());
     shafts.push(shaft);
   }
+  g.add(new THREE.Mesh(joined(faces), basic('#F4FCFF', { fog: false })));   // the eight lit lenses, in one draw
   // The eight beams as one mesh: light that writes no depth, which the gallery's glass draws into
   // its reflection itself (mirror.js mirrorHolograms), in one draw.
   const beams = new THREE.Mesh(joined(shafts), beamMat);
@@ -956,53 +938,34 @@ function buildTerrace(plan, wedges) {
   return g;
 }
 
-// The doors to the ship stores, and the stores behind them: two leaves that slide apart
-// into the wall, framed in hazard stripes, with lamps over them that flash while they move.
-// `drive(open)` takes 0 (shut) to 1 (open). Ships no space holds wait in the stores.
+// The doors to the ship stores, and the stores behind them: two leaves (hall.glb's 'door_left'
+// and 'door_right', modelled where they stand shut) that slide apart into the pockets beside the
+// stores' face, the sign on the portal's lintel, and the glows of its two amber beacons, which
+// flash while the leaves move. `drive(open)` takes 0 (shut) to 1 (open). Ships no space holds
+// wait in the stores. `shine` is the deck's reflection map, for the lifters (tow.js).
 function buildDoor(scene) {
-  const z = NEAR + 0.5;
   const { w, h, deep } = DOOR;
-  const framed = (length, upright) => {
-    const map = stripes(Math.max(1, Math.round(length / 3)));
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(upright ? 0.9 : length, upright ? length : 0.9, 0.3), new THREE.MeshStandardMaterial({ map, roughness: 0.7 }));
-    if (upright) mesh.material.map.rotation = Math.PI / 2;
-    return mesh;
-  };
-  for (const sx of [-1, 1]) {
-    const post = framed(h, true);
-    post.position.set(sx * (w / 2 + 0.45), h / 2, z - 0.65);
-    scene.add(post);
-    // The wall either side of the doorway is round; a flat jamb meets it.
-    box(scene, 1.8, h + 1.4, 2.2, std('#2A323D', { rough: 0.6, metal: 0.5 }), sx * (w / 2 + 1.6), (h + 1.4) / 2, z - 0.9, false);
-  }
-  const lintel = framed(w + 1.8, false);
-  lintel.position.set(0, h + 0.45, z - 0.65);
-  scene.add(lintel);
+  const LINTEL = NEAR - 2.25;                       // just proud of the lintel's front (stores.py)
   sign(scene, 15, 2, (g, cw, ch) => {
     g.fillStyle = T.signBg;
     g.fillRect(0, 0, cw, ch);
     g.fillStyle = HAZARD;
     g.fillRect(0, ch - ch * 0.08, cw, ch * 0.08);
     text(g, 'SHIP STORES', cw / 2, ch * 0.72, { font: fitFont(g, 'SHIP STORES', cw * 0.86, Math.round(ch * 0.62), FACE, 700, 10), color: '#EAF2FF', align: 'center', track: '10px' });
-  }, { x: 0, y: h + 2.4, z: z - 1.0, rx: 0, ry: Math.PI, ppm: 40, fog: false });
+  }, { x: 0, y: h + 2.4, z: LINTEL, rx: 0, ry: Math.PI, ppm: 40, fog: false });
 
-  // The leaves: plate steel with ribs, and a band of stripes along the edges that meet.
+  // The leaves, each at the stores' frame; only the slide is the page's.
+  const paints = hallPaints(SHINE, 9);
   const leaves = [-1, 1].map((sx) => {
-    const leaf = new THREE.Group();
-    box(leaf, w / 2 + 0.6, h, 0.7, std('#3A4049', { rough: 0.55, metal: 0.25 }), 0, h / 2, 0);
-    for (let y = 2.5; y < h; y += 3.2) box(leaf, w / 2 + 0.4, 0.35, 0.9, std('#2A2F37'), 0, y, 0, false);
-    const edge = framed(h, true);
-    edge.position.set(-sx * (w / 4 + 0.05), h / 2, -0.45);
-    leaf.add(edge);
-    leaf.userData.shut = sx * (w / 4 + 0.3) - sx * 0.3;
-    leaf.position.set(leaf.userData.shut, 0, z);
+    const leaf = paint(piece('hall', sx < 0 ? 'door_left' : 'door_right'), paints);
+    leaf.position.set(0, 0, NEAR);
+    leaf.traverse((child) => {
+      child.castShadow = child.isMesh;
+    });
     scene.add(leaf);
     return { leaf, sx };
   });
-  const lamps = [-1, 1].map((sx) => {
-    cyl(scene, 0.35, 0.35, 0.5, std(T.dark), sx * (w / 2 + 2.2), h + 1.2, z - 0.5, 10, false);
-    return glow(scene, '#FFB627', 5, sx * (w / 2 + 2.2), h + 1.2, z - 0.9, 0);
-  });
+  const lamps = [-1, 1].map((sx) => glow(scene, '#FFB627', 5, sx * 15.2, h + 1.6, NEAR - 3.1, 0));   // in front of the beacons' lenses
 
   // The stores: a dim room as wide as the doorway, where the spare ships wait.
   const room = new THREE.Group();
@@ -1027,6 +990,7 @@ function buildDoor(scene) {
 
   let open = 0;
   return {
+    shine: SHINE,
     get open() {
       return open;
     },
@@ -1035,7 +999,7 @@ function buildDoor(scene) {
       const before = open;
       open = Math.min(1, Math.max(0, open + Math.sign(target - open) * Math.min(Math.abs(target - open), dt / 2.2)));
       const k = open * open * (3 - 2 * open);
-      for (const { leaf, sx } of leaves) leaf.position.x = leaf.userData.shut + sx * k * (w / 2 + 0.4);
+      for (const { leaf, sx } of leaves) leaf.position.x = sx * k * (w / 2 + 0.4);
       const moving = open !== before;
       for (const lamp of lamps) lamp.material.opacity = moving || (open > 0 && open < 1) ? 0.5 + 0.5 * Math.sin(seconds * 9) : open > 0 ? 0.25 : 0;
       return moving;

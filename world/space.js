@@ -109,7 +109,7 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
     { a: R * 6.3, r: 56, kind: 'ice', hue: 205, seed: 'rime moon', start: 5.0, tilt: 0.02 },
   ].map((moon) => {
     const material = moon.kind
-      ? groundMaterial(shared, { map: canvasTex(1024, 512, (g, w, h) => paintWorld(g, w, h, moon)), air: moon.kind === 'lava' ? '#FFC870' : '#BFE0FF', thick: 0.08, molten: moon.kind === 'lava' ? 0.7 : 0, rough: 0.5, pits: moon.kind === 'ice' ? 0.25 : 0.4, seed: moon.r, moon: true, moons: MOONS })
+      ? groundMaterial(shared, { map: canvasTex(1024, 512, (g, w, h) => paintWorld(g, w, h, moon)), air: moon.kind === 'lava' ? '#FFC870' : '#BFE0FF', thick: 0.08, molten: moon.kind === 'lava' ? 0.7 : 0, rough: 0.5, pits: moon.kind === 'ice' ? 0.25 : 0.4, seed: moon.r, moon: true, moons: MOONS, terrain: moon.kind })
       : rockMaterial(shared, { ...moon, moons: MOONS });
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(moon.r, 64, 32), material);
     mesh.renderOrder = -8;
