@@ -319,6 +319,10 @@ const GROUND_MAP = {
   groundMarks: { value: null },
   groundMapped: { value: 0 },
 };
+// Whether there is a page to load pictures into: not under node, and not under a test's stand-in
+// document, which has a canvas to offer but no image.
+const PAGE = typeof document !== 'undefined' && typeof document.createElementNS === 'function';
+
 function groundMap() {
   if (GROUND_MAP.groundHeight.value) return GROUND_MAP;
   const blank = (rgb) => {
@@ -328,7 +332,7 @@ function groundMap() {
   };
   GROUND_MAP.groundHeight.value = blank([128, 128, 128]);
   GROUND_MAP.groundMarks.value = blank([128, 0, 0]);
-  if (typeof document === 'undefined') return GROUND_MAP;
+  if (!PAGE) return GROUND_MAP;
   let loaded = 0;
   for (const [name, key] of [['ground-height', 'groundHeight'], ['ground-marks', 'groundMarks']]) {
     new THREE.TextureLoader().load(new URL('./blender/' + name + '.webp', import.meta.url).href, (texture) => {
@@ -397,7 +401,7 @@ function gasMap() {
   const blank = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1);
   blank.needsUpdate = true;
   GAS_MAP.gasMap.value = blank;
-  if (typeof document === 'undefined') return GAS_MAP;
+  if (!PAGE) return GAS_MAP;
   new THREE.TextureLoader().load(new URL('./blender/gas.webp', import.meta.url).href, (texture) => {
     texture.colorSpace = THREE.NoColorSpace;  // structure, not colour
     texture.wrapS = THREE.RepeatWrapping;     // a world's face is turned round in longitude
