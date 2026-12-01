@@ -138,7 +138,7 @@ test('a shut door keeps the owner out of the gallery', () => {
 });
 
 test('a droid at work in a bay is walked round, never through', () => {
-  const R = 0.62 + 0.3;                             // a roller's shadow and the owner's half width, as crew.js bodies has it
+  const R = 0.62 + 0.3;                             // an astromech's floor and the owner's half width, as crew.js bodies has it
   for (const bay of B.baysOf(plan)) {
     const droids = B.BAY_WORK.map((spot) => ({ kind: 'circle', at: B.inBay(bay, spot.u, spot.v), r: R, low: -1, high: 3 }));
     const walker = owner(() => true, () => droids);
