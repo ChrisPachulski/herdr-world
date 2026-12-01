@@ -37,6 +37,170 @@ const BOXED = /^\s*│\s?(.*?)\s*│?\s*$/;             // a line inside a box, 
 const LIST = /^\s*(?:[-*•]|\d+[.)])\s/;
 const PROSE = /^ {2}[^\s⎿│├└┌]/;                    // the agent's own words sit two spaces in; a tool's output sits deeper
 
+const EDGE = (line) => BORDER.test(line) && /[─━╌]/.test(line);   // a rule of a box or a table, not a row of empty cells
+const JOINT = /[┬┼┴]/;                              // where a table's columns meet its rules
+const QUOTE = /^\s*▎ ?(.*)$/;
+const PIPED = /^\s*\|.*\|\s*$/;                      // a row of a table written out in bars                       // the bar the agent draws down the left of a quotation
+
+// The terminal's styling, where the bridge sends it. Bold, italic and coloured words are carried
+// through the digest between marks from Unicode's private use area, which no screen prints: the
+// reader works on the plain words and the window draws the marks.
+const MARKS = /[\uE000-\uE005]/g;
+const ESCAPE = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\^_]|\r/g;
+const opens = (ch) => ch === '\uE000' || ch === '\uE002' || ch === '\uE004';
+const closes = (ch) => ch === '\uE001' || ch === '\uE003' || ch === '\uE005';
+const closer = (ch) => String.fromCharCode(ch.charCodeAt(0) + 1);
+export const plainOf = (text) => text.replace(ESCAPE, '');
+export const unmarked = (text) => text.replace(MARKS, '');
+
+// The colour of one of the terminal's 256 numbered inks, as red, green and blue.
+function inkOf(n) {
+  if (n >= 232) return Array(3).fill(8 + (n - 232) * 10);
+  if (n >= 16) return [Math.floor((n - 16) / 36), Math.floor((n - 16) / 6) % 6, (n - 16) % 6].map((step) => (step ? 55 + step * 40 : 0));
+  return [[0, 0, 0], [205, 0, 0], [0, 205, 0], [205, 205, 0], [0, 0, 238], [205, 0, 205], [0, 205, 205], [229, 229, 229], [127, 127, 127], [255, 0, 0], [0, 255, 0], [255, 255, 0], [92, 92, 255], [255, 0, 255], [0, 255, 255], [255, 255, 255]][n] ?? [255, 255, 255];
+}
+
+// A screen read with its styling, line by line: the plain words, the same words with marks
+// round what is bold (E000, E001), italic (E002, E003) or in a colour of its own (E004, E005,
+// which is how Claude Code shows code), and whether the whole line is greyed out, as Claude
+// Code's own notes are. A screen read without styling comes back as it is.
+function styled(text) {
+  const rows = text.split('\n');
+  if (!text.includes('\x1b')) {
+    const lines = rows.map((row) => row.replace(/\r/g, ''));
+    return { lines, fancy: lines, faint: lines.map(() => false) };
+  }
+  const lines = [];
+  const fancy = [];
+  const faint = [];
+  for (const row of rows) {
+    let bold = false;
+    let dim = false;
+    let em = false;
+    let hue = false;
+    let grey = false;
+    let plain = '';
+    let marked = '';
+    let open = [];
+    let inked = 0;
+    let pale = 0;
+    const turn = (want) => {
+      if (want.join('') === open.join('')) return;
+      marked += [...open].reverse().map(closer).join('') + want.join('');
+      open = want;
+    };
+    const piece = (words) => {
+      if (!words) return;
+      const ink = words.replace(/\s/g, '').length;
+      if (ink) turn([bold && '\uE000', em && '\uE002', hue && '\uE004'].filter(Boolean));
+      plain += words;
+      marked += words;
+      inked += ink;
+      if (dim || grey) pale += ink;
+    };
+    const set = (params) => {
+      const codes = params ? params.split(/[;:]/).map(Number) : [0];
+      for (let i = 0; i < codes.length; i += 1) {
+        const code = codes[i];
+        if (code === 0) bold = dim = em = hue = grey = false;
+        else if (code === 1) bold = true;
+        else if (code === 2) dim = true;
+        else if (code === 3) em = true;
+        else if (code === 22) bold = dim = false;
+        else if (code === 23) em = false;
+        else if (code === 39) hue = grey = false;
+        else if (code === 38 || code === 48) {
+          const ink = codes[i + 1] === 2 ? codes.slice(i + 2, i + 5) : codes[i + 1] === 5 ? inkOf(codes[i + 2]) : null;
+          i += codes[i + 1] === 2 ? 4 : codes[i + 1] === 5 ? 2 : 0;
+          if (code === 38 && ink) {
+            const spread = Math.max(...ink) - Math.min(...ink);
+            hue = spread > 24;
+            grey = !hue && Math.max(...ink) < 215;
+          }
+        } else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) {
+          hue = ![30, 37, 90, 97].includes(code);
+          grey = code === 90;
+        }
+      }
+    };
+    let last = 0;
+    for (const hit of row.matchAll(ESCAPE)) {
+      piece(row.slice(last, hit.index));
+      last = hit.index + hit[0].length;
+      const sgr = hit[0].match(/^\x1b\[([0-9;:]*)m$/);
+      if (sgr) set(sgr[1]);
+    }
+    piece(row.slice(last));
+    turn([]);
+    lines.push(plain);
+    fancy.push(marked);
+    faint.push(inked > 0 && pale === inked);
+  }
+  return { lines, fancy, faint };
+}
+
+// A marked line cut after its first n plain characters: what is before the cut, with what was
+// open closed, and what is after it, with the same opened again.
+function cutAt(marked, n) {
+  const open = [];
+  let at = 0;
+  for (let seen = 0; at < marked.length && seen < n; at += 1) {
+    if (opens(marked[at])) open.push(marked[at]);
+    else if (closes(marked[at])) open.pop();
+    else seen += 1;
+  }
+  for (; at < marked.length && closes(marked[at]); at += 1) open.pop();
+  return [marked.slice(0, at) + [...open].reverse().map(closer).join(''), open.join('') + marked.slice(at)];
+}
+
+// A marked line without the spaces at its ends, and without marks left round nothing.
+function tidy(marked) {
+  const bare = (edge) => edge.replace(/\s/g, '');
+  return marked.replace(/^[\s\uE000-\uE005]*/, bare).replace(/[\s\uE000-\uE005]*$/, bare).replace(/([\uE000\uE002\uE004])([\uE001\uE003\uE005])/g, (pair, a, b) => (b === closer(a) ? '' : pair));
+}
+
+// A run of marked words as the pieces to draw: each with whether it is bold, italic or code.
+export function spansOf(marked) {
+  const runs = [];
+  const on = [0, 0, 0];
+  let text = '';
+  const flush = () => {
+    if (text) runs.push({ text, bold: on[0] > 0, em: on[1] > 0, code: on[2] > 0 });
+    text = '';
+  };
+  for (const ch of marked) {
+    const n = ch.charCodeAt(0) - 0xE000;
+    if (n < 0 || n > 5) {
+      text += ch;
+    } else {
+      flush();
+      on[n >> 1] = Math.max(0, on[n >> 1] + (n % 2 ? -1 : 1));
+    }
+  }
+  flush();
+  return runs;
+}
+
+// What the agent said, as the terminal lays it out: paragraphs, quotations (the lines it draws a
+// bar beside) and headings (a line of its own that is bold from end to end). Each has its lines,
+// still marked.
+export function blocksOf(text) {
+  const blocks = [];
+  for (const para of text.split(/\n{2,}/)) {
+    let block = null;
+    for (const line of para.split('\n')) {
+      const kind = line.startsWith('▎') ? 'quote' : 'para';
+      if (!block || block.kind !== kind) blocks.push(block = { kind, lines: [] });
+      block.lines.push(kind === 'quote' ? line.replace(/^▎ ?/, '') : line);
+    }
+  }
+  for (const block of blocks) {
+    const whole = block.kind === 'para' && block.lines.length === 1 && unmarked(block.lines[0]).trim() && !LIST.test(unmarked(block.lines[0]));
+    if (whole && spansOf(block.lines[0]).every((run) => run.bold || !run.text.trim())) block.kind = 'head';
+  }
+  return blocks;
+}
+
 const STATUS = /│.*\bctx\s+\d+%/;                   // the status line: parts divided by bars, one of them the context gauge
 const TAGGED = /^\s*\[[A-Z][A-Z -]*\]\s+\S.*│/;     // a new session's status line: no gauge yet, but it opens with its tag
 const GAUGE = /^(.+?)\s+(\d{1,3})%(\?)?(?:\s+(\S+))?$/;
@@ -87,27 +251,32 @@ function paneWidth(lines) {
 // holds, and what carries on looks like the end of a path or a name, not a plain word.
 function glue(text, prev, next, width) {
   const row = width - (next.length - next.trimStart().length);
-  const head = text.split(/\s/).pop();
+  const head = unmarked(text).split(/\s/).pop();
   const tail = next.trim().split(/\s/)[0];
   return width && prev.length >= width - 1 && head.length + tail.length > row && NAMED.test(head) && NAMED.test(tail) ? '' : ' ';
 }
 
 // Some screens carry a second column (a diff, a file list) to the right of a vertical rule
-// that runs the whole height. Only the left column is the conversation.
-function leftColumn(lines) {
+// that runs the whole height. Only the left column is the conversation: this is where it ends,
+// or -1. A table's own columns are not such a rule, however much of the screen the table fills:
+// its rules cross them.
+function leftCut(lines) {
   const seen = new Map();
+  const crossed = new Set();
   let filled = 0;
   for (const line of lines) {
     if (!line.trim()) continue;
     filled += 1;
     for (let at = line.indexOf('│', 40); at !== -1; at = line.indexOf('│', at + 1)) seen.set(at, (seen.get(at) ?? 0) + 1);
+    if (EDGE(line)) for (const hit of line.matchAll(/[┬┼┴┐┤┘]/g)) crossed.add(hit.index);
   }
   let cut = -1;
-  for (const [at, count] of seen) if (count >= 8 && count >= filled * 0.8 && (cut === -1 || at < cut)) cut = at;
-  return cut === -1 ? lines : lines.map((line) => line.slice(0, cut));
+  for (const [at, count] of seen) if (count >= 8 && count >= filled * 0.8 && !crossed.has(at) && (cut === -1 || at < cut)) cut = at;
+  return cut;
 }
 
-// Drop the input box at the bottom, everything under it, and the status lines above it.
+// Drop the input box at the bottom, everything under it, and the status lines above it. Gives
+// the lines kept and where the first of them stood.
 function body(lines) {
   let cut = lines.length;
   for (let i = lines.length - 1; i >= 1 && cut === lines.length; i -= 1) {
@@ -124,7 +293,7 @@ function body(lines) {
   const rows = kept.findIndex((line, i) => i >= kept.length - 8 && STATUSROW.test(line));
   if (rows >= 0) kept.length = rows;
   while (kept.length && (!kept[kept.length - 1].trim() || FURNITURE.test(kept[kept.length - 1]))) kept.pop();
-  return kept;
+  return { from: logo + 1, kept };
 }
 
 // What an agent is on now, from its digested screen: its latest recap if one is showing,
@@ -139,9 +308,14 @@ export function topicOf(view) {
 // cut out of the conversation: what the agent wants to do comes back as `wants`, and the
 // reason it has to ask, when the dialog gives one, as `why`.
 export function digest(text, question) {
-  const screen = leftColumn(text.replace(/\s+$/, '').split('\n')).map((line) => line.replace(/\s+$/, ''));
+  const read = styled(text.replace(/\s+$/, ''));
+  const cut = leftCut(read.lines);
+  const screen = read.lines.map((line) => (cut < 0 ? line : line.slice(0, cut)).replace(/\s+$/, ''));
   const width = paneWidth(screen);
-  let lines = body(screen);
+  const { from: start, kept } = body(screen);
+  let lines = kept;
+  const fancy = read.fancy.slice(start, start + kept.length).map((line) => (cut < 0 ? line : cutAt(line, cut)[0]));
+  const faint = read.faint.slice(start, start + kept.length);
   let wants = '';
   let why = '';
   if (question) {
@@ -175,9 +349,66 @@ export function digest(text, question) {
   const items = [];
   let open = null;
   let spin = null;
+  let quoted = false;                               // the line above was part of a quotation
+  let gap = false;                                  // and was a bar with nothing beside it
   const add = (kind, words) => {
     open = { kind, text: words, more: 0 };
+    quoted = gap = false;
     items.push(open);
+  };
+  // lines[at] with its styling, less its first `skip` characters and the spaces at its ends.
+  const rich = (at, skip = 0) => tidy(skip ? cutAt(fancy[at], skip)[1] : fancy[at]);
+  // A table the agent left as it wrote it, in bars and dashes: a row to a line, the head first
+  // and a line of dashes under it.
+  const pipedAt = (at, first) => {
+    let end = at + 1;
+    while (end < lines.length && PIPED.test(lines[end])) end += 1;
+    if (end - at < 3 || !/^[\s|:-]+$/.test(lines[at + 1]) || !lines[at + 1].includes('-')) return null;
+    const cellsOf = (i) => (i === at ? tidy(cutAt(fancy[i], lines[i].length - first.trimStart().length)[1]) : tidy(fancy[i])).replace(/^\||\|$/g, '').split('|').map(tidy);
+    const rows = [at, ...Array.from({ length: end - at - 2 }, (_, n) => at + 2 + n)].map(cellsOf);
+    const across = Math.max(...rows.map((cells) => cells.length));
+    const grid = rows.map((cells) => Array.from({ length: across }, (_, n) => cells[n] ?? ''));
+    const head = grid.shift();
+    const text = [head, ...grid].map((cells) => cells.map(unmarked).join(' | ')).join('\n');
+    return { item: { kind: 'table', text, head, rows: grid, more: 0 }, end: end - 1 };
+  };
+  // The table that starts at lines[at], if one does: the agent draws its tables as a grid, a rule
+  // between every two rows, and breaks a cell's words over as many lines as the cell needs. Gives
+  // the rows with each cell's words joined again, the first row apart as the head when the top of
+  // the table is on the screen, and the last line used. A tool's own output, which sits deeper,
+  // and a box with a single column are not the agent's tables.
+  const tableAt = (at) => {
+    const first = lines[at].replace(/^[⏺●]\s/, '  ');
+    if (first.search(/\S/) > 3) return null;
+    if (PIPED.test(first)) return pipedAt(at, first);
+    if (!EDGE(first) && !/^\s*│/.test(first)) return null;
+    let end = at + 1;
+    while (end < lines.length && lines[end].trim() && (EDGE(lines[end]) || /^\s*│/.test(lines[end]))) end += 1;
+    const run = [first, ...lines.slice(at + 1, end)];
+    if (!run.some((line) => EDGE(line) && JOINT.test(line)) || run.some((line) => /[╭╮╰╯]/.test(line))) return null;
+    const rows = [];
+    let row = null;
+    for (let i = 0; i < run.length; i += 1) {
+      if (EDGE(run[i])) {
+        if (row) rows.push(row);
+        row = null;
+        continue;
+      }
+      const cells = fancy[at + i].split('│').slice(1);
+      if (/│\s*$/.test(run[i])) cells.pop();
+      row ??= [];
+      cells.forEach((cell, n) => {
+        const words = tidy(cell);
+        row[n] = row[n] && words ? `${row[n]} ${words}` : row[n] || words;
+      });
+    }
+    if (row) rows.push(row);
+    if (!rows.length) return null;
+    const across = Math.max(...rows.map((cells) => cells.length));
+    const grid = rows.map((cells) => Array.from({ length: across }, (_, n) => cells[n] ?? ''));
+    const head = EDGE(first) && /[┌┬┐]/.test(first) ? grid.shift() : null;
+    const text = [head, ...grid].filter(Boolean).map((cells) => cells.map(unmarked).join(' | ')).join('\n');
+    return { item: { kind: 'table', text, head, rows: grid, more: 0 }, end: end - 1 };
   };
   // The lines after lines[at] that carry on from it, while `unfinished` says the text so far
   // is not whole, joined the way the pane broke them. Gives the text and the last line used.
@@ -194,7 +425,11 @@ export function digest(text, question) {
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at];
     let hit;
-    if (!line.trim() || RULE.test(line) || BORDER.test(line)) {
+    if (/[│┌├└|]/.test(line) && !RULE.test(line) && (hit = tableAt(at))) {
+      items.push(hit.item);
+      open = null;
+      at = hit.end;
+    } else if (!line.trim() || RULE.test(line) || BORDER.test(line)) {
       open = null;
     } else if ((hit = line.match(BOXED))) {
       // A notice in a box is not part of the conversation: keep its words, dimmed, without the box.
@@ -221,7 +456,8 @@ export function digest(text, question) {
       }
       const tool = words.match(TOOL);
       if (tool) add('did', `${TOOLS[tool[1]] ?? tool[1]}: ${tool[2]}`);
-      else add(ASIDE.test(words) ? 'did' : 'said', words);
+      else if (ASIDE.test(words)) add('did', words);
+      else add('said', rich(at, line.length - hit[1].length));
     } else if ((hit = line.match(RESULT))) {
       if (/^Interrupted/.test(hit[1])) {
         add('note', 'Interrupted. It is waiting to be told what to do instead.');
@@ -239,17 +475,35 @@ export function digest(text, question) {
     } else if (/^\s{2,}\S/.test(line)) {
       const words = line.trim();
       const prior = items[items.length - 1];
+      const bar = line.match(QUOTE);
+      // The same words as the terminal styles them, a quotation's under one bar of its own.
+      const fine = bar ? `▎ ${rich(at, line.length - bar[1].length)}`.trimEnd() : rich(at);
       if (open && open.kind === 'did') {
         open.more += 1;
+      } else if (open && open.kind !== 'said') {
+        open.text += (LIST.test(line) ? '\n' : glue(open.text, lines[at - 1], line, width)) + words;
+      } else if (faint[at] && !bar) {
+        add('did', words);             // a note of Claude Code's own, greyed out on its screen
+        open = null;
       } else if (open) {
-        open.text += (LIST.test(line) ? '\n' : glue(open.text, lines[at - 1], line, width)) + line.trim();
+        // A quotation starts a line of its own, and so does what follows one; inside it a bare
+        // bar parts two paragraphs.
+        if (bar && !bar[1]) open.text += '\n▎';
+        else if (!!bar !== quoted || gap || LIST.test(bar ? bar[1] : line)) open.text += `\n${fine}`;
+        else open.text += glue(open.text, lines[at - 1], bar ? line.replace('▎', ' ') : line, width) + (bar ? fine.slice(2) : fine);
+        gap = !!bar && !bar[1];
+        quoted = !!bar;
       } else if (!prior) {
-        add('said', words);            // the rest of a message whose start has scrolled off the top
+        add('said', fine);             // the rest of a message whose start has scrolled off the top
+        quoted = !!bar;
       } else if (prior.kind === 'said') {
-        prior.text += `\n\n${words}`;  // the next paragraph of what it was saying
+        prior.text += `\n\n${fine}`;   // the next paragraph of what it was saying
         open = prior;
+        quoted = !!bar;
+        gap = false;
       } else if (PROSE.test(line)) {
-        add('said', words);            // its message going on after a table or a tool's output
+        add('said', fine);             // its message going on after a table or a tool's output
+        quoted = !!bar;
       } else {
         add('did', words);
       }

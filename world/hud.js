@@ -8,7 +8,7 @@
 import { THREE } from '../storyboard/rig.js';
 import { CZ as HUB_Z, DAIS } from './deck.js';
 import { STATE_LABEL, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
-import { digest, topicOf, meterOf } from './screen.js';
+import { digest, topicOf, meterOf, blocksOf, spansOf, unmarked } from './screen.js';
 import { createFounder } from './founder.js';
 import { createCorner } from './corner.js';
 import { SHIPS } from './ships/index.js';
@@ -416,6 +416,54 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     return p;
   }
 
+  // Words as the agent's terminal styles them: bold, italic and code.
+  function words(node, marked) {
+    for (const run of spansOf(marked)) {
+      let piece = document.createTextNode(run.text);
+      for (const [on, tag] of [[run.code, 'code'], [run.em, 'em'], [run.bold, 'strong']]) {
+        if (!on) continue;
+        const wrap = document.createElement(tag);
+        wrap.append(piece);
+        piece = wrap;
+      }
+      node.append(piece);
+    }
+    return node;
+  }
+
+  // What the agent said, laid out as its terminal lays it out: headings, paragraphs, lists a
+  // line to an item, and quotations under a bar.
+  function prose(item) {
+    return blocksOf(item.text).map((block) => {
+      const p = document.createElement('p');
+      p.className = block.kind === 'para' ? 'said' : `said ${block.kind}`;
+      if (block.lines.length === 1 && !/^(?:[-*•]|\d+[.)])\s/.test(unmarked(block.lines[0]))) return words(p, block.lines[0]);
+      for (const row of block.lines) {
+        const span = document.createElement('span');
+        span.className = /^(?:[-*•]|\d+[.)])\s/.test(unmarked(row)) ? 'row item' : 'row';
+        p.append(words(span, row));
+      }
+      return p;
+    });
+  }
+
+  // A table the agent drew, as a table: its head, its rows, each cell's words whole.
+  function grid(item) {
+    const wrap = document.createElement('div');
+    wrap.className = 'grid';
+    const table = document.createElement('table');
+    const rowOf = (cells, tag) => {
+      const tr = document.createElement('tr');
+      for (const cell of cells) tr.append(words(document.createElement(tag), cell));
+      return tr;
+    };
+    if (item.head) table.createTHead().append(rowOf(item.head, 'th'));
+    const rows = table.createTBody();
+    for (const cells of item.rows) rows.append(rowOf(cells, 'td'));
+    wrap.append(table);
+    return wrap;
+  }
+
   // The conversation, in reading order: what the owner said, what the agent said, and a
   // dim line for each thing it did. The untouched screen stays one click away below it.
   function paintTalk(first) {
@@ -427,7 +475,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (view.plain) {
       box.replaceChildren(line('plain', view.clean || 'Its screen is empty.'));
     } else {
-      box.replaceChildren(...view.items.map((item) => {
+      box.replaceChildren(...view.items.flatMap((item) => {
+        if (item.kind === 'table') return [grid(item)];
+        if (item.kind === 'said') return prose(item);
         const p = line(item.kind, item.kind === 'did' && item.more ? `${item.text}  (and ${item.more} more line${item.more === 1 ? '' : 's'})` : item.text);
         if (item.kind === 'you' || item.kind === 'recap') {
           const who = document.createElement('b');
@@ -467,7 +517,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     }
     el('panel-screen').textContent = out.text.replace(/\s+$/, '').split('\n').slice(-24).join('\n') || 'Its screen is empty.';
     const now = lookup(openKey);
-    view = digest(out.text, now && now.agent.status === 'blocked' ? now.agent.dialog?.question ?? '' : '');
+    view = digest(out.ansi ?? out.text, now && now.agent.status === 'blocked' ? now.agent.dialog?.question ?? '' : '');
     gauge = meterOf(out.text) ?? gauge;
     paintTalk(first);
     paintPanel();

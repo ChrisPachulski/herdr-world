@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { digest } from './screen.js';
+import { digest, blocksOf, spansOf, unmarked, plainOf } from './screen.js';
 
 const screen = (...lines) => lines.join('\n');
 const capture = (name) => digest(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures-narrow', `${name}.txt`), 'utf8'), null);
@@ -126,4 +126,153 @@ test('a wide pane reads as before, with its wrapped calls whole and no tip under
   assert.equal(view.items.filter((item) => item.kind === 'other').length, 0);
   assert.ok(!view.items.some((item) => item.text.startsWith('Tip:')));
   assert.ok(texts(view, 'did').some((text) => text.startsWith("Shell command: ssh -o ConnectTimeout=8 southgate \"grep -cE 'Leave anything for the owner|resolve every listed file' ~/herdr-ships/driver.md; ")));
+});
+
+// The terminal's styling as Herdr hands it over: each piece resets, then sets what it needs.
+const bold = (words) => `\x1b[0m\x1b[1m${words}\x1b[0m`;
+const code = (words) => `\x1b[0m\x1b[38;2;177;185;249m${words}\x1b[0m`;
+const grey = (words) => `\x1b[0m\x1b[38;2;153;153;153m${words}\x1b[0m`;
+const quote = (words) => `\x1b[0m\x1b[2m▎ \x1b[0m\x1b[3m${words}\x1b[0m`;
+const kinds = (view) => view.items.map((item) => item.kind);
+
+test('a table the agent draws is one table: its head, its rows, each cell\'s broken lines joined', () => {
+  const view = digest(screen(
+    '❯ where does this leave us',
+    '',
+    '⏺ Here is the draft for both threads.',
+    '',
+    '  ┌────────────────┬──────────────────────────┬──────┐',
+    '  │     Thread     │         Comment          │ Kind │',
+    '  ├────────────────┼──────────────────────────┼──────┤',
+    '  │ 1, on the      │ "Can we frame these more │      │',
+    '  │ "Question"     │ precisely, for example   │ Edit │',
+    '  │ header         │ how much x changes?"     │      │',
+    '  ├────────────────┼──────────────────────────┼──────┤',
+    '  │ 2, on "Opens"  │ "Add a column please."   │ Edit │',
+    '  └────────────────┴──────────────────────────┴──────┘',
+    '',
+    '  Nothing has been applied yet.',
+  ), null);
+  assert.deepEqual(kinds(view), ['you', 'said', 'table', 'said']);
+  const table = view.items[2];
+  assert.deepEqual(table.head, ['Thread', 'Comment', 'Kind']);
+  assert.deepEqual(table.rows, [
+    ['1, on the "Question" header', '"Can we frame these more precisely, for example how much x changes?"', 'Edit'],
+    ['2, on "Opens"', '"Add a column please."', 'Edit'],
+  ]);
+  assert.equal(view.items[3].text, 'Nothing has been applied yet.');
+});
+
+test('a table whose top has scrolled off has rows and no head', () => {
+  const view = digest(screen(
+    '  │ boosters  │ 41 │',
+    '  ├───────────┼────┤',
+    '  │ bundles   │ 12 │',
+    '  └───────────┴────┘',
+    '',
+    '  Those are the two that moved.',
+    '',
+    '❯ and the decks',
+  ), null);
+  assert.deepEqual(kinds(view), ['table', 'said', 'you']);
+  assert.equal(view.items[0].head, null);
+  assert.deepEqual(view.items[0].rows, [['boosters', '41'], ['bundles', '12']]);
+});
+
+test('a table that fills the screen keeps every column: its bars are not a second pane', () => {
+  const rows = Array.from({ length: 14 }, (_, n) => [
+    '  ├──────────────────────────────────────────────┼──────────────────────┤',
+    `  │ Question ${n + 1} is long enough to need a second    │ opens with the       │`,
+    '  │ line and a third one before it comes to      │ brand on its own     │',
+    `  │ its end.                                     │ date, row ${String(n + 1).padEnd(2)}         │`,
+  ]).flat();
+  const view = digest(screen(
+    '⏺ All fourteen.',
+    '',
+    '  ┌──────────────────────────────────────────────┬──────────────────────┐',
+    '  │                   Question                   │        Opens         │',
+    ...rows,
+    '  └──────────────────────────────────────────────┴──────────────────────┘',
+    '',
+    '❯ thanks',
+  ), null);
+  const table = view.items.find((item) => item.kind === 'table');
+  assert.deepEqual(table.head, ['Question', 'Opens']);
+  assert.equal(table.rows.length, 14);
+  assert.equal(table.rows[13][1], 'opens with the brand on its own date, row 14');
+});
+
+test('a table left in bars and dashes is a table too, and a tool\'s boxed output is not', () => {
+  const view = digest(screen(
+    '⏺ Bash(psql -c "select a, b from t")',
+    '  ⎿  ┌───┬───┐',
+    '     │ a │ b │',
+    '     └───┴───┘',
+    '',
+    '⏺ By year:',
+    '',
+    '  | Year | Dollars |',
+    '  |------|---------|',
+    '  | 2025 | 410     |',
+    '  | 2026 | 520     |',
+  ), null);
+  const tables = view.items.filter((item) => item.kind === 'table');
+  assert.equal(tables.length, 1);
+  assert.deepEqual(tables[0].head, ['Year', 'Dollars']);
+  assert.deepEqual(tables[0].rows, [['2025', '410'], ['2026', '520']]);
+});
+
+test('the terminal\'s styling comes through: headings, bold, code, a quotation, and its own grey notes', () => {
+  const styled = screen(
+    `\x1b[0m\x1b[38;2;153;153;153m\x1b[48;2;55;55;55m❯ \x1b[0m\x1b[38;2;255;255;255m\x1b[48;2;55;55;55mwhat changed\x1b[0m\x1b[48;2;55;55;55m      `,
+    '',
+    `  ${grey('Thought for ')}\x1b[0m\x1b[1m\x1b[38;2;153;153;153m4s${grey(' (ctrl+o to expand)')}`,
+    '',
+    `\x1b[0m\x1b[38;2;255;255;255m⏺ \x1b[0mTwo things, both in ${code('world/screen.js')}.\r`,
+    '\r',
+    `  ${bold('Draft replacement')}\r`,
+    '\r',
+    `  ${bold('What has to be true.')} Both groups move together before the\r`,
+    '  launch, and I check that first.\r',
+    '\r',
+    `  ${quote('The estimate is the change at stores that sell the brand')}\r`,
+    `  ${quote('minus the change at stores that do not.')}\r`,
+    '  \x1b[0m\x1b[2m▎\x1b[0m\r',
+    `  ${quote('It is a percent of each store\'s own level.')}\r`,
+    '\r',
+    `  - ${bold('Stores choose.')} A fixed difference is removed.\r`,
+    '  - A difference in trend is not.\r',
+  );
+  const view = digest(styled, null);
+  assert.deepEqual(kinds(view), ['you', 'did', 'said']);
+  assert.equal(view.items[0].text, 'what changed');
+  assert.equal(view.items[1].text, 'Thought for 4s');
+  const blocks = blocksOf(view.items[2].text);
+  assert.deepEqual(blocks.map((block) => [block.kind, block.lines.length]), [['para', 1], ['head', 1], ['para', 1], ['quote', 3], ['para', 2]]);
+  assert.deepEqual(spansOf(blocks[0].lines[0]), [{ text: 'Two things, both in ', bold: false, em: false, code: false }, { text: 'world/screen.js', bold: false, em: false, code: true }, { text: '.', bold: false, em: false, code: false }]);
+  assert.equal(unmarked(blocks[1].lines[0]), 'Draft replacement');
+  assert.deepEqual(spansOf(blocks[2].lines[0]).map((run) => [run.text, run.bold]), [['What has to be true.', true], [' Both groups move together before the launch, and I check that first.', false]]);
+  assert.deepEqual(blocks[3].lines.map(unmarked), ['The estimate is the change at stores that sell the brand minus the change at stores that do not.', '', 'It is a percent of each store\'s own level.']);
+  assert.ok(spansOf(blocks[3].lines[0]).every((run) => run.em || !run.text.trim()));
+  assert.deepEqual(blocks[4].lines.map(unmarked), ['- Stores choose. A fixed difference is removed.', '- A difference in trend is not.']);
+  // The same screen without its styling reads to the same words.
+  const bare = digest(plainOf(styled), null);
+  assert.equal(unmarked(view.items[2].text), bare.items.findLast((item) => item.kind === 'said').text);
+});
+
+test('a styled table keeps its cells\' styling and none of the screen\'s codes', () => {
+  const view = digest(screen(
+    `\x1b[0m\x1b[38;2;255;255;255m⏺ \x1b[0mThe draft.\r`,
+    '\r',
+    '  ┌──────────┬───────────────┐\r',
+    `  │ ${bold('Thread')}   │ ${bold('Edit')}          │\r`,
+    '  ├──────────┼───────────────┤\r',
+    `  │ 1        │ New ${code('use')} column │\r`,
+    '  └──────────┴───────────────┘\r',
+  ), null);
+  const table = view.items[1];
+  assert.deepEqual(table.head.map(unmarked), ['Thread', 'Edit']);
+  assert.ok(spansOf(table.head[0]).every((run) => run.bold));
+  assert.deepEqual(spansOf(table.rows[0][1]).map((run) => [run.text, run.code]), [['New ', false], ['use', true], [' column', false]]);
+  assert.equal(table.text, 'Thread | Edit\n1 | New use column');
 });

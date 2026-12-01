@@ -295,6 +295,19 @@ body[data-panel="open"] #corner .corner-power { color: var(--alert); border-colo
 #panel-talk:focus-visible { outline: none; }  /* a scroller the keys read from, not a box to frame */
 #panel-talk .you { max-width: min(70%, 72ch); background: color-mix(in srgb, var(--w-accent) 14%, var(--w-field)); border-color: color-mix(in srgb, var(--w-accent) 26%, transparent); border-radius: var(--w-radius); }
 #panel-talk .did, #panel-talk .other, #panel-talk .recap { color: var(--w-faint); }
+#panel-talk strong { font-weight: 700; color: var(--w-bone); }
+#panel-talk em { font-style: italic; }
+#panel-talk code { padding: 0.05em 0.3em; font: 0.88em/1.3 var(--screen); color: color-mix(in srgb, var(--w-accent) 70%, var(--w-bone)); background: color-mix(in srgb, var(--w-accent) 9%, transparent); border-radius: 3px; }
+#panel-talk .head { margin: 0.9em 0 0.45em; font-weight: 700; font-size: 1.04em; color: color-mix(in srgb, var(--w-accent) 55%, var(--w-bone)); }
+#panel-talk .head strong { color: inherit; }
+#panel-talk .quote { padding: 0.1em 0 0.1em 14px; border-left: 2px solid color-mix(in srgb, var(--w-accent) 45%, var(--w-edge)); color: var(--w-dim); }
+#panel-talk .row { display: block; }
+#panel-talk .row:empty { height: 0.7em; }
+#panel-talk .row.item { padding-left: 1.15em; text-indent: -1.15em; }
+#panel-talk .grid { flex: none; align-self: flex-start; max-width: 100%; margin: 0.2em 0 1.1em; overflow-x: auto; }
+#panel-talk table { border-collapse: collapse; font-size: 0.92em; line-height: 1.45; }
+#panel-talk th, #panel-talk td { min-width: 6ch; max-width: 62ch; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--w-accent) 30%, var(--w-edge)); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+#panel-talk th { font-weight: 600; color: var(--w-bone); text-align: center; vertical-align: middle; background: color-mix(in srgb, var(--w-accent) 8%, transparent); }
 #panel-dialog { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; gap: 10px; padding: 16px 0 6px; border-top: 1px solid color-mix(in srgb, var(--alert) 60%, var(--w-edge)); background: none; }
 #panel-screen { max-height: 30vh; }
 #panel-form { flex: none; display: grid; gap: 6px; padding-top: 12px; }
