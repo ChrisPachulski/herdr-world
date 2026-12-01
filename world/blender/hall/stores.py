@@ -98,7 +98,7 @@ def beacons(stand):
         stand.add('stores', 'dark', kit.cylinder(0.42, 0.4, (x, 24.6, FRONT - 0.15), axis='z', segments=16, bevel=0.04))
         stand.add('stores', 'steel', kit.cylinder(0.5, 0.08, (x, 24.6, FRONT - 0.33), axis='z', segments=16, bevel=0.02))
         lens = kit.ball(0.34, (x, 24.6, FRONT - 0.4), segments=16, rings=8, squash=(1, 1, 0.9))
-        stand.add('stores', 'lamp', lens, 60)
+        stand.add('stores', 'yellow', lens, 60)                 # amber glass, unlit: the page's glow flashes over it while the leaves move
         for gx in (-0.36, 0.0, 0.36):                           # the guard bars over the lens
             stand.add('stores', 'steel', kit.box(0.05, 0.86, 0.05, (x + gx, 24.6, FRONT - 0.74), 0.01))
     stand.add('stores', 'dark', slab(-11.3, 11.3, 23.75, 24.2, FRONT - 0.25, FRONT + 0.1, 0.05))
@@ -197,24 +197,26 @@ def leaf(stand, node, side):
     put('plate', slab(a, b, 0.15, DOORH, 0.2, 0.8, 0.05))                       # the skin
     put('rubber', slab(0.005, 0.14, 0.15, DOORH - 0.05, 0.28, 0.72, 0.02))      # the meeting seal
     put('rubber', slab(a + 0.05, b - 0.05, 0.075, 0.2, 0.3, 0.7, 0.02))          # the sweep over the rail
-    put('frame', slab(a + 0.8, b, DOORH - 0.6, DOORH, -0.02, 0.25, 0.05))      # head rail
-    put('frame', slab(a + 0.8, b, 0.15, 0.85, -0.02, 0.25, 0.05))              # bottom rail
-    put('frame', slab(b - 0.6, b, 0.85, DOORH - 0.6, -0.02, 0.25, 0.05))       # outer stile
-    put('frame', slab(6.45, 6.85, 0.85, DOORH - 0.6, 0.06, 0.25, 0.03))         # middle stile
+    put('frame', slab(a + 0.8, b, DOORH - 0.6, DOORH, -0.3, 0.25, 0.06))       # head rail
+    put('frame', slab(a + 0.8, b, 0.15, 0.85, -0.3, 0.25, 0.06))               # bottom rail
+    put('frame', slab(b - 0.6, b, 0.85, DOORH - 0.6, -0.3, 0.25, 0.06))        # outer stile
+    put('frame', slab(6.4, 6.9, 0.85, DOORH - 0.6, -0.22, 0.25, 0.05))          # middle stile
     ribs = [2.5 + 3.2 * k for k in range(7)]
-    for y in ribs:                                                              # stiffening ribs: flange and web
-        put('frame', slab(a + 0.8, b - 0.6, y - 0.18, y + 0.18, -0.08, 0.05, 0.04))
-        put('frame', slab(a + 0.8, b - 0.6, y - 0.07, y + 0.07, 0.0, 0.25, 0.0))
+    for y in ribs:                                                              # stiffening ribs: deep flange and web, read from the plaza
+        put('frame', slab(a + 0.8, b - 0.6, y - 0.24, y + 0.24, -0.42, -0.1, 0.05))
+        put('frame', slab(a + 0.8, b - 0.6, y - 0.08, y + 0.08, -0.12, 0.25, 0.0))
     rows = [0.85] + ribs + [DOORH - 0.6]
-    for y0, y1 in zip(rows, rows[1:]):                                          # panels between, bolted
-        for x0, x1 in ((a + 0.95, 6.35), (6.95, b - 0.75)):
-            put('plate', slab(x0, x1, y0 + 0.3, y1 - 0.3, 0.1, 0.22, 0.05))
+    for y0, y1 in zip(rows, rows[1:]):                                          # panels between, bolted, proud of the skin
+        for x0, x1 in ((a + 0.95, 6.25), (7.05, b - 0.75)):
+            put('plate', slab(x0, x1, y0 + 0.36, y1 - 0.36, -0.02, 0.22, 0.07))
     for k in range(13):                                                         # the hazard edge
         y = 0.15 + k * 1.75
         put('yellow' if k % 2 == 0 else 'dark', slab(a + 0.08, a + 0.8, y, min(y + 1.75, DOORH), -0.06, 0.24, 0.0))
-    for wx, wy in ((3.6, 1.6), (9.8, 1.6), (3.6, 13.0), (9.8, 13.0)):           # inspection windows
-        put('steel', slab(wx - 0.62, wx + 0.62, wy - 0.45, wy + 0.45, 0.04, 0.13, 0.04))
-        put('glass', slab(wx - 0.5, wx + 0.5, wy - 0.33, wy + 0.33, -0.03, 0.6, 0.02))
+    for wx, wy, hw, hh in ((3.6, 1.6, 0.62, 0.45), (9.8, 1.6, 0.62, 0.45),
+                           (3.6, 10.5, 1.7, 0.95), (9.8, 10.5, 1.7, 0.95)):    # inspection windows: a low row, and a wide one across the middle
+        put('steel', slab(wx - hw, wx + hw, wy - hh, wy + hh, -0.1, 0.13, 0.04))
+        put('glass', slab(wx - hw + 0.14, wx + hw - 0.14, wy - hh + 0.14, wy + hh - 0.14, -0.12, 0.6, 0.02))
+    put('trim', slab(a + 0.95, b - 0.75, 9.32, 9.42, -0.08, 0.1, 0.0))          # a lit line under the middle windows
     for x in (1.8, 6.65, 11.6):                                                 # rollers on the head track
         put('steel', slab(x - 0.35, x + 0.35, DOORH - 0.8, 23.9, 0.8, 0.98, 0.03))
         put('frame', kit.cylinder(0.28, 0.14, (x, 23.76, 1.14), axis='z', segments=12, bevel=0.03), 50)
