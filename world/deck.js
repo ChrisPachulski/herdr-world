@@ -7,6 +7,7 @@
 // wall.js draws the fleet wall; tow.js opens the doors and brings ships out through them.
 import { THREE, std, basic, box, cyl, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
 import { mirrored } from './droids/model.js';
+import { piece, paint, finish, lamp } from './blender/models.js';
 import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
 import { buildStation } from './station.js';
@@ -526,39 +527,6 @@ function buildLane(scene, streaks) {
   floorWords(scene, 'SHIP STORES   ↓   PODIUM', 14, 1.6, HAZARD, 0, 0.04, CZ + PLAZA + 3, 0);
 }
 
-// The ship podium: a polished plaza with rings of light and a dial round its rim, a three-step
-// dais lipped with light, the emitter column with its lens where hologram.js projects the ship,
-// light pucks round the dais's foot, its sign, and a halo hung overhead on cables, lit
-// underneath, with a spotlight and a faint shaft down onto the dais.
-// A step's face round the dais: dark steel panels between ribs, each with a lit slot, so the
-// tiers read as built things in the hall's light rather than flat discs. `n` panels round it.
-function riser(r, h, n = Math.round(r * 5)) {
-  const W = 256;
-  const H = 64;
-  const draw = (g, lit) => {
-    g.fillStyle = lit ? '#000000' : '#1A1F26';
-    g.fillRect(0, 0, W, H);
-    if (!lit) {
-      g.fillStyle = '#20262F';
-      g.fillRect(6, 6, W - 12, H - 12);
-      g.fillStyle = '#0D1015';                     // the ribs between panels
-      g.fillRect(0, 0, 6, H);
-      g.fillRect(W - 6, 0, 6, H);
-      g.fillStyle = 'rgba(170,200,235,0.10)';
-      g.fillRect(6, 6, W - 12, 2);
-    }
-    g.fillStyle = lit ? '#7CCBFF' : '#3A6E96';     // the lit slot
-    g.fillRect(W * 0.18, H * 0.44, W * 0.64, H * 0.12);
-  };
-  const map = canvasTex(W, H, (g) => draw(g, false));
-  const glowMap = canvasTex(W, H, (g) => draw(g, true));
-  for (const m of [map, glowMap]) {
-    m.wrapS = THREE.RepeatWrapping;
-    m.repeat.set(n, 1);
-  }
-  return new THREE.MeshStandardMaterial({ map, emissiveMap: glowMap, emissive: '#FFFFFF', emissiveIntensity: 1.4, roughness: 0.5, metalness: 0.55, envMap: SHINE, envMapIntensity: 0.8 });
-}
-
 // Geometries of positions and normals (and their indices) joined into one.
 function joined(parts) {
   const position = [];
@@ -577,6 +545,31 @@ function joined(parts) {
   out.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   out.setIndex(index);
   return out;
+}
+
+// The ship podium: a polished plaza with rings of light and a dial round its rim, a three-step
+// dais lit along its treads and risers, the emitter column with its lens where hologram.js
+// projects the ship, its projector heads and their beams, its sign, and a spotlight and a faint
+// shaft down onto the dais from the dome's eye.
+// The dais and its column as Blender models them (hall.glb 'podium'), painted to stand in the
+// plaza: polished plating and bright steel that mirror the hangar (the deck's SHINE), the lit
+// paints in the hall's own blue.
+function podiumModel() {
+  const metal = (color, rough, metalness, mirror) => finish(color, SHINE, { rough, metal: metalness, mirror });
+  const model = paint(piece('hall', 'podium'), {
+    plate: metal('#1E2631', 0.3, 0.6, 1.2),         // the risers' panels: dark and polished, as the plaza floor
+    plate_light: finish('#3A4350', SHINE, { rough: 0.35, metal: 0.55, mirror: 1.2, plain: true }),   // the treads: polished clean, as the plaza floor
+    frame: metal('#2A313C', 0.45, 0.7, 1),          // the column's ribs and fins, the heads' barrels and yokes
+    steel: metal('#AEB3BA', 0.25, 1, 1.3),          // the nosings, bezels, collar and latches
+    dark: finish('#07090C', SHINE, { rough: 0.8, plain: true }),
+    glass: finish('#03050A', SHINE, { rough: 0.05, mirror: 1.6, plain: true }),
+    lamp: lamp(T.line),                             // the risers' step lights and the column's windows
+    trim: lamp(T.holo),                             // the lines in the treads' channels and the collar's ring
+  });
+  model.traverse((child) => {
+    if (child.isMesh) child.receiveShadow = true;
+  });
+  return model;
 }
 
 function buildPodium(scene) {
@@ -601,41 +594,19 @@ function buildPodium(scene) {
   many(g, new THREE.BoxGeometry(0.12, 0.01, 1.6), basic(T.holo, { opacity: 0.8, fog: false }), ticks[0]);
   many(g, new THREE.BoxGeometry(0.12, 0.01, 0.7), basic(T.holo, { opacity: 0.4, fog: false }), ticks[1]);
 
-  // The dais: three steps, each lipped with light, the emitter column on the top one.
-  const step = new THREE.MeshStandardMaterial({ color: '#3A4350', roughness: 0.35, metalness: 0.55, envMap: SHINE, envMapIntensity: 1.2 });
-  for (const [r, top] of [[DAIS, 0.3], [8.2, 0.6], [5.6, 0.9]]) {
-    const tier = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.15, top, 128), [riser(r, top), step, step]);
-    tier.position.y = top / 2;
-    tier.receiveShadow = true;
-    g.add(tier);
-    ring(g, r - 0.12, top + 0.01, T.holo, 0.05, 0.9);
-  }
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.6, EMIT - 0.9, 64), riser(2.4, EMIT - 0.9, 24));
-  column.position.y = 0.9 + (EMIT - 0.9) / 2;
-  g.add(column);
-  const lens = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.05, 64), basic(T.holo, { opacity: 0.95, fog: false }));
-  lens.position.y = EMIT + 0.02;
+  // The dais and its emitter column, modelled in Blender (world/blender/hall/podium.py): three
+  // tiers of polished plating with steel nosings, lit trim set in their channels and lit step
+  // lights in their risers, the column with its collar and lens well, and the projector heads on
+  // the top tier. It shows the hangar in its metal as the plaza floor round it does.
+  g.add(podiumModel());
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.95, 0.05, 64), basic(T.holo, { opacity: 0.95, fog: false }));
+  lens.position.y = EMIT + 0.02;                    // inside the collar's steel rim, over the well
   g.add(lens);
   for (const r of [1.4, 0.7]) ring(g, r, EMIT + 0.06, '#E8F6FF', 0.035, 0.9);
   const pool = new THREE.PointLight(T.holo, 30, 22, 1.6);
   pool.position.set(0, EMIT + 3, 0);
   g.add(pool);
-  // Seams across each step's top, lit faintly, and across the plaza from the dais to the dial.
-  const seams = [];
-  for (const [r0, r1, top, n] of [[8.35, DAIS - 0.25, 0.305, 32], [5.75, 8.05, 0.605, 24], [2.75, 5.45, 0.905, 16]]) {
-    for (let i = 0; i < n; i += 1) {
-      const a = ((i + 0.5) / n) * TAU;
-      const r = (r0 + r1) / 2;
-      seams.push([Math.sin(a) * r, top, Math.cos(a) * r, a, r1 - r0]);
-    }
-  }
-  const seam = basic(T.holo, { opacity: 0.32, fog: false });
-  for (const [x, y, z, a, length] of seams) {
-    const line = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, length), seam);
-    line.position.set(x, y, z);
-    line.rotation.y = a;
-    g.add(line);
-  }
+  // Rays across the plaza from the dais to the dial.
   const rays = [];
   for (let i = 0; i < 48; i += 1) {
     const a = (i / 48) * TAU;
@@ -644,42 +615,45 @@ function buildPodium(scene) {
   many(g, new THREE.BoxGeometry(0.035, 0.005, 9), basic('#5C7EA6', { opacity: 0.45, fog: false }), rays);
   ring(g, 11.4, 0.04, T.holo, 0.035, 0.7);
 
-  // The projector: an emitter ring let into the top step, lit from within, and eight lenses set
-  // flush in it, each throwing a beam up to the ship's underside, so the projection rises out of
-  // light and nothing dark stands between the eye and it. A glass band either side of the ring
-  // glows with it, and a low light from the ring washes the dais's steps.
-  const EMITTER_R = 4.5;                            // the ring's radius, on the top step
+  // The projector: the model's eight heads stand on a dark glass race let into the top step, each
+  // throwing a beam from its lit lens up to the ship's underside, so the projection rises out of
+  // light. The race glows from within, a glass band either side of it glows with it, and a low
+  // light from it washes the dais's steps.
+  const EMITTER_R = 4.5;                            // the race's radius, on the top step (podium.py EMITTER_R)
   const glass = new THREE.Mesh(new THREE.RingGeometry(EMITTER_R - 0.85, EMITTER_R + 0.85, 128), new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   glass.rotation.x = -Math.PI / 2;
   glass.position.y = 0.912;
   g.add(glass);
-  const core = new THREE.Mesh(new THREE.TorusGeometry(EMITTER_R, 0.11, 12, 160), basic('#DDF4FF', { fog: false }));
+  const core = new THREE.Mesh(new THREE.TorusGeometry(EMITTER_R, 0.06, 8, 160), basic('#DDF4FF', { fog: false }));
   core.rotation.x = Math.PI / 2;
-  core.position.y = 0.93;
+  core.position.y = 0.9;                            // lying in the race's glass, under the heads' pedestals
   g.add(core);
   for (const [r, opacity] of [[EMITTER_R - 0.55, 0.75], [EMITTER_R + 0.55, 0.75]]) ring(g, r, 0.92, T.holo, 0.03, opacity);
-  const lensLit = basic('#F4FCFF', { fog: false });
-  const bezel = basic('#8FD6FF', { fog: false });
   const beamMat = new THREE.MeshBasicMaterial({ color: T.holo, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // Each head's barrel turns about a pivot over the race, tipped toward the middle as podium.py
+  // tips it; its lens face is LENS along that axis.
+  const PIVOT = 0.93;                               // the barrel's pivot height (podium.py cy)
+  const LENS = 0.195;                               // from the pivot to just over the lens's steel bezel
+  const tilt = Math.atan2(EMITTER_R - 1.4, EMIT + 2.6 - 0.95);
   const shafts = [];
+  const faces = [];
   for (let i = 0; i < 8; i += 1) {
     const a = ((i + 0.5) / 8) * TAU;
-    const head = new THREE.Vector3(Math.sin(a) * EMITTER_R, 0.95, Math.cos(a) * EMITTER_R);
+    const out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+    const axis = new THREE.Vector3(0, Math.cos(tilt), 0).addScaledVector(out, -Math.sin(tilt));
+    const head = out.clone().multiplyScalar(EMITTER_R).setY(PIVOT).addScaledVector(axis, LENS);
     const aim = new THREE.Vector3(Math.sin(a) * 1.4, EMIT + 2.6, Math.cos(a) * 1.4);
-    const rim = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), bezel);
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.copy(head).setY(0.94);
-    g.add(rim);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24), lensLit);
-    lens.rotation.x = -Math.PI / 2;
-    lens.position.copy(head).setY(0.946);
-    g.add(lens);
+    const face = new THREE.CircleGeometry(0.2, 16);
+    face.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis));
+    face.translate(...head.toArray());
+    faces.push(face);
     const length = head.distanceTo(aim);
     const shaft = new THREE.CylinderGeometry(0.55, 0.22, length, 16, 1, true);
     shaft.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim.clone().sub(head).normalize()));
     shaft.translate(...head.clone().lerp(aim, 0.5).toArray());
     shafts.push(shaft);
   }
+  g.add(new THREE.Mesh(joined(faces), basic('#F4FCFF', { fog: false })));   // the eight lit lenses, in one draw
   // The eight beams as one mesh: light that writes no depth, which the gallery's glass draws into
   // its reflection itself (mirror.js mirrorHolograms), in one draw.
   const beams = new THREE.Mesh(joined(shafts), beamMat);
