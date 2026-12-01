@@ -292,13 +292,13 @@ def chain(stand, M):
     for fx in (-0.06, 0.06):
         n = int((top - low) / pitch)
         for i in range(n):
-            link = torus(0.033, 0.009, 4, 3)
+            link = torus(0.033, 0.009, 6, 3)
             kit.turn(link, 'x', 90)
             kit.scale(link, y=1.75)
             if i % 2:
                 kit.turn(link, 'y', 90)
             links.append(kit.move(link, fx, top - (i + 0.5) * pitch, 0))
-    stand.add('hoist', 'steel', kit.join(*links), 60)
+    stand.add('hoist', 'chain', kit.join(*links), 60)
 
 
 def hook_block(stand, M):

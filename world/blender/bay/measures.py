@@ -36,7 +36,8 @@ PAINTS = {
     'case': ((0.30, 0.33, 0.38), 0.45, 0.5),        # equipment casings, lighter grey
     'top': ((0.42, 0.45, 0.50), 0.35, 0.7),         # worktops: brushed metal
     'dark': ((0.02, 0.025, 0.03), 0.8, 0.1),        # recesses, vents, black anodised
-    'steel': ((0.62, 0.64, 0.67), 0.3, 1.0),        # bare bright steel: tools, rods, fasteners, chain
+    'steel': ((0.62, 0.64, 0.67), 0.3, 1.0),        # bare bright steel: tools, rods, fasteners
+    'chain': ((0.28, 0.30, 0.33), 0.45, 0.9),       # the hoist's chain, dark oiled steel
     'brass': ((0.72, 0.50, 0.22), 0.35, 1.0),       # warm fittings: unions, valves, copper lines
     'yellow': ((0.80, 0.60, 0.08), 0.5, 0.2),       # safety yellow: the hoist, shelf beams, guards
     'blue': ((0.10, 0.22, 0.42), 0.5, 0.3),         # the racks' uprights

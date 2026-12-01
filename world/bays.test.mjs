@@ -30,7 +30,7 @@ const { buildShip } = await import('./ships/index.js');
 const B = await import('./bowl.js');
 const { baysOf } = B;
 const { standAt } = await import('./floorplan.js');
-const { buildBays, glassLine } = await import('./bays.js');
+const { buildBays, glassLine, tickBays, bayShown } = await import('./bays.js');
 const { mirrorReport, mirrorMaterials } = await import('./mirror.js');
 
 // The storyboard's machines and the ships docked on 2026-11-21, as world/walker.test.mjs has them.
@@ -232,4 +232,49 @@ test('nothing of the gallery stands proud of the glass on the plaza\'s side unde
   }
   assert.ok(looked > 1000, `only ${looked} points near the glass looked at`);
   assert.deepEqual(proud.slice(0, 12), [], `${proud.length} points of the gallery stand proud of the glass`);
+});
+
+// A bay's things are drawn only when they can be seen (bays.js seeBays): never left out where any
+// of them can be seen. From every eye along the gallery, a bay any corner of whose things a straight
+// line reaches without crossing the glass must be drawn; from the plaza's middle, every door shut,
+// none is; near a doorway, or with its door opened by a droid, its bay is.
+test("a bay's things are drawn wherever any of them can be seen, and not from the plaza with the doors shut", () => {
+  const { r1 } = B.galleryOf(plan);
+  const glassR = glassLine(plan).R;
+  const bays = baysOf(plan);
+  const cornersOf = (bay) => bay.parts.flatMap((part) => [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([su, sv]) => B.inBay(bay, part.u + su * part.hu, part.v + sv * part.hv)));
+  const corners = new Map(bays.map((bay) => [bay.machine, cornersOf(bay)]));
+  const clear = (ax, az, bx, bz) => {                // the line between stays outside the glass's circle
+    const [px, pz, dx, dz] = [ax, az - B.CZ, bx - ax, bz - az];
+    const t = Math.max(0, Math.min(1, -(px * dx + pz * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(px + dx * t, pz + dz * t) > glassR;
+  };
+  const shown = () => new Map(bayShown().map((item) => [item.machine, item.shown]));
+  let seen = 0;
+  let hidden = 0;
+  for (let k = 0; k < 720; k += 1) {
+    for (const r of [glassR + 0.4, (glassR + r1) / 2, r1 - 0.6]) {
+      const [x, z] = B.at((k / 720) * Math.PI * 2, r);
+      tickBays(0, { owner: { x, y: 2.3, z } });
+      const now = shown();
+      for (const bay of bays) {
+        if (!now.get(bay.machine)) hidden += 1;
+        if (!corners.get(bay.machine).some(([px, pz]) => clear(x, z, px, pz))) continue;
+        seen += 1;
+        assert.ok(now.get(bay.machine), `${bay.machine}'s things can be seen from (${x.toFixed(1)}, ${z.toFixed(1)}) and are not drawn`);
+      }
+    }
+  }
+  assert.ok(seen > 0 && hidden > 0, 'every eye saw some bay, and some bay was out of sight somewhere');
+  tickBays(0, { owner: { x: 0, y: 1.7, z: B.CZ } });
+  assert.deepEqual(bayShown().filter((item) => item.shown).map((item) => item.machine), [], "from the plaza's middle, every door shut, no bay is drawn");
+  for (const bay of bays) {
+    const [x, z] = B.inBay(bay, 0, -6);
+    tickBays(0, { owner: { x, y: 1.7, z } });
+    assert.ok(shown().get(bay.machine), `6 m out from ${bay.machine}'s doorway its things are drawn before the door opens`);
+  }
+  const [bay] = bays;
+  const [dx, dz] = B.inBay(bay, 0, 0.5);
+  tickBays(0.1, { owner: { x: 0, y: 1.7, z: B.CZ }, crew: [{ x: dx, z: dz }] });
+  assert.ok(shown().get(bay.machine), `a droid opening ${bay.machine}'s door shows its things`);
 });
