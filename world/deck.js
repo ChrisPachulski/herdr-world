@@ -270,6 +270,11 @@ function floorWords(parent, words, w, h, color, x, y, z, turn) {
   return mesh;
 }
 
+// The hangar as polished metal mirrors it, for what else stands on the deck (the crew's droids).
+export function shine() {
+  return SHINE;
+}
+
 export function buildDeck(scene, renderer = null) {
   if (renderer && !SHINE) SHINE = makeShine(renderer);
   scene.fog = new THREE.FogExp2('#0C1018', 0.0019);
