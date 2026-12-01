@@ -285,10 +285,16 @@ function towed(stop, id) {
   return B.rectOf({ x: stop.x, z: stop.z, yaw: stop.yaw, foot: footprint(id) });
 }
 
-test('a ship towed between the stores and any berth comes down a clear lane and is carried over everything else', () => {
-  for (const docked of SETS) {
-    const plan = B.planBowl(machinesOf(docked), footprint);
+// Each docked set's plan, worked out once and shared by the tow tests.
+let planned = null;
+const plans = () => (planned ??= SETS.map((docked) => ({ docked, plan: B.planBowl(machinesOf(docked), footprint) })));
+
+// The tows between the stores and every berth of `machine`'s bay, over every docked set.
+function towsTo(machine) {
+  for (const { docked, plan } of plans()) {
+    const rects = new Map(plan.berths.map((other) => [other, B.rectOf(other)]));
     for (const berth of plan.berths) {
+      if (berth.machine !== machine) continue;
       const size = sizeOf(berth.id);
       const stops = B.towWay(plan, berth, size);
       for (let i = 1; i < stops.length; i += 1) {
@@ -301,7 +307,7 @@ test('a ship towed between the stores and any berth comes down a clear lane and 
           const foot = towed(stop, berth.id);
           assert.ok(stop.y + size.tall < B.HIGH - 1, `${berth.id} into the roof`);
           for (const other of plan.berths) {
-            if (other === berth || !B.overlaps(foot, B.rectOf(other), 0.4)) continue;
+            if (other === berth || !B.overlaps(foot, rects.get(other), 0.4)) continue;
             assert.ok(b.leg !== 'lane', `${berth.id} meets ${other.id} in the stores lane, ${Object.values(docked).flat().length} docked`);
             assert.ok(stop.y - size.below > other.y + other.foot.top + 0.3, `${berth.id} is carried into ${other.id} on its ${b.leg} leg`);
           }
@@ -313,7 +319,17 @@ test('a ship towed between the stores and any berth comes down a clear lane and 
       }
     }
   }
+}
+
+// A ship towed between the stores and any berth is checked a bay at a time.
+test('the tows by bay take every berth of every docked set, each in one bay', () => {
+  const total = plans().reduce((sum, { plan }) => sum + plan.berths.length, 0);
+  const each = Object.keys(BAYS).map((machine) => plans().reduce((sum, { plan }) => sum + plan.berths.filter((berth) => berth.machine === machine).length, 0));
+  assert.equal(each.reduce((sum, n) => sum + n, 0), total, `the bays take ${each.join(' + ')} of ${total} berths`);
 });
+for (const machine of Object.keys(BAYS)) {
+  test(`a ship towed between the stores and any berth of the ${machine} bay comes down a clear lane and is carried over everything else`, () => towsTo(machine));
+}
 
 // A terrace berth stands its ship 7 m up, on a turned anchor. Whatever a ship stands on (its
 // gear, the ground equipment it leaves behind when it lifts: a cradle, a gantry, a beam pad)

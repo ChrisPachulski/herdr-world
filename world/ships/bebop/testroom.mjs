@@ -208,6 +208,23 @@ export function floorsDrawn(ids) {
 export function clearOfWalls(ids, band) {
   const drawn = drawnRoom();
   const reach = walkable();
+  const faults = [];
+  for (const [sx, sz, sy] of wallStarts(ids)) {
+    if (band && !inBand(sz, band)) continue;
+    const key = `${sx},${sz},${sy}`;
+    if (!walkedFrom.has(key)) walkedFrom.set(key, walkFrom(drawn, reach, sx, sz, sy));
+    faults.push(...walkedFrom.get(key));
+  }
+  return faults.slice(0, 20);
+}
+
+// Whether a start's fore-and-aft place z lies in a band [z0, z1).
+export const inBand = (z, [z0, z1]) => z >= z0 && z < z1;
+
+// Every start clearOfWalls walks from for the areas named: [x, z, floor height], every half metre
+// over the areas' shapes and around every doorway that opens on one of them. Cheap: nothing is drawn
+// or walked to find them.
+export function wallStarts(ids) {
   const starts = [];
   for (const shape of areasOf(ids).flatMap((area) => area.shapes)) {
     const { at: [cx, cz], half: [hx, hz] } = extent(shape);
@@ -218,14 +235,7 @@ export function clearOfWalls(ids, band) {
     const [ox, oz] = [-Math.sin(d.facing ?? 0), -Math.cos(d.facing ?? 0)];
     for (const along of [-0.8, -0.4, 0.4, 0.8]) for (const across of [-0.3, 0, 0.3]) starts.push([d.at[0] + ox * along + oz * across * d.span[0], d.at[2] + oz * along - ox * across * d.span[0], d.at[1]]);
   }
-  const faults = [];
-  for (const [sx, sz, sy] of starts) {
-    if (band && !(sz >= band[0] && sz < band[1])) continue;
-    const key = `${sx},${sz},${sy}`;
-    if (!walkedFrom.has(key)) walkedFrom.set(key, walkFrom(drawn, reach, sx, sz, sy));
-    faults.push(...walkedFrom.get(key));
-  }
-  return faults.slice(0, 20);
+  return starts;
 }
 
 // The hangar, the biggest room, in bands in from its gate, for clearOfWalls to walk a band at a time:
@@ -233,8 +243,10 @@ export function clearOfWalls(ids, band) {
 export const HANGAR_BANDS = [
   ['within 4 m of the gate', [-4, Infinity]],
   ['4 to 8 m in from the gate', [-8, -4]],
-  ['8 to 12 m in from the gate', [-12, -8]],
-  ['12 to 16 m in from the gate', [-16, -12]],
+  ['8 to 10 m in from the gate', [-10, -8]],
+  ['10 to 12 m in from the gate', [-12, -10]],
+  ['12 to 14 m in from the gate', [-14, -12]],
+  ['14 to 16 m in from the gate', [-16, -14]],
   ['16 to 18 m in from the gate', [-18, -16]],
   ['past 18 m in from the gate, at its far wall and its doorways', [-Infinity, -18]],
 ];

@@ -178,15 +178,39 @@ const sat = (object) => {
   return false;
 };
 
-test('a ray straight down from half a metre over every 10 cm cell the feet can reach hits a drawn floor within 5 cm of the plan\'s height', () => {
-  const bad = [];
-  for (const [id, x, z, y] of cells()) {
-    const hit = shoot([x, y + 0.5, z], [0, -1, 0], 2);
-    if (AT_STATION(id, x, z) || (hit && sat(hit.object))) continue;
-    if (!hit || Math.abs(hit.point.y - y) > 0.05) bad.push([id, x, z, y, hit ? +hit.point.y.toFixed(3) : null]);
-  }
-  assert.deepEqual(bad, []);
+// The cells the floor ray is shot over, worked out once and shared by its parts below.
+let floorCells;
+const FLOOR_CELLS = () => (floorCells ??= cells());
+// The floor ray's parts, a test each: the ring corridor in halves either side of x = 0, the hold,
+// the cockpit with its tube, then the other areas together. Every cell falls in exactly one part.
+const FLOOR_PARTS = [
+  ['the ring corridor at x < 0', (id, x) => id === 'corridor' && x < 0],
+  ['the ring corridor at x >= 0', (id, x) => id === 'corridor' && x >= 0],
+  ['the hold', (id) => id === 'hold'],
+  ['the cockpit and its tube', (id) => id === 'cockpit' || id === 'tube'],
+  ['the ramp, the well, the turrets, the smuggling holds, the bunks, the engine and the hyperdrive', (id) => !['corridor', 'hold', 'cockpit', 'tube'].includes(id)],
+];
+
+test('the floor ray\'s parts take every 10 cm cell the feet can reach exactly once', () => {
+  const all = FLOOR_CELLS();
+  const twice = all.filter(([id, x, z]) => FLOOR_PARTS.filter(([, part]) => part(id, x, z)).length !== 1);
+  assert.deepEqual(twice, []);
+  const counts = FLOOR_PARTS.map(([, part]) => all.filter(([id, x, z]) => part(id, x, z)).length);
+  assert.equal(counts.reduce((sum, n) => sum + n, 0), all.length);
 });
+
+for (const [name, part] of FLOOR_PARTS) {
+  test(`a ray straight down from half a metre over every 10 cm cell the feet can reach hits a drawn floor within 5 cm of the plan's height: ${name}`, () => {
+    const bad = [];
+    for (const [id, x, z, y] of FLOOR_CELLS()) {
+      if (!part(id, x, z)) continue;
+      const hit = shoot([x, y + 0.5, z], [0, -1, 0], 2);
+      if (AT_STATION(id, x, z) || (hit && sat(hit.object))) continue;
+      if (!hit || Math.abs(hit.point.y - y) > 0.05) bad.push([id, x, z, y, hit ? +hit.point.y.toFixed(3) : null]);
+    }
+    assert.deepEqual(bad, []);
+  });
+}
 
 test('both deck plates start flush and ask the owner to step off before lifting', () => {
   const { smuggling } = roomParts;
