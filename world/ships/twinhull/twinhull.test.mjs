@@ -791,11 +791,14 @@ test("the hull's round ports and cabin windows are at the plan's places and face
   const [windows] = hullNamed(g, 'twinhull-window');
   assert.equal(windows.material.side, THREE.FrontSide, 'culled from behind');
   const p = windows.geometry.attributes.position;
+  const index = windows.geometry.index;                 // the model's meshes are indexed, code-built ones not
+  const corner = (i) => (index ? index.getX(i) : i);
+  const count = index ? index.count : p.count;
   const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  for (let i = 0; i < p.count; i += 3) {
-    a.fromBufferAttribute(p, i);
-    b.fromBufferAttribute(p, i + 1);
-    c.fromBufferAttribute(p, i + 2);
+  for (let i = 0; i < count; i += 3) {
+    a.fromBufferAttribute(p, corner(i));
+    b.fromBufferAttribute(p, corner(i + 1));
+    c.fromBufferAttribute(p, corner(i + 2));
     const n = b.clone().sub(a).cross(c.clone().sub(a));
     if (Math.abs(a.x) < 3) continue;                 // the pod's own windows face fore and aft
     assert.ok(n.x * Math.sign(a.x) > 0, `a pane turned inward at z ${a.z.toFixed(2)}`);

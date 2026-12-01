@@ -9,9 +9,10 @@
 // for twinhull.js and for burn.js's copy of the ship.
 import { THREE, basic, std, glow, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { nav } from '../../../storyboard/shipkit.js';
-import { leg, ground } from '../stock.js';
-import { HULL, BRIDGE, PODHULL, CANOPY, ENGINES, GEAR, FIN, NAV, STAIR, KEEL, MAIN, ROOF, POD, HAUNCH, BELLY, HELM, LAYOUT, hullAt, tunnelY, podAt, podPoint, podInside } from './plan.js';
-import { COLOURS, FACE, bin, quad, block, rod, pipe, disc, mesh, rail, airstair, lowerStair, clamp, ease, hash, unit, painted, treadPlate, hazardStripes } from './kit.js';
+import { ground } from '../stock.js';
+import { read, hull, legs } from '../hullglb.js';
+import { HULL, BRIDGE, CANOPY, ENGINES, FIN, NAV, STAIR, KEEL, MAIN, ROOF, POD, HAUNCH, BELLY, HELM, LAYOUT, hullAt, tunnelY } from './plan.js';
+import { COLOURS, FACE, bin, quad, block, rod, disc, mesh, rail, airstair, lowerStair, clamp, ease, hash, unit, painted, treadPlate } from './kit.js';
 
 const TAU = Math.PI * 2;
 
@@ -53,9 +54,6 @@ function halfAt(z, y) {
 // The tunnel's roof at x, between hulls whose inner faces stand `w` off the middle line: the bridge's
 // arch (tunnelY), carried on under the foredeck between the narrowing bows.
 const arch = (x, w = BRIDGE.inner) => HAUNCH + (BELLY - HAUNCH) * Math.cos((Math.min(1, Math.abs(x) / w) * Math.PI) / 2);
-// The inner faces' distance off the middle line at z, at the tunnel's haunch.
-const tunnelHalf = (z) => (z <= BRIDGE.fore ? BRIDGE.inner : HULL.x - halfAt(z, HAUNCH));
-
 ///////////////
 // Painted skins
 ///////////////
@@ -94,9 +92,9 @@ function soot(pen, x, y, rx, ry, a = 0.6) {
 }
 
 // The flanks (2048 by 1024): light paint over the dark boot, plate seams in bands and butt seams
-// staggered between them, weld beads, patched panels, fasteners along the deck edge, louvred vents
-// and access panels outboard, the oval cut-out and fairleads on the bow, rain streaks down from the
-// seams, scuffs at the stem, soot round the lift nozzles and the drives, grime in the tunnel.
+// staggered between them, weld beads, patched panels, fasteners along the deck edge, rain streaks
+// down from the seams, scuffs at the stem, soot round the lift nozzles and the drives, grime in the
+// tunnel. The louvred vents, access panels, oval cut-out and fairleads are the model's own.
 function flankPainter(pen, w, h) {
   for (const inboard of [false, true]) {
     const top = inboard ? h / 2 : 0;
@@ -189,41 +187,6 @@ function flankPainter(pen, w, h) {
       g.addColorStop(1, 'rgba(36, 34, 30, 0.35)');
       pen.fillStyle = g;
       pen.fillRect(X(-6.6), Y(3.2), X(7.6) - X(-6.6), Y(0.9) - Y(3.2));
-      continue;
-    }
-    // Louvred vents: a dark frame round light slats, in pairs (frame 03).
-    for (const [z, y] of [[-7.25, 3.25], [-2.05, 3.25], [6.15, 3.4]]) {
-      for (const dz of [0, 0.42]) {
-        pen.fillStyle = '#3D4247';
-        pen.fillRect(X(z + dz), Y(y + 0.36), X(0.34) - X(0), Y(y) - Y(y + 0.36));
-        pen.fillStyle = '#A9ADA9';
-        for (let s = 0; s < 6; s += 1) pen.fillRect(X(z + dz) + 2, Y(y + 0.33 - s * 0.055), X(0.34) - X(0) - 4, 2);
-      }
-    }
-    // Access panels, outlined, a fastener at each corner.
-    for (const [z, y, pw, ph] of [[-4.9, 3.0, 0.8, 0.6], [3.0, 3.0, 0.7, 0.6], [-6.4, 4.45, 0.55, 0.3]]) {
-      pen.strokeStyle = 'rgba(48, 52, 56, 0.75)';
-      pen.lineWidth = 2;
-      pen.strokeRect(X(z), Y(y + ph), X(z + pw) - X(z), Y(y) - Y(y + ph));
-      pen.fillStyle = 'rgba(48, 52, 56, 0.8)';
-      for (const [a, b] of [[0.05, 0.05], [pw - 0.05, 0.05], [0.05, ph - 0.05], [pw - 0.05, ph - 0.05]]) pen.fillRect(X(z + a) - 2, Y(y + b) - 2, 4, 4);
-    }
-    // The oval cut-out high on the bow and the round fairleads under it (frames 01, 04).
-    pen.fillStyle = '#1B1E21';
-    pen.beginPath();
-    pen.ellipse(X(8.3), Y(5.0), X(0.25) - X(0), Y(4.9) - Y(5.0), 0, 0, TAU);
-    pen.fill();
-    pen.strokeStyle = '#8E9290';
-    pen.lineWidth = 3;
-    pen.stroke();
-    for (const z of [7.6, 8.2]) {
-      pen.beginPath();
-      pen.arc(X(z), Y(3.55), X(0.09) - X(0), 0, TAU);
-      pen.fillStyle = '#2A2E32';
-      pen.fill();
-      pen.strokeStyle = '#B8BCB8';
-      pen.lineWidth = 3;
-      pen.stroke();
     }
   }
 }
@@ -518,23 +481,6 @@ function decal(into, cell, c, n, w, h, up = [0, 1, 0]) {
   quad(into, [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
 }
 
-// One marking laid along a hull's flank, following its skin: hull `cx`, on the face looking toward
-// `look` (1 to +x, -1 to -x), its middle at z and y, w long by h high.
-function flankDecal(into, cell, cx, look, z, y, w, h, strips = 8) {
-  const [x, py, cw, ch] = CELL[cell];
-  const [u0, u1, v0, v1] = [x / ATLAS[0], (x + cw) / ATLAS[0], 1 - (py + ch) / ATLAS[1], 1 - py / ATLAS[1]];
-  const out = Math.sign(cx * look) || look;          // 1 outboard, -1 inboard
-  const point = (zz, yy) => [cx + out * Math.sign(cx) * (halfAt(zz, yy) + 0.014), yy, zz];
-  // Seen from outside the face, its left is toward +z when it looks to +x.
-  const left = look > 0 ? z + w / 2 : z - w / 2;
-  const right = look > 0 ? z - w / 2 : z + w / 2;
-  for (let i = 0; i < strips; i += 1) {
-    const [za, zb] = [left + ((right - left) * i) / strips, left + ((right - left) * (i + 1)) / strips];
-    const [ua, ub] = [u0 + ((u1 - u0) * i) / strips, u0 + ((u1 - u0) * (i + 1)) / strips];
-    quad(into, [point(za, y - h / 2), point(zb, y - h / 2), point(zb, y + h / 2), point(za, y + h / 2)], [look, 0, 0], [[ua, v0], [ub, v0], [ub, v1], [ua, v1]]);
-  }
-}
-
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 ///////////////
@@ -576,24 +522,6 @@ function ring(into, inner, outer, n) {
   for (let i = 0; i < inner.length; i += 1) {
     const j = (i + 1) % inner.length;
     quad(into, [inner[i], inner[j], outer[j], outer[i]], n);
-  }
-}
-
-// A round outline about `c` in the plane of `right` and `up`.
-const circle = (c, right, up, r, sides) => Array.from({ length: sides }, (_, i) => {
-  const t = (i / sides) * TAU;
-  return [0, 1, 2].map((d) => c[d] + r * (Math.cos(t) * right[d] + Math.sin(t) * up[d]));
-});
-
-// An open tube along z from z0 (radius r0) to z1 (r1) about [x, y], `sides` round; `inward` turns
-// its faces in, for the inside of a nozzle. Optionally only `arc` of the way round from the top.
-function tube(into, x, y, z0, r0, z1, r1, sides = 16, inward = false, arc = TAU, from = 0) {
-  for (let i = 0; i < sides; i += 1) {
-    const [ta, tb] = [from + (arc * i) / sides, from + (arc * (i + 1)) / sides];
-    const p = (t, z, r) => [x + Math.sin(t) * r, y + Math.cos(t) * r, z];
-    const mid = (ta + tb) / 2;
-    const n = [Math.sin(mid), Math.cos(mid), 0].map((v) => (inward ? -v : v));
-    quad(into, [p(ta, z0, r0), p(tb, z0, r0), p(tb, z1, r1), p(ta, z1, r1)], n);
   }
 }
 
@@ -645,47 +573,13 @@ const BURN = '#FFE2B0';                             // the drives' soft yellow-w
 const LIFT = '#BFE3FF';                             // the lift nozzles' blue-white
 export const IDLE = 0.08;                           // the drives at rest on the berth, banked low
 
-// A drive nacelle along z, its nozzle's exit at `at`: the cowl and its bands, an intake lip and spinner
-// forward when `intake` (the bridge pair; the hull pair's intakes are inside the hulls), a collar where
-// it leaves the transom when `collar`, the nozzle's petals closing aft, its dark inner shroud, and the
-// glowing disc and halo the burn turns up. Returns the halo.
-function drive(g, bins, [x, y, z], r, long, hot, { intake = false, collar = false } = {}) {
-  const front = z + long;
-  const cowlFront = intake ? front - 0.14 : front - 0.2;
-  tube(bins.cowl, x, y, cowlFront, r * 1.05, z + 0.3, r * 1.02, 16);
-  tube(bins.trim, x, y, z + (intake ? long * 0.5 : 0.95) + 0.03, r * 1.055, z + (intake ? long * 0.5 : 0.95) - 0.03, r * 1.055, 16);
-  if (intake) {
-    tube(bins.cowl, x, y, front, r * 0.94, cowlFront, r * 1.05, 16);
-    tube(bins.trim, x, y, front - 0.02, r * 0.86, front - 0.22, r * 0.86, 16, true);
-    disc(bins.trim, [x, y, front - 0.2], [0, 0, 1], r * 0.87, 16);
-    tube(bins.hot, x, y, front + 0.06, 0.01, front - 0.18, r * 0.3, 8);
-  }
-  if (collar) tube(bins.cowl, x, y, collar, r * 1.22, collar - 0.38, r * 1.05, 16);
-  // The petals: a ring of plates closing from the cowl to the exit, a gap between each.
-  const petals = 12;
-  for (let i = 0; i < petals; i += 1) {
-    const [ta, tb] = [((i + 0.06) / petals) * TAU, ((i + 0.94) / petals) * TAU];
-    const p = (t, zz, rr) => [x + Math.sin(t) * rr, y + Math.cos(t) * rr, zz];
-    const mid = ((i + 0.5) / petals) * TAU;
-    quad(bins.petal, [p(ta, z + 0.3, r * 1.02), p(tb, z + 0.3, r * 1.02), p(tb, z - 0.05, r * 0.86), p(ta, z - 0.05, r * 0.86)], [Math.sin(mid), Math.cos(mid), 0.3]);
-  }
-  tube(bins.shroud, x, y, z + 0.5, r * 0.85, z - 0.05, r * 0.85, 12, true);
-  const face = new THREE.Mesh(new THREE.CircleGeometry(r * 0.82, 20), hot);
-  face.position.set(x, y, z - 0.02);
-  face.rotation.y = Math.PI;
-  g.add(face);
-  const halo = glow(g, BURN, r * 5, x, y, z - 0.4, 0.8);
-  halo.userData.size = r * 5;
-  return halo;
-}
-
 // Light the drives: `level` 0 cold to 1 full burn, and a `flare` as the burn kicks in.
 export function burn(parts, level, flare = 0) {
   const d = parts?.drive;
   if (!d) return;
   const k = clamp(level);
   d.hot.color.set('#3A2814').lerp(d.white, Math.min(1, 0.15 + k));
-  d.hot.opacity = 0.35 + 0.65 * k;
+  d.hot.opacity = 0.15 + 0.85 * k;
   for (const halo of d.halos) {
     halo.material.opacity = Math.min(1, 0.06 + 0.9 * k + 0.6 * clamp(flare));
     halo.scale.setScalar(halo.userData.size * (0.55 + 0.7 * k + 0.8 * clamp(flare)));
@@ -770,41 +664,96 @@ const mapped = (map, o = {}) => {
 // Build
 ///////////////
 
+// The model's bytes, read once as the module loads.
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
+
+// The names the rest of the ship and its tests know the model's meshes by, by paint.
+const MESH_NAME = { tunnel: 'twinhull-tunnel', inner: 'twinhull-inner', lamp_strip: 'twinhull-strip', lamp_belly: 'twinhull-lamp', trim: 'twinhull-trim', window: 'twinhull-window', wellwall: 'twinhull-well-wall', glass: 'twinhull-canopy', pin: 'twinhull-pinstripe' };
+
+// A fin's leading and trailing edges and its thickness at height y, and where a point of it falls on
+// the fin's sheet: along its chord and up its span.
+const SPAN = FIN.high - FIN.low;
+function edgeAt(y) {
+  const t = (y - FIN.low) / SPAN;
+  return { le: FIN.root[1] + (FIN.tip[1] - FIN.root[1]) * t, te: FIN.root[0] + (FIN.tip[0] - FIN.root[0]) * t, thick: FIN.thick * (1 - 0.45 * t) };
+}
+const finUV = ([, y, z]) => {
+  const { le, te } = edgeAt(Math.max(FIN.low, Math.min(FIN.high, y)));
+  return [(le - z) / (le - te), (y - FIN.low) / SPAN];
+};
+const podUV = ([x, y, z]) => [(z + 2.1) / 8.7, 0.5 - Math.atan2(x, y - ROOF) / Math.PI];
+
+// Where each painted sheet falls on a point p of the model, in the ship's coordinates, its normal n.
+// The boot wears the flank sheet's outboard half on its outboard face and the inboard half inside.
+const endOn = (p, n) => Math.abs(n[2]) > 0.7;     // a face looking fore or aft: the bridge's faces, the nosings
+const across = ([x, y]) => [0, y, x];               // such a face laid by x for z, so no texel smears along it
+const SHEET_UV = {
+  flank: (p, n) => flankUV(endOn(p, n) ? across(p) : p, false),
+  boot: (p, n) => flankUV(endOn(p, n) ? across(p) : p, Math.abs(p[0]) > 0.5 && n[0] * Math.sign(p[0]) < 0),
+  inner: (p, n) => flankUV(endOn(p, n) ? across(p) : p, true),
+  deck: (p) => deckUV(p),
+  tunnel: (p) => tunnelUV(p),
+  pod: (p) => podUV(p),
+  fin: (p) => finUV(p),
+};
+
+// Lays a sheet's mapping on a mesh of the model by its vertices' places in the ship (the glb's own
+// uv is in metres). The geometry is shared by every copy of the model and the mapping depends on
+// nothing else, so laying it twice gives the same.
+function sheetMapped(mesh, toShip, uvOf) {
+  const geometry = mesh.geometry;
+  const position = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const turn = new THREE.Matrix3().getNormalMatrix(toShip);
+  const [p, n] = [new THREE.Vector3(), new THREE.Vector3()];
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i += 1) {
+    p.fromBufferAttribute(position, i).applyMatrix4(toShip);
+    if (normal) n.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize();
+    const [u, v] = uvOf(p.toArray(), n.toArray());
+    uv[i * 2] = u;
+    uv[i * 2 + 1] = v;
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// Drops the pod's lining under its roof aft of the canopy: the faces looking in toward the pod's
+// middle line, above 7 m. The room (cockpit.js) draws its own ceiling there, and the lining hung
+// within reach of the eye. Shared geometry, so the filter is idempotent.
+function unlined(mesh, toShip) {
+  const geometry = mesh.geometry;
+  const position = geometry.attributes.position;
+  const index = geometry.index ? Array.from(geometry.index.array) : [...Array(position.count).keys()];
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const kept = [];
+  for (let t = 0; t < index.length; t += 3) {
+    for (let k = 0; k < 3; k += 1) v[k].fromBufferAttribute(position, index[t + k]).applyMatrix4(toShip);
+    const c = v[0].clone().add(v[1]).add(v[2]).divideScalar(3);
+    const n = new THREE.Vector3().subVectors(v[1], v[0]).cross(new THREE.Vector3().subVectors(v[2], v[0]));
+    const inward = n.x * c.x + n.y * (c.y - ROOF) < 0;
+    if (!(inward && c.y > 7.0 && c.z < 0)) kept.push(index[t], index[t + 1], index[t + 2]);
+  }
+  if (kept.length !== index.length) geometry.setIndex(kept);
+}
+
 export function build(g, m) {
   const T = textures();
+  // The painted sheets, each times the shade Blender baked onto the model's vertices.
+  const shaded = (material) => {
+    material.vertexColors = true;
+    return material;
+  };
   const look = {
-    flank: mapped(T.flank, { rough: 0.55, metal: 0.14 }),
-    deck: mapped(T.deck, { rough: 0.75, metal: 0.1 }),
-    tunnel: mapped(T.tunnel, { rough: 0.7, metal: 0.15, self: 0.55 }),
-    inner: mapped(T.flank, { rough: 0.55, metal: 0.14, self: 0.5 }),
+    flank: shaded(mapped(T.flank, { rough: 0.55, metal: 0.14 })),
+    deck: shaded(mapped(T.deck, { rough: 0.75, metal: 0.1 })),
+    tunnel: shaded(mapped(T.tunnel, { rough: 0.7, metal: 0.15, self: 0.55 })),
+    inner: shaded(mapped(T.flank, { rough: 0.55, metal: 0.14, self: 0.5 })),
+    pod: shaded(mapped(T.pod, { rough: 0.5, metal: 0.12 })),
+    fin: shaded(mapped(T.fin, { rough: 0.55, metal: 0.12 })),
     proxy: std('#3A424A', { rough: 0.55, metal: 0.2 }),
     seat: std('#2F4A73', { rough: 0.7, metal: 0.05 }),
-    strip: basic('#CFE4EA'),
-    pod: mapped(T.pod, { rough: 0.5, metal: 0.12 }),
-    fin: mapped(T.fin, { rough: 0.55, metal: 0.12 }),
-    trim: std('#4A5057', { rough: 0.5, metal: 0.45 }),
-    frame: std('#3C4248', { rough: 0.45, metal: 0.4 }),
-    glare: std(COLOURS.glare, { rough: 0.55, metal: 0.2 }),
-    lining: std('#3A4046', { rough: 0.8, metal: 0.1 }),
-    wellWall: basic('#7E858B'),
-    door: std(COLOURS.hull, { rough: 0.5, metal: 0.15 }),
-    floor: std('#2F4466', { rough: 0.9, metal: 0 }),
-    window: std('#24384A', { rough: 0.18, metal: 0.55 }),
-    rim: std('#9AA0A5', { rough: 0.45, metal: 0.3 }),
-    petal: std('#6B655D', { rough: 0.38, metal: 0.65, side: THREE.DoubleSide }),
-    shroud: std('#26221E', { rough: 0.6, metal: 0.4 }),
-    shield: std('#5C5954', { rough: 0.65, metal: 0.3, side: THREE.DoubleSide }),
-    chrome: std('#C4C9CE', { rough: 0.28, metal: 0.75, flat: false }),
-    strut: std('#D8DBD6', { rough: 0.45, metal: 0.2 }),
-    tyre: std('#2B2F33', { rough: 0.85, metal: 0 }),
-    yellow: std(COLOURS.placard, { rough: 0.6, metal: 0.05 }),
-    hazard: painted(hazardStripes, [256, 32], { rough: 0.7, metal: 0.15 }),
-    tread: painted(treadPlate, [128, 128], { rough: 0.8, metal: 0.3, metre: true }),
-    rail: std('#9EA4A8', { rough: 0.4, metal: 0.55 }),
-    lamp: basic('#FFE7B8'),
-    bezel: std('#202428', { rough: 0.5, metal: 0.4 }),
+    chrome: std('#C4C9CE', { rough: 0.28, metal: 0.75 }),
   };
-  look.hazard.map.repeat.set(1, 1);
   const marks = std('#FFFFFF', { rough: 0.6, metal: 0.05, flat: false });
   marks.map = T.atlas;
   marks.transparent = true;
@@ -813,405 +762,149 @@ export function build(g, m) {
   marks.polygonOffsetFactor = -2;
   marks.polygonOffsetUnits = -4;
 
-  const B = Object.fromEntries(Object.keys(look).map((k) => [k, bin()]));
-  const glass = bin();
-  const stripe = bin();
-  const pin = bin();
+  ///////////////
+  // The hull, as Blender models it
+  ///////////////
+
+  // Each paint of the model by the name measures.py gives it, in today's colours.
+  const seam = new THREE.Color(COLOURS.hull).multiplyScalar(0.6);
+  const lit = (color) => basic(color);
+  // hull() asks for each mesh's paint by name in the order it walks the model's meshes (after asking
+  // for `other`), so the names it asks for, in order, are the meshes' own.
+  const asked = [];
+  const named = (paints) => new Proxy(paints, {
+    get(target, key) {
+      if (key !== 'other' && typeof key === 'string') asked.push(key);
+      return target[key];
+    },
+  });
+  const made = hull(g, BYTES, named({
+    flank: look.flank,
+    boot: look.flank,
+    inner: look.inner,
+    deck: look.deck,
+    tunnel: look.tunnel,
+    pod: look.pod,
+    fin: look.fin,
+    stripe: m.accent,
+    pin: std(COLOURS.stripeDark, { rough: 0.5 }),
+    cowl: m.plate,
+    door: std(COLOURS.hull, { rough: 0.5, metal: 0.15 }),
+    seam: { color: '#' + seam.getHexString(), rough: 0.7, metal: 0 },
+    glare: std(COLOURS.glare, { rough: 0.55, metal: 0.2 }),
+    glass: basic('#CFE9FF', { opacity: 0.16, depthWrite: false }),
+    window: std('#0C141C', { rough: 0.12, metal: 0.1 }),
+    rim: std('#9AA0A5', { rough: 0.45, metal: 0.3 }),
+    frame: std('#3C4248', { rough: 0.45, metal: 0.4 }),
+    trim: std('#4A5057', { rough: 0.5, metal: 0.45 }),
+    lining: std('#3A4046', { rough: 0.8, metal: 0.1 }),
+    carpet: std('#2F4466', { rough: 0.9, metal: 0 }),
+    wellwall: lit('#7E858B'),
+    bezel: std('#202428', { rough: 0.5, metal: 0.4 }),
+    petal: std('#6B655D', { rough: 0.38, metal: 0.65 }),
+    shroud: std('#26221E', { rough: 0.6, metal: 0.4 }),
+    shield: std('#5C5954', { rough: 0.65, metal: 0.3 }),
+    chrome: look.chrome,
+    strut: std('#D8DBD6', { rough: 0.45, metal: 0.2 }),
+    tyre: std('#2B2F33', { rough: 0.85, metal: 0 }),
+    gearbay: std('#B3B8B4', { rough: 0.6, metal: 0.2 }),
+    yellow: std(COLOURS.placard, { rough: 0.6, metal: 0.05 }),
+    tread: painted(treadPlate, [128, 128], { rough: 0.8, metal: 0.3, metre: true }),
+    rail: std('#9EA4A8', { rough: 0.4, metal: 0.55 }),
+    lamp_belly: lit('#FFE7B8'),
+    lamp_strip: lit('#CFE4EA'),
+  }));
+  g.updateMatrixWorld(true);
+  const fromWorld = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const skins = [];
+  let at = 0;
+  made.root.traverse((child) => {
+    if (!child.isMesh) return;
+    const paint = asked[at];
+    at += 1;
+    child.name = MESH_NAME[paint] ?? 'twinhull-' + paint;
+    child.userData.paint = paint;
+    if (paint === 'pod') unlined(child, new THREE.Matrix4().multiplyMatrices(fromWorld, child.matrixWorld));
+    if (SHEET_UV[paint]) sheetMapped(child, new THREE.Matrix4().multiplyMatrices(fromWorld, child.matrixWorld), SHEET_UV[paint]);
+    if (['flank', 'boot', 'inner', 'pod', 'fin', 'door', 'stripe', 'pin', 'deck'].includes(paint)) skins.push(child);
+  });
+
+  // A point on the model's skin: the first skin a ray from `from` along `dir` meets, `lift` back
+  // off it toward where the ray came from; `or` where it meets none.
+  const caster = new THREE.Raycaster();
+  const onSkin = (from, dir, lift, or) => {
+    caster.set(new THREE.Vector3(...from), new THREE.Vector3(...dir).normalize());
+    const hit = caster.intersectObjects(skins, false)[0];
+    if (!hit) return or;
+    return hit.point.addScaledVector(caster.ray.direction, -lift).toArray();
+  };
+  // How far the skin stands off a hull's middle line at z and y, on its outboard (out 1) or inboard
+  // (-1) face, as the model has it.
+  const skinHalf = (cx, out, z, y) => {
+    const s = Math.sign(cx) * out;
+    const from = out > 0 ? [cx + s * 3.2, y, z] : [cx + s * 3.4, y, z];
+    const point = onSkin(from, [-s, 0, 0], 0, null);
+    return point ? Math.abs(point[0] - cx) : halfAt(z, y);
+  };
+
+  ///////////////
+  // The livery, laid on the model's skin
+  ///////////////
+
   const decals = bin();
-
-  ///////////////
-  // The hulls
-  ///////////////
-
+  // One marking laid along a hull's flank, following its skin: hull `cx`, on the face looking toward
+  // `look` (1 to +x, -1 to -x), its middle at z and y, w long by h high.
+  const flankDecal = (cell, cx, look, z, y, w, h, strips = 8) => {
+    const [x, py, cw, ch] = CELL[cell];
+    const [u0, u1, v0, v1] = [x / ATLAS[0], (x + cw) / ATLAS[0], 1 - (py + ch) / ATLAS[1], 1 - py / ATLAS[1]];
+    const out = Math.sign(cx * look) || look;      // 1 outboard, -1 inboard
+    const point = (zz, yy) => [cx + out * Math.sign(cx) * (skinHalf(cx, out, zz, yy) + 0.014), yy, zz];
+    // Seen from outside the face, its left is toward +z when it looks to +x.
+    const left = look > 0 ? z + w / 2 : z - w / 2;
+    const right = look > 0 ? z - w / 2 : z + w / 2;
+    for (let i = 0; i < strips; i += 1) {
+      const [za, zb] = [left + ((right - left) * i) / strips, left + ((right - left) * (i + 1)) / strips];
+      const [ua, ub] = [u0 + ((u1 - u0) * i) / strips, u0 + ((u1 - u0) * (i + 1)) / strips];
+      quad(decals, [point(za, y - h / 2), point(zb, y - h / 2), point(zb, y + h / 2), point(za, y + h / 2)], [look, 0, 0], [[ua, v0], [ub, v0], [ub, v1], [ua, v1]]);
+    }
+  };
+  // TW-21 on each bow, outboard and inboard over the foredeck; TWINHULL along each upper flank; the
+  // operator's emblem astern; ACCESS - STERN DRIVE on each transom.
   for (const cx of [-HULL.x, HULL.x]) {
     const side = Math.sign(cx);
-    // Rings round each hull, from the starboard deck edge down, under the keel, up to the port deck
-    // edge; quads between them, the deck's on top, the flanks painted.
-    const ringAt = (z) => {
-      const half = [];
-      for (let i = 0; i < SIDE; i += 1) half.push(skin(z, i));
-      return [...half.slice().reverse().map(([x, y]) => [cx - x, y, z]), ...half.map(([x, y]) => [cx + x, y, z])];
-    };
-    const rings = RINGS.map(ringAt);
-    for (let r = 0; r < rings.length - 1; r += 1) {
-      const [a0, a1] = [rings[r], rings[r + 1]];
-      for (let i = 0; i < a0.length; i += 1) {
-        const j = (i + 1) % a0.length;
-        const corners = [a0[i], a0[j], a1[j], a1[i]];
-        const mid = [0, 1, 2].map((d) => corners.reduce((sum, p) => sum + p[d], 0) / 4);
-        const top = corners.every((p) => p[1] >= ROOF - 0.01);
-        if (top) {
-          quad(B.deck, corners, [0, 1, 0], corners.map(deckUV));
-          continue;
-        }
-        const inboard = (mid[0] - cx) * side < -0.05;
-        // The bay doors go through the inboard skin as well as the room lining.
-        const door = LAYOUT.doors;
-        const aft = door.z - door.half, fore = door.z + door.half;
-        const z0 = a0[i][2], z1 = a1[i][2];
-        const low = Math.min(a0[i][1], a0[j][1]), high = Math.max(a0[i][1], a0[j][1]);
-        if (inboard && z0 < fore && z1 > aft && low < MAIN + door.high && high > MAIN) {
-          const panel = (za, zb, ya, yb) => {
-            if (za >= zb || ya >= yb) return;
-            const face = [[za, ya], [za, yb], [zb, yb], [zb, ya]].map(([z, y]) => [cx - side * halfAt(z, y), y, z]);
-            quad(B.inner, face, [-side, 0, 0], face.map(p => flankUV(p, true)));
-          };
-          const left = Math.max(z0, aft), right = Math.min(z1, fore);
-          panel(z0, left, low, high);
-          panel(right, z1, low, high);
-          panel(left, right, low, MAIN);
-          panel(left, right, MAIN + door.high, high);
-          continue;
-        }
-        quad(inboard ? B.inner : B.flank, corners, [mid[0] - cx, mid[1] - 3.0, 0], corners.map((p) => flankUV(p, inboard)));
-      }
-    }
-    // The transom aft, the stem's face forward.
-    for (const [ring, z, n] of [[rings[0], HULL.stern, -1], [rings[rings.length - 1], HULL.stem, 1]]) {
-      const centre = [cx, n < 0 ? 3.2 : (hullAt(z).low + ROOF) / 2, z];
-      for (let i = 0; i < ring.length; i += 1) {
-        const corners = [centre, ring[i], ring[(i + 1) % ring.length], centre];
-        quad(B.flank, corners, [0, 0, n], corners.map((p) => [n < 0 ? 0.004 : 0.996, 0.5 + (0.5 * (p[1] - 0.6)) / 5.0]));
-      }
-    }
-    // The painted stripe and its pin-stripe, both sides, rising with the sheer to the bow.
-    for (const out of [-1, 1]) {
-      band(stripe, cx, out, 2.32, 2.5, -7.5, 8.2);
-      band(pin, cx, out, 2.58, 2.62, -7.4, 8.1);
-    }
-    // The keel line, broken at the wells and the lift nozzles; the stem bar up the raked stem to the
-    // stem head; the rubbing strake under the deck edge, outboard.
-    const keel = (z) => [cx, hullAt(z).low - 0.03, z];
-    const [fw, aw] = [GEAR.legs[0][1], GEAR.legs[1][1]];
-    for (const [z0, z1] of [[-7.6, aw - GEAR.well[1] / 2 - 0.05], [ENGINES.lift[1].at[2] + 0.47, ENGINES.lift[0].at[2] - 0.47]]) rod(B.trim, keel(z0), keel(z1), 0.045, 4);
-    const stem = [fw + GEAR.well[1] / 2 + 0.05, ...BOW, HULL.stem].map(keel);
-    stem.push([cx, ROOF - 0.02, HULL.stem + 0.03]);
-    pipe(B.trim, stem, 0.055, 4);
-    const strake = RINGS.map((z) => [cx + side * (halfAt(z, ROOF - 0.14) + 0.035), ROOF - 0.14, z]);
-    strake[strake.length - 1][0] = cx + side * 0.06;
-    pipe(B.trim, strake, 0.045, 3);
-    // The chine's rubbing strake, low and long down the flank (frame 03).
-    const chine = RINGS.filter((z) => z >= -7.6 && z <= 7.2).map((z) => {
-      const y = skin(z, 3 + 0.05 / 1.5)[1];
-      return [cx + side * (halfAt(z, y) + 0.03), y, z];
-    });
-    pipe(B.trim, chine, 0.035, 3);
-
-    // The stem-head fairing (frame 04): a streamlined hood that follows the stem's rake up over the
-    // stem head, and the short mast on the deck that carries the white lamp (NAV.stem), its glow small.
-    for (const [[y0, z0], [y1, z1], w0, w1] of [[[4.1, 8.84], [4.8, 9.08], 0.1, 0.075], [[4.8, 9.08], [ROOF + 0.04, HULL.stem + 0.05], 0.075, 0.035]]) {
-      const along = unit([0, y1 - y0, z1 - z0]);
-      const across = cross([1, 0, 0], along);
-      const len = Math.hypot(y1 - y0, z1 - z0);
-      block(B.door, [cx, (y0 + y1) / 2, (z0 + z1) / 2], [[1, 0, 0], along, across], [(w0 + w1) / 2, len / 2, 0.05]);
-    }
-    rod(B.rail, [cx, ROOF, HULL.stem - 0.06], [cx, NAV.stem[0][1] - 0.04, HULL.stem - 0.05], 0.022, 5);
-    // The bow deck's cleats, a pair each side of its walkway line (frame 29).
-    for (const dx of [-0.32, 0.32]) {
-      const cz = 7.0 + (dx > 0 ? 0.25 : 0);
-      const w = halfAt(cz, ROOF) * 0.5;
-      block(B.trim, [cx + Math.sign(dx) * w, ROOF + 0.045, cz], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.05, 0.03, 0.12], ['-v']);
-      block(B.trim, [cx + Math.sign(dx) * w, ROOF + 0.095, cz], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.03, 0.025, 0.2], ['-v']);
-    }
-
-    // Cross-beams' ribs down the inboard faces in the tunnel, under each beam.
-    for (const z of BEAMS) {
-      const top = HAUNCH - 0.02;
-      const foot = Math.max(hullAt(z).low + 0.25, 1.1);
-      const x = side * (HULL.x - halfAt(z, (top + foot) / 2));
-      block(B.trim, [x - side * 0.05, (top + foot) / 2, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.05, (top - foot) / 2, 0.06], [side > 0 ? '+u' : '-u']);
-      // A light strip down the rib's face, self-lit, so the tunnel's flanks are picked out in the dark.
-      const sx = x - side * 0.103;
-      quad(B.strip, [[sx, foot + 0.12, z - 0.02], [sx, foot + 0.12, z + 0.02], [sx, top - 0.12, z + 0.02], [sx, top - 0.12, z - 0.02]], [-side, 0, 0]);
-    }
-  }
-
-  // The markings down the flanks: TW-21 on each bow, outboard and inboard over the foredeck; TWINHULL
-  // along each upper flank; the operator's emblem astern.
-  for (const cx of [-HULL.x, HULL.x]) {
-    const side = Math.sign(cx);
-    flankDecal(decals, 'number', cx, side, 6.9, 4.55, 2.0, 0.67);
-    flankDecal(decals, 'number', cx, -side, 6.05, 3.9, 1.65, 0.55);
-    flankDecal(decals, 'name', cx, side, -1.0, 4.88, 4.4, 0.55, 4);
+    flankDecal('number', cx, side, 6.9, 4.55, 2.0, 0.67);
+    flankDecal('number', cx, -side, 6.05, 3.9, 1.65, 0.55);
+    flankDecal('name', cx, side, -1.0, 4.88, 4.4, 0.55, 4);
     const ez = -6.95;
-    decal(decals, 'emblem', [cx + side * (halfAt(ez, 4.3) + 0.016), 4.3, ez], [side, 0, 0], 0.8, 0.8);
+    decal(decals, 'emblem', [cx + side * (skinHalf(cx, 1, ez, 4.3) + 0.016), 4.3, ez], [side, 0, 0], 0.8, 0.8);
+    const sy = 4.77;
+    decal(decals, 'access', onSkin([cx, sy, HULL.stern - 1.5], [0, 0, 1], 0.016, [cx, sy, HULL.stern - 0.016]), [0, 0, -1], 0.75, 0.15);
   }
-
-  ///////////////
-  // The tunnel and the bridge
-  ///////////////
-
-  // The tunnel's arched roof under the bridge and on under the foredeck between the narrowing bows,
-  // open over the airstair's well; the well's walls up to the bay floor.
-  const W = STAIR.well;
-  const fractions = [...Array.from({ length: 15 }, (_, i) => -1 + (2 * i) / 14), -W / BRIDGE.inner, W / BRIDGE.inner].sort((a, b) => a - b);
-  const rows = [BRIDGE.aft, -4.0, STAIR.hinge[2], STAIR.end, BRIDGE.fore, 5.5, 6.2, 6.9, BRIDGE.foredeck];
-  const roofAt = (f, z) => {
-    const w = tunnelHalf(z);
-    return [f * w, arch(f * w, w), z];
-  };
-  for (let i = 0; i < fractions.length - 1; i += 1) {
-    for (let k = 0; k < rows.length - 1; k += 1) {
-      const [f0, f1, z0, z1] = [fractions[i], fractions[i + 1], rows[k], rows[k + 1]];
-      const inWell = f0 * BRIDGE.inner >= -W - 1e-6 && f1 * BRIDGE.inner <= W + 1e-6 && z0 >= STAIR.hinge[2] - 1e-6 && z1 <= STAIR.end + 1e-6;
-      if (inWell) continue;
-      const corners = [roofAt(f0, z0), roofAt(f1, z0), roofAt(f1, z1), roofAt(f0, z1)];
-      quad(B.tunnel, corners, [0, -1, 0], corners.map(tunnelUV));
-    }
-  }
-  // The haunches' fillets, where the arch meets each hull's inner face.
-  for (let k = 0; k < rows.length - 1; k += 1) {
-    for (const s of [-1, 1]) {
-      const at = (z, t) => {
-        const w = tunnelHalf(z);
-        const wall = [s * (HULL.x - halfAt(z, HAUNCH - 0.26)), HAUNCH - 0.26, z];
-        const roof = [s * (w - 0.3), arch(w - 0.3, w), z];
-        const corner = [s * w, HAUNCH, z];
-        const bend = [0, 1, 2].map((d) => 0.5 * corner[d] + 0.25 * (wall[d] + roof[d]));
-        return [wall, bend, roof][t];
-      };
-      for (let t = 0; t < 2; t += 1) {
-        const corners = [at(rows[k], t), at(rows[k], t + 1), at(rows[k + 1], t + 1), at(rows[k + 1], t)];
-        quad(B.tunnel, corners, [-s, -1, 0], corners.map(tunnelUV));
-      }
-    }
-  }
-  const lip = tunnelY(W);
-  // The well's walls are lit grey like the tunnel round them, never black slabs beside the stair.
-  quad(B.wellWall, [[-W, lip, STAIR.hinge[2]], [W, lip, STAIR.hinge[2]], [W, MAIN, STAIR.hinge[2]], [-W, MAIN, STAIR.hinge[2]]], [0, 0, 1]);
-  quad(B.wellWall, [[-W, lip, STAIR.end], [W, lip, STAIR.end], [W, MAIN, STAIR.end], [-W, MAIN, STAIR.end]], [0, 0, -1]);
-  for (const s of [-1, 1]) quad(B.wellWall, [[s * W, lip, STAIR.hinge[2]], [s * W, lip, STAIR.end], [s * W, MAIN, STAIR.end], [s * W, MAIN, STAIR.hinge[2]]], [-s, 0, 0]);
-  // The well's hazard edge, a band round its opening on the arch, and the seam at its lip.
-  const H = 0.13;
-  const along = (a, b, wide) => {
-    const n = 4;
-    for (let i = 0; i < n; i += 1) {
-      const p = (t, off) => {
-        const x = a[0] + (b[0] - a[0]) * t + off[0];
-        const z = a[1] + (b[1] - a[1]) * t + off[1];
-        return [x, tunnelY(x) - 0.006, z];
-      };
-      const [t0, t1] = [i / n, (i + 1) / n];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      quad(B.hazard, [p(t0, [0, 0]), p(t1, [0, 0]), p(t1, wide), p(t0, wide)], [0, -1, 0], [[t0 * len, 0], [t1 * len, 0], [t1 * len, 1], [t0 * len, 1]]);
-    }
-  };
-  along([-W - H, STAIR.hinge[2]], [W + H, STAIR.hinge[2]], [0, -H]);
-  along([-W - H, STAIR.end], [W + H, STAIR.end], [0, H]);
-  for (const s of [-1, 1]) along([s * W, STAIR.hinge[2]], [s * W, STAIR.end], [s * H, 0]);
-  const seam = [[-W, STAIR.hinge[2]], [W, STAIR.hinge[2]], [W, STAIR.end], [-W, STAIR.end], [-W, STAIR.hinge[2]]].map(([x, z]) => [x, tunnelY(x) - 0.01, z]);
-  pipe(B.trim, seam, 0.025, 4);
-  // Cross-beams under the arch, every 1.5 m, broken over the well.
-  for (const z of BEAMS) {
-    const w = tunnelHalf(z);
-    const n = 6;
-    for (let i = 0; i < n; i += 1) {
-      const [x0, x1] = [-w + (2 * w * i) / n, -w + (2 * w * (i + 1)) / n];
-      const overWell = z > STAIR.hinge[2] - 0.1 && z < STAIR.end + 0.1 && x1 > -W - 0.05 && x0 < W + 0.05;
-      if (overWell) continue;
-      const [y0, y1] = [arch(x0, w), arch(x1, w)];
-      const d = 0.14;
-      for (const dz of [-0.08, 0.08]) quad(B.trim, [[x0, y0, z + dz], [x1, y1, z + dz], [x1, y1 - d, z + dz], [x0, y0 - d, z + dz]], [0, 0, Math.sign(dz)]);
-      quad(B.trim, [[x0, y0 - d, z - 0.08], [x1, y1 - d, z - 0.08], [x1, y1 - d, z + 0.08], [x0, y0 - d, z + 0.08]], [0, -1, 0]);
-    }
-  }
-  // Belly lamps: two either side of the well, more down the tunnel, each in a dark bezel.
-  const lamps = [[1.15, -0.55], [1.15, 1.05], [-1.15, -0.55], [-1.15, 1.05], [0, -3.7], [0, -5.7], [0, 3.3], [0, 5.9]];
-  for (const [x, z] of lamps) {
-    const y = tunnelY(x);
-    block(B.bezel, [x, y - 0.02, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.24, 0.02, 0.1], ['+v']);
-    quad(B.lamp, [[x - 0.2, y - 0.042, z - 0.065], [x + 0.2, y - 0.042, z - 0.065], [x + 0.2, y - 0.042, z + 0.065], [x - 0.2, y - 0.042, z + 0.065]], [0, -1, 0]);
-  }
-
-  // The bridge: its front face over the foredeck with the operator's emblem, its aft face over the
-  // tunnel, its roof; the foredeck between the bows and its front edge. Fillets in the four corners
-  // where the bridge's faces meet the hulls.
-  const I = BRIDGE.inner;
-  const R = 0.3;
-  const xs = fractions.map((f) => f * I);
-  const aftUV = ([x, y]) => flankUV([0, y, -6.6 + x * 0.5], false);
-  for (let i = 0; i < xs.length - 1; i += 1) {
-    const corners = [[xs[i], tunnelY(xs[i]), BRIDGE.aft], [xs[i + 1], tunnelY(xs[i + 1]), BRIDGE.aft], [xs[i + 1], ROOF, BRIDGE.aft], [xs[i], ROOF, BRIDGE.aft]];
-    quad(B.flank, corners, [0, 0, -1], corners.map(aftUV));
-  }
+  // The emblem on the bridge's front face over the foredeck.
+  decal(decals, 'emblem', onSkin([0, 4.2, BRIDGE.fore + 1.0], [0, 0, -1], 0.012, [0, 4.2, BRIDGE.fore + 0.012]), [0, 0, 1], 1.15, 1.15);
+  // TWINHULL down each flank of the pod, under its round windows.
+  for (const s of [-1, 1]) decal(decals, 'pod', onSkin([s * 3.0, 6.02, 0.25], [-s, 0, 0], 0.014, [s * 1.612, 6.02, 0.25]), [s, 0, 0], 2.2, 0.31);
+  // The RESCUE placard aft of the round side hatch on the starboard flank.
   {
-    const corners = [[-I + R, MAIN, BRIDGE.fore], [I - R, MAIN, BRIDGE.fore], [I - R, ROOF, BRIDGE.fore], [-I + R, ROOF, BRIDGE.fore]];
-    quad(B.flank, corners, [0, 0, 1], corners.map(([x, y]) => flankUV([0, y, 4.8 + x * 0.5], false)));
+    const [, y, z] = LAYOUT.sideHatch.at;
+    const pz = z - 1.25;
+    decal(decals, 'placard', [-HULL.x - skinHalf(-HULL.x, 1, pz, y + 0.05) - 0.016, y + 0.05, pz], [-1, 0, 0], 0.62, 0.31);
   }
-  decal(decals, 'emblem', [0, 4.2, BRIDGE.fore + 0.012], [0, 0, 1], 1.15, 1.15);
-  quad(B.deck, [[-I, ROOF, BRIDGE.aft], [I, ROOF, BRIDGE.aft], [I, ROOF, BRIDGE.fore], [-I, ROOF, BRIDGE.fore]], [0, 1, 0], [[-I, ROOF, BRIDGE.aft], [I, ROOF, BRIDGE.aft], [I, ROOF, BRIDGE.fore], [-I, ROOF, BRIDGE.fore]].map(deckUV));
-  const fore = [BRIDGE.fore, 5.0, 5.5, 6.2, 6.9, BRIDGE.foredeck];
-  const deckHalf = (z) => HULL.x - halfAt(z, MAIN) + 0.01;
-  for (let k = 0; k < fore.length - 1; k += 1) {
-    const [z0, z1] = [fore[k], fore[k + 1]];
-    const corners = [[-deckHalf(z0), MAIN, z0], [deckHalf(z0), MAIN, z0], [deckHalf(z1), MAIN, z1], [-deckHalf(z1), MAIN, z1]];
-    quad(B.deck, corners, [0, 1, 0], corners.map(deckUV));
+  // TW-21 on both faces of each fin, a third back along its chord.
+  for (const side of [-1, 1]) {
+    const x = side * FIN.x;
+    const { le, te, thick } = edgeAt(6.5);
+    const fz = le + (te - le) * 0.33;
+    for (const face of [-1, 1]) decal(decals, 'fin', onSkin([x + face * 1.0, 6.5, fz], [-face, 0, 0], 0.014, [x + face * (thick / 2 + 0.014), 6.5, fz]), [face, 0, 0], 1.05, 0.33);
   }
-  {
-    const w = tunnelHalf(BRIDGE.foredeck);
-    const edge = fractions.map((f) => f * w);
-    const top = deckHalf(BRIDGE.foredeck);
-    for (let i = 0; i < edge.length - 1; i += 1) {
-      const [x0, x1] = [edge[i], edge[i + 1]];
-      const corners = [[x0, arch(x0, w), BRIDGE.foredeck], [x1, arch(x1, w), BRIDGE.foredeck], [(x1 / w) * top, MAIN, BRIDGE.foredeck], [(x0 / w) * top, MAIN, BRIDGE.foredeck]];
-      quad(B.flank, corners, [0, 0, 1], corners.map(([x, y]) => flankUV([0, y, 7.6 + x * 0.5], true)));
-    }
-  }
-  for (const s of [-1, 1]) {
-    // Fore corners, from the foredeck up to the roof; aft corners from the tunnel's haunch up.
-    for (const [z, dir, y0] of [[BRIDGE.fore, 1, MAIN], [BRIDGE.aft, -1, HAUNCH]]) {
-      const steps = 3;
-      const at = (t, y) => {
-        const a = (t / steps) * (Math.PI / 2);
-        return [s * (I - R + Math.sin(a) * R), y, z + dir * (R - Math.cos(a) * R)];
-      };
-      for (let t = 0; t < steps; t += 1) {
-        const corners = [at(t, y0), at(t + 1, y0), at(t + 1, ROOF), at(t, ROOF)];
-        const mid = (t + 0.5) / steps * (Math.PI / 2);
-        quad(B.flank, corners, [-s * Math.sin(mid), 0, dir * Math.cos(mid)], corners.map(([x, y, zz]) => flankUV([0, y, zz + x * 0.1], false)));
-      }
-      // The fillet's top, on the roof.
-      for (let t = 0; t < steps; t += 1) quad(B.deck, [at(t, ROOF), at(t + 1, ROOF), [s * I, ROOF, z], [s * I, ROOF, z]], [0, 1, 0], [at(t, ROOF), at(t + 1, ROOF), [s * I, ROOF, z], [s * I, ROOF, z]].map(deckUV));
-    }
-  }
-
-  ///////////////
-  // The pod
-  ///////////////
-
-  // Its skin: clear glass forward of the canopy's aft frame and over its sill, the anti-glare panel on
-  // its nose ahead of and under the glass, painted elsewhere; inside, under the glass, a dark lining
-  // and its floor, so the bubble is not seen through.
-  const AROUND = 18;
-  // Out from the pod's axis: the way a point of its skin faces, true over the rounded nose too.
-  const outward = ([x, y, z]) => {
-    const v = [x, y - ROOF, z - Math.min(4.6, Math.max(-1.2, z))];
-    const l = Math.hypot(...v) || 1;
-    return v.map((c) => c / l);
-  };
-  const middle = (piece) => [0, 1, 2].map((d) => piece.reduce((sum, p) => sum + p[d], 0) / piece.length);
-  // The part of a polygon over (above = true) or under the height y.
-  const cutAt = (poly, y, above) => {
-    const out = [];
-    const keep = (p) => (above ? p[1] >= y : p[1] < y);
-    poly.forEach((p, k) => {
-      const q = poly[(k + 1) % poly.length];
-      if (keep(p)) out.push(p);
-      if (keep(p) !== keep(q)) {
-        const f = (y - p[1]) / (q[1] - p[1]);
-        out.push(p.map((v, d) => v + (q[d] - v) * f));
-      }
-    });
-    return out;
-  };
-  // A polygon of 3 to 6 corners as quads (a triangle as a quad with its last corner doubled),
-  // dropping slivers with no area.
-  const fan = (poly) => {
-    const pieces = [];
-    for (let k = 1; k + 1 < poly.length; k += 2) pieces.push([poly[0], poly[k], poly[k + 1], poly[Math.min(k + 2, poly.length - 1)]]);
-    return pieces.filter((piece) => {
-      const [a, b, c, d] = piece;
-      const area = (u, v, w) => Math.hypot(...[0, 1, 2].map((i) => ((v[(i + 1) % 3] - u[(i + 1) % 3]) * (w[(i + 2) % 3] - u[(i + 2) % 3]) - (v[(i + 2) % 3] - u[(i + 2) % 3]) * (w[(i + 1) % 3] - u[(i + 1) % 3]))));
-      return area(a, b, c) > 1e-6;
-    });
-  };
-  const podZ = [-2.0, -1.6, -0.6, 0.8, 2.0, CANOPY.aft, 3.0, 3.6, 4.2, 4.8, 5.2, 5.7, 6.0, 6.3, 6.45];
-  const podRings = podZ.map((z) => Array.from({ length: AROUND + 1 }, (_, i) => podPoint(z, i / AROUND)));
-  const podUV = (z, a) => [(z + 2.1) / 8.7, a];
-  for (let r = 0; r < podRings.length - 1; r += 1) {
-    for (let i = 0; i < AROUND; i += 1) {
-      const corners = [podRings[r][i], podRings[r][i + 1], podRings[r + 1][i + 1], podRings[r + 1][i]];
-      const mid = [0, 1, 2].map((d) => corners.reduce((sum, p) => sum + p[d], 0) / 4);
-      const facing = outward(mid);
-      if (podZ[r + 1] <= CANOPY.aft + 1e-6) {
-        quad(B.pod, corners, facing, [[podZ[r], i / AROUND], [podZ[r], (i + 1) / AROUND], [podZ[r + 1], (i + 1) / AROUND], [podZ[r + 1], i / AROUND]].map(([z, a]) => podUV(z, a)), corners.map(outward));
-        continue;
-      }
-      // Forward of the aft frame the quad is cut at the sill: glass over it, skin (the anti-glare
-      // panel on the nose) under it, so the skin's top is the sill's line and never a sawtooth.
-      for (const piece of fan(cutAt(corners, CANOPY.sill, true))) quad(glass, piece, outward(middle(piece)));
-      for (const piece of fan(cutAt(corners, CANOPY.sill, false))) {
-        const at = middle(piece);
-        if (at[2] > 5.0 && at[1] > 5.85) quad(B.glare, piece, outward(at), undefined, piece.map(outward));
-        else quad(B.pod, piece, outward(at), piece.map(([x, y, z]) => podUV(z, 0.5 - Math.atan2(x, y - ROOF) / Math.PI)), piece.map(outward));
-        quad(B.lining, piece, outward(at).map((v) => -v));
-      }
-    }
-  }
-  const nose = podRings[podRings.length - 1];
-  const tip = [0, (ROOF + PODHULL.stations[PODHULL.stations.length - 1].top) / 2, 6.47];
-  for (let i = 0; i < AROUND; i += 1) quad(B.glare, [tip, nose[i], nose[i + 1], tip], [0, 0, 1]);
-  const back = podRings[0];
-  const hub = [0, ROOF + 0.9, PODHULL.stations[0].z];
-  for (let i = 0; i < AROUND; i += 1) {
-    const corners = [hub, back[i], back[i + 1], hub];
-    quad(B.pod, corners, [0, 0, -1], corners.map(([x, y]) => podUV(-2.05, 0.5 + x / 4)));
-  }
-  // Its belly forward of the bridge, over the foredeck; its floor inside under the glass.
-  const belly = [BRIDGE.fore, 5.2, 5.7, 6.0, 6.3, 6.45];
-  for (let k = 0; k < belly.length - 1; k += 1) {
-    const [a, b] = [podAt(belly[k]).half, podAt(belly[k + 1]).half];
-    quad(B.glare, [[-a, ROOF, belly[k]], [a, ROOF, belly[k]], [b, ROOF, belly[k + 1]], [-b, ROOF, belly[k + 1]]], [0, -1, 0]);
-    quad(B.floor, [[-a + 0.15, POD + 0.01, belly[k]], [a - 0.15, POD + 0.01, belly[k]], [b - 0.1, POD + 0.01, belly[k + 1]], [-b + 0.1, POD + 0.01, belly[k + 1]]], [0, 1, 0]);
-  }
-  quad(B.floor, [[-1.4, POD + 0.01, CANOPY.aft], [1.4, POD + 0.01, CANOPY.aft], [1.4, POD + 0.01, BRIDGE.fore], [-1.4, POD + 0.01, BRIDGE.fore]], [0, 1, 0]);
-  // The skirt that blends it down onto the bridge's roof, along both sides and round its aft face.
-  const skirt = [-2.0, -1.6, -0.6, 0.8, 2.0, 3.0, 3.6, 4.2, BRIDGE.fore];
-  const sillA = (z, y) => {
-    let [lo, hi] = [0, 0.5];
-    for (let n = 0; n < 24; n += 1) {
-      const mid = (lo + hi) / 2;
-      if (podPoint(z, mid)[1] < y) lo = mid;
-      else hi = mid;
-    }
-    return (lo + hi) / 2;
-  };
-  for (const s of [-1, 1]) {
-    const at = (z, t) => {
-      const p = podPoint(z, s > 0 ? sillA(z, ROOF + 0.2) : 1 - sillA(z, ROOF + 0.2));
-      const foot = [s * (podAt(z).half + 0.2), ROOF, z];
-      const bend = [s * (podAt(z).half + 0.05), ROOF + 0.05, z];
-      return [p, bend, foot][t];
-    };
-    for (let k = 0; k < skirt.length - 1; k += 1) {
-      for (let t = 0; t < 2; t += 1) {
-        const corners = [at(skirt[k], t), at(skirt[k], t + 1), at(skirt[k + 1], t + 1), at(skirt[k + 1], t)];
-        quad(B.pod, corners, [s, 1, 0], corners.map(([, y, z]) => podUV(z, s > 0 ? (y - ROOF) * 0.2 : 1 - (y - ROOF) * 0.2)));
-      }
-    }
-  }
-  {
-    const z = PODHULL.stations[0].z;
-    const a = sillA(z, ROOF + 0.2);
-    const top = Array.from({ length: 9 }, (_, i) => podPoint(z, a + ((1 - 2 * a) * i) / 8));
-    for (let i = 0; i < top.length - 1; i += 1) {
-      const [p, q] = [top[i], top[i + 1]];
-      const corners = [p, q, [q[0] * 1.08, ROOF, z - 0.2], [p[0] * 1.08, ROOF, z - 0.2]];
-      quad(B.pod, corners, [0, 1, -1], corners.map(([x, y]) => podUV(-2.1, 0.5 + x / 4)));
-    }
-  }
-
-  // The canopy's frames: a bow at each of CANOPY.bows, the frame ring round its sill and over the
-  // nose; no centre post (see below).
-  const sillAt = (z) => sillA(z, CANOPY.sill);
-  for (const z of CANOPY.bows) {
-    const a = sillAt(z);
-    const bow = Array.from({ length: 9 }, (_, i) => podPoint(z, a + ((1 - 2 * a) * i) / 8));
-    pipe(B.frame, bow, 0.035, 5);
-  }
-  const noseZ = 6.396;
-  const sillZ = [CANOPY.aft, 2.8, 3.3, 3.8, 4.3, 4.8, 5.2, 5.6, 5.9, 6.1, 6.25, 6.33, noseZ - 0.02];
-  const port = sillZ.map((z) => podPoint(z, sillAt(z)));
-  const starboard = sillZ.map((z) => podPoint(z, 1 - sillAt(z)));
-  pipe(B.frame, [...port, podPoint(noseZ, 0.5), ...starboard.slice().reverse()], 0.055, 5);
-  // No centre post forward of the bow: the one seat is on the middle line, and a post there would
-  // stand on the pilot's eye line. The bubble is one piece ahead of the bow at CANOPY.post.
 
   // What the crew pod holds, seen from outside through the canopy (frames 15, 25, 27, 28): low proxies
-  // of the pilot's seat (pan, back, headrest), the body of the panel under its glare shield and the pedestal (no slab for the shield's top: cockpit.js's plate faces away from the helm eye, see the test). Each
-  // is inscribed inside the same object cockpit.js builds at the same LAYOUT place, so from inside the
-  // room's own opaque seat, panel and shield stand in front of it and the window pass never shows it
-  // (twinhull.test.mjs casts rays from the helm at every corner). 300 triangles at most.
+  // of the pilot's seat (pan, back, headrest), the body of the panel under its glare shield and the
+  // pedestal (no slab for the shield's top: cockpit.js's plate faces away from the helm eye, see the
+  // test). Each is inscribed inside the same object cockpit.js builds at the same LAYOUT place, so
+  // from inside the room's own opaque seat, panel and shield stand in front of it and the window pass
+  // never shows it (twinhull.test.mjs casts rays from the helm at every corner). 300 triangles at most.
+  const B = { seat: bin(), proxy: bin() };
   {
     const X = [1, 0, 0];
     const [px, pz] = LAYOUT.pilot;
@@ -1233,274 +926,33 @@ export function build(g, m) {
     const ahead = cross(X, lift);
     block(B.proxy, [dx, POD + 0.27 * lift[1] - 0.02, dz], [X, lift, ahead], [0.11, 0.215, 0.11]);
   }
-
-  // The pod's windows: two round ones each side aft of the canopy (frame 08), two in its aft face
-  // (frame 31); and the aft door under the starboard one, out onto the walkway. Each pane is dark
-  // glass in a rim, on the outer face only.
-  const POD_PORT = { r: 0.22, z: [1.4, 0.2], y: 6.55 };
-  for (const s of [-1, 1]) {
-    for (const z of POD_PORT.z) {
-      let [lo, hi] = [0, 0.5];
-      for (let n = 0; n < 24; n += 1) {
-        const mid = (lo + hi) / 2;
-        if (podPoint(z, mid)[1] < POD_PORT.y) lo = mid;
-        else hi = mid;
-      }
-      const a = s > 0 ? (lo + hi) / 2 : 1 - (lo + hi) / 2;
-      const p = podPoint(z, a);
-      const q = podPoint(z, a + 0.01 * s);
-      const tangent = unit([q[0] - p[0], q[1] - p[1], 0]);
-      const n = unit([tangent[1] * s, -tangent[0] * s, 0]);
-      const c = [p[0] + n[0] * 0.02, p[1] + n[1] * 0.02, z];
-      const right = [0, 0, -s];
-      const up = unit(cross(n, right));
-      pane(B.window, c.map((v, d) => v + n[d] * 0.012), circle(c.map((v, d) => v + n[d] * 0.012), right, up, POD_PORT.r, 12), n);
-      ring(B.rim, circle(c, right, up, POD_PORT.r, 12), circle(c, right, up, POD_PORT.r + 0.07, 12), n);
-    }
-  }
-  const aftZ = PODHULL.stations[0].z - 0.015;
-  for (const s of [-1, 1]) {
-    const c = [s * 0.55, 6.85, aftZ - 0.01];
-    pane(B.window, c, rounded(c, [-1, 0, 0], [0, 1, 0], 0.36, 0.5, 0.07), [0, 0, -1]);
-    ring(B.rim, rounded([c[0], c[1], aftZ], [-1, 0, 0], [0, 1, 0], 0.36, 0.5, 0.07), rounded([c[0], c[1], aftZ], [-1, 0, 0], [0, 1, 0], 0.48, 0.62, 0.12), [0, 0, -1]);
-  }
-  {
-    const { x, half } = LAYOUT.aftDoor;
-    const head = 6.52;
-    const outline = [[x - half, POD + 0.02], [x - half, head - 0.12], [x - half + 0.12, head], [x + half - 0.12, head], [x + half, head - 0.12], [x + half, POD + 0.02]].map(([u, v]) => [u, v, aftZ - 0.012]);
-    pipe(B.frame, outline, 0.022, 4);
-    rod(B.rail, [x + half - 0.1, 6.0, aftZ - 0.05], [x + half - 0.1, 6.25, aftZ - 0.05], 0.018, 5);
-  }
-  // The name down each flank of the pod, under its round windows.
-  for (const s of [-1, 1]) decal(decals, 'pod', [s * 1.612, 6.02, 0.25], [s, 0, 0], 2.2, 0.31);
-
-  // The bridge's roof aft of the pod: the railed walkway from the pod's aft door, out across to the
-  // starboard hull's deck; a mast and a dish between the drives.
-  {
-    const { x } = LAYOUT.aftDoor;
-    const y = ROOF + 0.025;
-    const walk = [[x - 0.38, -2.05, x + 0.38, -3.45], [-2.35, -2.95, x - 0.38, -3.45]];
-    for (const [x0, z0, x1, z1] of walk) {
-      block(B.tread, [(x0 + x1) / 2, y - 0.01, (z0 + z1) / 2], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [Math.abs(x1 - x0) / 2, 0.02, Math.abs(z1 - z0) / 2], ['-v']);
-    }
-    rail(B.rail, [[x + 0.42, -2.2], [x + 0.42, -3.49], [-2.3, -3.49]], y, { high: 0.95, every: 0.9 });
-    rail(B.rail, [[x - 0.42, -2.2], [x - 0.42, -2.91], [-2.3, -2.91]], y, { high: 0.95, every: 0.9 });
-    // The mast, with its yard and two whips; the dish on its post, looking up and aft.
-    const [mx, mz] = [0.95, -3.0];
-    rod(B.trim, [mx, ROOF, mz], [mx, ROOF + 1.9, mz], 0.045, 6);
-    rod(B.trim, [mx - 0.35, ROOF + 1.55, mz], [mx + 0.35, ROOF + 1.55, mz], 0.025, 4);
-    for (const dx of [-0.32, 0.32]) rod(B.rail, [mx + dx, ROOF + 1.55, mz], [mx + dx, ROOF + 2.05, mz], 0.012, 4);
-    block(B.trim, [mx, ROOF + 0.06, mz], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.12, 0.06, 0.12], ['-v']);
-    const [dx, dz] = [0.0, -3.1];
-    rod(B.trim, [dx, ROOF, dz], [dx, ROOF + 0.42, dz], 0.05, 6);
-    const dishC = [dx, ROOF + 0.5, dz];
-    const dishN = unit([0, 0.8, -0.6]);
-    const dr = unit(cross([0, 1, 0], dishN));
-    const du = unit(cross(dishN, dr));
-    const rimPts = circle(dishC.map((v, d) => v + dishN[d] * 0.12), dr, du, 0.36, 12);
-    for (let i = 0; i < 12; i += 1) {
-      const [a, b] = [rimPts[i], rimPts[(i + 1) % 12]];
-      quad(B.rail, [dishC, a, b, dishC], dishN);
-      quad(B.trim, [dishC, b, a, dishC], dishN.map((v) => -v));
-    }
-    rod(B.trim, dishC, dishC.map((v, d) => v + dishN[d] * 0.42), 0.015, 4);
-  }
-
-  ///////////////
-  // The flanks: windows, ports, the side hatch, grab rails, stern hatches
-  ///////////////
-
-  // The cabin's windows down the port hull's outboard flank, between its rows (cabin.js cuts the same).
-  const [sill, head] = LAYOUT.windowBand;
-  for (const z of LAYOUT.cabinWindows) {
-    const y = (sill + head) / 2;
-    const x = HULL.x + halfAt(z, y);
-    const c = [x + 0.024, y, z];
-    pane(B.window, c, rounded(c, [0, 0, -1], [0, 1, 0], 0.4, head - sill, 0.1), [1, 0, 0]);
-    const f = [x + 0.016, y, z];
-    ring(B.rim, rounded(f, [0, 0, -1], [0, 1, 0], 0.4, head - sill, 0.1), rounded(f, [0, 0, -1], [0, 1, 0], 0.52, head - sill + 0.12, 0.16), [1, 0, 0]);
-  }
-  // The middeck's round ports down the starboard hull's outboard flank (middeck.js cuts the same).
-  for (const z of LAYOUT.ports) {
-    const y = 4.1;
-    const x = -HULL.x - halfAt(z, y);
-    const c = [x - 0.024, y, z];
-    pane(B.window, c, circle(c, [0, 0, 1], [0, 1, 0], 0.18, 14), [-1, 0, 0]);
-    const f = [x - 0.016, y, z];
-    ring(B.rim, circle(f, [0, 0, 1], [0, 1, 0], 0.18, 14), circle(f, [0, 0, 1], [0, 1, 0], 0.25, 14), [-1, 0, 0]);
-  }
-  // The round side hatch, shut, on the starboard flank (frames 14, 23): its door, a thick rim round
-  // it, the hinge forward, a handle, a sill step under it, grab rails aft, the rescue placard beside it
-  // and yellow corner marks round the panel.
-  {
-    const { at, r } = LAYOUT.sideHatch;
-    const [, y, z] = at;
-    const x = -HULL.x - halfAt(z, y);
-    const n = [-1, 0, 0];
-    const right = [0, 0, 1];
-    const up = [0, 1, 0];
-    const c = [x - 0.03, y, z];
-    pane(B.door, c, circle(c, right, up, r, 20), n);
-    ring(B.rim, circle([x - 0.045, y, z], right, up, r, 20), circle([x - 0.045, y, z], right, up, r + 0.09, 20), n);
-    const inner = circle([x - 0.045, y, z], right, up, r, 20);
-    const outer = circle([x, y, z], right, up, r, 20);
-    for (let i = 0; i < 20; i += 1) quad(B.rim, [inner[i], inner[(i + 1) % 20], outer[(i + 1) % 20], outer[i]], [0, inner[i][1] - y, inner[i][2] - z]);
-    ring(B.trim, circle([x - 0.035, y, z], right, up, r - 0.06, 20), circle([x - 0.035, y, z], right, up, r - 0.03, 20), n);
-    block(B.trim, [x - 0.06, y, z + r + 0.04], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.05, 0.16, 0.06]);
-    rod(B.chrome, [x - 0.07, y, z - 0.22], [x - 0.07, y, z + 0.22], 0.025, 6);
-    for (const dz of [-0.22, 0.22]) rod(B.chrome, [x - 0.03, y, z + dz], [x - 0.07, y, z + dz], 0.02, 4);
-    const stepY = y - r - 0.25;
-    block(B.tread, [x - 0.14, stepY, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.15, 0.025, 0.32]);
-    for (const dz of [-0.25, 0.25]) rod(B.trim, [x - 0.02, stepY - 0.2, z + dz], [x - 0.26, stepY - 0.02, z + dz], 0.02, 4);
-    for (const gz of [z - r - 0.32]) {
-      const gx = -HULL.x - halfAt(gz, y);
-      rod(B.yellow, [gx - 0.09, y - 0.35, gz], [gx - 0.09, y + 0.35, gz], 0.022, 5);
-      for (const dy of [-0.35, 0.35]) rod(B.yellow, [gx, y + dy, gz], [gx - 0.09, y + dy, gz], 0.018, 4);
-    }
-    decal(decals, 'placard', [-HULL.x - halfAt(z - 1.25, y) - 0.016, y + 0.05, z - 1.25], n, 0.62, 0.31);
-    for (const [sz, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-      const cz = z + sz * (r + 0.2);
-      const cy = y + sy * (r + 0.2);
-      const cxx = -HULL.x - halfAt(cz, cy) - 0.013;
-      quad(B.yellow, [[cxx, cy, cz], [cxx, cy, cz - sz * 0.22], [cxx, cy - sy * 0.04, cz - sz * 0.22], [cxx, cy - sy * 0.04, cz]], n);
-      quad(B.yellow, [[cxx, cy, cz], [cxx, cy - sy * 0.22, cz], [cxx, cy - sy * 0.22, cz - sz * 0.04], [cxx, cy, cz - sz * 0.04]], n);
-    }
-  }
-  // Grab rails on the outboard flanks by the bows and astern.
-  for (const cx of [-HULL.x, HULL.x]) {
-    const side = Math.sign(cx);
-    for (const [gz, gy] of [[-7.55, 4.4]]) {
-      const gx = cx + side * halfAt(gz, gy);
-      rod(B.yellow, [gx + side * 0.09, gy - 0.3, gz], [gx + side * 0.09, gy + 0.3, gz], 0.02, 5);
-      for (const dy of [-0.3, 0.3]) rod(B.yellow, [gx, gy + dy, gz], [gx + side * 0.09, gy + dy, gz], 0.016, 4);
-    }
-    // The stern's access hatch over the drive, its outline and handle, and its stencil.
-    const [hz, hy] = [HULL.stern - 0.012, 4.15];
-    const corners = [[-0.36, -0.45], [0.36, -0.45], [0.36, 0.45], [-0.36, 0.45], [-0.36, -0.45]].map(([u, v]) => [cx + u, hy + v, hz]);
-    pipe(B.trim, corners, 0.022, 4);
-    rod(B.chrome, [cx - 0.15, hy - 0.3, hz - 0.04], [cx + 0.15, hy - 0.3, hz - 0.04], 0.018, 4);
-    decal(decals, 'access', [cx, hy + 0.62, hz - 0.004], [0, 0, -1], 0.75, 0.15);
-  }
-
-  ///////////////
-  // Make the meshes so far
-  ///////////////
-
-  const clearGlass = basic('#CFE9FF', { opacity: 0.16, depthWrite: false });
-  mesh(g, glass, clearGlass, 'twinhull-canopy');
-  mesh(g, stripe, m.accent, 'twinhull-stripe');
-  mesh(g, pin, std(COLOURS.stripeDark, { rough: 0.5 }), 'twinhull-pinstripe');
-  for (const [name, into] of Object.entries(B)) {
-    mesh(g, into, look[name], `twinhull-${name}`);
-  }
+  for (const [name, into] of Object.entries(B)) mesh(g, into, look[name], `twinhull-${name}`);
   mesh(g, decals, marks, 'twinhull-markings');
 
   ///////////////
-  // The drives
+  // The drives' glow
   ///////////////
 
-  // The two hull drives boat-tailing the sterns, each with a curved exhaust shield over its nozzle;
-  // the two bridge drives on their faired pylons, a heat plate on the roof under each nozzle.
+  // In each of the model's four nozzles, clear of its mouth: the glowing disc and halo the burn turns
+  // up, the hull pair's and then the bridge pair's on each side.
   const hot = basic(BURN, { opacity: 0.4, depthWrite: false });
   const halos = [];
-  const D = { cowl: bin(), trim: bin(), hot: bin(), petal: bin(), shroud: bin(), shield: bin(), pylon: bin() };
   for (const side of [-1, 1]) {
-    const h = ENGINES.hull;
-    const [x, y, z] = [side * h.at[0], h.at[1], h.at[2]];
-    halos.push(drive(g, D, [x, y, z], h.r, h.long, hot, { collar: HULL.stern + 0.02 }));
-    tube(D.shield, x, y, z + 1.0, h.r * 1.32, z - 0.18, h.r * 1.22, 8, false, Math.PI * 0.85, -Math.PI * 0.425);
-    const b = ENGINES.bridge;
-    const [bx, by, bz] = [side * b.at[0], b.at[1], b.at[2]];
-    halos.push(drive(g, D, [bx, by, bz], b.r, b.long, hot, { intake: true }));
-    // The pylon, an airfoil from the roof up into the nacelle.
-    const section = [[0, 0], [0.25, 0.075], [0.75, 0.085], [1, 0.02]];
-    const root = (t, s) => [bx + s * section[t][1], ROOF, bz + 2.2 - 1.8 * section[t][0]];
-    const top = (t, s) => [bx + s * section[t][1] * 0.7, by - b.r * 0.6, bz + 2.0 - 1.4 * section[t][0]];
-    for (const s of [-1, 1]) {
-      for (let t = 0; t < section.length - 1; t += 1) quad(D.pylon, [root(t, s), root(t + 1, s), top(t + 1, s), top(t, s)], [s, 0, 0]);
+    for (const e of [ENGINES.hull, ENGINES.bridge]) {
+      const [x, y, z] = [side * e.at[0], e.at[1], e.at[2]];
+      const face = new THREE.Mesh(new THREE.CircleGeometry(e.r * 0.5, 24), hot);
+      face.position.set(x, y, z + e.r * 0.6);      // down at the throat, so the bell's liner shows
+      face.rotation.y = Math.PI;
+      g.add(face);
+      const halo = glow(g, BURN, e.r * 5, x, y, z - 0.4, 0.8);
+      halo.userData.size = e.r * 5;
+      halos.push(halo);
     }
-    quad(D.pylon, [root(3, -1), root(3, 1), top(3, 1), top(3, -1)], [0, 0, -1]);
-    block(D.shield, [bx, ROOF + 0.012, bz + 0.15], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.5, 0.012, 0.32], ['-v']);
   }
-  mesh(g, D.cowl, m.plate, 'twinhull-cowl');
-  mesh(g, D.pylon, m.plate, 'twinhull-pylon');
-  mesh(g, D.trim, look.trim, 'twinhull-drive-trim');
-  mesh(g, D.hot, look.chrome, 'twinhull-spinner');
-  mesh(g, D.petal, look.petal, 'twinhull-petals');
-  mesh(g, D.shroud, look.shroud, 'twinhull-shroud');
-  mesh(g, D.shield, look.shield, 'twinhull-shield');
   const parts = { drive: { hot, halos, white: new THREE.Color('#FFF6E4') } };
 
-  ///////////////
-  // The fins
-  ///////////////
-
-  // Each fin a tapered slab over its hull's outboard deck edge: the leading edge swept, the rudder's
-  // hinge line raised on both faces, a fillet faring its root into the deck, TW-21 on both faces.
-  const F = { fin: bin(), trim: bin() };
-  const decals2 = bin();
-  const span = FIN.high - FIN.low;
-  const edgeAt = (y) => {
-    const t = (y - FIN.low) / span;
-    return { le: FIN.root[1] + (FIN.tip[1] - FIN.root[1]) * t, te: FIN.root[0] + (FIN.tip[0] - FIN.root[0]) * t, thick: FIN.thick * (1 - 0.45 * t) };
-  };
-  const finUV = ([, y, z]) => {
-    const { le, te } = edgeAt(y);
-    return [(le - z) / (le - te), (y - FIN.low) / span];
-  };
-  for (const side of [-1, 1]) {
-    const x = side * FIN.x;
-    const heights = [FIN.low, FIN.low + span * 0.35, FIN.low + span * 0.7, FIN.high];
-    const pt = (y, which, face) => {
-      const { le, te, thick } = edgeAt(y);
-      if (which === 'nose') return [x, y, le + 0.06];
-      return [x + face * thick / 2, y, which === 'le' ? le - 0.04 : te];
-    };
-    for (let r = 0; r < heights.length - 1; r += 1) {
-      const [y0, y1] = [heights[r], heights[r + 1]];
-      for (const face of [-1, 1]) {
-        let corners = [pt(y0, 'le', face), pt(y0, 'te', face), pt(y1, 'te', face), pt(y1, 'le', face)];
-        quad(F.fin, corners, [face, 0, 0], corners.map(finUV));
-        corners = [pt(y0, 'nose', face), pt(y0, 'le', face), pt(y1, 'le', face), pt(y1, 'nose', face)];
-        quad(F.fin, corners, [face, 0, 0.6], corners.map(finUV));
-      }
-      const corners = [pt(y0, 'te', -1), pt(y0, 'te', 1), pt(y1, 'te', 1), pt(y1, 'te', -1)];
-      quad(F.fin, corners, [0, 0, -1], corners.map(finUV));
-    }
-    {
-      const y = FIN.high;
-      const corners = [pt(y, 'te', -1), pt(y, 'te', 1), pt(y, 'le', 1), pt(y, 'le', -1)];
-      quad(F.fin, corners, [0, 1, 0], [[1, 1], [1, 1], [0, 1], [0, 1]]);
-      quad(F.fin, [pt(y, 'le', -1), pt(y, 'le', 1), pt(y, 'nose', 1), pt(y, 'nose', -1)], [0, 1, 0], [[0, 1], [0, 1], [0, 1], [0, 1]]);
-    }
-    // The rudder's hinge line, raised a little on each face.
-    for (const face of [-1, 1]) {
-      const hinge = [FIN.low + span * 0.06, FIN.low + span * 0.8].map((y) => {
-        const { le, te, thick } = edgeAt(y);
-        return [x + face * (thick / 2 + 0.012), y, le + (te - le) * 0.7];
-      });
-      rod(F.trim, hinge[0], hinge[1], 0.016, 4);
-      // The root's fillet, low along the root chord.
-      const along = [FIN.root[0] - 0.05, -7.4, -6.2, FIN.root[1] + 0.25];
-      const wide = face * side > 0 ? 0.1 : 0.2;
-      for (let k = 0; k < along.length - 1; k += 1) {
-        const at = (z, t) => {
-          const taper = Math.min(1, (z - along[0]) / 0.5, (along[3] - z) / 0.6);
-          const w = Math.max(0, taper) * wide;
-          return t ? [x + face * (FIN.thick / 2 + w), ROOF, z] : [x + face * FIN.thick / 2, ROOF + Math.max(0.02, taper * 0.22), z];
-        };
-        const corners = [at(along[k], 0), at(along[k + 1], 0), at(along[k + 1], 1), at(along[k], 1)];
-        quad(F.fin, corners, [face, 1, 0], corners.map(([, , z]) => [(FIN.root[1] - z) / (FIN.root[1] - FIN.root[0]), 0.01]));
-      }
-      const { le, te, thick } = edgeAt(6.5);
-      decal(decals2, 'fin', [x + face * (thick / 2 + 0.014), 6.5, le + (te - le) * 0.33], [face, 0, 0], 1.05, 0.33);
-    }
-  }
-  mesh(g, F.fin, look.fin, 'twinhull-fin');
-  mesh(g, F.trim, look.trim, 'twinhull-fin-hinges');
-  mesh(g, decals2, marks, 'twinhull-fin-markings');
-
-  // The nav lamps: red to port (+x), green to starboard, white astern and at the stem heads.
+  // The nav lamps in the model's housings: red to port (+x), green to starboard, white astern and at
+  // the stem heads.
   for (const at of NAV.port) nav(g, ...at, '#FF3B30');
   for (const at of NAV.starboard) nav(g, ...at, '#3BFF7A');
   for (const at of NAV.stern) nav(g, ...at, '#FFF4E0');
@@ -1514,59 +966,28 @@ export function build(g, m) {
   }
 
   ///////////////
-  // The legs, in their wells
+  // The legs and their wells' doors
   ///////////////
 
-  // Each leg in a group of its own (leg()), folding up into its well in the keel: the strut, its oleo
-  // and the scissor link on it, a drag brace raked aft, an axle and paired wheels with their hubs; the
-  // well's dark lining and coaming, and its two doors hinged at the well's long edges, standing open.
+  // Each leg folds up into its well in the keel (leg()); the doors hang on hinge groups at their
+  // pivots, the model's own nodes built 0.16 open, so idle() turns the group as it turned today's.
+  legs(made, Object.fromEntries(['pf', 'pa', 'sf', 'sa'].map((k) => {
+    const node = made.nodes['gear_' + k];
+    return ['gear_' + k, [node.position.x, KEEL + 0.4, node.position.z]];
+  })));
   const gearDoors = [];
-  const doorPlate = new THREE.BoxGeometry(0.025, 0.3, GEAR.well[1] - 0.04);
-  const doorPaint = std(COLOURS.boot, { rough: 0.6, metal: 0.2 });
-  const doorInside = std('#B3B8B4', { rough: 0.6, metal: 0.2 });
-  // BoxGeometry's faces run +x, -x, +y, -y, +z, -z; the face toward the leg is light, the rest the boot.
-  const doorFaces = (s) => [s < 0 ? doorInside : doorPaint, s > 0 ? doorInside : doorPaint, doorPaint, doorPaint, doorPaint, doorPaint];
-  for (const [x, z] of GEAR.legs) {
-    const group = leg(g, [x, KEEL + 0.4, z]);
-    const L = { strut: bin(), dark: bin(), chrome: bin(), hub: bin(), lamp: bin() };
-    const [ww, wl] = GEAR.well;
-    const R = 0.34;                                                                          // the tyres' radius: fat tyres, a sixth of the hull's depth under the keel
-    const OLEO = R + 0.36;                                                                   // where the strut's cylinder ends and the chrome oleo runs out of it
-    rod(L.strut, [x, KEEL + 0.02, z], [x, OLEO, z], 0.13, 10);
-    disc(L.strut, [x, OLEO, z], [0, -1, 0], 0.15, 10);
-    rod(L.chrome, [x, OLEO + 0.04, z], [x, R, z], 0.08, 10);
-    rod(L.strut, [x, KEEL - 0.02, z - 0.75], [x, OLEO + 0.06, z - 0.04], 0.055, 6);           // the drag brace, raked aft up into the well
-    rod(L.strut, [x - 0.12, KEEL - 0.02, z + 0.5], [x, OLEO + 0.2, z + 0.06], 0.035, 6);      // the side stay, forward
-    block(L.strut, [x, OLEO - 0.04, z + 0.14], [[1, 0, 0], unit([0, 1, 0.6]), unit([0, -0.6, 1])], [0.03, 0.12, 0.022]);
-    block(L.strut, [x, R + 0.12, z + 0.14], [[1, 0, 0], unit([0, 1, -0.6]), unit([0, 0.6, 1])], [0.03, 0.12, 0.022]);
-    rod(L.dark, [x - 0.38, R, z], [x + 0.38, R, z], 0.045, 6);
-    for (const s of [-1, 1]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.24, 16), look.tyre);
-      wheel.position.set(x + s * 0.26, R, z);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.castShadow = true;
-      group.add(wheel);
-      disc(L.hub, [x + s * 0.382, R, z], [s, 0, 0], 0.19, 12);
-    }
-    // The well: its lining a dark box up into the keel, a coaming round it, and a lamp fore and aft in
-    // its roof so the open well and the leg in it read from the deck.
-    block(L.dark, [x, KEEL - 0.015, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [ww / 2 + 0.03, 0.015, wl / 2 + 0.03], ['+v']);
-    for (const dz of [-0.5, 0.5]) disc(L.lamp, [x, KEEL - 0.034, z + dz], [0, -1, 0], 0.08, 10);
-    mesh(group, L.lamp, look.lamp, 'twinhull-well-lamp');
-    const strut = mesh(group, L.strut, look.strut, 'twinhull-leg');
-    if (strut) strut.castShadow = true;
-    mesh(group, L.dark, look.trim, 'twinhull-leg-brace');
-    mesh(group, L.chrome, look.chrome, 'twinhull-oleo');
-    mesh(group, L.hub, look.strut, 'twinhull-hub');
-    for (const s of [-1, 1]) {
+  for (const k of ['pf', 'pa', 'sf', 'sa']) {
+    for (const [end, s] of [['b', -1], ['a', 1]]) {
+      const node = made.nodes['door_' + k + '_' + end];
       const hinge = new THREE.Group();
-      hinge.position.set(x + s * (ww / 2), KEEL - 0.03, z);
+      hinge.position.copy(node.position);
       hinge.userData.side = s;
-      const plate = new THREE.Mesh(doorPlate, doorFaces(s));
-      plate.position.set(0, -0.15, 0);
-      plate.name = 'twinhull-gear-door';
-      hinge.add(plate);
-      g.add(hinge);
+      const rest = new THREE.Group();
+      rest.rotation.z = -s * 0.16;                  // the model hangs it open already
+      node.parent.add(hinge);
+      hinge.add(rest);
+      rest.add(node);
+      node.position.set(0, 0, 0);
       hinge.rotation.z = s * 0.16;
       gearDoors.push(hinge);
     }
@@ -1577,26 +998,20 @@ export function build(g, m) {
   // The lift nozzles
   ///////////////
 
-  // In the keels: each a glowing face in a rim with vanes across it; the column it blows down onto the
-  // deck; and on the deck, left there as she lifts (ground()), the haze it spreads.
+  // In the model's rims in the keels: each a glowing face, the column it blows down onto the deck,
+  // and on the deck, left there as she lifts (ground()), the haze it spreads.
   const liftHot = basic(LIFT, { opacity: 0, depthWrite: false });
   const columns = [];
   const hazes = [];
-  const N = { rim: bin(), vane: bin() };
   const deck = ground(g);
   deck.name = 'twinhull-lift-haze';
   for (const side of [-1, 1]) {
     for (const nozzle of ENGINES.lift) {
       const [x, y, z] = [side * nozzle.at[0], nozzle.at[1] - 0.01, nozzle.at[2]];
-      const face = new THREE.Mesh(new THREE.CircleGeometry(nozzle.r, 16), liftHot);
+      const face = new THREE.Mesh(new THREE.CircleGeometry(nozzle.r, 24), liftHot);
       face.position.set(x, y, z);
       face.rotation.x = Math.PI / 2;
       g.add(face);
-      ring(N.rim, circle([x, y - 0.005, z], [1, 0, 0], [0, 0, 1], nozzle.r, 10), circle([x, y - 0.005, z], [1, 0, 0], [0, 0, 1], nozzle.r + 0.06, 10), [0, -1, 0]);
-      for (const dz of [-0.14, 0.14]) {
-        const w = Math.sqrt(Math.max(0, nozzle.r ** 2 - dz ** 2));
-        block(N.vane, [x, y - 0.03, z + dz], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w, 0.03, 0.012], ['+v']);
-      }
       const blow = basic('#E8F4FF', { opacity: 0, additive: true, side: THREE.DoubleSide });
       blow.map = textures().column;
       const column = new THREE.Mesh(new THREE.CylinderGeometry(nozzle.r * 0.9, nozzle.r * 2.4, y, 16, 1, true), blow);
@@ -1613,8 +1028,6 @@ export function build(g, m) {
       hazes.push(haze);
     }
   }
-  mesh(g, N.rim, look.rim, 'twinhull-lift-rims');
-  mesh(g, N.vane, look.trim, 'twinhull-lift-vanes');
   parts.lift = { hot: liftHot, columns, hazes };
 
   ///////////////
@@ -1671,9 +1084,6 @@ function band(into, cx, out, y0, y1, z0, z1) {
     quad(into, [at(za, y0), at(zb, y0), at(zb, y1), at(za, y1)], [side, 0, 0]);
   }
 }
-
-// The tunnel's cross-beams, every 1.5 m from the bridge's aft face to under the foredeck.
-const BEAMS = [-6.0, -4.5, -3.0, -1.5, 0.0, 1.5, 3.0, 4.5, 6.0];
 
 // Where the pilot sits, for the view from the pod before anyone is inside.
 export const SEAT = { eye: HELM.eye, look: HELM.look, light: { color: '#E8F1FF', intensity: 1.0 } };
