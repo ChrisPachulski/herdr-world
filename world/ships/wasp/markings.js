@@ -345,6 +345,7 @@ function boxed(pen, painter, x, y, w, h, turn = 0) {
 }
 
 function line(pen, points, width, color = LINE) {
+  if (color === LINE) return;                       // the model's own seams are the panel lines now
   pen.strokeStyle = color;
   pen.lineWidth = width;
   pen.lineCap = 'butt';
@@ -355,6 +356,7 @@ function line(pen, points, width, color = LINE) {
 
 // A row of rivet heads from a to b, about `step` pixels apart.
 function rivets(pen, [x0, y0], [x1, y1], step, r) {
+  if (r >= 0) return;                               // the model's fastener rows are real; none drawn over them
   const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / step));
   pen.fillStyle = RIVET;
   for (let i = 0; i <= n; i += 1) {
@@ -378,6 +380,7 @@ function fastener(pen, x, y, r) {
 
 // An access panel: its outline with rounded corners and fasteners along its long sides.
 function panel(pen, x, y, w, h, r) {
+  if (r >= 0) return;                               // the model's access doors stand proud; none drawn over them
   pen.strokeStyle = 'rgba(46, 50, 56, 0.8)';
   pen.lineWidth = Math.max(1, r * 0.5);
   pen.beginPath();
@@ -408,6 +411,7 @@ function cap(pen, x, y, r, word) {
 
 // A louvred vent: slots across a framed plate.
 function louvre(pen, x, y, w, h, slots) {
+  if (slots >= 0) return;                           // the model's louvres are real; none drawn over them
   pen.fillStyle = 'rgba(120, 124, 130, 0.9)';
   pen.fillRect(x, y, w, h);
   pen.strokeStyle = 'rgba(40, 44, 50, 0.9)';
@@ -818,18 +822,30 @@ function nacellePicture(side) {
   };
 }
 
-// The heat stain on each nacelle's tail ahead of the nozzle's petals, unrolled round it (its front
-// at the picture's top): straw, brown and blued metal darkening aft, with streaks running back.
+// The soot on each nacelle's tail where the exhaust curls back over the nozzle's lip, unrolled round
+// it (its front at the picture's top, the lip at its foot): dark and sharp-edged at the lip, a short
+// fan of tongues running forward from it, the cowl's own paint clear ahead of them.
 const HEAT = { z0: -0.52, z1: -0.24 };
 function heatPicture(pen, w, h) {
-  const fade = pen.createLinearGradient(0, 0, 0, h);
-  fade.addColorStop(0, 'rgba(150, 118, 70, 0)');
-  fade.addColorStop(0.45, 'rgba(150, 112, 62, 0.30)');
-  fade.addColorStop(0.75, 'rgba(96, 70, 52, 0.55)');
-  fade.addColorStop(1, 'rgba(58, 54, 78, 0.70)');
+  const fade = pen.createLinearGradient(0, h * 0.55, 0, h);
+  fade.addColorStop(0, `rgba(${SOOT}, 0)`);
+  fade.addColorStop(0.55, `rgba(${SOOT}, 0.35)`);
+  fade.addColorStop(1, `rgba(${SOOT}, 0.85)`);
   pen.fillStyle = fade;
-  pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 28; i += 1) streak(pen, [hash(i + 120) * w, h * (0.15 + 0.4 * hash(i + 130))], [hash(i + 120) * w, h], 1.5 + 2.5 * hash(i + 140), SOOT, 0.45);
+  pen.fillRect(0, h * 0.55, w, h * 0.45);
+  const tongues = 36;
+  pen.fillStyle = `rgba(${SOOT}, 0.42)`;
+  for (let i = 0; i < tongues; i += 1) {
+    const x = ((i + 0.5 + 0.4 * (hash(i + 120) - 0.5)) / tongues) * w;
+    const half = (w / tongues) * (0.22 + 0.18 * hash(i + 140));
+    const tip = h * (0.30 + 0.28 * hash(i + 130));
+    pen.beginPath();
+    pen.moveTo(x - half, h);
+    pen.lineTo(x, tip);
+    pen.lineTo(x + half, h);
+    pen.closePath();
+    pen.fill();
+  }
 }
 
 ///////////////
@@ -885,7 +901,7 @@ export function build(g) {
 
   // The anti-glare panel on the nose's upper skin.
   const GZ = [GLARE.z0 + 0.02, 1.70, 1.98, 2.25, 2.50, 2.70];
-  const GT = [-0.8, -0.4, 0, 0.4, 0.8];
+  const GT = [-0.8, -0.5, -0.22, -0.05, 0.05, 0.22, 0.5, 0.8];  // none on the top seam's groove, whose floor would pull the panel under the skin
   lay(paint, surface, glare, GZ.length - 1, GT.length - 1, (i, j) => {
     const q = pod(GZ[i], GT[j]);
     return { ...q, s: (TOPVIEW.x - q.p[0]) / (2 * TOPVIEW.x), t: (TOPVIEW.z1 - q.p[2]) / (TOPVIEW.z1 - TOPVIEW.z0) };
@@ -945,7 +961,7 @@ export function build(g) {
   // The registration along the boom both sides, nose-first: from the port side it reads aft, from
   // the starboard forward. Its rows run down the boom's side either side of the middle.
   const BZ = [-2.42, -2.66, -2.90, -3.14, -3.38];
-  const BT = [-0.55, -0.18, 0.18, 0.55];
+  const BT = [-0.55, -0.33, -0.11, 0.11, 0.33, 0.55];
   const length = BZ[0] - BZ[BZ.length - 1];
   [1, -1].forEach((side) => lay(paint, surface, boomCell, BZ.length - 1, BT.length - 1, (i, j) => ({
     ...boom(BZ[i], side * (Math.PI / 2 + BT[j])),
@@ -960,10 +976,11 @@ export function build(g) {
     s: j / segments,
     t: i / (zs.length - 1),
   }), { reach: 0.08, tol: 0.05, proud });
-  round(waist, 16, [-1.80, -2.02], pod, 0.006);
-  round(rings, 12, [-3.44, -3.82], boom, 0.005);
-  for (const side of [1, -1]) round(lips, 16, [1.94, 1.70], (z, turn) => nacelle(side, z, turn), 0.007);
-  for (const side of [1, -1]) round(heat, 12, [HEAT.z1, HEAT.z0], (z, turn) => nacelle(side, z, turn), 0.008);
+  // 24 points round: with fewer each chord's bulge lifts the band clear of the tube as a sleeve.
+  round(waist, 24, [-1.80, -2.02], pod, 0.006);
+  round(rings, 24, [-3.44, -3.82], boom, 0.003);
+  for (const side of [1, -1]) round(lips, 24, [1.94, 1.70], (z, turn) => nacelle(side, z, turn), 0.005);
+  for (const side of [1, -1]) round(heat, 24, [HEAT.z1, HEAT.z0], (z, turn) => nacelle(side, z, turn), 0.004);
 
   // Each nacelle's outboard side.
   const NZ = [NACVIEW.z1, 1.22, 0.70, 0.15, NACVIEW.z0];

@@ -770,7 +770,24 @@ function release(g, k) {
 }
 
 // The stencils: one sheet bent to each flank under the canopy, and one along each coaming's face.
+// The coaming's face as the model built it can stand up to 2 cm outboard of the plan's, so each of
+// its points is pushed out to the model's skin where a ray in from outboard meets it first.
+const FACE_REACH = 0.06;                            // how far outboard of the plan's face the rays start
 function stencils(g) {
+  const skin = [];
+  g.getObjectByName('body')?.traverse((o) => o.isMesh && skin.push(o));
+  const ray = new THREE.Raycaster();
+  const onSkin = (x, y, z) => {
+    const side = Math.sign(x);
+    if (!skin.length) return x;
+    const from = g.localToWorld(new THREE.Vector3(x + side * FACE_REACH, y, z));
+    const to = g.localToWorld(new THREE.Vector3(x - side * 0.03, y, z));
+    ray.set(from, to.clone().sub(from).normalize());
+    ray.far = from.distanceTo(to);
+    const hit = ray.intersectObjects(skin, false)[0];
+    return hit ? side * Math.max(Math.abs(x), Math.abs(g.worldToLocal(hit.point).x) + 0.003) : x;
+  };
+  g.updateMatrixWorld(true);
   for (const side of [1, -1]) {
     const zs = (u) => (side > 0 ? SHEET.z1 - u * (SHEET.z1 - SHEET.z0) : SHEET.z0 + u * (SHEET.z1 - SHEET.z0));
     sheet(g, SHEET.z1 - SHEET.z0, SHEET.y1 - SHEET.y0, flankArt(side), (u, v) => {
@@ -782,8 +799,9 @@ function stencils(g) {
     sheet(g, STRIP.z1 - STRIP.z0, FACE_H, stripArt(side), (u, v) => {
       const z = zt(u);
       const { hw, sill: top } = bubbleAt(z);
-      return [side * (hw + LIP + 0.003), top - 0.006 - (1 - v) * FACE_H, z];
-    }, 16, 1, STRIP.ppm);
+      const y = top - 0.006 - (1 - v) * FACE_H;
+      return [onSkin(side * (hw + LIP + 0.003), y, z), y, z];
+    }, 32, 3, STRIP.ppm);
   }
 }
 
