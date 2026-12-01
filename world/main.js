@@ -38,7 +38,7 @@ cutTransmission(renderer);                          // what is seen through glas
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
-// The names upright over the hall (upright.js) are seen only in the main view.
+// The main renderer draws world labels separately while the owner is in the open hall.
 camera.layers.enable(LABELS);
 const deck = buildDeck(scene, renderer);
 const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
@@ -195,10 +195,6 @@ function frame(now) {
       crew = null;
     }
   }
-  // Ships moving in the hall (towed, sliding to new berths, flying): the glass takes its probes again.
-  const flying = sorties.list().some((ship) => ship.state !== 'docked' && ship.state !== 'away');
-  const moving = fleet.towing() || flying;
-  if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   sorties.tick(dt, now / 1000);
   if (tow.tick(dt, now / 1000)) renderer.shadowMap.needsUpdate = true;
   podium.tick(now / 1000, dt);
@@ -209,18 +205,22 @@ function frame(now) {
   voyage.tick(dt, now / 1000);
   deck.streaks.aim(camera);
   if (deck.space.tick(now / 1000, renderer.getPixelRatio())) renderer.shadowMap.needsUpdate = true;   // the sun has moved on round the hangar
-  if (!voyage.scene()) wall.fit(camera.getWorldPosition(eyeAt), dt);
+  if (!voyage.scene()) wall.fit(camera.getWorldPosition(eyeAt));
+  const overlay = !voyage.scene() && seeBanners(camera, fleet.plan(), !voyage.flying()) && !podium.mode();
+  // Capture the mirror after navigation, ships and lighting have reached their poses for this frame.
+  const flying = sorties.list().some((ship) => ship.state !== 'docked' && ship.state !== 'away');
+  const moving = fleet.towing() || flying;
+  if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   hud.frame();
   readyFaced(now);
   readyHangar(now);
   voyage.prerender(renderer);
-  const overlay = !voyage.scene() && !podium.mode() && seeBanners(camera, fleet.plan(), !voyage.flying());   // shown while ships come and go: hiding them for every sortie made every name blink
   if (overlay) camera.layers.disable(LABELS);
   else camera.layers.enable(LABELS);
   renderer.render(voyage.scene() ?? scene, camera);
   camera.layers.enable(LABELS);
   podium.render(voyage.here()?.ship === 'tie');
-  if (overlay) renderBanners(renderer, scene, camera, [wall.object, podium.board(), ...fleet.holograms().filter((unit) => unit.solid).map((unit) => unit.root)]);
+  if (overlay) renderBanners(renderer, scene, camera, [wall.object, deck.space.chart, podium.board(), ...fleet.holograms().filter((unit) => unit.solid).map((unit) => unit.root)]);
   if (glowing && !voyage.scene() && !podium.mode()) glow.render();
 }
 

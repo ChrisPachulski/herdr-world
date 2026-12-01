@@ -294,6 +294,7 @@ export function buildDeck(scene, renderer = null) {
   const station = buildStation(scene);
   const chart = buildChart(scene, { x: 0, y: WALL.y + 1.5, z: NEAR - 0.5, sunAt: sky.sunAt, year: sky.year });
   const space = {
+    chart: chart.object,
     tick(seconds, pixelRatio) {
       const clock = Date.now() / 1000;
       station.tick(clock);
