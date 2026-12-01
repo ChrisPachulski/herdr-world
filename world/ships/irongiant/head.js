@@ -13,7 +13,7 @@ const RX = SKULL.wide / 2;                          // the dome's half width
 const RZ = SKULL.deep / 2;                          // its half depth
 const LOW = SKULL.jaw.top;                          // the dome's foot, the jaw's top: -0.13
 const HIGH = SKULL.crown;                           // its top: 1.06
-const FLAT = 0.5;                                   // how far up the dome (0 to 1 of its height) it runs straight before it rounds over: a straight-sided bullet
+const FLAT = 0.6;                                   // how far up the dome (0 to 1 of its height) it runs straight before it rounds over: a straight-sided bullet, as blender/head.py models it
 const ROUND = LOW + FLAT * (HIGH - LOW);            // the height where it starts to round over
 
 // The dome's half widths across and front to back at height y: a bullet, straight below and
@@ -206,7 +206,7 @@ function lampShape(r) {
 // Where an eye's glow faces away from the camera, it fades: seen from behind the line of his eyes
 // it would sit on the side of his head.
 const SEEN = { at: new THREE.Vector3(), ahead: new THREE.Vector3(), eye: new THREE.Vector3() };
-function facingGlow(sprite) {
+export function facingGlow(sprite) {
   sprite.userData.lit = sprite.material.opacity;
   sprite.onBeforeRender = (renderer, scene, camera) => {
     SEEN.at.setFromMatrixPosition(sprite.matrixWorld);

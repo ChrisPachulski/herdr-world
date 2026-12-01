@@ -401,162 +401,43 @@ function strut(parent, a, stations, chord, thick, z, material, sides = 8) {
 // The ring
 ///////////////
 
-export function outside(g) {
-  const mats = surfaces();
-  const skin = finishes();
+// The ring's drawings, for the model's 'ring_outer', 'ring_inner', 'ring_lip', 'pod' and 'shoe' paints.
+export const ringFinishes = () => finishes();
 
-  // ---- the ring: one section swept round, inner skin, lip and outer skin ----
-  const rings = PROFILE.map(([x, r]) => Array.from({ length: RING.segments }, (_, j) => {
-    const a = (j / RING.segments) * TAU;
-    return [r * Math.sin(a), AXIS + r * Math.cos(a), RING.lead - x];
-  }));
-  const ring = loft(rings, [skin.inner, skin.lip, skin.outer]);
-  ring.name = 'halo-ring';
-  const { geometry } = ring;
+// The ring's uv for a mesh of the model: round the axis from the top toward starboard, and along
+// the chord from the lip, as the code-built ring had it.
+export function ringUV(geometry) {
+  const p = geometry.attributes.position;
   const uv = geometry.attributes.uv;
-  const row = RING.segments + 1;
-  PROFILE.forEach(([x], i) => {
-    for (let j = 0; j < row; j += 1) uv.setXY(i * row + j, 1 - j / RING.segments, 1 - x / CHORD);
-  });
-  uv.needsUpdate = true;
-  const band = RING.segments * 6;
-  geometry.clearGroups();
-  BANDS.forEach((finish, i) => geometry.addGroup(i * band, band, finish));
-  g.add(ring);
-
-  // ---- what stands still: spokes, hub collar, pylons, pods, lift nozzles, vane posts, lamps ----
-  const scratch = new THREE.Group();
-  const fore = SPOKES.z + SPOKES.chord / 2;
-  const aft = SPOKES.z - SPOKES.chord / 2;
-  // Four spokes, each flaring into a root fairing at the collar and at the ring's inner skin.
-  for (const a of SPOKES.angles) {
-    const root = spineAt(a, SPOKES.z) + proud(a);
-    strut(scratch, a, [
-      [root - 0.06, 1.22, 2.1],
-      [root + 0.28, 1.0, 1.0],
-      [3.78, 1.0, 1.0],
-      [4.06, 1.12, 1.8],
-      [4.30, 1.16, 2.1],
-    ], SPOKES.chord, SPOKES.thick, SPOKES.z, skin.strut);
+  for (let i = 0; i < p.count; i += 1) {
+    const a = (Math.atan2(p.getX(i), p.getY(i) - AXIS) + TAU) % TAU;
+    uv.setXY(i, 1 - a / TAU, 1 - (RING.lead - p.getZ(i)) / CHORD);
   }
-  // The hub collar: the spine's own section grown round where the spokes meet it, faired down to
-  // the skin fore and aft, closing over the chines.
-  const AROUND = 32;
-  const collar = (z, grow) => Array.from({ length: AROUND }, (_, j) => {
-    const a = (j / AROUND) * TAU;
-    const r = spineAt(a, z) + grow * proud(a);
-    return [r * Math.sin(a), AXIS + r * Math.cos(a), z];
-  });
-  scratch.add(loft([collar(fore + 0.42, 0.1), collar(fore + 0.10, 1), collar(aft - 0.10, 1), collar(aft - 0.38, 0.1)], skin.strut));
+}
 
-  // The pods, each lofted round its own axis ([station from -1 the tail to 1 the nose, radius]),
-  // on a faired pylon off the outer skin; under the lift pods, a pair of nozzles pointing down.
-  const POD = [[1.0, 0.03], [0.86, 0.19], [0.62, 0.31], [0.40, 0.34], [-0.66, 0.34], [-0.92, 0.25], [-1.0, 0.13]];
-  const SIDES = 12;
+// A pod's uv: round its own axis, and from its tail to its nose.
+export function podUV(geometry) {
+  const p = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  const centres = PODS.angles.map((a) => round(a, PODS.r, 0));
+  for (let i = 0; i < p.count; i += 1) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const [cx, cy] = centres.reduce((best, c) => (Math.hypot(x - c[0], y - c[1]) < Math.hypot(x - best[0], y - best[1]) ? c : best));
+    const t = (Math.atan2(x - cx, y - cy) + TAU) % TAU;
+    uv.setXY(i, t / TAU, clamp((1 + (z - PODS.z) / (PODS.long / 2)) / 2));
+  }
+}
+
+// The ring, its spokes, pods, vanes and legs are the model's (model.js); kept here are where the
+// lift jets leave their nozzles, the nav lamps' glows, and the meshes the rest of the ship uses.
+export function outside(g, m, parts = {}) {
   const lift = [];
-  for (const a of PODS.angles) {
+  for (const a of PODS.lift) {
     const [cx, cy] = round(a, PODS.r, 0);
-    const body = loft(POD.map(([k, r]) => Array.from({ length: SIDES }, (_, j) => {
-      const t = (j / SIDES) * TAU;
-      return [cx + r * Math.sin(t), cy + r * Math.cos(t), PODS.z + k * (PODS.long / 2)];
-    })), skin.pod);
-    const v = body.geometry.attributes.uv;
-    POD.forEach(([k], i) => {
-      for (let j = 0; j <= SIDES; j += 1) v.setY(i * (SIDES + 1) + j, (1 + k) / 2);
-    });
-    scratch.add(body);
-    const throat = new THREE.Mesh(new THREE.CircleGeometry(0.135, 8), mats.graphite);
-    throat.position.set(cx, cy, PODS.z - PODS.long / 2 + 0.01);
-    throat.rotation.y = Math.PI;
-    scratch.add(throat);
-    strut(scratch, a, [[outerSkin(PODS.z) - 0.10, 1.0, 1.0], [PODS.r - PODS.rad + 0.06, 0.9, 0.9]], 1.30, 0.16, PODS.z + 0.10, skin.strut, 6);
-    if (!PODS.lift.some((b) => Math.abs(b - a) < 1e-6)) continue;
-    for (const dz of [0.40, -0.40]) {
-      const top = cy - PODS.rad + 0.04;
-      const exit = top - 0.16;
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.10, 0.16, 10, 1, true), mats.steel);
-      nozzle.position.set(cx, (top + exit) / 2, PODS.z + dz);
-      scratch.add(nozzle);
-      const inside = new THREE.Mesh(new THREE.CircleGeometry(0.08, 10), mats.graphite);
-      inside.position.set(cx, exit + 0.05, PODS.z + dz);
-      inside.rotation.x = Math.PI / 2;
-      scratch.add(inside);
-      lift.push([cx, exit, PODS.z + dz]);
-    }
+    for (const dz of [0.40, -0.40]) lift.push([cx, cy - PODS.rad + 0.04 - 0.16, PODS.z + dz]);
   }
-  // The hinge post across the exit behind each spoke, that its vane turns on.
-  for (const a of SPOKES.angles) rod(scratch, local(a, [0, spineAt(a, VANES.z) - 0.02, VANES.z]), local(a, [0, innerSkin(VANES.z) + 0.04, VANES.z]), 0.03, mats.steel, 6);
-  // The nav lamps: red on the port pod's tip, green on the starboard pod's, each a lens drawn out
-  // along the pod as a teardrop.
-  for (const [at, color] of [[NAV.port, NAV.red], [NAV.starboard, NAV.green]]) {
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 5), lit(color));
-    lens.position.set(...at);
-    lens.scale.set(1, 1, 1.7);
-    scratch.add(lens);
-  }
-  bake(scratch, g, 'halo-ring-fittings');
   const lamps = [[NAV.port, NAV.red], [NAV.starboard, NAV.green]].map(([at, color]) => glow(g, color, 0.9, at[0] + Math.sign(at[0]) * 0.05, at[1], at[2], 0.85));
-
-  // ---- the vanes: one behind each spoke, trimming on its post ----
-  const shape = foil(6);
-  const vanes = SPOKES.angles.map((a) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(0, AXIS, VANES.z);
-    pivot.rotation.z = -a;
-    g.add(pivot);
-    const trim = new THREE.Group();
-    trim.name = 'halo-vane';
-    pivot.add(trim);
-    // In the pivot's frame: +y out along the radius, +x across it, z aft from the hinge.
-    const r0 = spineAt(a, VANES.z) + proud(a) + 0.05;
-    const r1 = innerSkin(VANES.z) - 0.07;
-    const tip = r1 - 0.42;
-    const blade = new THREE.Group();
-    const slab = (from, to, material) => blade.add(loft([from, to].map((r) => shape.map(([x, k]) => [x * VANES.thick, r, k * VANES.chord])), material, { caps: true }));
-    slab(r0, tip, skin.strut);
-    slab(tip, r1, mats.red);
-    bake(blade, trim, 'halo-vane', false);
-    return trim;
-  });
-
-  // ---- the ring legs, each folding into its root on the ring's lower arc ----
-  const shoe = GEAR.ring.shoe;
-  for (const side of [-1, 1]) {
-    const [rx, ry, rz] = GEAR.ring.root;
-    const [fx, , fz] = GEAR.ring.foot;
-    const root = [side * rx, ry, rz];
-    const strutGroup = leg(g, root);
-    const parts = new THREE.Group();
-    const pivot = [side * fx, shoe.high + 0.08, fz];
-    const down = (k) => root.map((v, i) => v + (pivot[i] - v) * k);
-    // The hinge housing on the ring, the strut, its gland, the chromed oleo, the fork.
-    rod(parts, [root[0], root[1], rz + 0.34], [root[0], root[1], rz - 0.34], 0.13, mats.gear, 8);
-    rod(parts, root, down(0.62), 0.11, mats.gear, 8);
-    rod(parts, down(0.57), down(0.66), 0.125, mats.dark, 8);
-    rod(parts, down(0.55), pivot, 0.072, mats.chrome, 8);
-    bar(parts, [pivot[0], pivot[1] + 0.02, fz + 0.15], [pivot[0], pivot[1] + 0.02, fz - 0.15], 0.24, 0.16, mats.steel);
-    bar(parts, down(0.72).map((v, i) => (i === 2 ? v + 0.12 : v)), [pivot[0], pivot[1] + 0.06, fz + 0.13], 0.04, 0.05, mats.steel);
-    // The brace up to the ring beside the bottom spoke's root, under the lower arc.
-    const brace = round(Math.PI - side * 0.45, outerSkin(rz) - 0.04, rz);
-    rod(parts, down(0.40), brace, 0.05, mats.gear, 8);
-    bar(parts, [brace[0], brace[1], rz + 0.1], [brace[0], brace[1], rz - 0.1], 0.12, 0.10, mats.steel);
-    // The skid shoe: a flat plate with its toe and heel turned up, and the pad the fork sits on.
-    const plate = shoe.long - 0.44;
-    const sx = side * fx;
-    const mid = new THREE.Mesh(new THREE.BoxGeometry(shoe.wide, 0.10, plate), skin.shoe);
-    mid.position.set(sx, 0.05, fz);
-    parts.add(mid);
-    for (const end of [1, -1]) {
-      const toe = new THREE.Mesh(new THREE.BoxGeometry(shoe.wide, 0.08, 0.26), skin.shoe);
-      toe.position.set(sx, 0.09, fz + end * (plate / 2 + 0.11));
-      toe.rotation.x = -end * 0.42;
-      parts.add(toe);
-    }
-    bar(parts, [sx, 0.10, fz + 0.36], [sx, 0.10, fz - 0.36], 0.14, 0.12, mats.steel);
-    bake(parts, strutGroup, 'halo-ring-leg');
-  }
-
-  return { ring, vanes, lift, navLamps: lamps };
+  return { ring: parts.ring, vanes: parts.vanes, lift, navLamps: lamps };
 }
 
 // The vanes trim slowly as the ship flies, square to the flow while it stands on its berth.

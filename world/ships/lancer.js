@@ -19,8 +19,10 @@
 // and the climb out to the planet is seen through the glass, the Lancer's own nose and wings in view
 // all the way (interior.flight).
 import { rooms } from './stock.js';
+import { read, hull as model } from './hullglb.js';
+import { THREE, std } from '../../storyboard/rig.js';
 import { THRESHOLD, PORCH, HELM, BUDGET, STATUS, SCREEN, LAMP } from './lancer/plan.js';
-import { PAL, PAINT, fill } from './lancer/kit.js';
+import { PAL, PAINT, fill, mats, lit } from './lancer/kit.js';
 import * as hull from './lancer/hull.js';
 import * as bays from './lancer/bays.js';
 import * as berth from './lancer/berth.js';
@@ -35,15 +37,81 @@ const inside = rooms([
   ['seat', seat],
 ], { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
 
+// The hull as Blender models it, read once as the module loads.
+const BYTES = await read(new URL('./lancer/hull.glb', import.meta.url));
+
+// Every paint name of the model as the ship's own palette paints it (kit.js PAL and mats()).
+let OWN = null;
+function own() {
+  if (OWN) return OWN;
+  const M = mats();
+  const toned = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
+  OWN = {
+    hull: M.skin, plate: M.plate, radome: M.radome, accent: M.accent, metal: M.metal,
+    seam: std(toned(PAL.hull, 0.6), { rough: 0.7, metal: 0.05, flat: false }),
+    accent_seam: std(toned(PAL.accent, 0.6), { rough: 0.6, flat: false }),
+    dark: M.dark, gear: M.gear, tyre: M.tyre, frame: M.frame, seal: M.seal, glass: M.glass,
+    // The nozzle's petals and the tail shroud: bare metal heat-stained by the burner, the hangar in
+    // its shine and the droids' grime and chips on it; drawn by hullglb.js, which hands it the hall's
+    // reflection (a plain metal of the ship's has none, and showed near black).
+    burnt: { color: '#857868', kind: 'metal', rough: 0.42, metal: 0.8, mirror: 0.9, wear: 'worn', tile: 0.6 },
+    // The intake ducts and the nozzle's inside: darker than the skin and grimed, so the mouths read deep.
+    duct: { color: '#474C52', kind: 'paint', rough: 0.85, mirror: 0.25, wear: 'worn', tile: 0.7 },
+    well: std(PAL.well, { rough: 0.85, emissive: '#3C4146', ei: 1 }),
+    bright: std('#E0E3E6', { rough: 0.12, metal: 1, flat: false }),
+    liner: std(PAL.soot, { rough: 0.8, metal: 0.3, flat: false }),
+    gun: std('#A2A8AE', { rough: 0.35, metal: 0.25, flat: false }),
+    store: std(PAL.white, { rough: 0.45, metal: 0.05, flat: false }),
+    walk: std('#666D74', { rough: 0.95, metal: 0.05, flat: false }),
+    hazard: std(PAL.hazard, { rough: 0.6, flat: false }),
+    lamp_red: lit(PAL.red), lamp_green: lit(PAL.green), lamp_white: lit('#FFF6E8'),
+  };
+  return OWN;
+}
+
+// The model in g, each mesh in its own paint; the glass drawn after what is seen through it.
+// hullglb.js redraws a plain material of the ship's in its own way, which would lose kit.js's belly
+// bounce (fill()) and the clear glass, so the names it asks for, one per mesh in the order it walks
+// the model, are kept, and each mesh is handed back the ship's own material by its name after.
+function hullOf(g) {
+  const paints = own();
+  const names = [];
+  const asked = new Proxy({ ...paints, other: paints.hull }, {
+    get(held, name) {
+      if (name !== 'other') names.push(name);
+      return held[name];
+    },
+  });
+  const made = model(g, BYTES, asked);
+  let i = 0;
+  made.root.traverse((child) => {
+    if (!child.isMesh) return;
+    const name = names[i++];
+    const paint = paints[name];
+    if (!paint) return;
+    if (!paint.isMaterial) {                       // a short description: hullglb.js's own material, seen from inside as out
+      child.material.side = THREE.DoubleSide;
+      return;
+    }
+    child.material = paint;
+    const clear = name === 'glass' || name.startsWith('lamp_');
+    child.castShadow = !clear;
+    child.receiveShadow = !clear;
+    if (name === 'glass') child.renderOrder = 2;
+  });
+  return made;
+}
+
 // The hull: each file's share of it, kept under the file's own name so no two parts' names meet.
 // What is seen of the cockpit through the shut glass from outside is the cockpit's and the seat's.
 function build(g, m) {
+  const made = hullOf(g);
   return {
-    hull: hull.outside(g, m),
-    bays: bays.outside(g, m),
+    hull: hull.outside(g, m, made),
+    bays: bays.outside(g, m, made),
     berth: berth.outside(g, m),
-    boarding: boarding.outside(g, m),
-    flight: burn.outside(g, m),
+    boarding: boarding.outside(g, m, made),
+    flight: burn.outside(g, m, made),
     cockpit: cockpit.outside?.(g, m) ?? {},
     seat: seat.outside?.(g, m) ?? {},
   };

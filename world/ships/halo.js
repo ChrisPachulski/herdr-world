@@ -24,6 +24,7 @@
 import { rooms } from './stock.js';
 import { THRESHOLD, PORCH, HELM, BUDGET, STATUS } from './halo/plan.js';
 import { PAL, PAINT } from './halo/kit.js';
+import * as model from './halo/model.js';
 import * as boarding from './halo/boarding.js';
 import * as hull from './halo/hull.js';
 import * as ring from './halo/ring.js';
@@ -32,9 +33,9 @@ import * as canopy from './halo/canopy.js';
 import * as cockpit from './halo/cockpit.js';
 import { create as flight } from './halo/flight.js';
 
-// The parts of the hull, built in this order: the way in first, since it makes the canopy's hinge
-// that canopy.js builds on.
-const OUTSIDE = [boarding, hull, ring, engines, canopy];
+// The parts of the hull, built in this order: the Blender model first, since its nodes are the
+// canopy's and the bay door's hinges, the vanes and the legs the parts after it move.
+const OUTSIDE = [model, boarding, hull, ring, engines, canopy];
 
 // Every part of the inside, built in this order.
 const inside = rooms([

@@ -18,10 +18,11 @@
 //                          bells, the gear wells' doors
 import { THREE, std, basic, box, cyl, ball, glow, text } from '../../../storyboard/rig.js';
 import { taper, nav } from '../../../storyboard/shipkit.js';
-import { leg, ground, between } from '../stock.js';
+import { leg, between } from '../stock.js';
+import { read, hull, legs, grounded } from '../hullglb.js';
 import { BLOCK, HOUSING, DOME, FORK, ENGINES, JETS, QUADS, GEAR, SENSORS, PORTS, HATCH, DECK, frontAt, prongAt } from './plan.js';
 import { outside } from './hatch.js';
-import { HULL, COLOURS, FACE, hash, lit, orient, rounded, bar } from './kit.js';
+import { HULL, COLOURS, LAMPS, FACE, hash, lit, orient, rounded, bar } from './kit.js';
 
 const TAU = Math.PI * 2;
 const PLUME = { mains: '#9FD8FF', jets: '#FFD9A0', bell: '#CFEAFF' };
@@ -691,6 +692,33 @@ function prongPaint(shine = 0) {
   }, { repeat: true, shine });
 }
 
+// The white skin as the model lays it, over its uv in metres (one tile a metre and a half across,
+// whichever two axes the face runs along): faint tone that varies from panel to panel, fine rivet
+// rows a hand in from each edge, scuffs and a few stains. The model's own seams are the panel
+// breaks; this draws none of its own.
+function skinPaint() {
+  return painted('trident-skin', 384, 384, (pen, w, h) => {
+    pen.fillStyle = HULL.white;
+    pen.fillRect(0, 0, w, h);
+    const cells = 3;
+    const cell = w / cells;
+    for (let i = 0; i < cells; i += 1) {
+      for (let j = 0; j < cells; j += 1) {
+        const k = hash(i * 7 + j * 13 + 5);
+        pen.fillStyle = k > 0.5 ? rgba('#FFFFFF', (k - 0.5) * 0.18) : rgba('#7E8790', (0.5 - k) * 0.16);
+        pen.fillRect(i * cell, j * cell, cell, cell);
+      }
+    }
+    for (let i = 0; i <= cells; i += 1) {
+      rivets(pen, i * cell + 6, 0, i * cell + 6, h, 9, 1.1, 'rgba(70,76,84,0.38)');
+      rivets(pen, 0, i * cell + 6, w, i * cell + 6, 9, 1.1, 'rgba(70,76,84,0.38)');
+    }
+    scuffs(pen, 0, 0, w, h, 26, 97, '#8A9098', 0.22);
+    stain(pen, w * 0.3, h * 0.72, w * 0.16, h * 0.05, '#9A9282', 0.12);
+    stain(pen, w * 0.78, h * 0.25, w * 0.1, h * 0.04, '#9A9282', 0.1);
+  }, { repeat: true });
+}
+
 // The prongs' blue tips, from where the blue begins (left) to the sensor head (right): clean gloss
 // blue, with fine flecks chipped back to the primer only along the leading end.
 function tipPaint(shine = 0) {
@@ -850,6 +878,7 @@ function materials(m) {
     housingFront: frontHousingPaint(),
     housingRoof: housingRoofPaint(),
     housingBack: housingBackPaint(),
+    skin: skinPaint(),
     prong: prongPaint(),
     prongUnder: prongPaint(0.3),
     tip: tipPaint(),
@@ -864,657 +893,121 @@ function materials(m) {
 }
 
 ///////////////
-// The after block
+// The model
 ///////////////
 
-// The after block: its four painted skins and the front bulkhead cut round the crew hatch, the
-// hatch's hollow walled by the bulkhead's thickness, the trims along its edges, and the windows
-// along its flanks. No roof under the housing: nothing of the block faces up into the dome deck.
-function block(hull, mats) {
-  const { half, belly, roof, front, back, bulkhead } = BLOCK;
-  const mid = (belly + roof) / 2;
-  for (const [i, s] of [[0, -1], [1, 1]]) {
-    const skin = put(hull, new THREE.PlaneGeometry(LONG, TALL), mats.flank[i], [s * (half + 0.002), mid, (front + back) / 2]);
-    orient(skin, [s, 0, 0], [0, 1, 0]);
-  }
-  orient(put(hull, new THREE.PlaneGeometry(half * 2, TALL), mats.aft, [0, mid, back - 0.002]), [0, 0, -1], [0, 1, 0]);
-  const [x0, x1] = [HATCH.x - HATCH.half, HATCH.x + HATCH.half];
-  const top = DECK.main + HATCH.high;
-  const bulk = outline([[-half, belly], [half, belly], [half, roof], [-half, roof]]);
-  bulk.holes.push(outline([[x0, DECK.main], [x0, top], [x1, top], [x1, DECK.main]]));
-  put(hull, flat(bulk, (x, y) => [x, y, front], [0, 0, 1], (p) => [(p.x + half) / (half * 2), (p.y - belly) / TALL]), mats.front);
-  const roofShape = outline([[-half, front], [half, front], [half, back], [-half, back]]);
-  roofShape.holes.push(outline([[-HOUSING.half, HOUSING.foot], [-HOUSING.half, HOUSING.back], [HOUSING.half, HOUSING.back], [HOUSING.half, HOUSING.foot]]));
-  put(hull, flat(roofShape, (x, z) => [x, roof + 0.002, z], [0, 1, 0], (p) => [(half - p.x) / (half * 2), (p.z - back) / LONG]), mats.roof);
-  const bellyShape = outline([[-half, front], [half, front], [half, back], [-half, back]]);
-  put(hull, flat(bellyShape, (x, z) => [x, belly - 0.002, z], [0, -1, 0], (p) => [(p.x + half) / (half * 2), (p.z - back) / LONG]), mats.belly);
+// The hull as Blender models it (blender/ beside this file, measures.py its source of record):
+// read once as the module loads.
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
 
-  // The hatch's hollow, walled by the bulkhead: four blocks round the opening, set a centimetre
-  // behind the painted face.
-  const deep = bulkhead - 0.01;
-  const zc = front - 0.01 - deep / 2;
-  box(hull, x0 + half - 0.01, TALL - 0.02, deep, mats.hull, (x0 - half + 0.01) / 2, mid, zc);
-  box(hull, half - 0.01 - x1, TALL - 0.02, deep, mats.hull, (x1 + half - 0.01) / 2, mid, zc);
-  box(hull, x1 - x0, DECK.main - belly - 0.01, deep, mats.hull, HATCH.x, (belly + 0.01 + DECK.main) / 2, zc);
-  box(hull, x1 - x0, roof - 0.01 - top, deep, mats.hull, HATCH.x, (top + roof - 0.01) / 2, zc);
+// Each livery face's picture laid over the model's own uv, which is in metres: the two axes other
+// than the face's normal, in x, y, z order (a +-x face (y, z), a +-y face (x, z), a +-z face
+// (x, y)). Each row maps those metres onto the picture's 0..1 as the picture's own px/py/pz do;
+// the canvas is flipped, so v 1 is its top row. [a, b, c, d, e, f]: u' = aU + bV + c, v' = dU + eV + f.
+const HOUSE = { long: HOUSING.foot - HOUSING.back, tall: HOUSING.roof - BLOCK.roof, wide: HOUSING.half * 2, top: HOUSING.brow - HOUSING.back };
+const LAID = {
+  flank_port: [0, -1 / LONG, BLOCK.front / LONG, 1 / TALL, 0, -BLOCK.belly / TALL],
+  flank_stbd: [0, 1 / LONG, -BLOCK.back / LONG, 1 / TALL, 0, -BLOCK.belly / TALL],
+  front: [1 / (2 * BLOCK.half), 0, 0.5, 0, 1 / TALL, -BLOCK.belly / TALL],
+  aft: [-1 / (2 * BLOCK.half), 0, 0.5, 0, 1 / TALL, -BLOCK.belly / TALL],
+  roof: [-1 / (2 * BLOCK.half), 0, 0.5, 0, 1 / LONG, -BLOCK.back / LONG],
+  belly: [1 / (2 * BLOCK.half), 0, 0.5, 0, 1 / LONG, -BLOCK.back / LONG],
+  housing_port: [0, -1 / HOUSE.long, HOUSING.foot / HOUSE.long, 1 / HOUSE.tall, 0, -BLOCK.roof / HOUSE.tall],
+  housing_stbd: [0, 1 / HOUSE.long, -HOUSING.back / HOUSE.long, 1 / HOUSE.tall, 0, -BLOCK.roof / HOUSE.tall],
+  housing_front: [1 / HOUSE.wide, 0, 0.5, 0, 1 / HOUSE.tall, -BLOCK.roof / HOUSE.tall],
+  housing_roof: [-1 / HOUSE.wide, 0, 0.5, 0, 1 / HOUSE.top, -HOUSING.back / HOUSE.top],
+  housing_back: [-1 / HOUSE.wide, 0, 0.5, 0, 1 / HOUSE.tall, -BLOCK.roof / HOUSE.tall],
+};
 
-  // The trims along the block's edges.
-  const t = 0.05;
-  for (const s of [-1, 1]) {
-    for (const y of [belly, roof]) bar(hull, [s * half, y, front], [s * half, y, back], t, mats.plate);
-    for (const z of [front, back]) bar(hull, [s * half, belly, z], [s * half, roof, z], t, mats.plate);
-  }
-  for (const z of [front, back]) for (const y of [belly, roof]) bar(hull, [-half, y, z], [half, y, z], t, mats.plate);
-
-  // The flank windows: round-cornered panes in a light frame, the same on both sides.
-  const ring = rounded(PORTS.w + 0.1, PORTS.h + 0.1, PORTS.corner + 0.05);
-  ring.holes.push(rounded(PORTS.w, PORTS.h, PORTS.corner));
-  const pane = rounded(PORTS.w, PORTS.h, PORTS.corner);
-  const glint = rounded(0.05, PORTS.h * 0.45, 0.02);  // a pale slanted streak of sky on each pane
-  for (const s of [-1, 1]) {
-    for (const [z, y] of PORTS.at) {
-      put(hull, flat(ring, (a, b) => [s * (half + 0.014), y + b, z + a], [s, 0, 0]), mats.metal);
-      put(hull, flat(pane, (a, b) => [s * (half + 0.007), y + b, z + a], [s, 0, 0]), mats.port);
-      put(hull, flat(glint, (a, b) => [s * (half + 0.009), y + b * 0.8, z + a * 0.8 + b * 0.35 - 0.06], [s, 0, 0]), mats.glint);
-    }
-  }
+// A livery material with its picture laid by metres as LAID says.
+function laid(material, name) {
+  const [a, b, c, d, e, f] = LAID[name];
+  material.map.matrixAutoUpdate = false;
+  material.map.matrix.set(a, b, c, d, e, f, 0, 0, 1);
+  if (material.emissiveMap) material.emissiveMap = material.map;
+  return material;
 }
 
-///////////////
-// The bridge housing and the survey dome
-///////////////
-
-// The bridge housing: its painted sides, sloping front, roof (cut round the dome's foot) and back,
-// all facing out and no floor; the forward windows in thick frames, the port pane's in orange; a
-// window and an eyebrow in each side; the trims on its edges.
-function housing(hull, mats) {
-  const { half, foot, brow, back, roof } = HOUSING;
-  const low = BLOCK.roof;
-  const run = foot - back;
-  for (const [i, s] of [[0, -1], [1, 1]]) {
-    const side = outline([[foot, low], [brow, roof], [back, roof], [back, low]]);
-    put(hull, flat(side, (z, y) => [s * (half + 0.001), y, z], [s, 0, 0], (p) => [s > 0 ? (foot - p.z) / run : (p.z - back) / run, (p.y - low) / (roof - low)]), mats.housing[i]);
-  }
-  const lean = Math.atan2(foot - brow, roof - low);
-  const slope = Math.hypot(roof - low, foot - brow);
-  const normal = [0, Math.sin(lean), Math.cos(lean)];
-  const up = [0, Math.cos(lean), -Math.sin(lean)];
-  orient(put(hull, new THREE.PlaneGeometry(half * 2, slope), mats.housingFront, [0, (low + roof) / 2, (foot + brow) / 2]), normal, up);
-  orient(put(hull, new THREE.PlaneGeometry(half * 2, roof - low), mats.housingBack, [0, (low + roof) / 2, back]), [0, 0, -1], [0, 1, 0]);
-  const [cx, cz] = DOME.at;
-  const top = outline([[-half, brow], [half, brow], [half, back], [-half, back]]);
-  top.holes.push(outline(Array.from({ length: DOME.sides }, (_, k) => {
-    const a = ((k + 0.5) * TAU) / DOME.sides;
-    return [cx + DOME.r * Math.sin(a), cz + DOME.r * Math.cos(a)];
-  })));
-  put(hull, flat(top, (x, z) => [x, roof + 0.001, z], [0, 1, 0], (p) => [(half - p.x) / (half * 2), (p.z - back) / (brow - back)]), mats.housingRoof);
-
-  // The trims along its edges.
-  const t = 0.045;
-  for (const s of [-1, 1]) {
-    bar(hull, [s * half, low, foot], [s * half, roof, brow], t, mats.plate);
-    bar(hull, [s * half, roof, brow], [s * half, roof, back], t, mats.plate);
-    bar(hull, [s * half, low, back], [s * half, roof, back], t, mats.plate);
-  }
-  bar(hull, [-half, roof, brow], [half, roof, brow], t, mats.plate);
-  bar(hull, [-half, roof, back], [half, roof, back], t, mats.plate);
-
-  // The forward windows: three panes on the sloping face from sill to head, in thick frames, built
-  // in the face's own frame (x across, y up the face from the sill, z out of it).
-  const frames = new THREE.Group();
-  frames.position.set(0, HOUSING.sill, frontAt(HOUSING.sill) + 0.002);
-  frames.rotation.x = -lean;
-  hull.add(frames);
-  const high = (HOUSING.head - HOUSING.sill) / Math.cos(lean);
-  const edges = [-HOUSING.inner, -PANES.mullion, PANES.mullion, HOUSING.inner];
-  const b = PANES.bar;
-  for (let i = 0; i < 3; i += 1) {
-    const [a0, a1] = [edges[i], edges[i + 1]];
-    const frameOf = i === 2 ? mats.orange : mats.black;
-    box(frames, a1 - a0 + b, b, PANES.deep, frameOf, (a0 + a1) / 2, 0, PANES.deep / 2);
-    box(frames, a1 - a0 + b, b, PANES.deep, frameOf, (a0 + a1) / 2, high, PANES.deep / 2);
-    put(frames, face([[a0, 0, 0.012], [a1, 0, 0.012], [a1, high, 0.012], [a0, high, 0.012]], [0, 0, 1]), mats.glass);
-  }
-  for (const [x, frameOf] of [[-HOUSING.inner, mats.black], [-PANES.mullion, mats.black], [PANES.mullion, mats.orange], [HOUSING.inner, mats.orange]]) box(frames, b, high - b, PANES.deep, frameOf, x, high / 2, PANES.deep / 2);
-
-  // A window and an eyebrow in each side, round-cornered in black frames.
-  for (const s of [-1, 1]) {
-    for (const p of [SIDE.pane, SIDE.brow]) {
-      const ring = rounded(p.w + 0.12, p.h + 0.12, p.r + 0.06);
-      ring.holes.push(rounded(p.w, p.h, p.r));
-      put(hull, flat(ring, (a, c) => [s * (half + 0.012), p.y + c, p.z + a], [s, 0, 0]), mats.black);
-      put(hull, flat(rounded(p.w, p.h, p.r), (a, c) => [s * (half + 0.006), p.y + c, p.z + a], [s, 0, 0]), mats.glass);
-    }
-  }
+// A tiling picture at `metres` to one tile, over the model's uv in metres.
+function tiled(material, metres) {
+  material.map.wrapS = material.map.wrapT = THREE.RepeatWrapping;
+  material.map.repeat.set(1 / metres, 1 / metres);
+  material.map.needsUpdate = true;
+  if (material.emissiveMap) material.emissiveMap = material.map;
+  return material;
 }
 
-// The survey dome on the housing's roof: a short skirt, six trapezoid windows round the round top
-// window, each in a thick black bolted frame with a raised lip and its own shutter hinged at its
-// sill and swung out and down, the crown window in its ring, the top shutter standing open on its arm,
-// gold handrails round the crown. All of it faces out: the drum is open, nothing stands inside it,
-// and no cap faces down into the dome deck.
-function cupola(hull, mats) {
-  const [cx, cz] = DOME.at;
-  const n = DOME.sides;
-  const base = HOUSING.roof;
-  const corner = (k, r, y) => {
-    const a = ((k + 0.5) * TAU) / n;
-    return [cx + r * Math.sin(a), y, cz + r * Math.cos(a)];
+const hex = ([r, g, b]) => '#' + new THREE.Color(r, g, b).getHexString();
+const SEAM = [0.536, 0.541, 0.546];                             // measures.py PAINTS seam: the white at 0.6
+const ACCENT_SEAM = [0.179, 0.294, 0.6];                        // and accent_seam: the blue at 0.6
+
+// How each of the model's material names is painted: the livery faces wear today's drawn canvases,
+// the rest the ship's own palette.
+function paintsOf(m, mats) {
+  return {
+    flank_port: laid(mats.flank[1], 'flank_port'),
+    flank_stbd: laid(mats.flank[0], 'flank_stbd'),
+    front: laid(mats.front, 'front'),
+    aft: laid(mats.aft, 'aft'),
+    roof: laid(mats.roof, 'roof'),
+    belly: laid(mats.belly, 'belly'),
+    housing_port: laid(mats.housing[1], 'housing_port'),
+    housing_stbd: laid(mats.housing[0], 'housing_stbd'),
+    housing_front: laid(mats.housingFront, 'housing_front'),
+    housing_roof: laid(mats.housingRoof, 'housing_roof'),
+    housing_back: laid(mats.housingBack, 'housing_back'),
+    hull: tiled(mats.skin, 1.5),
+    plate: m.plate,
+    dark: m.dark,
+    accent: m.accent,
+    seam: { color: hex(SEAM), rough: 0.6 },
+    accent_seam: { color: hex(ACCENT_SEAM), rough: 0.5 },
+    under: { color: HULL.belly, rough: 0.6 },
+    metal: { color: HULL.metal, rough: 0.4, metal: 0.3 },            // light grey satin, as today's bells and collars
+    bright: { color: '#DBDEE0', rough: 0.15, kind: 'metal' },
+    burnt: { color: '#3B3631', rough: 0.7, metal: 0.2 },
+    black: { color: COLOURS.frame, rough: 0.5, metal: 0.3 },
+    orange: { color: HULL.orange, rough: 0.5 },
+    foil: tiled(mats.foil, 0.3),
+    blanket: tiled(mats.blanket, 0.5),
+    gold: { color: HULL.foil, rough: 0.35, kind: 'metal' },
+    handle: { color: COLOURS.handle, rough: 0.45 },
+    yellow: { color: '#E5B526', rough: 0.6 },
+    rubber: { color: '#1B1D20', rough: 0.9, kind: 'dark' },
+    well: { color: '#0D1014', kind: 'dark' },
+    turret: { color: HULL.white, rough: 0.35 },
+    aperture: { color: '#0A0E12', kind: 'glass' },
+    dish: { color: '#E9EBEC', rough: 0.5 },
+    glass: mats.glass,
+    port: { color: '#385B7A', kind: 'glass', rough: 0.06, mirror: 1.1 },  // the hangar's lights glint in the panes
+    lamp_landing: lit(LAMP.landing),
+    lamp_amber: lit(LAMPS.amber),
   };
-  const R = DOME.r;
-  const apo = (r) => r * Math.cos(Math.PI / n);
-  const run = apo(R) - apo(CUP.rim);
-  const rise = CUP.shoulder - CUP.lip;
-  const L = Math.hypot(run, rise);
-  for (let i = 0; i < n; i += 1) {
-    const phi = (i * TAU) / n;
-    const d = [Math.sin(phi), 0, Math.cos(phi)];
-    const t = [Math.cos(phi), 0, -Math.sin(phi)];
-    const nrm = vec(d).multiplyScalar(rise / L).add(new THREE.Vector3(0, run / L, 0));
-    const u = vec(d).multiplyScalar(-run / L).add(new THREE.Vector3(0, rise / L, 0));
-    const across = (p) => p.clone().sub(vec([cx, p.y, cz])).dot(vec(t));
-    put(hull, face([corner(i - 1, R, base), corner(i, R, base), corner(i, R, CUP.lip), corner(i - 1, R, CUP.lip)], d, (p) => [across(p) * 2, p.y * 6]), mats.blanket);
-    const B0 = vec(corner(i - 1, R, CUP.lip));
-    const B1 = vec(corner(i, R, CUP.lip));
-    const T0 = vec(corner(i - 1, CUP.rim, CUP.shoulder));
-    const T1 = vec(corner(i, CUP.rim, CUP.shoulder));
-    put(hull, face([B0, B1, T1, T0], nrm.toArray(), (p) => [0.5 + across(p) / R, (p.y - CUP.lip) / rise]), mats.cupFrame);
-    // The pane, inset in its frame by the frame's width, and the raised lip round it.
-    const at = (a, v) => B0.clone().lerp(B1, a).multiplyScalar(1 - v).add(T0.clone().lerp(T1, a).multiplyScalar(v));
-    const inset = (v) => DOME.frame / (R * (1 - v) + CUP.rim * v);
-    const [v0, v1] = [DOME.frame / L, 1 - DOME.frame / L];
-    const glassAt = [[inset(v0), v0], [1 - inset(v0), v0], [1 - inset(v1), v1], [inset(v1), v1]].map(([a, v]) => at(a, v).addScaledVector(nrm, 0.006));
-    put(hull, face(glassAt, nrm.toArray()), mats.glass);
-    for (let k = 0; k < 4; k += 1) bar(hull, glassAt[k].clone().addScaledVector(nrm, 0.018).toArray(), glassAt[(k + 1) % 4].clone().addScaledVector(nrm, 0.018).toArray(), 0.035, mats.black);
-    // Its shutter, hinged along the facet's sill and swung out and down clear of the pane, so the
-    // faceted drum stays the silhouette and nothing stands in the window's sight lines.
-    const hinge = new THREE.Group();
-    hinge.position.copy(B0.clone().lerp(B1, 0.5).addScaledVector(nrm, 0.04).addScaledVector(vec(d), 0.08));  // on the skirt's lip, just outside the drum
-    hinge.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(vec(t), u, nrm));
-    hull.add(hinge);
-    const leaf = new THREE.Group();
-    leaf.rotation.x = CUP.swing;
-    hinge.add(leaf);
-    const wTop = CUP.rim / 2 + 0.03;
-    const wBottom = R / 2 + 0.03;
-    const shape = outline([[-wBottom, 0], [wBottom, 0], [wTop, L], [-wTop, L]]);
-    const shutter = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false }), mats.blanket);
-    shutter.position.z = -0.02;
-    leaf.add(shutter);
-    for (const x of [-wBottom + 0.08, wBottom - 0.08]) box(hinge, 0.05, 0.05, 0.05, mats.metal, x, 0, 0);
-  }
-  // The crown: the flat ring at the facets' top, the crown window's frame and its glass.
-  const plate = outline(Array.from({ length: n }, (_, k) => {
-    const [x, , z] = corner(k, CUP.rim, 0);
-    return [x, z];
-  }));
-  const hole = new THREE.Path();
-  hole.absarc(cx, cz, CUP.ring, 0, TAU, true);
-  plate.holes.push(hole);
-  put(hull, flat(plate, (x, z) => [x, CUP.shoulder, z], [0, 1, 0], (p) => [p.x, p.z]), mats.plate);
-  put(hull, new THREE.CylinderGeometry(CUP.ring, CUP.ring, DOME.top - CUP.shoulder, 16, 1, true), mats.black, [cx, (DOME.top + CUP.shoulder) / 2, cz]);
-  const ring = put(hull, new THREE.RingGeometry(DOME.crown, CUP.ring, 18), mats.crown, [cx, DOME.top, cz]);
-  ring.rotation.x = -Math.PI / 2;
-  const crown = put(hull, new THREE.CircleGeometry(DOME.crown, 18), mats.glass, [cx, DOME.top - 0.012, cz]);
-  crown.rotation.x = -Math.PI / 2;
-  // The top shutter, standing open on its arm at the crown's aft edge.
-  const foot = [cx, DOME.top, cz - CUP.ring - 0.02];
-  const lid = [cx, DOME.top + 0.5, cz - CUP.ring - 0.14];
-  bar(hull, foot, lid, 0.05, mats.metal);
-  box(hull, 0.16, 0.06, 0.08, mats.metal, ...foot);
-  const disc = cyl(hull, 0.46, 0.46, 0.04, mats.blanket, ...lid, 18);
-  disc.rotation.x = Math.PI / 2 - 0.22;
-  // Gold handrails round the crown.
-  for (let i = 0; i < n; i += 1) {
-    const phi = (i * TAU) / n;
-    const p = (a, y) => [cx + 0.645 * Math.sin(phi + a), y, cz + 0.645 * Math.cos(phi + a)];
-    hose(hull, [p(-0.26, CUP.shoulder), p(-0.26, CUP.shoulder + 0.075), p(0.26, CUP.shoulder + 0.075), p(0.26, CUP.shoulder)], 0.014, mats.gold, 5);
-  }
 }
 
-///////////////
-// The fork
-///////////////
+// The well doors, hung on the model's hinges (built shut at rotation 0), each opening away from
+// the well's middle: `toward` is the way the leaf reaches across the well from its hinge.
+const DOORS = { well_port_in: 1, well_port_out: -1, well_stbd_in: -1, well_stbd_out: 1, well_nose_port: -1, well_nose_stbd: 1 };
 
-// One length of a prong from z0 to z1 as its long faces (the root end is hidden in the bulkhead),
-// each in its material: sides and top, and the underside, which the deck's light alone reaches.
-// Texture runs `per` metres along. With `front`, its front end is closed too.
-function length(parent, prong, z0, z1, top, under, per, front = false) {
-  const [a, b] = [prongAt(prong, z0), prongAt(prong, z1)];
-  const x = prong[0];
-  const side = (p) => [(p.z - z0) / per, (p.y - (FORK.y - 1)) / 2];
-  const along = (p) => [(p.z - z0) / per, 0.5 + (p.x - x) / 2];
-  for (const s of [-1, 1]) put(parent, face([[x + s * a.half, a.under, z0], [x + s * b.half, b.under, z1], [x + s * b.half, b.over, z1], [x + s * a.half, a.over, z0]], [s, 0, 0], side), top);
-  put(parent, face([[x - a.half, a.over, z0], [x + a.half, a.over, z0], [x + b.half, b.over, z1], [x - b.half, b.over, z1]], [0, 1, 0], along), top);
-  put(parent, face([[x - a.half, a.under, z0], [x + a.half, a.under, z0], [x + b.half, b.under, z1], [x - b.half, b.under, z1]], [0, -1, 0], along), under);
-  if (front) put(parent, face([[x - b.half, b.under, z1], [x + b.half, b.under, z1], [x + b.half, b.over, z1], [x - b.half, b.over, z1]], [0, 0, 1]), top);
-  return b;
-}
+// The remove-before-flight tags (measures.py TAGS), each a leg group of its own so it goes in with
+// the gear: a lanyard and the drawn flag.
+const TAGS = [[0, 3.0, 10.41], [2.5, 3.02, 7.26], [-2.5, 3.02, 7.26], [0.3, 1.3, -3.4]];
+const LANDING = [[3.607, 1.593, -8.6, 'gear_port'], [-3.607, 1.593, -8.6, 'gear_stbd'], [0.12, 1.97, 4.68, 'gear_nose'], [-0.12, 1.97, 4.68, 'gear_nose']];
+const NAV = [[2.75, 3.0, 5.9, '#FF4B3E'], [-2.75, 3.0, 5.9, '#52FF8A']];
+const BEACONS = [[0, HOUSING.roof + 0.09, -6.62], [0, BLOCK.belly - 0.09, -7.2]];
+const JET_LIP = 1.43;                                           // a lift jet's nozzle ends here
+const THROAT = { r: 0.42, z: -11.22 };                          // the bells' throats
 
-// A band round a prong at z, `long` deep and `out` proud of its faces: a collar, a clamp.
-function band(parent, prong, z, long, out, material) {
-  const p = prongAt(prong, z);
-  box(parent, (p.half + out) * 2, p.over - p.under + out * 2, long, material, prong[0], (p.over + p.under) / 2, z);
-}
-
-// The three prongs, white with their tips blue from `FORK.tip` of their length and a blue cheat line
-// along each side; a collar where each meets the bulkhead and another where its blue begins; on
-// each tip a sensor head (a radome on the middle prong, a turret on the side ones) with its dark
-// aperture and a pitot spike forward; the red lamp on the port prong, the green to starboard. The
-// yoke bar across them, its fairing, clamps and cable run. Returns where the tags hang.
-function fork(hull, g, mats) {
-  const tags = [];
-  for (const prong of FORK.prongs) {
-    const [x, , , z0, z1] = prong;
-    const zb = z0 + (z1 - z0) * FORK.tip;
-    length(hull, prong, z0, zb, mats.prong, mats.prongUnder, 4);
-    length(hull, prong, zb, z1, mats.tip, mats.tipUnder, z1 - zb, true);
-    for (const s of [-1, 1]) {
-      const [a, b] = [prongAt(prong, z0 + 0.12), prongAt(prong, zb - 0.04)];
-      put(hull, face([[x + s * (a.half + 0.003), CHEAT.y - CHEAT.h / 2, z0 + 0.12], [x + s * (b.half + 0.003), CHEAT.y - CHEAT.h / 2, zb - 0.04], [x + s * (b.half + 0.003), CHEAT.y + CHEAT.h / 2, zb - 0.04], [x + s * (a.half + 0.003), CHEAT.y + CHEAT.h / 2, z0 + 0.12]], [s, 0, 0]), mats.accent);
-    }
-    // The root collar, kept outside the hatch's slot (x 0.85 to 1.80 below 4.0), and the collar
-    // where the blue begins.
-    band(hull, prong, BLOCK.front + 0.08, 0.16, 0.03, mats.metal);
-    band(hull, prong, zb, 0.06, 0.016, mats.metal);
-    const end = prongAt(prong, z1);
-    const round = Math.max(end.half, (end.over - end.under) / 2);
-    box(hull, end.half * 2 + 0.03, end.over - end.under + 0.03, 0.06, mats.metal, x, FORK.y, z1 + 0.03);
-    if (x === 0) {
-      // The middle prong's radome, an aperture low on its face, and its pitot spike.
-      const dome = put(hull, new THREE.SphereGeometry(1, 12, 6, 0, TAU, 0, Math.PI / 2), mats.turret, [0, FORK.y, z1 + 0.06]);
-      dome.rotation.x = Math.PI / 2;
-      dome.scale.set(end.half + 0.005, 0.45, end.over - FORK.y + 0.005);
-      const look = [0, -0.62, 0.78];
-      const surface = vec([0, FORK.y - 0.55 * (end.over - FORK.y), z1 + 0.06 + 0.83 * 0.45]).addScaledVector(vec(look), 0.01);
-      orient(put(hull, new THREE.RingGeometry(0.075, 0.1, 14), mats.black, surface.toArray()), look, [0, 0.78, 0.62]);
-      orient(put(hull, new THREE.CircleGeometry(0.075, 14), mats.aperture, surface.addScaledVector(vec(look), 0.003).toArray()), look, [0, 0.78, 0.62]);
-      const tip = z1 + 0.06 + 0.45;
-      tube(hull, [0, FORK.y, tip - 0.06], [0, FORK.y, tip + 0.04], 0.035, mats.metal, 8, 0.018);
-      tube(hull, [0, FORK.y, tip + 0.04], [0, FORK.y, tip + 0.6], 0.016, mats.metal, 6, 0.008);
-      tags.push([0, FORK.y, tip + 0.3]);
-    } else {
-      // A side prong's nose cone with a sensor turret slung under it, and its pitot spike.
-      const zn = z1 + 0.06;
-      tube(hull, [x, FORK.y, zn], [x, FORK.y, zn + 0.2], round + 0.01, mats.turret, 10, 0.12);
-      const nose = put(hull, new THREE.SphereGeometry(0.12, 10, 5, 0, TAU, 0, Math.PI / 2), mats.turret, [x, FORK.y, zn + 0.2]);
-      nose.rotation.x = Math.PI / 2;
-      const ballY = FORK.y - round - 0.06;
-      ball(hull, 0.13, mats.turret, x, ballY, zn + 0.1, 12, 8);
-      box(hull, 0.08, 0.1, 0.12, mats.metal, x, FORK.y - round + 0.02, zn + 0.1);
-      const look = vec([0, -0.35, 0.94]).normalize();
-      const lens = vec([x, ballY, zn + 0.1]).addScaledVector(look, 0.132);
-      orient(put(hull, new THREE.CircleGeometry(0.055, 12), mats.aperture, lens.toArray()), look.toArray(), [0, 0.94, 0.35]);
-      tube(hull, [x, FORK.y + 0.02, zn + 0.3], [x, FORK.y + 0.02, zn + 0.9], 0.016, mats.metal, 6, 0.008);
-      tags.push([x, FORK.y + 0.02, zn + 0.6]);
-    }
-  }
-  // The prong lamps, on the outboard faces of the side prongs near their tips.
-  for (const [s, colour] of [[1, '#FF4B3E'], [-1, '#52FF8A']]) {
-    const side = FORK.prongs.find(([x]) => Math.sign(x) === s);
-    const at = prongAt(side, side[4] - 0.7);
-    nav(g, side[0] + s * (at.half + 0.05), FORK.y, side[4] - 0.7, colour);
-  }
-  // The yoke bar, a fairing on its leading edge between the prongs, a clamp where it passes through
-  // each prong, a bolted cap on the outboard faces, and a cable run along its top.
-  const { z, w, h, d } = FORK.yoke;
-  box(hull, w, h, d, mats.plate, 0, FORK.y, z);
-  const inner = prongAt(FORK.prongs[0], z).half;
-  for (const s of [-1, 1]) {
-    const side = FORK.prongs.find(([x]) => Math.sign(x) === s);
-    const outer = Math.abs(side[0]) - prongAt(side, z).half;
-    taper(hull, outer - inner, h, 0.18, 1, 0.4, mats.hull, (s * (outer + inner)) / 2, FORK.y, z + d / 2 + 0.09);
-    tube(hull, [s * inner, FORK.y + h / 2 + 0.03, z - 0.08], [s * outer, FORK.y + h / 2 + 0.03, z - 0.08], 0.025, mats.dark, 6);
-    for (const k of [0.3, 0.7]) box(hull, 0.05, 0.05, 0.08, mats.metal, s * (inner + (outer - inner) * k), FORK.y + h / 2 + 0.03, z - 0.08);
-    const cap = Math.abs(side[0]) + prongAt(side, z).half;
-    box(hull, 0.04, 0.34, 0.4, mats.metal, s * (cap + 0.02), FORK.y, z);
-  }
-  for (const prong of FORK.prongs) band(hull, prong, z, d + 0.12, 0.025, mats.metal);
-  return tags;
-}
-
-///////////////
-// The roof
-///////////////
-
-// On the block's roof: the escape hatch's ring and lid with handrails either side, antenna blades,
-// the thruster quads at its four corners, the dish on its boom and the whip mast with its stays.
-// Returns where the beacons' lenses sit: on the housing's roof aft of the dome, and under the belly.
-function roof(hull, mats) {
-  const y = BLOCK.roof;
-  const [hx, hz] = [0, -8.4];
-  put(hull, new THREE.CylinderGeometry(0.45, 0.45, 0.08, 20, 1, true), mats.plate, [hx, y + 0.04, hz]);
-  const rim = put(hull, new THREE.RingGeometry(0.34, 0.45, 20), mats.plate, [hx, y + 0.08, hz]);
-  rim.rotation.x = -Math.PI / 2;
-  const lid = put(hull, new THREE.CircleGeometry(0.34, 20), mats.hull, [hx, y + 0.07, hz]);
-  lid.rotation.x = -Math.PI / 2;
-  box(hull, 0.3, 0.04, 0.05, mats.handle, hx, y + 0.1, hz);
-  for (const s of [-1, 1]) box(hull, 0.12, 0.08, 0.16, mats.dark, s * 0.2, y + 0.04, hz - 0.47);
-  for (const s of [-1, 1]) hose(hull, [[s * 0.75, y, -7.95], [s * 0.75, y + 0.14, -7.95], [s * 0.75, y + 0.14, -8.85], [s * 0.75, y, -8.85]], 0.018, mats.handle, 6);
-
-  // Antenna blades: swept, thin, two aft on the block's roof.
-  const blade = outline([[0, 0], [0.14, 0], [0.05, 0.22], [-0.03, 0.22]]);
-  for (const bx of [1.3, -1.3]) {
-    const made = put(hull, new THREE.ExtrudeGeometry(blade, { depth: 0.02, bevelEnabled: false }), mats.plate, [bx - 0.01, y, -10.35]);
-    made.rotation.y = -Math.PI / 2;
-  }
-
-  // The thruster quads: a housing on a bracket off each top corner, four nozzles: up, down, fore, aft.
-  for (const [qx, qz] of QUADS) {
-    const s = Math.sign(qx);
-    const c = [qx + s * 0.27, y - 0.33, qz];
-    box(hull, 0.18, 0.12, 0.14, mats.dark, qx + s * 0.09, c[1], qz);
-    box(hull, 0.2, 0.2, 0.2, mats.metal, ...c);
-    for (const dir of [[0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-      const nozzle = put(hull, new THREE.CylinderGeometry(0.06, 0.03, 0.13, 6, 1, true), mats.dark, [c[0] + dir[0] * 0.165, c[1] + dir[1] * 0.165, c[2] + dir[2] * 0.165]);
-      aim(nozzle, dir);
-    }
-  }
-
-  // The dish: a pedestal and turntable, a boom with an elbow, the dish itself (a shallow paraboloid,
-  // facing up, outboard and aft), its rim, the feed on three struts at its focus.
-  const [dx, dy, dz] = SENSORS.dish.at;
-  cyl(hull, 0.16, 0.2, 0.2, mats.metal, dx, dy + 0.1, dz, 12);
-  cyl(hull, 0.18, 0.18, 0.04, mats.dark, dx, dy + 0.22, dz, 12);
-  const elbow = [dx + 0.25, dy + 0.7, dz - 0.15];
-  const facing = vec([0.45, 0.75, -0.5]).normalize();
-  const vertex = vec([dx + 0.32, dy + 1.03, dz - 0.2]);
-  bar(hull, [dx, dy + 0.24, dz], elbow, 0.08, mats.plate);
-  cyl(hull, 0.06, 0.06, 0.12, mats.dark, ...elbow, 10).rotation.z = Math.PI / 2;
-  bar(hull, elbow, vertex.clone().addScaledVector(facing, -0.1).toArray(), 0.07, mats.plate);
-  const r = SENSORS.dish.r;
-  const focal = 0.55;
-  const bowl = Array.from({ length: 6 }, (_, k) => {
-    const rr = 0.002 + (k / 5) * r;
-    return new THREE.Vector2(rr, (rr * rr) / (4 * focal));
-  });
-  aim(put(hull, new THREE.LatheGeometry(bowl, 18), mats.dish, vertex.toArray()), facing.toArray());
-  const lipAt = vertex.clone().addScaledVector(facing, (r * r) / (4 * focal));
-  aim(put(hull, new THREE.CylinderGeometry(r + 0.01, r + 0.01, 0.035, 18, 1, true), mats.plate, lipAt.toArray()), facing.toArray());
-  aim(put(hull, new THREE.CylinderGeometry(0.12, 0.12, 0.1, 10), mats.plate, vertex.clone().addScaledVector(facing, -0.04).toArray()), facing.toArray());
-  const feed = vertex.clone().addScaledVector(facing, focal);
-  const e1 = new THREE.Vector3(0, 1, 0).cross(facing).normalize();
-  const e2 = facing.clone().cross(e1);
-  for (let k = 0; k < 3; k += 1) {
-    const a = (k / 3) * TAU;
-    tube(hull, lipAt.clone().addScaledVector(e1, Math.cos(a) * r * 0.96).addScaledVector(e2, Math.sin(a) * r * 0.96).toArray(), feed.toArray(), 0.012, mats.metal, 4);
-  }
-  aim(put(hull, new THREE.CylinderGeometry(0.03, 0.06, 0.12, 8), mats.dark, feed.toArray()), facing.clone().negate().toArray());
-
-  // The whip mast: a base, the tapered mast, a crossbar with two whips, a small radome on top, and
-  // three stays to the roof.
-  const [mx, my, mz] = SENSORS.mast.at;
-  const tall = SENSORS.mast.tall;
-  box(hull, 0.36, 0.06, 0.36, mats.dark, mx, my + 0.03, mz);
-  tube(hull, [mx, my + 0.06, mz], [mx, my + tall, mz], 0.05, mats.plate, 6, 0.025);
-  ball(hull, 0.11, mats.hull, mx, my + tall + 0.07, mz, 10, 7);
-  box(hull, 0.5, 0.03, 0.03, mats.dark, mx, my + tall - 0.4, mz);
-  for (const s of [-1, 1]) tube(hull, [mx + s * 0.23, my + tall - 0.4, mz], [mx + s * 0.23, my + tall - 0.1, mz], 0.008, mats.dark, 4);
-  for (let k = 0; k < 3; k += 1) {
-    const a = Math.PI / 2 + (k / 3) * TAU;
-    const anchor = [mx + 0.7 * Math.cos(a), my + 0.01, mz + 0.7 * Math.sin(a)];
-    tube(hull, [mx, my + tall - 0.55, mz], anchor, 0.007, mats.dark, 4);
-    box(hull, 0.06, 0.03, 0.06, mats.dark, ...anchor);
-  }
-
-  // The beacons' bases: on the housing's roof aft of the dome, and under the belly.
-  const beacons = [[0, HOUSING.roof, -6.62, 1], [0, BLOCK.belly, -7.2, -1]];
-  for (const [bx, by, bz, s] of beacons) put(hull, new THREE.CylinderGeometry(0.06, 0.07, 0.05, 10, 1, true), mats.dark, [bx, by + s * 0.025, bz]);
-  return beacons.map(([bx, by, bz, s]) => [bx, by + s * 0.09, bz]);
-}
-
-///////////////
-// The underside
-///////////////
-
-// Under the belly: the gear wells (dark recesses) and their doors, hung open on the berth and shut
-// by idle as the ship lifts; the chin turret under the front of the block (a fairing, a collar, the
-// ball with its dark aperture: all open on top, so nothing of it faces up at the floor viewsight);
-// the floor sensor port; the lift jets' recessed rings and nozzles; the ground power socket and
-// two antenna blades. Returns the doors and the jets' throats.
-function underside(hull, g, mats) {
-  const y = BLOCK.belly;
-  const doors = [];
-  // A door, hung at x on its hinge line along z, reaching `toward` (+1 or -1) across the well.
-  const door = (parent, x, wide, long, toward) => {
-    const hinge = new THREE.Group();
-    hinge.position.set(x, -0.02, 0);
-    parent.add(hinge);
-    box(hinge, wide - 0.01, 0.025, long - 0.02, mats.under, (toward * wide) / 2, -0.0125, 0, true);
-    const open = -toward * WELL.open;
-    hinge.rotation.z = open;
-    doors.push({ hinge, open });
-  };
-  for (const s of [-1, 1]) {
-    const [wx, , wz] = GEAR.main.well;
-    const [wide, long] = WELL.main;
-    const dark = put(hull, new THREE.PlaneGeometry(wide, long), mats.well, [s * wx, y - 0.004, wz]);
-    dark.rotation.x = Math.PI / 2;
-    const frame = new THREE.Group();
-    frame.position.set(0, y, wz);
-    g.add(frame);
-    door(frame, s * (wx - wide / 2), wide / 2, long, s);
-    door(frame, s * (wx + wide / 2), wide / 2, long, -s);
-  }
-  const middle = FORK.prongs[0];
-  const [, , nz] = GEAR.nose.well;
-  const [wide, long] = WELL.nose;
-  const [n0, n1] = [prongAt(middle, nz - long / 2), prongAt(middle, nz + long / 2)];
-  const tilt = Math.atan2(n1.under - n0.under, long);
-  const nose = new THREE.Group();
-  nose.position.set(0, (n0.under + n1.under) / 2, nz);
-  nose.rotation.x = -tilt;
-  g.add(nose);
-  const noseDark = put(hull, new THREE.PlaneGeometry(wide - 0.04, long - 0.04), mats.well, [0, (n0.under + n1.under) / 2 - 0.004, nz]);
-  noseDark.rotation.x = Math.PI / 2 - tilt;
-  door(nose, wide / 2, wide / 2, long, -1);
-  door(nose, -wide / 2, wide / 2, long, 1);
-
-  // The chin turret.
-  const [px, , pz] = SENSORS.pod.at;
-  const r = SENSORS.pod.r;
-  const fairing = put(hull, new THREE.SphereGeometry(1, 16, 5, 0, TAU, Math.PI / 2, Math.PI / 2), mats.under, [px, y, pz + 0.05]);
-  fairing.scale.set(0.5, 0.18, 0.85);
-  put(hull, new THREE.CylinderGeometry(r - 0.06, r - 0.04, 0.07, 16, 1, true), mats.metal, [px, y - 0.19, pz]);
-  put(hull, new THREE.SphereGeometry(r - 0.08, 14, 5, 0, TAU, Math.PI / 2, Math.PI / 2), mats.turret, [px, y - 0.22, pz]);
-  const lens = vec([0, -0.5, 0.87]).normalize();
-  const apt = vec([px, y - 0.22, pz]).addScaledVector(lens, r - 0.075);
-  orient(put(hull, new THREE.RingGeometry(0.11, 0.14, 16), mats.black, apt.toArray()), lens.toArray(), [0, 0.87, 0.5]);
-  orient(put(hull, new THREE.CircleGeometry(0.11, 16), mats.aperture, apt.clone().addScaledVector(lens, 0.004).toArray()), lens.toArray(), [0, 0.87, 0.5]);
-
-  // The floor sensor port under the bay's launch tube: a flange and the dark port.
-  const [fx, , fz] = SENSORS.port;
-  const flange = put(hull, new THREE.RingGeometry(0.15, 0.24, 16), mats.metal, [fx, y - 0.005, fz]);
-  flange.rotation.x = Math.PI / 2;
-  const port = put(hull, new THREE.CircleGeometry(0.15, 16), mats.aperture, [fx, y - 0.006, fz]);
-  port.rotation.x = Math.PI / 2;
-
-  // The lift jets: a recessed ring, a short nozzle with vanes across it, and the throat that glows.
-  const throats = [];
-  const heat = basic(PLUME.jets, { opacity: 0, additive: true, fog: false });
-  for (const [jx, jz] of JETS) {
-    const ring = put(hull, new THREE.RingGeometry(0.25, 0.32, 18), mats.dark, [jx, y - 0.004, jz]);
-    ring.rotation.x = Math.PI / 2;
-    put(hull, new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14, 1, true), mats.metal, [jx, y - 0.06, jz]);
-    const pit = put(hull, new THREE.CircleGeometry(0.24, 14), mats.well, [jx, y - 0.006, jz]);
-    pit.rotation.x = Math.PI / 2;
-    for (const k of [-0.1, 0, 0.1]) box(hull, 0.46, 0.08, 0.018, mats.dark, jx, y - 0.05, jz + k);
-    const throat = put(g, new THREE.CircleGeometry(0.22, 14), heat, [jx, y - 0.01, jz]);
-    throat.rotation.x = Math.PI / 2;
-    throat.visible = false;
-    throats.push(throat);
-  }
-
-  // The ground power socket, and two blades under the belly.
-  const [sx, , sz] = CART.socket;
-  box(hull, 0.18, 0.04, 0.18, mats.dark, sx, y - 0.02, sz);
-  const blade = outline([[0, 0], [0.14, 0], [0.05, -0.2], [-0.03, -0.2]]);
-  for (const [bx, bz] of [[0.9, -10.4], [-0.9, -5.0]]) {
-    const made = put(hull, new THREE.ExtrudeGeometry(blade, { depth: 0.02, bevelEnabled: false }), mats.plate, [bx - 0.01, y, bz]);
-    made.rotation.y = -Math.PI / 2;
-  }
-  return { doors, throats };
-}
-
-///////////////
-// The rear face
-///////////////
-
-// On the aft face: each engine a mount flange, a throat housing, a gimbal ring with its two
-// actuators, and the bell (bare metal outside, burnt dark inside) out to its lip, a heat glow in its
-// throat that follows the mains; the tail sting between them, ending short of z -12.45, with its
-// white lamp; the fuelling point's cap.
-function rear(hull, g, mats) {
-  const z = BLOCK.back;
-  const bells = [];
-  const along = (mesh) => {
-    mesh.rotation.x = -Math.PI / 2;
-    return mesh;
-  };
-  for (const s of [-1, 1]) {
-    const x = s * ENGINES.x;
-    const y = ENGINES.y;
-    put(hull, new THREE.RingGeometry(0.6, 0.86, 22), mats.dark, [x, y, z - 0.004]).rotation.y = Math.PI;
-    along(put(hull, new THREE.CylinderGeometry(0.58, 0.6, 0.26, 20, 1, true), mats.metal, [x, y, z - 0.13]));
-    put(hull, new THREE.TorusGeometry(0.6, 0.045, 4, 14), mats.dark, [x, y, z - 0.27]);
-    for (const a of [Math.PI / 4, (3 * Math.PI) / 4]) tube(hull, [x + Math.cos(a) * 0.72, y + Math.sin(a) * 0.72, z - 0.01], [x + Math.cos(a) * 0.5, y + Math.sin(a) * 0.5, z - 0.62], 0.03, mats.metal, 6);
-    const lip = ENGINES.lip;
-    const start = z - 0.3;
-    const bell = Array.from({ length: 5 }, (_, k) => {
-      const t = k / 4;
-      return new THREE.Vector2(0.42 + (ENGINES.r - 0.42) * Math.pow(t, 0.7), t * (start - lip));
-    });
-    along(put(hull, new THREE.LatheGeometry(bell, 16), mats.metal, [x, y, start]));
-    along(put(hull, new THREE.LatheGeometry(bell, 16), mats.burnt, [x, y, start]));
-    along(put(hull, new THREE.CylinderGeometry(ENGINES.r + 0.015, ENGINES.r + 0.015, 0.05, 18, 1, true), mats.dark, [x, y, lip + 0.03]));
-    const throat = put(g, new THREE.CircleGeometry(0.42, 18), basic(PLUME.bell, { opacity: 0, additive: true, fog: false }), [x, y, start - 0.02]);
-    throat.rotation.y = Math.PI;
-    throat.visible = false;
-    bells.push(throat);
-  }
-  const sting = -12.38;
-  along(put(hull, new THREE.CylinderGeometry(0.05, 0.14, z - sting, 8, 1, true), mats.plate, [0, ENGINES.y, (z + sting) / 2]));
-  ball(g, 0.045, lit(LAMP.tail), 0, ENGINES.y, -12.4, 8, 6, false);
-  glow(g, LAMP.tail, 0.5, 0, ENGINES.y, -12.44, 0.7);
-  along(put(hull, new THREE.CylinderGeometry(0.07, 0.07, 0.05, 10), mats.metal, [-2.85, 2.15, z - 0.025]));
-  return bells;
-}
-
-///////////////
-// The gear
-///////////////
-
-// Each main leg in a group of its own, folding into its well: the main strut from its fitting on the
-// flank down and out to the foot, a gold-foil sleeve on it and a bare oleo below, two braces from the
-// belly's edge, the ball joint, the round shallow dish pad, a landing lamp on the strut. The nose leg
-// under the middle prong: twin struts to a fork, the oleo, a drag brace, its pad and two lamps.
-function gear(g, mats) {
-  const { main, nose, pad } = GEAR;
-  const legs = [];
-  const dish = [[0.002, 0.012], [0.38, 0.015], [pad, 0.11], [pad - 0.04, 0.13], [0.12, 0.07], [0.002, 0.07]].map(([a, b]) => new THREE.Vector2(a, b));
-  const point = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
-  const lamps = [];
-  for (const s of [-1, 1]) {
-    const l = leg(g, [s * main.well[0], main.well[1], main.well[2]]);
-    const top = [s * main.top[0], main.top[1], main.z];
-    const foot = [s * main.x, 0.22, main.z];
-    const at = (k) => point(top, foot, k);
-    box(l, 0.3, 0.34, 0.3, mats.dark, s * (BLOCK.half + 0.06), main.top[1] - 0.06, main.z);
-    tube(l, top, at(0.74), 0.07, mats.metal, 8);
-    tube(l, at(0.12), at(0.64), 0.095, mats.foil, 10);
-    tube(l, at(0.72), foot, 0.05, mats.metal, 8);
-    cyl(l, 0.075, 0.075, 0.06, mats.dark, ...at(0.74), 8);
-    for (const dz of [-0.85, 0.85]) {
-      const from = [s * (BLOCK.half + 0.02), BLOCK.belly + 0.07, main.z + dz];
-      tube(l, from, at(0.6), 0.04, mats.foil, 6);
-      box(l, 0.12, 0.1, 0.14, mats.dark, ...from);
-    }
-    ball(l, 0.1, mats.metal, ...foot, 10, 6);
-    put(l, new THREE.LatheGeometry(dish, 14), mats.foil, [foot[0], 0, foot[2]]);
-    const lampAt = at(0.34);
-    const ahead = vec([s * 0.45, -0.15, 1]).normalize();
-    aim(put(l, new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10), mats.dark, lampAt), ahead.toArray());
-    const lensAt = vec(lampAt).addScaledVector(ahead, 0.052);
-    orient(put(l, new THREE.CircleGeometry(0.05, 10), lit(LAMP.landing), lensAt.toArray()), ahead.toArray(), [0, 1, 0]);
-    lamps.push([l, lensAt.addScaledVector(ahead, 0.03)]);
-    legs.push(l);
-  }
-  const l = leg(g, nose.well);
-  const under = prongAt(FORK.prongs[0], nose.z).under;
-  const fork = [0, 0.78, nose.z];
-  const foot = [0, 0.22, nose.z];
-  for (const s of [-1, 1]) {
-    tube(l, [s * 0.18, under, nose.z], fork, 0.055, mats.metal, 8);
-    tube(l, point([s * 0.18, under, nose.z], fork, 0.15), point([s * 0.18, under, nose.z], fork, 0.6), 0.075, mats.foil, 8);
-  }
-  box(l, 0.44, 0.08, 0.1, mats.dark, 0, 2.05, nose.z);
-  tube(l, fork, foot, 0.05, mats.metal, 8);
-  cyl(l, 0.07, 0.07, 0.08, mats.dark, ...fork, 8);
-  tube(l, [0, under - 0.02, nose.z - 0.9], [0, 1.3, nose.z - 0.04], 0.04, mats.metal, 6);
-  ball(l, 0.09, mats.metal, ...foot, 10, 6);
-  put(l, new THREE.LatheGeometry(dish, 14), mats.foil, [0, 0, nose.z]);
-  for (const s of [-1, 1]) {
-    aim(put(l, new THREE.CylinderGeometry(0.05, 0.06, 0.08, 10), mats.dark, [s * 0.12, 1.97, nose.z + 0.08]), [0, 0, 1]);
-    put(l, new THREE.CircleGeometry(0.042, 10), lit(LAMP.landing), [s * 0.12, 1.97, nose.z + 0.126]);
-    lamps.push([l, vec([s * 0.12, 1.97, nose.z + 0.16])]);
-  }
-  legs.push(l);
-  for (const one of legs) bake(one);
-  for (const [one, at] of lamps) glow(one, LAMP.landing, 0.55, ...at.toArray(), 0.55);
-  return legs;
-}
-
-///////////////
-// What stands on the berth
-///////////////
-
-// What stays on the berth when the ship leaves (a ground group): a hazard ring and a pair of chocks
-// at each pad, the ground power cart with its hose along the deck, and a probe rod lying by the
-// starboard pad. What is pulled before flight hangs from the ship in leg groups of its own, so it
-// is taken in with the gear and never left floating over an empty berth: the remove-before-flight
-// tags on the sensor heads and the turret, and the hose's last length up to the belly socket.
-function yard(g, mats, tags) {
-  const stand = ground(g);
-  const { main, nose, pad } = GEAR;
-  for (const [x, z] of [[main.x, main.z], [-main.x, main.z], [0, nose.z]]) {
-    for (let k = 0; k < 16; k += 1) {
-      const sector = put(stand, new THREE.RingGeometry(pad + 0.12, pad + 0.22, 1, 1, (k / 16) * TAU, TAU / 16), k % 2 ? mats.hazard : mats.yellow, [x, 0.004, z]);
-      sector.rotation.x = -Math.PI / 2;
-    }
-    for (const dz of [-1, 1]) {
-      const chock = taper(stand, 0.3, 0.13, 0.16, 1, 0.35, mats.yellow, x, 0.065, z + dz * (pad + 0.12), -1);
-      chock.rotation.y = dz > 0 ? 0 : Math.PI;
-    }
-  }
-  const [cx, cz] = CART.at;
-  box(stand, 0.7, 0.5, 1.15, mats.yellow, cx, 0.4, cz);
-  box(stand, 0.66, 0.04, 1.1, mats.dark, cx, 0.67, cz);
-  put(stand, new THREE.PlaneGeometry(0.5, 0.29), mats.cart, [cx, 0.42, cz + 0.577]);
-  for (const dx of [-0.33, 0.33]) for (const dz of [-0.4, 0.4]) cyl(stand, 0.12, 0.12, 0.08, mats.rubber, cx + dx, 0.12, cz + dz, 10).rotation.z = Math.PI / 2;
-  tube(stand, [cx, 0.22, cz + 0.58], [cx, 0.08, cz + 1.1], 0.025, mats.dark, 6);
-  box(stand, 0.18, 0.03, 0.05, mats.dark, cx, 0.08, cz + 1.12);
-  cyl(stand, 0.15, 0.15, 0.1, mats.dark, cx + 0.4, 0.45, cz - 0.2, 12).rotation.z = Math.PI / 2;
-  const [sx, sy, sz] = CART.socket;
-  const deck = [sx - 0.13, 0.03, sz - 0.03];
-  hose(stand, [[cx + 0.42, 0.42, cz - 0.2], [cx + 0.7, 0.05, cz - 0.05], [-3.9, 0.03, sz - 0.2], deck], 0.028, mats.rubber, 6);
-  hose(stand, [[-4.95, 0.02, -7.85], [-5.3, 0.02, -7.35], [-5.36, 0.07, -6.95]], 0.016, mats.gold, 6);
-  bake(stand);
-
-  const pulled = [];
-  const riser = leg(g, [sx, sy, sz]);
-  hose(riser, [deck, [sx - 0.08, 0.5, sz - 0.01], [sx - 0.02, 1.25, sz], [sx, sy - 0.07, sz]], 0.028, mats.rubber, 6);
-  box(riser, 0.09, 0.09, 0.09, mats.dark, sx, sy - 0.07, sz);
-  pulled.push(bake(riser));
-  const [px, py, pz] = SENSORS.pod.at;
-  for (const at of [...tags, [px + 0.3, py - 0.25, pz]]) {
+function tagged(g, mats) {
+  return TAGS.map((at) => {
     const tag = leg(g, at);
     box(tag, 0.01, 0.06, 0.01, mats.dark, at[0], at[1] - 0.04, at[2]);
     const flag = put(tag, new THREE.PlaneGeometry(0.055, 0.3), mats.tag, [at[0], at[1] - 0.22, at[2]]);
     flag.rotation.y = Math.PI / 2;
-    pulled.push(bake(tag, false));
-  }
-  return { stand, pulled };
+    return bake(tag, false);
+  });
 }
+
 
 ///////////////
 // Engines and jets
@@ -1609,35 +1102,58 @@ function deckBehindGlass(g) {
 
 export function build(g, m) {
   const mats = materials(m);
-  const hull = new THREE.Group();
-  g.add(hull);
-  block(hull, mats);
-  housing(hull, mats);
-  cupola(hull, mats);
-  const tags = fork(hull, g, mats);
-  const beaconsAt = roof(hull, mats);
-  const { doors, throats } = underside(hull, g, mats);
-  const bells = rear(hull, g, mats);
-  bake(hull);
-  const gearLegs = gear(g, mats);
-  const { stand, pulled } = yard(g, mats, tags);
+  const made = hull(g, BYTES, paintsOf(m, mats));
+  const { nodes } = made;
+  const gearBy = legs(made, { gear_port: GEAR.main.well, gear_stbd: [-GEAR.main.well[0], GEAR.main.well[1], GEAR.main.well[2]], gear_nose: [0, 2.6, 4.0] });
+  const { riser } = legs(made, { riser: [-2.92, BLOCK.belly, -10.05] });
+  const { yard } = grounded(made, ['yard']);
+  const cart = put(nodes.yard, new THREE.PlaneGeometry(0.5, 0.29), mats.cart, [-5.4, 0.42, -10.02]);
+  cart.castShadow = false;
+  for (const [x, y, z, name] of LANDING) {
+    const ahead = name === 'gear_nose' ? vec([0, 0, 1]) : vec([Math.sign(x) * 0.45, -0.15, 1]).normalize();  // the way each lamp looks, as the model aims it
+    glow(gearBy[name], LAMP.landing, 0.55, ...vec([x, y, z]).addScaledVector(ahead, 0.08).toArray(), 0.55);
+  }
+  const gearLegs = [gearBy.gear_port, gearBy.gear_stbd, gearBy.gear_nose];
+  const tags = tagged(g, mats);
+  const wells = Object.entries(DOORS).map(([name, toward]) => {
+    const node = nodes[name];
+    const open = -toward * WELL.open;
+    node.rotation.z = open;
+    return { hinge: node, open };
+  });
+  const heat = basic(PLUME.jets, { opacity: 0, additive: true, fog: false });
+  const throats = JETS.map(([jx, jz]) => {
+    const throat = put(g, new THREE.CircleGeometry(0.22, 24), heat, [jx, JET_LIP + 0.03, jz]);
+    throat.rotation.x = Math.PI / 2;
+    throat.visible = false;
+    return throat;
+  });
+  const bells = [-1, 1].map((s) => {
+    const throat = put(g, new THREE.CircleGeometry(THROAT.r, 24), basic(PLUME.bell, { opacity: 0, additive: true, fog: false }), [s * ENGINES.x, ENGINES.y, THROAT.z]);
+    throat.rotation.y = Math.PI;
+    throat.visible = false;
+    return throat;
+  });
+  ball(g, 0.045, lit(LAMP.tail), 0, ENGINES.y, -12.4, 8, 6, false);
+  glow(g, LAMP.tail, 0.5, 0, ENGINES.y, -12.44, 0.7);
+  for (const [x, y, z, colour] of NAV) nav(g, x, y, z, colour);
   const lens = lit(BEACON.off);
-  const halos = beaconsAt.map((at) => {
+  const halos = BEACONS.map((at) => {
     ball(g, 0.055, lens, ...at, 10, 6, false);
     return glow(g, BEACON.on, 1.1, ...at, 0);
   });
   const fires = engines(g);
-  const way = outside(g, m);
+  const way = outside(g, m, nodes);
   const lounge = deckBehindGlass(g);
   // `legs` holds everything that is not under the ship in flight (the gear, the tags and the power
   // hose, and the ground equipment), which the flight scene (flight.js) hides.
   return {
     ...way,
     ...fires,
-    legs: [...gearLegs, ...pulled, stand],
+    legs: [...gearLegs, riser, ...tags, yard],
     gear: gearLegs,
-    stands: [stand],
-    wells: doors,
+    stands: [yard],
+    wells,
     throats,
     bells,
     beacon: { lens, halos, on: false },

@@ -57,7 +57,7 @@ test('the TIE stands in its cradles on the wings\' flat bottom edges', () => {
   const parts = gantry(g);
   assert.ok(g.children.every((child) => child.userData.ground), 'all of it is ground equipment');
   doors(1, { ...parts, lid: new THREE.Group() });
-  assert.ok(Math.abs(parts.arm.position.z) < 1e-9, 'open, the arm is out over the hatch');
+  assert.ok(Math.abs(parts.arm.position.z - ARM.back) < 1e-9, 'open, the arm is out over the hatch');
   assert.ok(LEAN > Math.PI / 2 && LEAN <= HATCH.open, `the lid stands open at ${LEAN.toFixed(2)}`);
   assert.ok(ARM.out[1] > HATCH.hinge, 'the arm reaches past the lid\'s hinge');
 });
@@ -68,7 +68,7 @@ test('the wing-end cuffs project above both pylon necks in a front view', () => 
   const hull = craft.userData.hull;
   const toward = new THREE.Vector3(0, 0, -1);
   const seen = (x, y) => new THREE.Raycaster(new THREE.Vector3(x, CY + y, 6), toward)
-    .intersectObjects(hull.children.filter((part) => part.isMesh), false)
+    .intersectObject(hull.getObjectByName('body'), true)
     .some(({ point }) => Math.abs(point.z) < 0.55);
   for (const side of [-1, 1]) {
     assert.ok(seen(side * 2.80, 0.30), 'the outer cuff rises clear of the neck');
@@ -81,7 +81,7 @@ test('the boarding door stays shut until the arm and its seal are in place', () 
   for (let i = 0; i <= 100; i += 1) {
     doors(i / 100, parts);
     if (parts.door.position.y === 0) continue;
-    assert.equal(Math.abs(parts.arm.position.z), 0);
+    assert.equal(parts.arm.position.z, ARM.back);
     assert.equal(parts.seal.position.y, -0.08);
   }
 });

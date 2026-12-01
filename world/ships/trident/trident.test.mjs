@@ -440,14 +440,12 @@ test("the Trident's prong roots and collars keep clear of the slot over the porc
   assert.deepEqual(low.slice(0, 5), []);
 });
 
-test("the Trident's hull keeps to its triangle budget: 10,000 for hull.js, 12,000 with the way in", async () => {
-  const { outside } = await import('./hatch.js');
+test("the Trident's hull keeps to its triangle budget: 40,000 in the model, 2,500 more drawn by the page", () => {
   const { g } = hull();
-  const way = new THREE.Group();
-  outside(way, kit(trident.accent, trident.paint));
+  const model = g.children.find((child) => child.name === 'hull.glb');
   const all = triangles(g);
-  assert.ok(all <= 12000, `the hull has ${all}`);
-  assert.ok(all - triangles(way) <= 10000, `hull.js adds ${all - triangles(way)}`);
+  assert.ok(triangles(model) <= 40000, `the model has ${triangles(model)}`);
+  assert.ok(all - triangles(model) <= 2500, `the page adds ${all - triangles(model)}`);
 });
 
 test("the Trident's tags and power hose go with the gear, and what stays on the berth is ground", () => {
@@ -462,7 +460,7 @@ test("the Trident's tags and power hose go with the gear, and what stays on the 
 // hatch.js
 ///////////////
 
-const { outside: hatchOutside, controls: hatchControls, idle: hatchIdle } = await import('./hatch.js');
+const { controls: hatchControls, idle: hatchIdle } = await import('./hatch.js');
 
 // The airlock as the room builds it, with its own parts.
 const airlock = () => {
@@ -490,22 +488,20 @@ test('the airlock keeps to its budget: 9,000 triangles and 1 light', () => {
   assert.equal(lights, 1, `the airlock has ${lights} lights`);
 });
 
-test('the way in on the hull keeps to 1,800 triangles: hatch, porch, ladder and lamps', () => {
-  const way = new THREE.Group();
-  hatchOutside(way, kit(trident.accent, trident.paint));
-  const count = drawnTriangles(way);
-  assert.ok(count <= 1800, `the way in draws ${count} triangles`);
+test('the way in on the hull keeps to 2,200 triangles: hatch, porch, ladder and lamps', () => {
+  const { parts } = hull();
+  const count = drawnTriangles(parts.door) + drawnTriangles(parts.porch) + drawnTriangles(parts.flood);
+  assert.ok(count <= 2200, `the way in draws ${count} triangles`);
 });
 
 test("the ladder's round rungs stand just under the slope, none above the feet where it is", () => {
   const m = kit(trident.accent, trident.paint);
-  const way = new THREE.Group();
-  const parts = hatchOutside(way, m);
+  const { g, parts } = hull();
   doors(1, parts);
-  way.updateMatrixWorld(true);
+  g.updateMatrixWorld(true);
   const points = [];
   parts.ladder.traverse((child) => {
-    if (!child.isMesh || child.material !== m.plate) return;
+    if (!child.isMesh || child.material.color?.getHexString() !== m.plate.color.getHexString()) return;
     const at = child.geometry.attributes.position;
     for (let i = 0; i < at.count; i += 1) points.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(child.matrixWorld));
   });
@@ -515,7 +511,7 @@ test("the ladder's round rungs stand just under the slope, none above the feet w
     const near = points.filter((p) => Math.abs(p.z - z) < 0.05 && Math.abs(p.y - (y - 0.017)) < 0.05);
     assert.ok(near.length >= 6, `rung ${k} is at its tread (${z.toFixed(2)}, ${y.toFixed(2)})`);
     const xs = near.map((p) => p.x);
-    assert.ok(Math.min(...xs) <= LADDER.x[0] + 0.01 && Math.max(...xs) >= LADDER.x[1] - 0.01, `rung ${k} spans the rails`);
+    assert.ok(Math.min(...xs) <= LADDER.x[0] + 0.02 && Math.max(...xs) >= LADDER.x[1] - 0.02, `rung ${k} spans the rails`);  // into each rail's inner face
   }
   for (const p of points) assert.ok(p.y <= ladderY(p.z) + 0.01, `nothing of a rung stands above its tread at z ${p.z.toFixed(2)}`);
 });

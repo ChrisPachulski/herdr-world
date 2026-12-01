@@ -259,11 +259,15 @@ export const SHOULDER_AREA = {
 // ---- outside ----
 // The hull lines up with the room point for point.
 export const HULL = { ship: [0, 0, 0], room: [0, 0, 0] };
-// Beamed in, as a carry rather than a transporter: both pads are the middle of his palm, so the
+// Beamed in, as a carry rather than a transporter: both pads are one spot of his palm, so the
 // beam moves the owner nowhere and only changes which scene is drawn, under his fingers closing.
+// The spot sits a little inboard of the palm's middle and toward his fingers, so the strip of
+// palm by his thumb, where the owner stands to point at it, lies clear of the pad's ring (0.48 m
+// off where it was 0.39) and standing there is not taken for wanting off.
+export const PAD_SPOT = [PAD[0] + 0.1, PALM_Y, PAD[2] + 0.05];
 export const PADS = {
-  hangar: { at: PAD, r: 0.4, facing: Math.PI },                       // set down facing out over the bay, not into his chest
-  room: { at: PAD, r: 0.4, facing: -1.52, pitch: 0.8 },             // set in his palm looking up into his face, which kneeling is over the palm's thumb side (2.8 m off, 0.8 rad up)
+  hangar: { at: PAD_SPOT, r: 0.4, facing: Math.PI },                  // set down facing out over the bay, not into his chest
+  room: { at: PAD_SPOT, r: 0.4, facing: -1.52, pitch: 0.8 },        // set in his palm looking up into his face, which kneeling is over the palm's thumb side (2.8 m off, 0.8 rad up)
 };
 
 // The scrap heap on his left, a corner of Dean's scrapyard (20, 21, 22, 29): a sprawling mound of
@@ -343,9 +347,7 @@ PADS.room.then = { at: SPOT, from: RAISED, facing: SEAT_YAW, turn: true, pitch: 
 // The hull's triangles, part by part (hull.js counts what each part's build adds): the contract
 // allows 12,000 in all.
 export const HULL_BUDGET = {
-  head: 2028,                                       // the dome, crest, eyes and shutters, ears, jaw, slots, the neck rings
-  torso: 4036,                                      // the collar's well, bars and teeth, chest plates and their rivet rows, shells, caps, discs, shoulder plates, vents, bands, belly, column, axle, hip drums, the S, the notch's lip
-  limbs: 4410,                                      // both arms with their shoulder balls and hands, both legs and feet with their housings and soles, the collars closed
+  model: 36000,                                     // his steel as Blender models it (hull.glb): head, body, arms, legs, the S, the eyes and shutters
   effects: 340,                                     // the rockets' plumes, their light on the deck, the steam
   scrap: 1186,                                      // the heap, its pieces and the mobile
 };

@@ -41,7 +41,7 @@ let fixedMaterials;
 function build(g, m) {
   const parts = hull(g, m);
   parts.view.within = inRooms;
-  Object.assign(parts, boarding.build(g, parts.body));
+  Object.assign(parts, boarding.build(g, parts.body, parts.hatch));
   return parts;
 }
 

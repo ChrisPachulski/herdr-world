@@ -14,7 +14,7 @@ const hull = await import('./hull.js');
 const plan = await import('./plan.js');
 
 const { FORM } = plan;
-const TRIANGLE_BUDGET = 12000;
+const TRIANGLE_BUDGET = 45000;                       // a hull modelled in Blender (hull.glb)
 
 const built = () => {
   const g = new THREE.Group();

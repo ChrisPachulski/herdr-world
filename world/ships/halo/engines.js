@@ -687,11 +687,31 @@ function stains(g, scratch, parts, look) {
 // Outside
 ///////////////
 
+let glows = null;
+// What glows is the hull's own, made once for the model's paints: 'channel', the ring engines'
+// channel floors that light cyan, and 'bell_inside', the main engine's fluted wall and throat that
+// burn white. Each wears a picture (the channel plain white, the bell's inside today's fluted
+// drawing), so hullglb.js draws it as it is and motion() reaches it.
+export function glowing() {
+  if (glows) return glows;
+  const white = () => canvasTex(4, 4, (pen) => {
+    pen.fillStyle = '#FFFFFF';
+    pen.fillRect(0, 0, 4, 4);
+  });
+  glows = {
+    face: new THREE.MeshStandardMaterial({ color: '#3A4048', map: white(), emissive: '#000000', roughness: 0.6, metalness: 0.4 }),
+    throat: new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: flutedSkin(), emissive: '#000000', roughness: 0.45, metalness: 0.3, flatShading: true }),
+  };
+  return glows;
+}
+
+// The engines' drawn skins for the model's paints (model.js): the nacelles, the faces, the bell.
+export const engineFinishes = () => finishes();
+
 export function outside(g, m, parts = {}) {
   const look = finishes();
   // What glows is the hull's own: the faces' channels and the bell's throat.
-  const face = new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: look.face, emissive: '#000000', emissiveMap: look.faceGlow, roughness: 0.75, metalness: 0.15 });
-  const throat = new THREE.MeshStandardMaterial({ color: '#2A2C30', emissive: '#000000', roughness: 0.6, metalness: 0.5 });
+  const { face, throat } = glowing();
   const scratch = new THREE.Group();
 
   // The soot, laid on the ring and the spine as they are built.
@@ -703,39 +723,12 @@ export function outside(g, m, parts = {}) {
   for (const a of E.angles) {
     const [cx, cy] = round(a, E.at, 0);
     const out = [Math.sin(a), Math.cos(a)];       // outboard, away from the spine
-    spin(scratch, NACELLE, SIDES, look.nacelle, cx, cy);
-    FACE_PIECES.forEach((piece, i) => spin(scratch, piece, SIDES, face, cx, cy, { v0: 1 - FACE_BANDS[i][0], v1: 1 - FACE_BANDS[i][1] }));
-    // Bolt tabs round the rim, each a small plate lapped over the rim's edge.
-    for (let k = 0; k < TABS.count; k += 1) {
-      const t = a + ((k + 0.5) / TABS.count) * TAU;
-      const [sx, sy] = [Math.sin(t), Math.cos(t)];
-      const [tx, ty] = [Math.cos(t), -Math.sin(t)];
-      const at = (r, w, z) => [cx + sx * r + tx * w, cy + sy * r + ty * w, z];
-      const [r0, r1, h] = [TABS.r - TABS.deep / 2, TABS.r + TABS.deep / 2, TABS.wide / 2];
-      const z = E.face - 0.012 - TABS.proud;
-      pane(scratch, [at(r0, -h, z), at(r1, -h, z), at(r1, h, z), at(r0, h, z)], look.tab, [cx, cy, z - 1]);
-      pane(scratch, [at(r1, -h, z), at(r1 + 0.012, -h, E.face + 0.06), at(r1 + 0.012, h, E.face + 0.06), at(r1, h, z)], look.tab, [cx + sx * 2, cy + sy * 2, z]);
-    }
-    // The cathode: a short tube on a bracket off the outboard rim, its orifice facing aft.
     const [ox, oy] = [cx + out[0] * CATHODE.off, cy + out[1] * CATHODE.off];
-    spin(scratch, [[CATHODE.r, CATHODE.z0], [CATHODE.r, CATHODE.z1], [0, CATHODE.z1 - 0.008]], 6, look.dark, ox, oy);
-    bar(scratch, [cx + out[0] * 0.50, cy + out[1] * 0.50, -5.14], [ox - out[0] * 0.03, oy - out[1] * 0.03, -5.14], 0.07, 0.05, look.pipe);
     faces.push([cx, cy, E.face - 0.03]);
     cathodes.push([ox, oy, CATHODE.z1 - 0.04]);
   }
 
-  // ---- the main engine and its reaction-jet pipes ----
-  spin(scratch, BELL, BELL_SIDES, look.bell, 0, AXIS, { v0: 1, v1: 0.08 });
-  spin(scratch, BAND, BELL_SIDES, look.bell, 0, AXIS, { v0: 0.07, v1: 0.0 });
-  spin(scratch, FLUTED, FLUTES, look.fluted, 0, AXIS, { wave: 0.035, flat: true });
-  spin(scratch, THROAT, 16, throat, 0, AXIS);
-  for (const [px, py] of MAIN.pipes) {
-    const side = Math.sign(px);
-    spin(scratch, [[PIPE.r, PIPE.from], [PIPE.r, PIPE.to + 0.08]], 6, look.pipe, px, py);
-    spin(scratch, [[PIPE.r * 1.5, -6.42], [PIPE.r * 1.5, -6.52]], 6, look.pipe, px, py);
-    spin(scratch, [[PIPE.r * 1.05, PIPE.to + 0.09], [PIPE.r * 1.9, PIPE.to]], 6, look.heat, px, py);
-    bar(scratch, [side * (section(PIPE.strut)[1] - 0.03), py, PIPE.strut], [px, py, PIPE.strut], 0.05, 0.12, look.pipe);
-  }
+  // The nacelles, faces, cathodes, the main engine's bell and its pipes are the model's (model.js).
   bake(scratch, g, 'halo-engines');
 
   // ---- what burns: the glow rings on the faces, the plumes, the sparks, the light on the deck ----

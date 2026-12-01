@@ -411,7 +411,8 @@ const noStep = (ink) => (pen, w, h) => {
 
 // The ramp, the upper door, the well, the frame and the floods on the hull. Returns { ramp, upper,
 // floods, sternKit }: what lower() moves.
-export function stern(g, m) {
+export function stern(g, m, made = null, paints = null) {
+  if (made) return modelStern(g, made, paints);
   const plate = m.plate;
   const tread = std('#33362F', { rough: 0.95, metal: 0.1 });
   tread.emissive.set('#4C4C42');
@@ -508,6 +509,56 @@ export function stern(g, m) {
   return parts;
 }
 
+// The stern from the model: the ramp, its toe plates and the upper door are its nodes, the well, its
+// ribs and the floods' lenses its paints; the struts, the jack, the floods' glows and the pool are
+// the page's. The ramp's tread is lit by the meshes under its node, not by the paint (the side
+// steps share it).
+function modelStern(g, made, paints) {
+  const metal = std('#7C817A', { rough: 0.45, metal: 0.6 });
+  const steel = std('#B9BDB4', { rough: 0.3, metal: 0.75, flat: false });
+  // The ramp and the upper door each ride in a hinge on the node's pivot, the node turned back by its
+  // shut angle inside it: the hinge's frame is today's (the ramp along -z, the door hanging down -y),
+  // so lower() turns it as it always did and the door's markings sit on the door.
+  const hinged = (node, shut, name) => {
+    const hinge = new THREE.Group();
+    hinge.name = name;
+    hinge.position.copy(node.position);
+    node.parent.add(hinge);
+    hinge.add(node);
+    node.position.set(0, 0, 0);
+    node.rotation.x = -shut;
+    return hinge;
+  };
+  const ramp = hinged(made.nodes.ramp, RAMP.shut, 'anvil-ramp-hinge');
+  const upper = hinged(made.nodes.upper_door, UPPER.shut, 'anvil-upper-hinge');
+  const toe = made.nodes.ramp_toes;
+  const tread = std('#33362F', { rough: 0.95, metal: 0.1 });
+  tread.emissive.set('#4C4C42');
+  tread.emissiveIntensity = 0;
+  ramp.traverse((child) => {
+    if (child.isMesh && child.material === paints.tread) child.material = tread;
+  });
+  sign(upper, 1.6, 0.1, noStep('rgba(28, 30, 26, 0.85)'), { y: -UPPER.long + 0.1, z: -0.042, ry: PI, ppm: 160, transparent: true });
+  sign(upper, 2 * (WIDE - 0.08), UPPER.long - 0.04, doorLines, { y: -UPPER.long / 2, z: -0.0415, ry: PI, ppm: 90, transparent: true });
+  const floods = [];
+  for (const [x, y] of LAYOUT.floods) floods.push(glow(g, FLOOD, 0.9, x, y + DECK - 0.05, SILL_Z - HULL_FRAME - 0.21, 0));
+  const struts = [-1, 1].map((side) => ({
+    side,
+    sleeve: bar(g, 0.03, metal, 'anvil-ramp-strut-sleeve'),
+    rod: bar(g, 0.016, steel, 'anvil-ramp-strut'),
+  }));
+  const jack = { barrel: bar(g, 0.045, metal, 'anvil-upper-jack'), rod: bar(g, 0.022, steel, 'anvil-upper-jack-rod') };
+  const spill = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.4), pool());
+  spill.rotation.x = -PI / 2;
+  spill.position.set(0, 0.012, RAMP.foot - 0.9);
+  spill.name = 'anvil-ramp-pool';
+  spill.renderOrder = 2;
+  g.add(spill);
+  const parts = { ramp, upper, floods, sternKit: { toe, struts, jack, spill, tread, primer: paints.primer, ribs: paints.rib, lens: paints.flood, model: true } };
+  lower(parts, 0);
+  return parts;
+}
+
 // The ramp and the upper door on the hull with the doors `ajar` open: the door lifts on its jack,
 // the ramp comes down, its toe plates fold from standing on its lip to flat on the deck, its struts
 // draw out; the floods, the well's lamp and the pool come on once it opens.
@@ -520,7 +571,7 @@ export function lower(parts, ajar) {
   for (const halo of parts?.floods ?? []) halo.material.opacity = 0.9 * lit;
   const kit = parts?.sternKit;
   if (!kit) return;
-  kit.toe.rotation.x = lerp(PI / 2, TILT, smooth((ajar - 0.55) / 0.45));
+  kit.toe.rotation.x = lerp(PI / 2, TILT, smooth((ajar - 0.55) / 0.45)) - (kit.model ? PI / 2 : 0);
   for (const { side, sleeve, rod: inner } of kit.struts) {
     const top = [side * STRUT_TOP[0], STRUT_TOP[1], STRUT_TOP[2]];
     const foot = swung(RAMP.hinge, turn, [side * STRUT_FOOT[0], STRUT_FOOT[1], STRUT_FOOT[2]]);

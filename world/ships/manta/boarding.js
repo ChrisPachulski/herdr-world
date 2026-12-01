@@ -176,7 +176,7 @@ function walkwayStrip(parent, material, wide, lift = 0.012, steps = 14) {
 
 // The ladder, its slot and door, the walkway and the step, and the canopy, on the hull. Returns
 // the parts doors() moves.
-export function buildHull(g) {
+export function buildHull(g, made) {
   const s = hullSurfaces();
   // The slot in the leading edge: a dark throat behind a door hinged along its top edge, which
   // swings up and in.
@@ -231,13 +231,9 @@ export function buildHull(g) {
   mesh(ladder, dark, s.pipe);
   mesh(ladder, red, s.red);
 
-  // The boarding step on the hump's shoulder, outside the doorway: a non-slip plate edged in mint,
-  // on a block faired down to the skin.
-  const step = bin();
+  // The boarding step on the hump's shoulder, outside the doorway, is the model's; its plate is
+  // drawn on it here, non-slip and edged in mint.
   const [x0, x1] = STEP.x;
-  const low = skinTop(x0, DOOR[2]);
-  cube(step, x1 - x0 + 0.04, STEP_Y - low + 0.06, STEP.half * 2, (x0 + x1) / 2 - 0.02, (STEP_Y + low) / 2 - 0.03, DOOR[2]);
-  mesh(g, step, s.pipe);
   sign(g, x1 - x0 + 0.04, STEP.half * 2, (pen, w, h) => {
     pen.fillStyle = '#2A3036';
     pen.fillRect(0, 0, w, h);
@@ -270,33 +266,9 @@ export function buildHull(g) {
   paint.polygonOffsetFactor = -2;
   walkwayStrip(g, paint, WALKWAY.half * 2 + 0.1);
 
-  // The canopy on its hinge: the glass, the dark frame over it, the hinge brackets and three
-  // latches along each sill; and the fixed sill seal round the cut in the hump.
-  const canopy = hinge(g, HX, HY, HZ);
-  const pane = bin();
-  glass(pane, 0);
-  mesh(canopy, pane, s.glass);
-  const bars = bin();
-  frame(bars, 0.02, 0.06, 0.045);
-  for (const side of [-1, 1]) {
-    for (const z of [3.4, 4.4, 5.2]) {
-      const [x, y, zz] = onGlass(side, z, 0.01);
-      cube(bars, 0.06, 0.05, 0.1, x + side * 0.03, y - 0.03, zz);
-    }
-  }
-  mesh(canopy, bars, s.frame);
-  const fixed = bin();
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 10; i += 1) {
-      const za = Z0 + ((CANOPY.fore - Z0) * i) / 10;
-      const zb = Z0 + ((CANOPY.fore - Z0) * (i + 1)) / 10;
-      const a = [side * canopyHalf(za) * 1.03, glassAt(side * canopyHalf(za), za) - 0.03, za];
-      const b = [side * canopyHalf(zb) * 1.03, glassAt(side * canopyHalf(zb), zb) - 0.03, zb];
-      bar(fixed, a, b, 0.05, 0.035);
-    }
-    cube(fixed, 0.12, 0.1, 0.16, side * 0.78, HY + 0.02, HZ + 0.02);
-  }
-  mesh(g, fixed, s.pipe);
+  // The canopy is the model's, on its hinge (its glass, frame, hinge brackets and latches, and the
+  // fixed sill seal round the cut in the hump); the ram that lifts it is drawn here.
+  const canopy = made.nodes.canopy;
   const ram = ramParts(g, s.gear, s.chrome);
   fitRam(ram, 0);
 

@@ -7,6 +7,7 @@
 // Each line is PASS, WARNING or FAIL. The run ends with status 1 if any line is FAIL.
 import path from 'node:path';
 import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // The hull lettering is drawn on a canvas. Here a canvas that draws nothing stands in.
@@ -27,7 +28,8 @@ const { lowPoints } = await import('./lowest.mjs');
 const { standAt, reachable, seenFrom, zoneOf, doorwayOf, hullMap, within: inside, STROLL } = await import('../floorplan.js');
 const { doorStrides, FRAMES } = await import('./doorways.mjs');
 
-const LIMIT = { half: 11, fore: 14, aft: -12.5, tall: 20, hull: 12000, cockpit: 10000, room: 90000 };
+// glb is the hull's limit when it is read from <id>/hull.glb, hull when it is built in code.
+const LIMIT = { half: 11, fore: 14, aft: -12.5, tall: 20, hull: 12000, glb: 45000, cockpit: 10000, room: 90000 };
 const STEP = 1 / 30;
 const FEEL = { pace: 3, surge: 4, swing: 70, dark: 1 };  // comfort limits for a boarding scene; see contract.md
 const ACTS = ['depart', 'home', 'sessions', 'reply', 'scanner', 'doors', 'beam', 'sit', 'go'];  // what a control in a room may do; see contract.md
@@ -56,7 +58,7 @@ function measure(root, seen = false) {
 }
 
 // What a ship's files may import besides their own folder.
-const SHARED = ['storyboard/rig.js', 'storyboard/shipkit.js', 'storyboard/looks/kit.js', 'world/ships/stock.js', 'world/floorplan.js', 'world/hyperdrive.js', 'world/ships/glb.js'].map((file) => path.join(here, '..', '..', file));
+const SHARED = ['storyboard/rig.js', 'storyboard/shipkit.js', 'storyboard/looks/kit.js', 'world/ships/stock.js', 'world/floorplan.js', 'world/hyperdrive.js', 'world/ships/glb.js', 'world/ships/hullglb.js'].map((file) => path.join(here, '..', '..', file));
 
 // The ship's file and every script in its folder, if it has one.
 async function sourcesOf(id) {
@@ -335,7 +337,7 @@ async function check(spec) {
       const own = target.startsWith(path.join(here, spec.id) + path.sep);
       // A second version of a ship (`version`) builds on the first one's file and folder.
       const kin = !!spec.version && (target === path.join(here, `${spec.version}.js`) || target.startsWith(path.join(here, spec.version) + path.sep));
-      need(SHARED.includes(target) || own || kin, `${named} imports only the rig, the ship kit, the looks kit, stock.js, floorplan.js, the shared hyperdrive, the glb reader, the ship's own folder and, for a second version, the first's (found ${hit[1]})`);
+      need(SHARED.includes(target) || own || kin, `${named} imports only the rig, the ship kit, the looks kit, stock.js, floorplan.js, the shared hyperdrive, the glb readers, the ship's own folder and, for a second version, the first's (found ${hit[1]})`);
     }
   }
 
@@ -355,7 +357,9 @@ async function check(spec) {
   need(Math.max(-min.x, max.x) <= LIMIT.half, `the hull is no wider than ${LIMIT.half} m either side of its middle (it reaches ${Math.max(-min.x, max.x).toFixed(1)})`);
   need(max.z <= LIMIT.fore && min.z >= LIMIT.aft, `the hull lies between z = ${LIMIT.aft} and z = ${LIMIT.fore} (it runs ${min.z.toFixed(1)} to ${max.z.toFixed(1)})`);
   need(max.y <= LIMIT.tall, `the hull is no taller than ${LIMIT.tall} m (it is ${max.y.toFixed(1)})`);
-  need(outside.triangles <= LIMIT.hull, `the hull has at most ${LIMIT.hull} triangles (it has ${outside.triangles})`);
+  // A hull modelled in Blender (its folder holds hull.glb) is smooth and bevelled, and may spend more.
+  const most = existsSync(path.join(here, spec.id, 'hull.glb')) ? LIMIT.glb : LIMIT.hull;
+  need(outside.triangles <= most, `the hull has at most ${most} triangles (it has ${outside.triangles})`);
   if (spec.after && outside.triangles < 900) say('WARNING', `the hull has only ${outside.triangles} triangles: a faithful model usually needs more shape than that`);
   const size = { min: min.toArray(), max: max.toArray() };
 

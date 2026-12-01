@@ -28,68 +28,6 @@ const ACROSS = [-GANTRY.dir[1], 0, GANTRY.dir[0]];
 const UP = [0, 1, 0];
 const along = (s, side = 0, y = 0) => [GANTRY.head[0] + DOWN[0] * s + ACROSS[0] * side, y, GANTRY.head[1] + DOWN[2] * s + ACROSS[2] * side];
 
-function gantry(g) {
-  const yard = ground(g);
-  yard.name = 'endurance-gantry';
-  const frame = bin();
-  const treads = bin();
-  const { deck, platform, wide, risers, run, rise, long, landing } = GANTRY;
-  const half = wide / 2;
-  // The platform before the hatch, and its four legs.
-  const px = (platform.x[0] + platform.x[1]) / 2;
-  const pz = (platform.z[0] + platform.z[1]) / 2;
-  const pw = platform.x[1] - platform.x[0];
-  const pd = platform.z[1] - platform.z[0];
-  block(treads, [px, deck - 0.05, pz], [[1, 0, 0], UP, [0, 0, 1]], [pw / 2, 0.05, pd / 2]);
-  for (const [x, z] of [[platform.x[0] + 0.1, platform.z[0] + 0.1], [platform.x[1] - 0.1, platform.z[0] + 0.1], [platform.x[0] + 0.1, platform.z[1] - 0.25], [platform.x[1] - 0.1, platform.z[1] - 0.25]]) {
-    block(frame, [x, (deck - 0.1) / 2, z], [[1, 0, 0], UP, [0, 0, 1]], [0.07, (deck - 0.1) / 2, 0.07], ['+v', '-v']);
-  }
-  // Its rails on the three sides away from the hatch, open where the flight's landing runs off its
-  // aft corner.
-  const top = deck + 1.05;
-  const x0 = platform.x[0] + 0.03;
-  const x1 = platform.x[1] - 0.03;
-  const z0 = platform.z[0] + 0.03;
-  const z1 = platform.z[1] - 0.12;
-  const gap = [-0.35, -2.4];  // where the aft rail stops short of the landing, and the side rail
-  for (const [a, b] of [[[x0, top, z0], [gap[0], top, z0]], [[x0, top, z0], [x0, top, z1]], [[x1, top, gap[1]], [x1, top, z1]]]) rod(frame, a, b, 0.025, 5);
-  for (const [x, z] of [[x0, z0], [gap[0], z0], [x0, z1], [x1, z1], [x1, gap[1]]]) rod(frame, [x, deck, z], [x, top, z], 0.022, 4);
-  // The flight: its landing, its treads, its two stringers and the rail either side.
-  block(treads, along(landing / 2, 0, deck - 0.05), [DOWN, UP, ACROSS], [landing / 2 + 0.02, 0.05, half + 0.04]);
-  for (let k = 0; k < risers; k += 1) {
-    const s = landing + (k + 0.5) * run;
-    const y = deck - rise * (k + 1) + 0.02;
-    block(treads, along(s, 0, y), [DOWN, UP, ACROSS], [run / 2 + 0.01, 0.02, half], ['-v', '+u']);
-  }
-  const flight = long - landing;
-  const slope = unitOf([DOWN[0] * flight, -deck, DOWN[2] * flight]);
-  const normal = cross(ACROSS, slope);
-  const height = (s) => deck * (1 - Math.max(0, s - landing) / flight);
-  for (const side of [-half - 0.04, half + 0.04]) {
-    const mid = along(landing + flight / 2, side, deck / 2 + 0.05);
-    block(frame, mid, [slope, normal, ACROSS], [Math.hypot(flight, deck) / 2 - 0.15, 0.14, 0.03]);
-    rod(frame, along(0.1, side, deck + 0.95), along(landing, side, deck + 0.95), 0.025, 5);
-    rod(frame, along(landing, side, deck + 0.95), along(long, side, 0.95), 0.025, 5);
-    for (const s of [0.1, landing, landing + flight / 2, long - 0.1]) rod(frame, along(s, side, height(s)), along(s, side, height(s) + 0.95), 0.022, 4);
-  }
-  // Two legs under the flight's middle, so it does not hang from its ends.
-  for (const side of [-half, half]) {
-    const at = along(long * 0.45, side);
-    block(frame, [at[0], (deck * 0.55) / 2, at[2]], [[1, 0, 0], UP, [0, 0, 1]], [0.06, (deck * 0.55) / 2, 0.06], ['+v', '-v']);
-  }
-  mesh(yard, frame, std(GREY, { rough: 0.7, metal: 0.3 }), 'endurance-gantry-frame');
-  mesh(yard, treads, std(TREAD, { rough: 0.85, metal: 0.2 }), 'endurance-gantry-treads');
-  return yard;
-}
-
-function unitOf(a) {
-  const l = Math.hypot(...a) || 1;
-  return [a[0] / l, a[1] / l, a[2] / l];
-}
-function cross(a, b) {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
 ///////////////
 // The hatch
 ///////////////
@@ -112,55 +50,10 @@ export function outline(grow = 0, steps = 5) {
   return points;
 }
 
-// The leaf overlaps the sill and turns on the hull's +x jamb. The outboard face has its own collar
-// and latch tracks (17). Inboard it is the Ranger's pressure door.
-function leaf(body) {
-  const pivot = hinge(body, ...HATCH.hinge);
-  pivot.name = 'endurance-hatch-hinge';
-  const middle = SILL[0] - HATCH.hinge[0];
-  const points = outline(0.05).map(([x, y]) => [middle + x, y]);
-  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: HATCH.thick, bevelEnabled: false, curveSegments: 4 });
-  geometry.translate(0, 0, -HATCH.thick);
-  const [wide, tall] = [2 * (OPENING.half + 0.05), OPENING.high + 0.05];
-  const made = new THREE.Mesh(geometry, std(LEAF, { rough: 0.55, metal: 0.25 }));
-  const outside = -HATCH.thick - 0.002;
-  const faces = [[0.002, 1, hatchFace(wide, tall)], [outside, -1, dockingFace(wide, tall, BOARDING_PORT)]];
-  for (const [z, normal, map] of faces) {
-    map.repeat.set(1 / wide, 1 / tall);
-    map.offset.set(wide / 2 - middle, 0).multiply(map.repeat);
-    const sheet = flat(points, (x, y) => [x, y, z], [0, 0, normal]);
-    const skin = std('#FFFFFF', { rough: 0.55, metal: 0.15 });
-    skin.map = map;
-    const side = new THREE.Mesh(sheet, skin);
-    side.name = 'endurance-hatch-face';
-    made.add(side);
-  }
-  const { y, radius, lip, depth } = BOARDING_PORT;
-  const circle = (r) => Array.from({ length: 24 }, (_, i) => {
-    const t = (i * Math.PI) / 12;
-    return [middle + r * Math.cos(t), y + r * Math.sin(t)];
-  });
-  const inner = circle(radius - lip);
-  const rim = circle(radius);
-  const into = bin();
-  band(into, inner, rim, (x, h) => [x, h, outside - depth], [0, 0, -1]);
-  reveal(into, inner, (x, h, d) => [x, h, outside - depth + d], depth, [middle, y]);
-  for (let i = 0; i < rim.length; i += 1) {
-    const [a, b] = [rim[i], rim[(i + 1) % rim.length]];
-    const outward = [a[0] + b[0] - 2 * middle, a[1] + b[1] - 2 * y, 0];
-    quad(into, [[...a, outside], [...b, outside], [...b, outside - depth], [...a, outside - depth]], outward);
-  }
-  mesh(made, into, std('#8C959A', { rough: 0.45, metal: 0.45 }), 'endurance-hatch-docking-ring');
-  made.name = 'endurance-hatch-leaf';
-  pivot.add(made);
-  return pivot;
-}
-
-// The gantry and the hatch, in the hull `g` whose turning body is `body` (hull.js build).
-export function build(g, body) {
-  gantry(g);
-  return { hatch: leaf(body) };
+// The gantry and the hatch's leaf are the model's (hull.js build: the leaf on its hinge, the gantry
+// left on the berth); the hull hands the hatch over.
+export function build(g, body, hatch) {
+  return { hatch };
 }
 
 // Open or shut the hatch: `ajar` from 0, shut over the opening, to 1, swung out beside the way in.

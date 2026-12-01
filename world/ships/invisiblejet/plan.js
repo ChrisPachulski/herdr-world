@@ -114,11 +114,12 @@ export const GEAR = {
   main: { at: [1.55, -0.7], top: 1.72, r: 0.46, w: 0.24 },
 };
 
-// The lamps outside: green on the port flank below the wing root, red on the starboard flank, red
-// under the fuselage, the white landing light; the lamp on the nose leg is GEAR.nose.lamp.
+// The lamps outside: red on the port flank and green on the starboard flank, each on its intake's
+// outer wall below the wing root (03), red under the fuselage, the white landing light; the lamp on
+// the nose leg is GEAR.nose.lamp.
 export const LAMPS = {
-  port: [1.06, 2.6, 2.1],
-  starboard: [-1.06, 2.6, 2.1],
+  port: [1.505, 2.6, 1.6],                         // on the intake's outer wall, below the wing root (03)
+  starboard: [-1.505, 2.6, 1.6],
   belly: [0, 1.62, -1.2],
   landing: [-1.48, 1.62, -0.1],
 };
@@ -296,6 +297,7 @@ export const PORCH = {
     { kind: 'rect', at: [0, 5.4], half: [1.0, 3.6], high: 1 },                           // the forward fuselage, at head height
     { kind: 'rect', at: [0, -2.6], half: [INTAKE.outer, 4.95], high: 1 },                 // the intakes and the engine box
     ...[1, -1].map((side) => ({ kind: 'rect', at: [side * TANK.x, (TANK.nose + TANK.tail) / 2], half: [TANK.r + 0.15, (TANK.nose - TANK.tail) / 2 + 0.1], high: 1 })),  // the drop tanks
+    ...[1, -1].map((side) => ({ kind: 'rect', at: [side * TANK.x, -1.93], half: [0.53 + 0.2, 0.55], high: 1 })),  // the tanks' lower tail fins, 0.53 m out each side at head height
     ...[LADDER.z0, LADDER.z1].map((z) => ({ at: [LADDER.foot, z], r: 0.08, high: 1 })),  // the ladder's feet
   ],
   via: [[9.5, 1.7, 11.0], [6.6, 1.7, 8.2]],

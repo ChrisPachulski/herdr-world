@@ -44,7 +44,7 @@ const inside = rooms([
 // A hull built before its rework against the films hands over its own pose and burn.
 function build(g, m) {
   const parts = hull.build(g, m);
-  const way = ways.outer(g, m);
+  const way = ways.outer(g, m, parts.hatch);
   const kit = g.userData.milano;
   if (kit && !kit.pose && hull.posed) kit.pose = (k, s) => hull.posed(g, k, s);
   if (kit && !kit.burn && hull.burn) kit.burn = (level) => hull.burn(g, level);

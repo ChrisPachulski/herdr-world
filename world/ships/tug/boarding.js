@@ -213,7 +213,7 @@ export function outside(g, m) {
   const door = hinge(g, DOOR.hinge[0], 0, DOOR.hinge[1]);
   leaf(door, mats);
   compact(door);
-  const parts = { door, lamps, headGlow, state: { ajar: -1 } };
+  const parts = { door, lamps, headGlow, state: { ajar: -1 }, mats, flight };
   doors(0, parts);
   return parts;
 }

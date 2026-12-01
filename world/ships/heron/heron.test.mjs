@@ -295,10 +295,26 @@ async function hullParts() {
   return made;
 }
 
+// The hull's skin is the model Blender wrote (hull.glb), held to the budget its measures declare;
+// what each part still builds in code beside it keeps to its share of plan.js HULL.
 test("Heron's hull parts each keep to their share of the hull's triangles (plan.js HULL)", async () => {
+  const { readFileSync } = await import('node:fs');
   const made = await hullParts();
-  for (const [name, most] of Object.entries(plan.HULL)) assert.ok(made[name].triangles <= most, `${name} has ${made[name].triangles} of its ${most}`);
-  assert.ok(Object.values(made).reduce((sum, part) => sum + part.triangles, 0) <= 12000, 'the hull within its 12,000');
+  const count = (object) => {
+    let triangles = 0;
+    object?.traverse((child) => {
+      if (child.isMesh) triangles += (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count) / 3;
+    });
+    return Math.round(triangles);
+  };
+  const measures = readFileSync(new URL('./blender/measures.py', import.meta.url), 'utf8');
+  const budget = Number(/^BUDGET = (\d+)/m.exec(measures)?.[1]);
+  const model = count(made.hull.g.getObjectByName('hull.glb'));
+  assert.ok(model > 0 && budget > 0, 'the hull drawn from its model, which declares a budget');
+  assert.ok(model <= budget, `the model has ${model} of its ${budget}`);
+  const coded = { ...Object.fromEntries(Object.entries(made).map(([name, part]) => [name, part.triangles])), hull: made.hull.triangles - model };
+  for (const [name, most] of Object.entries(plan.HULL)) assert.ok(coded[name] <= most, `${name} has ${coded[name]} of its ${most}`);
+  assert.ok(Object.values(coded).reduce((sum, triangles) => sum + triangles, 0) <= 12000, 'what is built in code within its 12,000');
 });
 
 // The way aboard outside (lift.js): the lift built into a hull group that, as the world's has, holds
@@ -906,8 +922,27 @@ test("The Heron's thruster quads are compact housings, and no gold foil hangs on
   const [wide, tall, deep] = hull.QUAD.half.map((v) => v * 2);
   assert.ok(Math.max(wide, tall, deep) <= 0.3, `the housing ${wide} by ${tall} by ${deep}`);
   assert.ok(hull.QUAD.out - hull.QUAD.half[2] > 0.1, 'the housing stands off its chamfer on its boom');
-  const foil = g.getObjectByName('hn-hull-foil');
-  assert.ok(cornersOf(foil).every(([, y]) => y < plan.SECTIONS.crew[0]), 'foil only on the engine end, the fin roots and the legs');
+  // The foil is the model's 'foil' material: each name drawn in a colour of its own to find it.
+  const { THREE } = await import('../../../storyboard/rig.js');
+  const glb = await import('../hullglb.js');
+  const names = [];
+  const paints = new Proxy({}, {
+    get: (kept, name) => {
+      if (typeof name !== 'string') return undefined;
+      if (!kept[name]) kept[name] = { kind: 'lamp', bright: 1, color: '#' + names.push(name).toString(16).padStart(6, '0') };
+      return kept[name];
+    },
+  });
+  const model = new THREE.Group();
+  glb.hull(model, await glb.read(new URL('./hull.glb', import.meta.url)), paints, { wear: 'none' });
+  model.updateMatrixWorld(true);
+  const foil = [];
+  model.traverse((child) => {
+    if (child.isMesh && names[parseInt(child.material.color.getHexString(), 16) - 1] === 'foil') foil.push(new THREE.Box3().setFromObject(child));
+  });
+  assert.ok(foil.length > 0, 'the model has its foil');
+  assert.ok(g.getObjectByName('hull.glb'), 'and the hull is drawn from that model');
+  assert.ok(foil.every((box) => box.max.y < plan.SECTIONS.crew[0]), 'foil only on the engine end, the fin roots and the legs');
 });
 
 test("The Heron's beacon halo is a small one, and flashes only in flight", async () => {

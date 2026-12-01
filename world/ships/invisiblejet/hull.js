@@ -13,6 +13,13 @@
 // seats side by side, hinged at its back, its panes glass, with the fixed windscreen ahead of it.
 // The boarding ladder folds out of the port flank under the cockpit.
 //
+// The airframe itself is modelled in Blender (blender/ beside this file writes hull.glb, read here
+// through ../hullglb.js): every surface, the canopy on its hinge, the gear legs that fold, the
+// chocks, the nozzles' pipes, petals and flame holders, and the shell the shimmer is drawn on.
+// What is drawn on it stays this file's: the worked paint (the panel tile, the fin's patches, the
+// night's fill and edge sheen), the glass, the serial, the lamps' lenses and glows, the glints,
+// the burners' cores, flames and plume, the ladder, the placard and the vanish over all of it.
+//
 // It is invisible: built gone, the hull and its canopy's glass broken up into nothing
 // (kit.dissolve), so that on its berth all that shows of it is a faint rippling, blue-violet,
 // rainbow-fringed edge where its surfaces turn away (kit.ghost) and a few thin glints along its
@@ -29,37 +36,36 @@
 //   engines(parts, drive)                     the afterburners, lit only with someone aboard
 //   cockpit(g)                                the plain seats, column and hoods seen through the canopy
 import { THREE, std, basic, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { between, hinge, leg, ground } from '../stock.js';
-import { NOSE, BODY, INTAKE, WING, TAIL, FIN, NOZZLES, TANK, PODS, GEAR, LAMPS, SERIAL } from './plan.js';
-import { SILL, CANOPY, HINGE, canopyAt, BOWS, SEATS, FLOOR, BULKHEAD } from './plan.js';
+import { between, ground } from '../stock.js';
+import { read, hull as model, legs, grounded } from '../hullglb.js';
+import { NOSE, BODY, INTAKE, WING, TAIL, FIN, NOZZLES, GEAR, LAMPS, SERIAL } from './plan.js';
+import { SILL, CANOPY, SEATS } from './plan.js';
 import { LADDER, LANDING, TIMING, GLOW, OUTLINE } from './plan.js';
 import { PAL, FACE, metal, paint, lit, veil, dissolve, ghost, refract, gone, sparkle, aboard, seat, seatMats, column, hoods, stencil } from './kit.js';
+
+// The model, read once as this module loads.
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
+// A stand-in for each of the model's paint names, see-through so that hullglb keeps it as it is
+// and makes no paint of its own: each mesh is then painted by the name its stand-in carries.
+const PAINT_NAMES = ['hull', 'seam', 'store', 'radome', 'fin', 'seam_fin', 'frame', 'glass', 'tub', 'wall', 'dark', 'burnt', 'petal', 'leg', 'bright', 'metal', 'tyre', 'tag', 'chock', 'shell', 'other'];
+const STAND_INS = Object.fromEntries(PAINT_NAMES.map((name) => [name, new THREE.MeshBasicMaterial({ name, transparent: true })]));
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const spline = (p0, p1, p2, p3, s) => 0.5 * (2 * p1 + (p2 - p0) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s * s + (3 * p1 - p0 - 3 * p2 + p3) * s * s * s);
 
-const AROUND = 28;                                  // faces round the fuselage
-const SHOULDER = 4;                                 // of them, either side of the top, open over the cockpit
 const TILE = 2;                                     // metres of hull one tile of the panel seams covers
-const FOOT = 0.55;                                  // the windscreen's half-width where it meets the fuselage
 const IDLE = 0.45;                                  // the afterburners' glow on the berth with a crew aboard
 const END = -6.85;                                  // where the fuselage's skin ends round the nozzles
 const TAPER = [-5.0, 1.06, 0.52, 3.0];              // where the boat-tail starts; its half-width, half-height and squareness at END
+const HOLDER = -6.35;                               // the modelled flame holders' rearmost face, deep in each nozzle
 // The night's fill on the polished hull: the hangar's and the apron's cool light from above and
 // the dark ground below, and the sheen along its edges where its surfaces turn away (01 to 06).
 const SKY = [0.3, 0.4, 0.41];                       // from above, teal-grey
 const EARTH = [0.05, 0.06, 0.06];                   // from below
 const SHEEN = [0.16, 0.21, 0.22];                   // along the turning edges
-
-// The fuselage's stations, nose first: the radome's, then the rest. The windscreen's foot, the
-// canopy's front bow and its back end are stations, so the cockpit's opening has clean ends.
-const RADOME = [NOSE.tip, 8.7, 8.55, 8.35, 8.1, 7.8, 7.45, NOSE.radome];
-const BODYZ = [NOSE.radome, 6.75, 6.45, 6.15, 5.8, 5.45, 5.1, CANOPY.foot, 4.5, CANOPY.front, 3.9, 3.55, 3.2, 2.85, 2.5, 2.15, 1.88, CANOPY.rear, 1.25, 0.8, 0.3, -0.25, -0.8, -1.4, -2.0, -2.6, -3.2, -3.8, -4.4, -5.0, -5.6, -6.2, END];
-// The same, coarser, for the shell that is all that is left once the jet is invisible.
-const RADOME_LOW = [NOSE.tip, 8.5, 8.1, 7.6, NOSE.radome];
-const BODY_LOW = [NOSE.radome, 6.2, 5.3, CANOPY.foot, CANOPY.front, 3.4, 2.5, CANOPY.rear, 0.5, -0.8, -2.2, -3.6, -5.0, END];
+const SPINE = [0.1, 0.12, 0.13];                    // the pale band where the polished top faces the floodlights (05, 06)
 
 ///////////////
 // Shapes
@@ -121,31 +127,6 @@ function sheet(rows, { wrap = false, uv = null, skip = null } = {}) {
   return made(points, uvs, index);
 }
 
-// A flat cap over a loop of points, fanned from its middle.
-function cap(loop) {
-  const middle = [0, 1, 2].map((i) => loop.reduce((sum, p) => sum + p[i], 0) / loop.length);
-  const points = [...loop, middle].flat();
-  const uvs = [...loop, middle].flatMap((p) => [p[0] / TILE, p[2] / TILE]);
-  const index = [];
-  for (let i = 0; i < loop.length; i += 1) index.push(loop.length, i, (i + 1) % loop.length);
-  return made(points, uvs, index);
-}
-
-// A flat plate of thickness `t` cut to `outline`, points [u, v] in the plane through `origin`
-// along the directions `u` and `v`, its thickness along `w`.
-function plate(outline, origin, u, v, w, t) {
-  const at = ([a, b], side) => [0, 1, 2].map((i) => origin[i] + u[i] * a + v[i] * b + w[i] * side * t / 2);
-  const front = outline.map((p) => at(p, 1));
-  const back = outline.map((p) => at(p, -1));
-  const middle = [0, 1, 2].map((i) => outline.reduce((sum, p) => sum + origin[i] + u[i] * p[0] + v[i] * p[1], 0) / outline.length);
-  const pieces = [
-    outward(cap(front), () => new THREE.Vector3(...w)),
-    outward(cap(back), () => new THREE.Vector3(...w).negate()),
-    outward(sheet([front, back], { wrap: true }), (c) => c.clone().sub(new THREE.Vector3(...middle))),
-  ];
-  return merge(pieces);
-}
-
 // A box w by h by d with its middle at [x, y, z], turned by [rx, ry, rz].
 function cube(w, h, d, [x, y, z], [rx, ry, rz] = [0, 0, 0]) {
   return placed(new THREE.BoxGeometry(w, h, d), [x, y, z], [rx, ry, rz]);
@@ -153,37 +134,6 @@ function cube(w, h, d, [x, y, z], [rx, ry, rz] = [0, 0, 0]) {
 function placed(geometry, [x, y, z], [rx, ry, rz] = [0, 0, 0]) {
   geometry.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
   return geometry;
-}
-
-// A round rod from point a (radius ra) to point b (radius rb), open at both ends.
-function rod(a, b, ra, rb = ra, segments = 8, open = true) {
-  const from = new THREE.Vector3(...a);
-  const to = new THREE.Vector3(...b);
-  const along = to.clone().sub(from);
-  const geometry = new THREE.CylinderGeometry(rb, ra, along.length(), segments, 1, open);
-  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.clone().normalize());
-  geometry.applyMatrix4(new THREE.Matrix4().compose(from.clone().add(to).multiplyScalar(0.5), turn, new THREE.Vector3(1, 1, 1)));
-  return geometry;
-}
-
-// A shape turned round the z axis from its profile [z, r], nose first, its middle at [x, y].
-function spindle(profile, segments, [x, y]) {
-  const points = [];
-  const uvs = [];
-  const index = [];
-  profile.forEach(([z, r], i) => {
-    for (let j = 0; j <= segments; j += 1) {
-      const a = (j / segments) * TAU;
-      points.push(x + r * Math.sin(a), y + r * Math.cos(a), z);
-      uvs.push((a * 0.4) / TILE, z / TILE);
-    }
-    if (i === profile.length - 1) return;
-    for (let j = 0; j < segments; j += 1) {
-      const p = i * (segments + 1) + j;
-      index.push(p, p + 1, p + segments + 1, p + 1, p + segments + 2, p + segments + 1);
-    }
-  });
-  return outward(made(points, uvs, index), (c) => new THREE.Vector3(c.x - x, c.y - y, 0));
 }
 
 // Every geometry in `pieces` made one, so that each material is drawn once.
@@ -215,16 +165,6 @@ function merge(pieces) {
   return geometry;
 }
 
-// The same geometry mirrored to the other side of the jet, its faces still looking out.
-function mirror(geometry) {
-  const copy = geometry.clone();
-  copy.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1));
-  const index = copy.index.array;
-  for (let i = 0; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
-  copy.computeVertexNormals();
-  return copy;
-}
-const both = (geometry) => [geometry, mirror(geometry)];
 
 ///////////////
 // The fuselage
@@ -246,11 +186,6 @@ function station(z) {
   const e = k * k * (3 - 2 * k);
   return { cy: lerp(st.cy, NOZZLES.y, e), a: lerp(st.a, TAPER[1], e), b: lerp(st.b, TAPER[2], e), n: lerp(st.n, TAPER[3], e) };
 }
-// The point of a station at angle `th` round it: 0 on top, PI / 2 on the port side (+x).
-function onRing(st, z, th) {
-  const [s, c] = [Math.sin(th), Math.cos(th)];
-  return [st.a * Math.sign(s) * Math.abs(s) ** (2 / st.n), st.cy + st.b * Math.sign(c) * Math.abs(c) ** (2 / st.n), z];
-}
 // The skin's height over the top at x, and its half-width at height y, at z.
 function skinY(z, x) {
   const st = station(z);
@@ -261,153 +196,25 @@ function skinX(z, y) {
   return st.a * Math.max(0, 1 - Math.abs((y - st.cy) / st.b) ** st.n) ** (1 / st.n);
 }
 
-// The skin's height under the belly at x, at z.
-function underY(z, x) {
-  const st = station(z);
-  return st.cy - st.b * Math.max(0, 1 - Math.abs(x / st.a) ** st.n) ** (1 / st.n);
-}
-
-// The cockpit's opening in the top of the fuselage at z: its half-width, which is the canopy's at
-// the rail, narrowing under the windscreen to its foot; and the height of the sill along its edge.
-const opened = (z) => z >= CANOPY.rear - 1e-6 && z <= CANOPY.foot + 1e-6;
-function opening(z) {
-  if (z <= CANOPY.front) return { half: canopyAt(z).half, sill: SILL };
-  const k = clamp((z - CANOPY.front) / (CANOPY.foot - CANOPY.front));
-  return { half: lerp(canopyAt(CANOPY.front).half, FOOT, k), sill: lerp(SILL, skinY(CANOPY.foot, FOOT), k) };
-}
-
-// The fuselage's skin through the stations at `zs`, nose first, `around` faces round each, a seam
-// along the belly. With `open`, the faces over the top between the canopy's rails are left out,
-// and the vertex at each rail lies on the rail's line. Closed at the tail with a flat plate.
-function loft(zs, around, open, tail) {
-  const half = around / 2;
-  const thetas = [];
-  const rows = zs.map((z) => {
-    const st = station(z);
-    const top = open && opened(z) ? Math.asin(Math.min(1, (opening(z).half / st.a) ** (st.n / 2))) : (SHOULDER / half) * Math.PI;
-    const row = [];
-    const turns = [];
-    for (let j = 0; j <= around; j += 1) {
-      const k = j - half;
-      const th = Math.abs(k) <= SHOULDER ? top * (k / SHOULDER) : Math.sign(k) * (top + (Math.PI - top) * ((Math.abs(k) - SHOULDER) / (half - SHOULDER)));
-      row.push(onRing(st, z, th));
-      turns.push(th * ((st.a + st.b) / 2));
-    }
-    thetas.push(turns);
-    return row;
-  });
-  const skip = open ? (r, c) => opened(zs[r]) && opened(zs[r + 1]) && c >= half - SHOULDER && c < half + SHOULDER : null;
-  const skin = outward(sheet(rows, { uv: (p, r, c) => [thetas[r][c] / TILE, p[2] / TILE], skip }), (c) => new THREE.Vector3(c.x, c.y - 2.5, 0));
-  // The seam along the belly is smooth: its two columns share one normal.
-  const n = skin.attributes.normal;
-  for (let r = 0; r < rows.length; r += 1) {
-    const [a, b] = [r * (around + 1), r * (around + 1) + around];
-    const v = new THREE.Vector3(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize();
-    n.setXYZ(a, v.x, v.y, v.z);
-    n.setXYZ(b, v.x, v.y, v.z);
-  }
-  if (!tail) return { skin, end: null };
-  const last = rows[rows.length - 1].slice(0, around);
-  return { skin, end: outward(cap(last), () => new THREE.Vector3(0, 0, -1)) };
-}
-
-// The coaming each side of the cockpit's opening: a strip from the fuselage's skin at the rail's
-// line up to the sill, where the canopy's rail and the windscreen sit.
-function coaming(zs) {
-  const rows = zs.filter(opened).map((z) => {
-    const { half, sill } = opening(z);
-    return [[half, skinY(z, half), z], [half, sill + 0.002, z]];
-  });
-  return both(sheet(rows));
-}
-
-///////////////
-// Wings, fin and tail
-///////////////
-
-// The half-thickness of a symmetrical section at u along its chord, for a thickness t.
-const section = (u, t) => 5 * t * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
-// Round a section, a closed loop: along the upper face from the trailing edge to the leading edge,
-// back along the lower face.
-const CHORD = [1, 0.78, 0.55, 0.34, 0.18, 0.07, 0.018, 0, 0.018, 0.07, 0.18, 0.34, 0.55, 0.78];
-
-// A lifting surface through its stations, each { le, te, t, n }: the leading and trailing edges'
-// points, the thickness, and the way its upper face looks. Capped at its last station.
-function airfoil(stations, uv, tip = true) {
-  const rows = stations.map(({ le, te, t, n }) => CHORD.map((u, i) => {
-    const side = i < CHORD.length / 2 ? 1 : -1;
-    const h = section(u, t);
-    return [0, 1, 2].map((k) => le[k] + (te[k] - le[k]) * u + n[k] * side * h);
-  }));
-  // The way out at a face's middle: up or down its thickness from the middle surface, found along
-  // the span square to the chord.
-  const first = new THREE.Vector3(...stations[0].le);
-  const chord = new THREE.Vector3(...stations[0].te).sub(first).normalize();
-  const span = new THREE.Vector3(...stations[stations.length - 1].le).sub(first);
-  span.addScaledVector(chord, -span.dot(chord));
-  const n = new THREE.Vector3(...stations[0].n);
-  const out = (c) => {
-    const s = clamp(c.clone().sub(first).dot(span) / span.lengthSq());
-    const mid = first.clone().addScaledVector(span, s);
-    return n.clone().multiplyScalar(Math.sign(c.clone().sub(mid).dot(n)) || 1);
-  };
-  const skin = outward(sheet(rows, { wrap: true, uv }), out);
-  if (!tip) return [skin];
-  return [skin, outward(cap(rows[rows.length - 1]), () => span.clone())];
-}
-const planform = (p) => [p[0] / TILE, p[2] / TILE];
-
-// A wing's stations from its plan points ([root LE, tip LE, tip TE, root TE], [x, z]), the height
-// of its middle and its thickness at root and tip, cut into `cuts` spans.
-function wingStations(points, y, thick, cuts) {
-  const [rl, tl, tt, rt] = points;
-  const out = [];
-  for (let i = 0; i <= cuts; i += 1) {
-    const s = i / cuts;
-    const yy = lerp(y[0], y[1], s);
-    out.push({
-      le: [lerp(rl[0], tl[0], s), yy, lerp(rl[1], tl[1], s)],
-      te: [lerp(rt[0], tt[0], s), yy, lerp(rt[1], tt[1], s)],
-      t: lerp(thick[0], thick[1], s),
-      n: [0, 1, 0],
-    });
-  }
-  return out;
-}
-
-// The fin: rows up its height from the root, which follows the spine, to the tip; [z, y] of the
-// leading edge along FIN.edge's front and of the trailing edge down its rudder.
-function finStations(cuts) {
-  const [fillet, knee, top, tipTE, footTE] = FIN.edge;
-  const at = (p, q, y) => lerp(p[0], q[0], clamp((y - p[1]) / (q[1] - p[1])));
-  const out = [];
-  // The root: the dorsal fillet's foot along the spine, sunk a little into it.
-  const rootY = (z) => skinY(Math.max(z, END), 0) - 0.04;
-  out.push({ le: [0, rootY(fillet[0]), fillet[0]], te: [0, rootY(footTE[0]), footTE[0]], t: FIN.thick * 1.15, n: [1, 0, 0], root: true });
-  for (let i = 0; i <= cuts; i += 1) {
-    const y = lerp(knee[1], top[1], i / cuts);
-    out.push({ le: [0, y, at(knee, top, y)], te: [0, y, at(footTE, tipTE, y)], t: lerp(FIN.thick, FIN.thick * 0.32, i / cuts), n: [1, 0, 0] });
-  }
-  return out;
-}
 
 ///////////////
 // Textures
 ///////////////
 
-// One 2 m tile of the polished skin: panels a shade apart, their seams and rivet rows.
+// One 2 m tile of the polished skin: panels a shade apart, their rivet rows, and their seams drawn
+// only faintly, since the model has its own hairline seams.
 function panelling() {
   const texture = canvasTex(512, 512, (pen, w, h) => {
     const xs = [0, 0.27, 0.58, 0.81, 1];
     const ys = [0, 0.36, 0.7, 1];
     for (let i = 0; i < xs.length - 1; i += 1) {
       for (let j = 0; j < ys.length - 1; j += 1) {
-        const shade = 236;
+        const shade = [236, 224, 242, 229, 246, 232][(i * 2 + j * 3) % 6];
         pen.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 3})`;
         pen.fillRect(xs[i] * w, ys[j] * h, (xs[i + 1] - xs[i]) * w, (ys[j + 1] - ys[j]) * h);
       }
     }
-    pen.fillStyle = 'rgba(48, 54, 58, 0.38)';
+    pen.fillStyle = 'rgba(48, 54, 58, 0.4)';
     for (const x of xs) pen.fillRect(x * w - 0.5, 0, 1, h);
     for (const y of ys) pen.fillRect(0, y * h - 0.5, w, 1);
     pen.fillStyle = 'rgba(70, 76, 80, 0.2)';
@@ -445,30 +252,6 @@ function finPaint() {
     pen.moveTo(u(-7.0), v(3.45));
     pen.lineTo(u(-6.95), v(5.95));
     pen.stroke();
-  });
-}
-
-// The engines' faces deep in the nozzles: the flame holder's rings and spokes round a hub.
-function engineFace() {
-  return canvasTex(128, 128, (pen, w) => {
-    const c = w / 2;
-    pen.fillStyle = '#15171A';
-    pen.fillRect(0, 0, w, w);
-    pen.strokeStyle = '#4A4F54';
-    pen.lineWidth = 3;
-    for (const r of [0.2, 0.42, 0.66, 0.9]) {
-      pen.beginPath();
-      pen.arc(c, c, r * c, 0, TAU);
-      pen.stroke();
-    }
-    pen.lineWidth = 2;
-    for (let i = 0; i < 12; i += 1) {
-      const a = (i / 12) * TAU;
-      pen.beginPath();
-      pen.moveTo(c + Math.cos(a) * c * 0.2, c + Math.sin(a) * c * 0.2);
-      pen.lineTo(c + Math.cos(a) * c * 0.92, c + Math.sin(a) * c * 0.92);
-      pen.stroke();
-    }
   });
 }
 
@@ -523,15 +306,12 @@ function fill(material) {
   vec3 ijUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float ijSky = 0.5 + 0.5 * dot(normal, ijUp);
   float ijTurn = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
-  totalEmissiveRadiance += diffuseColor.rgb * mix(${vec(EARTH)}, ${vec(SKY)}, ijSky) + ${vec(SHEEN)} * ijTurn * ijSky;`);
+  float ijTop = pow(max(dot(normal, ijUp), 0.0), 6.0);
+  totalEmissiveRadiance += diffuseColor.rgb * mix(${vec(EARTH)}, ${vec(SKY)}, ijSky) + ${vec(SHEEN)} * ijTurn * ijSky + ${vec(SPINE)} * ijTop;`);
   };
   material.customProgramCacheKey = () => 'ij-dissolve-fill';
   return material;
 }
-
-///////////////
-// The hull
-///////////////
 
 export function build(g, m) {
   const v = veil();
@@ -541,29 +321,36 @@ export function build(g, m) {
     return geometry;
   };
   // Every lit material of the jet breaks up with its veil; the seats, the column and the hoods,
-  // the canopy's glass, the lamps, the ladder and what stands on the berth do not.
+  // the lamps, the ladder and what stands on the berth do not.
   const veiled = new Set();
   const own = (material) => {
     veiled.add(dissolve(material, v));
     return material;
   };
+  // The model's paints carry the shade Blender baked onto its vertices.
+  const baked = (material) => Object.assign(material, { vertexColors: true });
   const tile = panelling();
+  tile.repeat.set(1 / TILE, 1 / TILE);              // the model's uv is in metres
+  const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
   const mat = {
-    hull: fill(own(Object.assign(metal(PAL.hull, 0.3), { map: tile }))),
-    belly: fill(own(Object.assign(metal(PAL.belly, 0.34), { map: tile }))),
-    radome: fill(own(metal(PAL.radome, 0.24))),
-    fin: fill(own(Object.assign(metal('#FFFFFF', 0.36), { map: finPaint() }))),
-    frame: fill(own(Object.assign(metal(PAL.frame, 0.4), { side: THREE.DoubleSide }))),
-    dark: own(Object.assign(paint('#0D0F11', 0.95), { side: THREE.DoubleSide })),
-    burnt: fill(own(metal('#3A3E42', 0.42))),
-    petal: fill(own(Object.assign(metal('#7E8489', 0.34), { side: THREE.DoubleSide }))),
-    face: own(Object.assign(std('#FFFFFF', { rough: 0.7, metal: 0.3 }), { map: engineFace() })),
-    gear: own(std(PAL.gear, { rough: 0.5, metal: 0.35, flat: false })),
-    tyre: own(std(PAL.tyre, { rough: 0.85, flat: false })),
-    hub: own(std('#1E2123', { rough: 0.55, metal: 0.4, flat: false })),
-    tag: own(std(PAL.tag, { rough: 0.7, side: THREE.DoubleSide })),
-    tub: own(Object.assign(paint(PAL.tub, 0.85), { side: THREE.BackSide })),
-    wall: own(paint(PAL.wall, 0.8)),
+    hull: fill(own(baked(Object.assign(metal(PAL.hull, 0.3), { map: tile })))),
+    seam: fill(own(baked(metal(shade(PAL.hull, 0.6), 0.45)))),
+    belly: fill(own(baked(Object.assign(metal(PAL.belly, 0.34), { map: tile })))),
+    radome: fill(own(baked(metal(PAL.radome, 0.24)))),
+    fin: fill(own(baked(Object.assign(metal('#FFFFFF', 0.36), { map: finPaint() })))),
+    seamFin: fill(own(baked(metal(shade(PAL.fin, 0.6), 0.5)))),
+    frame: fill(own(baked(metal(PAL.frame, 0.4)))),
+    dark: own(baked(Object.assign(paint('#0D0F11', 0.95), { side: THREE.DoubleSide }))),
+    burnt: fill(own(baked(metal('#3A3E42', 0.42)))),
+    petal: fill(own(baked(Object.assign(metal('#7E8489', 0.34), { side: THREE.DoubleSide })))),
+    gear: fill(own(baked(std(PAL.gear, { rough: 0.5, metal: 0.35, flat: false })))),
+    bright: fill(own(baked(std('#CCD0D4', { rough: 0.18, metal: 0.8, flat: false })))),
+    steel: fill(own(baked(std('#6B7075', { rough: 0.4, metal: 0.6, flat: false })))),
+    tyre: own(baked(std(PAL.tyre, { rough: 0.85, flat: false }))),
+    tag: own(baked(std(PAL.tag, { rough: 0.7, side: THREE.DoubleSide }))),
+    tub: own(baked(paint(PAL.tub, 0.85))),
+    wall: own(baked(paint(PAL.wall, 0.8))),
+    chock: baked(paint(PAL.chock, 0.7)),
   };
   // The canopy's glass catches the light pale green, strongest where it turns away from the eye,
   // so the bubble reads as glazed over the seats from any side (01, 03, 04).
@@ -587,6 +374,14 @@ export function build(g, m) {
   const shell = ghost(v);
   Object.assign(shell, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 
+  // Each of the model's paint names, as this jet draws it. 'shell' is never drawn as paint: its
+  // meshes are the shimmer's.
+  const PAINTS = {
+    hull: mat.hull, seam: mat.seam, store: mat.belly, radome: mat.radome, fin: mat.fin, seam_fin: mat.seamFin,
+    frame: mat.frame, glass, tub: mat.tub, wall: mat.wall, dark: mat.dark, burnt: mat.burnt, petal: mat.petal,
+    leg: mat.gear, bright: mat.bright, metal: mat.steel, tyre: mat.tyre, tag: mat.tag, chock: mat.chock, shell,
+  };
+
   const casters = [];
   const meshes = [];
   const put = (parent, geometry, material, { cast = false, area = null } = {}) => {
@@ -607,99 +402,73 @@ export function build(g, m) {
       heap.set(material, [...(heap.get(material) ?? []), piece]);
     }
   };
-  const ghosts = [];
 
-  // ---- the fuselage and the radome (01, 03, 04, 05, 06) ----
-  const body = loft(BODYZ, AROUND, true, true);
-  add(mat.hull, 'fuselage', body.skin);
-  add(mat.burnt, 'nozzles', body.end);
-  add(mat.frame, 'canopy', coaming(BODYZ));
-  add(mat.radome, 'fuselage', loft(RADOME, AROUND, false, false).skin);
-  // The pitot probe on the radome's tip, thicker at its root.
-  add(mat.gear, 'fuselage', rod([0, BODY[0][1], NOSE.tip - 0.08], [0, BODY[0][1] - 0.01, NOSE.tip + 0.25], 0.045, NOSE.r, 8, false), rod([0, BODY[0][1] - 0.01, NOSE.tip + 0.25], [0, BODY[0][1] - 0.02, NOSE.probe], NOSE.r, NOSE.r * 0.5, 6, false));
-  ghosts.push(loft(BODY_LOW, 16, true, false).skin, loft(RADOME_LOW, 16, false, false).skin);
-  // The fairing under the fin's overhang, between the nozzles.
-  add(mat.hull, 'fuselage', cube(0.24, 0.32, 0.7, [0, 3.0, END - 0.3]));
-
-  // ---- the intakes (01, 03, 05): boxy, slab-sided, their lips raked ----
-  const intake = (low) => {
-    const lengths = low ? [0, 1.2, 3.4, INTAKE.lip - INTAKE.end] : [0, 0.35, 1.0, 2.0, 3.0, 4.2, INTAKE.lip - INTAKE.end];
-    const loops = lengths.map((d) => {
-      const z = INTAKE.lip - d;
-      const k = clamp((d - 2.85) / (INTAKE.lip - INTAKE.end - 2.85));
-      const rake = INTAKE.rake * clamp(1 - d / 2.4);
-      const outer = lerp(INTAKE.outer, skinX(INTAKE.end, 2.4) + 0.04, k * k);
-      const top = lerp(INTAKE.top, INTAKE.top - 0.06, k);
-      const bottom = lerp(INTAKE.bottom, INTAKE.bottom + 0.12, k);
-      const c = 0.07;
-      const at = (x, y) => [x, y, z - rake * ((INTAKE.top - y) / (INTAKE.top - INTAKE.bottom))];
-      return [at(skinX(z, top) - 0.03, top), at(outer - c, top), at(outer, top - c), at(outer, bottom + c), at(outer - c, bottom), at(Math.max(0.5, skinX(z, bottom) - 0.03), bottom)];
-    });
-    const middle = (c) => new THREE.Vector3(c.x - 1.2, c.y - (INTAKE.top + INTAKE.bottom) / 2, 0);
-    const skin = outward(sheet(loops, { wrap: true, uv: (p) => [(p[1] + p[0]) / TILE, p[2] / TILE] }), middle);
-    if (low) return { skin };
-    // The lip: a rim round the mouth, the duct's walls a little way in, and its dark end.
-    const lip = loops[0];
-    const centre = [0, 1, 2].map((i) => lip.reduce((sum, p) => sum + p[i], 0) / lip.length);
-    const inset = lip.map((p) => [0, 1, 2].map((i) => (i === 2 ? p[2] - 0.02 : p[i] + (centre[i] - p[i]) * 0.12)));
-    const deep = inset.map((p) => [p[0], p[1], p[2] - 0.45]);
-    const rim = outward(sheet([lip, inset], { wrap: true }), () => new THREE.Vector3(0, 0, 1));
-    const duct = outward(sheet([inset, deep], { wrap: true }), (c) => new THREE.Vector3(centre[0] - c.x, centre[1] - c.y, 0));
-    const end = outward(cap(deep), () => new THREE.Vector3(0, 0, 1));
-    return { skin, rim, duct, end };
-  };
-  const port = intake(false);
-  add(mat.hull, 'intakes', both(port.skin), both(port.rim));
-  add(mat.dark, 'intakes', both(port.duct), both(port.end));
-  ghosts.push(...both(intake(true).skin));
-
-  // ---- the wings (01, 03, 09, 10): the fixed glove and the outer wing, spread ----
-  const glove = airfoil([
-    { le: [WING.glove[0][0], WING.y[0], WING.glove[0][1]], te: [WING.glove[3][0], WING.y[0], WING.glove[3][1]], t: WING.thick[0] * 1.3, n: [0, 1, 0] },
-    { le: [WING.glove[1][0], WING.y[0], WING.glove[1][1]], te: [WING.glove[2][0], WING.y[0], WING.glove[2][1]], t: WING.thick[0], n: [0, 1, 0] },
-  ], planform, false);
-  const outerWing = airfoil(wingStations(WING.outer, WING.y, WING.thick, 3), planform);
-  add(mat.hull, 'wings', ...glove.map(both), ...outerWing.map(both));
-  ghosts.push(...glove.flatMap(both), ...outerWing.flatMap(both));
-
-  // ---- the tailerons, all-moving and drooping toward their tips ----
-  const tail = airfoil(wingStations(TAIL.plane, TAIL.y, TAIL.thick, 1), planform);
-  add(mat.hull, 'tail', ...tail.map(both));
-  ghosts.push(...tail.flatMap(both));
-
-  // ---- the fin (02, 09, 10): tall, swept, pale and patched, with its fairing near the top ----
-  const finUV = (p) => [(p[2] - FIN_UV[0]) / (FIN_UV[1] - FIN_UV[0]), (p[1] - FIN_UV[2]) / (FIN_UV[3] - FIN_UV[2])];
-  const fin = airfoil(finStations(4), finUV);
-  add(mat.fin, 'tail', ...fin);
-  ghosts.push(fin[0]);
-  const { fairing } = FIN;
-  add(mat.fin, 'tail', spindle([[fairing.z[0] + 0.02, 0.01], [fairing.z[0] - 0.12, 0.075], [fairing.z[0] - 0.35, fairing.r], [fairing.z[1] + 0.15, fairing.r], [fairing.z[1], 0.05]], 10, [0, fairing.y]));
-
-  // ---- the nozzles (09, 10): two round pipes side by side, each with its ring of petals ----
-  const ring = NOZZLES.petals;
-  const petals = [];
-  for (const side of [-1, 1]) {
-    const x = side * NOZZLES.x;
-    const y = NOZZLES.y;
-    add(mat.burnt, 'nozzles', rod([x, y, END + 0.3], [x, y, NOZZLES.exit + 0.24], NOZZLES.r + 0.035, NOZZLES.r + 0.025, 20));
-    add(mat.dark, 'nozzles', outward(rod([x, y, END + 0.2], [x, y, NOZZLES.exit + 0.02], NOZZLES.r - 0.03, NOZZLES.r - 0.03, 16), (c) => new THREE.Vector3(x - c.x, y - c.y, 0)));
-    add(mat.face, 'nozzles', placed(new THREE.CircleGeometry(NOZZLES.r - 0.03, 16), [x, y, END + 0.25], [0, Math.PI, 0]));
-    // The petals, each a curved leaf from the pipe's lip in to the exit, a little gap between.
-    for (let k = 0; k < ring; k += 1) {
-      const a0 = ((k + 0.06) / ring) * TAU;
-      const a1 = ((k + 0.94) / ring) * TAU;
-      const leaf = [0, 1, 2].map((i) => {
-        const a = lerp(a0, a1, i / 2);
-        return [[x + (NOZZLES.r + 0.025) * Math.sin(a), y + (NOZZLES.r + 0.025) * Math.cos(a), NOZZLES.exit + 0.24], [x + (NOZZLES.r - 0.04) * Math.sin(a), y + (NOZZLES.r - 0.04) * Math.cos(a), NOZZLES.exit]];
-      });
-      petals.push(outward(sheet([leaf.map((p) => p[0]), leaf.map((p) => p[1])]), (c) => new THREE.Vector3(c.x - x, c.y - y, 0)));
+  // ---- the airframe, as Blender models it (01 to 12) ----
+  // Drawn first with the stand-ins, then each mesh painted by the name its stand-in carries.
+  const made = model(g, BYTES, STAND_INS);
+  made.root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(made.root.matrixWorld).invert();
+  const shells = [];
+  let panes = null;
+  let petalRing = null;
+  const within = (child, node) => child === node || child.parent === node;
+  made.root.traverse((child) => {
+    if (!child.isMesh) return;
+    const name = child.material.name;
+    child.material = PAINTS[name] ?? mat.hull;
+    tally('hull', child.geometry);
+    meshes.push(child);
+    if (name === 'shell') {
+      shells.push(child);
+      child.castShadow = child.receiveShadow = false;
+      return;
     }
-  }
-  const petalRing = put(g, tally('nozzles', merge(petals)), mat.petal);
-  // The lit cores, unseen until the engines burn, and the plume behind each.
+    const solid = name !== 'glass';
+    child.castShadow = child.receiveShadow = solid;
+    if (solid && name !== 'chock') casters.push(child);
+    if (name === 'glass' && within(child, made.nodes.canopy)) panes = child;
+    if (name === 'petal' && within(child, made.nodes.burners)) petalRing = child;
+    // The fin's patched paint lies flat over its side, as FIN_UV places it.
+    if (name === 'fin' && !child.geometry.userData.finUV) {
+      const p = child.geometry.attributes.position;
+      const uv = child.geometry.attributes.uv;
+      const at = new THREE.Matrix4().multiplyMatrices(toRoot, child.matrixWorld);
+      const q = new THREE.Vector3();
+      for (let i = 0; i < p.count; i += 1) {
+        q.fromBufferAttribute(p, i).applyMatrix4(at);
+        uv.setXY(i, (q.z - FIN_UV[0]) / (FIN_UV[1] - FIN_UV[0]), (q.y - FIN_UV[2]) / (FIN_UV[3] - FIN_UV[2]));
+      }
+      uv.needsUpdate = true;
+      child.geometry.userData.finUV = true;
+    }
+  });
+  const gear = legs(made, { gear_nose: [0, 1.95, 5.95], gear_left: [1.2, 1.82, -0.4], gear_right: [-1.2, 1.82, -0.4] });
+  grounded(made, ['chocks']);
+  const canopy = made.nodes.canopy;
+
+  // ---- the shell: what is left of the hull once it is invisible, and the glass under it that
+  // bends what lies behind it; the canopy's own on the canopy, so it swings up with it ----
+  const glassHull = new THREE.Mesh(shells[0].geometry, refract(v));
+  glassHull.position.copy(shells[0].position);
+  glassHull.quaternion.copy(shells[0].quaternion);
+  shells[0].parent.add(glassHull);
+  meshes.push(glassHull);
+  const ghostCanopy = new THREE.Mesh(panes.geometry, shell);
+  ghostCanopy.position.copy(panes.position);
+  ghostCanopy.quaternion.copy(panes.quaternion);
+  panes.parent.add(ghostCanopy);
+  meshes.push(ghostCanopy);
+  tally('shell', panes.geometry);
+  for (const mesh of [...shells, ghostCanopy, glassHull]) mesh.visible = false;
+
+  // ---- the afterburners (09, 10): the petals glow with the burn; the lit cores just aft of the
+  // flame holders, unseen until the engines burn, and the plume behind each ----
+  // Each pipe is closed by the engine's face just forward of its flame holders, dark and solid, so
+  // that from astern nothing is seen through the nozzles; it breaks up with the hull.
+  put(g, merge([-1, 1].map((side) => placed(new THREE.CircleGeometry(NOZZLES.r, 24), [side * NOZZLES.x, NOZZLES.y, HOLDER + 0.12], [0, Math.PI, 0]))), mat.dark, { area: 'nozzles' });
   const coreMat = basic('#FFFFFF', { additive: true, opacity: 0, fog: false });
   coreMat.map = burnerCore();
-  const cores = put(g, merge([-1, 1].map((side) => placed(new THREE.CircleGeometry(NOZZLES.r - 0.04, 16), [side * NOZZLES.x, NOZZLES.y, END + 0.22], [0, Math.PI, 0]))), coreMat, { area: 'nozzles' });
+  const cores = put(g, merge([-1, 1].map((side) => placed(new THREE.CircleGeometry(NOZZLES.r - 0.04, 24), [side * NOZZLES.x, NOZZLES.y, HOLDER - 0.02], [0, Math.PI, 0]))), coreMat, { area: 'nozzles' });
   cores.visible = false;
   const plumeMat = basic(PAL.burn, { additive: true, opacity: 0, fog: false, side: THREE.DoubleSide });
   plumeMat.map = plumeFade();
@@ -714,164 +483,6 @@ export function build(g, m) {
   plume.visible = false;
   const flames = [-1, 1].map((side) => glow(g, PAL.burn, 1.4, side * NOZZLES.x, NOZZLES.y, NOZZLES.exit - 0.15, 0));
   for (const flame of flames) flame.visible = false;
-
-  // ---- the stores: a finned drop tank on a pylon under each wing (03, 09, 10), two pods under
-  // the belly with their red tags (11) ----
-  const tankProfile = [[TANK.nose, 0.006], [TANK.nose - 0.12, 0.13], [TANK.nose - 0.35, 0.25], [TANK.nose - 0.7, 0.34], [TANK.nose - 1.1, 0.39], [TANK.nose - 1.5, TANK.r], [TANK.tail + 1.4, TANK.r], [TANK.tail + 0.85, 0.37], [TANK.tail + 0.45, 0.3], [TANK.tail + 0.15, 0.19], [TANK.tail, 0.08], [TANK.tail - 0.02, 0.006]];
-  const tank = spindle(tankProfile, 16, [TANK.x, TANK.y]);
-  const tankFins = [0, 1, 2].map((i) => {
-    const a = (i / TANK.fins) * TAU;
-    const out = [Math.sin(a), Math.cos(a), 0];
-    return plate([[TANK.tail + 0.6, 0.33], [TANK.tail + 0.05, 0.16], [TANK.tail - 0.04, 0.44], [TANK.tail + 0.22, 0.47]], [TANK.x, TANK.y, 0], [0, 0, 1], out, [Math.cos(a), -Math.sin(a), 0], 0.018);
-  });
-  const wingUnder = WING.y[0] - (WING.y[0] - WING.y[1]) * ((TANK.x - WING.outer[0][0]) / (WING.outer[1][0] - WING.outer[0][0])) - 0.06;
-  const pylon = plate([[TANK.pylon[0], TANK.y + TANK.r - 0.05], [TANK.pylon[1], TANK.y + TANK.r - 0.05], [TANK.pylon[1] - 0.35, wingUnder + 0.04], [TANK.pylon[0] + 0.15, wingUnder + 0.04]], [TANK.x, 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 0], 0.07);
-  add(mat.belly, 'stores', both(tank), ...tankFins.map(both), both(pylon));
-  ghosts.push(...both(spindle(tankProfile.filter((_, i) => i % 2 === 0 || i === tankProfile.length - 1), 10, [TANK.x, TANK.y])));
-  const podProfile = [[PODS.nose, 0.005], [PODS.nose - 0.15, 0.09], [PODS.nose - 0.4, 0.15], [PODS.nose - 0.8, PODS.r], [PODS.tail + 0.6, PODS.r], [PODS.tail + 0.25, 0.13], [PODS.tail, 0.06], [PODS.tail - 0.02, 0.005]];
-  const pod = spindle(podProfile, 12, [PODS.x, PODS.y]);
-  const podPylon = plate([[-1.0, PODS.y + PODS.r - 0.04], [0.9, PODS.y + PODS.r - 0.04], [0.7, underY(0, PODS.x) + 0.04], [-0.85, underY(0, PODS.x) + 0.04]], [PODS.x, 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 0], 0.06);
-  add(mat.belly, 'stores', both(pod), both(podPylon));
-  add(mat.tag, 'stores', both(cube(0.05, 0.26, 0.004, [PODS.x, PODS.y - PODS.r - 0.12, PODS.nose - 0.55])));
-
-  // ---- the landing gear (03, 04, 08, 09, 11): a twin-wheel nose leg with its lamp, two
-  // single-wheel main legs with their doors, each leg folding away in a group of its own ----
-  // A tyre's section, [along its axle, radius], from the hub round its tread and back.
-  const tyre = (r, w) => [[-w / 2, 0.62 * r], [-w / 2, 0.9 * r], [-0.42 * w, 0.98 * r], [-0.2 * w, r], [0.2 * w, r], [0.42 * w, 0.98 * r], [w / 2, 0.9 * r], [w / 2, 0.62 * r]];
-  const wheel = (parent, [x, y, z], r, w, segments) => {
-    const geometry = spindle(tyre(r, w), segments, [0, 0]);
-    geometry.rotateY(Math.PI / 2);
-    geometry.translate(x, y, z);
-    put(parent, geometry, mat.tyre, { area: 'gear' });
-    const hub = new THREE.CylinderGeometry(0.34 * r, 0.34 * r, w * 0.86, 12);
-    hub.rotateZ(Math.PI / 2);
-    hub.translate(x, y, z);
-    put(parent, hub, mat.hub, { area: 'gear' });
-  };
-  const noseLeg = leg(g, [0, 1.95, GEAR.nose.at[1] - 0.6]);
-  {
-    const [x, z] = GEAR.nose.at;
-    const { r, w, gap, top } = GEAR.nose;
-    const knee = 0.74;
-    const parts = [
-      rod([x, top + 0.05, z], [x, knee, z], 0.075, 0.075, 8, false),
-      rod([x, knee + 0.02, z], [x, r + 0.1, z + 0.02], 0.055, 0.055, 8),
-      rod([x - w - gap / 2, r, z + 0.02], [x + w + gap / 2, r, z + 0.02], 0.035, 0.035, 8, false),
-      rod([x, 1.32, z], [x, top + 0.02, z - 0.72], 0.032, 0.032, 6, false),
-      cube(0.03, 0.2, 0.05, [x, knee - 0.1, z + 0.09], [0.45, 0, 0]),
-      cube(0.03, 0.2, 0.05, [x, knee - 0.27, z + 0.09], [-0.45, 0, 0]),
-      cube(0.1, 0.1, 0.12, [x, r + 0.12, z + 0.02]),
-      rod([x, GEAR.nose.lamp[1], GEAR.nose.lamp[2] - 0.1], [x, GEAR.nose.lamp[1], GEAR.nose.lamp[2] + 0.02], 0.065, 0.06, 8, false),
-    ];
-    put(noseLeg, merge(parts), mat.gear, { area: 'gear' });
-    for (const side of [-1, 1]) wheel(noseLeg, [x + side * (gap / 2 + w / 2), r, z + 0.02], r, w, 20);
-    // The nose bay's doors, open either side of the leg.
-    put(noseLeg, merge([-1, 1].map((side) => cube(0.025, 0.46, 1.0, [x + side * 0.26, underY(z, 0.26) - 0.2, z - 0.2], [0, 0, side * 0.12]))), mat.hull, { area: 'gear' });
-  }
-  for (const side of [-1, 1]) {
-    const group = leg(g, [side * 1.2, GEAR.main.top + 0.1, GEAR.main.at[1] + 0.3]);
-    const { r, w, top } = GEAR.main;
-    const x = side * GEAR.main.at[0];
-    const z = GEAR.main.at[1];
-    const sx = x - side * (w / 2 + 0.07);              // the leg stands inboard of its wheel
-    const knee = 1.02;
-    const parts = [
-      rod([sx, top + 0.06, z], [sx, knee, z], 0.09, 0.09, 8, false),
-      rod([sx, knee + 0.02, z], [sx, r, z], 0.065, 0.065, 8),
-      rod([sx, r, z], [x, r, z], 0.045, 0.045, 8, false),
-      rod([sx, 1.2, z], [side * 0.95, underY(z + 0.42, 0.95) + 0.03, z + 0.42], 0.035, 0.035, 6, false),
-      rod([sx, 1.28, z], [sx - side * 0.02, top + 0.02, z + 0.75], 0.04, 0.04, 6, false),
-      cube(0.035, 0.24, 0.05, [sx, knee - 0.12, z + 0.1], [0.4, 0, 0]),
-      cube(0.035, 0.24, 0.05, [sx, knee - 0.32, z + 0.1], [-0.4, 0, 0]),
-    ];
-    put(group, merge(parts), mat.gear, { area: 'gear' });
-    wheel(group, [x, r, z], r, w, 24);
-    // The door, dark, hanging down outboard of the wheel (08).
-    put(group, cube(0.025, 0.56, 1.1, [x + side * (w / 2 + 0.07), top - 0.24, z - 0.05], [0, 0, side * 0.14]), mat.hull, { area: 'gear' });
-  }
-  // The yellow chocks under every wheel, fore and aft (06, 08): left on the berth.
-  const chocks = ground(g);
-  const wedge = (z, toward, x, wide, high, long) => plate([[0, 0], [long, 0], [long, high], [long * 0.35, high]].map(([a, b]) => [toward * a, b]), [x, 0, z - toward * long], [0, 0, 1], [0, 1, 0], [1, 0, 0], wide);
-  const pairs = [[0, GEAR.nose.at[1] + 0.02, GEAR.nose.r, 2 * GEAR.nose.w + GEAR.nose.gap + 0.1], ...[-1, 1].map((side) => [side * GEAR.main.at[0], GEAR.main.at[1], GEAR.main.r, GEAR.main.w + 0.12])];
-  const blocks = [];
-  for (const [x, z, r, wide] of pairs) {
-    const high = r * 0.36;
-    const off = Math.sqrt(r * r - (r - high * 0.6) ** 2) + 0.01;
-    blocks.push(wedge(z + off + 0.2 * r + 0.06, 1, x, wide, high, 0.2 * r + 0.06), wedge(z - off - 0.2 * r - 0.06, -1, x, wide, high, 0.2 * r + 0.06));
-  }
-  put(chocks, merge(blocks), paint(PAL.chock, 0.7), { area: 'gear' });
-
-  // ---- the canopy (01, 03, 04, 20, 21): one long low bubble on its rear hinge, the fixed
-  // windscreen ahead of it, their frames dark ----
-  const canopy = hinge(g, ...HINGE);
-  const rel = ([x, y, z]) => [x - HINGE[0], y - HINGE[1], z - HINGE[2]];
-  const ACROSS = 14;
-  const arc = (z, half, top, base) => {
-    const out = [];
-    for (let i = 0; i <= ACROSS; i += 1) {
-      const f = (i / ACROSS) * Math.PI;
-      out.push([half * Math.cos(f), base + (top - base) * Math.sin(f), z]);
-    }
-    return out;
-  };
-  const along = [];
-  for (let i = 0; i <= 10; i += 1) along.push(lerp(CANOPY.rear, CANOPY.front - 0.02, i / 10));
-  const bubble = along.map((z) => arc(z, canopyAt(z).half, canopyAt(z).top, SILL + 0.04).map(rel));
-  const panes = outward(sheet(bubble, { uv: (p) => [p[0] / TILE, p[2] / TILE] }), (c) => new THREE.Vector3(c.x, c.y - (SILL - HINGE[1]), 0));
-  put(canopy, tally('canopy', panes), glass);
-  // The windscreen: from the front bow down and forward to its foot on the fuselage.
-  const front = canopyAt(CANOPY.front);
-  const screenRows = [0, 0.25, 0.5, 0.75, 1].map((k) => {
-    const z = lerp(CANOPY.front + 0.03, CANOPY.foot, k);
-    const { half, sill } = opening(z);
-    const top = lerp(front.top, CANOPY.footY, k ** 0.9);
-    return arc(z, half, top, sill).map(([x, y]) => [x, Math.max(y, skinY(z, x) + 0.004), z]);
-  });
-  const windscreen = outward(sheet(screenRows), (c) => new THREE.Vector3(c.x, c.y - SILL, 0.4));
-  put(g, tally('canopy', windscreen), glass);
-  // The frames: the heavy front bow and the rear bow on the canopy, the bow at the windscreen's
-  // back edge, and the rails along both sides.
-  const bow = (z, half, top, w, d) => {
-    const rows = [];
-    for (let i = 0; i <= 10; i += 1) {
-      const f = (i / 10) * Math.PI;
-      const [cx, cy] = [half * Math.cos(f), SILL + (top - SILL) * Math.sin(f)];
-      const n = new THREE.Vector2(Math.cos(f) / half, Math.sin(f) / (top - SILL)).normalize();
-      rows.push([[cx + n.x * d * 0.4, cy + n.y * d * 0.4, z - w / 2], [cx + n.x * d * 0.4, cy + n.y * d * 0.4, z + w / 2], [cx - n.x * d * 0.6, cy - n.y * d * 0.6, z + w / 2], [cx - n.x * d * 0.6, cy - n.y * d * 0.6, z - w / 2]]);
-    }
-    return outward(sheet(rows, { wrap: true }), (c) => new THREE.Vector3(c.x, c.y - SILL, c.z - z).multiply(new THREE.Vector3(1, 1, 3)));
-  };
-  const [bw, bd] = BOWS.section;
-  const frontBow = canopyAt(BOWS.front - bw / 2);
-  const rearBow = canopyAt(BOWS.rear);
-  const rail = (side) => {
-    const rows = along.map((z) => {
-      const h = side * canopyAt(z).half;
-      return [[h - side * 0.05, SILL - 0.005, z], [h + side * 0.02, SILL - 0.005, z], [h + side * 0.02, SILL + 0.05, z], [h - side * 0.05, SILL + 0.05, z]];
-    });
-    return outward(sheet(rows, { wrap: true }), (c) => new THREE.Vector3(c.x - side * canopyAt(c.z).half * 0.98, c.y - SILL - 0.02, 0));
-  };
-  const midZ = (BOWS.front + BOWS.rear) / 2;
-  const midBow = canopyAt(midZ);
-  const canopyFrame = merge([bow(BOWS.front - bw / 2, frontBow.half, frontBow.top, bw, bd), bow(midZ, midBow.half, midBow.top, bw * 0.7, bd * 0.8), bow(BOWS.rear, rearBow.half, rearBow.top, bw, bd), rail(1), rail(-1)].map((geometry) => {
-    geometry.translate(-HINGE[0], -HINGE[1], -HINGE[2]);
-    return geometry;
-  }));
-  put(canopy, tally('canopy', canopyFrame), mat.frame, { cast: true });
-  const screenFrame = [bow(CANOPY.front + 0.035, front.half, front.top + 0.01, 0.05, 0.05)];
-  for (const side of [-1, 1]) {
-    const rows = screenRows.map((row) => {
-      const [x, y, z] = side > 0 ? row[0] : row[ACROSS];
-      return [[x - side * 0.04, y - 0.01, z], [x + side * 0.015, y - 0.01, z], [x + side * 0.015, y + 0.04, z], [x - side * 0.04, y + 0.04, z]];
-    });
-    screenFrame.push(outward(sheet(rows, { wrap: true }), (c) => new THREE.Vector3(c.x - side * 0.6, c.y - SILL, 0)));
-  }
-  add(mat.frame, 'canopy', screenFrame);
-  const ghostCanopy = put(canopy, panes, shell);
-  // The inside under the canopy, seen from outside: the tub, the shelf behind the bulkhead and
-  // the bulkhead's top; the hull's own, so they go with it.
-  add(mat.tub, 'canopy', cube(1.66, SILL - FLOOR + 0.06, CANOPY.foot - 0.35 - BULKHEAD.z, [0, (SILL + FLOOR) / 2 - 0.03, (CANOPY.foot - 0.35 + BULKHEAD.z) / 2]));
-  add(mat.wall, 'canopy', cube(1.0, 0.24, BULKHEAD.z - CANOPY.rear + 0.05, [0, SILL - 0.05, (BULKHEAD.z + CANOPY.rear) / 2 - 0.02]), cube(1.2, BULKHEAD.top - SILL + 0.1, 0.05, [0, (BULKHEAD.top + SILL) / 2 - 0.05, BULKHEAD.z - 0.02]));
 
   // ---- the boarding ladder: it folds out of the port flank under the cockpit, from its head on
   // the rail to its foot on the deck; its treads come into view as it reaches them ----
@@ -904,22 +515,20 @@ export function build(g, m) {
   // the landing the plan lays at SILL are a drawn surface the whole way across.
   put(g, tally('ladder', cube(0.52, 0.05, 0.84, [0.86, SILL - 0.027, 3.05])), step);
 
-  // ---- the lamps (03, 04, 11, 12): glows, always lit; green on the starboard flank and red on the
-  // port flank as the taxi frames (nose right, green) and the take-off frame (nose left, red)
-  // show them ----
+  // ---- the lamps (03, 04, 11, 12): lenses and glows in the model's bezels, always lit; green on
+  // the starboard flank and red on the port flank as the taxi frames (nose right, green) and the
+  // take-off frame (nose left, red) show them; the nose leg's folds away with its leg ----
   const lamps = [
     [LAMPS.starboard, PAL.green, 0.55, g],
     [LAMPS.port, PAL.red, 0.55, g],
     [LAMPS.belly, PAL.red, 0.6, g],
     [LAMPS.landing, PAL.white, 1.3, g],
-    [GEAR.nose.lamp, PAL.white, 0.9, noseLeg],
+    [GEAR.nose.lamp, PAL.white, 0.9, gear.gear_nose],
   ];
   const lights = [];
   for (const [[x, y, z], color, size, parent] of lamps) {
-    const lens = placed(new THREE.SphereGeometry(0.045, 6, 4), [x, y, z]);
-    if (parent === noseLeg) lens.translate(0, 0, 0.03);
-    lights.push(put(parent, tally('lamps', lens), lit(color)));
-    lights.push(glow(parent, color, size, x, y, z + (parent === noseLeg ? 0.08 : 0), 0.9));
+    lights.push(put(parent, tally('lamps', placed(new THREE.SphereGeometry(0.045, 10, 6), [x, y, z])), lit(color)));
+    lights.push(glow(parent, color, size, x, y, z + (parent === gear.gear_nose ? 0.08 : 0), 0.9));
   }
 
   // ---- the serial, 0889 in red stencil on both sides under the cockpit (05) ----
@@ -978,17 +587,8 @@ export function build(g, m) {
   }
   line(FIN.edge.slice(0, 3).map(([z, y]) => [0, y, z + 0.01]), 0.34);                  // the fin's leading edge
 
-  // ---- the shell: what is left of the hull once it is invisible ----
-  const ghostHull = put(g, merge(ghosts), shell, { area: 'shell' });
-  tally('shell', panes);
-  ghostHull.visible = false;
-  ghostCanopy.visible = false;
-  // Under the shell, the glass that bends what lies behind it.
-  const glassHull = put(g, ghostHull.geometry, refract(v));
-  glassHull.visible = false;
-
   // ---- everything gathered, one mesh to a material ----
-  for (const [material, pieces] of heap) put(g, merge(pieces), material, { cast: material === mat.hull || material === mat.fin || material === mat.belly || material === mat.radome });
+  for (const [material, pieces] of heap) put(g, merge(pieces), material);
 
   // ---- the cockpit seen through the canopy ----
   const crew = cockpit(g);
@@ -1005,7 +605,7 @@ export function build(g, m) {
     canopy, treads, rails, lines: glints, skin: mat.hull, plume, crew, lights, veil: v, spent,
     state: { ajar: -1, burn: 0, gone: 0, shown: '', seen: '' },
     burners: { cores, petals: petalRing, flames, plume },
-    shell: { material: shell, meshes: [ghostHull, ghostCanopy], glass: glassHull },
+    shell: { material: shell, meshes: [...shells, ghostCanopy], glass: glassHull },
     casters,
   };
   doors(0, parts);

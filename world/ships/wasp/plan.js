@@ -176,10 +176,13 @@ export const HELM = { eye: [0, 2.03, 0.30], look: [0, 0.90, 20.30] };
 // The seat: the cushion from back to front, its height and half-width, the back's foot and how far
 // it leans back (radians), and the headbox's top (frames 31, 42, 43).
 export const SEAT = { back: 0.24, front: 0.72, pan: SEAT_PAN, half: 0.24, lean: 0.26, top: 2.14 };
-// Where the owner stands on getting up: on the sill's fore end beside the coaming, out of the arc
-// the canopy swings through, and inboard of the doorway's plane so a step to port goes down the
-// ladder. The seat itself, as the seat's control and the way aboard (boarding.js) both use it.
-export const STAND = [0.55, SILL, 1.04];
+// Where the owner stands on getting up: on the sill plate beside the coaming, out of the arc the
+// canopy swings through (0.17 m clear of the eye), inboard of the doorway's plane, and inside the
+// ladder's band (z 0.38 to 0.98), so the first step to port goes out through the doorway and down
+// the ladder. Stood further fore, the walk aft to the band lets a slow frame carry the feet past
+// its aft edge, where the doorway's plane is crossed onto the head platform and never out. The
+// seat itself, as the seat's control and the way aboard (boarding.js) both use it.
+export const STAND = [0.55, SILL, 0.76];
 export const SEATED = { eye: HELM.eye, look: HELM.look, helm: true, stand: STAND, open: true };
 // The tub under the open cockpit: its floor, inside half-width, the bulkhead behind the seat, the
 // panel's face (leaning back), its top under the glare shield, the glare shield's top, and the
@@ -319,7 +322,7 @@ export const BUDGET = {
 export const HULL_BUDGET = {
   hull: 6400,
   aboard: 2600,
-  markings: 700,
+  markings: 1000,
   outside: 1300,
   burn: 600,
 };

@@ -34,6 +34,9 @@
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { PROFILE, CHAMFER, SECTIONS, BAND, FINS, RCS, NOSE, DOCK, RADIATORS, LIGHTS, MARKS, GLASS, HELM, HALF, CORNER, GROW, SILL, HATCH, RECESS, BOOM, CAGE, DECKS, CEILING, LAYOUT, STATE, octagon, halfAt, reachAt, toShip, inCrew, inColumn } from './plan.js';
 import { LIVERY, ACCENT, FACE as TYPE, hash, bin, block, rod, mesh, unit, hullMaterials, watched } from './kit.js';
+import { read, hull } from '../hullglb.js';
+
+const MODEL = await read(new URL('./hull.glb', import.meta.url));  // the hull as Blender modelled it
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -1690,48 +1693,150 @@ const OUT_BINS = ['thrust', 'tank', 'band', 'fin', 'foil', 'copper', 'metal', 'p
 const LENS = { landing: [1, 0.957, 0.863], red: [1, 0.23, 0.19], green: [0.23, 1, 0.48], white: [1, 1, 1], beacon: [1, 0.165, 0.1] };
 export const BEACON = 0.4;  // the beacon's halo across, metres
 
-export function build(g, m, view) {
+// The model's skins laid on today's pictures: each vertex's uv found from its place on the hull as
+// bodyOf and finOf lay them, so every name, number, stripe and stencil lands where it stood.
+const SKINNED = new Set(['crew', 'nose', 'tank', 'thrust', 'fin', 'foil', 'radiator']);
+const PANEL_OF = { radiator_aft_a: 0, radiator_aft_b: 1, radiator_dock: 2 };  // each radiator node's panel in radiatorPanels()
+function relaid(mesh, name, toHull, [W, H]) {
+  const geometry = mesh.geometry.clone();
+  const p = geometry.getAttribute('position');
+  const n = geometry.getAttribute('normal');
+  const uv = new Float32Array(p.count * 2);
+  const v = new THREE.Vector3();
+  const d = new THREE.Vector3();
+  const turn = new THREE.Matrix3().getNormalMatrix(toHull);
+  for (let k = 0; k < p.count; k += 1) {
+    v.fromBufferAttribute(p, k).applyMatrix4(toHull);
+    d.set(0, 1, 0);
+    if (n) d.fromBufferAttribute(n, k).applyMatrix3(turn).normalize();
+    let at;
+    if (name === 'radiator') {
+      // The tube picture once over the panel, u across it from u0 to u1, v up it from y 5.0 to 8.4.
+      let node = mesh;
+      while (node && !(node.name in PANEL_OF)) node = node.parent;
+      const { side, u0, u1 } = radiatorPanels()[PANEL_OF[node?.name] ?? 0];
+      const s = SIDES[side];
+      const [y0, y1] = RADIATORS.y;
+      at = [((v.x * s.t[0] + v.z * s.t[2]) - u0) / (u1 - u0), (v.y - y0) / (y1 - y0)];
+    } else if (name === 'foil') {
+      at = [(v.x + v.z) * 1.6, v.y * 1.6];
+    } else if (name === 'fin') {
+      const bearing = Math.atan2(v.x, v.z);
+      const f = FINS.bearings.reduce((best, a, i) => (Math.abs(turnOf(bearing, a)) < Math.abs(turnOf(bearing, FINS.bearings[best])) ? i : best), 0);
+      const a = FINS.bearings[f];
+      const r = v.x * Math.sin(a) + v.z * Math.cos(a);
+      const side = v.x * Math.cos(a) - v.z * Math.sin(a) >= 0 ? 1 : -1;
+      const [px, py] = finSheet(f, side, W, H).at(r, v.y);
+      at = [px / W, 1 - py / H];
+    } else {
+      const sec = SECTIONS[name];
+      const s = SIDES.reduce((best, side) => (side.n[0] * d.x + side.n[2] * d.z > best.n[0] * d.x + best.n[2] * d.z ? side : best), SIDES[0]);
+      const u = v.x * s.t[0] + v.z * s.t[2];
+      at = [layout(sec).across(s, u), (v.y - sec[0]) / (sec[1] - sec[0])];
+    }
+    uv[k * 2] = at[0];
+    uv[k * 2 + 1] = at[1];
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  mesh.geometry = geometry;
+}
+
+const SEAM_ON_WHITE = '#' + new THREE.Color('#E9E8E2').multiplyScalar(0.6).getHexString();  // a hairline in the white paint
+
+// How each of the model's material names is painted: today's pictured skins, the kit's hull
+// materials, the lamps' own lenses; `extra` holds the engine end's (engine.js paints).
+function paintsOf(m, sk, hm, lens, extra = {}) {
+  const shade = (hex) => '#' + new THREE.Color(hex).multiplyScalar(0.6).getHexString();
+  return {
+    crew: sk.crew, nose: sk.nose, tank: sk.tank, thrust: sk.thrust, fin: sk.fin, foil: sk.foil,
+    radiator: sk.radiator, glass: sk.glass, bell: sk.bell,
+    white: m.hull ?? hm.white, plate: m.plate ?? hm.plate, dark: m.dark ?? hm.dark, accent: m.accent ?? hm.accent,
+    metal: hm.metal, band: hm.band, soot: hm.soot, copper: hm.copper, pad: hm.pad, piston: hm.metal,
+    gasket: { color: '#1C1E21', kind: 'dark' },
+    seam: { color: SEAM_ON_WHITE, rough: 0.6 },
+    seam_tank: { color: shade('#9CA2A9'), kind: 'metal' },
+    seam_thrust: { color: shade('#34322F'), rough: 0.8 },
+    lamp_landing: lens.landing, lamp_red: lens.red, lamp_green: lens.green, lamp_white: lens.white, lamp_beacon: lens.beacon,
+    ...extra,
+  };
+}
+
+export function build(g, m, view, extra = {}) {
   const hm = hullMaterials(m);
   const sk = skinsFor();
-  const [W, H] = [2048, 1024];  // the fins' picture
+  const lens = Object.fromEntries(Object.entries(LENS).map(([k, [r, gr, b]]) => [k, basic(new THREE.Color(r, gr, b), { fog: false })]));
+
+  // The hull as Blender modelled it, each paint by its name, the skins laid on today's pictures.
+  const made = hull(g, MODEL, paintsOf(m, sk, hm, lens, extra), { wear: 'none' });
+  g.userData.model = made;
+  made.root.updateMatrixWorld(true);
+  const toHull = new THREE.Matrix4();
+  const skinned = [];
+  made.root.traverse((child) => {
+    if (!child.isMesh) return;
+    const name = Object.keys(SKIN_OF).find((k) => child.material === SKIN_OF[k](sk));
+    if (name) skinned.push([child, name]);
+  });
+  // The fins' hairlines in the fin's own picture a shade darker, laid as the fin is: dark over the
+  // soot of the lower fin, not one pale grey glowing across it. The crew's keep their paint.
+  const seamHex = new THREE.Color(SEAM_ON_WHITE).getHexString();
+  const finSeam = sk.fin.clone();
+  finSeam.color.multiplyScalar(0.6);
+  made.root.traverse((child) => {
+    if (!child.isMesh || child.material.map || child.material.color?.getHexString() !== seamHex) return;
+    let node = child.parent;
+    while (node && node !== made.root && node !== made.nodes.crew) node = node.parent;
+    if (node === made.nodes.crew) return;
+    child.material = finSeam;
+    skinned.push([child, 'fin']);
+  });
+  for (const [child, name] of skinned) {
+    toHull.copy(made.root.matrixWorld).invert().multiply(child.matrixWorld);
+    relaid(child, name, toHull, [2048, 1024]);
+  }
+  const node = made.nodes;
+  node.crew.name = 'hn-hull-crew-model';
+
+  // The rooms the outside sees through the glass, and the overhead well's lit back.
   const crew = new THREE.Group();
   const back = new THREE.Group();
-  const legs = new THREE.Group();
   crew.name = 'hn-hull-crew';
   back.name = 'hn-hull-airlock';
-  legs.name = 'hn-hull-legs';
-  g.add(crew, back, legs);
-  const cb = Object.fromEntries(CREW_BINS.map((k) => [k, bin()]));
-  const ob = Object.fromEntries(OUT_BINS.map((k) => [k, bin()]));
+  g.add(crew, back);
+  const room = bin();
   const lock = bin();
-  const low = { chrome: bin(), pad: bin() };
-
-  // The body and its openings, and the rooms the outside sees through them.
-  const open = openings();
-  bodyOf(cb, ob, open);
-  for (const w of open.glass) windowIn(cb, w);
-  hatchIn(cb, open.hatch);
-  recessIn(cb, open.recess);
-  insideOf(cb.inside);
+  for (const w of openings().glass) {
+    if (!w.well) continue;
+    const s = SIDES[w.side];
+    const pts = ccw(w.outline);
+    const [u0, u1] = [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0]))];
+    const [y0, y1] = [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
+    onFace(room, s, pts, [], -w.deep, (u, y) => cellAt('well', (u - u0) / (u1 - u0), (y - y0) / (y1 - y0)));
+  }
+  insideOf(room);
   airlockOf(lock);
+  mesh(crew, room, sk.inside, 'hn-hull-crew-inside');
+  mesh(back, lock, sk.inside, 'hn-hull-airlock-inside');
 
-  // The fins, their roots and their legs.
-  FINS.bearings.forEach((a, f) => {
-    const { R, T, at } = finOf(ob, a, f, W, H);
-    rootOf(ob, a, R, T);
-    legOf(ob, low, R, T, at);
+  // The legs, in one group the hull's weight moves.
+  const legs = new THREE.Group();
+  legs.name = 'hn-hull-legs';
+  node.leg_a.parent.add(legs);
+  for (const k of ['leg_a', 'leg_b', 'leg_c']) legs.add(node[k]);
+
+  // The radiators on the model's hinges: each turns about its hinge line, outward.
+  const radiators = radiatorPanels().map(({ side, u0, u1, hinge }) => {
+    const s = SIDES[side];
+    const [y0, y1] = RADIATORS.y;
+    const free = hinge === u0 ? u1 : u0;
+    const pivotAt = onSide(s, hinge, y0, 0.03);
+    const axis = unit(add(onSide(s, hinge, y1, 0.03), pivotAt, -1));
+    const pivot = ['radiator_aft_a', 'radiator_aft_b', 'radiator_dock'].map((k) => node[k]).reduce((best, p) => (p.position.distanceTo(new THREE.Vector3(...pivotAt)) < best.position.distanceTo(new THREE.Vector3(...pivotAt)) ? p : best));
+    const probe = new THREE.Vector3(...add(onSide(s, free, (y0 + y1) / 2, 0.03), pivotAt, -1)).applyAxisAngle(new THREE.Vector3(...axis), 0.3);
+    return { pivot, axis: new THREE.Vector3(...axis), sign: probe.x * s.n[0] + probe.z * s.n[2] > 0 ? 1 : -1 };
   });
 
-  // The quads, the nose, the dock, the radar.
-  for (const b of RCS.quads.bearings) quadOf(ob, sideAt(b));
-  noseOf(ob);
-  dockOf(cb);
-  radarOf(ob);
-
-  // The lights: their lenses, each colour in a material of this hull's own so idle can turn them
-  // up and down; the beams; their halos.
-  const lens = Object.fromEntries(Object.entries(LENS).map(([k, [r, gr, b]]) => [k, basic(new THREE.Color(r, gr, b), { fog: false })]));
-  const lensBins = Object.fromEntries(Object.keys(LENS).map((k) => [k, bin()]));
+  // The lamps' beams and halos at today's points; their lenses are the model's.
   const beams = bin();
   const halos = [];
   const halo = (colour, size, at, kind) => {
@@ -1739,9 +1844,9 @@ export function build(g, m, view) {
     sprite.visible = false;
     halos.push({ sprite, kind });
   };
+  const spare = Object.fromEntries(OUT_BINS.map((k) => [k, bin()]));
   for (const k of [-1, 1]) {
-    const { at, look } = fairingOf(ob, k * LIGHTS.canopy.x);
-    lampOf(ob, lensBins.landing, at, look, 0.055);
+    const { at, look } = fairingOf(spare, k * LIGHTS.canopy.x);
     beamOf(beams, add(at, look, 0.02), look, 7, 1.5);
     halo('#FFF4DC', 1.2, add(at, look, 0.05), 'landing');
   }
@@ -1749,46 +1854,30 @@ export function build(g, m, view) {
     const R = [Math.sin(a), 0, Math.cos(a)];
     const at = add(scale(R, Math.max(LIGHTS.fins.r, reachAt(LIGHTS.fins.y, a) + 0.34)), [0, LIGHTS.fins.y - 0.6, 0]);
     const look = unit(add(scale(R, 0.45), UP, -0.9));
-    lampOf(ob, lensBins.landing, at, look, 0.05);
     beamOf(beams, add(at, look, 0.02), look, 2.0, 0.9);
     halo('#FFF4DC', 1.0, add(at, look, 0.05), 'landing');
-    // The navigation lamp at the tip's leading corner: red to port, green to starboard, white aft.
     const colour = turnOf(a, PI) < 0.01 ? 'white' : Math.sin(a) < 0 ? 'red' : 'green';
     const tipAt = add(scale(R, FINS.tip.r - 0.02), [0, FINS.tip.y[1] + 0.01, 0]);
-    take(lensBins[colour], new THREE.SphereGeometry(0.055, 6, 4), along(tipAt));
     halo(`#${lens[colour].color.getHexString()}`, 0.9, add(tipAt, UP, 0.02), 'nav');
   }
-  take(lensBins.beacon, new THREE.SphereGeometry(0.05, 6, 4), along([0, NOSE.spike.lamp, 0]));
   halo('#FF3A2A', BEACON, [0, NOSE.spike.lamp, 0], 'beacon');
-
-  // The heaps made into meshes.
-  const plain = { crew: sk.crew, nose: sk.nose, thrust: sk.thrust, tank: sk.tank, fin: sk.fin, foil: sk.foil, inside: sk.inside, quad: sk.quad, bell: sk.bell, band: hm.band, frame: hm.dark, glass: sk.glass, metal: hm.metal, plate: hm.plate, white: hm.white, accent: hm.accent, copper: hm.copper, dark: hm.dark, soot: hm.soot };
-  for (const [name, into] of Object.entries(cb)) mesh(crew, into, plain[name], `hn-hull-crew-${name}`);
-  for (const [name, into] of Object.entries(ob)) mesh(g, into, plain[name], `hn-hull-${name}`);
-  mesh(back, lock, sk.inside, 'hn-hull-airlock-inside');
-  mesh(legs, low.chrome, hm.metal, 'hn-hull-legs-piston');
-  mesh(legs, low.pad, hm.pad, 'hn-hull-legs-pad');
-  for (const [name, into] of Object.entries(lensBins)) mesh(g, into, lens[name], `hn-hull-lamp-${name}`);
   const beam = mesh(g, beams, sk.beam, 'hn-hull-beams');
   beam.visible = false;
   beam.scale.setScalar(0);  // folded to a point while dark, so the hull's measure leaves it out
   beam.renderOrder = 2;
 
-  // The radiators, hinged on the tank section.
-  const knuckles = bin();
-  const radiators = radiatorPanels().map((panel) => radiatorOf(g, sk.radiator, knuckles, panel));
-  mesh(g, knuckles, hm.metal, 'hn-hull-radiator-hinges');
-
   // Left out of pictures taken from inside: the crew section's skin and all in it; the lit airlock
   // also from the cage's column and the gangway, where the room's own airlock shows.
   if (view) {
+    watched(node.crew, view, inCrew);
     watched(crew, view, inCrew);
     const gangway = ([x, y, z]) => x < -halfAt(y) + 0.1 && x > CAGE.x0 - 0.2 && Math.abs(z) < 1.2 && y > SILL - 0.6 && y < SILL + 2.6;
     watched(back, view, (eye) => inCrew(eye) || inColumn(eye) || gangway(eye));
   }
 
-  return { root: g, legs, radiators, lens, halos, beam, open: 0, last: null, pivot: EYE[1] };
+  return { root: g, legs, radiators, lens, halos, beam, open: 0, last: null, pivot: EYE[1], nodes: node };
 }
+const SKIN_OF = { crew: (sk) => sk.crew, nose: (sk) => sk.nose, tank: (sk) => sk.tank, thrust: (sk) => sk.thrust, fin: (sk) => sk.fin, foil: (sk) => sk.foil, radiator: (sk) => sk.radiator };
 
 // The legs taking the weight, the hull's small wobble in the air (about the pilot's height, so the
 // windows hold still round the eye), the radiators opening in orbit, and the lights: bright while

@@ -1,12 +1,11 @@
-// The Manta's hull, outside: one lofted skin with the hump blended in and the drooped spoon nose,
-// the intake slots in the leading edge with their lips and splitters, the nacelles running aft over
-// and under the four engines and closing round their exposed jet pipes, the beaver tail between the
-// inner pipes (the ramp's outer face), the canted fins on the tips with the lamps in their fairings,
-// the windows in the hump's flanks, the fittings on the spine, and the livery: a slate back with its
-// plates, panel lines and weathering, a pale belly, MT-18, the house mark and the stencils. And the
-// cockpit well and the hold as they are seen from outside, which manta.js hides while the owner is in
-// the rooms. The gear is gear.js's; the ladder, its slot, the walkway paint, the step and the canopy
-// are boarding.js's; the burn is flight.js's.
+// The Manta's hull, outside: the model Blender builds (hull.glb, written by the scripts in blender/
+// beside this file), read through hullglb.js and painted by name with today's drawn skins: a slate
+// back with its plates, panel lines and weathering, a pale belly, the beaver tail, the tread and the
+// jet pipes' tubes, laid on the model by their planform charts. Over it the livery that is not the
+// model's: MT-18 on the fins, the stencils, the lamps' glows. And the cockpit well and the hold as
+// they are seen from outside, which manta.js hides while the owner is in the rooms. The gear's door
+// faces and shut doors are gear.js's; the ladder, its slot, the walkway paint, the step's plate and
+// the canopy's ram are boarding.js's; the burn is flight.js's.
 //
 // Frames (refs/manta/board.md): 01-06, 10-17 (a blended flying wing: the hump, the planform, thin
 // pale panel and walkway lines on a dark back, small stencils), 07 and 08 (the Vulcan's four round
@@ -17,9 +16,12 @@
 //
 // Everything is in the hull's coordinates (plan.js).
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
-import { hinge } from '../stock.js';
-import { NOSE, TAIL, TIP, TIP_LE, TIP_TE, CANOPY, ENGINES, INTAKES, LAMPS, PORTS, RAMP, HOLD, COCKPIT, DECK, WELL, STEP_Y, SEAT_PAN, le, te, chord, yle, skinTop, skinBottom, canopyHalf, rampTurn } from './plan.js';
-import { PAL, COCKPIT as DESK, HOLD as CARGO, STENCIL, hullSurfaces, houseMark, hash, bin, quad, cube, block, rod, bar, mesh, unit } from './kit.js';
+import { read, hull } from '../hullglb.js';
+import { doorFace } from './gear.js';
+import { NOSE, TAIL, TIP, TIP_LE, TIP_TE, CANOPY, ENGINES, INTAKES, LAMPS, RAMP, HOLD, COCKPIT, DECK, WELL, STEP_Y, SEAT_PAN, le, te, chord, yle, skinTop, skinBottom, canopyHalf, rampTurn } from './plan.js';
+import { PAL, COCKPIT as DESK, HOLD as CARGO, STENCIL, houseMark, hash, bin, quad, cube, block, rod, bar, mesh, unit } from './kit.js';
+
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
 
 const TAU = Math.PI * 2;
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
@@ -39,11 +41,10 @@ const CUT = TAIL + 0.9;                             // the bays round the jet pi
 const FAIR = TAIL + 3.0;                            // and the nacelles start closing round the pipes here
 const BAY = [SEAM, 3.75];                           // the bays' inner and outer walls, |x|
 const PIPES = ENGINES.filter(({ at }) => at[0] > 0).map(({ at }) => at[0]);  // the engines' |x|
-const { at: [, AXIS, MOUTH], r: BORE, from: NACELLE } = ENGINES[0];
+const { at: [, AXIS], r: BORE, from: NACELLE } = ENGINES[0];
 const HUG = BORE + 0.1;                             // how close the nacelle's skin comes round a pipe at the cut
 const LIPS = INTAKES[0].x;                          // an intake's inner and outer lips, |x|
 const GAPE = INTAKES[0].tall / 2;                   // half its mouth's height
-const DUCT = 0.38;                                  // how far its duct is seen to run back
 const SPLIT = (LIPS[0] + LIPS[1]) / 2;              // the splitter between its two engines
 const FACE_Z = TAIL - 0.005;                        // the beaver tail: the ramp's outer face, shut
 const SILL = 3.0;                                   // the canopy's opening in the skin runs from here to its foot
@@ -115,164 +116,6 @@ function normalAt(x, z, under = false) {
 const onSkin = (x, z, lift = 0, under = false) => [x, surface(under)(x, z) + (under ? -lift : lift), z];
 
 ///////////////
-// The loft
-///////////////
-
-// The skin is lofted in two pieces for each face, joined along x = SEAM: the centre body, whose
-// columns follow the canopy's edge so its opening is cut true, with rows across it at fixed z behind
-// the nose; and the wing out to the tip, whose rows run from the leading edge to the trailing edge,
-// stopping at the cut where the bays are.
-const NOSE_ROWS = [0, 0.015, 0.05, 0.1, 0.16, 0.23, 0.31, 0.41, 0.54, 0.7, 0.85, 1];         // the nose: from its edge back to the windscreen's foot
-const CENTRE_ROWS = {
-  top: [6.2, 5.95, 5.7, 5.5, 5.25, 5.0, 4.6, 4.15, 3.7, 3.35, SILL, 2.6, 2.0, 1.2, 0.3, -0.8, -2.0, -3.2, -4.4, -5.4, -6.0, CUT, RAMP.hinge[2], TAIL],
-  bottom: [6.0, 5.0, 4.0, 3.0, 1.5, -0.5, -2.5, -4.5, CUT, RAMP.hinge[2], TAIL],
-};
-const CENTRE_COLUMNS = {                            // 0 to 1 across the canopy, 1 to 2 from its edge out to SEAM
-  top: [0, 0.18, 0.36, 0.54, 0.72, 0.88, 1, 1.4, 1.75, 2],
-  bottom: [0, 0.4, 0.75, 1, 1.75, 2],
-};
-const WING_ROWS = [0, 0.01, 0.04, 0.1, 0.22, 0.45, 0.72, 1, 1.33, 1.67, 2, 2.35, 2.7, 3, 3.5, 4];
-const AT_CUT = WING_ROWS.indexOf(3);
-const MOUTH_X = [...Array(7).keys()].map((i) => MID - HALF_MOUTH * Math.cos((Math.PI * i) / 6));      // the oval's columns, crowded at its ends
-const WING_COLUMNS = [SEAM, 1.3, 1.5, 1.8, 2.1, 2.45, LIPS[0] - 0.02, ...MOUTH_X, BAY[1], LIPS[1] + 0.02, 4.5, 5.2, 6.3, 7.8, 9.2, TIP]
-  .sort((a, b) => a - b)
-  .filter((x, i, all) => i === 0 || x - all[i - 1] > 1e-3);
-
-// A point of the centre body: u across, a row of the nose (v) or across it (z).
-function centre(u, row) {
-  const front = canopyHalf(CANOPY.fore);
-  if (row.v !== undefined) {
-    const x = u <= 1 ? u * front : mix(front, SEAM, u - 1);
-    return [x, le(x) - row.v * (le(x) - CANOPY.fore)];
-  }
-  const h = canopyHalf(clamp(row.z, CANOPY.hinge[2], CANOPY.fore));
-  return [u <= 1 ? u * h : mix(h, SEAM, u - 1), row.z];
-}
-// The z of a row of the wing at x: v 0 to 1 round the leading edge, 1 to 2 to where the nacelles
-// start closing, 2 to 3 to the cut, 3 to 4 on to the trailing edge (the bays stop at 3).
-function wingZ(x, v) {
-  const a = le(x);
-  const b = te(x);
-  const d = Math.min(2.4, 0.3 * (a - b));
-  const k = clamp((a - b - d - 0.4) / 4);
-  const m = b + (FAIR - TAIL) * k;
-  const n = b + (CUT - TAIL) * k;
-  if (v <= 1) return a - v * d;
-  if (v <= 2) return mix(a - d, m, v - 1);
-  if (v <= 3) return mix(m, n, v - 2);
-  return mix(n, b, v - 3);
-}
-const wingRows = (x) => (x < BAY[1] - 1e-9 ? AT_CUT + 1 : WING_ROWS.length);
-const along = ([x, z]) => (le(x) - z) / chord(x);
-
-// The triangles between two columns of [x, z] points, each run from the leading edge aft, stepping
-// down whichever is behind by `key`; columns of one grid step together, row by row.
-function strip(tris, a, b, key = (p, i) => i) {
-  let i = 0;
-  let j = 0;
-  while (i < a.length - 1 || j < b.length - 1) {
-    const down = j === b.length - 1 || (i < a.length - 1 && key(a[i + 1], i + 1) <= key(b[j + 1], j + 1));
-    if (down) {
-      tris.push([a[i], b[j], a[i + 1]]);
-      i += 1;
-    } else {
-      tris.push([a[i], b[j], b[j + 1]]);
-      j += 1;
-    }
-  }
-}
-
-// The column at SEAM, holding the rows of both pieces, down to `to`.
-function seam(rows, to) {
-  const zs = [...rows.map((row) => centre(2, row)[1]), ...WING_ROWS.slice(0, AT_CUT + 1).map((v) => wingZ(SEAM, v))].sort((a, b) => b - a);
-  return zs.filter((z, i) => (i === 0 || zs[i - 1] - z > 1e-3) && z >= to - 1e-6).map((z) => [SEAM, z]);
-}
-
-// The triangles of one face of the skin, port half, as [x, z] corners facing out of the hull's top
-// (or, for the belly, its bottom, once turned over).
-function faceOf(under) {
-  const tris = [];
-  const name = under ? 'bottom' : 'top';
-  const rows = [...NOSE_ROWS.map((v) => ({ v })), ...CENTRE_ROWS[name].map((z) => ({ z }))];
-  const cols = CENTRE_COLUMNS[name];
-  const fore = NOSE_ROWS.length - 1;
-  const aft = NOSE_ROWS.length + CENTRE_ROWS.top.indexOf(SILL);
-  const ramp = NOSE_ROWS.length + CENTRE_ROWS[name].indexOf(RAMP.hinge[2]);
-  const open = cols.indexOf(1);
-  for (let c = 0; c < cols.length - 2; c += 1) {
-    const a = rows.map((row) => centre(cols[c], row));
-    const b = rows.map((row) => centre(cols[c + 1], row));
-    for (let i = 0; i < rows.length - 1; i += 1) {
-      if (!under && c + 1 <= open && i >= fore && i + 1 <= aft) continue;                       // the canopy's opening
-      if (under && b[i][0] <= RAMP.half + 1e-6 && i >= ramp) continue;                           // the ramp's
-      tris.push([a[i], b[i], a[i + 1]], [a[i + 1], b[i], b[i + 1]]);
-    }
-  }
-  strip(tris, rows.map((row) => centre(cols[cols.length - 2], row)), seam(rows, TAIL), (p) => along(p));
-  const wing = WING_COLUMNS.map((x) => WING_ROWS.slice(0, wingRows(x)).map((v) => [x, wingZ(x, v)]));
-  strip(tris, seam(rows, CUT), wing[1], (p) => along(p));
-  for (let c = 1; c < wing.length - 1; c += 1) {
-    const n = Math.min(wing[c].length, wing[c + 1].length);
-    strip(tris, wing[c].slice(0, n), wing[c + 1].slice(0, n));
-  }
-  return tris;
-}
-
-// One face of the skin, both halves, as a mesh: each point once, its normal the mean of the faces
-// round it, its uv where it falls on the face's painted chart.
-function skinMesh(parent, under, material) {
-  const f = surface(under);
-  const position = [];
-  const index = [];
-  const seen = new Map();
-  const point = ([x, z]) => {
-    const zz = within(x, z);
-    const p = [x, f(x, zz), zz];
-    const key = p.map((v) => Math.round(v * 1e5)).join(',');
-    if (!seen.has(key)) {
-      seen.set(key, position.length / 3);
-      position.push(...p);
-    }
-    return seen.get(key);
-  };
-  for (const [a, b, c] of faceOf(under)) {
-    for (const side of [1, -1]) {
-      const [i, j, k] = [a, b, c].map(([x, z]) => point([side * x, z]));
-      if (i === j || j === k || i === k) continue;
-      if ((side < 0) !== under) index.push(i, k, j);
-      else index.push(i, j, k);
-    }
-  }
-  const count = position.length / 3;
-  const normal = new Float32Array(count * 3);
-  const P = (i) => position.slice(i * 3, i * 3 + 3);
-  for (let t = 0; t < index.length; t += 3) {
-    const [a, b, c] = [P(index[t]), P(index[t + 1]), P(index[t + 2])];
-    const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const g = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]];
-    for (let k = 0; k < 3; k += 1) for (let d = 0; d < 3; d += 1) normal[index[t + k] * 3 + d] += n[d];
-  }
-  const uv = new Float32Array(count * 2);
-  for (let i = 0; i < count; i += 1) {
-    normal.set(unit([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]]), i * 3);
-    const [x, , z] = P(i);
-    uv[i * 2] = under ? (x + TIP) / (2 * TIP) : (TIP - x) / (2 * TIP);
-    uv[i * 2 + 1] = (z - TAIL) / (NOSE - TAIL);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeBoundingSphere();
-  const made = new THREE.Mesh(geometry, material);
-  made.name = under ? 'belly' : 'back';
-  parent.add(made);
-  return made;
-}
-
-///////////////
 // Shapes
 ///////////////
 
@@ -290,29 +133,6 @@ function facet(into, corners, normals, uvs) {
     into.position.push(...corners[k]);
     into.normal.push(...normals[k]);
     into.uv.push(...(uvs ? uvs[k] : [0, 0]));
-  }
-}
-
-// A body of revolution about the line through [x, y] along z. `profile` is [r, z] points, traced
-// outside first and in last; each segment is a band of `sides` faces with its own slope, so its
-// edges stay crisp, its normal (-dz, dr) out of the side it is seen from.
-function lathe(into, x, y, profile, sides) {
-  let v = 0;
-  for (let k = 0; k < profile.length - 1; k += 1) {
-    const [r0, z0] = profile[k];
-    const [r1, z1] = profile[k + 1];
-    const len = Math.hypot(r1 - r0, z1 - z0) || 1;
-    const [nr, nz] = [-(z1 - z0) / len, (r1 - r0) / len];
-    const at = (r, z, t) => [x + r * Math.cos(t), y + r * Math.sin(t), z];
-    const nm = (t) => [nr * Math.cos(t), nr * Math.sin(t), nz];
-    for (let j = 0; j < sides; j += 1) {
-      const [a, b] = [j, j + 1].map((i) => (i / sides) * TAU);
-      const [ua, ub] = [j / sides, (j + 1) / sides];
-      if (r0 < 1e-6) facet(into, [at(0, z0, a), at(r1, z1, a), at(r1, z1, b)], [nm(a), nm(a), nm(b)], [[ua, v], [ua, v + len], [ub, v + len]]);
-      else if (r1 < 1e-6) facet(into, [at(r0, z0, a), at(0, z1, a), at(r0, z0, b)], [nm(a), nm(a), nm(b)], [[ua, v], [ua, v + len], [ub, v]]);
-      else facet(into, [at(r0, z0, a), at(r1, z1, a), at(r1, z1, b), at(r0, z0, b)], [nm(a), nm(a), nm(b), nm(b)], [[ua, v], [ua, v + len], [ub, v + len], [ub, v]]);
-    }
-    v += len;
   }
 }
 
@@ -345,24 +165,6 @@ function onto(into, x, z, w, h, up, cell, o = {}) {
       facet(into, q.map((e) => e.p), q.map((e) => e.n), q.map((e) => e.uv));
     }
   }
-}
-
-// A rounded oblong round [x, z] on the skin, `w` along the hull and `h` up the flank, as `k`
-// points; it gives back a function of its size and lift off the skin.
-function oblong(x, z, w, h, k = 12) {
-  const n = normalAt(x, z);
-  const c = onSkin(x, z);
-  const fore = unit([-n[2] * n[0], -n[2] * n[1], 1 - n[2] * n[2]]);
-  let up = [n[1] * fore[2] - n[2] * fore[1], n[2] * fore[0] - n[0] * fore[2], n[0] * fore[1] - n[1] * fore[0]];
-  if (up[1] < 0) up = up.map((v) => -v);
-  return (ww = w, hh = h, lift = 0) => [...Array(k).keys()].map((i) => {
-    const t = (i / k) * TAU;
-    const [cs, sn] = [Math.cos(t), Math.sin(t)];
-    const a = (Math.sign(cs) * Math.abs(cs) ** 0.5 * ww) / 2;
-    const b = (Math.sign(sn) * Math.abs(sn) ** 0.5 * hh) / 2;
-    const p = [0, 1, 2].map((d) => c[d] + fore[d] * a + up[d] * b);
-    return onSkin(p[0], p[2], lift);
-  });
 }
 
 ///////////////
@@ -762,7 +564,11 @@ function paintStencils(pen, w, h) {
   }
 }
 
-// The fine tubes of a jet pipe's bell, round it.
+// The fine tubes of a jet pipe's bell, round it, and the heat on them: up the canvas from the
+// mouth (TUBE_HEAT metres of it), a sooted lip, a bronze band and a blued one fading into the
+// pipe's own dark steel.
+const TUBE_HEAT = 1.1;                              // metres forward of the mouth the heat tint reaches
+
 function paintTubes(pen, w, h) {
   pen.fillStyle = '#2C3034';
   pen.fillRect(0, 0, w, h);
@@ -773,6 +579,117 @@ function paintTubes(pen, w, h) {
     pen.fillStyle = '#15181B';
     pen.fillRect(x, 0, 1, h);
   }
+  const heat = pen.createLinearGradient(0, h, 0, 0);                    // the mouth at the bottom
+  heat.addColorStop(0, 'rgba(24,18,14,0.85)');
+  heat.addColorStop(0.08, 'rgba(70,46,26,0.6)');
+  heat.addColorStop(0.22, 'rgba(150,104,52,0.42)');
+  heat.addColorStop(0.4, 'rgba(84,70,120,0.38)');
+  heat.addColorStop(0.58, 'rgba(60,84,124,0.26)');
+  heat.addColorStop(0.85, 'rgba(160,140,96,0.1)');
+  heat.addColorStop(1, 'rgba(0,0,0,0)');
+  pen.fillStyle = heat;
+  pen.fillRect(0, 0, w, h);
+}
+
+
+// A worked plating for the model's own 'hull' and 'plate' faces (the tail's cut walls, rims and
+// caps, the fairings), as the drawn back is worked: panels staggered row by row, each a little
+// lighter or darker than the next, hairline seams a shade darker than the paint with a rivet row
+// beside each, and faint streaks and stains. Tiles every PLATING metres through the model's uv.
+const PLATING = 2;                                  // metres of skin to one tile of the plating
+
+function paintPlating(hex, seed) {
+  return (pen, w, h) => {
+    const base = new THREE.Color(hex);
+    const tone = (k) => '#' + base.clone().multiplyScalar(k).getHexString();
+    pen.fillStyle = hex;
+    pen.fillRect(0, 0, w, h);
+    const rows = 4;
+    const tall = h / rows;
+    let n = seed;
+    const next = () => hash((n += 1));
+    for (let r = 0; r < rows; r += 1) {
+      const y = r * tall;
+      let x = 0;
+      const cuts = [0];
+      while (x < w) {
+        x = Math.min(w, x + w * (0.22 + next() * 0.2));
+        if (w - x < w * 0.12) x = w;
+        cuts.push(x);
+      }
+      for (let i = 0; i < cuts.length - 1; i += 1) {
+        pen.fillStyle = tone(0.9 + next() * 0.22);                    // tone from panel to panel
+        pen.fillRect(cuts[i], y, cuts[i + 1] - cuts[i], tall);
+      }
+      pen.fillStyle = tone(0.62);                                       // the seams, hairline
+      pen.fillRect(0, y, w, 1.5);
+      for (const c of cuts.slice(0, -1)) pen.fillRect(c, y, 1.5, tall);
+      pen.fillStyle = tone(0.55);                                       // a rivet row beside each seam
+      for (let u = 4; u < w; u += 9) pen.fillRect(u, y + 4, 1.6, 1.6);
+      for (const c of cuts.slice(0, -1)) for (let v = y + 8; v < y + tall - 4; v += 9) pen.fillRect(c + 4, v, 1.6, 1.6);
+    }
+    for (let i = 0; i < 26; i += 1) {                                   // streaks and stains
+      const [sx, sy, long, a] = [next() * w, next() * h, 30 + next() * 120, 0.05 + next() * 0.08];
+      const fade = pen.createLinearGradient(sx, sy, sx, sy + long);
+      fade.addColorStop(0, 'rgba(14,16,18,' + a.toFixed(3) + ')');
+      fade.addColorStop(1, 'rgba(14,16,18,0)');
+      pen.fillStyle = fade;
+      pen.fillRect(sx, sy, 3 + next() * 8, long);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const [sx, sy, r] = [next() * w, next() * h, 10 + next() * 30];
+      const blot = pen.createRadialGradient(sx, sy, 0, sx, sy, r);
+      blot.addColorStop(0, 'rgba(200,210,214,0.05)');
+      blot.addColorStop(1, 'rgba(200,210,214,0)');
+      pen.fillStyle = blot;
+      pen.fillRect(sx - r, sy - r, r * 2, r * 2);
+    }
+  };
+}
+
+// The plating as a lit material, tiled in metres; lit a little from within, as the bay's slate
+// is, so the hangar's dark does not leave the tail's walls black.
+function platingOf(hex, seed) {
+  const material = drawn(paintPlating(hex, seed), [512, 512], { rough: 0.62, metal: 0.18, glow: hex === '#3C444A' ? 0.5 : 0.14 });
+  material.map.wrapS = THREE.RepeatWrapping;
+  material.map.wrapT = THREE.RepeatWrapping;
+  material.map.repeat.set(1 / PLATING, 1 / PLATING);
+  return material;
+}
+
+// The face of each engine deep in its pipe, drawn: the spinner, a ring of twisted blades and a
+// faint ember round them, so the mouths read as engines and not as black discs.
+function paintFan(pen, w, h) {
+  const [cx, cy, r] = [w / 2, h / 2, w / 2];
+  pen.fillStyle = '#16191C';
+  pen.fillRect(0, 0, w, h);
+  const ember = pen.createRadialGradient(cx, cy, r * 0.8, cx, cy, r);
+  ember.addColorStop(0, 'rgba(255,120,50,0)');
+  ember.addColorStop(0.6, 'rgba(255,120,50,0.45)');
+  ember.addColorStop(1, 'rgba(255,120,50,0.1)');
+  pen.fillStyle = ember;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 28; i += 1) {
+    const a = (i / 28) * TAU;
+    pen.strokeStyle = i % 2 ? '#5D646A' : '#4A5157';
+    pen.lineWidth = r * 0.07;
+    pen.beginPath();
+    pen.moveTo(cx + Math.cos(a) * r * 0.3, cy + Math.sin(a) * r * 0.3);
+    pen.quadraticCurveTo(cx + Math.cos(a + 0.2) * r * 0.6, cy + Math.sin(a + 0.2) * r * 0.6, cx + Math.cos(a + 0.42) * r * 0.82, cy + Math.sin(a + 0.42) * r * 0.82);
+    pen.stroke();
+  }
+  pen.strokeStyle = '#2A2F33';
+  pen.lineWidth = r * 0.04;
+  pen.beginPath();
+  pen.arc(cx, cy, r * 0.84, 0, TAU);
+  pen.stroke();
+  const hub = pen.createRadialGradient(cx - r * 0.06, cy - r * 0.06, 0, cx, cy, r * 0.3);
+  hub.addColorStop(0, '#9AA1A6');
+  hub.addColorStop(1, '#3C4247');
+  pen.fillStyle = hub;
+  pen.beginPath();
+  pen.arc(cx, cy, r * 0.3, 0, TAU);
+  pen.fill();
 }
 
 // The ramp's outer face, the beaver tail: the belly's pale grey, two plates a shade darker, the
@@ -967,136 +884,69 @@ function drawn(draw, size, o = {}) {
 ///////////////
 
 export function build(g, m) {
-  const s = hullSurfaces();
   const paint = {
     back: drawn(paintBack, [2048, 1536]),
     belly: drawn(paintBelly, [1024, 768], { rough: 0.7, metal: 0.1, glow: 0.2 }),
     stencils: drawn(paintStencils, SHEET, { rough: 0.7, decal: true }),
-    tubes: drawn(paintTubes, [512, 16], { rough: 0.45, metal: 0.6 }),
+    tubes: drawn(paintTubes, [512, 256], { rough: 0.45, metal: 0.6 }),
     tail: drawn(paintTail, [512, 576], { rough: 0.8, metal: 0.05, glow: 0.38 }),
     tread: drawn(paintTread, [128, 256], { rough: 0.8, metal: 0.25 }),
   };
-  const slate = std(PAL.hull, { rough: 0.62, metal: 0.18, flat: false });
-  const plate = std(PAL.plate, { rough: 0.66, metal: 0.18 });
-  const shade = std('#3C444A', { rough: 0.8, metal: 0.15 });          // the bays' walls and the header over the ramp: a lit slate, not black
-  shade.emissive = new THREE.Color('#2A3238');       // the hangar's dark would leave the tail's walls black
-  plate.emissive = new THREE.Color('#222A30');
-  const hoop = std('#C3C8CA', { rough: 0.6, metal: 0.12 });          // pale stiffener hoops and lips, as frame 45's read
-  const seal = std('#5A6971', { rough: 0.5, metal: 0.25 });          // the window frames, a shade off the slate
+  const lamp = (color, bright = 1) => {
+    const material = basic(color, { fog: false });
+    material.color.multiplyScalar(bright);                              // past full where the page tone-maps it: a lit lens, not a red bead
+    return material;
+  };
+  const seam = (hex) => '#' + new THREE.Color(hex).multiplyScalar(0.6).getHexString();
 
-  // The skin, back and belly.
-  skinMesh(g, false, paint.back);
-  skinMesh(g, true, paint.belly);
+  // The hull as Blender models it (blender/ beside this file), each of its paints by name: the
+  // drawn back and belly, tail, tread and tubes of the code-built hull laid on its skin, the
+  // ship's own slate, plates and trim, and the kit's colours for the rest.
+  const made = hull(g, BYTES, {
+    back: paint.back,
+    belly: paint.belly,
+    tail: paint.tail,
+    tread: paint.tread,
+    pipe: paint.tubes,
+    door: doorFace(),
+    hull: platingOf(PAL.hull, 11),
+    plate: platingOf(PAL.plate, 37),
+    dark: m.dark,
+    accent: m.accent,
+    seam: { color: seam(PAL.hull), rough: 0.7 },
+    seam_under: { color: seam(PAL.under), rough: 0.75 },
+    bay: platingOf('#3C444A', 53),                                           // the tail's cut walls: a worked slate, lit a little from within
+    hoop: { color: '#C3C8CA', rough: 0.6, metal: 0.12 },
+    metal: { color: '#C8CDD0', kind: 'metal', rough: 0.5 },
+    chrome: { color: '#D6DADC', kind: 'metal', rough: 0.25 },
+    tyre: { color: '#18191A', kind: 'dark', rough: 0.9 },
+    bay_lining: { color: '#C9CDC8', rough: 0.75, metal: 0.1 },
+    red: { color: PAL.red, rough: 0.6, metal: 0.05 },
+    frame: { color: PAL.frame, rough: 0.55, metal: 0.3 },
+    frame_in: { color: PAL.frameIn, rough: 0.7, metal: 0.05 },
+    seal: { color: '#5A6971', rough: 0.5, metal: 0.25 },
+    chock: { color: '#E3B522', rough: 0.8, metal: 0 },
+    glass: std('#0C1317', { rough: 0.12, metal: 0.7 }),
+    canopy_glass: { kind: 'glass', clear: true, color: '#1B2B2D', opacity: 0.3, rough: 0.05, mirror: 0.6 },
+    lamp_port: lamp(LAMPS.port.color, 1.7),
+    lamp_starboard: lamp(LAMPS.starboard.color, 1.7),
+    lamp_white: lamp(LAMPS.tail.color),
+  });
+  charted(made, paint);
+  glazed(made);
+  litTips(made);
+  fans(g);
 
-  // Where the skin is cut: the tail's blunt edge either side of the ramp and along the wing's root
-  // where it is still deep; the walls and bulkheads of the bays round the jet pipes; the sill under
-  // the ramp's hinge and the sides of the recess under it; the header the shut ramp tucks under.
-  const walls = bin();
-  const bays = bin();
-  const outboard = WING_COLUMNS.filter((x) => x >= BAY[1]);
-  const inboard = WING_COLUMNS.filter((x) => x <= BAY[1]);
-  for (const side of [-1, 1]) {
-    const edge = (x, z) => [onSkin(side * x, z, 0, true), onSkin(side * x, z)];
-    const close = (into, x0, z0, x1, z1, facing) => {
-      const [a0, a1] = edge(x0, z0);
-      const [b0, b1] = edge(x1, z1);
-      if (a1[1] - a0[1] > 2e-3 || b1[1] - b0[1] > 2e-3) quad(into, [a0, b0, b1, a1], facing);
-    };
-    close(walls, RAMP.half, TAIL, SEAM, TAIL, [0, 0, -1]);
-    for (let i = 0; i < outboard.length - 1; i += 1) close(walls, outboard[i], te(outboard[i]), outboard[i + 1], te(outboard[i + 1]), [side * 0.3, 0, -1]);
-    for (const [x, zs, facing] of [[SEAM, [CUT, RAMP.hinge[2], TAIL], side], [BAY[1], [3, 3.5, 4].map((v) => wingZ(BAY[1], v)), -side]]) {
-      for (let i = 0; i < zs.length - 1; i += 1) close(walls, x, zs[i], x, zs[i + 1], [facing, 0, 0]);
-    }
-    for (let i = 0; i < inboard.length - 1; i += 1) close(bays, inboard[i], CUT, inboard[i + 1], CUT, [0, 0, -1]);
-    const low = bottomY(side * RAMP.half, RAMP.hinge[2]);
-    const x = side * RAMP.half;
-    quad(bays, [[x, low, RAMP.hinge[2]], [x, low, FACE_Z], [x, RAMP.hinge[1], FACE_Z], [x, RAMP.hinge[1], RAMP.hinge[2]]], [-side, 0, 0]);
-  }
-  {
-    const [z, low, high] = [RAMP.hinge[2], bottomY(0, RAMP.hinge[2]), RAMP.hinge[1]];
-    quad(bays, [[-RAMP.half, low, z], [RAMP.half, low, z], [RAMP.half, high, z], [-RAMP.half, high, z]], [0, 0, -1]);
-    const [w, y0, y1, zz] = [RAMP.half + 0.02, HOLD.roof, topY(0, TAIL) - 0.004, FACE_Z + 0.025];
-    quad(bays, [[-w, y0, zz], [w, y0, zz], [w, y1, zz], [-w, y1, zz]], [0, 0, -1]);
-  }
-  mesh(g, walls, plate, 'tail');
-
-  // The four jet pipes: dark bells of fine tubes out of collars in the bays' bulkheads, each ringed
-  // by three pale hoops, a lip at the mouth and the turbine's face deep inside.
-  const bells = bin();
-  const hoops = bin();
-  const lipTube = hoops;
-  const flare = (z) => mix(BORE - 0.035, BORE, clamp((z - (CUT - 0.1)) / (MOUTH + 0.03 - (CUT - 0.1))));
-  for (const { at: [x, y] } of ENGINES) {
-    lathe(bells, x, y, [
-      [HUG - 0.04, CUT + 0.1],                      // the collar, run into the bulkhead
-      [HUG - 0.04, CUT - 0.08],
-      [BORE - 0.035, CUT - 0.1],                    // the bell, flaring to its mouth
-      [BORE, MOUTH + 0.03],
-      [BORE + 0.012, MOUTH],                        // the lip
-      [BORE - 0.03, MOUTH],
-      [BORE - 0.08, CUT - 0.2],                     // the inside, narrowing in
-      [0, CUT - 0.2],                               // the turbine's face
-    ], 12);
-    for (const z of [CUT - 0.32, CUT - 0.58, CUT - 0.84]) {
-      const r = flare(z);
-      lathe(hoops, x, y, [[r - 0.002, z + 0.035], [r + 0.024, z], [r - 0.002, z - 0.035]], 12);
-    }
-  }
-  mesh(g, bells, paint.tubes, 'jet pipes');
-
-  // The intakes: a faired slot cut into each leading edge, an oval 0.5 m tall at its middle and closing
-  // at its ends (the skin above and below is held open by gape()), its lips a round pale tube about
-  // 0.12 m thick, its throat dark and running back, and a splitter between its two engines.
-  const throat = bin();
-  const cheeks = bin();
-  const square = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  for (const side of [-1, 1]) {
-    const ring = (back, k, scale = 1) => MOUTH_X.map((x) => [side * x, yle(x) + k * gape(x) * scale, le(x) - back]);
-    const [top, low, inTop, inLow] = [ring(0.03, 1), ring(0.03, -1), ring(DUCT, 1, 0.8), ring(DUCT, -1, 0.8)];
-    for (let i = 0; i < MOUTH_X.length - 1; i += 1) {
-      quad(throat, [top[i], top[i + 1], inTop[i + 1], inTop[i]], [0, -1, 0]);
-      quad(throat, [low[i], low[i + 1], inLow[i + 1], inLow[i]], [0, 1, 0]);
-      quad(throat, [inLow[i], inLow[i + 1], inTop[i + 1], inTop[i]], [0, 0, 1]);
-      rod(lipTube, top[i], top[i + 1], 0.058, 5);
-      rod(lipTube, low[i], low[i + 1], 0.058, 5);
-    }
-    block(cheeks, [side * SPLIT, yle(SPLIT), le(SPLIT) - DUCT / 2 - 0.03], square, [0.012, GAPE - 0.04, DUCT / 2 + 0.03]);
-    block(lipTube, [side * SPLIT, yle(SPLIT), le(SPLIT) - 0.04], square, [0.018, GAPE - 0.05, 0.014]);          // the splitter's pale leading edge
-  }
-  mesh(g, throat, std('#14191D', { rough: 0.9, metal: 0.1 }), 'intakes');
-
-  // The fins: canted in over the tips, each standing on the fairing along its tip, mint along its
-  // leading edge. In each fairing the lamp, behind a clear lens in a chrome bezel.
-  const fins = cheeks;                              // the slate pieces go in one mesh: cheeks, fins and fairings
+  // MT-18 on both faces of each fin (frames 07, 10), read from either side, and the lamps' glows:
+  // the tip lamps in their fairings, the red beacons on the spine.
   const letters = bin();
-  const mint = bin();
-  const fairings = cheeks;
-  const bezels = bin();
   const glows = [];                                 // the lamps' glows, one draw call in all
-  const domes = bin();
   const FIN = { root: [TIP_LE - 0.25, TIP_TE + 0.1], tip: [TIP_LE - 1.05, TIP_TE + 0.2], tall: 1.0, cant: 0.26, thick: [0.09, 0.04] };
-  const SECTION = [[0, 0], [0.08, 0.62], [0.3, 1], [0.7, 0.72], [1, 0], [0.7, -0.72], [0.3, -1], [0.08, -0.62]];
-  for (const [side, lamp] of [[1, LAMPS.port], [-1, LAMPS.starboard]]) {
+  for (const [side, light] of [[1, LAMPS.port], [-1, LAMPS.starboard]]) {
     const fy = (topY(side * (TIP - EDGE), -2.1) + bottomY(side * (TIP - EDGE), -2.1)) / 2;
     const fx = side * (TIP - 0.02);
-    lathe(fairings, fx, fy, [[0, TIP_LE + 0.06], [0.05, TIP_LE + 0.01], [0.082, TIP_LE - 0.12], [0.085, TIP_LE - 0.4], [0.085, TIP_TE + 0.3], [0.05, TIP_TE + 0.03], [0, TIP_TE - 0.04]], 8);
     const upward = [-side * Math.sin(FIN.cant), Math.cos(FIN.cant), 0];
     const across = [Math.cos(FIN.cant), side * Math.sin(FIN.cant), 0];
-    const ring = (k) => {
-      const [z0, z1] = k ? FIN.tip : FIN.root;
-      const base = [fx + upward[0] * FIN.tall * k, fy + 0.07 + upward[1] * FIN.tall * k];
-      const half = FIN.thick[k] / 2;
-      return SECTION.map(([f, t]) => [base[0] + across[0] * t * half, base[1] + across[1] * t * half, mix(z0, z1, f)]);
-    };
-    const [r0, r1] = [ring(0), ring(1)];
-    const middle = [fx, fy + 0.07, (FIN.root[0] + FIN.root[1]) / 2];
-    for (let i = 0; i < SECTION.length; i += 1) {
-      const j = (i + 1) % SECTION.length;
-      const out = [0, 1, 2].map((d) => (r0[i][d] + r0[j][d]) / 2 - middle[d]);
-      quad(i === 0 || j === 0 ? mint : fins, [r0[i], r0[j], r1[j], r1[i]], out);
-    }
-    for (let i = 1; i < SECTION.length - 1; i += 1) facet(fins, [r1[0], r1[i], r1[i + 1]], [upward, upward, upward]);
-    // MT-18 on both faces of the fin (frames 07, 10), read from either side.
     for (const face of [1, -1]) {
       const at = (k, z) => {
         const half = mix(FIN.thick[0], FIN.thick[1], k) / 2 + 0.004;
@@ -1108,18 +958,8 @@ export function build(g, m) {
       const u = (z) => (readsAft ? (za - z) / (za - zb) : (z - zb) / (za - zb));
       quad(letters, [at(k0, za), at(k0, zb), at(k1, zb), at(k1, za)], out, [[u(za), 0], [u(zb), 0], [u(zb), 1], [u(za), 1]]);
     }
-    // The lamp: a D lens on the fairing's outer face, in its bezel, and its glow.
-    const lens = [side * (TIP + 0.055), lamp.at[1] - 0.01, lamp.at[2]];
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 3), basic(lamp.color, { fog: false }));
-    shell.scale.set(0.03, 0.045, 0.12);
-    shell.position.set(...lens);
-    shell.name = side > 0 ? 'port lamp' : 'starboard lamp';
-    g.add(shell);
-    block(bezels, [side * (TIP + 0.062), lens[1], lens[2]], square, [0.008, 0.058, 0.14]);
-    glows.push([lamp.color, side * (TIP + 0.07), lens[1], lens[2], 0.75]);
+    glows.push([light.color, side * (TIP + 0.07), light.at[1] - 0.01, light.at[2], 1]);
   }
-  mesh(g, cheeks, slate, 'slate parts');
-  mesh(g, mint, m.accent, 'fin edges');
   const finMark = new THREE.MeshStandardMaterial({ map: canvasTex(512, 160, (pen, w, hh) => {
     pen.clearRect(0, 0, w, hh);
     pen.fillStyle = PAL.stencil;
@@ -1129,51 +969,8 @@ export function build(g, m) {
     pen.fillText('MT-18', w / 2, hh / 2 + 4);
   }), transparent: true, alphaTest: 0.4, roughness: 0.7, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   mesh(g, letters, finMark, 'fin lettering');
-
-  // On the spine: the two red beacons on their bases, and a blade antenna aft of the hump.
-  const blade = bays;
-  for (const [x, y, z] of LAMPS.beacons) {
-    block(bezels, [x, y + 0.012, z], square, [0.07, 0.014, 0.07]);
-    const dome = new THREE.SphereGeometry(0.05, 6, 2, 0, TAU, 0, Math.PI / 2).toNonIndexed();
-    for (let i = 0; i < dome.attributes.position.count; i += 1) {
-      domes.position.push(x + dome.attributes.position.getX(i), y + 0.025 + 1.3 * dome.attributes.position.getY(i), z + dome.attributes.position.getZ(i));
-      domes.normal.push(dome.attributes.normal.getX(i), dome.attributes.normal.getY(i), dome.attributes.normal.getZ(i));
-      domes.uv.push(0, 0);
-    }
-    glows.push(['#FF3B2F', x, y + 0.08, z, 0.55]);
-  }
-  mesh(g, domes, basic('#FF3B2F', { fog: false }), 'beacons');
+  for (const [x, y, z] of LAMPS.beacons) glows.push(['#FF3B2F', x, y + 0.08, z, 0.55]);
   glowPoints(g, glows);
-  {
-    const y0 = topY(0, -2.65);
-    const vane = [[0, y0 - 0.01, -2.4], [0, y0 - 0.01, -2.95], [0, y0 + 0.24, -3.07], [0, y0 + 0.24, -2.89]];
-    for (const k of [1, -1]) quad(blade, vane, [k, 0, 0]);
-  }
-
-  // The windows in the hump's flanks: a frame standing on the skin round each, its reveal going in
-  // to the pane (the pane is the well's, so it is put away with it).
-  const frames = bin();
-  const panes = [];
-  for (const [x, , z] of [PORTS.bunk, ...PORTS.cockpit]) {
-    const bunk = z < 2;
-    const shape = oblong(x, z, bunk ? 0.5 : 0.4, 0.2);
-    const outer = shape(bunk ? 0.6 : 0.5, 0.3, 0.018);
-    const inner = shape(undefined, undefined, 0.018);
-    const deep = shape(undefined, undefined, 0.004);
-    const n = normalAt(x, z);
-    const c = onSkin(x, z, 0.018);
-    for (let i = 0; i < outer.length; i += 1) {
-      const j = (i + 1) % outer.length;
-      quad(frames, [outer[i], outer[j], inner[j], inner[i]], n);
-      const mid = [0, 1, 2].map((d) => (inner[i][d] + inner[j][d]) / 2);
-      quad(frames, [inner[i], inner[j], deep[j], deep[i]], [0, 1, 2].map((d) => c[d] - mid[d]));
-    }
-    panes.push({ x, z, deep });
-  }
-  mesh(g, bays, shade, 'bays');
-  mesh(g, hoops, hoop, 'hoops');
-  mesh(g, frames, seal, 'window frames');
-  mesh(g, bezels, s.chrome, 'bezels');
 
   // The stencils and fittings laid on the skin: RESCUE under each canopy rail, NO STEP on the
   // nacelles and the outer wings, DANGER behind each intake, the fuel hatch on the port root, the
@@ -1192,61 +989,100 @@ export function build(g, m) {
   onto(marks, 0, 4.55, 0.4, 0.2, fore, cellUV('jack'), { under: true });
   mesh(g, marks, paint.stencils, 'stencils');
 
-  // The ramp: a hinge group at its hinge line, its leaf built along +y from the hinge with its outer
-  // face toward -z. Shut, the leaf is a wedge whose outer face stands upright in the tail between the
-  // inner pipes, the beaver tail, with the white tail lamp on it; down, its tread plate is the way up.
-  const ramp = hinge(g, ...RAMP.hinge);
-  {
-    const [sn, cs] = [Math.sin(RAMP.shut), Math.cos(RAMP.shut)];
-    const local = ([x, y, z]) => {
-      const [dy, dz] = [y - RAMP.hinge[1], z - RAMP.hinge[2]];
-      return [x, dy * cs + dz * sn, -dy * sn + dz * cs];
-    };
-    const outer = (y) => (FACE_Z - RAMP.hinge[2] - y * sn) / cs;
-    const half = RAMP.half - 0.01;
-    const L = RAMP.long;
-    const toe = (FACE_Z - RAMP.hinge[2] + 0.02 * cs) / sn;          // where the wedge thins to its toe plate
-    const out = [0, -sn, -cs];                                      // the outer face's normal
-    const along = [0, cs, -sn];                                     // and up it
-    const inner = bin();
-    const face = bin();
-    const rim = face;                                // its edges and hinge rods share the face's paint
-    quad(inner, [[-half, 0, 0], [half, 0, 0], [half, L, 0], [-half, L, 0]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    quad(face, [[-half, 0, outer(0)], [half, 0, outer(0)], [half, toe, -0.02], [-half, toe, -0.02]], out, [[1, 0], [0, 0], [0, toe / L], [1, toe / L]]);
-    quad(face, [[-half, toe, -0.02], [half, toe, -0.02], [half, L, -0.02], [-half, L, -0.02]], [0, 0, -1], [[1, toe / L], [0, toe / L], [0, 1], [1, 1]]);
-    quad(rim, [[-half, 0, 0], [half, 0, 0], [half, 0, outer(0)], [-half, 0, outer(0)]], [0, -1, 0]);
-    quad(rim, [[-half, L, 0], [half, L, 0], [half, L, -0.02], [-half, L, -0.02]], [0, 1, 0]);
-    for (const x of [-half, half]) {
-      quad(rim, [[x, 0, 0], [x, 0, outer(0)], [x, toe, -0.02], [x, toe, 0]], [Math.sign(x), 0, 0]);
-      quad(rim, [[x, toe, 0], [x, toe, -0.02], [x, L, -0.02], [x, L, 0]], [Math.sign(x), 0, 0]);
-    }
-    for (const x of [-0.75, 0, 0.75]) rod(rim, [x - 0.14, 0, -0.04], [x + 0.14, 0, -0.04], 0.055, 8);
-    mesh(ramp, inner, paint.tread, 'ramp');
-    mesh(ramp, face, paint.tail, 'beaver tail');
-    const lamp = local([0, LAMPS.tail.at[1], FACE_Z]);
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 4), basic(LAMPS.tail.color, { fog: false }));
-    lens.position.set(...lamp);
-    lens.scale.set(1.4, 0.8, 0.6);
-    ramp.add(lens);
-    const ring = bin();
-    block(ring, lamp, [[1, 0, 0], along, out], [0.09, 0.055, 0.008]);
-    mesh(ramp, ring, s.chrome);
-    glow(ramp, LAMPS.tail.color, 0.6, ...local([0, LAMPS.tail.at[1], LAMPS.tail.at[2] - 0.03]), 0.8);
-  }
-  ramp.rotation.x = rampTurn(0);
+  // The ramp is the model's, shut; the tail lamp's glow hangs on it, just aft of the lamp.
+  const ramp = made.nodes.ramp;
+  glow(ramp, LAMPS.tail.color, 0.6, 0, LAMPS.tail.at[1] - RAMP.hinge[1], LAMPS.tail.at[2] - 0.03 - RAMP.hinge[2], 0.8);
 
   // What is seen from outside of the cockpit well and the hold, put away while the owner is in the
   // rooms (manta.js): the well under the canopy, its seat, panel and consoles; the hold's ribbed
-  // inside through the ramp's opening; the window panes.
+  // inside through the ramp's opening.
   const well = new THREE.Group();
   well.name = 'well';
   g.add(well);
-  buildWell(well, panes);
-  return { ramp, well };
+  buildWell(well);
+  return { ramp, well, made };
+}
+
+// The model's uvs are in metres; the drawn paints want their own charts. The back and belly by
+// where each point falls on the planform, as the code-built skin had them; the beaver tail and the
+// ramp's tread across the leaf and up it from the hinge; the jet pipes' tubes round each pipe.
+function charted(made, paint) {
+  made.root.updateMatrixWorld(true);
+  const into = new THREE.Matrix4().copy(made.root.matrixWorld).invert();
+  const p = new THREE.Vector3();
+  const each = (material, fn) => made.root.traverse((child) => {
+    if (!child.isMesh || child.material !== material) return;
+    const position = child.geometry.attributes.position;
+    const uv = child.geometry.attributes.uv;
+    const local = new THREE.Matrix4().multiplyMatrices(into, child.matrixWorld);
+    const box = new THREE.Box3().setFromBufferAttribute(position);
+    for (let i = 0; i < position.count; i += 1) {
+      p.fromBufferAttribute(position, i);
+      uv.setXY(i, ...fn(p.clone().applyMatrix4(local), p, box));
+    }
+    uv.needsUpdate = true;
+  });
+  const v = (z) => (z - TAIL) / (NOSE - TAIL);
+  each(paint.back, (w) => [(TIP - w.x) / (2 * TIP), v(w.z)]);
+  each(paint.belly, (w) => [(w.x + TIP) / (2 * TIP), v(w.z)]);
+  const up = (q) => Math.max(0, q.y) / Math.cos(RAMP.shut) / RAMP.long;  // along the leaf from its hinge
+  each(paint.tail, (w, q, box) => [(box.max.x - q.x) / (box.max.x - box.min.x), up(q)]);
+  each(paint.tread, (w, q, box) => [(q.x - box.min.x) / (box.max.x - box.min.x), up(q)]);
+  each(paint.tubes, (w, q) => {
+    const [x, y] = ENGINES.map(({ at }) => at).reduce((best, at) => (Math.hypot(at[0] - w.x, at[1] - w.y) < Math.hypot(best[0] - w.x, best[1] - w.y) ? at : best));
+    return [Math.atan2(w.y - y, w.x - x) / TAU + 0.5, Math.min(1, Math.max(0, (w.z - (TAIL - 0.12)) / TUBE_HEAT))];
+  });
+}
+
+// The canopy's glass drawn on its outer face only: the model's sheet has two, and two tinted
+// layers read milky where one reads dark and clear.
+function glazed(made) {
+  made.nodes.canopy.traverse((child) => {
+    if (child.isMesh && child.material.userData.kind === 'glass') child.material.side = THREE.FrontSide;
+  });
+}
+
+// The wing-tip lamps' lenses half as big again as the model has them, so the lit lens reads
+// from the side as the code-built tip lamp's did; the spine's beacons are left as they are.
+function litTips(made) {
+  made.root.traverse((child) => {
+    if (!child.isMesh || child.material.userData.kind !== 'lamp') return;
+    const tips = [];
+    const position = child.geometry.attributes.position;
+    for (let i = 0; i < position.count; i += 1) if (Math.abs(position.getX(i)) > TIP - 1) tips.push(i);
+    if (!tips.length) return;
+    child.geometry = child.geometry.clone();                            // the model's geometry is shared between copies
+    const moved = child.geometry.attributes.position;
+    for (const side of [-1, 1]) {
+      const mine = tips.filter((i) => Math.sign(moved.getX(i)) === side);
+      if (!mine.length) continue;
+      const c = mine.reduce((sum, i) => sum.add(new THREE.Vector3().fromBufferAttribute(moved, i)), new THREE.Vector3()).divideScalar(mine.length);
+      for (const i of mine) moved.setXYZ(i, c.x + (moved.getX(i) - c.x) * 1.5, c.y + (moved.getY(i) - c.y) * 1.5, c.z + (moved.getZ(i) - c.z) * 1.5);
+    }
+    moved.needsUpdate = true;
+    child.geometry.computeBoundingSphere();
+  });
+}
+
+// Each engine's face deep in its pipe (FAN_DEPTH behind the mouth, where the liner is FAN_R
+// round), drawn as it is, facing aft.
+const FAN_DEPTH = 0.76;                             // metres in from the mouth
+const FAN_R = 0.31;                                 // the face's radius, just inside the liner's
+
+function fans(g) {
+  const face = new THREE.MeshBasicMaterial({ map: canvasTex(256, 256, paintFan) });
+  const disc = new THREE.CircleGeometry(FAN_R, 32);
+  for (const { at } of ENGINES) {
+    const fan = new THREE.Mesh(disc, face);
+    fan.name = 'engine face';
+    fan.position.set(at[0], at[1], at[2] + FAN_DEPTH);
+    fan.rotation.y = Math.PI;
+    g.add(fan);
+  }
 }
 
 // The cockpit well and the hold, as seen from outside.
-function buildWell(well, panes) {
+function buildWell(well) {
   const lining = std('#3B4A47', { rough: 0.8, metal: 0.1 });
   const [wx0, wx1] = COCKPIT.well.x;
   const [, wz1] = COCKPIT.well.z;
@@ -1325,18 +1161,9 @@ function buildWell(well, panes) {
   const far = bin();
   quad(far, [[hx, DECK, hz1 - 0.01], [-hx, DECK, hz1 - 0.01], [-hx, HOLD.roof, hz1 - 0.01], [hx, HOLD.roof, hz1 - 0.01]], [0, 0, -1]);
   mesh(well, far, drawn(paintBulkhead, [256, 224], { lit: false }));
-
-  // The window panes from outside: dark glass in each frame.
-  const glass = bin();
-  for (const { x, z, deep } of panes) {
-    const c = onSkin(x, z, 0.004);
-    const n = normalAt(x, z);
-    for (let i = 0; i < deep.length; i += 1) facet(glass, [c, deep[i], deep[(i + 1) % deep.length]], [n, n, n]);
-  }
-  mesh(well, glass, std('#0C1317', { rough: 0.12, metal: 0.7 }));
 }
 
 // The ramp to `k`, 0 shut to 1 down.
 export function rampTo(parts, k) {
-  if (parts?.ramp) parts.ramp.rotation.x = rampTurn(k);
+  if (parts?.ramp) parts.ramp.rotation.x = rampTurn(k) - RAMP.shut;  // the model's ramp is shut with no turn
 }

@@ -681,7 +681,7 @@ export function outside(g, m) {
   };
 
   // The billet as it lies on the rest once the jaws let it go: where the rest pose puts it.
-  const parts = { yaw, shoulder, elbow, wrist, jaws, billet, rams, laid: null, state: null };
+  const parts = { yaw, shoulder, elbow, wrist, jaws, billet, rams, laid: null, state: null, mats: k };
   apply(parts, STOW, true);
   g.updateMatrixWorld(true);
   const laid = new THREE.Group();

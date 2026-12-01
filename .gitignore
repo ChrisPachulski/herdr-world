@@ -18,3 +18,7 @@ VERIFICATION.md
 
 # Each machine's own fleet: copy fleet.example.json to fleet.json and name your machines.
 fleet.json
+
+# Python caches the Blender builds leave behind.
+__pycache__/
+*.pyc

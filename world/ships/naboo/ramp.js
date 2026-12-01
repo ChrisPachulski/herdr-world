@@ -368,7 +368,7 @@ export function doors(ajar, parts) {
     parts.ramp.rotation.x = rampTurn(ajar);
     parts.ramp.visible = ajar > 0.015;
   }
-  if (parts.closed) parts.closed.visible = ajar <= 0.015;
+  if (parts.closed) parts.closed.traverse((child) => { child.visible = ajar <= 0.015; });   // its meshes too: the check looks for any visible mesh
   if (parts.strip) parts.strip.visible = ajar > 0.02;
   const set = fittings.get(parts);
   if (set) fit(set, ajar);

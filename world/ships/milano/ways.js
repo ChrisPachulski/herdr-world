@@ -241,14 +241,18 @@ function shaftLining(parent, M, exterior) {
   mesh(parent, P.alloy, M.alloy);
 }
 
-export function outer(g) {
+// `hatch` is the hull model's belly door on its hinge (hull.glb's node 'hatch'); without one the door is built here.
+export function outer(g, m, hatch = null) {
   const M = palette();
-  const door = group(g, 'milano-belly-hinge', [HX, BELLY, LADDER.head]);
-  make(door, new THREE.CylinderGeometry(HATCH.r + 0.016, HATCH.r + 0.016, 0.062, 16),
-    [M.alloy, M.inner, M.skin], [0, -0.032, HATCH.r], 'milano-belly-door');
-  const ribs = bin();
-  for (const x of [-0.29, 0, 0.29]) rod(ribs, [x, -0.071, 0.21], [x, -0.071, 0.89], 0.034);
-  mesh(door, ribs, M.bracket);
+  const door = hatch ?? group(g, 'milano-belly-hinge', [HX, BELLY, LADDER.head]);
+  if (hatch) hatch.name = 'milano-belly-hinge';
+  else {
+    make(door, new THREE.CylinderGeometry(HATCH.r + 0.016, HATCH.r + 0.016, 0.062, 16),
+      [M.alloy, M.inner, M.skin], [0, -0.032, HATCH.r], 'milano-belly-door');
+    const ribs = bin();
+    for (const x of [-0.29, 0, 0.29]) rod(ribs, [x, -0.071, 0.21], [x, -0.071, 0.89], 0.034);
+    mesh(door, ribs, M.bracket);
+  }
 
   const steps = group(g, 'milano-belly-ladder');
   boardingLadder(steps, M, true);

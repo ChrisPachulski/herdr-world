@@ -25,12 +25,13 @@ const DECK_ZONES = new Set(['flight', 'mid', 'bay']);
 // The hull, its engine and the outside of its lift, into `g`.
 export function build(g, m) {
   const view = viewOf(g);
-  const made = hull.build(g, m, view) ?? {};
+  const made = hull.build(g, m, view, engine.paints(m)) ?? {};
   const before = g.children.length;
   const end = engine.build(g, m, view) ?? {};
   const unseen = g.children.slice(before);
   const way = lift.outside(g, m, view) ?? {};
-  unseen.push(...['hn-hull-thrust', 'hn-hull-tank'].map((name) => g.getObjectByName(name)), made.legs, ...(made.radiators ?? []).map((r) => r.pivot));
+  const nodes = made.nodes ?? {};
+  unseen.push(nodes.lower, nodes.engine, end.ground, made.legs, ...(made.radiators ?? []).map((r) => r.pivot));
   const decks = { parts: unseen.filter(Boolean), kept: null };
   const windowsOnly = [way.cage?.carrier, way.door?.hinge, ...(way.falls ?? []).map((fall) => fall.made), ...(way.gangStays ?? [])];
   for (const part of windowsOnly) if (part) watched(part, view, fromDecks);

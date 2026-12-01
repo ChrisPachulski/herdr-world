@@ -45,8 +45,8 @@ export default {
   paint: PAINT,
   // The hull, and the transporter pad on the deck beside it, which stays on the berth.
   build(g, m) {
-    const parts = hull(g, m) ?? {};
-    return { ...parts, ...transporter.pad(g, m) };
+    const { deck, deckGround, ...parts } = hull(g, m) ?? {};
+    return { ...parts, ...transporter.pad(g, m, deck) };
   },
   seat: { eye: HELM.eye, look: HELM.look, light: { color: '#DFF8FF', intensity: 1.0 } },
   cockpit: transporter.cockpit,
