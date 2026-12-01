@@ -44,8 +44,8 @@ DEG = math.degrees
 # Each tier: top edge radius, foot radius, the y its riser starts at, its tread's height, how many
 # riser units and tread plates round, and how many lathe segments round its body.
 TIERS = [
-    dict(R=10.6, Rb=10.75, yb=0.0, H=0.3, n=24, p=16, seg=72),
-    dict(R=8.2, Rb=8.28, yb=0.3, H=0.6, n=18, p=12, seg=56),
+    dict(R=10.6, Rb=10.75, yb=0.0, H=0.3, n=24, p=16, seg=64),
+    dict(R=8.2, Rb=8.28, yb=0.3, H=0.6, n=18, p=12, seg=48),
     dict(R=5.6, Rb=5.68, yb=0.6, H=0.9, n=12, p=8, seg=40),
 ]
 SINK = 0.04                                                 # how far each tier sinks into what it stands on
@@ -70,6 +70,11 @@ def ring(profile, seg):
 def col_r(y):
     """The page's column surface: its radius at height y."""
     return COL_R0 + (COL_R1 - COL_R0) * (y - 0.9) / (M.EMIT - 0.9)
+
+
+def facets(span, r, tol=0.012):
+    """How many flat facets an arc of the given angle at radius r needs so none sags tol inside it."""
+    return max(1, math.ceil(span / (2 * math.acos(1 - tol / r))))
 
 
 def placed(bm, r, a, y=0.0):
@@ -102,7 +107,7 @@ def tier(stand, t, top, inner):
         split = a0 + w * 0.74
         hatch = n >= 18 and i % 6 == 0
         grille = n >= 18 and i % 6 == 3
-        nu = 1
+        nu = facets(split - a0, R)                          # a panel bent to the round, not a chord sunk into the body
         if grille:
             # A vent grille: a dark recess with horizontal louvre slats across it.
             stand.add(NODE, 'dark', kit.shell(cone, a0 + gap, split - gap, v0, v1, depth=0.012, sink=0.01, chamfer=0.006, nu=nu, nv=1))
@@ -120,14 +125,14 @@ def tier(stand, t, top, inner):
                 y = (v0 + v1) / 2
                 r = body_lo + (body_hi - body_lo) * (y - yb) / (H - yb) + 0.05
                 stand.add(NODE, 'steel', placed(kit.box(0.07, 0.05, 0.03, bevel=0.008), r, a, y))
-        stand.add(NODE, 'lamp', kit.shell(cone, split + gap, a0 + w - gap, lv0, lv1, depth=0.014, sink=0.01, chamfer=0.004, nu=1, nv=1))
+        stand.add(NODE, 'lamp', kit.shell(cone, split + gap, a0 + w - gap, lv0, lv1, depth=0.014, sink=0.01, chamfer=0.004, nu=facets(a0 + w - split, R), nv=1))
     # The tread: chamfered plates on the body with shadow gaps between, top flat at H.
     plate = on_disc(H - 0.025)
     gap = 0.02
     bands = [(inner, 3.82), (5.18, R - 0.20)] if top else [(inner, R - 0.20)]
     for r0, r1 in bands:
         wp = TAU / p
-        nu = max(1, math.ceil(wp / (2 * math.acos(1 - 0.015 / r1))))  # facets enough that no edge strays 1.5 cm off the round
+        nu = facets(wp, r1, 0.02)                           # facets enough that no edge strays 2 cm off the round
         for i in range(p):
             g = gap / r1
             stand.add(NODE, 'plate_light', kit.shell(plate, i * wp + g, (i + 1) * wp - g, r0, r1, depth=0.025, sink=0.012, chamfer=0.008, nu=nu, nv=1), 20)
@@ -165,14 +170,10 @@ def projector_head(stand, a):
 
 
 def trunking(stand, a):
-    """A cable trunking cover from the column's flange out to a projector head, bolted down."""
+    """A cable trunking cover from the column's flange out to a projector head."""
     H = TIERS[2]['H']
     r0, r1 = FLANGE_R - 0.05, EMITTER_R - 0.38
     stand.add(NODE, 'frame', placed(kit.box(0.30, 0.07, r1 - r0, at=(0, H + 0.02, (r0 + r1) / 2 - EMITTER_R), bevel=0.02), EMITTER_R, a))
-    for k in range(1):
-        z = r0 + 0.15 - EMITTER_R
-        for side in (-1, 1):
-            stand.add(NODE, 'steel', placed(kit.cylinder(0.018, 0.02, at=(side * 0.11, H + 0.055, z), segments=6, bevel=0.004), EMITTER_R, a))
 
 
 def column(stand):
@@ -185,9 +186,9 @@ def column(stand):
     # The body: dark, recessed behind everything laid on it.
     stand.add(NODE, 'dark', kit.lathe([(0, y0), (col_r(y0) - 0.06, y0), (col_r(1.8) - 0.06, 1.8), (0, 1.8)], 48))
     # The cooling fins round its foot.
-    for i in range(16):
+    for i in range(12):
         y = y0 + 0.18
-        stand.add(NODE, 'frame', placed(kit.box(0.025, 0.17, 0.12, bevel=0.006), col_r(y) - 0.08, (i + 0.5) / 16 * TAU, y))
+        stand.add(NODE, 'frame', placed(kit.box(0.025, 0.17, 0.12, bevel=0.006), col_r(y) - 0.08, (i + 0.5) / 12 * TAU, y))
     # Two rows of panels with a row of lamp windows between, ribs between the units.
     cone = kit.on_cone(col_r(y0) - 0.06, y0, col_r(y1) - 0.06, y1)
     n = 12
