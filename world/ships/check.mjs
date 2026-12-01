@@ -56,7 +56,7 @@ function measure(root, seen = false) {
 }
 
 // What a ship's files may import besides their own folder.
-const SHARED = ['storyboard/rig.js', 'storyboard/shipkit.js', 'storyboard/looks/kit.js', 'world/ships/stock.js', 'world/floorplan.js', 'world/hyperdrive.js'].map((file) => path.join(here, '..', '..', file));
+const SHARED = ['storyboard/rig.js', 'storyboard/shipkit.js', 'storyboard/looks/kit.js', 'world/ships/stock.js', 'world/floorplan.js', 'world/hyperdrive.js', 'world/ships/glb.js'].map((file) => path.join(here, '..', '..', file));
 
 // The ship's file and every script in its folder, if it has one.
 async function sourcesOf(id) {
@@ -333,7 +333,9 @@ async function check(spec) {
     for (const hit of source.matchAll(/from '([^']+)'/g)) {
       const target = path.resolve(path.dirname(file), hit[1]);
       const own = target.startsWith(path.join(here, spec.id) + path.sep);
-      need(SHARED.includes(target) || own, `${named} imports only the rig, the ship kit, the looks kit, stock.js, floorplan.js, the shared hyperdrive and the ship's own folder (found ${hit[1]})`);
+      // A second version of a ship (`version`) builds on the first one's file and folder.
+      const kin = !!spec.version && (target === path.join(here, `${spec.version}.js`) || target.startsWith(path.join(here, spec.version) + path.sep));
+      need(SHARED.includes(target) || own || kin, `${named} imports only the rig, the ship kit, the looks kit, stock.js, floorplan.js, the shared hyperdrive, the glb reader, the ship's own folder and, for a second version, the first's (found ${hit[1]})`);
     }
   }
 

@@ -188,6 +188,13 @@
     "tall": 6.48,
     "below": 0
   },
+  "tardis2": {
+    "fore": 1.5,
+    "aft": 1.5,
+    "half": 1.5,
+    "tall": 6.48,
+    "below": 0
+  },
   "tie": {
     "fore": 3.6,
     "aft": 5.7,
