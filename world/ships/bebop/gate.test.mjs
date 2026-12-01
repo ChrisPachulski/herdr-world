@@ -8,7 +8,7 @@ globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContex
 const { THREE } = await import('../../../storyboard/rig.js');
 const jump = await import('./gate.js');
 const { default: bebop } = await import('../bebop.js');
-const { build } = await import('./hull.js');
+const { build, burn, driveLevel } = await import('./hull.js');
 
 const BUDGET = 12000 * 2;
 const triangles = (scene) => {
@@ -136,17 +136,22 @@ test('observe is false going out and before its stretch, true in it, and takes t
   home.dispose();
 });
 
-test('the arrival burn lights her nozzles at its start and has them out at its end', () => {
+test('the arrival burn runs from the jump\'s full burn down to orbit\'s steady one', () => {
   const parts = build(new THREE.Group());
   const arrivalBurn = bebop.interior.flight.arrivalBurn;
   arrivalBurn(parts, 0);
   assert.ok(parts.nozzles.beams.some((b) => b.visible));
   assert.ok(parts.nozzles.beamMaterial.uniforms.intensity.value > 0);
   const lit = parts.nozzles.material.color.clone();
+  const full = build(new THREE.Group());
+  burn(full, driveLevel({ phase: 'jump' }));
+  assert.ok(full.nozzles.material.color.equals(lit), 'no jump in the glow coming out of the jump');
   arrivalBurn(parts, 1);
-  assert.ok(parts.nozzles.beams.every((b) => !b.visible));
-  assert.equal(parts.nozzles.beamMaterial.uniforms.intensity.value, 0);
+  const orbit = build(new THREE.Group());
+  burn(orbit, driveLevel({ phase: 'orbit' }, 0));
+  assert.ok(parts.nozzles.material.color.equals(orbit.nozzles.material.color), 'none going into orbit');
   assert.ok(parts.nozzles.material.color.r < lit.r);
+  assert.ok(parts.nozzles.beamMaterial.uniforms.intensity.value < 0.39);
 });
 
 test('the same p draws the same picture each way', () => {

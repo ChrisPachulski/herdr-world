@@ -1672,6 +1672,7 @@ export function build(context) {
     last: null,
     now: 0,
     jumped: 0,
+    outbound: true,
     lever: 0,
     seen: {},
     at: { throttle: -99, home: -99, comms: -99, handset: -99, radar: -99, yoke: -99, keypad: -99, drive: -99, gauges: -99 },
@@ -2031,7 +2032,8 @@ export function idle(t, own, drive = {}) {
 
   // The gate's light through the glass washes the bridge.
   own.jumped = phase === 'jump' ? own.jumped + Math.min(FRAME, step) : 0;
-  const sky = phase === 'jump' ? shine(drive.jump ?? Math.min(1, own.jumped / JUMP.out)) : { amount: 0, color: LAMPS.gate };
+  if (phase === 'lift') own.outbound = (drive.outside ?? 'hangar') === 'hangar';                 // out if she lifted off from the hangar, home if from orbit
+  const sky = phase === 'jump' ? shine(drive.jump ?? Math.min(1, own.jumped / (own.outbound ? JUMP.out : JUMP.home)), own.outbound) : { amount: 0, color: LAMPS.gate };
   TINT.set(sky.color);
   for (const [i, { lamp: light, colour, power }] of own.lights.entries()) {
     light.color.copy(colour).lerp(TINT, sky.amount * (i === 2 ? 0.35 : 0.7));

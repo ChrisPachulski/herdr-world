@@ -12,7 +12,7 @@
 // rooms, built at GROW times the hull, line up with it. She is flown from inside: the owner stays
 // aboard, and the hangar, the hyperspace gate jump and the system are seen through the bridge's
 // glass (interior.flight).
-import { build, doors as gateDoors, drive as driveHull, burn, PAINT, ACCENT } from './bebop/hull.js';
+import { build, doors as gateDoors, drive as driveHull, driveLevel, burn, PAINT, ACCENT } from './bebop/hull.js';
 import { rooms } from './stock.js';
 import { THRESHOLD, PORCH, HELM, HULL_SEAT, BUDGET, MONITOR, CLIMB, EYE } from './bebop/plan.js';
 import * as hangar from './bebop/hangar.js';
@@ -20,6 +20,9 @@ import * as living from './bebop/living.js';
 import * as bridge from './bebop/bridge.js';
 import { create as gateJump, shine } from './bebop/gate.js';
 import { surfaces, merge, gateLight } from './bebop/kit.js';
+
+// The steady burn in orbit (hull.js driveLevel), where the arrival's braking burn ends.
+const ORBIT_BURN = driveLevel({ phase: 'orbit' }, 0);
 
 // Every part of the inside, built in this order.
 const inside = rooms([
@@ -89,8 +92,9 @@ export default {
     monitor: { at: MONITOR, reach: 6 },
     // Flown through the bridge's glass: her own flight deck and bow in what it shows, and the
     // hyperspace gate ahead, its lane and the far side.
-    // Out of the gate and steadying on her path: her four nozzles' braking burn dying away.
-    flight: { view: 'windows', create: createJump, hull: true, dip: 0.08, arrivalBurn: (parts, progress) => burn(parts, 0.9 * (1 - Math.min(1, Math.max(0, progress))) ** 2) },
+    // Out of the gate and steadying on her path: her four nozzles' braking burn dying away from the
+    // jump's full burn to orbit's steady one.
+    flight: { view: 'windows', create: createJump, hull: true, dip: 0.08, arrivalBurn: (parts, progress) => burn(parts, ORBIT_BURN + (1 - ORBIT_BURN) * (1 - Math.min(1, Math.max(0, progress))) ** 2) },
   },
   // The inside's own motion; and the hull's, by what the ship is doing: the gate, the nozzles' glow
   // and the exhaust beams at a burn, the fin-tip lamps.

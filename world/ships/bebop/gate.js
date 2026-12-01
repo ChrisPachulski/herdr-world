@@ -37,7 +37,7 @@ const PLANET = { at: 3000, from: 0.012, to: 0.55, dip: 0.08 };                  
 const FACING = new THREE.Vector3(0, 0, 1);                                                    // a square's face, before it is turned to the eye
 const SUN = new THREE.Vector3(0.62, 0.42, 0.66).normalize();                                  // the system's star, behind her and up to the right
 const GIANT = { at: 2500, way: new THREE.Vector3(-0.62, 0.3, -1).normalize(), from: 0.1, to: 0.3 }; // the ringed gas giant beyond the exit gate, coming home
-const STATION = { at: 1500, y: -0.02, from: 0.006, to: 0.5 };                                // the station dead ahead: how far off it is drawn, and its angular size at first and last
+const STATION = { at: 1500, y: -0.02, from: 0.02, to: 0.16 };                                // the station dead ahead: how far off it is drawn, and its angular size at first and last
 const WATCH = 0.8;                                                                            // from this p of the way home she is seen from outside
 const LANE = { lines: 6, from: 40, to: 1750, every: 14, r: 150, dot: 1.6 };                    // the beacons' dotted lines: how many, from and to how far before the gate, a dot every `every`, how far out, a dot's size
 
@@ -99,9 +99,9 @@ export function stage(p, outbound = true) {
   const out = ease(0.78, 0.81, q) * (1 - ease(0.86, 0.88, q));
   const stars = clamp(1 - 0.7 * ease(0.3, 0.34, q) + 0.7 * ease(0.84, 0.88, q));
   const after = clamp((q - 0.87) / (secondsOf(outbound) / FILM - 0.87));
-  const planet = outbound ? ease(0.86, 0.92, q) : 1 - ease(0.04, 0.16, q);
+  const planet = outbound ? ease(0.86, 0.92, q) : 1 - ease(0.2, 0.3, q);
   const arrive = outbound ? after : 0;
-  const leave = outbound ? 0 : ease(0, 0.16, q);
+  const leave = outbound ? 0 : ease(0, 0.3, q);
   const station = outbound ? 0 : ease(0.86, 0.94, q);
   const dock = outbound ? 0 : after;
   return { t, approach, entry, chase, membrane, flash, tunnel, travel, roll, tint, exit, out, burst, stars, planet, arrive, leave, station, dock, outbound };
@@ -646,10 +646,10 @@ export function create({ outbound = true } = {}) {
   });
   const planetMaterial = globe('#3B5A78', '#A9B7A0', '#9CC4FF', 9, [0.2, 1, 0.3]);
   const planet = new THREE.Mesh(ball, planetMaterial);
-  const giantMaterial = globe('#8A6A4A', '#D8C098', '#F0D8B0', 22, [-0.25, 1, 0.35]);
+  const giantMaterial = globe('#5E7A98', '#C8D8E8', '#BFD8F0', 22, [-0.25, 1, 0.35]);
   const giant = new THREE.Mesh(ball, giantMaterial);
-  const hoop = new THREE.RingGeometry(1.35, 2.25, 64, 1);
-  const hoopMaterial = new THREE.MeshBasicMaterial({ color: '#B8A27E', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+  const hoop = new THREE.RingGeometry(1.35, 2.3, 64, 1);
+  const hoopMaterial = new THREE.MeshBasicMaterial({ color: '#CFE9E4', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
   const rings = new THREE.Mesh(hoop, hoopMaterial);
   rings.rotation.set(-Math.PI / 2 + 0.35, 0, 0.25);
   // The station, one unit to the hub's half width: a hub whose face holds the hangar mouth, a wheel
@@ -660,6 +660,7 @@ export function create({ outbound = true } = {}) {
     const a = (i / 16) * Math.PI * 2;
     hull.push([1.8, 0.55, 0.9, [Math.cos(a) * 4.4, Math.sin(a) * 4.4, -0.4], a + Math.PI / 2, i % 2 ? '#4E5056' : '#62646A']);
   }
+  for (const side of [-1, 1]) hull.push([5.5, 1.7, 0.12, [side * 8.2, 0, -0.4], 0, '#1E2A4A']);
   const stationGeometry = boxes(hull);
   const stationMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const station = new THREE.Group();
@@ -669,7 +670,7 @@ export function create({ outbound = true } = {}) {
   mouth.position.z = 1.12;
   const haloMaterial = glowing({ glow: { value: 0 }, tint: { value: 0.2 } }, glowVertex, glowFragment);
   const halo = new THREE.Mesh(end.geometry, haloMaterial);
-  halo.scale.set(5, 3.2, 1);
+  halo.scale.set(6, 4, 1);
   halo.position.z = 1.2;
   station.add(mouth, halo);
   beyond.add(planet, giant, rings, station);
@@ -743,7 +744,7 @@ export function create({ outbound = true } = {}) {
       // Going out: dead ahead and swelling, its edge kept PLANET.dip over the line ahead, so at the
       // last it sits where her path round it shows it. Coming home: under the glass, falling away.
       const size = way ? PLANET.from * (PLANET.to / PLANET.from) ** ease(0, 1, now.arrive) : PLANET.to;
-      const down = way ? PLANET.dip - size : PLANET.dip - size - 1.4 * now.leave;
+      const down = way ? PLANET.dip - size : PLANET.dip - size - 0.35 * now.leave;
       look.set(0, Math.sin(down), -Math.cos(down)).multiplyScalar(PLANET.at);
       planet.position.copy(look);
       planet.quaternion.setFromUnitVectors(FACING, look.normalize().negate());
@@ -769,7 +770,7 @@ export function create({ outbound = true } = {}) {
       station.scale.setScalar(STATION.at * Math.tan(near) / 2.4);
       stationMaterial.color.setScalar(now.station);
       mouthMaterial.opacity = now.station * (0.5 + 0.5 * grow);
-      haloMaterial.uniforms.glow.value = now.station * (0.4 + 1.2 * grow);
+      haloMaterial.uniforms.glow.value = now.station * (0.9 + 1.6 * grow);
     }
   }
 
