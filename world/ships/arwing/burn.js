@@ -27,7 +27,7 @@
 // of their number; each picture sets only a few numbers.
 import { THREE, std, glow, canvasTex } from '../../../storyboard/rig.js';
 import { kit as paintKit, BURN } from '../../../storyboard/shipkit.js';
-import { airframe, burnExterior } from './hull.js';
+import { modelled, burnExterior } from './hull.js';
 import { PAL, PAINT, hash, motion, smooth, batch } from './kit.js';
 import { OUTLET, WALKER_RISE } from './plan.js';
 
@@ -353,14 +353,14 @@ function bloomRing(pen, w, h) {
 // The Arwings
 ///////////////
 
-// An Arwing as hull.js builds it, in a group turned to fly toward -z, its canopy shut, its engine
+// An Arwing as hull.js draws it (the Blender model), in a group turned to fly toward -z, its canopy shut, its engine
 // lit. `glass` is its canopy's.
 function arwing(m, glass) {
   const ship = new THREE.Group();
   const body = new THREE.Group();
   body.rotation.y = Math.PI;
   ship.add(body);
-  const parts = airframe(body, m, { glass });
+  const parts = modelled(body, m, { glass });
   parts.canopy.rotation.x = 0;
   burnExterior(parts, 1);
   ship.traverse((child) => {
@@ -375,7 +375,7 @@ function arwing(m, glass) {
 function wingman(m) {
   const tint = std('#14304E', { rough: 0.1, metal: 0.6 });
   const rough = new THREE.Group();                  // built here, then baked into the batch
-  const parts = airframe(rough, m, { glass: tint });
+  const parts = modelled(rough, m, { glass: tint });
   parts.burner.disc.material.color.set(BURN);
   rough.updateMatrixWorld(true);
   const kit = batch();

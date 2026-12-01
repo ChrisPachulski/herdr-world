@@ -3,6 +3,7 @@
 import { THREE, std, basic, glow } from '../../../storyboard/rig.js';
 import { BURN } from '../../../storyboard/shipkit.js';
 import { hinge, leg } from '../stock.js';
+import { read, hull, legs } from '../hullglb.js';
 import { PAL, batch, motion, smooth, canopyTurn, canopyRings, loftShape, skinRing, wingPanel, finShape, finHalf, ribShape } from './kit.js';
 import { SKIN, CAP, HINGE, WINGS, wingAt, TEETH, OUTLET, FAIRING, MARKS, WALKER_FEET, WALKER_MUZZLE, WALKER_RISE, WALKER_CYCLE } from './plan.js';
 
@@ -668,10 +669,10 @@ export function airframe(g, m, look = {}) {
   return parts;
 }
 
-function placeLink(group, from, to) {
+function placeLink(group, from, to, length = 1) {
   group.position.copy(from);
   const direction = to.clone().sub(from);
-  group.scale.z = direction.length();
+  group.scale.z = direction.length() / length;
   group.quaternion.setFromUnitVectors(AXIS, direction.normalize());
 }
 
@@ -746,18 +747,105 @@ export function pose(parts, fold = 1, stride = 0) {
     slide.position.set(0, 0.24 * (1 - bladeFold), -0.54 * (1 - bladeFold) - 0.82 * tuck);
     if (link) {
       // Stock gear can hide this outer gear group in flight. The pose owns its inner joints.
-      link.root.visible = p < 0.995;
-      link.joints.visible = link.root.visible;
-      placeLink(link.thigh, hip, knee);
-      placeLink(link.shin, knee, ankle);
+      for (const group of link.groups ?? [link.root, link.joints]) group.visible = p < 0.995;
+      const [thighLen, shinLen] = link.lengths ?? [1, 1];
+      placeLink(link.thigh, hip, knee, thighLen);
+      placeLink(link.shin, knee, ankle, shinLen);
       link.foot.position.copy(ankle);
       link.foot.rotation.x = -Math.PI * 0.83 * lift - toeLift * 0.30;
     }
   }
 }
 
+// The hull as Blender modelled it (blender/*.py writes hull.glb): every node on the pivot pose()
+// turns, painted with today's own materials. The parts have the same shape airframe() gives, so
+// pose(), canopy(), doors() and burnExterior() move the model's nodes as they moved the code's.
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
+const THIGH_LEN = 1.95;                             // a thigh is modelled this long along +z from its node
+const SHIN_LEN = 2.90;                              // and a shin
+
+function canopyGlass(glass) {
+  const tint = new THREE.Color(PAL.canopy);
+  const sky = new THREE.Color('#416988');
+  const sample = new THREE.Color();
+  return (geometry) => {
+    if (geometry.attributes.color) return;
+    const p = geometry.attributes.position;
+    const colors = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i += 1) {
+      const light = clamp(0.05 + 0.31 * (p.getY(i) + 0.61) + 0.11 * p.getX(i) - 0.043 * p.getZ(i));
+      sample.copy(tint).lerp(sky, light).toArray(colors, i * 3);
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    glass.vertexColors = true;
+  };
+}
+
+export function modelled(g, m, look = {}) {
+  const mat = materials(m);
+  const glass = look.glass ?? std('#FFFFFF', { rough: 0.20, metal: 0.13, emissive: '#0A1630', ei: 0.13, opacity: 0.61 });
+  const exhaust = basic(OFF, { fog: false });
+  const made = hull(g, BYTES, {
+    hull: mat.hull, panel: mat.panel, plate: mat.plate, dark: mat.dark, seam: mat.seam,
+    metal: mat.metal, steel: mat.steel, ram_metal: mat.metal, ram_steel: mat.steel, lip: mat.lip, rim: mat.canopyRim, cap: mat.cap,
+    recess: mat.recess, slot: mat.slot, cold: mat.cold,
+    blade: mat.blade, ridge: mat.ridge, blade_inset: mat.bladeInset, blade_line: mat.bladeLine, blue_edge: mat.blueEdge,
+    gold: mat.gold, orange: mat.orange, red: mat.red,
+    lamp_green: mat.green, lit_engine: exhaust, glass,
+    other: mat.plate,
+  });
+  const n = made.nodes;
+  // The pod is the pivot at the neck; its body is in the ship's own coordinates, as the code's was.
+  const pivot = n.pod;
+  const body = new THREE.Group();
+  body.name = 'arwing-pod';
+  for (const child of [...pivot.children]) {
+    const local = child.position.clone().add(new THREE.Vector3(...NECK)).toArray();
+    child.position.fromArray(local.map((v) => Math.round(v * 1e6) / 1e6));  // the model's pivots to the micron, as plan.js writes them
+    body.add(child);
+  }
+  body.position.set(...NECK).negate();
+  pivot.add(body);
+  const tint = canopyGlass(glass);
+  if (!look.glass) body.traverse((child) => {
+    if (child.isMesh && child.material === glass) tint(child.geometry);
+  });
+  // The engine's throat glows as today's did: the lit disc hangs in the model's open throat, and the
+  // outlets on the blades share its burn material.
+  const engine = branch(body, 'exhaust');
+  engine.position.set(...OUTLET.at);
+  const core = new THREE.CylinderGeometry(0.24, 0.24, 0.038, 6).rotateX(Math.PI / 2).rotateZ(Math.PI / 6);
+  const disc = new THREE.Mesh(core, exhaust);
+  disc.position.z = 0.245;
+  engine.add(disc);
+  const flame = glow(engine, BURN, 3.2, 0, 0, -0.59, 0);
+  const hot = glow(engine, '#E6F6FF', 1.12, 0, 0, -0.40, 0);
+  const burner = { disc, flame, hot };
+  const frame = { pivot, body, nose: n.nose, shells: [n.nose, n.nose_2, n.nose_3], tail: n.tail, canopy: n.canopy };
+  n.gun.userData.hullArea = 'walker';
+  const sides = [-1, 1].map((side) => {
+    const s = side > 0 ? 'l' : 'r';
+    const into = [side * 1.47, 0.99, -0.29];
+    const gear = legs(made, { ['thigh_' + s]: into, ['shin_' + s]: into, ['foot_' + s]: into });
+    const groups = Object.values(gear);
+    const link = { root: groups[0], groups, thigh: n['thigh_' + s], shin: n['shin_' + s], foot: n['foot_' + s], lengths: [THIGH_LEN, SHIN_LEN] };
+    return { side, upper: n['blade_upper_' + s], lower: n['blade_lower_' + s], slide: n['blade_slide_' + s],
+      pivot: n['wing_' + s], kink: n['wingtip_' + s], link };
+  });
+  const parts = {
+    canopy: frame.canopy,
+    nozzle: burner,
+    burner,
+    frame,
+    sides,
+    walker: { centre: n.centre, spine: n.spine, firewall: n.firewall, gun: n.gun, legs: sides.map(({ link }) => link) },
+  };
+  pose(parts, 1);
+  return parts;
+}
+
 export function build(g, m) {
-  const parts = airframe(g, m);
+  const parts = modelled(g, m);
   doors(0, parts);
   return parts;
 }

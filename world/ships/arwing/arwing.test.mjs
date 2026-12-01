@@ -161,9 +161,9 @@ test('the assembled craft plants both feet at the berth and returns to the same 
   assert.notEqual(parked[0][2], parked[1][2], 'parked feet are staggered');
   assert.ok(DECK > 3.5 && LANDING.sill[1] === DECK, 'the service sill follows the raised cabin');
   assert.deepEqual(at(parts.canopy), atBerth(HINGE), 'the docked cockpit stays aligned with the boarding route');
-  for (const { shin, thigh } of parts.walker.legs) {
+  for (const { shin, thigh, lengths } of parts.walker.legs) {
     assert.ok(at(thigh)[1] > 2.8, 'the hips stand over the knees');
-    assert.ok(shin.scale.z > 2.2, 'the long lower link exposes the ankle');
+    assert.ok(shin.scale.z * (lengths?.[1] ?? 1) > 2.2, 'the long lower link exposes the ankle');   // its drawn length: the link's own length, stretched
     assert.ok(at(parts.canopy)[1] - at(thigh)[1] > 1.5, 'the raised cabin clears the hips');
     assert.ok(shin.getWorldDirection(new THREE.Vector3()).z > 0.30, 'the shin angles forward from the knee');
     assert.ok(thigh.getWorldDirection(new THREE.Vector3()).z < -0.55, 'the upper link angles back to the knee');
