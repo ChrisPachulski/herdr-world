@@ -13,15 +13,15 @@ const DOOR = 0.52;                                  // from the middle of a face
 // The rails across a leaf, foot to head, at the prop's size: three equal sunk panels under a
 // portrait window 0.43 tall (frames 01, 03, 06, 10).
 const RAILS = [[0.1, 0.24], [0.612, 0.672], [1.043, 1.103], [1.475, 1.535], [1.97, 2.03]];
-const PANE = [0.355, 0.43];                         // a window, across and high
-const HATCH = (RAILS[2][1] + RAILS[3][0]) / 2;      // the middle of the top panel, where the plate is
+export const PANE = [0.355, 0.43];                  // a window, across and high
+export const HATCH = (RAILS[2][1] + RAILS[3][0]) / 2;      // the middle of the top panel, where the plate is
 // The lamp's glass: dull while the box stands on its berth, lit white in flight and while it
 // comes and goes (frames 05; 35, 37, 38). How bright the windows and the sign are, as a share of
 // their drawn colour, parked and in flight.
-const LAMP = { rest: '#C8D4DC', lit: '#F4FAFF' };
+export const LAMP = { rest: '#C8D4DC', lit: '#F4FAFF' };
 const WINDOWS = [[0.9, 0.9, 0.94], [1.32, 1.2, 1.22]];   // by day a pale cool white, at night and in flight warm white-pink (06, 10, 35)
 const SIGNS = [0.95, 1.2];
-const HALO = 1.6;                                   // the halo's size round the lamp at rest, at the prop's size, big enough to read in orbit (37)
+export const HALO = 1.6;                            // the halo's size round the lamp at rest, at the prop's size, big enough to read in orbit (37)
 // The paint, as the frames show it (01, 02, 03, 04, 08, 10, 11): a deep greyed navy with a
 // green-teal cast, near black in the dark, slate in daylight, never cobalt. Each colour is laid
 // under the wear texture, whose plain ground is WEAR of white, so what is seen is about the
@@ -110,7 +110,7 @@ function drawWear(pen, w, h, rubbed, ground = WEAR, calm = 0) {
 // lavender-grey (01, 06, 10); seen from inside, the panes blaze white and the bars are cream (13).
 const FROSTED = { top: [226, 214, 240], foot: [204, 196, 232], frame: '#121A28' };
 const WHITE = { top: [255, 255, 255], foot: [236, 238, 242], frame: '#CEC7B6' };
-function drawWindow(pen, w, h, glass = FROSTED) {
+export function drawWindow(pen, w, h, glass = FROSTED) {
   pen.fillStyle = glass.frame;
   pen.fillRect(0, 0, w, h);
   const bar = Math.max(2, Math.round(w * 0.026));
@@ -144,7 +144,7 @@ function drawWindow(pen, w, h, glass = FROSTED) {
 const drawPanes = (pen, w, h) => drawWindow(pen, w, h, WHITE);
 
 // The lamp's glass, ribbed: lighter and darker flutes all round (05).
-function drawRibs(pen, w, h) {
+export function drawRibs(pen, w, h) {
   pen.fillStyle = '#FFFFFF';
   pen.fillRect(0, 0, w, h);
   const flutes = 24;
@@ -196,7 +196,7 @@ function signWords(pen, w, h, ink) {
 }
 
 // The sign on every face: the black strip, a fine pale line round its edge.
-function drawSign(pen, w, h) {
+export function drawSign(pen, w, h) {
   pen.fillStyle = '#06080B';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = 'rgba(200,204,214,0.3)';
@@ -238,7 +238,7 @@ function narrow(pen, words, x, y, width, size, weight, face = FACE) {
 
 // The plate on the left door: aged silver-white metal, tarnished at its edges, black lettering
 // (07, 08, 12).
-function drawPlate(pen, w, h) {
+export function drawPlate(pen, w, h) {
   const ground = pen.createLinearGradient(0, 0, w, h);
   ground.addColorStop(0, '#DCDDD6');
   ground.addColorStop(0.55, '#CBCCC4');
@@ -287,7 +287,7 @@ function drawPlate(pen, w, h) {
 // The box's paint: the frames and posts (`blue`, with rubbed pale edges), the sunk panels
 // (`panel`), the mouldings round them (`edge`), the roof, and the black and the metals of the
 // fittings. `lift` lightens the blue for the doors seen inside, lit by the warm room.
-function paints(lift = 0) {
+export function paints(lift = 0) {
   const rubbed = canvasTex(128, 256, (pen, w, h) => drawWear(pen, w, h, true, WEAR, 0.3));   // the boards' grain and rubbed paint, uneven as 01, 05, 08 and 10 show it
   const sunk = canvasTex(128, 256, (pen, w, h) => drawWear(pen, w, h, false, WEAR, 0.3));
   const chalk = canvasTex(128, 128, (pen, w, h) => drawWear(pen, w, h, false, WEAR, 0.6));
@@ -319,7 +319,7 @@ function creams() {
 }
 
 // A flat face drawn once and shared by every mesh that shows it: the windows, the sign.
-const drawn = (w, h, draw, ppm) => new THREE.MeshBasicMaterial({ map: canvasTex(Math.round(w * ppm), Math.round(h * ppm), draw), toneMapped: false });
+export const drawn = (w, h, draw, ppm) => new THREE.MeshBasicMaterial({ map: canvasTex(Math.round(w * ppm), Math.round(h * ppm), draw), toneMapped: false });
 
 ///////////////
 // The police box
@@ -415,7 +415,7 @@ function face(g, k, paint, lit) {
 // How lit the box looks, 0 standing on its berth to 1 in flight: the lamp, the windows and the
 // signs. Flight (depart, the vortex, orbit) calls it through the parts build returns.
 const STAR = 0.62 * (0.9 / HALO);                  // the star's size at rest, as glow() made it
-function shining(lit, glass, halo, star) {
+export function shining(lit, glass, halo, star) {
   return (level) => {
     for (const material of lit.windows) material.color.setRGB(...WINDOWS[0].map((c, i) => c + (WINDOWS[1][i] - c) * level));
     for (const material of lit.signs) material.color.setScalar(SIGNS[0] + (SIGNS[1] - SIGNS[0]) * level);
@@ -430,7 +430,7 @@ function shining(lit, glass, halo, star) {
 // The lamp on the roof (05): a square base, a dark ring, the ribbed glass drum, tall, behind four
 // glazing bars banded top and bottom, and a dark metal cap and finial. Its top is 2.906 m up at
 // the prop's size, 5.8 m on the box (PRODUCT.md), the glass half as tall again as it was. Returns the glass.
-const LENS = 2.788;                                  // the middle of the glass, up the box
+export const LENS = 2.788;                           // the middle of the glass, up the box
 function lantern(body, paint) {
   const glass = basic(LAMP.lit);
   glass.toneMapped = false;                         // the vortex's grade cannot dim it
