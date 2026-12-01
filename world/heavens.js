@@ -302,6 +302,71 @@ float height(vec3 p, float rough, float pits) {
 }
 `;
 
+// ---- the ground's baked structure ----
+
+// Craters, basins and lines baked in Blender by world/blender/worlds/ground.py: R the height
+// (GROUND_SPAN radians of the unit sphere from black to white), G the albedo (maria dark, fresh
+// rims and rays bright), B lines (lineae, chaos, fissures, rilles). One picture serves every solid
+// world and moon; like the gas map, its uniforms are shared, so it reaches every material when it
+// loads. Until then, and under node, `groundMapped` is 0 and the ground is drawn from noise alone.
+const GROUND_SPAN = 0.04;
+const GROUND_MAP = {
+  groundMap: { value: null },
+  groundMapped: { value: 0 },
+};
+function groundMap() {
+  if (GROUND_MAP.groundMap.value) return GROUND_MAP;
+  const blank = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1);
+  blank.needsUpdate = true;
+  GROUND_MAP.groundMap.value = blank;
+  if (typeof document === 'undefined') return GROUND_MAP;
+  new THREE.TextureLoader().load(new URL('./blender/ground.webp', import.meta.url).href, (texture) => {
+    texture.colorSpace = THREE.NoColorSpace;  // structure, not colour
+    texture.wrapS = THREE.RepeatWrapping;     // a world's face is turned round in longitude
+    texture.anisotropy = 8;
+    GROUND_MAP.groundMap.value = texture;
+    GROUND_MAP.groundMapped.value = 1;
+  });
+  return GROUND_MAP;
+}
+
+// The sphere's east and north at a vertex, in the world, for the baked height's slope.
+const GROUND_VERTEX = `
+  vec3 eo = normalize(vec3(normalize(position).z, 0.0, -normalize(position).x) + vec3(1e-5, 0.0, 0.0));
+  vEast = normalize(mat3(modelMatrix) * eo);
+  vNorth = normalize(mat3(modelMatrix) * cross(normalize(position), eo));`;
+
+// Each world's own face of the one picture, from its seed: turned in longitude, flipped north
+// for south, its latitudes stretched.
+function faceOf(seed) {
+  const frac = (x) => x - Math.floor(x);
+  return [frac(seed * 0.618 + 0.21), frac(seed * 0.37 + 0.5) > 0.5 ? 1 : 0, 0.85 + 0.3 * frac(seed * 0.73)];
+}
+
+// The baked ground at the point o (unit, the body's own frame) whose sphere uv is uvIn: its rgb,
+// and in `grad` the height's slope in the world, from three samples a texel or a pixel apart.
+const GROUND = `
+uniform sampler2D groundMap; uniform float groundMapped; uniform vec3 face;
+varying vec3 vEast; varying vec3 vNorth;
+vec2 groundUv(vec2 uvIn) {
+  vec2 uv = vec2(uvIn.x + face.x, clamp(0.5 + (uvIn.y - 0.5) * face.z, 0.001, 0.999));
+  if (face.y > 0.5) uv.y = 1.0 - uv.y;
+  return uv;
+}
+vec3 groundAt(vec2 uvIn, vec3 o, out vec3 grad) {
+  vec2 uv = groundUv(uvIn);
+  vec2 px = clamp(fwidth(uvIn), vec2(2.5 / 4096.0, 2.5 / 2048.0), vec2(0.004));
+  vec3 g0 = texture2D(groundMap, uv).rgb;
+  float he = texture2D(groundMap, uv + vec2(px.x, 0.0)).r;
+  float hn = texture2D(groundMap, groundUv(uvIn + vec2(0.0, px.y))).r;
+  float across = max(sqrt(max(1.0 - o.y * o.y, 0.0)), 0.05);
+  float ge = (he - g0.r) * ${GROUND_SPAN.toFixed(3)} / (px.x * 6.2831853 * across);
+  float gn = (hn - g0.r) * ${GROUND_SPAN.toFixed(3)} / (px.y * 3.1415927);
+  grad = (ge * normalize(vEast) + gn * normalize(vNorth)) * groundMapped;
+  return mix(vec3(0.5, 0.5, 0.0), g0, groundMapped);
+}
+`;
+
 // ---- worlds ----
 
 // The cloud tops' structure, baked in Blender by world/blender/worlds/gas.py: R the belts and
@@ -400,13 +465,31 @@ void main() {
   });
 }
 
+// How each kind of world wears the baked ground: use = (relief, albedo, lines, glow), the lines'
+// tint, mountain ranges along the lines (living worlds), and how far the painted map's own
+// scrawl is smoothed away (ice, whose cracks are the baked lineae instead).
+const TERRAIN = {
+  rocky: { use: [1, 1, 0.2, 0], line: [0.85, 0.85, 0.85], belts: 0, calm: 0 },
+  ice: { use: [0.15, 0.1, 1, 0], line: [0.6, 0.4, 0.3], belts: 0, calm: 1 },
+  lava: { use: [0.35, 0.3, 1, 1], line: [0.18, 0.12, 0.08], belts: 0, calm: 0 },
+  desert: { use: [0.5, 0.45, 0.12, 0], line: [0.8, 0.74, 0.68], belts: 0, calm: 0 },
+  ocean: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0 },
+  garden: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0 },
+};
+
 // A solid world drawn from its painted map, its shapes roughened into coasts and its ground
 // worked over with relief so it holds up close: seas that catch the sun, weather over them as
 // heavy as `clouds` says, lava that glows on the night side, air at the rim as thick as
-// `thick` says. `moon` marks a moon, which the world it goes round can shadow.
-export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet = 0, molten = 0, clouds = 0, seed = 0, rough = 0.6, pits = 0.4, cities = 0, moon = false, moons = 2 }) {
+// `thick` says. `moon` marks a moon, which the world it goes round can shadow. `terrain` (the
+// world's kind: rocky, ice, lava, desert, ocean, garden) says how it wears the baked ground:
+// a rocky world its craters and maria, an ice world smooth plains cut by lineae, a lava world
+// few craters and fissures that glow, a desert old worn craters, a living world mountain ranges
+// on its land only, its own painted continents and seas kept as they are.
+export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet = 0, molten = 0, clouds = 0, seed = 0, rough = 0.6, pits = 0.4, cities = 0, moon = false, moons = 2, terrain = null }) {
   map.wrapS = THREE.RepeatWrapping;                  // the coasts are pushed across the map's seam too
   map.needsUpdate = true;
+  const kind = TERRAIN[terrain] ? terrain : molten > 0 ? 'lava' : wet > 0 ? 'garden' : 'rocky';
+  const wear = TERRAIN[kind];
   return new THREE.ShaderMaterial({
     uniforms: {
       ...light,
@@ -420,22 +503,30 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       rough: { value: rough },
       pits: { value: pits },
       cities: { value: cities },
+      ...groundMap(),
+      face: { value: new THREE.Vector3(...faceOf(seed)) },
+      wear: { value: new THREE.Vector4(...wear.use) },
+      lineTint: { value: new THREE.Color(...wear.line) },
+      belts: { value: wear.belts },
+      calm: { value: wear.calm },
     },
     vertexShader: `
-varying vec2 vUv; varying vec3 vT1; varying vec3 vT2;
+varying vec2 vUv; varying vec3 vT1; varying vec3 vT2; varying vec3 vEast; varying vec3 vNorth;
 ${BODY_VERTEX.replace('void main() {', `void main() {
-  vUv = uv;
+  vUv = uv;${GROUND_VERTEX}
   vec3 o1 = normalize(cross(normalize(position), vec3(0.0, 1.0, 0.0) + 0.0001));
   vT1 = normalize(mat3(modelMatrix) * o1);
   vT2 = normalize(mat3(modelMatrix) * cross(normalize(position), o1));`)}`,
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
 uniform float rough; uniform float pits; uniform float cities;
+uniform vec4 wear; uniform vec3 lineTint; uniform float belts; uniform float calm;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
 ${NOISE}
 ${SHADE(moons)}
 ${DAYLIGHT}
 ${RELIEF}
+${GROUND}
 void main() {
   vec3 o = vObj + seed;
   // The painted shapes pushed about by noise, coarse and fine, so every edge is a coast.
@@ -445,18 +536,26 @@ void main() {
   vec2 uv = vUv + vec2((warp.x * 0.05 + ripple.x * 0.012) / squeeze, warp.y * 0.05 + ripple.y * 0.012);
   uv.y = clamp(uv.y, 0.002, 0.998);
   vec3 ground = texture2D(map, uv).rgb;
+  ground = mix(ground, texture2D(map, uv, 6.0).rgb, calm * groundMapped);   // an ice world's painted scrawl smoothed away: its cracks are the baked lineae
   float fine = fbm(o * 90.0) - 0.5;
   float sea0 = wet * smoothstep(0.02, 0.12, ground.b - max(ground.r, ground.g * 0.9));
   // The ground's height: mountains and craters, flat under the sea. Its slope tips the light.
   float land = 1.0 - sea0;
+  // The baked ground: its slope, its albedo, its lines; on a living world, mountain ranges
+  // gathered along the old sutures the lines mark, the plains between them lower.
+  vec3 grad;
+  vec3 gm = groundAt(vUv, vObj, grad);
+  float range = mix(1.0, 0.35 + 1.8 * smoothstep(0.01, 0.1, texture2D(groundMap, groundUv(vUv), 4.0).b), belts * groundMapped);
   float e = 0.0016;
-  float h0 = height(o, rough, pits) * land;
-  float h1 = height(o + e * vT1, rough, pits) * land;
-  float h2 = height(o + e * vT2, rough, pits) * land;
+  float h0 = height(o, rough, pits) * land * range;
+  float h1 = height(o + e * vT1, rough, pits) * land * range;
+  float h2 = height(o + e * vT2, rough, pits) * land * range;
   vec3 slope = ((h1 - h0) * vT1 + (h2 - h0) * vT2) / e;
   ground *= mix(0.72 + 0.6 * h0 + 0.2 * fine, 0.9 + 0.1 * fine, sea0);
+  ground *= mix(1.0, 0.15 + 1.7 * gm.g, wear.y * land);
+  ground = mix(ground, ground * lineTint, clamp(gm.b * wear.z * land, 0.0, 1.0));
   vec3 n = normalize(vNormal);
-  vec3 nb = normalize(n - 0.05 * slope);
+  vec3 nb = normalize(n - 0.05 * slope * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 lit = daylight(n, v, vWorld, 0.22, 0.12, ${moon ? 'true' : 'false'});
   // The slope's own light against the smooth sphere's: low sun draws long relief.
@@ -484,6 +583,7 @@ void main() {
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
     + air * sunColor * rim * thick * 0.35 * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
     + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0))
+    + vec3(1.0, 0.42, 0.1) * smoothstep(0.6, 0.95, gm.b) * wear.w * molten * 0.7 * (1.0 - smoothstep(0.0, 0.35, length(lit)))   // the fissures' own glow, seen on the night side
     + night;
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -492,25 +592,37 @@ void main() {
   });
 }
 
-// A bare moon drawn on the sphere: grey rock, dark plains and bright crater speckle.
+// A bare moon drawn on the sphere from the baked ground: dark maria in old basins, bright
+// highlands, craters of every size and age with their rims, peaks and rays, the light raking
+// across their slopes; noise finer still for a ship close over it.
 export function rockMaterial(light, { tint, seed, moons = 2 }) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...light, tint: { value: new THREE.Color(tint) }, seed: { value: seed } },
-    vertexShader: BODY_VERTEX,
+    uniforms: { ...light, ...groundMap(), face: { value: new THREE.Vector3(...faceOf(seed)) }, tint: { value: new THREE.Color(tint) }, seed: { value: seed } },
+    vertexShader: `
+varying vec2 vUv; varying vec3 vEast; varying vec3 vNorth;
+${BODY_VERTEX.replace('void main() {', 'void main() {\n  vUv = uv;' + GROUND_VERTEX)}`,
     fragmentShader: `
 uniform vec3 tint; uniform float seed;
-varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
 ${NOISE}
 ${SHADE(moons)}
 ${DAYLIGHT}
+${GROUND}
 void main() {
   vec3 o = vObj * 3.0 + seed;
   float plains = smoothstep(0.46, 0.6, fbm(o));
   float speckle = smoothstep(0.62, 0.8, noise(o * 9.0)) * 0.5 + smoothstep(0.7, 0.9, noise(o * 23.0)) * 0.35;
-  vec3 rock = tint * (0.92 - 0.38 * plains + 0.3 * speckle);
+  vec3 grad;
+  vec3 g = groundAt(vUv, vObj, grad);
+  float fine = noise(vObj * 180.0 + seed) - 0.5;
+  float shade = mix(0.92 - 0.38 * plains + 0.3 * speckle, (0.15 + 1.7 * g.g) * (1.0 + 0.12 * fine) * (1.0 - 0.15 * g.b), groundMapped);
+  vec3 rock = tint * shade;
   vec3 n = normalize(vNormal);
+  vec3 nb = normalize(n - grad);
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 lit = daylight(n, v, vWorld, 0.2, 0.05, true);
+  // The slope's own light against the smooth sphere's: low sun draws crater walls and rims.
+  lit *= clamp((0.04 + max(dot(nb, sun), 0.0)) / (0.04 + max(dot(n, sun), 0.0)), 0.0, 3.0);
   gl_FragColor = vec4(rock * (0.01 + 1.1 * lit), 1.0);
   #include <colorspace_fragment>
 }`,
