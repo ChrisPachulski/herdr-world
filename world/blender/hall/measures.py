@@ -19,13 +19,16 @@ PAINTS = {
     'trim': ((0.35, 0.72, 1.0), 0.3, 0.0),          # lit trim in the hall's own blue (the page makes it glow)
     'yellow': ((0.80, 0.60, 0.08), 0.5, 0.2),       # hazard yellow
     'rubber': ((0.03, 0.03, 0.035), 0.9, 0.0),
+    'repulsor': ((0.49, 0.80, 1.0), 0.3, 0.0),      # a lifter's lit repulsor face and eye (the page makes it glow)
+    'beacon': ((1.0, 0.35, 0.21), 0.3, 0.0),        # a lifter's beacon (the page makes it glow)
 }
 NODES = [
     ('podium', (0, 0, 0), None),
     ('stores', (0, 0, 0), None),                    # the stores' fixed face: its portal, frame and plating
     ('door_left', (0, 0, 0), None),                 # the door's two leaves, each in the stores' frame as it stands shut:
     ('door_right', (0, 0, 0), None),                # the page slides them (deck.js buildDoor, tow.js)
+    ('lifter', (0, 0, 0), None),                    # one of the two droids that carry a ship on a tow (tow.js), about its drum's middle
 ]
-SPOTS = {'podium': (0, 0, 0), 'stores': (60.0, 0, 0), 'door_left': (60.0, 0, 0), 'door_right': (60.0, 0, 0)}
-PARTS = ['podium', 'stores']
+SPOTS = {'podium': (0, 0, 0), 'stores': (60.0, 0, 0), 'door_left': (60.0, 0, 0), 'door_right': (60.0, 0, 0), 'lifter': (-30.0, 0, 0)}
+PARTS = ['podium', 'stores', 'lifter']
 SHADE = {'rays': 20, 'reach': 1.2, 'floor': 0.0}
