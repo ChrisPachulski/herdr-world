@@ -15,7 +15,7 @@
 # Everything is worked out in 3D on the sphere's own points, so the map has no seam in longitude
 # and does not pinch at the poles. Fixed seeds: the same picture on every run.
 # Environment: GROUND_WIDE (default 4096) sets the width, the height is half of it;
-# GROUND_QUALITY (default 80) the WebP quality.
+# GROUND_QUALITY (default 80) the marks' WebP quality, GROUND_HEIGHT_QUALITY (default 95) the height's.
 import os
 import numpy as np
 import bpy
@@ -317,7 +317,7 @@ def save(H, G, B):
     three channels, so nothing rides with it; albedo and lines share the other."""
     quality = int(os.environ.get('GROUND_QUALITY', '80'))
     height = np.clip(0.5 + H / HEIGHT_SPAN, 0, 1)
-    a = write('ground-height', np.repeat(height[..., None], 3, -1), quality)
+    a = write('ground-height', np.repeat(height[..., None], 3, -1), int(os.environ.get('GROUND_HEIGHT_QUALITY', '95')))   # the slope is taken from it: kept finer
     b = write('ground-marks', np.stack([G, B, np.zeros_like(G)], -1), quality)
     return height, a, b
 
