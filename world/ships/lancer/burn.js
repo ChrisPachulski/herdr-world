@@ -34,17 +34,6 @@ const FLAME = { long: 3.4, r: 0.52, core: 0.30, diamonds: [0.75, 1.45, 2.15, 2.8
 const WASH = { at: [0, 0.04, NOZZLE.z1 - 0.8], size: 3.6 };
 const GONE = 1e-3;                                                                     // the scale a hidden plume or wash is shrunk to, so it is not measured with the hull
 
-// A petal: a thin plate tapering from its root on the shroud's lip to the exit, along -z.
-function petalShape() {
-  const width = ((2 * Math.PI * NOZZLE.r0) / NOZZLE.petals) * 1.12;
-  const g = new THREE.BoxGeometry(width, 0.026, PETAL);
-  g.translate(0, 0, -PETAL / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i += 1) if (p.getZ(i) < -PETAL / 2) p.setX(i, p.getX(i) * (NOZZLE.dry / NOZZLE.r0));
-  g.computeVertexNormals();
-  return g;
-}
-
 // The flame holder's glow: concentric orange-gold rings on black, drawn once.
 function holderFace(pen, w, h) {
   pen.fillStyle = '#000000';
@@ -66,21 +55,16 @@ function holderFace(pen, w, h) {
 }
 
 // Everything the engine shows on the hull. Returns what engine() moves.
-export function outside(g) {
-  const M = mats();
+export function outside(g, m, made) {
+  // The petals are the model's nodes, petal_00 to petal_15, each modelled leaning in cold; engine()
+  // opens each about its tangent line through its pivot. Each node keeps that line as its axis.
   const petals = [];
-  const shape = petalShape();
   for (let i = 0; i < NOZZLE.petals; i += 1) {
+    const node = made?.nodes['petal_' + String(i).padStart(2, '0')];
+    if (!node) continue;
     const a = ((i + 0.5) / NOZZLE.petals) * Math.PI * 2;
-    const root = new THREE.Group();
-    root.position.set(NOZZLE.r0 * Math.sin(a), NOZZLE.y + NOZZLE.r0 * Math.cos(a), NOZZLE.z0);
-    root.rotation.z = -a;
-    g.add(root);
-    const leaf = new THREE.Mesh(shape, M.burnt);
-    leaf.rotation.x = TILT(NOZZLE.dry);
-    leaf.castShadow = true;
-    root.add(leaf);
-    petals.push(leaf);
+    node.userData.axis = new THREE.Vector3(Math.cos(a), -Math.sin(a), 0);
+    petals.push(node);
   }
   // The burner's glow, behind the flame holder rings, facing aft; dark until it lights.
   const glowFace = new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, holderFace), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, opacity: 0 });
@@ -137,8 +121,8 @@ export function engine(parts, drive = {}) {
   const key = `${spool.toFixed(3)} ${burn.toFixed(3)} ${flicker.toFixed(3)} ${lowness.toFixed(3)}`;
   if (key === parts.shown) return;
   parts.shown = key;
-  const tilt = TILT(NOZZLE.dry + (NOZZLE.wet - NOZZLE.dry) * burn);
-  for (const leaf of parts.petals) leaf.rotation.x = tilt;
+  const open = TILT(NOZZLE.dry + (NOZZLE.wet - NOZZLE.dry) * burn) - TILT(NOZZLE.dry);  // 0 cold, the full lean out at full burner
+  for (const leaf of parts.petals) leaf.quaternion.setFromAxisAngle(leaf.userData.axis, open);
   parts.burner.material.opacity = Math.min(1, 0.12 * spool + 0.88 * burn) * flicker;
   parts.burner.visible = parts.burner.material.opacity > 0.003;
   parts.plume.visible = burn > 0.02;

@@ -10,10 +10,10 @@
 // middle of its tread, so the feet climb what the eye sees. The canopy's glass and frame are built
 // from kit.js, as the room's are, so the two line up. Coordinates are the hull's: +z the nose, +x
 // port.
-import { THREE, std, box } from '../../../storyboard/rig.js';
+import { THREE } from '../../../storyboard/rig.js';
 import { between, hinge } from '../stock.js';
-import { SILL, HINGE, OPEN, WELL, LADDER, TIMING, halfAt, glassHalf } from './plan.js';
-import { PAL, mats, batch, bar, rebar, patchShape, glassShape, canopyRows, screenRows, canopyFrame, screenFrame, stencil, lettering } from './kit.js';
+import { SILL, HINGE, OPEN, WELL, LADDER, TIMING, halfAt } from './plan.js';
+import { PAL, mats, batch, bar, rebar, stencil, lettering } from './kit.js';
 
 // The ladder deployed: its lean from upright, the rails' length from the step plate to the deck,
 // and where the rails meet the plate. Each section's length, how far each runs out of the one above
@@ -34,8 +34,6 @@ const PLATE = { in: TOP[0] - LADDER.hooks + 0.04, out: LADDER.head - TOP[0], hal
 const HOLDS = 0.85;                                                  // the handholds' height over the plate
 // The door's hinge on its aft edge, on the skin at mid-height, and the canopy strut's fixed end on
 // the starboard sill aft, and its end on the canopy (in the canopy's own coordinates).
-const DOOR_MID = (WELL.y0 + WELL.y1) / 2;
-const DOOR_HINGE = [halfAt(WELL.z0, DOOR_MID) + 0.006, DOOR_MID, WELL.z0 - 0.012];
 const STRUT_FOOT = [-0.48, 2.66, 1.32];
 const STRUT_HEAD = [0.16, 0.36, 1.50];
 
@@ -111,88 +109,53 @@ function ladder(g) {
   return { pivot, sections, step, holds };
 }
 
-// The well in the port flank and the door over it, hung on its aft edge.
-function well(g) {
-  const M = mats();
-  const depth = WELL.deep;
-  const skin = halfAt((WELL.z0 + WELL.z1) / 2, DOOR_MID);
-  // The recess: a box seen from inside, its outer face open, a little proud of the skin so its rim
-  // closes on the cut-out; two guide rails the ladder rides on, down its back wall.
-  box(g, depth + 0.04, WELL.y1 - WELL.y0, WELL.z1 - WELL.z0, M.well, skin - depth / 2 + 0.02, DOOR_MID, (WELL.z0 + WELL.z1) / 2, false);
-  const b = batch();
-  for (const z of [LADDER.mid - 0.12, LADDER.mid + 0.12]) b.bar([skin - depth + 0.03, WELL.y0 + 0.05, z], [skin - depth + 0.03, WELL.y1 - 0.05, z], 0.02, 0.03, M.metal);
-  b.done(g, false);
-  // The door: a shell on the skin, its inner frame, the latch on its forward edge, the stay that
-  // holds it open, the red stripe and its stencil.
-  const door = hinge(g, ...DOOR_HINGE);
-  const shell = new THREE.Mesh(patchShape(1, WELL.z0 - 0.01, WELL.z1 + 0.01, WELL.y0 - 0.01, WELL.y1 + 0.01, 0.006, [3, 4]), std(PAL.hull, { rough: 0.62, metal: 0.05, flat: false, side: THREE.DoubleSide }));
-  shell.position.set(-DOOR_HINGE[0], -DOOR_HINGE[1], -DOOR_HINGE[2]);
-  door.add(shell);
-  const f = batch();
-  const at = (y, z) => [halfAt(z, y) - DOOR_HINGE[0] - 0.012, y - DOOR_HINGE[1], z - DOOR_HINGE[2]];
-  const corners = [[WELL.y0 + 0.04, WELL.z0 + 0.03], [WELL.y1 - 0.04, WELL.z0 + 0.03], [WELL.y1 - 0.04, WELL.z1 - 0.03], [WELL.y0 + 0.04, WELL.z1 - 0.03]];
-  for (let i = 0; i < 4; i += 1) f.bar(at(...corners[i]), at(...corners[(i + 1) % 4]), 0.025, 0.04, M.dark, 0.04);
-  f.bar(at(DOOR_MID, WELL.z1 - 0.05), at(DOOR_MID, WELL.z1 - 0.12), 0.03, 0.06, M.metal);
-  f.bar(at(DOOR_MID + 0.2, WELL.z0 + 0.06), at(DOOR_MID + 0.2, WELL.z0 + 0.34), 0.018, 0.018, M.metal);
-  f.done(door, false);
+// The ladder's door is the model's node 'door', on its aft edge (measures.py DOOR_HINGE); its red
+// stripe is modelled, its stencil laid here on the door's outer face, so it swings with it.
+function well(g, made) {
+  const door = made?.nodes.door ?? new THREE.Group();
+  if (!door.parent) g.add(door);
+  const at = door.position;
   const stripe = stencil(door, 0.5, 0.09, (pen, w, h) => {
     pen.fillStyle = PAL.accent;
     pen.fillRect(0, 0, w, h);
     lettering(['LADDER'], PAL.white)(pen, w, h);
-  }, { x: halfAt((WELL.z0 + WELL.z1) / 2, WELL.y1 - 0.14) + 0.012 - DOOR_HINGE[0], y: WELL.y1 - 0.14 - DOOR_HINGE[1], z: (WELL.z0 + WELL.z1) / 2 - DOOR_HINGE[2], ry: Math.PI / 2, transparent: false });
+  }, { x: halfAt((WELL.z0 + WELL.z1) / 2, WELL.y1 - 0.14) + 0.016 - at.x, y: WELL.y1 - 0.14 - at.y, z: (WELL.z0 + WELL.z1) / 2 - at.z, ry: Math.PI / 2, transparent: false });
   stripe.material.side = THREE.DoubleSide;
   return door;
 }
 
-// The canopy on its starboard hinge: the glass, its frame, the orange seal along its base, the
-// lock hooks on its port rail; the hinge knuckles on the sill; the gas strut that holds it up.
-function canopy(g) {
-  const M = mats();
-  const mount = hinge(g, HINGE[0], HINGE[1], HINGE[2]);
-  const rows = canopyRows(0);
-  const glass = new THREE.Mesh(glassShape(canopyRows(2), HINGE, 10), M.glass);
-  glass.renderOrder = 2;
-  mount.add(glass);
-  const b = batch();
-  canopyFrame(b, M.frame);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i + 1 < rows.length; i += 1) {
-      const [a, c] = [rows[i], rows[i + 1]];
-      b.bar([side * (a.half - 0.035) - HINGE[0], SILL - 0.005 - HINGE[1], a.z], [side * (c.half - 0.035) - HINGE[0], SILL - 0.005 - HINGE[1], c.z], 0.02, 0.018, M.seal, 0.02);
-    }
-  }
-  for (const z of [1.55, 2.40, 3.10]) {
-    const x = glassHalf(z) - HINGE[0] - 0.04;
-    b.bar([x, -0.01, z - 0.03], [x, -0.07, z - 0.03], 0.02, 0.05, M.metal);
-    b.bar([x, -0.07, z - 0.03], [x - 0.04, -0.07, z - 0.03], 0.02, 0.05, M.metal);
-  }
-  b.done(mount, false);
-  const k = batch();
-  for (const z of [1.45, 2.35, 3.20]) k.tube([HINGE[0], HINGE[1] + 0.01, z - 0.07], [HINGE[0], HINGE[1] + 0.01, z + 0.07], 0.022, M.metal, 8);
-  k.done(g, false);
-  const strut = bar(g, STRUT_FOOT, [STRUT_FOOT[0], STRUT_FOOT[1] + 0.3, STRUT_FOOT[2]], 0.03, 0.03, M.metal);
-  strut.visible = false;
-  return { mount, glass, strut };
+// The model's glass meshes under a node: the canopy's bubble under 'canopy', the windscreen's on
+// the body (every glass not under the canopy).
+function glassIn(root, skip) {
+  const found = [];
+  root?.traverse((child) => {
+    if (!child.isMesh) return;
+    let up = child;
+    while (up && up !== skip) up = up.parent;
+    if (!up && child.material === mats().glass) found.push(child);
+  });
+  return found;
 }
 
-// The fixed windscreen: its glass and frame; the canopy's front arch closes on its arch.
-function windscreen(g) {
+// The canopy is the model's node 'canopy' on its starboard hinge (pivot equals HINGE), with its
+// glass, frame, seal and hooks; the gas strut that holds it up is built here.
+function canopy(g, made) {
   const M = mats();
-  const glass = new THREE.Mesh(glassShape(screenRows(2), [0, 0, 0], 10), M.glass);
-  glass.renderOrder = 2;
-  g.add(glass);
-  const b = batch();
-  screenFrame(b, M.frame);
-  b.done(g, false);
-  return glass;
+  const mount = made?.nodes.canopy ?? new THREE.Group();
+  if (!mount.parent) g.add(mount);
+  const glass = [];
+  mount.traverse((child) => { if (child.isMesh && child.material === M.glass) glass.push(child); });
+  const strut = bar(g, STRUT_FOOT, [STRUT_FOOT[0], STRUT_FOOT[1] + 0.3, STRUT_FOOT[2]], 0.03, 0.03, M.metal);
+  strut.visible = false;
+  return { mount, glass: glass[0] ?? null, strut };
 }
 
 // Everything the way in puts on the hull. Returns what doors() moves.
-export function outside(g, m) {
-  const door = well(g);
+export function outside(g, m, made) {
+  const door = well(g, made);
   const { pivot, sections, step, holds } = ladder(g);
-  const { mount, glass, strut } = canopy(g);
-  const screen = windscreen(g);
+  const { mount, glass, strut } = canopy(g, made);
+  const screen = glassIn(made?.root, mount)[0] ?? null;
   const parts = { door, ladder: pivot, sections, step, holds, canopy: mount, glass, screen, strut };
   doors(0, parts);
   return parts;
