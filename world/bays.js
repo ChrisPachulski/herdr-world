@@ -488,7 +488,7 @@ function materials(shine) {
       frame: model('#3A424D', 0.45, 0.65),
       case: model('#4A525E', 0.45, 0.5),
       top: model('#6E7682', 0.35, 0.7, { tile: 0.35 }),
-      wiped: model('#6E7682', 0.3, 0.7, { plain: true }),   // the console's top, kept clean
+      wiped: model('#4A515B', 0.35, 0.7, { plain: true }),  // the console's top, kept clean
       dark: model('#15191F', 0.7, 0.3, { plain: true }),
       steel: model('#A7B0BB', 0.3, 1, { mirror: 1.2 }),
       brass: model('#C08A3A', 0.35, 1),
