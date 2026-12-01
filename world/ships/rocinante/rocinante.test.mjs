@@ -535,6 +535,10 @@ function walkedTo(step) {
   while (queue.length) {
     const [i, j, y] = queue.pop();
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      // A step that lands on its neighbour lands at the height standAt gives there; a neighbour with
+      // no floor in reach, or already found at that height, is not walked to again.
+      const there = standAt(plan, i * step + di * step, j * step + dj * step, y, true);
+      if (!there || seen.has(key(i + di, j + dj, there.y))) continue;
       const next = walkStep({ x: i * step, y, z: j * step }, di * step, dj * step, (x, z) => standAt(plan, x, z, y, true), plan);
       if (!next || Math.abs(next.x - (i + di) * step) > 1e-6 || Math.abs(next.z - (j + dj) * step) > 1e-6 || seen.has(key(i + di, j + dj, next.y))) continue;
       seen.add(key(i + di, j + dj, next.y));
@@ -544,7 +548,11 @@ function walkedTo(step) {
   return (i, j, y) => seen.has(key(i, j, y));
 }
 
-test("Every floor of Rocinante's rooms the feet reach is drawn under them, and walking never takes the eye into a wall", () => {
+// The cabin with its hatches open as the walk sees it: its drawn faces, the eye over the feet,
+// and the floor points walked to, built once for the floor and walk tests below.
+let cabin = null;
+function cabinWalk() {
+  if (cabin) return cabin;
   const scene = new THREE.Scene();
   const room = rocinante.interior.build(scene, {});
   rocinante.interior.doors(1, rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint)), room);
@@ -558,27 +566,72 @@ test("Every floor of Rocinante's rooms the feet reach is drawn under them, and w
     const k = Math.min(1, Math.max(0, -d.out) / 2.5);
     return new THREE.Vector3(x, y + plan.eye * (near ? threshold.scale + (1 - threshold.scale) * k * k * (3 - 2 * k) : 1), z);
   };
-  const step = 0.1;
-  const reached = walkedTo(step);
-  const bad = [];
-  for (const area of plan.areas) {
-    for (const shape of area.shapes) {
-      const corners = shape.points ?? [[shape.at[0] - shape.half[0], shape.at[1] - shape.half[1]], [shape.at[0] + shape.half[0], shape.at[1] + shape.half[1]]];
-      const [xs, zs] = [corners.map((p) => p[0]), corners.map((p) => p[1])];
-      for (let i = Math.ceil(Math.min(...xs) / step); i * step <= Math.max(...xs); i += 1) {
-        for (let j = Math.ceil(Math.min(...zs) / step); j * step <= Math.max(...zs); j += 1) {
-          const [x, z, y] = [i * step, j * step, shape.y];
-          if (!reached(i, j, y)) continue;
-          const at = standAt(plan, x, z, y, true);
-          if (!at || at.y !== y) continue;
-          const floor = faces.floor(x, y, z);
-          if (floor === null || Math.abs(floor - y) > 0.05) bad.push(`${area.id} ${[x, y, z].map((v) => v.toFixed(2))}: the drawn floor is ${floor === null ? 'missing' : `${(floor - y).toFixed(3)} m off`}`);
-          if (i % 5 === 0 && j % 5 === 0) probeWalks([x, y, z], { faces, standing: (sx, sz, from) => standAt(plan, sx, sz, from, true), eyeAt, bound: plan, steps: 60, bad, where: area.id });
-        }
-      }
+  cabin = { faces, eyeAt, reached: cabinReached() };
+  return cabin;
+}
+
+const CABIN_STEP = 0.1;                             // the grid the cabin's floor is checked on
+
+// The cabin's floor points the feet reach by walking, found once.
+let reachedOnce = null;
+const cabinReached = () => (reachedOnce ??= walkedTo(CABIN_STEP));
+
+// The grid points of one shape of an area, x columns from `lo` up to before `hi` (grid indices),
+// that the feet reach and stand on at the shape's own height.
+function shapeCells(shape, reached, lo = -Infinity, hi = Infinity) {
+  const step = CABIN_STEP;
+  const corners = shape.points ?? [[shape.at[0] - shape.half[0], shape.at[1] - shape.half[1]], [shape.at[0] + shape.half[0], shape.at[1] + shape.half[1]]];
+  const [xs, zs] = [corners.map((p) => p[0]), corners.map((p) => p[1])];
+  const cells = [];
+  for (let i = Math.max(lo, Math.ceil(Math.min(...xs) / step)); i * step <= Math.max(...xs) && i < hi; i += 1) {
+    for (let j = Math.ceil(Math.min(...zs) / step); j * step <= Math.max(...zs); j += 1) {
+      const [x, z, y] = [i * step, j * step, shape.y];
+      if (!reached(i, j, y)) continue;
+      const at = standAt(plan, x, z, y, true);
+      if (at && at.y === y) cells.push([i, j]);
     }
   }
-  assert.deepEqual([...new Set(bad)].slice(0, 80), []);
+  return cells;
+}
+
+// The parts the cabin's floor and walk check is taken in: each area of the plan, with its shapes
+// cut into bands of x columns where one part alone would run long.
+const BANDS = { airlock: [5], galley: [5] };        // area id: grid column edges its shapes are cut at
+const cabinParts = plan.areas.flatMap((area) => {
+  const edges = [-Infinity, ...(BANDS[area.id] ?? []), Infinity];
+  return edges.slice(1).map((hi, b) => ({ area, lo: edges[b], hi, name: edges.length > 2 ? `${area.id}, band ${b + 1} of ${edges.length - 1}` : area.id }));
+});
+
+for (const { area, lo, hi, name } of cabinParts) {
+  test(`Every floor of Rocinante's rooms the feet reach is drawn under them, and walking never takes the eye into a wall: ${name}`, () => {
+    const { faces, eyeAt, reached } = cabinWalk();
+    const step = CABIN_STEP;
+    const bad = [];
+    for (const shape of area.shapes) {
+      for (const [i, j] of shapeCells(shape, reached, lo, hi)) {
+        const [x, z, y] = [i * step, j * step, shape.y];
+        const floor = faces.floor(x, y, z);
+        if (floor === null || Math.abs(floor - y) > 0.05) bad.push(`${area.id} ${[x, y, z].map((v) => v.toFixed(2))}: the drawn floor is ${floor === null ? 'missing' : `${(floor - y).toFixed(3)} m off`}`);
+        if (i % 5 === 0 && j % 5 === 0) probeWalks([x, y, z], { faces, standing: (sx, sz, from) => standAt(plan, sx, sz, from, true), eyeAt, bound: plan, steps: 60, bad, where: area.id });
+      }
+    }
+    assert.deepEqual([...new Set(bad)].slice(0, 80), []);
+  });
+}
+
+test("The parts of the cabin's floor and walk check together take every reached floor point of every area once", () => {
+  const reached = cabinReached();
+  assert.deepEqual([...new Set(cabinParts.map((part) => part.area))], plan.areas);
+  for (const area of plan.areas) {
+    const parts = cabinParts.filter((part) => part.area === area);
+    parts.forEach((part, b) => assert.ok(part.lo < part.hi && (b === 0 ? part.lo === -Infinity : part.lo === parts[b - 1].hi), `${part.name} starts where the band before it ends`));
+    assert.equal(parts.at(-1).hi, Infinity, `${area.id}'s last band runs to its end`);
+    for (const shape of area.shapes) {
+      const whole = shapeCells(shape, reached).map(String);
+      const taken = parts.flatMap((part) => shapeCells(shape, reached, part.lo, part.hi)).map(String);
+      assert.deepEqual(taken, whole, `${area.id} at ${shape.y} m is taken whole by its parts`);
+    }
+  }
 });
 
 test("The gantry's ramp and platform are drawn under the feet and keep the eye clear of the hull, rails and lamps", () => {

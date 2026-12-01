@@ -617,7 +617,7 @@ function warpRenderer(onRender = () => {}) {
   return { renderer, setMaterial };
 }
 
-test('the warp draws its picture of the hall at once, then every few frames while the eye moves and fewer while all is still, and leaves the hall as it found it', () => {
+test('the warp draws its picture of the hall at once, on every walking frame and less often while all is still, and leaves the hall as it found it', () => {
   const { scene, inner } = layGlass();
   M.mirrorHolograms(() => []);
   // A wall of the hall in front of the glass, one-sided, with a big face the pass cuts finer.
@@ -667,10 +667,22 @@ test('the warp draws its picture of the hall at once, then every few frames whil
     // All still: again only every MIRROR.warpIdle frames.
     const frames = (step, count) => { const drew = []; for (let k = 1; k <= count; k += 1) { step(); if (tick()) drew.push(k); } return drew; };
     assert.deepEqual(frames(() => {}, 2 * M.MIRROR.warpIdle), [M.MIRROR.warpIdle, 2 * M.MIRROR.warpIdle], 'still');
-    // The eye walking: every MIRROR.warpEvery frames.
     const walk = () => { camera.position.x += 0.15; camera.updateMatrixWorld(true); };
-    const moving = frames(walk, 4 * M.MIRROR.warpEvery);
-    assert.deepEqual(moving, Array.from({ length: 4 }, (_, k) => (k + 1) * M.MIRROR.warpEvery), 'walking');
+    assert.deepEqual(frames(walk, 4), [1, 2, 3, 4], 'the reflection must follow every walking frame');
+    // The hall's sky turns throughout the walk. Read its original cube in that orientation.
+    const skyCube = new THREE.WebGLCubeRenderTarget(16);
+    scene.background = skyCube.texture;
+    scene.backgroundRotation.set(0.14, -0.3, 0.05);
+    scene.backgroundIntensity = 0.75;
+    walk();
+    assert.ok(tick());
+    const glass = M.mirrorMaterials().outer.uniforms;
+    assert.equal(glass.uSky.value, skyCube.texture);
+    assert.equal(glass.uSkyIntensity.value, scene.backgroundIntensity);
+    const rotation = new THREE.Matrix4().makeRotationFromEuler(scene.backgroundRotation);
+    assert.ok(glass.uSkyRotation.value.equals(new THREE.Matrix3().setFromMatrix4(rotation).transpose()));
+    scene.background = sky;
+    skyCube.dispose();
     // The glass laid again: at once.
     M.mirrorGlass({ meshes: [], line, top: TOP, hide: [inner] });
     assert.ok(tick(), 'the glass laid again, and no new picture');
@@ -776,9 +788,8 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
   const through = [];
   const { renderer, setMaterial } = warpRenderer((drawn, camera, target) => {
     // As three does when a drawing ends: the picture copied for who reads it, its samples let go.
-    const g = renderer.getContext?.();
     const from = through.length;
-    if (g?.blitFramebuffer) { g.blitFramebuffer(); g.invalidateFramebuffer(); }
+    if (drawn === scene && target.resolveColorBuffer) through.push('copy', 'let go');
     if (drawn !== scene) return;
     const pick = W.warpUniforms.uMirrorPick.value;
     passes.push({ pick: pick.toArray(), out: out.visible, along: along.visible, turned: renderer.state.setMaterial !== setMaterial, target, camera, clear: renderer.autoClear, on: W.warpUniforms.uMirrorOn.value, through: through.slice(from) });
@@ -820,16 +831,12 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
     assert.equal(renderer.state.setMaterial, setMaterial);
     assert.equal(scene.matrixWorldAutoUpdate, true);
     assert.equal(W.warpUniforms.uMirrorOn.value, 0);
-    // As the page makes such a pass: a drawing a frame, all from where the eye stood when it was
+    // A stationary refresh takes a drawing a frame, all from where the eye stood when it was
     // begun. The drawings gather in the picture's samples; the copy the glass reads is made (as
     // three makes it when a drawing ends, here by the stand-in renderer) only with the last.
     const glass = materials.outer.uniforms;
     const shown = passes[0].target;
     assert.equal(glass.uWarp.value, shown.texture);
-    const FB = {};
-    const gl = Object.create({ READ_FRAMEBUFFER_BINDING: 1, getParameter: () => FB, blitFramebuffer: () => through.push('copy'), invalidateFramebuffer: () => through.push('let go') });
-    renderer.getContext = () => gl;
-    renderer.properties = { get: () => ({ __webglMultisampledFramebuffer: FB }) };
     M.MIRROR.secondSpread = true;
     passes.length = 0;
     assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
@@ -839,11 +846,11 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
     assert.equal(renderer.state.setMaterial, setMaterial);
     assert.equal(W.warpUniforms.uMirrorOn.value, 0);
     const moved = owner(at(Math.PI + 0.05, R - 3, 2.3), at(Math.PI + 0.7, R, 2.5));
-    assert.ok(M.tickMirror(renderer, scene, moved, 0, true));
-    assert.ok(M.tickMirror(renderer, scene, moved, 0, true));
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
     assert.deepEqual(passes.map((pass) => pass.pick[2]), [3, 1, 0], 'a drawing a frame');
     assert.deepEqual(passes.map((pass) => pass.through), [[], [], ['copy', 'let go']], 'the copy for the glass is made with the last drawing only');
-    assert.ok(!Object.hasOwn(gl, 'blitFramebuffer') && !Object.hasOwn(gl, 'invalidateFramebuffer'), 'the GL was not left as found');
+    assert.equal(shown.resolveColorBuffer, true);
     for (const pass of passes) {
       assert.equal(pass.target, shown, 'the drawings went into different pictures');
       assert.ok(new THREE.Vector3().setFromMatrixPosition(pass.camera.matrixWorld).distanceTo(eyeAt) < 1e-9, 'a drawing made from where the eye has moved to');
@@ -853,6 +860,28 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
     near(glass.uWarpView.value.elements[12], viewOf(camera).elements[12], 1e-9, 'the picture is read as seen from where the pass was begun');
     assert.ok(out.visible && along.visible);
     assert.equal(scene.matrixWorldAutoUpdate, true);
+    // Move while a stationary refresh is unfinished, then turn while staying in place.
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
+    for (const current of [moved, owner(moved.position, at(Math.PI + 0.65, R, 2.5))]) {
+      passes.length = 0;
+      M.tickMirror(renderer, scene, current, 0);
+      assert.ok(glass.uWarpView.value.equals(viewOf(current)), 'glass still showing the previous camera pose');
+      assert.deepEqual(passes.map((pass) => pass.pick[2]), [3, 1, 0], 'every reflection from the curved glass in this frame');
+    }
+    // An unfinished refresh that goes out of view cannot become the first frame on return.
+    assert.ok(M.tickMirror(renderer, scene, camera, 0));
+    assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
+    const above = eyeAt.clone().setY(TOP + 5);
+    const away = owner(above, above.clone().add(V(0, 20, 0)));
+    assert.equal(M.tickMirror(renderer, scene, away, 0), false);
+    passes.length = 0;
+    assert.ok(M.tickMirror(renderer, scene, camera, 0));
+    assert.deepEqual(passes.map((pass) => pass.pick[2]), [3, 1, 0]);
+    renderer.getDrawingBufferSize = (size) => size.set(800, 600);
+    passes.length = 0;
+    assert.ok(M.tickMirror(renderer, scene, camera, 0));
+    assert.deepEqual(glass.uWarpSize.value.toArray(), [800, 600]);
+    assert.deepEqual(passes.map((pass) => pass.pick[2]), [3, 1, 0]);
     M.MIRROR.secondSpread = false;
     // Looking straight at the wall from the same place: the glass past the parting is out of view.
     passes.length = 0;
@@ -925,7 +954,7 @@ test('a mesh first met in the frame it was added is cut where it stands: its fac
   }
 });
 
-test('the warp pass never draws or cuts meshes on other camera layers (such as hall banners on LABELS) and restores the camera\'s layers', () => {
+test('the mirror renders hall labels with the current view and keeps overlay masks out', () => {
   const hollow = { ...line, pieces: [{ s0: 0, long: line.length, r: R, at: line.at }] };
   const materials = M.mirrorMaterials(null);
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(3, 3.4), materials.outer);
@@ -936,13 +965,15 @@ test('the warp pass never draws or cuts meshes on other camera layers (such as h
   const banner = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.6), new THREE.MeshBasicMaterial());
   banner.layers.set(2);
   banner.position.set(0, 12, -R + 10);
-  scene.add(banner);
+  const overlay = banner.clone();
+  overlay.layers.set(3);
+  scene.add(banner, overlay);
   const seenMasks = [];
   const seenGeoms = [];
   const { renderer } = warpRenderer((seen, cam) => {
     if (seen === scene) {
       seenMasks.push(cam.layers.mask);
-      seenGeoms.push(banner.geometry);
+      seenGeoms.push([banner.geometry, overlay.geometry]);
     }
   });
   const kept = { warp: M.MIRROR.warp, idle: M.MIRROR.warpIdle, every: M.MIRROR.warpEvery, cull: M.MIRROR.warpCull };
@@ -950,12 +981,18 @@ test('the warp pass never draws or cuts meshes on other camera layers (such as h
   const gather = GATHER_ON();
   try {
     const camera = owner(V(0, 2.3, -(R - 6)), V(0, 2.5, -R));
-    camera.layers.enable(2);
+    camera.layers.enable(3);
     assert.ok(M.tickMirror(renderer, scene, camera, 0, true), 'no picture');
     assert.ok(seenMasks.length > 0, 'no scene draw recorded');
-    for (const mask of seenMasks) assert.equal(mask & (1 << 2), 0, 'layer 2 stayed enabled during warp pass');
-    for (const geom of seenGeoms) assert.equal(geom, banner.geometry, 'layer 2 banner geometry was cut by warp pass');
-    assert.equal(camera.layers.mask & (1 << 2), 1 << 2, 'camera layer 2 was not restored after warp pass');
+    for (const mask of seenMasks) {
+      assert.ok(mask & (1 << 2), 'missing hall labels in the reflection');
+      assert.equal(mask & (1 << 3), 0, 'overlay mask entered the reflection');
+    }
+    for (const [labelGeometry, overlayGeometry] of seenGeoms) {
+      assert.notEqual(labelGeometry, banner.geometry);
+      assert.equal(overlayGeometry, overlay.geometry);
+    }
+    assert.equal(camera.layers.mask, 1 | (1 << 3));
   } finally {
     Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, warpCull: kept.cull });
     gather.back();
@@ -997,5 +1034,37 @@ test('if the warp pass throws mid-draw, uMirrorOn and all scene/camera/renderer 
     Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, warpCull: kept.cull });
     gather.back();
     M.gather.clear();
+  }
+});
+
+test('each side of the hangar entrance searches the glass in view on its own side of the opening', async () => {
+  const { glassLine } = await import('./bays.js');
+  const line = glassLine({ terrace: { r0: 50 } });
+  const scene = new THREE.Scene();
+  M.mirrorMaterials(null);
+  M.mirrorGlass({ line, top: 5.6 });
+  M.mirrorHolograms(() => []);
+  const windows = [];
+  const maps = [];
+  const { renderer } = warpRenderer((drawn, camera, target) => {
+    const { x, y } = W.warpUniforms.uMirrorWin.value;
+    const span = [x * W.WARP.texel, y * W.WARP.texel];
+    if (drawn === scene) windows.push(span);
+    else if (target?.width === W.WARP.map[0] && target.height === W.WARP.map[1]) maps.push(span);
+  });
+  for (const side of [1, -1]) {
+    const corner = line.pieces[side > 0 ? 1 : 3];
+    const [x, z] = corner.at(corner.long / 2);
+    const camera = owner(V(x + side * 1.5, 2.3, z - 10), V(x, 2.1, z));
+    camera.aspect = 2.125;
+    camera.updateProjectionMatrix();
+    windows.length = 0;
+    maps.length = 0;
+    assert.ok(M.tickMirror(renderer, scene, camera, 0));
+    assert.ok(M.mirrorMaterials().outer.uniforms.uWarpView.value.equals(viewOf(camera)), 'published on the moving frame');
+    assert.deepEqual(windows, maps, 'geometry must use the same search as its lookup map');
+    assert.ok(windows.some(([lo]) => lo < 12));
+    assert.ok(windows.some(([, hi]) => hi > line.length - 12));
+    assert.ok(windows.every(([lo, hi]) => hi - lo < line.length / 2), 'a single search crossed the unseen back of the gallery');
   }
 });

@@ -672,10 +672,12 @@ test("Hail Mary: a drawn floor lies within 5 cm under every 10 cm of floor the p
   assert.deepEqual(missed.slice(0, 60).map((row) => row.text), [], `${missed.length} points with no drawn floor: ${tally(missed)}`);
 });
 
-test("Hail Mary: walking at every wall and jamb keeps the eye past the near plane and the feet on drawn floor", () => {
+// The wall walk from some of the points: places too near the eye, and strides that go through a
+// wall, off the drawn floor or off the porch.
+const walkFrom = (some) => {
   const tight = [];
   const through = [];
-  for (const point of points) {
+  for (const point of some) {
     const seen = drawn[point.level];
     for (const end of [point, ...strides(point)]) {
       const eye = new THREE.Vector3(end.x, end.y + plan.eye, end.z);
@@ -695,6 +697,32 @@ test("Hail Mary: walking at every wall and jamb keeps the eye past the near plan
       }
     }
   }
-  assert.deepEqual(tight.slice(0, 40).map((row) => row.text), [], `${tight.length} places too near the eye: ${tally(tight)}`);
-  assert.deepEqual(through.slice(0, 60).map((row) => row.text), [], `${through.length} strides past a wall: ${tally(through)}`);
+  return { tight, through };
+};
+
+// The points cut into the parts the wall walk is taken in: an area at a time, a big area in bands
+// of at most BAND points in the order they were laid down, so no one part runs long.
+const BAND = 400;
+const walkParts = (() => {
+  const byArea = new Map();
+  for (const point of points) byArea.set(point.where, [...(byArea.get(point.where) ?? []), point]);
+  const parts = [];
+  for (const [where, some] of byArea) {
+    const n = Math.ceil(some.length / BAND);
+    for (let i = 0; i < n; i += 1) parts.push({ name: n > 1 ? `${where}, band ${i + 1} of ${n}` : where, points: some.slice(i * BAND, (i + 1) * BAND) });
+  }
+  return parts;
+})();
+
+test("Hail Mary: the wall walk's parts take every point the plan walks exactly once", () => {
+  assert.equal(walkParts.reduce((sum, part) => sum + part.points.length, 0), points.length);
+  assert.equal(new Set(walkParts.flatMap((part) => part.points)).size, points.length);
 });
+
+for (const part of walkParts) {
+  test(`Hail Mary: walking at every wall and jamb in ${part.name} keeps the eye past the near plane and the feet on drawn floor`, () => {
+    const { tight, through } = walkFrom(part.points);
+    assert.deepEqual(tight.slice(0, 40).map((row) => row.text), [], `${tight.length} places too near the eye: ${tally(tight)}`);
+    assert.deepEqual(through.slice(0, 60).map((row) => row.text), [], `${through.length} strides past a wall: ${tally(through)}`);
+  });
+}

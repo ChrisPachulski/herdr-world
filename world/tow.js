@@ -14,7 +14,8 @@
 // The ship stays in its berth's group throughout, as sorties.js keeps it, and is moved in the
 // berth's own coordinates.
 import { THREE, std, basic, box, cyl, ball, glow } from '../storyboard/rig.js';
-import { NEAR, CZ, KEEP, STREET } from './bowl.js';
+import { NEAR, CZ, KEEP, STREET, EYE } from './bowl.js';
+import { protocol } from './droids/model.js';
 
 const PACE = { lane: 11, round: 9, out: 6, lift: 3.2, down: 2.6 };  // metres a second on each kind of leg, up or down for lift and down
 const SETTLE = 0.6;                                 // seconds a ship takes to settle onto its berth, or to lift off it
@@ -47,38 +48,27 @@ function lifter() {
   return { group: g, wash };
 }
 
-// The marshal: a slim droid on two legs, a visor bar for a face, a lit wand in each hand.
+// The marshal: one of the crew's protocol droids (world/droids) in white enamel, a lit wand
+// held out of each hand. Its model is the crew's own, shared with them, so release() leaves it
+// be; only the wands and its two paints are this marshal's to throw away.
 function marshal() {
-  const g = new THREE.Group();
-  const body = std('#B9C0CA', { rough: 0.5, metal: 0.2 });
-  const dark = std('#2A2E35', { rough: 0.6 });
-  const legs = [-1, 1].map((side) => {
-    const leg = new THREE.Group();
-    leg.position.set(side * 0.18, 1.0, 0);
-    box(leg, 0.16, 1.0, 0.18, dark, 0, -0.5, 0);
-    g.add(leg);
-    return leg;
+  const droid = protocol('#E4E6E8', '#C6CACF', true);
+  droid.root.scale.setScalar(EYE / 1.7);
+  droid.frame.traverse((child) => {
+    if (child.isMesh) child.userData.kept = true;
   });
-  box(g, 0.62, 0.9, 0.36, body, 0, 1.45, 0);
-  box(g, 0.64, 0.14, 0.38, std('#C9A21B', { rough: 0.6 }), 0, 1.2, 0, false);
-  box(g, 0.34, 0.3, 0.32, body, 0, 2.08, 0);
-  box(g, 0.3, 0.07, 0.04, basic('#7CCBFF', { fog: false }), 0, 2.1, 0.17, false);
-  const arms = [-1, 1].map((side) => {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.4, 1.82, 0);
-    box(arm, 0.12, 0.7, 0.12, dark, 0, -0.35, 0, false);
-    cyl(arm, 0.05, 0.05, 0.75, basic('#FF8A3A', { fog: false }), 0, -0.95, 0.12, 6, false);
-    glow(arm, '#FF8A3A', 1.1, 0, -1.1, 0.14, 0.8);
-    g.add(arm);
-    return arm;
-  });
-  return { group: g, legs, arms };
+  for (const { elbow } of droid.arms) {
+    elbow.rotation.x = -0.5;
+    cyl(elbow, 0.022, 0.022, 0.5, basic('#FF8A3A', { fog: false }), 0, droid.hand + 0.05, 0.2, 6, false).rotation.x = Math.PI / 2;
+    glow(elbow, '#FF8A3A', 0.8, 0, droid.hand + 0.05, 0.38, 0.8);
+  }
+  return { group: droid.root, legs: droid.legs.map(({ hip }) => hip), arms: droid.arms.map(({ shoulder }) => shoulder), own: droid.own };
 }
 
 function release(object) {
   object.traverse((child) => {
     if (child.isSprite) child.material.dispose();
-    else if (child.isMesh) {
+    else if (child.isMesh && !child.userData.kept) {
       child.geometry.dispose();
       child.material.dispose();
     }
@@ -125,6 +115,7 @@ export function createTow(scene, door) {
   function dock(tow) {
     tow.lifters.forEach((item) => release(item.group));
     release(tow.marshal.group);
+    tow.marshal.own.forEach((paint) => paint.dispose());
     tows.delete(tow);
     if (lane === tow) lane = null;
   }
@@ -206,7 +197,7 @@ export function createTow(scene, door) {
     }
     m.group.rotation.y = pose.yaw;
     m.legs.forEach((item, i) => {
-      item.rotation.x = Math.sin(seconds * 8 + i * Math.PI) * 0.5 * (walking ? 1 : 0);
+      item.rotation.x = Math.sin(seconds * 8 + i * Math.PI) * 0.32 * (walking ? 1 : 0);
     });
     m.arms.forEach((item, i) => {
       item.rotation.x = -1.2 + Math.sin(seconds * 3 + i * Math.PI) * 0.6;

@@ -1,4 +1,4 @@
-# The console room's coral struts and the console's six coral legs, grown on in Blender. The first
+# The console room's coral struts and the console's six coral legs, grown on in Blender. The
 # inside's own (tardis/coral.js, tardis/console.js), exported from the game as they are built, are subdivided and
 # given long tendons, grooves and swellings by layered displacement, as the frames show the set's
 # coral (16, 19, 39). That detailed coral is then baked onto a copy cut back to about the first

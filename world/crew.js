@@ -2,21 +2,23 @@
 // more. None of them is an agent, none can be opened, and none wears a state colour, so
 // nothing about them says an agent needs the owner.
 //
-// There are two kinds, both designs of this project's own. A roller is a squat utility
-// droid: a six-sided hull on a three-wheeled skirt, under a flat-topped cap that turns.
-// An attendant is a slim upright droid with a visor bar for a face and a slate in one
-// hand. Neither copies a droid from a film: no domed head, no three-legged stance, no
-// blue-and-white livery, no gold plating, no face.
+// There are two kinds, each a likeness of a film's droid as close as a model allows (the
+// owner's call, 2026-11-30), modelled in Blender (world/droids). An astromech is the R2 unit:
+// a drum under a turning dome between two legs, upright on two when it stands and leaning
+// back onto a third when it rolls. A protocol droid is the 3PO unit: a plated figure with lit
+// eyes, wiring at its waist and a short, stiff stride. Their shells and panels come in the
+// crew's own colours, and their lamps are plain white.
 //
 // They find their way on a grid laid over the hall. They keep to the floor tier: the plaza
 // round the podium, the floor between the floor tier's ships, the lane to the stores and the
 // crew gallery under the terrace, in and out through its doors from the plaza and the lane;
 // never the ramps or the terrace.
-// Stopped beside a ship or at a bay's bench or thruster, they work on it: a roller puts out an
-// arm with a spark at its tip, an attendant reaches up with a spark in its hand. fleet.js says which floor is taken (ships, their signs) and where
-// it is worth stopping.
-import { THREE, std, basic, box, cyl, ball } from '../storyboard/rig.js';
-import { NEAR, HALL, CZ as HUB_Z, STREET, START, KEEP, at as onRing, rampRect, baysOf, bayRect, inBay, galleryOf, laneDoorOf, BAY_WORK } from './bowl.js';
+// Stopped beside a ship or at a bay's bench or thruster, they work on it: an astromech puts out
+// an arm with a spark at its tip, a protocol droid reaches up with a spark in its hand. fleet.js
+// says which floor is taken (ships, their signs) and where it is worth stopping.
+import { THREE, std, basic, cyl } from '../storyboard/rig.js';
+import { NEAR, HALL, EYE, CZ as HUB_Z, STREET, START, KEEP, at as onRing, rampRect, baysOf, bayRect, inBay, galleryOf, laneDoorOf, BAY_WORK } from './bowl.js';
+import { astromech, protocol, stance } from './droids/model.js';
 import { within } from './floorplan.js';
 
 const CELL = 1.5;                                   // metres to a grid square
@@ -34,23 +36,28 @@ const SPARK = new THREE.SphereGeometry(0.07, 8, 6);  // a working spark: cold wh
 const HALO = new THREE.SphereGeometry(0.3, 12, 8);   // the glare round it
 const SPARK_LIT = new THREE.MeshBasicMaterial({ color: '#F2FAFF', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
 const HALO_LIT = new THREE.MeshBasicMaterial({ color: '#7FC4FF', blending: THREE.AdditiveBlending, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
+const TOOL = std('#9AA0A8', { rough: 0.35, metal: 1, flat: false });  // the arm an astromech works with
+const SCALE = EYE / 1.7;                            // the hall is built to an eye 2.3 m up; beside it the droids are their film size
+const STEP = 0.52;                                  // a protocol droid's stride, before scaling
 const KINDS = {
-  roller: { scale: 1.3, pace: 2.5, turn: 2.6, stay: [3, 9], shade: 0.62 },
-  attendant: { scale: 1.2, pace: 1.25, turn: 1.9, stay: [6, 14], shade: 0.5 },
+  astromech: { scale: SCALE, pace: 2.5, turn: 2.6, stay: [3, 9], shade: 0.62, disc: 0.42 },
+  protocol: { scale: SCALE, pace: 1.25, turn: 1.9, stay: [6, 14], shade: 0.5, disc: 0.3 },
 };
+// Each of the crew: its kind, its shell or plating, its panels or odd shin, and for a protocol
+// droid whether the plating is paint and not polished metal.
 const CAST = [
-  ['attendant', '#C9CFD8', '#7A4E9E'],
-  ['roller', '#D9DEE6', '#C9A227'],
-  ['roller', '#D9DEE6', '#7A4E9E'],
-  ['roller', '#3B4048', '#D9DEE6'],
-  ['roller', '#D9DEE6', '#2C8C99'],
-  ['roller', '#B9A77F', '#3B4048'],
-  ['roller', '#D9DEE6', '#B5683C'],
-  ['roller', '#8C939E', '#E8E0CC'],
-  ['attendant', '#8C939E', '#2C8C99'],
-  ['attendant', '#A9B4C4', '#B5683C'],
-  ['attendant', '#C9CFD8', '#51607A'],
-  ['attendant', '#B9A77F', '#3B4048'],
+  ['protocol', '#E9B04A', '#C6CACF'],               // gold, with a silver shin
+  ['astromech', '#DDE1E6', '#1F3E9E'],              // white and blue
+  ['astromech', '#DDE1E6', '#7A4E9E'],
+  ['astromech', '#3B4048', '#D9DEE6'],
+  ['astromech', '#DDE1E6', '#2C8C99'],
+  ['astromech', '#B9A77F', '#3B4048'],
+  ['astromech', '#DDE1E6', '#B5683C'],
+  ['astromech', '#8C939E', '#E8E0CC'],
+  ['protocol', '#D3D7DC', '#AEB4BC'],               // chrome
+  ['protocol', '#E4E6E8', '#C6CACF', true],         // white enamel
+  ['protocol', '#34373D', '#565B63'],               // black chrome
+  ['protocol', '#B5763C', '#8C939E'],               // bronze
 ];
 
 const blocked = new Uint8Array(SIZE);
@@ -202,12 +209,6 @@ function nearestOpen(x, z) {
   return null;
 }
 
-// Paint for a droid. A little of its own colour is added as light, because the middle of
-// the deck is dim and a droid that crosses it should not sink into the floor.
-function paint(color, rough) {
-  return std(color, { rough, emissive: color, ei: 0.16 });
-}
-
 function turnTo(now, want, most) {
   const gap = Math.atan2(Math.sin(want - now), Math.cos(want - now));
   return now + Math.max(-most, Math.min(most, gap));
@@ -220,93 +221,6 @@ function shade(root, radius) {
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = 0.02;
   root.add(disc);
-}
-
-// The roller. Front is +z. It stands 1.2 before scaling.
-function buildRoller(hullColor, accentColor) {
-  const root = new THREE.Group();
-  const frame = new THREE.Group();
-  root.add(frame);
-  const hull = paint(hullColor, 0.55);
-  const accent = paint(accentColor, 0.6);
-  const dark = paint('#2A2E35', 0.7);
-  const flat = Math.PI / 6;                         // turns a six-sided part so a flat side faces front
-  cyl(frame, 0.5, 0.56, 0.16, dark, 0, 0.17, 0, 6, false).rotation.y = flat;
-  for (let i = 0; i < 3; i += 1) {
-    const a = Math.PI + (i * Math.PI * 2) / 3;
-    box(frame, 0.2, 0.2, 0.3, dark, Math.sin(a) * 0.5, 0.1, Math.cos(a) * 0.5, false).rotation.y = a;
-  }
-  cyl(frame, 0.45, 0.51, 0.62, hull, 0, 0.56, 0, 6, false).rotation.y = flat;
-  box(frame, 0.26, 0.4, 0.03, accent, 0, 0.56, 0.425, false);
-  box(frame, 0.16, 0.05, 0.03, dark, 0, 0.44, 0.445, false);
-  box(frame, 0.08, 0.3, 0.09, dark, 0.47, 0.52, 0.06, false);
-  box(frame, 0.36, 0.05, 0.05, dark, 0, 0.8, -0.44, false);
-  cyl(frame, 0.47, 0.47, 0.06, accent, 0, 0.9, 0, 6, false).rotation.y = flat;
-  const head = new THREE.Group();
-  head.position.y = 0.93;
-  frame.add(head);
-  cyl(head, 0.24, 0.45, 0.26, hull, 0, 0.13, 0, 6, false).rotation.y = flat;
-  box(head, 0.3, 0.07, 0.03, basic(LAMP, { fog: false }), 0, 0.12, 0.305, false).rotation.x = -0.61;
-  cyl(head, 0.05, 0.05, 0.05, dark, 0.1, 0.285, -0.05, 8, false);
-  ball(head, 0.045, basic(LAMP, { fog: false }), 0.1, 0.33, -0.05, 8, 6, false);
-  cyl(head, 0.012, 0.012, 0.34, dark, -0.12, 0.43, -0.08, 5, false);
-  shade(root, KINDS.roller.shade);
-  return { root, frame, head };
-}
-
-// The attendant. Front is +z. It stands 1.93 before scaling. Legs and arms hang from
-// groups at the hip, knee, shoulder and elbow, so turning a group swings the limb.
-function buildAttendant(plateColor, accentColor) {
-  const root = new THREE.Group();
-  const frame = new THREE.Group();
-  root.add(frame);
-  const plate = paint(plateColor, 0.5);
-  const accent = paint(accentColor, 0.6);
-  const dark = paint('#3D424C', 0.7);
-  const joint = paint('#262A31', 0.8);
-  const legs = [];
-  const arms = [];
-  for (const side of [-1, 1]) {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.11, 0.9, 0);
-    frame.add(hip);
-    box(hip, 0.12, 0.42, 0.13, plate, 0, -0.21, 0, false);
-    const knee = new THREE.Group();
-    knee.position.y = -0.42;
-    hip.add(knee);
-    box(knee, 0.1, 0.4, 0.11, dark, 0, -0.2, 0, false);
-    box(knee, 0.12, 0.07, 0.24, plate, 0, -0.435, 0.05, false);
-    legs.push({ hip, knee });
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.27, 1.5, 0);
-    frame.add(shoulder);
-    box(shoulder, 0.085, 0.3, 0.09, plate, 0, -0.15, 0, false);
-    const elbow = new THREE.Group();
-    elbow.position.y = -0.3;
-    elbow.rotation.x = -1.15;
-    shoulder.add(elbow);
-    box(elbow, 0.075, 0.28, 0.08, dark, 0, -0.14, 0, false);
-    box(elbow, 0.08, 0.09, 0.09, plate, 0, -0.31, 0, false);
-    if (side < 0) {
-      box(elbow, 0.2, 0.15, 0.015, joint, 0.03, -0.37, 0.05, false);
-      box(elbow, 0.17, 0.12, 0.004, basic('#5E7896'), 0.03, -0.37, 0.06, false);
-    }
-    arms.push({ shoulder, elbow });
-  }
-  box(frame, 0.34, 0.14, 0.2, dark, 0, 0.97, 0, false);
-  cyl(frame, 0.2, 0.15, 0.46, plate, 0, 1.27, 0, 8, false).scale.z = 0.72;
-  box(frame, 0.22, 0.2, 0.03, accent, 0, 1.33, 0.125, false);
-  box(frame, 0.46, 0.08, 0.2, dark, 0, 1.52, 0, false);
-  cyl(frame, 0.045, 0.045, 0.08, joint, 0, 1.6, 0, 6, false);
-  const head = new THREE.Group();
-  head.position.y = 1.64;
-  frame.add(head);
-  cyl(head, 0.1, 0.12, 0.24, plate, 0, 0.12, 0, 8, false).scale.z = 0.9;
-  box(head, 0.17, 0.045, 0.03, basic(LAMP, { fog: false }), 0, 0.14, 0.1, false);
-  for (const side of [-1, 1]) box(head, 0.03, 0.1, 0.1, accent, side * 0.115, 0.12, 0, false);
-  cyl(head, 0.03, 0.03, 0.05, dark, 0, 0.265, 0, 6, false);
-  shade(root, KINDS.attendant.shade);
-  return { root, frame, head, legs, arms };
 }
 
 export function createCrew(scene, fleet, camera) {
@@ -454,21 +368,22 @@ export function createCrew(scene, fleet, camera) {
   function spawn() {
     survey();
     const start = spots.filter((spot) => spot.tag !== 'ship');
-    CAST.forEach(([kind, hull, accent], i) => {
-      const parts = kind === 'roller' ? buildRoller(hull, accent) : buildAttendant(hull, accent);
+    CAST.forEach(([kind, hull, accent, painted], i) => {
+      const parts = kind === 'astromech' ? astromech(hull, accent) : protocol(hull, accent, painted);
       parts.root.scale.setScalar(KINDS[kind].scale);
-      // What it works with: a spark, at the tip of a roller's arm or in an attendant's free hand.
+      shade(parts.root, KINDS[kind].disc);
+      // What it works with: a spark, at the tip of an astromech's arm or in a protocol droid's hand.
       parts.spark = new THREE.Mesh(SPARK, SPARK_LIT);
       parts.spark.add(new THREE.Mesh(HALO, HALO_LIT));
       parts.spark.visible = false;
-      if (kind === 'roller') {
-        parts.tool = box(parts.frame, 0.06, 0.06, 0.95, paint('#3B4048', 0.5), 0.3, 0.66, 0.66, false);
-        parts.tool.rotation.x = -0.12;
+      if (kind === 'astromech') {
+        parts.tool = cyl(parts.body, 0.012, 0.012, 0.42, TOOL, 0.07, -0.1, 0.42, 8, false);
+        parts.tool.rotation.x = Math.PI / 2 - 0.12;
         parts.tool.visible = false;
-        parts.spark.position.set(0.3, 0.72, 1.14);
-        parts.frame.add(parts.spark);
+        parts.spark.position.set(0.07, -0.075, 0.64);
+        parts.body.add(parts.spark);
       } else {
-        parts.spark.position.set(0, -0.42, 0.03);
+        parts.spark.position.set(0, parts.hand + 0.03, 0.02);
         parts.arms[1].elbow.add(parts.spark);
       }
       scene.add(parts.root);
@@ -484,7 +399,7 @@ export function createCrew(scene, fleet, camera) {
       place(member);
       crew.push(member);
     });
-    crew[1].leader = crew[0];                       // one roller keeps an attendant company
+    crew[1].leader = crew[0];                       // the blue astromech keeps the gold protocol droid company
   }
 
   // How the droid carries itself this instant: the walk, the turn of the head, the little
@@ -502,42 +417,47 @@ export function createCrew(scene, fleet, camera) {
       member.greeted = seconds;
       member.greet = 1;
     }
-    member.greet = Math.max(0, member.greet - dt / (member.kind === 'roller' ? 0.9 : 1.2));
+    member.greet = Math.max(0, member.greet - dt / (member.kind === 'astromech' ? 0.9 : 1.2));
     const greeting = Math.sin(member.greet * Math.PI);
-    const idle = Math.sin(seconds * 0.55 + member.whim) * (member.kind === 'roller' ? 0.9 : 0.5);
+    const idle = Math.sin(seconds * 0.55 + member.whim) * (member.kind === 'astromech' ? 0.9 : 0.5);
     const lead = member.leader && !moving ? Math.atan2(member.leader.x - member.x, member.leader.z - member.z) - member.heading : null;
     const wish = noticed ? toOwner - member.heading : lead ?? (moving ? 0 : idle);
-    const reach = member.kind === 'roller' ? Math.PI : 1.25;
+    const reach = member.kind === 'astromech' ? Math.PI : 1.25;
     const want = Math.max(-reach, Math.min(reach, Math.atan2(Math.sin(wish), Math.cos(wish))));
     member.gaze += (want - member.gaze) * Math.min(1, dt * 4);
-    if (member.kind === 'roller') {
+    if (member.kind === 'astromech') {
+      // On its way it leans back onto its third leg; stopped, it stands up on two. Its dome looks
+      // about, and when the owner comes close it spins once and the droid rocks from foot to foot.
       member.head.rotation.y = member.gaze + member.greet * Math.PI * 2;
-      member.lean += ((moving ? 0.07 : 0) - member.lean) * Math.min(1, dt * 3);
-      member.frame.rotation.x = member.lean;
-      member.frame.rotation.z = moving ? Math.sin(seconds * 9 + member.whim) * 0.012 : 0;
-      member.frame.position.y = Math.abs(Math.sin(member.greet * Math.PI * 2)) * 0.09;
+      member.lean += ((member.state === 'go' ? 1 : 0) - member.lean) * Math.min(1, dt * 2.4);
+      member.frame.position.y = -stance(member, member.lean * member.lean * (3 - 2 * member.lean));
+      member.frame.rotation.z = (moving ? Math.sin(seconds * 9 + member.whim) * 0.008 : 0) + Math.sin(member.greet * Math.PI * 4) * greeting * 0.07;
       return;
     }
-    if (moving) member.stride += (member.speed * dt * Math.PI) / (0.62 * member.scale);
+    // A protocol droid walks in short, stiff steps, its elbows bent and its hands held before it.
+    if (moving) member.stride += (member.speed * dt * Math.PI) / (STEP * member.scale);
     const swing = moving ? 1 : 0;
     member.nod += (swing - member.nod) * Math.min(1, dt * 6);
     const step = Math.sin(member.stride) * member.nod;
     const lift = Math.cos(member.stride) * member.nod;
-    member.legs[0].hip.rotation.x = -step * 0.42;
-    member.legs[1].hip.rotation.x = step * 0.42;
-    member.legs[0].knee.rotation.x = Math.max(0, lift) * 0.55;
-    member.legs[1].knee.rotation.x = Math.max(0, -lift) * 0.55;
-    member.arms[0].shoulder.rotation.x = step * 0.2;
+    const [right, left] = member.arms;
+    member.legs[0].hip.rotation.x = -step * 0.3;
+    member.legs[1].hip.rotation.x = step * 0.3;
+    member.legs[0].knee.rotation.x = Math.max(0, lift) * 0.5;
+    member.legs[1].knee.rotation.x = Math.max(0, -lift) * 0.5;
     member.reach = (member.reach ?? 0) + ((working ? 1 : 0) - (member.reach ?? 0)) * Math.min(1, dt * 3);
-    member.arms[1].shoulder.rotation.x = -step * 0.2 - greeting * 0.5 - member.reach * 1.35;
-    // Standing still, it now and then lifts the slate to read it.
-    const reading = !moving && !noticed && Math.sin(seconds * 0.23 + member.whim) > 0.55 ? 1 : 0;
-    member.arms[0].elbow.rotation.x += (-1.15 - reading * 0.45 - member.arms[0].elbow.rotation.x) * Math.min(1, dt * 3);
-    member.frame.position.y = Math.abs(step) * 0.025;
-    member.frame.rotation.z = step * 0.02;
-    member.frame.rotation.x = greeting * 0.22;
+    // Standing still, it now and then lifts a hand and looks down at it.
+    const fuss = !moving && !noticed && !working && Math.sin(seconds * 0.23 + member.whim) > 0.55 ? 1 : 0;
+    right.shoulder.rotation.set(0.1 + step * 0.08, 0, -0.1);
+    left.shoulder.rotation.set(0.1 - step * 0.08 - greeting * 0.5 - member.reach * 1.2, 0, 0.1);
+    right.elbow.rotation.x += (-1.05 - fuss * 0.5 - right.elbow.rotation.x) * Math.min(1, dt * 3);
+    left.elbow.rotation.x = -1.05 + member.reach * 0.5;
+    member.frame.position.y = -member.hip * (1 - Math.cos(step * 0.3));  // the hips come down as the legs spread, so the feet stay on the floor
+    member.frame.rotation.z = step * 0.015;
+    member.torso.rotation.y = -step * 0.07;
+    member.torso.rotation.x = greeting * 0.22;
     member.head.rotation.y = member.gaze;
-    member.head.rotation.x += ((reading ? 0.3 : 0) - member.head.rotation.x) * Math.min(1, dt * 3);
+    member.head.rotation.x += ((fuss ? 0.3 : 0) - member.head.rotation.x) * Math.min(1, dt * 3);
   }
 
   function advance(member, dt, seconds, owner) {

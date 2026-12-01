@@ -1,8 +1,9 @@
 # The console's collar, modelled in Blender: the cream band round the console's rim, its profile as
-# tardis/console.js gives it (COLLAR), turned all round, with its 108 slots cut into it as real
-# recesses with rounded ends and softened edges, and its paint, cracked and grimed toward its foot,
-# made procedurally and baked into pictures. Run headless; writes collar.glb, collar-color.jpg and
-# collar-normal.jpg beside it:
+# tardis/console.js gives it (COLLAR), turned all round, its 108 slots cut in as recesses and its
+# grooves scored, its paint cracked and grimed toward its foot. All of it is baked, as a colour map
+# and a normal map, onto that profile turned at 96 faces round, which the game draws in place of
+# the first collar so the room keeps its budget. Run headless; writes collar.glb, collar-color.jpg
+# and collar-normal.jpg beside it:
 #
 #   Blender --background --factory-startup --python world/ships/tardis/blender/console/collar.py
 import math, os

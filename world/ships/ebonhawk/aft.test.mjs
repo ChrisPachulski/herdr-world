@@ -4,7 +4,7 @@
 // droid parked in the garage; the zones' budgets; and the walk through all five rooms.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { walkedRoom } from './walkcheck.mjs';
+import { walkedRoom, walkablePoints } from './walkcheck.mjs';
 import { standAt } from '../../floorplan.js';
 
 // The panels and displays are drawn on canvases. Here a canvas that draws nothing stands in.
@@ -198,10 +198,21 @@ function ours(line) {
   return x !== undefined && ZONES.includes(standAt(PLAN, Number(x), Number(z), 0, true)?.area);
 }
 
-test('the aft corridor, the turret, the cargo hold, the garage and the engine room are walked: a drawn floor under every step, the eye clear of every face, no walk through one', () => {
-  const got = walkedRoom(ZONES, { most: Infinity });
-  assert.ok(got.points > 1000, `only ${got.points} points walked`);
-  assert.deepEqual(got.floors, []);
-  assert.deepEqual(got.eyes, []);
-  assert.deepEqual(got.crossed.filter(ours), []);
+// The aft corridor, the turret, the cargo hold, the garage and the engine room are walked a room at
+// a time, a walk from one room stopping anywhere in the five, the eye there still checked: a drawn
+// floor under every step, the eye clear of every face, no walk through one. walkcheck.mjs finds
+// the walkable points and builds the room once for all five.
+test('the aft corridor, the turret, the cargo hold, the garage and the engine room have more than 1000 points walked, each point in the walk of one room', () => {
+  const each = ZONES.map((id) => walkablePoints([id]));
+  const points = walkablePoints(ZONES);
+  assert.equal(each.reduce((sum, n) => sum + n, 0), points, `the rooms' walks take ${each.join(' + ')} of ${points} points`);
+  assert.ok(points > 1000, `only ${points} points walked`);
 });
+for (const [id, name] of [['aft', 'the aft corridor is'], ['turret', 'the turret is'], ['cargo', 'the cargo hold is'], ['garage', 'the garage is'], ['engine', 'the engine room is']]) {
+  test(`${name} walked: a drawn floor under every step, the eye clear of every face, no walk through one`, () => {
+    const got = walkedRoom(ZONES, { most: Infinity, from: [id] });
+    assert.deepEqual(got.floors, []);
+    assert.deepEqual(got.eyes, []);
+    assert.deepEqual(got.crossed.filter(ours), []);
+  });
+}

@@ -1,7 +1,7 @@
 // Reads a binary glTF (.glb) as made by Blender's exporter into three groups, at once and with no
 // loader: a ship's build() runs synchronously, in the browser and under node's tests alike. Only
 // what the ships' models use is read: the node tree with its moves, and each mesh's positions,
-// normals, first and second UVs, vertex colours and indices. Materials are the ship's own: `paint` is handed each glTF
+// normals, first and second UVs, indices and, where a model carries them, its vertex colours. Materials are the ship's own: `paint` is handed each glTF
 // material (its name above all) and gives back the three material to draw it with.
 import { THREE } from '../../storyboard/rig.js';
 

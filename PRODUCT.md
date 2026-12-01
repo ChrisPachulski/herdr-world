@@ -101,9 +101,12 @@ typed in the world goes to that pane or is refused with the reason.
   or else its first; on a crew bay's console it opens that machine's most urgent session;
   with none of those faced it goes to the next one that needs the owner and opens its window.
   Tab always goes to the next one that needs the owner, whatever is faced.
-- Twelve service droids roam the floor as scenery, with no state colour. Most often they
-  go to a job, beside a docked ship or at a bay's bench or thruster, and work there for
-  a while with an arm out and a spark at its tip; they go in and out of the bays' doors.
+- Twelve service droids roam the floor as scenery, with no state colour: seven astromechs
+  and five protocol droids, modelled in Blender (`world/droids`). An astromech stands
+  upright on two legs and leans back onto a third to roll; a protocol droid walks in short,
+  stiff steps with its hands held before it. Most often they go to a job, beside a docked
+  ship or at a bay's bench or thruster, and work there for a while with an arm out and a
+  spark at its tip; they go in and out of the bays' doors.
 
 ### Boarding and the rooms aboard
 
@@ -241,8 +244,13 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - Original look. It must not copy Steve Edson's Herdr world.
 - Look chosen by the owner on 2026-11-14: the Station Deck take of Outpost, a hangar deck with a
   heavy Star Wars theme. The theme comes from the setting; the
-  droids, the twelve default ships, the station and the lettering are original designs;
+  twelve default ships, the station and the lettering are original designs;
   none copies a film's character, craft or logo.
+- The crew's droids: since 2026-11-30 (the owner's call) each is a likeness of a film's
+  droid, as close as a model allows, built from that film's own frames: the R2-series
+  astromech and the 3PO-series protocol droid. They carry no name and no film's character;
+  their shells and panels are in the crew's own colours, and their lamps stay plain white,
+  never a state colour.
 - Guest ships: twenty ships the owner named. Since 2026-11-15 (the owner's call) each is a
   likeness of the ship it was named for, as close as simple shapes allow, under that
   ship's own name: Rocinante, Slave I, Ebon Hawk, Millennium Falcon, USS Enterprise,

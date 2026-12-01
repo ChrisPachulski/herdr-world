@@ -6,6 +6,7 @@
 // fleet out again. Nothing in this file depends on live data. fleet.js stands the ships;
 // wall.js draws the fleet wall; tow.js opens the doors and brings ships out through them.
 import { THREE, std, basic, box, cyl, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
+import { mirrored } from './droids/model.js';
 import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
 import { buildStation } from './station.js';
@@ -272,6 +273,7 @@ function floorWords(parent, words, w, h, color, x, y, z, turn) {
 
 export function buildDeck(scene, renderer = null) {
   if (renderer && !SHINE) SHINE = makeShine(renderer);
+  mirrored(SHINE);                                  // the crew's droids show the hangar in their metal too
   scene.fog = new THREE.FogExp2('#0C1018', 0.0019);
   scene.add(new THREE.HemisphereLight('#C4D0E6', '#2A2F38', 1.45));
   const key = sun(scene, '#BFD6FF', 1.5, [SUN.x * 447, SUN.y * 447, CZ + SUN.z * 447], [0, 0, CZ], HALL + 6);   // from the sun seen outside
@@ -292,6 +294,7 @@ export function buildDeck(scene, renderer = null) {
   const station = buildStation(scene);
   const chart = buildChart(scene, { x: 0, y: WALL.y + 1.5, z: NEAR - 0.5, sunAt: sky.sunAt, year: sky.year });
   const space = {
+    chart: chart.object,
     tick(seconds, pixelRatio) {
       const clock = Date.now() / 1000;
       station.tick(clock);
