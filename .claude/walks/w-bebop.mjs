@@ -168,7 +168,8 @@ export default async ({ page, wait, shot, press, point }) => {
   // over half up and opens one that is under: it is let finish rolling up before it is worked.
   await until(page, (r) => r.ajar > 0.95, 10000);
   await work('hangar-gate', 'bebop-gate-box', 'hangar', 2200);
-  const shut = await rep(page);
+  // The control opens a gate under half up and shuts one over: it is let roll down past half first.
+  const shut = await until(page, (r) => r.ajar < 0.5, 10000);
   await press('hangar-gate');
   const reopened = await until(page, (r) => r.ajar > 0.95, 10000);
   await leg(`the gate shut (${(+shut.ajar).toFixed(2)}) and up again (${(+reopened.ajar).toFixed(2)})`, { ok: shut.ajar < 0.5 && reopened.ajar > 0.95 });
