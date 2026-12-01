@@ -850,7 +850,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       }
       toast(`${ship.name} is taking off`);
     }
-    if (!outbound || !flightOf().bridgeDeparture) watchOut(outbound ? 'hangar' : 'orbit');
+    if (!outbound || !(flightOf().bridgeDeparture || flightOf().ride)) watchOut(outbound ? 'hangar' : 'orbit');
   }
 
   // Into the ship's own flight effect: what lies outside its windows and on its screens until it
@@ -899,7 +899,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     drive.jump = null;
     // Home, it is watched from outside flying in to its berth. Out, the owner stays in the room:
     // back in it if the jump ended in a shot from outside, and either way out of black.
-    if (!outbound) watchOut('hangar');
+    // A ship the owner rides (interior.flight.ride) keeps them on it in the hall both ways.
+    if (!outbound && !flightOf().ride) watchOut('hangar');
     else if (watch) watchIn();
     else cutAt = performance.now();
   }
@@ -983,7 +984,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         drive.shake = 0.35 * (1 - Math.exp(-t * 2));
         if (!craft || craft.state === 'away' || craft.state === 'docked') jump();
         else if (watch === 'hangar') watchHangar(dt);
-        else if (craft.state !== 'winding' && craft.state !== 'lifting') watchOut('hangar');
+        else if (!flightOf().ride && craft.state !== 'winding' && craft.state !== 'lifting') watchOut('hangar');
       } else {
         // Watched from outside: it holds its path a moment, banks round toward the planet, and
         // flies back past the camera nose first the way it came in, and is gone.
@@ -1050,7 +1051,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         const craft = sorties.track(shipKey);
         drive.flight = 0.6;
         drive.shake = 0.15;
-        watchHangar(dt);
+        if (watch === 'hangar') watchHangar(dt);
         if (!craft || craft.state === 'landing') {
           mode = 'land';
           t = 0;
@@ -1062,7 +1063,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       const craft = sorties.track(shipKey);
       drive.flight = Math.max(0, 0.6 - t * 0.5);
       drive.shake = 0.25 * Math.max(0, 1 - t);
-      watchHangar(dt);
+      if (watch === 'hangar') watchHangar(dt);
       if (!craft || craft.state === 'docked') homeAgain();
     }
   }

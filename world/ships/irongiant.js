@@ -60,7 +60,9 @@ export default {
     reveal: false,
     // He flies out of the hall and back on his own rockets, with no jump at its mouth: out of sight
     // past it he is in the burn, and home he comes in from there (sorties.js, sublight).
-    flight: { view: 'windows', create: burn, hull: true, dip: 0.08, hangarStyle: 'sublight' },
+    // The owner rides on his shoulder out of the hall and home again, seen from level (cabin.js,
+    // voyage.js, ride), as he rose upright off the sea on his foot rockets in the film (36).
+    flight: { view: 'windows', create: burn, hull: true, dip: 0.08, hangarStyle: 'sublight', ride: true },
     monitor: { at: STATUS, reach: 3 },
   },
   // What he does with the owner on him is worked out by the carry; on his own he stands, breathes,

@@ -170,6 +170,22 @@ function shown(object) {
 // `busy` is true while a panel has the keyboard; `typing` says whether a key was typed into a box.
 // `onControl(control)` is told whenever a control in a room is worked. `tip` shows a control's name.
 // `onSit(seat)` is told when the owner sits down in a room, and `onSit(null)` when they get up.
+// Turn a craft about the upright only, the way it faces or flies along, at its own scale, and
+// hand back what it was. Tipped head first, its top leads; standing, its front does.
+const LEVEL = { z: new THREE.Vector3(), y: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
+function levelled(craft) {
+  const kept = { quaternion: craft.quaternion.clone(), scale: craft.scale.clone() };
+  const z = LEVEL.z.set(0, 0, 1).applyQuaternion(craft.quaternion);
+  const y = LEVEL.y.set(0, 1, 0).applyQuaternion(craft.quaternion);
+  const lead = Math.sign(-z.y) || 1;
+  const x = z.x + lead * y.x;
+  const w = z.z + lead * y.z;
+  craft.quaternion.setFromAxisAngle(LEVEL.up, Math.atan2(x, w));
+  craft.scale.set(1, 1, 1);
+  craft.updateMatrixWorld(true);
+  return kept;
+}
+
 export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeated, onLeft, onControl, onSit, typing, busy }) {
   // Lights are made once and left dark, so boarding never changes how many lights the hangar has.
   const lamp = new THREE.PointLight('#FFE9C8', 0, 14, 0);  // lights the cockpit; dark until someone is aboard
@@ -1435,6 +1451,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const cover = hull && outside.craft.userData.parts?.windowCover;
         const coverShown = cover?.visible;
         const restore = ship.spec.interior.prepareWindows?.(outside, drive);
+        // A ship the owner rides through the hall (interior.flight.ride) is seen from level: what
+        // its windows show turns with it about the upright only, never tipped as it flies.
+        const kept = ship.spec.interior.flight?.ride && outside.kind === 'hangar' && outside.craft ? levelled(outside.craft) : null;
         try {
           if (hull) hull.visible = true;
           if (cover) cover.visible = false;
@@ -1443,6 +1462,11 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
           if (cover) cover.visible = coverShown;
           if (hull) hull.visible = hullShown;
           restore?.();
+          if (kept) {
+            outside.craft.quaternion.copy(kept.quaternion);
+            outside.craft.scale.copy(kept.scale);
+            outside.craft.updateMatrixWorld(true);
+          }
         }
       }
       if (!walkIn()) return;

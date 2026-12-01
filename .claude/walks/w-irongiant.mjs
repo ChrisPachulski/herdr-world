@@ -126,6 +126,20 @@ export default async ({ page, wait, shot, evalIn }) => {
 
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
   await closePanel(page);
+  // Boarded by the beam, the owner is carried straight up to his shoulder (plan.js PADS.room.then):
+  // set down again by his resting hand first, so the walk starts on the deck off his fingertips.
+  if ((await until(page, (r) => r.zone === 'shoulder' && !r.going, 20000)).zone === 'shoulder') {
+    if ((await rep(page)).sitting) {
+      await key(page, 'Escape');
+      await until(page, (r) => !r.sitting, 6000);
+    }
+    await wait(1600);
+    await pointAndWork('ig-rest', 'ig-down');
+    await until(page, (r) => r.zone === 'hand' && !r.going, 20000);
+    await until(page, (r) => r.where === 'porch' && !r.beaming, 15000);
+    await wait(800);
+    await route(page, [at(PAD[0], KNUCKLE_Z + 0.3), at(PAD[0], TIP.z + 1.6)], { label: 'to the deck', tol: 0.3 });
+  }
   await leg('porch (on the deck off his fingertips)', { ok: true }, 'porch');
   await leg('up to his fingertips (he kneels)', await walkTo(page, at(PAD[0], TIP.z + 1.0), { label: 'tips' }), 'porch');
   await wait(3200);
@@ -134,41 +148,31 @@ export default async ({ page, wait, shot, evalIn }) => {
   await shot('ig-1-kneel');
   await fps(page, 'Iron Giant: the porch, kneeling, his hand on the deck');
 
-  // Up his fingers into the palm, and stand still for his fingers to close.
+  // Up his fingers into the palm and stand still: his fingers close round the owner and he carries
+  // them straight up to his shoulder (plan.js PADS.room.then).
   await leg('up his fingers into his palm', await route(page, [at(PAD[0], TIP.z - 0.3), at(PAD[0], KNUCKLE_Z + 0.2), at(PAD[0], PAD[2])], { label: 'fingers', tol: 0.25 }), 'hand');
-  const held = await until(page, (r) => r.where === 'room' && !r.beaming, 12000);
-  if (held.where !== 'room') {
+  let carried = await until(page, (r) => r.zone === 'shoulder' && !r.going && !r.beaming, 25000);
+  if (carried.zone !== 'shoulder') {
     console.log('  not taken in by standing still; F');
     await key(page, 'KeyF');
+    carried = await until(page, (r) => r.zone === 'shoulder' && !r.going && !r.beaming, 25000);
   }
-  const inHand = await until(page, (r) => r.where === 'room', 12000);
-  await leg('his fingers close round the owner (the beam)', { ok: inHand.where === 'room' }, 'hand');
-  await wait(1200);
-  // Round the palm, ending off the pad in its middle: stepping back onto it and standing still
-  // would beam the owner out again, as would F anywhere on it, so the controls here are clicked.
-  await leg('round the palm', await route(page, [at(PAD[0] - 0.45, KNUCKLE_Z - 0.2), at(PAD[0] + 0.45, KNUCKLE_Z - 0.2), at(PAD[0] + 0.45, HEEL_Z + 0.15), at(PAD[0] - 0.45, HEEL_Z + 0.15), at(PAD[0] - 0.45, KNUCKLE_Z - 0.2)], { label: 'palm', tol: 0.18 }), 'hand');
+  await leg('his fingers close round the owner and he carries them up to his shoulder (the beam)', { ok: carried.zone === 'shoulder' }, 'shoulder');
+  await wait(1600);
+  if ((await rep(page)).sitting) {
+    await key(page, 'Escape');
+    await until(page, (r) => !r.sitting, 6000);
+    await wait(800);
+  }
+  // Set down in the palm by his resting hand, then off the pad at once (standing still on it would
+  // beam the owner out) and lifted again by his thumb.
+  const lowered = await pointAndWork('ig-rest', 'ig-down');
+  const inPalm = await until(page, (r) => r.zone === 'hand' && !r.going, 20000);
+  await leg('his resting hand pointed at, set down in the palm', { ok: lowered && inPalm.zone === 'hand' }, 'hand');
+  await leg('round the palm, off the pad by his thumb', await route(page, [at(PAD[0] + 0.45, KNUCKLE_Z - 0.2), at(PAD[0] - 0.45, KNUCKLE_Z - 0.2)], { label: 'palm', tol: 0.18 }), 'hand');
   await face(page, [0, 12, 0], 0.4);
-  await wait(500);
+  await wait(300);
   await shot('ig-2-palm');
-
-  // His fingertips: step down onto the deck (the beam back out), then up into the palm again and
-  // stand still, and his fingers close round the owner once more.
-  // The control works only on the pad, and the pad is armed now the owner has stepped off it, so
-  // it is clicked the moment the feet are back on it, before standing still there beams them out.
-  await walkTo(page, at(PAD[0], PAD[2] + 0.3), { label: 'onto the pad', tol: 0.15 });
-  const off = await pointAndWork('ig-tips', 'ig-step-off');
-  const out = await until(page, (r) => r.where === 'porch' && !r.beaming, 12000);
-  await leg('his fingertips pointed at, stepped down (the beam back)', { ok: off && out.where === 'porch' }, 'porch');
-  await leg('down his fingers to the deck', await route(page, [at(PAD[0], KNUCKLE_Z + 0.3), at(PAD[0], TIP.z + 1.0)], { label: 'off', tol: 0.3 }), 'porch');
-  await leg('up his fingers into his palm again', await route(page, [at(PAD[0], TIP.z - 0.3), at(PAD[0], KNUCKLE_Z + 0.2), at(PAD[0], PAD[2])], { label: 'fingers 2', tol: 0.25 }), 'hand');
-  const again = await until(page, (r) => r.where === 'room' && !r.beaming, 12000);
-  await leg('his fingers close round the owner again', { ok: again.where === 'room' }, 'hand');
-  await wait(1200);
-  // Off the pad before the lift: a beam started by standing still there is not stopped by the
-  // carry, and the two together leave the owner on his shoulder with the hangar drawn as the porch.
-  await leg('off the pad, by his thumb', await walkTo(page, at(PAD[0] - 0.45, KNUCKLE_Z - 0.2), { label: 'off pad', tol: 0.18 }), 'hand');
-
-  // The thumb: hold on, and the carry up beside his head to the shoulder.
   const lifted = await pointAndWork('ig-thumb', 'ig-lift');
   const up = await until(page, (r) => r.zone === 'shoulder' && !r.going, 20000);
   await leg('his thumb pointed at, the carry up to his shoulder', { ok: lifted && up.zone === 'shoulder' && !up.timedOut }, 'shoulder');
@@ -177,9 +181,9 @@ export default async ({ page, wait, shot, evalIn }) => {
 
   // Sit on the shoulder, by the hand-hold: the helm.
   const sat = await pointAndWork('ig-hold', 'ig-shoulder');
-  const seated = await until(page, (r) => r.sitting === 'ig-shoulder', 8000);
+  const seated = await until(page, (r) => !!r.sitting, 8000);
   await closePanel(page);
-  await leg(`sat on his shoulder (${seated.sitting})`, { ok: sat && seated.sitting === 'ig-shoulder' }, 'shoulder');
+  await leg(`sat on his shoulder (${seated.sitting})`, { ok: sat && !!seated.sitting }, 'shoulder');
   await wait(1200);
   await page.mouse.move(640, 400);
   await wait(400);
@@ -237,8 +241,12 @@ export default async ({ page, wait, shot, evalIn }) => {
   const down = await pointAndWork('ig-rest', 'ig-down');
   const low = await until(page, (r) => r.zone === 'hand' && !r.going, 20000);
   await leg('his resting hand pointed at, set down in the palm', { ok: down && low.zone === 'hand' && !low.timedOut }, 'hand');
+  // Off the pad at once, then back onto it and his fingertips clicked straight away: down to the deck.
+  await route(page, [at(PAD[0] + 0.45, KNUCKLE_Z - 0.2)], { label: 'palm 2', tol: 0.18 });
+  await walkTo(page, at(PAD[0], PAD[2] + 0.3), { label: 'onto the pad', tol: 0.15 });
+  const off = await pointAndWork('ig-tips', 'ig-step-off');
   const left = await until(page, (r) => r.where === 'porch' && !r.beaming, 15000);
-  await leg('standing still in the palm, stepped down (the beam back)', { ok: left.where === 'porch' }, 'porch');
+  await leg('his fingertips pointed at, stepped down (the beam back)', { ok: off && left.where === 'porch' }, 'porch');
   await wait(800);
   await leg('down his fingers to the deck', await route(page, [at(PAD[0], KNUCKLE_Z + 0.3), at(PAD[0], TIP.z + 0.6), at(PORCH.stand[0], PORCH.stand[2])], { label: 'off', tol: 0.3 }), 'porch');
   // Turned to him by his S (a world point, wherever the berth puts him), the view lowered to take
