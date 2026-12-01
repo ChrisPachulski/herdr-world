@@ -1,20 +1,19 @@
-// The Ranger's hull, with its stepped stern, swept heat shield, and articulated tip gear.
-import { THREE, std, basic, box, cyl, glow, sign, text, canvasTex } from '../../../storyboard/rig.js';
-import { between, hinge, leg } from '../stock.js';
-import { FACE, compact, stencil, tri, meshes, paneCorners, wedgeMaterials } from './kit.js';
+// The Ranger's hull as Blender models it (blender/ beside this file writes hull.glb): the swept
+// wedge with its weave band and dark edge, the cab, the stepped stern with its engine bays and
+// door module, the gear and the docking port. The page lays today's worked skins on it, draws the
+// livery on its surface, and moves its own nodes: the door, the pressure face, the steps, the
+// legs, their doors, the dock's seal and petals. Flames, jets and lamp glows are drawn here.
+import { THREE, std, basic, glow, sign, text, canvasTex } from '../../../storyboard/rig.js';
+import { between, hinge } from '../stock.js';
+import { read, hull, legs } from '../hullglb.js';
+import { FACE } from './kit.js';
 import { LAYOUT } from './plan.js';
-import { buildSternHatch } from './boarding.js';
+import { wedgeMaterials } from './kit.js';
+import { poseSternHatch } from './boarding.js';
 
+const BYTES = await read(new URL('./hull.glb', import.meta.url));
 const REST = 1e-4;
-// A round bar from a to b.
-function strut3(parent, a, b, r, material) {
-  const from = new THREE.Vector3(...a);
-  const to = new THREE.Vector3(...b);
-  const mesh = cyl(parent, r, r, from.distanceTo(to), material, 0, 0, 0, 8, false);
-  mesh.position.copy(from).lerp(to, 0.5);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-  return mesh;
-}
+const TILE = 4.8;                                   // metres of skin to one tile of the drawn plating, as today
 
 export function engines(parts, drive = {}) {
   const s = parts?.state;
@@ -64,41 +63,14 @@ export function engines(parts, drive = {}) {
   s.surface = surface;
 }
 
-const { nose, stern, sternHalf, tip, tipZ, keel } = LAYOUT;
-const UP = [0, 1, 0];
-const DOWNWARD = [0, -1, 0];
-const AFT = [0, 0, -1];
+const { stern } = LAYOUT;
 const BOTH = [-1, 1];
-const upperUv = ([x, , z]) => [x / 4.8, z / 4.8];
-const sternUv = ([x, y]) => [x / 4.8, y / 4.8];
-
-// z, crown height, white skin edge (x, y), ridge height, belly chine (x, y), keel height.
-const AIRFRAME = [
-  [stern, 2.76, 3.63, 2.39, 1.69, 3.94, 0.57, keel + 0.06],
-  [tipZ, 2.84, 3.42, 2.13, 1.19, 3.94, 0.55, keel + 0.06],
-  [-7.25, 2.88, 2.93, 2.05, 1.28, 3.50, 0.54, keel + 0.04],
-  [-4.25, 2.93, 2.72, 2.01, 1.39, 2.91, 0.51, keel + 0.02],
-  [0.48, 2.91, 1.94, 1.77, 1.49, 2.20, 0.60, keel - 0.07],
-  [4.29, 1.78, 1.71, 1.48, 1.48, 1.69, 0.72, 0.41],
-  [6.40, 1.56, 1.18, 1.32, 1.42, 1.10, 0.95, 0.69],
-  [8.80, 1.50, 0.61, 1.36, 1.44, 0.56, 1.20, 1.09],
-  [nose, 1.45, 0.012, 1.45, 1.45, 0.012, 1.45, 1.45],
-];
-
 const lerp = (a, b, t) => a + (b - a) * t;
-const mix = (a, b, t) => a.map((n, i) => lerp(n, b[i], t));
-const midpoint = (points) => points[0].map((_, i) => points.reduce((sum, p) => sum + p[i], 0) / points.length);
-const spread = (points, factor) => {
-  const c = midpoint(points);
-  return points.map((p) => mix(c, p, factor));
-};
-const offset = (points, axis, depth) => points.map((p) => p.map((n, i) => n + axis[i] * depth));
-const polarLoop = (count, point) => Array.from({ length: count }, (_, i) => point(i * Math.PI * 2 / count));
-const lengthAt = (z) => z < tipZ ? lerp(sternHalf, tip, (z - stern) / (tipZ - stern)) : tip * (nose - z) / (nose - tipZ);
 const hashMark = (n) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
+
 
 function tileMap(kind) {
   const map = canvasTex(512, 512, (pen, w, h) => {
@@ -161,6 +133,7 @@ function tileMap(kind) {
   return map;
 }
 
+
 function exteriorMaterials() {
   const m = wedgeMaterials();
   const plates = tileMap('ceramic');
@@ -187,6 +160,7 @@ function exteriorMaterials() {
     skin,
     flank,
     frame: std('#565E60', { rough: 0.47, metal: 0.36 }),
+    windowFrame: std('#1A1E20', { rough: 0.42, metal: 0.40 }),
     glass: Object.assign(new THREE.MeshPhysicalMaterial({
       color: '#172327', roughness: 0.23, metalness: 0.14, clearcoat: 0.62, clearcoatRoughness: 0.20,
     }), { envMap: m.edge.envMap, envMapIntensity: 1.06 }),
@@ -200,231 +174,6 @@ function exteriorMaterials() {
   };
 }
 
-// Faces with actual apertures share the frames' outer loops. Projection only decides triangulation.
-function face(sets, mat, outline, holes, normal, uv = upperUv, axes = [0, 2]) {
-  const project = (loop) => loop.map((p) => new THREE.Vector2(p[axes[0]], p[axes[1]]));
-  const points = [outline, ...holes].flat();
-  const faces = THREE.ShapeUtils.triangulateShape(project(outline), holes.map(project));
-  for (const [a, b, c] of faces) tri(sets, mat, mat, points[a], points[b], points[c], normal, uv);
-}
-
-function quadFace(sets, mat, a, b, c, d, normal, uv = upperUv) {
-  tri(sets, mat, mat, a, b, c, normal, uv);
-  tri(sets, mat, mat, a, c, d, normal, uv);
-}
-
-function joinLoops(sets, mat, a, b, normal, uv = upperUv) {
-  for (let i = 0; i < a.length; i += 1) {
-    const j = (i + 1) % a.length;
-    quadFace(sets, mat, a[i], a[j], b[j], b[i], normal(i, j), uv);
-  }
-}
-
-function hardCorners(points, fraction = 0.13) {
-  return points.flatMap((p, i) => [
-    mix(p, points[(i + points.length - 1) % points.length], fraction),
-    mix(p, points[(i + 1) % points.length], fraction),
-  ]);
-}
-
-function section(row, side, f = 1) {
-  const [z, top, white, shoulder, ridge, chine, under, low] = row;
-  const span = Math.max(white + 0.001, lengthAt(z));
-  const band = span - white;
-  const blend = Math.min(0.82, 0.43 + band * 0.09);
-  const cloth = lerp(white, span, 0.58 + 0.12 * Math.sin(0.24 * (z + 7)));
-  const bevel = Math.min(0.32, band * 0.53) * f;
-  return [
-    [0, top, z],
-    [side * white, shoulder, z],
-    [side * cloth, lerp(shoulder, ridge - 0.16 * f, blend), z],
-    [side * span, ridge, z],
-    [side * (span - bevel), ridge - 0.26 * f, z],
-    [side * chine, under, z],
-    [0, low, z],
-  ];
-}
-
-function wingSection(z) {
-  if (z >= nose) return AIRFRAME.at(-1);
-  const next = AIRFRAME.findIndex((row) => row[0] >= z);
-  if (next <= 0) return AIRFRAME[0];
-  const a = AIRFRAME[next - 1];
-  const b = AIRFRAME[next];
-  return mix(a, b, (z - a[0]) / (b[0] - a[0]));
-}
-
-function skinY([x, z]) {
-  const [, top, wide, side] = wingSection(z);
-  const across = Math.abs(x) / wide;
-  return lerp(top, side, across * (0.59 + 0.41 * across));
-}
-
-function placedWindow(points) {
-  return points.map(([x, z]) => [x, skinY([x, z]), z]);
-}
-
-const sideWindows = [
-  [[1.37, -9.21], [2.02, -9.11], [1.94, -8.03], [1.38, -7.94]],
-  [[1.39, -6.90], [1.89, -6.76], [1.87, -5.86], [1.41, -5.96]],
-  [[0.33, -3.62], [1.22, -3.66], [1.08, -2.40], [0.39, -2.27]],
-  [[1.44, -2.42], [2.18, -2.24], [1.96, -1.07], [1.43, -0.96]],
-  [[0.30, -1.67], [1.21, -1.83], [1.20, -0.38], [0.24, -0.34]],
-  [[0.48, 4.55], [1.34, 4.43], [1.22, 4.94], [0.39, 5.16]],
-  [[0.33, 5.43], [1.04, 5.25], [0.88, 5.86], [0.29, 5.99]],
-];
-
-function faceNormal(points, up = UP) {
-  const [a, b, c] = points.map((p) => new THREE.Vector3(...p));
-  const normal = b.sub(a).cross(c.sub(a)).normalize();
-  return normal.dot(new THREE.Vector3(...up)) < 0 ? normal.negate() : normal;
-}
-
-function windowShape(sets, m, points, id = '') {
-  const axis = faceNormal(points).toArray();
-  const corners = paneCorners(points, 0.16);
-  const low = id.endsWith('front-low');
-  const front = id.endsWith('front-high') || id.endsWith('shoulder');
-  const outer = spread(corners, front ? 1.10 : 1.24)
-    .map(([x, y, z]) => [x, y, low ? z + 0.043 : z]);
-  const brow = offset(outer.map((p, i) => mix(corners[i], p, 0.55)), axis, 0.018);
-  const sill = offset(corners, axis, -0.057);
-  const center = midpoint(corners);
-  joinLoops(sets, m.frame, outer, brow, () => axis);
-  joinLoops(sets, m.rubber, brow, sill, (i, j) => {
-    const p = mix(corners[i], corners[j], 0.5);
-    return p.map((n, k) => center[k] - n + axis[k] * 0.32);
-  });
-  const first = (sets.get(m.glass)?.points.length ?? 0) / 3;
-  face(sets, m.glass, sill, [], axis);
-  const end = sets.get(m.glass).points.length / 3;
-  for (let i = 0; i < brow.length; i += 3) {
-    const j = (i + brow.length - 1) % brow.length;
-    const along = Math.hypot(...brow[i].map((n, k) => n - brow[j][k]));
-    const count = Math.max(2, Math.min(7, Math.round(along / 0.115)));
-    for (let k = 0; k < count; k += 1) {
-      const t = (k + 0.5) / count;
-      const p = mix(mix(outer[j], outer[i], t), mix(brow[j], brow[i], t), 0.62);
-      const [x, y, z] = offset([p], axis, 0.005)[0];
-      const r = 0.013;
-      const points = [[x - r, y, z], [x, y - axis[2] * r, z + axis[1] * r], [x + r, y, z], [x, y + axis[2] * r, z - axis[1] * r]];
-      quadFace(sets, m.fastener, ...points, axis);
-    }
-  }
-  return { outer, pane: { first, end, normal: axis } };
-}
-
-function rimWell(sets, m, lip, axis, depth, uv = upperUv, axes = [0, 2]) {
-  const flare = spread(lip, 1.12);
-  const ledge = offset(spread(lip, 0.93), axis, -depth * 0.26);
-  const bottom = offset(spread(lip, 0.89), axis, -depth);
-  const center = midpoint(lip);
-  const inward = (i, j) => mix(lip[i], lip[j], 0.5).map((n, k) => center[k] - n + axis[k] * 0.12);
-  joinLoops(sets, m.frame, flare, ledge, inward, uv);
-  joinLoops(sets, m.rubber, ledge, bottom, inward, uv);
-  face(sets, m.recess, bottom, [], axis, uv, axes);
-  return flare;
-}
-
-function ellipseOn(x, z, rx, rz, y, count = 16) {
-  return polarLoop(count, (a) => {
-    const px = x + rx * Math.cos(a);
-    const pz = z + rz * Math.sin(a);
-    return [px, y(px, pz), pz];
-  });
-}
-
-function bellyY(x, z) {
-  const [, , , , , chine, edge, low] = wingSection(z);
-  return lerp(low, edge, Math.abs(x) / chine);
-}
-
-function smoothSkin(mesh) {
-  const { position, normal } = mesh.geometry.attributes;
-  const sums = new Map();
-  const value = new THREE.Vector3();
-  const corners = [];
-  for (let i = 0; i < position.count; i += 1) {
-    const key = [position.getX(i), position.getY(i), position.getZ(i)].join(',');
-    if (!sums.has(key)) sums.set(key, new THREE.Vector3());
-    const sum = sums.get(key);
-    sum.add(value.fromBufferAttribute(normal, i));
-    corners.push(sum);
-  }
-  for (const sum of sums.values()) sum.normalize();
-  for (let i = 0; i < corners.length; i += 1) normal.setXYZ(i, ...corners[i]);
-}
-
-function wingSkins(g, m) {
-  const sets = new Map();
-  const collarHole = ellipseOn(0, LAYOUT.collar.at[2], 0.83, 0.83, (x, z) => skinY([x, z]), 32);
-  const windows = BOTH.flatMap((side) => sideWindows.map((points) => placedWindow(points.map(([x, z]) => [side * x, z]))))
-    .map((points) => windowShape(sets, m, points));
-  for (const [id, points] of Object.entries(LAYOUT.panes)) windows.push(windowShape(sets, m, points, id));
-  const cuts = windows.map(({ outer }) => outer);
-
-  for (let i = 1; i < AIRFRAME.length; i += 1) {
-    const row0 = AIRFRAME[i - 1];
-    const row1 = AIRFRAME[i];
-    const z0 = row0[0];
-    const z1 = row1[0];
-    const isLast = i === AIRFRAME.length - 1;
-    const sides = BOTH.map((side) => [section(row0, side), section(row1, side, isLast ? 0 : 1)]);
-    const apertures = cuts.filter((cut) => {
-      const [, , z] = midpoint(cut);
-      return z > z0 && z < z1;
-    });
-    for (const [k, [a, b]] of sides.entries()) {
-      const side = BOTH[k];
-      const center = z0 === 0.48
-        ? [[0, 2.92, 0.95], [0, 2.92, 1.85], [0, 2.83, 2.72], [0, 2.71, 3.07], [0, 2.09, 3.89]]
-        : [];
-      if (z0 < LAYOUT.collar.at[2] && z1 > LAYOUT.collar.at[2]) {
-        center.push(...collarHole.filter(([x]) => x * side >= -1e-6).sort((u, v) => u[2] - v[2]));
-      }
-      const aperturesOnSide = apertures.filter((loop) => midpoint(loop)[0] * side > 0);
-      face(sets, m.skin, [a[1], a[0], ...center, b[0], b[1]], aperturesOnSide, UP);
-    }
-    for (let k = 0; k < sides.length; k += 1) {
-      const [a, b] = sides[k];
-      const side = BOTH[k];
-      face(sets, m.weave, [a[1], a[2], b[2], b[1]], shoulderCut(sets, m, side, z0), UP);
-      quadFace(sets, m.edge, a[2], a[3], b[3], b[2], UP);
-      quadFace(sets, m.edge, a[3], a[4], b[4], b[3], [side, 0, 0], ([, y, z]) => [y / 2.1, z / 4.8]);
-      quadFace(sets, m.flank, a[4], a[5], b[5], b[4], DOWNWARD);
-
-      const undercut = [];
-      const marks = [-8.55, -7.68, -6.68, -5.68, -4.78, -3.62, -2.56, -1.34, -0.12, 1.4, 2.95, 3.77, 5.29];
-      for (const z of marks.filter((n) => n > z0 && n < z1)) {
-        const half = wingSection(z)[5];
-        const x = side * half * (z < 0.5 ? 0.48 : 0.53);
-        const w = half * 0.54;
-        const d = Math.min(0.49, 1.56 * (z - z0), 1.56 * (z1 - z));
-        const rake = side * w * (z < 3 ? 0.08 : 0.18);
-        const notch = hardCorners([[x - w / 2, z - d / 2], [x + w / 2, z - d / 2 + rake],
-          [x + w / 2, z + d / 2 + rake], [x - w / 2, z + d / 2]], 0.14)
-          .map(([px, pz]) => [px, bellyY(px, pz), pz]);
-        undercut.push(rimWell(sets, m, notch, DOWNWARD, 0.075));
-      }
-      face(sets, m.belly, [a[5], a[6], b[6], b[5]], undercut, DOWNWARD);
-    }
-  }
-  for (const mesh of meshes(g, sets, true)) {
-    if (mesh.material === m.skin || mesh.material === m.weave) smoothSkin(mesh);
-    if (mesh.material === m.glass) {
-      const { normal } = mesh.geometry.attributes;
-      for (const { pane } of windows) {
-        for (let i = pane.first; i < pane.end; i += 1) normal.setXYZ(i, ...pane.normal);
-      }
-    }
-  }
-}
-
-function onSurface(g, x, y, z, normal) {
-  const mark = hinge(g, x, y, z);
-  mark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
-  return mark;
-}
 
 function decal(g, w, h, draw, options) {
   const plate = sign(g, w, h, draw, { ...options, transparent: true, ppm: 440 });
@@ -437,6 +186,7 @@ function decal(g, w, h, draw, options) {
   plate.material = material;
   return plate;
 }
+
 
 function nasa(pen, w, h) {
   const r = Math.min(w, h) * 0.39;
@@ -484,232 +234,6 @@ function caution(words) {
   };
 }
 
-function upperDecal(g, x, z, width, height, draw) {
-  const y = skinY([x, z]) + 0.018;
-  const axis = faceNormal(placedWindow([[x - 0.08, z - 0.08], [x + 0.08, z - 0.08], [x, z + 0.08]]));
-  const part = onSurface(g, x, y, z, axis);
-  part.rotateZ(-Math.PI / 2);
-  return decal(part, width, height, draw);
-}
-
-function bandHeight(x, z, side, start = 1, end = 2) {
-  const row = section(wingSection(z), side);
-  const [a, b] = [row[start], row[end]];
-  return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0]));
-}
-
-function roundRectLoop(cx, cy, w, h, r, point, segments = 4) {
-  const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
-  return corners.flatMap(([sx, sy], i) => Array.from({ length: segments + 1 }, (_, j) => {
-    const a = (i + j / segments) * Math.PI / 2;
-    return point(cx + sx * (w / 2 - r) + r * Math.cos(a), cy + sy * (h / 2 - r) + r * Math.sin(a));
-  }));
-}
-
-function shoulderCut(sets, m, side, z0) {
-  const y = (x, z) => bandHeight(x, z, side);
-  const middle = (z, f) => {
-    const [, white, weave] = section(wingSection(z), side);
-    return lerp(white[0], weave[0], f);
-  };
-  if (z0 === -4.25) {
-    return [[-3.38, 0.27, 0.40], [-1.59, 0.16, 0.30]].map(([z, rx, rz]) =>
-      rimWell(sets, m, ellipseOn(middle(z, 0.51), z, rx, rz, y, 14), UP, 0.12));
-  }
-  if (z0 !== -7.25) return [];
-  const at = (z, f) => {
-    const x = middle(z, f);
-    return [x, y(x, z), z];
-  };
-  const strip = hardCorners([at(-7.12, 0.11), at(-7.04, 0.89), at(-4.62, 0.87), at(-4.75, 0.09)], 0.08);
-  const wells = [[-6.82, 0.13, 0.14], [-6.39, 0.22, 0.19], [-5.70, 0.29, 0.34], [-5.03, 0.19, 0.19]];
-  const holes = wells.map(([z, rx, rz], i) => {
-    const x = middle(z, 0.46 + (i % 2) * 0.08);
-    return rimWell(sets, m, ellipseOn(x, z, rx, rz, y, 12), UP, 0.145);
-  });
-  face(sets, m.edge, strip, holes, UP);
-  return [strip];
-}
-
-function serviceDials(g, m, side) {
-  const dialX = side * 2.34;
-  const dialZ = -5.95;
-  const dials = placedWindow([[dialX - 0.40, dialZ - 0.38], [dialX + 0.40, dialZ - 0.38], [dialX + 0.36, dialZ + 0.37], [dialX - 0.36, dialZ + 0.37]]);
-  const base = onSurface(g, dialX, skinY([dialX, dialZ]) + 0.038, dialZ, faceNormal(dials));
-  box(base, 0.77, 0.72, 0.041, m.trim, 0, 0, -0.021, false);
-  decal(base, 0.73, 0.68, (pen, w, h) => {
-    pen.fillStyle = '#B8B5A7';
-    pen.fillRect(2, 2, w - 4, h - 4);
-    pen.strokeStyle = '#58594F';
-    pen.lineWidth = 2;
-    pen.strokeRect(5, 5, w - 10, h - 10);
-    text(pen, 'PROPULSION SERVICE', w / 2, h * 0.10, {
-      font: `700 ${Math.round(h * 0.055)}px ${FACE}`, color: '#1F2828', align: 'center', base: 'middle',
-    });
-    for (let i = 0; i < 9; i += 1) {
-      const px = w * (0.23 + 0.27 * (i % 3));
-      const py = h * (0.26 + 0.19 * Math.floor(i / 3));
-      pen.fillStyle = '#424948';
-      pen.beginPath();
-      pen.arc(px, py, w * (i === 4 ? 0.10 : 0.065), 0, 2 * Math.PI);
-      pen.fill();
-      pen.strokeStyle = '#E1DCCD';
-      pen.stroke();
-      pen.fillStyle = '#C7BFAD';
-      pen.fillRect(px - w * 0.026, py - h * 0.015, w * 0.053, h * 0.03);
-    }
-    pen.fillStyle = '#4A4B41';
-    for (let i = 0; i < 5; i += 1) pen.fillRect(w * 0.12, h * (0.76 + i * 0.027), w * (0.74 - (i % 3) * 0.08), 1);
-  }, { z: 0.004 });
-
-
-}
-
-function sternCap(g, m, engineMouths) {
-  const sets = new Map();
-  const [port, starboard] = BOTH.map((side) => section(AIRFRAME[0], side));
-  const { half, high } = LAYOUT.threshold;
-  const sternPoint = ([x, y], dz = 0) => [x, y, stern + dz];
-  const shape = [...port.slice(0, 6), ...starboard.slice(1, 6).reverse()];
-  shape.splice(6, 0, sternPoint([1.09, 0.39]), sternPoint([-1.09, 0.39]));
-  face(sets, m.edge, shape, [
-    ...engineMouths,
-    [[-half, LAYOUT.deck], [half, LAYOUT.deck], [half, LAYOUT.deck + high], [-half, LAYOUT.deck + high]].map((p) => sternPoint(p)),
-  ], AFT, sternUv, [0, 1]);
-  meshes(g, sets, true);
-}
-
-function sternEntry(g, m) {
-  const sets = new Map();
-  const { half, high } = LAYOUT.threshold;
-  const { deck } = LAYOUT;
-  const module = [
-    [-1.19, 0.42], [-1.19, 2.47], [-1.02, 2.72], [1.02, 2.72],
-    [1.19, 2.47], [1.19, 0.42], [0.89, 0.225], [-0.89, 0.225],
-  ].map(([x, y]) => [x, y, stern - 0.031]);
-  const clear = [[-half, deck], [half, deck], [half, deck + high], [-half, deck + high]].map(([x, y]) => [x, y, stern - 0.031]);
-  face(sets, m.ceramic, module, [clear], AFT, sternUv, [0, 1]);
-  joinLoops(sets, m.trim, module, offset(module, AFT, -0.13), (i, j) => {
-    const p = mix(module[i], module[j], 0.5);
-    return [p[0], p[1] - 1.32, 0];
-  }, sternUv);
-  meshes(g, sets, false);
-
-  const hatch = buildSternHatch(g, m);
-  for (const side of BOTH) {
-    const x = side * 0.43;
-    strut3(g, [x, 0.255, stern - 0.12], [x, 0.48, stern - 0.12], 0.020, m.handle);
-    for (const y of [0.255, 0.48]) strut3(g, [x, y, stern - 0.053], [x, y, stern - 0.113], 0.02, m.handle);
-    decal(g, 0.26, 0.082, caution('EMERGENCY'), { x: side * 0.69, y: 0.42, z: stern - 0.039, ry: Math.PI });
-  }
-  decal(g, 0.48, 0.12, registry, { x: 0.60, y: 2.61, z: stern - 0.042, ry: Math.PI });
-  decal(g, 0.19, 0.17, nasa, { x: -0.73, y: 2.60, z: stern - 0.041, ry: Math.PI });
-  return hatch;
-}
-
-function mainBay(g, m, { at: [x, y, z], width, height }) {
-  const sets = new Map();
-  const loop = (w, h, r, depth) => roundRectLoop(x, y, w, h, r, (a, b) => [a, b, z + depth]);
-  const outer = loop(width + 0.14, height + 0.08, 0.62, -0.12);
-  const raised = loop(width + 0.06, height + 0.10, 0.59, -0.18);
-  const mouth = loop(width - 0.21, height - 0.16, 0.52, -0.12);
-  const step = loop(width - 0.36, height - 0.29, 0.47, 0.10);
-  const throat = loop(width - 0.70, height - 0.47, 0.38, 0.94);
-  const out = (i, j) => {
-    const p = mix(outer[i], outer[j], 0.5);
-    return [p[0] - x, p[1] - y, -0.5];
-  };
-  const inward = (i, j) => {
-    const p = mix(mouth[i], mouth[j], 0.5);
-    return [x - p[0], y - p[1], -0.25];
-  };
-  for (let i = 0; i < raised.length; i += 1) {
-    const j = (i + 1) % raised.length;
-    const halfY = (raised[i][1] + raised[j][1]) / 2;
-    const nose = halfY > y + 0.22 ? m.wrap : m.edge;
-    quadFace(sets, nose, outer[i], outer[j], raised[j], raised[i], out(i, j), sternUv);
-    quadFace(sets, m.throat, raised[i], raised[j], mouth[j], mouth[i], AFT, sternUv);
-  }
-  joinLoops(sets, m.rubber, mouth, step, inward, sternUv);
-  joinLoops(sets, m.throat, step, throat, inward, sternUv);
-  face(sets, m.recess, throat, [], AFT, sternUv, [0, 1]);
-  meshes(g, sets, false);
-
-  // The splitter is in front of the black exchanger, with the ribs painted behind it.
-  decal(g, width - 0.92, height - 0.70, (pen, w, h) => {
-    pen.fillStyle = '#121619';
-    pen.fillRect(0, 0, w, h);
-    for (let row = 1; row < 12; row += 1) {
-      pen.fillStyle = row % 4 === 0 ? '#252A2C' : '#1C2022';
-      pen.fillRect(0, h * row / 12, w, 2);
-    }
-  }, { x, y, z: z + 0.925, ry: Math.PI });
-  const splitter = [
-    [x - 1.02, y - 0.13, z + 0.82], [x - 0.81, y + 0.01, z + 0.28],
-    [x + 0.81, y + 0.01, z + 0.28], [x + 1.02, y - 0.13, z + 0.82],
-  ];
-  const insert = new Map();
-  quadFace(insert, m.throat, ...splitter, UP, sternUv);
-  quadFace(insert, m.edge, splitter[1], splitter[2], ...offset(splitter.slice(1, 3), DOWNWARD, 0.083).reverse(), AFT, sternUv);
-  meshes(g, insert, false);
-  for (const s of BOTH) {
-    for (const k of [-0.43, 0.43]) {
-      const fastener = cyl(g, 0.020, 0.023, 0.015, m.trim, x + s * (width / 2 - 0.025), y + k, z - 0.125, 7, false);
-      fastener.rotation.x = -Math.PI / 2;
-    }
-  }
-  return outer;
-}
-
-function lobeFittings(g, m) {
-  const jets = [];
-  const fixed = hullArea(g, 'ranger-stern-fittings');
-  for (const side of BOTH) {
-    const pod = hinge(fixed, side * 5.16, 1.17, stern + 0.20);
-    pod.rotation.y = -side * 0.40;
-    pod.rotation.z = -side * 0.13;
-    const sets = new Map();
-    const outline = roundRectLoop(0, 0, 1.38, 0.66, 0.12, (a, b) => [a, b, -0.01], 3);
-    const holes = [[-0.46, 0.157], [-0.08, 0.141], [0.24, 0.068], [0.44, 0.054]]
-      .map(([px, r]) => rimWell(sets, m, polarLoop(14, (a) => [px + r * Math.cos(a), r * Math.sin(a), -0.01]), AFT, 0.093, sternUv, [0, 1]));
-    face(sets, m.frame, outline, holes, AFT, sternUv, [0, 1]);
-    joinLoops(sets, m.edge, outline, offset(outline, AFT, -0.19), (i, j) => [...mix(outline[i], outline[j], 0.5).slice(0, 2), 0], sternUv);
-    meshes(pod, sets, false);
-    for (const nx of [-0.58, 0.59]) {
-      for (const y of [-0.23, 0.23]) {
-        const bolt = cyl(pod, 0.015, 0.018, 0.01, m.trim, nx, y, -0.015, 6, false);
-        bolt.rotation.x = Math.PI / 2;
-      }
-    }
-
-    const panel = hinge(fixed, side * 2.32, 2.405, stern - 0.008);
-    const sets2 = new Map();
-    const tile = hardCorners([[-0.82, -0.075, 0], [0.82, -0.075, 0], [0.74, 0.078, 0], [-0.74, 0.078, 0]]);
-    face(sets2, m.ceramic, tile, [], AFT, sternUv, [0, 1]);
-    meshes(panel, sets2, false);
-    decal(panel, 0.61, 0.13, registry, { x: side * 0.04, z: -0.003, ry: Math.PI });
-    decal(panel, 0.16, 0.14, nasa, { x: -side * 0.40, z: -0.003, ry: Math.PI });
-
-    const bellyLampY = bellyY(side * 2.83, -9.93) - 0.012;
-    box(fixed, 0.30, 0.076, 0.16, m.frame, side * 2.83, bellyLampY, -9.93, false);
-    box(fixed, 0.22, 0.016, 0.094, m.warm, side * 2.83, bellyLampY - 0.043, -9.93, false);
-    glow(g, '#FFE4A7', 0.66, side * 2.83, bellyLampY - 0.047, -9.93, 0.22);
-
-    const [tx, , tz] = LAYOUT.thrusters[side > 0 ? 1 : 0];
-    const ty = bellyY(tx, tz) - 0.015;
-    cyl(fixed, 0.19, 0.17, 0.048, m.frame, tx, ty, tz, 12, false);
-    cyl(fixed, 0.11, 0.10, 0.054, m.recess, tx, ty - 0.013, tz, 12, false);
-    const aftJet = hinge(fixed, side * 3.25, bellyY(side * 3.25, -9.51) - 0.012, -9.51);
-    aftJet.rotation.z = side * 0.09;
-    cyl(aftJet, 0.20, 0.17, 0.038, m.frame, 0, -0.01, 0, 14, false);
-    cyl(aftJet, 0.135, 0.125, 0.048, m.recess, 0, -0.024, 0, 14, false);
-    const jet = wedgeJet(g, aftJet.position.x, aftJet.position.y - 0.048, aftJet.position.z);
-    jet.fire.rotation.z = aftJet.rotation.z;
-    jets.push(jet, wedgeJet(g, tx, ty - 0.043, tz, 0.72));
-  }
-  compact(fixed);
-  return jets;
-}
 
 function exhaustGradient() {
   return canvasTex(32, 128, (pen, w, h) => {
@@ -756,242 +280,317 @@ function mainFlame(g, { at: [x, y, z], width, height }) {
   return { fire, cone, halo, bloom };
 }
 
-function shoe(g, m, side) {
-  const sets = new Map();
-  const sole = [[-0.15, -0.18], [-0.10, -0.29], [0.10, -0.29], [0.15, -0.18], [0.14, 0.20], [0.10, 0.28], [-0.10, 0.28], [-0.14, 0.20]]
-    .map(([x, z]) => [x, -0.011, z]);
-  const welt = offset(sole, UP, 0.035);
-  const plate = offset(spread(sole, 0.81), UP, 0.073);
-  face(sets, m.edge, sole, [], DOWNWARD);
-  face(sets, m.frame, plate, [], UP);
-  const rad = (i, j) => mix(sole[i], sole[j], 0.5).map((v, k) => k === 1 ? 0 : v);
-  joinLoops(sets, m.rubber, sole, welt, rad);
-  joinLoops(sets, m.edge, welt, plate, rad);
-  meshes(g, sets, false);
-  for (const z of [-0.19, -0.14, 0.19, 0.23]) box(g, 0.19, 0.008, 0.018, m.recess, 0, -0.007, z, false);
-  box(g, 0.126, 0.064, 0.099, m.frame, side * 0.04, 0.092, -0.173, false);
-  box(g, 0.094, 0.048, 0.017, m.warm, side * 0.04, 0.093, -0.226, false);
-  glow(g, '#FFF0C3', 0.20, side * 0.04, 0.092, -0.239, 0.25);
-}
 
-function tipLeg(g, m, { pivot, foot }) {
-  const side = Math.sign(pivot[0]);
-  const gear = leg(g, pivot);
-  gear.position.set(...pivot);
-  const axis = new THREE.Vector3(...foot).sub(new THREE.Vector3(...pivot)).add(new THREE.Vector3(0, 0.012, 0));
-  const [fx, fy, fz] = axis.toArray();
-  const down = axis.clone().normalize();
-  const tucked = new THREE.Vector3(-side * 0.72, 0.31, 0.62).normalize();
-  const rest = new THREE.Quaternion();
-  const direction = new THREE.Spherical().setFromVector3(down);
-  const folded = new THREE.Spherical().setFromVector3(tucked);
-  const turn = Math.atan2(Math.sin(folded.theta - direction.theta), Math.cos(folded.theta - direction.theta));
-  const moving = new THREE.Vector3();
-  const root = hinge(gear, 0, 0, 0);
-  const knee = [fx * 0.66, fy * 0.72, fz * 0.71];
-  const ankle = [fx, fy + 0.12, fz];
-  strut3(root, [0, 0, 0], knee, 0.067, m.frame);
-  strut3(root, [fx * 0.07, fy * 0.09, fz * 0.08], [fx * 0.46, fy * 0.50, fz * 0.46], 0.081, m.steel);
-  strut3(root, knee, ankle, 0.057, m.steel);
-  strut3(root, [fx * 0.15, fy * 0.09, fz * 0.09 - 0.095], [fx * 0.71, fy * 0.72, fz * 0.72 - 0.028], 0.023, m.trim);
-  for (const [point, radius] of [[[0, 0, 0], 0.095], [knee, 0.084], [ankle, 0.07]]) {
-    const pin = cyl(root, radius, radius, 0.164, m.frame, ...point, 12, false);
-    pin.rotation.x = Math.PI / 2;
-    const cap = cyl(root, radius * 0.57, radius * 0.67, 0.018, m.trim, point[0], point[1], point[2] - 0.085, 10, false);
-    cap.rotation.x = Math.PI / 2;
-  }
-  compact(root);
-  const pad = hinge(root, fx, fy, fz);
-  shoe(pad, m, side);
-
-  const slot = hinge(g, ...pivot);
-  slot.rotation.z = side * 0.16;
-  box(slot, 0.39, 0.09, 0.47, m.frame, 0, 0.037, -0.025, false);
-  box(slot, 0.30, 0.058, 0.40, m.recess, side * 0.018, 0.009, -0.022, false);
-  for (const dz of [-0.25, 0.20]) box(slot, 0.40, 0.052, 0.040, m.edge, 0, 0.012, dz, false);
-  const slotDoor = hinge(slot, -side * 0.17, -0.028, -0.02);
-  box(slotDoor, 0.33, 0.034, 0.415, m.edge, side * 0.164, 0, 0, false);
-  return (p) => {
-    gear.visible = p < 0.997;
-    const lift = between(p, 0, 0.91);
-    const sweep = between(p, 0.10, 0.97);
-    moving.setFromSphericalCoords(1, lerp(direction.phi, folded.phi, lift), direction.theta + turn * sweep);
-    root.quaternion.setFromUnitVectors(down, moving);
-    const keep = 1 - between(p, 0.30, 0.88);
-    pad.quaternion.copy(root.quaternion).invert().slerp(rest, 1 - keep);
-    slotDoor.rotation.z = -side * 1.61 * (1 - between(p, 0.79, 1));
+// The paint of every material name in hull.glb: today's worked materials, laid on the model's uv
+// in metres. The skins take the shade Blender baked onto their vertices.
+function paintsOf(m) {
+  const repeat = new Set([m.ceramic.map, m.edge.map, m.weave.map]);
+  for (const map of repeat) map.repeat.set(1 / TILE, 1 / TILE);
+  const hull2 = m.skin.clone();
+  hull2.color.set('#CCC6B8');
+  const seam = { color: '#827E75', kind: 'paint', rough: 0.8 };
+  const seamDark = { color: '#222527', kind: 'paint', rough: 0.8 };
+  for (const material of [m.skin, hull2, m.belly, m.weave, m.edge, m.flank]) material.vertexColors = true;
+  return {
+    hull: m.skin, hull2, belly: m.belly, weave: m.weave, edge: m.edge, flank: m.flank,
+    frame: m.frame, glass: { kind: 'glass', color: '#172327' }, fastener: m.fastener, rubber: m.rubber,
+    throat: m.throat, recess: m.recess, ribs: m.ribs, wrap: m.wrap, trim: m.trim, steel: m.steel,
+    handle: m.handle, lamp_warm: m.warm, lamp_amber: m.amber,
+    lamp_port: basic('#D87D66', { fog: false }), lamp_stbd: basic('#8ECBB9', { fog: false }),
+    seam, seam_dark: seamDark,
   };
 }
 
-function matingHardware(g, m) {
-  const { at: [x, top, z], radius } = LAYOUT.collar;
-  const base = hinge(g, x, top, z);
-  const sets = new Map();
-  const flatLoop = (r, y) => polarLoop(32, (angle) => [r * Math.cos(angle), y, r * Math.sin(angle)]);
-  const square = roundRectLoop(0, 0, 2.03, 1.91, 0.32, (a, b) => [a, -0.15, b], 6);
-  const squareFoot = square.map(([a, , b]) => [1.22 * a, skinY([x + 1.22 * a, z + 1.12 * b]) - top - 0.022, 1.12 * b]);
-  face(sets, m.ceramic, square, [flatLoop(radius + 0.08, -0.15)], UP);
-  const out = (loop, i, j) => {
-    const [a, , b] = mix(loop[i], loop[j], 0.5);
-    return [a, 0, b];
-  };
-  joinLoops(sets, m.ceramic, squareFoot, square, (i, j) => {
-    const [a, , b] = out(square, i, j);
-    return [a, 1, b];
+// Where a ray from `from` along `dir` first meets `target` (a node of the model), in the
+// ship's coordinates, with the surface's normal there; null if it misses.
+function onModel(g, target, from, dir) {
+  g.updateWorldMatrix(true, true);
+  target.updateWorldMatrix(true, true);             // the model is g's sibling: its matrices too
+  const toShip = g.matrixWorld.clone().invert();
+  const origin = new THREE.Vector3(...from).applyMatrix4(g.matrixWorld);
+  const way = new THREE.Vector3(...dir).transformDirection(g.matrixWorld);
+  const [hit] = new THREE.Raycaster(origin, way).intersectObject(target, true);
+  if (!hit) return null;
+  const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(toShip);
+  return { world: hit.point.clone(), point: hit.point.applyMatrix4(toShip), normal };
+}
+
+// A group on the model's skin at (x, z) seen from above (or from below with dir up), its +z
+// along the surface's normal, lifted a few millimetres off it.
+function onTop(g, target, x, z, lift = 0.006, from = 6, dir = [0, -1, 0]) {
+  const hit = onModel(g, target, [x, from, z], dir);
+  if (!hit) return null;
+  const mark = hinge(g, ...hit.point.clone().addScaledVector(hit.normal, lift).toArray());
+  mark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), hit.normal);
+  return mark;
+}
+
+// The stern face's depth at (x, y) seen from behind, less a few millimetres.
+function sternAt(g, target, x, y, lift = 0.006) {
+  const hit = onModel(g, target, [x, y, stern - 3], [0, 0, 1]);
+  return hit ? hit.point.z - lift : stern - 0.04;
+}
+
+function upperDecal(g, target, x, z, width, height, draw) {
+  const part = onTop(g, target, x, z);
+  if (!part) return null;
+  part.rotateZ(-Math.PI / 2);
+  return decal(part, width, height, draw);
+}
+
+// The service dial plate (fittings.py: 0.77 x 0.72, its top 4 cm over the deck, nine dial cups
+// at u -0.22, 0, 0.22 and v -0.25, -0.06, 0.13): today's drawn face on its top, the words along
+// its forward edge and a ringed, ticked dial face round every cup.
+const DIAL_CUPS = [-0.25, -0.06, 0.13].flatMap((v, j) => [-0.22, 0, 0.22].map((u, i) => [u, v, i === 1 && j === 1 ? 0.085 : 0.065]));
+function serviceDials(g, body, side) {
+  const [x, z, W, H] = [side * 2.34, -5.95, 0.73, 0.68];
+  const hit = onModel(g, body, [x, 6, z + 0.30], [0, -1, 0]);
+  if (!hit) return;
+  const forward = new THREE.Vector3(0, 0, 1).addScaledVector(hit.normal, -hit.normal.z).normalize();
+  const middle = hit.point.clone().addScaledVector(forward, -0.30).addScaledVector(hit.normal, 0.004);
+  const face = hinge(g, ...middle.toArray());
+  face.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), hit.normal);
+  face.rotateZ(Math.PI);                            // the picture's top toward the nose
+  decal(face, W, H, (pen, w, h) => {
+    const px = (u) => (0.5 - u / W) * w;
+    const py = (v) => (0.5 - v / H) * h;
+    pen.fillStyle = '#B8B5A7';
+    pen.fillRect(2, 2, w - 4, h - 4);
+    pen.strokeStyle = '#58594F';
+    pen.lineWidth = 2;
+    pen.strokeRect(5, 5, w - 10, h - 10);
+    text(pen, 'PROPULSION SERVICE', w / 2, py(0.30), { font: `700 ${Math.round(h * 0.075)}px ${FACE}`, color: '#1F2828', align: 'center', base: 'middle' });
+    for (const [u, v, r] of DIAL_CUPS) {
+      const [cx, cy, rr] = [px(u), py(v), (r + 0.022) / W * w];
+      pen.fillStyle = '#E1DCCD';
+      pen.beginPath();
+      pen.arc(cx, cy, rr, 0, 2 * Math.PI);
+      pen.fill();
+      pen.strokeStyle = '#2F3533';
+      pen.lineWidth = 2.5;
+      pen.stroke();
+      pen.lineWidth = 1.5;
+      for (let k = 0; k < 12; k += 1) {
+        const a = k * Math.PI / 6;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        pen.beginPath();
+        pen.moveTo(cx + c * rr * 0.80, cy + s * rr * 0.80);
+        pen.lineTo(cx + c * rr * 0.96, cy + s * rr * 0.96);
+        pen.stroke();
+      }
+    }
+    pen.fillStyle = '#4A4B41';
+    for (let i = 0; i < 3; i += 1) pen.fillRect(w * 0.12, py(-0.31) + i * h * 0.018, w * (0.74 - (i % 3) * 0.08), 1.5);
   });
-  const shoulder = flatLoop(radius + 0.10, -0.15);
-  joinLoops(sets, m.frame, shoulder, flatLoop(radius + 0.082, -0.055), (i, j) => out(shoulder, i, j));
-  meshes(base, sets, false);
-
-  const seal = hinge(base, 0, 0, 0);
-  const lipSets = new Map();
-  const outer = flatLoop(radius + 0.078, -0.006);
-  const edge = flatLoop(radius + 0.088, -0.041);
-  const inner = flatLoop(radius - 0.012, -0.006);
-  joinLoops(lipSets, m.trim, edge, outer, (i, j) => out(outer, i, j));
-  joinLoops(lipSets, m.ceramic, outer, inner, () => UP);
-  joinLoops(lipSets, m.ribs, inner, flatLoop(radius + 0.018, -0.17), (i, j) => out(inner, i, j).map((n) => -n));
-  joinLoops(lipSets, m.rubber, flatLoop(radius + 0.018, -0.17), flatLoop(radius + 0.037, -0.40), (i, j) => out(inner, i, j).map((n) => -n));
-  meshes(seal, lipSets, false);
-  for (const [bx, bz] of [[-0.92, -0.70], [-0.92, 0.70], [0.92, -0.70], [0.92, 0.70]]) {
-    box(base, 0.15, 0.057, 0.14, m.rubber, bx, -0.126, bz, false);
-    box(base, 0.075, 0.054, 0.20, m.steel, bx, -0.081, bz, false);
-    for (const dz of [-0.04, 0.04]) {
-      cyl(base, 0.022, 0.026, 0.035, m.frame, bx, -0.045, bz + dz, 8, false);
-    }
-  }
-
-  const petals = [];
-  for (let i = 0; i < 3; i += 1) {
-    const latch = hinge(base, 0, -0.12, 0);
-    latch.rotation.y = i * Math.PI * 2 / 3;
-    const blade = hinge(latch, 0.65, 0, 0);
-    const shape = [[-0.57, -0.12], [-0.41, -0.29], [-0.14, -0.31], [0.015, -0.16], [0.015, 0.16], [-0.14, 0.31], [-0.41, 0.29], [-0.57, 0.12]]
-      .map(([a, b]) => [a, 0, b]);
-    const underside = offset(shape, DOWNWARD, 0.030);
-    const plate = new Map();
-    face(plate, m.ceramic, shape, [], UP);
-    face(plate, m.trim, underside, [], DOWNWARD);
-    joinLoops(plate, m.frame, shape, underside, (j, k) => {
-      const [px, , pz] = mix(shape[j], shape[k], 0.5);
-      return [px + 0.31, 0, pz];
-    });
-    meshes(blade, plate, false);
-    const hub = cyl(latch, 0.044, 0.044, 0.27, m.steel, 0.66, -0.009, 0, 10, false);
-    hub.rotation.x = Math.PI / 2;
-    for (const bz of [-0.075, 0.075]) {
-      box(blade, 0.16, 0.027, 0.028, m.ribs, -0.047, 0.007, bz, false);
-      cyl(blade, 0.016, 0.018, 0.013, m.trim, -0.107, 0.028, bz, 7, false);
-    }
-    if (i === 1) decal(blade, 0.30, 0.28, nasa, { x: -0.26, y: 0.005, rx: -Math.PI / 2 });
-    petals.push(blade);
-  }
-  cyl(base, 0.096, 0.12, 0.047, m.frame, 0.64, -0.112, -0.73, 12, false);
-  cyl(base, 0.059, 0.074, 0.10, m.amber, 0.64, -0.052, -0.73, 12, false);
-  glow(base, '#FFD377', 0.33, 0.64, -0.016, -0.73, 0.43);
-  decal(base, 0.40, 0.091, caution('DOCKING PORT'), { x: -0.39, y: -0.146, z: -0.84, rx: -Math.PI / 2 });
-
-  return ({ state, iris = 0, gap = 0, spin = 0 } = {}) => {
-    const near = state && state !== 'clear' ? 1 - between(gap, 0, 1.3) : 0;
-    seal.position.y = -0.035 * (1 - near);
-    seal.rotation.y = spin * (1 - near) * 0.15;
-    for (const blade of petals) {
-      blade.position.x = lerp(0.65, 0.78, iris);
-      blade.rotation.z = 1.46 * iris;
-    }
-  };
 }
 
-function paintExterior(g, m) {
+// Everything drawn on the hull: names, numbers, stencils and the checkers on the bands.
+function livery(g, made) {
+  const { body, pressure, petal_1: petal } = made.nodes;
   for (const side of BOTH) {
     for (const [z, x, words] of [[6.24, 0.52, 'NO STEP'], [-3.52, 1.82, 'RESCUE'], [-7.04, 1.23, 'SERVICE']]) {
-      upperDecal(g, side * x, z, 0.38, 0.12, caution(words));
+      upperDecal(g, body, side * x, z, 0.38, 0.12, caution(words));
     }
-    const x = side * 4.75;
-    const z = -8.97;
-    const y = bandHeight(x, z, side);
-    const axis = faceNormal([[x, y, z], [x + 0.1, bandHeight(x + 0.1, z, side), z], [x, bandHeight(x, z + 0.1, side), z + 0.1]]);
-    const checker = onSurface(g, x, y + 0.027, z, axis);
-    decal(checker, 0.83, 0.81, (pen, w, h) => {
-      for (let j = 0; j < 2; j += 1) {
-        for (let i = 0; i < 2; i += 1) {
-          pen.fillStyle = i === j ? '#D7D1BF' : '#343838';
-          pen.fillRect(i * w / 2, j * h / 2, w / 2, h / 2);
+    const checker = onTop(g, body, side * 4.75, -8.97);
+    if (checker) {
+      decal(checker, 0.83, 0.81, (pen, w, h) => {
+        for (let j = 0; j < 2; j += 1) {
+          for (let i = 0; i < 2; i += 1) {
+            pen.fillStyle = i === j ? '#D7D1BF' : '#343838';
+            pen.fillRect(i * w / 2, j * h / 2, w / 2, h / 2);
+          }
         }
-      }
-    });
-    const navAt = section(wingSection(-8.6), side)[3];
-    box(g, 0.12, 0.056, 0.21, m.rubber, navAt[0] - side * 0.072, navAt[1] + 0.003, navAt[2], false);
-    box(g, 0.09, 0.045, 0.16, basic(side < 0 ? '#8ECBB9' : '#D87D66'), navAt[0] - side * 0.064, navAt[1] + 0.024, navAt[2], false);
+      });
+    }
+    serviceDials(g, body, side);
+    // The pale tiles over the bays.
+    const [tx, ty] = [side * 2.32, 2.405];
+    decal(g, 0.61, 0.13, registry, { x: tx + side * 0.04, y: ty, z: sternAt(g, body, tx + side * 0.04, ty), ry: Math.PI });
+    decal(g, 0.16, 0.14, nasa, { x: tx - side * 0.40, y: ty, z: sternAt(g, body, tx - side * 0.40, ty), ry: Math.PI });
+    decal(g, 0.26, 0.082, caution('EMERGENCY'), { x: side * 0.69, y: 0.42, z: sternAt(g, body, side * 0.69, 0.42), ry: Math.PI });
   }
+  decal(g, 0.48, 0.12, registry, { x: 0.60, y: 2.61, z: sternAt(g, body, 0.60, 2.61), ry: Math.PI });
+  decal(g, 0.19, 0.17, nasa, { x: -0.73, y: 2.60, z: sternAt(g, body, -0.73, 2.60), ry: Math.PI });
+  const port = onModel(g, body, [-0.39, 6, -6.44], [0, -1, 0]);
+  decal(g, 0.40, 0.091, caution('DOCKING PORT'), { x: -0.39, y: (port?.point.y ?? 3.06) + 0.005, z: -6.44, rx: -Math.PI / 2 });
+  // The NASA roundel on the petal that has no ribs, in the petal's own turned frame.
+  const turned = hinge(petal, 0, 0, 0);
+  turned.rotation.y = Math.PI * 2 / 3;
+  decal(turned, 0.30, 0.28, nasa, { x: -0.26, y: 0.016, rx: -Math.PI / 2 });
+  // The flag on the pressure face's plate, left of the hub between the rings (stern.py).
+  const spot = onModel(g, pressure, [-0.29, 1.32, stern - 3], [0, 0, 1]);
+  const flagAt = spot ? pressure.worldToLocal(spot.world) : new THREE.Vector3(-0.29, 0, -0.06);
+  sign(pressure, 0.133, 0.074, (pen, w, h) => {
+    pen.fillStyle = '#EEE9E0';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#A8423D';
+    for (let i = 0; i < 7; i += 1) pen.fillRect(0, 2 * i * h / 13, w, h / 13);
+    pen.fillStyle = '#344968';
+    pen.fillRect(0, 0, w * 0.42, h * 7 / 13);
+  }, { x: flagAt.x, y: flagAt.y, z: flagAt.z - 0.003, ry: Math.PI, ppm: 600 });
 }
 
-// The ribbed service band on top gives way to longitudinal pale panels at the stern.
-function aftPanels(g, m) {
-  const mark = (ribs) => (pen, w, h) => {
-    pen.fillStyle = ribs ? '#383C3B' : '#B3B1A7';
-    pen.fillRect(0, 0, w, h);
-    const count = ribs ? 22 : 14;
-    for (let i = 0; i < count; i += 1) {
-      const x = i * w / count;
-      pen.fillStyle = ribs ? '#232727' : '#797D78';
-      pen.fillRect(x, 0, 1.4, h);
-      pen.fillStyle = ribs ? '#60635E' : '#D2CFC1';
-      pen.fillRect(x + 2, 3, 1, h - 6);
+// The jets under the belly and their flames, the main flames in the bays, and the lamps' glows.
+function burners(g, made) {
+  const { body } = made.nodes;
+  const jets = [];
+  const under = (x, z) => onModel(g, body, [x, -2, z], [0, 1, 0])?.point.y ?? 0.45;
+  for (const side of BOTH) {
+    const aft = wedgeJet(g, side * 3.25, under(side * 3.25, -9.51) - 0.01, -9.51);
+    aft.fire.rotation.z = side * 0.09;
+    const [tx, , tz] = LAYOUT.thrusters[side > 0 ? 1 : 0];
+    jets.push(aft, wedgeJet(g, tx, under(tx, tz) - 0.01, tz, 0.72));
+    glow(g, '#FFE4A7', 0.66, side * 2.83, under(side * 2.83, -9.93) - 0.004, -9.93, 0.22);
+  }
+  glow(g, '#FFD377', 0.33, 0.64, 3.195, -6.33, 0.80);  // over the lens (top 3.18), its halo's top the ship's 3.36
+  const flames = LAYOUT.engines.map((engine) => mainFlame(g, engine));
+  return { jets, flames };
+}
+
+// The legs fold as today's did: each strut turns from its down line to tucked under the tip,
+// its pad kept level until late, then the slot's door swings shut under it.
+function gear(made) {
+  const folding = legs(made, Object.fromEntries(LAYOUT.gear.map(({ pivot }) => [pivot[0] > 0 ? 'gear_l' : 'gear_r', pivot])));
+  const rest = new THREE.Quaternion();
+  const moving = new THREE.Vector3();
+  const poses = LAYOUT.gear.map(({ pivot, foot }) => {
+    const side = Math.sign(pivot[0]);
+    const name = side > 0 ? 'l' : 'r';
+    const root = made.nodes['gear_' + name];
+    const pad = made.nodes['pad_' + name];
+    const slotDoor = made.nodes['geardoor_' + name];
+    glow(pad, '#FFF0C3', 0.20, side * 0.04, -0.03, -0.293, 0.25);
+    const down = new THREE.Vector3(...foot).sub(new THREE.Vector3(...pivot)).add(new THREE.Vector3(0, 0.012, 0)).normalize();
+    const tucked = new THREE.Vector3(-side * 0.72, 0.31, 0.62).normalize();
+    const direction = new THREE.Spherical().setFromVector3(down);
+    const folded = new THREE.Spherical().setFromVector3(tucked);
+    const turn = Math.atan2(Math.sin(folded.theta - direction.theta), Math.cos(folded.theta - direction.theta));
+    return (p) => {
+      folding['gear_' + name].visible = p < 0.997;
+      const lift = between(p, 0, 0.91);
+      const sweep = between(p, 0.10, 0.97);
+      moving.setFromSphericalCoords(1, lerp(direction.phi, folded.phi, lift), direction.theta + turn * sweep);
+      root.quaternion.setFromUnitVectors(down, moving);
+      const keep = 1 - between(p, 0.30, 0.88);
+      pad.quaternion.copy(root.quaternion).invert().slerp(rest, 1 - keep);
+      slotDoor.rotation.z = side * 1.61 * between(p, 0.79, 1);
+    };
+  });
+  return (p) => { for (const pose of poses) pose(p); };
+}
+
+// The docking port: the seal sinks 35 mm off its seat and turns until a station is near; the
+// three petals slide out and tip up, each about its own hinge in its own turned frame.
+function dockingPort(made) {
+  const seal = made.nodes.dock_seal;
+  const seated = seal.position.y;
+  const petals = [0, 1, 2].map((i) => {
+    const node = made.nodes['petal_' + i];
+    const a = i * Math.PI * 2 / 3;
+    return { node, at: node.position.clone(), out: new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), turn: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a) };
+  });
+  const z = new THREE.Vector3(0, 0, 1);
+  const tip = new THREE.Quaternion();
+  return ({ state, iris = 0, gap = 0, spin = 0 } = {}) => {
+    const near = state && state !== 'clear' ? 1 - between(gap, 0, 1.3) : 0;
+    seal.position.y = seated - 0.035 * (1 - near);
+    seal.rotation.y = spin * (1 - near) * 0.15;
+    for (const { node, at, out, turn } of petals) {
+      node.position.copy(at).addScaledVector(out, 0.13 * iris);
+      tip.setFromAxisAngle(z, 1.46 * iris);
+      node.quaternion.copy(turn).multiply(tip).multiply(turn.clone().invert());
     }
   };
-  for (const side of BOTH) {
-    upperDecal(g, side * 1.42, -9.69, 2.75, 0.49, mark(true));
-    upperDecal(g, side * 1.42, -10.23, 2.75, 0.49, mark(false));
-    const sets = new Map();
-    const a = section(wingSection(-10.53), side);
-    const b = section(wingSection(-9.52), side);
-    for (let i = 0; i < 4; i += 1) {
-      const mark = i % 2 ? m.wrap : m.edge;
-      const low = 0.15 + i * 0.18;
-      const high = low + 0.18;
-      const patch = [mix(a[4], a[5], low), mix(a[4], a[5], high), mix(b[4], b[5], high), mix(b[4], b[5], low)];
-      quadFace(sets, mark, ...offset(patch, [side, -0.9, 0], 0.016), [side, -1, 0]);
-    }
-    meshes(g, sets, false);
-  }
 }
 
-function hullArea(parent, name) {
-  const group = new THREE.Group();
-  group.name = name;
-  parent.add(group);
-  return group;
+// The window frames: hull.glb draws them in one 'frame' mesh with the gear castings and rims, so
+// the triangles within REACH of a pane's glass are drawn again as their own near-black mesh and
+// dropped from the frame's. Both share the model's attributes; each geometry is split once.
+const REACH = 0.2;
+const SPLIT = new WeakMap();
+function splitFrames(frame, glass) {
+  if (SPLIT.has(frame.geometry)) return SPLIT.get(frame.geometry);
+  const gp = glass.geometry.attributes.position;
+  const fp = frame.geometry.attributes.position;
+  const cells = new Map();
+  const cellOf = (x, y, z) => [Math.floor(x / REACH), Math.floor(y / REACH), Math.floor(z / REACH)];
+  for (let i = 0; i < gp.count; i += 1) {
+    const k = cellOf(gp.getX(i), gp.getY(i), gp.getZ(i)).join();
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(i);
+  }
+  const near = (x, y, z) => {
+    const [a, b, c] = cellOf(x, y, z);
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (let k = -1; k <= 1; k += 1) {
+      for (const v of cells.get([a + i, b + j, c + k].join()) ?? []) {
+        if ((gp.getX(v) - x) ** 2 + (gp.getY(v) - y) ** 2 + (gp.getZ(v) - z) ** 2 < REACH * REACH) return true;
+      }
+    }
+    return false;
+  };
+  const index = frame.geometry.index;
+  const [kept, windows] = [[], []];
+  for (let t = 0; t < index.count; t += 3) {
+    const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    const [x, y, z] = [0, 1, 2].map((axis) => corners.reduce((s, v) => s + fp.getComponent(v, axis), 0) / 3);
+    (near(x, y, z) ? windows : kept).push(...corners);
+  }
+  const part = (list) => {
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(frame.geometry.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setIndex(list);
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    return geometry;
+  };
+  const made = { kept: part(kept), windows: part(windows) };
+  SPLIT.set(frame.geometry, made);
+  return made;
+}
+
+function windowFrames(made, m) {
+  const body = made.nodes.body;
+  const hex = m.frame.color.getHexString();       // hull() draws m.frame in its own colour
+  const frame = body.children.filter((c) => c.isMesh && c.material.color?.getHexString() === hex)
+    .sort((a, b) => b.geometry.index.count - a.geometry.index.count)[0];
+  const glass = body.children.find((c) => c.isMesh && c.material === m.glass);
+  if (!frame || !glass || !frame.geometry.index) return;
+  const { kept, windows } = splitFrames(frame, glass);
+  frame.geometry = kept;
+  const mesh = new THREE.Mesh(windows, m.windowFrame);
+  mesh.name = 'window-frames';
+  mesh.castShadow = mesh.receiveShadow = true;
+  frame.parent.add(mesh);
+  mesh.position.copy(frame.position);
+  mesh.quaternion.copy(frame.quaternion);
+  mesh.scale.copy(frame.scale);
 }
 
 export function build(g) {
   const m = exteriorMaterials();
-  const exterior = hullArea(g, 'ranger-exterior');
-  const propulsion = hullArea(g, 'ranger-propulsion');
-  const entry = hullArea(g, 'ranger-stern-entry');
-  const landing = hullArea(g, 'ranger-landing-gear');
-  const dock = hullArea(g, 'ranger-dorsal-mate');
-
-  wingSkins(exterior, m);
-  for (const side of BOTH) serviceDials(exterior, m, side);
-  paintExterior(exterior, m);
-  aftPanels(exterior, m);
-  const bays = hullArea(propulsion, 'ranger-engine-bays');
-  const mouths = LAYOUT.engines.map((engine) => mainBay(bays, m, engine));
-  const shots = compact(bays);
-  for (const shot of shots) shot.receiveShadow = true;
-  sternCap(exterior, m, mouths);
-  for (const mesh of compact(exterior)) {
-    mesh.castShadow = mesh.material.alphaTest === 0;
-    mesh.receiveShadow = true;
-  }
-  const jets = lobeFittings(propulsion, m);
-  const flames = LAYOUT.engines.map((engine) => mainFlame(propulsion, engine));
-  const sternHatch = sternEntry(entry, m);
-  const legs = LAYOUT.gear.map((anchor) => tipLeg(landing, m, anchor));
-  const poseGear = (p) => { for (const pose of legs) pose(p); };
-  const poseDock = matingHardware(dock, m);
-  const parts = { sternHatch, poseGear, poseDock, jets, flames, state: { jets: -1, mains: -1 } };
+  const made = hull(g, BYTES, paintsOf(m));
+  made.root.traverse((child) => {
+    if (!child.isMesh) return;
+    if (child.material.userData.kind === 'glass') {
+      child.material = m.glass;                     // today's mirrored dark glass, as it is
+      child.castShadow = child.receiveShadow = false;
+    }
+  });
+  windowFrames(made, m);
+  const exterior = new THREE.Group();
+  exterior.name = 'ranger-livery';
+  g.add(exterior);
+  livery(exterior, made);
+  const propulsion = new THREE.Group();
+  propulsion.name = 'ranger-propulsion';
+  g.add(propulsion);
+  const { jets, flames } = burners(propulsion, made);
+  const { door, pressure, steps } = made.nodes;
+  const sternHatch = { door, steps, pressure };
+  const poseGear = gear(made);
+  const poseDock = dockingPort(made);
+  const parts = { sternHatch, poseGear, poseDock, jets, flames, state: { jets: -1, mains: -1 }, made };
+  poseSternHatch(0, sternHatch);
   poseGear(0);
   poseDock();
   engines(parts);

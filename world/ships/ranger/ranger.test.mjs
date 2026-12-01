@@ -108,7 +108,7 @@ test('both stern engine mouths are unobstructed by the exterior cap', () => {
       const eye = new THREE.Vector3(eyeX, 1.8, -16);
       const mouth = new THREE.Vector3(x, y + 0.18, LAYOUT.stern);
       const [hit] = new THREE.Raycaster(eye, mouth.sub(eye).normalize()).intersectObjects(solids, false);
-      assert.ok(hit && hit.object.parent.name === 'ranger-engine-bays', `${eyeX} to ${x}`);
+      assert.ok(hit && hit.object.parent.name === 'body', `${eyeX} to ${x}`);
       assert.ok(hit.point.z > LAYOUT.stern + 0.14, 'the first surface is inside the mouth');
     }
   }
@@ -760,7 +760,7 @@ test("every label on the Ranger's hull, cockpit and cabin lies inside its canvas
 
 test('the stern boarding plan joins the four areas and stows its dry steps', async () => {
   const { LAYOUT } = await import('./plan.js');
-  const { buildSternHatch, poseSternHatch } = await import('./boarding.js');
+  const { poseSternHatch } = await import('./boarding.js');
   const { boardingSpot, hullMap } = await import('../../floorplan.js');
   const { areas, doorways, threshold, porch, climb } = LAYOUT;
   const stern = { areas: Object.values(areas), doorways: Object.values(doorways), threshold, porch, climb };
@@ -773,8 +773,7 @@ test('the stern boarding plan joins the four areas and stows its dry steps', asy
     assert.equal(standAt(stern, sx, sz, y)?.y, y, 'stand spot is clear');
   }
 
-  const g = new THREE.Group();
-  const hatch = buildSternHatch(g);
+  const { g, parts: { sternHatch: hatch } } = hull();
   const [x, y, z] = threshold.ship;
   const { run } = LAYOUT.steps;
   assert.equal(porch.floor(x, z - run * 0.25, 0.8), null);
