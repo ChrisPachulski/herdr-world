@@ -51,8 +51,8 @@ function lifter() {
 // The marshal: one of the crew's protocol droids (world/droids) in white enamel, a lit wand
 // held out of each hand. Its model is the crew's own, shared with them, so release() leaves it
 // be; only the wands and its two paints are this marshal's to throw away.
-function marshal(shine) {
-  const droid = protocol('#E4E6E8', '#C6CACF', true, shine);
+function marshal() {
+  const droid = protocol('#E4E6E8', '#C6CACF', true);
   droid.root.scale.setScalar(EYE / 1.7);
   droid.frame.traverse((child) => {
     if (child.isMesh) child.userData.kept = true;
@@ -77,7 +77,7 @@ function release(object) {
 }
 
 // `door` is the stores' doors (deck.js).
-export function createTow(scene, door, { shine = null } = {}) {
+export function createTow(scene, door) {
   const tows = new Set();
   let lane = null;                                  // the tow that has the lane and the doorway
 
@@ -136,7 +136,7 @@ export function createTow(scene, door, { shine = null } = {}) {
       ring: Math.hypot(lift.x, lift.z - CZ),
       inverse: anchor.getWorldQuaternion(new THREE.Quaternion()).invert(), at: new THREE.Vector3(), yaw: stops[0].yaw,
       leg: -1, t: 0, settle: inward ? 0 : 1, door: false,
-      marshal: marshal(shine),
+      marshal: marshal(),
       lifters: [-1, 1].map((sx) => {
         const item = lifter();
         item.group.position.set(sx * (size.half + 1.5), Math.min(3.2, size.tall * 0.42), (size.fore - size.aft) / 2);

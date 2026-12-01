@@ -223,7 +223,7 @@ function shade(root, radius) {
   root.add(disc);
 }
 
-export function createCrew(scene, fleet, camera, { shine = null } = {}) {
+export function createCrew(scene, fleet, camera) {
   const crew = [];
   let spots = [];
   let roll = 20261115;
@@ -369,7 +369,7 @@ export function createCrew(scene, fleet, camera, { shine = null } = {}) {
     survey();
     const start = spots.filter((spot) => spot.tag !== 'ship');
     CAST.forEach(([kind, hull, accent, painted], i) => {
-      const parts = kind === 'astromech' ? astromech(hull, accent, shine) : protocol(hull, accent, painted, shine);
+      const parts = kind === 'astromech' ? astromech(hull, accent) : protocol(hull, accent, painted);
       parts.root.scale.setScalar(KINDS[kind].scale);
       shade(parts.root, KINDS[kind].disc);
       // What it works with: a spark, at the tip of an astromech's arm or in a protocol droid's hand.

@@ -6,7 +6,7 @@
 //   ?drop=<ship>:<area>  board the first docked ship of that kind straight into that area of its
 //                        rooms (the TARDIS: ?drop=tardis:library), once the fleet has arrived
 import { THREE } from '../storyboard/rig.js';
-import { buildDeck, shine, EYE, BOARD } from './deck.js';
+import { buildDeck, EYE, BOARD } from './deck.js';
 import { START, CZ } from './bowl.js';
 import { createFleet } from './fleet.js';
 import { createTow } from './tow.js';
@@ -43,13 +43,13 @@ camera.layers.enable(LABELS);
 const deck = buildDeck(scene, renderer);
 const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
 const eyeAt = new THREE.Vector3();                // the eye's place in the world, for the ring's size
-const tow = createTow(scene, deck.door, { shine: shine() });
+const tow = createTow(scene, deck.door);
 let crew = null;
 const fleet = createFleet(deck, () => {
   renderer.shadowMap.needsUpdate = true;
   crew?.refresh();
 }, { tow, scene });
-crew = createCrew(scene, fleet, camera, { shine: shine() });
+crew = createCrew(scene, fleet, camera);
 let hud = null;
 let voyage = null;
 const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []));

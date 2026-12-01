@@ -14,6 +14,13 @@ export const LEAN = (18 * Math.PI) / 180;           // how far an astromech's bo
 const TUCK = 0.2;                                   // how far its centre leg is drawn up into the skirt when it stands on two
 const LAMP = '#EAF4FF';                             // every lamp and lit eye: plain white, never a state colour
 const TILE = 0.7;                                   // metres of surface to one tile of the wear
+let HALL = null;                                    // the hangar as polished metal mirrors it, once the deck has made it
+
+// The deck hands over its reflection map (deck.js buildDeck), and every droid made after that
+// shows the hangar in its metal.
+export function mirrored(texture) {
+  HALL = texture;
+}
 
 // A model's bytes, read once as this module loads: fetched from the bridge in the browser, read
 // from disk under node.
@@ -194,7 +201,7 @@ function blend(a, b, share) {
 // nodes the crew poses: the body that leans about the shoulders, the dome that turns on it (as
 // head), the outer legs and their feet (its right first), and the centre leg that comes out of
 // the skirt; and, as own, the paints that are this droid's alone.
-export function astromech(hull, accent, shine = null) {
+export function astromech(hull, accent, shine = HALL) {
   const dark = new THREE.Color(hull).getHSL({}).l < 0.4;
   const shell = finish(hull, shine, { rough: 0.55, mirror: 0.7, glow: 0.035 });
   const paints = {
@@ -242,7 +249,7 @@ export function stance(droid, lean) {
 // the crew poses: the torso that bows about the hips, the head, each leg's hip and knee and each
 // arm's shoulder and elbow (its right first), where its hands hang under the elbows, and, as own,
 // the paints that are this droid's alone.
-export function protocol(plate, accent, painted = false, shine = null) {
+export function protocol(plate, accent, painted = false, shine = HALL) {
   const shell = painted
     ? finish(plate, shine, { rough: 0.45, mirror: 0.8, glow: 0.035 })
     : finish(plate, shine, { rough: 0.26, metal: 1, mirror: 1.45, glow: 0.05 });
