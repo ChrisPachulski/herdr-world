@@ -14,7 +14,6 @@ import { buildStation } from './station.js';
 import { buildChart } from './chart.js';
 import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, rectOf } from './bowl.js';
 import { buildBays, GLASS_TOP } from './bays.js';
-import { piece, paint } from './blender/models.js';
 import { hallPaints } from './blender/hall/paints.js';
 
 const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 20 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
@@ -498,7 +497,7 @@ function buildStoresBlock(parent) {
   const wide = DOOR.w + 16;
   const back = DOOR.deep + 3;
   const shell = std('#1E242D', { rough: 0.65, metal: 0.45 });
-  const front = paint(piece('hall', 'stores'), hallPaints(SHINE));
+  const front = paint(piece('hall', 'stores'), hallPaints(SHINE, 9));
   front.position.set(0, 0, NEAR);
   front.traverse((child) => {
     child.receiveShadow = child.isMesh;
@@ -955,7 +954,7 @@ function buildDoor(scene) {
   }, { x: 0, y: h + 2.4, z: LINTEL, rx: 0, ry: Math.PI, ppm: 40, fog: false });
 
   // The leaves, each at the stores' frame; only the slide is the page's.
-  const paints = hallPaints(SHINE);
+  const paints = hallPaints(SHINE, 9);
   const leaves = [-1, 1].map((sx) => {
     const leaf = paint(piece('hall', sx < 0 ? 'door_left' : 'door_right'), paints);
     leaf.position.set(0, 0, NEAR);
