@@ -314,7 +314,8 @@ test('the gunner seat centers the reticle above the bow', () => {
   const hullView = new THREE.Group();
   hull.build(hullView, kit(ebonhawk.accent, ebonhawk.paint));
   hullView.updateMatrixWorld(true);
-  const shell = hullView.children.filter((object) => object.isMesh);
+  const shell = [];
+  hullView.traverse((object) => { if (object.isMesh) shell.push(object); });
   const aim = camera.getWorldDirection(new THREE.Vector3());
   const ray = new THREE.Raycaster(new THREE.Vector3(...plan.toShip(seat.eye)), aim, 1.25, 24);
   assert.equal(ray.intersectObjects(shell, false).length, 0, 'neither the pod nor the cockpit roof crosses the reticle');
