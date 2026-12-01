@@ -4,9 +4,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const SHOTS = [
-  { name: '41-lane-exterior', p: 0.6, at: [-22, -5.3, -16.6], look: [0, 2.8, -0.7], fov: 52, roll: -0.26, hull: true },
-  { name: '42-gate-oblique', p: 0.28, at: [155, 14, -36], look: [-35, 0, -117], fov: 59 },
-  { name: '43-exit-peak', p: 0.845, at: [0, 0, 0], look: [0, 0, -1], fov: 75 },
+  { name: '41-lane-exterior', t: 6.0, at: [-22, -5.3, -16.6], look: [0, 2.8, -0.7], fov: 52, roll: -0.26, hull: true },
+  { name: '42-gate-oblique', t: 2.8, at: [155, 14, -36], look: [-35, 0, -117], fov: 59 },
+  { name: '43-exit-peak', t: 8.45, at: [0, 0, 0], look: [0, 0, -1], fov: 75 },
 ];
 
 export default async ({ page }, { out = path.resolve(process.argv[4]), frames = process.env.ONLY?.split(',') } = {}) => {
@@ -33,9 +33,9 @@ export default async ({ page }, { out = path.resolve(process.argv[4]), frames = 
     const bounce = new THREE.HemisphereLight('#EBC68A', '#6A4C52', 0.55);
     effect.scene.add(craft, glint, bounce);
     try {
-      return settings.map(({ name, p, at, look, fov, roll = 0, hull = false }) => {
+      return settings.map(({ name, t, at, look, fov, roll = 0, hull = false }) => {
         craft.visible = hull;
-        effect.frame(p, null);
+        effect.frame(t / gate.SECONDS.out, null);
         const camera = new THREE.PerspectiveCamera(fov, live.aspect, effect.depth.near, effect.depth.far);
         camera.position.set(...at);
         camera.lookAt(...look);

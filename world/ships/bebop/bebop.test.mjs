@@ -275,19 +275,22 @@ test("the bridge's three panes stand on the bay's plan, each from sill to head, 
 // The gate jump
 ///////////////
 
+// A moment of the gate film going out, given in tenths of its first ten seconds (the arrival runs on after).
+const at = (q) => (q * 10) / jump.SECONDS.out;
+
 test('the gate jump is still before the gate is closed on, flashes going in and coming out, and is calm among the stars after', () => {
-  for (let p = 0; p < 0.08; p += 0.01) {
+  for (let p = 0; p < at(0.08); p += 0.01) {
     const s = jump.stage(p);
     assert.equal(s.approach, 0);
     assert.equal(s.tunnel, 0);
     assert.equal(s.flash, 0);
     assert.equal(s.stars, 1);
   }
-  assert.ok(jump.stage(0.316).flash > 0.85);
+  assert.ok(jump.stage(at(0.316)).flash > 0.85);
   // In the lane: the streaks at full and the stars faint behind them (frame 41).
-  assert.ok(jump.stage(0.6).tunnel === 1 && jump.stage(0.6).stars > 0.2 && jump.stage(0.6).stars < 0.5);
-  assert.ok(jump.stage(0.845).flash > 0.4);
-  for (let p = 0.88; p <= 1; p += 0.01) {
+  assert.ok(jump.stage(at(0.6)).tunnel === 1 && jump.stage(at(0.6)).stars > 0.2 && jump.stage(at(0.6)).stars < 0.5);
+  assert.ok(jump.stage(at(0.845)).flash > 0.4);
+  for (let p = at(0.88); p <= 1; p += 0.01) {
     const s = jump.stage(p);
     assert.equal(s.tunnel, 0);
     assert.equal(s.flash, 0);
@@ -315,14 +318,14 @@ test('the gate jump draws the same for the same p every time, within its triangl
     if (child.isMesh) triangles += (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count) / 3;
   });
   assert.ok(triangles <= 12000 * 2, `${triangles} triangles`);
-  assert.equal(a.seconds, jump.SECONDS);
+  assert.equal(a.seconds, jump.SECONDS.out);
   a.dispose();
   b.dispose();
 });
 
 test('the exit gate opens dead ahead as a white disc, and the entry gate has its lane of beacons', () => {
   const effect = jump.create({ outbound: true });
-  effect.frame(0.83, null, true);
+  effect.frame(at(0.83), null, true);
   const groups = effect.scene.children[0].children.filter((child) => child.isGroup);
   const [entry, exit] = groups;
   assert.equal(exit.position.x, 0);
@@ -336,21 +339,21 @@ test('the exit gate opens dead ahead as a white disc, and the entry gate has its
 });
 
 test('the exit flash peaks while the disc is still framed and sends stronger light into the room than the lane', () => {
-  const peak = jump.stage(0.845);
+  const peak = jump.stage(at(0.845));
   assert.ok(peak.exit > 180 && peak.exit < 240, 'the exit core leaves room for rays inside the bridge glazing');
-  assert.ok(peak.burst > 0.9 && jump.stage(0.87).burst === 0);
-  assert.ok(jump.shine(0.845).amount > jump.shine(0.6).amount);
-  assert.ok(jump.shine(0.845).flash > 0.9);
+  assert.ok(peak.burst > 0.9 && jump.stage(at(0.87)).burst === 0);
+  assert.ok(jump.shine(at(0.845)).amount > jump.shine(at(0.6)).amount);
+  assert.ok(jump.shine(at(0.845)).flash > 0.9);
 
   const scene = new THREE.Scene();
   const room = bebop.interior.build(scene, paint());
   const light = scene.getObjectByProperty('isDirectionalLight', true);
   const effect = bebop.interior.flight.create();
   assert.equal(light.visible, false);
-  room.gateLight(jump.shine(0.6));
+  room.gateLight(jump.shine(at(0.6)));
   const lane = light.intensity;
   bebop.idle(0, {}, null, room, { phase: 'jump' });
-  effect.frame(0.845);
+  effect.frame(at(0.845));
   assert.ok(light.visible && light.intensity > lane);
   const layer = effect.scene.children[0];
   const exit = layer.children.filter((child) => child.isGroup)[1];
@@ -361,7 +364,7 @@ test('the exit flash peaks while the disc is still framed and sends stronger lig
   assert.ok(exit.visible && angle > 0.55 && angle < 0.74, 'the exit disc spans roughly 32–42 degrees at peak');
   assert.ok(rays.visible && rays.scale.x / (core.geometry.parameters.radius * exit.scale.x) < 10, 'the ray field fits around the exit core');
   assert.ok(wash.visible && wash.material.opacity > 0.15 && wash.material.opacity < 0.45, 'the wash leaves the disc and rays distinct');
-  effect.frame(0.88);
+  effect.frame(at(0.88));
   assert.equal(exit.scale.x, 1);
   assert.equal(wash.visible, false);
   effect.dispose();
