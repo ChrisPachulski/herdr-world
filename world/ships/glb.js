@@ -1,7 +1,7 @@
 // Reads a binary glTF (.glb) as made by Blender's exporter into three groups, at once and with no
 // loader: a ship's build() runs synchronously, in the browser and under node's tests alike. Only
 // what the ships' models use is read: the node tree with its moves, and each mesh's positions,
-// normals, first UVs and indices. Materials are the ship's own: `paint` is handed each glTF
+// normals, first and second UVs, vertex colours and indices. Materials are the ship's own: `paint` is handed each glTF
 // material (its name above all) and gives back the three material to draw it with.
 import { THREE } from '../../storyboard/rig.js';
 
@@ -59,6 +59,12 @@ export function parse(bytes, paint) {
       for (let i = 1; i < uv.array.length; i += 2) uv.array[i] = 1 - uv.array[i];
       geometry.setAttribute('uv', uv);
     }
+    if (p.attributes.TEXCOORD_1 !== undefined) {
+      const uv1 = attribute(p.attributes.TEXCOORD_1);
+      for (let i = 1; i < uv1.array.length; i += 2) uv1.array[i] = 1 - uv1.array[i];
+      geometry.setAttribute('uv1', uv1);
+    }
+    if (p.attributes.COLOR_0 !== undefined) geometry.setAttribute('color', attribute(p.attributes.COLOR_0));
     if (p.indices !== undefined) geometry.setIndex(attribute(p.indices));
     const mesh = new THREE.Mesh(geometry, material(p.material));
     mesh.name = name;
