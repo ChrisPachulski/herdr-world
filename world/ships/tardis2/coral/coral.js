@@ -29,7 +29,7 @@ function mapsOnce() {
     tex.anisotropy = 8;
     return tex;
   };
-  maps = { normal: load('./coral-normal.png'), ao: load('./coral-ao.png') };
+  maps = { normal: load('./coral-normal.jpg'), ao: load('./coral-ao.jpg') };
   return maps;
 }
 

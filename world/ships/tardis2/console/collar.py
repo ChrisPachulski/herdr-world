@@ -2,7 +2,7 @@
 # tardis/console.js gives it (COLLAR), turned all round, with its 108 slots cut into it as real
 # recesses with rounded ends and softened edges, and its paint, cracked and grimed toward its foot,
 # made procedurally and baked into pictures. Run headless; writes collar.glb, collar-color.jpg and
-# collar-normal.png beside it:
+# collar-normal.jpg beside it:
 #
 #   Blender --background --factory-startup --python world/ships/tardis2/console/collar.py
 import math, os
@@ -234,7 +234,7 @@ def save(pixels, name, fmt, linear):
     img.file_format = fmt
     img.save()
 save(rgb, 'collar-color.jpg', 'JPEG', True)
-save(normal[:, :, :3], 'collar-normal.png', 'PNG', False)
+save(normal[:, :, :3], 'collar-normal.jpg', 'JPEG', False)
 
 # The mesh, in the game's axes: its only material is the ship's own.
 bpy.ops.object.select_all(action='DESELECT')

@@ -9,7 +9,7 @@
 #   Blender --background --factory-startup --python world/ships/tardis2/coral/coral.py -- <coral-src.json>
 #
 # coral-src.json comes from the rig's x-coral.mjs: each piece's world matrix, position, uv, colour
-# and index. Writes coral.glb (sand, coral, dark, leg0 to leg5), coral-normal.png and coral-ao.png.
+# and index. Writes coral.glb (sand, coral, dark, leg0 to leg5), coral-normal.jpg and coral-ao.jpg.
 import json, math, os, sys
 import bmesh, bpy
 import numpy as np
@@ -190,10 +190,10 @@ def save(img, name):
     keep.colorspace_settings.name = 'Non-Color'
     keep.pixels[:] = np.clip(np.array(img.pixels[:], np.float32), 0, 1)
     keep.filepath_raw = os.path.join(HERE, name)
-    keep.file_format = 'PNG'
+    keep.file_format = 'JPEG'
     keep.save()
-save(normal, 'coral-normal.png')
-save(occlusion, 'coral-ao.png')
+save(normal, 'coral-normal.jpg')
+save(occlusion, 'coral-ao.jpg')
 
 # The cut-back pieces, each back in its own frame and in the game's axes.
 bpy.ops.object.select_all(action='DESELECT')

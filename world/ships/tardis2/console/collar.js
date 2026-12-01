@@ -34,7 +34,7 @@ export function collar(scene) {
     };
     mat.map = load('./collar-color.jpg', true);
     mat.emissiveMap = mat.map;
-    mat.normalMap = load('./collar-normal.png', false);
+    mat.normalMap = load('./collar-normal.jpg', false);
   }
   mat.needsUpdate = true;
   was.material = mat;

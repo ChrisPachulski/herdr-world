@@ -5,6 +5,7 @@ import tardis from './tardis.js';
 import { build } from './tardis2/box.js';
 import { collar } from './tardis2/console/collar.js';
 import { coral } from './tardis2/coral/coral.js';
+import { saucers } from './tardis2/console/saucers.js';
 
 export default {
   ...tardis,
@@ -21,6 +22,7 @@ export default {
       const inner = tardis.interior.build(scene, paint);
       collar(scene);
       coral(scene);
+      saucers(scene);
       return inner;
     },
   },
