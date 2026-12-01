@@ -47,6 +47,7 @@ export default {
   idle,                                // optional: small motion while aboard
   gear: 'none',                        // only for a ship with no landing gear to fold away
   rests,                               // only for a ship that stands on its own hull beside gear that folds
+  version: 'tardis',                   // only for a second version of a ship: it may import the first's file and folder
 };
 ```
 
