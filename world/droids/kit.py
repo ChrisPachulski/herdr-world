@@ -1,12 +1,15 @@
-# The droids' modelling kit: what astromech.py and protocol.py (and the parts under astromech/ and
-# protocol/) build with. Everything is made in the game's axes, +y up and the droid's front
-# toward +z, in metres at the droid's true size with its soles on y = 0, and turned to Blender's
-# axes only as it is written out. A model is a tree of named nodes, each with a pivot the page
-# turns it about (crew.js poses them); a node's pieces are closed solids of one material each.
-# The page paints every material itself, by name (world/droids/model.js); the colours here are
-# what the previews show.
+# The modelling kit: what every model the page reads from Blender is built with. The droids'
+# drivers are beside it (astromech.py and protocol.py, their parts under astromech_parts/ and
+# protocol_parts/); the hangar's and the station's are under world/blender (build.py). Everything
+# is made in the game's axes, +y up and a model's front toward +z, in metres at true size with
+# what stands on the floor on y = 0, and turned to Blender's axes only as it is written out. A
+# model is a tree of named nodes, each with a pivot the page turns it about (crew.js poses the
+# droids); a node's pieces are closed solids of one material each. The page paints every material
+# itself, by name (world/blender/models.js, world/droids/model.js); the colours here are what the
+# previews show.
 #
 #   Blender --background --factory-startup --python world/droids/astromech.py -- [--preview DIR] [--only PART]
+#   Blender --background --factory-startup --python world/blender/build.py -- SET [--preview DIR] [--only PART]
 import math
 import os
 import shutil
@@ -336,11 +339,13 @@ def bounds(bm):
 # The model.
 
 class Model:
-    """A droid: named nodes in a tree, each with a pivot (a point in the game's axes at rest) and the
-    pieces that turn with it. paints is {material name: ((r, g, b), roughness, metalness)}."""
+    """A model: named nodes in a tree, each with a pivot (a point in the game's axes at rest) and the
+    pieces that turn with it. paints is {material name: ((r, g, b), roughness, metalness)}; shade is
+    how shade_in is to be called for a model that is not the size of a droid (rays, reach, floor)."""
 
-    def __init__(self, name, paints):
+    def __init__(self, name, paints, shade=None):
         self.name = name
+        self.shade = shade or {}
         self.nodes = {}
         self.mats = {}
         for key, (rgb, rough, metal) in paints.items():
@@ -402,7 +407,8 @@ class Model:
         where a droid is dirtiest. The page multiplies each surface's colour by it (the "shade"
         colour, COLOR_0 in the .glb), which is the soft shadow a droid casts on itself. Each vertex
         looks out along rays spread over the half of the sky it faces and counts the ones that
-        meet another surface of the droid within reach."""
+        meet another surface of the droid within reach. floor is the height under which the grime
+        gathers; 0 leaves it out (a thing that does not stand on a floor)."""
         from mathutils.bvhtree import BVHTree
         pieces = [ob for node in self.nodes.values() for ob in node['pieces']]
         points, faces = [], []
@@ -425,12 +431,12 @@ class Model:
                 n = v.normal
                 t = n.orthogonal().normalized()
                 b = n.cross(t)
-                start = v.co + n * 0.0015
+                start = v.co + n * max(0.0015, reach * 0.004)
                 met = 0
                 for x, y, z in spread:
                     if tree.ray_cast(start, t * x + b * y + n * z, reach)[0] is not None:
                         met += 1
-                grime = max(0.0, min(1.0, (floor - v.co.y) / floor))
+                grime = max(0.0, min(1.0, (floor - v.co.y) / floor)) if floor > 0 else 0.0
                 shades.append((0.3 + 0.7 * (1.0 - met / rays)) * (1.0 - 0.2 * grime))
             layer = mesh.color_attributes.new('shade', 'FLOAT_COLOR', 'CORNER')
             flat = []
@@ -444,7 +450,7 @@ class Model:
     def finish(self):
         """Shades the droid in (shade_in), joins each node's pieces into one object on its pivot and
         hangs the tree. Gives back {node: triangles}."""
-        self.shade_in()
+        self.shade_in(**self.shade)
         made = {}
         count = {}
         for name, node in self.nodes.items():
@@ -554,7 +560,8 @@ class Model:
             cam.data.lens = 70
             cam.location = mid + way * (span * (4.0 if flat else 2.15))
             cam.rotation_euler = way.to_track_quat('Z', 'Y').to_euler()
-            cam.data.clip_end = 100
+            cam.data.clip_start = min(0.1, span * 0.01)
+            cam.data.clip_end = max(100.0, span * 8.0)
             scene.render.filepath = os.path.join(outdir, f'{self.name}-{name}.png')
             bpy.ops.render.render(write_still=True)
             shots.append(scene.render.filepath)
