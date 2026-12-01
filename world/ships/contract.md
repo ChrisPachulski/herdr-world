@@ -544,7 +544,10 @@ orbit there is nothing to beam down to.
 ```js
 flight: {
   view: 'windows',                         // 'outside': the TARDIS's way; 'windows': seen from the room
-  create({ credits, title, outbound }),    // the ship's own flight effect, below
+  create({ credits, title, outbound,       // the ship's own flight effect, below; system: the system
+          system, home }),                 // flown to or from (systems.js systemOf) or null; home: the
+                                           // world's kit: buildStation, hall (the mouth's measures),
+                                           // paintWorld, fly(craft) (gear up, nothing of the berth)
   screen: { at, look, fov, orbit },        // what its screens show: a camera on the hull, in its coordinates;
                                            // orbit, optional: { at, look, fov } used instead while in orbit
   hull: false,                             // true: the hull shows in what the windows see

@@ -35,15 +35,29 @@
 import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
 import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from './cabin.js';
-import { systemOf, seedOf } from './systems.js';
+import { systemOf, seedOf, paintWorld } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
 import { banked, homeward, orbitStep, smooth, HOME } from './turns.js';
-import { CZ } from './bowl.js';
+import { CZ, HALL, NEAR, HIGH, MOUTH } from './bowl.js';
+import { buildStation } from './station.js';
 import { createEdgeLook } from './edgelook.js';
 import { createHangarEye } from './hangareye.js';
 import { createVortex, tumble, beacon } from './vortex.js';
 import { byEngine, infoOf } from './launchers.js';
+
+// The world's own things a ship's flight effect may draw with (contract.md, "Flying from inside"):
+// the station round the hangar, the hall and its mouth in the station's metres, how a system's world
+// is painted, and how a hull is dressed as a flown one (gear up, nothing of the berth).
+const HOME_KIT = {
+  buildStation,
+  hall: { mouth: { half: MOUTH.half, low: MOUTH.low, high: MOUTH.high }, z: CZ - HALL, near: NEAR, half: HALL, high: HIGH },
+  paintWorld,
+  fly(craft) {
+    setGear(craft, 1);
+    hideGround(craft);
+  },
+};
 
 const WARP = 2.6;                                   // seconds of lightspeed on the way out
 const SWITCH = 0.7;                                 // how far through it the view changes
@@ -861,7 +875,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const credits = drive.sessions.slice(0, 3).map((entry) => entry.name);
     const title = outbound ? dest.label : state?.machines.find((entry) => entry.id === ship.machine)?.name ?? ship.name;
     const flight = flightOf();
-    const options = { craft: null, credits, title, outbound };
+    const options = { craft: null, credits, title, outbound, system: dest ? systemOf(dest.seed, dest.custom) : null, home: HOME_KIT };
     if (!flight.chase) effect = flight.create(options);
     jumped = 0;
     if (outbound) {
