@@ -488,7 +488,7 @@ function materials(shine) {
       frame: model('#3A424D', 0.45, 0.65),
       case: model('#4A525E', 0.45, 0.5),
       top: model('#6E7682', 0.35, 0.7, { tile: 0.35 }),
-      wiped: model('#4A515B', 0.35, 0.7, { plain: true }),  // the console's top, kept clean
+      wiped: model('#343A42', 0.55, 0.6, { plain: true, mirror: 0.6 }),   // the console's top, kept clean
       dark: model('#15191F', 0.7, 0.3, { plain: true }),
       steel: model('#A7B0BB', 0.3, 1, { mirror: 1.2 }),
       brass: model('#C08A3A', 0.35, 1),
@@ -504,7 +504,8 @@ function materials(shine) {
       crate_green: model('#6F7D62', 0.6, 0.15),
       crate_tan: model('#B88A48', 0.6, 0.1),
       crate_blue: model('#3E6A8E', 0.55, 0.15),
-      label: model('#DDE4EC', 0.6, 0, { glow: 0.25, plain: true }),
+      label: model('#9AA3AE', 0.6, 0.1),
+      chain: model('#4B5058', 0.45, 0.9, { mirror: 0.8 }),
     },
     crateNumbers: new THREE.MeshStandardMaterial({ map: crateNumbers(), transparent: true, depthWrite: false, roughness: 0.8, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1 }),
     dataPlate: new THREE.MeshStandardMaterial({ map: dataPlate(), roughness: 0.5, metalness: 0.4, envMap: shine, envMapIntensity: 0.6 }),
@@ -812,8 +813,12 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     screenTex.colorSpace = THREE.SRGBColorSpace;
     screenTex.anisotropy = 8;
     let screen = null;
+    const things = new THREE.Group();               // what stands in the bay, merged on its own and drawn only when it can be seen (seeBays)
+    things.userData.keep = true;
+    things.userData.spec = { bay: bay.machine };     // mirror.js gathers what is under a spec as a root of its own, so hiding a bay leaves the hall's gathered set as it is
+    all.add(things);
     bay.parts.forEach((part) => {
-      const g2 = holder(all, bay, part.u, part.v);
+      const g2 = holder(things, bay, part.u, part.v);
       if (part.name === 'console') screen = desk(g2, part, mats, screenTex, mats.readout);
       else if (part.name === 'bench-left') bench(g2, part, mats, mats.benchA, mats.readout2, -1);
       else if (part.name === 'bench-right') bench(g2, part, mats, mats.benchB, mats.readout, 1);
@@ -839,7 +844,8 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     box(wallSign, wide + 0.1, tall + 0.1, 0.05, base.dark, 0, WALL_NAME.foot + tall / 2, 0.03, false);
     // Where the droids work, and the walk's line past the door.
     for (const work of BAY_WORK) station(all, bay, work, mats);
-    return { bay, name, accent, screen, screenCanvas, screenTex };
+    merge(things);
+    return { bay, name, accent, screen, screenCanvas, screenTex, things, door: doors[doors.length - 1] };
   });
 
   // Along the walk between the bays: the line down the middle, the edge kept clear of the glass,
@@ -968,6 +974,7 @@ export function tickBays(dt, { owner, eye = null, crew = [], renderer = null, sc
   }
   if (state && state !== drawnFor) drawBays(state);
   if (!gallery) return;
+  seeBays(eye ? eye.getWorldPosition(seat) : owner);
   // The light: over the owner's place along the gallery, kept out of the lane, while the owner
   // is in the gallery or just outside its glass.
   const r = Math.hypot(owner.x, owner.z - CZ);
@@ -980,6 +987,36 @@ export function tickBays(dt, { owner, eye = null, crew = [], renderer = null, sc
     lamp.intensity = r > gallery.r0 - 6 && r < gallery.r1 + 1 && owner.y < 5 ? 7 : 0;
   }
   if (renderer && scene && eye) tickMirror(renderer, scene, eye, seconds, moving);
+}
+
+// Which bays' things are drawn. From inside the gallery a bay can be seen while a straight line
+// from the eye reaches it without crossing the glass (the glass is clear from inside, a mirror from
+// the plaza, so no line goes out through it and back in): the gallery's curve hides the rest. From
+// outside a bay is seen only through an open doorway, so a bay is drawn when some doorway opening
+// onto it is open or opening, or the eye is near enough that it may open. Counted generously (the
+// glass taken at the plaza's edge, the bay's things at the back wall, SEE.margin more round the
+// curve), so a thing is always there before it can come into view.
+const SEE = { margin: 0.06, door: 10, half: 7.2 };  // radians more round the curve; metres from a doorway at which its bays are drawn; metres either side of a bay's middle its things reach
+const seat = new THREE.Vector3();
+function seeBays(eye) {
+  if (!gallery || !built.length) return;
+  const { r0, r1 } = gallery;
+  const reach = (r) => Math.acos(Math.min(1, r0 / Math.max(r0, r))) + Math.acos(r0 / r1) + SEE.margin;
+  const from = [];                                  // [bearing, how far round the curve can be seen from there]
+  const r = Math.hypot(eye.x, eye.z - CZ);
+  if (r > r0 && r < r1 + 0.5 && eye.y < BAY.h) from.push([Math.atan2(eye.x, eye.z - CZ), reach(r)]);
+  for (const door of doors) {
+    if (door.open > 0 || Math.hypot(eye.x - door.at[0], eye.z - door.at[1]) < SEE.door) from.push([Math.atan2(door.at[0], door.at[1] - CZ), reach(r0 + 0.3)]);
+  }
+  for (const item of built) {
+    const half = SEE.half / r0;
+    item.things.visible = from.some(([a, far]) => Math.max(0, Math.abs(turnOf(a, item.bay.phi)) - half) < far);
+  }
+}
+
+// Each bay and whether its things are drawn, for checks from outside.
+export function bayShown() {
+  return built.map((item) => ({ machine: item.bay.machine, phi: item.bay.phi, shown: item.things.visible }));
 }
 
 // Every door and how far open it is, for checks from outside.
