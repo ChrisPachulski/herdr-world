@@ -38,7 +38,8 @@ const inside = rooms([
 function build(g, m) {
   const pivot = hinge(g, 0, 0, PIVOT_Z);
   const body = hinge(pivot, 0, 0, -PIVOT_Z);
-  return { pivot, body, ...hull.build(body, m), ...gear.build(body), ...boarding.buildHull(body), ...flight.build(body, g) };
+  const { made, ...outside } = hull.build(body, m);    // the hull as Blender models it, and what is drawn on it
+  return { pivot, body, ...outside, ...gear.build(body, made), ...boarding.buildHull(body, made), ...flight.build(body, g) };
 }
 
 export default {
