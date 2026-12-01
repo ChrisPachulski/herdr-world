@@ -13,9 +13,11 @@
 //
 // The ship stays in its berth's group throughout, as sorties.js keeps it, and is moved in the
 // berth's own coordinates.
-import { THREE, std, basic, box, cyl, ball, glow } from '../storyboard/rig.js';
+import { THREE, basic, cyl, glow } from '../storyboard/rig.js';
 import { NEAR, CZ, KEEP, STREET, EYE } from './bowl.js';
 import { protocol } from './droids/model.js';
+import { piece, paint } from './blender/models.js';
+import { hallPaints } from './blender/hall/paints.js';
 
 const PACE = { lane: 11, round: 9, out: 6, lift: 3.2, down: 2.6 };  // metres a second on each kind of leg, up or down for lift and down
 const SETTLE = 0.6;                                 // seconds a ship takes to settle onto its berth, or to lift off it
@@ -31,19 +33,19 @@ const spin = (from, to) => {
   return d;
 };
 
-// A lifter: a squat drum with a hazard band, a repulsor disc under it and a clamp arm
-// reaching for the hull. Built facing +x; the one on the left is turned round.
-function lifter() {
+// A lifter: hall.glb's 'lifter' (world/blender/hall/lifter.py), a hover drone on a ring-shaped
+// repulsor housing with a clamp arm reaching for the hull along -x, painted with the hall's
+// paints, and the page's own wash of light under its lit repulsor face. Its meshes share the
+// model's geometry and paints, so release() leaves them be. The one on the left is turned round.
+export function lifter(shine = null) {
   const g = new THREE.Group();
-  const dark = std('#2C3139', { rough: 0.5, metal: 0.3 });
-  cyl(g, 0.75, 0.85, 0.7, dark, 0, 0, 0, 16);
-  cyl(g, 0.87, 0.87, 0.18, std('#C9A21B', { rough: 0.6 }), 0, 0.05, 0, 16, false);
-  ball(g, 0.42, std('#3A4049', { rough: 0.4, metal: 0.4 }), 0, 0.42, 0, 12, 8);
-  box(g, 0.3, 0.12, 0.5, basic('#7CCBFF', { fog: false }), 0.18, 0.55, 0, false);
-  cyl(g, 0.62, 0.62, 0.05, basic('#7CCBFF', { additive: true, opacity: 0.9, fog: false }), 0, -0.38, 0, 16, false);
-  box(g, 1.1, 0.22, 0.3, dark, -0.9, 0.05, 0, false);
-  box(g, 0.18, 0.7, 0.7, std('#C9A21B', { rough: 0.6 }), -1.45, 0.05, 0, false);
-  ball(g, 0.12, basic('#FF5A36', { fog: false }), 0, 0.88, 0, 8, 6, false);
+  const model = paint(piece('hall', 'lifter'), hallPaints(shine));
+  model.traverse((child) => {
+    if (!child.isMesh) return;
+    child.userData.kept = true;
+    child.castShadow = true;
+  });
+  g.add(model);
   const wash = glow(g, '#7CCBFF', 3.2, 0, -0.6, 0, 0.7);
   return { group: g, wash };
 }
@@ -138,7 +140,7 @@ export function createTow(scene, door) {
       leg: -1, t: 0, settle: inward ? 0 : 1, door: false,
       marshal: marshal(),
       lifters: [-1, 1].map((sx) => {
-        const item = lifter();
+        const item = lifter(door.shine);
         item.group.position.set(sx * (size.half + 1.5), Math.min(3.2, size.tall * 0.42), (size.fore - size.aft) / 2);
         if (sx < 0) item.group.rotation.y = Math.PI;
         craft.add(item.group);

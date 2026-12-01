@@ -5,7 +5,7 @@
 // machines' wedges move with the fleet, so they are built by dress() whenever fleet.js lays the
 // fleet out again. Nothing in this file depends on live data. fleet.js stands the ships;
 // wall.js draws the fleet wall; tow.js opens the doors and brings ships out through them.
-import { THREE, std, basic, box, cyl, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
+import { THREE, std, basic, box, sign, glow, sun, text, fitFont, canvasTex } from '../storyboard/rig.js';
 import { mirrored } from './droids/model.js';
 import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
@@ -13,6 +13,8 @@ import { buildStation } from './station.js';
 import { buildChart } from './chart.js';
 import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, rectOf } from './bowl.js';
 import { buildBays, GLASS_TOP } from './bays.js';
+import { piece, paint } from './blender/models.js';
+import { hallPaints } from './blender/hall/paints.js';
 
 const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 20 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
 
@@ -485,30 +487,37 @@ function buildSkin(wall) {
   return g;
 }
 
-// The stores' own block out beyond the glass: the door's face, as wide as the doorway and its
-// jambs and as high as the fleet wall once stood over it, and the
-// block's sides and roof round the stores room.
+// The stores' own block out beyond the glass: its face (hall.glb's 'stores', world/blender/hall/
+// stores.py: the portal round the doorway with its hazard bands, lamps and beacons, the
+// buttresses at its corners and the field the system chart hangs on), as wide as the doorway and
+// its jambs and as high as the fleet wall once stood over it; the block's sides and roof round
+// the stores room; and a pocket beside each side for a leaf to slide into.
 function buildStoresBlock(parent) {
   const face = WALL.y + WALL.h / 2 + 5;
   const wide = DOOR.w + 16;
   const back = DOOR.deep + 3;
   const shell = std('#1E242D', { rough: 0.65, metal: 0.45 });
-  box(parent, wide, face - DOOR.h - 1.2, 1.6, shell, 0, (face + DOOR.h + 1.2) / 2, NEAR + 0.4, false);
+  const front = paint(piece('hall', 'stores'), hallPaints(SHINE));
+  front.position.set(0, 0, NEAR);
+  front.traverse((child) => {
+    child.receiveShadow = child.isMesh;
+  });
+  parent.add(front);
+  const pocket = DOOR.w / 2 + 0.4 + DOOR.w / 2 + 0.6 - wide / 2;   // how far an open leaf reaches past the block's side
   for (const side of [-1, 1]) {
-    box(parent, (wide - DOOR.w) / 2 - 2.5, face, 1.6, shell, side * (DOOR.w / 2 + 2.5 + ((wide - DOOR.w) / 2 - 2.5) / 2), face / 2, NEAR + 0.4, false);
+    box(parent, pocket, DOOR.h + 1.6, 2.2, shell, side * (wide / 2 + pocket / 2), (DOOR.h + 1.6) / 2, NEAR + 0.45, false);
     box(parent, 1.2, face, back, shell, side * (wide / 2 - 0.6), face / 2, NEAR + back / 2, false);
     for (let y = 6; y < face - 2; y += 6) box(parent, 0.18, 0.18, back - 2, basic('#7FA6CF', { fog: false }), side * (wide / 2 + 0.05), y, NEAR + back / 2, false);
   }
   box(parent, wide, 1.2, back, shell, 0, face, NEAR + back / 2, false);
   box(parent, wide, face, 1.2, shell, 0, face / 2, NEAR + back, false);
-  box(parent, wide + 0.4, 0.3, 0.3, basic('#BFE0FF', { fog: false }), 0, face + 0.75, NEAR - 0.45, false);
 }
 
 // The stores lane: from the plaza's rim to the doorway, edged in hazard stripes, its name on the
 // floor, and a row of floor lights down its middle.
 function buildLane(scene, streaks) {
   const from = CZ + PLAZA - 3;
-  const to = NEAR - 1;
+  const to = NEAR - 2.3;                            // the doorway's steel threshold (stores.py) starts 2.2 m out
   const length = to - from;
   const map = stripes(Math.round(length / 2.4));
   const edge = new THREE.MeshStandardMaterial({ map, roughness: 0.7, color: '#9A9A9A' });
@@ -955,53 +964,34 @@ function buildTerrace(plan, wedges) {
   return g;
 }
 
-// The doors to the ship stores, and the stores behind them: two leaves that slide apart
-// into the wall, framed in hazard stripes, with lamps over them that flash while they move.
-// `drive(open)` takes 0 (shut) to 1 (open). Ships no space holds wait in the stores.
+// The doors to the ship stores, and the stores behind them: two leaves (hall.glb's 'door_left'
+// and 'door_right', modelled where they stand shut) that slide apart into the pockets beside the
+// stores' face, the sign on the portal's lintel, and the glows of its two amber beacons, which
+// flash while the leaves move. `drive(open)` takes 0 (shut) to 1 (open). Ships no space holds
+// wait in the stores. `shine` is the deck's reflection map, for the lifters (tow.js).
 function buildDoor(scene) {
-  const z = NEAR + 0.5;
   const { w, h, deep } = DOOR;
-  const framed = (length, upright) => {
-    const map = stripes(Math.max(1, Math.round(length / 3)));
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(upright ? 0.9 : length, upright ? length : 0.9, 0.3), new THREE.MeshStandardMaterial({ map, roughness: 0.7 }));
-    if (upright) mesh.material.map.rotation = Math.PI / 2;
-    return mesh;
-  };
-  for (const sx of [-1, 1]) {
-    const post = framed(h, true);
-    post.position.set(sx * (w / 2 + 0.45), h / 2, z - 0.65);
-    scene.add(post);
-    // The wall either side of the doorway is round; a flat jamb meets it.
-    box(scene, 1.8, h + 1.4, 2.2, std('#2A323D', { rough: 0.6, metal: 0.5 }), sx * (w / 2 + 1.6), (h + 1.4) / 2, z - 0.9, false);
-  }
-  const lintel = framed(w + 1.8, false);
-  lintel.position.set(0, h + 0.45, z - 0.65);
-  scene.add(lintel);
+  const LINTEL = NEAR - 2.25;                       // just proud of the lintel's front (stores.py)
   sign(scene, 15, 2, (g, cw, ch) => {
     g.fillStyle = T.signBg;
     g.fillRect(0, 0, cw, ch);
     g.fillStyle = HAZARD;
     g.fillRect(0, ch - ch * 0.08, cw, ch * 0.08);
     text(g, 'SHIP STORES', cw / 2, ch * 0.72, { font: fitFont(g, 'SHIP STORES', cw * 0.86, Math.round(ch * 0.62), FACE, 700, 10), color: '#EAF2FF', align: 'center', track: '10px' });
-  }, { x: 0, y: h + 2.4, z: z - 1.0, rx: 0, ry: Math.PI, ppm: 40, fog: false });
+  }, { x: 0, y: h + 2.4, z: LINTEL, rx: 0, ry: Math.PI, ppm: 40, fog: false });
 
-  // The leaves: plate steel with ribs, and a band of stripes along the edges that meet.
+  // The leaves, each at the stores' frame; only the slide is the page's.
+  const paints = hallPaints(SHINE);
   const leaves = [-1, 1].map((sx) => {
-    const leaf = new THREE.Group();
-    box(leaf, w / 2 + 0.6, h, 0.7, std('#3A4049', { rough: 0.55, metal: 0.25 }), 0, h / 2, 0);
-    for (let y = 2.5; y < h; y += 3.2) box(leaf, w / 2 + 0.4, 0.35, 0.9, std('#2A2F37'), 0, y, 0, false);
-    const edge = framed(h, true);
-    edge.position.set(-sx * (w / 4 + 0.05), h / 2, -0.45);
-    leaf.add(edge);
-    leaf.userData.shut = sx * (w / 4 + 0.3) - sx * 0.3;
-    leaf.position.set(leaf.userData.shut, 0, z);
+    const leaf = paint(piece('hall', sx < 0 ? 'door_left' : 'door_right'), paints);
+    leaf.position.set(0, 0, NEAR);
+    leaf.traverse((child) => {
+      child.castShadow = child.isMesh;
+    });
     scene.add(leaf);
     return { leaf, sx };
   });
-  const lamps = [-1, 1].map((sx) => {
-    cyl(scene, 0.35, 0.35, 0.5, std(T.dark), sx * (w / 2 + 2.2), h + 1.2, z - 0.5, 10, false);
-    return glow(scene, '#FFB627', 5, sx * (w / 2 + 2.2), h + 1.2, z - 0.9, 0);
-  });
+  const lamps = [-1, 1].map((sx) => glow(scene, '#FFB627', 5, sx * 15.2, h + 1.6, NEAR - 3.1, 0));   // in front of the beacons' lenses
 
   // The stores: a dim room as wide as the doorway, where the spare ships wait.
   const room = new THREE.Group();
@@ -1026,6 +1016,7 @@ function buildDoor(scene) {
 
   let open = 0;
   return {
+    shine: SHINE,
     get open() {
       return open;
     },
@@ -1034,7 +1025,7 @@ function buildDoor(scene) {
       const before = open;
       open = Math.min(1, Math.max(0, open + Math.sign(target - open) * Math.min(Math.abs(target - open), dt / 2.2)));
       const k = open * open * (3 - 2 * open);
-      for (const { leaf, sx } of leaves) leaf.position.x = leaf.userData.shut + sx * k * (w / 2 + 0.4);
+      for (const { leaf, sx } of leaves) leaf.position.x = sx * k * (w / 2 + 0.4);
       const moving = open !== before;
       for (const lamp of lamps) lamp.material.opacity = moving || (open > 0 && open < 1) ? 0.5 + 0.5 * Math.sin(seconds * 9) : open > 0 ? 0.25 : 0;
       return moving;

@@ -26,7 +26,7 @@ import math
 import kit
 
 NODE = 'lifter'
-SEG = 26                                                    # round the drum
+SEG = 32                                                    # round the drum
 ARM_A = 270.0                                               # the arm's bearing, degrees round +y from +z: toward -x
 
 PAD_X = -1.54                                               # the clamp shoe's face
@@ -68,6 +68,13 @@ def housing(stand):
     stand.add(NODE, 'frame', kit.lathe([(0, -0.345), (0.60, -0.345), (0.64, -0.392), (0.80, -0.392),
                                         (0.85, -0.355), (0.862, -0.15), (0.835, -0.115), (0, -0.115)], SEG), 30)
     stand.add(NODE, 'repulsor', kit.lathe([(0, -0.38), (0.605, -0.38), (0.62, -0.365), (0.62, -0.33), (0, -0.33)], SEG))
+    for i in range(16):                                     # panel breaks round the housing's wall, and four access plates
+        a = 11.25 + 22.5 * i
+        if abs((a - ARM_A + 180.0) % 360.0 - 180.0) < 20:
+            continue
+        stand.add(NODE, 'dark', radial(kit.box(0.014, 0.17, 0.03, at=(0.86, -0.25, 0), bevel=0.0), a))
+        if i % 4 == 2:
+            stand.add(NODE, 'steel', radial(kit.box(0.012, 0.11, 0.2, at=(0.866, -0.25, 0), bevel=0.004), a + 11.25))
     for i in range(6):                                      # vanes across the face
         stand.add(NODE, 'frame', radial(slab([(0.15, -0.37), (0.15, -0.395), (0.18, -0.41), (0.60, -0.41), (0.60, -0.37)], 0.018, 'xy'), 30.0 + 60.0 * i))
     stand.add(NODE, 'steel', kit.cylinder(0.15, 0.05, at=(0, -0.385, 0), segments=12, bevel=0.01, r2=0.17))
