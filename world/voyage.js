@@ -861,7 +861,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const credits = drive.sessions.slice(0, 3).map((entry) => entry.name);
     const title = outbound ? dest.label : state?.machines.find((entry) => entry.id === ship.machine)?.name ?? ship.name;
     const flight = flightOf();
-    const options = { craft: null, credits, title, outbound };
+    const options = { craft: null, credits, title, outbound, system: dest ? systemOf(dest.seed, dest.custom) : null };
     if (!flight.chase) effect = flight.create(options);
     jumped = 0;
     if (outbound) {
