@@ -304,14 +304,45 @@ float height(vec3 p, float rough, float pits) {
 
 // ---- worlds ----
 
-// A gas world's clouds drawn on the sphere: belts and zones by latitude, broad and narrow,
-// bent by turbulence long along them and short across, streaked, with one great storm and
-// darker poles. `deep`, `mid` and `pale` are its colours; `storm` the storm's; `tilt` where on
-// it the storm sits; `turb` how wild the belts are; `air` its rim glow.
+// The cloud tops' structure, baked in Blender by world/blender/worlds/gas.py: R the belts and
+// zones, torn at their edges; G fine detail drawn out along the flow; B storms and vortices.
+// One picture serves every gas world; these two uniforms are shared by all their materials, so
+// the picture reaches every one when it loads. Until then, and under node's tests where there
+// is nothing to decode it, `mapped` is 0 and the clouds are drawn as before from noise alone.
+const GAS_MAP = {
+  gasMap: { value: null },
+  mapped: { value: 0 },
+};
+function gasMap() {
+  if (GAS_MAP.gasMap.value) return GAS_MAP;
+  const blank = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1);
+  blank.needsUpdate = true;
+  GAS_MAP.gasMap.value = blank;
+  if (typeof document === 'undefined') return GAS_MAP;
+  new THREE.TextureLoader().load(new URL('./blender/gas.webp', import.meta.url).href, (texture) => {
+    texture.colorSpace = THREE.NoColorSpace;  // structure, not colour
+    texture.wrapS = THREE.RepeatWrapping;     // a world's face is turned round in longitude
+    texture.anisotropy = 8;
+    GAS_MAP.gasMap.value = texture;
+    GAS_MAP.mapped.value = 1;
+  });
+  return GAS_MAP;
+}
+
+// A gas world's clouds drawn on the sphere: belts and zones torn into festoons, filaments, a
+// great storm with its wake and chains of ovals, all read from the baked structure and coloured
+// with this world's own `deep`, `mid` and `pale` and `storm`; darker poles; noise finer still
+// for a ship close over it. `seed` gives each world its own face of the one picture: turned in
+// longitude, flipped north for south, its latitudes stretched. `turb` how wild the belts are;
+// `air` its rim glow.
 export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed = 0, moons = 2 }) {
+  const frac = (x) => x - Math.floor(x);
+  const face = seed === 0 ? [0, 0, 1] : [frac(seed * 0.618), frac(seed * 0.37) > 0.5 ? 1 : 0, 0.8 + 0.45 * frac(seed * 0.73)];
   return new THREE.ShaderMaterial({
     uniforms: {
       ...light,
+      ...gasMap(),
+      face: { value: new THREE.Vector3(...face) },
       deep: { value: new THREE.Color(deep) },
       mid: { value: new THREE.Color(mid) },
       pale: { value: new THREE.Color(pale) },
@@ -320,10 +351,13 @@ export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed
       turb: { value: turb },
       seed: { value: seed },
     },
-    vertexShader: BODY_VERTEX,
+    vertexShader: `
+varying vec2 vUv;
+${BODY_VERTEX.replace('void main() {', 'void main() {\n  vUv = uv;')}`,
     fragmentShader: `
 uniform vec3 deep; uniform vec3 mid; uniform vec3 pale; uniform vec3 stormColor; uniform vec3 air; uniform float turb; uniform float seed;
-varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+uniform sampler2D gasMap; uniform float mapped; uniform vec3 face;
+varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
 ${NOISE}
 ${SHADE(moons)}
 ${DAYLIGHT}
@@ -336,13 +370,20 @@ void main() {
   float fine = 0.5 + 0.5 * sin(f * 47.0 + 1.7 * sin(f * 11.0) + seed * 2.0);
   float belts = 0.65 * broad + 0.35 * fine;
   float hue = 0.5 + 0.5 * sin(f * 7.0 + 1.3 + seed);
-  vec3 cloud = mix(mix(deep, mid, hue), pale, smoothstep(0.25, 1.0, belts));
-  cloud *= 0.9 + 0.2 * fbm(s * vec3(4.0, 30.0, 4.0) + 7.0);
+  // This world's face of the baked structure (x turns it, y flips it, z stretches its latitudes).
+  vec2 uv = vec2(vUv.x + face.x, clamp(0.5 + (vUv.y - 0.5) * face.z, 0.0, 1.0));
+  if (face.y > 0.5) uv.y = 1.0 - uv.y;
+  vec3 baked = texture2D(gasMap, uv).rgb;
+  belts = mix(belts, baked.r, mapped);
+  hue = mix(hue, clamp(hue + 0.6 * (baked.g - 0.5), 0.0, 1.0), mapped);
+  vec3 cloud = mix(mix(deep, mid, hue), pale, smoothstep(mix(0.25, 0.1, mapped), 1.0, belts));
+  cloud *= mix(0.9 + 0.2 * fbm(s * vec3(4.0, 30.0, 4.0) + 7.0), 0.72 + 0.5 * baked.g, mapped);
   cloud *= 0.94 + 0.12 * fbm(s * vec3(16.0, 120.0, 16.0));                       // finer still, for a ship close over it
   vec3 at = normalize(vec3(0.8, -0.34, 0.5));
   vec3 q = o - at * dot(o, at);
   float eddy = fbm(o * 30.0 + seed) * 0.4;
   float storm = exp(-(pow(q.y / 0.05, 2.0) + pow(length(q - vec3(0.0, q.y, 0.0)) / 0.12, 2.0)) * (1.0 - eddy)) * step(0.0, dot(o, at));
+  storm = mix(storm, baked.b * clamp(0.45 + 0.7 * baked.g, 0.0, 1.0), mapped);   // the fine threads run through the storms too
   cloud = mix(cloud, stormColor, storm * 0.8);
   cloud = mix(cloud, deep * 0.6, smoothstep(0.78, 0.97, abs(lat)));
   vec3 n = normalize(vNormal);
