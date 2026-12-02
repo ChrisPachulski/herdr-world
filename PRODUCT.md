@@ -46,7 +46,9 @@ typed in the world goes to that pane or is refused with the reason.
 - A machine that is often unreachable is shown dark, not hidden.
 - Each machine that runs a bridge has its own copy of the code and its own `fleet.json`
   (not in git; `fleet.example.json` is the template). Setting one up is in the
-  [README](README.md).
+  [README](README.md). A bridge running on the example fleet puts this machine at the hub
+  under its own host name and leaves the other four as examples; a machine without Herdr
+  starts the bridge anyway, says so, and is shown as having no Herdr.
 
 ## Capabilities and Constraints
 
@@ -201,7 +203,7 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   and renamed only when its topic has changed. A name the owner gave is never touched.
   Claude Haiku names them, run on the bridge's own machine with no tools, hooks or plugins,
   at most 40 times an hour; `"names": false` in fleet.json, or HERDR_WORLD_NAMES=off, turns
-  it off.
+  it off, and the bridge says at start-up which it is. The example fleet ships with it off.
 - New space (F at the podium, Shift N, or the New space button): a ship from the stores,
   shown turning over the podium, then the machine it will serve, a folder, a name and a
   launcher. The bridge makes the workspace, `cd`s to the folder and types the launcher;
@@ -234,7 +236,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 ### The bridge, berths and machines
 
-- The bridge serves the page on 127.0.0.1 only.
+- The bridge serves the page on 127.0.0.1 only, and gives it only to the account that runs the
+  bridge where the system lets the bridge tell (macOS and Linux); no other site may frame it.
 - One pool of 32 ships serves every machine, one space to a ship. A bay has eight berths
   (four at the hub); a ship keeps its berth, and one new to a bay takes the lowest free
   berth that fits by `world/ships/sizes.json`. Guest ships go first: a space on a default ship
@@ -276,9 +279,11 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The TARDIS is the owner's easter egg (2026-11-15): the tenth Doctor's, bigger on the
   inside: a police box at twice the size of the show's prop, opening on the console room,
   corridors, a wardrobe, a library, a pool and the zero room.
-- Private use. herdr-world is served on localhost only, from a private repository.
-  Likenesses and names of other people's ships are a private matter there; showing the
-  world, or pictures of it, to anyone else would need that looked at again first.
+- Shown publicly (the owner's call, 2026-12-02). The guest ships and the droids stay, under
+  their names, as fan-made likenesses in a public repository, and the README says so: the
+  names and designs belong to their owners, herdr-world is not affiliated with or endorsed
+  by any of them, and its licence (MIT) covers only its own code and original designs. The
+  page itself is still served on localhost only.
 - **The corner** (binding, 2026-11-22). Every screen's buttons sit together in one row at
   the top right, all one size, as icons, ordered by importance with the most important
   outermost: a screen's red power button is always outermost, Systems sits just inside

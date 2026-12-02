@@ -55,6 +55,8 @@
       "runs": "codex"
     }
   },
+  "names": false,
+  "namesNote": "Naming: each idle session's recent screen text, up to 200 lines, goes to Claude Haiku through the claude command on this machine, on your own account, at most 40 calls an hour, and the two or three words that come back become the tab, pane and space names in Herdr. Remove the 'names' line, or set it to true, to turn it on.",
   "launcherInfoNote": "What each launcher does: the page groups them by 'engine' (Claude, Codex, Gemini, or your own word), marks those whose 'checks' is 'none' as skipping the agent's own checks, and shows 'says' and 'runs' on hover. 'machines' can override 'checks' and 'says' by machine id where a command behaves differently there.",
   "machines": [
     {

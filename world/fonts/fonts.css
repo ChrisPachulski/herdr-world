@@ -1,5 +1,6 @@
-/* The ship skins' faces, latin subset, from Google Fonts (SIL Open Font License), kept here so the
-   page needs nothing from outside the machine. world.css loads this file. */
+/* The ship skins' faces, latin subset, from Google Fonts, kept here so the page needs nothing from
+   outside the machine. Each family is under the SIL Open Font License 1.1; its copyright notice and
+   the licence text are in licenses/OFL-<family>.txt. world.css loads this file. */
 @font-face {
   font-family: 'Barlow';
   font-style: normal;

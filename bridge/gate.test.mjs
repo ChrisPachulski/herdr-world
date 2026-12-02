@@ -1,0 +1,222 @@
+// Checks on what keeps the bridge to the account that runs it: no page of it in another site's
+// frame, the page and its token only for this account, and its files readable by it alone.
+//
+//   node --test bridge/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import net from 'node:net';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { NO_FRAMES, REFUSED, gate, server, sameAccount, lsofOwns, procOwner, procAddress, lockDown, keepFile, keepPaste, pasteCommand, claimCommand, PRIVATE_DIR, PRIVATE_FILE } from './server.mjs';
+
+const modeOf = (item) => statSync(item).mode & 0o777;
+const scratch = () => mkdtempSync(path.join(tmpdir(), 'herdr-world-gate-'));
+
+// ---- frames ----
+
+// One request to the bridge's server on `port`, with the Host the bridge allows unless told otherwise.
+function ask(port, pathname, host = `127.0.0.1:${process.env.PORT || 4180}`) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, headers: { host, connection: 'close' } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (body += chunk));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('every answer the bridge gives forbids framing, and the page with its token goes to this account', async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const answers = {
+      page: await ask(port, '/'),
+      file: await ask(port, '/world/index.html'),
+      missing: await ask(port, '/world/no-such-file.js'),
+      outside: await ask(port, '/nowhere'),
+      api: await ask(port, '/api/state'),
+      events: await ask(port, '/events?t=wrong'),
+      host: await ask(port, '/', 'evil.example:80'),
+    };
+    assert.equal(answers.page.status, 200);
+    assert.match(answers.page.body, /herdr-world-token" content="[0-9a-f]{48}"/);
+    assert.deepEqual(Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, answer.status])), { page: 200, file: 200, missing: 404, outside: 404, api: 403, events: 403, host: 403 });
+    for (const [name, answer] of Object.entries(answers)) {
+      assert.equal(answer.headers['x-frame-options'], 'DENY', name);
+      assert.equal(answer.headers['content-security-policy'], "frame-ancestors 'none'", name);
+    }
+    assert.deepEqual(NO_FRAMES, { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('another account asking for the page is refused, without the token', async () => {
+  const real = gate.sameAccount;
+  gate.sameAccount = async () => false;
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 403);
+    assert.equal(page.body, REFUSED);
+    assert.doesNotMatch(page.body, /[0-9a-f]{48}/);
+    assert.equal(page.headers['x-frame-options'], 'DENY');
+    const file = await ask(port, '/world/index.html');
+    assert.equal(file.status, 200, 'the code itself stays open');
+  } finally {
+    gate.sameAccount = real;
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// ---- whose connection ----
+
+// lsof -nP -a -iTCP@127.0.0.1:4180 -sTCP:ESTABLISHED -Fpun, as it answers on macOS: the client
+// (process 2180) and the bridge's end of the same connection (process 6552), both of account 501.
+const LSOF = ['p2180', 'u501', 'f32', 'n127.0.0.1:62332->127.0.0.1:4180', 'p6552', 'u501', 'f18', 'n127.0.0.1:4180->127.0.0.1:62332', ''].join('\n');
+
+test('lsof letting in the client lists its connection to the bridge under this account', () => {
+  assert.equal(lsofOwns(LSOF, '127.0.0.1:62332', '127.0.0.1:4180', 501), true);
+});
+
+test('lsof listing another port, another account or only the bridge end refuses the client', () => {
+  assert.equal(lsofOwns(LSOF, '127.0.0.1:62333', '127.0.0.1:4180', 501), false, 'another port');
+  assert.equal(lsofOwns(LSOF, '127.0.0.1:62332', '127.0.0.1:4181', 501), false, 'another bridge');
+  assert.equal(lsofOwns(LSOF, '127.0.0.1:62332', '127.0.0.1:4180', 502), false, 'another account');
+  // lsof run by the owner does not list a second account's process, only the bridge's own end,
+  // which reads the other way round.
+  const bridgeEndOnly = ['p6552', 'u501', 'f18', 'n127.0.0.1:4180->127.0.0.1:62332', ''].join('\n');
+  assert.equal(lsofOwns(bridgeEndOnly, '127.0.0.1:62332', '127.0.0.1:4180', 501), false, 'reversed');
+  // The uid of one process is not carried over to the next.
+  const unowned = ['p6552', 'u501', 'f18', 'p7000', 'f3', 'n127.0.0.1:62332->127.0.0.1:4180', ''].join('\n');
+  assert.equal(lsofOwns(unowned, '127.0.0.1:62332', '127.0.0.1:4180', 501), false, 'no u line');
+  assert.equal(lsofOwns('', '127.0.0.1:62332', '127.0.0.1:4180', 501), false, 'nothing listed');
+});
+
+// /proc/net/tcp with the bridge listening on 43052 (A82C), a client of account 1001 on 62332
+// (F37C) and the bridge's end of that connection, which belongs to account 1000.
+const TCP = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:A82C 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 31337 1 0000000000000000 100 0 0 10 0
+   1: 0100007F:F37C 0100007F:A82C 01 00000000:00000000 00:00000000 00000000  1001        0 40001 1 0000000000000000 20 4 30 10 -1
+   2: 0100007F:A82C 0100007F:F37C 01 00000000:00000000 00:00000000 00000000  1000        0 40002 1 0000000000000000 20 4 30 10 -1
+`;
+const TCP6 = `  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0000000000000000FFFF00000100007F:F37C 0000000000000000FFFF00000100007F:A82C 01 00000000:00000000 00:00000000 00000000  1002        0 50001 1 0000000000000000 20 4 30 10 -1
+   1: 00000000000000000000000001000000:C350 00000000000000000000000001000000:A82C 01 00000000:00000000 00:00000000 00000000  1003        0 50002 1 0000000000000000 20 4 30 10 -1
+`;
+
+test('addresses are written as /proc writes them', () => {
+  assert.equal(procAddress('127.0.0.1', 4180, 8), '0100007F:1054');
+  assert.equal(procAddress('::ffff:127.0.0.1', 4180, 8), '0100007F:1054');
+  assert.equal(procAddress('127.0.0.1', 4180, 32), '0000000000000000FFFF00000100007F:1054');
+  assert.equal(procAddress('::1', 80, 32), '00000000000000000000000001000000:0050');
+  assert.equal(procAddress('::1', 80, 8), null);
+});
+
+test('/proc/net/tcp gives the account of the client end of the connection, never the bridge end', () => {
+  const bridge = { address: '127.0.0.1', port: 43052 };
+  assert.equal(procOwner(TCP, { address: '127.0.0.1', port: 62332 }, bridge), 1001);
+  assert.equal(procOwner(TCP, { address: '127.0.0.1', port: 62333 }, bridge), null, 'no such connection');
+  assert.equal(procOwner(TCP, { address: '127.0.0.1', port: 62332 }, { address: '127.0.0.1', port: 43053 }), null, 'another bridge');
+  assert.equal(procOwner(TCP6, { address: '127.0.0.1', port: 62332 }, bridge), 1002);
+  assert.equal(procOwner(TCP6, { address: '::1', port: 50000 }, { address: '::1', port: 43052 }), 1003);
+});
+
+test('a connection from this account is let in, and one nobody holds is refused', { skip: !['darwin', 'linux'].includes(process.platform) }, async () => {
+  const listener = net.createServer();
+  await new Promise((resolve) => listener.listen(0, '127.0.0.1', resolve));
+  const accepted = new Promise((resolve) => listener.once('connection', resolve));
+  const client = net.connect(listener.address().port, '127.0.0.1');
+  const socket = await accepted;
+  try {
+    assert.equal(await sameAccount(socket), true);
+    const nobody = { remoteAddress: '127.0.0.1', remotePort: socket.remotePort === 1 ? 2 : 1, localAddress: '127.0.0.1', localPort: listener.address().port };
+    assert.equal(await sameAccount(nobody), false);
+  } finally {
+    client.destroy();
+    socket.destroy();
+    await new Promise((resolve) => listener.close(resolve));
+  }
+});
+
+test('a system with no way to tell its accounts apart is not asked', async () => {
+  assert.equal(await sameAccount({ remoteAddress: '127.0.0.1', remotePort: 1, localAddress: '127.0.0.1', localPort: 2 }, 'win32'), null);
+});
+
+// ---- files ----
+
+test('start-up shuts the keep folder, its claims and the pasted images, and the bridge files in them', () => {
+  const dir = scratch();
+  try {
+    const keep = path.join(dir, 'keep');
+    const pastes = path.join(dir, 'pastes');
+    const paste = 'paste-20261202-120000-abcdef.png';
+    for (const folder of [keep, path.join(keep, 'claims'), pastes]) {
+      mkdirSync(folder, { recursive: true });
+      chmodSync(folder, 0o755);
+    }
+    const files = [path.join(keep, 'berths.json'), path.join(keep, 'launchers.json'), path.join(keep, 'names.json'), path.join(keep, 'seen.json'), path.join(keep, 'planets.json'), path.join(keep, 'claims', 'w1.json'), path.join(pastes, paste)];
+    const other = path.join(keep, 'notes.txt');
+    for (const file of [...files, other]) {
+      writeFileSync(file, '{}');
+      chmodSync(file, 0o644);
+    }
+    lockDown(keep, pastes);
+    for (const folder of [keep, path.join(keep, 'claims'), pastes]) assert.equal(modeOf(folder), PRIVATE_DIR, folder);
+    for (const file of files) assert.equal(modeOf(file), PRIVATE_FILE, file);
+    assert.equal(modeOf(other), 0o644, 'a file the bridge did not write is left alone');
+    lockDown(path.join(dir, 'absent'), path.join(dir, 'absent-too'));
+    assert.equal(existsSync(path.join(dir, 'absent')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the bridge writes its files 0600, also over one another account could read before', () => {
+  const dir = scratch();
+  try {
+    const file = path.join(dir, 'berths.json');
+    keepFile(file, '{}\n');
+    assert.equal(modeOf(file), PRIVATE_FILE);
+    chmodSync(file, 0o644);
+    keepFile(file, '{"a":1}\n');
+    assert.equal(modeOf(file), PRIVATE_FILE);
+    assert.equal(readFileSync(file, 'utf8'), '{"a":1}\n');
+    const pastes = path.join(dir, 'cache', 'pastes');
+    const kept = keepPaste(Buffer.from('x'), 'paste-20261202-120000-abcdef.png', pastes);
+    assert.equal(modeOf(pastes), PRIVATE_DIR);
+    assert.equal(modeOf(kept), PRIVATE_FILE);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a paste and a claim left on another machine are made 0600 in 0700 folders there', () => {
+  const home = scratch();
+  try {
+    const env = { ...process.env, HOME: home };
+    const name = 'paste-20261202-120000-abcdef.png';
+    const said = execFileSync('sh', ['-c', pasteCommand(name)], { env, input: Buffer.from('image') }).toString().trim();
+    assert.equal(said, path.join(home, '.cache', 'herdr-world', 'pastes', name));
+    assert.equal(readFileSync(said, 'utf8'), 'image');
+    assert.equal(modeOf(said), PRIVATE_FILE);
+    assert.equal(modeOf(path.dirname(said)), PRIVATE_DIR);
+    const body = JSON.stringify({ workspace: 'w1', ship: 'rocinante', slot: 2, at: 1 });
+    execFileSync('sh', ['-c', claimCommand('w1', body)], { env });
+    const claim = path.join(home, '.config', 'herdr-world', 'claims', 'w1.json');
+    assert.deepEqual(JSON.parse(readFileSync(claim, 'utf8')), JSON.parse(body));
+    assert.equal(modeOf(claim), PRIVATE_FILE);
+    assert.equal(modeOf(path.dirname(claim)), PRIVATE_DIR);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

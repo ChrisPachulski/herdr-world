@@ -27,15 +27,15 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 
 ## Quick start
 
-You need Node and Herdr on the machine. From the repository root:
+You need Node and [Herdr](https://herdr.dev) on the machine (tested with Node 26 and Herdr 0.9.5, on macOS). From the repository root:
 
 ```sh
 node bridge/server.mjs
 ```
 
-Then open http://127.0.0.1:4180. The bridge serves the page on localhost only.
+Then open http://127.0.0.1:4180. The bridge serves the page on localhost only, and says in the terminal if Herdr was not found.
 
-Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`. Copy `fleet.example.json` to `fleet.json` and put your own machines in it; until you do, the bridge uses the example. `fleet.json` stays out of git.
+The first run needs no setup: without a `fleet.json` the bridge uses `fleet.example.json` and stands this machine at the hub under its own host name, beside four made-up machines that stay dark. Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`: copy `fleet.example.json` to `fleet.json` and put your own machines in it. `fleet.json` stays out of git.
 
 The launchers are yours to change on the page: in the New space sheet, **Edit launchers** opens the list, where each one gets the engine it starts (Claude, Codex, Gemini or your own word, and the sheets group them by it), whether it skips the agent's own checks, and what it runs. A saved list is kept for that machine in `~/.config/herdr-world/launchers.json` and wins over `fleet.json`'s. A launcher is typed into the new tab's shell as it stands, so it has to be an alias or command that machine's shell knows.
 
@@ -51,6 +51,15 @@ Everything else is a way to get here. The session window reads the agent's termi
     <td width="50%"><img src="docs/media/session-working.webp" alt="A working session read as a conversation, with a reply box at the bottom"><br><sub>A working session: the request, the agent's words, the tools it ran, and a box to talk to it while it works.</sub></td>
   </tr>
 </table>
+
+## What it can reach, and who can reach it
+
+The bridge acts for you: it types the replies and keys you send into your agents' panes, and starts launchers in new shells, on every machine in your fleet. So it is closed to everyone else.
+
+- **This machine, this account.** The bridge listens on 127.0.0.1 only. On macOS and Linux it gives the page, and the token every request needs, only to a browser running as the account that runs the bridge; another account on the same machine is refused. On a system where it cannot tell accounts apart it says so at start-up. Anything already running as you can drive it, as it can drive Herdr itself.
+- **No other site.** Requests need that token, the bridge's own Origin and Host, and no page of it can be shown in another site's frame.
+- **What leaves the machine.** Session naming, when it is on, sends each idle session's recent screen text (up to 200 lines) to Claude Haiku through the `claude` command on that machine, on your own account, and writes the two or three words that come back into Herdr as tab, pane and space names. The example fleet ships with it off (`"names": false`); a `fleet.json` without that line has it on, and `HERDR_WORLD_NAMES=off` turns it off for one run. The bridge says which at start-up. Nothing else is sent anywhere but to your own machines, over Herdr's saved profiles and ssh.
+- **What it keeps** (listed under [Running it on each machine](#running-it-on-each-machine)) is readable by your account only.
 
 ## Flying
 
@@ -130,7 +139,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
 
-Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
 
 ## Tests
 
@@ -146,10 +155,18 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 - `world/ships/contract.md` says what a ship's file must give: hull, seat, boarding, cockpit, and the rooms of a ship walked or beamed into.
 - `node world/ships/sizes.mjs --write` rewrites `world/ships/sizes.json`, each ship's size as the tow measures it, which the bridge berths ships by. Without `--write` it checks the file is up to date.
 - `.claude/walks/` holds the walk and shot scripts kept from ship reworks. The runner they name, `run.mjs`, is not in the repository.
-- `.claude/workflows/` holds the ship workflows: `ship-treatment.js` and `ship-reference.js`.
+- `.claude/workflows/` holds the ship workflows: `ship-treatment.js`, `ship-reference.js`, `ship-blender.js`, `fleet-blender.js` and `fleet-verify.js`. Like the walks, they are kept as the record of how the ships were made and lean on tools that are not in the repository.
 - `python3 .claude/ship-timings.py <workflow record>` prints the minutes per stage of a finished ship-treatment run, from its saved workflow record or a task output file.
 
 ## Docs
 
 - [PRODUCT.md](PRODUCT.md): what the product is and does today.
 - [world/ships/contract.md](world/ships/contract.md): the ship contract.
+
+## Licence and credits
+
+herdr-world's own code and original designs are under the [MIT licence](LICENSE).
+
+- three.js, in `vendor/three/`, is under the MIT licence (`vendor/three/LICENSE`).
+- The fonts in `world/fonts/` are under the SIL Open Font License 1.1; each family's notice and licence text is in `world/fonts/licenses/`.
+- This is a fan-made project. The twenty guest ships and the crew's two droids are likenesses built by hand for it, in code and in Blender, after the films, series and games they come from. Their names and designs belong to their owners. herdr-world is not affiliated with, sponsored by or endorsed by any of them, and the MIT licence does not cover those names and designs.
