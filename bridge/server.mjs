@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { digest, topicOf, meterOf, plainOf } from '../world/screen.js';
@@ -58,6 +58,10 @@ const TOKEN = crypto.randomBytes(24).toString('hex');
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const ORIGINS = new Set([...HOSTS].map((host) => `http://${host}`));
 const STATIC = ['world', 'storyboard', 'vendor'];
+// Sent with every answer: no other site may show the bridge's pages in a frame. A framed copy of
+// the page holds the token, and one click on an answer button there would press a key in an
+// agent's permission prompt. Nothing of the bridge's own frames its pages.
+export const NO_FRAMES = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -532,6 +536,50 @@ export const PASTE_DAYS = 7;
 export const PASTE_NAME = /^paste-\d{8}-\d{6}-[0-9a-f]{6}\.(png|jpg|gif|webp)$/;
 const PASTES = ['.cache', 'herdr-world', 'pastes'];
 
+// ---- files only this account reads ----
+// The bridge's own files say which agents run where, what the owner named them and what was
+// pasted to them, so no other account on the machine may read them: their folders are 0700 and
+// the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
+export const PRIVATE_DIR = 0o700;
+export const PRIVATE_FILE = 0o600;
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json'];
+
+// At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
+// images, folders and the bridge's own files in them. Anything else found there is left alone.
+export function lockDown(keep, pastes) {
+  const shut = (item, mode) => {
+    try {
+      chmodSync(item, mode);
+    } catch {
+      // Not there, or not ours: nothing to shut.
+    }
+  };
+  const inside = (folder, test) => {
+    try {
+      return readdirSync(folder).filter(test).map((name) => path.join(folder, name));
+    } catch {
+      return [];
+    }
+  };
+  const claimFolder = path.join(keep, 'claims');
+  for (const folder of [keep, claimFolder, pastes]) if (existsSync(folder)) shut(folder, PRIVATE_DIR);
+  const files = [...KEPT.map((name) => path.join(keep, name)), ...inside(claimFolder, (name) => name.endsWith('.json')), ...inside(pastes, (name) => PASTE_NAME.test(name))];
+  for (const file of files) if (existsSync(file)) shut(file, PRIVATE_FILE);
+}
+
+// The command that leaves a pasted image, given on its standard input, on another machine and
+// says where. Only `name`, made by pasteName, goes into it. umask 077 makes the folders 0700
+// and the file 0600 there too. find's -mtime +6 matches files a full seven days old or more.
+export function pasteCommand(name) {
+  return `umask 077; d="$HOME/${PASTES.join('/')}"; mkdir -p "$d" && { find "$d" -type f -name 'paste-*' -mtime +${PASTE_DAYS - 1} -delete 2>/dev/null; cat > "$d/${name}"; } && printf '%s\\n' "$d/${name}"`;
+}
+
+// The command that files a claim with another machine's bridge. Only ids checked against ID and
+// the JSON made of them go into it; umask 077 keeps the claim to the account, as on this machine.
+export function claimCommand(file, body) {
+  return `umask 077; mkdir -p ~/.config/herdr-world/claims && printf '%s\n' '${body}' > ~/.config/herdr-world/claims/${file}.json`;
+}
+
 // What an image's first bytes say it is, whatever the browser called it, or null for anything else.
 export function sniff(bytes) {
   const at = (from, to) => bytes.subarray(from, to).toString('latin1');
@@ -553,7 +601,7 @@ export function pasteName(type, when = new Date(), salt = crypto.randomBytes(3).
 // Keep an image on this machine in `folder`, first clearing out pastes older than PASTE_DAYS.
 // Gives the file's full path.
 export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTES), now = Date.now()) {
-  mkdirSync(folder, { recursive: true });
+  mkdirSync(folder, { recursive: true, mode: PRIVATE_DIR });
   for (const entry of readdirSync(folder)) {
     if (!PASTE_NAME.test(entry)) continue;
     const file = path.join(folder, entry);
@@ -564,7 +612,7 @@ export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTE
     }
   }
   const file = path.join(folder, name);
-  writeFileSync(file, bytes);
+  writeFileSync(file, bytes, { mode: PRIVATE_FILE });
   return file;
 }
 
@@ -595,9 +643,7 @@ function sshWrite(target, command, bytes, timeout = 60000) {
 async function storePaste(machine, bytes, name) {
   if (machine.source.kind === 'local') return keepPaste(bytes, name);
   if (machine.source.kind !== 'remote' || !machine.source.target) throw new Error(`${machine.name} cannot be reached to leave the image there.`);
-  // find's -mtime +6 matches files a full seven days old or more.
-  const command = `d="$HOME/${PASTES.join('/')}"; mkdir -p "$d" && { find "$d" -type f -name 'paste-*' -mtime +${PASTE_DAYS - 1} -delete 2>/dev/null; cat > "$d/${name}"; } && printf '%s\\n' "$d/${name}"`;
-  const out = (await sshWrite(machine.source.target, command, bytes)).trim().split('\n').pop();
+  const out = (await sshWrite(machine.source.target, pasteCommand(name), bytes)).trim().split('\n').pop();
   if (!out || !out.endsWith(`/${name}`)) throw new Error(`${machine.name} did not say where it put the image.`);
   return out;
 }
@@ -697,7 +743,7 @@ async function sendClaim(machine, workspace, ship, slot) {
   const file = through ? `${through}--${workspace}` : workspace;
   const whose = through ? `${keeper.id}'s bridge, which berths it` : `${machine.id}'s own bridge`;
   try {
-    await ssh(keeper.source.target, `mkdir -p ~/.config/herdr-world/claims && printf '%s\n' '${body}' > ~/.config/herdr-world/claims/${file}.json`);
+    await ssh(keeper.source.target, claimCommand(file, body));
     console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${whose}`);
   } catch (error) {
     console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with ${whose}, so it may berth that space elsewhere: ${error.message}`);
@@ -773,9 +819,9 @@ function berth(machine) {
 
 // Write one of the bridge's own files whole: into a file beside it, then moved over it, so
 // another bridge reading it over ssh never finds it half written.
-function keepFile(file, text) {
+export function keepFile(file, text) {
   const part = `${file}.${process.pid}.part`;
-  writeFileSync(part, text);
+  writeFileSync(part, text, { mode: PRIVATE_FILE });
   renameSync(part, file);
 }
 
@@ -784,7 +830,7 @@ const SEEN_EVERY = 60000;
 function saveSeen(machine, now) {
   machine.seenSaved = now;
   try {
-    mkdirSync(keepDir, { recursive: true });
+    mkdirSync(keepDir, { recursive: true, mode: PRIVATE_DIR });
     keepFile(seenFile, `${JSON.stringify(Object.fromEntries(fleet.filter((item) => Number.isFinite(item.lastSeen)).map((item) => [item.id, item.lastSeen])), null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${seenFile}: ${error.message}`);
@@ -793,7 +839,7 @@ function saveSeen(machine, now) {
 
 function save() {
   try {
-    mkdirSync(path.dirname(berthFile), { recursive: true });
+    mkdirSync(path.dirname(berthFile), { recursive: true, mode: PRIVATE_DIR });
     keepFile(berthFile, `${JSON.stringify(berths, null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${berthFile}: ${error.message}`);
@@ -1272,8 +1318,8 @@ function saveLaunchers(res, body) {
     launcherInfo: Object.fromEntries(list.map(({ name, engine: kind, checks, says, runs }) => [name, { ...(launcherInfo[name] ?? {}), engine: kind, checks, says, runs }])),
   });
   try {
-    mkdirSync(path.dirname(launcherFile), { recursive: true });
-    writeFileSync(launcherFile, `${JSON.stringify(cleaned, null, 2)}\n`);
+    mkdirSync(path.dirname(launcherFile), { recursive: true, mode: PRIVATE_DIR });
+    keepFile(launcherFile, `${JSON.stringify(cleaned, null, 2)}\n`);
   } catch (error) {
     send(res, 500, { error: `The list could not be kept: ${reason(error)}` });
     return;
@@ -1489,7 +1535,124 @@ async function api(req, res, url) {
   send(res, 404, { error: 'No such action.' });
 }
 
-const server = http.createServer(async (req, res) => {
+// ---- who is given the page ----
+// The page carries the token that lets its holder type into the owner's agents, and every account
+// on this machine reaches 127.0.0.1, so the page goes only to a client whose end of the connection
+// belongs to the account that runs the bridge. Linux says who owns each connection in
+// /proc/net/tcp; on macOS lsof, run by an ordinary account, lists that account's connections only.
+export const ALONE_WARNING = 'WARNING: this system gives no way to tell its accounts apart, so any account on this machine can open the page';
+export const REFUSED = 'This page is only given to the account that runs the bridge.\n';
+const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((file) => existsSync(file)) ?? null;
+
+function v4Bytes(address) {
+  const parts = address.split('.');
+  return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) < 256) ? parts.map(Number) : null;
+}
+
+function v6Bytes(address) {
+  if (v4Bytes(address)) return [...Array(10).fill(0), 0xff, 0xff, ...v4Bytes(address)];
+  const dotted = address.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  const tail = dotted ? v4Bytes(dotted[2]) : [];
+  if (!tail) return null;
+  const halves = (dotted ? dotted[1].replace(/([^:]):$/, '$1') : address).split('::');
+  if (halves.length > 2) return null;
+  const words = (text) => (text ? text.split(':') : []);
+  const [left, right] = [words(halves[0]), words(halves[1])];
+  const fill = 8 - tail.length / 2 - left.length - right.length;
+  if (fill < 0 || (halves.length === 1 && fill !== 0)) return null;
+  const all = [...left, ...Array(fill).fill('0'), ...right];
+  if (!all.every((word) => /^[0-9a-f]{1,4}$/i.test(word))) return null;
+  return [...all.flatMap((word) => [parseInt(word, 16) >> 8, parseInt(word, 16) & 0xff]), ...tail];
+}
+
+// An address and port as /proc/net/tcp writes them: an IPv4 address as one little-endian word
+// (127.0.0.1 is 0100007F), in /proc/net/tcp6 (`width` 32) as four such words, an IPv4 address
+// mapped into IPv6; the port as four hex digits. Null for an address that cannot be written so.
+export function procAddress(address, port, width) {
+  const bytes = width === 8 ? v4Bytes(address.replace(/^::ffff:/i, '')) : v6Bytes(address);
+  if (!bytes) return null;
+  const hex = (n) => n.toString(16).padStart(2, '0').toUpperCase();
+  const words = [];
+  for (let i = 0; i < bytes.length; i += 4) words.push(bytes.slice(i, i + 4).reverse().map(hex).join(''));
+  return `${words.join('')}:${port.toString(16).padStart(4, '0').toUpperCase()}`;
+}
+
+// The uid that owns the connection from `client` to `bridge` ({ address, port } each) in the
+// text of /proc/net/tcp or /proc/net/tcp6, or null when no row holds that connection.
+export function procOwner(text, client, bridge) {
+  for (const line of text.split('\n')) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 8 || !/^\d+:$/.test(cols[0])) continue;
+    const width = cols[1].indexOf(':');
+    if (cols[1] === procAddress(client.address, client.port, width) && cols[2] === procAddress(bridge.address, bridge.port, width)) return Number(cols[7]);
+  }
+  return null;
+}
+
+// Whether lsof's field output (-Fpun) lists the connection from `client` to `bridge` (each
+// 'address:port') under the account `uid`. The whole pair must match, in that direction: the
+// bridge's own end of the same connection is listed the other way round, under the bridge.
+export function lsofOwns(text, client, bridge, uid) {
+  let owner = null;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('p')) owner = null;
+    else if (line.startsWith('u')) owner = line.slice(1);
+    else if (line === `n${client}->${bridge}` && owner === String(uid)) return true;
+  }
+  return false;
+}
+
+// Whether the client on `socket` runs as this account: true or false, or null when this system
+// gives no way to ask (another platform, no /proc, no lsof). A check that ran and found no such
+// connection is false; so is an lsof that did not finish in time.
+export async function sameAccount(socket, platform = process.platform) {
+  const plain = (address) => address?.replace(/^::ffff:(?=\d+\.)/i, '');
+  const client = { address: plain(socket.remoteAddress), port: socket.remotePort };
+  const bridge = { address: plain(socket.localAddress), port: socket.localPort };
+  if (typeof process.getuid !== 'function') return null;
+  if (!client.address || !bridge.address) return false;
+  const uid = process.getuid();
+  if (platform === 'linux') {
+    const texts = await Promise.all(['/proc/net/tcp', '/proc/net/tcp6'].map((file) => readFile(file, 'utf8').catch(() => null)));
+    if (texts.every((text) => text === null)) return null;
+    for (const text of texts) {
+      const owner = text === null ? null : procOwner(text, client, bridge);
+      if (owner !== null) return owner === uid;
+    }
+    return false;
+  }
+  if (platform === 'darwin') {
+    if (!LSOF) return null;
+    const join = ({ address, port }) => (address.includes(':') ? `[${address}]:${port}` : `${address}:${port}`);
+    return new Promise((resolve) => {
+      execFile(LSOF, ['-nP', '-a', `-iTCP@${join(bridge)}`, '-sTCP:ESTABLISHED', '-Fpun'], { timeout: 3000 }, (error, stdout) => {
+        if (error?.code === 'ENOENT') resolve(null);
+        else resolve(lsofOwns(stdout || '', join(client), join(bridge), uid));
+      });
+    });
+  }
+  return null;
+}
+
+// Whether this system lets the bridge tell its accounts apart, asked once at start-up.
+export function canTell(platform = process.platform) {
+  if (typeof process.getuid !== 'function') return false;
+  if (platform === 'linux') return existsSync('/proc/net/tcp') || existsSync('/proc/net/tcp6');
+  if (platform === 'darwin') return LSOF !== null;
+  return false;
+}
+
+let warnedAlone = false;
+function warnAlone() {
+  if (!warnedAlone) console.error(ALONE_WARNING);
+  warnedAlone = true;
+}
+
+// The check the server makes, in an object so a test can stand in for another account.
+export const gate = { sameAccount };
+
+export const server = http.createServer(async (req, res) => {
+  for (const [name, value] of Object.entries(NO_FRAMES)) res.setHeader(name, value);
   try {
     if (!HOSTS.has(req.headers.host)) {
       res.writeHead(403).end('forbidden');
@@ -1518,6 +1681,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/') {
+      const same = await gate.sameAccount(req.socket);
+      if (same === null) warnAlone();
+      if (same === false) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(REFUSED);
+        return;
+      }
       const page = (await readFile(path.join(root, 'world', 'index.html'), 'utf8')).replace('__HERDR_WORLD_TOKEN__', TOKEN);
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
       res.end(page);
@@ -1558,7 +1727,7 @@ const nameOnly = process.env.HERDR_WORLD_NAMES_ONLY ? new Set(process.env.HERDR_
 
 function saveNames() {
   try {
-    mkdirSync(path.dirname(nameFile), { recursive: true });
+    mkdirSync(path.dirname(nameFile), { recursive: true, mode: PRIVATE_DIR });
     keepFile(nameFile, `${JSON.stringify(Object.fromEntries(given), null, 2)}\n`);
   } catch (error) {
     console.error(`could not save ${nameFile}: ${error.message}`);
@@ -1719,6 +1888,8 @@ async function tick() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  lockDown(keepDir, path.join(os.homedir(), ...PASTES));
+  if (!canTell()) warnAlone();
   await resolveSources();
   setInterval(resolveSources, SOURCES_EVERY);
   setInterval(tick, 500);

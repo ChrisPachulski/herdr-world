@@ -234,7 +234,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 ### The bridge, berths and machines
 
-- The bridge serves the page on 127.0.0.1 only.
+- The bridge serves the page on 127.0.0.1 only, and gives it only to the account that runs the
+  bridge where the system lets the bridge tell (macOS and Linux); no other site may frame it.
 - One pool of 32 ships serves every machine, one space to a ship. A bay has eight berths
   (four at the hub); a ship keeps its berth, and one new to a bay takes the lowest free
   berth that fits by `world/ships/sizes.json`. Guest ships go first: a space on a default ship
