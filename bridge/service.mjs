@@ -249,7 +249,7 @@ async function update() {
   } else {
     console.error(`WARNING: ${origin} is not a git checkout this machine can read, so it is copied as it stands, edits in progress included`);
     try {
-      execFileSync('rsync', ['-a', '-e', 'ssh -o BatchMode=yes -o ConnectTimeout=10', '--exclude', '.git', '--exclude', '.impeccable', origin, `${root}${path.sep}`], { stdio: ['ignore', 'inherit', 'inherit'] });
+      execFileSync('rsync', rsyncArgs(origin, root), { stdio: ['ignore', 'inherit', 'inherit'] });
     } catch {
       console.error(`FAILED: could not copy from ${origin}`);
       process.exit(1);
@@ -259,13 +259,25 @@ async function update() {
   if ((mac || systemd) && loaded()) await restart();
 }
 
-const action = { install, remove, status, restart, update }[process.argv[2]];
-if (!action) {
-  console.error('Usage: node bridge/service.mjs install | remove | status | restart | update');
-  process.exit(2);
+// rsync's words for copying the origin's folder as it stands over this copy. The origin is read
+// as a folder whose contents are copied (a trailing slash is added when it has none), so the
+// excludes that start with a slash are anchored at its top: only the top-level fleet.json,
+// this machine's own, is kept out, and a fleet.json deeper in is copied like any file.
+export function rsyncArgs(origin, root) {
+  const from = origin.endsWith('/') ? origin : `${origin}/`;
+  return ['-a', '-e', 'ssh -o BatchMode=yes -o ConnectTimeout=10', '--exclude', '.git', '--exclude', '.impeccable', '--exclude', '/fleet.json', from, `${root}${path.sep}`];
 }
-if (!mac && !systemd && action !== update) {
-  console.error('This machine has neither launchd nor a systemd user session, so there is no login service to set up. Start the bridge by hand: node bridge/server.mjs');
-  process.exit(1);
+
+// Run only as `node bridge/service.mjs ...`, so a test can import what is above.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const action = { install, remove, status, restart, update }[process.argv[2]];
+  if (!action) {
+    console.error('Usage: node bridge/service.mjs install | remove | status | restart | update');
+    process.exit(2);
+  }
+  if (!mac && !systemd && action !== update) {
+    console.error('This machine has neither launchd nor a systemd user session, so there is no login service to set up. Start the bridge by hand: node bridge/server.mjs');
+    process.exit(1);
+  }
+  await action();
 }
-await action();
