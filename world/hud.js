@@ -14,6 +14,7 @@ import { createCorner } from './corner.js';
 import { SHIPS } from './ships/index.js';
 import { bayConsoles, bayLead } from './bays.js';
 import { shipReach, createSight, REACH } from './facing.js';
+import { guardAnswer } from './answer-keys.js';
 
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
@@ -598,6 +599,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       }
       button.append(words);
       button.setAttribute('aria-label', `Press ${cap || 'Esc'} on ${who}: ${label}${detail ? `. ${detail}` : ''}`);
+      // A click sends at once; Space or Enter on the button never does (see answer-keys.js), so
+      // from the keyboard only the two-key rule below can send it.
+      guardAnswer(button);
       button.addEventListener('click', () => press(key, button.dataset.say));
       return button;
     }));

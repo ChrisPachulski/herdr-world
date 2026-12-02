@@ -3,8 +3,8 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn } from './server.mjs';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes } from './server.mjs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { digest, meterOf } from '../world/screen.js';
@@ -607,6 +607,33 @@ test('the paste folder is made when it is not there yet', () => {
   }
 });
 
+test("this machine's old pastes are cleared without a paste, by name and age, and nothing else in the folder", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'herdr-pastes-'));
+  try {
+    const now = Date.now();
+    const ago = (days) => (now - days * 86400000) / 1000;
+    const files = {
+      'paste-20261101-120000-aaaaaa.png': PASTE_DAYS + 1,    // old: cleared
+      'paste-20261102-120000-dddddd.webp': PASTE_DAYS + 30,  // older: cleared
+      'paste-20261124-120000-bbbbbb.png': PASTE_DAYS - 1,    // within the week: kept
+      'notes.txt': 30,                                       // not a paste: kept
+      'paste-old.png': 30,                                   // not a name the bridge gives: kept
+    };
+    for (const [name, days] of Object.entries(files)) {
+      writeFileSync(path.join(folder, name), 'x');
+      utimesSync(path.join(folder, name), ago(days), ago(days));
+    }
+    mkdirSync(path.join(folder, 'paste-20261101-120000-eeeeee.png'));
+    assert.deepEqual(prunePastes(folder, now).sort(), ['paste-20261101-120000-aaaaaa.png', 'paste-20261102-120000-dddddd.webp']);
+    assert.deepEqual(readdirSync(folder).sort(), ['notes.txt', 'paste-20261101-120000-eeeeee.png', 'paste-20261124-120000-bbbbbb.png', 'paste-old.png']);
+    assert.deepEqual(prunePastes(folder, now), [], 'a second pass finds nothing more');
+    assert.deepEqual(prunePastes(path.join(folder, 'absent'), now), [], 'no folder yet is no error');
+    assert.equal(existsSync(path.join(folder, 'absent')), false, 'and the folder is not made');
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 // 2026-11-27: one empty snapshot from a busy Herdr took a machine offline with every space on it,
 // and the owner in orbit was told the space was gone.
 test('one bad answer from a machine that just answered keeps its spaces and asks again soon', () => {
@@ -707,8 +734,31 @@ test('on the example fleet this machine takes the hub, and the rest stay example
   assert.deepEqual(hub.match, ['kenny-mac']);
   assert.equal(hub.name, 'KENNY-MAC');
   assert.equal(hub.short, 'KENNY-MAC');
-  assert.deepEqual(out.machines.filter((machine) => machine.slot !== 'hub'), EXAMPLE.machines.filter((machine) => machine.slot !== 'hub'));
+  assert.deepEqual(out.machines.filter((machine) => machine.slot !== 'hub'), EXAMPLE.machines.filter((machine) => machine.slot !== 'hub').map((machine) => ({ ...machine, match: [] })));
   assert.equal(EXAMPLE.machines.find((machine) => machine.slot === 'hub').id, 'tower', 'the file itself keeps its example hub');
+});
+
+// The audit of 2026-12-02: the example machines kept their match words, so a saved Herdr machine
+// labelled "studio", or this host named studio, was polled and driven as a made-up example.
+test('on the example fleet only the hub can be matched: a saved machine or this host named like an example stays dark', () => {
+  const saved = [{ label: 'studio', target: 'someone@studio', enabled: true }, { label: 'laptop', target: 'someone@laptop', enabled: true }, { label: 'homelab', target: 'h', enabled: true }, { label: 'buildbox', target: 'b', enabled: true }];
+  for (const hostname of ['studio', 'Studio.local', 'kenny-mac']) {
+    const host = hostname.split('.')[0].toLowerCase();
+    const machines = exampleHub(EXAMPLE, hostname, true).machines;
+    const sources = machines.map((machine) => ({ slot: machine.slot, source: sourceFor(machine, host, saved) }));
+    assert.deepEqual(sources.filter((entry) => entry.source.kind !== 'none'), [{ slot: 'hub', source: { kind: 'local' } }], hostname);
+    assert.equal(sources.filter((entry) => entry.source.kind === 'none').length, 4, hostname);
+    for (const machine of machines.filter((machine) => machine.slot !== 'hub')) assert.deepEqual(machine.match, [], machine.id);
+  }
+});
+
+test("a machine of the owner's own fleet is matched to this host first, then an enabled saved machine", () => {
+  const machine = { id: 'studio', match: ['studio', 'studio-mac'] };
+  const saved = [{ label: 'Studio-Mac', target: 'off', enabled: false }, { label: 'STUDIO', target: 'someone@studio', enabled: true }];
+  assert.deepEqual(sourceFor(machine, 'studio-mac', saved), { kind: 'local' });
+  assert.deepEqual(sourceFor(machine, 'tower', saved), { kind: 'remote', label: 'STUDIO', target: 'someone@studio' });
+  assert.deepEqual(sourceFor(machine, 'tower', saved.slice(0, 1)), { kind: 'none' }, 'a saved machine turned off is not used');
+  assert.deepEqual(sourceFor({ id: 'x', match: [] }, 'x', saved), { kind: 'none' });
 });
 
 test("a fleet file of the owner's own is returned untouched", () => {

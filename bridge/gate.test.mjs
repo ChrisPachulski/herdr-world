@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { NO_FRAMES, REFUSED, gate, server, sameAccount, lsofOwns, procOwner, procAddress, lockDown, keepFile, keepPaste, pasteCommand, claimCommand, PRIVATE_DIR, PRIVATE_FILE } from './server.mjs';
+import { NO_FRAMES, REFUSED, UNTOLD, ALONE_WARNING, ANY_WARNING, anyAccount, accountNotes, gate, server, sameAccount, lsofOwns, procOwner, procAddress, lockDown, keepFile, keepPaste, pasteCommand, claimCommand, PRIVATE_DIR, PRIVATE_FILE } from './server.mjs';
 
 const modeOf = (item) => statSync(item).mode & 0o777;
 const scratch = () => mkdtempSync(path.join(tmpdir(), 'herdr-world-gate-'));
@@ -76,6 +76,62 @@ test('another account asking for the page is refused, without the token', async 
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+// The audit of 2026-12-02: a system that cannot tell its accounts apart gave the page and its
+// token to every account on the machine.
+test('a system that cannot tell whose the client is refuses the page, without the token', async () => {
+  const real = { sameAccount: gate.sameAccount, any: gate.any };
+  gate.sameAccount = async () => null;
+  gate.any = false;
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 403);
+    assert.equal(page.body, UNTOLD);
+    assert.match(page.body, /HERDR_WORLD_ANY_ACCOUNT=1/);
+    assert.doesNotMatch(page.body, /[0-9a-f]{48}/);
+    assert.match(page.headers['content-type'], /^text\/plain/);
+  } finally {
+    Object.assign(gate, real);
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('with HERDR_WORLD_ANY_ACCOUNT=1 the check is not made and the page is served', async () => {
+  const real = { sameAccount: gate.sameAccount, any: gate.any };
+  let asked = 0;
+  gate.sameAccount = async () => {
+    asked += 1;
+    return null;
+  };
+  gate.any = anyAccount({ HERDR_WORLD_ANY_ACCOUNT: '1' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 200);
+    assert.match(page.body, /herdr-world-token" content="[0-9a-f]{48}"/);
+    assert.equal(asked, 0, 'the account is not asked at all');
+  } finally {
+    Object.assign(gate, real);
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('only HERDR_WORLD_ANY_ACCOUNT=1 opts in, and start-up says who gets the page', () => {
+  assert.equal(anyAccount({ HERDR_WORLD_ANY_ACCOUNT: '1' }), true);
+  for (const env of [{}, { HERDR_WORLD_ANY_ACCOUNT: '0' }, { HERDR_WORLD_ANY_ACCOUNT: 'yes' }, { HERDR_WORLD_ANY_ACCOUNT: '' }, undefined]) assert.equal(anyAccount(env), false, JSON.stringify(env));
+  assert.deepEqual(accountNotes(false, true), { warning: null, reach: 'this machine only, and only the account that runs it' });
+  assert.deepEqual(accountNotes(false, false), { warning: ALONE_WARNING, reach: 'this machine only' });
+  assert.deepEqual(accountNotes(true, true), { warning: ANY_WARNING, reach: 'this machine only, any account' });
+  assert.deepEqual(accountNotes(true, false), { warning: ANY_WARNING, reach: 'this machine only, any account' });
+  assert.equal(ANY_WARNING, 'WARNING: HERDR_WORLD_ANY_ACCOUNT=1: any account on this machine can open the page and drive your agents');
+  assert.equal(ALONE_WARNING, 'WARNING: this system gives the bridge no way to tell its accounts apart, so the page is refused to everyone. HERDR_WORLD_ANY_ACCOUNT=1 gives it to any account on this machine.');
+  assert.equal(UNTOLD, 'This system gives the bridge no way to tell its accounts apart, so the page is not given out. Start the bridge with HERDR_WORLD_ANY_ACCOUNT=1 to give it to any account on this machine.\n');
 });
 
 // ---- whose connection ----

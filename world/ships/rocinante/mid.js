@@ -746,7 +746,7 @@ function galleyAppliances(zone, bins, y) {
     [-2.20, yTop + 0.23, -1.61], [-2.20, yTop + 0.18, -1.56]], 0.012, 8);
 }
 
-let relayFrame;
+// An incoming relay with no picture: the dim field, its static and its scan lines, all drawn here.
 function incomingRelay(pen, left, top, width, tall, time) {
   pen.save();
   pen.translate(left, top);
@@ -760,13 +760,6 @@ function incomingRelay(pen, left, top, width, tall, time) {
   fade.addColorStop(1, '#0E2630');
   pen.fillStyle = fade;
   pen.fillRect(0, 0, 1, 1);
-  if (!relayFrame && typeof Image === 'function') {
-    relayFrame = new Image();
-    relayFrame.src = new URL('./relay-frame.webp', import.meta.url).href;
-  }
-  if (relayFrame?.naturalWidth) {
-    pen.drawImage(relayFrame, 13, 4, 368, 245, 0, 0, 1, 1);
-  }
   for (let i = 0; i < 115; i += 1) {
     pen.fillStyle = i % 3 ? 'rgba(12,19,24,0.22)' : 'rgba(179,176,153,0.16)';
     pen.fillRect(hash(3801 + i), hash(5601 + i), 0.005 + 0.016 * hash(4201 + i), 0.006);
