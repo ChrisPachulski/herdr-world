@@ -46,7 +46,9 @@ typed in the world goes to that pane or is refused with the reason.
 - A machine that is often unreachable is shown dark, not hidden.
 - Each machine that runs a bridge has its own copy of the code and its own `fleet.json`
   (not in git; `fleet.example.json` is the template). Setting one up is in the
-  [README](README.md).
+  [README](README.md). A bridge running on the example fleet puts this machine at the hub
+  under its own host name and leaves the other four as examples; a machine without Herdr
+  starts the bridge anyway, says so, and is shown as having no Herdr.
 
 ## Capabilities and Constraints
 
@@ -201,7 +203,7 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   and renamed only when its topic has changed. A name the owner gave is never touched.
   Claude Haiku names them, run on the bridge's own machine with no tools, hooks or plugins,
   at most 40 times an hour; `"names": false` in fleet.json, or HERDR_WORLD_NAMES=off, turns
-  it off.
+  it off, and the bridge says at start-up which it is. The example fleet ships with it off.
 - New space (F at the podium, Shift N, or the New space button): a ship from the stores,
   shown turning over the podium, then the machine it will serve, a folder, a name and a
   launcher. The bridge makes the workspace, `cd`s to the folder and types the launcher;

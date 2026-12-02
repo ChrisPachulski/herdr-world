@@ -118,7 +118,27 @@ const ID = /^[A-Za-z0-9]{1,24}$/;                   // a Herdr workspace id, or 
 
 // This machine's fleet.json (not in git), else the example fleet that ships with the code.
 const fleetFile = process.env.HERDR_WORLD_FLEET || [path.join(root, 'fleet.json'), path.join(root, 'fleet.example.json')].find((f) => existsSync(f));
-const config = JSON.parse(await readFile(fleetFile, 'utf8'));
+const onExample = !process.env.HERDR_WORLD_FLEET && fleetFile === path.join(root, 'fleet.example.json');
+const config = exampleHub(JSON.parse(await readFile(fleetFile, 'utf8')), os.hostname(), onExample);
+
+// On the example fleet no machine has a real host name, so a first run would draw five dark
+// machines and nothing of this one. There this machine takes the hub: its short host name,
+// cut to what an id may hold, becomes the hub's id, match and name. The other four stay as
+// examples. A fleet file of the owner's own, by fleet.json or HERDR_WORLD_FLEET, is left as
+// it is.
+export function exampleHub(config, hostname, usingExample) {
+  if (!usingExample) return config;
+  const short = String(hostname ?? '').split('.')[0];
+  const reduced = short.replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+  const machines = config.machines.map((machine) => {
+    if (machine.slot !== 'hub') return machine;
+    const clash = config.machines.some((other) => other !== machine && other.id.toLowerCase() === reduced.toLowerCase());
+    const id = ID.test(reduced) && !clash ? reduced : machine.id;
+    const name = (short || id).toUpperCase();
+    return { ...machine, id, match: [short.toLowerCase()], name, short: name };
+  });
+  return { ...config, machines };
+}
 // The owner's own words for starting an agent. Each is typed into a new tab's shell as it
 // stands; what it does is that machine's shell's business, described for the page only.
 // What each launcher does, for the page to group by engine and explain on hover:
@@ -179,7 +199,7 @@ function run(args, label, timeout = CALL_TIMEOUT) {
         return;
       }
       const said = (stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer');
-      reject(Object.assign(new Error(said.slice(0, 300)), { stderr, stdout }));
+      reject(Object.assign(new Error(said.slice(0, 300)), { stderr, stdout, code: error.code }));
     });
   });
 }
@@ -202,14 +222,39 @@ function home(folder) {
   return (folder || '').replace(/^\/(?:Users|home)\/[^/]+/, '~');
 }
 
+// The herdr command could not be started at all: it is not installed, or not where
+// HERDR_BIN says, or not runnable. Any other failure is Herdr's own answer.
+export function notInstalled(error) {
+  return error?.code === 'ENOENT' || error?.code === 'EACCES';
+}
+
+export const NO_HERDR = 'Herdr was not found on this machine';
+
+// What `herdr machine list --json` gave, as a list of saved machines with a label each.
+// Anything but a list is read as none, with a warning saying what came instead.
+export function savedList(answer) {
+  if (!Array.isArray(answer)) {
+    const what = answer === null ? 'null' : typeof answer === 'object' ? 'an object' : `a ${typeof answer}`;
+    return { saved: [], warning: `Herdr's list of saved machines was ${what}, not a list, so no saved machines are used` };
+  }
+  return { saved: answer.filter((entry) => entry && typeof entry.label === 'string'), warning: null };
+}
+
+let herdrMissing = false;                           // the herdr command could not be started last time it was asked
+
 // Match each deck machine to this host or to one of Herdr's saved machines.
 async function resolveSources() {
   const host = os.hostname().split('.')[0].toLowerCase();
   let saved = [];
   try {
-    saved = JSON.parse(await run(['machine', 'list', '--json']));
+    const listed = savedList(JSON.parse(await run(['machine', 'list', '--json'])));
+    saved = listed.saved;
+    if (listed.warning) console.error(`WARNING: ${listed.warning}`);
+    herdrMissing = false;
   } catch (error) {
-    console.error(`WARNING: could not list saved machines: ${reason(error)}`);
+    if (!notInstalled(error)) console.error(`WARNING: could not list saved machines: ${reason(error)}`);
+    else if (!herdrMissing) console.error(`WARNING: Herdr was not found (looked for ${HERDR}). Install it from https://herdr.dev or set HERDR_BIN.`);
+    herdrMissing = notInstalled(error);
   }
   for (const machine of fleet) {
     const hit = saved.find((entry) => entry.enabled && machine.match.includes(entry.label.toLowerCase()));
@@ -224,6 +269,7 @@ async function resolveSources() {
     } else if (JSON.stringify(machine.source) !== before) {
       machine.nextPoll = 0;
     }
+    if (machine.source.kind === 'local' && herdrMissing && !machine.online) machine.error = NO_HERDR;
   }
 }
 
@@ -1072,7 +1118,7 @@ async function poll(machine) {
     machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
   } catch (error) {
     const was = machine.online;
-    Object.assign(machine, failed(machine, reason(error), now, pace()));
+    Object.assign(machine, failed(machine, notInstalled(error) && machine.source.kind === 'local' ? NO_HERDR : reason(error), now, pace()));
     if (was && !machine.online) {
       console.error(`WARNING: ${machine.id} has not answered ${machine.misses} reads in a row since ${new Date(machine.lastSeen ?? now).toISOString()}; its ships stand dark until it does: ${machine.error}`);
       saveSeen(machine, now);
@@ -1718,7 +1764,12 @@ const given = new Map(Object.entries((() => {
     return {};
   }
 })()));
-const claudeBin = config.names === false || process.env.HERDR_WORLD_NAMES === 'off' ? null : findClaude();
+// Naming is on unless the fleet file says `"names": false` or HERDR_WORLD_NAMES=off; `"names": true`
+// is the same as no word at all.
+export function namingOn(config, env) {
+  return config?.names !== false && env?.HERDR_WORLD_NAMES !== 'off';
+}
+const claudeBin = namingOn(config, process.env) ? findClaude() : null;
 const askModel = claudeBin ? asker(claudeBin) : null;
 let naming = false;
 let nextNaming = 0;
@@ -1900,7 +1951,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`herdr-world is at http://127.0.0.1:${PORT} (this machine only)`);
     for (const machine of fleet) console.log(`  ${machine.name}: ${machine.source.kind === 'remote' ? `saved machine ${machine.source.label}` : machine.source.kind === 'local' ? 'this machine' : 'no source'}`);
-    if (askModel) console.log(`  names sessions and spaces with ${claudeBin}`);
-    else if (config.names !== false && process.env.HERDR_WORLD_NAMES !== 'off') console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so sessions and spaces are not named');
+    if (onExample) console.log(`  using fleet.example.json: this machine stands at the hub as ${fleet.find((machine) => machine.slot === 'hub')?.name}. Copy it to fleet.json to name your own machines.`);
+    if (askModel) console.log(`  names sessions and spaces with ${claudeBin}: each idle session's recent screen text goes to Claude Haiku ("names": false in the fleet file turns this off)`);
+    else if (!namingOn(config, process.env)) console.log('  sessions and spaces are not named ("names": true in the fleet file turns it on)');
+    else console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so sessions and spaces are not named');
   });
 }
