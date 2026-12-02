@@ -47,7 +47,8 @@ typed in the world goes to that pane or is refused with the reason.
 - Each machine that runs a bridge has its own copy of the code and its own `fleet.json`
   (not in git; `fleet.example.json` is the template). Setting one up is in the
   [README](README.md). A bridge running on the example fleet puts this machine at the hub
-  under its own host name and leaves the other four as examples; a machine without Herdr
+  under its own host name and leaves the other four as examples that match nothing and stay
+  dark, so no saved Herdr machine or host is ever taken for one; a machine without Herdr
   starts the bridge anyway, says so, and is shown as having no Herdr.
 
 ## Capabilities and Constraints
@@ -164,9 +165,11 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - Images go with a reply (since 2026-11-25): pasted into the reply box or dropped on the
   window, up to four, PNG, JPEG, GIF or WebP up to 10 MB each, shown as thumbnails that
   can be taken out again. Each is written at once to the agent's own machine, under
-  ~/.cache/herdr-world/pastes (over ssh for another machine) and cleared after seven
-  days; its path goes into the reply under the text. Claude Code attaches it as an image;
-  Codex opens it with its view_image tool.
+  ~/.cache/herdr-world/pastes (over ssh for another machine); its path goes into the reply
+  under the text. Pastes older than seven days are cleared out of this machine's folder at
+  the bridge's start-up, once a day while it runs and before each paste, and out of another
+  machine's folder only when the next image is pasted to that machine. Claude Code attaches
+  it as an image; Codex opens it with its view_image tool.
 - The Razor Crest, the Millennium Falcon, the Enterprise and the TARDIS skin the window
   in their own look; every other ship shows the deck's colours.
 
@@ -237,7 +240,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 ### The bridge, berths and machines
 
 - The bridge serves the page on 127.0.0.1 only, and gives it only to the account that runs the
-  bridge where the system lets the bridge tell (macOS and Linux); no other site may frame it.
+  bridge (macOS and Linux let it tell); where the system gives no way to tell, the page is
+  refused to everyone unless the bridge is started with HERDR_WORLD_ANY_ACCOUNT=1, which gives
+  it to any account on the machine. No other site may frame it.
 - One pool of 32 ships serves every machine, one space to a ship. A bay has eight berths
   (four at the hub); a ship keeps its berth, and one new to a bay takes the lowest free
   berth that fits by `world/ships/sizes.json`. Guest ships go first: a space on a default ship

@@ -124,14 +124,15 @@ const config = exampleHub(JSON.parse(await readFile(fleetFile, 'utf8')), os.host
 // On the example fleet no machine has a real host name, so a first run would draw five dark
 // machines and nothing of this one. There this machine takes the hub: its short host name,
 // cut to what an id may hold, becomes the hub's id, match and name. The other four stay as
-// examples. A fleet file of the owner's own, by fleet.json or HERDR_WORLD_FLEET, is left as
-// it is.
+// examples, each with nothing to match: a made-up machine must never be matched to a real one,
+// by a saved Herdr machine of the same label or by this host's name, and poll or drive it. A
+// fleet file of the owner's own, by fleet.json or HERDR_WORLD_FLEET, is left as it is.
 export function exampleHub(config, hostname, usingExample) {
   if (!usingExample) return config;
   const short = String(hostname ?? '').split('.')[0];
   const reduced = short.replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
   const machines = config.machines.map((machine) => {
-    if (machine.slot !== 'hub') return machine;
+    if (machine.slot !== 'hub') return { ...machine, match: [] };
     const clash = config.machines.some((other) => other !== machine && other.id.toLowerCase() === reduced.toLowerCase());
     const id = ID.test(reduced) && !clash ? reduced : machine.id;
     const name = (short || id).toUpperCase();
@@ -257,11 +258,8 @@ async function resolveSources() {
     herdrMissing = notInstalled(error);
   }
   for (const machine of fleet) {
-    const hit = saved.find((entry) => entry.enabled && machine.match.includes(entry.label.toLowerCase()));
     const before = JSON.stringify(machine.source);
-    if (machine.match.includes(host)) machine.source = { kind: 'local' };
-    else if (hit) machine.source = { kind: 'remote', label: hit.label, target: hit.target };
-    else machine.source = { kind: 'none' };
+    machine.source = sourceFor(machine, host, saved);
     if (machine.source.kind === 'none') {
       machine.online = false;
       machine.error = 'no saved Herdr machine with this name';
@@ -271,6 +269,15 @@ async function resolveSources() {
     }
     if (machine.source.kind === 'local' && herdrMissing && !machine.online) machine.error = NO_HERDR;
   }
+}
+
+// Where a deck machine is read from: this host when one of its match words is this host's short
+// name, else the enabled saved Herdr machine whose label it matches, else nowhere.
+export function sourceFor(machine, host, saved) {
+  const hit = saved.find((entry) => entry.enabled && machine.match.includes(entry.label.toLowerCase()));
+  if (machine.match.includes(host)) return { kind: 'local' };
+  if (hit) return { kind: 'remote', label: hit.label, target: hit.target };
+  return { kind: 'none' };
 }
 
 // Clean one screen line: drop a side panel to the right, box-drawing rules and the gutter.
@@ -644,19 +651,38 @@ export function pasteName(type, when = new Date(), salt = crypto.randomBytes(3).
   return `paste-${day}-${time}-${salt}.${IMAGE[type]}`;
 }
 
-// Keep an image on this machine in `folder`, first clearing out pastes older than PASTE_DAYS.
-// Gives the file's full path.
-export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTES), now = Date.now()) {
-  mkdirSync(folder, { recursive: true, mode: PRIVATE_DIR });
-  for (const entry of readdirSync(folder)) {
+// Clear out of `folder` the pastes older than PASTE_DAYS: only files named as the bridge names a
+// paste, nothing else there. Gives the names removed; a folder that is not there yet is no error.
+// This machine's folder is cleared at start-up, once a day and before each paste; another
+// machine's only when the next image is pasted to it (pasteCommand).
+export function prunePastes(folder = path.join(os.homedir(), ...PASTES), now = Date.now()) {
+  let entries = [];
+  try {
+    entries = readdirSync(folder);
+  } catch {
+    return [];                                        // no pastes yet
+  }
+  const removed = [];
+  for (const entry of entries) {
     if (!PASTE_NAME.test(entry)) continue;
     const file = path.join(folder, entry);
     try {
-      if (now - statSync(file).mtimeMs > PASTE_DAYS * 86400000) unlinkSync(file);
+      if (now - statSync(file).mtimeMs > PASTE_DAYS * 86400000) {
+        unlinkSync(file);
+        removed.push(entry);
+      }
     } catch {
       // gone already, or not ours to remove: it is left
     }
   }
+  return removed;
+}
+
+// Keep an image on this machine in `folder`, first clearing out pastes older than PASTE_DAYS.
+// Gives the file's full path.
+export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTES), now = Date.now()) {
+  mkdirSync(folder, { recursive: true, mode: PRIVATE_DIR });
+  prunePastes(folder, now);
   const file = path.join(folder, name);
   writeFileSync(file, bytes, { mode: PRIVATE_FILE });
   return file;
@@ -1586,8 +1612,12 @@ async function api(req, res, url) {
 // on this machine reaches 127.0.0.1, so the page goes only to a client whose end of the connection
 // belongs to the account that runs the bridge. Linux says who owns each connection in
 // /proc/net/tcp; on macOS lsof, run by an ordinary account, lists that account's connections only.
-export const ALONE_WARNING = 'WARNING: this system gives no way to tell its accounts apart, so any account on this machine can open the page';
+// Where it cannot tell, the page is refused to everyone, unless the owner starts the bridge with
+// HERDR_WORLD_ANY_ACCOUNT=1, which skips the check and gives it to any account on this machine.
+export const ALONE_WARNING = 'WARNING: this system gives the bridge no way to tell its accounts apart, so the page is refused to everyone. HERDR_WORLD_ANY_ACCOUNT=1 gives it to any account on this machine.';
+export const ANY_WARNING = 'WARNING: HERDR_WORLD_ANY_ACCOUNT=1: any account on this machine can open the page and drive your agents';
 export const REFUSED = 'This page is only given to the account that runs the bridge.\n';
+export const UNTOLD = 'This system gives the bridge no way to tell its accounts apart, so the page is not given out. Start the bridge with HERDR_WORLD_ANY_ACCOUNT=1 to give it to any account on this machine.\n';
 const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((file) => existsSync(file)) ?? null;
 
 function v4Bytes(address) {
@@ -1688,14 +1718,22 @@ export function canTell(platform = process.platform) {
   return false;
 }
 
-let warnedAlone = false;
-function warnAlone() {
-  if (!warnedAlone) console.error(ALONE_WARNING);
-  warnedAlone = true;
+// Whether the owner has opted to give the page to any account on this machine.
+export function anyAccount(env) {
+  return env?.HERDR_WORLD_ANY_ACCOUNT === '1';
 }
 
-// The check the server makes, in an object so a test can stand in for another account.
-export const gate = { sameAccount };
+// What start-up says about who gets the page: a warning line or null, and the words that close
+// the line naming the bridge's address.
+export function accountNotes(any, tells) {
+  if (any) return { warning: ANY_WARNING, reach: 'this machine only, any account' };
+  if (tells) return { warning: null, reach: 'this machine only, and only the account that runs it' };
+  return { warning: ALONE_WARNING, reach: 'this machine only' };
+}
+
+// The check the server makes, and the owner's opt-out, in an object so a test can stand in for
+// another account or for a system that cannot tell.
+export const gate = { sameAccount, any: anyAccount(process.env) };
 
 export const server = http.createServer(async (req, res) => {
   for (const [name, value] of Object.entries(NO_FRAMES)) res.setHeader(name, value);
@@ -1727,10 +1765,9 @@ export const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/') {
-      const same = await gate.sameAccount(req.socket);
-      if (same === null) warnAlone();
-      if (same === false) {
-        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(REFUSED);
+      const same = gate.any || (await gate.sameAccount(req.socket));
+      if (same !== true) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(same === null ? UNTOLD : REFUSED);
         return;
       }
       const page = (await readFile(path.join(root, 'world', 'index.html'), 'utf8')).replace('__HERDR_WORLD_TOKEN__', TOKEN);
@@ -1940,7 +1977,10 @@ async function tick() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   lockDown(keepDir, path.join(os.homedir(), ...PASTES));
-  if (!canTell()) warnAlone();
+  const notes = accountNotes(gate.any, canTell());
+  if (notes.warning) console.error(notes.warning);
+  prunePastes();
+  setInterval(() => prunePastes(), 86400000);
   await resolveSources();
   setInterval(resolveSources, SOURCES_EVERY);
   setInterval(tick, 500);
@@ -1949,7 +1989,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }, 20000);
   tick();
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`herdr-world is at http://127.0.0.1:${PORT} (this machine only${canTell() ? ', and only the account that runs it' : ''})`);
+    console.log(`herdr-world is at http://127.0.0.1:${PORT} (${notes.reach})`);
     for (const machine of fleet) console.log(`  ${machine.name}: ${machine.source.kind === 'remote' ? `saved machine ${machine.source.label}` : machine.source.kind === 'local' ? 'this machine' : 'no source'}`);
     if (onExample) console.log(`  using fleet.example.json: this machine stands at the hub as ${fleet.find((machine) => machine.slot === 'hub')?.name}. Copy it to fleet.json to name your own machines.`);
     if (askModel) console.log(`  names sessions and spaces with ${claudeBin}: each idle session's recent screen text goes to Claude Haiku ("names": false in the fleet file turns this off)`);
