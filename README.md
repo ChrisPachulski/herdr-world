@@ -27,7 +27,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 
 ## Quick start
 
-You need Node and [Herdr](https://herdr.dev) on the machine (tested with Node 26 and Herdr 0.9.5, on macOS). From the repository root:
+You need Node, [Herdr](https://herdr.dev) and a browser with WebGL 2 on the machine (tested with Node 26 and Herdr 0.9.5, on macOS). From the repository root:
 
 ```sh
 node bridge/server.mjs
@@ -56,9 +56,10 @@ Everything else is a way to get here. The session window reads the agent's termi
 
 The bridge acts for you: it types the replies and keys you send into your agents' panes, and starts launchers in new shells, on every machine in your fleet. So it is closed to everyone else.
 
-- **This machine, this account.** The bridge listens on 127.0.0.1 only. On macOS and Linux it gives the page, and the token every request needs, only to a browser running as the account that runs the bridge; another account on the same machine is refused. On a system where it cannot tell accounts apart it says so at start-up. Anything already running as you can drive it, as it can drive Herdr itself.
-- **No other site.** Requests need that token, the bridge's own Origin and Host, and no page of it can be shown in another site's frame.
-- **What leaves the machine.** Session naming, when it is on, sends each idle session's recent screen text (up to 200 lines) to Claude Haiku through the `claude` command on that machine, on your own account, and writes the two or three words that come back into Herdr as tab, pane and space names. The example fleet ships with it off (`"names": false`); a `fleet.json` without that line has it on, and `HERDR_WORLD_NAMES=off` turns it off for one run. The bridge says which at start-up. Nothing else is sent anywhere but to your own machines, over Herdr's saved profiles and ssh.
+- **This machine, this account.** The bridge listens on 127.0.0.1 only. It gives the page, and with it the token that reading or driving a session needs, only to a browser running as the account that runs the bridge (macOS and Linux); another account on the same machine is refused. Where the system gives it no way to tell accounts apart it refuses everyone, unless you start it with `HERDR_WORLD_ANY_ACCOUNT=1`, which gives the page to any account on the machine. Anything already running as you can drive it, as it can drive Herdr itself.
+- **No other site.** Every request must name the bridge's own Host. Reading a session's screen or the fleet's state needs the token; anything that types, starts, closes or saves also needs the bridge's own Origin. No page of the bridge can be shown in another site's frame. The code and pictures of the page itself (`world/`, `vendor/`) are served without a token.
+- **What leaves the machine: naming.** When naming is on, the bridge asks Claude Haiku, through the `claude` command, for a name for each idle session and each space, and writes the two or three words that come back into Herdr as tab, pane and space names. A session's question carries its recent screen text (up to 200 lines), its folder, the agent's own title, its current name, and the names of the other sessions in its tab and its workspace. A space's question carries its folder, the names of its sessions and the names of the other workspaces on that machine. A machine that runs a bridge is named by its own bridge, on that machine's Claude account; a machine without one is named by the bridge that berths it, on that bridge's account. The example fleet ships with naming off (`"names": false`); a `fleet.json` without that line has it on, and `HERDR_WORLD_NAMES=off` turns it off for one run. The bridge says which at start-up.
+- **What leaves the machine: nothing else,** except to your own machines over Herdr's saved profiles and ssh. An image pasted into a reply is copied at once, before the reply is sent, to the machine its agent runs on, under `~/.cache/herdr-world/pastes`, and stays there for about seven days: this machine's folder is cleared at start-up and once a day, another machine's when the next image is pasted to it.
 - **What it keeps** (listed under [Running it on each machine](#running-it-on-each-machine)) is readable by your account only.
 
 ## Flying
@@ -139,7 +140,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
 
-Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
 
 ## Tests
 
@@ -167,6 +168,6 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 
 herdr-world's own code and original designs are under the [MIT licence](LICENSE).
 
-- three.js, in `vendor/three/`, is under the MIT licence (`vendor/three/LICENSE`).
+- three.js, in `vendor/three/`, is under the MIT licence (`vendor/three/LICENSE`); the copy of Mapbox Earcut inside it is under the ISC licence (`vendor/three/LICENSE-earcut`).
 - The fonts in `world/fonts/` are under the SIL Open Font License 1.1; each family's notice and licence text is in `world/fonts/licenses/`.
-- This is a fan-made project. The twenty guest ships and the crew's two droids are likenesses built by hand for it, in code and in Blender, after the films, series and games they come from. Their names and designs belong to their owners. herdr-world is not affiliated with, sponsored by or endorsed by any of them, and the MIT licence does not cover those names and designs.
+- This is a fan-made project. The twenty guest ships and the crew's two droids are likenesses built by hand for it, in code and in Blender, after the films, series and games they come from, down to the markings their originals carry. Their names, designs and marks belong to their owners. herdr-world is not affiliated with, sponsored by or endorsed by any of them, and the MIT licence does not cover those names, designs and marks.

@@ -303,8 +303,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 ## Evidence on Hand
 
-- Live Herdr state is the only content about agents; the world is drawn in code. There
-  are no logos.
+- Live Herdr state is the only content about agents; the world is drawn in code. The
+  product has no logo of its own and shows no company's; a guest ship carries the markings
+  its original carries (the Planet Express roundel, the Ranger's NASA lettering) as part
+  of the likeness.
 - Agent names, folders and questions shown in any mock-up are synthetic and must be
   labelled as such.
 
