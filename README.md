@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/served%20on-localhost%20only-111111?style=flat-square" alt="Served on localhost only">
 </p>
 
-<p align="center"><img src="docs/media/hero.avif" alt="A glide over the round hangar, where three ships carry a waiting session's question, then N opens the session window on the one that has waited longest" width="100%"></p>
+<p align="center"><img src="docs/media/hero.avif" alt="A glide over the round hangar, where three ships carry a waiting session's question, then Tab opens the session window on the one that has waited longest" width="100%"></p>
 
 You have agents running on five machines. One of them stopped twenty minutes ago to ask you something, in a pane you have not looked at since. Herdr knows. You do not, until you go hunting through tabs.
 
