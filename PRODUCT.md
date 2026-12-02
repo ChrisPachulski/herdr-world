@@ -279,9 +279,11 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The TARDIS is the owner's easter egg (2026-11-15): the tenth Doctor's, bigger on the
   inside: a police box at twice the size of the show's prop, opening on the console room,
   corridors, a wardrobe, a library, a pool and the zero room.
-- Private use. herdr-world is served on localhost only, from a private repository.
-  Likenesses and names of other people's ships are a private matter there; showing the
-  world, or pictures of it, to anyone else would need that looked at again first.
+- Shown publicly (the owner's call, 2026-12-02). The guest ships and the droids stay, under
+  their names, as fan-made likenesses in a public repository, and the README says so: the
+  names and designs belong to their owners, herdr-world is not affiliated with or endorsed
+  by any of them, and its licence (MIT) covers only its own code and original designs. The
+  page itself is still served on localhost only.
 - **The corner** (binding, 2026-11-22). Every screen's buttons sit together in one row at
   the top right, all one size, as icons, ordered by importance with the most important
   outermost: a screen's red power button is always outermost, Systems sits just inside

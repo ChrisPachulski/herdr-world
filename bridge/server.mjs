@@ -1949,7 +1949,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }, 20000);
   tick();
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`herdr-world is at http://127.0.0.1:${PORT} (this machine only)`);
+    console.log(`herdr-world is at http://127.0.0.1:${PORT} (this machine only${canTell() ? ', and only the account that runs it' : ''})`);
     for (const machine of fleet) console.log(`  ${machine.name}: ${machine.source.kind === 'remote' ? `saved machine ${machine.source.label}` : machine.source.kind === 'local' ? 'this machine' : 'no source'}`);
     if (onExample) console.log(`  using fleet.example.json: this machine stands at the hub as ${fleet.find((machine) => machine.slot === 'hub')?.name}. Copy it to fleet.json to name your own machines.`);
     if (askModel) console.log(`  names sessions and spaces with ${claudeBin}: each idle session's recent screen text goes to Claude Haiku ("names": false in the fleet file turns this off)`);
