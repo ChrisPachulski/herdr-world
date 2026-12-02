@@ -1,4 +1,4 @@
-"""The police box's fixed carcass (part frame of tardis2's hull.glb), all on node 'body'.
+"""The police box's fixed carcass (part frame of the Blender box's hull.glb), all on node 'body'.
 
 Builds the plinth in two plain low steps with worn 1 cm arrises and three knocked corners; the
 four corner posts, square timber with a foot block and a raised strip on each outer face, running

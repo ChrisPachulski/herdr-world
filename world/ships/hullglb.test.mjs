@@ -7,7 +7,7 @@ import { THREE } from '../../storyboard/rig.js';
 import { read, hull, legs, grounded } from './hullglb.js';
 import { stanceOf, setGear } from './index.js';
 
-const MODEL = new URL('./tardis2/box.glb', import.meta.url);
+const MODEL = new URL('./tardis/blender/box/box.glb', import.meta.url);
 const BYTES = await read(MODEL);
 
 // The nodes of the .glb as its JSON names them.

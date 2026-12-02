@@ -1,15 +1,19 @@
-// The police box as Blender models it: world/ships/tardis2/hull.glb, written by build.py from the
-// parts under tardis2/blender/ (measures.py holds every size), read here with hullglb.js and
+// NOT LOADED. This is the police box as its Blender model draws it, kept beside the coded box
+// (box.js) to work on later. It was the second TARDIS (ship id tardis2); the owner looked at both
+// on 2026-12-01 and kept the coded box. blender/box/README.md says how to put it back on a berth.
+//
+// The police box as Blender models it: blender/box/hull.glb, written by build.py from the
+// parts beside it in blender/box/ (measures.py holds every size), read here with hullglb.js and
 // painted by name in the first box's worked paint: its weathered navy in three tones, the chalky
 // roof, the brass and steel of the door furniture. What is drawn on canvases (the windows, the
 // signs, the plate on the telephone hatch, the lamp's ribbed glass) and the lamp's halo are the
 // first box's, as are how it fades from its berth and how its doors swing.
 import { THREE, basic, glow, sign, canvasTex } from '../../../storyboard/rig.js';
 import { read, hull } from '../hullglb.js';
-import { paints, drawn, drawWindow, drawSign, drawPlate, drawRibs, shining, PANE, LENS, HALO, LAMP, HATCH } from '../tardis/box.js';
-import { SIZE } from '../tardis/plan.js';
+import { paints, drawn, drawWindow, drawSign, drawPlate, drawRibs, shining, PANE, LENS, HALO, LAMP, HATCH } from './box.js';
+import { SIZE } from './plan.js';
 
-const BYTES = await read(new URL('./hull.glb', import.meta.url));
+const BYTES = await read(new URL('./blender/box/hull.glb', import.meta.url));
 
 // The wear pictures of paints() were each stretched over one piece of the first box; the model's
 // UVs run in metres (u across a face, v up it). The boards' grain is mirrored at its edges, so no

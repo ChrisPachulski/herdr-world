@@ -1,4 +1,4 @@
-# The police box's roof (part roof of tardis2's hull.glb): everything above the cornice's head
+# The police box's roof (part roof of the Blender box's hull.glb): everything above the cornice's head
 # (M.CORNICE, y = 4.80), all on node 'body'. The two stepped tiers, each a boarded step with a
 # slight fall outward, an overhanging drip lip with a rounded arris and a riser below it; the
 # shallow four-sided pyramid, one lead sheet over boards dressed down over a fascia at its foot,

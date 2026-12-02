@@ -1,11 +1,11 @@
 # Ship hulls built in Blender
 
 A ship's hull can be modelled by headless Blender Python, the way the droids (world/droids) and
-the second TARDIS's police box (world/ships/tardis2/box.py) are: a script builds closed solids,
-bakes a soft shade into them and writes a .glb the page reads. build.py here is the driver;
-shipkit.py has the ship-scale shapes; the droid kit (world/droids/kit.py) has the small ones
-(box, cylinder, ball, lathe, loft, extrude, tube, shell, wrap) and the ways of changing a shape
-(move, turn, scale, mirror, join, bevel, carve).
+the second TARDIS's police box, kept unloaded (world/ships/tardis/blender/box/box.py), are: a
+script builds closed solids, bakes a soft shade into them and writes a .glb the page reads.
+build.py here is the driver; shipkit.py has the ship-scale shapes; the droid kit
+(world/droids/kit.py) has the small ones (box, cylinder, ball, lathe, loft, extrude, tube, shell,
+wrap) and the ways of changing a shape (move, turn, scale, mirror, join, bevel, carve).
 
 ## Budget first
 

@@ -1,4 +1,4 @@
-# The police box's door furniture (part fittings of tardis2's hull.glb), on the two front leaves.
+# The police box's door furniture (part fittings of the Blender box's hull.glb), on the two front leaves.
 # On node 'left': the telephone hatch, a small door standing proud in the leaf's top sunk panel,
 # a flat field the page lays the plate on, framed by four mitred members with a countersunk
 # screw at each corner, a dark gap line all round it, two cranked hinges with knuckles and pins

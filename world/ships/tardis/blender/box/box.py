@@ -1,13 +1,13 @@
 # The police box of the TARDIS, modelled in Blender. Run headless, it writes box.glb beside it:
 #
-#   Blender --background --factory-startup --python world/ships/tardis2/box.py
+#   Blender --background --factory-startup --python world/ships/tardis/blender/box/box.py
 #
 # Built to the measures of world/ships/tardis/box.js (the 2005 prop's size; the ship scales it by
 # SIZE), in the game's axes (+y up, doors toward +z), and turned to Blender's at the end. Every
 # frame, post, rail and cornice is chamfered, so their edges catch the hangar's light as the
 # prop's painted wood does. The nodes are "body" and the two front leaves "left" and "right",
 # each leaf's origin on its hinge. The windows, the signs and the lamp's glass carry materials
-# named for them, and the ship draws those faces itself (tardis2/box.js).
+# named for them, and the ship draws those faces itself (tardis/box-blender.js).
 import math
 import os
 import bmesh

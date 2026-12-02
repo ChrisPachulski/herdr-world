@@ -1,6 +1,6 @@
 # The police box's measures for its Blender hull (hull.glb): metres at the size it stands in the
 # hangar, in the contract's frame (+y up, the deck at y = 0, the front doors toward +z, the box
-# centred on x = 0 and z = 0). Taken from today's box (tardis/box.js and tardis2/box.py), which
+# centred on x = 0 and z = 0). Taken from today's box (tardis/box.js and box.py beside this file), which
 # are measured at the 2005 prop's size and stood at SIZE = 2 (tardis/plan.js): every number here
 # is the prop's times S, so the new hull keeps today's bounds (3.0 m square, 5.836 m to the
 # finial), its stance, its hinges and every face the page draws on. Left and right are as seen

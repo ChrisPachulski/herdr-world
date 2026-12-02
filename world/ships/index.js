@@ -30,7 +30,6 @@ import ranger from './ranger.js';
 import endurance from './endurance.js';
 import invisiblejet from './invisiblejet.js';
 import tardis from './tardis.js';
-import tardis2 from './tardis2.js';
 import irongiant from './irongiant.js';
 import serenity from './serenity.js';
 import tie from './tie.js';
@@ -38,7 +37,7 @@ import planetexpress from './planetexpress.js';
 import razorcrest from './razorcrest.js';
 import bebop from './bebop.js';
 
-export const SHIPS = [kestrel, mule, lancer, halo, twinhull, anvil, tug, manta, spindle, heron, wasp, trident, rocinante, slave1, ebonhawk, falcon, enterprise, arwing, milano, naboo, dodgers, hailmary, ranger, endurance, invisiblejet, tardis, irongiant, serenity, tie, planetexpress, razorcrest, bebop, tardis2];
+export const SHIPS = [kestrel, mule, lancer, halo, twinhull, anvil, tug, manta, spindle, heron, wasp, trident, rocinante, slave1, ebonhawk, falcon, enterprise, arwing, milano, naboo, dodgers, hailmary, ranger, endurance, invisiblejet, tardis, irongiant, serenity, tie, planetexpress, razorcrest, bebop];
 
 // One ship, ready to stand on a berth. The hull is a group of its own inside the craft, so it
 // can be hidden while the owner is aboard. `accent` recolours the trim, as a bay does;
