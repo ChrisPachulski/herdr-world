@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE } from './server.mjs';
+import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn } from './server.mjs';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -674,4 +674,63 @@ test('a dark machine\'s spaces keep the names and order they were last seen with
   assert.deepEqual(dark.map((space) => [space.id, space.label]), [['w2', 'Site'], ['w1', 'Notes'], ['w5', 'shared']]);
   assert.deepEqual(dark[0].custom, { sun: 1 });
   assert.deepEqual(darkSpaces([], undefined), []);
+});
+
+// What a stranger meets on a first run: no Herdr, an odd answer from it, the example fleet,
+// and naming that is said out loud.
+test('a herdr command that cannot be started is told apart from one that failed', () => {
+  assert.equal(notInstalled(Object.assign(new Error('x'), { code: 'ENOENT' })), true);
+  assert.equal(notInstalled(Object.assign(new Error('x'), { code: 'EACCES' })), true);
+  assert.equal(notInstalled(Object.assign(new Error('x'), { code: 1 })), false);
+  assert.equal(notInstalled(new Error('no answer')), false);
+  assert.equal(NO_HERDR, 'Herdr was not found on this machine');
+});
+
+test('a saved machine list that is not a list is read as none, with a warning', () => {
+  for (const answer of [{}, null, 'machines', 3]) {
+    const { saved, warning } = savedList(answer);
+    assert.deepEqual(saved, []);
+    assert.match(warning, /not a list/);
+  }
+  assert.match(savedList({}).warning, /an object/);
+  const { saved, warning } = savedList([{ label: 'studio', enabled: true }, { enabled: true }, null, { label: 7 }]);
+  assert.equal(warning, null);
+  assert.deepEqual(saved, [{ label: 'studio', enabled: true }]);
+});
+
+const EXAMPLE = JSON.parse(readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'fleet.example.json'), 'utf8'));
+
+test('on the example fleet this machine takes the hub, and the rest stay examples', () => {
+  const out = exampleHub(EXAMPLE, 'Kenny-Mac.local', true);
+  const hub = out.machines.find((machine) => machine.slot === 'hub');
+  assert.equal(hub.id, 'KennyMac');
+  assert.deepEqual(hub.match, ['kenny-mac']);
+  assert.equal(hub.name, 'KENNY-MAC');
+  assert.equal(hub.short, 'KENNY-MAC');
+  assert.deepEqual(out.machines.filter((machine) => machine.slot !== 'hub'), EXAMPLE.machines.filter((machine) => machine.slot !== 'hub'));
+  assert.equal(EXAMPLE.machines.find((machine) => machine.slot === 'hub').id, 'tower', 'the file itself keeps its example hub');
+});
+
+test("a fleet file of the owner's own is returned untouched", () => {
+  assert.equal(exampleHub(EXAMPLE, 'Kenny-Mac.local', false), EXAMPLE);
+});
+
+test('an odd host name still gives the hub a valid id', () => {
+  const ID = /^[A-Za-z0-9]{1,24}$/;
+  for (const [host, want] of [['a.b.c', 'a'], ['my-box', 'mybox'], ['\u00e9t\u00e9-pc', 'tpc'], ['\u6771\u4eac', 'tower'], ['', 'tower'], [undefined, 'tower'], ['x'.repeat(40), 'x'.repeat(24)], ['Studio', 'tower']]) {
+    const hub = exampleHub(EXAMPLE, host, true).machines.find((machine) => machine.slot === 'hub');
+    assert.match(hub.id, ID, String(host));
+    assert.equal(hub.id, want, String(host));
+    assert.ok(hub.name.length > 0);
+  }
+});
+
+test('the example fleet ships with naming off, and naming reads the fleet file and the environment', () => {
+  assert.equal(EXAMPLE.names, false);
+  assert.equal(typeof EXAMPLE.namesNote, 'string');
+  assert.equal(namingOn({ names: false }, {}), false);
+  assert.equal(namingOn({ names: true }, {}), true);
+  assert.equal(namingOn({}, {}), true);
+  assert.equal(namingOn({}, { HERDR_WORLD_NAMES: 'off' }), false);
+  assert.equal(namingOn({ names: true }, { HERDR_WORLD_NAMES: 'off' }), false);
 });
