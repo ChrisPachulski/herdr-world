@@ -1,10 +1,12 @@
 # The protocol droid's head, after the 3PO unit in A New Hope: the egg-shaped skull, the face
 # sculpted into it (flat cheeks running down in a wedge to a narrow chin), the faceplate's stepped
 # edge arching over each eye as a heavy brow and running back to the band, the band over the skull
-# from ear to ear with its notches and the two pins on top, the eyes (a bold raised rim, a dark
-# socket inside it and a small lit lamp deep in the socket behind slat bars), the nose ridge, the
-# deep black mouth slot, the jaw line, the ear discs with their brackets, the disc on the back of
-# the skull, and the ribbed neck plug the head turns on. Built on node "head", which turns about
+# from ear to ear with its notches and the two pins on top, the eyes (lamp housings: a goggle rim
+# stepped in two tiers standing well out of the face, a lit disc nearly filling it behind bold dark
+# slat bars), the nose ridge, the hard square mouth slot in its raised lip plate, the dark jaw seam,
+# the hard cheek creases, the dark gap and rivets along the faceplate's edge that make it a separate
+# shell, the ear discs with their brackets, the disc on the back of the skull, and the ribbed neck
+# plug the head turns on. Built on node "head", which turns about
 # (0, NECK_Y, 0). Frames: a-new-hope-000646 (front), 002823 (three-quarter), 011044 (profile),
 # the studio's head photograph (side), empire-012751 (from below, the two pins), web rear
 # photo (back disc).
@@ -31,16 +33,20 @@ BAND_W = 0.013                                              # the band's width
 BAND_UP = 0.0028                                            # how far the band stands proud of the skull
 EYE_X = 0.039                                               # either side of the centre line
 EYE_Y = 1.632
-SOCKET_R = 0.0165                                           # the dark socket inside the rim
-RIM_R = 0.0255                                              # the raised rim's outer edge
-RIM_UP = 0.0065                                             # how far the rim stands out of the face
-SOCKET_D = 0.016                                            # how deep the socket goes behind the rim's lip
-LAMP_R = SOCKET_R * 0.4                                     # the lit lamp: 40% of the socket across
+SOCKET_R = 0.0175                                           # the lamp housing's opening
+RIM_R = 0.031                                               # the lamp bezel's foot: 0.062 across
+RIM_LIP = SOCKET_R + 0.005                                  # its lip: the wall tapers to 5 mm there
+RIM_UP = 0.0105                                             # how far the lip stands out of the face
+LAMP_Z = RIM_UP - 0.0045                                    # the lit disc, this far out of the face
+SLATS = 7                                                   # the dark bars across the lamp
+SLAT_H = 0.002                                              # each bar's height
 BROW_R = 0.0042                                             # the brow ridge's thickness over each eye
+GAP_R = 0.0018                                              # the dark gap behind the faceplate's edge
 SEAM_Y = 1.638                                              # the faceplate's top edge along the temple, back to the band
 STEP = 0.0065                                               # how far the faceplate sits in under the skull cap there
 MOUTH_Y = 1.553
-MOUTH_W, MOUTH_H, MOUTH_D = 0.030, 0.0078, 0.014            # the black slot: across, high, deep
+MOUTH_W, MOUTH_H, MOUTH_D = 0.036, 0.007, 0.012             # the black slot: across, high, deep
+LIP_W, LIP_H, LIP_UP = 0.050, 0.019, 0.0055                 # the raised lip plate round it, and how proud it stands
 JAW_Y = 1.538                                               # the line between the face and the chin plate
 EAR_Y = 1.528                                               # the jaw hinge discs
 PLUG_R = 0.040                                              # the neck plug's core
@@ -210,7 +216,7 @@ def ring_disc(radius, rings, height, segs):
     for i in range(rings + 1):
         prof += [(r, h)]
         r -= step * 0.55
-        prof += [(r, h), (r, h - 0.0015)]                  # a groove between this ring and the next
+        prof += [(r, h), (r, h - 0.003)]                   # a groove between this ring and the next
         h += (height - height * 0.45) / (rings + 1) * (1.0 if i < rings else 0.6)
         r -= step * 0.45
     prof += [(max(r, 0.0015), height), (0.0, height)]
@@ -243,21 +249,42 @@ def holes():
     return kit.join(*parts)
 
 
-def brow_path(s):
-    """The brow on one side (s = 1 the droid's left): the faceplate's top edge from the nose bridge
-    up and over the eye, down into the step along the temple."""
-    pts = [on_face(0.0, EYE_Y + 0.010, -0.001)]
-    rr = RIM_R + 0.0035
-    for deg in (150, 120, 92, 64, 38, 14):
+def brow_path(s, wider=0.0, out=0.0):
+    """The brow on one side (s = 1 the droid's left): the faceplate's top edge from the top of the eye
+    over the eye, down into the step along the temple; wider rides that much further out."""
+    pts = []                                                # it starts over the eye's outer half: no brow, no bridge
+    rr = RIM_R + 0.0035 + wider
+    for deg in (72, 48, 24, 6):
         t = math.radians(deg)
-        pts.append(on_face(s * (EYE_X + rr * math.cos(t)), EYE_Y + rr * math.sin(t), 0.0))
-    pts.append(on_face(s * (EYE_X + rr + 0.006), SEAM_Y, -0.001))
+        pts.append(on_face(s * (EYE_X + rr * math.cos(t)), EYE_Y + rr * math.sin(t), out))
+    pts.append(on_face(s * (EYE_X + rr + 0.006), SEAM_Y, out - 0.001))
     return pts
+
+
+def temple_path(s, dy=0.0):
+    """The faceplate's edge along the temple on one side, from the brow back to the band."""
+    return [surf(s * (TEMPLE_A + (BAND_A - TEMPLE_A) * k / 9), SEAM_Y - 0.0012 + dy) for k in range(10)]
+
+
+def ridge(p, q, half=0.0028, up=0.0026):
+    """A hard three-sided ridge on the face from p to q: two flat facets meeting in a sharp crease."""
+    a, b = angle_on_face(p), angle_on_face(q)
+    pts = []
+    for at, ang in ((p, a), (q, b)):
+        n = normal(ang, at.y)
+        side = (q - p).cross(n).normalized() * half
+        pts += [at + side - n * 0.002, at - side - n * 0.002, at + n * up]
+    return hull(pts)
+
+
+def angle_on_face(p):
+    """The angle round the head of a point on the front of the face."""
+    return math.copysign(angle_at_x(abs(p.x), p.y), p.x) if p.x else 0.0
 
 
 def jaw_path():
     """The jaw line under the mouth, round from one ear to the other."""
-    a1 = angle_at_z(BAND_Z + 0.004, JAW_Y)
+    a1 = angle_at_z(BAND_Z + 0.020, JAW_Y)                   # it ends at the ear's bracket
     return [surf(a1 * (k - 10) / 10.0, JAW_Y) for k in range(21)]
 
 
@@ -270,19 +297,33 @@ def build(model):
     for s in (1, -1):
         model.add(NODE, 'plate', kit.tube(brow_path(s), BROW_R, segments=7, steps=2))
 
-    # The cheek's edge: the crease from under the eye down to the chin that makes the face a wedge.
+    # The faceplate's edge as a separate shell: a dark gap above each brow and along the temple
+    # step back to the band, and rivets along the edge on the faceplate side.
     for s in (1, -1):
-        crease = [on_face(s * (EYE_X + 0.012), EYE_Y - 0.026), on_face(s * 0.034, 1.572), on_face(s * 0.022, JAW_Y + 0.002)]
-        model.add(NODE, 'plate', kit.tube(crease, 0.0012, segments=5, steps=3))
+        model.add(NODE, 'dark', kit.tube(brow_path(s, 0.0048, -0.0008), GAP_R, segments=6, steps=1))
+        model.add(NODE, 'dark', kit.tube(temple_path(s), GAP_R, segments=6, steps=1))
+        rivets = []
+        for k in (2, 5, 8):
+            a = s * (TEMPLE_A + (BAND_A - TEMPLE_A) * k / 9)
+            y = SEAM_Y - 0.0095
+            rivets.append(orient(kit.cylinder(0.0028, 0.006, at=(0, 0, 0), axis='z', segments=8, bevel=0.0), surf(a, y), normal(a, y)))
+        model.add(NODE, 'joint', kit.join(*rivets))
 
-    # The jaw line: a thin raised seam under the mouth, round to each ear.
-    model.add(NODE, 'plate', kit.tube(jaw_path(), 0.0013, segments=5, steps=1))
+    # The cheek's edges: hard creases from under the eye down to the chin that make the face a wedge.
+    for s in (1, -1):
+        crease = [on_face(s * (EYE_X + 0.014), EYE_Y - 0.029), on_face(s * 0.033, 1.572), on_face(s * 0.021, JAW_Y + 0.003)]
+        model.add(NODE, 'plate', kit.join(*(ridge(p, q) for p, q in zip(crease, crease[1:]))))
+
+    # The jaw line: a bold dark seam under the mouth, round to each ear.
+    model.add(NODE, 'dark', kit.tube(jaw_path(), 0.0017, segments=6, steps=1))
 
     # The band over the skull from ear to ear, covering the faceplate's back edge, its notches,
     # and the two pins on its top.
     slab = kit.box(0.3, CROWN_Y + 0.05 - (EAR_Y + 0.006), BAND_W, at=(0, (CROWN_Y + 0.05 + EAR_Y + 0.006) / 2, BAND_Z), bevel=0.0)
     band = kit.carve(head_solid(BAND_UP, 40, base_surf), slab, 'INTERSECT')
     model.add(NODE, 'plate', kit.bevel(band, 0.0007))
+    under = kit.box(0.3, CROWN_Y + 0.05 - (EAR_Y + 0.006), BAND_W + 0.007, at=(0, (CROWN_Y + 0.05 + EAR_Y + 0.006) / 2, BAND_Z), bevel=0.0)
+    model.add(NODE, 'dark', kit.carve(head_solid(BAND_UP * 0.45, 24, base_surf), under, 'INTERSECT'))  # a dark line each side of the band
     notches = []
     for s in (1, -1):
         for k in range(9):
@@ -294,40 +335,43 @@ def build(model):
     model.add(NODE, 'dark', kit.join(*notches))
     for s in (1, -1):
         foot_y = CROWN_Y - 0.0035
-        model.add(NODE, 'plate', kit.cylinder(0.0022, 0.012, at=(s * PIN_X, foot_y + 0.004, BAND_Z), segments=10, bevel=0.0006))
-        model.add(NODE, 'plate', kit.cylinder(0.0034, 0.0022, at=(s * PIN_X, foot_y + 0.0105, BAND_Z), segments=10, bevel=0.0006))
+        model.add(NODE, 'plate', kit.cylinder(0.0022, 0.012, at=(s * PIN_X, foot_y + 0.004, BAND_Z), segments=8, bevel=0.0006))
+        model.add(NODE, 'plate', kit.cylinder(0.0034, 0.0022, at=(s * PIN_X, foot_y + 0.0105, BAND_Z), segments=8, bevel=0.0006))
 
-    # The eyes: a bold raised rim, the dark socket inside it, a small lit lamp at the bottom of the
-    # socket and slat bars across the socket in front of it.
+    # The eyes: lamp housings. A fat conical bezel grown out of the faceplate on a fillet, a dark
+    # liner inside it, the lit disc nearly filling the opening and bold dark slat bars across it.
     for at, way in eye_frames():
-        rim = disc([(SOCKET_R, -0.006), (RIM_R, -0.006), (RIM_R, 0.0010), (RIM_R - 0.0018, RIM_UP - 0.0008),
-                    (RIM_R - 0.0045, RIM_UP), (SOCKET_R + 0.0022, RIM_UP - 0.0004), (SOCKET_R, RIM_UP - 0.0022)], 24, closed=True)
+        rim = disc([(SOCKET_R, -0.006), (RIM_R + 0.004, -0.006), (RIM_R + 0.004, -0.0015), (RIM_R + 0.0015, -0.0002),
+                    (RIM_R, 0.0012), (RIM_LIP + 0.0012, RIM_UP - 0.0012), (RIM_LIP, RIM_UP),
+                    (SOCKET_R + 0.0012, RIM_UP), (SOCKET_R, RIM_UP - 0.0012)], 28, closed=True)
         model.add(NODE, 'plate', orient(rim, at, way))
-        socket = disc([(SOCKET_R - 0.0012, RIM_UP - 0.0025), (SOCKET_R - 0.0012, -SOCKET_D), (SOCKET_R + 0.0004, -SOCKET_D),
-                       (SOCKET_R + 0.0004, RIM_UP - 0.0025)], 20, closed=True)
-        model.add(NODE, 'dark', orient(socket, at, way))
-        floor = disc([(0.0, -SOCKET_D - 0.002), (SOCKET_R + 0.0004, -SOCKET_D - 0.002), (SOCKET_R + 0.0004, -SOCKET_D + 0.0015), (0.0, -SOCKET_D + 0.0015)], 16)
-        model.add(NODE, 'dark', orient(floor, at, way))
-        lamp = disc([(0.0, -SOCKET_D + 0.001), (LAMP_R, -SOCKET_D + 0.001), (LAMP_R, -SOCKET_D + 0.0035),
-                     (LAMP_R * 0.6, -SOCKET_D + 0.0045), (0.0, -SOCKET_D + 0.0048)], 20)
+        liner = disc([(SOCKET_R - 0.0008, RIM_UP - 0.0015), (SOCKET_R - 0.0008, LAMP_Z - 0.003), (SOCKET_R + 0.0004, LAMP_Z - 0.003),
+                      (SOCKET_R + 0.0004, RIM_UP - 0.0015)], 20, closed=True)
+        model.add(NODE, 'dark', orient(liner, at, way))
+        lamp = disc([(0.0, LAMP_Z - 0.002), (SOCKET_R - 0.0006, LAMP_Z - 0.002), (SOCKET_R - 0.0006, LAMP_Z), (0.0, LAMP_Z + 0.0008)], 20)
         model.add(NODE, 'lamp', orient(lamp, at, way))
+        pitch = 2 * SOCKET_R / (SLATS + 1)
         bars = []
-        for i in range(7):
-            dy = (i - 3) * 0.0042
-            span = 2 * math.sqrt(max(0.0, (SOCKET_R - 0.0008) ** 2 - dy * dy))
-            bars.append(kit.box(span, 0.0011, 0.0016, at=(0, dy, -0.0045), bevel=0.0))
-        model.add(NODE, 'plate', orient(kit.join(*bars), at, way))
+        for i in range(SLATS):
+            dy = (i - (SLATS - 1) / 2) * pitch
+            span = 2 * math.sqrt(max(0.0, (SOCKET_R - 0.001) ** 2 - dy * dy))  # clear of the liner
+            bars.append(kit.box(span, SLAT_H, 0.0022, at=(0, dy, LAMP_Z + 0.0016), bevel=0.0))
+        model.add(NODE, 'dark', orient(kit.join(*bars), at, way))
 
-    # The nose: a triangular ridge from between the eyes down to its flat foot over the mouth.
-    nose = [on_face(0, EYE_Y - 0.006, -0.003), on_face(0, EYE_Y - 0.006, 0.0015),
+    # The nose: a triangular ridge from below the eye line down to its flat foot over the mouth.
+    nose = [on_face(0, EYE_Y - 0.020, -0.003), on_face(0, EYE_Y - 0.020, 0.0015),
             on_face(-0.0135, 1.583, -0.003), on_face(0.0135, 1.583, -0.003),
             on_face(-0.0125, 1.584, 0.0030), on_face(0.0125, 1.584, 0.0030),
             on_face(0, 1.585, 0.0085), on_face(0, 1.606, 0.0050)]
     model.add(NODE, 'plate', hull(nose, 0.0008))
 
-    # The mouth: a black lined slot, deep in the face.
-    w, h, d, t = MOUTH_W + 0.0016, MOUTH_H + 0.0016, MOUTH_D, 0.0012
-    liner = kit.join(kit.box(w, h, t, at=(0, 0, -d), bevel=0.0),                      # the floor
+    # The mouth: a hard square slot in a raised lip plate, black lined and deep in the face.
+    lw, lh, ow, oh = LIP_W, LIP_H, MOUTH_W + 0.0016, MOUTH_H + 0.0016
+    plate = kit.box(lw, lh, LIP_UP + 0.006, at=(0, 0, (LIP_UP - 0.006) / 2), bevel=0.0)
+    lip = kit.carve(plate, kit.box(ow, oh, 0.05, bevel=0.0))
+    model.add(NODE, 'plate', orient(lip, on_face(0, MOUTH_Y), face_normal(0, MOUTH_Y)))
+    w, h, d, t = MOUTH_W + 0.0034, MOUTH_H + 0.0034, MOUTH_D, 0.0012
+    liner = kit.join(kit.box(w, h, t, at=(0, 0, -d), bevel=0.0),                         # the floor
                      kit.box(w, t, d, at=(0, (h - t) / 2, -d / 2 + 0.001), bevel=0.0),   # the roof
                      kit.box(w, t, d, at=(0, -(h - t) / 2, -d / 2 + 0.001), bevel=0.0),  # the sill
                      kit.box(t, h, d, at=((w - t) / 2, 0, -d / 2 + 0.001), bevel=0.0),   # the left end
@@ -338,20 +382,23 @@ def build(model):
     # the faceplate, and a smaller disc behind and above it on the skull.
     for s in (1, -1):
         a = angle_at_z(BAND_Z, EAR_Y) * s
-        model.add(NODE, 'plate', orient(ring_disc(0.0195, 3, 0.010, 14), surf(a, EAR_Y), normal(a, EAR_Y)))
+        model.add(NODE, 'plate', orient(ring_disc(0.0195, 3, 0.011, 14), surf(a, EAR_Y), normal(a, EAR_Y)))
+        model.add(NODE, 'joint', orient(disc([(0.0, -0.0015), (0.0228, -0.0015), (0.0228, 0.0024), (0.0, 0.0024)], 16), surf(a, EAR_Y), normal(a, EAR_Y)))  # not 'dark': it would cross the band's dark lines
+        model.add(NODE, 'joint', orient(kit.cylinder(0.0042, 0.006, at=(0, 0, 0.011), axis='z', segments=10, bevel=0.001), surf(a, EAR_Y), normal(a, EAR_Y)))
         a2 = angle_at_z(BAND_Z + 0.024, EAR_Y + 0.004) * s
         bracket = kit.box(0.016, 0.012, 0.010, at=(0, 0, 0.0), bevel=0.0012)
         model.add(NODE, 'plate', orient(bracket, surf(a2, EAR_Y + 0.004), normal(a2, EAR_Y + 0.004)))
         a3 = angle_at_z(-0.070, 1.585) * s
-        model.add(NODE, 'plate', orient(ring_disc(0.011, 2, 0.006, 12), surf(a3, 1.585), normal(a3, 1.585)))
+        model.add(NODE, 'plate', orient(ring_disc(0.011, 2, 0.006, 10), surf(a3, 1.585), normal(a3, 1.585)))
 
     # The disc high on the back of the skull.
     back_y = 1.672
-    model.add(NODE, 'plate', orient(ring_disc(0.026, 3, 0.008, 16), surf(math.pi, back_y), normal(math.pi, back_y)))
+    model.add(NODE, 'plate', orient(ring_disc(0.026, 3, 0.009, 16), surf(math.pi, back_y), normal(math.pi, back_y)))
+    model.add(NODE, 'dark', orient(disc([(0.0, -0.004), (0.0295, -0.004), (0.0295, 0.0022), (0.0, 0.0022)], 20), surf(math.pi, back_y), normal(math.pi, back_y)))
 
-    # The neck: the plug under the head, ribbed like the collar it stands in.
+    # The neck: the plug under the head, ribbed like the collar it stands in, black between the ribs.
     top = BOTTOM_Y + 0.012
-    model.add(NODE, 'joint', kit.cylinder(PLUG_R, top - LOW_Y, at=(0, (top + LOW_Y) / 2, 0), segments=16, bevel=0.0015))
+    model.add(NODE, 'dark', kit.cylinder(PLUG_R, top - LOW_Y, at=(0, (top + LOW_Y) / 2, 0), segments=16, bevel=0.0015))
     for k in range(3):
         y = LOW_Y + 0.0035 + k * 0.0085
         model.add(NODE, 'plate', kit.cylinder(PLUG_RIB_R - 0.002 * k, 0.0055, at=(0, y, 0), segments=20, bevel=0.0015))

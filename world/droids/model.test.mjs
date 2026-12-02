@@ -17,7 +17,7 @@ const meshes = (kind) => {
 
 // Twelve of them are drawn at once, and every surface is multiplied by its baked shade: a model
 // written without it would be drawn unshaded, and one that has grown would slow the hall.
-for (const [kind, most] of [['astromech', 40000], ['protocol', 46000]]) {
+for (const [kind, most] of [['astromech', 40000], ['protocol', 49000]]) {
   test('the ' + kind + ' model carries its baked shade on every surface and stays within its triangles', () => {
     const all = meshes(kind);
     assert.ok(all.length > 0);

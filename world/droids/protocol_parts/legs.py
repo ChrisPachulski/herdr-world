@@ -1,9 +1,11 @@
-# The protocol droid's legs: the thigh and knee (node "leg_<side>", turning at the hip) and the
-# shin, ankle and foot (node "shin_<side>", bending at the knee). The left leg is built standing
-# straight at x = +HIP_X, then copied across for the right; the right shin's plates are bare silver.
-# Shaped on the film's head-on and rear views of the 3PO unit: full rounded thighs that nearly meet
-# under the pelvis, a wide ribbed knee drum with a disc on its outer side, a real calf and a
-# rounded boot on a thick sole.
+# The protocol droid's legs: the hip drum, thigh and knee (node "leg_<side>", turning at the hip)
+# and the shin, ankle and foot (node "shin_<side>", bending at the knee). The left leg is built
+# standing straight at x = +HIP_X, then copied across for the right; the right shin's plates are
+# the accent finish. Shaped on the studio's front and rear photographs of the 3PO unit and
+# a-new-hope-000326: a dark hip drum showing under the pelvis, a boxy tapered thigh of flat plates
+# split by dark seams with a ribbed strap down the outer side and rods in an open channel on the
+# inner, a knee block strapped across the front with a ringed disc outside and ribbing behind,
+# tall seamed shin plates over a ribbed ankle ring, and a boot with a toe cap on a thick sole.
 import math
 
 from mathutils import Vector
@@ -12,26 +14,33 @@ import kit
 from protocol_parts import measures as M
 
 X = M.HIP_X                                                 # the leg's own line, left side
-SEAM = 0.10                                                 # the gap between two plates, as an angle round the limb
-PLATE_UP = 0.0025                                           # how far a plate stands proud of the core under it
 OUTER = math.pi / 2                                         # u of the leg's outer side (+x on the left leg)
+GAP = 0.03                                                  # half a seam between two plates, as an angle (4 mm wide)
+PLATE_UP = 0.004                                            # how far a plate stands proud of its skin
+DEEP = 0.007                                                # how far the dark core sits under the skin
 
-THIGH_TOP = 0.93                                            # the rounded top, up inside the pelvis
-THIGH_N = 2.3                                               # a rounded-square section
-THIGH_FIT_Y = 0.75                                          # above this the thigh keeps within THIGH_R of its line
-STRAP_HALF = 0.18                                           # the ribbed side strap's half width, as an angle
-STRAP_Y0, STRAP_Y1 = 0.60, 0.86                             # and its extent up the thigh
-STRAP_RIBS = 4
+THIGH_N = 3.2                                               # a squared section with hard rounded corners
+THIGH_LO, THIGH_HI = 0.555, 0.836                           # the plating's lower and upper edges
+THIGH_BAND = 0.776                                          # the cross seam below the upper band of plates
+THIGH_FIT_Y = 0.75                                          # above this the thigh keeps near THIGH_R of its line
+FIT_SLACK = 0.004                                           # the room the pelvis leaves past THIGH_R
+CHANNEL_IN = (-OUTER - 0.25, -OUTER + 0.25)                 # the open channel on the inner side, with rods
+STRAP_OUT = (OUTER - 0.27, OUTER + 0.27)                    # the ribbed strap channel on the outer side
+STRAP_RIBS = 7
 
-KNEE_R = 0.061                                              # the knee drum's radius about its axle along x
-KNEE_HALF = 0.066                                           # half its width across, about the leg's line
-KNEE_RIBS = 6                                               # raised rings round the drum
-DISC_R = 0.040                                              # the round disc on the knee's outer side
-DISC_T = 0.0095                                             # and its thickness, keeping the leg within |x| = 0.18
+HIP_DRUM_R = 0.045                                          # the hip drum about its axle along x
+HIP_DRUM_HALF = 0.050
+
+KNEE_R = 0.056                                              # the knee drum's radius about its axle along x
+KNEE_HALF = 0.064                                           # half its width across, about the leg's line
+KNEE_RIBS = 5                                               # rings round the drum, seen behind the knee
+DISC_R = 0.042                                              # the ringed disc on the knee's outer side
+DISC_T = 0.013                                              # and its thickness, keeping the leg within |x| = 0.18
 SHIN_TOP = 0.52                                             # the shin's closed top, inside the knee drum
-PLATE_LO, PLATE_HI = 0.165, 0.445                           # the shin plating's lower and upper edges
-ANKLE_LO, ANKLE_HI = 0.088, 0.16                            # the ribbed ankle ring
-SOLE_H = 0.024                                              # the sole's thickness
+PLATE_LO, PLATE_HI = 0.172, 0.448                           # the shin plating's lower and upper edges
+SHIN_BAND = 0.392                                           # the cross seam under the shin's upper band
+ANKLE_LO, ANKLE_HI = 0.080, 0.158                           # the ribbed ankle ring
+SOLE_H = 0.030                                              # the sole's thickness
 FOOT_CZ = (0.19 - 0.08) / 2                                 # the middle of the foot, front to back
 FOOT_RZ = M.FOOT_L / 2
 
@@ -92,105 +101,141 @@ def ribbed_drum(r, half, ribs, groove, end, segments):
     return bm
 
 
+def plates_round(skin, cuts, v0, v1, material, depth=PLATE_UP, nu=6, nv=2):
+    """Plates on a skin between the angles in cuts, a seam 2 * GAP wide at every cut; a pair
+    (a, b) in cuts leaves an open channel from a to b instead."""
+    spans = []
+    for (a, b) in zip(cuts, cuts[1:]):
+        if not isinstance(a, tuple) and not isinstance(b, tuple):
+            spans.append((a + GAP, b - GAP))
+        else:
+            spans.append(((a[1] if isinstance(a, tuple) else a) + GAP, (b[0] if isinstance(b, tuple) else b) - GAP))
+    return [(material, kit.shell(skin, u0, u1, v0, v1, depth=depth, sink=DEEP + 0.001, chamfer=0.003, nu=nu, nv=nv)) for u0, u1 in spans]
+
+
+def bolt(p, axis):
+    """A hex bolt head standing on a plate at p."""
+    return ('joint', kit.cylinder(0.0055, 0.008, at=tuple(p), axis=axis, segments=6, bevel=0.0012))
+
+
 # ---------------------------------------------------------------------------------------------
-# The thigh: full and rounded, nearly meeting its fellow under the pelvis, tapering to the knee;
-# a front plate and a back plate with a ribbed strap down each side between them.
+# The hip: a dark ribbed drum on the hip axle, showing between the pelvis rim and the thigh.
 
-THIGH = [                                                   # the plating's skin, bottom first, about the leg's line
-    {'y': 0.52, 'rx': 0.060, 'rz': 0.054, 'n': THIGH_N},
-    {'y': 0.60, 'rx': 0.0625, 'rz': 0.057, 'n': THIGH_N},
-    {'y': 0.70, 'rx': 0.068, 'rz': 0.062, 'n': THIGH_N},
-    {'y': 0.80, 'rx': 0.0735, 'rz': 0.066, 'n': THIGH_N},
-    {'y': 0.89, 'rx': 0.0755, 'rz': 0.067, 'n': THIGH_N},
-]
-THIGH_CAP = [                                               # the rounded top above the plating
-    {'y': 0.905, 'rx': 0.071, 'rz': 0.063, 'n': 2.2},
-    {'y': 0.918, 'rx': 0.058, 'rz': 0.052, 'n': 2.1},
-    {'y': 0.926, 'rx': 0.038, 'rz': 0.034, 'n': 2.0},
-    {'y': THIGH_TOP, 'rx': 0.012, 'rz': 0.012, 'n': 2.0},
-]
-
-
-def thigh():
-    """The core, the plates with seams between them, the ribbed straps down both sides and the hip
-    axle. Gives back [(material, bmesh)] about x = 0."""
-    core = kit.loft(shrunk(THIGH, 0.003), segments=20)
-    pieces = [('joint', core)]                              # shows in the seams and the side channels
-    pieces.append(('plate', kit.loft(THIGH[-1:] + THIGH_CAP, segments=20)))   # the rounded top
-    skin = on_loft(THIGH)
-    front = (-OUTER + STRAP_HALF + SEAM / 2, OUTER - STRAP_HALF - SEAM / 2)
-    back = (OUTER + STRAP_HALF + SEAM / 2, 3 * OUTER - STRAP_HALF - SEAM / 2)
-    for u0, u1 in (front, back):                            # the long front and back plates
-        pieces.append(('plate', kit.shell(skin, u0, u1, 0.545, 0.889, depth=PLATE_UP, sink=0.006, chamfer=0.002, nu=8, nv=3)))
-    u0, u1 = front                                          # the upper front plate, lapped over the long one below the hip
-    pieces.append(('plate', kit.shell(skin, u0 + 0.22, u1 - 0.22, 0.775, 0.889, depth=PLATE_UP + 0.0012, sink=0.006, chamfer=0.002, nu=6, nv=1)))
-    for u in (OUTER, -OUTER):                               # the ribbed strap in the dark channel down each side
-        side = 1 if u > 0 else -1
-        for i in range(STRAP_RIBS):
-            y = STRAP_Y0 + 0.014 + i * (STRAP_Y1 - STRAP_Y0 - 0.028) / (STRAP_RIBS - 1)
-            s = section_at(THIGH, y)
-            pieces.append(('plate', kit.box(0.007, 0.0085, 2 * s['rz'] * math.sin(STRAP_HALF) * 1.1, at=(side * (s['rx'] - 0.001), y, 0), bevel=0.0015)))
-    pieces.append(('joint', kit.cylinder(0.026, 0.118, at=(0, M.HIP_Y, 0), axis='x', segments=12, bevel=0.003)))   # hip axle
+def hip():
+    drum = ribbed_drum(HIP_DRUM_R, HIP_DRUM_HALF, 3, 0.006, 0.008, 12)
+    pieces = [('joint', kit.move(drum, 0, M.HIP_Y, 0))]
+    pieces.append(('joint', kit.cylinder(0.024, 0.12, at=(0, M.HIP_Y, 0), axis='x', segments=12, bevel=0.003)))  # the axle
+    for side in (-1, 1):                                                                                         # the yoke cheeks down onto the thigh
+        pieces.append(('dark', kit.box(0.010, 0.05, 0.05, at=(side * (HIP_DRUM_HALF + 0.004), M.HIP_Y - 0.028, 0), bevel=0.003)))
     return pieces
 
 
 # ---------------------------------------------------------------------------------------------
-# The knee: a wide drum on the axle along x, ribbed all round and standing out past thigh and
-# shin, a stepped round disc on its outer side and an axle cap on the inner.
+# The thigh: a tapered squared shell of flat plates over a dark core, split by vertical seams
+# front and back and a cross seam under the upper band, a ribbed strap down the outer side and
+# rods in an open channel down the inner.
+
+THIGH = [                                                   # the plating's skin, bottom first, about the leg's line
+    {'y': THIGH_LO - 0.01, 'rx': 0.056, 'rz': 0.050, 'n': THIGH_N},
+    {'y': 0.65, 'rx': 0.061, 'rz': 0.055, 'n': THIGH_N},
+    {'y': 0.75, 'rx': 0.066, 'rz': 0.059, 'n': THIGH_N},
+    {'y': THIGH_HI + 0.006, 'rx': 0.068, 'rz': 0.061, 'n': THIGH_N},
+]
+THIGH_CUTS = [CHANNEL_IN, 0.0, STRAP_OUT, math.pi, (CHANNEL_IN[0] + 2 * math.pi, CHANNEL_IN[1] + 2 * math.pi)]
+
+
+def thigh():
+    """The core, the plates with seams between them, the strap ribs, the rods and the bolts.
+    Gives back [(material, bmesh)] about x = 0."""
+    core = kit.loft(shrunk(THIGH, DEEP), segments=16)
+    pieces = [('dark', core)]                               # shows in the seams and the channels
+    skin = on_loft(THIGH)
+    pieces += plates_round(skin, THIGH_CUTS, THIGH_LO, THIGH_BAND, 'plate', nu=4, nv=2)
+    pieces += plates_round(skin, THIGH_CUTS, THIGH_BAND + 0.010, THIGH_HI, 'plate', depth=PLATE_UP + 0.0015, nu=4, nv=1)
+    for i in range(STRAP_RIBS):                             # the ribbed strap down the outer side
+        y = THIGH_LO + 0.018 + i * (THIGH_HI - THIGH_LO - 0.036) / (STRAP_RIBS - 1)
+        s = section_at(THIGH, y)
+        pieces.append(('plate', kit.box(0.014, 0.011, 0.036, at=(s['rx'] - 0.003, y, 0), bevel=0.0)))
+    for z in (-0.011, 0.011):                               # the rods in the inner channel
+        low, high = section_at(THIGH, THIGH_LO), section_at(THIGH, THIGH_HI)
+        pieces.append(('joint', kit.tube([(-(low['rx'] - DEEP), THIGH_LO - 0.01, z), (-(high['rx'] - DEEP), THIGH_HI + 0.004, z)], 0.0055, segments=8, steps=1)))
+    for u in (-0.55, 0.55):                                 # bolts at the corners of the front plates
+        for v in (THIGH_LO + 0.02, THIGH_HI - 0.022):
+            pieces.append(bolt(skin(u, v, PLATE_UP + 0.002), 'z'))
+    return pieces
+
+
+# ---------------------------------------------------------------------------------------------
+# The knee: a dark ribbed drum on the axle along x, a block strapped across the front by three
+# raised bands, a ringed disc with a stud on the outer side and an axle cap on the inner.
 
 def knee():
     y = M.KNEE_Y
-    drum = ribbed_drum(KNEE_R, KNEE_HALF, KNEE_RIBS, 0.0045, 0.014, 18)
-    pieces = [('plate', kit.move(drum, 0, y, 0))]
-    disc = kit.lathe([(0, 0.0), (DISC_R, 0.0), (DISC_R, 0.003), (DISC_R - 0.005, 0.0045),        # the disc on the outer side
-                      (DISC_R - 0.012, 0.0045), (DISC_R - 0.013, 0.0065), (DISC_R - 0.024, 0.0065),  # in concentric steps
-                      (0.011, 0.0065), (0.011, 0.0085), (0.007, DISC_T), (0, DISC_T)], segments=20)  # and the stud
+    drum = ribbed_drum(KNEE_R, KNEE_HALF, KNEE_RIBS, 0.007, 0.010, 12)
+    pieces = [('joint', kit.move(drum, 0, y, 0))]
+    pieces.append(('dark', kit.box(2 * KNEE_HALF - 0.006, 0.100, 0.040, at=(0, y, 0.030), bevel=0.006)))                            # the block
+    for dy in (-0.032, 0.0, 0.032):                                                                                                 # the strap bands across its front
+        pieces.append(('plate', kit.box(2 * KNEE_HALF + 0.002, 0.022, 0.022, at=(0, y + dy, 0.043), bevel=0.004)))
+    disc = kit.lathe([(0, 0.0), (DISC_R, 0.0), (DISC_R, 0.004), (DISC_R - 0.004, 0.006),                                            # the outer ring
+                      (DISC_R - 0.010, 0.006), (DISC_R - 0.010, 0.002), (DISC_R - 0.016, 0.002),                                    # a sunk groove
+                      (DISC_R - 0.016, 0.009), (DISC_R - 0.025, 0.009),                                                             # the inner ring
+                      (0.010, 0.009), (0.010, 0.012), (0.006, DISC_T), (0, DISC_T)], segments=14)                                   # and the stud
     kit.turn(disc, 'z', -90)
     pieces.append(('plate', kit.move(disc, KNEE_HALF - 0.0005, y, 0)))
-    pieces.append(('joint', kit.cylinder(0.034, 0.005, at=(-KNEE_HALF - 0.002, y, 0), axis='x', segments=16, bevel=0.0015)))  # axle cap, inner side
+    pieces.append(('dark', kit.cylinder(DISC_R - 0.009, 0.006, at=(KNEE_HALF + 0.002, y, 0), axis='x', segments=14, bevel=0.001)))  # the groove's floor
+    pieces.append(('joint', kit.cylinder(0.034, 0.006, at=(-KNEE_HALF - 0.002, y, 0), axis='x', segments=16, bevel=0.0015)))        # axle cap, inner side
+    for x in (-0.025, 0.025):                                                                                                       # rods behind the knee
+        pieces.append(('joint', kit.cylinder(0.007, 0.07, at=(x, y + 0.045, -0.046), segments=6, bevel=0.002)))
     return pieces
 
 
 # ---------------------------------------------------------------------------------------------
 # The shin: a closed top hidden in the knee drum, the calf swelling behind, plating in two halves
-# with a ridge down the front and a seam up the back, the ribbed ankle ring and the foot.
+# with a seam up the front and the back and a cross seam under the upper band, the ribbed ankle
+# ring and the foot.
 
 SHIN = [                                                    # bottom first; the calf bows out behind
-    {'y': ANKLE_HI - 0.005, 'rx': 0.039, 'rz': 0.040, 'cz': 0.000, 'n': 2.3},
-    {'y': 0.20, 'rx': 0.043, 'rz': 0.045, 'cz': -0.002, 'n': 2.3},
-    {'y': 0.28, 'rx': 0.052, 'rz': 0.056, 'cz': -0.006, 'n': 2.3},
-    {'y': 0.36, 'rx': 0.058, 'rz': 0.062, 'cz': -0.008, 'n': 2.3},
-    {'y': 0.43, 'rx': 0.057, 'rz': 0.060, 'cz': -0.005, 'n': 2.3},
-    {'y': 0.48, 'rx': 0.054, 'rz': 0.056, 'cz': -0.002, 'n': 2.3},
-    {'y': SHIN_TOP, 'rx': 0.050, 'rz': 0.051, 'cz': 0.000, 'n': 2.3},
+    {'y': ANKLE_HI - 0.005, 'rx': 0.039, 'rz': 0.040, 'cz': 0.000, 'n': 2.6},
+    {'y': 0.20, 'rx': 0.043, 'rz': 0.045, 'cz': -0.002, 'n': 2.6},
+    {'y': 0.28, 'rx': 0.052, 'rz': 0.056, 'cz': -0.006, 'n': 2.6},
+    {'y': 0.36, 'rx': 0.057, 'rz': 0.061, 'cz': -0.008, 'n': 2.6},
+    {'y': 0.43, 'rx': 0.056, 'rz': 0.059, 'cz': -0.005, 'n': 2.6},
+    {'y': 0.48, 'rx': 0.053, 'rz': 0.055, 'cz': -0.002, 'n': 2.6},
+    {'y': SHIN_TOP, 'rx': 0.049, 'rz': 0.050, 'cz': 0.000, 'n': 2.6},
 ]
-RIDGE = 0.045                                               # half the front ridge's width, as an angle
+SHIN_CUTS = [-math.pi, 0.0, OUTER, math.pi]
 
 
-def shin():
-    """Gives back [(material or 'shin', bmesh)]; 'shin' is the plating that is silver on the right."""
-    pieces = [('joint', kit.loft(shrunk(SHIN, 0.003), segments=20))]
-    skin = on_loft(SHIN)
-    for u0, u1 in ((RIDGE + 0.02, math.pi - SEAM / 2), (-math.pi + SEAM / 2, -RIDGE - 0.02)):   # the two halves
-        pieces.append(('shin', kit.shell(skin, u0, u1, PLATE_LO, PLATE_HI, depth=PLATE_UP, sink=0.004, chamfer=0.002, nu=8, nv=4)))
-    pieces.append(('shin', kit.shell(skin, -RIDGE, RIDGE, PLATE_LO + 0.01, PLATE_HI - 0.004, depth=PLATE_UP + 0.0035, sink=0.004, chamfer=0.002, nu=1, nv=4)))  # ridge
-    pieces.append(('shin', kit.shell(skin, -math.pi, math.pi, PLATE_LO - 0.012, PLATE_LO - 0.002, depth=PLATE_UP + 0.001, sink=0.004, chamfer=0.0015, nu=12, nv=1)))  # cuff above the ankle
-    ribs = [(0.030, ANKLE_LO)]                              # the ribbed ankle ring, a stack of washers
-    count = 4
+def ankle():
+    """The ribbed ankle ring, a stack of three fat washers."""
+    ribs = [(0.030, ANKLE_LO)]
+    count = 3
     step = (ANKLE_HI - ANKLE_LO) / count
     for i in range(count):
         y0 = ANKLE_LO + i * step
-        ribs += [(0.034, y0 + step * 0.1), (0.041, y0 + step * 0.35), (0.041, y0 + step * 0.7)]
-    ribs += [(0.034, ANKLE_HI), (0, ANKLE_HI)]
-    pieces.append(('joint', kit.lathe([(0, ANKLE_LO)] + ribs, segments=12)))
+        ribs += [(0.031, y0 + step * 0.08), (0.046, y0 + step * 0.3), (0.046, y0 + step * 0.7), (0.031, y0 + step * 0.92)]
+    ribs += [(0.031, ANKLE_HI), (0, ANKLE_HI)]
+    return ('joint', kit.lathe([(0, ANKLE_LO)] + ribs, segments=10))
+
+
+def shin():
+    """Gives back [(material or 'shin', bmesh)]; 'shin' is the plating in the accent on the right."""
+    pieces = [('dark', kit.loft(shrunk(SHIN, DEEP), segments=16))]
+    skin = on_loft(SHIN)
+    pieces += plates_round(skin, SHIN_CUTS, PLATE_LO, SHIN_BAND, 'shin', nu=4, nv=3)
+    pieces += plates_round(skin, SHIN_CUTS, SHIN_BAND + 0.010, PLATE_HI, 'shin', depth=PLATE_UP + 0.0015, nu=4, nv=1)
+    pieces.append(('shin', kit.shell(skin, -math.pi, math.pi, PLATE_LO - 0.016, PLATE_LO - 0.004, depth=PLATE_UP + 0.002, sink=DEEP + 0.001, chamfer=0.002, nu=12, nv=1)))  # cuff above the ankle
+    for u in (-0.6, 0.6):                                                                                                                                                   # bolts at the upper band's front corners
+        pieces.append(bolt(skin(u, SHIN_BAND + 0.028, PLATE_UP + 0.003), 'z'))
+    pieces.append(ankle())
     pieces += foot()
     return pieces
 
 
 BOOT = [                                                    # the boot above the sole, bottom first, about the leg's line
-    {'y': SOLE_H - 0.002, 'rx': 0.049, 'rz': FOOT_RZ - 0.006, 'cz': FOOT_CZ, 'n': 2.3},
-    {'y': 0.040, 'rx': 0.049, 'rz': FOOT_RZ - 0.008, 'cz': FOOT_CZ - 0.001, 'n': 2.3},
-    {'y': 0.058, 'rx': 0.047, 'rz': 0.112, 'cz': 0.036, 'n': 2.3},
+    {'y': SOLE_H - 0.002, 'rx': 0.048, 'rz': FOOT_RZ - 0.008, 'cz': FOOT_CZ, 'n': 2.4},
+    {'y': 0.044, 'rx': 0.048, 'rz': FOOT_RZ - 0.010, 'cz': FOOT_CZ - 0.001, 'n': 2.4},
+    {'y': 0.060, 'rx': 0.046, 'rz': 0.110, 'cz': 0.036, 'n': 2.3},
     {'y': 0.076, 'rx': 0.043, 'rz': 0.085, 'cz': 0.018, 'n': 2.2},
     {'y': 0.092, 'rx': 0.038, 'rz': 0.058, 'cz': 0.005, 'n': 2.1},
     {'y': 0.104, 'rx': 0.032, 'rz': 0.040, 'cz': 0.000, 'n': 2.0},
@@ -199,17 +244,19 @@ BOOT = [                                                    # the boot above the
 
 
 def foot():
-    """The boot, its toe cap, a heel counter and the thick sole flat on y = 0."""
+    """The boot, its toe cap behind a dark seam across the instep, a heel counter and the thick
+    dark sole flat on y = 0."""
     rx, rz = M.FOOT_W / 2, FOOT_RZ
-    b = 0.003
+    b = 0.004
     sole = kit.loft([{'y': 0.0, 'rx': rx - b, 'rz': rz - b, 'cz': FOOT_CZ, 'n': 2.6},
                      {'y': b, 'rx': rx, 'rz': rz, 'cz': FOOT_CZ, 'n': 2.6},
                      {'y': SOLE_H - b, 'rx': rx, 'rz': rz, 'cz': FOOT_CZ, 'n': 2.6},
                      {'y': SOLE_H, 'rx': rx - b, 'rz': rz - b, 'cz': FOOT_CZ, 'n': 2.6}], segments=20)
-    pieces = [('dark', sole), ('shin_foot', kit.loft(BOOT, segments=24))]
+    pieces = [('dark', sole), ('shin_foot', kit.loft(BOOT, segments=20))]
     skin = on_loft(BOOT)
-    pieces.append(('shin_foot', kit.shell(skin, -1.2, 1.2, SOLE_H, 0.056, depth=0.0035, sink=0.004, chamfer=0.002, nu=6, nv=2)))       # toe cap
-    pieces.append(('shin_foot', kit.shell(skin, math.pi - 0.9, math.pi + 0.9, SOLE_H, 0.05, depth=0.0025, sink=0.004, chamfer=0.002, nu=4, nv=1)))  # heel counter
+    pieces.append(('shin_foot', kit.shell(skin, -1.25, 1.25, SOLE_H, 0.060, depth=0.006, sink=0.004, chamfer=0.003, nu=8, nv=2)))                   # toe cap
+    pieces.append(('dark', kit.shell(skin, -1.05, 1.05, 0.060, 0.066, depth=0.0025, sink=0.004, chamfer=0.001, nu=6, nv=1)))                        # the seam across the instep
+    pieces.append(('shin_foot', kit.shell(skin, math.pi - 0.9, math.pi + 0.9, SOLE_H, 0.054, depth=0.004, sink=0.004, chamfer=0.002, nu=4, nv=1)))  # heel counter
     return pieces
 
 
@@ -222,13 +269,13 @@ def fit_check(parts):
                 if not 0.012 - 1e-4 <= x <= 0.18 + 1e-4 or y < -1e-6:
                     print('WARNING: legs', node, 'out of bounds at', tuple(round(c, 4) for c in v.co))
                     return
-                if node == 'leg' and y > THIGH_FIT_Y and math.hypot(x - X, z) > M.THIGH_R + 1e-4:
+                if node == 'leg' and y > THIGH_FIT_Y and math.hypot(x - X, z) > M.THIGH_R + FIT_SLACK + 1e-4:
                     print('WARNING: legs thigh past THIGH_R at', tuple(round(c, 4) for c in v.co))
                     return
 
 
 def build(model):
-    parts = {'leg': thigh() + knee(), 'shin': shin()}
+    parts = {'leg': hip() + thigh() + knee(), 'shin': shin()}
     for pieces in parts.values():
         for _, bm in pieces:
             kit.move(bm, X, 0, 0)

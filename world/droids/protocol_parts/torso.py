@@ -1,9 +1,10 @@
 # The protocol droid's torso: the deep chest with its sternum V, full pectoral swells and ringed chest
 # disc on a raised arched bib, its top sloping up like shoulders into the five stacked collar rings
 # and their two cable struts, the shoulder axles, the vent plate standing proud on the back, the band
-# of exposed wiring at the midriff and the pelvis shell round the hip axle: a front scoop whose lower
-# edge sweeps in one S from each hip to the crotch point, ribbed with swooping ridges, flaring at the
-# hips, and a rounded seat plate behind with a V-shaped upper edge. Node "torso", pivot
+# of exposed machinery at the midriff (dark core, spine column, two pistons, wires hanging straight in
+# fringed bunches) and the pelvis girdle round the hip axle: a thick armoured shell with a hard waist
+# ring, a rolled rim along its low wavy lower edge, a keel plate down the middle, panel seams and bolts,
+# dark inside its leg openings, and a full rounded seat plate behind with a V seam. Node "torso", pivot
 # (0, HIP_Y, 0). Frames: a-new-hope-011218 and 001859 (front), empire-002949 and 003144 (disc, wire
 # band, pelvis), the studio front and rear photographs and a-new-hope-002813 (pelvis, seat, back
 # plate), jedi-001546 and a-new-hope-004737 (back plate, depth).
@@ -20,7 +21,7 @@ NODE = 'torso'
 TOP_Y = 1.465                                               # the collar's top: the head begins here
 CHEST_N = 3.2                                               # the chest's front section: a rounded square
 CHEST_BACK_N = 2.6                                          # its back: rounder
-WAIST_SECTION = (0.122, 0.086, 3.0)                         # the midriff's dark core: half width, half depth, power
+WAIST_SECTION = (0.110, 0.078, 3.0)                         # the midriff's dark core: half width, half depth, power
 
 # The chest's sections, bottom to top: y, half width, half depth to the front, half depth to the back.
 # About 0.25 deep at the pecs; the top rows slope in and up to the collar like shoulders.
@@ -57,7 +58,7 @@ def table(rows, y, col):
 
 def pecs(x, y):
     """How far the pectoral swells stand out in front of the plain section at (x, y)."""
-    return 0.014 * math.exp(-((abs(x) - 0.072) / 0.05) ** 2 - ((y - 1.31) / 0.065) ** 2)
+    return 0.009 * math.exp(-((abs(x) - 0.072) / 0.05) ** 2 - ((y - 1.31) / 0.065) ** 2)
 
 
 def chest_z(x, y, back=False):
@@ -172,6 +173,13 @@ def back_plate(model):
         plate = kit.carve(plate, slab(vent_point(x, VENT_W / 2, out), 6, 1, out - (BACK_PROUD - VENT_DEPTH)))
     plate = kit.carve(plate, slab(window_point(-RIBS_X, RIBS_X, RIBS_Y0, RIBS_Y1, out), 10, 2, out - (BACK_PROUD - RIBS_DEPTH)))
     model.add(NODE, 'plate', plate)
+    g = w + 0.0035                                          # just outside the plate's edge
+    outline = [(-g, BACK_Y0 - 0.0035), (g, BACK_Y0 - 0.0035), (g, BACK_Y1 + 0.0035), (-g, BACK_Y1 + 0.0035), (-g, BACK_Y0 - 0.0035)]
+    edge = []
+    for (x0, y0), (x1, y1) in zip(outline, outline[1:]):
+        edge += [(x0 + (x1 - x0) * i / 6, y0 + (y1 - y0) * i / 6) for i in range(6)]
+    edge.append(outline[-1])
+    model.add(NODE, 'dark', kit.tube([(x, y, back_off(x, y, 0.0015)) for x, y in edge], 0.0028, segments=5, steps=1))   # the shadow line under its rim
     floor = BACK_PROUD - VENT_DEPTH
     backs = kit.join(*[slab(vent_point(x, VENT_W / 2 - 0.0006, floor + 0.0015), 4, 1, 0.0015) for x in VENT_XS])
     model.add(NODE, 'dark', backs)
@@ -198,23 +206,32 @@ def bib_point(s, v, off):
 
 def front_details(model):
     """The sternum V, the stud on the right pec, the arched bib and the ringed disc it holds."""
-    def bead(a, b, r=0.0021, count=8):
+    def line(a, b, r, count=8, lift=0.0004):
         pts = []
         for i in range(count + 1):
             x = a[0] + (b[0] - a[0]) * i / count
             y = a[1] + (b[1] - a[1]) * i / count
-            pts.append((x, y, chest_z(x, y) + 0.0004))
+            pts.append((x, y, chest_z(x, y) + lift))
         return kit.tube(pts, r, segments=6, steps=1)
-    v = kit.join(bead((-0.100, 1.402), (0.0, 1.330)), bead((0.100, 1.402), (0.0, 1.330)),
-                 bead((-0.100, 1.402), (-0.148, 1.386), count=4), bead((0.100, 1.402), (0.148, 1.386), count=4))
-    model.add(NODE, 'plate', v)
+    v = kit.join(line((-0.100, 1.402), (0.0, 1.330), 0.0019), line((0.100, 1.402), (0.0, 1.330), 0.0019),
+                 line((-0.100, 1.402), (-0.148, 1.386), 0.0019, count=4), line((0.100, 1.402), (0.148, 1.386), 0.0019, count=4),
+                 *[kit.tube([(sx * 0.86 * table(CHEST, y, 1), y, chest_z(sx * 0.86 * table(CHEST, y, 1), y) + 0.0004) for y in (1.150, 1.190, 1.230, 1.270, 1.300)], 0.0017, segments=5, steps=2) for sx in (-1, 1)])
+    model.add(NODE, 'dark', v)                              # the sternum V and side seams, cut dark
 
-    sx, sy = -0.074, 1.335                                  # the droid's right pec
+    sx, sy = -0.074, 1.335                                  # the droid's right pec: a port, not a stud
     sz = chest_z(sx, sy)
-    stud = face_front(kit.lathe([(0, -0.004), (0.0105, -0.004), (0.0105, 0.004), (0.0085, 0.0062), (0.0, 0.0068)], 16))
-    model.add(NODE, 'dark', kit.move(stud, sx, sy, sz))
+    rim = face_front(kit.lathe([(0, -0.004), (0.0125, -0.004), (0.0125, 0.0045), (0.0105, 0.0065), (0.0065, 0.0065), (0.0065, 0.002), (0.0, 0.002)], 16))
+    model.add(NODE, 'joint', kit.move(rim, sx, sy, sz))
+    model.add(NODE, 'dark', kit.move(face_front(kit.cylinder(0.0066, 0.004, segments=12, bevel=0.0)), sx, sy, sz + 0.003))
 
     model.add(NODE, 'plate', slab(bib_point, 24, 5, BIB_PROUD + 0.003))
+    edge = [bib_point(i / 24, 1.0, -BIB_PROUD + 0.0006) for i in range(25)]
+    edge = [bib_point(0.0, 0.0, -BIB_PROUD + 0.0006)] + edge + [bib_point(1.0, 0.0, -BIB_PROUD + 0.0006)]
+    model.add(NODE, 'dark', kit.tube(edge, 0.0018, segments=5, steps=1))       # the seam round the bib
+    def foot(s, v, off):                                                       # the bib's flat foot: its own stepped plate
+        x, y = -0.104 + 0.208 * s, BIB_FOOT - 0.002 + 0.016 * v
+        return Vector((x, y, chest_z(x, y) + BIB_PROUD + 0.004 + off))
+    model.add(NODE, 'plate', slab(foot, 12, 1, 0.008))
 
     # The disc: five bold raised rings stepping down to a dimple, lathed and turned to face +z.
     top = chest_z(0, M.CHEST_DISC_Y) + BIB_PROUD
@@ -247,7 +264,7 @@ def collar(model):
     lz = chest_z(*land)
     for s in (-1, 1):
         a = (s * 0.046, 1.428, 0.058)
-        b = (s * 0.010, land[1] + 0.006, lz + 0.004)
+        b = (s * 0.008, land[1] + 0.004, lz - 0.001)
         L = (Vector(b) - Vector(a)).length
         model.add(NODE, 'plate', rod(a, b, ribbed(0.0055, L, 6), segments=6))
     stud = face_front(kit.lathe([(0, -0.004), (0.014, -0.004), (0.014, 0.002), (0.011, 0.0035), (0.008, 0.0035), (0.007, 0.0055), (0.0035, 0.0055), (0.0, 0.004)], 14))
@@ -264,137 +281,194 @@ def waist_ring(model):
     """The flat band round the chest's foot."""
     sec = lambda y, grow: {'y': y, 'rx': table(CHEST, y, 1) + grow, 'rz': table(CHEST, y, 3) + grow, 'n': CHEST_N,
                            'front': table(CHEST, y, 2) / table(CHEST, y, 3)}
-    bm = kit.loft([sec(1.128, 0.0), sec(1.131, 0.003), sec(1.150, 0.003), sec(1.153, 0.0)], 32)
+    bm = kit.loft([sec(1.124, 0.0), sec(1.127, 0.006), sec(1.150, 0.006), sec(1.153, 0.0)], 32)
     model.add(NODE, 'plate', bm)
 
 
 def midriff(model):
-    """The dark core of the wire band and the thirty-odd wires hanging over it."""
+    """The dark core, the spine column and two pistons behind it, and the wires hanging straight down
+    over it in bunches, sagging a little and fringed at their feet."""
     rx, rz, n = WAIST_SECTION
     core = kit.loft([{'y': y, 'rx': rx, 'rz': rz, 'n': n} for y in (0.975, 1.145)], 32)
     model.add(NODE, 'dark', core)
+    model.add(NODE, 'joint', rod((0, 1.020, -rz + 0.004), (0, 1.140, -rz + 0.004), ribbed(0.014, 0.12, 6, dip=0.004), segments=8))
+    for sx in (-1, 1):                                      # the pistons: barrel up, rod down
+        model.add(NODE, 'joint', rod((sx * (rx - 0.004), 1.138, -0.030), (sx * (rx - 0.006), 1.085, -0.036), [(0, 0), (0.009, 0), (0.009, 0.053), (0, 0.053)], segments=8))
+        model.add(NODE, 'joint', rod((sx * (rx - 0.006), 1.085, -0.036), (sx * (rx - 0.008), 1.030, -0.040), [(0, 0), (0.0045, 0), (0.0045, 0.055), (0, 0.055)], segments=6))
 
     def at(u, y, out):
         x, z = kit.superpoint(rx + out, rz + out, u, n)
         return (x, y, z)
 
-    rng = random.Random(3)
+    rng = random.Random(5)
     wires = {'wire_a': [], 'wire_b': []}
-    count = 22
-    for i in range(count):
-        u = kit.TAU * (i + rng.uniform(-0.25, 0.25)) / count
-        back = math.cos(u) < -0.4
-        foot = (0.990 if back else 1.034) + rng.uniform(-0.004, 0.006)
-        r = rng.uniform(0.0021, 0.003)
-        sway = rng.uniform(-0.05, 0.05)
-        pts = [at(u, 1.142, 0.0), at(u + sway * 0.3, 1.11, 0.003 + rng.uniform(0, 0.003)),
-               at(u + sway * 0.7, 1.06, 0.004 + rng.uniform(0, 0.004)), at(u + sway, foot, 0.0025)]
-        wires['wire_a' if rng.random() < 0.45 else 'wire_b'].append(kit.tube(pts, r, segments=4, steps=1))
-    for a, b, mat in ((-0.5, 0.15, 'wire_a'), (0.35, -0.2, 'wire_b'), (2.6, 3.3, 'wire_a'), (-2.4, -3.0, 'wire_b')):     # crossing
-        wires[mat].append(kit.tube([at(a, 1.135, 0.007), at((a + b) / 2, 1.085, 0.009), at(b, 1.04, 0.007)], 0.0024, segments=5, steps=3))
-    for u, mat in ((0.22, 'wire_a'), (-0.12, 'wire_b'), (0.6, 'wire_b')):                                                 # hanging loose
-        wires[mat].append(kit.tube([at(u, 1.13, 0.004), at(u + 0.05, 1.075, 0.016), at(u + 0.1, 1.05, 0.02), at(u + 0.14, 1.07, 0.008)], 0.0025, segments=5, steps=2))
+    bunches = [-2.25, -1.55, -0.95, -0.40, 0.15, 0.75, 1.30, 2.00]   # gaps of dark core between them; the spine clear at the back
+    for c in bunches:
+        count = rng.choice((2, 3, 3, 4))
+        for k in range(count):
+            u = c + (k - (count - 1) / 2) * 0.045 + rng.uniform(-0.01, 0.01)
+            foot = 1.030 + rng.uniform(-0.006, 0.014)
+            sag = 0.004 + (rng.uniform(0.010, 0.018) if rng.random() < 0.25 else rng.uniform(0, 0.004))   # a few belly out
+            r = rng.uniform(0.0011, 0.0021)                                                               # 2 to 4 mm across
+            pts = [at(u, 1.142, 0.001), at(u, 1.10, sag * 0.7), at(u, 1.075, sag), at(u, 1.05, sag * 0.6), at(u, foot + 0.006, 0.003), at(u + 0.03, foot, 0.004)]
+            mat = 'wire_a' if rng.random() < 0.45 else 'wire_b'
+            wires[mat].append(kit.tube(pts, r, segments=4, steps=1))
     for mat, parts in wires.items():
         model.add(NODE, mat, kit.join(*parts))
 
 
-# The pelvis: angles are round +y from the front; xn (0 on the centre line, 1 at the hip) places
-# the lower edges, so they stay smooth however the columns fall.
-PELVIS_N = 3.0
-PELVIS_TOP = 1.036                                          # the scoop's top, under the wiring
-HIP_EDGE_Y = 0.975                                          # where the lower edges reach the hips
-HIP_EDGE_XN = 0.95                                          # how far out (as xn) they get there
-SEAT_LOW_Y = 0.80                                           # the seat's rounded foot on the centre line
-FRONT_SPAN = math.radians(100)                              # the scoop wraps this far round either side
-SEAT_SPAN = math.radians(80)                                # the seat this far round from the back
-SEAT_TOP_LOW, SEAT_TOP_HIGH = 0.988, 1.045                  # its V-shaped upper edge: centre, hips
-RIB_FRACTIONS = (0.26, 0.48, 0.70)                          # the scoop's swooping ribs, up from its lower edge
-PELVIS_T = 0.008                                            # the plates' thickness
+# The pelvis: one ring of plate round the hips, angles round +y from the front. Its lower edge
+# is a function of x alone (empire-002949, the studio front photograph): lowest at the keel, an arch
+# over each thigh for the leg's swing room, and down again at the outer hip as a side tab.
+PELVIS_N = 4.0                                              # squarer than the chest: a box of plate
+PELVIS_TOP = 1.036                                          # the girdle's top, under the wiring
+ARCH_Y = 0.880                                              # the arch's peak over each leg's axis
+TAB_Y = 0.848                                               # the side tabs' lower edge
+ARCH_HALF = 0.080                                           # the arch's half width about x = +-HIP_X
+SEAT_LOW_Y = 0.81                                           # the seat's lowest point on the centre line
+PELVIS_T = 0.006                                            # the plates' thickness
+RIM_R = 0.0038                                              # the rolled rim along the lower edge
+PLATE_SEAM_X = 0.148                                        # where the front and rear plates meet the side plates
 
 
 def pelvis_rx(y):
-    """Half width: flaring out toward the hips' lower edge."""
-    return 0.156 + 0.012 * smooth((1.03 - y) / 0.06)
+    """Half width: near vertical, the side plates just inside TORSO_OUT."""
+    return 0.164 + 0.004 * smooth((1.03 - y) / 0.08)
 
 
-def pelvis_front_rz(y):
-    """Half depth to the front: full over the hips, curling under toward the crotch point."""
-    return 0.106 + 0.024 * smooth((y - M.CROTCH_Y) / 0.11) - 0.006 * smooth((y - 0.92) / 0.11)
+def pelvis_rz(y, back):
+    """Half depth to the front (or back): close round the thighs, fuller toward the waist."""
+    low = 0.083 if back else 0.081
+    return low + 0.022 * smooth((y - 0.93) / 0.10)
 
 
-def pelvis_back_rz(y):
-    """Half depth to the back: the seat's round, curling under at its foot."""
-    return 0.104 + 0.024 * smooth((y - SEAT_LOW_Y) / 0.10) - 0.008 * smooth((y - 0.93) / 0.10)
+def lower_edge(x, back, side=0.0):
+    """The shell's lower edge at x: the keel (or the seat's foot), the arch, and on the side plate
+    (side = 1) the tab coming down again."""
+    t = (abs(x) - M.HIP_X) / ARCH_HALF
+    bump = math.cos(0.5 * math.pi * t) ** 0.7 if abs(t) < 1.0 else 0.0
+    rim = TAB_Y + (ARCH_Y - TAB_Y) * bump * (1.0 - side)
+    low = SEAT_LOW_Y if back else M.CROTCH_Y
+    return low + (rim - low) * smooth(abs(x) / 0.046)
 
 
-def ease_v(t):
-    """Half straight, half eased: a lower edge that comes to a point yet runs into the hip level."""
-    return 0.35 * t + 0.65 * smooth(t)
-
-
-def front_edge(xn):
-    """The scoop's lower edge: one S from the hip down to the crotch point."""
-    return M.CROTCH_Y + (HIP_EDGE_Y - M.CROTCH_Y) * ease_v(min(1.0, xn / HIP_EDGE_XN))
-
-
-def seat_edge(xn):
-    """The seat's lower edge: a round U."""
-    return SEAT_LOW_Y + (HIP_EDGE_Y - SEAT_LOW_Y) * smooth(xn / HIP_EDGE_XN)
-
-
-def seat_top(xn):
-    """The seat's upper edge: a V low in the middle."""
-    return SEAT_TOP_LOW + (SEAT_TOP_HIGH - SEAT_TOP_LOW) * ease_v(min(1.0, xn / 0.7))
-
-
-def spread(s, span):
-    """Column s in [0, 1] to an angle from the middle, closer together near the middle so the
-    columns fall evenly across x there."""
-    u = 2.0 * s - 1.0
-    return math.copysign(span * abs(u) ** 1.5, u)
-
-
-def front_point(s, v, off):
-    a = spread(s, FRONT_SPAN)
-    xn = abs(math.sin(a)) ** (2.0 / PELVIS_N)
-    lo = front_edge(xn)
+def pelvis_point(s, v, off):
+    """For slab(): the ring, s once round from the back's middle, v from the lower edge up."""
+    a = math.pi * (2.0 * s - 1.0) + math.pi
+    a0 = a
+    xs, zs = kit.superpoint(1.0, 1.0, a0, PELVIS_N)
+    lo = lower_edge(xs * pelvis_rx(0.9), zs < 0.0, 1.0 - smooth((abs(zs) - 0.10) / 0.22))
     y = lo + (PELVIS_TOP - lo) * v
-    x, z = kit.superpoint(pelvis_rx(y) + off, pelvis_front_rz(y) + off, a, PELVIS_N)
+    x, z = kit.superpoint(pelvis_rx(y) + off, pelvis_rz(y, zs < 0.0) + off, a0, PELVIS_N)
     return Vector((x, y, z))
 
 
-def seat_point(s, v, off):
-    a = math.pi + spread(s, SEAT_SPAN)
-    xn = abs(math.sin(a)) ** (2.0 / PELVIS_N)
-    lo, hi = seat_edge(xn), seat_top(xn)
-    y = lo + (hi - lo) * v
-    x, z = kit.superpoint(pelvis_rx(y) - 0.002 + off, pelvis_back_rz(y) + off, a, PELVIS_N)
-    return Vector((x, y, z))
+def pelvis_z(x, y, back=False, off=0.0):
+    """The shell's outer skin (off = 0) at (x, y): its z, toward the back if back."""
+    rx = pelvis_rx(y) + off
+    z = (pelvis_rz(y, back) + off) * max(0.0, 1.0 - min(1.0, abs(x) / rx) ** PELVIS_N) ** (1.0 / PELVIS_N)
+    return -z if back else z
+
+
+def keel_point(s, v, off):
+    """For slab(): the keel plate standing proud down the front's middle to the crotch point."""
+    y = M.CROTCH_Y + 0.006 + (1.000 - M.CROTCH_Y - 0.006) * v
+    half = 0.034 * (0.25 + 0.75 * smooth((y - M.CROTCH_Y) / 0.07))
+    x = (2.0 * s - 1.0) * half
+    return Vector((x, y, pelvis_z(x, y) + 0.005 + off))
+
+
+def lined(point, t):
+    """A point function for the dark lining just inside a plate built by slab(point, ..., t)."""
+    return lambda s, v, off: point(s, v, off - t - 0.0005)
+
+
+def seam_up(x, back, y0, y1, count=6):
+    """A 3 mm dark seam up the shell at x from y0 to y1."""
+    pts = [(x, y0 + (y1 - y0) * i / count, pelvis_z(x, y0 + (y1 - y0) * i / count, back) * 1.0) for i in range(count + 1)]
+    return kit.tube([(px, py, pz + (-0.0004 if back else 0.0004)) for px, py, pz in pts], 0.0016, segments=5, steps=1)
 
 
 def pelvis(model):
-    """The front scoop with its swooping ribs and the seat plate, a shell round the thighs, the thin
-    web between them, the plug that closes it under the wiring and the hip axle."""
-    for point, nu, nv in ((front_point, 40, 8), (seat_point, 28, 6)):
-        model.add(NODE, 'plate', slab(point, nu, nv, PELVIS_T))
-    ribs = []
-    for k in RIB_FRACTIONS:
-        pts = [front_point(0.04 + 0.92 * i / 16, k, 0.0005) for i in range(17)]
-        ribs.append(kit.tube(pts, 0.0026, segments=5, steps=1))
-    lip = [front_point(0.03 + 0.94 * i / 20, 0.02, 0.0012) for i in range(21)]           # the rolled lip along the lower edge
-    ribs.append(kit.tube(lip, 0.0022, segments=5, steps=1))
-    model.add(NODE, 'plate', kit.join(*ribs))
-    # the waist bead along the scoop's top edge
-    bead = kit.loft([{'y': y, 'rx': pelvis_rx(y) + g, 'rz': pelvis_front_rz(y) + g, 'n': PELVIS_N} for y, g in ((1.026, 0.0), (1.029, 0.0025), (1.039, 0.0025), (1.042, 0.0))], 32)
-    model.add(NODE, 'plate', bead)
-    model.add(NODE, 'dark', kit.loft([{'y': y, 'rx': 0.148, 'rz': 0.114, 'n': PELVIS_N} for y in (0.985, 1.03)], 24))
+    """The girdle: one ring of plate with a dark lining, a rolled rim along its lower edge, the keel
+    plate, the hard waist ring, seams between keel, hip, side and seat plates, a boss over each hip
+    axle, bolts, the dark ceiling over the leg openings, the web between the thighs and the axle."""
+    nu, nv = 56, 6
+    model.add(NODE, 'plate', slab(pelvis_point, nu, nv, PELVIS_T))
+    model.add(NODE, 'dark', slab(lined(pelvis_point, PELVIS_T), 28, 2, 0.002))
+    model.add(NODE, 'plate', slab(keel_point, 4, 8, 0.007))
+    rim = [p + Vector((0.0, RIM_R + 0.0005, 0.0)) for p in (pelvis_point(i / nu, 0.0, -PELVIS_T / 2) for i in range(nu + 1))]
+    model.add(NODE, 'plate', kit.tube(rim, RIM_R, segments=6, steps=1))
+    ring = kit.loft([{'y': y, 'rx': pelvis_rx(y) + g, 'rz': pelvis_rz(y, False) + g, 'n': PELVIS_N, 'back': pelvis_rz(y, True) / pelvis_rz(y, False)}
+                     for y, g in ((1.020, 0.0), (1.023, 0.005), (1.044, 0.005), (1.047, 0.0))], 32)
+    model.add(NODE, 'plate', ring)
+
+    seams = []                                              # 3 mm dark seams between the plates
+    for sx in (-1, 1):
+        seams.append(seam_up(sx * 0.036, False, lower_edge(0.036, False) + 0.008, 1.018))
+        for back in (False, True):
+            x = sx * PLATE_SEAM_X
+            seams.append(seam_up(x, back, lower_edge(x, back) + 0.006, 1.018))
+    vee = [pelvis_point(s, v, 0.0004) for s, v in ((0.40, 0.80), (0.455, 0.62), (0.5, 0.52), (0.545, 0.62), (0.60, 0.80))]
+    seams.append(kit.tube(vee, 0.0017, segments=5, steps=3))   # the seat's V
+    model.add(NODE, 'dark', kit.join(*seams))
+
+    for sx in (-1, 1):                                      # the boss over the hip axle, a dark socket in it
+        x = sx * (pelvis_rx(M.HIP_Y) - 0.002)
+        model.add(NODE, 'joint', kit.cylinder(0.025, 0.006, at=(x, M.HIP_Y + 0.010, 0), axis='x', segments=16, bevel=0.0015))
+        model.add(NODE, 'dark', kit.cylinder(0.014, 0.004, at=(x + sx * 0.0015, M.HIP_Y + 0.010, 0), axis='x', segments=12, bevel=0.0))
+
+    bolts = []
+    head = [(0, -0.003), (0.0055, -0.003), (0.0055, 0.0015), (0.0035, 0.0035), (0, 0.004)]
+    for x, y in ((-0.075, 1.003), (0.075, 1.003), (0.0, 0.985), (0.0, 0.80)):
+        z = pelvis_z(x, y) + (0.005 if x == 0.0 else 0.0)
+        bolts.append(kit.move(face_front(kit.lathe(head, 8)), x, y, z))
+    for x in (-0.075, 0.075):                               # on the seat, facing back
+        bolts.append(kit.move(kit.turn(face_front(kit.lathe(head, 8)), 'y', 180), x, 1.003, pelvis_z(x, 1.003, True)))
+    model.add(NODE, 'joint', kit.join(*bolts))
+
+    model.add(NODE, 'dark', kit.loft([{'y': y, 'rx': 0.158, 'rz': 0.080, 'n': PELVIS_N} for y in (0.955, 1.03)], 24))
     model.add(NODE, 'joint', kit.box(0.022, 0.17, 0.15, at=(0, 0.895, 0), bevel=0.003))                 # the web between the thighs
     model.add(NODE, 'joint', kit.cylinder(0.04, 0.32, at=(0, M.HIP_Y, 0), axis='x', segments=18, bevel=0.003))
 
 
-THIGH_TOP = 0.95                                            # under this the thighs swing
-THIGH_REACH = 0.083                                         # their columns: this far about x = +-HIP_X
-THIGH_HALF_DEPTH = 0.09                                     # between z = -0.09 and +0.09
+# The leg as the legs lane builds it: a hip drum on the axle, and the thigh's plated box from its top
+# down, kept within THIGH_R of its line; the shell must clear both swung SWING fore and aft.
+SWING = 20.0                                                # degrees
+THIGH_TOP = 0.842                                           # the thigh plating's top, standing
+THIGH_SECTION = (0.068, 0.061, 3.2)                         # its half width, half depth and power there
+SLACK = 0.004
+DRUM = (0.045, 0.050)                                       # the hip drum's radius and half width
+
+
+def in_leg(x, y, z, swing):
+    """Whether (x, y, z) lies where a leg can be, swung up to swing degrees about the hip axle."""
+    dx = abs(abs(x) - M.HIP_X)
+    dy, dz = y - M.HIP_Y, z
+    if dx < DRUM[1] + SLACK and math.hypot(dy, dz) < DRUM[0] + SLACK:
+        return True
+    hx, hz, n = THIGH_SECTION
+    for deg in (-swing, 0.0, swing):
+        a = math.radians(deg)
+        ly = dy * math.cos(a) - dz * math.sin(a)            # the point in the swung leg's frame
+        lz = dy * math.sin(a) + dz * math.cos(a)
+        if ly < THIGH_TOP - M.HIP_Y and (dx / (hx + SLACK)) ** n + (abs(lz) / (hz + SLACK)) ** n < 1.0:
+            return True
+        if ly < -0.20 and math.hypot(dx, lz) < M.THIGH_R + SLACK:
+            return True
+    return False
+
+
+def clear_swing(model):
+    """The largest swing (degrees, in steps of 5) the torso's plates leave the legs."""
+    verts = [v.co for ob in model.nodes[NODE]['pieces'] if not ob.name.startswith('torso-joint') for v in ob.data.vertices]
+    verts = [c for c in verts if c.y < 1.0]
+    best = 0
+    for deg in range(0, 45, 5):
+        if any(in_leg(c.x, c.y, c.z, deg) for c in verts):
+            break
+        best = deg
+    return best
 
 
 def check(model):
@@ -407,9 +481,10 @@ def check(model):
             if abs(x) > M.TORSO_OUT + 1e-4 or y > TOP_Y + 1e-4 or y < M.CROTCH_Y - 1e-4:
                 print('WARNING: torso out of bounds', ob.name, tuple(round(c, 3) for c in v.co))
                 break
-            if y < THIGH_TOP and -THIGH_HALF_DEPTH + 1e-4 < z < THIGH_HALF_DEPTH - 1e-4 and abs(abs(x) - M.HIP_X) < THIGH_REACH:
-                print('WARNING: torso in a thigh column', ob.name, tuple(round(c, 3) for c in v.co))
+            if in_leg(x, y, z, SWING):
+                print('WARNING: torso in a leg', ob.name, tuple(round(c, 3) for c in v.co))
                 break
+    print('TORSO clears a leg swing of', clear_swing(model), 'degrees')
 
 
 def build(model):
