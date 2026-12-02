@@ -56,9 +56,9 @@ Everything else is a way to get here. The session window reads the agent's termi
 
 Sit at a ship's helm and press T. Each ship leaves the hangar its own way and comes out in its space's system, where the first session is the planet and the others are its moons.
 
-<p align="center"><img src="docs/media/falcon-lightspeed.avif" alt="The Millennium Falcon's cockpit: lifting off out of the hangar, the jump to lightspeed and the drop out into a system" width="100%"><br><sub>The Millennium Falcon: lift-off, lightspeed, and out into the system.</sub></p>
+<p align="center"><img src="docs/media/falcon-lightspeed.avif" alt="The Millennium Falcon lifting off its berth and flying out of the hangar past the berthed ships, watched from outside, then from its cockpit the jump to lightspeed and the drop out into a system" width="100%"><br><sub>The Millennium Falcon: lift-off and the flight out of the hangar, then lightspeed from the cockpit and out into the system.</sub></p>
 
-<p align="center"><img src="docs/media/endurance-wormhole.avif" alt="The Endurance from the pilot's seat: out of the hangar, past a ringed planet and through the wormhole" width="100%"><br><sub>The Endurance: out past a ringed planet and through the wormhole.</sub></p>
+<p align="center"><img src="docs/media/endurance-wormhole.avif" alt="The Endurance lifting off its berth and rising out of the hangar, watched from outside, then from the pilot's seat past a ringed planet and through the wormhole" width="100%"><br><sub>The Endurance: lift-off and the climb out of the hangar, then from the pilot's seat past a ringed planet and through the wormhole.</sub></p>
 
 <p align="center"><img src="docs/media/tardis.avif" alt="Walking into the TARDIS, pulling the lever, the box fading from its berth and tumbling through the time vortex" width="100%"><br><sub>The TARDIS: through the doors, the lever, the box fading from its berth, the time vortex, and orbit.</sub></p>
 
