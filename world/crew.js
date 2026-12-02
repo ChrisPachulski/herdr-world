@@ -450,8 +450,8 @@ export function createCrew(scene, fleet, camera) {
     const fuss = !moving && !noticed && !working && Math.sin(seconds * 0.23 + member.whim) > 0.55 ? 1 : 0;
     right.shoulder.rotation.set(0.1 + step * 0.08, 0, -0.1);
     left.shoulder.rotation.set(0.1 - step * 0.08 - greeting * 0.5 - member.reach * 1.2, 0, 0.1);
-    right.elbow.rotation.x += (-1.05 - fuss * 0.5 - right.elbow.rotation.x) * Math.min(1, dt * 3);
-    left.elbow.rotation.x = -1.05 + member.reach * 0.5;
+    right.elbow.rotation.x += (-1.3 - fuss * 0.4 - right.elbow.rotation.x) * Math.min(1, dt * 3);
+    left.elbow.rotation.x = -1.3 + member.reach * 0.75;
     member.frame.position.y = -member.hip * (1 - Math.cos(step * 0.3));  // the hips come down as the legs spread, so the feet stay on the floor
     member.frame.rotation.z = step * 0.015;
     member.torso.rotation.y = -step * 0.07;
