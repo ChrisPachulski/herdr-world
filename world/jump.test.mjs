@@ -228,3 +228,18 @@ test('under a doorway\'s lintel the head meets it, and in the air the owner does
     assert.ok(through, 'the owner never got through the doorway');
   }
 });
+
+test('a frame of no length just after the press (the key heard after the frame\'s own time) does not end the jump before it starts', () => {
+  for (const hz of [30, 60, 144]) {
+    for (const zeros of [1, 2]) {
+      const { walker, camera } = owner();
+      assert.ok(press('Space'));
+      for (let i = 0; i < zeros; i += 1) walker.update(0);
+      assert.ok(walker.hop() > 0 || camera.position.y === walker.feet.y + EYE, 'the eye moved in a frame of no length');
+      const { top, air } = flight(walker, camera, 1 / hz);
+      assert.ok(Math.abs(top - APEX) / APEX < 0.03, `${hz} Hz after ${zeros} empty frame(s): the eye rose ${top.toFixed(3)} m, not ${APEX} m`);
+      assert.ok(Math.abs(air - AIRTIME) / AIRTIME < 0.03, `${hz} Hz after ${zeros} empty frame(s): the eye was ${air.toFixed(3)} s in the air, not ${AIRTIME} s`);
+      assert.equal(camera.position.y, walker.feet.y + EYE);
+    }
+  }
+});

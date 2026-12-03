@@ -371,18 +371,23 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
         if (!landed()) {
           // In the air the eye flies free of the floor, worked out exactly for the frame's dt, so
           // the jump is the same at any frame rate. It comes down when it meets walking height
-          // over the floor as it is now, a floor that rose or fell under it included.
+          // over the floor as it is now, a floor that rose or fell under it included, and only
+          // on the way down: the frame after the press can be of no length (the key heard after
+          // that frame's own time), and must not end the jump before it starts.
+          const step = Math.max(0, dt);
           const walk = plan();
           const room = walk ? headroom(walk, feet.x, feet.z, feet.y) : Infinity;
-          hop = was + climb * dt - FALL * dt * dt / 2 - position.y;
-          climb -= FALL * dt;
+          hop = was + climb * step - FALL * step * step / 2 - position.y;
+          climb -= FALL * step;
           if (hop > room) {
             hop = room;                             // the head meets what is over it
             climb = Math.min(0, climb);
           }
-          if (hop <= 1e-9) {                        // down, to within float rounding
+          if (hop <= 1e-9 && climb <= 0) {          // down, to within float rounding
             hop = 0;
             climb = 0;
+          } else if (hop < 0) {
+            hop = 0;                                // still rising off a floor that came up to it
           }
           position.y += hop;
         }
