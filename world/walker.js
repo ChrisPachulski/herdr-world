@@ -1,5 +1,5 @@
-// First-person walking. The mouse looks around, W A S D move, Shift runs, Q and E turn the
-// view left and right, and the arrow keys turn and step too. The mouse is captured by a
+// First-person walking. The mouse looks around, W A S D move, Shift runs, Space jumps, Q and E
+// turn the view left and right, and the arrow keys turn and step too. The mouse is captured by a
 // click on the deck or by the first step or turn from the keyboard; Esc lets it go. Where
 // a browser will not capture it, holding a button and dragging on the deck turns the view.
 // Q and E are followed everywhere, an open panel included, except while a reply is typed.
@@ -11,6 +11,11 @@
 // dais. A doorway's floor (the crew gallery's, marked `door`) is walked only while `open(door)`
 // says its doors are open (bays.js doorOpen), and the droids (`bodies()`, crew.js bodies) are
 // walked round like any block. The eye rides EYE over whatever floor the feet are on.
+//
+// A jump lifts only the eye: the feet go on walking the plan below it at the same pace, so it
+// reaches nowhere a step does not and the eye comes down on whatever floor the feet are on by
+// then. It goes from the floor only (not a lookout, not mid-glide), and the head keeps under
+// whatever is over the feet (a doorway's lintel, the plan's `overhead`).
 import { THREE } from '../storyboard/rig.js';
 import { NEAR, CZ, HALL, EYE } from './bowl.js';
 import { floorsAt, placeAt, walkStep, within } from './floorplan.js';
@@ -24,6 +29,9 @@ const WALK_UP = 0.15;                               // seconds from rest to walk
 const JOG_UP = 1.6;                                 // seconds from walking pace to a jog
 const BRAKE = 0.02;                                 // time constant for releasing a movement key
 const TURN_UP = 0.3;
+const LEAP = 7;                                     // metres a second up at take-off: about 1.2 m up and 0.7 s in the air
+const FALL = 20;                                    // metres a second, a second, down
+const CROWN = 0.15;                                 // metres from the eye to the top of the head
 const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const LOOKS = ['KeyQ', 'KeyE'];
 
@@ -36,8 +44,9 @@ function aim(from, to) {
 // height and within a step of it, clear of every block and every droid in `bodies`, a doorway's
 // floor only while `open` has its doors open. A block the feet already stand in (a ship that
 // glided onto the owner's spot, a droid that rolled into the owner) lets them walk out of it, and
-// only out: a step may not take them further into it.
-function standingFrom(plan, feet, open, bodies = []) {
+// only out: a step may not take them further into it. In the air (`hop` metres over walking
+// height) the head goes nowhere it would meet what is over the floor.
+function standingFrom(plan, feet, open, bodies = [], hop = 0) {
   const inside = new Map();                         // block -> how far the feet are from its middle
   for (const area of plan.areas) {
     for (const block of [...(area.blocks ?? []), ...bodies]) {
@@ -57,8 +66,23 @@ function standingFrom(plan, feet, open, bodies = []) {
     }
     if (!best) return null;
     const hit = [...(best.area.blocks ?? []), ...bodies].some((block) => best.y >= (block.low ?? -Infinity) && best.y <= (block.high ?? Infinity) && stops(block, x, z));
-    return hit ? null : { area: best.area.id, zone: best.area.zone ?? best.area.id, y: best.y };
+    if (hit || (hop > 0 && headroom(plan, x, z, best.y) < hop)) return null;
+    return { area: best.area.id, zone: best.area.zone ?? best.area.id, y: best.y };
   };
+}
+
+// How far the eye may rise over walking height with the feet on the floor at (x, z, y): up to
+// the lowest thing over the head there, a block or one of an area's `overhead` (a doorway's
+// lintel), less the head itself. Infinity with nothing over it.
+function headroom(plan, x, z, y) {
+  let room = Infinity;
+  for (const area of plan.areas) {
+    for (const block of [...(area.blocks ?? []), ...(area.overhead ?? [])]) {
+      const low = block.low ?? -Infinity;
+      if (low > y && within(block, x, z)) room = Math.min(room, low - y - EYE - CROWN);
+    }
+  }
+  return Math.max(0, room);
 }
 
 // Without a plan, the feet keep inside the hall.
@@ -69,7 +93,9 @@ function inHall(x, z) {
   return [x * (most / r), Math.min(NEAR - 2, CZ + (z - CZ) * (most / r))];
 }
 
-export function createWalker(camera, canvas, busy, plan = () => null, open = () => false, bodies = () => []) {
+// `spoken()` says whether Space belongs to something else just now (skipping the droids' towing,
+// hud.js), so it is not taken for a jump.
+export function createWalker(camera, canvas, busy, plan = () => null, open = () => false, bodies = () => [], spoken = () => false) {
   const keys = new Set();
   const position = new THREE.Vector3(0, EYE, NEAR - 5);
   const feet = { x: 0, y: 0, z: NEAR - 5 };          // where the owner stands: the floor under the eye
@@ -77,6 +103,8 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
   let pitch = 0.06;
   let glide = null;
   let grounded = true;                              // false while standing on a lookout
+  let hop = 0;                                      // metres the eye is over walking height in a jump
+  let climb = 0;                                    // metres a second it is rising (falling, below 0)
   const baseFov = camera.fov;
   let speed = 0;
   let dx = 0;
@@ -102,6 +130,9 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
   }
   camera.rotation.order = 'YXZ';
   const typing = (target) => target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
+  // A key pressed with nothing on the page holding the keyboard: no box, button or other control.
+  const loose = (target) => !target || target === canvas || target === document.body || target === document.documentElement;
+  const landed = () => hop === 0 && climb === 0;
 
   let dragging = false;
   const grab = () => {
@@ -135,6 +166,16 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
       if (!glide && !event.repeat && !typing(event.target)) pointAndGo();
       return;
     }
+    // Space: one jump a press, from the floor, while walking freely. Left alone otherwise, so a
+    // button that has the keyboard (an answer, answer-keys.js) or the towing's skip still gets it.
+    if (event.code === 'Space') {
+      if (event.repeat || glide || !grounded || !landed() || !loose(event.target) || spoken()) return;
+      const walk = plan();
+      if (walk && headroom(walk, feet.x, feet.z, feet.y) <= 0) return;
+      climb = LEAP;
+      event.preventDefault();
+      return;
+    }
     keys.add(event.code);
     if (MOVES.includes(event.code)) {
       glide = null;
@@ -150,7 +191,7 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
   function pointAndGo() {
     const x = -Math.sin(yaw);
     const z = -Math.cos(yaw);
-    const hits = pitch < 0 ? (position.y - feet.y) / -Math.tan(pitch) : Infinity;
+    const hits = pitch < 0 ? (position.y - hop - feet.y) / -Math.tan(pitch) : Infinity;
     const range = Math.min(90, hits - 2);
     const walk = plan();
     let at = { x: feet.x, y: feet.y, z: feet.z };
@@ -211,7 +252,7 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
     const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.6));
     const droids = bodies();
     for (let i = 0; i < n; i += 1) {
-      const next = walkStep(feet, mx / n, mz / n, standingFrom(walk, feet, open, droids), walk);
+      const next = walkStep(feet, mx / n, mz / n, standingFrom(walk, feet, open, droids, hop), walk);
       if (!next) break;
       feet.x = next.x;
       feet.y = next.y;
@@ -231,7 +272,9 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
       glide = null;
     },
     // How far the eye is over walking height, on a lookout; 0 on the floor.
-    lift: () => (position.y - feet.y - EYE > 0.05 ? position.y - feet.y - EYE : 0),
+    lift: () => (position.y - hop - feet.y - EYE > 0.05 ? position.y - hop - feet.y - EYE : 0),
+    // How far a jump has the eye over walking height; 0 on the floor.
+    hop: () => hop,
     captured: () => document.pointerLockElement === canvas,
     release() {
       clearInput();
@@ -253,6 +296,8 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
       pitch = Math.min(1.2, Math.max(-1.2, turn.x));
       glide = null;
       grounded = true;
+      hop = 0;
+      climb = 0;
       Object.assign(feet, putDown(position.x, position.z, position.y - EYE));
       position.x = feet.x;
       position.z = feet.z;
@@ -262,6 +307,8 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
     // floor at `stand` nearest its height (the floor they are on, for the walker's own position).
     go(stand, look, ms = 700, lift = 0) {
       resetMotion();
+      hop = 0;                                      // a glide takes the eye from wherever it is, in the air or not
+      climb = 0;
       const down = stand === position ? { x: feet.x, y: feet.y, z: feet.z } : putDown(stand.x, stand.z, stand.y ?? 0);
       const to = new THREE.Vector3(down.x, down.y + EYE + lift, down.z);
       grounded = lift === 0;
@@ -318,7 +365,27 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
         position.x = feet.x;
         position.z = feet.z;
         const eye = feet.y + EYE;
+        const was = position.y;
+        position.y -= hop;                          // walking height, which eases to the floor the feet are on
         if (grounded && position.y !== eye) position.y = Math.abs(position.y - eye) < 0.02 ? eye : position.y + (eye - position.y) * Math.min(1, dt * 6);
+        if (!landed()) {
+          // In the air the eye flies free of the floor, worked out exactly for the frame's dt, so
+          // the jump is the same at any frame rate. It comes down when it meets walking height
+          // over the floor as it is now, a floor that rose or fell under it included.
+          const walk = plan();
+          const room = walk ? headroom(walk, feet.x, feet.z, feet.y) : Infinity;
+          hop = was + climb * dt - FALL * dt * dt / 2 - position.y;
+          climb -= FALL * dt;
+          if (hop > room) {
+            hop = room;                             // the head meets what is over it
+            climb = Math.min(0, climb);
+          }
+          if (hop <= 1e-9) {                        // down, to within float rounding
+            hop = 0;
+            climb = 0;
+          }
+          position.y += hop;
+        }
       }
       const target = 8 * Math.max(0, speed - WALK) / (RUN - WALK);
       const next = target + (widening - target) * Math.exp(-dt / 0.12);

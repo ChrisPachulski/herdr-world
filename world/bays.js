@@ -22,7 +22,7 @@
 // deck.js builds the gallery with the terrace whenever the fleet is laid out again, so the
 // module keeps what it built last, for the doors and the consoles.
 import { THREE, std, basic, box, cyl, canvasTex, text, fitFont } from '../storyboard/rig.js';
-import { BAY, BAY_WORK, CZ, STREET, at, baysOf, galleryOf, laneDoorOf, inBay, doorId } from './bowl.js';
+import { BAY, BAY_WORK, CZ, DOOR_H, STREET, at, baysOf, galleryOf, laneDoorOf, inBay, doorId } from './bowl.js';
 import { T, FACE } from './deck.js';
 import { STATE_LABEL, nameOf, roster, sinceShort } from './words.js';
 import { mirrorMaterials, mirrorGlass, tickMirror } from './mirror.js';
@@ -32,7 +32,6 @@ import { finish, paint as painted, piece } from './blender/models.js';
 
 const TAU = Math.PI * 2;
 export const GLASS_TOP = 5.6;                       // metres: the glass's head; the terrace's face runs over it
-const DOOR_H = 2.9;                                 // a doorway's height
 const LEAF = BAY.door / 2;                          // each leaf's width
 const OUT = 0.2;                                    // metres the glass stands out past the plaza's edge
 const CORNER = 1.2;                                 // metres: the radius of the rounded corners where the face meets the lane ends

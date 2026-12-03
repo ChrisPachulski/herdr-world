@@ -1427,7 +1427,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       { id: 'skip-tow', name: 'Skip the towing: ships straight onto their berths', key: 'Space', icon: 'skip', act: () => fleet.rush(), when: () => started && fleet.towing() },
     ],
     keys: [
-      { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
+      { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Space', 'Jump'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
       { title: 'Going places', rows: [['N', 'Open the waiting agent, ship or crew bay console you face, or else the next that needs you'], ['Tab', 'Go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
     ],
     meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],

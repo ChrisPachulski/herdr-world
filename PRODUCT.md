@@ -98,12 +98,13 @@ typed in the world goes to that pane or is refused with the reason.
   and a half minutes, when the hall's own light comes up. The giant's face goes full to
   crescent and back, and the moons' with it; the hall's shadows follow the sun.
 - A compass points to whoever needs the owner, and shows only while someone does.
-- Getting about: walking builds to a jog, Shift runs, G glides up to 90 m, and 1 to 5
-  glide to a lookout over a machine's ships. N answers the waiting session faced; on a
-  ship faced it walks up to the ship and opens its session that needs the owner longest,
-  or else its first; on a crew bay's console it opens that machine's most urgent session;
-  with none of those faced it goes to the next one that needs the owner and opens its window.
-  Tab always goes to the next one that needs the owner, whatever is faced.
+- Getting about: walking builds to a jog, Shift runs, Space jumps, G glides up to 90 m,
+  and 1 to 5 glide to a lookout over a machine's ships. N answers the waiting session
+  faced; on a ship faced it walks up to the ship and opens its session that needs the
+  owner longest, or else its first; on a crew bay's console it opens that machine's most
+  urgent session; with none of those faced it goes to the next one that needs the owner
+  and opens its window. Tab always goes to the next one that needs the owner, whatever is
+  faced.
 - Twelve service droids roam the floor as scenery, with no state colour: seven astromechs
   and five protocol droids, modelled in Blender (`world/droids`). An astromech stands
   upright on two legs and leans back onto a third to roll; a protocol droid walks in short,

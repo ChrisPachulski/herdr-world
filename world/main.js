@@ -52,7 +52,7 @@ const fleet = createFleet(deck, () => {
 crew = createCrew(scene, fleet, camera);
 let hud = null;
 let voyage = null;
-const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []));
+const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []), () => fleet.towing());
 const podium = createPodium({ deck, renderer, camera, walker, seen: () => !voyage?.scene() });
 // The holograms the gallery's glass reflects: the projections over the berths, the podium's beams
 // and the ship on show over it, drawn into the glass's probes with their depth (mirror.js).

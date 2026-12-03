@@ -1,7 +1,8 @@
 // Checks on walking the hall (walker.js) over its floor plan (bowl.js walkPlan): the owner
 // walks from the plaza through each crew bay's door, all round its droid area and out again,
 // and in from the stores lane at either end of the gallery, while the doors are open; a shut
-// door keeps the owner out; and a droid at work in a bay is walked round, never through.
+// door keeps the owner out; a droid at work in a bay is walked round, never through; and a jump
+// through a doorway keeps the head under its lintel.
 //
 //   node --test world/walker.test.mjs
 import test from 'node:test';
@@ -26,6 +27,7 @@ const { THREE } = await import('../storyboard/rig.js');
 const { buildShip } = await import('./ships/index.js');
 const B = await import('./bowl.js');
 const { createWalker } = await import('./walker.js');
+const { within } = await import('./floorplan.js');
 
 // The storyboard's machines and the ships docked on 2026-11-21, as world/bowl.test.mjs has them.
 const STORYBOARD = {
@@ -155,5 +157,36 @@ test('a droid at work in a bay is walked round, never through', () => {
       assert.ok(walkTo(walker, B.inBay(bay, u, v), 0.3, 6, watch), `in ${bay.machine}'s bay the owner stopped at [${f.x.toFixed(2)}, ${f.z.toFixed(2)}] going round the cradle droid`);
     }
     assert.ok(nearest >= R - 1e-6, `the owner came ${nearest.toFixed(2)} m from a droid's middle in ${bay.machine}'s bay`);
+  }
+});
+
+test('jumping through each doorway into the gallery, the head keeps under its lintel and the owner still gets through', () => {
+  const CROWN = 0.15;                               // walker.js: the head over the eye
+  const lintels = walk.areas[0].overhead;
+  assert.equal(lintels.length, B.baysOf(plan).length + 2, 'a doorway has no lintel over it');
+  const ways = [
+    ...B.baysOf(plan).map((bay) => [bay.machine, B.inBay(bay, 0, -3), B.inBay(bay, 0, 2.5)]),
+    ...[-1, 1].map((side) => {
+      const door = B.laneDoorOf(plan, side);
+      return [`the lane's ${side < 0 ? 'left' : 'right'} end`, [door.x - side * 2.5, door.z], [door.x + side * 2.5, door.z]];
+    }),
+  ];
+  for (const [what, from, to] of ways) {
+    const walker = owner(() => true);
+    stand(walker, from, to);
+    let jumps = 0;
+    let highest = -Infinity;                        // the head's highest under a lintel
+    const watch = (f) => {
+      if (walker.hop() === 0) {
+        heard.keydown.forEach((fn) => fn({ code: 'Space', target: null, repeat: false, preventDefault() {} }));
+        jumps += 1;
+      }
+      if (lintels.some((lintel) => within(lintel, f.x, f.z))) highest = Math.max(highest, walker.position.y + CROWN - B.DOOR_H);
+    };
+    const f = walker.feet;
+    assert.ok(walkTo(walker, to, 0.3, 8, watch), `jumping, the owner stopped at [${f.x.toFixed(2)}, ${f.z.toFixed(2)}] going through ${what}'s doorway`);
+    assert.ok(jumps > 1, `the owner did not jump at ${what}'s doorway`);
+    assert.ok(highest > -Infinity, `the owner never stood under ${what}'s lintel`);
+    assert.ok(highest <= 1e-9, `the head rose ${highest.toFixed(3)} m into ${what}'s lintel`);
   }
 });

@@ -189,6 +189,7 @@ export function planBowl(machines, footprint) {
 // beside its ramp (where the floor before the door is clear of ships), and its console, benches,
 // racks and a thruster in a cradle either side of the door. A door at each end opens onto the lane.
 export const BAY = { door: 2.4, d: 9, h: RISE - 0.35 };   // a door's width; the gallery's depth and height
+export const DOOR_H = 2.9;                          // a doorway's height
 const turnOf = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 // Its radii, the bearing at which its glass meets the lane's wall, and that wall's x.
 export function galleryOf(plan) {
@@ -418,7 +419,8 @@ export function walkPlan(plan, extra = []) {
   ];
   // The crew gallery: its floor all the way round under the terrace, the doorways into it from
   // the plaza and from the lane (marked `door` with the doorway's name, doorId, so the walker
-  // goes through only while bays.js has its doors open), and what stands in each bay.
+  // goes through only while bays.js has its doors open), and what stands in each bay. Over each
+  // doorway its lintel, which only a head raised in a jump comes up against (`overhead`).
   const gallery = galleryOf(plan);
   const bays = baysOf(plan);
   const rooms = [
@@ -430,7 +432,14 @@ export function walkPlan(plan, extra = []) {
     }),
   ];
   blocks.push(...bays.flatMap((bay) => bay.parts.map((part) => ({ ...bayRect(bay, part.u, part.v, part.hu + 0.25, part.hv + 0.25), low: -1, high: 3 }))));
-  return { climb: CLIMB, eye: EYE, areas: [{ id: 'hangar', zone: 'hangar', shapes: [floor, street, top, ...treads, ...rooms], blocks }], doorways: [] };
+  const overhead = [
+    ...bays.map((bay) => ({ ...bayRect(bay, 0, 0, BAY.door / 2, 0.9), low: DOOR_H, high: BAY.h })),
+    ...[-1, 1].map((side) => {
+      const door = laneDoorOf(plan, side);
+      return { kind: 'rect', at: [door.x, door.z], half: [1.3, BAY.door / 2], turn: 0, low: DOOR_H, high: BAY.h };
+    }),
+  ];
+  return { climb: CLIMB, eye: EYE, areas: [{ id: 'hangar', zone: 'hangar', shapes: [floor, street, top, ...treads, ...rooms], blocks, overhead }], doorways: [] };
 }
 
 // Where to stand to look at a berth on foot: in front of its nose, on its own tier.
