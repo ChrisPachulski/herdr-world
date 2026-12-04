@@ -130,7 +130,8 @@ typed in the world goes to that pane or is refused with the reason.
   asked or announced (owner's decision, 2026-11-22).
 - Every one of the 32 ships has rooms of its own, walked into or (Duck Dodgers' Ship,
   the USS Enterprise, The Iron Giant) beamed into. F works the control under the dot. One
-  Esc steps outside.
+  Esc steps outside. On foot, in a room or before the doors, Space jumps as on the deck, at
+  the room's measure (about 0.9 m up), with the head kept under whatever is drawn over it.
 - Sitting at the helm shows the seat's card (Take off, the sessions, "New session here")
   and opens the latest session's window. A ship with no space offers to start one.
 - Getting out sets the owner down on the deck beside the ship; turned to it, F boards it

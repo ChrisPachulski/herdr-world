@@ -35,7 +35,8 @@ const { createCabin } = await import('./cabin.js');
 // Board `id`, standing on a berth at `at` turned `yaw` about the upright. `area` is as voyage.js
 // gives it to cabin.enter: null for where boarding sets the owner down, 'helm' for the helm's seat;
 // left undefined, it is what the ship's own boardingArea asks for, as F on it would give.
-export function boardShip(id, { at = [0, 0, 0], yaw = 0, area } = {}) {
+// `busy` and `spoken` are as voyage.js gives them: a panel has the keyboard, a flight has Space.
+export function boardShip(id, { at = [0, 0, 0], yaw = 0, area, busy = () => false, spoken = () => false } = {}) {
   const spec = SHIPS.find((ship) => ship.id === id);
   const scene = new THREE.Scene();
   const craft = buildShip(id);
@@ -52,7 +53,8 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area } = {}) {
     shade: { style: {}, hidden: true },
     tip: { hidden: true, textContent: '' },
     typing: () => false,
-    busy: () => false,
+    busy,
+    spoken,
     onSeated: () => { told.seated += 1; },
     onSit: (seat) => told.sits.push(seat),
     onLeft: (how, out) => told.left.push({ how, out }),
@@ -83,6 +85,14 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area } = {}) {
       if (held) kit.run(held);
       for (const fn of heard.window.get('keyup') ?? []) fn(event);
       return kit;
+    },
+    // A key event of `type` ('keydown' or 'keyup') with `more` over a plain press, as the page's
+    // own listeners hear it: whether one of them cancelled the browser's own action for it.
+    send(type, code, more = {}) {
+      let cancelled = false;
+      const event = { code, key: code, target: null, repeat: false, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault: () => (cancelled = true), ...more };
+      for (const fn of heard.window.get(type) ?? []) fn(event);
+      return cancelled;
     },
     // Walk to (x, z) of where the feet are (the room's coordinates, or the hull's on the porch) with
     // W held and the body turned to it each frame, as the walks in a browser do. True when the feet

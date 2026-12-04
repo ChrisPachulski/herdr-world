@@ -29,9 +29,9 @@ const WALK_UP = 0.15;                               // seconds from rest to walk
 const JOG_UP = 1.6;                                 // seconds from walking pace to a jog
 const BRAKE = 0.02;                                 // time constant for releasing a movement key
 const TURN_UP = 0.3;
-const LEAP = 7;                                     // metres a second up at take-off: about 1.2 m up and 0.7 s in the air
-const FALL = 20;                                    // metres a second, a second, down
-const CROWN = 0.15;                                 // metres from the eye to the top of the head
+export const LEAP = 7;                              // metres a second up at take-off: about 1.2 m up and 0.7 s in the air
+export const FALL = 20;                             // metres a second, a second, down
+export const CROWN = 0.15;                          // metres from the eye to the top of the head
 const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const LOOKS = ['KeyQ', 'KeyE'];
 

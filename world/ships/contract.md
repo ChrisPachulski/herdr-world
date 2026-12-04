@@ -579,6 +579,12 @@ through and is inside, and back out the same way. In orbit the doors show the sy
 cannot be walked through. `doors(ajar)` swings the leaves outside and in, or lowers the
 ramp, every frame they move.
 
+On foot, in the room or on the porch, Space jumps (cabin.js): the eye goes up about 0.9 m and
+the feet walk on over the plan below it. No room has to say how high it is: the head is kept
+under the faces the room draws (or the hull's, on the porch), measured as it goes
+(world/headroom.js), so a ceiling, a hatch frame or a lintel lower than a jump stops it there.
+A part that should stop the head must be drawn as a face; a glow (added light) does not.
+
 ### Beaming in
 
 Boarding never stops on the hangar's pad: F on the ship is the same 0.2 s dip to dark, then

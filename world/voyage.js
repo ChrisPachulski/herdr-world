@@ -136,7 +136,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   beyond.updateMatrixWorld();
   const base = { near: camera.near, far: camera.far };
   const cabin = createCabin({
-    canvas, camera, scene, sorties, shade: el('shade'), tip: el('control-tip'), typing, busy: panelOpen,
+    canvas, camera, scene, sorties, shade: el('shade'), tip: el('control-tip'), typing, busy: panelOpen, spoken: () => SCENES.includes(mode),
     onControl: (control) => {
       // A control that names one session (a row of a ship's monitor) opens that session's window.
       const key = control.session?.() ?? null;
@@ -1421,7 +1421,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm },
         { id: 'get-out', name: 'Back to the deck', key: 'Esc', icon: 'exit', act: () => cabin.leave(), power: true },
       ],
-      keys: [{ title: 'Outside the doors', rows: [['W A S D', 'Walk: in through the doors, or away'], LOOK, MOUSE, ['F / Click', 'Open the doors, or beam from the pad'], ['Esc', 'Back to the deck']] }],
+      keys: [{ title: 'Outside the doors', rows: [['W A S D', 'Walk: in through the doors, or away'], ['Space', 'Jump'], LOOK, MOUSE, ['F / Click', 'Open the doors, or beam from the pad'], ['Esc', 'Back to the deck']] }],
     },
     seat: {
       title: 'In the seat',
@@ -1441,7 +1441,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => !panelOpen() },
         { id: 'get-out', name: 'Step outside', key: 'Esc', icon: 'exit', act: () => cabin.leave(), power: true },
       ],
-      keys: [{ title: 'On foot aboard', rows: [['W A S D', 'Walk'], LOOK, MOUSE, ['F / Click', 'Use the control the dot is on'], ['Esc', 'Step outside']] }],
+      keys: [{ title: 'On foot aboard', rows: [['W A S D', 'Walk'], ['Space', 'Jump'], LOOK, MOUSE, ['F / Click', 'Use the control the dot is on'], ['Esc', 'Step outside']] }],
     },
     orbit: {
       title: 'In orbit',
