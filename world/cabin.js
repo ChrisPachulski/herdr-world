@@ -23,6 +23,10 @@
 // In a room the owner can also sit (a control whose act is 'sit'), be carried by a lift or a
 // ladder (act 'go'), and see out through windows and on screens (world/outside.js).
 //
+// On foot, in a room or on the porch, Space jumps as it does on the deck (walker.js), at the
+// room's measure: only the eye goes up, the feet walk on below it over the plan as they would,
+// and the head is kept under whatever is drawn over it (world/headroom.js).
+//
 // A ship says how it is boarded in its own file under ships/; contract.md there has the
 // rules. A ship that says nothing gets the plain scene and cockpit from ships/stock.js.
 import { THREE, glow } from '../storyboard/rig.js';
@@ -31,6 +35,9 @@ import { createEdgeLook } from './edgelook.js';
 import { standAt, walkThrough, porchAt, grownAt, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, onStorey, walkedHalf, boardingSpot, WALK, STROLL, STRIDE } from './floorplan.js';
 import { createPortal } from './portal.js';
 import { createWindows } from './outside.js';
+import { EYE as DECK_EYE } from './bowl.js';
+import { LEAP as DECK_LEAP, FALL as DECK_FALL, CROWN } from './walker.js';
+import { gatherFaces, firstHit } from './headroom.js';
 
 const BOARD = 0.2;                                  // seconds of darkening on boarding, and again of clearing once aboard
 const ARRIVE = 1;                                   // seconds at most that a beam takes to set down an owner who boards
@@ -65,6 +72,13 @@ const STILL = 1.4;                                  // seconds of standing still
 const GO = 1.2;                                     // seconds a lift or a ladder takes, when its control does not say
 const HELM = 2 * BOARD;                             // seconds of the dip to the helm (N or H aboard): dark and clear again as quick as boarding
 const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'];
+// A jump on foot is the deck's at the room's measure: the eye stands TALL here and DECK_EYE on the
+// deck, so the take-off and the fall are both that share of the deck's. It rises the same share
+// of the deck's 1.2 m (0.9 m) and is in the air the same 0.7 s.
+const LEAP = DECK_LEAP * TALL / DECK_EYE;           // metres a second up at take-off
+const FALL = DECK_FALL * TALL / DECK_EYE;           // metres a second, a second, down
+const APEX = LEAP * LEAP / (2 * FALL);              // metres the eye rises with nothing over it
+const AIRSPACE = 4.5;                               // metres round the feet in which what is over the head is gathered for a jump
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const smooth = (p) => p * p * (3 - 2 * p);
 
@@ -186,7 +200,9 @@ function levelled(craft) {
   return kept;
 }
 
-export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeated, onLeft, onControl, onSit, typing, busy }) {
+// `spoken()` says whether Space belongs to something else just now (skipping a flight, voyage.js),
+// so it is not taken for a jump.
+export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeated, onLeft, onControl, onSit, typing, busy, spoken = () => false }) {
   // Lights are made once and left dark, so boarding never changes how many lights the hangar has.
   const lamp = new THREE.PointLight('#FFE9C8', 0, 14, 0);  // lights the cockpit; dark until someone is aboard
   const floods = [-1, 1].map(() => new THREE.PointLight('#EEF3FF', 0, 90, 0));  // one over each side of the berth
@@ -456,6 +472,95 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     return doors;
   }
 
+  // How high the eye stands over the floor where the feet are.
+  function eyeHeight() {
+    const standingEye = TALL * stature();
+    return ship.where === 'room' ? ship.room.plan?.eyeAt?.(feet, standingEye) ?? standingEye : standingEye;
+  }
+
+  // ---- a jump ----
+
+  // In the air (ship.air: { y, climb, faces }) the feet's own height over the plan's floors is `y`,
+  // rising at `climb`: the eye is that far over the floor the feet are on, and comes down on it
+  // as it is when they meet. `faces` is what is drawn round the feet in the coordinates they walk
+  // in, gathered at take-off and again once the feet have gone far from where it was gathered.
+  const hop = () => (ship?.air ? Math.max(0, ship.air.y - feet.y) : 0);
+  // A key pressed with nothing on the page holding the keyboard: no box, button or other control.
+  const loose = (target) => !target || target === canvas || target === document.body || target === document.documentElement;
+  function gather(air) {
+    const inRoom = ship.where === 'room';
+    const root = inRoom ? ship.room.scene : ship.craft;
+    root.updateMatrixWorld(true);
+    const toFrame = inRoom ? new THREE.Matrix4() : ship.craft.matrixWorld.clone().invert();
+    const skip = new Set([ship.room?.portal?.mesh, ship.porchPortal?.mesh, ship.sidePortal?.mesh].filter(Boolean));
+    const top = Math.max(feet.y + APEX * Math.max(1, stature()), air.y) + eyeHeight() + CROWN + 0.3;
+    air.faces = gatherFaces(root, toFrame, { min: [feet.x - AIRSPACE, feet.y + 0.3, feet.z - AIRSPACE], max: [feet.x + AIRSPACE, top, feet.z + AIRSPACE] }, skip);
+    air.at = { x: feet.x, y: feet.y, z: feet.z, where: ship.where };
+  }
+  // What is drawn round the feet now, gathered again when they have walked or climbed away from
+  // where it was gathered, or through the doorway.
+  function facesHere(air) {
+    const at = air.at;
+    if (!at || at.where !== ship.where || Math.hypot(feet.x - at.x, feet.z - at.z) > AIRSPACE - 1.5 || Math.abs(feet.y - at.y) > 0.25) gather(air);
+    return air.faces;
+  }
+  // How far the eye may rise over standing height at (x, y, z), y the floor: up to the first
+  // thing drawn over it, less the head.
+  function roomOver(x, y, z, reach) {
+    const h = eyeHeight();
+    const d = firstHit(facesHere(ship.air), [x, y + h, z], [x, y + h + reach + CROWN, z]);
+    return d - CROWN;
+  }
+  // Whether the head, held at the jump's height, would meet something on the way from `from` to
+  // `to` (each { x, y, z }, y the floor): straight up from the eye where the feet come down, or
+  // across at the top of the head.
+  function headMeets(from, to) {
+    const air = ship.air;
+    if (air.y <= to.y + 1e-9) return false;
+    const faces = facesHere(air);
+    const h = eyeHeight();
+    const crown = air.y + h + CROWN;
+    if (firstHit(faces, [to.x, to.y + h, to.z], [to.x, crown, to.z]) < Infinity) return true;
+    return firstHit(faces, [from.x, crown, from.z], [to.x, crown, to.z]) < Infinity;
+  }
+  // Space: one jump a press, on foot, from the floor. Whether it was taken.
+  function jump(event) {
+    if (event.repeat || !loose(event.target) || !steering || spoken()) return false;
+    if (!(ship.inRoom || ship.where === 'porch') || ship.sitting || ship.going || ship.beaming || ship.air) return false;
+    const air = { y: feet.y, climb: LEAP, faces: null, at: null };
+    ship.air = air;
+    if (roomOver(feet.x, feet.y, feet.z, APEX) <= 0.02) {
+      ship.air = null;                              // the head already at what is over it
+      return false;
+    }
+    return true;
+  }
+  // A frame in the air, worked out exactly for its dt so the jump is the same at any frame rate,
+  // and coming down only on the way down: the frame after the press can be of no length.
+  function fly(dt) {
+    const air = ship.air;
+    const step = Math.max(0, dt);
+    air.y += air.climb * step - FALL * step * step / 2;
+    air.climb -= FALL * step;
+    const room = roomOver(feet.x, feet.y, feet.z, Math.max(0, air.y - feet.y));
+    if (air.y - feet.y > room) {
+      air.y = feet.y + Math.max(0, room);           // the head meets what is over it
+      air.climb = Math.min(0, air.climb);
+    }
+    if (air.y - feet.y <= 1e-9 && air.climb <= 0) ship.air = null;
+    else if (air.y < feet.y) air.y = feet.y;        // still rising off a floor that came up to it
+  }
+  // A jump carried through the doorway: its height and speed in the coordinates the feet are in now.
+  function carryAir(was) {
+    const air = ship.air;
+    const map = ship.map;
+    if (!air || !map || was === ship.where) return;
+    const [x, y, z] = [feet.x, air.y, feet.z];
+    air.y = (ship.where === 'room' ? map.toRoom([x, y, z]) : map.toShip([x, y, z]))[1];
+    air.climb *= ship.where === 'room' ? map.scale : 1 / map.scale;
+    air.at = null;
+  }
+
   // Put the camera where the feet are: in the room, or outside in the hangar about the box.
   function place(seconds) {
     look.set(feet.pitch, feet.yaw, 0, 'YXZ');
@@ -482,9 +587,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (roll) camera.rotateZ(roll);
       return;
     }
-    const standingEye = TALL * stature();
-    const height = ship.where === 'room' ? ship.room.plan?.eyeAt?.(feet, standingEye) ?? standingEye : standingEye;
-    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + height + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
+    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + eyeHeight() + hop() + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
     if (ship.where === 'porch') {
       ship.craft.updateWorldMatrix(true, false);
       camera.position.copy(ship.craft.localToWorld(eye));
@@ -607,12 +710,14 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const dz = (-Math.cos(feet.yaw) * ahead - Math.sin(feet.yaw) * across) * pace;
       const step = walkThrough(feet, dx, dz, standing, ship.where === 'room' ? ship.room.plan : null, doorsHere());
       if (!step) break;
+      if (ship.air && headMeets(feet, step)) break;  // in the air the feet wait until the head is clear of it
       feet.x = step.x;
       feet.z = step.z;
       feet.y = step.y;
       if (step.zone) ship.zone = step.zone;
       left -= part * (step.cut ?? 1);
       if (walkIn() && !crossSide(from)) cross(from);
+      carryAir(from.where);
       if (ship.where === from.where && feet.x === from.x && feet.z === from.z) break;  // turned back at the doorway
     }
     if (walkIn()) {
@@ -621,6 +726,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     }
     if (beamIn()) pads(dt, was);
     if (ship.where === 'room') reveal(dt);
+    if (ship.air) fly(dt);
     place(seconds);
     camera.updateMatrixWorld();
     if (ship.room.plan && ship.where === 'room') frameHere();
@@ -719,6 +825,10 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // onto it (arriving on it by the beam does not count until they have stepped off again).
   function pads(dt, was) {
     const pad = padHere();
+    if (ship.air) {
+      ship.still = 0;                               // a jump on a pad is not standing still on it
+      return;
+    }
     if (!onPad(pad)) {
       ship.padArmed = true;
       ship.still = 0;
@@ -737,6 +847,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // Only docked: in flight or in orbit there is no hangar pad under the ship to beam to.
     if (drive.phase !== 'docked') return false;
     ship.beaming = { start: drive.t, leaving: ship.where === 'room', moved: false };
+    ship.air = null;
     ship.still = 0;
     keys.clear();
     hover = null;
@@ -800,6 +911,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // boarded straight into the seat it is shut already, and sitting down again leaves it no other way.
   function sitDown(seat) {
     ship.sitting = { seat, from: { x: feet.x, y: feet.y, z: feet.z, yaw: feet.yaw } };
+    ship.air = null;
     if (seat.open && walkIn()) ship.doorsWanted = 0;
     if (seat.fov) setFov(seat.fov);
     if (seat.compactCard) sizeSeatCard(true);
@@ -820,6 +932,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const { from } = ship.sitting;
     const { stand, up, fov, compactCard } = ship.sitting.seat;
     ship.sitting = null;
+    ship.air = null;
     if (fov) setFov(FOV);
     if (compactCard) sizeSeatCard(false);
     if (stand) {
@@ -848,6 +961,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     ship.going = { sit: to.sit ?? null, done: to.done ?? null, inside: !!to.inside, from: [feet.x, feet.y, feet.z], via: to.from ?? null, lift: feet.pitch, pitch: to.pitch ?? null, tilt: to.tilt ?? 0.6, yaw: feet.yaw, to: [to.at[0], at.y, to.at[2]], facing: to.facing ?? feet.yaw, start: drive.t, seconds: to.seconds ?? GO, how: to.how ?? 'dip', zone: at.zone, moved: false };
     // A climb with `turn` brings the body round to `facing` the shorter way as it goes.
     if (to.turn && to.facing !== undefined) Object.assign(ship.going, { turn: Math.atan2(Math.sin(to.facing - feet.yaw), Math.cos(to.facing - feet.yaw)), turned: 0 });
+    ship.air = null;
     keys.clear();
     return true;
   }
@@ -1043,6 +1157,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // On foot before the doors: the glide is over. Or, for a quick visit, straight into an area.
   function stand() {
     mode = 'seated';
+    ship.air = null;
     const plan = ship.spec.interior.plan;
     ship.cabin.visible = true;
     ship.hull.visible = true;
@@ -1177,6 +1292,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (mode !== 'seated' || busy() || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
     const afoot = (ship.where === 'room' || ship.where === 'porch') && !ship.sitting;
     if (MOVES.includes(event.code) && (afoot || event.code === 'KeyQ' || event.code === 'KeyE')) keys.add(event.code);
+    // Space jumps on foot; otherwise it is left alone, for a button that has the keyboard or the
+    // skip of a flight (voyage.js).
+    if (event.code === 'Space' && afoot && jump(event)) event.preventDefault();
     // F works the control pointed at, and otherwise opens or shuts the doors when near them, or
     // works the pad the owner stands on.
     if (event.code === 'KeyF' && (afoot || ship.sitting) && onFoot() && steering && !event.repeat) {
@@ -1359,6 +1477,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (!on) {
         settle();
         keys.clear();
+        if (ship) ship.air = null;
         hover = null;
         showTip(null);
         if (ship?.room) ship.room.marker.visible = false;
@@ -1374,6 +1493,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const at = placeAt(plan, x, z, y, true);
       if (!at) return false;
       if (ship.where !== 'room') goInside();
+      ship.air = null;
       feet.x = x;
       feet.z = z;
       feet.y = at.y;
@@ -1397,6 +1517,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     },
     // Whether the owner is on the way somewhere in the room, carried by a lift, a ladder or toHelm.
     carried: () => !!ship?.going,
+    // How far a jump has the eye over standing height; 0 on the floor.
+    hop: () => (mode === 'seated' ? hop() : 0),
     // Whether a beam is under way, to the room or back to the hangar.
     beaming: () => !!ship?.beaming,
     // Whether the owner is on the way out of the ship.
