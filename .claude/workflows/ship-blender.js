@@ -6,10 +6,10 @@ export const meta = {
     { title: 'Plan', detail: 'worktree, before shots, measures.py, the parts and their briefs' },
     { title: 'Parts', detail: 'one lane per part, Blender, build-render-look-compare', model: 'opus' },
     { title: 'Assemble and wire', detail: 'the whole hull inside its budget; hull.glb drawn by the page', model: 'opus' },
-    { title: 'Judge', detail: 'shots in the hangar, before and after against the references' },
+    { title: 'Judge', detail: 'after shots from the before stand; a blind forced choice by two judges with no context, new shuffles each; a reader scores it and writes the work list from their tells' },
     { title: 'Match', detail: 'a second round per part and for the page on the defects the judge listed', model: 'opus' },
     { title: 'Finish', detail: 'rebuild, checks, tests, walk, pairs, commit', model: 'opus' },
-    { title: 'Verdict', detail: 'the final pairs, scored' },
+    { title: 'Verdict', detail: 'the final shots blind-judged twice, scored by blind.mjs, reported' },
   ],
 }
 
@@ -19,6 +19,9 @@ const BUILD = S.blender + ' --background --factory-startup --python world/ships/
 const GREP = ' 2>&1 | grep -E "TRIS|WROTE|BYTES|SHEET|WARNING|FAILED|Error|Traceback|File |line "'
 const SHOTS = 'bash ' + S.kit + '/rig/shots.sh'
 const PAIR = 'bash ' + S.kit + '/rig/pair.sh'
+const BLIND = 'node ' + S.kit + '/rig/blind.mjs'
+const STAND = 'STAND=' + S.lane + '/before/stand.json '                    // every after shoot stands where the before run stood
+const ROUND = S.plan && S.plan.parts && S.plan.parts.length ? 'r2' : 'r1'  // a further round's blind pictures do not overwrite the first's
 const again = !!(S.plan && S.plan.parts && S.plan.parts.length)
 const tag = (t) => S.id + ': ' + t
 
@@ -56,10 +59,35 @@ const PLAN = {
 }
 const PART = { type: 'object', required: ['built', 'summary'], properties: { built: { type: 'boolean' }, triangles: { type: 'number' }, summary: { type: 'string' }, open: { type: 'array', items: { type: 'string' } } } }
 const WORK = { type: 'object', required: ['done', 'summary'], properties: { done: { type: 'boolean' }, check: { type: 'string' }, tests: { type: 'string' }, triangles: { type: 'number' }, summary: { type: 'string' }, problems: { type: 'array', items: { type: 'string' } } } }
-const JUDGE = {
-  type: 'object', required: ['better', 'before', 'after', 'parts', 'summary'],
+const COUNTS = {
+  type: 'object', required: ['after', 'of', 'glanceFar', 'far'], description: 'from the blind score.json; all 0 when no blind picture was scored',
+  properties: { after: { type: 'number' }, of: { type: 'number' }, glanceFar: { type: 'number' }, far: { type: 'array', items: { type: 'number' }, description: '[won, of] of the far pictures' } },
+}
+const MADE = {
+  type: 'object', required: ['ran', 'pass1', 'pass2', 'summary'],
   properties: {
-    better: { type: 'boolean' }, before: { type: 'number' }, after: { type: 'number' }, summary: { type: 'string' },
+    ran: { type: 'array', items: { type: 'string' }, description: 'each command run and its last line' },
+    pass1: { type: 'array', items: { type: 'string' }, description: 'absolute paths of the pass1 pictures, as blind.mjs printed them after BLIND' },
+    pass2: { type: 'array', items: { type: 'string' }, description: 'the same for pass2' },
+    key: { type: 'string' }, problems: { type: 'array', items: { type: 'string' } }, summary: { type: 'string' },
+  },
+}
+const PICKS = {
+  type: 'object', required: ['pictures'],
+  properties: {
+    pictures: {
+      type: 'array',
+      items: {
+        type: 'object', required: ['name', 'pick', 'sure', 'glance', 'tells', 'flaw'],
+        properties: { name: { type: 'string' }, pick: { type: 'string', enum: ['A', 'B'] }, sure: { type: 'number' }, glance: { type: 'boolean' }, tells: { type: 'array', items: { type: 'string' } }, flaw: { type: 'string' } },
+      },
+    },
+  },
+}
+const JUDGE = {
+  type: 'object', required: ['better', 'before', 'after', 'blind', 'parts', 'summary'],
+  properties: {
+    better: { type: 'boolean' }, before: { type: 'number' }, after: { type: 'number' }, blind: COUNTS, summary: { type: 'string' },
     parts: { type: 'array', items: { type: 'object', required: ['name', 'defects'], properties: { name: { type: 'string' }, defects: { type: 'array', items: { type: 'string' } } } } },
     page: { type: 'array', items: { type: 'string' }, description: 'defects of the wiring, the paints, the livery or the page, not of a part' },
   },
@@ -69,10 +97,32 @@ const FINISH = {
   properties: {
     committed: { type: 'boolean' }, commit: { type: 'string' }, check: { type: 'string' }, tests: { type: 'string' }, walk: { type: 'string' }, fps: { type: 'string' },
     sheet: { type: 'string' }, triangles: { type: 'number' }, summary: { type: 'string' },
-    leftovers: { type: 'array', items: { type: 'string' } }, outside: { type: 'array', items: { type: 'string' }, description: 'files changed outside the ship' },
+    leftovers: { type: 'array', items: { type: 'string' } }, blind1: { type: 'array', items: { type: 'string' }, description: 'absolute paths of the pass1 blind pictures' }, blind2: { type: 'array', items: { type: 'string' }, description: 'the same for pass2' }, outside: { type: 'array', items: { type: 'string' }, description: 'files changed outside the ship' },
   },
 }
-const VERDICT = { type: 'object', required: ['better', 'before', 'after', 'summary'], properties: { better: { type: 'boolean' }, before: { type: 'number' }, after: { type: 'number' }, summary: { type: 'string' }, worst: { type: 'array', items: { type: 'string' } }, best: { type: 'string', description: 'the one pair that shows the difference best, absolute path' } } }
+const VERDICT = { type: 'object', required: ['better', 'before', 'after', 'blind', 'summary'], properties: { better: { type: 'boolean' }, before: { type: 'number' }, after: { type: 'number' }, blind: COUNTS, summary: { type: 'string' }, worst: { type: 'array', items: { type: 'string' } }, best: { type: 'string', description: 'the one pair that shows the difference best, absolute path' } } }
+
+// The blind test: two judges with no context, one per pass, each shown only its pass's pictures
+const nameOf = (p) => String(p).split('/').pop().replace(/\.jpg$/, '')
+const blindBrief = (paths) => [
+  "You judge pictures. You need no other context, and the test is void if you look for any: read ONLY the picture files listed below (with the Read tool), run no shell command, search nothing, open no other file or folder. Each picture shows two versions of the same spacecraft model standing in the same hangar of a browser 3D scene, shot from the same stand: version A is the left half, version B is the right half. The two versions were built separately. Which half holds which version changes at random from picture to picture, so judge every picture on its own and carry nothing over from one picture to the next. Ignore everything that is not the craft itself: the sky, the station and gantries behind, the deck, the boarding stairs, the name tag and the icons at the top.",
+  "For every picture, answer one question: which version looks like the work of the more skilled, professional modeller, the one that reads more as a real machine and as this ship? You must pick; no ties. pick: A or B. sure: a whole number from 50 (a coin toss) to 100 (certain). glance: true if the difference is plain within two seconds at this size, false if it takes a careful look. tells: up to three concrete things on the WEAKER version that gave it away: where on the craft, what is wrong (not 'less detail': 'the engine bells are plain cones with flat black discs'). flaw: the one thing on the STRONGER version that still looks least professional.",
+  "THE PICTURES (name: file), one answer each, under its name:\n" + paths.map((p) => '- ' + nameOf(p) + ': ' + p).join('\n'),
+].join('\n\n')
+const blindPass = (paths, label, ph) => (paths && paths.length ? agent(blindBrief(paths), { label, phase: ph, schema: PICKS, effort: 'high' }) : Promise.resolve(null))
+const picksOf = (pass, r) => ({ [pass]: Object.fromEntries((r && r.pictures ? r.pictures : []).map((x) => [nameOf(x.name), { pick: x.pick, sure: x.sure, glance: x.glance, tells: x.tells || [], flaw: x.flaw || '' }])) })
+const plain = (b) => !!(b && b.of > 0 && b.after * 4 >= b.of * 3 && Array.isArray(b.far) && b.far[1] > 0 && b.glanceFar * 2 >= b.far[1])   // the blind rule for better
+const RULE = "better is not your opinion: it is true only if the Blender (after) hull won at least three pictures in four of all the blind pictures (after / of at least 0.75) AND won at a glance in at least half of the far pictures (glanceFar at least half of far's second number); blind.mjs prints the counts and score.json holds them. The script applies the same rule to the counts you report."
+const scoreSteps = (base, p1, p2) => {
+  const files = [[1, p1], [2, p2]].filter(([, r]) => r && r.pictures && r.pictures.length)
+  return files.length
+    ? "Write these files exactly as given (the picks of judges who saw only the unlabelled pictures of one pass each, A the left half, B the right; the key says which half held the Blender hull):\n" +
+      files.map(([k, r]) => base + '.picks-pass' + k + '.json:\n' + JSON.stringify(picksOf('pass' + k, r))).join('\n') +
+      "\nThen run " + BLIND + " score " + base + ".key.json " + files.map(([k]) => base + '.picks-pass' + k + '.json').join(' ') + " and read " + base + ".score.json (its pictures list says per picture who won, and carries the tells and the flaw). " +
+      (files.length < 2 ? "One judge gave nothing back, so score prints FAILED lines for that pass and exits 1: that is expected; the counts in score.json cover the pictures that were picked. " : "A FAILED line for a picture a judge left out is expected; the counts cover what was picked. ") +
+      "blind: after, of, glanceFar and far exactly as score.json has them."
+    : "No blind picks came back (the pictures were not made, or both blind judges failed): say so in summary, report blind as after 0, of 0, glanceFar 0, far [0, 0], and better false."
+}
 
 const note = (r) => (r ? (r.summary || '') + (r.open && r.open.length ? ' Open: ' + r.open.join('; ') : '') + (r.problems && r.problems.length ? ' Problems: ' + r.problems.join('; ') : '') : 'the lane gave nothing back')
 
@@ -128,24 +178,38 @@ if (!again) {
       'The plan lane\'s notes on what must keep working:\n' + (plan.wiring || '(none given: read the ship\'s files and ' + S.lane + '/plan.md)'),
       'YOUR FILES: world/ships/' + S.id + '.js and the JavaScript files of world/ships/' + S.id + '/ (not the blender folder, not hull.glb).',
       '1. First run node --test world/ships/' + S.id + '/*.test.mjs world/ships/ships.test.mjs world/ships/hullglb.test.mjs > ' + S.lane + '/tests-before.txt 2>&1 before your first edit. 2. Read world/ships/hullglb.js, the contract\'s section on a hull modelled in Blender, and world/ships/tardis/box-blender.js. Make the ship\'s build(g, m) draw the hull from hull.glb through hullglb.js, each material painted by name, and ' + KEEP,
-      '3. Prove it: node world/ships/check.mjs ' + S.id + ' must end PASS (a triangle count over the limit is the assembling lane\'s to fix, everything else is yours); the tests must not fail on anything that passed in tests-before.txt; the hull\'s bounds must match sizes.json (node world/ships/sizes.mjs prints them; do not write the file). 4. See it: LOOKS=' + S.lane + '/looks.json ' + SHOTS + ' ' + WT + ' ' + S.id + ' ' + S.lane + '/wired, Read the pictures against ' + S.lane + '/before, and fix what the page shows wrong (livery missing or unreadable, a paint too flat or too shiny, a part missing or drawn twice, glass opaque, a lamp off its housing). A "FAILED:" line from the rig (a shader that did not compile, a console error) is yours to fix.',
+      '3. Prove it: node world/ships/check.mjs ' + S.id + ' must end PASS (a triangle count over the limit is the assembling lane\'s to fix, everything else is yours); the tests must not fail on anything that passed in tests-before.txt; the hull\'s bounds must match sizes.json (node world/ships/sizes.mjs prints them; do not write the file). 4. See it, standing where the before run stood: ' + STAND + 'LOOKS=' + S.lane + '/looks.json ' + SHOTS + ' ' + WT + ' ' + S.id + ' ' + S.lane + '/wired, Read the pictures against ' + S.lane + '/before, and fix what the page shows wrong (livery missing or unreadable, a paint too flat or too shiny, a part missing or drawn twice, glass opaque, a lamp off its housing). A "FAILED:" line from the rig (a shader that did not compile, a console error) is yours to fix.',
       'Do not run git add, commit or stash. Report: done (the page draws the Blender hull with its livery and check.mjs passes apart from triangles), the check\'s last line, the tests\' counts, and every problem left, one line each.',
     ].join('\n\n'), { label: tag('wire'), phase: 'Assemble and wire', schema: WORK, model: 'opus', effort: 'high' }),
   ])
 }
 
-// ---- Judge: commit what stands, shoot it, judge it
+// ---- Judge: commit what stands, shoot it from the before stand, judge it blind, then read the result
 phase('Judge')
-const judge = await agent(CTX + '\n\n' + [
-  'YOUR LANE: the judge. You change no source file. First, three commands; then you look.',
+const made = await agent(CTX + '\n\n' + [
+  "YOUR LANE: the shots for the judges. You change no source file and you judge nothing: four commands, then report what you ran and where the blind pictures are.",
   again
     ? '1. The shared kit has moved since this ship was built (ship-scale paint wear, see-through glass, a seamed skin, a plated skin that refuses a loose fit, a shot rig that holds the sky still). In ' + WT + ': git status must be clean or you commit what stands first (git add -A world/ships/' + S.id + ' world/ships/' + S.id + '.js && git commit -m "The ' + S.name + '\'s Blender hull as it stood after its second round"); then git merge --no-edit ships-blender; then rebuild the hull with the new kit: ' + BUILD + ' --preview ' + S.lane + '/preview/whole' + GREP + ' (a FAILED build is a finding: say which part and why, and judge the hull.glb that is there). 2. Today\'s hull again under the held sky: ' + SHOTS + ' ' + S.kit + '/wt ' + S.id + ' ' + S.lane + '/before (that worktree has the code-built hull; overwrite the old folder).'
     : '1. In ' + WT + ' commit what the lanes left: git add -A world/ships/' + S.id + ' world/ships/' + S.id + '.js && git commit -m "Model the ' + S.name + '\'s hull in Blender and draw it in the page: first round". 2. (Today\'s hull was shot by the plan lane into ' + S.lane + '/before.)',
-  '3. The Blender hull in the hangar: LOOKS=' + S.lane + '/looks.json ' + SHOTS + ' ' + WT + ' ' + S.id + ' ' + S.lane + '/after, then ' + PAIR + ' ' + S.lane + '/before ' + S.lane + '/after ' + S.lane + '/pairs. A run that times out once is the machine: run it again. If the page does not draw the Blender hull at all, say so under page and judge the Blender previews in ' + S.lane + '/preview/whole instead.',
-  'Then look, with your own eyes (Read the images), at: every pair in ' + S.lane + '/pairs (today\'s hull left, the Blender hull right, same stands, same sky); the single after shots, the close ones above all; the Blender previews in ' + S.lane + '/preview/whole; and the reference frames in ' + S.refs + '/frames with ' + S.refs + '/board.md.',
-  'Judge as the owner will, standing in the hangar: does it read as a real machine, and as THIS ship? Score today\'s hull and the Blender hull from 0 to 10 on that one question (10: could pass for a photograph of the studio model or the real craft; 5: a decent game model; 2: boxes and cylinders). better is true only if the difference is plain at a glance in the pairs, not something to be argued. Anything today\'s hull has that the Blender hull lost (livery, see-through glass, a lamp, a true proportion) counts against it in full.',
+  "If " + S.lane + "/before/stand.json is not there (the before run is older than the rig's stands), shoot today's hull again first: " + SHOTS + " " + S.kit + "/wt " + S.id + " " + S.lane + "/before (that worktree has the code-built hull; overwrite the old folder). 3. The Blender hull in the hangar, standing where the before run stood (same berth, side and held sky; the run fails with a FAILED: line if it cannot): " + STAND + "LOOKS=" + S.lane + "/looks.json " + SHOTS + " " + WT + " " + S.id + " " + S.lane + "/after, then " + PAIR + " " + S.lane + "/before " + S.lane + "/after " + S.lane + "/pairs. A run that times out once is the machine: run it again. If the page does not draw the Blender hull at all, say so under problems.",
+  "4. The blind pictures: " + BLIND + " make " + S.lane + "/before " + S.lane + "/after " + S.lane + "/blind/" + ROUND + " (it writes pass1 and pass2, each picture the two shots side by side with no label and the sides shuffled, and the key beside the folder; never open the key). Return under pass1 and pass2 the absolute paths it printed after BLIND, each pass's own, and under key the path after KEY. Do not Read the blind pictures and do not say which side is which: two judges with no context look at them next.",
+].join('\n\n'), { label: tag('judge shots'), phase: 'Judge', schema: MADE, effort: 'high' })
+const [blind1, blind2] = await parallel([
+  () => blindPass(made && made.pass1, tag('blind pass1'), 'Judge'),
+  () => blindPass(made && made.pass2, tag('blind pass2'), 'Judge'),
+])
+if (!made || !(made.pass1 || []).length) log(tag('no blind pictures came back; the reader judges without a blind count and better stays false'))
+const judge = await agent(CTX + '\n\n' + [
+  "YOUR LANE: the reader of the blind test, and the work list. You change no source file.",
+  "Where things stand: the Blender hull was committed and shot in the hangar from the same stand as today's hull (" + S.lane + "/after against " + S.lane + "/before, pairs in " + S.lane + "/pairs). The lane that shot them reported: " + (made ? made.summary + (made.problems && made.problems.length ? ' Problems: ' + made.problems.join('; ') : '') : 'nothing') + ". Two judges with no context and no story of this ship were then shown the before and after shots side by side, unlabelled, the sides shuffled per picture and per pass, one pass each, and asked which half looks like the work of the more skilled, professional modeller.",
+  "1. " + scoreSteps(S.lane + '/blind/' + ROUND, blind1, blind2) + " " + RULE,
+  "2. Then look, with your own eyes (Read the images), at: every pair in " + S.lane + "/pairs (today's hull left, the Blender hull right, shot from the same stand under the same held sky); the single after shots, the close ones above all; the Blender previews in " + S.lane + "/preview/whole; and the reference frames in " + S.refs + "/frames with " + S.refs + "/board.md. If the page does not draw the Blender hull at all, say so under page and judge the Blender previews instead.",
+  'Judge as the owner will, standing in the hangar: does it read as a real machine, and as THIS ship? Score today\'s hull and the Blender hull from 0 to 10 on that one question (10: could pass for a photograph of the studio model or the real craft; 5: a decent game model; 2: boxes and cylinders). These scores are a second opinion beside the blind count, logged as they are; better follows the rule in step 1. Anything today\'s hull has that the Blender hull lost (livery, see-through glass, a lamp, a true proportion) counts against it in full.',
+  "Start the work list from the blind judges' words: in score.json, for every picture the Blender hull lost (winner before) its tells are the Blender hull's defects, and for every picture it won (winner after) its flaw is. Each of those is a defect to place on a part or on the page, in the wording below; you may add what you see yourself in the pairs and against the reference frames.",
   'Then the work list for the next round, which is the point of your lane: for each part (' + names.join(', ') + ') the concrete defects, worst first, at most six each, each one a thing a modeller can act on without asking: where it is on the ship, what is wrong, which picture shows it (file name), what the reference or real hardware has there instead. Not "add detail": "the engine bells are plain cones with a flat black disc; frame 12 shows a ribbed bell with a recessed throat and a heat-stained lip". Find the CAUSE where you can (read the part\'s code: a number, a call) so the fix is one edit and not a guess. Under page, the same for what is not a part\'s fault: livery, paints, glass, lamps, shadows, a part not drawn, something drawn twice, a moving part that sits wrong, triangles over budget.',
-].join('\n\n'), { label: tag('judge'), phase: 'Judge', schema: JUDGE, effort: 'high' })
+].join('\n\n'), { label: tag('judge read'), phase: 'Judge', schema: JUDGE, effort: 'high' })
+if (judge) judge.better = plain(judge.blind)
+if (judge) log(tag('blind ' + (judge.blind ? judge.blind.after + ' of ' + judge.blind.of + ', at a glance far ' + judge.blind.glanceFar + ' of ' + (judge.blind.far || [])[1] : 'none') + ' -> better ' + judge.better + '; scores ' + judge.before + ' -> ' + judge.after))
 
 // ---- Match: the parts and the page, side by side
 phase('Match')
@@ -162,7 +226,7 @@ const matched = await parallel([
     'YOUR FILES: world/ships/' + S.id + '.js and the JavaScript files of world/ships/' + S.id + '/ (not the blender folder, not hull.glb).',
     'WHAT THE JUDGE SAW ON THE PAGE SIDE (worst first; pictures in ' + S.lane + '/pairs and ' + S.lane + '/after):\n- ' + (pageList.length ? pageList.join('\n- ') : 'No list came back: read the pairs yourself against ' + S.lane + '/plan.md\'s list of what must survive, and fix the worst six things the page does wrong.'),
     'The standing brief, if any of it is not yet done: the ship\'s build(g, m) draws the hull from hull.glb through world/ships/hullglb.js (read it and the contract\'s section; wear, glass with clear: true, lamps with bright are options now) and must ' + KEEP,
-    'Prove each fix in the page: LOOKS=' + S.lane + '/looks.json ONLY=<names> ' + SHOTS + ' ' + WT + ' ' + S.id + ' ' + S.lane + '/page (SHOTS.md says how ONLY picks views), Read the pictures. node world/ships/check.mjs ' + S.id + ' must end PASS apart from a triangle count, and the tests in ' + S.lane + '/tests-before.txt that passed must still pass (make that file first if it is not there: git stash is forbidden, so run them on ' + S.kit + '/wt, which has today\'s hull).',
+    'Prove each fix in the page, standing where the before run stood: ' + STAND + 'LOOKS=' + S.lane + '/looks.json ONLY=<names> ' + SHOTS + ' ' + WT + ' ' + S.id + ' ' + S.lane + '/page (SHOTS.md says how ONLY picks views), Read the pictures. node world/ships/check.mjs ' + S.id + ' must end PASS apart from a triangle count, and the tests in ' + S.lane + '/tests-before.txt that passed must still pass (make that file first if it is not there: git stash is forbidden, so run them on ' + S.kit + '/wt, which has today\'s hull).',
     'Do not run git add, commit or stash. Report: done, the check\'s last line, the tests\' counts, what you fixed, and every problem left, one line each.',
   ].join('\n\n'), { label: tag('page match'), phase: 'Match', schema: WORK, model: 'opus', effort: 'high' }),
 ])
@@ -174,21 +238,28 @@ phase('Finish')
 const finish = await agent(CTX + '\n\n' + [
   'YOUR LANE: finish the ship. The parts and the page have had a further round (uncommitted in the worktree).\nParts:\n' + secondNotes + '\nPage: ' + pageNote,
   'YOUR FILES: everything under world/ships/' + S.id + '/ and world/ships/' + S.id + '.js. ' + WT + '/.claude/walks is NOT yours (copy a walk into a rig to run it, never edit it).',
-  '1. Rebuild the whole hull (' + BUILD + ' --preview ' + S.lane + '/preview/final' + GREP + '), read the sheet and the walk views, mend seams, clashes, hot pink, and hold the budget (40000 triangles, .glb under 2.5 MB) without loosening any skin. 2. node world/ships/check.mjs ' + S.id + ' must end PASS; node --test world/ships/' + S.id + '/*.test.mjs world/ships/ships.test.mjs world/ships/hullglb.test.mjs world/helm.test.mjs world/boarding.test.mjs with nothing failing that passed in ' + S.lane + '/tests-before.txt; bounds as sizes.json has them (node world/ships/sizes.mjs). Fix what fails in the ship\'s files, never in the test or the kit. 3. Shots and pairs: FPS=1 LOOKS=' + S.lane + '/looks.json ' + SHOTS + ' ' + WT + ' ' + S.id + ' ' + S.lane + '/final, then ' + PAIR + ' ' + S.lane + '/before ' + S.lane + '/final ' + S.lane + '/pairs-final; Read the pairs; no FAILED line may remain; fix the worst thing you see if time allows and shoot again. 4. If ' + WT + '/.claude/walks/w-' + S.id + '.mjs exists, copy the rig (cp -R ' + S.kit + '/rig ' + S.lane + '/rig, once), copy the walk into it, and run it once against a bridge on this ship\'s port as SHOTS.md describes for a walk; WALK PASSED or the legs that failed go in your report (a leg that fails the same way on ' + S.kit + '/wt is not yours). 5. Commit on bl-' + S.id + ' (plain messages that say what the ship now is; nothing personal). git status must be clean and git diff --stat ships-blender..HEAD must list only world/ships/' + S.id + '.js and world/ships/' + S.id + '/ (anything else goes in "outside" with why).',
+  '1. Rebuild the whole hull (' + BUILD + ' --preview ' + S.lane + '/preview/final' + GREP + '), read the sheet and the walk views, mend seams, clashes, hot pink, and hold the budget (40000 triangles, .glb under 2.5 MB) without loosening any skin. 2. node world/ships/check.mjs ' + S.id + ' must end PASS; node --test world/ships/' + S.id + '/*.test.mjs world/ships/ships.test.mjs world/ships/hullglb.test.mjs world/helm.test.mjs world/boarding.test.mjs with nothing failing that passed in ' + S.lane + '/tests-before.txt; bounds as sizes.json has them (node world/ships/sizes.mjs). Fix what fails in the ship\'s files, never in the test or the kit. 3. Shots and pairs, standing where the before run stood (same berth, side and held sky): ' + STAND + 'FPS=1 LOOKS=' + S.lane + '/looks.json ' + SHOTS + ' ' + WT + ' ' + S.id + ' ' + S.lane + '/final, then ' + PAIR + ' ' + S.lane + '/before ' + S.lane + '/final ' + S.lane + '/pairs-final; Read the pairs; no FAILED line may remain; fix the worst thing you see if time allows and shoot again. Last of all, once the final shots stand: ' + BLIND + ' make ' + S.lane + '/before ' + S.lane + '/final ' + S.lane + '/blind/final, and return the absolute paths it printed after BLIND under blind1 (the pass1 pictures) and blind2 (pass2); do not Read them and do not say which side is which. 4. If ' + WT + '/.claude/walks/w-' + S.id + '.mjs exists, copy the rig (cp -R ' + S.kit + '/rig ' + S.lane + '/rig, once), copy the walk into it, and run it once against a bridge on this ship\'s port as SHOTS.md describes for a walk; WALK PASSED or the legs that failed go in your report (a leg that fails the same way on ' + S.kit + '/wt is not yours). 5. Commit on bl-' + S.id + ' (plain messages that say what the ship now is; nothing personal). git status must be clean and git diff --stat ships-blender..HEAD must list only world/ships/' + S.id + '.js and world/ships/' + S.id + '/ (anything else goes in "outside" with why).',
   'Report honestly: committed and the commit\'s hash; check\'s last line; the tests\' counts; the walk\'s verdict; the FPS line; triangles; sheet (the contact sheet of the final pairs, ' + S.lane + '/pairs-final/sheet.jpg); leftovers (what another round should fix, each one line).',
 ].join('\n\n'), { label: tag('finish'), phase: 'Finish', schema: FINISH, model: 'opus', effort: 'high' })
 
-// ---- Verdict
+// ---- Verdict: the final shots judged blind, twice, then scored and reported
 phase('Verdict')
+const [final1, final2] = await parallel([
+  () => blindPass(finish && finish.blind1, tag('blind final pass1'), 'Verdict'),
+  () => blindPass(finish && finish.blind2, tag('blind final pass2'), 'Verdict'),
+])
+if (!finish || !(finish.blind1 || []).length) log(tag('no final blind pictures came back; the verdict has no blind count and better stays false'))
 const verdict = await agent(CTX + '\n\n' + [
-  'YOUR LANE: the final verdict. You change nothing and run nothing but reads. The ship has had its rounds; the finishing lane reported: ' + (finish ? finish.summary : 'nothing') + '. An earlier judge scored today\'s hull ' + (judge ? judge.before : '?') + ' and the Blender hull, a round ago, ' + (judge ? judge.after : '?') + '.',
-  'Look (Read the images) at every pair in ' + S.lane + '/pairs-final (today\'s hull left, the finished Blender hull right, same stands, same sky; if that folder is missing say so and use ' + S.lane + '/pairs), the close single shots in ' + S.lane + '/final, and six of the reference frames in ' + S.refs + '/frames (board.md says which show the hull).',
-  'Score both from 0 to 10 on one question, as the owner standing in the hangar: does it read as a real machine, and as THIS ship (10: could pass for a photograph of the studio model or the real craft; 5: a decent game model; 2: boxes and cylinders)? better is true only if the Blender hull wins plainly at a glance; anything today\'s hull has that the Blender hull lost counts against it in full. Do not be kind: the owner will look at the same pictures. Give the one pair that shows the difference best (absolute path), and under worst the five things still most wrong, each one line a modeller can act on.',
+  "YOUR LANE: the final verdict. You change no file of the repo; you write the picks files below, run the score and read. The ship has had its rounds; the finishing lane reported: " + (finish ? finish.summary : 'nothing') + ". Two judges with no context and no story of this ship were shown the before shots and the final shots side by side, unlabelled, the sides shuffled per picture and per pass, one pass each.",
+  "1. " + scoreSteps(S.lane + '/blind/final', final1, final2) + " " + RULE,
+  "2. Look (Read the images) at every pair in " + S.lane + "/pairs-final (today's hull left, the finished Blender hull right, shot from the same stand under the same held sky; if that folder is missing say so and use " + S.lane + "/pairs), the close single shots in " + S.lane + "/final, and six of the reference frames in " + S.refs + "/frames (board.md says which show the hull).",
+  "3. Score both from 0 to 10 on one question, as the owner standing in the hangar: does it read as a real machine, and as THIS ship (10: could pass for a photograph of the studio model or the real craft; 5: a decent game model; 2: boxes and cylinders)? These scores are a second opinion beside the blind count; better follows the rule above. Anything today's hull has that the Blender hull lost counts against it in full. Do not be kind: the owner will look at the same pictures. Give the one pair that shows the difference best (absolute path), and under worst the five things still most wrong, each one line a modeller can act on, starting from the blind judges' tells on pictures the Blender hull lost and their flaws on pictures it won.",
 ].join('\n\n'), { label: tag('verdict'), phase: 'Verdict', schema: VERDICT, effort: 'high' })
+if (verdict) verdict.better = plain(verdict.blind)
 
 return {
   id: S.id, ok: !!(finish && finish.committed && finish.check && /PASS/.test(finish.check)), branch: 'bl-' + S.id, worktree: WT,
   parts: plan.parts,
-  judge: judge ? { better: judge.better, before: judge.before, after: judge.after } : null,
+  judge: judge ? { better: judge.better, before: judge.before, after: judge.after, blind: judge.blind || null } : null,
   verdict, finish,
 }
