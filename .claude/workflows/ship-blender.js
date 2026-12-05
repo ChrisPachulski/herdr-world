@@ -111,8 +111,9 @@ const blindBrief = (paths) => [
 ].join('\n\n')
 const blindPass = (paths, label, ph) => (paths && paths.length ? agent(blindBrief(paths), { label, phase: ph, schema: PICKS, effort: 'high' }) : Promise.resolve(null))
 const picksOf = (pass, r) => ({ [pass]: Object.fromEntries((r && r.pictures ? r.pictures : []).map((x) => [nameOf(x.name), { pick: x.pick, sure: x.sure, glance: x.glance, tells: x.tells || [], flaw: x.flaw || '' }])) })
-const plain = (b) => !!(b && b.of > 0 && b.after * 4 >= b.of * 3 && Array.isArray(b.far) && b.far[1] > 0 && b.glanceFar * 2 >= b.far[1])   // the blind rule for better
-const RULE = "better is not your opinion: it is true only if the Blender (after) hull won at least three pictures in four of all the blind pictures (after / of at least 0.75) AND won at a glance in at least half of the far pictures (glanceFar at least half of far's second number); blind.mjs prints the counts and score.json holds them. The script applies the same rule to the counts you report."
+const both = (a, b) => [a, b].every((r) => !!(r && r.pictures && r.pictures.length))   // both blind judges gave picks
+const plain = (b, two) => !!(two && b && b.of > 0 && b.after * 8 >= b.of * 7)             // the blind rule for better: seven pictures in eight, both judges counted
+const RULE = "better is not your opinion: it is true only if both blind judges gave picks AND the Blender (after) hull won at least seven pictures in eight of all the blind pictures (after / of at least 0.875: 14 of 16). One judge alone decides nothing: on a close ship two judges have split 7 of 8 against 2 of 8. The judges' glance marks are reported (glanceFar) but do not count: a hull that won every picture has had none. blind.mjs prints the counts and score.json holds them. The script applies the same rule to the counts you report."
 const scoreSteps = (base, p1, p2) => {
   const files = [[1, p1], [2, p2]].filter(([, r]) => r && r.pictures && r.pictures.length)
   return files.length
@@ -208,7 +209,7 @@ const judge = await agent(CTX + '\n\n' + [
   "Start the work list from the blind judges' words: in score.json, for every picture the Blender hull lost (winner before) its tells are the Blender hull's defects, and for every picture it won (winner after) its flaw is. Each of those is a defect to place on a part or on the page, in the wording below; you may add what you see yourself in the pairs and against the reference frames.",
   'Then the work list for the next round, which is the point of your lane: for each part (' + names.join(', ') + ') the concrete defects, worst first, at most six each, each one a thing a modeller can act on without asking: where it is on the ship, what is wrong, which picture shows it (file name), what the reference or real hardware has there instead. Not "add detail": "the engine bells are plain cones with a flat black disc; frame 12 shows a ribbed bell with a recessed throat and a heat-stained lip". Find the CAUSE where you can (read the part\'s code: a number, a call) so the fix is one edit and not a guess. Under page, the same for what is not a part\'s fault: livery, paints, glass, lamps, shadows, a part not drawn, something drawn twice, a moving part that sits wrong, triangles over budget.',
 ].join('\n\n'), { label: tag('judge read'), phase: 'Judge', schema: JUDGE, effort: 'high' })
-if (judge) judge.better = plain(judge.blind)
+if (judge) judge.better = plain(judge.blind, both(blind1, blind2))
 if (judge) log(tag('blind ' + (judge.blind ? judge.blind.after + ' of ' + judge.blind.of + ', at a glance far ' + judge.blind.glanceFar + ' of ' + (judge.blind.far || [])[1] : 'none') + ' -> better ' + judge.better + '; scores ' + judge.before + ' -> ' + judge.after))
 
 // ---- Match: the parts and the page, side by side
@@ -255,7 +256,7 @@ const verdict = await agent(CTX + '\n\n' + [
   "2. Look (Read the images) at every pair in " + S.lane + "/pairs-final (today's hull left, the finished Blender hull right, shot from the same stand under the same held sky; if that folder is missing say so and use " + S.lane + "/pairs), the close single shots in " + S.lane + "/final, and six of the reference frames in " + S.refs + "/frames (board.md says which show the hull).",
   "3. Score both from 0 to 10 on one question, as the owner standing in the hangar: does it read as a real machine, and as THIS ship (10: could pass for a photograph of the studio model or the real craft; 5: a decent game model; 2: boxes and cylinders)? These scores are a second opinion beside the blind count; better follows the rule above. Anything today's hull has that the Blender hull lost counts against it in full. Do not be kind: the owner will look at the same pictures. Give the one pair that shows the difference best (absolute path), and under worst the five things still most wrong, each one line a modeller can act on, starting from the blind judges' tells on pictures the Blender hull lost and their flaws on pictures it won.",
 ].join('\n\n'), { label: tag('verdict'), phase: 'Verdict', schema: VERDICT, effort: 'high' })
-if (verdict) verdict.better = plain(verdict.blind)
+if (verdict) verdict.better = plain(verdict.blind, both(final1, final2))
 
 return {
   id: S.id, ok: !!(finish && finish.committed && finish.check && /PASS/.test(finish.check)), branch: 'bl-' + S.id, worktree: WT,
