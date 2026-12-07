@@ -214,9 +214,9 @@ function frame(now) {
   const moving = fleet.towing() || flying;
   if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   hud.frame();
-  if (GRAPHICS.views) readyFaced(now);               // without, the room ahead is made when first drawn
+  if (GRAPHICS.views) readyFaced(now);               // without, a ship's rooms are built and compiled as it is boarded
   readyHangar(now);
-  if (GRAPHICS.views) voyage.prerender(renderer);
+  voyage.prerender(renderer);                         // every level: it bakes the system's sky and draws what the cabin's windows show, which a flight needs
   if (overlay) camera.layers.disable(LABELS);
   else camera.layers.enable(LABELS);
   renderer.render(voyage.scene() ?? scene, camera);
