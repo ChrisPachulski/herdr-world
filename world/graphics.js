@@ -25,8 +25,10 @@ export function levelFrom(saved, search) {
 //   drawn as plain dark glass that shines with the hangar's light. Turning it on takes a reload;
 // transmission: whether a glass hull (the Invisible Jet's) shows what is behind it through
 //   three's transmission pass; off, the hull is drawn as solid glossy glass and the pass is skipped;
-// views: whether the room through the window or door ahead is made ready before it is seen
-//   (voyage.prerender, readyFaced); off, it is made the moment it is first drawn, with a pause then;
+// views: whether a ship's rooms the owner stands facing are built and compiled before boarding
+//   (main.js readyFaced); off, they are built and compiled as the ship is boarded, with a pause
+//   then. The sky and the cabin's windows (voyage.prerender) are drawn at every level: a flight
+//   cannot go on without them;
 // crew: whether the crew roams the hall. Scenery only: nothing is chosen or seen through it.
 // The podium's projection of the ship on show is drawn at every level: it is how a ship is seen
 // and chosen there, so it is not a setting.
