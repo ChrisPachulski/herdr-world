@@ -21,7 +21,7 @@ import { createHud } from './hud.js';
 import { tickBays, doorOpen } from './bays.js';
 import { mirrorHolograms } from './mirror.js';
 import { seeBanners, renderBanners, LABELS } from './upright.js';
-import { cutTransmission } from './transmission.js';
+import { cutTransmission, dropTransmission } from './transmission.js';
 import { FRAME } from './floorplan.js';
 import { GRAPHICS } from './graphics.js';
 
@@ -35,7 +35,8 @@ renderer.toneMappingExposure = 1.2;
 renderer.shadowMap.enabled = GRAPHICS.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is rebuilt and while a ship is flying
-cutTransmission(renderer);                          // what is seen through glass is drawn again only where the glass reads it
+if (GRAPHICS.transmission) cutTransmission(renderer);   // what is seen through glass is drawn again only where the glass reads it
+else dropTransmission();                             // no glass hull shows what is behind it, so the pass is never drawn
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
@@ -50,7 +51,7 @@ const fleet = createFleet(deck, () => {
   renderer.shadowMap.needsUpdate = true;
   crew?.refresh();
 }, { tow, scene });
-crew = createCrew(scene, fleet, camera);
+crew = GRAPHICS.crew ? createCrew(scene, fleet, camera) : null;   // scenery: a level may go without it
 let hud = null;
 let voyage = null;
 const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []), () => fleet.towing());
@@ -213,9 +214,9 @@ function frame(now) {
   const moving = fleet.towing() || flying;
   if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   hud.frame();
-  readyFaced(now);
+  if (GRAPHICS.views) readyFaced(now);               // without, the room ahead is made when first drawn
   readyHangar(now);
-  voyage.prerender(renderer);
+  if (GRAPHICS.views) voyage.prerender(renderer);
   if (overlay) camera.layers.disable(LABELS);
   else camera.layers.enable(LABELS);
   renderer.render(voyage.scene() ?? scene, camera);

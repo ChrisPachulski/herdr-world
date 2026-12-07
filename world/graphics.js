@@ -19,16 +19,26 @@ export function levelFrom(saved, search) {
 // antialias: whether edges are smoothed as the renderer is made;
 // pixelRatio: the most device pixels drawn per CSS pixel;
 // shadows: whether the hangar casts shadows;
-// glow: whether the hangar is drawn with its glow (`?glow=0` still turns it off).
+// glow: whether the hangar is drawn with its glow (`?glow=0` still turns it off);
+// mirror: whether the curved glass reflects the hall (mirror.js, warp.js). Off, three's shared
+//   shader chunks are never patched, so every program is far cheaper to compile, and the glass is
+//   drawn as plain dark glass that shines with the hangar's light. Turning it on takes a reload;
+// transmission: whether a glass hull (the Invisible Jet's) shows what is behind it through
+//   three's transmission pass; off, the hull is drawn as solid glossy glass and the pass is skipped;
+// views: whether the room through the window or door ahead is made ready before it is seen
+//   (voyage.prerender, readyFaced); off, it is made the moment it is first drawn, with a pause then;
+// crew: whether the crew roams the hall. Scenery only: nothing is chosen or seen through it.
+// The podium's projection of the ship on show is drawn at every level: it is how a ship is seen
+// and chosen there, so it is not a setting.
 export const SETTINGS = Object.freeze({
-  low: Object.freeze({ antialias: false, pixelRatio: 0.75, shadows: false, glow: false }),
-  medium: Object.freeze({ antialias: true, pixelRatio: 1, shadows: true, glow: false }),
-  high: Object.freeze({ antialias: true, pixelRatio: 1.5, shadows: true, glow: true }),
-  ultra: Object.freeze({ antialias: true, pixelRatio: 2, shadows: true, glow: true }),
+  low: Object.freeze({ antialias: false, pixelRatio: 1, shadows: false, glow: false, mirror: false, transmission: false, views: false, crew: false }),
+  medium: Object.freeze({ antialias: false, pixelRatio: 1, shadows: true, glow: false, mirror: false, transmission: false, views: false, crew: true }),
+  high: Object.freeze({ antialias: true, pixelRatio: 1.5, shadows: true, glow: true, mirror: false, transmission: true, views: true, crew: true }),
+  ultra: Object.freeze({ antialias: true, pixelRatio: 2, shadows: true, glow: true, mirror: true, transmission: true, views: true, crew: true }),
 });
 
 // In Node, for the tests and the bridge, there is no page: no meta tag and no query.
-const saved = globalThis.document?.querySelector('meta[name="herdr-world-graphics"]')?.content;
+const saved = globalThis.document?.querySelector?.('meta[name="herdr-world-graphics"]')?.content;
 export const LEVEL = levelFrom(saved, globalThis.location?.search ?? '');
 export const GRAPHICS = SETTINGS[LEVEL];
 
