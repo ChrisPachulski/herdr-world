@@ -4,6 +4,7 @@ import { THREE } from '../storyboard/rig.js';
 import { buildChart } from './chart.js';
 import { createBanner, seeBanners } from './upright.js';
 import { createRing } from './wall.js';
+import { GRAPHICS } from './graphics.js';
 
 function canvasDocument() {
   return {
@@ -45,9 +46,10 @@ test('the system locator animates between map uploads and all three signs use th
     const ring = createRing(scene, 0, 10, 0, { width: 800, height: 300 });
     const chart = buildChart(scene, { x: 0, y: 0, z: 0, sunAt: () => 1, year: 500 });
     const face = chart.object.getObjectByName('system chart');
-    assert.equal(holder.userData.banner.material.map.image.width, 800);
-    assert.equal(ring.object.children[0].children[0].material.map.image.width, 1600);
-    assert.deepEqual([face.material.map.image.width, face.material.map.image.height], [3400, 1400]);
+    const density = Math.min(GRAPHICS.pixelRatio, 2);   // the screen's two pixels, up to the graphics level's most (medium under Node)
+    assert.equal(holder.userData.banner.material.map.image.width, 400 * density);
+    assert.equal(ring.object.children[0].children[0].material.map.image.width, 800 * density);
+    assert.deepEqual([face.material.map.image.width, face.material.map.image.height], [1700 * density, 700 * density]);
     const program = { uniforms: {}, fragmentShader: '#include <map_fragment>' };
     face.material.onBeforeCompile(program);
     chart.tick(10);
