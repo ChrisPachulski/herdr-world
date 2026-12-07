@@ -45,6 +45,7 @@ import { createEdgeLook } from './edgelook.js';
 import { createHangarEye } from './hangareye.js';
 import { createVortex, tumble, beacon } from './vortex.js';
 import { byEngine, infoOf } from './launchers.js';
+import { GRAPHICS } from './graphics.js';
 
 // The world's own things a ship's flight effect may draw with (contract.md, "Flying from inside"):
 // the station round the hangar, the hall and its mouth in the station's metres, how a system's world
@@ -1346,7 +1347,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
 
   function sizeWarp() {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, GRAPHICS.pixelRatio);   // as the world canvas is sized (main.js)
     warp.width = Math.round(window.innerWidth * ratio);
     warp.height = Math.round(window.innerHeight * ratio);
   }
