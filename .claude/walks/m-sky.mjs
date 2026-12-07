@@ -131,9 +131,26 @@ export default async ({ page, wait, shot }) => {
   if (shadowed.frames < 30) bad.push('only ' + shadowed.frames + ' frames were read running with the shadows drawn every frame');
   if (shadowed.white) bad.push(shadowed.white + ' of ' + shadowed.frames + ' frames running on foot were white with the shadows drawn every frame');
 
+  // The ship flown is SHIP when it is on a berth. The fleet's pairings are live, so the ship this walk
+  // names when none is given is not always berthed: it then gives way to the first ship that is (the
+  // police box aside: it has no helm). A ship asked for by name does not give way.
+  let ship = SHIP;
+  let docked = [];
+  for (let k = 0; k < 50; k += 1) {
+    docked = await page.evaluate(() => window.herdrWorld.sorties.list().filter((entry) => entry.state === 'docked').map((entry) => entry.id));
+    if (docked.includes(SHIP)) break;
+    await wait(200);
+  }
+  if (!docked.includes(SHIP)) {
+    if (process.env.SHIP) throw new Error(SHIP + ' is not on a berth; on berths: ' + (docked.join(' ') || 'none'));
+    ship = docked.find((id) => id !== 'tardis');
+    if (!ship) throw new Error('no ship on a berth to fly');
+  }
+  console.log('ship ' + ship + (ship === SHIP ? '' : ' (' + SHIP + ' is not on a berth)'));
+
   // The helm, then the take-off watched from outside.
   for (let k = 0; k < 50; k += 1) {
-    if (await page.evaluate((id) => window.herdrWorld.voyage.drop(id, 'helm'), SHIP)) break;
+    if (await page.evaluate((id) => window.herdrWorld.voyage.drop(id, 'helm'), ship)) break;
     await wait(200);
   }
   const sat = await until(page, (r) => !!r.sitting && !r.going, 150000);
@@ -148,12 +165,12 @@ export default async ({ page, wait, shot }) => {
     const entry = world.sorties.list().find((item) => item.id === id);
     const track = entry ? world.sorties.track(entry.key) : null;
     return track ? { state: track.state, z: +track.at.z.toFixed(1) } : null;
-  }, SHIP);
+  }, ship);
   await page.waitForFunction((id) => {
     const world = window.herdrWorld;
     const entry = world.sorties.list().find((item) => item.id === id);
     return ['lifting', 'outbound', 'away'].includes(entry && world.sorties.track(entry.key)?.state);
-  }, SHIP, { timeout: 60000, polling: 50 });
+  }, ship, { timeout: 60000, polling: 50 });
   const flown = await counted(0, async () => {
     for (let k = 1; k <= 30; k += 1) {
       const now = await flight();
