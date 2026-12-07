@@ -15,6 +15,7 @@ import { SHIPS } from './ships/index.js';
 import { bayConsoles, bayLead } from './bays.js';
 import { shipReach, createSight, REACH } from './facing.js';
 import { guardAnswer } from './answer-keys.js';
+import { LEVEL, LEVELS } from './graphics.js';
 
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
@@ -28,6 +29,15 @@ const waited = (agent, now) => {
   const minutes = Math.floor(Math.max(0, now - agent.since) / 60000);
   return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`;
 };
+// What each graphics level leaves out, in a few words, shown on hover or focus in Systems.
+// The levels' exact contents are still being settled, so this is the one place to edit.
+const LEVEL_WORDS = {
+  low: 'The plainest: no glow, no shadows, no reflections.',
+  medium: 'Plainer: no glow and no reflections.',
+  high: 'Everything but the curved glass\u2019s reflections.',
+  ultra: 'Everything, the curved glass\u2019s reflections included.',
+};
+const LEVEL_COST = 'A new level draws the picture again: up to a minute on a weak graphics chip, minutes at ultra.';
 const SKINS = new Set(['razorcrest', 'falcon', 'enterprise', 'tardis']);  // ships whose cockpit has a window skin of its own (world.css)
 const ago = (agent, now) => {
   const since = sinceShort(agent, now);
@@ -1417,6 +1427,79 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // The deck's and the session window's are here; the seat's, orbit's and a flight's come from
   // voyage.js through `screen`.
   const corner = createCorner({ typing });
+
+  // The graphics level, at the head of every screen's Systems page: the four levels in a row,
+  // least to most, the one drawn now marked. Picking another keeps it with the bridge and loads
+  // the page again, since the renderer reads the level only when it is made.
+  const graphics = document.createElement('div');
+  graphics.className = 'graphics';
+  graphics.setAttribute('role', 'group');
+  graphics.setAttribute('aria-label', 'Graphics');
+  const graphicsName = document.createElement('span');
+  graphicsName.className = 'graphics-name';
+  graphicsName.textContent = 'Graphics';
+  const levels = document.createElement('div');
+  levels.className = 'graphics-levels';
+  const graphicsLine = document.createElement('p');
+  graphicsLine.className = 'graphics-line';
+  graphicsLine.textContent = LEVEL_COST;
+  let graphicsBusy = false;
+  const sayLevel = (words) => { graphicsLine.textContent = words; };
+  for (const level of LEVELS) {
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.textContent = level;
+    pick.setAttribute('aria-pressed', String(level === LEVEL));
+    pick.setAttribute('aria-description', LEVEL_WORDS[level]);
+    const show = () => { if (!graphicsBusy) sayLevel(LEVEL_WORDS[level]); };
+    const rest = () => { if (!graphicsBusy) sayLevel(LEVEL_COST); };
+    pick.addEventListener('pointerenter', show);
+    pick.addEventListener('focus', show);
+    pick.addEventListener('pointerleave', rest);
+    pick.addEventListener('blur', rest);
+    pick.addEventListener('click', () => pickLevel(level));
+    levels.append(pick);
+  }
+  graphics.append(graphicsName, levels, graphicsLine);
+
+  async function pickLevel(level) {
+    if (graphicsBusy) return;
+    graphicsBusy = true;
+    levels.querySelectorAll('button').forEach((pick) => { pick.disabled = true; });
+    sayLevel('Keeping it\u2026');
+    const out = await call('/api/graphics', { level }, 10000);
+    const settle = (words) => {
+      graphicsBusy = false;
+      levels.querySelectorAll('button').forEach((pick) => { pick.disabled = false; });
+      sayLevel(words);
+    };
+    if (!out.ok) return settle(out.error || 'The bridge did not answer.');
+    if (level === LEVEL) return settle(`Kept: ${level} is drawn now.`);
+    // A reply being written would be lost: keep the level for the next load instead.
+    if (el('panel-text').value.trim()) return settle(`Kept: ${level} is drawn when the page next loads.`);
+    sayLevel(`Drawing the picture again at ${level}\u2026`);
+    // Come back standing where the owner stood, the way main.js does when the bridge restarts,
+    // and without a ?graphics= (or ?at=) that would override the kept level (or the spot).
+    if (started) sessionStorage.setItem('herdr-world-spot', JSON.stringify({ x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, yaw: walker.yaw(), at: Date.now() }));
+    const address = new URL(window.location.href);
+    address.searchParams.delete('graphics');
+    if (started) address.searchParams.delete('at');
+    window.location.replace(address.href);
+  }
+  // A screen from voyage.js gets the control too: one wrapped copy per screen, so the corner
+  // still sees the same screen from frame to frame.
+  const withGraphics = (extra) => {
+    const head = document.createDocumentFragment();
+    if (extra) head.append(extra);
+    head.append(graphics);
+    return head;
+  };
+  const wrapped = new WeakMap();
+  const graphicsOn = (screen) => {
+    if (!screen) return null;
+    if (!wrapped.has(screen)) wrapped.set(screen, { ...screen, head: () => withGraphics(screen.head?.()) });
+    return wrapped.get(screen);
+  };
   const fleetLine = () => el('enter-line').textContent;
   const bridgeLine = () => el('link').textContent;
   const deckScreen = {
@@ -1431,6 +1514,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       { title: 'Going places', rows: [['N', 'Open the waiting agent, ship or crew bay console you face, or else the next that needs you'], ['Tab', 'Go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
     ],
     meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
+    head: () => withGraphics(),
   };
   const sessionScreen = {
     title: 'This window',
@@ -1448,7 +1532,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       const meter = el('panel-meter').cloneNode(true);
       meter.removeAttribute('id');
       meter.hidden = !meter.childElementCount;
-      return meter;
+      return withGraphics(meter);
     },
     meta: () => {
       const found = lookup(openKey);
@@ -1623,7 +1707,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       lastFrame = now;
       paintCompass(Date.now());
       paintFacing(Date.now());
-      corner.show(openKey ? sessionScreen : away() ? screen?.() ?? null : deckScreen);
+      corner.show(openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
     },
   };
 }

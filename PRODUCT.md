@@ -300,6 +300,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   on a screen explains keys: no key strip, legend or worded button, and no explanation of
   keys everyone knows (Enter, Esc, the arrows, Ctrl C). `world/corner.js` is the one element
   that does this, on every screen.
+- **Graphics** (2026-12-06). Systems' head on every screen, the start screen's too, carries
+  the graphics level: low, medium, high and ultra in a row, least to most, the one drawn now
+  in copper, what each leaves out on hover or focus, and one line saying a new level draws
+  the picture again. Ultra is everything, the curved glass's reflections included; each
+  level below leaves out more. Medium until the owner picks one; the bridge keeps the pick
+  for that machine, and the page loads again where the owner stood.
 - **The full-screen window** (binding, 2026-11-22). The session window fills the screen:
   a plate in the top bar naming the space, its machine and its ship, with renaming (Shift
   F2); the sessions as tabs under it, a waiting one red with how long it has waited, the
