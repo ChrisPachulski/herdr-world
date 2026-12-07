@@ -29,6 +29,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { digest, topicOf, meterOf, plainOf } from '../world/screen.js';
+import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -168,6 +169,9 @@ const nameFile = path.join(keepDir, 'names.json');
 // When each machine last answered, by id, so a machine that is not answering when the bridge
 // starts is still shown with the time it was last seen.
 const seenFile = path.join(keepDir, 'seen.json');
+// The graphics level chosen on the page for this machine: { level }. Read each time the page
+// is served, so the page makes its renderer at the kept level.
+const graphicsFile = path.join(keepDir, 'graphics.json');
 for (const [id, at] of Object.entries(readJsonOr(seenFile, {}))) {
   const machine = fleet.find((item) => item.id === id);
   if (machine && Number.isFinite(at)) machine.lastSeen = at;
@@ -595,7 +599,7 @@ const PASTES = ['.cache', 'herdr-world', 'pastes'];
 // the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
 export const PRIVATE_DIR = 0o700;
 export const PRIVATE_FILE = 0o600;
-export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json'];
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json'];
 
 // At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
 // images, folders and the bridge's own files in them. Anything else found there is left alone.
@@ -1402,6 +1406,33 @@ function saveLaunchers(res, body) {
   publish();
 }
 
+// The graphics level kept for this machine; a missing, unreadable or unknown one is medium.
+export function readGraphics(file) {
+  const kept = existsSync(file) ? readJsonOr(file, null) : null;
+  return LEVELS.includes(kept?.level) ? kept.level : DEFAULT;
+}
+
+// Keep the level chosen on the page, for this machine. Answers with the status and body to send.
+export function saveGraphics(file, body) {
+  const level = body?.level;
+  if (!LEVELS.includes(level)) {
+    return { status: 400, payload: { error: `\u201c${String(level ?? '').slice(0, 24)}\u201d is not a graphics level: low, medium, high or ultra.` } };
+  }
+  try {
+    mkdirSync(path.dirname(file), { recursive: true, mode: PRIVATE_DIR });
+    keepFile(file, `${JSON.stringify({ level }, null, 2)}\n`);
+  } catch (error) {
+    return { status: 500, payload: { error: `The level could not be kept: ${reason(error)}` } };
+  }
+  return { status: 200, payload: { level } };
+}
+
+// The page as served: the token that lets it read and drive sessions, and the graphics level
+// it makes its renderer at.
+export function fillPage(html, token, level) {
+  return html.replace('__HERDR_WORLD_TOKEN__', token).replace('__HERDR_WORLD_GRAPHICS__', level);
+}
+
 function publish() {
   const body = JSON.stringify(picture());
   if (body === lastSent) return;
@@ -1476,6 +1507,12 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/launchers') {
     saveLaunchers(res, body);
+    return;
+  }
+  if (url.pathname === '/api/graphics') {
+    const { status, payload } = saveGraphics(graphicsFile, body);
+    if (status === 200) console.log(`graphics kept: ${payload.level}`);
+    send(res, status, payload);
     return;
   }
   if (url.pathname === '/api/open' && typeof body.ship === 'string') {
@@ -1770,7 +1807,7 @@ export const server = http.createServer(async (req, res) => {
         res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(same === null ? UNTOLD : REFUSED);
         return;
       }
-      const page = (await readFile(path.join(root, 'world', 'index.html'), 'utf8')).replace('__HERDR_WORLD_TOKEN__', TOKEN);
+      const page = fillPage(await readFile(path.join(root, 'world', 'index.html'), 'utf8'), TOKEN, readGraphics(graphicsFile));
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
       res.end(page);
       return;

@@ -23,15 +23,16 @@ import { mirrorHolograms } from './mirror.js';
 import { seeBanners, renderBanners, LABELS } from './upright.js';
 import { cutTransmission } from './transmission.js';
 import { FRAME } from './floorplan.js';
+import { GRAPHICS } from './graphics.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: GRAPHICS.antialias, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, GRAPHICS.pixelRatio));   // the level's most pixels per CSS pixel (graphics.js)
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = GRAPHICS.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is rebuilt and while a ship is flying
 cutTransmission(renderer);                          // what is seen through glass is drawn again only where the glass reads it
@@ -61,8 +62,8 @@ mirrorHolograms(() => {
   const ship = podium.hologram(renderer.getPixelRatio() * window.innerHeight);
   return [...fleet.holograms(), podiumBeams, ...(ship ? [ship] : [])];
 });
-// The hangar is drawn with its glow; `?glow=0` draws it plain, to compare.
-const glowing = new URLSearchParams(window.location.search).get('glow') !== '0';
+// The hangar is drawn with its glow where the graphics level has it; `?glow=0` draws it plain, to compare.
+const glowing = GRAPHICS.glow && new URLSearchParams(window.location.search).get('glow') !== '0';
 const glow = createGlow(renderer);
 const sorties = createSorties(scene, fleet, {
   shadow: () => {
