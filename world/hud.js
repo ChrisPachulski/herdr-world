@@ -1444,6 +1444,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   graphicsLine.className = 'graphics-line';
   graphicsLine.textContent = LEVEL_COST;
   let graphicsBusy = false;
+  let graphicsRest = LEVEL_COST;                   // what the line says with no level hovered: the cost, or how the last pick went
   const sayLevel = (words) => { graphicsLine.textContent = words; };
   for (const level of LEVELS) {
     const pick = document.createElement('button');
@@ -1452,7 +1453,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     pick.setAttribute('aria-pressed', String(level === LEVEL));
     pick.setAttribute('aria-description', LEVEL_WORDS[level]);
     const show = () => { if (!graphicsBusy) sayLevel(LEVEL_WORDS[level]); };
-    const rest = () => { if (!graphicsBusy) sayLevel(LEVEL_COST); };
+    const rest = () => { if (!graphicsBusy) sayLevel(graphicsRest); };
     pick.addEventListener('pointerenter', show);
     pick.addEventListener('focus', show);
     pick.addEventListener('pointerleave', rest);
@@ -1471,6 +1472,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     const settle = (words) => {
       graphicsBusy = false;
       levels.querySelectorAll('button').forEach((pick) => { pick.disabled = false; });
+      graphicsRest = words;
       sayLevel(words);
     };
     if (!out.ok) return settle(out.error || 'The bridge did not answer.');
