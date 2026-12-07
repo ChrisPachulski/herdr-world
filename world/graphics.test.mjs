@@ -28,7 +28,20 @@ test('every level has a row, and every row the same keys of the same kinds', () 
 });
 
 test('ultra is the picture as it was drawn before there were levels', () => {
-  assert.deepEqual(SETTINGS.ultra, { antialias: true, pixelRatio: 2, shadows: true, glow: true });
+  assert.deepEqual(SETTINGS.ultra, { antialias: true, pixelRatio: 2, shadows: true, glow: true, mirror: true, transmission: true, views: true, crew: true });
+});
+
+test('high is ultra without the mirror, and each level below draws no more than the one above', () => {
+  assert.deepEqual(SETTINGS.high, { ...SETTINGS.ultra, mirror: false, pixelRatio: 1.5 });
+  for (let i = 1; i < LEVELS.length; i++) {
+    const [below, above] = [SETTINGS[LEVELS[i - 1]], SETTINGS[LEVELS[i]]];
+    for (const key of Object.keys(above)) {
+      if (typeof above[key] === 'boolean') assert.ok(!below[key] || above[key], `${LEVELS[i - 1]}.${key} is on where ${LEVELS[i]}.${key} is off`);
+      else assert.ok(below[key] <= above[key], `${LEVELS[i - 1]}.${key}`);
+    }
+  }
+  assert.equal(SETTINGS.low.pixelRatio, 1, 'low draws at the screen\'s own pixels at least');
+  assert.ok(LEVELS.every((level) => typeof SETTINGS[level].mirror === 'boolean'));
 });
 
 test('in Node, with no page, the level is medium', () => {
