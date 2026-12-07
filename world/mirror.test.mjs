@@ -21,13 +21,46 @@ import assert from 'node:assert/strict';
 const pen = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen }) };
 const { THREE } = await import('../storyboard/rig.js');
+const plain = THREE.ShaderChunk.project_vertex;
 const M = await import('./mirror.js');
 const W = await import('./warp.js');
+const unpatched = THREE.ShaderChunk.project_vertex === plain;
+// The checks below drive the pass itself, as a level with the mirror draws it.
+M.MIRROR.on = true;
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not within ${tol} of ${b}`);
 const random = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const reflect = (d, n) => d.clone().sub(n.clone().multiplyScalar(2 * d.dot(n)));
+
+test('at a level without the mirror three\'s chunks are left as they are, and the glass is plain glass with no pass', async () => {
+  const { GRAPHICS } = await import('./graphics.js');
+  assert.equal(GRAPHICS.mirror, false, 'in Node the level is medium');
+  assert.ok(unpatched, 'importing mirror.js patched three\'s chunks');
+  M.MIRROR.on = false;
+  try {
+    const glass = M.mirrorMaterials(null);
+    assert.ok(glass.outer.isMeshStandardMaterial && !glass.outer.isShaderMaterial, 'the outer glass is three\'s own material');
+    assert.equal(M.tickMirror({}, {}, new THREE.PerspectiveCamera(), 0), false, 'the pass does nothing');
+  } finally {
+    M.MIRROR.on = true;
+  }
+});
+
+test('at a level with the mirror, importing mirror.js patches three\'s chunks as before', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const here = new URL('.', import.meta.url).pathname;
+  const script = [
+    "globalThis.location = { search: '?graphics=ultra' };",
+    'const pen = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });',
+    'globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen }) };',
+    "const { THREE } = await import('../storyboard/rig.js');",
+    "await import('./mirror.js');",
+    "process.stdout.write(String(THREE.ShaderChunk.project_vertex.includes('mirrorWarp')));",
+  ].join('\n');
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: here, encoding: 'utf8' });
+  assert.equal(out, 'true');
+});
 
 test('a point mirrored across a plane is as far behind it as it was in front, and mirrored back is itself', () => {
   const on = V(3, 2, -1);

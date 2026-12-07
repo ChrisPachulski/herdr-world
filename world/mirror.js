@@ -33,12 +33,16 @@ import { patchChunks, hookMaterial, ownShader, warpUniforms, lineTexture, warpTa
 import { createGather, GATHER } from './gather.js';
 import { LEAN } from './lean.js';
 import { LABELS } from './displays.js';
+import { GRAPHICS } from './graphics.js';
 
 const reflectionLayers = 1 | (1 << LABELS);
 
-patchChunks();
+// three's shared chunks carry the glass's pass only when the level draws the mirror: patched, every
+// program the page compiles carries its code and costs several times as long to compile.
+if (GRAPHICS.mirror) patchChunks();
 
 export const MIRROR = {
+  on: GRAPHICS.mirror,                              // whether the glass reflects the hall at all (the level's mirror); checks may set it
   atlas: 2048,                                      // pixels across the texture the probes are kept in
   pad: 4,                                           // pixels of margin round each probe in it
   most: 1024,                                       // pixels, at most, across one probe
@@ -654,6 +658,12 @@ function outerMaterial() {
   });
 }
 
+// The glass's outer face when the level has no mirror: the same dark glass, glossy, shining with
+// the hangar's light (its environment) instead of reflecting the hall itself.
+function plainMaterial(shine) {
+  return new THREE.MeshStandardMaterial({ color: new THREE.Color(...MIRROR.base), roughness: 0.06, metalness: 0.9, envMap: shine, envMapIntensity: 1.2 });
+}
+
 // The glass's inner face: black, so it adds nothing of its own, and drawn adding, so all it puts
 // over the hangar seen through it is its own faint reflection (a dielectric's, slight face-on,
 // more at a slant) and the gallery lamp's glint. No veil.
@@ -718,7 +728,7 @@ function cutAway(plane = null) {
 }
 
 export function mirrorMaterials(shine) {
-  if (!state.materials) state.materials = { outer: outerMaterial(), inner: innerMaterial(shine) };
+  if (state.materials?.on !== MIRROR.on) state.materials = { outer: MIRROR.on ? outerMaterial() : plainMaterial(shine), inner: innerMaterial(shine), on: MIRROR.on };
   return state.materials;
 }
 
@@ -1612,7 +1622,7 @@ function tickWarp(renderer, scene, camera) {
 // Gives whether a probe was drawn.
 export function tickMirror(renderer, scene, camera, seconds, moving = false) {
   if (moving) state.stirred = true;
-  if (!renderer || !state.line || !state.materials) return false;
+  if (!MIRROR.on || !renderer || !state.line || !state.materials) return false;
   cutting(renderer);
   if (MIRROR.warp) return tickWarp(renderer, scene, camera);
   state.materials.outer.uniforms.uWarpOn.value = 0;

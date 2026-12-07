@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes } from './server.mjs';
+import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -783,4 +783,49 @@ test('the example fleet ships with naming off, and naming reads the fleet file a
   assert.equal(namingOn({}, {}), true);
   assert.equal(namingOn({}, { HERDR_WORLD_NAMES: 'off' }), false);
   assert.equal(namingOn({ names: true }, { HERDR_WORLD_NAMES: 'off' }), false);
+});
+
+test('with no graphics level kept, or none that reads, the page is drawn at medium', () => {
+  const keep = mkdtempSync(path.join(tmpdir(), 'herdr-world-graphics-'));
+  try {
+    const file = path.join(keep, 'graphics.json');
+    assert.equal(readGraphics(file), 'medium', 'no file');
+    writeFileSync(file, '{ not json');
+    assert.equal(readGraphics(file), 'medium', 'unreadable');
+    writeFileSync(file, JSON.stringify({ level: 'extreme' }));
+    assert.equal(readGraphics(file), 'medium', 'not one of the four');
+    writeFileSync(file, JSON.stringify(['high']));
+    assert.equal(readGraphics(file), 'medium', 'not an object with a level');
+  } finally {
+    rmSync(keep, { recursive: true, force: true });
+  }
+});
+
+test('a graphics level chosen on the page is kept and read back; any other word is refused and nothing is kept', () => {
+  const keep = mkdtempSync(path.join(tmpdir(), 'herdr-world-graphics-'));
+  try {
+    const file = path.join(keep, 'inner', 'graphics.json');
+    assert.deepEqual(saveGraphics(file, { level: 'low' }), { status: 200, payload: { level: 'low' } });
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { level: 'low' });
+    assert.equal(readGraphics(file), 'low');
+    assert.equal(saveGraphics(file, { level: 'ultra' }).status, 200);
+    assert.equal(readGraphics(file), 'ultra');
+    for (const body of [{ level: 'extreme' }, { level: 'LOW' }, { level: 3 }, {}, null]) {
+      const answer = saveGraphics(file, body);
+      assert.equal(answer.status, 400, JSON.stringify(body));
+      assert.match(answer.payload.error, /not a graphics level/);
+    }
+    assert.equal(readGraphics(file), 'ultra', 'a refused word leaves the kept level alone');
+    assert.ok(KEPT_FILES.includes('graphics.json'), 'shut to other accounts at start-up with the rest');
+  } finally {
+    rmSync(keep, { recursive: true, force: true });
+  }
+});
+
+test('the page is served with its token and its graphics level filled in', () => {
+  const page = readFileSync(new URL('../world/index.html', import.meta.url), 'utf8');
+  const filled = fillPage(page, 'abc123', 'high');
+  assert.match(filled, /<meta name="herdr-world-token" content="abc123">/);
+  assert.match(filled, /<meta name="herdr-world-graphics" content="high">/);
+  assert.ok(!filled.includes('__HERDR_WORLD_'), 'nothing left unfilled');
 });

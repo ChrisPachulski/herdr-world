@@ -21,20 +21,22 @@ import { createHud } from './hud.js';
 import { tickBays, doorOpen } from './bays.js';
 import { mirrorHolograms } from './mirror.js';
 import { seeBanners, renderBanners, LABELS } from './upright.js';
-import { cutTransmission } from './transmission.js';
+import { cutTransmission, dropTransmission } from './transmission.js';
 import { FRAME } from './floorplan.js';
+import { GRAPHICS } from './graphics.js';
 
 const token = document.querySelector('meta[name="herdr-world-token"]').content;
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: GRAPHICS.antialias, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, GRAPHICS.pixelRatio));   // the level's most pixels per CSS pixel (graphics.js)
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = GRAPHICS.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is rebuilt and while a ship is flying
-cutTransmission(renderer);                          // what is seen through glass is drawn again only where the glass reads it
+if (GRAPHICS.transmission) cutTransmission(renderer);   // what is seen through glass is drawn again only where the glass reads it
+else dropTransmission();                             // no glass hull shows what is behind it, so the pass is never drawn
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
@@ -49,7 +51,7 @@ const fleet = createFleet(deck, () => {
   renderer.shadowMap.needsUpdate = true;
   crew?.refresh();
 }, { tow, scene });
-crew = createCrew(scene, fleet, camera);
+crew = GRAPHICS.crew ? createCrew(scene, fleet, camera) : null;   // scenery: a level may go without it
 let hud = null;
 let voyage = null;
 const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []), () => fleet.towing());
@@ -61,8 +63,8 @@ mirrorHolograms(() => {
   const ship = podium.hologram(renderer.getPixelRatio() * window.innerHeight);
   return [...fleet.holograms(), podiumBeams, ...(ship ? [ship] : [])];
 });
-// The hangar is drawn with its glow; `?glow=0` draws it plain, to compare.
-const glowing = new URLSearchParams(window.location.search).get('glow') !== '0';
+// The hangar is drawn with its glow where the graphics level has it; `?glow=0` draws it plain, to compare.
+const glowing = GRAPHICS.glow && new URLSearchParams(window.location.search).get('glow') !== '0';
 const glow = createGlow(renderer);
 const sorties = createSorties(scene, fleet, {
   shadow: () => {
@@ -212,9 +214,9 @@ function frame(now) {
   const moving = fleet.towing() || flying;
   if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer, scene, seconds: now / 1000, state, moving });
   hud.frame();
-  readyFaced(now);
+  if (GRAPHICS.views) readyFaced(now);               // without, a ship's rooms are built and compiled as it is boarded
   readyHangar(now);
-  voyage.prerender(renderer);
+  voyage.prerender(renderer);                         // every level: it bakes the system's sky and draws what the cabin's windows show, which a flight needs
   if (overlay) camera.layers.disable(LABELS);
   else camera.layers.enable(LABELS);
   renderer.render(voyage.scene() ?? scene, camera);

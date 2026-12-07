@@ -124,7 +124,14 @@ export function mayCover(object, geometry, frustum) {
 // own draw (renderBufferDirect) is wrapped: in the pass, which three draws into a picture of its
 // own in the midst of a render, a solid thing that cannot cover the part read is not drawn.
 const cut = new WeakSet();
-export const cutting = { on: LEAN };                // off only to compare against the pass drawn whole (?lean=0)
+export const cutting = { on: LEAN };
+
+// For a level without transmission: every MeshPhysicalMaterial reads 0 for it from now on and
+// ignores what it is given, so three never draws the pass and a glass hull is drawn solid, glossy
+// as before. Called before anything is made, so no material compiles with it first.
+export function dropTransmission() {
+  Object.defineProperty(THREE.MeshPhysicalMaterial.prototype, 'transmission', { get: () => 0, set: () => {}, configurable: true });
+}                // off only to compare against the pass drawn whole (?lean=0)
 export function cutTransmission(renderer) {
   if (cut.has(renderer)) return;
   cut.add(renderer);
