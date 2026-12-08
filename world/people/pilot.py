@@ -23,12 +23,15 @@ import re
 import sys
 
 import bpy
+import numpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import salute                                       # noqa: E402  (beside this file)
 
 FPS = 30                                            # the generator's clips are keyed every thirtieth of a second; read at 30 a key falls on a whole frame
-TEXTURE = 1024                                      # README.md's most for a colour map
+TEXTURE = 1024                                      # README.md's most for the one figure's colour map (pilot.glb)
+CAST_TEXTURE = 2048                                 # and for a ship's own figure's (built into a folder named cast): a bare face is seen at arm's length
+GROW = 16                                           # texels at the source size each patch's colour is grown into the empty texture round it (at least 8)
 QUALITY = 90                                        # the colour map written as JPEG at this quality
 # The auto-rigger's spine and neck, by the Mixamo names; its limbs have them already.
 NAMES = {'Spine02': 'Spine', 'Spine01': 'Spine1', 'Spine': 'Spine2', 'neck': 'Neck'}
@@ -150,13 +153,104 @@ def metres(rig, body, actions):
                         point[1] *= s
 
 
-def textured(body):
-    """The colour map brought down to TEXTURE; anything the other files brought is let go."""
+def covered(mesh, width, height):
+    """Which texels of a width by height map the mesh's own UVs cover (a texel's middle inside a
+    triangle of them), as rows from the bottom, as Blender keeps an image's pixels."""
+    mesh.calc_loop_triangles()
+    uv = mesh.uv_layers.active.data
+    mask = numpy.zeros((height, width), dtype=bool)
+    for tri in mesh.loop_triangles:
+        (ax, ay), (bx, by), (cx, cy) = ((uv[i].uv[0] * width, uv[i].uv[1] * height) for i in tri.loops)
+        x0, x1 = max(0, int(min(ax, bx, cx))), min(width - 1, int(max(ax, bx, cx)) + 1)
+        y0, y1 = max(0, int(min(ay, by, cy))), min(height - 1, int(max(ay, by, cy)) + 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        px, py = numpy.meshgrid(numpy.arange(x0, x1 + 1) + 0.5, numpy.arange(y0, y1 + 1) + 0.5)
+        area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+        if abs(area) < 1e-12:
+            continue
+        w0 = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area
+        w1 = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area
+        w2 = 1 - w0 - w1
+        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+        mask[y0:y1 + 1, x0:x1 + 1] |= inside
+    return mask
+
+
+def grown(colour, mask, steps):
+    """Each patch's colour grown outward steps texels into the empty texels round it, each new texel
+    the mean of its filled neighbours; what is still empty then takes the mean of the patches, so
+    smaller copies of the map (mipmaps) blend no black into an edge either. Covered texels keep theirs."""
+    colour = colour.copy()
+    mask = mask.copy()
+    shifts = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+    for _ in range(steps):
+        pad = numpy.pad(colour * mask[..., None], ((1, 1), (1, 1), (0, 0)))
+        pmask = numpy.pad(mask, 1).astype(numpy.float32)
+        h, w = mask.shape
+        total = sum(pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w] for dy, dx in shifts)
+        count = sum(pmask[1 + dy:1 + dy + h, 1 + dx:1 + dx + w] for dy, dx in shifts)
+        new = ~mask & (count > 0)
+        if not new.any():
+            break
+        colour[new] = total[new] / count[new][:, None]
+        mask = mask | new
+    colour[~mask] = colour[mask].mean(axis=0)
+    return colour
+
+
+def halved(colour):
+    """Half the size each way, each texel the mean of the four it stands for: a box filter, which
+    does not ring."""
+    h, w, c = colour.shape
+    return colour.reshape(h // 2, 2, w // 2, 2, c).mean(axis=(1, 3))
+
+
+def dark_seams(colour, mask):
+    """How many texels at the edge of the UV patches, or within two texels outside them, are much
+    darker than the covered texels round them: the signature of the gap's black bled into an edge."""
+    lum = colour[..., :3] @ numpy.array([0.2126, 0.7152, 0.0722], dtype=numpy.float32)
+    m = mask.astype(numpy.float32)
+    h, w = mask.shape
+    pad_l = numpy.pad(lum * m, 2)
+    pad_m = numpy.pad(m, 2)
+    near = [(dy, dx) for dy in range(-2, 3) for dx in range(-2, 3) if (dy, dx) != (0, 0)]
+    total = sum(pad_l[2 + dy:2 + dy + h, 2 + dx:2 + dx + w] for dy, dx in near)
+    count = sum(pad_m[2 + dy:2 + dy + h, 2 + dx:2 + dx + w] for dy, dx in near)
+    mean = numpy.where(count > 0, total / numpy.maximum(count, 1), 0)
+    inner = mask & (count < len(near))              # covered, with an empty texel within two
+    outer = ~mask & (count > 0)                     # empty, with a covered texel within two
+    band = inner | outer
+    dark = band & (mean > 0.08) & (lum < 0.55 * mean)
+    return int((dark & inner).sum()), int((dark & outer).sum()), int(band.sum())
+
+
+def textured(body, size):
+    """The colour map, its patches grown into the empty texels round them at the source size, then
+    brought down to size by halving; anything the other files brought is let go. Gives back the
+    dark seam texels with and without the growing, and how many texels were looked at."""
     material = body.material_slots[0].material
-    for node in material.node_tree.nodes:
-        if node.type == 'TEX_IMAGE' and node.image and node.image.size[0] > TEXTURE:
-            node.image.scale(TEXTURE, TEXTURE)
+    image = next(node.image for node in material.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image)
+    w, h = image.size
+    colour = numpy.empty(w * h * 4, dtype=numpy.float32)
+    image.pixels.foreach_get(colour)
+    colour = colour.reshape(h, w, 4)
+    filled = grown(colour, covered(body.data, w, h), GROW)
+    plain = colour
+    while filled.shape[1] >= 2 * size:
+        filled, plain = halved(filled), halved(plain)
+    if filled.shape[1] != w:
+        image.scale(filled.shape[1], filled.shape[0])
+    image.pixels.foreach_set(filled.ravel())
+    if filled.shape[1] != size:
+        image.scale(size, size)                     # not a power of two from the source: Blender's own scaling does the rest
+    image.update()
+    final = covered(body.data, image.size[0], image.size[1])
+    before = dark_seams(plain, final) if plain.shape[:2] == final.shape else (None, None, None)
+    after = dark_seams(filled, final) if filled.shape[:2] == final.shape else (None, None, None)
+    source = dark_seams(colour, covered(body.data, w, h))   # the same measure on the map as the generator made it, inside its patches
     bpy.data.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
+    return {'size': image.size[0], 'source inner': source[0], 'without growing (inner, outer)': before[:2], 'with (inner, outer)': after[:2], 'band': after[2]}
 
 
 def tracked(rig, actions):
@@ -192,7 +286,7 @@ def seams(rig, actions):
     return out
 
 
-def build(source):
+def build(source, size):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = FPS
     rig, body = figure(source)
@@ -200,16 +294,19 @@ def build(source):
     renamed(rig, actions.values())
     metres(rig, body, actions.values())
     rig.name, rig.data.name, body.name, body.data.name = 'pilot', 'pilot', 'pilot_body', 'pilot_body'
-    textured(body)
+    maps = textured(body, size)
     actions.update(salute.build(rig, body, FPS))
-    return rig, body, actions
+    return rig, body, actions, maps
 
 
 rest = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if not rest:
     raise SystemExit('pilot.py: give the folder of the generator\'s files after --')
 out = rest[1] if len(rest) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pilot.glb')
-rig, body, actions = build(rest[0])
+cast = os.path.basename(os.path.dirname(os.path.abspath(out))) == 'cast'  # a ship's own figure: built into world/people/cast (README.md)
+rig, body, actions, maps = build(rest[0], CAST_TEXTURE if cast else TEXTURE)
+if maps['with (inner, outer)'][1] is not None and maps['with (inner, outer)'][1] > 0.002 * maps['band']:
+    raise SystemExit('pilot.py: the map still shows dark seams round its patches: ' + str(maps))
 seam = seams(rig, actions)
 tracked(rig, actions)
 bpy.ops.object.select_all(action='DESELECT')
@@ -223,4 +320,4 @@ bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True,
 triangles = sum(len(p.vertices) - 2 for p in body.data.polygons)
 height = max((body.matrix_world @ v.co).z for v in body.data.vertices)
 print('PILOT', out, 'triangles', triangles, 'height', round(height, 3), 'bones', len(rig.data.bones),
-      'groups', sorted(g.name for g in body.vertex_groups), 'seams', seam, 'bytes', os.path.getsize(out))
+      'groups', sorted(g.name for g in body.vertex_groups), 'seams', seam, 'map', maps, 'bytes', os.path.getsize(out))

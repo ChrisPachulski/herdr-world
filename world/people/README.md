@@ -41,10 +41,16 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
   - `ease`: standing easy, square to where the figure faces, feet side by side, arms down: what a
     pilot facing the owner stands in. Made by salute.py too.
   A missing `look`, `work`, `salute` or `ease` is played as `idle`.
-- **7,000 to 20,000 triangles.**
-- **Textures**: none needed. At most one base colour map and one normal map, 1024 by 1024 each,
-  PNG or JPEG inside the file.
-- **Up to 3 MB.** The stand-in is 0.6 MB, most of it its clips sampled every thirtieth of a second.
+- **7,000 to 20,000 triangles**, and up to 60,000 for a ship's own figure (cast/, below), whose
+  bare face is looked at from arm's length.
+- **Textures**: none needed. At most one base colour map and one normal map, 1024 by 1024 each
+  (2048 by 2048 for a ship's own figure: a bare face at arm's length goes soft at 1024), PNG or
+  JPEG inside the file. A map's empty texels between its patches hold the patches' own colour
+  grown into them, never black: when a map is drawn smaller, or its smaller copies are made, black
+  there bleeds into each patch's edge and shows as dark lines along every seam. pilot.py grows
+  them 16 texels at the source size (the rest takes the patches' mean), halves with a box filter,
+  and refuses a build whose map still shows the dark edge.
+- **Up to 3 MB** (8 MB for a ship's own figure). The stand-in is 0.6 MB, most of it its clips sampled every thirtieth of a second.
 - **No state colour** anywhere on it: nothing red, amber or green that glows, and no lamp. A
   pilot is scenery; the ship's banner says what its sessions are doing.
 - **A licence that lets the repository publish it**, CC0 or as free, with where it came from
