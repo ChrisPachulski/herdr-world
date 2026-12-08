@@ -111,6 +111,43 @@ typed in the world goes to that pane or is refused with the reason.
   stiff steps with its hands held before it. Most often they go to a job, beside a docked
   ship or at a bay's bench or thruster, and work there for a while with an arm out and a
   spark at its tip; they go in and out of the bays' doors.
+- A pilot stands by each ship that holds a space with a session (since 2026-12-07, the owner's
+  wish for "pilots ... milling about around their ships when they're active"; `world/people`):
+  a skinned, animated figure that idles, strolls about its ship, stops to look the ship over,
+  and stays inside the box painted round its ship on the floor or the terrace (the owner,
+  2026-12-07: "The pilots need to be inside their square of their ship"), 0.65 m in from the
+  line so not even a saluting elbow crosses it, in what the hull leaves free there; it never
+  leaves the box to reach the owner, it turns to them where it stands. It keeps off the hull, a waiting session's emitter and beacon, the ramps,
+  the droids' working places and the owner. By gesture alone it follows the ship's sessions: one
+  needing the owner and it turns to the owner and salutes, again after a gap of its own (8 to 14 seconds), the salute and the figure's own greeting by turns when it has one; one working and it is busy at the
+  ship; else it strolls. It wears no state colour. It goes when its ship takes off and is back
+  when the ship is home. It can be met (since 2026-12-07, the owner: "animated figures that can
+  be interacted with"; then "they should simply salute"): an owner who comes within about 12 m on
+  its floor is noticed, and the pilot stops, turns to them, salutes once and stands easy turned to
+  them while they stay, then goes back to what it was doing (let go at 15 m); a pilot whose ship
+  needs the owner turns and salutes from any distance. It is faced as a ship or its sign is, by
+  the dot and from as far (110 m), the dot near the figure enough, and F or a click on it (N too) opens
+  its ship's session by N's rule on a ship (the one that has needed the owner longest, else the
+  first); of two pilots by one ship the second opens the session after that one if there is
+  another. Opening approves nothing. While the window is open the pilot stays turned to the owner
+  and idles; when it closes the pilot carries on. Systems lists the key on the deck screen.
+  No two pilots move as one (the owner, 2026-12-08: "All the pilots do the same action - it's more than a little off putting"): each keeps its own steady timings, plays its standing clips from its own point and at its own rate, picks among its figure's idles, looks and habits when the figure has more than one, and greets after a delay of its own, a second pilot of the ship at least half a second after the first.
+  Assumptions the owner may change: the 12 m (let go again at 15 m), one salute per approach, the
+  8 to 14 seconds between salutes for a ship that needs the owner, N on a
+  pilot doing what F does, and the second pilot's session. The twelve original-design ships (the
+  first twelve of `world/ships/index.js`) each have one pilot, a copy of `world/people/pilot.glb`
+  (`world/people/README.md` says what a file must be): the helmeted astronaut, generated and
+  auto-rigged with a paid generator the owner approved and written by `world/people/pilot.py`
+  in one command (the owner, 2026-12-07: "the astronaut for the default spaceships is great").
+  A guest ship, modelled on a film, show or game, has a pilot only when the ships' own cast
+  names one or two for it, and nobody otherwise, also when its cast files do not load (the
+  owner, 2026-12-07: "we shouldn't have the default astronauts out there for everyone - just the default ships - every IP ship should/will get their own"). The astronaut's licence to publish is the owner's to confirm
+  before any merge. The plain stand-in made in Blender here stays beside it as `standin.glb`,
+  read in its place when `pilot.glb` is not there.
+  Assumptions, not yet the owner's decisions: a finished or unsure session leaves the pilot strolling; pilots come and
+  go with the crew's graphics setting (not at low); the droids do not give way to pilots, so a
+  pilot steps aside when a droid comes up to it; later figures come from an image-to-3D
+  generator and an auto-rigger, with the Mixamo bone names.
 - Built in Blender (since 2026-11-30, the owner's request; `world/blender`, with the droids' own
   kit): what stands in a crew bay (the thruster in its cradle under the hoist, the benches, the
   racks and their crates, the console), the ship podium, the face and great door of the ship

@@ -340,6 +340,13 @@ export function holoOf(berth) {
   return { x, z, y: berth.y + HOLO.y, r, face: berth.phi + Math.PI, floor: berth.y };
 }
 
+// The box painted on a berth's floor round its ship (deck.js), and what stands in it (a ship's
+// pilots, people/pilots.js): the hull's footprint and PAINTED metres more all round.
+export const PAINTED = 1.2;
+export function paintedOf(berth) {
+  return rectOf(berth, PAINTED);
+}
+
 // A berth's footprint as a rectangle in the world: its middle, its half sizes along its own
 // x and z, and its turn (a floorplan.js rect).
 export function rectOf(berth, grow = 0) {

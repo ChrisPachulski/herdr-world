@@ -13,7 +13,7 @@ import { streakSet } from '../storyboard/looks/kit.js';
 import { buildSpace } from './space.js';
 import { buildStation } from './station.js';
 import { buildChart } from './chart.js';
-import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, rectOf } from './bowl.js';
+import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, paintedOf } from './bowl.js';
 import { buildBays, GLASS_TOP } from './bays.js';
 import { hallPaints } from './blender/hall/paints.js';
 
@@ -812,7 +812,7 @@ function buildTerrace(plan, wedges) {
   // so every ship reads as parked in its own marked bay.
   const paint = basic('#C9A227', { opacity: 0.32, fog: false });
   for (const berth of plan.berths ?? []) {
-    const rect = rectOf(berth, 1.2);
+    const rect = paintedOf(berth);
     const mark = new THREE.Group();
     mark.position.set(rect.at[0], berth.y + 0.032, rect.at[1]);
     mark.rotation.y = rect.turn;
