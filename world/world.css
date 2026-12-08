@@ -509,6 +509,12 @@ body[data-panel="open"] #cockpit { display: none; }
 body[data-founder] > :not(#view, #founder) { visibility: hidden; }
 #founder-form { container: sheet / inline-size; justify-content: space-between; position: absolute; left: var(--sheet-x); top: var(--sheet-y); width: var(--sheet-w); height: var(--sheet-h); display: flex; flex-direction: column; gap: var(--gap); padding: 20px 22px 0; overflow-y: auto; background: var(--plate); border: 1px solid color-mix(in srgb, var(--holo) 35%, var(--rule)); border-radius: 8px; box-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.75); scrollbar-color: var(--rule) transparent; }
 #founder[open] #founder-form { animation: dock 320ms var(--ease); }
+/* Change ship hides the machine, folder, name and launcher parts (founder.js). Its line is
+   kept at every height, the ships stand under it, and the buttons stay at the foot. */
+#founder #founder-form > [hidden] { display: none; }
+#founder[data-mode="swap"] #founder-form { justify-content: flex-start; }
+#founder[data-mode="swap"] #founder-line { display: block; text-wrap: pretty; }
+#founder[data-mode="swap"] #founder-foot { margin-top: auto; }
 #founder-head { display: flex; gap: 16px; align-items: start; justify-content: space-between; }
 #founder-title { font: 650 1.4rem/1.2 var(--read); }
 #founder-line { margin-top: 4px; color: var(--sub); font-size: 0.92rem; max-width: 60ch; }
