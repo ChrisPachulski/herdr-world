@@ -130,15 +130,16 @@ typed in the world goes to that pane or is refused with the reason.
   and idles; when it closes the pilot carries on. Systems lists the key on the deck screen.
   Assumptions the owner may change: the 12 m (let go again at 15 m), one salute per approach, the
   ten seconds between salutes for a ship that needs the owner, N on a
-  pilot doing what F does, and the second pilot's session. Every pilot is a copy of one figure
-  file, `world/people/pilot.glb`, unless its ship is given pilots of its own (`world/people/
-  README.md` says what a file must be). That figure is the helmeted astronaut, generated and
+  pilot doing what F does, and the second pilot's session. The twelve original-design ships (the
+  first twelve of `world/ships/index.js`) each have one pilot, a copy of `world/people/pilot.glb`
+  (`world/people/README.md` says what a file must be): the helmeted astronaut, generated and
   auto-rigged with a paid generator the owner approved and written by `world/people/pilot.py`
-  in one command: since 2026-12-07 (the owner: "the astronaut for the default spaceships is
-  great") it is the pilot of the twelve original ships and of any ship not given pilots of its
-  own. Its licence to publish is the owner's to confirm before any merge. The
-  plain stand-in made in Blender here stays beside it as `standin.glb`, read when `pilot.glb`
-  is not there. A ship has one pilot by default and may name up to two of its own.
+  in one command (the owner, 2026-12-07: "the astronaut for the default spaceships is great").
+  A guest ship, modelled on a film, show or game, has a pilot only when the ships' own cast
+  names one or two for it, and nobody otherwise, also when its cast files do not load (the
+  owner, 2026-12-07: "we shouldn't have the default astronauts out there for everyone - just the default ships - every IP ship should/will get their own"). The astronaut's licence to publish is the owner's to confirm
+  before any merge. The plain stand-in made in Blender here stays beside it as `standin.glb`,
+  read in its place when `pilot.glb` is not there.
   Assumptions, not yet the owner's decisions: a finished or unsure session leaves the pilot strolling; pilots come and
   go with the crew's graphics setting (not at low); the droids do not give way to pilots, so a
   pilot steps aside when a droid comes up to it; later figures come from an image-to-3D

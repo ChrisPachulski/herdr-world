@@ -1,8 +1,10 @@
 # The pilots
 
 A pilot stands by each ship that holds a space with a session, while the ship is home on its
-berth (pilots.js). Every pilot is a copy of one figure, `pilot.glb` in this folder, read once by
-three's own reader (figure.js). Any figure that meets what follows works with no change to the
+berth (pilots.js), when the ship has one: each of the twelve original-design ships (the first
+twelve of ../ships/index.js) has a copy of one figure, `pilot.glb` in this folder, read once by
+three's own reader (figure.js); a guest ship, modelled on a film, show or game, has only the
+pilots the cast names for it (below), and nobody otherwise (the owner, 2026-12-07). Any figure that meets what follows works with no change to the
 code: replace `pilot.glb` and reload. `node --test world/people/people.test.mjs` checks the
 figures in this folder against it. When `pilot.glb` is not there the page reads the stand-in,
 `standin.glb`, and says so in the console.
@@ -54,7 +56,7 @@ auto-rigger, Blender, a hand) does not matter to the reader.
 ## The figures here
 
 `pilot.glb` is the helmeted astronaut: since 2026-12-07 (the owner's decision) the pilot of the
-twelve original ships and of any ship not given pilots of its own. It was made by an image-to-3D generator
+twelve original-design ships, and of no other. It was made by an image-to-3D generator
 and rigged by its auto-rigger, with the rig's own walk and three clips from its motion library
 (PROVENANCE says which and when; its licence to publish is still to be confirmed). `pilot.py`
 writes it again from the generator's files (15,802 triangles, 24 bones, one material, a 1024
@@ -84,9 +86,9 @@ second (1.25 m a second in the hall). To build it again:
 
 ## A ship's own pilots
 
-A ship may have its own one or two pilots in place of the one figure. They live in `cast/` here,
-which `world/people/.gitignore` keeps out of git, so a public checkout has none and every ship
-has `pilot.glb` (or the stand-in). `cast/cast.json` names each ship's files by the ship's id:
+A ship may have its own one or two pilots; a guest ship has a pilot only so. They live in `cast/`
+here, which `world/people/.gitignore` keeps out of git, so a public checkout has none: the
+original-design ships have `pilot.glb` (or the stand-in) and the guest ships nobody. `cast/cast.json` names each ship's files by the ship's id:
 
     { "<ship id>": ["<first>.glb", "<second>.glb"] }
 
@@ -96,7 +98,7 @@ by naming where it goes:
     Blender --background --factory-startup --python world/people/pilot.py -- <folder> world/people/cast/<name>.glb
 
 A file named there that does not load is left out with a warning in the console; a ship left with
-none has the one figure, and a page without `cast.json` reads no cast at all. Each pilot stands as
+none has nobody, never the astronaut, and a page without `cast.json` reads no cast at all. Each pilot stands as
 tall as its own file makes it (times the hall's measure, so a 2.2 m figure stands 3 m in the hall)
 and walks at its own walk's pace. Two by one ship keep off the spots where the other stands or is
 going and hold for each other as for a droid.

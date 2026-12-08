@@ -121,8 +121,8 @@ export const STANDIN = new URL('./standin.glb', import.meta.url);
 
 // The ships' own pilots: cast/cast.json beside this file, when it is there, names for a ship (by
 // its id) one or two figure files in that folder, { "<ship>": ["<file>.glb", "<file>.glb"] }. The
-// folder is kept out of git (.gitignore here), so a checkout without it gives every ship the one
-// figure. Each of the ship's figures keeps its own height, clips and walk.
+// folder is kept out of git (.gitignore here), so a checkout without it has the one figure by the
+// original-design ships and nobody by the guest ships (pilots.js crewOf). Each of the ship's figures keeps its own height, clips and walk.
 export const CAST = new URL('./cast/cast.json', import.meta.url);
 
 async function fetchFigure(url) {
@@ -132,8 +132,8 @@ async function fetchFigure(url) {
 }
 
 // The cast from its manifest, each file read with load(url): a Map of ship id to its figures, at
-// most two. A file that does not load is said in the console and left out; a ship left with none
-// is not in the map, so it has the one figure.
+// most two. A file that does not load is said in the console once and left out; a ship named here
+// keeps its entry even with none left, so it has nobody, never the one figure (pilots.js crewOf).
 export async function readCast(manifest, load, base = CAST) {
   const out = new Map();
   for (const [ship, files] of Object.entries(manifest ?? {})) {
@@ -145,7 +145,7 @@ export async function readCast(manifest, load, base = CAST) {
         console.warn('The pilot ' + name + ' for ' + ship + ' did not load; it is left out.', error);
       }
     }
-    if (figures.length) out.set(ship, figures);
+    out.set(ship, figures);
   }
   return out;
 }

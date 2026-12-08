@@ -10,8 +10,9 @@
 // to the owner and salutes, again every SALUTE_EVERY seconds; standing by, it strolls. When the ship takes off its pilot goes with
 // it, and is back once the ship is home on its berth.
 //
-// The figure is read once (figure.js) and each pilot is a copy. A ship may have its own one or two
-// figures (figure.cast, by ship id); two by one ship keep off each other's spots and hold for each
+// The figure is read once (figure.js) and each pilot is a copy. It stands by the original-design
+// ships only (ORIGINALS); a guest ship has its own one or two figures when the cast names them
+// (figure.cast, by ship id) and nobody otherwise; two by one ship keep off each other's spots and hold for each
 // other. Each pilot walks at the pace its own figure's walk clip measures (gait), at the hall's
 // scale, and the clip is played faster or slower with the pilot's speed, so a planted foot stays
 // where it was put down. Each stands as tall as its own file makes it, times the hall's scale.
@@ -20,6 +21,19 @@ import { EYE, rampRect, foreOf } from '../bowl.js';
 import { known } from '../words.js';
 import { standAt, within } from '../floorplan.js';
 import { copyOf } from './figure.js';
+import { SHIPS } from '../ships/index.js';
+
+// The original-design ships, whose pilot is the one figure (pilot.glb, the astronaut): the first
+// twelve of the stable, as ships/index.js keeps them. Every other ship is a guest, modelled on a
+// film, show or game, and has a pilot only when the cast names one for it (figure.js CAST).
+export const ORIGINALS = new Set(SHIPS.slice(0, 12).map((ship) => ship.id));
+
+// The figures that stand by a ship, by its id: the cast's for it when the cast names it (none when
+// its files did not load), else the one figure for an original-design ship, else nobody.
+export function crewOf(id, figure) {
+  if (figure.cast?.has(id)) return figure.cast.get(id);
+  return ORIGINALS.has(id) ? [figure] : [];
+}
 
 export const SCALE = EYE / 1.7;                     // the hall is built to an eye 2.3 m up, as the droids are (crew.js)
 const RADIUS = 0.45;                                // metres of floor a pilot keeps round its feet, at the hall's scale
@@ -222,7 +236,7 @@ export function createPilots(scene, figure, sources, camera) {
   const pilots = new Map();
   const spare = new Map();                          // copies of each figure put by, for the next ship that wants one
   let attended = null;                              // the key of the pilot whose session's window is open
-  const crew = (key) => figure.cast?.get(key.slice(key.indexOf(':') + 1)) ?? [figure];
+  const crew = (key) => crewOf(key.slice(key.indexOf(':') + 1), figure);
   const shadeMaterial = basic('#000000', { opacity: 0.34, depthWrite: false });
   let roll = 20261207;
   const chance = () => {

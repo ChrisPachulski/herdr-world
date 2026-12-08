@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS } from './figure.js';
-import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, SCALE } from './pilots.js';
+import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE } from './pilots.js';
 import { planBowl, walkPlan, rectOf } from '../bowl.js';
 import { within } from '../floorplan.js';
 
@@ -219,7 +219,7 @@ test("a cast is read from its manifest: at most two figures a ship, a file that 
   console.warn = warn;
   assert.deepEqual(cast.get('falcon').map((f) => f.url), ['https://h/world/people/cast/a.glb', 'https://h/world/people/cast/b.glb']);
   assert.equal(cast.get('kestrel').length, 1);
-  assert.equal(cast.has('mule'), false);
+  assert.deepEqual(cast.get('mule'), [], 'named, none loaded: kept, with nobody');
 });
 
 test("a ship with two of its own figures has both out, each its own height and pace, never on each other", () => {
@@ -328,4 +328,26 @@ test('a pilot takes the aim before what stands behind it, not from a hull or a p
   // hud.js leaves out of solid a name's box or the podium's that the owner stands inside, whose
   // reach is nought: with it the floor's pilots were never faced from before their ships (2026-12-07).
   assert.equal(takesAim(struck, 0), false);
+});
+
+test('the astronaut stands by the twelve original-design ships only; a guest ship has its own cast or nobody', () => {
+  assert.deepEqual([...ORIGINALS].sort(), ['anvil', 'halo', 'heron', 'kestrel', 'lancer', 'manta', 'mule', 'spindle', 'tug', 'trident', 'twinhull', 'wasp'].sort());
+  const own = { name: 'own' };
+  const withCast = { ...figure, cast: new Map([['falcon', [own]], ['tardis', []], ['mule', []]]) };
+  assert.deepEqual(crewOf('kestrel', figure), [figure], 'an original ship: the astronaut');
+  assert.deepEqual(crewOf('enterprise', figure), [], 'a guest ship with no cast entry: nobody');
+  assert.deepEqual(crewOf('falcon', withCast), [own], 'a guest ship with a cast entry: its own');
+  assert.deepEqual(crewOf('tardis', withCast), [], 'a guest ship whose cast file failed: nobody, not the astronaut');
+  assert.deepEqual(crewOf('mule', withCast), [], 'an original ship whose cast file failed: nobody either');
+});
+
+test('in the hall a guest ship with no cast has no pilot out', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const plan2 = planBowl([{ id: 'm', slot: 'near-left', ships: ['enterprise'] }], () => FOOT);
+  const guest = [{ machine: 'm', id: 'enterprise', berth: plan2.berths[0], still: true }];
+  const pilots = createPilots(scene, figure, () => ({ spaces: [{ berth: 'm:enterprise', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: guest, flight: () => ({ state: 'docked' }), walk: walkPlan(plan2), plan: plan2, droids: [] }), camera);
+  for (let i = 0; i < 60; i += 1) pilots.tick(1 / 60, i / 60);
+  assert.equal(pilots.report().pilots.length, 0);
 });
