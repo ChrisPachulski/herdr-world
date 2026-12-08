@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { sessions, pair, reship, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -514,6 +514,93 @@ test('a claim and another bridge\'s pairings keep the berth they were made with'
   const told = {};
   adopt(told, { w7: { ship: 'halo', slot: 6, label: 'd', system: 'd' } }, ['w7'], ['halo']);
   assert.equal(told.w7.slot, 6);
+});
+
+test('a space the owner moves to another ship takes its sharers along, keeps its berth and its sky', () => {
+  const kept = {
+    w1: { ship: 'halo', slot: 1, label: 'a', system: 'a' },
+    w2: { ship: 'halo', slot: 1, label: 'b', system: 'b #2' },
+    w3: { ship: 'tardis', slot: 0, label: 'c', system: 'c' },
+  };
+  const out = reship(kept, ['w1', 'w2', 'w3'], 'w2', 'falcon', { slots: 8 });
+  assert.deepEqual(out, { was: 'halo', moved: ['w1', 'w2'] });
+  assert.deepEqual(kept.w1, { ship: 'falcon', slot: 1, label: 'a', system: 'a', chosen: true });
+  assert.deepEqual(kept.w2, { ship: 'falcon', slot: 1, label: 'b', system: 'b #2', chosen: true });
+  assert.deepEqual(kept.w3, { ship: 'tardis', slot: 0, label: 'c', system: 'c' }, 'a space on another ship stays where it is');
+});
+
+test('a ship the owner picks takes another berth when it cannot stand in the old one, and a gone space naming it is forgotten', () => {
+  // Berth 6 is behind berth 2, and the Hail Mary cannot be towed over the Halo: it takes the lowest berth that fits.
+  const kept = {
+    w1: { ship: 'halo', slot: 2, label: 'a', system: 'a' },
+    w2: { ship: 'tie', slot: 6, label: 'b', system: 'b' },
+    old: { ship: 'hailmary', slot: 5, label: 'c', system: 'c', gone: true },
+  };
+  assert.deepEqual(reship(kept, ['w1', 'w2'], 'w2', 'hailmary', { slots: 8, sizes: SIZES }), { was: 'tie', moved: ['w2'] });
+  assert.equal(kept.w2.slot, 0);
+  assert.equal(kept.old, undefined);
+  assert.equal(kept.w1.ship, 'halo');
+});
+
+test('a space on an original the owner chose stays on it, while one nobody chose still moves to a free known ship', () => {
+  const kept = { w1: { ship: 'spindle', slot: 0, label: 'a', system: 'a', chosen: true }, w2: { ship: 'halo', slot: 1, label: 'b', system: 'b' } };
+  const ships = pair(['spindle', 'halo', 'falcon', 'tardis'], [space('w1', 'a'), space('w2', 'b')], kept, new Set(['falcon', 'tardis']), { slots: 8 });
+  assert.deepEqual(ships, ['spindle', 'falcon']);
+  assert.deepEqual(kept.w1, { ship: 'spindle', slot: 0, label: 'a', system: 'a', chosen: true });
+  // A new space sharing the chosen ship in a full bay stays on it with the space the owner moved.
+  const full = { w1: { ship: 'spindle', slot: 0, label: 'a', system: 'a', chosen: true }, w2: { ship: 'spindle', slot: 0, label: 'b', system: 'b' } };
+  assert.deepEqual(pair(['spindle', 'falcon'], [space('w1', 'a'), space('w2', 'b')], full, new Set(['falcon']), { slots: 1 }), ['spindle', 'spindle']);
+});
+
+test('a space that loses the ship the owner chose loses the choice with it, and one made again gets the chosen ship back', () => {
+  const left = { w1: { ship: 'spindle', slot: 0, label: 'a', system: 'a', chosen: true } };
+  assert.deepEqual(pair(['halo'], [space('w1', 'a')], left, new Set()), ['halo']);
+  assert.equal(left.w1.chosen, undefined, 'the ship left the fleet');
+  const yielded = { w1: { ship: 'spindle', slot: 0, label: 'a', system: 'a', chosen: true } };
+  assert.deepEqual(pair(['spindle', 'halo'], [space('w1', 'a')], yielded, new Set(), { taken: new Set(['spindle']) }), ['halo']);
+  assert.equal(yielded.w1.chosen, undefined, 'it gave the ship up to another machine\'s space');
+  // Made again under the old name: the chosen original over a free known ship, and still chosen.
+  const again = { old: { ship: 'spindle', slot: 3, label: 'notes', system: 'notes', gone: true, chosen: true } };
+  assert.deepEqual(pair(['spindle', 'falcon'], [space('new', 'notes')], again, new Set(['falcon']), { slots: 8 }), ['spindle']);
+  assert.deepEqual(again.new, { ship: 'spindle', slot: 3, label: 'notes', system: 'notes', chosen: true });
+  assert.equal(again.old, undefined);
+});
+
+test('a claim that moves a space is taken with its sharers and marks them chosen; one without the mark is taken as before', () => {
+  const now = 1000000;
+  const kept = {
+    w1: { ship: 'halo', slot: 2, label: 'a', system: 'a' },
+    w2: { ship: 'halo', slot: 2, label: 'b', system: 'b' },
+    w3: { ship: 'ranger', slot: 0, label: 'c', system: 'c' },
+  };
+  const out = applyClaims(kept, [
+    { workspace: 'w1', ship: 'tardis', slot: 2, at: now, chosen: true },
+    { workspace: 'w3', ship: 'tardis', slot: 0, at: now, chosen: true },
+  ], ['w1', 'w2', 'w3'], ['tardis', 'halo', 'ranger'], now, { slots: 8 });
+  assert.deepEqual(out.map((item) => item.done), ['taken', 'refused']);
+  assert.deepEqual([kept.w1, kept.w2], [
+    { ship: 'tardis', slot: 2, label: 'a', system: 'a', chosen: true },
+    { ship: 'tardis', slot: 2, label: 'b', system: 'b', chosen: true },
+  ]);
+  assert.equal(kept.w3.ship, 'ranger');
+  // Sent twice: the second finds the spaces moved already and is taken.
+  assert.deepEqual(applyClaims(kept, [{ workspace: 'w2', ship: 'tardis', at: now, chosen: true }], ['w1', 'w2', 'w3'], ['tardis', 'halo', 'ranger'], now).map((item) => item.done), ['taken']);
+  // A claim from a bridge that knows no moves moves its space alone and chooses nothing.
+  const plain = { w1: { ship: 'halo', slot: 2, label: 'a', system: 'a' }, w2: { ship: 'halo', slot: 2, label: 'b', system: 'b' } };
+  assert.deepEqual(applyClaims(plain, [{ workspace: 'w1', ship: 'tardis', slot: 2, at: now }], ['w1', 'w2'], ['tardis', 'halo'], now).map((item) => item.done), ['taken']);
+  assert.deepEqual(plain, { w1: { ship: 'tardis', slot: null, label: 'a', system: 'a' }, w2: { ship: 'halo', slot: 2, label: 'b', system: 'b' } });
+});
+
+test('the owner\'s choice is taken from another bridge\'s pairings, and dropped with a ship that bridge gave elsewhere', () => {
+  const kept = { w1: { ship: 'halo', label: 'a', system: 'a' }, w2: { ship: 'tardis', label: 'b', system: 'b', chosen: true } };
+  adopt(kept, { w1: { ship: 'tardis', slot: 4, label: 'a', system: 'a', chosen: true } }, ['w1', 'w2'], ['tardis', 'halo']);
+  assert.deepEqual(kept.w1, { ship: 'tardis', slot: 4, label: 'a', system: 'a', chosen: true });
+  assert.equal(kept.w2.ship, null);
+  assert.equal(kept.w2.chosen, undefined);
+  // Moved here and claimed: it stands at the new ship, chosen, until the other bridge says the same.
+  const held = { w5: { ship: 'tardis', slot: 0, label: 'n', system: 'n', chosen: true } };
+  adopt(held, { w5: { ship: 'halo', slot: 0, label: 'n', system: 'n' } }, ['w5'], ['tardis', 'halo'], { w5: 'tardis' });
+  assert.deepEqual(held.w5, { ship: 'tardis', slot: 0, label: 'n', system: 'n', chosen: true });
 });
 
 test('a launcher list with none given offers plain claude and codex', () => {

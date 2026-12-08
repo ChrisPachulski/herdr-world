@@ -14,6 +14,9 @@
 // Every machine's spaces are berthed by the bridge on that machine, where one runs (`bridge`
 // in fleet.json). The other bridges read its pairings over ssh, the link Herdr itself uses,
 // and a ship picked for a new space on another machine's page is sent to it as a claim.
+// When the owner moves a space to another ship from the stores, the spaces sharing its ship
+// move with it, the old ship goes back to the stores, and the ship the owner chose stays with
+// them; for a space on another machine that pick is sent the same way, as a claim.
 // Where no such bridge answers, a bridge berths that machine's spaces by its own rule, and a
 // machine with no bridge of its own has its claims sent to the bridge that berths it instead.
 //
@@ -176,7 +179,7 @@ for (const [id, at] of Object.entries(readJsonOr(seenFile, {}))) {
   const machine = fleet.find((item) => item.id === id);
   if (machine && Number.isFinite(at)) machine.lastSeen = at;
 }
-const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone } }
+const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone, chosen } }
 // The fleet's ships, one pool for every machine. A fleet file written before the pool held a
 // list of ships under each machine; those lists together are the pool.
 const POOL = [...new Set(Array.isArray(config.ships) ? config.ships : config.machines.flatMap((machine) => machine.ships ?? []))];
@@ -306,9 +309,11 @@ function loadBerths() {
 // space holds a ship at a time: `taken` is every ship that a space on another machine
 // holds, and those are never handed out here. `kept` is what was paired before,
 // workspace id to its ship, its berth and its name, and is brought up to date. A space
-// on a known ship keeps it. Spaces sharing an original move together to a free known ship
-// when one is usable. A space made again under the same name takes its former ship if it
-// is free and either it is known or no known ship is usable. Otherwise free ships are
+// on a known ship keeps it, and so does a space on a ship the owner chose for it (`chosen`,
+// see reship), whatever ship that is. Spaces sharing any other original move together to a
+// free known ship when one is usable. A space that loses its ship loses the owner's choice
+// with it. A space made again under the same name takes its former ship if it is free and
+// either it is known, the owner chose it, or no known ship is usable. Otherwise free ships are
 // handed out in fleet order, ships in `known` first. Spaces with a session choose first. A
 // machine's bay has `slots` berths. When its spaces outnumber them, or the pool has run
 // dry, the extra spaces share the ships here that hold the fewest.
@@ -333,6 +338,7 @@ export function pair(ships, workspaces, kept, known = new Set(), { taken = new S
     if (here.has(id) && entry) {
       entry.ship = null;
       entry.slot = null;
+      delete entry.chosen;
     } else {
       delete kept[id];
     }
@@ -351,7 +357,8 @@ export function pair(ships, workspaces, kept, known = new Set(), { taken = new S
     const workspace = workspaces[i];
     const name = nameOf(workspace);
     const current = kept[workspace.id]?.ship;
-    if (current && !known.has(current)) {
+    // Spaces on a ship the owner chose stay on it, and so does a space sharing that ship with them.
+    if (current && !known.has(current) && !present().some(([, entry]) => entry.ship === current && entry.chosen)) {
       const mine = holding();
       const next = ships.find((ship) => known.has(ship) && usable(ship, mine));
       if (next) {
@@ -368,7 +375,7 @@ export function pair(ships, workspaces, kept, known = new Set(), { taken = new S
       if (mine.size < slots) {
         const open = ships.filter((item) => usable(item, mine));
         const former = gone && open.includes(gone[1].ship) ? gone[1].ship : null;
-        ship = known.has(former) ? former : (open.find((item) => known.has(item)) ?? former ?? open[0] ?? null);
+        ship = former && (known.has(former) || gone[1].chosen) ? former : (open.find((item) => known.has(item)) ?? former ?? open[0] ?? null);
       }
       if (!ship && mine.size) {
         // No berth or no ship to spare: share the ship here that holds the fewest.
@@ -379,10 +386,11 @@ export function pair(ships, workspaces, kept, known = new Set(), { taken = new S
       if (ship) {
         const system = kept[workspace.id]?.system ?? gone?.[1].system;
         const slot = gone?.[1].ship === ship ? gone[1].slot : null;
+        const chosen = Boolean(gone?.[1].chosen) && gone[1].ship === ship;
         // A ship whose space has gone is free again: forget the space that left it.
         for (const [id, entry] of Object.entries(kept)) if (entry.ship === ship && !here.has(id)) delete kept[id];
         if (gone && Object.hasOwn(kept, gone[0])) delete kept[gone[0]];
-        kept[workspace.id] = { ship, slot, label: name, system: system ?? seedFor(name) };
+        kept[workspace.id] = { ship, slot, label: name, system: system ?? seedFor(name), ...(chosen && { chosen: true }) };
       }
     }
     if (Object.hasOwn(kept, workspace.id)) {
@@ -432,6 +440,31 @@ export function berthFor(ship, held, slots, sizes, want = null) {
   for (let at = 0; at < end; at += 1) if (!held.has(at)) free.push(at);
   if (Number.isInteger(want) && free.includes(want) && fits(want)) return want;
   return free.find(fits) ?? free[0] ?? Math.max(-1, ...held.keys()) + 1;
+}
+
+// Move a space to another ship from the stores, as the owner picked on the page, and with it
+// every space here (`ids`) that shares its ship, since spaces share a ship only when a bay or
+// the pool has run out; the old ship goes back to the stores. The new ship takes the berth the
+// old one stood in when it fits there beside the ship in front or behind, and otherwise the
+// lowest that fits (see berthFor). Each space moved is marked `chosen`, so pair() leaves it on
+// that ship, and keeps its name and its sky. A space that has gone and still names the new
+// ship is forgotten, as when a new space is set up with it. Gives back the old ship and the
+// spaces moved.
+export function reship(kept, ids, workspace, ship, { slots = Infinity, sizes = {} } = {}) {
+  const here = new Set(ids);
+  const was = (Object.hasOwn(kept, workspace) && kept[workspace]?.ship) || null;
+  const moved = was ? ids.filter((id) => Object.hasOwn(kept, id) && kept[id]?.ship === was) : [];
+  if (!moved.includes(workspace)) moved.push(workspace);
+  const bay = new Map();
+  for (const id of ids) {
+    const entry = Object.hasOwn(kept, id) ? kept[id] : null;
+    if (entry?.ship && entry.ship !== was && Number.isInteger(entry.slot) && !bay.has(entry.slot)) bay.set(entry.slot, entry.ship);
+  }
+  const want = was && Number.isInteger(kept[workspace].slot) ? kept[workspace].slot : null;
+  const slot = berthFor(ship, bay, slots, sizes, want);
+  for (const [id, entry] of Object.entries(kept)) if (!here.has(id) && entry?.ship === ship) delete kept[id];
+  for (const id of moved) kept[id] = { ...(Object.hasOwn(kept, id) ? kept[id] : {}), ship, slot, chosen: true };
+  return { was, moved };
 }
 
 // What `except`'s spaces must leave alone. `taken` is every ship a space holds on any other
@@ -505,11 +538,12 @@ const isFresh = (theirs) => Boolean(theirs) && Date.now() - theirs.at < TOLD_FRE
 const bayOf = (machine) => (Number.isInteger(machine.berths) && machine.berths > 0 ? machine.berths : machine.slot === 'hub' ? 4 : 8);
 
 // Take another machine's own bridge's pairings (`told`, workspace id to { ship, slot, label,
-// system }) for the workspaces it has berthed, so every bridge shows a space at the same
-// ship on the same berth. `held` is workspace id to a ship this bridge has just claimed for it, which stands
+// system, chosen }) for the workspaces it has berthed, so every bridge shows a space at the same
+// ship on the same berth, and leaves a ship the owner chose there alone as that bridge does.
+// `held` is workspace id to a ship this bridge has just claimed for it, which stands
 // until the other bridge has taken the claim. A space here that the other bridge has not
 // berthed yet keeps its ship unless the other gave that ship to one it has berthed; then
-// it is left without one, for pair() to berth again.
+// it is left without one, and without the owner's choice, for pair() to berth again.
 export function adopt(kept, told, ids, ships, held = {}) {
   const here = new Set(ids);
   const taken = new Set();
@@ -520,12 +554,15 @@ export function adopt(kept, told, ids, ships, held = {}) {
       taken.add(held[id]);
       continue;
     }
-    kept[id] = { ship: theirs.ship, slot: Number.isInteger(theirs.slot) ? theirs.slot : null, label: theirs.label ?? kept[id]?.label ?? '', system: theirs.system ?? kept[id]?.system };
+    kept[id] = { ship: theirs.ship, slot: Number.isInteger(theirs.slot) ? theirs.slot : null, label: theirs.label ?? kept[id]?.label ?? '', system: theirs.system ?? kept[id]?.system, ...(theirs.chosen === true && { chosen: true }) };
     taken.add(theirs.ship);
   }
   for (const [id, entry] of Object.entries(kept)) {
     if (!here.has(id) || (told[id] && ships.includes(told[id].ship)) || held[id]) continue;
-    if (entry?.ship && taken.has(entry.ship)) entry.ship = null;
+    if (entry?.ship && taken.has(entry.ship)) {
+      entry.ship = null;
+      delete entry.chosen;
+    }
   }
 }
 
@@ -537,18 +574,31 @@ export function claimsFor(claims, id, local) {
   return claims.filter((claim) => (claim.machine ?? (local ? id : null)) === id);
 }
 
-// Give the ships other bridges have claimed for new spaces on a machine. A claim is
-// { workspace, ship, slot, at, machine? }, `slot` the berth the other bridge chose. One is taken
-// when its space is here, the ship is in the fleet and no other space here holds it; it
-// keeps the berth it was claimed with if no other ship here stands there, and is given one
-// by pair() if not. One is dropped when it is taken, refused, or has waited longer than
-// CLAIM_LIFE for its space. Gives back what was done with each.
-export function applyClaims(kept, claims, ids, ships, now = Date.now()) {
+// Give the ships other bridges have claimed for new spaces on a machine, and for spaces the
+// owner moved to another ship. A claim is { workspace, ship, slot, at, machine?, chosen? },
+// `slot` the berth the other bridge chose. One is taken when its space is here, the ship is in
+// the fleet and no other space here holds it; it keeps the berth it was claimed with if no
+// other ship here stands there, and is given one by pair() if not. A claim with `chosen` is the
+// owner's move of a space that is berthed already: it is taken as reship() does it, with the
+// spaces sharing that space's ship and the berth worked out here in the bay of `slots`
+// berths, and every space moved is marked chosen. One is dropped when it is taken, refused,
+// or has waited longer than CLAIM_LIFE for its space. Gives back what was done with each.
+export function applyClaims(kept, claims, ids, ships, now = Date.now(), { slots = Infinity, sizes = {} } = {}) {
   const here = new Set(ids);
   return claims.map((claim) => {
     if (!here.has(claim.workspace)) return { claim, done: now - claim.at > CLAIM_LIFE ? 'expired' : 'waiting' };
+    const mine = Object.hasOwn(kept, claim.workspace) ? kept[claim.workspace] : null;
+    if (claim.chosen === true && mine?.ship === claim.ship && ships.includes(claim.ship)) {
+      // Moved already, as when the claim was sent twice: the spaces on that ship are the owner's choice.
+      for (const id of ids) if (Object.hasOwn(kept, id) && kept[id]?.ship === claim.ship) kept[id].chosen = true;
+      return { claim, done: 'taken' };
+    }
     const holder = Object.entries(kept).find(([id, entry]) => entry?.ship === claim.ship && id !== claim.workspace && here.has(id));
     if (!ships.includes(claim.ship) || holder) return { claim, done: 'refused' };
+    if (claim.chosen === true) {
+      reship(kept, ids, claim.workspace, claim.ship, { slots, sizes });
+      return { claim, done: 'taken' };
+    }
     const berth = Number.isInteger(claim.slot) && !Object.entries(kept).some(([id, entry]) => id !== claim.workspace && here.has(id) && entry?.ship && entry.slot === claim.slot) ? claim.slot : null;
     kept[claim.workspace] = { ...(kept[claim.workspace] ?? {}), ship: claim.ship, slot: berth };
     return { claim, done: 'taken' };
@@ -563,7 +613,9 @@ function readClaims() {
       try {
         const claim = JSON.parse(readFileSync(path.join(claimDir, name), 'utf8'));
         const named = claim.machine === undefined || (typeof claim.machine === 'string' && ID.test(claim.machine));
-        return named && ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
+        // A claim from a bridge that knows no moves of a space has no `chosen`; any other value than true is no claim.
+        const chosen = claim.chosen === undefined || claim.chosen === true;
+        return named && chosen && ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
       } catch {
         return [];
       }
@@ -809,13 +861,16 @@ async function readTold(machine) {
 
 // Ask the bridge that berths another machine to berth a new space there with the ship the owner
 // picked, on the berth this bridge chose for it: the machine's own bridge, or for a machine
-// with none, the deputy whose pairings this bridge shows for it.
-async function sendClaim(machine, workspace, ship, slot) {
+// with none, the deputy whose pairings this bridge shows for it. `moved`, when the owner moved
+// a space that is berthed already, is every space that moved with it: the claim says so
+// (`chosen`), so the other bridge moves the spaces sharing its ship too and keeps the owner's
+// choice, and each of them stands here at the new ship until that bridge says the same.
+async function sendClaim(machine, workspace, ship, slot, moved = null) {
   const keeper = ownBridge(machine) ? machine : deputyFor(machine);
   if (!keeper || !ID.test(machine.id) || !ID.test(workspace) || !ID.test(ship)) return;
   const through = keeper === machine ? null : machine.id;
-  claimed.set(`${machine.id}/${workspace}`, { ship, at: Date.now() });
-  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now(), ...(through && { machine: through }) });
+  for (const id of moved ?? [workspace]) if (ID.test(id)) claimed.set(`${machine.id}/${id}`, { ship, at: Date.now() });
+  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now(), ...(moved && { chosen: true }), ...(through && { machine: through }) });
   const file = through ? `${through}--${workspace}` : workspace;
   const whose = through ? `${keeper.id}'s bridge, which berths it` : `${machine.id}'s own bridge`;
   try {
@@ -834,7 +889,7 @@ function berth(machine) {
   const ids = machine.workspaces.map((workspace) => workspace.id);
   const local = machine.source.kind === 'local';
   if (local || (machine.bridge !== true && !deputyFor(machine))) {
-    for (const { claim, done } of applyClaims(kept, claimsFor(readClaims(), machine.id, local), ids, POOL)) {
+    for (const { claim, done } of applyClaims(kept, claimsFor(readClaims(), machine.id, local), ids, POOL, Date.now(), { slots: bayOf(machine), sizes: SIZES })) {
       if (done === 'waiting') continue;
       if (done !== 'expired') console.log(`${done === 'taken' ? 'took' : 'refused'} a claim of ${claim.ship} for ${machine.id}/${claim.workspace}`);
       try {
@@ -1273,6 +1328,47 @@ async function startSpace(res, body) {
   send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked' });
 }
 
+// Move a space to another ship from the stores, as the owner picked on the page: the spaces
+// sharing its ship move with it, and the old ship goes back to the stores (see reship). The
+// ship must be one no space holds and none is being set up with. For a machine whose spaces
+// another bridge berths, the pick is sent to that bridge as a claim, and the spaces moved stand
+// here at the new ship until it says the same.
+async function moveSpace(res, body) {
+  const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
+  if (!machine) {
+    send(res, 404, { error: 'That machine is not answering.' });
+    return;
+  }
+  const kept = (berths[machine.id] ??= Object.create(null));
+  const space = typeof body.workspace === 'string' ? machine.workspaces.find((workspace) => workspace.id === body.workspace) : null;
+  if (!space || !Object.hasOwn(kept, space.id) || kept[space.id]?.gone) {
+    send(res, 404, { error: 'That space is no longer there.' });
+    return;
+  }
+  if (typeof body.ship !== 'string' || !POOL.includes(body.ship)) {
+    send(res, 404, { error: 'That ship is not in the fleet.' });
+    return;
+  }
+  if (kept[space.id].ship === body.ship) {
+    send(res, 409, { error: 'That space is on that ship already.' });
+    return;
+  }
+  if (heldElsewhere(null).taken.has(body.ship)) {
+    send(res, 409, { error: 'Another space has that ship now. Pick another.' });
+    return;
+  }
+  const ids = machine.workspaces.map((workspace) => workspace.id);
+  const { was, moved } = reship(kept, ids, space.id, body.ship, { slots: bayOf(machine), sizes: SIZES });
+  save();
+  // The claim marks the spaces moved as held before it is sent, so the picture sent now shows them at the new ship.
+  const sending = ownBridge(machine) || deputyFor(machine) ? sendClaim(machine, space.id, body.ship, kept[space.id].slot, moved) : null;
+  berth(machine);
+  publish();
+  console.log(`moved ${machine.id}/${space.id}${moved.length > 1 ? ` and the ${moved.length - 1} sharing its ship` : ''} from ${was ?? 'no ship'} to ${body.ship}`);
+  await sending;
+  send(res, 200, { ok: true, ship: body.ship, was });
+}
+
 // Rename a space (its Herdr workspace) or a session (the Herdr tab it is in, or its pane when
 // other sessions share the tab). A space keeps its ship and its sky through a rename, since
 // both are kept by the workspace's id. A tab or pane keeps its name for as long as it is
@@ -1513,6 +1609,10 @@ async function api(req, res, url) {
     const { status, payload } = saveGraphics(graphicsFile, body);
     if (status === 200) console.log(`graphics kept: ${payload.level}`);
     send(res, status, payload);
+    return;
+  }
+  if (url.pathname === '/api/ship') {
+    await moveSpace(res, body);
     return;
   }
   if (url.pathname === '/api/open' && typeof body.ship === 'string') {
