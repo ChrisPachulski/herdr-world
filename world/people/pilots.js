@@ -1,6 +1,9 @@
 // The pilots: one figure for each ship that holds a space with a session, out on the deck by its
-// berth while the ship is home. A pilot is scenery, as the droids are: it wears no state colour
-// and nothing is chosen through it. It idles, strolls a few metres before its ship's nose, stops
+// berth while the ship is home. A pilot wears no state colour. It notices the owner: one who comes
+// within NOTICE metres it turns to, greets once with a wave and keeps facing while they stay, and
+// it goes back to what it was doing when they leave. It can be faced as a ship is (aimed), and F
+// on it opens its ship's session (hud.js); while that window is open it stays turned to the owner
+// and idles (attend). It idles, strolls a few metres before its ship's nose, stops
 // to look the ship over, and keeps off the ship, the floor its waiting session's projection
 // stands on, the ramps, the droids and the owner. What it does follows its ship's most urgent
 // session, by gesture alone: working, it is busy at the ship; needing the owner, it stands turned
@@ -27,6 +30,10 @@ const SHY = 1.8;                                    // metres: a droid this near
 const STAY = { idle: [3, 8], look: [6, 10] };       // seconds spent idling, and looking the ship over
 const WORK_PLACE = 1.7;                             // metres before the nose a working pilot stands at the ship
 const SQUARE = 0.25;                                // radians: a pilot turns to its way on the spot until it faces it this nearly, so it never turns on a planted foot
+const NOTICE = 4;                                   // metres: the owner this near, on the pilot's floor, is noticed and greeted
+const FORGET = 5;                                   // metres: the owner this far again is let go, so the edge does not flicker
+const REACH = 30;                                   // metres: the furthest a pilot is faced from
+const GIRTH = 0.4;                                  // metres: the radius of the upright cylinder a pilot is faced by, at the hall's scale
 const APART = 1.4;                                  // metres: a spot this near where another pilot of the same ship stands or goes is taken
 const CLIP = { idle: 'idle', look: 'look', work: 'work', ask: 'beckon' };   // the clip for what a standing pilot is doing
 
@@ -131,6 +138,45 @@ export function spotsOf(walk, plan, berth) {
   return out;
 }
 
+// The pilot the line from origin along dir (a unit vector) strikes first, each an upright cylinder
+// { x, z, y, h } of GIRTH round its feet: { body, reach } or null. Within most metres.
+export function aimAt(origin, dir, bodies, most = REACH) {
+  let best = null;
+  for (const body of bodies) {
+    const ox = origin.x - body.x;
+    const oz = origin.z - body.z;
+    const a = dir.x * dir.x + dir.z * dir.z;
+    let lo = -Infinity;
+    let hi = Infinity;
+    if (a > 1e-9) {
+      const b = 2 * (ox * dir.x + oz * dir.z);
+      const c = ox * ox + oz * oz - GIRTH * GIRTH;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      lo = (-b - Math.sqrt(disc)) / (2 * a);
+      hi = (-b + Math.sqrt(disc)) / (2 * a);
+    } else if (ox * ox + oz * oz > GIRTH * GIRTH) continue;
+    if (Math.abs(dir.y) > 1e-9) {
+      const t0 = (body.y - origin.y) / dir.y;
+      const t1 = (body.y + body.h - origin.y) / dir.y;
+      lo = Math.max(lo, Math.min(t0, t1));
+      hi = Math.min(hi, Math.max(t0, t1));
+    } else if (origin.y < body.y || origin.y > body.y + body.h) continue;
+    const reach = Math.max(lo, 0);
+    if (reach <= hi && reach <= most && (!best || reach < best.reach)) best = { body, reach };
+  }
+  return best;
+}
+
+// The session a ship's pilot opens: its first pilot (index 0) the ship's lead (the session that has
+// needed the owner longest, else the first: hud.js shipLead), its second the session after the
+// lead in the ship's order if there is another, else the lead.
+export function pilotOpens(index, sessions, lead) {
+  if (!index || sessions.length < 2) return lead;
+  const at = sessions.findIndex((entry) => entry === lead || (entry?.key !== undefined && entry.key === lead?.key));
+  return sessions[(at + 1) % sessions.length] ?? lead;
+}
+
 function turnTo(now, want, most) {
   const gap = Math.atan2(Math.sin(want - now), Math.cos(want - now));
   return now + Math.max(-most, Math.min(most, gap));
@@ -145,6 +191,7 @@ export function createPilots(scene, figure, sources, camera) {
   const pace = paceOf(figure);
   const pilots = new Map();
   const spare = new Map();                          // copies of each figure put by, for the next ship that wants one
+  let attended = null;                              // the key of the pilot whose session's window is open
   const crew = (key) => figure.cast?.get(key.slice(key.indexOf(':') + 1)) ?? [figure];
   const shadeMaterial = basic('#000000', { opacity: 0.34, depthWrite: false });
   let roll = 20261207;
@@ -168,7 +215,7 @@ export function createPilots(scene, figure, sources, camera) {
     scene.add(copy.root);
     copy.play('idle', 0);
     const low = (own.gait.low ?? 0) * SCALE;        // the feet's lowest, over the floor, when planted
-    return { key, ship, figure: own, pace: paceOf(own), low, copy, x: 0, z: 0, y: 0, heading: 0, speed: 0, state: 'idle', until: 0, goal: null, purpose: null, spots: [], spotKey: '', held: 0, mood: 'free', plants: [null, null], gaps: { droid: Infinity } };
+    return { engaged: null, before: null, greeted: false, waveUntil: 0, key, ship, figure: own, pace: paceOf(own), low, copy, x: 0, z: 0, y: 0, heading: 0, speed: 0, state: 'idle', until: 0, goal: null, purpose: null, spots: [], spotKey: '', held: 0, mood: 'free', plants: [null, null], gaps: { droid: Infinity } };
   }
 
   function drop(pilot) {
@@ -249,7 +296,38 @@ export function createPilots(scene, figure, sources, camera) {
     return false;
   }
 
+  // Engaged: greeting the owner who came near, or attending while its session's window is open.
+  // What it was doing is kept and taken up again when it is let go.
+  function engage(pilot, why, seconds) {
+    if (!pilot.engaged) pilot.before = { state: pilot.state, goal: pilot.goal, purpose: pilot.purpose, until: pilot.until };
+    if (why === 'greet' && pilot.engaged !== 'greet') pilot.waveUntil = pilot.greeted ? 0 : seconds + (pilot.figure.clips.get('beckon')?.duration ?? 2);
+    if (why === 'greet') pilot.greeted = true;
+    pilot.engaged = why;
+    pilot.state = why;
+    pilot.speed = 0;
+  }
+
+  function release(pilot, seconds) {
+    Object.assign(pilot, pilot.before, { engaged: null, held: 0 });
+    pilot.until = Math.max(pilot.until, seconds + 1);
+    pilot.before = null;
+  }
+
   function step(pilot, berth, dt, seconds, source, owner) {
+    // The owner near, on the pilot's floor: noticed (a pilot whose ship needs them already faces
+    // and beckons them, from further off). Its session open: attended.
+    const onFloor = Math.abs(owner.y - EYE - pilot.y) < 2;
+    const near = onFloor ? Math.hypot(owner.x - pilot.x, owner.z - pilot.z) : Infinity;
+    if (pilot.key === attended) engage(pilot, 'attend', seconds);
+    else if (pilot.engaged === 'attend') release(pilot, seconds);
+    if (!pilot.engaged && pilot.mood !== 'ask' && near < NOTICE) engage(pilot, 'greet', seconds);
+    else if (pilot.engaged === 'greet' && (near > FORGET || pilot.mood === 'ask')) release(pilot, seconds);
+    if (near > FORGET) pilot.greeted = false;     // greeted again only after the owner has gone and come back
+    if (pilot.engaged) {
+      pilot.speed = 0;
+      pilot.heading = turnTo(pilot.heading, Math.atan2(owner.x - pilot.x, owner.z - pilot.z), TURN * dt);
+      return;
+    }
     const droids = pilot.y < 1 ? source.droids : [];
     const nearest = droids.reduce((best, droid) => Math.min(best, Math.hypot(droid.x - pilot.x, droid.z - pilot.z)), Infinity);
     pilot.gaps.droid = Math.min(pilot.gaps.droid, nearest);
@@ -296,10 +374,11 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // The clip for what the pilot is doing; the walk's rate follows the speed, so stride and speed agree.
-  function animate(pilot, dt) {
+  function animate(pilot, dt, seconds) {
     const copy = pilot.copy;
     const walking = pilot.speed > 0.02;
-    copy.play(walking ? 'walk' : CLIP[pilot.state] ?? 'idle', walking ? 0.25 : 0.4);
+    const clip = pilot.state === 'greet' ? (pilot.waveUntil > seconds ? 'beckon' : 'idle') : pilot.state === 'attend' ? 'idle' : CLIP[pilot.state] ?? 'idle';
+    copy.play(walking ? 'walk' : clip, walking ? 0.25 : 0.4);
     const walk = copy.actions.get('walk');
     if (walk) walk.timeScale = walking ? pilot.speed / pilot.pace : 1;
     copy.mixer.update(dt);
@@ -355,7 +434,7 @@ export function createPilots(scene, figure, sources, camera) {
           Object.assign(pilot, { x: near.x, z: near.z, state: 'idle', until: seconds + 2 });
         }
         step(pilot, berth, dt, seconds, source, owner);
-        animate(pilot, dt);
+        animate(pilot, dt, seconds);
       }
     },
     // The floor each pilot takes, for the walker (walker.js bodies), as the droids' do.
@@ -365,9 +444,21 @@ export function createPilots(scene, figure, sources, camera) {
       return {
         pace: Number(pace.toFixed(3)),
         slide: { steps: slides.steps, mean: slides.steps ? Number((slides.total / slides.steps).toFixed(4)) : null, most: Number(slides.most.toFixed(4)) },
-        pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
+        pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, engaged: pilot.engaged, heading: Number(pilot.heading.toFixed(3)), shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
       };
     },
     where: () => [...pilots.values()],
+    // The pilot the line from origin along dir strikes first: { key, ship, index, reach } or null.
+    aimed(origin, dir, most = REACH) {
+      const shown = [...pilots.values()].filter((pilot) => pilot.copy.root.visible);
+      const hit = aimAt(origin, dir, shown.map((pilot) => ({ pilot, x: pilot.x, z: pilot.z, y: pilot.y, h: pilot.figure.height * SCALE })), most);
+      if (!hit) return null;
+      const { pilot } = hit.body;
+      return { key: pilot.key, ship: pilot.ship, index: crew(pilot.ship).indexOf(pilot.figure), reach: hit.reach };
+    },
+    // The pilot whose session's window is open (null when it closes): it stays turned to the owner.
+    attend(key) {
+      attended = key;
+    },
   };
 }

@@ -75,7 +75,7 @@ const sorties = createSorties(scene, fleet, {
     renderer.shadowMap.needsUpdate = true;
   },
 });
-hud = createHud({ token, canvas, camera, walker, fleet, ships: () => sorties.list(), board: (key) => voyage.board(key), helm: (key) => voyage.helm(key), away: () => voyage.busy(), here: () => voyage.here(), stale: reloadSoon, podium, screen: () => voyage?.screen() ?? null });
+hud = createHud({ token, canvas, camera, walker, fleet, ships: () => sorties.list(), board: (key) => voyage.board(key), helm: (key) => voyage.helm(key), away: () => voyage.busy(), here: () => voyage.here(), stale: reloadSoon, podium, screen: () => voyage?.screen() ?? null, pilots: () => pilots });
 voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked), hangar: { busy: () => fleet.towing() && !hud.busy(), rush: () => fleet.rush() } });
 
 // A ship whose space has closed is not taken back to the stores while it is out flying or

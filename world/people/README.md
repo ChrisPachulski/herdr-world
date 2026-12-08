@@ -99,6 +99,15 @@ tall as its own file makes it (times the hall's measure, so a 2.2 m figure stand
 and walks at its own walk's pace. Two by one ship keep off the spots where the other stands or is
 going and hold for each other as for a droid.
 
+## Meeting a pilot
+
+A pilot notices the owner within 4 m on its floor (let go at 5 m): it stops, turns to them, plays
+`beckon` once as a greeting and then `idle`, turned to them, and takes up what it was doing when
+they go. It is faced by the dot as a ship is (`aimed`, an upright cylinder 0.4 m round its feet, as
+tall as its figure), and hud.js opens its ship's session on F, a click or N (`pilotOpens`: the
+first pilot the ship's lead session, a second the one after it); `attend` keeps it turned to the
+owner and idle while that window is open.
+
 ## Cost
 
 Each pilot is a copy of the read figure that shares its geometry, materials and clips and owns

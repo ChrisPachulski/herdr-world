@@ -118,7 +118,17 @@ typed in the world goes to that pane or is refused with the reason.
   the droids' working places and the owner. By gesture alone it follows the ship's sessions: one
   needing the owner and it turns to the owner and beckons; one working and it is busy at the
   ship; else it strolls. It wears no state colour. It goes when its ship takes off and is back
-  when the ship is home. Every pilot is a copy of one figure file, `world/people/pilot.glb`,
+  when the ship is home. It can be met (since 2026-12-07, the owner: "animated figures that can
+  be interacted with"): an owner who comes within about 4 m on its floor is noticed, and the
+  pilot stops, turns to them, waves once and keeps turned to them while they stay, then goes back
+  to what it was doing; a pilot whose ship needs the owner turns and beckons from further off, as
+  before. It is faced as a ship or its sign is, by the dot, and F or a click on it (N too) opens
+  its ship's session by N's rule on a ship (the one that has needed the owner longest, else the
+  first); of two pilots by one ship the second opens the session after that one if there is
+  another. Opening approves nothing. While the window is open the pilot stays turned to the owner
+  and idles; when it closes the pilot carries on. Systems lists the key on the deck screen.
+  Assumptions the owner may change: the 4 m (let go again at 5 m), one wave per approach, N on a
+  pilot doing what F does, and the second pilot's session. Every pilot is a copy of one figure file, `world/people/pilot.glb`,
   which a better figure replaces with no change to the code (`world/people/README.md` says what
   the file must be). The one there now is a test figure, generated and auto-rigged with a paid
   generator the owner approved (2026-12-07), that proves the way a generated figure becomes a

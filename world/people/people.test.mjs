@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS } from './figure.js';
-import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, SCALE } from './pilots.js';
+import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, SCALE } from './pilots.js';
 import { planBowl, walkPlan, rectOf } from '../bowl.js';
 import { within } from '../floorplan.js';
 
@@ -236,4 +236,59 @@ test("a ship with two of its own figures has both out, each its own height and p
   assert.ok(nearest > 0.9, 'they came within ' + nearest.toFixed(2) + ' m');
   const roots = pilots.where().map((p) => { let mesh = null; p.copy.root.traverse((c) => c.isSkinnedMesh && !mesh && (mesh = c)); return mesh.geometry; });
   assert.notEqual(roots[0], roots[1], 'each pilot is a copy of its own figure');
+});
+
+test('a pilot is faced when the line of sight strikes its upright body, the nearest first, and not past reach', () => {
+  const eye = { x: 0, y: 2.3, z: 0 };
+  const ahead = (x, y, z) => { const l = Math.hypot(x, y, z); return { x: x / l, y: y / l, z: z / l }; };
+  const near = { x: 0, z: 5, y: 0, h: 2.5 };
+  const far = { x: 0, z: 9, y: 0, h: 2.5 };
+  assert.equal(aimAt(eye, ahead(0, -0.2, 1), [far, near]).body, near);
+  assert.ok(Math.abs(aimAt(eye, ahead(0, -0.2, 1), [near]).reach - 4.6) < 0.1);
+  assert.equal(aimAt(eye, ahead(1, 0, 1), [near]), null, 'a line beside it');
+  assert.equal(aimAt(eye, ahead(0, 1, 2), [near]), null, 'a line over its head');
+  assert.equal(aimAt(eye, ahead(0, 0, -1), [near]), null, 'a pilot behind');
+  assert.equal(aimAt(eye, ahead(0, -0.05, 1), [{ ...near, z: 40 }], 30), null, 'too far');
+});
+
+test("a ship's first pilot opens its lead session and its second the one after, else the same", () => {
+  const [a, b, c] = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
+  assert.equal(pilotOpens(0, [a, b, c], b), b);
+  assert.equal(pilotOpens(1, [a, b, c], b), c);
+  assert.equal(pilotOpens(1, [a, b, c], { key: 'c' }), a, 'after the last comes the first');
+  assert.equal(pilotOpens(1, [a], a), a, 'one session: both open it');
+});
+
+test('a pilot notices the owner within 4 m: stops, turns to them, waves once, and carries on when they go or close its window', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [] }), camera);
+  let s = 0;
+  const run = (seconds) => { for (let i = 0; i < seconds * 60; i += 1) pilots.tick(1 / 60, (s += 1 / 60)); return pilots.report().pilots[0]; };
+  run(20);
+  const at = run(0.1);
+  camera.position.set(at.x + 3, 2.3 + at.y, at.z);
+  let p = run(0.2);
+  assert.equal(p.engaged, 'greet');
+  assert.equal(p.speed, 0);
+  assert.equal(p.clip, 'beckon', 'it waves');
+  p = run(3);
+  const facing = (q) => Math.abs(Math.atan2(Math.sin(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading), Math.cos(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading)));
+  assert.ok(facing(p) < 0.05, 'turned to the owner: ' + facing(p));
+  p = run(figure.clips.get('beckon').duration + 1);
+  assert.equal(p.clip, 'idle', 'the wave is once');
+  camera.position.set(at.x + 2, 2.3 + at.y, at.z + 2);
+  p = run(2);
+  assert.ok(facing(p) < 0.05 && p.engaged === 'greet', 'it keeps turned to the owner who moves');
+  pilots.attend(p.key);
+  camera.position.set(at.x + 40, 2.3, at.z);
+  p = run(2);
+  assert.equal(p.engaged, 'attend');
+  assert.equal(p.clip, 'idle');
+  assert.ok(facing(p) < 0.05, 'attending, it faces the owner however far');
+  pilots.attend(null);
+  p = run(30);
+  assert.equal(p.engaged, null);
+  assert.ok(pilots.report().pilots[0].state !== 'greet');
 });
