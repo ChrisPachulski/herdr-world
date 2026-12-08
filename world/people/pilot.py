@@ -13,7 +13,10 @@
 # idle and walk must be there, the rest may not be (the page plays idle for them, as README.md
 # allows). A clip named idle-N, look-N, habit-N or greet, or alone in a file of that name
 # (idle-2.glb, habit-1.glb, greet.glb), is taken under that name (MORE): another idle or look, a
-# habit, the figure's own greeting. Any other clip (a run, a wave, a salute.glb) is left out. Standing easy (ease) and
+# habit, the figure's own greeting. Any other clip (a run, a wave, a salute.glb) is left out. A
+# habit or greeting is played once and is closed (closing): the hips' drift taken out and its end
+# eased back onto its first pose, so it ends where it began; a more idle or look only if it fails
+# the loop test's seam. Standing easy (ease) and
 # the salute are made here for this figure by salute.py, from its own measures, so the hand lands at
 # its own brow: a salute.glb in SOURCE is not read, since a clip made for one build puts the hand a
 # hand's width off the head of another. A later figure from the same generator is a new SOURCE and this one command. The
@@ -41,6 +44,14 @@ FIGURE = 'character.glb'                            # the rigged figure in SOURC
 WORDS = [('walk', 'walk'), ('idle', 'idle'), ('look', 'look'), ('work', 'work')]
 NEEDED = ('idle', 'walk')
 MORE = re.compile(r'^(idle-\d+|look-\d+|habit-\d+|greet)$')   # more clips a figure may carry (README.md), taken under their own names
+# Played once (README.md): each is brought back onto its first pose (closed), whatever the library gave.
+ONCE = re.compile(r'^(habit-\d+|greet)$')
+# Looped as idle and look are: closed the same way only when its last pose is off its first by more
+# than the test allows (SEAM, degrees any bone turns and metres the hips move).
+LOOPED = re.compile(r'^(idle-\d+|look-\d+)$')
+SEAM = (0.5, 0.002)
+# Seconds over which the end of a clip being closed is eased back onto its first pose.
+CLOSE = 0.35
 
 
 # ---------------------------------------------------------------------------------------------
@@ -336,6 +347,59 @@ def seams(rig, actions):
     return out
 
 
+def upright(rig):
+    """The index of the hips' own axis that stands upright, so the other two lie along the floor."""
+    axes = rig.matrix_world.to_3x3() @ rig.data.bones['Hips'].matrix_local.to_3x3()
+    return max(range(3), key=lambda i: abs(axes.col[i].z))
+
+
+def closed(rig, action):
+    """A clip brought back onto its first pose: the hips' drift over the floor taken out evenly along
+    the whole clip, then every curve eased over its last CLOSE seconds onto its first frame's value
+    (a quaternion onto the same turn on its own side), so the clip ends on the pose it starts from."""
+    first, last = (int(round(f)) for f in action.frame_range)
+    span = max(1, last - first)
+    up = upright(rig)
+    for curve in curves(action):
+        if curve.data_path == 'pose.bones["Hips"].location' and curve.array_index != up:
+            drift = curve.evaluate(last) - curve.evaluate(first)
+            for key in curve.keyframe_points:
+                for point in (key.co, key.handle_left, key.handle_right):
+                    point[1] -= drift * (point[0] - first) / span
+            curve.update()
+    window = max(1, min(span, round(CLOSE * FPS)))
+    start = last - window
+    paths = {}
+    for curve in curves(action):
+        paths.setdefault(curve.data_path, {})[curve.array_index] = curve
+    for path, by in paths.items():
+        head = {i: c.evaluate(first) for i, c in by.items()}
+        values = {f: {i: c.evaluate(f) for i, c in by.items()} for f in range(start, last + 1)}
+        turning = path.endswith('rotation_quaternion')
+        for f, now in values.items():
+            w = (f - start) / window
+            w = w * w * (3 - 2 * w)
+            side = -1 if turning and sum(now[i] * head[i] for i in by) < 0 else 1
+            for i, curve in by.items():
+                curve.keyframe_points.insert(f, now[i] * (1 - w) + side * head[i] * w, options={'REPLACE', 'FAST'})
+        for curve in by.values():
+            curve.update()
+
+
+def closing(rig, actions):
+    """The one-shot clips (ONCE) closed, and the more loops (LOOPED) whose seam is past SEAM; says each."""
+    for name, action in actions.items():
+        if LOOPED.match(name):
+            turn, move, _ = seams(rig, {name: action})[name]
+            if min(turn, 360 - turn) < SEAM[0] and move < SEAM[1]:
+                continue
+        elif not ONCE.match(name):
+            continue
+        before = seams(rig, {name: action})[name]
+        closed(rig, action)
+        print('CLOSED', name, 'from', before[:2], 'to', seams(rig, {name: action})[name][:2])
+
+
 def build(source, size):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = FPS
@@ -343,6 +407,7 @@ def build(source, size):
     actions = clips(source)
     renamed(rig, actions.values())
     metres(rig, body, actions.values())
+    closing(rig, actions)
     rig.name, rig.data.name, body.name, body.data.name = 'pilot', 'pilot', 'pilot_body', 'pilot_body'
     maps = textured(body, size)
     actions.update(salute.build(rig, body, FPS))

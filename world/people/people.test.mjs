@@ -515,6 +515,9 @@ test('a greeting starts 0.2 to 1.4 s after it is asked for, and at least 0.5 s f
   }
 });
 
+// A figure with only some of its clips, by name (today's: CLIPS), so a test holds whatever the files carry.
+const only = (f, names = CLIPS) => ({ ...f, clips: new Map([...f.clips].filter(([name]) => names.includes(name))) });
+
 // A ship with two copies of one figure, a pilot each.
 const pair = (f, sources = {}) => {
   const scene = new THREE.Scene();
@@ -528,7 +531,8 @@ const pair = (f, sources = {}) => {
 const actionOf = (pilot) => pilot.copy.actions.get(pilot.copy.playing());
 
 test("two pilots of one figure start their idle at points of their own and play it at rates of their own, the same on every load", () => {
-  const first = pair(figure).pilots;
+  const plain = only(figure);
+  const first = pair(plain).pilots;
   first.tick(1 / 60, 0);
   const [a, b] = first.where();
   assert.equal(a.copy.playing(), 'idle');
@@ -541,7 +545,7 @@ test("two pilots of one figure start their idle at points of their own and play 
     assert.equal(p.copy.actions.get('ease').timeScale, p.rate, 'standing easy at its own rate too');
     assert.equal(p.copy.actions.get('salute').timeScale, 1, 'a salute at its own length');
   }
-  const again = pair(figure).pilots;
+  const again = pair(plain).pilots;
   again.tick(1 / 60, 0);
   const [a2, b2] = again.where();
   assert.equal(actionOf(a2).time, actionOf(a).time, 'the same pilot starts at the same point on a reload');
@@ -599,7 +603,7 @@ test("a pilot whose ship needs the owner salutes with a gap of its own, 8 to 14 
 });
 
 test("a figure with only today's clips plays only those: no habit, the salute to greet", () => {
-  for (const f of [figure, standin]) {
+  for (const f of [only(figure), only(standin)]) {
     const { pilots, camera } = pair(f);
     const played = new Set();
     let s = 0;
@@ -620,7 +624,7 @@ test("a figure with only today's clips plays only those: no habit, the salute to
 
 test('a figure with more clips picks among its idles and looks, plays a habit now and then while idling, and greets with its own greeting', () => {
   const as = (name, from) => { const clip = figure.clips.get(from).clone(); clip.name = name; return clip; };
-  const more = { ...figure, clips: new Map([...figure.clips, ['idle-2', as('idle-2', 'look')], ['look-2', as('look-2', 'idle')], ['habit-1', as('habit-1', 'look')], ['habit-2', as('habit-2', 'salute')], ['greet', as('greet', 'salute')]]) };
+  const more = { ...figure, clips: new Map([...only(figure).clips, ['idle-2', as('idle-2', 'look')], ['look-2', as('look-2', 'idle')], ['habit-1', as('habit-1', 'look')], ['habit-2', as('habit-2', 'salute')], ['greet', as('greet', 'salute')]]) };
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);

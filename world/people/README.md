@@ -49,6 +49,14 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
     the pilot idles and back to its idle after, so each starts and ends in the idle's stance.
   - `greet`: the figure's own greeting, played once in place of the salute when it notices the
     owner (a pilot whose ship needs the owner still salutes). Without it the salute is played.
+  A habit or greeting from a motion library often ends away from where it began (one of the
+  astronaut's ended with the hips 14 cm forward and an arm 25 degrees off), so the figure would
+  slide or pop back to its idle. pilot.py closes each one-shot (`habit-N`, `greet`): it takes the
+  hips' drift over the floor out evenly along the whole clip, then eases every curve over the last
+  0.35 seconds back onto the clip's first frame, so it starts and ends on one pose and the
+  cross-fade to the idle has nothing to hide. An `idle-N` or `look-N` is closed the same way only
+  when its last pose is off its first by more than the loop test allows (0.5 degrees, 2 mm). The
+  build prints a CLOSED line for each, with its seam before and after.
 - **7,000 to 20,000 triangles**, and up to 150,000 for a ship's own figure (cast/, below), whose
   bare face is looked at from arm's length; its two materials (a body and a head made apart, say)
   each keep their own map at 2048.
@@ -78,18 +86,18 @@ auto-rigger, Blender, a hand) does not matter to the reader.
 
 `pilot.glb` is the helmeted astronaut: since 2026-12-07 (the owner's decision) the pilot of the
 twelve original-design ships, and of no other. It was made by an image-to-3D generator
-and rigged by its auto-rigger, with the rig's own walk and three clips from its motion library
+and rigged by its auto-rigger, with the rig's own walk and clips from its motion library
 (PROVENANCE says which and when; its licence to publish is still to be confirmed). `pilot.py`
 writes it again from the generator's files (15,802 triangles, 24 bones, one material, a 1024
-colour map, 1.1 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`, `Spine`, `neck`)
+colour map, 1.5 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`, `Spine`, `neck`)
 are renamed to the Mixamo names there rather than the page taking a name map, so every figure the
 page reads has one set of names and a clip made for one binds to another. Clips are taken from the
 other files by a word of their names, or of the file's name when it holds one clip (walk, idle,
 look, work; a run, the library's wave and a salute.glb are left out), and a clip named, or alone in a
 file named, `idle-2`, `look-2`, `habit-1`, `greet` and so on (`idle-2.glb`, `habit-1.glb`,
 `greet.glb`) under that name, with the same checks; this one has `idle`, `walk`
-and `look` (the library's breathe and look around), and no `work`, so the page plays `idle` for
-it. `salute.py` then makes `ease` and `salute` for the figure from its own measures (the right
+and `look` (the library's breathe and look around), `idle-2`, `idle-3`, `habit-1` and `habit-2`
+(the two habits closed as above), and no `work`, so the page plays `idle` for it. `salute.py` then makes `ease` and `salute` for the figure from its own measures (the right
 temple from the head's vertices at brow height, the fingertips from the hand's, the arm by two
 bones from its own lengths) and adds two marks to the skeleton, `RightTemple` and
 `RightFingertip`, that the test measures: at the held salute they meet on this figure and on the
