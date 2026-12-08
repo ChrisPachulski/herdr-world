@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
-import { boneName, readFigure, readCast, copyOf, CLIPS } from './figure.js';
+import { boneName, readFigure, readCast, copyOf, CLIPS, FILL } from './figure.js';
 import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear } from './pilots.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS } from '../ships/index.js';
@@ -429,4 +429,20 @@ test('standing easy is square to where the figure faces, the feet side by side',
       assert.ok(Math.abs(at('LeftFoot').z - at('RightFoot').z) < 0.03, who + ' feet side by side');
     }
   }
+});
+
+test("every map of a pilot's materials is laid on again as its own light, FILL of it, on every copy", () => {
+  assert.ok(FILL > 0.2 && FILL < 0.45, String(FILL));
+  let maps = 0;
+  for (const root of [figure.root, copyOf(figure).root]) root.traverse((child) => {
+    if (!child.isMesh) return;
+    for (const m of [child.material].flat()) {
+      if (!m.map) continue;
+      maps += 1;
+      assert.equal(m.emissiveMap, m.map);
+      assert.equal(m.emissiveIntensity, FILL);
+      assert.deepEqual(m.emissive.toArray(), [1, 1, 1]);
+    }
+  });
+  assert.ok(maps >= 2, 'the astronaut and its copy each have their map');
 });

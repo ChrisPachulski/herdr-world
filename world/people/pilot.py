@@ -153,13 +153,16 @@ def metres(rig, body, actions):
                         point[1] *= s
 
 
-def covered(mesh, width, height):
+def covered(mesh, width, height, materials=None):
     """Which texels of a width by height map the mesh's own UVs cover (a texel's middle inside a
-    triangle of them), as rows from the bottom, as Blender keeps an image's pixels."""
+    triangle of them), as rows from the bottom, as Blender keeps an image's pixels; only the
+    triangles of the given material slots when materials is given (each map has its own)."""
     mesh.calc_loop_triangles()
     uv = mesh.uv_layers.active.data
     mask = numpy.zeros((height, width), dtype=bool)
     for tri in mesh.loop_triangles:
+        if materials is not None and tri.material_index not in materials:
+            continue
         (ax, ay), (bx, by), (cx, cy) = ((uv[i].uv[0] * width, uv[i].uv[1] * height) for i in tri.loops)
         x0, x1 = max(0, int(min(ax, bx, cx))), min(width - 1, int(max(ax, bx, cx)) + 1)
         y0, y1 = max(0, int(min(ay, by, cy))), min(height - 1, int(max(ay, by, cy)) + 1)
@@ -225,32 +228,67 @@ def dark_seams(colour, mask):
     return int((dark & inner).sum()), int((dark & outer).sum()), int(band.sum())
 
 
+def gutter(colour, mask, steps):
+    """The share of the empty texels within steps of a patch that are black: a map whose generator
+    filled between its patches has next to none, one that left the gap black has most."""
+    near = mask.copy()
+    for _ in range(steps):
+        pad = numpy.pad(near, 1)
+        h, w = near.shape
+        near = near | pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
+    ring = near & ~mask
+    if not ring.any():
+        return 0.0
+    lum = colour[..., :3] @ numpy.array([0.2126, 0.7152, 0.0722], dtype=numpy.float32)
+    return float((lum[ring] < 0.03).mean())
+
+
 def textured(body, size):
-    """The colour map, its patches grown into the empty texels round them at the source size, then
-    brought down to size by halving; anything the other files brought is let go. Gives back the
-    dark seam texels with and without the growing, and how many texels were looked at."""
-    material = body.material_slots[0].material
-    image = next(node.image for node in material.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image)
-    w, h = image.size
-    colour = numpy.empty(w * h * 4, dtype=numpy.float32)
-    image.pixels.foreach_get(colour)
-    colour = colour.reshape(h, w, 4)
-    filled = grown(colour, covered(body.data, w, h), GROW)
-    plain = colour
-    while filled.shape[1] >= 2 * size:
-        filled, plain = halved(filled), halved(plain)
-    if filled.shape[1] != w:
-        image.scale(filled.shape[1], filled.shape[0])
-    image.pixels.foreach_set(filled.ravel())
-    if filled.shape[1] != size:
-        image.scale(size, size)                     # not a power of two from the source: Blender's own scaling does the rest
-    image.update()
-    final = covered(body.data, image.size[0], image.size[1])
-    before = dark_seams(plain, final) if plain.shape[:2] == final.shape else (None, None, None)
-    after = dark_seams(filled, final) if filled.shape[:2] == final.shape else (None, None, None)
-    source = dark_seams(colour, covered(body.data, w, h))   # the same measure on the map as the generator made it, inside its patches
+    """Each colour map of the mesh's materials, its patches grown into the empty texels round them
+    at the source size (by the UVs of that map's own triangles), then brought down to size by
+    halving; anything the other files brought is let go. Gives back, for each map, its size, the
+    dark seam texels at the source (outer) and after the build (inner, outer), and how many texels
+    were looked at."""
+    slots = body.material_slots
+    images = {}
+    for i, slot in enumerate(slots):
+        for node in (slot.material.node_tree.nodes if slot.material and slot.material.node_tree else []):
+            if node.type == 'TEX_IMAGE' and node.image:
+                images.setdefault(node.image.name, (node.image, set()))[1].add(i)
+    out = {}
+    for name, (image, materials) in images.items():
+        w, h = image.size
+        colour = numpy.empty(w * h * 4, dtype=numpy.float32)
+        image.pixels.foreach_get(colour)
+        colour = colour.reshape(h, w, 4)
+        mask = covered(body.data, w, h, materials)
+        black = gutter(colour, mask, GROW)
+        filled = grown(colour, mask, GROW)
+        while filled.shape[1] >= 2 * size:
+            filled = halved(filled)
+        if filled.shape[1] != w:
+            image.scale(filled.shape[1], filled.shape[0])
+        image.pixels.foreach_set(filled.ravel())
+        if filled.shape[1] > size:
+            image.scale(size, size)                 # not a power of two from the source: Blender's own scaling does the rest
+        image.update()
+        final = covered(body.data, image.size[0], image.size[1], materials)
+        after = dark_seams(filled, final) if filled.shape[:2] == final.shape else (None, None, None)
+        out[name] = {'size': image.size[0], 'black gutter': round(black, 3), 'after (inner, outer)': after[:2], 'band': after[2]}
     bpy.data.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
-    return {'size': image.size[0], 'source inner': source[0], 'without growing (inner, outer)': before[:2], 'with (inner, outer)': after[:2], 'band': after[2]}
+    return out
+
+
+def seamy(maps):
+    """The maps whose edges still show the gap's black after the build, when their source had black
+    between its patches to grow out (over one in a hundred texels next to them): a map whose
+    generator already filled between its patches has none, and passes whatever its own edges hold."""
+    bad = {}
+    for name, m in maps.items():
+        outer, band = m['after (inner, outer)'][1], m['band']
+        if outer is not None and m['black gutter'] > 0.01 and outer > 0.002 * band:
+            bad[name] = m
+    return bad
 
 
 def tracked(rig, actions):
@@ -305,8 +343,8 @@ if not rest:
 out = rest[1] if len(rest) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pilot.glb')
 cast = os.path.basename(os.path.dirname(os.path.abspath(out))) == 'cast'  # a ship's own figure: built into world/people/cast (README.md)
 rig, body, actions, maps = build(rest[0], CAST_TEXTURE if cast else TEXTURE)
-if maps['with (inner, outer)'][1] is not None and maps['with (inner, outer)'][1] > 0.002 * maps['band']:
-    raise SystemExit('pilot.py: the map still shows dark seams round its patches: ' + str(maps))
+if seamy(maps):
+    raise SystemExit('pilot.py: a map still shows dark seams round its patches: ' + str(seamy(maps)))
 seam = seams(rig, actions)
 tracked(rig, actions)
 bpy.ops.object.select_all(action='DESELECT')

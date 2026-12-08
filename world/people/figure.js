@@ -14,6 +14,22 @@ import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
 import { clone } from '../../vendor/three/addons/utils/SkeletonUtils.js';
 
 export const CLIPS = ['idle', 'walk', 'look', 'work', 'salute', 'ease'];
+
+// A pilot faces the owner with the hall's light behind it, so its face read dark at arm's length:
+// each of its maps is laid on again as a little light of its own (emissive), FILL of it. At 0.4 the
+// face reads at arm's length and nothing glows from 10 m; a little under, so the astronaut does
+// not look lit from inside.
+export const FILL = 0.35;
+
+// A figure's materials given the fill: one with a colour map shines that map; one painted by its
+// vertices (the stand-in) is left, since an emissive colour is not tinted by them.
+function filled(material) {
+  if (!material.map || !material.emissive) return;
+  material.emissiveMap = material.map;
+  material.emissive.setRGB(1, 1, 1);
+  material.emissiveIntensity = FILL;
+  material.needsUpdate = true;
+}
 export const FEET = ['LeftFoot', 'RightFoot'];
 
 // A bone's name as the page knows it: without Mixamo's prefix ("mixamorig:Hips", which three
@@ -105,6 +121,7 @@ export async function readFigure(bytes) {
       if (child.isSkinnedMesh) skinned += 1;
       child.castShadow = false;                     // the deck's shadows are drawn only when a bay changes; a figure carries its own
       child.receiveShadow = true;
+      [child.material].flat().forEach(filled);
     }
   });
   if (!skinned) throw new Error('the figure has no skinned mesh');
