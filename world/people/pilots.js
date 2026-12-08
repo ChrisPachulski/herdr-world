@@ -428,7 +428,12 @@ export function createPilots(scene, figure, sources, camera) {
   function animate(pilot, dt, seconds) {
     const copy = pilot.copy;
     const walking = pilot.speed > 0.02;
-    const clip = (pilot.state === 'greet' || pilot.state === 'ask') && pilot.saluteUntil > seconds ? 'salute' : CLIP[pilot.state] ?? 'idle';
+    // Facing the owner (greeting them, called by its ship, or its window open) it salutes, then
+    // stands easy: square to them, feet together. The library's idle stands with one foot well
+    // ahead of the other and turns the shoulders 30 to 60 degrees each way, so a pilot standing in
+    // it looked mid-stride and turned away though it faced the owner.
+    const facing = pilot.state === 'greet' || pilot.state === 'ask' || pilot.state === 'attend';
+    const clip = facing ? (pilot.saluteUntil > seconds ? 'salute' : 'ease') : CLIP[pilot.state] ?? 'idle';
     copy.play(walking ? 'walk' : clip, walking ? 0.25 : 0.4);
     const walk = copy.actions.get('walk');
     if (walk) walk.timeScale = walking ? pilot.speed / pilot.pace : 1;

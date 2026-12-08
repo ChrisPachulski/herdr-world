@@ -8,10 +8,13 @@
 #
 # SOURCE is the folder the generator's files were saved to: character.glb (the rigged figure) and
 # any other .glb files of the same rig with clips in them (its walk, clips from its motion
-# library, a salute). A clip is taken by a word of its name (WORDS), or of its file's name when the
-# file holds that one clip: the first file in name order with an idle, a walk, a look, a work and a
-# salute gives each; idle and walk must be there, the rest may not be (the page plays idle for
-# them, as README.md allows), and any other clip (a run, a wave) is left out. A later figure from the same generator is a new SOURCE and this one command. The
+# library). A clip is taken by a word of its name (WORDS), or of its file's name when the file holds
+# that one clip: the first file in name order with an idle, a walk, a look and a work gives each;
+# idle and walk must be there, the rest may not be (the page plays idle for them, as README.md
+# allows), and any other clip (a run, a wave, a salute.glb) is left out. Standing easy (ease) and
+# the salute are made here for this figure by salute.py, from its own measures, so the hand lands at
+# its own brow: a salute.glb in SOURCE is not read, since a clip made for one build puts the hand a
+# hand's width off the head of another. A later figure from the same generator is a new SOURCE and this one command. The
 # files are read and never written. The generator's walk comes in place already, its planted feet
 # going back at one speed, so nothing in it is worked out again here; the tests check that it is.
 import math
@@ -21,13 +24,16 @@ import sys
 
 import bpy
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import salute                                       # noqa: E402  (beside this file)
+
 FPS = 30                                            # the generator's clips are keyed every thirtieth of a second; read at 30 a key falls on a whole frame
 TEXTURE = 1024                                      # README.md's most for a colour map
 QUALITY = 90                                        # the colour map written as JPEG at this quality
 # The auto-rigger's spine and neck, by the Mixamo names; its limbs have them already.
 NAMES = {'Spine02': 'Spine', 'Spine01': 'Spine1', 'Spine': 'Spine2', 'neck': 'Neck'}
 FIGURE = 'character.glb'                            # the rigged figure in SOURCE; every other .glb there is read for its clips
-WORDS = [('walk', 'walk'), ('idle', 'idle'), ('look', 'look'), ('work', 'work'), ('salute', 'salute')]
+WORDS = [('walk', 'walk'), ('idle', 'idle'), ('look', 'look'), ('work', 'work')]
 NEEDED = ('idle', 'walk')
 
 
@@ -195,6 +201,7 @@ def build(source):
     metres(rig, body, actions.values())
     rig.name, rig.data.name, body.name, body.data.name = 'pilot', 'pilot', 'pilot_body', 'pilot_body'
     textured(body)
+    actions.update(salute.build(rig, body, FPS))
     return rig, body, actions
 
 

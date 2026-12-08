@@ -17,6 +17,9 @@ import sys
 
 import bmesh
 import bpy
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import salute                                       # noqa: E402  (beside this file)
 from mathutils import Matrix, Quaternion, Vector
 
 FPS = 30
@@ -407,6 +410,10 @@ clip(rig, 'walk', CYCLE, walk)
 clip(rig, 'look', 8.0, look)
 clip(rig, 'work', 3.0, work)
 clip(rig, 'beckon', 2.0, beckon)
+for made in salute.build(rig, body, FPS).values():  # standing easy and the salute, from the stand-in's own measures
+    track = rig.animation_data.nla_tracks.new()
+    track.name = made.name
+    track.strips.new(made.name, 0, made)
 rest = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 out = rest[0] if rest else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'standin.glb')
 bpy.ops.object.select_all(action='SELECT')

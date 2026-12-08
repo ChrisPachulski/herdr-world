@@ -62,8 +62,8 @@ test("the generated pilot's spine and neck carry the Mixamo names, not the auto-
 });
 
 test('the stand-in has its idle, walk, look and work; the generated pilot has only clips by the page\'s names and a salute, and a copy plays idle for one it lacks', () => {
-  for (const name of ['idle', 'walk', 'look', 'work']) assert.ok(standin.clips.has(name), name);
-  assert.ok(figure.clips.has('salute'));
+  for (const name of ['idle', 'walk', 'look', 'work', 'salute', 'ease']) assert.ok(standin.clips.has(name), name);
+  assert.ok(figure.clips.has('salute') && figure.clips.has('ease'));
   assert.equal(figure.clips.has('beckon'), false, 'the wave is not in the built file');
   for (const name of figure.clips.keys()) assert.ok(CLIPS.includes(name), name);
   const copy = copyOf(figure);
@@ -199,7 +199,7 @@ test("pilots on the deck keep off the hull, walk at the walk clip's pace and lea
   }
   const starts = seen.filter((clip, i) => clip === 'salute' && seen[i - 1] !== 'salute').length;
   assert.ok(starts >= 2 && starts <= 3, 'a pilot whose ship needs the owner salutes every so often, not on a loop: ' + starts);
-  assert.ok(seen.filter((clip) => clip === 'idle').length > seen.length / 2, 'and stands easy between');
+  assert.ok(seen.filter((clip) => clip === 'ease').length > seen.length / 2, 'and stands easy between');
   flight = { state: 'lifting' };
   pilots.tick(1 / 60, 50);
   assert.equal(pilots.report().pilots.length, 0);
@@ -299,7 +299,10 @@ test('a pilot notices the owner within 12 m: stops, turns to them, salutes once,
   const facing = (q) => Math.abs(Math.atan2(Math.sin(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading), Math.cos(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading)));
   assert.ok(facing(p) < 0.05, 'turned to the owner: ' + facing(p));
   p = run(figure.clips.get('salute').duration + 1);
-  assert.equal(p.clip, 'idle', 'the salute is once');
+  assert.equal(p.clip, 'ease', 'the salute is once, then it stands easy');
+  p = run(8);
+  assert.equal(p.engaged, 'greet');
+  assert.ok(facing(p) < 0.05 && p.clip === 'ease' && p.speed === 0, 'still standing easy, facing the owner, 8 s on');
   camera.position.set(at.x + 8, 2.3 + at.y, at.z + 6);
   p = run(2);
   assert.ok(facing(p) < 0.05 && p.engaged === 'greet', 'it keeps turned to the owner who moves');
@@ -307,7 +310,7 @@ test('a pilot notices the owner within 12 m: stops, turns to them, salutes once,
   camera.position.set(at.x + 40, 2.3, at.z);
   p = run(2);
   assert.equal(p.engaged, 'attend');
-  assert.equal(p.clip, 'idle');
+  assert.equal(p.clip, 'ease');
   assert.ok(facing(p) < 0.05, 'attending, it faces the owner however far');
   pilots.attend(null);
   p = run(30);
@@ -350,4 +353,41 @@ test('in the hall a guest ship with no cast has no pilot out', () => {
   const pilots = createPilots(scene, figure, () => ({ spaces: [{ berth: 'm:enterprise', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: guest, flight: () => ({ state: 'docked' }), walk: walkPlan(plan2), plan: plan2, droids: [] }), camera);
   for (let i = 0; i < 60; i += 1) pilots.tick(1 / 60, i / 60);
   assert.equal(pilots.report().pilots.length, 0);
+});
+
+test("the salute is made for each figure: at the held frame the fingertips are at that figure's own temple, the feet still", () => {
+  for (const [who, f] of FIGURES) {
+    const clip = f.clips.get('salute');
+    assert.ok(Math.abs(clip.duration - 2.1) < 0.05, who + ' up 0.4 s, held 1.2 s, down 0.5 s');
+    const root = copyOf(f).root;
+    const mixer = new THREE.AnimationMixer(root);
+    mixer.clipAction(clip).play();
+    const at = (name) => root.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+    mixer.setTime(0);
+    root.updateMatrixWorld(true);
+    const feet = [at('LeftFoot'), at('RightFoot')];
+    for (const time of [0.5, 1.0, 1.5]) {
+      mixer.setTime(time);
+      root.updateMatrixWorld(true);
+      const gap = at('RightFingertip').distanceTo(at('RightTemple'));
+      assert.ok(gap < 0.03, who + ' at ' + time + ' s the fingertips are ' + gap.toFixed(3) + ' m from the temple');
+      assert.ok(at('LeftFoot').distanceTo(feet[0]) < 0.001 && at('RightFoot').distanceTo(feet[1]) < 0.001, who + ' feet planted');
+    }
+  }
+});
+
+test('standing easy is square to where the figure faces, the feet side by side', () => {
+  for (const [who, f] of FIGURES) {
+    const root = copyOf(f).root;
+    const mixer = new THREE.AnimationMixer(root);
+    mixer.clipAction(f.clips.get('ease')).play();
+    const at = (name) => root.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+    for (const time of [0, 1, 2, 3]) {
+      mixer.setTime(time);
+      root.updateMatrixWorld(true);
+      const shoulders = at('LeftArm').sub(at('RightArm'));
+      assert.ok(Math.abs(Math.atan2(shoulders.z, shoulders.x)) < 0.05, who + ' shoulders square at ' + time);
+      assert.ok(Math.abs(at('LeftFoot').z - at('RightFoot').z) < 0.03, who + ' feet side by side');
+    }
+  }
 });
