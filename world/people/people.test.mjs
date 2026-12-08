@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
-import { boneName, readFigure, readCast, copyOf, CLIPS, FILL } from './figure.js';
-import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE } from './pilots.js';
+import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind } from './figure.js';
+import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS } from '../ships/index.js';
 import { within } from '../floorplan.js';
@@ -66,7 +66,7 @@ test('the stand-in has its idle, walk, look and work; the generated pilot has on
   for (const name of ['idle', 'walk', 'look', 'work', 'salute', 'ease']) assert.ok(standin.clips.has(name), name);
   assert.ok(figure.clips.has('salute') && figure.clips.has('ease'));
   assert.equal(figure.clips.has('beckon'), false, 'the wave is not in the built file');
-  for (const name of figure.clips.keys()) assert.ok(CLIPS.includes(name), name);
+  for (const name of figure.clips.keys()) assert.ok(CLIPS.includes(name) || MORE.test(name), name);
   const copy = copyOf(figure);
   copy.play('nonsense', 0);
   assert.equal(copy.playing(), 'idle');
@@ -333,7 +333,8 @@ test('a pilot notices the owner within 12 m: stops, turns to them, salutes once,
   let p = run(0.2);
   assert.equal(p.engaged, 'greet');
   assert.equal(p.speed, 0);
-  assert.equal(p.clip, 'salute', 'it salutes');
+  p = run(1.3);
+  assert.equal(p.clip, 'salute', 'it salutes, after its own delay');
   p = run(3);
   const facing = (q) => Math.abs(Math.atan2(Math.sin(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading), Math.cos(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading)));
   assert.ok(facing(p) < 0.05, 'turned to the owner: ' + facing(p));
@@ -461,4 +462,213 @@ test("a heavy figure is drawn in the owner's view only: its own layer, which the
   for (const m of parts(a)) assert.ok(m.layers.mask === 1 << PEOPLE && m.userData.viewOnly === true, 'heavy');
   for (const m of parts(b)) assert.ok(m.layers.mask === 1 && !m.userData.viewOnly, 'the astronaut is drawn everywhere');
   assert.equal((1 | (1 << 2)) & (1 << PEOPLE), 0, "the glass's probes draw layers 0 and 2 only (mirror.js)");
+});
+
+
+// No two pilots move as one (the owner, 2026-12-08: "All the pilots do the same action").
+test("each pilot's stream is its own and steady: the same key gives the same numbers, two keys different ones", () => {
+  const draw = (key) => { const next = streamOf(key); return Array.from({ length: 50 }, () => next()); };
+  assert.deepEqual(draw('m:kestrel'), draw('m:kestrel'), 'the same pilot on every load');
+  assert.notDeepEqual(draw('m:kestrel'), draw('m:kestrel#2'));
+  assert.notDeepEqual(draw('m:kestrel'), draw('n:kestrel'));
+  for (const x of draw('m:kestrel')) assert.ok(x >= 0 && x < 1, String(x));
+  const keys = Array.from({ length: 200 }, (_, i) => 'm' + (i % 4) + ':ship' + i + (i % 3 ? '' : '#2'));
+  const natures = keys.map(natureOf);
+  for (const { rate, gap } of natures) {
+    assert.ok(rate >= RATE[0] && rate <= RATE[1], 'rate ' + rate);
+    assert.ok(gap >= SALUTE_GAP[0] && gap <= SALUTE_GAP[1], 'gap between salutes ' + gap);
+  }
+  assert.ok(new Set(natures.map((n) => n.rate.toFixed(4))).size > 190, 'the rates spread');
+  assert.ok(Math.max(...natures.map((n) => n.gap)) - Math.min(...natures.map((n) => n.gap)) > 5, 'the gaps spread over 8 to 14 s');
+});
+
+test('a clip is picked at random among those of its kind, never the last when there are two or more', () => {
+  const chance = streamOf('pick');
+  let last = null;
+  const seen = new Set();
+  for (let i = 0; i < 500; i += 1) {
+    const next = pickClip(['idle', 'idle-2', 'idle-3'], last, chance);
+    assert.notEqual(next, last, 'repeated at ' + i);
+    seen.add(next);
+    last = next;
+  }
+  assert.equal(seen.size, 3);
+  for (let i = 0; i < 20; i += 1) assert.equal(pickClip(['idle'], 'idle', chance), 'idle', 'one clip: that one');
+  assert.equal(pickClip([], null, chance), null);
+  assert.equal(kindOf('idle-2'), 'idle');
+  assert.equal(kindOf('habit-1'), 'habit');
+  assert.equal(kindOf('greet'), 'greet');
+  assert.equal(kindOf('salute'), 'salute');
+  assert.deepEqual(clipsOfKind(new Map([['look-10', 0], ['look-2', 0], ['look', 0], ['idle', 0]]), 'look'), ['look', 'look-2', 'look-10']);
+});
+
+test('a greeting starts 0.2 to 1.4 s after it is asked for, and at least 0.5 s from another of its ship', () => {
+  const chance = streamOf('greet');
+  const starts = Array.from({ length: 1000 }, () => greetStart(10, chance) - 10);
+  assert.ok(Math.min(...starts) >= GREET_DELAY[0] && Math.max(...starts) <= GREET_DELAY[1], Math.min(...starts) + ' ' + Math.max(...starts));
+  assert.ok(Math.max(...starts) - Math.min(...starts) > 1, 'they spread over the second');
+  for (let i = 0; i < 500; i += 1) {
+    const others = [10 + chance() * 1.5, 10 + chance() * 1.5];
+    const at = greetStart(10, chance, others);
+    assert.ok(at >= 10 + GREET_DELAY[0], String(at));
+    for (const other of others) assert.ok(Math.abs(at - other) >= GREET_APART - 1e-9, at + ' beside ' + other);
+  }
+});
+
+// A figure with only some of its clips, by name (today's: CLIPS), so a test holds whatever the files carry.
+const only = (f, names = CLIPS) => ({ ...f, clips: new Map([...f.clips].filter(([name]) => names.includes(name))) });
+
+// A ship with two copies of one figure, a pilot each.
+const pair = (f, sources = {}) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const cast = { ...f, cast: new Map([['kestrel', [f, f]]]) };
+  const statuses = sources.statuses ?? ['idle'];
+  const pilots = createPilots(scene, cast, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  return { pilots, camera };
+};
+const actionOf = (pilot) => pilot.copy.actions.get(pilot.copy.playing());
+
+test("two pilots of one figure start their idle at points of their own and play it at rates of their own, the same on every load", () => {
+  const plain = only(figure);
+  const first = pair(plain).pilots;
+  first.tick(1 / 60, 0);
+  const [a, b] = first.where();
+  assert.equal(a.copy.playing(), 'idle');
+  assert.equal(b.copy.playing(), 'idle');
+  assert.ok(Math.abs(actionOf(a).time - actionOf(b).time) > 0.05, actionOf(a).time + ' and ' + actionOf(b).time);
+  assert.notEqual(actionOf(a).timeScale, actionOf(b).timeScale);
+  for (const p of [a, b]) {
+    assert.ok(p.rate >= RATE[0] && p.rate <= RATE[1]);
+    assert.equal(p.copy.actions.get('idle').timeScale, p.rate);
+    assert.equal(p.copy.actions.get('ease').timeScale, p.rate, 'standing easy at its own rate too');
+    assert.equal(p.copy.actions.get('salute').timeScale, 1, 'a salute at its own length');
+  }
+  const again = pair(plain).pilots;
+  again.tick(1 / 60, 0);
+  const [a2, b2] = again.where();
+  assert.equal(actionOf(a2).time, actionOf(a).time, 'the same pilot starts at the same point on a reload');
+  assert.equal(a2.rate, a.rate);
+  assert.equal(b2.rate, b.rate);
+});
+
+test('two pilots of one ship that notice the owner together turn at once and greet apart, each after its own delay', () => {
+  const { pilots, camera } = pair(figure);
+  let s = 0;
+  for (let i = 0; i < 20 * 60; i += 1) pilots.tick(1 / 60, (s += 1 / 60));
+  const [a, b] = pilots.report().pilots;
+  camera.position.set((a.x + b.x) / 2 + 3, 2.3 + a.y, (a.z + b.z) / 2);
+  const noticed = {};
+  const saluted = {};
+  for (let i = 0; i < 4 * 60; i += 1) {
+    pilots.tick(1 / 60, (s += 1 / 60));
+    for (const p of pilots.report().pilots) {
+      if (p.engaged === 'greet' && noticed[p.key] === undefined) noticed[p.key] = s;
+      if (p.clip === 'salute' && saluted[p.key] === undefined) saluted[p.key] = s;
+    }
+  }
+  const keys = Object.keys(saluted);
+  assert.equal(keys.length, 2, 'both greeted: ' + JSON.stringify(saluted));
+  const [early, late] = keys.sort((x, y) => saluted[x] - saluted[y]);
+  const delay = saluted[early] - noticed[early];
+  assert.ok(delay >= GREET_DELAY[0] - 1e-6 && delay <= GREET_DELAY[1] + 1 / 60, 'the first greets after ' + delay);
+  assert.ok(saluted[late] - noticed[late] >= GREET_DELAY[0] - 1e-6, 'the second waits its own delay');
+  assert.ok(saluted[late] - saluted[early] >= GREET_APART - 1 / 60, 'and greets ' + (saluted[late] - saluted[early]) + ' s after the first');
+});
+
+test("a pilot whose ship needs the owner salutes with a gap of its own, 8 to 14 s, between salutes", () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['blocked'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [] }), camera);
+  const starts = [];
+  const ends = [];
+  let was = null;
+  for (let i = 0; i < 60 * 60; i += 1) {
+    const s = i / 60;
+    pilots.tick(1 / 60, s);
+    const clip = pilots.report().pilots[0].clip;
+    if (clip === 'salute' && was !== 'salute') starts.push(s);
+    if (clip !== 'salute' && was === 'salute') ends.push(s);
+    was = clip;
+  }
+  const gap = pilots.where()[0].gap;
+  assert.ok(gap >= SALUTE_GAP[0] && gap <= SALUTE_GAP[1]);
+  assert.ok(starts.length >= 3, 'salutes ' + starts.length);
+  for (let i = 1; i < starts.length; i += 1) {
+    const between = starts[i] - ends[i - 1];
+    assert.ok(Math.abs(between - gap) < 0.05, 'gap ' + between + ', its own ' + gap);
+  }
+});
+
+test("a figure with only today's clips plays only those: no habit, the salute to greet", () => {
+  for (const f of [only(figure), only(standin)]) {
+    const { pilots, camera } = pair(f);
+    const played = new Set();
+    let s = 0;
+    for (let i = 0; i < 60 * 60; i += 1) {
+      pilots.tick(1 / 60, (s += 1 / 60));
+      for (const p of pilots.report().pilots) played.add(p.clip);
+    }
+    const at = pilots.report().pilots[0];
+    camera.position.set(at.x + 5, 2.3 + at.y, at.z);
+    for (let i = 0; i < 60 * 4; i += 1) {
+      pilots.tick(1 / 60, (s += 1 / 60));
+      for (const p of pilots.report().pilots) played.add(p.clip);
+    }
+    for (const name of played) assert.ok(CLIPS.includes(name), name);
+    assert.ok(played.has('salute') && played.has('ease') && played.has('idle') && played.has('walk'), [...played].join());
+  }
+});
+
+test('a figure with more clips picks among its idles and looks, plays a habit now and then while idling, and greets with its own greeting', () => {
+  const as = (name, from) => { const clip = figure.clips.get(from).clone(); clip.name = name; return clip; };
+  const more = { ...figure, clips: new Map([...only(figure).clips, ['idle-2', as('idle-2', 'look')], ['look-2', as('look-2', 'idle')], ['habit-1', as('habit-1', 'look')], ['habit-2', as('habit-2', 'salute')], ['greet', as('greet', 'salute')]]) };
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  let statuses = ['idle'];
+  const pilots = createPilots(scene, more, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  const runs = [];
+  let s = 0;
+  for (let i = 0; i < 60 * 180; i += 1) {
+    pilots.tick(1 / 60, (s += 1 / 60));
+    const p = pilots.report().pilots[0];
+    if (p.clip !== runs[runs.length - 1]?.clip) runs.push({ clip: p.clip, state: p.state, at: s });
+  }
+  const played = new Set(runs.map((r) => r.clip));
+  for (const name of ['idle', 'idle-2', 'look', 'look-2']) assert.ok(played.has(name), name + ' in ' + [...played].join());
+  const habits = runs.filter((r) => kindOf(r.clip) === 'habit');
+  assert.ok(habits.length >= 2, 'habits ' + habits.length);
+  for (const h of habits) assert.equal(h.state, 'idle', 'a habit only while idling');
+  const firstIdle = runs.find((r) => kindOf(r.clip) === 'idle').at;
+  assert.ok(habits[0].at - firstIdle >= 6 - 1e-6, 'the first habit after 6 s of idling at least');
+  // Back from a habit, the same idle it left.
+  runs.forEach((r, i) => {
+    if (kindOf(r.clip) !== 'habit' || !runs[i + 1] || kindOf(runs[i + 1].clip) !== 'idle') return;
+    const before = runs.slice(0, i).reverse().find((q) => kindOf(q.clip) === 'idle' || q.clip === 'walk' || kindOf(q.clip) === 'look');
+    if (before && kindOf(before.clip) === 'idle' && before.state === 'idle') assert.equal(runs[i + 1].clip, before.clip, 'back to its idle at ' + runs[i + 1].at);
+  });
+  // Greeted: its own greeting, not the salute.
+  const at = pilots.report().pilots[0];
+  camera.position.set(at.x + 5, 2.3 + at.y, at.z);
+  const greeting = new Set();
+  for (let i = 0; i < 60 * 5; i += 1) {
+    pilots.tick(1 / 60, (s += 1 / 60));
+    greeting.add(pilots.report().pilots[0].clip);
+  }
+  assert.ok(greeting.has('greet') && greeting.has('ease') && !greeting.has('salute'), [...greeting].join());
+  assert.ok(![...greeting].some((c) => kindOf(c) === 'habit'), 'no habit while the owner is greeted');
+  // Its ship needs the owner: still the salute.
+  statuses = ['blocked'];
+  camera.position.set(at.x + 40, 2.3 + at.y, at.z);
+  const asked = new Set();
+  for (let i = 0; i < 60 * 30; i += 1) {
+    pilots.tick(1 / 60, (s += 1 / 60));
+    const p = pilots.report().pilots[0];
+    if (p.state === 'ask') asked.add(p.clip);
+  }
+  assert.ok(asked.has('salute') && !asked.has('greet'), [...asked].join());
+  assert.ok(![...asked].some((c) => kindOf(c) === 'habit'), 'no habit while asked');
 });
