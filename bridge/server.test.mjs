@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, reship, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { sessions, pair, reship, reshipped, unsentMove, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -915,4 +915,23 @@ test('the page is served with its token and its graphics level filled in', () =>
   assert.match(filled, /<meta name="herdr-world-token" content="abc123">/);
   assert.match(filled, /<meta name="herdr-world-graphics" content="high">/);
   assert.ok(!filled.includes('__HERDR_WORLD_'), 'nothing left unfilled');
+});
+
+test('a move worked out for a claim leaves the pairings as they are, and gives what reship() then does', () => {
+  const kept = {
+    w1: { ship: 'halo', slot: 1, label: 'a', system: 'a' },
+    w2: { ship: 'halo', slot: 1, label: 'b', system: 'b' },
+    old: { ship: 'falcon', slot: 3, label: 'c', system: 'c', gone: true },
+  };
+  const before = structuredClone(kept);
+  const plan = reshipped(kept, ['w1', 'w2'], 'w2', 'falcon', { slots: 8 });
+  assert.deepEqual(kept, before, 'nothing here changes until the claim is sent');
+  assert.deepEqual([plan.was, plan.moved, plan.kept.w2.slot, plan.kept.old], ['halo', ['w1', 'w2'], 1, undefined]);
+  reship(kept, ['w1', 'w2'], 'w2', 'falcon', { slots: 8 });
+  assert.deepEqual({ ...plan.kept }, { ...kept });
+});
+
+test('a move whose claim could not be sent tells the page whose bridge did not answer, and why', () => {
+  assert.equal(unsentMove("tower's own bridge", 'ssh: connect to host tower port 22: Operation timed out\n'), "The space stays on its ship: tower's own bridge could not be reached (ssh: connect to host tower port 22: Operation timed out). Try again once it answers.");
+  assert.equal(unsentMove("studio's bridge, which berths it", ''), "The space stays on its ship: studio's bridge, which berths it could not be reached. Try again once it answers.");
 });

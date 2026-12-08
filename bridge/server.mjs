@@ -467,6 +467,19 @@ export function reship(kept, ids, workspace, ship, { slots = Infinity, sizes = {
   return { was, moved };
 }
 
+// What reship() would do, worked out on a copy of `kept`, which is left as it is: the
+// pairings after the move, the old ship and the spaces moved.
+export function reshipped(kept, ids, workspace, ship, bay = {}) {
+  const copy = Object.assign(Object.create(null), Object.fromEntries(Object.entries(kept).map(([id, entry]) => [id, entry && { ...entry }])));
+  return { kept: copy, ...reship(copy, ids, workspace, ship, bay) };
+}
+
+// What the page is told when a space could not be moved because the bridge that berths its
+// machine did not get the claim: `whose` that bridge, `why` what the link said.
+export function unsentMove(whose, why) {
+  return `The space stays on its ship: ${whose} could not be reached${why ? ` (${String(why).trim().split('\n').pop().slice(0, 200)})` : ''}. Try again once it answers.`;
+}
+
 // What `except`'s spaces must leave alone. `taken` is every ship a space holds on any other
 // machine, and those being set up for a new space: a ship new to a space here is never one of
 // them. A machine that is not answering still holds the ships its spaces had when it was
@@ -864,12 +877,17 @@ async function readTold(machine) {
 // with none, the deputy whose pairings this bridge shows for it. `moved`, when the owner moved
 // a space that is berthed already, is every space that moved with it: the claim says so
 // (`chosen`), so the other bridge moves the spaces sharing its ship too and keeps the owner's
-// choice, and each of them stands here at the new ship until that bridge says the same.
+// choice, and each of them stands here at the new ship until that bridge says the same; they
+// are held only once the claim is sent, since a move whose claim is not sent is no move. Gives
+// back whether it was sent, and if not, whose bridge could not be reached and why.
 async function sendClaim(machine, workspace, ship, slot, moved = null) {
   const keeper = ownBridge(machine) ? machine : deputyFor(machine);
-  if (!keeper || !ID.test(machine.id) || !ID.test(workspace) || !ID.test(ship)) return;
+  if (!keeper || !ID.test(machine.id) || !ID.test(workspace) || !ID.test(ship)) return { sent: false, whose: `the bridge that berths ${machine.name}`, why: 'no claim can be made for that space' };
   const through = keeper === machine ? null : machine.id;
-  for (const id of moved ?? [workspace]) if (ID.test(id)) claimed.set(`${machine.id}/${id}`, { ship, at: Date.now() });
+  const hold = () => {
+    for (const id of moved ?? [workspace]) if (ID.test(id)) claimed.set(`${machine.id}/${id}`, { ship, at: Date.now() });
+  };
+  if (!moved) hold();
   const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now(), ...(moved && { chosen: true }), ...(through && { machine: through }) });
   const file = through ? `${through}--${workspace}` : workspace;
   const whose = through ? `${keeper.id}'s bridge, which berths it` : `${machine.id}'s own bridge`;
@@ -878,8 +896,12 @@ async function sendClaim(machine, workspace, ship, slot, moved = null) {
     console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${whose}`);
   } catch (error) {
     console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with ${whose}, so it may berth that space elsewhere: ${error.message}`);
+    machine.nextTold = Date.now() + 5000;
+    return { sent: false, whose, why: error.message };
   }
+  if (moved) hold();
   machine.nextTold = Date.now() + 5000;
+  return { sent: true };
 }
 
 // Berth a machine's workspaces, and keep the pairings on disk when they change.
@@ -1332,7 +1354,8 @@ async function startSpace(res, body) {
 // sharing its ship move with it, and the old ship goes back to the stores (see reship). The
 // ship must be one no space holds and none is being set up with. For a machine whose spaces
 // another bridge berths, the pick is sent to that bridge as a claim, and the spaces moved stand
-// here at the new ship until it says the same.
+// here at the new ship until it says the same; when the claim cannot be sent, nothing moves and
+// the page is told whose bridge could not be reached.
 async function moveSpace(res, body) {
   const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
   if (!machine) {
@@ -1357,15 +1380,26 @@ async function moveSpace(res, body) {
     send(res, 409, { error: 'Another space has that ship now. Pick another.' });
     return;
   }
+  const bay = { slots: bayOf(machine), sizes: SIZES };
+  // A machine another bridge berths moves only once that bridge has the claim: the move is
+  // worked out on a copy for the berth and the spaces it takes, the ship is held for it while
+  // the claim is sent, and nothing here changes when it cannot be.
+  if (ownBridge(machine) || deputyFor(machine)) {
+    const plan = reshipped(kept, machine.workspaces.map((workspace) => workspace.id), space.id, body.ship, bay);
+    claims.set(body.ship, machine.id);
+    const told = await sendClaim(machine, space.id, body.ship, plan.kept[space.id].slot, plan.moved);
+    claims.delete(body.ship);
+    if (!told.sent) {
+      send(res, 502, { error: unsentMove(told.whose, told.why) });
+      return;
+    }
+  }
   const ids = machine.workspaces.map((workspace) => workspace.id);
-  const { was, moved } = reship(kept, ids, space.id, body.ship, { slots: bayOf(machine), sizes: SIZES });
+  const { was, moved } = reship(kept, ids, space.id, body.ship, bay);
   save();
-  // The claim marks the spaces moved as held before it is sent, so the picture sent now shows them at the new ship.
-  const sending = ownBridge(machine) || deputyFor(machine) ? sendClaim(machine, space.id, body.ship, kept[space.id].slot, moved) : null;
   berth(machine);
   publish();
   console.log(`moved ${machine.id}/${space.id}${moved.length > 1 ? ` and the ${moved.length - 1} sharing its ship` : ''} from ${was ?? 'no ship'} to ${body.ship}`);
-  await sending;
   send(res, 200, { ok: true, ship: body.ship, was });
 }
 
@@ -1836,11 +1870,11 @@ export async function sameAccount(socket, platform = process.platform) {
   }
   if (platform === 'darwin') {
     if (!LSOF) return null;
-    const join = ({ address, port }) => (address.includes(':') ? `[${address}]:${port}` : `${address}:${port}`);
+    const hostPort = ({ address, port }) => (address.includes(':') ? `[${address}]:${port}` : `${address}:${port}`);
     return new Promise((resolve) => {
-      execFile(LSOF, ['-nP', '-a', `-iTCP@${join(bridge)}`, '-sTCP:ESTABLISHED', '-Fpun'], { timeout: 3000 }, (error, stdout) => {
+      execFile(LSOF, ['-nP', '-a', `-iTCP@${hostPort(bridge)}`, '-sTCP:ESTABLISHED', '-Fpun'], { timeout: 3000 }, (error, stdout) => {
         if (error?.code === 'ENOENT') resolve(null);
-        else resolve(lsofOwns(stdout || '', join(client), join(bridge), uid));
+        else resolve(lsofOwns(stdout || '', hostPort(client), hostPort(bridge), uid));
       });
     });
   }
