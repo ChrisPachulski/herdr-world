@@ -106,9 +106,9 @@ going and hold for each other as for a droid.
 A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them, plays
 `salute` once and then `idle`, turned to them, and takes up what it was doing when they go. One
 whose ship needs the owner salutes every ten seconds, standing easy between. It is faced by the dot
-from as far as a ship is (110 m: `aimed`, struck as an upright cylinder 0.4 m round its feet, or
-the dot within 2.5 degrees of it when that strikes nothing plainer: `takesAim`), as
-tall as its figure), and hud.js opens its ship's session on F, a click or N (`pilotOpens`: the
+from as far as a ship is (110 m: `aimed`, struck as an upright cylinder 0.4 m round its feet and
+as tall as its figure, or the dot within 2.5 degrees of it when that strikes nothing plainer:
+`takesAim`), and hud.js opens its ship's session on F, a click or N (`pilotOpens`: the
 first pilot the ship's lead session, a second the one after it); `attend` keeps it turned to the
 owner and idle while that window is open.
 
