@@ -6,12 +6,14 @@
 #
 #   Blender --background --factory-startup --python world/people/pilot.py -- SOURCE [OUT.glb]
 #
-# SOURCE is the folder the generator's files were saved to, as it named them: character.glb (the
-# rigged figure), walking.glb (the rig's own walk) and clips-idle-wave-look.glb (Idle, Wave One Hand
-# and Short Breathe and Look Around, one file). They are read and never written. The walk comes
-# from the generator in place already, its planted feet going back at one speed, so nothing in it
-# is worked out again here; the wave stands for the beckon, the look about for the look, and there
-# is no work clip (the page plays idle for it, as README.md allows).
+# SOURCE is the folder the generator's files were saved to: character.glb (the rigged figure) and
+# any other .glb files of the same rig with clips in them (its walk, clips from its motion
+# library). A clip is taken by a word of its name (WORDS): the first file in name order with an
+# idle, a walk, a look, a work and a wave or beckon gives each; idle and walk must be there, the
+# rest may not be (the page plays idle for them, as README.md allows), and any other clip (a run)
+# is left out. A later figure from the same generator is a new SOURCE and this one command. The
+# files are read and never written. The generator's walk comes in place already, its planted feet
+# going back at one speed, so nothing in it is worked out again here; the tests check that it is.
 import math
 import os
 import re
@@ -24,10 +26,9 @@ TEXTURE = 1024                                      # README.md's most for a col
 QUALITY = 90                                        # the colour map written as JPEG at this quality
 # The auto-rigger's spine and neck, by the Mixamo names; its limbs have them already.
 NAMES = {'Spine02': 'Spine', 'Spine01': 'Spine1', 'Spine': 'Spine2', 'neck': 'Neck'}
-CLIPS = {                                           # each source file, and for each clip in it a word of its name and the page's name for it
-    'walking.glb': [('walk', 'walk')],
-    'clips-idle-wave-look.glb': [('idle', 'idle'), ('wave', 'beckon'), ('look', 'look')],
-}
+FIGURE = 'character.glb'                            # the rigged figure in SOURCE; every other .glb there is read for its clips
+WORDS = [('walk', 'walk'), ('idle', 'idle'), ('look', 'look'), ('work', 'work'), ('wave', 'beckon'), ('beckon', 'beckon')]
+NEEDED = ('idle', 'walk')
 
 
 # ---------------------------------------------------------------------------------------------
@@ -60,7 +61,7 @@ def drop(objects):
 def figure(source):
     """The rigged figure: its armature and its one skinned mesh; the rest of the file is dropped
     (a stray sphere, and a one-frame clip of the rest pose)."""
-    objects, actions = read(os.path.join(source, 'character.glb'))
+    objects, actions = read(os.path.join(source, FIGURE))
     rig = next(o for o in objects if o.type == 'ARMATURE')
     body = next(o for o in objects if o.type == 'MESH' and any(m.type == 'ARMATURE' for m in o.modifiers))
     drop([o for o in objects if o not in (rig, body)])
@@ -74,10 +75,12 @@ def clips(source):
     """The clips under the page's names, read from the other files (each with its own copy of the
     same rig, which is dropped: the clips are bound to bones by name)."""
     out = {}
-    for name, wanted in CLIPS.items():
+    for name in sorted(n for n in os.listdir(source) if n.lower().endswith('.glb') and n != FIGURE):
         objects, actions = read(os.path.join(source, name))
-        for word, clip in wanted:
-            action = next(a for a in actions if word in a.name.lower())
+        for action in actions:
+            clip = next((c for word, c in WORDS if word in action.name.lower()), None)
+            if not clip or clip in out:
+                continue
             action.name = clip
             action.use_fake_user = True
             for curve in curves(action):            # read at FPS a key lands a hair off its frame (31.9999), and the exporter would cut the loop's last frame
@@ -86,10 +89,14 @@ def clips(source):
                     for point in (key.co, key.handle_left, key.handle_right):
                         point[0] += shift
             out[clip] = action
+            print('CLIP', clip, 'from', name)
         for a in actions:
             if a not in out.values():
                 bpy.data.actions.remove(a)
         drop(objects)
+    missing = [c for c in NEEDED if c not in out]
+    if missing:
+        raise SystemExit('pilot.py: no ' + ' or '.join(missing) + ' clip in ' + source)
     return out
 
 
@@ -98,7 +105,13 @@ def clips(source):
 
 def renamed(rig, actions):
     """The spine and neck by the Mixamo names: the bones (Blender renames the mesh's groups with
-    them) and every clip's curves, in one pass so Spine02 to Spine and Spine to Spine2 do not meet."""
+    them) and every clip's curves, in one pass so Spine02 to Spine and Spine to Spine2 do not meet.
+    A rig with the Mixamo names already is left as it is; one with only some of the old names stops."""
+    found = [old for old in NAMES if old in rig.data.bones]
+    if 'Spine02' not in rig.data.bones:
+        return
+    if len(found) != len(NAMES):
+        raise SystemExit('pilot.py: the rig has some of the auto-rigger\'s spine names and not others: ' + ', '.join(found))
     for old in sorted(NAMES, key=lambda n: n != 'Spine'):  # Spine goes to Spine2 first, freeing its name for Spine02
         rig.data.bones[old].name = NAMES[old]
     swap = lambda m: 'pose.bones["' + NAMES.get(m.group(1), m.group(1)) + '"]'

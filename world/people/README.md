@@ -43,7 +43,7 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
 - **No state colour** anywhere on it: nothing red, amber or green that glows, and no lamp. A
   pilot is scenery; the ship's banner says what its sessions are doing.
 - **A licence that lets the repository publish it**, CC0 or as free, with where it came from
-  written beside it. No film's character and no real person.
+  written beside it.
 
 Clips are bound to bones by name, so one figure's clips play on another **only if both have the
 same rest pose and bone axes**, as two figures from the same auto-rigger do. A figure from
@@ -52,21 +52,25 @@ auto-rigger, Blender, a hand) does not matter to the reader.
 
 ## The figures here
 
-`pilot.glb` is a generated figure: a helmeted pilot in a grey-olive flight suit with a harness,
-made by an image-to-3D generator and rigged by its auto-rigger, with the rig's own walk and three
-clips from its motion library (PROVENANCE says which and when; its licence to publish is still to
-be confirmed). `pilot.py` writes it again from the generator's files (15,802 triangles, 24 bones,
-one material, a 1024 colour map, 1.1 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`,
-`Spine`, `neck`) are renamed to the Mixamo names here rather than the page taking a name map,
-so every figure the page reads has one set of names and a clip made for one binds to another. Its
-clips are `idle`, `walk`, `look` (the library's breathe and look around) and `beckon` (the
-library's one-handed wave, a greeting more than a come-here); it has no `work`, so the page plays
-`idle` for it. Its walk came in place from the generator: a planted foot goes back at 1.45 m a
-second (1.96 m a second in the hall) and drifts under 8 mm, and the hips sway 5 cm forward and
-back with the steps and end where they start. To build it again, from the folder the generator's
-files were saved to (`character.glb`, `walking.glb`, `clips-idle-wave-look.glb`):
+`pilot.glb` is a generated test figure, kept to prove the way from the generator to the page (it
+is to be generated again): a helmeted figure in a flight suit, made by an image-to-3D generator
+and rigged by its auto-rigger, with the rig's own walk and three clips from its motion library
+(PROVENANCE says which and when; its licence to publish is still to be confirmed). `pilot.py`
+writes it again from the generator's files (15,802 triangles, 24 bones, one material, a 1024
+colour map, 1.1 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`, `Spine`, `neck`)
+are renamed to the Mixamo names there rather than the page taking a name map, so every figure the
+page reads has one set of names and a clip made for one binds to another. Clips are taken from the
+other files by a word of their names (walk, idle, look, work, wave or beckon; a run is left out);
+this one has `idle`, `walk`, `look` (the library's breathe and look around) and `beckon` (its
+one-handed wave, a greeting more than a come-here), and no `work`, so the page plays `idle` for
+it. Its walk came in place from the generator: a planted foot goes back at 1.45 m a second (1.96 m
+a second in the hall) and drifts under 8 mm, and the hips sway 5 cm forward and back with the steps
+and end where they start. A later figure from the generator is its folder of files (the rigged
+figure saved as `character.glb`, the walk and any library clips as other .glb files beside it)
+and one command, which writes `pilot.glb` here; then run the test:
 
     Blender --background --factory-startup --python world/people/pilot.py -- <that folder>
+    node --test world/people/people.test.mjs
 
 `standin.glb` is a plain figure in an olive flight suit and a white helmet with a dark visor,
 made here from simple shapes by `standin.py` (12,980 triangles, 22 bones, two materials, the five
