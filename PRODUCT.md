@@ -113,8 +113,11 @@ typed in the world goes to that pane or is refused with the reason.
   spark at its tip; they go in and out of the bays' doors.
 - A pilot stands by each ship that holds a space with a session (since 2026-12-07, the owner's
   wish for "pilots ... milling about around their ships when they're active"; `world/people`):
-  a skinned, animated figure that idles, strolls a few metres before its ship's nose, stops to
-  look the ship over, and keeps off the hull, a waiting session's emitter and beacon, the ramps,
+  a skinned, animated figure that idles, strolls about its ship, stops to look the ship over,
+  and stays inside the box painted round its ship on the floor or the terrace (the owner,
+  2026-12-07: "The pilots need to be inside their square of their ship"), 0.65 m in from the
+  line so not even a saluting elbow crosses it, in what the hull leaves free there; it never
+  leaves the box to reach the owner, it turns to them where it stands. It keeps off the hull, a waiting session's emitter and beacon, the ramps,
   the droids' working places and the owner. By gesture alone it follows the ship's sessions: one
   needing the owner and it turns to the owner and salutes, again every ten seconds; one working and it is busy at the
   ship; else it strolls. It wears no state colour. It goes when its ship takes off and is back

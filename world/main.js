@@ -263,6 +263,6 @@ requestAnimationFrame(frame);
 window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, pilots: () => pilots };
 if (GRAPHICS.crew && query.get('pilots') !== '0') {
   loadFigure(new URL('./people/pilot.glb', import.meta.url)).then((figure) => {
-    pilots = createPilots(scene, figure, () => ({ spaces: fleet.spaces(), berths: fleet.berths(), flight: (key) => sorties.track(key), walk: fleet.walk(), plan: fleet.plan(), droids: crew?.where() ?? [] }), camera);
+    pilots = createPilots(scene, figure, () => ({ spaces: fleet.spaces(), berths: fleet.berths(), flight: (key) => sorties.track(key), walk: fleet.walk(), plan: fleet.plan(), droids: crew?.where() ?? [], ships: sorties.list() }), camera);
   }).catch((error) => console.error('FAILED: the pilots\' figure did not load.', error));
 }

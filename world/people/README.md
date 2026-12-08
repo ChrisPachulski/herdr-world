@@ -117,6 +117,16 @@ tall as its own file makes it (times the hall's measure, so a 2.2 m figure stand
 and walks at its own walk's pace. Two by one ship keep off the spots where the other stands or is
 going and hold for each other as for a droid.
 
+## Where a pilot stands
+
+Inside its ship's painted box (bowl.js `paintedOf`, the box deck.js draws: the hull's footprint and
+1.2 m more), `LINE` (0.65 m) in from the line, so no part of the figure crosses it, even the elbow
+of a salute. Its places (`spotsOf`) are a ring round the footprint, half a metre out, where no hull
+reaches, and places under the footprint where nothing of the hull stands over them, found by rays
+down through the ship's own meshes (`hullClear`); every way it walks is inside too. It never leaves
+the box to reach the owner. With all 32 ships out, every ship keeps at least 19 places (the TARDIS,
+smallest); the test holds every ship of the stable to three or more.
+
 ## Meeting a pilot
 
 A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them, plays

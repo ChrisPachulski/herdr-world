@@ -17,11 +17,12 @@
 // scale, and the clip is played faster or slower with the pilot's speed, so a planted foot stays
 // where it was put down. Each stands as tall as its own file makes it, times the hall's scale.
 import { THREE, basic } from '../../storyboard/rig.js';
-import { EYE, rampRect, foreOf } from '../bowl.js';
+import { EYE, rampRect, foreOf, rectOf, PAINTED } from '../bowl.js';
 import { known } from '../words.js';
 import { standAt, within } from '../floorplan.js';
 import { copyOf } from './figure.js';
 import { SHIPS } from '../ships/index.js';
+import { hullStruck } from '../facing.js';
 
 // The original-design ships, whose pilot is the one figure (pilot.glb, the astronaut): the first
 // twelve of the stable, as ships/index.js keeps them. Every other ship is a guest, modelled on a
@@ -37,6 +38,8 @@ export function crewOf(id, figure) {
 
 export const SCALE = EYE / 1.7;                     // the hall is built to an eye 2.3 m up, as the droids are (crew.js)
 const RADIUS = 0.45;                                // metres of floor a pilot keeps round its feet, at the hall's scale
+export const LINE = 0.65;                                  // metres a pilot's middle keeps inside its ship's painted box: its saluting elbow reaches 0.6 m out, at the hall's scale
+const HIGH = 60;                                    // metres over the floor the rays that find a ship's hull over a place start from, over any hull
 const BODY = 0.3;                                   // the owner's half width, kept from a pilot by the walker
 const TURN = 2.6;                                   // radians a second a pilot turns
 const AHEAD = 1.8;                                  // metres: a droid, the owner or another pilot this near ahead holds it up
@@ -106,47 +109,101 @@ function fixtures(berth) {
   });
 }
 
-// Whether a pilot may stand at (x, z) on a berth's floor (y): the walker's own floor there at that
-// height, clear of every block with RADIUS to spare all round, off every ramp and clear of what
-// stands before the nose.
-export function standable(walk, plan, berth, x, z, avoid = fixtures(berth)) {
+// The walker's floor plan with a berth's own block lifted: inside its painted box a pilot may stand
+// where the hull itself is not (clear), though the owner is kept off the hull's whole footprint.
+const lifted = new WeakMap();
+function without(walk, berth) {
+  const own = rectOf(berth, 0.6);
+  const key = own.at.join() + ',' + own.turn;
+  if (!lifted.has(walk)) lifted.set(walk, new Map());
+  const seen = lifted.get(walk);
+  if (!seen.has(key)) {
+    const same = (block) => block.kind === 'rect' && block.turn === own.turn && Math.abs(block.at[0] - own.at[0]) < 1e-6 && Math.abs(block.at[1] - own.at[1]) < 1e-6;
+    seen.set(key, { ...walk, areas: walk.areas.map((area) => ({ ...area, blocks: (area.blocks ?? []).filter((block) => !same(block)) })) });
+  }
+  return seen.get(key);
+}
+
+// Whether a pilot may stand at (x, z) on a berth's floor (y): inside the box painted round its
+// ship, LINE metres in from the line; on the walker's floor there at that height with RADIUS to
+// spare all round, its own ship's footprint aside; clear of its ship's hull itself (clear(x, z),
+// the hull's own meshes in the page); off every ramp and clear of what stands before the nose.
+export function standable(walk, plan, berth, x, z, avoid = fixtures(berth), clear = () => true) {
   if (!walk) return false;
+  if (!within(rectOf(berth, PAINTED - LINE), x, z)) return false;
   const y = berth.y;
+  const floor = without(walk, berth);
   const ring = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]];
   for (const [u, v] of ring) {
-    const at = standAt(walk, x + u * RADIUS, z + v * RADIUS, y);
+    const at = standAt(floor, x + u * RADIUS, z + v * RADIUS, y);
     if (!at || Math.abs(at.y - y) > 0.05) return false;
   }
   if ((plan?.ramps ?? []).some((ramp) => within(rampRect(ramp, 1.5), x, z) || within({ ...rampRect(ramp, 1.5), half: [ramp.half + 1.2, (ramp.to + 1.5 - ramp.from) / 2 + 1.2] }, x, z))) return false;
-  return !avoid.some((shape) => within(shape, x, z));
+  if (avoid.some((shape) => within(shape, x, z))) return false;
+  return clear(x, z);
 }
 
 // Whether a pilot may walk straight from a to b: every quarter metre of the way standable.
-export function clearWay(walk, plan, berth, a, b, avoid = fixtures(berth)) {
+export function clearWay(walk, plan, berth, a, b, avoid = fixtures(berth), clear = () => true) {
   const far = Math.hypot(b.x - a.x, b.z - a.z);
   const parts = Math.max(1, Math.ceil(far / 0.25));
   for (let i = 1; i <= parts; i += 1) {
-    if (!standable(walk, plan, berth, a.x + ((b.x - a.x) * i) / parts, a.z + ((b.z - a.z) * i) / parts, avoid)) return false;
+    if (!standable(walk, plan, berth, a.x + ((b.x - a.x) * i) / parts, a.z + ((b.z - a.z) * i) / parts, avoid, clear)) return false;
   }
   return true;
 }
 
-// The places a pilot stops at before its ship: a few across the nose and a few deep, those it
-// may stand on. Each looks at the ship's middle. The one marked work, the nearest the nose and
-// its middle, is where it works.
-export function spotsOf(walk, plan, berth) {
+// Whether a ship's hull leaves a pilot's place clear: rays down from high over the middle and 0.3 m
+// round it strike none of its meshes before the floor (facing.js hullStruck). A ray that starts
+// inside a hull strikes nothing, so they start high; and so a place under a wing, however high,
+// counts as taken. Asked once a place, a tenth of a metre apart.
+export function hullClear(hull, floorY) {
+  const seen = new Map();
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  return (x, z) => {
+    if (!hull) return true;
+    const key = Math.round(x * 10) + ',' + Math.round(z * 10);
+    if (!seen.has(key)) {
+      let free = true;
+      for (const [dx, dz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) {
+        ray.origin.set(x + dx, floorY + HIGH, z + dz);
+        if (hullStruck(ray, hull, HIGH - 0.03) !== null) free = false;
+        if (!free) break;
+      }
+      seen.set(key, free);
+    }
+    return seen.get(key);
+  };
+}
+
+// The places a pilot stops at by its ship, all inside its painted box: a ring round the hull's
+// footprint, half a metre out, which no hull reaches into, and places under the hull's
+// footprint where the hull leaves the floor clear (beside a nose, under a wing), each standable.
+// Each looks at the ship's middle. The one marked work, the nearest the middle of the nose, is
+// where it works.
+export function spotsOf(walk, plan, berth, clear = () => true) {
   const f = berth.foot;
   const mid = (f.minX + f.maxX) / 2;
-  const half = (f.maxX - f.minX) / 2;
   const avoid = fixtures(berth);
-  const deep = berth.tier ? [0.9, 1.4, 1.9] : [WORK_PLACE, 3.0, 4.4, 5.8];
-  const across = [0, -0.35, 0.35, -0.7, 0.7, -1, 1];
   const middle = onBerth(berth, mid, (f.minZ + f.maxZ) / 2);
   const out = [];
-  for (const d of deep) {
-    for (const a of across) {
-      const at = onBerth(berth, mid + a * Math.max(1.2, half), f.maxZ + d);
-      if (standable(walk, plan, berth, at.x, at.z, avoid)) out.push({ x: at.x, z: at.z, look: middle, rank: d + Math.abs(a) * 2 });
+  const add = (lx, lz) => {
+    const at = onBerth(berth, lx, lz);
+    if (standable(walk, plan, berth, at.x, at.z, avoid, clear)) out.push({ x: at.x, z: at.z, look: middle, rank: f.maxZ + PAINTED - lz + Math.abs(lx - mid) * 0.5 });
+  };
+  const ring = PAINTED - LINE - 0.1;                 // out from the footprint
+  for (let lx = f.minX - ring; lx <= f.maxX + ring + 1e-6; lx += 0.6) {
+    add(lx, f.maxZ + ring);
+    add(lx, f.minZ - ring);
+  }
+  for (let lz = f.minZ - ring + 0.6; lz <= f.maxZ + ring - 0.6 + 1e-6; lz += 0.6) {
+    add(f.minX - ring, lz);
+    add(f.maxX + ring, lz);
+  }
+  // Under the footprint, within 3 m of its edge, where the hull is clear.
+  for (let lx = f.minX + 0.3; lx <= f.maxX - 0.3; lx += 0.6) {
+    for (let lz = f.minZ + 0.3; lz <= f.maxZ - 0.3; lz += 0.6) {
+      if (Math.min(lx - f.minX, f.maxX - lx, lz - f.minZ, f.maxZ - lz) <= 3) add(lx, lz);
     }
   }
   out.sort((a, b) => a.rank - b.rank);
@@ -272,10 +329,12 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // The spots before a berth, worked out again when the berth or the floor changes.
-  function spotsFor(pilot, berth, walk, plan) {
+  function spotsFor(pilot, berth, walk, plan, ships) {
     const key = [berth.x, berth.z, berth.y, berth.yaw].map((v) => v.toFixed(2)).join();
     if (key !== pilot.spotKey || walk !== pilot.walkSeen) {
-      pilot.spots = spotsOf(walk, plan, berth);
+      const hull = (ships ?? []).find((ship) => ship.key === pilot.ship)?.hull ?? null;
+      pilot.clear = hullClear(hull, berth.y);
+      pilot.spots = spotsOf(walk, plan, berth, pilot.clear);
       pilot.spotKey = key;
       pilot.walkSeen = walk;
     }
@@ -307,7 +366,7 @@ export function createPilots(scene, figure, sources, camera) {
       return;
     }
     const here = { x: pilot.x, z: pilot.z };
-    const reach = (spot) => clearWay(source.walk, source.plan, berth, here, spot);
+    const reach = (spot) => clearWay(source.walk, source.plan, berth, here, spot, undefined, pilot.clear);
     if (pilot.mood === 'work' || pilot.mood === 'ask') {
       const place = spots.find((spot) => spot.work && !taken(pilot, spot)) ?? spots.find((spot) => !taken(pilot, spot)) ?? spots[0];
       if (Math.hypot(place.x - pilot.x, place.z - pilot.z) > 0.3 && reach(place)) return send(pilot, place, pilot.mood);
@@ -385,7 +444,7 @@ export function createPilots(scene, figure, sources, camera) {
     if (pilot.state !== 'walk' && nearest < SHY) {
       const droid = droids.find((item) => Math.hypot(item.x - pilot.x, item.z - pilot.z) === nearest);
       const away = [...pilot.spots].sort((a, b) => Math.hypot(b.x - droid.x, b.z - droid.z) - Math.hypot(a.x - droid.x, a.z - droid.z));
-      const spot = away.find((item) => Math.hypot(item.x - droid.x, item.z - droid.z) > nearest + 1 && clearWay(source.walk, source.plan, berth, pilot, item));
+      const spot = away.find((item) => Math.hypot(item.x - droid.x, item.z - droid.z) > nearest + 1 && clearWay(source.walk, source.plan, berth, pilot, item, undefined, pilot.clear));
       if (spot) send(pilot, spot, 'idle');
     }
     if (pilot.state === 'walk') {
@@ -472,20 +531,20 @@ export function createPilots(scene, figure, sources, camera) {
         if (!pilot) {
           pilot = make(key, ship, own);
           pilots.set(key, pilot);
-          spotsFor(pilot, berth, source.walk, source.plan);
+          spotsFor(pilot, berth, source.walk, source.plan, source.ships);
           const start = pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) ?? pilot.spots.find((spot) => !taken(pilot, spot)) ?? pilot.spots[0];
           if (!start) {
             pilot.copy.root.visible = false;
             continue;
           }
           Object.assign(pilot, { x: start.x, z: start.z, y: berth.y, heading: Math.atan2(start.look.x - start.x, start.look.z - start.z), until: seconds + between(STAY.idle) });
-        } else spotsFor(pilot, berth, source.walk, source.plan);
+        } else spotsFor(pilot, berth, source.walk, source.plan, source.ships);
         pilot.copy.root.visible = pilot.spots.length > 0;
         if (!pilot.spots.length) continue;
         pilot.y = berth.y;
         pilot.mood = mood;
         // A spot that is no longer standable (the floor changed under it) sends the pilot back to the nearest that is.
-        if (!standable(source.walk, source.plan, berth, pilot.x, pilot.z) && pilot.state !== 'walk') {
+        if (!standable(source.walk, source.plan, berth, pilot.x, pilot.z, undefined, pilot.clear) && pilot.state !== 'walk') {
           const near = [...pilot.spots].sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z))[0];
           Object.assign(pilot, { x: near.x, z: near.z, state: 'idle', until: seconds + 2 });
         }

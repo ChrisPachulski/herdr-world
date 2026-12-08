@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS } from './figure.js';
-import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE } from './pilots.js';
-import { planBowl, walkPlan, rectOf } from '../bowl.js';
+import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear } from './pilots.js';
+import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
+import { SHIPS } from '../ships/index.js';
 import { within } from '../floorplan.js';
 
 // Node decodes no images: a map inside a figure is read for its size alone, from its PNG or JPEG
@@ -153,12 +154,47 @@ test('a ship has a pilot only with a session, on its berth and not flying', () =
   assert.equal(wanted([space(['blocked'])], docked, () => null)[0].mood, 'ask');
 });
 
-test("a pilot's spots are before the nose, off the hull with room to spare, and one is where it works", () => {
-  const spots = spotsOf(walk, plan, berth);
+// A hull standing on the whole of its footprint, 3 m tall, as the page's hull meshes are struck.
+const hullOn = (b) => {
+  const r = rectOf(b);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(r.half[0] * 2, 3, r.half[1] * 2), new THREE.MeshBasicMaterial());
+  mesh.position.set(r.at[0], b.y + 1.5, r.at[1]);
+  mesh.rotation.y = r.turn;
+  mesh.updateMatrixWorld(true);
+  return mesh;
+};
+const inside = (b, x, z) => within(rectOf(b, PAINTED - LINE + 1e-6), x, z);
+
+test("a pilot's spots are inside its ship's painted box, LINE in from the line, off the hull, and one is where it works", () => {
+  assert.equal(PAINTED, 1.2, 'the box deck.js paints');
+  const spots = spotsOf(walk, plan, berth, hullClear(hullOn(berth), berth.y));
   assert.ok(spots.length >= 6, String(spots.length));
   assert.equal(spots.filter((spot) => spot.work).length, 1);
-  const hull = rectOf(berth, 0.6 + 0.4);
-  for (const spot of spots) assert.ok(!within(hull, spot.x, spot.z), JSON.stringify(spot));
+  for (const spot of spots) {
+    assert.ok(inside(berth, spot.x, spot.z), 'inside the box ' + JSON.stringify(spot));
+    assert.ok(!within(rectOf(berth, 0.29), spot.x, spot.z), 'off the hull ' + JSON.stringify(spot));
+  }
+});
+
+test('for every ship of the stable, every spot and every clear way between two spots lies inside its painted box less LINE', () => {
+  const ids = SHIPS.map((ship) => ship.id);
+  const bowl = planBowl([{ id: 'a', slot: 'near-left', ships: ids.slice(0, 8) }, { id: 'b', slot: 'near-right', ships: ids.slice(8, 16) }, { id: 'c', slot: 'far-left', ships: ids.slice(16, 24) }, { id: 'd', slot: 'far-right', ships: ids.slice(24) }], () => FOOT);
+  const floor = walkPlan(bowl);
+  const kept = {};
+  for (const b of bowl.berths) {
+    const clear = hullClear(hullOn(b), b.y);
+    const spots = spotsOf(floor, bowl, b, clear);
+    kept[b.id] = spots.length;
+    for (const s of spots) assert.ok(inside(b, s.x, s.z), b.id + ' spot outside');
+    // Each spot's ways to its two nearest and to the work spot: the ways a pilot takes most.
+    const near = (a) => [...spots].filter((s) => s !== a).sort((u, v) => Math.hypot(u.x - a.x, u.z - a.z) - Math.hypot(v.x - a.x, v.z - a.z)).slice(0, 2);
+    for (const a of spots.slice(0, 12)) for (const s of [...near(a), spots[0]]) {
+      if (a === s || !clearWay(floor, bowl, b, a, s, undefined, clear)) continue;
+      for (let k = 0; k <= 8; k += 1) assert.ok(inside(b, a.x + ((s.x - a.x) * k) / 8, a.z + ((s.z - a.z) * k) / 8), b.id + ' way outside');
+    }
+  }
+  const few = Object.entries(kept).filter(([, n]) => n < 3);
+  assert.deepEqual(few, [], 'ships with fewer than three spots: ' + JSON.stringify(kept));
 });
 
 test('the way through the ship is never clear, and the hull is not standable', () => {
@@ -166,8 +202,9 @@ test('the way through the ship is never clear, and the hull is not standable', (
   const front = onBerth(berth, (f.minX + f.maxX) / 2, f.maxZ + 3);
   const back = onBerth(berth, (f.minX + f.maxX) / 2, f.minZ - 3);
   const middle = onBerth(berth, 0, 0);
-  assert.equal(standable(walk, plan, berth, middle.x, middle.z), false);
-  assert.equal(clearWay(walk, plan, berth, front, back), false);
+  const clear = hullClear(hullOn(berth), berth.y);
+  assert.equal(standable(walk, plan, berth, middle.x, middle.z, undefined, clear), false);
+  assert.equal(clearWay(walk, plan, berth, front, back, undefined, clear), false);
 });
 
 test("pilots on the deck keep off the hull, walk at the walk clip's pace and leave with the ship", () => {
@@ -176,14 +213,16 @@ test("pilots on the deck keep off the hull, walk at the walk clip's pace and lea
   camera.position.set(0, 2.3, 200);
   let flight = { state: 'docked' };
   let statuses = ['idle'];
-  const pilots = createPilots(scene, figure, () => ({ spaces: [space(statuses)], berths: docked, flight: () => flight, walk, plan, droids: [] }), camera);
-  const hull = rectOf(berth, 0.6);
+  const ships = [{ key: 'm:kestrel', hull: hullOn(berth) }];
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(statuses)], berths: docked, flight: () => flight, walk, plan, droids: [], ships }), camera);
+  const hull = rectOf(berth, 0.29);
   let fastest = 0;
   let walked = 0;
   for (let i = 0; i < 60 * 40; i += 1) {
     pilots.tick(1 / 60, i / 60);
     const [p] = pilots.report().pilots;
     assert.ok(!within(hull, p.x, p.z), 'inside the hull at ' + i);
+    assert.ok(inside(berth, p.x, p.z), 'outside its painted box at ' + i);
     fastest = Math.max(fastest, p.speed);
     if (p.clip === 'walk') walked += 1;
   }
