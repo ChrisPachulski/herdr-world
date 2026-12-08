@@ -29,7 +29,8 @@ export function levelFrom(saved, search) {
 //   (main.js readyFaced); off, they are built and compiled as the ship is boarded, with a pause
 //   then. The sky and the cabin's windows (voyage.prerender) are drawn at every level: a flight
 //   cannot go on without them;
-// crew: whether the crew roams the hall. Scenery only: nothing is chosen or seen through it.
+// crew: whether the crew roams the hall: the droids, and the pilots by their ships (people/pilots.js).
+//   Scenery only: nothing is chosen or seen through it.
 // The podium's projection of the ship on show is drawn at every level: it is how a ship is seen
 // and chosen there, so it is not a setting.
 export const SETTINGS = Object.freeze({

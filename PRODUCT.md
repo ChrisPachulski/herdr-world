@@ -111,6 +111,21 @@ typed in the world goes to that pane or is refused with the reason.
   stiff steps with its hands held before it. Most often they go to a job, beside a docked
   ship or at a bay's bench or thruster, and work there for a while with an arm out and a
   spark at its tip; they go in and out of the bays' doors.
+- A pilot stands by each ship that holds a space with a session (since 2026-12-07, the owner's
+  wish for "pilots ... milling about around their ships when they're active"; `world/people`):
+  a skinned, animated figure that idles, strolls a few metres before its ship's nose, stops to
+  look the ship over, and keeps off the hull, a waiting session's emitter and beacon, the ramps,
+  the droids' working places and the owner. By gesture alone it follows the ship's sessions: one
+  needing the owner and it turns to the owner and beckons; one working and it is busy at the
+  ship; else it strolls. It wears no state colour. It goes when its ship takes off and is back
+  when the ship is home. Every pilot is a copy of one figure file, `world/people/pilot.glb`,
+  which a better figure replaces with no change to the code (`world/people/README.md` says what
+  the file must be); the one there now is a plain stand-in in a flight suit and helmet, made in
+  Blender here. Assumptions, not yet the owner's decisions: one pilot per ship, whatever its
+  number of sessions; a finished or unsure session leaves the pilot strolling; pilots come and
+  go with the crew's graphics setting (not at low); the droids do not give way to pilots, so a
+  pilot steps aside when a droid comes up to it; later figures come from an image-to-3D
+  generator and an auto-rigger, with the Mixamo bone names.
 - Built in Blender (since 2026-11-30, the owner's request; `world/blender`, with the droids' own
   kit): what stands in a crew bay (the thruster in its cradle under the hoist, the benches, the
   racks and their crates, the console), the ship podium, the face and great door of the ship
