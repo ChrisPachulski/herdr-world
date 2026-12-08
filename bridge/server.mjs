@@ -480,6 +480,15 @@ export function unsentMove(whose, why) {
   return `The space stays on its ship: ${whose} could not be reached${why ? ` (${String(why).trim().split('\n').pop().slice(0, 200)})` : ''}. Try again once it answers.`;
 }
 
+// Whether the ship the owner picked for a new space was a real choice, to be kept as one
+// picked in Change ship is: an original (not in `known`) picked while at least one known ship
+// in `ships` was free, held by no space anywhere and not being set up (`taken`). A known ship
+// needs no keeping, and an original picked because no known ship was free is no choice, so
+// that space still moves to a known ship once one frees up.
+export function realChoice(ship, ships, known, taken) {
+  return !known.has(ship) && ships.some((item) => item !== ship && known.has(item) && !taken.has(item));
+}
+
 // What `except`'s spaces must leave alone. `taken` is every ship a space holds on any other
 // machine, and those being set up for a new space: a ship new to a space here is never one of
 // them. A machine that is not answering still holds the ships its spaces had when it was
@@ -588,14 +597,17 @@ export function claimsFor(claims, id, local) {
 }
 
 // Give the ships other bridges have claimed for new spaces on a machine, and for spaces the
-// owner moved to another ship. A claim is { workspace, ship, slot, at, machine?, chosen? },
+// owner moved to another ship. A claim is { workspace, ship, slot, at, machine?, chosen?, picked? },
 // `slot` the berth the other bridge chose. One is taken when its space is here, the ship is in
 // the fleet and no other space here holds it; it keeps the berth it was claimed with if no
-// other ship here stands there, and is given one by pair() if not. A claim with `chosen` is the
-// owner's move of a space that is berthed already: it is taken as reship() does it, with the
-// spaces sharing that space's ship and the berth worked out here in the bay of `slots`
-// berths, and every space moved is marked chosen. One is dropped when it is taken, refused,
-// or has waited longer than CLAIM_LIFE for its space. Gives back what was done with each.
+// other ship here stands there, and is given one by pair() if not. A claim for a new space
+// with `picked` is the owner's real choice of an original (see realChoice): it is taken the
+// same way, and its space alone is marked chosen, so pair() leaves it on that ship. A claim
+// with `chosen` is the owner's move of a space that is berthed already: it is taken as
+// reship() does it, with the spaces sharing that space's ship and the berth worked out here
+// in the bay of `slots` berths, and every space moved is marked chosen. One is dropped when
+// it is taken, refused, or has waited longer than CLAIM_LIFE for its space. Gives back what
+// was done with each.
 export function applyClaims(kept, claims, ids, ships, now = Date.now(), { slots = Infinity, sizes = {} } = {}) {
   const here = new Set(ids);
   return claims.map((claim) => {
@@ -613,13 +625,14 @@ export function applyClaims(kept, claims, ids, ships, now = Date.now(), { slots 
       return { claim, done: 'taken' };
     }
     const berth = Number.isInteger(claim.slot) && !Object.entries(kept).some(([id, entry]) => id !== claim.workspace && here.has(id) && entry?.ship && entry.slot === claim.slot) ? claim.slot : null;
-    kept[claim.workspace] = { ...(kept[claim.workspace] ?? {}), ship: claim.ship, slot: berth };
+    kept[claim.workspace] = { ...(kept[claim.workspace] ?? {}), ship: claim.ship, slot: berth, ...(claim.picked === true && { chosen: true }) };
     return { claim, done: 'taken' };
   });
 }
 
 // The claims other bridges have left here, each in a file of its own. A claim for a machine
 // with no bridge of its own is filed as machine--workspace, which no workspace id can be.
+// `chosen` and `picked` are each either absent or true; a claim with any other value is none.
 function readClaims() {
   try {
     return readdirSync(claimDir).filter((name) => name.endsWith('.json')).flatMap((name) => {
@@ -628,7 +641,9 @@ function readClaims() {
         const named = claim.machine === undefined || (typeof claim.machine === 'string' && ID.test(claim.machine));
         // A claim from a bridge that knows no moves of a space has no `chosen`; any other value than true is no claim.
         const chosen = claim.chosen === undefined || claim.chosen === true;
-        return named && chosen && ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
+        // Nor has one from a bridge that keeps no pick for a new space any `picked`.
+        const picked = claim.picked === undefined || claim.picked === true;
+        return named && chosen && picked && ID.test(claim.workspace ?? '') && ID.test(claim.ship ?? '') && Number.isFinite(claim.at) ? [{ ...claim, slot: Number.isInteger(claim.slot) ? claim.slot : null, file: name }] : [];
       } catch {
         return [];
       }
@@ -878,9 +893,13 @@ async function readTold(machine) {
 // a space that is berthed already, is every space that moved with it: the claim says so
 // (`chosen`), so the other bridge moves the spaces sharing its ship too and keeps the owner's
 // choice, and each of them stands here at the new ship until that bridge says the same; they
-// are held only once the claim is sent, since a move whose claim is not sent is no move. Gives
-// back whether it was sent, and if not, whose bridge could not be reached and why.
-async function sendClaim(machine, workspace, ship, slot, moved = null) {
+// are held only once the claim is sent, since a move whose claim is not sent is no move.
+// `picked`, for a new space, says the owner's pick was a real choice (see realChoice), so the
+// other bridge keeps that space on it. A new space is held as soon as the claim is made, and
+// the hold is dropped again when the claim is not sent, so no hold stands for a claim the
+// other bridge never got. Gives back whether it was sent, and if not, whose bridge could not
+// be reached and why.
+async function sendClaim(machine, workspace, ship, slot, moved = null, picked = false) {
   const keeper = ownBridge(machine) ? machine : deputyFor(machine);
   if (!keeper || !ID.test(machine.id) || !ID.test(workspace) || !ID.test(ship)) return { sent: false, whose: `the bridge that berths ${machine.name}`, why: 'no claim can be made for that space' };
   const through = keeper === machine ? null : machine.id;
@@ -888,7 +907,7 @@ async function sendClaim(machine, workspace, ship, slot, moved = null) {
     for (const id of moved ?? [workspace]) if (ID.test(id)) claimed.set(`${machine.id}/${id}`, { ship, at: Date.now() });
   };
   if (!moved) hold();
-  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now(), ...(moved && { chosen: true }), ...(through && { machine: through }) });
+  const body = JSON.stringify({ workspace, ship, slot: Number.isInteger(slot) ? slot : null, at: Date.now(), ...(moved && { chosen: true }), ...(!moved && picked && { picked: true }), ...(through && { machine: through }) });
   const file = through ? `${through}--${workspace}` : workspace;
   const whose = through ? `${keeper.id}'s bridge, which berths it` : `${machine.id}'s own bridge`;
   try {
@@ -896,6 +915,7 @@ async function sendClaim(machine, workspace, ship, slot, moved = null) {
     console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${whose}`);
   } catch (error) {
     console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with ${whose}, so it may berth that space elsewhere: ${error.message}`);
+    if (!moved && claimed.get(`${machine.id}/${workspace}`)?.ship === ship) claimed.delete(`${machine.id}/${workspace}`);
     machine.nextTold = Date.now() + 5000;
     return { sent: false, whose, why: error.message };
   }
@@ -1278,6 +1298,13 @@ export function cleanName(text) {
 // launcher by name. Herdr does not expand `~` and opens a folder that is not there as the
 // home folder without a word, so the shell does the `cd` and a wrong folder stops it
 // there. A workspace this makes that never gets an agent is closed again.
+// An original the owner picked while a known ship was free is kept as their choice (see
+// realChoice), here and, through the claim, on the bridge that berths the machine. When that
+// bridge cannot be told, the space still starts, since the workspace and the agent are the
+// point and the ship can be changed after: the ship is not held for it (see sendClaim) and
+// it keeps no owner's choice here either, so this bridge and that one agree from the start
+// and that bridge's pairings show as soon as they are read; the page is told whose bridge
+// and why (`unsent`), and Change ship sets the ship once that bridge answers.
 async function startSpace(res, body) {
   const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
   const folder = typeof body.folder === 'string' ? body.folder.trim() : '';
@@ -1288,10 +1315,12 @@ async function startSpace(res, body) {
   }
   const kept = (berths[machine.id] ??= Object.create(null));
   const mine = Object.values(kept).filter((entry) => entry?.ship && !entry.gone);
-  if (heldElsewhere(null).taken.has(body.ship)) {
+  const { taken } = heldElsewhere(null);
+  if (taken.has(body.ship)) {
     send(res, 409, { error: 'Another space has that ship now. Pick another.' });
     return;
   }
+  const chosen = realChoice(body.ship, POOL, KNOWN, taken);
   const bay = new Map(mine.filter((entry) => Number.isInteger(entry.slot)).map((entry) => [entry.slot, entry.ship]));
   if (new Set(mine.map((entry) => entry.ship)).size >= bayOf(machine)) {
     send(res, 409, { error: `Every berth in ${machine.name}'s bay is taken. Close a space there first, or pick another machine.` });
@@ -1316,6 +1345,7 @@ async function startSpace(res, body) {
   const before = Object.values(kept).find((entry) => entry?.gone && entry.ship === body.ship)?.slot;
   const slot = berthFor(body.ship, bay, bayOf(machine), SIZES, before);
   let made = null;
+  let unsent = null;
   const undo = async () => {
     if (!made) return;
     delete kept[made.workspace.workspace_id];
@@ -1326,9 +1356,15 @@ async function startSpace(res, body) {
   try {
     made = JSON.parse(await run(['workspace', 'create', '--label', name, '--no-focus'], label(machine), 20000)).result;
     for (const [id, entry] of Object.entries(kept)) if (entry?.gone && entry.ship === body.ship) delete kept[id];
-    kept[made.workspace.workspace_id] = { ship: body.ship, slot, label: name.trim().toLowerCase() };
+    kept[made.workspace.workspace_id] = { ship: body.ship, slot, label: name.trim().toLowerCase(), ...(chosen && { chosen: true }) };
     save();
-    await sendClaim(machine, made.workspace.workspace_id, body.ship, slot);
+    const elsewhere = Boolean(ownBridge(machine) || deputyFor(machine));
+    const told = await sendClaim(machine, made.workspace.workspace_id, body.ship, slot, null, chosen);
+    if (elsewhere && !told.sent) {
+      if (Object.hasOwn(kept, made.workspace.workspace_id)) delete kept[made.workspace.workspace_id].chosen;
+      save();
+      unsent = { whose: told.whose, why: String(told.why ?? '').trim().split('\n').pop().slice(0, 200) };
+    }
     await run(['pane', 'run', made.root_pane.pane_id, `${cdLine(folder)} && ${launcher}`], label(machine), 20000);
   } catch (error) {
     await undo();
@@ -1347,7 +1383,7 @@ async function startSpace(res, body) {
   console.log(`started a space at ${machine.id}/${made.workspace.workspace_id} with ${launcher} in ${folder}, berthed with ${body.ship}`);
   if (machine.busy) machine.nextPoll = 0;
   else await poll(machine);
-  send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked' });
+  send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked', ...(unsent && { unsent }) });
 }
 
 // Move a space to another ship from the stores, as the owner picked on the page: the spaces

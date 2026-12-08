@@ -4,7 +4,8 @@
 // started droids bring it out of the stores to that machine's bay (tow.js). Opened by
 // facing the podium and pressing F, with the New space button or Shift N from anywhere,
 // and from the seat of a ship whose space has gone, with that ship and its bay chosen.
-// The same sheet changes the ship a space is berthed with (C, facing that ship on the deck):
+// The same sheet changes the ship a space is berthed with (C, facing that ship on the deck, or
+// aboard it in its bay):
 // it then shows only the ships in the stores, and the bridge does the swap (POST /api/ship).
 // The bridge does the rest (bridge/server.mjs, startSpace): it makes the workspace, `cd`s
 // its shell to the folder, types the launcher, and closes the workspace again if no agent
@@ -34,6 +35,25 @@ export function swapLine({ machine, workspace, was, sharing }) {
     : sharing.length === 1 ? `, and ${sharing[0].label}, which shares it, moves with it`
       : `, and the ${plural(sharing.length, 'other space', 'other spaces')} that share it move with it`;
   return `${workspace.label} on ${machine.name} leaves the ${old} for the ship you pick${along}. Droids take the ${old} back to the stores and bring the new one out to its berth.`;
+}
+
+// Change ship aboard: the space berthed with the ship the owner is in (`here`, from voyage.js),
+// while that ship stands docked on its berth and its machine is answering, as { machine,
+// workspace }; null otherwise. Several spaces sharing the ship give the first, as on the deck,
+// and the rest move with it all the same (swapOf).
+export function swapAboard(state, here) {
+  if (!here?.docked) return null;
+  const machine = state?.machines?.find((entry) => entry.id === here.machine);
+  const workspace = machine?.online ? machine.workspaces.find((entry) => entry.ship === here.ship) : null;
+  return workspace ? { machine: machine.id, workspace: workspace.id } : null;
+}
+
+// The toast once a new space has started. `unsent` ({ whose, why }) comes when the bridge that
+// berths its machine could not be told the ship picked: the space is there, but that bridge may
+// berth it with another ship until it answers and Change ship sets it.
+export function startedLine({ ship, machine, waiting = false, unsent = null }) {
+  if (unsent) return `The new space ${waiting ? 'opened on a question' : 'started'}, but ${unsent.whose || 'the bridge that berths it'} could not be told its ship, so it may be berthed with another. Change ship sets it once that bridge answers.`;
+  return `${waiting ? 'The new space opened on a question. ' : ''}Droids are bringing the ${ship ?? 'ship'} out to ${machine ? `${machine}'s` : 'its'} bay`;
 }
 
 export function createFounder({ state, moving, launch, reship, saveLaunchers, recall, remember, toast, onPick, onOpen, onClose }) {

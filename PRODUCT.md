@@ -253,7 +253,13 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - Change ship (C facing a ship that holds a space, or its button; the owner's request,
   2026-12-08): the same sheet, showing only the ships in the stores. The space, and any
   sharing its ship, moves to the one picked; droids take the old ship back to the stores and
-  bring the new one out to its berth.
+  bring the new one out to its berth. It works aboard too (C or its button in the seat or
+  the room, while the ship stands docked; the owner's call, 2026-12-08): once the bridge has
+  moved the space, the owner is set down on the deck beside the ship, as getting out does,
+  since no ship is towed with the owner aboard.
+- A new space whose ship could not be told to the bridge that berths its machine still
+  starts, and says so (the owner's call, 2026-12-08): that bridge may berth it with another
+  ship until it answers, and Change ship then sets it.
 - Droids then tow the ship out of the stores to its berth, one tow at a time. When a
   space closes its ship is towed back in, once it is home and empty.
 
@@ -289,7 +295,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - One pool of 32 ships serves every machine, one space to a ship. A bay has eight berths
   (four at the hub); a ship keeps its berth, and one new to a bay takes the lowest free
   berth that fits by `world/ships/sizes.json`. Guest ships go first: a space on a default ship
-  moves to a guest as soon as one is free, unless the owner picked it with Change ship. Only when a bay or the pool runs out do spaces
+  moves to a guest as soon as one is free, unless the owner picked it with Change ship, or
+  picked that ship for a new space while a guest was free (the owner's call, 2026-12-08). Only when a bay or the pool runs out do spaces
   share a ship.
 - A machine's spaces are berthed by its own bridge; the others read those pairings over
   ssh (every 20 s with a page open, two minutes without), so every page agrees. A machine that runs no bridge has its spaces berthed by the
@@ -339,7 +346,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   and every key of that screen, a button's key taken from the button itself. Nothing else
   on a screen explains keys: no key strip, legend or worded button, and no explanation of
   keys everyone knows (Enter, Esc, the arrows, Ctrl C). `world/corner.js` is the one element
-  that does this, on every screen.
+  that does this, on every screen. Two exceptions stand (the owner's call, 2026-12-08): the
+  facing prompt on the deck, which names what the dot is on and the key that acts on it, and
+  the Skip button of a flight or a tow.
 - **Graphics** (2026-12-06). Systems' head on every screen, the start screen's too, carries
   the graphics level: low, medium, high and ultra in a row, least to most, the one drawn now
   in copper, what each leaves out on hover or focus, and one line saying a new level draws
