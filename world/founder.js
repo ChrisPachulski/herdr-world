@@ -4,6 +4,8 @@
 // started droids bring it out of the stores to that machine's bay (tow.js). Opened by
 // facing the podium and pressing F, with the New space button or Shift N from anywhere,
 // and from the seat of a ship whose space has gone, with that ship and its bay chosen.
+// The same sheet changes the ship a space is berthed with (C, facing that ship on the deck):
+// it then shows only the ships in the stores, and the bridge does the swap (POST /api/ship).
 // The bridge does the rest (bridge/server.mjs, startSpace): it makes the workspace, `cd`s
 // its shell to the folder, types the launcher, and closes the workspace again if no agent
 // comes up.
@@ -11,15 +13,40 @@ import { SHIPS } from './ships/index.js';
 import { evenColumns } from './holofacts.js';
 import { LAUNCHER, byEngine, infoOf, editLaunchers } from './launchers.js';
 
-export function createFounder({ state, moving, launch, saveLaunchers, recall, remember, toast, onPick, onOpen, onClose }) {
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const shipName = (id) => SHIPS.find((ship) => ship.id === id)?.name ?? id;
+
+// The space whose ship is to change, from the fleet picture: its machine, the ship it leaves,
+// and the other spaces on that machine that share the ship and so move with it. Null when the
+// machine is not answering or the space is gone.
+export function swapOf(state, machineId, workspaceId) {
+  const machine = state?.machines?.find((entry) => entry.id === machineId);
+  const workspace = machine?.workspaces.find((entry) => entry.id === workspaceId);
+  if (!machine?.online || !workspace?.ship) return null;
+  const sharing = machine.workspaces.filter((entry) => entry !== workspace && entry.ship === workspace.ship);
+  return { machine, workspace, was: workspace.ship, sharing };
+}
+
+// The sheet's line in Change ship: what leaves, what comes, and what moves with it.
+export function swapLine({ machine, workspace, was, sharing }) {
+  const old = shipName(was);
+  const along = !sharing.length ? ''
+    : sharing.length === 1 ? `, and ${sharing[0].label}, which shares it, moves with it`
+      : `, and the ${plural(sharing.length, 'other space', 'other spaces')} that share it move with it`;
+  return `${workspace.label} on ${machine.name} leaves the ${old} for the ship you pick${along}. Droids take the ${old} back to the stores and bring the new one out to its berth.`;
+}
+
+export function createFounder({ state, moving, launch, reship, saveLaunchers, recall, remember, toast, onPick, onOpen, onClose }) {
   const el = (id) => document.getElementById(id);
   const sheet = el('founder');
-  let pick = { machine: null, ship: null, launcher: null };
+  // pick.swap is the one mark of Change ship: { machine, workspace, was } of the space whose
+  // ship is to change, or null for a new space.
+  let pick = { machine: null, ship: null, launcher: null, swap: null };
+  const NEW = { title: el('founder-title').textContent, line: el('founder-line').textContent };
   let starting = false;
   let editing = false;                              // the launcher list is open for editing in place of the picks
   let shown = '';
 
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const machines = () => state()?.machines ?? [];
   const machineOf = (id) => machines().find((machine) => machine.id === id) ?? null;
 
@@ -73,13 +100,14 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
   function paint() {
     const list = machines();
     const stores = free();
+    const swap = pick.swap ? swapOf(state(), pick.swap.machine, pick.swap.workspace) : null;
     if (!stores.some((ship) => ship.id === pick.ship)) pick.ship = stores[0]?.id ?? null;
     if (!machineOf(pick.machine) || !usable(machineOf(pick.machine))) pick.machine = firstMachine(pick.machine);
     const machine = machineOf(pick.machine);
     const launchers = [...(state()?.launchers ?? [])].sort((a, b) => (b === recall()) - (a === recall()));
     if (!pick.launcher || (!launchers.includes(pick.launcher) && pick.launcher !== 'other')) pick.launcher = launchers[0] ?? 'other';
     onPick?.(sheet.open ? pick.ship : null);
-    const key = JSON.stringify([pick, starting, editing, stores.map((ship) => ship.id), list.map((entry) => [entry.id, entry.online, entry.workspaces.length, berthsOf(entry)]), launchers, state()?.launcherInfo]);
+    const key = JSON.stringify([pick, swap && swapLine(swap), starting, editing, stores.map((ship) => ship.id), list.map((entry) => [entry.id, entry.online, entry.workspaces.length, berthsOf(entry)]), launchers, state()?.launcherInfo]);
     if (key === shown) return;
     shown = key;
     const focused = sheet.contains(document.activeElement) ? document.activeElement.id : null;
@@ -88,6 +116,12 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
     // source, size and rooms are all on the projection.
     el('founder-ship-list').replaceChildren(...stores.map((ship) => Object.assign(choice('founder-ship', `founder-s-${ship.id}`, ship.id, ship.id === pick.ship, starting, ship.name, ship.role), { title: ship.role })));
     el('founder-ship-line').textContent = stores.length ? `${plural(stores.length, 'waits', 'wait')} in the stores; the one picked is projected` : 'Every ship holds a space. Close one, and its ship goes back to the stores.';
+    // Change ship shows the ships alone: no machine, folder, name or launcher is asked for.
+    el('founder-title').textContent = pick.swap ? 'Change ship' : NEW.title;
+    el('founder-line').textContent = !pick.swap ? NEW.line : swap ? swapLine(swap) : 'That space is no longer there, or its machine is not answering.';
+    for (const part of ['founder-machines', 'founder-where', 'founder-launchers']) el(part).hidden = Boolean(pick.swap);
+    if (pick.swap) sheet.dataset.mode = 'swap';     // world.css: the line at every height, the ships under it
+    else delete sheet.dataset.mode;
     el('founder-machine-list').replaceChildren(...list.map((entry) => {
       const { spare, count } = berthsOf(entry);
       const detail = !entry.online ? 'Not answering' : spare ? `${plural(entry.workspaces.length, 'space', 'spaces')}  \u00b7  ${spare} of ${count} free` : `${plural(entry.workspaces.length, 'space', 'spaces')}  \u00b7  none free`;
@@ -130,8 +164,13 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
     el('founder-edit').hidden = editing;
     el('founder-edit').disabled = starting;
     el('founder-other').disabled = starting;
-    el('founder-go').disabled = starting || editing || !machine || !pick.ship;
-    el('founder-go').textContent = starting ? 'Starting' : machine && pick.ship ? `Bring it out to ${machine.name}` : 'Start';
+    if (pick.swap) {
+      el('founder-go').disabled = starting || !swap || !pick.ship;
+      el('founder-go').textContent = starting ? 'Changing' : 'Change';
+    } else {
+      el('founder-go').disabled = starting || editing || !machine || !pick.ship;
+      el('founder-go').textContent = starting ? 'Starting' : machine && pick.ship ? `Bring it out to ${machine.name}` : 'Start';
+    }
     if (focused && el(focused) && !el(focused).disabled) el(focused).focus();
   }
 
@@ -140,7 +179,7 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
   function evenMachines() {
     const list = el('founder-machine-list');
     const tiles = [...list.children];
-    if (!tiles.length || !sheet.open) return;
+    if (!tiles.length || !sheet.open || list.hidden) return;
     const room = list.clientWidth;                  // read first: laid out at their own widths, the tiles widen the list
     list.style.gridTemplateColumns = `repeat(${tiles.length}, max-content)`;
     const widest = Math.max(...tiles.map((tile) => tile.getBoundingClientRect().width));
@@ -162,9 +201,12 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
     else delete line.dataset.tone;
   }
 
+  // `asked.swap` ({ machine, workspace }) opens it as Change ship for that space.
   function open(asked = {}) {
     if (sheet.open) return;
-    pick = { machine: asked.machine ?? null, ship: asked.ship ?? pick.ship, launcher: pick.launcher };
+    const swap = asked.swap ? swapOf(state(), asked.swap.machine, asked.swap.workspace) : null;
+    if (asked.swap && !swap) return;
+    pick = { machine: asked.machine ?? null, ship: asked.ship ?? pick.ship, launcher: pick.launcher, swap: swap && { machine: swap.machine.id, workspace: swap.workspace.id, was: swap.was } };
     shown = '';
     if (!starting) note('', '');
     paint();
@@ -174,7 +216,7 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
     onOpen?.();
     evenMachines();                                 // after onOpen: the podium sets where the sheet stands
     // The keyboard starts where the first thing is left to do: the ship, unless one was asked for.
-    (asked.ship && pick.machine && !starting ? el('founder-folder') : el('founder-ship-list').querySelector('input:checked') ?? el('founder-ship-list').querySelector('input') ?? el('founder-cancel')).focus();
+    (asked.ship && pick.machine && !starting && !pick.swap ? el('founder-folder') : el('founder-ship-list').querySelector('input:checked') ?? el('founder-ship-list').querySelector('input') ?? el('founder-cancel')).focus();
   }
 
   function close() {
@@ -201,7 +243,34 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
     if (!on) el('founder-edit').focus();
   }
 
+  // Change ship: the bridge moves the space, and any sharing its ship, to the one picked. The
+  // fleet then shows the old ship towed in and the new one out (fleet.js).
+  async function change() {
+    const swap = swapOf(state(), pick.swap.machine, pick.swap.workspace);
+    if (starting || !swap) return;
+    if (!pick.ship) {
+      note('warn', 'Every ship holds a space already. Close one first, and its ship goes back to the stores.');
+      return;
+    }
+    starting = true;
+    note('busy', `Changing ${swap.workspace.label} over to the ${shipName(pick.ship)}.`);
+    paint();
+    const out = await reship({ machine: swap.machine.id, workspace: swap.workspace.id, ship: pick.ship });
+    starting = false;
+    if (out.ok) {
+      note('', '');
+      close();
+    } else {
+      const said = out.error || 'The bridge did not answer.';
+      note('warn', said);
+      if (!sheet.open) toast(said);
+    }
+    shown = '';
+    paint();
+  }
+
   async function submit() {
+    if (pick.swap) return change();
     const machine = machineOf(pick.machine);
     const folder = el('founder-folder').value.trim();
     const other = el('founder-other').value.trim();
@@ -227,9 +296,8 @@ export function createFounder({ state, moving, launch, saveLaunchers, recall, re
       (other ? el('founder-other') : el('founder-launcher-list').querySelector('input') ?? el('founder-other')).focus();
       return;
     }
-    const shipName = SHIPS.find((entry) => entry.id === pick.ship)?.name ?? pick.ship;
     starting = true;
-    note('busy', `Starting ${launcher} in ${folder} on ${machine.name}${name ? ` as \u201c${name}\u201d` : ''}, berthed in ${shipName}. This can take half a minute.`);
+    note('busy', `Starting ${launcher} in ${folder} on ${machine.name}${name ? ` as \u201c${name}\u201d` : ''}, berthed in ${shipName(pick.ship)}. This can take half a minute.`);
     paint();
     const out = await launch({ machine: machine.id, ship: pick.ship, folder, launcher, ...(name ? { name } : {}) });
     starting = false;
