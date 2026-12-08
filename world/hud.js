@@ -1445,6 +1445,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     onOpen: () => podium?.open({ onDeck: !away() && !here(), ships: state?.free ?? [] }),
     onClose: () => podium?.close(),
     launch,
+    reship,
     saveLaunchers: (list) => call('/api/launchers', { launchers: list }, 15000),
     recall,
     remember(launcher) {
@@ -1456,6 +1457,31 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     },
     toast,
   });
+
+  // Change ship: the space berthed with the ship faced on the deck, when its machine is
+  // answering, or null. A ship shared by several spaces is changed for all of them at once.
+  function faceSwap() {
+    if (!started || !live || openKey || away() || founder.isOpen() || !facingShip) return null;
+    const space = fleet.spaces().find((item) => item.berth === facingShip.key);
+    const home = state?.machines.find((machine) => machine.id === facingShip.machine);
+    if (!home?.online || !space?.workspaces.length) return null;
+    return { machine: home.id, workspace: space.workspaces[0].id };
+  }
+  const storesHold = () => (state?.free ?? []).some((id) => !fleet.moving().has(id));
+  function changeShip() {
+    const swap = faceSwap();
+    if (swap) founder.open({ swap });
+  }
+  // The bridge moves the space to the ship picked; the fleet picture then brings it out.
+  async function reship(body) {
+    const out = await call('/api/ship', body);
+    if (out.ok) {
+      const machine = state?.machines.find((entry) => entry.id === body.machine);
+      const space = machine?.workspaces.find((entry) => entry.id === body.workspace);
+      toast(`Droids are bringing the ${SHIPS.find((entry) => entry.id === out.ship)?.name ?? 'ship'} out for ${space?.label ?? 'the space'}`);
+    }
+    return out;
+  }
 
   // The New space sheet. Aboard a ship that has no space, that ship is the one chosen; aboard
   // one that has, its machine is.
@@ -1490,12 +1516,21 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   graphicsName.textContent = 'Graphics';
   const levels = document.createElement('div');
   levels.className = 'graphics-levels';
+  // The line keeps the room of its longest words, the cost, whatever it says (world.css): a
+  // level's words are shorter, and a control that shrank with them moved up a row in Systems'
+  // head, out from under the pointer, grew again as the pointer left, and came back, without end.
   const graphicsLine = document.createElement('p');
   graphicsLine.className = 'graphics-line';
-  graphicsLine.textContent = LEVEL_COST;
+  const graphicsRoom = document.createElement('span');
+  graphicsRoom.className = 'graphics-room';
+  graphicsRoom.textContent = LEVEL_COST;
+  const graphicsSaid = document.createElement('span');
+  graphicsSaid.className = 'graphics-said';
+  graphicsSaid.textContent = LEVEL_COST;
+  graphicsLine.append(graphicsRoom, graphicsSaid);
   let graphicsBusy = false;
   let graphicsRest = LEVEL_COST;                   // what the line says with no level hovered: the cost, or how the last pick went
-  const sayLevel = (words) => { graphicsLine.textContent = words; };
+  const sayLevel = (words) => { graphicsSaid.textContent = words; };
   for (const level of LEVELS) {
     const pick = document.createElement('button');
     pick.type = 'button';
@@ -1559,6 +1594,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tools: [
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
+      { id: 'change-ship', name: 'Change the ship you face for another', key: 'C', icon: 'swap', act: changeShip, when: () => Boolean(faceSwap()) && storesHold() },
       { id: 'skip-tow', name: 'Skip the towing: ships straight onto their berths', key: 'Space', icon: 'skip', act: () => fleet.rush(), when: () => started && fleet.towing() },
     ],
     keys: [
@@ -1705,6 +1741,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     } else if (event.code === 'KeyN') {
       event.preventDefault();
       answer();
+    } else if (event.code === 'KeyC' && !event.shiftKey && !event.repeat && !typing(event.target)) {
+      changeShip();
     } else if (event.code === 'Tab') {
       event.preventDefault();
       nextNeed();
