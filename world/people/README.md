@@ -48,7 +48,7 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
   - `habit-1`, `habit-2` ...: short gestures (a stretch, a glance at a wrist), played once while
     the pilot idles and back to its idle after, so each starts and ends in the idle's stance.
   - `greet`: the figure's own greeting, played once in place of the salute when it notices the
-    owner (a pilot whose ship needs the owner still salutes). Without it the salute is played.
+    owner; a pilot whose ship needs the owner salutes and greets by turns. Without it the salute is played.
   A habit or greeting from a motion library often ends away from where it began (one of the
   astronaut's ended with the hips 14 cm forward and an arm 25 degrees off), so the figure would
   slide or pop back to its idle. pilot.py closes each one-shot (`habit-N`, `greet`): it takes the
@@ -156,7 +156,9 @@ A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, t
 once, plays `greet` (or `salute` when its figure has none) once after a delay of its own, 0.2 to
 1.4 seconds, and a second pilot of the same ship at least 0.5 seconds after the first, then `ease`,
 turned to them, and takes up what it was doing when they go. One whose ship needs the owner
-salutes, standing easy between, with a gap of its own between salutes, 8 to 14 seconds. It is faced by the dot
+calls them, standing easy between, with a gap of its own between calls, 8 to 14 seconds: each call
+the salute, or, when its figure has its own `greet`, the salute and the greet by turns, never the
+same twice running; between calls, a habit now and then (below). It is faced by the dot
 from as far as a ship is (110 m: `aimed`, struck as an upright cylinder 0.4 m round its feet and
 as tall as its figure, or the dot within 2.5 degrees of it when that strikes nothing plainer:
 `takesAim`), and hud.js opens its ship's session on F, a click or N (`pilotOpens`: the
@@ -170,10 +172,18 @@ berth's key, `#2` after it for a ship's second pilot), so two pilots never share
 the same pilot does the same on every load. It plays its standing clips (`idle`, `look`, `work`,
 `ease` and their kin) at a rate of its own, 0.9 to 1.1 of normal, and starts each at a point of
 its length drawn from its stream; the walk keeps its rate from the pilot's speed. It picks among its
-figure's idles and looks as above, and while it idles, a figure with habits plays one now and then
-(first after 6 to 20 seconds of idling, then again after another 6 to 20), never while the owner is
-greeted, attended or asked for. A figure with none of the more clips varies by its rate, its starts
-and its delays alone, as the astronaut does.
+figure's idles and looks as above, and while it idles or works, or stands easy between calls when
+its ship needs the owner, a figure with habits plays one now and then (first after 6 to 20 seconds
+of idling, working or waiting, then again after another 6 to 20), back to what it was doing after;
+never while the owner is greeted or attended, never in a call, and none in the second before a call
+falls due (one playing then is let go, back to `ease`), nor started with under two seconds before
+that. A pilot with no spot it can walk to picks its idle again each time it idles on where it
+stands, and one time in three looks the ship over instead (6 to 10 seconds), then tries for a spot
+again. At its work place, a working pilot plays one of
+its figure's looks, idles and `work` clips (whichever it has) for a turn of its own length, 6 to 12
+seconds, then another, never the one of the turn before when there are two or more; it keeps its
+place and keeps facing the ship. A figure with none of the more clips varies by its rate, its starts,
+its delays and its working turns between `idle` and `look`.
 
 ## A heavy figure
 

@@ -21,7 +21,11 @@
 // that times all it does: it plays its standing clips at its own rate (RATE) from a point of their
 // length drawn as each starts, picks one of its figure's idles or looks each time it starts one
 // (never the last when there are two or more), plays a habit of its figure's now and then while it
-// idles, and starts a greeting after a delay of its own, apart from another pilot of its ship.
+// idles or works or waits between calls, at work goes from one of its looks, idles and work clips to another in turns of
+// its own length (WORK_TURN), and starts a greeting after a delay of its own, apart from another
+// pilot of its ship. Called by its ship, it salutes, or salutes and greets by turns when its figure
+// has a greet of its own. One with no spot to stroll to picks its idle again each time it idles on,
+// and one time in three looks the ship over instead.
 import { THREE, basic } from '../../storyboard/rig.js';
 import { EYE, rampRect, foreOf, rectOf, PAINTED } from '../bowl.js';
 import { known } from '../words.js';
@@ -65,6 +69,9 @@ export const GREET_DELAY = [0.2, 1.4];              // seconds from noticing the
 export const GREET_APART = 0.5;                     // seconds at least between the greetings of two pilots of one ship
 export const RATE = [0.9, 1.1];                     // the rate a pilot plays its standing clips at, each pilot its own
 export const HABIT_AFTER = [6, 20];                 // seconds of idling before a habit, drawn again after each
+export const CALL_CLEAR = 1;                        // seconds before a call falls due in which a calling pilot plays no habit
+const HABIT_ROOM = 2;                               // seconds at least left before then for a calling pilot to start one
+export const WORK_TURN = [6, 12];                   // seconds a working pilot plays one of its clips before it takes up another, drawn each turn
 const LOOPS = new Set(['idle', 'look', 'work', 'ease']);   // the kinds of clip that loop while a pilot stands: started at a point of their own and played at its rate
 const TRIES = 12;                                   // spots a strolling pilot tries for one it can walk to straight
 const APART = 1.4;                                  // metres: a spot this near where another pilot of the same ship stands or goes is taken
@@ -376,7 +383,7 @@ export function createPilots(scene, figure, sources, camera) {
     const low = (own.gait.low ?? 0) * SCALE;        // the feet's lowest, over the floor, when planted
     const { chance, rate, gap } = natureOf(key);
     const pilot = { engaged: null, before: null, greeted: false, greetAt: -Infinity, greetUntil: -Infinity, greetClip: 'salute', key, ship, figure: own, pace: paceOf(own), low, copy, x: 0, z: 0, y: 0, heading: 0, speed: 0, state: 'idle', until: 0, goal: null, purpose: null, spots: [], spotKey: '', held: 0, mood: 'free', plants: [null, null], gaps: { droid: Infinity },
-      chance, rate, gap, kind: 'idle', chosen: {}, last: {}, idled: 0, habitAfter: between(HABIT_AFTER, chance), habit: null, habitUntil: -Infinity };
+      chance, rate, gap, kind: 'idle', chosen: {}, last: {}, idled: 0, habitAfter: between(HABIT_AFTER, chance), habit: null, habitUntil: -Infinity, turn: null, turnUntil: -Infinity, lastCall: null };
     for (const [name, action] of copy.actions) action.timeScale = LOOPS.has(kindOf(name)) ? rate : 1;
     pilot.chosen.idle = pick(pilot, 'idle');
     copy.start(pilot.chosen.idle ?? 'idle', chance());
@@ -430,6 +437,8 @@ export function createPilots(scene, figure, sources, camera) {
 
   // What to do next, by the ship's mood and what the pilot has just done.
   function decide(pilot, berth, seconds, source) {
+    const lookedOn = pilot.lookedOn;
+    pilot.lookedOn = false;
     const spots = pilot.spots;
     if (!spots.length) {
       pilot.state = 'idle';
@@ -445,7 +454,7 @@ export function createPilots(scene, figure, sources, camera) {
       pilot.until = seconds + 3;
       return;
     }
-    if (pilot.state === 'walk' || pilot.state === 'idle') {
+    if (pilot.state === 'walk' || pilot.state === 'idle' || lookedOn) {
       // Up to TRIES spots in the pilot's own order, each tried once: a pilot in a corner by its hull
       // reaches few of them straight, and four tries left one there for a minute.
       const near = spots.filter((spot) => Math.hypot(spot.x - pilot.x, spot.z - pilot.z) > 1.2 && !taken(pilot, spot));
@@ -453,6 +462,18 @@ export function createPilots(scene, figure, sources, camera) {
         const [spot] = near.splice(Math.floor(pilot.chance() * near.length), 1);
         if (reach(spot)) return send(pilot, spot, pilot.chance() < 0.6 ? 'look' : 'idle');
       }
+    }
+    // Idling on where it stands (no spot to go to): it picks its idle again, and one time in three
+    // looks the ship over instead, so a pilot with no room still varies.
+    if (pilot.state === 'idle') {
+      pilot.renewed = (pilot.renewed ?? 0) + 1;
+      if (pilot.renewed % 3 === 0 && ofKind(pilot.figure, 'look').length) {
+        pilot.state = 'look';
+        pilot.until = seconds + between(STAY.look, pilot.chance);
+        pilot.lookedOn = true;                      // at its end it tries for a spot again, as an idle spell does
+        return;
+      }
+      if (seconds - pilot.habitUntil > 0.1) pilot.kind = null;   // standing() picks its idle again; just back from a habit, it keeps the idle the habit returned to
     }
     pilot.state = 'idle';
     pilot.until = seconds + between(STAY.idle, pilot.chance);
@@ -484,9 +505,15 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // One greeting, then standing easy until the next is asked for: the figure's own greet clip when
-  // it has one and clip is 'greet', else the salute. It starts after the pilot's own delay and apart
+  // it has one and clip is 'greet', else the salute. A call from a ship that needs the owner (clip
+  // 'call') is the salute or, when the figure has its own greet, the salute and the greet by turns. It starts after the pilot's own delay and apart
   // from the greetings of the other pilots of its ship (greetStart), so none fire in unison.
   function greet(pilot, seconds, clip, delay = true) {
+    if (clip === 'call') {
+      const both = pilot.figure.clips.has('greet') && pilot.figure.clips.has('salute');
+      clip = !both ? 'salute' : pilot.lastCall ? (pilot.lastCall === 'salute' ? 'greet' : 'salute') : pilot.chance() < 0.5 ? 'salute' : 'greet';
+      pilot.lastCall = clip;
+    }
     const others = [...pilots.values()].filter((other) => other !== pilot && other.ship === pilot.ship && other.greetUntil > seconds).map((other) => other.greetAt);
     pilot.greetClip = pilot.figure.clips.has(clip) ? clip : 'salute';
     pilot.greetAt = greetStart(seconds, pilot.chance, others, delay);
@@ -554,7 +581,7 @@ export function createPilots(scene, figure, sources, camera) {
       // Standing: turned to the owner when its ship needs them, and saluting them every so often
       // (its own gap), else to the ship.
       // A salute falling due in a run of them comes at once; the first of a run (the gap long past) after its own delay.
-      if (pilot.state === 'ask' && seconds > pilot.greetUntil + pilot.gap) greet(pilot, seconds, 'salute', seconds - pilot.greetUntil - pilot.gap > 0.5);
+      if (pilot.state === 'ask' && seconds > pilot.greetUntil + pilot.gap) greet(pilot, seconds, 'call', seconds - pilot.greetUntil - pilot.gap > 0.5);
       const look = pilot.state === 'ask' ? { x: owner.x, z: owner.z } : pilot.goal?.look ?? pilot.spots[0]?.look;
       if (look) pilot.heading = turnTo(pilot.heading, Math.atan2(look.x - pilot.x, look.z - pilot.z), TURN * 0.6 * dt);
       const moodChanged = (pilot.mood === 'free') !== (pilot.state === 'idle' || pilot.state === 'look') || (pilot.mood !== 'free' && pilot.state !== pilot.mood);
@@ -566,6 +593,7 @@ export function createPilots(scene, figure, sources, camera) {
   // picked as it starts doing it; while it idles, now and then one of its figure's habits, played
   // once, back to the same idle after.
   function standing(pilot, dt, seconds) {
+    if (pilot.state === 'work') return working(pilot, dt, seconds);
     const named = CLIP[pilot.state] ?? 'idle';
     const kind = ofKind(pilot.figure, named).length ? named : 'idle';
     if (kind !== pilot.kind) {
@@ -573,20 +601,58 @@ export function createPilots(scene, figure, sources, camera) {
       pilot.habitUntil = -Infinity;
       pilot.chosen[kind] = pick(pilot, kind);
     }
-    const habits = ofKind(pilot.figure, 'habit');
-    if (kind === 'idle' && pilot.state === 'idle' && habits.length) {
-      if (seconds < pilot.habitUntil) return pilot.habit;
-      pilot.idled += dt;
-      if (pilot.idled >= pilot.habitAfter) {
-        pilot.habit = pick(pilot, 'habit');
-        pilot.habitUntil = seconds + pilot.figure.clips.get(pilot.habit).duration;
-        pilot.until = Math.max(pilot.until, pilot.habitUntil);   // it finishes the habit before it moves on
-        pilot.idled = 0;
-        pilot.habitAfter = between(HABIT_AFTER, pilot.chance);
-        return pilot.habit;
-      }
+    if (kind === 'idle' && pilot.state === 'idle') {
+      const habit = habitual(pilot, dt, seconds);
+      if (habit) return habit;
     }
     return pilot.chosen[kind] ?? 'idle';
+  }
+
+  // A habit of the pilot's figure when one is playing or falls due (after HABIT_AFTER seconds of
+  // idling or working, counted together), else null.
+  function habitual(pilot, dt, seconds) {
+    if (!ofKind(pilot.figure, 'habit').length) return null;
+    if (seconds < pilot.habitUntil) return pilot.habit;
+    pilot.idled += dt;
+    if (pilot.idled < pilot.habitAfter) return null;
+    pilot.habit = pick(pilot, 'habit');
+    pilot.habitUntil = seconds + pilot.figure.clips.get(pilot.habit).duration;
+    pilot.until = Math.max(pilot.until, pilot.habitUntil);   // it finishes the habit before it moves on
+    pilot.idled = 0;
+    pilot.habitAfter = between(HABIT_AFTER, pilot.chance);
+    return pilot.habit;
+  }
+
+  // A habit between a calling pilot's calls, by the rule an idling pilot keeps (habitual), else null:
+  // none within CALL_CLEAR seconds before the next call falls due (one playing then is let go, back to
+  // ease), and none started with less than HABIT_ROOM seconds left before that.
+  function betweenCalls(pilot, dt, seconds) {
+    const next = pilot.greetAt > seconds ? pilot.greetAt : pilot.greetUntil + pilot.gap;
+    if (seconds >= next - CALL_CLEAR) {
+      pilot.habitUntil = -Infinity;
+      return null;
+    }
+    if (seconds >= pilot.habitUntil && next - CALL_CLEAR - seconds < HABIT_ROOM) return null;
+    return habitual(pilot, dt, seconds);
+  }
+
+  // A pilot at work by its ship: in turns of its own length (WORK_TURN) one of its figure's looks,
+  // idles and work clips, never the one of the turn before when there are two or more, and a habit
+  // now and then as when it idles. It keeps its place and keeps facing the ship.
+  function working(pilot, dt, seconds) {
+    if (pilot.kind !== 'working') {
+      pilot.kind = 'working';
+      pilot.habitUntil = -Infinity;
+      pilot.turnUntil = -Infinity;
+    }
+    const habit = habitual(pilot, dt, seconds);
+    if (habit) return habit;
+    if (seconds >= pilot.turnUntil) {
+      const names = ['look', 'idle', 'work'].flatMap((kind) => ofKind(pilot.figure, kind));
+      pilot.turn = pickClip(names, pilot.turn, pilot.chance) ?? 'idle';
+      pilot.turnUntil = seconds + between(WORK_TURN, pilot.chance);
+    }
+    return pilot.turn;
   }
 
   // The clip for what the pilot is doing; the walk's rate follows the speed, so stride and speed agree.
@@ -598,9 +664,12 @@ export function createPilots(scene, figure, sources, camera) {
     // ahead of the other and turns the shoulders 30 to 60 degrees each way, so a pilot standing in
     // it looked mid-stride and turned away though it faced the owner.
     // Its greeting starts after its own delay; till then it turns to them standing easy.
+    // Called by its ship, between calls it plays a habit now and then (betweenCalls).
     const facing = pilot.state === 'greet' || pilot.state === 'ask' || pilot.state === 'attend';
+    if (facing && pilot.kind !== 'facing') pilot.habitUntil = -Infinity;
     if (walking || facing) pilot.kind = walking ? 'walk' : 'facing';
-    const clip = walking ? 'walk' : facing ? (pilot.greetAt <= seconds && seconds < pilot.greetUntil ? pilot.greetClip : 'ease') : standing(pilot, dt, seconds);
+    const calling = pilot.greetAt <= seconds && seconds < pilot.greetUntil;
+    const clip = walking ? 'walk' : facing ? (calling ? pilot.greetClip : (pilot.state === 'ask' && betweenCalls(pilot, dt, seconds)) || 'ease') : standing(pilot, dt, seconds);
     const name = copy.actions.has(clip) ? clip : 'idle';
     if (name !== copy.playing()) copy.play(name, walking ? 0.25 : 0.4, LOOPS.has(kindOf(name)) ? pilot.chance() : 0);
     const walk = copy.actions.get('walk');

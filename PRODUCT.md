@@ -119,7 +119,7 @@ typed in the world goes to that pane or is refused with the reason.
   line so not even a saluting elbow crosses it, in what the hull leaves free there; it never
   leaves the box to reach the owner, it turns to them where it stands. It keeps off the hull, a waiting session's emitter and beacon, the ramps,
   the droids' working places and the owner. By gesture alone it follows the ship's sessions: one
-  needing the owner and it turns to the owner and salutes, again after a gap of its own (8 to 14 seconds); one working and it is busy at the
+  needing the owner and it turns to the owner and salutes, again after a gap of its own (8 to 14 seconds), the salute and the figure's own greeting by turns when it has one; one working and it is busy at the
   ship; else it strolls. It wears no state colour. It goes when its ship takes off and is back
   when the ship is home. It can be met (since 2026-12-07, the owner: "animated figures that can
   be interacted with"; then "they should simply salute"): an owner who comes within about 12 m on
