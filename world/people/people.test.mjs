@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind } from './figure.js';
-import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
+import { WORK_TURN, moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS } from '../ships/index.js';
 import { within } from '../floorplan.js';
@@ -669,6 +669,60 @@ test('a figure with more clips picks among its idles and looks, plays a habit no
     const p = pilots.report().pilots[0];
     if (p.state === 'ask') asked.add(p.clip);
   }
-  assert.ok(asked.has('salute') && !asked.has('greet'), [...asked].join());
+  assert.ok(asked.has('salute') || asked.has('greet'), [...asked].join());
   assert.ok(![...asked].some((c) => kindOf(c) === 'habit'), 'no habit while asked');
+});
+
+
+// One pilot by the test ship, with what its ship's sessions say; gives the runs of clips it plays
+// while in a state: [{ clip, at, until }].
+const watch = (f, statuses, seconds, state) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const pilots = createPilots(scene, f, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  const runs = [];
+  for (let i = 0; i < seconds * 60; i += 1) {
+    const s = i / 60;
+    pilots.tick(1 / 60, s);
+    const p = pilots.report().pilots[0];
+    const last = runs[runs.length - 1];
+    if (p.state !== state) { if (last && last.until === undefined) last.until = s; continue; }
+    if (last && last.until === undefined && last.clip === p.clip) continue;
+    if (last && last.until === undefined) last.until = s;
+    runs.push({ clip: p.clip, at: s });
+  }
+  return runs;
+};
+const as = (f, name, from) => { const clip = f.clips.get(from).clone(); clip.name = name; return clip; };
+
+test('a working pilot goes from one of its looks and idles to another in turns of its own length, never the same twice running', () => {
+  const plain = only(figure);
+  const runs = watch(plain, ['working'], 60, 'work');
+  const clips = runs.map((r) => r.clip);
+  assert.ok(new Set(clips).size >= 2, 'it played ' + clips.join());
+  for (const clip of clips) assert.ok(['look', 'idle'].includes(clip), clip);
+  for (let i = 1; i < runs.length; i += 1) assert.notEqual(runs[i].clip, runs[i - 1].clip, 'twice running at ' + runs[i].at);
+  for (const r of runs.slice(1, -1)) {
+    const long = r.until - r.at;
+    assert.ok(long >= WORK_TURN[0] - 0.05 && long <= WORK_TURN[1] + 0.05, r.clip + ' for ' + long);
+  }
+  // With habits, it plays one now and then at work as it does idling.
+  const habitual = { ...plain, clips: new Map([...plain.clips, ['habit-1', as(plain, 'habit-1', 'look')]]) };
+  const busy = watch(habitual, ['working'], 60, 'work').map((r) => r.clip);
+  assert.ok(busy.includes('habit-1'), busy.join());
+  // A figure with one idle and nothing else works in it.
+  const bare = only(figure, ['idle', 'walk']);
+  assert.deepEqual([...new Set(watch(bare, ['working'], 30, 'work').map((r) => r.clip))], ['idle']);
+});
+
+test('a pilot whose ship needs the owner salutes and greets by turns when its figure has a greet, and only salutes without one', () => {
+  const plain = only(figure);
+  const greeter = { ...plain, clips: new Map([...plain.clips, ['greet', as(plain, 'greet', 'salute')]]) };
+  const calls = watch(greeter, ['blocked'], 60, 'ask').map((r) => r.clip).filter((clip) => clip !== 'ease');
+  assert.ok(calls.length >= 3, 'calls ' + calls.join());
+  for (let i = 1; i < calls.length; i += 1) assert.notEqual(calls[i], calls[i - 1], 'the same call twice: ' + calls.join());
+  assert.ok(calls.includes('salute') && calls.includes('greet'));
+  const salutes = watch(plain, ['blocked'], 60, 'ask').map((r) => r.clip).filter((clip) => clip !== 'ease');
+  assert.ok(salutes.length >= 3 && salutes.every((clip) => clip === 'salute'), salutes.join());
 });
