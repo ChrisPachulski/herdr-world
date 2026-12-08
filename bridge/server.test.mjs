@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, reship, reshipped, unsentMove, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -589,6 +589,38 @@ test('a claim that moves a space is taken with its sharers and marks them chosen
   const plain = { w1: { ship: 'halo', slot: 2, label: 'a', system: 'a' }, w2: { ship: 'halo', slot: 2, label: 'b', system: 'b' } };
   assert.deepEqual(applyClaims(plain, [{ workspace: 'w1', ship: 'tardis', slot: 2, at: now }], ['w1', 'w2'], ['tardis', 'halo'], now).map((item) => item.done), ['taken']);
   assert.deepEqual(plain, { w1: { ship: 'tardis', slot: null, label: 'a', system: 'a' }, w2: { ship: 'halo', slot: 2, label: 'b', system: 'b' } });
+});
+
+test('an original picked for a new space is a real choice only while a known ship was free for it', () => {
+  const known = new Set(['falcon', 'tardis']);
+  const ships = ['spindle', 'halo', 'falcon', 'tardis'];
+  assert.equal(realChoice('spindle', ships, known, new Set(['falcon'])), true, 'the Tardis was free');
+  assert.equal(realChoice('spindle', ships, known, new Set(['falcon', 'tardis'])), false, 'no known ship was free');
+  assert.equal(realChoice('spindle', ['spindle', 'halo'], known, new Set()), false, 'no known ship is in the fleet');
+  assert.equal(realChoice('falcon', ships, known, new Set()), false, 'a known ship needs no keeping');
+});
+
+test('a claim for a new space the owner picked an original for marks that space chosen and keeps its berth; one without the mark is taken as before', () => {
+  const now = 1000000;
+  const kept = {
+    w1: { ship: 'halo', slot: 2, label: 'a', system: 'a' },
+    w2: { ship: 'halo', slot: 2, label: 'b', system: 'b' },
+    w3: { ship: 'falcon', slot: 0, label: 'c', system: 'c' },
+  };
+  const out = applyClaims(kept, [{ workspace: 'w3', ship: 'spindle', slot: 5, at: now, picked: true }], ['w1', 'w2', 'w3'], ['spindle', 'halo', 'falcon', 'tardis'], now, { slots: 8 });
+  assert.deepEqual(out.map((item) => item.done), ['taken']);
+  assert.deepEqual(kept.w3, { ship: 'spindle', slot: 5, label: 'c', system: 'c', chosen: true });
+  assert.deepEqual([kept.w1, kept.w2], [
+    { ship: 'halo', slot: 2, label: 'a', system: 'a' },
+    { ship: 'halo', slot: 2, label: 'b', system: 'b' },
+  ], 'the spaces on other ships are left as they were');
+  // Chosen, it stays on the original though a known ship is free.
+  assert.deepEqual(pair(['spindle', 'halo', 'falcon', 'tardis'], [space('w1', 'a'), space('w2', 'b'), space('w3', 'c')], kept, new Set(['halo', 'falcon', 'tardis']), { slots: 8 }), ['halo', 'halo', 'spindle']);
+  // Without the mark it is taken as before, chooses nothing, and moves to a known ship that is free.
+  const plain = { w3: { ship: 'falcon', slot: 0, label: 'c', system: 'c' } };
+  assert.deepEqual(applyClaims(plain, [{ workspace: 'w3', ship: 'spindle', slot: 5, at: now }], ['w3'], ['spindle', 'falcon'], now).map((item) => item.done), ['taken']);
+  assert.deepEqual(plain.w3, { ship: 'spindle', slot: 5, label: 'c', system: 'c' });
+  assert.deepEqual(pair(['spindle', 'falcon'], [space('w3', 'c')], plain, new Set(['falcon']), { slots: 8 }), ['falcon']);
 });
 
 test('the owner\'s choice is taken from another bridge\'s pairings, and dropped with a ship that bridge gave elsewhere', () => {
