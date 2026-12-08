@@ -1,0 +1,2 @@
+pilot.glb: made with Meshy on 2026-12-07 from the owner's own prompt or renders: an image-to-3D figure (smart topology at a 15,000-triangle target, a 2K colour map) auto-rigged at 1.8 m with the rig's own walk, and Idle, Wave One Hand and Short Breathe and Look Around from Meshy's motion library; written again here by pilot.py (bones renamed, metres, the map at 1024, JPEG). The licence for publishing it is the owner's to confirm before any merge.
+standin.glb: made here from simple shapes by standin.py; this repository's own work under its licence.

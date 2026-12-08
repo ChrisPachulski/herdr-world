@@ -4,7 +4,8 @@ A pilot stands by each ship that holds a space with a session, while the ship is
 berth (pilots.js). Every pilot is a copy of one figure, `pilot.glb` in this folder, read once by
 three's own reader (figure.js). Any figure that meets what follows works with no change to the
 code: replace `pilot.glb` and reload. `node --test world/people/people.test.mjs` checks the
-file in this folder against it.
+figures in this folder against it. When `pilot.glb` is not there the page reads the stand-in,
+`standin.glb`, and says so in the console.
 
 ## What a pilot file must be
 
@@ -49,15 +50,31 @@ same rest pose and bone axes**, as two figures from the same auto-rigger do. A f
 anywhere else brings its own clips. Where a file came from (an image-to-3D generator and an
 auto-rigger, Blender, a hand) does not matter to the reader.
 
-## The stand-in
+## The figures here
 
-`pilot.glb` is a plain figure in an olive flight suit and a white helmet with a dark visor,
-made here from simple shapes by `pilot.py` (12,980 triangles, 22 bones, two materials, the five
+`pilot.glb` is a generated figure: a helmeted pilot in a grey-olive flight suit with a harness,
+made by an image-to-3D generator and rigged by its auto-rigger, with the rig's own walk and three
+clips from its motion library (PROVENANCE says which and when; its licence to publish is still to
+be confirmed). `pilot.py` writes it again from the generator's files (15,802 triangles, 24 bones,
+one material, a 1024 colour map, 1.1 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`,
+`Spine`, `neck`) are renamed to the Mixamo names here rather than the page taking a name map,
+so every figure the page reads has one set of names and a clip made for one binds to another. Its
+clips are `idle`, `walk`, `look` (the library's breathe and look around) and `beckon` (the
+library's one-handed wave, a greeting more than a come-here); it has no `work`, so the page plays
+`idle` for it. Its walk came in place from the generator: a planted foot goes back at 1.45 m a
+second (1.96 m a second in the hall) and drifts under 8 mm, and the hips sway 5 cm forward and
+back with the steps and end where they start. To build it again, from the folder the generator's
+files were saved to (`character.glb`, `walking.glb`, `clips-idle-wave-look.glb`):
+
+    Blender --background --factory-startup --python world/people/pilot.py -- <that folder>
+
+`standin.glb` is a plain figure in an olive flight suit and a white helmet with a dark visor,
+made here from simple shapes by `standin.py` (12,980 triangles, 22 bones, two materials, the five
 clips). It is this repository's own work under its licence, so it needs no other. Its walk is
 worked out with each leg reaching for its foot, so a planted foot goes back at exactly 0.92 m a
 second (1.25 m a second in the hall). To build it again:
 
-    Blender --background --factory-startup --python world/people/pilot.py
+    Blender --background --factory-startup --python world/people/standin.py
 
 ## Cost
 

@@ -115,8 +115,16 @@ export async function readFigure(bytes) {
   return { root, clips, height: box.max.y - box.min.y, triangles, gait: walk ? gait(root, walk) : { speed: 0, slide: 0 } };
 }
 
-export async function loadFigure(url) {
+// The figure at url; when that file is not there (the generated figure withheld), the stand-in
+// beside this file, said in the console as a warning.
+export const STANDIN = new URL('./standin.glb', import.meta.url);
+
+export async function loadFigure(url, fallback = STANDIN) {
   const response = await fetch(url);
+  if (response.status === 404 && fallback && String(fallback) !== String(url)) {
+    console.warn('The figure ' + url + ' is not there; the stand-in is read instead.');
+    return loadFigure(fallback, null);
+  }
   if (!response.ok) throw new Error('the figure ' + url + ' did not load (' + response.status + ')');
   return readFigure(await response.arrayBuffer());
 }

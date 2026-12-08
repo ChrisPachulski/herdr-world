@@ -1,17 +1,34 @@
-// The pilots' figure and their ways: the stand-in read as any figure is, its walk measured, and
-// where a pilot may stand and walk before its ship.
+// The pilots' figures and their ways: the generated pilot and the stand-in each read as any figure
+// is, their walks measured, and where a pilot may stand and walk before its ship.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, copyOf, CLIPS } from './figure.js';
 import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, SCALE } from './pilots.js';
 import { planBowl, walkPlan, rectOf } from '../bowl.js';
 import { within } from '../floorplan.js';
 
+// Node decodes no images: a map inside a figure is read for its size alone, from its PNG or JPEG
+// header, which is all the contract asks of it.
+globalThis.self ??= globalThis;
+globalThis.createImageBitmap ??= async (blob) => {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  const word = (i) => (b[i] << 8) | b[i + 1];
+  if (b[0] === 0x89) return { width: (word(16) << 16) | word(18), height: (word(20) << 16) | word(22), close() {} };
+  for (let i = 2; i + 9 < b.length; i += 2 + word(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc3) return { width: word(i + 7), height: word(i + 5), close() {} };
+  throw new Error('a map that is neither PNG nor JPEG');
+};
+
 const FILE = new URL('./pilot.glb', import.meta.url);
-const bytes = readFileSync(FILE);
-const figure = await readFigure(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+const STANDIN = new URL('./standin.glb', import.meta.url);
+const read = async (url) => {
+  const bytes = readFileSync(url);
+  return readFigure(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+};
+const figure = await read(FILE);                    // the one the page reads: the generated pilot
+const standin = await read(STANDIN);
+const FIGURES = [['the generated pilot', figure, FILE], ['the stand-in', standin, STANDIN]];
 const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
 
 test('a Mixamo prefix is taken off a bone name, as three reads it or as written', () => {
@@ -21,29 +38,78 @@ test('a Mixamo prefix is taken off a bone name, as three reads it or as written'
   assert.equal(boneName('Head'), 'Head');
 });
 
-test('the stand-in meets the contract: skeleton, clips, triangles, height and bytes', () => {
-  for (const name of BONES) assert.ok(figure.root.getObjectByName(name)?.isBone, name);
-  for (const name of CLIPS) assert.ok(figure.clips.has(name), name);
-  assert.ok(figure.triangles >= 7000 && figure.triangles <= 20000, String(figure.triangles));
-  assert.ok(figure.height > 1.6 && figure.height < 2.0, String(figure.height));
-  assert.ok(statSync(FILE).size <= 3 * 1024 * 1024);
+const meshes = (root) => { const out = []; root.traverse((child) => child.isSkinnedMesh && out.push(child)); return out; };
+
+test('each figure meets the contract: skeleton, idle and walk, triangles, height, bytes, materials and maps', () => {
+  for (const [who, f, url] of FIGURES) {
+    for (const name of BONES) assert.ok(f.root.getObjectByName(name)?.isBone, who + ' ' + name);
+    for (const name of ['idle', 'walk']) assert.ok(f.clips.has(name), who + ' ' + name);
+    assert.ok(f.triangles >= 7000 && f.triangles <= 20000, who + ' ' + f.triangles);
+    assert.ok(f.height > 1.6 && f.height < 2.0, who + ' ' + f.height);
+    assert.ok(statSync(url).size <= 3 * 1024 * 1024, who);
+    const skinned = meshes(f.root);                 // one mesh in the file; three makes a skinned mesh of each of its materials
+    assert.ok(skinned.length >= 1 && skinned.every((m) => m.skeleton.bones[0] === skinned[0].skeleton.bones[0]), who);
+    const materials = skinned.flatMap((m) => [m.material].flat());
+    assert.ok(materials.length <= 2, who);
+    for (const m of materials) for (const map of [m.map, m.normalMap].filter(Boolean)) assert.ok(map.image.width <= 1024 && map.image.height <= 1024, who + ' ' + map.image.width);
+  }
 });
 
-test('every clip starts at nought, so it loops on its own length', () => {
-  for (const clip of figure.clips.values()) for (const track of clip.tracks) assert.equal(track.times[0], 0, clip.name + ' ' + track.name);
+test("the generated pilot's spine and neck carry the Mixamo names, not the auto-rigger's", () => {
+  for (const name of ['Spine02', 'Spine01', 'neck']) assert.equal(figure.root.getObjectByName(name), undefined, name);
+  const tracked = new Set(figure.clips.get('walk').tracks.map((track) => track.name.split('.')[0]));
+  for (const name of ['Spine', 'Spine1', 'Spine2', 'Neck']) assert.ok(tracked.has(name), name);
+});
+
+test('the stand-in has all five clips; the generated pilot has no work clip and a copy plays idle for it', () => {
+  for (const name of CLIPS) assert.ok(standin.clips.has(name), name);
+  assert.deepEqual([...figure.clips.keys()].sort(), ['beckon', 'idle', 'look', 'walk']);
+  const copy = copyOf(figure);
+  copy.play('work', 0);
+  assert.equal(copy.playing(), 'idle');
+});
+
+test('every clip of each figure starts at nought and ends on the pose it starts from, so it loops', () => {
+  for (const [who, f] of FIGURES) for (const clip of f.clips.values()) for (const track of clip.tracks) {
+    const at = who + ' ' + clip.name + ' ' + track.name;
+    assert.equal(track.times[0], 0, at);
+    const n = track.getValueSize();
+    const first = track.values.slice(0, n);
+    const last = track.values.slice(-n);
+    const turn = n === 4 ? 2 * Math.acos(Math.min(1, Math.abs(first.reduce((s, v, i) => s + v * last[i], 0)))) : 0;
+    const gap = n === 4 ? 0 : Math.hypot(...first.map((v, i) => v - last[i]));
+    assert.ok(turn < (0.5 * Math.PI) / 180, at + ' turns ' + turn);
+    assert.ok(gap < 0.002, at + ' moves ' + gap);
+  }
+});
+
+test('the generated pilot walks in place at 1.45 m a second with its planted feet still to within a centimetre', () => {
+  assert.ok(Math.abs(figure.gait.speed - 1.45) < 0.02, String(figure.gait.speed));
+  assert.ok(figure.gait.slide < 0.01, String(figure.gait.slide));
+  const hips = figure.clips.get('walk').tracks.find((track) => track.name === 'Hips.position');
+  const zs = Array.from(hips.values).filter((_, i) => i % 3 === 2);
+  assert.ok(Math.abs(zs[zs.length - 1] - zs[0]) < 0.002, 'the hips end where they start');
+  assert.ok(Math.max(...zs) - Math.min(...zs) < 0.06, 'the hips sway with the steps and no more');
+});
+
+test('every figure in this folder has a line in PROVENANCE saying where it came from', () => {
+  const lines = readFileSync(new URL('./PROVENANCE', import.meta.url), 'utf8').split('\n');
+  const files = readdirSync(new URL('.', import.meta.url)).filter((name) => name.endsWith('.glb'));
+  assert.ok(files.length >= 2);
+  for (const name of files) assert.ok(lines.some((line) => line.startsWith(name + ':')), name);
+  assert.match(lines.find((line) => line.startsWith('pilot.glb:')), /licence/);
 });
 
 test('the stand-in walks in place at 0.92 m a second with its planted feet still to within a centimetre', () => {
-  assert.ok(Math.abs(figure.gait.speed - 0.92) < 0.01, String(figure.gait.speed));
-  assert.ok(figure.gait.slide < 0.01, String(figure.gait.slide));
-  const hips = figure.clips.get('walk').tracks.find((track) => track.name === 'Hips.position');
+  assert.ok(Math.abs(standin.gait.speed - 0.92) < 0.01, String(standin.gait.speed));
+  assert.ok(standin.gait.slide < 0.01, String(standin.gait.slide));
+  const hips = standin.clips.get('walk').tracks.find((track) => track.name === 'Hips.position');
   const zs = Array.from(hips.values).filter((_, i) => i % 3 === 2);
   assert.ok(Math.max(...zs) - Math.min(...zs) < 0.02, 'the hips do not go forward');
 });
 
 test('a copy has its own bones and shares the geometry and materials', () => {
   const copy = copyOf(figure);
-  const meshes = (root) => { const out = []; root.traverse((child) => child.isSkinnedMesh && out.push(child)); return out; };
   const [a, b] = [meshes(figure.root)[0], meshes(copy.root)[0]];
   assert.equal(a.geometry, b.geometry);
   assert.equal(a.material, b.material);

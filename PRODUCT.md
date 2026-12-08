@@ -120,8 +120,11 @@ typed in the world goes to that pane or is refused with the reason.
   ship; else it strolls. It wears no state colour. It goes when its ship takes off and is back
   when the ship is home. Every pilot is a copy of one figure file, `world/people/pilot.glb`,
   which a better figure replaces with no change to the code (`world/people/README.md` says what
-  the file must be); the one there now is a plain stand-in in a flight suit and helmet, made in
-  Blender here. Assumptions, not yet the owner's decisions: one pilot per ship, whatever its
+  the file must be); the one there now is an original helmeted figure in a flight suit and harness,
+  generated and auto-rigged with a paid generator the owner approved (2026-12-07; no film's
+  character and no real person; its licence to publish is the owner's to confirm before any
+  merge), and the plain stand-in made in Blender here stays beside it as `standin.glb`, read
+  when `pilot.glb` is not there. Assumptions, not yet the owner's decisions: one pilot per ship, whatever its
   number of sessions; a finished or unsure session leaves the pilot strolling; pilots come and
   go with the crew's graphics setting (not at low); the droids do not give way to pilots, so a
   pilot steps aside when a droid comes up to it; later figures come from an image-to-3D
