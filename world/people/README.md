@@ -80,6 +80,25 @@ second (1.25 m a second in the hall). To build it again:
 
     Blender --background --factory-startup --python world/people/standin.py
 
+## A ship's own pilots
+
+A ship may have its own one or two pilots in place of the one figure. They live in `cast/` here,
+which `world/people/.gitignore` keeps out of git, so a public checkout has none and every ship
+has `pilot.glb` (or the stand-in). `cast/cast.json` names each ship's files by the ship's id:
+
+    { "<ship id>": ["<first>.glb", "<second>.glb"] }
+
+Each file meets the contract above and is built from the generator's folder as `pilot.glb` is,
+by naming where it goes:
+
+    Blender --background --factory-startup --python world/people/pilot.py -- <folder> world/people/cast/<name>.glb
+
+A file named there that does not load is left out with a warning in the console; a ship left with
+none has the one figure, and a page without `cast.json` reads no cast at all. Each pilot stands as
+tall as its own file makes it (times the hall's measure, so a 2.2 m figure stands 3 m in the hall)
+and walks at its own walk's pace. Two by one ship keep off the spots where the other stands or is
+going and hold for each other as for a droid.
+
 ## Cost
 
 Each pilot is a copy of the read figure that shares its geometry, materials and clips and owns

@@ -7,9 +7,11 @@
 // to the owner and beckons; standing by, it strolls. When the ship takes off its pilot goes with
 // it, and is back once the ship is home on its berth.
 //
-// The figure is read once (figure.js) and each pilot is a copy. It walks at the pace its own walk
-// clip measures (gait), at the hall's scale, and the clip is played faster or slower with the
-// pilot's speed, so a planted foot stays where it was put down.
+// The figure is read once (figure.js) and each pilot is a copy. A ship may have its own one or two
+// figures (figure.cast, by ship id); two by one ship keep off each other's spots and hold for each
+// other. Each pilot walks at the pace its own figure's walk clip measures (gait), at the hall's
+// scale, and the clip is played faster or slower with the pilot's speed, so a planted foot stays
+// where it was put down. Each stands as tall as its own file makes it, times the hall's scale.
 import { THREE, basic } from '../../storyboard/rig.js';
 import { EYE, rampRect, foreOf } from '../bowl.js';
 import { known } from '../words.js';
@@ -25,6 +27,7 @@ const SHY = 1.8;                                    // metres: a droid this near
 const STAY = { idle: [3, 8], look: [6, 10] };       // seconds spent idling, and looking the ship over
 const WORK_PLACE = 1.7;                             // metres before the nose a working pilot stands at the ship
 const SQUARE = 0.25;                                // radians: a pilot turns to its way on the spot until it faces it this nearly, so it never turns on a planted foot
+const APART = 1.4;                                  // metres: a spot this near where another pilot of the same ship stands or goes is taken
 const CLIP = { idle: 'idle', look: 'look', work: 'work', ask: 'beckon' };   // the clip for what a standing pilot is doing
 
 // What a ship's sessions ask of its pilot: 'ask' when one needs the owner, else 'work' when one
@@ -138,9 +141,11 @@ const SHADE = new THREE.CircleGeometry(0.42, 18);
 // The pilots in the hall. figure is a read figure (figure.js readFigure); sources gives what they
 // follow each frame: { spaces, berths, flight, walk, plan, droids } (fleet.js, sorties.js, crew.js).
 export function createPilots(scene, figure, sources, camera) {
-  const pace = figure.gait.speed * SCALE;           // metres a second on the deck that the walk clip's stride agrees with
+  const paceOf = (f) => f.gait.speed * SCALE;       // metres a second on the deck that a figure's walk clip's stride agrees with
+  const pace = paceOf(figure);
   const pilots = new Map();
-  const spare = [];
+  const spare = new Map();                          // copies of each figure put by, for the next ship that wants one
+  const crew = (key) => figure.cast?.get(key.slice(key.indexOf(':') + 1)) ?? [figure];
   const shadeMaterial = basic('#000000', { opacity: 0.34, depthWrite: false });
   let roll = 20261207;
   const chance = () => {
@@ -149,11 +154,10 @@ export function createPilots(scene, figure, sources, camera) {
   };
   const between = ([low, high]) => low + chance() * (high - low);
   const feetAt = new THREE.Vector3();
-  const low = (figure.gait.low ?? 0) * SCALE;       // the feet's lowest, over the floor, when planted
   const slides = { steps: 0, total: 0, most: 0 };   // what the planted feet did on the deck, steady walking only
 
-  function make(key) {
-    const copy = spare.pop() ?? copyOf(figure);
+  function make(key, ship, own) {
+    const copy = spare.get(own)?.pop() ?? copyOf(own);
     if (!copy.shade) {
       copy.root.scale.setScalar(SCALE);
       copy.shade = new THREE.Mesh(SHADE, shadeMaterial);
@@ -163,14 +167,16 @@ export function createPilots(scene, figure, sources, camera) {
     }
     scene.add(copy.root);
     copy.play('idle', 0);
-    return { key, copy, x: 0, z: 0, y: 0, heading: 0, speed: 0, state: 'idle', until: 0, goal: null, purpose: null, spots: [], spotKey: '', held: 0, mood: 'free', plants: [null, null], gaps: { droid: Infinity } };
+    const low = (own.gait.low ?? 0) * SCALE;        // the feet's lowest, over the floor, when planted
+    return { key, ship, figure: own, pace: paceOf(own), low, copy, x: 0, z: 0, y: 0, heading: 0, speed: 0, state: 'idle', until: 0, goal: null, purpose: null, spots: [], spotKey: '', held: 0, mood: 'free', plants: [null, null], gaps: { droid: Infinity } };
   }
 
   function drop(pilot) {
     pilot.copy.root.removeFromParent();
     pilot.copy.mixer.stopAllAction();
     pilot.copy.play('idle', 0);
-    spare.push(pilot.copy);
+    if (!spare.has(pilot.figure)) spare.set(pilot.figure, []);
+    spare.get(pilot.figure).push(pilot.copy);
     pilots.delete(pilot.key);
   }
 
@@ -191,6 +197,16 @@ export function createPilots(scene, figure, sources, camera) {
     pilot.held = 0;
   }
 
+  // Whether a spot is where another pilot of the same ship stands or is going.
+  function taken(pilot, spot) {
+    for (const other of pilots.values()) {
+      if (other === pilot || other.ship !== pilot.ship) continue;
+      if (Math.hypot(other.x - spot.x, other.z - spot.z) < APART) return true;
+      if (other.state === 'walk' && other.goal && Math.hypot(other.goal.x - spot.x, other.goal.z - spot.z) < APART) return true;
+    }
+    return false;
+  }
+
   // What to do next, by the ship's mood and what the pilot has just done.
   function decide(pilot, berth, seconds, source) {
     const spots = pilot.spots;
@@ -202,14 +218,14 @@ export function createPilots(scene, figure, sources, camera) {
     const here = { x: pilot.x, z: pilot.z };
     const reach = (spot) => clearWay(source.walk, source.plan, berth, here, spot);
     if (pilot.mood === 'work' || pilot.mood === 'ask') {
-      const place = spots.find((spot) => spot.work) ?? spots[0];
+      const place = spots.find((spot) => spot.work && !taken(pilot, spot)) ?? spots.find((spot) => !taken(pilot, spot)) ?? spots[0];
       if (Math.hypot(place.x - pilot.x, place.z - pilot.z) > 0.3 && reach(place)) return send(pilot, place, pilot.mood);
       pilot.state = pilot.mood;
       pilot.until = seconds + 3;
       return;
     }
     if (pilot.state === 'walk' || pilot.state === 'idle') {
-      const near = spots.filter((spot) => Math.hypot(spot.x - pilot.x, spot.z - pilot.z) > 1.2);
+      const near = spots.filter((spot) => Math.hypot(spot.x - pilot.x, spot.z - pilot.z) > 1.2 && !taken(pilot, spot));
       for (let tries = 0; tries < 4 && near.length; tries += 1) {
         const spot = near[Math.floor(chance() * near.length)];
         if (reach(spot)) return send(pilot, spot, chance() < 0.6 ? 'look' : 'idle');
@@ -259,7 +275,7 @@ export function createPilots(scene, figure, sources, camera) {
         const off = Math.abs(Math.atan2(Math.sin(want - pilot.heading), Math.cos(want - pilot.heading)));
         const hold = blockedAhead(pilot, owner, droids);
         pilot.held = hold ? pilot.held + dt : 0;
-        const top = hold || (off > SQUARE && pilot.speed < 0.05) ? 0 : pace * Math.min(1, Math.max(0.3, far / 0.8));
+        const top = hold || (off > SQUARE && pilot.speed < 0.05) ? 0 : pilot.pace * Math.min(1, Math.max(0.3, far / 0.8));
         pilot.speed += (top - pilot.speed) * Math.min(1, dt * 4);
         const move = Math.min(far, pilot.speed * dt);
         pilot.x += (dx / far) * move;                 // along the line that was found clear, whatever way the body faces
@@ -285,7 +301,7 @@ export function createPilots(scene, figure, sources, camera) {
     const walking = pilot.speed > 0.02;
     copy.play(walking ? 'walk' : CLIP[pilot.state] ?? 'idle', walking ? 0.25 : 0.4);
     const walk = copy.actions.get('walk');
-    if (walk) walk.timeScale = walking ? pilot.speed / pace : 1;
+    if (walk) walk.timeScale = walking ? pilot.speed / pilot.pace : 1;
     copy.mixer.update(dt);
     copy.root.position.set(pilot.x, pilot.y, pilot.z);
     copy.root.rotation.y = pilot.heading;
@@ -295,7 +311,7 @@ export function createPilots(scene, figure, sources, camera) {
     copy.feet.forEach((foot, i) => {
       if (!foot) return;
       foot.getWorldPosition(feetAt);
-      const down = steady && feetAt.y - pilot.y < low + 0.006 * SCALE;
+      const down = steady && feetAt.y - pilot.y < pilot.low + 0.006 * SCALE;
       const plant = pilot.plants[i];
       if (down && !plant) pilot.plants[i] = { x: feetAt.x, z: feetAt.z, most: 0 };
       else if (down) plant.most = Math.max(plant.most, Math.hypot(feetAt.x - plant.x, feetAt.z - plant.z));
@@ -312,17 +328,17 @@ export function createPilots(scene, figure, sources, camera) {
     tick(dt, seconds) {
       if (!dt) return;
       const source = sources();
-      const want = wanted(source.spaces, source.berths, source.flight);
+      const want = wanted(source.spaces, source.berths, source.flight).flatMap((item) => crew(item.key).map((own, i) => ({ ...item, ship: item.key, key: i ? item.key + '#' + (i + 1) : item.key, own })));
       const keys = new Set(want.map((item) => item.key));
-      for (const pilot of [...pilots.values()]) if (!keys.has(pilot.key)) drop(pilot);
+      for (const pilot of [...pilots.values()]) if (!keys.has(pilot.key) || !crew(pilot.ship).includes(pilot.figure)) drop(pilot);
       const owner = camera.position;
-      for (const { key, berth, mood } of want) {
+      for (const { key, ship, own, berth, mood } of want) {
         let pilot = pilots.get(key);
         if (!pilot) {
-          pilot = make(key);
+          pilot = make(key, ship, own);
           pilots.set(key, pilot);
           spotsFor(pilot, berth, source.walk, source.plan);
-          const start = pilot.spots.find((spot) => spot.work) ?? pilot.spots[0];
+          const start = pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) ?? pilot.spots.find((spot) => !taken(pilot, spot)) ?? pilot.spots[0];
           if (!start) {
             pilot.copy.root.visible = false;
             continue;
@@ -349,7 +365,7 @@ export function createPilots(scene, figure, sources, camera) {
       return {
         pace: Number(pace.toFixed(3)),
         slide: { steps: slides.steps, mean: slides.steps ? Number((slides.total / slides.steps).toFixed(4)) : null, most: Number(slides.most.toFixed(4)) },
-        pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
+        pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
       };
     },
     where: () => [...pilots.values()],

@@ -119,14 +119,55 @@ export async function readFigure(bytes) {
 // beside this file, said in the console as a warning.
 export const STANDIN = new URL('./standin.glb', import.meta.url);
 
-export async function loadFigure(url, fallback = STANDIN) {
+// The ships' own pilots: cast/cast.json beside this file, when it is there, names for a ship (by
+// its id) one or two figure files in that folder, { "<ship>": ["<file>.glb", "<file>.glb"] }. The
+// folder is kept out of git (.gitignore here), so a checkout without it gives every ship the one
+// figure. Each of the ship's figures keeps its own height, clips and walk.
+export const CAST = new URL('./cast/cast.json', import.meta.url);
+
+async function fetchFigure(url) {
   const response = await fetch(url);
-  if (response.status === 404 && fallback && String(fallback) !== String(url)) {
-    console.warn('The figure ' + url + ' is not there; the stand-in is read instead.');
-    return loadFigure(fallback, null);
-  }
-  if (!response.ok) throw new Error('the figure ' + url + ' did not load (' + response.status + ')');
+  if (!response.ok) throw Object.assign(new Error('the figure ' + url + ' did not load (' + response.status + ')'), { status: response.status });
   return readFigure(await response.arrayBuffer());
+}
+
+// The cast from its manifest, each file read with load(url): a Map of ship id to its figures, at
+// most two. A file that does not load is said in the console and left out; a ship left with none
+// is not in the map, so it has the one figure.
+export async function readCast(manifest, load, base = CAST) {
+  const out = new Map();
+  for (const [ship, files] of Object.entries(manifest ?? {})) {
+    const figures = [];
+    for (const name of [files].flat().slice(0, 2)) {
+      try {
+        figures.push(await load(new URL(name, base)));
+      } catch (error) {
+        console.warn('The pilot ' + name + ' for ' + ship + ' did not load; it is left out.', error);
+      }
+    }
+    if (figures.length) out.set(ship, figures);
+  }
+  return out;
+}
+
+async function loadCast() {
+  const response = await fetch(CAST).catch(() => null);
+  if (!response?.ok) return new Map();
+  return readCast(await response.json(), fetchFigure);
+}
+
+// The one figure every ship's pilot is, with the ships' own cast on it (figure.cast).
+export async function loadFigure(url, fallback = STANDIN) {
+  let figure;
+  try {
+    figure = await fetchFigure(url);
+  } catch (error) {
+    if (error.status !== 404 || !fallback || String(fallback) === String(url)) throw error;
+    console.warn('The figure ' + url + ' is not there; the stand-in is read instead.');
+    figure = await fetchFigure(fallback);
+  }
+  figure.cast = await loadCast();
+  return figure;
 }
 
 // A copy of a figure to pose on its own: its root, its mixer and an action for each clip. play()

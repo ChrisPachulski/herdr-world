@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
-import { boneName, readFigure, copyOf, CLIPS } from './figure.js';
+import { boneName, readFigure, readCast, copyOf, CLIPS } from './figure.js';
 import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, SCALE } from './pilots.js';
 import { planBowl, walkPlan, rectOf } from '../bowl.js';
 import { within } from '../floorplan.js';
@@ -194,4 +194,46 @@ test("pilots on the deck keep off the hull, walk at the walk clip's pace and lea
   flight = { state: 'docked' };
   pilots.tick(1 / 60, 51);
   assert.equal(pilots.report().pilots.length, 1);
+});
+
+test("a cast is read from its manifest: at most two figures a ship, a file that does not load left out", async () => {
+  const load = async (url) => {
+    if (String(url).endsWith('gone.glb')) throw new Error('404');
+    return { url: String(url) };
+  };
+  const warn = console.warn;
+  console.warn = () => {};
+  const cast = await readCast({ falcon: ['a.glb', 'b.glb', 'c.glb'], kestrel: 'a.glb', mule: ['gone.glb'] }, load, new URL('https://h/world/people/cast/cast.json'));
+  console.warn = warn;
+  assert.deepEqual(cast.get('falcon').map((f) => f.url), ['https://h/world/people/cast/a.glb', 'https://h/world/people/cast/b.glb']);
+  assert.equal(cast.get('kestrel').length, 1);
+  assert.equal(cast.has('mule'), false);
+});
+
+test("a ship with two of its own figures has both out, each its own height and pace, never on each other", () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const cast = { ...figure, cast: new Map([['kestrel', [standin, figure]]]) };
+  let statuses = ['idle'];
+  const pilots = createPilots(scene, cast, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [] }), camera);
+  let nearest = Infinity;
+  let walked = 0;
+  for (let i = 0; i < 60 * 60; i += 1) {
+    if (i === 60 * 40) statuses = ['working'];
+    pilots.tick(1 / 60, i / 60);
+    const out = pilots.report().pilots;
+    assert.equal(out.length, 2);
+    nearest = Math.min(nearest, Math.hypot(out[0].x - out[1].x, out[0].z - out[1].z));
+    walked += out.filter((p) => p.clip === 'walk').length;
+    for (const p of out) assert.ok(p.speed <= p.pace + 1e-6, p.key);
+  }
+  const [a, b] = pilots.report().pilots;
+  assert.deepEqual([a.key, b.key], ['m:kestrel', 'm:kestrel#2']);
+  assert.ok(Math.abs(a.pace - standin.gait.speed * SCALE) < 1e-3 && Math.abs(b.pace - figure.gait.speed * SCALE) < 1e-3);
+  assert.ok(Math.abs(a.height - standin.height * SCALE) < 0.01 && Math.abs(b.height - figure.height * SCALE) < 0.01);
+  assert.ok(walked > 60, 'they walked ' + walked + ' frames');
+  assert.ok(nearest > 0.9, 'they came within ' + nearest.toFixed(2) + ' m');
+  const roots = pilots.where().map((p) => { let mesh = null; p.copy.root.traverse((c) => c.isSkinnedMesh && !mesh && (mesh = c)); return mesh.geometry; });
+  assert.notEqual(roots[0], roots[1], 'each pilot is a copy of its own figure');
 });
