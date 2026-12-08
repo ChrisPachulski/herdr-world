@@ -1466,12 +1466,21 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   graphicsName.textContent = 'Graphics';
   const levels = document.createElement('div');
   levels.className = 'graphics-levels';
+  // The line keeps the room of its longest words, the cost, whatever it says (world.css): a
+  // level's words are shorter, and a control that shrank with them moved up a row in Systems'
+  // head, out from under the pointer, grew again as the pointer left, and came back, without end.
   const graphicsLine = document.createElement('p');
   graphicsLine.className = 'graphics-line';
-  graphicsLine.textContent = LEVEL_COST;
+  const graphicsRoom = document.createElement('span');
+  graphicsRoom.className = 'graphics-room';
+  graphicsRoom.textContent = LEVEL_COST;
+  const graphicsSaid = document.createElement('span');
+  graphicsSaid.className = 'graphics-said';
+  graphicsSaid.textContent = LEVEL_COST;
+  graphicsLine.append(graphicsRoom, graphicsSaid);
   let graphicsBusy = false;
   let graphicsRest = LEVEL_COST;                   // what the line says with no level hovered: the cost, or how the last pick went
-  const sayLevel = (words) => { graphicsLine.textContent = words; };
+  const sayLevel = (words) => { graphicsSaid.textContent = words; };
   for (const level of LEVELS) {
     const pick = document.createElement('button');
     pick.type = 'button';
