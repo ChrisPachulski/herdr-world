@@ -895,9 +895,10 @@ async function readTold(machine) {
 // choice, and each of them stands here at the new ship until that bridge says the same; they
 // are held only once the claim is sent, since a move whose claim is not sent is no move.
 // `picked`, for a new space, says the owner's pick was a real choice (see realChoice), so the
-// other bridge keeps that space on it. A new space is held as soon as the claim is made; when
-// the claim is not sent, startSpace drops the hold. Gives back whether it was sent, and if
-// not, whose bridge could not be reached and why.
+// other bridge keeps that space on it. A new space is held as soon as the claim is made, and
+// the hold is dropped again when the claim is not sent, so no hold stands for a claim the
+// other bridge never got. Gives back whether it was sent, and if not, whose bridge could not
+// be reached and why.
 async function sendClaim(machine, workspace, ship, slot, moved = null, picked = false) {
   const keeper = ownBridge(machine) ? machine : deputyFor(machine);
   if (!keeper || !ID.test(machine.id) || !ID.test(workspace) || !ID.test(ship)) return { sent: false, whose: `the bridge that berths ${machine.name}`, why: 'no claim can be made for that space' };
@@ -914,6 +915,7 @@ async function sendClaim(machine, workspace, ship, slot, moved = null, picked = 
     console.log(`claimed ${ship} for ${machine.id}/${workspace} with ${whose}`);
   } catch (error) {
     console.error(`WARNING: could not claim ${ship} for ${machine.id}/${workspace} with ${whose}, so it may berth that space elsewhere: ${error.message}`);
+    if (!moved && claimed.get(`${machine.id}/${workspace}`)?.ship === ship) claimed.delete(`${machine.id}/${workspace}`);
     machine.nextTold = Date.now() + 5000;
     return { sent: false, whose, why: error.message };
   }
@@ -1299,8 +1301,10 @@ export function cleanName(text) {
 // An original the owner picked while a known ship was free is kept as their choice (see
 // realChoice), here and, through the claim, on the bridge that berths the machine. When that
 // bridge cannot be told, the space still starts, since the workspace and the agent are the
-// point and the ship can be changed after: the hold on the ship is dropped, so that bridge's
-// pairings show as soon as they are read, and the page is told whose bridge and why (`unsent`).
+// point and the ship can be changed after: the ship is not held for it (see sendClaim) and
+// it keeps no owner's choice here either, so this bridge and that one agree from the start
+// and that bridge's pairings show as soon as they are read; the page is told whose bridge
+// and why (`unsent`), and Change ship sets the ship once that bridge answers.
 async function startSpace(res, body) {
   const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
   const folder = typeof body.folder === 'string' ? body.folder.trim() : '';
@@ -1357,7 +1361,8 @@ async function startSpace(res, body) {
     const elsewhere = Boolean(ownBridge(machine) || deputyFor(machine));
     const told = await sendClaim(machine, made.workspace.workspace_id, body.ship, slot, null, chosen);
     if (elsewhere && !told.sent) {
-      claimed.delete(`${machine.id}/${made.workspace.workspace_id}`);
+      if (Object.hasOwn(kept, made.workspace.workspace_id)) delete kept[made.workspace.workspace_id].chosen;
+      save();
       unsent = { whose: told.whose, why: String(told.why ?? '').trim().split('\n').pop().slice(0, 200) };
     }
     await run(['pane', 'run', made.root_pane.pane_id, `${cdLine(folder)} && ${launcher}`], label(machine), 20000);
