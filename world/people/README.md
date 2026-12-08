@@ -143,6 +143,16 @@ as tall as its figure, or the dot within 2.5 degrees of it when that strikes not
 first pilot the ship's lead session, a second the one after it); `attend` keeps it turned to the
 owner and idle while that window is open.
 
+## A heavy figure
+
+A figure over `HEAVY` (40,000) triangles, as a ship's own figure from a scan can be, is drawn in the
+owner's view alone: on layer `PEOPLE` (6), which the owner's camera sees and the curved glass's
+probes (layers 0 and 2) do not, and marked `userData.viewOnly`, which transmission.js leaves out of
+the picture three draws for a glass hull. Measured at ultra with a 142,000-triangle two-map figure
+(the astronaut cut finer): it put about 1,000,000 triangles a frame on the GPU before and puts
+about 140,000 now, one draw of each of its meshes, so it costs about what it would cost seen once.
+Its mesh is not thinned in the page or the build: a thinned scan tears its many small UV patches.
+
 ## Cost
 
 Each pilot is a copy of the read figure that shares its geometry, materials and clips and owns

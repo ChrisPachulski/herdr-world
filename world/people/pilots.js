@@ -38,6 +38,8 @@ export function crewOf(id, figure) {
 
 export const SCALE = EYE / 1.7;                     // the hall is built to an eye 2.3 m up, as the droids are (crew.js)
 const RADIUS = 0.45;                                // metres of floor a pilot keeps round its feet, at the hall's scale
+export const HEAVY = 40000;                         // triangles over which a figure is drawn in the owner's view only
+export const PEOPLE = 6;                            // the layer such a figure is drawn on: the owner's camera sees it, the curved glass's probes (layers 0 and 2) do not
 export const LINE = 0.65;                                  // metres a pilot's middle keeps inside its ship's painted box: its saluting elbow reaches 0.6 m out, at the hall's scale
 const HIGH = 60;                                    // metres over the floor the rays that find a ship's hull over a place start from, over any hull
 const BODY = 0.3;                                   // the owner's half width, kept from a pilot by the walker
@@ -292,6 +294,7 @@ export function createPilots(scene, figure, sources, camera) {
   const pace = paceOf(figure);
   const pilots = new Map();
   const spare = new Map();                          // copies of each figure put by, for the next ship that wants one
+  camera.layers.enable(PEOPLE);
   let attended = null;                              // the key of the pilot whose session's window is open
   const crew = (key) => crewOf(key.slice(key.indexOf(':') + 1), figure);
   const shadeMaterial = basic('#000000', { opacity: 0.34, depthWrite: false });
@@ -306,6 +309,10 @@ export function createPilots(scene, figure, sources, camera) {
 
   function make(key, ship, own) {
     const copy = spare.get(own)?.pop() ?? copyOf(own);
+    // A heavy figure (a ship's own, over HEAVY triangles) is drawn in the owner's view alone: not
+    // in the curved glass's probes (its layer) nor in the picture three draws for a glass hull
+    // (transmission.js, viewOnly). It throws no shadow, as no figure does.
+    if (own.triangles > HEAVY) copy.root.traverse((part) => part.isMesh && (part.layers.set(PEOPLE), (part.userData.viewOnly = true)));
     if (!copy.shade) {
       copy.root.scale.setScalar(SCALE);
       copy.shade = new THREE.Mesh(SHADE, shadeMaterial);

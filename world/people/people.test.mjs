@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS, FILL } from './figure.js';
-import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear } from './pilots.js';
+import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE } from './pilots.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS } from '../ships/index.js';
 import { within } from '../floorplan.js';
@@ -445,4 +445,20 @@ test("every map of a pilot's materials is laid on again as its own light, FILL o
     }
   });
   assert.ok(maps >= 2, 'the astronaut and its copy each have their map');
+});
+
+test("a heavy figure is drawn in the owner's view only: its own layer, which the camera sees and the glass's probes do not, and marked for the transmission pass to leave out", () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const heavy = { ...figure, triangles: HEAVY + 1 };
+  const cast = { ...figure, cast: new Map([['kestrel', [heavy, figure]]]) };
+  const pilots = createPilots(scene, cast, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  pilots.tick(1 / 60, 0);
+  assert.ok(camera.layers.isEnabled(PEOPLE) && camera.layers.isEnabled(0));
+  const [a, b] = pilots.where();
+  const parts = (q) => { const out = []; q.copy.root.traverse((m) => m.isSkinnedMesh && out.push(m)); return out; };
+  for (const m of parts(a)) assert.ok(m.layers.mask === 1 << PEOPLE && m.userData.viewOnly === true, 'heavy');
+  for (const m of parts(b)) assert.ok(m.layers.mask === 1 && !m.userData.viewOnly, 'the astronaut is drawn everywhere');
+  assert.equal((1 | (1 << 2)) & (1 << PEOPLE), 0, "the glass's probes draw layers 0 and 2 only (mirror.js)");
 });
