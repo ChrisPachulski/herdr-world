@@ -271,7 +271,7 @@ export function createTow(scene, door) {
         } else if (tow.leg < tow.legs.length) {
           tow.t += dt;
           const leg = tow.legs[tow.leg];
-          // Going in, it waits short of the doorway until the doors are open.
+          // Going in, it waits short of the doorway, halfway along the last leg, until the doors are open.
           if (!tow.inward && tow.leg === tow.legs.length - 1 && door.open < 0.999) tow.t = Math.min(tow.t, leg.seconds * 0.5);
           if (tow.t >= leg.seconds) {
             tow.leg += 1;
@@ -290,9 +290,11 @@ export function createTow(scene, door) {
             continue;
           }
         }
-        // The doors are wanted open while the hull is in the doorway or near it.
+        // The doors are wanted open while the hull is in the doorway or near it, and by a hull going
+        // in that has come to where it waits for them: a short one is not near enough there.
         const end = tow.leg >= tow.legs.length;
-        tow.door = !(end && !tow.inward) && (tow.at.z + tow.size.aft > NEAR - 30 || (tow.inward && tow.leg < 0));
+        const waiting = !tow.inward && tow.leg === tow.legs.length - 1 && tow.t >= tow.legs[tow.leg].seconds * 0.5;
+        tow.door = !(end && !tow.inward) && (tow.at.z + tow.size.aft > NEAR - 30 || (tow.inward && tow.leg < 0) || waiting);
         const moving = tow.leg >= 0 && !end;
         place(tow, dt, seconds, poseAt(tow), moving ? Math.sin(seconds * 2.1) * 0.05 : 0);
       }

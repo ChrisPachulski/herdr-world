@@ -59,3 +59,35 @@ test('rush ends a ship being taken in, and the ones waiting their turn', () => {
   assert.equal(tow.busy(), false);
   assert.equal(tow.peek().length, 0);
 });
+
+// A hull taken into the stores waits short of the doorway until the doors are open, and asks
+// for them there however short it is: a hull as short as the TARDIS's (1.5 aft) once waited
+// for ever, and every tow behind it with it.
+const inside = [
+  { x: 0, y: 0, z: 40, yaw: 0, leg: 'stores' },
+  { x: 0, y: 0, z: -55, yaw: 0, leg: 'lane' },
+  { x: 0, y: 3, z: -65, yaw: 0, leg: 'lift' },
+  { x: 0, y: 0, z: -75, yaw: 0, leg: 'down' },
+];
+const hull = (scene, long) => {
+  const anchor = new THREE.Group();
+  anchor.position.set(0, 0, -75);
+  scene.add(anchor);
+  const craft = new THREE.Group();
+  craft.add(new THREE.Mesh(new THREE.BoxGeometry(3, 2, long), new THREE.MeshBasicMaterial()));
+  anchor.add(craft);
+  return { anchor, craft };
+};
+
+for (const [what, long] of [['as short as the TARDIS', 3], ['a long hull', 22]]) {
+  test(`a ship taken into the stores gets there, ${what}`, () => {
+    const scene = new THREE.Scene();
+    const tow = createTow(scene, door());
+    const { anchor, craft } = hull(scene, long);
+    let done = 0;
+    tow.take(craft, anchor, { way: inside, done: () => { done += 1; } });
+    for (let i = 0; i < 3000 && !done; i += 1) tow.tick(0.1, i * 0.1);
+    assert.equal(done, 1, JSON.stringify(tow.peek()));
+    assert.equal(tow.busy(), false);
+  });
+}

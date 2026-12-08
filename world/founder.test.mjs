@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { swapOf, swapLine } from './founder.js';
+import { SHIPS } from './ships/index.js';
+
+const [a, b] = SHIPS;
+const fleet = (online = true) => ({
+  machines: [
+    { id: 'tower', name: 'Tower', online, workspaces: [
+      { id: 'w1', label: 'alpha', ship: a.id },
+      { id: 'w2', label: 'beta', ship: a.id },
+      { id: 'w3', label: 'gamma', ship: b.id },
+    ] },
+  ],
+});
+
+test('a space on a ship of its own changes alone, and the line names it, its machine and the ship it leaves', () => {
+  const swap = swapOf(fleet(), 'tower', 'w3');
+  assert.equal(swap.was, b.id);
+  assert.deepEqual(swap.sharing, []);
+  assert.equal(swapLine(swap), `gamma on Tower leaves the ${b.name} for the ship you pick. Droids take the ${b.name} back to the stores and bring the new one out to its berth.`);
+});
+
+test('the spaces sharing a ship move with it, and the line says so', () => {
+  const swap = swapOf(fleet(), 'tower', 'w1');
+  assert.deepEqual(swap.sharing.map((entry) => entry.id), ['w2']);
+  assert.match(swapLine(swap), /, and beta, which shares it, moves with it\./);
+  const three = fleet();
+  three.machines[0].workspaces.push({ id: 'w4', label: 'delta', ship: a.id });
+  assert.match(swapLine(swapOf(three, 'tower', 'w1')), /, and the 2 other spaces that share it move with it\./);
+});
+
+test('no swap is offered for a machine not answering or a space that is gone', () => {
+  assert.equal(swapOf(fleet(false), 'tower', 'w1'), null);
+  assert.equal(swapOf(fleet(), 'tower', 'gone'), null);
+  assert.equal(swapOf(fleet(), 'studio', 'w1'), null);
+  assert.equal(swapOf(null, 'tower', 'w1'), null);
+});

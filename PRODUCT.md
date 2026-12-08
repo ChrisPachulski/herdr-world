@@ -213,6 +213,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   shown turning over the podium, then the machine it will serve, a folder, a name and a
   launcher. The bridge makes the workspace, `cd`s to the folder and types the launcher;
   if no agent comes up it closes the workspace again.
+- Change ship (C facing a ship that holds a space, or its button; the owner's request,
+  2026-12-08): the same sheet, showing only the ships in the stores. The space, and any
+  sharing its ship, moves to the one picked; droids take the old ship back to the stores and
+  bring the new one out to its berth.
 - Droids then tow the ship out of the stores to its berth, one tow at a time. When a
   space closes its ship is towed back in, once it is home and empty.
 
@@ -248,7 +252,7 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - One pool of 32 ships serves every machine, one space to a ship. A bay has eight berths
   (four at the hub); a ship keeps its berth, and one new to a bay takes the lowest free
   berth that fits by `world/ships/sizes.json`. Guest ships go first: a space on a default ship
-  moves to a guest as soon as one is free. Only when a bay or the pool runs out do spaces
+  moves to a guest as soon as one is free, unless the owner picked it with Change ship. Only when a bay or the pool runs out do spaces
   share a ship.
 - A machine's spaces are berthed by its own bridge; the others read those pairings over
   ssh (every 20 s with a page open, two minutes without), so every page agrees. A machine that runs no bridge has its spaces berthed by the
@@ -258,7 +262,6 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 ### Not built yet
 
-- The page cannot move a space to another ship.
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
