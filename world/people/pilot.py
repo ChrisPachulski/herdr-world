@@ -11,7 +11,9 @@
 # library). A clip is taken by a word of its name (WORDS), or of its file's name when the file holds
 # that one clip: the first file in name order with an idle, a walk, a look and a work gives each;
 # idle and walk must be there, the rest may not be (the page plays idle for them, as README.md
-# allows), and any other clip (a run, a wave, a salute.glb) is left out. Standing easy (ease) and
+# allows). A clip named idle-N, look-N, habit-N or greet, or alone in a file of that name
+# (idle-2.glb, habit-1.glb, greet.glb), is taken under that name (MORE): another idle or look, a
+# habit, the figure's own greeting. Any other clip (a run, a wave, a salute.glb) is left out. Standing easy (ease) and
 # the salute are made here for this figure by salute.py, from its own measures, so the hand lands at
 # its own brow: a salute.glb in SOURCE is not read, since a clip made for one build puts the hand a
 # hand's width off the head of another. A later figure from the same generator is a new SOURCE and this one command. The
@@ -38,6 +40,7 @@ NAMES = {'Spine02': 'Spine', 'Spine01': 'Spine1', 'Spine': 'Spine2', 'neck': 'Ne
 FIGURE = 'character.glb'                            # the rigged figure in SOURCE; every other .glb there is read for its clips
 WORDS = [('walk', 'walk'), ('idle', 'idle'), ('look', 'look'), ('work', 'work')]
 NEEDED = ('idle', 'walk')
+MORE = re.compile(r'^(idle-\d+|look-\d+|habit-\d+|greet)$')   # more clips a figure may carry (README.md), taken under their own names
 
 
 # ---------------------------------------------------------------------------------------------
@@ -86,9 +89,18 @@ def clips(source):
     out = {}
     for name in sorted(n for n in os.listdir(source) if n.lower().endswith('.glb') and n != FIGURE):
         objects, actions = read(os.path.join(source, name))
+        stem = os.path.splitext(name)[0].lower()
         for action in actions:
-            named = action.name.lower() + (' ' + name.lower() if len(actions) == 1 else '')  # a file of one clip may say it by its own name (salute.glb holds 'retarget_clip')
-            clip = next((c for word, c in WORDS if word in named), None)
+            own = action.name.lower()
+            # A file of one clip may say it by its own name (salute.glb holds 'retarget_clip').
+            named = own + (' ' + name.lower() if len(actions) == 1 else '')
+            # idle-2, habit-1, greet ...: by its own name, before any word of it.
+            if MORE.match(own):
+                clip = own
+            elif len(actions) == 1 and MORE.match(stem):
+                clip = stem
+            else:
+                clip = next((c for word, c in WORDS if word in named), None)
             if not clip or clip in out:
                 continue
             action.name = clip

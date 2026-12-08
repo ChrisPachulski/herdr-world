@@ -15,6 +15,24 @@ import { clone } from '../../vendor/three/addons/utils/SkeletonUtils.js';
 
 export const CLIPS = ['idle', 'walk', 'look', 'work', 'salute', 'ease'];
 
+// More clips a figure may carry beside those (README.md): other idles and looks (idle-2, look-2 ...),
+// habits (habit-1, habit-2 ...: short gestures played once while idling) and greet (its own
+// greeting, played once in place of the salute).
+export const MORE = /^(idle-\d+|look-\d+|habit-\d+|greet)$/;
+
+// The kind of a clip by its name: idle-2 is an idle, look-3 a look, habit-1 a habit; any other is
+// its own.
+export function kindOf(name) {
+  const match = /^(idle|look|habit)(-\d+)?$/.exec(name);
+  return match ? match[1] : name;
+}
+
+// A figure's clips of a kind, by name, the plain one (idle, look) first and the rest in number order.
+export function clipsOfKind(clips, kind) {
+  const number = (name) => Number(name.split('-')[1] ?? 0);
+  return [...clips.keys()].filter((name) => kindOf(name) === kind).sort((a, b) => number(a) - number(b));
+}
+
 // A pilot faces the owner with the hall's light behind it, so its face read dark at arm's length:
 // each of its maps is laid on again as a little light of its own (emissive), FILL of it. At 0.4 the
 // face reads at arm's length and nothing glows from 10 m; a little under, so the astronaut does
@@ -188,7 +206,8 @@ export async function loadFigure(url, fallback = STANDIN) {
 }
 
 // A copy of a figure to pose on its own: its root, its mixer and an action for each clip. play()
-// fades from what it plays to a clip.
+// fades from what it plays to a clip, from at (a share of the clip's length) into it; start() puts
+// it in a clip at once, from at, whatever it played before.
 export function copyOf(figure) {
   const root = clone(figure.root);
   const mixer = new THREE.AnimationMixer(root);
@@ -201,15 +220,21 @@ export function copyOf(figure) {
     actions,
     feet,
     playing: () => now,
-    play(name, fade = 0.35) {
+    play(name, fade = 0.35, at = 0) {
       const next = actions.get(name) ?? actions.get('idle');
       if (!next || next === actions.get(now)) return;
       next.reset();
+      next.time = at * next.getClip().duration;
       next.setEffectiveWeight(1);
       next.play();
       const was = actions.get(now);
       if (was) was.crossFadeTo(next, fade, false);
       now = actions.get(name) ? name : 'idle';
+    },
+    start(name, at = 0) {
+      mixer.stopAllAction();
+      now = null;
+      this.play(name, 0, at);
     },
   };
 }

@@ -41,6 +41,14 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
   - `ease`: standing easy, square to where the figure faces, feet side by side, arms down: what a
     pilot facing the owner stands in. Made by salute.py too.
   A missing `look`, `work`, `salute` or `ease` is played as `idle`.
+- **More clips**, if the figure has them, so its pilots do not all move alike (none is needed):
+  - `idle-2`, `idle-3` ...: other idles, loops as `idle` is. A pilot that starts idling picks
+    one of the figure's idles at random, never the one it played last when there are two or more.
+  - `look-2`, `look-3` ...: other looks, picked the same way.
+  - `habit-1`, `habit-2` ...: short gestures (a stretch, a glance at a wrist), played once while
+    the pilot idles and back to its idle after, so each starts and ends in the idle's stance.
+  - `greet`: the figure's own greeting, played once in place of the salute when it notices the
+    owner (a pilot whose ship needs the owner still salutes). Without it the salute is played.
 - **7,000 to 20,000 triangles**, and up to 150,000 for a ship's own figure (cast/, below), whose
   bare face is looked at from arm's length; its two materials (a body and a head made apart, say)
   each keep their own map at 2048.
@@ -77,7 +85,9 @@ colour map, 1.1 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`, `Sp
 are renamed to the Mixamo names there rather than the page taking a name map, so every figure the
 page reads has one set of names and a clip made for one binds to another. Clips are taken from the
 other files by a word of their names, or of the file's name when it holds one clip (walk, idle,
-look, work; a run, the library's wave and a salute.glb are left out); this one has `idle`, `walk`
+look, work; a run, the library's wave and a salute.glb are left out), and a clip named, or alone in a
+file named, `idle-2`, `look-2`, `habit-1`, `greet` and so on (`idle-2.glb`, `habit-1.glb`,
+`greet.glb`) under that name, with the same checks; this one has `idle`, `walk`
 and `look` (the library's breathe and look around), and no `work`, so the page plays `idle` for
 it. `salute.py` then makes `ease` and `salute` for the figure from its own measures (the right
 temple from the head's vertices at brow height, the fingertips from the hand's, the arm by two
@@ -134,14 +144,28 @@ smallest); the test holds every ship of the stable to three or more.
 
 ## Meeting a pilot
 
-A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them, plays
-`salute` once and then `ease`, turned to them, and takes up what it was doing when they go. One
-whose ship needs the owner salutes every ten seconds, standing easy between. It is faced by the dot
+A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them at
+once, plays `greet` (or `salute` when its figure has none) once after a delay of its own, 0.2 to
+1.4 seconds, and a second pilot of the same ship at least 0.5 seconds after the first, then `ease`,
+turned to them, and takes up what it was doing when they go. One whose ship needs the owner
+salutes, standing easy between, with a gap of its own between salutes, 8 to 14 seconds. It is faced by the dot
 from as far as a ship is (110 m: `aimed`, struck as an upright cylinder 0.4 m round its feet and
 as tall as its figure, or the dot within 2.5 degrees of it when that strikes nothing plainer:
 `takesAim`), and hud.js opens its ship's session on F, a click or N (`pilotOpens`: the
 first pilot the ship's lead session, a second the one after it); `attend` keeps it turned to the
 owner and idle while that window is open.
+
+## No two alike
+
+Every pilot has its own steady random stream, seeded from its key (pilots.js `streamOf`: the
+berth's key, `#2` after it for a ship's second pilot), so two pilots never share their timings and
+the same pilot does the same on every load. It plays its standing clips (`idle`, `look`, `work`,
+`ease` and their kin) at a rate of its own, 0.9 to 1.1 of normal, and starts each at a point of
+its length drawn from its stream; the walk keeps its rate from the pilot's speed. It picks among its
+figure's idles and looks as above, and while it idles, a figure with habits plays one now and then
+(first after 6 to 20 seconds of idling, then again after another 6 to 20), never while the owner is
+greeted, attended or asked for. A figure with none of the more clips varies by its rate, its starts
+and its delays alone, as the astronaut does.
 
 ## A heavy figure
 
