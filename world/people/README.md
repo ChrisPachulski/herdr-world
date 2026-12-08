@@ -1,0 +1,164 @@
+# The pilots
+
+A pilot stands by each ship that holds a space with a session, while the ship is home on its
+berth (pilots.js), when the ship has one: each of the twelve original-design ships (the first
+twelve of ../ships/index.js) has a copy of one figure, `pilot.glb` in this folder, read once by
+three's own reader (figure.js); a guest ship, modelled on a film, show or game, has only the
+pilots the cast names for it (below), and nobody otherwise (the owner, 2026-12-07). Any figure that meets what follows works with no change to the
+code: replace `pilot.glb` and reload. `node --test world/people/people.test.mjs` checks the
+figures in this folder against it. When `pilot.glb` is not there the page reads the stand-in,
+`standin.glb`, and says so in the console.
+
+## What a pilot file must be
+
+- **One .glb** (glTF 2.0, binary), everything inside it. Plain glTF: no Draco, Meshopt or KTX2
+  compression, since the page carries no decoder for them. A generator that compresses must be
+  asked not to, or the file written again uncompressed (Blender reads and writes both).
+- **Metres, at true size.** A person 1.6 to 2.0 m to the top of the head or helmet, standing on
+  y = 0, +y up, facing +z (glTF's own axes). The page scales every pilot by the hall's measure,
+  2.3 / 1.7 (the hall is built to an eye 2.3 m up, as the droids' SCALE in crew.js says), so a
+  1.85 m figure stands 2.5 m in the hall beside the owner's 2.3 m eye.
+- **One skinned mesh**, at most two materials. Each material is a draw and a bone texture for
+  every pilot out, and there may be 32.
+- **A humanoid skeleton with the Mixamo bone names**: Hips, Spine, Spine1, Spine2, Neck, Head,
+  LeftShoulder, LeftArm, LeftForeArm, LeftHand, the same on the right, LeftUpLeg, LeftLeg,
+  LeftFoot, LeftToeBase and the same on the right. A `mixamorig` prefix (`mixamorig:Hips`,
+  `mixamorigHips`, `mixamorig1_Hips`) is taken off as the file is read. More bones (fingers,
+  HeadTop_End) are welcome and left alone.
+- **Clips**, by these names (any case), each a loop whose last pose meets its first:
+  - `idle`: standing at ease, breathing, a little weight shift.
+  - `walk`: **in place**. The hips do not travel; each planted foot goes back under the body at
+    one steady speed. The page measures that speed from LeftFoot and RightFoot as the file is
+    read (figure.js gait, a foot counting as planted within 4 mm of its lowest) and moves the
+    pilot at exactly it, times the hall's measure; the clip plays faster or slower as the pilot
+    speeds up and slows down. A planted foot must not drift more than a centimetre over the
+    floor at that speed (the test checks it). Without a walk clip a pilot stands where it is
+    put.
+  - `look`: standing and looking up and about at a ship.
+  - `work`: busy with the hands before the chest, as at a panel.
+  - `salute`: facing ahead, the right hand to the brow and down again, played once (not a
+    loop). Made for each figure by salute.py, never taken from a clip made for another build.
+  - `ease`: standing easy, square to where the figure faces, feet side by side, arms down: what a
+    pilot facing the owner stands in. Made by salute.py too.
+  A missing `look`, `work`, `salute` or `ease` is played as `idle`.
+- **7,000 to 20,000 triangles**, and up to 150,000 for a ship's own figure (cast/, below), whose
+  bare face is looked at from arm's length; its two materials (a body and a head made apart, say)
+  each keep their own map at 2048.
+- **Textures**: none needed. At most one base colour map and one normal map, 1024 by 1024 each
+  (2048 by 2048 for a ship's own figure: a bare face at arm's length goes soft at 1024), PNG or
+  JPEG inside the file. A map's empty texels between its patches hold the patches' own colour
+  grown into them, never black: when a map is drawn smaller, or its smaller copies are made, black
+  there bleeds into each patch's edge and shows as dark lines along every seam. pilot.py grows
+  them 16 texels at the source size (the rest takes the patches' mean), halves with a box filter,
+  and refuses a build whose map still shows the dark edge. Each map is grown and checked by the
+  triangles of its own materials; a map whose generator already filled between its patches (under
+  one in a hundred black texels next to them) has nothing to grow out and passes. In the page each
+  map is also laid on as a soft light of its own (figure.js `FILL`, 0.35), so a face lit from
+  behind by the hall still reads at arm's length.
+- **Up to 3 MB** (8 MB for a ship's own figure). The stand-in is 0.6 MB, most of it its clips sampled every thirtieth of a second.
+- **No state colour** anywhere on it: nothing red, amber or green that glows, and no lamp. A
+  pilot is scenery; the ship's banner says what its sessions are doing.
+- **A licence that lets the repository publish it**, CC0 or as free, with where it came from
+  written beside it.
+
+Clips are bound to bones by name, so one figure's clips play on another **only if both have the
+same rest pose and bone axes**, as two figures from the same auto-rigger do. A figure from
+anywhere else brings its own clips. Where a file came from (an image-to-3D generator and an
+auto-rigger, Blender, a hand) does not matter to the reader.
+
+## The figures here
+
+`pilot.glb` is the helmeted astronaut: since 2026-12-07 (the owner's decision) the pilot of the
+twelve original-design ships, and of no other. It was made by an image-to-3D generator
+and rigged by its auto-rigger, with the rig's own walk and three clips from its motion library
+(PROVENANCE says which and when; its licence to publish is still to be confirmed). `pilot.py`
+writes it again from the generator's files (15,802 triangles, 24 bones, one material, a 1024
+colour map, 1.1 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`, `Spine`, `neck`)
+are renamed to the Mixamo names there rather than the page taking a name map, so every figure the
+page reads has one set of names and a clip made for one binds to another. Clips are taken from the
+other files by a word of their names, or of the file's name when it holds one clip (walk, idle,
+look, work; a run, the library's wave and a salute.glb are left out); this one has `idle`, `walk`
+and `look` (the library's breathe and look around), and no `work`, so the page plays `idle` for
+it. `salute.py` then makes `ease` and `salute` for the figure from its own measures (the right
+temple from the head's vertices at brow height, the fingertips from the hand's, the arm by two
+bones from its own lengths) and adds two marks to the skeleton, `RightTemple` and
+`RightFingertip`, that the test measures: at the held salute they meet on this figure and on the
+stand-in. A generated salute played on another build left an open palm a hand's width off the
+head, which read as a wave; and the library's idle stands with one foot half a metre ahead of the
+other and turns the shoulders 30 to 60 degrees each way, so a pilot facing the owner in it looked
+mid-stride and turned away. Its walk came in place from the generator: a planted foot goes back at 1.45 m a second (1.96 m
+a second in the hall) and drifts under 8 mm, and the hips sway 5 cm forward and back with the steps
+and end where they start. A later figure from the generator is its folder of files (the rigged
+figure saved as `character.glb`, the walk and any library clips as other .glb files beside it)
+and one command, which writes `pilot.glb` here; then run the test:
+
+    Blender --background --factory-startup --python world/people/pilot.py -- <that folder>
+    node --test world/people/people.test.mjs
+
+`standin.glb` is a plain figure in an olive flight suit and a white helmet with a dark visor,
+made here from simple shapes by `standin.py` (12,980 triangles, 22 bones, two materials, the five
+clips). It is this repository's own work under its licence, so it needs no other. Its walk is
+worked out with each leg reaching for its foot, so a planted foot goes back at exactly 0.92 m a
+second (1.25 m a second in the hall). To build it again:
+
+    Blender --background --factory-startup --python world/people/standin.py
+
+## A ship's own pilots
+
+A ship may have its own one or two pilots; a guest ship has a pilot only so. They live in `cast/`
+here, which `world/people/.gitignore` keeps out of git, so a public checkout has none: the
+original-design ships have `pilot.glb` (or the stand-in) and the guest ships nobody. `cast/cast.json` names each ship's files by the ship's id:
+
+    { "<ship id>": ["<first>.glb", "<second>.glb"] }
+
+Each file meets the contract above and is built from the generator's folder as `pilot.glb` is,
+by naming where it goes:
+
+    Blender --background --factory-startup --python world/people/pilot.py -- <folder> world/people/cast/<name>.glb
+
+A file named there that does not load is left out with a warning in the console; a ship left with
+none has nobody, never the astronaut, and a page without `cast.json` reads no cast at all. Each pilot stands as
+tall as its own file makes it (times the hall's measure, so a 2.2 m figure stands 3 m in the hall)
+and walks at its own walk's pace. Two by one ship keep off the spots where the other stands or is
+going and hold for each other as for a droid.
+
+## Where a pilot stands
+
+Inside its ship's painted box (bowl.js `paintedOf`, the box deck.js draws: the hull's footprint and
+1.2 m more), `LINE` (0.65 m) in from the line, so no part of the figure crosses it, even the elbow
+of a salute. Its places (`spotsOf`) are a ring round the footprint, half a metre out, where no hull
+reaches, and places under the footprint where nothing of the hull stands over them, found by rays
+down through the ship's own meshes (`hullClear`); every way it walks is inside too. It never leaves
+the box to reach the owner. With all 32 ships out, every ship keeps at least 19 places (the TARDIS,
+smallest); the test holds every ship of the stable to three or more.
+
+## Meeting a pilot
+
+A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them, plays
+`salute` once and then `ease`, turned to them, and takes up what it was doing when they go. One
+whose ship needs the owner salutes every ten seconds, standing easy between. It is faced by the dot
+from as far as a ship is (110 m: `aimed`, struck as an upright cylinder 0.4 m round its feet and
+as tall as its figure, or the dot within 2.5 degrees of it when that strikes nothing plainer:
+`takesAim`), and hud.js opens its ship's session on F, a click or N (`pilotOpens`: the
+first pilot the ship's lead session, a second the one after it); `attend` keeps it turned to the
+owner and idle while that window is open.
+
+## A heavy figure
+
+A figure over `HEAVY` (40,000) triangles, as a ship's own figure from a scan can be, is drawn in the
+owner's view alone: on layer `PEOPLE` (6), which the owner's camera sees and the curved glass's
+probes (layers 0 and 2) do not, and marked `userData.viewOnly`, which transmission.js leaves out of
+the picture three draws for a glass hull. Measured at ultra with a 142,000-triangle two-map figure
+(the astronaut cut finer): it put about 1,000,000 triangles a frame on the GPU before and puts
+about 140,000 now, one draw of each of its meshes, so it costs about what it would cost seen once.
+Its mesh is not thinned in the page or the build: a thinned scan tears its many small UV patches.
+
+## Cost
+
+Each pilot is a copy of the read figure that shares its geometry, materials and clips and owns
+only its bones and an animation mixer. Pilots cast no shadow (the deck's shadows are drawn only
+when a bay changes, so whatever moves carries a dark disc instead, as the droids do), and the
+curved glass shows them as it shows the droids: drawn by themselves in its pass, never gathered,
+never cut finer (gather.js and mirror.js leave skinned meshes so). They come and go with the
+crew's graphics setting: out at medium, high and ultra, not at low; `?pilots=0` leaves them out
+to compare.

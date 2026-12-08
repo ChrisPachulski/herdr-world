@@ -16,6 +16,7 @@ import { bayConsoles, bayLead } from './bays.js';
 import { shipReach, createSight, REACH } from './facing.js';
 import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
+import { pilotOpens, takesAim } from './people/pilots.js';
 
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
@@ -44,7 +45,7 @@ const ago = (agent, now) => {
   return since === 'NOW' ? 'just now' : since.toLowerCase();
 };
 
-export function createHud({ token, canvas, camera, walker, fleet, ships, board, helm, away, here, stale, podium, screen }) {
+export function createHud({ token, canvas, camera, walker, fleet, ships, board, helm, away, here, stale, podium, screen, pilots = () => null }) {
   const el = (id) => document.getElementById(id);
   // The key being handled now, until the browser is done with it. A key that brings up a box
   // (F at a seat or the podium, H at the helm, a control that starts a reply) must not type
@@ -70,6 +71,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   let facingShip = null;
   let facingPodium = false;                         // the dot is on the ship podium: F opens the New space sheet
   let facingBay = null;                             // the dot is on a crew bay's console: F opens that machine's most urgent session
+  let facingPilot = null;                           // the dot is on a ship's pilot: F opens its ship's session (openPilot)
   // The podium as a box in the world, for the line of sight to strike.
   const podiumBox = new THREE.Box3(new THREE.Vector3(-DAIS, 0, HUB_Z - DAIS), new THREE.Vector3(DAIS, 7.5, HUB_Z + DAIS));
   let openKey = null;
@@ -283,6 +285,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     let bestAt = Infinity;
     let craft = null;
     let nearest = Infinity;
+    let solid = Infinity;                           // the nearest struck that the owner does not stand inside: a pilot is faced before it
+    // A ship's pilot on the deck (people/pilots.js aimed), weighed against what is struck below.
+    const man = !away() ? pilots()?.aimed(camera.position, forward) : null;
     const strike = (reach, ship) => {
       if (reach >= nearest) return;
       nearest = reach;
@@ -304,16 +309,24 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       // it points: there the ship is faced only when the line strikes its hull (facing.js).
       const reach = shipReach(ray, ship, REACH, struck);
       if (reach !== null) strike(reach, ship);
+      // A ship's box struck before a pilot, who may stand inside it under a wing or a saucer,
+      // takes the aim from the pilot only where the hull itself is struck first.
+      if (reach !== null && man && reach < man.reach) {
+        const hullAt = ship.box.containsPoint(camera.position) ? reach : struck(ray, ship.hull, REACH);
+        if (hullAt !== null) solid = Math.min(solid, hullAt);
+      }
     }
     for (const space of fleet.spaces()) {
       if (!ray.intersectBox(space.box, hit)) continue;
       const ship = docked.find((item) => item.key === space.berth);
       const reach = hit.distanceTo(camera.position);
       if (ship && reach < 110) strike(reach, ship);
+      if (ship && reach < 110 && !space.box.containsPoint(camera.position)) solid = Math.min(solid, reach);
     }
     let podiumHit = false;
     if (!away() && ray.intersectBox(podiumBox, hit)) {
       const reach = hit.distanceTo(camera.position);
+      if (!podiumBox.containsPoint(camera.position)) solid = Math.min(solid, reach);
       if (reach < 48 && reach < nearest && reach < bestAt) {
         nearest = reach;
         best = null;
@@ -338,7 +351,17 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       craft = null;
       podiumHit = false;
     }
-    if (!best && !craft && !podiumHit && !bayHit) {
+    // A ship's pilot on the deck, before anything behind it (people/pilots.js aimed): struck, or
+    // the dot near it when no sign is struck; a hull, a name or the podium struck nearer than it
+    // keeps the aim, but not a name's box or the podium's that the owner stands inside (whose
+    // reach is nought whichever way the owner looks).
+    const pilotHit = !bayHit && takesAim(man, solid, best ? bestAt : Infinity) ? man : null;
+    if (pilotHit) {
+      best = null;
+      craft = null;
+      podiumHit = false;
+    }
+    if (!best && !craft && !podiumHit && !bayHit && !pilotHit) {
       // Nothing is under the dot. Take the ship nearest to it.
       let closest = 0.9;
       for (const ship of docked) {
@@ -355,10 +378,22 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     facingShip = craft;
     facingPodium = podiumHit;
     facingBay = bayHit;
+    facingPilot = pilotHit;
     const label = el('target');
-    label.hidden = (!best && !craft && !podiumHit && !bayHit) || openKey !== null || !started || away() || founder.isOpen();
-    if (!best && !craft && !podiumHit && !bayHit) return;
+    label.hidden = (!best && !craft && !podiumHit && !bayHit && !pilotHit) || openKey !== null || !started || away() || founder.isOpen();
+    if (!best && !craft && !podiumHit && !bayHit && !pilotHit) return;
     label.replaceChildren();
+    if (pilotHit) {
+      const space = fleet.spaces().find((item) => item.berth === pilotHit.ship);
+      label.dataset.status = 'ship';
+      label.append(`${ships().find((item) => item.key === pilotHit.ship)?.name ?? 'Ship'} pilot`);
+      const rest = document.createElement('span');
+      rest.textContent = `  \u00b7  ${space?.workspaces.map((workspace) => workspace.label).join(' + ') ?? ''}  \u00b7  open  `;
+      const key = document.createElement('kbd');
+      key.textContent = 'F';
+      label.append(rest, key);
+      return;
+    }
     if (bayHit) {
       const count = (state?.machines.find((machine) => machine.id === bayHit.machine)?.workspaces ?? []).reduce((n, workspace) => n + workspace.agents.length, 0);
       label.dataset.status = 'ship';
@@ -875,6 +910,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   }
 
   function closePanel() {
+    pilots()?.attend(null);
     clearShots();
     choose(null);
     renaming = null;
@@ -1090,7 +1126,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
         el('target').hidden = true;
         openPanel(key);
       } else toast(`No sessions are open on ${facingBay.name}`);
-    } else if (facingShip) {
+    } else if (facingPilot) openPilot(facingPilot);
+    else if (facingShip) {
       el('target').hidden = true;
       board(facingShip.key);
     } else if (facing) visit(facing);
@@ -1111,8 +1148,21 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
         el('target').hidden = true;
         openPanel(key, true);
       } else toast(`No sessions are open on ${facingBay.name}`);
-    } else if (facingShip && shipLead(facingShip.key)) visit(shipLead(facingShip.key), true);
+    } else if (facingPilot) openPilot(facingPilot);
+    else if (facingShip && shipLead(facingShip.key)) visit(shipLead(facingShip.key), true);
     else nextNeed();
+  }
+
+  // F, a click or N on a ship's pilot: its ship's session, the first pilot's the one N opens on the
+  // ship and a second pilot's the session after it (people/pilots.js pilotOpens). The pilot stays
+  // turned to the owner while the window is open. Opening approves nothing.
+  function openPilot(man) {
+    const sessions = fleet.spaces().find((item) => item.berth === man.ship)?.entries ?? [];
+    const entry = pilotOpens(man.index, sessions, shipLead(man.ship));
+    if (!entry) return nextNeed();
+    el('target').hidden = true;
+    openPanel(entry.key);
+    pilots()?.attend(man.key);
   }
 
   // The session N opens on a ship: the one of its sessions that has needed the owner longest,
@@ -1549,7 +1599,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     ],
     keys: [
       { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Space', 'Jump'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
-      { title: 'Going places', rows: [['N', 'Open the waiting agent, ship or crew bay console you face, or else the next that needs you'], ['Tab', 'Go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
+      { title: 'Going places', rows: [['N', 'Open the waiting agent, ship or crew bay console you face, or else the next that needs you'], ['Tab', 'Go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['F / Click', "Open the session of the ship's pilot you face"], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
     ],
     meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
     head: () => withGraphics(),

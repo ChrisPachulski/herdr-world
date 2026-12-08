@@ -5,6 +5,7 @@
 //   ?open=<agent key>    open that agent's panel once the fleet has arrived
 //   ?drop=<ship>:<area>  board the first docked ship of that kind straight into that area of its
 //                        rooms (the TARDIS: ?drop=tardis:library), once the fleet has arrived
+//   ?pilots=0            leave the ships' pilots out, to compare
 import { THREE } from '../storyboard/rig.js';
 import { buildDeck, EYE, BOARD } from './deck.js';
 import { START, CZ } from './bowl.js';
@@ -12,6 +13,8 @@ import { createFleet } from './fleet.js';
 import { createTow } from './tow.js';
 import { createPodium } from './podium.js';
 import { createCrew } from './crew.js';
+import { loadFigure } from './people/figure.js';
+import { createPilots } from './people/pilots.js';
 import { createSorties } from './sorties.js';
 import { createVoyage } from './voyage.js';
 import { createRing } from './wall.js';
@@ -54,7 +57,8 @@ const fleet = createFleet(deck, () => {
 crew = GRAPHICS.crew ? createCrew(scene, fleet, camera) : null;   // scenery: a level may go without it
 let hud = null;
 let voyage = null;
-const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (crew && !voyage?.scene() ? crew.bodies() : []), () => fleet.towing());
+let pilots = null;                                  // the ships' pilots, once their figure is read; with the crew, and `?pilots=0` leaves them out to compare
+const walker = createWalker(camera, canvas, () => hud.busy() || voyage.busy(), () => fleet.walk(), doorOpen, () => (voyage?.scene() ? [] : [...(crew?.bodies() ?? []), ...(pilots?.bodies() ?? [])]), () => fleet.towing());
 const podium = createPodium({ deck, renderer, camera, walker, seen: () => !voyage?.scene() });
 // The holograms the gallery's glass reflects: the projections over the berths, the podium's beams
 // and the ship on show over it, drawn into the glass's probes with their depth (mirror.js).
@@ -71,7 +75,7 @@ const sorties = createSorties(scene, fleet, {
     renderer.shadowMap.needsUpdate = true;
   },
 });
-hud = createHud({ token, canvas, camera, walker, fleet, ships: () => sorties.list(), board: (key) => voyage.board(key), helm: (key) => voyage.helm(key), away: () => voyage.busy(), here: () => voyage.here(), stale: reloadSoon, podium, screen: () => voyage?.screen() ?? null });
+hud = createHud({ token, canvas, camera, walker, fleet, ships: () => sorties.list(), board: (key) => voyage.board(key), helm: (key) => voyage.helm(key), away: () => voyage.busy(), here: () => voyage.here(), stale: reloadSoon, podium, screen: () => voyage?.screen() ?? null, pilots: () => pilots });
 voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked), hangar: { busy: () => fleet.towing() && !hud.busy(), rush: () => fleet.rush() } });
 
 // A ship whose space has closed is not taken back to the stores while it is out flying or
@@ -197,6 +201,15 @@ function frame(now) {
       crew = null;
     }
   }
+  if (pilots && !voyage.scene()) {
+    // Scenery as the crew is: if they ever fail they are stood down, and say so once.
+    try {
+      pilots.tick(dt, now / 1000);
+    } catch (error) {
+      console.error('FAILED: the pilots stopped and have been stood down.', error);
+      pilots = null;
+    }
+  }
   sorties.tick(dt, now / 1000);
   if (tow.tick(dt, now / 1000)) renderer.shadowMap.needsUpdate = true;
   podium.tick(now / 1000, dt);
@@ -247,4 +260,9 @@ setInterval(() => {
 resize();
 listen();
 requestAnimationFrame(frame);
-window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium };
+window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, pilots: () => pilots };
+if (GRAPHICS.crew && query.get('pilots') !== '0') {
+  loadFigure(new URL('./people/pilot.glb', import.meta.url)).then((figure) => {
+    pilots = createPilots(scene, figure, () => ({ spaces: fleet.spaces(), berths: fleet.berths(), flight: (key) => sorties.track(key), walk: fleet.walk(), plan: fleet.plan(), droids: crew?.where() ?? [], ships: sorties.list() }), camera);
+  }).catch((error) => console.error('FAILED: the pilots\' figure did not load.', error));
+}

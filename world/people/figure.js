@@ -1,0 +1,215 @@
+// A rigged figure read from a .glb: a skinned mesh on a humanoid skeleton with its clips (README.md
+// says what a file must be). It is read once and kept; each pilot is a copy that shares the
+// geometry, the materials and the clips and has only its own skeleton and its own mixer, so a
+// copy costs its bones and nothing more. The reader is three's own (GLTFLoader, with SkeletonUtils
+// to copy a skinned tree), so a file is read the same whatever made it: a generator and an
+// auto-rigger, Blender or a hand.
+//
+// Bones are known by their Mixamo names with any "mixamorig" prefix taken off, so a clip made for
+// one figure is bound to another by name. The walk is measured as it is read (gait): how fast a
+// planted foot goes back under the body is the pace the figure must be moved at for its feet to
+// stay put, and how far a planted foot still drifts at that pace is the slide.
+import { THREE } from '../../storyboard/rig.js';
+import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
+import { clone } from '../../vendor/three/addons/utils/SkeletonUtils.js';
+
+export const CLIPS = ['idle', 'walk', 'look', 'work', 'salute', 'ease'];
+
+// A pilot faces the owner with the hall's light behind it, so its face read dark at arm's length:
+// each of its maps is laid on again as a little light of its own (emissive), FILL of it. At 0.4 the
+// face reads at arm's length and nothing glows from 10 m; a little under, so the astronaut does
+// not look lit from inside.
+export const FILL = 0.35;
+
+// A figure's materials given the fill: one with a colour map shines that map; one painted by its
+// vertices (the stand-in) is left, since an emissive colour is not tinted by them.
+function filled(material) {
+  if (!material.map || !material.emissive) return;
+  material.emissiveMap = material.map;
+  material.emissive.setRGB(1, 1, 1);
+  material.emissiveIntensity = FILL;
+  material.needsUpdate = true;
+}
+export const FEET = ['LeftFoot', 'RightFoot'];
+
+// A bone's name as the page knows it: without Mixamo's prefix ("mixamorig:Hips", which three
+// reads as "mixamorigHips", is Hips).
+export function boneName(name) {
+  return name.replace(/^mixamorig\d*[:_]?/i, '');
+}
+
+// A clip with its tracks bound by the page's bone names and its first key at nought, so it loops
+// on its own length.
+function settled(clip) {
+  const start = Math.min(...clip.tracks.map((track) => track.times[0]));
+  const tracks = clip.tracks.map((track) => {
+    const out = track.clone();
+    const dot = out.name.lastIndexOf('.');
+    out.name = boneName(out.name.slice(0, dot)) + out.name.slice(dot);
+    if (start > 0) out.shift(-start);
+    return out;
+  });
+  return new THREE.AnimationClip(clip.name.toLowerCase(), -1, tracks);
+}
+
+// How a walk clip goes, played in place on the figure's own tree: { speed, slide, low } in the
+// file's metres. speed is how fast a planted foot goes back (a foot counts as planted within 4 mm
+// of its lowest); slide is the most a planted foot moves over the floor while the figure goes
+// forward at that speed; low is how high the feet's bones stand over the floor when planted.
+export function gait(root, clip, samples = 240) {
+  const mixer = new THREE.AnimationMixer(root);
+  const action = mixer.clipAction(clip);
+  action.play();
+  const bones = FEET.map((name) => root.getObjectByName(name));
+  if (bones.some((bone) => !bone)) throw new Error('the figure has no ' + FEET.join(' and '));
+  const at = new THREE.Vector3();
+  const tracks = bones.map(() => []);
+  for (let i = 0; i <= samples; i += 1) {
+    const t = (clip.duration * i) / samples;
+    mixer.setTime(t);
+    root.updateMatrixWorld(true);
+    bones.forEach((bone, k) => {
+      bone.getWorldPosition(at);
+      tracks[k].push({ t, x: at.x, y: at.y, z: at.z });
+    });
+  }
+  mixer.stopAllAction();
+  mixer.uncacheRoot(root);
+  const planted = (track) => {
+    const low = Math.min(...track.map((p) => p.y));
+    return track.map((p) => p.y < low + 0.004);
+  };
+  const rates = [];
+  tracks.forEach((track) => {
+    const down = planted(track);
+    for (let i = 1; i < track.length; i += 1) if (down[i] && down[i - 1]) rates.push(-(track[i].z - track[i - 1].z) / (track[i].t - track[i - 1].t));
+  });
+  rates.sort((a, b) => a - b);
+  const speed = rates.length ? rates[Math.floor(rates.length / 2)] : 0;
+  // Each stretch a foot is down, with the body going forward at speed: how far the foot moves.
+  let slide = 0;
+  tracks.forEach((track) => {
+    const down = planted(track);
+    let from = null;
+    for (let i = 0; i < track.length; i += 1) {
+      if (!down[i]) {
+        from = null;
+        continue;
+      }
+      const x = track[i].x;
+      const z = track[i].z + speed * track[i].t;
+      if (!from) from = { x, z };
+      slide = Math.max(slide, Math.hypot(x - from.x, z - from.z));
+    }
+  });
+  const low = Math.min(...tracks.flat().map((p) => p.y));
+  return { speed, slide, low };
+}
+
+// A figure from a .glb's bytes: its tree, its clips by name, how tall it stands, how many
+// triangles it has and its walk (gait).
+export async function readFigure(bytes) {
+  const gltf = await new GLTFLoader().parseAsync(bytes, '');
+  const root = gltf.scene;
+  let triangles = 0;
+  let skinned = 0;
+  root.traverse((child) => {
+    if (child.isBone) child.name = boneName(child.name);
+    if (child.isMesh) {
+      const geometry = child.geometry;
+      triangles += (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
+      if (child.isSkinnedMesh) skinned += 1;
+      child.castShadow = false;                     // the deck's shadows are drawn only when a bay changes; a figure carries its own
+      child.receiveShadow = true;
+      [child.material].flat().forEach(filled);
+    }
+  });
+  if (!skinned) throw new Error('the figure has no skinned mesh');
+  const clips = new Map(gltf.animations.map((clip) => settled(clip)).map((clip) => [clip.name, clip]));
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const walk = clips.get('walk');
+  return { root, clips, height: box.max.y - box.min.y, triangles, gait: walk ? gait(root, walk) : { speed: 0, slide: 0 } };
+}
+
+// The figure at url; when that file is not there (the generated figure withheld), the stand-in
+// beside this file, said in the console as a warning.
+export const STANDIN = new URL('./standin.glb', import.meta.url);
+
+// The ships' own pilots: cast/cast.json beside this file, when it is there, names for a ship (by
+// its id) one or two figure files in that folder, { "<ship>": ["<file>.glb", "<file>.glb"] }. The
+// folder is kept out of git (.gitignore here), so a checkout without it has the one figure by the
+// original-design ships and nobody by the guest ships (pilots.js crewOf). Each of the ship's figures keeps its own height, clips and walk.
+export const CAST = new URL('./cast/cast.json', import.meta.url);
+
+async function fetchFigure(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw Object.assign(new Error('the figure ' + url + ' did not load (' + response.status + ')'), { status: response.status });
+  return readFigure(await response.arrayBuffer());
+}
+
+// The cast from its manifest, each file read with load(url): a Map of ship id to its figures, at
+// most two. A file that does not load is said in the console once and left out; a ship named here
+// keeps its entry even with none left, so it has nobody, never the one figure (pilots.js crewOf).
+export async function readCast(manifest, load, base = CAST) {
+  const out = new Map();
+  for (const [ship, files] of Object.entries(manifest ?? {})) {
+    const figures = [];
+    for (const name of [files].flat().slice(0, 2)) {
+      try {
+        figures.push(await load(new URL(name, base)));
+      } catch (error) {
+        console.warn('The pilot ' + name + ' for ' + ship + ' did not load; it is left out.', error);
+      }
+    }
+    out.set(ship, figures);
+  }
+  return out;
+}
+
+async function loadCast() {
+  const response = await fetch(CAST).catch(() => null);
+  if (!response?.ok) return new Map();
+  return readCast(await response.json(), fetchFigure);
+}
+
+// The one figure every ship's pilot is, with the ships' own cast on it (figure.cast).
+export async function loadFigure(url, fallback = STANDIN) {
+  let figure;
+  try {
+    figure = await fetchFigure(url);
+  } catch (error) {
+    if (error.status !== 404 || !fallback || String(fallback) === String(url)) throw error;
+    console.warn('The figure ' + url + ' is not there; the stand-in is read instead.');
+    figure = await fetchFigure(fallback);
+  }
+  figure.cast = await loadCast();
+  return figure;
+}
+
+// A copy of a figure to pose on its own: its root, its mixer and an action for each clip. play()
+// fades from what it plays to a clip.
+export function copyOf(figure) {
+  const root = clone(figure.root);
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = new Map([...figure.clips].map(([name, clip]) => [name, mixer.clipAction(clip)]));
+  const feet = FEET.map((name) => root.getObjectByName(name));
+  let now = null;
+  return {
+    root,
+    mixer,
+    actions,
+    feet,
+    playing: () => now,
+    play(name, fade = 0.35) {
+      const next = actions.get(name) ?? actions.get('idle');
+      if (!next || next === actions.get(now)) return;
+      next.reset();
+      next.setEffectiveWeight(1);
+      next.play();
+      const was = actions.get(now);
+      if (was) was.crossFadeTo(next, fade, false);
+      now = actions.get(name) ? name : 'idle';
+    },
+  };
+}

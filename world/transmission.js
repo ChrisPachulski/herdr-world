@@ -122,7 +122,8 @@ export function mayCover(object, geometry, frustum) {
 
 // Cuts every transmission pass `renderer` draws from now on to the part of the view read. Its
 // own draw (renderBufferDirect) is wrapped: in the pass, which three draws into a picture of its
-// own in the midst of a render, a solid thing that cannot cover the part read is not drawn.
+// own in the midst of a render, a solid thing that cannot cover the part read is not drawn, and a
+// thing marked userData.viewOnly is never drawn.
 const cut = new WeakSet();
 export const cutting = { on: LEAN };
 
@@ -149,6 +150,7 @@ export function cutTransmission(renderer) {
   };
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
     const here = stack[stack.length - 1];
+    if (here && object.userData.viewOnly && renderer.getRenderTarget() !== here.target) return;  // drawn in the owner's view only (a heavy pilot, people/pilots.js), never in a pass three draws in its midst
     if (cutting.on && here && scene && !camera.isArrayCamera && warpUniforms.uMirrorOn.value < 0.5 && renderer.getRenderTarget() !== here.target) {
       if (here.region === undefined) {
         const items = renderer.renderLists.get(scene, here.depth).transmissive;
