@@ -1393,6 +1393,11 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     skipButton.blur();
   });
 
+  // Out onto the deck beside the ship, from a seat or a room alike.
+  function setDown() {
+    if (mode === 'aboard') cabin.leave();
+  }
+
   // Esc in a seat: stand up where there is a room to stand in, or else get out of the ship.
   function getOut() {
     if (!cabin.rise()) cabin.leave();
@@ -1575,8 +1580,10 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     board,
     ready: (key) => cabin.ready(key),
     screen,
-    // The ship the owner is in while it stands in its bay, and whether it has a space yet.
-    here: () => (mode === 'aboard' && ship ? { machine: ship.machine, ship: ship.id, empty: berthed().length === 0 } : null),
+    // The ship the owner is in while it stands in its bay, whether it has a space yet, whether it
+    // stands docked on its berth, and `leave` to set the owner down on the deck beside it as
+    // getting out does (Change ship, once the bridge has moved its space to another).
+    here: () => (mode === 'aboard' && ship ? { machine: ship.machine, ship: ship.id, empty: berthed().length === 0, docked: sorties.track(ship.key)?.state === 'docked', leave: setDown } : null),
     // True whenever the owner is not simply walking the deck.
     busy: () => mode !== 'base',
     // The ship the owner is in, boarding or flying, by its key; null on the deck.

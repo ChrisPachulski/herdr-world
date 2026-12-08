@@ -9,7 +9,7 @@ import { THREE } from '../storyboard/rig.js';
 import { CZ as HUB_Z, DAIS } from './deck.js';
 import { STATE_LABEL, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
 import { digest, topicOf, meterOf, blocksOf, spansOf, unmarked } from './screen.js';
-import { createFounder } from './founder.js';
+import { createFounder, swapOf, swapAboard, startedLine } from './founder.js';
 import { createCorner } from './corner.js';
 import { SHIPS } from './ships/index.js';
 import { bayConsoles, bayLead } from './bays.js';
@@ -1004,7 +1004,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       // watch it come. Its session is there to open from the ship, or with N if it asks.
       const ship = SHIPS.find((entry) => entry.id === body.ship);
       const machine = state?.machines.find((entry) => entry.id === body.machine);
-      toast(`${out.waiting ? 'The new space opened on a question. ' : ''}Droids are bringing the ${ship?.name ?? 'ship'} out to ${machine ? `${machine.name}'s` : 'its'} bay`);
+      toast(startedLine({ ship: ship?.name, machine: machine?.name, waiting: out.waiting, unsent: out.unsent }));
     } else if (out.ok) {
       toast(out.waiting ? 'The new session opened on a question of its own' : 'New session started');
       pending = out.key;
@@ -1417,14 +1417,25 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (!home?.online || !space?.workspaces.length) return null;
     return { machine: home.id, workspace: space.workspaces[0].id };
   }
+  // Change ship aboard: the space berthed with the ship the owner is in, while it stands docked
+  // in its bay and its machine is answering, or null. Not with the window or a sheet open.
+  function seatSwap() {
+    if (!started || !live || openKey || founder.isOpen()) return null;
+    return swapAboard(state, here());
+  }
   const storesHold = () => (state?.free ?? []).some((id) => !fleet.moving().has(id));
-  function changeShip() {
-    const swap = faceSwap();
+  // The deck's C and the seat's both end here, with the space whose ship is to change.
+  function changeShip(swap) {
     if (swap) founder.open({ swap });
   }
-  // The bridge moves the space to the ship picked; the fleet picture then brings it out.
+  // The bridge moves the space to the ship picked; the fleet picture then brings it out. An owner
+  // aboard the ship that leaves is set down on the deck beside it, as getting out does, since
+  // the hangar tows no ship with the owner aboard.
   async function reship(body) {
+    const was = swapOf(state, body.machine, body.workspace)?.was;
     const out = await call('/api/ship', body);
+    const aboard = here();
+    if (out.ok && aboard && aboard.machine === body.machine && aboard.ship === was) aboard.leave();
     if (out.ok) {
       const machine = state?.machines.find((entry) => entry.id === body.machine);
       const space = machine?.workspaces.find((entry) => entry.id === body.workspace);
@@ -1523,18 +1534,23 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (started) address.searchParams.delete('at');
     window.location.replace(address.href);
   }
-  // A screen from voyage.js gets the control too: one wrapped copy per screen, so the corner
-  // still sees the same screen from frame to frame.
+  // A screen from voyage.js gets the control too, and Change ship beside its New space: one
+  // wrapped copy per screen, so the corner still sees the same screen from frame to frame.
   const withGraphics = (extra) => {
     const head = document.createDocumentFragment();
     if (extra) head.append(extra);
     head.append(graphics);
     return head;
   };
+  // The seat's and the room's screens, which offer New space, offer Change ship just after it.
+  const changeAboard = { id: 'change-ship', name: 'Change this ship for another', key: 'C', icon: 'swap', act: () => changeShip(seatSwap()), when: () => Boolean(seatSwap()) && storesHold() };
   const wrapped = new WeakMap();
   const graphicsOn = (screen) => {
     if (!screen) return null;
-    if (!wrapped.has(screen)) wrapped.set(screen, { ...screen, head: () => withGraphics(screen.head?.()) });
+    if (!wrapped.has(screen)) {
+      const tools = screen.tools?.flatMap((tool) => (tool.id === 'new-space' ? [tool, changeAboard] : [tool]));
+      wrapped.set(screen, { ...screen, ...(tools && { tools }), head: () => withGraphics(screen.head?.()) });
+    }
     return wrapped.get(screen);
   };
   const fleetLine = () => el('enter-line').textContent;
@@ -1544,7 +1560,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tools: [
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
-      { id: 'change-ship', name: 'Change the ship you face for another', key: 'C', icon: 'swap', act: changeShip, when: () => Boolean(faceSwap()) && storesHold() },
+      { id: 'change-ship', name: 'Change the ship you face for another', key: 'C', icon: 'swap', act: () => changeShip(faceSwap()), when: () => Boolean(faceSwap()) && storesHold() },
       { id: 'skip-tow', name: 'Skip the towing: ships straight onto their berths', key: 'Space', icon: 'skip', act: () => fleet.rush(), when: () => started && fleet.towing() },
     ],
     keys: [
@@ -1681,6 +1697,15 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       if (!event.repeat) newSpace();
       return;
     }
+    // C aboard a ship in its bay changes its space's ship, as C facing it on the deck does.
+    if (event.code === 'KeyC' && !event.shiftKey && !event.repeat && !openKey && away() && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const swap = seatSwap();
+      if (swap && storesHold()) {
+        event.preventDefault();
+        changeShip(swap);
+      }
+      return;
+    }
     if (openKey || !started || away() || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === 'KeyF') {
       act();
@@ -1692,7 +1717,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       event.preventDefault();
       answer();
     } else if (event.code === 'KeyC' && !event.shiftKey && !event.repeat && !typing(event.target)) {
-      changeShip();
+      changeShip(faceSwap());
     } else if (event.code === 'Tab') {
       event.preventDefault();
       nextNeed();
