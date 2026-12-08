@@ -128,12 +128,13 @@ typed in the world goes to that pane or is refused with the reason.
   another. Opening approves nothing. While the window is open the pilot stays turned to the owner
   and idles; when it closes the pilot carries on. Systems lists the key on the deck screen.
   Assumptions the owner may change: the 4 m (let go again at 5 m), one wave per approach, N on a
-  pilot doing what F does, and the second pilot's session. Every pilot is a copy of one figure file, `world/people/pilot.glb`,
-  which a better figure replaces with no change to the code (`world/people/README.md` says what
-  the file must be). The one there now is a test figure, generated and auto-rigged with a paid
-  generator the owner approved (2026-12-07), that proves the way a generated figure becomes a
-  pilot (`world/people/pilot.py`, one command); its look was not accepted and it is to be
-  generated again, and its licence to publish is the owner's to confirm before any merge. The
+  pilot doing what F does, and the second pilot's session. Every pilot is a copy of one figure
+  file, `world/people/pilot.glb`, unless its ship is given pilots of its own (`world/people/
+  README.md` says what a file must be). That figure is the helmeted astronaut, generated and
+  auto-rigged with a paid generator the owner approved and written by `world/people/pilot.py`
+  in one command: since 2026-12-07 (the owner: "the astronaut for the default spaceships is
+  great") it is the pilot of the twelve original ships and of any ship not given pilots of its
+  own. Its licence to publish is the owner's to confirm before any merge. The
   plain stand-in made in Blender here stays beside it as `standin.glb`, read when `pilot.glb`
   is not there. Assumptions, not yet the owner's decisions: one pilot per ship, whatever its
   number of sessions; a finished or unsure session leaves the pilot strolling; pilots come and

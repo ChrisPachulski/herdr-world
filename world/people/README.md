@@ -52,8 +52,8 @@ auto-rigger, Blender, a hand) does not matter to the reader.
 
 ## The figures here
 
-`pilot.glb` is a generated test figure, kept to prove the way from the generator to the page (it
-is to be generated again): a helmeted figure in a flight suit, made by an image-to-3D generator
+`pilot.glb` is the helmeted astronaut: since 2026-12-07 (the owner's decision) the pilot of the
+twelve original ships and of any ship not given pilots of its own. It was made by an image-to-3D generator
 and rigged by its auto-rigger, with the rig's own walk and three clips from its motion library
 (PROVENANCE says which and when; its licence to publish is still to be confirmed). `pilot.py`
 writes it again from the generator's files (15,802 triangles, 24 bones, one material, a 1024
