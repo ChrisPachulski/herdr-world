@@ -136,8 +136,8 @@ typed in the world goes to that pane or is refused with the reason.
   great") it is the pilot of the twelve original ships and of any ship not given pilots of its
   own. Its licence to publish is the owner's to confirm before any merge. The
   plain stand-in made in Blender here stays beside it as `standin.glb`, read when `pilot.glb`
-  is not there. Assumptions, not yet the owner's decisions: one pilot per ship, whatever its
-  number of sessions; a finished or unsure session leaves the pilot strolling; pilots come and
+  is not there. A ship has one pilot by default and may name up to two of its own.
+  Assumptions, not yet the owner's decisions: a finished or unsure session leaves the pilot strolling; pilots come and
   go with the crew's graphics setting (not at low); the droids do not give way to pilots, so a
   pilot steps aside when a droid comes up to it; later figures come from an image-to-3D
   generator and an auto-rigger, with the Mixamo bone names.
