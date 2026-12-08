@@ -34,8 +34,9 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
     put.
   - `look`: standing and looking up and about at a ship.
   - `work`: busy with the hands before the chest, as at a panel.
-  - `beckon`: facing ahead and waving someone over with one hand.
-  A missing `look`, `work` or `beckon` is played as `idle`.
+  - `salute`: facing ahead, the right hand to the brow and down again, played once (not a
+    loop); its last pose need only come back near its first.
+  A missing `look`, `work` or `salute` is played as `idle`.
 - **7,000 to 20,000 triangles.**
 - **Textures**: none needed. At most one base colour map and one normal map, 1024 by 1024 each,
   PNG or JPEG inside the file.
@@ -60,10 +61,11 @@ writes it again from the generator's files (15,802 triangles, 24 bones, one mate
 colour map, 1.1 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`, `Spine`, `neck`)
 are renamed to the Mixamo names there rather than the page taking a name map, so every figure the
 page reads has one set of names and a clip made for one binds to another. Clips are taken from the
-other files by a word of their names (walk, idle, look, work, wave or beckon; a run is left out);
-this one has `idle`, `walk`, `look` (the library's breathe and look around) and `beckon` (its
-one-handed wave, a greeting more than a come-here), and no `work`, so the page plays `idle` for
-it. Its walk came in place from the generator: a planted foot goes back at 1.45 m a second (1.96 m
+other files by a word of their names, or of the file's name when it holds one clip (walk, idle,
+look, work, salute; a run and the library's wave are left out); this one has `idle`, `walk`,
+`look` (the library's breathe and look around) and `salute` (`salute.glb`, made by the generator
+from a description on the same skeleton; it ends with the right forearm 12 degrees from where it
+began, which the fade to idle covers), and no `work`, so the page plays `idle` for it. Its walk came in place from the generator: a planted foot goes back at 1.45 m a second (1.96 m
 a second in the hall) and drifts under 8 mm, and the hips sway 5 cm forward and back with the steps
 and end where they start. A later figure from the generator is its folder of files (the rigged
 figure saved as `character.glb`, the walk and any library clips as other .glb files beside it)
@@ -101,9 +103,11 @@ going and hold for each other as for a droid.
 
 ## Meeting a pilot
 
-A pilot notices the owner within 4 m on its floor (let go at 5 m): it stops, turns to them, plays
-`beckon` once as a greeting and then `idle`, turned to them, and takes up what it was doing when
-they go. It is faced by the dot as a ship is (`aimed`, an upright cylinder 0.4 m round its feet, as
+A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them, plays
+`salute` once and then `idle`, turned to them, and takes up what it was doing when they go. One
+whose ship needs the owner salutes every ten seconds, standing easy between. It is faced by the dot
+from as far as a ship is (110 m: `aimed`, struck as an upright cylinder 0.4 m round its feet, or
+the dot within 2.5 degrees of it when that strikes nothing plainer: `takesAim`), as
 tall as its figure), and hud.js opens its ship's session on F, a click or N (`pilotOpens`: the
 first pilot the ship's lead session, a second the one after it); `attend` keeps it turned to the
 owner and idle while that window is open.

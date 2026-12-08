@@ -116,18 +116,20 @@ typed in the world goes to that pane or is refused with the reason.
   a skinned, animated figure that idles, strolls a few metres before its ship's nose, stops to
   look the ship over, and keeps off the hull, a waiting session's emitter and beacon, the ramps,
   the droids' working places and the owner. By gesture alone it follows the ship's sessions: one
-  needing the owner and it turns to the owner and beckons; one working and it is busy at the
+  needing the owner and it turns to the owner and salutes, again every ten seconds; one working and it is busy at the
   ship; else it strolls. It wears no state colour. It goes when its ship takes off and is back
   when the ship is home. It can be met (since 2026-12-07, the owner: "animated figures that can
-  be interacted with"): an owner who comes within about 4 m on its floor is noticed, and the
-  pilot stops, turns to them, waves once and keeps turned to them while they stay, then goes back
-  to what it was doing; a pilot whose ship needs the owner turns and beckons from further off, as
-  before. It is faced as a ship or its sign is, by the dot, and F or a click on it (N too) opens
+  be interacted with"; then "they should simply salute"): an owner who comes within about 12 m on
+  its floor is noticed, and the pilot stops, turns to them, salutes once and stands easy turned to
+  them while they stay, then goes back to what it was doing (let go at 15 m); a pilot whose ship
+  needs the owner turns and salutes from any distance. It is faced as a ship or its sign is, by
+  the dot and from as far (110 m), the dot near the figure enough, and F or a click on it (N too) opens
   its ship's session by N's rule on a ship (the one that has needed the owner longest, else the
   first); of two pilots by one ship the second opens the session after that one if there is
   another. Opening approves nothing. While the window is open the pilot stays turned to the owner
   and idles; when it closes the pilot carries on. Systems lists the key on the deck screen.
-  Assumptions the owner may change: the 4 m (let go again at 5 m), one wave per approach, N on a
+  Assumptions the owner may change: the 12 m (let go again at 15 m), one salute per approach, the
+  ten seconds between salutes for a ship that needs the owner, N on a
   pilot doing what F does, and the second pilot's session. Every pilot is a copy of one figure
   file, `world/people/pilot.glb`, unless its ship is given pilots of its own (`world/people/
   README.md` says what a file must be). That figure is the helmeted astronaut, generated and

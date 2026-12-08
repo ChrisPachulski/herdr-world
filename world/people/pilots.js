@@ -189,6 +189,15 @@ export function aimAt(origin, dir, bodies, most = REACH) {
   return near && { body: near.body, reach: near.reach, exact: false };
 }
 
+// Whether a pilot the dot is on (aimed) takes the aim from what else the line strikes: solid is the
+// nearest hull, name or podium struck that the owner does not stand inside, sign the reach of a
+// waiting session's projection struck (Infinity for none). Struck, it is faced when nearer than
+// both; only near it, when nearer than solid and no projection is struck.
+export function takesAim(man, solid, sign = Infinity) {
+  if (!man || man.reach >= solid) return false;
+  return man.exact ? man.reach < sign : sign === Infinity;
+}
+
 // The session a ship's pilot opens: its first pilot (index 0) the ship's lead (the session that has
 // needed the owner longest, else the first: hud.js shipLead), its second the session after the
 // lead in the ship's order if there is another, else the lead.

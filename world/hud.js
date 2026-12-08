@@ -16,7 +16,7 @@ import { bayConsoles, bayLead } from './bays.js';
 import { shipReach, createSight, REACH } from './facing.js';
 import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
-import { pilotOpens } from './people/pilots.js';
+import { pilotOpens, takesAim } from './people/pilots.js';
 
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
@@ -285,6 +285,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     let bestAt = Infinity;
     let craft = null;
     let nearest = Infinity;
+    let solid = Infinity;                           // the nearest struck that the owner does not stand inside: a pilot is faced before it
+    // A ship's pilot on the deck (people/pilots.js aimed), weighed against what is struck below.
+    const man = !away() ? pilots()?.aimed(camera.position, forward) : null;
     const strike = (reach, ship) => {
       if (reach >= nearest) return;
       nearest = reach;
@@ -306,16 +309,24 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       // it points: there the ship is faced only when the line strikes its hull (facing.js).
       const reach = shipReach(ray, ship, REACH, struck);
       if (reach !== null) strike(reach, ship);
+      // A ship's box struck before a pilot, who may stand inside it under a wing or a saucer,
+      // takes the aim from the pilot only where the hull itself is struck first.
+      if (reach !== null && man && reach < man.reach) {
+        const hullAt = ship.box.containsPoint(camera.position) ? reach : struck(ray, ship.hull, REACH);
+        if (hullAt !== null) solid = Math.min(solid, hullAt);
+      }
     }
     for (const space of fleet.spaces()) {
       if (!ray.intersectBox(space.box, hit)) continue;
       const ship = docked.find((item) => item.key === space.berth);
       const reach = hit.distanceTo(camera.position);
       if (ship && reach < 110) strike(reach, ship);
+      if (ship && reach < 110 && !space.box.containsPoint(camera.position)) solid = Math.min(solid, reach);
     }
     let podiumHit = false;
     if (!away() && ray.intersectBox(podiumBox, hit)) {
       const reach = hit.distanceTo(camera.position);
+      if (!podiumBox.containsPoint(camera.position)) solid = Math.min(solid, reach);
       if (reach < 48 && reach < nearest && reach < bestAt) {
         nearest = reach;
         best = null;
@@ -341,9 +352,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       podiumHit = false;
     }
     // A ship's pilot on the deck, before anything behind it (people/pilots.js aimed): struck, or
-    // the dot near it when no sign is struck; a ship's hull struck nearer than it keeps the aim.
-    const man = !away() && !bayHit ? pilots()?.aimed(camera.position, forward) : null;
-    const pilotHit = man && man.reach < nearest && (man.exact ? man.reach < bestAt : !best) ? man : null;
+    // the dot near it when no sign is struck; a hull, a name or the podium struck nearer than it
+    // keeps the aim, but not a name's box or the podium's that the owner stands inside (whose
+    // reach is nought whichever way the owner looks).
+    const pilotHit = !bayHit && takesAim(man, solid, best ? bestAt : Infinity) ? man : null;
     if (pilotHit) {
       best = null;
       craft = null;

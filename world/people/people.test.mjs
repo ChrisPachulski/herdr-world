@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS } from './figure.js';
-import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, SCALE } from './pilots.js';
+import { moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, SCALE } from './pilots.js';
 import { planBowl, walkPlan, rectOf } from '../bowl.js';
 import { within } from '../floorplan.js';
 
@@ -313,4 +313,19 @@ test('a pilot notices the owner within 12 m: stops, turns to them, salutes once,
   p = run(30);
   assert.equal(p.engaged, null);
   assert.ok(pilots.report().pilots[0].state !== 'greet');
+});
+
+test('a pilot takes the aim before what stands behind it, not from a hull or a projection struck nearer, and not from a box the owner stands in', () => {
+  const struck = { reach: 20, exact: true };
+  const near = { reach: 20, exact: false };
+  assert.equal(takesAim(struck, 35), true, 'its ship behind it');
+  assert.equal(takesAim(near, 35), true, 'the dot near it, its ship behind it');
+  assert.equal(takesAim(struck, 12), false, 'a hull struck nearer');
+  assert.equal(takesAim(struck, 35, 25), true, 'struck before a projection behind it');
+  assert.equal(takesAim(struck, 35, 15), false, 'a projection nearer');
+  assert.equal(takesAim(near, 35, 25), false, 'only near it, with a projection struck');
+  assert.equal(takesAim(null, 35), false);
+  // hud.js leaves out of solid a name's box or the podium's that the owner stands inside, whose
+  // reach is nought: with it the floor's pilots were never faced from before their ships (2026-12-07).
+  assert.equal(takesAim(struck, 0), false);
 });
