@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind } from './figure.js';
-import { WORK_TURN, moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
+import { WORK_TURN, CALL_CLEAR, moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS } from '../ships/index.js';
 import { within } from '../floorplan.js';
@@ -670,7 +670,6 @@ test('a figure with more clips picks among its idles and looks, plays a habit no
     if (p.state === 'ask') asked.add(p.clip);
   }
   assert.ok(asked.has('salute') || asked.has('greet'), [...asked].join());
-  assert.ok(![...asked].some((c) => kindOf(c) === 'habit'), 'no habit while asked');
 });
 
 
@@ -725,4 +724,48 @@ test('a pilot whose ship needs the owner salutes and greets by turns when its fi
   assert.ok(calls.includes('salute') && calls.includes('greet'));
   const salutes = watch(plain, ['blocked'], 60, 'ask').map((r) => r.clip).filter((clip) => clip !== 'ease');
   assert.ok(salutes.length >= 3 && salutes.every((clip) => clip === 'salute'), salutes.join());
+});
+
+
+test('a pilot with no spot to stroll to picks its idle again each time it idles on, and one time in three looks instead', () => {
+  const plain = only(figure);
+  const f = { ...plain, clips: new Map([...plain.clips, ['idle-2', as(plain, 'idle-2', 'look')], ['look-2', as(plain, 'look-2', 'idle')]]) };
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const pilots = createPilots(scene, f, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  pilots.tick(1 / 60, 0);
+  const [p] = pilots.where();
+  p.spots = p.spots.filter((spot) => Math.hypot(spot.x - p.x, spot.z - p.z) < 0.01);   // only where it stands: no room
+  assert.equal(p.spots.length, 1);
+  const runs = [];
+  for (let i = 1; i < 120 * 60; i += 1) {
+    pilots.tick(1 / 60, i / 60);
+    const q = pilots.report().pilots[0];
+    assert.notEqual(q.state, 'walk', 'it has nowhere to go');
+    if (q.clip !== runs[runs.length - 1]?.clip) runs.push({ clip: q.clip, at: i / 60 });
+  }
+  const clips = new Set(runs.map((r) => r.clip));
+  for (const name of ['idle', 'idle-2']) assert.ok(clips.has(name), name + ' in ' + [...clips].join());
+  assert.ok(clips.has('look') || clips.has('look-2'), 'it looks now and then: ' + [...clips].join());
+  // A renewed idle is picked again, never the last: no idle run outlasts one spell (STAY.idle, 8 s).
+  runs.forEach((r, i) => { if (kindOf(r.clip) === 'idle' && runs[i + 1]) assert.ok(runs[i + 1].at - r.at <= 8.05, r.clip + ' for ' + (runs[i + 1].at - r.at)); });
+});
+
+test('a calling pilot plays a habit now and then between calls, never in a call nor in the second before one', () => {
+  const plain = only(figure);
+  const f = { ...plain, clips: new Map([...plain.clips, ['habit-1', as(plain, 'habit-1', 'salute')], ['habit-2', as(plain, 'habit-2', 'look')]]) };
+  const runs = watch(f, ['blocked'], 120, 'ask');
+  const clips = runs.map((r) => r.clip);
+  assert.ok(clips.some((c) => kindOf(c) === 'habit'), 'no habit between calls: ' + clips.join());
+  assert.ok(clips.every((c) => c === 'ease' || c === 'salute' || kindOf(c) === 'habit'), clips.join());
+  runs.forEach((r, i) => {
+    if (kindOf(r.clip) === 'habit' && runs[i + 1]) assert.equal(runs[i + 1].clip, 'ease', 'back to ease after a habit');
+    if (r.clip === 'salute' && i > 1) {
+      assert.equal(runs[i - 1].clip, 'ease', 'a call comes from ease');
+      assert.ok(runs[i - 1].until - runs[i - 1].at >= CALL_CLEAR - 1 / 30, 'ease for ' + (runs[i - 1].until - runs[i - 1].at) + ' s before a call');
+    }
+  });
+  // Without habits it is ease and the salute alone, as before.
+  assert.deepEqual([...new Set(watch(plain, ['blocked'], 40, 'ask').map((r) => r.clip))].sort(), ['ease', 'salute']);
 });
