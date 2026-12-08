@@ -13,7 +13,7 @@ import { THREE } from '../../storyboard/rig.js';
 import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
 import { clone } from '../../vendor/three/addons/utils/SkeletonUtils.js';
 
-export const CLIPS = ['idle', 'walk', 'look', 'work', 'beckon'];
+export const CLIPS = ['idle', 'walk', 'look', 'work', 'salute'];
 export const FEET = ['LeftFoot', 'RightFoot'];
 
 // A bone's name as the page knows it: without Mixamo's prefix ("mixamorig:Hips", which three

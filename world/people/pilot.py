@@ -8,10 +8,10 @@
 #
 # SOURCE is the folder the generator's files were saved to: character.glb (the rigged figure) and
 # any other .glb files of the same rig with clips in them (its walk, clips from its motion
-# library). A clip is taken by a word of its name (WORDS): the first file in name order with an
-# idle, a walk, a look, a work and a wave or beckon gives each; idle and walk must be there, the
-# rest may not be (the page plays idle for them, as README.md allows), and any other clip (a run)
-# is left out. A later figure from the same generator is a new SOURCE and this one command. The
+# library, a salute). A clip is taken by a word of its name (WORDS), or of its file's name when the
+# file holds that one clip: the first file in name order with an idle, a walk, a look, a work and a
+# salute gives each; idle and walk must be there, the rest may not be (the page plays idle for
+# them, as README.md allows), and any other clip (a run, a wave) is left out. A later figure from the same generator is a new SOURCE and this one command. The
 # files are read and never written. The generator's walk comes in place already, its planted feet
 # going back at one speed, so nothing in it is worked out again here; the tests check that it is.
 import math
@@ -27,7 +27,7 @@ QUALITY = 90                                        # the colour map written as 
 # The auto-rigger's spine and neck, by the Mixamo names; its limbs have them already.
 NAMES = {'Spine02': 'Spine', 'Spine01': 'Spine1', 'Spine': 'Spine2', 'neck': 'Neck'}
 FIGURE = 'character.glb'                            # the rigged figure in SOURCE; every other .glb there is read for its clips
-WORDS = [('walk', 'walk'), ('idle', 'idle'), ('look', 'look'), ('work', 'work'), ('wave', 'beckon'), ('beckon', 'beckon')]
+WORDS = [('walk', 'walk'), ('idle', 'idle'), ('look', 'look'), ('work', 'work'), ('salute', 'salute')]
 NEEDED = ('idle', 'walk')
 
 
@@ -78,7 +78,8 @@ def clips(source):
     for name in sorted(n for n in os.listdir(source) if n.lower().endswith('.glb') and n != FIGURE):
         objects, actions = read(os.path.join(source, name))
         for action in actions:
-            clip = next((c for word, c in WORDS if word in action.name.lower()), None)
+            named = action.name.lower() + (' ' + name.lower() if len(actions) == 1 else '')  # a file of one clip may say it by its own name (salute.glb holds 'retarget_clip')
+            clip = next((c for word, c in WORDS if word in named), None)
             if not clip or clip in out:
                 continue
             action.name = clip

@@ -340,9 +340,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       craft = null;
       podiumHit = false;
     }
-    // A ship's pilot on the deck, struck before anything behind it (people/pilots.js aimed).
+    // A ship's pilot on the deck, before anything behind it (people/pilots.js aimed): struck, or
+    // the dot near it when no sign is struck; a ship's hull struck nearer than it keeps the aim.
     const man = !away() && !bayHit ? pilots()?.aimed(camera.position, forward) : null;
-    const pilotHit = man && man.reach < nearest && man.reach < bestAt ? man : null;
+    const pilotHit = man && man.reach < nearest && (man.exact ? man.reach < bestAt : !best) ? man : null;
     if (pilotHit) {
       best = null;
       craft = null;

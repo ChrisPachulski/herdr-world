@@ -1,13 +1,13 @@
 // The pilots: one figure for each ship that holds a space with a session, out on the deck by its
 // berth while the ship is home. A pilot wears no state colour. It notices the owner: one who comes
-// within NOTICE metres it turns to, greets once with a wave and keeps facing while they stay, and
-// it goes back to what it was doing when they leave. It can be faced as a ship is (aimed), and F
+// within NOTICE metres it turns to, salutes once and keeps facing, standing easy, while they stay,
+// and it goes back to what it was doing when they leave. It can be faced as a ship is (aimed), and F
 // on it opens its ship's session (hud.js); while that window is open it stays turned to the owner
 // and idles (attend). It idles, strolls a few metres before its ship's nose, stops
 // to look the ship over, and keeps off the ship, the floor its waiting session's projection
 // stands on, the ramps, the droids and the owner. What it does follows its ship's most urgent
 // session, by gesture alone: working, it is busy at the ship; needing the owner, it stands turned
-// to the owner and beckons; standing by, it strolls. When the ship takes off its pilot goes with
+// to the owner and salutes, again every SALUTE_EVERY seconds; standing by, it strolls. When the ship takes off its pilot goes with
 // it, and is back once the ship is home on its berth.
 //
 // The figure is read once (figure.js) and each pilot is a copy. A ship may have its own one or two
@@ -30,12 +30,14 @@ const SHY = 1.8;                                    // metres: a droid this near
 const STAY = { idle: [3, 8], look: [6, 10] };       // seconds spent idling, and looking the ship over
 const WORK_PLACE = 1.7;                             // metres before the nose a working pilot stands at the ship
 const SQUARE = 0.25;                                // radians: a pilot turns to its way on the spot until it faces it this nearly, so it never turns on a planted foot
-const NOTICE = 4;                                   // metres: the owner this near, on the pilot's floor, is noticed and greeted
-const FORGET = 5;                                   // metres: the owner this far again is let go, so the edge does not flicker
-const REACH = 30;                                   // metres: the furthest a pilot is faced from
-const GIRTH = 0.4;                                  // metres: the radius of the upright cylinder a pilot is faced by, at the hall's scale
+const NOTICE = 12;                                  // metres: the owner this near, on the pilot's floor, is noticed and saluted
+const FORGET = 15;                                  // metres: the owner this far again is let go, so the edge does not flicker
+const REACH = 110;                                  // metres: the furthest a pilot is faced from, as a ship is (facing.js REACH)
+const GIRTH = 0.4;                                  // metres: the radius of the upright cylinder the line of sight strikes a pilot by
+const SLACK = Math.tan((2.5 * Math.PI) / 180);      // the dot this near a pilot's body, as a share of its distance, takes it when it strikes nothing plainer
+const SALUTE_EVERY = 10;                            // seconds between salutes to the owner while the pilot's ship needs them
 const APART = 1.4;                                  // metres: a spot this near where another pilot of the same ship stands or goes is taken
-const CLIP = { idle: 'idle', look: 'look', work: 'work', ask: 'beckon' };   // the clip for what a standing pilot is doing
+const CLIP = { idle: 'idle', look: 'look', work: 'work' };   // the clip for what a standing pilot is doing
 
 // What a ship's sessions ask of its pilot: 'ask' when one needs the owner, else 'work' when one
 // is working, else 'free'. Finished and unsure sessions ask nothing of it, so a ship with one
@@ -138,34 +140,53 @@ export function spotsOf(walk, plan, berth) {
   return out;
 }
 
-// The pilot the line from origin along dir (a unit vector) strikes first, each an upright cylinder
-// { x, z, y, h } of GIRTH round its feet: { body, reach } or null. Within most metres.
+// The pilot the line from origin along dir (a unit vector) is on, each body an upright cylinder
+// { x, z, y, h } of GIRTH round its feet, within most metres: { body, reach, exact } or null. A body
+// the line strikes is exact, the nearest first; else the one it passes nearest, by angle, within
+// SLACK of its distance (the dot near the figure takes it), which is not exact.
 export function aimAt(origin, dir, bodies, most = REACH) {
-  let best = null;
+  let struck = null;
+  let near = null;
   for (const body of bodies) {
     const ox = origin.x - body.x;
     const oz = origin.z - body.z;
     const a = dir.x * dir.x + dir.z * dir.z;
+    // Struck: where the line is inside the cylinder and between its foot and its top.
     let lo = -Infinity;
     let hi = Infinity;
+    let inside = true;
     if (a > 1e-9) {
       const b = 2 * (ox * dir.x + oz * dir.z);
       const c = ox * ox + oz * oz - GIRTH * GIRTH;
       const disc = b * b - 4 * a * c;
-      if (disc < 0) continue;
-      lo = (-b - Math.sqrt(disc)) / (2 * a);
-      hi = (-b + Math.sqrt(disc)) / (2 * a);
-    } else if (ox * ox + oz * oz > GIRTH * GIRTH) continue;
-    if (Math.abs(dir.y) > 1e-9) {
+      if (disc < 0) inside = false;
+      else {
+        lo = (-b - Math.sqrt(disc)) / (2 * a);
+        hi = (-b + Math.sqrt(disc)) / (2 * a);
+      }
+    } else if (ox * ox + oz * oz > GIRTH * GIRTH) inside = false;
+    if (inside && Math.abs(dir.y) > 1e-9) {
       const t0 = (body.y - origin.y) / dir.y;
       const t1 = (body.y + body.h - origin.y) / dir.y;
       lo = Math.max(lo, Math.min(t0, t1));
       hi = Math.min(hi, Math.max(t0, t1));
-    } else if (origin.y < body.y || origin.y > body.y + body.h) continue;
+    } else if (inside && (origin.y < body.y || origin.y > body.y + body.h)) inside = false;
     const reach = Math.max(lo, 0);
-    if (reach <= hi && reach <= most && (!best || reach < best.reach)) best = { body, reach };
+    if (inside && reach <= hi && reach <= most) {
+      if (!struck || reach < struck.reach) struck = { body, reach, exact: true };
+      continue;
+    }
+    // Passed near: where the line comes nearest the body's upright axis.
+    if (a <= 1e-9) continue;
+    const t = -(ox * dir.x + oz * dir.z) / a;
+    if (t <= 0 || t > most) continue;
+    const side = Math.hypot(ox + dir.x * t, oz + dir.z * t);
+    const y = origin.y + dir.y * t;
+    const off = Math.hypot(side, Math.max(0, body.y - y, y - body.y - body.h));
+    if (off <= Math.max(GIRTH, t * SLACK) && (!near || off / t < near.angle)) near = { body, reach: t, exact: false, angle: off / t };
   }
-  return best;
+  if (struck) return struck;
+  return near && { body: near.body, reach: near.reach, exact: false };
 }
 
 // The session a ship's pilot opens: its first pilot (index 0) the ship's lead (the session that has
@@ -215,7 +236,7 @@ export function createPilots(scene, figure, sources, camera) {
     scene.add(copy.root);
     copy.play('idle', 0);
     const low = (own.gait.low ?? 0) * SCALE;        // the feet's lowest, over the floor, when planted
-    return { engaged: null, before: null, greeted: false, waveUntil: 0, key, ship, figure: own, pace: paceOf(own), low, copy, x: 0, z: 0, y: 0, heading: 0, speed: 0, state: 'idle', until: 0, goal: null, purpose: null, spots: [], spotKey: '', held: 0, mood: 'free', plants: [null, null], gaps: { droid: Infinity } };
+    return { engaged: null, before: null, greeted: false, saluteUntil: -Infinity, key, ship, figure: own, pace: paceOf(own), low, copy, x: 0, z: 0, y: 0, heading: 0, speed: 0, state: 'idle', until: 0, goal: null, purpose: null, spots: [], spotKey: '', held: 0, mood: 'free', plants: [null, null], gaps: { droid: Infinity } };
   }
 
   function drop(pilot) {
@@ -300,11 +321,16 @@ export function createPilots(scene, figure, sources, camera) {
   // What it was doing is kept and taken up again when it is let go.
   function engage(pilot, why, seconds) {
     if (!pilot.engaged) pilot.before = { state: pilot.state, goal: pilot.goal, purpose: pilot.purpose, until: pilot.until };
-    if (why === 'greet' && pilot.engaged !== 'greet') pilot.waveUntil = pilot.greeted ? 0 : seconds + (pilot.figure.clips.get('beckon')?.duration ?? 2);
+    if (why === 'greet' && pilot.engaged !== 'greet' && !pilot.greeted) salute(pilot, seconds);
     if (why === 'greet') pilot.greeted = true;
     pilot.engaged = why;
     pilot.state = why;
     pilot.speed = 0;
+  }
+
+  // One salute from now, then standing easy until the next is asked for.
+  function salute(pilot, seconds) {
+    pilot.saluteUntil = seconds + (pilot.figure.clips.get('salute')?.duration ?? 0);
   }
 
   function release(pilot, seconds) {
@@ -315,7 +341,7 @@ export function createPilots(scene, figure, sources, camera) {
 
   function step(pilot, berth, dt, seconds, source, owner) {
     // The owner near, on the pilot's floor: noticed (a pilot whose ship needs them already faces
-    // and beckons them, from further off). Its session open: attended.
+    // and salutes them, from any distance). Its session open: attended.
     const onFloor = Math.abs(owner.y - EYE - pilot.y) < 2;
     const near = onFloor ? Math.hypot(owner.x - pilot.x, owner.z - pilot.z) : Infinity;
     if (pilot.key === attended) engage(pilot, 'attend', seconds);
@@ -365,7 +391,9 @@ export function createPilots(scene, figure, sources, camera) {
       }
     } else {
       pilot.speed = 0;
-      // Standing: turned to the owner when its ship needs them, else to the ship.
+      // Standing: turned to the owner when its ship needs them, and saluting them every so often,
+      // else to the ship.
+      if (pilot.state === 'ask' && seconds > pilot.saluteUntil + SALUTE_EVERY) salute(pilot, seconds);
       const look = pilot.state === 'ask' ? { x: owner.x, z: owner.z } : pilot.goal?.look ?? pilot.spots[0]?.look;
       if (look) pilot.heading = turnTo(pilot.heading, Math.atan2(look.x - pilot.x, look.z - pilot.z), TURN * 0.6 * dt);
       const moodChanged = (pilot.mood === 'free') !== (pilot.state === 'idle' || pilot.state === 'look') || (pilot.mood !== 'free' && pilot.state !== pilot.mood);
@@ -377,7 +405,7 @@ export function createPilots(scene, figure, sources, camera) {
   function animate(pilot, dt, seconds) {
     const copy = pilot.copy;
     const walking = pilot.speed > 0.02;
-    const clip = pilot.state === 'greet' ? (pilot.waveUntil > seconds ? 'beckon' : 'idle') : pilot.state === 'attend' ? 'idle' : CLIP[pilot.state] ?? 'idle';
+    const clip = (pilot.state === 'greet' || pilot.state === 'ask') && pilot.saluteUntil > seconds ? 'salute' : CLIP[pilot.state] ?? 'idle';
     copy.play(walking ? 'walk' : clip, walking ? 0.25 : 0.4);
     const walk = copy.actions.get('walk');
     if (walk) walk.timeScale = walking ? pilot.speed / pilot.pace : 1;
@@ -454,7 +482,7 @@ export function createPilots(scene, figure, sources, camera) {
       const hit = aimAt(origin, dir, shown.map((pilot) => ({ pilot, x: pilot.x, z: pilot.z, y: pilot.y, h: pilot.figure.height * SCALE })), most);
       if (!hit) return null;
       const { pilot } = hit.body;
-      return { key: pilot.key, ship: pilot.ship, index: crew(pilot.ship).indexOf(pilot.figure), reach: hit.reach };
+      return { key: pilot.key, ship: pilot.ship, index: crew(pilot.ship).indexOf(pilot.figure), reach: hit.reach, exact: hit.exact };
     },
     // The pilot whose session's window is open (null when it closes): it stays turned to the owner.
     attend(key) {

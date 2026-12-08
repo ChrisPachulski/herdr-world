@@ -61,8 +61,10 @@ test("the generated pilot's spine and neck carry the Mixamo names, not the auto-
   for (const name of ['Spine', 'Spine1', 'Spine2', 'Neck']) assert.ok(tracked.has(name), name);
 });
 
-test('the stand-in has all five clips; the generated pilot has only clips by the page\'s names, and a copy plays idle for one it lacks', () => {
-  for (const name of CLIPS) assert.ok(standin.clips.has(name), name);
+test('the stand-in has its idle, walk, look and work; the generated pilot has only clips by the page\'s names and a salute, and a copy plays idle for one it lacks', () => {
+  for (const name of ['idle', 'walk', 'look', 'work']) assert.ok(standin.clips.has(name), name);
+  assert.ok(figure.clips.has('salute'));
+  assert.equal(figure.clips.has('beckon'), false, 'the wave is not in the built file');
   for (const name of figure.clips.keys()) assert.ok(CLIPS.includes(name), name);
   const copy = copyOf(figure);
   copy.play('nonsense', 0);
@@ -74,7 +76,10 @@ test('the stand-in has all five clips; the generated pilot has only clips by the
 });
 
 test('every clip of each figure starts at nought and ends on the pose it starts from, so it loops', () => {
+  // A salute is played once, from standing and back: its last pose comes back near its first (the
+  // generator's ends with the right forearm 12 degrees off, which the fade to idle covers).
   for (const [who, f] of FIGURES) for (const clip of f.clips.values()) for (const track of clip.tracks) {
+    const most = clip.name === 'salute' ? 15 : 0.5;
     const at = who + ' ' + clip.name + ' ' + track.name;
     assert.equal(track.times[0], 0, at);
     const n = track.getValueSize();
@@ -82,8 +87,8 @@ test('every clip of each figure starts at nought and ends on the pose it starts 
     const last = track.values.slice(-n);
     const turn = n === 4 ? 2 * Math.acos(Math.min(1, Math.abs(first.reduce((s, v, i) => s + v * last[i], 0)))) : 0;
     const gap = n === 4 ? 0 : Math.hypot(...first.map((v, i) => v - last[i]));
-    assert.ok(turn < (0.5 * Math.PI) / 180, at + ' turns ' + turn);
-    assert.ok(gap < 0.002, at + ' moves ' + gap);
+    assert.ok(turn < (most * Math.PI) / 180, at + ' turns ' + turn);
+    assert.ok(gap < (clip.name === 'salute' ? 0.01 : 0.002), at + ' moves ' + gap);
   }
 });
 
@@ -186,8 +191,15 @@ test("pilots on the deck keep off the hull, walk at the walk clip's pace and lea
   assert.ok(Math.abs(pilots.report().pace - figure.gait.speed * SCALE) < 1e-3);
   assert.ok(fastest <= pilots.report().pace + 1e-6);
   statuses = ['blocked'];
-  for (let i = 0; i < 60 * 8; i += 1) pilots.tick(1 / 60, 40 + i / 60);
-  assert.equal(pilots.report().pilots[0].clip, 'beckon');
+  const seen = [];
+  for (let i = 0; i < 60 * 30; i += 1) {
+    pilots.tick(1 / 60, 40 + i / 60);
+    const p = pilots.report().pilots[0];
+    if (p.state === 'ask') seen.push(p.clip);
+  }
+  const starts = seen.filter((clip, i) => clip === 'salute' && seen[i - 1] !== 'salute').length;
+  assert.ok(starts >= 2 && starts <= 3, 'a pilot whose ship needs the owner salutes every so often, not on a loop: ' + starts);
+  assert.ok(seen.filter((clip) => clip === 'idle').length > seen.length / 2, 'and stands easy between');
   flight = { state: 'lifting' };
   pilots.tick(1 / 60, 50);
   assert.equal(pilots.report().pilots.length, 0);
@@ -245,10 +257,18 @@ test('a pilot is faced when the line of sight strikes its upright body, the near
   const far = { x: 0, z: 9, y: 0, h: 2.5 };
   assert.equal(aimAt(eye, ahead(0, -0.2, 1), [far, near]).body, near);
   assert.ok(Math.abs(aimAt(eye, ahead(0, -0.2, 1), [near]).reach - 4.6) < 0.1);
-  assert.equal(aimAt(eye, ahead(1, 0, 1), [near]), null, 'a line beside it');
-  assert.equal(aimAt(eye, ahead(0, 1, 2), [near]), null, 'a line over its head');
+  assert.equal(aimAt(eye, ahead(0, -0.2, 1), [near]).exact, true);
+  assert.equal(aimAt(eye, ahead(1, 0, 1), [near]), null, 'a line well beside it');
+  assert.equal(aimAt(eye, ahead(0, 1, 2), [near]), null, 'a line well over its head');
   assert.equal(aimAt(eye, ahead(0, 0, -1), [near]), null, 'a pilot behind');
-  assert.equal(aimAt(eye, ahead(0, -0.05, 1), [{ ...near, z: 40 }], 30), null, 'too far');
+  assert.equal(aimAt(eye, ahead(0, -0.02, 1), [{ ...near, z: 120 }]), null, 'past a ship\'s reach, 110 m');
+  // From range the dot near the figure takes it: 60 m off, the line 1.5 m to its side.
+  const far60 = { x: 0, z: 60, y: 0, h: 2.5 };
+  const beside = aimAt(eye, ahead(1.5, -1, 60), [far60]);
+  assert.equal(beside?.body, far60);
+  assert.equal(beside.exact, false);
+  assert.equal(aimAt(eye, ahead(4, -1, 60), [far60]), null, '4 m beside at 60 m is not near');
+  assert.equal(aimAt(eye, ahead(0.8, -1, 60), [far60, { ...far60, x: 2 }]).body, far60, 'the nearest by angle');
 });
 
 test("a ship's first pilot opens its lead session and its second the one after, else the same", () => {
@@ -259,7 +279,7 @@ test("a ship's first pilot opens its lead session and its second the one after, 
   assert.equal(pilotOpens(1, [a], a), a, 'one session: both open it');
 });
 
-test('a pilot notices the owner within 4 m: stops, turns to them, waves once, and carries on when they go or close its window', () => {
+test('a pilot notices the owner within 12 m: stops, turns to them, salutes once, and carries on when they go or close its window', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
@@ -268,17 +288,19 @@ test('a pilot notices the owner within 4 m: stops, turns to them, waves once, an
   const run = (seconds) => { for (let i = 0; i < seconds * 60; i += 1) pilots.tick(1 / 60, (s += 1 / 60)); return pilots.report().pilots[0]; };
   run(20);
   const at = run(0.1);
-  camera.position.set(at.x + 3, 2.3 + at.y, at.z);
+  camera.position.set(at.x + 13, 2.3 + at.y, at.z);
+  assert.equal(run(0.2).engaged, null, 'not at 13 m');
+  camera.position.set(at.x + 11, 2.3 + at.y, at.z);
   let p = run(0.2);
   assert.equal(p.engaged, 'greet');
   assert.equal(p.speed, 0);
-  assert.equal(p.clip, 'beckon', 'it waves');
+  assert.equal(p.clip, 'salute', 'it salutes');
   p = run(3);
   const facing = (q) => Math.abs(Math.atan2(Math.sin(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading), Math.cos(Math.atan2(camera.position.x - q.x, camera.position.z - q.z) - q.heading)));
   assert.ok(facing(p) < 0.05, 'turned to the owner: ' + facing(p));
-  p = run(figure.clips.get('beckon').duration + 1);
-  assert.equal(p.clip, 'idle', 'the wave is once');
-  camera.position.set(at.x + 2, 2.3 + at.y, at.z + 2);
+  p = run(figure.clips.get('salute').duration + 1);
+  assert.equal(p.clip, 'idle', 'the salute is once');
+  camera.position.set(at.x + 8, 2.3 + at.y, at.z + 6);
   p = run(2);
   assert.ok(facing(p) < 0.05 && p.engaged === 'greet', 'it keeps turned to the owner who moves');
   pilots.attend(p.key);
