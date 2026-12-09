@@ -477,7 +477,7 @@ export function createPilots(scene, figure, sources, camera) {
   const feetAt = new THREE.Vector3();
   const solids = new Map();                         // each ship's solid by its hull (solid.js), made for a ship with a pilot out
   let making = null;                                // the solid being made: { hull, ship, job, ticks }
-  const costs = { maps: [], rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0 };   // what the solids and the rooms have taken, in milliseconds
+  const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
   const slides = { steps: 0, total: 0, most: 0 };   // what the planted feet did on the deck, steady walking only
 
   // The rooms of the figures out, a few poses a tick (figure.js workOnFigure), standing easy and
@@ -523,7 +523,9 @@ export function createPilots(scene, figure, sources, camera) {
     if (making && !used.has(making.hull)) making = null;
     if (making) {
       making.ticks += 1;
+      const started = clock();
       const made = making.job.build(MAP_MS);
+      costs.mapTick = Math.max(costs.mapTick, clock() - started);
       if (made) {
         Object.assign(made, { looked: seconds, ship: making.ship });
         solids.set(making.hull, made);
@@ -577,8 +579,7 @@ export function createPilots(scene, figure, sources, camera) {
   // The spots before a berth, from its ship's solid and the pilot's figure standing easy: none
   // while the ship is not listed, its solid not made or the figure's room not worked out, since
   // nothing is taken for clear. Worked out again, with every answer about a place, when the berth,
-  // the floor, the hull itself, its solid's version or where the hull stands changes, and when the
-  // figure's walk is worked out.
+  // the floor, the hull itself, its solid's version or where the hull stands changes.
   function spotsFor(pilot, berth, walk, plan, hull) {
     const solid = hull ? solids.get(hull) : null;
     if (!solid || !envelopeOf(pilot.figure, easeOf(pilot.figure), SCALE)) {
@@ -588,10 +589,20 @@ export function createPilots(scene, figure, sources, camera) {
       return;
     }
     const pose = poseOf(hull);
-    const key = [berth.x, berth.z, berth.y, berth.yaw].map((v) => v.toFixed(2)).join() + '|' + hull.uuid + '|' + solid.version + '|' + pose.key + '|' + !!envelopeOf(pilot.figure, 'walk', SCALE);
-    if (key === pilot.spotKey && walk === pilot.walkSeen) return;
+    const key = [berth.x, berth.z, berth.y, berth.yaw].map((v) => v.toFixed(2)).join() + '|' + hull.uuid + '|' + solid.version + '|' + pose.key;
+    if (key === pilot.spotKey && walk === pilot.walkSeen) {
+      // Its walk worked out since: the ways asked before, none clear without it, are asked again.
+      if (!pilot.clear.walks && envelopeOf(pilot.figure, 'walk', SCALE)) {
+        pilot.clear.walks = true;
+        pilot.clear.ways.clear();
+      }
+      return;
+    }
+    const started = clock();
     pilot.clear = clearanceOf(solid, pose, pilot.figure);
     pilot.spots = spotsOf(walk, plan, berth, pilot.clear.place);
+    costs.spotsMade += 1;
+    costs.spotsMost = Math.max(costs.spotsMost, clock() - started);
     pilot.spotKey = key;
     pilot.walkSeen = walk;
     // A pilot on its way whose way is no longer clear stops where it is (its place is seen to next).
@@ -603,7 +614,14 @@ export function createPilots(scene, figure, sources, camera) {
     if (!pilot.clear) return false;
     const at = [a.x, a.z, b.x, b.z].map((v) => Math.round(v * 100)).join();
     const ways = pilot.clear.ways;
-    if (!ways.has(at)) ways.set(at, clearWay(walk, plan, berth, a, b, undefined, pilot.clear.place, pilot.clear.stride));
+    if (!ways.has(at)) {
+      const started = clock();
+      ways.set(at, clearWay(walk, plan, berth, a, b, undefined, pilot.clear.place, pilot.clear.stride));
+      const ms = clock() - started;
+      costs.ways += 1;
+      costs.wayTime += ms;
+      costs.wayMost = Math.max(costs.wayMost, ms);
+    }
     return ways.get(at);
   }
 
@@ -1012,7 +1030,7 @@ export function createPilots(scene, figure, sources, camera) {
       return {
         pace: Number(pace.toFixed(3)),
         slide: { steps: slides.steps, mean: slides.steps ? Number((slides.total / slides.steps).toFixed(4)) : null, most: Number(slides.most.toFixed(4)) },
-        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
+        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), mapTick: Number(costs.mapTick.toFixed(1)), spotsMade: costs.spotsMade, spotsMost: Number(costs.spotsMost.toFixed(1)), ways: costs.ways, wayMean: costs.ways ? Number((costs.wayTime / costs.ways).toFixed(2)) : 0, wayMost: Number(costs.wayMost.toFixed(1)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
         pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), rate: Number(pilot.rate.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, engaged: pilot.engaged, heading: Number(pilot.heading.toFixed(3)), shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
       };
     },
