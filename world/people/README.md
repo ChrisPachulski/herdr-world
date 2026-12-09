@@ -159,14 +159,14 @@ crosses, so every square it touches is marked with the slabs it spans there, and
 The pilots look at it twice a second against the pose of every part relative to the hull, its
 being shown and the floor's height in the hull's frame: a part that has moved, appeared or been
 shown is drawn in where it is now, and nothing is rubbed out, so a ramp that came down stays
-blocked. A ship's solid is made 4 ms a frame, one ship at a time, so a hall of pilots coming out
+blocked. A ship's solid is made 3,000 triangles a frame, one ship at a time, so a hall of pilots coming out
 at once holds up no frame (Cost, below).
 
 **The figure's room** (figure.js `workOnFigure`) is worked out clip by clip from the figure's own
 posed skin: up to 800 of its vertices, posed every twentieth of a second through each clip, each
 read as the level line from the figure's upright axis out to it. Per slab, and per bearing round
 the axis in 3-degree steps, it keeps how far any such line reaches: so how far a clip reaches by
-height at any heading, and where it reaches at one. It is worked out a few poses a frame: standing
+height at any heading, and where it reaches at one. It is worked out eight poses a frame: standing
 easy, walking and idling for every figure out before any figure's other clips, so the last pilot
 to come out waits behind nobody's habits; and kept on the figure for every copy of it.
 
@@ -289,11 +289,13 @@ crew's graphics setting: out at medium, high and ultra, not at low; `?pilots=0` 
 to compare.
 
 Keeping them off their ships costs, measured in the page with 29 pilots out by 26 ships
-(2026-12-09, three runs): each ship's solid 5 to 85 ms in all, made 4 ms a frame over 2 to 15
-frames; each figure's room 0.2 to 0.65 s of work, about 3 ms a frame while there is any; each look
+(2026-12-09, three runs): each ship's solid 5 to 85 ms in all, then made 4 ms a frame over 2 to 15
+frames; each figure's room 0.2 to 0.65 s of work, then about 3 ms a frame while there is any; each look
 at whether a ship's parts have moved 0.2 to 0.4 ms on average, twice a second a ship; a pilot's
 places worked out again 35 to 130 ms at the most, and a way asked once for each place it starts
 from, 0.6 to 1.1 ms on average. While the page loads, single frames of that work ran to 38 ms (a
 share of a solid) and 76 ms (a figure's poses), the page busy with everything else it loads.
-Once all are out, the pilots' whole tick takes 1.4 ms (median), 2.7 ms (p95) and 7 ms at the most
+Both shares are now counted in work, 3,000 triangles and eight poses a frame, not in time: counted
+in time, what a pilot knew after so many frames, and so where it was first put, hung on how fast
+the machine was, and the tests failed now and then under load (2026-12-09). Once all are out, the pilots' whole tick takes 1.4 ms (median), 2.7 ms (p95) and 7 ms at the most
 (240 frames). `report().costs` gives them.

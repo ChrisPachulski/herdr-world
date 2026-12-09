@@ -1290,9 +1290,14 @@ test('a looping clip that fits only at the heading the pilot is settled to is le
   const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
   pilots.tick(1 / 60, 0);
   const [p] = pilots.where();
-  assert.ok(Math.hypot(p.x - spot.x, p.z - spot.z) < 1e-6, 'it starts at the first spot, its work spot');
+  assert.ok(p.placed, 'out on the first tick: its rooms are worked out and its ship\'s solid is made in one');
+  // Put at the spot by the post, the only one it has: where a pilot is first put is chosen by its
+  // ways, so the test puts it there itself.
+  const here = p.spots.find((s) => Math.hypot(s.x - spot.x, s.z - spot.z) < 1e-6);
+  assert.ok(here, 'the spot by the post is a spot');
+  p.spots = [here];                                 // no room to stroll
+  Object.assign(p, { x: here.x, z: here.z, heading: Math.atan2(here.look.x - here.x, here.look.z - here.z), state: 'idle', until: 0 });
   assert.deepEqual(LOOPING.filter((name) => p.clear.loops(name, p.x, p.z)), [], 'nothing loops there at every heading');
-  p.spots = p.spots.filter((s) => s === p.spots.find((t) => t.work));   // no room to stroll
   let headed = null;
   let s = 0;
   for (let i = 0; i < 60 * 60 && !headed; i += 1) {
@@ -1428,4 +1433,32 @@ test('a strolling pilot never walks to a spot it could not walk on from, so it i
     pilots.tick(1 / 60, (s += 1 / 60));
     assert.notEqual(p.state, 'walk', 'it set off for a spot with no way on at ' + s.toFixed(1) + ' s');
   }
+});
+
+test("what a pilot knows after so many ticks, and where it is first put, does not hang on how fast the machine is", () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const astronaut = { ...figure, cast: new Map([['tardis', [figure]]]) };
+  const out = (jump) => {
+    const real = performance.now;
+    let t = 0;
+    if (jump) performance.now = () => (t += jump);   // a loaded machine: every read of the clock much later than the last
+    try {
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set(0, 2.3, 400);
+      const pilots = createPilots(new THREE.Scene(), astronaut, () => ({ spaces: [{ berth: 'a:tardis', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:tardis', hull }] }), camera);
+      const seen = [];
+      for (let i = 0; i < 60 * 10; i += 1) {
+        pilots.tick(1 / 60, i / 60);
+        const p = pilots.where()[0];
+        seen.push(p.copy.root.visible ? [p.x.toFixed(4), p.z.toFixed(4), p.state, p.copy.playing()].join() : 'hidden');
+      }
+      return seen;
+    } finally {
+      performance.now = real;
+    }
+  };
+  const quick = out(0);
+  assert.ok(quick.some((row) => row !== 'hidden'), 'it comes out');
+  assert.deepEqual(out(50), quick);
 });

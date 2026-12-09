@@ -270,6 +270,13 @@ function draw(solid, part, from = 0, count = Infinity) {
   return grew;
 }
 
+// How many triangles a part has over all its copies.
+function trianglesOf(part) {
+  const geometry = part.mesh.geometry;
+  const each = Math.floor((geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3);
+  return each * (part.mesh.isInstancedMesh ? part.mesh.count : 1);
+}
+
 // The map of a hull standing on a floor floorY high in the world, made now from all of it that
 // is drawn: { hull, floor, version, ox, oz, nx, nz, mask, signs, ms }.
 export function solidOf(hull, floorY) {
@@ -284,9 +291,10 @@ export function solidOf(hull, floorY) {
   return solid;
 }
 
-// The map of a hull made a share at a time, so one big hull does not hold up a frame: build(ms)
-// draws its parts for about ms milliseconds and gives the solid once the last is drawn, else
-// null. Each part's signature is taken as it is drawn, so one that moves meanwhile is drawn again
+// The map of a hull made a share at a time, so one big hull does not hold up a frame: build(count)
+// draws up to count more of its triangles (counted over every copy of each part) and gives the
+// solid once the last is drawn, else null. The share is counted in triangles, never in time, so
+// how far a map has got after so many calls does not hang on how fast the machine is. Each part's signature is taken as it is drawn, so one that moves meanwhile is drawn again
 // by the next refreshSolid.
 export function solidBuilder(hull, floorY) {
   const started = now();
@@ -297,14 +305,19 @@ export function solidBuilder(hull, floorY) {
   let at = 0;
   let from = 0;
   return {
-    build(ms) {
+    build(count) {
       const begun = now();
-      while (at < parts.length && now() - begun < ms) {
+      let left = count;
+      while (at < parts.length && left > 0) {
         const part = parts[at];
         if (!from) solid.signs.set(part.mesh, signOf(part));
-        if (part.shown) draw(solid, part, from, 1000);
-        if (part.shown && solid.next >= 0) from = solid.next;
-        else {
+        const share = Math.min(1000, left);
+        if (part.shown) draw(solid, part, from, share);
+        if (part.shown && solid.next >= 0) {
+          left -= solid.next - from;
+          from = solid.next;
+        } else {
+          if (part.shown) left -= trianglesOf(part) - from;
           at += 1;
           from = 0;
         }

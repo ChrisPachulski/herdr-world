@@ -60,9 +60,10 @@ const TIGHT = 0.1;                                  // radians either side of it
 const SQUARE_UP = 0.08;                             // radians: on such a tight way the pilot turns on the spot until it faces the way this nearly before its first step
 const SETTLE = 0.15;                                // radians: a one-shot starts only once the pilot is turned this near where it turns to, and fits this far either side of its heading
 const LOOK_AGAIN = 0.5;                             // seconds between two looks at whether a ship's parts have moved (solid.js refreshSolid)
-const POSES = 20;                                   // the most poses of the pilots' figures worked out a tick (figure.js workOnFigure)
-const ROOM_MS = 3;                                  // milliseconds a tick after which no more are
-const MAP_MS = 4;                                   // milliseconds a tick spent making a ship's solid
+const POSES = 8;                                    // poses of the pilots' figures worked out a tick (figure.js workOnFigure), about 3 ms in the page
+const MAP_SHARE = 3000;                             // triangles of a ship's solid drawn a tick (solid.js solidBuilder), about 4 ms in the page
+// Both are counted in work, never in time, so what a pilot knows after so many ticks, and so where
+// it is first put, does not hang on how fast the machine is.
 const FIRST = ['ease', 'walk', 'idle'];             // the clips a figure's room is worked out for first: its places need the one, its ways the other
 const BODY = 0.3;                                   // the owner's half width, kept from a pilot by the walker
 const TURN = 2.6;                                   // radians a second a pilot turns
@@ -512,9 +513,9 @@ export function createPilots(scene, figure, sources, camera) {
     for (const only of [true, false]) {
       for (const figure of figures) {
         left -= workOnFigure(figure, SCALE, Math.min(left, 2), FIRST, { only });
-        if (left <= 0 || clock() - started > ROOM_MS) break;
+        if (left <= 0) break;
       }
-      if (left <= 0 || clock() - started > ROOM_MS) break;
+      if (left <= 0) break;
     }
     if (left < POSES) {
       const ms = clock() - started;
@@ -526,7 +527,7 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // The ships' solids: one made at a time, for a ship with a pilot out that has none, a share of it
-  // each tick (MAP_MS), so thirty pilots coming out together hold up no frame; each looked at again
+  // each tick (MAP_SHARE), so thirty pilots coming out together hold up no frame; each looked at again
   // twice a second (solid.js refreshSolid). One no longer listed is let go.
   function solidsFor(want, hulls, seconds) {
     const used = new Set();
@@ -551,7 +552,7 @@ export function createPilots(scene, figure, sources, camera) {
     if (making) {
       making.ticks += 1;
       const started = clock();
-      const made = making.job.build(MAP_MS);
+      const made = making.job.build(MAP_SHARE);
       costs.mapTick = Math.max(costs.mapTick, clock() - started);
       if (made) {
         Object.assign(made, { looked: seconds, ship: making.ship });
