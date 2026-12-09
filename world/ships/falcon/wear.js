@@ -121,7 +121,7 @@ if ( wearA.y > wearA.x && wearA.y > wearA.z ) {
 }
 wearUv *= wearTune.x;
 vec4 wearT = texture2D( wearMap, wearUv );
-float wearWide = texture2D( wearMap, wearUv * 0.23 + 0.37 ).r;
+float wearWide = wearT.g;
 float wearClean = pow( wearT.r * mix( 1.0, wearWide, 0.5 ), wearDirtPower );
 float wearGrime = mix( 1.0, wearClean, wearTune.y * wearOn );
 float wearBareK = 0.0;
@@ -136,8 +136,10 @@ const METAL = `
 metalnessFactor = mix( metalnessFactor, wearFinish.z, wearBareK );`;
 
 const RELIEF = `
-vec3 wearD = texture2D( wearNormalMap, wearUv ).xyz * 2.0 - 1.0;
-normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w * wearOn );`;
+if ( wearTune.w > 0.0 ) {
+  vec3 wearD = texture2D( wearNormalMap, wearUv ).xyz * 2.0 - 1.0;
+  normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w * wearOn );
+}`;
 
 const FILL_LIGHT = `
 vec3 wearUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
