@@ -588,8 +588,8 @@ const COCKPIT_AREAS = [
     name: 'Cockpit passage',
     zone: 'tube',
     origin: [MOUTH[0], 0, MOUTH[1]],
-    budget: 9000,
-    lights: 4,
+    budget: 10000,
+    lights: 5,
     spawn: { at: [middle.at[0], 0, middle.at[1]], facing: yawOf(middle.dir) },
     shapes: [{
       kind: 'path',
