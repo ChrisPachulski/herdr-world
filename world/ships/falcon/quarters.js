@@ -15,7 +15,7 @@
 // origin on the corridor's outer wall at the room's bearing, +z straight out from the saucer's
 // middle, +x along the wall toward a higher bearing, the deck at y = 0. The areas and doorways are
 // plan.js's (AREAS.quarters, DOORWAYS.quarters).
-import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, soilAtFloor, surfaces } from './kit.js';
+import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, rod, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
 import { wear, cheaperLamps, relief } from './wear.js';
@@ -1440,13 +1440,33 @@ function buildBay(frame, m) {
     pile.put(m.bayFace[kind], CUBE, at(x + nx * 0.057, y, z + nz * 0.057), [0, yaw, 0], [w - 0.03, h - 0.026, 0.028]);
   }
 
-  // A ribbed service line wraps over the hatch and returns beside it.
+  // A ribbed service line wraps over the hatch and returns beside it: a round hose in segments
+  // between steel clamp bands.
   const coil = bin();
+  const bands = bin();
   const feed = [[0.104, 1.94, 2.33], [0.114, 1.91, 2.23], [0.115, 1.85, 2.06],
     [0.117, 1.87, 1.77], [0.122, 1.93, 1.52], [0.131, 1.93, 1.32],
-    [0.146, 1.88, 1.17], [0.164, 1.77, 1.10], [0.171, 1.54, 1.09], [0.19, 1.15, 1.09]];
-  ribbedHose(coil, feed.map(([x, y, z]) => at(x, y, z)), 0.042, 0.068, 6);
+    [0.146, 1.88, 1.17], [0.164, 1.77, 1.10], [0.171, 1.54, 1.09], [0.19, 1.15, 1.09]].map(([x, y, z]) => at(x, y, z));
+  let gone = 0.1;
+  for (let i = 1; i < feed.length; i += 1) {
+    const [a, b] = [feed[i - 1], feed[i]];
+    rod(coil, a, b, 0.044, 10);
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const way = [0, 1, 2].map((d) => (b[d] - a[d]) / long);
+    for (; gone < long; gone += 0.22) {
+      const c = [0, 1, 2].map((d) => a[d] + way[d] * gone);
+      rod(bands, c.map((p, d) => p - way[d] * 0.024), c.map((p, d) => p + way[d] * 0.024), 0.052, 10);
+    }
+    gone -= long;
+  }
   mesh(bay, coil, m.bayHose, 'falcon-bay-hoses');
+  mesh(bay, bands, m.bayIron, 'falcon-bay-hose-bands');
+  // The panel's frame bolted at its top corners and over its middle, and a slim locker on the
+  // side wall beside it.
+  for (const z of [HATCH.z0 - 0.016, hz, HATCH.z1 + 0.016]) pile.put(edge, FINE, at(0.065, HATCH.y1 + 0.018, z), along('x'), [0.022, 0.03, 0.022]);
+  pile.put(steel, CUBE, at(0.32, 0.38, BAY.z1 - 0.085), [0, 0, 0], [0.5, 0.76, 0.17]);
+  pile.put(iron, CUBE, at(0.32, 0.77, BAY.z1 - 0.09), [0, 0, 0], [0.52, 0.03, 0.18]);
+  pile.put(edge, CUBE, at(0.32, 0.6, BAY.z1 - 0.172), [0, 0, 0], [0.12, 0.02, 0.012]);
   pile.put(m.copper, FINE, at(0.19, 1.24, 1.09), [0, 0, 0], [0.057, 0.039, 0.057]);
   for (const [x, y, z] of [[0.113, 1.883, 2.15], [0.124, 1.929, 1.43]]) {
     pile.put(edge, CUBE, at(x, y, z), [0, 0, 0], [0.035, 0.12, 0.038]);
