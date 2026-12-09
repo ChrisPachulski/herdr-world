@@ -618,6 +618,19 @@ function niche(bins, wall, a, b) {
     const run = across(back + 0.05, y);
     for (let i = 1; i < run.length; i += 1) rod(into, run[i - 1], run[i], 0.022, 5);
   }
+  // A loose bundle of cables, grey, black, red and pale, drops in at one end from over the bay
+  // and sags across it to the other, bound together where it comes in (21, 22).
+  const loom = [bins.cable, bins.red, bins.kit, bins.cable, bins.reveal, bins.red, bins.kit, bins.cable];
+  loom.forEach((into, j) => {
+    const d = back + 0.04 + 0.014 * (j % 4);
+    const spread = (j - 3.5) * 0.022;
+    const sag = 0.1 + 0.18 * hash(j * 3.7 + wall.k);
+    const run = [[0.07 + spread * 0.4, NICHE.high + 0.02], [0.09 + spread, NICHE.high - 0.42 + spread], [0.3 + spread, 0.78 + sag * 0.5 + spread],
+      [(b1 - a1) * wall.r * 0.62, 0.5 + sag + spread * 0.5], [(b1 - a1) * wall.r - 0.06, 0.4 + 0.06 * j]]
+      .map(([u, y]) => onWall(wall, b1 - u / wall.r, d, y));
+    for (let i = 1; i < run.length; i += 1) rod(into, run[i - 1], run[i], 0.011 + 0.004 * (j % 3), 5);
+  });
+  for (const y of [NICHE.high - 0.12, NICHE.high - 0.36]) block(bins.trim, onWall(wall, b1 - 0.09 / wall.r, back + 0.065, y), [onward(b1), [0, 1, 0], inward(wall, b1)], [0.06, 0.018, 0.04]);
   // The ceiling's hose comes down in front of it at one end, in under its hoop, along it and back
   // up and out at the other.
   const [x1, x2] = [a1 + 0.12 / wall.r, b1 - 0.12 / wall.r];
