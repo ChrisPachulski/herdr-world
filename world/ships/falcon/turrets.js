@@ -993,7 +993,7 @@ function buildPod(zone, mat, which) {
   const hose = bin();
   const [hx, hz] = at(0.43, side * 0.83);
   const [tx, tz] = at(0.27, side * 0.77);
-  ribbedHose(hose, [[hx, deck + 1.26, hz], [hx, deck + 1.61, hz], [tx, roof - 0.31, tz], [tx, roof, tz]], 0.039, 0.097, 6);
+  ribbedHose(hose, [[hx, deck + 1.26, hz], [hx, deck + 1.61, hz], [tx, roof - 0.31, tz], [tx, roof, tz]], 0.039, 0.097, 14, { rolled: true });
   mesh(zone, hose, mat.column, `falcon-turret-${which}-hose`);
   // The seat's foot.
   const [sx, sz] = at(SEAT_OUT);
@@ -1330,7 +1330,14 @@ export function build({ zones }) {
   worn(mat.instruments, { chips: 0.01, relief: 0.3 });
   for (const name of ['cushion', 'padding']) worn(mat[name], { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
   buildWell(zones.well, mat);
-  const pods = { top: buildPod(zones.turretTop, mat, 'top'), bottom: buildPod(zones.turretBottom, mat, 'bottom') };
+  // The pods' own steel, a shade darker and dirtier than the well's: worn dark steel round the gunner.
+  const podMat = { ...mat };
+  for (const [name, colour] of [['bulkhead', '#66625D'], ['grey', '#4E4B47'], ['rib', '#403D39']]) {
+    podMat[name] = mat[name].clone();
+    podMat[name].color.set(colour);
+    worn(podMat[name], { chips: 0.012, grime: 0.95 });
+  }
+  const pods = { top: buildPod(zones.turretTop, podMat, 'top'), bottom: buildPod(zones.turretBottom, podMat, 'bottom') };
   cheaperLamps(...Object.values(zones));
   return pods;
 }
