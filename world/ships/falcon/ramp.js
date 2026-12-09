@@ -4,6 +4,7 @@
 
 import { bin, blinkStatus, block, bolts, hash, lampFlicker, lampLens, mesh, painted, quad, ramMaterials, ribbedHose, rod, soilAtFloor, surfaces, unit } from './kit.js';
 import { THREE, std, basic, box, canvasTex, glow } from '../../../storyboard/rig.js';
+import { wear, relief } from './wear.js';
 import { STOW, DOWN, LIFT, OUT, HINGE, RAMP_LONG, rampPoint, bellyAt, RAMP, RAMP_RAMS, RING, ORIGIN, GROW, CORRIDOR, ARCH, OPENINGS, RAMP_HEAD, RAMP_WALL, PITB, B0, roundRing, rampSpot, rampMeasure, rampFloor, toRoom, overRamp, HOLD_JOINS, RING_LIMITS, THRESHOLD, SMUGGLING } from './plan.js';
 
 const TAU = Math.PI * 2;
@@ -235,7 +236,10 @@ export function ringDeckMaterial() {
       pen.fillStyle = i % 3 ? 'rgba(29,28,26,0.17)' : 'rgba(204,202,193,0.16)';
       pen.fillRect(w * hash(i + 85), h * hash(i + 903), 1 + 11 * hash(i + 31), 1);
     }
-  }, [384, 256], { metal: 0.30, rough: 0.48 });
+  }, [384, 256], { metal: 0.45, rough: 0.3 });
+  // Dark, worn, with a soft sheen of the lamps in it.
+  ringSteel.color.set('#8C8984');
+  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.95, chips: 0.04, relief: 0.5, bare: '#8A8580', dirt: '#3A2C20', contrast: 1.5, mirror: 1.1, spread: 0.4, fill: 0.8 });
   return ringSteel;
 }
 
@@ -341,35 +345,39 @@ function keypad(pen, w, h) {
 }
 
 ///////////////
-// A thin moulded liner with a beveled face. The rear seats against the wall, with dark gaps
-// between the pads. Three quads fill the broad front and eight form its rounded shoulders.
-function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053 } = {}) {
-  const c = Math.min(half * 0.42, high * 0.42, corner);
-  const bevel = Math.min(c * 0.55, depth * 0.55);
-  const loop = (w, h) => {
-    const corner = Math.min(c, w * 0.62, h * 0.62);
-    return [[-w + corner, -h], [w - corner, -h], [w, -h + corner], [w, h - corner],
-      [w - corner, h], [-w + corner, h], [-w, h - corner], [-w, -h + corner]];
+// A moulded pad, full across its middle and rolled round its edge back into what it is fixed to,
+// as the set's padding is (17, 18): a grid over its face whose depth falls away in a quarter round
+// `roll` wide at the edge. `place(u, v, w)` lays it on a curved wall; `corner` sets how wide the
+// roll is, or `round` makes it that share of the pad's smaller half, for a fat cushion domed all over.
+// Its uvs run 0 to 1 across and up its face.
+function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053, round = 0 } = {}) {
+  const at = (u, v, w) => (place ? place(u, v, w) : centre.map((p, d) => p + u * axes[0][d] + v * axes[1][d] + w * axes[2][d]));
+  const roll = round ? Math.min(half, high) * round : Math.min(corner * 1.6, half * 0.45, high * 0.45);
+  const lift = (u, v) => {
+    const k = trimmed(Math.min(half - Math.abs(u), high - Math.abs(v)) / roll, 0, 1);
+    return depth * Math.sqrt(1 - (1 - k) ** 2);
   };
-  const at = ([u, v], w) => place ? place(u, v, w) : centre.map((p, d) => p + u * axes[0][d] + v * axes[1][d] + w * axes[2][d]);
-  const uv = ([u, v]) => [0.5 + u / (2 * half), 0.5 + v / (2 * high)];
-  const back = loop(half, high);
-  const face = loop(half - bevel, high - bevel);
-  const edges = back.map(([x, y], i) => {
-    const [u, v] = back[(i + 1) % back.length];
-    return unit(axes[0].map((a, d) => (v - y) * a - (u - x) * axes[1][d]));
-  });
-  const round = back.map((_, i) => unit(edges[i].map((n, d) => n + edges[(i + edges.length - 1) % edges.length][d] + axes[2][d] * 1.3)));
-  for (let i = 0; i < face.length; i += 1) {
-    const j = (i + 1) % face.length;
-    const p = back[i], q = back[j];
-    const n = unit(axes[2].map((v, d) => v * 0.65 + (q[1] - p[1]) * axes[0][d] - (q[0] - p[0]) * axes[1][d]));
-    quad(into, [at(p, 0), at(q, 0), at(face[j], depth), at(face[i], depth)], n, [uv(p), uv(q), uv(face[j]), uv(face[i])],
-      [round[i], round[j], axes[2], axes[2]]);
-  }
-  for (const patch of [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]]) {
-    const corners = patch.map((i) => face[i]);
-    quad(into, corners.map((uv) => at(uv, depth)), axes[2], corners.map(uv));
+  const steps = (size) => [-size, -(size - roll), size - roll, size];
+  const us = steps(half);
+  const vs = steps(high);
+  const point = (u, v) => at(u, v, lift(u, v));
+  const e = Math.min(0.004, roll * 0.2);
+  const normalAt = (u, v) => {
+    const [u0, u1] = [Math.max(-half, u - e), Math.min(half, u + e)];
+    const [v0, v1] = [Math.max(-high, v - e), Math.min(high, v + e)];
+    const du = point(u1, v).map((p, d) => p - point(u0, v)[d]);
+    const dv = point(u, v1).map((p, d) => p - point(u, v0)[d]);
+    const n = unit([du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]]);
+    const out = at(u, v, 1).map((p, d) => p - at(u, v, 0)[d]);
+    return n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? n.map((x) => -x) : n;
+  };
+  const grid = us.map((u) => vs.map((v) => ({ p: point(u, v), n: normalAt(u, v), uv: [0.5 + u / (2 * half), 0.5 + v / (2 * high)] })));
+  for (let i = 1; i < us.length; i += 1) {
+    for (let j = 1; j < vs.length; j += 1) {
+      const corners = [grid[i - 1][j - 1], grid[i][j - 1], grid[i][j], grid[i - 1][j]];
+      const facing = unit(corners.reduce((sum, c) => sum.map((x, d) => x + c.n[d]), [0, 0, 0]));
+      quad(into, corners.map((c) => c.p), facing, corners.map((c) => c.uv), corners.map((c) => c.n));
+    }
   }
 }
 
@@ -417,23 +425,90 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
       const scale = (s > spring && s < spring + arc) ? half / (half + r) : 1;
       liner(bins.cushion, c, [axis(y, -x), axis(x, y), out], [step / 2 - 0.008, thick / 2, deep * 0.46], {
         place: (u, v, w) => section(s + u * scale, r + v, deep * 0.27 - w),
-        corner: 0.046,
+        round: 0.85,
       });
     }
   }
 }
 
+// A pad's cover, the whole pad across the canvas: worn cream-grey vinyl, mottled and rubbed, creased
+// in from its rolled edges, grimed darker toward its foot and round its edge. relief() raises the
+// creases from it.
 function upholstery(pen, w, h) {
-  const shade = pen.createLinearGradient(0, 0, w, h);
-  shade.addColorStop(0, '#B5B3A8');
-  shade.addColorStop(0.44, '#ABA99F');
-  shade.addColorStop(1, '#85847A');
-  pen.fillStyle = shade;
+  pen.fillStyle = '#C6BEB0';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 400; i += 1) {
-    pen.fillStyle = i % 4 ? 'rgba(53,47,39,0.08)' : 'rgba(230,231,225,0.14)';
-    pen.fillRect(w * hash(i), h * hash(i + 550), 1 + 11 * hash(i + 17), 1.2);
+  for (let i = 0; i < 700; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(60,50,40,0.09)' : 'rgba(245,240,228,0.12)';
+    pen.fillRect(w * hash(i), h * hash(i + 550), 1 + 6 * hash(i + 17), 1 + 2 * hash(i + 29));
   }
+  for (let i = 0; i < 9; i += 1) {
+    const [x, y] = [w * hash(i + 71), h * hash(i + 97)];
+    const blot = pen.createRadialGradient(x, y, 0, x, y, 8 + 26 * hash(i + 13));
+    blot.addColorStop(0, i % 3 ? 'rgba(80,64,48,0.22)' : 'rgba(250,244,230,0.18)');
+    blot.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = blot;
+    pen.fillRect(0, 0, w, h);
+  }
+  // Creases running in from the edges.
+  for (let i = 0; i < 16; i += 1) {
+    const side = i % 4;
+    const t = hash(i + 201);
+    const [x, y] = side === 0 ? [t * w, 2] : side === 1 ? [t * w, h - 2] : side === 2 ? [2, t * h] : [w - 2, t * h];
+    const [dx, dy] = side === 0 ? [0, 1] : side === 1 ? [0, -1] : side === 2 ? [1, 0] : [-1, 0];
+    const long = 6 + 14 * hash(i + 233);
+    const bend = (hash(i + 251) - 0.5) * 10;
+    for (const [off, ink, lw] of [[0, 'rgba(40,30,22,0.18)', 1.3], [1.3, 'rgba(255,250,240,0.1)', 1]]) {
+      pen.strokeStyle = ink;
+      pen.lineWidth = lw;
+      pen.beginPath();
+      pen.moveTo(x + off * dy, y + off * dx);
+      pen.quadraticCurveTo(x + dx * long * 0.5 + dy * bend + off * dy, y + dy * long * 0.5 + dx * bend + off * dx, x + dx * long + off * dy, y + dy * long + off * dx);
+      pen.stroke();
+    }
+  }
+  // Grime run down it in faint streaks.
+  for (let i = 0; i < 14; i += 1) {
+    const x = w * hash(i + 401);
+    const run = pen.createLinearGradient(0, 0, 0, h);
+    run.addColorStop(0, 'rgba(50,40,30,0.12)');
+    run.addColorStop(0.4 + 0.5 * hash(i + 433), 'rgba(50,40,30,0)');
+    pen.fillStyle = run;
+    pen.fillRect(x, 0, 1 + 3 * hash(i + 457), h);
+  }
+  const foot = pen.createLinearGradient(0, 0, 0, h);
+  foot.addColorStop(0, 'rgba(40,32,24,0)');
+  foot.addColorStop(0.65, 'rgba(40,32,24,0.06)');
+  foot.addColorStop(1, 'rgba(40,32,24,0.3)');
+  pen.fillStyle = foot;
+  pen.fillRect(0, 0, w, h);
+  const rim = pen.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.62);
+  rim.addColorStop(0, 'rgba(40,32,24,0)');
+  rim.addColorStop(1, 'rgba(40,32,24,0.28)');
+  pen.fillStyle = rim;
+  pen.fillRect(0, 0, w, h);
+}
+
+// The pads' and the hoops' covers (upholstery() with its creases in relief), worn, and the dark
+// metal of the ribs and hoops; the hold's doorways use them too.
+let covers;
+export function padding() {
+  if (covers) return covers;
+  const cover = (shade) => {
+    const made = painted(upholstery, [192, 160], { rough: 0.62, metal: 0 });
+    made.color.set(shade);
+    const bumps = relief(made.map.image, { strength: 1.8 });
+    if (bumps) {
+      made.normalMap = bumps;
+      made.normalScale.set(0.55, 0.55);
+    }
+    return wear(made, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.4, grime: 0.55, chips: 0, relief: 0.15, spread: 0.2, dirt: '#4A3C2C', contrast: 1.3, fill: 1.3, low: 0.35, under: 1.3 });
+  };
+  covers = {
+    pad: cover('#FFFFFF'),
+    hoop: cover('#F2EEE6'),
+    ring: wear(std('#2E2B28', { rough: 0.5, metal: 0.55, flat: false }), { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 2.2, grime: 0.85, chips: 0.02, relief: 0.5, bare: '#8A857D', dirt: '#3A2C20', contrast: 1.4, mirror: 0.4, fill: 1 }),
+  };
+  return covers;
 }
 
 export function lensBank(bins, centre, along, up, into, lens, scale = 1) {
@@ -938,26 +1013,30 @@ function ramp(bins) {
 export function build({ zones }) {
   const zone = zones.ring;
   const shared = surfaces();
+  const covers = padding();
+  // The corridor's metal is worn as the hold's is (wear.js), and mirrors the same dim room.
+  const room = { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20' };
+  const metal = (m, o) => wear(m, { ...room, scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#9C978F', contrast: 1.4, fill: 1, ...o });
   const materials = {
     deck: ringDeckMaterial(),
-    padded: std('#454341', { rough: 0.95, flat: false, vertexColors: true }),
-    upholstery: painted(upholstery, [144, 112], { rough: 0.95 }),
-    passage: painted(lining, [192, 192], { rough: 0.83, metal: 0.23 }),
-    cushion: shared.cushion,
-    gutter: painted(gutter, [256, 48], { rough: 0.7, metal: 0.4 }),
+    padded: metal(std('#3A3631', { rough: 0.8, flat: false, vertexColors: true }), { chips: 0, low: 0.3 }),
+    upholstery: covers.pad,
+    passage: metal(painted(lining, [192, 192], { rough: 0.7, metal: 0.3 }), { scale: 1.6, chips: 0.02, grime: 0.8 }),
+    cushion: covers.hoop,
+    gutter: metal(painted(gutter, [256, 48], { rough: 0.55, metal: 0.5 }), { scale: 1.4, grime: 0.95, chips: 0.05 }),
     cables: painted(cables, [256, 256], { rough: 0.9, metal: 0.1 }),
-    reveal: std('#2C2D2F', { rough: 0.8, metal: 0.3, flat: false }),
-    rib: std('#3B3D40', { rough: 0.62, metal: 0.38, flat: false }),
-    hose: std('#686661', { rough: 0.7, metal: 0.05, flat: false }),
-    cable: std('#2A2928', { rough: 0.6, flat: false }),
+    reveal: metal(std('#24211E', { rough: 0.7, metal: 0.35, flat: false })),
+    rib: covers.ring,
+    hose: metal(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { chips: 0, relief: 0.3, mirror: 0.3 }),
+    cable: metal(std('#2A2724', { rough: 0.5, metal: 0.1, flat: false }), { chips: 0, relief: 0.2 }),
     red: std('#8E2A20', { rough: 0.6, flat: false }),
     amber: std('#C9A23A', { rough: 0.6, flat: false }),
     green: std('#3E7A46', { rough: 0.6, flat: false }),
     tread: painted(tread, [256, 256], { rough: 0.7, metal: 0.32 }),
     lining: painted(lining, [256, 256], { rough: 0.84, metal: 0.25 }),
     hazard: shared.hazard,
-    trim: shared.iron,
-    kit: shared.frame,
+    trim: metal(shared.iron.clone(), { mirror: 0.4, chips: 0.05 }),
+    kit: metal(shared.frame.clone(), { chips: 0.06, mirror: 0.4 }),
     lampPanel: shared.lampPanel,
     doorLamp: shared.doorLamp,
     whiteLamp: basic('#F1F4FF'),
@@ -1044,10 +1123,11 @@ export function build({ zones }) {
   passage.position.set(...overTread(DOOR - 0.75, 0, PASS - 0.25));
   zone.add(passage);
   own.passage = passage;
-  zone.add(new THREE.HemisphereLight('#D9E3EA', '#7E7B73', 0.70));
+  // A low fill, so what the ring's lamps do not reach is dim, not black.
+  zone.add(new THREE.HemisphereLight('#BEB6AA', '#3A342C', 0.72));
   LAMPS.forEach((b, i) => {
     const rampHead = i === 0;
-    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : '#F2EDE5', rampHead ? 2.65 : 2.28, rampHead ? 4.8 : 5.1, 1.65);
+    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : '#F2EDE5', rampHead ? 2.9 : 3.0, rampHead ? 5.2 : 6, 1.65);
     lamp.position.set(...(rampHead
       ? onWall(WALLS.outer, bearingOf(rampSpot(hAt(0, RING.r1), 0)), 0.69, PASS + 0.16)
       : onWall(WALLS.inner, b, 0.46, archY(0.23) - 0.27)));

@@ -18,7 +18,7 @@
 //   controls                        the controls in it
 //   idle(t, own, drive, all)        every frame aboard
 import { bin, block, hash, lampFlicker, quad, ribbedHose, soilAtFloor, surfaces } from './kit.js';
-import { lensBank, paddedArch } from './ramp.js';
+import { lensBank, paddedArch, padding } from './ramp.js';
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
 import { HOLD, STATION_CHAIR, COUCH_SEAT, HOLD_FOOTPRINT } from './plan.js';
 import { wear as weather, relief } from './wear.js';
@@ -1260,7 +1260,8 @@ export function build({ zones }) {
     couch: mapped(tile(256, 256, leather('#5A4F44'), 0.5), { rough: 0.6, metal: 0 }),
     upholstery: mapped(tile(256, 256, leather('#7A6754'), 0.45), { rough: 0.46, metal: 0 }),
     upholsteryWorn: mapped(tile(256, 256, leather('#8E7D6A'), 0.45), { rough: 0.55, metal: 0 }),
-    hoop: shared.cushion,
+    hoop: padding().hoop,
+    hoopRing: padding().ring,
     lampPanel: shared.lampPanel,
     doorLamp: shared.doorLamp,
     rail: shared.frame.clone(),
@@ -1501,7 +1502,7 @@ export function build({ zones }) {
     const arch = { rib: bin(), hose: bin(), cushion: bin() };
     paddedArch(arch, on(0, 0, 0.17), across, out, { half, high: tall, deep: 0.16, thick: 0.16, count: 19 });
     add(fromBin(arch.cushion), mat.hoop);
-    add(fromBin(arch.rib), mat.iron);
+    add(fromBin(arch.rib), mat.hoopRing);
     add(fromBin(arch.hose), mat.hose);
     const hose = bin();
     for (const side of [-1, 1]) {

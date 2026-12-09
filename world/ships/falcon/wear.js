@@ -84,6 +84,7 @@ uniform vec3 wearBare;
 uniform vec3 wearDirt;
 uniform float wearDirtPower;
 uniform vec4 wearFillTint;
+uniform vec2 wearLow;
 uniform vec3 fillSky;
 uniform vec3 fillGround;
 uniform vec3 fillAhead;
@@ -115,7 +116,8 @@ float wearClean = pow( wearT.r * mix( 1.0, wearWide, 0.5 ), wearDirtPower );
 float wearGrime = mix( 1.0, wearClean, wearTune.y * wearOn );
 float wearBareK = 0.0;
 if ( wearTune.z > 0.0 ) wearBareK = wearOn * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * texture2D( wornMap, wearUv ).r );
-diffuseColor.rgb = mix( diffuseColor.rgb * mix( vec3( 1.0 ), mix( wearDirt, vec3( 1.0 ), wearClean ), wearTune.y * wearOn ), wearBare, wearBareK );`;
+diffuseColor.rgb = mix( diffuseColor.rgb * mix( vec3( 1.0 ), mix( wearDirt, vec3( 1.0 ), wearClean ), wearTune.y * wearOn ), wearBare, wearBareK );
+diffuseColor.rgb *= 1.0 - wearLow.x * wearOn * ( 1.0 - smoothstep( 0.0, wearLow.y, vWearAt.y ) ) * mix( 0.6, 1.0, 1.0 - wearClean );`;
 
 const ROUGH = `
 roughnessFactor = mix( clamp( roughnessFactor + ( wearT.g - 0.5 ) * wearFinish.x * wearOn, 0.08, 1.0 ), wearFinish.y, wearBareK );`;
@@ -202,7 +204,9 @@ function roomLight() {
       const lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI;
       const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
       const up = Math.max(0, d[1]);
-      const rgb = [0.03 + 0.05 * up, 0.026 + 0.042 * up, 0.022 + 0.034 * up];
+      // The lit walls round the horizon, which a polished deck mirrors at a low angle.
+      const walls = Math.exp(-(((d[1] - 0.18) / 0.22) ** 2)) * (0.75 + 0.25 * Math.sin(lon * 5));
+      const rgb = [0.03 + 0.05 * up + 0.3 * walls, 0.026 + 0.042 * up + 0.27 * walls, 0.022 + 0.034 * up + 0.23 * walls];
       for (const { d: l, cool } of lamps) {
         const k = Math.exp(-((d[0] - l[0]) ** 2 + (d[1] - l[1]) ** 2 + (d[2] - l[2]) ** 2) / (cool ? 0.02 : 0.008));
         const ink = cool ? [2.2, 2.4, 2.6] : [2.6, 1.8, 1.0];
@@ -257,11 +261,12 @@ export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
 // the colour grime takes it toward, `contrast` how hard the grime's edges are (a power on the map),
 // `mirror` how strongly it reflects its surroundings, `room` which surroundings ('cockpit', or
 // 'room' for the rooms behind it), `tint` the fill's colour on it and `ahead` how much of the
-// canopy's glow it takes (none away from the cockpit). Grime and chips are laid over the colour
+// canopy's glow it takes (none away from the cockpit); `low` how much darker it grimes toward the
+// floor, up to `under` metres over it (in the part's own metres). Grime and chips are laid over the colour
 // the vertices carry too, so parts merged into one mesh wear alike. Returns the material; a copy
 // of it is worn the same way with wear(copy, material.userData.wearWith).
 export function wear(material, how = {}) {
-  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1 } = how;
+  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2 } = how;
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
   const own = {
     wearTune: { value: new THREE.Vector4(scale, grime, chips, bumps) },
@@ -270,6 +275,7 @@ export function wear(material, how = {}) {
     wearDirt: { value: new THREE.Color(dirt) },
     wearDirtPower: { value: contrast },
     wearFillTint: { value: new THREE.Vector4(...new THREE.Color(tint).toArray(), ahead) },
+    wearLow: { value: new THREE.Vector2(low, under) },
   };
   if (mirror > 0) {
     material.envMap = surround(room);
