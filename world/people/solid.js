@@ -10,9 +10,11 @@
 //
 // The floor round the hull is cut into CELL-metre squares, and each square holds a 16-bit mask
 // of the SLAB-metre slabs over it that some part of the hull reaches into, from the floor up; the
-// last bit is anything over 3.75 m. Every triangle is sampled no coarser than STEP (under half a
-// cell), corners and edges included, and each sample marks every cell and slab within SPREAD of it,
-// so a cell the hull touches anywhere is marked: the map can only say too much, never too little.
+// last bit is anything over 3.75 m. Every triangle is cut exactly into the strips of squares it
+// crosses and each strip into its squares (draw), and each square it touches is marked with every
+// slab from the lowest to the highest of the triangle over that square; a square it only meets
+// at its edge is left to the square beside it, which holds that edge too. So a square the hull
+// touches anywhere is marked: the map can only say too much, never too little.
 // Hull within GROUND of the floor (a plate it stands on) is no obstacle.
 //
 // A part that moves, appears or is shown after the map was made (a ramp let down, a door) is

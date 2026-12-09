@@ -166,8 +166,9 @@ at once holds up no frame (Cost, below).
 posed skin: up to 800 of its vertices, posed every twentieth of a second through each clip, each
 read as the level line from the figure's upright axis out to it. Per slab, and per bearing round
 the axis in 3-degree steps, it keeps how far any such line reaches: so how far a clip reaches by
-height at any heading, and where it reaches at one. It is worked out a few poses a frame, standing
-easy and walking first, and kept on the figure for every copy of it.
+height at any heading, and where it reaches at one. It is worked out a few poses a frame: standing
+easy, walking and idling for every figure out before any figure's other clips, so the last pilot
+to come out waits behind nobody's habits; and kept on the figure for every copy of it.
 
 **Its places** (`spotsOf`) are inside its ship's painted box (bowl.js `paintedOf`, the box
 deck.js draws: the hull's footprint and 1.2 m more), `LINE` (0.65 m) in from the line: a ring round

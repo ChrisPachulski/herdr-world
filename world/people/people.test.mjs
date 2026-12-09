@@ -1195,3 +1195,12 @@ test("a part of the ship moved onto a spot after its solid is made blocks it", (
   for (let i = 30; i < 90; i += 1) pilots.tick(1 / 60, i / 60);
   assert.ok(!near(pilots.where()[0].spots, spot), 'the part moved onto the spot blocks it');
 });
+
+test("a figure's room is worked out for standing easy, walking and idling alone when asked for only those, and its other clips after", () => {
+  const f = { ...figure, clips: new Map([...figure.clips].map(([name, clip]) => { const again = clip.clone(); again.name = name; return [name, again]; })) };
+  while (workOnFigure(f, SCALE, 50, ['ease', 'walk', 'idle'], { only: true }));
+  for (const name of ['ease', 'walk', 'idle']) assert.ok(envelopeOf(f, name, SCALE), name);
+  for (const name of f.clips.keys()) if (!['ease', 'walk', 'idle'].includes(name)) assert.equal(envelopeOf(f, name, SCALE), null, name);
+  while (workOnFigure(f, SCALE, 50, ['ease', 'walk', 'idle']));
+  for (const name of f.clips.keys()) assert.ok(envelopeOf(f, name, SCALE), name);
+});

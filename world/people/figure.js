@@ -225,10 +225,10 @@ function poseInto(state, clip, time, room, scale) {
 }
 
 // Works out up to budget poses of the figure's clips at a scale, the clips named in first before
-// the rest; gives how many it worked out (0 when every clip is done).
-export function workOnFigure(figure, scale, budget, first = []) {
+// the rest (only those, given only); gives how many it worked out (0 when every clip is done).
+export function workOnFigure(figure, scale, budget, first = [], { only = false } = {}) {
   const state = stateOf(figure);
-  const names = [...first.filter((name) => figure.clips.has(name)), ...[...figure.clips.keys()].filter((name) => !first.includes(name))];
+  const names = [...first.filter((name) => figure.clips.has(name)), ...(only ? [] : [...figure.clips.keys()].filter((name) => !first.includes(name)))];
   let done = 0;
   const started = clock();
   for (const name of names) {

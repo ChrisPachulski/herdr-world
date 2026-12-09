@@ -485,8 +485,14 @@ export function createPilots(scene, figure, sources, camera) {
   function rooms(want) {
     let left = POSES;
     const started = clock();
-    for (const figure of new Set(want.map((item) => item.own))) {
-      left -= workOnFigure(figure, SCALE, Math.min(left, 2), FIRST);
+    const figures = [...new Set(want.map((item) => item.own))];
+    // Every figure out has its standing easy, its walk and its idle before any has its other clips,
+    // so the last of thirty pilots to come out is not kept from its places behind the others' habits.
+    for (const only of [true, false]) {
+      for (const figure of figures) {
+        left -= workOnFigure(figure, SCALE, Math.min(left, 2), FIRST, { only });
+        if (left <= 0 || clock() - started > ROOM_MS) break;
+      }
       if (left <= 0 || clock() - started > ROOM_MS) break;
     }
     if (left < POSES) {
