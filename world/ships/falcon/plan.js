@@ -755,7 +755,7 @@ const TURRET_AREAS = [
       name: which === 'top' ? 'Upper gun turret' : 'Lower gun turret',
       zone: which === 'top' ? 'turretTop' : 'turretBottom',
       origin: [OX, deck, OZ],
-      budget: 8000,
+      budget: 9500,
       lights: 1,
       spawn: { at: STEP_OFF(deck), facing: lookOut },
       shapes: [{ kind: 'circle', at: wellAt(TURRETS.pod.at), r: TURRETS.pod.r - TURRETS.gap, y: deck, holes: which === 'top' ? [{ kind: 'circle', at: [OX, OZ], r: TURRETS.hatch }] : [] }],

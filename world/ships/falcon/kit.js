@@ -468,7 +468,7 @@ export function padHoop(into, centre, along, out, { half, high, deep = 0.3, coun
 
 // A ribbed hose along the points given (each [x, y, z]): a plain run with a raised rib every
 // `pitch` metres, as the corridors' hoses are (18, 20).
-export function ribbedHose(into, points, radius, pitch = 0.12, sides = 6) {
+export function ribbedHose(into, points, radius, pitch = 0.12, sides = 6, { rolled = false } = {}) {
   for (let i = 1; i < points.length; i += 1) {
     const [a, b] = [points[i - 1], points[i]];
     rod(into, a, b, radius, sides);
@@ -476,7 +476,28 @@ export function ribbedHose(into, points, radius, pitch = 0.12, sides = 6) {
     const way = unit(sub(b, a));
     for (let s = pitch / 2; s < length; s += pitch) {
       const c = a.map((p, d) => p + s * way[d]);
-      rod(into, c.map((p, d) => p - 0.015 * way[d]), c.map((p, d) => p + 0.015 * way[d]), radius * 1.22, sides);
+      if (rolled) bead(into, c, way, radius, radius * 0.24, sides, 5);
+      else rod(into, c.map((p, d) => p - 0.015 * way[d]), c.map((p, d) => p + 0.015 * way[d]), radius * 1.22, sides);
+    }
+  }
+}
+
+// A rolled bead round a hose: a ring of `tube` thick about the hose's own surface (`ring` from
+// its axis) at `c`, the hose running along `way`, smooth all round.
+function bead(into, c, way, ring, tube, around = 18, across = 8) {
+  const side = unit(Math.abs(way[1]) > 0.9 ? cross(way, [1, 0, 0]) : cross(way, [0, 1, 0]));
+  const up = cross(side, way);
+  const at = (i, j) => {
+    const t = (i / around) * TAU;
+    const s = (j / across) * TAU;
+    const out = [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+    const n = [0, 1, 2].map((d) => Math.cos(s) * out[d] + Math.sin(s) * way[d]);
+    return { p: [0, 1, 2].map((d) => c[d] + out[d] * ring + n[d] * tube), n };
+  };
+  for (let i = 0; i < around; i += 1) {
+    for (let j = 0; j < across; j += 1) {
+      const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+      quad(into, q.map((v) => v.p), unit([0, 1, 2].map((d) => q.reduce((s, v) => s + v.n[d], 0))), undefined, q.map((v) => v.n));
     }
   }
 }

@@ -18,7 +18,7 @@
 import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
-import { wear } from './wear.js';
+import { wear, cheaperLamps, relief } from './wear.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -152,6 +152,80 @@ function drumSkin() {
     for (let i = 0; i < 40; i += 1) {
       pen.fillStyle = `rgba(122,74,48,${0.15 + 0.3 * hash(i + 20)})`;
       pen.fillRect(hash(i + 30) * w, hash(i + 40) * h, 2 + 4 * hash(i + 50), 10 + 50 * hash(i + 60));
+    }
+  });
+}
+
+// A plated shell round a tank or the engine's drum, drawn light to be tinted by the material's
+// colour: `cols` plates round it and `rows` along it, each a shade off the next, dark seams
+// between them with a row of rivets either side of each, and rust run down from the seams. Its
+// relief (wear.js) cuts the seams in and stands the rivets out. `squeeze` narrows the rivets
+// and their spacing across the picture where it is stretched more round the shell than along it.
+function platedSkin(cols, rows, seed = 0, ground = '#E2E0DC', squeeze = 1) {
+  return canvasTex(512, 512, (pen, w, h) => {
+    pen.fillStyle = ground;
+    pen.fillRect(0, 0, w, h);
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const tone = hash(seed * 97 + r * cols + c) - 0.5;
+        pen.fillStyle = tone > 0 ? `rgba(255,252,244,${0.16 * tone})` : `rgba(40,34,28,${-0.3 * tone})`;
+        pen.fillRect((c * w) / cols, (r * h) / rows, w / cols, h / rows);
+      }
+    }
+    for (let i = 0; i < 70; i += 1) {
+      const x = hash(seed * 13 + i + 400) * w;
+      const y = Math.floor(hash(seed * 17 + i + 500) * rows) * (h / rows);
+      const long = (h / rows) * (0.2 + 0.6 * hash(i + 600));
+      const run = pen.createLinearGradient(x, y, x, y + long);
+      run.addColorStop(0, 'rgba(110,62,34,0.45)');
+      run.addColorStop(1, 'rgba(110,62,34,0)');
+      pen.fillStyle = run;
+      pen.fillRect(x, y, 2 + 5 * hash(i + 700), long);
+    }
+    const seam = (x0, y0, x1, y1) => {
+      pen.fillStyle = '#3A342E';
+      pen.fillRect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
+    };
+    const rivet = (x, y) => {
+      pen.fillStyle = '#2E2A26';
+      pen.beginPath();
+      pen.ellipse(x, y + 0.8, 3 * squeeze, 3, 0, 0, TAU);
+      pen.fill();
+      pen.fillStyle = '#F4F2EE';
+      pen.beginPath();
+      pen.ellipse(x, y, 2.2 * squeeze, 2.2, 0, 0, TAU);
+      pen.fill();
+    };
+    for (let c = 0; c <= cols; c += 1) {
+      const x = Math.round((c * w) / cols);
+      seam(x, 0, x, h);
+      for (let y = 14; y < h; y += 30) for (const dx of [-8, 8]) rivet(x + dx * squeeze, y);
+    }
+    for (let r = 0; r <= rows; r += 1) {
+      const y = Math.round((r * h) / rows);
+      seam(0, y, w, y);
+      for (let x = 14 * squeeze; x < w; x += 30 * squeeze) for (const dy of [-8, 8]) rivet(x, y + dy);
+    }
+  });
+}
+
+// A strap round a tank or the drum: rust-red steel, a rivet every hand's breadth along its middle.
+function strapSkin() {
+  return canvasTex(512, 32, (pen, w, h) => {
+    pen.fillStyle = '#E8E4DE';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = 'rgba(40,30,24,0.5)';
+    pen.fillRect(0, 0, w, 3);
+    pen.fillRect(0, h - 3, w, 3);
+    for (let x = 16; x < w; x += 32) {
+      pen.fillStyle = '#2A2420';
+      pen.beginPath();
+      pen.arc(x, h / 2 + 1, 6, 0, TAU);
+      pen.fill();
+      pen.fillStyle = '#FFFFFF';
+      pen.beginPath();
+      pen.arc(x, h / 2, 4.6, 0, TAU);
+      pen.fill();
     }
   });
 }
@@ -392,6 +466,9 @@ const ROUND = new THREE.CylinderGeometry(1, 1, 1, 12);
 const FINE = new THREE.CylinderGeometry(1, 1, 1, 6);
 const PIPE = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
 const DOME = new THREE.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2);
+const TANK = new THREE.CylinderGeometry(1, 1, 1, 28);   // the engine room's tanks, round to the eye
+const TANK_DOME = new THREE.SphereGeometry(1, 28, 6, 0, TAU, 0, Math.PI / 2);
+const STRAP = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);
 const along = (axis) => (axis === 'x' ? [0, 0, Math.PI / 2] : axis === 'z' ? [Math.PI / 2, 0, 0] : [0, 0, 0]);
 
 // A quilt's edge thrown over a bunk's front: a sheet `wide` across that runs off the mattress, over
@@ -1022,7 +1099,7 @@ function buildEngine(zone, m) {
   for (const s of [-1, 1]) {
     pile.put(m.flange, ROUND, [cx + s * (DRUM.long / 2 + 0.03), DRUM.y, cz], along('x'), [DRUM.r + 0.03, 0.06, DRUM.r + 0.03]);
     pile.put(m.steel, ROUND, [cx + s * (DRUM.long / 2 + 0.08), DRUM.y, cz], along('x'), [0.2, 0.06, 0.2]);
-    for (const k of [0.36, 0.62]) pile.put(m.band, new THREE.CylinderGeometry(1, 1, 1, 24, 1, true), [cx + s * DRUM.long * (k - 0.5) * -1, DRUM.y, cz], along('x'), [DRUM.r + 0.012, 0.07, DRUM.r + 0.012]);
+    for (const k of [0.36, 0.62]) pile.put(m.strap ?? m.band, STRAP, [cx + s * DRUM.long * (k - 0.5) * -1, DRUM.y, cz], along('x'), [DRUM.r + 0.012, 0.07, DRUM.r + 0.012]);
     for (let n = 0; n < 8; n += 1) {
       const a = n * TAU / 8;
       pile.put(m.duct, FINE, [cx + s * 0.79, DRUM.y + 0.455 * Math.cos(a), cz + 0.455 * Math.sin(a)], along('x'), [0.029, 0.035, 0.029]);
@@ -1059,9 +1136,9 @@ function buildEngine(zone, m) {
 
   // The tanks either side, banded, domed, and piped into the core.
   for (const [tx, tz] of TANKS) {
-    pile.put(m.tank, ROUND, [tx, 0.9, tz], [0, 0, 0], [0.42, 1.7, 0.42]);
-    pile.put(m.tank, DOME, [tx, 1.75, tz], [0, 0, 0], [0.42, 0.3, 0.42]);
-    for (const y of [0.45, 1.3]) pile.put(m.band, ROUND, [tx, y, tz], [0, 0, 0], [0.435, 0.08, 0.435]);
+    pile.put(m.tankShell ?? m.tank, TANK, [tx, 0.9, tz], [0, 0, 0], [0.42, 1.7, 0.42]);
+    pile.put(m.tank, TANK_DOME, [tx, 1.75, tz], [0, 0, 0], [0.42, 0.3, 0.42]);
+    for (const y of [0.45, 1.3]) pile.put(m.strap ?? m.band, STRAP, [tx, y, tz], [0, 0, 0], [0.435, 0.08, 0.435]);
     pile.put(m.dark, ROUND, [tx, 0.04, tz], [0, 0, 0], [0.5, 0.08, 0.5]);
     const s = Math.sign(tx);
     for (const y of [0.62, 1.22]) pipe(pile, m.pipe, m.flange, [tx - s * 0.38, y, tz - 0.05], [cx + s * 0.8, y, cz + 0.05], 0.065);
@@ -1575,8 +1652,19 @@ export function build({ zones }) {
   // their own copies of what they share with the bunks. The drive's light stays the brightest thing.
   const worn = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.02, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0.35, fill: 1, ...o });
   const e = { ...m };
-  for (const name of ['dark', 'steel', 'frame', 'hose', 'lockerVent', 'bunkSteel', 'pipe', 'enginePads']) e[name] = m[name].clone();
+  for (const name of ['dark', 'steel', 'frame', 'hose', 'lockerVent', 'bunkSteel', 'pipe', 'enginePads', 'drum']) e[name] = m[name].clone();
+  // The tanks' and the drum's plated shells and their riveted straps, drawn and given relief.
+  e.tankShell = m.tank.clone();
+  e.tankShell.map = platedSkin(8, 3, 1, '#E2E0DC', 0.64);   // round it 2.6 m, up it 1.7 m
+  e.tankShell.normalMap = relief(e.tankShell.map.image, { strength: 3, wrap: true });
+  e.drum.map = platedSkin(10, 3, 2, '#C4C2BE', 0.44);       // round it 3.3 m, along it 1.4 m
+  e.drum.normalMap = relief(e.drum.map.image, { strength: 3, wrap: true });
+  e.strap = m.band.clone();
+  e.strap.map = strapSkin();
+  e.strap.normalMap = relief(e.strap.map.image, { strength: 3, wrap: true });
   e.tank.color.set('#6E6A64');
+  e.tankShell.color.set('#76726C');
+  e.strap.color.set('#8A4A2E');
   e.duct.color.set('#4C4844');
   e.hose.color.set('#2E2C2A');
   e.bayHose.color.set('#262422');
@@ -1588,7 +1676,8 @@ export function build({ zones }) {
   e.drum.color.set('#9C958B');
   for (const name of ['deckDark', 'ceilingDark', 'machine', 'dark', 'desk', 'duct', 'bayWall', 'bayIron', 'bayRed', 'toolbox', 'lockerVent', 'frame', 'key']) worn(e[name]);
   for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A' });
-  for (const name of ['pipeRed', 'band', 'wheel', 'filmGrip']) worn(e[name], { chips: 0.05, grime: 0.9, bare: '#9A8E80' });
+  for (const name of ['pipeRed', 'band', 'strap', 'wheel', 'filmGrip']) worn(e[name], { chips: 0.05, grime: 0.9, bare: '#9A8E80' });
+  worn(e.tankShell, { chips: 0.012, mirror: 0.7, bare: '#A8A39A', relief: 0.3 });
   for (const name of ['hose', 'bayHose', 'cable']) worn(e[name], { chips: 0, relief: 0.3, mirror: 0.4 });
   worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C8C2B8' });
   worn(e.enginePads, { scale: 1.6, grime: 0.7, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
@@ -1596,6 +1685,7 @@ export function build({ zones }) {
   const engine = buildEngine(zones.engine, e);
   const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
+  cheaperLamps(...Object.values(zones));
   return own;
 }
 

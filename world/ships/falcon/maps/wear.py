@@ -1,8 +1,9 @@
 """The cockpit's wear maps: one metre of worn paint on metal, tiling, 1024 pixels a side.
 
-wear.webp: red the grime (multiplies the paint, 1 clean), green the roughness about 0.5.
-worn.webp: grey, how worn each point is, its top 15 percent only (0.85 to 1 drawn as 0 to 1): a
-material shows as bare the share of its area above 1 less that share (scratches near the top).
+wear.webp: red the grime (multiplies the paint, 1 clean), green the roughness about 0.5, and in
+its alpha how worn each point is, its top 15 percent only (0.85 to 1 drawn as 0 to 1): a material
+shows as bare the share of its area above 1 less that share (scratches near the top). The alpha
+is kept losslessly, so the scratches stay sharp, and one read of the map gives all three.
 wear-normal.webp: the same metre's relief as a tangent-space normal map.
 """
 
@@ -20,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FX = np.fft.fftfreq(N)[None, :] * N                  # cycles across the tile
 FY = np.fft.fftfreq(N)[:, None] * N
 MM = 1000 / N                                        # millimetres a pixel
-WORN_FROM = 0.85                                     # worn.webp keeps only the wear above this
+WORN_FROM = 0.85                                     # the alpha keeps only the wear above this
 
 
 ###############
@@ -76,9 +77,10 @@ def normals(height: np.ndarray) -> np.ndarray:
 
 
 def save(field: np.ndarray, name: str, quality: int) -> int:
-    """Writes a field, 0 to 1, grey or RGB, as WebP beside this file; returns its bytes."""
+    """Writes a field, 0 to 1, grey, RGB or RGBA, as WebP beside this file (an alpha losslessly); returns its bytes."""
     path = os.path.join(HERE, name)
-    Image.fromarray(np.clip(field * 255 + 0.5, 0, 255).astype(np.uint8), "RGB" if field.ndim == 3 else "L").save(path, "WEBP", quality=quality, method=6)
+    mode = "L" if field.ndim == 2 else {3: "RGB", 4: "RGBA"}[field.shape[-1]]
+    Image.fromarray(np.clip(field * 255 + 0.5, 0, 255).astype(np.uint8), mode).save(path, "WEBP", quality=quality, method=6, alpha_quality=100, exact=True)
     return os.path.getsize(path)
 
 
@@ -101,6 +103,5 @@ rough = np.clip(0.5 + 0.22 * (blot - 0.5) + 0.12 * (fine - 0.5) - 0.16 * smooth(
 worn = np.maximum(patches, np.where(strokes > 0.2, 0.93 + 0.05 * strokes, 0.0))
 height = 0.04 * fine + 2.0 * spectral(2.4, 10, lo=1, hi=14) - 0.05 * (speck > 0.993) - 0.2 * smooth(0.955, 0.962, patches) - 0.12 * strokes
 
-print("wear.webp", save(np.stack([grime, rough, np.zeros_like(grime)], -1), "wear.webp", 85))
-print("worn.webp", save(np.clip((worn - WORN_FROM) / (1 - WORN_FROM), 0, 1), "worn.webp", 80))
+print("wear.webp", save(np.stack([grime, rough, np.zeros_like(grime), np.clip((worn - WORN_FROM) / (1 - WORN_FROM), 0, 1)], -1), "wear.webp", 85))
 print("wear-normal.webp", save(normals(height), "wear-normal.webp", 90))
