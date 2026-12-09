@@ -328,8 +328,7 @@ export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
 // `mirror` how strongly it reflects its surroundings, `room` which surroundings ('cockpit', or
 // 'room' for the rooms behind it), `tint` the fill's colour on it and `ahead` how much of the
 // canopy's glow it takes (none away from the cockpit); `low` how much darker it grimes toward the
-// floor, up to `under` metres over it (in the part's own metres); `keepMirror` keeps a cockpit
-// part's reflection at the default level, where the cockpit's other metal is drawn without it. Grime and chips are laid over the colour
+// floor, up to `under` metres over it (in the part's own metres). Grime and chips are laid over the colour
 // the vertices carry too, so parts merged into one mesh wear alike. Returns the material; a copy
 // of it is worn the same way with wear(copy, material.userData.wearWith).
 export function wear(material, how = {}) {
@@ -347,9 +346,7 @@ export function wear(material, how = {}) {
     wearFillTint: { value: new THREE.Vector4(...new THREE.Color(tint).toArray(), ahead) },
     wearLow: { value: new THREE.Vector2(low, under) },
   };
-  // At the default level the cockpit's metal mirrors nothing but where a part keeps it (keepMirror,
-  // the canopy's frames): the reflection cost the cockpit a tenth of its draw.
-  if (mirror > 0 && !(LEVEL === 'medium' && room === 'cockpit' && !how.keepMirror)) {
+  if (mirror > 0) {
     material.envMap = surround(room);
     material.envMapIntensity = mirror;
   }
