@@ -205,8 +205,8 @@ function roomLight() {
       const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
       const up = Math.max(0, d[1]);
       // The lit walls round the horizon, which a polished deck mirrors at a low angle.
-      const walls = Math.exp(-(((d[1] - 0.18) / 0.22) ** 2)) * (0.75 + 0.25 * Math.sin(lon * 5));
-      const rgb = [0.03 + 0.05 * up + 0.3 * walls, 0.026 + 0.042 * up + 0.27 * walls, 0.022 + 0.034 * up + 0.23 * walls];
+      const walls = Math.exp(-(((d[1] - 0.16) / 0.2) ** 2)) * (0.04 + 2.4 * Math.max(0, Math.sin(lon * 7)) ** 10);
+      const rgb = [0.03 + 0.05 * up + 0.3 * walls, 0.026 + 0.042 * up + 0.29 * walls, 0.022 + 0.034 * up + 0.27 * walls];
       for (const { d: l, cool } of lamps) {
         const k = Math.exp(-((d[0] - l[0]) ** 2 + (d[1] - l[1]) ** 2 + (d[2] - l[2]) ** 2) / (cool ? 0.02 : 0.008));
         const ink = cool ? [2.2, 2.4, 2.6] : [2.6, 1.8, 1.0];

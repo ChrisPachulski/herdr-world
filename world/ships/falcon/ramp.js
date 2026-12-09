@@ -236,10 +236,10 @@ export function ringDeckMaterial() {
       pen.fillStyle = i % 3 ? 'rgba(29,28,26,0.17)' : 'rgba(204,202,193,0.16)';
       pen.fillRect(w * hash(i + 85), h * hash(i + 903), 1 + 11 * hash(i + 31), 1);
     }
-  }, [384, 256], { metal: 0.45, rough: 0.3 });
+  }, [384, 256], { metal: 0.5, rough: 0.16 });
   // Dark, worn, with a soft sheen of the lamps in it.
-  ringSteel.color.set('#8C8984');
-  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.95, chips: 0.04, relief: 0.5, bare: '#8A8580', dirt: '#3A2C20', contrast: 1.5, mirror: 1.1, spread: 0.4, fill: 0.8 });
+  ringSteel.color.set('#5E5E5C');
+  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.7, chips: 0.04, relief: 0.35, bare: '#8A8580', dirt: '#2C2824', contrast: 1.5, mirror: 2.2, spread: 0.2, fill: 0.8 });
   return ringSteel;
 }
 
@@ -1127,7 +1127,7 @@ export function build({ zones }) {
   zone.add(new THREE.HemisphereLight('#BEB6AA', '#3A342C', 0.72));
   LAMPS.forEach((b, i) => {
     const rampHead = i === 0;
-    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : '#F2EDE5', rampHead ? 2.9 : 3.0, rampHead ? 5.2 : 6, 1.65);
+    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : '#F2EDE5', rampHead ? 3.3 : 3.8, rampHead ? 5.6 : 6.6, 1.55);
     lamp.position.set(...(rampHead
       ? onWall(WALLS.outer, bearingOf(rampSpot(hAt(0, RING.r1), 0)), 0.69, PASS + 0.16)
       : onWall(WALLS.inner, b, 0.46, archY(0.23) - 0.27)));
