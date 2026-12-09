@@ -236,10 +236,10 @@ export function ringDeckMaterial() {
       pen.fillStyle = i % 3 ? 'rgba(29,28,26,0.17)' : 'rgba(204,202,193,0.16)';
       pen.fillRect(w * hash(i + 85), h * hash(i + 903), 1 + 11 * hash(i + 31), 1);
     }
-  }, [384, 256], { metal: 0.5, rough: 0.16 });
+  }, [384, 256], { metal: 0.5, rough: 0.12 });
   // Dark, worn, with a soft sheen of the lamps in it.
   ringSteel.color.set('#5E5E5C');
-  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.7, chips: 0.01, relief: 0.35, bare: '#6E6A64', dirt: '#2C2824', contrast: 1.5, mirror: 2.2, spread: 0.2, fill: 0.8 });
+  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.6, chips: 0.01, relief: 0.35, bare: '#6E6A64', dirt: '#2C2824', contrast: 1.5, mirror: 2.6, spread: 0.14, fill: 0.8 });
   return ringSteel;
 }
 
@@ -391,7 +391,7 @@ export function liner(into, centre, axes, [half, high, depth], { place, corner =
   }
 }
 
-export function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, rows = 1, thick }) {
+export function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, rows = 1, thick, curveUp = 2 }) {
   const spring = high - half;
   const arc = Math.PI * half;
   const long = 2 * spring + arc;
@@ -436,7 +436,7 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
       liner(bins.cushion, c, [axis(y, -x), axis(x, y), out], [step / 2 - 0.008, thick / 2, deep * 0.46], {
         place: (u, v, w) => section(s + u * scale, r + v, deep * 0.27 - w),
         round: 0.85,
-        curveUp: 2,
+        curveUp,
       });
     }
   }
@@ -578,7 +578,7 @@ function opening(bins, o) {
     const a = -Math.PI / 2 + Math.PI * i / 12;
     return [edge * Math.sin(a), Math.min(ROOF - 0.04, spring + edge * Math.cos(a))];
   }), [edge, 0.18]];
-  ribbedHose(bins.cable, path.map(([x, y]) => on(x, y)), 0.035, 0.19, 5);
+  ribbedHose(bins.cable, path.map(([x, y]) => on(x, y)), 0.035, 0.3, 5);
   fillArch(bins.padded, onWall(wall, o.b, 0, 0), along, into, half, ARCH.high - half, WALL, (x) => (o.b - B0) * wall.r + x);
   doorLamps(bins, wall, o.b, ARCH.high);
   // The door pad, a box with a lit pad, beside it at the height of a hand.
@@ -632,7 +632,7 @@ function niche(bins, wall, a, b) {
   const half = ((b1 - a1) * wall.r) / 2;
   const along = onward(mid);
   const into = inward(wall, mid);
-  paddedArch(bins, onWall(wall, mid, -0.008, 0), along, into, { half, high: NICHE.high, deep: 0.2, count: 11, thick: 0.15 });
+  paddedArch(bins, onWall(wall, mid, -0.008, 0), along, into, { half, high: NICHE.high, deep: 0.2, count: 11, thick: 0.15, curveUp: 1 });
   doorLamps(bins, wall, mid, NICHE.high + 0.15);
 }
 
@@ -787,6 +787,13 @@ function corridor(bins) {
       for (let i = 0; i < STEPS; i += 1) strip(bins.padded, wall, a, b, CURVE[i], CURVE[i + 1], metres(wall));
       const path = bearings(a, b, BAY).map((b) => onWall(wall, b, HOSE.d, HOSE.y));
       ribbedHose(bins.hose, path, HOSE.r, 1.24, 4);
+      // Over the outer wall, two bare pipes run beside the hose where the ceiling meets the wall.
+      if (wall.k === -1) {
+        for (const [d, dy, r] of [[HOSE.d - 0.14, -0.02, 0.024], [HOSE.d - 0.21, -0.05, 0.017]]) {
+          const run = bearings(a, b, BAY).map((b) => onWall(wall, b, d, HOSE.y + dy));
+          for (let i = 1; i < run.length; i += 1) rod(bins.trim, run[i - 1], run[i], r, 5);
+        }
+      }
     }
     for (let k = 0; k < BAYS; k += 1) {
       const mid = B0 + (k + 0.5) * BAY;
@@ -1034,7 +1041,7 @@ export function build({ zones }) {
     upholstery: covers.pad,
     passage: metal(painted(lining, [192, 192], { rough: 0.7, metal: 0.3 }), { scale: 1.6, chips: 0.02, grime: 0.6, dirt: '#6A5848' }),
     cushion: covers.hoop,
-    gutter: metal(painted(gutter, [256, 48], { rough: 0.55, metal: 0.5 }), { scale: 1.4, grime: 0.95, chips: 0.05 }),
+    gutter: metal(painted(gutter, [256, 48], { rough: 0.45, metal: 0.6 }), { scale: 1.4, grime: 0.7, chips: 0.05, mirror: 0.6 }),
     cables: painted(cables, [256, 256], { rough: 0.9, metal: 0.1 }),
     reveal: metal(std('#24211E', { rough: 0.7, metal: 0.35, flat: false })),
     rib: covers.ring,
