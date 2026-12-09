@@ -188,12 +188,28 @@ function batch() {
   return { add, done, frame };
 }
 
+// Two indexed geometries with position, normal and uv, as one.
+function joined(a, b) {
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const [x, y] = [a.attributes[name], b.attributes[name]];
+    const array = new Float32Array(x.array.length + y.array.length);
+    array.set(x.array);
+    array.set(y.array, x.array.length);
+    g.setAttribute(name, new THREE.BufferAttribute(array, x.itemSize));
+  }
+  const offset = a.attributes.position.count;
+  g.setIndex([...a.index.array, ...Array.from(b.index.array, (i) => i + offset)]);
+  return g;
+}
+
 // A tufted cushion: a rounded block `w` by `h` across and up its face and `d` deep (half sizes), its
 // face domed and drawn in to a button in the middle, creased from it; its back flat. `axes` are
 // its across, up and out; `seed` turns its creases. u and v run across and up its face a metre to
 // one, so a leather tile lies on every cushion at one size.
 function puff(centre, [across, , out], [w, h, d], seed) {
-  const g = new THREE.SphereGeometry(1, 14, 10);
+  // The domed face in five rows; the back, pressed flat against what it stands on, in two.
+  const g = joined(new THREE.SphereGeometry(1, 14, 5, 0, TAU, 0, Math.PI / 2), new THREE.SphereGeometry(1, 14, 2, 0, TAU, Math.PI / 2, Math.PI / 2));
   const p = g.attributes.position;
   const uv = g.attributes.uv;
   const sharp = (v, e) => Math.sign(v) * Math.abs(v) ** e;
@@ -2090,7 +2106,7 @@ export function build({ zones }) {
   };
   const shade = new THREE.MeshBasicMaterial({ color: '#060607', side: THREE.BackSide, transparent: true, opacity: 0.97, depthTest: false, depthWrite: false, fog: false });
   for (const [from, to] of [[0, Math.PI / 2 - SHIELD.slit], [Math.PI / 2 + SHIELD.slit, Math.PI]]) {
-    atEye(new THREE.Mesh(new THREE.SphereGeometry(SHIELD.r, 64, 8, 0, TAU, from, to - from), shade)).renderOrder = 20;
+    atEye(new THREE.Mesh(new THREE.SphereGeometry(SHIELD.r, 48, 3, 0, TAU, from, to - from), shade)).renderOrder = 20;
   }
   const sting = new THREE.MeshBasicMaterial({
     map: canvasTex(128, 128, (pen, w, h) => {

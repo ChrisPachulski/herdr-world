@@ -482,7 +482,7 @@ function poolMaterial() {
   });
   return new THREE.MeshBasicMaterial({ map: poolMap, color: '#A87440', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
 }
-const TANK = new THREE.CylinderGeometry(1, 1, 1, 28);   // the engine room's tanks, round to the eye
+const TANK = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);   // the engine room's tanks, round to the eye; the dome closes the top and the foot stands on the deck
 const TANK_DOME = new THREE.SphereGeometry(1, 28, 6, 0, TAU, 0, Math.PI / 2);
 const STRAP = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);
 const along = (axis) => (axis === 'x' ? [0, 0, Math.PI / 2] : axis === 'z' ? [Math.PI / 2, 0, 0] : [0, 0, 0]);

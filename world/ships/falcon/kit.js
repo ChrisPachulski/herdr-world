@@ -468,17 +468,23 @@ export function padHoop(into, centre, along, out, { half, high, deep = 0.3, coun
 
 // A ribbed hose along the points given (each [x, y, z]): a plain run with a raised rib every
 // `pitch` metres, as the corridors' hoses are (18, 20).
-export function ribbedHose(into, points, radius, pitch = 0.12, sides = 6, { rolled = false } = {}) {
+export function ribbedHose(into, points, radius, pitch = 0.12, sides = 6, { rolled = false, even = false } = {}) {
+  // `even` spaces the ribs by `pitch` along the whole run, rather than starting afresh at each
+  // point, so a run of many short pieces is not ribbed more closely than a straight one.
+  let next = pitch / 2;
   for (let i = 1; i < points.length; i += 1) {
     const [a, b] = [points[i - 1], points[i]];
     rod(into, a, b, radius, sides);
     const length = Math.hypot(...sub(b, a));
     const way = unit(sub(b, a));
-    for (let s = pitch / 2; s < length; s += pitch) {
+    if (!even) next = pitch / 2;
+    let s = next;
+    for (; s < length; s += pitch) {
       const c = a.map((p, d) => p + s * way[d]);
       if (rolled) bead(into, c, way, radius, radius * 0.24, sides, 5);
       else rod(into, c.map((p, d) => p - 0.015 * way[d]), c.map((p, d) => p + 0.015 * way[d]), radius * 1.22, sides);
     }
+    next = s - length;
   }
 }
 

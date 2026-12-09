@@ -421,7 +421,7 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
     const railAt = (p, offset) => point(p, axis(p[2] * (rail + offset), p[3] * (rail + offset)), deep * 0.14);
     if (row === 0) {
       const path = hoop.map((p) => railAt(p, 0.02));
-      ribbedHose(bins.hose, path, 0.032, 0.24, 5);
+      ribbedHose(bins.hose, path, 0.032, 0.24, 5, { even: true });
     }
     const n = count + 3 * row;
     const step = long / n;
