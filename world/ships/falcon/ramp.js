@@ -421,7 +421,7 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
     const railAt = (p, offset) => point(p, axis(p[2] * (rail + offset), p[3] * (rail + offset)), deep * 0.14);
     if (row === 0) {
       const path = hoop.map((p) => railAt(p, 0.02));
-      ribbedHose(bins.hose, path, 0.032, 0.17, 5);
+      ribbedHose(bins.hose, path, 0.032, 0.24, 5);
     }
     const n = count + 3 * row;
     const step = long / n;
@@ -1138,7 +1138,10 @@ export function build({ zones }) {
   zone.add(new THREE.HemisphereLight('#BEB6AA', '#3A342C', 0.72));
   LAMPS.forEach((b, i) => {
     const rampHead = i === 0;
-    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : '#F2EDE5', rampHead ? 3.3 : 3.8, rampHead ? 5.6 : 6.6, 1.55);
+    // The lamp over the smuggling stretch is dimmer and cooler: the deck there reads grey, as the
+    // stretch's ceiling pipes and dark compartments do.
+    const overHolds = i === FLICKERING;
+    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : overHolds ? '#E2E6EA' : '#F2EDE5', rampHead ? 3.3 : overHolds ? 2.2 : 3.8, rampHead ? 5.6 : 6.6, 1.55);
     lamp.position.set(...(rampHead
       ? onWall(WALLS.outer, bearingOf(rampSpot(hAt(0, RING.r1), 0)), 0.69, PASS + 0.16)
       : onWall(WALLS.inner, b, 0.46, archY(0.23) - 0.27)));
