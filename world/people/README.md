@@ -183,35 +183,49 @@ are worked out again whenever the berth, the floor, the hull itself, its solid o
 stands changes; a pilot whose place no longer fits goes to the nearest that does, walking when the
 way there is clear, else put there.
 
-**Its ways** (`clearWay`) are clear when every quarter metre is a place as above and its walk
-fits at the middle of every eighth of a metre, along the way and 0.3 radians either side, its
-stride's reach by bearing clear of the hull's squares.
+**Its ways** (`clearWay`, `wayOf`) are clear when every quarter metre is a place as above and its
+walk fits at the middle of every eighth of a metre, along the way and 0.3 radians either side, its
+stride's reach by bearing clear of the hull's squares. A way that fits so only 0.1 radians either
+side (two of the room's 3-degree bearings) is a tight way: the pilot turns on the spot, in whatever
+standing clip fits there, until it faces along it within 0.08 radians, and only then steps off,
+along the line found clear.
 
 **Its clips** are each played only where they fit. One that loops while it stands (its idles,
-looks and work) fits by its reach at every heading where it stands; when the one picked does not, it
-plays another of that kind that does, and with none, it stands easy. A one-shot (a salute, a
-greeting, a habit) starts only once the pilot is turned to within 0.15 radians of where it turns
-to, standing easy till then, and only when it fits at its heading, 0.15 either side, by its reach
-along each bearing; else another of its kind that fits (the salute for the greeting and the other
-way round), and with none, a greeting is stood through easy, turned to the owner, and a habit is
-let go until another falls due. One that has come to not fit (the pilot turned on with the owner
-past that, or a part of its ship moved) is let go, back to standing easy. Every answer is only ever
-too strict: a square counts from its nearest point and over every bearing it spans.
+looks and work) fits by its reach at every heading where it stands, or, while the pilot is turned
+to where it turns to (within 0.15 radians), by its reach along each bearing at its heading, 0.15
+either side. The moment a pilot playing such a clip is no longer so turned (the owner comes, its
+ship calls, it sets off) it goes to standing easy, and neither turns nor steps until the clip has
+faded out, 0.4 seconds. When the clip picked does not fit, it plays another of that kind that
+does, and with none, it stands easy. A one-shot (a salute, a greeting, a habit) starts only once
+the pilot is turned to within 0.15 radians of where it turns to, standing easy till then, and only
+when it fits at its heading, 0.15 either side, by its reach along each bearing; else another of its
+kind that fits (the salute for the greeting and the other way round), and with none, a greeting is
+stood through easy, turned to the owner, and a habit is let go until another falls due. One that
+has come to not fit (the pilot turned on with the owner past that, or a part of its ship moved) is
+let go, back to standing easy. Every answer is only ever too strict: a square counts from its
+nearest point and over every bearing it spans.
 
-With all 32 ships out, the TARDIS keeps 19 places and every other ship over 150.
-At the TARDIS a pilot has one clear way among its 19 places (the astronaut and the ship's own
-alike, 2026-12-09): its stride, swung 0.3 radians either side, reaches the plinth from nearly every
-one, so it does not stroll; it stands at its place in whatever fits there (the ship's own pilot:
-its look at 17 of them, its first idle at none). The test holds every ship of the stable to three places or more,
-builds every ship for real and measures, apart from the map and the rooms, with level lines from
-the figure's axis to its posed vertices against the hull's own triangles, that no clip it allows
-at the places nearest the hull, nor its walk along their ways, puts skin inside the ship; with
-the cast in this checkout, each ship's own figures as well.
+**Where it works and idles.** A pilot works at the first of its places, in their order (the middle
+of the nose first), where one of its idles, looks or work clips fits, by either rule above, and at
+the first of all only where none fits anywhere; strolling, it tries places where one fits before
+the others. So it is not parked where it can do nothing but stand easy.
+
+With all 32 ships out, the TARDIS keeps 19 places and every other ship over 150. At the TARDIS
+(2026-12-09) the astronaut has 1 clear way and 52 tight ones among its 19 places, the ship's own
+pilot 1 and 45: its stride, swung 0.3 radians either side, reaches the plinth from nearly every one.
+The place where it works, before the nose, has neither, and it is put there first, so it still does
+not stroll. There the ship's own pilot plays its look and its second idle,
+each at its heading, and the astronaut its look and its second and third idles at every heading.
+The test holds every ship of the stable to three places or more, builds every ship for real and
+measures, apart from the map and the rooms, with level lines from the figure's axis to its posed
+vertices against the hull's own triangles, that no clip it allows at the places nearest the hull,
+at every heading or at a heading alone, nor its walk along their ways, tight ones too, puts skin
+inside the ship; with the cast in this checkout, each ship's own figures as well.
 
 ## Meeting a pilot
 
 A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them at
-once, plays `greet` (or `salute` when its figure has none) once after a delay of its own, 0.2 to
+once (after a loop that fitted only at its heading has faded, 0.4 seconds), plays `greet` (or `salute` when its figure has none) once after a delay of its own, 0.2 to
 1.4 seconds, and once turned to them, a second pilot of the same ship at least 0.5 seconds after
 the first, then `ease`, turned to them, and takes up what it was doing when they go; where the
 greeting does not fit beside its ship (above), it stands easy through it. One whose ship needs the owner
