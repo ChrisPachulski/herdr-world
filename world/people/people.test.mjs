@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind, workOnFigure, envelopeOf } from './figure.js';
-import { WORK_TURN, CALL_CLEAR, moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
+import { WORK_TURN, CALL_CLEAR, moodOf, wanted, spotsOf, standable, clearWay, wayOf, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { solidOf, poseOf, refreshSolid, anyNear } from './solid.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS, buildShip } from '../ships/index.js';
@@ -987,6 +987,7 @@ test('by every ship of the stable built for real, a pilot has three spots or mor
   const { bowl, floor, ships } = stable();
   const kept = {};
   const inside = [];
+  const newly = { headed: 0, tight: 0 };             // how many clips fitted at a heading alone, and tight ways, it measured
   for (const { berth: b, hull } of ships) {
     const solid = solidOf(hull, b.y);
     const pose = poseOf(hull);
@@ -1022,21 +1023,35 @@ test('by every ship of the stable built for real, a pilot has three spots or mor
               const deep = deepest(grid, f, name, spot.x, spot.z, b.y, heading);
               if (deep > 0) say(name, spot, heading, deep);
             }
+          } else {
+            // A looping clip that fits only at the heading the pilot is settled to, SETTLE either side.
+            const settles = [Math.atan2(spot.look.x - spot.x, spot.look.z - spot.z), ...TURNS];
+            for (const heading of settles) {
+              if (!clear.loopsAt(name, spot.x, spot.z, heading)) continue;
+              newly.headed += 1;
+              for (const turn of [heading - 0.15, heading, heading + 0.15]) {
+                const deep = deepest(grid, f, name, spot.x, spot.z, b.y, turn);
+                if (deep > 0) say(name + ' (by heading)', spot, turn, deep);
+              }
+            }
           }
         }
         // Its ways from there to its two nearest spots, when clear: walked every 10 cm, turned along
-        // the way and a quarter radian either side.
+        // the way and a quarter radian either side, or, on a tight way, a tenth of a radian.
         const nearest = [...spots].filter((s) => s !== spot).sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z)).slice(0, 2);
         for (const to of nearest) {
-          if (to === spot || !clearWay(floor, bowl, b, spot, to, undefined, clear.place, clear.stride)) continue;
+          const kind = to === spot ? false : wayOf(floor, bowl, b, spot, to, clear);
+          if (!kind) continue;
+          const sway = kind === 'tight' ? 0.1 : 0.25;
+          if (kind === 'tight') newly.tight += 1;
           const far = Math.hypot(to.x - spot.x, to.z - spot.z);
           const way = Math.atan2(to.x - spot.x, to.z - spot.z);
           const steps = Math.ceil(far / 0.1);
           for (let k = 0; k <= steps; k += 1) {
             const at = { x: spot.x + ((to.x - spot.x) * k) / steps, z: spot.z + ((to.z - spot.z) * k) / steps };
-            for (const heading of [way - 0.25, way, way + 0.25]) {
+            for (const heading of [way - sway, way, way + sway]) {
               const deep = deepest(grid, f, 'walk', at.x, at.z, b.y, heading);
-              if (deep > 0) say('walk', at, heading, deep);
+              if (deep > 0) say(kind === 'tight' ? 'walk (tight)' : 'walk', at, heading, deep);
             }
           }
         }
@@ -1044,6 +1059,7 @@ test('by every ship of the stable built for real, a pilot has three spots or mor
     }
   }
   assert.deepEqual(inside.slice(0, 12), [], inside.length + ' clips put skin inside a ship');
+  assert.ok(newly.headed > 0 && newly.tight > 0, 'it measured clips fitted at a heading alone and tight ways: ' + JSON.stringify(newly));
   const few = Object.entries(kept).filter(([, n]) => n < 3);
   assert.deepEqual(few, [], 'ships with fewer than three spots: ' + JSON.stringify(kept));
 });
@@ -1203,4 +1219,120 @@ test("a figure's room is worked out for standing easy, walking and idling alone 
   for (const name of f.clips.keys()) if (!['ease', 'walk', 'idle'].includes(name)) assert.equal(envelopeOf(f, name, SCALE), null, name);
   while (workOnFigure(f, SCALE, 50, ['ease', 'walk', 'idle']));
   for (const name of f.clips.keys()) assert.ok(envelopeOf(f, name, SCALE), name);
+});
+
+// The test ship's hull with a post standing d metres from the first of its pilot's spots, at a
+// bearing turned from where the pilot looks there; and that spot.
+const withPost = (turn, d) => {
+  const plain = new THREE.Group();
+  plain.add(hullIn(berth));
+  const spot = spotsOf(walk, plan, berth, clearanceOf(solidOf(plain, berth.y), poseOf(plain), figure).place)[0];
+  const look = Math.atan2(spot.look.x - spot.x, spot.look.z - spot.z);
+  const hull = new THREE.Group();
+  hull.add(hullIn(berth));
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3, 0.1), new THREE.MeshBasicMaterial());
+  post.position.set(spot.x + Math.sin(look + turn) * d, berth.y + 1.5, spot.z + Math.cos(look + turn) * d);
+  hull.add(post);
+  return { hull, spot, look };
+};
+const LOOPING = ['idle', 'idle-2', 'idle-3', 'look'];
+
+test('a way clear only for a walk fitted a tenth of a radian either side is walked squared up to it, by the TARDIS too', () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const clear = clearanceOf(solidOf(hull, b.y), poseOf(hull), figure);
+  const spots = spotsOf(floor, bowl, b, clear.place);
+  const kinds = spots.flatMap((a) => spots.filter((s) => s !== a).map((s) => wayOf(floor, bowl, b, a, s, clear)));
+  assert.ok(kinds.filter((k) => k === 'tight').length >= 20, 'tight ways at the TARDIS: ' + kinds.filter((k) => k === 'tight').length + ', clear ' + kinds.filter((k) => k === true).length + ' of ' + kinds.length);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const astronaut = { ...figure, cast: new Map([['tardis', [figure]]]) };   // the TARDIS is a guest ship: the astronaut by it as its cast
+  const pilots = createPilots(scene, astronaut, () => ({ spaces: [{ berth: 'a:tardis', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:tardis', hull }] }), camera);
+  // Two spots a tight way apart, both ways, and the pilot left only those: it strolls between them.
+  const [a, to] = spots.flatMap((p) => spots.filter((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) > 1.3 && wayOf(floor, bowl, b, p, q, clear) === 'tight' && wayOf(floor, bowl, b, q, p, clear) === 'tight').map((q) => [p, q]))[0];
+  let start = 0;
+  for (; start < 600 && !pilots.where()[0]?.spots.length; start += 1) pilots.tick(1 / 60, start / 60);
+  const p0 = pilots.where()[0];
+  assert.equal(p0.spots.length, spots.length);
+  p0.spots = p0.spots.filter((s) => [a, to].some((t) => Math.hypot(s.x - t.x, s.z - t.z) < 1e-6));
+  Object.assign(p0, { x: a.x, z: a.z, state: 'idle', until: 0 });
+  let tight = 0;
+  let worst = 0;
+  let was = null;
+  for (let i = start; i < start + 60 * 120; i += 1) {
+    pilots.tick(1 / 60, i / 60);
+    const p = pilots.where()[0];
+    assert.ok(p, 'the TARDIS has its pilot');
+    if (!p.copy.root.visible) continue;
+    const moved = was && Math.hypot(p.x - was.x, p.z - was.z) > 1e-6;
+    if (moved && p.tight) {
+      const way = Math.atan2(p.goal.x - was.x, p.goal.z - was.z);
+      const off = Math.abs(Math.atan2(Math.sin(way - p.heading), Math.cos(way - p.heading)));
+      if (!was.moving) {
+        tight += 1;
+        assert.ok(off <= 0.08 + 1e-6, 'its first step on a tight way ' + off.toFixed(3) + ' rad off it');
+      }
+      worst = Math.max(worst, off);
+    }
+    was = { x: p.x, z: p.z, moving: moved };
+  }
+  const p = pilots.where()[0];
+  assert.ok(tight >= 1, 'it walked no tight way in two minutes: ' + JSON.stringify({ shown: p.copy.root.visible, spots: p.spots.length, state: p.state, x: p.x, z: p.z, ways: [...(p.clear?.ways ?? [])].map(([, v]) => v) }));
+  assert.ok(worst <= 0.1 + 1e-6, 'it kept to the way: ' + worst.toFixed(3) + ' rad off');
+});
+
+test('a looping clip that fits only at the heading the pilot is settled to is let go to standing easy, with no turn till it has faded, the moment the pilot turns away', () => {
+  const { hull, spot } = withPost(Math.PI / 6, 0.75);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
+  pilots.tick(1 / 60, 0);
+  const [p] = pilots.where();
+  assert.ok(Math.hypot(p.x - spot.x, p.z - spot.z) < 1e-6, 'it starts at the first spot, its work spot');
+  assert.deepEqual(LOOPING.filter((name) => p.clear.loops(name, p.x, p.z)), [], 'nothing loops there at every heading');
+  p.spots = p.spots.filter((s) => s === p.spots.find((t) => t.work));   // no room to stroll
+  let headed = null;
+  let s = 0;
+  for (let i = 0; i < 60 * 60 && !headed; i += 1) {
+    pilots.tick(1 / 60, (s += 1 / 60));
+    if (LOOPING.includes(p.copy.playing())) headed = p.copy.playing();
+  }
+  assert.ok(headed, 'it plays a loop that fits at its heading');
+  const h0 = p.heading;
+  camera.position.set(p.x - Math.sin(h0) * 6, 2.3 + p.y, p.z - Math.cos(h0) * 6);   // the owner behind it
+  pilots.tick(1 / 60, (s += 1 / 60));
+  assert.equal(p.copy.playing(), 'ease', 'let go at once');
+  let faded = false;
+  for (let i = 0; i < 120; i += 1) {
+    const weight = p.copy.actions.get(headed).getEffectiveWeight();
+    if (p.copy.actions.get(headed).enabled && weight > 1e-3) assert.ok(Math.abs(p.heading - h0) < 1e-9, 'it turned while ' + headed + ' still showed, weight ' + weight);
+    else faded = true;
+    pilots.tick(1 / 60, (s += 1 / 60));
+  }
+  assert.ok(faded && Math.abs(Math.atan2(Math.sin(p.heading - h0), Math.cos(p.heading - h0))) > 1, 'then it turned to the owner');
+});
+
+test('a pilot works at the first spot, in their order, where one of its idles or looks fits, not where it could only stand easy', () => {
+  const { hull, spot, look } = withPost((10 * Math.PI) / 6, 0.75);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['working'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
+  pilots.tick(1 / 60, 0);
+  const [p] = pilots.where();
+  const first = p.spots[0];
+  assert.ok(Math.hypot(first.x - spot.x, first.z - spot.z) < 1e-6, 'the nose spot is still a spot');
+  assert.deepEqual(LOOPING.filter((name) => p.clear.loops(name, first.x, first.z) || p.clear.loopsAt(name, first.x, first.z, look)), [], 'where nothing but standing easy fits');
+  const work = p.spots.find((s) => s.work);
+  assert.notEqual(work, first);
+  assert.ok(LOOPING.some((name) => p.clear.loops(name, work.x, work.z) || p.clear.loopsAt(name, work.x, work.z, Math.atan2(work.look.x - work.x, work.look.z - work.z))), 'a loop fits where it works');
+  assert.ok(Math.hypot(p.x - work.x, p.z - work.z) < 1e-6, 'and it starts there');
+  const played = new Set();
+  for (let i = 1; i < 60 * 30; i += 1) {
+    pilots.tick(1 / 60, i / 60);
+    played.add(p.copy.playing());
+  }
+  assert.ok([...played].some((name) => LOOPING.includes(name)), 'it works in more than ease: ' + [...played].join());
 });
