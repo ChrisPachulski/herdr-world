@@ -141,8 +141,8 @@ typed in the world goes to that pane or is refused with the reason.
   in one command (the owner, 2026-12-07: "the astronaut for the default spaceships is great").
   A guest ship, modelled on a film, show or game, has a pilot only when the ships' own cast
   names one or two for it, and nobody otherwise, also when its cast files do not load (the
-  owner, 2026-12-07: "we shouldn't have the default astronauts out there for everyone - just the default ships - every IP ship should/will get their own"). The astronaut's licence to publish is the owner's to confirm
-  before any merge. The plain stand-in made in Blender here stays beside it as `standin.glb`,
+  owner, 2026-12-07: "we shouldn't have the default astronauts out there for everyone - just the default ships - every IP ship should/will get their own"). The owner confirmed the astronaut's licence to publish on
+  2026-12-08. The plain stand-in made in Blender here stays beside it as `standin.glb`,
   read in its place when `pilot.glb` is not there.
   Assumptions, not yet the owner's decisions: a finished or unsure session leaves the pilot strolling; pilots come and
   go with the crew's graphics setting (not at low); the droids do not give way to pilots, so a

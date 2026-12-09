@@ -87,7 +87,7 @@ auto-rigger, Blender, a hand) does not matter to the reader.
 `pilot.glb` is the helmeted astronaut: since 2026-12-07 (the owner's decision) the pilot of the
 twelve original-design ships, and of no other. It was made by an image-to-3D generator
 and rigged by its auto-rigger, with the rig's own walk and clips from its motion library
-(PROVENANCE says which and when; its licence to publish is still to be confirmed). `pilot.py`
+(PROVENANCE says which and when, and that the owner confirmed its licence to publish). `pilot.py`
 writes it again from the generator's files (15,802 triangles, 24 bones, one material, a 1024
 colour map, 1.5 MB): the auto-rigger's spine and neck (`Spine02`, `Spine01`, `Spine`, `neck`)
 are renamed to the Mixamo names there rather than the page taking a name map, so every figure the
