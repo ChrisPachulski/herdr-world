@@ -382,6 +382,7 @@ const KINDS = { toggles: 0, buttons: 1, dials: 2, lamps: 3, grille: 4, plate: 5,
 const CAPS = ['#FFC879', '#E8553F', '#FFA22E', '#FFB850', '#6A92FF', '#FFA22E', '#E8553F', '#F4E9D4'];
 const LIT = { buttons: 0.84, lamps: 0.81, plate: 0.78 };  // how many keys of each kind are lit: those whose scatter is over this
 const ALARM = new THREE.Color('#FF2A1A');           // the master alarm's red
+const CEILING = '#C4CBD3';                          // the most the glass lets through of any light (build)
 const TOGGLE_AT = [0.68, 0.28].flatMap((v) => [0, 1, 2, 3, 4, 5].map((j) => [(j + 0.5) / 6, v]));
 const CAP_AT = [0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((j) => [(j + 0.5) / 4, 1 - (r + 0.5) / 3]));
 
@@ -2092,7 +2093,8 @@ export function build({ zones }) {
   // Before the dust, the glass takes the edge off whatever bright light is seen through it: each
   // channel of what is behind the pane is held under a ceiling (the smaller of the two is kept),
   // so a lamp in the hall reads as a soft pale glow, not a white disc, and the rest is untouched.
-  const ceiling = new THREE.Mesh(panes.geometry, new THREE.MeshBasicMaterial({ color: '#C4CBD3', depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity: 0.5, blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  // Through the jump the ceiling is lifted (idle), so its flash is seen whole.
+  const ceiling = new THREE.Mesh(panes.geometry, new THREE.MeshBasicMaterial({ color: CEILING, depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity: 0.5, blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   ceiling.name = 'falcon-canopy-ceiling';
   ceiling.renderOrder = 0.5;
   ceiling.raycast = () => {};
@@ -2447,6 +2449,7 @@ export function build({ zones }) {
     lights,
     seats,
     panes,
+    ceiling,
   };
 }
 
@@ -2695,6 +2698,7 @@ export function idle(t, own, drive = {}) {
     lamp.lamp.intensity = lamp.power * (1 - 0.3 * sky.amount) * power;
   }
   fillWith(Math.max(0.3, power), SKY, sky.amount);
+  if (own.ceiling) own.ceiling.visible = phase !== 'jump' && phase !== 'drop';
 
   // The displays, painted again only when what they show changes: the sessions when the list
   // does; the pilot's a couple of times a second while the ship moves, quicker while figures run;
