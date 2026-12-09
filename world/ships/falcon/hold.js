@@ -1215,7 +1215,7 @@ function dadoRun(add, kinds, at, yaw, long, seed) {
     const w = 0.14 + 0.34 * hash(k);
     if (s + w > long - 0.08) break;
     const h = 0.12 + 0.48 * hash(k + 0.31);
-    const d = 0.03 + 0.08 * hash(k + 0.73);
+    const d = 0.04 + 0.12 * hash(k + 0.73);
     const y = 0.08 + (DADO - 0.16 - h) * hash(k + 0.97);
     const [x, z] = at(s + w / 2);
     const ry = yaw(s + w / 2);
@@ -1252,7 +1252,7 @@ export function build({ zones }) {
     dado: mapped(tile(512, 448, machinery(1), 1.2, DADO), { rough: 0.72, metal: 0.25 }),
     // Over the dado the walls are stamped plates, pipes and conduits to the ceiling, darker than
     // the dado; the pads are only round the doorway's arch (25, 29, 30).
-    upper: mapped(tile(512, 448, machinery(2, 0.8), 1.3, HIGH - DADO - 0.05, DADO + 0.05), { rough: 0.72, metal: 0.3 }),
+    upper: mapped(tile(512, 448, machinery(2, 0.6), 1.3, HIGH - DADO - 0.05, DADO + 0.05), { rough: 0.72, metal: 0.3 }),
     ceiling: mapped(tile(256, 256, ceilingPanels, 1.0), { rough: 0.8, metal: 0.2 }),
     alcove: std('#3E3833', { rough: 0.82, metal: 0.12, side: both }),
     strip: panel(tile(512, 160, controlStrip, 0.9, 0.28, DADO + 0.03), 0.6, { side: both }),
@@ -1408,10 +1408,10 @@ export function build({ zones }) {
       for (let y = DADO + 0.07, k = 0; y < HIGH - 0.34; k += 1) {
         const ch = Math.min(HIGH - 0.3 - y, 0.18 + 0.5 * hash(seed * 17 + c * 2.3 + k * 0.7));
         const pick = hash(seed * 19 + c * 3.7 + k * 1.3);
-        const dz = 0.012 + 0.03 * hash(seed * 23 + c + k * 2.9);
+        const dz = 0.02 + 0.07 * hash(seed * 23 + c + k * 2.9);
         if (pick > 0.28 && ch > 0.08 && clear(s + cw / 2, y + ch / 2)) {
           add(new THREE.BoxGeometry(cw - 0.02, ch - 0.02, dz), pick < 0.55 ? mat.grey : pick < 0.8 ? mat.beam : mat.dark, s + cw / 2 - long / 2, y + ch / 2, dz / 2, 0, 0, front);
-          if (pick > 0.86) {
+          if (pick > 0.72) {
             for (let v = 0; v < Math.min(5, Math.floor((ch - 0.06) / 0.05)); v += 1) {
               add(new THREE.BoxGeometry(cw * 0.75, 0.012, 0.012), mat.grey, s + cw / 2 - long / 2, y + 0.05 + v * 0.05, dz + 0.004, 0, 0, front);
             }
@@ -1422,32 +1422,32 @@ export function build({ zones }) {
       s += cw;
     }
     for (let s = 0.18 + 0.2 * hash(seed + 0.3), i = 0; s < long - 0.12; i += 1) {
-      const r = 0.014 + 0.012 * hash(seed * 7 + i);
+      const r = 0.018 + 0.02 * hash(seed * 7 + i);
       const kind = hash(seed * 3 + i * 1.7);
       const m = kind < 0.18 ? mat.rust : kind < 0.6 ? mat.conduit : mat.pipe;
       const [y0, y1] = [DADO + 0.04, HIGH - 0.24];
       if (clear(s, y0) && clear(s, y1)) {
-        add(new THREE.CylinderGeometry(r, r, y1 - y0, 6, 1, true), m, s - long / 2, (y0 + y1) / 2, 0.046 + r, 0, 0, front);
-        for (const y of [1.42, 2.02]) add(new THREE.BoxGeometry(r * 2 + 0.03, 0.03, r * 2 + 0.05), mat.dark, s - long / 2, y, 0.03 + r, 0, 0, front);
+        add(new THREE.CylinderGeometry(r, r, y1 - y0, 6, 1, true), m, s - long / 2, (y0 + y1) / 2, 0.06 + r, 0, 0, front);
+        for (const y of [1.42, 2.02]) add(new THREE.BoxGeometry(r * 2 + 0.03, 0.03, 0.06 + r), mat.dark, s - long / 2, y, (0.06 + r) / 2 + 0.005, 0, 0, front);
       }
       s += 0.16 + 0.42 * hash(seed * 5 + i * 2.3);
     }
     for (let s = 0.5 + 0.4 * hash(seed + 0.6), i = 0; s < long - 0.3; s += 1.25 + 0.5 * hash(seed + i), i += 1) {
       const y = 1.42 + 0.25 * hash(seed * 9 + i);
       if (!clear(s, y)) continue;
-      add(new THREE.BoxGeometry(0.17, 0.23, 0.07), mat.grey, s - long / 2, y, 0.06, 0, 0, front);
-      add(new THREE.BoxGeometry(0.19, 0.025, 0.075), mat.dark, s - long / 2, y + 0.09, 0.062, 0, 0, front);
-      add(new THREE.BoxGeometry(0.03, 0.09, 0.03), mat.conduit, s - long / 2, y - 0.16, 0.05, 0, 0, front);
+      add(new THREE.BoxGeometry(0.17, 0.23, 0.1), mat.grey, s - long / 2, y, 0.06, 0, 0, front);
+      add(new THREE.BoxGeometry(0.19, 0.025, 0.105), mat.dark, s - long / 2, y + 0.09, 0.062, 0, 0, front);
+      add(new THREE.BoxGeometry(0.03, 0.09, 0.03), mat.conduit, s - long / 2, y - 0.16, 0.06, 0, 0, front);
       if ((seed + i) % 2 === 0) {
-        add(new THREE.BoxGeometry(0.06, 0.07, 0.012), mat.dark, s - long / 2, y - 0.03, 0.1, 0, 0, front);
-        add(new THREE.BoxGeometry(0.034, 0.042, 0.006), mat.red, s - long / 2, y - 0.03, 0.108, 0, 0, front);
+        add(new THREE.BoxGeometry(0.06, 0.07, 0.012), mat.dark, s - long / 2, y - 0.03, 0.115, 0, 0, front);
+        add(new THREE.BoxGeometry(0.034, 0.042, 0.006), mat.red, s - long / 2, y - 0.03, 0.123, 0, 0, front);
       }
     }
     for (let s = 0.45 + 0.3 * hash(seed + 0.9); s < long - 0.2; s += 1.6) {
       const y = HIGH - 0.36;
       if (!clear(s, y)) continue;
-      add(new THREE.BoxGeometry(0.15, 0.09, 0.07), mat.dark, s - long / 2, y, 0.04, 0, 0, front);
-      add(new THREE.BoxGeometry(0.1, 0.05, 0.012), mat.warm, s - long / 2, y, 0.078, 0, 0, front);
+      add(new THREE.BoxGeometry(0.15, 0.09, 0.11), mat.dark, s - long / 2, y, 0.055, 0, 0, front);
+      add(new THREE.BoxGeometry(0.1, 0.05, 0.012), mat.warm, s - long / 2, y, 0.116, 0, 0, front);
       const [wx, wz] = at(s);
       wallLamps.push([wx + ox * 0.25, y - 0.05, wz + oz * 0.25]);
     }
@@ -1945,16 +1945,19 @@ export function build({ zones }) {
     g.translate(0, 0, -(d - 2 * r) / 2);
     return g;
   };
-  const padded = weather(std('#A49E95', { rough: 0.6, metal: 0.25, flat: false }), { ...room, scale: 2, grime: 0.6, chips: 0.03, relief: 0.4, bare: '#BAB5AB', contrast: 1.3, mirror: 0.35, fill: 0.7 });
+  // Its cushions the couch's worn leather, tufted as the couch's are; its frame worn metal.
+  const padded = mat.upholsteryWorn;
+  const along = [1, 0, 0];
   const chairKit = batch();
   for (const [geometry, material, x, y, z] of [
     [new THREE.CylinderGeometry(0.26, 0.28, 0.05, 16), mat.dark, 0, 0.025, 0],
     [new THREE.CylinderGeometry(0.05, 0.055, 0.4, 8), mat.steel, 0, 0.25, 0],
     [new THREE.CylinderGeometry(0.16, 0.16, 0.05, 12), mat.dark, 0, 0.44, 0],
-    [pillow(0.52, 0.11, 0.5, 0.035), padded, 0, 0.51, 0],
-    ...Array.from({ length: 5 }, (_, k) => [pillow(0.48, 0.15, 0.1, 0.03), padded, 0, 0.66 + k * 0.16, 0.25]),
-    [pillow(0.34, 0.2, 0.12, 0.04), padded, 0, 1.56, 0.26],
-    [new THREE.BoxGeometry(0.54, 0.96, 0.04), mat.dark, 0, 1.0, 0.32],
+    [new THREE.BoxGeometry(0.5, 0.04, 0.48), mat.bezel, 0, 0.475, 0],
+    [puff([0, 0, 0], [along, null, [0, 1, 0]], [0.25, 0.23, 0.06], 1.7), padded, 0, 0.53, 0],
+    ...Array.from({ length: 4 }, (_, k) => [puff([0, 0, 0], [along, null, [0, 0, -1]], [0.24, 0.095, 0.055], k * 2.1), padded, 0, 0.7 + k * 0.2, 0.25]),
+    [puff([0, 0, 0], [along, null, [0, 0, -1]], [0.17, 0.1, 0.06], 5.3), padded, 0, 1.56, 0.26],
+    [new THREE.BoxGeometry(0.54, 0.96, 0.04), mat.bezel, 0, 1.0, 0.32],
     [new THREE.BoxGeometry(0.06, 0.82, 0.06), mat.steel, 0, 1.1, 0.35],
     [pillow(0.07, 0.07, 0.42, 0.02), mat.dark, -0.29, 0.7, 0.02],
     [pillow(0.07, 0.07, 0.42, 0.02), mat.dark, 0.29, 0.7, 0.02],
