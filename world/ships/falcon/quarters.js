@@ -38,6 +38,7 @@ const BURST = 1.8;                                  // seconds a burst lasts
 const CORE_LIGHT = 2.8;                             // the core's light, at rest
 const WORK = 2.35;                                  // the work lamp's light, at rest
 const READING = 2.55;                               // combined output of the four berth lamps
+const BULB = 1.15;                                  // a lit berth lamp's glow
 const ALARM = new THREE.Color('#FF2A1A');
 const DARK = new THREE.Color('#3A0E0A');
 
@@ -466,6 +467,21 @@ const ROUND = new THREE.CylinderGeometry(1, 1, 1, 12);
 const FINE = new THREE.CylinderGeometry(1, 1, 1, 6);
 const PIPE = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
 const DOME = new THREE.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2);
+const POOL = new THREE.PlaneGeometry(1, 1);
+// A soft warm pool of lamp light laid over a surface, added to what is under it.
+let poolMap = null;
+function poolMaterial() {
+  poolMap ??= canvasTex(128, 128, (g) => {
+    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, 'rgba(255,255,255,1)');
+    r.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    r.addColorStop(0.7, 'rgba(255,255,255,0.1)');
+    r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 128, 128);
+  });
+  return new THREE.MeshBasicMaterial({ map: poolMap, color: '#A87440', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
+}
 const TANK = new THREE.CylinderGeometry(1, 1, 1, 28);   // the engine room's tanks, round to the eye
 const TANK_DOME = new THREE.SphereGeometry(1, 28, 6, 0, TAU, 0, Math.PI / 2);
 const STRAP = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);
@@ -645,6 +661,30 @@ function softWorn(pen, w, h, base, seed) {
   }
 }
 
+// Grime gathered in a panel's corners and along its edges and seams.
+function seamGrime(pen, w, h, seams) {
+  for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+    const corner = pen.createRadialGradient(x, y, 0, x, y, Math.min(w, h) * 0.3);
+    corner.addColorStop(0, 'rgba(46,36,26,0.4)');
+    corner.addColorStop(1, 'rgba(46,36,26,0)');
+    pen.fillStyle = corner;
+    pen.fillRect(0, 0, w, h);
+  }
+  for (const [x0, y0, x1, y1] of [[0, 0, 0, 1], [0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]]) {
+    const edge = pen.createLinearGradient(w * x0, h * y0, w * (x0 || x1 ? 1 - x0 : 0) * (x0 || x1 ? 1 : 0), h * (y0 || y1 ? 1 - y0 : 0) * (y0 || y1 ? 1 : 0));
+    edge.addColorStop(0, 'rgba(46,36,26,0.3)');
+    edge.addColorStop(0.08, 'rgba(46,36,26,0)');
+    pen.fillStyle = edge;
+    pen.fillRect(0, 0, w, h);
+  }
+  for (const k of seams) {
+    for (const [x, y, sw, sh] of [[w * k - 5, 0, 12, h], [0, h * k - 5, w, 12]]) {
+      pen.fillStyle = 'rgba(46,36,26,0.16)';
+      pen.fillRect(x, y, sw, sh);
+    }
+  }
+}
+
 function cabinEnamel() {
   const material = painted((pen, w, h) => {
     softWorn(pen, w, h, '#BDB2A2', 59);
@@ -654,6 +694,7 @@ function cabinEnamel() {
     pen.strokeStyle = 'rgba(245,230,211,0.65)';
     pen.strokeRect(5, 5, w - 10, h - 10);
     bolts(pen, [[9, 9], [w - 9, 9], [9, h - 9], [w - 9, h - 9]], 2.3);
+    seamGrime(pen, w, h, []);
   }, [224, 160], { rough: 0.77, metal: 0.13, bump: 0.004 });
   material.side = THREE.DoubleSide;
   return material;
@@ -675,10 +716,11 @@ function cabinShell() {
     }
     const grime = pen.createLinearGradient(0, 0, 0, h);
     grime.addColorStop(0, 'rgba(73,59,45,0)');
-    grime.addColorStop(0.79, 'rgba(73,59,45,0)');
-    grime.addColorStop(1, 'rgba(73,59,45,0.25)');
+    grime.addColorStop(0.7, 'rgba(58,46,34,0)');
+    grime.addColorStop(1, 'rgba(58,46,34,0.5)');
     pen.fillStyle = grime;
     pen.fillRect(0, 0, w, h);
+    seamGrime(pen, w, h, [0.33, 0.66]);
   }, [256, 256], { rough: 0.86, metal: 0.08, bump: 0.002 });
   material.side = THREE.DoubleSide;
   return material;
@@ -809,11 +851,13 @@ function buildBunks(zone, m) {
   // Ceiling plates, a central strip and the row of five lenses above the entrance.
   for (const x of [-1.59, -0.795, 0, 0.795, 1.59]) {
     for (const z of [0.61, 1.53]) {
-      pile.put(m.bunkEnamel, CUBE, [x, H - 0.012, z], [0, 0, 0], [0.778, 0.035, 0.903]);
+      pile.put(m.bunkEnamel, face(0.778, 0.903), [x, H - 0.03, z], [Math.PI / 2, 0, 0]);
     }
   }
-  pile.put(m.bunkSteel, CUBE, [0.33, H - 0.06, 1.0], [0, 0, 0], [0.15, 0.07, 0.98]);
-  pile.put(m.stripDim, CUBE, [0.33, H - 0.102, 1.0], [0, 0, 0], [0.067, 0.02, 0.87]);
+  // The ceiling light, a tube in an open fitting with end caps.
+  pile.put(m.bunkSteel, CUBE, [0.33, H - 0.04, 1.0], [0, 0, 0], [0.15, 0.04, 0.98]);
+  for (const dz of [-0.46, 0.46]) pile.put(m.bunkSteel, CUBE, [0.33, H - 0.085, 1.0 + dz], [0, 0, 0], [0.12, 0.07, 0.05]);
+  pile.put(m.tubeGlow, PIPE, [0.33, H - 0.1, 1.0], along('z'), [0.022, 0.87, 0.022]);
   for (let i = -2; i <= 2; i += 1) {
     const x = i * 0.18;
     pile.put(m.bunkSteel, ROUND, [x, 2.072, FRONT + 0.031], along('z'), [0.047, 0.033, 0.063]);
@@ -825,6 +869,7 @@ function buildBunks(zone, m) {
   pile.put(m.bunkShell, berthFace(W, H), [0, 0, front], [0, Math.PI, 0]);
   const quilts = [m.quiltStone, m.quiltOlive, m.quiltOlive, m.quiltRed];
   const lamps = [];
+  const pools = [];
   const soft = bin();
   const featured = bin();
   const axes = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
@@ -887,7 +932,7 @@ function buildBunks(zone, m) {
     for (const dx of [-1, 1]) {
       pile.put(m.bunkSteel, FINE, [lampX + dx * 0.111, lampY + 0.058, lampZ + 0.004], along('z'), [0.014, 0.019, 0.014]);
     }
-    const bulb = new THREE.Mesh(DOME, std('#A3927B', { emissive: '#FFE3B7', ei: 0.52, rough: 0.5, flat: false }));
+    const bulb = new THREE.Mesh(DOME, std('#A3927B', { emissive: '#FFB866', ei: BULB, rough: 0.5, flat: false }));
     bulb.scale.set(0.091, 0.033, 0.091);
     bulb.position.set(lampX, lampY, lampZ - 0.012);
     bulb.rotation.x = -Math.PI / 2;
@@ -900,6 +945,20 @@ function buildBunks(zone, m) {
     hit.name = `quarters-lamp-${n + 1}`;
     frame.add(hit);
     lamps.push(bulb);
+    // The pool the lamp throws on the back of the berth, and the warm wash over the bedding.
+    const pool = new THREE.Group();
+    const back = new THREE.Mesh(POOL, poolMaterial());
+    back.scale.set(1.15, 0.8, 1);
+    back.position.set(lampX + s * 0.12, lampY - 0.1, D - 0.045);
+    back.rotation.y = Math.PI;
+    const bed = new THREE.Mesh(POOL, poolMaterial());
+    bed.scale.set(1.1, 0.5, 1);
+    bed.position.set(lampX + s * 0.2, Math.max(topOf + 0.09, lampY - 0.3), D - 0.3);
+    bed.rotation.x = -Math.PI / 2;
+    pool.add(back, bed);
+    pool.name = `quarters-berth-pool-${n + 1}`;
+    frame.add(pool);
+    pools.push(pool);
     // The display next to the switch sits in a stamped bezel.
     pile.put(m.bunkSteel, CUBE, [readX, readY, front - 0.031], [0, 0, 0], [0.17, 0.078, 0.029]);
     pile.put(m.steel, FINE, [readX - 0.054, readY, front - 0.054], along('z'), [0.012, 0.019, 0.012]);
@@ -1026,7 +1085,7 @@ function buildBunks(zone, m) {
   frame.add(curtain);
   const alarm = alarmLamp(frame, BUNKS);
   alarm.position.x = 0.76;
-  return { curtain, rail: RAIL, locker: doorOf, alarm, lamps, strip, reading, lit: [true, true, true, true], clicks: [0, 0, 0, 0] };
+  return { curtain, rail: RAIL, locker: doorOf, alarm, lamps, pools, strip, reading, lit: [true, true, true, true], clicks: [0, 0, 0, 0] };
 }
 
 ///////////////
@@ -1658,6 +1717,7 @@ export function build({ zones }) {
     hose: std('#59606B', { rough: 0.62, metal: 0.26, flat: false }),
     alcove: std('#8F8272', { rough: 0.92, side: THREE.BackSide }),
     stripDim: basic('#FFF0D3'),
+    tubeGlow: basic('#FFE4BE'),
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
   };
   m.deck.map = deckTile('#77716D');
@@ -1775,7 +1835,8 @@ export const controls = [
       if (!bunks || state.count === bunks.clicks[n - 1]) return;
       bunks.clicks[n - 1] = state.count;
       bunks.lit[n - 1] = !bunks.lit[n - 1];
-      bunks.lamps[n - 1].material.emissiveIntensity = bunks.lit[n - 1] ? 0.52 : 0;
+      bunks.lamps[n - 1].material.emissiveIntensity = bunks.lit[n - 1] ? BULB : 0;
+      bunks.pools[n - 1].visible = bunks.lit[n - 1];
       if (n === 1) bunks.strip.material.color.set(bunks.lit[0] ? '#FFF0D3' : '#5F5850');
       bunks.reading.intensity = READING * bunks.lit.reduce((total, lit, i) => total + (lit ? (i === 0 ? 0.64 : 0.12) : 0), 0);
     },
