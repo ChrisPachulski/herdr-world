@@ -1,6 +1,6 @@
 // Wear on the cockpit's painted metal: grime, chipped paint and scratches, the relief they leave,
 // and the dim light that fills the room between its lamps. Each material handed to wear() is drawn
-// through three's own standard shader with a few lines added: three maps of one metre of worn
+// through three's own standard shader with a few lines added: two maps of one metre of worn
 // paint (maps/wear.py makes them) are laid on each face from the side it most nearly faces, at a
 // scale and strength the material gives, so no part needs uvs of its own and the wear runs on
 // across every part at one size. The fill is light from no lamp: a cool sky above, a dark floor
@@ -8,8 +8,9 @@
 // black. The cockpit and the hold wear it; the hold takes none of the glass's glow.
 //
 // Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
-// window or document), and at the lowest graphics level (graphics.js), wear() leaves the material
-// as it is.
+// window or document), wear() leaves the material as it is; at the lowest graphics level
+// (graphics.js) it leaves the wear off and only works the lamps out the cheaper way (cheaperLamps),
+// which every standard material of the rooms takes as well.
 import { THREE } from '../../../storyboard/rig.js';
 
 // The page's graphics level, read as graphics.js reads it (a ship may not import that file): the
@@ -21,8 +22,8 @@ const LEVEL = (() => {
   return globalThis.document?.querySelector?.('meta[name="herdr-world-graphics"]')?.content ?? 'medium';
 })();
 
-// worn.webp holds only the top of the wear, 0.85 to 1, as 0 to 1 (maps/wear.py).
-const MAPS = { wear: 'wear.webp', worn: 'worn.webp', relief: 'wear-normal.webp' };
+// wear.webp's alpha holds only the top of the wear, 0.85 to 1, as 0 to 1 (maps/wear.py).
+const MAPS = { wear: 'wear.webp', relief: 'wear-normal.webp' };
 
 // The fill's three lights, in linear colour and strength, and what idle sets them to.
 export const FILL = {
@@ -50,7 +51,6 @@ function uniforms() {
   shared = {
     wearOn: on,
     wearMap: map(MAPS.wear),
-    wornMap: map(MAPS.worn),
     wearNormalMap: map(MAPS.relief),
     fillSky: { value: FILL.sky.clone() },
     fillGround: { value: FILL.ground.clone() },
@@ -71,21 +71,14 @@ export function fill(power, sky = null, amount = 0) {
 
 const VERTEX_PARS = `
 varying vec3 vWearAt;
-varying vec3 vWearN;
-varying vec3 vWearX;
-varying vec3 vWearY;
-varying vec3 vWearZ;`;
+varying vec3 vWearN;`;
 
 const VERTEX = `
 vWearAt = transformed;
-vWearN = objectNormal;
-vWearX = normalize( normalMatrix * vec3( 1.0, 0.0, 0.0 ) );
-vWearY = normalize( normalMatrix * vec3( 0.0, 1.0, 0.0 ) );
-vWearZ = normalize( normalMatrix * vec3( 0.0, 0.0, 1.0 ) );`;
+vWearN = objectNormal;`;
 
 const FRAGMENT_PARS = `
 uniform sampler2D wearMap;
-uniform sampler2D wornMap;
 uniform sampler2D wearNormalMap;
 uniform float wearOn;
 uniform vec4 wearTune;
@@ -98,11 +91,13 @@ uniform vec2 wearLow;
 uniform vec3 fillSky;
 uniform vec3 fillGround;
 uniform vec3 fillAhead;
+uniform mat3 normalMatrix;
 varying vec3 vWearAt;
 varying vec3 vWearN;
-varying vec3 vWearX;
-varying vec3 vWearY;
-varying vec3 vWearZ;`;
+// The object's own axes as the eye sees them, worked out here rather than passed from each vertex.
+#define vWearX normalize( normalMatrix[ 0 ] )
+#define vWearY normalize( normalMatrix[ 1 ] )
+#define vWearZ normalize( normalMatrix[ 2 ] )`;
 
 // wearTune: tiles a metre, grime, the share of the paint worn through, relief.
 // wearFinish: how far the grime moves the roughness, the bare metal's roughness and metalness, fill.
@@ -120,34 +115,91 @@ if ( wearA.y > wearA.x && wearA.y > wearA.z ) {
   wearU = vWearZ;
 }
 wearUv *= wearTune.x;
+// Red the grime, green the roughness, the alpha how worn the paint is; the grime read again at a
+// quarter of the scale deepens it in broad stains.
 vec4 wearT = texture2D( wearMap, wearUv );
-float wearWide = wearT.g;
+float wearWide = texture2D( wearMap, wearUv * 0.23 + 0.37 ).r;
 float wearClean = pow( wearT.r * mix( 1.0, wearWide, 0.5 ), wearDirtPower );
 float wearGrime = mix( 1.0, wearClean, wearTune.y * wearOn );
-float wearBareK = 0.0;
-if ( wearTune.z > 0.0 ) wearBareK = wearOn * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * texture2D( wornMap, wearUv ).r );
-diffuseColor.rgb = mix( diffuseColor.rgb * mix( vec3( 1.0 ), mix( wearDirt, vec3( 1.0 ), wearClean ), wearTune.y * wearOn ), wearBare, wearBareK );
-diffuseColor.rgb *= 1.0 - wearLow.x * wearOn * ( 1.0 - smoothstep( 0.0, wearLow.y, vWearAt.y ) ) * mix( 0.6, 1.0, 1.0 - wearClean );`;
+diffuseColor.rgb *= mix( vec3( 1.0 ), mix( wearDirt, vec3( 1.0 ), wearClean ), wearTune.y * wearOn );
+#ifdef WEAR_CHIPS
+float wearBareK = wearOn * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * wearT.a );
+diffuseColor.rgb = mix( diffuseColor.rgb, wearBare, wearBareK );
+#endif
+#ifdef WEAR_LOW
+diffuseColor.rgb *= 1.0 - wearLow.x * wearOn * ( 1.0 - smoothstep( 0.0, wearLow.y, vWearAt.y ) ) * mix( 0.6, 1.0, 1.0 - wearClean );
+#endif`;
 
 const ROUGH = `
-roughnessFactor = mix( clamp( roughnessFactor + ( wearT.g - 0.5 ) * wearFinish.x * wearOn, 0.08, 1.0 ), wearFinish.y, wearBareK );`;
+roughnessFactor = clamp( roughnessFactor + ( wearT.g - 0.5 ) * wearFinish.x * wearOn, 0.08, 1.0 );
+#ifdef WEAR_CHIPS
+roughnessFactor = mix( roughnessFactor, wearFinish.y, wearBareK );
+#endif`;
 
 const METAL = `
-metalnessFactor = mix( metalnessFactor, wearFinish.z, wearBareK );`;
+#ifdef WEAR_CHIPS
+metalnessFactor = mix( metalnessFactor, wearFinish.z, wearBareK );
+#endif`;
 
 const RELIEF = `
-if ( wearTune.w > 0.0 ) {
-  vec3 wearD = texture2D( wearNormalMap, wearUv ).xyz * 2.0 - 1.0;
-  normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w * wearOn );
-}`;
+#ifdef WEAR_RELIEF
+vec3 wearD = texture2D( wearNormalMap, wearUv ).xyz * 2.0 - 1.0;
+normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w * wearOn );
+#endif`;
 
 const FILL_LIGHT = `
-vec3 wearUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-vec3 wearAhead = normalize( ( viewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz );
+vec3 wearUp = viewMatrix[ 1 ].xyz;
+vec3 wearAhead = viewMatrix[ 2 ].xyz;
 vec3 wearCavity = mix( 1.0, wearGrime, 0.7 ) * wearFinish.w * wearFillTint.rgb;
 irradiance += ( mix( fillGround, fillSky, 0.5 + 0.5 * dot( normal, wearUp ) ) + fillAhead * wearFillTint.w * max( 0.0, dot( normal, wearAhead ) ) ) * wearCavity;
 vec3 wearR = reflect( - geometryViewDir, normal );
-radiance += ( fillAhead * wearFillTint.w * pow( max( 0.0, dot( wearR, wearAhead ) ), 3.0 ) * 1.6 + fillSky * 0.6 ) * wearCavity;`;
+float wearGlint = max( 0.0, dot( wearR, wearAhead ) );
+radiance += ( fillAhead * wearFillTint.w * wearGlint * wearGlint * wearGlint * 1.6 + fillSky * 0.6 ) * wearCavity;`;
+
+// three's lights as its own chunk draws them, the same light to the last bit, but cheaper: the
+// lamps of the cabin's pool past the first four are drawn in two groups, each passed over whole
+// when every lamp in it is out (a colour of nought, as the pool's spare lamps are), and a lamp is
+// worked out on a point only where it reaches it (its light there not nought). The pool always
+// holds ten lamps, most rooms light fewer, and most points lie past the reach of most lamps, yet
+// three works out every lamp on every point. A test for each lamp being out cost more than it
+// saved where all ten are lit; two do not. Three's own chunk where its lamps cast shadows, or
+// where the chunk is no longer as written for.
+const POINT_LIGHTS = /#if \( NUM_POINT_LIGHTS > 0 \) && defined\( RE_Direct \)[\s\S]*?#pragma unroll_loop_end\n#endif\n/;
+function lightsBegin(count, shadows) {
+  const chunk = THREE.ShaderChunk.lights_fragment_begin;
+  if (shadows > 0 || count === 0 || chunk.match(new RegExp(POINT_LIGHTS, 'g'))?.length !== 1) return null;
+  const lamp = (i) => `\tpointLight = pointLights[ ${i} ];\n\tgetPointLightInfo( pointLight, geometryPosition, directLight );\n\tif ( directLight.visible ) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n`;
+  const groups = [[0, 4], [4, 7], [7, count]].map(([a, b]) => [a, Math.min(b, count)]).filter(([a, b]) => b > a);
+  const drawn = groups.map(([a, b], g) => {
+    const lamps = Array.from({ length: b - a }, (_, k) => lamp(a + k)).join('');
+    if (g === 0) return lamps;
+    const lit = Array.from({ length: b - a }, (_, k) => `pointLights[ ${a + k} ].color`).join(' + ');
+    return `if ( dot( ${lit}, vec3( 1.0 ) ) > 0.0 ) {\n${lamps}}\n`;
+  }).join('');
+  return chunk.replace(POINT_LIGHTS, `#if defined( RE_Direct )\nPointLight pointLight;\n${drawn}#endif\n`);
+}
+
+// Three's standard shader with its lamps worked out as wear's are (lightsBegin), the same light
+// to the last bit, for each standard material in `roots` (a material, or a group whose meshes'
+// materials are taken) that is neither worn nor patched already. Returns its first argument.
+export function cheaperLamps(...roots) {
+  if (typeof globalThis.document?.createElementNS !== 'function') return roots[0];
+  const patch = (m) => {
+    if (!m?.isMeshStandardMaterial || m.userData.wear || m.userData.lamps) return;
+    if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return;
+    m.userData.lamps = true;
+    m.onBeforeCompile = (shader) => {
+      const lights = lightsBegin(shader.numPointLights, shader.numPointLightShadows);
+      if (lights) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lights);
+    };
+    m.customProgramCacheKey = () => 'falcon-lamps';
+  };
+  for (const root of roots) {
+    if (root?.isMaterial) patch(root);
+    else root?.traverse?.((o) => [].concat(o.material ?? []).forEach(patch));
+  }
+  return roots[0];
+}
 
 const after = (text, chunk, add) => {
   const line = `#include <${chunk}>`;
@@ -276,14 +328,16 @@ export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
 // `mirror` how strongly it reflects its surroundings, `room` which surroundings ('cockpit', or
 // 'room' for the rooms behind it), `tint` the fill's colour on it and `ahead` how much of the
 // canopy's glow it takes (none away from the cockpit); `low` how much darker it grimes toward the
-// floor, up to `under` metres over it (in the part's own metres). Grime and chips are laid over the colour
+// floor, up to `under` metres over it (in the part's own metres); `keepMirror` keeps a cockpit
+// part's reflection at the default level, where the cockpit's other metal is drawn without it. Grime and chips are laid over the colour
 // the vertices carry too, so parts merged into one mesh wear alike. Returns the material; a copy
 // of it is worn the same way with wear(copy, material.userData.wearWith).
 export function wear(material, how = {}) {
   const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2 } = how;
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
   // At the lowest graphics level the wear is left off: the plain colours cost far less a pixel.
-  if (LEVEL === 'low') return material;
+  // Its lamps are still worked out the cheaper way (cheaperLamps), which draws the same light.
+  if (LEVEL === 'low') return cheaperLamps(material);
   const own = {
     wearTune: { value: new THREE.Vector4(scale, grime, chips, bumps) },
     wearFinish: { value: new THREE.Vector4(spread, bareRough, bareMetal, share) },
@@ -293,10 +347,20 @@ export function wear(material, how = {}) {
     wearFillTint: { value: new THREE.Vector4(...new THREE.Color(tint).toArray(), ahead) },
     wearLow: { value: new THREE.Vector2(low, under) },
   };
-  if (mirror > 0) {
+  // At the default level the cockpit's metal mirrors nothing but where a part keeps it (keepMirror,
+  // the canopy's frames): the reflection cost the cockpit a tenth of its draw.
+  if (mirror > 0 && !(LEVEL === 'medium' && room === 'cockpit' && !how.keepMirror)) {
     material.envMap = surround(room);
     material.envMapIntensity = mirror;
   }
+  // What a material does not take is left out of its shader, not passed over in it: a part of the
+  // shader that is never run still cost every pixel a few percent.
+  const defines = { ...material.defines };
+  for (const name of ['WEAR_CHIPS', 'WEAR_LOW', 'WEAR_RELIEF']) delete defines[name];
+  if (chips > 0) defines.WEAR_CHIPS = '';
+  if (low > 0) defines.WEAR_LOW = '';
+  if (bumps > 0) defines.WEAR_RELIEF = '';
+  material.defines = defines;
   material.userData.wear = own;
   material.userData.wearWith = { ...how };
   material.onBeforeCompile = (shader) => {
@@ -311,6 +375,8 @@ export function wear(material, how = {}) {
     f = after(f, 'metalnessmap_fragment', METAL);
     f = after(f, 'normal_fragment_maps', RELIEF);
     f = before(f, 'lights_fragment_end', FILL_LIGHT);
+    const lights = lightsBegin(shader.numPointLights, shader.numPointLightShadows);
+    if (lights) f = f.replace('#include <lights_fragment_begin>', lights);
     shader.vertexShader = v;
     shader.fragmentShader = f;
   };

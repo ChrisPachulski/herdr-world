@@ -34,7 +34,7 @@ import { AX, AY, GROW, POD_R, POD_BACK, CONE as HULL_CONE, TIP as HULL_TIP, toRo
   RING, COCKPIT, CANOPY_CHIN, POD_SIDE_ANGLES, POD_SIDE_AFT, POD_SIDE_FRONT, POD_SIDE_SPLIT, coneTaper, TUBE_PATH, SEATS, SEATED_EYE, HELM,
   AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS } from './plan.js';
 import { reading, readout } from '../../hyperdrive.js';
-import { wear, fill as fillWith, relief } from './wear.js';
+import { wear, fill as fillWith, relief, cheaperLamps } from './wear.js';
 
 const TAU = Math.PI * 2;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -1238,19 +1238,19 @@ export function build({ zones }) {
   const tubeGrey = grey.clone();
   wear(tubeFloor, { scale: 1.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#8A8B8C', contrast: 1.4, fill: 0.6 });
   wear(tubeGrey, { scale: 2, grime: 0.7, chips: 0.03, relief: 0.4, bare: '#A9A9A7', contrast: 1.3, fill: 0.6 });
-  wear(canopyFrame, { scale: 2.6, grime: 1, chips: 0.05, relief: 0.8, bare: '#A39D94', fill: 2.4, dirt: '#4A2E1C', contrast: 1.8, mirror: 0.55 });
-  wear(framePlate, { scale: 2.6, grime: 1, chips: 0.06, relief: 0.8, bare: '#A39D94', fill: 2.4, dirt: '#4F2F1A', contrast: 2, mirror: 0.55 });
-  wear(frame, { scale: 2.2, grime: 0.9, chips: 0.035, relief: 0.6, bare: '#9C9A96', dirt: '#46301F', contrast: 1.5 });
-  wear(metal, { scale: 2.2, grime: 0.85, chips: 0.04, relief: 0.5, bare: '#A5A3A0', dirt: '#46301F', contrast: 1.4 });
-  wear(grey, { scale: 2.2, grime: 0.65, chips: 0.03, relief: 0.4, bare: '#B4B3B0', contrast: 1.3 });
-  wear(rivet, { scale: 2.5, grime: 0.6, chips: 0.1, relief: 0.2, bare: '#C2C0BB' });
-  wear(canopyFastener, { scale: 2.5, grime: 0.7, chips: 0.08, relief: 0.2, bare: '#BCB9B2', dirt: '#4A2E1C' });
-  for (const dark of [black, blackBoth, plating]) wear(dark, { scale: 1.8, grime: 0.85, chips: 0.02, relief: 0.5, bare: '#6A6B6D', dirt: '#3A2C20', contrast: 1.4 });
-  wear(shell, { scale: 1.8, grime: 0.75, chips: 0.03, relief: 0.4, bare: '#8C8A86', contrast: 1.3 });
-  wear(face, { scale: 1.6, grime: 0.75, chips: 0.01, relief: 0.3, bare: '#7A7C80', spread: 0.3, dirt: '#3E3024', contrast: 1.5, fill: 2.1 });
-  wear(floor, { scale: 1.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#8A8B8C', contrast: 1.4 });
+  wear(canopyFrame, { scale: 2.6, grime: 1, chips: 0.05, relief: 0.8, bare: '#A39D94', fill: 2.4, dirt: '#4A2E1C', contrast: 1.8, mirror: 0.55, keepMirror: true });
+  wear(framePlate, { scale: 2.6, grime: 1, chips: 0.06, relief: 0.8, bare: '#A39D94', fill: 2.4, dirt: '#4F2F1A', contrast: 2, mirror: 0.55, keepMirror: true });
+  wear(frame, { scale: 2.2, grime: 0.9, chips: 0.035, relief: 0.6, bare: '#9C9A96', dirt: '#46301F', contrast: 1.5, mirror: 0.4 });
+  wear(metal, { scale: 2.2, grime: 0.85, chips: 0.04, relief: 0.5, bare: '#A5A3A0', dirt: '#46301F', contrast: 1.4, mirror: 0.5 });
+  wear(grey, { scale: 2.2, grime: 0.65, chips: 0.03, relief: 0.4, bare: '#B4B3B0', contrast: 1.3, mirror: 0.6 });
+  wear(rivet, { scale: 2.5, grime: 0.6, chips: 0.1, relief: 0.2, bare: '#C2C0BB', mirror: 0.9 });
+  wear(canopyFastener, { scale: 2.5, grime: 0.7, chips: 0.08, relief: 0.2, bare: '#BCB9B2', dirt: '#4A2E1C', mirror: 0.7 });
+  for (const dark of [black, blackBoth, plating]) wear(dark, { scale: 1.8, grime: 0.85, chips: 0.02, relief: 0.5, bare: '#6A6B6D', dirt: '#3A2C20', contrast: 1.4, mirror: 0.3 });
+  wear(shell, { scale: 1.8, grime: 0.75, chips: 0.03, relief: 0.4, bare: '#8C8A86', contrast: 1.3, mirror: 0.25 });
+  wear(face, { scale: 1.6, grime: 0.75, chips: 0.01, relief: 0.3, bare: '#7A7C80', spread: 0.3, dirt: '#3E3024', contrast: 1.5, mirror: 0.4, fill: 2.1 });
+  wear(floor, { scale: 1.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#8A8B8C', contrast: 1.4, mirror: 0.25 });
   wear(seal, { scale: 1.6, grime: 0.5, chips: 0, relief: 0.2, spread: 0.15 });
-  const conduit = wear(new THREE.MeshStandardMaterial({ color: '#8E867B', roughness: 0.4, metalness: 0.65 }), { scale: 2.5, grime: 0.8, chips: 0.05, relief: 0.3, bare: '#B3B1AC', dirt: '#46301F', contrast: 1.3 });
+  const conduit = wear(new THREE.MeshStandardMaterial({ color: '#8E867B', roughness: 0.4, metalness: 0.65 }), { scale: 2.5, grime: 0.8, chips: 0.05, relief: 0.3, bare: '#B3B1AC', dirt: '#46301F', contrast: 1.3, mirror: 0.8 });
   for (const cloth of [padding, pleat, hide, stitch]) wear(cloth, { scale: 1.8, grime: 0.55, chips: 0, relief: 0.12, spread: 0.1 });
 
   ///////////////
@@ -1259,15 +1259,15 @@ export function build({ zones }) {
   // The passage's own copies of the corridor's materials, worn as the cockpit's are: the pads a
   // dimmer, grimed cream, the ribs and fittings dark steel.
   const passage = {
-    cushion: wear(shared.cushion.clone(), { scale: 1.1, grime: 0.7, chips: 0, relief: 0, spread: 0.2, dirt: '#5A554C', contrast: 1.15, fill: 1.1 }),
-    iron: wear(shared.iron.clone(), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.4, bare: '#8E8C88', dirt: '#3A2A1C', contrast: 1.3, fill: 0.6 }),
+    cushion: wear(shared.cushion.clone(), { scale: 1.1, grime: 0.7, chips: 0, relief: 0.6, spread: 0.2, dirt: '#5A554C', contrast: 1.15, fill: 1.1 }),
+    iron: wear(shared.iron.clone(), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.4, bare: '#8E8C88', dirt: '#3A2A1C', contrast: 1.3, mirror: 0.3, fill: 0.6 }),
     grating: wear(shared.grating.clone(), { scale: 1.4, grime: 0.9, chips: 0.04, relief: 0.4, bare: '#8A8B8C', contrast: 1.3, fill: 0.6 }),
-    conduit: wear(shared.conduit.clone(), { scale: 2, grime: 0.8, chips: 0.04, relief: 0.3, bare: '#8E8C88', contrast: 1.3, fill: 1 }),
-    pipe: wear(shared.pipe.clone(), { scale: 2, grime: 0.7, chips: 0.05, relief: 0.3, bare: '#A9A7A2', fill: 1 }),
-    grip: wear(shared.grip.clone(), { scale: 2, grime: 0.6, chips: 0.06, relief: 0.2, bare: '#C0BFBA', fill: 0.6 }),
-    rib: wear(rib.clone(), { scale: 2.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#9C9A96', dirt: '#46301F', contrast: 1.4, fill: 2 }),
+    conduit: wear(shared.conduit.clone(), { scale: 2, grime: 0.8, chips: 0.04, relief: 0.3, bare: '#8E8C88', contrast: 1.3, mirror: 0.7, fill: 1 }),
+    pipe: wear(shared.pipe.clone(), { scale: 2, grime: 0.7, chips: 0.05, relief: 0.3, bare: '#A9A7A2', mirror: 0.9, fill: 1 }),
+    grip: wear(shared.grip.clone(), { scale: 2, grime: 0.6, chips: 0.06, relief: 0.2, bare: '#C0BFBA', mirror: 0.8, fill: 0.6 }),
+    rib: wear(rib.clone(), { scale: 2.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#9C9A96', dirt: '#46301F', contrast: 1.4, mirror: 0.6, fill: 2 }),
   };
-  passage.bulkhead = wear(rib.clone(), { scale: 1.6, grime: 0.8, chips: 0.03, relief: 0.5, bare: '#A6A39E', dirt: '#46301F', contrast: 1.3, fill: 2.5 });
+  passage.bulkhead = wear(rib.clone(), { scale: 1.6, grime: 0.8, chips: 0.03, relief: 0.5, bare: '#A6A39E', dirt: '#46301F', contrast: 1.3, mirror: 0.4, fill: 2.5 });
   passage.bulkhead.color.set('#B8B1A6');
   passage.cushion.color.set('#D2CDC2');
   passage.conduit.color.set('#3A3C40');
@@ -2374,7 +2374,7 @@ export function build({ zones }) {
     lights[name] = { lamp, power, colour: new THREE.Color(colour) };
   }
 
-  return {
+  const own = {
     lever: pivot,
     angle: REST,
     throwing: false,
@@ -2417,6 +2417,8 @@ export function build({ zones }) {
     panes,
     ceiling,
   };
+  cheaperLamps(...Object.values(zones));
+  return own;
 }
 
 ///////////////

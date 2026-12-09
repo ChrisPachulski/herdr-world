@@ -4,7 +4,7 @@
 
 import { bin, blinkStatus, block, bolts, hash, lampFlicker, lampLens, mesh, painted, quad, ramMaterials, ribbedHose, rod, soilAtFloor, surfaces, unit } from './kit.js';
 import { THREE, std, basic, box, canvasTex, glow } from '../../../storyboard/rig.js';
-import { wear, relief } from './wear.js';
+import { wear, relief, cheaperLamps } from './wear.js';
 import { STOW, DOWN, LIFT, OUT, HINGE, RAMP_LONG, rampPoint, bellyAt, RAMP, RAMP_RAMS, RING, ORIGIN, GROW, CORRIDOR, ARCH, OPENINGS, RAMP_HEAD, RAMP_WALL, PITB, B0, roundRing, rampSpot, rampMeasure, rampFloor, toRoom, overRamp, HOLD_JOINS, RING_LIMITS, THRESHOLD, SMUGGLING } from './plan.js';
 
 const TAU = Math.PI * 2;
@@ -1138,6 +1138,7 @@ export function build({ zones }) {
     zone.add(lamp);
     if (i === FLICKERING) own.lampFlicker = lampFlicker(lamp, materials.flickerLens, 17);
   });
+  cheaperLamps(...Object.values(zones));
   return own;
 }
 

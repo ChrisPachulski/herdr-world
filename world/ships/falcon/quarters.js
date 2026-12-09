@@ -18,7 +18,7 @@
 import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
-import { wear } from './wear.js';
+import { wear, cheaperLamps } from './wear.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -1596,6 +1596,7 @@ export function build({ zones }) {
   const engine = buildEngine(zones.engine, e);
   const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
+  cheaperLamps(...Object.values(zones));
   return own;
 }
 

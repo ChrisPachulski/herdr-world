@@ -31,7 +31,7 @@ import { bin, cushion, mesh, quad as wallQuad, ribbedHose, rod, surfaces } from 
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { RING, TURRETS, wellAt, ring } from './plan.js';
 import { liner, paddedArch, padding as corridorPadding } from './ramp.js';
-import { wear } from './wear.js';
+import { wear, cheaperLamps } from './wear.js';
 
 const IN = TURRETS.in;                              // the bearing the passage comes in along
 const FACE = TURRETS.face;                          // the way the turrets look out, a bearing
@@ -1330,7 +1330,9 @@ export function build({ zones }) {
   worn(mat.instruments, { chips: 0.01, relief: 0.3 });
   for (const name of ['cushion', 'padding']) worn(mat[name], { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
   buildWell(zones.well, mat);
-  return { top: buildPod(zones.turretTop, mat, 'top'), bottom: buildPod(zones.turretBottom, mat, 'bottom') };
+  const pods = { top: buildPod(zones.turretTop, mat, 'top'), bottom: buildPod(zones.turretBottom, mat, 'bottom') };
+  cheaperLamps(...Object.values(zones));
+  return pods;
 }
 
 // Work the seat: each time, it swings from where it is to the other way round, facing the port

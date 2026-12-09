@@ -21,7 +21,7 @@ import { bin, block, hash, lampFlicker, quad, ribbedHose, soilAtFloor, surfaces 
 import { lensBank, paddedArch, padding } from './ramp.js';
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
 import { HOLD, STATION_CHAIR, COUCH_SEAT, HOLD_FOOTPRINT } from './plan.js';
-import { wear as weather, relief } from './wear.js';
+import { wear as weather, relief, cheaperLamps } from './wear.js';
 
 const TAU = Math.PI * 2;
 const { high: HIGH } = HOLD;
@@ -2100,6 +2100,7 @@ export function build({ zones }) {
   const worn = { bench: helmet, shield, shade, burst, tally: { canvas: tallyCanvas, texture: tallyTexture, drawn: null }, on: false, seen: { on: 0, click: 0 }, taps: [], next: 0, live: null, turned: 0, stung: 0, flashAt: -10 };
   shield.userData.worn = worn;                      // for a test to read how the training stands
 
+  cheaperLamps(...Object.values(zones));
   return {
     lampFlicker: flicker,
     table: game,
