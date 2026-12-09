@@ -866,6 +866,11 @@ export function createPilots(scene, figure, sources, camera) {
       const dz = pilot.goal.z - pilot.z;
       const far = Math.hypot(dx, dz);
       if (far < 0.04) {
+        // On the spot itself, not the last few centimetres short of it: how far its next spots are
+        // is reckoned from the spot (a stroll is longer than 1.2 m, and the TARDIS's pilot, 3 cm
+        // short of a spot 1.21 m from the only spot it could walk on to, never walked again).
+        pilot.x = pilot.goal.x;
+        pilot.z = pilot.goal.z;
         pilot.speed = 0;
         pilot.state = pilot.purpose;
         pilot.until = seconds + (pilot.purpose === 'look' ? between(STAY.look, pilot.chance) : pilot.purpose === 'idle' ? between(STAY.idle, pilot.chance) : 3);

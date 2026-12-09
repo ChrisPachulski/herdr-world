@@ -1462,3 +1462,41 @@ test("what a pilot knows after so many ticks, and where it is first put, does no
   assert.ok(quick.some((row) => row !== 'hidden'), 'it comes out');
   assert.deepEqual(out(50), quick);
 });
+
+test("the TARDIS's own pilot (the astronaut in a checkout without the cast), free, walks again and again by its ship, and its posed skin never enters the hull", () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const grid = hullTriangles(hull);
+  const own = castOf.get('tardis')?.[0] ?? figure;
+  ready(own);
+  const cast = { ...figure, cast: new Map([['tardis', [own]]]) };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(new THREE.Scene(), cast, () => ({ spaces: [{ berth: 'a:tardis', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:tardis', hull }] }), camera);
+  const v = new THREE.Vector3();
+  let walks = 0;
+  let deep = 0;
+  let worst = null;
+  let was = null;
+  for (let i = 0; i < 60 * 300; i += 1) {
+    pilots.tick(1 / 60, i / 60);
+    const p = pilots.where()[0];
+    if (!p.copy.root.visible) continue;
+    const moving = !!was && Math.hypot(p.x - was.x, p.z - was.z) > 1e-6;
+    if (moving && !was.moving) walks += 1;
+    was = { x: p.x, z: p.z, moving };
+    if (i % 12) continue;
+    p.copy.root.updateMatrixWorld(true);
+    p.copy.root.traverse((mesh) => {
+      if (!mesh.isSkinnedMesh) return;
+      const count = mesh.geometry.attributes.position.count;
+      for (let k = 0; k < count; k += Math.max(1, Math.round(count / 200))) {
+        mesh.getVertexPosition(k, v).applyMatrix4(mesh.matrixWorld);
+        const d = strikeDepth(grid, p.x, v.y, p.z, v.x, v.z, b.y);
+        if (d > deep) [deep, worst] = [d, { t: i / 60, clip: p.copy.playing(), state: p.state, x: p.x, z: p.z }];
+      }
+    });
+  }
+  assert.ok(walks >= 2, 'it walked ' + walks + ' times in five minutes');
+  assert.equal(deep, 0, 'skin ' + deep.toFixed(3) + ' m inside the TARDIS: ' + JSON.stringify(worst));
+});
