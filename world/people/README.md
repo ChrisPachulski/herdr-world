@@ -142,20 +142,78 @@ going and hold for each other as for a droid.
 
 ## Where a pilot stands
 
-Inside its ship's painted box (bowl.js `paintedOf`, the box deck.js draws: the hull's footprint and
-1.2 m more), `LINE` (0.65 m) in from the line, so no part of the figure crosses it, even the elbow
-of a salute. Its places (`spotsOf`) are a ring round the footprint, half a metre out, where no hull
-reaches, and places under the footprint where nothing of the hull stands over them, found by rays
-down through the ship's own meshes (`hullClear`); every way it walks is inside too. It never leaves
-the box to reach the owner. With all 32 ships out, every ship keeps at least 19 places (the TARDIS,
-smallest); the test holds every ship of the stable to three or more.
+Never anywhere its figure would reach into its own ship, for any ship and any figure. A pilot once
+stood inside the TARDIS's front door (2026-12-09): its places were found by five rays down within
+0.3 m, a figure reaches 0.4 to 1.8 m from its upright axis, and a pilot made in the frame its ship
+was berthed took the whole footprint for clear floor and kept it so.
+
+**The ship's solid** (solid.js) is a map of its own for each ship with a pilot out: the floor round
+the hull in squares of 0.1 m, each holding which slabs of 0.25 m over it, from the floor up, any
+part of the hull reaches into (the last is everything over 3.75 m). It is made from the hull's own
+triangles in the hull's own frame, each part's matrix composed up to the hull from the parts'
+own, so it never leans on a world matrix last worked out for a frame, nor on the hull being shown:
+cabin.js hides the whole hull while the owner sits inside it. A part hidden below the hull is left
+out until it is shown, as are light (a glow, a flame) and skinned figures, and hull within 3 cm of
+the floor (the plate a ship stands on) is no obstacle. Each triangle is cut into the squares it
+crosses, so every square it touches is marked with the slabs it spans there, and none it misses.
+The pilots look at it twice a second against the pose of every part relative to the hull, its
+being shown and the floor's height in the hull's frame: a part that has moved, appeared or been
+shown is drawn in where it is now, and nothing is rubbed out, so a ramp that came down stays
+blocked. A ship's solid is made 4 ms a frame, one ship at a time, so a hall of pilots coming out
+at once holds up no frame (Cost, below).
+
+**The figure's room** (figure.js `workOnFigure`) is worked out clip by clip from the figure's own
+posed skin: up to 800 of its vertices, posed every twentieth of a second through each clip, each
+read as the level line from the figure's upright axis out to it. Per slab, and per bearing round
+the axis in 3-degree steps, it keeps how far any such line reaches: so how far a clip reaches by
+height at any heading, and where it reaches at one. It is worked out a few poses a frame, standing
+easy and walking first, and kept on the figure for every copy of it.
+
+**Its places** (`spotsOf`) are inside its ship's painted box (bowl.js `paintedOf`, the box
+deck.js draws: the hull's footprint and 1.2 m more), `LINE` (0.65 m) in from the line: a ring round
+the footprint half a metre out, or, where the figure does not fit there, the same place moved out
+to the line less `LINE`, and places under the footprint, within 3 m of its edge. A place is one
+only where nothing of the hull, at any height, stands within 0.3 m of it, and the figure standing
+easy (its `ease`, or its `idle` when it has none) fits at every heading, its reach in each slab
+plus 0.08 m clear of every square the hull marks in that slab (`clearanceOf`). A pilot has no
+places, and is not shown, until its ship is listed, its solid made and its figure's room for
+standing easy worked out: nothing is taken for clear. Its places, and every answer about a place,
+are worked out again whenever the berth, the floor, the hull itself, its solid or where the hull
+stands changes; a pilot whose place no longer fits goes to the nearest that does, walking when the
+way there is clear, else put there.
+
+**Its ways** (`clearWay`) are clear when every quarter metre is a place as above and its walk
+fits at the middle of every eighth of a metre, along the way and 0.3 radians either side, its
+stride's reach by bearing clear of the hull's squares.
+
+**Its clips** are each played only where they fit. One that loops while it stands (its idles,
+looks and work) fits by its reach at every heading where it stands; when the one picked does not, it
+plays another of that kind that does, and with none, it stands easy. A one-shot (a salute, a
+greeting, a habit) starts only once the pilot is turned to within 0.15 radians of where it turns
+to, standing easy till then, and only when it fits at its heading, 0.15 either side, by its reach
+along each bearing; else another of its kind that fits (the salute for the greeting and the other
+way round), and with none, a greeting is stood through easy, turned to the owner, and a habit is
+let go until another falls due. One that has come to not fit (the pilot turned on with the owner
+past that, or a part of its ship moved) is let go, back to standing easy. Every answer is only ever
+too strict: a square counts from its nearest point and over every bearing it spans.
+
+With all 32 ships out, the TARDIS keeps 19 places and every other ship over 150.
+At the TARDIS a pilot has one clear way among its 19 places (the astronaut and the ship's own
+alike, 2026-12-09): its stride, swung 0.3 radians either side, reaches the plinth from nearly every
+one, so it does not stroll; it stands at its place in whatever fits there (the ship's own pilot:
+its look at 17 of them, its first idle at none). The test holds every ship of the stable to three places or more,
+builds every ship for real and measures, apart from the map and the rooms, with level lines from
+the figure's axis to its posed vertices against the hull's own triangles, that no clip it allows
+at the places nearest the hull, nor its walk along their ways, puts skin inside the ship; with
+the cast in this checkout, each ship's own figures as well.
 
 ## Meeting a pilot
 
 A pilot notices the owner within 12 m on its floor (let go at 15 m): it stops, turns to them at
 once, plays `greet` (or `salute` when its figure has none) once after a delay of its own, 0.2 to
-1.4 seconds, and a second pilot of the same ship at least 0.5 seconds after the first, then `ease`,
-turned to them, and takes up what it was doing when they go. One whose ship needs the owner
+1.4 seconds, and once turned to them, a second pilot of the same ship at least 0.5 seconds after
+the first, then `ease`, turned to them, and takes up what it was doing when they go; where the
+greeting does not fit beside its ship (above), it stands easy through it. One whose ship needs the owner
 calls them, standing easy between, with a gap of its own between calls, 8 to 14 seconds: each call
 the salute, or, when its figure has its own `greet`, the salute and the greet by turns, never the
 same twice running; between calls, a habit now and then (below). It is faced by the dot
@@ -204,3 +262,10 @@ curved glass shows them as it shows the droids: drawn by themselves in its pass,
 never cut finer (gather.js and mirror.js leave skinned meshes so). They come and go with the
 crew's graphics setting: out at medium, high and ultra, not at low; `?pilots=0` leaves them out
 to compare.
+
+Keeping them off their ships costs, measured in the page with 29 pilots out by 26 ships
+(2026-12-09): each ship's solid 5 to 70 ms in all, made 4 ms a frame over 2 to 15 frames (at
+most 9.5 ms in one); each figure's room 0.2 to 0.65 s of work, about
+3 ms a frame (at most 9 ms) while there is any; each look at whether a ship's parts have moved
+0.18 ms on average, twice a second a ship; a pilot's places worked out again at most 35 ms, and a
+way asked once for each place it starts from, 0.9 ms on average. `report().costs` gives them.
