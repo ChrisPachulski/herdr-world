@@ -12,6 +12,7 @@
 // y = 0, the saucer's middle at the origin, bearings atan2(x, z).
 import { surfaces } from './kit.js';
 import { ringDeckMaterial, ringDeckUV } from './ramp.js';
+import { wear } from './wear.js';
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { within } from '../../floorplan.js';
 import { RING, ring, SMUGGLING, SMUGGLING_BAYS, PLATES, SMUGGLING_FLOOR, plateSpot, compartmentFloor, downAt, upAt, hideAt } from './plan.js';
@@ -307,7 +308,7 @@ export function build({ zones }) {
   const shared = surfaces();
   const m = {
     deck: ringDeckMaterial(),
-    under: std('#C7C6C2', { rough: 0.74, metal: 0.24, emissive: '#777C83', ei: 0.09 }),
+    under: std('#B9B4AC', { rough: 0.6, metal: 0.35, emissive: '#4A4640', ei: 0.05 }),
     edge: std('#96989A', { rough: 0.62, metal: 0.35 }),
     rim: shared.frame.clone(),
     hold: std('#FFFFFF', { rough: 0.85, metal: 0.25, side: THREE.BackSide }),
@@ -336,6 +337,12 @@ export function build({ zones }) {
   m.olive.map = crateSide('#737C7D', '#B2B6B4');
   m.rust.map = crateSide('#656D70', '#A7AEAE');
   m.hold.map = holdWall();
+  // The plates, the compartments and the cargo are worn as the corridor over them is (wear.js).
+  const worn = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.006, relief: 0.45, bare: '#6E6A64', contrast: 1.4, mirror: 0.3, fill: 1, ...o });
+  // Little bare metal down here: chips catch what light there is and read as dust.
+  for (const material of [m.under, m.edge, m.rim, m.hold, m.rib, m.olive, m.rust, m.case, m.spice, m.socket]) worn(material);
+  for (const material of [m.tin, m.gun, m.steel, m.cell]) worn(material, { chips: 0.015, mirror: 0.6, bare: '#8A857D' });
+  worn(m.cloth, { grime: 0.6, chips: 0, relief: 0.2, spread: 0.2 });
   // What goes dark down in a compartment once the plates are shut over the owner: the corridor's
   // lamps light everything under the deck as well, so the walls and the cargo are dimmed instead.
   const dims = [m.hold, m.rib, m.rim, m.olive, m.rust, m.case, m.tin, m.cloth, m.gun, m.steel, m.grip, m.cell, m.cap, m.cable, m.under, m.edge, m.socket].map((material) => ({ material, base: material.color.clone() }));

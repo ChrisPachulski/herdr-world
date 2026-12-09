@@ -1,0 +1,320 @@
+// Wear on the cockpit's painted metal: grime, chipped paint and scratches, the relief they leave,
+// and the dim light that fills the room between its lamps. Each material handed to wear() is drawn
+// through three's own standard shader with a few lines added: three maps of one metre of worn
+// paint (maps/wear.py makes them) are laid on each face from the side it most nearly faces, at a
+// scale and strength the material gives, so no part needs uvs of its own and the wear runs on
+// across every part at one size. The fill is light from no lamp: a cool sky above, a dark floor
+// below and the glass ahead, dimmed in the grime, so what the lamps do not reach is dark but not
+// black. The cockpit and the hold wear it; the hold takes none of the glass's glow.
+//
+// Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
+// window or document), and at the lowest graphics level (graphics.js), wear() leaves the material
+// as it is.
+import { THREE } from '../../../storyboard/rig.js';
+
+// The page's graphics level, read as graphics.js reads it (a ship may not import that file): the
+// query's, else the one the bridge wrote into the page's meta tag. Only 'low' matters here.
+const LEVEL = (() => {
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('graphics');
+  const levels = ['low', 'medium', 'high', 'ultra'];
+  if (levels.includes(asked)) return asked;
+  return globalThis.document?.querySelector?.('meta[name="herdr-world-graphics"]')?.content ?? 'medium';
+})();
+
+// worn.webp holds only the top of the wear, 0.85 to 1, as 0 to 1 (maps/wear.py).
+const MAPS = { wear: 'wear.webp', worn: 'worn.webp', relief: 'wear-normal.webp' };
+
+// The fill's three lights, in linear colour and strength, and what idle sets them to.
+export const FILL = {
+  sky: new THREE.Color('#2E3A4C').multiplyScalar(0.55),
+  ground: new THREE.Color('#2A221A').multiplyScalar(0.4),
+  ahead: new THREE.Color('#9DB4D6').multiplyScalar(0.55),
+};
+
+let shared = null;
+function uniforms() {
+  if (shared) return shared;
+  const on = { value: 0 };
+  const loader = new THREE.TextureLoader();
+  let left = Object.keys(MAPS).length;
+  const map = (file) => {
+    const texture = loader.load(new URL(`./maps/${file}`, import.meta.url).href, () => {
+      left -= 1;
+      if (!left) on.value = 1;
+    });
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.anisotropy = 8;
+    return { value: texture };
+  };
+  shared = {
+    wearOn: on,
+    wearMap: map(MAPS.wear),
+    wornMap: map(MAPS.worn),
+    wearNormalMap: map(MAPS.relief),
+    fillSky: { value: FILL.sky.clone() },
+    fillGround: { value: FILL.ground.clone() },
+    fillAhead: { value: FILL.ahead.clone() },
+  };
+  return shared;
+}
+
+// The fill as it is now: `power` 0 to 1 (a thump puts it out), `sky` the jump's light and
+// `amount` how much of it comes in.
+export function fill(power, sky = null, amount = 0) {
+  if (!shared) return;
+  shared.fillSky.value.copy(FILL.sky).multiplyScalar(power);
+  shared.fillGround.value.copy(FILL.ground).multiplyScalar(power);
+  shared.fillAhead.value.copy(FILL.ahead);
+  if (sky && amount > 0) shared.fillAhead.value.lerp(sky, amount).multiplyScalar(1 + 2 * amount);
+}
+
+const VERTEX_PARS = `
+varying vec3 vWearAt;
+varying vec3 vWearN;
+varying vec3 vWearX;
+varying vec3 vWearY;
+varying vec3 vWearZ;`;
+
+const VERTEX = `
+vWearAt = transformed;
+vWearN = objectNormal;
+vWearX = normalize( normalMatrix * vec3( 1.0, 0.0, 0.0 ) );
+vWearY = normalize( normalMatrix * vec3( 0.0, 1.0, 0.0 ) );
+vWearZ = normalize( normalMatrix * vec3( 0.0, 0.0, 1.0 ) );`;
+
+const FRAGMENT_PARS = `
+uniform sampler2D wearMap;
+uniform sampler2D wornMap;
+uniform sampler2D wearNormalMap;
+uniform float wearOn;
+uniform vec4 wearTune;
+uniform vec4 wearFinish;
+uniform vec3 wearBare;
+uniform vec3 wearDirt;
+uniform float wearDirtPower;
+uniform vec4 wearFillTint;
+uniform vec2 wearLow;
+uniform vec3 fillSky;
+uniform vec3 fillGround;
+uniform vec3 fillAhead;
+varying vec3 vWearAt;
+varying vec3 vWearN;
+varying vec3 vWearX;
+varying vec3 vWearY;
+varying vec3 vWearZ;`;
+
+// wearTune: tiles a metre, grime, the share of the paint worn through, relief.
+// wearFinish: how far the grime moves the roughness, the bare metal's roughness and metalness, fill.
+const COLOUR = `
+vec3 wearN = normalize( vWearN );
+vec3 wearA = abs( wearN );
+vec2 wearUv = vWearAt.xy;
+vec3 wearU = vWearX;
+vec3 wearV = vWearY;
+if ( wearA.y > wearA.x && wearA.y > wearA.z ) {
+  wearUv = vWearAt.xz;
+  wearV = vWearZ;
+} else if ( wearA.x > wearA.z ) {
+  wearUv = vWearAt.zy;
+  wearU = vWearZ;
+}
+wearUv *= wearTune.x;
+vec4 wearT = texture2D( wearMap, wearUv );
+float wearWide = wearT.g;
+float wearClean = pow( wearT.r * mix( 1.0, wearWide, 0.5 ), wearDirtPower );
+float wearGrime = mix( 1.0, wearClean, wearTune.y * wearOn );
+float wearBareK = 0.0;
+if ( wearTune.z > 0.0 ) wearBareK = wearOn * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * texture2D( wornMap, wearUv ).r );
+diffuseColor.rgb = mix( diffuseColor.rgb * mix( vec3( 1.0 ), mix( wearDirt, vec3( 1.0 ), wearClean ), wearTune.y * wearOn ), wearBare, wearBareK );
+diffuseColor.rgb *= 1.0 - wearLow.x * wearOn * ( 1.0 - smoothstep( 0.0, wearLow.y, vWearAt.y ) ) * mix( 0.6, 1.0, 1.0 - wearClean );`;
+
+const ROUGH = `
+roughnessFactor = mix( clamp( roughnessFactor + ( wearT.g - 0.5 ) * wearFinish.x * wearOn, 0.08, 1.0 ), wearFinish.y, wearBareK );`;
+
+const METAL = `
+metalnessFactor = mix( metalnessFactor, wearFinish.z, wearBareK );`;
+
+const RELIEF = `
+if ( wearTune.w > 0.0 ) {
+  vec3 wearD = texture2D( wearNormalMap, wearUv ).xyz * 2.0 - 1.0;
+  normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w * wearOn );
+}`;
+
+const FILL_LIGHT = `
+vec3 wearUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+vec3 wearAhead = normalize( ( viewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz );
+vec3 wearCavity = mix( 1.0, wearGrime, 0.7 ) * wearFinish.w * wearFillTint.rgb;
+irradiance += ( mix( fillGround, fillSky, 0.5 + 0.5 * dot( normal, wearUp ) ) + fillAhead * wearFillTint.w * max( 0.0, dot( normal, wearAhead ) ) ) * wearCavity;
+vec3 wearR = reflect( - geometryViewDir, normal );
+radiance += ( fillAhead * wearFillTint.w * pow( max( 0.0, dot( wearR, wearAhead ) ), 3.0 ) * 1.6 + fillSky * 0.6 ) * wearCavity;`;
+
+const after = (text, chunk, add) => {
+  const line = `#include <${chunk}>`;
+  if (!text.includes(line)) throw new Error(`wear: no ${chunk} in the shader`);
+  return text.replace(line, `${line}\n${add}`);
+};
+const before = (text, chunk, add) => {
+  const line = `#include <${chunk}>`;
+  if (!text.includes(line)) throw new Error(`wear: no ${chunk} in the shader`);
+  return text.replace(line, `${add}\n${line}`);
+};
+
+// What the cockpit's metal mirrors: its own surroundings, not the hall's. A dark warm room, the
+// canopy's cool glow ahead and above with the hangar's bright floor in it, the side windows, and
+// the warm working lamps low at either side. Room coordinates: the nose toward +z, up +y.
+const around = {};
+function surround(room = 'cockpit') {
+  if (around[room]) return around[room];
+  if (room === 'room') return (around.room = roomLight());
+  const [w, h] = [256, 128];
+  const data = new Uint16Array(w * h * 4);
+  const spot = (d, x, y, z, width) => Math.exp(-((d[0] - x) ** 2 + (d[1] - y) ** 2 + (d[2] - z) ** 2) / width);
+  for (let j = 0; j < h; j += 1) {
+    const lat = ((j + 0.5) / h - 0.5) * Math.PI;
+    for (let i = 0; i < w; i += 1) {
+      const lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI;
+      const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+      const glass = Math.max(0, Math.min(1, (d[2] + 0.15) / 0.5)) * Math.max(0, Math.min(1, (d[1] + 0.05) / 0.25));
+      const side = Math.max(0, Math.abs(d[0]) - 0.55) * Math.max(0, d[1] - 0.2) * 1.6;
+      const floor = glass * Math.exp(-(((d[1] - 0.02) / 0.06) ** 2));
+      const warm = spot(d, 0.75, -0.25, 0.6, 0.03) + spot(d, -0.75, -0.25, 0.6, 0.03) + 0.5 * spot(d, 0, 1, -0.3, 0.08);
+      const rgb = [0.025 + 0.28 * glass + 0.12 * side + 0.9 * floor + 2.2 * warm * 1.0,
+        0.022 + 0.34 * glass + 0.14 * side + 0.95 * floor + 2.2 * warm * 0.72,
+        0.02 + 0.45 * glass + 0.18 * side + 1.0 * floor + 2.2 * warm * 0.45];
+      rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = THREE.DataUtils.toHalfFloat(v); });
+      data[(j * w + i) * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    }
+  }
+  around.cockpit = environment(data, w, h);
+  return around.cockpit;
+}
+
+function environment(data, w, h) {
+  const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// What the metal of the rooms behind the cockpit mirrors: a dark brown room, its low ceiling
+// dotted with small warm lamps and one cool strip, the floor darkest. It has no way it faces, so
+// it serves every room whichever way the ship lies.
+function roomLight() {
+  const [w, h] = [256, 128];
+  const data = new Uint16Array(w * h * 4);
+  const lamps = Array.from({ length: 9 }, (_, i) => {
+    const lon = (i / 9) * 2 * Math.PI + 0.4 * Math.sin(i * 2.7);
+    const lat = 0.55 + 0.35 * ((i * 0.618) % 1);
+    return { d: [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)], cool: i === 4 };
+  });
+  for (let j = 0; j < h; j += 1) {
+    const lat = ((j + 0.5) / h - 0.5) * Math.PI;
+    for (let i = 0; i < w; i += 1) {
+      const lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI;
+      const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+      const up = Math.max(0, d[1]);
+      // The lit walls round the horizon, which a polished deck mirrors at a low angle.
+      const walls = Math.exp(-(((d[1] - 0.16) / 0.2) ** 2)) * (0.04 + 2.4 * Math.max(0, Math.sin(lon * 7)) ** 10);
+      const rgb = [0.03 + 0.05 * up + 0.3 * walls, 0.026 + 0.042 * up + 0.29 * walls, 0.022 + 0.034 * up + 0.27 * walls];
+      for (const { d: l, cool } of lamps) {
+        const k = Math.exp(-((d[0] - l[0]) ** 2 + (d[1] - l[1]) ** 2 + (d[2] - l[2]) ** 2) / (cool ? 0.02 : 0.008));
+        const ink = cool ? [2.2, 2.4, 2.6] : [2.6, 1.8, 1.0];
+        ink.forEach((v, c) => { rgb[c] += v * k; });
+      }
+      rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = THREE.DataUtils.toHalfFloat(v); });
+      data[(j * w + i) * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    }
+  }
+  return environment(data, w, h);
+}
+
+// The relief of a drawn canvas, as a normal map: light raised, dark sunk, so keys, bolts, creases
+// and line work stand off the face and the seams between panels are cut into it; `wrap` for a
+// canvas that tiles. Null where the canvas cannot be read (under Node), and at the lowest graphics
+// level, where the relief is left off as the wear is.
+export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
+  if (LEVEL === 'low') return null;
+  const pixels = canvas?.getContext?.('2d')?.getImageData?.(0, 0, canvas.width, canvas.height);
+  if (!pixels?.data || typeof document?.createElement !== 'function') return null;
+  const { width: w, height: h, data } = pixels;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i += 1) lum[i] = (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.55 + data[i * 4 + 2] * 0.15) / 255;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const pen = out.getContext('2d');
+  const normals = pen.createImageData(w, h);
+  const at = wrap
+    ? (x, y) => lum[((y + h) % h) * w + ((x + w) % w)]
+    : (x, y) => lum[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const l = Math.hypot(dx, dy, 1);
+      const i = (y * w + x) * 4;
+      normals.data[i] = 127.5 * (1 - dx / l);
+      normals.data[i + 1] = 127.5 * (1 + dy / l);
+      normals.data[i + 2] = 127.5 * (1 + 1 / l);
+      normals.data[i + 3] = 255;
+    }
+  }
+  pen.putImageData(normals, 0, 0);
+  const texture = new THREE.CanvasTexture(out);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+// Worn paint on a standard material: `scale` tiles a metre, `grime` 0 to 1, `chips` the share of
+// its paint worn through to `bare` metal, `relief` the strength of the dents and scratches,
+// `spread` how far the grime moves its roughness, `fill` how much of the fill it takes, `dirt`
+// the colour grime takes it toward, `contrast` how hard the grime's edges are (a power on the map),
+// `mirror` how strongly it reflects its surroundings, `room` which surroundings ('cockpit', or
+// 'room' for the rooms behind it), `tint` the fill's colour on it and `ahead` how much of the
+// canopy's glow it takes (none away from the cockpit); `low` how much darker it grimes toward the
+// floor, up to `under` metres over it (in the part's own metres). Grime and chips are laid over the colour
+// the vertices carry too, so parts merged into one mesh wear alike. Returns the material; a copy
+// of it is worn the same way with wear(copy, material.userData.wearWith).
+export function wear(material, how = {}) {
+  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2 } = how;
+  if (typeof globalThis.document?.createElementNS !== 'function') return material;
+  // At the lowest graphics level the wear is left off: the plain colours cost far less a pixel.
+  if (LEVEL === 'low') return material;
+  const own = {
+    wearTune: { value: new THREE.Vector4(scale, grime, chips, bumps) },
+    wearFinish: { value: new THREE.Vector4(spread, bareRough, bareMetal, share) },
+    wearBare: { value: new THREE.Color(bare) },
+    wearDirt: { value: new THREE.Color(dirt) },
+    wearDirtPower: { value: contrast },
+    wearFillTint: { value: new THREE.Vector4(...new THREE.Color(tint).toArray(), ahead) },
+    wearLow: { value: new THREE.Vector2(low, under) },
+  };
+  if (mirror > 0) {
+    material.envMap = surround(room);
+    material.envMapIntensity = mirror;
+  }
+  material.userData.wear = own;
+  material.userData.wearWith = { ...how };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms(), own);
+    let v = shader.vertexShader;
+    v = after(v, 'common', VERTEX_PARS);
+    v = after(v, 'project_vertex', VERTEX);
+    let f = shader.fragmentShader;
+    f = after(f, 'common', FRAGMENT_PARS);
+    f = after(f, 'color_fragment', COLOUR);
+    f = after(f, 'roughnessmap_fragment', ROUGH);
+    f = after(f, 'metalnessmap_fragment', METAL);
+    f = after(f, 'normal_fragment_maps', RELIEF);
+    f = before(f, 'lights_fragment_end', FILL_LIGHT);
+    shader.vertexShader = v;
+    shader.fragmentShader = f;
+  };
+  material.customProgramCacheKey = () => 'falcon-wear';
+  uniforms();
+  return material;
+}

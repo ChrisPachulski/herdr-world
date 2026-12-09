@@ -17,10 +17,11 @@
 //   build({ zones, mats, parts })   builds into zones.hold and returns what idle moves
 //   controls                        the controls in it
 //   idle(t, own, drive, all)        every frame aboard
-import { bin, block, cushion, hash, lampFlicker, quad, ribbedHose, soilAtFloor, surfaces } from './kit.js';
-import { lensBank, paddedArch } from './ramp.js';
+import { bin, block, hash, lampFlicker, quad, ribbedHose, soilAtFloor, surfaces } from './kit.js';
+import { lensBank, paddedArch, padding } from './ramp.js';
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
 import { HOLD, STATION_CHAIR, COUCH_SEAT, HOLD_FOOTPRINT } from './plan.js';
+import { wear as weather, relief } from './wear.js';
 
 const TAU = Math.PI * 2;
 const { high: HIGH } = HOLD;
@@ -135,7 +136,8 @@ function batch() {
   const step = (v, steps) => steps.reduce((best, s) => (Math.abs(s - v) < Math.abs(best - v) ? s : best));
   const rough = (m) => step(m.roughness ?? 1, [0.45, 0.7, 0.95]);
   const metal = (m) => step(m.metalness ?? 0, [0, 0.3, 0.6]);
-  const shading = (m) => [m.type, m.isMeshStandardMaterial ? rough(m) : '', m.isMeshStandardMaterial ? metal(m) : '', m.toneMapped, m.fog].join('|');
+  // Worn parts (wear.js) merge only with parts worn the same way.
+  const shading = (m) => [m.type, m.isMeshStandardMaterial ? rough(m) : '', m.isMeshStandardMaterial ? metal(m) : '', m.toneMapped, m.fog, JSON.stringify(m.userData.wearWith ?? null)].join('|');
   function done(parent) {
     const groups = new Map();
     for (const [material, list] of lots) {
@@ -176,6 +178,7 @@ function batch() {
         drawn.side = THREE.DoubleSide;
         drawn.flatShading = false;
         if (drawn.isMeshStandardMaterial) [drawn.roughness, drawn.metalness] = [rough(material), metal(material)];
+        if (material.userData.wearWith) weather(drawn, material.userData.wearWith);
       } else if (material.vertexColors) soilAtFloor(merged);
       merged.computeBoundingSphere();
       parent.add(new THREE.Mesh(merged, drawn));
@@ -183,6 +186,50 @@ function batch() {
     lots.clear();
   }
   return { add, done, frame };
+}
+
+// A tufted cushion: a rounded block `w` by `h` across and up its face and `d` deep (half sizes), its
+// face domed and drawn in to a button in the middle, creased from it; its back flat. `axes` are
+// its across, up and out; `seed` turns its creases. u and v run across and up its face a metre to
+// one, so a leather tile lies on every cushion at one size.
+function puff(centre, [across, , out], [w, h, d], seed) {
+  const g = new THREE.SphereGeometry(1, 14, 10);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  const sharp = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+  for (let i = 0; i < p.count; i += 1) {
+    const [sx, sy, sz] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const [x, z] = [sharp(sx, 0.42), sharp(sz, 0.42)];
+    const rho = Math.min(1, Math.hypot(x, z));
+    let y = sy > 0 ? sharp(sy, 0.75) : -0.3 * Math.abs(sy) ** 0.25;
+    if (sy > 0) {
+      const crease = Math.max(0, Math.cos(4 * Math.atan2(z, x) + seed)) ** 10 * Math.min(1, rho * 4) * (1 - rho);
+      y -= 0.42 * Math.exp(-(rho * rho) / 0.02) + 0.55 * crease;
+    }
+    p.setXYZ(i, x * w, y * d, z * h);
+    uv.setXY(i, x * w + seed * 0.37, z * h + seed * 0.21);
+  }
+  g.computeVertexNormals();
+  // The sphere's seam: vertices that meet share one normal, so the seam does not show.
+  const normal = g.attributes.normal;
+  const met = new Map();
+  for (let i = 0; i < p.count; i += 1) {
+    const key = `${p.getX(i).toFixed(4)} ${p.getY(i).toFixed(4)} ${p.getZ(i).toFixed(4)}`;
+    if (!met.has(key)) met.set(key, []);
+    met.get(key).push(i);
+  }
+  const sum = new THREE.Vector3();
+  for (const list of met.values()) {
+    if (list.length < 2) continue;
+    sum.set(0, 0, 0);
+    for (const i of list) sum.add(new THREE.Vector3().fromBufferAttribute(normal, i));
+    sum.normalize();
+    for (const i of list) normal.setXYZ(i, sum.x, sum.y, sum.z);
+  }
+  const a = new THREE.Vector3(...across);
+  const o = new THREE.Vector3(...out);
+  const m = new THREE.Matrix4().makeBasis(a, o, new THREE.Vector3().crossVectors(a, o)).setPosition(...centre);
+  return g.applyMatrix4(m);
 }
 
 // What kit.js's fittings put in a bin, as a geometry for the batch.
@@ -256,23 +303,36 @@ function panel(map, glowing = 0.9, o = {}) {
 // What is painted on the set
 ///////////////
 
-// The deck: dark grey plates with bolted seams, scuffed where feet go.
+// The deck: dark brown-grey plates with bolted seams, scuffed lighter where feet go and grimed
+// darker along the seams.
 function deckPlate(pen, w, h) {
-  pen.fillStyle = '#535450';
+  pen.fillStyle = '#46423C';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#343633';
-  pen.fillRect(0, 0, w, 2);
-  pen.fillRect(0, 0, 2, h);
-  for (let i = 0; i < 140; i += 1) {
-    pen.fillStyle = i % 3 ? 'rgba(32,34,31,0.19)' : 'rgba(164,163,150,0.18)';
-    pen.fillRect(w * hash(i + 8), h * hash(i + 101), 1 + 8 * hash(i + 71), 1);
+  for (let i = 0; i < 26; i += 1) {
+    const [x, y, r] = [w * hash(i + 41), h * hash(i + 77), 18 + 50 * hash(i + 13)];
+    const blot = pen.createRadialGradient(x, y, 0, x, y, r);
+    const dark = i % 3 === 0;
+    blot.addColorStop(0, dark ? 'rgba(24,20,16,0.28)' : 'rgba(120,112,100,0.16)');
+    blot.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = blot;
+    pen.fillRect(0, 0, w, h);
   }
-  for (const x of [9, w - 9]) {
-    for (const y of [9, h - 9]) {
-      pen.fillStyle = '#30322F';
-      pen.fillRect(x - 2, y - 2, 4, 4);
-      pen.fillStyle = '#79796D';
-      pen.fillRect(x - 1, y - 2, 3, 1);
+  for (let i = 0; i < 220; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(26,23,20,0.22)' : 'rgba(176,168,152,0.2)';
+    pen.fillRect(w * hash(i + 8), h * hash(i + 101), 1 + 10 * hash(i + 71), 1);
+  }
+  pen.fillStyle = '#211E1B';
+  pen.fillRect(0, 0, w, 3);
+  pen.fillRect(0, 0, 3, h);
+  pen.fillStyle = 'rgba(150,142,128,0.35)';
+  pen.fillRect(0, 3, w, 1);
+  pen.fillRect(3, 0, 1, h);
+  for (const x of [11, w - 11]) {
+    for (const y of [11, h - 11]) {
+      pen.fillStyle = '#25221F';
+      pen.fillRect(x - 3, y - 3, 6, 6);
+      pen.fillStyle = '#8A8478';
+      pen.fillRect(x - 2, y - 3, 4, 1.5);
     }
   }
 }
@@ -298,72 +358,205 @@ function grating(pen, w, h) {
   }
 }
 
-// The machinery of the dado (25): grey boxes and panels, louvred vents, pipes and conduits, a few
-// labels, between dark recesses.
-function machinery(pen, w, h) {
-  pen.fillStyle = '#26282B';
-  pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 30; i += 1) {
-    const [x, y] = [hash(i * 1.7) * w, hash(i * 2.3) * h];
-    const [bw, bh] = [w * (0.06 + hash(i * 3.1) * 0.22), h * (0.06 + hash(i * 4.7) * 0.3)];
-    const shade = 56 + Math.round(hash(i * 5.3) * 60);
-    pen.fillStyle = `rgb(${shade},${shade + 3},${shade + 6})`;
-    pen.fillRect(x, y, bw, bh);
-    pen.fillStyle = 'rgba(255,255,255,0.12)';
-    pen.fillRect(x, y, bw, 2);
-    pen.fillStyle = 'rgba(0,0,0,0.45)';
-    pen.fillRect(x, y + bh - 3, bw, 3);
-  }
-  for (let i = 0; i < 7; i += 1) {
-    const x = hash(i * 9.1) * w;
-    const y = h * (0.2 + 0.5 * hash(i * 4.4));
-    pen.fillStyle = '#18191B';
-    pen.fillRect(x, y, w * 0.09, h * 0.22);
-    pen.fillStyle = '#4E5256';
-    for (let k = 0; k < 6; k += 1) pen.fillRect(x + 3, y + 4 + k * h * 0.034, w * 0.09 - 6, h * 0.014);
-  }
-  for (let i = 0; i < 5; i += 1) {
-    const x = w * (0.08 + i * 0.2 + 0.05 * hash(i + 2));
-    const g = pen.createLinearGradient(x, 0, x + 10, 0);
-    g.addColorStop(0, '#3E4246');
-    g.addColorStop(0.5, '#8A8F94');
-    g.addColorStop(1, '#2E3134');
-    pen.fillStyle = g;
-    pen.fillRect(x, 0, 10, h);
-  }
-  pen.fillStyle = '#A8862E';
-  pen.fillRect(w * 0.62, h * 0.12, w * 0.07, h * 0.04);
-  pen.fillStyle = '#8E2E22';
-  pen.fillRect(w * 0.18, h * 0.7, w * 0.04, h * 0.05);
+// The machinery of the walls (25): stamped plates in worn brown-grey, each a raised frame round a
+// sunk middle, louvred vents, ribbed blocks, pipes, a few rust-red lines and labels, between dark
+// recesses, grimed darker toward the floor. `seed` lays it out; `tone` darkens it.
+function machinery(seed, tone = 1) {
+  return (pen, w, h) => {
+    const r = (i) => hash(seed * 31.7 + i);
+    const ink = (v, a = 1) => `rgba(${Math.round(v * tone + 4)},${Math.round(v * tone + 2)},${Math.round(v * tone - 2)},${a})`;
+    pen.fillStyle = ink(30);
+    pen.fillRect(0, 0, w, h);
+    // Tall plates in columns, each stamped: a lit upper and left edge, a dark lower and right, and
+    // a sunk middle the other way round.
+    let x = 0;
+    for (let c = 0; x < w; c += 1) {
+      const cw = w * (0.08 + 0.12 * r(c * 3.1));
+      let y = 0;
+      for (let k = 0; y < h; k += 1) {
+        const ch = h * (0.12 + 0.34 * r(c * 7.3 + k * 1.9));
+        const shade = 58 + 46 * r(c * 5.1 + k * 2.3);
+        const [px, py, pw, ph] = [x + 2, y + 2, cw - 4, ch - 4];
+        pen.fillStyle = ink(shade);
+        pen.fillRect(px, py, pw, ph);
+        pen.fillStyle = ink(shade + 40, 0.55);
+        pen.fillRect(px, py, pw, 2);
+        pen.fillRect(px, py, 2, ph);
+        pen.fillStyle = ink(12, 0.75);
+        pen.fillRect(px, py + ph - 3, pw, 3);
+        pen.fillRect(px + pw - 3, py, 3, ph);
+        const kind = r(c * 11.3 + k * 4.7);
+        if (kind < 0.4 && pw > 24 && ph > 24) {
+          // The sunk middle.
+          const [ix, iy, iw, ih] = [px + 6, py + 6, pw - 12, ph - 12];
+          pen.fillStyle = ink(shade - 14);
+          pen.fillRect(ix, iy, iw, ih);
+          pen.fillStyle = ink(10, 0.6);
+          pen.fillRect(ix, iy, iw, 2);
+          pen.fillRect(ix, iy, 2, ih);
+          pen.fillStyle = ink(shade + 34, 0.45);
+          pen.fillRect(ix, iy + ih - 2, iw, 2);
+          pen.fillRect(ix + iw - 2, iy, 2, ih);
+        } else if (kind < 0.62 && ph > 30) {
+          // A louvred vent.
+          pen.fillStyle = ink(14);
+          pen.fillRect(px + 4, py + 5, pw - 8, ph - 10);
+          for (let s = py + 8; s < py + ph - 8; s += 6) {
+            pen.fillStyle = ink(shade + 10);
+            pen.fillRect(px + 6, s, pw - 12, 2);
+            pen.fillStyle = ink(shade + 46, 0.5);
+            pen.fillRect(px + 6, s, pw - 12, 1);
+          }
+        } else if (kind < 0.75) {
+          // Ribs across a block.
+          for (let s = px + 4; s < px + pw - 4; s += 5) {
+            pen.fillStyle = ink(18, 0.7);
+            pen.fillRect(s, py + 4, 2, ph - 8);
+          }
+        }
+        // Screws at the corners.
+        for (const [sx, sy] of [[px + 5, py + 5], [px + pw - 7, py + 5], [px + 5, py + ph - 7], [px + pw - 7, py + ph - 7]]) {
+          pen.fillStyle = ink(20);
+          pen.fillRect(sx, sy, 3, 3);
+          pen.fillStyle = ink(140, 0.5);
+          pen.fillRect(sx, sy, 2, 1);
+        }
+        y += ch;
+      }
+      x += cw;
+    }
+    // Pipes standing up the wall: steel, and a few rust-red.
+    for (let i = 0; i < 5; i += 1) {
+      const px = w * (0.05 + i * 0.2 + 0.08 * r(i + 2));
+      const red = r(i * 2.9) < 0.3;
+      const g = pen.createLinearGradient(px, 0, px + 9, 0);
+      g.addColorStop(0, red ? '#32201A' : ink(30));
+      g.addColorStop(0.45, red ? '#74463A' : ink(120));
+      g.addColorStop(1, red ? '#24160F' : ink(24));
+      pen.fillStyle = g;
+      pen.fillRect(px, 0, 9, h);
+      for (let y = h * r(i + 7) * 0.3; y < h; y += h * 0.3) {
+        pen.fillStyle = ink(40);
+        pen.fillRect(px - 3, y, 15, 7);
+        pen.fillStyle = ink(130, 0.5);
+        pen.fillRect(px - 3, y, 15, 1);
+      }
+    }
+    // Labels: a yellow tag, a red one.
+    pen.fillStyle = '#9A7A2E';
+    pen.fillRect(w * 0.62, h * 0.12, w * 0.05, h * 0.03);
+    pen.fillStyle = '#7A2A20';
+    pen.fillRect(w * 0.18, h * 0.7, w * 0.03, h * 0.04);
+    // Scratches and grime, the grime heavier low down.
+    for (let i = 0; i < 260; i += 1) {
+      pen.fillStyle = i % 4 ? 'rgba(22,18,14,0.22)' : 'rgba(190,180,160,0.18)';
+      pen.fillRect(w * r(i + 300), h * r(i + 700), 1 + 7 * r(i + 900), 1);
+    }
+    const low = pen.createLinearGradient(0, 0, 0, h);
+    low.addColorStop(0, 'rgba(20,16,12,0)');
+    low.addColorStop(1, 'rgba(20,16,12,0.35)');
+    pen.fillStyle = low;
+    pen.fillRect(0, 0, w, h);
+  };
 }
 
-// The ceiling: dark panels between seams, a few grilles.
+// The ceiling: plates of grimy brown-grey in a frame of dark seams, each bevelled, bolted at its
+// corners, a louvred vent in some, the grime gathered at the seams.
 function ceilingPanels(pen, w, h) {
-  pen.fillStyle = '#26282B';
+  pen.fillStyle = '#191714';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 3; i += 1) {
-    for (let j = 0; j < 3; j += 1) {
-      const shade = 40 + Math.round(hash(i * 5 + j) * 14);
-      pen.fillStyle = `rgb(${shade},${shade + 2},${shade + 4})`;
-      pen.fillRect((i * w) / 3 + 3, (j * h) / 3 + 3, w / 3 - 6, h / 3 - 6);
+  const n = 2;
+  for (let i = 0; i < n; i += 1) {
+    for (let j = 0; j < n; j += 1) {
+      const shade = 64 + Math.round(hash(i * 5 + j + 3) * 24);
+      const [x, y, s] = [(i * w) / n + 4, (j * h) / n + 4, w / n - 8];
+      pen.fillStyle = `rgb(${shade + 6},${shade + 1},${shade - 6})`;
+      pen.fillRect(x, y, s, s);
+      const edge = pen.createRadialGradient(x + s / 2, y + s / 2, s * 0.2, x + s / 2, y + s / 2, s * 0.75);
+      edge.addColorStop(0, 'rgba(0,0,0,0)');
+      edge.addColorStop(1, 'rgba(22,17,12,0.55)');
+      pen.fillStyle = edge;
+      pen.fillRect(x, y, s, s);
+      pen.fillStyle = 'rgba(170,160,144,0.35)';
+      pen.fillRect(x, y, s, 2);
+      pen.fillRect(x, y, 2, s);
+      pen.fillStyle = 'rgba(10,8,6,0.6)';
+      pen.fillRect(x, y + s - 3, s, 3);
+      pen.fillRect(x + s - 3, y, 3, s);
+      for (const [bx, by] of [[x + 7, y + 7], [x + s - 10, y + 7], [x + 7, y + s - 10], [x + s - 10, y + s - 10]]) {
+        pen.fillStyle = '#26221E';
+        pen.fillRect(bx, by, 4, 4);
+        pen.fillStyle = 'rgba(190,180,160,0.5)';
+        pen.fillRect(bx, by, 3, 1);
+      }
+      if ((i + j * 3) % 3 === 0) {
+        pen.fillStyle = '#100E0C';
+        pen.fillRect(x + s * 0.2, y + s * 0.3, s * 0.6, s * 0.4);
+        for (let k = 0; k < 7; k += 1) {
+          pen.fillStyle = `rgb(${shade - 10},${shade - 14},${shade - 20})`;
+          pen.fillRect(x + s * 0.22, y + s * 0.33 + k * s * 0.05, s * 0.56, s * 0.022);
+        }
+      }
     }
   }
-  pen.fillStyle = '#141516';
-  for (let k = 0; k < 8; k += 1) pen.fillRect(w * 0.38, h * 0.4 + k * 8, w * 0.24, 4);
+  for (let i = 0; i < 300; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(20,16,12,0.2)' : 'rgba(180,170,150,0.12)';
+    pen.fillRect(w * hash(i + 31), h * hash(i + 401), 1 + 6 * hash(i + 77), 1);
+  }
 }
 
-// The couch's sculpted back (26): grey moulding in panels a little under half a metre wide, each
-// a pointed oval standing in the middle between two half-lenses, a teardrop over it, all raised
-// with a dark groove round them.
-function seatCushions(pen, w, h) {
+// Worn leather, a tile of it: brown, mottled, its grain, a scatter of creases (a dark fold with a
+// lit ridge beside it), scuffs rubbed pale and grime. relief() raises the creases from it.
+function leather(base) {
+  return (pen, w, h) => {
+    pen.fillStyle = base;
+    pen.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1600; i += 1) {
+      pen.fillStyle = i % 2 ? 'rgba(20,12,6,0.1)' : 'rgba(255,240,215,0.07)';
+      pen.fillRect(hash(i + 7) * w, hash(i + 1607) * h, 1 + 4 * hash(i + 91), 1 + 2 * hash(i + 191));
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const [x, y] = [hash(i + 300) * w, hash(i + 330) * h];
+      const rub = pen.createRadialGradient(x, y, 0, x, y, 16 + 40 * hash(i + 360));
+      rub.addColorStop(0, i % 3 ? 'rgba(255,235,200,0.16)' : 'rgba(30,18,10,0.22)');
+      rub.addColorStop(1, 'rgba(0,0,0,0)');
+      pen.fillStyle = rub;
+      pen.fillRect(0, 0, w, h);
+    }
+    for (let i = 0; i < 34; i += 1) {
+      const [x, y] = [hash(i + 500) * w, hash(i + 540) * h];
+      const long = 14 + 46 * hash(i + 580);
+      const way = (hash(i + 620) - 0.5) * 1.6;
+      const bow = 8 * (hash(i + 700) - 0.5);
+      for (const [dy, ink, width] of [[0, 'rgba(14,8,4,0.55)', 1.4 + 1.6 * hash(i + 660)], [-2, 'rgba(255,238,210,0.2)', 1]]) {
+        pen.strokeStyle = ink;
+        pen.lineWidth = width;
+        pen.beginPath();
+        pen.moveTo(x, y + dy);
+        pen.quadraticCurveTo(x + long * 0.5, y + dy + long * way * 0.5 + bow, x + long, y + dy + long * way);
+        pen.stroke();
+      }
+    }
+  };
+}
+
+// The seat's long cushion, a tile of it for each of its ten panels: leather a little paler in the
+// middle, darker to its stitched seams at either side.
+function seatPanel(pen, w, h) {
+  leather('#75685A')(pen, w, h);
   const g = pen.createLinearGradient(0, 0, w, 0);
-  g.addColorStop(0, '#55534E');
-  g.addColorStop(0.06, '#8E8B84');
-  g.addColorStop(0.5, '#9C9991');
-  g.addColorStop(0.94, '#8E8B84');
-  g.addColorStop(1, '#55534E');
+  g.addColorStop(0, 'rgba(16,10,6,0.75)');
+  g.addColorStop(0.08, 'rgba(16,10,6,0.25)');
+  g.addColorStop(0.5, 'rgba(255,236,205,0.12)');
+  g.addColorStop(0.92, 'rgba(16,10,6,0.25)');
+  g.addColorStop(1, 'rgba(16,10,6,0.75)');
   pen.fillStyle = g;
   pen.fillRect(0, 0, w, h);
+  pen.fillStyle = 'rgba(220,200,170,0.4)';
+  for (let y = 3; y < h; y += 8) {
+    pen.fillRect(w * 0.05, y, 1.5, 4);
+    pen.fillRect(w * 0.95 - 1.5, y, 1.5, 4);
+  }
 }
 
 // The control strip over the couch's back (26): grey plates of switches and small lamps, a
@@ -434,8 +627,12 @@ function consoleFace(pen, w, h) {
 // the screen of sessions and a place for the round scope. The canvas is 2 m by 0.94 m.
 const STATION = { w: 2.0, h: 0.94, screen: [540, 154, 202, 139], scope: [800, 170] };  // the panel and its scope and readout, in pixels
 function stationPanel(pen, w, h) {
-  pen.fillStyle = '#08090B';
+  pen.fillStyle = '#0B0A09';
   pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 500; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(60,54,46,0.35)' : 'rgba(120,110,96,0.25)';
+    pen.fillRect(w * hash(i + 3.3), h * hash(i + 91.7), 1 + 9 * hash(i + 17.1), 1);
+  }
   pen.strokeStyle = '#A88C5E';
   pen.lineWidth = 2;
   const boxes = [[14, 14, 360, h - 28], [150, 70, 222, 150], [150, 300, 222, 150], [380, 14, 330, h - 28], [720, 14, 290, h - 28], [870, 70, 120, 300]];
@@ -508,10 +705,10 @@ function stationPanel(pen, w, h) {
 
 // The dark upper bay over the station: three tall rounded panels.
 function upperBay(pen, w, h) {
-  pen.fillStyle = '#1C1D20';
+  pen.fillStyle = '#1D1A17';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 4; k += 1) {
-    pen.fillStyle = k === 3 ? '#26282B' : '#303236';
+    pen.fillStyle = k === 3 ? '#2A2622' : '#36312C';
     const x = w * (0.32 + k * 0.17);
     pen.fillRect(x, h * 0.08, w * 0.15, h * 0.84);
     pen.fillStyle = 'rgba(255,255,255,0.08)';
@@ -684,8 +881,15 @@ const STATUS_WORD = { blocked: 'NEEDS YOU', working: 'WORKING', done: 'FINISHED'
 
 // The station's screen: the space's sessions, one to a row, or the empty ship's line.
 function paintSessions(pen, w, h, sessions, empty, blink = false) {
-  pen.fillStyle = '#050A07';
+  // A green tube: dark green, brighter to its middle, a faint graticule and scan lines.
+  const tube = pen.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.62);
+  tube.addColorStop(0, '#0E3A1C');
+  tube.addColorStop(1, '#03100A');
+  pen.fillStyle = tube;
   pen.fillRect(0, 0, w, h);
+  pen.fillStyle = 'rgba(90,220,130,0.08)';
+  for (let x = 32; x < w; x += 32) pen.fillRect(x, 0, 1.5, h);
+  for (let y = 32; y < h; y += 32) pen.fillRect(0, y, w, 1.5);
   pen.fillStyle = 'rgba(120,255,160,0.05)';
   for (let y = 0; y < h; y += 4) pen.fillRect(0, y, w, 1);
   pen.strokeStyle = '#2E6B44';
@@ -1011,7 +1215,7 @@ function dadoRun(add, kinds, at, yaw, long, seed) {
     const w = 0.14 + 0.34 * hash(k);
     if (s + w > long - 0.08) break;
     const h = 0.12 + 0.48 * hash(k + 0.31);
-    const d = 0.03 + 0.08 * hash(k + 0.73);
+    const d = 0.04 + 0.12 * hash(k + 0.73);
     const y = 0.08 + (DADO - 0.16 - h) * hash(k + 0.97);
     const [x, z] = at(s + w / 2);
     const ry = yaw(s + w / 2);
@@ -1043,52 +1247,40 @@ export function build({ zones }) {
   // corridor's with it).
   const mapped = (map, o = {}) => new THREE.MeshStandardMaterial({ map, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0.15, side: o.side ?? both });
   const mat = {
-    deck: mapped(tile(256, 256, deckPlate, 1.15, 0.82), { rough: 0.73, metal: 0.27 }),
-    grating: mapped(tile(256, 256, grating, 0.55), { metal: 0.25, rough: 0.69 }),
-    dado: mapped(tile(512, 448, machinery, 1.2, DADO), { rough: 0.75, metal: 0.2 }),
-    // Over the dado the walls are pipes, hose bundles and black panels to the ceiling, darker than
+    deck: mapped(tile(256, 256, deckPlate, 1.15, 0.82), { rough: 0.5, metal: 0.45 }),
+    grating: mapped(tile(256, 256, grating, 0.55), { metal: 0.35, rough: 0.6 }),
+    dado: mapped(tile(512, 448, machinery(1), 1.2, DADO), { rough: 0.72, metal: 0.25 }),
+    // Over the dado the walls are stamped plates, pipes and conduits to the ceiling, darker than
     // the dado; the pads are only round the doorway's arch (25, 29, 30).
-    upper: (() => {
-      const made = mapped(tile(512, 448, machinery, 1.2, HIGH - DADO - 0.05, DADO + 0.05), { rough: 0.8, metal: 0.25 });
-      made.color.set('#99948B');
-      return made;
-    })(),
-    ceiling: mapped(tile(256, 256, ceilingPanels, 1.0), { rough: 0.9 }),
-    alcove: std('#43413F', { rough: 0.82, metal: 0.12, side: both }),
+    upper: mapped(tile(512, 448, machinery(2, 0.6), 1.3, HIGH - DADO - 0.05, DADO + 0.05), { rough: 0.72, metal: 0.3 }),
+    ceiling: mapped(tile(256, 256, ceilingPanels, 1.0), { rough: 0.8, metal: 0.2 }),
+    alcove: std('#3E3833', { rough: 0.82, metal: 0.12, side: both }),
     strip: panel(tile(512, 160, controlStrip, 0.9, 0.28, DADO + 0.03), 0.6, { side: both }),
-    seat: bumped(tile(128, 32, seatCushions, 1 / 9, 1), 0.4, { rough: 0.9, metal: 0 }),
-    couch: std('#78736D', { rough: 0.9, flat: false, side: both }),
-    upholstery: mapped(canvasTex(96, 96, (pen, w, h) => {
-      pen.fillStyle = '#A29A91';
-      pen.fillRect(0, 0, w, h);
-      const edge = pen.createRadialGradient(w * 0.5, h * 0.48, w * 0.15, w * 0.50, h * 0.50, w * 0.73);
-      edge.addColorStop(0, 'rgba(232,221,204,0.14)');
-      edge.addColorStop(1, 'rgba(45,35,33,0.37)');
-      pen.fillStyle = edge;
-      pen.fillRect(0, 0, w, h);
-      for (let i = 0; i < 470; i += 1) {
-        pen.fillStyle = i % 2 ? 'rgba(62,54,47,0.12)' : 'rgba(227,215,196,0.18)';
-        pen.fillRect(w * hash(i), h * hash(i + 540), 1 + 2 * hash(i + 23), 1);
-      }
-    }), { rough: 0.78, metal: 0 }),
-    hoop: shared.cushion,
+    seat: mapped(tile(256, 128, seatPanel, 1 / 10, 1), { rough: 0.62, metal: 0 }),
+    couch: mapped(tile(256, 256, leather('#5A4F44'), 0.5), { rough: 0.6, metal: 0 }),
+    upholstery: mapped(tile(256, 256, leather('#7A6754'), 0.45), { rough: 0.46, metal: 0 }),
+    upholsteryWorn: mapped(tile(256, 256, leather('#8E7D6A'), 0.45), { rough: 0.55, metal: 0 }),
+    hoop: padding().hoop,
+    hoopRing: padding().ring,
     lampPanel: shared.lampPanel,
     doorLamp: shared.doorLamp,
-    rail: shared.frame,
-    pipe: shared.pipe,
-    conduit: shared.conduit,
-    iron: shared.iron,
-    grip: shared.grip,
-    beam: std('#33363A', { rough: 0.7, metal: 0.3, side: both }),
-    dark: std('#202225', { rough: 0.75, metal: 0.2, side: both }),
-    grey: std('#5E6267', { rough: 0.75, metal: 0.2, side: both }),
-    steel: std('#8C9196', { rough: 0.45, metal: 0.5, flat: false, side: both }),
-    silver: std('#CDD1D4', { rough: 0.35, metal: 0.25, flat: false }),
-    hose: std('#595550', { rough: 0.68, metal: 0.08, flat: false }),
+    rail: shared.frame.clone(),
+    pipe: shared.pipe.clone(),
+    conduit: shared.conduit.clone(),
+    iron: shared.iron.clone(),
+    grip: shared.grip.clone(),
+    beam: std('#3B3631', { rough: 0.6, metal: 0.4, side: both }),
+    dark: std('#24211E', { rough: 0.66, metal: 0.3, side: both }),
+    grey: std('#504B45', { rough: 0.62, metal: 0.35, side: both }),
+    steel: std('#8E887F', { rough: 0.4, metal: 0.6, flat: false, side: both }),
+    rust: std('#5A3A2F', { rough: 0.55, metal: 0.45, flat: false, side: both }),
+    bezel: std('#5A544C', { rough: 0.42, metal: 0.6, side: both }),
+    silver: std('#C9C6C0', { rough: 0.35, metal: 0.5, flat: false }),
+    hose: std('#3C3833', { rough: 0.55, metal: 0.2, flat: false }),
     helmet: std('#D9D5CA', { rough: 0.5, metal: 0.1, flat: false }),
-    crate: std('#62665E', { rough: 0.85, side: both }),
-    crateEdge: std('#3E423C', { rough: 0.8, metal: 0.2 }),
-    drum: std('#6A6153', { rough: 0.7, metal: 0.3, flat: false }),
+    crate: std('#5E5F56', { rough: 0.75, metal: 0.25, side: both }),
+    crateEdge: std('#3A3933', { rough: 0.7, metal: 0.35 }),
+    drum: std('#665C4E', { rough: 0.6, metal: 0.4, flat: false }),
     barrel: bumped(canvasTex(256, 128, staves), 0.8, { rough: 0.9, metal: 0 }),
     sack: std('#B0AEA1', { rough: 1, flat: false }),
     bin: std('#3C7A44', { rough: 0.6, flat: false }),
@@ -1100,9 +1292,38 @@ export function build({ zones }) {
     red: basic('#FF4A2E'),
     amber: basic('#FFA640'),
   };
-  mat.upholsteryWorn = mat.upholstery.clone();
-  mat.upholsteryWorn.color.set('#C4BEB3');
-  mat.upholsteryWorn.roughness = 0.95;
+  mat.rail.color.set('#8A847A');
+  mat.pipe.color.set('#7E786F');
+  mat.conduit.color.set('#4A4540');
+  mat.iron.color.set('#423E39');
+  // Everything of metal is worn (wear.js): grime over all of it, darkest in the seams and low
+  // down, paint chipped to bare metal where hands and boots reach; the deck, the metal and the
+  // leather mirror a dim room of small warm lamps. The leather's creases stand off it in relief.
+  for (const cover of [mat.upholstery, mat.upholsteryWorn, mat.couch, mat.seat]) {
+    const bumps = relief(cover.map.image, { wrap: true, strength: 3 });
+    if (!bumps) continue;
+    bumps.wrapS = bumps.wrapT = THREE.RepeatWrapping;
+    bumps.repeat.copy(cover.map.repeat);
+    bumps.offset.copy(cover.map.offset);
+    cover.normalMap = bumps;
+    cover.normalScale.set(0.6, 0.6);
+  }
+  const room = { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20' };
+  const metal = (m, o) => weather(m, { ...room, scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0, fill: 1, ...o });
+  metal(mat.deck, { scale: 1.2, grime: 0.95, chips: 0.04, relief: 0.5, bare: '#8A8580', contrast: 1.5, mirror: 0.6, spread: 0.45 });
+  metal(mat.grating, { scale: 1.4, grime: 0.9, chips: 0.05, relief: 0.4 });
+  metal(mat.dado, { scale: 1.5, grime: 0.9, chips: 0.025, relief: 0.55, contrast: 1.5 });
+  metal(mat.upper, { scale: 1.5, grime: 0.9, chips: 0.02, relief: 0.55, contrast: 1.5 });
+  metal(mat.ceiling, { scale: 1.3, grime: 0.9, chips: 0.015, relief: 0.5, contrast: 1.6, fill: 1.4 });
+  for (const m of [mat.beam, mat.dark, mat.grey, mat.alcove, mat.iron, mat.crate, mat.crateEdge, mat.conduit]) metal(m);
+  for (const m of [mat.steel, mat.rail, mat.pipe, mat.drum, mat.rust]) metal(m, { chips: 0.05, mirror: 0.55, bare: '#B2ADA4' });
+  metal(mat.bezel, { scale: 2.2, grime: 0.8, chips: 0.04, relief: 0.6, bare: '#9E998F', mirror: 0.6, contrast: 1.6 });
+  metal(mat.grip, { chips: 0.08, mirror: 0.7, bare: '#C8C4BA' });
+  metal(mat.silver, { scale: 2.4, grime: 0.6, chips: 0.06, mirror: 0.6, bare: '#DAD6CE' });
+  metal(mat.hose, { grime: 0.7, chips: 0, relief: 0.3 });
+  for (const m of [mat.upholstery, mat.upholsteryWorn, mat.couch, mat.seat]) {
+    weather(m, { ...room, scale: 1.6, grime: 0.6, chips: 0, relief: 0.1, spread: 0.2, contrast: 1.2, fill: 0.8 });
+  }
   mat.couchKeys = panel(canvasTex(64, 64, (pen, w, h) => {
     pen.fillStyle = '#0A0A0B';
     pen.fillRect(0, 0, w, h);
@@ -1163,11 +1384,75 @@ export function build({ zones }) {
     wall(DADO, HIGH, mat.upper);
     const front = frame(x, 0, z, yaw);
     add(new THREE.BoxGeometry(long, 0.055, 0.07), mat.rail, 0, DADO, 0.032, 0, 0, front);
-    for (const [y, radius] of [[0.22, 0.025], [HIGH - 0.16, 0.038]]) {
-      add(new THREE.CylinderGeometry(radius, radius, long, 7, 1, true), mat.pipe, 0, y, 0.085, 0, 0, front, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.025, 0.025, long, 7, 1, true), mat.pipe, 0, 0.22, 0.085, 0, 0, front, Math.PI / 2);
+    // The main along the top of the wall, collared every metre or so.
+    add(new THREE.CylinderGeometry(0.056, 0.056, long, 10, 1, true), mat.pipe, 0, HIGH - 0.17, 0.1, 0, 0, front, Math.PI / 2);
+    for (let s = 0.35; s < long - 0.2; s += 1.1) {
+      add(new THREE.CylinderGeometry(0.068, 0.068, 0.06, 10), mat.steel, s - long / 2, HIGH - 0.17, 0.1, 0, 0, front, Math.PI / 2);
     }
     dadoRun(add, [mat.grey, mat.dark, mat.steel, mat.iron], at, () => yaw, long, seed);
+    // Over the dado: conduits and pipes up the wall in brackets, junction boxes, a few with a red
+    // lamp, and small warm lamps high up, all kept clear of what stands flush against the wall.
+    const [ox, oz] = [Math.sin(yaw), Math.cos(yaw)];
+    const clear = (s, y) => {
+      const [wx, wz] = at(s);
+      const [px, pz] = [wx + ox * 0.1, wz + oz * 0.1];
+      if (px > 0.2 && px < 2.85 && pz < 2.3) return false;
+      if (px > 4.2 && pz > 2.9 && pz < 4.9) return false;
+      if (px > 1.55 && px < 3.95 && pz > 6.8 && y < 1.75) return false;
+      return true;
+    };
+    // Stamped plates and louvred blocks standing off the wall, with gaps between to its recesses.
+    for (let s = 0.04, c = 0; s < long - 0.1; c += 1) {
+      const cw = Math.min(long - 0.06 - s, 0.12 + 0.28 * hash(seed * 13 + c * 1.1));
+      for (let y = DADO + 0.07, k = 0; y < HIGH - 0.34; k += 1) {
+        const ch = Math.min(HIGH - 0.3 - y, 0.18 + 0.5 * hash(seed * 17 + c * 2.3 + k * 0.7));
+        const pick = hash(seed * 19 + c * 3.7 + k * 1.3);
+        const dz = 0.02 + 0.07 * hash(seed * 23 + c + k * 2.9);
+        if (pick > 0.28 && ch > 0.08 && clear(s + cw / 2, y + ch / 2)) {
+          add(new THREE.BoxGeometry(cw - 0.02, ch - 0.02, dz), pick < 0.55 ? mat.grey : pick < 0.8 ? mat.beam : mat.dark, s + cw / 2 - long / 2, y + ch / 2, dz / 2, 0, 0, front);
+          if (pick > 0.72) {
+            for (let v = 0; v < Math.min(5, Math.floor((ch - 0.06) / 0.05)); v += 1) {
+              add(new THREE.BoxGeometry(cw * 0.75, 0.012, 0.012), mat.grey, s + cw / 2 - long / 2, y + 0.05 + v * 0.05, dz + 0.004, 0, 0, front);
+            }
+          }
+        }
+        y += ch;
+      }
+      s += cw;
+    }
+    for (let s = 0.18 + 0.2 * hash(seed + 0.3), i = 0; s < long - 0.12; i += 1) {
+      const r = 0.018 + 0.02 * hash(seed * 7 + i);
+      const kind = hash(seed * 3 + i * 1.7);
+      const m = kind < 0.18 ? mat.rust : kind < 0.6 ? mat.conduit : mat.pipe;
+      const [y0, y1] = [DADO + 0.04, HIGH - 0.24];
+      if (clear(s, y0) && clear(s, y1)) {
+        add(new THREE.CylinderGeometry(r, r, y1 - y0, 6, 1, true), m, s - long / 2, (y0 + y1) / 2, 0.06 + r, 0, 0, front);
+        for (const y of [1.42, 2.02]) add(new THREE.BoxGeometry(r * 2 + 0.03, 0.03, 0.06 + r), mat.dark, s - long / 2, y, (0.06 + r) / 2 + 0.005, 0, 0, front);
+      }
+      s += 0.16 + 0.42 * hash(seed * 5 + i * 2.3);
+    }
+    for (let s = 0.5 + 0.4 * hash(seed + 0.6), i = 0; s < long - 0.3; s += 1.25 + 0.5 * hash(seed + i), i += 1) {
+      const y = 1.42 + 0.25 * hash(seed * 9 + i);
+      if (!clear(s, y)) continue;
+      add(new THREE.BoxGeometry(0.17, 0.23, 0.1), mat.grey, s - long / 2, y, 0.06, 0, 0, front);
+      add(new THREE.BoxGeometry(0.19, 0.025, 0.105), mat.dark, s - long / 2, y + 0.09, 0.062, 0, 0, front);
+      add(new THREE.BoxGeometry(0.03, 0.09, 0.03), mat.conduit, s - long / 2, y - 0.16, 0.06, 0, 0, front);
+      if ((seed + i) % 2 === 0) {
+        add(new THREE.BoxGeometry(0.06, 0.07, 0.012), mat.dark, s - long / 2, y - 0.03, 0.115, 0, 0, front);
+        add(new THREE.BoxGeometry(0.034, 0.042, 0.006), mat.red, s - long / 2, y - 0.03, 0.123, 0, 0, front);
+      }
+    }
+    for (let s = 0.45 + 0.3 * hash(seed + 0.9); s < long - 0.2; s += 1.6) {
+      const y = HIGH - 0.36;
+      if (!clear(s, y)) continue;
+      add(new THREE.BoxGeometry(0.15, 0.09, 0.11), mat.dark, s - long / 2, y, 0.055, 0, 0, front);
+      add(new THREE.BoxGeometry(0.1, 0.05, 0.012), mat.warm, s - long / 2, y, 0.116, 0, 0, front);
+      const [wx, wz] = at(s);
+      wallLamps.push([wx + ox * 0.25, y - 0.05, wz + oz * 0.25]);
+    }
   };
+  const wallLamps = [];
   for (let i = 0; i < outline.length; i += 1) {
     const a = outline[i];
     const b = outline[(i + 1) % outline.length];
@@ -1217,7 +1502,7 @@ export function build({ zones }) {
     const arch = { rib: bin(), hose: bin(), cushion: bin() };
     paddedArch(arch, on(0, 0, 0.17), across, out, { half, high: tall, deep: 0.16, thick: 0.16, count: 19 });
     add(fromBin(arch.cushion), mat.hoop);
-    add(fromBin(arch.rib), mat.iron);
+    add(fromBin(arch.rib), mat.hoopRing);
     add(fromBin(arch.hose), mat.hose);
     const hose = bin();
     for (const side of [-1, 1]) {
@@ -1369,9 +1654,6 @@ export function build({ zones }) {
     const [fx, fz] = at((COUCH.front + COUCH.back) / 2 + 0.03, 0.0);
     add(new THREE.BoxGeometry(0.02, 0.077, long - 0.22), mat.dark, fx, 0.412, fz, a);
   }
-  const upholstery = bin();
-  const wornPads = bin();
-  const seams = bin();
   const panels = 10;
   for (let i = 0; i < panels; i += 1) {
     const a = C0 + (C1 - C0) * (i + 0.5) / panels;
@@ -1386,18 +1668,8 @@ export function build({ zones }) {
       const back = [away[0] * 0.23, 0.973, away[2] * 0.23];
       const axes = [across, back, normal];
       const w = 0.181 + 0.009 * Math.sin(i * 2.1 + y);
-      cushion((i + Math.round(y * 4)) % 3 === 0 ? wornPads : upholstery, at(r + lean, y), axes,
-        [w, h + lean * 0.36, 0.058 + 0.016 * hash(i * 13 + y)], true);
-      const bend = (u, v) => at(r + lean - 0.052, y).map((p, d) => p + u * across[d] + v * back[d]);
-      for (const side of [-1, 1]) {
-        const stitch = [bend((w - 0.052) * side, -0.7 * h), bend((w - 0.034) * side, -0.46 * h),
-          bend((w - 0.035) * side, 0.52 * h), bend((w - 0.054) * side, 0.75 * h)];
-        for (let j = 1; j < stitch.length; j += 1) {
-          const p = stitch[j - 1], q = stitch[j];
-          const edge = 0.003;
-          quad(seams, [p, q, q.map((v, d) => v + edge * across[d]), p.map((v, d) => v + edge * across[d])], normal);
-        }
-      }
+      add(puff(at(r + lean + 0.012, y), axes, [w, h + lean * 0.36, 0.072 + 0.016 * hash(i * 13 + y)], i * 1.3 + y * 7),
+        (i + Math.round(y * 4)) % 3 === 0 ? mat.upholsteryWorn : mat.upholstery);
     }
     if (i % 2 === 1) {
       const [x, y, z] = at(1.287, 0.86);
@@ -1406,9 +1678,6 @@ export function build({ zones }) {
       add(new THREE.PlaneGeometry(0.054, 0.082), mat.couchKeys, fx, fy, fz, a + Math.PI);
     }
   }
-  add(fromBin(upholstery), mat.upholstery);
-  add(fromBin(wornPads), mat.upholsteryWorn);
-  add(fromBin(seams), mat.couch);
 
   // The alcove the couch is built into: its curved wall over the couch's back with the control
   // strip along it, two white tube lamps over that, the moulded pads up to a soffit of
@@ -1596,11 +1865,20 @@ export function build({ zones }) {
   const st = frame(sx, 0, sz, sry);
   const PANEL_TOP = 1.92;
   const panelAt = ([px, py]) => [(px / 512) - STATION.w / 2, PANEL_TOP - py / 512];  // a point of the panel's canvas, on the panel
-  add(new THREE.BoxGeometry(STATION.w + 0.08, STATION.h + 0.06, 0.06), mat.dark, 0, PANEL_TOP - STATION.h / 2, 0.03, 0, 0, st);
+  add(new THREE.BoxGeometry(STATION.w + 0.08, STATION.h + 0.06, 0.06), mat.bezel, 0, PANEL_TOP - STATION.h / 2, 0.03, 0, 0, st);
   add(new THREE.PlaneGeometry(STATION.w, STATION.h), panel(canvasTex(1024, 482, stationPanel), 0.85), 0, PANEL_TOP - STATION.h / 2, 0.062, 0, 0, st);
+  // Scuffed metal bezels raised round the panel's three sections.
+  for (const [px, py, pw, ph] of [[14, 14, 360, 454], [380, 14, 330, 454], [720, 14, 290, 454]]) {
+    const [x0, y0] = panelAt([px, py]);
+    const [x1, y1] = panelAt([px + pw, py + ph]);
+    for (const [cx, cy, bw, bh] of [[(x0 + x1) / 2, y0, x1 - x0 + 0.022, 0.022], [(x0 + x1) / 2, y1, x1 - x0 + 0.022, 0.022],
+      [x0, (y0 + y1) / 2, 0.022, y0 - y1], [x1, (y0 + y1) / 2, 0.022, y0 - y1]]) {
+      add(new THREE.BoxGeometry(bw, bh, 0.016), mat.bezel, cx, cy, 0.07, 0, 0, st);
+    }
+  }
   {
     const [x, y] = panelAt(STATION.scope);
-    add(new THREE.BoxGeometry(0.24, 0.24, 0.019), mat.bronze, x, y, 0.075, 0, 0, st);
+    add(new THREE.BoxGeometry(0.24, 0.24, 0.019), mat.bezel, x, y, 0.075, 0, 0, st);
     const shroud = new THREE.LatheGeometry([[0.09, 0], [0.115, 0.023], [0.111, 0.076], [0.090, 0.072], [0.079, 0.019]].map(([r, d]) => new THREE.Vector2(r, d)), 20);
     add(shroud.rotateX(Math.PI / 2), mat.iron, x, y, 0.08, 0, 0, st);
     const glass = new THREE.SphereGeometry(1, 16, 6, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.079, 0.079, 0.037);
@@ -1644,13 +1922,13 @@ export function build({ zones }) {
   const screenTexture = new THREE.CanvasTexture(screenCanvas);
   screenTexture.colorSpace = THREE.SRGBColorSpace;
   const [dw, dh] = [STATION.screen[2] / 512, STATION.screen[3] / 512];
-  const display = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), new THREE.MeshBasicMaterial({ map: screenTexture, color: '#607369', toneMapped: false }));
+  const display = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), new THREE.MeshBasicMaterial({ map: screenTexture, color: '#8AAA92', toneMapped: false }));
   {
     const [x, y] = panelAt(STATION.screen);
     display.applyMatrix4(frame(x, y, 0.075, 0, 0, st));
     for (const side of [-1, 1]) {
-      add(new THREE.BoxGeometry(dw + 0.08, 0.038, 0.076), mat.dark, x, y + side * (dh / 2 + 0.017), 0.101, 0, 0, st);
-      add(new THREE.BoxGeometry(0.037, dh, 0.076), mat.dark, x + side * (dw / 2 + 0.017), y, 0.101, 0, 0, st);
+      add(new THREE.BoxGeometry(dw + 0.08, 0.038, 0.076), mat.bezel, x, y + side * (dh / 2 + 0.017), 0.101, 0, 0, st);
+      add(new THREE.BoxGeometry(0.037, dh, 0.076), mat.bezel, x + side * (dw / 2 + 0.017), y, 0.101, 0, 0, st);
     }
   }
   display.name = 'falcon-hold-station';
@@ -1667,16 +1945,19 @@ export function build({ zones }) {
     g.translate(0, 0, -(d - 2 * r) / 2);
     return g;
   };
-  const padded = std('#8E8B84', { rough: 0.9, flat: false });
+  // Its cushions the couch's worn leather, tufted as the couch's are; its frame worn metal.
+  const padded = mat.upholsteryWorn;
+  const along = [1, 0, 0];
   const chairKit = batch();
   for (const [geometry, material, x, y, z] of [
     [new THREE.CylinderGeometry(0.26, 0.28, 0.05, 16), mat.dark, 0, 0.025, 0],
     [new THREE.CylinderGeometry(0.05, 0.055, 0.4, 8), mat.steel, 0, 0.25, 0],
     [new THREE.CylinderGeometry(0.16, 0.16, 0.05, 12), mat.dark, 0, 0.44, 0],
-    [pillow(0.52, 0.11, 0.5, 0.035), padded, 0, 0.51, 0],
-    ...Array.from({ length: 5 }, (_, k) => [pillow(0.48, 0.15, 0.1, 0.03), padded, 0, 0.66 + k * 0.16, 0.25]),
-    [pillow(0.34, 0.2, 0.12, 0.04), padded, 0, 1.56, 0.26],
-    [new THREE.BoxGeometry(0.54, 0.96, 0.04), mat.dark, 0, 1.0, 0.32],
+    [new THREE.BoxGeometry(0.5, 0.04, 0.48), mat.bezel, 0, 0.475, 0],
+    [puff([0, 0, 0], [along, null, [0, 1, 0]], [0.25, 0.23, 0.06], 1.7), padded, 0, 0.53, 0],
+    ...Array.from({ length: 4 }, (_, k) => [puff([0, 0, 0], [along, null, [0, 0, -1]], [0.24, 0.095, 0.055], k * 2.1), padded, 0, 0.7 + k * 0.2, 0.25]),
+    [puff([0, 0, 0], [along, null, [0, 0, -1]], [0.17, 0.1, 0.06], 5.3), padded, 0, 1.56, 0.26],
+    [new THREE.BoxGeometry(0.54, 0.96, 0.04), mat.bezel, 0, 1.0, 0.32],
     [new THREE.BoxGeometry(0.06, 0.82, 0.06), mat.steel, 0, 1.1, 0.35],
     [pillow(0.07, 0.07, 0.42, 0.02), mat.dark, -0.29, 0.7, 0.02],
     [pillow(0.07, 0.07, 0.42, 0.02), mat.dark, 0.29, 0.7, 0.02],
@@ -1746,23 +2027,31 @@ export function build({ zones }) {
   bolt.visible = false;
   zone.add(bolt);
 
-  // The room's four lamps: warm white at the couch under its tube lamps, cool at the station,
-  // cool by the doorway (it flickers with its strip) and cool white over the shelves.
+  // The room's lamps: warm white at the couch under its tube lamps, the one cool strip at the
+  // station, warm by the doorway (it flickers with its strip) and over the shelves.
   let flicker;
+  // Three small warm lamps on the walls light the dark between them, spread round the room.
+  const spread = [];
+  for (const at of wallLamps) {
+    const far = (p) => Math.min(Infinity, ...spread.map((q) => Math.hypot(p[0] - q[0], p[2] - q[2])));
+    if (spread.length < 3 && (spread.length === 0 ? at[2] > 6.5 : far(at) > 2.2)) spread.push(at);
+  }
   const lamps = [
-    ['#FFF0DB', 3.0, 4.2, [tx + 0.96 * Math.sin(TABLE_FACE), 1.84, tz + 0.96 * Math.cos(TABLE_FACE)]],
-    ['#D2DCEA', 2.4, 3.8, new THREE.Vector3(0, 2.1, 1.1).applyMatrix4(st).toArray()],
-    ['#E2EAF6', 3.2, 4.8, [-0.28, 2.25, 6.71], doorLens],
-    ['#DCE6F4', 3.6, 4.2, [3.76, 2.24, 4.03]],
+    ['#FFD9A8', 2.4, 4.0, [tx + 0.96 * Math.sin(TABLE_FACE), 1.84, tz + 0.96 * Math.cos(TABLE_FACE)]],
+    ['#DCE6F2', 2.8, 4.0, new THREE.Vector3(0, 2.1, 1.1).applyMatrix4(st).toArray()],
+    ['#FFE2BC', 2.2, 4.4, [-0.28, 2.25, 6.71], doorLens],
+    ['#F2E2C8', 2.6, 4.0, [3.76, 2.24, 4.03]],
+    ...spread.map((at) => ['#FFC88E', 0.7, 2.0, at, null, 2]),
   ];
-  for (const [colour, power, reach, [x, y, z], lens] of lamps) {
-    const lamp = new THREE.PointLight(colour, power, reach, 1.4);
+  for (const [colour, power, reach, [x, y, z], lens, decay = 1.4] of lamps) {
+    const lamp = new THREE.PointLight(colour, power, reach, decay);
     lamp.position.set(x, y, z);
     zone.add(lamp);
     if (lens) flicker = lampFlicker(lamp, lens, 43);
   }
-  // A low fill, grey from above and dark from below, so what the lamps miss is dim, not black.
-  zone.add(new THREE.HemisphereLight('#AEBACB', '#4E5560', 0.3));
+  // A low fill, warm grey from above and dark brown from below, so what the lamps miss is dim, not
+  // black.
+  zone.add(new THREE.HemisphereLight('#B0A696', '#3A322A', 0.3));
 
   // The blast shield, seen from inside the helmet: a dark shell round the eye above and below a
   // thin slit at eye level, a flash in front of the eye for a bolt turned aside or one that

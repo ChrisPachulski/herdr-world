@@ -18,6 +18,7 @@
 import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
+import { wear } from './wear.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -548,9 +549,28 @@ function berthFace(W, top) {
   return new THREE.ShapeGeometry(shape, 4);
 }
 
+// Worn enamel, soft: a base mottled by broad blots of grime and rubbed paler patches, a few fine
+// scratches; no hard speckle.
+function softWorn(pen, w, h, base, seed) {
+  pen.fillStyle = base;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16; i += 1) {
+    const [x, y, r] = [w * hash(seed + i * 1.3), h * hash(seed + i * 2.7), 12 + 50 * hash(seed + i * 3.1)];
+    const blot = pen.createRadialGradient(x, y, 0, x, y, r);
+    blot.addColorStop(0, i % 3 ? 'rgba(70,58,44,0.16)' : 'rgba(250,244,232,0.14)');
+    blot.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = blot;
+    pen.fillRect(0, 0, w, h);
+  }
+  for (let i = 0; i < 60; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(60,50,40,0.14)' : 'rgba(250,244,232,0.14)';
+    pen.fillRect(w * hash(seed + i * 5.1), h * hash(seed + i * 7.3), 2 + 10 * hash(seed + i * 9.7), 0.8);
+  }
+}
+
 function cabinEnamel() {
   const material = painted((pen, w, h) => {
-    grease(pen, w, h, ['#C8BAA7', '#B9AFA0', '#A69A8B'], 59);
+    softWorn(pen, w, h, '#BDB2A2', 59);
     pen.strokeStyle = '#786E60';
     pen.lineWidth = 1.4;
     pen.strokeRect(3, 3, w - 6, h - 6);
@@ -564,7 +584,18 @@ function cabinEnamel() {
 
 function cabinShell() {
   const material = painted((pen, w, h) => {
-    grease(pen, w, h, ['#C8BFB1', '#BDB2A4', '#AEA295'], 41);
+    softWorn(pen, w, h, '#BCB2A4', 41);
+    // Panel seams, a plate a little under a metre square.
+    pen.fillStyle = 'rgba(60,50,40,0.45)';
+    for (const k of [0.33, 0.66]) {
+      pen.fillRect(w * k, 0, 2, h);
+      pen.fillRect(0, h * k, w, 2);
+    }
+    pen.fillStyle = 'rgba(250,240,225,0.25)';
+    for (const k of [0.33, 0.66]) {
+      pen.fillRect(w * k + 2, 0, 1, h);
+      pen.fillRect(0, h * k + 2, w, 1);
+    }
     const grime = pen.createLinearGradient(0, 0, 0, h);
     grime.addColorStop(0, 'rgba(73,59,45,0)');
     grime.addColorStop(0.79, 'rgba(73,59,45,0)');
@@ -1529,8 +1560,40 @@ export function build({ zones }) {
   m.lockers.forEach((material) => {
     material.map = lockerDoor();
   });
+  // The bunks are worn as the rooms forward of them are (wear.js): grimy enamel and steel, dark
+  // worn rims, the bedding a little soiled.
+  const wornBunk = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.8, chips: 0.015, relief: 0.4, bare: '#9C978F', contrast: 1.4, mirror: 0.3, fill: 1, ...o });
+  m.berthRim.color.set('#2A2724');
+  m.berthRim.emissiveIntensity = 0.05;
+  m.ceiling.color.set('#8A8276');
+  for (const name of ['bunkEnamel', 'bunkShell', 'ceiling', 'deck', 'lockerEdge', 'lockerVent', 'dark', 'frame']) wornBunk(m[name]);
+  for (const name of ['berthRim', 'steel', 'bunkSteel']) wornBunk(m[name], { chips: 0.03, mirror: 0.6, bare: '#8E8A82' });
+  m.lockers.forEach((material) => wornBunk(material));
+  for (const name of ['mattress', 'pillow', 'quiltStone', 'quiltRed', 'quiltOlive', 'curtain', 'duffel', 'jacket']) wornBunk(m[name], { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15 });
   const bunks = buildBunks(zones.bunks, m);
-  const engine = buildEngine(zones.engine, m);
+  // The engine room and the hyperdrive bay are worn as the rooms forward of them are (wear.js), with
+  // their own copies of what they share with the bunks. The drive's light stays the brightest thing.
+  const worn = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.02, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0.35, fill: 1, ...o });
+  const e = { ...m };
+  for (const name of ['dark', 'steel', 'frame', 'hose', 'lockerVent', 'bunkSteel', 'pipe', 'enginePads']) e[name] = m[name].clone();
+  e.tank.color.set('#6E6A64');
+  e.duct.color.set('#4C4844');
+  e.hose.color.set('#2E2C2A');
+  e.bayHose.color.set('#262422');
+  e.bayWall.color.set('#B0A89E');
+  e.baySteel.color.set('#5E5952');
+  e.bayIron.color.set('#38342F');
+  e.bayIron.emissiveIntensity = 0.05;
+  e.machine.color.set('#A8A096');
+  e.drum.color.set('#9C958B');
+  for (const name of ['deckDark', 'ceilingDark', 'machine', 'dark', 'desk', 'duct', 'bayWall', 'bayIron', 'bayRed', 'toolbox', 'lockerVent', 'frame', 'key']) worn(e[name]);
+  for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A' });
+  for (const name of ['pipeRed', 'band', 'wheel', 'filmGrip']) worn(e[name], { chips: 0.05, grime: 0.9, bare: '#9A8E80' });
+  for (const name of ['hose', 'bayHose', 'cable']) worn(e[name], { chips: 0, relief: 0.3, mirror: 0.4 });
+  worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C8C2B8' });
+  worn(e.enginePads, { scale: 1.6, grime: 0.7, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
+  e.bayFace.forEach((face) => worn(face, { chips: 0.03 }));
+  const engine = buildEngine(zones.engine, e);
   const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
   return own;
