@@ -30,9 +30,9 @@ import { THREE, basic } from '../../storyboard/rig.js';
 import { EYE, rampRect, foreOf, rectOf, PAINTED } from '../bowl.js';
 import { known } from '../words.js';
 import { standAt, within } from '../floorplan.js';
-import { copyOf, clipsOfKind, kindOf } from './figure.js';
+import { copyOf, clipsOfKind, kindOf, envelopeOf, workOnFigure, figureWork, BINS } from './figure.js';
+import { solidOf, solidBuilder, refreshSolid, poseOf, localOf, anyNear, CELL } from './solid.js';
 import { SHIPS } from '../ships/index.js';
-import { hullStruck } from '../facing.js';
 
 // The original-design ships, whose pilot is the one figure (pilot.glb, the astronaut): the first
 // twelve of the stable, as ships/index.js keeps them. Every other ship is a guest, modelled on a
@@ -51,7 +51,17 @@ const RADIUS = 0.45;                                // metres of floor a pilot k
 export const HEAVY = 40000;                         // triangles over which a figure is drawn in the owner's view only
 export const PEOPLE = 6;                            // the layer such a figure is drawn on: the owner's camera sees it, the curved glass's probes (layers 0 and 2) do not
 export const LINE = 0.65;                                  // metres a pilot's middle keeps inside its ship's painted box: its saluting elbow reaches 0.6 m out, at the hall's scale
-const HIGH = 60;                                    // metres over the floor the rays that find a ship's hull over a place start from, over any hull
+const OVER = 0.3;                                   // metres round a place within which nothing of its ship's hull, at any height, may stand over it
+const MARGIN = 0.08;                                // metres a figure standing easy keeps from its ship past its own reach
+const SKIN = 0.03;                                  // metres any other clip keeps from its ship past its reach: what lies between the vertices it is read from
+const STRIDE = 0.125;                               // metres: a way is fitted for the walk at the middle of each piece this long, each fit holding for half a piece either way
+const SWAY = 0.3;                                   // radians either side of a way's heading its walk is fitted at
+const SETTLE = 0.15;                                // radians: a one-shot starts only once the pilot is turned this near where it turns to, and fits this far either side of its heading
+const LOOK_AGAIN = 0.5;                             // seconds between two looks at whether a ship's parts have moved (solid.js refreshSolid)
+const POSES = 20;                                   // the most poses of the pilots' figures worked out a tick (figure.js workOnFigure)
+const ROOM_MS = 3;                                  // milliseconds a tick after which no more are
+const MAP_MS = 4;                                   // milliseconds a tick spent making a ship's solid
+const FIRST = ['ease', 'walk', 'idle'];             // the clips a figure's room is worked out for first: its places need the one, its ways the other
 const BODY = 0.3;                                   // the owner's half width, kept from a pilot by the walker
 const TURN = 2.6;                                   // radians a second a pilot turns
 const AHEAD = 1.8;                                  // metres: a droid, the owner or another pilot this near ahead holds it up
@@ -147,8 +157,9 @@ function without(walk, berth) {
 
 // Whether a pilot may stand at (x, z) on a berth's floor (y): inside the box painted round its
 // ship, LINE metres in from the line; on the walker's floor there at that height with RADIUS to
-// spare all round, its own ship's footprint aside; clear of its ship's hull itself (clear(x, z),
-// the hull's own meshes in the page); off every ramp and clear of what stands before the nose.
+// spare all round, its own ship's footprint aside; clear of its ship's hull itself (clear(x, z):
+// in the hall a pilot's clearance, clearanceOf, from its ship's solid); off every ramp and clear
+// of what stands before the nose.
 export function standable(walk, plan, berth, x, z, avoid = fixtures(berth), clear = () => true) {
   if (!walk) return false;
   if (!within(rectOf(berth, PAINTED - LINE), x, z)) return false;
@@ -164,37 +175,130 @@ export function standable(walk, plan, berth, x, z, avoid = fixtures(berth), clea
   return clear(x, z);
 }
 
-// Whether a pilot may walk straight from a to b: every quarter metre of the way standable.
-export function clearWay(walk, plan, berth, a, b, avoid = fixtures(berth), clear = () => true) {
+// Whether a pilot may walk straight from a to b: every quarter metre of the way standable, and,
+// given stride(x, z, heading) (a clearance's), its walk fitted at the middle of every eighth of a
+// metre, along the way's heading.
+export function clearWay(walk, plan, berth, a, b, avoid = fixtures(berth), clear = () => true, stride = null) {
   const far = Math.hypot(b.x - a.x, b.z - a.z);
   const parts = Math.max(1, Math.ceil(far / 0.25));
   for (let i = 1; i <= parts; i += 1) {
     if (!standable(walk, plan, berth, a.x + ((b.x - a.x) * i) / parts, a.z + ((b.z - a.z) * i) / parts, avoid, clear)) return false;
   }
+  if (stride) {
+    const heading = Math.atan2(b.x - a.x, b.z - a.z);
+    const pieces = Math.max(1, Math.ceil(far / STRIDE));
+    for (let i = 0; i < pieces; i += 1) if (!stride(a.x + ((b.x - a.x) * (i + 0.5)) / pieces, a.z + ((b.z - a.z) * (i + 0.5)) / pieces, heading)) return false;
+  }
   return true;
 }
 
-// Whether a ship's hull leaves a pilot's place clear: rays down from high over the middle and 0.3 m
-// round it strike none of its meshes before the floor (facing.js hullStruck). A ray that starts
-// inside a hull strikes nothing, so they start high; and so a place under a wing, however high,
-// counts as taken. Asked once a place, a tenth of a metre apart.
-export function hullClear(hull, floorY) {
-  const seen = new Map();
-  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
-  return (x, z) => {
-    if (!hull) return true;
-    const key = Math.round(x * 10) + ',' + Math.round(z * 10);
-    if (!seen.has(key)) {
-      let free = true;
-      for (const [dx, dz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) {
-        ray.origin.set(x + dx, floorY + HIGH, z + dz);
-        if (hullStruck(ray, hull, HIGH - 0.03) !== null) free = false;
-        if (!free) break;
+// Whether a room (figure.js envelopeOf: how far a clip reaches, by slab and bearing) stands clear
+// of a ship's solid (solid.js) with the figure's axis at (x, z) in the world, the hull where pose
+// puts it. At every heading (spread Infinity): no square the hull marks in a slab within the
+// clip's reach in that slab, plus margin. At one heading, and spread either side of it: no such
+// square within the reach along the bearings it lies on. slack is how far the axis may be from
+// (x, z), for a walk fitted at the middle of a piece of its way. Only ever too strict: the
+// squares count from their nearest point and over every bearing they span.
+export function roomFits(solid, pose, room, x, z, heading = 0, { spread = Infinity, slack = 0, margin = SKIN } = {}) {
+  const [lx, , lz] = localOf(pose, x, pose.matrix.elements[13], z);
+  const local = heading - pose.yaw;
+  const width = (2 * Math.PI) / BINS;
+  const struck = anyNear(solid, lx, lz, room.most + margin + slack, (bits, near, cx, cz) => {
+    let from = 0;
+    let to = BINS - 1;
+    if (spread !== Infinity && near > slack + 1e-9) {
+      // The bearings the square spans from the place, in the figure's own frame.
+      const middle = Math.atan2(cx - lx, cz - lz);
+      let lo = 0;
+      let hi = 0;
+      for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        const turn = Math.atan2(cx + (u * CELL) / 2 - lx, cz + (v * CELL) / 2 - lz) - middle;
+        const off = Math.atan2(Math.sin(turn), Math.cos(turn));
+        lo = Math.min(lo, off);
+        hi = Math.max(hi, off);
       }
-      seen.set(key, free);
+      const wide = spread + Math.asin(Math.min(1, slack / near));
+      from = Math.floor((middle - local + lo - wide + Math.PI) / width);
+      to = Math.floor((middle - local + hi + wide + Math.PI) / width);
+      if (to - from >= BINS) {
+        from = 0;
+        to = BINS - 1;
+      }
     }
-    return seen.get(key);
+    for (let s = 0; bits >> s; s += 1) {
+      if (!((bits >> s) & 1) || !room.reach[s] || room.reach[s] + margin < near - slack) continue;
+      if (spread === Infinity) return true;
+      for (let b = from; b <= to; b += 1) {
+        const far = room.sectors[s * BINS + (((b % BINS) + BINS) % BINS)];
+        if (far && far + margin >= near - slack) return true;
+      }
+    }
+    return false;
+  });
+  return !struck;
+}
+
+// Whether anything of a ship's hull, at any height, stands within OVER of (x, z) in the world.
+export function hullOver(solid, pose, x, z) {
+  const [lx, , lz] = localOf(pose, x, pose.matrix.elements[13], z);
+  return anyNear(solid, lx, lz, OVER, () => true);
+}
+
+// The clip a figure stands easy in: its ease, or its idle when it has none (as copyOf plays it).
+export const easeOf = (figure) => (figure.clips.has('ease') ? 'ease' : 'idle');
+
+// What a pilot of a figure may do beside a ship, from the ship's solid and where its hull is
+// (poseOf, taken when the clearance is made; a pilot makes another when either changes):
+// place(x, z), whether it may stand there: nothing of the hull over the place within OVER, and the
+// figure standing easy fits at every heading, MARGIN to spare; stride(x, z, heading), whether its
+// walk fits there going along heading, SWAY either side, for half an eighth of a metre round;
+// loops(name, x, z), whether a looping clip fits there at every heading; once(name, x, z, heading),
+// whether a one-shot fits there at that heading, SETTLE either side. A clip whose room is not
+// worked out yet does not fit. ready says whether its place can be asked yet.
+export function clearanceOf(solid, pose, figure) {
+  const ease = envelopeOf(figure, easeOf(figure), SCALE);
+  const places = new Map();
+  const loops = new Map();
+  const ways = new Map();
+  const key = (x, z) => Math.round(x * 100) + ',' + Math.round(z * 100);
+  return {
+    ready: !!ease,
+    walks: !!envelopeOf(figure, 'walk', SCALE),
+    ways,
+    place(x, z) {
+      if (!ease) return false;
+      const at = key(x, z);
+      if (!places.has(at)) places.set(at, !hullOver(solid, pose, x, z) && roomFits(solid, pose, ease, x, z, 0, { margin: MARGIN }));
+      return places.get(at);
+    },
+    stride(x, z, heading) {
+      const walk = envelopeOf(figure, 'walk', SCALE);
+      return !!walk && roomFits(solid, pose, walk, x, z, heading, { spread: SWAY, slack: STRIDE / 2 });
+    },
+    loops(name, x, z) {
+      const room = envelopeOf(figure, name, SCALE);
+      if (!room) return false;
+      const at = name + ':' + key(x, z);
+      if (!loops.has(at)) loops.set(at, roomFits(solid, pose, room, x, z));
+      return loops.get(at);
+    },
+    once(name, x, z, heading) {
+      const room = envelopeOf(figure, name, SCALE);
+      return !!room && roomFits(solid, pose, room, x, z, heading, { spread: SETTLE });
+    },
   };
+}
+
+// Whether a ship's hull leaves a pilot's place clear, asked afresh: a solid made now from the hull
+// as it is (solid.js), nothing of it within OVER of the place at any height; given a figure, its
+// standing easy fitting there too (clearanceOf place), its room worked out first. No hull, no place.
+export function hullClear(hull, floorY, figure = null) {
+  if (!hull) return () => false;
+  const solid = solidOf(hull, floorY);
+  const pose = poseOf(hull);
+  if (!figure) return (x, z) => !hullOver(solid, pose, x, z);
+  while (workOnFigure(figure, SCALE, 1000, FIRST));
+  return clearanceOf(solid, pose, figure).place;
 }
 
 // The places a pilot stops at by its ship, all inside its painted box: a ring round the hull's
@@ -210,16 +314,22 @@ export function spotsOf(walk, plan, berth, clear = () => true) {
   const out = [];
   const add = (lx, lz) => {
     const at = onBerth(berth, lx, lz);
-    if (standable(walk, plan, berth, at.x, at.z, avoid, clear)) out.push({ x: at.x, z: at.z, look: middle, rank: f.maxZ + PAINTED - lz + Math.abs(lx - mid) * 0.5 });
+    if (!standable(walk, plan, berth, at.x, at.z, avoid, clear)) return false;
+    out.push({ x: at.x, z: at.z, look: middle, rank: f.maxZ + PAINTED - lz + Math.abs(lx - mid) * 0.5 });
+    return true;
   };
+  // The ring, and where a figure standing easy does not fit on it, the same place moved out to
+  // the line less LINE (a centimetre in), as far from the hull as the box lets a pilot stand.
   const ring = PAINTED - LINE - 0.1;                 // out from the footprint
+  const out2 = PAINTED - LINE - 0.01;
+  const around = (lx, lz, ux, uz) => add(lx, lz) || add(lx + ux * (out2 - ring), lz + uz * (out2 - ring));
   for (let lx = f.minX - ring; lx <= f.maxX + ring + 1e-6; lx += 0.6) {
-    add(lx, f.maxZ + ring);
-    add(lx, f.minZ - ring);
+    around(lx, f.maxZ + ring, 0, 1);
+    around(lx, f.minZ - ring, 0, -1);
   }
   for (let lz = f.minZ - ring + 0.6; lz <= f.maxZ + ring - 0.6 + 1e-6; lz += 0.6) {
-    add(f.minX - ring, lz);
-    add(f.maxX + ring, lz);
+    around(f.minX - ring, lz, -1, 0);
+    around(f.maxX + ring, lz, 1, 0);
   }
   // Under the footprint, within 3 m of its edge, where the hull is clear.
   for (let lx = f.minX + 0.3; lx <= f.maxX - 0.3; lx += 0.6) {
@@ -315,6 +425,7 @@ export function streamOf(key) {
 }
 
 const between = ([low, high], chance) => low + chance() * (high - low);
+const clock = () => globalThis.performance?.now() ?? Date.now();
 
 // What a pilot keeps for its life from its key: its stream, the rate it plays its standing clips at
 // and the gap between its salutes to an owner its ship needs.
@@ -364,7 +475,64 @@ export function createPilots(scene, figure, sources, camera) {
     return seen.get(kind);
   };
   const feetAt = new THREE.Vector3();
+  const solids = new Map();                         // each ship's solid by its hull (solid.js), made for a ship with a pilot out
+  let making = null;                                // the solid being made: { hull, ship, job, ticks }
+  const costs = { maps: [], rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0 };   // what the solids and the rooms have taken, in milliseconds
   const slides = { steps: 0, total: 0, most: 0 };   // what the planted feet did on the deck, steady walking only
+
+  // The rooms of the figures out, a few poses a tick (figure.js workOnFigure), standing easy and
+  // walking first.
+  function rooms(want) {
+    let left = POSES;
+    const started = clock();
+    for (const figure of new Set(want.map((item) => item.own))) {
+      left -= workOnFigure(figure, SCALE, Math.min(left, 2), FIRST);
+      if (left <= 0 || clock() - started > ROOM_MS) break;
+    }
+    if (left < POSES) {
+      const ms = clock() - started;
+      costs.rooms = Math.max(costs.rooms, ms);
+      costs.roomTicks += 1;
+      costs.roomTime += ms;
+      if (ms > 8) costs.roomSlow += 1;
+    }
+  }
+
+  // The ships' solids: one made at a time, for a ship with a pilot out that has none, a share of it
+  // each tick (MAP_MS), so thirty pilots coming out together hold up no frame; each looked at again
+  // twice a second (solid.js refreshSolid). One no longer listed is let go.
+  function solidsFor(want, hulls, seconds) {
+    const used = new Set();
+    for (const { ship, berth } of want) {
+      const hull = hulls.get(ship);
+      if (!hull || used.has(hull)) continue;
+      used.add(hull);
+      const solid = solids.get(hull);
+      if (!solid) {
+        if (!making) making = { hull, ship, job: solidBuilder(hull, berth.y), ticks: 0 };
+      } else if (seconds - solid.looked >= LOOK_AGAIN) {
+        const started = clock();
+        refreshSolid(solid, berth.y);
+        const ms = clock() - started;
+        solid.looked = seconds;
+        costs.looks += 1;
+        costs.looked += ms;
+        costs.look = Math.max(costs.look, ms);
+      }
+    }
+    if (making && !used.has(making.hull)) making = null;
+    if (making) {
+      making.ticks += 1;
+      const made = making.job.build(MAP_MS);
+      if (made) {
+        Object.assign(made, { looked: seconds, ship: making.ship });
+        solids.set(making.hull, made);
+        costs.maps.push({ ship: making.ship, ms: Number(made.ms.toFixed(1)), ticks: making.ticks });
+        making = null;
+      }
+    }
+    for (const hull of [...solids.keys()]) if (!used.has(hull) && ![...hulls.values()].includes(hull)) solids.delete(hull);
+  }
 
   function make(key, ship, own) {
     const copy = spare.get(own)?.pop() ?? copyOf(own);
@@ -406,16 +574,37 @@ export function createPilots(scene, figure, sources, camera) {
     pilots.delete(pilot.key);
   }
 
-  // The spots before a berth, worked out again when the berth or the floor changes.
-  function spotsFor(pilot, berth, walk, plan, ships) {
-    const key = [berth.x, berth.z, berth.y, berth.yaw].map((v) => v.toFixed(2)).join();
-    if (key !== pilot.spotKey || walk !== pilot.walkSeen) {
-      const hull = (ships ?? []).find((ship) => ship.key === pilot.ship)?.hull ?? null;
-      pilot.clear = hullClear(hull, berth.y);
-      pilot.spots = spotsOf(walk, plan, berth, pilot.clear);
-      pilot.spotKey = key;
-      pilot.walkSeen = walk;
+  // The spots before a berth, from its ship's solid and the pilot's figure standing easy: none
+  // while the ship is not listed, its solid not made or the figure's room not worked out, since
+  // nothing is taken for clear. Worked out again, with every answer about a place, when the berth,
+  // the floor, the hull itself, its solid's version or where the hull stands changes, and when the
+  // figure's walk is worked out.
+  function spotsFor(pilot, berth, walk, plan, hull) {
+    const solid = hull ? solids.get(hull) : null;
+    if (!solid || !envelopeOf(pilot.figure, easeOf(pilot.figure), SCALE)) {
+      pilot.spots = [];
+      pilot.clear = null;
+      pilot.spotKey = '';
+      return;
     }
+    const pose = poseOf(hull);
+    const key = [berth.x, berth.z, berth.y, berth.yaw].map((v) => v.toFixed(2)).join() + '|' + hull.uuid + '|' + solid.version + '|' + pose.key + '|' + !!envelopeOf(pilot.figure, 'walk', SCALE);
+    if (key === pilot.spotKey && walk === pilot.walkSeen) return;
+    pilot.clear = clearanceOf(solid, pose, pilot.figure);
+    pilot.spots = spotsOf(walk, plan, berth, pilot.clear.place);
+    pilot.spotKey = key;
+    pilot.walkSeen = walk;
+    // A pilot on its way whose way is no longer clear stops where it is (its place is seen to next).
+    if (pilot.state === 'walk' && pilot.goal && !wayClear(pilot, berth, walk, plan, pilot, pilot.goal)) Object.assign(pilot, { state: 'idle', speed: 0, until: 0 });
+  }
+
+  // Whether the pilot may walk from a to b, asked once a way for each clearance.
+  function wayClear(pilot, berth, walk, plan, a, b) {
+    if (!pilot.clear) return false;
+    const at = [a.x, a.z, b.x, b.z].map((v) => Math.round(v * 100)).join();
+    const ways = pilot.clear.ways;
+    if (!ways.has(at)) ways.set(at, clearWay(walk, plan, berth, a, b, undefined, pilot.clear.place, pilot.clear.stride));
+    return ways.get(at);
   }
 
   function send(pilot, goal, purpose) {
@@ -446,7 +635,7 @@ export function createPilots(scene, figure, sources, camera) {
       return;
     }
     const here = { x: pilot.x, z: pilot.z };
-    const reach = (spot) => clearWay(source.walk, source.plan, berth, here, spot, undefined, pilot.clear);
+    const reach = (spot) => wayClear(pilot, berth, source.walk, source.plan, here, spot);
     if (pilot.mood === 'work' || pilot.mood === 'ask') {
       const place = spots.find((spot) => spot.work && !taken(pilot, spot)) ?? spots.find((spot) => !taken(pilot, spot)) ?? spots[0];
       if (Math.hypot(place.x - pilot.x, place.z - pilot.z) > 0.3 && reach(place)) return send(pilot, place, pilot.mood);
@@ -538,7 +727,8 @@ export function createPilots(scene, figure, sources, camera) {
     if (near > FORGET) pilot.greeted = false;     // greeted again only after the owner has gone and come back
     if (pilot.engaged) {
       pilot.speed = 0;
-      pilot.heading = turnTo(pilot.heading, Math.atan2(owner.x - pilot.x, owner.z - pilot.z), TURN * dt);
+      pilot.aim = Math.atan2(owner.x - pilot.x, owner.z - pilot.z);
+      pilot.heading = turnTo(pilot.heading, pilot.aim, TURN * dt);
       return;
     }
     const droids = pilot.y < 1 ? source.droids : [];
@@ -549,7 +739,7 @@ export function createPilots(scene, figure, sources, camera) {
     if (pilot.state !== 'walk' && nearest < SHY) {
       const droid = droids.find((item) => Math.hypot(item.x - pilot.x, item.z - pilot.z) === nearest);
       const away = [...pilot.spots].sort((a, b) => Math.hypot(b.x - droid.x, b.z - droid.z) - Math.hypot(a.x - droid.x, a.z - droid.z));
-      const spot = away.find((item) => Math.hypot(item.x - droid.x, item.z - droid.z) > nearest + 1 && clearWay(source.walk, source.plan, berth, pilot, item, undefined, pilot.clear));
+      const spot = away.find((item) => Math.hypot(item.x - droid.x, item.z - droid.z) > nearest + 1 && wayClear(pilot, berth, source.walk, source.plan, pilot, item));
       if (spot) send(pilot, spot, 'idle');
     }
     if (pilot.state === 'walk') {
@@ -583,7 +773,8 @@ export function createPilots(scene, figure, sources, camera) {
       // A salute falling due in a run of them comes at once; the first of a run (the gap long past) after its own delay.
       if (pilot.state === 'ask' && seconds > pilot.greetUntil + pilot.gap) greet(pilot, seconds, 'call', seconds - pilot.greetUntil - pilot.gap > 0.5);
       const look = pilot.state === 'ask' ? { x: owner.x, z: owner.z } : pilot.goal?.look ?? pilot.spots[0]?.look;
-      if (look) pilot.heading = turnTo(pilot.heading, Math.atan2(look.x - pilot.x, look.z - pilot.z), TURN * 0.6 * dt);
+      pilot.aim = look ? Math.atan2(look.x - pilot.x, look.z - pilot.z) : null;
+      if (look) pilot.heading = turnTo(pilot.heading, pilot.aim, TURN * 0.6 * dt);
       const moodChanged = (pilot.mood === 'free') !== (pilot.state === 'idle' || pilot.state === 'look') || (pilot.mood !== 'free' && pilot.state !== pilot.mood);
       if (seconds > pilot.until || moodChanged) decide(pilot, berth, seconds, source);
     }
@@ -615,7 +806,19 @@ export function createPilots(scene, figure, sources, camera) {
     if (seconds < pilot.habitUntil) return pilot.habit;
     pilot.idled += dt;
     if (pilot.idled < pilot.habitAfter) return null;
-    pilot.habit = pick(pilot, 'habit');
+    // A habit falls due: once the pilot is turned to where it turns to, one that fits at its
+    // heading, the one picked or another; none fitting, it idles on and one falls due again later.
+    if (!settled(pilot)) return null;
+    const named = pick(pilot, 'habit');
+    const habit = fitsOnce(pilot, named) ? named : pickClip(ofKind(pilot.figure, 'habit').filter((name) => name !== named && fitsOnce(pilot, name)), null, pilot.chance);
+    if (!habit) {
+      pilot.idled = 0;
+      pilot.habitAfter = between(HABIT_AFTER, pilot.chance);
+      return null;
+    }
+    pilot.habit = habit;
+    pilot.last.habit = habit;
+    pilot.shot = { heading: pilot.heading, clear: pilot.clear };
     pilot.habitUntil = seconds + pilot.figure.clips.get(pilot.habit).duration;
     pilot.until = Math.max(pilot.until, pilot.habitUntil);   // it finishes the habit before it moves on
     pilot.idled = 0;
@@ -655,6 +858,69 @@ export function createPilots(scene, figure, sources, camera) {
     return pilot.turn;
   }
 
+  // Whether the pilot is turned to where it turns to, SETTLE near, or turns to nothing.
+  function settled(pilot) {
+    if (pilot.aim === null || pilot.aim === undefined) return true;
+    return Math.abs(Math.atan2(Math.sin(pilot.aim - pilot.heading), Math.cos(pilot.aim - pilot.heading))) <= SETTLE;
+  }
+
+  // Whether a one-shot fits where the pilot stands, at its heading.
+  const fitsOnce = (pilot, name) => !!pilot.clear?.once(name, pilot.x, pilot.z, pilot.heading);
+
+  // A greeting or a call falling due: it starts once the pilot is turned to the owner and, apart
+  // from those of its ship's pilots that have started theirs (greetStart), with the one asked for
+  // if it fits there at the pilot's heading, else the other of the salute and the figure's greet
+  // that does; neither fitting, the pilot stands easy through it, turned to the owner. Till it
+  // starts it waits, standing easy. Gives whether it has started.
+  function begin(pilot, seconds) {
+    const length = pilot.greetUntil - pilot.greetAt;
+    const wait = (at) => {
+      pilot.greetAt = at;
+      pilot.greetUntil = at + length;
+      return false;
+    };
+    if (!settled(pilot)) return wait(seconds);
+    const others = [...pilots.values()].filter((other) => other !== pilot && other.ship === pilot.ship && other.greetUntil > seconds && other.begun === other.greetAt && other.greetClip).map((other) => other.greetAt);
+    const at = greetStart(seconds, pilot.chance, others, false);
+    if (at > seconds + 1e-9) return wait(at);
+    const asked = pilot.greetClip;
+    const name = [asked, ...['salute', 'greet'].filter((other) => other !== asked && pilot.figure.clips.has(other))].find((other) => other && fitsOnce(pilot, other));
+    pilot.begun = pilot.greetAt;
+    pilot.greetClip = name ?? null;
+    if (!name) return false;
+    if (pilot.lastCall === asked) pilot.lastCall = name;
+    pilot.greetUntil = pilot.greetAt + (pilot.figure.clips.get(name)?.duration ?? 0);
+    pilot.shot = { heading: pilot.heading, clear: pilot.clear };
+    return true;
+  }
+
+  // The clip as it may be played where the pilot stands: a looping clip that does not fit at every
+  // heading there gives way to another of its kind that does (picked as its clips are, and kept),
+  // or, none fitting, to standing easy; a one-shot that has come to not fit at the heading it is
+  // played at now (the pilot turned on with the owner, or its ship's parts moved) is let go, back
+  // to standing easy.
+  function fitted(pilot, name, seconds) {
+    if (!pilot.clear || name === 'ease') return name;
+    const kind = kindOf(name);
+    if (!LOOPS.has(kind)) {
+      const shot = pilot.shot;
+      if (!shot || (shot.clear === pilot.clear && Math.abs(Math.atan2(Math.sin(pilot.heading - shot.heading), Math.cos(pilot.heading - shot.heading))) <= SETTLE)) return name;
+      if (fitsOnce(pilot, name)) {
+        pilot.shot = { heading: pilot.heading, clear: pilot.clear };
+        return name;
+      }
+      if (pilot.greetAt <= seconds && seconds < pilot.greetUntil) pilot.greetUntil = seconds;
+      if (seconds < pilot.habitUntil) pilot.habitUntil = seconds;
+      return 'ease';
+    }
+    if (pilot.clear.loops(name, pilot.x, pilot.z)) return name;
+    const next = pickClip(ofKind(pilot.figure, kind).filter((other) => other !== name && pilot.clear.loops(other, pilot.x, pilot.z)), null, pilot.chance);
+    if (!next) return 'ease';
+    if (pilot.chosen[kind] === name) pilot.chosen[kind] = next;
+    if (pilot.turn === name) pilot.turn = next;
+    return next;
+  }
+
   // The clip for what the pilot is doing; the walk's rate follows the speed, so stride and speed agree.
   function animate(pilot, dt, seconds) {
     const copy = pilot.copy;
@@ -665,11 +931,14 @@ export function createPilots(scene, figure, sources, camera) {
     // it looked mid-stride and turned away though it faced the owner.
     // Its greeting starts after its own delay; till then it turns to them standing easy.
     // Called by its ship, between calls it plays a habit now and then (betweenCalls).
+    // Every clip it stands in is one that fits where it stands (fitted, begin, habitual).
     const facing = pilot.state === 'greet' || pilot.state === 'ask' || pilot.state === 'attend';
     if (facing && pilot.kind !== 'facing') pilot.habitUntil = -Infinity;
     if (walking || facing) pilot.kind = walking ? 'walk' : 'facing';
-    const calling = pilot.greetAt <= seconds && seconds < pilot.greetUntil;
-    const clip = walking ? 'walk' : facing ? (calling ? pilot.greetClip : (pilot.state === 'ask' && betweenCalls(pilot, dt, seconds)) || 'ease') : standing(pilot, dt, seconds);
+    const inCall = pilot.greetAt <= seconds && seconds < pilot.greetUntil;
+    const calling = inCall && (pilot.begun === pilot.greetAt ? !!pilot.greetClip : begin(pilot, seconds));
+    let clip = walking ? 'walk' : facing ? (calling ? pilot.greetClip : (!inCall && pilot.state === 'ask' && betweenCalls(pilot, dt, seconds)) || 'ease') : standing(pilot, dt, seconds);
+    if (!walking) clip = fitted(pilot, clip, seconds);
     const name = copy.actions.has(clip) ? clip : 'idle';
     if (name !== copy.playing()) copy.play(name, walking ? 0.25 : 0.4, LOOPS.has(kindOf(name)) ? pilot.chance() : 0);
     const walk = copy.actions.get('walk');
@@ -703,28 +972,34 @@ export function createPilots(scene, figure, sources, camera) {
       const want = wanted(source.spaces, source.berths, source.flight).flatMap((item) => crew(item.key).map((own, i) => ({ ...item, ship: item.key, key: i ? item.key + '#' + (i + 1) : item.key, own })));
       const keys = new Set(want.map((item) => item.key));
       for (const pilot of [...pilots.values()]) if (!keys.has(pilot.key) || !crew(pilot.ship).includes(pilot.figure)) drop(pilot);
+      const hulls = new Map((source.ships ?? []).filter((ship) => ship.hull).map((ship) => [ship.key, ship.hull]));
+      rooms(want);
+      solidsFor(want, hulls, seconds);
       const owner = camera.position;
       for (const { key, ship, own, berth, mood } of want) {
         let pilot = pilots.get(key);
         if (!pilot) {
           pilot = make(key, ship, own);
           pilots.set(key, pilot);
-          spotsFor(pilot, berth, source.walk, source.plan, source.ships);
-          const start = pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) ?? pilot.spots.find((spot) => !taken(pilot, spot)) ?? pilot.spots[0];
-          if (!start) {
-            pilot.copy.root.visible = false;
-            continue;
-          }
-          Object.assign(pilot, { x: start.x, z: start.z, y: berth.y, heading: Math.atan2(start.look.x - start.x, start.look.z - start.z), until: seconds + between(STAY.idle, pilot.chance) });
-        } else spotsFor(pilot, berth, source.walk, source.plan, source.ships);
+        }
+        spotsFor(pilot, berth, source.walk, source.plan, hulls.get(ship) ?? null);
         pilot.copy.root.visible = pilot.spots.length > 0;
         if (!pilot.spots.length) continue;
+        // Put out at its first spot the first time it has one: where it works, else the first
+        // that no other pilot of its ship takes.
+        if (!pilot.placed) {
+          const start = pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) ?? pilot.spots.find((spot) => !taken(pilot, spot)) ?? pilot.spots[0];
+          Object.assign(pilot, { placed: true, x: start.x, z: start.z, y: berth.y, heading: Math.atan2(start.look.x - start.x, start.look.z - start.z), until: seconds + between(STAY.idle, pilot.chance) });
+        }
         pilot.y = berth.y;
         pilot.mood = mood;
-        // A spot that is no longer standable (the floor changed under it) sends the pilot back to the nearest that is.
-        if (!standable(source.walk, source.plan, berth, pilot.x, pilot.z, undefined, pilot.clear) && pilot.state !== 'walk') {
+        // A place that no longer fits (the floor changed under it, a part of the ship moved onto
+        // it, the ship settled otherwise) sends the pilot to the nearest spot, walking when the
+        // way there is clear and otherwise put there.
+        if (!standable(source.walk, source.plan, berth, pilot.x, pilot.z, undefined, pilot.clear.place) && pilot.state !== 'walk') {
           const near = [...pilot.spots].sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z))[0];
-          Object.assign(pilot, { x: near.x, z: near.z, state: 'idle', until: seconds + 2 });
+          if (!pilot.engaged && wayClear(pilot, berth, source.walk, source.plan, pilot, near)) send(pilot, near, 'idle');
+          else Object.assign(pilot, { x: near.x, z: near.z, state: pilot.engaged ? pilot.state : 'idle', until: seconds + 2 });
         }
         step(pilot, berth, dt, seconds, source, owner);
         animate(pilot, dt, seconds);
@@ -737,6 +1012,7 @@ export function createPilots(scene, figure, sources, camera) {
       return {
         pace: Number(pace.toFixed(3)),
         slide: { steps: slides.steps, mean: slides.steps ? Number((slides.total / slides.steps).toFixed(4)) : null, most: Number(slides.most.toFixed(4)) },
+        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
         pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), rate: Number(pilot.rate.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, engaged: pilot.engaged, heading: Number(pilot.heading.toFixed(3)), shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
       };
     },

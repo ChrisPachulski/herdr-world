@@ -2,12 +2,13 @@
 // is, their walks measured, and where a pilot may stand and walk before its ship.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
-import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind } from './figure.js';
-import { WORK_TURN, CALL_CLEAR, moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
+import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind, workOnFigure, envelopeOf } from './figure.js';
+import { WORK_TURN, CALL_CLEAR, moodOf, wanted, spotsOf, standable, clearWay, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
+import { solidOf, poseOf, refreshSolid, anyNear } from './solid.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
-import { SHIPS } from '../ships/index.js';
+import { SHIPS, buildShip } from '../ships/index.js';
 import { within } from '../floorplan.js';
 
 // Node decodes no images: a map inside a figure is read for its size alone, from its PNG or JPEG
@@ -29,6 +30,10 @@ const read = async (url) => {
 };
 const figure = await read(FILE);                    // the one the page reads: the generated pilot
 const standin = await read(STANDIN);
+// Each figure's rooms worked out to the end, as the page does a few poses a tick, so a pilot is out
+// on the first tick that its ship's solid is made.
+const ready = (...figures) => { for (const f of figures) while (workOnFigure(f, SCALE, 1000, ['ease', 'walk', 'idle'])); };
+ready(figure, standin);
 const FIGURES = [['the generated pilot', figure, FILE], ['the stand-in', standin, STANDIN]];
 const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
 
@@ -164,6 +169,16 @@ const hullOn = (b) => {
   return mesh;
 };
 const inside = (b, x, z) => within(rectOf(b, PAINTED - LINE + 1e-6), x, z);
+// The same hull standing half a metre in from its footprint all round: a pilot standing easy on
+// the ring half a metre out from the footprint reaches past a hull on the footprint's line itself.
+const hullIn = (b) => {
+  const r = rectOf(b, -0.5);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(r.half[0] * 2, 3, r.half[1] * 2), new THREE.MeshBasicMaterial());
+  mesh.position.set(r.at[0], b.y + 1.5, r.at[1]);
+  mesh.rotation.y = r.turn;
+  return mesh;
+};
+const shipHull = hullIn(berth);                     // the test ship's hull, which the pilots' tests share
 
 test("a pilot's spots are inside its ship's painted box, LINE in from the line, off the hull, and one is where it works", () => {
   assert.equal(PAINTED, 1.2, 'the box deck.js paints');
@@ -213,7 +228,7 @@ test("pilots on the deck keep off the hull, walk at the walk clip's pace and lea
   camera.position.set(0, 2.3, 200);
   let flight = { state: 'docked' };
   let statuses = ['idle'];
-  const ships = [{ key: 'm:kestrel', hull: hullOn(berth) }];
+  const ships = [{ key: 'm:kestrel', hull: shipHull }];
   const pilots = createPilots(scene, figure, () => ({ spaces: [space(statuses)], berths: docked, flight: () => flight, walk, plan, droids: [], ships }), camera);
   const hull = rectOf(berth, 0.29);
   let fastest = 0;
@@ -267,7 +282,7 @@ test("a ship with two of its own figures has both out, each its own height and p
   camera.position.set(0, 2.3, 200);
   const cast = { ...figure, cast: new Map([['kestrel', [standin, figure]]]) };
   let statuses = ['idle'];
-  const pilots = createPilots(scene, cast, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [] }), camera);
+  const pilots = createPilots(scene, cast, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   let nearest = Infinity;
   let walked = 0;
   for (let i = 0; i < 60 * 60; i += 1) {
@@ -322,7 +337,7 @@ test('a pilot notices the owner within 12 m: stops, turns to them, salutes once,
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
-  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [] }), camera);
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   let s = 0;
   const run = (seconds) => { for (let i = 0; i < seconds * 60; i += 1) pilots.tick(1 / 60, (s += 1 / 60)); return pilots.report().pilots[0]; };
   run(20);
@@ -454,7 +469,7 @@ test("a heavy figure is drawn in the owner's view only: its own layer, which the
   camera.position.set(0, 2.3, 200);
   const heavy = { ...figure, triangles: HEAVY + 1 };
   const cast = { ...figure, cast: new Map([['kestrel', [heavy, figure]]]) };
-  const pilots = createPilots(scene, cast, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  const pilots = createPilots(scene, cast, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   pilots.tick(1 / 60, 0);
   assert.ok(camera.layers.isEnabled(PEOPLE) && camera.layers.isEnabled(0));
   const [a, b] = pilots.where();
@@ -525,7 +540,7 @@ const pair = (f, sources = {}) => {
   camera.position.set(0, 2.3, 200);
   const cast = { ...f, cast: new Map([['kestrel', [f, f]]]) };
   const statuses = sources.statuses ?? ['idle'];
-  const pilots = createPilots(scene, cast, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  const pilots = createPilots(scene, cast, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   return { pilots, camera };
 };
 const actionOf = (pilot) => pilot.copy.actions.get(pilot.copy.playing());
@@ -581,7 +596,7 @@ test("a pilot whose ship needs the owner salutes with a gap of its own, 8 to 14 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
-  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['blocked'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [] }), camera);
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['blocked'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   const starts = [];
   const ends = [];
   let was = null;
@@ -629,7 +644,7 @@ test('a figure with more clips picks among its idles and looks, plays a habit no
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
   let statuses = ['idle'];
-  const pilots = createPilots(scene, more, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  const pilots = createPilots(scene, more, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   const runs = [];
   let s = 0;
   for (let i = 0; i < 60 * 180; i += 1) {
@@ -679,7 +694,7 @@ const watch = (f, statuses, seconds, state) => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
-  const pilots = createPilots(scene, f, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  const pilots = createPilots(scene, f, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   const runs = [];
   for (let i = 0; i < seconds * 60; i += 1) {
     const s = i / 60;
@@ -733,7 +748,7 @@ test('a pilot with no spot to stroll to picks its idle again each time it idles 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
-  const pilots = createPilots(scene, f, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: hullOn(berth) }] }), camera);
+  const pilots = createPilots(scene, f, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   pilots.tick(1 / 60, 0);
   const [p] = pilots.where();
   p.spots = p.spots.filter((spot) => Math.hypot(spot.x - p.x, spot.z - p.z) < 0.01);   // only where it stands: no room
@@ -768,4 +783,415 @@ test('a calling pilot plays a habit now and then between calls, never in a call 
   });
   // Without habits it is ease and the salute alone, as before.
   assert.deepEqual([...new Set(watch(plain, ['blocked'], 40, 'ask').map((r) => r.clip))].sort(), ['ease', 'salute']);
+});
+
+
+// Every ship of the stable as the page stands it on a berth (fleet.js footOf and stand): built for
+// real, its footprint measured from it at rest, the craft on an anchor at the berth.
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
+const stable = (() => {
+  let made = null;
+  return () => {
+    if (made) return made;
+    const crafts = new Map();
+    const footOf = (id) => {
+      if (!crafts.has(id)) {
+        const craft = buildShip(id);
+        craft.updateMatrixWorld(true);
+        const b = new THREE.Box3().setFromObject(craft);
+        crafts.set(id, { craft, foot: { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, top: b.max.y, below: Math.max(0, -b.min.y), tail: -b.min.z } });
+      }
+      return crafts.get(id).foot;
+    };
+    const ids = SHIPS.map((ship) => ship.id);
+    const bowl = planBowl([{ id: 'a', slot: 'near-left', ships: ids.slice(0, 8) }, { id: 'b', slot: 'near-right', ships: ids.slice(8, 16) }, { id: 'c', slot: 'far-left', ships: ids.slice(16, 24) }, { id: 'd', slot: 'far-right', ships: ids.slice(24) }], footOf);
+    const ships = bowl.berths.map((b) => {
+      const anchor = new THREE.Group();
+      anchor.position.set(b.x, b.y, b.z);
+      anchor.rotation.set(0, b.yaw, 0);
+      const { craft } = crafts.get(b.id);
+      anchor.add(craft);
+      return { berth: b, hull: craft.userData.hull };
+    });
+    made = { bowl, floor: walkPlan(bowl), ships };
+    return made;
+  };
+})();
+
+// The figures that stand by each ship here: the astronaut by every one, and, where this checkout
+// has the cast (it is kept out of git), each ship's own as well.
+const CAST_FILE = new URL('./cast/cast.json', import.meta.url);
+const castOf = await (async () => {
+  if (!existsSync(CAST_FILE)) return new Map();
+  const manifest = JSON.parse(readFileSync(CAST_FILE, 'utf8'));
+  const files = new Map();
+  const out = new Map();
+  for (const [ship, names] of Object.entries(manifest)) {
+    const figures = [];
+    for (const name of [names].flat().slice(0, 2)) {
+      if (!files.has(name)) files.set(name, await read(new URL(name, CAST_FILE)));
+      figures.push(files.get(name));
+    }
+    out.set(ship, figures);
+  }
+  return out;
+})();
+const figuresBy = (id) => [figure, ...(castOf.get(id) ?? [])];
+
+// The independent measure, as the page's rig takes it (w-clip.mjs): the hull's own triangles in
+// the world, both faces, every part drawn below the hull; from the figure's upright axis a level
+// line out to each of its posed vertices (a sample of them, not those the figure's room is read
+// from); a line that strikes a triangle puts that much skin inside the hull. A strike lower than
+// GROUND over the floor is the plate a hull stands on, which is no obstacle (solid.js).
+const GROUND = 0.03;
+const hullTriangles = (hull) => {
+  hull.updateWorldMatrix(true, true);
+  const tris = [];
+  const m = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  const visit = (object, shown) => {
+    if (!shown) return;
+    if (object.isMesh && !object.isSkinnedMesh && ![object.material].flat().every((mat) => mat.blending === THREE.AdditiveBlending)) {
+      const g = object.geometry;
+      const pos = g.attributes.position;
+      const n = g.index ? g.index.count : pos.count;
+      const copies = object.isInstancedMesh ? object.count : 1;
+      for (let c = 0; c < copies; c += 1) {
+        if (object.isInstancedMesh) object.getMatrixAt(c, m).premultiply(object.matrixWorld);
+        else m.copy(object.matrixWorld);
+        for (let i = 0; i < n - (n % 3); i += 1) {
+          p.fromBufferAttribute(pos, g.index ? g.index.getX(i) : i).applyMatrix4(m);
+          tris.push(p.x, p.y, p.z);
+        }
+      }
+    }
+    for (const child of object.children) visit(child, child.visible);
+  };
+  visit(hull, true);
+  const T = Float64Array.from(tris);
+  const count = T.length / 9;
+  const box = new Float64Array(count * 6);           // each triangle's least and most x, y and z
+  const cells = new Map();                           // the triangles by the quarter-metre boxes of the world they reach into
+  for (let t = 0; t < count; t += 1) {
+    for (let a = 0; a < 3; a += 1) {
+      const v = [T[t * 9 + a], T[t * 9 + 3 + a], T[t * 9 + 6 + a]];
+      box[t * 6 + a] = Math.min(...v);
+      box[t * 6 + 3 + a] = Math.max(...v);
+    }
+    const [i0, j0, k0] = [0, 1, 2].map((a) => Math.floor(box[t * 6 + a] / SIDE));
+    const [i1, j1, k1] = [0, 1, 2].map((a) => Math.floor(box[t * 6 + 3 + a] / SIDE));
+    for (let i = i0; i <= i1; i += 1) for (let j = j0; j <= j1; j += 1) for (let k = k0; k <= k1; k += 1) {
+      const key = i + ',' + j + ',' + k;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(t);
+    }
+  }
+  return { T, box, count, cells, stamp: new Uint32Array(count), mark: 0 };
+};
+const SIDE = 0.25;
+// How deep the level line from (ax, ay, az) to (bx, ay, bz) goes past the first triangle it
+// strikes, or 0.
+const strikeDepth = (grid, ax, ay, az, bx, bz, floorY) => {
+  if (ay - floorY < GROUND) return 0;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const far = Math.hypot(dx, dz);
+  if (far < 1e-4) return 0;
+  const [x0, x1, z0, z1] = [Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz)];
+  let best = Infinity;
+  const { T, box, stamp } = grid;
+  grid.mark += 1;
+  const j = Math.floor(ay / SIDE);
+  const near = [];
+  for (let i = Math.floor(x0 / SIDE); i <= Math.floor(x1 / SIDE); i += 1) for (let k = Math.floor(z0 / SIDE); k <= Math.floor(z1 / SIDE); k += 1) {
+    for (const t of grid.cells.get(i + ',' + j + ',' + k) ?? []) {
+      if (stamp[t] === grid.mark) continue;
+      stamp[t] = grid.mark;
+      near.push(t);
+    }
+  }
+  for (const t of near) {
+    const b = t * 6;
+    if (box[b + 1] > ay || box[b + 4] < ay || box[b] > x1 || box[b + 3] < x0 || box[b + 2] > z1 || box[b + 5] < z0) continue;
+    const o = t * 9;
+    const e1x = T[o + 3] - T[o], e1y = T[o + 4] - T[o + 1], e1z = T[o + 5] - T[o + 2];
+    const e2x = T[o + 6] - T[o], e2y = T[o + 7] - T[o + 1], e2z = T[o + 8] - T[o + 2];
+    const px = -dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (Math.abs(det) < 1e-12) continue;
+    const inv = 1 / det;
+    const tx = ax - T[o], ty = ay - T[o + 1], tz = az - T[o + 2];
+    const u = (tx * px + ty * py + tz * pz) * inv;
+    if (u < 0 || u > 1) continue;
+    const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+    const v = (dx * qx + dz * qz) * inv;
+    if (v < 0 || u + v > 1) continue;
+    const s = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    if (s >= 0 && s <= 1) best = Math.min(best, s);
+  }
+  return best === Infinity ? 0 : far * (1 - best);
+};
+// A figure's clip posed at up to 16 times spread over it, a sample of its vertices in its own frame
+// at the hall's scale, kept: [[x, y, z, ...] per pose].
+const posedCache = new WeakMap();
+const posed = (f, name) => {
+  if (!posedCache.has(f.root)) posedCache.set(f.root, new Map());
+  const kept = posedCache.get(f.root);
+  const clip = f.clips.get(name);
+  if (!kept.has(clip)) {
+    const copy = copyOf(f);
+    const mixer = new THREE.AnimationMixer(copy.root);
+    mixer.clipAction(clip).play();
+    const parts = [];
+    copy.root.traverse((child) => child.isSkinnedMesh && parts.push(child));
+    const total = parts.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0);
+    const step = Math.max(1, Math.round(total / 240));
+    const v = new THREE.Vector3();
+    const poses = [];
+    const times = Math.min(16, Math.ceil(clip.duration / 0.1) + 1);
+    for (let k = 0; k < times; k += 1) {
+      mixer.setTime((clip.duration * 0.99999 * k) / Math.max(1, times - 1));
+      copy.root.updateMatrixWorld(true);
+      const out = [];
+      for (const mesh of parts) {
+        for (let i = Math.floor(step / 2); i < mesh.geometry.attributes.position.count; i += step) {
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+          out.push(v.x * SCALE, v.y * SCALE, v.z * SCALE);
+        }
+      }
+      poses.push(out);
+    }
+    kept.set(clip, poses);
+  }
+  return kept.get(clip);
+};
+// The deepest any pose of a clip puts skin inside the hull with the figure's axis at (x, z) on a
+// floor floorY high, turned to heading.
+const deepest = (grid, f, name, x, z, floorY, heading) => {
+  const c = Math.cos(heading);
+  const s = Math.sin(heading);
+  let deep = 0;
+  for (const pose of posed(f, name)) {
+    for (let i = 0; i < pose.length; i += 3) {
+      const [vx, vy, vz] = [pose[i], pose[i + 1], pose[i + 2]];
+      deep = Math.max(deep, strikeDepth(grid, x, floorY + vy, z, x + vx * c + vz * s, z - vx * s + vz * c, floorY));
+    }
+  }
+  return deep;
+};
+
+const ONCE = (name) => ['salute', 'greet', 'habit'].includes(kindOf(name));
+const TURNS = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6);
+
+test('by every ship of the stable built for real, a pilot has three spots or more, and no clip the code lets it play at a spot or along a clear way puts skin inside its ship', { timeout: 600000 }, () => {
+  const { bowl, floor, ships } = stable();
+  const kept = {};
+  const inside = [];
+  for (const { berth: b, hull } of ships) {
+    const solid = solidOf(hull, b.y);
+    const pose = poseOf(hull);
+    const grid = hullTriangles(hull);
+    for (const f of figuresBy(b.id)) {
+      ready(f);
+      const clear = clearanceOf(solid, pose, f);
+      const spots = spotsOf(floor, bowl, b, clear.place);
+      kept[b.id + (f === figure ? '' : ':own')] = spots.length;
+      // The spots nearest the hull first (by the solid's own squares), and one more from the rest.
+      const near = (spot) => {
+        let best = Infinity;
+        const at = new THREE.Vector3(spot.x, b.y, spot.z).applyMatrix4(pose.inverse);
+        anyNear(solid, at.x, at.z, 3, (bits, far) => void (best = Math.min(best, far)));
+        return best;
+      };
+      const ranked = spots.map((spot) => ({ spot, far: near(spot) })).sort((p, q) => p.far - q.far).map((item) => item.spot);
+      const sample = [...ranked.slice(0, 3), ...(ranked.length > 3 ? [ranked[3 + (Math.floor(ranked.length / 2) % (ranked.length - 3))]] : [])];
+      const say = (what, at, heading, deep) => inside.push(b.id + ' ' + (f === figure ? 'astronaut' : 'own') + ' ' + what + ' at ' + at.x.toFixed(2) + ',' + at.z.toFixed(2) + ' heading ' + heading.toFixed(2) + ' ' + deep.toFixed(3) + ' m');
+      for (const spot of sample) {
+        for (const name of f.clips.keys()) {
+          if (name === 'walk') continue;
+          if (ONCE(name)) {
+            for (const heading of TURNS) {
+              if (!clear.once(name, spot.x, spot.z, heading)) continue;
+              for (const turn of [heading - 0.15, heading, heading + 0.15]) {
+                const deep = deepest(grid, f, name, spot.x, spot.z, b.y, turn);
+                if (deep > 0) say(name, spot, turn, deep);
+              }
+            }
+          } else if (name === easeOf(f) || clear.loops(name, spot.x, spot.z)) {
+            for (const heading of TURNS.filter((_, i) => i % 2 === 0)) {
+              const deep = deepest(grid, f, name, spot.x, spot.z, b.y, heading);
+              if (deep > 0) say(name, spot, heading, deep);
+            }
+          }
+        }
+        // Its ways from there to its two nearest spots, when clear: walked every 10 cm, turned along
+        // the way and a quarter radian either side.
+        const nearest = [...spots].filter((s) => s !== spot).sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z)).slice(0, 2);
+        for (const to of nearest) {
+          if (to === spot || !clearWay(floor, bowl, b, spot, to, undefined, clear.place, clear.stride)) continue;
+          const far = Math.hypot(to.x - spot.x, to.z - spot.z);
+          const way = Math.atan2(to.x - spot.x, to.z - spot.z);
+          const steps = Math.ceil(far / 0.1);
+          for (let k = 0; k <= steps; k += 1) {
+            const at = { x: spot.x + ((to.x - spot.x) * k) / steps, z: spot.z + ((to.z - spot.z) * k) / steps };
+            for (const heading of [way - 0.25, way, way + 0.25]) {
+              const deep = deepest(grid, f, 'walk', at.x, at.z, b.y, heading);
+              if (deep > 0) say('walk', at, heading, deep);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(inside.slice(0, 12), [], inside.length + ' clips put skin inside a ship');
+  const few = Object.entries(kept).filter(([, n]) => n < 3);
+  assert.deepEqual(few, [], 'ships with fewer than three spots: ' + JSON.stringify(kept));
+});
+
+test("a ship's solid marks every square of the floor its hull touches, with the slabs it rises through, and no other", () => {
+  const hull = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.5), new THREE.MeshBasicMaterial());
+  box.position.set(2.05, 1.1, -0.5);                 // x 1.55 to 2.55, y 0.6 to 1.6, z -0.75 to -0.25
+  hull.add(box);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(4, 0.02, 4), new THREE.MeshBasicMaterial());
+  plate.position.y = 0.01;                          // the plate a hull stands on, under GROUND
+  hull.add(plate);
+  const glow = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending }));
+  glow.position.set(-3, 1, 0);
+  hull.add(glow);
+  const solid = solidOf(hull, 0);
+  const marked = [];
+  for (let i = 0; i < solid.nx; i += 1) for (let k = 0; k < solid.nz; k += 1) if (solid.mask[i * solid.nz + k]) marked.push([i + solid.ox, k + solid.oz, solid.mask[i * solid.nz + k]]);
+  const xs = new Set(marked.map(([i]) => i));
+  const zs = new Set(marked.map(([, k]) => k));
+  assert.deepEqual([Math.min(...xs), Math.max(...xs)], [15, 25], 'x from 1.5 to 2.6: the squares the faces at 1.55 and 2.55 stand in');
+  assert.deepEqual([Math.min(...zs), Math.max(...zs)], [-8, -3], 'z from -0.8 to -0.2');
+  assert.equal(marked.length, 11 * 6, 'every square under the box, and no other: not the plate, not the glow');
+  // Its sides stand from 0.6 to 1.6 m, slabs 2 (0.5 to 0.75) to 6 (1.5 to 1.75); within them the
+  // squares hold its bottom and top alone: a solid is the hull's skin.
+  for (const [i, k, bits] of marked) {
+    const side = i === 15 || i === 25 || k === -8 || k === -3;
+    assert.equal(bits, side ? 0b1111100 : 0b1000100, i + ',' + k + ' ' + bits.toString(2));
+  }
+});
+
+test("a pilot made before its ship is listed has no spots and is not shown, and has spots, none where the hull is, once it is", () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const hull = hullIn(berth);
+  let ships = [];
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships }), camera);
+  for (let i = 0; i < 60; i += 1) pilots.tick(1 / 60, i / 60);
+  let [p] = pilots.report().pilots;
+  assert.equal(p.spots, 0, 'no spots with no hull to keep off');
+  assert.equal(p.shown, false);
+  assert.equal(pilots.bodies().length, 0, 'and it takes no floor');
+  ships = [{ key: 'm:kestrel', hull }];
+  for (let i = 60; i < 60 * 6; i += 1) pilots.tick(1 / 60, i / 60);
+  [p] = pilots.report().pilots;
+  assert.ok(p.shown && p.spots >= 6, JSON.stringify(p));
+  const fresh = hullClear(hull, berth.y, figure);
+  for (const spot of pilots.where()[0].spots) assert.ok(fresh(spot.x, spot.z), 'a spot where the hull is: ' + spot.x + ',' + spot.z);
+  assert.ok(fresh(p.x, p.z), 'it stands clear of the hull');
+});
+
+test("a hull hidden (as while the owner sits inside it) gives its pilot the same spots as shown, a bare mesh or a ship's own group", () => {
+  const { bowl, floor, ships } = stable();
+  const spotsWith = (b, hull) => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 2.3, 400);
+    const key = 'a:' + b.id;
+    const pilots = createPilots(scene, figure, () => ({ spaces: [{ berth: key, workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: b.id, berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key, hull }] }), camera);
+    for (let i = 0; i < 600 && !pilots.where()[0]?.spots.length; i += 1) pilots.tick(1 / 60, i / 60);
+    return pilots.where()[0].spots.map((spot) => [spot.x, spot.z]);
+  };
+  const mule = ships.find((ship) => ship.berth.id === 'mule');
+  const shown = spotsWith(mule.berth, mule.hull);
+  mule.hull.visible = false;
+  const hidden = spotsWith(mule.berth, mule.hull);
+  mule.hull.visible = true;
+  assert.ok(shown.length >= 3);
+  assert.deepEqual(hidden, shown);
+  const box = hullIn(berth);
+  const a = spotsWith({ ...berth, id: 'kestrel' }, box);
+  box.visible = false;
+  assert.deepEqual(spotsWith({ ...berth, id: 'kestrel' }, box), a);
+});
+
+test('a hull that moves after its pilot\'s spots are worked out has them worked out again, and the pilot moved off it', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  const hull = hullIn(berth);
+  const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
+  for (let i = 0; i < 60; i += 1) pilots.tick(1 / 60, i / 60);
+  const before = pilots.where()[0].spots.map((spot) => spot.x + ',' + spot.z);
+  // The ship settled 2 m to its pilot's side, the berth where it was.
+  const p0 = pilots.where()[0];
+  const side = Math.sign(p0.x - hull.position.x) || 1;
+  hull.position.x += 2 * side;
+  for (let i = 60; i < 60 * 4; i += 1) pilots.tick(1 / 60, i / 60);
+  const [p] = pilots.where();
+  const after = p.spots.map((spot) => spot.x + ',' + spot.z);
+  assert.notDeepEqual(after, before, 'worked out again');
+  const fresh = hullClear(hull, berth.y, figure);
+  for (const spot of p.spots) assert.ok(fresh(spot.x, spot.z), 'a spot where the moved hull is');
+  assert.ok(before.some((at) => !after.includes(at)), 'spots the moved hull covers are gone');
+  assert.ok(fresh(p.x, p.z), 'the pilot stands clear of where the hull is now: ' + p.x + ',' + p.z);
+});
+
+// A hull with a part that comes after its solid is made: the test ship's hull and a slab of a ramp,
+// over a spot.
+const withPart = (at, shown) => {
+  const hull = new THREE.Group();
+  hull.add(hullIn(berth));
+  const part = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 1.2), new THREE.MeshBasicMaterial());
+  part.position.set(at.x, berth.y + 0.6, at.z);
+  part.visible = shown;
+  hull.add(part);
+  return { hull, part };
+};
+const pilotBy = (hull) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  return createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
+};
+// Whether a spot stands under the part over at, or within 0.3 m of it (nothing of a hull may stand over a place that near).
+const near = (spots, at) => spots.some((spot) => Math.max(Math.abs(spot.x - at.x), Math.abs(spot.z - at.z)) < 0.6 + 0.3);
+
+test("a part of the ship shown after its solid is made blocks the spots it covers, and they stay blocked when it is hidden again", () => {
+  const first = pilotBy(hullIn(berth));
+  first.tick(1 / 60, 0);
+  const spot = first.where()[0].spots[3];
+  const { hull, part } = withPart(spot, false);
+  const pilots = pilotBy(hull);
+  for (let i = 0; i < 30; i += 1) pilots.tick(1 / 60, i / 60);
+  assert.ok(near(pilots.where()[0].spots, spot), 'the place is a spot while the part is hidden');
+  part.visible = true;
+  for (let i = 30; i < 90; i += 1) pilots.tick(1 / 60, i / 60);
+  const [p] = pilots.where();
+  assert.ok(!near(p.spots, spot), 'no spot within reach of the part once it is shown');
+  const fresh = hullClear(hull, berth.y, figure);
+  for (const s of p.spots) assert.ok(fresh(s.x, s.z));
+  assert.ok(fresh(p.x, p.z), 'the pilot does not stand under it');
+  part.visible = false;
+  for (let i = 90; i < 150; i += 1) pilots.tick(1 / 60, i / 60);
+  assert.ok(!near(pilots.where()[0].spots, spot), 'the solid only ever grows: hidden again, the part still blocks');
+});
+
+test("a part of the ship moved onto a spot after its solid is made blocks it", () => {
+  const first = pilotBy(hullIn(berth));
+  first.tick(1 / 60, 0);
+  const spots = first.where()[0].spots;
+  const spot = spots[spots.length - 1];
+  const { hull, part } = withPart({ x: spot.x, z: spot.z + 40 }, true);
+  const pilots = pilotBy(hull);
+  for (let i = 0; i < 30; i += 1) pilots.tick(1 / 60, i / 60);
+  assert.ok(near(pilots.where()[0].spots, spot));
+  part.position.z -= 40;
+  for (let i = 30; i < 90; i += 1) pilots.tick(1 / 60, i / 60);
+  assert.ok(!near(pilots.where()[0].spots, spot), 'the part moved onto the spot blocks it');
 });
