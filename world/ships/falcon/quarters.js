@@ -15,9 +15,10 @@
 // origin on the corridor's outer wall at the room's bearing, +z straight out from the saucer's
 // middle, +x along the wall toward a higher bearing, the deck at y = 0. The areas and doorways are
 // plan.js's (AREAS.quarters, DOORWAYS.quarters).
-import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, soilAtFloor, surfaces } from './kit.js';
+import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, rod, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
+import { wear, cheaperLamps, relief } from './wear.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -32,11 +33,13 @@ const CORE = QUARTERS.core;                         // the hyperdrive's drum, in
 const TANKS = QUARTERS.tanks;
 // The access panel's opening in the bay's back wall, and how deep the hollow behind it goes.
 const HATCH = { z0: 1.16, z1: 2.22, y0: 0.45, y1: 1.79, deep: 0.34 };
+const RIB_PITCH = 0.014;                             // the access bay hose's corrugation, ridge to ridge
 const SPARKS = 110;                                 // sparks in one burst
 const BURST = 1.8;                                  // seconds a burst lasts
 const CORE_LIGHT = 2.8;                             // the core's light, at rest
 const WORK = 2.35;                                  // the work lamp's light, at rest
 const READING = 2.55;                               // combined output of the four berth lamps
+const BULB = 1.15;                                  // a lit berth lamp's glow
 const ALARM = new THREE.Color('#FF2A1A');
 const DARK = new THREE.Color('#3A0E0A');
 
@@ -151,6 +154,80 @@ function drumSkin() {
     for (let i = 0; i < 40; i += 1) {
       pen.fillStyle = `rgba(122,74,48,${0.15 + 0.3 * hash(i + 20)})`;
       pen.fillRect(hash(i + 30) * w, hash(i + 40) * h, 2 + 4 * hash(i + 50), 10 + 50 * hash(i + 60));
+    }
+  });
+}
+
+// A plated shell round a tank or the engine's drum, drawn light to be tinted by the material's
+// colour: `cols` plates round it and `rows` along it, each a shade off the next, dark seams
+// between them with a row of rivets either side of each, and rust run down from the seams. Its
+// relief (wear.js) cuts the seams in and stands the rivets out. `squeeze` narrows the rivets
+// and their spacing across the picture where it is stretched more round the shell than along it.
+function platedSkin(cols, rows, seed = 0, ground = '#E2E0DC', squeeze = 1) {
+  return canvasTex(512, 512, (pen, w, h) => {
+    pen.fillStyle = ground;
+    pen.fillRect(0, 0, w, h);
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const tone = hash(seed * 97 + r * cols + c) - 0.5;
+        pen.fillStyle = tone > 0 ? `rgba(255,252,244,${0.16 * tone})` : `rgba(40,34,28,${-0.3 * tone})`;
+        pen.fillRect((c * w) / cols, (r * h) / rows, w / cols, h / rows);
+      }
+    }
+    for (let i = 0; i < 70; i += 1) {
+      const x = hash(seed * 13 + i + 400) * w;
+      const y = Math.floor(hash(seed * 17 + i + 500) * rows) * (h / rows);
+      const long = (h / rows) * (0.2 + 0.6 * hash(i + 600));
+      const run = pen.createLinearGradient(x, y, x, y + long);
+      run.addColorStop(0, 'rgba(110,62,34,0.45)');
+      run.addColorStop(1, 'rgba(110,62,34,0)');
+      pen.fillStyle = run;
+      pen.fillRect(x, y, 2 + 5 * hash(i + 700), long);
+    }
+    const seam = (x0, y0, x1, y1) => {
+      pen.fillStyle = '#3A342E';
+      pen.fillRect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
+    };
+    const rivet = (x, y) => {
+      pen.fillStyle = '#2E2A26';
+      pen.beginPath();
+      pen.ellipse(x, y + 0.8, 3 * squeeze, 3, 0, 0, TAU);
+      pen.fill();
+      pen.fillStyle = '#F4F2EE';
+      pen.beginPath();
+      pen.ellipse(x, y, 2.2 * squeeze, 2.2, 0, 0, TAU);
+      pen.fill();
+    };
+    for (let c = 0; c <= cols; c += 1) {
+      const x = Math.round((c * w) / cols);
+      seam(x, 0, x, h);
+      for (let y = 14; y < h; y += 30) for (const dx of [-8, 8]) rivet(x + dx * squeeze, y);
+    }
+    for (let r = 0; r <= rows; r += 1) {
+      const y = Math.round((r * h) / rows);
+      seam(0, y, w, y);
+      for (let x = 14 * squeeze; x < w; x += 30 * squeeze) for (const dy of [-8, 8]) rivet(x, y + dy);
+    }
+  });
+}
+
+// A strap round a tank or the drum: rust-red steel, a rivet every hand's breadth along its middle.
+function strapSkin() {
+  return canvasTex(512, 32, (pen, w, h) => {
+    pen.fillStyle = '#E8E4DE';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = 'rgba(40,30,24,0.5)';
+    pen.fillRect(0, 0, w, 3);
+    pen.fillRect(0, h - 3, w, 3);
+    for (let x = 16; x < w; x += 32) {
+      pen.fillStyle = '#2A2420';
+      pen.beginPath();
+      pen.arc(x, h / 2 + 1, 6, 0, TAU);
+      pen.fill();
+      pen.fillStyle = '#FFFFFF';
+      pen.beginPath();
+      pen.arc(x, h / 2, 4.6, 0, TAU);
+      pen.fill();
     }
   });
 }
@@ -391,6 +468,24 @@ const ROUND = new THREE.CylinderGeometry(1, 1, 1, 12);
 const FINE = new THREE.CylinderGeometry(1, 1, 1, 6);
 const PIPE = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
 const DOME = new THREE.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2);
+const POOL = new THREE.PlaneGeometry(1, 1);
+// A soft warm pool of lamp light laid over a surface, added to what is under it.
+let poolMap = null;
+function poolMaterial() {
+  poolMap ??= canvasTex(128, 128, (g) => {
+    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, 'rgba(255,255,255,1)');
+    r.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    r.addColorStop(0.7, 'rgba(255,255,255,0.1)');
+    r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 128, 128);
+  });
+  return new THREE.MeshBasicMaterial({ map: poolMap, color: '#A87440', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+const TANK = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);   // the engine room's tanks, round to the eye; the dome closes the top and the foot stands on the deck
+const TANK_DOME = new THREE.SphereGeometry(1, 28, 6, 0, TAU, 0, Math.PI / 2);
+const STRAP = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);
 const along = (axis) => (axis === 'x' ? [0, 0, Math.PI / 2] : axis === 'z' ? [Math.PI / 2, 0, 0] : [0, 0, 0]);
 
 // A quilt's edge thrown over a bunk's front: a sheet `wide` across that runs off the mattress, over
@@ -548,15 +643,59 @@ function berthFace(W, top) {
   return new THREE.ShapeGeometry(shape, 4);
 }
 
+// Worn enamel, soft: a base mottled by broad blots of grime and rubbed paler patches, a few fine
+// scratches; no hard speckle.
+function softWorn(pen, w, h, base, seed) {
+  pen.fillStyle = base;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16; i += 1) {
+    const [x, y, r] = [w * hash(seed + i * 1.3), h * hash(seed + i * 2.7), 12 + 50 * hash(seed + i * 3.1)];
+    const blot = pen.createRadialGradient(x, y, 0, x, y, r);
+    blot.addColorStop(0, i % 3 ? 'rgba(70,58,44,0.16)' : 'rgba(250,244,232,0.14)');
+    blot.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = blot;
+    pen.fillRect(0, 0, w, h);
+  }
+  for (let i = 0; i < 60; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(60,50,40,0.14)' : 'rgba(250,244,232,0.14)';
+    pen.fillRect(w * hash(seed + i * 5.1), h * hash(seed + i * 7.3), 2 + 10 * hash(seed + i * 9.7), 0.8);
+  }
+}
+
+// Grime gathered in a panel's corners and along its edges and seams.
+function seamGrime(pen, w, h, seams) {
+  for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+    const corner = pen.createRadialGradient(x, y, 0, x, y, Math.min(w, h) * 0.3);
+    corner.addColorStop(0, 'rgba(46,36,26,0.4)');
+    corner.addColorStop(1, 'rgba(46,36,26,0)');
+    pen.fillStyle = corner;
+    pen.fillRect(0, 0, w, h);
+  }
+  for (const [x0, y0, x1, y1] of [[0, 0, 0, 1], [0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]]) {
+    const edge = pen.createLinearGradient(w * x0, h * y0, w * (x0 || x1 ? 1 - x0 : 0) * (x0 || x1 ? 1 : 0), h * (y0 || y1 ? 1 - y0 : 0) * (y0 || y1 ? 1 : 0));
+    edge.addColorStop(0, 'rgba(46,36,26,0.3)');
+    edge.addColorStop(0.08, 'rgba(46,36,26,0)');
+    pen.fillStyle = edge;
+    pen.fillRect(0, 0, w, h);
+  }
+  for (const k of seams) {
+    for (const [x, y, sw, sh] of [[w * k - 5, 0, 12, h], [0, h * k - 5, w, 12]]) {
+      pen.fillStyle = 'rgba(46,36,26,0.16)';
+      pen.fillRect(x, y, sw, sh);
+    }
+  }
+}
+
 function cabinEnamel() {
   const material = painted((pen, w, h) => {
-    grease(pen, w, h, ['#C8BAA7', '#B9AFA0', '#A69A8B'], 59);
+    softWorn(pen, w, h, '#BDB2A2', 59);
     pen.strokeStyle = '#786E60';
     pen.lineWidth = 1.4;
     pen.strokeRect(3, 3, w - 6, h - 6);
     pen.strokeStyle = 'rgba(245,230,211,0.65)';
     pen.strokeRect(5, 5, w - 10, h - 10);
     bolts(pen, [[9, 9], [w - 9, 9], [9, h - 9], [w - 9, h - 9]], 2.3);
+    seamGrime(pen, w, h, []);
   }, [224, 160], { rough: 0.77, metal: 0.13, bump: 0.004 });
   material.side = THREE.DoubleSide;
   return material;
@@ -564,13 +703,25 @@ function cabinEnamel() {
 
 function cabinShell() {
   const material = painted((pen, w, h) => {
-    grease(pen, w, h, ['#C8BFB1', '#BDB2A4', '#AEA295'], 41);
+    softWorn(pen, w, h, '#BCB2A4', 41);
+    // Panel seams, a plate a little under a metre square.
+    pen.fillStyle = 'rgba(60,50,40,0.45)';
+    for (const k of [0.33, 0.66]) {
+      pen.fillRect(w * k, 0, 2, h);
+      pen.fillRect(0, h * k, w, 2);
+    }
+    pen.fillStyle = 'rgba(250,240,225,0.25)';
+    for (const k of [0.33, 0.66]) {
+      pen.fillRect(w * k + 2, 0, 1, h);
+      pen.fillRect(0, h * k + 2, w, 1);
+    }
     const grime = pen.createLinearGradient(0, 0, 0, h);
     grime.addColorStop(0, 'rgba(73,59,45,0)');
-    grime.addColorStop(0.79, 'rgba(73,59,45,0)');
-    grime.addColorStop(1, 'rgba(73,59,45,0.25)');
+    grime.addColorStop(0.7, 'rgba(58,46,34,0)');
+    grime.addColorStop(1, 'rgba(58,46,34,0.5)');
     pen.fillStyle = grime;
     pen.fillRect(0, 0, w, h);
+    seamGrime(pen, w, h, [0.33, 0.66]);
   }, [256, 256], { rough: 0.86, metal: 0.08, bump: 0.002 });
   material.side = THREE.DoubleSide;
   return material;
@@ -701,11 +852,13 @@ function buildBunks(zone, m) {
   // Ceiling plates, a central strip and the row of five lenses above the entrance.
   for (const x of [-1.59, -0.795, 0, 0.795, 1.59]) {
     for (const z of [0.61, 1.53]) {
-      pile.put(m.bunkEnamel, CUBE, [x, H - 0.012, z], [0, 0, 0], [0.778, 0.035, 0.903]);
+      pile.put(m.bunkEnamel, face(0.778, 0.903), [x, H - 0.03, z], [Math.PI / 2, 0, 0]);
     }
   }
-  pile.put(m.bunkSteel, CUBE, [0.33, H - 0.06, 1.0], [0, 0, 0], [0.15, 0.07, 0.98]);
-  pile.put(m.stripDim, CUBE, [0.33, H - 0.102, 1.0], [0, 0, 0], [0.067, 0.02, 0.87]);
+  // The ceiling light, a tube in an open fitting with end caps.
+  pile.put(m.bunkSteel, CUBE, [0.33, H - 0.04, 1.0], [0, 0, 0], [0.15, 0.04, 0.98]);
+  for (const dz of [-0.46, 0.46]) pile.put(m.bunkSteel, CUBE, [0.33, H - 0.085, 1.0 + dz], [0, 0, 0], [0.12, 0.07, 0.05]);
+  pile.put(m.tubeGlow, PIPE, [0.33, H - 0.1, 1.0], along('z'), [0.022, 0.87, 0.022]);
   for (let i = -2; i <= 2; i += 1) {
     const x = i * 0.18;
     pile.put(m.bunkSteel, ROUND, [x, 2.072, FRONT + 0.031], along('z'), [0.047, 0.033, 0.063]);
@@ -717,6 +870,7 @@ function buildBunks(zone, m) {
   pile.put(m.bunkShell, berthFace(W, H), [0, 0, front], [0, Math.PI, 0]);
   const quilts = [m.quiltStone, m.quiltOlive, m.quiltOlive, m.quiltRed];
   const lamps = [];
+  const pools = [];
   const soft = bin();
   const featured = bin();
   const axes = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];
@@ -779,7 +933,7 @@ function buildBunks(zone, m) {
     for (const dx of [-1, 1]) {
       pile.put(m.bunkSteel, FINE, [lampX + dx * 0.111, lampY + 0.058, lampZ + 0.004], along('z'), [0.014, 0.019, 0.014]);
     }
-    const bulb = new THREE.Mesh(DOME, std('#A3927B', { emissive: '#FFE3B7', ei: 0.52, rough: 0.5, flat: false }));
+    const bulb = new THREE.Mesh(DOME, std('#A3927B', { emissive: '#FFB866', ei: BULB, rough: 0.5, flat: false }));
     bulb.scale.set(0.091, 0.033, 0.091);
     bulb.position.set(lampX, lampY, lampZ - 0.012);
     bulb.rotation.x = -Math.PI / 2;
@@ -792,6 +946,20 @@ function buildBunks(zone, m) {
     hit.name = `quarters-lamp-${n + 1}`;
     frame.add(hit);
     lamps.push(bulb);
+    // The pool the lamp throws on the back of the berth, and the warm wash over the bedding.
+    const pool = new THREE.Group();
+    const back = new THREE.Mesh(POOL, poolMaterial());
+    back.scale.set(1.15, 0.8, 1);
+    back.position.set(lampX + s * 0.12, lampY - 0.1, D - 0.045);
+    back.rotation.y = Math.PI;
+    const bed = new THREE.Mesh(POOL, poolMaterial());
+    bed.scale.set(1.1, 0.5, 1);
+    bed.position.set(lampX + s * 0.2, Math.max(topOf + 0.09, lampY - 0.3), D - 0.3);
+    bed.rotation.x = -Math.PI / 2;
+    pool.add(back, bed);
+    pool.name = `quarters-berth-pool-${n + 1}`;
+    frame.add(pool);
+    pools.push(pool);
     // The display next to the switch sits in a stamped bezel.
     pile.put(m.bunkSteel, CUBE, [readX, readY, front - 0.031], [0, 0, 0], [0.17, 0.078, 0.029]);
     pile.put(m.steel, FINE, [readX - 0.054, readY, front - 0.054], along('z'), [0.012, 0.019, 0.012]);
@@ -918,7 +1086,7 @@ function buildBunks(zone, m) {
   frame.add(curtain);
   const alarm = alarmLamp(frame, BUNKS);
   alarm.position.x = 0.76;
-  return { curtain, rail: RAIL, locker: doorOf, alarm, lamps, strip, reading, lit: [true, true, true, true], clicks: [0, 0, 0, 0] };
+  return { curtain, rail: RAIL, locker: doorOf, alarm, lamps, pools, strip, reading, lit: [true, true, true, true], clicks: [0, 0, 0, 0] };
 }
 
 ///////////////
@@ -991,7 +1159,7 @@ function buildEngine(zone, m) {
   for (const s of [-1, 1]) {
     pile.put(m.flange, ROUND, [cx + s * (DRUM.long / 2 + 0.03), DRUM.y, cz], along('x'), [DRUM.r + 0.03, 0.06, DRUM.r + 0.03]);
     pile.put(m.steel, ROUND, [cx + s * (DRUM.long / 2 + 0.08), DRUM.y, cz], along('x'), [0.2, 0.06, 0.2]);
-    for (const k of [0.36, 0.62]) pile.put(m.band, new THREE.CylinderGeometry(1, 1, 1, 24, 1, true), [cx + s * DRUM.long * (k - 0.5) * -1, DRUM.y, cz], along('x'), [DRUM.r + 0.012, 0.07, DRUM.r + 0.012]);
+    for (const k of [0.36, 0.62]) pile.put(m.strap ?? m.band, STRAP, [cx + s * DRUM.long * (k - 0.5) * -1, DRUM.y, cz], along('x'), [DRUM.r + 0.012, 0.07, DRUM.r + 0.012]);
     for (let n = 0; n < 8; n += 1) {
       const a = n * TAU / 8;
       pile.put(m.duct, FINE, [cx + s * 0.79, DRUM.y + 0.455 * Math.cos(a), cz + 0.455 * Math.sin(a)], along('x'), [0.029, 0.035, 0.029]);
@@ -1026,11 +1194,29 @@ function buildEngine(zone, m) {
   });
   const halos = [-0.45, 0, 0.45].map((x) => glow(frame, '#FFB060', 1.0, cx + x, DRUM.y, cz - DRUM.r - 0.04, 0.4));
 
+  // Louvre rows on the drum's face either side of its vent band, an upper and a lower bank each.
+  for (const s of [-1, 1]) {
+    for (const centre of [0.62, -0.34]) {
+      for (let k = -1.5; k <= 1.5; k += 1) {
+        const a = centre + k * 0.07;
+        pile.put(m.duct, CUBE, [cx + s * 0.43, DRUM.y + (DRUM.r + 0.006) * Math.sin(a), cz - (DRUM.r + 0.006) * Math.cos(a)], [a, 0, 0], [0.34, 0.01, 0.03]);
+      }
+    }
+  }
+  // Overhead: pipe runs across the room before and behind the drum and down either side, and two
+  // lamp panels in the ceiling.
+  for (const [z, r, y] of [[cz - 0.92, 0.032, 0.16], [cz - 0.8, 0.024, 0.13], [cz + 0.9, 0.045, 0.22]]) pile.put(m.pipe, PIPE, [0, H - y, z], along('x'), [r, 2 * W, r]);
+  for (const s of [-1, 1]) {
+    pile.put(m.pipeRed, PIPE, [s * (W - 0.3), H - 0.18, D / 2 + 0.2], along('z'), [0.03, D - 0.8, 0.03]);
+    pile.put(m.dark, CUBE, [s * 1.2, H - 0.03, cz - 0.35], [0, 0, 0], [0.5, 0.06, 0.3]);
+    pile.put(m.lampFace, CUBE, [s * 1.2, H - 0.063, cz - 0.35], [0, 0, 0], [0.42, 0.008, 0.22]);
+  }
+
   // The tanks either side, banded, domed, and piped into the core.
   for (const [tx, tz] of TANKS) {
-    pile.put(m.tank, ROUND, [tx, 0.9, tz], [0, 0, 0], [0.42, 1.7, 0.42]);
-    pile.put(m.tank, DOME, [tx, 1.75, tz], [0, 0, 0], [0.42, 0.3, 0.42]);
-    for (const y of [0.45, 1.3]) pile.put(m.band, ROUND, [tx, y, tz], [0, 0, 0], [0.435, 0.08, 0.435]);
+    pile.put(m.tankShell ?? m.tank, TANK, [tx, 0.9, tz], [0, 0, 0], [0.42, 1.7, 0.42]);
+    pile.put(m.tank, TANK_DOME, [tx, 1.75, tz], [0, 0, 0], [0.42, 0.3, 0.42]);
+    for (const y of [0.45, 1.3]) pile.put(m.strap ?? m.band, STRAP, [tx, y, tz], [0, 0, 0], [0.435, 0.08, 0.435]);
     pile.put(m.dark, ROUND, [tx, 0.04, tz], [0, 0, 0], [0.5, 0.08, 0.5]);
     const s = Math.sign(tx);
     for (const y of [0.62, 1.22]) pipe(pile, m.pipe, m.flange, [tx - s * 0.38, y, tz - 0.05], [cx + s * 0.8, y, cz + 0.05], 0.065);
@@ -1314,13 +1500,39 @@ function buildBay(frame, m) {
     pile.put(m.bayFace[kind], CUBE, at(x + nx * 0.057, y, z + nz * 0.057), [0, yaw, 0], [w - 0.03, h - 0.026, 0.028]);
   }
 
-  // A ribbed service line wraps over the hatch and returns beside it.
+  // A ribbed service line wraps over the hatch and returns beside it: a round hose in segments
+  // between steel clamp bands.
   const coil = bin();
+  const bands = bin();
   const feed = [[0.104, 1.94, 2.33], [0.114, 1.91, 2.23], [0.115, 1.85, 2.06],
     [0.117, 1.87, 1.77], [0.122, 1.93, 1.52], [0.131, 1.93, 1.32],
-    [0.146, 1.88, 1.17], [0.164, 1.77, 1.10], [0.171, 1.54, 1.09], [0.19, 1.15, 1.09]];
-  ribbedHose(coil, feed.map(([x, y, z]) => at(x, y, z)), 0.042, 0.068, 6);
+    [0.146, 1.88, 1.17], [0.164, 1.77, 1.10], [0.171, 1.54, 1.09], [0.19, 1.15, 1.09]].map(([x, y, z]) => at(x, y, z));
+  let gone = 0.1;
+  let run = 0;
+  for (let i = 1; i < feed.length; i += 1) {
+    const [a, b] = [feed[i - 1], feed[i]];
+    const from = coil.uv.length;
+    rod(coil, a, b, 0.044, 10);
+    // u runs along the hose in ribs (RIB_PITCH apart), so its painted corrugation lies even.
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    for (let k = from; k < coil.uv.length; k += 2) coil.uv[k] = (run + coil.uv[k] * span) / RIB_PITCH;
+    run += span;
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const way = [0, 1, 2].map((d) => (b[d] - a[d]) / long);
+    for (; gone < long; gone += 0.22) {
+      const c = [0, 1, 2].map((d) => a[d] + way[d] * gone);
+      rod(bands, c.map((p, d) => p - way[d] * 0.024), c.map((p, d) => p + way[d] * 0.024), 0.052, 10);
+    }
+    gone -= long;
+  }
   mesh(bay, coil, m.bayHose, 'falcon-bay-hoses');
+  mesh(bay, bands, m.bayIron, 'falcon-bay-hose-bands');
+  // The panel's frame bolted at its top corners and over its middle, and a slim locker on the
+  // side wall beside it.
+  for (const z of [HATCH.z0 - 0.016, hz, HATCH.z1 + 0.016]) pile.put(edge, FINE, at(0.065, HATCH.y1 + 0.018, z), along('x'), [0.022, 0.03, 0.022]);
+  pile.put(steel, CUBE, at(0.32, 0.38, BAY.z1 - 0.085), [0, 0, 0], [0.5, 0.76, 0.17]);
+  pile.put(iron, CUBE, at(0.32, 0.77, BAY.z1 - 0.09), [0, 0, 0], [0.52, 0.03, 0.18]);
+  pile.put(edge, CUBE, at(0.32, 0.6, BAY.z1 - 0.172), [0, 0, 0], [0.12, 0.02, 0.012]);
   pile.put(m.copper, FINE, at(0.19, 1.24, 1.09), [0, 0, 0], [0.057, 0.039, 0.057]);
   for (const [x, y, z] of [[0.113, 1.883, 2.15], [0.124, 1.929, 1.43]]) {
     pile.put(edge, CUBE, at(x, y, z), [0, 0, 0], [0.035, 0.12, 0.038]);
@@ -1512,6 +1724,7 @@ export function build({ zones }) {
     hose: std('#59606B', { rough: 0.62, metal: 0.26, flat: false }),
     alcove: std('#8F8272', { rough: 0.92, side: THREE.BackSide }),
     stripDim: basic('#FFF0D3'),
+    tubeGlow: basic('#FFE4BE'),
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
   };
   m.deck.map = deckTile('#77716D');
@@ -1529,10 +1742,72 @@ export function build({ zones }) {
   m.lockers.forEach((material) => {
     material.map = lockerDoor();
   });
+  // The bunks are worn as the rooms forward of them are (wear.js): grimy enamel and steel, dark
+  // worn rims, the bedding a little soiled.
+  const wornBunk = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.8, chips: 0.015, relief: 0.4, bare: '#9C978F', contrast: 1.4, mirror: 0.3, fill: 1, ...o });
+  m.berthRim.color.set('#2A2724');
+  m.berthRim.emissiveIntensity = 0.05;
+  m.ceiling.color.set('#8A8276');
+  for (const name of ['bunkEnamel', 'bunkShell', 'ceiling', 'deck', 'lockerEdge', 'lockerVent', 'dark', 'frame']) wornBunk(m[name]);
+  for (const name of ['berthRim', 'steel', 'bunkSteel']) wornBunk(m[name], { chips: 0.03, mirror: 0.6, bare: '#8E8A82' });
+  m.lockers.forEach((material) => wornBunk(material));
+  for (const name of ['mattress', 'pillow', 'quiltStone', 'quiltRed', 'quiltOlive', 'curtain', 'duffel', 'jacket']) wornBunk(m[name], { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15 });
   const bunks = buildBunks(zones.bunks, m);
-  const engine = buildEngine(zones.engine, m);
+  // The engine room and the hyperdrive bay are worn as the rooms forward of them are (wear.js), with
+  // their own copies of what they share with the bunks. The drive's light stays the brightest thing.
+  const worn = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.02, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0.35, fill: 1, ...o });
+  const e = { ...m };
+  for (const name of ['dark', 'steel', 'frame', 'hose', 'lockerVent', 'bunkSteel', 'pipe', 'enginePads', 'drum']) e[name] = m[name].clone();
+  // The tanks' and the drum's plated shells and their riveted straps, drawn and given relief.
+  e.tankShell = m.tank.clone();
+  e.tankShell.map = platedSkin(8, 3, 1, '#E2E0DC', 0.64);   // round it 2.6 m, up it 1.7 m
+  e.tankShell.normalMap = relief(e.tankShell.map.image, { strength: 3, wrap: true });
+  e.drum.map = platedSkin(10, 3, 2, '#C4C2BE', 0.44);       // round it 3.3 m, along it 1.4 m
+  e.drum.normalMap = relief(e.drum.map.image, { strength: 3, wrap: true });
+  e.lampFace = basic('#E8EEF4');
+  e.strap = m.band.clone();
+  e.strap.map = strapSkin();
+  e.strap.normalMap = relief(e.strap.map.image, { strength: 3, wrap: true });
+  e.tank.color.set('#6E6A64');
+  e.tankShell.color.set('#76726C');
+  e.strap.color.set('#8A4A2E');
+  e.duct.color.set('#4C4844');
+  e.hose.color.set('#2E2C2A');
+  e.bayHose.color.set('#3A3734');
+  // Its corrugation, painted and raised: a lit ridge and a dark groove for each rib.
+  const ribs = canvasTex(32, 8, (pen, w, h) => {
+    const band = pen.createLinearGradient(0, 0, w, 0);
+    band.addColorStop(0, '#2A2A2A');
+    band.addColorStop(0.3, '#9A9A9A');
+    band.addColorStop(0.5, '#D8D8D8');
+    band.addColorStop(0.7, '#8A8A8A');
+    band.addColorStop(1, '#2A2A2A');
+    pen.fillStyle = band;
+    pen.fillRect(0, 0, w, h);
+  });
+  ribs.wrapS = THREE.RepeatWrapping;
+  ribs.wrapT = THREE.RepeatWrapping;
+  e.bayHose.map = ribs;
+  e.bayHose.bumpMap = ribs;
+  e.bayHose.bumpScale = 2;
+  e.bayWall.color.set('#B0A89E');
+  e.baySteel.color.set('#5E5952');
+  e.bayIron.color.set('#38342F');
+  e.bayIron.emissiveIntensity = 0.05;
+  e.machine.color.set('#A8A096');
+  e.drum.color.set('#9C958B');
+  for (const name of ['deckDark', 'ceilingDark', 'machine', 'dark', 'desk', 'duct', 'bayWall', 'bayIron', 'bayRed', 'toolbox', 'lockerVent', 'frame', 'key']) worn(e[name]);
+  for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A' });
+  for (const name of ['pipeRed', 'band', 'strap', 'wheel', 'filmGrip']) worn(e[name], { chips: 0.05, grime: 0.9, bare: '#9A8E80' });
+  worn(e.tankShell, { chips: 0.012, mirror: 0.7, bare: '#A8A39A', relief: 0.3 });
+  for (const name of ['hose', 'bayHose', 'cable']) worn(e[name], { chips: 0, relief: 0.3, mirror: 0.4 });
+  worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C8C2B8' });
+  worn(e.enginePads, { scale: 1.6, grime: 0.7, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
+  e.bayFace.forEach((face) => worn(face, { chips: 0.03 }));
+  const engine = buildEngine(zones.engine, e);
   const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
+  cheaperLamps(...Object.values(zones));
   return own;
 }
 
@@ -1583,7 +1858,8 @@ export const controls = [
       if (!bunks || state.count === bunks.clicks[n - 1]) return;
       bunks.clicks[n - 1] = state.count;
       bunks.lit[n - 1] = !bunks.lit[n - 1];
-      bunks.lamps[n - 1].material.emissiveIntensity = bunks.lit[n - 1] ? 0.52 : 0;
+      bunks.lamps[n - 1].material.emissiveIntensity = bunks.lit[n - 1] ? BULB : 0;
+      bunks.pools[n - 1].visible = bunks.lit[n - 1];
       if (n === 1) bunks.strip.material.color.set(bunks.lit[0] ? '#FFF0D3' : '#5F5850');
       bunks.reading.intensity = READING * bunks.lit.reduce((total, lit, i) => total + (lit ? (i === 0 ? 0.64 : 0.12) : 0), 0);
     },

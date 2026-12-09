@@ -588,8 +588,8 @@ const COCKPIT_AREAS = [
     name: 'Cockpit passage',
     zone: 'tube',
     origin: [MOUTH[0], 0, MOUTH[1]],
-    budget: 9000,
-    lights: 2,
+    budget: 10000,
+    lights: 5,
     spawn: { at: [middle.at[0], 0, middle.at[1]], facing: yawOf(middle.dir) },
     shapes: [{
       kind: 'path',
@@ -607,8 +607,8 @@ const COCKPIT_AREAS = [
     name: 'Cockpit',
     zone: 'cockpit',
     origin: [CX, 0, COCKPIT.back],
-    budget: 26000,
-    lights: 4,
+    budget: 35000,
+    lights: 8,
     spawn: { at: [CX, 0, 12.65], facing: Math.PI },
     shapes: [{ kind: 'rect', at: [CX, (WALK.from + WALK.to) / 2], half: [WALK.half, (WALK.to - WALK.from) / 2], y: 0 }],
     blocks: [
@@ -666,8 +666,8 @@ const HOLD_AREAS = [
     name: 'Main hold',
     zone: 'hold',
     origin: [1.9, 0, 4.6],
-    budget: 32600,
-    lights: 4,
+    budget: 44500,
+    lights: 7,
     spawn: { at: [2.78, 0, 4.1], facing: 1.1 },
     shapes: [
       { kind: 'poly', y: 0, holes: [HOLD_PLATFORM], points: [[0.54, 2.29], [4.27, 2.29], [4.27, 4.62], [5.64, 5.9], [4.5, 6.91], [1.26, 6.91], [-0.83, 7.87], [-0.83, 5.48]] },
@@ -755,7 +755,7 @@ const TURRET_AREAS = [
       name: which === 'top' ? 'Upper gun turret' : 'Lower gun turret',
       zone: which === 'top' ? 'turretTop' : 'turretBottom',
       origin: [OX, deck, OZ],
-      budget: 8000,
+      budget: 11000,
       lights: 1,
       spawn: { at: STEP_OFF(deck), facing: lookOut },
       shapes: [{ kind: 'circle', at: wellAt(TURRETS.pod.at), r: TURRETS.pod.r - TURRETS.gap, y: deck, holes: which === 'top' ? [{ kind: 'circle', at: [OX, OZ], r: TURRETS.hatch }] : [] }],
@@ -1047,10 +1047,10 @@ export const DOORWAYS = {
 // zones through its doorways may hold.
 export const BUDGET = {
   ramp: 36000,                                          // the ramp, the way in and the whole ring corridor with its arches
-  cockpit: 35000,                                       // the tube and the cockpit
-  hold: 32600,                                          // with the angled corner at the starboard door and the bay behind the port one
-  turrets: 23000,                                       // the well, its padded shaft and the two pods
-  smuggling: 4000,
+  cockpit: 44000,                                       // the tube and the cockpit
+  hold: 44500,                                          // with the angled corner at the starboard door and the bay behind the port one
+  turrets: 25200,                                       // the well, its padded shaft and the two pods
+  smuggling: 4800,
   quarters: 29000,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
   seen: 120000,

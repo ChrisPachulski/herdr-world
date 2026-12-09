@@ -27,9 +27,11 @@
 //   build({ zones })               builds into zones[<zone>] and returns what idle moves
 //   controls                       the controls in it
 //   idle(t, own, drive)            every frame aboard
-import { bin, cushion, mesh, padHoop, quad as wallQuad, ribbedHose, rod, surfaces } from './kit.js';
+import { bin, cushion, mesh, quad as wallQuad, ribbedHose, rod, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { RING, TURRETS, wellAt, ring } from './plan.js';
+import { liner, paddedArch, padding as corridorPadding } from './ramp.js';
+import { wear, cheaperLamps } from './wear.js';
 
 const IN = TURRETS.in;                              // the bearing the passage comes in along
 const FACE = TURRETS.face;                          // the way the turrets look out, a bearing
@@ -394,6 +396,11 @@ function ladder(add, mat, low, high) {
     for (const y of [BOTTOM + 0.38, 0.23, 1.45, 2.62, TOP + 0.37]) {
       if (y <= low || y >= high) continue;
       add(new THREE.BoxGeometry(0.074, 0.079, 0.078), mat.rib, x, y, z, FACE);
+      // Bolted through at two corners of the face toward the middle.
+      for (const d of [-1, 1]) {
+        const [bx, bz] = at(0.29 - 0.041, s * 0.235 + d * 0.024);
+        add(new THREE.BoxGeometry(0.014, 0.014, 0.01), mat.boreRib, bx, y + d * 0.026, bz, FACE);
+      }
     }
   }
   for (let y = BOTTOM + RUNG; y < TOP + 0.92; y += RUNG) {
@@ -405,9 +412,9 @@ function ladder(add, mat, low, high) {
 function buildWell(zone, mat) {
   const kit = batch();
   const { add } = kit;
-  const shared = surfaces();
   const pad = bin();
   const arch = bin();
+  const archRib = bin();
   const hose = bin();
   const spring = PASS.high - PASS.half;
   const r0 = Math.sqrt(WELL ** 2 - PASS.half ** 2);
@@ -440,14 +447,13 @@ function buildWell(zone, mat) {
       for (let k = 0; k < bays; k += 1) {
         const taper = k === 0 ? 0.30 : 0.04;
         const centre = passage(r0 + (k + 0.5) * pitch + taper / 2, a + (c - a) * t, b + (d - b) * t);
-        cushion(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034 - taper / 2, span / (2 * rows) - 0.018, 0.037]);
+        liner(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034 - taper / 2, span / (2 * rows) - 0.018, 0.05], { corner: 0.039 });
       }
     }
   }
   const throat = r0 + 0.72;
-  padHoop(arch, passage(throat, 0, 0), across, out, { ...PASS, half: PASS.half - 0.052, thick: 0.085, deep: 0.21, count: 13 });
-  const hosePath = profile.map(([x, y]) => passage(throat + 0.12, x * 0.965, y - 0.012));
-  ribbedHose(hose, hosePath, 0.027, 0.11, 4);
+  // The passage is padded as the corridor is, with the corridor's cushions in a hoop at its throat.
+  paddedArch({ cushion: arch, rib: archRib, hose }, passage(throat, 0, 0), across, out, { half: PASS.half - 0.052, high: PASS.high, deep: 0.21, count: 13, thick: 0.085 });
   for (const s of [-1, 1]) {
     rod(hose, passage(r0 + 0.27, s * 0.69, 0.2), passage(mouth, s * 0.69, 0.2), 0.032, 5);
   }
@@ -483,6 +489,13 @@ function buildWell(zone, mat) {
     const cut = low < spring ? sweep
       : Math.asin(Math.sqrt(Math.max(0, PASS.half ** 2 - (low - spring) ** 2)) / WELL);
     rolledRib(add, mat, y, WELL, IN + cut, TAU - 2 * cut);
+    // A thin lamp slit under the rib, either side of the ladder, clear of the passage's opening.
+    for (const side of [-1, 1]) {
+      const [a0, a1] = [FACE + side * 0.85, FACE + side * 1.95].sort((p, q) => p - q);
+      const off = (a) => Math.abs(Math.atan2(Math.sin(a - IN), Math.cos(a - IN)));
+      if (y - 0.12 < PASS.high + 0.1 && Math.min(off(a0), off(a1), off((a0 + a1) / 2)) < cut + 0.15) continue;
+      if (Math.round((y - 0.16) / 0.4) % 2 === 1) add(arc(OX, OZ, WELL - 0.006, WELL, a0, a1, y - 0.116, y - 0.106, 8, 'inner'), mat.slit);
+    }
   }
   add(sleeve([[WELL, shoulder], [WELL - 0.03, shoulder + 0.08], [HATCH + 0.062, TOP - 0.12], [HATCH, TOP - 0.06], [HATCH, TOP]], IN, TAU, 32),
     mat.boreRib, OX, 0, OZ);
@@ -496,9 +509,11 @@ function buildWell(zone, mat) {
     }
   }
   mesh(zone, backing, mat.bore, 'falcon-gun-well-liner');
-  mesh(zone, pad, mat.padding);
-  mesh(zone, arch, shared.cushion);
-  mesh(zone, hose, shared.conduit);
+  const covers = corridorPadding();
+  mesh(zone, pad, covers.pad);
+  mesh(zone, arch, covers.hoop);
+  mesh(zone, archRib, covers.ring);
+  mesh(zone, hose, mat.hose);
 
   wellLanding(add, mat);
   lowerWell(add, mat);
@@ -885,6 +900,46 @@ function buildPod(zone, mat, which) {
   }
   add(new THREE.BoxGeometry(0.7, Math.min(0.3, vRoof - PORT.r - 0.12), 0.04).translate(0, (vRoof + PORT.r + 0.06) / 2, 0.02).applyMatrix4(toPort), mat.redSkin);
   add(new THREE.BoxGeometry(0.8, 0.24, 0.05).translate(0, vDeck + 0.3, 0.025).applyMatrix4(toPort), mat.panel);
+  // A tube lamp up the bulkhead's left edge, small red lamps either side of the port, and a pipe
+  // along its top in brackets.
+  const lampU = -(PORT.half - 0.1);
+  add(new THREE.BoxGeometry(0.075, 0.74, 0.05).translate(lampU, 0.45, 0.04).applyMatrix4(toPort), mat.dark);
+  add(new THREE.BoxGeometry(0.04, 0.64, 0.012).translate(lampU, 0.45, 0.07).applyMatrix4(toPort), mat.tubeLamp);
+  for (const s of [-1, 1]) {
+    for (const v of [-0.08, -0.22]) {
+      add(new THREE.BoxGeometry(0.05, 0.05, 0.03).translate(s * (PORT.r + 0.24), v, 0.03).applyMatrix4(toPort), mat.dark);
+      add(new THREE.BoxGeometry(0.026, 0.026, 0.01).translate(s * (PORT.r + 0.24), v, 0.05).applyMatrix4(toPort), v < -0.15 ? mat.amber : mat.red);
+    }
+  }
+  add(new THREE.CylinderGeometry(0.026, 0.026, 2 * PORT.half - 0.1, 8, 1, true).rotateZ(Math.PI / 2).translate(0, vRoof - 0.1, 0.07).applyMatrix4(toPort), mat.pipe);
+  for (const u of [-0.6, 0, 0.6]) add(new THREE.BoxGeometry(0.03, 0.06, 0.08).translate(u, vRoof - 0.1, 0.04).applyMatrix4(toPort), mat.rib);
+  // Round the port on the bulkhead: a flat frame in eight bolted segments, a conduit pair arched
+  // over it from either side, and a cluster of three small lamps each side (white, red, amber).
+  const frameFlat = new THREE.RingGeometry(PORT.r + 0.03, PORT.r + 0.17, 24, 1);
+  add(frameFlat.translate(0, 0, 0.012).applyMatrix4(toPort), mat.grey);
+  for (let k = 0; k < 8; k += 1) {
+    const a = ((k + 0.5) / 8) * TAU;
+    add(new THREE.BoxGeometry(0.14, 0.012, 0.01).translate(PORT.r + 0.1, 0, 0.018).applyMatrix4(new THREE.Matrix4().makeRotationZ(a)).applyMatrix4(toPort), mat.dark);
+  }
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k / 16) * TAU;
+    add(new THREE.BoxGeometry(0.022, 0.022, 0.014).translate((PORT.r + 0.135) * Math.cos(a), (PORT.r + 0.135) * Math.sin(a), 0.022).applyMatrix4(toPort), mat.rail);
+  }
+  for (const [lift, thick] of [[0.24, 0.016], [0.29, 0.012]]) {
+    const R = PORT.r + lift;
+    const path = new THREE.CatmullRomCurve3([[-R, -0.75], [-R, -0.2], ...Array.from({ length: 9 }, (_, i) => {
+      const a = Math.PI - (i / 8) * Math.PI;
+      return [R * Math.cos(a), R * Math.sin(a)];
+    }), [R, -0.2], [R, -0.75]].map(([u, v]) => new THREE.Vector3(u, v, 0.03 + thick)));
+    add(new THREE.TubeGeometry(path, 20, thick, 5).applyMatrix4(toPort), mat.pipe);
+  }
+  for (const s of [-1, 1]) {
+    [mat.cream, mat.red, mat.amber].forEach((lamp, i) => {
+      const [u, v] = [s * (PORT.r + 0.27), 0.62 - i * 0.075];
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 8).rotateX(Math.PI / 2).translate(u, v, 0.03).applyMatrix4(toPort), mat.dark);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 8).rotateX(Math.PI / 2).translate(u, v, 0.05).applyMatrix4(toPort), lamp);
+    });
+  }
   // The port's frame: a heavy ring at the bulkhead, a lighter one where the tube meets the dome,
   // a hub ring at the dome's crown, and eight spokes from the frame along the tube and over the
   // dome to the hub, all just inside the glass.
@@ -970,8 +1025,8 @@ function buildPod(zone, mat, which) {
   const hose = bin();
   const [hx, hz] = at(0.43, side * 0.83);
   const [tx, tz] = at(0.27, side * 0.77);
-  ribbedHose(hose, [[hx, deck + 1.26, hz], [hx, deck + 1.61, hz], [tx, roof - 0.31, tz], [tx, roof, tz]], 0.039, 0.097, 6);
-  mesh(zone, hose, shared.pipe, `falcon-turret-${which}-hose`);
+  ribbedHose(hose, [[hx, deck + 1.26, hz], [hx, deck + 1.61, hz], [tx, roof - 0.31, tz], [tx, roof, tz]], 0.039, 0.097, 14, { rolled: true });
+  mesh(zone, hose, mat.column, `falcon-turret-${which}-hose`);
   // The seat's foot.
   const [sx, sz] = at(SEAT_OUT);
   const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.05, 12), mat.dark);
@@ -1198,7 +1253,7 @@ function buildPod(zone, mat, which) {
   reticle.visible = false;
   zone.add(reticle);
 
-  const lamp = new THREE.PointLight('#E2E1DB', 4.65, 4.5, 1.55);
+  const lamp = new THREE.PointLight('#F0E6D6', 4.65, 4.5, 1.55);
   const [fx, fz] = at(1.06, -side * 0.32);
   lamp.position.set(fx, deck + 1.60, fz);
   zone.add(lamp);
@@ -1234,38 +1289,45 @@ export function build({ zones }) {
   const both = THREE.DoubleSide;
   const enamelMap = canvasTex(256, 128, enamel);
   const padMap = tile(192, padding, 1);
+  // Everything of metal and cloth is worn as the rest of the ship behind the cockpit is (wear.js),
+  // its glow from no lamp turned down so the well and the pods are lit by their own lamps.
+  const worn = (m, o = {}) => wear(m, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0.35, fill: 1, ...o });
   const mat = {
     works: new THREE.MeshStandardMaterial({ map: tile(256, works, 1.1), roughness: 0.8, side: both }),
     grating: new THREE.MeshStandardMaterial({ map: tile(256, grating, 1.5), roughness: 0.8, side: both }),
     padding: new THREE.MeshStandardMaterial({ map: padMap, roughness: 0.86, metalness: 0.02, side: both }),
     hatchPadding: new THREE.MeshStandardMaterial({ map: padMap, roughness: 0.86, emissiveMap: padMap,
       emissive: '#B6A38C', emissiveIntensity: 0.26, side: both }),
-    seam: basic('#F1EEE2', { side: both }),
-    bore: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#A2ABB0', roughness: 0.5, metalness: 0.20, emissive: '#565C61', emissiveIntensity: 0.16, side: both }),
-    boreRib: std('#9EA6AD', { rough: 0.44, metal: 0.24, flat: false, emissive: '#5E656A', ei: 0.13, side: both }),
-    rung: std('#626671', { rough: 0.48, metal: 0.34, flat: false, emissive: '#42454A', ei: 0.18 }),
-    deck: std('#3E4145', { rough: 0.85, side: both }),
-    ceiling: std('#2C2E32', { rough: 0.9, side: both }),
-    bulkhead: new THREE.MeshStandardMaterial({ map: tile(256, works, 1.1), color: '#9EA0A4', roughness: 0.75, metalness: 0.15, side: both }),
-    frame: std('#2F3135', { rough: 0.6, metal: 0.4, side: both }),
-    rib: std('#55585C', { rough: 0.7, metal: 0.2, side: both }),
-    dark: std('#26282B', { rough: 0.7, metal: 0.25, side: both }),
-    control: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#46505C')), roughness: 0.56, metalness: 0.12, emissive: '#38404A', emissiveIntensity: 0.14 }),
+    seam: basic('#6E6860', { side: both }),
+    bore: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#8E877E', roughness: 0.42, metalness: 0.45, emissive: '#2E2A26', emissiveIntensity: 0.08, side: both }),
+    boreRib: std('#8E8880', { rough: 0.32, metal: 0.6, flat: false, emissive: '#2E2A26', ei: 0.06, side: both }),
+    rung: std('#4E4A45', { rough: 0.4, metal: 0.55, flat: false, emissive: '#2A2622', ei: 0.08 }),
+    deck: std('#3A3631', { rough: 0.55, metal: 0.4, side: both }),
+    ceiling: std('#2A2724', { rough: 0.7, metal: 0.3, side: both }),
+    bulkhead: new THREE.MeshStandardMaterial({ map: tile(256, works, 1.1), color: '#8E8A84', roughness: 0.6, metalness: 0.35, side: both }),
+    frame: std('#2E2B28', { rough: 0.5, metal: 0.5, side: both }),
+    rib: std('#55514C', { rough: 0.55, metal: 0.45, side: both }),
+    dark: std('#24211E', { rough: 0.6, metal: 0.35, side: both }),
+    control: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#4A4640')), roughness: 0.5, metalness: 0.3, emissive: '#2A2622', emissiveIntensity: 0.1 }),
     instruments: new THREE.MeshStandardMaterial({ map: canvasTex(192, 96, instrumentPlate), roughness: 0.58, emissive: '#45484E', emissiveIntensity: 0.22 }),
     bus: std('#506487', { rough: 0.54, metal: 0.23 }),
-    grey: std('#77797D', { rough: 0.7, metal: 0.2, side: both }),
-    gun: std('#4A4C50', { rough: 0.5, metal: 0.5, flat: false }),
-    rail: std('#9A9C9E', { rough: 0.48, metal: 0.37, emissive: '#575B60', ei: 0.12, side: both }),
-    pipe: std('#9C9B94', { rough: 0.55, metal: 0.4, side: both }),
-    rust: std('#7C4430', { rough: 0.8, side: both }),
-    enamel: new THREE.MeshStandardMaterial({ map: enamelMap, roughness: 0.39, metalness: 0.19, emissive: '#707778', emissiveIntensity: 0.13, side: both }),
-    casting: std('#A7ABA9', { rough: 0.48, metal: 0.32, emissive: '#5E6469', ei: 0.19, side: both, flat: false }),
+    grey: std('#6E6A64', { rough: 0.55, metal: 0.4, side: both }),
+    gun: std('#4A4744', { rough: 0.4, metal: 0.6, flat: false }),
+    rail: std('#5A554F', { rough: 0.38, metal: 0.55, emissive: '#2A2622', ei: 0.06, side: both }),
+    pipe: std('#8A857D', { rough: 0.45, metal: 0.5, side: both }),
+    rust: std('#6E3C2C', { rough: 0.7, side: both }),
+    enamel: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#B8B2A8', roughness: 0.39, metalness: 0.3, emissive: '#3A3632', emissiveIntensity: 0.06, side: both }),
+    casting: std('#A39D93', { rough: 0.4, metal: 0.45, emissive: '#3A3632', ei: 0.08, side: both, flat: false }),
     redSkin: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#853937')), roughness: 0.69, metalness: 0.10, emissive: '#391922', emissiveIntensity: 0.24, side: both }),
-    panel: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#41474E')), roughness: 0.69, side: both }),
+    panel: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#47433E')), roughness: 0.6, metalness: 0.3, side: both }),
     hatchSkin: new THREE.MeshStandardMaterial({ map: canvasTex(192, 192, hatchPlate), roughness: 0.74, metalness: 0.12, emissive: '#1E232B', emissiveIntensity: 0.4 }),
     brass: std('#C5A76B', { rough: 0.43, metal: 0.38, flat: false, emissive: '#69533D', ei: 0.20 }),
-    cushion: std('#67666B', { rough: 0.91, flat: false }),
+    cushion: std('#8A8278', { rough: 0.6, flat: false }),
+    slit: basic('#B9C6D4'),
+    tubeLamp: basic('#FFD49C'),
+    column: std('#6A6660', { rough: 0.4, metal: 0.6, flat: false }),
     grip: std('#1E1F21', { rough: 0.6 }),
+    hose: wear(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0, relief: 0.3, contrast: 1.4, mirror: 0.3 }),
     lamp: basic('#FFE6BE'),
     red: basic('#FF3A26'),
     amber: basic('#FFC04A'),
@@ -1288,8 +1350,28 @@ export function build({ zones }) {
     bolt: new THREE.BoxGeometry(0.012, 0.012, 0.3),
     fighter: fighter(),
   };
+  for (const name of ['works', 'grating', 'bulkhead', 'frame', 'rib', 'dark', 'grey', 'rust', 'panel', 'redSkin', 'control', 'hatchSkin', 'ceiling']) worn(mat[name], { chips: 0.012 });
+  for (const name of ['bore', 'enamel']) worn(mat[name], { scale: 1.6, grime: 0.9, chips: 0.04, relief: 0.5, mirror: 0.45 });
+  for (const name of ['boreRib', 'gun', 'casting', 'brass']) worn(mat[name], { chips: 0.05, mirror: 0.7, bare: '#A8A39A' });
+  worn(mat.pipe, { scale: 3, chips: 0, mirror: 0.7 });
+  worn(mat.column, { scale: 3, grime: 0.5, chips: 0, relief: 0.2, mirror: 0.6 });
+  for (const name of ['rung', 'rail', 'grip']) worn(mat[name], { chips: 0.015, mirror: 0.6, bare: '#7E7972' });
+  mat.hatchPadding.emissiveIntensity = 0.08;
+  worn(mat.hatchPadding, { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2 });
+  worn(mat.deck, { scale: 1.2, grime: 0.9, chips: 0.04, mirror: 0.8 });
+  worn(mat.instruments, { chips: 0.01, relief: 0.3 });
+  for (const name of ['cushion', 'padding']) worn(mat[name], { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
   buildWell(zones.well, mat);
-  return { top: buildPod(zones.turretTop, mat, 'top'), bottom: buildPod(zones.turretBottom, mat, 'bottom') };
+  // The pods' own steel, a shade darker and dirtier than the well's: worn dark steel round the gunner.
+  const podMat = { ...mat };
+  for (const [name, colour] of [['bulkhead', '#66625D'], ['grey', '#4E4B47'], ['rib', '#403D39']]) {
+    podMat[name] = mat[name].clone();
+    podMat[name].color.set(colour);
+    worn(podMat[name], { chips: 0.012, grime: 0.95 });
+  }
+  const pods = { top: buildPod(zones.turretTop, podMat, 'top'), bottom: buildPod(zones.turretBottom, podMat, 'bottom') };
+  cheaperLamps(...Object.values(zones));
+  return pods;
 }
 
 // Work the seat: each time, it swings from where it is to the other way round, facing the port
