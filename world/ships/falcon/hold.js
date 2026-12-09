@@ -1301,10 +1301,10 @@ export function build({ zones }) {
     conduit: shared.conduit.clone(),
     iron: shared.iron.clone(),
     grip: shared.grip.clone(),
-    beam: std('#3B3631', { rough: 0.6, metal: 0.4, side: both }),
-    dark: std('#24211E', { rough: 0.66, metal: 0.3, side: both }),
-    grey: std('#504B45', { rough: 0.62, metal: 0.35, side: both }),
-    steel: std('#8E887F', { rough: 0.4, metal: 0.6, flat: false, side: both }),
+    beam: std('#363738', { rough: 0.6, metal: 0.4, side: both }),
+    dark: std('#202122', { rough: 0.66, metal: 0.3, side: both }),
+    grey: std('#4A4C4F', { rough: 0.62, metal: 0.35, side: both }),
+    steel: std('#8A8B8D', { rough: 0.4, metal: 0.6, flat: false, side: both }),
     rust: std('#5A3A2F', { rough: 0.55, metal: 0.45, flat: false, side: both }),
     bezel: std('#5A544C', { rough: 0.42, metal: 0.6, side: both }),
     silver: std('#C9C6C0', { rough: 0.35, metal: 0.5, flat: false }),
@@ -1325,10 +1325,10 @@ export function build({ zones }) {
     red: basic('#FF4A2E'),
     amber: basic('#FFA640'),
   };
-  mat.rail.color.set('#8A847A');
-  mat.pipe.color.set('#7E786F');
-  mat.conduit.color.set('#4A4540');
-  mat.iron.color.set('#423E39');
+  mat.rail.color.set('#85878A');
+  mat.pipe.color.set('#7A7B7E');
+  mat.conduit.color.set('#434547');
+  mat.iron.color.set('#3C3D3F');
   // Everything of metal is worn (wear.js): grime over all of it, darkest in the seams and low
   // down, paint chipped to bare metal where hands and boots reach; the deck, the metal and the
   // leather mirror a dim room of small warm lamps. The leather's creases stand off it in relief.
@@ -1342,7 +1342,11 @@ export function build({ zones }) {
     cover.normalScale.set(0.6, 0.6);
   }
   const room = { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20' };
-  const metal = (m, o) => weather(m, { ...room, scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0, fill: 1, ...o });
+  // The walls and what is fixed to them are worn grey steel: grime and fill cool, not brown, so the
+  // couch's leather and the amber lamps are what carries colour in the room.
+  const steelRoom = { ...room, tint: '#F2F2F0', dirt: '#262626' };
+  for (const [m, c] of [[mat.dado, '#A2AAB2'], [mat.upper, '#A0A8B0'], [mat.ceiling, '#ACB0B5']]) m.color.set(c);
+  const metal = (m, o) => weather(m, { ...steelRoom, scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0, fill: 1, ...o });
   metal(mat.deck, { scale: 1.2, grime: 0.95, chips: 0.04, relief: 0.5, bare: '#8A8580', contrast: 1.5, mirror: 0.6, spread: 0.45 });
   metal(mat.grating, { scale: 1.4, grime: 0.9, chips: 0.05, relief: 0.4 });
   metal(mat.dado, { scale: 1.5, grime: 0.9, chips: 0.025, relief: 0.55, contrast: 1.5 });
