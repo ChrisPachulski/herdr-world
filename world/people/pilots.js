@@ -497,7 +497,7 @@ export function createPilots(scene, figure, sources, camera) {
   const feetAt = new THREE.Vector3();
   const solids = new Map();                         // each ship's solid by its hull (solid.js), made for a ship with a pilot out
   let making = null;                                // the solid being made: { hull, ship, job, ticks }
-  const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
+  const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, decideMost: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
   const slides = { steps: 0, total: 0, most: 0 };   // what the planted feet did on the deck, steady walking only
 
   // The rooms of the figures out, a few poses a tick (figure.js workOnFigure), standing easy and
@@ -644,7 +644,8 @@ export function createPilots(scene, figure, sources, camera) {
   function movesAt(pilot, spot) {
     if (spot.moves === undefined) {
       const heading = Math.atan2(spot.look.x - spot.x, spot.look.z - spot.z);
-      spot.moves = ['idle', 'look', 'work'].flatMap((kind) => ofKind(pilot.figure, kind)).some((name) => pilot.clear.loops(name, spot.x, spot.z) || pilot.clear.loopsAt(name, spot.x, spot.z, heading));
+      const names = ['idle', 'look', 'work'].flatMap((kind) => ofKind(pilot.figure, kind));
+      spot.moves = names.some((name) => pilot.clear.loops(name, spot.x, spot.z)) || names.some((name) => pilot.clear.loopsAt(name, spot.x, spot.z, heading));
     }
     return spot.moves;
   }
@@ -687,6 +688,15 @@ export function createPilots(scene, figure, sources, camera) {
 
   // What to do next, by the ship's mood and what the pilot has just done.
   function decide(pilot, berth, seconds, source) {
+    const started = clock();
+    try {
+      return deciding(pilot, berth, seconds, source);
+    } finally {
+      costs.decideMost = Math.max(costs.decideMost, clock() - started);
+    }
+  }
+
+  function deciding(pilot, berth, seconds, source) {
     const lookedOn = pilot.lookedOn;
     pilot.lookedOn = false;
     const spots = pilot.spots;
@@ -711,7 +721,7 @@ export function createPilots(scene, figure, sources, camera) {
       // A spot where it can do more than stand easy (movesAt) is tried first; the others after.
       const near = spots.filter((spot) => Math.hypot(spot.x - pilot.x, spot.z - pilot.z) > 1.2 && !taken(pilot, spot));
       const still = [];
-      for (let tries = 0, looked = 0; tries < TRIES && near.length && looked < 3 * TRIES; looked += 1) {
+      for (let tries = 0, looked = 0; tries < TRIES && near.length && looked < TRIES; looked += 1) {
         const [spot] = near.splice(Math.floor(pilot.chance() * near.length), 1);
         if (!movesAt(pilot, spot)) {
           still.push(spot);
@@ -1114,7 +1124,7 @@ export function createPilots(scene, figure, sources, camera) {
       return {
         pace: Number(pace.toFixed(3)),
         slide: { steps: slides.steps, mean: slides.steps ? Number((slides.total / slides.steps).toFixed(4)) : null, most: Number(slides.most.toFixed(4)) },
-        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), mapTick: Number(costs.mapTick.toFixed(1)), spotsMade: costs.spotsMade, spotsMost: Number(costs.spotsMost.toFixed(1)), ways: costs.ways, wayMean: costs.ways ? Number((costs.wayTime / costs.ways).toFixed(2)) : 0, wayMost: Number(costs.wayMost.toFixed(1)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
+        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), mapTick: Number(costs.mapTick.toFixed(1)), spotsMade: costs.spotsMade, spotsMost: Number(costs.spotsMost.toFixed(1)), decideMost: Number(costs.decideMost.toFixed(1)), ways: costs.ways, wayMean: costs.ways ? Number((costs.wayTime / costs.ways).toFixed(2)) : 0, wayMost: Number(costs.wayMost.toFixed(1)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
         pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), rate: Number(pilot.rate.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, engaged: pilot.engaged, heading: Number(pilot.heading.toFixed(3)), shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
       };
     },

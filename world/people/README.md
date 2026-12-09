@@ -279,8 +279,11 @@ crew's graphics setting: out at medium, high and ultra, not at low; `?pilots=0` 
 to compare.
 
 Keeping them off their ships costs, measured in the page with 29 pilots out by 26 ships
-(2026-12-09): each ship's solid 5 to 70 ms in all, made 4 ms a frame over 2 to 15 frames (at
-most 9.5 ms in one); each figure's room 0.2 to 0.65 s of work, about
-3 ms a frame (at most 9 ms) while there is any; each look at whether a ship's parts have moved
-0.18 ms on average, twice a second a ship; a pilot's places worked out again at most 35 ms, and a
-way asked once for each place it starts from, 0.9 ms on average. `report().costs` gives them.
+(2026-12-09, three runs): each ship's solid 5 to 85 ms in all, made 4 ms a frame over 2 to 15
+frames; each figure's room 0.2 to 0.65 s of work, about 3 ms a frame while there is any; each look
+at whether a ship's parts have moved 0.2 to 0.4 ms on average, twice a second a ship; a pilot's
+places worked out again 35 to 130 ms at the most, and a way asked once for each place it starts
+from, 0.6 to 1.1 ms on average. While the page loads, single frames of that work ran to 38 ms (a
+share of a solid) and 76 ms (a figure's poses), the page busy with everything else it loads.
+Once all are out, the pilots' whole tick takes 1.4 ms (median), 2.7 ms (p95) and 7 ms at the most
+(240 frames). `report().costs` gives them.
