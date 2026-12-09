@@ -733,6 +733,22 @@ function upperBay(pen, w, h) {
 }
 
 // The barrels' staves (26, 29): pale grey wood, dark joins, rust run down from the hoops.
+// A stack of louvres in a dark frame: slats lit along their top edge over the dark gaps between.
+function louvres(pen, w, h) {
+  pen.fillStyle = '#26231F';
+  pen.fillRect(0, 0, w, h);
+  const rows = 14;
+  for (let k = 0; k < rows; k += 1) {
+    const y = 8 + (k * (h - 16)) / rows;
+    pen.fillStyle = '#6A655D';
+    pen.fillRect(6, y, w - 12, 9);
+    pen.fillStyle = '#8C867C';
+    pen.fillRect(6, y, w - 12, 2);
+    pen.fillStyle = '#141210';
+    pen.fillRect(6, y + 9, w - 12, 3);
+  }
+}
+
 function staves(pen, w, h) {
   pen.fillStyle = '#7E7C76';
   pen.fillRect(0, 0, w, h);
@@ -1298,6 +1314,7 @@ export function build({ zones }) {
     crateEdge: std('#3A3933', { rough: 0.7, metal: 0.35 }),
     drum: std('#665C4E', { rough: 0.6, metal: 0.4, flat: false }),
     barrel: bumped(canvasTex(256, 128, staves), 0.8, { rough: 0.9, metal: 0 }),
+    louvre: bumped(canvasTex(64, 256, louvres), 1.2, { rough: 0.6, metal: 0.4 }),
     sack: std('#B0AEA1', { rough: 1, flat: false }),
     bin: std('#3C7A44', { rough: 0.6, flat: false }),
     white: std('#D8D8D2', { rough: 0.6, flat: false }),
@@ -1331,7 +1348,7 @@ export function build({ zones }) {
   metal(mat.dado, { scale: 1.5, grime: 0.9, chips: 0.025, relief: 0.55, contrast: 1.5 });
   metal(mat.upper, { scale: 1.5, grime: 0.9, chips: 0.02, relief: 0.55, contrast: 1.5 });
   metal(mat.ceiling, { scale: 1.3, grime: 0.9, chips: 0.015, relief: 0.5, contrast: 1.6, fill: 1.4 });
-  for (const m of [mat.beam, mat.dark, mat.grey, mat.alcove, mat.iron, mat.crate, mat.crateEdge, mat.conduit]) metal(m);
+  for (const m of [mat.beam, mat.dark, mat.grey, mat.alcove, mat.iron, mat.crate, mat.crateEdge, mat.conduit, mat.louvre]) metal(m);
   for (const m of [mat.steel, mat.rail, mat.pipe, mat.drum, mat.rust]) metal(m, { chips: 0.05, mirror: 0.55, bare: '#B2ADA4' });
   metal(mat.bezel, { scale: 2.2, grime: 0.8, chips: 0.04, relief: 0.6, bare: '#9E998F', mirror: 0.6, contrast: 1.6 });
   metal(mat.grip, { chips: 0.08, mirror: 0.7, bare: '#C8C4BA' });
@@ -1478,6 +1495,28 @@ export function build({ zones }) {
       if (mid > long - 0.12) break;
       if (i % 3 === 0 && clear(mid, 1.3)) add(new THREE.BoxGeometry(0.05, 0.065, 0.035), mat.red, mid - long / 2, 1.3, 0.0175, 0, 0, front);
       if (clear(mid, HIGH - 0.42)) add(new THREE.BoxGeometry(0.09, 0.05, 0.03), mat.warm, mid - long / 2, HIGH - 0.42, 0.015, 0, 0, front);
+      // What fills each bay, a different set bay to bay: a louvred plate, a junction box with its
+      // conduit up to the main, a stack of small boxes with a pipe stub to the rib, or a gauge box
+      // with a line down to the dado; and a valve block near the top of most.
+      const x = mid - long / 2;
+      const kind = Math.floor(hash(seed * 31 + i * 2.17) * 4);
+      const lift = 0.12 * (hash(seed * 37 + i * 1.3) - 0.5);
+      if (kind === 0 && clear(mid, 1.55 + lift)) {
+        for (const dx of [-0.01, 0.13]) add(new THREE.BoxGeometry(0.11, 0.5, 0.04), mat.louvre, x + dx, 1.5 + lift, 0.02, 0, 0, front);
+      } else if (kind === 1 && clear(mid, 1.25 + lift) && clear(mid, HIGH - 0.35)) {
+        add(new THREE.BoxGeometry(0.15, 0.19, 0.085), mat.grey, x - 0.08, 1.25 + lift, 0.0425, 0, 0, front);
+        add(new THREE.CylinderGeometry(0.016, 0.016, HIGH - 0.27 - (1.35 + lift), 6, 1, true), mat.conduit, x - 0.08, (HIGH - 0.27 + 1.35 + lift) / 2, 0.04, 0, 0, front);
+      } else if (kind === 2 && clear(mid, 1.15 + lift)) {
+        add(new THREE.BoxGeometry(0.11, 0.09, 0.07), mat.beam, x + 0.1, 1.1 + lift, 0.035, 0, 0, front);
+        add(new THREE.BoxGeometry(0.09, 0.07, 0.055), mat.dark, x + 0.1, 1.19 + lift, 0.0275, 0, 0, front);
+        add(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6, 1, true), mat.pipe, x + 0.27, 1.1 + lift, 0.04, 0, 0, front, Math.PI / 2);
+      } else if (kind === 3 && clear(mid, 1.45 + lift) && clear(mid, DADO + 0.1)) {
+        add(new THREE.BoxGeometry(0.12, 0.12, 0.05), mat.dark, x - 0.05, 1.45 + lift, 0.025, 0, 0, front);
+        add(new THREE.BoxGeometry(0.03, 0.03, 0.008), (seed + i) % 2 ? mat.warm : mat.red, x - 0.05, 1.47 + lift, 0.054, 0, 0, front);
+        add(new THREE.CylinderGeometry(0.013, 0.013, 1.39 + lift - DADO - 0.03, 6, 1, true), mat.rust, x - 0.05, (1.39 + lift + DADO + 0.03) / 2, 0.03, 0, 0, front);
+      }
+      if (kind !== 0 && clear(mid + 0.24, 1.45)) add(new THREE.BoxGeometry(0.1, 0.5 + 0.25 * hash(seed + i * 3.1), 0.04), mat.louvre, x + 0.24, 1.45, 0.02, 0, 0, front);
+      if (hash(seed * 41 + i * 0.7) > 0.35 && clear(mid, HIGH - 0.62)) add(new THREE.BoxGeometry(0.07, 0.1, 0.06), mat.steel, x + 0.2, HIGH - 0.62, 0.03, 0, 0, front);
       if (i % 4 === 1 && clear(mid - 0.2, 1.7) && clear(mid - 0.2, DADO + 0.2)) {
         for (const dx of [-0.22, -0.17]) {
           const [top, knee, foot] = [HIGH - 0.27, 1.75 + dx, DADO + 0.05];
