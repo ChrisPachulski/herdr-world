@@ -1336,3 +1336,45 @@ test('a pilot works at the first spot, in their order, where one of its idles or
   }
   assert.ok([...played].some((name) => LOOPING.includes(name)), 'it works in more than ease: ' + [...played].join());
 });
+
+test('a pilot with only strolling to do is put out where it has a way to another spot, so the TARDIS\'s pilot walks, and its posed skin never enters the hull', () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const grid = hullTriangles(hull);
+  const astronaut = { ...figure, cast: new Map([['tardis', [figure]]]) };   // the TARDIS is a guest ship: the astronaut by it as its cast
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(scene, astronaut, () => ({ spaces: [{ berth: 'a:tardis', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:tardis', hull }] }), camera);
+  const v = new THREE.Vector3();
+  let walked = 0;
+  let deep = 0;
+  let worst = null;
+  let was = null;
+  let shown = 0;
+  for (let i = 0; i < 60 * 120; i += 1) {
+    pilots.tick(1 / 60, i / 60);
+    const p = pilots.where()[0];
+    if (!p?.copy.root.visible) continue;
+    shown += 1;
+    if (was && p.state === 'walk' && Math.hypot(p.x - was.x, p.z - was.z) > 1e-6 && !was.walking) walked += 1;
+    was = { x: p.x, z: p.z, walking: p.state === 'walk' && was && Math.hypot(p.x - was.x, p.z - was.z) > 1e-6 };
+    if (i % 6) continue;
+    p.copy.root.updateMatrixWorld(true);
+    p.copy.root.traverse((mesh) => {
+      if (!mesh.isSkinnedMesh) return;
+      const count = mesh.geometry.attributes.position.count;
+      for (let k = 0; k < count; k += Math.max(1, Math.round(count / 240))) {
+        mesh.getVertexPosition(k, v).applyMatrix4(mesh.matrixWorld);
+        const d = strikeDepth(grid, p.x, v.y, p.z, v.x, v.z, b.y);
+        if (d > deep) {
+          deep = d;
+          worst = { t: i / 60, clip: p.copy.playing(), state: p.state, x: p.x, z: p.z, heading: p.heading };
+        }
+      }
+    });
+  }
+  assert.ok(shown > 0, 'the TARDIS has its pilot out');
+  assert.ok(walked >= 1, 'it walked ' + walked + ' times in two minutes');
+  assert.equal(deep, 0, 'skin ' + deep.toFixed(3) + ' m inside the TARDIS: ' + JSON.stringify(worst));
+});

@@ -85,7 +85,8 @@ export const CALL_CLEAR = 1;                        // seconds before a call fal
 const HABIT_ROOM = 2;                               // seconds at least left before then for a calling pilot to start one
 export const WORK_TURN = [6, 12];                   // seconds a working pilot plays one of its clips before it takes up another, drawn each turn
 const LOOPS = new Set(['idle', 'look', 'work', 'ease']);   // the kinds of clip that loop while a pilot stands: started at a point of their own and played at its rate
-const TRIES = 12;                                   // spots a strolling pilot tries for one it can walk to straight
+const TRIES = 12;
+const STARTS = 30;                                  // spots a pilot put out for the first time is asked to start at, for one with a way out                                   // spots a strolling pilot tries for one it can walk to straight
 const APART = 1.4;                                  // metres: a spot this near where another pilot of the same ship stands or goes is taken
 const CLIP = { idle: 'idle', look: 'look', work: 'work' };   // the clip for what a standing pilot is doing
 
@@ -676,6 +677,20 @@ export function createPilots(scene, figure, sources, camera) {
     pilot.tight = way === 'tight';
   }
 
+  // The first spot, in their order and the work spot first, that no other pilot of its ship takes
+  // and from which the pilot has a way (clear or tight) to another spot more than 1.2 m off, as a
+  // stroll needs: of the first STARTS spots, each asked of its TRIES nearest such; null for none.
+  // Only for a pilot put out for the first time: one already out is never moved for it.
+  function startOf(pilot, berth, source) {
+    const free = pilot.spots.filter((spot) => !taken(pilot, spot));
+    const order = [...free.filter((spot) => spot.work), ...free.filter((spot) => !spot.work)].slice(0, STARTS);
+    for (const spot of order) {
+      const others = free.filter((other) => Math.hypot(other.x - spot.x, other.z - spot.z) > 1.2).sort((a, b) => Math.hypot(a.x - spot.x, a.z - spot.z) - Math.hypot(b.x - spot.x, b.z - spot.z)).slice(0, TRIES);
+      if (others.some((other) => wayClear(pilot, berth, source.walk, source.plan, spot, other))) return spot;
+    }
+    return null;
+  }
+
   // Whether a spot is where another pilot of the same ship stands or is going.
   function taken(pilot, spot) {
     for (const other of pilots.values()) {
@@ -1097,9 +1112,15 @@ export function createPilots(scene, figure, sources, camera) {
         pilot.copy.root.visible = pilot.spots.length > 0;
         if (!pilot.spots.length) continue;
         // Put out at its first spot the first time it has one: where it works, else the first
-        // that no other pilot of its ship takes.
+        // that no other pilot of its ship takes; with nothing to do but stroll, the first of those
+        // it has a way out from (startOf), once its walk is worked out.
         if (!pilot.placed) {
-          const start = pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) ?? pilot.spots.find((spot) => !taken(pilot, spot)) ?? pilot.spots[0];
+          const strolls = mood === 'free' && pilot.figure.clips.has('walk');
+          if (strolls && !envelopeOf(pilot.figure, 'walk', SCALE)) {
+            pilot.copy.root.visible = false;
+            continue;
+          }
+          const start = (strolls && startOf(pilot, berth, source)) || pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) || pilot.spots.find((spot) => !taken(pilot, spot)) || pilot.spots[0];
           Object.assign(pilot, { placed: true, x: start.x, z: start.z, y: berth.y, heading: Math.atan2(start.look.x - start.x, start.look.z - start.z), until: seconds + between(STAY.idle, pilot.chance) });
         }
         pilot.y = berth.y;

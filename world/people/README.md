@@ -208,13 +208,17 @@ nearest point and over every bearing it spans.
 **Where it works and idles.** A pilot works at the first of its places, in their order (the middle
 of the nose first), where one of its idles, looks or work clips fits, by either rule above, and at
 the first of all only where none fits anywhere; strolling, it tries places where one fits before
-the others. So it is not parked where it can do nothing but stand easy.
+the others. So it is not parked where it can do nothing but stand easy. A pilot with nothing to do
+but stroll is put out, the first time, at the first of its places (where it works first) from which
+it has a way, clear or tight, to one of the twelve nearest other places more than 1.2 m off, once
+its walk is worked out; with none such among its first thirty places, where it works. A pilot
+already out is never moved for this.
 
 With all 32 ships out, the TARDIS keeps 19 places and every other ship over 150. At the TARDIS
 (2026-12-09) the astronaut has 1 clear way and 52 tight ones among its 19 places, the ship's own
 pilot 1 and 45: its stride, swung 0.3 radians either side, reaches the plinth from nearly every one.
-The place where it works, before the nose, has neither, and it is put there first, so it still does
-not stroll. There the ship's own pilot plays its look and its second idle,
+The place where it works, before the nose, has neither, so a pilot with only strolling to do is
+put out at another, and walks. There the ship's own pilot plays its look and its second idle,
 each at its heading, and the astronaut its look and its second and third idles at every heading.
 The test holds every ship of the stable to three places or more, builds every ship for real and
 measures, apart from the map and the rooms, with level lines from the figure's axis to its posed
