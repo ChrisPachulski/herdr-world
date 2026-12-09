@@ -355,16 +355,21 @@ function keypad(pen, w, h) {
 // `roll` wide at the edge. `place(u, v, w)` lays it on a curved wall; `corner` sets how wide the
 // roll is, or `round` makes it that share of the pad's smaller half, for a fat cushion domed all over.
 // Its uvs run 0 to 1 across and up its face.
-export function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053, round = 0 } = {}) {
+export function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053, round = 0, curve = 1, curveUp = curve } = {}) {
   const at = (u, v, w) => (place ? place(u, v, w) : centre.map((p, d) => p + u * axes[0][d] + v * axes[1][d] + w * axes[2][d]));
   const roll = round ? Math.min(half, high) * round : Math.min(corner * 1.6, half * 0.45, high * 0.45);
   const lift = (u, v) => {
     const k = trimmed(Math.min(half - Math.abs(u), high - Math.abs(v)) / roll, 0, 1);
     return depth * Math.sqrt(1 - (1 - k) ** 2);
   };
-  const steps = (size) => [-size, -(size - roll), size - roll, size];
-  const us = steps(half);
-  const vs = steps(high);
+  // The rolled edge in `curve` pieces round its quarter turn across the pad and `curveUp` up it
+  // (one: a single chamfer).
+  const steps = (size, pieces) => {
+    const edge = Array.from({ length: pieces }, (_, i) => roll * (1 - Math.cos((Math.PI / 2) * (i / pieces))));
+    return [...edge.map((k) => -size + k), -(size - roll), size - roll, ...[...edge].reverse().map((k) => size - k)];
+  };
+  const us = steps(half, curve);
+  const vs = steps(high, curveUp);
   const point = (u, v) => at(u, v, lift(u, v));
   const e = Math.min(0.004, roll * 0.2);
   const normalAt = (u, v) => {
@@ -416,7 +421,7 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
     const railAt = (p, offset) => point(p, axis(p[2] * (rail + offset), p[3] * (rail + offset)), deep * 0.14);
     if (row === 0) {
       const path = hoop.map((p) => railAt(p, 0.02));
-      ribbedHose(bins.hose, path, 0.032, 0.14, 5);
+      ribbedHose(bins.hose, path, 0.032, 0.17, 5);
     }
     const n = count + 3 * row;
     const step = long / n;
@@ -431,6 +436,7 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
       liner(bins.cushion, c, [axis(y, -x), axis(x, y), out], [step / 2 - 0.008, thick / 2, deep * 0.46], {
         place: (u, v, w) => section(s + u * scale, r + v, deep * 0.27 - w),
         round: 0.85,
+        curveUp: 2,
       });
     }
   }
