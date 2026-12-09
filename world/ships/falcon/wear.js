@@ -81,6 +81,8 @@ uniform float wearOn;
 uniform vec4 wearTune;
 uniform vec4 wearFinish;
 uniform vec3 wearBare;
+uniform vec3 wearDirt;
+uniform float wearDirtPower;
 uniform vec3 fillSky;
 uniform vec3 fillGround;
 uniform vec3 fillAhead;
@@ -108,9 +110,10 @@ if ( wearA.y > wearA.x && wearA.y > wearA.z ) {
 wearUv *= wearTune.x;
 vec4 wearT = texture2D( wearMap, wearUv );
 float wearWide = texture2D( wearMap, wearUv * 0.23 + 0.37 ).r;
-float wearGrime = mix( 1.0, wearT.r * mix( 1.0, wearWide, 0.5 ), wearTune.y * wearOn );
+float wearClean = pow( wearT.r * mix( 1.0, wearWide, 0.5 ), wearDirtPower );
+float wearGrime = mix( 1.0, wearClean, wearTune.y * wearOn );
 float wearBareK = wearOn * step( 0.0001, wearTune.z ) * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * texture2D( wornMap, wearUv ).r );
-diffuseColor.rgb = mix( diffuseColor.rgb * wearGrime, wearBare, wearBareK );`;
+diffuseColor.rgb = mix( diffuseColor.rgb * mix( vec3( 1.0 ), mix( wearDirt, vec3( 1.0 ), wearClean ), wearTune.y * wearOn ), wearBare, wearBareK );`;
 
 const ROUGH = `
 roughnessFactor = mix( clamp( roughnessFactor + ( wearT.g - 0.5 ) * wearFinish.x * wearOn, 0.08, 1.0 ), wearFinish.y, wearBareK );`;
@@ -141,17 +144,57 @@ const before = (text, chunk, add) => {
   return text.replace(line, `${add}\n${line}`);
 };
 
+// What the cockpit's metal mirrors: its own surroundings, not the hall's. A dark warm room, the
+// canopy's cool glow ahead and above with the hangar's bright floor in it, the side windows, and
+// the warm working lamps low at either side. Room coordinates: the nose toward +z, up +y.
+let around = null;
+function surround() {
+  if (around) return around;
+  const [w, h] = [256, 128];
+  const data = new Uint16Array(w * h * 4);
+  const spot = (d, x, y, z, width) => Math.exp(-((d[0] - x) ** 2 + (d[1] - y) ** 2 + (d[2] - z) ** 2) / width);
+  for (let j = 0; j < h; j += 1) {
+    const lat = ((j + 0.5) / h - 0.5) * Math.PI;
+    for (let i = 0; i < w; i += 1) {
+      const lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI;
+      const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+      const glass = Math.max(0, Math.min(1, (d[2] + 0.15) / 0.5)) * Math.max(0, Math.min(1, (d[1] + 0.05) / 0.25));
+      const side = Math.max(0, Math.abs(d[0]) - 0.55) * Math.max(0, d[1] - 0.2) * 1.6;
+      const floor = glass * Math.exp(-(((d[1] - 0.02) / 0.06) ** 2));
+      const warm = spot(d, 0.75, -0.25, 0.6, 0.03) + spot(d, -0.75, -0.25, 0.6, 0.03) + 0.5 * spot(d, 0, 1, -0.3, 0.08);
+      const rgb = [0.025 + 0.28 * glass + 0.12 * side + 0.9 * floor + 2.2 * warm * 1.0,
+        0.022 + 0.34 * glass + 0.14 * side + 0.95 * floor + 2.2 * warm * 0.72,
+        0.02 + 0.45 * glass + 0.18 * side + 1.0 * floor + 2.2 * warm * 0.45];
+      rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = THREE.DataUtils.toHalfFloat(v); });
+      data[(j * w + i) * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    }
+  }
+  around = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  around.mapping = THREE.EquirectangularReflectionMapping;
+  around.magFilter = THREE.LinearFilter;
+  around.minFilter = THREE.LinearFilter;
+  around.needsUpdate = true;
+  return around;
+}
+
 // Worn paint on a standard material: `scale` tiles a metre, `grime` 0 to 1, `chips` the share of
 // its paint worn through to `bare` metal, `relief` the strength of the dents and scratches,
-// `spread` how far the grime moves its roughness, `fill` how much of the fill it takes. Returns
-// the material.
-export function wear(material, { scale = 1, grime = 0.7, chips = 0.02, relief = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1 } = {}) {
+// `spread` how far the grime moves its roughness, `fill` how much of the fill it takes, `dirt`
+// the colour grime takes it toward, `contrast` how hard the grime's edges are (a power on the map),
+// `mirror` how strongly it reflects the cockpit's surroundings. Returns the material.
+export function wear(material, { scale = 1, grime = 0.7, chips = 0.02, relief = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0 } = {}) {
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
   const own = {
     wearTune: { value: new THREE.Vector4(scale, grime, chips, relief) },
     wearFinish: { value: new THREE.Vector4(spread, bareRough, bareMetal, share) },
     wearBare: { value: new THREE.Color(bare) },
+    wearDirt: { value: new THREE.Color(dirt) },
+    wearDirtPower: { value: contrast },
   };
+  if (mirror > 0) {
+    material.envMap = surround();
+    material.envMapIntensity = mirror;
+  }
   material.userData.wear = own;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms(), own);

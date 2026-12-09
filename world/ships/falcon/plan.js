@@ -589,7 +589,7 @@ const COCKPIT_AREAS = [
     zone: 'tube',
     origin: [MOUTH[0], 0, MOUTH[1]],
     budget: 9000,
-    lights: 2,
+    lights: 4,
     spawn: { at: [middle.at[0], 0, middle.at[1]], facing: yawOf(middle.dir) },
     shapes: [{
       kind: 'path',
@@ -607,7 +607,7 @@ const COCKPIT_AREAS = [
     name: 'Cockpit',
     zone: 'cockpit',
     origin: [CX, 0, COCKPIT.back],
-    budget: 29000,
+    budget: 35000,
     lights: 8,
     spawn: { at: [CX, 0, 12.65], facing: Math.PI },
     shapes: [{ kind: 'rect', at: [CX, (WALK.from + WALK.to) / 2], half: [WALK.half, (WALK.to - WALK.from) / 2], y: 0 }],
@@ -1047,7 +1047,7 @@ export const DOORWAYS = {
 // zones through its doorways may hold.
 export const BUDGET = {
   ramp: 36000,                                          // the ramp, the way in and the whole ring corridor with its arches
-  cockpit: 38500,                                       // the tube and the cockpit
+  cockpit: 44000,                                       // the tube and the cockpit
   hold: 32600,                                          // with the angled corner at the starboard door and the bay behind the port one
   turrets: 23000,                                       // the well, its padded shaft and the two pods
   smuggling: 4000,

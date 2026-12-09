@@ -293,6 +293,16 @@ function cut(outline, d) {
   return geometry;
 }
 
+// A cushion cut to an outline, d thick, its edges rolled round by a bevel of three steps.
+function soft(outline, d) {
+  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  const bevel = Math.min(0.03, d * 0.4);
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.002, d - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelOffset: -bevel * 0.8, bevelSegments: 3, curveSegments: 3 });
+  geometry.translate(0, 0, -Math.max(0.002, d - 2 * bevel) / 2);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 // Outlines: a rectangle w by h with rounded corners r (top ones `top`), about its middle; and one
 // with its top corners cut off by c.
 function rounded(w, h, r, top = r) {
@@ -368,8 +378,8 @@ function seatBack(profile, roundness) {
 const CELL = 160;                                   // pixels in each panel of the atlas
 const CELLS = 8;                                    // panels along each side of it
 const KINDS = { toggles: 0, buttons: 1, dials: 2, lamps: 3, grille: 4, plate: 5, knobs: 6, sliders: 7 };
-// The keys' colours: mostly white, then red and amber, now and then blue (34, 37, 39).
-const CAPS = ['#F2F4F6', '#E8553F', '#F2F4F6', '#F2F4F6', '#6A92FF', '#F2F4F6', '#6A92FF', '#F2F4F6'];
+// The keys' colours: white, amber and red, now and then blue (34, 37, 39).
+const CAPS = ['#F2F4F6', '#E8553F', '#FFB23A', '#F2F4F6', '#6A92FF', '#FFB23A', '#E8553F', '#F2F4F6'];
 const LIT = { buttons: 0.84, lamps: 0.81, plate: 0.78 };  // how many keys of each kind are lit: those whose scatter is over this
 const ALARM = new THREE.Color('#FF2A1A');           // the master alarm's red
 const TOGGLE_AT = [0.68, 0.28].flatMap((v) => [0, 1, 2, 3, 4, 5].map((j) => [(j + 0.5) / 6, v]));
@@ -434,7 +444,7 @@ function panel(pen, c, lit) {
   const r = (k) => hash(c * 17 + k);
   const C = CELL;
   const tone = r(1);
-  const face = tone < 0.5 ? '#16171A' : tone < 0.85 ? '#222428' : '#303237';
+  const face = tone < 0.45 ? '#232428' : tone < 0.8 ? '#303236' : '#424449';
   const ink = '#70747B';
   if (!lit) {
     pen.fillStyle = face;
@@ -474,7 +484,7 @@ function panel(pen, c, lit) {
   const key = (kx, ky, s, colour, on) => {
     if (lit) {
       if (!on) return;
-      pen.fillStyle = colour;
+      pen.fillStyle = colour === '#F2F4F6' ? '#B9B0A0' : colour;
       pen.fillRect(kx - s / 2 + 1, ky - s / 2 + 1, s - 2, s - 2);
       return;
     }
@@ -605,6 +615,79 @@ function panel(pen, c, lit) {
       pen.fillRect(sx - 11, sy, 22, 9);
     }
   }
+  if (!lit) worn(pen, c, kind);
+}
+
+// Over a drawn panel: on the bare kinds small raised blocks, each lit along its top and left edge
+// and shaded along the others (relief() reads them as standing off the face); a seam across
+// most panels with screws along it; and grime gathered low and in the corners, with a few scuffs.
+function worn(pen, c, kind) {
+  const r = (k) => hash(c * 31 + k * 7.3);
+  const C = CELL;
+  const block = (x, y, w, h) => {
+    pen.fillStyle = '#0A0A0B';
+    pen.fillRect(x - 1, y - 1, w + 3, h + 3);
+    pen.fillStyle = r(x + y) < 0.5 ? '#3C3E43' : '#4A4C51';
+    pen.fillRect(x, y, w, h);
+    pen.fillStyle = 'rgba(190,194,200,0.5)';
+    pen.fillRect(x, y, w, 1.5);
+    pen.fillRect(x, y, 1.5, h);
+    pen.fillStyle = 'rgba(0,0,0,0.55)';
+    pen.fillRect(x, y + h - 1.5, w, 1.5);
+    pen.fillRect(x + w - 1.5, y, 1.5, h);
+    if (w > 14 && h > 10) {
+      pen.fillStyle = '#9A9DA2';
+      pen.fillRect(x + 3, y + 3, 2.5, 2.5);
+      pen.fillRect(x + w - 5.5, y + h - 5.5, 2.5, 2.5);
+    }
+  };
+  if (kind === KINDS.plate || kind === KINDS.grille || kind === KINDS.sliders) {
+    const count = kind === KINDS.plate ? 7 : 3;
+    const half = kind === KINDS.plate && r(99) > 0.5;
+    for (let i = 0; i < count; i += 1) {
+      const w = 10 + r(i + 1) * 34;
+      const h = 8 + r(i + 11) * 22;
+      const x = (half ? 0.08 : 0.38) * C + r(i + 21) * (C * 0.52 - w);
+      const y = 10 + r(i + 31) * (C - 20 - h);
+      if (kind !== KINDS.plate && y > 18 && y + h < C - 18) continue;
+      block(x, y, w, h);
+    }
+  }
+  if (r(40) > 0.3) {
+    const across = r(41) > 0.5;
+    const at = C * (0.25 + 0.5 * r(42));
+    pen.fillStyle = '#060607';
+    if (across) pen.fillRect(4, at, C - 8, 2);
+    else pen.fillRect(at, 4, 2, C - 8);
+    pen.fillStyle = '#85888E';
+    for (let k = 0; k < 4; k += 1) {
+      const t = 14 + (k * (C - 28)) / 3;
+      if (across) pen.fillRect(t - 2, at - 6, 4, 4);
+      else pen.fillRect(at - 6, t - 2, 4, 4);
+    }
+  }
+  const low = pen.createLinearGradient(0, C * 0.55, 0, C);
+  low.addColorStop(0, 'rgba(40,30,20,0)');
+  low.addColorStop(1, `rgba(40,30,20,${0.25 + 0.3 * r(50)})`);
+  pen.fillStyle = low;
+  pen.fillRect(0, 0, C, C);
+  for (const [x, y] of [[0, 0], [C, 0], [0, C], [C, C]]) {
+    const corner = pen.createRadialGradient(x, y, 0, x, y, C * 0.35);
+    corner.addColorStop(0, 'rgba(25,18,12,0.45)');
+    corner.addColorStop(1, 'rgba(25,18,12,0)');
+    pen.fillStyle = corner;
+    pen.fillRect(0, 0, C, C);
+  }
+  pen.strokeStyle = 'rgba(170,172,176,0.22)';
+  pen.lineWidth = 0.8;
+  for (let i = 0; i < 5; i += 1) {
+    const x = r(60 + i) * C;
+    const y = r(70 + i) * C;
+    pen.beginPath();
+    pen.moveTo(x, y);
+    pen.lineTo(x + (r(80 + i) - 0.5) * 40, y + (r(90 + i) - 0.5) * 14);
+    pen.stroke();
+  }
 }
 
 // Steel deck plates with worn edges, recessed fixings and fine scuffs.
@@ -635,28 +718,104 @@ function deckTexture() {
 }
 
 // The round gauge on the back wall: a dark face, light marks and an amber needle.
-// Dust on a pane, its uv 0 to 1 across and along: grime gathered in the corners and along the
-// frames, specks, and a fine haze over the rest. Its alpha is the dust.
+// Dust on a pane, its uv 0 to 1 across and along: a haze thickening toward the frames, grime
+// gathered along them, smears and dried streaks, and specks. Its alpha is the dust.
 function dustTexture() {
   return canvasTex(256, 256, (pen, w, h) => {
     pen.clearRect(0, 0, w, h);
-    for (const [x0, y0, x1, y1] of [[0, 0, 0.16 * w, 0], [w, 0, 0.84 * w, 0], [0, 0, 0, 0.16 * h], [0, h, 0, 0.84 * h]]) {
+    const haze = pen.createRadialGradient(w / 2, h / 2, w * 0.12, w / 2, h / 2, w * 0.72);
+    haze.addColorStop(0, 'rgba(255,255,255,0.05)');
+    haze.addColorStop(1, 'rgba(255,255,255,0.42)');
+    pen.fillStyle = haze;
+    pen.fillRect(0, 0, w, h);
+    for (const [x0, y0, x1, y1] of [[0, 0, 0.22 * w, 0], [w, 0, 0.78 * w, 0], [0, 0, 0, 0.22 * h], [0, h, 0, 0.78 * h]]) {
       const edge = pen.createLinearGradient(x0, y0, x1, y1);
-      edge.addColorStop(0, 'rgba(255,255,255,0.55)');
+      edge.addColorStop(0, 'rgba(255,255,255,0.6)');
       edge.addColorStop(1, 'rgba(255,255,255,0)');
       pen.fillStyle = edge;
       pen.fillRect(0, 0, w, h);
     }
-    pen.fillStyle = 'rgba(255,255,255,0.05)';
-    pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 260; i += 1) {
+    // Smears where the glass was wiped, and streaks dried on it.
+    pen.lineCap = 'round';
+    for (let i = 0; i < 18; i += 1) {
+      const [x, y] = [hash(i + 800) * w, hash(i + 830) * h];
+      const way = hash(i + 860) * Math.PI;
+      const long = 40 + 90 * hash(i + 890);
+      pen.strokeStyle = `rgba(255,255,255,${0.06 + 0.08 * hash(i + 920)})`;
+      pen.lineWidth = 8 + 18 * hash(i + 950);
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.lineTo(x + Math.cos(way) * long, y + Math.sin(way) * long);
+      pen.stroke();
+    }
+    for (let i = 0; i < 40; i += 1) {
+      const x = hash(i + 1000) * w;
+      const y = hash(i + 1040) * h * 0.6;
+      const long = 20 + 80 * hash(i + 1080);
+      const run = pen.createLinearGradient(0, y, 0, y + long);
+      run.addColorStop(0, 'rgba(255,255,255,0.3)');
+      run.addColorStop(1, 'rgba(255,255,255,0)');
+      pen.fillStyle = run;
+      pen.fillRect(x, y, 1 + 1.5 * hash(i + 1120), long);
+    }
+    for (let i = 0; i < 300; i += 1) {
       const x = hash(i + 3) * w;
       const y = hash(i + 501) * h;
       const near = Math.min(x, w - x, y, h - y) / w;
-      pen.fillStyle = `rgba(255,255,255,${(0.05 + 0.25 * Math.max(0, 0.3 - near)) * hash(i + 77)})`;
+      pen.fillStyle = `rgba(255,255,255,${(0.08 + 0.35 * Math.max(0, 0.3 - near)) * hash(i + 77)})`;
       pen.beginPath();
-      pen.arc(x, y, 1.5 + 6 * hash(i + 41), 0, TAU);
+      pen.arc(x, y, 1 + 4 * hash(i + 41), 0, TAU);
       pen.fill();
+    }
+  });
+}
+
+// Worn upholstery, a metre of it: a mottled hide, darker creases where it folds, lighter rubbed
+// patches, and seams with stitching every quarter metre down it. Its relief comes from the same
+// canvas (relief()).
+function upholstery(base) {
+  return canvasTex(512, 512, (pen, w, h) => {
+    pen.fillStyle = base;
+    pen.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i += 1) {
+      pen.fillStyle = i % 2 ? 'rgba(20,14,8,0.09)' : 'rgba(255,245,225,0.06)';
+      pen.fillRect(hash(i + 7) * w, hash(i + 2607) * h, 2 + 5 * hash(i + 91), 1 + 3 * hash(i + 191));
+    }
+    for (let i = 0; i < 14; i += 1) {
+      const rub = pen.createRadialGradient(hash(i + 300) * w, hash(i + 330) * h, 0, hash(i + 300) * w, hash(i + 330) * h, 30 + 60 * hash(i + 360));
+      rub.addColorStop(0, 'rgba(255,240,215,0.16)');
+      rub.addColorStop(1, 'rgba(255,240,215,0)');
+      pen.fillStyle = rub;
+      pen.fillRect(0, 0, w, h);
+    }
+    for (let i = 0; i < 40; i += 1) {
+      const [x, y] = [hash(i + 500) * w, hash(i + 540) * h];
+      const long = 20 + 70 * hash(i + 580);
+      const way = (hash(i + 620) - 0.5) * 0.9;
+      pen.strokeStyle = 'rgba(12,8,5,0.5)';
+      pen.lineWidth = 1.5 + 2 * hash(i + 660);
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.quadraticCurveTo(x + long * 0.5, y + long * way + 6 * (hash(i + 700) - 0.5), x + long, y + long * way * 0.6);
+      pen.stroke();
+      pen.strokeStyle = 'rgba(255,240,220,0.14)';
+      pen.lineWidth = 1;
+      pen.beginPath();
+      pen.moveTo(x, y - 2);
+      pen.quadraticCurveTo(x + long * 0.5, y - 2 + long * way, x + long, y - 2 + long * way * 0.6);
+      pen.stroke();
+    }
+    for (let k = 0; k < 4; k += 1) {
+      const y = ((k + 0.5) * h) / 4;
+      pen.fillStyle = 'rgba(8,6,4,0.8)';
+      pen.fillRect(0, y - 2, w, 4);
+      pen.fillStyle = 'rgba(255,240,220,0.2)';
+      pen.fillRect(0, y + 2, w, 1.5);
+      pen.fillStyle = 'rgba(225,210,185,0.55)';
+      for (let x = 2; x < w; x += 9) {
+        pen.fillRect(x, y - 8, 4, 1.4);
+        pen.fillRect(x + 4, y + 6, 4, 1.4);
+      }
     }
   });
 }
@@ -1014,13 +1173,16 @@ export function build({ zones }) {
     weathering(pen, w, h, { cols: 3, rows: 1, seed: 35, scorch: 0 });
   }, [256, 96], { metal: 0.24, rough: 0.72, bump: 0.009 });
   const canopyFrame = frame.clone();
-  canopyFrame.color.set('#C9C7C2');
-  canopyFrame.roughness = 0.5;
-  canopyFrame.metalness = 0.5;
+  canopyFrame.color.set('#958B80');
+  canopyFrame.roughness = 0.46;
+  canopyFrame.metalness = 0.6;
   const shell = new THREE.MeshStandardMaterial({ color: '#5D5955', roughness: 0.57, metalness: 0.22 });
   const hide = new THREE.MeshStandardMaterial({ color: '#746B5D', roughness: 0.85 });
   const rivet = new THREE.MeshStandardMaterial({ color: '#7C7F84', roughness: 0.4, metalness: 0.6 });
   const canopyFastener = rivet.clone();
+  // The plates of the canopy's rings, a shade off the rings they are bolted to.
+  const framePlate = canopyFrame.clone();
+  framePlate.color.set('#8A8178');
   canopyFastener.color.set('#92877B');
   const seal = new THREE.MeshStandardMaterial({ color: '#363735', roughness: 0.85 });
   const padding = painted((pen, w, h) => {
@@ -1031,6 +1193,23 @@ export function build({ zones }) {
       pen.fillRect(hash(i) * w, hash(i + 900) * h, 1 + 2 * hash(i + 17), 0.7);
     }
   }, [256, 256], { rough: 0.97, metal: 0, bump: 0.002 });
+  // The seats' hide and cloth: worn upholstery with creases and stitched seams, in relief.
+  for (const [cover, base, scale] of [[padding, '#9F9686', [2, 1.4]], [hide, '#7C705F', [2, 1.2]]]) {
+    const map = upholstery(base);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(...scale);
+    cover.map = map;
+    cover.color.set('#FFFFFF');
+    const bumps = relief(map.image);
+    if (bumps) {
+      bumps.wrapS = bumps.wrapT = THREE.RepeatWrapping;
+      bumps.repeat.set(...scale);
+      cover.normalMap = bumps;
+      cover.normalScale.set(0.7, 0.7);
+    }
+    cover.bumpMap = null;
+    cover.roughness = 0.78;
+  }
   const pleat = padding.clone();
   pleat.color.set('#AAA396');
   const stitch = new THREE.MeshStandardMaterial({ color: '#9F907C', roughness: 1 });
@@ -1051,23 +1230,39 @@ export function build({ zones }) {
   // canopy's frames and the deck.
   const tubeFloor = floor.clone();
   const tubeGrey = grey.clone();
-  wear(canopyFrame, { scale: 1.3, grime: 0.85, chips: 0.03, relief: 0.55, bare: '#9E9C97', fill: 2.4 });
-  wear(frame, { scale: 1.3, grime: 0.8, chips: 0.022, relief: 0.5, bare: '#9C9A96' });
-  wear(metal, { scale: 1.5, grime: 0.75, chips: 0.03, relief: 0.45, bare: '#95969A' });
-  wear(grey, { scale: 1.6, grime: 0.55, chips: 0.02, relief: 0.35, bare: '#A9A9A7' });
-  wear(rivet, { scale: 2, grime: 0.5, chips: 0.07, relief: 0.2, bare: '#B2B0AB' });
-  wear(canopyFastener, { scale: 2, grime: 0.6, chips: 0.05, relief: 0.2, bare: '#ACA9A2' });
-  for (const dark of [black, blackBoth, plating]) wear(dark, { scale: 1.4, grime: 0.7, chips: 0.012, relief: 0.4, bare: '#5E6063' });
-  wear(shell, { scale: 1.5, grime: 0.65, chips: 0.02, relief: 0.35, bare: '#8C8A86' });
-  wear(face, { scale: 1.1, grime: 0.5, chips: 0.006, relief: 0.22, bare: '#6A6C70', spread: 0.25 });
-  wear(floor, { scale: 0.9, grime: 0.8, chips: 0.035, relief: 0.45, bare: '#8A8B8C' });
+  wear(tubeFloor, { scale: 1.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#8A8B8C', contrast: 1.4, fill: 0.6 });
+  wear(tubeGrey, { scale: 2, grime: 0.7, chips: 0.03, relief: 0.4, bare: '#A9A9A7', contrast: 1.3, fill: 0.6 });
+  wear(canopyFrame, { scale: 2.6, grime: 1, chips: 0.05, relief: 0.8, bare: '#A39D94', fill: 1.6, dirt: '#4A2E1C', contrast: 1.8, mirror: 0.55 });
+  wear(framePlate, { scale: 2.6, grime: 1, chips: 0.06, relief: 0.8, bare: '#A39D94', fill: 1.6, dirt: '#4F2F1A', contrast: 2, mirror: 0.55 });
+  wear(frame, { scale: 2.2, grime: 0.9, chips: 0.035, relief: 0.6, bare: '#9C9A96', dirt: '#46301F', contrast: 1.5, mirror: 0.4 });
+  wear(metal, { scale: 2.2, grime: 0.85, chips: 0.04, relief: 0.5, bare: '#A5A3A0', dirt: '#46301F', contrast: 1.4, mirror: 0.5 });
+  wear(grey, { scale: 2.2, grime: 0.65, chips: 0.03, relief: 0.4, bare: '#B4B3B0', contrast: 1.3, mirror: 0.6 });
+  wear(rivet, { scale: 2.5, grime: 0.6, chips: 0.1, relief: 0.2, bare: '#C2C0BB', mirror: 0.9 });
+  wear(canopyFastener, { scale: 2.5, grime: 0.7, chips: 0.08, relief: 0.2, bare: '#BCB9B2', dirt: '#4A2E1C', mirror: 0.7 });
+  for (const dark of [black, blackBoth, plating]) wear(dark, { scale: 1.8, grime: 0.85, chips: 0.02, relief: 0.5, bare: '#6A6B6D', dirt: '#3A2C20', contrast: 1.4, mirror: 0.3 });
+  wear(shell, { scale: 1.8, grime: 0.75, chips: 0.03, relief: 0.4, bare: '#8C8A86', contrast: 1.3, mirror: 0.25 });
+  wear(face, { scale: 1.6, grime: 0.75, chips: 0.01, relief: 0.3, bare: '#7A7C80', spread: 0.3, dirt: '#3E3024', contrast: 1.5, mirror: 0.4, fill: 2.1 });
+  wear(floor, { scale: 1.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#8A8B8C', contrast: 1.4, mirror: 0.25 });
   wear(seal, { scale: 1.6, grime: 0.5, chips: 0, relief: 0.2, spread: 0.15 });
-  const conduit = wear(new THREE.MeshStandardMaterial({ color: '#4A4C50', roughness: 0.5, metalness: 0.55 }), { scale: 2, grime: 0.7, chips: 0.04, relief: 0.3, bare: '#A3A39F' });
+  const conduit = wear(new THREE.MeshStandardMaterial({ color: '#6A655F', roughness: 0.42, metalness: 0.65 }), { scale: 2.5, grime: 0.8, chips: 0.05, relief: 0.3, bare: '#B3B1AC', dirt: '#46301F', contrast: 1.3, mirror: 0.8 });
   for (const cloth of [padding, pleat, hide, stitch]) wear(cloth, { scale: 1.8, grime: 0.55, chips: 0, relief: 0.12, spread: 0.1 });
 
   ///////////////
   // The passage
   ///////////////
+  // The passage's own copies of the corridor's materials, worn as the cockpit's are: the pads a
+  // dimmer, grimed cream, the ribs and fittings dark steel.
+  const passage = {
+    cushion: wear(shared.cushion.clone(), { scale: 1.1, grime: 0.7, chips: 0, relief: 0.6, spread: 0.2, dirt: '#5A554C', contrast: 1.15, fill: 1.1 }),
+    iron: wear(shared.iron.clone(), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.4, bare: '#8E8C88', dirt: '#3A2A1C', contrast: 1.3, mirror: 0.3, fill: 0.6 }),
+    grating: wear(shared.grating.clone(), { scale: 1.4, grime: 0.9, chips: 0.04, relief: 0.4, bare: '#8A8B8C', contrast: 1.3, fill: 0.6 }),
+    conduit: wear(shared.conduit.clone(), { scale: 2, grime: 0.8, chips: 0.04, relief: 0.3, bare: '#A3A39F', contrast: 1.3, mirror: 0.5, fill: 0.6 }),
+    pipe: wear(shared.pipe.clone(), { scale: 2, grime: 0.6, chips: 0.05, relief: 0.3, bare: '#C0BFBA', mirror: 0.8, fill: 0.6 }),
+    grip: wear(shared.grip.clone(), { scale: 2, grime: 0.6, chips: 0.06, relief: 0.2, bare: '#C0BFBA', mirror: 0.8, fill: 0.6 }),
+    rib: wear(rib.clone(), { scale: 2.2, grime: 0.9, chips: 0.04, relief: 0.5, bare: '#9C9A96', dirt: '#46301F', contrast: 1.4, mirror: 0.6, fill: 2 }),
+  };
+  passage.cushion.color.set('#CDC8BD');
+  passage.rib.color.set('#77726B');
   const tube = pile();
   const points = LINE.points.filter((_, i) => i % 2 === 0 || i === LINE.points.length - 1);
   const sideOf = (dir) => [-dir[1], dir[0]];        // square to the line, seen from above
@@ -1079,7 +1274,7 @@ export function build({ zones }) {
     const a = PIPE_LOW + ((Math.PI - 2 * PIPE_LOW) * j) / AROUND;
     const [across, up] = section(a);
     return [[at[0] + side[0] * across, up, at[1] + side[1] * across], [-side[0] * Math.cos(a), -Math.sin(a), -side[1] * Math.cos(a)], [a * PIPE, points[i].s]];
-  }), shared.iron);
+  }), passage.iron);
   const deckStrip = (from, to, y, material) => {
     tube.add(grid(points.length - 1, 1, (i, j) => {
       const { at, dir, s } = points[i];
@@ -1089,8 +1284,8 @@ export function build({ zones }) {
     }), material);
   };
   deckStrip(0.54, -0.54, 0.006, tubeFloor);
-  deckStrip(PIPE_FLOOR, 0.54, 0.005, shared.grating);
-  deckStrip(-0.54, -PIPE_FLOOR, 0.005, shared.grating);
+  deckStrip(PIPE_FLOOR, 0.54, 0.005, passage.grating);
+  deckStrip(-0.54, -PIPE_FLOOR, 0.005, passage.grating);
   const cushions = bin();
   const ringStep = (LINE.total - 0.36) / 8;
   const arcStart = PIPE_LOW + 0.075;
@@ -1115,7 +1310,7 @@ export function build({ zones }) {
       cushion(cushions, centre, [[dir[0], 0, dir[1]], rise, inward], [ringStep * 0.44, PIPE * padStep * 0.458, 0.064], true, place);
     }
   }
-  mesh(tubeZone, cushions, shared.cushion);
+  mesh(tubeZone, cushions, passage.cushion);
   // Thin steel hoops between the pads and paired conduits at the crown.
   const ringCount = 16;
   for (let i = 1; i < 8; i += 1) {
@@ -1126,9 +1321,9 @@ export function build({ zones }) {
       const a = PIPE_LOW + ((Math.PI - 2 * PIPE_LOW) * k) / ringCount;
       const [u, y] = section(a, PIPE - (j === 1 ? 0.072 : 0.036));
       return [[at[0] + sx * u, y, at[1] + sz * u], [-sx * Math.cos(a), -Math.sin(a), -sz * Math.cos(a)], [k / 6, j / 2]];
-    }), rib);
+    }), passage.rib);
   }
-  for (const [a, r, material] of [[1.18, 0.025, shared.conduit], [1.28, 0.02, shared.pipe], [Math.PI - 1.2, 0.03, shared.conduit]]) {
+  for (const [a, r, material] of [[1.18, 0.025, passage.conduit], [1.28, 0.02, passage.pipe], [Math.PI - 1.2, 0.03, passage.conduit]]) {
     const path = new THREE.CatmullRomCurve3(points.filter((point, i) => i % 3 === 0 || i === points.length - 1).map(({ at, dir }) => {
       const side = sideOf(dir);
       const [across, up] = section(a, PIPE - r - 0.062);
@@ -1142,8 +1337,8 @@ export function build({ zones }) {
       const nut = new THREE.CylinderGeometry(r * 1.37, r * 1.37, r * 1.9, 6, 1, true);
       const seal = new THREE.CylinderGeometry(r * 1.15, r * 1.15, r * 2.7, 6, 1, true);
       const at = path.getPointAt(t).toArray();
-      tube.put(nut.applyQuaternion(turn), shared.iron, at);
-      tube.put(seal.applyQuaternion(turn), shared.grip, at);
+      tube.put(nut.applyQuaternion(turn), passage.iron, at);
+      tube.put(seal.applyQuaternion(turn), passage.grip, at);
     }
   }
   const serviceAt = (s, a, depth) => {
@@ -1156,25 +1351,25 @@ export function build({ zones }) {
     const { dir } = lineAt(s);
     const yaw = Math.atan2(dir[0], dir[1]);
     const at = serviceAt(s, a, 0.114);
-    tube.put(new THREE.BoxGeometry(0.078, 0.29, 0.46), shared.iron, at, [0, yaw, 0]);
+    tube.put(new THREE.BoxGeometry(0.078, 0.29, 0.46), passage.iron, at, [0, yaw, 0]);
     for (const offset of [-0.073, 0, 0.073]) {
       const [left, right] = [s - 0.235, s + 0.239].map((end) => serviceAt(end, a + offset, 0.155));
-      tube.add(bar(left, right, 0.021, 0.021, [0, 1, 0]), shared.pipe);
-      tube.put(new THREE.BoxGeometry(0.034, 0.032, 0.033), shared.grip, right, [0, yaw, 0]);
+      tube.add(bar(left, right, 0.021, 0.021, [0, 1, 0]), passage.pipe);
+      tube.put(new THREE.BoxGeometry(0.034, 0.032, 0.033), passage.grip, right, [0, yaw, 0]);
     }
     for (const end of [s - 0.225, s + 0.225]) {
-      tube.put(new THREE.BoxGeometry(0.045, 0.29, 0.046), rib, serviceAt(end, a, 0.143), [0, yaw, 0]);
+      tube.put(new THREE.BoxGeometry(0.045, 0.29, 0.046), passage.rib, serviceAt(end, a, 0.143), [0, yaw, 0]);
     }
   }
   const hosePath = [[0.91, -0.58], [1.03, -0.3], [1.04, 0.05], [1.03, 0.35], [0.95, 0.67], [0.89, 0.84]];
   const hose = new THREE.CatmullRomCurve3(hosePath.map(([s, a]) => new THREE.Vector3(...serviceAt(s, a, 0.136))));
-  tube.add(new THREE.TubeGeometry(hose, 12, 0.037, 6), shared.conduit);
+  tube.add(new THREE.TubeGeometry(hose, 12, 0.037, 6), passage.conduit);
   for (let i = 1; i < 16; i += 1) {
     const t = i / 16;
     const collar = new THREE.CylinderGeometry(0.042, 0.042, 0.018, 5, 1, true);
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), hose.getTangentAt(t));
     const place = new THREE.Matrix4().compose(hose.getPointAt(t), turn, ONE);
-    tube.add(collar, rib, place);
+    tube.add(collar, passage.rib, place);
   }
   for (const [s, a, delta] of [[2.1, 1.18, 0.24], [6.38, Math.PI - 1.2, -0.26]]) {
     const { dir } = lineAt(s);
@@ -1182,10 +1377,10 @@ export function build({ zones }) {
     const a0 = serviceAt(s, a, 0.115);
     const a1 = serviceAt(s, a + delta, 0.115);
     const a2 = serviceAt(s + 0.25, a + delta, 0.115);
-    tube.add(bar(a0, a1, 0.04, 0.04, [0, 1, 0]), shared.conduit);
-    tube.add(bar(a1, a2, 0.04, 0.04, [0, 1, 0]), shared.conduit);
-    tube.put(new THREE.BoxGeometry(0.09, 0.06, 0.075), shared.iron, a1, [0, yaw, 0]);
-    tube.put(new THREE.BoxGeometry(0.106, 0.058, 0.102), shared.iron, a2, [0, yaw, 0]);
+    tube.add(bar(a0, a1, 0.04, 0.04, [0, 1, 0]), passage.conduit);
+    tube.add(bar(a1, a2, 0.04, 0.04, [0, 1, 0]), passage.conduit);
+    tube.put(new THREE.BoxGeometry(0.09, 0.06, 0.075), passage.iron, a1, [0, yaw, 0]);
+    tube.put(new THREE.BoxGeometry(0.106, 0.058, 0.102), passage.iron, a2, [0, yaw, 0]);
   }
   // Round lamps in the walls, in pairs, one side then the other along the tube (34): a ring
   // round a warm lens.
@@ -1199,13 +1394,13 @@ export function build({ zones }) {
       const rise = new THREE.Vector3(-side[0] * Math.sin(a), Math.cos(a), -side[1] * Math.sin(a));
       const way = new THREE.Vector3(dir[0], 0, dir[1]);
       const place = new THREE.Matrix4().makeBasis(rise, way, n).setPosition(at[0] + side[0] * across, up, at[1] + side[1] * across);
-      tube.add(new THREE.TorusGeometry(0.1, 0.018, 3, 10), rib, place);
+      tube.add(new THREE.TorusGeometry(0.1, 0.018, 3, 10), passage.rib, place);
       const disc = new THREE.CircleGeometry(0.08, 12);
       disc.translate(0, 0, 0.012);
       tube.add(disc, lens, place);
       const shield = new THREE.CircleGeometry(0.054, 10);
       shield.translate(0, 0, 0.014);
-      tube.add(shield, shared.iron, place);
+      tube.add(shield, passage.iron, place);
     }
   }
   // The frame round the mouth of the passage, filling the opening in the corridor's wall round the
@@ -1220,21 +1415,24 @@ export function build({ zones }) {
     const side = sideOf(points[0].dir);
     const d = i ? 0.25 : -0.02;
     return [[MOUTH[0] + side[0] * across + OUT[0] * d, up, MOUTH[1] + side[1] * across + OUT[1] * d], [-side[0] * Math.cos(a), -Math.sin(a), -side[1] * Math.cos(a)], [i, j / 16]];
-  }), rib);
+  }), passage.rib);
   // The tube's end at the cockpit: the back of the bulkhead, padded as the tube is, the doorway cut
   // in it with the same riveted surround as on the cockpit's side.
   const end = [];
   for (let j = 0; j <= 24; j += 1) end.push(section(PIPE_LOW + ((Math.PI - 2 * PIPE_LOW) * j) / 24));
-  tube.put(plate(notched(end), 1), rib, [CX, 0, BACK - THICK], [0, Math.PI, 0]);
-  tube.put(plate(notched(SURROUND_LINE)), rib, [CX, 0, BACK - THICK - 0.035], [0, Math.PI, 0]);
+  tube.put(plate(notched(end), 1), passage.rib, [CX, 0, BACK - THICK], [0, Math.PI, 0]);
+  tube.put(plate(notched(SURROUND_LINE)), passage.rib, [CX, 0, BACK - THICK - 0.035], [0, Math.PI, 0]);
   for (const [x, y] of [[-DOOR.half - SURROUND / 2, 0.4], [DOOR.half + SURROUND / 2, 0.4], [-DOOR.half - SURROUND / 2, 1.4], [DOOR.half + SURROUND / 2, 1.4], [0, DOOR.high + SURROUND / 2]]) {
-    tube.put(new THREE.BoxGeometry(0.03, 0.03, 0.02), shared.grip, [CX + x, y, BACK - THICK - 0.045]);
+    tube.put(new THREE.BoxGeometry(0.03, 0.03, 0.02), passage.grip, [CX + x, y, BACK - THICK - 0.045]);
   }
   tube.into(tubeZone);
-  for (const s of [LINE.total * 0.3, LINE.total * 0.75]) {
-    const { at } = lineAt(s);
-    const lamp = new THREE.PointLight('#F4D9B9', 2.65, 5.8, 1.6);
-    lamp.position.set(at[0] + (s < LINE.total / 2 ? 0.4 : -0.35), 1.54, at[1] + 0.15);
+  // Lit by its own round lamps: a warm light just in from each group.
+  for (const [s, a] of [[1.5, 0.41], [3.6, Math.PI - 0.41], [5.65, 0.41], [7.15, Math.PI - 0.41]]) {
+    const { at, dir } = lineAt(s);
+    const side = sideOf(dir);
+    const [across, up] = section(a, PIPE - 0.45);
+    const lamp = new THREE.PointLight('#F6E4CB', 0.8, 2.8, 2);
+    lamp.position.set(at[0] + side[0] * across, up, at[1] + side[1] * across);
     tubeZone.add(lamp);
   }
 
@@ -1628,9 +1826,18 @@ export function build({ zones }) {
   deckBody.rotateX(Math.PI / 2);
   pod.put(deckBody, black, P(0, (SLOPE[0][1] + SLOPE[1][1]) / 2, SLOPE[1][0]));
   const deckMid = (SLOPE[1][0] + DECK_END) / 2;
-  bank(P(0, SLOPE[1][1] + 0.006, deckMid), [-1, 0, 0], [0, 0, 1], 3.0, DECK_END - SLOPE[1][0], 6, [KINDS.lamps, KINDS.sliders, KINDS.grille, KINDS.plate], false, 0.3, {
+  bank(P(0, SLOPE[1][1] + 0.006, deckMid), [-1, 0, 0], [0, 0, 1], 3.0, DECK_END - SLOPE[1][0], 6, [KINDS.lamps, KINDS.sliders, KINDS.grille, KINDS.plate, KINDS.plate], false, 0.2, {
     keep: (x, y) => Math.abs(x) < deckHalf(deckMid + y) - 0.03,
   });
+  // Small boxes and covers stand on the deck among its panels, clear of the gauges.
+  for (let i = 0; i < 36; i += 1) {
+    const z = SLOPE[1][0] + 0.2 + hash(i + 400) * (DECK_END - SLOPE[1][0] - 0.3);
+    const reach = deckHalf(z) - 0.12;
+    const u = (hash(i + 430) * 2 - 1) * reach;
+    if ((Math.abs(u + 0.42) < 0.16 || Math.abs(u - 0.48) < 0.16) && z < SLOPE[1][0] + 0.3) continue;
+    const [w, d, h] = [0.04 + 0.1 * hash(i + 460), 0.03 + 0.07 * hash(i + 490), 0.008 + 0.02 * hash(i + 520)];
+    pod.put(new THREE.BoxGeometry(w, h, d), hash(i + 550) > 0.35 ? grey : metal, P(u, SLOPE[1][1] + 0.006 + h / 2, z));
+  }
   for (const u of [-0.42, 0.48]) {
     const z = SLOPE[1][0] + 0.086;
     pod.put(cut(chamfered(0.18, 0.16, 0.036), 0.15), black, P(u, 0.969, z));
@@ -1720,10 +1927,45 @@ export function build({ zones }) {
     for (let a = -0.5; a <= Math.PI + 0.5; a += step) {
       pod.put(new THREE.CylinderGeometry(0.0105, 0.0125, 0.009, 6), rivet, at(a, ring, z0 - 0.012), [Math.PI / 2, 0, a]);
     }
+    // Its face is built of plates, each a short curved segment proud of the ring with a seam to
+    // the next, bolted either side of every seam.
+    const [lo, hi] = [inner + c + 0.044, r - 0.01];
+    if (hi - lo < 0.03) return;
+    const span = 0.4 / hi;
+    for (let a = -0.6; a < Math.PI + 0.6; a += span) {
+      const [a0, a1] = [a + 0.012 / hi, a + span - 0.012 / hi];
+      const arc = (rr, from, to) => [0, 1, 2, 3].map((k) => {
+        const t = from + ((to - from) * k) / 3;
+        return new THREE.Vector2(rr * Math.cos(t), rr * Math.sin(t));
+      });
+      const shape = new THREE.Shape([...arc(lo, a0, a1), ...arc(hi, a1, a0)]);
+      const piece = new THREE.ExtrudeGeometry(shape, { depth: 0.009, bevelEnabled: false, curveSegments: 1 });
+      piece.translate(CX, UP, z0 - 0.0165);
+      pod.add(piece, framePlate);
+      for (const t of [a0 + 0.035 / hi, a1 - 0.035 / hi]) {
+        pod.put(new THREE.CylinderGeometry(0.009, 0.011, 0.008, 5), rivet, at(t, (lo + hi) / 2, z0 - 0.021), [Math.PI / 2, 0, t]);
+      }
+    }
   };
   hoop(CONE + 0.024, POD + 0.035, 0.135, 0.133);
   hoop(BAND, RIM + 0.025, 0.13, 0.13);
   hoop(TIP, NOSE + 0.02, 0.105, 0.09, 28);
+  // A coiled cable up each side of the outer ring from under the sill, clipped to it.
+  for (const side of [1, -1]) {
+    const r = POD + 0.005;
+    const z = CONE + 0.024 - 0.135 / 2 - 0.035;
+    const run = [];
+    for (let k = 0; k <= 10; k += 1) {
+      const a = -0.32 + (1.2 * k) / 10;
+      const t = side > 0 ? a : Math.PI - a;
+      run.push(P(r * Math.cos(t), UP + r * Math.sin(t), z));
+    }
+    ribbedHose(sillHose, run, 0.017, 0.021, 5);
+    for (const a of [-0.2, 0.3, 0.75]) {
+      const t = side > 0 ? a : Math.PI - a;
+      pod.put(new THREE.BoxGeometry(0.05, 0.035, 0.06), metal, P((r + 0.01) * Math.cos(t), UP + (r + 0.01) * Math.sin(t), z + 0.02), [0, 0, t]);
+    }
+  }
   const mullion = (a, from, to, width) => {
     const z0 = from + 0.048;
     const z1 = to - 0.041;
@@ -1764,7 +2006,7 @@ export function build({ zones }) {
   panes.userData.outside = 'window';
   room.add(panes);
   // Dust on the glass, thickest in each pane's corners and along its frames, in streaks below.
-  const dust = new THREE.Mesh(panes.geometry, new THREE.MeshBasicMaterial({ map: dustTexture(), color: '#C9D2D8', transparent: true, opacity: 0.34, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const dust = new THREE.Mesh(panes.geometry, new THREE.MeshBasicMaterial({ map: dustTexture(), color: '#C9D2D8', transparent: true, opacity: 0.45, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   dust.name = 'falcon-canopy-dust';
   dust.renderOrder = 1;
   dust.raycast = () => {};
@@ -1784,7 +2026,7 @@ export function build({ zones }) {
       seatParts.put(new THREE.BoxGeometry(0.057, 0.29, 0.15), black, [x, 0.18, -0.04]);
     }
     seatParts.put(cut(chamfered(0.56, 0.55, 0.1), 0.055), metal, [0, 0.35, 0.015], [-Math.PI / 2, 0, 0]);
-    seatParts.put(cut(rounded(0.532, 0.493, 0.09), 0.102), padding, [0, 0.415, 0.035], [-Math.PI / 2, 0, 0]);
+    seatParts.put(soft(rounded(0.532, 0.493, 0.09), 0.102), padding, [0, 0.415, 0.035], [-Math.PI / 2, 0, 0]);
     if (ahead) {
       seatParts.add(seatBack([
         [0.38, 0.22, -0.22, 0.02], [0.45, 0.291, -0.23, 0.076],
@@ -1802,7 +2044,7 @@ export function build({ zones }) {
         [1.362, 0.05, -0.367, 0.009], [1.367, 0.002, -0.375, 0.002],
       ], 0.6), padding);
       const rear = [0, 0.875, -0.386];
-      seatParts.put(cut(rounded(0.33, 0.63, 0.055, 0.13), 0.021), pleat, rear, [0.175, 0, 0]);
+      seatParts.put(soft(rounded(0.33, 0.63, 0.055, 0.13), 0.021), pleat, rear, [0.175, 0, 0]);
       seatParts.add(bar([-0.126, 1.233, -0.459], [0.126, 1.233, -0.459], 0.028, 0.024, [0, 1, 0]), metal);
       for (const side of [-1, 1]) {
         seatParts.put(new THREE.BoxGeometry(0.035, 0.026, 0.045), grey, [side * 0.125, 1.233, -0.447]);
@@ -1821,11 +2063,11 @@ export function build({ zones }) {
         [1.57, 0.21, -0.309, 0.078], [1.64, 0.181, -0.27, 0.064],
         [1.67, 0.15, -0.258, 0.034], [1.68, 0.003, -0.254, 0.003],
       ], 0.48), shell);
-      seatParts.put(cut(rounded(0.406, 0.33, 0.06), 0.074), padding, [0, 0.65, -0.202], [-0.06, 0, 0]);
+      seatParts.put(soft(rounded(0.406, 0.33, 0.06), 0.074), padding, [0, 0.65, -0.202], [-0.06, 0, 0]);
       for (let i = 0; i < 6; i += 1) {
         seatParts.put(new THREE.BoxGeometry(0.267, 0.026, 0.026), hide, [0, 0.86 + 0.05 * i, -0.268 - 0.009 * i], [-0.15, 0, 0]);
       }
-      seatParts.put(cut(rounded(0.34, 0.147, 0.058), 0.039), pleat, [0, 1.53, -0.209], [0.39, 0, 0]);
+      seatParts.put(soft(rounded(0.34, 0.147, 0.058), 0.039), pleat, [0, 1.53, -0.209], [0.39, 0, 0]);
       for (const side of [-1, 1]) {
         seatParts.add(bar([side * 0.146, 1.20, -0.346], [side * 0.149, 1.46, -0.33], 0.016, 0.025, [0, 0, 1]), canopyFastener);
         seatParts.put(new THREE.CylinderGeometry(0.013, 0.013, 0.011, 6), grey, [side * 0.147, 1.225, -0.331], [Math.PI / 2, 0, 0]);
@@ -2060,14 +2302,14 @@ export function build({ zones }) {
   // the warm pools of the four working lamps; between them only the fill of wear.js.
   const lights = {};
   for (const [name, colour, power, reach, x, y, z, decay = 1.4] of [
-    ['roof', '#F2D2AE', 0.7, 3.6, 0.46, 2.21, 12.35, 1.8],
+    ['roof', '#F2D2AE', 0.9, 3.6, 0.46, 2.21, 12.35, 1.8],
     ['panel', '#A8DCC4', 0.45, 1.6, -0.2, 1.22, 14.05, 2],
     ['canopy', '#AFC4E6', 1.5, 4.6, 0.08, 1.93, 15.07, 1.7],
-    ['aft', '#9CD6FF', 1.0, 3.2, -0.65, 1.78, 11.35, 1.7],
-    ['sill-port', '#FFC387', 1.05, 1.6, 1.55, 1.04, 14.86, 2],
-    ['sill-starboard', '#FFC387', 1.05, 1.6, -1.55, 1.04, 14.86, 2],
-    ['wall-port', '#FFB474', 1.0, 1.7, 1.45, 1.5, 13.05, 2],
-    ['wall-starboard', '#FFB474', 1.0, 1.7, -1.45, 1.5, 13.05, 2],
+    ['aft', '#9CD6FF', 1.3, 3.2, -0.65, 1.78, 11.35, 1.7],
+    ['sill-port', '#FFBE7E', 0.55, 1.7, 1.5, 1.02, 14.86, 2],
+    ['sill-starboard', '#FFBE7E', 0.55, 1.7, -1.5, 1.02, 14.86, 2],
+    ['wall-port', '#FFB474', 0.55, 1.7, 1.38, 1.5, 13.05, 2],
+    ['wall-starboard', '#FFB474', 0.55, 1.7, -1.38, 1.5, 13.05, 2],
   ]) {
     const lamp = new THREE.PointLight(colour, power, reach, decay);
     lamp.position.set(...P(x, y, z));
