@@ -8,8 +8,18 @@
 // black. The cockpit and the hold wear it; the hold takes none of the glass's glow.
 //
 // Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
-// window or document), wear() leaves the material as it is.
+// window or document), and at the lowest graphics level (graphics.js), wear() leaves the material
+// as it is.
 import { THREE } from '../../../storyboard/rig.js';
+
+// The page's graphics level, read as graphics.js reads it (a ship may not import that file): the
+// query's, else the one the bridge wrote into the page's meta tag. Only 'low' matters here.
+const LEVEL = (() => {
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('graphics');
+  const levels = ['low', 'medium', 'high', 'ultra'];
+  if (levels.includes(asked)) return asked;
+  return globalThis.document?.querySelector?.('meta[name="herdr-world-graphics"]')?.content ?? 'medium';
+})();
 
 // worn.webp holds only the top of the wear, 0.85 to 1, as 0 to 1 (maps/wear.py).
 const MAPS = { wear: 'wear.webp', worn: 'worn.webp', relief: 'wear-normal.webp' };
@@ -221,8 +231,10 @@ function roomLight() {
 
 // The relief of a drawn canvas, as a normal map: light raised, dark sunk, so keys, bolts, creases
 // and line work stand off the face and the seams between panels are cut into it; `wrap` for a
-// canvas that tiles. Null where the canvas cannot be read (under Node).
+// canvas that tiles. Null where the canvas cannot be read (under Node), and at the lowest graphics
+// level, where the relief is left off as the wear is.
 export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
+  if (LEVEL === 'low') return null;
   const pixels = canvas?.getContext?.('2d')?.getImageData?.(0, 0, canvas.width, canvas.height);
   if (!pixels?.data || typeof document?.createElement !== 'function') return null;
   const { width: w, height: h, data } = pixels;
@@ -268,6 +280,8 @@ export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
 export function wear(material, how = {}) {
   const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2 } = how;
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
+  // At the lowest graphics level the wear is left off: the plain colours cost far less a pixel.
+  if (LEVEL === 'low') return material;
   const own = {
     wearTune: { value: new THREE.Vector4(scale, grime, chips, bumps) },
     wearFinish: { value: new THREE.Vector4(spread, bareRough, bareMetal, share) },
