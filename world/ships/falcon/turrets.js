@@ -396,6 +396,11 @@ function ladder(add, mat, low, high) {
     for (const y of [BOTTOM + 0.38, 0.23, 1.45, 2.62, TOP + 0.37]) {
       if (y <= low || y >= high) continue;
       add(new THREE.BoxGeometry(0.074, 0.079, 0.078), mat.rib, x, y, z, FACE);
+      // Bolted through at two corners of the face toward the middle.
+      for (const d of [-1, 1]) {
+        const [bx, bz] = at(0.29 - 0.041, s * 0.235 + d * 0.024);
+        add(new THREE.BoxGeometry(0.014, 0.014, 0.01), mat.boreRib, bx, y + d * 0.026, bz, FACE);
+      }
     }
   }
   for (let y = BOTTOM + RUNG; y < TOP + 0.92; y += RUNG) {

@@ -1049,7 +1049,7 @@ export const BUDGET = {
   ramp: 36000,                                          // the ramp, the way in and the whole ring corridor with its arches
   cockpit: 44000,                                       // the tube and the cockpit
   hold: 44500,                                          // with the angled corner at the starboard door and the bay behind the port one
-  turrets: 25000,                                       // the well, its padded shaft and the two pods
+  turrets: 25200,                                       // the well, its padded shaft and the two pods
   smuggling: 4800,
   quarters: 29000,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
