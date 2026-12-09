@@ -666,21 +666,21 @@ function softWorn(pen, w, h, base, seed) {
 function seamGrime(pen, w, h, seams) {
   for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
     const corner = pen.createRadialGradient(x, y, 0, x, y, Math.min(w, h) * 0.3);
-    corner.addColorStop(0, 'rgba(46,36,26,0.4)');
+    corner.addColorStop(0, 'rgba(40,32,24,0.6)');
     corner.addColorStop(1, 'rgba(46,36,26,0)');
     pen.fillStyle = corner;
     pen.fillRect(0, 0, w, h);
   }
   for (const [x0, y0, x1, y1] of [[0, 0, 0, 1], [0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]]) {
     const edge = pen.createLinearGradient(w * x0, h * y0, w * (x0 || x1 ? 1 - x0 : 0) * (x0 || x1 ? 1 : 0), h * (y0 || y1 ? 1 - y0 : 0) * (y0 || y1 ? 1 : 0));
-    edge.addColorStop(0, 'rgba(46,36,26,0.3)');
-    edge.addColorStop(0.08, 'rgba(46,36,26,0)');
+    edge.addColorStop(0, 'rgba(40,32,24,0.45)');
+    edge.addColorStop(0.1, 'rgba(40,32,24,0)');
     pen.fillStyle = edge;
     pen.fillRect(0, 0, w, h);
   }
   for (const k of seams) {
     for (const [x, y, sw, sh] of [[w * k - 5, 0, 12, h], [0, h * k - 5, w, 12]]) {
-      pen.fillStyle = 'rgba(46,36,26,0.16)';
+      pen.fillStyle = 'rgba(40,32,24,0.28)';
       pen.fillRect(x, y, sw, sh);
     }
   }
@@ -688,7 +688,7 @@ function seamGrime(pen, w, h, seams) {
 
 function cabinEnamel() {
   const material = painted((pen, w, h) => {
-    softWorn(pen, w, h, '#BDB2A2', 59);
+    softWorn(pen, w, h, '#A9A69F', 59);
     pen.strokeStyle = '#786E60';
     pen.lineWidth = 1.4;
     pen.strokeRect(3, 3, w - 6, h - 6);
@@ -703,7 +703,7 @@ function cabinEnamel() {
 
 function cabinShell() {
   const material = painted((pen, w, h) => {
-    softWorn(pen, w, h, '#BCB2A4', 41);
+    softWorn(pen, w, h, '#A7A49E', 41);
     // Panel seams, a plate a little under a metre square.
     pen.fillStyle = 'rgba(60,50,40,0.45)';
     for (const k of [0.33, 0.66]) {
@@ -1749,7 +1749,9 @@ export function build({ zones }) {
   m.berthRim.color.set('#2A2724');
   m.berthRim.emissiveIntensity = 0.05;
   m.ceiling.color.set('#8A8276');
-  for (const name of ['bunkEnamel', 'bunkShell', 'ceiling', 'deck', 'lockerEdge', 'lockerVent', 'dark', 'frame']) wornBunk(m[name]);
+  // The cabin's enamel and its ceiling a step darker and greyer, as the films' worn bunk room is.
+  for (const [name, c] of [['bunkEnamel', '#D2D2D0'], ['bunkShell', '#D0D0CE'], ['ceiling', '#B8B8B6']]) m[name].color.multiply(new THREE.Color(c));
+  for (const name of ['bunkEnamel', 'bunkShell', 'ceiling', 'deck', 'lockerEdge', 'lockerVent', 'dark', 'frame']) wornBunk(m[name], ['bunkEnamel', 'bunkShell', 'ceiling'].includes(name) ? { tint: '#F4F2EE', grime: 0.95 } : {});
   for (const name of ['berthRim', 'steel', 'bunkSteel']) wornBunk(m[name], { chips: 0.03, mirror: 0.6, bare: '#8E8A82' });
   m.lockers.forEach((material) => wornBunk(material));
   for (const name of ['mattress', 'pillow', 'quiltStone', 'quiltRed', 'quiltOlive', 'curtain', 'duffel', 'jacket']) wornBunk(m[name], { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15 });
