@@ -1451,6 +1451,26 @@ export function build({ zones }) {
       const [wx, wz] = at(s);
       wallLamps.push([wx + ox * 0.25, y - 0.05, wz + oz * 0.25]);
     }
+    // Bays: a dark steel rib every 0.75 m standing off the wall from the dado to the main, a red
+    // tell-tale at chest height in every third bay and a small amber lamp at the top of each, and
+    // in every fourth a pair of thin pipes doglegging down it.
+    const bay = 0.75;
+    for (let s = 0.3 + 0.2 * hash(seed + 0.17), i = 0; s < long - 0.15; s += bay, i += 1) {
+      const [y0, y1] = [DADO + 0.03, HIGH - 0.27];
+      if (clear(s, 1.2) && clear(s, y1 - 0.1)) add(new THREE.BoxGeometry(0.05, y1 - y0, 0.095), mat.beam, s - long / 2, (y0 + y1) / 2, 0.0475, 0, 0, front);
+      const mid = s + bay / 2;
+      if (mid > long - 0.12) break;
+      if (i % 3 === 0 && clear(mid, 1.3)) add(new THREE.BoxGeometry(0.05, 0.065, 0.035), mat.red, mid - long / 2, 1.3, 0.0175, 0, 0, front);
+      if (clear(mid, HIGH - 0.42)) add(new THREE.BoxGeometry(0.09, 0.05, 0.03), mat.warm, mid - long / 2, HIGH - 0.42, 0.015, 0, 0, front);
+      if (i % 4 === 1 && clear(mid - 0.2, 1.7) && clear(mid - 0.2, DADO + 0.2)) {
+        for (const dx of [-0.22, -0.17]) {
+          const [top, knee, foot] = [HIGH - 0.27, 1.75 + dx, DADO + 0.05];
+          add(new THREE.CylinderGeometry(0.012, 0.012, top - knee, 6, 1, true), mat.rust, mid + dx - long / 2, (top + knee) / 2, 0.035, 0, 0, front);
+          add(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6, 1, true), mat.rust, mid + dx + 0.05 - long / 2, knee, 0.035, 0, 0, front, Math.PI / 2);
+          add(new THREE.CylinderGeometry(0.012, 0.012, knee - foot, 6, 1, true), mat.rust, mid + dx + 0.1 - long / 2, (knee + foot) / 2, 0.035, 0, 0, front);
+        }
+      }
+    }
   };
   const wallLamps = [];
   for (let i = 0; i < outline.length; i += 1) {
