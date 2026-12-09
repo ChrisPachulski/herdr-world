@@ -396,6 +396,11 @@ function ladder(add, mat, low, high) {
     for (const y of [BOTTOM + 0.38, 0.23, 1.45, 2.62, TOP + 0.37]) {
       if (y <= low || y >= high) continue;
       add(new THREE.BoxGeometry(0.074, 0.079, 0.078), mat.rib, x, y, z, FACE);
+      // Bolted through at two corners of the face toward the middle.
+      for (const d of [-1, 1]) {
+        const [bx, bz] = at(0.29 - 0.041, s * 0.235 + d * 0.024);
+        add(new THREE.BoxGeometry(0.014, 0.014, 0.01), mat.boreRib, bx, y + d * 0.026, bz, FACE);
+      }
     }
   }
   for (let y = BOTTOM + RUNG; y < TOP + 0.92; y += RUNG) {
@@ -908,6 +913,33 @@ function buildPod(zone, mat, which) {
   }
   add(new THREE.CylinderGeometry(0.026, 0.026, 2 * PORT.half - 0.1, 8, 1, true).rotateZ(Math.PI / 2).translate(0, vRoof - 0.1, 0.07).applyMatrix4(toPort), mat.pipe);
   for (const u of [-0.6, 0, 0.6]) add(new THREE.BoxGeometry(0.03, 0.06, 0.08).translate(u, vRoof - 0.1, 0.04).applyMatrix4(toPort), mat.rib);
+  // Round the port on the bulkhead: a flat frame in eight bolted segments, a conduit pair arched
+  // over it from either side, and a cluster of three small lamps each side (white, red, amber).
+  const frameFlat = new THREE.RingGeometry(PORT.r + 0.03, PORT.r + 0.17, 24, 1);
+  add(frameFlat.translate(0, 0, 0.012).applyMatrix4(toPort), mat.grey);
+  for (let k = 0; k < 8; k += 1) {
+    const a = ((k + 0.5) / 8) * TAU;
+    add(new THREE.BoxGeometry(0.14, 0.012, 0.01).translate(PORT.r + 0.1, 0, 0.018).applyMatrix4(new THREE.Matrix4().makeRotationZ(a)).applyMatrix4(toPort), mat.dark);
+  }
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k / 16) * TAU;
+    add(new THREE.BoxGeometry(0.022, 0.022, 0.014).translate((PORT.r + 0.135) * Math.cos(a), (PORT.r + 0.135) * Math.sin(a), 0.022).applyMatrix4(toPort), mat.rail);
+  }
+  for (const [lift, thick] of [[0.24, 0.016], [0.29, 0.012]]) {
+    const R = PORT.r + lift;
+    const path = new THREE.CatmullRomCurve3([[-R, -0.75], [-R, -0.2], ...Array.from({ length: 9 }, (_, i) => {
+      const a = Math.PI - (i / 8) * Math.PI;
+      return [R * Math.cos(a), R * Math.sin(a)];
+    }), [R, -0.2], [R, -0.75]].map(([u, v]) => new THREE.Vector3(u, v, 0.03 + thick)));
+    add(new THREE.TubeGeometry(path, 20, thick, 5).applyMatrix4(toPort), mat.pipe);
+  }
+  for (const s of [-1, 1]) {
+    [mat.cream, mat.red, mat.amber].forEach((lamp, i) => {
+      const [u, v] = [s * (PORT.r + 0.27), 0.62 - i * 0.075];
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 8).rotateX(Math.PI / 2).translate(u, v, 0.03).applyMatrix4(toPort), mat.dark);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 8).rotateX(Math.PI / 2).translate(u, v, 0.05).applyMatrix4(toPort), lamp);
+    });
+  }
   // The port's frame: a heavy ring at the bulkhead, a lighter one where the tube meets the dome,
   // a hub ring at the dome's crown, and eight spokes from the frame along the tube and over the
   // dome to the hub, all just inside the glass.
@@ -1292,7 +1324,7 @@ export function build({ zones }) {
     brass: std('#C5A76B', { rough: 0.43, metal: 0.38, flat: false, emissive: '#69533D', ei: 0.20 }),
     cushion: std('#8A8278', { rough: 0.6, flat: false }),
     slit: basic('#B9C6D4'),
-    tubeLamp: basic('#FFE6BC'),
+    tubeLamp: basic('#FFD49C'),
     column: std('#6A6660', { rough: 0.4, metal: 0.6, flat: false }),
     grip: std('#1E1F21', { rough: 0.6 }),
     hose: wear(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0, relief: 0.3, contrast: 1.4, mirror: 0.3 }),

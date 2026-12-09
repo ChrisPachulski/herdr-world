@@ -303,6 +303,27 @@ function plateTop(plate) {
   return geometry;
 }
 
+// Two pipes and a conduit along the inner wall from the stretch's aft end to its forward end,
+// following the wall's curve, held on dark clamps every half metre.
+function pipeRun(zone, m) {
+  const along = (r, y) => new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => new THREE.Vector3(...ring(SMUGGLING.from - 0.08 + ((SMUGGLING.to - SMUGGLING.from + 0.16) * i) / 12, r, y))));
+  const run = new THREE.Group();
+  run.name = 'falcon-smuggling-pipes';
+  for (const [r, y, thick] of [[RING.r0 + 0.14, 2.0, 0.028], [RING.r0 + 0.2, 2.07, 0.022]]) run.add(new THREE.Mesh(new THREE.TubeGeometry(along(r, y), 16, thick, 8), m.pipeRun));
+  const box = new THREE.Mesh(new THREE.TubeGeometry(along(RING.r0 + 0.1, 1.9), 16, 0.034, 4), m.conduit);
+  run.add(box);
+  const span = SMUGGLING.to - SMUGGLING.from + 0.16;
+  const clamps = Math.round((span * (RING.r0 + 0.15)) / 0.5);
+  for (let k = 0; k <= clamps; k += 1) {
+    const b = SMUGGLING.from - 0.08 + (span * k) / clamps;
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.15), m.socket);
+    clamp.position.set(...ring(b, RING.r0 + 0.14, 1.98));
+    clamp.rotation.y = b;
+    run.add(clamp);
+  }
+  zone.add(run);
+}
+
 export function build({ zones }) {
   const zone = zones.ring;
   const shared = surfaces();
@@ -329,6 +350,8 @@ export function build({ zones }) {
     ring: std('#B8AB65', { rough: 0.44, metal: 0.32, emissive: '#8D804F', ei: 0.36 }),
     glass: std('#50616A', { rough: 0.18, metal: 0.26, emissive: '#3A555E', ei: 0.2, flat: false }),
     socket: std('#1E1F21', { rough: 0.6, metal: 0.3 }),
+    pipeRun: std('#6E6A64', { rough: 0.45, metal: 0.6, flat: false }),
+    conduit: std('#3E3C3A', { rough: 0.6, metal: 0.4 }),
     slit: basic('#FFF1D6', { opacity: 0, additive: true }),
     hit: new THREE.MeshBasicMaterial({ visible: false }),
   };
@@ -341,7 +364,8 @@ export function build({ zones }) {
   const worn = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.006, relief: 0.45, bare: '#6E6A64', contrast: 1.4, mirror: 0.3, fill: 1, ...o });
   // Little bare metal down here: chips catch what light there is and read as dust.
   for (const material of [m.under, m.edge, m.rim, m.hold, m.rib, m.olive, m.rust, m.case, m.spice, m.socket]) worn(material);
-  for (const material of [m.tin, m.gun, m.steel, m.cell]) worn(material, { chips: 0.015, mirror: 0.6, bare: '#8A857D' });
+  for (const material of [m.tin, m.gun, m.steel, m.cell, m.pipeRun]) worn(material, { chips: 0.015, mirror: 0.6, bare: '#8A857D' });
+  worn(m.conduit, { chips: 0.01 });
   worn(m.cloth, { grime: 0.6, chips: 0, relief: 0.2, spread: 0.2 });
   // What goes dark down in a compartment once the plates are shut over the owner: the corridor's
   // lamps light everything under the deck as well, so the walls and the cargo are dimmed instead.
@@ -527,6 +551,9 @@ export function build({ zones }) {
   const light = new THREE.PointLight('#DAD4BF', 0, 2.25, 1.6);
   light.position.set(...ring(MID, RC, -0.9));
   zone.add(light);
+  // The pipe run along the inner wall over the stretch, crossing over the compartments' doorway
+  // under the lamp: two pipes and a square conduit on clamps, a little proud of the pads.
+  pipeRun(zone, m);
   FLOOR.holes.length = 0;
   const own = { plates, light, feet: null, dims, slit: m.slit, dark: 0, active: plates[0], hiding: null, last: null };
   for (const plate of plates) pose(plate, null, null);

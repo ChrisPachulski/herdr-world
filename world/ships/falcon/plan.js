@@ -666,7 +666,7 @@ const HOLD_AREAS = [
     name: 'Main hold',
     zone: 'hold',
     origin: [1.9, 0, 4.6],
-    budget: 44000,
+    budget: 44500,
     lights: 7,
     spawn: { at: [2.78, 0, 4.1], facing: 1.1 },
     shapes: [
@@ -755,7 +755,7 @@ const TURRET_AREAS = [
       name: which === 'top' ? 'Upper gun turret' : 'Lower gun turret',
       zone: which === 'top' ? 'turretTop' : 'turretBottom',
       origin: [OX, deck, OZ],
-      budget: 9500,
+      budget: 11000,
       lights: 1,
       spawn: { at: STEP_OFF(deck), facing: lookOut },
       shapes: [{ kind: 'circle', at: wellAt(TURRETS.pod.at), r: TURRETS.pod.r - TURRETS.gap, y: deck, holes: which === 'top' ? [{ kind: 'circle', at: [OX, OZ], r: TURRETS.hatch }] : [] }],
@@ -1048,9 +1048,9 @@ export const DOORWAYS = {
 export const BUDGET = {
   ramp: 36000,                                          // the ramp, the way in and the whole ring corridor with its arches
   cockpit: 44000,                                       // the tube and the cockpit
-  hold: 44000,                                          // with the angled corner at the starboard door and the bay behind the port one
-  turrets: 23000,                                       // the well, its padded shaft and the two pods
-  smuggling: 4000,
+  hold: 44500,                                          // with the angled corner at the starboard door and the bay behind the port one
+  turrets: 25200,                                       // the well, its padded shaft and the two pods
+  smuggling: 4800,
   quarters: 29000,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
   seen: 120000,
