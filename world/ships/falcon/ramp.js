@@ -685,6 +685,7 @@ function ribLeg(bins, wall, b, axes, upholstered) {
 // lamp panels, the first over the ramp's head.
 const LAMPS = [-1.68, -0.70, 1.07, 2.15, 3.65].map((b) => B0 + (Math.floor((roundRing(b) - B0) / BAY) + 0.5) * BAY);
 const FLICKERING = 1;
+const RAM_OFF = -0.27;                                // how far the rams and hose on the ramp's arch stand in front of it
 
 // A short tapered passage carries the round corridor section to each flat hold bulkhead.
 function holdPassage(bins, { inner, outer, span, facing, at: door }) {
@@ -787,9 +788,9 @@ function corridor(bins) {
       for (let i = 0; i < STEPS; i += 1) strip(bins.padded, wall, a, b, CURVE[i], CURVE[i + 1], metres(wall));
       const path = bearings(a, b, BAY).map((b) => onWall(wall, b, HOSE.d, HOSE.y));
       ribbedHose(bins.hose, path, HOSE.r, 1.24, 4);
-      // Over the outer wall, two bare pipes run beside the hose where the ceiling meets the wall.
+      // Over the outer wall, a bare pipe runs beside the hose where the ceiling meets the wall.
       if (wall.k === -1) {
-        for (const [d, dy, r] of [[HOSE.d - 0.14, -0.02, 0.024], [HOSE.d - 0.21, -0.05, 0.017]]) {
+        for (const [d, dy, r] of [[HOSE.d - 0.15, -0.03, 0.026]]) {
           const run = bearings(a, b, BAY).map((b) => onWall(wall, b, d, HOSE.y + dy));
           for (let i = 1; i < run.length; i += 1) rod(bins.trim, run[i - 1], run[i], r, 5);
         }
@@ -1012,6 +1013,24 @@ function ramp(bins) {
     quad(bins.trim, [carrier(a, half, -0.14), carrier(b, half, -0.14), carrier(b, half, -0.062), carrier(a, half, -0.062)], inward);
   }
   paddedArch(bins, centre, along, back, { half, high: PASS - cy, deep: HOOP.deep, count: 19, thick: HOOP.thick });
+  // On the arch's frame either side: a ram standing up it, its barrel low and bright rod above,
+  // pinned in clevises at each end, and a hose climbing beside it and over the top in clamps.
+  const onFrame = (x, y, inset) => centre.map((p, d) => p + x * along[d] + y * axes[1][d] + inset * back[d]);
+  const ramAt = half + HOOP.thick * 0.55;
+  for (const s of [-1, 1]) {
+    const x = s * ramAt;
+    const [foot, knee, top] = [0.3, 0.3 + spring * 0.45, spring * 0.92];
+    rod(bins.kit, onFrame(x, foot, RAM_OFF), onFrame(x, knee, RAM_OFF), 0.045, 6);
+    rod(bins.gutter, onFrame(x, knee, RAM_OFF), onFrame(x, top, RAM_OFF), 0.018, 5);
+    for (const y of [foot - 0.04, top + 0.03]) block(bins.trim, onFrame(x, y, RAM_OFF), axes, [0.032, 0.04, 0.05]);
+  }
+  const hoseR = half + HOOP.thick * 0.15;
+  const hoseUp = [[-hoseR, 0.3], [-hoseR, spring], ...Array.from({ length: 5 }, (_, i) => {
+    const angle = Math.PI * (1 - (i + 0.5) / 5);
+    return [hoseR * Math.cos(angle), spring + hoseR * Math.sin(angle)];
+  }), [hoseR, spring], [hoseR, 0.3]].map(([x, y]) => onFrame(x, y, RAM_OFF + 0.02));
+  for (let i = 1; i < hoseUp.length; i += 1) rod(bins.cable, hoseUp[i - 1], hoseUp[i], 0.024, 5);
+  for (const i of [1, 7]) block(bins.trim, hoseUp[i], axes, [0.03, 0.03, 0.04]);
   fillArch(bins.passage, centre, along, back, half, spring, PASS - cy + 0.02, (x) => x);
   const bearing = bearingOf([cx, cz]);
   const inwardAtHead = inward(WALLS.outer, bearing);
@@ -1143,12 +1162,14 @@ export function build({ zones }) {
   own.passage = passage;
   // A low fill, so what the ring's lamps do not reach is dim, not black.
   zone.add(new THREE.HemisphereLight('#BEB6AA', '#3A342C', 0.72));
+  // The ramp passage's walls, a step brighter and warmer than the lining they are painted from.
+  materials.passage.color.setRGB(1.08, 1.02, 0.9);
   LAMPS.forEach((b, i) => {
     const rampHead = i === 0;
     // The lamp over the smuggling stretch is dimmer and cooler: the deck there reads grey, as the
     // stretch's ceiling pipes and dark compartments do.
     const overHolds = i === FLICKERING;
-    const lamp = new THREE.PointLight(rampHead ? '#E9EBCD' : overHolds ? '#E2E6EA' : '#F2EDE5', rampHead ? 3.3 : overHolds ? 2.2 : 3.8, rampHead ? 5.6 : 6.6, 1.55);
+    const lamp = new THREE.PointLight(rampHead ? '#F6E4C6' : overHolds ? '#E2E6EA' : '#F2EDE5', rampHead ? 3.8 : overHolds ? 2.2 : 3.8, rampHead ? 5.6 : 6.6, 1.55);
     lamp.position.set(...(rampHead
       ? onWall(WALLS.outer, bearingOf(rampSpot(hAt(0, RING.r1), 0)), 0.69, PASS + 0.16)
       : onWall(WALLS.inner, b, 0.46, archY(0.23) - 0.27)));
