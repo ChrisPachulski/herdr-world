@@ -18,6 +18,7 @@
 import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
+import { wear } from './wear.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -1530,7 +1531,29 @@ export function build({ zones }) {
     material.map = lockerDoor();
   });
   const bunks = buildBunks(zones.bunks, m);
-  const engine = buildEngine(zones.engine, m);
+  // The engine room and the hyperdrive bay are worn as the rooms forward of them are (wear.js), with
+  // their own copies of what they share with the bunks. The drive's light stays the brightest thing.
+  const worn = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.02, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0.35, fill: 1, ...o });
+  const e = { ...m };
+  for (const name of ['dark', 'steel', 'frame', 'hose', 'lockerVent', 'bunkSteel', 'pipe', 'enginePads']) e[name] = m[name].clone();
+  e.tank.color.set('#6E6A64');
+  e.duct.color.set('#4C4844');
+  e.hose.color.set('#2E2C2A');
+  e.bayHose.color.set('#262422');
+  e.bayWall.color.set('#B0A89E');
+  e.baySteel.color.set('#5E5952');
+  e.bayIron.color.set('#38342F');
+  e.bayIron.emissiveIntensity = 0.05;
+  e.machine.color.set('#A8A096');
+  e.drum.color.set('#9C958B');
+  for (const name of ['deckDark', 'ceilingDark', 'machine', 'dark', 'desk', 'duct', 'bayWall', 'bayIron', 'bayRed', 'toolbox', 'lockerVent', 'frame', 'key']) worn(e[name]);
+  for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A' });
+  for (const name of ['pipeRed', 'band', 'wheel', 'filmGrip']) worn(e[name], { chips: 0.05, grime: 0.9, bare: '#9A8E80' });
+  for (const name of ['hose', 'bayHose', 'cable']) worn(e[name], { chips: 0, relief: 0.3, mirror: 0.4 });
+  worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C8C2B8' });
+  worn(e.enginePads, { scale: 1.6, grime: 0.7, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
+  e.bayFace.forEach((face) => worn(face, { chips: 0.03 }));
+  const engine = buildEngine(zones.engine, e);
   const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
   return own;
