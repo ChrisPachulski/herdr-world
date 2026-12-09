@@ -5,7 +5,7 @@
 // scale and strength the material gives, so no part needs uvs of its own and the wear runs on
 // across every part at one size. The fill is light from no lamp: a cool sky above, a dark floor
 // below and the glass ahead, dimmed in the grime, so what the lamps do not reach is dark but not
-// black. It is the cockpit's alone; the rest of the room is lit as before.
+// black. The cockpit and the hold wear it; the hold takes none of the glass's glow.
 //
 // Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
 // window or document), wear() leaves the material as it is.
@@ -83,6 +83,7 @@ uniform vec4 wearFinish;
 uniform vec3 wearBare;
 uniform vec3 wearDirt;
 uniform float wearDirtPower;
+uniform vec4 wearFillTint;
 uniform vec3 fillSky;
 uniform vec3 fillGround;
 uniform vec3 fillAhead;
@@ -112,7 +113,8 @@ vec4 wearT = texture2D( wearMap, wearUv );
 float wearWide = texture2D( wearMap, wearUv * 0.23 + 0.37 ).r;
 float wearClean = pow( wearT.r * mix( 1.0, wearWide, 0.5 ), wearDirtPower );
 float wearGrime = mix( 1.0, wearClean, wearTune.y * wearOn );
-float wearBareK = wearOn * step( 0.0001, wearTune.z ) * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * texture2D( wornMap, wearUv ).r );
+float wearBareK = 0.0;
+if ( wearTune.z > 0.0 ) wearBareK = wearOn * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * texture2D( wornMap, wearUv ).r );
 diffuseColor.rgb = mix( diffuseColor.rgb * mix( vec3( 1.0 ), mix( wearDirt, vec3( 1.0 ), wearClean ), wearTune.y * wearOn ), wearBare, wearBareK );`;
 
 const ROUGH = `
@@ -128,10 +130,10 @@ normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w 
 const FILL_LIGHT = `
 vec3 wearUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 vec3 wearAhead = normalize( ( viewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz );
-float wearCavity = mix( 1.0, wearGrime, 0.7 ) * wearFinish.w;
-irradiance += ( mix( fillGround, fillSky, 0.5 + 0.5 * dot( normal, wearUp ) ) + fillAhead * max( 0.0, dot( normal, wearAhead ) ) ) * wearCavity;
+vec3 wearCavity = mix( 1.0, wearGrime, 0.7 ) * wearFinish.w * wearFillTint.rgb;
+irradiance += ( mix( fillGround, fillSky, 0.5 + 0.5 * dot( normal, wearUp ) ) + fillAhead * wearFillTint.w * max( 0.0, dot( normal, wearAhead ) ) ) * wearCavity;
 vec3 wearR = reflect( - geometryViewDir, normal );
-radiance += ( fillAhead * pow( max( 0.0, dot( wearR, wearAhead ) ), 3.0 ) * 1.6 + fillSky * 0.6 ) * wearCavity;`;
+radiance += ( fillAhead * wearFillTint.w * pow( max( 0.0, dot( wearR, wearAhead ) ), 3.0 ) * 1.6 + fillSky * 0.6 ) * wearCavity;`;
 
 const after = (text, chunk, add) => {
   const line = `#include <${chunk}>`;
@@ -147,9 +149,10 @@ const before = (text, chunk, add) => {
 // What the cockpit's metal mirrors: its own surroundings, not the hall's. A dark warm room, the
 // canopy's cool glow ahead and above with the hangar's bright floor in it, the side windows, and
 // the warm working lamps low at either side. Room coordinates: the nose toward +z, up +y.
-let around = null;
-function surround() {
-  if (around) return around;
+const around = {};
+function surround(room = 'cockpit') {
+  if (around[room]) return around[room];
+  if (room === 'room') return (around.room = roomLight());
   const [w, h] = [256, 128];
   const data = new Uint16Array(w * h * 4);
   const spot = (d, x, y, z, width) => Math.exp(-((d[0] - x) ** 2 + (d[1] - y) ** 2 + (d[2] - z) ** 2) / width);
@@ -169,33 +172,111 @@ function surround() {
       data[(j * w + i) * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
     }
   }
-  around = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
-  around.mapping = THREE.EquirectangularReflectionMapping;
-  around.magFilter = THREE.LinearFilter;
-  around.minFilter = THREE.LinearFilter;
-  around.needsUpdate = true;
-  return around;
+  around.cockpit = environment(data, w, h);
+  return around.cockpit;
+}
+
+function environment(data, w, h) {
+  const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// What the metal of the rooms behind the cockpit mirrors: a dark brown room, its low ceiling
+// dotted with small warm lamps and one cool strip, the floor darkest. It has no way it faces, so
+// it serves every room whichever way the ship lies.
+function roomLight() {
+  const [w, h] = [256, 128];
+  const data = new Uint16Array(w * h * 4);
+  const lamps = Array.from({ length: 9 }, (_, i) => {
+    const lon = (i / 9) * 2 * Math.PI + 0.4 * Math.sin(i * 2.7);
+    const lat = 0.55 + 0.35 * ((i * 0.618) % 1);
+    return { d: [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)], cool: i === 4 };
+  });
+  for (let j = 0; j < h; j += 1) {
+    const lat = ((j + 0.5) / h - 0.5) * Math.PI;
+    for (let i = 0; i < w; i += 1) {
+      const lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI;
+      const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+      const up = Math.max(0, d[1]);
+      const rgb = [0.03 + 0.05 * up, 0.026 + 0.042 * up, 0.022 + 0.034 * up];
+      for (const { d: l, cool } of lamps) {
+        const k = Math.exp(-((d[0] - l[0]) ** 2 + (d[1] - l[1]) ** 2 + (d[2] - l[2]) ** 2) / (cool ? 0.02 : 0.008));
+        const ink = cool ? [2.2, 2.4, 2.6] : [2.6, 1.8, 1.0];
+        ink.forEach((v, c) => { rgb[c] += v * k; });
+      }
+      rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = THREE.DataUtils.toHalfFloat(v); });
+      data[(j * w + i) * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    }
+  }
+  return environment(data, w, h);
+}
+
+// The relief of a drawn canvas, as a normal map: light raised, dark sunk, so keys, bolts, creases
+// and line work stand off the face and the seams between panels are cut into it; `wrap` for a
+// canvas that tiles. Null where the canvas cannot be read (under Node).
+export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
+  const pixels = canvas?.getContext?.('2d')?.getImageData?.(0, 0, canvas.width, canvas.height);
+  if (!pixels?.data || typeof document?.createElement !== 'function') return null;
+  const { width: w, height: h, data } = pixels;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i += 1) lum[i] = (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.55 + data[i * 4 + 2] * 0.15) / 255;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const pen = out.getContext('2d');
+  const normals = pen.createImageData(w, h);
+  const at = wrap
+    ? (x, y) => lum[((y + h) % h) * w + ((x + w) % w)]
+    : (x, y) => lum[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const l = Math.hypot(dx, dy, 1);
+      const i = (y * w + x) * 4;
+      normals.data[i] = 127.5 * (1 - dx / l);
+      normals.data[i + 1] = 127.5 * (1 + dy / l);
+      normals.data[i + 2] = 127.5 * (1 + 1 / l);
+      normals.data[i + 3] = 255;
+    }
+  }
+  pen.putImageData(normals, 0, 0);
+  const texture = new THREE.CanvasTexture(out);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.anisotropy = 8;
+  return texture;
 }
 
 // Worn paint on a standard material: `scale` tiles a metre, `grime` 0 to 1, `chips` the share of
 // its paint worn through to `bare` metal, `relief` the strength of the dents and scratches,
 // `spread` how far the grime moves its roughness, `fill` how much of the fill it takes, `dirt`
 // the colour grime takes it toward, `contrast` how hard the grime's edges are (a power on the map),
-// `mirror` how strongly it reflects the cockpit's surroundings. Returns the material.
-export function wear(material, { scale = 1, grime = 0.7, chips = 0.02, relief = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0 } = {}) {
+// `mirror` how strongly it reflects its surroundings, `room` which surroundings ('cockpit', or
+// 'room' for the rooms behind it), `tint` the fill's colour on it and `ahead` how much of the
+// canopy's glow it takes (none away from the cockpit). Grime and chips are laid over the colour
+// the vertices carry too, so parts merged into one mesh wear alike. Returns the material; a copy
+// of it is worn the same way with wear(copy, material.userData.wearWith).
+export function wear(material, how = {}) {
+  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1 } = how;
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
   const own = {
-    wearTune: { value: new THREE.Vector4(scale, grime, chips, relief) },
+    wearTune: { value: new THREE.Vector4(scale, grime, chips, bumps) },
     wearFinish: { value: new THREE.Vector4(spread, bareRough, bareMetal, share) },
     wearBare: { value: new THREE.Color(bare) },
     wearDirt: { value: new THREE.Color(dirt) },
     wearDirtPower: { value: contrast },
+    wearFillTint: { value: new THREE.Vector4(...new THREE.Color(tint).toArray(), ahead) },
   };
   if (mirror > 0) {
-    material.envMap = surround();
+    material.envMap = surround(room);
     material.envMapIntensity = mirror;
   }
   material.userData.wear = own;
+  material.userData.wearWith = { ...how };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms(), own);
     let v = shader.vertexShader;
@@ -203,7 +284,7 @@ export function wear(material, { scale = 1, grime = 0.7, chips = 0.02, relief = 
     v = after(v, 'project_vertex', VERTEX);
     let f = shader.fragmentShader;
     f = after(f, 'common', FRAGMENT_PARS);
-    f = after(f, 'map_fragment', COLOUR);
+    f = after(f, 'color_fragment', COLOUR);
     f = after(f, 'roughnessmap_fragment', ROUGH);
     f = after(f, 'metalnessmap_fragment', METAL);
     f = after(f, 'normal_fragment_maps', RELIEF);

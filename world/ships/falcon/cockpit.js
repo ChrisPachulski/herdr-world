@@ -34,7 +34,7 @@ import { AX, AY, GROW, POD_R, POD_BACK, CONE as HULL_CONE, TIP as HULL_TIP, toRo
   RING, COCKPIT, CANOPY_CHIN, POD_SIDE_ANGLES, POD_SIDE_AFT, POD_SIDE_FRONT, POD_SIDE_SPLIT, coneTaper, TUBE_PATH, SEATS, SEATED_EYE, HELM,
   AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS } from './plan.js';
 import { reading, readout } from '../../hyperdrive.js';
-import { wear, fill as fillWith } from './wear.js';
+import { wear, fill as fillWith, relief } from './wear.js';
 
 const TAU = Math.PI * 2;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -402,40 +402,6 @@ function atlas() {
   };
   for (const lit of [false, true]) painted.push(canvasTex(size, size, draw(lit)));
   return { map: painted[0], glow: painted[1], relief: relief(painted[0].image) };
-}
-
-// The relief of a drawn canvas, as a normal map: light raised, dark sunk, so keys, bolts and line
-// work stand off the face and the seams between panels are cut into it. Null where the canvas
-// cannot be read (under Node).
-function relief(canvas) {
-  const pixels = canvas?.getContext?.('2d')?.getImageData?.(0, 0, canvas.width, canvas.height);
-  if (!pixels?.data || typeof document?.createElement !== 'function') return null;
-  const { width: w, height: h, data } = pixels;
-  const lum = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i += 1) lum[i] = (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.55 + data[i * 4 + 2] * 0.15) / 255;
-  const out = document.createElement('canvas');
-  out.width = w;
-  out.height = h;
-  const pen = out.getContext('2d');
-  const normals = pen.createImageData(w, h);
-  const at = (x, y) => lum[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2;
-      const dy = (at(x, y + 1) - at(x, y - 1)) * 2.2;
-      const l = Math.hypot(dx, dy, 1);
-      const i = (y * w + x) * 4;
-      normals.data[i] = 127.5 * (1 - dx / l);
-      normals.data[i + 1] = 127.5 * (1 + dy / l);
-      normals.data[i + 2] = 127.5 * (1 + 1 / l);
-      normals.data[i + 3] = 255;
-    }
-  }
-  pen.putImageData(normals, 0, 0);
-  const texture = new THREE.CanvasTexture(out);
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.anisotropy = 8;
-  return texture;
 }
 
 // One panel of the atlas, c its number; kind is c % 8. Black and dark grey faces with thin grey
