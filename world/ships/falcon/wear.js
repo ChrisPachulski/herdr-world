@@ -1,0 +1,174 @@
+// Wear on the cockpit's painted metal: grime, chipped paint and scratches, the relief they leave,
+// and the dim light that fills the room between its lamps. Each material handed to wear() is drawn
+// through three's own standard shader with a few lines added: three maps of one metre of worn
+// paint (maps/wear.py makes them) are laid on each face from the side it most nearly faces, at a
+// scale and strength the material gives, so no part needs uvs of its own and the wear runs on
+// across every part at one size. The fill is light from no lamp: a cool sky above, a dark floor
+// below and the glass ahead, dimmed in the grime, so what the lamps do not reach is dark but not
+// black. It is the cockpit's alone; the rest of the room is lit as before.
+//
+// Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
+// window or document), wear() leaves the material as it is.
+import { THREE } from '../../../storyboard/rig.js';
+
+// worn.webp holds only the top of the wear, 0.85 to 1, as 0 to 1 (maps/wear.py).
+const MAPS = { wear: 'wear.webp', worn: 'worn.webp', relief: 'wear-normal.webp' };
+
+// The fill's three lights, in linear colour and strength, and what idle sets them to.
+export const FILL = {
+  sky: new THREE.Color('#2E3A4C').multiplyScalar(0.55),
+  ground: new THREE.Color('#2A221A').multiplyScalar(0.4),
+  ahead: new THREE.Color('#9DB4D6').multiplyScalar(0.55),
+};
+
+let shared = null;
+function uniforms() {
+  if (shared) return shared;
+  const on = { value: 0 };
+  const loader = new THREE.TextureLoader();
+  let left = Object.keys(MAPS).length;
+  const map = (file) => {
+    const texture = loader.load(new URL(`./maps/${file}`, import.meta.url).href, () => {
+      left -= 1;
+      if (!left) on.value = 1;
+    });
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.anisotropy = 8;
+    return { value: texture };
+  };
+  shared = {
+    wearOn: on,
+    wearMap: map(MAPS.wear),
+    wornMap: map(MAPS.worn),
+    wearNormalMap: map(MAPS.relief),
+    fillSky: { value: FILL.sky.clone() },
+    fillGround: { value: FILL.ground.clone() },
+    fillAhead: { value: FILL.ahead.clone() },
+  };
+  return shared;
+}
+
+// The fill as it is now: `power` 0 to 1 (a thump puts it out), `sky` the jump's light and
+// `amount` how much of it comes in.
+export function fill(power, sky = null, amount = 0) {
+  if (!shared) return;
+  shared.fillSky.value.copy(FILL.sky).multiplyScalar(power);
+  shared.fillGround.value.copy(FILL.ground).multiplyScalar(power);
+  shared.fillAhead.value.copy(FILL.ahead);
+  if (sky && amount > 0) shared.fillAhead.value.lerp(sky, amount).multiplyScalar(1 + 2 * amount);
+}
+
+const VERTEX_PARS = `
+varying vec3 vWearAt;
+varying vec3 vWearN;
+varying vec3 vWearX;
+varying vec3 vWearY;
+varying vec3 vWearZ;`;
+
+const VERTEX = `
+vWearAt = transformed;
+vWearN = objectNormal;
+vWearX = normalize( normalMatrix * vec3( 1.0, 0.0, 0.0 ) );
+vWearY = normalize( normalMatrix * vec3( 0.0, 1.0, 0.0 ) );
+vWearZ = normalize( normalMatrix * vec3( 0.0, 0.0, 1.0 ) );`;
+
+const FRAGMENT_PARS = `
+uniform sampler2D wearMap;
+uniform sampler2D wornMap;
+uniform sampler2D wearNormalMap;
+uniform float wearOn;
+uniform vec4 wearTune;
+uniform vec4 wearFinish;
+uniform vec3 wearBare;
+uniform vec3 fillSky;
+uniform vec3 fillGround;
+uniform vec3 fillAhead;
+varying vec3 vWearAt;
+varying vec3 vWearN;
+varying vec3 vWearX;
+varying vec3 vWearY;
+varying vec3 vWearZ;`;
+
+// wearTune: tiles a metre, grime, the share of the paint worn through, relief.
+// wearFinish: how far the grime moves the roughness, the bare metal's roughness and metalness, fill.
+const COLOUR = `
+vec3 wearN = normalize( vWearN );
+vec3 wearA = abs( wearN );
+vec2 wearUv = vWearAt.xy;
+vec3 wearU = vWearX;
+vec3 wearV = vWearY;
+if ( wearA.y > wearA.x && wearA.y > wearA.z ) {
+  wearUv = vWearAt.xz;
+  wearV = vWearZ;
+} else if ( wearA.x > wearA.z ) {
+  wearUv = vWearAt.zy;
+  wearU = vWearZ;
+}
+wearUv *= wearTune.x;
+vec4 wearT = texture2D( wearMap, wearUv );
+float wearWide = texture2D( wearMap, wearUv * 0.23 + 0.37 ).r;
+float wearGrime = mix( 1.0, wearT.r * mix( 1.0, wearWide, 0.5 ), wearTune.y * wearOn );
+float wearBareK = wearOn * step( 0.0001, wearTune.z ) * smoothstep( 1.0 - wearTune.z, 1.0 - wearTune.z + 0.008, 0.85 + 0.15 * texture2D( wornMap, wearUv ).r );
+diffuseColor.rgb = mix( diffuseColor.rgb * wearGrime, wearBare, wearBareK );`;
+
+const ROUGH = `
+roughnessFactor = mix( clamp( roughnessFactor + ( wearT.g - 0.5 ) * wearFinish.x * wearOn, 0.08, 1.0 ), wearFinish.y, wearBareK );`;
+
+const METAL = `
+metalnessFactor = mix( metalnessFactor, wearFinish.z, wearBareK );`;
+
+const RELIEF = `
+vec3 wearD = texture2D( wearNormalMap, wearUv ).xyz * 2.0 - 1.0;
+normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w * wearOn );`;
+
+const FILL_LIGHT = `
+vec3 wearUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+vec3 wearAhead = normalize( ( viewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz );
+float wearCavity = mix( 1.0, wearGrime, 0.7 ) * wearFinish.w;
+irradiance += ( mix( fillGround, fillSky, 0.5 + 0.5 * dot( normal, wearUp ) ) + fillAhead * max( 0.0, dot( normal, wearAhead ) ) ) * wearCavity;
+vec3 wearR = reflect( - geometryViewDir, normal );
+radiance += ( fillAhead * pow( max( 0.0, dot( wearR, wearAhead ) ), 3.0 ) * 1.6 + fillSky * 0.6 ) * wearCavity;`;
+
+const after = (text, chunk, add) => {
+  const line = `#include <${chunk}>`;
+  if (!text.includes(line)) throw new Error(`wear: no ${chunk} in the shader`);
+  return text.replace(line, `${line}\n${add}`);
+};
+const before = (text, chunk, add) => {
+  const line = `#include <${chunk}>`;
+  if (!text.includes(line)) throw new Error(`wear: no ${chunk} in the shader`);
+  return text.replace(line, `${add}\n${line}`);
+};
+
+// Worn paint on a standard material: `scale` tiles a metre, `grime` 0 to 1, `chips` the share of
+// its paint worn through to `bare` metal, `relief` the strength of the dents and scratches,
+// `spread` how far the grime moves its roughness, `fill` how much of the fill it takes. Returns
+// the material.
+export function wear(material, { scale = 1, grime = 0.7, chips = 0.02, relief = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1 } = {}) {
+  if (typeof globalThis.document?.createElementNS !== 'function') return material;
+  const own = {
+    wearTune: { value: new THREE.Vector4(scale, grime, chips, relief) },
+    wearFinish: { value: new THREE.Vector4(spread, bareRough, bareMetal, share) },
+    wearBare: { value: new THREE.Color(bare) },
+  };
+  material.userData.wear = own;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms(), own);
+    let v = shader.vertexShader;
+    v = after(v, 'common', VERTEX_PARS);
+    v = after(v, 'project_vertex', VERTEX);
+    let f = shader.fragmentShader;
+    f = after(f, 'common', FRAGMENT_PARS);
+    f = after(f, 'map_fragment', COLOUR);
+    f = after(f, 'roughnessmap_fragment', ROUGH);
+    f = after(f, 'metalnessmap_fragment', METAL);
+    f = after(f, 'normal_fragment_maps', RELIEF);
+    f = before(f, 'lights_fragment_end', FILL_LIGHT);
+    shader.vertexShader = v;
+    shader.fragmentShader = f;
+  };
+  material.customProgramCacheKey = () => 'falcon-wear';
+  uniforms();
+  return material;
+}

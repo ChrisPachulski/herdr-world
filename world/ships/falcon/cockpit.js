@@ -25,14 +25,16 @@
 // y = 0, the saucer's middle at the origin, the nose toward +z and port toward +x. The pod stands
 // where the hull has it, so what is seen through the canopy is what lies ahead of the hull's own
 // cockpit. The many small parts are gathered into one mesh for each material, so the whole
-// cockpit draws in a few dozen calls.
-import { bin, cushion, mesh, painted, soilAtFloor, surfaces, weathering } from './kit.js';
-import { THREE, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+// cockpit draws in a few dozen calls. Its paint is worn (wear.js): grimed, chipped and scratched
+// through to bare metal at one scale across every part, and the room is lit low, by its own lamps.
+import { bin, cushion, mesh, painted, ribbedHose, soilAtFloor, surfaces, weathering } from './kit.js';
+import { THREE, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
 import { timing } from '../stock.js';
 import { AX, AY, GROW, POD_R, POD_BACK, CONE as HULL_CONE, TIP as HULL_TIP, toRoom,
   RING, COCKPIT, CANOPY_CHIN, POD_SIDE_ANGLES, POD_SIDE_AFT, POD_SIDE_FRONT, POD_SIDE_SPLIT, coneTaper, TUBE_PATH, SEATS, SEATED_EYE, HELM,
   AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS } from './plan.js';
 import { reading, readout } from '../../hyperdrive.js';
+import { wear, fill as fillWith } from './wear.js';
 
 const TAU = Math.PI * 2;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -319,6 +321,19 @@ function bar(a, b, w, h, up) {
   return geometry.applyMatrix4(turn);
 }
 
+// A bar from a to b as bar() lays it, its two edges on the side away from `up` bevelled by c.
+function beam(a, b, w, h, up, c) {
+  const shape = new THREE.Shape([[-w / 2, h / 2], [-w / 2, -h / 2 + c], [-w / 2 + c, -h / 2], [w / 2 - c, -h / 2], [w / 2, -h / 2 + c], [w / 2, h / 2]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const from = new THREE.Vector3(...a);
+  const to = new THREE.Vector3(...b);
+  const long = from.distanceTo(to);
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: long, bevelEnabled: false });
+  geometry.translate(0, 0, -long / 2);
+  const turn = new THREE.Matrix4().lookAt(from, to, new THREE.Vector3(...up));
+  turn.setPosition(from.clone().lerp(to, 0.5));
+  return geometry.applyMatrix4(turn);
+}
+
 // The tube's cross-section, the wall's half seen from the passage: [across, up] at angle a round
 // it, a from PIPE_LOW (the floor on one side) over the top to PI - PIPE_LOW (the other side).
 const section = (a, r = PIPE) => [r * Math.cos(a), PIPE_UP + r * Math.sin(a)];
@@ -375,7 +390,41 @@ function atlas() {
     }
   };
   for (const lit of [false, true]) painted.push(canvasTex(size, size, draw(lit)));
-  return { map: painted[0], glow: painted[1] };
+  return { map: painted[0], glow: painted[1], relief: relief(painted[0].image) };
+}
+
+// The relief of a drawn canvas, as a normal map: light raised, dark sunk, so keys, bolts and line
+// work stand off the face and the seams between panels are cut into it. Null where the canvas
+// cannot be read (under Node).
+function relief(canvas) {
+  const pixels = canvas?.getContext?.('2d')?.getImageData?.(0, 0, canvas.width, canvas.height);
+  if (!pixels?.data || typeof document?.createElement !== 'function') return null;
+  const { width: w, height: h, data } = pixels;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i += 1) lum[i] = (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.55 + data[i * 4 + 2] * 0.15) / 255;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const pen = out.getContext('2d');
+  const normals = pen.createImageData(w, h);
+  const at = (x, y) => lum[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * 2.2;
+      const l = Math.hypot(dx, dy, 1);
+      const i = (y * w + x) * 4;
+      normals.data[i] = 127.5 * (1 - dx / l);
+      normals.data[i + 1] = 127.5 * (1 + dy / l);
+      normals.data[i + 2] = 127.5 * (1 + 1 / l);
+      normals.data[i + 3] = 255;
+    }
+  }
+  pen.putImageData(normals, 0, 0);
+  const texture = new THREE.CanvasTexture(out);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.anisotropy = 8;
+  return texture;
 }
 
 // One panel of the atlas, c its number; kind is c % 8. Black and dark grey faces with thin grey
@@ -586,6 +635,32 @@ function deckTexture() {
 }
 
 // The round gauge on the back wall: a dark face, light marks and an amber needle.
+// Dust on a pane, its uv 0 to 1 across and along: grime gathered in the corners and along the
+// frames, specks, and a fine haze over the rest. Its alpha is the dust.
+function dustTexture() {
+  return canvasTex(256, 256, (pen, w, h) => {
+    pen.clearRect(0, 0, w, h);
+    for (const [x0, y0, x1, y1] of [[0, 0, 0.16 * w, 0], [w, 0, 0.84 * w, 0], [0, 0, 0, 0.16 * h], [0, h, 0, 0.84 * h]]) {
+      const edge = pen.createLinearGradient(x0, y0, x1, y1);
+      edge.addColorStop(0, 'rgba(255,255,255,0.55)');
+      edge.addColorStop(1, 'rgba(255,255,255,0)');
+      pen.fillStyle = edge;
+      pen.fillRect(0, 0, w, h);
+    }
+    pen.fillStyle = 'rgba(255,255,255,0.05)';
+    pen.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i += 1) {
+      const x = hash(i + 3) * w;
+      const y = hash(i + 501) * h;
+      const near = Math.min(x, w - x, y, h - y) / w;
+      pen.fillStyle = `rgba(255,255,255,${(0.05 + 0.25 * Math.max(0, 0.3 - near)) * hash(i + 77)})`;
+      pen.beginPath();
+      pen.arc(x, y, 1.5 + 6 * hash(i + 41), 0, TAU);
+      pen.fill();
+    }
+  });
+}
+
 function gaugeTexture() {
   return canvasTex(192, 192, (pen, w) => {
     const c = w / 2;
@@ -924,6 +999,10 @@ export function build({ zones }) {
   const panels = atlas();
   const floor = new THREE.MeshStandardMaterial({ map: deck, color: '#FFFFFF', roughness: 0.9, metalness: 0.2 });
   const face = new THREE.MeshStandardMaterial({ map: panels.map, emissiveMap: panels.glow, emissive: '#FFFFFF', emissiveIntensity: 1, color: '#FFFFFF', roughness: 0.62, metalness: 0.2, flatShading: true });
+  if (panels.relief) {
+    face.normalMap = panels.relief;
+    face.normalScale.set(0.8, 0.8);
+  }
   const metal = new THREE.MeshStandardMaterial({ color: '#565960', roughness: 0.56, metalness: 0.38 });
   const grey = new THREE.MeshStandardMaterial({ color: '#99999A', roughness: 0.55, metalness: 0.32 });
   const black = new THREE.MeshStandardMaterial({ color: '#222326', roughness: 0.66, metalness: 0.24 });
@@ -935,9 +1014,9 @@ export function build({ zones }) {
     weathering(pen, w, h, { cols: 3, rows: 1, seed: 35, scorch: 0 });
   }, [256, 96], { metal: 0.24, rough: 0.72, bump: 0.009 });
   const canopyFrame = frame.clone();
-  canopyFrame.color.set('#AAA099');
-  canopyFrame.emissive.set('#312B25');
-  canopyFrame.emissiveIntensity = 0.23;
+  canopyFrame.color.set('#C9C7C2');
+  canopyFrame.roughness = 0.5;
+  canopyFrame.metalness = 0.5;
   const shell = new THREE.MeshStandardMaterial({ color: '#5D5955', roughness: 0.57, metalness: 0.22 });
   const hide = new THREE.MeshStandardMaterial({ color: '#746B5D', roughness: 0.85 });
   const rivet = new THREE.MeshStandardMaterial({ color: '#7C7F84', roughness: 0.4, metalness: 0.6 });
@@ -967,6 +1046,24 @@ export function build({ zones }) {
   const caps = CAPS.map((colour) => [basic(colour, { fog: false }), basic(colour, { fog: false })]);
   const blinkers = caps.map(([, blinking], k) => ({ material: blinking, on: new THREE.Color(CAPS[k]), off: new THREE.Color(CAPS[k]).multiplyScalar(0.18) }));
   const steady = caps.map(([lit], k) => ({ material: lit, on: new THREE.Color(CAPS[k]) }));
+  // The passage keeps the deck and steel it had; the cockpit's own are worn (wear.js): grime over
+  // everything, paint chipped through to bare metal on what hands and boots reach, the most on the
+  // canopy's frames and the deck.
+  const tubeFloor = floor.clone();
+  const tubeGrey = grey.clone();
+  wear(canopyFrame, { scale: 1.3, grime: 0.85, chips: 0.03, relief: 0.55, bare: '#9E9C97', fill: 2.4 });
+  wear(frame, { scale: 1.3, grime: 0.8, chips: 0.022, relief: 0.5, bare: '#9C9A96' });
+  wear(metal, { scale: 1.5, grime: 0.75, chips: 0.03, relief: 0.45, bare: '#95969A' });
+  wear(grey, { scale: 1.6, grime: 0.55, chips: 0.02, relief: 0.35, bare: '#A9A9A7' });
+  wear(rivet, { scale: 2, grime: 0.5, chips: 0.07, relief: 0.2, bare: '#B2B0AB' });
+  wear(canopyFastener, { scale: 2, grime: 0.6, chips: 0.05, relief: 0.2, bare: '#ACA9A2' });
+  for (const dark of [black, blackBoth, plating]) wear(dark, { scale: 1.4, grime: 0.7, chips: 0.012, relief: 0.4, bare: '#5E6063' });
+  wear(shell, { scale: 1.5, grime: 0.65, chips: 0.02, relief: 0.35, bare: '#8C8A86' });
+  wear(face, { scale: 1.1, grime: 0.5, chips: 0.006, relief: 0.22, bare: '#6A6C70', spread: 0.25 });
+  wear(floor, { scale: 0.9, grime: 0.8, chips: 0.035, relief: 0.45, bare: '#8A8B8C' });
+  wear(seal, { scale: 1.6, grime: 0.5, chips: 0, relief: 0.2, spread: 0.15 });
+  const conduit = wear(new THREE.MeshStandardMaterial({ color: '#4A4C50', roughness: 0.5, metalness: 0.55 }), { scale: 2, grime: 0.7, chips: 0.04, relief: 0.3, bare: '#A3A39F' });
+  for (const cloth of [padding, pleat, hide, stitch]) wear(cloth, { scale: 1.8, grime: 0.55, chips: 0, relief: 0.12, spread: 0.1 });
 
   ///////////////
   // The passage
@@ -991,7 +1088,7 @@ export function build({ zones }) {
       return [[at[0] + side[0] * across, y, at[1] + side[1] * across], [0, 1, 0], [across, s]];
     }), material);
   };
-  deckStrip(0.54, -0.54, 0.006, floor);
+  deckStrip(0.54, -0.54, 0.006, tubeFloor);
   deckStrip(PIPE_FLOOR, 0.54, 0.005, shared.grating);
   deckStrip(-0.54, -PIPE_FLOOR, 0.005, shared.grating);
   const cushions = bin();
@@ -1116,7 +1213,7 @@ export function build({ zones }) {
   const mouth = [];
   for (let j = 0; j <= 16; j += 1) mouth.push(section(Math.PI - PIPE_LOW - ((Math.PI - 2 * PIPE_LOW) * j) / 16));
   const inward = Math.atan2(-OUT[0], -OUT[1]);
-  tube.put(plate([[1.2, 0], [1.2, RING.roof], [-1.2, RING.roof], [-1.2, 0], ...mouth]), grey, [MOUTH[0] - 0.03 * OUT[0], 0, MOUTH[1] - 0.03 * OUT[1]], [0, inward, 0]);
+  tube.put(plate([[1.2, 0], [1.2, RING.roof], [-1.2, RING.roof], [-1.2, 0], ...mouth]), tubeGrey, [MOUTH[0] - 0.03 * OUT[0], 0, MOUTH[1] - 0.03 * OUT[1]], [0, inward, 0]);
   tube.add(grid(1, 16, (i, j) => {
     const a = PIPE_LOW + ((Math.PI - 2 * PIPE_LOW) * j) / 16;
     const [across, up] = section(a, PIPE - 0.02);
@@ -1286,6 +1383,7 @@ export function build({ zones }) {
     const n = [(a[0] + b[0]) / 2 - CX, (a[1] + b[1]) / 2 - UP, 0];
     pod.add(bar(a, b, width, deep, n), material);
   };
+  const sillHose = bin();
   for (let j = 0; j < last; j += 1) {
     const m = Math.min(j, last - j - 1);
     const kinds = kindsAt(m);
@@ -1586,6 +1684,15 @@ export function build({ zones }) {
     for (const a of [chinFrom, chinTo]) {
       pod.add(bar(coneP(a, z0, 0.047), coneP(a, z1, 0.047), 0.063, 0.087, [Math.cos(a), 0, 0]), seal);
       pod.add(bar(coneP(a, z0, 0.09), coneP(a, z1, 0.09), 0.027, 0.026, [Math.cos(a), 0, 0]), canopyFastener);
+      // Along the outer course's sill, a corrugated conduit in clamps, just under the glass.
+      if (z0 !== CONE) continue;
+      const low = a === chinFrom ? a + 0.075 : a - 0.075;
+      const run = [z0 + 0.085, (z0 + z1) / 2, z1 - 0.075].map((z) => coneP(low, z, 0.085));
+      ribbedHose(sillHose, run, 0.02, 0.024, 6);
+      for (const z of [z0 + 0.16, z1 - 0.15]) {
+        pod.put(new THREE.BoxGeometry(0.07, 0.034, 0.03), metal, coneP(low, z, 0.08));
+        pod.put(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 6), rivet, coneP(low - Math.sign(Math.cos(a)) * 0.03, z, 0.1), [0, 0, Math.PI / 2]);
+      }
     }
   };
   const tip = new THREE.CircleGeometry(NOSE - 0.025 * GROW, 32);
@@ -1594,13 +1701,25 @@ export function build({ zones }) {
   glassAll.push(tip);
   // The frames: thick rings of square section, each with its face to the room and its inner edge,
   // and the bars of both courses.
+  // Its inner edges are bevelled, to catch the light, and a ring of bolt heads runs round its face
+  // over the glass and the sill.
   const hoop = (z, r, wide, deep, segments = 40) => {
     const at = (t, rr, zz) => P(rr * Math.cos(t), UP + rr * Math.sin(t), zz);
     const t = (j) => (j * TAU) / segments;
-    pod.add(grid(1, segments, (i, j) => [at(t(j), r - deep, z + (i ? wide / 2 : -wide / 2)), [-Math.cos(t(j)), -Math.sin(t(j)), 0], [i, (j * r) / segments]]), canopyFrame);
-    pod.add(grid(1, segments, (i, j) => [at(t(j), i ? r : r - deep, z - wide / 2), [0, 0, -1], [i, (j * r) / segments]]), canopyFrame);
-    pod.add(grid(1, segments, (i, j) => [at(t(j), i ? r : r - deep, z + wide / 2), [0, 0, 1], [i, j / segments]]), seal);
-    pod.add(grid(1, segments, (i, j) => [at(t(j), r - deep + (i ? 0.044 : 0.014), z - wide / 2 - 0.008), [0, 0, -1], [i, j / segments]]), canopyFastener);
+    const c = Math.min(0.026, deep * 0.22);
+    const [z0, z1, inner] = [z - wide / 2, z + wide / 2, r - deep];
+    const slant = (j, way) => [-Math.cos(t(j)) * Math.SQRT1_2, -Math.sin(t(j)) * Math.SQRT1_2, way * Math.SQRT1_2];
+    pod.add(grid(1, segments, (i, j) => [at(t(j), inner, i ? z1 - c : z0 + c), [-Math.cos(t(j)), -Math.sin(t(j)), 0], [i, (j * r) / segments]]), canopyFrame);
+    pod.add(grid(1, segments, (i, j) => [at(t(j), i ? inner + c : inner, i ? z0 : z0 + c), slant(j, -1), [i, (j * r) / segments]]), canopyFrame);
+    pod.add(grid(1, segments, (i, j) => [at(t(j), i ? inner + c : inner, i ? z1 : z1 - c), slant(j, 1), [i, (j * r) / segments]]), canopyFrame);
+    pod.add(grid(1, segments, (i, j) => [at(t(j), i ? r : inner + c, z0), [0, 0, -1], [i, (j * r) / segments]]), canopyFrame);
+    pod.add(grid(1, segments, (i, j) => [at(t(j), i ? r : inner + c, z1), [0, 0, 1], [i, j / segments]]), seal);
+    pod.add(grid(1, segments, (i, j) => [at(t(j), inner + c + (i ? 0.036 : 0.008), z0 - 0.008), [0, 0, -1], [i, j / segments]]), canopyFastener);
+    const ring = inner + c + 0.022;
+    const step = 0.2 / ring;
+    for (let a = -0.5; a <= Math.PI + 0.5; a += step) {
+      pod.put(new THREE.CylinderGeometry(0.0105, 0.0125, 0.009, 6), rivet, at(a, ring, z0 - 0.012), [Math.PI / 2, 0, a]);
+    }
   };
   hoop(CONE + 0.024, POD + 0.035, 0.135, 0.133);
   hoop(BAND, RIM + 0.025, 0.13, 0.13);
@@ -1611,7 +1730,8 @@ export function build({ zones }) {
     const radial = [Math.cos(a), Math.sin(a), 0];
     const centre = (z0 + z1) / 2;
     for (const [start, end] of [[z0, centre], [centre, z1]]) {
-      pod.add(bar(coneP(a, start, 0.044), coneP(a, end, 0.044), width * 0.86, 0.098, radial), canopyFrame);
+      pod.add(beam(coneP(a, start, 0.044), coneP(a, end, 0.044), width * 0.86, 0.098, radial, 0.022), canopyFrame);
+      pod.add(bar(coneP(a, start + 0.03, 0.097), coneP(a, end - 0.03, 0.097), 0.022, 0.012, radial), canopyFrame);
     }
     for (const side of [-1, 1]) {
       const b = a + side * 0.023;
@@ -1638,10 +1758,17 @@ export function build({ zones }) {
       }
     }
   }
+  mesh(room, sillHose, conduit, 'falcon-sill-conduit');
   const panes = new THREE.Mesh(merged(glassAll), basic('#C2D8EA', { opacity: 0.12 }));
   panes.name = 'falcon-canopy';
   panes.userData.outside = 'window';
   room.add(panes);
+  // Dust on the glass, thickest in each pane's corners and along its frames, in streaks below.
+  const dust = new THREE.Mesh(panes.geometry, new THREE.MeshBasicMaterial({ map: dustTexture(), color: '#C9D2D8', transparent: true, opacity: 0.34, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  dust.name = 'falcon-canopy-dust';
+  dust.renderOrder = 1;
+  dust.raycast = () => {};
+  room.add(dust);
 
   pod.into(room);
 
@@ -1907,16 +2034,42 @@ export function build({ zones }) {
   shields.screen.material.color.set('#718986');
   monitorMounts.into(room);
 
-  // Light: a warm overhead over the seats, the cool wash of the strip lamps on the back wall (34),
-  // the glow of the panel, and what comes in through the canopy.
+  // The working lamps: a small hooded lamp low on each side wall under the sill, throwing a warm
+  // pool across the console's ends, and one on each wall over the tall consoles; each a dark hood
+  // with its lens under it and a soft halo.
+  const lampParts = pile();
+  const chinLamp = (side) => coneP(side > 0 ? -0.11 : Math.PI + 0.11, CONE + 0.36, 0.006);
+  const wallLamp = (side) => P(side * 1.59, 1.56, 13.05);
+  const lampsAt = [1, -1].flatMap((side) => [[chinLamp(side), side > 0 ? -0.11 : Math.PI + 0.11], [wallLamp(side), side > 0 ? 0 : Math.PI]]);
+  for (const [at, a] of lampsAt) {
+    const z = new THREE.Vector3(-Math.cos(a), -Math.sin(a), 0);
+    const y = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
+    if (y.y < 0) y.negate();
+    const x = new THREE.Vector3().crossVectors(y, z);
+    const place = (px, py, pz) => new THREE.Matrix4().makeBasis(x, y, z).setPosition(new THREE.Vector3(...at).addScaledVector(x, px).addScaledVector(y, py).addScaledVector(z, pz));
+    lampParts.add(new THREE.BoxGeometry(0.21, 0.04, 0.07), black, place(0, 0.02, 0.035));
+    lampParts.add(new THREE.BoxGeometry(0.17, 0.012, 0.04), lens, place(0, -0.002, 0.04));
+    for (const px of [-0.06, 0, 0.06]) lampParts.add(new THREE.BoxGeometry(0.006, 0.008, 0.05), metal, place(px, -0.01, 0.042));
+    const halo = glow(room, '#FFC58A', 0.3, ...new THREE.Vector3().setFromMatrixPosition(place(0, -0.03, 0.07)).toArray(), 0.6);
+    halo.raycast = () => {};
+  }
+  lampParts.into(room);
+
+  // Light: dim, as the set is lit. A warm overhead over the seats, the cool wash of the strip lamps
+  // on the back wall (34), the screens' glow over the panel, what comes in through the canopy, and
+  // the warm pools of the four working lamps; between them only the fill of wear.js.
   const lights = {};
-  for (const [name, colour, power, reach, x, y, z] of [
-    ['roof', '#F2D9BD', 2.65, 5.5, 0.46, 2.21, 12.35],
-    ['panel', '#EBCAB0', 1.65, 2.9, -0.56, 1.36, 13.89],
-    ['canopy', '#D6E1F3', 3.50, 5, 0.08, 1.93, 15.07],
-    ['aft', '#B0DFFF', 2.25, 4, -0.65, 1.78, 11.35],
+  for (const [name, colour, power, reach, x, y, z, decay = 1.4] of [
+    ['roof', '#F2D2AE', 0.7, 3.6, 0.46, 2.21, 12.35, 1.8],
+    ['panel', '#A8DCC4', 0.45, 1.6, -0.2, 1.22, 14.05, 2],
+    ['canopy', '#AFC4E6', 1.5, 4.6, 0.08, 1.93, 15.07, 1.7],
+    ['aft', '#9CD6FF', 1.0, 3.2, -0.65, 1.78, 11.35, 1.7],
+    ['sill-port', '#FFC387', 1.05, 1.6, 1.55, 1.04, 14.86, 2],
+    ['sill-starboard', '#FFC387', 1.05, 1.6, -1.55, 1.04, 14.86, 2],
+    ['wall-port', '#FFB474', 1.0, 1.7, 1.45, 1.5, 13.05, 2],
+    ['wall-starboard', '#FFB474', 1.0, 1.7, -1.45, 1.5, 13.05, 2],
   ]) {
-    const lamp = new THREE.PointLight(colour, power, reach, 1.4);
+    const lamp = new THREE.PointLight(colour, power, reach, decay);
     lamp.position.set(...P(x, y, z));
     room.add(lamp);
     lights[name] = { lamp, power, colour: new THREE.Color(colour) };
@@ -2206,6 +2359,11 @@ export function idle(t, own, drive = {}) {
   roof.lamp.color.copy(roof.colour).lerp(SKY, 0.46 * sky.amount);
   aft.lamp.intensity = aft.power * (1 - 0.22 * sky.amount) * power;
   aft.lamp.color.copy(aft.colour).lerp(SKY, 0.36 * sky.amount);
+  for (const name of ['sill-port', 'sill-starboard', 'wall-port', 'wall-starboard']) {
+    const lamp = own.lights[name];
+    lamp.lamp.intensity = lamp.power * (1 - 0.3 * sky.amount) * power;
+  }
+  fillWith(Math.max(0.3, power), SKY, sky.amount);
 
   // The displays, painted again only when what they show changes: the sessions when the list
   // does; the pilot's a couple of times a second while the ship moves, quicker while figures run;
