@@ -27,9 +27,11 @@
 //   build({ zones })               builds into zones[<zone>] and returns what idle moves
 //   controls                       the controls in it
 //   idle(t, own, drive)            every frame aboard
-import { bin, cushion, mesh, padHoop, quad as wallQuad, ribbedHose, rod, surfaces } from './kit.js';
+import { bin, cushion, mesh, quad as wallQuad, ribbedHose, rod, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { RING, TURRETS, wellAt, ring } from './plan.js';
+import { liner, paddedArch, padding as corridorPadding } from './ramp.js';
+import { wear } from './wear.js';
 
 const IN = TURRETS.in;                              // the bearing the passage comes in along
 const FACE = TURRETS.face;                          // the way the turrets look out, a bearing
@@ -405,9 +407,9 @@ function ladder(add, mat, low, high) {
 function buildWell(zone, mat) {
   const kit = batch();
   const { add } = kit;
-  const shared = surfaces();
   const pad = bin();
   const arch = bin();
+  const archRib = bin();
   const hose = bin();
   const spring = PASS.high - PASS.half;
   const r0 = Math.sqrt(WELL ** 2 - PASS.half ** 2);
@@ -440,14 +442,13 @@ function buildWell(zone, mat) {
       for (let k = 0; k < bays; k += 1) {
         const taper = k === 0 ? 0.30 : 0.04;
         const centre = passage(r0 + (k + 0.5) * pitch + taper / 2, a + (c - a) * t, b + (d - b) * t);
-        cushion(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034 - taper / 2, span / (2 * rows) - 0.018, 0.037]);
+        liner(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034 - taper / 2, span / (2 * rows) - 0.018, 0.05], { corner: 0.039 });
       }
     }
   }
   const throat = r0 + 0.72;
-  padHoop(arch, passage(throat, 0, 0), across, out, { ...PASS, half: PASS.half - 0.052, thick: 0.085, deep: 0.21, count: 13 });
-  const hosePath = profile.map(([x, y]) => passage(throat + 0.12, x * 0.965, y - 0.012));
-  ribbedHose(hose, hosePath, 0.027, 0.11, 4);
+  // The passage is padded as the corridor is, with the corridor's cushions in a hoop at its throat.
+  paddedArch({ cushion: arch, rib: archRib, hose }, passage(throat, 0, 0), across, out, { half: PASS.half - 0.052, high: PASS.high, deep: 0.21, count: 13, thick: 0.085 });
   for (const s of [-1, 1]) {
     rod(hose, passage(r0 + 0.27, s * 0.69, 0.2), passage(mouth, s * 0.69, 0.2), 0.032, 5);
   }
@@ -496,9 +497,11 @@ function buildWell(zone, mat) {
     }
   }
   mesh(zone, backing, mat.bore, 'falcon-gun-well-liner');
-  mesh(zone, pad, mat.padding);
-  mesh(zone, arch, shared.cushion);
-  mesh(zone, hose, shared.conduit);
+  const covers = corridorPadding();
+  mesh(zone, pad, covers.pad);
+  mesh(zone, arch, covers.hoop);
+  mesh(zone, archRib, covers.ring);
+  mesh(zone, hose, mat.hose);
 
   wellLanding(add, mat);
   lowerWell(add, mat);
@@ -1266,6 +1269,7 @@ export function build({ zones }) {
     brass: std('#C5A76B', { rough: 0.43, metal: 0.38, flat: false, emissive: '#69533D', ei: 0.20 }),
     cushion: std('#67666B', { rough: 0.91, flat: false }),
     grip: std('#1E1F21', { rough: 0.6 }),
+    hose: wear(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0, relief: 0.3, contrast: 1.4, mirror: 0.3 }),
     lamp: basic('#FFE6BE'),
     red: basic('#FF3A26'),
     amber: basic('#FFC04A'),

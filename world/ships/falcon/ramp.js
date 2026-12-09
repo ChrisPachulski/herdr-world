@@ -350,7 +350,7 @@ function keypad(pen, w, h) {
 // `roll` wide at the edge. `place(u, v, w)` lays it on a curved wall; `corner` sets how wide the
 // roll is, or `round` makes it that share of the pad's smaller half, for a fat cushion domed all over.
 // Its uvs run 0 to 1 across and up its face.
-function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053, round = 0 } = {}) {
+export function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053, round = 0 } = {}) {
   const at = (u, v, w) => (place ? place(u, v, w) : centre.map((p, d) => p + u * axes[0][d] + v * axes[1][d] + w * axes[2][d]));
   const roll = round ? Math.min(half, high) * round : Math.min(corner * 1.6, half * 0.45, high * 0.45);
   const lift = (u, v) => {
