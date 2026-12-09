@@ -421,7 +421,7 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
     const railAt = (p, offset) => point(p, axis(p[2] * (rail + offset), p[3] * (rail + offset)), deep * 0.14);
     if (row === 0) {
       const path = hoop.map((p) => railAt(p, 0.02));
-      ribbedHose(bins.hose, path, 0.032, 0.24, 5);
+      ribbedHose(bins.hose, path, 0.032, 0.24, 5, { even: true });
     }
     const n = count + 3 * row;
     const step = long / n;
@@ -618,6 +618,19 @@ function niche(bins, wall, a, b) {
     const run = across(back + 0.05, y);
     for (let i = 1; i < run.length; i += 1) rod(into, run[i - 1], run[i], 0.022, 5);
   }
+  // A loose bundle of cables, grey, black, red and pale, drops in at one end from over the bay
+  // and sags across it to the other, bound together where it comes in (21, 22).
+  const loom = [bins.cable, bins.red, bins.kit, bins.cable, bins.reveal, bins.red, bins.kit, bins.cable];
+  loom.forEach((into, j) => {
+    const d = back + 0.04 + 0.014 * (j % 4);
+    const spread = (j - 3.5) * 0.022;
+    const sag = 0.1 + 0.18 * hash(j * 3.7 + wall.k);
+    const run = [[0.07 + spread * 0.4, NICHE.high + 0.02], [0.09 + spread, NICHE.high - 0.42 + spread], [0.3 + spread, 0.78 + sag * 0.5 + spread],
+      [(b1 - a1) * wall.r * 0.62, 0.5 + sag + spread * 0.5], [(b1 - a1) * wall.r - 0.06, 0.4 + 0.06 * j]]
+      .map(([u, y]) => onWall(wall, b1 - u / wall.r, d, y));
+    for (let i = 1; i < run.length; i += 1) rod(into, run[i - 1], run[i], 0.011 + 0.004 * (j % 3), 5);
+  });
+  for (const y of [NICHE.high - 0.12, NICHE.high - 0.36]) block(bins.trim, onWall(wall, b1 - 0.09 / wall.r, back + 0.065, y), [onward(b1), [0, 1, 0], inward(wall, b1)], [0.06, 0.018, 0.04]);
   // The ceiling's hose comes down in front of it at one end, in under its hoop, along it and back
   // up and out at the other.
   const [x1, x2] = [a1 + 0.12 / wall.r, b1 - 0.12 / wall.r];
@@ -1016,19 +1029,22 @@ function ramp(bins) {
   // On the arch's frame either side: a ram standing up it, its barrel low and bright rod above,
   // pinned in clevises at each end, and a hose climbing beside it and over the top in clamps.
   const onFrame = (x, y, inset) => centre.map((p, d) => p + x * along[d] + y * axes[1][d] + inset * back[d]);
-  const ramAt = half + HOOP.thick * 0.55;
+  const ramAt = half - 0.06;
   for (const s of [-1, 1]) {
     const x = s * ramAt;
-    const [foot, knee, top] = [0.3, 0.3 + spring * 0.45, spring * 0.92];
+    // Inside the opening, just in from the frame, where the passage's lamps reach them.
+    const foot = 0.62;
+    const top = PASS - cy - 0.3;
+    const knee = foot + (top - foot) * 0.48;
     rod(bins.kit, onFrame(x, foot, RAM_OFF), onFrame(x, knee, RAM_OFF), 0.045, 6);
     rod(bins.gutter, onFrame(x, knee, RAM_OFF), onFrame(x, top, RAM_OFF), 0.018, 5);
     for (const y of [foot - 0.04, top + 0.03]) block(bins.trim, onFrame(x, y, RAM_OFF), axes, [0.032, 0.04, 0.05]);
   }
-  const hoseR = half + HOOP.thick * 0.15;
-  const hoseUp = [[-hoseR, 0.3], [-hoseR, spring], ...Array.from({ length: 5 }, (_, i) => {
+  const hoseR = half - 0.02;
+  const hoseUp = [[-hoseR, 0.62], [-hoseR, spring], ...Array.from({ length: 5 }, (_, i) => {
     const angle = Math.PI * (1 - (i + 0.5) / 5);
     return [hoseR * Math.cos(angle), spring + hoseR * Math.sin(angle)];
-  }), [hoseR, spring], [hoseR, 0.3]].map(([x, y]) => onFrame(x, y, RAM_OFF + 0.02));
+  }), [hoseR, spring], [hoseR, 0.62]].map(([x, y]) => onFrame(x, y, RAM_OFF + 0.02));
   for (let i = 1; i < hoseUp.length; i += 1) rod(bins.cable, hoseUp[i - 1], hoseUp[i], 0.024, 5);
   for (const i of [1, 7]) block(bins.trim, hoseUp[i], axes, [0.03, 0.03, 0.04]);
   fillArch(bins.passage, centre, along, back, half, spring, PASS - cy + 0.02, (x) => x);

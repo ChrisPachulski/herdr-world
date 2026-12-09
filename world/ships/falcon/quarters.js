@@ -33,6 +33,7 @@ const CORE = QUARTERS.core;                         // the hyperdrive's drum, in
 const TANKS = QUARTERS.tanks;
 // The access panel's opening in the bay's back wall, and how deep the hollow behind it goes.
 const HATCH = { z0: 1.16, z1: 2.22, y0: 0.45, y1: 1.79, deep: 0.34 };
+const RIB_PITCH = 0.014;                             // the access bay hose's corrugation, ridge to ridge
 const SPARKS = 110;                                 // sparks in one burst
 const BURST = 1.8;                                  // seconds a burst lasts
 const CORE_LIGHT = 2.8;                             // the core's light, at rest
@@ -482,7 +483,7 @@ function poolMaterial() {
   });
   return new THREE.MeshBasicMaterial({ map: poolMap, color: '#A87440', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
 }
-const TANK = new THREE.CylinderGeometry(1, 1, 1, 28);   // the engine room's tanks, round to the eye
+const TANK = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);   // the engine room's tanks, round to the eye; the dome closes the top and the foot stands on the deck
 const TANK_DOME = new THREE.SphereGeometry(1, 28, 6, 0, TAU, 0, Math.PI / 2);
 const STRAP = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true);
 const along = (axis) => (axis === 'x' ? [0, 0, Math.PI / 2] : axis === 'z' ? [Math.PI / 2, 0, 0] : [0, 0, 0]);
@@ -1507,9 +1508,15 @@ function buildBay(frame, m) {
     [0.117, 1.87, 1.77], [0.122, 1.93, 1.52], [0.131, 1.93, 1.32],
     [0.146, 1.88, 1.17], [0.164, 1.77, 1.10], [0.171, 1.54, 1.09], [0.19, 1.15, 1.09]].map(([x, y, z]) => at(x, y, z));
   let gone = 0.1;
+  let run = 0;
   for (let i = 1; i < feed.length; i += 1) {
     const [a, b] = [feed[i - 1], feed[i]];
+    const from = coil.uv.length;
     rod(coil, a, b, 0.044, 10);
+    // u runs along the hose in ribs (RIB_PITCH apart), so its painted corrugation lies even.
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    for (let k = from; k < coil.uv.length; k += 2) coil.uv[k] = (run + coil.uv[k] * span) / RIB_PITCH;
+    run += span;
     const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const way = [0, 1, 2].map((d) => (b[d] - a[d]) / long);
     for (; gone < long; gone += 0.22) {
@@ -1766,7 +1773,23 @@ export function build({ zones }) {
   e.strap.color.set('#8A4A2E');
   e.duct.color.set('#4C4844');
   e.hose.color.set('#2E2C2A');
-  e.bayHose.color.set('#262422');
+  e.bayHose.color.set('#3A3734');
+  // Its corrugation, painted and raised: a lit ridge and a dark groove for each rib.
+  const ribs = canvasTex(32, 8, (pen, w, h) => {
+    const band = pen.createLinearGradient(0, 0, w, 0);
+    band.addColorStop(0, '#2A2A2A');
+    band.addColorStop(0.3, '#9A9A9A');
+    band.addColorStop(0.5, '#D8D8D8');
+    band.addColorStop(0.7, '#8A8A8A');
+    band.addColorStop(1, '#2A2A2A');
+    pen.fillStyle = band;
+    pen.fillRect(0, 0, w, h);
+  });
+  ribs.wrapS = THREE.RepeatWrapping;
+  ribs.wrapT = THREE.RepeatWrapping;
+  e.bayHose.map = ribs;
+  e.bayHose.bumpMap = ribs;
+  e.bayHose.bumpScale = 2;
   e.bayWall.color.set('#B0A89E');
   e.baySteel.color.set('#5E5952');
   e.bayIron.color.set('#38342F');
