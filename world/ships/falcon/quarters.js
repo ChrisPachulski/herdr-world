@@ -1330,8 +1330,9 @@ function buildEngine(zone, m) {
 
   pile.done();
   const coreLight = roomLamp(frame, '#FFAE6E', CORE_LIGHT, 2.7, [cx, 1.14, cz - 0.76]);
-  roomLamp(frame, '#DCE6F5', 2.8, 5, [0.85, 1.96, 0.94]);
-  roomLamp(frame, '#D9C7AD', 1.55, 3.2, [-1.8, 1.98, 1.51]);
+  // The room's own lamps are kept low, so the drive's slots and the ceiling's panels carry it.
+  roomLamp(frame, '#DCE6F5', 2.2, 5, [0.85, 1.96, 0.94]);
+  roomLamp(frame, '#D9C7AD', 1.2, 3.2, [-1.8, 1.98, 1.51]);
   return {
     ...buildBay(frame, m), indicators, column, sleeve, hoops, halos, blinks, coreLight, alarm: alarmLamp(frame, ENGINE),
     spin: 0, now: 0, last: null,
@@ -1768,8 +1769,8 @@ export function build({ zones }) {
   e.strap = m.band.clone();
   e.strap.map = strapSkin();
   e.strap.normalMap = relief(e.strap.map.image, { strength: 3, wrap: true });
-  e.tank.color.set('#6E6A64');
-  e.tankShell.color.set('#76726C');
+  e.tank.color.set('#56595C');
+  e.tankShell.color.set('#5C5F63');
   e.strap.color.set('#8A4A2E');
   e.duct.color.set('#4C4844');
   e.hose.color.set('#2E2C2A');
@@ -1795,13 +1796,14 @@ export function build({ zones }) {
   e.bayIron.color.set('#38342F');
   e.bayIron.emissiveIntensity = 0.05;
   e.machine.color.set('#A8A096');
-  e.drum.color.set('#9C958B');
+  e.drum.color.set('#8C8F93');
   for (const name of ['deckDark', 'ceilingDark', 'machine', 'dark', 'desk', 'duct', 'bayWall', 'bayIron', 'bayRed', 'toolbox', 'lockerVent', 'frame', 'key']) worn(e[name]);
-  for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A' });
+  for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A', ...(name === 'tank' ? { tint: '#F2F2F2', dirt: '#2A2928' } : {}) });
   for (const name of ['pipeRed', 'band', 'strap', 'wheel', 'filmGrip']) worn(e[name], { chips: 0.05, grime: 0.9, bare: '#9A8E80' });
-  worn(e.tankShell, { chips: 0.012, mirror: 0.7, bare: '#A8A39A', relief: 0.3 });
+  // The tanks and the drum are grey steel, grimed grey; the rust is left to their straps and seams.
+  worn(e.tankShell, { chips: 0.012, mirror: 0.7, bare: '#A9AAAC', relief: 0.3, tint: '#F2F2F2', dirt: '#2A2928' });
   for (const name of ['hose', 'bayHose', 'cable']) worn(e[name], { chips: 0, relief: 0.3, mirror: 0.4 });
-  worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C8C2B8' });
+  worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C4C5C7', tint: '#F2F2F2', dirt: '#2A2928' });
   worn(e.enginePads, { scale: 1.6, grime: 0.7, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
   e.bayFace.forEach((face) => worn(face, { chips: 0.03 }));
   const engine = buildEngine(zones.engine, e);
