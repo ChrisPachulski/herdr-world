@@ -306,11 +306,12 @@ function tread(pen, w, h) {
   pen.fillRect(w * 0.92, 0, w * 0.03, h);
 }
 
-// The passage's roof and the belly's lining: pale plates in ribbed panels, darker toward the foot.
+// The passage's roof and the belly's lining: pale warm cream plates in ribbed panels, darker
+// toward the foot.
 function lining(pen, w, h) {
   const shade = pen.createLinearGradient(0, 0, 0, h);
-  shade.addColorStop(0, '#C0B6A6');
-  shade.addColorStop(1, '#857B6E');
+  shade.addColorStop(0, '#E6DDCE');
+  shade.addColorStop(1, '#B6AA98');
   pen.fillStyle = shade;
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 4; k += 1) {
@@ -1025,7 +1026,7 @@ export function build({ zones }) {
     deck: ringDeckMaterial(),
     padded: metal(std('#3A3631', { rough: 0.8, flat: false, vertexColors: true }), { chips: 0, low: 0.3 }),
     upholstery: covers.pad,
-    passage: metal(painted(lining, [192, 192], { rough: 0.7, metal: 0.3 }), { scale: 1.6, chips: 0.02, grime: 0.8 }),
+    passage: metal(painted(lining, [192, 192], { rough: 0.7, metal: 0.3 }), { scale: 1.6, chips: 0.02, grime: 0.6, dirt: '#6A5848' }),
     cushion: covers.hoop,
     gutter: metal(painted(gutter, [256, 48], { rough: 0.55, metal: 0.5 }), { scale: 1.4, grime: 0.95, chips: 0.05 }),
     cables: painted(cables, [256, 256], { rough: 0.9, metal: 0.1 }),
@@ -1037,7 +1038,7 @@ export function build({ zones }) {
     amber: std('#C9A23A', { rough: 0.6, flat: false }),
     green: std('#3E7A46', { rough: 0.6, flat: false }),
     tread: metal(painted(tread, [256, 256], { rough: 0.45, metal: 0.55 }), { scale: 1.6, grime: 0.9, chips: 0.04, relief: 0.4, mirror: 0.35, bare: '#A8A39A' }),
-    lining: metal(painted(lining, [256, 256], { rough: 0.6, metal: 0.4 }), { scale: 1.8, grime: 0.9, chips: 0.025, relief: 0.5, mirror: 0.3 }),
+    lining: metal(painted(lining, [256, 256], { rough: 0.6, metal: 0.4 }), { scale: 1.8, grime: 0.6, chips: 0.025, relief: 0.5, mirror: 0.3, dirt: '#6A5848' }),
     hazard: metal(shared.hazard.clone(), { grime: 0.9, chips: 0.04 }),
     trim: metal(shared.iron.clone(), { mirror: 0.4, chips: 0.05 }),
     kit: metal(shared.frame.clone(), { chips: 0.06, mirror: 0.4 }),
@@ -1123,7 +1124,7 @@ export function build({ zones }) {
 
   // Light: one in the passage, spilling down the ramp to the doorway; five round the ring under the
   // ceiling's lamp panels, the first over the ramp's head; and a soft fill everywhere.
-  const passage = new THREE.PointLight('#F2E6D2', 4.2, 6, 1.9);
+  const passage = new THREE.PointLight('#F6E2C2', 5.6, 6.5, 1.9);
   passage.position.set(...overTread(DOOR - 0.75, 0, PASS - 0.25));
   zone.add(passage);
   own.passage = passage;
@@ -1177,7 +1178,7 @@ export function idle(t, own, drive = {}) {
   const ajar = Math.min(1, Math.max(0, drive.ajar ?? 0));
   own.hinge.rotation.x = (Math.PI / 2) * ajar;
   own.shut.visible = ajar < 0.98;
-  own.passage.intensity = 4.4 * (0.36 + 0.64 * ajar);
+  own.passage.intensity = 5.6 * (0.36 + 0.64 * ajar);
   const alarm = !!drive.cloister;
   const tick = Math.floor(t * (alarm ? 3 : 1.4));
   if (tick === own.tick && alarm === own.alarm) return;
