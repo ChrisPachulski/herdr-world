@@ -1378,3 +1378,54 @@ test('a pilot with only strolling to do is put out where it has a way to another
   assert.ok(walked >= 1, 'it walked ' + walked + ' times in two minutes');
   assert.equal(deep, 0, 'skin ' + deep.toFixed(3) + ' m inside the TARDIS: ' + JSON.stringify(worst));
 });
+
+test('a strolling pilot whose tries anywhere find no way tries its nearest spots before it idles on, so it walks where the only way open is a short one', () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'falcon');
+  const cast = { ...figure, cast: new Map([['falcon', [figure]]]) };   // the Falcon is a guest ship: the astronaut by it as its cast
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(scene, cast, () => ({ spaces: [{ berth: 'a:falcon', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'falcon', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:falcon', hull }] }), camera);
+  let s = 0;
+  for (; s < 20 && !pilots.where()[0]?.copy.root.visible; s += 1 / 60) pilots.tick(1 / 60, s);
+  const [p] = pilots.where();
+  const here = p.spots.find((spot) => Math.hypot(spot.x - p.x, spot.z - p.z) < 1e-6);
+  // Left only its own spot, the nearest it has a way to, and two hundred it has none to, as the
+  // Falcon's second pilot was: its twelve tries among them find none.
+  const by = (spot) => Math.hypot(spot.x - here.x, spot.z - here.z);
+  const open = p.spots.filter((spot) => by(spot) > 1.2).sort((u, w) => by(u) - by(w)).find((spot) => wayOf(floor, bowl, b, here, spot, p.clear));
+  const shut = p.spots.filter((spot) => spot !== here && spot !== open && by(spot) > 1.2 && !wayOf(floor, bowl, b, here, spot, p.clear)).slice(0, 200);
+  assert.ok(open && shut.length >= 150, 'a short way open and many shut: ' + shut.length);
+  p.spots = [here, ...shut.slice(0, 100), open, ...shut.slice(100)];
+  Object.assign(p, { state: 'idle', until: s + 0.05 });
+  for (let i = 0; i < 30; i += 1) pilots.tick(1 / 60, (s += 1 / 60));
+  assert.equal(p.state, 'walk', 'it walks at its first look for a spot');
+  assert.equal(p.goal, open);
+});
+
+test('a strolling pilot never walks to a spot it could not walk on from, so it is not left standing there for good', () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const clear = clearanceOf(solidOf(hull, b.y), poseOf(hull), figure);
+  const spots = spotsOf(floor, bowl, b, clear.place);
+  // A way that is clear one way only: the walk reaches further ahead than behind.
+  const pair = spots.flatMap((a) => spots.filter((d) => d !== a && Math.hypot(d.x - a.x, d.z - a.z) > 1.2 && wayOf(floor, bowl, b, a, d, clear) && !wayOf(floor, bowl, b, d, a, clear)).map((d) => [a, d]))[0];
+  assert.ok(pair, 'the TARDIS has a way clear one way only');
+  const [a, d] = pair;
+  const astronaut = { ...figure, cast: new Map([['tardis', [figure]]]) };
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(scene, astronaut, () => ({ spaces: [{ berth: 'a:tardis', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:tardis', hull }] }), camera);
+  let s = 0;
+  for (; s < 20 && !pilots.where()[0]?.copy.root.visible; s += 1 / 60) pilots.tick(1 / 60, s);
+  const [p] = pilots.where();
+  const same = (u, w) => Math.hypot(u.x - w.x, u.z - w.z) < 1e-6;
+  p.spots = p.spots.filter((spot) => same(spot, a) || same(spot, d));
+  Object.assign(p, { x: a.x, z: a.z, state: 'idle', until: s + 0.05 });
+  for (let i = 0; i < 60 * 60; i += 1) {
+    pilots.tick(1 / 60, (s += 1 / 60));
+    assert.notEqual(p.state, 'walk', 'it set off for a spot with no way on at ' + s.toFixed(1) + ' s');
+  }
+});

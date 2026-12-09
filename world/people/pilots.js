@@ -684,11 +684,17 @@ export function createPilots(scene, figure, sources, camera) {
   function startOf(pilot, berth, source) {
     const free = pilot.spots.filter((spot) => !taken(pilot, spot));
     const order = [...free.filter((spot) => spot.work), ...free.filter((spot) => !spot.work)].slice(0, STARTS);
-    for (const spot of order) {
-      const others = free.filter((other) => Math.hypot(other.x - spot.x, other.z - spot.z) > 1.2).sort((a, b) => Math.hypot(a.x - spot.x, a.z - spot.z) - Math.hypot(b.x - spot.x, b.z - spot.z)).slice(0, TRIES);
-      if (others.some((other) => wayClear(pilot, berth, source.walk, source.plan, spot, other))) return spot;
+    return order.find((spot) => wayOut(pilot, berth, source, spot)) ?? null;
+  }
+
+  // Whether the pilot has a way (clear or tight) from a spot to one of its TRIES nearest spots more
+  // than 1.2 m off that no other pilot of its ship takes, asked once a spot for each clearance.
+  function wayOut(pilot, berth, source, spot) {
+    if (spot.out === undefined) {
+      const others = pilot.spots.filter((other) => Math.hypot(other.x - spot.x, other.z - spot.z) > 1.2 && !taken(pilot, other)).sort((a, b) => Math.hypot(a.x - spot.x, a.z - spot.z) - Math.hypot(b.x - spot.x, b.z - spot.z)).slice(0, TRIES);
+      spot.out = others.some((other) => wayClear(pilot, berth, source.walk, source.plan, spot, other));
     }
-    return null;
+    return spot.out;
   }
 
   // Whether a spot is where another pilot of the same ship stands or is going.
@@ -722,6 +728,10 @@ export function createPilots(scene, figure, sources, camera) {
     }
     const here = { x: pilot.x, z: pilot.z };
     const reach = (spot) => wayClear(pilot, berth, source.walk, source.plan, here, spot);
+    // A stroll goes only to a spot it can walk on from (wayOut): a way is not always clear back, the
+    // walk reaching further ahead than behind, and the TARDIS's pilot walked into such a spot and
+    // stood there for good (2026-12-09).
+    const onward = (spot) => wayOut(pilot, berth, source, spot) && reach(spot);
     if (pilot.mood === 'work' || pilot.mood === 'ask') {
       const place = spots.find((spot) => spot.work && !taken(pilot, spot)) ?? spots.find((spot) => !taken(pilot, spot)) ?? spots[0];
       const way = Math.hypot(place.x - pilot.x, place.z - pilot.z) > 0.3 && reach(place);
@@ -743,12 +753,20 @@ export function createPilots(scene, figure, sources, camera) {
           continue;
         }
         tries += 1;
-        const way = reach(spot);
+        const way = onward(spot);
         if (way) return send(pilot, spot, pilot.chance() < 0.6 ? 'look' : 'idle', way);
       }
       for (let tries = 0; tries < TRIES && still.length; tries += 1) {
         const [spot] = still.splice(Math.floor(pilot.chance() * still.length), 1);
-        const way = reach(spot);
+        const way = onward(spot);
+        if (way) return send(pilot, spot, pilot.chance() < 0.6 ? 'look' : 'idle', way);
+      }
+      // None of those: its nearest spots past 1.2 m, nearest first. By a big hull most ways across
+      // it are blocked, and twelve tries anywhere found none from a place that has ways near it
+      // (Chewbacca by the Falcon, 2026-12-09).
+      const close = spots.filter((spot) => Math.hypot(spot.x - pilot.x, spot.z - pilot.z) > 1.2 && !taken(pilot, spot)).sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z)).slice(0, TRIES);
+      for (const spot of close) {
+        const way = onward(spot);
         if (way) return send(pilot, spot, pilot.chance() < 0.6 ? 'look' : 'idle', way);
       }
     }
@@ -1129,7 +1147,10 @@ export function createPilots(scene, figure, sources, camera) {
         // it, the ship settled otherwise) sends the pilot to the nearest spot, walking when the
         // way there is clear and otherwise put there.
         if (!standable(source.walk, source.plan, berth, pilot.x, pilot.z, undefined, pilot.clear.place) && pilot.state !== 'walk') {
-          const near = [...pilot.spots].sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z))[0];
+          const nearest = [...pilot.spots].sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z));
+          // Moved on anyway (its berth laid out again, say), a pilot with only strolling to do is put
+          // at the nearest of its TRIES nearest spots it has a way on from (wayOut), as when first put out.
+          const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && wayOut(pilot, berth, source, spot))) || nearest[0];
           const way = !pilot.engaged && wayClear(pilot, berth, source.walk, source.plan, pilot, near);
           if (way) send(pilot, near, 'idle', way);
           else Object.assign(pilot, { x: near.x, z: near.z, state: pilot.engaged ? pilot.state : 'idle', until: seconds + 2 });

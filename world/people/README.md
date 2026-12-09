@@ -208,7 +208,13 @@ nearest point and over every bearing it spans.
 **Where it works and idles.** A pilot works at the first of its places, in their order (the middle
 of the nose first), where one of its idles, looks or work clips fits, by either rule above, and at
 the first of all only where none fits anywhere; strolling, it tries places where one fits before
-the others. So it is not parked where it can do nothing but stand easy. A pilot with nothing to do
+the others, and, when twelve tries anywhere find no way, its twelve nearest places past 1.2 m,
+nearest first: by a big hull most ways across it are shut, and the Falcon's second pilot, put out
+where short ways were open, found none in its tries anywhere and never walked (2026-12-09). It
+strolls only to a place it has a way on from: a way is not always clear back, the walk reaching
+further ahead than behind, and the TARDIS's pilot once walked into such a place and stood there
+for good. A pilot whose place no longer fits (its berth laid out again) and has only strolling to
+do is put at the nearest of its twelve nearest places it has a way on from, else the nearest. So it is not parked where it can do nothing but stand easy. A pilot with nothing to do
 but stroll is put out, the first time, at the first of its places (where it works first) from which
 it has a way, clear or tight, to one of the twelve nearest other places more than 1.2 m off, once
 its walk is worked out; with none such among its first thirty places, where it works. A pilot
