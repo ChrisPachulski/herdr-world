@@ -239,7 +239,7 @@ export function ringDeckMaterial() {
   }, [384, 256], { metal: 0.5, rough: 0.16 });
   // Dark, worn, with a soft sheen of the lamps in it.
   ringSteel.color.set('#5E5E5C');
-  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.7, chips: 0.04, relief: 0.35, bare: '#8A8580', dirt: '#2C2824', contrast: 1.5, mirror: 2.2, spread: 0.2, fill: 0.8 });
+  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.7, chips: 0.01, relief: 0.35, bare: '#6E6A64', dirt: '#2C2824', contrast: 1.5, mirror: 2.2, spread: 0.2, fill: 0.8 });
   return ringSteel;
 }
 
@@ -285,12 +285,12 @@ function cables(pen, w, h) {
 // The ramp's tread, as the hull's: steel-grey deck plate with fine ribs across it and a gold edge
 // each side, worn along the middle where feet go.
 function tread(pen, w, h) {
-  pen.fillStyle = '#6A6C6F';
+  pen.fillStyle = '#5E5C58';
   pen.fillRect(0, 0, w, h);
   for (let y = 0; y < h; y += 8) {
-    pen.fillStyle = '#525457';
+    pen.fillStyle = '#403E3A';
     pen.fillRect(0, y, w, 3);
-    pen.fillStyle = '#7E8083';
+    pen.fillStyle = '#86837C';
     pen.fillRect(0, y + 3, w, 1);
   }
   const worn = pen.createLinearGradient(0, 0, w, 0);
@@ -309,16 +309,20 @@ function tread(pen, w, h) {
 // The passage's roof and the belly's lining: pale plates in ribbed panels, darker toward the foot.
 function lining(pen, w, h) {
   const shade = pen.createLinearGradient(0, 0, 0, h);
-  shade.addColorStop(0, '#BCBBB4');
-  shade.addColorStop(1, '#737779');
+  shade.addColorStop(0, '#C0B6A6');
+  shade.addColorStop(1, '#857B6E');
   pen.fillStyle = shade;
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 4; k += 1) {
     pen.fillStyle = 'rgba(0, 0, 0, 0.3)';
     pen.fillRect(0, (h * (k + 1)) / 5, w, 3);
   }
-  pen.fillStyle = '#4A4844';
+  pen.fillStyle = '#2E2A26';
   pen.fillRect(w * 0.1, h * 0.15, w * 0.8, h * 0.08);
+  for (let i = 0; i < 40; i += 1) {
+    pen.fillStyle = i % 3 ? 'rgba(60,48,36,0.16)' : 'rgba(250,244,232,0.12)';
+    pen.fillRect(w * hash(i + 3.1), h * hash(i + 7.7), 2 + 14 * hash(i + 1.9), 1);
+  }
   bolts(pen, [[w * 0.06, h * 0.06], [w * 0.94, h * 0.06], [w * 0.06, h * 0.94], [w * 0.94, h * 0.94]], 3);
 }
 
@@ -1032,9 +1036,9 @@ export function build({ zones }) {
     red: std('#8E2A20', { rough: 0.6, flat: false }),
     amber: std('#C9A23A', { rough: 0.6, flat: false }),
     green: std('#3E7A46', { rough: 0.6, flat: false }),
-    tread: painted(tread, [256, 256], { rough: 0.7, metal: 0.32 }),
-    lining: painted(lining, [256, 256], { rough: 0.84, metal: 0.25 }),
-    hazard: shared.hazard,
+    tread: metal(painted(tread, [256, 256], { rough: 0.45, metal: 0.55 }), { scale: 1.6, grime: 0.9, chips: 0.04, relief: 0.4, mirror: 0.35, bare: '#A8A39A' }),
+    lining: metal(painted(lining, [256, 256], { rough: 0.6, metal: 0.4 }), { scale: 1.8, grime: 0.9, chips: 0.025, relief: 0.5, mirror: 0.3 }),
+    hazard: metal(shared.hazard.clone(), { grime: 0.9, chips: 0.04 }),
     trim: metal(shared.iron.clone(), { mirror: 0.4, chips: 0.05 }),
     kit: metal(shared.frame.clone(), { chips: 0.06, mirror: 0.4 }),
     lampPanel: shared.lampPanel,
@@ -1119,7 +1123,7 @@ export function build({ zones }) {
 
   // Light: one in the passage, spilling down the ramp to the doorway; five round the ring under the
   // ceiling's lamp panels, the first over the ramp's head; and a soft fill everywhere.
-  const passage = new THREE.PointLight('#E3E8EF', 3.6, 6, 1.9);
+  const passage = new THREE.PointLight('#F2E6D2', 4.2, 6, 1.9);
   passage.position.set(...overTread(DOOR - 0.75, 0, PASS - 0.25));
   zone.add(passage);
   own.passage = passage;
