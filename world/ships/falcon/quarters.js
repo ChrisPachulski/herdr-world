@@ -1134,6 +1134,24 @@ function buildEngine(zone, m) {
   });
   const halos = [-0.45, 0, 0.45].map((x) => glow(frame, '#FFB060', 1.0, cx + x, DRUM.y, cz - DRUM.r - 0.04, 0.4));
 
+  // Louvre rows on the drum's face either side of its vent band, an upper and a lower bank each.
+  for (const s of [-1, 1]) {
+    for (const centre of [0.62, -0.34]) {
+      for (let k = -1.5; k <= 1.5; k += 1) {
+        const a = centre + k * 0.07;
+        pile.put(m.duct, CUBE, [cx + s * 0.43, DRUM.y + (DRUM.r + 0.006) * Math.sin(a), cz - (DRUM.r + 0.006) * Math.cos(a)], [a, 0, 0], [0.34, 0.01, 0.03]);
+      }
+    }
+  }
+  // Overhead: pipe runs across the room before and behind the drum and down either side, and two
+  // lamp panels in the ceiling.
+  for (const [z, r, y] of [[cz - 0.92, 0.032, 0.16], [cz - 0.8, 0.024, 0.13], [cz + 0.9, 0.045, 0.22]]) pile.put(m.pipe, PIPE, [0, H - y, z], along('x'), [r, 2 * W, r]);
+  for (const s of [-1, 1]) {
+    pile.put(m.pipeRed, PIPE, [s * (W - 0.3), H - 0.18, D / 2 + 0.2], along('z'), [0.03, D - 0.8, 0.03]);
+    pile.put(m.dark, CUBE, [s * 1.2, H - 0.03, cz - 0.35], [0, 0, 0], [0.5, 0.06, 0.3]);
+    pile.put(m.lampFace, CUBE, [s * 1.2, H - 0.063, cz - 0.35], [0, 0, 0], [0.42, 0.008, 0.22]);
+  }
+
   // The tanks either side, banded, domed, and piped into the core.
   for (const [tx, tz] of TANKS) {
     pile.put(m.tankShell ?? m.tank, TANK, [tx, 0.9, tz], [0, 0, 0], [0.42, 1.7, 0.42]);
@@ -1659,6 +1677,7 @@ export function build({ zones }) {
   e.tankShell.normalMap = relief(e.tankShell.map.image, { strength: 3, wrap: true });
   e.drum.map = platedSkin(10, 3, 2, '#C4C2BE', 0.44);       // round it 3.3 m, along it 1.4 m
   e.drum.normalMap = relief(e.drum.map.image, { strength: 3, wrap: true });
+  e.lampFace = basic('#E8EEF4');
   e.strap = m.band.clone();
   e.strap.map = strapSkin();
   e.strap.normalMap = relief(e.strap.map.image, { strength: 3, wrap: true });
