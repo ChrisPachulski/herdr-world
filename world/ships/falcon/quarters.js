@@ -666,21 +666,21 @@ function softWorn(pen, w, h, base, seed) {
 function seamGrime(pen, w, h, seams) {
   for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
     const corner = pen.createRadialGradient(x, y, 0, x, y, Math.min(w, h) * 0.3);
-    corner.addColorStop(0, 'rgba(46,36,26,0.4)');
+    corner.addColorStop(0, 'rgba(40,32,24,0.6)');
     corner.addColorStop(1, 'rgba(46,36,26,0)');
     pen.fillStyle = corner;
     pen.fillRect(0, 0, w, h);
   }
   for (const [x0, y0, x1, y1] of [[0, 0, 0, 1], [0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]]) {
     const edge = pen.createLinearGradient(w * x0, h * y0, w * (x0 || x1 ? 1 - x0 : 0) * (x0 || x1 ? 1 : 0), h * (y0 || y1 ? 1 - y0 : 0) * (y0 || y1 ? 1 : 0));
-    edge.addColorStop(0, 'rgba(46,36,26,0.3)');
-    edge.addColorStop(0.08, 'rgba(46,36,26,0)');
+    edge.addColorStop(0, 'rgba(40,32,24,0.45)');
+    edge.addColorStop(0.1, 'rgba(40,32,24,0)');
     pen.fillStyle = edge;
     pen.fillRect(0, 0, w, h);
   }
   for (const k of seams) {
     for (const [x, y, sw, sh] of [[w * k - 5, 0, 12, h], [0, h * k - 5, w, 12]]) {
-      pen.fillStyle = 'rgba(46,36,26,0.16)';
+      pen.fillStyle = 'rgba(40,32,24,0.28)';
       pen.fillRect(x, y, sw, sh);
     }
   }
@@ -688,7 +688,7 @@ function seamGrime(pen, w, h, seams) {
 
 function cabinEnamel() {
   const material = painted((pen, w, h) => {
-    softWorn(pen, w, h, '#BDB2A2', 59);
+    softWorn(pen, w, h, '#A9A69F', 59);
     pen.strokeStyle = '#786E60';
     pen.lineWidth = 1.4;
     pen.strokeRect(3, 3, w - 6, h - 6);
@@ -703,7 +703,7 @@ function cabinEnamel() {
 
 function cabinShell() {
   const material = painted((pen, w, h) => {
-    softWorn(pen, w, h, '#BCB2A4', 41);
+    softWorn(pen, w, h, '#A7A49E', 41);
     // Panel seams, a plate a little under a metre square.
     pen.fillStyle = 'rgba(60,50,40,0.45)';
     for (const k of [0.33, 0.66]) {
@@ -1330,8 +1330,9 @@ function buildEngine(zone, m) {
 
   pile.done();
   const coreLight = roomLamp(frame, '#FFAE6E', CORE_LIGHT, 2.7, [cx, 1.14, cz - 0.76]);
-  roomLamp(frame, '#DCE6F5', 2.8, 5, [0.85, 1.96, 0.94]);
-  roomLamp(frame, '#D9C7AD', 1.55, 3.2, [-1.8, 1.98, 1.51]);
+  // The room's own lamps are kept low, so the drive's slots and the ceiling's panels carry it.
+  roomLamp(frame, '#DCE6F5', 2.2, 5, [0.85, 1.96, 0.94]);
+  roomLamp(frame, '#D9C7AD', 1.2, 3.2, [-1.8, 1.98, 1.51]);
   return {
     ...buildBay(frame, m), indicators, column, sleeve, hoops, halos, blinks, coreLight, alarm: alarmLamp(frame, ENGINE),
     spin: 0, now: 0, last: null,
@@ -1748,7 +1749,9 @@ export function build({ zones }) {
   m.berthRim.color.set('#2A2724');
   m.berthRim.emissiveIntensity = 0.05;
   m.ceiling.color.set('#8A8276');
-  for (const name of ['bunkEnamel', 'bunkShell', 'ceiling', 'deck', 'lockerEdge', 'lockerVent', 'dark', 'frame']) wornBunk(m[name]);
+  // The cabin's enamel and its ceiling a step darker and greyer, as the films' worn bunk room is.
+  for (const [name, c] of [['bunkEnamel', '#D2D2D0'], ['bunkShell', '#D0D0CE'], ['ceiling', '#B8B8B6']]) m[name].color.multiply(new THREE.Color(c));
+  for (const name of ['bunkEnamel', 'bunkShell', 'ceiling', 'deck', 'lockerEdge', 'lockerVent', 'dark', 'frame']) wornBunk(m[name], ['bunkEnamel', 'bunkShell', 'ceiling'].includes(name) ? { tint: '#F4F2EE', grime: 0.95 } : {});
   for (const name of ['berthRim', 'steel', 'bunkSteel']) wornBunk(m[name], { chips: 0.03, mirror: 0.6, bare: '#8E8A82' });
   m.lockers.forEach((material) => wornBunk(material));
   for (const name of ['mattress', 'pillow', 'quiltStone', 'quiltRed', 'quiltOlive', 'curtain', 'duffel', 'jacket']) wornBunk(m[name], { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15 });
@@ -1768,8 +1771,8 @@ export function build({ zones }) {
   e.strap = m.band.clone();
   e.strap.map = strapSkin();
   e.strap.normalMap = relief(e.strap.map.image, { strength: 3, wrap: true });
-  e.tank.color.set('#6E6A64');
-  e.tankShell.color.set('#76726C');
+  e.tank.color.set('#56595C');
+  e.tankShell.color.set('#5C5F63');
   e.strap.color.set('#8A4A2E');
   e.duct.color.set('#4C4844');
   e.hose.color.set('#2E2C2A');
@@ -1795,13 +1798,14 @@ export function build({ zones }) {
   e.bayIron.color.set('#38342F');
   e.bayIron.emissiveIntensity = 0.05;
   e.machine.color.set('#A8A096');
-  e.drum.color.set('#9C958B');
+  e.drum.color.set('#8C8F93');
   for (const name of ['deckDark', 'ceilingDark', 'machine', 'dark', 'desk', 'duct', 'bayWall', 'bayIron', 'bayRed', 'toolbox', 'lockerVent', 'frame', 'key']) worn(e[name]);
-  for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A' });
+  for (const name of ['tank', 'steel', 'bunkSteel', 'flange', 'baySteel', 'bayEdge', 'pipe', 'copper']) worn(e[name], { chips: 0.012, mirror: 0.7, bare: '#A8A39A', ...(name === 'tank' ? { tint: '#F2F2F2', dirt: '#2A2928' } : {}) });
   for (const name of ['pipeRed', 'band', 'strap', 'wheel', 'filmGrip']) worn(e[name], { chips: 0.05, grime: 0.9, bare: '#9A8E80' });
-  worn(e.tankShell, { chips: 0.012, mirror: 0.7, bare: '#A8A39A', relief: 0.3 });
+  // The tanks and the drum are grey steel, grimed grey; the rust is left to their straps and seams.
+  worn(e.tankShell, { chips: 0.012, mirror: 0.7, bare: '#A9AAAC', relief: 0.3, tint: '#F2F2F2', dirt: '#2A2928' });
   for (const name of ['hose', 'bayHose', 'cable']) worn(e[name], { chips: 0, relief: 0.3, mirror: 0.4 });
-  worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C8C2B8' });
+  worn(e.drum, { grime: 0.7, chips: 0.03, mirror: 0.4, bare: '#C4C5C7', tint: '#F2F2F2', dirt: '#2A2928' });
   worn(e.enginePads, { scale: 1.6, grime: 0.7, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
   e.bayFace.forEach((face) => worn(face, { chips: 0.03 }));
   const engine = buildEngine(zones.engine, e);
