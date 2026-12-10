@@ -1574,7 +1574,7 @@ function drawCarpet(pen, w, h) {
   const c = w / 2;
   const m = c / (R - 0.5);                              // canvas units to the metre
   // A dark red ground, its dye a little uneven in broad soft patches.
-  pen.fillStyle = '#3E0E0C';
+  pen.fillStyle = '#3C1416';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 40; k += 1) {
     pen.fillStyle = `rgba(${k % 2 ? '24,4,4' : '90,26,20'},0.07)`;
@@ -1603,52 +1603,29 @@ function drawCarpet(pen, w, h) {
       pen.fill();
     }
   };
-  // The medallion round the stair's foot: four rings, each a repeat of one small palmette.
+  // The field runs from the column's collar out to the border, one all-over ground of fine
+  // arabesque, with only a faint line round the stair's foot.
   const inner = (WARDROBE.column + 0.12) * m;
-  const rings = [0.35, 0.65, 0.95, 1.25].map((d) => inner + d * m);
-  for (const r of rings) {
-    pen.beginPath();
-    pen.arc(c, c, r - m * 0.11, 0, TAU);
-    pen.stroke();
-    const n = Math.round((TAU * r) / (m * 0.22));
-    for (let k = 0; k < n; k += 1) {
-      const t = (k / n) * TAU;
-      palmette(c + Math.cos(t) * r, c + Math.sin(t) * r, t, m * 0.09);
-    }
-  }
-  // Between the rings, small leaves in pairs.
-  for (let g = 0; g < rings.length; g += 1) {
-    const r = rings[g] + m * 0.15;
-    const n = Math.round((TAU * r) / (m * 0.12));
-    for (let k = 0; k < n; k += 1) {
-      const t = ((k + 0.5) / n) * TAU;
-      for (const s of [-1, 1]) {
-        pen.fillStyle = k % 2 ? 'rgba(150,56,32,0.45)' : ochre;
-        pen.beginPath();
-        pen.ellipse(c + Math.cos(t) * r, c + Math.sin(t) * r, m * 0.05, m * 0.018, t + s * 0.9, 0, TAU);
-        pen.fill();
-      }
-    }
-  }
-  pen.fillStyle = ochre;
-  const field0 = rings[3] + m * 0.2;
+  pen.strokeStyle = 'rgba(150,104,52,0.18)';
+  pen.lineWidth = m * 0.02;
   pen.beginPath();
-  pen.arc(c, c, field0, 0, TAU);
+  pen.arc(c, c, inner + m * 0.25, 0, TAU);
   pen.stroke();
-  // The field covered all over, close, in scrolling arabesques: on a diagonal lattice 36 cm
-  // apart, a round gold flower at each node and vines in ochre and rust curling out of it into
-  // leaves, among small rosettes.
+  const field0 = inner + m * 0.05;
+  // The field covered all over, close, in fine scrolling arabesques: on a diagonal lattice 20 cm
+  // apart, a round gold flower at each node and thin vines in ochre and rust curling out of it
+  // into leaves, among small rosettes and tendrils.
   const field1 = c - m * 0.45;
   const inField = (x, y) => {
     const d = Math.hypot(x - c, y - c);
     return d > field0 + m * 0.12 && d < field1 - m * 0.12;
   };
-  const vine = 'rgba(150,104,52,0.3)';
-  const rust = 'rgba(140,60,36,0.34)';
-  const lattice = m * 0.36;
+  const vine = 'rgba(156,124,74,0.42)';
+  const rust = 'rgba(140,72,52,0.44)';
+  const lattice = m * 0.24;
   pen.lineCap = 'round';
-  for (let i = -24; i <= 24; i += 1) {
-    for (let j = -24; j <= 24; j += 1) {
+  for (let i = -44; i <= 44; i += 1) {
+    for (let j = -44; j <= 44; j += 1) {
       const [x, y] = [c + (i + j) * lattice * 0.7071, c + (i - j) * lattice * 0.7071];
       if (!inField(x, y)) continue;
       const k = (i * 7 + j * 3) & 3;
@@ -1658,7 +1635,7 @@ function drawCarpet(pen, w, h) {
         const reach = lattice * (0.32 + 0.16 * hash(i + j * 7.1 + q * 3.3));
         const [ex, ey] = [x + Math.cos(t) * reach, y + Math.sin(t) * reach];
         pen.strokeStyle = q % 2 ? vine : rust;
-        pen.lineWidth = m * 0.016;
+        pen.lineWidth = m * 0.011;
         pen.beginPath();
         pen.moveTo(x, y);
         pen.bezierCurveTo(x + Math.cos(t + 0.8) * lattice * 0.3, y + Math.sin(t + 0.8) * lattice * 0.3, ex + Math.cos(t - 1.2) * lattice * 0.2, ey + Math.sin(t - 1.2) * lattice * 0.2, ex, ey);
@@ -1678,7 +1655,7 @@ function drawCarpet(pen, w, h) {
         pen.fill();
       }
       // A round flower at the node: two rings of petals in dull gold round a dark eye.
-      for (const [ring, petals, color] of [[0.16, 12, 'rgba(168,124,60,0.38)'], [0.08, 8, k % 2 ? vine : rust]]) {
+      for (const [ring, petals, color] of [[0.2, 12, 'rgba(168,138,88,0.45)'], [0.1, 8, k % 2 ? 'rgba(168,138,88,0.42)' : rust]]) {
         pen.fillStyle = color;
         for (let q = 0; q < petals; q += 1) {
           const t = (q / petals) * TAU;
@@ -1696,13 +1673,26 @@ function drawCarpet(pen, w, h) {
   pen.fillStyle = ochre;
   pen.strokeStyle = ochre;
   pen.lineWidth = m * 0.025;
-  // And small rosettes 8 cm across on a diagonal grid 18 cm apart.
-  const step = m * 0.18;
-  for (let i = -40; i <= 40; i += 1) {
-    for (let j = -40; j <= 40; j += 1) {
+  // Small tendrils curling between, one to each 7 cm, and small rosettes 6 cm across on a
+  // diagonal grid 10 cm apart.
+  pen.lineWidth = m * 0.008;
+  for (let k = 0; k < 22000; k += 1) {
+    const [x, y] = [hash(k * 1.37) * w, hash(k * 2.91) * h];
+    const d = Math.hypot(x - c, y - c);
+    if (d < field0 + m * 0.1 || d > field1 - m * 0.1) continue;
+    const t = hash(k * 3.7) * TAU;
+    pen.strokeStyle = k % 3 ? vine : rust;
+    pen.beginPath();
+    pen.arc(x, y, m * (0.015 + 0.015 * hash(k * 5.3)), t, t + 4);
+    pen.stroke();
+  }
+  pen.fillStyle = ochre;
+  const step = m * 0.1;
+  for (let i = -80; i <= 80; i += 1) {
+    for (let j = -80; j <= 80; j += 1) {
       const [x, y] = [c + (i + j) * step * 0.7071, c + (i - j) * step * 0.7071];
       const d = Math.hypot(x - c, y - c);
-      if (d > field0 + m * 0.1 && d < field1 - m * 0.1) rosette(x, y, m * 0.04);
+      if (d > field0 + m * 0.1 && d < field1 - m * 0.1) rosette(x, y, m * 0.03);
     }
   }
   // The border at the wall: a band of running leaves between two lines.

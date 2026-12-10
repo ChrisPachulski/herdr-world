@@ -330,78 +330,153 @@ function drawPersian(pen, w, h) {
     pen.ellipse(lx, ly, w * 0.009, w * 0.004, along ? 0.6 : -0.6, 0, TAU);
     pen.fill();
   });
-  // The field: woven all over in small interlocking figures with no ground showing: a lattice of
-  // dark blue diamonds, a rosette in each, four curled leaves reaching from it into the corners,
-  // and a small four-petal flower where the lattice crosses; madder, rust, dull cream and blue,
-  // all close in value, as old wool is.
+  // The field: woven all over in small interlocking figures with no ground showing, on a lattice
+  // of dark blue lines that wander a little as a hand-knotted rug's do; each diamond holds one of
+  // five figures (a rosette in leaves, a cross flower, a pinwheel of leaves, a star, a hooked
+  // lozenge), turned and mirrored from one to the next; madder, rust, dull cream and blue, close in
+  // value, as old wool is. Over it a lobed medallion in the middle and a quarter of one in each
+  // corner.
   const x0 = w * 0.135;
   const y0 = w * 0.135;
   const cell = w * 0.036;
-  const grounds = ['#5A2620', '#62302A', '#52241E', '#5E2A22'];
+  const grounds = ['#5A2620', '#62302A', '#52241E', '#5E2A22', '#4E2A2A'];
   const petals = ['#A88A64', '#8A3A26', '#7A4A30', '#4A5A78', '#5A6A86', '#9A5A3A'];
-  const leaves = ['#3A4A6A', '#7A5A34', '#4A5A44', '#9A6A3A'];
+  const leaves = ['#3A4A6A', '#7A5A34', '#4A5A44', '#9A6A3A', '#6A3024'];
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  // Where a point of the lattice really lies: pulled a little off true, smoothly, so the lines
+  // wander but every diamond still meets its neighbours.
+  const warp = (x, y) => [x + cell * 0.1 * Math.sin(y * 0.021 + 1.7 * Math.sin(x * 0.013)), y + cell * 0.1 * Math.sin(x * 0.019 + 1.3 * Math.sin(y * 0.011))];
+  const petal = (x, y, long, wide, a) => {
+    pen.beginPath();
+    pen.ellipse(x, y, long, wide, a, 0, TAU);
+    pen.fill();
+  };
+  const motifs = [
+    (s) => {
+      pen.fillStyle = pick(leaves);
+      for (let q = 0; q < 4; q += 1) { const a = (q * TAU) / 4; petal(Math.cos(a) * s * 0.26, Math.sin(a) * s * 0.26, s * 0.12, s * 0.06, a + 0.5); }
+      pen.fillStyle = pick(petals);
+      for (let q = 0; q < 8; q += 1) { const a = (q * TAU) / 8; petal(Math.cos(a) * s * 0.1, Math.sin(a) * s * 0.1, s * 0.07, s * 0.035, a); }
+    },
+    (s) => {
+      pen.fillStyle = pick(petals);
+      for (let q = 0; q < 4; q += 1) { const a = (q * TAU) / 4; petal(Math.cos(a) * s * 0.17, Math.sin(a) * s * 0.17, s * 0.15, s * 0.07, a); }
+      pen.fillStyle = pick(leaves);
+      for (let q = 0; q < 4; q += 1) { const a = (q * TAU) / 4 + TAU / 8; petal(Math.cos(a) * s * 0.2, Math.sin(a) * s * 0.2, s * 0.05, s * 0.05, 0); }
+    },
+    (s) => {
+      pen.fillStyle = pick(leaves);
+      for (let q = 0; q < 4; q += 1) { const a = (q * TAU) / 4; petal(Math.cos(a) * s * 0.16 + Math.cos(a + 1.3) * s * 0.07, Math.sin(a) * s * 0.16 + Math.sin(a + 1.3) * s * 0.07, s * 0.17, s * 0.06, a + 0.9); }
+      pen.fillStyle = pick(petals);
+      petal(0, 0, s * 0.08, s * 0.08, 0);
+    },
+    (s) => {
+      pen.fillStyle = pick(petals);
+      pen.beginPath();
+      for (let q = 0; q < 16; q += 1) {
+        const a = (q * TAU) / 16;
+        const r = q % 2 ? s * 0.13 : s * 0.3;
+        if (q === 0) pen.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else pen.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      pen.closePath();
+      pen.fill();
+    },
+    (s) => {
+      pen.fillStyle = pick(leaves);
+      pen.beginPath();
+      pen.moveTo(0, -s * 0.3);
+      pen.lineTo(s * 0.3, 0);
+      pen.lineTo(0, s * 0.3);
+      pen.lineTo(-s * 0.3, 0);
+      pen.closePath();
+      pen.fill();
+      pen.fillStyle = pick(petals);
+      for (let q = 0; q < 4; q += 1) {
+        const a = (q * TAU) / 4;
+        pen.fillRect(Math.cos(a) * s * 0.3 - s * 0.04, Math.sin(a) * s * 0.3 - s * 0.04, s * 0.08 + Math.cos(a + 1.57) * s * 0.06, s * 0.08);
+      }
+      petal(0, 0, s * 0.1, s * 0.1, 0);
+    },
+  ];
   pen.save();
   pen.beginPath();
   pen.rect(x0, y0, w - 2 * x0, h - 2 * y0);
   pen.clip();
-  const diamond = (cx, cy, r) => {
-    pen.beginPath();
-    pen.moveTo(cx, cy - r);
-    pen.lineTo(cx + r, cy);
-    pen.lineTo(cx, cy + r);
-    pen.lineTo(cx - r, cy);
-    pen.closePath();
-  };
   for (let j = -1; j < (h - 2 * y0) / (cell / 2) + 2; j += 1) {
     for (let i = -1; i < (w - 2 * x0) / cell + 2; i += 1) {
       const cx = x0 + i * cell + (j % 2 ? cell / 2 : 0);
       const cy = y0 + (j * cell) / 2;
-      pen.fillStyle = grounds[Math.floor(rand() * grounds.length)];
-      diamond(cx, cy, cell / 2);
+      const corners = [[cx, cy - cell / 2], [cx + cell / 2, cy], [cx, cy + cell / 2], [cx - cell / 2, cy]].map(([x, y]) => warp(x, y));
+      pen.fillStyle = pick(grounds);
+      pen.beginPath();
+      corners.forEach(([x, y], k) => (k ? pen.lineTo(x, y) : pen.moveTo(x, y)));
+      pen.closePath();
       pen.fill();
       pen.strokeStyle = '#262A40';
       pen.lineWidth = cell * 0.09;
       pen.stroke();
-      // Four curled leaves from the middle toward the corners, filling the diamond.
-      const leaf = leaves[Math.floor(rand() * leaves.length)];
-      for (let q = 0; q < 4; q += 1) {
-        const a = (q * TAU) / 4 - Math.PI / 2;
-        pen.fillStyle = leaf;
-        pen.beginPath();
-        pen.ellipse(cx + Math.cos(a) * cell * 0.26, cy + Math.sin(a) * cell * 0.26, cell * 0.12, cell * 0.06, a + 0.5, 0, TAU);
-        pen.fill();
-      }
-      // The rosette: eight petals round a dark eye.
-      const petal = petals[Math.floor(rand() * petals.length)];
-      pen.fillStyle = petal;
-      for (let q = 0; q < 8; q += 1) {
-        const a = (q * TAU) / 8;
-        pen.beginPath();
-        pen.ellipse(cx + Math.cos(a) * cell * 0.1, cy + Math.sin(a) * cell * 0.1, cell * 0.07, cell * 0.035, a, 0, TAU);
-        pen.fill();
-      }
+      const [mx, my] = warp(cx, cy);
+      pen.save();
+      pen.translate(mx, my);
+      pen.rotate(Math.floor(rand() * 4) * (Math.PI / 2));
+      pen.scale(rand() < 0.5 ? -1 : 1, 1);
+      motifs[Math.floor(rand() * motifs.length)](cell);
       pen.fillStyle = '#2A1E24';
-      pen.beginPath();
-      pen.arc(cx, cy, cell * 0.04, 0, TAU);
-      pen.fill();
-      // A small four-petal flower on the lattice where it crosses, above and below.
-      pen.fillStyle = ['#A88A64', '#8A4630', '#3A4A6A'][Math.floor(rand() * 3)];
-      for (const dy of [-cell / 2]) {
-        for (let q = 0; q < 4; q += 1) {
-          const a = (q * TAU) / 4;
-          pen.beginPath();
-          pen.ellipse(cx + Math.cos(a) * cell * 0.06, cy + dy + Math.sin(a) * cell * 0.06, cell * 0.06, cell * 0.03, a, 0, TAU);
-          pen.fill();
-        }
-      }
+      petal(0, 0, cell * 0.035, cell * 0.035, 0);
+      pen.restore();
+      // A small flower where the lattice crosses.
+      pen.fillStyle = pick(['#A88A64', '#8A4630', '#3A4A6A']);
+      const [tx, ty] = corners[0];
+      for (let q = 0; q < 4; q += 1) { const a = (q * TAU) / 4; petal(tx + Math.cos(a) * cell * 0.06, ty + Math.sin(a) * cell * 0.06, cell * 0.06, cell * 0.03, a); }
     }
   }
+  // A lobed medallion: navy edged in cream, rings of petals inward to a madder heart and a rosette,
+  // and a pendant above and below it; `quarter` pieces of the same in the corners.
+  const lobed = (x, y, rx, ry, color) => {
+    pen.fillStyle = color;
+    pen.beginPath();
+    for (let k = 0; k <= 200; k += 1) {
+      const t = (k / 200) * TAU;
+      const r = 0.86 + 0.14 * Math.abs(Math.cos(t * 6));
+      if (k === 0) pen.moveTo(x + Math.cos(t) * rx * r, y + Math.sin(t) * ry * r);
+      else pen.lineTo(x + Math.cos(t) * rx * r, y + Math.sin(t) * ry * r);
+    }
+    pen.closePath();
+    pen.fill();
+  };
+  const medallion = (x, y, rx, ry) => {
+    lobed(x, y, rx, ry, '#A88A64');
+    lobed(x, y, rx * 0.95, ry * 0.95, '#262A40');
+    for (const [k, n, color] of [[0.8, 28, '#9A5A3A'], [0.62, 22, '#A88A64'], [0.45, 16, '#5A6A86']]) {
+      pen.fillStyle = color;
+      for (let q = 0; q < n; q += 1) {
+        const t = (q / n) * TAU;
+        petal(x + Math.cos(t) * rx * k, y + Math.sin(t) * ry * k, cell * 0.3, cell * 0.12, t);
+      }
+    }
+    lobed(x, y, rx * 0.34, ry * 0.34, '#A88A64');
+    lobed(x, y, rx * 0.31, ry * 0.31, '#5A2620');
+    pen.fillStyle = '#A88A64';
+    for (let q = 0; q < 8; q += 1) { const a = (q * TAU) / 8; petal(x + Math.cos(a) * rx * 0.14, y + Math.sin(a) * ry * 0.14, rx * 0.1, rx * 0.04, a); }
+    pen.fillStyle = '#2A1E24';
+    petal(x, y, cell * 0.25, cell * 0.25, 0);
+  };
+  const centre = [w / 2, h / 2];
+  for (const s of [-1, 1]) {
+    pen.fillStyle = '#262A40';
+    pen.beginPath();
+    pen.moveTo(centre[0] - w * 0.05, centre[1] + s * h * 0.12);
+    pen.lineTo(centre[0], centre[1] + s * h * 0.19);
+    pen.lineTo(centre[0] + w * 0.05, centre[1] + s * h * 0.12);
+    pen.closePath();
+    pen.fill();
+    pen.fillStyle = '#A88A64';
+    petal(centre[0], centre[1] + s * h * 0.17, cell * 0.4, cell * 0.4, 0);
+  }
+  medallion(centre[0], centre[1], w * 0.22, h * 0.13);
+  for (const [cx, cy] of [[x0, y0], [w - x0, y0], [x0, h - y0], [w - x0, h - y0]]) medallion(cx, cy, w * 0.17, w * 0.17);
   pen.restore();
-  // A quiet medallion and corner pieces, a shade darker.
-  pen.fillStyle = 'rgba(40,36,56,0.35)';
-  pen.beginPath();
-  pen.ellipse(w / 2, h / 2, w * 0.2, h * 0.14, 0, 0, TAU);
-  pen.fill();
   // Wear: the pile thinner in patches.
   for (let k = 0; k < 900; k += 1) {
     pen.fillStyle = `rgba(${rand() < 0.5 ? '20,10,8' : '200,170,130'},0.06)`;
