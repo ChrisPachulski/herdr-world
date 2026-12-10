@@ -99,7 +99,7 @@ const LENS_AT = (wide) => {
   return COLS.map(({ u, rise }) => [0.5 - u / wide, up(rise)]);
 };
 function drawGlow(pen, w, h, wide) {
-  pen.fillStyle = '#404040';
+  pen.fillStyle = '#4A4A4A';
   pen.fillRect(0, 0, w, h);
   // Pixels to the metre across and up: the tile is a panel wide and a row tall, so a round pool
   // is drawn squeezed across to stay round on the wall.
@@ -280,7 +280,7 @@ const CUM = RINGS.map((ring, j) => RINGS.slice(1, j + 1).reduce((sum, q, i) => s
 const LONG = CUM[CUM.length - 1];
 // The wall's glow: its emissive colour and level; the dome carries the same, so the two never
 // part at the eave.
-const WALL_GLOW = { color: '#B88A46', level: 0.9 };
+const WALL_GLOW = { color: '#C49248', level: 1.12 };
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its

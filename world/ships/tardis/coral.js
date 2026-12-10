@@ -260,7 +260,7 @@ export function idle(t, parts, drive = {}, all = {}) {
   const shine = shell.shine ?? 1;
   const amber = (1 - 0.2 * (shell.away ?? 0)) * (drive.cloister ? 0.7 : 1);
   for (const skin of parts.skins) {
-    skin.material.emissive.copy(BONE).multiplyScalar(0.5 * Math.min(1.3, shine) * amber).lerp(TEAL, 0.8 * wash).multiplyScalar(1 - 0.88 * wash);
+    skin.material.emissive.copy(BONE).multiplyScalar(0.65 * Math.min(1.3, shine) * amber).lerp(TEAL, 0.8 * wash).multiplyScalar(1 - 0.88 * wash);
     skin.material.color.copy(skin.base).lerp(SHADE, 0.92 * wash);
   }
 }
