@@ -11,7 +11,7 @@ import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { TAU, heap, cable, roundel, crustSkin, merge, disc } from './kit.js';
 import { PIT, LANDING, WALL, EAVE, CROWN, CANOPY, BACK, BAY, BULKHEAD as FLAT, PERCH, LADDER, THRESHOLD, LEAN, MOUTH, LATCH, mouthOver, mouthUnder, mouthStop, domeAt, domeY } from './plan.js';
 import * as coralPart from './coral.js';
-import { metal } from './worn.js';
+import { metal, plain } from './worn.js';
 
 // The wall: 24 panels round, a broad rib between each two. Panel k lies between ribs k and k + 1
 // and is centred on bearing (k + 1) x 15 degrees, so a panel stands square across from the doors.
@@ -126,7 +126,9 @@ function drawGlow(pen, w, h, wide) {
   }
   // A faint warmth where each upright row's lenses sit; the light they throw on the plate is each
   // roundel's own halo (halo()), which follows the roundels up the lean and round the bay as well.
-  for (const [x, y] of LENS_AT(wide)) round(x, y, 0.42, [[0, 'rgba(110,110,110,0.5)'], [1, 'rgba(110,110,110,0)']]);
+  // At the lowest graphics level there are no halos: the lit pools are drawn here instead, as before.
+  const pool = plain ? [[0, '#FFFFFF'], [0.3, '#C8C8C8'], [0.6, '#5A5A5A'], [1, 'rgba(38,38,38,0)']] : [[0, 'rgba(110,110,110,0.5)'], [1, 'rgba(110,110,110,0)']];
+  for (const [x, y] of LENS_AT(wide)) round(x, y, plain ? 0.4 : 0.42, pool);
   for (let k = 0; k < 900; k += 1) {
     pen.fillStyle = hash(k * 2.3) > 0.5 ? 'rgba(255,255,255,0.1)' : 'rgba(10,10,10,0.25)';
     pen.fillRect(hash(k * 1.7) * w, hash(k * 3.1) * h, 1 + 3 * hash(k * 4.3), 1 + 2 * hash(k * 5.9));
@@ -394,7 +396,7 @@ function walls(room, mats) {
   const put = (at, turn, lensTurn, y, lens = lenses[bandOf(y)], g = 1, into = marks) => {
     const size = [g, g, g];
     into.put(fins, frame.frame, at, turn, size);
-    into.put(glowOn, haloQuad, at, lensTurn, size);
+    if (!plain) into.put(glowOn, haloQuad, at, lensTurn, size);
     into.put(lens, frame.lens, at, lensTurn, size);
     const n = hash(at[0] * 3.1 + at[1] * 7.7 + at[2] * 1.3);
     if (n < 0.34 && g > 0.6) into.put(n < 0.12 ? dimmest : dimmer, film, at, lensTurn, size);

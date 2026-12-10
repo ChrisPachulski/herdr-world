@@ -7,7 +7,7 @@
 // plan.js. The design this follows is written out in the ship's design file.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { TAU, heap, merge, cable, coil } from './kit.js';
-import { leather, rust } from './worn.js';
+import { leather, rust, plain } from './worn.js';
 import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, HOLE as OPENING } from './plan.js';
 
 const FACE = BULKHEAD.face;                         // the flat wall round the doors, which the landing meets
@@ -878,8 +878,7 @@ export function build({ zones, mats }) {
   // The mesh's underside a plate's depth below it, dark: the holes show their walls and the lands
   // of the far side shift against the near as the eye moves, so the floor reads as a grating with
   // thickness and not a printed sheet (16, 23, 39).
-  const deep = meshFloor(open, '#0A0C0B', 0.02);
-  merge(room, floors.map((g) => planar(g.clone().translate(0, -0.035, 0))), deep);
+  if (!plain) merge(room, floors.map((g) => planar(g.clone().translate(0, -0.035, 0))), meshFloor(open, '#0A0C0B', 0.02));
   merge(room, floors.map(planar), steel);
   // The stair's and the gallery's treads: open dark rusty mesh, its holes kept open across the
   // room by coverage rather than a cut, so the lit gold wall behind shows through a dark grid and

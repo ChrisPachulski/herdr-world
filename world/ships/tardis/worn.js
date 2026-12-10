@@ -7,6 +7,15 @@
 import { THREE } from '../../../storyboard/rig.js';
 import { wear, relief, occlude } from '../../../storyboard/shipkit.js';
 
+// Whether the page draws at the lowest graphics level, read as wear reads it: there what wear and
+// the shade would add is left off, and so is what this ship adds over them (the roundels' halos,
+// the grating's underside).
+export const plain = (() => {
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('graphics');
+  if (['low', 'medium', 'high', 'ultra'].includes(asked)) return asked === 'low';
+  return globalThis.document?.querySelector?.('meta[name="herdr-world-graphics"]')?.content === 'low';
+})();
+
 const hash = (n) => {
   const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return s - Math.floor(s);
