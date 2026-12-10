@@ -586,6 +586,15 @@ const FROND = (() => {
   return new THREE.ShapeGeometry(shape);
 })();
 
+// An ivy leaf: a small heart, 7 cm across.
+const IVY = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.035);
+  shape.bezierCurveTo(0.05, -0.005, 0.04, 0.04, 0, 0.02);
+  shape.bezierCurveTo(-0.04, 0.04, -0.05, -0.005, 0, -0.035);
+  return new THREE.ShapeGeometry(shape, 3);
+})();
+
 // A potted fern, its fronds hung over the pot's rim.
 function fern(pile, mats, [x, y, z], size = 1) {
   pile.put(mats.pot, new THREE.CylinderGeometry(0.11 * size, 0.08 * size, 0.18 * size, 10), [x, y + 0.09 * size, z]);
@@ -650,6 +659,17 @@ function reading(room, pile, mats) {
   // On top: a fern, a blue-and-white jar and a brass armillary sphere.
   const crown = LEVEL + high + 0.1;
   fern(pile, mats, at(a0 + 0.18, 4.8, crown), 1.2);
+  // An ivy in a pot at the other end, trailing down over the shelves' face.
+  pile.put(mats.pot, new THREE.CylinderGeometry(0.1, 0.08, 0.16, 10), at(a1 - 0.32, 4.8, crown + 0.08));
+  for (let s = 0; s < 5; s += 1) {
+    const a = a1 - 0.42 + s * 0.05;
+    const long = 0.6 + 0.9 * hash(s * 3.7);
+    for (let k = 0; k < 14; k += 1) {
+      const d = (k / 14) * long;
+      const leaf = at(a + 0.012 * Math.sin(k * 1.3 + s), 4.7 - 0.02 * Math.sin(k + s), crown + 0.1 - d);
+      pile.put(mats.leaf, IVY, leaf, [0.3 * Math.sin(k * 2.1), a + Math.PI + 0.4 * Math.sin(k * 1.7 + s), 0.4 * Math.cos(k * 1.1)], [0.8, 0.8, 0.8]);
+    }
+  }
   pile.put(mats.china, new THREE.LatheGeometry([[0.001, 0], [0.07, 0], [0.1, 0.1], [0.08, 0.2], [0.04, 0.24], [0.05, 0.27], [0.001, 0.28]].map(([r, y]) => new THREE.Vector2(r, y)), 12), at((a0 + a1) / 2, 4.8, crown));
   const arm = at(a1 - 0.15, 4.8, crown + 0.22);
   pile.put(mats.brass, new THREE.CylinderGeometry(0.06, 0.07, 0.04, 10), at(a1 - 0.15, 4.8, crown + 0.02));
