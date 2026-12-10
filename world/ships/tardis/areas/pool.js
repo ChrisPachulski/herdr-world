@@ -11,7 +11,7 @@ import { THREE, std, basic, canvasTex, sign, glow, text, fitFont } from '../../.
 import { TAU, FACE, heap, gallifreyan } from '../kit.js';
 import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, LADDERS, PLAN, tollAt } from '../plan.js';
 import { dice, arched, PASS } from './library.js';
-import { metal, shadeRoom } from '../worn.js';
+import { metal, shadeRoom, plain } from '../worn.js';
 
 const [CX, CZ] = POOL.at;
 const X0 = CX - POOL.half[0];                       // the west end
@@ -225,8 +225,8 @@ function drawFrond(pen, w, h) {
 // Soft light round a lamp under the water.
 function drawHalo(pen, w, h) {
   const light = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  light.addColorStop(0, 'rgba(255,240,200,0.95)');
-  light.addColorStop(0.25, 'rgba(190,230,200,0.4)');
+  light.addColorStop(0, 'rgba(255,200,90,0.75)');
+  light.addColorStop(0.25, 'rgba(230,180,90,0.3)');
   light.addColorStop(1, 'rgba(0,80,120,0)');
   pen.fillStyle = light;
   pen.fillRect(0, 0, w, h);
@@ -337,7 +337,6 @@ function waterMaterial(lamps) {
       lamps: { value: lamps.map((lamp) => lamp.position.clone()) },
       tints: { value: lamps.map((lamp) => new THREE.Color(lamp.color)) },
       duck: { value: new THREE.Vector2(POOL.water.at[0] + 1.6, POOL.water.at[1] + 0.8) },
-      posts: { value: POSTS.map(({ x, z, n }) => new THREE.Vector3(x, SPRING - 0.3, z + n * 0.3)) },
     }]),
     vertexShader: FOGGED.vertex,
     fragmentShader: `
@@ -345,7 +344,6 @@ function waterMaterial(lamps) {
       uniform vec3 lamps[3];
       uniform vec3 tints[3];
       uniform vec2 duck;
-      uniform vec3 posts[${POSTS.length}];
       varying vec3 seen;
       #include <fog_pars_fragment>
 
@@ -452,17 +450,9 @@ function waterMaterial(lamps) {
           glints += tints[i] * s;
           shine += s;
         }
-        // Each pilaster's lamp glints off the ripples, broken up as they move (the target).
-        for (int i = 0; i < ${POSTS.length}; i++) {
-          vec3 toward = normalize(posts[i] - seen);
-          float hot = max(dot(bounce, toward), 0.0);
-          float s = pow(hot, 900.0) * 1.3 + pow(hot, 160.0) * 0.06;
-          glints += vec3(${f(WARM_LAMP.r)}, ${f(WARM_LAMP.g)}, ${f(WARM_LAMP.b)}) * s;
-          shine += s * 0.6;
-        }
-        vec3 body = mix(vec3(0.07, 0.54, 0.54), vec3(0.02, 0.26, 0.32), smoothstep(${f(WATER.x0)}, ${f(WATER.x1)}, seen.x));
+        vec3 body = mix(vec3(0.14, 0.54, 0.52), vec3(0.06, 0.3, 0.32), smoothstep(${f(WATER.x0)}, ${f(WATER.x1)}, seen.x));
         vec3 color = mix(body, shown, max(fresnel, 0.12)) + glints;
-        float alpha = clamp(mix(0.42, 0.97, fresnel) + shine * 0.5, 0.0, 1.0);
+        float alpha = clamp(mix(0.52, 0.97, fresnel) + shine * 0.5, 0.0, 1.0);
         gl_FragColor = vec4(color, alpha);
         #include <fog_fragment>
       }
@@ -483,6 +473,7 @@ function causticMaterial() {
       water: { value: new THREE.Vector4(WATER.x0, WATER.z0, WATER.x1, WATER.z1) },
       surface: { value: SURFACE },
       bright: { value: 1 },
+      lamps: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, -99, 0)) },   // the lights under the water (basin)
     },
     vertexShader: FOGGED.vertex.replace('#include <fog_pars_vertex>', '').replace('#include <fog_vertex>', ''),
     fragmentShader: `
@@ -490,6 +481,7 @@ function causticMaterial() {
       uniform vec4 water;
       uniform float surface;
       uniform float bright;
+      uniform vec3 lamps[6];
       varying vec3 seen;
 
       vec2 hash2(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -524,11 +516,13 @@ function causticMaterial() {
       void main() {
         bool under = seen.y < surface - 0.02;
         vec2 q = (seen.xz + vec2(seen.y * 0.8, -seen.y * 0.6)) * (under ? 1.9 : 0.8);
-        float lit = under ? net(q, time, 0.16) : net(q, time, 0.34);
+        float lit = under ? net(q, time, 0.085) : net(q, time, 0.34);
         vec2 mid = (water.xy + water.zw) * 0.5;
         vec2 span = (water.zw - water.xy) * 0.5;
         float away = length(max(abs(seen.xz - mid) - span, 0.0));
-        float strength = under ? 0.55 : 0.13 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y);
+        float strength = under ? 0.85 : 0.17 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y);
+        // Brightest round the lights under the water.
+        if (under) for (int i = 0; i < 6; i++) { vec3 d = seen - lamps[i]; strength *= 1.0 + 1.2 * exp(-dot(d, d) / 1.2); }
         // Warmer where the pilasters' lamps are: near a long wall, at a pilaster.
         float wall = exp(-pow(min(seen.z - ${Z0.toFixed(3)}, ${Z1.toFixed(3)} - seen.z) / 2.2, 2.0));
         float post = 1.0 - smoothstep(0.4, 1.4, abs(mod(seen.x - ${(RIBS[0] - (RIBS[1] - RIBS[0]) / 2).toFixed(3)}, ${(RIBS[1] - RIBS[0]).toFixed(3)}) - ${((RIBS[1] - RIBS[0]) / 2).toFixed(3)}));
@@ -709,10 +703,13 @@ function basin(room, pile, glare, m) {
   seal.position.set(POOL.water.at[0], floorAt(POOL.water.at[0]) + 0.012, POOL.water.at[1]);
   seal.rotation.z = -fall;
   room.add(seal);
+  let lit = 0;
   for (const x of [LADDERS[0] + 0.1, (x0 + x1) / 2, LADDERS[1] - 0.1]) {
     for (const [z, n] of [[z1, -1], [z0, 1]]) {
       pile.put(m.underlamp, new THREE.CylinderGeometry(0.16, 0.16, 0.02, 16).rotateX(Math.PI / 2), [x, SURFACE - 0.55, z + n * 0.01]);
+      m.caustic.uniforms.lamps.value[lit++].set(x, SURFACE - 0.55, z);
       pile.put(m.halo, new THREE.PlaneGeometry(1.5, 1.5).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55, z + n * 0.025]);
+      if (!plain) pile.put(m.under, new THREE.PlaneGeometry(0.36, 0.55).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55 - 0.36, z + n * 0.03]);   // its short warm reflection below it
       pile.put(m.brass, new THREE.TorusGeometry(0.17, 0.025, 4, 16), [x, SURFACE - 0.55, z + n * 0.012]);
     }
   }
@@ -864,7 +861,7 @@ export function build({ zones, mats }) {
   const m = {
     ...mats,
     tile: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, tiles(8, ['#EFE6D2', '#F2EADA', '#E8DEC8', '#F4EEE0'], '#C8BEA8', 3)), roughness: 0.3, side: THREE.DoubleSide }),
-    pooltile: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, tiles(5, ['#8ED8DE', '#9ADEE2', '#84D0D8', '#A4E2E6'], '#D8F0F0', 9)), roughness: 0.3, emissive: '#0A3A48', emissiveIntensity: 0.6 }),
+    pooltile: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, tiles(5, ['#70C2BC', '#7AC8C2', '#68BCB6', '#84CEC8'], '#C0E6E2', 9)), roughness: 0.3, emissive: '#0A4A44', emissiveIntensity: 0.6 }),   // turquoise
     deck: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, tiles(4, ['#E4DCCA', '#DCD2BE', '#E8E0D0'], '#B8AE98', 17)), roughness: 0.5 }),
     frieze: new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, drawFrieze), roughness: 0.3 }),
     stone: std('#E2D8C2', { rough: 0.5 }),
@@ -873,7 +870,7 @@ export function build({ zones, mats }) {
     green: std('#1E5A50', { rough: 0.3 }),
     border: std('#5A9AC8', { rough: 0.6 }),
     lane: std('#14306A', { rough: 0.4 }),
-    underlamp: basic('#FFF2D8'),
+    underlamp: basic('#FFE6A8', { opacity: 1 }),    // warm yellow, drawn after the water so its green does not cool it (the target)
     halo: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawHalo), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     board: std('#8A5A2E', { rough: 0.5 }),
     mat: std('#2A5A8A', { rough: 0.9 }),
@@ -883,6 +880,7 @@ export function build({ zones, mats }) {
     soil: std('#2A1A10', { rough: 1 }),
     trunk: std('#5A4028', { rough: 1 }),
     caustic: causticMaterial(),
+    under: underStreak(),
   };
   for (const [material, per] of [[m.tile, 1], [m.pooltile, 1], [m.deck, 1], [m.frieze, 1]]) {
     material.map.wrapS = THREE.RepeatWrapping;
@@ -893,12 +891,12 @@ export function build({ zones, mats }) {
   // grout and dry patches duller; the tiled walls and the stone a little grimed, the plaster vault
   // stained. Worn, the room's shade takes them all.
   m.deck.roughness = 0.14;
-  m.deck.color.set('#D2B490');                     // warm tan where it is wet
-  metal(m.deck, { scale: 1.4, grime: 0.5, chips: 0, relief: 0.2, spread: 0.45, dirt: '#5A4A30', mirror: 0.55, room: 'room' });
+  m.deck.color.set('#DCD6CA');                     // pale cream stone
+  metal(m.deck, { scale: 1.4, grime: 0.35, chips: 0, relief: 0.2, spread: 0.35, dirt: '#8A806E', mirror: 0.35, room: 'room' });   // pale cream tile, wet
   m.tile.roughness = 0.22;
   metal(m.tile, { scale: 1.6, grime: 0.45, chips: 0, relief: 0.15, spread: 0.2, dirt: '#5A4A30', mirror: 0.25, room: 'room' });
   metal(m.stone, { scale: 2, grime: 0.5, chips: 0.01, relief: 0.2, bare: '#F0E8D8', dirt: '#5A4A30' });
-  metal(m.plaster, { scale: 0.8, grime: 0.6, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
+  metal(m.plaster, { scale: 0.8, grime: 0.3, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
   const pile = heap(room);
   const glare = heap(room);
   hall(room, pile, glare, m);
@@ -911,20 +909,28 @@ export function build({ zones, mats }) {
   glare.done();
   room.children.find((child) => child.material === m.caustic).renderOrder = 1;
   // The lamps' glow in the water drawn after the water, so it shows through it (as the target has it).
-  for (const child of room.children) if (child.material === m.halo) child.renderOrder = 3;
+  for (const child of room.children) if (child.material === m.halo || child.material === m.underlamp || child.material === m.under) child.renderOrder = 3;
   // A pool of warm light on the tiles at the head of each pilaster, as a lamp over each would throw
   // (the target): drawn over the tiles by multiplying what is there, so they keep their grime.
-  const pools = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(2.4, 3.0).rotateY(n > 0 ? 0 : Math.PI).translate(x, SPRING - 1.0, z + n * 0.02));
-  const lit = new THREE.Mesh(mergeGeometries(pools), wallPool());
-  lit.renderOrder = 3;
-  room.add(lit);
-  const streaks = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(0.8, 2.8).rotateX(-Math.PI / 2).rotateY(n > 0 ? 0 : Math.PI).translate(x, LEVEL + 0.008, z + n * 1.55));
-  const shine = new THREE.Mesh(mergeGeometries(streaks), deckStreak());
-  shine.renderOrder = 3;
-  room.add(shine);
+  // A small lamp at each pilaster's capital (plain geometry, at every level).
+  const lampAt = (x, z, n) => [x, SPRING - 0.2, z + n * 0.25];
+  const bulbs = POSTS.map(({ x, z, n }) => new THREE.SphereGeometry(0.07, 10, 6).translate(...lampAt(x, z, n)));
+  room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#FFE2A8')));
+  if (!plain) {
+    const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(2.0, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
+    const lit = new THREE.Mesh(mergeGeometries(washes), wallPool());
+    lit.renderOrder = 3;
+    room.add(lit);
+    // The wet deck mirrors every pilaster's lamp as a soft streak toward the eye, plainest on the
+    // deck nearest it (the target).
+    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0).rotateX(-Math.PI / 2), wetDeck(POSTS.map(({ x, z, n }) => new THREE.Vector3(...lampAt(x, z, n)))));
+    sheen.position.set(CX, LEVEL + 0.009, CZ);
+    sheen.renderOrder = 3;
+    room.add(sheen);
+  }
 
   // Three lamps: high over the water, under the water, and warm by the arch from the library.
-  const high = new THREE.PointLight('#F2ECDE', 2.6, 20, 1.2);
+  const high = new THREE.PointLight('#F2E6D2', 1.9, 20, 1.2);
   high.position.set(CX, TOP - 0.9, POOL.water.at[1]);
   room.add(high);
   const under = new THREE.PointLight('#5FE0FF', 3.0, 11, 1);
@@ -950,54 +956,89 @@ export function build({ zones, mats }) {
 }
 
 // Where each pilaster's lamp hangs: at the head of every pilaster on the long walls, the arch's
-// left clear. Its light pools on the tiles (wallPool), streaks the wet deck under it (deckStreak),
-// glints off the water and warms the caustics near it.
+// left clear. Its light washes the pilaster and the tiles beside it (wallPool), lies in the wet deck
+// as a streak toward the eye (wetDeck) and warms the caustics near it.
 const POSTS = RIBS.flatMap((x) => [[Z0, 1], [Z1, -1]].filter(([, n]) => !(n < 0 && Math.abs(x - ARCH[0]) < PASS.half + 0.4)).map(([z, n]) => ({ x, z, n })));
-const WARM_LAMP = new THREE.Color('#FFC88A');
 
-// A lamp's warm reflection on the wet deck below it: a soft streak from the wall's foot out across
-// the deck, broken across by the wet, multiplying the tiles under it (the target).
-function deckStreak() {
-  const texture = canvasTex(32, 128, (pen, w, h) => {
-    pen.fillStyle = '#000000';
-    pen.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 1) {
-      const fall = (y / h) ** 1.6;                   // brightest at the wall (the top of the picture)
-      const broken = 0.65 + 0.35 * Math.sin(y * 0.9) * Math.sin(y * 0.37 + 1.3);
-      const v = Math.round(255 * fall * broken);
-      const g = pen.createLinearGradient(0, 0, w, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0)');
-      g.addColorStop(0.5, `rgb(${v},${Math.round(v * 0.82)},${Math.round(v * 0.6)})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = g;
-      pen.fillRect(0, h - 1 - y, w, 1);
-    }
+// The wet deck's mirror of the pilasters' lamps: for each point of the deck, how near the view
+// bounced off it comes to each lamp, sharp across and long along the way to the eye, so each lamp
+// lies on the deck as a soft warm streak toward whoever looks, broken by the wet. Added over the
+// deck; nothing over the water.
+function wetDeck(lamps) {
+  const f = (value) => value.toFixed(3);
+  return new THREE.ShaderMaterial({
+    uniforms: { lamps: { value: lamps } },
+    vertexShader: FOGGED.vertex.replace('#include <fog_pars_vertex>', '').replace('#include <fog_vertex>', ''),
+    fragmentShader: `
+      uniform vec3 lamps[${lamps.length}];
+      varying vec3 seen;
+      float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        if (seen.x > ${f(WATER.x0 - LIP)} && seen.x < ${f(WATER.x1 + LIP)} && seen.z > ${f(WATER.z0 - LIP)} && seen.z < ${f(WATER.z1 + LIP)}) discard;
+        vec3 v = normalize(cameraPosition - seen);
+        vec3 r = vec3(-v.x, v.y, -v.z);
+        vec2 across = normalize(vec2(-r.z, r.x));
+        float lit = 0.0;
+        for (int i = 0; i < ${lamps.length}; i++) {
+          vec3 t = normalize(lamps[i] - seen);
+          float side = dot(t.xz, across);
+          float up = t.y - r.y;
+          lit += exp(-side * side / 0.0018) * exp(-up * up / 0.09);
+        }
+        float wet = 0.55 + 0.45 * hash(floor(seen.xz * vec2(3.0, 9.0)));
+        gl_FragColor = vec4(vec3(0.85, 0.62, 0.3) * lit * wet * 0.5, 1.0);   // soft dark-gold streaks
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
-  texture.colorSpace = THREE.NoColorSpace;
-  const material = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
-  material.map = texture;
-  material.blending = THREE.CustomBlending;
-  material.blendEquation = THREE.AddEquation;
-  material.blendSrc = THREE.DstColorFactor;
-  material.blendDst = THREE.OneFactor;
-  material.polygonOffset = true;
-  material.polygonOffsetFactor = -1;
-  material.polygonOffsetUnits = -4;
-  material.color.multiplyScalar(2.2);
+}
+
+// An underwater lamp's short warm reflection, below it on the pool's wall, drawn after the water.
+function underStreak() {
+  const texture = canvasTex(32, 64, (pen, w, h) => {
+    // Short broken bars of warm light, as the ripples break the lamp's reflection (the target).
+    for (let y = 0; y < h; y += 5) {
+      const fade = 1 - y / h;
+      const half = (0.25 + 0.25 * Math.abs(Math.sin(y * 1.7))) * w;
+      pen.fillStyle = `rgba(255,210,120,${(0.9 * fade).toFixed(3)})`;
+      pen.fillRect(w / 2 - half + 3 * Math.sin(y * 0.9), y, 2 * half, 3);
+    }
+    const s = pen.createLinearGradient(0, 0, w, 0);
+    s.addColorStop(0, 'rgba(0,0,0,1)');
+    s.addColorStop(0.5, 'rgba(0,0,0,0)');
+    s.addColorStop(1, 'rgba(0,0,0,1)');
+    pen.globalCompositeOperation = 'destination-out';
+    pen.fillStyle = s;
+    pen.fillRect(0, 0, w, h);
+  });
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  material.color.setScalar(1.8);
   return material;
 }
 
-// The warm pool a pilaster's lamp throws on the tiles: brightest at the capital and dying down the
-// wall and out to the sides, multiplying the tiles under it.
+// The warm wash a pilaster's lamp throws down the pilaster and the wall beside it, multiplying the
+// tiles under it.
 function wallPool() {
-  const texture = canvasTex(64, 80, (pen, w, h) => {
-    const g = pen.createRadialGradient(w / 2, h * 0.3, 0, w / 2, h * 0.38, w * 0.62);
-    g.addColorStop(0, '#D8BC98');
-    g.addColorStop(0.35, '#8A6C48');
-    g.addColorStop(0.75, '#2A2014');
-    g.addColorStop(1, '#000000');
-    pen.fillStyle = g;
-    pen.fillRect(0, 0, w, h);
+  const texture = canvasTex(64, 96, (pen, w, h) => {
+    // Even down the pilaster and the wall beside it, a little stronger under the lamp, soft at its
+    // sides: no edge anywhere (the target).
+    const img = pen.createImageData(w, h);
+    if (!img?.data) return;                         // no canvas to draw on (Node)
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const across = Math.exp(-(((x + 0.5) / w - 0.5) ** 2) / 0.045);
+        const down = 0.55 + 0.45 * Math.exp(-(((y + 0.5) / h) ** 2) / 0.08);
+        const v = across * down;
+        const i = (y * w + x) * 4;
+        img.data[i] = 100 * v;
+        img.data[i + 1] = 86 * v;
+        img.data[i + 2] = 68 * v;
+        img.data[i + 3] = 255;
+      }
+    }
+    pen.putImageData(img, 0, 0);
   });
   texture.colorSpace = THREE.NoColorSpace;
   const material = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
