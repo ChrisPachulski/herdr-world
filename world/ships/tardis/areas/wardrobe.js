@@ -1055,26 +1055,52 @@ function chaise(pile, mats) {
   const p = square(a, r);
   // Its block reaches 5 cm past its rolled arm.
   const [hu, hv] = [half[0] - 0.05, half[1]];
-  // Carved legs, turned and gilt.
-  const leg = new THREE.LatheGeometry([[0.001, 0], [0.018, 0], [0.026, 0.05], [0.018, 0.09], [0.034, 0.14], [0.028, 0.18], [0.04, 0.21], [0.001, 0.22]].map(([q, h]) => new THREE.Vector2(q, h)), 8);
-  for (const u of [-hu + 0.08, hu - 0.08]) for (const v of [-hv + 0.08, hv - 0.08]) pile.put(mats.gilt, leg, p(u, 0, v));
-  pile.put(mats.gilt, CUBE, p(0, 0.25, 0), [0, a, 0], [hu * 2, 0.08, hv * 2]);
-  pile.put(mats.velvet, CUBE, p(0, 0.36, -0.02), [0, a, 0], [hu * 2 - 0.06, 0.16, hv * 2 - 0.08]);
-  pile.put(mats.velvet, CUBE, p(-hu * 0.25, 0.62, hv - 0.08), [-0.18, a, 0], [hu * 1.5, 0.42, 0.12]);
-  pile.put(mats.velvet, new THREE.CylinderGeometry(0.14, 0.14, hv * 2 - 0.04, 12).rotateX(Math.PI / 2), p(hu - 0.12, 0.6, -0.02), [0, a, 0]);
-  pile.put(mats.velvet, CUBE, p(hu - 0.1, 0.48, -0.02), [0, a, 0], [0.16, 0.26, hv * 2 - 0.06]);
-  pile.put(mats.gilt, new THREE.TorusGeometry(0.14, 0.015, 3, 12, Math.PI), p(hu - 0.12, 0.6, hv - 0.02), [0, a, 0]);
-  pile.put(mats.cushion, CUBE, p(hu - 0.38, 0.52, 0.05), [0.2, a + 0.3, 0.1], [0.34, 0.24, 0.1]);
-  // Buttons sunk in the velvet, in diamonds over the back and the seat.
-  for (let i = 0; i < 7; i += 1) {
-    for (let j = 0; j < 2; j += 1) {
-      const u = -hu * 0.25 - hu * 0.7 + (i + 0.5 * j) * (hu * 1.4) / 7;
-      pile.put(mats.button, BUTTON, p(u, 0.52 + j * 0.16, hv - 0.15 + j * 0.03), [0, 0, 0], [0.018, 0.018, 0.018]);
-      pile.put(mats.button, BUTTON, p(u + 0.1, 0.445, -hv * 0.5 + j * hv * 0.6), [0, 0, 0], [0.016, 0.012, 0.016]);
+  // A carved dark frame with a gilt line, on four cabriole legs ending in gilt pads.
+  pile.put(mats.oak, CUBE, p(0, 0.29, 0), [0, a, 0], [hu * 2 - 0.04, 0.12, hv * 2]);
+  for (const y of [0.235, 0.345]) pile.put(mats.gilt, CUBE, p(0, y, -hv - 0.004), [0, a, 0], [hu * 2 - 0.06, 0.012, 0.01]);
+  for (const u of [-hu + 0.1, hu - 0.12]) {
+    for (const v of [-hv + 0.08, hv - 0.08]) {
+      const [x, y, z] = p(u, 0, v);
+      const out = Math.sign(v);
+      const curve = new THREE.CatmullRomCurve3([[0, 0.24, 0], [0, 0.17, -0.03 * out], [0, 0.08, 0.02 * out], [0, 0.015, -0.035 * out]].map(([dx, dy, dz]) => new THREE.Vector3(dx, dy, dz)));
+      pile.put(mats.oak, new THREE.TubeGeometry(curve, 6, 0.024, 5), [x, y, z], [0, a, 0]);
+      pile.put(mats.gilt, new THREE.SphereGeometry(0.028, 6, 4), [x, y + 0.015, z], [0, a, 0], [1, 0.5, 1]);
     }
   }
-  pile.put(mats.throw, CUBE, p(-hu * 0.55, 0.45, -0.05), [0, a + 0.05, 0], [0.5, 0.02, hv * 2 - 0.04]);
-  pile.put(mats.throw, CUBE, p(-hu * 0.55, 0.28, -hv - 0.01), [0, a + 0.05, 0], [0.5, 0.36, 0.02]);
+  // The deep-buttoned seat.
+  pile.put(mats.velvet, CUBE, p(0, 0.42, -0.02), [0, a, 0], [hu * 2 - 0.08, 0.14, hv * 2 - 0.06]);
+  // The one scrolled arm, rolling over and sweeping down to the seat.
+  const depth = hv * 2 - 0.12;
+  const arm = new THREE.Shape();
+  arm.moveTo(-0.3, 0);
+  arm.bezierCurveTo(-0.08, 0.04, -0.02, 0.36, 0.08, 0.48);
+  arm.bezierCurveTo(0.16, 0.6, 0.27, 0.52, 0.24, 0.42);
+  arm.bezierCurveTo(0.22, 0.36, 0.16, 0.36, 0.17, 0.3);
+  arm.bezierCurveTo(0.18, 0.2, 0.16, 0.08, 0.14, 0);
+  arm.closePath();
+  const armShape = new THREE.ExtrudeGeometry(arm, { depth, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 10 }).translate(hu - 0.22, 0.48, -depth / 2);
+  pile.put(mats.velvet, armShape, p(0, 0, 0), [0, a, 0]);
+  // The scroll's carved, gilt end.
+  for (const s of [-1, 1]) pile.put(mats.gilt, new THREE.TorusGeometry(0.06, 0.014, 4, 14), p(hu - 0.01, 0.92, s * (depth / 2 + 0.025)), [0, a, 0]);
+  // The back, rising from the foot toward the scrolled arm.
+  const back = new THREE.Shape();
+  back.moveTo(-hu + 0.06, 0);
+  back.lineTo(-hu + 0.06, 0.14);
+  back.bezierCurveTo(-hu * 0.3, 0.16, hu * 0.2, 0.46, hu - 0.32, 0.44);
+  back.lineTo(hu - 0.26, 0);
+  back.closePath();
+  pile.put(mats.velvet, new THREE.ExtrudeGeometry(back, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2, curveSegments: 10 }).translate(0, 0.48, hv - 0.15), p(0, 0, 0), [0, a, 0]);
+  // Buttons sunk in the seat.
+  for (let i = 0; i < 7; i += 1) {
+    for (let j = 0; j < 2; j += 1) {
+      const u = -hu * 0.85 + (i + 0.5 * j) * (hu * 1.4) / 7;
+      pile.put(mats.button, BUTTON, p(u, 0.495, -hv * 0.5 + j * hv * 0.6), [0, 0, 0], [0.016, 0.012, 0.016]);
+    }
+  }
+  // An olive-gold throw over the seat by the arm, falling down the front, and a cushion against it.
+  pile.put(mats.throw, CUBE, p(hu - 0.55, 0.5, -0.06), [0, a + 0.06, 0], [0.55, 0.02, hv * 2 - 0.08]);
+  pile.put(mats.throw, CUBE, p(hu - 0.55, 0.3, -hv - 0.015), [0, a + 0.06, 0.04], [0.55, 0.4, 0.02]);
+  pile.put(mats.throw, CUBE, p(hu - 0.36, 0.66, 0.06), [0.15, a + 0.25, -0.35], [0.36, 0.3, 0.1]);
 }
 
 // Two steamer trunks one on another, in brown leather with brass corners and leather straps.
@@ -1083,7 +1109,10 @@ function trunks(pile, mats) {
   const p = square(a, r);
   for (const [lift, w, d, h, twist] of [[0, half[0] * 2, half[1] * 2, 0.4, 0], [0.4, half[0] * 1.55, half[1] * 1.6, 0.28, 0.14]]) {
     pile.put(mats.trunk, CUBE, p(0, lift + h / 2, 0), [0, a + twist, 0], [w, h, d]);
-    for (const u of [-w / 2 + 0.03, w / 2 - 0.03]) for (const v of [-d / 2 + 0.03, d / 2 - 0.03]) pile.put(mats.brass, CUBE, p(u * Math.cos(twist) + v * Math.sin(twist), lift + h - 0.03, v * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.07, 0.07, 0.07]);
+    for (const u of [-w / 2 + 0.03, w / 2 - 0.03]) for (const v of [-d / 2 + 0.03, d / 2 - 0.03]) for (const y of [lift + h - 0.03, lift + 0.03]) pile.put(mats.brass, CUBE, p(u * Math.cos(twist) + v * Math.sin(twist), y, v * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.07, 0.07, 0.07]);
+    // Two latches on its front, and a handle on its lid.
+    for (const u of [-w / 3, w / 3]) pile.put(mats.brass, CUBE, p(u * Math.cos(twist) + (-d / 2 - 0.006) * Math.sin(twist), lift + h - 0.06, (-d / 2 - 0.006) * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.05, 0.07, 0.012]);
+    pile.put(mats.strap, new THREE.TorusGeometry(0.06, 0.012, 3, 8, Math.PI), p(0, lift + h + 0.003, 0), [0, a + twist, 0]);
     for (const u of [-w / 4, w / 4]) pile.put(mats.strap, CUBE, p(u * Math.cos(twist), lift + h / 2, -u * Math.sin(twist)), [0, a + twist, 0], [0.05, h + 0.01, d + 0.01]);
     pile.put(mats.brass, CUBE, p(0, lift + h - 0.08, -d / 2 - 0.005), [0, a + twist, 0], [0.08, 0.06, 0.02]);
   }
@@ -1175,8 +1204,8 @@ function drawTufted(pen, w, h) {
     for (let j = 0; j <= n; j += 1) {
       const [x, y] = [i * c + (j % 2) * c / 2, j * c / 2];
       const pillow = pen.createRadialGradient(x, y - c * 0.12, 0, x, y, c * 0.5);
-      pillow.addColorStop(0, '#9A2A2C');
-      pillow.addColorStop(1, '#4A0C10');
+      pillow.addColorStop(0, '#7A2230');
+      pillow.addColorStop(1, '#360A12');
       pen.fillStyle = pillow;
       pen.beginPath();
       pen.moveTo(x, y - c / 2);
@@ -1198,19 +1227,23 @@ function drawTufted(pen, w, h) {
 
 // The throw over the chaise: olive and ochre stripes of small figures, fringed at its ends.
 function drawThrowCloth(pen, w, h) {
-  pen.fillStyle = '#6A6230';
+  // Olive-gold damask: scrolls a shade lighter on an olive ground, a fringe at its end.
+  pen.fillStyle = '#6A6228';
   pen.fillRect(0, 0, w, h);
-  for (let b = 0; b < 8; b += 1) {
-    pen.fillStyle = b % 2 ? '#8A7A3A' : '#4A4424';
-    pen.fillRect(0, (b * h) / 8, w, h / 16);
-    for (let x = 0; x < w; x += w / 12) {
-      pen.fillStyle = b % 2 ? '#A8402A' : '#C8B070';
+  pen.strokeStyle = 'rgba(200,170,90,0.6)';
+  pen.lineWidth = 2;
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      const [x, y] = [(i + 0.5 + (j % 2) * 0.5) * (w / 4), (j + 0.5) * (h / 4)];
       pen.beginPath();
-      pen.arc(x + w / 24, (b * h) / 8 + h / 32, h / 80, 0, TAU);
-      pen.fill();
+      pen.arc(x, y, w * 0.08, 0.3, 5.2);
+      pen.stroke();
+      pen.beginPath();
+      pen.arc(x + w * 0.06, y - h * 0.06, w * 0.035, 2, 7);
+      pen.stroke();
     }
   }
-  pen.strokeStyle = '#C8B070';
+  pen.strokeStyle = '#B89A50';
   for (let x = 0; x < w; x += 3) {
     pen.beginPath();
     pen.moveTo(x, h - 8);
@@ -1270,7 +1303,7 @@ function drawOak(pen, w, h) {
 
 // A trunk's leather: brown hide, scuffed paler at its edges, stitched round, with a pale label.
 function drawLeather(pen, w, h) {
-  pen.fillStyle = '#5A3418';
+  pen.fillStyle = '#9A6634';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 120; k += 1) {
     pen.fillStyle = k % 2 ? 'rgba(20,10,4,0.2)' : 'rgba(160,110,60,0.15)';
@@ -1285,8 +1318,6 @@ function drawLeather(pen, w, h) {
   pen.strokeStyle = 'rgba(150,100,50,0.6)';
   pen.lineWidth = 4;
   pen.strokeRect(1, 1, w - 2, h - 2);
-  pen.fillStyle = '#C8B890';
-  pen.fillRect(w * 0.6, h * 0.55, w * 0.22, h * 0.14);
 }
 
 // The galleries' undersides: a grid of sunk coffers, each with a gilt boss, in dark oak.
@@ -1440,12 +1471,80 @@ function drawCarpet(pen, w, h) {
       palmette(c + Math.cos(t) * r, c + Math.sin(t) * r, t, m * 0.09);
     }
   }
+  // Between the rings, small leaves in pairs.
+  for (let g = 0; g < rings.length; g += 1) {
+    const r = rings[g] + m * 0.15;
+    const n = Math.round((TAU * r) / (m * 0.12));
+    for (let k = 0; k < n; k += 1) {
+      const t = ((k + 0.5) / n) * TAU;
+      for (const s of [-1, 1]) {
+        pen.fillStyle = k % 2 ? 'rgba(150,56,32,0.45)' : ochre;
+        pen.beginPath();
+        pen.ellipse(c + Math.cos(t) * r, c + Math.sin(t) * r, m * 0.05, m * 0.018, t + s * 0.9, 0, TAU);
+        pen.fill();
+      }
+    }
+  }
+  pen.fillStyle = ochre;
   const field0 = rings[3] + m * 0.2;
   pen.beginPath();
   pen.arc(c, c, field0, 0, TAU);
   pen.stroke();
-  // The field: small rosettes 8 cm across on a diagonal grid 27 cm apart.
+  // The field covered, about two fifths of it, in scrolling arabesques: on a diagonal lattice,
+  // vines in ochre and rust curling out of each node into leaves, among the small rosettes.
   const field1 = c - m * 0.45;
+  const inField = (x, y) => {
+    const d = Math.hypot(x - c, y - c);
+    return d > field0 + m * 0.12 && d < field1 - m * 0.12;
+  };
+  const vine = 'rgba(150,104,52,0.4)';
+  const rust = 'rgba(140,60,36,0.42)';
+  const lattice = m * 0.54;
+  pen.lineCap = 'round';
+  for (let i = -24; i <= 24; i += 1) {
+    for (let j = -24; j <= 24; j += 1) {
+      const [x, y] = [c + (i + j) * lattice * 0.7071, c + (i - j) * lattice * 0.7071];
+      if (!inField(x, y)) continue;
+      const k = (i * 7 + j * 3) & 3;
+      const spin = hash(i * 13.7 + j * 3.1) * TAU;
+      for (let q = 0; q < 4; q += 1) {
+        const t = (q * TAU) / 4 + spin + (hash(i * 5.3 + j * 9.7 + q) - 0.5) * 0.8;
+        const reach = lattice * (0.32 + 0.16 * hash(i + j * 7.1 + q * 3.3));
+        const [ex, ey] = [x + Math.cos(t) * reach, y + Math.sin(t) * reach];
+        pen.strokeStyle = q % 2 ? vine : rust;
+        pen.lineWidth = m * 0.025;
+        pen.beginPath();
+        pen.moveTo(x, y);
+        pen.bezierCurveTo(x + Math.cos(t + 0.8) * lattice * 0.3, y + Math.sin(t + 0.8) * lattice * 0.3, ex + Math.cos(t - 1.2) * lattice * 0.2, ey + Math.sin(t - 1.2) * lattice * 0.2, ex, ey);
+        pen.stroke();
+        // The vine's end curling back on itself.
+        pen.beginPath();
+        pen.arc(ex + Math.cos(t + 1.6) * lattice * 0.06, ey + Math.sin(t + 1.6) * lattice * 0.06, lattice * 0.06, t - 1.6, t + 3);
+        pen.stroke();
+        // A curl off the vine, and a leaf.
+        const [mx2, my2] = [(x + ex) / 2 + Math.cos(t + 1.4) * lattice * 0.1, (y + ey) / 2 + Math.sin(t + 1.4) * lattice * 0.1];
+        pen.beginPath();
+        pen.arc(mx2, my2, lattice * 0.07, t, t + TAU * 0.75);
+        pen.stroke();
+        pen.fillStyle = q % 2 ? rust : vine;
+        pen.beginPath();
+        pen.ellipse(ex - Math.cos(t) * lattice * 0.12, ey - Math.sin(t) * lattice * 0.12, lattice * 0.09, lattice * 0.035, t + 0.6, 0, TAU);
+        pen.fill();
+      }
+      // A palmette at the node.
+      pen.fillStyle = k % 2 ? vine : rust;
+      for (let q = 0; q < 6; q += 1) {
+        const t = (q / 6) * TAU;
+        pen.beginPath();
+        pen.ellipse(x + Math.cos(t) * lattice * 0.06, y + Math.sin(t) * lattice * 0.06, lattice * 0.07, lattice * 0.03, t, 0, TAU);
+        pen.fill();
+      }
+    }
+  }
+  pen.fillStyle = ochre;
+  pen.strokeStyle = ochre;
+  pen.lineWidth = m * 0.025;
+  // And small rosettes 8 cm across on a diagonal grid 27 cm apart.
   const step = m * 0.27;
   for (let i = -40; i <= 40; i += 1) {
     for (let j = -40; j <= 40; j += 1) {
@@ -1919,7 +2018,7 @@ export function build({ zones, mats: kit }) {
     button: std('#3A0A0C', { rough: 0.6, flat: false }),
     cushion: std('#6A6A2A', { rough: 0.8 }),
     throw: std(LOW ? '#8A7A3A' : '#FFFFFF', { rough: 0.9 }),
-    trunk: std(LOW ? '#5A3418' : '#FFFFFF', { rough: 0.6, flat: false }),
+    trunk: std(LOW ? '#8A5A30' : '#FFFFFF', { rough: 0.6, flat: false }),
     strap: std('#2A1A0E', { rough: 0.7 }),
     oak: std('#4A2A16', { rough: 0.6, flat: false }),
     form: std('#D8C8A8', { rough: 0.8 }),
