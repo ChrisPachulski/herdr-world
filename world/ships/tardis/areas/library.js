@@ -32,6 +32,8 @@ const FIRE = [HEARTH.x, Z1];                        // the fireplace, in the nor
 const ENTRY = LIBRARY.entry;                        // the arch in from the corridor: half its width, where its round head starts
 export const PASS = LIBRARY.pass;                   // the arch through to the pool
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
+// The lit front edge of every shelf board.
+const EDGE = std('#A8743E', { rough: 0.4, emissive: '#5A3418', ei: 0.4 });
 const POST = new THREE.CylinderGeometry(1, 1, 1, 8);
 const BALL = new THREE.SphereGeometry(1, 8, 6);
 const DISC = new THREE.CircleGeometry(1, 18);                        // a round lamp's face, facing +z
@@ -73,7 +75,8 @@ export function dice(seed) {
 // of shelf, in sets and odd volumes, with a gap here and there where one leans or a few lie flat.
 const ATLAS = { across: 4, rows: 12 };
 // Leather in red, green, blue and tan, a few darker, as the target's shelves read lit.
-const BINDINGS = ['#7A2018', '#8A2A1C', '#963622', '#6A1A16', '#1E4630', '#285638', '#2E5A3A', '#1E3456', '#28426C', '#203A5E', '#8A5A2E', '#9A6A38', '#A87A48', '#6A4424', '#94683C', '#4A2A1A', '#5A1A28', '#4A5228', '#7A3A1E', '#2E4A5A'];
+// Old leather, mostly dark: oxblood, forest green, navy, tan and brown, a few parchment.
+const BINDINGS = ['#5A1C16', '#4E1812', '#663020', '#4A1A18', '#22382A', '#1E3226', '#2A3E2C', '#1E2638', '#24304A', '#1A2232', '#6A4E30', '#7A5A38', '#5E4228', '#4A321E', '#3A2616', '#2E2018', '#4A2A26', '#3E4228', '#5A3420', '#2A3440', '#A8946E', '#9A8460'];
 
 function spine(pen, x, base, wide, tall, color, rand) {
   const top = base - tall;
@@ -123,7 +126,7 @@ function drawBooks(pen, w, h) {
     let x = rand() * 8;
     while (x < w) {
       const kind = rand();
-      if (kind < 0.035) {
+      if (kind < 0.03) {
         // A gap, and the book beside it leaning into it.
         const gap = (0.06 + rand() * 0.1) * ppm;
         const wide = (0.03 + rand() * 0.02) * ppm;
@@ -136,7 +139,7 @@ function drawBooks(pen, w, h) {
         x += gap + wide;
         continue;
       }
-      if (kind < 0.07) {
+      if (kind < 0.055) {
         // A few lying flat, one on another.
         const long = (0.18 + rand() * 0.08) * ppm;
         let y = base;
@@ -154,12 +157,13 @@ function drawBooks(pen, w, h) {
         x += long + 4;
         continue;
       }
-      const set = rand() < 0.4 ? 3 + Math.floor(rand() * 7) : 1;
+      // Mixed book by book, now and then a pair or three of a set; heights varying by a quarter.
+      const set = rand() < 0.15 ? 2 + Math.floor(rand() * 2) : 1;
       const color = BINDINGS[Math.floor(rand() * BINDINGS.length)];
-      const tall = (0.6 + rand() * 0.34) * row * 0.96;
-      const wide = (0.02 + rand() * 0.026) * ppm;
+      const tall = (0.7 + rand() * 0.24) * row * 0.96;
+      const wide = (0.022 + rand() * 0.024) * ppm;
       for (let k = 0; k < set && x < w; k += 1) {
-        const lift = set > 1 ? 0 : (rand() - 0.5) * row * 0.06;
+        const lift = set > 1 ? 0 : (rand() - 0.5) * row * 0.04;
         spine(pen, x, base, wide, Math.min(row * 0.96, tall + lift), color, rand);
         x += wide + (rand() < 0.15 ? 1 : 0);
       }
@@ -168,14 +172,46 @@ function drawBooks(pen, w, h) {
 }
 
 // Oak boards, each a little different, laid in courses with their ends staggered.
+// Buttoned oxblood leather: diamonds pulled in to a button at each crossing, each catching the
+// light along its top.
+function drawButtoned(pen, w, h) {
+  pen.fillStyle = '#4A140E';
+  pen.fillRect(0, 0, w, h);
+  const n = 4;
+  const c = w / n;
+  for (let i = 0; i <= n; i += 1) {
+    for (let j = 0; j <= n * 2; j += 1) {
+      const [x, y] = [i * c + (j % 2) * c / 2, (j * c) / 2];
+      const swell = pen.createRadialGradient(x, y - c * 0.12, 0, x, y, c * 0.5);
+      swell.addColorStop(0, '#7A2A20');
+      swell.addColorStop(1, '#3A0E0A');
+      pen.fillStyle = swell;
+      pen.beginPath();
+      pen.moveTo(x, y - c / 2);
+      pen.lineTo(x + c / 2, y);
+      pen.lineTo(x, y + c / 2);
+      pen.lineTo(x - c / 2, y);
+      pen.fill();
+    }
+  }
+  pen.fillStyle = '#2A0806';
+  for (let i = 0; i <= n; i += 1) {
+    for (let j = 0; j <= n * 2; j += 1) {
+      pen.beginPath();
+      pen.arc(i * c + ((j + 1) % 2) * c / 2, (j * c) / 2, c * 0.05, 0, TAU);
+      pen.fill();
+    }
+  }
+}
+
 function drawBoards(pen, w, h) {
   const rand = dice(11);
-  const course = h / 12;
-  for (let r = 0; r < 12; r += 1) {
+  const course = h / 16;
+  for (let r = 0; r < 16; r += 1) {
     let x = -rand() * w * 0.5;
     while (x < w) {
       const long = w * (0.3 + rand() * 0.4);
-      const tone = 30 + Math.floor(rand() * 24);
+      const tone = 22 + Math.floor(rand() * 18);
       const draw = (at) => {
         // Dark polished boards, each a little redder or browner (the target).
         pen.fillStyle = `rgb(${tone + 16}, ${Math.floor(tone * 0.84)}, ${Math.floor(tone * 0.6)})`;
@@ -236,57 +272,70 @@ function drawRug(pen, w, h) {
   for (let k = 0; k < 400; k += 1) pen.fillRect((k * 97) % w, (k * 61) % h, 2, 2);
 }
 
-// A Persian carpet: a deep red field crowded with small flowers and vines round a dark blue
-// medallion, inside borders of cream, blue and rust; worn a little everywhere.
+// The rug under the reading table: a worn oriental in dusty blue, rust and cream small figures on
+// a faded madder ground, in a dark border; low in contrast, as an old one is.
 function drawPersian(pen, w, h) {
   const rand = dice(31);
-  pen.fillStyle = '#5A1612';
+  pen.fillStyle = '#56362E';
   pen.fillRect(0, 0, w, h);
   const band = (inset, color) => {
     pen.fillStyle = color;
     pen.fillRect(inset, inset, w - inset * 2, h - inset * 2);
   };
-  band(w * 0.02, '#1C2238');
-  band(w * 0.05, '#8A6A48');
-  band(w * 0.06, '#24304E');
-  band(w * 0.12, '#7A5A3A');
-  band(w * 0.13, '#561A16');
-  // The borders' running flowers.
-  for (const [inset, wide, color] of [[w * 0.035, w * 0.012, '#9A6A40'], [w * 0.09, w * 0.02, '#A08860']]) {
-    for (let k = 0; k < 60; k += 1) {
-      const t = k / 60;
-      for (const [x, y] of [[inset, t * h], [w - inset, t * h], [t * w, inset], [t * w, h - inset]]) {
-        pen.fillStyle = color;
-        pen.beginPath();
-        pen.ellipse(x, y, wide, wide * 0.6, k, 0, TAU);
-        pen.fill();
-      }
+  band(w * 0.015, '#2A2228');
+  band(w * 0.07, '#4A3A3E');
+  band(w * 0.08, '#2E2630');
+  band(w * 0.12, '#6A4A3A');
+  band(w * 0.128, '#56302A');
+  // The border's running figures: small rosettes and leaves in cream and dusty blue.
+  for (const [inset, step] of [[w * 0.043, w * 0.05], [w * 0.1, w * 0.035]]) {
+    for (let t = 0; t < 2 * (w + h); t += step) {
+      const [x, y] = t < w ? [t, inset] : t < w + h ? [w - inset, t - w] : t < 2 * w + h ? [w - (t - w - h), h - inset] : [inset, h - (t - 2 * w - h)];
+      pen.fillStyle = Math.floor(t / step) % 2 ? 'rgba(200,180,140,0.45)' : 'rgba(110,130,150,0.5)';
+      pen.beginPath();
+      pen.arc(x, y, step * 0.22, 0, TAU);
+      pen.fill();
     }
   }
-  // The field: a lattice of small flowers.
-  const step = w * 0.06;
-  for (let y = w * 0.16; y < h - w * 0.16; y += step) {
-    for (let x = w * 0.16; x < w * 0.84; x += step) {
-      const shift = (Math.round(y / step) % 2) * step * 0.5;
-      pen.fillStyle = ['#8A6844', '#2A3450', '#9A8464', '#7A3020'][Math.floor(rand() * 4)];
-      for (let p = 0; p < 4; p += 1) {
-        pen.beginPath();
-        pen.ellipse(x + shift + Math.cos((p * TAU) / 4) * step * 0.14, y + Math.sin((p * TAU) / 4) * step * 0.14, step * 0.1, step * 0.06, (p * TAU) / 4, 0, TAU);
-        pen.fill();
+  // The field: small figures, a lozenge, a flower, a leaf, close all over in dusty blue, rust and
+  // cream on the madder, each a little uneven.
+  const x0 = w * 0.14;
+  const y0 = w * 0.14;
+  const cell = w * 0.03;
+  for (let y = y0; y < h - y0; y += cell) {
+    for (let x = x0; x < w - x0; x += cell) {
+      const k = rand();
+      pen.fillStyle = k < 0.33 ? 'rgba(120,140,160,0.7)' : k < 0.66 ? 'rgba(160,84,46,0.75)' : 'rgba(214,194,154,0.6)';
+      const cx = x + cell / 2 + (rand() - 0.5) * cell * 0.2;
+      const cy = y + cell / 2 + (rand() - 0.5) * cell * 0.2;
+      const kind = Math.floor(rand() * 3);
+      pen.beginPath();
+      if (kind === 0) {
+        pen.moveTo(cx, cy - cell * 0.45);
+        pen.lineTo(cx + cell * 0.32, cy);
+        pen.lineTo(cx, cy + cell * 0.45);
+        pen.lineTo(cx - cell * 0.32, cy);
+      } else if (kind === 1) {
+        for (let q = 0; q < 4; q += 1) {
+          pen.moveTo(cx, cy);
+          pen.ellipse(cx + Math.cos((q * TAU) / 4) * cell * 0.2, cy + Math.sin((q * TAU) / 4) * cell * 0.2, cell * 0.2, cell * 0.11, (q * TAU) / 4, 0, TAU);
+        }
+      } else {
+        pen.ellipse(cx, cy, cell * 0.42, cell * 0.16, rand() * 3, 0, TAU);
       }
-      pen.fillStyle = 'rgba(20,10,10,0.5)';
-      pen.fillRect(x + shift - 1, y - 1, 3, 3);
+      pen.fill();
     }
   }
-  // The medallion, and its corners.
-  for (const [r, color] of [[0.3, '#9A7A50'], [0.285, '#3A2430'], [0.2, '#5A1C16'], [0.12, '#7A5C3A'], [0.07, '#4A2A2A']]) {
-    pen.fillStyle = color;
-    pen.beginPath();
-    pen.ellipse(w / 2, h / 2, w * r, h * r * 0.7, 0, 0, TAU);
-    pen.fill();
+  // A quiet medallion and corner pieces, a shade darker.
+  pen.fillStyle = 'rgba(40,36,56,0.35)';
+  pen.beginPath();
+  pen.ellipse(w / 2, h / 2, w * 0.2, h * 0.14, 0, 0, TAU);
+  pen.fill();
+  // Wear: the pile thinner in patches.
+  for (let k = 0; k < 900; k += 1) {
+    pen.fillStyle = `rgba(${rand() < 0.5 ? '20,10,8' : '200,170,130'},0.06)`;
+    pen.fillRect(rand() * w, rand() * h, 3 + rand() * 8, 2 + rand() * 4);
   }
-  pen.fillStyle = 'rgba(10,6,4,0.16)';
-  for (let k = 0; k < 2400; k += 1) pen.fillRect(rand() * w, rand() * h, 2, 2);
 }
 
 // Gallifrey: the burnt orange sky, the second sun, the snow on the mountains, the Citadel under
@@ -365,41 +414,43 @@ function drawGallifrey(pen, w, h) {
 // Gallifrey as a globe: burnt orange land, dark seas, white poles, and the Citadel picked out in
 // gold, under a net of brass lines.
 function drawGlobe(pen, w, h) {
-  pen.fillStyle = '#3A1C14';
+  // An old globe: parchment seas gone to honey under the varnish, lands in brown, a graticule.
+  pen.fillStyle = '#C4A672';
   pen.fillRect(0, 0, w, h);
   const rand = dice(23);
-  for (let k = 0; k < 14; k += 1) {
+  for (let k = 0; k < 16; k += 1) {
     const x = rand() * w;
-    const y = h * (0.2 + rand() * 0.6);
-    pen.fillStyle = k % 3 ? '#C8642A' : '#A84A20';
+    const y = h * (0.18 + rand() * 0.64);
+    pen.fillStyle = k % 3 ? '#8A6438' : '#6E4C2A';
     for (const shift of [0, -w]) {
       pen.beginPath();
-      pen.ellipse(x + shift, y, w * (0.04 + rand() * 0.08), h * (0.05 + rand() * 0.12), rand() * 3, 0, TAU);
+      pen.ellipse(x + shift, y, w * (0.03 + rand() * 0.08), h * (0.04 + rand() * 0.12), rand() * 3, 0, TAU);
       pen.fill();
     }
   }
-  pen.fillStyle = '#F0ECE4';
-  pen.fillRect(0, 0, w, h * 0.08);
-  pen.fillRect(0, h * 0.93, w, h * 0.07);
-  pen.fillStyle = '#FFD870';
-  pen.beginPath();
-  pen.arc(w * 0.3, h * 0.42, 4, 0, TAU);
-  pen.fill();
-  pen.strokeStyle = 'rgba(232,200,120,0.5)';
+  pen.strokeStyle = 'rgba(70,44,20,0.55)';
   pen.lineWidth = 1;
-  for (let k = 1; k < 6; k += 1) {
+  for (let k = 1; k < 8; k += 1) {
     pen.beginPath();
-    pen.moveTo(0, (h * k) / 6);
-    pen.lineTo(w, (h * k) / 6);
+    pen.moveTo(0, (h * k) / 8);
+    pen.lineTo(w, (h * k) / 8);
     pen.stroke();
   }
-  for (let k = 0; k < 12; k += 1) {
+  for (let k = 0; k < 16; k += 1) {
     pen.beginPath();
-    pen.moveTo((w * k) / 12, 0);
-    pen.lineTo((w * k) / 12, h);
+    pen.moveTo((w * k) / 16, 0);
+    pen.lineTo((w * k) / 16, h);
     pen.stroke();
   }
-  gallifreyan(pen, w * 0.72, h * 0.5, h * 0.2, 'rgba(255,224,150,0.8)', 5);
+  // The varnish darker toward the poles.
+  const age = pen.createLinearGradient(0, 0, 0, h);
+  age.addColorStop(0, 'rgba(60,34,14,0.6)');
+  age.addColorStop(0.25, 'rgba(60,34,14,0.1)');
+  age.addColorStop(0.75, 'rgba(60,34,14,0.1)');
+  age.addColorStop(1, 'rgba(60,34,14,0.6)');
+  pen.fillStyle = age;
+  pen.fillRect(0, 0, w, h);
+  gallifreyan(pen, w * 0.72, h * 0.5, h * 0.16, 'rgba(90,56,24,0.7)', 3);
 }
 
 // A brass plate with engraved words.
@@ -544,7 +595,11 @@ function shelving(pile, books, wood, run, y0, y1, rows, gaps) {
     const mid = (a + b) / 2;
     pile.put(wood, CUBE, spot(mid, DEEP / 2 + 0.01, y0 + plinth / 2), turn, [long, plinth, DEEP + 0.02]);
     pile.put(wood, CUBE, spot(mid, DEEP / 2 + 0.02, y1 - 0.04), turn, [long, 0.08, DEEP + 0.04]);
-    for (let j = 1; j < rows; j += 1) pile.put(wood, CUBE, spot(mid, DEEP / 2, y0 + plinth + j * pitch), turn, [long, 0.028, DEEP]);
+    for (let j = 1; j < rows; j += 1) {
+      pile.put(wood, CUBE, spot(mid, DEEP / 2, y0 + plinth + j * pitch), turn, [long, 0.028, DEEP]);
+      // Each board's front edge catching the light.
+      pile.put(EDGE, CUBE, spot(mid, DEEP + 0.001, y0 + plinth + j * pitch), turn, [long, 0.03, 0.004]);
+    }
     for (let k = 0; k <= bays; k += 1) pile.put(wood, CUBE, spot(a + k * wide, DEEP / 2 + 0.01, (y0 + y1) / 2), turn, [0.05, y1 - y0, DEEP + 0.02]);
     for (let k = 0; k < bays; k += 1) {
       for (let j = 0; j < rows; j += 1) books.add(spot(a + (k + 0.5) * wide, DEEP - 0.05, y0 + plinth + (j + 0.5) * pitch + 0.007), n, wide - 0.05, pitch - 0.03);
@@ -823,16 +878,20 @@ function readingTable(room, pile, m) {
   const [hx, hz] = TABLE.half;
   pile.put(m.oak, CUBE, [tx, BOARD - 0.03, tz], [0, 0, 0], [hx * 2, 0.06, hz * 2]);
   pile.put(m.leather, CUBE, [tx, BOARD + 0.002, tz], [0, 0, 0], [hx * 2 - 0.3, 0.004, hz * 2 - 0.3]);
+  // A gilt line tooled round the leather, inside its edge.
+  for (const [dx, dz, lx, lz] of [[0, hz - 0.19, hx * 2 - 0.38, 0.012], [0, -(hz - 0.19), hx * 2 - 0.38, 0.012], [hx - 0.19, 0, 0.012, hz * 2 - 0.38], [-(hx - 0.19), 0, 0.012, hz * 2 - 0.38]]) pile.put(m.gilt, CUBE, [tx + dx, BOARD + 0.0045, tz + dz], [0, 0, 0], [lx, 0.002, lz]);
   pile.put(m.oak, CUBE, [tx, BOARD - 0.12, tz], [0, 0, 0], [hx * 2 - 0.2, 0.12, hz * 2 - 0.2]);
+  // Turned legs: a square block under the apron, a swelling vase, rings and a bun foot.
+  const leg = new THREE.LatheGeometry([[0.001, 0], [0.05, 0], [0.06, 0.04], [0.045, 0.09], [0.04, 0.14], [0.07, 0.26], [0.075, 0.34], [0.05, 0.44], [0.058, 0.47], [0.04, 0.5], [0.04, 0.56], [0.055, 0.58], [0.055, 0.73], [0.001, 0.73]].map(([r, h]) => new THREE.Vector2(r, h)), 10);
   for (const sx of [-1, 0, 1]) {
     for (const sz of [-1, 1]) {
       const at = [tx + sx * (hx - 0.16), tz + sz * (hz - 0.16)];
-      pile.put(m.oak, POST, [at[0], LEVEL + 0.36, at[1]], [0, 0, 0], [0.06, 0.72, 0.06]);
-      pile.put(m.oak, POST, [at[0], LEVEL + 0.5, at[1]], [0, 0, 0], [0.085, 0.14, 0.085]);
-      pile.put(m.oak, POST, [at[0], LEVEL + 0.2, at[1]], [0, 0, 0], [0.08, 0.1, 0.08]);
+      pile.put(m.oak, leg, [at[0], LEVEL, at[1]]);
     }
   }
+  // A stretcher low between the legs, along and across.
   pile.put(m.oak, CUBE, [tx, LEVEL + 0.12, tz], [0, 0, 0], [hx * 2 - 0.3, 0.05, 0.08]);
+  for (const sx of [-1, 1]) pile.put(m.oak, CUBE, [tx + sx * (hx - 0.16), LEVEL + 0.12, tz], [0, 0, 0], [0.07, 0.05, hz * 2 - 0.32]);
   // Chairs, a little pushed back, two each side.
   for (const [cx, side, back] of [[tx - 1.05, 1, 0.22], [tx + 1.15, 1, 0.08], [tx - 0.95, -1, 0.1], [tx + 1.05, -1, 0.3]]) chair(pile, m, [cx, tz + side * (hz + back)], side > 0 ? Math.PI : 0);
   // Piles of books, and one open.
@@ -1494,13 +1553,13 @@ function sheen(room, lamps) {
           vec3 t = normalize(lamps[i].xyz - seen);
           float side = dot(t.xz, across);
           float up = t.y - r.y;
-          lit += lamps[i].w * exp(-side * side / 0.0009) * exp(-up * up / 0.05);
+          lit += lamps[i].w * exp(-side * side / 0.004) * exp(-up * up / 0.012);
         }
-        float course = floor(seen.z * 7.5);
+        float course = floor(seen.z * 10.0);
         float board = 0.35 + 0.65 * hash(vec2(floor(seen.x * 1.4 + hash(vec2(course, 3.0)) * 7.0), course));
-        board *= mix(0.45, 1.0, smoothstep(0.0, 0.08, abs(fract(seen.z * 7.5) - 0.5) * 2.0 - 0.78));   // darker in the seams
+        board *= mix(0.45, 1.0, smoothstep(0.0, 0.08, abs(fract(seen.z * 10.0) - 0.5) * 2.0 - 0.78));   // darker in the seams
         float glance = 0.45 + 0.55 * pow(1.0 - v.y, 2.0);
-        gl_FragColor = vec4(vec3(1.0, 0.7, 0.4) * lit * board * glance * 1.5, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.7, 0.4) * lit * board * glance * 0.8, 1.0);
       }
     `,
     transparent: true,
@@ -1580,7 +1639,7 @@ export function build({ zones, mats }) {
     rib: std('#5E6A48', { rough: 0.45, metal: 0.45, flat: false }),
     oak: std('#7A4A26', { rough: 0.55 }),
     leather: std('#1E4A2C', { rough: 0.6 }),
-    chair: std('#7A2016', { rough: 0.45, flat: false }),
+    chair: std(LOW ? '#5A1A14' : '#FFFFFF', { rough: 0.45, flat: false }),
     marble: std('#D6CCB8', { rough: 0.35 }),
     soot: std('#140C08', { rough: 1 }),
     log: std('#3A2414', { rough: 1, emissive: '#FF5A10', ei: 0.25 }),
@@ -1612,9 +1671,16 @@ export function build({ zones, mats }) {
     books: new THREE.MeshStandardMaterial({ map: canvasTex(2048, 2048, drawBooks), roughness: 0.8, vertexColors: true }),
     floor: tiled(drawBoards, 1024, 1024, (X1 - X0) / 1.6, (Z1 - Z0) / 1.6, { roughness: 0.55 }),
     rug: new THREE.MeshStandardMaterial({ map: canvasTex(480, 680, drawRug), roughness: 0.95 }),
-    carpet: new THREE.MeshStandardMaterial({ map: canvasTex(640, 1024, drawPersian), roughness: 0.95 }),
+    carpet: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1640, drawPersian), roughness: 0.95 }),
   };
   m.lattice.map.wrapS = THREE.RepeatWrapping;
+  // The wing chairs' buttoned oxblood leather; plain at the lowest graphics level.
+  if (!LOW) {
+    m.chair.map = canvasTex(256, 256, drawButtoned);
+    m.chair.map.wrapS = THREE.RepeatWrapping;
+    m.chair.map.wrapT = THREE.RepeatWrapping;
+    m.chair.map.repeat.set(2, 2);
+  }
   // The light the lit floor and shelves throw back up under the lowest gallery. Not at the
   // lowest graphics level.
   if (!LOW) {
@@ -1629,7 +1695,7 @@ export function build({ zones, mats }) {
     m.floor.map.anisotropy = 8;
     m.books.emissiveMap = m.books.map;
     m.books.emissive.set('#FFC890');
-    m.books.emissiveIntensity = 0.36;
+    m.books.emissiveIntensity = 0.26;
   }
   m.aisle = {
     wood: std('#3E2414', { rough: 0.7 }),
