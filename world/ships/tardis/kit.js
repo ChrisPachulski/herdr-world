@@ -405,7 +405,7 @@ function roundGlow() {
 
 function coralSkin() {
   const texture = canvasTex(256, 256, (pen, w, h) => {
-    pen.fillStyle = '#D6D0BA';                      // pale bone that stays bone under the amber, the stipple doing the work, not bark (16, 19, 39)
+    pen.fillStyle = '#CCAE84';                      // warm bone to tan, the stipple and pits doing the work, not bark (the target's struts)
     pen.fillRect(0, 0, w, h);
     for (let k = 0; k < 46; k += 1) {
       const x = hash(k * 3.7) * w;
@@ -428,7 +428,17 @@ function coralSkin() {
       for (let y = 0; y <= h; y += 16) pen.lineTo(x0 + Math.sin(y * 0.05 + k) * 7 + Math.sin(y * 0.17 + k * 2) * 3, y);
       pen.stroke();
     }
-    // A fine gritty stipple, pale and dark, and thin crack lines across it (16, 39): no craters.
+    // Pits: small dark holes scattered over it, each with a pale lip on its lower side (the target).
+    for (let k = 0; k < 90; k += 1) {
+      const x = hash(k * 8.31 + 21) * w;
+      const y = hash(k * 6.17 + 23) * h;
+      const r = 1.2 + 3.2 * hash(k * 3.93 + 25) ** 2;
+      pen.fillStyle = 'rgba(232,210,170,0.35)';
+      disc(pen, x + 0.6, y + 0.9, r * 1.15);
+      pen.fillStyle = 'rgba(48,30,14,0.75)';
+      disc(pen, x, y, r);
+    }
+    // A fine gritty stipple, pale and dark, and thin crack lines across it (16, 39).
     for (let k = 0; k < 2600; k += 1) {
       const x = hash(k * 1.91 + 11) * w;
       const y = hash(k * 2.77 + 13) * h;
@@ -539,7 +549,7 @@ export function materials() {
     recess: std('#4A2A0E', { rough: 0.8 }),
     bulkhead: std('#B47634', { rough: 0.8 }),
     // The coral room as the frames show it (design.md, "Lighting and materials").
-    coral: bone(skinned('#FFFFFF', 0.92)),                                         // the coral's own skin, drawn: tan, porous, stained, grooved (16, 19, 39)
+    coral: bone(skinned('#E0CCB0', 0.92)),                                         // the coral's own skin, drawn: tan, porous, stained, grooved (16, 19, 39)
     coralDark: bone(skinned('#8E7A52', 0.95), { grime: 1 }),                                     // the same in shadow and stained darker, for roots, hollows and the undersides of limbs (16, 39)
     sand: skinned('#D6BE8A', 0.92),                                            // the struts and the console's legs: the roots' golden tan, never cream (19, 39, 44)
     panel: std('#B48C4A', { rough: 0.75, metal: 0.25 }),                       // the wall's lit bronze-gold rough panels between the ribs (17, 20, 33); crustSkin() for its crust
@@ -554,7 +564,7 @@ export function materials() {
     under: basic('#FFFFFF', { fog: false, side: THREE.DoubleSide }),           // the white light boxes under the platform, the only bright thing in the floor (16, 23, 24)
     rust: rust(std('#7E6248', { rough: 0.85, metal: 0.35 })),                      // the rails' thin rusty scaffold pipe, lit, its uprights and clamps (14, 21, 39, 44)
     sleeve: std('#141210', { rough: 0.9 }),                                    // the black sleeves on the lower rail (39)
-    foam: std('#C8A840', { rough: 1, flat: false, emissive: '#2E260C' }),       // the mustard-yellow foam rolls on the rails, soft and lumpy (14, 21, 39)
+    foam: std('#8A5E32', { rough: 0.5, flat: false, emissive: '#2A1A0A' }),     // the head rolls on the rails: tan leather like the seat's, a little darker, a slight sheen (the target)
     cream: std('#D8CBAA', { rough: 0.8 }),                                     // the console's rim, the bolster, the seat, the rotor's foot discs (19, 26, 29, 43)
     rubber: std('#1A1918', { rough: 0.62, flat: false }),                       // the round black cables and ribbed hoses hung in slack loops (17, 21, 31, 40)
     glass: basic('#B8F2DC', { opacity: 0.18 }),                                // the rotor's clear glass, pale green at rest, the tubes inside it plain to see (31)
