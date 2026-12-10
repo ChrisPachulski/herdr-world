@@ -1574,7 +1574,7 @@ function drawCarpet(pen, w, h) {
   const c = w / 2;
   const m = c / (R - 0.5);                              // canvas units to the metre
   // A dark red ground, its dye a little uneven in broad soft patches.
-  pen.fillStyle = '#3C1416';
+  pen.fillStyle = '#4A2C2A';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 40; k += 1) {
     pen.fillStyle = `rgba(${k % 2 ? '24,4,4' : '90,26,20'},0.07)`;
@@ -1620,8 +1620,8 @@ function drawCarpet(pen, w, h) {
     const d = Math.hypot(x - c, y - c);
     return d > field0 + m * 0.12 && d < field1 - m * 0.12;
   };
-  const vine = 'rgba(156,124,74,0.42)';
-  const rust = 'rgba(140,72,52,0.44)';
+  const vine = 'rgba(152,128,92,0.44)';
+  const rust = 'rgba(132,78,64,0.46)';
   const lattice = m * 0.24;
   pen.lineCap = 'round';
   for (let i = -44; i <= 44; i += 1) {
@@ -1655,7 +1655,7 @@ function drawCarpet(pen, w, h) {
         pen.fill();
       }
       // A round flower at the node: two rings of petals in dull gold round a dark eye.
-      for (const [ring, petals, color] of [[0.2, 12, 'rgba(168,138,88,0.45)'], [0.1, 8, k % 2 ? 'rgba(168,138,88,0.42)' : rust]]) {
+      for (const [ring, petals, color] of [[0.2, 12, 'rgba(166,142,104,0.47)'], [0.1, 8, k % 2 ? 'rgba(166,142,104,0.44)' : rust]]) {
         pen.fillStyle = color;
         for (let q = 0; q < petals; q += 1) {
           const t = (q / petals) * TAU;

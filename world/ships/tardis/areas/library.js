@@ -338,14 +338,14 @@ function drawPersian(pen, w, h) {
   // corner.
   const x0 = w * 0.135;
   const y0 = w * 0.135;
-  const cell = w * 0.036;
+  const cell = w * 0.072;
   const grounds = ['#5A2620', '#62302A', '#52241E', '#5E2A22', '#4E2A2A'];
   const petals = ['#A88A64', '#8A3A26', '#7A4A30', '#4A5A78', '#5A6A86', '#9A5A3A'];
   const leaves = ['#3A4A6A', '#7A5A34', '#4A5A44', '#9A6A3A', '#6A3024'];
   const pick = (list) => list[Math.floor(rand() * list.length)];
   // Where a point of the lattice really lies: pulled a little off true, smoothly, so the lines
   // wander but every diamond still meets its neighbours.
-  const warp = (x, y) => [x + cell * 0.1 * Math.sin(y * 0.021 + 1.7 * Math.sin(x * 0.013)), y + cell * 0.1 * Math.sin(x * 0.019 + 1.3 * Math.sin(y * 0.011))];
+  const warp = (x, y) => [x + cell * 0.08 * Math.sin(y * 0.0105 + 1.7 * Math.sin(x * 0.0065)), y + cell * 0.08 * Math.sin(x * 0.0095 + 1.3 * Math.sin(y * 0.0055))];
   const petal = (x, y, long, wide, a) => {
     pen.beginPath();
     pen.ellipse(x, y, long, wide, a, 0, TAU);
