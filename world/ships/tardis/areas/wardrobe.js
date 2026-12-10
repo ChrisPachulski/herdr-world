@@ -38,7 +38,18 @@ const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const DISC = new THREE.CircleGeometry(1, 18);                        // a lit roundel's face, facing +z
 const RIM = new THREE.TorusGeometry(1, 0.14, 3, 18);                 // the gilt rim round it
+const BUTTON = new THREE.SphereGeometry(1, 6, 4);
 const LANTERN = new THREE.CylinderGeometry(0.06, 0.06, 0.2, 6);      // a pilaster lantern's glass
+// A cast leaf on the column's vines: a pointed oval, 12 cm long.
+const LEAF_SHAPE = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.06);
+  shape.quadraticCurveTo(0.045, 0, 0, 0.06);
+  shape.quadraticCurveTo(-0.045, 0, 0, -0.06);
+  return new THREE.ShapeGeometry(shape, 3);
+})();
+// A brass figure carrying each pilaster's band at every storey: a turned body under a crowned head.
+const FIGURE = new THREE.LatheGeometry([[0.001, 0], [0.085, 0], [0.065, 0.06], [0.05, 0.22], [0.062, 0.36], [0.075, 0.44], [0.08, 0.48], [0.04, 0.51], [0.05, 0.56], [0.052, 0.6], [0.07, 0.64], [0.075, 0.68], [0.001, 0.69]].map(([r, y]) => new THREE.Vector2(r, y)), 8);
 const PILASTERS = Array.from({ length: 8 }, (_, k) => DOOR + Math.PI / 8 + (k * Math.PI) / 4);
 // Where the ladder stands on the first gallery, up through the second's floor.
 const LADDER = MIRROR - Math.PI + 0.5;
@@ -237,7 +248,7 @@ const HANGER = new THREE.BufferGeometry().setAttribute('position', new THREE.Flo
 
 // A rail of clothes round the wall from angle a0 to a1, `y` the rail's height, `drop` the most
 // room below it. Returns how many garments it holds.
-function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06) {
+function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06, gowns = false) {
   const rail = new THREE.TorusGeometry(RAIL, 0.018, 3, Math.max(4, Math.round((a1 - a0) * 12)), a1 - a0).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + a1);
   pile.put(mats.brass, rail, [CX, y, CZ]);
   for (let a = a0 + 0.15; a < a1; a += 2.4 / RAIL) {
@@ -247,10 +258,10 @@ function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06) {
   let n = 0;
   for (let a = a0 + 0.04; a < a1 - 0.03; a += (spacing * (0.8 + 0.5 * hash(seed + n))) / RAIL) {
     const k = seed + n;
-    const kind = ['suit', 'coat', 'frock', 'shirt', 'suit', 'coat'][Math.floor(hash(k * 3.1) * 6)];
+    const kind = (gowns ? ['coat', 'frock', 'coat', 'frock', 'suit', 'coat'] : ['suit', 'coat', 'frock', 'shirt', 'suit', 'coat'])[Math.floor(hash(k * 3.1) * 6)];
     const palette = CLOTH[kind];
     const paint = palette[Math.floor(hash(k * 7.7) * palette.length)];
-    const long = Math.min(drop, { suit: 0.85, coat: 1.15, frock: 1.2, shirt: 0.72 }[kind] * (0.9 + 0.2 * hash(k * 1.3)));
+    const long = Math.min(drop, (gowns ? { suit: 0.95, coat: 1.45, frock: 1.55, shirt: 0.72 } : { suit: 0.85, coat: 1.15, frock: 1.2, shirt: 0.72 })[kind] * (0.9 + 0.2 * hash(k * 1.3)));
     const flare = { suit: 1.0, coat: 1.1, frock: 1.45, shirt: 0.95 }[kind];
     const twist = (hash(k * 4.1) - 0.5) * 0.8;
     const wide = 0.46 + 0.1 * hash(k * 2.9);
@@ -715,6 +726,14 @@ function chaise(pile, mats) {
   pile.put(mats.velvet, CUBE, p(hu - 0.1, 0.48, -0.02), [0, a, 0], [0.16, 0.26, hv * 2 - 0.06]);
   pile.put(mats.gilt, new THREE.TorusGeometry(0.14, 0.015, 3, 12, Math.PI), p(hu - 0.12, 0.6, hv - 0.02), [0, a, 0]);
   pile.put(mats.cushion, CUBE, p(hu - 0.38, 0.52, 0.05), [0.2, a + 0.3, 0.1], [0.34, 0.24, 0.1]);
+  // Buttons sunk in the velvet, in diamonds over the back and the seat.
+  for (let i = 0; i < 7; i += 1) {
+    for (let j = 0; j < 2; j += 1) {
+      const u = -hu * 0.25 - hu * 0.7 + (i + 0.5 * j) * (hu * 1.4) / 7;
+      pile.put(mats.button, BUTTON, p(u, 0.52 + j * 0.16, hv - 0.15 + j * 0.03), [0, 0, 0], [0.018, 0.018, 0.018]);
+      pile.put(mats.button, BUTTON, p(u + 0.1, 0.445, -hv * 0.5 + j * hv * 0.6), [0, 0, 0], [0.016, 0.012, 0.016]);
+    }
+  }
   pile.put(mats.throw, CUBE, p(-hu * 0.55, 0.45, -0.05), [0, a + 0.05, 0], [0.5, 0.02, hv * 2 - 0.04]);
   pile.put(mats.throw, CUBE, p(-hu * 0.55, 0.28, -hv - 0.01), [0, a + 0.05, 0], [0.5, 0.36, 0.02]);
 }
@@ -723,7 +742,7 @@ function chaise(pile, mats) {
 function trunks(pile, mats) {
   const { a, r, half } = PARLOUR.trunks;
   const p = square(a, r);
-  for (const [lift, w, d, h, twist] of [[0, half[0] * 2, half[1] * 2, 0.42, 0], [0.42, half[0] * 1.6, half[1] * 1.7, 0.32, 0.12]]) {
+  for (const [lift, w, d, h, twist] of [[0, half[0] * 2, half[1] * 2, 0.42, 0], [0.42, half[0] * 1.6, half[1] * 1.7, 0.32, 0.12], [0.74, half[0] * 1.1, half[1] * 1.3, 0.22, -0.1]]) {
     pile.put(mats.trunk, CUBE, p(0, lift + h / 2, 0), [0, a + twist, 0], [w, h, d]);
     for (const u of [-w / 2 + 0.03, w / 2 - 0.03]) for (const v of [-d / 2 + 0.03, d / 2 - 0.03]) pile.put(mats.brass, CUBE, p(u * Math.cos(twist) + v * Math.sin(twist), lift + h - 0.03, v * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.07, 0.07, 0.07]);
     for (const u of [-w / 4, w / 4]) pile.put(mats.strap, CUBE, p(u * Math.cos(twist), lift + h / 2, -u * Math.sin(twist)), [0, a + twist, 0], [0.05, h + 0.01, d + 0.01]);
@@ -849,7 +868,7 @@ function drawPanes(pen, w, h) {
 // The column's bronze: warm gold-brown cast in long ribs that swell, part and twist round each other
 // as they climb, dark in their hollows and touched green.
 function drawBronze(pen, w, h) {
-  pen.fillStyle = '#A0803E';
+  pen.fillStyle = '#B8944C';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 6; k += 1) {
     const x0 = (k / 6) * w;
@@ -966,6 +985,8 @@ function gallery(room, pile, mats, floor, y = UP, upper = false) {
     const spot = at(a, (IN + R) / 2, y - 0.225);
     pile.put(mats.roundel, DISC.clone().rotateX(Math.PI / 2), spot, [0, 0, 0], [0.12, 1, 0.12]);
     mats.pools.put([spot[0], spot[1] - 0.003, spot[2]], [0, -1, 0], 2.0, 2.0, 'round', 0.55);
+    // The lanterns' light on the gallery's front, toward the column.
+    mats.pools.put(at(a, IN - 0.015, y - 0.1), [-Math.sin(a), 0, -Math.cos(a)], 1.9, 0.9, 'round', 0.6);
   }
 }
 
@@ -975,19 +996,41 @@ function gallery(room, pile, mats, floor, y = UP, upper = false) {
 function column(room, pile, mats) {
   const high = TOP + DOME.rise - 0.2;
   pile.put(mats.column, new THREE.CylinderGeometry(WARDROBE.column, WARDROBE.column, high - LEVEL, 24, 1, true), [CX, (high + LEVEL) / 2, CZ]);
-  for (const y of [LEVEL + 0.1, ...STOREYS.map((s) => s + 0.05), TOP - 0.3]) {
-    pile.put(mats.bronze, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 18), [CX, y, CZ]);
-    // A gilt band round each collar but the one the stair's walkers pass at the first gallery.
-    if (y !== UP + 0.05) pile.put(mats.gilt, new THREE.TorusGeometry(0.53, 0.025, 3, 24).rotateX(Math.PI / 2), [CX, y + 0.09, CZ]);
+  // Two vines of cast brass twined up it, standing off its face.
+  for (const phase of [0, Math.PI]) {
+    const vine = [];
+    for (let i = 0; i <= 160; i += 1) {
+      const y = LEVEL + 0.25 + ((high - LEVEL - 0.5) * i) / 160;
+      const a = phase + (y - LEVEL) * 1.35 + 0.35 * Math.sin(y * 2.3 + phase);
+      vine.push(new THREE.Vector3(...at(a, WARDROBE.column + 0.012, y)));
+    }
+    pile.put(mats.vine, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vine), 220, 0.024, 5), [0, 0, 0]);
+    // Leaves along it, every half turn.
+    for (let i = 0; i < vine.length; i += 7) {
+      const p = vine[i];
+      const a = Math.atan2(p.x - CX, p.z - CZ);
+      pile.put(mats.vine, LEAF_SHAPE, [p.x + 0.02 * Math.sin(a), p.y, p.z + 0.02 * Math.cos(a)], [0.3 * Math.sin(i), a, 0.9 * Math.cos(i * 0.7)], [1, 1, 1]);
+    }
   }
+  // Collars, each banded in gilt, at every storey and between; but no gilt where the stair's walkers
+  // pass the column, from the floor to a head's height over the first gallery.
+  const collars = [LEVEL + 0.1, ...STOREYS.map((s) => s + 0.05), ...STOREYS.slice(1).map((s) => s - 1.45), TOP + 1.3, TOP - 0.3];
+  for (const y of collars) {
+    pile.put(mats.bronze, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 18), [CX, y, CZ]);
+    if (y > UP + 1.9 || y < LEVEL + 0.4) for (const dy of [-0.1, 0.1]) pile.put(mats.gilt, new THREE.TorusGeometry(0.5, 0.025, 4, 24).rotateX(Math.PI / 2), [CX, y + dy, CZ]);
+  }
+  // Great lit roundels in gilt rims at each gallery's eye and under the dome, smaller ones low down
+  // where the stair leaves the column clear.
   const spots = [];
-  for (const s of [...STOREYS, TOP]) for (let k = 0; k < 4; k += 1) spots.push([(k * TAU) / 4 + (s === TOP ? Math.PI / 4 : 0), s + 1.05]);
-  for (const y of [LEVEL + 1.25, LEVEL + 2.45]) spots.push([DOOR - 0.65, y]);
-  for (const [a, y] of spots) {
-    pile.put(mats.roundel, DISC, at(a, WARDROBE.column + 0.022, y), [0, a, 0], [0.12, 0.12, 1]);
-    pile.put(mats.gilt, RIM, at(a, WARDROBE.column + 0.02, y), [0, a, 0], [0.135, 0.135, 0.135]);
-    glow(room, '#FFD898', 0.5, ...at(a, WARDROBE.column + 0.06, y), 0.7);
-    mats.pools.put(at(a, WARDROBE.column + 0.03, y), [Math.sin(a), 0, Math.cos(a)], 0.7, 0.7, 'round', 0.35);
+  // (At the first gallery, where the stair's walkers pass close by them, they are smaller.)
+  for (const s of [...STOREYS, TOP]) for (let k = 0; k < 4; k += 1) spots.push([(k * TAU) / 4 + (s === TOP ? Math.PI / 4 : 0), s + 1.05, s === UP ? 0.14 : 0.2]);
+  for (const y of [LEVEL + 1.25, LEVEL + 2.45]) spots.push([DOOR - 0.65, y, 0.15]);
+  for (const [a, y, size] of spots) {
+    const proud = WARDROBE.column + size * size * 1.2;
+    pile.put(mats.roundel, DISC, at(a, proud + 0.004, y), [0, a, 0], [size, size, 1]);
+    pile.put(mats.gilt, RIM, at(a, proud, y), [0, a, 0], [size * 1.12, size * 1.12, size * 1.6]);
+    glow(room, '#FFD898', size * 4.5, ...at(a, proud + 0.05, y), 0.75);
+    mats.pools.put(at(a, WARDROBE.column + 0.03, y), [Math.sin(a), 0, Math.cos(a)], size * 6, size * 6, 'round', 0.4);
   }
 }
 
@@ -1001,6 +1044,10 @@ function pilasters(room, pile, mats) {
       pile.put(mats.gilt, CUBE, at(p, R - 0.15, y - 0.28), [0, p, 0], [0.42, 0.05, 0.3]);
       const lamp = y === LEVEL ? LEVEL + 2.72 : y + 2.42;
       pile.put(mats.brass, CUBE, at(p, R - 0.3, lamp + 0.12), [0, p, 0], [0.025, 0.025, 0.2]);
+      pile.put(mats.brass, new THREE.TorusGeometry(0.1, 0.012, 3, 12, Math.PI * 1.4), at(p, R - 0.3, lamp + 0.02), [0, p + Math.PI / 2, -0.3]);
+      // The brass figure on the pilaster's face at the storey's foot, carrying a gilt capital.
+      pile.put(mats.brass, FIGURE, at(p, R - 0.3, y + 0.3), [0, p, 0]);
+      pile.put(mats.gilt, CUBE, at(p, R - 0.28, y + 1.02), [0, p, 0], [0.22, 0.05, 0.16]);
       pile.put(mats.lantern, LANTERN, at(p, R - 0.4, lamp), [0, p, 0]);
       pile.put(mats.brass, new THREE.ConeGeometry(0.08, 0.08, 6), at(p, R - 0.4, lamp + 0.13), [0, p, 0]);
       pile.put(mats.brass, new THREE.CylinderGeometry(0.065, 0.05, 0.03, 6), at(p, R - 0.4, lamp - 0.1), [0, p, 0]);
@@ -1139,13 +1186,15 @@ export function build({ zones, mats: kit }) {
   Object.assign(mats, {
     gilt,
     column: columnMat,
-    pilaster: std('#5A4A30', { rough: 0.45, metal: 0.45 }),
+    pilaster: std('#8A6A38', { rough: 0.4, metal: 0.6 }),
+    vine: std('#6A4A20', { rough: 0.45, metal: 0.6, flat: false, side: THREE.DoubleSide }),
     roundel: new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, drawRoundelFace), toneMapped: false }),
     lantern: basic('#FFD080'),
     domeWood: std('#3A2414', { rough: 0.7, flat: false, side: THREE.BackSide }),
     domeGlass: new THREE.MeshBasicMaterial({ map: panes, side: THREE.BackSide, toneMapped: false }),
     lanternGlass: new THREE.MeshBasicMaterial({ color: '#FFE8B8', side: THREE.DoubleSide, toneMapped: false }),
     velvet: std('#7A1A1E', { rough: 0.8, flat: false }),
+    button: std('#3A0A0C', { rough: 0.6, flat: false }),
     cushion: std('#6A6A2A', { rough: 0.8 }),
     throw: std('#8A7A3A', { rough: 0.9 }),
     trunk: std('#5A3418', { rough: 0.6 }),
@@ -1174,7 +1223,7 @@ export function build({ zones, mats: kit }) {
   const cloth = bundle();
   const groundArcs = bays([[DOOR + 0.42, MIRROR - 0.62], [MIRROR + 0.62, DOOR + TAU - 0.42]]);
   for (const [a0, a1] of groundArcs) {
-    rack(cloth, pile, mats, a0, a1, LEVEL + 1.95, 1.3, a0 * 100);
+    rack(cloth, pile, mats, a0, a1, LEVEL + 1.95, 1.62, a0 * 100, 0.055, true);
     hats(cloth, a0, a1, LEVEL + 2.35, a0 * 31);
     shoes(cloth, pile, mats, a0, a1, Math.round(a0 * 10));
     for (const y of [LEVEL + 2.33, LEVEL + 3.05]) {
@@ -1237,7 +1286,8 @@ export function build({ zones, mats: kit }) {
   for (const material of [wood, floor, mats.drum, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
   for (const material of [mats.bronze, mats.pilaster]) worn(material, { grime: 0.4, mirror: 0.4, relief: 0.25, low: 0 });
-  worn(columnMat, { grime: 0.3, mirror: 0.5, relief: 0, low: 0 });
+  worn(columnMat, { grime: 0.35, mirror: 0.6, relief: 0, low: 0 });
+  worn(mats.vine, { grime: 0.5, mirror: 0.5, relief: 0.2, low: 0 });
   worn(carpet, { grime: 0.25, relief: 0.3, low: 0 });
   for (const material of [mats.velvet, mats.teal, mats.claret]) worn(material, { grime: 0.2, relief: 0.35, mirror: 0.05, low: 0 });
   worn(clothes, { grime: 0.25, relief: 0.3, low: 0.3 });
