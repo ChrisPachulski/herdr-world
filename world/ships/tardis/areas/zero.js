@@ -208,6 +208,90 @@ function dome(room, pile, mats) {
   return eye;
 }
 
+// The door's two leaves are one sheet of warm copper (the target's: a new penny in lamplight),
+// pressed with dishes in the wall's honeycomb, each shaded as a bowl lit from above, a dark
+// crescent under its upper rim and a lit lip along its lower; faint lilac lights lie between
+// them. Its centre lens is glass pressed in rings, in a copper ring; the bar where the leaves
+// meet stands proud. Drawn here for the door alone.
+function copperDoor() {
+  const s = 256;
+  const draw = (lit) => (pen, w, h) => {
+    pen.fillStyle = lit ? '#3E2E18' : '#C89A62';
+    pen.fillRect(0, 0, w, h);
+    if (!lit) {
+      for (let k = 0; k < 240; k += 1) {
+        pen.fillStyle = k % 2 ? 'rgba(255,222,176,0.05)' : 'rgba(90,40,12,0.06)';
+        pen.fillRect(0, hash(k * 4.3) * h, w, 1 + 2 * hash(k * 7.1));
+      }
+    }
+    for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h], [w / 2, h / 2]]) {
+      const r = s * 0.36;
+      if (lit) continue;
+      pen.save();
+      pen.beginPath();
+      pen.arc(x, y, r, 0, TAU);
+      pen.clip();
+      pen.fillStyle = '#C0905A';
+      pen.fillRect(x - r, y - r, 2 * r, 2 * r);
+      const shade = pen.createRadialGradient(x, y + r * 0.45, 0, x, y + r * 0.45, r * 1.45);
+      shade.addColorStop(0, 'rgba(255,214,160,0.18)');
+      shade.addColorStop(0.4, 'rgba(0,0,0,0)');
+      shade.addColorStop(0.68, 'rgba(60,24,6,0.42)');
+      shade.addColorStop(1, 'rgba(40,14,2,0.72)');
+      pen.fillStyle = shade;
+      pen.fillRect(x - r, y - r, 2 * r, 2 * r);
+      pen.restore();
+      pen.lineWidth = r * 0.08;
+      pen.strokeStyle = 'rgba(255,232,190,0.85)';
+      pen.beginPath();
+      pen.arc(x, y, r * 0.97, Math.PI * 0.12, Math.PI * 0.88);
+      pen.stroke();
+      pen.lineWidth = r * 0.04;
+      pen.strokeStyle = 'rgba(50,20,4,0.55)';
+      pen.beginPath();
+      pen.arc(x, y, r, Math.PI * 1.1, Math.PI * 1.9);
+      pen.stroke();
+    }
+    if (lit) {
+      // The lilac lights between the dishes, soft.
+      for (const [x, y] of [[w / 2, 0], [0, h / 2], [w, h / 2], [w / 2, h]]) {
+        const g = pen.createRadialGradient(x, y, 0, x, y, s * 0.4);
+        g.addColorStop(0, 'rgba(210,170,250,0.22)');
+        g.addColorStop(1, 'rgba(226,196,255,0)');
+        pen.fillStyle = g;
+        pen.fillRect(x - s * 0.4, y - s * 0.4, s * 0.8, s * 0.8);
+      }
+    }
+  };
+  const sheet = std('#FFFFFF', { rough: 0.38, metal: 0.15, flat: false });
+  sheet.map = canvasTex(512, 512, draw(false));
+  sheet.emissiveMap = canvasTex(512, 512, draw(true));
+  for (const map of [sheet.map, sheet.emissiveMap]) {
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(1.25, 1.25);
+  }
+  sheet.emissive = new THREE.Color('#FFFFFF');
+  sheet.emissiveIntensity = 1;
+  const lens = new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (pen, w, h) => {
+    const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(0.5, '#E6DEFF');
+    g.addColorStop(1, '#A898D8');
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, w, h);
+    for (let k = 1; k < 9; k += 1) {
+      pen.strokeStyle = k % 2 ? 'rgba(120,100,170,0.35)' : 'rgba(255,255,255,0.4)';
+      pen.lineWidth = 2;
+      pen.beginPath();
+      pen.arc(w / 2, h / 2, k * 7, 0, TAU);
+      pen.stroke();
+    }
+  }), toneMapped: false });
+  const copper = std('#D49C5C', { rough: 0.3, metal: 0.35, flat: false, emissive: '#5A3C1C', ei: 1 });
+  return { sheet, lens, copper };
+}
+
 // The door's frame, the corridor's own round, and two leaves that slide apart into the wall.
 function doors(room, mats) {
   const look = [0, -1];
@@ -224,11 +308,8 @@ function doors(room, mats) {
   band.matrixAutoUpdate = false;
   band.matrix.copy(plate.matrix);
   room.add(band);
-  const pale = roundels();
-  pale.emissiveIntensity = 0.18;
-  pale.map.repeat.set(1.25, 1.25);
-  const light = basic('#E8E4FF');
-  const seal = new THREE.TorusGeometry(0.24, 0.025, 4, 28, Math.PI);
+  const { sheet: pale, lens: light, copper } = copperDoor();
+  const seal = new THREE.TorusGeometry(0.24, 0.035, 6, 28, Math.PI);
   const leaves = [];
   for (const k of [-1, 1]) {
     const half = hole.filter(([p]) => p * k >= -0.001);
@@ -246,11 +327,11 @@ function doors(room, mats) {
       disc.position.set(0, 1.35, side * 0.025);
       if (side < 0) disc.rotation.y = Math.PI;
       leaf.add(disc);
-      const rim = new THREE.Mesh(seal, mats.brass);
+      const rim = new THREE.Mesh(seal, copper);
       rim.position.set(0, 1.35, side * 0.03);
       rim.rotation.z = k < 0 ? Math.PI / 2 : -Math.PI / 2;
       leaf.add(rim);
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.5, 0.05), mats.brass);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.035, 2.5, 0.08), copper);   // the bar, standing proud
       edge.position.set(k * 0.015, 1.25, 0);
       leaf.add(edge);
     }
