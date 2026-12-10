@@ -10,6 +10,7 @@ import { THREE, std, basic, canvasTex, sign, glow, text, fitFont } from '../../.
 import { TAU, FACE, heap, gallifreyan, drawRoundels } from '../kit.js';
 import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, SHELFLADDER, HEARTH, FAR, SPIRAL, tollAt } from '../plan.js';
 import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
+import { pools } from './glowing.js';
 
 const [CX, CZ] = LIBRARY.at;
 const X0 = CX - LIBRARY.half[0];                    // the west wall, with the door from the corridor
@@ -240,12 +241,12 @@ function drawPersian(pen, w, h) {
     pen.fillRect(inset, inset, w - inset * 2, h - inset * 2);
   };
   band(w * 0.02, '#1C2238');
-  band(w * 0.05, '#C8A878');
+  band(w * 0.05, '#8A6A48');
   band(w * 0.06, '#24304E');
-  band(w * 0.12, '#B89A6A');
-  band(w * 0.13, '#6A1C16');
+  band(w * 0.12, '#7A5A3A');
+  band(w * 0.13, '#561A16');
   // The borders' running flowers.
-  for (const [inset, wide, color] of [[w * 0.035, w * 0.012, '#C88A50'], [w * 0.09, w * 0.02, '#D8B880']]) {
+  for (const [inset, wide, color] of [[w * 0.035, w * 0.012, '#9A6A40'], [w * 0.09, w * 0.02, '#A08860']]) {
     for (let k = 0; k < 60; k += 1) {
       const t = k / 60;
       for (const [x, y] of [[inset, t * h], [w - inset, t * h], [t * w, inset], [t * w, h - inset]]) {
@@ -261,7 +262,7 @@ function drawPersian(pen, w, h) {
   for (let y = w * 0.16; y < h - w * 0.16; y += step) {
     for (let x = w * 0.16; x < w * 0.84; x += step) {
       const shift = (Math.round(y / step) % 2) * step * 0.5;
-      pen.fillStyle = ['#C89A5A', '#2A3A5A', '#D8C8A0', '#8A3A22'][Math.floor(rand() * 4)];
+      pen.fillStyle = ['#8A6844', '#2A3450', '#9A8464', '#7A3020'][Math.floor(rand() * 4)];
       for (let p = 0; p < 4; p += 1) {
         pen.beginPath();
         pen.ellipse(x + shift + Math.cos((p * TAU) / 4) * step * 0.14, y + Math.sin((p * TAU) / 4) * step * 0.14, step * 0.1, step * 0.06, (p * TAU) / 4, 0, TAU);
@@ -272,16 +273,10 @@ function drawPersian(pen, w, h) {
     }
   }
   // The medallion, and its corners.
-  for (const [r, color] of [[0.3, '#C8A878'], [0.285, '#1C2440'], [0.2, '#7A2418'], [0.12, '#C8A060'], [0.07, '#1C2440']]) {
+  for (const [r, color] of [[0.3, '#9A7A50'], [0.285, '#3A2430'], [0.2, '#5A1C16'], [0.12, '#7A5C3A'], [0.07, '#4A2A2A']]) {
     pen.fillStyle = color;
     pen.beginPath();
     pen.ellipse(w / 2, h / 2, w * r, h * r * 0.7, 0, 0, TAU);
-    pen.fill();
-  }
-  for (const [x, y] of [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]]) {
-    pen.fillStyle = '#1C2440';
-    pen.beginPath();
-    pen.ellipse(w * x, h * y, w * 0.12, h * 0.09, 0, 0, TAU);
     pen.fill();
   }
   pen.fillStyle = 'rgba(10,6,4,0.16)';
@@ -714,6 +709,9 @@ function gallery(pile, m, deck = DECK, upper = false) {
       const at = [a[0] + dir[0] * u + out[0] * middle, deck - thick - 0.004, a[1] + dir[1] * u + out[1] * middle];
       pile.put(m.coffer, DISC, at, [Math.PI / 2, 0, 0], [0.17, 0.17, 1]);
       pile.put(m.gilt, OCTAGON, [at[0], at[1] - 0.01, at[2]], [Math.PI / 2, 0, Math.PI / 8], [0.26, 0.26, 0.26]);
+      // The lamp's light on the soffit round it and on the floor or the gallery under it.
+      m.pools.put([at[0], at[1] - 0.003, at[2]], [0, -1, 0], 1.6, 1.6, 'round', 0.55);
+      m.pools.put([at[0], (upper ? DECK : LEVEL) + 0.012, at[2]], [0, 1, 0], 2.2, 2.2, 'round', 0.35);
     }
   });
   // The rail the ladder runs on, along the lowest gallery's north edge.
@@ -1187,6 +1185,7 @@ function vault(room, pile, m) {
       pile.put(m.coffer, DISC, onVault3(x, a, 0.04), turn, [0.3, 0.3, 1]);
       const [gz, gy] = onVault(a, 0.3);
       glow(room, '#FFC870', 1.1, x, gy, gz, 0.3);
+      m.pools.put(onVault3(x, a, 0.02), [0, -Math.cos(a), -Math.sin(a)], 2.0, 2.0, 'round', 0.4);
     }
   }
 }
@@ -1223,6 +1222,7 @@ function sconces(room, pile, m) {
         pile.put(m.brass, CUBE, spot(DEEP + 0.03, 0), [0, turn, 0], [0.08, 0.16, 0.02]);
         pile.put(m.sconce, SHADE, spot(DEEP + 0.15, 0.02), [0, turn, 0]);
         glow(room, '#FFC070', 0.55, ...spot(DEEP + 0.16, -0.02), 0.55);
+        m.pools.put(spot(DEEP + 0.006, -0.5), [run.n[0], 0, run.n[1]], 1.5, 2.2, 'fall', 0.6);
       }
     }
   }
@@ -1338,9 +1338,9 @@ function orrery(pile, m, [x, y, z]) {
 
 // The room's fill, warm from the lamps above and the boards below, and the aisle's, warmer still,
 // for the wear (storyboard/wear): what the lamps do not reach is dim and brown, not black.
-palette(SHIP, { sky: new THREE.Color('#C08850').multiplyScalar(0.42), ground: new THREE.Color('#7A4A26').multiplyScalar(0.32), ahead: new THREE.Color('#000000') });
+palette(SHIP, { sky: new THREE.Color('#D0A060').multiplyScalar(0.55), ground: new THREE.Color('#8A5A30').multiplyScalar(0.4), ahead: new THREE.Color('#000000') });
 palette('tardis-aisle', { sky: new THREE.Color('#E8A868').multiplyScalar(1.3), ground: new THREE.Color('#A86838').multiplyScalar(0.9), ahead: new THREE.Color('#000000') });
-const HIGH = 5.2;                                   // the chandelier's lamp, at rest
+const HIGH = 6.0;                                   // the chandelier's lamp, at rest
 
 // A canvas's material, its pattern repeated `across` by `down` times over its face.
 function tiled(draw, w, h, across, down, how = {}) {
@@ -1399,7 +1399,7 @@ export function build({ zones, mats }) {
   const room = zones.library;
   const m = {
     ...mats,
-    wood: std('#3E2414', { rough: 0.7 }),
+    wood: std('#40291A', { rough: 0.7 }),
     trim: std('#7A4A22', { rough: 0.5, metal: 0.1 }),
     panel: std('#2E1A0E', { rough: 0.8, side: THREE.DoubleSide }),
     vault: std('#3A2414', { rough: 0.75, flat: false }),
@@ -1472,6 +1472,7 @@ export function build({ zones, mats }) {
   aisled(m.aisle.rib, { grime: 0.45, mirror: 0.35, low: 0 });
   aisled(m.aisle.floor, { grime: 0.3, relief: 0.15, mirror: 0.9, low: 0 });
 
+  m.pools = pools('#FFDCAE');
   const pile = heap(room);
   const books = spines();
   shell(room, pile, books, m);
@@ -1515,7 +1516,19 @@ export function build({ zones, mats }) {
   room.add(hearth);
   // The room's shade in its creases and corners, baked from its own surfaces, but for the ladder
   // that rolls and the globe that spins; the further aisle is lit as it is.
-  occlude(room, { skip: [climb, ball], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
+  // The light the lamps throw: the chandelier's on the boards under it, the reading lamps' on the
+  // table and round it, each stack's lamp down its end and on the floor before it, the fire's.
+  m.pools.put([hung[0], LEVEL + 0.014, hung[2]], [0, 1, 0], 9, 9, 'round', 0.3);
+  m.pools.put([TABLE.at[0], BOARD + 0.008, TABLE.at[1]], [0, 1, 0], TABLE.half[0] * 2, TABLE.half[1] * 2.4, 'round', 0.6);
+  m.pools.put([TABLE.at[0], LEVEL + 0.016, TABLE.at[1]], [0, 1, 0], 6.5, 4.2, 'round', 0.2);
+  for (const { at: [sx, sz], half: [, hz] } of STACKS) {
+    m.pools.put([sx, LEVEL + 1.55, sz + hz + 0.066], [0, 0, 1], 1.1, 1.8, 'fall', 0.35);
+    m.pools.put([sx, LEVEL + 0.016, sz + hz + 0.9], [0, 1, 0], 1.8, 1.8, 'round', 0.3);
+  }
+  const ember = pools('#FF8A3A');
+  ember.put([FIRE[0], LEVEL + 0.016, FIRE[1] - 1.6], [0, 1, 0], 3.4, 2.6, 'round', 0.45);
+  const painted = [...m.pools.done(room), ...ember.done(room)];
+  occlude(room, { skip: [climb, ball, ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
   cheaperLamps(room);
   return { ball, climb, lamps, reading, hearth, fire, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
 }
