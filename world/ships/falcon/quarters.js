@@ -19,6 +19,7 @@ import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painte
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
 import { wear, cheaperLamps, relief } from './wear.js';
+import { occlude } from './shade.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -1811,6 +1812,10 @@ export function build({ zones }) {
   const engine = buildEngine(zones.engine, e);
   const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
+  // The bunks' and the engine room's own shade (shade.js): the curtain draws, the locker door
+  // swings and the drive's hoops turn.
+  occlude(zones.bunks, { skip: [bunks.curtain, bunks.locker].filter(Boolean) });
+  occlude(zones.engine, { skip: engine.hoops });
   cheaperLamps(...Object.values(zones));
   return own;
 }
