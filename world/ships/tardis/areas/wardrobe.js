@@ -376,6 +376,14 @@ function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06, gowns = 
 // cut out round them so the wall and the floor show below their hems. SPAN metres of rail to
 // each canvas; DROP metres from the canvas's top (TOP_OVER over the rail) to its foot.
 const SPAN = 4;
+// The page's graphics level, read as graphics.js reads it: the query's, else the bridge's meta tag.
+const GRAPHICS = (() => {
+  const levels = ['low', 'medium', 'high', 'ultra'];
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('graphics');
+  if (levels.includes(asked)) return asked;
+  const saved = globalThis.document?.querySelector?.('meta[name="herdr-world-graphics"]')?.content;
+  return levels.includes(saved) ? saved : 'medium';
+})();
 const DROP = 1.85;
 const TOP_OVER = 0.12;
 // Their colours: deep green, rust, brown, navy, claret, tan, charcoal, and about every sixth a
@@ -1879,10 +1887,11 @@ export function build({ zones, mats: kit }) {
     soffit.map = canvasTex(1024, 1024, drawSoffit);
     soffit.map.anisotropy = 8;
   }
-  // The painted racks, sampled sharp; none at the lowest graphics level.
+  // The painted racks, sampled sharp; none at the lowest graphics level, and at the default level
+  // painted at half the size (a quarter of the memory).
   const paintedRack = (draw) => {
     const material = std('#FFFFFF', { rough: 0.9, flat: false, side: THREE.DoubleSide });
-    material.map = canvasTex(4096, 1024, draw);
+    material.map = GRAPHICS === 'medium' ? canvasTex(2048, 512, draw) : canvasTex(4096, 1024, draw);
     material.map.wrapS = THREE.RepeatWrapping;
     material.map.anisotropy = 16;
     material.alphaTest = 0.5;
