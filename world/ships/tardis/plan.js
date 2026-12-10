@@ -1009,7 +1009,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 60000,                                  // three storeys under a coffered vault, the great chandelier and the further aisle
+    budget: 70000,                                  // three storeys under a coffered vault, the great chandelier and the further aisle
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 6, LEVEL, LIBRARY.at[1] + 4], facing: -Math.PI / 2 },
     shapes: [
@@ -1203,7 +1203,7 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 60000,
   wardrobe: 80000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 60000,
+  library: 68000,
   pool: 22000,
   zero: 22000,
   under: 30000,
