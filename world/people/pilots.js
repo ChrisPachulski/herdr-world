@@ -1255,7 +1255,11 @@ export function createPilots(scene, figure, sources, camera) {
     let clip = walking ? 'walk' : facing ? (calling ? pilot.greetClip : (!inCall && pilot.state === 'ask' && betweenCalls(pilot, dt, seconds)) || 'ease') : standing(pilot, dt, seconds);
     if (!walking) clip = fitted(pilot, clip, seconds);
     const name = copy.actions.has(clip) ? clip : 'idle';
-    if (name !== copy.playing()) copy.play(name, walking ? 0.25 : 0.4, LOOPS.has(kindOf(name)) ? pilot.chance() : 0);
+    // Just shown, or put where it stands, it starts the clip there at once: nothing it played
+    // elsewhere fades out over the place, since only the clip it plays here was fitted to it.
+    if (pilot.fresh) copy.start(name, LOOPS.has(kindOf(name)) ? pilot.chance() : 0);
+    else if (name !== copy.playing()) copy.play(name, walking ? 0.25 : 0.4, LOOPS.has(kindOf(name)) ? pilot.chance() : 0);
+    pilot.fresh = false;
     const walk = copy.actions.get('walk');
     if (walk) walk.timeScale = walking ? pilot.speed / pilot.pace : 1;
     copy.mixer.update(dt);
@@ -1299,6 +1303,9 @@ export function createPilots(scene, figure, sources, camera) {
         }
         pilot.berth = berth;
         spotsFor(pilot, berth, source.walk, source.plan, hulls.get(ship) ?? null);
+        // Shown again after it was not (put out, or back once it has spots), it starts its clip
+        // there at once, not faded from a pose it had elsewhere.
+        if (!pilot.copy.root.visible) pilot.fresh = true;
         pilot.copy.root.visible = pilot.spots.length > 0;
         if (!pilot.spots.length) continue;
         // Put out at its first spot the first time it has one: where it works, else the first
@@ -1330,7 +1337,7 @@ export function createPilots(scene, figure, sources, camera) {
           const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && wayOut(pilot, spot))) || nearest[0];
           const way = !pilot.engaged && known(pilot, pilot, near);
           if (way) send(pilot, near, 'idle', way);
-          else Object.assign(pilot, { x: near.x, z: near.z, state: pilot.engaged ? pilot.state : 'idle', until: seconds + 2 });
+          else Object.assign(pilot, { x: near.x, z: near.z, state: pilot.engaged ? pilot.state : 'idle', until: seconds + 2, fresh: true });
         }
         step(pilot, berth, dt, seconds, source, owner);
         animate(pilot, dt, seconds);

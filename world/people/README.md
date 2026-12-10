@@ -181,7 +181,9 @@ places, and is not shown, until its ship is listed, its solid made and its figur
 standing easy worked out: nothing is taken for clear. Its places, and every answer about a place,
 are worked out again whenever the berth, the floor, the hull itself, its solid or where the hull
 stands changes; a pilot whose place no longer fits goes to the nearest that does, walking when the
-way there is clear, else put there.
+way there is clear, else put there. Shown again, or put at a place, a pilot starts its clip there at
+once: a clip it played elsewhere, faded out over the new place, once put its skin 2 cm into the
+TARDIS in the first frame its pilot was shown (2026-12-09).
 
 **Its ways** (`clearWay`, `wayOf`) are clear when every quarter metre is a place as above and its
 walk fits at the middle of every eighth of a metre, along the way and 0.3 radians either side, its
