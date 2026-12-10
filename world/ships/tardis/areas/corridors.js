@@ -46,11 +46,11 @@ const EVERY = 0.8 * G;                                // metres between a corrid
 const FIRST = [
   [0, -16, '#FFC27A', 5, 0.9],                      // the hub over the shaft
   [0, -25, '#FF9448', 9, 0.45],                     // the shaft
-  [-8, -18.8, '#FF8A3C', 6, 0.9],                   // west: deepening orange
-  [-14, -20, '#FF6E3A', 5, 0.9],                    // the west crossing: copper
+  [-8, -18.8, '#FF9A48', 6, 0.75],                   // west: deepening orange
+  [-14, -20, '#FF9A48', 5, 0.85],                    // the west crossing: orange-gold under its lamp
   [-18.6, -20, '#FFD08A', 3.5, 1.0],                // the wardrobe door: lamplight
-  [-14, -25, '#E0482A', 6, 0.85],                   // the west loop: ember
-  [-9, -31.5, '#C2507E', 6, 0.6],                   // and on to dusk
+  [-14, -25, '#F07A34', 6, 0.95],                   // the west loop: ember
+  [-9, -31.5, '#D07A48', 6, 0.7],                   // and on, browner
   [-24, -33.5, '#5A9CFF', 6, 1.2],                  // the stair up: cold light from above
   [-26.5, -38.6, '#7AB4FF', 5, 1.6],
   [7, -18.8, '#FFC860', 6, 0.9],                    // east: gold
@@ -747,10 +747,13 @@ function sheet(name = 'glow', fixed = null) {
 
 // What one zone is built into: its group and a sheet or heap for each material.
 function place(group, mats, kit) {
-  const own = { ...kit, highLens: plain ? kit.highLens : kit.highLens.clone(), wall: kit.wallOf(), wallLeft: kit.wallOf(kit.tileLeft), wallRight: kit.wallOf(kit.tileRight), floor: kit.floorOf(), frame: kit.frameOf() };
+  const own = { ...kit, pool: kit.pool.map((lay) => lay.clone()), highLens: plain ? kit.highLens : kit.highLens.clone(), wall: kit.wallOf(), wallLeft: kit.wallOf(kit.tileLeft), wallRight: kit.wallOf(kit.tileRight), floor: kit.floorOf(), frame: kit.frameOf() };
   return { group, mats, kit: own, walls: sheet(), lefts: sheet(), rights: sheet(), floor: sheet(), glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [], shine: [], sum: [0, 0, 0] };
 }
 
+// Where a corridor's dark board wants its lamps' pools and far haze stronger to read as the
+// target's do: the west loop's, whose far end fades to a warm haze over soft patches of light.
+const LIFT = { loopWest: { pool: 1.7, haze: 0.55, floor: '#B09878', glow: '#FFCCA8' }, west: { floor: '#B09878', glow: '#FFD0AC' } };
 function finish(at) {
   // Far down a corridor the light thickens to a warm haze (52): over its own board, floor and frames.
   // Its ceiling lamps' glass takes the corridor's own light, half toward white (46, 51, 52).
@@ -758,7 +761,12 @@ function finish(at) {
     const [x, z] = at.sum[2] ? [at.sum[0] / at.sum[2], at.sum[1] / at.sum[2]] : [0, 0];
     const own = new THREE.Color(lampTint(x, z)).lerp(new THREE.Color('#FFF0DC'), 0.55);
     at.kit.highLens.color.copy(own);
-    const haze = tintAt(x, z).lerp(new THREE.Color('#C8A878'), 0.5).multiplyScalar(0.36);
+    for (const lay of at.kit.pool) lay.color.setScalar(LIFT[at.id]?.pool ?? 0.9);
+    if (LIFT[at.id]?.floor) {
+      at.kit.floor.color.set(LIFT[at.id].floor);    // concrete warm brown under warm light, not olive
+      at.kit.floor.emissive.set(LIFT[at.id].glow);
+    }
+    const haze = tintAt(x, z).lerp(new THREE.Color('#C8A878'), 0.5).multiplyScalar(LIFT[at.id]?.haze ?? 0.36);
     for (const material of [at.kit.wall, at.kit.wallLeft, at.kit.wallRight, at.kit.floor, at.kit.frame]) hazed(material, haze);
   }
   at.walls.done(at.group, at.kit.wall);
@@ -1265,7 +1273,7 @@ function crossing(at, centre, entries, o = {}) {
   seal.position.set(centre[0], y + 0.012, centre[1]);
   seal.rotation.y = centre[0] * 0.7;
   at.group.add(seal);
-  const lamp = new THREE.PointLight(lampTint(centre[0], centre[1]), 1.6, 11, 1);
+  const lamp = new THREE.PointLight(lampTint(centre[0], centre[1]), o.lamp ?? 1.6, 11, 1);
   lamp.position.set(apex[0], apex[1] - 0.8, apex[2]);
   at.group.add(lamp);
   at.lamps.push(lamp);
@@ -2221,7 +2229,7 @@ export function build({ zones, mats }) {
   const kit = surfaces();
   const parts = { kit, doors: [], lamps: [], cloister: null, rooms: {} };
   for (const id of Object.keys(CLOSETS)) LATCH[id] = 0;
-  const zoneOf = (id) => place(zones[id], mats, kit);
+  const zoneOf = (id) => ({ ...place(zones[id], mats, kit), id });
   const hall = zoneOf('hall');
   const west = zoneOf('west');
   const east = zoneOf('east');
@@ -2257,7 +2265,7 @@ export function build({ zones, mats }) {
     { id: 'w', from: westAt, toward: HALLS.west.at(-1), d: 2.35 * G, signs: ['WARDROBE'] },
     { id: 's', from: westAt, toward: HALLS.loopWest[1], d: 2.35 * G, signs: ['ZERO ROOM', 'UPPER CORRIDORS'] },
     { id: 'n', from: westAt, toward: laid(-14, -15), d: 2.35 * G, hole: outline('door', 1.2, 2.2) },
-  ], { seal: 1 });
+  ], { seal: 1, lamp: 2.2 });   // its lamp bright over the coral and the upper walls (the target's orange-gold)
   parts.doors.push(door(west, [cw.n.q[0], LEVEL, cw.n.q[1]], [0, -1], 1.2, 2.2, { id: 'art', name: 'ART GALLERY' }));
   tube(west, [hub.w.q, HALLS.west[1], HALLS.west[2], cw.e.q], { bays: [{ at: 3.4 * G, side: -1, id: 'sickbay', name: 'SICK BAY' }, { at: 6.0 * G, side: 1, id: 'observatory', name: 'OBSERVATORY' }] });
   const wardrobeDoor = HALLS.west.at(-1);
@@ -2268,6 +2276,7 @@ export function build({ zones, mats }) {
   westLamp.position.set(laid(-7, -18.6)[0], LEVEL + 3.2, laid(-7, -18.6)[1]);
   zones.west.add(westLamp);
   west.lamps.push(westLamp);
+  if (!plain) west.pile.put(west.kit.pool[0], SPILL, [westAt[0], LEVEL + 0.013, westAt[1]], [0, 0, 0], [1.8, 1, 1.8]);   // and its light on the floor under it
 
   // East: from the hub to the crossing, the library beyond it, the spur north to the glass
   // door and the corridor that goes on behind it, the loop south.
