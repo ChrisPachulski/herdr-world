@@ -134,7 +134,8 @@ function boundsOf(area) {
     box = box ? [Math.min(box[0], x), Math.min(box[1], z), Math.max(box[2], x), Math.max(box[3], z)] : [x, z, x, z];
   };
   for (const shape of area.shapes ?? []) {
-    if (shape.kind === 'poly') for (const [x, z] of shape.points) grow(x, z);
+    if (shape.points) for (const [x, z] of shape.points) grow(x, z);
+    else if (!shape.at) continue;                  // a shape of a kind with no middle (a floor by function) is left out of the bounds
     else if (shape.half) {
       grow(shape.at[0] - shape.half[0], shape.at[1] - shape.half[1]);
       grow(shape.at[0] + shape.half[0], shape.at[1] + shape.half[1]);
