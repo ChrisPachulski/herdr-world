@@ -400,6 +400,14 @@ const stepsFoot = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[
 export const BOARD = { back: POOL.at[0] + 7.5, tip: POOL.at[0] + 4.1, top: LEVEL + 0.59, bow: 0.012, half: 0.26 };
 export const MOUNT = { kind: 'rect', at: [BOARD.back - 0.15, POOL.water.at[1] - BOARD.half - 0.27], half: [0.2, 0.27] };
 export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift: 0.8, door: 2.4 };  // `door`: the doorway's width from the south corridor
+// The bedroom's writing desk under the round window, its chair before it, and the trunk at the bed's
+// foot: where each stands from the room's middle and half its size, the trunk's long side across the bed.
+export const BEDROOM = {
+  desk: { at: [ZERO.at[0], ZERO.at[1] - 4.5], half: [0.72, 0.32] },
+  seat: { at: [ZERO.at[0] + 0.1, ZERO.at[1] - 3.85], r: 0.3 },
+  trunk: { at: [ZERO.at[0] - 1.26, ZERO.at[1] - 1.2], half: [0.2, 0.4] },
+  fern: { at: [ZERO.at[0] + 4.68 * Math.sin(Math.PI + 0.42), ZERO.at[1] + 4.68 * Math.cos(Math.PI + 0.42)], r: 0.42 },  // the potted fern beside the desk, to its fronds' tips
+};
 // The zero field holds whoever walks into it up off the floor, highest at its middle.
 const fieldY = (x, z) => {
   const u = Math.min(1, Math.hypot(x - ZERO.at[0], z - ZERO.at[1]) / ZERO.field);
@@ -1101,7 +1109,7 @@ export const AREAS = [
     name: 'Bedroom and zero room',
     zone: 'zero',
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
-    budget: 16000,
+    budget: 24000,                                  // the dressed bedroom: drapes, desk, bookcase, pictures, trunk
     lights: 2,
     spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
@@ -1113,8 +1121,8 @@ export const AREAS = [
       { kind: 'rect', at: [0, ZERO.at[1] + ZERO.r - 0.1], half: [ZERO.door / 2 - 0.02 - CLEAR, 0.85], y: LEVEL },
     ],
     blocks: [
-      // The four-poster, its long side along x, and its posts.
-      { at: [-2.6, ZERO.at[1] - 1.2], half: [1.16 + CLEAR, 0.86 + CLEAR] },
+      // The four-poster, its long side along x, and its posts with the drapes gathered at them.
+      { at: [-2.6, ZERO.at[1] - 1.2], half: [1.28 + CLEAR, 1.08 + CLEAR] },
       // The standing lamp at the bed's head, and the round table by the bed (zero.js bedside).
       { at: [-3.85, ZERO.at[1] - 2.45], r: 0.26 + CLEAR },
       { at: [-1.7, ZERO.at[1] - 2.6], r: 0.3 + CLEAR },
@@ -1122,7 +1130,12 @@ export const AREAS = [
       // (zero.js reading).
       { kind: 'ring', at: ZERO.at, r0: 4.62 - CLEAR, r1: ZERO.r, a0: 1.95 - 0.1, a1: 2.75 + 0.1 },
       { at: [ZERO.at[0] + 3.3 * Math.sin(2.35), ZERO.at[1] + 3.3 * Math.cos(2.35)], r: 0.58 + CLEAR },
-      { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.24 + CLEAR },
+      { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.26 + CLEAR },
+      // The writing desk under the window and its chair, and the trunk at the bed's foot (zero.js).
+      { at: BEDROOM.desk.at, half: [BEDROOM.desk.half[0] + CLEAR, BEDROOM.desk.half[1] + CLEAR] },
+      { at: BEDROOM.seat.at, r: BEDROOM.seat.r + CLEAR },
+      { at: BEDROOM.trunk.at, half: [BEDROOM.trunk.half[0] + CLEAR, BEDROOM.trunk.half[1] + CLEAR] },
+      { at: BEDROOM.fern.at, r: BEDROOM.fern.r + CLEAR },
     ],
     anchors: {
       door: { at: [0, LEVEL, ZERO.at[1] + ZERO.r], facing: 0 },
@@ -1192,7 +1205,7 @@ export const BUDGET = {
   wardrobe: 56000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 60000,
   pool: 22000,
-  zero: 16000,
+  zero: 22000,
   under: 30000,
   seen: 165000,
 };
