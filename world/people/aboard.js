@@ -23,8 +23,9 @@
 // can see into, cabin.js frame).
 import { THREE } from '../../storyboard/rig.js';
 import { standAt } from '../floorplan.js';
-import { copyOf, clipsOfKind, fetchFigure } from './figure.js';
-import { streamOf, pickClip, RATE, HABIT_AFTER, GREET_DELAY, WORK_TURN, PEOPLE, HEAVY } from './pilots.js';
+import { copyOf, clipsOfKind, fetchFigure, envelopeOf, workOnFigure } from './figure.js';
+import { streamOf, pickClip, RATE, HABIT_AFTER, GREET_DELAY, WORK_TURN, PEOPLE, HEAVY, roomFits, easeOf } from './pilots.js';
+import { solidBuilder, poseOf } from './solid.js';
 
 export const ABOARD = new URL('./cast/aboard.json', import.meta.url);
 
@@ -251,8 +252,9 @@ export function wayTo(plan, grid, from, to, most = 16) {
         const to2 = cell + dk * cols + di;
         if (to2 < 0 || to2 >= grid.free.length || !grid.free[to2]) continue;
         if (di && dk && (!grid.free[cell + di] || !grid.free[cell + dk * cols])) continue;
+        // breadth first, each cell taken once from the first that reaches it (the way is pulled straight after)
         const c = cost[cell] + d * GRID;
-        if (c < cost[to2] && c <= most) {
+        if (cost[to2] === Infinity && c <= most) {
           cost[to2] = c;
           came[to2] = cell;
           next.push(to2);
@@ -270,15 +272,12 @@ export function wayTo(plan, grid, from, to, most = 16) {
   const out = [];
   let at = from;
   let i = 0;
+  // forward from each kept point as far as the line stays clear (the first that is not ends it), so
+  // a long way costs its length times the points kept, not its length squared
   while (i < points.length) {
     let far = i;
-    for (let j = points.length - 1; j > i; j -= 1) {
-      if (clearWay(plan, at, points[j], grid.deck)) {
-        far = j;
-        break;
-      }
-    }
-    if (!clearWay(plan, at, points[far], grid.deck)) return null;
+    for (let j = i + 1; j < points.length && clearWay(plan, at, points[j], grid.deck); j += 1) far = j;
+    if (far === i && !clearWay(plan, at, points[i], grid.deck)) return null;
     out.push(points[far]);
     at = points[far];
     i = far + 1;
@@ -316,7 +315,7 @@ export function homeOf(name, spots, plan = { areas: [], doorways: [] }) {
 
 // The next spot for a figure: one free spot (APART from every other figure's place and goal) of its
 // own zone, of a zone beside it or of home, whichever its stream picks, with a way to it; or null.
-export function nextSpot(plan, grid, spots, me, others, chance) {
+export function nextSpot(plan, grid, spots, me, others, chance, check = () => true) {
   const beside = besideOf(plan, me.zone, grid.deck).filter((zone) => spots.get(zone)?.length);
   const away = me.zone !== me.home;
   let wants;
@@ -332,7 +331,7 @@ export function nextSpot(plan, grid, spots, me, others, chance) {
       const spot = list.splice(Math.floor(chance() * list.length), 1)[0];
       if (Math.hypot(spot.x - me.x, spot.z - me.z) < 0.8) continue;
       const way = wayTo(plan, grid, me, spot);
-      if (way) return { spot, way };
+      if (way && check(me, way)) return { spot, way };
     }
   }
   return null;
@@ -377,49 +376,149 @@ export function figuresAboard(ship, fetchJson = async (url) => {
   return loaded.get(ship);
 }
 
+// How a figure fits in a room's solid (solid.js, the room's own triangles), at true size (scale 1),
+// as pilots.js clearanceOf has it for the hall: a clip fits where no square the room marks in a
+// slab lies within the clip's reach in that slab (figure.js envelopeOf), at every heading or at
+// one heading and so far either side. A clip whose reach is not worked out yet does not fit.
+export const MARGIN = 0.08;                         // metres a figure standing easy keeps from the room past its reach (pilots.js)
+export const SKIN = 0.03;                           // metres any other clip keeps past its reach (pilots.js)
+export const STRIDE = 0.125;                        // metres: a way's walk is fitted at the middle of each piece this long (pilots.js)
+export const SWAY = 0.3;                            // radians either side of a way's heading its walk is fitted at (pilots.js)
+export const TIGHT = 0.1;                           // radians either side, where it does not fit SWAY (pilots.js)
+export const SETTLE = 0.15;                         // radians either side of its heading a standing clip is fitted at (pilots.js)
+const SQUARE_UP = 0.05;                             // radians: a figure turns on the spot until it faces its way this nearly, and walks the way at its heading
+const POSES = 8;                                    // poses of the crew's clips worked out a tick (figure.js workOnFigure), as the hall's pilots
+const MAP_SHARE = 3000;                             // triangles of the room's solid drawn a tick (solid.js solidBuilder), as the hall's pilots
+export function fitOf(solid, pose, figure) {
+  const room = (name) => envelopeOf(figure, name, 1);
+  const every = new Map();
+  return {
+    ready: () => !!room(easeOf(figure)) && !!room('walk'),
+    // the clip fits at every heading
+    every(name, x, z, margin = SKIN) {
+      const key = name + ':' + Math.round(x * 100) + ',' + Math.round(z * 100);
+      if (!every.has(key)) {
+        const r = room(name);
+        if (!r) return false;
+        every.set(key, roomFits(solid, pose, r, x, z, 0, { margin }));
+      }
+      return every.get(key);
+    },
+    // the clip fits at this heading, spread either side
+    at(name, x, z, heading, spread = SETTLE, slack = 0) {
+      const r = room(name);
+      return !!r && roomFits(solid, pose, r, x, z, heading, { spread, slack, margin: SKIN });
+    },
+  };
+}
+
+// Whether a figure may walk a way from where it stands: each leg's walk fitted at the leg's heading
+// (SWAY either side, else TIGHT) at the middle of every STRIDE of it, and at each corner its ease
+// fitted through the turn it makes there on the spot.
+export function wayFits(fit, figure, from, way) {
+  let at = from;
+  let heading = null;
+  for (const point of way) {
+    const far = Math.hypot(point.x - at.x, point.z - at.z);
+    if (far < 1e-6) continue;
+    const next = Math.atan2(point.x - at.x, point.z - at.z);
+    if (heading !== null) {
+      const turn = Math.atan2(Math.sin(next - heading), Math.cos(next - heading));
+      if (!fit.at(easeOf(figure), at.x, at.z, heading + turn / 2, Math.abs(turn) / 2 + SETTLE)) return false;
+    }
+    const pieces = Math.max(1, Math.ceil(far / STRIDE));
+    for (let i = 0; i < pieces; i += 1) {
+      const x = at.x + ((point.x - at.x) * (i + 0.5)) / pieces;
+      const z = at.z + ((point.z - at.z) * (i + 0.5)) / pieces;
+      if (!fit.at('walk', x, z, next, SWAY, STRIDE / 2) && !fit.at('walk', x, z, next, TIGHT, STRIDE / 2)) return false;
+    }
+    heading = next;
+    at = point;
+  }
+  return true;
+}
+
 // The crew in a room: { scene, zones, plan } of the room (cabin.js roomOf), the ship's id, places to
 // keep clear ([x, z], the controls), and the figures (a promise or a list; figuresAboard by default).
-// Gives { tick(dt, seconds, owner), where(), dispose() }; owner is { x, z, zone } or null.
+// The room's solid is made a share a tick from its own triangles, zone groups counted as shown, and
+// each figure's clips' reach a few poses a tick; a figure is put in once its ease and walk are worked
+// out, at a spot of its own where its ease fits. Gives { ready, tick(dt, seconds, owner), where(), dispose() };
+// owner is { x, z, zone } or null. ready resolves to the crew once every figure is in.
 export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], figures = figuresAboard(ship) }) {
   const crew = [];
   let gone = false;
   if (!plan?.areas) return { tick() {}, where: () => [], dispose() {}, ready: Promise.resolve([]) };
   const deck = deckOf(plan);
-  const spots = spotsOf(plan, keptOf(plan, keep), deck);
+  const candidates = spotsOf(plan, keptOf(plan, keep), deck);
   const grid = gridOf(plan, deck);
+  const groups = new Set(zones.values());
+  const builder = solidBuilder(scene, deck, { counted: (object) => groups.has(object) || !!object.userData?.zone });
+  let solid = null;
+  const pose = poseOf(scene);
   const doors = new Map();                          // doorway id -> the figure going through it
-  const ready = Promise.resolve(figures).then((list) => {
-    if (gone) return [];
-    for (const figure of list ?? []) {
-      const home = homeOf(figure.file ?? 'figure', spots, plan);
-      if (!home) continue;
-      const chance = streamOf('aboard:' + ship + ':' + (figure.file ?? crew.length));
-      const others = crew.map((m) => ({ x: m.x, z: m.z, goal: null }));
-      const list = (spots.get(home) ?? []).filter((s) => others.every((o) => Math.hypot(s.x - o.x, s.z - o.z) >= APART));
-      if (!list.length) continue;
-      const at = list[Math.floor(chance() * list.length)];
-      const copy = copyOf(figure);
-      if (figure.triangles > HEAVY) copy.root.traverse((part) => part.isMesh && part.layers.set(PEOPLE));
-      scene.add(copy.root);
-      const rate = between(RATE, chance);
-      const pace = figure.gait?.speed > 0.1 ? figure.gait.speed : 1;
-      const m = { wide: !!at.wide, file: figure.file, figure, copy, chance, rate, pace, home, zone: home, x: at.x, z: at.z, heading: chance() * Math.PI * 2, speed: 0, state: 'stand', until: 0, kind: 'idle', last: {}, clip: null, habitAt: 0, way: null, goal: null, held: 0, owner: false, greeted: false, greetAt: Infinity, greetUntil: -Infinity, aim: null };
-      for (const [name, action] of copy.actions) action.timeScale = name === 'walk' ? 1 : rate;
-      crew.push(m);
+  let waiting = [];                                 // figures read, not yet in: { figure, chance }
+  let settle;
+  const ready = new Promise((resolve) => { settle = resolve; });
+  const take = (list) => {
+    if (gone) return;
+    waiting = (list ?? []).map((figure, i) => ({ figure, file: figure.file ?? 'figure-' + i }));
+    if (!waiting.length) settle(crew);
+  };
+  if (Array.isArray(figures)) take(figures);
+  else Promise.resolve(figures).then(take).catch(() => settle(crew));
+
+  // A figure's own spots, by zone: the plan's candidates where its ease fits at every heading.
+  function spotsFor(fit, figure) {
+    const out = new Map();
+    for (const [zone, list] of candidates) {
+      const own = list.filter((spot) => fit.every(easeOf(figure), spot.x, spot.z, MARGIN)).map((spot) => ({ ...spot }));
+      if (own.length) out.set(zone, own);
     }
-    return crew;
-  });
+    return out;
+  }
+
+  function place(entry) {
+    const { figure, file } = entry;
+    const fit = fitOf(solid, pose, figure);
+    const spots = spotsFor(fit, figure);
+    const home = homeOf(file, spots, plan);
+    if (!home) return false;
+    const chance = streamOf('aboard:' + ship + ':' + file);
+    const free = (s) => crew.every((o) => Math.hypot(s.x - o.x, s.z - o.z) >= APART);
+    // a spot of home with a way on from it, else any free spot of home
+    const list = (spots.get(home) ?? []).filter(free);
+    if (!list.length) return false;
+    let at = null;
+    for (let tries = 0; tries < 12 && !at; tries += 1) {
+      const spot = list[Math.floor(chance() * list.length)];
+      const probe = { x: spot.x, z: spot.z, zone: spot.zone, home };
+      if (nextSpot(plan, grid, spots, probe, crew, chance, (me, way) => wayFits(fit, figure, me, way))) at = spot;
+    }
+    at ??= list[Math.floor(chance() * list.length)];
+    const copy = copyOf(figure);
+    if (figure.triangles > HEAVY) copy.root.traverse((part) => part.isMesh && part.layers.set(PEOPLE));
+    scene.add(copy.root);
+    const rate = between(RATE, chance);
+    const pace = figure.gait?.speed > 0.1 ? figure.gait.speed : 1;
+    const m = { file, figure, copy, fit, spots, chance, rate, pace, home, zone: at.zone, x: at.x, z: at.z, heading: chance() * Math.PI * 2, speed: 0, state: 'stand', until: 0, kind: 'idle', last: {}, clip: null, habitAt: 0, habitOn: false, habitUntil: 0, way: null, goal: null, held: 0, owner: false, greeted: false, greetAt: Infinity, greetUntil: -Infinity, walked: 0, rooms: new Set([at.zone]), started: false };
+    for (const [name, action] of copy.actions) action.timeScale = name === 'walk' ? 1 : rate;
+    crew.push(m);
+    return true;
+  }
 
   const clipsOf = (m, kind) => clipsOfKind(m.figure.clips, kind);
+  const ease = (m) => easeOf(m.figure);
   function play(m, name, fade = 0.4) {
     if (!name || m.clip === name) return;
     m.clip = name;
     m.copy.play(name, fade, name === 'walk' || name === 'greet' || /^habit/.test(name) ? 0 : m.chance());
   }
+  // A standing clip that fits where the figure stands at its heading: an idle, look or work, by its stream; else its ease.
   function standClip(m, seconds) {
-    const kinds = ['idle', 'look', 'work'].filter((kind) => clipsOf(m, kind).length);
-    m.kind = kinds[Math.floor(m.chance() * kinds.length)] ?? 'idle';
-    const name = pickClip(clipsOf(m, m.kind), m.last[m.kind], m.chance) ?? 'idle';
+    const kinds = ['idle', 'look', 'work'].filter((kind) => clipsOf(m, kind).some((name) => m.fit.at(name, m.x, m.z, m.heading)));
+    m.kind = kinds[Math.floor(m.chance() * kinds.length)] ?? 'ease';
+    const fitting = m.kind === 'ease' ? [] : clipsOf(m, m.kind).filter((name) => m.fit.at(name, m.x, m.z, m.heading));
+    const name = pickClip(fitting, m.last[m.kind], m.chance) ?? ease(m);
     m.last[m.kind] = name;
     play(m, name);
     m.turnUntil = seconds + between(WORK_TURN, m.chance);
@@ -431,73 +530,85 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     off = Math.atan2(Math.sin(yaw - m.heading), Math.cos(yaw - m.heading));
     return Math.abs(off);
   }
+  const check = (m) => (me, way) => wayFits(m.fit, m.figure, me, way);
+  function setOff(m, next) {
+    m.goal = next.spot;
+    m.way = next.way;
+    m.state = 'turn';
+    m.habitOn = false;
+  }
 
   function step(m, dt, seconds, owner) {
     const ownerNear = owner && owner.zone === m.zone && Math.hypot(owner.x - m.x, owner.z - m.z) < (m.owner ? FORGET : NOTICE);
-    if (m.state !== 'walk' && m.state !== 'turn') {
+    if (m.state === 'stand') {
       if (ownerNear && !m.owner) {
         m.owner = true;
         m.greeted = false;
+        m.habitOn = false;
         m.greetAt = seconds + between(GREET_DELAY, m.chance);
-      } else if (!ownerNear && m.owner) {
+        play(m, ease(m), 0.3);
+      } else if (!ownerNear && m.owner && seconds >= m.greetUntil) {
         m.owner = false;
         m.until = seconds + between([4, 10], m.chance);
         standClip(m, seconds);
       }
     }
     if (m.owner && m.state === 'stand') {
-      turnTo(m, Math.atan2(owner.x - m.x, owner.z - m.z), dt);
-      if (!m.greeted && seconds >= m.greetAt) {
-        const greet = !m.wide ? (clipsOf(m, 'look')[0] ?? 'idle') : m.figure.clips.has('greet') ? 'greet' : 'salute';
+      if (seconds < m.greetUntil) return;       // the greeting plays out at the heading it fitted at
+      const yaw = Math.atan2(owner.x - m.x, owner.z - m.z);
+      if (m.clip !== ease(m)) play(m, ease(m), 0.3);
+      const off = turnTo(m, yaw, dt);           // its ease fits at every heading at its spot
+      if (!m.greeted && seconds >= m.greetAt && off <= SETTLE / 2) {
         m.greeted = true;
-        play(m, greet, 0.25);
-        m.greetUntil = seconds + (m.figure.clips.get(greet)?.duration ?? 2) - 0.3;
-      } else if (m.greeted && seconds >= m.greetUntil) play(m, m.figure.clips.has('ease') ? 'ease' : 'idle');
+        const greet = ['greet', 'salute', ...clipsOf(m, 'look')].find((name) => m.figure.clips.has(name) && m.fit.at(name, m.x, m.z, m.heading));
+        if (greet) {
+          play(m, greet, 0.25);
+          m.greetUntil = seconds + m.figure.clips.get(greet).duration / m.rate - 0.3;
+        }
+      }
       return;
     }
     if (m.state === 'stand') {
-      if (seconds >= m.habitUntil && m.habitOn) {
+      if (m.habitOn && seconds >= m.habitUntil) {
         m.habitOn = false;
         standClip(m, seconds);
       }
       if (!m.habitOn && seconds >= m.habitAt) {
-        const habit = m.wide ? pickClip(clipsOf(m, 'habit'), m.last.habit, m.chance) : null;
+        const habit = pickClip(clipsOf(m, 'habit').filter((name) => m.fit.at(name, m.x, m.z, m.heading)), m.last.habit, m.chance);
         m.habitAt = seconds + between(HABIT_AFTER, m.chance);
         if (habit) {
           m.last.habit = habit;
           m.habitOn = true;
           play(m, habit, 0.3);
-          m.habitUntil = seconds + (m.figure.clips.get(habit).duration / m.rate) - 0.3;
+          m.habitUntil = seconds + m.figure.clips.get(habit).duration / m.rate - 0.3;
         }
       }
       if (!m.habitOn && seconds >= m.turnUntil) standClip(m, seconds);
       if (seconds >= m.until && !m.habitOn) {
-        const others = crew.filter((o) => o !== m);
-        const next = nextSpot(plan, grid, spots, m, others, m.chance);
-        if (next) {
-          m.goal = next.spot;
-          m.way = next.way;
-          m.state = 'turn';
-        } else m.until = seconds + between([4, 8], m.chance);
+        const next = nextSpot(plan, grid, m.spots, m, crew.filter((o) => o !== m), m.chance, check(m));
+        if (next) setOff(m, next);
+        else m.until = seconds + between([2, 5], m.chance);
       }
       return;
     }
     const target = m.way[0];
     const yaw = Math.atan2(target.x - m.x, target.z - m.z);
     if (m.state === 'turn') {
-      play(m, clipsOf(m, 'idle')[0] ?? 'idle');
-      if (turnTo(m, yaw, dt) <= SQUARE) m.state = 'walk';
+      play(m, ease(m), 0.3);
+      if (turnTo(m, yaw, dt) <= SQUARE_UP) {
+        m.heading = yaw;
+        m.state = 'walk';
+      }
       return;
     }
-    // walking: held by the owner or another figure close ahead, or by a doorway another is going through
-    turnTo(m, yaw, dt);
+    // walking at the leg's heading: held by the owner or another figure close ahead, or by a doorway another is going through
     const ahead = (x, z) => {
       const dx = x - m.x;
       const dz = z - m.z;
       const far = Math.hypot(dx, dz);
       return far < AHEAD && (dx * Math.sin(m.heading) + dz * Math.cos(m.heading)) > far * 0.4;
     };
-    let hold = (owner && ahead(owner.x, owner.z)) || crew.some((o) => o !== m && ahead(o.x, o.z) && (o.state !== 'walk' || o.speed < m.speed + 0.05 || o.held > 0));
+    let hold = (owner && ahead(owner.x, owner.z)) || crew.some((o) => o !== m && ahead(o.x, o.z) && (o.state !== 'walk' || o.held > 0 || o.speed < m.speed + 0.05));
     const door = m.way.find((p) => p.door)?.door;
     if (door) {
       const holder = doors.get(door);
@@ -506,45 +617,46 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     }
     m.held = hold ? m.held + dt : 0;
     if (m.held > GIVE_UP) {
-      // turn back the way it came, to where it last stood
+      // turn back the way it came, to where it last stood, or go on to another spot
       m.held = 0;
-      if (door && doors.get(door) === m) doors.delete(door);
-      const back = m.from ?? m.goal;
-      const way = wayTo(plan, grid, m, back);
-      const other = way ? null : nextSpot(plan, grid, spots, m, crew.filter((o) => o !== m), m.chance);
-      if (way || other) {
-        m.way = way ?? other.way;
-        m.goal = way ? back : other.spot;
-        m.state = 'turn';
+      for (const [id, holder] of doors) if (holder === m) doors.delete(id);
+      const back = m.from ? wayTo(plan, grid, m, m.from) : null;
+      if (back && wayFits(m.fit, m.figure, m, back)) {
+        setOff(m, { spot: m.from, way: back });
+        return;
+      }
+      const other = nextSpot(plan, grid, m.spots, m, crew.filter((o) => o !== m), m.chance, check(m));
+      if (other) {
+        setOff(m, other);
         return;
       }
     }
     const far = Math.hypot(target.x - m.x, target.z - m.z);
-    const top = hold ? 0 : m.pace * Math.min(1, Math.max(0.35, (m.way.length > 1 ? 1 : far / 0.6)));
+    const top = hold ? 0 : m.pace * Math.min(1, Math.max(0.35, m.way.length > 1 ? 1 : far / 0.6));
     m.speed += (top - m.speed) * Math.min(1, dt * 5);
     play(m, 'walk', 0.3);
     const move = Math.min(far, m.speed * dt);
     if (far > 1e-6) {
-      const nx = m.x + ((target.x - m.x) / far) * move;
-      const nz = m.z + ((target.z - m.z) / far) * move;
-      const zone = clearAt(plan, nx, nz, BODY - 0.02, deck);   // the way was checked every STEP at BODY: between two, a corner may poke 2 cm nearer
-      if (zone) {
-        m.x = nx;
-        m.z = nz;
-        m.zone = zone;
-      } else {
-        m.speed = 0;
-        m.held += dt;                               // a step it may not take holds it, and in time turns it back
-      }
+      m.x += ((target.x - m.x) / far) * move;
+      m.z += ((target.z - m.z) / far) * move;
+      m.walked += move;
+      const zone = standAt(plan, m.x, m.z, deck)?.zone;
+      if (zone) m.zone = zone;
+      m.rooms.add(m.zone);
     }
-    if (far - move < 0.03) {
+    if (far - move < 0.02) {
+      m.x = target.x;
+      m.z = target.z;
       const left = m.way.shift();
       if (left.door && doors.get(left.door) === m) doors.delete(left.door);
-      if (!m.way.length) {
+      if (m.way.length) {
+        m.state = 'turn';                       // a corner: it stops and turns on the spot to the next leg
+        m.speed = 0;
+      } else {
         for (const [id, holder] of doors) if (holder === m) doors.delete(id);
         m.zone = m.goal.zone;
+        m.rooms.add(m.zone);
         m.from = { ...m.goal };
-        m.wide = !!m.goal.wide;
         m.goal = null;
         m.way = null;
         m.speed = 0;
@@ -558,10 +670,28 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
   return {
     ready,
     tick(dt, seconds, owner = null) {
+      if (gone) return;
+      if (!solid) solid = builder.build(MAP_SHARE);
+      if (solid && waiting.length) {
+        let budget = POSES;
+        for (const entry of waiting) {
+          if (budget <= 0) break;
+          const f = entry.figure;
+          const first = [easeOf(f), 'walk', 'greet', 'salute', ...clipsOfKind(f.clips, 'idle'), ...clipsOfKind(f.clips, 'look'), ...clipsOfKind(f.clips, 'work'), ...clipsOfKind(f.clips, 'habit')];
+          budget -= workOnFigure(f, 1, budget, first);
+        }
+        // a figure is put in once every one of its clips' reach is worked out, one a tick
+        const done = waiting.find((entry) => [...entry.figure.clips.keys()].every((name) => envelopeOf(entry.figure, name, 1)));
+        if (done) {
+          waiting = waiting.filter((entry) => entry !== done);
+          if (!place(done)) console.warn('The crew member ' + done.file + ' aboard ' + ship + ' has nowhere to stand; left out.');
+          if (!waiting.length) settle(crew);
+        }
+      }
       for (const m of crew) {
         if (!m.started) {
           m.started = true;
-          m.until = seconds + between([3, 14], m.chance);
+          m.until = seconds + between([3, 10], m.chance);
           m.habitAt = seconds + between(HABIT_AFTER, m.chance);
           m.from = { x: m.x, z: m.z, zone: m.zone };
           standClip(m, seconds);
@@ -577,8 +707,20 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       }
     },
     // Each figure's file, zone, place and what it does, for probes.
-    where: () => crew.map((m) => ({ file: m.file, zone: m.zone, home: m.home, x: +m.x.toFixed(2), z: +m.z.toFixed(2), state: m.state, clip: m.clip, goal: m.goal && { x: m.goal.x, z: m.goal.z, zone: m.goal.zone }, visible: m.copy.root.visible })),
-    spots: () => spots,
+    where: () => crew.map((m) => ({ file: m.file, zone: m.zone, home: m.home, x: +m.x.toFixed(2), z: +m.z.toFixed(2), heading: +m.heading.toFixed(3), state: m.state, clip: m.clip, walked: +m.walked.toFixed(1), rooms: [...m.rooms], goal: m.goal && { x: m.goal.x, z: m.goal.z, zone: m.goal.zone }, visible: m.copy.root.visible })),
+    // Every zone's spots that some figure may stand at, for probes: { zone: [{ x, z, zone, wide }] }; and each figure's own (spotsOf).
+    spots: () => {
+      const out = new Map();
+      for (const m of crew) {
+        for (const [zone, list] of m.spots) {
+          if (!out.has(zone)) out.set(zone, new Map());
+          for (const spot of list) out.get(zone).set(spot.x + ',' + spot.z, spot);
+        }
+      }
+      return new Map([...out].map(([zone, list]) => [zone, [...list.values()]]));
+    },
+    spotsOf: () => new Map(crew.map((m) => [m.file, m.spots])),
+    solid: () => solid,
     dispose() {
       gone = true;
       for (const m of crew) {
@@ -588,6 +730,7 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       }
       crew.length = 0;
       doors.clear();
+      settle?.([]);
     },
   };
 }

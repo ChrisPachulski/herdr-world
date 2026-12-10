@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { readFigure } from './figure.js';
-import { REACH, STAND, BODY, APART, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME } from './aboard.js';
+import { REACH, STAND, BODY, APART, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN } from './aboard.js';
+import { solidOf, poseOf } from './solid.js';
+import { easeOf } from './pilots.js';
 import { SHIPS } from '../ships/index.js';
 
 // Two rooms side by side, a and b, 2.8 m by 3.8 m, a doorway 1 m wide between them at x 0, a
@@ -63,31 +65,58 @@ test('no aboard.json, an unknown ship or a file that will not load means nobody,
   console.warn = warn;
   assert.deepEqual(read.get('s'), []);
   const crew = createAboard({ scene: new THREE.Scene(), plan: PLAN, ship: 's', figures: [] });
-  await crew.ready;
+  assert.deepEqual(await crew.ready, []);
   crew.tick(0.05, 1, null);
   assert.deepEqual(crew.where(), []);
   crew.dispose();
 });
 
-// Walks a crew for the given seconds of page time and checks every frame: each figure on floor
-// with its body clear, standing only where its reach is clear and out of doorways, and never on another.
-async function walked(plan, files, seconds, owner = () => null) {
-  const figure = await standin();
+// A box of the room's own, as a mesh: w by d by h metres, standing on the deck at (x, z).
+function box(x, z, w, d, h) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial());
+  mesh.position.set(x, h / 2, z);
+  return mesh;
+}
+
+// The made-up room's things: a crate in b that the plan does not know of, and in a's zone group,
+// hidden as the cabin hides a zone the owner cannot see into, a cabinet against its wall.
+function roomOf() {
   const scene = new THREE.Scene();
-  const crew = createAboard({ scene, plan, ship: 'test', figures: files.map((file) => ({ ...figure, file })) });
-  await crew.ready;
+  scene.add(box(2, -1, 0.6, 0.6, 1.0));
+  const a = new THREE.Group();
+  a.userData.zone = 'a';
+  a.visible = false;
+  a.add(box(-2.6, -1.5, 0.4, 0.8, 1.6));
+  scene.add(a);
+  return { scene, zones: new Map([['a', a]]) };
+}
+
+// Walks a crew for the given seconds of page time and checks every frame: each figure on floor
+// with its body clear, standing only out of doorways, never on another, and the clip it plays
+// fitting the room's own solid where it is, at its heading (or at every heading for its ease).
+async function walked(plan, files, seconds, owner = () => null, made = roomOf()) {
+  const figure = await standin();
+  const { scene, zones } = made;
+  const crew = createAboard({ scene, zones, plan, ship: 'test', figures: files.map((file) => ({ ...figure, file })) });
+  let t = 0;
+  for (; t < 60 && crew.where().length < files.length; t += 0.05) crew.tick(0.05, t, null);
+  assert.equal(crew.where().length, files.length, 'every figure is put in within a minute');
+  const solid = crew.solid();
+  const fit = fitOf(solid, poseOf(scene), figure);
   const seen = new Map(files.map((file) => [file, new Set()]));
   let moved = 0;
+  let checked = 0;
   const last = new Map();
-  for (let t = 0; t < seconds; t += 0.05) {
+  for (const end = t + seconds; t < end; t += 0.05) {
     crew.tick(0.05, t, owner(t));
     const where = crew.where();
     for (const m of where) {
       assert.ok(clearAt(plan, m.x, m.z, BODY - 0.021), m.file + ' off the floor at ' + m.x + ',' + m.z + ' t ' + t.toFixed(2));
-      if (m.state === 'stand') {
-        assert.ok(clearAt(plan, m.x, m.z, STAND - 0.011), m.file + ' stands where its body is not clear');
-        assert.ok(!nearDoorway(plan, m.x, m.z, 0.1, 0.8), m.file + ' stands in a doorway');
-      }
+      if (m.state === 'stand') assert.ok(!nearDoorway(plan, m.x, m.z, 0.1, 0.8), m.file + ' stands in a doorway');
+      if (m.state === 'walk') assert.ok(fit.at('walk', m.x, m.z, m.heading, SWAY, STRIDE / 2) || fit.at('walk', m.x, m.z, m.heading, TIGHT, STRIDE / 2), m.file + ' walks into the room at ' + m.x + ',' + m.z);
+      else if (m.clip === easeOf(figure)) assert.ok(fit.every(m.clip, m.x, m.z, 0), m.file + ' stands easy into the room at ' + m.x + ',' + m.z);
+      else assert.ok(fit.at(m.clip, m.x, m.z, m.heading, 0.01), m.file + ' plays ' + m.clip + ' into the room at ' + m.x + ',' + m.z + ' t ' + t.toFixed(2));
+      checked += 1;
       seen.get(m.file).add(m.zone);
       const was = last.get(m.file);
       if (was && Math.hypot(was.x - m.x, was.z - m.z) > 0.001) moved += 1;
@@ -101,13 +130,34 @@ async function walked(plan, files, seconds, owner = () => null) {
       }
     }
   }
+  const walkedMetres = Object.fromEntries(crew.where().map((m) => [m.file, m.walked]));
   crew.dispose();
-  assert.equal(scene.children.length, 0, 'disposed');
-  return { seen, moved };
+  assert.equal(scene.children.filter((child) => child.isObject3D && child.type !== 'Mesh' && !child.userData.zone).length, 0, 'disposed');
+  return { seen, moved, checked, walkedMetres };
 }
 
+test('the room solid counts a hidden zone group, and no spot is in reach of the crate or the cabinet', async () => {
+  const figure = await standin();
+  const { scene, zones } = roomOf();
+  const solid = solidOf(scene, 0, { counted: (object) => !!object.userData.zone });
+  const plain = solidOf(scene, 0);
+  assert.ok(solid.mask.some((bits, i) => bits && !plain.mask[i]), 'the hidden zone group is in the solid when counted');
+  const crew = createAboard({ scene, zones, plan: PLAN, ship: 'test', figures: [{ ...figure, file: 'one.glb' }] });
+  for (let t = 0; t < 60 && !crew.where().length; t += 0.05) crew.tick(0.05, t, null);
+  const fit = fitOf(crew.solid(), poseOf(scene), figure);
+  const spots = [...crew.spotsOf().get('one.glb').values()].flat();
+  assert.ok(spots.length > 10);
+  for (const spot of spots) {
+    assert.ok(fit.every(easeOf(figure), spot.x, spot.z, MARGIN));
+    assert.ok(Math.hypot(spot.x - 2, spot.z + 1) > 0.5, 'off the crate');
+    assert.ok(!(spot.x < -2.0 && Math.abs(spot.z + 1.5) < 0.6), 'off the cabinet');
+  }
+  crew.dispose();
+});
+
 test('two figures in the made-up plan walk for five minutes without leaving the floor or meeting', async () => {
-  const { seen, moved } = await walked(PLAN, ['one.glb', 'two.glb'], 300);
+  const { seen, moved, checked } = await walked(PLAN, ['one.glb', 'two.glb'], 300);
+  console.log('made-up: frames checked', checked, 'rooms', JSON.stringify([...seen].map(([f, z]) => [f, [...z]])));
   assert.ok(moved > 100, 'they walk');
   assert.ok([...seen.values()].some((zones) => zones.size > 1), 'someone goes through the doorway');
 });
@@ -123,7 +173,8 @@ test('the Planet Express ship: homes, spots and five figures over four minutes',
   assert.equal(homes['farnsworth.glb'], 'bridge');
   assert.equal(homes['zoidberg.glb'], 'corridor');
   // the owner stands still in the engine room the whole time, out of everyone's way
-  const { seen, moved } = await walked(plan, Object.keys(HOME), 240, () => ({ x: 0, z: -5.9, zone: 'engine' }));
+  const { seen, moved, checked, walkedMetres } = await walked(plan, Object.keys(HOME), 240, () => ({ x: 0, z: -5.9, zone: 'engine' }), { scene: new THREE.Scene(), zones: new Map() });
+  console.log('PE walked', JSON.stringify(walkedMetres), 'frames checked', checked);
   assert.ok(moved > 200);
   const rooms = [...seen.values()].filter((zones) => zones.size > 1).length;
   console.log('PE rooms seen:', JSON.stringify([...seen].map(([f, z]) => [f, [...z]])));
