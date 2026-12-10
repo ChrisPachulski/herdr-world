@@ -78,6 +78,7 @@ uniform vec4 wearAoBox;
 uniform vec3 wearAoExtent;
 varying vec3 vWearAoAt;
 varying vec3 vWearAoN;
+varying float vWearAoSide;
 #endif`;
 
 const VERTEX = `
@@ -86,12 +87,19 @@ vWearN = objectNormal;
 #ifdef WEAR_AO
 // Where the point lies in the room's shade (shade.js), and the way off its surface, both as the
 // shade's texture is laid out.
-mat4 wearAoTo = wearAoFrame * modelMatrix;
+vec4 wearAoW = vec4( transformed, 1.0 );
+vec3 wearAoWN = objectNormal;
 #ifdef USE_INSTANCING
-wearAoTo = wearAoTo * instanceMatrix;
+wearAoW = instanceMatrix * wearAoW;
+wearAoWN = mat3( instanceMatrix ) * wearAoWN;
 #endif
-vWearAoAt = ( ( wearAoTo * vec4( transformed, 1.0 ) ).xyz - wearAoBox.xyz ) / wearAoExtent;
-vWearAoN = normalize( mat3( wearAoTo ) * objectNormal ) / wearAoExtent;
+wearAoW = modelMatrix * wearAoW;
+wearAoWN = mat3( modelMatrix ) * wearAoWN;
+// Which side of the face the eye is on: a face is flat, so this runs true across it, and the shade
+// is read on the side that is seen whichever way the face's normal was laid.
+vWearAoSide = dot( wearAoWN, cameraPosition - wearAoW.xyz );
+vWearAoAt = ( ( wearAoFrame * wearAoW ).xyz - wearAoBox.xyz ) / wearAoExtent;
+vWearAoN = normalize( mat3( wearAoFrame ) * wearAoWN ) / wearAoExtent;
 #endif`;
 
 const FRAGMENT_PARS = `
@@ -118,6 +126,7 @@ uniform vec2 wearAoReach;
 uniform vec4 wearAoTune;
 varying vec3 vWearAoAt;
 varying vec3 vWearAoN;
+varying float vWearAoSide;
 #endif
 // The object's own axes as the eye sees them, worked out here rather than passed from each vertex.
 #define vWearX normalize( normalMatrix[ 0 ] )
@@ -189,11 +198,16 @@ radiance += ( fillAhead * wearFillTint.w * wearGlint * wearGlint * wearGlint * 1
 // WEAR_AO_SHOW draws the shade alone, as grey, for a look at it.
 const SHADE = `
 #ifdef WEAR_AO
-vec3 wearAoOut = vWearAoN * faceDirection;
-float wearAoNear = texture( wearAoMap, vWearAoAt + wearAoOut * wearAoReach.x ).r * wearAoBox.w / wearAoReach.x;
+vec3 wearAoOut = vWearAoN * ( vWearAoSide < 0.0 ? - 1.0 : 1.0 );
 float wearAoWide = texture( wearAoMap, vWearAoAt + wearAoOut * wearAoReach.y ).r * wearAoBox.w / wearAoReach.y;
-wearAoWide = 1.0 - min( wearAoWide, 1.0 );
-float wearAo = clamp( 1.0 - wearAoTune.x * ( 1.0 - min( wearAoNear, 1.0 ) ) - wearAoTune.y * wearAoWide * wearAoWide, wearAoTune.z, 1.0 );
+float wearAo = 1.0;
+// Nothing within the wide reading's reach means nothing within the near one's either (its reach
+// lies inside the wide one's), so open faces, most of a room, take one read and not two.
+if ( wearAoWide < 1.0 ) {
+  float wearAoNear = texture( wearAoMap, vWearAoAt + wearAoOut * wearAoReach.x ).r * wearAoBox.w / wearAoReach.x;
+  wearAoWide = 1.0 - wearAoWide;
+  wearAo = clamp( 1.0 - wearAoTune.x * ( 1.0 - min( wearAoNear, 1.0 ) ) - wearAoTune.y * wearAoWide * wearAoWide, wearAoTune.z, 1.0 );
+}
 reflectedLight.indirectDiffuse *= wearAo;
 reflectedLight.indirectSpecular *= wearAo;
 float wearAoLamps = mix( 1.0, wearAo, wearAoTune.w );
@@ -408,6 +422,8 @@ export function wear(material, how = {}) {
   if (low > 0) defines.WEAR_LOW = '';
   if (bumps > 0) defines.WEAR_RELIEF = '';
   material.defines = defines;
+  // A material worn again keeps the room's shade it was given (shade.js), as it keeps its defines.
+  for (const [name, uniform] of Object.entries(material.userData.wear ?? {})) if (name.startsWith('wearAo')) own[name] = uniform;
   material.userData.wear = own;
   material.userData.wearWith = { ...how };
   material.onBeforeCompile = (shader) => {
