@@ -35,6 +35,7 @@ import { AX, AY, GROW, POD_R, POD_BACK, CONE as HULL_CONE, TIP as HULL_TIP, toRo
   AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS } from './plan.js';
 import { reading, readout } from '../../hyperdrive.js';
 import { wear, fill as fillWith, relief, cheaperLamps } from './wear.js';
+import { occlude } from './shade.js';
 
 const TAU = Math.PI * 2;
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -2417,6 +2418,10 @@ export function build({ zones }) {
     panes,
     ceiling,
   };
+  // The cockpit's and the passage's own shade (shade.js), from all that stays put: the levers and
+  // the yokes move; the glass and the ceiling's shade over it are clear, so they are left out.
+  occlude(room, { skip: [own.lever, ...[].concat(own.yokes ?? [])].filter(Boolean) });
+  occlude(tubeZone);
   cheaperLamps(...Object.values(zones));
   return own;
 }
