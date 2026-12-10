@@ -1,11 +1,15 @@
-// The Doctor's bedroom, which is also the zero room: a round room of pale roundels under a low
-// dome, lit soft and cool from a slowly turning oculus of Gallifreyan script. A four-poster bed,
-// a wingback chair by a shelf of books, a round window on the stars, and in the middle the zero
-// field, a ring of light in the floor where a few small things float and turn and never land.
-// The doors slide apart as the owner comes to them.
-import { THREE, std, basic, canvasTex } from '../../../../storyboard/rig.js';
+// The Doctor's bedroom, which is also the zero room: a round room of pale roundels, softly lit,
+// under a low dome, lit from a slowly turning oculus of Gallifreyan script. It is dressed: a carved
+// four-poster hung with embroidered drapes over an embroidered quilt and heaped cushions, a trunk at
+// its foot, layered rugs, a velvet wingback with a side table and its lamp by a full bookcase, a
+// writing desk under the brass-framed round window on a nebula, and framed pictures between the
+// roundels. In the middle is the zero field, a ring of light in the floor where a few small things
+// float and turn and never land. The doors slide apart as the owner comes to them. Its surfaces are
+// worn and shaded with the ship kit's wear (storyboard/shipkit.js).
+import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
+import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
-import { LEVEL, ZERO, AREAS, tollAt, ARCH } from '../plan.js';
+import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { hash, bundle } from './wardrobe.js';
 
@@ -23,6 +27,8 @@ const LINTEL = ARCH.tall + 0.2;
 const FIELD = 1.25;                                 // the zero field's radius
 const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 const anchors = AREAS.find((entry) => entry.id === 'zero').anchors;
+const SHIP = 'tardis-zero';                         // the wear's own fill and programs for this room (storyboard/wear)
+const BOOKCASE = [1.95, 2.75];                      // the bookcase's reach round the wall, as angles
 
 ///////////////
 // Surfaces
@@ -32,8 +38,17 @@ const anchors = AREAS.find((entry) => entry.id === 'zero').anchors;
 // in the roundels' hollows.
 function roundels() {
   const draw = (lit) => (pen, w, h) => {
-    pen.fillStyle = lit ? '#000000' : '#D8D0C0';
+    pen.fillStyle = lit ? '#000000' : '#A08068';
     pen.fillRect(0, 0, w, h);
+    // Aged plaster: a mottle of warmer and darker patches.
+    if (!lit) {
+      for (let k = 0; k < 220; k += 1) {
+        pen.fillStyle = `rgba(${k % 2 ? '70,44,30' : '190,150,110'},${0.05 + 0.05 * hash(k)})`;
+        pen.beginPath();
+        pen.arc(hash(k * 3.1) * w, hash(k * 5.7) * h, 6 + 18 * hash(k * 7.3), 0, TAU);
+        pen.fill();
+      }
+    }
     const s = w / 2;
     // Each roundel is a dish let into the wall: a hard rim, and a crescent of shadow under its
     // upper lip.
@@ -44,16 +59,25 @@ function roundels() {
         pen.fill();
       };
       if (lit) {
+        // The roundel's own glow, and the soft light it throws on the wall round it.
+        const halo = pen.createRadialGradient(x, y, s * 0.36, x, y, s * 0.78);
+        halo.addColorStop(0, 'rgba(255,205,160,0.42)');
+        halo.addColorStop(1, 'rgba(255,205,160,0)');
+        pen.fillStyle = halo;
+        disc(s * 0.78);
         const glow = pen.createRadialGradient(x, y, 0, x, y, s * 0.36);
-        glow.addColorStop(0, '#D8D4E8');
-        glow.addColorStop(0.72, '#9088A8');
-        glow.addColorStop(0.86, '#201C28');
-        glow.addColorStop(1, '#000000');
+        glow.addColorStop(0, '#FFF0D8');
+        glow.addColorStop(0.6, '#FFC878');
+        glow.addColorStop(0.9, '#C07838');
+        glow.addColorStop(1, '#402010');
         pen.fillStyle = glow;
         disc(s * 0.36);
         continue;
       }
-      pen.fillStyle = '#8E8678';
+      // Grime gathered under each rim.
+      pen.fillStyle = 'rgba(60,36,24,0.35)';
+      disc(s * 0.46, s * 0.05);
+      pen.fillStyle = '#7A6250';
       disc(s * 0.4);
       pen.fillStyle = '#A49C8C';
       disc(s * 0.36);
@@ -68,7 +92,7 @@ function roundels() {
       pen.fillStyle = dish;
       disc(s * 0.36, s * 0.07);
       pen.restore();
-      pen.strokeStyle = '#F6F2EA';
+      pen.strokeStyle = '#C8A47E';
       pen.lineWidth = s * 0.03;
       pen.beginPath();
       pen.arc(x, y, s * 0.42, 0, TAU);
@@ -81,7 +105,7 @@ function roundels() {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
   }
-  const wall = std('#FFFFFF', { rough: 0.8, flat: false, emissive: '#C8C0E0', ei: 0.3 });
+  const wall = std('#FFF4EC', { rough: 0.8, flat: false, emissive: '#FFE0C4', ei: 1.1 });
   wall.map = map;
   wall.emissiveMap = glow;
   return wall;
@@ -90,8 +114,14 @@ function roundels() {
 // Pale stone floor, inlaid with rings of brass round the zero field.
 function stone() {
   const texture = canvasTex(1024, 1024, (pen, w) => {
-    pen.fillStyle = '#B0ACA6';
+    pen.fillStyle = '#6E4C38';
     pen.fillRect(0, 0, w, w);
+    for (let k = 0; k < 300; k += 1) {
+      pen.fillStyle = `rgba(${k % 2 ? '40,24,16' : '150,110,80'},0.08)`;
+      pen.beginPath();
+      pen.arc(hash(k * 2.3) * w, hash(k * 4.9) * w, 10 + 40 * hash(k * 6.1), 0, TAU);
+      pen.fill();
+    }
     const c = w / 2;
     for (let i = 0; i < 18; i += 1) {
       const a0 = (i / 18) * TAU;
@@ -121,7 +151,7 @@ function night() {
   return canvasTex(512, 512, (pen, w) => {
     pen.fillStyle = '#04040C';
     pen.fillRect(0, 0, w, w);
-    for (const [x, y, r, color] of [[0.62, 0.4, 0.42, 'rgba(120, 60, 160, 0.45)'], [0.35, 0.62, 0.3, 'rgba(40, 90, 170, 0.4)'], [0.7, 0.55, 0.16, 'rgba(230, 140, 160, 0.3)']]) {
+    for (const [x, y, r, color] of [[0.62, 0.4, 0.42, 'rgba(140, 60, 190, 0.6)'], [0.35, 0.62, 0.32, 'rgba(40, 100, 210, 0.55)'], [0.7, 0.55, 0.16, 'rgba(255, 150, 190, 0.45)'], [0.45, 0.45, 0.2, 'rgba(120, 160, 255, 0.35)'], [0.3, 0.3, 0.14, 'rgba(200, 90, 200, 0.35)']]) {
       const cloud = pen.createRadialGradient(x * w, y * w, 0, x * w, y * w, r * w);
       cloud.addColorStop(0, color);
       cloud.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -178,7 +208,16 @@ function drum(parent, material, heights) {
 
 // The dome, its ribs, and the oculus at its top, which turns.
 function dome(room, pile, mats) {
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(DOME, 48, 7, 0, TAU, EYE, RIM - EYE), std('#E4DED2', { rough: 0.9, flat: false, side: THREE.BackSide, emissive: '#B8B0D0', ei: 0.12 }));
+  const plaster = std('#FFFFFF', { rough: 0.9, flat: false, side: THREE.BackSide, emissive: '#3A2420', ei: 0.4 });
+  plaster.map = canvasTex(16, 128, (pen, w, h) => {
+    const fall = pen.createLinearGradient(0, 0, 0, h);
+    fall.addColorStop(0, '#40322E');
+    fall.addColorStop(0.6, '#806660');
+    fall.addColorStop(1, '#A88E84');
+    pen.fillStyle = fall;
+    pen.fillRect(0, 0, w, h);
+  });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(DOME, 48, 7, 0, TAU, EYE, RIM - EYE), plaster);
   shell.position.set(CX, BASE, CZ);
   room.add(shell);
   for (let i = 0; i < 12; i += 1) {
@@ -281,23 +320,126 @@ function stand(room, where, facing) {
   return group;
 }
 
-// The four-poster, its foot toward local -z: a dark frame, white linen, a deep blue quilt, and
-// sheer curtains tied back at the posts.
+// Damask: a deep wine ground with a gold repeat of lilies in lozenges, for the drapes and the
+// canopy's valance.
+function drawDamask(pen, w, h) {
+  pen.fillStyle = '#5A1420';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = 'rgba(214,170,90,0.8)';
+  pen.fillStyle = 'rgba(214,170,90,0.55)';
+  pen.lineWidth = 2;
+  for (let y = 0; y <= h; y += h / 4) {
+    for (let x = 0; x <= w; x += w / 2) {
+      const cx = x + ((Math.round(y / (h / 4)) % 2) * w) / 4;
+      pen.beginPath();
+      pen.moveTo(cx, y - h / 10);
+      pen.quadraticCurveTo(cx + w / 8, y, cx, y + h / 10);
+      pen.quadraticCurveTo(cx - w / 8, y, cx, y - h / 10);
+      pen.stroke();
+      pen.beginPath();
+      pen.ellipse(cx, y, w / 28, h / 22, 0, 0, TAU);
+      pen.fill();
+    }
+  }
+  pen.fillStyle = 'rgba(0,0,0,0.25)';
+  for (let x = 0; x < w; x += 6) pen.fillRect(x, 0, 2, h);
+}
+
+// The quilt: midnight blue, embroidered in gold with roundels and a border, quilted in a grid.
+function drawQuilt(pen, w, h) {
+  pen.fillStyle = '#1E2E5A';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = 'rgba(10,14,30,0.6)';
+  pen.lineWidth = 2;
+  for (let k = 1; k < 8; k += 1) {
+    pen.beginPath();
+    pen.moveTo((k * w) / 8, 0);
+    pen.lineTo((k * w) / 8, h);
+    pen.moveTo(0, (k * h) / 8);
+    pen.lineTo(w, (k * h) / 8);
+    pen.stroke();
+  }
+  pen.strokeStyle = 'rgba(220,180,100,0.85)';
+  pen.lineWidth = 3;
+  for (let i = 0; i < 8; i += 1) {
+    for (let j = 0; j < 8; j += 1) {
+      pen.beginPath();
+      pen.arc(((i + 0.5) * w) / 8, ((j + 0.5) * h) / 8, w / 40, 0, TAU);
+      pen.stroke();
+    }
+  }
+  pen.strokeRect(w * 0.04, h * 0.04, w * 0.92, h * 0.92);
+  pen.strokeRect(w * 0.07, h * 0.07, w * 0.86, h * 0.86);
+}
+
+// A round rug: rings of rust, gold and blue round a floral field.
+function drawRoundRug(pen, w, h) {
+  const c = w / 2;
+  for (const [r, color] of [[1, '#2A1C24'], [0.95, '#7A5A3A'], [0.92, '#5A1E20'], [0.8, '#7A5A3A'], [0.78, '#3A1A22'], [0.3, '#6A4A30'], [0.27, '#2A2232']]) {
+    pen.fillStyle = color;
+    pen.beginPath();
+    pen.arc(c, c, c * r, 0, TAU);
+    pen.fill();
+  }
+  for (let rr = 0.34; rr < 0.76; rr += 0.06) {
+    const n = Math.round(rr * 60);
+    for (let k = 0; k < n; k += 1) {
+      const t = (k / n) * TAU + rr * 5;
+      pen.fillStyle = ['#7A5A3A', '#6A2424', '#4A4460', '#8A7458'][k % 4];
+      pen.beginPath();
+      pen.ellipse(c + Math.cos(t) * c * rr, c + Math.sin(t) * c * rr, c * 0.018, c * 0.01, t, 0, TAU);
+      pen.fill();
+    }
+  }
+  for (let k = 0; k < 48; k += 1) {
+    const t = (k / 48) * TAU;
+    pen.fillStyle = '#D8B870';
+    pen.beginPath();
+    pen.ellipse(c + Math.cos(t) * c * 0.86, c + Math.sin(t) * c * 0.86, c * 0.03, c * 0.012, t, 0, TAU);
+    pen.fill();
+  }
+}
+
+// A plaid for the throw: red and green crossed with gold.
+function drawPlaid(pen, w, h) {
+  pen.fillStyle = '#6A1E1E';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 6; k += 1) {
+    pen.fillStyle = 'rgba(30,60,40,0.55)';
+    pen.fillRect((k * w) / 6, 0, w / 14, h);
+    pen.fillRect(0, (k * h) / 6, w, h / 14);
+    pen.fillStyle = 'rgba(220,180,90,0.6)';
+    pen.fillRect((k * w) / 6 + w / 20, 0, 2, h);
+    pen.fillRect(0, (k * h) / 6 + h / 20, w, 2);
+  }
+}
+
+// The four-poster, its foot toward local -z: a carved dark frame with turned posts and a gilt-
+// banded canopy, white linen under an embroidered quilt and a red throw, cushions heaped at its
+// head, embroidered drapes gathered at the posts with gold tasselled cords, and a round rug under
+// it on a larger one.
 function bed(room, mats) {
   const { at: where, facing } = anchors.bed;
   const group = stand(room, where, facing);
   const pile = heap(group);
-  const wood = std('#5A3420', { rough: 0.5, flat: false });
-  const linen = std('#EEEAE2', { rough: 0.95, flat: false });
-  const quilt = std('#34508E', { rough: 0.9, flat: false });
+  const wood = mats.bedWood;
+  const linen = mats.linen;
   const [w, l] = [1.5, 2.1];
   pile.put(wood, new THREE.BoxGeometry(w + 0.1, 0.24, l + 0.1), [0, 0.32, 0]);
+  pile.put(mats.gilt, new THREE.BoxGeometry(w + 0.12, 0.03, l + 0.12), [0, 0.42, 0]);
   pile.put(linen, new THREE.BoxGeometry(w, 0.22, l), [0, 0.55, 0]);
-  pile.put(quilt, new THREE.BoxGeometry(w + 0.08, 0.06, l * 0.66), [0, 0.67, -l * 0.17]);
-  pile.put(quilt, new THREE.BoxGeometry(w + 0.08, 0.36, 0.05), [0, 0.5, -l / 2 - 0.02]);
-  for (const k of [-1, 1]) pile.put(quilt, new THREE.BoxGeometry(0.05, 0.3, l * 0.66), [k * (w / 2 + 0.03), 0.53, -l * 0.17]);
+  const quilt = mats.quilt;
+  pile.put(quilt, new THREE.BoxGeometry(w + 0.08, 0.06, l * 0.7), [0, 0.67, -l * 0.15]);
+  pile.put(quilt, new THREE.BoxGeometry(w + 0.08, 0.42, 0.05), [0, 0.47, -l / 2 - 0.02]);
+  for (const k of [-1, 1]) pile.put(quilt, new THREE.BoxGeometry(0.05, 0.36, l * 0.7), [k * (w / 2 + 0.03), 0.5, -l * 0.15]);
+  // The red throw folded across the foot, falling over the sides.
+  pile.put(mats.throw, new THREE.BoxGeometry(w + 0.14, 0.05, 0.55), [0, 0.715, -l / 2 + 0.3]);
+  for (const k of [-1, 1]) pile.put(mats.throw, new THREE.BoxGeometry(0.04, 0.42, 0.55), [k * (w / 2 + 0.07), 0.5, -l / 2 + 0.3]);
   pile.put(linen, new THREE.BoxGeometry(w - 0.06, 0.05, 0.35), [0, 0.68, 0.14], [-0.35, 0, 0]);
   for (const k of [-1, 1]) pile.put(linen, new THREE.CapsuleGeometry(0.11, 0.45, 2, 8).rotateZ(Math.PI / 2), [k * 0.36, 0.76, l / 2 - 0.3], [0.2, 0, 0], [1, 0.8, 1.4]);
+  for (const [x, y, z, tilt, size, material] of [[-0.42, 0.86, l / 2 - 0.42, 0.45, 0.2, mats.cushion], [0.4, 0.86, l / 2 - 0.44, 0.5, 0.2, mats.cushion], [0, 0.84, l / 2 - 0.52, 0.4, 0.17, mats.drape], [-0.15, 0.8, l / 2 - 0.66, 0.2, 0.12, mats.gold]]) {
+    pile.put(material, new THREE.SphereGeometry(1, 10, 6), [x, y, z], [tilt, 0, 0], [size * 1.25, size * 0.9, size * 0.3]);
+  }
   const board = new THREE.Shape();
   board.moveTo(-w / 2 - 0.05, 0);
   board.lineTo(w / 2 + 0.05, 0);
@@ -306,38 +448,152 @@ function bed(room, mats) {
   board.lineTo(-w / 2 - 0.05, 0);
   board.holes.push(new THREE.Path().absarc(0, 1.08, 0.38, 0, TAU, true));
   pile.put(wood, new THREE.ExtrudeGeometry(board, { depth: 0.06, bevelEnabled: false, curveSegments: 12 }), [0, 0.2, l / 2 + 0.02]);
+  pile.put(mats.gilt, new THREE.TorusGeometry(w / 2 + 0.05, 0.02, 3, 24, Math.PI), [0, 1.25, l / 2 + 0.01]);
   pile.put(mats.brass, new THREE.TorusGeometry(0.4, 0.025, 4, 28), [0, 1.28, l / 2 + 0.05]);
   pile.put(std('#C8C0E0', { rough: 0.6, emissive: '#A8A0D0', ei: 0.35 }), new THREE.CircleGeometry(0.38, 28).rotateY(Math.PI), [0, 1.28, l / 2 + 0.05]);
+  // Turned posts: a square foot, a swelling vase, rings, a long shaft and a finial.
+  const turned = new THREE.LatheGeometry([[0.001, 0], [0.07, 0], [0.07, 0.42], [0.05, 0.46], [0.09, 0.62], [0.1, 0.78], [0.06, 0.92], [0.075, 0.97], [0.045, 1.02], [0.04, 2.1], [0.06, 2.16], [0.045, 2.2], [0.001, 2.22]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
   const posts = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => [i * (w / 2 + 0.06), j * (l / 2 + 0.06)]);
   for (const [x, z] of posts) {
-    pile.put(wood, new THREE.CylinderGeometry(0.04, 0.05, 2.3, 8), [x, 1.15, z]);
-    pile.put(mats.brass, new THREE.SphereGeometry(0.06, 8, 5), [x, 2.34, z]);
+    pile.put(wood, turned, [x, 0.08, z]);
+    pile.put(mats.gilt, new THREE.TorusGeometry(0.08, 0.012, 3, 10).rotateX(Math.PI / 2), [x, 0.97, z]);
+    pile.put(mats.brass, new THREE.SphereGeometry(0.06, 8, 5), [x, 2.36, z]);
+    pile.put(mats.brass, new THREE.ConeGeometry(0.03, 0.12, 6), [x, 2.46, z]);
   }
+  // The canopy: a carved frieze all round with a gilt band, and a valance of the damask under it.
   for (const k of [-1, 1]) {
-    pile.put(wood, new THREE.BoxGeometry(0.06, 0.08, l + 0.12), [k * (w / 2 + 0.06), 2.26, 0]);
-    pile.put(wood, new THREE.BoxGeometry(w + 0.12, 0.08, 0.06), [0, 2.26, k * (l / 2 + 0.06)]);
+    pile.put(wood, new THREE.BoxGeometry(0.07, 0.16, l + 0.16), [k * (w / 2 + 0.06), 2.24, 0]);
+    pile.put(wood, new THREE.BoxGeometry(w + 0.16, 0.16, 0.07), [0, 2.24, k * (l / 2 + 0.06)]);
+    pile.put(mats.gilt, new THREE.BoxGeometry(0.075, 0.03, l + 0.17), [k * (w / 2 + 0.06), 2.27, 0]);
+    pile.put(mats.gilt, new THREE.BoxGeometry(w + 0.17, 0.03, 0.075), [0, 2.27, k * (l / 2 + 0.06)]);
+    pile.put(mats.drape, new THREE.BoxGeometry(0.02, 0.26, l + 0.1), [k * (w / 2 + 0.1), 2.06, 0]);
+    pile.put(mats.drape, new THREE.BoxGeometry(w + 0.1, 0.26, 0.02), [0, 2.06, k * (l / 2 + 0.1)]);
+    pile.put(mats.gold, new THREE.BoxGeometry(0.025, 0.04, l + 0.1), [k * (w / 2 + 0.1), 1.92, 0]);
+    pile.put(mats.gold, new THREE.BoxGeometry(w + 0.1, 0.04, 0.025), [0, 1.92, k * (l / 2 + 0.1)]);
   }
-  const sheer = std('#F0ECF4', { rough: 1, flat: false, side: THREE.DoubleSide, opacity: 0.55 });
-  sheer.depthWrite = false;
-  pile.put(sheer, new THREE.PlaneGeometry(w + 0.12, l + 0.12).rotateX(-Math.PI / 2), [0, 2.22, 0]);
+  pile.put(mats.drape, new THREE.PlaneGeometry(w + 0.12, l + 0.12).rotateX(Math.PI / 2), [0, 2.2, 0]);
+  // The drapes gathered at each post, tied back with a gold cord and tassel.
+  const gather = new THREE.LatheGeometry([[0.001, 0], [0.2, 0.04], [0.17, 0.5], [0.07, 0.95], [0.08, 1.05], [0.17, 1.45], [0.24, 1.92], [0.001, 1.96]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
   for (const [x, z] of posts) {
-    const fold = [];
-    for (let i = 0; i <= 8; i += 1) {
-      const y = 2.22 - (i / 8) * 1.9;
-      const pinch = Math.exp(-(((y - 1.1) / 0.18) ** 2));
-      fold.push([x * (1 - 0.12 * (1 - pinch)), y, z * (1 - 0.1 * (1 - pinch))]);
-    }
-    const gather = new THREE.LatheGeometry([[0.001, 0], [0.16, 0.05], [0.12, 0.6], [0.04, 1.1], [0.12, 1.5], [0.2, 1.95], [0.001, 2.0]].map(([r, y]) => new THREE.Vector2(r, y)), 7);
-    pile.put(sheer, gather, [x * 0.97, 0.22, z * 0.97]);
-    pile.put(mats.brass, new THREE.TorusGeometry(0.05, 0.012, 3, 8).rotateX(Math.PI / 2), [x * 0.97, 1.32, z * 0.97]);
+    pile.put(mats.drape, gather, [x * 1.02, 0.02, z * 1.02], [0, 0, 0], [1, 1, 0.6]);
+    pile.put(mats.gold, new THREE.TorusGeometry(0.085, 0.018, 4, 10).rotateX(Math.PI / 2), [x * 1.02, 1.0, z * 1.02]);
+    pile.put(mats.gold, new THREE.ConeGeometry(0.035, 0.16, 6), [x * 1.02 + Math.sign(x) * 0.05, 0.86, z * 1.02]);
   }
   pile.done();
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2).scale(1.3, 1, 1.75), std('#5A4A7A', { rough: 1, flat: false }));
-  rug.position.set(0, 0.006, -0.2);
+  const under = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(1.75, 1, 2.1), mats.rugUnder);
+  under.position.set(0, 0.005, -0.25);
+  group.add(under);
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(1.35, 1, 1.6), mats.rug);
+  rug.position.set(0, 0.009, -0.6);
   group.add(rug);
-  const border = new THREE.Mesh(new THREE.RingGeometry(0.88, 0.94, 40).rotateX(-Math.PI / 2).scale(1.3, 1, 1.75), std('#B89A5A', { rough: 1 }));
-  border.position.set(0, 0.008, -0.2);
-  group.add(border);
+}
+
+// The trunk at the bed's foot, banded in brass, a book or two and a folded shawl on its lid.
+function trunk(pile, mats) {
+  const { at: [x, z], half: [hx, hz] } = BEDROOM.trunk;
+  pile.put(mats.trunk, new THREE.BoxGeometry(hx * 2, 0.42, hz * 2), [x, LEVEL + 0.21, z]);
+  pile.put(mats.trunk, new THREE.CylinderGeometry(hx, hx, hz * 2, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), [x, LEVEL + 0.42, z], [0, 0, 0], [1, 0.35, 1]);
+  for (const dz of [-hz + 0.08, hz - 0.08]) pile.put(mats.brass, new THREE.BoxGeometry(hx * 2 + 0.004, 0.43, 0.04), [x, LEVEL + 0.215, z + dz]);
+  pile.put(mats.brass, new THREE.BoxGeometry(0.01, 0.08, 0.1), [x + hx - 0.002, LEVEL + 0.36, z]);
+  pile.put(mats.redBook, new THREE.BoxGeometry(0.2, 0.05, 0.28), [x, LEVEL + 0.52, z + 0.08], [0, 0.3, 0]);
+  pile.put(mats.blueBook, new THREE.BoxGeometry(0.18, 0.04, 0.25), [x + 0.01, LEVEL + 0.565, z + 0.06], [0, 0.1, 0]);
+  pile.put(mats.throw, new THREE.BoxGeometry(hx * 2, 0.03, 0.3), [x, LEVEL + 0.5, z - 0.2]);
+  pile.put(mats.throw, new THREE.BoxGeometry(0.02, 0.3, 0.3), [x - hx - 0.012, LEVEL + 0.36, z - 0.2]);
+}
+
+// The writing desk under the round window: a carved top on turned legs with a drawer each side, a
+// lamp, an open book, an inkwell and a small brass globe on it, and its chair pulled out.
+function desk(room, pile, mats) {
+  const { at: [x, z], half: [hx, hz] } = BEDROOM.desk;
+  const top = LEVEL + 0.76;
+  pile.put(mats.bedWood, new THREE.BoxGeometry(hx * 2, 0.05, hz * 2), [x, top - 0.025, z]);
+  pile.put(mats.gilt, new THREE.BoxGeometry(hx * 2 + 0.01, 0.012, hz * 2 + 0.01), [x, top - 0.05, z]);
+  for (const side of [-1, 1]) {
+    pile.put(mats.bedWood, new THREE.BoxGeometry(0.42, 0.16, hz * 2 - 0.06), [x + side * (hx - 0.24), top - 0.13, z]);
+    pile.put(mats.brass, new THREE.SphereGeometry(0.015, 6, 4), [x + side * (hx - 0.24), top - 0.13, z + hz - 0.02]);
+    for (const dz of [-1, 1]) pile.put(mats.bedWood, new THREE.CylinderGeometry(0.025, 0.035, 0.6, 8), [x + side * (hx - 0.06), LEVEL + 0.3, z + dz * (hz - 0.06)]);
+  }
+  pile.put(mats.pages, new THREE.BoxGeometry(0.42, 0.02, 0.28), [x - 0.05, top + 0.01, z + 0.05], [0, 0.1, 0]);
+  pile.put(mats.redBook, new THREE.BoxGeometry(0.44, 0.012, 0.3), [x - 0.05, top + 0.002, z + 0.05], [0, 0.1, 0]);
+  pile.put(mats.glass, new THREE.CylinderGeometry(0.03, 0.035, 0.06, 8), [x + 0.32, top + 0.03, z + 0.08]);
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.06, 0.07, 0.02, 10), [x + 0.5, top + 0.01, z - 0.12]);
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5), [x + 0.5, top + 0.09, z - 0.12]);
+  pile.put(mats.brass, new THREE.SphereGeometry(0.075, 12, 8), [x + 0.5, top + 0.24, z - 0.12]);
+  pile.put(mats.brass, new THREE.TorusGeometry(0.09, 0.005, 3, 18), [x + 0.5, top + 0.24, z - 0.12], [0.4, 0.2, 0]);
+  // The desk lamp: a brass stem and a glowing shade.
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.06, 0.07, 0.02, 10), [x - 0.52, top + 0.01, z - 0.12]);
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.01, 0.01, 0.32, 5), [x - 0.52, top + 0.17, z - 0.12]);
+  pile.put(mats.shade, new THREE.CylinderGeometry(0.07, 0.12, 0.13, 12, 1, true), [x - 0.52, top + 0.36, z - 0.12]);
+  glow(room, '#FFC880', 0.9, x - 0.52, top + 0.32, z - 0.1, 0.55);
+  // The chair, turned a little from the desk.
+  const { at: [cx, cz] } = BEDROOM.seat;
+  const turn = 0.25;
+  const p = (u, y, v) => [cx + u * Math.cos(turn) + v * Math.sin(turn), LEVEL + y, cz - u * Math.sin(turn) + v * Math.cos(turn)];
+  for (const u of [-0.19, 0.19]) for (const v of [-0.18, 0.18]) pile.put(mats.bedWood, new THREE.CylinderGeometry(0.02, 0.016, 0.45, 6), p(u, 0.225, v));
+  pile.put(mats.velvetRed, new THREE.BoxGeometry(0.44, 0.07, 0.42), p(0, 0.48, 0), [0, turn, 0]);
+  for (const u of [-0.19, 0.19]) pile.put(mats.bedWood, new THREE.BoxGeometry(0.03, 0.5, 0.03), p(u, 0.75, -0.2), [0, turn, 0]);
+  pile.put(mats.bedWood, new THREE.TorusGeometry(0.2, 0.025, 4, 14, Math.PI), p(0, 0.98, -0.2), [0, turn, 0]);
+  pile.put(mats.bedWood, new THREE.BoxGeometry(0.03, 0.4, 0.02), p(0, 0.75, -0.2), [0, turn, 0]);
+}
+
+// Pictures in gilt frames hung between the roundels: little landscapes and a star chart.
+function drawPicture(seed) {
+  return (pen, w, h) => {
+    const sky = pen.createLinearGradient(0, 0, 0, h);
+    const tones = [['#3A5A8A', '#C8A070'], ['#2A2A4A', '#6A5A8A'], ['#5A7A6A', '#D8C8A0'], ['#7A4A3A', '#E8B878']][seed % 4];
+    sky.addColorStop(0, tones[0]);
+    sky.addColorStop(1, tones[1]);
+    pen.fillStyle = sky;
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = 'rgba(40,40,30,0.7)';
+    pen.beginPath();
+    pen.moveTo(0, h);
+    for (let x = 0; x <= w; x += w / 8) pen.lineTo(x, h * (0.62 + 0.15 * hash(seed * 11 + x)));
+    pen.lineTo(w, h);
+    pen.fill();
+    if (seed % 3 === 0) {
+      pen.fillStyle = '#E8E0C8';
+      for (const [px, ph] of [[0.3, 0.25], [0.45, 0.35], [0.55, 0.2]]) pen.fillRect(w * px, h * (0.62 - ph), w * 0.06, h * ph);
+    }
+    pen.fillStyle = 'rgba(255,240,200,0.8)';
+    pen.beginPath();
+    pen.arc(w * (0.2 + 0.6 * hash(seed)), h * 0.25, h * 0.06, 0, TAU);
+    pen.fill();
+  };
+}
+function pictures(room, pile, mats) {
+  const spots = [[1.25, 1.7, 0.5, 0.4], [1.6, 2.45, 0.42, 0.34], [0.85, 2.2, 0.36, 0.3], [-0.7, 2.1, 0.42, 0.34], [-1.05, 1.55, 0.5, 0.38], [-1.45, 2.45, 0.36, 0.3], [-2.4, 2.5, 0.44, 0.36], [-2.72, 1.75, 0.4, 0.32]];
+  spots.forEach(([a, y, w, h], k) => {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: canvasTex(128, Math.round((128 * h) / w), drawPicture(k)), roughness: 0.7 }));
+    face.position.set(...at(a, R - 0.06, LEVEL + y));
+    face.rotation.y = a + Math.PI;
+    room.add(face);
+    const frame = (dx, dy, fw, fh) => pile.put(mats.gilt, new THREE.BoxGeometry(fw, fh, 0.03), at(a, R - 0.05, LEVEL + y + dy).map((v, i) => v + (i === 0 ? Math.cos(a) * dx : i === 2 ? -Math.sin(a) * dx : 0)), [0, a, 0]);
+    frame(0, h / 2 + 0.02, w + 0.08, 0.04);
+    frame(0, -h / 2 - 0.02, w + 0.08, 0.04);
+    frame(w / 2 + 0.02, 0, 0.04, h);
+    frame(-w / 2 - 0.02, 0, 0.04, h);
+  });
+}
+
+// A fern's frond: a narrow leaf pointed at its tip, 34 cm long, its leaflets cut along its edges.
+const FROND = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  for (let k = 1; k <= 8; k += 1) shape.lineTo((k % 2 ? 0.045 : 0.025) * (1 - k / 9), (k / 8) * 0.34);
+  for (let k = 8; k >= 1; k -= 1) shape.lineTo(-(k % 2 ? 0.045 : 0.025) * (1 - k / 9), (k / 8) * 0.34);
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+})();
+
+// A potted fern, its fronds hung over the pot's rim.
+function fern(pile, mats, [x, y, z], size = 1) {
+  pile.put(mats.pot, new THREE.CylinderGeometry(0.11 * size, 0.08 * size, 0.18 * size, 10), [x, y + 0.09 * size, z]);
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k / 16) * TAU + hash(k) * 0.4;
+    const droop = 0.5 + 0.7 * hash(k * 3.1);
+    pile.put(mats.leaf, FROND, [x, y + 0.17 * size, z], [droop * Math.cos(a), a, droop * Math.sin(a)], [size, size, size]);
+  }
 }
 
 // The round table by the bed, where the fob watch is left, and the standing lamp at the bed's
@@ -358,50 +614,81 @@ function bedside(room, pile, mats) {
   return [spot[0], LEVEL + 1.5, spot[1]];
 }
 
-// The wingback chair, a little table with a book and a cup, and the shelf of books round the
-// wall behind them.
+// The bookcase round the wall, full, with a cornice and a fern and a few curios on top; the velvet
+// wingback before it with a cushion and a plaid thrown over its arm; and the little table by it
+// with a lamp, a teapot and a cup.
 function reading(room, pile, mats) {
   const books = bundle();
-  const [a0, a1] = [1.95, 2.75];
-  const wood = std('#3A2216', { rough: 0.55, flat: false });
+  const [a0, a1] = BOOKCASE;
+  const wood = mats.bedWood;
   const segs = Math.round((a1 - a0) * 14);
-  for (let i = 0; i < 6; i += 1) {
+  const shelves = 7;
+  for (let i = 0; i < shelves; i += 1) {
     const y = LEVEL + 0.08 + i * 0.4;
     pile.put(wood, new THREE.RingGeometry(4.62, R, segs, 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2), [CX, y, CZ]);
-    if (i === 5) break;
+    if (i === shelves - 1) break;
     let n = 0;
     for (let a = a0 + 0.02; a < a1 - 0.02; n += 1) {
       const k = i * 100 + n;
       const thick = 0.035 + 0.04 * hash(k * 1.7);
       const tall = 0.24 + 0.1 * hash(k * 2.3);
-      const lean = hash(k * 5.9) > 0.92 ? 0.25 : 0;
+      const lean = hash(k * 5.9) > 0.94 ? 0.25 : 0;
       const tone = ['#5A1E1E', '#1E3A2A', '#2A2A4A', '#6A4A2A', '#8A6A3A', '#3A2A1E', '#7A2A3A', '#C8B890'][Math.floor(hash(k * 3.1) * 8)];
       const m = new THREE.Matrix4().makeRotationY(a + Math.PI / 2).multiply(new THREE.Matrix4().makeRotationX(lean));
       m.setPosition(...at(a, 4.84, y + 0.02 + tall / 2));
       books.add(new THREE.BoxGeometry(thick, tall, 0.22), m, tone);
-      a += (thick + 0.004 + (hash(k * 7.3) > 0.9 ? 0.08 : 0)) / 4.84;
+      if (hash(k * 1.3) > 0.97) books.add(new THREE.BoxGeometry(0.24, 0.04, 0.2), new THREE.Matrix4().makeRotationY(a + Math.PI / 2).setPosition(...at(a + 0.04, 4.8, y + 0.04)), '#C8A050');
+      a += (thick + 0.002 + (hash(k * 7.3) > 0.95 ? 0.05 : 0)) / 4.84;
     }
   }
-  for (const a of [a0, a1]) pile.put(wood, new THREE.BoxGeometry(0.04, 2.1, 0.4), at(a, 4.82, LEVEL + 1.05), [0, a, 0]);
-  books.done(room, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+  const high = 0.08 + (shelves - 1) * 0.4;
+  for (const a of [a0, a1]) pile.put(wood, new THREE.BoxGeometry(0.05, high + 0.1, 0.42), at(a, 4.81, LEVEL + (high + 0.1) / 2), [0, a, 0]);
+  pile.put(wood, new THREE.CylinderGeometry(R - 0.02, R - 0.02, high, segs, 1, true, -a1, a1 - a0).scale(-1, 1, 1), [CX, LEVEL + high / 2, CZ]);
+  pile.put(wood, new THREE.RingGeometry(4.56, R, segs, 1, a0 - 0.03 - Math.PI / 2, a1 - a0 + 0.06).rotateX(-Math.PI / 2), [CX, LEVEL + high + 0.08, CZ]);
+  pile.put(mats.gilt, new THREE.TorusGeometry(4.57, 0.015, 3, segs, a1 - a0 + 0.06).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + a1 + 0.03), [CX, LEVEL + high + 0.07, CZ]);
+  books.done(room, mats.books);
+  // On top: a fern, a blue-and-white jar and a brass armillary sphere.
+  const crown = LEVEL + high + 0.1;
+  fern(pile, mats, at(a0 + 0.18, 4.8, crown), 1.2);
+  pile.put(mats.china, new THREE.LatheGeometry([[0.001, 0], [0.07, 0], [0.1, 0.1], [0.08, 0.2], [0.04, 0.24], [0.05, 0.27], [0.001, 0.28]].map(([r, y]) => new THREE.Vector2(r, y)), 12), at((a0 + a1) / 2, 4.8, crown));
+  const arm = at(a1 - 0.15, 4.8, crown + 0.22);
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.06, 0.07, 0.04, 10), at(a1 - 0.15, 4.8, crown + 0.02));
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.01, 0.01, 0.12, 5), at(a1 - 0.15, 4.8, crown + 0.08));
+  for (const [rx, rz] of [[0, 0], [Math.PI / 2, 0], [0.4, 0.8]]) pile.put(mats.brass, new THREE.TorusGeometry(0.1, 0.006, 3, 20), arm, [rx, rz, 0]);
 
+  // The wingback: deep green velvet, rolled arms, wings, a red cushion and a plaid over one arm.
   const spot = at((a0 + a1) / 2, 3.3, LEVEL);
   const chair = stand(room, spot, Math.atan2(spot[0] - CX, spot[2] - CZ));
   const seat = heap(chair);
-  const velvet = std('#2A4A3A', { rough: 0.95, flat: false });
-  seat.put(velvet, new THREE.BoxGeometry(0.72, 0.16, 0.66), [0, 0.42, 0]);
-  seat.put(velvet, new THREE.BoxGeometry(0.72, 0.85, 0.14), [0, 0.85, 0.3], [-0.12, 0, 0]);
+  const velvet = mats.velvet;
+  seat.put(velvet, new THREE.BoxGeometry(0.76, 0.2, 0.68), [0, 0.4, 0]);
+  seat.put(velvet, new THREE.BoxGeometry(0.62, 0.1, 0.56), [0, 0.54, -0.04]);
+  seat.put(velvet, new THREE.BoxGeometry(0.74, 0.92, 0.16), [0, 0.92, 0.3], [-0.12, 0, 0]);
+  seat.put(velvet, new THREE.CylinderGeometry(0.08, 0.08, 0.74, 10).rotateZ(Math.PI / 2), [0, 1.38, 0.36]);
   for (const k of [-1, 1]) {
-    seat.put(velvet, new THREE.BoxGeometry(0.12, 0.24, 0.62), [k * 0.38, 0.6, 0.02]);
-    seat.put(velvet, new THREE.BoxGeometry(0.1, 0.5, 0.3), [k * 0.38, 1.0, 0.18], [0, k * 0.35, 0]);
-    for (const j of [-1, 1]) seat.put(wood, new THREE.CylinderGeometry(0.025, 0.02, 0.34, 6), [k * 0.32, 0.17, j * 0.28]);
+    seat.put(velvet, new THREE.BoxGeometry(0.12, 0.26, 0.64), [k * 0.38, 0.6, 0.02]);
+    seat.put(velvet, new THREE.CylinderGeometry(0.075, 0.075, 0.66, 10).rotateX(Math.PI / 2), [k * 0.4, 0.74, 0.01]);
+    seat.put(velvet, new THREE.BoxGeometry(0.1, 0.56, 0.32), [k * 0.38, 1.04, 0.2], [0, k * 0.35, 0]);
+    for (const j of [-1, 1]) seat.put(mats.bedWood, new THREE.CylinderGeometry(0.025, 0.018, 0.3, 6), [k * 0.32, 0.15, j * 0.28]);
   }
+  seat.put(mats.cushion, new THREE.SphereGeometry(1, 10, 6), [0, 0.78, 0.17], [-0.2, 0, 0], [0.22, 0.18, 0.07]);
+  seat.put(mats.plaid, new THREE.BoxGeometry(0.17, 0.02, 0.44), [0.4, 0.83, -0.02]);
+  seat.put(mats.plaid, new THREE.BoxGeometry(0.02, 0.5, 0.42), [0.49, 0.6, -0.02]);
   seat.done();
+  // The little table: a lamp with a glowing shade, a teapot and a cup.
   const table = at((a0 + a1) / 2 - 0.42, 3.4, LEVEL);
-  pile.put(wood, new THREE.CylinderGeometry(0.24, 0.24, 0.03, 16), [table[0], LEVEL + 0.6, table[2]]);
-  pile.put(wood, new THREE.CylinderGeometry(0.03, 0.04, 0.58, 6), [table[0], LEVEL + 0.3, table[2]]);
-  pile.put(std('#7A2A2A', { rough: 0.8 }), new THREE.BoxGeometry(0.16, 0.04, 0.22), [table[0] - 0.05, LEVEL + 0.635, table[2]], [0, 0.4, 0]);
-  pile.put(std('#F0ECE4', { rough: 0.4 }), new THREE.CylinderGeometry(0.04, 0.03, 0.07, 10), [table[0] + 0.1, LEVEL + 0.65, table[2] + 0.05]);
+  pile.put(wood, new THREE.CylinderGeometry(0.26, 0.26, 0.03, 16), [table[0], LEVEL + 0.62, table[2]]);
+  pile.put(wood, new THREE.CylinderGeometry(0.03, 0.04, 0.6, 6), [table[0], LEVEL + 0.31, table[2]]);
+  pile.put(wood, new THREE.CylinderGeometry(0.16, 0.2, 0.04, 12), [table[0], LEVEL + 0.02, table[2]]);
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.06, 0.08, 0.03, 10), [table[0] - 0.06, LEVEL + 0.65, table[2] - 0.05]);
+  pile.put(mats.brass, new THREE.CylinderGeometry(0.012, 0.012, 0.36, 6), [table[0] - 0.06, LEVEL + 0.83, table[2] - 0.05]);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.17, 0.2, 14, 1, true), mats.lampShade);
+  shade.position.set(table[0] - 0.06, LEVEL + 1.04, table[2] - 0.05);
+  room.add(shade);
+  glow(room, '#FFC880', 1.1, table[0] - 0.06, LEVEL + 0.98, table[2] - 0.05, 0.6);
+  pile.put(mats.china, new THREE.LatheGeometry([[0.001, 0], [0.06, 0], [0.08, 0.05], [0.07, 0.1], [0.03, 0.13], [0.001, 0.14]].map(([r, y]) => new THREE.Vector2(r, y)), 12), [table[0] + 0.1, LEVEL + 0.635, table[2] + 0.06]);
+  pile.put(mats.china, new THREE.CylinderGeometry(0.035, 0.028, 0.05, 10), [table[0] + 0.12, LEVEL + 0.66, table[2] - 0.12]);
+  pile.put(mats.china, new THREE.CylinderGeometry(0.06, 0.045, 0.008, 12), [table[0] + 0.12, LEVEL + 0.638, table[2] - 0.12]);
 }
 
 // The round window on the stars, opposite the door.
@@ -411,8 +698,11 @@ function window_(room, pile, mats) {
   glass.position.set(...where);
   room.add(glass);
   pile.put(mats.brass, new THREE.TorusGeometry(0.88, 0.07, 5, 40), where);
+  pile.put(mats.brass, new THREE.TorusGeometry(1.0, 0.05, 4, 40), [where[0], where[1], where[2] + 0.01]);
+  pile.put(mats.gilt, new THREE.TorusGeometry(0.94, 0.012, 3, 40), [where[0], where[1], where[2] + 0.06]);
   pile.put(mats.brass, new THREE.TorusGeometry(0.62, 0.015, 3, 32), [where[0], where[1], where[2] + 0.02]);
-  for (let i = 0; i < 8; i += 1) pile.put(mats.brass, new THREE.SphereGeometry(0.04, 6, 4), [where[0] + Math.cos((i * TAU) / 8) * 0.98, where[1] + Math.sin((i * TAU) / 8) * 0.98, where[2] + 0.03]);
+  for (let i = 0; i < 16; i += 1) pile.put(mats.brass, new THREE.SphereGeometry(0.03, 6, 4), [where[0] + Math.cos((i * TAU) / 16) * 0.97, where[1] + Math.sin((i * TAU) / 16) * 0.97, where[2] + 0.05]);
+  for (let i = 0; i < 4; i += 1) pile.put(mats.brass, new THREE.BoxGeometry(0.03, 0.27, 0.02), [where[0] + Math.cos((i * TAU) / 4 + TAU / 8) * 0.75, where[1] + Math.sin((i * TAU) / 4 + TAU / 8) * 0.75, where[2] + 0.025], [0, 0, (i * TAU) / 4 + TAU / 8 + Math.PI / 2]);
 }
 
 ///////////////
@@ -482,10 +772,58 @@ function field(room, mats) {
 // The room
 ///////////////
 
-export function build({ zones, mats }) {
+// The room's fill, warm from its glowing roundels and the lamps, a little rosy off the pale stone,
+// for the wear (storyboard/wear).
+palette(SHIP, { sky: new THREE.Color('#F0D8C8').multiplyScalar(0.95), ground: new THREE.Color('#A88470').multiplyScalar(0.5), ahead: new THREE.Color('#000000') });
+
+export function build({ zones, mats: kit }) {
   const room = zones.zero;
+  // The room's own copy of the ship's brass, worn here without wearing it in other rooms.
+  const tex = (draw, w, h, across = 1, down = 1) => {
+    const map = canvasTex(w, h, draw);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(across, down);
+    return map;
+  };
+  const cloth = (draw, w, h, across, down, rough = 0.9) => {
+    const material = std('#FFFFFF', { rough, flat: false, side: THREE.DoubleSide });
+    material.map = tex(draw, w, h, across, down);
+    return material;
+  };
+  const mats = {
+    ...kit,
+    brass: kit.brass.clone(),
+    gilt: std('#C8A050', { rough: 0.3, metal: 0.6, flat: false }),
+    bedWood: std('#4A2614', { rough: 0.45, flat: false }),
+    linen: std('#EEE6DA', { rough: 0.95, flat: false }),
+    quilt: cloth(drawQuilt, 256, 256, 1, 1),
+    drape: cloth(drawDamask, 128, 256, 2, 3, 0.8),
+    throw: std('#8A1E22', { rough: 0.9, flat: false }),
+    cushion: std('#8A2A2A', { rough: 0.85, flat: false }),
+    gold: std('#C89A48', { rough: 0.5, metal: 0.4, flat: false }),
+    velvet: std('#3A5A30', { rough: 0.85, flat: false }),
+    velvetRed: std('#6A1A20', { rough: 0.85, flat: false }),
+    plaid: cloth(drawPlaid, 64, 64, 2, 2),
+    trunk: std('#4A2A16', { rough: 0.55, flat: false }),
+    redBook: std('#6A1A14', { rough: 0.7 }),
+    blueBook: std('#1A2A44', { rough: 0.7 }),
+    pages: std('#EDE2C8', { rough: 0.9 }),
+    glass: std('#BFE0E8', { rough: 0.1, opacity: 0.4 }),
+    china: std('#E8ECF4', { rough: 0.3, flat: false }),
+    pot: std('#8A4A2A', { rough: 0.8, flat: false }),
+    leaf: std('#3A6A2A', { rough: 0.8, side: THREE.DoubleSide }),
+    shade: std('#F0D8B0', { rough: 1, flat: false, side: THREE.DoubleSide, emissive: '#FFC880', ei: 0.9 }),
+    lampShade: std('#F0D8B0', { rough: 1, flat: false, side: THREE.DoubleSide, emissive: '#FFC880', ei: 0.9 }),
+    books: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }),
+    rug: std('#FFFFFF', { rough: 1, flat: false }),
+    rugUnder: std('#FFFFFF', { rough: 1, flat: false }),
+  };
+  mats.rug.map = canvasTex(512, 512, drawRoundRug);
+  mats.rugUnder.map = canvasTex(512, 512, (pen, w, h) => { drawRoundRug(pen, w, h); pen.fillStyle = 'rgba(30,40,70,0.45)'; pen.fillRect(0, 0, w, h); });
   const pile = heap(room);
-  drum(room, roundels(), [0, 0.95, LINTEL, WALL]);
+  const wall = roundels();
+  drum(room, wall, [0, 0.95, LINTEL, WALL]);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 64).rotateX(-Math.PI / 2), stone());
   floor.position.set(CX, LEVEL + 0.002, CZ);
   room.add(floor);
@@ -493,17 +831,38 @@ export function build({ zones, mats }) {
   window_(room, pile, mats);
   const lampAt = bedside(room, pile, mats);
   reading(room, pile, mats);
+  trunk(pile, mats);
+  desk(room, pile, mats);
+  pictures(room, pile, mats);
+  fern(pile, mats, [BEDROOM.fern.at[0], LEVEL, BEDROOM.fern.at[1]], 1.2);
+  // A second rug by the wingback.
+  const by = at((BOOKCASE[0] + BOOKCASE[1]) / 2, 3.2, LEVEL + 0.006);
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(0.95, 40).rotateX(-Math.PI / 2), mats.rug);
+  rug.position.set(...by);
+  room.add(rug);
+  // Worn and filled: the wood, brass and cloth, and the pale wall and floor, at the room's own fill;
+  // at the lowest graphics level none of it.
+  const worn = (material, how = {}) => wear(material, { ship: SHIP, room: 'room', ahead: 0, tint: '#FFF0E8', dirt: '#3A2A24', scale: 2, grime: 0.25, chips: 0, relief: 0.2, contrast: 1.2, mirror: 0.1, low: 0, ...how });
+  for (const material of [mats.bedWood, mats.trunk, mats.linen, mats.throw, mats.cushion, mats.velvet, mats.velvetRed, mats.redBook, mats.blueBook, mats.pages, mats.pot, mats.books]) worn(material);
+  for (const material of [mats.quilt, mats.drape, mats.plaid, mats.rug, mats.rugUnder]) worn(material, { grime: 0.2, relief: 0.3 });
+  for (const material of [mats.brass, mats.gilt, mats.gold]) worn(material, { grime: 0.15, mirror: 0.75, relief: 0.1 });
+  worn(wall, { grime: 0.2, relief: 0.15, low: 0.3, under: 1.0 });
+  worn(floor.material, { grime: 0.3, mirror: 0.7, relief: 0.15 });
   pile.done();
   bed(room, mats);
   const leaves = doors(room, mats);
   const zero = field(room, mats);
 
-  const sky = new THREE.PointLight('#E4E0FF', 1.9, 13, 1);
+  const sky = new THREE.PointLight('#FFE8D8', 2.4, 13, 1);
   sky.position.set(CX, LEVEL + 3.6, CZ);
   room.add(sky);
-  const lamp = new THREE.PointLight('#FFC890', 1.4, 7, 1);
+  const lamp = new THREE.PointLight('#FFC890', 1.6, 7, 1);
   lamp.position.set(...lampAt);
   room.add(lamp);
+  // The room's shade in its creases and corners, baked from its own surfaces, but for the doors'
+  // leaves, the turning oculus and what floats in the field.
+  occlude(room, { skip: [...leaves, eye, ...zero.things], cell: 0.08 });
+  cheaperLamps(room);
   return { eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone() };
 }
 
@@ -516,7 +875,7 @@ export function idle(t, parts, drive = {}) {
   if (!parts?.things) return;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.sky.color.copy(parts.base).lerp(RED, bell);
-  parts.sky.intensity = 1.9 * (1 + 0.8 * bell);
+  parts.sky.intensity = 2.4 * (1 + 0.8 * bell);
   parts.eye.rotation.y = t * 0.03;
   const breath = 0.5 + 0.5 * Math.sin(t * 0.7);
   const feet = drive.feet;

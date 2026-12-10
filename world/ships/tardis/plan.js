@@ -261,6 +261,15 @@ const inWardrobe = (a, r) => [WARDROBE.at[0] + r * Math.sin(a), WARDROBE.at[1] +
 // and the hat stand on the gallery at angle `a`, a metre in from the wall.
 export const DRESSING = { mirror: { a: Math.PI + 0.78, r: WARDROBE.r - 0.78 }, form: { a: Math.PI + 1.1, r: WARDROBE.r - 0.9 } };
 export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
+// The parlour on the floor across from the doors, each piece at its angle round the room and its
+// distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
+// trunks stacked beside it, two dressed mannequins and a hat stand.
+export const PARLOUR = {
+  chaise: { a: -0.2, r: 4.45, half: [0.95, 0.38] },
+  trunks: { a: -0.5, r: 4.95, half: [0.45, 0.3] },
+  forms: [{ a: -0.76, r: 4.95 }, { a: -0.96, r: 4.95 }],
+  hatstand: { a: 0.2, r: 5.05 },
+};
 // The bridge's walk: from over the stair's top treads, 21 cm in from their walkable edge, to on over
 // the gallery's.
 const BRIDGE_WAY = [WARDROBE.stair - 0.09 - CLEAR - 0.21, WARDROBE.inner + 0.5];
@@ -346,6 +355,14 @@ const STACK_S = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.3;
 export const STACKS = [-1.5, 2, 5.5].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
 export const TABLE = { at: [LIBRARY.at[0] + 2, LIBRARY.at[1] + 3], half: [2.2, 0.8] };
 export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.at[1] + LIBRARY.half[1] - LIBRARY.ledge - 0.1, run: 0.78 };
+// The fire stands in the north wall east of the table, its mouth's middle at HEARTH.x, since the arch
+// to the further aisle of books took its place in the east wall: FAR is that arch, in line with the
+// table, half its width and where its round head springs, its crown under the gallery's boards. The
+// aisle beyond it is seen and not walked. SPIRAL is the spiral stair that climbs from the floor past
+// the gallery to the storey over it, also not walked: its middle and its treads' reach.
+export const HEARTH = { x: LIBRARY.at[0] + 5.0 };
+export const FAR = { z: TABLE.at[1], half: 1.25, spring: 1.7 };
+export const SPIRAL = { at: [LIBRARY.at[0] + 3.75, LIBRARY.at[1] - 3.7], r: 0.85 };
 // What the feet keep from: each piece of furniture grown by the clearance all round.
 // Each stands on the library's floor, and keeps the feet only there, not on the gallery over it.
 const FLOOR = LEVEL + 0.5;
@@ -383,6 +400,14 @@ const stepsFoot = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[
 export const BOARD = { back: POOL.at[0] + 7.5, tip: POOL.at[0] + 4.1, top: LEVEL + 0.59, bow: 0.012, half: 0.26 };
 export const MOUNT = { kind: 'rect', at: [BOARD.back - 0.15, POOL.water.at[1] - BOARD.half - 0.27], half: [0.2, 0.27] };
 export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift: 0.8, door: 2.4 };  // `door`: the doorway's width from the south corridor
+// The bedroom's writing desk under the round window, its chair before it, and the trunk at the bed's
+// foot: where each stands from the room's middle and half its size, the trunk's long side across the bed.
+export const BEDROOM = {
+  desk: { at: [ZERO.at[0], ZERO.at[1] - 4.5], half: [0.72, 0.32] },
+  seat: { at: [ZERO.at[0] + 0.1, ZERO.at[1] - 3.85], r: 0.3 },
+  trunk: { at: [ZERO.at[0] - 1.26, ZERO.at[1] - 1.2], half: [0.2, 0.4] },
+  fern: { at: [ZERO.at[0] + 4.68 * Math.sin(Math.PI + 0.42), ZERO.at[1] + 4.68 * Math.cos(Math.PI + 0.42)], r: 0.42 },  // the potted fern beside the desk, to its fronds' tips
+};
 // The zero field holds whoever walks into it up off the floor, highest at its middle.
 const fieldY = (x, z) => {
   const u = Math.min(1, Math.hypot(x - ZERO.at[0], z - ZERO.at[1]) / ZERO.field);
@@ -934,7 +959,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 34000,                                  // the wardrobe file's 30,500, the scarf, the hat and what the dress form holds
+    budget: 64000,                                  // the wardrobe file's 60,000, the scarf, the hat and what the dress form holds
     lights: 3,
     spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
     shapes: [
@@ -966,6 +991,10 @@ export const AREAS = [
       // The cheval mirror on its feet, and the dress form in its coat.
       { at: inWardrobe(DRESSING.mirror.a, DRESSING.mirror.r), r: 0.65 + CLEAR, high: 1 },
       { at: FORM_AT, r: 0.32 + CLEAR, high: 1 },
+      // The parlour: the chaise and the trunks, square to the wall, the mannequins and the hat stand.
+      ...['chaise', 'trunks'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a, high: 1 })),
+      ...PARLOUR.forms.map(({ a, r }) => ({ at: inWardrobe(a, r), r: 0.5 + CLEAR, high: 1 })),
+      { at: inWardrobe(PARLOUR.hatstand.a, PARLOUR.hatstand.r), r: 0.48 + CLEAR, high: 1 },               // its hats on their hooks
     ],
     anchors: {
       door: { at: [WARDROBE.at[0] + WARDROBE.r, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
@@ -980,7 +1009,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 30000,
+    budget: 60000,                                  // three storeys under a coffered vault, the great chandelier and the further aisle
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 6, LEVEL, LIBRARY.at[1] + 4], facing: -Math.PI / 2 },
     shapes: [
@@ -1004,10 +1033,16 @@ export const AREAS = [
       // The stair's newel post.
       { at: [SHELFSTAIR.foot - 0.04, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.05], half: [0.05 + LIBRARY.clear, 0.05 + LIBRARY.clear], high: FLOOR },
       kept(TABLE, [0, 0.6]),                                                                    // the table with its chairs, pushed back from its sides
-      { at: [LIBRARY.at[0] + 6.05, LIBRARY.at[1] + 4.15], r: 0.65 + LIBRARY.clear, high: FLOOR },                            // the fireside armchairs (library.js fireside)
-      { at: [LIBRARY.at[0] + 6.05, LIBRARY.at[1] + 1.85], r: 0.65 + LIBRARY.clear, high: FLOOR },
-      { at: [LIBRARY.at[0] + 5.4, LIBRARY.at[1] + 3], r: 0.26 + LIBRARY.clear, high: FLOOR },                                // the side table between them
-      { at: [LIBRARY.at[0] + 7.625, LIBRARY.at[1] + 3], half: [0.375 + LIBRARY.clear, 0.95 + LIBRARY.clear], high: FLOOR },  // the fire's surround and mantel
+      // The fireside armchairs turned to the fire in the north wall, the side table between them
+      // (library.js fireside), and the fire's surround and mantel.
+      ...[-1, 1].map((side) => ({ at: [HEARTH.x + side * 1.2, LIBRARY.at[1] + LIBRARY.half[1] - 1.9], r: 0.65 + LIBRARY.clear, high: FLOOR })),
+      { at: [HEARTH.x, LIBRARY.at[1] + LIBRARY.half[1] - 2.55], r: 0.26 + LIBRARY.clear, high: FLOOR },
+      { at: [HEARTH.x, LIBRARY.at[1] + LIBRARY.half[1] - 0.375], half: [0.95 + LIBRARY.clear, 0.375 + LIBRARY.clear], high: FLOOR },
+      // Beside the arch to the further aisle, the armchair south of it and the telescope on its
+      // tripod (library.js beside); and the spiral stair, all round to its handrail.
+      { at: [LIBRARY.at[0] + 6.4, LIBRARY.at[1] + 0.6], r: 0.65 + LIBRARY.clear, high: FLOOR },
+      { at: [LIBRARY.at[0] + 6.7, LIBRARY.at[1] + 1.8], r: 0.5 + LIBRARY.clear, high: FLOOR },
+      { at: SPIRAL.at, r: SPIRAL.r + 0.05 + LIBRARY.clear, high: FLOOR },
       // The ladder, over the stretch it rolls, foot to rail.
       { at: [(SHELFLADDER.x[0] + SHELFLADDER.x[1]) / 2, SHELFLADDER.z - SHELFLADDER.run / 2], half: [(SHELFLADDER.x[1] - SHELFLADDER.x[0]) / 2 + 0.3 + LIBRARY.clear, SHELFLADDER.run / 2 + 0.06 + LIBRARY.clear], high: FLOOR },
       // The reading stand in the gallery's far corner.
@@ -1074,7 +1109,7 @@ export const AREAS = [
     name: 'Bedroom and zero room',
     zone: 'zero',
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
-    budget: 16000,
+    budget: 24000,                                  // the dressed bedroom: drapes, desk, bookcase, pictures, trunk
     lights: 2,
     spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
@@ -1086,8 +1121,8 @@ export const AREAS = [
       { kind: 'rect', at: [0, ZERO.at[1] + ZERO.r - 0.1], half: [ZERO.door / 2 - 0.02 - CLEAR, 0.85], y: LEVEL },
     ],
     blocks: [
-      // The four-poster, its long side along x, and its posts.
-      { at: [-2.6, ZERO.at[1] - 1.2], half: [1.16 + CLEAR, 0.86 + CLEAR] },
+      // The four-poster, its long side along x, and its posts with the drapes gathered at them.
+      { at: [-2.6, ZERO.at[1] - 1.2], half: [1.28 + CLEAR, 1.08 + CLEAR] },
       // The standing lamp at the bed's head, and the round table by the bed (zero.js bedside).
       { at: [-3.85, ZERO.at[1] - 2.45], r: 0.26 + CLEAR },
       { at: [-1.7, ZERO.at[1] - 2.6], r: 0.3 + CLEAR },
@@ -1095,7 +1130,12 @@ export const AREAS = [
       // (zero.js reading).
       { kind: 'ring', at: ZERO.at, r0: 4.62 - CLEAR, r1: ZERO.r, a0: 1.95 - 0.1, a1: 2.75 + 0.1 },
       { at: [ZERO.at[0] + 3.3 * Math.sin(2.35), ZERO.at[1] + 3.3 * Math.cos(2.35)], r: 0.58 + CLEAR },
-      { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.24 + CLEAR },
+      { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.26 + CLEAR },
+      // The writing desk under the window and its chair, and the trunk at the bed's foot (zero.js).
+      { at: BEDROOM.desk.at, half: [BEDROOM.desk.half[0] + CLEAR, BEDROOM.desk.half[1] + CLEAR] },
+      { at: BEDROOM.seat.at, r: BEDROOM.seat.r + CLEAR },
+      { at: BEDROOM.trunk.at, half: [BEDROOM.trunk.half[0] + CLEAR, BEDROOM.trunk.half[1] + CLEAR] },
+      { at: BEDROOM.fern.at, r: BEDROOM.fern.r + CLEAR },
     ],
     anchors: {
       door: { at: [0, LEVEL, ZERO.at[1] + ZERO.r], facing: 0 },
@@ -1162,10 +1202,10 @@ export const BUDGET = {
   console: 42000,
   eggs: 8000,
   corridors: 60000,
-  wardrobe: 30500,                                  // the clothes, shelves and shoes all round a wall a metre further out
-  library: 30000,
+  wardrobe: 60000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
+  library: 60000,
   pool: 22000,
-  zero: 16000,
+  zero: 22000,
   under: 30000,
   seen: 165000,
 };
