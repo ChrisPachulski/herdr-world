@@ -265,8 +265,8 @@ export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
 // distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
 // trunks stacked beside it, two dressed mannequins and a hat stand.
 export const PARLOUR = {
-  chaise: { a: -0.2, r: 4.45, half: [1.0, 0.38] },                // to the far side of its rolled arm
-  trunks: { a: -0.25, r: 3.5, half: [0.45, 0.3] },                 // stacked on the carpet in front of the chaise
+  chaise: { a: -0.4, r: 4.45, half: [1.0, 0.38], turn: -0.45 },   // to the far side of its rolled arm; turned from square to the wall to face the landing
+  trunks: { a: -0.33, r: 3.5, half: [0.45, 0.3], turn: -0.4 },    // stacked on the carpet in front of the chaise
   forms: [{ a: -0.76, r: 4.95 }, { a: -0.96, r: 4.95 }],
   hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
 };
@@ -992,8 +992,8 @@ export const AREAS = [
       // The cheval mirror on its feet, and the dress form in its coat.
       { at: inWardrobe(DRESSING.mirror.a, DRESSING.mirror.r), r: 0.65 + CLEAR, high: 1 },
       { at: FORM_AT, r: 0.32 + CLEAR, high: 1 },
-      // The parlour: the chaise and the trunks, square to the wall, the mannequins and the hat stand.
-      ...['chaise', 'trunks'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a, high: 1 })),
+      // The parlour: the chaise and the trunks, square to the wall but for their turn, the mannequins and the hat stand.
+      ...['chaise', 'trunks'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a + (PARLOUR[name].turn ?? 0), high: 1 })),
       ...PARLOUR.forms.map(({ a, r }) => ({ at: inWardrobe(a, r), r: 0.5 + CLEAR, high: 1 })),
       { at: inWardrobe(PARLOUR.hatstand.a, PARLOUR.hatstand.r), r: 0.48 + CLEAR, high: 1 },               // its hats on their hooks
     ],
@@ -1110,7 +1110,7 @@ export const AREAS = [
     name: 'Bedroom and zero room',
     zone: 'zero',
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
-    budget: 34000,                                  // the dressed bedroom: drapes and curtains, desk, bookcase of narrow spines, pictures, trunk
+    budget: 40000,                                  // the dressed bedroom: drapes and curtains, carved desk and bentwood chair, wingback, bookcase of narrow spines, pictures, trunk
     lights: 2,
     spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
@@ -1206,7 +1206,7 @@ export const BUDGET = {
   wardrobe: 97000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 74000,                                   // the vault run on over the east and west galleries, the table's dressing, the shelves' lit edges
   pool: 22000,
-  zero: 32000,
+  zero: 38000,
   under: 30000,
   seen: 165000,
 };

@@ -1048,11 +1048,14 @@ function valet(room, mats) {
 // A point `u` along the wall, `v` out toward it and `y` up, of a piece standing at angle `a`, `r`
 // out from the middle, square to the wall.
 const square = (a, r) => (u, y, v) => [CX + r * Math.sin(a) + u * Math.cos(a) + v * Math.sin(a), LEVEL + y, CZ + r * Math.cos(a) - u * Math.sin(a) + v * Math.cos(a)];
+// The same for a piece standing at angle `at`, `r` out, but turned to `a` (plan.js PARLOUR's `turn`).
+const turned = (at, r, a) => (u, y, v) => [CX + r * Math.sin(at) + u * Math.cos(a) + v * Math.sin(a), LEVEL + y, CZ + r * Math.cos(at) - u * Math.sin(a) + v * Math.cos(a)];
 
 // A chaise longue in buttoned red velvet on gilt legs, its back to the wall, its raised end rolled.
 function chaise(pile, mats) {
-  const { a, r, half } = PARLOUR.chaise;
-  const p = square(a, r);
+  const { a: place, r, half, turn = 0 } = PARLOUR.chaise;
+  const a = place + turn;
+  const p = turned(place, r, a);
   // Its block reaches 5 cm past its rolled arm.
   const [hu, hv] = [half[0] - 0.05, half[1]];
   // A carved dark frame with a gilt line, on four cabriole legs ending in gilt pads.
@@ -1105,8 +1108,9 @@ function chaise(pile, mats) {
 
 // Two steamer trunks one on another, in brown leather with brass corners and leather straps.
 function trunks(pile, mats) {
-  const { a, r, half } = PARLOUR.trunks;
-  const p = square(a, r);
+  const { a: place, r, half, turn = 0 } = PARLOUR.trunks;
+  const a = place + turn;
+  const p = turned(place, r, a);
   for (const [lift, w, d, h, twist] of [[0, half[0] * 2, half[1] * 2, 0.4, 0], [0.4, half[0] * 1.55, half[1] * 1.6, 0.28, 0.14]]) {
     pile.put(mats.trunk, CUBE, p(0, lift + h / 2, 0), [0, a + twist, 0], [w, h, d]);
     for (const u of [-w / 2 + 0.03, w / 2 - 0.03]) for (const v of [-d / 2 + 0.03, d / 2 - 0.03]) for (const y of [lift + h - 0.03, lift + 0.03]) pile.put(mats.brass, CUBE, p(u * Math.cos(twist) + v * Math.sin(twist), y, v * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.07, 0.07, 0.07]);
@@ -1490,16 +1494,17 @@ function drawCarpet(pen, w, h) {
   pen.beginPath();
   pen.arc(c, c, field0, 0, TAU);
   pen.stroke();
-  // The field covered, about two fifths of it, in scrolling arabesques: on a diagonal lattice,
-  // vines in ochre and rust curling out of each node into leaves, among the small rosettes.
+  // The field covered all over, close, in scrolling arabesques: on a diagonal lattice 36 cm
+  // apart, a round gold flower at each node and vines in ochre and rust curling out of it into
+  // leaves, among small rosettes.
   const field1 = c - m * 0.45;
   const inField = (x, y) => {
     const d = Math.hypot(x - c, y - c);
     return d > field0 + m * 0.12 && d < field1 - m * 0.12;
   };
-  const vine = 'rgba(150,104,52,0.4)';
-  const rust = 'rgba(140,60,36,0.42)';
-  const lattice = m * 0.54;
+  const vine = 'rgba(150,104,52,0.3)';
+  const rust = 'rgba(140,60,36,0.34)';
+  const lattice = m * 0.36;
   pen.lineCap = 'round';
   for (let i = -24; i <= 24; i += 1) {
     for (let j = -24; j <= 24; j += 1) {
@@ -1512,7 +1517,7 @@ function drawCarpet(pen, w, h) {
         const reach = lattice * (0.32 + 0.16 * hash(i + j * 7.1 + q * 3.3));
         const [ex, ey] = [x + Math.cos(t) * reach, y + Math.sin(t) * reach];
         pen.strokeStyle = q % 2 ? vine : rust;
-        pen.lineWidth = m * 0.025;
+        pen.lineWidth = m * 0.016;
         pen.beginPath();
         pen.moveTo(x, y);
         pen.bezierCurveTo(x + Math.cos(t + 0.8) * lattice * 0.3, y + Math.sin(t + 0.8) * lattice * 0.3, ex + Math.cos(t - 1.2) * lattice * 0.2, ey + Math.sin(t - 1.2) * lattice * 0.2, ex, ey);
@@ -1531,21 +1536,27 @@ function drawCarpet(pen, w, h) {
         pen.ellipse(ex - Math.cos(t) * lattice * 0.12, ey - Math.sin(t) * lattice * 0.12, lattice * 0.09, lattice * 0.035, t + 0.6, 0, TAU);
         pen.fill();
       }
-      // A palmette at the node.
-      pen.fillStyle = k % 2 ? vine : rust;
-      for (let q = 0; q < 6; q += 1) {
-        const t = (q / 6) * TAU;
-        pen.beginPath();
-        pen.ellipse(x + Math.cos(t) * lattice * 0.06, y + Math.sin(t) * lattice * 0.06, lattice * 0.07, lattice * 0.03, t, 0, TAU);
-        pen.fill();
+      // A round flower at the node: two rings of petals in dull gold round a dark eye.
+      for (const [ring, petals, color] of [[0.16, 12, 'rgba(168,124,60,0.38)'], [0.08, 8, k % 2 ? vine : rust]]) {
+        pen.fillStyle = color;
+        for (let q = 0; q < petals; q += 1) {
+          const t = (q / petals) * TAU;
+          pen.beginPath();
+          pen.ellipse(x + Math.cos(t) * lattice * ring, y + Math.sin(t) * lattice * ring, lattice * ring * 0.55, lattice * ring * 0.22, t, 0, TAU);
+          pen.fill();
+        }
       }
+      pen.fillStyle = 'rgba(30,6,6,0.5)';
+      pen.beginPath();
+      pen.arc(x, y, lattice * 0.03, 0, TAU);
+      pen.fill();
     }
   }
   pen.fillStyle = ochre;
   pen.strokeStyle = ochre;
   pen.lineWidth = m * 0.025;
-  // And small rosettes 8 cm across on a diagonal grid 27 cm apart.
-  const step = m * 0.27;
+  // And small rosettes 8 cm across on a diagonal grid 18 cm apart.
+  const step = m * 0.18;
   for (let i = -40; i <= 40; i += 1) {
     for (let j = -40; j <= 40; j += 1) {
       const [x, y] = [c + (i + j) * step * 0.7071, c + (i - j) * step * 0.7071];
