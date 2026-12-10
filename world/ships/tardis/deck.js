@@ -793,8 +793,8 @@ function jumpSeat(room, mats) {
   seat.position.set(BENCH[0], 0, BENCH[1]);
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
-  const vinyl = leather(std('#C8B484', { rough: 0.55, metal: 0.02, flat: false, emissive: '#3A3020' }));  // cream leather, creased and rubbed (worn.js)
-  vinyl.emissiveIntensity = 0.3;
+  const vinyl = leather(std('#B88E58', { rough: 0.5, metal: 0.02, flat: false, emissive: '#3A2814' }), { grime: 0.9, dirt: '#3A2816' });  // tan leather, creased, darker where it bends and in its seams (26; worn.js)
+  vinyl.emissiveIntensity = 0.25;
   const own = heap(seat);
   // The pedestal: foot plate, column, a gas strut and the head the frame turns on.
   own.put(mats.iron, new THREE.CylinderGeometry(0.28, 0.31, 0.04, 16), [0, 0.02, 0]);
@@ -869,8 +869,8 @@ export function build({ zones, mats }) {
   for (let i = 0; i < SPOKES; i += 1) inner.push(...band(1.22, RING - 0.12, (i * TAU) / SPOKES + 0.04, ((i + 1) * TAU) / SPOKES - 0.04, () => 0.011, 2));
   merge(room, bays.hot.map(planar), seenThrough('#FFE2DC', 2.8, open)).renderOrder = 3;
   merge(room, bays.warm.map(planar), seenThrough('#FFD8CC', 0.9, open)).renderOrder = 3;
-  merge(room, bays.dark.map(planar), seenThrough('#FFD8CC', 0.12, open)).renderOrder = 3;
-  merge(room, inner.map(planar), seenThrough('#3CDCB4', 0.12, open)).renderOrder = 3;
+  merge(room, bays.dark.map(planar), seenThrough('#FFD8CC', 0.45, open)).renderOrder = 3;   // no bay wholly dark: the mesh's pattern always catches some light from under it (16, 23)
+  merge(room, inner.map(planar), seenThrough('#3CDCB4', 0.28, open)).renderOrder = 3;
   const lift = 0.012;
   const ramp = [quad([-WIDE + 0.12, lift, FOOT + 0.1], [WIDE - 0.12, lift, FOOT + 0.1], [WIDE - 0.12, LANDING + lift, HEAD], [-WIDE + 0.12, LANDING + lift, HEAD]),
     quad([-LAND + 0.15, LANDING + lift, HEAD + 0.1], [LAND - 0.15, LANDING + lift, HEAD + 0.1], [LAND - 0.15, LANDING + lift, FACE - 0.2], [-LAND + 0.15, LANDING + lift, FACE - 0.2])];

@@ -99,7 +99,7 @@ const LENS_AT = (wide) => {
   return COLS.map(({ u, rise }) => [0.5 - u / wide, up(rise)]);
 };
 function drawGlow(pen, w, h, wide) {
-  pen.fillStyle = '#4A4A4A';
+  pen.fillStyle = '#343434';
   pen.fillRect(0, 0, w, h);
   // Pixels to the metre across and up: the tile is a panel wide and a row tall, so a round pool
   // is drawn squeezed across to stay round on the wall.
@@ -196,7 +196,7 @@ function halo() {
   material.polygonOffsetUnits = -4;
   return material;
 }
-const HALO_LIGHT = new THREE.Color('#E0DCD2').multiplyScalar(0.85);  // how much it adds at its full: a little over half the plate again, near white so the amber does not burn orange
+const HALO_LIGHT = new THREE.Color('#E0DCD2').multiplyScalar(1.6);  // how much it adds at its full: a little over half the plate again, near white so the amber does not burn orange
 
 // A ribbed hose's skin: dark grey rings along it.
 function drawHose(pen, w, h) {
@@ -282,7 +282,7 @@ const CUM = RINGS.map((ring, j) => RINGS.slice(1, j + 1).reduce((sum, q, i) => s
 const LONG = CUM[CUM.length - 1];
 // The wall's glow: its emissive colour and level; the dome carries the same, so the two never
 // part at the eave.
-const WALL_GLOW = { color: '#C49248', level: 1.12 };
+const WALL_GLOW = { color: '#A89A82', level: 1.5 };
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its
@@ -350,11 +350,11 @@ function walls(room, mats) {
     material.map = crust;
     material.bumpMap = crust;
     material.bumpScale = 2.2;
-    material.color.set(material === mats.panel ? '#FFFFFF' : '#B4A276');  // the ribs a darker olive-bronze than the panels (17, 41)
+    material.color.set(material === mats.panel ? '#FFFFFF' : '#8A7C62');  // the ribs a darker olive-bronze than the panels (17, 41)
     material.needsUpdate = true;
   }
-  mats.rib.emissive.set('#3A2812');
-  mats.rib.emissiveIntensity = 0.35;
+  mats.rib.emissive.set('#2A2418');
+  mats.rib.emissiveIntensity = 0.15;                // the ribs stand in deep shadow between the lit plates (17, 41)
   mats.panel.emissive.set(WALL_GLOW.color);
   mats.panel.emissiveMap = glowSkin;
   mats.panel.emissiveIntensity = WALL_GLOW.level;
@@ -363,7 +363,7 @@ function walls(room, mats) {
   metal(mats.rib, { grime: 0.4, chips: 0.02, relief: 0 });
   const lenses = [mats.lens, mats.lens.clone(), mats.lens.clone(), mats.lens.clone()];
   const bayLens = mats.lens.clone();
-  bayLens.color.multiplyScalar(0.4);
+  bayLens.color.multiplyScalar(0.75);
   const sheets = { panel: sheet(), rib: sheet(), band: sheet(), reveal: sheet() };
   // The leaf over the way into the corridors: its own panels, ribs, band and roundels, in a group that moves.
   const leafGroup = new THREE.Group();
@@ -878,11 +878,11 @@ function drapes() {
   };
   for (let i = 0; i < 5; i += 1) {
     const a = (i / 5) * TAU + 0.25 * hash(i * 3.7) + 0.2;
-    bundle(polar(a, COLLAR - 0.04 - 0.08 * hash(i * 6.3), CANOPY.y - 0.05), onDome(a + 0.25 * (hash(i * 1.3) - 0.5), 0.3 + 0.2 * hash(i * 5.1)), 1.2 + 1.2 * hash(i * 2.9), 0.04, 3, i * 3, i % 3 === 0);
+    bundle(polar(a, COLLAR - 0.04 - 0.08 * hash(i * 6.3), CANOPY.y - 0.05), onDome(a + 0.25 * (hash(i * 1.3) - 0.5), 0.3 + 0.2 * hash(i * 5.1)), 1.2 + 1.2 * hash(i * 2.9), 0.06, 3, i * 3, i % 3 !== 1);
   }
   for (let i = 0; i < 4; i += 1) {
     const a = (i / 4) * TAU + 0.5;
-    bundle(onDome(a, 0.5 + 0.1 * hash(i * 6.1)), onDome(a + 1.1 + 0.5 * hash(i * 7.3), 0.55), 1.4 + 0.8 * hash(i * 8.7), 0.05, 2, i * 5 + 40, i % 2 === 1);
+    bundle(onDome(a, 0.5 + 0.1 * hash(i * 6.1)), onDome(a + 1.1 + 0.5 * hash(i * 7.3), 0.55), 1.4 + 0.8 * hash(i * 8.7), 0.075, 2, i * 5 + 40, true);
   }
   // Across the struts: from a point on one strut's limb to a point on the next one's.
   if (paths.length > 1) {
@@ -891,7 +891,7 @@ function drapes() {
       const next = paths[(i + 1) % paths.length].limbs?.[0];
       if (!here || !next) return;
       const [mine, yours] = [here, next].map((points) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))));
-      bundle(mine.getPointAt(0.3 + 0.1 * hash(i * 4.1)).toArray(), yours.getPointAt(0.3 + 0.1 * hash(i * 9.7)).toArray(), 0.5 + 0.4 * hash(i * 1.9), 0.03, 2, i * 7 + 90, i % 2 === 0);
+      bundle(mine.getPointAt(0.3 + 0.1 * hash(i * 4.1)).toArray(), yours.getPointAt(0.3 + 0.1 * hash(i * 9.7)).toArray(), 0.5 + 0.4 * hash(i * 1.9), 0.045, 2, i * 7 + 90, i % 2 === 0);
     });
   }
   // None hangs lower than 2.4 m over the platform, and none crosses the bay. One that would hang
@@ -910,10 +910,12 @@ function drapes() {
 
 // The cables and hoses.
 function fittings(room, mats) {
-  const hose = std('#FFFFFF', { rough: 0.8 });
+  const hose = std('#FFFFFF', { rough: 0.45, metal: 0.1 });         // ribbed conduit, a sheen along each rib (17, 21, 40)
   hose.map = canvasTex(32, 8, drawHose);
   hose.map.wrapS = THREE.RepeatWrapping;
   hose.map.repeat.set(70, 1);
+  hose.bumpMap = hose.map;
+  hose.bumpScale = 3;
   for (const [from, to, sag, r, isHose] of drapes()) cable(room, from, to, sag, r, isHose ? hose : mats.rubber, 8);
 }
 

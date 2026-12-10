@@ -194,7 +194,7 @@ function modelled(geometry) {
     const k = 0.42 + 0.62 * lit + 0.42 * back * back + 0.3 * side ** 3 - 0.16 * Math.max(0, -ny) - 0.2 * stain;
     const low = y < 0 ? 0.8 : 1;                                // below the platform the pit's dark takes them
     const v = Math.max(0.16, k) * low;
-    color.set([v * 0.95, v * (0.93 - 0.07 * stain), v * (0.84 - 0.12 * stain)], i * 3);  // pale bone, a little browner in the stains (44, 19)
+    color.set([v * 0.9, v * (0.9 - 0.06 * stain), v * (0.84 - 0.1 * stain)], i * 3);  // pale bone, a little browner in the stains (44, 19)
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
   return geometry;
@@ -250,7 +250,7 @@ export function build({ zones, mats }) {
 
 const TEAL = new THREE.Color('#0C8466');
 const SHADE = new THREE.Color('#0C5644');
-const BONE = new THREE.Color('#2A1C0A').lerp(new THREE.Color('#FFF2DC'), 0.04);  // the coral's own light under the amber, as room.js sets it
+const BONE = new THREE.Color('#2A1C0A').lerp(new THREE.Color('#E8E4D8'), 0.16);  // the coral's own light under the amber: bone, not caramel (19, 39)
 
 // The coral takes the flight's wash as the rest of the room does, and the room's level and lamps.
 export function idle(t, parts, drive = {}, all = {}) {

@@ -460,7 +460,7 @@ function coralSkin() {
 // `mats.panel` and `mats.rib` with uv in metres.
 export function crustSkin() {
   const texture = canvasTex(256, 256, (pen, w, h) => {
-    pen.fillStyle = '#6E5028';
+    pen.fillStyle = '#625A4C';
     pen.fillRect(0, 0, w, h);
     for (let k = 0; k < 60; k += 1) {
       const x = hash(k * 2.1 + 1) * w;
