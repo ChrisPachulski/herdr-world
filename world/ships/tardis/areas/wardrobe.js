@@ -10,6 +10,7 @@
 // Its surfaces are worn and shaded with the ship kit's wear (storyboard/shipkit.js).
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, relief, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
+import { pools } from './glowing.js';
 import { TAU, heap, tube as bend } from '../kit.js';
 import { LEVEL, WARDROBE, VALET, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
@@ -514,8 +515,24 @@ function dressing(room, mats) {
       pen.stroke();
     }
   });
-  const cloth = std('#FFFFFF', { rough: 0.8 });
+  // Each of its gilt rings holds a lit roundel.
+  const lamps = canvasTex(64, 128, (pen) => {
+    pen.fillStyle = '#000000';
+    pen.fillRect(0, 0, 64, 128);
+    for (let i = 0; i < 5; i += 1) {
+      const light = pen.createRadialGradient(32, 20 + i * 24, 0, 32, 20 + i * 24, 7);
+      light.addColorStop(0, '#FFF0C8');
+      light.addColorStop(0.7, '#FFB860');
+      light.addColorStop(1, '#000000');
+      pen.fillStyle = light;
+      pen.beginPath();
+      pen.arc(32, 20 + i * 24, 7, 0, TAU);
+      pen.fill();
+    }
+  });
+  const cloth = std('#FFFFFF', { rough: 0.8, emissive: '#FFFFFF', ei: 1.4 });
   cloth.map = silk;
+  cloth.emissiveMap = lamps;
   for (let i = -1; i <= 1; i += 1) {
     const panel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.7, 0.03), cloth);
     panel.position.set(i * 0.47, 0.9, Math.abs(i) * 0.14);
@@ -760,11 +777,11 @@ function drawCarpet(pen, w, h) {
     pen.fill();
   };
   ring(0, c, '#4A1210');
-  ring(c * 0.93, c, '#1C2440');
-  ring(c * 0.9, c * 0.93, '#C8A060');
-  ring(c * 0.8, c * 0.9, '#24304E');
-  ring(c * 0.78, c * 0.8, '#C8A060');
-  for (const [rr, n, color, size] of [[0.965, 120, '#C8A060', 0.008], [0.85, 90, '#D8B880', 0.014], [0.85, 45, '#8A3A22', 0.008]]) {
+  ring(c * 0.93, c, '#2A1A22');
+  ring(c * 0.9, c * 0.93, '#7A5A38');
+  ring(c * 0.8, c * 0.9, '#3A1A1E');
+  ring(c * 0.78, c * 0.8, '#7A5A38');
+  for (const [rr, n, color, size] of [[0.965, 120, '#7A5A38', 0.008], [0.85, 90, '#8A6A44', 0.014], [0.85, 45, '#6A2A1E', 0.008]]) {
     for (let k = 0; k < n; k += 1) {
       const t = (k / n) * TAU;
       pen.fillStyle = color;
@@ -780,7 +797,7 @@ function drawCarpet(pen, w, h) {
       const t = (k / n) * TAU + rr * 7;
       const x = c + Math.cos(t) * c * rr;
       const y = c + Math.sin(t) * c * rr;
-      pen.fillStyle = ['#A87A44', '#2A3A5A', '#B8A070', '#7A2A1A', '#1E2A44'][(k + Math.round(rr * 40)) % 5];
+      pen.fillStyle = ['#5A2016', '#3A1418', '#62301E', '#561A14', '#42161C'][(k + Math.round(rr * 40)) % 5];
       for (let q = 0; q < 4; q += 1) {
         pen.beginPath();
         pen.ellipse(x + Math.cos(t + (q * TAU) / 4) * c * 0.006, y + Math.sin(t + (q * TAU) / 4) * c * 0.006, c * 0.005, c * 0.003, t + (q * TAU) / 4, 0, TAU);
@@ -789,11 +806,11 @@ function drawCarpet(pen, w, h) {
     }
   }
   // The medallion, which the stair's foot hides the middle of.
-  ring(c * 0.36, c * 0.42, '#C8A060');
-  ring(c * 0.3, c * 0.36, '#1C2440');
+  ring(c * 0.36, c * 0.42, '#6A4A30');
+  ring(c * 0.3, c * 0.36, '#3A1A1E');
   for (let k = 0; k < 16; k += 1) {
     const t = (k / 16) * TAU;
-    pen.fillStyle = '#C8A060';
+    pen.fillStyle = '#6A4A30';
     pen.beginPath();
     pen.ellipse(c + Math.cos(t) * c * 0.44, c + Math.sin(t) * c * 0.44, c * 0.04, c * 0.018, t, 0, TAU);
     pen.fill();
@@ -832,13 +849,13 @@ function drawPanes(pen, w, h) {
 // The column's bronze: warm gold-brown cast in long ribs that swell, part and twist round each other
 // as they climb, dark in their hollows and touched green.
 function drawBronze(pen, w, h) {
-  pen.fillStyle = '#7A5A2C';
+  pen.fillStyle = '#A0803E';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 6; k += 1) {
     const x0 = (k / 6) * w;
     for (const [shift, dark] of [[0, '#3A2410'], [w / 12, '#4A3018']]) {
-      pen.strokeStyle = dark;
-      pen.lineWidth = w * 0.02;
+      pen.strokeStyle = dark + '88';
+      pen.lineWidth = w * 0.008;
       pen.beginPath();
       for (let y = 0; y <= h; y += h / 32) {
         const x = x0 + shift + Math.sin((y / h) * TAU * 1.5 + k * 1.7) * w * 0.05 * (shift ? -1 : 1);
@@ -943,6 +960,13 @@ function gallery(room, pile, mats, floor, y = UP, upper = false) {
     pile.put(mats.brass, ring, [CX, y + h, CZ]);
   }
   for (let a = from; a < from + sweep - 0.01; a += 0.1) pile.put(mats.iron, new THREE.BoxGeometry(0.022, 0.83, 0.022), at(a, IN + 0.05, y + 0.53), [0, a, 0]);
+  // Lamps let into the gallery's underside, and their light on it.
+  for (let k = 0; k < 12; k += 1) {
+    const a = ((k + 0.5) / 12) * TAU;
+    const spot = at(a, (IN + R) / 2, y - 0.225);
+    pile.put(mats.roundel, DISC.clone().rotateX(Math.PI / 2), spot, [0, 0, 0], [0.12, 1, 0.12]);
+    mats.pools.put([spot[0], spot[1] - 0.003, spot[2]], [0, -1, 0], 2.0, 2.0, 'round', 0.55);
+  }
 }
 
 // The column the stair climbs, from the floor up to the dome's lantern: bronze cast in long
@@ -962,6 +986,8 @@ function column(room, pile, mats) {
   for (const [a, y] of spots) {
     pile.put(mats.roundel, DISC, at(a, WARDROBE.column + 0.022, y), [0, a, 0], [0.12, 0.12, 1]);
     pile.put(mats.gilt, RIM, at(a, WARDROBE.column + 0.02, y), [0, a, 0], [0.135, 0.135, 0.135]);
+    glow(room, '#FFD898', 0.5, ...at(a, WARDROBE.column + 0.06, y), 0.7);
+    mats.pools.put(at(a, WARDROBE.column + 0.03, y), [Math.sin(a), 0, Math.cos(a)], 0.7, 0.7, 'round', 0.35);
   }
 }
 
@@ -979,6 +1005,9 @@ function pilasters(room, pile, mats) {
       pile.put(mats.brass, new THREE.ConeGeometry(0.08, 0.08, 6), at(p, R - 0.4, lamp + 0.13), [0, p, 0]);
       pile.put(mats.brass, new THREE.CylinderGeometry(0.065, 0.05, 0.03, 6), at(p, R - 0.4, lamp - 0.1), [0, p, 0]);
       glow(room, '#FFC070', 0.75, ...at(p, R - 0.42, lamp), 0.6);
+      // The lantern's light on the clothes either side of it and under it, and on the floor below.
+      mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.6, 2.4, 'fall', 0.55);
+      mats.pools.put(at(p, R - 1.5, y + 0.015), [0, 1, 0], 2.4, 2.4, 'round', 0.3);
     }
   }
   // The cornice round the wall's top, where the dome springs.
@@ -1077,7 +1106,7 @@ function swing(leaves, open) {
 
 // The room's fill, warm from the lamps and the dome above and the carpet below, for the wear
 // (storyboard/wear): what the lamps do not reach is dim and brown, not black.
-palette(SHIP, { sky: new THREE.Color('#D8A060').multiplyScalar(0.95), ground: new THREE.Color('#8A4A28').multiplyScalar(0.5), ahead: new THREE.Color('#000000') });
+palette(SHIP, { sky: new THREE.Color('#D8A868').multiplyScalar(0.8), ground: new THREE.Color('#8A5A30').multiplyScalar(0.55), ahead: new THREE.Color('#000000') });
 
 export function build({ zones, mats: kit }) {
   const room = zones.wardrobe;
@@ -1085,10 +1114,11 @@ export function build({ zones, mats: kit }) {
   const mats = { ...kit, brass: kit.brass.clone(), bronze: kit.bronze.clone(), drum: kit.drum.clone(), iron: kit.iron.clone() };
   mats.drum.color.set('#4A3420');
   mats.bronze.color.set('#8A6A3A');
+  mats.pools = pools('#FFE0B0');
   const pile = heap(room);
   const wood = panelling();
   const floor = boards('#5A3A22');
-  const iron = std('#1E1A18', { rough: 0.5, metal: 0.4 });
+  const iron = std('#4A2E1A', { rough: 0.55, metal: 0.05 });           // the stair's treads and the bridge: worn oak
   const gilt = std('#C8A050', { rough: 0.3, metal: 0.6 });
   const bronze = canvasTex(256, 512, drawBronze);
   bronze.wrapS = THREE.RepeatWrapping;
@@ -1131,7 +1161,7 @@ export function build({ zones, mats: kit }) {
   room.add(ground);
   const carpet = std('#FFFFFF', { rough: 0.95, flat: false });
   carpet.map = canvasTex(1024, 1024, drawCarpet);
-  const rug = new THREE.Mesh(new THREE.RingGeometry(WARDROBE.stair + 0.24, R - 0.5, 72).rotateX(-Math.PI / 2), carpet);
+  const rug = new THREE.Mesh(new THREE.RingGeometry(WARDROBE.column + 0.12, R - 0.5, 72).rotateX(-Math.PI / 2), carpet);
   rug.position.set(CX, LEVEL + 0.008, CZ);
   room.add(rug);
   STOREYS.forEach((y, k) => gallery(room, pile, mats, floor, y, k > 0));
@@ -1233,7 +1263,8 @@ export function build({ zones, mats: kit }) {
   });
   // The room's shade in its creases and corners, baked from its own surfaces, but for the doors'
   // leaves, the mirror, the outfits on their rail and the figure, which move.
-  occlude(room, { skip: [...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body], cell: 0.1 });
+  const painted = mats.pools.done(room);
+  occlude(room, { skip: [...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, ...painted], cell: 0.1 });
   cheaperLamps(room);
   return { leaves, open: 0, mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
