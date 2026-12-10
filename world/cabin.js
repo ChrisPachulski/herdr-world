@@ -1365,6 +1365,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const at = new THREE.Vector3();
         const keep = room.controls.flatMap(({ control, object }) => [object && (object.getWorldPosition(at), [at.x, at.z]), control.seat?.stand && [control.seat.stand[0], control.seat.stand[2]]].filter(Boolean));
         ship.crew = createAboard({ scene: room.scene, zones: room.zones, plan: room.plan, ship: spec.id, keep });
+        if (globalThis.herdrWorld) globalThis.herdrWorld.aboard = ship.crew;   // for probes, as herdrWorld is
       }
       if (map) {
         // The room's coordinates from the hull's, and back.
