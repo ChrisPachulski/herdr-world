@@ -172,14 +172,14 @@ function glowMap(wide) {
 // the frame, drawn over the plate by multiplying what is there, so it lights the crust and the
 // grime as they are and takes on the wall's colour, amber at home and teal in flight. Full under the
 // frame and at its rim, dying a hand's breadth out (33, 40, 41).
-const HALO = 0.78;                                                 // the quad's side, in metres
+const HALO = 1.08;                                                 // the quad's side, in metres: the halo reaches about a roundel's width out round its frame
 function halo() {
   const texture = canvasTex(128, 128, (pen, w, h) => {
     const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     g.addColorStop(0, '#FFFFFF');
-    g.addColorStop(0.5, '#FFFFFF');
-    g.addColorStop(0.6, '#B4B4B4');
-    g.addColorStop(0.76, '#3C3C3C');
+    g.addColorStop(0.34, '#FFFFFF');
+    g.addColorStop(0.5, '#A8A8A8');
+    g.addColorStop(0.72, '#383838');
     g.addColorStop(1, '#000000');
     pen.fillStyle = g;
     pen.fillRect(0, 0, w, h);
@@ -196,7 +196,7 @@ function halo() {
   material.polygonOffsetUnits = -4;
   return material;
 }
-const HALO_LIGHT = new THREE.Color('#E0DCD2').multiplyScalar(1.6);  // how much it adds at its full: a little over half the plate again, near white so the amber does not burn orange
+const HALO_LIGHT = new THREE.Color('#EED2A8').multiplyScalar(1.7);  // how much it adds at its full: a warm gold, about the plate again (the target's glowing wall)
 
 // A ribbed hose's skin: dark grey rings along it.
 function drawHose(pen, w, h) {
@@ -282,7 +282,7 @@ const CUM = RINGS.map((ring, j) => RINGS.slice(1, j + 1).reduce((sum, q, i) => s
 const LONG = CUM[CUM.length - 1];
 // The wall's glow: its emissive colour and level; the dome carries the same, so the two never
 // part at the eave.
-const WALL_GLOW = { color: '#A89A82', level: 1.5 };
+const WALL_GLOW = plain ? { color: '#A89A82', level: 1.5 } : { color: '#A69A88', level: 1.8 };  // the lowest graphics level keeps its own pools in the glow map, as before  // golden bronze, the plates glowing gold between darker seams and rivets (17, 33, 40)
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its
@@ -990,7 +990,7 @@ const TEAL = new THREE.Color('#0C8466');
 const LENS_TEAL = new THREE.Color('#1E7A64');
 const SHADE = new THREE.Color('#0C5644');                // what the lit-flat surfaces sink to in the flood
 const WARM = new THREE.Color(REST);
-const BONE = WARM.clone().lerp(new THREE.Color('#FFF2DC'), 0.07);  // the coral's own light: bone cream, not caramel, under the amber (15, 16, 20)
+const BONE = WARM.clone().lerp(new THREE.Color('#FFD8A0'), 0.1);  // the coral's own light: warm bone to tan under the amber, catching the wall's gold
 const DEEP = new THREE.Color('#010604');
 const HAZE = new THREE.Color('#06907A');                 // the saturated teal haze the room hangs in in flight (25)
 const MINT = new THREE.Color('#1C9A78');                 // the collar's glow in flight
@@ -1050,7 +1050,7 @@ export function idle(t, parts, drive = {}, all = {}) {
   parts.pools.forEach((pool, i) => {
     pool.light.intensity = pool.base * (0.9 + 0.1 * Math.sin(t * 0.7 + i)) * surge * flicker * amber * shine * (1 - 0.97 * wash);
   });
-  parts.bulb.emissive.setRGB(1 - 0.7 * wash, 0.78 + 0.14 * wash, 0.47 + 0.3 * wash).multiplyScalar(Math.min(1, flicker * Math.min(1.2, shine)));
+  parts.bulb.emissive.setRGB(1 - 0.7 * wash, 0.44 + 0.48 * wash, 0.1 + 0.67 * wash).multiplyScalar(0.55 * Math.min(1, flicker * Math.min(1.2, shine)));   // warm amber at home, not white
   // The teal under the console is deck.js's: its idle alone sets it.
   // The fill, eased between the console room's and the other rooms', and teal in flight.
   const air = parts.air;

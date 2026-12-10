@@ -250,7 +250,7 @@ export function build({ zones, mats }) {
 
 const TEAL = new THREE.Color('#0C8466');
 const SHADE = new THREE.Color('#0C5644');
-const BONE = new THREE.Color('#2A1C0A').lerp(new THREE.Color('#E8E4D8'), 0.16);  // the coral's own light under the amber: bone, not caramel (19, 39)
+const BONE = new THREE.Color('#2A1C0A').lerp(new THREE.Color('#F0D0A0'), 0.2);  // the coral's own light under the amber: warm bone to tan, catching the wall's gold (the target)
 
 // The coral takes the flight's wash as the rest of the room does, and the room's level and lamps.
 export function idle(t, parts, drive = {}, all = {}) {
@@ -260,7 +260,7 @@ export function idle(t, parts, drive = {}, all = {}) {
   const shine = shell.shine ?? 1;
   const amber = (1 - 0.2 * (shell.away ?? 0)) * (drive.cloister ? 0.7 : 1);
   for (const skin of parts.skins) {
-    skin.material.emissive.copy(BONE).multiplyScalar(0.65 * Math.min(1.3, shine) * amber).lerp(TEAL, 0.8 * wash).multiplyScalar(1 - 0.88 * wash);
+    skin.material.emissive.copy(BONE).multiplyScalar(0.5 * Math.min(1.3, shine) * amber).lerp(TEAL, 0.8 * wash).multiplyScalar(1 - 0.88 * wash);
     skin.material.color.copy(skin.base).lerp(SHADE, 0.92 * wash);
   }
 }

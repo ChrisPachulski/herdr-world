@@ -267,7 +267,7 @@ function lump(v) {
     const x = p.getX(i);
     const y = p.getY(i);
     const z = p.getZ(i);
-    const k = 1 + 0.12 * Math.sin(x * 3.1 + v * 1.7) * Math.cos(z * 2.7 + v) + 0.08 * Math.sin(y * 4.3 + v * 2.3) + 0.06 * Math.sin(x * 9.3 - y * 7.1 + z * 8.2 + v * 3.1);
+    const k = 1 + 0.04 * Math.sin(x * 3.1 + v * 1.7) * Math.cos(z * 2.7 + v) + 0.025 * Math.sin(y * 4.3 + v * 2.3);   // smooth stuffed rolls, barely uneven (the target)
     p.setXYZ(i, x * k, y * k, z * k);
   }
   geometry.computeVertexNormals();
@@ -771,21 +771,37 @@ function clutter(room, mats, pile) {
 // and two tall rounded backs side by side in worn, cracked cream-tan vinyl, on a steel frame; a
 // bent-tube foot rest at the front; a round foot plate bolted to the mesh.
 // A cushion: a rounded box w by h by d, a sphere pushed out toward its box, soft at every edge.
-function cushion(w, h, d, sag = 0, seed = 0) {
-  const geometry = new THREE.SphereGeometry(1, 16, 10).rotateZ(Math.PI / 2);   // its poles on the pad's ends, so no seam gathers to a point on its face (19, 22, 26)
+function cushion(w, h, d, sag = 0, seed = 0, segs = [16, 10]) {
+  const geometry = new THREE.SphereGeometry(1, ...segs).rotateZ(Math.PI / 2);   // its poles on the pad's ends, so no seam gathers to a point on its face (19, 22, 26)
   const p = geometry.attributes.position;
-  const push = (v) => Math.sign(v) * Math.abs(v) ** 0.5;
+  const push = (v) => Math.sign(v) * Math.abs(v) ** 0.22;     // squared off, its corners and edges soft (the target)
   for (let i = 0; i < p.count; i += 1) {
     const x = push(p.getX(i));
     const y = push(p.getY(i));
     const z = push(p.getZ(i));
-    // Worn: the middle of the face sunk in and the edges slumped, a little lopsided.
+    // A little sunk in the middle of its face where it is sat on, its sides near true.
     const dent = sag * Math.max(0, 1 - x * x) * Math.max(0, 1 - z * z) * (y > 0 ? 1 : 0.3);
-    const slump = 1 + 0.07 * Math.sin(x * 3 + seed * 2.1) * Math.cos(z * 2.4 + seed);
+    const slump = 1 + 0.015 * Math.sin(x * 3 + seed * 2.1) * Math.cos(z * 2.4 + seed);
     p.setXYZ(i, (x * w * slump) / 2, (y * h) / 2 - dent * h, (z * d * slump) / 2);
   }
   geometry.computeVertexNormals();
   return geometry;
+}
+
+// The piping round a cushion's face: a thin round welt along the rounded rectangle where its face
+// meets its sides, the face across `axis` ('y' a squab's top, 'z' a back's front).
+function piping(w, h, d, axis) {
+  const [a, b, off] = axis === 'y' ? [w / 2, d / 2, h * 0.43] : [w / 2, h / 2, d * 0.43];
+  const c = Math.min(a, b) * 0.3;
+  const points = [];
+  for (const [cx, cy, a0] of [[a - c, b - c, 0], [-(a - c), b - c, Math.PI / 2], [-(a - c), -(b - c), Math.PI], [a - c, -(b - c), Math.PI * 1.5]]) {
+    for (let k = 0; k <= 4; k += 1) {
+      const t = a0 + (k / 4) * (Math.PI / 2);
+      const [u, v] = [cx + Math.cos(t) * c, cy + Math.sin(t) * c];
+      points.push(axis === 'y' ? new THREE.Vector3(u, off, v) : new THREE.Vector3(u, v, off));
+    }
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), 16, 0.009, 3, true);
 }
 
 function jumpSeat(room, mats) {
@@ -793,8 +809,18 @@ function jumpSeat(room, mats) {
   seat.position.set(BENCH[0], 0, BENCH[1]);
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
-  const vinyl = leather(std('#B88E58', { rough: 0.5, metal: 0.02, flat: false, emissive: '#3A2814' }), { grime: 0.9, dirt: '#3A2816' });  // tan leather, creased, darker where it bends and in its seams (26; worn.js)
-  vinyl.emissiveIntensity = 0.25;
+  const vinyl = leather(std('#8E6232', { rough: 0.38, metal: 0.04, flat: false, emissive: '#3A2814' }), { grime: 0.45, relief: 0.35, dirt: '#5A3A1E' });  // tan leather with a slight sheen and a few creases, darker in its seams (the target; worn.js)
+  vinyl.emissiveIntensity = 0.18;
+  // The console's green glow falls on the squabs too, but leather under it reads as tan leather
+  // in the warm room (the target): the light it gives back (linear) is pulled toward a warm tan of about the same weight.
+  const worn = plain ? null : vinyl.onBeforeCompile;
+  const kept = vinyl.customProgramCacheKey?.call(vinyl) ?? '';
+  if (worn) vinyl.onBeforeCompile = (shader, renderer) => {
+    worn?.call(vinyl, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(0.3, 0.55, 0.15)) * vec3(1.5, 0.78, 0.3), 0.9);\n#include <opaque_fragment>');
+  };
+  if (worn) vinyl.customProgramCacheKey = () => kept + '-tan';
+  const welt = std('#7A5430', { rough: 0.45, metal: 0.04, flat: false, emissive: '#2A1A0C', ei: 0.2 });  // the piping, a shade darker
   const own = heap(seat);
   // The pedestal: foot plate, column, a gas strut and the head the frame turns on.
   own.put(mats.iron, new THREE.CylinderGeometry(0.28, 0.31, 0.04, 16), [0, 0.02, 0]);
@@ -809,10 +835,12 @@ function jumpSeat(room, mats) {
   // over the console's (26); chunky bolsters at the ends.
   for (const sx of [-0.27, 0.27]) {
     const k = sx > 0 ? 1 : 0;
-    own.put(vinyl, cushion(0.46, 0.17, 0.48, 0.7, k), [sx, 0.57 - 0.015 * k, 0.04], [0.05 * k, 0, 0.04 - 0.08 * k]);
-    own.put(vinyl, cushion(0.52, 0.66, 0.15, 0.4, k + 2), [sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]);
+    own.put(vinyl, cushion(0.46, 0.17, 0.48, 0.15, k), [sx, 0.57 - 0.015 * k, 0.04], [0.05 * k, 0, 0.04 - 0.08 * k]);
+    own.put(welt, piping(0.46, 0.17, 0.48, 'y'), [sx, 0.57 - 0.015 * k, 0.04], [0.05 * k, 0, 0.04 - 0.08 * k]);
+    own.put(vinyl, cushion(0.52, 0.66, 0.15, 0.1, k + 2), [sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]);
+    own.put(welt, piping(0.52, 0.66, 0.15, 'z'), [sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]);
   }
-  for (const sx of [-0.54, 0.54]) own.put(vinyl, cushion(0.1, 0.18, 0.5, 0.2, sx * 9), [sx, 0.65, 0.02]);
+  for (const sx of [-0.54, 0.54]) own.put(vinyl, cushion(0.1, 0.18, 0.5, 0.2, sx * 9, [10, 6]), [sx, 0.65, 0.02]);   // the bolsters coarser, to pay for the piping
   // The foot rest: one bent tube from the column out in front and back.
   const rest = [[-0.06, 0.14, 0.06], [-0.3, 0.15, 0.24], [-0.38, 0.19, 0.42], [-0.2, 0.22, 0.5], [0.2, 0.22, 0.5], [0.38, 0.19, 0.42], [0.3, 0.15, 0.24], [0.06, 0.14, 0.06]];
   const curve = new THREE.CatmullRomCurve3(rest.map((p) => new THREE.Vector3(...p)));
