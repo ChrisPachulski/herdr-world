@@ -261,6 +261,15 @@ const inWardrobe = (a, r) => [WARDROBE.at[0] + r * Math.sin(a), WARDROBE.at[1] +
 // and the hat stand on the gallery at angle `a`, a metre in from the wall.
 export const DRESSING = { mirror: { a: Math.PI + 0.78, r: WARDROBE.r - 0.78 }, form: { a: Math.PI + 1.1, r: WARDROBE.r - 0.9 } };
 export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
+// The parlour on the floor across from the doors, each piece at its angle round the room and its
+// distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
+// trunks stacked beside it, two dressed mannequins and a hat stand.
+export const PARLOUR = {
+  chaise: { a: -0.2, r: 4.45, half: [0.95, 0.38] },
+  trunks: { a: -0.5, r: 4.95, half: [0.45, 0.3] },
+  forms: [{ a: -0.76, r: 4.95 }, { a: -0.96, r: 4.95 }],
+  hatstand: { a: 0.2, r: 5.05 },
+};
 // The bridge's walk: from over the stair's top treads, 21 cm in from their walkable edge, to on over
 // the gallery's.
 const BRIDGE_WAY = [WARDROBE.stair - 0.09 - CLEAR - 0.21, WARDROBE.inner + 0.5];
@@ -942,7 +951,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 34000,                                  // the wardrobe file's 30,500, the scarf, the hat and what the dress form holds
+    budget: 60000,                                  // the wardrobe file's 56,000, the scarf, the hat and what the dress form holds
     lights: 3,
     spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
     shapes: [
@@ -974,6 +983,10 @@ export const AREAS = [
       // The cheval mirror on its feet, and the dress form in its coat.
       { at: inWardrobe(DRESSING.mirror.a, DRESSING.mirror.r), r: 0.65 + CLEAR, high: 1 },
       { at: FORM_AT, r: 0.32 + CLEAR, high: 1 },
+      // The parlour: the chaise and the trunks, square to the wall, the mannequins and the hat stand.
+      ...['chaise', 'trunks'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a, high: 1 })),
+      ...PARLOUR.forms.map(({ a, r }) => ({ at: inWardrobe(a, r), r: 0.5 + CLEAR, high: 1 })),
+      { at: inWardrobe(PARLOUR.hatstand.a, PARLOUR.hatstand.r), r: 0.48 + CLEAR, high: 1 },               // its hats on their hooks
     ],
     anchors: {
       door: { at: [WARDROBE.at[0] + WARDROBE.r, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
@@ -1176,7 +1189,7 @@ export const BUDGET = {
   console: 42000,
   eggs: 8000,
   corridors: 60000,
-  wardrobe: 30500,                                  // the clothes, shelves and shoes all round a wall a metre further out
+  wardrobe: 56000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 60000,
   pool: 22000,
   zero: 16000,
