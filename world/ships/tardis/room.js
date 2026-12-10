@@ -196,7 +196,7 @@ function halo() {
   material.polygonOffsetUnits = -4;
   return material;
 }
-const HALO_LIGHT = new THREE.Color('#E6D6C0').multiplyScalar(1.7);  // how much it adds at its full: a warm gold, about the plate again (the target's glowing wall)
+const HALO_LIGHT = new THREE.Color('#ECE2D2').multiplyScalar(1.22);  // how much it adds at its full: a pale warm light, a little more than the plate again (the target's glowing wall)
 
 // A ribbed hose's skin: dark grey rings along it.
 function drawHose(pen, w, h) {
@@ -295,7 +295,7 @@ function evenLean(material) {
   };
   material.customProgramCacheKey = () => key + '-lean';
 }
-const WALL_GLOW = plain ? { color: '#A89A82', level: 1.5 } : { color: '#A8987E', level: 2.3 };  // the lowest graphics level keeps its own pools in the glow map, as before  // golden bronze, the plates glowing gold between darker seams and rivets (17, 33, 40)
+const WALL_GLOW = plain ? { color: '#A89A82', level: 1.5 } : { color: '#ACA292', level: 2.5 };  // plates lit a pale warm bone over the bronze crust, so the wall is lighter without a stronger gold; the lowest graphics level keeps its own pools in the glow map, as before (17, 33, 40)
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its
@@ -366,8 +366,8 @@ function walls(room, mats) {
     material.color.set(material === mats.panel ? '#FFFFFF' : '#8A7C62');  // the ribs a darker olive-bronze than the panels (17, 41)
     material.needsUpdate = true;
   }
-  mats.rib.emissive.set('#2A2418');
-  mats.rib.emissiveIntensity = plain ? 0.15 : 0.8;  // the ribs darker than the lit plates, but lit bronze, not black (17, 41; the target)
+  mats.rib.emissive.set(plain ? '#2A2418' : '#2C2418');  // dim bronze-brown
+  mats.rib.emissiveIntensity = plain ? 0.15 : 2.4;  // the ribs darker than the lit plates, but lit bronze, not black, so the wall reads as one even glow (17, 41; the target)
   mats.panel.emissive.set(WALL_GLOW.color);
   mats.panel.emissiveMap = glowSkin;
   mats.panel.emissiveIntensity = WALL_GLOW.level;
