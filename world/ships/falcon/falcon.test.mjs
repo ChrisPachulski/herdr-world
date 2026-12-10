@@ -534,3 +534,14 @@ test('the shade reads a plate laid on a wall as open as the wall, not crowded by
   const off = shadeAt(baked, [-0.5, 0.1, 0.07]);
   assert.ok(Math.abs(off - 0.06) < 0.012, `6 cm off the plate the nearest surface reads ${off.toFixed(3)} m`);
 });
+
+test('the shade bakes only about what it is for, and reads the same there', () => {
+  const zone = wallWithBox();
+  const whole = bake(zone, { cell: 0.06 });
+  const around = new THREE.Box3(new THREE.Vector3(0.1, -0.2, 0), new THREE.Vector3(0.6, 0.2, 0.3));
+  const part = bake(zone, { cell: 0.06, around });
+  const cells = ({ size }) => size[0] * size[1] * size[2];
+  assert.ok(cells(part) < cells(whole) / 3, `${cells(part)} cells about the box against ${cells(whole)} for the whole wall`);
+  const point = [0.22, 0, 0.06];
+  assert.ok(Math.abs(shadeAt(part, point) - shadeAt(whole, point)) < 0.005, 'the crease by the box reads the same in both');
+});

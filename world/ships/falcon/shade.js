@@ -10,7 +10,8 @@
 // exactly open and keeps its light; what lies behind a face never darkens it.
 //
 // A room takes it with one call at the end of its build, occlude(zone), which bakes its
-// surroundings and gives every worn material in the zone (its own copy of it) the shade. Nothing
+// surroundings and gives every worn material in the zone the shade; a zone much bigger than its
+// rooms takes one call for each part of it (occlude's `only`). Nothing
 // is done where there is no page (Node, the tests) or at the lowest graphics level, where nothing
 // is worn.
 import { THREE } from '../../../storyboard/rig.js';
@@ -37,7 +38,7 @@ export function bake(zone, how = {}) {
 
 const clock = () => globalThis.performance?.now?.() ?? 0;
 
-export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32 } = {}) {
+export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = null } = {}) {
   let spent = 0;
   let since = clock();
   // Hands back to the caller, keeping count of the time worked between hand-backs.
@@ -48,7 +49,7 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32 } = {}) {
   };
   zone.updateWorldMatrix(true, true);
   const into = zone.matrixWorld.clone().invert();
-  const left = new Set(skip);
+  const left = new Set([...skip, ...(zone.userData.shadeSkip ?? [])]);
   const parts = [];
   const visit = (o) => {
     if (left.has(o) || !o.visible) return;
@@ -79,7 +80,15 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32 } = {}) {
   if (!tris.length) return null;
   yield* pause();
   lo.subScalar(cell * 1.5); hi.addScalar(cell * 1.5);
-  const size = [Math.ceil((hi.x - lo.x) / cell), Math.ceil((hi.y - lo.y) / cell), Math.ceil((hi.z - lo.z) / cell)];
+  // Only the cells about what is shaded (`around`, a box in the zone's metres), where given.
+  if (around) {
+    lo.max(around.min.clone().subScalar(reach));
+    hi.min(around.max.clone().addScalar(reach));
+  }
+  // The cells on one lattice in the zone, whatever part of it is baked: a part reads as the whole.
+  lo.divideScalar(cell).floor().multiplyScalar(cell);
+  hi.divideScalar(cell).ceil().multiplyScalar(cell);
+  const size = [Math.round((hi.x - lo.x) / cell), Math.round((hi.y - lo.y) / cell), Math.round((hi.z - lo.z) / cell)];
   const [nx, ny, nz] = size;
   const n = nx * ny * nz;
   const far = reach * reach;
@@ -113,6 +122,7 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32 } = {}) {
           if (a + b > 1) { a = 1 - a; b = 1 - b; }
           const px = ax + a * ux + b * wx, py = ay + a * uy + b * wy, pz = az + a * uz + b * wz;
           const gx = Math.floor((px - ox) / cell), gy = Math.floor((py - oy) / cell), gz = Math.floor((pz - oz) / cell);
+          if (gx < 0 || gy < 0 || gz < 0 || gx >= nx || gy >= ny || gz >= nz) continue;
           const k = (gz * ny + gy) * nx + gx;
           const dx = px - (ox + (gx + 0.5) * cell), dy = py - (oy + (gy + 0.5) * cell), dz = pz - (oz + (gz + 0.5) * cell);
           const d = dx * dx + dy * dy + dz * dz;
@@ -164,23 +174,34 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32 } = {}) {
   return { texture, origin: lo.clone(), extent: new THREE.Vector3(nx * cell, ny * cell, nz * cell), size, reach, ms, parts: parts.length };
 }
 
-// The room's shade on everything worn in it: bakes the zone (bake, with `how`) and gives each worn
-// material drawn in it its own copy, shaded. It is read `near` and `wide` metres off each face;
-// `strength` and `spread` how dark each makes it where the nearest surface there is nearest the
-// face; `floor` the darkest it goes; `direct` how much of it the lamps' light takes (the fill and
-// reflections take it all). Returns the bake (null where nothing is worn, as under
-// Node or at the lowest graphics level), with the copies.
-export function occlude(zone, { near = 0.06, wide = 0.22, strength = 1, spread = 0.8, floor = 0.08, direct = 0.9, ...how } = {}) {
+// The room's shade on what is worn in it: bakes the zone (bake, with `how`) and shades each worn
+// material drawn in it. It is read `near` and `wide` metres off each face; `strength` and `spread`
+// how dark each makes it where the nearest surface there is nearest the face; `floor` the darkest
+// it goes; `direct` how much of it the lamps' light takes (the fill and reflections take it all).
+// `skip` the parts that move or come and go: neither baked (in any of the zone's shades) nor
+// shaded. `only`, where given, picks the meshes this shade is for, so that a zone far bigger than
+// its rooms (a ring round the ship) takes a shade for each part, each baked only about its own
+// meshes. A material no other shade has is shaded as it is, so what changes its colour or glow
+// later still changes what is drawn; one another shade has already is copied for this one.
+// Returns the shade's state (null where nothing is worn, as under Node or at the lowest level).
+const owners = new WeakMap();
+export function occlude(zone, { near = 0.06, wide = 0.22, strength = 1, spread = 0.8, floor = 0.08, direct = 0.9, only = null, ...how } = {}) {
   if (typeof globalThis.document?.createElementNS !== 'function') return null;
   const left = new Set(how.skip ?? []);
+  zone.userData.shadeSkip = [...(zone.userData.shadeSkip ?? []), ...left];
   const meshes = [];
   const visit = (o) => {
     if (left.has(o)) return;
-    if (o.isMesh && o.material?.userData?.wear && !Array.isArray(o.material)) meshes.push(o);
+    if (o.isMesh && o.material?.userData?.wear && !Array.isArray(o.material) && !o.userData.shaded && (!only || only(o))) meshes.push(o);
     o.children.forEach(visit);
   };
   zone.children.forEach(visit);
   if (!meshes.length) return null;
+  // Where the shaded meshes lie, in the zone's metres: the bake covers that and a little round it.
+  zone.updateWorldMatrix(true, true);
+  const into = zone.matrixWorld.clone().invert();
+  const around = new THREE.Box3();
+  for (const mesh of meshes) around.union(new THREE.Box3().setFromObject(mesh).applyMatrix4(into));
   const frame = { value: new THREE.Matrix4() };
   // Until the bake is done the shade reads open everywhere: one cell at the farthest distance.
   const shade = {
@@ -191,7 +212,8 @@ export function occlude(zone, { near = 0.06, wide = 0.22, strength = 1, spread =
     wearAoReach: { value: new THREE.Vector2(near, wide) },
     wearAoTune: { value: new THREE.Vector4(strength, spread, floor, direct) },
   };
-  const copies = new Map();
+  const state = { uniforms: shade, materials: [], done: false };
+  const shaded = new Map();
   // The zone's frame as it stands when it is drawn (the room can move with the ship), and the
   // shade brought up over FADE milliseconds once the bake is in, rather than all at once.
   let landed = -1;
@@ -203,15 +225,32 @@ export function occlude(zone, { near = 0.06, wide = 0.22, strength = 1, spread =
     shade.wearAoTune.value.y = spread * k;
     if (k === 1) landed = -1;
   };
+  const take = (material) => {
+    material.defines = { ...material.defines, WEAR_AO: '' };
+    Object.assign(material.userData.wear, shade);
+    owners.set(material, state);
+    material.needsUpdate = true;
+    state.materials.push(material);
+    return material;
+  };
   for (const mesh of meshes) {
     const was = mesh.material;
-    if (!copies.has(was)) {
-      const copy = wear(was.clone(), was.userData.wearWith);
-      copy.defines = { ...copy.defines, WEAR_AO: '' };
-      Object.assign(copy.userData.wear, shade);
-      copies.set(was, copy);
+    if (!shaded.has(was)) {
+      const owner = owners.get(was);
+      if (!owner) shaded.set(was, take(was));
+      else if (owner === state) shaded.set(was, was);
+      else {
+        // A copy without the other shade's uniforms (a material's copy serialises what it carries).
+        const kept = was.userData;
+        was.userData = {};
+        const copy = was.clone();
+        was.userData = kept;
+        copy.userData = { ...kept, wear: undefined };
+        shaded.set(was, take(wear(copy, kept.wearWith)));
+      }
     }
-    mesh.material = copies.get(was);
+    mesh.material = shaded.get(was);
+    mesh.userData.shaded = true;
     const before = mesh.onBeforeRender;
     mesh.onBeforeRender = function onBeforeRender(...args) {
       follow();
@@ -219,31 +258,40 @@ export function occlude(zone, { near = 0.06, wide = 0.22, strength = 1, spread =
     };
   }
   follow();
-  // The bake, a few milliseconds at a time between frames, so boarding is not held up; the shade
-  // comes on when it is done. zone.userData.shade says how long it worked and how long it took.
+  // The bake, a few milliseconds at a time between frames, so boarding is not held up; it starts
+  // once the room is built, every part of the zone in it. zone.userData.shades says how long each
+  // worked and how long each took.
   const begun = clock();
-  const steps = baking(zone, how);
-  const state = { uniforms: shade, materials: [...copies.values()], done: false };
-  zone.userData.shade = state;
-  const slice = () => {
-    const until = clock() + SLICE;
+  let steps = null;
+  zone.userData.shades = [...(zone.userData.shades ?? []), state];
+  // Worked through SLICE milliseconds at a time; true once done.
+  const slice = (until) => {
+    steps ??= baking(zone, { ...how, around });
     let step = steps.next();
     while (!step.done && clock() < until) step = steps.next();
-    if (!step.done) {
-      setTimeout(slice, 0);
-      return;
-    }
+    if (!step.done) return false;
     const baked = step.value;
-    if (!baked) return;
+    if (!baked) return true;
     shade.wearAoMap.value = baked.texture;
     shade.wearAoBox.value.set(baked.origin.x, baked.origin.y, baked.origin.z, baked.reach);
     shade.wearAoExtent.value.copy(baked.extent);
     shade.wearAoTune.value.x = shade.wearAoTune.value.y = 0;
     landed = clock();
     Object.assign(state, { done: true, ms: baked.ms, wall: clock() - begun, size: baked.size, parts: baked.parts });
+    return true;
   };
-  setTimeout(slice, 0);
+  queue.push(slice);
+  if (queue.length === 1) setTimeout(pump, 0);
   return state;
+}
+
+// The bakes waiting, done one after another in the order the rooms asked, SLICE milliseconds
+// between frames, so each room's shade comes on as soon as its own bake is done.
+const queue = [];
+function pump() {
+  const until = clock() + SLICE;
+  while (queue.length && clock() < until) if (queue[0](until)) queue.shift();
+  if (queue.length) setTimeout(pump, 0);
 }
 
 // The shade before a bake is done: one cell, as far from everything as the shade looks.
