@@ -668,6 +668,15 @@ function gallery(pile, m, deck = DECK, upper = false, room = null) {
   pile.put(m.wood, CUBE, [CX, y, Z0 + LEDGE / 2], [0, 0, 0], [X1 - X0, thick, LEDGE]);
   pile.put(m.wood, CUBE, [X1 - LEDGE / 2, y, CZ], [0, 0, 0], [LEDGE, thick, inner.z1 - inner.z0]);
   pile.put(m.wood, CUBE, [X0 + LEDGE / 2, y, CZ], [0, 0, 0], [LEDGE, thick, inner.z1 - inner.z0]);
+  // The lowest's underside lined with warm panels, as the target's reads from under it.
+  if (!upper) {
+    const under = deck - thick - 0.002;
+    const soffit = new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2);
+    pile.put(m.soffit, soffit, [CX, under, Z1 - LEDGE / 2], [0, 0, 0], [X1 - X0, 1, LEDGE]);
+    pile.put(m.soffit, soffit, [CX, under, Z0 + LEDGE / 2], [0, 0, 0], [X1 - X0, 1, LEDGE]);
+    pile.put(m.soffit, soffit, [X1 - LEDGE / 2, under, CZ], [0, 0, 0], [LEDGE, 1, inner.z1 - inner.z0]);
+    pile.put(m.soffit, soffit, [X0 + LEDGE / 2, under, CZ], [0, 0, 0], [LEDGE, 1, inner.z1 - inner.z0]);
+  }
   const edges = [
     [[inner.x0, inner.z1], [inner.x1, inner.z1]],
     [[inner.x1, inner.z1], [inner.x1, inner.z0]],
@@ -721,13 +730,13 @@ function gallery(pile, m, deck = DECK, upper = false, room = null) {
     const middle = (LEDGE + DEEP) / 2;
     // The underside panelled: a moulding along its middle and across it between the lamps.
     pile.put(m.trim, CUBE, [mid[0] + out[0] * middle, deck - thick - 0.012, mid[1] + out[1] * middle], turn, [long, 0.02, 0.05]);
-    for (let k = 0; k <= lamps * 2; k += 1) {
+    for (let k = 0; k <= lamps * 2; k += 2) {      // between the lamps, not across them
       const u = (long * k) / (lamps * 2);
       pile.put(m.trim, CUBE, [a[0] + dir[0] * u + out[0] * middle, deck - thick - 0.012, a[1] + dir[1] * u + out[1] * middle], turn, [0.04, 0.02, LEDGE - DEEP - 0.1]);
     }
     for (let k = 0; k < lamps; k += 1) {
       const u = (long * (k + 0.5)) / lamps;
-      const at = [a[0] + dir[0] * u + out[0] * middle, deck - thick - 0.004, a[1] + dir[1] * u + out[1] * middle];
+      const at = [a[0] + dir[0] * u + out[0] * middle, deck - thick - (upper ? 0.004 : 0.03), a[1] + dir[1] * u + out[1] * middle];  // the lowest's hung under the moulding along it
       const big = upper ? 1 : 1.3;                  // the lowest's read large from under it (the target)
       pile.put(m.coffer, DISC, at, [Math.PI / 2, 0, 0], [0.17 * big, 0.17 * big, 1]);
       pile.put(m.gilt, OCTAGON, [at[0], at[1] - 0.01, at[2]], [Math.PI / 2, 0, Math.PI / 8], [0.26 * big, 0.26 * big, 0.26]);
@@ -1260,7 +1269,7 @@ function vault(room, pile, m) {
       pile.put(m.coffer, DISC, onVault3(x, a, 0.04), turn, [0.3, 0.3, 1]);
       const [gz, gy] = onVault(a, 0.3);
       glow(room, '#FFC870', 1.1, x, gy, gz, 0.3);
-      m.pools.put(onVault3(x, a, 0.02), [0, -Math.cos(a), -Math.sin(a)], 2.0, 2.0, 'round', 0.4);
+      m.pools.put(onVault3(x, a, 0.02), [0, -Math.cos(a), -Math.sin(a)], 2.4, 2.4, 'round', 0.55);
     }
   }
   // Each lunette set with a row of glowing roundels in gilt octagons over the beam, and one under
@@ -1566,7 +1575,8 @@ export function build({ zones, mats }) {
     wood: std('#40291A', { rough: 0.7 }),
     trim: std('#7A4A22', { rough: 0.5, metal: 0.1 }),
     panel: std('#2E1A0E', { rough: 0.8, side: THREE.DoubleSide }),
-    vault: std('#3A2414', { rough: 0.75, flat: false }),
+    soffit: std('#7A5030', { rough: 0.65 }),
+    vault: std('#6A4426', { rough: 0.7, flat: false }),       // warm ochre, as the target's vault reads under its lamps
     rib: std('#5E6A48', { rough: 0.45, metal: 0.45, flat: false }),
     oak: std('#7A4A26', { rough: 0.55 }),
     leather: std('#1E4A2C', { rough: 0.6 }),
@@ -1605,6 +1615,12 @@ export function build({ zones, mats }) {
     carpet: new THREE.MeshStandardMaterial({ map: canvasTex(640, 1024, drawPersian), roughness: 0.95 }),
   };
   m.lattice.map.wrapS = THREE.RepeatWrapping;
+  // The light the lit floor and shelves throw back up under the lowest gallery. Not at the
+  // lowest graphics level.
+  if (!LOW) {
+    m.soffit.emissive.set('#6A4020');
+    m.soffit.emissiveIntensity = 0.45;
+  }
   // The spines lit warm from the top shelf to the bottom, as the target's are, under the galleries
   // too: their own colours given back as a fill. Not at the lowest graphics level.
   if (!LOW) {
@@ -1630,6 +1646,7 @@ export function build({ zones, mats }) {
   const worn = (material, how = {}) => wear(material, { ship: SHIP, room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#20140A', scale: 2, grime: 0.35, chips: 0, relief: 0.2, contrast: 1.2, mirror: 0.12, low: 0.5, under: 1.0, ...how });
   for (const name of ['wood', 'trim', 'panel', 'oak', 'soot', 'iron', 'redBook', 'greenBook', 'blueBook', 'tanBook', 'paper', 'reveal', 'planet', 'wax']) worn(m[name]);
   worn(m.vault, { grime: 0.5, low: 0 });
+  worn(m.soffit, { grime: 0.45, relief: 0.3 });
   worn(m.rib, { grime: 0.45, mirror: 0.35, low: 0 });
   worn(m.chair, { grime: 0.25, mirror: 0.25, relief: 0.35 });
   worn(m.leather, { grime: 0.3, mirror: 0.2 });
