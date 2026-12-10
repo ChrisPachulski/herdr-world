@@ -8,6 +8,7 @@
 // worn and shaded with the ship kit's wear (storyboard/shipkit.js).
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
+import { pools } from './glowing.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
@@ -60,11 +61,12 @@ function roundels() {
       };
       if (lit) {
         // The roundel's own glow, and the soft light it throws on the wall round it.
-        const halo = pen.createRadialGradient(x, y, s * 0.36, x, y, s * 0.78);
-        halo.addColorStop(0, 'rgba(255,205,160,0.42)');
+        const halo = pen.createRadialGradient(x, y, s * 0.36, x, y, s * 0.86);
+        halo.addColorStop(0, 'rgba(255,205,160,0.68)');
+        halo.addColorStop(0.5, 'rgba(255,205,160,0.22)');
         halo.addColorStop(1, 'rgba(255,205,160,0)');
         pen.fillStyle = halo;
-        disc(s * 0.78);
+        disc(s * 0.86);
         const glow = pen.createRadialGradient(x, y, 0, x, y, s * 0.36);
         glow.addColorStop(0, '#FFF0D8');
         glow.addColorStop(0.6, '#FFC878');
@@ -325,51 +327,98 @@ function stand(room, where, facing) {
 function drawDamask(pen, w, h) {
   pen.fillStyle = '#5A1420';
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(214,170,90,0.8)';
-  pen.fillStyle = 'rgba(214,170,90,0.55)';
-  pen.lineWidth = 2;
-  for (let y = 0; y <= h; y += h / 4) {
-    for (let x = 0; x <= w; x += w / 2) {
-      const cx = x + ((Math.round(y / (h / 4)) % 2) * w) / 4;
+  // A large woven repeat: gold lozenges, each holding a lily, on a ground striped with its weave.
+  for (let x = 0; x < w; x += 3) {
+    pen.fillStyle = x % 6 ? 'rgba(0,0,0,0.18)' : 'rgba(255,200,150,0.06)';
+    pen.fillRect(x, 0, 1.5, h);
+  }
+  for (let row = 0; row <= 2; row += 1) {
+    for (let col = 0; col <= 1; col += 1) {
+      const cx = (col + (row % 2) * 0.5) * w;
+      const cy = (row * h) / 2;
+      pen.strokeStyle = 'rgba(224,180,96,0.95)';
+      pen.lineWidth = 4;
       pen.beginPath();
-      pen.moveTo(cx, y - h / 10);
-      pen.quadraticCurveTo(cx + w / 8, y, cx, y + h / 10);
-      pen.quadraticCurveTo(cx - w / 8, y, cx, y - h / 10);
+      pen.moveTo(cx, cy - h * 0.22);
+      pen.quadraticCurveTo(cx + w * 0.42, cy, cx, cy + h * 0.22);
+      pen.quadraticCurveTo(cx - w * 0.42, cy, cx, cy - h * 0.22);
       pen.stroke();
-      pen.beginPath();
-      pen.ellipse(cx, y, w / 28, h / 22, 0, 0, TAU);
-      pen.fill();
+      pen.fillStyle = 'rgba(214,166,84,0.85)';
+      for (const [dx, dy, rx, ry, turn] of [[0, -0.06, 0.05, 0.1, 0], [-0.08, 0.02, 0.04, 0.08, -0.7], [0.08, 0.02, 0.04, 0.08, 0.7], [0, 0.08, 0.03, 0.05, 0]]) {
+        pen.beginPath();
+        pen.ellipse(cx + dx * w, cy + dy * h, rx * w, ry * h, turn, 0, TAU);
+        pen.fill();
+      }
     }
   }
-  pen.fillStyle = 'rgba(0,0,0,0.25)';
-  for (let x = 0; x < w; x += 6) pen.fillRect(x, 0, 2, h);
 }
 
 // The quilt: midnight blue, embroidered in gold with roundels and a border, quilted in a grid.
 function drawQuilt(pen, w, h) {
-  pen.fillStyle = '#1E2E5A';
+  pen.fillStyle = '#22325E';
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(10,14,30,0.6)';
+  // A woven ground, a broad border of rust and gold, and a field of large gold medallions, each
+  // a star in a ring, set on a lattice of gold, big enough to read across the room.
+  for (let y = 0; y < h; y += 3) {
+    pen.fillStyle = y % 6 ? 'rgba(0,0,0,0.16)' : 'rgba(180,200,255,0.05)';
+    pen.fillRect(0, y, w, 1.5);
+  }
+  pen.fillStyle = '#7A2A1E';
+  for (const [x, y, bw, bh] of [[0, 0, w, h * 0.1], [0, h * 0.9, w, h * 0.1], [0, 0, w * 0.1, h], [w * 0.9, 0, w * 0.1, h]]) pen.fillRect(x, y, bw, bh);
+  pen.strokeStyle = 'rgba(224,180,96,0.9)';
+  pen.lineWidth = 3;
+  pen.strokeRect(w * 0.1, h * 0.1, w * 0.8, h * 0.8);
+  pen.strokeRect(w * 0.03, h * 0.03, w * 0.94, h * 0.94);
   pen.lineWidth = 2;
-  for (let k = 1; k < 8; k += 1) {
+  for (let k = 0; k <= 4; k += 1) {
     pen.beginPath();
-    pen.moveTo((k * w) / 8, 0);
-    pen.lineTo((k * w) / 8, h);
-    pen.moveTo(0, (k * h) / 8);
-    pen.lineTo(w, (k * h) / 8);
+    pen.moveTo(w * 0.1 + (k * w * 0.8) / 4, h * 0.1);
+    pen.lineTo(w * 0.1 + (k * w * 0.8) / 4, h * 0.9);
+    pen.moveTo(w * 0.1, h * 0.1 + (k * h * 0.8) / 4);
+    pen.lineTo(w * 0.9, h * 0.1 + (k * h * 0.8) / 4);
     pen.stroke();
   }
-  pen.strokeStyle = 'rgba(220,180,100,0.85)';
-  pen.lineWidth = 3;
-  for (let i = 0; i < 8; i += 1) {
-    for (let j = 0; j < 8; j += 1) {
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      const [x, y] = [w * 0.1 + ((i + 0.5) * w * 0.8) / 4, h * 0.1 + ((j + 0.5) * h * 0.8) / 4];
+      pen.strokeStyle = 'rgba(224,180,96,0.95)';
+      pen.lineWidth = 3;
       pen.beginPath();
-      pen.arc(((i + 0.5) * w) / 8, ((j + 0.5) * h) / 8, w / 40, 0, TAU);
+      pen.arc(x, y, w * 0.07, 0, TAU);
       pen.stroke();
+      pen.fillStyle = 'rgba(214,166,84,0.9)';
+      pen.beginPath();
+      for (let k = 0; k < 16; k += 1) {
+        const r = k % 2 ? w * 0.022 : w * 0.055;
+        const t = (k / 16) * TAU;
+        pen.lineTo(x + Math.cos(t) * r, y + Math.sin(t) * r);
+      }
+      pen.fill();
     }
   }
-  pen.strokeRect(w * 0.04, h * 0.04, w * 0.92, h * 0.92);
-  pen.strokeRect(w * 0.07, h * 0.07, w * 0.86, h * 0.86);
+}
+
+// A lampshade's silk: cream, pleated, banded with a printed border of leaves top and bottom and
+// a fringe at its foot.
+function drawShade(pen, w, h) {
+  pen.fillStyle = '#F2DEC0';
+  pen.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 8) {
+    pen.fillStyle = 'rgba(120,70,30,0.14)';
+    pen.fillRect(x, 0, 3, h);
+  }
+  for (const y of [h * 0.12, h * 0.8]) {
+    pen.fillStyle = '#8A3A2A';
+    pen.fillRect(0, y - h * 0.05, w, h * 0.1);
+    pen.fillStyle = '#D8A858';
+    for (let x = 6; x < w; x += 16) {
+      pen.beginPath();
+      pen.ellipse(x, y, 5, 3, 0.6, 0, TAU);
+      pen.fill();
+    }
+  }
+  pen.fillStyle = '#B07838';
+  for (let x = 0; x < w; x += 4) pen.fillRect(x, h * 0.92, 2, h * 0.08);
 }
 
 // A round rug: rings of rust, gold and blue round a floral field.
@@ -569,10 +618,14 @@ function pictures(room, pile, mats) {
     face.rotation.y = a + Math.PI;
     room.add(face);
     const frame = (dx, dy, fw, fh) => pile.put(mats.gilt, new THREE.BoxGeometry(fw, fh, 0.03), at(a, R - 0.05, LEVEL + y + dy).map((v, i) => v + (i === 0 ? Math.cos(a) * dx : i === 2 ? -Math.sin(a) * dx : 0)), [0, a, 0]);
-    frame(0, h / 2 + 0.02, w + 0.08, 0.04);
-    frame(0, -h / 2 - 0.02, w + 0.08, 0.04);
-    frame(w / 2 + 0.02, 0, 0.04, h);
-    frame(-w / 2 - 0.02, 0, 0.04, h);
+    frame(0, h / 2 + 0.03, w + 0.12, 0.06);
+    frame(0, -h / 2 - 0.03, w + 0.12, 0.06);
+    frame(w / 2 + 0.03, 0, 0.06, h);
+    frame(-w / 2 - 0.03, 0, 0.06, h);
+    // A brass picture light over it, and its light falling across the picture and its frame.
+    pile.put(mats.brass, new THREE.CylinderGeometry(0.025, 0.025, w * 0.7, 8).rotateZ(Math.PI / 2), at(a, R - 0.16, LEVEL + y + h / 2 + 0.12), [0, a, 0]);
+    pile.put(mats.brass, new THREE.BoxGeometry(0.02, 0.02, 0.12), at(a, R - 0.1, LEVEL + y + h / 2 + 0.1), [0, a, 0]);
+    mats.pools.put(at(a, R - 0.08, LEVEL + y - 0.05), [-Math.sin(a), 0, -Math.cos(a)], w + 0.6, h + 0.75, 'fall', 0.8);
   });
 }
 
@@ -584,6 +637,15 @@ const FROND = (() => {
   for (let k = 8; k >= 1; k -= 1) shape.lineTo(-(k % 2 ? 0.045 : 0.025) * (1 - k / 9), (k / 8) * 0.34);
   shape.closePath();
   return new THREE.ShapeGeometry(shape);
+})();
+
+// An ivy leaf: a small heart, 7 cm across.
+const IVY = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.035);
+  shape.bezierCurveTo(0.05, -0.005, 0.04, 0.04, 0, 0.02);
+  shape.bezierCurveTo(-0.04, 0.04, -0.05, -0.005, 0, -0.035);
+  return new THREE.ShapeGeometry(shape, 3);
 })();
 
 // A potted fern, its fronds hung over the pot's rim.
@@ -608,7 +670,7 @@ function bedside(room, pile, mats) {
   const spot = [head[0] - 1.25, head[2] - 1.25];
   pile.put(mats.brass, new THREE.CylinderGeometry(0.018, 0.018, 1.5, 6), [spot[0], LEVEL + 0.75, spot[1]]);
   pile.put(mats.brass, new THREE.CylinderGeometry(0.16, 0.18, 0.03, 14), [spot[0], LEVEL + 0.015, spot[1]]);
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 0.3, 16, 1, true), std('#F0D8B0', { rough: 1, flat: false, side: THREE.DoubleSide, emissive: '#FFC880', ei: 0.8 }));
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 0.3, 16, 1, true), mats.lampShade);
   shade.position.set(spot[0], LEVEL + 1.55, spot[1]);
   room.add(shade);
   return [spot[0], LEVEL + 1.5, spot[1]];
@@ -650,6 +712,17 @@ function reading(room, pile, mats) {
   // On top: a fern, a blue-and-white jar and a brass armillary sphere.
   const crown = LEVEL + high + 0.1;
   fern(pile, mats, at(a0 + 0.18, 4.8, crown), 1.2);
+  // An ivy in a pot at the other end, trailing down over the shelves' face.
+  pile.put(mats.pot, new THREE.CylinderGeometry(0.1, 0.08, 0.16, 10), at(a1 - 0.32, 4.8, crown + 0.08));
+  for (let s = 0; s < 5; s += 1) {
+    const a = a1 - 0.42 + s * 0.05;
+    const long = 0.6 + 0.9 * hash(s * 3.7);
+    for (let k = 0; k < 14; k += 1) {
+      const d = (k / 14) * long;
+      const leaf = at(a + 0.012 * Math.sin(k * 1.3 + s), 4.7 - 0.02 * Math.sin(k + s), crown + 0.1 - d);
+      pile.put(mats.leaf, IVY, leaf, [0.3 * Math.sin(k * 2.1), a + Math.PI + 0.4 * Math.sin(k * 1.7 + s), 0.4 * Math.cos(k * 1.1)], [0.8, 0.8, 0.8]);
+    }
+  }
   pile.put(mats.china, new THREE.LatheGeometry([[0.001, 0], [0.07, 0], [0.1, 0.1], [0.08, 0.2], [0.04, 0.24], [0.05, 0.27], [0.001, 0.28]].map(([r, y]) => new THREE.Vector2(r, y)), 12), at((a0 + a1) / 2, 4.8, crown));
   const arm = at(a1 - 0.15, 4.8, crown + 0.22);
   pile.put(mats.brass, new THREE.CylinderGeometry(0.06, 0.07, 0.04, 10), at(a1 - 0.15, 4.8, crown + 0.02));
@@ -798,7 +871,7 @@ export function build({ zones, mats: kit }) {
     bedWood: std('#4A2614', { rough: 0.45, flat: false }),
     linen: std('#EEE6DA', { rough: 0.95, flat: false }),
     quilt: cloth(drawQuilt, 256, 256, 1, 1),
-    drape: cloth(drawDamask, 128, 256, 2, 3, 0.8),
+    drape: cloth(drawDamask, 128, 256, 1.2, 1.6, 0.8),
     throw: std('#8A1E22', { rough: 0.9, flat: false }),
     cushion: std('#8A2A2A', { rough: 0.85, flat: false }),
     gold: std('#C89A48', { rough: 0.5, metal: 0.4, flat: false }),
@@ -813,14 +886,21 @@ export function build({ zones, mats: kit }) {
     china: std('#E8ECF4', { rough: 0.3, flat: false }),
     pot: std('#8A4A2A', { rough: 0.8, flat: false }),
     leaf: std('#3A6A2A', { rough: 0.8, side: THREE.DoubleSide }),
-    shade: std('#F0D8B0', { rough: 1, flat: false, side: THREE.DoubleSide, emissive: '#FFC880', ei: 0.9 }),
-    lampShade: std('#F0D8B0', { rough: 1, flat: false, side: THREE.DoubleSide, emissive: '#FFC880', ei: 0.9 }),
+    shade: std('#FFFFFF', { rough: 1, flat: false, side: THREE.DoubleSide, emissive: '#FFD8A0', ei: 0.9 }),
+    lampShade: std('#FFFFFF', { rough: 1, flat: false, side: THREE.DoubleSide, emissive: '#FFD8A0', ei: 0.9 }),
     books: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }),
     rug: std('#FFFFFF', { rough: 1, flat: false }),
     rugUnder: std('#FFFFFF', { rough: 1, flat: false }),
   };
   mats.rug.map = canvasTex(512, 512, drawRoundRug);
+  const silk = canvasTex(256, 64, drawShade);
+  silk.wrapS = THREE.RepeatWrapping;
+  for (const shade of [mats.shade, mats.lampShade]) {
+    shade.map = silk;
+    shade.emissiveMap = silk;
+  }
   mats.rugUnder.map = canvasTex(512, 512, (pen, w, h) => { drawRoundRug(pen, w, h); pen.fillStyle = 'rgba(30,40,70,0.45)'; pen.fillRect(0, 0, w, h); });
+  mats.pools = pools('#FFE0B8');
   const pile = heap(room);
   const wall = roundels();
   drum(room, wall, [0, 0.95, LINTEL, WALL]);
@@ -861,7 +941,8 @@ export function build({ zones, mats: kit }) {
   room.add(lamp);
   // The room's shade in its creases and corners, baked from its own surfaces, but for the doors'
   // leaves, the turning oculus and what floats in the field.
-  occlude(room, { skip: [...leaves, eye, ...zero.things], cell: 0.08 });
+  const painted = mats.pools.done(room);
+  occlude(room, { skip: [...leaves, eye, ...zero.things, ...painted], cell: 0.08 });
   cheaperLamps(room);
   return { eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone() };
 }

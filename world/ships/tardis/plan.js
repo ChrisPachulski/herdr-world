@@ -959,7 +959,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 64000,                                  // the wardrobe file's 60,000, the scarf, the hat and what the dress form holds
+    budget: 84000,                                  // the wardrobe file's 80,000, the scarf, the hat and what the dress form holds
     lights: 3,
     spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
     shapes: [
@@ -1009,7 +1009,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 60000,                                  // three storeys under a coffered vault, the great chandelier and the further aisle
+    budget: 70000,                                  // three storeys under a coffered vault, the great chandelier and the further aisle
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 6, LEVEL, LIBRARY.at[1] + 4], facing: -Math.PI / 2 },
     shapes: [
@@ -1202,8 +1202,8 @@ export const BUDGET = {
   console: 42000,
   eggs: 8000,
   corridors: 60000,
-  wardrobe: 60000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 60000,
+  wardrobe: 80000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
+  library: 68000,
   pool: 22000,
   zero: 22000,
   under: 30000,
