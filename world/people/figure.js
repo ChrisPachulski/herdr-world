@@ -150,6 +150,113 @@ export async function readFigure(bytes) {
   return { root, clips, height: box.max.y - box.min.y, triangles, gait: walk ? gait(root, walk) : { speed: 0, slide: 0 } };
 }
 
+// The room a figure takes, clip by clip, so a pilot plays a clip only where it fits beside its
+// ship (pilots.js). Worked out from the figure's own posed skin: up to PICKS of its vertices, posed
+// every ENVELOPE_STEP seconds through the clip (SkinnedMesh.getVertexPosition), each read as the
+// level line from the figure's upright axis out to it. Per slab of SLAB metres from the floor up
+// (solid.js, its last slab everything over 3.75 m), and per one of BINS bearings round the axis in
+// the figure's own frame (0 its +z, where it faces), the furthest any such line reaches: so for a
+// clip, how far the figure reaches by height at any heading (reach, the most over its bearings)
+// and where it reaches at one heading (sectors). Both are in the hall's metres, at the scale a
+// pilot is shown at.
+//
+// It is worked out lazily, a few poses at a time (workOnFigure), since a figure from a scan has
+// 75,000 vertices and a dozen clips, and kept on the figure's tree for every copy of it: the clip
+// itself is the key, so a clip made again (another figure, or a test's own) is worked out anew.
+export const BINS = 120;
+export const ENVELOPE_STEP = 0.05;
+export const ENVELOPE_SLAB = 0.25;                  // metres: as solid.js SLAB
+export const ENVELOPE_SLABS = 16;
+const PICKS = 800;
+const worked = new WeakMap();                       // a figure's tree -> its posed copy, the vertices it reads and each clip's room
+
+function stateOf(figure) {
+  if (!worked.has(figure.root)) {
+    const root = clone(figure.root);
+    root.position.set(0, 0, 0);
+    root.rotation.set(0, 0, 0);
+    root.scale.setScalar(1);
+    const meshes = [];
+    root.traverse((child) => child.isSkinnedMesh && meshes.push(child));
+    const total = meshes.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0);
+    const picks = meshes.map((mesh) => {
+      const count = mesh.geometry.attributes.position.count;
+      const step = Math.max(1, Math.round(total / PICKS));
+      const out = [];
+      for (let i = 0; i < count; i += step) out.push(i);
+      return out;
+    });
+    worked.set(figure.root, { root, mixer: new THREE.AnimationMixer(root), meshes, picks, clips: new Map(), playing: null, ms: 0 });
+  }
+  return worked.get(figure.root);
+}
+
+// A clip's room at a scale, worked out to its end, or null while it is not.
+export function envelopeOf(figure, name, scale) {
+  const clip = figure.clips.get(name);
+  if (!clip) return null;
+  const room = worked.get(figure.root)?.clips.get(clip)?.get(scale);
+  return room?.done ? room : null;
+}
+
+// The figure posed at a clip's time, its picked vertices put into a room.
+function poseInto(state, clip, time, room, scale) {
+  if (state.playing !== clip) {
+    state.mixer.stopAllAction();
+    state.mixer.clipAction(clip).reset().play();
+    state.playing = clip;
+  }
+  state.mixer.setTime(time);
+  state.root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  state.meshes.forEach((mesh, m) => {
+    for (const i of state.picks[m]) {
+      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+      const x = v.x * scale;
+      const z = v.z * scale;
+      const far = Math.hypot(x, z);
+      const slab = Math.min(ENVELOPE_SLABS - 1, Math.max(0, Math.floor((v.y * scale) / ENVELOPE_SLAB)));
+      const bin = Math.min(BINS - 1, Math.floor(((Math.atan2(x, z) + Math.PI) / (2 * Math.PI)) * BINS));
+      const at = slab * BINS + bin;
+      if (far > room.sectors[at]) room.sectors[at] = far;
+      if (far > room.reach[slab]) room.reach[slab] = far;
+    }
+  });
+}
+
+// Works out up to budget poses of the figure's clips at a scale, the clips named in first before
+// the rest (only those, given only); gives how many it worked out (0 when every clip is done).
+export function workOnFigure(figure, scale, budget, first = [], { only = false } = {}) {
+  const state = stateOf(figure);
+  const names = [...first.filter((name) => figure.clips.has(name)), ...(only ? [] : [...figure.clips.keys()].filter((name) => !first.includes(name)))];
+  let done = 0;
+  const started = clock();
+  for (const name of names) {
+    const clip = figure.clips.get(name);
+    if (!state.clips.has(clip)) state.clips.set(clip, new Map());
+    const rooms = state.clips.get(clip);
+    if (!rooms.has(scale)) rooms.set(scale, { reach: new Float32Array(ENVELOPE_SLABS), sectors: new Float32Array(ENVELOPE_SLABS * BINS), next: 0, done: false });
+    const room = rooms.get(scale);
+    const poses = Math.max(1, Math.ceil(clip.duration / ENVELOPE_STEP)) + 1;
+    while (!room.done && done < budget) {
+      poseInto(state, clip, Math.min(clip.duration, (clip.duration * room.next) / (poses - 1 || 1)) * 0.99999, room, scale);
+      room.next += 1;
+      done += 1;
+      if (room.next >= poses) {
+        room.done = true;
+        room.most = Math.max(...room.reach);
+      }
+    }
+    if (done >= budget) break;
+  }
+  state.ms += clock() - started;
+  return done;
+}
+
+// How long a figure's rooms have taken to work out so far, in milliseconds.
+export const figureWork = (figure) => worked.get(figure.root)?.ms ?? 0;
+const clock = () => globalThis.performance?.now() ?? Date.now();
+
 // The figure at url; when that file is not there (the generated figure withheld), the stand-in
 // beside this file, said in the console as a warning.
 export const STANDIN = new URL('./standin.glb', import.meta.url);
