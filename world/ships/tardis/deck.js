@@ -809,8 +809,8 @@ function jumpSeat(room, mats) {
   seat.position.set(BENCH[0], 0, BENCH[1]);
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
-  const vinyl = leather(std('#8E6232', { rough: 0.38, metal: 0.04, flat: false, emissive: '#3A2814' }), { grime: 0.45, relief: 0.35, dirt: '#5A3A1E' });  // tan leather with a slight sheen and a few creases, darker in its seams (the target; worn.js)
-  vinyl.emissiveIntensity = 0.18;
+  const vinyl = leather(std('#8E6232', { rough: 0.38, metal: 0.04, flat: false, emissive: '#6A4422' }), { grime: 0.45, relief: 0.35, dirt: '#5A3A1E' });  // tan leather with a slight sheen and a few creases, darker in its seams (the target; worn.js)
+  vinyl.emissiveIntensity = 0.6;                  // a warm fill from the lit wall behind, so the squab tops read tan in the shade of the console (the target)
   // The console's green glow falls on the squabs too, but leather under it reads as tan leather
   // in the warm room (the target): the light it gives back (linear) is pulled toward a warm tan of about the same weight.
   const worn = plain ? null : vinyl.onBeforeCompile;
