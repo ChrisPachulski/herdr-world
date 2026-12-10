@@ -113,7 +113,7 @@ function roundels() {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
   }
-  const wall = std('#FFF4EC', { rough: 0.8, flat: false, emissive: '#FFE0C4', ei: 1.1 });
+  const wall = std('#FFF4EC', { rough: 0.8, flat: false, emissive: '#FFE0C4', ei: 1.5 });
   wall.map = map;
   wall.emissiveMap = glow;
   return wall;
@@ -122,7 +122,7 @@ function roundels() {
 // Pale stone floor, inlaid with rings of brass round the zero field.
 function stone() {
   const texture = canvasTex(1024, 1024, (pen, w) => {
-    pen.fillStyle = '#6E4C38';
+    pen.fillStyle = '#5A3A28';
     pen.fillRect(0, 0, w, w);
     // Flags 62 cm square, each its own shade of the stone, clouded, with dark joints and a worn
     // pale arris along each edge.
@@ -132,7 +132,7 @@ function stone() {
         const k = i * 16 + j;
         const [x, y] = [i * flag, j * flag + (i % 2) * flag * 0.5];
         const tone = 0.86 + 0.28 * hash(k * 1.9);
-        pen.fillStyle = `rgb(${Math.round(118 * tone)},${Math.round(84 * tone)},${Math.round(62 * tone)})`;
+        pen.fillStyle = `rgb(${Math.round(96 * tone)},${Math.round(62 * tone)},${Math.round(42 * tone)})`;
         pen.fillRect(x, y, flag, flag);
         if (y + flag > w) pen.fillRect(x, y - w, flag, flag);
         for (let m = 0; m < 5; m += 1) {
@@ -141,10 +141,10 @@ function stone() {
           pen.arc(x + hash(k * 3 + m) * flag, y + hash(k * 5 + m) * flag, flag * (0.1 + 0.25 * hash(k * 7 + m)), 0, TAU);
           pen.fill();
         }
-        pen.strokeStyle = 'rgba(28,16,10,0.85)';
-        pen.lineWidth = 2;
+        pen.strokeStyle = 'rgba(36,20,12,0.35)';
+        pen.lineWidth = 1.5;
         pen.strokeRect(x, y, flag, flag);
-        pen.strokeStyle = 'rgba(200,160,120,0.25)';
+        pen.strokeStyle = 'rgba(200,160,120,0.1)';
         pen.lineWidth = 1;
         pen.beginPath();
         pen.moveTo(x + 2, y + flag - 2);
@@ -172,7 +172,7 @@ function stone() {
     }
     gallifreyan(pen, c, c, c * 0.27, 'rgba(120, 96, 60, 0.6)', 11);
   });
-  const floor = std('#FFFFFF', { rough: 0.32, flat: false });
+  const floor = std('#B09080', { rough: 0.3, flat: false });
   floor.map = texture;
   return floor;
 }
@@ -765,9 +765,9 @@ function drawPicture(seed) {
     }
     if (kind === 4) {
       // A chart of the stars: parchment, rings and constellations.
-      pen.fillStyle = '#D8C49A';
+      pen.fillStyle = '#7A6440';
       pen.fillRect(0, 0, w, h);
-      pen.strokeStyle = '#6A4A2A';
+      pen.strokeStyle = '#2A1A0A';
       pen.lineWidth = 1;
       for (const r of [0.18, 0.3, 0.42]) {
         pen.beginPath();
@@ -871,15 +871,15 @@ function pictures(room, pile, mats) {
     for (let i = 0; i < uv.count; i += 1) uv.setXY(i, x0 + (uv.getX(i) * cw) / cells, 1 - y0 - ((1 - uv.getY(i)) * ch) / cells);
     plane.rotateY(a + Math.PI).translate(...at(a, R - 0.06, LEVEL + y));
     faces.push(plane);
-    const frame = (dx, dy, fw, fh, depth = 0.035, inset = 0.05) => pile.put(mats.gilt, new THREE.BoxGeometry(fw, fh, depth), at(a, R - inset, LEVEL + y + dy).map((v, i) => v + (i === 0 ? Math.cos(a) * dx : i === 2 ? -Math.sin(a) * dx : 0)), [0, a, 0]);
-    frame(0, h / 2 + 0.035, w + 0.14, 0.07);
-    frame(0, -h / 2 - 0.035, w + 0.14, 0.07);
-    frame(w / 2 + 0.035, 0, 0.07, h);
-    frame(-w / 2 - 0.035, 0, 0.07, h);
+    const frame = (dx, dy, fw, fh, depth = 0.035, inset = 0.05) => pile.put(mats.frame, new THREE.BoxGeometry(fw, fh, depth), at(a, R - inset, LEVEL + y + dy).map((v, i) => v + (i === 0 ? Math.cos(a) * dx : i === 2 ? -Math.sin(a) * dx : 0)), [0, a, 0]);
+    frame(0, h / 2 + 0.025, w + 0.1, 0.05);
+    frame(0, -h / 2 - 0.025, w + 0.1, 0.05);
+    frame(w / 2 + 0.025, 0, 0.05, h);
+    frame(-w / 2 - 0.025, 0, 0.05, h);
     // A brass picture light over it, and its light falling across the picture and its frame.
     pile.put(mats.brass, new THREE.CylinderGeometry(0.02, 0.02, w * 0.6, 6).rotateZ(Math.PI / 2), at(a, R - 0.15, LEVEL + y + h / 2 + 0.11), [0, a, 0]);
     pile.put(mats.brass, new THREE.BoxGeometry(0.02, 0.02, 0.1), at(a, R - 0.1, LEVEL + y + h / 2 + 0.09), [0, a, 0]);
-    mats.pools.put(at(a, R - 0.08, LEVEL + y - 0.02), [-Math.sin(a), 0, -Math.cos(a)], w + 0.4, h + 0.5, 'fall', 0.3);
+    mats.pools.put(at(a, R - 0.08, LEVEL + y - 0.02), [-Math.sin(a), 0, -Math.cos(a)], w + 0.3, h + 0.4, 'fall', 0.12);
   });
   const painted = new THREE.MeshStandardMaterial({ map: sheet, roughness: 0.6 });
   const hung = new THREE.Mesh(sew(faces), painted);
@@ -1152,7 +1152,7 @@ function field(room, mats) {
 
 // The room's fill, warm from its glowing roundels and the lamps, a little rosy off the pale stone,
 // for the wear (storyboard/wear).
-palette(SHIP, { sky: new THREE.Color('#F0D0B8').multiplyScalar(1.45), ground: new THREE.Color('#A88470').multiplyScalar(0.9), ahead: new THREE.Color('#000000') });
+palette(SHIP, { sky: new THREE.Color('#F0D0B8').multiplyScalar(1.6), ground: new THREE.Color('#A88470').multiplyScalar(1.0), ahead: new THREE.Color('#000000') });
 
 export function build({ zones, mats: kit }) {
   const room = zones.zero;
@@ -1173,6 +1173,7 @@ export function build({ zones, mats: kit }) {
     ...kit,
     brass: kit.brass.clone(),
     gilt: std('#C8A050', { rough: 0.3, metal: 0.6, flat: false }),
+    frame: std('#7A5A28', { rough: 0.45, metal: 0.6, flat: false }),               // the pictures' old gilt, darkened
     bedWood: std('#4A2614', { rough: 0.45, flat: false }),
     linen: std('#EEE6DA', { rough: 0.95, flat: false }),
     quilt: cloth(drawQuilt, 256, 256, 1.4, 1.4),
@@ -1231,7 +1232,7 @@ export function build({ zones, mats: kit }) {
   const worn = (material, how = {}) => wear(material, { ship: SHIP, room: 'room', ahead: 0, tint: '#FFF0E8', dirt: '#3A2A24', scale: 2, grime: 0.25, chips: 0, relief: 0.2, contrast: 1.2, mirror: 0.1, low: 0, ...how });
   for (const material of [mats.bedWood, mats.trunk, mats.linen, mats.throw, mats.cushion, mats.velvet, mats.velvetRed, mats.redBook, mats.blueBook, mats.pages, mats.pot, mats.books]) worn(material);
   for (const material of [mats.quilt, mats.drape, mats.plaid, mats.rug, mats.rugUnder]) worn(material, { grime: 0.2, relief: 0.3 });
-  for (const material of [mats.brass, mats.gilt, mats.gold]) worn(material, { grime: 0.15, mirror: 0.75, relief: 0.1 });
+  for (const material of [mats.brass, mats.gilt, mats.gold, mats.frame]) worn(material, { grime: 0.15, mirror: 0.75, relief: 0.1 });
   worn(wall, { grime: 0.2, relief: 0.15, low: 0.3, under: 1.0 });
   worn(floor.material, { grime: 0.3, mirror: 0.7, relief: 0.15 });
   pile.done();
@@ -1258,7 +1259,7 @@ export function build({ zones, mats: kit }) {
 // rises there); the ring brightens as they rise and the things in it gather round their eyes.
 // The light from the oculus goes red with each stroke of the cloister bell.
 const RED = new THREE.Color('#FF2A18');
-const SKY = 3.4;                                    // the oculus light's strength
+const SKY = 4.4;                                    // the oculus light's strength
 export function idle(t, parts, drive = {}) {
   if (!parts?.things) return;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
