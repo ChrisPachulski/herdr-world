@@ -265,8 +265,8 @@ export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
 // distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
 // trunks stacked beside it, two dressed mannequins and a hat stand.
 export const PARLOUR = {
-  chaise: { a: -0.4, r: 4.45, half: [1.0, 0.38], turn: -0.45 },   // to the far side of its rolled arm; turned from square to the wall to face the landing
-  trunks: { a: -0.33, r: 3.5, half: [0.45, 0.3], turn: -0.4 },    // stacked on the carpet in front of the chaise
+  chaise: { a: -0.376, r: 4.624, half: [1.15, 0.38], turn: -0.574 }, // to the far side of its rolled arm; turned side on to the landing
+  trunks: { a: -0.147, r: 2.729, half: [0.45, 0.3], turn: -1.053 }, // stacked under the stair's head, before the chaise's right half as the landing sees it, a way left between them
   forms: [{ a: -0.76, r: 4.95 }, { a: -0.96, r: 4.95 }],
   hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
 };
@@ -962,7 +962,7 @@ export const AREAS = [
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
     budget: 100000,                                 // the wardrobe file's 97,000, the scarf, the hat and what the dress form holds
     lights: 3,
-    spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2, pitch: 0.36 },  // the dome and its lantern at the top, the ground rail and the stair below
+    spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2, pitch: 0.1 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
     shapes: [
       // The stair between its column (and the collar round it at the gallery) and its handrail, the
       // bridge from its head between the bridge's rails, and the gallery between its railing and the

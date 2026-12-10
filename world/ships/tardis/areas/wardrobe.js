@@ -493,6 +493,146 @@ function drawRack(pen, w, h) {
   for (const shift of [-SPAN, 0, SPAN]) for (const c of coats) one(c, shift);
 }
 
+// The ground rail's front row: real coats hung side on in front of the painted row, so the rail
+// has depth when walked up to. Each is a thin shell curved in a shallow arc across its breadth,
+// its shoulders sloping from a wire hanger hooked over the rail, a tapered sleeve hanging down its
+// near side, its hem flaring a little and ending at its own height; 12 to 15 cm apart along the
+// rail, in the painted row's colours with a cream about every sixth, painted with its folds. Four
+// cuts, each drawn instanced. Its geometry: x along the rail, z out toward the wall, y down from it.
+const CUTS = [
+  { long: 1.3, wide: 0.42, flare: 1.1, sleeve: 0.6 },              // a coat
+  { long: 1.5, wide: 0.46, flare: 1.18, sleeve: 0.64 },            // a greatcoat
+  { long: 0.8, wide: 0.42, flare: 1.0, sleeve: 0.58 },             // a jacket
+  { long: 1.12, wide: 0.4, flare: 1.32, sleeve: 0.6 },             // a frock coat
+];
+function coatShape({ long, wide, flare, sleeve }) {
+  const position = [];
+  const uv = [];
+  const index = [];
+  // A grid of points, smooth across: `point(i, j)` for i in 0..cols, j in 0..rows.
+  const grid = (cols, rows, point) => {
+    const base = position.length / 3;
+    for (let j = 0; j <= rows; j += 1) {
+      for (let i = 0; i <= cols; i += 1) {
+        const [p, t] = point(i, j);
+        position.push(...p);
+        uv.push(...t);
+      }
+    }
+    for (let j = 0; j < rows; j += 1) {
+      for (let i = 0; i < cols; i += 1) {
+        const [a, b] = [base + j * (cols + 1) + i, base + (j + 1) * (cols + 1) + i];
+        index.push(a, b, b + 1, a, b + 1, a + 1);
+      }
+    }
+  };
+  // The body: across from the near side (u -1, the room's) to the wall's, down from the shoulders,
+  // bowed along the rail as a coat is round the shoulders it was cut for, deeper toward the hem.
+  grid(6, 6, (i, j) => {
+    const u = (i / 6) * 2 - 1;
+    const v = j / 6;
+    const half = (wide / 2) * (v < 0.4 ? 1 - 0.1 * (v / 0.4) : 0.9 + (flare - 0.9) * ((v - 0.4) / 0.6));
+    const top = 0.05 + 0.1 * Math.abs(u) ** 1.3;
+    const bow = 0.075 * (1 + 0.35 * v) * Math.cos((u * Math.PI) / 2);
+    // The folds stand out of the cloth a little toward the hem.
+    const ripple = 0.012 * v * Math.sin(u * 9 + 1.3);
+    return [[bow + ripple, -(top + v * (long - top)), u * half], [i / 6, v]];
+  });
+  // The sleeve down the near side: a tube narrowing to the cuff, standing a little proud of it.
+  const sz = -(wide / 2) * 0.78;
+  grid(5, 3, (k, s) => {
+    const t = (k / 5) * TAU;
+    const r = 0.055 - 0.015 * (s / 3);
+    return [[0.08 + Math.cos(t) * r, -0.12 - (s / 3) * sleeve, sz + Math.sin(t) * r * 0.8], [0.02 + 0.12 * (k / 5), 0.08 + 0.5 * (s / 3)]];
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// The painted cloth of the front row's coats, white to take each coat's colour: lit at the
+// shoulder and darker to the hem, with soft folds down it, a ridge beside each crease.
+function drawCoatCloth(pen, w, h) {
+  const fall = pen.createLinearGradient(0, 0, 0, h);
+  fall.addColorStop(0, '#FFFFFF');
+  fall.addColorStop(0.25, '#D8D8D8');
+  fall.addColorStop(1, '#787878');
+  pen.fillStyle = fall;
+  pen.fillRect(0, 0, w, h);
+  folds(pen, 0, w, h * 0.12, h, 4, 3);
+  // The edges of its breadth in shade.
+  for (const [x0, x1] of [[0, w * 0.08], [w, w * 0.92]]) {
+    const edge = pen.createLinearGradient(x0, 0, x1, 0);
+    edge.addColorStop(0, 'rgba(0,0,0,0.45)');
+    edge.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = edge;
+    pen.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), h);
+  }
+}
+
+// The wire hanger: its two shoulders down from the hook's neck, and the hook over the rail.
+function hangerShape() {
+  const parts = [];
+  for (const k of [-1, 1]) {
+    const bar = new THREE.CylinderGeometry(0.0022, 0.0022, 0.2, 3, 1, true);
+    bar.rotateX(-k * 1.1);
+    bar.translate(0, -0.08, k * 0.09);
+    parts.push(bar);
+  }
+  const neck = new THREE.CylinderGeometry(0.0025, 0.0025, 0.05, 3, 1, true).translate(0, -0.02, 0);
+  const hook = new THREE.TorusGeometry(0.022, 0.0025, 3, 5, Math.PI * 1.3).rotateY(Math.PI / 2).translate(0, 0.022, 0.0);
+  parts.push(neck, hook);
+  const position = [];
+  for (const part of parts) {
+    const flat = part.toNonIndexed();
+    position.push(...flat.attributes.position.array);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function frontRow(room, arcs, y) {
+  const cloth = std('#FFFFFF', { rough: 0.9, flat: false, side: THREE.DoubleSide });
+  cloth.map = canvasTex(128, 256, drawCoatCloth);
+  const wire = std('#8A7450', { rough: 0.5 });
+  const spots = [];
+  for (const [a0, a1] of arcs) {
+    for (let a = a0 + 0.1, k = Math.round(a0 * 1000); a < a1 - 0.08; k += 1) {
+      const pale = hash(k * 4.7 + 1) < 0.16;
+      const paint = pale ? PALE[k % PALE.length] : COATS[Math.floor(hash(k * 2.3) * COATS.length)];
+      spots.push({ a, k, paint, cut: hash(k * 8.3) < 0.25 ? 2 : Math.floor(hash(k * 3.1) * 4) });
+      a += (0.12 + 0.03 * hash(k * 9.1)) / RAIL;
+    }
+  }
+  const made = [];
+  const turn = new THREE.Matrix4();
+  const tone = new THREE.Color();
+  CUTS.forEach((cut, c) => {
+    const these = spots.filter((spot) => spot.cut === c);
+    if (!these.length) return;
+    const coats = new THREE.InstancedMesh(coatShape(cut), cloth, these.length);
+    these.forEach(({ a, k, paint }, i) => {
+      // Each turned a little on its hook and a little longer or shorter than the cut.
+      const m = place(a, RAIL, y, a + (hash(k * 4.1) - 0.5) * 0.14).multiply(turn.makeScale(1, 0.94 + 0.12 * hash(k * 1.3), 1));
+      coats.setMatrixAt(i, m);
+      coats.setColorAt(i, tone.set(paint).multiplyScalar(1.25 * (0.85 + 0.3 * hash(k * 5.9))));
+    });
+    coats.name = 'tardis-wardrobe-front-row';
+    room.add(coats);
+    made.push(coats);
+  });
+  const hangers = new THREE.InstancedMesh(hangerShape(), wire, spots.length);
+  spots.forEach(({ a, k }, i) => hangers.setMatrixAt(i, place(a, RAIL, y, a + (hash(k * 4.1) - 0.5) * 0.14)));
+  room.add(hangers);
+  made.push(hangers);
+  return made;
+}
+
 // An upper bay's rail, the clothes facing the room, 45 cm across, a dark gap between each:
 // frock coats with lapels and two rows of buttons, belted white gowns, braided uniform coats.
 function drawBay(pen, w, h) {
@@ -1056,8 +1196,9 @@ function chaise(pile, mats) {
   const { a: place, r, half, turn = 0 } = PARLOUR.chaise;
   const a = place + turn;
   const p = turned(place, r, a);
-  // Its block reaches 5 cm past its rolled arm.
-  const [hu, hv] = [half[0] - 0.05, half[1]];
+  // Its block reaches 5 cm past its rolled arm, and 3 cm past its front and back, so the throw
+  // falling down its front stays inside it.
+  const [hu, hv] = [half[0] - 0.05, half[1] - 0.03];
   // A carved dark frame with a gilt line, on four cabriole legs ending in gilt pads.
   pile.put(mats.oak, CUBE, p(0, 0.29, 0), [0, a, 0], [hu * 2 - 0.04, 0.12, hv * 2]);
   for (const y of [0.235, 0.345]) pile.put(mats.gilt, CUBE, p(0, y, -hv - 0.004), [0, a, 0], [hu * 2 - 0.06, 0.012, 0.01]);
@@ -2190,7 +2331,10 @@ export function build({ zones, mats: kit }) {
   const painted = mats.pools.done(room);
   // The clothes, packed close, would shade each other to black; they are left out of the bake.
   const cards = room.children.filter((mesh) => mesh.material && (mesh.material === mats.rack || mesh.material === mats.bay));
-  occlude(room, { skip: [...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, ...painted, hung, ...cards], cell: 0.1 });
+  // The ground rail's real front row, but for at the lowest graphics level, where the rail holds
+  // its plain garments instead.
+  const front = LOW ? [] : frontRow(room, groundArcs, LEVEL + 1.95);
+  occlude(room, { skip: [...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, ...painted, hung, ...cards, ...front], cell: 0.1 });
   cheaperLamps(room);
   return { leaves, open: 0, mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
