@@ -38,8 +38,17 @@ const BOOKCASE = [1.95, 2.75];                      // the bookcase's reach roun
 // in the roundels' hollows.
 function roundels() {
   const draw = (lit) => (pen, w, h) => {
-    pen.fillStyle = lit ? '#000000' : '#D8D0C0';
+    pen.fillStyle = lit ? '#000000' : '#A08068';
     pen.fillRect(0, 0, w, h);
+    // Aged plaster: a mottle of warmer and darker patches.
+    if (!lit) {
+      for (let k = 0; k < 220; k += 1) {
+        pen.fillStyle = `rgba(${k % 2 ? '70,44,30' : '190,150,110'},${0.05 + 0.05 * hash(k)})`;
+        pen.beginPath();
+        pen.arc(hash(k * 3.1) * w, hash(k * 5.7) * h, 6 + 18 * hash(k * 7.3), 0, TAU);
+        pen.fill();
+      }
+    }
     const s = w / 2;
     // Each roundel is a dish let into the wall: a hard rim, and a crescent of shadow under its
     // upper lip.
@@ -50,16 +59,25 @@ function roundels() {
         pen.fill();
       };
       if (lit) {
+        // The roundel's own glow, and the soft light it throws on the wall round it.
+        const halo = pen.createRadialGradient(x, y, s * 0.36, x, y, s * 0.78);
+        halo.addColorStop(0, 'rgba(255,205,160,0.42)');
+        halo.addColorStop(1, 'rgba(255,205,160,0)');
+        pen.fillStyle = halo;
+        disc(s * 0.78);
         const glow = pen.createRadialGradient(x, y, 0, x, y, s * 0.36);
-        glow.addColorStop(0, '#FFE8D0');
-        glow.addColorStop(0.72, '#C89A78');
-        glow.addColorStop(0.86, '#201C28');
-        glow.addColorStop(1, '#000000');
+        glow.addColorStop(0, '#FFF0D8');
+        glow.addColorStop(0.6, '#FFC878');
+        glow.addColorStop(0.9, '#C07838');
+        glow.addColorStop(1, '#402010');
         pen.fillStyle = glow;
         disc(s * 0.36);
         continue;
       }
-      pen.fillStyle = '#8E8678';
+      // Grime gathered under each rim.
+      pen.fillStyle = 'rgba(60,36,24,0.35)';
+      disc(s * 0.46, s * 0.05);
+      pen.fillStyle = '#7A6250';
       disc(s * 0.4);
       pen.fillStyle = '#A49C8C';
       disc(s * 0.36);
@@ -74,7 +92,7 @@ function roundels() {
       pen.fillStyle = dish;
       disc(s * 0.36, s * 0.07);
       pen.restore();
-      pen.strokeStyle = '#F6F2EA';
+      pen.strokeStyle = '#C8A47E';
       pen.lineWidth = s * 0.03;
       pen.beginPath();
       pen.arc(x, y, s * 0.42, 0, TAU);
@@ -87,7 +105,7 @@ function roundels() {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
   }
-  const wall = std('#F0E0D0', { rough: 0.8, flat: false, emissive: '#FFC890', ei: 0.6 });
+  const wall = std('#FFF4EC', { rough: 0.8, flat: false, emissive: '#FFE0C4', ei: 1.1 });
   wall.map = map;
   wall.emissiveMap = glow;
   return wall;
@@ -96,8 +114,14 @@ function roundels() {
 // Pale stone floor, inlaid with rings of brass round the zero field.
 function stone() {
   const texture = canvasTex(1024, 1024, (pen, w) => {
-    pen.fillStyle = '#9A8C80';
+    pen.fillStyle = '#6E4C38';
     pen.fillRect(0, 0, w, w);
+    for (let k = 0; k < 300; k += 1) {
+      pen.fillStyle = `rgba(${k % 2 ? '40,24,16' : '150,110,80'},0.08)`;
+      pen.beginPath();
+      pen.arc(hash(k * 2.3) * w, hash(k * 4.9) * w, 10 + 40 * hash(k * 6.1), 0, TAU);
+      pen.fill();
+    }
     const c = w / 2;
     for (let i = 0; i < 18; i += 1) {
       const a0 = (i / 18) * TAU;
@@ -184,7 +208,16 @@ function drum(parent, material, heights) {
 
 // The dome, its ribs, and the oculus at its top, which turns.
 function dome(room, pile, mats) {
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(DOME, 48, 7, 0, TAU, EYE, RIM - EYE), std('#E4DED2', { rough: 0.9, flat: false, side: THREE.BackSide, emissive: '#B8B0D0', ei: 0.12 }));
+  const plaster = std('#FFFFFF', { rough: 0.9, flat: false, side: THREE.BackSide, emissive: '#3A2420', ei: 0.4 });
+  plaster.map = canvasTex(16, 128, (pen, w, h) => {
+    const fall = pen.createLinearGradient(0, 0, 0, h);
+    fall.addColorStop(0, '#40322E');
+    fall.addColorStop(0.6, '#806660');
+    fall.addColorStop(1, '#A88E84');
+    pen.fillStyle = fall;
+    pen.fillRect(0, 0, w, h);
+  });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(DOME, 48, 7, 0, TAU, EYE, RIM - EYE), plaster);
   shell.position.set(CX, BASE, CZ);
   room.add(shell);
   for (let i = 0; i < 12; i += 1) {
@@ -342,7 +375,7 @@ function drawQuilt(pen, w, h) {
 // A round rug: rings of rust, gold and blue round a floral field.
 function drawRoundRug(pen, w, h) {
   const c = w / 2;
-  for (const [r, color] of [[1, '#2A1C30'], [0.95, '#B8904A'], [0.92, '#6A1E22'], [0.8, '#B8904A'], [0.78, '#3A1A2A'], [0.3, '#B8904A'], [0.27, '#1E2A4A']]) {
+  for (const [r, color] of [[1, '#2A1C24'], [0.95, '#7A5A3A'], [0.92, '#5A1E20'], [0.8, '#7A5A3A'], [0.78, '#3A1A22'], [0.3, '#6A4A30'], [0.27, '#2A2232']]) {
     pen.fillStyle = color;
     pen.beginPath();
     pen.arc(c, c, c * r, 0, TAU);
@@ -352,7 +385,7 @@ function drawRoundRug(pen, w, h) {
     const n = Math.round(rr * 60);
     for (let k = 0; k < n; k += 1) {
       const t = (k / n) * TAU + rr * 5;
-      pen.fillStyle = ['#C89A5A', '#7A2A2A', '#5A6A9A', '#D8C8A0'][k % 4];
+      pen.fillStyle = ['#7A5A3A', '#6A2424', '#4A4460', '#8A7458'][k % 4];
       pen.beginPath();
       pen.ellipse(c + Math.cos(t) * c * rr, c + Math.sin(t) * c * rr, c * 0.018, c * 0.01, t, 0, TAU);
       pen.fill();
@@ -741,7 +774,7 @@ function field(room, mats) {
 
 // The room's fill, warm from its glowing roundels and the lamps, a little rosy off the pale stone,
 // for the wear (storyboard/wear).
-palette(SHIP, { sky: new THREE.Color('#F0C8A8').multiplyScalar(0.62), ground: new THREE.Color('#B07A60').multiplyScalar(0.42), ahead: new THREE.Color('#000000') });
+palette(SHIP, { sky: new THREE.Color('#F0D8C8').multiplyScalar(0.95), ground: new THREE.Color('#A88470').multiplyScalar(0.5), ahead: new THREE.Color('#000000') });
 
 export function build({ zones, mats: kit }) {
   const room = zones.zero;
@@ -820,7 +853,7 @@ export function build({ zones, mats: kit }) {
   const leaves = doors(room, mats);
   const zero = field(room, mats);
 
-  const sky = new THREE.PointLight('#FFD8B8', 1.8, 13, 1);
+  const sky = new THREE.PointLight('#FFE8D8', 2.4, 13, 1);
   sky.position.set(CX, LEVEL + 3.6, CZ);
   room.add(sky);
   const lamp = new THREE.PointLight('#FFC890', 1.6, 7, 1);
@@ -842,7 +875,7 @@ export function idle(t, parts, drive = {}) {
   if (!parts?.things) return;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.sky.color.copy(parts.base).lerp(RED, bell);
-  parts.sky.intensity = 1.8 * (1 + 0.8 * bell);
+  parts.sky.intensity = 2.4 * (1 + 0.8 * bell);
   parts.eye.rotation.y = t * 0.03;
   const breath = 0.5 + 0.5 * Math.sin(t * 0.7);
   const feet = drive.feet;
