@@ -180,9 +180,13 @@ plus 0.08 m clear of every square the hull marks in that slab (`clearanceOf`). A
 places, and is not shown, until its ship is listed, its solid made and its figure's room for
 standing easy worked out: nothing is taken for clear. Its places, and every answer about a place,
 are worked out again whenever the berth, the floor, the hull itself, its solid or where the hull
-stands changes; a pilot whose place no longer fits goes to the nearest that does, walking when the
-way there is clear, else put there. Shown again, or put at a place, a pilot starts its clip there at
-once: a clip it played elsewhere, faded out over the new place, once put its skin 2 cm into the
+stands changes: the answers at once, the places a share a frame beside the pilots (`spotsJob`,
+Cost), and the old places are never used again. Meanwhile a pilot already out whose own place
+still fits stands on there, shown, with no walk and no decision, each clip it plays fitted to the
+new answers; one whose place no longer fits is not shown till its places are made, then goes to
+the nearest that does, walking when the way there is known clear, else put there. A pilot walking
+when they change stops where it is. Shown again, or put at a place, a pilot starts its clip there
+at once: a clip it played elsewhere, faded out over the new place, once put its skin 2 cm into the
 TARDIS in the first frame its pilot was shown (2026-12-09).
 
 **Its ways** (`clearWay`, `wayOf`) are clear when every quarter metre is a place as above and its
@@ -209,8 +213,10 @@ nearest point and over every bearing it spans.
 
 **Where it works and idles.** A pilot works at the first of its places, in their order (the middle
 of the nose first), where one of its idles, looks or work clips fits, by either rule above, and at
-the first of all only where none fits anywhere; strolling, it tries places where one fits before
-the others, and, when twelve tries anywhere find no way, its twelve nearest places past 1.2 m,
+the first of all only where none fits anywhere. That is found beside the pilots, a fit at a time
+(below), once its places are made: till then a pilot not yet out is not put out, and one out with
+work or a call stands where it is and decides again a second later. Strolling, it tries places
+where one fits before the others, and, when twelve tries anywhere find no way, its twelve nearest places past 1.2 m,
 nearest first: by a big hull most ways across it are shut, and the Falcon's second pilot, put out
 where short ways were open, found none in its tries anywhere and never walked (2026-12-09). It
 strolls only to a place it has a way on from: a way is not always clear back, the walk reaching
@@ -231,8 +237,9 @@ turn, a way each, the turn going round them (taken in a fixed order, the first p
 more to ask, kept the last ten from walking in five minutes): working or called, the way to where
 it works; strolling, the ways from where it stands to
 its twelve nearest places past 1.2 m, nearest first, and from each it can reach, the ways on.
-Whether a clip fits at a place is worked out the same way, three fits a frame, for the places
-nearest each strolling pilot. A pilot just stopped turns only once its walk has faded out: its
+Whether a clip fits at a place is worked out the same way, three fits a frame: first where each
+pilot works, the pilots not yet out before the others, then the places nearest each strolling
+pilot. A pilot just stopped turns only once its walk has faded out: its
 stride was fitted along the way, not turned (the TARDIS's pilot, turning as it arrived, once put a
 foot 5 cm into the plinth).
 
@@ -308,8 +315,8 @@ Keeping them off their ships costs, measured in the page with 29 pilots out by 2
 (2026-12-09, three runs): each ship's solid 5 to 85 ms in all, then made 4 ms a frame over 2 to 15
 frames; each figure's room 0.2 to 0.65 s of work, then about 3 ms a frame while there is any; each look
 at whether a ship's parts have moved 0.2 to 0.4 ms on average, twice a second a ship; a pilot's
-places worked out again 35 to 130 ms at the most, and a way asked once for each place it starts
-from, 0.6 to 1.1 ms on average. While the page loads, single frames of that work ran to 38 ms (a
+places worked out again in one frame 35 to 130 ms at the most, and a way asked once for each place
+it starts from, 0.6 to 1.1 ms on average. While the page loads, single frames of that work ran to 38 ms (a
 share of a solid) and 76 ms (a figure's poses), the page busy with everything else it loads.
 Both shares are now counted in work, 3,000 triangles and eight poses a frame, not in time: counted
 in time, what a pilot knew after so many frames, and so where it was first put, hung on how fast
@@ -317,4 +324,13 @@ the machine was, and the tests failed now and then under load (2026-12-09). The 
 better: asked for when a pilot decided, up to twelve fitted at once, a frame ran to 130 ms (p95 23 ms,
 28 pilots, 2026-12-09); worked out beside the pilots, the pilots' whole tick takes, with every
 session idle and 30 pilots out after 70 s, 2.1 ms (median), 4 ms (p95) and 10 ms at the most
-(2,184 frames, load 3.5). `report().costs` gives them; `resetCosts()` starts them over.
+(2,184 frames, load 3.5). The places were no better either: made in the frame a berth, its ship
+or its solid changed, a frame spent up to 45 ms on them with ships berthed late and the hall laid
+out again (`w-rebuild`, 2026-12-09). They are now made 60 candidates a frame over all pilots
+(`PLACES`, `spotsJob`), the pilots not yet out first, and where a pilot works is found after,
+within the three fits a frame: in the same run no frame spent over 4.7 ms on places, and the
+pilots' whole tick stayed under 9.2 ms through both layouts (load 6 to 7). Put out, a pilot comes
+5 to 15 frames later than when its places were made at once (the 32 ships of the tests' hall, the
+last out at frame 485 against 471); at 40 a frame the places fall behind the solids and the last
+comes 87 frames later. `report().costs` gives them (`spotsMost` the most a frame spent on places,
+`spotsAsked` the most candidates a frame asked); `resetCosts()` starts them over.

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind, workOnFigure, envelopeOf } from './figure.js';
-import { WORK_TURN, CALL_CLEAR, moodOf, wanted, spotsOf, standable, clearWay, wayOf, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
+import { WORK_TURN, CALL_CLEAR, PLACES, moodOf, wanted, spotsOf, standable, clearWay, wayOf, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { solidOf, poseOf, refreshSolid, anyNear } from './solid.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS, buildShip } from '../ships/index.js';
@@ -1145,6 +1145,26 @@ test("a hull hidden (as while the owner sits inside it) gives its pilot the same
   assert.deepEqual(spotsWith({ ...berth, id: 'kestrel' }, box), a);
 });
 
+test('every ship of the stable has its places made a share a tick, never more than PLACES candidates a tick over all pilots, and they are what spotsOf gives', { timeout: 600000 }, () => {
+  const { bowl, floor, ships } = stable();
+  const astronaut = { ...figure, cast: new Map(ships.map(({ berth: b }) => [b.id, [figure]])) };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(new THREE.Scene(), astronaut, () => ({ spaces: ships.map(({ berth: b }) => ({ berth: 'a:' + b.id, workspaces: [{ agents: [{ status: 'idle' }] }] })), berths: ships.map(({ berth: b }) => ({ machine: 'a', id: b.id, berth: b, still: true })), flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: ships.map(({ berth: b, hull }) => ({ key: 'a:' + b.id, hull })) }), camera);
+  const made = () => pilots.where().length === ships.length && pilots.where().every((p) => p.spots.length && !p.making);
+  let ticks = 0;
+  for (; ticks < 20000 && !made(); ticks += 1) pilots.tick(1 / 60, ticks / 60);
+  assert.ok(made(), 'every pilot has its places after ' + ticks + ' ticks');
+  const { spotsAsked, spotsMade } = pilots.report().costs;
+  assert.equal(spotsAsked, PLACES, 'the most candidates one tick asked');
+  assert.equal(spotsMade, ships.length);
+  for (const { berth: b, hull } of ships) {
+    const p = pilots.where().find((q) => q.ship === 'a:' + b.id);
+    const want = spotsOf(floor, bowl, b, clearanceOf(solidOf(hull, b.y), poseOf(hull), figure).place);
+    assert.deepEqual(p.spots.map((spot) => [spot.x, spot.z, spot.rank]), want.map((spot) => [spot.x, spot.z, spot.rank]), b.id);
+  }
+});
+
 test('a hull that moves after its pilot\'s spots are worked out has them worked out again, and the pilot moved off it', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
@@ -1189,7 +1209,7 @@ const near = (spots, at) => spots.some((spot) => Math.max(Math.abs(spot.x - at.x
 
 test("a part of the ship shown after its solid is made blocks the spots it covers, and they stay blocked when it is hidden again", () => {
   const first = pilotBy(hullIn(berth));
-  first.tick(1 / 60, 0);
+  for (let i = 0; i < 600 && !first.where()[0]?.spots.length; i += 1) first.tick(1 / 60, i / 60);
   const spot = first.where()[0].spots[3];
   const { hull, part } = withPart(spot, false);
   const pilots = pilotBy(hull);
@@ -1209,7 +1229,7 @@ test("a part of the ship shown after its solid is made blocks the spots it cover
 
 test("a part of the ship moved onto a spot after its solid is made blocks it", () => {
   const first = pilotBy(hullIn(berth));
-  first.tick(1 / 60, 0);
+  for (let i = 0; i < 600 && !first.where()[0]?.spots.length; i += 1) first.tick(1 / 60, i / 60);
   const spots = first.where()[0].spots;
   const spot = spots[spots.length - 1];
   const { hull, part } = withPart({ x: spot.x, z: spot.z + 40 }, true);
@@ -1219,6 +1239,72 @@ test("a part of the ship moved onto a spot after its solid is made blocks it", (
   part.position.z -= 40;
   for (let i = 30; i < 90; i += 1) pilots.tick(1 / 60, i / 60);
   assert.ok(!near(pilots.where()[0].spots, spot), 'the part moved onto the spot blocks it');
+});
+
+// A pilot out by the test ship, standing for good at where it stands, and the part, hidden: shown at
+// the place given (where), so its ship's solid changes under the pilot.
+const outBy = () => {
+  const { hull, part } = withPart({ x: 0, z: 0 }, false);
+  const pilots = pilotBy(hull);
+  let s = untilOut(pilots);
+  for (let i = 0; i < 600 && pilots.where()[0].state === 'walk'; i += 1) pilots.tick(1 / 60, (s += 1 / 60));
+  const [p] = pilots.where();
+  Object.assign(p, { state: 'idle', until: s + 1000 });
+  return { hull, part, pilots, p, s };
+};
+// Ticks until the pilot's places are made again after its ship's part is shown at where, and on
+// till they are made; gives what it was on each tick meanwhile, and the time.
+const remade = ({ part, pilots, p, s }, where) => {
+  part.position.set(where.x, berth.y + 0.6, where.z);
+  part.visible = true;
+  const seen = [];
+  for (let i = 0; i < 600 && !(seen.length && !p.making); i += 1) {
+    pilots.tick(1 / 60, (s += 1 / 60));
+    if (p.making || seen.length) seen.push({ making: !!p.making, spots: p.spots.length, shown: p.copy.root.visible, x: p.x, z: p.z, state: p.state });
+  }
+  assert.ok(seen.length && !p.making, 'its places were made again');
+  return { seen, s };
+};
+
+test("a pilot already out whose ship's solid changes stands on, shown, while its place still fits, and has fresh places once they are made", () => {
+  const out = outBy();
+  const { hull, pilots, p } = out;
+  const at = { x: p.x, z: p.z };
+  const far = [...p.spots].sort((u, w) => Math.hypot(w.x - at.x, w.z - at.z) - Math.hypot(u.x - at.x, u.z - at.z))[0];
+  const { seen, s } = remade(out, far);
+  const during = seen.filter((tick) => tick.making);
+  assert.ok(during.length >= 2, 'made a share a tick, over ' + during.length + ' ticks');
+  for (const tick of during) {
+    assert.equal(tick.spots, 0, 'no old spot is used once its key has changed');
+    assert.ok(tick.shown, 'shown while its place fits');
+    assert.ok(tick.x === at.x && tick.z === at.z && tick.state !== 'walk', 'standing on where it stood: ' + JSON.stringify(tick));
+  }
+  const last = seen[seen.length - 1];
+  assert.ok(last.shown && last.spots > 0);
+  const fresh = hullClear(hull, berth.y, figure);
+  for (const spot of p.spots) assert.ok(fresh(spot.x, spot.z), 'a spot where the part is: ' + spot.x + ',' + spot.z);
+  assert.ok(!near(p.spots, far), 'no spot within reach of the part');
+  assert.ok(fresh(p.x, p.z));
+  pilots.tick(1 / 60, s + 1 / 60);
+  assert.ok(p.copy.root.visible && Math.hypot(p.x - at.x, p.z - at.z) < 1e-9, 'and it stays where it stood');
+});
+
+test("a pilot already out whose place no longer fits its ship's changed solid is not shown till its places are made, then put at the nearest", () => {
+  const out = outBy();
+  const { hull, p } = out;
+  const at = { x: p.x, z: p.z };
+  const { seen, s } = remade(out, at);
+  const during = seen.filter((tick) => tick.making);
+  assert.ok(during.length >= 2, 'made a share a tick, over ' + during.length + ' ticks');
+  for (const tick of during) assert.ok(!tick.shown && tick.spots === 0, 'not shown where it no longer fits: ' + JSON.stringify(tick));
+  // Shown again the tick after its places are made, at the nearest of them.
+  out.pilots.tick(1 / 60, s + 1 / 60);
+  const nearest = [...p.spots].sort((u, w) => Math.hypot(u.x - at.x, u.z - at.z) - Math.hypot(w.x - at.x, w.z - at.z))[0];
+  assert.ok(p.copy.root.visible, 'shown again');
+  assert.ok(Math.hypot(p.x - nearest.x, p.z - nearest.z) < 1e-9, 'at the nearest spot: ' + p.x + ',' + p.z);
+  const fresh = hullClear(hull, berth.y, figure);
+  assert.ok(!fresh(at.x, at.z), 'where it stood is no place now');
+  assert.ok(fresh(p.x, p.z));
 });
 
 test("a figure's room is worked out for standing easy, walking and idling alone when asked for only those, and its other clips after", () => {
@@ -1333,7 +1419,7 @@ test('a pilot works at the first spot, in their order, where one of its idles or
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
   const pilots = createPilots(scene, figure, () => ({ spaces: [space(['working'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
-  pilots.tick(1 / 60, 0);
+  const out = Math.round(untilOut(pilots) * 60);
   const [p] = pilots.where();
   const first = p.spots[0];
   assert.ok(Math.hypot(first.x - spot.x, first.z - spot.z) < 1e-6, 'the nose spot is still a spot');
@@ -1343,7 +1429,7 @@ test('a pilot works at the first spot, in their order, where one of its idles or
   assert.ok(LOOPING.some((name) => p.clear.loops(name, work.x, work.z) || p.clear.loopsAt(name, work.x, work.z, Math.atan2(work.look.x - work.x, work.look.z - work.z))), 'a loop fits where it works');
   assert.ok(Math.hypot(p.x - work.x, p.z - work.z) < 1e-6, 'and it starts there');
   const played = new Set();
-  for (let i = 1; i < 60 * 30; i += 1) {
+  for (let i = out + 1; i < 60 * 30; i += 1) {
     pilots.tick(1 / 60, i / 60);
     played.add(p.copy.playing());
   }
