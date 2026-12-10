@@ -236,10 +236,10 @@ export function ringDeckMaterial() {
       pen.fillStyle = i % 3 ? 'rgba(29,28,26,0.17)' : 'rgba(204,202,193,0.16)';
       pen.fillRect(w * hash(i + 85), h * hash(i + 903), 1 + 11 * hash(i + 31), 1);
     }
-  }, [384, 256], { metal: 0.5, rough: 0.12 });
+  }, [384, 256], { metal: 0.5, rough: 0.1 });
   // Dark, worn, with a soft sheen of the lamps in it.
   ringSteel.color.set('#5E5E5C');
-  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.6, chips: 0.01, relief: 0.35, bare: '#6E6A64', dirt: '#2C2824', contrast: 1.5, mirror: 2.6, spread: 0.14, fill: 0.8 });
+  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.55, chips: 0.01, relief: 0.35, bare: '#6E6A64', dirt: '#2C2824', contrast: 1.5, mirror: 4.2, spread: 0.12, fill: 0.8 });
   return ringSteel;
 }
 
@@ -620,7 +620,7 @@ function niche(bins, wall, a, b) {
   }
   // A loose bundle of cables, grey, black, red and pale, drops in at one end from over the bay
   // and sags across it to the other, bound together where it comes in (21, 22).
-  const loom = [bins.cable, bins.red, bins.kit, bins.cable, bins.reveal, bins.red, bins.kit, bins.cable];
+  const loom = [bins.kit, bins.red, bins.kit, bins.hose, bins.kit, bins.red, bins.gutter, bins.kit];
   loom.forEach((into, j) => {
     const d = back + 0.04 + 0.014 * (j % 4);
     const spread = (j - 3.5) * 0.022;
