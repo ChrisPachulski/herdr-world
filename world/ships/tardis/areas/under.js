@@ -7,7 +7,7 @@
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral } from '../kit.js';
 import { PIT, DECK, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
-import { metal } from '../worn.js';
+import { metal, plain } from '../worn.js';
 
 const CEIL = PIT - 0.05;                            // the underside of the grating
 const ROOM = 6.9;                                   // the round wall down here, from the middle
@@ -499,6 +499,86 @@ function treadGrate() {
   return material;
 }
 
+// The treads as the target has them: open steel grating, a square mesh right across each tread
+// that the dark under the stair shows through, its bars lit warm along their edges; a steel nosing
+// along its front set with a row of small amber lit slots, each barred across; and no risers.
+// At the lowest graphics level the tread is a plain steel plate and the slots one plain amber strip.
+const MESH = 0.043;                                 // a square of the grating, bar to bar, in metres
+const SLOTS = 28;                                   // the lit slots along a nosing
+function openTread(across, deep) {
+  if (plain) return { grate: std('#4A4038', { rough: 0.55, metal: 0.4, side: THREE.DoubleSide }), slots: basic('#C07A2A') };
+  const cells = 4;                                  // squares to a tile
+  const draw = (alpha) => (pen, w, h) => {
+    const c = w / cells;
+    const bar = c * 0.3;
+    pen.fillStyle = '#000000';
+    pen.fillRect(0, 0, w, h);
+    for (let k = 0; k < cells; k += 1) {
+      for (const [x, y, bw, bh] of [[k * c - bar / 2, 0, bar, h], [0, k * c - bar / 2, w, bar]]) {
+        if (alpha) {
+          pen.fillStyle = '#FFFFFF';
+          pen.fillRect(x, y, bw, bh);
+          if (x < 0) pen.fillRect(x + w, y, bw, bh);
+          if (y < 0) pen.fillRect(x, y + h, bw, bh);
+          continue;
+        }
+        const g = bw < bh ? pen.createLinearGradient(x, 0, x + bw, 0) : pen.createLinearGradient(0, y, 0, y + bh);
+        g.addColorStop(0, '#F0D0A0');               // the edge that catches the light
+        g.addColorStop(0.35, '#A89070');
+        g.addColorStop(1, '#4A3A2A');
+        pen.fillStyle = g;
+        pen.fillRect(x, y, bw, bh);
+        if (x < 0) pen.fillRect(x + w, y, bw, bh);
+        if (y < 0) pen.fillRect(x, y + h, bw, bh);
+      }
+    }
+    if (!alpha) {
+      for (let k = 0; k < 30; k += 1) {             // rust and grime in patches over the bars
+        pen.fillStyle = jit(k, 7) > 0.5 ? 'rgba(90,44,16,0.35)' : 'rgba(20,14,8,0.35)';
+        pen.fillRect(jit(k, 8) * w, jit(k, 9) * h, 4 + 16 * jit(k, 10), 4 + 16 * jit(k, 11));
+      }
+    }
+  };
+  const tile = (alpha) => {
+    const texture = canvasTex(128, 128, draw(alpha));
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(across / (MESH * cells), deep / (MESH * cells));
+    texture.anisotropy = 8;
+    if (alpha) texture.colorSpace = THREE.NoColorSpace;
+    return texture;
+  };
+  const grate = std('#FFFFFF', { rough: 0.42, metal: 0.55, side: THREE.DoubleSide, emissive: '#7A5226', ei: 0.75 });
+  grate.map = tile(false);
+  grate.emissiveMap = grate.map;
+  grate.alphaMap = tile(true);
+  grate.alphaTest = 0.35;
+  // The nosing's face: dark steel, and on it the slots, each a small lit amber window barred across.
+  const strip = canvasTex(1024, 32, (pen, w, h) => {
+    pen.fillStyle = '#1E140C';
+    pen.fillRect(0, 0, w, h);
+    const pitch = w / SLOTS;
+    for (let k = 0; k < SLOTS; k += 1) {
+      const x = k * pitch + pitch * 0.17;
+      const sw = pitch * 0.66;
+      const g = pen.createLinearGradient(0, 3, 0, h - 3);
+      g.addColorStop(0, '#F09A3C');
+      g.addColorStop(0.5, '#FFE4B4');
+      g.addColorStop(1, '#E08C34');
+      pen.fillStyle = g;
+      pen.fillRect(x, 3, sw, h - 6);
+      pen.fillStyle = 'rgba(110,52,12,0.75)';
+      for (const y of [0.26, 0.4, 0.54, 0.68, 0.82]) pen.fillRect(x, h * y, sw, 1.4);
+      pen.strokeStyle = 'rgba(10,6,2,0.9)';
+      pen.lineWidth = 2;
+      pen.strokeRect(x, 3, sw, h - 6);
+    }
+  });
+  const slots = basic('#FFE0BC');                  // a little toward amber, so the lit slots never read white
+  slots.map = strip;
+  return { grate, slots };
+}
+
 function stairs(scene, mats, step) {
   const well = new THREE.Group();
   well.name = 'tardis-under-stairs';
@@ -516,12 +596,21 @@ function stairs(scene, mats, step) {
   const stringer = metal(std('#5A5248', { rough: 0.6, metal: 0.5 }), { grime: 0.95, chips: 0.06, bare: '#9A8E78', relief: 0.4, dirt: '#1E160E' });
   // The head of the well: a plate from the top step out under the grating's lip, which the feet walk on.
   pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run * 0.5 + 0.13), [0, PIT - 0.035, z1 + 0.065 - run * 0.25]);
+  // The treads: open grating on a steel nosing with its lit slots, and open behind (openTread()).
+  const across = 2 * WELL.step;
+  const tread = run + 0.03;
+  const open = openTread(across, tread);
+  const nosing = metal(std('#8A7058', { rough: 0.45, metal: 0.55, emissive: '#4A2E14', ei: 1 }), { grime: 0.8, chips: 0.05, bare: '#9A8E78', relief: 0.3, dirt: '#1E160E' });
+  const grating = new THREE.PlaneGeometry(across, tread).rotateX(-Math.PI / 2);
+  const lip = new THREE.BoxGeometry(across, 0.07, 0.035);
+  const lit = new THREE.PlaneGeometry(across - 0.04, 0.052).rotateY(Math.PI);
   for (let i = 0; i < count - 1; i += 1) {
     const y = PIT - rise * (i + 1);
     const z = z1 - (i + 1) * run;
-    pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run + 0.03), [0, y - 0.025, z]);
-    pile.put(mats.iron, new THREE.BoxGeometry(2 * WELL.step, rise, 0.02), [0, y + rise / 2, z + run / 2]);
-    pile.put(mats.brass, new THREE.BoxGeometry(2 * WELL.step, 0.03, 0.04), [0, y + 0.01, z + run / 2 - 0.02]);
+    const front = z - tread / 2;
+    pile.put(open.grate, grating, [0, y - 0.006, z]);
+    pile.put(nosing, lip, [0, y - 0.035, front + 0.0175]);
+    pile.put(open.slots, lit, [0, y - 0.035, front - 0.0015]);
   }
   const fall = -Math.atan2(PIT - UNDER, z1 - z0);
   const length = Math.hypot(PIT - UNDER, z1 - z0);
