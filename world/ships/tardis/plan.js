@@ -871,7 +871,7 @@ export const AREAS = [
     name: 'East corridor',
     zone: 'east',
     origin: [HALLS.east[0][0], LEVEL, HALLS.east[0][1]],
-    budget: 9000,
+    budget: 12000,                                  // its lamps in bevelled bronze frames, the ceiling's in hexagons (9,000 before)
     lights: 2,
     spawn: { at: [HALLS.east[2][0], LEVEL, HALLS.east[2][1]], facing: -Math.PI / 2 },
     shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...closets('east')],
@@ -883,7 +883,7 @@ export const AREAS = [
     name: 'West loop',
     zone: 'loopWest',
     origin: [HALLS.loopWest[0][0], LEVEL, HALLS.loopWest[0][1]],
-    budget: 9000,
+    budget: 12000,                                  // its lamps in bevelled bronze frames, the ceiling's in hexagons (9,000 before)
     lights: 2,
     spawn: { at: [laid(-14, -25)[0], LEVEL, laid(-14, -25)[1]], facing: 0 },
     shapes: [
