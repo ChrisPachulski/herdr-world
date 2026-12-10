@@ -12,8 +12,7 @@
 // y = 0, the saucer's middle at the origin, bearings atan2(x, z).
 import { surfaces } from './kit.js';
 import { ringDeckMaterial, ringDeckUV } from './ramp.js';
-import { wear, cheaperLamps } from './wear.js';
-import { occlude } from './shade.js';
+import { wear, cheaperLamps, occlude } from '../../../storyboard/shipkit.js';
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { within } from '../../floorplan.js';
 import { RING, ring, SMUGGLING, SMUGGLING_BAYS, PLATES, SMUGGLING_FLOOR, plateSpot, compartmentFloor, downAt, upAt, hideAt } from './plan.js';

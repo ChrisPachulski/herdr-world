@@ -34,8 +34,7 @@ import { AX, AY, GROW, POD_R, POD_BACK, CONE as HULL_CONE, TIP as HULL_TIP, toRo
   RING, COCKPIT, CANOPY_CHIN, POD_SIDE_ANGLES, POD_SIDE_AFT, POD_SIDE_FRONT, POD_SIDE_SPLIT, coneTaper, TUBE_PATH, SEATS, SEATED_EYE, HELM,
   AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS } from './plan.js';
 import { reading, readout } from '../../hyperdrive.js';
-import { wear, fill as fillWith, relief, cheaperLamps } from './wear.js';
-import { occlude } from './shade.js';
+import { wear, fill as fillWith, relief, cheaperLamps, occlude } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 const ONE = new THREE.Vector3(1, 1, 1);

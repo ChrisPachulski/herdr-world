@@ -21,8 +21,7 @@ import { bin, block, hash, lampFlicker, quad, ribbedHose, soilAtFloor, surfaces 
 import { lensBank, paddedArch, padding } from './ramp.js';
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
 import { HOLD, STATION_CHAIR, COUCH_SEAT, HOLD_FOOTPRINT } from './plan.js';
-import { wear as weather, relief, cheaperLamps } from './wear.js';
-import { occlude } from './shade.js';
+import { wear as weather, relief, cheaperLamps, occlude } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 const { high: HIGH } = HOLD;
