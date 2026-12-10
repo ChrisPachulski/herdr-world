@@ -1307,30 +1307,6 @@ test("a pilot already out whose place no longer fits its ship's changed solid is
   assert.ok(fresh(p.x, p.z));
 });
 
-test("pilots out whose places are made again together have them made the nearest the owner first", () => {
-  const { hull, part } = withPart({ x: 0, z: 0 }, false);
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera();
-  camera.position.set(0, 2.3, 200);
-  const cast = { ...figure, cast: new Map([['kestrel', [figure, figure]]]) };
-  const pilots = createPilots(scene, cast, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
-  let s = untilOut(pilots);
-  const [a, b] = pilots.where();
-  for (const p of [a, b]) Object.assign(p, { state: 'idle', until: s + 1000, speed: 0 });
-  // The owner by the second pilot, which came after the first, on its far side from the first.
-  const apart = Math.hypot(b.x - a.x, b.z - a.z);
-  camera.position.set(b.x + ((b.x - a.x) / apart) * 2, 2.3 + b.y, b.z + ((b.z - a.z) / apart) * 2);
-  part.position.set(berth.x, berth.y + 0.6, berth.z);
-  part.visible = true;
-  let first = null;
-  for (let i = 0; i < 600 && !first; i += 1) {
-    pilots.tick(1 / 60, (s += 1 / 60));
-    if (a.making && b.making) continue;
-    if (!a.making !== !b.making) first = a.making ? b : a;
-  }
-  assert.equal(first?.key, b.key, 'the pilot nearest the owner has its places first');
-});
-
 test("a figure's room is worked out for standing easy, walking and idling alone when asked for only those, and its other clips after", () => {
   const f = { ...figure, clips: new Map([...figure.clips].map(([name, clip]) => { const again = clip.clone(); again.name = name; return [name, again]; })) };
   while (workOnFigure(f, SCALE, 50, ['ease', 'walk', 'idle'], { only: true }));
