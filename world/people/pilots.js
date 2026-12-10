@@ -714,14 +714,17 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // The places being made, PLACES candidates a tick over all pilots (spotsJob), in a steady order:
-  // the pilots not yet out first, then the others, each in the order they came. Counted in
-  // candidates asked, never in time. A pilot has its places from the tick after they are made;
-  // where it works among them is found after that (movesWork).
-  function placesWork() {
+  // the pilots not yet out first, in the order they came; then those out, the nearest the owner
+  // first (the hall laid out again makes every pilot's places again in the same frame, and the
+  // last of thirty waits some 350 frames). Counted in candidates asked, never in time. A pilot has
+  // its places from the tick after they are made; where it works among them is found after that
+  // (movesWork).
+  function placesWork(owner) {
     const started = clock();
     let left = PLACES;
     const all = [...pilots.values()].filter((pilot) => pilot.making);
-    for (const pilot of [...all.filter((pilot) => !pilot.placed), ...all.filter((pilot) => pilot.placed)]) {
+    const far = (pilot) => Math.hypot(pilot.x - owner.x, pilot.z - owner.z);
+    for (const pilot of [...all.filter((pilot) => !pilot.placed), ...all.filter((pilot) => pilot.placed).sort((a, b) => far(a) - far(b))]) {
       if (left <= 0) break;
       const { job, key, walk } = pilot.making;
       left -= job.step(left);
@@ -1428,7 +1431,7 @@ export function createPilots(scene, figure, sources, camera) {
         step(pilot, berth, dt, seconds, source, owner);
         animate(pilot, dt, seconds);
       }
-      placesWork();
+      placesWork(owner);
       waysWork(source);
       movesWork();
     },

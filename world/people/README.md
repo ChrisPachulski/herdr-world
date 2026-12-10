@@ -327,7 +327,9 @@ session idle and 30 pilots out after 70 s, 2.1 ms (median), 4 ms (p95) and 10 ms
 (2,184 frames, load 3.5). The places were no better either: made in the frame a berth, its ship
 or its solid changed, a frame spent up to 45 ms on them with ships berthed late and the hall laid
 out again (`w-rebuild`, 2026-12-09). They are now made 60 candidates a frame over all pilots
-(`PLACES`, `spotsJob`), the pilots not yet out first, and where a pilot works is found after,
+(`PLACES`, `spotsJob`), the pilots not yet out first, then those out the nearest the owner first
+(the hall laid out again makes every pilot's walk plan new, so all of them at once: with thirty
+out, some 350 frames for the last), and where a pilot works is found after,
 within the three fits a frame: in the same run no frame spent over 4.7 ms on places, and the
 pilots' whole tick stayed under 9.2 ms through both layouts (load 6 to 7). Put out, a pilot comes
 5 to 15 frames later than when its places were made at once (the 32 ships of the tests' hall, the
