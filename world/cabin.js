@@ -32,6 +32,8 @@
 import { THREE, glow } from '../storyboard/rig.js';
 import { stockSeat, stockBoarding, stockCockpit } from './ships/stock.js';
 import { createEdgeLook } from './edgelook.js';
+import { createAboard } from './people/aboard.js';
+import { PEOPLE } from './people/pilots.js';
 import { standAt, walkThrough, porchAt, grownAt, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, onStorey, walkedHalf, boardingSpot, WALK, STROLL, STRIDE } from './floorplan.js';
 import { createPortal } from './portal.js';
 import { createWindows } from './outside.js';
@@ -1276,6 +1278,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     } else {
       ship.boarding.frame(0, ship.parts);
     }
+    ship.crew?.dispose();
     ship.hull.visible = true;
     release(ship.cabin);
     lamp.intensity = 0;
@@ -1356,6 +1359,13 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const plan = spec.interior?.plan ?? null;
       const map = plan && (plan.threshold || plan.hull) ? hullMap(plan) : null;
       ship = { key, craft, spec, hull, parts, paint, seat, cabin, fittings, room, map, boarding: spec.boarding ?? stockBoarding(size, seat), inRoom: false, where: 'seat', zone: null, doorsWanted: 0, nearDoors: false, doorsShown: -1, sitting: null, going: null, beaming: null, padArmed: true, still: 0 };
+      // The ship's own crew about its rooms while the owner is aboard (people/aboard.js), kept off its controls.
+      if (room?.plan) {
+        camera.layers.enable(PEOPLE);
+        const at = new THREE.Vector3();
+        const keep = room.controls.flatMap(({ control, object }) => [object && (object.getWorldPosition(at), [at.x, at.z]), control.seat?.stand && [control.seat.stand[0], control.seat.stand[2]]].filter(Boolean));
+        ship.crew = createAboard({ scene: room.scene, zones: room.zones, plan: room.plan, ship: spec.id, keep });
+      }
       if (map) {
         // The room's coordinates from the hull's, and back.
         ship.roomFromShip = new THREE.Matrix4().makeTranslation(...map.room).multiply(new THREE.Matrix4().makeScale(map.scale, map.scale, map.scale)).multiply(new THREE.Matrix4().makeRotationY(map.turn)).multiply(new THREE.Matrix4().makeTranslation(-map.ship[0], -map.ship[1], -map.ship[2]));
@@ -1705,6 +1715,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
           }
           if (ship.room.controls.length) animate();
           drive.zone = ship.zone;
+          ship.crew?.tick(dt, seconds, ship.where === 'room' ? { x: feet.x, z: feet.z, zone: ship.zone } : null);
         } else {
           const lean = edge.turn(dt);
           head.yaw = Math.min(REACH.yaw, Math.max(-REACH.yaw, head.yaw + lean.yaw + ((keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0)) * TURN * dt));

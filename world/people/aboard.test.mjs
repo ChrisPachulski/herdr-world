@@ -1,0 +1,131 @@
+// The crew aboard (aboard.js): where a figure may stand and walk in a ship's room, on a small
+// made-up plan and on the Planet Express ship's own, and a stand-in crew walked about for minutes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { THREE } from '../../storyboard/rig.js';
+import { readFigure } from './figure.js';
+import { REACH, STAND, BODY, APART, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME } from './aboard.js';
+import { SHIPS } from '../ships/index.js';
+
+// Two rooms side by side, a and b, 2.8 m by 3.8 m, a doorway 1 m wide between them at x 0, a
+// block in a (a table) and the spawn in b.
+const rect = (x, z, hx, hz) => ({ kind: 'rect', at: [x, z], half: [hx, hz], y: 0 });
+const PLAN = {
+  eye: 1.7,
+  areas: [
+    { id: 'a', zone: 'a', spawn: { at: [-2, 0, -1], facing: 0 }, shapes: [rect(-1.5, 0, 1.4, 1.9), rect(0, 0, 0.16, 0.5)], blocks: [{ kind: 'rect', at: [-1.5, 1], half: [0.4, 0.4] }] },
+    { id: 'b', zone: 'b', spawn: { at: [2, 0, 1.2], facing: 0 }, shapes: [rect(1.5, 0, 1.4, 1.9)], blocks: [] },
+  ],
+  doorways: [{ id: 'ab', between: ['a', 'b'], at: [0, 0, 0], span: [1.0, 2.2], facing: Math.PI / 2 }],
+};
+
+const standin = () => readFigure(new Uint8Array(readFileSync(new URL('./standin.glb', import.meta.url))).buffer);
+
+test('every spot is standable with the whole ring of reach, off doorways and kept places', () => {
+  const spots = spotsOf(PLAN);
+  const all = [...spots.values()].flat();
+  assert.ok(spots.get('a')?.length > 4 && spots.get('b')?.length > 4, 'both rooms have spots');
+  for (const spot of all) {
+    assert.equal(clearAt(PLAN, spot.x, spot.z, STAND), spot.zone, 'ring clear at ' + spot.x + ',' + spot.z);
+    if (spot.wide) assert.equal(clearAt(PLAN, spot.x, spot.z, REACH), spot.zone);
+    assert.ok(!nearDoorway(PLAN, spot.x, spot.z, 0.1, 0.8), 'no spot in the doorway');
+    assert.ok(!(Math.abs(spot.x) < 0.8 && Math.abs(spot.z) < 0.6), 'not before the doorway');
+    for (const [kx, kz] of keptOf(PLAN)) assert.ok(Math.hypot(spot.x - kx, spot.z - kz) >= 0.79, 'off the spawn');
+    // the table: no spot nearer its edge than its ring (a corner may poke 9 mm between ring points)
+    const edge = Math.hypot(Math.max(0, Math.abs(spot.x + 1.5) - 0.4), Math.max(0, Math.abs(spot.z - 1) - 0.4));
+    assert.ok(edge >= (spot.wide ? REACH : STAND) - 0.01, 'clear of the table at ' + spot.x + ',' + spot.z);
+  }
+});
+
+test('a way through the doorway never leaves standable floor', () => {
+  const grid = gridOf(PLAN);
+  const from = { x: -2, z: -1.2, zone: 'a' };
+  const to = { x: 1.8, z: -1, zone: 'b' };
+  const way = wayTo(PLAN, grid, from, to);
+  assert.ok(way.some((point) => point.door === 'ab'), 'it goes through the doorway');
+  assert.ok(way, 'a way is found');
+  let at = from;
+  for (const point of way) {
+    assert.ok(clearWay(PLAN, at, point), 'every step clear');
+    at = point;
+  }
+  // straight across the table it is refused
+  assert.equal(clearWay(PLAN, { x: -1.5, z: -0.5 }, { x: -1.5, z: 1.7 }), false);
+});
+
+test('no aboard.json, an unknown ship or a file that will not load means nobody, and no throw', async () => {
+  assert.deepEqual(await figuresAboard('nobody-ship', async () => null), []);
+  assert.deepEqual(await figuresAboard('throwing-ship', async () => { throw new Error('gone'); }), []);
+  const warn = console.warn;
+  console.warn = () => {};
+  const read = await readAboard({ s: ['x.glb'] }, async () => { throw new Error('404'); });
+  console.warn = warn;
+  assert.deepEqual(read.get('s'), []);
+  const crew = createAboard({ scene: new THREE.Scene(), plan: PLAN, ship: 's', figures: [] });
+  await crew.ready;
+  crew.tick(0.05, 1, null);
+  assert.deepEqual(crew.where(), []);
+  crew.dispose();
+});
+
+// Walks a crew for the given seconds of page time and checks every frame: each figure on floor
+// with its body clear, standing only where its reach is clear and out of doorways, and never on another.
+async function walked(plan, files, seconds, owner = () => null) {
+  const figure = await standin();
+  const scene = new THREE.Scene();
+  const crew = createAboard({ scene, plan, ship: 'test', figures: files.map((file) => ({ ...figure, file })) });
+  await crew.ready;
+  const seen = new Map(files.map((file) => [file, new Set()]));
+  let moved = 0;
+  const last = new Map();
+  for (let t = 0; t < seconds; t += 0.05) {
+    crew.tick(0.05, t, owner(t));
+    const where = crew.where();
+    for (const m of where) {
+      assert.ok(clearAt(plan, m.x, m.z, BODY - 0.021), m.file + ' off the floor at ' + m.x + ',' + m.z + ' t ' + t.toFixed(2));
+      if (m.state === 'stand') {
+        assert.ok(clearAt(plan, m.x, m.z, STAND - 0.011), m.file + ' stands where its body is not clear');
+        assert.ok(!nearDoorway(plan, m.x, m.z, 0.1, 0.8), m.file + ' stands in a doorway');
+      }
+      seen.get(m.file).add(m.zone);
+      const was = last.get(m.file);
+      if (was && Math.hypot(was.x - m.x, was.z - m.z) > 0.001) moved += 1;
+      last.set(m.file, m);
+    }
+    for (let i = 0; i < where.length; i += 1) {
+      for (let j = i + 1; j < where.length; j += 1) {
+        const far = Math.hypot(where[i].x - where[j].x, where[i].z - where[j].z);
+        assert.ok(far > 0.45, where[i].file + ' and ' + where[j].file + ' ' + far.toFixed(2) + ' m apart at ' + t.toFixed(2));
+        if (where[i].state === 'stand' && where[j].state === 'stand') assert.ok(far >= APART - 0.3, 'two standing figures share a spot');
+      }
+    }
+  }
+  crew.dispose();
+  assert.equal(scene.children.length, 0, 'disposed');
+  return { seen, moved };
+}
+
+test('two figures in the made-up plan walk for five minutes without leaving the floor or meeting', async () => {
+  const { seen, moved } = await walked(PLAN, ['one.glb', 'two.glb'], 300);
+  assert.ok(moved > 100, 'they walk');
+  assert.ok([...seen.values()].some((zones) => zones.size > 1), 'someone goes through the doorway');
+});
+
+test('the Planet Express ship: homes, spots and five figures over four minutes', async () => {
+  const plan = SHIPS.find((ship) => ship.id === 'planetexpress').interior.plan;
+  assert.equal(deckOf(plan), 0);
+  const spots = spotsOf(plan);
+  const homes = Object.fromEntries(Object.keys(HOME).map((file) => [file, homeOf(file, spots, plan)]));
+  console.log('PE spots by zone:', [...spots].map(([zone, list]) => zone + ' ' + list.length + '/' + list.filter((s) => s.wide).length).join(', '), 'homes:', JSON.stringify(homes));
+  for (const zone of Object.values(homes)) assert.ok(spots.get(zone)?.length > 0, zone + ' has spots');
+  assert.ok(!spots.has('hold'), 'nobody goes down to the hold');
+  assert.equal(homes['farnsworth.glb'], 'bridge');
+  assert.equal(homes['zoidberg.glb'], 'corridor');
+  // the owner stands still in the engine room the whole time, out of everyone's way
+  const { seen, moved } = await walked(plan, Object.keys(HOME), 240, () => ({ x: 0, z: -5.9, zone: 'engine' }));
+  assert.ok(moved > 200);
+  const rooms = [...seen.values()].filter((zones) => zones.size > 1).length;
+  console.log('PE rooms seen:', JSON.stringify([...seen].map(([f, z]) => [f, [...z]])));
+  assert.ok(rooms >= 3, 'at least three of five seen in more than one room, got ' + rooms);
+});
