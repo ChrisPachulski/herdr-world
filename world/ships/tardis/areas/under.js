@@ -7,6 +7,7 @@
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral, grated } from '../kit.js';
 import { PIT, DECK, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
+import { metal } from '../worn.js';
 
 const CEIL = PIT - 0.05;                            // the underside of the grating
 const ROOM = 6.9;                                   // the round wall down here, from the middle
@@ -471,6 +472,7 @@ function painted(w, h, draw, o = {}) {
 // iron legs under the stringers where they come down into the space below.
 function stairs(scene, mats, step) {
   const well = new THREE.Group();
+  well.name = 'tardis-under-stairs';
   well.rotation.y = STAIR;
   scene.add(well);
   const z0 = WELL.foot;
@@ -883,15 +885,17 @@ function wire(t, wires, drive, stir) {
 function shell(room, mats, pile, look) {
   const wallTex = tiled(256, 256, drawBulkhead('map'), 24, 1);
   const glowTex = tiled(256, 256, drawBulkhead('glow'), 24, 1);
-  const wall = std('#FFFFFF', { rough: 0.85, side: THREE.BackSide, emissive: '#FFA040', ei: 0.45 });
+  const wall = std('#FFFFFF', { rough: 0.7, metal: 0.3, side: THREE.BackSide, emissive: '#FFA040', ei: 0.45 });
   wall.map = wallTex;
   wall.emissiveMap = glowTex;
+  metal(wall, { scale: 2, grime: 0.75, chips: 0.02, relief: 0.3, bare: '#7A6A52' });   // aged plate, grimed
   const sheet = new THREE.Mesh(new THREE.CylinderGeometry(ROOM, ROOM, CEIL - UNDER, 72, 1, true), wall);
   sheet.position.y = (CEIL + UNDER) / 2;
   room.add(sheet);
   const deck = std('#FFFFFF', { rough: 0.75, metal: 0.25, emissive: '#FF8A35', ei: 0.45 });
   deck.map = tiled(512, 512, drawPlates('map'), 6, 6);
   deck.emissiveMap = tiled(512, 512, drawPlates('glow'), 6, 6);
+  metal(deck, { scale: 2, grime: 0.8, chips: 0.04, relief: 0.4, bare: '#8A8070' });   // scuffed deck plate
   const floor = new THREE.Mesh(new THREE.CircleGeometry(ROOM, 72).rotateX(-Math.PI / 2), deck);
   floor.position.y = UNDER;
   room.add(floor);
@@ -1331,7 +1335,12 @@ function looks() {
 ///////////////
 
 export function build({ zones, mats }) {
-  stairs(zones.console, mats, grated(3, 1, '#B09A7A', '#FFA04A', 0.8));
+  // The treads: a fine open grating, the light under the console room glowing up through it, its
+  // bars standing proud and grimed (relief from its own picture).
+  const step = grated(6, 2, '#8A7A62', '#FFA04A', 0.55);
+  step.bumpMap = step.map;
+  step.bumpScale = 2.5;
+  stairs(zones.console, mats, metal(step, { grime: 0.6, chips: 0.03, relief: 0 }));
   const room = zones.under;
   const look = looks();
   const pile = stack(room);

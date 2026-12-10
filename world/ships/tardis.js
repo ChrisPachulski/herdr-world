@@ -57,7 +57,8 @@ export default {
     build(scene) {
       const inner = inside.inside(scene, materials());
       grow(scene);                                  // the coral, the collar and the saucers Blender builds over the first ones
-      shadeRoom(scene, scene.getObjectByName('zone:console'), { strength: 1.2, spread: 1 });  // the console room's shade, once all of it is built
+      shadeRoom(scene, scene.getObjectByName('zone:console'), { strength: 1.2, spread: 1, skip: [scene.getObjectByName('tardis-under-stairs')].filter(Boolean) });  // the console room's shade, once all of it is built (the stairs down from its pit are under's)
+      shadeRoom(scene, scene.getObjectByName('zone:under'), { strength: 1.2, spread: 1 });    // and the space under its grating
       return inner;
     },
     entry: 'walk',

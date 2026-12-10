@@ -2,7 +2,7 @@
 // inside is built from. Every file in this folder may import from here; none changes it. A
 // helper a builder needs that is not here is written in that builder's own file.
 import { THREE, std, basic, cyl, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
-import { metal, rust } from './worn.js';
+import { metal, rust, bone } from './worn.js';
 
 export const TAU = Math.PI * 2;
 export const FACE = '"Gill Sans", "Gill Sans MT", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif';
@@ -539,8 +539,8 @@ export function materials() {
     recess: std('#4A2A0E', { rough: 0.8 }),
     bulkhead: std('#B47634', { rough: 0.8 }),
     // The coral room as the frames show it (design.md, "Lighting and materials").
-    coral: skinned('#FFFFFF', 0.92),                                           // the coral's own skin, drawn: tan, porous, stained, grooved (16, 19, 39)
-    coralDark: skinned('#8E7A52', 0.95),                                       // the same in shadow and stained darker, for roots, hollows and the undersides of limbs (16, 39)
+    coral: bone(skinned('#FFFFFF', 0.92)),                                         // the coral's own skin, drawn: tan, porous, stained, grooved (16, 19, 39)
+    coralDark: bone(skinned('#8E7A52', 0.95), { grime: 1 }),                                     // the same in shadow and stained darker, for roots, hollows and the undersides of limbs (16, 39)
     sand: skinned('#D6BE8A', 0.92),                                            // the struts and the console's legs: the roots' golden tan, never cream (19, 39, 44)
     panel: std('#B48C4A', { rough: 0.75, metal: 0.25 }),                       // the wall's lit bronze-gold rough panels between the ribs (17, 20, 33); crustSkin() for its crust
     rib: std('#8A6A3A', { rough: 0.7, metal: 0.3 }),                           // the broad raised bronze bands between the panels, up over the dome; never black (17, 20)
