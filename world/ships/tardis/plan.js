@@ -1110,7 +1110,7 @@ export const AREAS = [
     name: 'Bedroom and zero room',
     zone: 'zero',
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
-    budget: 30000,                                  // the dressed bedroom: drapes, desk, bookcase of narrow spines, pictures, trunk
+    budget: 34000,                                  // the dressed bedroom: drapes and curtains, desk, bookcase of narrow spines, pictures, trunk
     lights: 2,
     spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
@@ -1206,7 +1206,7 @@ export const BUDGET = {
   wardrobe: 97000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 74000,                                   // the vault run on over the east and west galleries, the table's dressing, the shelves' lit edges
   pool: 22000,
-  zero: 28000,
+  zero: 32000,
   under: 30000,
   seen: 165000,
 };
