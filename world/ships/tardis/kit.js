@@ -2,7 +2,7 @@
 // inside is built from. Every file in this folder may import from here; none changes it. A
 // helper a builder needs that is not here is written in that builder's own file.
 import { THREE, std, basic, cyl, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
-import { metal } from './worn.js';
+import { metal, rust } from './worn.js';
 
 export const TAU = Math.PI * 2;
 export const FACE = '"Gill Sans", "Gill Sans MT", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif';
@@ -552,7 +552,7 @@ export function materials() {
     ceiling: basic('#E6DCC0'),                                                 // the small cream canopy round the rotor's top (17, 20, 21)
     mesh: std('#50585A', { rough: 0.5, metal: 0.5, side: THREE.DoubleSide }),  // the platform's grey steel mesh, dark over the dark, seen through (16, 23, 39)
     under: basic('#FFFFFF', { fog: false, side: THREE.DoubleSide }),           // the white light boxes under the platform, the only bright thing in the floor (16, 23, 24)
-    rust: std('#7E6248', { rough: 0.85, metal: 0.35 }),                        // the rails' thin rusty scaffold pipe, lit, its uprights and clamps (14, 21, 39, 44)
+    rust: rust(std('#7E6248', { rough: 0.85, metal: 0.35 })),                      // the rails' thin rusty scaffold pipe, lit, its uprights and clamps (14, 21, 39, 44)
     sleeve: std('#141210', { rough: 0.9 }),                                    // the black sleeves on the lower rail (39)
     foam: std('#C8A840', { rough: 1, flat: false, emissive: '#2E260C' }),       // the mustard-yellow foam rolls on the rails, soft and lumpy (14, 21, 39)
     cream: std('#D8CBAA', { rough: 0.8 }),                                     // the console's rim, the bolster, the seat, the rotor's foot discs (19, 26, 29, 43)

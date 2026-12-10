@@ -162,3 +162,8 @@ export function leather(material, how = {}) {
   wear(material, { ship: 'tardis', room: 'room', scale: 2.6, grime: 0.6, chips: 0, relief: 0.7, spread: 0.2, dirt: '#5A4426', contrast: 1.2, fill: 0, ahead: 0, ...how });
   return material.userData.wear ? lay(material, hideMaps()) : material;
 }
+
+// Scaffold pipe left to rust: its paint flaked through in patches to dark rust, grimed and rough.
+export function rust(material, how = {}) {
+  return wear(material, { ship: 'tardis', room: 'room', scale: 5, grime: 0.85, chips: 0.14, relief: 0.45, spread: 0.4, bare: '#4A2A16', bareRough: 0.95, bareMetal: 0.1, dirt: '#3A1E0C', contrast: 1.2, fill: 0, ahead: 0, ...how });
+}

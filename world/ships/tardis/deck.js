@@ -7,7 +7,7 @@
 // plan.js. The design this follows is written out in the ship's design file.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { TAU, heap, merge, cable, coil } from './kit.js';
-import { leather } from './worn.js';
+import { leather, rust } from './worn.js';
 import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, HOLE as OPENING } from './plan.js';
 
 const FACE = BULKHEAD.face;                         // the flat wall round the doors, which the landing meets
@@ -831,7 +831,7 @@ export function build({ zones, mats }) {
   const pile = heap(room);
   // The rails are dull rusty pipe, dark grey-brown, and the stair's and walkway's iron near black
   // (15, 39, 44): no light of their own, only what the lamps along the wall put on them.
-  const lit = { rust: std('#5A4230', { rough: 0.75, metal: 0.35 }), iron: std('#241C16', { rough: 0.7, metal: 0.35 }) };
+  const lit = { rust: rust(std('#5A4230', { rough: 0.75, metal: 0.35 })), iron: std('#241C16', { rough: 0.7, metal: 0.35 }) };
   const floors = [];
   const pitFloors = [];
   const glare = basic('#FFFFFF', { opacity: 0.8, additive: true, fog: false, depthWrite: false });
@@ -875,6 +875,11 @@ export function build({ zones, mats }) {
   const ramp = [quad([-WIDE + 0.12, lift, FOOT + 0.1], [WIDE - 0.12, lift, FOOT + 0.1], [WIDE - 0.12, LANDING + lift, HEAD], [-WIDE + 0.12, LANDING + lift, HEAD]),
     quad([-LAND + 0.15, LANDING + lift, HEAD + 0.1], [LAND - 0.15, LANDING + lift, HEAD + 0.1], [LAND - 0.15, LANDING + lift, FACE - 0.2], [-LAND + 0.15, LANDING + lift, FACE - 0.2])];
   merge(room, ramp.map(planar), seenThrough('#FFE6CC', 0.42, open)).renderOrder = 3;
+  // The mesh's underside a plate's depth below it, dark: the holes show their walls and the lands
+  // of the far side shift against the near as the eye moves, so the floor reads as a grating with
+  // thickness and not a printed sheet (16, 23, 39).
+  const deep = meshFloor(open, '#0A0C0B', 0.02);
+  merge(room, floors.map((g) => planar(g.clone().translate(0, -0.035, 0))), deep);
   merge(room, floors.map(planar), steel);
   // The stair's and the gallery's treads: open dark rusty mesh, its holes kept open across the
   // room by coverage rather than a cut, so the lit gold wall behind shows through a dark grid and
