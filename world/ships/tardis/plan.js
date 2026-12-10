@@ -265,10 +265,10 @@ export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
 // distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
 // trunks stacked beside it, two dressed mannequins and a hat stand.
 export const PARLOUR = {
-  chaise: { a: -0.2, r: 4.45, half: [0.95, 0.38] },
-  trunks: { a: -0.5, r: 4.95, half: [0.45, 0.3] },
+  chaise: { a: -0.2, r: 4.45, half: [1.0, 0.38] },                // to the far side of its rolled arm
+  trunks: { a: -0.25, r: 3.5, half: [0.45, 0.3] },                 // stacked on the carpet in front of the chaise
   forms: [{ a: -0.76, r: 4.95 }, { a: -0.96, r: 4.95 }],
-  hatstand: { a: 0.2, r: 5.05 },
+  hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
 };
 // The bridge's walk: from over the stair's top treads, 21 cm in from their walkable edge, to on over
 // the gallery's.
