@@ -87,7 +87,7 @@ function roundels() {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
   }
-  const wall = std('#FFFFFF', { rough: 0.8, flat: false, emissive: '#FFD8B0', ei: 0.42 });
+  const wall = std('#F0E0D0', { rough: 0.8, flat: false, emissive: '#FFC890', ei: 0.6 });
   wall.map = map;
   wall.emissiveMap = glow;
   return wall;
@@ -96,7 +96,7 @@ function roundels() {
 // Pale stone floor, inlaid with rings of brass round the zero field.
 function stone() {
   const texture = canvasTex(1024, 1024, (pen, w) => {
-    pen.fillStyle = '#B0ACA6';
+    pen.fillStyle = '#9A8C80';
     pen.fillRect(0, 0, w, w);
     const c = w / 2;
     for (let i = 0; i < 18; i += 1) {
@@ -543,13 +543,23 @@ function pictures(room, pile, mats) {
   });
 }
 
+// A fern's frond: a narrow leaf pointed at its tip, 34 cm long, its leaflets cut along its edges.
+const FROND = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  for (let k = 1; k <= 8; k += 1) shape.lineTo((k % 2 ? 0.045 : 0.025) * (1 - k / 9), (k / 8) * 0.34);
+  for (let k = 8; k >= 1; k -= 1) shape.lineTo(-(k % 2 ? 0.045 : 0.025) * (1 - k / 9), (k / 8) * 0.34);
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+})();
+
 // A potted fern, its fronds hung over the pot's rim.
 function fern(pile, mats, [x, y, z], size = 1) {
   pile.put(mats.pot, new THREE.CylinderGeometry(0.11 * size, 0.08 * size, 0.18 * size, 10), [x, y + 0.09 * size, z]);
-  for (let k = 0; k < 9; k += 1) {
-    const a = (k / 9) * TAU + hash(k) * 0.4;
-    const droop = 0.4 + 0.5 * hash(k * 3.1);
-    pile.put(mats.leaf, new THREE.PlaneGeometry(0.08 * size, 0.34 * size).translate(0, 0.17 * size, 0), [x, y + 0.17 * size, z], [droop * Math.cos(a), a, droop * Math.sin(a)]);
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k / 16) * TAU + hash(k) * 0.4;
+    const droop = 0.5 + 0.7 * hash(k * 3.1);
+    pile.put(mats.leaf, FROND, [x, y + 0.17 * size, z], [droop * Math.cos(a), a, droop * Math.sin(a)], [size, size, size]);
   }
 }
 
@@ -804,13 +814,13 @@ export function build({ zones, mats: kit }) {
   for (const material of [mats.quilt, mats.drape, mats.plaid, mats.rug, mats.rugUnder]) worn(material, { grime: 0.2, relief: 0.3 });
   for (const material of [mats.brass, mats.gilt, mats.gold]) worn(material, { grime: 0.15, mirror: 0.75, relief: 0.1 });
   worn(wall, { grime: 0.2, relief: 0.15, low: 0.3, under: 1.0 });
-  worn(floor.material, { grime: 0.25, mirror: 0.45, relief: 0.15 });
+  worn(floor.material, { grime: 0.3, mirror: 0.7, relief: 0.15 });
   pile.done();
   bed(room, mats);
   const leaves = doors(room, mats);
   const zero = field(room, mats);
 
-  const sky = new THREE.PointLight('#FFE8D8', 2.0, 13, 1);
+  const sky = new THREE.PointLight('#FFD8B8', 1.8, 13, 1);
   sky.position.set(CX, LEVEL + 3.6, CZ);
   room.add(sky);
   const lamp = new THREE.PointLight('#FFC890', 1.6, 7, 1);
@@ -832,7 +842,7 @@ export function idle(t, parts, drive = {}) {
   if (!parts?.things) return;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.sky.color.copy(parts.base).lerp(RED, bell);
-  parts.sky.intensity = 2.0 * (1 + 0.8 * bell);
+  parts.sky.intensity = 1.8 * (1 + 0.8 * bell);
   parts.eye.rotation.y = t * 0.03;
   const breath = 0.5 + 0.5 * Math.sin(t * 0.7);
   const feet = drive.feet;
