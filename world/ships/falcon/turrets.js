@@ -32,6 +32,7 @@ import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { RING, TURRETS, wellAt, ring } from './plan.js';
 import { liner, paddedArch, padding as corridorPadding } from './ramp.js';
 import { wear, cheaperLamps } from './wear.js';
+import { occlude } from './shade.js';
 
 const IN = TURRETS.in;                              // the bearing the passage comes in along
 const FACE = TURRETS.face;                          // the way the turrets look out, a bearing
@@ -1370,6 +1371,12 @@ export function build({ zones }) {
     worn(podMat[name], { chips: 0.012, grime: 0.95 });
   }
   const pods = { top: buildPod(zones.turretTop, podMat, 'top'), bottom: buildPod(zones.turretBottom, podMat, 'bottom') };
+  // The well's and each pod's own shade (shade.js): the seats swing, the yokes and barrels turn.
+  occlude(zones.well);
+  for (const [which, pod] of Object.entries(pods)) {
+    const moving = [pod.seat, pod.yoke, ...(pod.sides ?? []).map(({ root }) => root), ...(pod.barrels ?? []).map(({ gun }) => gun)];
+    occlude(which === 'top' ? zones.turretTop : zones.turretBottom, { skip: moving.filter(Boolean) });
+  }
   cheaperLamps(...Object.values(zones));
   return pods;
 }

@@ -493,3 +493,55 @@ test('everywhere on the cockpit floor behind the seats the cockpit is drawn, wit
     }
   }
 });
+
+// The hold's shade (shade.js) is baked from the room's own triangles into distances to the
+// nearest surface, and read a little off each face: what reads nearer than the face is in a crease.
+const { bake } = await import('./shade.js');
+function shadeAt(baked, [x, y, z]) {
+  const { size: [nx, ny, nz], origin, extent, reach } = baked;
+  const data = baked.texture.image.data;
+  const g = [(x - origin.x) / extent.x * nx - 0.5, (y - origin.y) / extent.y * ny - 0.5, (z - origin.z) / extent.z * nz - 0.5];
+  const [i, j, k] = g.map(Math.floor);
+  const [fx, fy, fz] = g.map((v, a) => v - [i, j, k][a]);
+  let sum = 0;
+  for (let c = 0; c < 8; c += 1) {
+    const [a, b, d] = [c & 1, (c >> 1) & 1, (c >> 2) & 1];
+    sum += data[((k + d) * ny + (j + b)) * nx + (i + a)] * (a ? fx : 1 - fx) * (b ? fy : 1 - fy) * (d ? fz : 1 - fz);
+  }
+  return sum / 255 * reach;
+}
+const wallWithBox = (extra = []) => {
+  const zone = new THREE.Group();
+  zone.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshStandardMaterial()));
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshStandardMaterial());
+  box.position.set(0.4, 0, 0.15);
+  zone.add(box, ...extra);
+  return zone;
+};
+
+test('the shade reads open a little off a flat wall and near where a box stands against it', () => {
+  const baked = bake(wallWithBox(), { cell: 0.06 });
+  const open = shadeAt(baked, [-0.5, 0.1, 0.06]);
+  assert.ok(Math.abs(open - 0.06) < 0.012, `6 cm off the open wall the nearest surface reads ${open.toFixed(3)} m`);
+  const crease = shadeAt(baked, [0.22, 0, 0.06]);
+  assert.ok(crease < 0.045, `6 cm off the wall, 3 cm from the box's side, the nearest surface reads ${crease.toFixed(3)} m`);
+});
+
+test('the shade reads a plate laid on a wall as open as the wall, not crowded by the wall behind it', () => {
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.01), new THREE.MeshStandardMaterial());
+  plate.position.set(-0.5, 0.1, 0.005);
+  const baked = bake(wallWithBox([plate]), { cell: 0.06 });
+  const off = shadeAt(baked, [-0.5, 0.1, 0.07]);
+  assert.ok(Math.abs(off - 0.06) < 0.012, `6 cm off the plate the nearest surface reads ${off.toFixed(3)} m`);
+});
+
+test('the shade bakes only about what it is for, and reads the same there', () => {
+  const zone = wallWithBox();
+  const whole = bake(zone, { cell: 0.06 });
+  const around = new THREE.Box3(new THREE.Vector3(0.1, -0.2, 0), new THREE.Vector3(0.6, 0.2, 0.3));
+  const part = bake(zone, { cell: 0.06, around });
+  const cells = ({ size }) => size[0] * size[1] * size[2];
+  assert.ok(cells(part) < cells(whole) / 3, `${cells(part)} cells about the box against ${cells(whole)} for the whole wall`);
+  const point = [0.22, 0, 0.06];
+  assert.ok(Math.abs(shadeAt(part, point) - shadeAt(whole, point)) < 0.005, 'the crease by the box reads the same in both');
+});

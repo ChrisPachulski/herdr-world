@@ -19,6 +19,7 @@ import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painte
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
 import { wear, cheaperLamps, relief } from './wear.js';
+import { occlude } from './shade.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open
@@ -1811,6 +1812,16 @@ export function build({ zones }) {
   const engine = buildEngine(zones.engine, e);
   const own = { bunks, engine, curtain: { open: 0, target: false, click: 0 }, locker: { open: 0, target: false, click: 0 } };
   drawCurtain(own);
+  // The bunks' and the engine room's own shade (shade.js): the curtain draws, the locker door
+  // swings and the drive's hoops turn.
+  // The bedding casts the shade but does not take it: its rumpled folds read as cell-sized blotches.
+  const bedding = new Set(['mattress', 'pillow', 'quiltStone', 'quiltRed', 'quiltOlive'].map((name) => m[name]));
+  occlude(zones.bunks, { skip: [bunks.curtain, bunks.locker].filter(Boolean), only: (mesh) => !bedding.has(mesh.material) });
+  // The hyperdrive bay is small and close: there the shade reaches less far and darkens less, so
+  // the hose and the wall behind it keep their light and only the contact lines darken.
+  const inBay = (mesh) => { for (let o = mesh; o; o = o.parent) if (o.name === 'falcon-bay') return true; return false; };
+  occlude(zones.engine, { skip: engine.hoops, only: (mesh) => !inBay(mesh) });
+  occlude(zones.engine, { only: inBay, wide: 0.12, strength: 0.5, spread: 0.1, floor: 0.7, direct: 0.35 });
   cheaperLamps(...Object.values(zones));
   return own;
 }

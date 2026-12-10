@@ -13,6 +13,7 @@
 import { surfaces } from './kit.js';
 import { ringDeckMaterial, ringDeckUV } from './ramp.js';
 import { wear, cheaperLamps } from './wear.js';
+import { occlude } from './shade.js';
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { within } from '../../floorplan.js';
 import { RING, ring, SMUGGLING, SMUGGLING_BAYS, PLATES, SMUGGLING_FLOOR, plateSpot, compartmentFloor, downAt, upAt, hideAt } from './plan.js';
@@ -557,6 +558,8 @@ export function build({ zones }) {
   FLOOR.holes.length = 0;
   const own = { plates, light, feet: null, dims, slit: m.slit, dark: 0, active: plates[0], hiding: null, last: null };
   for (const plate of plates) pose(plate, null, null);
+  // The holds' own shade (shade.js), and the pipes over the stretch; the loose plates lift.
+  occlude(zone, { skip: plates.map((plate) => plate.hinge) });
   cheaperLamps(...Object.values(zones));
   return own;
 }
