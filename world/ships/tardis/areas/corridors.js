@@ -59,19 +59,19 @@ const FIRST = [
   [16, -12, '#3FE0CC', 6, 1.1],                     // the glass door: teal
   [26, -6.5, '#2FC8C0', 9, 0.9],                    // the corridor behind it, on and on
   [44, 4, '#2AA8C0', 12, 0.8],
-  [14, -26, '#5FE0A8', 6, 0.75],                    // the east loop: the rotor's green
-  [6, -33, '#9FE0C0', 5, 0.5],
+  [14, -26, '#5FE0A8', 6, 0.95],                    // the east loop: the rotor's green
+  [6, -33, '#9FE0C0', 5, 0.7],
   [0, -34.5, '#FFB890', 4.5, 0.8],                  // the far crossing
-  [0, -40, '#D4CCFF', 4.5, 1.0],                    // toward the zero room: pale
+  [0, -40, '#D4CCFF', 4.5, 1.15],                    // toward the zero room: pale
   [11.5, -42.5, '#FF3A2A', 5, 0.9],                 // the cloister room: red
 ].map(([x, z, color, reach, strength]) => [...laid(x, z), color, reach * G, strength]);
 const GLOWS = [
   [0, -WALL, '#FFB060', 7, 1.0],                    // the mouth: the console room's amber
-  [0, -WALL - 9, '#9CC4A0', 8, 0.75],               // and on down the long corridor to the hub: the frames' pale green-white (46, 47, 48)
-  [0, HUB[1] + 8, '#94BE98', 8, 0.7],
+  [0, -WALL - 9, '#B0C880', 8, 0.75],               // and on down the long corridor to the hub: the frames' olive green-white (46, 47, 48)
+  [0, HUB[1] + 8, '#A8C47C', 8, 0.7],
   ...FIRST,
 ].map(([x, z, color, reach, strength]) => ({ x, z, color: new THREE.Color(color), reach, strength }));
-const BASE = new THREE.Color('#4A5A4C').multiplyScalar(0.7);  // the corridors' own dim grey-green between the lamps (46, 49, 52)
+const BASE = new THREE.Color('#4E5A40').multiplyScalar(0.7);  // the corridors' own dim grey-green between the lamps (46, 49, 52)
 
 // The colour of the corridors' own light at (x, z).
 export function tintAt(x, z, out = new THREE.Color()) {
@@ -87,7 +87,7 @@ export function tintAt(x, z, out = new THREE.Color()) {
   // A little of each colour given up to grey of the same weight: the show's corridors are tinted,
   // not dyed (46 to 52).
   const grey = 0.3 * out.r + 0.55 * out.g + 0.15 * out.b;
-  return out.lerp(TINTLESS.setRGB(grey, grey, grey), 0.28).multiplyScalar(1.12);
+  return out.lerp(TINTLESS.setRGB(grey, grey, grey), 0.18).multiplyScalar(1.18);
 }
 const TINTLESS = new THREE.Color();
 
@@ -261,7 +261,7 @@ function poolTex() {
 }
 
 // A low wall lamp's light on the board: full at the lamp's hood and dying a hand's breadth out (47, 49).
-function haloOf() {
+function haloOf(color = '#D8FFC8', strength = 2.2) {
   const texture = canvasTex(64, 64, (pen, w, h) => {
     const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     g.addColorStop(0, '#FFFFFF');
@@ -272,7 +272,7 @@ function haloOf() {
     pen.fillRect(0, 0, w, h);
   });
   texture.colorSpace = THREE.NoColorSpace;
-  const material = basic('#D8FFC8', { opacity: 1, depthWrite: false, fog: false });
+  const material = basic(color, { opacity: 1, depthWrite: false, fog: false });
   material.map = texture;
   material.blending = THREE.CustomBlending;
   material.blendEquation = THREE.AddEquation;
@@ -281,7 +281,7 @@ function haloOf() {
   material.polygonOffset = true;
   material.polygonOffsetFactor = -1;
   material.polygonOffsetUnits = -4;
-  material.color.multiplyScalar(2.2);
+  material.color.multiplyScalar(strength);
   return material;
 }
 const HALO = new THREE.PlaneGeometry(0.9, 0.9);
@@ -382,7 +382,8 @@ function surfaces() {
   // The light each low wall lamp throws on the board round it: drawn over the board by multiplying
   // what is there (room.js's halo), so it lights the grime as it is.
   const halo = haloOf();
-  return { tile, wall, floor, glass, dark, pane, iron, oak, pale, frame, ochre, pool, halo, plates: plates(), seals: seals(), wallOf, floorOf, frameOf };
+  const overhead = haloOf('#FFD8A8', 1.6);         // the ceiling lamp's warm light on the board round its hood
+  return { tile, wall, floor, glass, dark, pane, iron, oak, pale, frame, ochre, pool, halo, overhead, plates: plates(), seals: seals(), wallOf, floorOf, frameOf };
 }
 
 ///////////////
@@ -462,7 +463,7 @@ function sheet(name = 'glow', fixed = null) {
 // What one zone is built into: its group and a sheet or heap for each material.
 function place(group, mats, kit) {
   const own = { ...kit, wall: kit.wallOf(), floor: kit.floorOf(), frame: kit.frameOf() };
-  return { group, mats, kit: own, walls: sheet(), floor: sheet(), glass: sheet('color'), green: sheet('color', GREEN), seal: [], pile: heap(group), lamps: [] };
+  return { group, mats, kit: own, walls: sheet(), floor: sheet(), glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [] };
 }
 
 function finish(at) {
@@ -470,6 +471,7 @@ function finish(at) {
   at.floor.done(at.group, at.kit.floor);
   at.glass.done(at.group, at.kit.glass);
   at.green.done(at.group, at.kit.glass);
+  at.warm.done(at.group, at.kit.glass);
   at.pile.done();
 }
 
@@ -666,6 +668,8 @@ const HOOD = new THREE.RingGeometry(0.18, 0.3, 6, 1).rotateX(Math.PI / 2);
 const LOW = new THREE.CircleGeometry(0.09, 10).scale(1, 1.3, 1);
 const LOW_HOOD = new THREE.RingGeometry(0.13, 0.2, 6, 1);
 const SPILL = new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2);
+const CEILING_POOL = new THREE.PlaneGeometry(1.5, 1.5).rotateX(Math.PI / 2);
+const WARM = '#FFC888';                              // the ceiling lamps' glass (46, 51)
 
 // A corridor along `points` ([x, z] or [x, z, y]), its walls the long hexagon of HEX. Options:
 // `bays`, doors let into its side ({ at, side: 1 right or -1 left, ... } see bay()); `start`
@@ -730,7 +734,8 @@ function tube(at, points, o = {}) {
       at.pile.put(kit.ochre, PLATES, [st.x, st.y, st.z], [0, turn, 0]);
       return;
     }
-    at.glass.add(LENS.clone(), new THREE.Matrix4().setPosition(st.x, st.y + ROOF[1] - 0.012, st.z), 2.0);
+    at.warm.add(LENS.clone(), new THREE.Matrix4().setPosition(st.x, st.y + ROOF[1] - 0.012, st.z), 1.0);   // a warm lamp sunk in its hood, not a white disc (46, 51)
+    if (!plain) at.pile.put(kit.overhead, CEILING_POOL, [st.x, st.y + ROOF[1] - 0.004, st.z]);
     at.pile.put(kit.ochre, HOOD, [st.x, st.y + ROOF[1] - 0.006, st.z]);
     if (o.floor !== false) at.pile.put(kit.pool, SPILL, [st.x, st.y + 0.012, st.z]);
     const across = new THREE.Vector3(st.side[0] / sl, 0, st.side[1] / sl);
