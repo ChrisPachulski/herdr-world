@@ -614,6 +614,28 @@ function stairs(scene, mats, step) {
   }
   const fall = -Math.atan2(PIT - UNDER, z1 - z0);
   const length = Math.hypot(PIT - UNDER, z1 - z0);
+  // The back plate under the treads, along the stair's line a hand below them: dim rusty steel,
+  // streaked, that each open riser shows behind it (the target), never the black under the level.
+  const soffit = plain ? std('#3E2A1C', { rough: 0.8, metal: 0.3, side: THREE.DoubleSide }) : (() => {
+    const m = std('#ACACAC', { rough: 0.8, metal: 0.3, side: THREE.DoubleSide, emissive: '#2A1E14', ei: 1 });
+    m.map = canvasTex(256, 256, (pen, w, h) => {
+      pen.fillStyle = '#4A3A2C';
+      pen.fillRect(0, 0, w, h);
+      for (let k = 0; k < 60; k += 1) {            // rust run down the plate in streaks
+        pen.fillStyle = jit(k, 12) > 0.5 ? 'rgba(120,58,22,0.35)' : 'rgba(24,14,8,0.4)';
+        pen.fillRect(jit(k, 13) * w, jit(k, 14) * h * 0.5, 2 + 6 * jit(k, 15), h * (0.2 + 0.6 * jit(k, 16)));
+      }
+      for (let k = 0; k < 40; k += 1) {
+        pen.fillStyle = jit(k, 17) > 0.5 ? 'rgba(150,96,52,0.25)' : 'rgba(30,18,10,0.3)';
+        disc(pen, jit(k, 18) * w, jit(k, 19) * h, 4 + 18 * jit(k, 20));
+      }
+    });
+    m.map.wrapS = THREE.RepeatWrapping;
+    m.map.wrapT = THREE.RepeatWrapping;
+    m.map.repeat.set(2, 3);
+    return m;
+  })();
+  pile.put(soffit, new THREE.PlaneGeometry(2 * WELL.step, length).rotateX(-Math.PI / 2), [0, (PIT + UNDER) / 2 - 0.2, (z0 + z1) / 2], [fall, 0, 0]);
   // The stringers either side, the handrails over them on their balusters from the newel posts up,
   // and iron legs under them. Below the newels the stair's foot is open to either side (plan.js WELL).
   const newel = WELL.newel;

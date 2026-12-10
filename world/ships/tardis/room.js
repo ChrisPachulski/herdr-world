@@ -122,7 +122,7 @@ function drawGlow(pen, w, h, wide) {
     const x = hash(k * 3.3 + 2);
     const y = hash(k * 5.1 + 4);
     const r = 0.06 + 0.16 * hash(k * 7.9 + 6);
-    round(x, y, r, hash(k * 2.7) > 0.45 ? [[0, 'rgba(8,8,8,0.45)'], [1, 'rgba(8,8,8,0)']] : [[0, 'rgba(70,70,70,0.35)'], [1, 'rgba(70,70,70,0)']]);
+    round(x, y, r, hash(k * 2.7) > 0.45 ? [[0, `rgba(8,8,8,${plain ? 0.45 : 0.28})`], [1, 'rgba(8,8,8,0)']] : [[0, 'rgba(70,70,70,0.35)'], [1, 'rgba(70,70,70,0)']]);   // the darker patches fainter, so the plates glow evenly (the target)
   }
   // A faint warmth where each upright row's lenses sit; the light they throw on the plate is each
   // roundel's own halo (halo()), which follows the roundels up the lean and round the bay as well.
@@ -196,7 +196,7 @@ function halo() {
   material.polygonOffsetUnits = -4;
   return material;
 }
-const HALO_LIGHT = new THREE.Color('#EED2A8').multiplyScalar(1.7);  // how much it adds at its full: a warm gold, about the plate again (the target's glowing wall)
+const HALO_LIGHT = new THREE.Color('#E6D6C0').multiplyScalar(1.7);  // how much it adds at its full: a warm gold, about the plate again (the target's glowing wall)
 
 // A ribbed hose's skin: dark grey rings along it.
 function drawHose(pen, w, h) {
@@ -282,7 +282,20 @@ const CUM = RINGS.map((ring, j) => RINGS.slice(1, j + 1).reduce((sum, q, i) => s
 const LONG = CUM[CUM.length - 1];
 // The wall's glow: its emissive colour and level; the dome carries the same, so the two never
 // part at the eave.
-const WALL_GLOW = plain ? { color: '#A89A82', level: 1.5 } : { color: '#A69A88', level: 1.8 };  // the lowest graphics level keeps its own pools in the glow map, as before  // golden bronze, the plates glowing gold between darker seams and rivets (17, 33, 40)
+// The wall leaning in over the eave and the dome face down toward the room's lamps and catch
+// more of them than the upright plates do; the target's wall is one even gold. Faces turned down
+// give back a share less, so the upper rows sit at the plates' level. Not at the lowest level.
+function evenLean(material) {
+  if (plain) return;
+  const was = material.onBeforeCompile;
+  const key = material.customProgramCacheKey?.call(material) ?? '';
+  material.onBeforeCompile = (shader, renderer) => {
+    was?.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.45 * smoothstep(0.05, 0.6, -(vec4(normal, 0.0) * viewMatrix).y);\n#include <opaque_fragment>');
+  };
+  material.customProgramCacheKey = () => key + '-lean';
+}
+const WALL_GLOW = plain ? { color: '#A89A82', level: 1.5 } : { color: '#A8987E', level: 2.3 };  // the lowest graphics level keeps its own pools in the glow map, as before  // golden bronze, the plates glowing gold between darker seams and rivets (17, 33, 40)
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its
@@ -354,12 +367,13 @@ function walls(room, mats) {
     material.needsUpdate = true;
   }
   mats.rib.emissive.set('#2A2418');
-  mats.rib.emissiveIntensity = 0.15;                // the ribs stand in deep shadow between the lit plates (17, 41)
+  mats.rib.emissiveIntensity = plain ? 0.15 : 0.8;  // the ribs darker than the lit plates, but lit bronze, not black (17, 41; the target)
   mats.panel.emissive.set(WALL_GLOW.color);
   mats.panel.emissiveMap = glowSkin;
   mats.panel.emissiveIntensity = WALL_GLOW.level;
   // Worn lightly, so the room's shade takes them: the crust is their own.
   metal(mats.panel, { grime: 0.25, chips: 0, relief: 0 });
+  evenLean(mats.panel);
   metal(mats.rib, { grime: 0.4, chips: 0.02, relief: 0 });
   const lenses = [mats.lens, mats.lens.clone(), mats.lens.clone(), mats.lens.clone()];
   const bayLens = mats.lens.clone();
@@ -751,11 +765,12 @@ function vault(room, mats) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;');
   };
   material.customProgramCacheKey = () => 'tardis-dome';
+  evenLean(material);
   const position = [];
   const uv = [];
   const color = [];
   const tone = (j) => {
-    const k = 1.05 - 0.12 * RINGS[j].s;
+    const k = 0.8 - 0.1 * RINGS[j].s;               // the dome's rows no brighter than the plates under the eave (the target)
     return [k, k, k];
   };
   const wide0 = facet(RIBS[0], RIBS[1]).wide;
