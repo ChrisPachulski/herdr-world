@@ -723,7 +723,8 @@ const THROUGH = STEPS.bottom - 0.04 - CLEAR - 0.05;
 
 // Every area. `zone` is what is drawn together; `budget` is the most triangles its zone may
 // hold; `lights` the most point lights it may hold. `spawn` is where a quick visit drops the
-// owner, eye height above the floor there, and which way they face.
+// owner, eye height above the floor there, which way they face, and (`pitch`, radians, up
+// positive, level if not given) how far they look up on landing, free to look anywhere after.
 export const AREAS = [
   {
     id: 'console',
@@ -961,7 +962,7 @@ export const AREAS = [
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
     budget: 100000,                                 // the wardrobe file's 97,000, the scarf, the hat and what the dress form holds
     lights: 3,
-    spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2 },
+    spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2, pitch: 0.36 },  // the dome and its lantern at the top, the ground rail and the stair below
     shapes: [
       // The stair between its column (and the collar round it at the gallery) and its handrail, the
       // bridge from its head between the bridge's rails, and the gallery between its railing and the
@@ -1011,7 +1012,7 @@ export const AREAS = [
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
     budget: 70000,                                  // three storeys under a coffered vault, the great chandelier and the further aisle
     lights: 3,
-    spawn: { at: [LIBRARY.at[0] - 6, LEVEL, LIBRARY.at[1] + 4], facing: -Math.PI / 2 },
+    spawn: { at: [LIBRARY.at[0] - 6, LEVEL, LIBRARY.at[1] + 4], facing: -Math.PI / 2, pitch: 0.2 },  // the coffered vault at the top, the table, rug and floor below
     shapes: [
       {
         kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - KEEP, LIBRARY.half[1] - KEEP], y: LEVEL,
@@ -1203,7 +1204,7 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 60000,
   wardrobe: 97000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 68000,
+  library: 70000,                                   // the vault run on over the east and west galleries, the table's dressing
   pool: 22000,
   zero: 28000,
   under: 30000,
