@@ -8,7 +8,7 @@
 // mouth of the corridor; the slack cables hung over the dome; and the room's light, dark and amber
 // at home and a saturated hazy teal in flight. The floors are deck.js's, the struts coral.js's.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
-import { TAU, heap, cable, roundel, crustSkin, merge } from './kit.js';
+import { TAU, heap, cable, roundel, crustSkin, merge, disc } from './kit.js';
 import { PIT, LANDING, WALL, EAVE, CROWN, CANOPY, BACK, BAY, BULKHEAD as FLAT, PERCH, LADDER, THRESHOLD, LEAN, MOUTH, LATCH, mouthOver, mouthUnder, mouthStop, domeAt, domeY } from './plan.js';
 import * as coralPart from './coral.js';
 
@@ -86,10 +86,10 @@ const inBay = (a) => wrap(a) >= BAY.a0 && wrap(a) <= BAY.a1;
 ///////////////
 
 // The wall's glow, in grey: the wall's own emissive colour is multiplied by it, so amber at home
-// and teal in flight. One tile is a whole panel wide and a row tall. Each lens throws a warm pool on
-// the crusted plate round it that dies to a dark bronze between the roundels, so the wall reads lit
-// by its lenses and not evenly painted (40, 41, 33); grime gathers toward the ribs, and a hard dark
-// seam runs along the row's foot where one hammered plate meets the next.
+// and teal in flight. One tile is a whole panel wide and a row tall: aged plate, patched darker and
+// lighter, a little warmer where the lenses sit (their light on the plate is halo()'s), grime
+// gathered toward the ribs, and along the row's foot the seam where one hammered plate meets the
+// next, grimed over, with its line of rivets (40, 41, 33).
 const GLOW = { w: 256, h: 96 };
 // Where the two columns' lenses fall on the tile, as shares of it: across from the panel's middle,
 // and up from the row (ROW0 and the column's rise), canvas rows running down.
@@ -98,34 +98,64 @@ const LENS_AT = (wide) => {
   return COLS.map(({ u, rise }) => [0.5 - u / wide, up(rise)]);
 };
 function drawGlow(pen, w, h, wide) {
-  pen.fillStyle = '#262626';
+  pen.fillStyle = '#404040';
   pen.fillRect(0, 0, w, h);
-  const r = (0.4 / ROW) * h;                        // a pool hugging the frame (0.45 across) and dying just past it
-  for (const [x, y] of LENS_AT(wide)) {
+  // Pixels to the metre across and up: the tile is a panel wide and a row tall, so a round pool
+  // is drawn squeezed across to stay round on the wall.
+  const sx = w / wide;
+  const sy = h / ROW;
+  const round = (x, y, r, stops) => {
     for (const [dx, dy] of [[0, 0], [0, h], [0, -h], [w, 0], [-w, 0]]) {
-      const pool = pen.createRadialGradient(x * w + dx, y * h + dy, 0, x * w + dx, y * h + dy, r);
-      pool.addColorStop(0, '#FFFFFF');
-      pool.addColorStop(0.3, '#C8C8C8');
-      pool.addColorStop(0.6, '#5A5A5A');
-      pool.addColorStop(1, 'rgba(38,38,38,0)');
-      pen.fillStyle = pool;
-      pen.fillRect(x * w + dx - r, y * h + dy - r, r * 2, r * 2);
+      pen.save();
+      pen.translate(x * w + dx, y * h + dy);
+      pen.scale(sx / sy, 1);
+      const g = pen.createRadialGradient(0, 0, 0, 0, 0, r * sy);
+      for (const [at, ink] of stops) g.addColorStop(at, ink);
+      pen.fillStyle = g;
+      pen.fillRect(-r * sy, -r * sy, 2 * r * sy, 2 * r * sy);
+      pen.restore();
     }
+  };
+  // The aged plate: broad soft patches of darker and lighter bronze, so no two stretches glow alike.
+  for (let k = 0; k < 40; k += 1) {
+    const x = hash(k * 3.3 + 2);
+    const y = hash(k * 5.1 + 4);
+    const r = 0.06 + 0.16 * hash(k * 7.9 + 6);
+    round(x, y, r, hash(k * 2.7) > 0.45 ? [[0, 'rgba(8,8,8,0.45)'], [1, 'rgba(8,8,8,0)']] : [[0, 'rgba(70,70,70,0.35)'], [1, 'rgba(70,70,70,0)']]);
   }
+  // A faint warmth where each upright row's lenses sit; the light they throw on the plate is each
+  // roundel's own halo (halo()), which follows the roundels up the lean and round the bay as well.
+  for (const [x, y] of LENS_AT(wide)) round(x, y, 0.42, [[0, 'rgba(110,110,110,0.5)'], [1, 'rgba(110,110,110,0)']]);
   for (let k = 0; k < 900; k += 1) {
-    pen.fillStyle = hash(k * 2.3) > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(20,20,20,0.2)';
+    pen.fillStyle = hash(k * 2.3) > 0.5 ? 'rgba(255,255,255,0.1)' : 'rgba(10,10,10,0.25)';
     pen.fillRect(hash(k * 1.7) * w, hash(k * 3.1) * h, 1 + 3 * hash(k * 4.3), 1 + 2 * hash(k * 5.9));
   }
   // Stained dark toward the ribs either side, where grime gathers on the plate's edges (33, 41).
   const stain = pen.createLinearGradient(0, 0, w, 0);
-  stain.addColorStop(0, 'rgba(12,8,4,0.7)');
-  stain.addColorStop(0.14, 'rgba(12,8,4,0)');
-  stain.addColorStop(0.86, 'rgba(12,8,4,0)');
-  stain.addColorStop(1, 'rgba(12,8,4,0.7)');
+  stain.addColorStop(0, 'rgba(8,6,4,0.8)');
+  stain.addColorStop(0.14, 'rgba(8,6,4,0)');
+  stain.addColorStop(0.86, 'rgba(8,6,4,0)');
+  stain.addColorStop(1, 'rgba(8,6,4,0.8)');
   pen.fillStyle = stain;
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(20,20,20,0.75)';
-  pen.fillRect(0, h - 2, w, 2);
+  // The seam between one plate and the next, under each row: grime gathered over it, a dark cut, a
+  // pale lip below it and a line of rivet heads along it.
+  const seam = pen.createLinearGradient(0, h * 0.8, 0, h);
+  seam.addColorStop(0, 'rgba(8,6,4,0)');
+  seam.addColorStop(1, 'rgba(8,6,4,0.6)');
+  pen.fillStyle = seam;
+  pen.fillRect(0, h * 0.8, w, h * 0.2);
+  pen.fillStyle = 'rgba(4,3,2,0.95)';
+  pen.fillRect(0, h - 3, w, 3);
+  pen.fillStyle = 'rgba(150,150,150,0.5)';
+  pen.fillRect(0, 0, w, 1);
+  for (let k = 0; k < 14; k += 1) {
+    const x = ((k + 0.5) / 14) * w;
+    pen.fillStyle = 'rgba(0,0,0,0.6)';
+    disc(pen, x + 1, h - 6, 2.2);
+    pen.fillStyle = 'rgba(200,200,200,0.55)';
+    disc(pen, x, h - 7, 1.6);
+  }
 }
 // The glow map laid on the wall's uv in metres: a tile a panel wide and a row tall.
 function glowMap(wide) {
@@ -135,6 +165,36 @@ function glowMap(wide) {
   texture.repeat.set(1 / wide, 1 / ROW);
   return texture;
 }
+// The light a roundel's lens throws on the plate round its frame: a quad lying on the plate under
+// the frame, drawn over the plate by multiplying what is there, so it lights the crust and the
+// grime as they are and takes on the wall's colour, amber at home and teal in flight. Full under the
+// frame and at its rim, dying a hand's breadth out (33, 40, 41).
+const HALO = 0.78;                                                 // the quad's side, in metres
+function halo() {
+  const texture = canvasTex(128, 128, (pen, w, h) => {
+    const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(0.5, '#FFFFFF');
+    g.addColorStop(0.6, '#B4B4B4');
+    g.addColorStop(0.76, '#3C3C3C');
+    g.addColorStop(1, '#000000');
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, w, h);
+  });
+  texture.colorSpace = THREE.NoColorSpace;
+  const material = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
+  material.map = texture;
+  material.blending = THREE.CustomBlending;
+  material.blendEquation = THREE.AddEquation;
+  material.blendSrc = THREE.DstColorFactor;                         // the plate's colour times the halo, added to it
+  material.blendDst = THREE.OneFactor;
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -1;
+  material.polygonOffsetUnits = -4;
+  return material;
+}
+const HALO_LIGHT = new THREE.Color('#E0DCD2').multiplyScalar(0.85);  // how much it adds at its full: a little over half the plate again, near white so the amber does not burn orange
+
 // A ribbed hose's skin: dark grey rings along it.
 function drawHose(pen, w, h) {
   pen.fillStyle = '#34322F';
@@ -219,7 +279,7 @@ const CUM = RINGS.map((ring, j) => RINGS.slice(1, j + 1).reduce((sum, q, i) => s
 const LONG = CUM[CUM.length - 1];
 // The wall's glow: its emissive colour and level; the dome carries the same, so the two never
 // part at the eave.
-const WALL_GLOW = { color: '#C08438', level: 0.85 };
+const WALL_GLOW = { color: '#B88A46', level: 0.9 };
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its
@@ -307,6 +367,9 @@ function walls(room, mats) {
   const marks = heap(room);
   const bars = heap(room);
   const frame = roundel(LENS);
+  const glowOn = halo();
+  glowOn.color.copy(HALO_LIGHT);
+  const haloQuad = new THREE.PlaneGeometry(HALO, HALO).translate(0, 0, 0.004);
   // The frame drawn broad and deep, its fins standing out (40, 41); the lens a square cut round by
   // its picture's alpha, so it is truly round, lying just over the frame's twelve-sided hole.
   frame.frame.scale(FRAME, FRAME, 1.6);
@@ -324,6 +387,7 @@ function walls(room, mats) {
   const put = (at, turn, lensTurn, y, lens = lenses[bandOf(y)], g = 1, into = marks) => {
     const size = [g, g, g];
     into.put(mats.fins, frame.frame, at, turn, size);
+    into.put(glowOn, haloQuad, at, lensTurn, size);
     into.put(lens, frame.lens, at, lensTurn, size);
     const n = hash(at[0] * 3.1 + at[1] * 7.7 + at[2] * 1.3);
     if (n < 0.34 && g > 0.6) into.put(n < 0.12 ? dimmest : dimmer, film, at, lensTurn, size);
@@ -469,7 +533,7 @@ function walls(room, mats) {
   leaf.rib.mesh(leafGroup, mats.rib);
   leaf.band.mesh(leafGroup, mats.band);
   const dome = vault(room, mats);
-  return { lenses: [...lenses, bayLens].map((material) => ({ material, base: material.color.clone() })), dome, leaf: leafGroup };
+  return { lenses: [...lenses, bayLens].map((material) => ({ material, base: material.color.clone() })), dome, leaf: leafGroup, halo: glowOn };
 }
 
 // A point `L` metres up the dome from the eave: its distance from the middle, height, and the
@@ -877,7 +941,7 @@ export function build({ scene, zones, mats }) {
   doorsEnd.position.set(...polar(0, 4.6, -0.5));
   room.add(doorsEnd);
   pools.push({ light: doorsEnd, base: doorsEnd.intensity });
-  const { lenses, dome: shell, leaf } = walls(room, mats);
+  const { lenses, dome: shell, leaf, halo: haloed } = walls(room, mats);
   const { dome, collar } = shell;
   const coral = { skins: [] };                    // the struts are coral.js's (plan.js STRUTS)
   fittings(room, mats);
@@ -887,7 +951,7 @@ export function build({ scene, zones, mats }) {
     ...[mats.ceiling, mats.canopy, mats.crown, mats.under, mats.foam, mats.cream, mats.panel, mats.rib, mats.frame].filter(Boolean).map((material) => ({ material, base: material.color.clone() })),
   ];
   return {
-    discs: lenses, dome, collar, coral, wall, bulb: mats.bulb, pools, washed,
+    discs: lenses, dome, collar, coral, wall, bulb: mats.bulb, pools, washed, halo: haloed,
     air: { light: air, level: AIR.console, t: null, sky: air.color.clone(), ground: air.groundColor.clone() },
     fog: scene.fog, haze: scene.fog.color.clone(),
     shine: 1, away: 0, wash: 0, last: null,
@@ -952,6 +1016,8 @@ export function idle(t, parts, drive = {}, all = {}) {
   const wall = parts.wall;
   wall.material.emissive.copy(wall.base).lerp(TEAL, wash);
   wall.material.emissiveIntensity = wall.level * flicker * (0.75 + 0.25 * amber) * Math.min(1.4, shine) * (1 - 0.4 * wash);
+  // The roundels' light on the plate goes up and down with the wall's own (its colour is the plate's).
+  parts.halo.color.copy(HALO_LIGHT).multiplyScalar(Math.min(1.2, wall.material.emissiveIntensity / wall.level));
   // The dome answers as the wall does, colour and level, so the two never part at the eave.
   dome.material.emissive.copy(dome.base).lerp(TEAL, wash);
   dome.material.emissiveIntensity = (wall.material.emissiveIntensity / wall.level) * wall.level * (1 + ring(4));

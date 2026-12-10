@@ -99,5 +99,5 @@ function lay(material, maps) {
 // Bone: coral and the console's crusted top. `how` as wear's, over these.
 export function bone(material, how = {}) {
   wear(material, { ship: 'tardis', room: 'room', scale: 1.7, grime: 0.75, chips: 0, relief: 1.2, spread: 0.25, dirt: '#2E2216', contrast: 1.1, fill: 0.7, tint: '#FFE2BC', ahead: 0, ...how });
-  return lay(material, boneMaps());
+  return material.userData.wear ? lay(material, boneMaps()) : material;
 }
