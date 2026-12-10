@@ -739,7 +739,8 @@ function ladder(room, m) {
     const y = -tall * (1 - s) + 0.05 * s;
     const z = -LADDER.run * (1 - s);
     const half = 0.26 - 0.04 * s;
-    pile.put(m.wood, CUBE, [0, y, z], [0, 0, 0], [half * 2, 0.025, 0.07]);
+    pile.put(m.brass, POST.clone().rotateZ(Math.PI / 2), [0, y, z], [0, 0, 0], [half * 2, 0.016, 0.016]);
+    pile.put(m.wood, CUBE, [0, y - 0.015, z], [0, 0, 0], [half * 2, 0.012, 0.06]);
   }
   pile.done();
   return group;
