@@ -76,7 +76,8 @@ export function dice(seed) {
 const ATLAS = { across: 4, rows: 12 };
 // Leather in red, green, blue and tan, a few darker, as the target's shelves read lit.
 // Old leather, mostly dark: oxblood, forest green, navy, tan and brown, a few parchment.
-const BINDINGS = ['#5A1C16', '#4E1812', '#663020', '#4A1A18', '#22382A', '#1E3226', '#2A3E2C', '#1E2638', '#24304A', '#1A2232', '#6A4E30', '#7A5A38', '#5E4228', '#4A321E', '#3A2616', '#2E2018', '#4A2A26', '#3E4228', '#5A3420', '#2A3440', '#A8946E', '#9A8460'];
+// None as dark as the shelf's back, so every book reads against it.
+const BINDINGS = ['#6A2219', '#5E1E16', '#763828', '#5A2420', '#2E4A36', '#2A4232', '#365040', '#2C3854', '#324262', '#2A3A56', '#7A5A38', '#8A6840', '#6E4E30', '#5E4028', '#5A3A24', '#4E3426', '#5A3430', '#4E5232', '#6A4028', '#364658', '#A8946E', '#9A8460'];
 
 function spine(pen, x, base, wide, tall, color, rand) {
   const top = base - tall;
@@ -110,7 +111,7 @@ function spine(pen, x, base, wide, tall, color, rand) {
   pen.fillRect(x + wide - 1, top, 1, tall);
 }
 
-function drawBooks(pen, w, h) {
+export function drawBooks(pen, w, h) {
   const rand = dice(40);
   const row = h / ATLAS.rows;
   const ppm = w / ATLAS.across;
@@ -118,19 +119,19 @@ function drawBooks(pen, w, h) {
     const y0 = r * row;
     const base = y0 + row;
     const back = pen.createLinearGradient(0, y0, 0, base);
-    back.addColorStop(0, '#050302');
-    back.addColorStop(0.6, '#140A05');
-    back.addColorStop(1, '#2A180C');
+    back.addColorStop(0, '#120A05');
+    back.addColorStop(0.6, '#24160C');
+    back.addColorStop(1, '#3A2414');
     pen.fillStyle = back;
     pen.fillRect(0, y0, w, row);
     let x = rand() * 8;
     while (x < w) {
       const kind = rand();
-      if (kind < 0.03) {
-        // A gap, and the book beside it leaning into it.
-        const gap = (0.06 + rand() * 0.1) * ppm;
+      if (kind < 0.01) {
+        // A narrow gap, and the book beside it leaning into it.
+        const gap = (0.025 + rand() * 0.025) * ppm;
         const wide = (0.03 + rand() * 0.02) * ppm;
-        const tall = (0.7 + rand() * 0.2) * row;
+        const tall = (0.84 + rand() * 0.1) * row;
         pen.save();
         pen.translate(x + 2, base);
         pen.rotate(0.3 + rand() * 0.25);
@@ -139,11 +140,11 @@ function drawBooks(pen, w, h) {
         x += gap + wide;
         continue;
       }
-      if (kind < 0.055) {
-        // A few lying flat, one on another.
-        const long = (0.18 + rand() * 0.08) * ppm;
+      if (kind < 0.022) {
+        // A few lying flat, one on another, stacked most of the way up.
+        const long = (0.16 + rand() * 0.06) * ppm;
         let y = base;
-        for (let k = 0, count = 2 + Math.floor(rand() * 4); k < count; k += 1) {
+        for (let k = 0, count = 5 + Math.floor(rand() * 4); k < count && y - base > -row * 0.86; k += 1) {
           const thick = (0.025 + rand() * 0.03) * ppm;
           const shift = (rand() - 0.5) * 0.03 * ppm;
           pen.fillStyle = BINDINGS[Math.floor(rand() * BINDINGS.length)];
@@ -157,15 +158,16 @@ function drawBooks(pen, w, h) {
         x += long + 4;
         continue;
       }
-      // Mixed book by book, now and then a pair or three of a set; heights varying by a quarter.
+      // Mixed book by book, now and then a pair or three of a set, shoulder to shoulder; heights
+      // varying by a sixth, most standing near the shelf above.
       const set = rand() < 0.15 ? 2 + Math.floor(rand() * 2) : 1;
       const color = BINDINGS[Math.floor(rand() * BINDINGS.length)];
-      const tall = (0.7 + rand() * 0.24) * row * 0.96;
+      const tall = (0.82 + rand() * 0.16) * row * 0.97;
       const wide = (0.022 + rand() * 0.024) * ppm;
       for (let k = 0; k < set && x < w; k += 1) {
         const lift = set > 1 ? 0 : (rand() - 0.5) * row * 0.04;
         spine(pen, x, base, wide, Math.min(row * 0.96, tall + lift), color, rand);
-        x += wide + (rand() < 0.15 ? 1 : 0);
+        x += wide;
       }
     }
   }
@@ -282,50 +284,119 @@ function drawPersian(pen, w, h) {
     pen.fillStyle = color;
     pen.fillRect(inset, inset, w - inset * 2, h - inset * 2);
   };
-  band(w * 0.015, '#2A2228');
-  band(w * 0.07, '#4A3A3E');
-  band(w * 0.08, '#2E2630');
-  band(w * 0.12, '#6A4A3A');
-  band(w * 0.128, '#56302A');
-  // The border's running figures: small rosettes and leaves in cream and dusty blue.
-  for (const [inset, step] of [[w * 0.043, w * 0.05], [w * 0.1, w * 0.035]]) {
-    for (let t = 0; t < 2 * (w + h); t += step) {
-      const [x, y] = t < w ? [t, inset] : t < w + h ? [w - inset, t - w] : t < 2 * w + h ? [w - (t - w - h), h - inset] : [inset, h - (t - 2 * w - h)];
-      pen.fillStyle = Math.floor(t / step) % 2 ? 'rgba(200,180,140,0.45)' : 'rgba(110,130,150,0.5)';
+  band(w * 0.015, '#2A2638');
+  band(w * 0.035, '#5A2A22');
+  band(w * 0.045, '#262A40');
+  band(w * 0.115, '#5A2A22');
+  band(w * 0.128, '#4E2620');
+  // Guard stripes of tiny alternating dashes, and in the wide navy border a running vine
+  // carrying small flowers and leaves, as close set as the field.
+  const round = (inset, step, draw) => {
+    for (let t = 0; t < 2 * (w + h - 4 * inset); t += step) {
+      const L1 = w - 2 * inset, L2 = h - 2 * inset;
+      const [x, y, along] = t < L1 ? [inset + t, inset, 0] : t < L1 + L2 ? [w - inset, inset + t - L1, 1] : t < 2 * L1 + L2 ? [w - inset - (t - L1 - L2), h - inset, 0] : [inset, h - inset - (t - 2 * L1 - L2), 1];
+      draw(x, y, along, Math.floor(t / step));
+    }
+  };
+  for (const inset of [w * 0.04, w * 0.121]) {
+    round(inset, w * 0.012, (x, y, along, k) => {
+      pen.fillStyle = k % 2 ? '#B89A70' : '#3A4A66';
+      pen.fillRect(x - w * 0.004, y - w * 0.004, w * 0.008, w * 0.008);
+    });
+  }
+  const mid = w * 0.08;
+  const swing = w * 0.018;
+  round(mid, w * 0.006, (x, y, along, k) => {
+    const s = Math.sin((k * w * 0.006 * TAU) / (w * 0.07)) * swing;
+    pen.fillStyle = '#8A5A3A';
+    pen.fillRect(x + (along ? s : 0) - 2, y + (along ? 0 : s) - 2, 4, 4);
+  });
+  round(mid, w * 0.035, (x, y, along, k) => {
+    const s = (k % 2 ? 1 : -1) * swing * 0.9;
+    const [fx, fy] = [x + (along ? s : 0), y + (along ? 0 : s)];
+    pen.fillStyle = k % 2 ? '#C2A276' : '#8A3A26';
+    for (let q = 0; q < 6; q += 1) {
       pen.beginPath();
-      pen.arc(x, y, step * 0.22, 0, TAU);
+      pen.ellipse(fx + Math.cos((q * TAU) / 6) * w * 0.007, fy + Math.sin((q * TAU) / 6) * w * 0.007, w * 0.006, w * 0.0035, (q * TAU) / 6, 0, TAU);
       pen.fill();
     }
-  }
-  // The field: small figures, a lozenge, a flower, a leaf, close all over in dusty blue, rust and
-  // cream on the madder, each a little uneven.
-  const x0 = w * 0.14;
-  const y0 = w * 0.14;
-  const cell = w * 0.03;
-  for (let y = y0; y < h - y0; y += cell) {
-    for (let x = x0; x < w - x0; x += cell) {
-      const k = rand();
-      pen.fillStyle = k < 0.33 ? 'rgba(120,140,160,0.7)' : k < 0.66 ? 'rgba(160,84,46,0.75)' : 'rgba(214,194,154,0.6)';
-      const cx = x + cell / 2 + (rand() - 0.5) * cell * 0.2;
-      const cy = y + cell / 2 + (rand() - 0.5) * cell * 0.2;
-      const kind = Math.floor(rand() * 3);
-      pen.beginPath();
-      if (kind === 0) {
-        pen.moveTo(cx, cy - cell * 0.45);
-        pen.lineTo(cx + cell * 0.32, cy);
-        pen.lineTo(cx, cy + cell * 0.45);
-        pen.lineTo(cx - cell * 0.32, cy);
-      } else if (kind === 1) {
-        for (let q = 0; q < 4; q += 1) {
-          pen.moveTo(cx, cy);
-          pen.ellipse(cx + Math.cos((q * TAU) / 4) * cell * 0.2, cy + Math.sin((q * TAU) / 4) * cell * 0.2, cell * 0.2, cell * 0.11, (q * TAU) / 4, 0, TAU);
-        }
-      } else {
-        pen.ellipse(cx, cy, cell * 0.42, cell * 0.16, rand() * 3, 0, TAU);
+    pen.fillStyle = '#2A2638';
+    pen.beginPath();
+    pen.arc(fx, fy, w * 0.0035, 0, TAU);
+    pen.fill();
+    pen.fillStyle = '#4A6A5A';
+    const [lx, ly] = [x - (along ? s : 0) * 0.6, y - (along ? 0 : s) * 0.6];
+    pen.beginPath();
+    pen.ellipse(lx, ly, w * 0.009, w * 0.004, along ? 0.6 : -0.6, 0, TAU);
+    pen.fill();
+  });
+  // The field: woven all over in small interlocking figures with no ground showing: a lattice of
+  // dark blue diamonds, a rosette in each, four curled leaves reaching from it into the corners,
+  // and a small four-petal flower where the lattice crosses; madder, rust, dull cream and blue,
+  // all close in value, as old wool is.
+  const x0 = w * 0.135;
+  const y0 = w * 0.135;
+  const cell = w * 0.036;
+  const grounds = ['#5A2620', '#62302A', '#52241E', '#5E2A22'];
+  const petals = ['#A88A64', '#8A3A26', '#7A4A30', '#4A5A78', '#5A6A86', '#9A5A3A'];
+  const leaves = ['#3A4A6A', '#7A5A34', '#4A5A44', '#9A6A3A'];
+  pen.save();
+  pen.beginPath();
+  pen.rect(x0, y0, w - 2 * x0, h - 2 * y0);
+  pen.clip();
+  const diamond = (cx, cy, r) => {
+    pen.beginPath();
+    pen.moveTo(cx, cy - r);
+    pen.lineTo(cx + r, cy);
+    pen.lineTo(cx, cy + r);
+    pen.lineTo(cx - r, cy);
+    pen.closePath();
+  };
+  for (let j = -1; j < (h - 2 * y0) / (cell / 2) + 2; j += 1) {
+    for (let i = -1; i < (w - 2 * x0) / cell + 2; i += 1) {
+      const cx = x0 + i * cell + (j % 2 ? cell / 2 : 0);
+      const cy = y0 + (j * cell) / 2;
+      pen.fillStyle = grounds[Math.floor(rand() * grounds.length)];
+      diamond(cx, cy, cell / 2);
+      pen.fill();
+      pen.strokeStyle = '#262A40';
+      pen.lineWidth = cell * 0.09;
+      pen.stroke();
+      // Four curled leaves from the middle toward the corners, filling the diamond.
+      const leaf = leaves[Math.floor(rand() * leaves.length)];
+      for (let q = 0; q < 4; q += 1) {
+        const a = (q * TAU) / 4 - Math.PI / 2;
+        pen.fillStyle = leaf;
+        pen.beginPath();
+        pen.ellipse(cx + Math.cos(a) * cell * 0.26, cy + Math.sin(a) * cell * 0.26, cell * 0.12, cell * 0.06, a + 0.5, 0, TAU);
+        pen.fill();
       }
+      // The rosette: eight petals round a dark eye.
+      const petal = petals[Math.floor(rand() * petals.length)];
+      pen.fillStyle = petal;
+      for (let q = 0; q < 8; q += 1) {
+        const a = (q * TAU) / 8;
+        pen.beginPath();
+        pen.ellipse(cx + Math.cos(a) * cell * 0.1, cy + Math.sin(a) * cell * 0.1, cell * 0.07, cell * 0.035, a, 0, TAU);
+        pen.fill();
+      }
+      pen.fillStyle = '#2A1E24';
+      pen.beginPath();
+      pen.arc(cx, cy, cell * 0.04, 0, TAU);
       pen.fill();
+      // A small four-petal flower on the lattice where it crosses, above and below.
+      pen.fillStyle = ['#A88A64', '#8A4630', '#3A4A6A'][Math.floor(rand() * 3)];
+      for (const dy of [-cell / 2]) {
+        for (let q = 0; q < 4; q += 1) {
+          const a = (q * TAU) / 4;
+          pen.beginPath();
+          pen.ellipse(cx + Math.cos(a) * cell * 0.06, cy + dy + Math.sin(a) * cell * 0.06, cell * 0.06, cell * 0.03, a, 0, TAU);
+          pen.fill();
+        }
+      }
     }
   }
+  pen.restore();
   // A quiet medallion and corner pieces, a shade darker.
   pen.fillStyle = 'rgba(40,36,56,0.35)';
   pen.beginPath();
@@ -539,7 +610,7 @@ function spines() {
       const t = [n[1], -n[0]];                      // to the right as the face is looked at
       // Each bay's books a little shorter or taller, and their bindings a little warmer, darker
       // or faded, so no two bays read alike.
-      const short = h * 0.16 * rand() * rand();
+      const short = h * 0.05 * rand() * rand();
       at = [at[0], at[1] - short / 2, at[2]];
       h -= short;
       const tone = [[1.12, 1.0, 0.86], [0.86, 0.84, 0.8], [1.0, 0.96, 1.04], [1.18, 1.1, 0.9], [0.92, 1.0, 0.92], [1, 1, 1]][Math.floor(rand() * 6)];
@@ -1528,7 +1599,7 @@ function sheen(room, lamps) {
   if (LOW) return [];
   const f = (value) => value.toFixed(3);
   const [tx, tz] = TABLE.at;
-  const rugs = [[tx - 3.1, tz - 1.9, tx + 3.1, tz + 1.9], [FIRE[0] - 1.7, FIRE[1] - 3.1, FIRE[0] + 1.7, FIRE[1] - 0.7]];
+  const rugs = [[tx - 3.2, tz - 1.8, tx + 3.2, tz + 1.8], [FIRE[0] - 1.7, FIRE[1] - 3.1, FIRE[0] + 1.7, FIRE[1] - 0.7]];
   const material = new THREE.ShaderMaterial({
     uniforms: { lamps: { value: lamps.map((l) => new THREE.Vector4(...l)) } },
     vertexShader: `
@@ -1753,7 +1824,8 @@ export function build({ zones, mats }) {
   pointer(room, pile, m);
   pile.done();
   books.done(room, m.books);
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(TABLE.half[1] * 2 + 2.2, TABLE.half[0] * 2 + 1.8).rotateX(-Math.PI / 2), m.carpet);
+  // The rug reaching about a metre past the table on every side.
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(TABLE.half[1] * 2 + 2.0, TABLE.half[0] * 2 + 2.0).rotateX(-Math.PI / 2), m.carpet);
   rug.position.set(TABLE.at[0], LEVEL + 0.008, TABLE.at[1]);
   rug.rotation.y = Math.PI / 2;
   room.add(rug);
