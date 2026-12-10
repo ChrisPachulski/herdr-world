@@ -278,7 +278,7 @@ function garment(wide, thick, long, flare, sleeves = false, seed = 0, waist = 0.
   const reach = s * Math.max(flare, 0.86);
   const cloth = v.map(([x, y, z], i) => [left + span * (0.5 + (i % 4 === 0 || i % 4 === 3 ? -1 : 1) * (Math.abs(x) / reach) * 0.5) * (z > 0 || i % 4 > 1 ? 1 : 1), 1 + y / (long * 1.03)]);
   // Light falls on the shoulders; the folds darken toward the hem.
-  const k0 = 0.55 + 1.05 * hash(seed * 9.1);
+  const k0 = 0.7 + 1.0 * hash(seed * 9.1);
   const lit = [1.15, 1.15, 1.15, 1.15, 0.92, 0.92, 0.92, 0.92, 0.66, 0.66, 0.66, 0.66].map((k) => k * k0);
   const faces = [];
   // The back, toward the wall, is never seen and is left out.
@@ -340,13 +340,13 @@ function drawClothes(pen, w, h) {
       pen.fillRect(X(0.03), h * 0.6, cw * 0.16, h * 0.04);
       pen.fillRect(X(0.81), h * 0.6, cw * 0.16, h * 0.04);
       // Lapels open on a pale waistcoat and a dark tie.
-      pen.fillStyle = '#9A9284';
+      pen.fillStyle = '#C4C0B8';
       pen.beginPath();
       pen.moveTo(X(0.36), 0);
       pen.lineTo(X(0.64), 0);
       pen.lineTo(X(0.5), h * 0.3);
       pen.fill();
-      pen.fillStyle = '#303030';
+      pen.fillStyle = '#8A8A8A';
       pen.fillRect(X(0.48), 0, cw * 0.04, h * 0.2);
       pen.strokeStyle = 'rgba(0,0,0,0.5)';
       pen.lineWidth = 2;
@@ -410,7 +410,8 @@ function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06, gowns = 
     const wide = 0.38 + 0.08 * hash(k * 2.9);
     // Every third pulled a little forward of its neighbours, so whole fronts show among the sleeves.
     const hang = place(a, RAIL + 0.02 * (hash(k * 2.1) - 0.5) - (n % 3 === 0 ? 0.07 : (n % 3) * 0.025), y, a + Math.PI - fan + twist).multiply(new THREE.Matrix4().makeRotationX((hash(k * 6.7) - 0.5) * 0.08));
-    const waist = { suit: 0.74, coat: 0.76, frock: 0.56, shirt: 0.86 }[kind];
+    // On the ground rail, packed closest, waists are let out so no wall shows between garments.
+    const waist = gowns && spacing < 0.125 ? 0.95 : { suit: 0.74, coat: 0.76, frock: 0.56, shirt: 0.86 }[kind];
     cloth.add(garment(wide, 0.07 + 0.06 * hash(k * 5.3), long, flare, kind !== 'frock', k, waist), hang, paint);
     cloth.add(HANGER.clone().scale(wide / 0.5, 0.6, 1), hang, hash(k * 8.3) < 0.6 ? '#4A3018' : '#6A5030');
     n += 1;
@@ -1226,14 +1227,14 @@ function drawCarpet(pen, w, h) {
   // times round, at three distances out.
   pen.lineCap = 'round';
   const rows = [];
-  for (let r = 0.36; r < 0.85; r += 0.022) rows.push([r, Math.round(r * 230), rows.length % 2 ? '#6E4428' : '#643C22', '#240806']);
+  for (let r = 0.36; r < 0.85; r += 0.022) rows.push([r, Math.round(r * 230), rows.length % 2 ? '#683C20' : '#62381E', '#2A0806']);
   for (const [r, n, light, dark] of rows) {
     for (let k = 0; k < n; k += 1) {
       const t = (k / n) * TAU;
       const [x, y] = [c + Math.cos(t) * c * r, c + Math.sin(t) * c * r];
       for (const side of [-1, 1]) {
         pen.strokeStyle = k % 2 ? light : dark;
-        pen.lineWidth = c * 0.005;
+        pen.lineWidth = c * 0.0035;
         pen.beginPath();
         pen.moveTo(x, y);
         const u = t + side * (TAU / n) * 0.5;
@@ -1264,8 +1265,8 @@ function drawCarpet(pen, w, h) {
   }
   pen.fillStyle = '#3A0C0A';
   pen.fill();
-  pen.strokeStyle = '#7A4A24';
-  pen.lineWidth = c * 0.01;
+  pen.strokeStyle = '#52301C';
+  pen.lineWidth = c * 0.005;
   pen.stroke();
   // Inside it, the same curling figures in rows round the stair's foot.
   for (let r = 0.1; r < 0.29; r += 0.03) {
@@ -1273,12 +1274,12 @@ function drawCarpet(pen, w, h) {
     for (let k = 0; k < n; k += 1) {
       const t = ((k + (r * 100) % 2 * 0.5) / n) * TAU;
       const [x, y] = [c + Math.cos(t) * c * r, c + Math.sin(t) * c * r];
-      pen.strokeStyle = k % 2 ? '#7A4A24' : '#2A0806';
-      pen.lineWidth = c * 0.005;
+      pen.strokeStyle = k % 2 ? '#56301C' : '#2A0806';
+      pen.lineWidth = c * 0.0035;
       pen.beginPath();
       pen.arc(x, y, c * 0.009, t, t + TAU * 0.75);
       pen.stroke();
-      pen.fillStyle = k % 2 ? '#2A0806' : '#7A4A24';
+      pen.fillStyle = k % 2 ? '#2A0806' : '#56301C';
       pen.beginPath();
       pen.ellipse(x + Math.cos(t) * c * 0.012, y + Math.sin(t) * c * 0.012, c * 0.006, c * 0.003, t, 0, TAU);
       pen.fill();
@@ -1294,9 +1295,9 @@ function drawCarpet(pen, w, h) {
   }
   // The border: a darker band between guard stripes, with a running vine a shade lighter.
   ring(c * 0.88, c * 0.98, '#2E0A0A');
-  ring(c * 0.87, c * 0.88, '#7A4A24');
-  ring(c * 0.98, c * 0.99, '#7A4A24');
-  pen.strokeStyle = '#7A4A24';
+  ring(c * 0.87, c * 0.88, '#5E3820');
+  ring(c * 0.98, c * 0.99, '#5E3820');
+  pen.strokeStyle = '#56301C';
   pen.lineWidth = c * 0.008;
   pen.beginPath();
   for (let k = 0; k <= 720; k += 1) {
@@ -1307,7 +1308,7 @@ function drawCarpet(pen, w, h) {
   pen.stroke();
   for (let k = 0; k < 48; k += 1) {
     const t = ((k + 0.25) / 48) * TAU;
-    pen.fillStyle = '#8A5A2A';
+    pen.fillStyle = '#623A20';
     pen.beginPath();
     pen.ellipse(c + Math.cos(t) * c * 0.93, c + Math.sin(t) * c * 0.93, c * 0.014, c * 0.008, t, 0, TAU);
     pen.fill();
@@ -1769,7 +1770,7 @@ export function build({ zones, mats: kit }) {
   const cloth = bundle();
   const groundArcs = bays([[DOOR + 0.42, MIRROR - 0.62], [MIRROR + 0.62, DOOR + TAU - 0.42]], 0.05);
   for (const [a0, a1] of groundArcs) {
-    rack(cloth, pile, mats, a0, a1, LEVEL + 1.95, 1.62, a0 * 100, 0.13, true, 0.3);
+    rack(cloth, pile, mats, a0, a1, LEVEL + 1.95, 1.62, a0 * 100, 0.1, true, 0.3);
     hats(cloth, a0, a1, LEVEL + 2.35, a0 * 31);
     shoes(cloth, pile, mats, a0, a1, Math.round(a0 * 10));
     for (const y of [LEVEL + 2.33, LEVEL + 3.05]) {
