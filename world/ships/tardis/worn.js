@@ -5,7 +5,7 @@
 // it only grimes, chips and roughens. A builder wears a material with bone(), metal() or leather()
 // after making it; each leaves it as it is where wear does (Node, the lowest level).
 import { THREE } from '../../../storyboard/rig.js';
-import { wear, relief } from '../../../storyboard/shipkit.js';
+import { wear, relief, occlude } from '../../../storyboard/shipkit.js';
 
 const hash = (n) => {
   const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
@@ -166,4 +166,35 @@ export function leather(material, how = {}) {
 // Scaffold pipe left to rust: its paint flaked through in patches to dark rust, grimed and rough.
 export function rust(material, how = {}) {
   return wear(material, { ship: 'tardis', room: 'room', scale: 5, grime: 0.85, chips: 0.14, relief: 0.45, spread: 0.4, bare: '#4A2A16', bareRough: 0.95, bareMetal: 0.1, dirt: '#3A1E0C', contrast: 1.2, fill: 0, ahead: 0, ...how });
+}
+
+// The room's shade (storyboard/wear/shade.js) for a zone of the inside, over every worn material
+// drawn there and nowhere else: the inside makes its materials once for all its zones, and a
+// material shaded in place carries this zone's shade wherever it is drawn. Most of this room's
+// light is its own glow (the wall, the coral), which the shade leaves alone, so here the shade
+// takes `glow` of the glow as well. Call it once the whole inside is built.
+const SHADED = 'reflectedLight.directSpecular *= wearAoLamps;\n#endif';
+export function shadeRoom(scene, zone, how = {}, glow = 0.8) {
+  if (!zone) return null;
+  const elsewhere = new Set();
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (let p = o; p; p = p.parent) if (p === zone) return;
+    elsewhere.add(o.material);
+  });
+  const state = occlude(zone, { ...how, only: (mesh) => !elsewhere.has(mesh.material) && (!how.only || how.only(mesh)) });
+  if (!state) return null;
+  const share = glow.toFixed(3);
+  zone.traverse((o) => {
+    const m = o.isMesh ? o.material : null;
+    if (!m || m.defines?.WEAR_AO === undefined || m.defines.WEAR_AO_GLOW !== undefined) return;
+    m.defines = { ...m.defines, WEAR_AO_GLOW: share };
+    const worn = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, renderer) => {
+      worn(shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace(SHADED, `${SHADED}\n#ifdef WEAR_AO_GLOW\ntotalEmissiveRadiance *= mix( 1.0, wearAo, WEAR_AO_GLOW );\n#endif`);
+    };
+    m.needsUpdate = true;
+  });
+  return state;
 }

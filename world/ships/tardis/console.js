@@ -1197,6 +1197,7 @@ function consoleUnit(root, mats) {
   cladding.emissiveMap = canvasTex(256, 128, drawCladdingGlow);
   cladding.emissiveMap.wrapS = THREE.RepeatWrapping;
   cladding.emissiveMap.repeat.set(6, 1);
+  metal(cladding, { grime: 0.5, chips: 0, relief: 0 });
   const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.36, 36, 1, true), cladding);
   pedestal.position.y = 0.18;
   // The drum under the bowl is packed: dark ribs round the grille, small lamps, cable down to the
@@ -1217,6 +1218,7 @@ function consoleUnit(root, mats) {
   root.add(pedestal);
   lathe(root, [[0.68, 0], [0.68, 0.04], [0.62, 0.06], [0.58, 0.07]], mats.iron, 32);
   const bowl = std('#FFFFFF', { rough: 0.5, metal: 0.4 });             // dark bronze louvres under the collar; drawBowl gives the tone (19, 21)
+  metal(bowl, { grime: 0.6, chips: 0.02, relief: 0.2 });
   bowl.map = canvasTex(64, 256, drawBowl);
   // The bowl under the collar: a deep round cap curving in from under the collar's bulge to the
   // narrow pedestal, about as deep as the collar is tall, two dark bands round it (19, 21).

@@ -11,6 +11,7 @@ import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { TAU, heap, cable, roundel, crustSkin, merge, disc } from './kit.js';
 import { PIT, LANDING, WALL, EAVE, CROWN, CANOPY, BACK, BAY, BULKHEAD as FLAT, PERCH, LADDER, THRESHOLD, LEAN, MOUTH, LATCH, mouthOver, mouthUnder, mouthStop, domeAt, domeY } from './plan.js';
 import * as coralPart from './coral.js';
+import { metal } from './worn.js';
 
 // The wall: 24 panels round, a broad rib between each two. Panel k lies between ribs k and k + 1
 // and is centred on bearing (k + 1) x 15 degrees, so a panel stands square across from the doors.
@@ -355,6 +356,9 @@ function walls(room, mats) {
   mats.panel.emissive.set(WALL_GLOW.color);
   mats.panel.emissiveMap = glowSkin;
   mats.panel.emissiveIntensity = WALL_GLOW.level;
+  // Worn lightly, so the room's shade takes them: the crust is their own.
+  metal(mats.panel, { grime: 0.25, chips: 0, relief: 0 });
+  metal(mats.rib, { grime: 0.4, chips: 0.02, relief: 0 });
   const lenses = [mats.lens, mats.lens.clone(), mats.lens.clone(), mats.lens.clone()];
   const bayLens = mats.lens.clone();
   bayLens.color.multiplyScalar(0.4);
@@ -367,6 +371,9 @@ function walls(room, mats) {
   const marks = heap(room);
   const bars = heap(room);
   const frame = roundel(LENS);
+  // The room's own roundel frames, so the room's shade (worn.js shadeRoom) is theirs alone: the
+  // corridors' roundels are drawn in mats.fins and lie outside it.
+  const fins = metal(mats.fins.clone(), { grime: 0.3, chips: 0, relief: 0 });
   const glowOn = halo();
   glowOn.color.copy(HALO_LIGHT);
   const haloQuad = new THREE.PlaneGeometry(HALO, HALO).translate(0, 0, 0.004);
@@ -386,7 +393,7 @@ function walls(room, mats) {
   // One roundel at `at`, turned as `turn` and `lensTurn`, its lens in `lens`; `g` its size.
   const put = (at, turn, lensTurn, y, lens = lenses[bandOf(y)], g = 1, into = marks) => {
     const size = [g, g, g];
-    into.put(mats.fins, frame.frame, at, turn, size);
+    into.put(fins, frame.frame, at, turn, size);
     into.put(glowOn, haloQuad, at, lensTurn, size);
     into.put(lens, frame.lens, at, lensTurn, size);
     const n = hash(at[0] * 3.1 + at[1] * 7.7 + at[2] * 1.3);
