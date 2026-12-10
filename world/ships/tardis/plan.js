@@ -1203,7 +1203,7 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 60000,
   wardrobe: 97000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 68000,
+  library: 70000,                                   // the vault run on over the east and west galleries, the table's dressing
   pool: 22000,
   zero: 22000,
   under: 30000,
