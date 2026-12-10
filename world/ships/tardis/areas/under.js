@@ -5,7 +5,7 @@
 // Doctor's workbench, his tool chest and shelves of spare parts; a hammock slung between two
 // struts; and a mechanic's creeper left by the roots.
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
-import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral, grated } from '../kit.js';
+import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral } from '../kit.js';
 import { PIT, DECK, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
 import { metal } from '../worn.js';
 
@@ -470,6 +470,35 @@ function painted(w, h, draw, o = {}) {
 // The stairs down under the grating: a well in the floor of the pit, back left, with steps
 // falling from the wall toward the platform into the lit level below, a brass rail round it, and
 // iron legs under the stringers where they come down into the space below.
+// The treads' grating: worn grey steel punched in a square grid, the light under the console
+// room glowing up through the holes; its relief from the same picture, so the lands stand proud.
+function treadGrate() {
+  const tile = (land, hole) => {
+    const texture = canvasTex(128, 128, (pen, w, h) => {
+      pen.fillStyle = land;
+      pen.fillRect(0, 0, w, h);
+      if (land !== '#000000') {
+        for (let k = 0; k < 40; k += 1) {
+          pen.fillStyle = jit(k, 3) > 0.5 ? 'rgba(30,22,14,0.28)' : 'rgba(200,190,170,0.16)';
+          pen.fillRect(jit(k, 1) * w, jit(k, 2) * h, 6 + 20 * jit(k, 4), 4 + 14 * jit(k, 5));
+        }
+      }
+      pen.fillStyle = hole;
+      for (let i = 0; i < 8; i += 1) for (let j = 0; j < 8; j += 1) pen.fillRect(i * 16 + 4, j * 16 + 4, 9, 9);
+    });
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(8, 2);
+    return texture;
+  };
+  const material = std('#FFFFFF', { rough: 0.5, metal: 0.45, emissive: '#FFA04A', ei: 0.45 });
+  material.map = tile('#8C8478', '#160E08');
+  material.emissiveMap = tile('#000000', '#FFFFFF');
+  material.bumpMap = material.map;
+  material.bumpScale = 3;
+  return material;
+}
+
 function stairs(scene, mats, step) {
   const well = new THREE.Group();
   well.name = 'tardis-under-stairs';
@@ -483,6 +512,8 @@ function stairs(scene, mats, step) {
   const run = (z1 - z0) / count;
   const slope = (z) => UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER);  // the stair's line, through the middle of every tread
   const pile = stack(well);
+  // The stringers: grey steel gone dark with grime, rubbed bright where hands and boots catch them.
+  const stringer = metal(std('#5A5248', { rough: 0.6, metal: 0.5 }), { grime: 0.95, chips: 0.06, bare: '#9A8E78', relief: 0.4, dirt: '#1E160E' });
   // The head of the well: a plate from the top step out under the grating's lip, which the feet walk on.
   pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run * 0.5 + 0.13), [0, PIT - 0.035, z1 + 0.065 - run * 0.25]);
   for (let i = 0; i < count - 1; i += 1) {
@@ -499,7 +530,7 @@ function stairs(scene, mats, step) {
   const newel = WELL.newel;
   const held = Math.hypot(PIT - slope(newel), z1 - newel);
   for (const sx of [-WELL.stringer, WELL.stringer]) {
-    pile.put(mats.iron, new THREE.BoxGeometry(0.05, 0.3, length), [sx, (PIT + UNDER) / 2 - 0.15, (z0 + z1) / 2], [fall, 0, 0]);
+    pile.put(stringer, new THREE.BoxGeometry(0.05, 0.3, length), [sx, (PIT + UNDER) / 2 - 0.15, (z0 + z1) / 2], [fall, 0, 0]);
     pile.put(mats.brass, new THREE.CylinderGeometry(0.025, 0.025, held, 6).rotateX(Math.PI / 2), [sx, slope((newel + z1) / 2) + 0.95, (newel + z1) / 2], [fall, 0, 0]);
     pile.bar(mats.brass, [sx, slope(newel), newel], [sx, slope(newel) + 1.0, newel], 0.03);
     pile.put(mats.brass, new THREE.SphereGeometry(0.045, 8, 6), [sx, slope(newel) + 1.02, newel]);
@@ -1337,9 +1368,7 @@ function looks() {
 export function build({ zones, mats }) {
   // The treads: a fine open grating, the light under the console room glowing up through it, its
   // bars standing proud and grimed (relief from its own picture).
-  const step = grated(6, 2, '#8A7A62', '#FFA04A', 0.55);
-  step.bumpMap = step.map;
-  step.bumpScale = 2.5;
+  const step = treadGrate();
   stairs(zones.console, mats, metal(step, { grime: 0.6, chips: 0.03, relief: 0 }));
   const room = zones.under;
   const look = looks();
