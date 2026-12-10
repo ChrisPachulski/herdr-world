@@ -6,6 +6,7 @@
 // arch over it. One has a dark hollow in its foot (16). In flight the coral washes teal.
 import { THREE, basic } from '../../../storyboard/rig.js';
 import { PIT, STRUTS, WALL, CANOPY, BAY, domeY } from './plan.js';
+import { bone } from './worn.js';
 
 const TAU = Math.PI * 2;
 const SPLIT = 0.62;                                 // where a limb starts, inside its trunk
@@ -193,7 +194,7 @@ function modelled(geometry) {
     const k = 0.42 + 0.62 * lit + 0.42 * back * back + 0.3 * side ** 3 - 0.16 * Math.max(0, -ny) - 0.2 * stain;
     const low = y < 0 ? 0.8 : 1;                                // below the platform the pit's dark takes them
     const v = Math.max(0.16, k) * low;
-    color.set([v, v * (0.88 - 0.08 * stain), v * (0.62 - 0.14 * stain)], i * 3);  // golden tan, a little browner in the stains (44, 19)
+    color.set([v * 0.95, v * (0.93 - 0.07 * stain), v * (0.84 - 0.12 * stain)], i * 3);  // pale bone, a little browner in the stains (44, 19)
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
   return geometry;
@@ -240,6 +241,7 @@ export function build({ zones, mats }) {
     const copy = material.clone();
     copy.vertexColors = true;
     copy.bumpScale = 1.8;                                   // the cracks and the stipple read in shade too
+    bone(copy, name === 'dark' ? { grime: 1 } : {});        // bone: pitted and ridged, darker in its hollows (worn.js)
     room.add(new THREE.Mesh(modelled(joined(made[name])), copy));
     return { material: copy, base: copy.color.clone() };
   });

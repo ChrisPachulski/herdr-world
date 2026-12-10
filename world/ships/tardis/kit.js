@@ -404,7 +404,7 @@ function roundGlow() {
 
 function coralSkin() {
   const texture = canvasTex(256, 256, (pen, w, h) => {
-    pen.fillStyle = '#C8B68E';                      // pale bone-tan that stays bone under the amber, the stipple doing the work, not bark (16, 19, 39)
+    pen.fillStyle = '#D6D0BA';                      // pale bone that stays bone under the amber, the stipple doing the work, not bark (16, 19, 39)
     pen.fillRect(0, 0, w, h);
     for (let k = 0; k < 46; k += 1) {
       const x = hash(k * 3.7) * w;
@@ -412,7 +412,7 @@ function coralSkin() {
       const r = 14 + hash(k * 7.1 + 2) * 46;
       for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
         const stain = pen.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
-        stain.addColorStop(0, k % 3 ? 'rgba(112,88,40,0.2)' : 'rgba(226,208,150,0.3)');
+        stain.addColorStop(0, k % 3 ? 'rgba(98,86,58,0.22)' : 'rgba(226,216,180,0.3)');
         stain.addColorStop(1, 'rgba(110,78,44,0)');
         pen.fillStyle = stain;
         pen.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
