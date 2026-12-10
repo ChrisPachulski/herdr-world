@@ -352,6 +352,7 @@ function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06, gowns = 
     pile.put(mats.brass, bracket, at(a, (R + RAIL) / 2, y), [0, a, 0]);
   }
   let n = 0;
+  if (spacing >= 9) return n;
   for (let a = a0 + 0.1; a < a1 - 0.08; a += (spacing * (0.9 + 0.2 * hash(seed + n))) / RAIL) {
     const k = seed + n;
     const kind = (gowns ? ['coat', 'frock', 'coat', 'frock', 'suit', 'coat'] : ['suit', 'coat', 'frock', 'shirt', 'suit', 'coat'])[Math.floor(hash(k * 3.1) * 6)];
@@ -369,6 +370,235 @@ function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06, gowns = 
     n += 1;
   }
   return n;
+}
+
+// The painted racks: a rail's worth of clothes painted on a card hung just behind the real rail,
+// cut out round them so the wall and the floor show below their hems. SPAN metres of rail to
+// each canvas; DROP metres from the canvas's top (TOP_OVER over the rail) to its foot.
+const SPAN = 4;
+const DROP = 1.85;
+const TOP_OVER = 0.12;
+// Their colours: deep green, rust, brown, navy, claret, tan, charcoal, and about every sixth a
+// cream or a white.
+const COATS = ['#2E4430', '#3A4A2A', '#7A3E22', '#8A4A2A', '#4A2E1C', '#5E3E24', '#1E2A44', '#2A3656', '#5A1C22', '#6E2428', '#8A6A44', '#9A7A50', '#2E2A28', '#4A4238'];
+const PALE = ['#D8CCB0', '#E8E0CC', '#C8BC98'];
+const shadeOf = (paint, k) => {
+  const c = new THREE.Color(paint).multiplyScalar(k);
+  return `rgb(${Math.round(Math.min(1, c.r) * 255)},${Math.round(Math.min(1, c.g) * 255)},${Math.round(Math.min(1, c.b) * 255)})`;
+};
+
+// One garment's soft folds: a light ridge beside a dark crease, from `top` to its hem.
+function folds(pen, x0, x1, top, hem, n, seed) {
+  for (let k = 0; k < n; k += 1) {
+    const x = x0 + (x1 - x0) * (0.2 + 0.6 * ((k + 0.5) / n) + 0.08 * (hash(seed + k) - 0.5));
+    const wide = (x1 - x0) * 0.11;
+    const crease = pen.createLinearGradient(x - wide, 0, x + wide, 0);
+    crease.addColorStop(0, 'rgba(255,240,220,0)');
+    crease.addColorStop(0.35, 'rgba(255,240,220,0.3)');
+    crease.addColorStop(0.55, 'rgba(0,0,0,0.55)');
+    crease.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = crease;
+    pen.fillRect(x - wide, top, wide * 2, hem - top);
+  }
+}
+
+// A wire hanger's hook over the rail at x, and its shoulders down to the garment.
+function hook(pen, x, rail, my, mx, spread) {
+  pen.strokeStyle = '#6A5A40';
+  pen.lineWidth = Math.max(2, mx * 0.003);
+  pen.beginPath();
+  pen.arc(x + mx * 0.012, rail - my * 0.02, mx * 0.014, Math.PI * 0.9, Math.PI * 2.2);
+  pen.moveTo(x, rail - my * 0.01);
+  pen.lineTo(x, rail + my * 0.04);
+  pen.moveTo(x - spread, rail + my * 0.1);
+  pen.lineTo(x, rail + my * 0.04);
+  pen.lineTo(x + spread, rail + my * 0.1);
+  pen.stroke();
+}
+
+// The ground rail, side on: coat after coat, each showing 12 to 15 cm of itself, a sleeve down
+// its near side, lit at the shoulder and darker to the hem, the hems at different heights.
+function drawRack(pen, w, h) {
+  pen.clearRect(0, 0, w, h);
+  const mx = w / SPAN;
+  const my = h / DROP;
+  const rail = TOP_OVER * my;
+  const coats = [];
+  for (let x = 0.05, k = 0; x < SPAN; k += 1) {
+    const pale = hash(k * 4.7 + 1) < 0.16;
+    coats.push({ x, k, paint: pale ? PALE[k % PALE.length] : COATS[Math.floor(hash(k * 2.3) * COATS.length)], lift: 0.75 + 1.05 * hash(k * 5.9), long: hash(k * 8.3) < 0.25 ? 0.75 + 0.2 * hash(k * 3.1) : 1.0 + 0.5 * hash(k * 3.1), deep: 0.17 + 0.05 * hash(k * 7.7) });
+    x += 0.12 + 0.03 * hash(k * 9.1);
+  }
+  const one = (c, shift) => {
+    const x = (c.x + shift) * mx;
+    const half = (c.deep / 2) * mx;
+    const top = rail + 0.09 * my;
+    const hemL = rail + (c.long + 0.03 * (hash(c.k) - 0.5)) * my;
+    const hemR = rail + (c.long + 0.03 * (hash(c.k + 9) - 0.5)) * my;
+    // The shadow it throws on the coat behind it.
+    const dark = pen.createLinearGradient(x - half - 0.05 * mx, 0, x - half, 0);
+    dark.addColorStop(0, 'rgba(0,0,0,0)');
+    dark.addColorStop(1, 'rgba(0,0,0,0.75)');
+    pen.fillStyle = dark;
+    pen.fillRect(x - half - 0.05 * mx, top, 0.05 * mx, Math.max(hemL, hemR) - top);
+    // The body, rounded over the shoulder, a little wider at the hem.
+    const body = pen.createLinearGradient(0, top, 0, Math.max(hemL, hemR));
+    body.addColorStop(0, shadeOf(c.paint, 1.5 * c.lift));
+    body.addColorStop(0.25, shadeOf(c.paint, 1.15 * c.lift));
+    body.addColorStop(1, shadeOf(c.paint, 0.7 * c.lift));
+    pen.fillStyle = body;
+    pen.beginPath();
+    pen.moveTo(x - half, top + 0.05 * my);
+    pen.quadraticCurveTo(x - half, top - 0.01 * my, x, top - 0.015 * my);
+    pen.quadraticCurveTo(x + half, top - 0.01 * my, x + half, top + 0.05 * my);
+    pen.lineTo(x + half * 1.04, hemR);
+    pen.lineTo(x - half * (1.1 + 0.15 * hash(c.k * 6.1)), hemL);
+    pen.closePath();
+    pen.fill();
+    pen.save();
+    pen.clip();
+    folds(pen, x - half, x + half, top + 0.12 * my, Math.max(hemL, hemR), 3 + Math.floor(hash(c.k * 1.9) * 3), c.k);
+    // The collar turned over at the shoulder.
+    pen.fillStyle = 'rgba(0,0,0,0.35)';
+    pen.beginPath();
+    pen.moveTo(x - half * 0.2, top - 0.01 * my);
+    pen.lineTo(x + half * 0.5, top + 0.02 * my);
+    pen.lineTo(x + half * 0.15, top + 0.14 * my);
+    pen.fill();
+    // The sleeve down its near side (the side the next coat leaves showing), to a cuff, a crease
+    // where it meets the body.
+    const sleeve = 0.06 * mx;
+    const cuff = top + (0.55 + 0.08 * hash(c.k * 3.3)) * my;
+    const sx = x - half + 0.012 * mx;
+    pen.fillStyle = 'rgba(255,240,220,0.3)';
+    pen.fillRect(sx + sleeve * 0.15, top + 0.03 * my, sleeve * 0.4, cuff - top);
+    pen.fillStyle = 'rgba(0,0,0,0.6)';
+    pen.fillRect(sx + sleeve, top + 0.06 * my, 0.018 * mx, cuff - top - 0.06 * my);
+    pen.fillStyle = 'rgba(0,0,0,0.45)';
+    pen.fillRect(sx, cuff - 0.035 * my, sleeve, 0.035 * my);
+    // The open front's edge and a pocket flap.
+    pen.fillStyle = 'rgba(0,0,0,0.3)';
+    pen.fillRect(x + half * 0.35, top + 0.2 * my, 2, (c.long - 0.25) * my);
+    pen.restore();
+    hook(pen, x, rail, my, mx, half * 0.6);
+  };
+  for (const shift of [-SPAN, 0, SPAN]) for (const c of coats) one(c, shift);
+}
+
+// An upper bay's rail, the clothes facing the room, 45 cm across, a dark gap between each:
+// frock coats with lapels and two rows of buttons, belted white gowns, braided uniform coats.
+function drawBay(pen, w, h) {
+  pen.clearRect(0, 0, w, h);
+  const mx = w / SPAN;
+  const my = h / DROP;
+  const rail = TOP_OVER * my;
+  const pitch = SPAN / 9;
+  for (let k = 0; k < 9; k += 1) {
+    const x = (k + 0.5) * pitch * mx;
+    const kind = ['frock', 'gown', 'frock', 'uniform', 'coat', 'frock', 'uniform', 'coat', 'gown'][k];
+    const paint = kind === 'gown' ? PALE[k % 2] : kind === 'uniform' ? ['#2A3A6A', '#7A2428'][k % 2] : ['#3E5A3A', '#8A4A2A', '#6A4A2E', '#6A2830', '#9A7A50', '#4A4A5A', '#2E3E64'][k % 7];
+    const long = (kind === 'gown' ? 1.45 : 1.15 + 0.3 * hash(k * 2.9)) * my;
+    const half = 0.225 * mx;
+    const top = rail + 0.1 * my;
+    const waist = top + 0.42 * my;
+    const hem = top + long;
+    const flare = kind === 'gown' ? 1.35 : 1.08;
+    const body = pen.createLinearGradient(0, top, 0, hem);
+    body.addColorStop(0, shadeOf(paint, 1.5));
+    body.addColorStop(0.3, shadeOf(paint, 1.2));
+    body.addColorStop(1, shadeOf(paint, 0.72));
+    pen.fillStyle = body;
+    pen.beginPath();
+    pen.moveTo(x - half * 0.95, top + 0.06 * my);
+    pen.quadraticCurveTo(x - half * 0.6, top - 0.02 * my, x - half * 0.15, top - 0.03 * my);
+    pen.lineTo(x + half * 0.15, top - 0.03 * my);
+    pen.quadraticCurveTo(x + half * 0.6, top - 0.02 * my, x + half * 0.95, top + 0.06 * my);
+    pen.lineTo(x + half * 0.98, top + 0.62 * my);
+    pen.lineTo(x + half * 0.72, waist);
+    pen.lineTo(x + half * flare, hem);
+    pen.lineTo(x - half * flare, hem + 0.02 * my);
+    pen.lineTo(x - half * 0.72, waist);
+    pen.lineTo(x - half * 0.98, top + 0.62 * my);
+    pen.closePath();
+    pen.fill();
+    pen.save();
+    pen.clip();
+    folds(pen, x - half * flare, x + half * flare, waist, hem, 3, k * 5);
+    // Sleeves hanging at each side, darker, to a cuff.
+    pen.fillStyle = 'rgba(0,0,0,0.25)';
+    for (const s of [-1, 1]) {
+      pen.fillRect(x + s * half * 0.98 - (s > 0 ? half * 0.26 : 0), top + 0.05 * my, half * 0.26, 0.57 * my);
+      pen.fillStyle = 'rgba(0,0,0,0.45)';
+      pen.fillRect(x + s * half * 0.98 - (s > 0 ? half * 0.26 : 0), top + 0.56 * my, half * 0.26, 0.05 * my);
+      pen.fillStyle = 'rgba(0,0,0,0.25)';
+    }
+    if (kind === 'frock' || kind === 'coat') {
+      // Lapels open on a waistcoat, and for a frock coat two rows of buttons.
+      pen.fillStyle = shadeOf(paint, 0.55);
+      pen.beginPath();
+      pen.moveTo(x - half * 0.3, top - 0.02 * my);
+      pen.lineTo(x, top + 0.32 * my);
+      pen.lineTo(x + half * 0.3, top - 0.02 * my);
+      pen.fill();
+      pen.fillStyle = kind === 'frock' ? '#B8A070' : '#D8D0C0';
+      pen.beginPath();
+      pen.moveTo(x - half * 0.16, top - 0.02 * my);
+      pen.lineTo(x, top + 0.24 * my);
+      pen.lineTo(x + half * 0.16, top - 0.02 * my);
+      pen.fill();
+      pen.strokeStyle = 'rgba(0,0,0,0.55)';
+      pen.lineWidth = 3;
+      pen.beginPath();
+      pen.moveTo(x - half * 0.34, top);
+      pen.lineTo(x - half * 0.05, top + 0.36 * my);
+      pen.moveTo(x + half * 0.34, top);
+      pen.lineTo(x + half * 0.05, top + 0.36 * my);
+      pen.stroke();
+      if (kind === 'frock') {
+        pen.fillStyle = '#C8A458';
+        for (let b = 0; b < 4; b += 1) for (const s of [-1, 1]) {
+          pen.beginPath();
+          pen.arc(x + s * half * 0.22, top + (0.36 + b * 0.07) * my, mx * 0.008, 0, TAU);
+          pen.fill();
+        }
+      }
+    } else if (kind === 'gown') {
+      // A belt at the waist, and a lace collar.
+      pen.fillStyle = '#8A7050';
+      pen.fillRect(x - half, waist - 0.025 * my, half * 2, 0.05 * my);
+      pen.fillStyle = 'rgba(255,255,255,0.5)';
+      pen.beginPath();
+      pen.ellipse(x, top + 0.02 * my, half * 0.35, 0.05 * my, 0, 0, TAU);
+      pen.fill();
+    } else {
+      // Gold braid across the chest, frogged, and a standing collar.
+      pen.strokeStyle = '#C8A458';
+      pen.lineWidth = Math.max(3, my * 0.012);
+      for (let b = 0; b < 5; b += 1) {
+        const y = top + (0.12 + b * 0.065) * my;
+        pen.beginPath();
+        pen.moveTo(x - half * 0.45, y);
+        pen.lineTo(x + half * 0.45, y);
+        pen.stroke();
+      }
+      pen.fillStyle = '#C8A458';
+      pen.fillRect(x - half * 0.3, top - 0.03 * my, half * 0.6, 0.04 * my);
+    }
+    pen.restore();
+    hook(pen, x, rail, my, mx, half * 0.8);
+  }
+}
+
+// A painted rack's card from angle a0 to a1, its top TOP_OVER over the rail at `y`, standing
+// `r` out from the middle, its canvas shifted along by `shift` metres.
+function card(a0, a1, y, r, shift) {
+  const segs = Math.max(3, Math.round((a1 - a0) * 10));
+  const shape = new THREE.CylinderGeometry(r, r, DROP, segs, 1, true, a0, a1 - a0);
+  const uv = shape.attributes.uv;
+  const length = (a1 - a0) * r;
+  // Seen from inside the room the cylinder's u runs right to left; the card runs it back.
+  for (let i = 0; i < uv.count; i += 1) uv.setX(i, shift / SPAN + (1 - uv.getX(i)) * (length / SPAN));
+  return shape.translate(0, y + TOP_OVER - DROP / 2, 0);
 }
 
 // Hats along a shelf, from angle a0 to a1 at height y.
@@ -1649,9 +1879,24 @@ export function build({ zones, mats: kit }) {
     soffit.map = canvasTex(1024, 1024, drawSoffit);
     soffit.map.anisotropy = 8;
   }
+  // The painted racks, sampled sharp; none at the lowest graphics level.
+  const paintedRack = (draw) => {
+    const material = std('#FFFFFF', { rough: 0.9, flat: false, side: THREE.DoubleSide });
+    material.map = canvasTex(4096, 1024, draw);
+    material.map.wrapS = THREE.RepeatWrapping;
+    material.map.anisotropy = 16;
+    material.alphaTest = 0.5;
+    // A little of its own light, so the paint reads in the shade under the galleries.
+    material.emissive = new THREE.Color('#FFFFFF');
+    material.emissiveMap = material.map;
+    material.emissiveIntensity = 0.14;
+    return material;
+  };
   Object.assign(mats, {
     gilt,
     soffit,
+    rack: LOW ? null : paintedRack(drawRack),
+    bay: LOW ? null : paintedRack(drawBay),
     fascia: fasciaMat,
     column: columnMat,
     pilaster: pilasterMat,
@@ -1693,7 +1938,12 @@ export function build({ zones, mats: kit }) {
   const cloth = bundle();
   const groundArcs = bays([[DOOR + 0.42, MIRROR - 0.62], [MIRROR + 0.62, DOOR + TAU - 0.42]], 0.05);
   for (const [a0, a1] of groundArcs) {
-    rack(cloth, pile, mats, a0, a1, LEVEL + 1.95, 1.62, a0 * 100, 0.22, true, 0.08, 0.4);
+    if (LOW) rack(cloth, pile, mats, a0, a1, LEVEL + 1.95, 1.62, a0 * 100, 0.22, true, 0.08, 0.4);
+    else {
+      // The rail's coats painted on a card behind it.
+      pile.put(mats.rack, card(a0, a1, LEVEL + 1.95, RAIL + 0.03, hash(a0 * 13) * SPAN), [CX, 0, CZ]);
+      rack(cloth, pile, mats, a0, a1, LEVEL + 1.95, 1.5, a0 * 100, 99, true, 0.6, 0.42);
+    }
     hats(cloth, a0, a1, LEVEL + 2.35, a0 * 31);
     shoes(cloth, pile, mats, a0, a1, Math.round(a0 * 10));
     for (const y of [LEVEL + 2.33, LEVEL + 3.05]) {
@@ -1719,7 +1969,13 @@ export function build({ zones, mats: kit }) {
     for (const [a0, a1] of bays(arcs)) {
       // Full length and facing the room, side by side, so each reads as a garment from the floor,
       // in the warmth of the lanterns along the bay.
-      rack(cloth, pile, mats, a0, a1, y + 1.85, 1.5, 900 + a0 + k * 300, 0.26, true, 0.08, 0.47);
+      if (LOW) rack(cloth, pile, mats, a0, a1, y + 1.85, 1.5, 900 + a0 + k * 300, 0.26, true, 0.08, 0.47);
+      else {
+        // Painted clothes facing the room on a card behind the rail; on the walked first gallery
+        // a few real ones in front of them too.
+        pile.put(mats.bay, card(a0, a1, y + 1.85, RAIL + 0.03, hash(a0 * 7 + k) * SPAN), [CX, 0, CZ]);
+        rack(cloth, pile, mats, a0, a1, y + 1.85, 1.3, 900 + a0 + k * 300, k ? 99 : 2.2, true, 0.08, 0.45);
+      }
       for (let a = a0 + 0.5 / R; a < a1 - 0.3 / R; a += 1.0 / R) mats.pools.put(at(a, R - 0.52, y + 1.2), [-Math.sin(a), 0, -Math.cos(a)], 1.3, 1.8, 'fall', 0.55);
       hats(cloth, a0, a1, y + 2.3, 77 + k * 13 + a0);
       const ledge = new THREE.RingGeometry(R - 0.55, R, Math.max(4, Math.round((a1 - a0) * 12)), 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
@@ -1814,7 +2070,8 @@ export function build({ zones, mats: kit }) {
   // leaves, the mirror, the outfits on their rail and the figure, which move.
   const painted = mats.pools.done(room);
   // The clothes, packed close, would shade each other to black; they are left out of the bake.
-  occlude(room, { skip: [...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, ...painted, hung], cell: 0.1 });
+  const cards = room.children.filter((mesh) => mesh.material && (mesh.material === mats.rack || mesh.material === mats.bay));
+  occlude(room, { skip: [...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, ...painted, hung, ...cards], cell: 0.1 });
   cheaperLamps(room);
   return { leaves, open: 0, mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
