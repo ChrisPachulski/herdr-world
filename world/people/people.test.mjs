@@ -178,7 +178,14 @@ const hullIn = (b) => {
   mesh.rotation.y = r.turn;
   return mesh;
 };
-const shipHull = hullIn(berth);                     // the test ship's hull, which the pilots' tests share
+const shipHull = hullIn(berth);
+// Ticks the pilots, a sixtieth of a second each from s, until every one of them is out (a pilot with
+// only strolling to do waits for the ways from its first spot to be worked out); gives the time.
+const untilOut = (pilots, s = 0, most = 600) => {
+  for (let i = 0; i < most && !(pilots.where().length && pilots.where().every((p) => p.copy.root.visible)); i += 1) pilots.tick(1 / 60, (s += 1 / 60));
+  assert.ok(pilots.where().every((p) => p.copy.root.visible), 'out within ' + most + ' ticks');
+  return s;
+};                     // the test ship's hull, which the pilots' tests share
 
 test("a pilot's spots are inside its ship's painted box, LINE in from the line, off the hull, and one is where it works", () => {
   assert.equal(PAINTED, 1.2, 'the box deck.js paints');
@@ -233,7 +240,8 @@ test("pilots on the deck keep off the hull, walk at the walk clip's pace and lea
   const hull = rectOf(berth, 0.29);
   let fastest = 0;
   let walked = 0;
-  for (let i = 0; i < 60 * 40; i += 1) {
+  const first = Math.round(untilOut(pilots) * 60);
+  for (let i = first; i < 60 * 40; i += 1) {
     pilots.tick(1 / 60, i / 60);
     const [p] = pilots.report().pilots;
     assert.ok(!within(hull, p.x, p.z), 'inside the hull at ' + i);
@@ -285,7 +293,8 @@ test("a ship with two of its own figures has both out, each its own height and p
   const pilots = createPilots(scene, cast, () => ({ spaces: [space(statuses)], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
   let nearest = Infinity;
   let walked = 0;
-  for (let i = 0; i < 60 * 60; i += 1) {
+  const first = Math.round(untilOut(pilots) * 60);
+  for (let i = first; i < 60 * 60; i += 1) {
     if (i === 60 * 40) statuses = ['working'];
     pilots.tick(1 / 60, i / 60);
     const out = pilots.report().pilots;
@@ -749,12 +758,12 @@ test('a pilot with no spot to stroll to picks its idle again each time it idles 
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
   const pilots = createPilots(scene, f, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull: shipHull }] }), camera);
-  pilots.tick(1 / 60, 0);
+  const first = Math.round(untilOut(pilots) * 60);
   const [p] = pilots.where();
   p.spots = p.spots.filter((spot) => Math.hypot(spot.x - p.x, spot.z - p.z) < 0.01);   // only where it stands: no room
   assert.equal(p.spots.length, 1);
   const runs = [];
-  for (let i = 1; i < 120 * 60; i += 1) {
+  for (let i = first + 1; i < first + 120 * 60; i += 1) {
     pilots.tick(1 / 60, i / 60);
     const q = pilots.report().pilots[0];
     assert.notEqual(q.state, 'walk', 'it has nowhere to go');
@@ -1288,9 +1297,9 @@ test('a looping clip that fits only at the heading the pilot is settled to is le
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(0, 2.3, 200);
   const pilots = createPilots(scene, figure, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
-  pilots.tick(1 / 60, 0);
+  let s = untilOut(pilots, 0);
   const [p] = pilots.where();
-  assert.ok(p.placed, 'out on the first tick: its rooms are worked out and its ship\'s solid is made in one');
+  assert.ok(p.placed);
   // Put at the spot by the post, the only one it has: where a pilot is first put is chosen by its
   // ways, so the test puts it there itself.
   const here = p.spots.find((s) => Math.hypot(s.x - spot.x, s.z - spot.z) < 1e-6);
@@ -1299,7 +1308,6 @@ test('a looping clip that fits only at the heading the pilot is settled to is le
   Object.assign(p, { x: here.x, z: here.z, heading: Math.atan2(here.look.x - here.x, here.look.z - here.z), state: 'idle', until: 0 });
   assert.deepEqual(LOOPING.filter((name) => p.clear.loops(name, p.x, p.z)), [], 'nothing loops there at every heading');
   let headed = null;
-  let s = 0;
   for (let i = 0; i < 60 * 60 && !headed; i += 1) {
     pilots.tick(1 / 60, (s += 1 / 60));
     if (LOOPING.includes(p.copy.playing())) headed = p.copy.playing();
@@ -1403,8 +1411,9 @@ test('a strolling pilot whose tries anywhere find no way tries its nearest spots
   const shut = p.spots.filter((spot) => spot !== here && spot !== open && by(spot) > 1.2 && !wayOf(floor, bowl, b, here, spot, p.clear)).slice(0, 200);
   assert.ok(open && shut.length >= 150, 'a short way open and many shut: ' + shut.length);
   p.spots = [here, ...shut.slice(0, 100), open, ...shut.slice(100)];
-  Object.assign(p, { state: 'idle', until: s + 0.05 });
-  for (let i = 0; i < 30; i += 1) pilots.tick(1 / 60, (s += 1 / 60));
+  // Its first look for a spot two seconds on: the ways are worked out a share a tick meanwhile.
+  Object.assign(p, { state: 'idle', until: s + 2 });
+  for (let i = 0; i < 60 * 2 + 30; i += 1) pilots.tick(1 / 60, (s += 1 / 60));
   assert.equal(p.state, 'walk', 'it walks at its first look for a spot');
   assert.equal(p.goal, open);
 });

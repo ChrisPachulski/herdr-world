@@ -88,6 +88,9 @@ export const WORK_TURN = [6, 12];                   // seconds a working pilot p
 const LOOPS = new Set(['idle', 'look', 'work', 'ease']);   // the kinds of clip that loop while a pilot stands: started at a point of their own and played at its rate
 const TRIES = 12;
 const STARTS = 30;                                  // spots a pilot put out for the first time is asked to start at, for one with a way out                                   // spots a strolling pilot tries for one it can walk to straight
+const WAY_WORK = 12;                                // units of ways worked out a tick over all pilots (wayJob), under a millisecond: no decision fits a way itself
+const STAND_COST = 4;                               // units a quarter metre of a way stood on costs, against an eighth of a metre walked
+const MOVES = 3;                                    // clip fits a tick over all pilots asking whether one of a pilot's loops fits at a spot (movesWork)
 const APART = 1.4;                                  // metres: a spot this near where another pilot of the same ship stands or goes is taken
 const CLIP = { idle: 'idle', look: 'look', work: 'work' };   // the clip for what a standing pilot is doing
 
@@ -302,6 +305,42 @@ export function clearanceOf(solid, pose, figure) {
   };
 }
 
+// wayOf a share at a time: step(units) works out up to units more of the way (a quarter metre
+// stood on, STAND_COST units, the walker's floor asked nine times round it; then an eighth of a
+// metre walked, one unit, SWAY either side, then, when that fails, TIGHT either side) and gives how
+// many units it took; once done, value is what wayOf gives.
+export function wayJob(walk, plan, berth, a, b, clear, avoid = fixtures(berth)) {
+  const far = Math.hypot(b.x - a.x, b.z - a.z);
+  const parts = Math.max(1, Math.ceil(far / 0.25));
+  const pieces = Math.max(1, Math.ceil(far / STRIDE));
+  const heading = Math.atan2(b.x - a.x, b.z - a.z);
+  let phase = 'stand';
+  let i = 1;
+  const job = {
+    done: false,
+    value: undefined,
+    step(units) {
+      let used = 0;
+      while (used < units && !job.done) {
+        used += phase === 'stand' ? STAND_COST : 1;
+        if (phase === 'stand') {
+          if (!standable(walk, plan, berth, a.x + ((b.x - a.x) * i) / parts, a.z + ((b.z - a.z) * i) / parts, avoid, clear.place)) Object.assign(job, { done: true, value: false });
+          else if (++i > parts) [phase, i] = ['wide', 0];
+          continue;
+        }
+        const x = a.x + ((b.x - a.x) * (i + 0.5)) / pieces;
+        const z = a.z + ((b.z - a.z) * (i + 0.5)) / pieces;
+        if (!clear.stride(x, z, heading, phase === 'wide' ? SWAY : TIGHT)) {
+          if (phase === 'wide') [phase, i] = ['tight', 0];
+          else Object.assign(job, { done: true, value: false });
+        } else if (++i >= pieces) Object.assign(job, { done: true, value: phase === 'wide' ? true : 'tight' });
+      }
+      return used;
+    },
+  };
+  return job;
+}
+
 // Whether a pilot may walk straight from a to b beside its ship, given its clearance: true when the
 // way is clear (clearWay) with its walk fitted SWAY either side of the way, 'tight' when it is clear
 // only with its walk fitted TIGHT either side (the pilot then squares up to the way, SQUARE_UP, before
@@ -499,7 +538,8 @@ export function createPilots(scene, figure, sources, camera) {
   const feetAt = new THREE.Vector3();
   const solids = new Map();                         // each ship's solid by its hull (solid.js), made for a ship with a pilot out
   let making = null;                                // the solid being made: { hull, ship, job, ticks }
-  const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, decideMost: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
+  let turn = 0;                                     // the pilot out whose turn it is to have a way worked out (waysWork)
+  const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, decideMost: 0, wayTick: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
   const slides = { steps: 0, total: 0, most: 0 };   // what the planted feet did on the deck, steady walking only
 
   // The rooms of the figures out, a few poses a tick (figure.js workOnFigure), standing easy and
@@ -638,7 +678,7 @@ export function createPilots(scene, figure, sources, camera) {
     pilot.spotKey = key;
     pilot.walkSeen = walk;
     // A pilot on its way whose way is no longer clear stops where it is (its place is seen to next).
-    if (pilot.state === 'walk' && pilot.goal && !wayClear(pilot, berth, walk, plan, pilot, pilot.goal)) Object.assign(pilot, { state: 'idle', speed: 0, until: 0 });
+    if (pilot.state === 'walk' && pilot.goal && !wayOf(walk, plan, berth, pilot, pilot.goal, pilot.clear)) Object.assign(pilot, { state: 'idle', speed: 0, until: 0 });
   }
 
   // Whether one of the pilot's idles, looks or work clips fits at a spot, at every heading or at the
@@ -652,20 +692,123 @@ export function createPilots(scene, figure, sources, camera) {
     return spot.moves;
   }
 
-  // Whether the pilot may walk from a to b, asked once a way for each clearance.
-  function wayClear(pilot, berth, walk, plan, a, b) {
-    if (!pilot.clear) return false;
-    const at = [a.x, a.z, b.x, b.z].map((v) => Math.round(v * 100)).join();
-    const ways = pilot.clear.ways;
-    if (!ways.has(at)) {
-      const started = clock();
-      ways.set(at, wayOf(walk, plan, berth, a, b, pilot.clear));
-      const ms = clock() - started;
-      costs.ways += 1;
-      costs.wayTime += ms;
-      costs.wayMost = Math.max(costs.wayMost, ms);
+  // movesAt for a deciding pilot, as far as movesWork has it: a spot not worked out yet counts as one
+  // where it can only stand easy, this time.
+  function movesKnown(pilot, spot) {
+    return spot.moves ?? false;
+  }
+
+  // movesAt worked out MOVES clip fits a tick over all pilots, a fit at a time: for each pilot out
+  // with only strolling to do, the spots nearest it (as nextWay takes them), each clip of its idles,
+  // looks and work at every heading and then at the heading it settles to there, till one fits.
+  function movesWork() {
+    let left = MOVES;
+    for (const pilot of pilots.values()) {
+      if (!pilot.placed || !pilot.clear || pilot.mood !== 'free' || !pilot.near) continue;
+      const names = ['idle', 'look', 'work'].flatMap((kind) => ofKind(pilot.figure, kind));
+      for (const spot of pilot.near) {
+        while (spot.moves === undefined && left > 0) {
+          const k = spot.tried ?? 0;
+          if (k >= 2 * names.length) {
+            spot.moves = false;
+            break;
+          }
+          left -= 1;
+          spot.tried = k + 1;
+          const name = names[k % names.length];
+          const heading = Math.atan2(spot.look.x - spot.x, spot.look.z - spot.z);
+          if (k < names.length ? pilot.clear.loops(name, spot.x, spot.z) : pilot.clear.loopsAt(name, spot.x, spot.z, heading)) spot.moves = true;
+        }
+        if (left <= 0) return;
+      }
     }
-    return ways.get(at);
+  }
+
+  // Whether the pilot may walk from a to b (wayOf), as far as it is worked out: true, 'tight' or
+  // false once it is, undefined while it is not. Nothing here works a way out: waysWork does, a
+  // share a tick, so no decision fits a way in the tick it is made.
+  function known(pilot, a, b) {
+    return pilot.clear?.ways.get(wayKey(a, b));
+  }
+  const wayKey = (a, b) => [a.x, a.z, b.x, b.z].map((v) => Math.round(v * 100)).join();
+
+  // The ways the pilots will ask about, worked out WAY_WORK units a tick over all of them (wayJob),
+  // in a steady order: first the pilots not yet out, in the order they came, each till it knows
+  // where to start; then the others in turn, a way each, the turn going round them so that none
+  // waits on the rest (the first pilots, always with more to ask, once kept the last ten from
+  // walking at all); for each the next way it does not know (nextWay). Counted in work, never in
+  // time, so what a pilot knows after so many ticks does not hang on how fast the machine is.
+  function waysWork(source) {
+    let left = WAY_WORK;
+    const started = clock();
+    const all = [...pilots.values()];
+    const out = all.filter((pilot) => pilot.placed);
+    const first = turn % Math.max(1, out.length);
+    const order = [...all.filter((pilot) => !pilot.placed), ...out.slice(first), ...out.slice(0, first)];
+    for (const pilot of order) {
+      if (left <= 0) break;
+      let through = true;
+      while (pilot.clear && pilot.spots.length) {
+        if (pilot.job && (pilot.job.clear !== pilot.clear || known(pilot, pilot.job.a, pilot.job.b) !== undefined)) pilot.job = null;
+        if (!pilot.job) {
+          const next = nextWay(pilot);
+          if (!next) break;
+          pilot.job = { ...next, clear: pilot.clear, fit: wayJob(source.walk, source.plan, pilot.berth, next.a, next.b, pilot.clear) };
+        }
+        if (left <= 0) {
+          through = false;
+          break;
+        }
+        left -= pilot.job.fit.step(left);
+        if (pilot.job.fit.done) {
+          pilot.clear.ways.set(wayKey(pilot.job.a, pilot.job.b), pilot.job.fit.value);
+          costs.ways += 1;
+          pilot.job = null;
+          if (pilot.placed) break;                  // a way each, then the next pilot's turn
+        }
+      }
+      if (pilot.placed) turn = out.indexOf(pilot) + (through ? 1 : 0);
+    }
+    if (left < WAY_WORK) costs.wayTick = Math.max(costs.wayTick, clock() - started);
+  }
+
+  // The next way a pilot will want and does not know: put out for the first time with only
+  // strolling to do, those startOf asks, in its order; else, working or called, the way to the spot
+  // it works at; else, free, the ways from where it stands to its spots more than 1.2 m off,
+  // nearest first, each followed, once it is open, by the ways on from that spot (wayOut); at most
+  // TRIES spots deep. null when it knows all of them.
+  function nextWay(pilot) {
+    // Nothing more to ask since it last looked, standing where it stands as it is: nothing now.
+    const asked = [Math.round(pilot.x * 100), Math.round(pilot.z * 100), pilot.mood, !!pilot.placed, pilot.clear.ways.size].join();
+    if (pilot.placed && pilot.asked === asked) return null;
+    const next = nextAsked(pilot);
+    if (!next) pilot.asked = asked;
+    return next;
+  }
+
+  function nextAsked(pilot) {
+    const unknown = (a, list) => list.find((b) => known(pilot, a, b) === undefined);
+    if (!pilot.placed) {
+      for (const spot of startOrder(pilot)) {
+        const out = wayOut(pilot, spot);
+        if (out) return null;
+        if (out === undefined) return { a: spot, b: unknown(spot, onwardOf(pilot, spot)) };
+      }
+      return null;
+    }
+    const here = { x: pilot.x, z: pilot.z };
+    if (pilot.mood !== 'free') {
+      const place = pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) ?? pilot.spots.find((spot) => !taken(pilot, spot));
+      return place && Math.hypot(place.x - here.x, place.z - here.z) > 0.3 && known(pilot, here, place) === undefined ? { a: here, b: place } : null;
+    }
+    const at = Math.round(here.x * 100) + ',' + Math.round(here.z * 100);
+    if (pilot.nearAt !== at || pilot.nearOf !== pilot.spots) [pilot.nearAt, pilot.nearOf, pilot.near] = [at, pilot.spots, nearestOf(pilot.spots, here)];
+    for (const spot of pilot.near) {
+      const way = known(pilot, here, spot);
+      if (way === undefined) return { a: here, b: spot };
+      if (way && wayOut(pilot, spot) === undefined) return { a: spot, b: unknown(spot, onwardOf(pilot, spot)) };
+    }
+    return null;
   }
 
   // On its way to goal, to do purpose there: a tight way (wayOf) is kept on the goal's way, so the
@@ -680,22 +823,39 @@ export function createPilots(scene, figure, sources, camera) {
 
   // The first spot, in their order and the work spot first, that no other pilot of its ship takes
   // and from which the pilot has a way (clear or tight) to another spot more than 1.2 m off, as a
-  // stroll needs: of the first STARTS spots, each asked of its TRIES nearest such; null for none.
-  // Only for a pilot put out for the first time: one already out is never moved for it.
-  function startOf(pilot, berth, source) {
-    const free = pilot.spots.filter((spot) => !taken(pilot, spot));
-    const order = [...free.filter((spot) => spot.work), ...free.filter((spot) => !spot.work)].slice(0, STARTS);
-    return order.find((spot) => wayOut(pilot, berth, source, spot)) ?? null;
-  }
-
-  // Whether the pilot has a way (clear or tight) from a spot to one of its TRIES nearest spots more
-  // than 1.2 m off that no other pilot of its ship takes, asked once a spot for each clearance.
-  function wayOut(pilot, berth, source, spot) {
-    if (spot.out === undefined) {
-      const others = pilot.spots.filter((other) => Math.hypot(other.x - spot.x, other.z - spot.z) > 1.2 && !taken(pilot, other)).sort((a, b) => Math.hypot(a.x - spot.x, a.z - spot.z) - Math.hypot(b.x - spot.x, b.z - spot.z)).slice(0, TRIES);
-      spot.out = others.some((other) => wayClear(pilot, berth, source.walk, source.plan, spot, other));
+  // stroll needs: of the first STARTS spots, each asked of its TRIES nearest such. Only answers
+  // already worked out count (waysWork): 'wait' while the first spot that may yet have one is not
+  // known, null for none. Only for a pilot put out for the first time: one already out is never
+  // moved for it.
+  function startOf(pilot) {
+    for (const spot of startOrder(pilot)) {
+      const out = wayOut(pilot, spot);
+      if (out === undefined) return 'wait';
+      if (out) return spot;
     }
-    return spot.out;
+    return null;
+  }
+  const startOrder = (pilot) => {
+    const free = pilot.spots.filter((spot) => !taken(pilot, spot));
+    return [...free.filter((spot) => spot.work), ...free.filter((spot) => !spot.work)].slice(0, STARTS);
+  };
+
+  // A spot's TRIES nearest spots more than 1.2 m off, worked out once a spot (its spots are made
+  // again with every clearance).
+  const onwardOf = (pilot, spot) => (spot.onward ??= nearestOf(pilot.spots, spot));
+  const nearestOf = (spots, at) => spots.filter((other) => Math.hypot(other.x - at.x, other.z - at.z) > 1.2).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)).slice(0, TRIES);
+
+  // Whether the pilot has a way (clear or tight) from a spot to one of onwardOf it, by the ways
+  // already worked out: true as soon as one is known clear, false once all are known shut, else
+  // undefined.
+  function wayOut(pilot, spot) {
+    let open = false;
+    for (const other of onwardOf(pilot, spot)) {
+      const way = known(pilot, spot, other);
+      if (way) return true;
+      if (way === undefined) open = true;
+    }
+    return open ? undefined : false;
   }
 
   // Whether a spot is where another pilot of the same ship stands or is going.
@@ -728,11 +888,11 @@ export function createPilots(scene, figure, sources, camera) {
       return;
     }
     const here = { x: pilot.x, z: pilot.z };
-    const reach = (spot) => wayClear(pilot, berth, source.walk, source.plan, here, spot);
+    const reach = (spot) => known(pilot, here, spot);
     // A stroll goes only to a spot it can walk on from (wayOut): a way is not always clear back, the
     // walk reaching further ahead than behind, and the TARDIS's pilot walked into such a spot and
     // stood there for good (2026-12-09).
-    const onward = (spot) => wayOut(pilot, berth, source, spot) && reach(spot);
+    const onward = (spot) => wayOut(pilot, spot) && reach(spot);
     if (pilot.mood === 'work' || pilot.mood === 'ask') {
       const place = spots.find((spot) => spot.work && !taken(pilot, spot)) ?? spots.find((spot) => !taken(pilot, spot)) ?? spots[0];
       const way = Math.hypot(place.x - pilot.x, place.z - pilot.z) > 0.3 && reach(place);
@@ -749,7 +909,7 @@ export function createPilots(scene, figure, sources, camera) {
       const still = [];
       for (let tries = 0, looked = 0; tries < TRIES && near.length && looked < TRIES; looked += 1) {
         const [spot] = near.splice(Math.floor(pilot.chance() * near.length), 1);
-        if (!movesAt(pilot, spot)) {
+        if (!movesKnown(pilot, spot)) {
           still.push(spot);
           continue;
         }
@@ -858,8 +1018,8 @@ export function createPilots(scene, figure, sources, camera) {
     if (pilot.state !== 'walk' && nearest < SHY) {
       const droid = droids.find((item) => Math.hypot(item.x - pilot.x, item.z - pilot.z) === nearest);
       const away = [...pilot.spots].sort((a, b) => Math.hypot(b.x - droid.x, b.z - droid.z) - Math.hypot(a.x - droid.x, a.z - droid.z));
-      const spot = away.find((item) => Math.hypot(item.x - droid.x, item.z - droid.z) > nearest + 1 && wayClear(pilot, berth, source.walk, source.plan, pilot, item));
-      if (spot) send(pilot, spot, 'idle', wayClear(pilot, berth, source.walk, source.plan, pilot, spot));
+      const spot = away.find((item) => Math.hypot(item.x - droid.x, item.z - droid.z) > nearest + 1 && known(pilot, pilot, item));
+      if (spot) send(pilot, spot, 'idle', known(pilot, pilot, spot));
     }
     if (pilot.state === 'walk') {
       const dx = pilot.goal.x - pilot.x;
@@ -1060,9 +1220,14 @@ export function createPilots(scene, figure, sources, camera) {
     return true;
   }
 
-  // 1 while the pilot may turn and step, 0 while a looping clip that fits only at its heading
-  // fades out after it was let go.
+  // 1 while the pilot may turn and step, 0 while its walk, or a looping clip that fits only at its
+  // heading, fades out after it was let go.
   function free(pilot) {
+    // Just stopped, its walk still fading out: the stride was fitted along the way only, so it
+    // turns no further till the stride has faded (the TARDIS's pilot, turning on arriving, put a
+    // foot 5 cm into the plinth, 2026-12-09).
+    const walk = pilot.copy.actions.get('walk');
+    if (walk && pilot.copy.playing() !== 'walk' && walk.enabled && walk.isRunning() && walk.getEffectiveWeight() > 1e-3) return 0;
     if (!pilot.headed) return 1;
     const action = pilot.copy.actions.get(pilot.headed);
     if (pilot.copy.playing() === pilot.headed && settled(pilot)) return 1;
@@ -1132,6 +1297,7 @@ export function createPilots(scene, figure, sources, camera) {
           pilot = make(key, ship, own);
           pilots.set(key, pilot);
         }
+        pilot.berth = berth;
         spotsFor(pilot, berth, source.walk, source.plan, hulls.get(ship) ?? null);
         pilot.copy.root.visible = pilot.spots.length > 0;
         if (!pilot.spots.length) continue;
@@ -1144,7 +1310,12 @@ export function createPilots(scene, figure, sources, camera) {
             pilot.copy.root.visible = false;
             continue;
           }
-          const start = (strolls && startOf(pilot, berth, source)) || pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) || pilot.spots.find((spot) => !taken(pilot, spot)) || pilot.spots[0];
+          const chosen = strolls ? startOf(pilot) : null;
+          if (chosen === 'wait') {
+            pilot.copy.root.visible = false;
+            continue;
+          }
+          const start = chosen || pilot.spots.find((spot) => spot.work && !taken(pilot, spot)) || pilot.spots.find((spot) => !taken(pilot, spot)) || pilot.spots[0];
           Object.assign(pilot, { placed: true, x: start.x, z: start.z, y: berth.y, heading: Math.atan2(start.look.x - start.x, start.look.z - start.z), until: seconds + between(STAY.idle, pilot.chance) });
         }
         pilot.y = berth.y;
@@ -1156,14 +1327,16 @@ export function createPilots(scene, figure, sources, camera) {
           const nearest = [...pilot.spots].sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z));
           // Moved on anyway (its berth laid out again, say), a pilot with only strolling to do is put
           // at the nearest of its TRIES nearest spots it has a way on from (wayOut), as when first put out.
-          const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && wayOut(pilot, berth, source, spot))) || nearest[0];
-          const way = !pilot.engaged && wayClear(pilot, berth, source.walk, source.plan, pilot, near);
+          const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && wayOut(pilot, spot))) || nearest[0];
+          const way = !pilot.engaged && known(pilot, pilot, near);
           if (way) send(pilot, near, 'idle', way);
           else Object.assign(pilot, { x: near.x, z: near.z, state: pilot.engaged ? pilot.state : 'idle', until: seconds + 2 });
         }
         step(pilot, berth, dt, seconds, source, owner);
         animate(pilot, dt, seconds);
       }
+      waysWork(source);
+      movesWork();
     },
     // The floor each pilot takes, for the walker (walker.js bodies), as the droids' do.
     bodies: () => [...pilots.values()].filter((pilot) => pilot.copy.root.visible).map((pilot) => ({ kind: 'circle', at: [pilot.x, pilot.z], r: RADIUS * 0.8 + BODY, low: pilot.y - 1, high: pilot.y + 3 })),
@@ -1172,7 +1345,7 @@ export function createPilots(scene, figure, sources, camera) {
       return {
         pace: Number(pace.toFixed(3)),
         slide: { steps: slides.steps, mean: slides.steps ? Number((slides.total / slides.steps).toFixed(4)) : null, most: Number(slides.most.toFixed(4)) },
-        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), mapTick: Number(costs.mapTick.toFixed(1)), spotsMade: costs.spotsMade, spotsMost: Number(costs.spotsMost.toFixed(1)), decideMost: Number(costs.decideMost.toFixed(1)), ways: costs.ways, wayMean: costs.ways ? Number((costs.wayTime / costs.ways).toFixed(2)) : 0, wayMost: Number(costs.wayMost.toFixed(1)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
+        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), mapTick: Number(costs.mapTick.toFixed(1)), spotsMade: costs.spotsMade, spotsMost: Number(costs.spotsMost.toFixed(1)), decideMost: Number(costs.decideMost.toFixed(1)), wayTick: Number(costs.wayTick.toFixed(1)), ways: costs.ways, wayMean: costs.ways ? Number((costs.wayTime / costs.ways).toFixed(2)) : 0, wayMost: Number(costs.wayMost.toFixed(1)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
         pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), rate: Number(pilot.rate.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, engaged: pilot.engaged, heading: Number(pilot.heading.toFixed(3)), shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
       };
     },
@@ -1184,6 +1357,10 @@ export function createPilots(scene, figure, sources, camera) {
       if (!hit) return null;
       const { pilot } = hit.body;
       return { key: pilot.key, ship: pilot.ship, index: crew(pilot.ship).indexOf(pilot.figure), reach: hit.reach, exact: hit.exact };
+    },
+    // Starts the costs over (report().costs), to measure a stretch of ticks alone.
+    resetCosts() {
+      Object.assign(costs, { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, decideMost: 0, wayTick: 0, ways: 0, wayTime: 0, wayMost: 0 });
     },
     // The pilot whose session's window is open (null when it closes): it stays turned to the owner.
     attend(key) {

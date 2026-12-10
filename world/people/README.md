@@ -220,6 +220,20 @@ it has a way, clear or tight, to one of the twelve nearest other places more tha
 its walk is worked out; with none such among its first thirty places, where it works. A pilot
 already out is never moved for this.
 
+**Ways are worked out beside the pilots, never by them.** No decision fits a way: a pilot uses only
+the ways already worked out, and a place whose ways are not yet known is not one it goes to this
+time (it stands on and looks again, as when it has no room). The ways are worked out twelve units
+a frame over all pilots (a quarter metre stood on costs four, an eighth of a metre walked one), in a
+steady order: first the pilots not yet out, the ways from their first places; then the others in
+turn, a way each, the turn going round them (taken in a fixed order, the first pilots, always with
+more to ask, kept the last ten from walking in five minutes): working or called, the way to where
+it works; strolling, the ways from where it stands to
+its twelve nearest places past 1.2 m, nearest first, and from each it can reach, the ways on.
+Whether a clip fits at a place is worked out the same way, three fits a frame, for the places
+nearest each strolling pilot. A pilot just stopped turns only once its walk has faded out: its
+stride was fitted along the way, not turned (the TARDIS's pilot, turning as it arrived, once put a
+foot 5 cm into the plinth).
+
 With all 32 ships out, the TARDIS keeps 19 places and every other ship over 150. At the TARDIS
 (2026-12-09) the astronaut has 1 clear way and 52 tight ones among its 19 places, the ship's own
 pilot 1 and 45: its stride, swung 0.3 radians either side, reaches the plinth from nearly every one.
@@ -297,5 +311,8 @@ from, 0.6 to 1.1 ms on average. While the page loads, single frames of that work
 share of a solid) and 76 ms (a figure's poses), the page busy with everything else it loads.
 Both shares are now counted in work, 3,000 triangles and eight poses a frame, not in time: counted
 in time, what a pilot knew after so many frames, and so where it was first put, hung on how fast
-the machine was, and the tests failed now and then under load (2026-12-09). Once all are out, the pilots' whole tick takes 1.4 ms (median), 2.7 ms (p95) and 7 ms at the most
-(240 frames). `report().costs` gives them.
+the machine was, and the tests failed now and then under load (2026-12-09). The ways were no
+better: asked for when a pilot decided, up to twelve fitted at once, a frame ran to 130 ms (p95 23 ms,
+28 pilots, 2026-12-09); worked out beside the pilots, the pilots' whole tick takes, with every
+session idle and 30 pilots out after 70 s, 2.1 ms (median), 4 ms (p95) and 10 ms at the most
+(2,184 frames, load 3.5). `report().costs` gives them; `resetCosts()` starts them over.
