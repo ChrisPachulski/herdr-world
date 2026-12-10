@@ -1,21 +1,16 @@
-// Wear on the TARDIS's inside (storyboard/wear, through the ship kit): its own fill of amber light,
-// and its own maps laid over wear's for the surfaces that are not painted metal. The coral is bone:
-// pitted with pores and run with low ridges, darker in its hollows. A builder wears a material with
-// bone() or metal() after making it; both leave it as it is where wear does (Node, the lowest level).
+// Wear on the TARDIS's inside (storyboard/wear, through the ship kit), with its own maps laid over
+// wear's for the surfaces that are not painted metal: the coral is bone, pitted with pores and run
+// with low ridges, darker in its hollows; the seat is cream leather, creased and rubbed. The room's
+// light is its own lamps' and goes teal in flight, so wear adds no fill of its own here (fill 0):
+// it only grimes, chips and roughens. A builder wears a material with bone(), metal() or leather()
+// after making it; each leaves it as it is where wear does (Node, the lowest level).
 import { THREE } from '../../../storyboard/rig.js';
-import { wear, relief, palette } from '../../../storyboard/shipkit.js';
+import { wear, relief } from '../../../storyboard/shipkit.js';
 
 const hash = (n) => {
   const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
-
-// The room's fill: what the amber lamps leave in the air, warm above and dark below; no glass ahead.
-palette('tardis', {
-  sky: new THREE.Color('#6A3E16').multiplyScalar(0.5),
-  ground: new THREE.Color('#1C1008').multiplyScalar(0.4),
-  ahead: new THREE.Color('#000000'),
-});
 
 const canvas = (w, h, draw) => {
   if (typeof globalThis.document?.createElement !== 'function') return null;
@@ -98,6 +93,72 @@ function lay(material, maps) {
 
 // Bone: coral and the console's crusted top. `how` as wear's, over these.
 export function bone(material, how = {}) {
-  wear(material, { ship: 'tardis', room: 'room', scale: 1.7, grime: 0.75, chips: 0, relief: 1.2, spread: 0.25, dirt: '#2E2216', contrast: 1.1, fill: 0.7, tint: '#FFE2BC', ahead: 0, ...how });
+  wear(material, { ship: 'tardis', room: 'room', scale: 1.7, grime: 0.75, chips: 0, relief: 1.2, spread: 0.25, dirt: '#2E2216', contrast: 1.1, fill: 0, ahead: 0, ...how });
   return material.userData.wear ? lay(material, boneMaps()) : material;
+}
+
+// Metal handled for years: brass, copper, iron and steel, rubbed bright at the edges and grimed in
+// the corners, a few chips through to bare metal. `how` as wear's.
+export function metal(material, how = {}) {
+  return wear(material, { ship: 'tardis', room: 'room', scale: 6, grime: 0.55, chips: 0.04, relief: 0.25, spread: 0.3, bare: '#C8B48A', bareRough: 0.3, bareMetal: 0.7, dirt: '#24180E', fill: 0, ahead: 0, ...how });
+}
+
+// Cream leather: creased where it bends, rubbed paler on the crowns and darker where hands and
+// grime have been, as wear's map and a height for its creases. Tiled about every half metre.
+let hides = null;
+function hideMaps() {
+  if (hides) return hides;
+  const N = 256;
+  const creases = Array.from({ length: 18 }, (_, k) => {
+    const x = hash(k * 2.3 + 1) * N;
+    const y = hash(k * 3.7 + 2) * N;
+    const a = (hash(k * 5.1 + 3) - 0.5) * 1.2 + (k % 3 ? 0 : Math.PI / 2);
+    const len = 30 + 90 * hash(k * 7.9 + 4);
+    return { x, y, a, len, bend: (hash(k * 1.3 + 5) - 0.5) * 0.6, k };
+  });
+  const paint = (pen, w, h, line, edge, base, blots) => {
+    pen.fillStyle = base;
+    pen.fillRect(0, 0, w, h);
+    for (const [ink, count] of blots) {
+      for (let k = 0; k < count; k += 1) {
+        const x = hash(k * 4.7 + count) * w;
+        const y = hash(k * 6.1 + count + 1) * h;
+        const r = 10 + 40 * hash(k * 8.3 + 2);
+        for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
+          const g = pen.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+          g.addColorStop(0, ink);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          pen.fillStyle = g;
+          pen.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+        }
+      }
+    }
+    for (const c of creases) {
+      for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
+        for (const [ink, width, off] of [[edge, 3, 1.5], [line, 1.6, 0]]) {
+          pen.strokeStyle = ink;
+          pen.lineWidth = width;
+          pen.beginPath();
+          for (let s = 0; s <= 1.0001; s += 0.1) {
+            const a = c.a + c.bend * (s - 0.5);
+            const t = (s - 0.5) * c.len;
+            pen.lineTo(c.x + dx + Math.cos(a) * t - Math.sin(a) * off, c.y + dy + Math.sin(a) * t + Math.cos(a) * off);
+          }
+          pen.stroke();
+        }
+      }
+    }
+  };
+  const height = canvas(N, N, (pen, w, h) => paint(pen, w, h, 'rgba(60,60,60,0.8)', 'rgba(160,160,160,0.5)', 'rgb(128,128,128)', [['rgba(150,150,150,0.25)', 30]]));
+  const grime = canvas(N, N, (pen, w, h) => paint(pen, w, h, 'rgba(150,140,0,0.7)', 'rgba(255,120,0,0.3)', 'rgb(235,128,0)', [['rgba(140,150,0,0.35)', 24], ['rgba(255,110,0,0.5)', 14]]));
+  if (!height || !grime) return null;
+  const normal = relief(height, { strength: 2.5, wrap: true });
+  if (normal) normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+  hides = { wear: data(grime), relief: normal };
+  return hides;
+}
+
+export function leather(material, how = {}) {
+  wear(material, { ship: 'tardis', room: 'room', scale: 2.6, grime: 0.6, chips: 0, relief: 0.7, spread: 0.2, dirt: '#5A4426', contrast: 1.2, fill: 0, ahead: 0, ...how });
+  return material.userData.wear ? lay(material, hideMaps()) : material;
 }

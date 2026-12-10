@@ -7,6 +7,7 @@
 // plan.js. The design this follows is written out in the ship's design file.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { TAU, heap, merge, cable, coil } from './kit.js';
+import { leather } from './worn.js';
 import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, HOLE as OPENING } from './plan.js';
 
 const FACE = BULKHEAD.face;                         // the flat wall round the doors, which the landing meets
@@ -792,7 +793,7 @@ function jumpSeat(room, mats) {
   seat.position.set(BENCH[0], 0, BENCH[1]);
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
-  const vinyl = std('#C8B484', { rough: 0.7, metal: 0.02, flat: false, emissive: '#3A3020' });
+  const vinyl = leather(std('#C8B484', { rough: 0.55, metal: 0.02, flat: false, emissive: '#3A3020' }));  // cream leather, creased and rubbed (worn.js)
   vinyl.emissiveIntensity = 0.3;
   const own = heap(seat);
   // The pedestal: foot plate, column, a gas strut and the head the frame turns on.

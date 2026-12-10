@@ -2,6 +2,7 @@
 // inside is built from. Every file in this folder may import from here; none changes it. A
 // helper a builder needs that is not here is written in that builder's own file.
 import { THREE, std, basic, cyl, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
+import { metal } from './worn.js';
 
 export const TAU = Math.PI * 2;
 export const FACE = '"Gill Sans", "Gill Sans MT", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif';
@@ -527,11 +528,12 @@ export function materials() {
     return material;
   };
   return {
-    brass: std('#B8904A', { rough: 0.35, metal: 0.4, flat: false }),
-    copper: std('#B0663C', { rough: 0.4, metal: 0.4, flat: false }),
+    // The metals worn by years of hands: grimed in the corners, rubbed and chipped at the edges (worn.js).
+    brass: metal(std('#B8904A', { rough: 0.35, metal: 0.4, flat: false }), { bare: '#E8C878' }),
+    copper: metal(std('#B0663C', { rough: 0.4, metal: 0.4, flat: false }), { bare: '#E0A070' }),
     bronze: std('#4A3420', { rough: 0.6, metal: 0.2, flat: false }),
-    iron: std('#2C2622', { rough: 0.5, metal: 0.3, flat: false }),
-    steel: std('#98A0A2', { rough: 0.38, metal: 0.4, flat: false }),
+    iron: metal(std('#2C2622', { rough: 0.5, metal: 0.3, flat: false }), { bare: '#6A625A', grime: 0.4 }),
+    steel: metal(std('#98A0A2', { rough: 0.38, metal: 0.4, flat: false }), { bare: '#D0D4D2' }),
     drum: std('#2E241A', { rough: 0.6, metal: 0.2 }),
     frame: std('#6E4318', { rough: 0.6, metal: 0.2, side: THREE.DoubleSide }),
     recess: std('#4A2A0E', { rough: 0.8 }),
@@ -554,7 +556,7 @@ export function materials() {
     sleeve: std('#141210', { rough: 0.9 }),                                    // the black sleeves on the lower rail (39)
     foam: std('#C8A840', { rough: 1, flat: false, emissive: '#2E260C' }),       // the mustard-yellow foam rolls on the rails, soft and lumpy (14, 21, 39)
     cream: std('#D8CBAA', { rough: 0.8 }),                                     // the console's rim, the bolster, the seat, the rotor's foot discs (19, 26, 29, 43)
-    rubber: std('#1E1C1A', { rough: 0.9, flat: false }),                       // the round black cables and ribbed hoses hung in slack loops (17, 21, 31, 40)
+    rubber: std('#1A1918', { rough: 0.62, flat: false }),                       // the round black cables and ribbed hoses hung in slack loops (17, 21, 31, 40)
     glass: basic('#B8F2DC', { opacity: 0.18 }),                                // the rotor's clear glass, pale green at rest, the tubes inside it plain to see (31)
     green: basic('#58E8B0'),                                                   // the console's top glowing green, through its glass insets only (29, 24)
   };
