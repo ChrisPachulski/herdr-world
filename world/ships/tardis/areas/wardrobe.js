@@ -208,9 +208,9 @@ const place = (a, r, y, turn = a) => new THREE.Matrix4().makeRotationY(turn).set
 ///////////////
 
 const CLOTH = {
-  suit: ['#1C2A44', '#2E2E30', '#4A3424', '#5A4A36', '#3A3F48', '#2A3A2E', '#463A5A'],
-  coat: ['#8E6E46', '#5A3A22', '#18161A', '#5A1A20', '#1E3A2A', '#6A6058', '#2A2E44'],
-  frock: ['#8A1E22', '#1E5A5A', '#B08A3A', '#4A2440', '#D8CCB0', '#6A8AB0', '#A04A6A', '#2A6A3A'],
+  suit: ['#1C2A44', '#2E2E30', '#4A3424', '#5A4A36', '#3A3F48', '#2A3A2E', '#463A5A', '#6A5A3A', '#24344E'],
+  coat: ['#8E6E46', '#5A3A22', '#18161A', '#6A1A22', '#1E3A2A', '#6A6058', '#2A2E44', '#7A5A2A', '#3A4A5A', '#8A2A2A'],
+  frock: ['#8A1E22', '#1E5A5A', '#B08A3A', '#4A2440', '#D8CCB0', '#6A8AB0', '#A04A6A', '#2A6A3A', '#C8A060', '#5A2A5A'],
   shirt: ['#E8E4DC', '#A8BCD0', '#D0A0A0', '#C8C0A0', '#F0E8D8'],
 };
 
@@ -236,7 +236,7 @@ const HANGER = new THREE.BufferGeometry().setAttribute('position', new THREE.Flo
 
 // A rail of clothes round the wall from angle a0 to a1, `y` the rail's height, `drop` the most
 // room below it. Returns how many garments it holds.
-function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.085) {
+function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.072) {
   const rail = new THREE.TorusGeometry(RAIL, 0.018, 3, Math.max(4, Math.round((a1 - a0) * 12)), a1 - a0).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + a1);
   pile.put(mats.brass, rail, [CX, y, CZ]);
   for (let a = a0 + 0.15; a < a1; a += 2.4 / RAIL) {
@@ -254,7 +254,7 @@ function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.085) {
     const twist = (hash(k * 4.1) - 0.5) * 0.8;
     const wide = 0.46 + 0.1 * hash(k * 2.9);
     const hang = place(a, RAIL, y, a - Math.PI / 2 + twist).multiply(new THREE.Matrix4().makeRotationX((hash(k * 6.7) - 0.5) * 0.08));
-    cloth.add(garment(wide, 0.05 + 0.04 * hash(k * 5.3), long, flare), hang, paint);
+    cloth.add(garment(wide, 0.07 + 0.06 * hash(k * 5.3), long, flare), hang, paint);
     cloth.add(HANGER.clone().scale(wide / 0.5, 1, 1), hang, hash(k * 8.3) < 0.6 ? '#8A6236' : '#B8B0A0');
     n += 1;
   }
@@ -928,6 +928,11 @@ function gallery(room, pile, mats, floor, y = UP, upper = false) {
   const inner = new THREE.CylinderGeometry(IN - 0.01, IN - 0.01, 0.22, 72, 1, true);
   pile.put(mats.bronze, inner.scale(-1, 1, 1), [CX, y - 0.11, CZ]);
   for (const h of [-0.03, -0.19]) pile.put(mats.gilt, new THREE.TorusGeometry(IN + 0.012, 0.014, 3, 72).rotateX(Math.PI / 2), [CX, y + h, CZ]);
+  // Small lit roundels set along the fascia.
+  for (let k = 0; k < 24; k += 1) {
+    const a = (k / 24) * TAU + 0.13;
+    pile.put(mats.roundel, DISC, at(a, IN + 0.004, y - 0.11), [0, a + Math.PI, 0], [0.05, 0.05, 1]);
+  }
   // The railing, open where the bridge comes in.
   const top = WARDROBE.a0 + WARDROBE.turn - 0.12;
   const gap = upper ? 0 : (WARDROBE.bridge + 0.1) / (IN + 0.05);
@@ -1079,7 +1084,7 @@ export function build({ zones, mats: kit }) {
   // The room's own copies of the ship's metals, worn here without wearing them in other rooms.
   const mats = { ...kit, brass: kit.brass.clone(), bronze: kit.bronze.clone(), drum: kit.drum.clone(), iron: kit.iron.clone() };
   mats.drum.color.set('#4A3420');
-  mats.bronze.color.set('#6A4C2A');
+  mats.bronze.color.set('#8A6A3A');
   const pile = heap(room);
   const wood = panelling();
   const floor = boards('#5A3A22');
@@ -1152,7 +1157,7 @@ export function build({ zones, mats: kit }) {
   STOREYS.forEach((y, k) => {
     const arcs = k ? [[LADDER + 0.12, LADDER + TAU - 0.12]] : [[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]];
     for (const [a0, a1] of bays(arcs)) {
-      rack(cloth, pile, mats, a0, a1, y + 1.85, 1.25, 900 + a0 + k * 300, 0.09 + k * 0.01);
+      rack(cloth, pile, mats, a0, a1, y + 1.85, 1.25, 900 + a0 + k * 300, 0.078 + k * 0.01);
       hats(cloth, a0, a1, y + 2.3, 77 + k * 13 + a0);
       const ledge = new THREE.RingGeometry(R - 0.55, R, Math.max(4, Math.round((a1 - a0) * 12)), 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
       pile.put(mats.drum, ledge, [CX, y + 2.29, CZ]);
