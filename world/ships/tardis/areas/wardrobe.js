@@ -237,7 +237,7 @@ const HANGER = new THREE.BufferGeometry().setAttribute('position', new THREE.Flo
 
 // A rail of clothes round the wall from angle a0 to a1, `y` the rail's height, `drop` the most
 // room below it. Returns how many garments it holds.
-function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.072) {
+function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06) {
   const rail = new THREE.TorusGeometry(RAIL, 0.018, 3, Math.max(4, Math.round((a1 - a0) * 12)), a1 - a0).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + a1);
   pile.put(mats.brass, rail, [CX, y, CZ]);
   for (let a = a0 + 0.15; a < a1; a += 2.4 / RAIL) {
@@ -1187,7 +1187,7 @@ export function build({ zones, mats: kit }) {
   STOREYS.forEach((y, k) => {
     const arcs = k ? [[LADDER + 0.12, LADDER + TAU - 0.12]] : [[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]];
     for (const [a0, a1] of bays(arcs)) {
-      rack(cloth, pile, mats, a0, a1, y + 1.85, 1.25, 900 + a0 + k * 300, 0.078 + k * 0.01);
+      rack(cloth, pile, mats, a0, a1, y + 1.85, 1.25, 900 + a0 + k * 300, 0.064 + k * 0.006);
       hats(cloth, a0, a1, y + 2.3, 77 + k * 13 + a0);
       const ledge = new THREE.RingGeometry(R - 0.55, R, Math.max(4, Math.round((a1 - a0) * 12)), 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
       pile.put(mats.drum, ledge, [CX, y + 2.29, CZ]);
