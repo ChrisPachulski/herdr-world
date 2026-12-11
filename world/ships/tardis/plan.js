@@ -965,7 +965,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 115000,                                 // the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted)
+    budget: 117000,                                 // the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted); 117,000 since its two mannequins are modelled at 8,000 triangles each
     lights: 3,
     // Swept 2026-12-10 (crops/round5/wardrobe-landing-sweep.jpg): eight spots, nearer ones overshoot
     // the target's coat height and push the column right; this one, a step back by the doors and a
