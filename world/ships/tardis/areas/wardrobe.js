@@ -531,19 +531,26 @@ function drawCoatCloth(pen, w, h) {
 
 // The wire hanger: its two shoulders down from the hook's neck, and the hook over the rail.
 function hangerShape() {
+  // Each wire a flat strip in the hanger's own plane, seen from either side (its material is
+  // two-sided): at a coat's width from the landing a wire 4 mm across shows no roundness.
   const parts = [];
   for (const k of [-1, 1]) {
-    const bar = new THREE.CylinderGeometry(0.0022, 0.0022, 0.2, 3, 1, true);
+    const bar = new THREE.PlaneGeometry(0.0044, 0.2).rotateY(Math.PI / 2);
     bar.rotateX(-k * 1.1);
     bar.translate(0, -0.08, k * 0.09);
     parts.push(bar);
   }
-  const neck = new THREE.CylinderGeometry(0.0025, 0.0025, 0.05, 3, 1, true).translate(0, -0.02, 0);
-  const hook = new THREE.TorusGeometry(0.022, 0.0025, 3, 3, Math.PI * 1.3).rotateY(Math.PI / 2).translate(0, 0.022, 0.0);
+  const neck = new THREE.PlaneGeometry(0.005, 0.05).rotateY(Math.PI / 2).translate(0, -0.02, 0);
+  // The hook: a strip bent round in two straight lengths.
+  const bend = [0, 1, 2].map((i) => (i / 2) * Math.PI * 1.3);
+  const rim = (r, t) => [r * Math.cos(t), r * Math.sin(t), 0];
+  const hook = new THREE.BufferGeometry();
+  hook.setAttribute('position', new THREE.Float32BufferAttribute([0, 1].flatMap((i) => [...rim(0.0195, bend[i]), ...rim(0.0245, bend[i]), ...rim(0.0245, bend[i + 1]), ...rim(0.0195, bend[i]), ...rim(0.0245, bend[i + 1]), ...rim(0.0195, bend[i + 1])]), 3));
+  hook.rotateY(Math.PI / 2).translate(0, 0.022, 0.0);
   parts.push(neck, hook);
   const position = [];
   for (const part of parts) {
-    const flat = part.toNonIndexed();
+    const flat = part.index ? part.toNonIndexed() : part;
     position.push(...flat.attributes.position.array);
   }
   const geometry = new THREE.BufferGeometry();
@@ -555,7 +562,7 @@ function hangerShape() {
 function frontRow(room, arcs, y) {
   const cloth = std('#FFFFFF', { rough: 0.9, flat: false, side: THREE.DoubleSide });
   cloth.map = canvasTex(128, 256, drawCoatCloth);
-  const wire = std('#8A7450', { rough: 0.5 });
+  const wire = std('#8A7450', { rough: 0.5, side: THREE.DoubleSide });
   const spots = [];
   // Greens, ochres, creams and browns, as the target's ground rail.
   const GROUND = ['#34482C', '#3E4E26', '#2A3A2A', '#405A34', '#8A6A2A', '#9A7A3A', '#7A5A24', '#5A3A22', '#4A2E1C', '#6A4A2C', '#6E3A24', '#3A2A1E', '#6A2A24'];
