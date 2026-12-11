@@ -349,11 +349,11 @@ const galleries = () => {
 // standing east of the way down to the pool's arch, so from the landing they read as one stack
 // beyond the table's left end (as the target's) and not a wall of books at the eye; their north
 // ends hold their plates and lamps and their south ends stand as far south as the stair's open
-// side less 30 cm; the reading table; and the ladder that rolls along the gallery's north edge,
+// side less 30 cm, each 1.1 m long; the reading table; and the ladder that rolls along the gallery's north edge,
 // between 1 m and 4 m out from the west gallery's edge, hung 10 cm in from the north one, its foot
 // `run` out from its head.
-const STACK_N = LIBRARY.at[1] - 0.65;
 const STACK_S = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.3;
+const STACK_N = STACK_S + 1.1;                      // 1.1 m long, three bays a side: from the landing the front stack reads about 13% of the view's width, as the target's
 export const STACKS = [2.5, 4.2, 5.9].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
 // The table is turned (`turn`, as an object's rotation.y) so the landing sees its long side three
 // quarters on, running away to the right, its globe end at the left and two chairs' backs nearest; `onTable(u, v)` is a point `u` along it and `v` across.
