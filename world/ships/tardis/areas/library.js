@@ -11,6 +11,7 @@ import { TAU, FACE, heap, gallifreyan, drawRoundels } from '../kit.js';
 import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, SHELFLADDER, HEARTH, FAR, SPIRAL, tollAt } from '../plan.js';
 import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
+import { loadProp, loadPicture, placed } from '../props/props.js';
 
 const [CX, CZ] = LIBRARY.at;
 const X0 = CX - LIBRARY.half[0];                    // the west wall, with the door from the corridor
@@ -39,7 +40,7 @@ const BALL = new THREE.SphereGeometry(1, 8, 6);
 const SLIM = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);                // a slim baluster, open at its ends
 const DISC = new THREE.CircleGeometry(1, 18);                        // a round lamp's face, facing +z
 const OCTAGON = new THREE.TorusGeometry(1, 0.16, 3, 8);              // an octagon of moulding round it
-const ROUND = new THREE.TorusGeometry(1, 0.12, 3, 20);               // a round coffer's stepped ring
+const ROUND = new THREE.TorusGeometry(1, 0.12, 3, 16);               // a round coffer's stepped ring
 const BALUSTERS = 1.1;
 // The crest over a stack's end: a half disc standing on the cornice, facing +z.
 const CREST = new THREE.ExtrudeGeometry(new THREE.Shape().absarc(0, 0, 1, 0, Math.PI, false), { depth: 0.04, bevelEnabled: false, curveSegments: 10 });
@@ -52,7 +53,17 @@ const SHADE = new THREE.CylinderGeometry(0.045, 0.075, 0.11, 8);                
 const up = new THREE.Vector3(0, 1, 0);
 const SHIP = 'tardis-library';                      // the wear's own fill and programs for this room (storyboard/wear)
 const CHANDELIER = [CX + 3.2, CZ + 2.2];
-const LANDED = [AREA.spawn.at[0], AREA.spawn.at[2]];   // where the owner lands, which the armchairs turn to            // where the great chandelier hangs, over the reading table
+const LANDED = [AREA.spawn.at[0], AREA.spawn.at[2]];   // where the owner lands, which the armchairs turn to
+// The reading table's chairs in the table's own frame (x along it, z across): x, z and the turn
+// each faces; two pushed back from each long side, as the target's.
+const CHAIRS = [[-0.85, TABLE.half[1] + 0.2, Math.PI], [0.75, TABLE.half[1] + 0.1, Math.PI], [-0.6, -(TABLE.half[1] + 0.12), 0], [1.0, -(TABLE.half[1] + 0.22), 0]];
+// Its piles of books, in the same frame: x, z, how many books and whether all red (the one under
+// the lost play's cover), as the target's: the tall stack by the globe, two lower ones across.
+const PILES = [[-1.05, 0.32, 4, true], [0.75, -0.5, 2, false], [-1.2, -0.45, 3, false]];
+// The armchairs: the fireside pair either side of the hearth and the one beside the further
+// aisle's arch, each turned to the landing (plan.js blocks each at r 0.65 and the clearance).
+const ARMCHAIRS = [[HEARTH.x - 1.2, LIBRARY.at[1] + LIBRARY.half[1] - 1.9], [HEARTH.x + 1.2, LIBRARY.at[1] + LIBRARY.half[1] - 1.9], [CX + 6.4, CZ + 0.6]].map(([x, z]) => [x, z, Math.atan2(LANDED[0] - x, LANDED[1] - z)]);
+const RUG = [3.1, 2.08];                            // half the rug's length and width: a metre past the table's ends and 1.3 m past its sides, as the rug picture's own shape            // where the great chandelier hangs, over the reading table
 const LONG = 18;                                    // how far the further aisle runs on past the east wall
 const WIDE = 1.35;                                  // half the aisle's width between its shelves
 
@@ -1048,47 +1059,46 @@ function readingStand(pile, m) {
 // books in piles and one lying open, an inkwell and a pen. The top book of one pile is the lost
 // play the tenth Doctor saw Shakespeare write. The middle is left clear for the journal.
 // Drawn in the table's own frame (build's `desk`): x along it, z across, its middle at 0.
-function readingTable(room, pile, m) {
+function readingTable(room, pile, m, stand = {}) {
   const [tx, tz] = [0, 0];
   const [hx, hz] = TABLE.half;
-  pile.put(m.oak, CUBE, [tx, BOARD - 0.03, tz], [0, 0, 0], [hx * 2, 0.06, hz * 2]);
-  pile.put(m.leather, CUBE, [tx, BOARD + 0.002, tz], [0, 0, 0], [hx * 2 - 0.3, 0.004, hz * 2 - 0.3]);
+  const { table = pile, chairs = pile, books = pile } = stand;
+  table.put(m.oak, CUBE, [tx, BOARD - 0.03, tz], [0, 0, 0], [hx * 2, 0.06, hz * 2]);
+  table.put(m.leather, CUBE, [tx, BOARD + 0.002, tz], [0, 0, 0], [hx * 2 - 0.3, 0.004, hz * 2 - 0.3]);
   // A gilt line tooled round the leather, inside its edge.
-  for (const [dx, dz, lx, lz] of [[0, hz - 0.19, hx * 2 - 0.38, 0.012], [0, -(hz - 0.19), hx * 2 - 0.38, 0.012], [hx - 0.19, 0, 0.012, hz * 2 - 0.38], [-(hx - 0.19), 0, 0.012, hz * 2 - 0.38]]) pile.put(m.gilt, CUBE, [tx + dx, BOARD + 0.0045, tz + dz], [0, 0, 0], [lx, 0.002, lz]);
-  pile.put(m.oak, CUBE, [tx, BOARD - 0.12, tz], [0, 0, 0], [hx * 2 - 0.2, 0.12, hz * 2 - 0.2]);
+  for (const [dx, dz, lx, lz] of [[0, hz - 0.19, hx * 2 - 0.38, 0.012], [0, -(hz - 0.19), hx * 2 - 0.38, 0.012], [hx - 0.19, 0, 0.012, hz * 2 - 0.38], [-(hx - 0.19), 0, 0.012, hz * 2 - 0.38]]) table.put(m.gilt, CUBE, [tx + dx, BOARD + 0.0045, tz + dz], [0, 0, 0], [lx, 0.002, lz]);
+  table.put(m.oak, CUBE, [tx, BOARD - 0.12, tz], [0, 0, 0], [hx * 2 - 0.2, 0.12, hz * 2 - 0.2]);
   // Turned legs: a square block under the apron, a swelling vase, rings and a bun foot.
   const leg = new THREE.LatheGeometry([[0.001, 0], [0.05, 0], [0.06, 0.04], [0.045, 0.09], [0.04, 0.14], [0.07, 0.26], [0.075, 0.34], [0.05, 0.44], [0.058, 0.47], [0.04, 0.5], [0.04, 0.56], [0.055, 0.58], [0.055, 0.73], [0.001, 0.73]].map(([r, h]) => new THREE.Vector2(r, h)), 10);
   for (const sx of [-1, 0, 1]) {
     for (const sz of [-1, 1]) {
       const at = [tx + sx * (hx - 0.16), tz + sz * (hz - 0.16)];
-      pile.put(m.oak, leg, [at[0], LEVEL, at[1]]);
+      table.put(m.oak, leg, [at[0], LEVEL, at[1]]);
     }
   }
   // A stretcher low between the legs, along and across.
-  pile.put(m.oak, CUBE, [tx, LEVEL + 0.12, tz], [0, 0, 0], [hx * 2 - 0.3, 0.05, 0.08]);
-  for (const sx of [-1, 1]) pile.put(m.oak, CUBE, [tx + sx * (hx - 0.16), LEVEL + 0.12, tz], [0, 0, 0], [0.07, 0.05, hz * 2 - 0.32]);
-  // Chairs, a little pushed back, two along each long side, as the target's.
-  for (const [cx, back] of [[tx - 0.85, 0.2], [tx + 0.75, 0.1]]) chair(pile, m, [cx, tz + hz + back], Math.PI);
-  for (const [cx, back] of [[tx - 0.6, 0.12], [tx + 1.0, 0.22]]) chair(pile, m, [cx, tz - hz - back], 0);
+  table.put(m.oak, CUBE, [tx, LEVEL + 0.12, tz], [0, 0, 0], [hx * 2 - 0.3, 0.05, 0.08]);
+  for (const sx of [-1, 1]) table.put(m.oak, CUBE, [tx + sx * (hx - 0.16), LEVEL + 0.12, tz], [0, 0, 0], [0.07, 0.05, hz * 2 - 0.32]);
+  for (const [cx, cz, turn] of CHAIRS) chair(chairs, m, [tx + cx, tz + cz], turn);
   // Piles of books, and one open.
   const rand = dice(17);
   let top = BOARD;
   // Laid out as the target's: the globe at the near end, a tall stack of books before it, the
   // lamps and an open book in the middle, the orrery at the far end.
-  for (const [bx, bz, count, red] of [[tx - 1.05, tz + 0.32, 4, true], [tx + 0.75, tz - 0.5, 2, false], [tx - 1.2, tz - 0.45, 3, false]]) {
+  for (const [bx, bz, count, red] of PILES.map(([x, z, n, r]) => [tx + x, tz + z, n, r])) {
     let y = BOARD;
     for (let k = 0; k < count; k += 1) {
       const thick = 0.05 + rand() * 0.04;
       const color = red ? m.redBook : [m.redBook, m.tanBook, m.greenBook, m.blueBook][k % 4];
       const last = k === count - 1;
-      pile.put(color, CUBE, [bx + (last ? 0 : (rand() - 0.5) * 0.04), y + thick / 2, bz + (last ? 0 : (rand() - 0.5) * 0.04)], [0, last ? 0 : (rand() - 0.5) * 0.5, 0], [0.26 + (last ? 0 : rand() * 0.06), thick, 0.34 + (last ? 0 : rand() * 0.06)]);
-      pile.put(m.paper, CUBE, [bx, y + thick / 2, bz], [0, 0, 0], [0.2, thick * 0.8, 0.28]);
-      pile.put(m.gilt, CUBE, [bx - 0.135, y + thick / 2, bz], [0, 0, 0], [0.004, thick * 0.3, 0.3]);
+      books.put(color, CUBE, [bx + (last ? 0 : (rand() - 0.5) * 0.04), y + thick / 2, bz + (last ? 0 : (rand() - 0.5) * 0.04)], [0, last ? 0 : (rand() - 0.5) * 0.5, 0], [0.26 + (last ? 0 : rand() * 0.06), thick, 0.34 + (last ? 0 : rand() * 0.06)]);
+      books.put(m.paper, CUBE, [bx, y + thick / 2, bz], [0, 0, 0], [0.2, thick * 0.8, 0.28]);
+      books.put(m.gilt, CUBE, [bx - 0.135, y + thick / 2, bz], [0, 0, 0], [0.004, thick * 0.3, 0.3]);
       y += thick;
     }
     if (top === BOARD) top = y;
   }
-  sign(room, 0.22, 0.3, drawCover, { x: tx - 1.05, y: top + 0.002, z: tz + 0.32, rx: -Math.PI / 2, ppm: 900 });
+  const cover = sign(room, 0.22, 0.3, drawCover, { x: tx + PILES[0][0], y: top + 0.002, z: tz + PILES[0][1], rx: -Math.PI / 2, ppm: 900 });
   // The open book before the lamps, its cream pages lit by them, the brightest thing on the table.
   const leaves = canvasTex(448, 304, drawPages);
   const pages = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: leaves, color: '#F4E2BC', emissive: '#FFE4B0', emissiveMap: leaves, emissiveIntensity: LOW ? 0 : 0.75, roughness: 0.9 }));
@@ -1100,6 +1110,7 @@ function readingTable(room, pile, m) {
   pile.put(m.glass, POST, [tx + 0.75, BOARD + 0.04, tz + 0.15], [0, 0, 0], [0.04, 0.08, 0.04]);
   pile.put(m.brass, POST, [tx + 0.75, BOARD + 0.085, tz + 0.15], [0, 0, 0], [0.025, 0.012, 0.025]);
   strut(pile, m.paper, [tx + 0.82, BOARD + 0.004, tz + 0.3], [tx + 1.0, BOARD + 0.006, tz + 0.22], 0.008, 0.008);
+  return cover;
 }
 
 // A library chair: four square legs, a green leather seat pad on its frame, a back of five slats
@@ -1230,17 +1241,14 @@ function fireplace(room, pile, m) {
 }
 
 // Two wing armchairs in red leather turned to the fire, a rug, and a small table with a teacup.
-function fireside(room, pile, m) {
+function fireside(room, pile, m, seats = pile) {
   const [fx, fz] = FIRE;
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.4).rotateX(-Math.PI / 2), m.rug);
   rug.position.set(fx, LEVEL + 0.01, fz - 1.9);
   rug.rotation.y = Math.PI / 2;
   room.add(rug);
-  for (const side of [-1, 1]) {
-    const at = [fx + side * 1.2, fz - 1.9];
-    // Turned from the fire toward the landing, the way the target shows them.
-    armchair(pile, m, at, Math.atan2(LANDED[0] - at[0], LANDED[1] - at[1]));
-  }
+  // Turned from the fire toward the landing, the way the target shows them.
+  for (const [x, z, turn] of ARMCHAIRS.slice(0, 2)) armchair(seats, m, [x, z], turn);
   const stand = [fx, fz - 2.55];
   pile.put(m.oak, new THREE.CylinderGeometry(0.26, 0.26, 0.04, 16), [stand[0], LEVEL + 0.58, stand[1]]);
   pile.put(m.oak, POST, [stand[0], LEVEL + 0.29, stand[1]], [0, 0, 0], [0.04, 0.56, 0.04]);
@@ -1499,7 +1507,7 @@ function vault(room, pile, m) {
   const APEX = 0.42 * SPAN.a;
   const rib = (path) => {
     const line = Array.from({ length: 13 }, (_, i) => new THREE.Vector3(...onVault3(...path(i / 12), 0.07)));
-    pile.put(m.rib, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 14, 0.085, 5), [0, 0, 0]);
+    pile.put(m.rib, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 14, 0.085, 4), [0, 0, 0]);
   };
   const lean = Math.sin(Math.PI * 0.375);
   for (let k = 0; k <= BAYS; k += 2) {
@@ -1553,7 +1561,7 @@ function vault(room, pile, m) {
         const dy = (span * Math.sin(a) * high) / (span * Math.sin(Math.PI / 3));
         return new THREE.Vector3(x, y + dy, side < 0 ? z0 + dz : z1 - dz);
       });
-      pile.put(m.rib, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 8, 0.06, 5), [0, 0, 0]);
+      pile.put(m.rib, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 8, 0.06, 4), [0, 0, 0]);
     }
   };
   for (const [x, turn] of [[X1 - 0.03, -Math.PI / 2], [X0 + 0.03, Math.PI / 2]]) {
@@ -1705,9 +1713,9 @@ function farAisle(room, m) {
 
 // Beside the arch to the further aisle: an armchair to the south of it, turned to the table, and a
 // brass telescope on its tripod, aimed up at the vault.
-function beside(pile, m) {
+function beside(pile, m, seats = pile) {
   // Turned to the landing (the target's), as the fireside pair are.
-  armchair(pile, m, [CX + 6.4, CZ + 0.6], Math.atan2(LANDED[0] - CX - 6.4, LANDED[1] - CZ - 0.6));
+  armchair(seats, m, [ARMCHAIRS[2][0], ARMCHAIRS[2][1]], ARMCHAIRS[2][2]);
   const [tx, tz] = [CX + 6.7, CZ + 1.8];
   const head = [tx, LEVEL + 1.25, tz];
   for (let k = 0; k < 3; k += 1) {
@@ -1780,7 +1788,7 @@ function sheen(room, lamps) {
         ${rugs.map(([x0, z0, x1, z1]) => `if (seen.x > ${f(x0)} && seen.x < ${f(x1)} && seen.z > ${f(z0)} && seen.z < ${f(z1)}) discard;`).join('\n        ')}
         // The table's rug, turned with the table.
         vec2 onRug = seen.xz - vec2(${f(tx)}, ${f(tz)});
-        if (abs(onRug.x * ${f(cs)} - onRug.y * ${f(sn)}) < 3.2 && abs(onRug.x * ${f(sn)} + onRug.y * ${f(cs)}) < 1.8) discard;
+        if (abs(onRug.x * ${f(cs)} - onRug.y * ${f(sn)}) < ${f(RUG[0])} && abs(onRug.x * ${f(sn)} + onRug.y * ${f(cs)}) < ${f(RUG[1])}) discard;
         vec3 v = normalize(cameraPosition - seen);
         vec3 r = vec3(-v.x, v.y, -v.z);
         vec2 across = normalize(vec2(-r.z, r.x));
@@ -1866,7 +1874,7 @@ function drawLampFace(pen, w, h) {
   pen.stroke();
 }
 
-export function build({ zones, mats }) {
+export function build({ scene, zones, mats }) {
   const room = zones.library;
   const m = {
     ...mats,
@@ -1990,22 +1998,34 @@ export function build({ zones, mats }) {
   desk.rotation.y = TABLE.turn;
   room.add(desk);
   const onDesk = heap(desk);
-  readingTable(desk, onDesk, m);
+  // The hand-built table, chairs, piles of books and armchairs: above the lowest graphics level
+  // each set is its own group, a stand-in that goes once the modelled piece is read (furnish());
+  // at it, they are the room's own and nothing is read.
+  const standIn = (parent, name) => {
+    if (LOW) return null;
+    const group = new THREE.Group();
+    group.name = 'tardis-library-standin-' + name;
+    parent.add(group);
+    return { pile: heap(group), group };
+  };
+  const stands = { table: standIn(desk, 'table'), chairs: standIn(desk, 'chairs'), books: standIn(desk, 'books'), armchairs: standIn(room, 'armchairs') };
+  const cover = readingTable(desk, onDesk, m, LOW ? {} : { table: stands.table.pile, chairs: stands.chairs.pile, books: stands.books.pile });
   orrery(onDesk, m, [1.3, BOARD, 0.02], desk, 1.6);
   onDesk.done();
   const fire = fireplace(room, pile, m);
-  fireside(room, pile, m);
-  beside(pile, m);
+  fireside(room, pile, m, stands.armchairs?.pile);
+  beside(pile, m, stands.armchairs?.pile);
   encyclopedia(room, pile, m);
   const hung = greatChandelier(room, pile, m);
   const lit = sconces(room, pile, m);
   pointer(room, pile, m);
   pile.done();
+  for (const stand of Object.values(stands)) stand?.pile.done();
   books.done(room, m.books);
-  // The rug reaching about a metre past the table on every side.
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(TABLE.half[1] * 2 + 2.0, TABLE.half[0] * 2 + 2.0).rotateX(-Math.PI / 2), m.carpet);
+  // The rug, its length along the table's, a metre past its ends and more past its sides.
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(RUG[0] * 2, RUG[1] * 2).rotateX(-Math.PI / 2), m.carpet);
   rug.position.set(0, LEVEL + 0.008, 0);
-  rug.rotation.y = Math.PI / 2;
+  rug.name = 'tardis-library-rug';
   desk.add(rug);
   farAisle(room, m);
   const climb = ladder(room, m);
@@ -2052,11 +2072,175 @@ export function build({ zones, mats }) {
   const painted = [...m.pools.done(room), ...ember.done(room), ...shine];
   occlude(room, { skip: [climb, ball, ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
   cheaperLamps(room);
-  return { ball, climb, lamps, reading, hearth, fire, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
+  const parts = { ball, climb, lamps, reading, hearth, fire, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
+  if (!LOW) furnish(scene, desk, room, stands, m, parts, cover);
+  if (!LOW) pictures(scene, m);
+  return parts;
 }
 
 // The fire flickers, and the reading lamps are as the switch left them. The ceiling's lamp and
 // the reading lamps' light go red with each stroke of the cloister bell.
+///////////////
+// The modelled pieces (props/)
+///////////////
+
+// How each modelled piece is lit: its own colour laid on again as a little light of its own, and
+// the room's lamps in its brass and polish as the brass mirrors them. No wear over them, no lamps.
+const PROP_FILL = { table: 0.05, chair: 0.12, armchair: 0.12, globe: 0.18, lamp: 0, books: 0.12 };
+const PROP_SHINE = { table: 0.3, chair: 0.3, armchair: 0.35, globe: 0.6, lamp: 0.8, books: 0.2 };
+const SHADE_GLOW = 0.7;                             // the green shade's own light at full, as the reading lamps' switch sets it
+const CHAIR_TALL = 1.0;                             // metres to the top of a chair's back, as the hand-built one
+const ARMCHAIR_REACH = 0.62;                        // metres from an armchair's middle to its farthest corner: inside its block's 0.65
+const GLOBE_TALL = 0.85;                            // metres, foot to the top of the ball, as the hand-built one
+const LAMP_TALL = 0.49;                             // metres, foot to the finial
+// Each pile's stack: grown, and turned on the table, its red spines toward the near side.
+const BOOKS = [[0.95, 0.25 - Math.PI / 2], [0.7, -0.35 - Math.PI / 2], [0.82, 1.3 - Math.PI / 2]];
+
+function trianglesIn(object) {
+  let count = 0;
+  object.traverse((child) => {
+    if (child.isMesh) count += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count)) / 3;
+  });
+  return Math.round(count);
+}
+
+// A frame taking a prop's file into its parent's frame: standing at `at`, turned to `facing` (as
+// a piece drawn along x is), grown [across, up, along] in the file's own frame.
+function frameOf(prop, at, facing, grow) {
+  return new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), facing + prop.turn), new THREE.Vector3(...grow));
+}
+
+// The green of a lamp's colour map and nothing else, for its shade to glow as a lit glass shade
+// does; null where there is no page to draw it on.
+function greenOf(map) {
+  const image = map?.image;
+  if (typeof document === 'undefined' || typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap)) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const pen = canvas.getContext('2d', { willReadFrequently: true });
+  pen.drawImage(image, 0, 0);
+  const pixels = pen.getImageData(0, 0, canvas.width, canvas.height);
+  const d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!(d[i + 1] > d[i] * 1.15 && d[i + 1] > d[i + 2] * 1.05 && d[i + 1] > 30)) d[i] = d[i + 1] = d[i + 2] = 0;
+  }
+  pen.putImageData(pixels, 0, 0);
+  const glowing = new THREE.CanvasTexture(canvas);
+  glowing.flipY = false;
+  glowing.wrapS = glowing.wrapT = THREE.RepeatWrapping;
+  glowing.colorSpace = THREE.SRGBColorSpace;
+  return glowing;
+}
+
+// The modelled table, chairs, armchairs, globe, reading lamps and piles of books (props/) each in
+// its hand-built stand-in's place, on what the plan gives it, once its file is read; the stand-in
+// goes then. A file that cannot be read leaves its stand-in. The orrery, the open book and the
+// telescope stay hand-built. The scene's `ready` waits for them all, and its count of the
+// library's triangles is put right as each comes, so the ship's check counts what is drawn.
+function furnish(scene, desk, room, stands, m, parts, cover) {
+  const size = (box) => box.getSize(new THREE.Vector3());
+  const lit = (material, name) => {
+    if (material.userData.lit) return;
+    material.userData.lit = true;
+    const glows = name === 'lamp' ? greenOf(material.map) : null;
+    if (glows) {
+      material.emissiveMap = glows;
+      material.emissive.setRGB(1, 1, 1);
+      material.emissiveIntensity = SHADE_GLOW;
+    } else if (material.map && PROP_FILL[name] > 0) {
+      material.emissiveMap = material.map;
+      material.emissive.setRGB(1, 1, 1);
+      material.emissiveIntensity = PROP_FILL[name];
+    }
+    if (m.brass.envMap) {
+      material.envMap = m.brass.envMap;
+      material.envMapIntensity = PROP_SHINE[name];
+    }
+    material.metalness = 1;                         // the files' own metal maps say where
+    material.needsUpdate = true;
+  };
+  // `gone`: what the models stand in for, taken out once they are in.
+  const swap = (names, gone, frames) => Promise.all(names.map(loadProp)).then((props) => {
+    props.forEach((prop, k) => lit(prop.material, names[k]));
+    const was = gone().reduce((sum, object) => sum + trianglesIn(object), 0);
+    const meshes = frames(...props);
+    for (const object of gone()) {
+      object.parent?.remove(object);
+      object.traverse((child) => child.isMesh && child.geometry.dispose());
+    }
+    for (const [mesh, parent, label] of meshes) {
+      mesh.name = 'tardis-library-' + label;
+      parent.add(mesh);
+    }
+    const spent = scene?.userData?.spent;
+    if (spent && spent.library !== undefined) spent.library += meshes.reduce((sum, [mesh]) => sum + trianglesIn(mesh), 0) - was;
+  }).catch((error) => console.warn('library: the ' + names.join(' and ') + ' stay hand-built: ' + error.message));
+  const [hx, hz] = TABLE.half;
+  const table = (prop) => {
+    const s = size(prop.box);
+    return [[placed(prop, [frameOf(prop, [0, LEVEL, 0], 0, [(2 * hz) / s.x, (BOARD - LEVEL) / s.y, (2 * hx) / s.z])]), desk, 'table']];
+  };
+  const chairs = (prop) => {
+    const k = CHAIR_TALL / size(prop.box).y;
+    return [[placed(prop, CHAIRS.map(([x, z, turn]) => frameOf(prop, [x, LEVEL, z], turn, [k, k, k]))), desk, 'chairs']];
+  };
+  const armchairs = (prop) => {
+    const s = size(prop.box);
+    const k = ARMCHAIR_REACH / Math.hypot(s.x / 2, s.z / 2);
+    return [[placed(prop, ARMCHAIRS.map(([x, z, turn]) => frameOf(prop, [x, LEVEL, z], turn, [k, k, k]))), room, 'armchairs']];
+  };
+  // The globe in the hand-built one's own group, which the globe's control spins.
+  const globe = parts.ball.parent.parent;
+  const sphere = (prop) => {
+    const k = GLOBE_TALL / size(prop.box).y;
+    const mesh = placed(prop, [frameOf(prop, [0, 0, 0], 0, [k, k, k])]);
+    parts.ball = mesh;
+    return [[mesh, globe, 'globe-model']];
+  };
+  // Each lamp in its own group, under its bulb and halo, which the lamps' switch works.
+  const shades = () => parts.lamps.flatMap(({ group, bulb, halo }) => group.children.filter((child) => child !== bulb && child !== halo && !child.name.startsWith('tardis-library-lamp-')));
+  const lamps = (prop) => {
+    const k = LAMP_TALL / size(prop.box).y;
+    for (const lamp of parts.lamps) lamp.shade = prop.material;
+    return parts.lamps.map(({ group }, i) => [placed(prop, [frameOf(prop, [0, 0, 0], 0, [k, k, k])]), group, 'lamp-' + i]);
+  };
+  // A stack on each pile's place; the lost play's cover laid on the tallest.
+  const piles = (prop) => {
+    const s = size(prop.box);
+    cover.position.y = BOARD + s.y * BOOKS[0][0] + 0.003;
+    cover.rotation.z = BOOKS[0][1] + Math.PI / 2;     // read from the table's near side, as the stack's spines are
+    return [[placed(prop, PILES.map(([x, z], i) => frameOf(prop, [x, BOARD, z], BOOKS[i][1], [BOOKS[i][0], BOOKS[i][0], BOOKS[i][0]]))), desk, 'books']];
+  };
+  const ready = Promise.all([
+    swap(['table'], () => [stands.table.group], table),
+    swap(['chair'], () => [stands.chairs.group], chairs),
+    swap(['armchair'], () => [stands.armchairs.group], armchairs),
+    swap(['globe'], () => [...globe.children], sphere),
+    swap(['lamp'], shades, lamps),
+    swap(['books'], () => [stands.books.group], piles),
+  ]);
+  if (scene) scene.userData.ready = Promise.all([scene.userData.ready, ready]);
+}
+
+// The rug's own picture (props/rug.jpg) laid on it in place of the painted one, above the lowest
+// graphics level; until it is read, and if it cannot be, the painted one stays.
+const RUG_TONE = [0.82, 0.8, 0.8];                  // the picture's colour, held a little under the target's dim wool
+function pictures(scene, m) {
+  const rug = loadPicture('rug.jpg').then((bitmap) => {
+    if (!bitmap) return;
+    const map = new THREE.Texture(bitmap);
+    map.flipY = false;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    map.needsUpdate = true;
+    m.carpet.map = map;
+    m.carpet.color.setRGB(...RUG_TONE);
+    m.carpet.needsUpdate = true;
+  }).catch((error) => console.warn('library: the rug stays painted: ' + error.message));
+  if (scene) scene.userData.ready = Promise.all([scene.userData.ready, rug]);
+}
+
 const RED = new THREE.Color('#FF2A18');
 export function idle(t, parts, drive = {}) {
   if (!parts?.fire) return;
