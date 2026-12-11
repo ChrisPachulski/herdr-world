@@ -615,20 +615,20 @@ function drawBay(pen, w, h) {
     const cx = ((k + 0.5) * pitch + (hash(k * 1.3) - 0.5) * 0.012) * mx;
     const cream = k % 10 === 6;
     const paint = cream ? '#B8A888' : MUTED[Math.floor(hash(k * 3.7 + 1) * MUTED.length)];
-    const short = !cream && hash(k * 6.1) < 0.2;
-    const long = short ? 0.8 + 0.12 * hash(k * 2.1) : Math.min(DROP - TOP_OVER - 0.14, 1.12 + 0.48 * hash(k * 2.9));
+    const short = !cream && hash(k * 6.1) < 0.1;
+    const long = short ? 1.0 + 0.12 * hash(k * 2.1) : Math.min(DROP - TOP_OVER - 0.14, 1.38 + 0.24 * hash(k * 2.9));
     const fitted = hash(k * 5.3) < 0.5;
     const X = (m) => cx + m * mx;
     const top = rail + 0.07 * my;
     const Y = (m) => top + m * my;
-    const S = 0.098 + 0.012 * hash(k * 7.9);               // half the shoulders
+    const S = 0.115 + 0.01 * hash(k * 7.9);                // half the shoulders: neighbours touch
     const H = S + 0.045 + 0.035 * hash(k * 8.7);           // half the hem, wider
     const waist = fitted ? S - 0.012 : S + 0.005;
     // The body: neck, sloped shoulders, under the arms, the waist, out to the hem.
     const body = pen.createLinearGradient(0, Y(0), 0, Y(long));
-    body.addColorStop(0, shadeOf(paint, 1.15));
-    body.addColorStop(0.3, shadeOf(paint, 1.0));
-    body.addColorStop(1, shadeOf(paint, 0.65));
+    body.addColorStop(0, shadeOf(paint, 1.3));
+    body.addColorStop(0.3, shadeOf(paint, 1.15));
+    body.addColorStop(1, shadeOf(paint, 0.85));
     pen.fillStyle = body;
     pen.beginPath();
     // Rounded shoulders: the cloth rises from the neck over each shoulder's curve.
@@ -941,7 +941,7 @@ function dressing(room, mats) {
     form.add(leg);
   }
   const screen = new THREE.Group();
-  screen.position.set(...at(MIRROR - 0.42, R - 0.55, LEVEL));
+  screen.position.set(...at(MIRROR - 0.42, R - 0.55, LEVEL));            // (the ground rail stops clear of it: SCREEN in build)
   screen.rotation.y = MIRROR - 0.42;
   room.add(screen);
   const silk = canvasTex(64, 128, (pen) => {
@@ -1155,15 +1155,13 @@ function chaise(shared, mats) {
   const p = (u, y, v) => [u, y, v];
   // Its block reaches 5 cm past its rolled arm, and 3 cm past its front and back, so the throw
   // falling down its front stays inside it.
-  const [hu, hv] = [half[0] / grow[0] - 0.05, half[1] / grow[0] - 0.03];
-  // A carved dark frame with a gilt line, on four cabriole legs ending in gilt pads.
-  // The base rail carved and gilt all along the front and round the ends: a band, a bead under it
-  // and a scalloped apron between the legs.
-  pile.put(mats.oak, CUBE, p(0, 0.29, 0), [0, a, 0], [hu * 2 - 0.04, 0.12, hv * 2]);
-  pile.put(mats.gilt, CUBE, p(0, 0.3, -hv - 0.008), [0, a, 0], [hu * 2 - 0.04, 0.1, 0.02]);
-  for (const u of [-hu + 0.01, hu - 0.03]) pile.put(mats.gilt, CUBE, p(u, 0.3, 0), [0, a, 0], [0.02, 0.1, hv * 2]);
-  pile.put(mats.gilt, new THREE.CylinderGeometry(0.014, 0.014, hu * 2 - 0.06, 5).rotateZ(Math.PI / 2), p(0, 0.24, -hv - 0.014), [0, a, 0]);
-  for (let u = -hu + 0.2; u < hu - 0.2; u += 0.16) pile.put(mats.gilt, new THREE.TorusGeometry(0.05, 0.012, 3, 8, Math.PI), p(u, 0.235, -hv - 0.012), [0, a, Math.PI]);
+  // (Its block is 5 cm deeper than the chaise at the front, room for the throw's folds there.)
+  const [hu, hv] = [half[0] / grow[0] - 0.05, (half[1] - 0.05) / grow[0] - 0.03];
+  // An upholstered base, the velvet carried down over it, edged along the bottom by a thin carved
+  // gilt rail and a bead, on four gilt cabriole legs.
+  pile.put(mats.velvet, CUBE, p(0, 0.3, 0), [0, a, 0], [hu * 2 - 0.04, 0.12, hv * 2]);
+  pile.put(mats.gilt, CUBE, p(0, 0.252, -hv - 0.006), [0, a, 0], [hu * 2 - 0.04, 0.026, 0.014]);
+  pile.put(mats.gilt, new THREE.CylinderGeometry(0.01, 0.01, hu * 2 - 0.06, 5).rotateZ(Math.PI / 2), p(0, 0.272, -hv - 0.012), [0, a, 0]);
   for (const u of [-hu + 0.1, hu - 0.12]) {
     for (const v of [-hv + 0.08, hv - 0.08]) {
       const [x, y, z] = p(u, 0, v);
@@ -1175,8 +1173,8 @@ function chaise(shared, mats) {
       pile.put(mats.gilt, new THREE.SphereGeometry(0.028, 6, 4), [x, y + 0.015, z], [0, a, 0], [1, 0.5, 1]);
     }
   }
-  // The deep-buttoned seat.
-  pile.put(mats.velvet, CUBE, p(0, 0.42, -0.02), [0, a, 0], [hu * 2 - 0.08, 0.14, hv * 2 - 0.06]);
+  // The deep-buttoned seat: a soft cushion rounded at its edges, swelling between its buttons.
+  pile.put(mats.velvet, tufted(hu * 2 - 0.08, 0.14, hv * 2 - 0.06, 8, 2, 0.022), p(0, 0.42, -0.02), [0, a, 0]);
   // The one scrolled arm, rolling over and sweeping down to the seat.
   const depth = hv * 2 - 0.12;
   const arm = new THREE.Shape();
@@ -1186,8 +1184,11 @@ function chaise(shared, mats) {
   arm.bezierCurveTo(0.22, 0.36, 0.16, 0.36, 0.17, 0.3);
   arm.bezierCurveTo(0.18, 0.2, 0.16, 0.08, 0.14, 0);
   arm.closePath();
-  const armShape = new THREE.ExtrudeGeometry(arm, { depth, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 10 }).translate(hu - 0.22, 0.48, -depth / 2);
+  const armShape = new THREE.ExtrudeGeometry(arm, { depth, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.02, bevelSegments: 3, curveSegments: 12 }).translate(hu - 0.22, 0.48, -depth / 2);
   pile.put(mats.velvet, armShape, p(0, 0, 0), [0, a, 0]);
+  // A carved gilt edge round the scroll's face.
+  const edge = new THREE.CatmullRomCurve3(arm.getPoints(12).map((q) => new THREE.Vector3(hu - 0.22 + q.x * 0.93 + 0.01, 0.48 + q.y * 0.93 + 0.01, -depth / 2 - 0.037)));
+  pile.put(mats.gilt, new THREE.TubeGeometry(edge, 40, 0.011, 4), p(0, 0, 0), [0, a, 0]);
   // The scroll's carved, gilt end.
   // A gilt spiral carved in the scroll's end, and a gilt edge along the arm's front.
   const spiral = [];
@@ -1205,18 +1206,14 @@ function chaise(shared, mats) {
   back.bezierCurveTo(-hu * 0.3, 0.16, hu * 0.2, 0.46, hu - 0.32, 0.44);
   back.lineTo(hu - 0.26, 0);
   back.closePath();
-  pile.put(mats.velvet, new THREE.ExtrudeGeometry(back, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2, curveSegments: 10 }).translate(0, 0.48, hv - 0.15), p(0, 0, 0), [0, a, 0]);
-  // Buttons sunk in the seat.
-  for (let i = 0; i < 7; i += 1) {
-    for (let j = 0; j < 2; j += 1) {
-      const u = -hu * 0.85 + (i + 0.5 * j) * (hu * 1.4) / 7;
-      pile.put(mats.button, BUTTON, p(u, 0.495, -hv * 0.5 + j * hv * 0.6), [0, 0, 0], [0.016, 0.012, 0.016]);
-    }
-  }
+  pile.put(mats.velvet, new THREE.ExtrudeGeometry(back, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 3, curveSegments: 12 }).translate(0, 0.48, hv - 0.15), p(0, 0, 0), [0, a, 0]);
+  // Buttons sunk where the seat's swells meet.
+  const [sw, sd] = [hu * 2 - 0.08, hv * 2 - 0.06];
+  for (let i = 1; i < 8; i += 1) pile.put(mats.button, BUTTON, p(-sw / 2 + (i * sw) / 8, 0.49, -0.02), [0, 0, 0], [0.016, 0.01, 0.016]);
   // An ochre throw draped over the scrolled arm: laid on the seat by it, up over the roll and a
   // little down its outer side in folds, fringed; its end tucked under it.
   const ax = hu - 0.22;                                // the arm's shape, from its foot on the seat
-  const over = [[-0.5, 0.03], [-0.3, 0.04], [-0.12, 0.13], [0.0, 0.36], [0.08, 0.55], [0.17, 0.63], [0.27, 0.56], [0.29, 0.4], [0.29, 0.22], [0.27, 0.08]];
+  const over = [[-0.5, 0.03], [-0.3, 0.04], [-0.12, 0.13], [0.0, 0.36], [0.08, 0.55], [0.17, 0.63], [0.27, 0.56], [0.29, 0.4], [0.29, 0.2], [0.29, -0.02], [0.29, -0.22], [0.29, -0.43]];
   const path = new THREE.CatmullRomCurve3(over.map(([s, t]) => new THREE.Vector3(ax + s, 0.48 + t, 0)));
   const drape = (rows, cols, point) => {
     const position = [];
@@ -1245,20 +1242,36 @@ function chaise(shared, mats) {
       pile.put(mats.cushion, CUBE, [q[0], q[1] - 0.028, q[2]], [0, a, 0.1 * Math.sin(i * 2.3)], [0.006, 0.05, 0.006]);
     }
   };
-  // Over the whole roll of the arm and down its outer side, folds deepening as it falls, its front
-  // corner hanging lower than its back.
-  const overArm = (s, c) => {
+  // Over the whole roll of the arm and down its outer side, its front half falling in deep folds
+  // to the floor at the head end, its back half ending on the roll: a slanting, fringed hem.
+  const overArm = (s0, c) => {
+    const s = Math.min(s0, 1 - 0.5 * Math.max(0, c - 0.45) / 0.55);
     const q = path.getPoint(s);
-    const fall = Math.max(0, s - 0.5) * 2;
+    const fall = Math.max(0, s - 0.55) / 0.45;
     const v = front + c * (hv * 2 - 0.02);
-    // (It ends a little down the arm's outer side, gathered in deep folds and fringed, so it
-    // shows as cloth from the room, never a flat face.)
-    const fold = 0.05 * fall * (0.5 + 0.5 * Math.sin(c * 16 + 0.7));
-    const corner = s > 0.6 ? 0.08 * (1 - c) * fall : 0;
-    return [q.x - fold, q.y + 0.016 - corner, v + 0.02 * fall * Math.sin(c * 6 + s * 4)];
+    const fold = 0.07 * fall * (0.5 + 0.5 * Math.sin(c * 15 + 0.7 + s * 2));
+    const hem = s0 > 0.96 ? 0.03 * Math.sin(c * 11) : 0;
+    return [q.x - fold, q.y + 0.016 + hem, v + 0.03 * fall * Math.sin(c * 7 + s * 4)];
   };
   drape(26, 18, overArm);
   fringe(overArm);
+  // And its end, falling from over the roll down the front of the arm to the floor at the head end,
+  // spreading as it falls, in folds standing forward of it, its hem uneven and fringed.
+  const hanging = (s, c) => {
+    const spread = 0.11 + 0.08 * s;
+    const fold = Math.sin(c * 12 + 0.5 + s * 2.5);
+    const u = ax - 0.14 + (c - 0.5) * spread * 2 + 0.03 * s * Math.sin(c * 5 + 1);
+    if (s < 0.12) {
+      // Over the roll's top and its front edge.
+      const t = s / 0.12;
+      return [u, 0.48 + 0.4 - 0.08 * t * t + 0.01, -hv + 0.12 - t * (0.12 + 0.035 + 0.02)];
+    }
+    const t = (s - 0.12) / 0.88;
+    const hem = s > 0.96 ? 0.035 * Math.sin(c * 11 + 2) : 0;
+    return [u, 0.48 + 0.32 - t * 0.74 + hem, front - 0.01 - 0.03 * t * (0.5 + 0.5 * fold)];
+  };
+  drape(22, 16, hanging);
+  fringe(hanging);
   // An olive-gold cushion propped in the arm's crook: a pillow, its corners rounded, plump in the
   // middle, sagging a little.
   const pillow = new THREE.BoxGeometry(1, 1, 1, 10, 10, 2);
@@ -1274,27 +1287,33 @@ function chaise(shared, mats) {
     at3.setXYZ(i, x, y - 0.07 * (1 - 4 * x * x), z * (0.2 + 0.8 * plump));
   }
   pillow.computeVertexNormals();
-  pile.put(mats.cushion, pillow, p(hu - 0.42, 0.7, 0.02), [0.15, a + 0.5, -0.5], [0.38, 0.36, 0.16]);
+  // A gold cushion leaning back against the back by the arm.
+  pile.put(mats.cushion, pillow, p(hu - 0.62, 0.68, hv - 0.22), [0.35, a + 0.2, 0.08], [0.34, 0.32, 0.13]);
 }
 
 // Two steamer trunks one on another, in brown leather with brass corners and leather straps.
-function trunks(pile, mats) {
-  const { a: place, r, half, turn = 0 } = PARLOUR.trunks;
+function trunks(pile, mats, spec = PARLOUR.trunks) {
+  const { a: place, r, half, turn = 0 } = spec;
   const a = place + turn;
   const p = turned(place, r, a);
-  for (const [lift, w, d, h, twist] of [[0, half[0] * 2, half[1] * 2, 0.4, 0], [0.4, half[0] * 1.55, half[1] * 1.6, 0.28, 0.14]]) {
-    pile.put(mats.trunk, CUBE, p(0, lift + h / 2, 0), [0, a + twist, 0], [w, h, d]);
-    // Brass caps over each corner, standing just proud of the leather.
-    for (const u of [-w / 2 + 0.024, w / 2 - 0.024]) for (const v of [-d / 2 + 0.024, d / 2 - 0.024]) for (const y of [lift + h - 0.024, lift + 0.024]) pile.put(mats.gilt, CUBE, p(u * Math.cos(twist) + v * Math.sin(twist), y, v * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.05, 0.05, 0.05]);
-    // Brass edging down each upright edge.
-    for (const u of [-w / 2, w / 2]) for (const v of [-d / 2, d / 2]) pile.put(mats.strap, CUBE, p(u * Math.cos(twist) + v * Math.sin(twist), lift + h / 2, v * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.016, h - 0.08, 0.016]);
-    // A brass band round the lid's seam.
-    pile.put(mats.gilt, CUBE, p(0, lift + h - 0.1, 0), [0, a + twist, 0], [w + 0.008, 0.018, d + 0.008]);
-    // Two latches on its front, and a handle on its lid.
-    for (const u of [-w / 3, w / 3]) pile.put(mats.gilt, CUBE, p(u * Math.cos(twist) + (-d / 2 - 0.006) * Math.sin(twist), lift + h - 0.06, (-d / 2 - 0.006) * Math.cos(twist) - u * Math.sin(twist)), [0, a + twist, 0], [0.05, 0.07, 0.012]);
-    pile.put(mats.strap, new THREE.TorusGeometry(0.06, 0.012, 3, 8, Math.PI), p(0, lift + h + 0.003, 0), [0, a + twist, 0]);
-    for (const u of [-w / 4, w / 4]) pile.put(mats.strap, CUBE, p(u * Math.cos(twist), lift + h / 2, -u * Math.sin(twist)), [0, a + twist, 0], [0.05, h + 0.01, d + 0.01]);
-    pile.put(mats.gilt, CUBE, p(0, lift + h - 0.08, -d / 2 - 0.005), [0, a + twist, 0], [0.08, 0.06, 0.02]);
+  // Two trunks, the upper smaller and a little turned, each in tan leather: brass caps on its
+  // corners, a dark seam under its lid, two straps over it buckled on the front, a lock plate and a
+  // handle on its front (its -v, toward the room).
+  for (const [lift, w, d, h, twist] of [[0, half[0] * 2, half[1] * 2, 0.38, 0], [0.38, half[0] * 1.5, half[1] * 1.5, 0.26, 0.12]]) {
+    const q = (u, y, v) => p(u * Math.cos(twist) + v * Math.sin(twist), y, v * Math.cos(twist) - u * Math.sin(twist));
+    const R = [0, a + twist, 0];
+    pile.put(mats.trunk, CUBE, q(0, lift + h / 2, 0), R, [w, h, d]);
+    pile.put(mats.strap, CUBE, q(0, lift + h - 0.075, 0), R, [w + 0.004, 0.012, d + 0.004]);
+    for (const u of [-1, 1]) for (const v of [-1, 1]) for (const y of [lift + 0.025, lift + h - 0.025]) {
+      pile.put(mats.gilt, CUBE, q(u * (w / 2 - 0.022), y, v * (d / 2 - 0.022)), R, [0.05, 0.055, 0.05]);
+    }
+    for (const u of [-w / 4, w / 4]) {
+      pile.put(mats.strap, CUBE, q(u, lift + h / 2, 0), R, [0.045, h + 0.012, d + 0.012]);
+      pile.put(mats.strap, CUBE, q(u, lift + h + 0.003, 0), R, [0.045, 0.006, d + 0.012]);
+      pile.put(mats.gilt, CUBE, q(u, lift + h * 0.52, -d / 2 - 0.009), R, [0.055, 0.045, 0.008]);
+    }
+    pile.put(mats.gilt, CUBE, q(0, lift + h - 0.06, -d / 2 - 0.007), R, [0.075, 0.085, 0.008]);
+    pile.put(mats.gilt, new THREE.TorusGeometry(0.045, 0.008, 4, 8, Math.PI), q(0, lift + h * 0.42, -d / 2 - 0.016), [0, a + twist, Math.PI]);
   }
 }
 
@@ -1334,7 +1353,13 @@ function mannequin(shared, mats, { a, r, grow = 1 }, coat, flare, trim, turn = 0
     // The lapels turned back down the opening's edges.
     for (const side of [-1, 1]) pile.put(coat, CUBE, f(side * 0.09, 1.3, -0.16), [0.1, face - side * 0.5, side * 0.12], [0.07, 0.34, 0.015]);
   } else {
-    for (let k = 0; k < 6; k += 1) pile.put(trim, BUTTON, f(0.03, 1.0 + k * 0.08, -0.15 - (k < 2 ? 0.0 : 0.02 * Math.min(1, (k - 1) / 3))), [0, 0, 0], [0.014, 0.014, 0.014]);
+    // Frogging across the chest: a row of gold cords, each with a knot at its middle.
+    for (let k = 0; k < 6; k += 1) {
+      const y = 1.12 + k * 0.055;
+      const wide = 0.1 + 0.02 * Math.sin((k / 5) * Math.PI);
+      pile.put(trim, new THREE.CylinderGeometry(0.006, 0.006, wide, 4).rotateZ(Math.PI / 2), f(0, y, -0.168 - 0.012 * Math.sin((k / 5) * Math.PI)), [0, face, 0]);
+      pile.put(trim, BUTTON, f(0, y, -0.172 - 0.012 * Math.sin((k / 5) * Math.PI)), [0, 0, 0], [0.012, 0.012, 0.012]);
+    }
     pile.put(trim, CUBE, f(0, 1.03, -0.145), [0, face, 0], [0.2, 0.04, 0.02]);
   }
   pile.put(trim, new THREE.TorusGeometry(0.075, 0.016, 4, 14).rotateX(Math.PI / 2), p(0, 1.57, 0));
@@ -1351,8 +1376,9 @@ function mannequin(shared, mats, { a, r, grow = 1 }, coat, flare, trim, turn = 0
   // The trousers under the coat's skirts, to just over the tripod.
   for (const side of [-1, 1]) pile.put(mats.trousers, new THREE.CylinderGeometry(0.06, 0.055, 0.46, 8), f(side * 0.075, 0.47, 0));
   // The neck, its turned cap and a finial.
-  lathe([[0.001, 1.58], [0.05, 1.6], [0.055, 1.74], [0.075, 1.76], [0.06, 1.79], [0.001, 1.8]], mats.form);
-  lathe([[0.001, 1.8], [0.018, 1.81], [0.026, 1.84], [0.012, 1.87], [0.004, 1.9], [0.001, 1.9]], mats.brass);
+  // The neck, a small flat cap on it and a little brass knob: headless, never a head and hat.
+  lathe([[0.001, 1.58], [0.045, 1.6], [0.04, 1.7], [0.05, 1.71], [0.05, 1.73], [0.001, 1.735]], mats.form);
+  lathe([[0.001, 1.735], [0.012, 1.74], [0.014, 1.755], [0.006, 1.77], [0.001, 1.772]], mats.brass);
   pile.put(trim, new THREE.TorusGeometry(0.2 * flare, 0.012, 3, 24).rotateX(Math.PI / 2), p(0, 0.6, 0));
   // The turned brass pole on its tripod.
   pile.put(mats.brass, new THREE.CylinderGeometry(0.016, 0.02, 0.3, 8), p(0, 0.15, 0));
@@ -1379,6 +1405,22 @@ const grownAbout = (base, k) => {
   const [s, u] = Array.isArray(k) ? k : [k, k];
   return new THREE.Matrix4().makeTranslation(...base).multiply(new THREE.Matrix4().makeScale(s, u, s)).multiply(new THREE.Matrix4().makeTranslation(-base[0], -base[1], -base[2]));
 };
+
+// A deep-buttoned cushion `w` by `h` by `d`, centred: its top swells `bulge` between buttons
+// set `nu` by `nv` across it, and rolls down round its edges.
+function tufted(w, h, d, nu, nv, bulge) {
+  const shape = new THREE.BoxGeometry(w, h, d, nu * 4, 2, nv * 4);
+  const at = shape.attributes.position;
+  for (let i = 0; i < at.count; i += 1) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+    if (y <= 0) continue;
+    const edge = Math.max(Math.abs(x) / (w / 2), Math.abs(z) / (d / 2)) ** 6;
+    const swell = Math.abs(Math.sin(Math.PI * nu * (x / w + 0.5)) * Math.sin(Math.PI * nv * (z / d + 0.5)));
+    at.setY(i, y - 0.04 * edge + bulge * swell * (1 - edge));
+  }
+  shape.computeVertexNormals();
+  return shape;
+}
 
 // A box from a to b, `w` by `d` across.
 function strut(pile, material, a, b, w, d) {
@@ -1516,6 +1558,19 @@ function drawThrowCloth(pen, w, h) {
       pen.stroke();
     }
   }
+  // Its folds, so it reads as hanging cloth from across the room: deep shade in each trough and
+  // light along each ridge, running the length of the cloth and spreading toward its hem.
+  for (let k = 0; k < 7; k += 1) {
+    const x = ((k + 0.5) / 7) * w + (hash(k * 3.1) - 0.5) * w * 0.06;
+    const wide = w * (0.05 + 0.03 * hash(k * 5.7));
+    const fold = pen.createLinearGradient(x - wide, 0, x + wide, 0);
+    fold.addColorStop(0, 'rgba(255,236,190,0)');
+    fold.addColorStop(0.3, 'rgba(255,236,190,0.35)');
+    fold.addColorStop(0.55, 'rgba(20,10,2,0.55)');
+    fold.addColorStop(1, 'rgba(20,10,2,0)');
+    pen.fillStyle = fold;
+    pen.fillRect(x - wide, 0, wide * 2, h);
+  }
   pen.strokeStyle = '#B89A50';
   for (let x = 0; x < w; x += 3) {
     pen.beginPath();
@@ -1579,8 +1634,8 @@ function drawLeather(pen, w, h) {
   // Tan leather, smooth and worn, with a fine grain and a few scuffs.
   // (Even across each face, so the faces of a box do not read as squares of a check.)
   const face = pen.createLinearGradient(0, 0, 0, h);
-  face.addColorStop(0, '#6E4626');
-  face.addColorStop(1, '#583618');
+  face.addColorStop(0, '#B07840');
+  face.addColorStop(1, '#966232');
   pen.fillStyle = face;
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 900; k += 1) {
@@ -2384,7 +2439,7 @@ export function build({ zones, mats: kit }) {
     // galleries.
     material.emissive = new THREE.Color('#FFC890');
     material.emissiveMap = material.map;
-    material.emissiveIntensity = 0.4;
+    material.emissiveIntensity = 0.6;
     return material;
   };
   Object.assign(mats, {
@@ -2402,7 +2457,7 @@ export function build({ zones, mats: kit }) {
     lanternGlass: new THREE.MeshBasicMaterial({ color: '#FFE8B8', side: THREE.DoubleSide, toneMapped: false }),
     velvet: std(LOW ? '#7A1A1E' : '#FFFFFF', { rough: 0.8, flat: false }),
     button: std('#3A0A0C', { rough: 0.6, flat: false }),
-    cushion: std('#8A8034', { rough: 0.55, metal: 0.2 }),
+    cushion: std('#8A843A', { rough: 0.5, metal: 0.25 }),
     throw: std(LOW ? '#8A7A3A' : '#FFFFFF', { rough: 0.9, side: THREE.DoubleSide }),
     trunk: std(LOW ? '#8A5A30' : '#FFFFFF', { rough: 0.45, flat: false }),
     strap: std('#2A1A0E', { rough: 0.7 }),
@@ -2432,7 +2487,10 @@ export function build({ zones, mats: kit }) {
   // gallery a rail at hand height with hats over it; between the pilasters.
   const cloth = bundle();
   // One rail all the way round from door to door, behind the dressing corner too.
-  const groundArcs = bays([[DOOR + 0.42, DOOR + TAU - 0.42]], 0.025);
+  // Stopping half a metre clear of each side of the dressing screen, which stands 0.7 m either side
+  // of its middle.
+  const SCREEN = MIRROR - 0.42;
+  const groundArcs = bays([[DOOR + 0.42, SCREEN - 1.2 / RAIL], [SCREEN + 1.2 / RAIL, DOOR + TAU - 0.42]], 0.025);
   for (const [a0, a1] of groundArcs) {
     if (LOW) rack(cloth, pile, mats, a0, a1, GROUND_RAIL, 1.62, a0 * 100, 0.22, true, 0.08, 0.4);
     // (Above LOW the rail's coats are the front row's, each its own, against the dark wall.)
@@ -2466,7 +2524,7 @@ export function build({ zones, mats: kit }) {
         rack(cloth, pile, mats, a0, a1, hang, 1.3, 900 + a0 + k * 300, 99, true, 0.08, 0.45);
       }
       // The lanterns' light on the coats' shoulders, soft, the wall behind them left dark.
-      for (let a = a0 + 0.5 / R; a < a1 - 0.3 / R; a += 1.0 / R) mats.pools.put(at(a, R - 0.52, hang - 0.45), [-Math.sin(a), 0, -Math.cos(a)], 1.4, 1.2, 'fall', 0.2);
+      for (let a = a0 + 0.5 / R; a < a1 - 0.3 / R; a += 1.0 / R) mats.pools.put(at(a, R - 0.52, hang - 0.45), [-Math.sin(a), 0, -Math.cos(a)], 1.4, 1.4, 'fall', 0.35);
     }
   });
   const hook = new THREE.TorusGeometry(0.06, 0.012, 4, 10, Math.PI);
@@ -2481,17 +2539,19 @@ export function build({ zones, mats: kit }) {
     tufts.repeat.set(4, 2);
     mats.velvet.map = tufts;
     // The frock coat's dark navy brocade and its waistcoat's gold.
-    const navy = canvasTex(64, 64, drawBrocade('#1C2640', '#6A5A34'));
+    // Navy brocade with its figures in gold, large enough to read from the landing.
+    const navy = canvasTex(64, 64, drawBrocade('#1A2442', '#B08A40'));
     navy.wrapS = THREE.RepeatWrapping;
     navy.wrapT = THREE.RepeatWrapping;
-    navy.repeat.set(16, 12);
+    navy.repeat.set(10, 8);
     mats.teal.map = navy;
     mats.trunk.map = canvasTex(256, 256, drawLeather);
-    mats.vest.map = canvasTex(64, 64, drawBrocade('#8A6A30', '#B89048'));
+    mats.vest.map = canvasTex(64, 64, drawBrocade('#D0BC90', '#E0D0A8'));
     mats.throw.map = canvasTex(256, 256, drawThrowCloth);
   }
   chaise(pile, mats);
   trunks(pile, mats);
+  trunks(pile, mats, PARLOUR.cases);
   mannequin(pile, mats, PARLOUR.forms[0], mats.teal, 1.05, gilt, 0.25, mats.vest);
   mannequin(pile, mats, PARLOUR.forms[1], mats.claret, 1.15, gilt, -0.2);
   hatstand(cloth, pile, mats);

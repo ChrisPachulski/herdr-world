@@ -265,10 +265,11 @@ export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
 // distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
 // trunks stacked beside it, two dressed mannequins and a hat stand.
 export const PARLOUR = {
-  chaise: { a: -0.376, r: 4.624, half: [1.23, 0.41], turn: -0.574, grow: [1.07, 1.5] }, // to the far side of its rolled arm; turned side on to the landing, and grown past a real one's size to read as the target's from there
+  chaise: { a: -0.376, r: 4.624, half: [1.23, 0.46], turn: -0.574, grow: [1.07, 1.5] }, // to the far side of its rolled arm; turned side on to the landing, and grown past a real one's size to read as the target's from there; 5 cm deeper at the front than the chaise for its throw's folds
   trunks: { a: -0.147, r: 2.729, half: [0.45, 0.3], turn: -1.053 }, // stacked under the stair's head, before the chaise's right half as the landing sees it, a way left between them
   forms: [{ a: -0.76, r: 4.95, grow: 1.45 }, { a: -0.96, r: 4.95, grow: 1.45 }],   // grown past life size to stand as large from the landing as the target's
   hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
+  cases: { a: Math.PI + 0.3, r: 5.35, half: [0.42, 0.27], turn: 0 }, // two more trunks stacked before the dressing screen, beside the hat stand
 };
 // The bridge's walk: from over the stair's top treads, 21 cm in from their walkable edge, to on over
 // the gallery's.
@@ -996,7 +997,7 @@ export const AREAS = [
       { at: inWardrobe(DRESSING.mirror.a, DRESSING.mirror.r), r: 0.65 + CLEAR, high: 1 },
       { at: FORM_AT, r: 0.32 + CLEAR, high: 1 },
       // The parlour: the chaise and the trunks, square to the wall but for their turn, the mannequins and the hat stand.
-      ...['chaise', 'trunks'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a + (PARLOUR[name].turn ?? 0), high: 1 })),
+      ...['chaise', 'trunks', 'cases'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a + (PARLOUR[name].turn ?? 0), high: 1 })),
       ...PARLOUR.forms.map(({ a, r, grow = 1 }) => ({ at: inWardrobe(a, r), r: 0.5 * grow + CLEAR, high: 1 })),
       { at: inWardrobe(PARLOUR.hatstand.a, PARLOUR.hatstand.r), r: 0.48 + CLEAR, high: 1 },               // its hats on their hooks
     ],
