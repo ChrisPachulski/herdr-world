@@ -265,10 +265,11 @@ export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
 // distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
 // trunks stacked beside it, two dressed mannequins and a hat stand.
 export const PARLOUR = {
-  chaise: { a: -0.376, r: 4.624, half: [1.23, 0.41], turn: -0.574, grow: [1.07, 1.5] }, // to the far side of its rolled arm; turned side on to the landing, and grown past a real one's size to read as the target's from there
+  chaise: { a: -0.376, r: 4.624, half: [1.23, 0.46], turn: -0.574, grow: [1.07, 1.5] }, // to the far side of its rolled arm; turned side on to the landing, and grown past a real one's size to read as the target's from there; 5 cm deeper at the front than the chaise for its throw's folds
   trunks: { a: -0.147, r: 2.729, half: [0.45, 0.3], turn: -1.053 }, // stacked under the stair's head, before the chaise's right half as the landing sees it, a way left between them
-  forms: [{ a: -0.76, r: 4.95 }, { a: -0.96, r: 4.95 }],
+  forms: [{ a: -0.76, r: 4.95, grow: 1.45 }, { a: -0.96, r: 4.95, grow: 1.45 }],   // grown past life size to stand as large from the landing as the target's
   hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
+  cases: { a: Math.PI + 0.3, r: 5.35, half: [0.42, 0.27], turn: 0 }, // two more trunks stacked before the dressing screen, beside the hat stand
 };
 // The bridge's walk: from over the stair's top treads, 21 cm in from their walkable edge, to on over
 // the gallery's.
@@ -344,18 +345,19 @@ const galleries = () => {
     { kind: 'rect', at: [cx, cz + hz - mid], half: [hx - KEEP, half], y: LIBRARY.deck },
   ];
 };
-// The furniture the library draws from here: the three stacks down the aisle to the pool, each a
-// double run of shelves, their north ends with their plates and lamps where they always stood and
-// their south ends 30 cm off the stair's open side, so the way in from the pool's arch opens on
-// the stair's foot; the reading table; and the ladder that rolls along the gallery's north edge,
+// The furniture the library draws from here: the three stacks, each a double run of shelves,
+// standing east of the way down to the pool's arch, so from the landing they read as one stack
+// beyond the table's left end (as the target's) and not a wall of books at the eye; their north
+// ends hold their plates and lamps and their south ends stand as far south as the stair's open
+// side less 30 cm, each 1.1 m long; the reading table; and the ladder that rolls along the gallery's north edge,
 // between 1 m and 4 m out from the west gallery's edge, hung 10 cm in from the north one, its foot
 // `run` out from its head.
-const STACK_N = LIBRARY.at[1] - 0.65;
 const STACK_S = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.3;
-export const STACKS = [-1.5, 2, 5.5].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
+const STACK_N = STACK_S + 1.1;                      // 1.1 m long, three bays a side: from the landing the front stack reads about 13% of the view's width, as the target's
+export const STACKS = [2.5, 4.2, 5.9].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
 // The table is turned (`turn`, as an object's rotation.y) so the landing sees its long side three
-// quarters on, its globe end to the left; `onTable(u, v)` is a point `u` along it and `v` across.
-export const TABLE = { at: [LIBRARY.at[0] + 1.5, LIBRARY.at[1] + 2.25], half: [2.2, 0.8], turn: -2.3 };
+// quarters on, running away to the right, its globe end at the left and two chairs' backs nearest; `onTable(u, v)` is a point `u` along it and `v` across.
+export const TABLE = { at: [LIBRARY.at[0] + 0.775, LIBRARY.at[1] + 2.9], half: [2.2, 0.8], turn: -1.1 };
 const onTable = (u, v) => [TABLE.at[0] + u * Math.cos(TABLE.turn) + v * Math.sin(TABLE.turn), TABLE.at[1] - u * Math.sin(TABLE.turn) + v * Math.cos(TABLE.turn)];
 export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.at[1] + LIBRARY.half[1] - LIBRARY.ledge - 0.1, run: 0.78 };
 // The fire stands in the north wall east of the table, its mouth's middle at HEARTH.x, since the arch
@@ -963,9 +965,13 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 100000,                                 // the wardrobe file's 97,000, the scarf, the hat and what the dress form holds
+    budget: 115000,                                 // the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted)
     lights: 3,
-    spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2, pitch: 0.1 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
+    // Swept 2026-12-10 (crops/round5/wardrobe-landing-sweep.jpg): eight spots, nearer ones overshoot
+    // the target's coat height and push the column right; this one, a step back by the doors and a
+    // little toward the parlour, sets the column's left edge at 44% across, the chaise at 2-27%, the
+    // ground rail's coats at 22% of the frame's height.
+    spawn: { at: [WARDROBE.at[0] + 5.25 * Math.sin(1.6), LEVEL, WARDROBE.at[1] + 5.25 * Math.cos(1.6)], facing: Math.PI / 2, pitch: 0.1 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
     shapes: [
       // The stair between its column (and the collar round it at the gallery) and its handrail, the
       // bridge from its head between the bridge's rails, and the gallery between its railing and the
@@ -996,8 +1002,8 @@ export const AREAS = [
       { at: inWardrobe(DRESSING.mirror.a, DRESSING.mirror.r), r: 0.65 + CLEAR, high: 1 },
       { at: FORM_AT, r: 0.32 + CLEAR, high: 1 },
       // The parlour: the chaise and the trunks, square to the wall but for their turn, the mannequins and the hat stand.
-      ...['chaise', 'trunks'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a + (PARLOUR[name].turn ?? 0), high: 1 })),
-      ...PARLOUR.forms.map(({ a, r }) => ({ at: inWardrobe(a, r), r: 0.5 + CLEAR, high: 1 })),
+      ...['chaise', 'trunks', 'cases'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a + (PARLOUR[name].turn ?? 0), high: 1 })),
+      ...PARLOUR.forms.map(({ a, r, grow = 1 }) => ({ at: inWardrobe(a, r), r: 0.5 * grow + CLEAR, high: 1 })),
       { at: inWardrobe(PARLOUR.hatstand.a, PARLOUR.hatstand.r), r: 0.48 + CLEAR, high: 1 },               // its hats on their hooks
     ],
     anchors: {
@@ -1013,9 +1019,9 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 76000,                                  // three storeys under a coffered vault, the great chandelier and the further aisle
+    budget: 96000,                                  // three storeys under a fan-ribbed vault of round coffers, the great chandelier and the further aisle
     lights: 3,
-    spawn: { at: [LIBRARY.at[0] - 6, LEVEL, LIBRARY.at[1] + 4], facing: -Math.PI / 2, pitch: 0.2 },  // the coffered vault at the top, the table, rug and floor below
+    spawn: { at: [LIBRARY.at[0] - 5.625, LEVEL, LIBRARY.at[1] - 1.4], facing: -2.05, pitch: 0.18 },  // just out from under the west gallery, looking up the room on the diagonal: of the spots swept, the one with the least gallery underside in frame (12%) and the most vault in its top third (44%), the ladder in the right third, the table in the middle third
     shapes: [
       {
         kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - KEEP, LIBRARY.half[1] - KEEP], y: LEVEL,
@@ -1036,8 +1042,8 @@ export const AREAS = [
       ...STACKS.map((stack) => ({ ...kept(stack, [0.06, 0.15]), at: [stack.at[0], stack.at[1] + 0.07] })),
       // The stair's newel post.
       { at: [SHELFSTAIR.foot - 0.04, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.05], half: [0.05 + LIBRARY.clear, 0.05 + LIBRARY.clear], high: FLOOR },
-      // The table with its chairs, two pushed back from its near side and two from its east end.
-      { at: onTable(0.3, 0.3), half: [TABLE.half[0] + 0.3 + LIBRARY.clear, TABLE.half[1] + 0.3 + LIBRARY.clear], turn: TABLE.turn, high: FLOOR },
+      // The table with its chairs, two pushed back from each long side.
+      { at: onTable(0, 0), half: [TABLE.half[0] + 0.1 + LIBRARY.clear, TABLE.half[1] + 0.55 + LIBRARY.clear], turn: TABLE.turn, high: FLOOR },
       // The fireside armchairs turned to the fire in the north wall, the side table between them
       // (library.js fireside), and the fire's surround and mantel.
       ...[-1, 1].map((side) => ({ at: [HEARTH.x + side * 1.2, LIBRARY.at[1] + LIBRARY.half[1] - 1.9], r: 0.65 + LIBRARY.clear, high: FLOOR })),
@@ -1208,7 +1214,7 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 60000,
   wardrobe: 97000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 74000,                                   // the vault run on over the east and west galleries, the table's dressing, the shelves' lit edges
+  library: 95000,                                   // the vault run on over the east and west galleries and fan-ribbed, the table's dressing, the shelves' lit edges, the gallery's close brass balusters
   pool: 22000,
   zero: 38000,
   under: 30000,
