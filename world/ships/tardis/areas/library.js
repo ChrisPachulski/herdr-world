@@ -51,7 +51,8 @@ const WEDGE = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, -Math.PI / 14 - 0
 const SHADE = new THREE.CylinderGeometry(0.045, 0.075, 0.11, 8);                                               // metres of balustrade the pierced brass's picture holds
 const up = new THREE.Vector3(0, 1, 0);
 const SHIP = 'tardis-library';                      // the wear's own fill and programs for this room (storyboard/wear)
-const CHANDELIER = [CX + 3.2, CZ + 2.2];            // where the great chandelier hangs, over the reading table
+const CHANDELIER = [CX + 3.2, CZ + 2.2];
+const LANDED = [AREA.spawn.at[0], AREA.spawn.at[2]];   // where the owner lands, which the armchairs turn to            // where the great chandelier hangs, over the reading table
 const LONG = 18;                                    // how far the further aisle runs on past the east wall
 const WIDE = 1.35;                                  // half the aisle's width between its shelves
 
@@ -303,7 +304,7 @@ function drawPersian(pen, w, h) {
   };
   for (const inset of [w * 0.04, w * 0.121]) {
     round(inset, w * 0.012, (x, y, along, k) => {
-      pen.fillStyle = k % 2 ? '#A88A64' : '#5A3A2C';
+      pen.fillStyle = k % 2 ? '#7A5E48' : '#5A3A2C';
       pen.fillRect(x - w * 0.004, y - w * 0.004, w * 0.008, w * 0.008);
     });
   }
@@ -317,7 +318,7 @@ function drawPersian(pen, w, h) {
   round(mid, w * 0.035, (x, y, along, k) => {
     const s = (k % 2 ? 1 : -1) * swing * 0.9;
     const [fx, fy] = [x + (along ? s : 0), y + (along ? 0 : s)];
-    pen.fillStyle = k % 2 ? '#C2A276' : '#8A3A26';
+    pen.fillStyle = k % 2 ? '#8A6A50' : '#7A3A28';
     for (let q = 0; q < 6; q += 1) {
       pen.beginPath();
       pen.ellipse(fx + Math.cos((q * TAU) / 6) * w * 0.007, fy + Math.sin((q * TAU) / 6) * w * 0.007, w * 0.006, w * 0.0035, (q * TAU) / 6, 0, TAU);
@@ -344,7 +345,7 @@ function drawPersian(pen, w, h) {
   const cell = w * 0.072;
   const grounds = ['#5A2620', '#62302A', '#52241E', '#5E2A22', '#4E2A2A'];
   // Muted brick and brown, a dull cream, and only one faded blue among them.
-  const petals = ['#A08868', '#8A3E2A', '#7A4A32', '#5A4E52', '#94603E', '#6E3A2A'];
+  const petals = ['#806650', '#7E3E2C', '#704630', '#544A4C', '#84583A', '#663628'];
   const leaves = ['#5A3E2E', '#7A5A36', '#5A5238', '#8E6440', '#6A3226'];
   const pick = (list) => list[Math.floor(rand() * list.length)];
   // Where a point of the lattice really lies: pulled a little off true, smoothly, so the lines
@@ -430,7 +431,7 @@ function drawPersian(pen, w, h) {
       petal(0, 0, cell * 0.035, cell * 0.035, 0);
       pen.restore();
       // A small flower where the lattice crosses.
-      pen.fillStyle = pick(['#A08868', '#8A4630', '#5A3A2C']);
+      pen.fillStyle = pick(['#806650', '#8A4630', '#5A3A2C']);
       const [tx, ty] = corners[0];
       for (let q = 0; q < 4; q += 1) { const a = (q * TAU) / 4; petal(tx + Math.cos(a) * cell * 0.06, ty + Math.sin(a) * cell * 0.06, cell * 0.06, cell * 0.03, a); }
     }
@@ -450,18 +451,18 @@ function drawPersian(pen, w, h) {
     pen.fill();
   };
   const medallion = (x, y, rx, ry) => {
-    lobed(x, y, rx, ry, '#A88A64');
+    lobed(x, y, rx, ry, '#806650');
     lobed(x, y, rx * 0.95, ry * 0.95, '#3E2622');
-    for (const [k, n, color] of [[0.8, 28, '#94603E'], [0.62, 22, '#A08868'], [0.45, 16, '#6E4A3C']]) {
+    for (const [k, n, color] of [[0.8, 28, '#94603E'], [0.62, 22, '#806650'], [0.45, 16, '#6E4A3C']]) {
       pen.fillStyle = color;
       for (let q = 0; q < n; q += 1) {
         const t = (q / n) * TAU;
         petal(x + Math.cos(t) * rx * k, y + Math.sin(t) * ry * k, cell * 0.3, cell * 0.12, t);
       }
     }
-    lobed(x, y, rx * 0.34, ry * 0.34, '#A88A64');
+    lobed(x, y, rx * 0.34, ry * 0.34, '#806650');
     lobed(x, y, rx * 0.31, ry * 0.31, '#5A2620');
-    pen.fillStyle = '#A88A64';
+    pen.fillStyle = '#806650';
     for (let q = 0; q < 8; q += 1) { const a = (q * TAU) / 8; petal(x + Math.cos(a) * rx * 0.14, y + Math.sin(a) * ry * 0.14, rx * 0.1, rx * 0.04, a); }
     pen.fillStyle = '#2A1E24';
     petal(x, y, cell * 0.25, cell * 0.25, 0);
@@ -475,7 +476,7 @@ function drawPersian(pen, w, h) {
     pen.lineTo(centre[0] + w * 0.05, centre[1] + s * h * 0.12);
     pen.closePath();
     pen.fill();
-    pen.fillStyle = '#A88A64';
+    pen.fillStyle = '#806650';
     petal(centre[0], centre[1] + s * h * 0.17, cell * 0.4, cell * 0.4, 0);
   }
   medallion(centre[0], centre[1], w * 0.22, h * 0.13);
@@ -486,6 +487,10 @@ function drawPersian(pen, w, h) {
     pen.fillStyle = `rgba(${rand() < 0.5 ? '20,10,8' : '200,170,130'},0.06)`;
     pen.fillRect(rand() * w, rand() * h, 3 + rand() * 8, 2 + rand() * 4);
   }
+  // Old wool under dust: everything drawn pulled a third of the way toward a dark brick, so from
+  // the landing the rug reads as one dark field, as the target's does.
+  pen.fillStyle = 'rgba(70,34,26,0.35)';
+  pen.fillRect(0, 0, w, h);
 }
 
 // Gallifrey: the burnt orange sky, the second sun, the snow on the mountains, the Citadel under
@@ -1086,11 +1091,11 @@ function readingTable(room, pile, m) {
   sign(room, 0.22, 0.3, drawCover, { x: tx - 1.05, y: top + 0.002, z: tz + 0.32, rx: -Math.PI / 2, ppm: 900 });
   // The open book before the lamps, its cream pages lit by them, the brightest thing on the table.
   const leaves = canvasTex(448, 304, drawPages);
-  const pages = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.38).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: leaves, emissive: '#FFF0D0', emissiveMap: leaves, emissiveIntensity: LOW ? 0 : 0.55, roughness: 0.9 }));
+  const pages = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: leaves, color: '#F4E2BC', emissive: '#FFE4B0', emissiveMap: leaves, emissiveIntensity: LOW ? 0 : 0.75, roughness: 0.9 }));
   pages.position.set(tx + 0.05, BOARD + 0.03, tz + 0.3);
   pages.rotation.y = -0.12;
   room.add(pages);
-  pile.put(m.redBook, CUBE, [tx + 0.05, BOARD + 0.012, tz + 0.3], [0, -0.12, 0], [0.6, 0.024, 0.4]);
+  pile.put(m.redBook, CUBE, [tx + 0.05, BOARD + 0.012, tz + 0.3], [0, -0.12, 0], [0.76, 0.024, 0.5]);
   // An inkwell and a pen.
   pile.put(m.glass, POST, [tx + 0.75, BOARD + 0.04, tz + 0.15], [0, 0, 0], [0.04, 0.08, 0.04]);
   pile.put(m.brass, POST, [tx + 0.75, BOARD + 0.085, tz + 0.15], [0, 0, 0], [0.025, 0.012, 0.025]);
@@ -1166,7 +1171,7 @@ function globe(room, m) {
   return ball;
 }
 
-// The fire in the north wall: a marble surround and mantel, a hearth, the grate and its logs, a
+// The fire in the north wall: a dark wood surround and mantel, a hearth, the grate and its logs, a
 // fire that flickers, and the painting of Gallifrey above it. Laid out along the wall from the
 // middle of its mouth (`u`) and out from the wall (`off`).
 function fireplace(room, pile, m) {
@@ -1182,11 +1187,13 @@ function fireplace(room, pile, m) {
   for (const side of [-1, 1]) put(m.wood, side * (mouth[0] + 1.15) / 2, DEEP / 2, LEVEL + mouth[1] / 2, [1.15 - mouth[0], mouth[1], DEEP]);
   put(m.soot, 0, 0.06, LEVEL + mouth[1] / 2, [mouth[0] * 2, mouth[1], 0.12]);
   put(m.soot, 0, DEEP / 2, LEVEL + 0.01, [mouth[0] * 2, 0.02, DEEP]);
-  // The marble surround: pilasters, a frieze, the mantel shelf, and the hearth before it.
+  // The surround: pilasters, a frieze, the mantel shelf, and the hearth before it, with a gilt
+  // line under the mantel.
   for (const side of [-1, 1]) put(m.marble, side * (mouth[0] + 0.13), DEEP + 0.1, LEVEL + 0.6, [0.26, 1.2, 0.2]);
   put(m.marble, 0, DEEP + 0.1, LEVEL + 1.08, [mouth[0] * 2 + 0.52, 0.26, 0.2]);
   put(m.marble, 0, DEEP + 0.16, LEVEL + 1.245, [mouth[0] * 2 + 0.8, 0.07, 0.34]);
   put(m.marble, 0, DEEP + 0.3, LEVEL + 0.025, [mouth[0] * 2 + 0.9, 0.05, 0.7]);
+  put(m.gilt, 0, DEEP + 0.21, LEVEL + 1.2, [mouth[0] * 2 + 0.56, 0.02, 0.02]);
   put(m.iron, 0, DEEP - 0.18, LEVEL + 0.1, [0.8, 0.03, 0.3]);
   for (const side of [-1, 1]) put(m.iron, side * 0.38, DEEP - 0.05, LEVEL + 0.18, [0.04, 0.36, 0.04]);
   for (const [du, twist, lift] of [[-0.12, 0.25, 0], [0.14, -0.2, 0], [0, 0, 0.08]]) put(m.log, du, DEEP - 0.2, LEVEL + 0.17 + lift, [0.065, 0.065, 0.62], POST.clone().rotateX(Math.PI / 2), twist);
@@ -1202,7 +1209,7 @@ function fireplace(room, pile, m) {
   room.add(flames);
   const flame = new THREE.MeshBasicMaterial({ map: canvasTex(64, 128, drawFlame), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
   const tongues = [];
-  for (const [dz, twist, size] of [[-0.18, 0.4, 0.8], [0.05, -0.3, 1], [0.22, 0.2, 0.75], [0, 1.2, 0.9]]) {
+  for (const [dz, twist, size] of [[-0.18, 0.4, 0.5], [0.05, -0.3, 0.6], [0.22, 0.2, 0.45], [0, 1.2, 0.55]]) {
     const tongue = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.5).translate(0, 0.25, 0), flame);
     tongue.position.set(0, 0, dz);
     tongue.rotation.y = twist + Math.PI / 2;
@@ -1210,9 +1217,10 @@ function fireplace(room, pile, m) {
     flames.add(tongue);
     tongues.push({ tongue, size, phase: dz * 9 + twist });
   }
-  const embers = glow(room, '#FF7A30', 1.6, ...spot(0, DEEP - 0.15, LEVEL + 0.3), 0.8);
+  const embers = glow(room, '#FF7A30', 1.0, ...spot(0, DEEP - 0.15, LEVEL + 0.25), 0.55);   // a low fire
   // The painting, in a gilt frame.
-  const art = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0), new THREE.MeshStandardMaterial({ map: canvasTex(600, 400, drawGallifrey), roughness: 0.85, emissive: '#FFFFFF', emissiveIntensity: 0.18 }));
+  // Toned down, as an old oil darkened under its varnish: nothing in the target's room glows red.
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0), new THREE.MeshStandardMaterial({ map: canvasTex(600, 400, drawGallifrey), color: '#5A4A3E', roughness: 0.6, emissive: '#FFFFFF', emissiveIntensity: 0.025 }));
   art.material.emissiveMap = art.material.map;
   art.position.set(...spot(0, DEEP + 0.02, LEVEL + 2.2));
   art.rotation.y = turn;
@@ -1231,7 +1239,7 @@ function fireside(room, pile, m) {
   for (const side of [-1, 1]) {
     const at = [fx + side * 1.2, fz - 1.9];
     // Turned from the fire toward the landing, the way the target shows them.
-    armchair(pile, m, at, Math.atan2(CX - 6 - at[0], CZ + 4 - at[1]));
+    armchair(pile, m, at, Math.atan2(LANDED[0] - at[0], LANDED[1] - at[1]));
   }
   const stand = [fx, fz - 2.55];
   pile.put(m.oak, new THREE.CylinderGeometry(0.26, 0.26, 0.04, 16), [stand[0], LEVEL + 0.58, stand[1]]);
@@ -1523,18 +1531,44 @@ function vault(room, pile, m) {
   const crown = [(X0 + WELL.x0) / 2, ...Array.from({ length: BAYS }, (_, i) => WELL.x0 + (i + 0.5) * bay), (WELL.x1 + X1) / 2];
   for (const x of crown) coffer(x, 0, 0.4);
   for (let k = 1; k < BAYS; k += 2) for (const e of [-1, 1]) coffer(WELL.x0 + k * bay, e * 0.68 * SPAN.a, 0.52);
-  // Each lunette set with a row of glowing roundels in gilt octagons over the beam, and one under
-  // the crown: what the area view sees of the vault over the east gallery (the target's coffers).
+  // And a row either side of the crown, in the cells over the arches between a column's fan and
+  // the next arch's: the target's vault is coffered all over.
+  for (const x of crown) for (const e of [-1, 1]) coffer(x, e * 0.38 * SPAN.a, 0.36);
+  // Each lunette coffered as the vault is, which is what the landing sees of it over the east
+  // gallery: two rows of round stepped coffers (five over the beam, four over the joins between
+  // them), each lower one under a pointed arch of verdigris rib and each upper one under another
+  // springing from the lower arches' points.
+  const lowRow = TOP + BEAM + 0.5;
+  const highRow = TOP + BEAM + 1.15;
+  const roundels = [...[-2.5, -1.25, 0, 1.25, 2.5].map((dz) => [dz, lowRow, 0.22]), ...[-1.875, -0.625, 0.625, 1.875].map((dz) => [dz, highRow, 0.2])];
+  // A pointed arch on the wall from (z0, y) to (z1, y), its point `high` over them: two arcs, each
+  // struck from the other's springing, flattened to that height.
+  const pointed = (x, z0, z1, y, high) => {
+    const span = z1 - z0;
+    for (const side of [-1, 1]) {
+      const line = Array.from({ length: 9 }, (_, i) => {
+        const a = (i / 8) * (Math.PI / 3);
+        const dz = span - span * Math.cos(a);
+        const dy = (span * Math.sin(a) * high) / (span * Math.sin(Math.PI / 3));
+        return new THREE.Vector3(x, y + dy, side < 0 ? z0 + dz : z1 - dz);
+      });
+      pile.put(m.rib, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 8, 0.06, 5), [0, 0, 0]);
+    }
+  };
   for (const [x, turn] of [[X1 - 0.03, -Math.PI / 2], [X0 + 0.03, Math.PI / 2]]) {
     const out = Math.sign(turn);                      // from the wall into the room, along x
-    for (const [dz, y, r] of [[-2.5, TOP + BEAM + 0.5, 0.22], [-1.25, TOP + BEAM + 0.5, 0.22], [0, TOP + BEAM + 0.5, 0.22], [1.25, TOP + BEAM + 0.5, 0.22], [2.5, TOP + BEAM + 0.5, 0.22], [0, TOP + BEAM + 1.35, 0.3]]) {
+    for (const [dz, y, r] of roundels) {
       const at = [x, y, CZ + dz];
       pile.put(m.trim, ROUND, at, [0, turn, 0], [r * 2.1, r * 2.1, 0.6]);
-      pile.put(m.gilt, ROUND, [x + out * 0.01, y, CZ + dz], [0, turn, 0], [r * 1.45, r * 1.45, 0.4]);
-      pile.put(m.coffer, DISC, [x + out * 0.012, y, CZ + dz], [0, turn, 0], [r * 0.55, r * 0.55, 1]);
+      pile.put(m.trim, ROUND, [x + out * 0.02, y, CZ + dz], [0, turn, 0], [r * 1.7, r * 1.7, 0.5]);
+      pile.put(m.gilt, ROUND, [x + out * 0.035, y, CZ + dz], [0, turn, 0], [r * 1.3, r * 1.3, 0.4]);
+      pile.put(m.coffer, DISC, [x + out * 0.03, y, CZ + dz], [0, turn, 0], [r * 0.6, r * 0.6, 1]);
       if (!LOW) glow(room, '#FFB060', r * 3, x + out * 0.25, y, CZ + dz, 0.4);
       m.pools.put([x + out * 0.004, y, CZ + dz], [out, 0, 0], r * 7, r * 7, 'round', 0.45);
     }
+    const face = x + out * 0.06;
+    for (const dz of [-2.5, -1.25, 0, 1.25, 2.5]) pointed(face, CZ + dz - 0.625, CZ + dz + 0.625, TOP + BEAM + 0.02, 0.92);
+    for (const dz of [-1.875, -0.625, 0.625, 1.875]) pointed(face, CZ + dz - 0.625, CZ + dz + 0.625, TOP + BEAM + 0.94, 0.62);
   }
 }
 const onVault3 = (x, a, inset) => { const [z, y] = onVault(a, inset); return [x, y, z]; };
@@ -1626,14 +1660,19 @@ function farAisle(room, m) {
   for (const side of [-1, 1]) pile.put(a.wood, CUBE, [X1 + LONG / 2, LEVEL + tall / 2, z + side * (r + 0.02)], [0, 0, 0], [LONG, tall, 0.04]);
   pile.put(a.vault, new THREE.CylinderGeometry(r, r, LONG, 18, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), [X1 + LONG / 2, LEVEL + tall, z]);
   for (let x = X1 + 0.6; x < X1 + LONG; x += 2) {
-    const far = x > X1 + 1;                         // the first arch's lamp is left out: seen from the room it would hang in the arch's head
+    const far = x > X1 + 1;                         // the first rib's lamps are left out: the room's own light reaches there
     pile.put(a.rib, new THREE.TorusGeometry(r - 0.04, 0.08, 4, 18, Math.PI).rotateY(Math.PI / 2), [x, LEVEL + tall, z]);
     for (const side of [-1, 1]) pile.put(a.rib, CUBE, [x, LEVEL + tall / 2, z + side * (WIDE + 0.03)], [0, 0, 0], [0.18, tall, 0.08]);
     if (!far) continue;
-    pile.put(a.rib, POST, [x + 1, LEVEL + tall + r - 0.55, z], [0, 0, 0], [0.008, 1.1, 0.008]);
-    pile.put(a.lamp, BALL, [x + 1, LEVEL + tall + r - 1.15, z], [0, 0, 0], [0.05, 0.06, 0.05]);
-    glow(group, '#FFA850', 0.45, x + 1, LEVEL + tall + r - 1.15, z, 0.55);
-    pile.put(a.pool, DISC.clone().rotateX(-Math.PI / 2), [x + 1, LEVEL + 0.01, z], [0, 0, 0], [1.3, 1, 1.3]);
+    // A small warm lamp on each rib's pier, both sides, so the aisle reads as a tunnel of books
+    // lit low and amber all the way down (the target's), and their light on the floor between.
+    for (const side of [-1, 1]) {
+      pile.put(a.lamp, SHADE, [x, LEVEL + 1.85, z + side * (WIDE - 0.06)]);
+      glow(group, '#FFA850', 0.32, x, LEVEL + 1.85, z + side * (WIDE - 0.14), 0.55);
+    }
+    pile.put(a.lamp, DISC.clone().rotateX(Math.PI / 2), [x + 1, LEVEL + tall + r - 0.06, z], [0, 0, 0], [0.12, 1, 0.12]);
+    glow(group, '#FFA850', 0.4, x + 1, LEVEL + tall + r - 0.2, z, 0.5);
+    pile.put(a.pool, DISC.clone().rotateX(-Math.PI / 2), [x, LEVEL + 0.01, z], [0, 0, 0], [1.1, 1, 1.1]);
   }
   // A round table a little way down the aisle, with a globe of Gallifrey on its stand and an orrery.
   const [tx, tz] = [X1 + 5.6, z - 0.6];
@@ -1652,8 +1691,7 @@ function farAisle(room, m) {
   // The far end: a wall, and the round window in it full of light.
   pile.put(a.wood, new THREE.CircleGeometry(r, 18, 0, Math.PI).rotateY(-Math.PI / 2), [X1 + LONG - 0.02, LEVEL + tall, z]);
   pile.put(a.wood, CUBE, [X1 + LONG - 0.02, LEVEL + tall / 2, z], [0, 0, 0], [0.04, tall, r * 2]);
-  pile.put(a.window, DISC.clone().rotateY(-Math.PI / 2), [X1 + LONG - 0.06, LEVEL + tall + 0.6, z], [0, 0, 0], [1, 0.28, 0.28]);
-  glow(group, '#FFA040', 0.6, X1 + LONG - 0.3, LEVEL + tall + 0.6, z, 0.3);
+  glow(group, '#FFA040', 0.8, X1 + LONG - 0.3, LEVEL + tall * 0.6, z, 0.22);   // the aisle's far end, lost in a warm haze
   // A brass rail on two posts across the arch, where the room's floor ends.
   const mouth = X1 - DEEP + 0.02;
   for (const side of [-1, 1]) pile.put(m.brass, POST, [mouth, LEVEL + 0.48, z + side * (FAR.half - 0.1)], [0, 0, 0], [0.03, 0.96, 0.03]);
@@ -1668,14 +1706,14 @@ function farAisle(room, m) {
 // brass telescope on its tripod, aimed up at the vault.
 function beside(pile, m) {
   // Turned to the landing (the target's), as the fireside pair are.
-  armchair(pile, m, [CX + 6.4, CZ + 0.6], Math.atan2(-12.4, 3.4));
+  armchair(pile, m, [CX + 6.4, CZ + 0.6], Math.atan2(LANDED[0] - CX - 6.4, LANDED[1] - CZ - 0.6));
   const [tx, tz] = [CX + 6.7, CZ + 1.8];
   const head = [tx, LEVEL + 1.25, tz];
   for (let k = 0; k < 3; k += 1) {
     const a = (k / 3) * TAU + 0.4;
     strut(pile, m.brass, [tx + Math.sin(a) * 0.32, LEVEL, tz + Math.cos(a) * 0.32], head, 0.03, 0.03);
   }
-  const aim = new THREE.Vector3(0.35, 0.8, 0.45).normalize();
+  const aim = new THREE.Vector3(0.3, 0.8, -0.5).normalize();     // up and to the south, clear of the arch seen behind it
   const from = [head[0] - aim.x * 0.45, head[1] + 0.06 - aim.y * 0.45, head[2] - aim.z * 0.45];
   const to = [head[0] + aim.x * 0.6, head[1] + 0.06 + aim.y * 0.6, head[2] + aim.z * 0.6];
   strut(pile, m.brass, from, to, 0.1, 0.1, POST);
@@ -1691,8 +1729,8 @@ function orrery(pile, m, [x, y, z], room = null, s = 1) {
   pile.put(m.oak, new THREE.CylinderGeometry(0.13 * s, 0.15 * s, 0.04, 16), [x, y + 0.02, z]);
   if (room) pile.put(m.brass, new THREE.TorusGeometry(0.13 * s, 0.012, 4, 28).rotateX(Math.PI / 2), [x, y + 0.042, z]);
   pile.put(m.brass, POST, [x, (y + hub) / 2, z], [0, 0, 0], [0.016, hub - y, 0.016]);
-  pile.put(m.orb ?? m.flame, new THREE.SphereGeometry(0.05 * s, 14, 10), [x, hub, z]);
-  if (room && !LOW) glow(room, '#FFC060', 0.6 * s, x, hub, z, 1.1);
+  pile.put(m.orb ?? m.flame, new THREE.SphereGeometry((room ? 0.065 : 0.05) * s, 14, 10), [x, hub, z]);
+  if (room && !LOW) glow(room, '#FFA838', 0.75 * s, x, hub, z, 1.1);
   for (const [r, a, size, tip] of [[0.09, 0.6, 0.012, 0.03], [0.14, 2.4, 0.018, -0.02], [0.19, 4.1, 0.022, 0.04], [0.24, 5.3, 0.016, 0]]) {
     const p = [x + Math.sin(a) * r * s, hub + tip * s, z + Math.cos(a) * r * s];
     strut(pile, m.brass, [x, hub, z], p, 0.007, 0.007);
@@ -1750,12 +1788,14 @@ function sheen(room, lamps) {
           vec3 t = normalize(lamps[i].xyz - seen);
           float side = dot(t.xz, across);
           float up = t.y - r.y;
-          lit += lamps[i].w * exp(-side * side / 0.0008) * exp(-up * up / 0.025);
+          lit += lamps[i].w * exp(-side * side / 0.0005) * exp(-up * up / 0.025);
         }
         float course = floor(seen.z * 6.25);
         float board = 0.55 + 0.45 * hash(vec2(floor(seen.x * 1.4 + hash(vec2(course, 3.0)) * 7.0), course));
         board *= mix(0.7, 1.0, smoothstep(0.0, 0.08, abs(fract(seen.z * 6.25) - 0.5) * 2.0 - 0.78));   // darker in the seams
-        float glance = 0.45 + 0.55 * pow(1.0 - v.y, 2.0);
+        // As polish does: strong at a glancing look down the room, next to nothing looking down
+        // at the boards at one's feet.
+        float glance = 0.08 + 2.0 * pow(1.0 - v.y, 4.0);
         gl_FragColor = vec4(vec3(1.0, 0.62, 0.32) * lit * board * glance * 2.2, 1.0);
       }
     `,
@@ -1833,12 +1873,12 @@ export function build({ zones, mats }) {
     trim: std('#7A4A22', { rough: 0.5, metal: 0.1 }),
     panel: std('#2E1A0E', { rough: 0.8, side: THREE.DoubleSide }),
     soffit: std('#7A5030', { rough: 0.65 }),
-    vault: std('#4E321E', { rough: 0.7, flat: false }),       // dark warm brown between the ribs, lit round each coffer, as the target's
+    vault: std('#7A4E2E', { rough: 0.7, flat: false, emissive: '#4A2A12', ei: 0.35 }),   // warm brown between the ribs, lit by the coffers, as the target's
     rib: std('#7E8E5C', { rough: 0.4, metal: 0.5, flat: false, emissive: '#3A3A18', ei: 0.35 }),   // verdigris over gilt, catching the coffers' light
     oak: std('#7A4A26', { rough: 0.55 }),
     leather: std('#1E4A2C', { rough: 0.6 }),
     chair: std(LOW ? '#5A1A14' : '#FFFFFF', { rough: 0.45, flat: false }),
-    marble: std('#D6CCB8', { rough: 0.35 }),
+    marble: std('#4A2E1A', { rough: 0.45, metal: 0.25 }),       // the fire's surround: dark polished wood with a bronze sheen, not pale stone
     soot: std('#140C08', { rough: 1 }),
     log: std('#3A2414', { rough: 1, emissive: '#FF5A10', ei: 0.25 }),
     gilt: std('#B8913E', { rough: 0.35, metal: 0.5 }),
@@ -1899,12 +1939,12 @@ export function build({ zones, mats }) {
   }
   m.aisle = {
     wood: std('#3E2414', { rough: 0.7 }),
-    vault: std('#3A2414', { rough: 0.75, flat: false, side: THREE.DoubleSide }),
-    rib: std('#5E6A48', { rough: 0.45, metal: 0.45, flat: false }),
+    vault: std('#3A2414', { rough: 0.75, flat: false, side: THREE.DoubleSide, emissive: '#3A2010', ei: 0.5 }),
+    rib: std('#5E6A48', { rough: 0.45, metal: 0.45, flat: false, emissive: '#4A4A22', ei: 0.5 }),   // each arch down the aisle catching its lamps
     books: new THREE.MeshStandardMaterial({ map: m.books.map, roughness: 0.8, vertexColors: true }),
-    floor: tiled(drawBoards, 1024, 1024, LONG / 1.6, ((WIDE + DEEP) * 2) / 1.6, { roughness: 0.42 }),
-    lamp: basic('#FFB868'),
-    pool: new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, (pen, w, h) => { const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(255,200,130,0.5)'); g.addColorStop(1, 'rgba(255,200,130,0)'); pen.fillStyle = g; pen.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    floor: tiled(drawBoards, 1024, 1024, LONG / 1.6, ((WIDE + DEEP) * 2) / 1.6, { roughness: 0.42, color: '#A08068' }),
+    lamp: basic('#E89048'),
+    pool: new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, (pen, w, h) => { const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(255,190,120,0.22)'); g.addColorStop(1, 'rgba(255,200,130,0)'); pen.fillStyle = g; pen.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     window: basic('#9A6434'),                        // dim amber at the far end, not a glare through the arch
   };
   // Worn and filled: the wood and leather a little grimed and the brass and boards polished to
@@ -1928,7 +1968,7 @@ export function build({ zones, mats }) {
   for (const name of ['wood', 'books']) aisled(m.aisle[name], { low: 0 });
   aisled(m.aisle.vault, { grime: 0.5, low: 0 });
   aisled(m.aisle.rib, { grime: 0.45, mirror: 0.35, low: 0 });
-  aisled(m.aisle.floor, { grime: 0.3, relief: 0.15, mirror: 0.9, low: 0 });
+  aisled(m.aisle.floor, { grime: 0.3, relief: 0.15, mirror: 0.35, low: 0 });
 
   m.pools = pools('#FFDCAE');
   m.lamps = [];                                     // the lowest gallery's lamps, for the boards to mirror
@@ -1979,10 +2019,10 @@ export function build({ zones, mats }) {
   const high = new THREE.PointLight('#FFD49A', HIGH, 26, 1);
   high.position.set(...hung);
   room.add(high);
-  const reading = new THREE.PointLight('#FFE0A0', 1.8, 7, 1);
+  const reading = new THREE.PointLight('#FFE0A0', 2.6, 7, 1);
   reading.position.set(TABLE.at[0], BOARD + 0.9, TABLE.at[1]);
   room.add(reading);
-  const hearth = new THREE.PointLight('#FF8A3A', 2.4, 9, 1);
+  const hearth = new THREE.PointLight('#FF8A3A', 1.4, 9, 1);
   hearth.position.set(...fire.light);
   room.add(hearth);
   // The room's shade in its creases and corners, baked from its own surfaces, but for the ladder
@@ -1991,7 +2031,7 @@ export function build({ zones, mats }) {
   // table and round it, each stack's lamp down its end and on the floor before it, the fire's.
   m.pools.put([hung[0], LEVEL + 0.014, hung[2]], [0, 1, 0], 9, 9, 'round', 0.14);
   // A warm pool on the leather under each lamp, and the light round the table on the rug.
-  for (const at of lampAt) m.pools.put([at.x, BOARD + 0.008, at.z], [0, 1, 0], 1.1, 1.1, 'round', 1.8);
+  for (const at of lampAt) m.pools.put([at.x, BOARD + 0.008, at.z], [0, 1, 0], 1.4, 1.4, 'round', 3.0);
   m.pools.put([TABLE.at[0], LEVEL + 0.016, TABLE.at[1]], [0, 1, 0], 5.6, 5.6, 'round', 0.12);
   for (const { at: [sx, sz], half: [, hz] } of STACKS) {
     m.pools.put([sx, LEVEL + 1.55, sz + hz + 0.066], [0, 0, 1], 1.1, 1.8, 'fall', 0.35);
@@ -2005,8 +2045,8 @@ export function build({ zones, mats }) {
     [...hung, 1.8],
     ...Array.from({ length: 8 }, (_, k) => [hung[0] + Math.sin((k / 8) * TAU) * 1.35, hung[1] + 0.9, hung[2] + Math.cos((k / 8) * TAU) * 1.35, 0.35]),
     ...lampAt.map((at) => [at.x, BOARD + 0.43, at.z, 0.9]),
-    ...lit.map((at) => [...at, 1.0]),
-    ...m.lamps.map((at) => [...at, 0.6]),
+    ...lit.map((at) => [...at, 0.5]),
+    ...m.lamps.map((at) => [...at, 0.25]),
   ]);
   const painted = [...m.pools.done(room), ...ember.done(room), ...shine];
   occlude(room, { skip: [climb, ball, ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
@@ -2024,7 +2064,7 @@ export function idle(t, parts, drive = {}) {
   parts.high.intensity = HIGH * (1 + 0.8 * bell);
   parts.reading.color.copy(parts.warm).lerp(RED, bell);
   const flicker = 0.82 + 0.1 * Math.sin(t * 11.3) + 0.06 * Math.sin(t * 6.7 + 1.3) + 0.05 * Math.sin(t * 23.1 + 0.4);
-  parts.hearth.intensity = 2.4 * flicker;
+  parts.hearth.intensity = 1.4 * flicker;
   parts.fire.embers.material.opacity = 0.6 + 0.25 * flicker;
   for (const { tongue, size, phase } of parts.fire.tongues) {
     const lick = 0.8 + 0.2 * Math.sin(t * 9 + phase) + 0.1 * Math.sin(t * 17 + phase * 2);
@@ -2063,7 +2103,7 @@ export const controls = [
     seconds: 0.3,
     move(p, parts, state) {
       const lit = state.on ? 1 - p : p;
-      parts.reading.intensity = 1.8 * lit;
+      parts.reading.intensity = 2.6 * lit;
       for (const lamp of parts.lamps) {
         lamp.halo.material.opacity = (lamp.halo.userData.full ?? 0.55) * lit;
         lamp.bulb.material.color.setScalar(0.25 + 0.75 * lit);

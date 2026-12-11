@@ -353,9 +353,9 @@ const galleries = () => {
 const STACK_N = LIBRARY.at[1] - 0.65;
 const STACK_S = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.3;
 export const STACKS = [-1.5, 2, 5.5].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
-// The table is turned (`turn`, as an object's rotation.y) so the landing sees it end on, running
-// away a little to the right, its globe end nearest; `onTable(u, v)` is a point `u` along it and `v` across.
-export const TABLE = { at: [LIBRARY.at[0] + 1.5, LIBRARY.at[1] + 2.25], half: [2.2, 0.8], turn: -0.45 };
+// The table is turned (`turn`, as an object's rotation.y) so the landing sees its long side three
+// quarters on, running away to the right, its globe end at the left and two chairs' backs nearest; `onTable(u, v)` is a point `u` along it and `v` across.
+export const TABLE = { at: [LIBRARY.at[0] + 0.775, LIBRARY.at[1] + 2.9], half: [2.2, 0.8], turn: -1.1 };
 const onTable = (u, v) => [TABLE.at[0] + u * Math.cos(TABLE.turn) + v * Math.sin(TABLE.turn), TABLE.at[1] - u * Math.sin(TABLE.turn) + v * Math.cos(TABLE.turn)];
 export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.at[1] + LIBRARY.half[1] - LIBRARY.ledge - 0.1, run: 0.78 };
 // The fire stands in the north wall east of the table, its mouth's middle at HEARTH.x, since the arch
@@ -1013,7 +1013,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 86000,                                  // three storeys under a fan-ribbed vault of round coffers, the great chandelier and the further aisle
+    budget: 96000,                                  // three storeys under a fan-ribbed vault of round coffers, the great chandelier and the further aisle
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 5.6, LEVEL, LIBRARY.at[1] + 1.9], facing: -1.82, pitch: 0.1 },  // out from under the galleries: the vault at the top, the table end on left of the middle, the ladder and the north wall's shelves running away on the right
     shapes: [
@@ -1208,7 +1208,7 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 60000,
   wardrobe: 97000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 84000,                                   // the vault run on over the east and west galleries and fan-ribbed, the table's dressing, the shelves' lit edges, the gallery's close brass balusters
+  library: 95000,                                   // the vault run on over the east and west galleries and fan-ribbed, the table's dressing, the shelves' lit edges, the gallery's close brass balusters
   pool: 22000,
   zero: 38000,
   under: 30000,
