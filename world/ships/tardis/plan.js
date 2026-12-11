@@ -353,7 +353,10 @@ const galleries = () => {
 const STACK_N = LIBRARY.at[1] - 0.65;
 const STACK_S = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.3;
 export const STACKS = [-1.5, 2, 5.5].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
-export const TABLE = { at: [LIBRARY.at[0] + 2, LIBRARY.at[1] + 3], half: [2.2, 0.8] };
+// The table is turned (`turn`, as an object's rotation.y) so the landing sees its long side three
+// quarters on, its globe end to the left; `onTable(u, v)` is a point `u` along it and `v` across.
+export const TABLE = { at: [LIBRARY.at[0] + 1.5, LIBRARY.at[1] + 2.25], half: [2.2, 0.8], turn: -2.3 };
+const onTable = (u, v) => [TABLE.at[0] + u * Math.cos(TABLE.turn) + v * Math.sin(TABLE.turn), TABLE.at[1] - u * Math.sin(TABLE.turn) + v * Math.cos(TABLE.turn)];
 export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.at[1] + LIBRARY.half[1] - LIBRARY.ledge - 0.1, run: 0.78 };
 // The fire stands in the north wall east of the table, its mouth's middle at HEARTH.x, since the arch
 // to the further aisle of books took its place in the east wall: FAR is that arch, in line with the
@@ -361,7 +364,7 @@ export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.a
 // aisle beyond it is seen and not walked. SPIRAL is the spiral stair that climbs from the floor past
 // the gallery to the storey over it, also not walked: its middle and its treads' reach.
 export const HEARTH = { x: LIBRARY.at[0] + 5.0 };
-export const FAR = { z: TABLE.at[1], half: 1.25, spring: 1.7 };
+export const FAR = { z: LIBRARY.at[1] + 3, half: 1.25, spring: 1.7 };
 export const SPIRAL = { at: [LIBRARY.at[0] + 3.75, LIBRARY.at[1] - 3.7], r: 0.85 };
 // What the feet keep from: each piece of furniture grown by the clearance all round.
 // Each stands on the library's floor, and keeps the feet only there, not on the gallery over it.
@@ -1033,7 +1036,8 @@ export const AREAS = [
       ...STACKS.map((stack) => ({ ...kept(stack, [0.06, 0.15]), at: [stack.at[0], stack.at[1] + 0.07] })),
       // The stair's newel post.
       { at: [SHELFSTAIR.foot - 0.04, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.05], half: [0.05 + LIBRARY.clear, 0.05 + LIBRARY.clear], high: FLOOR },
-      kept(TABLE, [0, 0.6]),                                                                    // the table with its chairs, pushed back from its sides
+      // The table with its chairs, two pushed back from its near side and two from its east end.
+      { at: onTable(0.3, 0.3), half: [TABLE.half[0] + 0.3 + LIBRARY.clear, TABLE.half[1] + 0.3 + LIBRARY.clear], turn: TABLE.turn, high: FLOOR },
       // The fireside armchairs turned to the fire in the north wall, the side table between them
       // (library.js fireside), and the fire's surround and mantel.
       ...[-1, 1].map((side) => ({ at: [HEARTH.x + side * 1.2, LIBRARY.at[1] + LIBRARY.half[1] - 1.9], r: 0.65 + LIBRARY.clear, high: FLOOR })),
