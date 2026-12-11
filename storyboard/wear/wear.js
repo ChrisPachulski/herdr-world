@@ -5,13 +5,15 @@
 // scale and strength the material gives, so no part needs uvs of its own and the wear runs on
 // across every part at one size. The fill is light from no lamp: a cool sky above, a dark floor
 // below and the glass ahead, dimmed in the grime, so what the lamps do not reach is dark but not
-// black. The cockpit and the hold wear it; the hold takes none of the glass's glow.
+// black. The Falcon's rooms wore it first; any ship's rooms may (through storyboard/shipkit.js).
+// A ship names itself (`ship`) to keep a fill of its own (palette, fill) and programs of its own;
+// unnamed, a material is the Falcon's, as it always was.
 //
 // Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
 // window or document), wear() leaves the material as it is; at the lowest graphics level
 // (graphics.js) it leaves the wear off and only works the lamps out the cheaper way (cheaperLamps),
 // which every standard material of the rooms takes as well.
-import { THREE } from '../../../storyboard/rig.js';
+import { THREE } from '../rig.js';
 
 // The page's graphics level, read as graphics.js reads it (a ship may not import that file): the
 // query's, else the one the bridge wrote into the page's meta tag. Only 'low' matters here.
@@ -25,15 +27,43 @@ const LEVEL = (() => {
 // wear.webp's alpha holds only the top of the wear, 0.85 to 1, as 0 to 1 (maps/wear.py).
 const MAPS = { wear: 'wear.webp', relief: 'wear-normal.webp' };
 
-// The fill's three lights, in linear colour and strength, and what idle sets them to.
+// The fill's three lights, in linear colour and strength, and what idle sets them to: the Falcon's,
+// and any other ship's as it gives them (palette).
 export const FILL = {
   sky: new THREE.Color('#2E3A4C').multiplyScalar(0.55),
   ground: new THREE.Color('#2A221A').multiplyScalar(0.4),
   ahead: new THREE.Color('#9DB4D6').multiplyScalar(0.55),
 };
+const FILLS = { falcon: FILL };
 
+// A ship's own fill: `sky`, `ground` and `ahead` as linear colours with their strength in them.
+// Given before its rooms are worn; a ship that gives none takes the Falcon's.
+export function palette(ship, { sky = FILL.sky, ground = FILL.ground, ahead = FILL.ahead } = {}) {
+  FILLS[ship] = { sky: sky.clone(), ground: ground.clone(), ahead: ahead.clone() };
+  const set = ships[ship];
+  if (set) {
+    set.fillSky.value.copy(FILLS[ship].sky);
+    set.fillGround.value.copy(FILLS[ship].ground);
+    set.fillAhead.value.copy(FILLS[ship].ahead);
+  }
+  return FILLS[ship];
+}
+
+// The maps, loaded once for every ship, and each ship's fill.
 let shared = null;
-function uniforms() {
+const ships = {};
+function uniforms(ship = 'falcon') {
+  if (ships[ship]) return ships[ship];
+  const own = FILLS[ship] ?? FILL;
+  ships[ship] = {
+    ...maps(),
+    fillSky: { value: own.sky.clone() },
+    fillGround: { value: own.ground.clone() },
+    fillAhead: { value: own.ahead.clone() },
+  };
+  return ships[ship];
+}
+function maps() {
   if (shared) return shared;
   const on = { value: 0 };
   const loader = new THREE.TextureLoader();
@@ -52,21 +82,20 @@ function uniforms() {
     wearOn: on,
     wearMap: map(MAPS.wear),
     wearNormalMap: map(MAPS.relief),
-    fillSky: { value: FILL.sky.clone() },
-    fillGround: { value: FILL.ground.clone() },
-    fillAhead: { value: FILL.ahead.clone() },
   };
   return shared;
 }
 
 // The fill as it is now: `power` 0 to 1 (a thump puts it out), `sky` the jump's light and
-// `amount` how much of it comes in.
-export function fill(power, sky = null, amount = 0) {
-  if (!shared) return;
-  shared.fillSky.value.copy(FILL.sky).multiplyScalar(power);
-  shared.fillGround.value.copy(FILL.ground).multiplyScalar(power);
-  shared.fillAhead.value.copy(FILL.ahead);
-  if (sky && amount > 0) shared.fillAhead.value.lerp(sky, amount).multiplyScalar(1 + 2 * amount);
+// `amount` how much of it comes in; `ship` whose fill.
+export function fill(power, sky = null, amount = 0, ship = 'falcon') {
+  const set = ships[ship];
+  if (!set) return;
+  const own = FILLS[ship] ?? FILL;
+  set.fillSky.value.copy(own.sky).multiplyScalar(power);
+  set.fillGround.value.copy(own.ground).multiplyScalar(power);
+  set.fillAhead.value.copy(own.ahead);
+  if (sky && amount > 0) set.fillAhead.value.lerp(sky, amount).multiplyScalar(1 + 2 * amount);
 }
 
 const VERTEX_PARS = `
@@ -280,7 +309,15 @@ const before = (text, chunk, add) => {
 // canopy's cool glow ahead and above with the hangar's bright floor in it, the side windows, and
 // the warm working lamps low at either side. Room coordinates: the nose toward +z, up +y.
 const around = {};
+
+// What a ship's metal mirrors in its rooms, under a name of its own for wear's `room`: an
+// equirectangular texture, or a function that makes one when it is first asked for.
+export function surroundings(name, texture) {
+  around[name] = texture;
+}
+
 function surround(room = 'cockpit') {
+  if (typeof around[room] === 'function') around[room] = around[room]();
   if (around[room]) return around[room];
   if (room === 'room') return (around.room = roomLight());
   const [w, h] = [256, 128];
@@ -390,13 +427,14 @@ export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
 // `spread` how far the grime moves its roughness, `fill` how much of the fill it takes, `dirt`
 // the colour grime takes it toward, `contrast` how hard the grime's edges are (a power on the map),
 // `mirror` how strongly it reflects its surroundings, `room` which surroundings ('cockpit', or
-// 'room' for the rooms behind it), `tint` the fill's colour on it and `ahead` how much of the
+// 'room' for the rooms behind it, or one a ship has given, surroundings), `ship` whose fill it
+// takes and whose programs it is drawn with (the Falcon's when not given), `tint` the fill's colour on it and `ahead` how much of the
 // canopy's glow it takes (none away from the cockpit); `low` how much darker it grimes toward the
 // floor, up to `under` metres over it (in the part's own metres). Grime and chips are laid over the colour
 // the vertices carry too, so parts merged into one mesh wear alike. Returns the material; a copy
 // of it is worn the same way with wear(copy, material.userData.wearWith).
 export function wear(material, how = {}) {
-  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2 } = how;
+  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2, ship = 'falcon' } = how;
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
   // At the lowest graphics level the wear is left off: the plain colours cost far less a pixel.
   // Its lamps are still worked out the cheaper way (cheaperLamps), which draws the same light.
@@ -427,7 +465,7 @@ export function wear(material, how = {}) {
   material.userData.wear = own;
   material.userData.wearWith = { ...how };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms(), own);
+    Object.assign(shader.uniforms, uniforms(ship), own);
     let v = shader.vertexShader;
     v = after(v, 'common', VERTEX_PARS);
     v = after(v, 'project_vertex', VERTEX);
@@ -445,7 +483,7 @@ export function wear(material, how = {}) {
     shader.vertexShader = v;
     shader.fragmentShader = f;
   };
-  material.customProgramCacheKey = () => 'falcon-wear';
-  uniforms();
+  material.customProgramCacheKey = () => `${ship}-wear`;
+  uniforms(ship);
   return material;
 }

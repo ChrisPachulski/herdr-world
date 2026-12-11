@@ -496,7 +496,7 @@ test('everywhere on the cockpit floor behind the seats the cockpit is drawn, wit
 
 // The hold's shade (shade.js) is baked from the room's own triangles into distances to the
 // nearest surface, and read a little off each face: what reads nearer than the face is in a crease.
-const { bake } = await import('./shade.js');
+const { bake } = await import('../../../storyboard/wear/shade.js');
 function shadeAt(baked, [x, y, z]) {
   const { size: [nx, ny, nz], origin, extent, reach } = baked;
   const data = baked.texture.image.data;

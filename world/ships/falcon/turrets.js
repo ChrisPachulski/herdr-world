@@ -31,8 +31,7 @@ import { bin, cushion, mesh, quad as wallQuad, ribbedHose, rod, surfaces } from 
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { RING, TURRETS, wellAt, ring } from './plan.js';
 import { liner, paddedArch, padding as corridorPadding } from './ramp.js';
-import { wear, cheaperLamps } from './wear.js';
-import { occlude } from './shade.js';
+import { wear, cheaperLamps, occlude } from '../../../storyboard/shipkit.js';
 
 const IN = TURRETS.in;                              // the bearing the passage comes in along
 const FACE = TURRETS.face;                          // the way the turrets look out, a bearing

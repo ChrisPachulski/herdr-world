@@ -1185,7 +1185,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       feet.z = z;
       feet.y = placeAt(plan, x, z, y, true)?.y ?? y;
       feet.yaw = landing.facing ?? area.spawn.facing;
-      feet.pitch = 0;
+      feet.pitch = landing.at ? 0 : area.spawn.pitch ?? 0;  // a spawn may look up (or down) by its pitch
       landing = null;
       goInside();
     } else {
@@ -1483,8 +1483,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         if (ship?.room) ship.room.marker.visible = false;
       }
     },
-    // Put the owner on foot in a room with a floor plan: at an area's spawn, by its id, or at a
-    // point [x, y, z] with y the floor, facing `facing` (0 looks toward -z). For looking at a room.
+    // Put the owner on foot in a room with a floor plan: at an area's spawn, by its id, looking up
+    // by the spawn's pitch if it has one, or at a point [x, y, z] with y the floor, level, facing
+    // `facing` (0 looks toward -z). For looking at a room.
     goTo(where, facing = null) {
       if (mode !== 'seated' || !ship?.room?.plan) return false;
       const plan = ship.room.plan;
@@ -1498,7 +1499,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       feet.z = z;
       feet.y = at.y;
       feet.yaw = facing ?? area?.spawn.facing ?? feet.yaw;
-      feet.pitch = 0;
+      feet.pitch = area?.spawn.pitch ?? 0;          // a spawn may look up (or down) by its pitch
+      if (area?.spawn.pitch !== undefined) ship.looked = drive.t + 1e-6;  // and a reveal begun by now does not pull it level
       ship.zone = at.zone;
       hover = null;
       showTip(null);

@@ -19,6 +19,7 @@ import * as library from './tardis/areas/library.js';
 import * as pool from './tardis/areas/pool.js';
 import * as under from './tardis/areas/under.js';
 import { materials } from './tardis/kit.js';
+import { shadeRoom } from './tardis/worn.js';
 import { grow } from './tardis/blender/index.js';
 import { SEAT, AREAS, DOORWAYS, THRESHOLD, PORCH, BUDGET, LINKS, PLAN } from './tardis/plan.js';
 
@@ -56,6 +57,8 @@ export default {
     build(scene) {
       const inner = inside.inside(scene, materials());
       grow(scene);                                  // the coral, the collar and the saucers Blender builds over the first ones
+      shadeRoom(scene, scene.getObjectByName('zone:console'), { strength: 1.2, spread: 1, skip: [scene.getObjectByName('tardis-under-stairs')].filter(Boolean) });  // the console room's shade, once all of it is built (the stairs down from its pit are under's)
+      shadeRoom(scene, scene.getObjectByName('zone:under'), { strength: 1.2, spread: 1 });    // and the space under its grating
       return inner;
     },
     entry: 'walk',

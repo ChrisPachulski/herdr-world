@@ -35,8 +35,9 @@ const FEEL = { pace: 3, surge: 4, swing: 70, dark: 1 };  // comfort limits for a
 const ACTS = ['depart', 'home', 'sessions', 'reply', 'scanner', 'doors', 'beam', 'sit', 'go'];  // what a control in a room may do; see contract.md
 const POOL = 10;                                    // lamps that light a room at once (world/cabin.js)
 
-// `seen` leaves out whatever is not on show.
-function measure(root, seen = false) {
+// `seen` leaves out whatever is not on show. An instanced mesh draws its geometry once for each
+// of the copies it draws (its count), so its triangles are counted that many times.
+export function measure(root, seen = false) {
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3();
   let triangles = 0;
@@ -50,7 +51,8 @@ function measure(root, seen = false) {
     if (!child.isMesh || (seen && hidden(child))) return;
     meshes += 1;
     const points = child.geometry.attributes.position;
-    triangles += (child.geometry.index ? child.geometry.index.count : points.count) / 3;
+    const copies = child.isInstancedMesh ? child.count : 1;
+    triangles += (copies * (child.geometry.index ? child.geometry.index.count : points.count)) / 3;
     for (let i = 0; i < points.count * 3; i += 1) if (!Number.isFinite(points.array[i])) broken += 1;
     bounds.expandByObject(child);
   });
@@ -543,9 +545,11 @@ async function check(spec) {
   return lines;
 }
 
-const asked = process.argv.slice(2);
+// Run from the command line it checks ships; imported (as its test does) it only lends measure().
+const run = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const asked = run ? process.argv.slice(2) : null;
 let failed = false;
-for (const id of asked.length ? asked : SHIPS.map((ship) => ship.id)) {
+for (const id of !run ? [] : asked.length ? asked : SHIPS.map((ship) => ship.id)) {
   const spec = SHIPS.find((ship) => ship.id === id);
   if (!spec) {
     console.log(`${id}\n  FAIL: no such ship`);
@@ -556,4 +560,4 @@ for (const id of asked.length ? asked : SHIPS.map((ship) => ship.id)) {
   failed ||= lines.some((line) => line.startsWith('FAIL'));
   console.log(`${id}\n${lines.map((line) => `  ${line}`).join('\n')}`);
 }
-process.exit(failed ? 1 : 0);
+if (run) process.exit(failed ? 1 : 0);

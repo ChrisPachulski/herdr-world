@@ -18,8 +18,7 @@
 import { bin, blinkStatus, bolts, cushion, hash, junction, mesh, padHoop, painted, ribbedHose, rod, soilAtFloor, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow, sign } from '../../../storyboard/rig.js';
 import { RING, QUARTERS, ring, roomPoint } from './plan.js';
-import { wear, cheaperLamps, relief } from './wear.js';
-import { occlude } from './shade.js';
+import { wear, cheaperLamps, relief, occlude } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 const R1 = RING.r1;                                 // the corridor's outer wall, where both rooms open

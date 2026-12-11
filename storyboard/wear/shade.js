@@ -14,7 +14,7 @@
 // rooms takes one call for each part of it (occlude's `only`). Nothing
 // is done where there is no page (Node, the tests) or at the lowest graphics level, where nothing
 // is worn.
-import { THREE } from '../../../storyboard/rig.js';
+import { THREE } from '../rig.js';
 import { wear } from './wear.js';
 
 const ROUNDS = 2;                                   // times round the three axes the nearest points are handed on

@@ -13,6 +13,7 @@
 import { THREE, std as rigStd, basic, box, cyl, ball, glow, sign, text, fitFont, wrap, canvasTex } from '../../../storyboard/rig.js';
 import { TAU, FACE, disc, gallifreyan, merge, rod, tube, coil, cable, heap } from './kit.js';
 import { CROWN } from './plan.js';
+import { bone, metal, leather } from './worn.js';
 
 // The console's materials are shaded smooth unless one asks for facets: cast and turned metal, not toy blocks (28, 29).
 const std = (color, o = {}) => rigStd(color, { flat: false, ...o });
@@ -41,7 +42,7 @@ const NEAR = 2.6;                                   // and while the owner stand
 const LIGHTS = [1, 0.35, 1.7];                      // the room's light at each click of the lights knob
 const PACE = [1, 0.4, 2.3];                         // the rotor's resting pace at each setting of the regulator
 const GLASS = [1, 0.62, 1.4];                       // the monitor's brightness at each place of its slider
-const REACH_REST = 2.4;                             // how far the rotor's green reaches docked: the console's foot (16, 23)
+const REACH_REST = 6.2;                             // how far the rotor's green reaches docked: over the console to the inner faces of the struts, dying into the amber (16, 23, 19)
 const REACH_FLIGHT = 16;                            // and in flight, when the whole room goes green (25)
 // The collar's profile from its foot up over its rounded lip, [r, y]: the slots run round its
 // middle (frames 19, 29, 30).
@@ -209,16 +210,16 @@ function roundRect(pen, x, y, w, h, r) {
 function drawPanelGlow(seed) {
   return (pen, w, h) => {
     const wash = pen.createLinearGradient(0, 0, 0, h);
-    wash.addColorStop(0, 'rgba(96,236,200,1)');
-    wash.addColorStop(1, 'rgba(52,190,150,1)');
+    wash.addColorStop(0, 'rgba(124,156,144,1)');
+    wash.addColorStop(1, 'rgba(72,100,92,1)');   // a grey-green under the crust, not a candy teal (29, 43)
     pen.fillStyle = wash;
     pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 18; i += 1) {
+    for (let i = 0; i < 44; i += 1) {
       const x = hash(seed * 5 + i * 3.1) * w;
       const y = hash(seed * 9 + i * 1.9) * h;
       const r = (0.04 + 0.08 * hash(seed + i * 4.3)) * w;
       const patch = pen.createRadialGradient(x, y, 0, x, y, r);
-      patch.addColorStop(0, hash(i * 7.7 + seed) > 0.4 ? 'rgba(0,0,0,0.55)' : 'rgba(180,255,235,0.5)');
+      patch.addColorStop(0, hash(i * 7.7 + seed) > 0.35 ? 'rgba(0,0,0,0.62)' : 'rgba(180,255,235,0.45)');  // crust over the light in patches, the light breaking through between (29, 43)
       patch.addColorStop(1, 'rgba(0,0,0,0)');
       pen.fillStyle = patch;
       pen.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -238,9 +239,9 @@ function drawPanelGlow(seed) {
 // insets in brass frames and a dark crust round the rim (29, 43).
 function drawPanelBed(seed) {
   return (pen, w, h) => {
-    pen.fillStyle = '#2C8A70';
+    pen.fillStyle = '#4A625A';
     pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 260; i += 1) {
+    for (let i = 0; i < 360; i += 1) {
       const x = hash(seed * 7 + i * 2.1) * w;
       const y = hash(seed * 3 + i * 5.3) * h;
       const r = (0.012 + 0.05 * hash(seed + i * 1.7)) * w;
@@ -1168,7 +1169,7 @@ function consoleUnit(root, mats) {
   const red = std(RED, { rough: 0.4 });
   const yellow = std(YELLOW, { rough: 0.4 });
   const cream = std(CREAM, { rough: 0.6 });
-  const black = std(INK, { rough: 0.5 });
+  const black = metal(std(INK, { rough: 0.4 }), { grime: 0.35, chips: 0.02, bare: '#4A3A2A', bareRough: 0.6, bareMetal: 0, relief: 0.15 });  // bakelite, rubbed
   const wood = std('#6A4426', { rough: 0.8 });
   const chrome = std(CHROME, { rough: 0.25, metal: 0.6 });
   const scale = std('#FFFFFF', { rough: 0.7, emissive: '#FFFFFF', ei: 0.3 });  // cream faces, not the amber the walls throw on them
@@ -1196,6 +1197,7 @@ function consoleUnit(root, mats) {
   cladding.emissiveMap = canvasTex(256, 128, drawCladdingGlow);
   cladding.emissiveMap.wrapS = THREE.RepeatWrapping;
   cladding.emissiveMap.repeat.set(6, 1);
+  metal(cladding, { grime: 0.5, chips: 0, relief: 0 });
   const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.36, 36, 1, true), cladding);
   pedestal.position.y = 0.18;
   // The drum under the bowl is packed: dark ribs round the grille, small lamps, cable down to the
@@ -1216,6 +1218,7 @@ function consoleUnit(root, mats) {
   root.add(pedestal);
   lathe(root, [[0.68, 0], [0.68, 0.04], [0.62, 0.06], [0.58, 0.07]], mats.iron, 32);
   const bowl = std('#FFFFFF', { rough: 0.5, metal: 0.4 });             // dark bronze louvres under the collar; drawBowl gives the tone (19, 21)
+  metal(bowl, { grime: 0.6, chips: 0.02, relief: 0.2 });
   bowl.map = canvasTex(64, 256, drawBowl);
   // The bowl under the collar: a deep round cap curving in from under the collar's bulge to the
   // narrow pedestal, about as deep as the collar is tall, two dark bands round it (19, 21).
@@ -1240,7 +1243,8 @@ function consoleUnit(root, mats) {
   // proud of the glass (19, 29, 30).
   // The set lights it from all round, so its own paint lifts it to the pale cream the frames show
   // where the room's amber pools and the rotor's green would leave it brown.
-  const collar = std('#FFFFFF', { rough: 0.75, flat: false, emissive: '#FFFFFF', ei: 0.42 });
+  const collar = std('#F2E8D2', { rough: 0.75, flat: false, emissive: '#FFFFFF', ei: 0.34 });
+  metal(collar, { scale: 3, grime: 0.85, chips: 0.035, bare: '#5A4A32', bareRough: 0.8, bareMetal: 0.1, relief: 0.45, dirt: '#3A2C1A' });  // aged cream: grime in the ribs and the cracks, chips through to dark (19, 29)
   collar.map = canvasTex(1024, 256, drawCollar);
   collar.map.wrapS = THREE.RepeatWrapping;
   collar.map.repeat.set(6, 1);
@@ -1255,6 +1259,7 @@ function consoleUnit(root, mats) {
   const limb = mats.sand.clone();
   limb.emissive.set('#6E6048');                    // the struts' pale tan, not an orange varnish or a mossy green (19, 26, 45)
   limb.emissiveIntensity = 0.16;                   // enough light of its own to stay tan by the top's glow; the flight's green still takes it (25)
+  bone(limb);                                      // pitted and ridged as the struts are (worn.js)
   for (let i = 0; i < 6; i += 1) {
     const leg = new THREE.Group();
     leg.rotation.y = (i / 6) * TAU + Math.PI / 6;
@@ -1263,7 +1268,7 @@ function consoleUnit(root, mats) {
   }
 
   // The bolster: cream padding along the collar by the seat (26).
-  const padding = std('#D8CBAA', { rough: 0.8, flat: false, emissive: '#D8CBAA', ei: 0.3 });
+  const padding = leather(std('#D8CBAA', { rough: 0.6, flat: false, emissive: '#D8CBAA', ei: 0.3 }));
   for (let i = 0; i < 6; i += 1) {
     const a = 1.72 + i * 0.13;
     const pillow = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), padding);
@@ -1710,7 +1715,7 @@ function consoleUnit(root, mats) {
   holder.rotation.set(-0.16, FACING, 0);
   swivel.add(holder);
   const screen = part(holder, 'tardis-monitor');
-  const casing = std('#A4ACB8', { rough: 0.35, metal: 0.55, emissive: '#7A8496', ei: 0.75 });  // chunky silver-grey metal (27, 29, 42), cool enough to stay grey under the amber
+  const casing = metal(std('#A4ACB8', { rough: 0.4, metal: 0.55, emissive: '#5A606A', ei: 0.5 }), { grime: 0.85, chips: 0.05, bare: '#D8D4C8', dirt: '#3A2C1C' });  // chunky silver-grey metal (27, 29, 42), aged and grimed, in a brass rim
   const outline = new THREE.Shape();
   outline.moveTo(-(W + 0.09) / 2, -(H + 0.09) / 2);
   outline.lineTo((W + 0.09) / 2, -(H + 0.09) / 2);
@@ -1719,8 +1724,9 @@ function consoleUnit(root, mats) {
   const bevelled = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 }), casing);
   bevelled.position.z = -0.065;
   screen.add(bevelled);
-  for (const sy of [-1, 1]) box(screen, W + 0.14, 0.014, 0.09, mats.steel, 0, sy * (H / 2 + 0.06), -0.045, false);   // the silver rim (42)
-  for (const sx of [-1, 1]) box(screen, 0.014, H + 0.12, 0.09, mats.steel, sx * (W / 2 + 0.06), 0, -0.045, false);
+  for (const sy of [-1, 1]) box(screen, W + 0.14, 0.014, 0.09, mats.brass, 0, sy * (H / 2 + 0.06), -0.045, false);   // the brass rim
+  for (const sx of [-1, 1]) box(screen, 0.014, H + 0.12, 0.09, mats.brass, sx * (W / 2 + 0.06), 0, -0.045, false);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) box(screen, 0.05, 0.05, 0.012, mats.brass, sx * (W / 2 + 0.045), sy * (H / 2 + 0.045), -0.004, false);   // a bracket at each corner
   box(screen, W + 0.012, H + 0.012, 0.01, mats.iron, 0, 0, 0.0, false);
   box(screen, W - 0.02, H - 0.02, 0.11, casing, 0, 0.0, -0.12, false);
   box(screen, W - 0.08, H - 0.07, 0.06, mats.iron, 0, 0.0, -0.2, false);
@@ -1762,7 +1768,7 @@ function consoleUnit(root, mats) {
   // round the rotor to the plates at its foot and to the monitor's groove (17, 20, 21, 23, 31, 40);
   // each swings on the line between its two ends. Some leave the middle collar and sag to the
   // panels, bundled, with a tie where they cross.
-  const ribbed = std('#262320', { rough: 0.6, flat: false });
+  const ribbed = std('#2A2824', { rough: 0.42, metal: 0.1, flat: false });   // a sheen along each rib
   ribbed.map = canvasTex(8, 64, (pen, w, h) => {
     pen.fillStyle = '#8A8680';
     pen.fillRect(0, 0, w, h);
@@ -1792,7 +1798,7 @@ function consoleUnit(root, mats) {
     const low = i % 3 === 2 ? [0.6, TRACK - 0.01] : i % 3 ? [0.52, 1.5] : [0.7, 1.35];
     const out = 0.52 + 0.4 * hash(i * 3.1);
     const rows = [[0.55 + 0.25 * (i % 2), CROWN - 0.35], [out + 0.3, CROWN - 1.0], [out + 0.45, CROWN - 1.8], [out + 0.3, HOUSING - 0.4], [out + 0.1, 2.5], [0.7, 1.9], [low[0] + 0.12, low[1] + 0.08], low];
-    hang(rows.map(([r, y], j) => ring(r, y, a + 0.05 * j)), 0.011 + 0.005 * (i % 3), i % 3 === 1 ? ribbed : i % 2 ? mats.iron : mats.rubber);
+    hang(rows.map(([r, y], j) => ring(r, y, a + 0.05 * j)), 0.022 + 0.008 * (i % 3), i % 3 === 1 ? mats.rubber : ribbed);  // thick ribbed conduit, most of them (21, 31)
   }
   for (let i = 0; i < 6; i += 1) {
     const a = (i / 6) * TAU + 0.5;
@@ -1983,7 +1989,7 @@ function rotorColumn(root, mats) {
   // The halo's colour is still kept for flight; no ring of it is drawn at the glass's foot (31).
   const halo = basic('#7FFFE0', { fog: false });
   const glows = [glow(root, '#58FFD0', 1.5, 0, BASE + 0.6, 0, 0.4), glow(root, '#58FFD0', 1.3, 0, BASE + 1.3, 0, 0.3), glow(root, '#9CFFE6', 1.6, 0, HOUSING - 0.1, 0, 0.4)];
-  const light = new THREE.PointLight('#5CFFD2', 2, REACH_REST, 1);
+  const light = new THREE.PointLight('#86EECC', 2, REACH_REST, 1);
   light.position.set(0, 2.2, 0);
   root.add(light);
   return { low, high, spin, light, crystal, halo, shell, glows: glows.map((sprite) => ({ sprite, rest: sprite.material.opacity })) };
@@ -2299,7 +2305,7 @@ export function idle(t, parts, drive = {}) {
   parts.low.position.y = 0.5 * heave * s;                 // the tubes are shorter than the heave is wide
   parts.high.position.y = -0.5 * heave * s;
   parts.spin.rotation.y += dt * (0.4 * pace + 2.2 * flight + 1.5 * touched) * parts.loop;
-  parts.light.intensity = 2.0 + 0.4 * s + 4 * flight + 2.4 * touched;
+  parts.light.intensity = 2.7 + 0.4 * s + 3.3 * flight + 2.4 * touched;
   parts.light.distance = REACH_REST + (REACH_FLIGHT - REACH_REST) * Math.min(1, flight + touched);
   const lit = Math.min(1, flight + touched);
   parts.crystal.color.setRGB(0.12 + 0.5 * lit, 0.62 + 0.38 * lit, 0.46 + 0.4 * lit);

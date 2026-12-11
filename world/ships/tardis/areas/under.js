@@ -5,8 +5,9 @@
 // Doctor's workbench, his tool chest and shelves of spare parts; a hammock slung between two
 // struts; and a mechanic's creeper left by the roots.
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
-import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral, grated } from '../kit.js';
+import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral } from '../kit.js';
 import { PIT, DECK, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
+import { metal, plain } from '../worn.js';
 
 const CEIL = PIT - 0.05;                            // the underside of the grating
 const ROOM = 6.9;                                   // the round wall down here, from the middle
@@ -469,8 +470,118 @@ function painted(w, h, draw, o = {}) {
 // The stairs down under the grating: a well in the floor of the pit, back left, with steps
 // falling from the wall toward the platform into the lit level below, a brass rail round it, and
 // iron legs under the stringers where they come down into the space below.
+// The treads' grating: worn grey steel punched in a square grid, the light under the console
+// room glowing up through the holes; its relief from the same picture, so the lands stand proud.
+function treadGrate() {
+  const tile = (land, hole) => {
+    const texture = canvasTex(128, 128, (pen, w, h) => {
+      pen.fillStyle = land;
+      pen.fillRect(0, 0, w, h);
+      if (land !== '#000000') {
+        for (let k = 0; k < 40; k += 1) {
+          pen.fillStyle = jit(k, 3) > 0.5 ? 'rgba(30,22,14,0.28)' : 'rgba(200,190,170,0.16)';
+          pen.fillRect(jit(k, 1) * w, jit(k, 2) * h, 6 + 20 * jit(k, 4), 4 + 14 * jit(k, 5));
+        }
+      }
+      pen.fillStyle = hole;
+      for (let i = 0; i < 8; i += 1) for (let j = 0; j < 8; j += 1) pen.fillRect(i * 16 + 4, j * 16 + 4, 9, 9);
+    });
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(8, 2);
+    return texture;
+  };
+  const material = std('#FFFFFF', { rough: 0.5, metal: 0.45, emissive: '#FFA04A', ei: 0.45 });
+  material.map = tile('#8C8478', '#160E08');
+  material.emissiveMap = tile('#000000', '#FFFFFF');
+  material.bumpMap = material.map;
+  material.bumpScale = 3;
+  return material;
+}
+
+// The treads as the target has them: open steel grating, a square mesh right across each tread
+// that the dark under the stair shows through, its bars lit warm along their edges; a steel nosing
+// along its front set with a row of small amber lit slots, each barred across; and no risers.
+// At the lowest graphics level the tread is a plain steel plate and the slots one plain amber strip.
+const MESH = 0.043;                                 // a square of the grating, bar to bar, in metres
+const SLOTS = 28;                                   // the lit slots along a nosing
+function openTread(across, deep) {
+  if (plain) return { grate: std('#4A4038', { rough: 0.55, metal: 0.4, side: THREE.DoubleSide }), slots: basic('#C07A2A') };
+  const cells = 4;                                  // squares to a tile
+  const draw = (alpha) => (pen, w, h) => {
+    const c = w / cells;
+    const bar = c * 0.3;
+    pen.fillStyle = '#000000';
+    pen.fillRect(0, 0, w, h);
+    for (let k = 0; k < cells; k += 1) {
+      for (const [x, y, bw, bh] of [[k * c - bar / 2, 0, bar, h], [0, k * c - bar / 2, w, bar]]) {
+        if (alpha) {
+          pen.fillStyle = '#FFFFFF';
+          pen.fillRect(x, y, bw, bh);
+          if (x < 0) pen.fillRect(x + w, y, bw, bh);
+          if (y < 0) pen.fillRect(x, y + h, bw, bh);
+          continue;
+        }
+        const g = bw < bh ? pen.createLinearGradient(x, 0, x + bw, 0) : pen.createLinearGradient(0, y, 0, y + bh);
+        g.addColorStop(0, '#F0D0A0');               // the edge that catches the light
+        g.addColorStop(0.35, '#A89070');
+        g.addColorStop(1, '#4A3A2A');
+        pen.fillStyle = g;
+        pen.fillRect(x, y, bw, bh);
+        if (x < 0) pen.fillRect(x + w, y, bw, bh);
+        if (y < 0) pen.fillRect(x, y + h, bw, bh);
+      }
+    }
+    if (!alpha) {
+      for (let k = 0; k < 30; k += 1) {             // rust and grime in patches over the bars
+        pen.fillStyle = jit(k, 7) > 0.5 ? 'rgba(90,44,16,0.35)' : 'rgba(20,14,8,0.35)';
+        pen.fillRect(jit(k, 8) * w, jit(k, 9) * h, 4 + 16 * jit(k, 10), 4 + 16 * jit(k, 11));
+      }
+    }
+  };
+  const tile = (alpha) => {
+    const texture = canvasTex(128, 128, draw(alpha));
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(across / (MESH * cells), deep / (MESH * cells));
+    texture.anisotropy = 8;
+    if (alpha) texture.colorSpace = THREE.NoColorSpace;
+    return texture;
+  };
+  const grate = std('#FFFFFF', { rough: 0.42, metal: 0.55, side: THREE.DoubleSide, emissive: '#7A5226', ei: 0.75 });
+  grate.map = tile(false);
+  grate.emissiveMap = grate.map;
+  grate.alphaMap = tile(true);
+  grate.alphaTest = 0.35;
+  // The nosing's face: dark steel, and on it the slots, each a small lit amber window barred across.
+  const strip = canvasTex(1024, 32, (pen, w, h) => {
+    pen.fillStyle = '#1E140C';
+    pen.fillRect(0, 0, w, h);
+    const pitch = w / SLOTS;
+    for (let k = 0; k < SLOTS; k += 1) {
+      const x = k * pitch + pitch * 0.17;
+      const sw = pitch * 0.66;
+      const g = pen.createLinearGradient(0, 3, 0, h - 3);
+      g.addColorStop(0, '#F09A3C');
+      g.addColorStop(0.5, '#FFE4B4');
+      g.addColorStop(1, '#E08C34');
+      pen.fillStyle = g;
+      pen.fillRect(x, 3, sw, h - 6);
+      pen.fillStyle = 'rgba(110,52,12,0.75)';
+      for (const y of [0.26, 0.4, 0.54, 0.68, 0.82]) pen.fillRect(x, h * y, sw, 1.4);
+      pen.strokeStyle = 'rgba(10,6,2,0.9)';
+      pen.lineWidth = 2;
+      pen.strokeRect(x, 3, sw, h - 6);
+    }
+  });
+  const slots = basic('#FFE0BC');                  // a little toward amber, so the lit slots never read white
+  slots.map = strip;
+  return { grate, slots };
+}
+
 function stairs(scene, mats, step) {
   const well = new THREE.Group();
+  well.name = 'tardis-under-stairs';
   well.rotation.y = STAIR;
   scene.add(well);
   const z0 = WELL.foot;
@@ -481,23 +592,56 @@ function stairs(scene, mats, step) {
   const run = (z1 - z0) / count;
   const slope = (z) => UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER);  // the stair's line, through the middle of every tread
   const pile = stack(well);
+  // The stringers: grey steel gone dark with grime, rubbed bright where hands and boots catch them.
+  const stringer = metal(std('#5A5248', { rough: 0.6, metal: 0.5 }), { grime: 0.95, chips: 0.06, bare: '#9A8E78', relief: 0.4, dirt: '#1E160E' });
   // The head of the well: a plate from the top step out under the grating's lip, which the feet walk on.
   pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run * 0.5 + 0.13), [0, PIT - 0.035, z1 + 0.065 - run * 0.25]);
+  // The treads: open grating on a steel nosing with its lit slots, and open behind (openTread()).
+  const across = 2 * WELL.step;
+  const tread = run + 0.03;
+  const open = openTread(across, tread);
+  const nosing = metal(std('#8A7058', { rough: 0.45, metal: 0.55, emissive: '#4A2E14', ei: 1 }), { grime: 0.8, chips: 0.05, bare: '#9A8E78', relief: 0.3, dirt: '#1E160E' });
+  const grating = new THREE.PlaneGeometry(across, tread).rotateX(-Math.PI / 2);
+  const lip = new THREE.BoxGeometry(across, 0.07, 0.035);
+  const lit = new THREE.PlaneGeometry(across - 0.04, 0.052).rotateY(Math.PI);
   for (let i = 0; i < count - 1; i += 1) {
     const y = PIT - rise * (i + 1);
     const z = z1 - (i + 1) * run;
-    pile.put(step, new THREE.BoxGeometry(2 * WELL.step, 0.05, run + 0.03), [0, y - 0.025, z]);
-    pile.put(mats.iron, new THREE.BoxGeometry(2 * WELL.step, rise, 0.02), [0, y + rise / 2, z + run / 2]);
-    pile.put(mats.brass, new THREE.BoxGeometry(2 * WELL.step, 0.03, 0.04), [0, y + 0.01, z + run / 2 - 0.02]);
+    const front = z - tread / 2;
+    pile.put(open.grate, grating, [0, y - 0.006, z]);
+    pile.put(nosing, lip, [0, y - 0.035, front + 0.0175]);
+    pile.put(open.slots, lit, [0, y - 0.035, front - 0.0015]);
   }
   const fall = -Math.atan2(PIT - UNDER, z1 - z0);
   const length = Math.hypot(PIT - UNDER, z1 - z0);
+  // The back plate under the treads, along the stair's line a hand below them: dim rusty steel,
+  // streaked, that each open riser shows behind it (the target), never the black under the level.
+  const soffit = plain ? std('#3E2A1C', { rough: 0.8, metal: 0.3, side: THREE.DoubleSide }) : (() => {
+    const m = std('#ACACAC', { rough: 0.8, metal: 0.3, side: THREE.DoubleSide, emissive: '#2A1E14', ei: 1 });
+    m.map = canvasTex(256, 256, (pen, w, h) => {
+      pen.fillStyle = '#4A3A2C';
+      pen.fillRect(0, 0, w, h);
+      for (let k = 0; k < 60; k += 1) {            // rust run down the plate in streaks
+        pen.fillStyle = jit(k, 12) > 0.5 ? 'rgba(120,58,22,0.35)' : 'rgba(24,14,8,0.4)';
+        pen.fillRect(jit(k, 13) * w, jit(k, 14) * h * 0.5, 2 + 6 * jit(k, 15), h * (0.2 + 0.6 * jit(k, 16)));
+      }
+      for (let k = 0; k < 40; k += 1) {
+        pen.fillStyle = jit(k, 17) > 0.5 ? 'rgba(150,96,52,0.25)' : 'rgba(30,18,10,0.3)';
+        disc(pen, jit(k, 18) * w, jit(k, 19) * h, 4 + 18 * jit(k, 20));
+      }
+    });
+    m.map.wrapS = THREE.RepeatWrapping;
+    m.map.wrapT = THREE.RepeatWrapping;
+    m.map.repeat.set(2, 3);
+    return m;
+  })();
+  pile.put(soffit, new THREE.PlaneGeometry(2 * WELL.step, length).rotateX(-Math.PI / 2), [0, (PIT + UNDER) / 2 - 0.2, (z0 + z1) / 2], [fall, 0, 0]);
   // The stringers either side, the handrails over them on their balusters from the newel posts up,
   // and iron legs under them. Below the newels the stair's foot is open to either side (plan.js WELL).
   const newel = WELL.newel;
   const held = Math.hypot(PIT - slope(newel), z1 - newel);
   for (const sx of [-WELL.stringer, WELL.stringer]) {
-    pile.put(mats.iron, new THREE.BoxGeometry(0.05, 0.3, length), [sx, (PIT + UNDER) / 2 - 0.15, (z0 + z1) / 2], [fall, 0, 0]);
+    pile.put(stringer, new THREE.BoxGeometry(0.05, 0.3, length), [sx, (PIT + UNDER) / 2 - 0.15, (z0 + z1) / 2], [fall, 0, 0]);
     pile.put(mats.brass, new THREE.CylinderGeometry(0.025, 0.025, held, 6).rotateX(Math.PI / 2), [sx, slope((newel + z1) / 2) + 0.95, (newel + z1) / 2], [fall, 0, 0]);
     pile.bar(mats.brass, [sx, slope(newel), newel], [sx, slope(newel) + 1.0, newel], 0.03);
     pile.put(mats.brass, new THREE.SphereGeometry(0.045, 8, 6), [sx, slope(newel) + 1.02, newel]);
@@ -883,15 +1027,17 @@ function wire(t, wires, drive, stir) {
 function shell(room, mats, pile, look) {
   const wallTex = tiled(256, 256, drawBulkhead('map'), 24, 1);
   const glowTex = tiled(256, 256, drawBulkhead('glow'), 24, 1);
-  const wall = std('#FFFFFF', { rough: 0.85, side: THREE.BackSide, emissive: '#FFA040', ei: 0.45 });
+  const wall = std('#FFFFFF', { rough: 0.7, metal: 0.3, side: THREE.BackSide, emissive: '#FFA040', ei: 0.45 });
   wall.map = wallTex;
   wall.emissiveMap = glowTex;
+  metal(wall, { scale: 2, grime: 0.75, chips: 0.02, relief: 0.3, bare: '#7A6A52' });   // aged plate, grimed
   const sheet = new THREE.Mesh(new THREE.CylinderGeometry(ROOM, ROOM, CEIL - UNDER, 72, 1, true), wall);
   sheet.position.y = (CEIL + UNDER) / 2;
   room.add(sheet);
   const deck = std('#FFFFFF', { rough: 0.75, metal: 0.25, emissive: '#FF8A35', ei: 0.45 });
   deck.map = tiled(512, 512, drawPlates('map'), 6, 6);
   deck.emissiveMap = tiled(512, 512, drawPlates('glow'), 6, 6);
+  metal(deck, { scale: 2, grime: 0.8, chips: 0.04, relief: 0.4, bare: '#8A8070' });   // scuffed deck plate
   const floor = new THREE.Mesh(new THREE.CircleGeometry(ROOM, 72).rotateX(-Math.PI / 2), deck);
   floor.position.y = UNDER;
   room.add(floor);
@@ -1331,7 +1477,10 @@ function looks() {
 ///////////////
 
 export function build({ zones, mats }) {
-  stairs(zones.console, mats, grated(3, 1, '#B09A7A', '#FFA04A', 0.8));
+  // The treads: a fine open grating, the light under the console room glowing up through it, its
+  // bars standing proud and grimed (relief from its own picture).
+  const step = treadGrate();
+  stairs(zones.console, mats, metal(step, { grime: 0.6, chips: 0.03, relief: 0 }));
   const room = zones.under;
   const look = looks();
   const pile = stack(room);
