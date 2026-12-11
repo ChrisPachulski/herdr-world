@@ -194,7 +194,7 @@ function drawSeal(pen, w, h) {
 // Gallifreyan writing laid in dark blue tiles on the pool's floor, clear round about it.
 function drawFloorSeal(pen, w, h) {
   pen.clearRect(0, 0, w, h);
-  gallifreyan(pen, w / 2, h / 2, w * 0.45, 'rgba(10,40,90,0.88)', 10);   // lines as thick as the target's, about five centimetres
+  gallifreyan(pen, w / 2, h / 2, w * 0.45, 'rgba(6,20,62,1)', 22);   // dark navy lines about two tiles thick (the target)
 }
 
 // The sky seen through the glass: deep blue going to violet, a nebula, and stars.
@@ -321,14 +321,14 @@ function drawFrond(pen, w, h) {
 function lens() {
   const material = basic('#FFFFFF');
   material.toneMapped = false;
-  material.color.setScalar(1.25);
+  material.color.setScalar(1.0);
   material.map = canvasTex(128, 128, (pen, w, h) => {
     const r = w / 2;
     const glass = pen.createRadialGradient(r, r, 0, r, r, r);
-    glass.addColorStop(0, '#FFFAEC');
-    glass.addColorStop(0.6, '#FFF0D0');
-    glass.addColorStop(0.85, '#FFE2AC');
-    glass.addColorStop(1, '#F0D49C');
+    glass.addColorStop(0, '#FFF0C8');
+    glass.addColorStop(0.6, '#FFDC98');
+    glass.addColorStop(0.85, '#F4C478');
+    glass.addColorStop(1, '#C89858');
     pen.fillStyle = glass;
     pen.fillRect(0, 0, w, h);
     // A warm-white disc, faintly ringed (the target).
@@ -339,9 +339,9 @@ function lens() {
 // Soft light round a lamp under the water.
 function drawHalo(pen, w, h) {
   const light = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  light.addColorStop(0, 'rgba(255,230,170,0.6)');
-  light.addColorStop(0.12, 'rgba(255,216,150,0.45)');
-  light.addColorStop(0.4, 'rgba(200,210,150,0.16)');
+  light.addColorStop(0, 'rgba(255,214,140,0.5)');
+  light.addColorStop(0.2, 'rgba(255,196,120,0.3)');
+  light.addColorStop(0.5, 'rgba(220,170,100,0.08)');
   light.addColorStop(1, 'rgba(0,80,120,0)');
   pen.fillStyle = light;
   pen.fillRect(0, 0, w, h);
@@ -582,9 +582,9 @@ function waterMaterial(lamps) {
           along -= start;
           float wide = 0.07 + along * 0.012;
           float broken = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(along * 9.0 + n.z * 20.0 - time * 1.5));
-          streak += exp(-side * side / (wide * wide)) * smoothstep(0.0, 0.25, along) * exp(-along / 2.4) * broken;
+          streak += exp(-side * side / (wide * wide)) * smoothstep(0.0, 0.1, along) * exp(-along / 0.55) * broken;   // short, just under the lamp (the target)
         }
-        vec3 color = mix(body, shown, max(fresnel, 0.12)) + glints + vec3(1.0, 0.74, 0.38) * streak * 1.3;
+        vec3 color = mix(body, shown, max(fresnel, 0.12)) + glints + vec3(1.0, 0.68, 0.3) * streak * 1.1;
         float alpha = clamp(mix(0.52, 0.97, fresnel) + shine * 0.5 + streak * 0.6, 0.0, 1.0);
         gl_FragColor = vec4(color, alpha);
         #include <fog_fragment>
@@ -619,45 +619,55 @@ function causticMaterial() {
 
       vec2 hash2(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); }
 
-      // How near p lies to the border between two cells of a net whose knots drift about.
-      float edges(vec2 p, float t) {
+      // The light off the water as a closed cellular net: for a point, how far it lies from the
+      // border between its two nearest drifting cells (lines) and from where three cells meet (knots).
+      vec2 cells(vec2 p, float t) {
         vec2 i = floor(p);
         vec2 f = fract(p);
         float d1 = 8.0;
         float d2 = 8.0;
+        float d3 = 8.0;
         for (int y = -1; y <= 1; y++) {
           for (int x = -1; x <= 1; x++) {
             vec2 o = vec2(float(x), float(y));
             vec2 h = hash2(i + o);
-            vec2 r = o + 0.5 + 0.38 * sin(t + 6.2831 * h) - f;
-            float d = dot(r, r);
-            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+            vec2 r = o + 0.5 + 0.36 * sin(t + 6.2831 * h) - f;
+            float d = length(r);
+            if (d < d1) { d3 = d2; d2 = d1; d1 = d; } else if (d < d2) { d3 = d2; d2 = d; } else if (d < d3) { d3 = d; }
           }
         }
-        return sqrt(d2) - sqrt(d1);
+        return vec2(d2 - d1, d3 - d1);
       }
 
-      // Bright threads where the knots' cells meet, the net bent about so its threads curve.
+      // Bright thin lines closing round irregular cells, brighter at the knots where they meet, a
+      // soft glow either side; warped only a little, so the cells stay closed and never run into
+      // ribbons. Two nets, the second finer and fainter, crossed over the first.
       float net(vec2 q, float t, float thin) {
-        q += 0.45 * vec2(sin(q.y * 1.9 + t * 0.7), sin(q.x * 1.6 - t * 0.6));
-        q += 0.22 * vec2(sin(q.y * 3.3 - t * 0.9), sin(q.x * 2.9 + t * 0.8));
-        float a = 1.0 - smoothstep(0.0, thin, edges(q, t * 0.8));
-        float b = 1.0 - smoothstep(0.0, thin * 1.4, edges(q * 1.5 + 3.1, t * 1.1));
-        return a * a * 0.75 + a * b * 0.8 + b * b * 0.12;
+        q += 0.2 * vec2(sin(q.y * 2.1 + t * 0.6), sin(q.x * 1.8 - t * 0.5)) + 0.07 * vec2(sin(q.y * 5.3 - t * 0.8), sin(q.x * 4.7 + t * 0.7));
+        vec2 a = cells(q, t * 0.7);
+        vec2 b = cells(q * 1.7 + 3.1, t * 0.9);
+        float line = 1.0 - smoothstep(0.0, thin, a.x);
+        float glow = 1.0 - smoothstep(0.0, thin * 4.0, a.x);
+        float knot = 1.0 - smoothstep(0.0, thin * 3.0, a.y);
+        float fine = 1.0 - smoothstep(0.0, thin * 0.8, b.x);
+        float sway = 0.55 + 0.45 * sin(q.x * 1.3 + q.y * 0.9 + t * 0.4) * sin(q.y * 1.1 - q.x * 0.7 - t * 0.3);   // brighter and fainter along the lines, as the surface focuses it
+        return (line * 0.9 + glow * 0.3 + knot * line * 1.1) * sway + fine * 0.2;
       }
 
       void main() {
         bool under = seen.y < surface - 0.02;
-        vec2 q = (seen.xz + vec2(seen.y * 0.8, -seen.y * 0.6)) * (under ? 2.4 : 0.8);
-        float lit = under ? net(q, time, 0.3) * 0.5 + net(q, time, 0.1) * 0.8 : net(q, time, 0.3);   // a broad bright net (the target)           // soft bright bands under the water, not a thin net (the target)
-        // Over the water the light comes as short bright flecks along the bands, not whole lines.
-        if (!under) lit *= 0.25 + 1.5 * smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(q.x * 4.1 + q.y * 2.3 + time * 0.7) * sin(q.y * 3.7 - q.x * 1.9 - time * 0.5));
+        // The net laid in the plane of the surface it falls on: the floor and vault in x and z,
+        // the walls along them and up, so on a wall it is a net too, never stretched into streaks.
+        vec3 facing = abs(normalize(cross(dFdx(seen), dFdy(seen))));
+        vec2 plane = facing.y > 0.7 ? seen.xz : facing.x > facing.z ? seen.zy : seen.xy;
+        vec2 q = plane * (under ? 2.9 : 0.9);
+        float lit = under ? net(q, time, 0.09) : net(q, time, 0.14) * 0.5;   // under the water cells about three or four tiles across (the target); on the vault larger and fainter
         vec2 mid = (water.xy + water.zw) * 0.5;
         vec2 span = (water.zw - water.xy) * 0.5;
         float away = length(max(abs(seen.xz - mid) - span, 0.0));
-        float strength = under ? 0.72 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
+        float strength = under ? 1.1 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
         // Brightest round the lights under the water.
-        if (under) for (int i = 0; i < 6; i++) { vec3 d = seen - lamps[i]; strength *= 1.0 + 1.2 * exp(-dot(d, d) / 1.2); }
+        if (under) for (int i = 0; i < 6; i++) { vec3 d = seen - lamps[i]; strength *= 1.0 + 0.4 * exp(-dot(d, d) / 0.6); }
         // Warmer where the pilasters' lamps are: near a long wall, at a pilaster.
         float wall = exp(-pow(min(seen.z - ${Z0.toFixed(3)}, ${Z1.toFixed(3)} - seen.z) / 2.2, 2.0));
         float post = 1.0 - smoothstep(0.4, 1.4, abs(mod(seen.x - ${(RIBS[0] - (RIBS[1] - RIBS[0]) / 2).toFixed(3)}, ${(RIBS[1] - RIBS[0]).toFixed(3)}) - ${((RIBS[1] - RIBS[0]) / 2).toFixed(3)}));
@@ -868,9 +878,9 @@ function basin(room, pile, glare, m) {
   let lit = 0;
   for (const x of [LADDERS[0] + 0.1, (x0 + x1) / 2, LADDERS[1] - 0.1]) {
     for (const [z, n] of [[z1, -1], [z0, 1]]) {
-      pile.put(m.underlamp, new THREE.CylinderGeometry(0.16, 0.16, 0.02, 16).rotateX(Math.PI / 2), [x, SURFACE - 0.55, z + n * 0.01]);
+      pile.put(m.underlamp, new THREE.CylinderGeometry(0.12, 0.12, 0.02, 16).rotateX(Math.PI / 2), [x, SURFACE - 0.55, z + n * 0.01]);
       m.caustic.uniforms.lamps.value[lit++].set(x, SURFACE - 0.55, z);
-      pile.put(m.halo, new THREE.PlaneGeometry(2.6, 2.6).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55, z + n * 0.025]);   // the water lighter all round each lamp (the target)
+      pile.put(m.halo, new THREE.PlaneGeometry(1.1, 1.1).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55, z + n * 0.025]);   // a small warm halo round each lamp (the target)
       if (!plain) pile.put(m.under, new THREE.PlaneGeometry(0.36, 0.55).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55 - 0.36, z + n * 0.03]);   // its short warm reflection below it
       pile.put(m.brass, new THREE.TorusGeometry(0.17, 0.025, 4, 16), [x, SURFACE - 0.55, z + n * 0.012]);
     }
