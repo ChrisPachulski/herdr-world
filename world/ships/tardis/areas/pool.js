@@ -66,37 +66,38 @@ function tiles(across, colors, grout, seed) {
 
 // The deck's tiles: half-metre squares of warm cream stone, clouded and veined, with dark grout (the target).
 function drawDeck(pen, w, h) {
+  // Quarter-metre squares (four to the metre) of one even warm cream stone, mottled toward
+  // terracotta, with thin grout and a fine speckle where the wet catches the light (the target).
   const rand = dice(23);
-  pen.fillStyle = '#5E5040';
+  pen.fillStyle = '#8A7458';
   pen.fillRect(0, 0, w, h);
-  const s = w / 2;
-  for (let r = 0; r < 2; r += 1) {
-    for (let c = 0; c < 2; c += 1) {
-      const x = c * s + 2;
-      const y = r * s + 2;
-      pen.fillStyle = ['#ECE0CA', '#E4D6BE', '#EADCC4', '#E0D2B8'][r * 2 + c];
-      pen.fillRect(x, y, s - 4, s - 4);
-      for (let k = 0; k < 14; k += 1) {
-        const cx = x + rand() * (s - 4);
-        const cy = y + rand() * (s - 4);
-        const rr = 20 + rand() * 70;
+  const s = w / 4;
+  for (let r = 0; r < 4; r += 1) {
+    for (let c = 0; c < 4; c += 1) {
+      const x = c * s + 1;
+      const y = r * s + 1;
+      pen.fillStyle = '#E4D2B6';
+      pen.fillRect(x, y, s - 2, s - 2);
+      pen.save();
+      pen.beginPath();
+      pen.rect(x, y, s - 2, s - 2);
+      pen.clip();
+      for (let k = 0; k < 10; k += 1) {
+        const cx = x + rand() * s;
+        const cy = y + rand() * s;
+        const rr = 10 + rand() * 40;
         const cloud = pen.createRadialGradient(cx, cy, 0, cx, cy, rr);
-        cloud.addColorStop(0, rand() < 0.5 ? 'rgba(160,120,80,0.16)' : 'rgba(255,246,226,0.2)');
+        cloud.addColorStop(0, rand() < 0.6 ? 'rgba(190,120,80,0.14)' : 'rgba(255,246,226,0.16)');
         cloud.addColorStop(1, 'rgba(0,0,0,0)');
         pen.fillStyle = cloud;
-        pen.fillRect(Math.max(x, cx - rr), Math.max(y, cy - rr), Math.min(2 * rr, x + s - 4 - Math.max(x, cx - rr)), Math.min(2 * rr, y + s - 4 - Math.max(y, cy - rr)));
+        pen.fillRect(cx - rr, cy - rr, 2 * rr, 2 * rr);
       }
-      pen.strokeStyle = 'rgba(140,104,70,0.25)';
-      pen.lineWidth = 1.2;
-      for (let k = 0; k < 3; k += 1) {
-        pen.beginPath();
-        let vx = x + rand() * (s - 4);
-        let vy = y;
-        pen.moveTo(vx, vy);
-        while (vy < y + s - 6) { vx = Math.min(x + s - 6, Math.max(x + 2, vx + (rand() - 0.5) * 30)); vy += 18; pen.lineTo(vx, vy); }
-        pen.stroke();
-      }
+      pen.restore();
     }
+  }
+  for (let k = 0; k < 1400; k += 1) {
+    pen.fillStyle = rand() < 0.55 ? `rgba(255,250,236,${(0.25 + rand() * 0.45).toFixed(2)})` : 'rgba(110,80,50,0.25)';
+    pen.fillRect(rand() * w, rand() * h, 1.2, 1.2);
   }
 }
 
@@ -263,24 +264,52 @@ function plate(words) {
   };
 }
 
+// The soft shadow of a palm's crown on a wall: white (no change) with a blurred fan of darker
+// fronds about its middle, for multiplying the tiles under it.
+function drawFrondShadow(pen, w, h) {
+  pen.fillStyle = '#FFFFFF';
+  pen.fillRect(0, 0, w, h);
+  pen.filter = 'blur(7px)';
+  pen.lineCap = 'round';
+  // The fronds' shadow hangs from the crown, thrown down the wall by the lamps above.
+  for (let k = 0; k < 16; k += 1) {
+    const a = Math.PI * (-0.1 + 1.2 * (k / 15));
+    const reach = w * (0.36 + 0.1 * Math.sin(k * 2.3));
+    pen.strokeStyle = 'rgba(150,140,125,0.32)';
+    pen.lineWidth = 12;
+    pen.beginPath();
+    pen.moveTo(w / 2, h * 0.25);
+    pen.quadraticCurveTo(w / 2 + Math.cos(a) * reach * 0.6, h * 0.25 + Math.abs(Math.sin(a)) * reach * 0.15, w / 2 + Math.cos(a) * reach, h * 0.25 + reach * (0.35 + 0.3 * Math.abs(Math.sin(a))));
+    pen.stroke();
+  }
+  pen.filter = 'none';
+  const edge = pen.createRadialGradient(w / 2, h * 0.4, Math.min(w, h) * 0.3, w / 2, h * 0.4, Math.min(w, h) * 0.55);
+  edge.addColorStop(0, 'rgba(255,255,255,0)');
+  edge.addColorStop(1, 'rgba(255,255,255,1)');
+  pen.fillStyle = edge;
+  pen.fillRect(0, 0, w, h);
+}
+
 // A palm frond seen from above: a midrib and tapering leaflets swept toward the tip, clear
 // between them. The tip is at the top.
 function drawFrond(pen, w, h) {
+  // Many thin leaflets, gaps of light between them, so a frond reads feathery (the target).
   pen.clearRect(0, 0, w, h);
   const mid = w / 2;
+  pen.lineCap = 'round';
   for (let k = 0; k < 40; k += 1) {
-    const y = h * (0.03 + k * 0.024);
-    const reach = w * 0.49 * Math.sin(Math.PI * (0.1 + 0.85 * (1 - y / h)));
-    pen.fillStyle = ['#6A8A34', '#7A9A3E', '#5A7A2E', '#88A848'][k % 4];
+    const y = h * (0.04 + k * 0.0235);
+    const reach = w * 0.5 * Math.sin(Math.PI * (0.08 + 0.86 * (1 - y / h)));
+    pen.strokeStyle = ['#6E9036', '#7EA040', '#5E7E2E', '#8CAE4A'][k % 4];
+    pen.lineWidth = 9 - 4 * (y / h);
     for (const side of [-1, 1]) {
       pen.beginPath();
-      pen.moveTo(mid, y + h * 0.03);
-      pen.quadraticCurveTo(mid + side * reach * 0.5, y - h * 0.02, mid + side * reach, y - h * 0.035);
-      pen.quadraticCurveTo(mid + side * reach * 0.5, y + h * 0.012, mid, y + h * 0.05);
-      pen.fill();
+      pen.moveTo(mid, y + h * 0.012);
+      pen.quadraticCurveTo(mid + side * reach * 0.55, y - h * 0.008, mid + side * reach, y - h * 0.03);
+      pen.stroke();
     }
   }
-  pen.strokeStyle = '#5A6A2A';
+  pen.strokeStyle = '#6A6A2A';
   pen.lineWidth = 5;
   pen.beginPath();
   pen.moveTo(mid, h);
@@ -296,22 +325,13 @@ function lens() {
   material.map = canvasTex(128, 128, (pen, w, h) => {
     const r = w / 2;
     const glass = pen.createRadialGradient(r, r, 0, r, r, r);
-    glass.addColorStop(0, '#FFF6D8');
-    glass.addColorStop(0.55, '#FFE0A0');
-    glass.addColorStop(0.8, '#D8B070');
-    glass.addColorStop(0.86, '#F4F4EC');
-    glass.addColorStop(0.94, '#BCC8C4');
-    glass.addColorStop(1, '#E4ECE8');
+    glass.addColorStop(0, '#FFFAEC');
+    glass.addColorStop(0.6, '#FFF0D0');
+    glass.addColorStop(0.85, '#FFE2AC');
+    glass.addColorStop(1, '#F0D49C');
     pen.fillStyle = glass;
     pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = 'rgba(190,140,70,0.45)';
-    pen.lineWidth = 3;
-    for (let y = r * 0.35; y < r * 1.7; y += r * 0.2) { pen.beginPath(); pen.moveTo(r * 0.45, y); pen.lineTo(r * 1.55, y); pen.stroke(); }
-    pen.strokeStyle = 'rgba(236,236,226,0.95)';
-    pen.lineWidth = 5;
-    pen.beginPath();
-    pen.arc(r, r, r * 0.84, 0, TAU);
-    pen.stroke();
+    // A warm-white disc, faintly ringed (the target).
   });
   return material;
 }
@@ -319,9 +339,9 @@ function lens() {
 // Soft light round a lamp under the water.
 function drawHalo(pen, w, h) {
   const light = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  light.addColorStop(0, 'rgba(255,224,150,0.35)');
-  light.addColorStop(0.12, 'rgba(240,220,160,0.4)');
-  light.addColorStop(0.4, 'rgba(120,220,200,0.2)');
+  light.addColorStop(0, 'rgba(255,230,170,0.6)');
+  light.addColorStop(0.12, 'rgba(255,216,150,0.45)');
+  light.addColorStop(0.4, 'rgba(200,210,150,0.16)');
   light.addColorStop(1, 'rgba(0,80,120,0)');
   pen.fillStyle = light;
   pen.fillRect(0, 0, w, h);
@@ -564,7 +584,7 @@ function waterMaterial(lamps) {
           float broken = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(along * 9.0 + n.z * 20.0 - time * 1.5));
           streak += exp(-side * side / (wide * wide)) * smoothstep(0.0, 0.25, along) * exp(-along / 2.4) * broken;
         }
-        vec3 color = mix(body, shown, max(fresnel, 0.12)) + glints + vec3(1.0, 0.8, 0.48) * streak * 1.5;
+        vec3 color = mix(body, shown, max(fresnel, 0.12)) + glints + vec3(1.0, 0.74, 0.38) * streak * 1.3;
         float alpha = clamp(mix(0.52, 0.97, fresnel) + shine * 0.5 + streak * 0.6, 0.0, 1.0);
         gl_FragColor = vec4(color, alpha);
         #include <fog_fragment>
@@ -628,14 +648,14 @@ function causticMaterial() {
 
       void main() {
         bool under = seen.y < surface - 0.02;
-        vec2 q = (seen.xz + vec2(seen.y * 0.8, -seen.y * 0.6)) * (under ? 3.0 : 0.8);
-        float lit = under ? net(q, time, 0.3) * 0.25 + net(q, time, 0.07) * 0.75 : net(q, time, 0.3);           // soft bright bands under the water, not a thin net (the target)
+        vec2 q = (seen.xz + vec2(seen.y * 0.8, -seen.y * 0.6)) * (under ? 2.4 : 0.8);
+        float lit = under ? net(q, time, 0.3) * 0.5 + net(q, time, 0.1) * 0.8 : net(q, time, 0.3);   // a broad bright net (the target)           // soft bright bands under the water, not a thin net (the target)
         // Over the water the light comes as short bright flecks along the bands, not whole lines.
         if (!under) lit *= 0.25 + 1.5 * smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(q.x * 4.1 + q.y * 2.3 + time * 0.7) * sin(q.y * 3.7 - q.x * 1.9 - time * 0.5));
         vec2 mid = (water.xy + water.zw) * 0.5;
         vec2 span = (water.zw - water.xy) * 0.5;
         float away = length(max(abs(seen.xz - mid) - span, 0.0));
-        float strength = under ? 0.6 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
+        float strength = under ? 0.72 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
         // Brightest round the lights under the water.
         if (under) for (int i = 0; i < 6; i++) { vec3 d = seen - lamps[i]; strength *= 1.0 + 1.2 * exp(-dot(d, d) / 1.2); }
         // Warmer where the pilasters' lamps are: near a long wall, at a pilaster.
@@ -729,7 +749,11 @@ function hall(room, pile, glare, m) {
     strip(z1 - z0 - wide * 2, -Math.PI / 2, [x1 - wide / 2, y, (z0 + z1) / 2]);
   };
   band(LIP, LIP, LEVEL + 0.0405, m.coping, 0.6);
-  band(LIP + 0.42, 0.26, LEVEL + 0.006, m.mosaic, 0.96);
+  band(LIP + 0.25, 0.25, LEVEL + 0.006, m.mosaic, 0.25);
+  // The coping's rounded nose along its deck side, lit along its top.
+  for (const [a, b] of [[[WATER.x0 - LIP, WATER.z1 + LIP], [WATER.x1 + LIP, WATER.z1 + LIP]], [[WATER.x1 + LIP, WATER.z0 - LIP], [WATER.x0 - LIP, WATER.z0 - LIP]], [[WATER.x0 - LIP, WATER.z0 - LIP], [WATER.x0 - LIP, WATER.z1 + LIP]], [[WATER.x1 + LIP, WATER.z1 + LIP], [WATER.x1 + LIP, WATER.z0 - LIP]]]) {
+    strut(pile, m.nose, [a[0], LEVEL + 0.026, a[1]], [b[0], LEVEL + 0.026, b[1]], 0.024, 0.024, POST);
+  }
   for (const [a, b] of [[[WATER.x0, WATER.z1], [WATER.x1, WATER.z1]], [[WATER.x1, WATER.z0], [WATER.x0, WATER.z0]], [[WATER.x0, WATER.z0], [WATER.x0, WATER.z1]], [[WATER.x1, WATER.z1], [WATER.x1, WATER.z0]]]) {
     strut(pile, m.stone, [a[0], LEVEL - 0.01, a[1]], [b[0], LEVEL - 0.01, b[1]], 0.05, 0.05, POST);
   }
@@ -974,7 +998,7 @@ function fittings(room, pile, m) {
       let [px, py] = [0, 0];
       for (let s = 0; s <= segs; s += 1) {
         const t = s / segs;
-        const w = 0.2 * Math.sin(Math.PI * (0.12 + 0.82 * t)) + 0.02;
+        const w = 0.3 * Math.sin(Math.PI * (0.12 + 0.82 * t)) + 0.02;
         position.push(px, py + w * 0.45, -w * 0.9, px, py, 0, px, py + w * 0.45, w * 0.9);   // its leaflets rise from the midrib in a V, so it reads from the side
         uv.push(0, t, 0.5, t, 1, t);
         const pitch = rise - t * (rise + 1.1);                // it arches over and droops toward its tip
@@ -997,6 +1021,26 @@ function fittings(room, pile, m) {
   for (const leaf of fronds) {
     leaf.computeVertexNormals();
     pile.put(frond, leaf, [0, 0, 0]);
+  }
+  // The soft shadow each crown casts on the two walls of its corner, from the lamps along the walls
+  // (above the lowest level): a blur of fronds, darkening the tiles it falls on.
+  if (!plain) {
+    const shade = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
+    shade.map = canvasTex(256, 192, drawFrondShadow);
+    shade.blending = THREE.CustomBlending;
+    shade.blendEquation = THREE.AddEquation;
+    shade.blendSrc = THREE.ZeroFactor;
+    shade.blendDst = THREE.SrcColorFactor;
+    shade.polygonOffset = true;
+    shade.polygonOffsetFactor = -1;
+    shade.polygonOffsetUnits = -4;
+    shade.transparent = true;                       // drawn after the tiles it darkens
+    const crowns = [[X0 + 0.45, Z1 - 0.45, 1, -1], [X1 - 0.45, Z1 - 0.45, -1, -1], [X0 + 0.45, Z0 + 0.45, 1, 1], [X1 - 0.45, Z0 + 0.45, -1, 1]];
+    for (const [x, z, sx, sz] of crowns) {
+      const y = LEVEL + 1.75;
+      pile.put(shade, new THREE.PlaneGeometry(2.6, 2.0).rotateY(sx > 0 ? Math.PI / 2 : -Math.PI / 2), [x - sx * 0.44, y, z + sz * 0.9]);   // on the end wall
+      pile.put(shade, new THREE.PlaneGeometry(2.6, 2.0).rotateY(sz > 0 ? 0 : Math.PI), [x + sx * 0.95, y, z - sz * 0.43]);                    // on the long wall
+    }
   }
   // A life ring, red and white, on the west wall.
   for (let k = 0; k < 4; k += 1) pile.put(k % 2 ? m.towel : m.red, new THREE.TorusGeometry(0.32, 0.075, 6, 8, Math.PI / 2).rotateZ((k * Math.PI) / 2).rotateY(Math.PI / 2), [X0 + 0.08, LEVEL + 1.75, Z1 - 3.0]);
@@ -1033,14 +1077,15 @@ export function build({ zones, mats }) {
   const room = zones.pool;
   const m = {
     ...mats,
-    tile: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, tiles(8, ['#E8E2D2', '#E0D8C4', '#ECE6D8', '#DCD4C0', '#E4DCCA', '#F0EADC'], '#C4BCA8', 3)), roughness: 0.3, side: THREE.DoubleSide }),
+    tile: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, tiles(8, ['#E6DFCE', '#E2DAC8', '#E8E2D2', '#E0D8C6'], '#D4CCBA', 3)), roughness: 0.3, side: THREE.DoubleSide }),
     pooltile: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, tiles(5, ['#5EBCB6', '#68C2BC', '#56B4AE', '#72C8C2'], '#2E7E78', 9)), roughness: 0.3, emissive: '#0A4A44', emissiveIntensity: 0.5 }),   // turquoise
     deck: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, drawDeck), roughness: 0.5 }),
     frieze: new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, drawFrieze), roughness: 0.3 }),
     stone: std('#E2D8C2', { rough: 0.5 }),
-    pilaster: std('#E6E2D6', { rough: 0.45, emissive: '#3A3426', ei: 1 }),     // cream stone, lit by the lamp on it (the target)
+    pilaster: std('#E4DCCA', { rough: 0.6, emissive: '#16120C', ei: 1 }),   // the wall's own cream, shaded by the room's light (the target)     // cream stone, lit by the lamp on it (the target)
+    nose: std('#E8D8BC', { rough: 0.2, emissive: '#3A3020', ei: 1 }),
     coping: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, drawCoping), roughness: 0.12, metalness: 0.05 }),
-    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(256, 64, tiles(16, ['#1C5866', '#226270', '#184C5A', '#286A78'], '#0E303A', 41)), roughness: 0.15, emissive: '#0C3038', emissiveIntensity: 1 }),
+    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(1, ['#1E5E68'], '#123C44', 41)), roughness: 0.12, emissive: '#0C3038', emissiveIntensity: 1 }),   // one even dark teal, in the deck's quarter-metre tiles
     plaster: std('#84948A', { rough: 0.9, flat: false, emissive: '#22302A', ei: 1 }),   // teal-green all over, never black between the light off the water (the target)
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
     green: std('#1E5A50', { rough: 0.3 }),
@@ -1055,7 +1100,7 @@ export function build({ zones, mats }) {
     soil: std('#2A1A10', { rough: 1 }),
     trunk: std('#5A4028', { rough: 1 }),
     caustic: causticMaterial(),
-    frond: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, drawFrond), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7, emissive: '#3A4A1E', emissiveIntensity: 0.5 }),
+    frond: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, drawFrond), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7, emissive: '#4E6428', emissiveIntensity: 0.6 }),
     // The ladders' and the handrail's polished brass: bright gold, a hard highlight along each tube (the target).
     polished: std('#B88E44', { rough: 0.18, metal: 0.65, flat: false, emissive: '#2A200A', ei: 1 }),
     under: underStreak(),
@@ -1072,6 +1117,7 @@ export function build({ zones, mats }) {
     material.map.wrapS = THREE.RepeatWrapping;
     material.map.wrapT = THREE.RepeatWrapping;
     material.map.repeat.set(per, per);
+    material.map.anisotropy = 8;                    // the grout holds at a grazing angle, no checkerboard
   }
   // Wet: the deck round the water glossy and splashed, mirroring the hall's lamps, grime in its
   // grout and dry patches duller; the tiled walls and the stone a little grimed, the plaster vault
@@ -1079,7 +1125,7 @@ export function build({ zones, mats }) {
   m.deck.roughness = 0.14;
   m.deck.color.set('#E2E4E2');                     // pale cream stone (its warmth is the tiles' own)
   m.deck.emissive.set('#2E2618');                  // and the warm light it holds from the lamps, so the deck reads light (the target)
-  metal(m.deck, { scale: 1.4, grime: 0.35, chips: 0, relief: 0.2, spread: 0.35, dirt: '#8A806E', mirror: 0.35, room: 'room' });   // pale cream tile, wet
+  metal(m.deck, { scale: 1.4, grime: 0.2, chips: 0, relief: 0, spread: 0.35, dirt: '#8A806E', mirror: 0.0, room: 'room' });   // pale cream tile, wet
   m.tile.roughness = 0.22;
   m.tile.color.set('#E6ECEE');                     // a touch cool, so the warm lamps leave it cream, not orange (the target)
   metal(m.tile, { scale: 1.6, grime: 0.45, chips: 0, relief: 0.15, spread: 0.2, dirt: '#5A4A30', mirror: 0.25, room: 'room' });
@@ -1110,7 +1156,7 @@ export function build({ zones, mats }) {
   room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#FFE0A8')));
   if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFC070', 1.1, x, SPRING + 0.06, z + n * 0.3, 0.6);
   if (!plain) {
-    const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(2.4, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
+    const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(2.2, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
     const lit = new THREE.Mesh(mergeGeometries(washes), wallPool());
     lit.renderOrder = 3;
     room.add(lit);
@@ -1179,10 +1225,10 @@ function wetDeck(lamps) {
           vec3 t = normalize(lamps[i] - seen);
           float side = dot(t.xz, across);
           float up = t.y - r.y;
-          lit += exp(-side * side / 0.0015) * exp(-up * up / 0.2);
+          lit += exp(-side * side / 0.00015) * exp(-up * up / 0.12);   // one narrow streak under each lamp, never a blot
         }
-        float wet = 0.65 + 0.35 * sin(dot(seen.xz, vec2(17.0, 5.0))) * sin(dot(seen.xz, vec2(-4.0, 13.0)));   // broken by the wet, never in blocks
-        gl_FragColor = vec4(vec3(1.0, 0.76, 0.42) * lit * wet * 0.75, 1.0);   // warm gold streaks of the lamps in the wet
+        float wet = 0.85 + 0.15 * sin(seen.x * 1.3 + seen.z * 0.7);   // even: no pattern of its own to read as a checkerboard
+        gl_FragColor = vec4(vec3(1.0, 0.8, 0.5) * lit * wet * 0.5, 1.0);   // warm gold streaks of the lamps in the wet
       }
     `,
     transparent: true,
@@ -1225,12 +1271,12 @@ function wallPool() {
     for (let y = 0; y < h; y += 1) {
       for (let x = 0; x < w; x += 1) {
         const across = Math.exp(-(((x + 0.5) / w - 0.5) ** 2) / 0.03);
-        const down = 0.3 + 0.7 * Math.exp(-(((y + 0.5) / h) ** 2) / 0.12);
+        const down = Math.exp(-(((y + 0.5) / h) ** 2) / 0.07);   // strongest at the head, gone about a metre and a half down
         const v = across * down;
         const i = (y * w + x) * 4;
-        img.data[i] = Math.min(255, 104 * v);
-        img.data[i + 1] = Math.min(255, 98 * v);
-        img.data[i + 2] = Math.min(255, 84 * v);
+        img.data[i] = Math.min(255, 160 * v);
+        img.data[i + 1] = Math.min(255, 126 * v);
+        img.data[i + 2] = Math.min(255, 82 * v);
         img.data[i + 3] = 255;
       }
     }
